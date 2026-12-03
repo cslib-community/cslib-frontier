@@ -95,14 +95,13 @@ theorem hasCircuit_nwLearner {ℓ n a m : ℕ} (D : Design ℓ n a m) (test : Bo
     (nwLearner D test).HasCircuit (m * 2 ^ a)
       (complexity interpretation (single test) + m * (2 ^ a * (2 * a + 3) + 1) + 1) := by
   intro t
-  have hlen := length_trialPoints_le D t
-  obtain ⟨F, hF_comp, hF_eval⟩ := complexity_trialGuess_answers_le D test t hlen
+  obtain ⟨F, hF_comp, hF_eval⟩ :=
+    complexity_trialGuess_answers_le D test t (length_trialPoints_le D t)
   let pts : Fin (m * 2 ^ a) → BitString n := fun i =>
     if hi : i.val < (trialPoints D t).length then (trialPoints D t)[i.val] else fun _ => false
   refine ⟨pts, F, hF_comp, fun f x => ?_⟩
   rw [eval_nwLearner]
-  refine hF_eval f (fun i => f (pts i)) (fun i hi => ?_) x
-  simp [pts, hi]
+  exact hF_eval f (fun i => f (pts i)) (fun i hi => by simp [pts, hi]) x
 
 /-! ### Stage 2: `ampLearner` preserves `HasCircuit` -/
 
@@ -111,6 +110,13 @@ theorem hasCircuit_nwLearner {ℓ n a m : ℕ} (D : Design ℓ n a m) (test : Bo
   m * (s + 1) *
     (2 * ((2 ^ K - 1) * (q * (4 * k + 1) + S + 1) +
       (4 + 2 * (2 ^ K - 1) * (2 ^ K + 1))) + 10) + 1
+
+/-- Precomposing a multi-output function with an input rewiring costs no extra gates. -/
+private theorem complexity_comp_wiring_le {n m p : ℕ} (w : Fin m → Fin n)
+    (f : BitString m → BitString p) :
+    complexity interpretation (fun x => f (x ∘ w)) ≤ complexity interpretation f :=
+  (complexity_comp_le (I := interpretation) (fun x : BitString n => x ∘ w) f).trans_eq <| by
+    rw [complexity_wiring, zero_add]
 
 /-- Circuit complexity of computing the inner product `v ⬝ᵥ mask` of a `k`-bit subvector of an
 `N`-bit input against a fixed `mask : BitString k`. -/
@@ -123,23 +129,12 @@ private theorem complexity_dotProduct_const_le {N k : ℕ} (idx : Fin k → Fin 
   have hsyn := Synthesis.sum (s := inputs N) active (fun r w => w (idx r)) (fun _ => 0)
     fun r _ => Synthesis.of_mem ⟨idx r, rfl⟩
   have hfun : (fun w : BitString N => ∑ r ∈ active, w (idx r)) =
-      fun w => (fun r => w (idx r)) ⬝ᵥ mask := by
-    funext w
-    rw [dotProduct, ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun r => mask r = true)]
-    have h0 : ∑ r ∈ Finset.univ.filter (fun r => ¬(mask r = true)), w (idx r) * mask r = 0 :=
-      Finset.sum_eq_zero fun r hr => by
-        have hf : mask r = false := Bool.eq_false_iff.2 (Finset.mem_filter.1 hr).2
-        rw [hf]
-        cases w (idx r) <;> rfl
-    rw [h0, add_zero]
-    refine Finset.sum_congr rfl fun r hr => ?_
-    have ht : mask r = true := (Finset.mem_filter.1 hr).2
-    rw [ht]
-    cases w (idx r) <;> rfl
-  rw [hfun] at hsyn
-  refine hsyn.complexity_le.trans ?_
+      fun w => (fun r => w (idx r)) ⬝ᵥ mask := funext fun w => by
+    rw [dotProduct, Finset.sum_filter]
+    exact Finset.sum_congr rfl fun r _ => by cases mask r <;> cases w (idx r) <;> rfl
+  refine (hfun ▸ hsyn).complexity_le.trans ?_
+  have : #active ≤ k := (Finset.card_le_univ active).trans_eq (Fintype.card_fin k)
   simp only [zero_add, Finset.sum_const, smul_eq_mul]
-  have hcard : #active ≤ k := (Finset.card_le_univ active).trans_eq (Fintype.card_fin k)
   omega
 
 /-- **Non-adaptive circuit preservation for `ampLearner`**: if `A` has a non-adaptive circuit of
@@ -156,68 +151,39 @@ theorem hasCircuit_ampLearner {n k q S s m K : ℕ} {Ω : Type*}
   let ansMap (w : BitString (q * k)) : BitString q := fun i =>
     (fun r : Fin k => w (finProdFinEquiv (i, r))) ⬝ᵥ
       (fun r : Fin k => ptsA i (Fin.natAdd (k * n) r))
-  have hansMap_eval (f : BooleanFunction n) (i : Fin q) :
-      ansMap (fun p => f (pts p)) i = glAmp f k (ptsA i) := by
-    simp only [ansMap, pts, glAmp, Equiv.symm_apply_apply]
-  have hansMap_comp : complexity interpretation ansMap ≤ q * (4 * k + 1) := by
-    refine (complexity_pi_le (I := interpretation) (fun i w => ansMap w i)).trans ?_
-    calc ∑ i : Fin q, complexity interpretation (single fun w => ansMap w i)
-        ≤ ∑ _i : Fin q, (4 * k + 1) :=
-          Finset.sum_le_sum fun i _ =>
-            complexity_dotProduct_const_le (fun r => finProdFinEquiv (i, r)) _
-      _ = q * (4 * k + 1) := by simp
+  have hansMap_comp : complexity interpretation ansMap ≤ q * (4 * k + 1) :=
+    (complexity_pi_le (I := interpretation) (fun i w => ansMap w i)).trans <|
+      (Finset.sum_le_card_nsmul _ _ _ fun i _ =>
+        complexity_dotProduct_const_le (fun r => finProdFinEquiv (i, r)) _).trans_eq (by simp)
   let Fgl : BooleanFunction (q * k + (k * n + k)) := fun wy =>
-    FA (Fin.append (ansMap (fun p => wy (Fin.castAdd (k * n + k) p)))
-      (fun a => wy (Fin.natAdd (q * k) a)))
+    FA (Fin.append (ansMap (wy ∘ Fin.castAdd (k * n + k))) (wy ∘ Fin.natAdd (q * k)))
   have hFgl_comp : complexity interpretation (single Fgl) ≤ q * (4 * k + 1) + S := by
-    have hcomp_eq : single Fgl = single FA ∘ fun wy : BitString (q * k + (k * n + k)) =>
-        Fin.append (ansMap (fun p => wy (Fin.castAdd (k * n + k) p)))
-          (fun a => wy (Fin.natAdd (q * k) a)) := rfl
-    rw [hcomp_eq]
-    refine (complexity_comp_le (I := interpretation) _ _).trans ?_
-    have hleft : complexity interpretation (fun wy : BitString (q * k + (k * n + k)) =>
-        ansMap (fun p => wy (Fin.castAdd (k * n + k) p))) ≤ q * (4 * k + 1) := by
-      have h1 := complexity_comp_le (I := interpretation)
-        (fun wy : BitString (q * k + (k * n + k)) => wy ∘ Fin.castAdd (k * n + k)) ansMap
-      rw [complexity_wiring, zero_add] at h1
-      exact h1.trans hansMap_comp
-    have hright : complexity interpretation (fun wy : BitString (q * k + (k * n + k)) =>
-        fun a : Fin (k * n + k) => wy (Fin.natAdd (q * k) a)) = 0 :=
-      complexity_wiring (Fin.natAdd (q * k))
+    have hcomp := complexity_comp_le (I := interpretation)
+      (fun wy : BitString (q * k + (k * n + k)) =>
+        Fin.append (ansMap (wy ∘ Fin.castAdd (k * n + k))) (wy ∘ Fin.natAdd (q * k))) (single FA)
     have happ := complexity_append_le (I := interpretation)
-      (fun wy : BitString (q * k + (k * n + k)) =>
-        ansMap (fun p => wy (Fin.castAdd (k * n + k) p)))
-      (fun wy : BitString (q * k + (k * n + k)) =>
-        fun a : Fin (k * n + k) => wy (Fin.natAdd (q * k) a))
-    rw [hright, add_zero] at happ
-    exact Nat.add_le_add (happ.trans hleft) hFA_comp
+      (fun wy : BitString (q * k + (k * n + k)) => ansMap (wy ∘ Fin.castAdd (k * n + k)))
+      (fun wy : BitString (q * k + (k * n + k)) => wy ∘ Fin.natAdd (q * k))
+    have hwire := complexity_comp_wiring_le (Fin.castAdd (k * n + k)) ansMap
+    rw [complexity_wiring, add_zero] at happ
+    exact hcomp.trans (Nat.add_le_add (happ.trans (hwire.trans hansMap_comp)) hFA_comp)
   let C' (w : BitString (q * k)) (y : Fin k → BitString n) : BitString k :=
     glAmpCandidate (fun u => Fgl (Fin.append w u)) masks guess y
-  have hC'_comp : ∀ j : Fin k,
-      complexity interpretation (single fun wy : BitString (q * k + k * n) =>
-        C' (fun i => wy (Fin.castAdd (k * n) i))
-          (BitString.block fun i => wy (Fin.natAdd (q * k) i)) j) ≤
-      (2 ^ K - 1) * (q * (4 * k + 1) + S + 1) + (4 + 2 * (2 ^ K - 1) * (2 ^ K + 1)) := fun j =>
-    complexity_glAmpCandidate_answers_apply_le hFgl_comp masks guess j
   let Famp : BooleanFunction (q * k + n) := fun wx =>
     dpDecode (C' fun i => wx (Fin.castAdd n i)) false (P : Finset (Fin k)) b₀ v
       fun i => wx (Fin.natAdd (q * k) i)
-  have hFamp_comp : complexity interpretation (single Famp) ≤ ampCircuitBound k q S s m K := by
-    have hP : #(P : Finset (Fin k)) = s := (Finset.mem_powersetCard.1 P.property).2
-    have h := complexity_dpDecode_answers_le C' false (P : Finset (Fin k)) b₀ v hC'_comp
-    rw [hP] at h
-    exact h
+  have hFamp_comp : complexity interpretation (single Famp) ≤ ampCircuitBound k q S s m K :=
+    (Finset.mem_powersetCard.1 P.property).2 ▸
+      complexity_dpDecode_answers_le C' false (P : Finset (Fin k)) b₀ v
+        fun j => complexity_glAmpCandidate_answers_apply_le hFgl_comp masks guess j
   refine ⟨pts, Famp, hFamp_comp, fun f x => ?_⟩
   rw [eval_ampLearner]
-  have hpred : (A ω).eval (glAmp f k) = fun u => Fgl (Fin.append (fun p => f (pts p)) u) := by
-    funext u
-    rw [hFA_eval]
-    simp only [Fgl, Fin.append_left, Fin.append_right]
-    congr 1
-    funext idx
-    refine Fin.addCases (fun i => ?_) (fun a => ?_) idx
-    · simp only [Fin.append_left, hansMap_eval]
-    · simp only [Fin.append_right]
+  have hpred : (A ω).eval (glAmp f k) = fun u => Fgl (Fin.append (fun p => f (pts p)) u) :=
+    funext fun u => (hFA_eval _ _).trans <| congrArg FA <| funext <|
+      Fin.addCases
+        (fun i => by simp only [Fin.append_left, Function.comp_apply, ansMap, pts, glAmp,
+          Equiv.symm_apply_apply])
+        (fun a => by simp only [Fin.append_right, Function.comp_apply])
   simp only [Famp, C', Fin.append_left, Fin.append_right, hpred]
 
 /-! ### Stage 3: `QueryLearner.bestOf` preserves `HasCircuit` -/
@@ -229,6 +195,81 @@ theorem hasCircuit_ampLearner {n k q S s m K : ℕ} {Ω : Type*}
   let cWin := k * (cLe + 2) + 1
   k * (cWin + S + 2) + 1
 
+/-- **Best-of-`k` selector circuit**: given `k` candidate Boolean functions of size at most `S` and
+`k × t` vote-indicator bits of size at most `S + 7`, there is a De Morgan circuit of size at most
+`bestOfCircuitBound k t S` outputting the value of the first candidate maximizing its vote
+weight. -/
+private theorem exists_bestOfSelector {N k t S : ℕ}
+    (val : Fin k → BooleanFunction N) (hit : Fin k → Fin t → BooleanFunction N)
+    (hval : ∀ j, complexity interpretation (single (val j)) ≤ S)
+    (hhit : ∀ j i, complexity interpretation (single (hit j i)) ≤ S + 7) :
+    ∃ F : BooleanFunction N, complexity interpretation (single F) ≤ bestOfCircuitBound k t S ∧
+      ∀ (z : BitString N) (j₀ : Fin k),
+        (∀ j', if j'.val < j₀.val then
+            BitString.weight (fun i => hit j' i z) < BitString.weight (fun i => hit j₀ i z)
+          else
+            BitString.weight (fun i => hit j' i z) ≤ BitString.weight (fun i => hit j₀ i z)) →
+        F z = val j₀ z := by
+  let cThr := t * (S + 7) + (2 + t * (2 * (t + 2)))
+  let thr (j : Fin k) (r : Fin (t + 1)) : BooleanFunction N := fun z =>
+    threshold t r.val fun i => hit j i z
+  have hthr_comp (j : Fin k) (r : Fin (t + 1)) :
+      complexity interpretation (single (thr j r)) ≤ cThr :=
+    complexity_threshold_pi_le_of_le (hit j) (hhit j)
+  let cLe := (t + 1) * (2 * cThr + 3) + 1
+  let leCnt (j₁ j₂ : Fin k) : BooleanFunction N := fun z =>
+    decide (∀ r ∈ (Finset.univ : Finset (Fin (t + 1))), (!thr j₁ r z || thr j₂ r z) = true)
+  have hleCnt_comp (j₁ j₂ : Fin k) : complexity interpretation (single (leCnt j₁ j₂)) ≤ cLe := by
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      complexity_decide_forall_mem_le (Finset.univ : Finset (Fin (t + 1)))
+        (fun r z => !thr j₁ r z || thr j₂ r z) (c := 2 * cThr + 2) fun r _ => by
+          grw [complexity_or_le, complexity_not_le, hthr_comp, hthr_comp]
+          omega
+  let cWin := k * (cLe + 2) + 1
+  let isWin (j : Fin k) : BooleanFunction N := fun z =>
+    decide (∀ j' ∈ (Finset.univ : Finset (Fin k)),
+      (if j'.val < j.val then !leCnt j j' z else leCnt j' j z) = true)
+  have hisWin_comp (j : Fin k) : complexity interpretation (single (isWin j)) ≤ cWin := by
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      complexity_decide_forall_mem_le (Finset.univ : Finset (Fin k))
+        (fun j' z => if j'.val < j.val then !leCnt j j' z else leCnt j' j z) (c := cLe + 1)
+        fun j' _ => by
+          split_ifs
+          · exact (complexity_not_le _).trans (Nat.add_le_add_right (hleCnt_comp j j') 1)
+          · exact (hleCnt_comp j' j).trans (Nat.le_succ _)
+  let F : BooleanFunction N := fun z =>
+    decide (∃ j ∈ (Finset.univ : Finset (Fin k)), (isWin j z && val j z) = true)
+  refine ⟨F, ?_, fun z j₀ hj₀ => ?_⟩
+  · simpa only [bestOfCircuitBound, Finset.card_univ, Fintype.card_fin] using
+      complexity_decide_exists_mem_le (Finset.univ : Finset (Fin k))
+        (fun j z => isWin j z && val j z) (c := cWin + S + 1) fun j _ => by
+          grw [complexity_and_le, hisWin_comp, hval]
+  · set w : Fin k → ℕ := fun j => BitString.weight (fun i => hit j i z)
+    have hleCnt_val (j₁ j₂ : Fin k) : leCnt j₁ j₂ z = true ↔ w j₁ ≤ w j₂ := by
+      simp only [leCnt, thr, decide_eq_true_eq, Finset.mem_univ, forall_const, Bool.or_eq_true,
+        Bool.not_eq_true', Bool.eq_false_iff, ne_eq, threshold_eq_true_iff]
+      refine ⟨fun hall => ?_, fun hle r => by dsimp only [w] at hle; omega⟩
+      have hle_t : w j₁ ≤ t :=
+        (BitString.weight_le (fun i => hit j₁ i z)).trans_eq (Fintype.card_fin t)
+      exact (hall ⟨_, Nat.lt_succ_of_le hle_t⟩).resolve_left (not_not.2 le_rfl)
+    have hisWin_val (j : Fin k) : isWin j z = true ↔ j = j₀ := by
+      simp only [isWin, decide_eq_true_eq, Finset.mem_univ, forall_const]
+      have hcond (j' : Fin k) :
+          (if j'.val < j.val then !leCnt j j' z else leCnt j' j z) = true ↔
+            if j'.val < j.val then w j' < w j else w j' ≤ w j := by
+        split_ifs
+        · simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hleCnt_val, not_le]
+        · exact hleCnt_val j' j
+      simp only [hcond]
+      refine ⟨fun hj => Fin.ext ?_, fun h => h ▸ hj₀⟩
+      have h1 := hj j₀
+      have h2 := hj₀ j
+      dsimp only [w] at h1
+      split_ifs at h1 h2 <;> omega
+    rw [Bool.eq_iff_iff]
+    simp only [F, decide_eq_true_eq, Finset.mem_univ, true_and, Bool.and_eq_true, hisWin_val]
+    exact ⟨fun ⟨_, h, hv⟩ => h ▸ hv, fun hv => ⟨j₀, rfl, hv⟩⟩
+
 /-- **Non-adaptive circuit preservation for `QueryLearner.bestOf`**: if `A` has a non-adaptive
 circuit of size `S` making `q` queries, then `QueryLearner.bestOf A k t` has a non-adaptive circuit
 of size `bestOfCircuitBound k t S` making `k * q + t` queries. -/
@@ -239,250 +280,105 @@ theorem hasCircuit_bestOf {n q S k t : ℕ} [NeZero k] {Ω : Type*} {A : QueryLe
   choose ptsA FA hFA_comp hFA_eval using fun j : Fin k => hA (ω j)
   let pts : Fin (k * q + t) → BitString n :=
     Fin.append (fun p => ptsA (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2) sample
+  let ansWire (j : Fin k) (a : Fin q) : Fin ((k * q + t) + n) :=
+    Fin.castAdd n (Fin.castAdd t (finProdFinEquiv (j, a)))
   let evalRun (j : Fin k) : BooleanFunction ((k * q + t) + n) := fun zx =>
-    FA j (Fin.append (fun a => zx (Fin.castAdd n (Fin.castAdd t (finProdFinEquiv (j, a)))))
-      (fun b => zx (Fin.natAdd (k * q + t) b)))
-  have hevalRun_comp (j : Fin k) : complexity interpretation (single (evalRun j)) ≤ S := by
-    let wire : Fin (q + n) → Fin ((k * q + t) + n) :=
-      Fin.append (fun a => Fin.castAdd n (Fin.castAdd t (finProdFinEquiv (j, a))))
-        (Fin.natAdd (k * q + t))
-    have heq : single (evalRun j) = single (FA j) ∘ fun zx => zx ∘ wire := by
-      funext zx o
-      fin_cases o
-      simp only [single, Function.comp_apply, evalRun]
-      congr 1
-      funext u
-      refine Fin.addCases (fun a => by simp [wire]) (fun b => by simp [wire]) u
-    rw [heq]
-    refine (complexity_comp_le (I := interpretation) _ _).trans ?_
-    rw [complexity_wiring, zero_add]
-    exact hFA_comp j
+    FA j (zx ∘ Fin.append (ansWire j) (Fin.natAdd (k * q + t)))
   let evalAt (j : Fin k) (i : Fin t) : BooleanFunction ((k * q + t) + n) := fun zx =>
-    FA j (Fin.append (fun a => zx (Fin.castAdd n (Fin.castAdd t (finProdFinEquiv (j, a)))))
-      (sample i))
-  have hevalAt_comp (j : Fin k) (i : Fin t) :
-      complexity interpretation (single (evalAt j i)) ≤ S + 2 := by
-    let ρ : Fin (q + n) → Fin ((k * q + t) + n) ⊕ Bool :=
-      Fin.append (fun a => .inl (Fin.castAdd n (Fin.castAdd t (finProdFinEquiv (j, a)))))
-        (fun b => .inr (sample i b))
-    have heq : evalAt j i = fun zx => FA j (substitute ρ zx) := by
-      funext zx
-      simp only [evalAt]
-      congr 1
-      funext u
-      refine Fin.addCases (fun a => by simp [ρ, substitute]) (fun b => by simp [ρ, substitute]) u
-    rw [heq]
-    exact (complexity_substitute_le ρ (FA j)).trans (Nat.add_le_add_right (hFA_comp j) 2)
+    FA j (substitute (Fin.append (Sum.inl ∘ ansWire j) (Sum.inr ∘ sample i)) zx)
   let eqBit (j : Fin k) (i : Fin t) : BooleanFunction ((k * q + t) + n) := fun zx =>
     !(evalAt j i zx ^^ zx (Fin.castAdd n (Fin.natAdd (k * q) i)))
   have heqBit_comp (j : Fin k) (i : Fin t) :
       complexity interpretation (single (eqBit j i)) ≤ S + 7 := by
-    have hproj : complexity interpretation
-        (single fun zx : BitString ((k * q + t) + n) =>
-          zx (Fin.castAdd n (Fin.natAdd (k * q) i))) = 0 := by
-      have heq : (single fun zx : BitString ((k * q + t) + n) =>
-          zx (Fin.castAdd n (Fin.natAdd (k * q) i))) =
-          fun zx => zx ∘ fun _ : Fin 1 => Fin.castAdd n (Fin.natAdd (k * q) i) := by
-        funext zx o; fin_cases o; rfl
-      rw [heq, complexity_wiring]
-    have hxor := complexity_xor_le (evalAt j i)
-      (fun zx => zx (Fin.castAdd n (Fin.natAdd (k * q) i)))
-    rw [hproj, add_zero] at hxor
-    calc complexity interpretation (single (eqBit j i))
-        ≤ complexity interpretation
-            (single fun zx => evalAt j i zx ^^ zx (Fin.castAdd n (Fin.natAdd (k * q) i))) + 1 :=
-          complexity_not_le _
-      _ ≤ (complexity interpretation (single (evalAt j i)) + 4) + 1 :=
-          Nat.add_le_add_right hxor 1
-      _ ≤ (S + 2 + 4) + 1 := Nat.add_le_add_right (Nat.add_le_add_right (hevalAt_comp j i) 4) 1
-      _ = S + 7 := by ring
-  let cThr := t * (S + 7) + (2 + t * (2 * (t + 2)))
-  let thr (j : Fin k) (r : Fin (t + 1)) : BooleanFunction ((k * q + t) + n) := fun zx =>
-    threshold t r.val fun i => eqBit j i zx
-  have hthr_comp (j : Fin k) (r : Fin (t + 1)) :
-      complexity interpretation (single (thr j r)) ≤ cThr :=
-    complexity_threshold_pi_le_of_le (fun i => eqBit j i) (heqBit_comp j)
-  let cLe := (t + 1) * (2 * cThr + 3) + 1
-  let leCnt (j₁ j₂ : Fin k) : BooleanFunction ((k * q + t) + n) := fun zx =>
-    decide (∀ r ∈ (Finset.univ : Finset (Fin (t + 1))), (!thr j₁ r zx || thr j₂ r zx) = true)
-  have hleCnt_comp (j₁ j₂ : Fin k) :
-      complexity interpretation (single (leCnt j₁ j₂)) ≤ cLe := by
-    have h := complexity_decide_forall_mem_le (Finset.univ : Finset (Fin (t + 1)))
-      (fun r zx => !thr j₁ r zx || thr j₂ r zx) (c := 2 * cThr + 2) fun r _ =>
-      calc complexity interpretation (single fun zx => !thr j₁ r zx || thr j₂ r zx)
-          ≤ complexity interpretation (single fun zx => !thr j₁ r zx) +
-              complexity interpretation (single (thr j₂ r)) + 1 :=
-            complexity_or_le (fun zx => !thr j₁ r zx) (thr j₂ r)
-        _ ≤ (complexity interpretation (single (thr j₁ r)) + 1) +
-              complexity interpretation (single (thr j₂ r)) + 1 := by
-            gcongr; exact complexity_not_le (thr j₁ r)
-        _ ≤ (cThr + 1) + cThr + 1 := by
-            gcongr
-            · exact hthr_comp j₁ r
-            · exact hthr_comp j₂ r
-        _ = 2 * cThr + 2 := by ring
-    have h' : complexity interpretation (single (leCnt j₁ j₂)) ≤
-        (t + 1) * (2 * cThr + 2 + 1) + 1 := by
-      simpa only [Finset.card_univ, Fintype.card_fin] using h
-    exact h'
-  let cWin := k * (cLe + 2) + 1
-  let isWin (j : Fin k) : BooleanFunction ((k * q + t) + n) := fun zx =>
-    decide (∀ j' ∈ (Finset.univ : Finset (Fin k)),
-      (if j'.val < j.val then !leCnt j j' zx else leCnt j' j zx) = true)
-  have hisWin_comp (j : Fin k) : complexity interpretation (single (isWin j)) ≤ cWin := by
-    have h := complexity_decide_forall_mem_le (Finset.univ : Finset (Fin k))
-      (fun j' zx => if j'.val < j.val then !leCnt j j' zx else leCnt j' j zx) (c := cLe + 1)
-      fun j' _ => by
-        split_ifs
-        · exact (complexity_not_le (leCnt j j')).trans (Nat.add_le_add_right (hleCnt_comp j j') 1)
-        · exact (hleCnt_comp j' j).trans (Nat.le_succ _)
-    have h' : complexity interpretation (single (isWin j)) ≤ k * (cLe + 1 + 1) + 1 := by
-      simpa only [Finset.card_univ, Fintype.card_fin] using h
-    exact h'
-  let Fbest : BooleanFunction ((k * q + t) + n) := fun zx =>
-    decide (∃ j ∈ (Finset.univ : Finset (Fin k)), (isWin j zx && evalRun j zx) = true)
-  have hFbest_comp : complexity interpretation (single Fbest) ≤ bestOfCircuitBound k t S := by
-    have h := complexity_decide_exists_mem_le (Finset.univ : Finset (Fin k))
-      (fun j zx => isWin j zx && evalRun j zx) (c := cWin + S + 1) fun j _ =>
-      calc complexity interpretation (single fun zx => isWin j zx && evalRun j zx)
-          ≤ complexity interpretation (single (isWin j)) +
-              complexity interpretation (single (evalRun j)) + 1 :=
-            complexity_and_le (isWin j) (evalRun j)
-        _ ≤ cWin + S + 1 := by
-            gcongr
-            · exact hisWin_comp j
-            · exact hevalRun_comp j
-    have h' : complexity interpretation (single Fbest) ≤ k * (cWin + S + 1 + 1) + 1 := by
-      simpa only [Finset.card_univ, Fintype.card_fin] using h
-    exact h'
+    grw [complexity_not_le, complexity_xor_le, complexity_single_proj, complexity_substitute_le,
+      hFA_comp]
+  obtain ⟨Fbest, hFbest_comp, hFbest_eval⟩ := exists_bestOfSelector evalRun eqBit
+    (fun j => (complexity_comp_wiring_le _ (single (FA j))).trans (hFA_comp j)) heqBit_comp
   refine ⟨pts, Fbest, hFbest_comp, fun f x => ?_⟩
   rw [QueryLearner.eval_bestOf]
   set zx : BitString ((k * q + t) + n) := Fin.append (fun p => f (pts p)) x
-  let hs : Fin k → BooleanFunction n := fun j => (A (ω j)).eval f
+  set hs : Fin k → BooleanFunction n := fun j => (A (ω j)).eval f
+  have hans (j : Fin k) (a : Fin q) : zx (ansWire j a) = f (ptsA j a) := by
+    simp only [zx, ansWire, pts, Fin.append_left, Equiv.symm_apply_apply]
   have hevalRun_val (j : Fin k) : evalRun j zx = hs j x := by
-    simp only [evalRun, zx, hs, hFA_eval, Fin.append_left, Fin.append_right]
-    congr 1
-    funext u
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) u
-    · simp only [Fin.append_left, pts, Equiv.symm_apply_apply]
-    · simp only [Fin.append_right]
-  have hevalAt_val (j : Fin k) (i : Fin t) : evalAt j i zx = hs j (sample i) := by
-    simp only [evalAt, zx, hs, hFA_eval, Fin.append_left]
-    congr 1
-    funext u
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) u
-    · simp only [Fin.append_left, pts, Equiv.symm_apply_apply]
-    · simp only [Fin.append_right]
-  have heqBit_val (j : Fin k) (i : Fin t) :
-      eqBit j i zx = decide (hs j (sample i) = f (sample i)) := by
-    simp only [eqBit, hevalAt_val, zx, Fin.append_left, pts, Fin.append_right]
-    cases hs j (sample i) <;> cases f (sample i) <;> rfl
-  have hthr_val (j : Fin k) (r : Fin (t + 1)) :
-      thr j r zx = true ↔ r.val ≤ QueryLearner.agreeCount f (hs j) sample := by
-    simp only [thr, threshold_eq_true_iff, BitString.weight, heqBit_val,
-      QueryLearner.agreeCount_eq_card, decide_eq_true_eq]
-  have hleCnt_val (j₁ j₂ : Fin k) :
-      leCnt j₁ j₂ zx = true ↔
-        QueryLearner.agreeCount f (hs j₁) sample ≤ QueryLearner.agreeCount f (hs j₂) sample := by
-    simp only [leCnt, decide_eq_true_eq, Finset.mem_univ, forall_const, Bool.or_eq_true,
-      Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hthr_val]
-    constructor
-    · intro hall
-      have hle_t : QueryLearner.agreeCount f (hs j₁) sample ≤ t :=
-        QueryLearner.agreeCount_le f (hs j₁) sample
-      have h := hall ⟨QueryLearner.agreeCount f (hs j₁) sample, Nat.lt_succ_of_le hle_t⟩
-      rcases h with hnot | hok
-      · exact absurd le_rfl hnot
-      · exact hok
-    · intro hle r
-      by_cases hr : r.val ≤ QueryLearner.agreeCount f (hs j₁) sample
-      · exact Or.inr (hr.trans hle)
-      · exact Or.inl hr
-  have hisWin_val (j : Fin k) :
-      isWin j zx = true ↔ QueryLearner.selectBest f hs sample = j := by
-    rw [QueryLearner.selectBest_eq_iff]
-    simp only [isWin, decide_eq_true_eq, Finset.mem_univ, forall_const]
-    refine forall_congr' fun j' => ?_
-    split_ifs
-    · simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hleCnt_val, not_le]
-    · exact hleCnt_val j' j
-  rw [Bool.eq_iff_iff]
-  simp only [Fbest, decide_eq_true_eq, Finset.mem_univ, true_and, Bool.and_eq_true,
-    hisWin_val, hevalRun_val]
-  constructor
-  · intro h
-    exact ⟨QueryLearner.selectBest f hs sample, rfl, h⟩
-  · rintro ⟨j, rfl, hj⟩
-    exact hj
+    rw [show hs j x = _ from hFA_eval j f x]
+    exact congrArg (FA j) (funext (Fin.addCases (fun a => by simp [hans]) (fun b => by simp [zx])))
+  have hweight (j : Fin k) :
+      BitString.weight (fun i => eqBit j i zx) = QueryLearner.agreeCount f (hs j) sample := by
+    have heqBit_val (i : Fin t) : eqBit j i zx = decide (hs j (sample i) = f (sample i)) := by
+      have hat : evalAt j i zx = hs j (sample i) := by
+        rw [show hs j (sample i) = _ from hFA_eval j f (sample i)]
+        exact congrArg (FA j) (funext (Fin.addCases
+          (fun a => by simp [substitute, hans]) (fun b => by simp [substitute])))
+      simp only [eqBit, hat, zx, Fin.append_left, pts, Fin.append_right]
+      cases hs j (sample i) <;> cases f (sample i) <;> rfl
+    simp only [BitString.weight, heqBit_val, QueryLearner.agreeCount_eq_card, decide_eq_true_eq]
+  change hs _ x = _
+  rw [← hevalRun_val]
+  refine (hFbest_eval zx (QueryLearner.selectBest f hs sample) ?_).symm
+  simpa only [hweight] using (QueryLearner.selectBest_eq_iff f hs sample _).1 rfl
 
 /-! ### Stage 4: Closed-form non-adaptive circuit bound for `cikkLearner` -/
+
+private theorem ampCircuitBound_poly_le (k q S s m K : ℕ) :
+    ampCircuitBound k q S s m K ≤
+      32 * m * (s + 1) * (2 ^ K) ^ 2 * (q * (4 * k + 1) + S + 1) + 1 := by
+  simp only [ampCircuitBound]
+  set B := 2 ^ K
+  set X := q * (4 * k + 1) + S + 1
+  have hB1 : 1 ≤ B := Nat.one_le_two_pow
+  have h1 : (B - 1) * X ≤ B ^ 2 * X :=
+    Nat.mul_le_mul_right X ((Nat.sub_le B 1).trans (Nat.le_self_pow (by decide) B))
+  have h2 : 2 * (B - 1) * (B + 1) ≤ 4 * B ^ 2 :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.sub_le B 1)) (by omega : B + 1 ≤ 2 * B)).trans_eq
+      (by ring)
+  have h3 : B ^ 2 ≤ B ^ 2 * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have h4 : 1 ≤ B ^ 2 := Nat.one_le_pow 2 B (Nat.two_pow_pos _)
+  have hInner : 2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10 ≤ 32 * B ^ 2 * X := by
+    have : 32 * B ^ 2 * X = 32 * (B ^ 2 * X) := by ring
+    omega
+  exact Nat.add_le_add_right ((Nat.mul_le_mul_left _ hInner).trans_eq (by ring)) 1
 
 private theorem bestOfCircuitBound_poly_le (R T S : ℕ) :
     bestOfCircuitBound R T S ≤ 16 * (R + 1) ^ 2 * (T + 2) ^ 3 * (S + 10) := by
   simp only [bestOfCircuitBound]
   set cThr := T * (S + 7) + (2 + T * (2 * (T + 2)))
-  have hcThr : cThr ≤ 2 * (T + 2) ^ 2 * (S + 10) := by
-    have h1 : T * (S + 7) ≤ (T + 2) ^ 2 * (S + 10) :=
-      calc T * (S + 7) ≤ (T + 2) * (S + 10) := by gcongr <;> omega
-        _ ≤ (T + 2) * (T + 2) * (S + 10) := by
-            have : 1 ≤ T + 2 := by omega
-            have := Nat.mul_le_mul_left (T + 2) this
-            exact Nat.mul_le_mul_right (S + 10) (by rw [mul_one] at this; exact this)
-        _ = (T + 2) ^ 2 * (S + 10) := by ring
-    have h2 : 2 + T * (2 * (T + 2)) ≤ (T + 2) ^ 2 * (S + 10) :=
-      calc 2 + T * (2 * (T + 2)) ≤ 2 * (T + 2) ^ 2 := by
-            have : 2 * (T + 2) ^ 2 = 2 * T * T + 8 * T + 8 := by ring
-            have : 2 + T * (2 * (T + 2)) = 2 * T * T + 4 * T + 2 := by ring
-            omega
-        _ ≤ (T + 2) ^ 2 * (S + 10) := by
-            rw [mul_comm 2]; exact Nat.mul_le_mul_left _ (by omega)
-    calc cThr = T * (S + 7) + (2 + T * (2 * (T + 2))) := rfl
-      _ ≤ (T + 2) ^ 2 * (S + 10) + (T + 2) ^ 2 * (S + 10) := Nat.add_le_add h1 h2
-      _ = 2 * (T + 2) ^ 2 * (S + 10) := by ring
   set cLe := (T + 1) * (2 * cThr + 3) + 1
-  have hbase : 1 ≤ (T + 2) ^ 2 * (S + 10) := Nat.mul_pos (by positivity) (by omega)
-  have hcLe : cLe ≤ 5 * (T + 2) ^ 3 * (S + 10) := by
-    have h3 : 3 ≤ (T + 2) ^ 2 * (S + 10) := by
-      have : 4 ≤ (T + 2) ^ 2 := Nat.pow_le_pow_left (by omega : 2 ≤ T + 2) 2
-      exact (by omega : 3 ≤ 4 * 1).trans (Nat.mul_le_mul this (by omega))
-    have hin : 2 * cThr + 3 ≤ 5 * (T + 2) ^ 2 * (S + 10) :=
-      calc 2 * cThr + 3
-          ≤ 2 * (2 * (T + 2) ^ 2 * (S + 10)) + (T + 2) ^ 2 * (S + 10) :=
-            Nat.add_le_add (Nat.mul_le_mul_left 2 hcThr) h3
-        _ = 5 * (T + 2) ^ 2 * (S + 10) := by ring
-    calc cLe = (T + 1) * (2 * cThr + 3) + 1 := rfl
-      _ ≤ (T + 1) * (5 * (T + 2) ^ 2 * (S + 10)) + 5 * (T + 2) ^ 2 * (S + 10) :=
-          Nat.add_le_add (Nat.mul_le_mul_left (T + 1) hin) (by omega)
-      _ = 5 * (T + 2) ^ 3 * (S + 10) := by ring
   set cWin := R * (cLe + 2) + 1
-  have hbase3 : 2 ≤ (T + 2) ^ 3 * (S + 10) := by
-    have : 2 ≤ (T + 2) ^ 3 := (by norm_num : 2 ≤ 2 ^ 3).trans
-      (Nat.pow_le_pow_left (by omega : 2 ≤ T + 2) 3)
-    exact this.trans (Nat.le_mul_of_pos_right _ (by omega))
-  have hcWin : cWin ≤ 6 * (R + 1) * (T + 2) ^ 3 * (S + 10) := by
-    have hin : cLe + 2 ≤ 6 * (T + 2) ^ 3 * (S + 10) :=
-      calc cLe + 2 ≤ 5 * (T + 2) ^ 3 * (S + 10) + (T + 2) ^ 3 * (S + 10) :=
-            Nat.add_le_add hcLe hbase3
-        _ = 6 * (T + 2) ^ 3 * (S + 10) := by ring
-    calc cWin = R * (cLe + 2) + 1 := rfl
-      _ ≤ R * (6 * (T + 2) ^ 3 * (S + 10)) + 6 * (T + 2) ^ 3 * (S + 10) :=
-          Nat.add_le_add (Nat.mul_le_mul_left R hin) (by omega)
-      _ = 6 * (R + 1) * (T + 2) ^ 3 * (S + 10) := by ring
-  have hS2 : S + 2 ≤ (R + 1) * (T + 2) ^ 3 * (S + 10) := by
-    have h1 : 1 ≤ (R + 1) * (T + 2) ^ 3 := Nat.mul_pos (by omega) (by positivity)
-    calc S + 2 ≤ 1 * (S + 10) := by omega
-      _ ≤ (R + 1) * (T + 2) ^ 3 * (S + 10) := Nat.mul_le_mul_right (S + 10) h1
-  have hsum : cWin + S + 2 ≤ 7 * (R + 1) * (T + 2) ^ 3 * (S + 10) :=
-    calc cWin + S + 2 = cWin + (S + 2) := by ring
-      _ ≤ 6 * (R + 1) * (T + 2) ^ 3 * (S + 10) + (R + 1) * (T + 2) ^ 3 * (S + 10) :=
-          Nat.add_le_add hcWin hS2
-      _ = 7 * (R + 1) * (T + 2) ^ 3 * (S + 10) := by ring
-  calc R * (cWin + S + 2) + 1
-      ≤ R * (7 * (R + 1) * (T + 2) ^ 3 * (S + 10)) +
-          7 * (R + 1) * (T + 2) ^ 3 * (S + 10) :=
-        Nat.add_le_add (Nat.mul_le_mul_left R hsum) (by omega)
-    _ = 7 * (R + 1) ^ 2 * (T + 2) ^ 3 * (S + 10) := by ring
-    _ ≤ 16 * (R + 1) ^ 2 * (T + 2) ^ 3 * (S + 10) := by gcongr; omega
+  set A := (T + 2) ^ 2 * (S + 10)
+  have hstep {x y k M : ℕ} (hy : y ≤ k * M) (hM : 1 ≤ k * M) :
+      x * y + 1 ≤ k * ((x + 1) * M) := by
+    have : (x + 1) * (k * M) = k * ((x + 1) * M) := by ring
+    rw [← this, add_one_mul]
+    exact Nat.add_le_add (Nat.mul_le_mul_left x hy) hM
+  have hA : 4 * (S + 10) ≤ A :=
+    Nat.mul_le_mul_right (S + 10) (Nat.pow_le_pow_left (by omega : 2 ≤ T + 2) 2)
+  have hB : A ≤ (T + 2) * A := Nat.le_mul_of_pos_left A (by omega)
+  have hC : (T + 2) * A ≤ (R + 1) * ((T + 2) * A) := Nat.le_mul_of_pos_left _ (by omega)
+  have h1 : T * (S + 7) ≤ A :=
+    calc T * (S + 7) ≤ (T + 2) * (S + 10) := by gcongr <;> omega
+      _ ≤ (T + 2) * ((T + 2) * (S + 10)) := Nat.le_mul_of_pos_left _ (by omega)
+      _ = A := by simp only [A]; ring
+  have h2 : 2 + T * (2 * (T + 2)) ≤ A :=
+    calc 2 + T * (2 * (T + 2)) ≤ 4 * (T + 2) + T * (2 * (T + 2)) := by omega
+      _ = 2 * (T + 2) ^ 2 := by ring
+      _ ≤ A := (Nat.mul_le_mul_right _ (by omega : 2 ≤ S + 10)).trans_eq (by simp only [A]; ring)
+  have hcLe : cLe ≤ 5 * ((T + 2) * A) := hstep (by omega) (by omega)
+  have hcWin : cWin ≤ 6 * ((R + 1) * ((T + 2) * A)) := hstep (by omega) (by omega)
+  have hfin : R * (cWin + S + 2) + 1 ≤ 7 * ((R + 1) * ((R + 1) * ((T + 2) * A))) :=
+    hstep (by omega) (by omega)
+  have hmul : 7 * ((R + 1) * ((R + 1) * ((T + 2) * A))) =
+      7 * ((R + 1) ^ 2 * (T + 2) ^ 3 * (S + 10)) := by simp only [A]; ring
+  exact hfin.trans <| hmul.le.trans <|
+    (Nat.mul_le_mul_right _ (by decide : 7 ≤ 16)).trans_eq (by ring)
+
+/-- Adding a constant bounded by `2 ^ a` doubles a `m * 2 ^ a` bound when `m ≥ 1`. -/
+private theorem add_le_mul_two_pow_succ {x d m a : ℕ} (hx : x ≤ m * 2 ^ a) (hm : 1 ≤ m)
+    (hd : d ≤ 2 ^ a) : x + d ≤ m * 2 ^ (a + 1) := by
+  have : d ≤ m * 2 ^ a := hd.trans (Nat.le_mul_of_pos_left _ hm)
+  rw [pow_succ']
+  have : m * (2 * 2 ^ a) = 2 * (m * 2 ^ a) := by ring
+  omega
 
 /-- A per-seed non-adaptive circuit-size step toward the CIKK learner
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
@@ -512,146 +408,73 @@ theorem hasCircuit_cikkLearner_two_pow (n ℓ e g h : ℕ) (test : BitString (2 
   set S_nw := complexity interpretation (single fun y : BitString (2 ^ ℓ) => !test y) +
     2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 1
   set q_nw := 2 ^ ℓ * 2 ^ (ℓ - 1)
+  set X := q_nw * (4 * cikkK e g + 1) + S_nw + 1
   set S_amp :=
     ampCircuitBound (cikkK e g) q_nw S_nw (cikkFixed e g) (cikkTrials e g) (cikkMasks e g)
-  have hS_nw : S_nw ≤ 2 ^ (3 * ℓ + 4) * (c + 1) := by
-    have hnot : complexity interpretation (single fun y : BitString (2 ^ ℓ) => !test y) ≤ c + 1 :=
-      complexity_not_le test
-    have hnwT := nwTerm_le ℓ
-    have h2 : c + 2 ≤ 2 ^ (3 * ℓ + 3) * (c + 1) := by
-      have : 2 ≤ 2 ^ (3 * ℓ + 3) :=
-        calc 2 ≤ 2 ^ 3 := by norm_num
-          _ ≤ 2 ^ (3 * ℓ + 3) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      nlinarith
-    have h3 : 2 ^ (3 * ℓ + 3) ≤ 2 ^ (3 * ℓ + 3) * (c + 1) :=
-      Nat.le_mul_of_pos_right _ (Nat.succ_pos c)
-    calc S_nw ≤ (c + 1) + 2 ^ (3 * ℓ + 3) + 1 := by
-          dsimp only [S_nw]; exact Nat.add_le_add_right (Nat.add_le_add hnot hnwT) 1
-      _ = (c + 2) + 2 ^ (3 * ℓ + 3) := by ring
-      _ ≤ 2 ^ (3 * ℓ + 3) * (c + 1) + 2 ^ (3 * ℓ + 3) * (c + 1) := Nat.add_le_add h2 h3
-      _ = 2 ^ (3 * ℓ + 4) * (c + 1) := by ring
-  have hQ_gl : q_nw * (4 * cikkK e g + 1) + S_nw + 1 ≤
-      2 ^ (g + 2 * e + 3 * ℓ + 20) * (c + 1) := by
+  have hS_nw : S_nw ≤ (c + 1) * 2 ^ (3 * ℓ + 4) := by
+    have h2 : 2 ≤ 2 ^ (3 * ℓ + 3) :=
+      (by decide : 2 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) (by omega))
+    have hle : S_nw ≤ (c + 1) * 2 ^ (3 * ℓ + 3) + 2 ^ (3 * ℓ + 3) := by
+      dsimp only [S_nw]
+      grw [complexity_not_le, nwTerm_le]
+      have := Nat.mul_le_mul_left (c + 1) h2
+      omega
+    exact hle.trans (add_le_mul_two_pow_succ le_rfl (Nat.succ_pos c) le_rfl)
+  have hX : X ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) := by
     have hq_le : q_nw ≤ 2 ^ (2 * ℓ) := by
       simp only [q_nw, ← pow_add]
-      exact Nat.pow_le_pow_right (by norm_num) (by omega)
-    have hK_le := cikkK_le_two_pow e g
+      exact Nat.pow_le_pow_right (by decide) (by omega)
     have h4K : 4 * cikkK e g + 1 ≤ 2 ^ (2 * e + g + 18) := by
-      have h1 : 1 ≤ 2 ^ (2 * e + g + 15) := Nat.one_le_two_pow
-      calc 4 * cikkK e g + 1 ≤ 4 * 2 ^ (2 * e + g + 15) + 2 ^ (2 * e + g + 15) :=
-            Nat.add_le_add (Nat.mul_le_mul_left 4 hK_le) h1
-        _ ≤ 8 * 2 ^ (2 * e + g + 15) := by omega
-        _ = 2 ^ (2 * e + g + 18) := by ring
-    have hterm1 : q_nw * (4 * cikkK e g + 1) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) := by
-      calc q_nw * (4 * cikkK e g + 1)
-          ≤ 2 ^ (2 * ℓ) * 2 ^ (2 * e + g + 18) := Nat.mul_le_mul hq_le h4K
-        _ = 2 ^ (g + 2 * e + 2 * ℓ + 18) := by ring
-        _ ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) := Nat.pow_le_pow_right (by norm_num) (by omega)
-        _ ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) :=
-            Nat.le_mul_of_pos_right _ (Nat.succ_pos c)
-    have hterm2 : S_nw + 1 ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) := by
-      have hpow : 2 ^ (3 * ℓ + 4) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 17) :=
-        Nat.pow_le_pow_right (by norm_num) (by omega)
-      have h1 : 1 ≤ 2 ^ (g + 2 * e + 3 * ℓ + 17) * (c + 1) :=
-        Nat.mul_pos (Nat.two_pow_pos _) (Nat.succ_pos c)
-      calc S_nw + 1 ≤ 2 ^ (3 * ℓ + 4) * (c + 1) + 1 := Nat.add_le_add_right hS_nw 1
-        _ ≤ 2 ^ (g + 2 * e + 3 * ℓ + 17) * (c + 1) + 2 ^ (g + 2 * e + 3 * ℓ + 17) * (c + 1) :=
-            Nat.add_le_add (Nat.mul_le_mul_right (c + 1) hpow) h1
-        _ = 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) := by ring
-    calc q_nw * (4 * cikkK e g + 1) + S_nw + 1
-        = q_nw * (4 * cikkK e g + 1) + (S_nw + 1) := by ring
-      _ ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) + 2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1) :=
-          Nat.add_le_add hterm1 hterm2
-      _ ≤ 4 * (2 ^ (g + 2 * e + 3 * ℓ + 18) * (c + 1)) := by omega
-      _ = 2 ^ (g + 2 * e + 3 * ℓ + 20) * (c + 1) := by ring
-  have hS_amp : S_amp ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) := by
-    set B := 2 ^ cikkMasks e g
-    have hB_le : B ≤ 2 ^ (3 * g + 2 * e + 17) :=
-      Nat.pow_le_pow_right (by norm_num) (cikkMasks_le e g)
-    have hB1 : 1 ≤ B := Nat.one_le_two_pow
-    set X := q_nw * (4 * cikkK e g + 1) + S_nw + 1
-    have hX1 : 1 ≤ X := Nat.succ_pos _
-    have hInner : 2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10 ≤ 32 * B ^ 2 * X := by
-      have hBsub : B - 1 ≤ B := Nat.sub_le B 1
-      have hBsq : B ≤ B ^ 2 := Nat.le_self_pow (by norm_num) B
-      have h1 : (B - 1) * X ≤ B ^ 2 * X := Nat.mul_le_mul_right X (hBsub.trans hBsq)
-      have h2 : (B - 1) * (B + 1) ≤ 2 * B ^ 2 := by nlinarith
-      have h3 : B ^ 2 ≤ B ^ 2 * X := Nat.le_mul_of_pos_right _ hX1
-      nlinarith
-    have hInner' : 2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10 ≤
-        2 ^ (7 * g + 6 * e + 3 * ℓ + 59) * (c + 1) := by
-      have hB2 : B ^ 2 ≤ 2 ^ (6 * g + 4 * e + 34) :=
-        calc B ^ 2 ≤ (2 ^ (3 * g + 2 * e + 17)) ^ 2 := Nat.pow_le_pow_left hB_le 2
-          _ = 2 ^ (6 * g + 4 * e + 34) := by ring
-      calc 2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10
-          ≤ 32 * B ^ 2 * X := hInner
-        _ ≤ 32 * 2 ^ (6 * g + 4 * e + 34) * (2 ^ (g + 2 * e + 3 * ℓ + 20) * (c + 1)) := by gcongr
-        _ = 2 ^ (7 * g + 6 * e + 3 * ℓ + 59) * (c + 1) := by ring
-    have hTF : cikkTrials e g * (cikkFixed e g + 1) ≤ 2 ^ (5 * g + 5 * e + 39) :=
-      calc cikkTrials e g * (cikkFixed e g + 1)
-          ≤ 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) :=
-            Nat.mul_le_mul (cikkTrials_le_two_pow e g) (cikkFixed_succ_le_two_pow e g)
-        _ = 2 ^ (5 * g + 5 * e + 39) := by ring
-    have hmain : cikkTrials e g * (cikkFixed e g + 1) *
-        (2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10) ≤
-        2 ^ (12 * g + 11 * e + 3 * ℓ + 98) * (c + 1) :=
-      calc _ ≤ 2 ^ (5 * g + 5 * e + 39) * (2 ^ (7 * g + 6 * e + 3 * ℓ + 59) * (c + 1)) :=
-            Nat.mul_le_mul hTF hInner'
-        _ = 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) * (c + 1) := by ring
-    have h1 : 1 ≤ 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) * (c + 1) :=
-      Nat.mul_pos (Nat.two_pow_pos _) (Nat.succ_pos c)
-    calc S_amp = cikkTrials e g * (cikkFixed e g + 1) *
-            (2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10) + 1 := rfl
-      _ ≤ 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) * (c + 1) +
-            2 ^ (12 * g + 11 * e + 3 * ℓ + 98) * (c + 1) := Nat.add_le_add hmain h1
-      _ = 2 ^ (12 * g + 11 * e + 3 * ℓ + 99) * (c + 1) := by ring
-      _ ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) :=
-          Nat.mul_le_mul_right (c + 1) (Nat.pow_le_pow_right (by norm_num) (by omega))
-  set R := cikkRuns e g h
-  set T := cikkSamples e g h
-  have hR_le : R ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) := cikkRuns_le e g h
-  have hT_le : T ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) := cikkSamples_le_two_pow e g h
-  have hR1 : R + 1 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 44) := by
-    have h1 : 1 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) :=
-      Nat.mul_pos (Nat.succ_pos h) (Nat.two_pow_pos _)
-    calc R + 1 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) + (h + 1) * 2 ^ (9 * g + 4 * e + 43) :=
-          Nat.add_le_add hR_le h1
-      _ = (h + 1) * 2 ^ (9 * g + 4 * e + 44) := by ring
-  have hT2 : T + 2 ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 50) := by
-    have h1 : 2 ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) :=
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ (9 * g + 6 * e + 49) := Nat.pow_le_pow_right (by norm_num) (by omega)
-        _ ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) := Nat.le_mul_of_pos_left _ (Nat.succ_pos h)
-    calc T + 2 ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) + (h + 1) * 2 ^ (9 * g + 6 * e + 49) :=
-          Nat.add_le_add hT_le h1
-      _ = (h + 1) * 2 ^ (9 * g + 6 * e + 50) := by ring
-  have hS10 : S_amp + 10 ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 102) * (c + 1) := by
-    have h1 : 10 ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) :=
-      calc 10 ≤ 2 ^ 4 := by norm_num
-        _ ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) := Nat.pow_le_pow_right (by norm_num) (by omega)
-        _ ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) :=
-            Nat.le_mul_of_pos_right _ (Nat.succ_pos c)
-    calc S_amp + 10
-        ≤ 2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) +
-            2 ^ (13 * g + 12 * e + 3 * ℓ + 101) * (c + 1) := Nat.add_le_add hS_amp h1
-      _ = 2 ^ (13 * g + 12 * e + 3 * ℓ + 102) * (c + 1) := by ring
-  have hfact : ∀ a b d : ℕ,
-      16 * ((h + 1) * a) ^ 2 * ((h + 1) * b) ^ 3 * (d * (c + 1)) =
-        (h + 1) ^ 5 * (2 ^ 4 * a ^ 2 * b ^ 3 * d) * (c + 1) := fun a b d => by ring
-  have hpow_comb : ∀ a b d : ℕ,
-      2 ^ 4 * (2 ^ a) ^ 2 * (2 ^ b) ^ 3 * 2 ^ d = 2 ^ (4 + 2 * a + 3 * b + d) := fun a b d => by
-    rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add, ← pow_add]
-    congr 1; omega
-  refine (bestOfCircuitBound_poly_le R T S_amp).trans ?_
-  calc 16 * (R + 1) ^ 2 * (T + 2) ^ 3 * (S_amp + 10)
+      grw [cikkK_le_two_pow]
+      have : 1 ≤ 2 ^ (2 * e + g + 15) := Nat.one_le_two_pow
+      have : 2 ^ (2 * e + g + 18) = 8 * 2 ^ (2 * e + g + 15) := by ring
+      omega
+    have ht1 : q_nw * (4 * cikkK e g + 1) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      (Nat.mul_le_mul hq_le h4K).trans <| by
+        rw [← pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
+    have ht2 : S_nw ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      hS_nw.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega)))
+    have h1 : 1 ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) := Nat.one_le_two_pow
+    have hc : 2 ^ (g + 2 * e + 3 * ℓ + 18) ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      Nat.le_mul_of_pos_left _ (Nat.succ_pos c)
+    have hpow : (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) =
+        4 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18)) := by ring
+    omega
+  have hS10 : S_amp + 10 ≤ (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99) := by
+    have hmain : 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 * X ≤
+        (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by
+      have hB : 2 ^ cikkMasks e g ≤ 2 ^ (3 * g + 2 * e + 17) :=
+        Nat.pow_le_pow_right (by decide) (cikkMasks_le e g)
+      calc _ ≤ 32 * 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) *
+            (2 ^ (3 * g + 2 * e + 17)) ^ 2 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20)) := by
+            gcongr
+            · exact cikkTrials_le_two_pow e g
+            · exact cikkFixed_succ_le_two_pow e g
+        _ = (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by ring
+    exact (Nat.add_le_add_right (ampCircuitBound_poly_le ..) 10).trans <|
+      (Nat.add_assoc _ 1 10).le.trans <|
+        add_le_mul_two_pow_succ hmain (Nat.succ_pos c)
+          ((by decide : 11 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right (by decide) (by omega)))
+  have hR1 : cikkRuns e g h + 1 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 44) :=
+    add_le_mul_two_pow_succ (cikkRuns_le e g h) (Nat.succ_pos h) Nat.one_le_two_pow
+  have hT2 : cikkSamples e g h + 2 ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 50) :=
+    add_le_mul_two_pow_succ (cikkSamples_le_two_pow e g h) (Nat.succ_pos h)
+      ((by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right (by decide) (by omega)))
+  have hpow (a b d : ℕ) :
+      16 * ((h + 1) * 2 ^ a) ^ 2 * ((h + 1) * 2 ^ b) ^ 3 * ((c + 1) * 2 ^ d) =
+        (h + 1) ^ 5 * 2 ^ (4 + 2 * a + 3 * b + d) * (c + 1) := by
+    simp only [mul_pow, ← pow_mul, pow_add, mul_comm _ 2, mul_comm _ 3]
+    ring
+  refine (bestOfCircuitBound_poly_le _ _ S_amp).trans ?_
+  calc 16 * (cikkRuns e g h + 1) ^ 2 * (cikkSamples e g h + 2) ^ 3 * (S_amp + 10)
       ≤ 16 * ((h + 1) * 2 ^ (9 * g + 4 * e + 44)) ^ 2 *
           ((h + 1) * 2 ^ (9 * g + 6 * e + 50)) ^ 3 *
-          (2 ^ (13 * g + 12 * e + 3 * ℓ + 102) * (c + 1)) := by gcongr
-    _ = (h + 1) ^ 5 *
-          (2 ^ 4 * (2 ^ (9 * g + 4 * e + 44)) ^ 2 * (2 ^ (9 * g + 6 * e + 50)) ^ 3 *
-            2 ^ (13 * g + 12 * e + 3 * ℓ + 102)) * (c + 1) := hfact _ _ _
-    _ = (h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1) := by
-          rw [hpow_comb, show 4 + 2 * (9 * g + 4 * e + 44) + 3 * (9 * g + 6 * e + 50) +
-            (13 * g + 12 * e + 3 * ℓ + 102) = 58 * g + 38 * e + 3 * ℓ + 344 by omega]
+          ((c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99)) := by gcongr
+    _ = (h + 1) ^ 5 * 2 ^ (57 * g + 37 * e + 3 * ℓ + 341) * (c + 1) := by
+          rw [hpow, show 4 + 2 * (9 * g + 4 * e + 44) + 3 * (9 * g + 6 * e + 50) +
+            (12 * g + 11 * e + 3 * ℓ + 99) = 57 * g + 37 * e + 3 * ℓ + 341 by omega]
+    _ ≤ (h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1) :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
+            (Nat.pow_le_pow_right (by decide) (by omega)))
 
 end Cslib.MachineLearning.UniformLearning

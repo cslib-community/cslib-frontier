@@ -1,0 +1,2400 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.CircularWindow
+import CslibFrontier.Foundations.Data.Nat.Div
+
+/-!
+# Deamortized Shared Paged Pair Arena for Incremental Background Rebuild
+
+All definitions and theorems in this module are **original**. They develop the combinatorial
+deamortized shared paged pair arena (`PagePairState`, `PagePairState.stepAppend_spec`,
+`PagePairState.stepPopBack_spec`) providing exact payload-slot packing
+(`totalItems = virtLen false + virtLen true`, zero extra payload slots) as a building block
+supporting `1 · OPT` dual-epoch incremental background rebuilding on the word-granular
+**Resizable Word RAM** (`Cslib.WordRAM.Resizable`, [KuszmaulLiangZhou2026], Section 5.1, motivated
+by resizable succinct dynamic dictionaries as in [BenderFarachColtonKuszmaulKuszmaul2024], `#3167`,
+`#5356`).
+
+## Scope
+
+This module exposes the abstract combinatorial paged-arena state machine: `PagePairState`
+accessors, bijection and hysteresis invariants (`Valid`, `DriftInv`, `WellBalanced`), and the
+top-level deamortized operations `stepAppend` and `stepPopBack` with their exact payload-slot
+packing (`totalItems = virtLen false + virtLen true`), virtual-array, invariant-preservation, and
+worst-case physical-swap-count contracts (`≤ 16` swaps per `stepAppend`, `≤ 17` swaps per
+`stepPopBack`). Internal background sub-steps (single-slot tail swaps, job launch, background ticks,
+and raw tail append/pop) are encapsulated as `private`. No `OPT` or metadata-space theorem is proved
+here; Word-RAM program realizations, epoch-capacity schedules, and resizable dictionary endpoints
+live in downstream modules tracked by `#3167` and `#5356`.
+
+## Why naive Overmars global rebuilding exceeds `1 · OPT`
+
+Standard Overmars global rebuilding maintains both an old table and a shadow table simultaneously,
+duplicating the payload array and reaching `2 · OPT` space during migration. Storing both epochs at
+opposite ends of a fixed-capacity buffer likewise exceeds `1 · OPT` whenever deletions shrink the
+live item count mid-rebuild.
+
+## Shared two-array paged arena (`PagePairState`)
+
+During background migration, `PagePairState` exposes two independent `0`-based dense virtual arrays
+`V_false[0 .. virtLen false)` and `V_true[0 .. virtLen true)` backed by **exact**
+`virtLen false + virtLen true = totalItems` physical slots (`0` extra item slots, independent of
+slot width), reusing `Cslib.DataStructure.denseOfCirc` and `Cslib.DataStructure.circOffset` for
+circular tail indexing so internal page promotion and demotion commit via a fixed number of
+metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` preserve `Valid` and
+`WellBalanced` using at most `16` and `17` elementary `PhysSwap` operations per call.
+
+## Main definitions
+
+* `Cslib.DataStructure.WordRAM.Resizable.PhysSwap`, `PhysSwap.apply`, `applySwaps`: elementary
+  physical slot swaps and sequential swap application.
+* `Cslib.DataStructure.WordRAM.Resizable.PageJob`, `PagePairState`, `PagePairState.totalPages`,
+  `PagePairState.virtLen`, `PagePairState.totalItems`, `PagePairState.effPage`,
+  `PagePairState.ringSlot`, `PagePairState.tailPhys`, `PagePairState.toPhys`,
+  `PagePairState.virtAt`: shared physical arena exposing two virtual dense arrays over `totalItems`
+  slots.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.Valid`, `PagePairState.JobValid`,
+  `PagePairState.dev`, `PagePairState.phi`, `PagePairState.remTicks`,
+  `PagePairState.ActiveSideBound`, `PagePairState.DriftInv`, `PagePairState.WellBalanced`:
+  bijection, active-job, hysteresis, and bounded-slack deamortization invariants
+  (`WellBalanced st := DriftInv st 0`).
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.stepAppend`,
+  `PagePairState.stepPopBack`: deamortized virtual append and popBack operations on the shared
+  paged arena.
+
+## Main results
+
+* `PagePairState.totalItems_eq`, `PagePairState.Valid.toPhys_lt`, `PagePairState.Valid.toPhys_inj`,
+  `PagePairState.effPage_involutive`: exact slot accounting, range, cross-array injectivity, and
+  effective-page involution for `toPhys`.
+* `PagePairState.WellBalanced.tailCount_le`,
+  `PagePairState.WellBalanced.tailCount_pos_of_virtLen`: tail-occupancy consequences of
+  `WellBalanced`.
+* `PagePairState.stepAppend_spec`, `PagePairState.stepPopBack_spec`: virtual-array preservation,
+  `WellBalanced` maintenance, and bounded `PhysSwap` counts (`≤ 16` per append, `≤ 17` per pop).
+
+## References
+
+* [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*
+  ][BenderFarachColtonKuszmaulKuszmaul2024]
+* [W. Kuszmaul, J. Liang, and R. Zhou, *Succinct Dynamic Rank/Select: Bypassing the Tree-Structure
+  Bottleneck*, Section 5.1][KuszmaulLiangZhou2026]
+-/
+
+public section
+
+namespace Cslib.DataStructure.WordRAM.Resizable
+
+open Cslib.DataStructure
+
+/-- Elementary physical swap between slots `p₁` and `p₂` in the shared `[0, totalItems)` arena. -/
+structure PhysSwap where
+  /-- First physical slot index in `[0, totalItems)`. -/
+  p₁ : ℕ
+  /-- Second physical slot index in `[0, totalItems)`. -/
+  p₂ : ℕ
+  deriving DecidableEq, Repr
+
+namespace PhysSwap
+
+/-- Apply a single physical swap `(p₁ ↔ p₂)` to an arbitrary slot array `arr : ℕ → α`. -/
+@[expose] def apply {α : Type*} (sw : PhysSwap) (arr : ℕ → α) : ℕ → α :=
+  if sw.p₁ = sw.p₂ then
+    arr
+  else
+    Function.update (Function.update arr sw.p₁ (arr sw.p₂)) sw.p₂ (arr sw.p₁)
+
+/-- Reading `sw.p₁` after `sw.apply arr` returns `arr sw.p₂`. -/
+@[simp] theorem apply_p₁ {α : Type*} (sw : PhysSwap) (arr : ℕ → α) :
+    sw.apply arr sw.p₁ = arr sw.p₂ := by
+  unfold apply
+  split_ifs with h
+  · rw [h]
+  · rw [Function.update_of_ne h, Function.update_self]
+
+/-- Reading `sw.p₂` after `sw.apply arr` returns `arr sw.p₁`. -/
+@[simp] theorem apply_p₂ {α : Type*} (sw : PhysSwap) (arr : ℕ → α) :
+    sw.apply arr sw.p₂ = arr sw.p₁ := by
+  unfold apply
+  split_ifs with h
+  · rw [h]
+  · rw [Function.update_self]
+
+/-- Reading any slot distinct from both `sw.p₁` and `sw.p₂` is unchanged by `sw.apply`. -/
+theorem apply_of_ne {α : Type*} (sw : PhysSwap) (arr : ℕ → α) {p : ℕ}
+    (h₁ : p ≠ sw.p₁) (h₂ : p ≠ sw.p₂) :
+    sw.apply arr p = arr p := by
+  unfold apply
+  split_ifs
+  · rfl
+  · rw [Function.update_of_ne h₂, Function.update_of_ne h₁]
+
+end PhysSwap
+
+/-- Apply a list of physical swaps left-to-right to `arr : ℕ → α`. -/
+@[expose] def applySwaps {α : Type*} (sws : List PhysSwap) (arr : ℕ → α) : ℕ → α :=
+  sws.foldl (fun a sw => sw.apply a) arr
+
+/-- Applying the empty swap list leaves `arr` unchanged. -/
+@[simp] theorem applySwaps_nil {α : Type*} (arr : ℕ → α) :
+    applySwaps [] arr = arr := rfl
+
+/-- Applying `sw :: sws` applies `sw` first and then `sws`. -/
+@[simp] theorem applySwaps_cons {α : Type*} (sw : PhysSwap) (sws : List PhysSwap) (arr : ℕ → α) :
+    applySwaps (sw :: sws) arr = applySwaps sws (sw.apply arr) := rfl
+
+/-- Applying concatenated swap lists composes left-to-right. -/
+theorem applySwaps_append {α : Type*} (sws₁ sws₂ : List PhysSwap) (arr : ℕ → α) :
+    applySwaps (sws₁ ++ sws₂) arr = applySwaps sws₂ (applySwaps sws₁ arr) :=
+  List.foldl_append
+
+/-- Background page-promotion / page-demotion cursor state for `PagePairState`. -/
+inductive PageJob : Type where
+  /-- No page transition in flight. -/
+  | idle
+  /-- Promoting `B` tail entries `0 .. B - 1` of `side` into physical page `Q` (`cur ≤ B`). -/
+  | promote (side : Bool) (cur : ℕ)
+  /-- Swapping physical page `pageOf side (q_side - 1)` with `Q - 1` (`cur ≤ B`). -/
+  | demoteSwap (side : Bool) (cur : ℕ)
+  /-- Staging `B` tail directory entries for physical page `Q - 1` before decrementing `Q`
+  (`cur ≤ B`). -/
+  | demoteBuild (side : Bool) (cur : ℕ)
+  deriving DecidableEq, Repr
+
+/-- Pure metadata state of the shared two-array paged arena with exact payload-slot packing.
+Exposes two independent `0`-based virtual arrays `V_false[0 .. virtLen false)` and
+`V_true[0 .. virtLen true)` backed by exact `virtLen false + virtLen true = totalItems` physical
+slots `[0, totalItems)` (zero extra payload slots, supporting `1 · OPT` incremental rebuilding; no
+`OPT` or metadata-space theorem is proved here), with circular `4 * B` per-side tail rings and
+`8 * B` physical residue indexing (`Cslib.DataStructure.denseOfCirc`,
+`Cslib.DataStructure.circOffset`). -/
+structure PagePairState where
+  /-- Page size `B` (`32 ≤ B` under `WellBalanced`). -/
+  pageSize : ℕ
+  /-- Virtual full-page count `q_side` for `side ∈ {false, true}`. -/
+  fullPages : Bool → ℕ
+  /-- Tail item count `r_side < 4 * B` (`virtLen side = fullPages side * pageSize + tailCount
+  side`). -/
+  tailCount : Bool → ℕ
+  /-- Circular ring head `< 4 * B` for `side`'s tail directory. -/
+  tailHead : Bool → ℕ
+  /-- Physical page index `P < totalPages` assigned to `(side, vp)`. -/
+  pageOf : Bool → ℕ → ℕ
+  /-- Inverse side of physical page `P < totalPages`. -/
+  ownerSide : ℕ → Bool
+  /-- Inverse virtual page index of physical page `P < totalPages`. -/
+  ownerVp : ℕ → ℕ
+  /-- Residue `p % (8 * B)` of tail ring slot `k < 4 * B` of `side`. -/
+  tailRes : Bool → ℕ → ℕ
+  /-- Inverse side of physical tail residue `res = p % (8 * B) < 8 * B`. -/
+  tailOwnerSide : ℕ → Bool
+  /-- Inverse ring slot `< 4 * B` of physical tail residue `res = p % (8 * B) < 8 * B`. -/
+  tailOwnerRing : ℕ → ℕ
+  /-- Active incremental page promotion/demotion job. -/
+  job : PageJob
+
+private def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+    (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) (i' : ι₁) (j' : ι₂) : α :=
+  if i' = i ∧ j' = j then v else f i' j'
+
+@[simp] private theorem set2_self {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+    (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) :
+    set2 f i j v i j = v := by simp [set2]
+
+private theorem set2_of_ne {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+    (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) (i' : ι₁) (j' : ι₂)
+    (hne : ¬(i' = i ∧ j' = j)) :
+    set2 f i j v i' j' = f i' j' := by simp [set2, hne]
+
+private theorem set2_swap_apply {ι₁ ι₂ α : Type*}
+    [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
+    {f : ι₁ → ι₂ → α} {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
+    (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
+    (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
+    set2 (set2 f a₁ b₁ v₂) a₂ b₂ v₁ i j =
+      if f i j = v₁ then v₂ else if f i j = v₂ then v₁ else f i j := by
+  by_cases h1 : f i j = v₁
+  · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
+    simp [set2, hne_k, h1]
+  · by_cases h2 : f i j = v₂
+    · obtain ⟨rfl, rfl⟩ := hf₂.mp h2
+      have h21 : v₂ ≠ v₁ := h2 ▸ h1
+      simp [set2, h2, h21]
+    · simp [set2, mt hf₁.mpr h1, mt hf₂.mpr h2, h1, h2]
+
+private theorem set2_swap_inv {ι₁ ι₂ α : Type*}
+    [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
+    {f : ι₁ → ι₂ → α} {g₁ : α → ι₁} {g₂ : α → ι₂}
+    {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
+    (hne_v : v₁ ≠ v₂) (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
+    (hinv : g₁ (f i j) = i ∧ g₂ (f i j) = j)
+    (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
+    let f' := set2 (set2 f a₁ b₁ v₂) a₂ b₂ v₁
+    Function.update (Function.update g₁ v₁ a₂) v₂ a₁ (f' i j) = i ∧
+      Function.update (Function.update g₂ v₁ b₂) v₂ b₁ (f' i j) = j := by
+  dsimp only
+  rw [set2_swap_apply hne_k hf₁ hf₂]
+  by_cases h1 : f i j = v₁
+  · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
+    simp [h1]
+  · by_cases h2 : f i j = v₂
+    · obtain ⟨rfl, rfl⟩ := hf₂.mp h2
+      simp [h2, hne_v, hne_v.symm]
+    · simp [h1, h2, hinv]
+
+private theorem ringSlot_inj_of_lt {M head t₁ t₂ : ℕ}
+    (ht₁ : t₁ < M) (ht₂ : t₂ < M)
+    (heq : (head + t₁) % M = (head + t₂) % M) : t₁ = t₂ := by
+  have h1 := circOffset_add_mod (base := head) ht₁
+  have h2 := circOffset_add_mod (base := head) ht₂
+  rw [heq] at h1
+  exact h1.symm.trans h2
+
+namespace PagePairState
+
+/-- Total committed physical pages `Q = fullPages false + fullPages true`. -/
+@[expose] def totalPages (st : PagePairState) : ℕ :=
+  st.fullPages false + st.fullPages true
+
+/-- Virtual length `n_side = fullPages side * pageSize + tailCount side` of array `side`. -/
+@[expose] def virtLen (st : PagePairState) (side : Bool) : ℕ :=
+  st.fullPages side * st.pageSize + st.tailCount side
+
+/-- Total physical slot count `n_t = virtLen false + virtLen true` (`0` extra item slots). -/
+@[expose] def totalItems (st : PagePairState) : ℕ :=
+  st.virtLen false + st.virtLen true
+
+/-- Total physical items equals `totalPages * pageSize + tailCount false + tailCount true`. -/
+theorem totalItems_eq (st : PagePairState) :
+    st.totalItems =
+      st.totalPages * st.pageSize + st.tailCount false + st.tailCount true := by
+  unfold totalItems virtLen totalPages
+  rw [Nat.add_mul]
+  omega
+
+/-- Effective physical page for `(P, u)` accounting for an in-flight `demoteSwap` on `0 .. cur - 1`.
+Acts as an involution on `[0, totalPages)` for each fixed intra-page offset `u`. -/
+@[expose] def effPage (st : PagePairState) (P u : ℕ) : ℕ :=
+  match st.job with
+  | .demoteSwap s cur =>
+    if u < cur ∧ 0 < st.fullPages s then
+      let P_dem := st.pageOf s (st.fullPages s - 1)
+      let P_last := st.totalPages - 1
+      if P = P_dem then P_last
+      else if P = P_last then P_dem
+      else P
+    else P
+  | _ => P
+
+/-- Circular ring index `(tailHead side + t) % (4 * pageSize)` of tail offset `t`. -/
+@[expose] def ringSlot (st : PagePairState) (side : Bool) (t : ℕ) : ℕ :=
+  (st.tailHead side + t) % (4 * st.pageSize)
+
+/-- Physical slot `p ∈ [totalPages * pageSize, totalItems)` of tail entry `(side, t)`. -/
+@[expose] def tailPhys (st : PagePairState) (side : Bool) (t : ℕ) : ℕ :=
+  denseOfCirc (8 * st.pageSize) (st.totalPages * st.pageSize)
+    (st.tailRes side (st.ringSlot side t))
+
+/-- Translation from virtual coordinate `(side, idx)` (`idx < virtLen side`) to physical slot
+`p < totalItems`. -/
+@[expose] def toPhys (st : PagePairState) (side : Bool) (idx : ℕ) : ℕ :=
+  let fullLim := st.fullPages side * st.pageSize
+  if idx < fullLim then
+    st.effPage (st.pageOf side (idx / st.pageSize)) (idx % st.pageSize) * st.pageSize +
+      idx % st.pageSize
+  else
+    st.tailPhys side (idx - fullLim)
+
+/-- Logical read at virtual coordinate `(side, idx)` from any physical slot array `arr : ℕ → α`. -/
+@[expose] def virtAt {α : Type*} (st : PagePairState) (arr : ℕ → α) (side : Bool) (idx : ℕ) : α :=
+  arr (st.toPhys side idx)
+
+/-- Structural bijection invariant certifying that `toPhys` maps `(false, [0, virtLen false)) ⊔
+(true, [0, virtLen true))` **bijectively** onto `[0, totalItems)`. -/
+structure Valid (st : PagePairState) : Prop where
+  /-- Positive page size `0 < st.pageSize`. -/
+  pageSize_pos : 0 < st.pageSize
+  /-- Each side holds strictly fewer than `4 * st.pageSize` tail items, fitting inside its circular
+  tail ring. -/
+  tailCount_lt : ∀ side, st.tailCount side < 4 * st.pageSize
+  /-- Circular ring head index for each side lies strictly below `4 * st.pageSize`. -/
+  tailHead_lt : ∀ side, st.tailHead side < 4 * st.pageSize
+  /-- Every committed virtual page `(side, vp)` maps to a physical page strictly below
+  `st.totalPages`. -/
+  page_lt : ∀ side vp, vp < st.fullPages side → st.pageOf side vp < st.totalPages
+  /-- `(ownerSide, ownerVp)` is a left inverse to `pageOf` on committed virtual pages. -/
+  owner_pageOf : ∀ side vp, vp < st.fullPages side →
+    st.ownerSide (st.pageOf side vp) = side ∧ st.ownerVp (st.pageOf side vp) = vp
+  /-- `(ownerSide, ownerVp)` maps every physical page `P < st.totalPages` to a valid committed
+  virtual page inverting `pageOf`. -/
+  pageOf_owner : ∀ P, P < st.totalPages →
+    st.ownerVp P < st.fullPages (st.ownerSide P) ∧
+      st.pageOf (st.ownerSide P) (st.ownerVp P) = P
+  /-- Every active tail entry stores a residue strictly below `8 * st.pageSize`. -/
+  tailRes_lt : ∀ side t, t < st.tailCount side →
+    st.tailRes side (st.ringSlot side t) < 8 * st.pageSize
+  /-- Every active tail entry maps via `tailPhys` into the live physical range `[0, totalItems)`. -/
+  tail_lt : ∀ side t, t < st.tailCount side →
+    st.tailPhys side t < st.totalItems
+  /-- `(tailOwnerSide, tailOwnerRing)` is a left inverse to `tailRes` on active tail ring slots. -/
+  owner_tail : ∀ side t, t < st.tailCount side →
+    let res := st.tailRes side (st.ringSlot side t)
+    st.tailOwnerSide res = side ∧ st.tailOwnerRing res = st.ringSlot side t
+  /-- Every physical tail slot `p ∈ [totalPages * pageSize, totalItems)` is inverted via
+  `(tailOwnerSide, tailOwnerRing)` and `circOffset` to an active tail entry with `tailPhys = p`. -/
+  tail_owner : ∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
+    let res := p % (8 * st.pageSize)
+    let side := st.tailOwnerSide res
+    let k := st.tailOwnerRing res
+    let t := circOffset (4 * st.pageSize) (st.tailHead side) k
+    k < 4 * st.pageSize ∧ t < st.tailCount side ∧ st.tailPhys side t = p
+
+private theorem Valid.tailSum_lt {st : PagePairState} (hv : st.Valid) :
+    st.tailCount false + st.tailCount true < 8 * st.pageSize := by
+  have := hv.tailCount_lt false
+  have := hv.tailCount_lt true
+  omega
+
+private theorem Valid.effPage_lt {st : PagePairState} (hv : st.Valid) {P : ℕ}
+    (hP : P < st.totalPages) (u : ℕ) : st.effPage P u < st.totalPages := by
+  unfold effPage
+  cases st.job with
+  | demoteSwap s cur =>
+    dsimp only
+    split_ifs with hc h1 h2
+    · omega
+    · exact hv.page_lt s (st.fullPages s - 1) (by omega)
+    · exact hP
+    · exact hP
+  | _ => exact hP
+
+private theorem Valid.fullPageSlot_lt {st : PagePairState} (hv : st.Valid)
+    {s : Bool} {i : ℕ} (hi : i < st.fullPages s * st.pageSize) :
+    st.effPage (st.pageOf s (i / st.pageSize)) (i % st.pageSize) * st.pageSize +
+      i % st.pageSize < st.totalPages * st.pageSize := by
+  have hP := hv.effPage_lt (hv.page_lt s (i / st.pageSize)
+    ((Nat.div_lt_iff_lt_mul hv.pageSize_pos).mpr hi)) (i % st.pageSize)
+  simpa only [Nat.mul_comm] using
+    Nat.mul_add_lt_mul_of_lt_of_lt hP (Nat.mod_lt i hv.pageSize_pos)
+
+private theorem Valid.pageOf_inj {st : PagePairState} (hv : st.Valid)
+    {s₁ s₂ : Bool} {vp₁ vp₂ : ℕ}
+    (h₁ : vp₁ < st.fullPages s₁) (h₂ : vp₂ < st.fullPages s₂)
+    (heq : st.pageOf s₁ vp₁ = st.pageOf s₂ vp₂) :
+    s₁ = s₂ ∧ vp₁ = vp₂ := by
+  have ho₁ := hv.owner_pageOf s₁ vp₁ h₁
+  have ho₂ := hv.owner_pageOf s₂ vp₂ h₂
+  rw [heq] at ho₁
+  exact ⟨ho₁.1.symm.trans ho₂.1, ho₁.2.symm.trans ho₂.2⟩
+
+private theorem Valid.tailPhys_mod {st : PagePairState} (hv : st.Valid)
+    {s : Bool} {t : ℕ} (ht : t < st.tailCount s) :
+    st.tailPhys s t % (8 * st.pageSize) = st.tailRes s (st.ringSlot s t) :=
+  denseOfCirc_mod (hv.tailRes_lt s t ht)
+
+private theorem tailPhys_eq_of_mod {st : PagePairState} {s : Bool} {t p : ℕ}
+    (hres : st.tailRes s (st.ringSlot s t) = p % (8 * st.pageSize))
+    (hlo : st.totalPages * st.pageSize ≤ p)
+    (hhi : p < st.totalPages * st.pageSize + 8 * st.pageSize) :
+    st.tailPhys s t = p := by
+  unfold tailPhys
+  rw [hres]
+  exact denseOfCirc_mod_self hlo hhi
+
+private theorem Valid.tailPhys_transfer {st st' : PagePairState} (hv : st.Valid)
+    {s : Bool} {t t' : ℕ} (ht : t < st.tailCount s)
+    (hps : st'.pageSize = st.pageSize)
+    (hres : st'.tailRes s (st'.ringSlot s t') = st.tailRes s (st.ringSlot s t))
+    (hlo : st'.totalPages * st.pageSize ≤ st.tailPhys s t)
+    (hhi : st.tailPhys s t < st'.totalPages * st.pageSize + 8 * st.pageSize) :
+    st'.tailPhys s t' = st.tailPhys s t :=
+  tailPhys_eq_of_mod (by rw [hps, hres, ← hv.tailPhys_mod ht]) (hps ▸ hlo) (hps ▸ hhi)
+
+private theorem Valid.of_surj {st : PagePairState}
+    (hB : 0 < st.pageSize)
+    (htc : ∀ s, st.tailCount s < 4 * st.pageSize)
+    (hth : ∀ s, st.tailHead s < 4 * st.pageSize)
+    (hpl : ∀ s vp, vp < st.fullPages s → st.pageOf s vp < st.totalPages)
+    (hop : ∀ s vp, vp < st.fullPages s →
+      st.ownerSide (st.pageOf s vp) = s ∧ st.ownerVp (st.pageOf s vp) = vp)
+    (hsp : ∀ P, P < st.totalPages → ∃ s vp, vp < st.fullPages s ∧ st.pageOf s vp = P)
+    (htr : ∀ s t, t < st.tailCount s → st.tailRes s (st.ringSlot s t) < 8 * st.pageSize)
+    (htl : ∀ s t, t < st.tailCount s → st.tailPhys s t < st.totalItems)
+    (hot : ∀ s t, t < st.tailCount s →
+      let res := st.tailRes s (st.ringSlot s t)
+      st.tailOwnerSide res = s ∧ st.tailOwnerRing res = st.ringSlot s t)
+    (hst : ∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
+      ∃ s t, t < st.tailCount s ∧ st.tailPhys s t = p) :
+    st.Valid := by
+  refine ⟨hB, htc, hth, hpl, hop, ?_, htr, htl, hot, ?_⟩
+  · intro P hP
+    obtain ⟨s, vp, hvp, rfl⟩ := hsp P hP
+    obtain ⟨hs, hv⟩ := hop s vp hvp
+    rw [hs, hv]
+    exact ⟨hvp, rfl⟩
+  · intro p hlo hhi
+    obtain ⟨s, t, ht, rfl⟩ := hst p hlo hhi
+    have hmod : st.tailPhys s t % (8 * st.pageSize) = st.tailRes s (st.ringSlot s t) :=
+      denseOfCirc_mod (htr s t ht)
+    obtain ⟨hos, hor⟩ := hot s t ht
+    dsimp only
+    rw [hmod, hos, hor]
+    have hco : circOffset (4 * st.pageSize) (st.tailHead s) (st.ringSlot s t) = t :=
+      circOffset_add_mod (ht.trans (htc s))
+    rw [hco]
+    exact ⟨Nat.mod_lt _ (by omega), ht, rfl⟩
+
+private theorem Valid.tailPhys_surj {st : PagePairState} (hv : st.Valid) {p : ℕ}
+    (hlo : st.totalPages * st.pageSize ≤ p) (hhi : p < st.totalItems) :
+    ∃ side t, t < st.tailCount side ∧ st.tailPhys side t = p := by
+  obtain ⟨_, ht, htp⟩ := hv.tail_owner p hlo hhi
+  exact ⟨_, _, ht, htp⟩
+
+private theorem Valid.tail_of_owner {st : PagePairState} (hv : st.Valid) {p : ℕ}
+    {s : Bool} {k : ℕ} (hlo : st.totalPages * st.pageSize ≤ p) (hhi : p < st.totalItems)
+    (hs : s = st.tailOwnerSide (p % (8 * st.pageSize)))
+    (hk : k = st.tailOwnerRing (p % (8 * st.pageSize))) :
+    ∃ t < st.tailCount s, st.ringSlot s t = k ∧ st.tailPhys s t = p ∧
+      st.tailRes s k = p % (8 * st.pageSize) := by
+  obtain ⟨hkp, htp, htpp⟩ := hv.tail_owner p hlo hhi
+  subst hs
+  subst hk
+  set s₀ := st.tailOwnerSide (p % (8 * st.pageSize))
+  set k₀ := st.tailOwnerRing (p % (8 * st.pageSize))
+  have hrs : st.ringSlot s₀ (circOffset (4 * st.pageSize) (st.tailHead s₀) k₀) = k₀ :=
+    add_circOffset_mod hkp
+  exact ⟨_, htp, hrs, htpp, by rw [← hrs, ← hv.tailPhys_mod htp, htpp]⟩
+
+private theorem Valid.of_tail_partition {st st' : PagePairState} (hv : st.Valid) {s₀ : Bool}
+    (hps : st'.pageSize = st.pageSize)
+    (htc_s : st'.tailCount s₀ < 4 * st.pageSize)
+    (htc_o : ∀ s ≠ s₀, st'.tailCount s = st.tailCount s)
+    (hth_s : st'.tailHead s₀ < 4 * st.pageSize)
+    (hth_o : ∀ s ≠ s₀, st'.tailHead s = st.tailHead s)
+    (hpl : ∀ s vp, vp < st'.fullPages s → st'.pageOf s vp < st'.totalPages)
+    (hop : ∀ s vp, vp < st'.fullPages s →
+      st'.ownerSide (st'.pageOf s vp) = s ∧ st'.ownerVp (st'.pageOf s vp) = vp)
+    (hsp : ∀ P, P < st'.totalPages → ∃ s vp, vp < st'.fullPages s ∧ st'.pageOf s vp = P)
+    (hpart : ∀ s t', t' < st'.tailCount s →
+      (∃ t, t < st.tailCount s ∧
+        st'.tailRes s (st'.ringSlot s t') = st.tailRes s (st.ringSlot s t) ∧
+        st'.tailOwnerSide (st.tailRes s (st.ringSlot s t)) = s ∧
+        st'.tailOwnerRing (st.tailRes s (st.ringSlot s t)) = st'.ringSlot s t' ∧
+        st'.tailPhys s t' < st'.totalItems) ∨
+      (∃ p, p < st'.totalItems ∧
+        st'.tailRes s (st'.ringSlot s t') = p % (8 * st.pageSize) ∧
+        st'.tailOwnerSide (p % (8 * st.pageSize)) = s ∧
+        st'.tailOwnerRing (p % (8 * st.pageSize)) = st'.ringSlot s t' ∧
+        st'.tailPhys s t' = p))
+    (hst : ∀ p, st'.totalPages * st'.pageSize ≤ p → p < st'.totalItems →
+      ∃ s t', t' < st'.tailCount s ∧ st'.tailPhys s t' = p) :
+    st'.Valid := by
+  have hB : 0 < st'.pageSize := hps ▸ hv.pageSize_pos
+  have htc : ∀ s, st'.tailCount s < 4 * st'.pageSize := fun s => by
+    rw [hps]
+    by_cases hs : s = s₀
+    · exact hs ▸ htc_s
+    · exact (htc_o s hs).symm ▸ hv.tailCount_lt s
+  have hth : ∀ s, st'.tailHead s < 4 * st'.pageSize := fun s => by
+    rw [hps]
+    by_cases hs : s = s₀
+    · exact hs ▸ hth_s
+    · exact (hth_o s hs).symm ▸ hv.tailHead_lt s
+  exact Valid.of_surj hB htc hth hpl hop hsp
+    (fun s t' ht' => by
+      rcases hpart s t' ht' with ⟨t, ht, hres, _⟩ | ⟨p, _, hres, _⟩
+      · rw [hres, hps]
+        exact hv.tailRes_lt s t ht
+      · rw [hres, hps]
+        exact Nat.mod_lt _ (by omega))
+    (fun s t' ht' => by
+      rcases hpart s t' ht' with ⟨_, _, _, _, _, hlt⟩ | ⟨p, hp, _, _, _, heq⟩
+      · exact hlt
+      · exact heq ▸ hp)
+    (fun s t' ht' => by
+      rcases hpart s t' ht' with ⟨t, _, hres, hos, hor, _⟩ | ⟨p, _, hres, hos, hor, _⟩
+      · dsimp only
+        rw [hres]
+        exact ⟨hos, hor⟩
+      · dsimp only
+        rw [hres]
+        exact ⟨hos, hor⟩)
+    hst
+
+private theorem Valid.of_same_pages_partition {st st' : PagePairState} (hv : st.Valid) {s₀ : Bool}
+    (hps : st'.pageSize = st.pageSize) (hfp : st'.fullPages = st.fullPages)
+    (hpo : st'.pageOf = st.pageOf) (hos : st'.ownerSide = st.ownerSide)
+    (hov : st'.ownerVp = st.ownerVp)
+    (htc_s : st'.tailCount s₀ < 4 * st.pageSize)
+    (htc_o : ∀ s ≠ s₀, st'.tailCount s = st.tailCount s)
+    (hth_s : st'.tailHead s₀ < 4 * st.pageSize)
+    (hth_o : ∀ s ≠ s₀, st'.tailHead s = st.tailHead s)
+    (hpart : ∀ s t', t' < st'.tailCount s →
+      (∃ t, t < st.tailCount s ∧
+        st'.tailRes s (st'.ringSlot s t') = st.tailRes s (st.ringSlot s t) ∧
+        st'.tailOwnerSide (st.tailRes s (st.ringSlot s t)) = s ∧
+        st'.tailOwnerRing (st.tailRes s (st.ringSlot s t)) = st'.ringSlot s t' ∧
+        st'.tailPhys s t' < st'.totalItems) ∨
+      (∃ p, p < st'.totalItems ∧
+        st'.tailRes s (st'.ringSlot s t') = p % (8 * st.pageSize) ∧
+        st'.tailOwnerSide (p % (8 * st.pageSize)) = s ∧
+        st'.tailOwnerRing (p % (8 * st.pageSize)) = st'.ringSlot s t' ∧
+        st'.tailPhys s t' = p))
+    (hst : ∀ p, st'.totalPages * st'.pageSize ≤ p → p < st'.totalItems →
+      ∃ s t', t' < st'.tailCount s ∧ st'.tailPhys s t' = p) :
+    st'.Valid := by
+  have htp : st'.totalPages = st.totalPages := by
+    unfold totalPages
+    rw [hfp]
+  exact hv.of_tail_partition hps htc_s htc_o hth_s hth_o
+    (fun s vp hvp => by
+      rw [htp, hpo]
+      exact hv.page_lt s vp (hfp ▸ hvp))
+    (fun s vp hvp => by
+      rw [hos, hov, hpo]
+      exact hv.owner_pageOf s vp (hfp ▸ hvp))
+    (fun P hP => by
+      obtain ⟨hvp, hpe⟩ := hv.pageOf_owner P (htp ▸ hP)
+      exact ⟨st.ownerSide P, st.ownerVp P, hfp.symm ▸ hvp, hpo.symm ▸ hpe⟩)
+    hpart hst
+
+private theorem Valid.tailPhys_inj {st : PagePairState} (hv : st.Valid)
+    {s₁ s₂ : Bool} {t₁ t₂ : ℕ} (ht₁ : t₁ < st.tailCount s₁) (ht₂ : t₂ < st.tailCount s₂)
+    (heq : st.tailPhys s₁ t₁ = st.tailPhys s₂ t₂) :
+    s₁ = s₂ ∧ t₁ = t₂ := by
+  have hmod_eq : st.tailRes s₁ (st.ringSlot s₁ t₁) = st.tailRes s₂ (st.ringSlot s₂ t₂) := by
+    rw [← hv.tailPhys_mod ht₁, ← hv.tailPhys_mod ht₂, heq]
+  have ho₁ := hv.owner_tail s₁ t₁ ht₁
+  have ho₂ := hv.owner_tail s₂ t₂ ht₂
+  dsimp only at ho₁ ho₂
+  rw [hmod_eq] at ho₁
+  obtain rfl : s₁ = s₂ := ho₁.1.symm.trans ho₂.1
+  exact ⟨rfl, ringSlot_inj_of_lt (ht₁.trans (hv.tailCount_lt s₁))
+    (ht₂.trans (hv.tailCount_lt s₁)) (ho₁.2.symm.trans ho₂.2)⟩
+
+private theorem Valid.staged_disjoint {st : PagePairState} (hv : st.Valid)
+    {s : Bool} {u : ℕ} (hq : 0 < st.fullPages s) (hu : u < st.pageSize) :
+    (∀ t < 3 * st.pageSize,
+      st.ringSlot s t ≠ (st.tailHead s + 3 * st.pageSize + u) % (4 * st.pageSize)) ∧
+    (∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalPages * st.pageSize + 7 * st.pageSize →
+      p % (8 * st.pageSize) ≠ ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize)) := by
+  have hB := hv.pageSize_pos
+  have hQ_pos : 0 < st.totalPages := by
+    unfold totalPages
+    cases s <;> omega
+  have hQB : (st.totalPages - 1) * st.pageSize + st.pageSize = st.totalPages * st.pageSize := by
+    rw [← Nat.add_one_mul, Nat.sub_add_cancel hQ_pos]
+  refine ⟨fun t ht heq => ?_, fun p hplo hphi_p heq => ?_⟩
+  · have := ringSlot_inj_of_lt (by omega : t < 4 * st.pageSize)
+      (by omega : 3 * st.pageSize + u < 4 * st.pageSize)
+      (by simpa only [ringSlot, Nat.add_assoc] using heq)
+    omega
+  · have := mod_inj_of_range (M := 8 * st.pageSize) (L := (st.totalPages - 1) * st.pageSize)
+      (by omega) (by omega) (Nat.le_add_right _ _) (by omega) heq
+    omega
+
+/-- `effPage` is an involution in `P` for every intra-page offset `u`. -/
+theorem effPage_involutive (st : PagePairState) (P u : ℕ) :
+    st.effPage (st.effPage P u) u = P := by
+  unfold effPage
+  cases st.job with
+  | demoteSwap s cur =>
+    dsimp only
+    by_cases hc : u < cur ∧ 0 < st.fullPages s
+    · simp only [hc, and_self, ↓reduceIte]
+      set Pd := st.pageOf s (st.fullPages s - 1)
+      set Pl := st.totalPages - 1
+      by_cases h1 : P = Pd
+      · subst h1
+        split_ifs <;> omega
+      · by_cases h2 : P = Pl
+        · subst h2
+          simp [h1]
+        · simp [h1, h2]
+    · simp [hc]
+  | _ => rfl
+
+/-- Every valid virtual coordinate `(side, idx)` (`idx < st.virtLen side`) maps to a physical slot
+strictly below `st.totalItems`. -/
+theorem Valid.toPhys_lt {st : PagePairState} (hv : st.Valid) {side : Bool} {idx : ℕ}
+    (hidx : idx < st.virtLen side) :
+    st.toPhys side idx < st.totalItems := by
+  unfold toPhys
+  dsimp only
+  split_ifs with hlt
+  · have hslot := hv.fullPageSlot_lt hlt
+    rw [st.totalItems_eq]
+    omega
+  · unfold virtLen at hidx
+    exact hv.tail_lt side _ (by omega)
+
+/-- **Injectivity of `toPhys` across both virtual arrays (`Valid.toPhys_inj`).**
+Distinct virtual coordinates `(side₁, idx₁) ≠ (side₂, idx₂)` never alias to the same physical slot
+in `[0, st.totalItems)`. -/
+theorem Valid.toPhys_inj {st : PagePairState} (hv : st.Valid)
+    {side₁ side₂ : Bool} {idx₁ idx₂ : ℕ}
+    (h₁ : idx₁ < st.virtLen side₁) (h₂ : idx₂ < st.virtLen side₂)
+    (heq : st.toPhys side₁ idx₁ = st.toPhys side₂ idx₂) :
+    side₁ = side₂ ∧ idx₁ = idx₂ := by
+  unfold toPhys at heq
+  dsimp only at heq
+  split_ifs at heq with hf₁ hf₂ hf₂
+  · obtain ⟨hrem_eq, heff_eq⟩ := Nat.eq_of_add_mul_eq
+      (Nat.mod_lt idx₁ hv.pageSize_pos) (Nat.mod_lt idx₂ hv.pageSize_pos)
+      (by simpa only [Nat.add_comm] using heq)
+    rw [hrem_eq] at heff_eq
+    have hpo_eq : st.pageOf side₁ (idx₁ / st.pageSize) = st.pageOf side₂ (idx₂ / st.pageSize) := by
+      simpa only [effPage_involutive] using
+        congrArg (fun P => st.effPage P (idx₂ % st.pageSize)) heff_eq
+    obtain ⟨rfl, hvp_eq⟩ := hv.pageOf_inj ((Nat.div_lt_iff_lt_mul hv.pageSize_pos).mpr hf₁)
+      ((Nat.div_lt_iff_lt_mul hv.pageSize_pos).mpr hf₂) hpo_eq
+    have hd₁ := Nat.div_add_mod idx₁ st.pageSize
+    have hd₂ := Nat.div_add_mod idx₂ st.pageSize
+    rw [hvp_eq, hrem_eq] at hd₁
+    exact ⟨rfl, by omega⟩
+  · have := hv.fullPageSlot_lt hf₁
+    have := denseOfCirc_ge (8 * st.pageSize) (st.totalPages * st.pageSize)
+      (st.tailRes side₂ (st.ringSlot side₂ (idx₂ - st.fullPages side₂ * st.pageSize)))
+    unfold tailPhys at heq
+    omega
+  · have := hv.fullPageSlot_lt hf₂
+    have := denseOfCirc_ge (8 * st.pageSize) (st.totalPages * st.pageSize)
+      (st.tailRes side₁ (st.ringSlot side₁ (idx₁ - st.fullPages side₁ * st.pageSize)))
+    unfold tailPhys at heq
+    omega
+  · unfold virtLen at h₁ h₂
+    obtain ⟨rfl, ht_eq⟩ := hv.tailPhys_inj (by omega) (by omega) heq
+    exact ⟨rfl, by omega⟩
+
+/-- Active-job structural invariant for `promote`, `demoteSwap`, and `demoteBuild`. -/
+@[expose] def JobValid (st : PagePairState) : Prop :=
+  match st.job with
+  | .idle => True
+  | .promote s cur =>
+    cur ≤ st.pageSize ∧ st.pageSize < st.tailCount s ∧
+      ∀ u < cur, st.tailPhys s u = st.totalPages * st.pageSize + u
+  | .demoteSwap s cur =>
+    cur ≤ st.pageSize ∧ 0 < st.fullPages s ∧
+      st.pageOf s (st.fullPages s - 1) < st.totalPages - 1
+  | .demoteBuild s cur =>
+    cur ≤ st.pageSize ∧ 0 < st.fullPages s ∧
+      st.pageOf s (st.fullPages s - 1) = st.totalPages - 1 ∧
+      st.tailCount s < 3 * st.pageSize ∧
+      st.tailCount false + st.tailCount true ≤ 7 * st.pageSize ∧
+      ∀ u < cur,
+        let k := (st.tailHead s + 3 * st.pageSize + u) % (4 * st.pageSize)
+        let res := ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize)
+        st.tailRes s k = res ∧ st.tailOwnerSide res = s ∧ st.tailOwnerRing res = k
+
+/-- Tail deviation from the interior target `2 * B`. -/
+@[expose] def dev (B q r : ℕ) : ℕ :=
+  max (r - 2 * B) (if 0 < q then 2 * B - r else 0)
+
+/-- Summed tail deviation across `false` and `true`. -/
+@[expose] def phi (st : PagePairState) : ℕ :=
+  dev st.pageSize (st.fullPages false) (st.tailCount false) +
+    dev st.pageSize (st.fullPages true) (st.tailCount true)
+
+/-- Remaining ticks (`≤ 2 * B + 2`) until `st.job` commits to `.idle`. -/
+@[expose] def remTicks (st : PagePairState) : ℕ :=
+  match st.job with
+  | .idle => 0
+  | .promote _ cur => st.pageSize + 1 - cur
+  | .demoteSwap _ cur => 2 * st.pageSize + 2 - cur
+  | .demoteBuild _ cur => st.pageSize + 1 - cur
+
+/-- Drift bound on the active job's own side with slack `K_side` (`6 * B + 2` at rest). -/
+@[expose] def ActiveSideBound (st : PagePairState) (K_side : ℕ) : Prop :=
+  match st.job with
+  | .idle => True
+  | .promote s _ =>
+    16 * (3 * st.pageSize - st.tailCount s) + st.remTicks ≤ K_side
+  | .demoteSwap s _ | .demoteBuild s _ =>
+    16 * (st.tailCount s - st.pageSize) + st.remTicks ≤ K_side
+
+/-- Parametrized rebalance and hysteresis invariant with at most `slack ≤ 16` pending background
+ticks remaining before restoring the resting potential and side-drift bounds (`WellBalanced`). -/
+structure DriftInv (st : PagePairState) (slack : ℕ) : Prop where
+  /-- Underlying structural bijection invariant (`toPhys` maps virtual slots bijectively onto
+  `[0, totalItems)`). -/
+  valid : st.Valid
+  /-- Minimum page size `32 ≤ st.pageSize`, keeping hysteresis and slack arithmetic bounded. -/
+  pageSize_ge : 32 ≤ st.pageSize
+  /-- Structural invariant for the currently active `PageJob` (`promote`, `demoteSwap`, or
+  `demoteBuild`). -/
+  jobValid : st.JobValid
+  /-- Pending tick slack `slack ≤ 16` accumulated since the last `WellBalanced` state. -/
+  slack_le : slack ≤ 16
+  /-- Global tail-deviation potential bound (`16 * phi ≤ 24 * B - 8` when idle, and
+  `16 * phi + remTicks ≤ 28 * B + slack` while a page job is active). -/
+  pot_bound : if st.job = .idle then
+      16 * st.phi ≤ 24 * st.pageSize - 8
+    else
+      16 * st.phi + st.remTicks ≤ 28 * st.pageSize + slack
+  /-- Active-side tail-drift bound `ActiveSideBound (6 * B + 2 + slack)` protecting the active
+  job's side from crossing its opposite threshold before commit. -/
+  side_bound : st.ActiveSideBound (6 * st.pageSize + 2 + slack)
+
+/-- **Hysteresis & Deamortization Invariant (`WellBalanced`).**
+Zero-slack specialization `st.DriftInv 0` preserved by `stepAppend` (`≤ 16` physical swaps) and
+`stepPopBack` (`≤ 17` physical swaps), guaranteeing `32 ≤ pageSize`, `Valid`, `JobValid`,
+`4 * tailCount s ≤ 15 * B`, `4 * (tailCount false + tailCount true) ≤ 23 * B`, and
+`0 < tailCount s` whenever `0 < virtLen s`. -/
+abbrev WellBalanced (st : PagePairState) : Prop :=
+  st.DriftInv 0
+
+private theorem DriftInv.phi_le {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack) :
+    16 * st.phi ≤ 28 * st.pageSize + slack := by
+  have hp := hd.pot_bound
+  have hB := hd.pageSize_ge
+  split_ifs at hp <;> omega
+
+/-- Per-side tail-count bound `4 * st.tailCount side ≤ 15 * st.pageSize` under `WellBalanced`. -/
+theorem WellBalanced.tailCount_le {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
+    4 * st.tailCount side ≤ 15 * st.pageSize := by
+  have hp := hw.phi_le
+  unfold phi dev at hp
+  cases side <;> omega
+
+private theorem WellBalanced.tailSum_le {st : PagePairState} (hw : st.WellBalanced) :
+    4 * (st.tailCount false + st.tailCount true) ≤ 23 * st.pageSize := by
+  have hp := hw.phi_le
+  unfold phi dev at hp
+  omega
+
+/-- Any side with positive virtual length (`0 < st.virtLen side`) has a nonempty tail under
+`WellBalanced`. -/
+theorem WellBalanced.tailCount_pos_of_virtLen {st : PagePairState} (hw : st.WellBalanced)
+    {side : Bool} (hv : 0 < st.virtLen side) :
+    0 < st.tailCount side := by
+  by_cases hq : 0 < st.fullPages side
+  · have hp := hw.phi_le
+    have hB := hw.pageSize_ge
+    unfold phi dev at hp
+    cases side <;> simp only [hq, ↓reduceIte] at hp <;> omega
+  · have hq0 : st.fullPages side = 0 := by omega
+    unfold virtLen at hv
+    rw [hq0, Nat.zero_mul, Nat.zero_add] at hv
+    exact hv
+
+private def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState :=
+  let M := 8 * st.pageSize
+  let r₁ := p₁ % M
+  let r₂ := p₂ % M
+  let s₁ := st.tailOwnerSide r₁
+  let k₁ := st.tailOwnerRing r₁
+  let s₂ := st.tailOwnerSide r₂
+  let k₂ := st.tailOwnerRing r₂
+  { st with
+    tailRes := set2 (set2 st.tailRes s₁ k₁ r₂) s₂ k₂ r₁
+    tailOwnerSide := Function.update (Function.update st.tailOwnerSide r₁ s₂) r₂ s₁
+    tailOwnerRing := Function.update (Function.update st.tailOwnerRing r₁ k₂) r₂ k₁ }
+
+private def swapTailSlots (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState × List PhysSwap :=
+  if p₁ = p₂ then (st, []) else (st.swapTailSlotsState p₁ p₂, [⟨p₁, p₂⟩])
+
+private def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
+  if 11 * st.pageSize ≤ 4 * st.tailCount s then
+    some (.promote s 0)
+  else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
+    if st.pageOf s (st.fullPages s - 1) = st.totalPages - 1 then
+      some (.demoteBuild s 0)
+    else
+      some (.demoteSwap s 0)
+  else
+    none
+
+private def maybeStartJob (st : PagePairState) : PagePairState :=
+  match st.job with
+  | .idle =>
+    match st.startSideJob false with
+    | some j => { st with job := j }
+    | none =>
+      match st.startSideJob true with
+      | some j => { st with job := j }
+      | none => st
+  | _ => st
+
+private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
+  let B := st.pageSize
+  let Q := st.totalPages
+  let q_s := st.fullPages s
+  { st with
+    fullPages := Function.update st.fullPages s (q_s + 1)
+    tailCount := Function.update st.tailCount s (st.tailCount s - B)
+    tailHead := Function.update st.tailHead s ((st.tailHead s + B) % (4 * B))
+    pageOf := set2 st.pageOf s q_s Q
+    ownerSide := Function.update st.ownerSide Q s
+    ownerVp := Function.update st.ownerVp Q q_s
+    job := .idle }
+
+private def commitDemoteSwapState (st : PagePairState) (s : Bool) : PagePairState :=
+  let P_dem := st.pageOf s (st.fullPages s - 1)
+  let P_last := st.totalPages - 1
+  let s_last := st.ownerSide P_last
+  let vp_last := st.ownerVp P_last
+  { st with
+    pageOf := set2 (set2 st.pageOf s_last vp_last P_dem) s (st.fullPages s - 1) P_last
+    ownerSide := Function.update (Function.update st.ownerSide P_last s) P_dem s_last
+    ownerVp :=
+      Function.update (Function.update st.ownerVp P_last (st.fullPages s - 1)) P_dem vp_last
+    job := .demoteBuild s 0 }
+
+private def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairState :=
+  let B := st.pageSize
+  { st with
+    fullPages := Function.update st.fullPages s (st.fullPages s - 1)
+    tailCount := Function.update st.tailCount s (st.tailCount s + B)
+    tailHead := Function.update st.tailHead s ((st.tailHead s + 3 * B) % (4 * B))
+    job := .idle }
+
+private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
+  let B := st.pageSize
+  let Q := st.totalPages
+  match st.job with
+  | .idle => (st, [])
+  | .promote s cur =>
+    if cur < B then
+      let (st₁, sws) := st.swapTailSlots (st.tailPhys s cur) (Q * B + cur)
+      ({ st₁ with job := .promote s (cur + 1) }, sws)
+    else
+      (st.commitPromoteState s, [])
+  | .demoteSwap s cur =>
+    let P_dem := st.pageOf s (st.fullPages s - 1)
+    let P_last := Q - 1
+    if cur < B then
+      ({ st with job := .demoteSwap s (cur + 1) }, [⟨P_dem * B + cur, P_last * B + cur⟩])
+    else
+      (st.commitDemoteSwapState s, [])
+  | .demoteBuild s cur =>
+    if cur < B then
+      let k_cur := (st.tailHead s + 3 * B + cur) % (4 * B)
+      let res_cur := ((Q - 1) * B + cur) % (8 * B)
+      ({ st with
+          tailRes := set2 st.tailRes s k_cur res_cur
+          tailOwnerSide := Function.update st.tailOwnerSide res_cur s
+          tailOwnerRing := Function.update st.tailOwnerRing res_cur k_cur
+          job := .demoteBuild s (cur + 1) }, [])
+    else
+      (st.commitDemoteBuildState s, [])
+
+private def tick (st : PagePairState) : PagePairState × List PhysSwap :=
+  let (st₁, sws) := st.tickOne
+  (st₁.maybeStartJob, sws)
+
+private def runTicks : ℕ → PagePairState → PagePairState × List PhysSwap
+  | 0, st => (st, [])
+  | k + 1, st =>
+    let (st₁, sws₁) := st.tick
+    let (st₂, sws₂) := runTicks k st₁
+    (st₂, sws₁ ++ sws₂)
+
+private def rawAppend (st : PagePairState) (side : Bool) : PagePairState :=
+  let B := st.pageSize
+  let r_s := st.tailCount side
+  let k_new := st.ringSlot side r_s
+  let res_new := st.totalItems % (8 * B)
+  { st with
+    tailCount := Function.update st.tailCount side (r_s + 1)
+    tailRes := set2 st.tailRes side k_new res_new
+    tailOwnerSide := Function.update st.tailOwnerSide res_new side
+    tailOwnerRing := Function.update st.tailOwnerRing res_new k_new }
+
+/-- Deamortized virtual append: allocates physical slot `st.totalItems` at `(side, st.virtLen side)`
+and runs `16` background rebalance ticks (`≤ 16` physical swaps). -/
+def stepAppend (st : PagePairState) (side : Bool) : PagePairState × List PhysSwap :=
+  runTicks 16 ((st.rawAppend side).maybeStartJob)
+
+private def rawPopBack (st : PagePairState) (side : Bool) : PagePairState × List PhysSwap :=
+  let r_s := st.tailCount side
+  let res := st.swapTailSlots (st.tailPhys side (r_s - 1)) (st.totalItems - 1)
+  ({ res.1 with tailCount := Function.update res.1.tailCount side (r_s - 1) }, res.2)
+
+/-- Deamortized virtual popBack: removes `(side, st.virtLen side - 1)`, frees physical slot
+`st.totalItems - 1`, and runs `16` background rebalance ticks (`≤ 17` physical swaps total). -/
+def stepPopBack (st : PagePairState) (side : Bool) : PagePairState × List PhysSwap :=
+  let res₀ := st.rawPopBack side
+  let res₁ := runTicks 16 res₀.1.maybeStartJob
+  (res₁.1, res₀.2 ++ res₁.2)
+
+private theorem Valid.with_job {st : PagePairState} (hv : st.Valid) (j : PageJob) :
+    ({ st with job := j } : PagePairState).Valid :=
+  ⟨hv.pageSize_pos, hv.tailCount_lt, hv.tailHead_lt, hv.page_lt, hv.owner_pageOf,
+    hv.pageOf_owner, hv.tailRes_lt, hv.tail_lt, hv.owner_tail, hv.tail_owner⟩
+
+private theorem phi_eq_add_other {st st' : PagePairState} {s : Bool}
+    (hps : st'.pageSize = st.pageSize)
+    (hfp : ∀ side ≠ s, st'.fullPages side = st.fullPages side)
+    (htc : ∀ side ≠ s, st'.tailCount side = st.tailCount side) :
+    st'.phi + dev st.pageSize (st.fullPages s) (st.tailCount s) =
+      st.phi + dev st.pageSize (st'.fullPages s) (st'.tailCount s) := by
+  unfold phi
+  rw [hps]
+  cases s
+  · rw [hfp true (by decide), htc true (by decide)]
+    omega
+  · rw [hfp false (by decide), htc false (by decide)]
+    omega
+
+private theorem commit_phi_le {st st₁ : PagePairState} {slack : ℕ} {s : Bool}
+    (hd : DriftInv st slack) (hne : st.job ≠ .idle) (hrem : st.remTicks = 1)
+    (hps : st₁.pageSize = st.pageSize)
+    (hfp_o : ∀ side ≠ s, st₁.fullPages side = st.fullPages side)
+    (htc_o : ∀ side ≠ s, st₁.tailCount side = st.tailCount side)
+    (hdev : 16 * dev st.pageSize (st₁.fullPages s) (st₁.tailCount s) + 4 * st.pageSize ≤
+      16 * dev st.pageSize (st.fullPages s) (st.tailCount s) + 2 + 2 * slack) :
+    16 * st₁.phi ≤ 24 * st.pageSize + 49 := by
+  have hp_b := hd.pot_bound
+  have hsl := hd.slack_le
+  rw [ite_eq_right hne, hrem] at hp_b
+  have := phi_eq_add_other hps hfp_o htc_o
+  omega
+
+private theorem ringSlot_of_shift_head {st st' : PagePairState} {s : Bool} {d : ℕ}
+    (hps : st'.pageSize = st.pageSize)
+    (hth : st'.tailHead = Function.update st.tailHead s ((st.tailHead s + d) % (4 * st.pageSize)))
+    (side : Bool) (t : ℕ) :
+    st'.ringSlot side t =
+      if side = s then (st.tailHead s + (d + t)) % (4 * st.pageSize) else st.ringSlot side t := by
+  unfold ringSlot
+  rw [hps, hth, Function.update_apply]
+  split_ifs with hs
+  · rw [Nat.mod_add_mod, Nat.add_assoc]
+  · rfl
+
+private theorem toPhys_eq_of_page_transfer {st₀ st₁ : PagePairState} {s : Bool} {P_new : ℕ}
+    (hB : 0 < st₀.pageSize) (hps : st₁.pageSize = st₀.pageSize)
+    (heff₀ : ∀ P u, st₀.effPage P u = P) (heff₁ : ∀ P u, st₁.effPage P u = P)
+    (hfp_s : st₁.fullPages s = st₀.fullPages s + 1)
+    (hfp_o : ∀ side ≠ s, st₁.fullPages side = st₀.fullPages side)
+    (htc_le : st₀.pageSize ≤ st₀.tailCount s)
+    (htc_s : st₁.tailCount s = st₀.tailCount s - st₀.pageSize)
+    (htc_o : ∀ side ≠ s, st₁.tailCount side = st₀.tailCount side)
+    (hpo_new : st₁.pageOf s (st₀.fullPages s) = P_new)
+    (hpo_old : ∀ side vp, vp < st₀.fullPages side → st₁.pageOf side vp = st₀.pageOf side vp)
+    (hbridge : ∀ u < st₀.pageSize, st₀.tailPhys s u = P_new * st₀.pageSize + u)
+    (htp : ∀ side t', t' < st₁.tailCount side →
+      st₁.tailPhys side t' = st₀.tailPhys side (if side = s then st₀.pageSize + t' else t')) :
+    st₁.virtLen = st₀.virtLen ∧
+    st₁.totalItems = st₀.totalItems ∧
+    ∀ side idx, idx < st₀.virtLen side → st₁.toPhys side idx = st₀.toPhys side idx := by
+  have hvirt : st₁.virtLen = st₀.virtLen := by
+    ext side
+    unfold virtLen
+    rw [hps]
+    by_cases hs : side = s
+    · subst hs
+      rw [hfp_s, htc_s, Nat.add_mul, Nat.one_mul]
+      omega
+    · rw [hfp_o side hs, htc_o side hs]
+  refine ⟨hvirt, by simp [totalItems, hvirt], fun side idx hidx => ?_⟩
+  unfold toPhys
+  dsimp only
+  rw [hps]
+  by_cases hs : side = s
+  · subst hs
+    rw [hfp_s]
+    by_cases hlt0 : idx < st₀.fullPages side * st₀.pageSize
+    · have hlt1 : idx < (st₀.fullPages side + 1) * st₀.pageSize := by
+        rw [Nat.add_mul, Nat.one_mul]
+        omega
+      rw [ite_eq_left hlt1, ite_eq_left hlt0, heff₁, heff₀,
+        hpo_old side _ ((Nat.div_lt_iff_lt_mul hB).mpr hlt0)]
+    · by_cases hlt1 : idx < (st₀.fullPages side + 1) * st₀.pageSize
+      · rw [ite_eq_left hlt1, ite_eq_right hlt0, heff₁]
+        have h1 := (Nat.le_div_iff_mul_le hB).mpr (Nat.le_of_not_lt hlt0)
+        have h2 := (Nat.div_lt_iff_lt_mul hB).mpr hlt1
+        have hvp : idx / st₀.pageSize = st₀.fullPages side := by omega
+        have hdm := Nat.div_add_mod idx st₀.pageSize
+        rw [hvp, Nat.mul_comm st₀.pageSize (st₀.fullPages side)] at hdm
+        have hu : idx % st₀.pageSize = idx - st₀.fullPages side * st₀.pageSize := by omega
+        rw [hvp, hpo_new, ← hu, hbridge _ (Nat.mod_lt idx hB)]
+      · rw [ite_eq_right hlt1, ite_eq_right hlt0]
+        have ht'_lt : idx - (st₀.fullPages side + 1) * st₀.pageSize < st₁.tailCount side := by
+          unfold virtLen at hidx
+          rw [htc_s]
+          rw [Nat.add_mul, Nat.one_mul] at hlt1 ⊢
+          omega
+        rw [htp side _ ht'_lt, ite_eq_left rfl]
+        congr 1
+        rw [Nat.add_mul, Nat.one_mul] at *
+        omega
+  · rw [hfp_o side hs]
+    split_ifs with hlt
+    · rw [heff₁, heff₀, hpo_old side _ ((Nat.div_lt_iff_lt_mul hB).mpr hlt)]
+    · have ht_lt : idx - st₀.fullPages side * st₀.pageSize < st₁.tailCount side := by
+        rw [htc_o side hs]
+        unfold virtLen at hidx
+        omega
+      simpa only [hs, ↓reduceIte] using htp side _ ht_lt
+
+private theorem swapTailSlots_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂ : ℕ}
+    (hp₁_lo : st.totalPages * st.pageSize ≤ p₁) (hp₁_hi : p₁ < st.totalItems)
+    (hp₂_lo : st.totalPages * st.pageSize ≤ p₂) (hp₂_hi : p₂ < st.totalItems) :
+    let res := st.swapTailSlots p₁ p₂
+    let st' := res.1
+    let sws := res.2
+    st'.Valid ∧
+    st'.pageSize = st.pageSize ∧
+    st'.fullPages = st.fullPages ∧
+    st'.tailCount = st.tailCount ∧
+    st'.tailHead = st.tailHead ∧
+    st'.pageOf = st.pageOf ∧
+    st'.ownerSide = st.ownerSide ∧
+    st'.ownerVp = st.ownerVp ∧
+    st'.job = st.job ∧
+    sws.length ≤ 1 ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ s t, t < st.tailCount s →
+      st'.tailPhys s t =
+        if st.tailPhys s t = p₁ then p₂
+        else if st.tailPhys s t = p₂ then p₁
+        else st.tailPhys s t) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (s : Bool) (idx : ℕ), idx < st.virtLen s →
+      st'.virtAt (applySwaps sws arr) s idx = st.virtAt arr s idx) := by
+  unfold swapTailSlots
+  by_cases hp_eq : p₁ = p₂
+  · rw [ite_eq_left hp_eq]
+    refine ⟨hv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.zero_le 1, by simp, fun s t _ => ?_,
+      fun _ _ _ _ => rfl⟩
+    subst hp_eq
+    split_ifs with h <;> simp [h]
+  · rw [ite_eq_right hp_eq]
+    set st' := st.swapTailSlotsState p₁ p₂
+    set M := 8 * st.pageSize
+    have htot_hi : st.totalItems < st.totalPages * st.pageSize + M := by
+      rw [st.totalItems_eq]
+      have := hv.tailSum_lt
+      omega
+    have hr_ne : p₁ % M ≠ p₂ % M := fun h =>
+      hp_eq (mod_inj_of_range hp₁_lo (hp₁_hi.trans htot_hi) hp₂_lo (hp₂_hi.trans htot_hi) h)
+    obtain ⟨_, ht₁_lt, _, htp₁, htr₁⟩ := hv.tail_of_owner hp₁_lo hp₁_hi rfl rfl
+    obtain ⟨_, ht₂_lt, _, htp₂, _⟩ := hv.tail_of_owner hp₂_lo hp₂_hi rfl rfl
+    have hmatch {p s t} (hplo : st.totalPages * st.pageSize ≤ p) (hphi : p < st.totalItems)
+        (ht : t < st.tailCount s) :
+        st.tailRes s (st.ringSlot s t) = p % M ↔
+          s = st.tailOwnerSide (p % M) ∧ st.ringSlot s t = st.tailOwnerRing (p % M) :=
+      ⟨fun hr => by
+        obtain ⟨hos, hor⟩ := hv.owner_tail s t ht
+        exact ⟨(hr ▸ hos).symm, (hr ▸ hor).symm⟩,
+       fun ⟨hs, hrk⟩ => let ⟨_, _, _, _, hr⟩ := hv.tail_of_owner hplo hphi hs hrk; hr⟩
+    have hsk_ne : ¬(st.tailOwnerSide (p₁ % M) = st.tailOwnerSide (p₂ % M) ∧
+        st.tailOwnerRing (p₁ % M) = st.tailOwnerRing (p₂ % M)) := fun ⟨hs, hk⟩ =>
+      hr_ne (htr₁.symm.trans (let ⟨_, _, _, _, h⟩ := hv.tail_of_owner hp₂_lo hp₂_hi hs hk; h))
+    have htp_iff : ∀ {p s t}, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
+        t < st.tailCount s → (st.tailPhys s t = p ↔ st.tailRes s (st.ringSlot s t) = p % M) :=
+      fun hplo hphi ht => ⟨fun h => (hv.tailPhys_mod ht).symm.trans (congrArg (· % M) h),
+        fun h => mod_inj_of_range (denseOfCirc_ge _ _ _) ((hv.tail_lt _ _ ht).trans htot_hi)
+          hplo (hphi.trans htot_hi) ((hv.tailPhys_mod ht).trans h)⟩
+    have hres_eq (s : Bool) (t : ℕ) (ht : t < st.tailCount s) :
+        st'.tailRes s (st'.ringSlot s t) =
+          if st.tailRes s (st.ringSlot s t) = p₁ % M then p₂ % M
+          else if st.tailRes s (st.ringSlot s t) = p₂ % M then p₁ % M
+          else st.tailRes s (st.ringSlot s t) :=
+      set2_swap_apply (f := st.tailRes) (v₁ := p₁ % M) (v₂ := p₂ % M) hsk_ne
+        (hmatch hp₁_lo hp₁_hi ht) (hmatch hp₂_lo hp₂_hi ht)
+    have htp_formula : ∀ s t, t < st.tailCount s →
+        st'.tailPhys s t =
+          if st.tailPhys s t = p₁ then p₂
+          else if st.tailPhys s t = p₂ then p₁
+          else st.tailPhys s t := fun s t ht => by
+      have hres := hres_eq s t ht
+      simp only [htp_iff hp₁_lo hp₁_hi ht, htp_iff hp₂_lo hp₂_hi ht]
+      split_ifs with h1 h2
+      · exact tailPhys_eq_of_mod (hres.trans (ite_eq_left h1)) hp₂_lo (hp₂_hi.trans htot_hi)
+      · exact tailPhys_eq_of_mod (hres.trans ((ite_eq_right h1).trans (ite_eq_left h2)))
+          hp₁_lo (hp₁_hi.trans htot_hi)
+      · exact hv.tailPhys_transfer ht rfl (hres.trans ((ite_eq_right h1).trans (ite_eq_right h2)))
+          (denseOfCirc_ge _ _ _) ((hv.tail_lt s t ht).trans htot_hi)
+    have hv' : st'.Valid :=
+      hv.of_same_pages_partition (s₀ := false) rfl rfl rfl rfl rfl (hv.tailCount_lt false)
+        (fun _ _ => rfl) (hv.tailHead_lt false) (fun _ _ => rfl)
+        (fun s t ht => by
+          have hres := hres_eq s t ht
+          have hinv := set2_swap_inv hr_ne hsk_ne (hv.owner_tail s t ht)
+            (hmatch hp₁_lo hp₁_hi ht) (hmatch hp₂_lo hp₂_hi ht)
+          have htp' := htp_formula s t ht
+          simp only [htp_iff hp₁_lo hp₁_hi ht, htp_iff hp₂_lo hp₂_hi ht] at htp'
+          dsimp only at hinv
+          rw [show set2 (set2 st.tailRes _ _ _) _ _ _ s (st.ringSlot s t) = _ from hres] at hinv
+          split_ifs at hres hinv htp' with h1 h2
+          · exact Or.inr ⟨p₂, hp₂_hi, hres, hinv.1, hinv.2, htp'⟩
+          · exact Or.inr ⟨p₁, hp₁_hi, hres, hinv.1, hinv.2, htp'⟩
+          · exact Or.inl ⟨t, ht, hres, hinv.1, hinv.2, htp' ▸ hv.tail_lt s t ht⟩)
+        (fun p hplo hphi => by
+          by_cases hp1 : p = p₁
+          · exact ⟨_, _, ht₂_lt, by
+              rw [htp_formula _ _ ht₂_lt, htp₂, ite_eq_right (Ne.symm hp_eq), ite_eq_left rfl, hp1]⟩
+          · by_cases hp2 : p = p₂
+            · exact ⟨_, _, ht₁_lt, by rw [htp_formula _ _ ht₁_lt, htp₁, ite_eq_left rfl, hp2]⟩
+            · obtain ⟨_, htp, htpp⟩ := hv.tail_owner p hplo hphi
+              exact ⟨_, _, htp,
+                by rw [htp_formula _ _ htp, htpp, ite_eq_right hp1, ite_eq_right hp2]⟩)
+    refine ⟨hv', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl,
+      fun sw hsw => (List.mem_singleton.mp hsw) ▸ ⟨hp₁_hi, hp₂_hi⟩,
+      htp_formula, fun arr s idx hidx => ?_⟩
+    unfold virtAt toPhys
+    dsimp only [st', swapTailSlotsState]
+    split_ifs with hlt
+    · have hlt_tot := hv.fullPageSlot_lt hlt
+      exact PhysSwap.apply_of_ne ⟨p₁, p₂⟩ arr
+        (Nat.ne_of_lt (hlt_tot.trans_le hp₁_lo)) (Nat.ne_of_lt (hlt_tot.trans_le hp₂_lo))
+    · change applySwaps [⟨p₁, p₂⟩] arr (st'.tailPhys s _) = _
+      rw [htp_formula s _ (Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hlt) hidx)]
+      split_ifs with h1 h2
+      · exact h1 ▸ PhysSwap.apply_p₂ ⟨p₁, p₂⟩ arr
+      · exact h2 ▸ PhysSwap.apply_p₁ ⟨p₁, p₂⟩ arr
+      · exact PhysSwap.apply_of_ne ⟨p₁, p₂⟩ arr h1 h2
+
+private theorem swapTailSlots_preserves_staged {st : PagePairState} (hv : st.Valid)
+    {p₁ p₂ : ℕ} (hp₁_lo : st.totalPages * st.pageSize ≤ p₁) (hp₁_hi : p₁ < st.totalItems)
+    (hp₂_lo : st.totalPages * st.pageSize ≤ p₂) (hp₂_hi : p₂ < st.totalItems)
+    {s : Bool} {k res : ℕ}
+    (hk_ne : ∀ t < st.tailCount s, st.ringSlot s t ≠ k)
+    (hres_ne : ∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
+      p % (8 * st.pageSize) ≠ res) :
+    let st' := (st.swapTailSlots p₁ p₂).1
+    st'.tailRes s k = st.tailRes s k ∧
+    st'.tailOwnerSide res = st.tailOwnerSide res ∧
+    st'.tailOwnerRing res = st.tailOwnerRing res := by
+  dsimp only
+  unfold swapTailSlots swapTailSlotsState
+  split_ifs with hp_eq
+  · exact ⟨rfl, rfl, rfl⟩
+  · have hc_of_tail {p} (hlo : st.totalPages * st.pageSize ≤ p) (hhi : p < st.totalItems)
+        (h : s = st.tailOwnerSide (p % (8 * st.pageSize)) ∧
+          k = st.tailOwnerRing (p % (8 * st.pageSize))) : False :=
+      let ⟨t, ht, hrs, _, _⟩ := hv.tail_of_owner hlo hhi h.1 h.2
+      hk_ne t ht hrs
+    have hc₁ := hc_of_tail hp₁_lo hp₁_hi
+    have hc₂ := hc_of_tail hp₂_lo hp₂_hi
+    have hnr₁ : res ≠ p₁ % (8 * st.pageSize) := (hres_ne p₁ hp₁_lo hp₁_hi).symm
+    have hnr₂ : res ≠ p₂ % (8 * st.pageSize) := (hres_ne p₂ hp₂_lo hp₂_hi).symm
+    refine ⟨?_, ?_, ?_⟩
+    · change set2 (set2 st.tailRes _ _ _) _ _ _ s k = _
+      rw [set2_of_ne _ _ _ _ _ _ hc₂, set2_of_ne _ _ _ _ _ _ hc₁]
+    · change Function.update (Function.update st.tailOwnerSide _ _) _ _ res = _
+      rw [Function.update_of_ne hnr₂, Function.update_of_ne hnr₁]
+    · change Function.update (Function.update st.tailOwnerRing _ _) _ _ res = _
+      rw [Function.update_of_ne hnr₂, Function.update_of_ne hnr₁]
+
+private theorem maybeStartJob_toPhys (st : PagePairState) (side : Bool) (idx : ℕ) :
+    (maybeStartJob st).toPhys side idx = st.toPhys side idx := by
+  unfold maybeStartJob
+  cases hj : st.job <;> try rfl
+  dsimp only
+  have hside : ∀ (s : Bool) (j : PageJob), st.startSideJob s = some j →
+      ({ st with job := j } : PagePairState).toPhys side idx = st.toPhys side idx := by
+    intro s j hs
+    unfold startSideJob at hs
+    have hcases : j = .promote s 0 ∨ j = .demoteBuild s 0 ∨ j = .demoteSwap s 0 := by
+      split_ifs at hs <;> simp only [Option.some.injEq] at hs <;> simp [hs]
+    unfold toPhys tailPhys ringSlot effPage totalPages
+    rw [hj]
+    rcases hcases with rfl | rfl | rfl <;> simp
+  split
+  · rename_i j h0
+    exact hside false j h0
+  · split
+    · rename_i j h1
+      exact hside true j h1
+    · rfl
+
+private theorem ActiveSideBound.mono {st : PagePairState} {K₁ K₂ : ℕ}
+    (ha : st.ActiveSideBound K₁) (hle : K₁ ≤ K₂) : st.ActiveSideBound K₂ := by
+  unfold ActiveSideBound at ha ⊢
+  cases hj : st.job <;> simp only [hj] at ha ⊢ <;> omega
+
+private theorem DriftInv.mono {st : PagePairState} {s₁ s₂ : ℕ}
+    (hd : DriftInv st s₁) (hle : s₁ ≤ s₂) (hs₂ : s₂ ≤ 16) : DriftInv st s₂ where
+  valid := hd.valid
+  pageSize_ge := hd.pageSize_ge
+  jobValid := hd.jobValid
+  slack_le := hs₂
+  pot_bound := by
+    have hp := hd.pot_bound
+    split_ifs at hp ⊢ <;> omega
+  side_bound := hd.side_bound.mono (by omega)
+
+private theorem maybeStartJob_driftInv {st : PagePairState}
+    (hv : st.Valid) (hB : 32 ≤ st.pageSize) (hj : st.job = .idle)
+    (hphi : 16 * st.phi ≤ 24 * st.pageSize + 49) :
+    DriftInv st.maybeStartJob 0 := by
+  have hside_some : ∀ (s : Bool) (j : PageJob), st.startSideJob s = some j →
+      DriftInv { st with job := j } 0 := by
+    intro s j hs
+    unfold startSideJob at hs
+    split_ifs at hs with h11 h5 hlast <;> simp only [Option.some.injEq] at hs <;> subst hs
+    · refine ⟨hv.with_job _, hB,
+        ⟨Nat.zero_le _, show st.pageSize < st.tailCount s by omega,
+          fun _ hu => absurd hu (Nat.not_lt_zero _)⟩,
+        Nat.zero_le 16, ?_, ?_⟩
+      · rw [ite_eq_right (by rintro ⟨⟩)]
+        change 16 * st.phi + (st.pageSize + 1 - 0) ≤ 28 * st.pageSize + 0
+        omega
+      · dsimp only [ActiveSideBound, remTicks]
+        omega
+    · refine ⟨hv.with_job _, hB,
+        ⟨Nat.zero_le _, h5.1, hlast, show st.tailCount s < 3 * st.pageSize by omega,
+          by
+            dsimp only
+            unfold phi dev at hphi
+            cases s <;> split_ifs at hphi <;> omega,
+          fun _ hu => absurd hu (Nat.not_lt_zero _)⟩,
+        Nat.zero_le 16, ?_, ?_⟩
+      · rw [ite_eq_right (by rintro ⟨⟩)]
+        change 16 * st.phi + (st.pageSize + 1 - 0) ≤ 28 * st.pageSize + 0
+        omega
+      · dsimp only [ActiveSideBound, remTicks]
+        omega
+    · have hp_lt := hv.page_lt s (st.fullPages s - 1) (by omega)
+      refine ⟨hv.with_job _, hB,
+        ⟨Nat.zero_le _, h5.1, show st.pageOf s (st.fullPages s - 1) < st.totalPages - 1 by omega⟩,
+        Nat.zero_le 16, ?_, ?_⟩
+      · rw [ite_eq_right (by rintro ⟨⟩)]
+        change 16 * st.phi + (2 * st.pageSize + 2 - 0) ≤ 28 * st.pageSize + 0
+        omega
+      · dsimp only [ActiveSideBound, remTicks]
+        omega
+  have hside_none : ∀ s : Bool, st.startSideJob s = none →
+      4 * dev st.pageSize (st.fullPages s) (st.tailCount s) ≤ 3 * st.pageSize - 1 := by
+    intro s hs
+    unfold startSideJob at hs
+    split_ifs at hs with h11 h5 hlast
+    unfold dev
+    by_cases hq : 0 < st.fullPages s
+    · have : ¬(4 * st.tailCount s ≤ 5 * st.pageSize) := fun h => h5 ⟨hq, h⟩
+      simp only [hq, ↓reduceIte]
+      omega
+    · simp only [hq, ↓reduceIte]
+      omega
+  unfold maybeStartJob
+  rw [hj]
+  dsimp only
+  split
+  · rename_i j h0
+    exact hside_some false j h0
+  · rename_i h0
+    split
+    · rename_i j h1
+      exact hside_some true j h1
+    · rename_i h1
+      have hdev_f := hside_none false h0
+      have hdev_t := hside_none true h1
+      refine ⟨hv, hB, by simp [JobValid, hj], Nat.zero_le 16, ?_, by simp [ActiveSideBound, hj]⟩
+      simp only [hj, ↓reduceIte]
+      unfold phi
+      omega
+
+private theorem maybeStartJob_meta (st : PagePairState) :
+    (maybeStartJob st).pageSize = st.pageSize ∧
+    (maybeStartJob st).fullPages = st.fullPages ∧
+    (maybeStartJob st).tailCount = st.tailCount ∧
+    (maybeStartJob st).virtLen = st.virtLen ∧
+    (maybeStartJob st).totalItems = st.totalItems := by
+  unfold maybeStartJob
+  cases st.job <;> try exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  dsimp only
+  split
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem tickOne_promote_commit {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .promote s cur) (hcur : ¬(cur < st.pageSize)) :
+    let st₁ := st.commitPromoteState s
+    st₁.Valid ∧
+    16 * st₁.phi ≤ 24 * st.pageSize + 49 ∧
+    st₁.virtLen = st.virtLen ∧
+    st₁.totalItems = st.totalItems ∧
+    ∀ side idx, idx < st.virtLen side → st₁.toPhys side idx = st.toPhys side idx := by
+  intro st₁
+  have hv := hd.valid
+  have hB := hv.pageSize_pos
+  obtain ⟨_, hB_lt_r, hstaged⟩ := by simpa only [JobValid, hj] using hd.jobValid
+  obtain rfl : cur = st.pageSize := by omega
+  have hfp_s : st₁.fullPages s = st.fullPages s + 1 := Function.update_self ..
+  have hfp_o {u} (h : u ≠ s) : st₁.fullPages u = st.fullPages u := Function.update_of_ne h ..
+  have htc_s : st₁.tailCount s = st.tailCount s - st.pageSize := Function.update_self ..
+  have htc_o {u} (h : u ≠ s) : st₁.tailCount u = st.tailCount u := Function.update_of_ne h ..
+  have htotP₁ : st₁.totalPages = st.totalPages + 1 := by
+    cases s <;> simp [st₁, commitPromoteState, totalPages] <;> omega
+  have hring (u : Bool) (t' : ℕ) (ht' : t' < st₁.tailCount u) :
+      (if u = s then st.pageSize + t' else t') < st.tailCount u ∧
+      st₁.ringSlot u t' = st.ringSlot u (if u = s then st.pageSize + t' else t') := by
+    have hrs := ringSlot_of_shift_head (st := st) (st' := st₁) (s := s) (d := st.pageSize)
+      rfl rfl u t'
+    by_cases hs : u = s
+    · subst hs
+      exact ⟨by simpa only [↓reduceIte] using Nat.add_lt_of_lt_sub' (htc_s ▸ ht'),
+        by simpa only [↓reduceIte, ringSlot] using hrs⟩
+    · exact ⟨by simpa only [hs, ↓reduceIte] using htc_o hs ▸ ht',
+        by simpa only [hs, ↓reduceIte] using hrs⟩
+  have htp₁_eq (side : Bool) (t' : ℕ) (ht' : t' < st₁.tailCount side) :
+      st₁.tailPhys side t' = st.tailPhys side (if side = s then st.pageSize + t' else t') := by
+    obtain ⟨ht_lt, hrs⟩ := hring side t' ht'
+    set p := st.tailPhys side (if side = s then st.pageSize + t' else t')
+    have hp_ge : (st.totalPages + 1) * st.pageSize ≤ p := by
+      have hlo : st.totalPages * st.pageSize ≤ p := denseOfCirc_ge _ _ _
+      by_contra hlt_Q1
+      rw [Nat.add_mul, Nat.one_mul] at hlt_Q1
+      obtain ⟨rfl, hte⟩ := hv.tailPhys_inj (s₁ := s) (t₁ := p - st.totalPages * st.pageSize)
+        (by omega) ht_lt ((hstaged _ (by omega)).trans (Nat.add_sub_of_le hlo))
+      simp only [↓reduceIte] at hte
+      omega
+    exact hv.tailPhys_transfer ht_lt rfl (hrs ▸ rfl) (htotP₁.symm ▸ hp_ge)
+      (htotP₁.symm ▸ (hv.tail_lt side _ ht_lt).trans (by
+        have := hv.tailSum_lt
+        rw [st.totalItems_eq, Nat.add_mul, Nat.one_mul]
+        omega))
+  obtain ⟨hvirt₁, htotI₁, htoPhys⟩ := toPhys_eq_of_page_transfer (st₀ := st) (st₁ := st₁)
+    (P_new := st.totalPages) hB rfl (fun _ _ => by simp [effPage, hj]) (fun _ _ => rfl)
+    hfp_s (fun _ => hfp_o) (by omega) htc_s (fun _ => htc_o) (set2_self ..)
+    (fun side vp hvp => set2_of_ne _ _ _ _ _ _ fun ⟨h1, h2⟩ => Nat.ne_of_lt (h1 ▸ hvp) h2)
+    hstaged htp₁_eq
+  have hvp_old {u vp} (hvp : vp < st₁.fullPages u) (hc : ¬(u = s ∧ vp = st.fullPages s)) :
+      vp < st.fullPages u := by
+    by_cases hs : u = s
+    · subst hs
+      exact Nat.lt_of_le_of_ne (Nat.lt_add_one_iff.mp (hfp_s ▸ hvp)) fun h => hc ⟨rfl, h⟩
+    · exact hfp_o hs ▸ hvp
+  have hv₁ : st₁.Valid :=
+    hv.of_tail_partition (s₀ := s) rfl (htc_s.symm ▸ (Nat.sub_le ..).trans_lt (hv.tailCount_lt s))
+      (fun _ => htc_o)
+      (by simpa only [st₁, commitPromoteState, Function.update_self] using Nat.mod_lt _ (by omega))
+      (fun _ h => Function.update_of_ne h ..)
+      (fun side vp hvp => by
+        by_cases hc : side = s ∧ vp = st.fullPages s
+        · obtain ⟨rfl, rfl⟩ := hc
+          exact htotP₁.symm ▸ (set2_self .. : st₁.pageOf _ _ = _).symm ▸ Nat.lt_succ_self _
+        · rw [htotP₁, show st₁.pageOf side vp = st.pageOf side vp from set2_of_ne _ _ _ _ _ _ hc]
+          exact (hv.page_lt side vp (hvp_old hvp hc)).trans (Nat.lt_succ_self _))
+      (fun side vp hvp => by
+        by_cases hc : side = s ∧ vp = st.fullPages s
+        · obtain ⟨rfl, rfl⟩ := hc
+          simp [st₁, commitPromoteState, set2]
+        · have hne := Nat.ne_of_lt (hv.page_lt side vp (hvp_old hvp hc))
+          simp [st₁, commitPromoteState, set2, hc, Function.update_of_ne hne,
+            hv.owner_pageOf side vp (hvp_old hvp hc)])
+      (fun P hP => by
+        by_cases hPQ : P = st.totalPages
+        · exact ⟨s, st.fullPages s, hfp_s.symm ▸ Nat.lt_succ_self _, hPQ ▸ set2_self ..⟩
+        · obtain ⟨hvp_lt, hpo⟩ := hv.pageOf_owner P (by omega)
+          exact ⟨st.ownerSide P, st.ownerVp P,
+            if hs : st.ownerSide P = s then
+              hs ▸ hfp_s.symm ▸ (hs ▸ hvp_lt).trans (Nat.lt_succ_self _)
+            else (hfp_o hs).symm ▸ hvp_lt,
+            (set2_of_ne _ _ _ _ _ _ fun ⟨hs, hveq⟩ => Nat.ne_of_lt (hs ▸ hvp_lt) hveq).trans hpo⟩)
+      (fun side t' ht' => by
+        obtain ⟨ht_lt, hrs⟩ := hring side t' ht'
+        obtain ⟨hos, hor⟩ := hv.owner_tail side _ ht_lt
+        exact Or.inl ⟨_, ht_lt, hrs ▸ rfl, hos, hor.trans hrs.symm,
+          by simpa only [htotI₁, htp₁_eq side t' ht'] using hv.tail_lt side _ ht_lt⟩)
+      (fun p hplo hphi_p => by
+        rw [htotP₁, show st₁.pageSize = st.pageSize from rfl, Nat.add_mul, Nat.one_mul] at hplo
+        obtain ⟨side, t₀, htp, htpp⟩ := hv.tailPhys_surj (by omega) (htotI₁ ▸ hphi_p)
+        by_cases hs : side = s
+        · subst hs
+          have hge : st.pageSize ≤ t₀ := Nat.le_of_not_lt fun hlt =>
+            Nat.ne_of_lt (by omega) ((hstaged t₀ hlt).symm.trans htpp)
+          exact ⟨side, t₀ - st.pageSize, htc_s.symm ▸ by omega,
+            by rw [htp₁_eq side _ (htc_s.symm ▸ by omega), ite_eq_left rfl, Nat.add_sub_of_le hge,
+              htpp]⟩
+        · exact ⟨side, t₀, (htc_o hs).symm ▸ htp,
+            by rw [htp₁_eq side t₀ ((htc_o hs).symm ▸ htp), ite_eq_right hs, htpp]⟩)
+  refine ⟨hv₁, commit_phi_le hd (by simp [hj]) (by simp [remTicks, hj]) rfl
+      (fun _ => hfp_o) (fun _ => htc_o) ?_, hvirt₁, htotI₁, htoPhys⟩
+  have hs_b := by simpa only [ActiveSideBound, hj, remTicks] using hd.side_bound
+  rw [hfp_s, htc_s, dev, dev]
+  split_ifs <;> omega
+
+private theorem tickOne_demoteSwap_commit {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .demoteSwap s cur) (hcur : ¬(cur < st.pageSize)) :
+    let st₁ := st.commitDemoteSwapState s
+    DriftInv st₁ (slack - 1) ∧
+    st₁.virtLen = st.virtLen ∧
+    st₁.totalItems = st.totalItems ∧
+    ∀ side idx, idx < st.virtLen side → st₁.toPhys side idx = st.toPhys side idx := by
+  intro st₁
+  set P_dem := st.pageOf s (st.fullPages s - 1)
+  set P_last := st.totalPages - 1
+  set s_last := st.ownerSide P_last
+  set vp_last := st.ownerVp P_last
+  have hv := hd.valid
+  have hB := hv.pageSize_pos
+  obtain ⟨hcur_le, hq_pos, hP_lt⟩ := by simpa only [JobValid, hj] using hd.jobValid
+  obtain rfl : cur = st.pageSize := by omega
+  have hQ_pos : 0 < st.totalPages := by
+    unfold totalPages
+    cases s <;> omega
+  have hP_ne : P_dem ≠ P_last := Nat.ne_of_lt hP_lt
+  obtain ⟨hvpl_lt, hpol⟩ := hv.pageOf_owner P_last (by omega)
+  have hsk_ne : ¬(s_last = s ∧ vp_last = st.fullPages s - 1) := fun ⟨h1, h2⟩ => by
+    dsimp only [s_last, vp_last] at h1 h2
+    rw [h1, h2] at hpol
+    exact hP_ne hpol
+  have hiff_last : ∀ {side vp}, vp < st.fullPages side →
+      (st.pageOf side vp = P_last ↔ side = s_last ∧ vp = vp_last) := fun hvp =>
+    ⟨fun h => hv.pageOf_inj hvp hvpl_lt (h.trans hpol.symm), fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hpol⟩
+  have hiff_dem : ∀ {side vp}, vp < st.fullPages side →
+      (st.pageOf side vp = P_dem ↔ side = s ∧ vp = st.fullPages s - 1) := fun hvp =>
+    ⟨fun h => hv.pageOf_inj hvp (by omega) h, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
+  have heff_page : ∀ side vp, vp < st.fullPages side → ∀ u < st.pageSize,
+      st₁.pageOf side vp = st.effPage (st.pageOf side vp) u := fun side vp hvp u hu => by
+    unfold effPage
+    rw [hj]
+    dsimp only
+    rw [ite_eq_left ⟨hu, hq_pos⟩]
+    have hsw := set2_swap_apply hsk_ne (hiff_last hvp) (hiff_dem hvp)
+    change set2 (set2 st.pageOf s_last vp_last P_dem) s (st.fullPages s - 1) P_last side vp = _
+    rw [hsw]
+    split_ifs <;> omega
+  have hv₁ : st₁.Valid :=
+    Valid.of_surj hB hv.tailCount_lt hv.tailHead_lt
+      (fun side vp hvp => by
+        change st₁.pageOf side vp < st.totalPages
+        rw [heff_page side vp hvp 0 hB]
+        exact hv.effPage_lt (hv.page_lt side vp hvp) 0)
+      (fun side vp hvp =>
+        set2_swap_inv hP_ne.symm hsk_ne (hv.owner_pageOf side vp hvp)
+          (hiff_last hvp) (hiff_dem hvp))
+      (fun P hP => by
+        obtain ⟨hvpP, hpoP⟩ := hv.pageOf_owner (st.effPage P 0) (hv.effPage_lt hP 0)
+        exact ⟨_, _, hvpP, by rw [heff_page _ _ hvpP 0 hB, hpoP, effPage_involutive]⟩)
+      hv.tailRes_lt hv.tail_lt hv.owner_tail
+      (fun p hlo hhi => by
+        obtain ⟨_, htp, htpp⟩ := hv.tail_owner p hlo hhi
+        exact ⟨_, _, htp, htpp⟩)
+  have hp_b := hd.pot_bound
+  have hs_b := hd.side_bound
+  have hsl := hd.slack_le
+  simp only [hj, reduceCtorEq, ↓reduceIte, remTicks, ActiveSideBound] at hp_b hs_b
+  have hjv₁ : st₁.JobValid := by
+    unfold JobValid
+    dsimp only [st₁, commitDemoteSwapState]
+    refine ⟨Nat.zero_le _, hq_pos, set2_self .., by omega, ?_,
+      fun _ hu => absurd hu (Nat.not_lt_zero _)⟩
+    have hphi_le := hd.phi_le
+    unfold phi dev at hphi_le
+    cases s <;> omega
+  refine ⟨⟨hv₁, hd.pageSize_ge, hjv₁, by omega, ?_, ?_⟩, rfl, rfl, fun side idx _ => ?_⟩
+  · rw [ite_eq_right (by rintro ⟨⟩)]
+    change 16 * st.phi + (st.pageSize + 1 - 0) ≤ 28 * st.pageSize + (slack - 1)
+    omega
+  · unfold ActiveSideBound remTicks
+    dsimp only [st₁, commitDemoteSwapState]
+    omega
+  · unfold toPhys
+    dsimp only
+    rw [show st₁.pageSize = st.pageSize from rfl, show st₁.fullPages = st.fullPages from rfl]
+    split_ifs with hlt
+    · change st₁.pageOf side (idx / st.pageSize) * st.pageSize + idx % st.pageSize = _
+      rw [heff_page side (idx / st.pageSize) ((Nat.div_lt_iff_lt_mul hB).mpr hlt)
+        (idx % st.pageSize) (Nat.mod_lt idx hB)]
+    · rfl
+
+private theorem tickOne_demoteBuild_commit {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .demoteBuild s cur) (hcur : ¬(cur < st.pageSize)) :
+    let st₁ := st.commitDemoteBuildState s
+    st₁.Valid ∧
+    16 * st₁.phi ≤ 24 * st.pageSize + 49 ∧
+    st₁.virtLen = st.virtLen ∧
+    st₁.totalItems = st.totalItems ∧
+    ∀ side idx, idx < st.virtLen side → st₁.toPhys side idx = st.toPhys side idx := by
+  intro st₁
+  have hv := hd.valid
+  obtain ⟨_, hq_pos, hp_last, htc_3B, _, hstaged⟩ := by simpa only [JobValid, hj] using hd.jobValid
+  obtain rfl : cur = st.pageSize := by omega
+  have hfp_s : st₁.fullPages s = st.fullPages s - 1 := Function.update_self ..
+  have hfp_o {u} (h : u ≠ s) : st₁.fullPages u = st.fullPages u := Function.update_of_ne h ..
+  have htc_s : st₁.tailCount s = st.tailCount s + st.pageSize := Function.update_self ..
+  have htc_o {u} (h : u ≠ s) : st₁.tailCount u = st.tailCount u := Function.update_of_ne h ..
+  have hti_eq := st.totalItems_eq
+  have hs_b := by simpa only [ActiveSideBound, hj, remTicks] using hd.side_bound
+  have hQ_pos : 0 < st.totalPages := by cases s <;> simp [totalPages] <;> omega
+  have htotP₁ : st₁.totalPages = st.totalPages - 1 := by
+    cases s <;> simp [st₁, commitDemoteBuildState, totalPages] <;> omega
+  have hQB : (st.totalPages - 1) * st.pageSize + st.pageSize = st.totalPages * st.pageSize :=
+    (Nat.add_one_mul ..).symm.trans (congrArg (· * st.pageSize) (Nat.sub_add_cancel hQ_pos))
+  have htot_hi : st.totalItems < (st.totalPages - 1) * st.pageSize + 8 * st.pageSize := by
+    have hphi_le := by simpa only [phi, dev] using hd.phi_le
+    have := hd.slack_le
+    cases s <;> split_ifs at hphi_le <;> omega
+  have hshift := ringSlot_of_shift_head (st := st) (st' := st₁) (d := 3 * st.pageSize) rfl rfl
+  have hring_s_lt (u : ℕ) :=
+    (hshift s u).trans ((ite_eq_left rfl).trans (congrArg (· % _) (Nat.add_assoc ..).symm))
+  have htp₁_s_ltB (u : ℕ) (hu : u < st.pageSize) :
+      st₁.tailPhys s u = (st.totalPages - 1) * st.pageSize + u :=
+    tailPhys_eq_of_mod ((congrArg (st.tailRes s) (hring_s_lt u)).trans (hstaged u hu).1)
+      (htotP₁.symm ▸ Nat.le_add_right _ _)
+      (htotP₁.symm ▸ Nat.add_lt_add_left (show u < 8 * st.pageSize by omega) _)
+  have hring_old (u : Bool) (t : ℕ) :
+      st₁.ringSlot u (if u = s then st.pageSize + t else t) = st.ringSlot u t := by
+    rw [hshift]
+    split_ifs with hs
+    · subst hs
+      rw [show 3 * st.pageSize + (st.pageSize + t) = t + 4 * st.pageSize by omega,
+        ← Nat.add_assoc, Nat.add_mod_right]
+      rfl
+    · rfl
+  have htp₁_old (u : Bool) (t : ℕ) (ht : t < st.tailCount u) :
+      st₁.tailPhys u (if u = s then st.pageSize + t else t) = st.tailPhys u t :=
+    hv.tailPhys_transfer ht rfl (hring_old u t ▸ rfl)
+      (htotP₁.symm ▸ (Nat.mul_le_mul_right _ (Nat.sub_le _ 1)).trans (denseOfCirc_ge _ _ _))
+      (htotP₁.symm ▸ (hv.tail_lt u t ht).trans htot_hi)
+  obtain ⟨hvirt_rev, htotI_rev, htoPhys_rev⟩ := toPhys_eq_of_page_transfer (st₀ := st₁) (st₁ := st)
+    hv.pageSize_pos rfl (fun _ _ => rfl) (fun _ _ => by simp [effPage, hj])
+    (hfp_s.symm ▸ (Nat.sub_add_cancel hq_pos).symm) (fun _ hs => (hfp_o hs).symm)
+    (htc_s.symm ▸ Nat.le_add_left ..) (htc_s.symm ▸ (Nat.add_sub_cancel ..).symm)
+    (fun _ hs => (htc_o hs).symm) (hfp_s ▸ hp_last) (fun _ _ _ => rfl) htp₁_s_ltB
+    (fun u t ht => (htp₁_old u t ht).symm)
+  have hvp_old {u vp} (hvp : vp < st₁.fullPages u) : vp < st.fullPages u :=
+    if hs : u = s then hs.symm ▸ (hfp_s ▸ (hs ▸ hvp)).trans_le (Nat.sub_le _ 1)
+    else hfp_o hs ▸ hvp
+  have hv₁ : st₁.Valid :=
+    hv.of_tail_partition (s₀ := s) rfl (htc_s.symm ▸ by omega) (fun _ => htc_o)
+      (by simpa only [st₁, commitDemoteBuildState, Function.update_self] using
+        Nat.mod_lt _ (Nat.mul_pos (by decide) hv.pageSize_pos))
+      (fun _ h => Function.update_of_ne h ..)
+      (fun u vp hvp => htotP₁.symm ▸ Nat.lt_of_le_of_ne
+        (Nat.le_sub_one_of_lt (hv.page_lt u vp (hvp_old hvp))) fun heq => by
+          obtain ⟨rfl, heq'⟩ := hv.pageOf_inj (hvp_old hvp) (by omega) (heq.trans hp_last.symm)
+          exact Nat.ne_of_lt (hfp_s ▸ hvp) heq')
+      (fun _ _ hvp => hv.owner_pageOf _ _ (hvp_old hvp))
+      (fun P hP => by
+        obtain ⟨hvpP, hpoP⟩ := hv.pageOf_owner P (by omega)
+        exact ⟨_, _, if hs : st.ownerSide P = s then
+            hs ▸ hfp_s.symm ▸ Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt (hs ▸ hvpP)) fun h =>
+              Nat.ne_of_lt (htotP₁ ▸ hP) ((hs ▸ h ▸ hpoP).symm.trans hp_last)
+          else (hfp_o hs).symm ▸ hvpP, hpoP⟩)
+      (fun u t' ht' => by
+        by_cases hc : u = s ∧ t' < st.pageSize
+        · obtain ⟨rfl, hlt⟩ := hc
+          exact Or.inr ⟨(st.totalPages - 1) * st.pageSize + t', htotI_rev.symm ▸ by omega,
+            (congrArg (st.tailRes u) (hring_s_lt t')).trans (hstaged t' hlt).1,
+            (hstaged t' hlt).2.1, (hstaged t' hlt).2.2.trans (hring_s_lt t').symm,
+            htp₁_s_ltB t' hlt⟩
+        · obtain ⟨t, ht, hteq⟩ : ∃ t < st.tailCount u,
+              (if u = s then st.pageSize + t else t) = t' := by
+            by_cases hs : u = s
+            · subst hs
+              have hge := Nat.le_of_not_lt fun h => hc ⟨rfl, h⟩
+              exact ⟨t' - st.pageSize, Nat.sub_lt_right_of_lt_add hge (htc_s ▸ ht'),
+                by simpa only [↓reduceIte] using Nat.add_sub_of_le hge⟩
+            · exact ⟨t', htc_o hs ▸ ht', by simp [hs]⟩
+          obtain ⟨hos, hor⟩ := hv.owner_tail u t ht
+          exact Or.inl ⟨t, ht, (hteq ▸ hring_old u t) ▸ rfl, hos,
+            hor.trans (hteq ▸ hring_old u t).symm,
+            by simpa only [← htotI_rev, ← hteq, htp₁_old u t ht] using hv.tail_lt u t ht⟩)
+      (fun p hplo hphi_p => by
+        rw [htotP₁, show st₁.pageSize = st.pageSize from rfl] at hplo
+        by_cases hp_ltQ : p < st.totalPages * st.pageSize
+        · exact ⟨s, p - (st.totalPages - 1) * st.pageSize, htc_s.symm ▸ by omega,
+            (htp₁_s_ltB _ (by omega)).trans (Nat.add_sub_of_le hplo)⟩
+        · obtain ⟨u, t₀, htp, htpp⟩ := hv.tailPhys_surj (by omega) (htotI_rev ▸ hphi_p)
+          refine ⟨u, if u = s then st.pageSize + t₀ else t₀, ?_, (htp₁_old u t₀ htp).trans htpp⟩
+          split_ifs with hs
+          · exact hs ▸ htc_s.symm ▸ Nat.add_comm st.pageSize t₀ ▸ Nat.add_lt_add_right (hs ▸ htp) _
+          · exact (htc_o hs).symm ▸ htp)
+  refine ⟨hv₁, commit_phi_le hd (by simp [hj]) (by simp [remTicks, hj]) rfl
+      (fun _ => hfp_o) (fun _ => htc_o) ?_, hvirt_rev.symm, htotI_rev.symm,
+    fun side idx hidx => (htoPhys_rev side idx (hvirt_rev ▸ hidx)).symm⟩
+  rw [hfp_s, htc_s, dev, dev]
+  split_ifs <;> omega
+
+private theorem tick_commit_to_driftInv {st st₁ : PagePairState} {slack : ℕ}
+    (hslack : slack ≤ 16) (hB32 : 32 ≤ st.pageSize) (hps₁ : st₁.pageSize = st.pageSize)
+    (hj₁ : st₁.job = .idle) (hv₁ : st₁.Valid) (hphi₁ : 16 * st₁.phi ≤ 24 * st.pageSize + 49)
+    (hvl₁ : st₁.virtLen = st.virtLen) (hti₁ : st₁.totalItems = st.totalItems)
+    (htp₁ : ∀ side idx, idx < st.virtLen side → st₁.toPhys side idx = st.toPhys side idx) :
+    DriftInv st₁.maybeStartJob (slack - 1) ∧
+    st₁.maybeStartJob.pageSize = st.pageSize ∧
+    st₁.maybeStartJob.virtLen = st.virtLen ∧
+    st₁.maybeStartJob.totalItems = st.totalItems ∧
+    ([] : List PhysSwap).length ≤ 1 ∧
+    (∀ sw ∈ ([] : List PhysSwap), sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
+      st₁.maybeStartJob.virtAt (applySwaps [] arr) side idx = st.virtAt arr side idx) := by
+  have hd_ms := maybeStartJob_driftInv hv₁ (hps₁ ▸ hB32) hj₁ (hps₁ ▸ hphi₁)
+  obtain ⟨hps_m, _, _, hvl_m, hti_m⟩ := maybeStartJob_meta st₁
+  refine ⟨hd_ms.mono (Nat.zero_le _) (by omega), hps_m.trans hps₁, hvl_m.trans hvl₁,
+    hti_m.trans hti₁, Nat.zero_le 1, by simp, fun arr side idx hidx => ?_⟩
+  simp only [applySwaps_nil, virtAt, maybeStartJob_toPhys, htp₁ side idx hidx]
+
+private theorem tickOne_promote_step {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .promote s cur) (hcur : cur < st.pageSize) :
+    let res := st.swapTailSlots (st.tailPhys s cur) (st.totalPages * st.pageSize + cur)
+    let st₂ : PagePairState := { res.1 with job := .promote s (cur + 1) }
+    DriftInv st₂ (slack - 1) ∧
+    st₂.pageSize = st.pageSize ∧
+    st₂.virtLen = st.virtLen ∧
+    st₂.totalItems = st.totalItems ∧
+    res.2.length ≤ 1 ∧
+    (∀ sw ∈ res.2, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
+      st₂.virtAt (applySwaps res.2 arr) side idx = st.virtAt arr side idx) := by
+  intro res st₂
+  have hv := hd.valid
+  obtain ⟨_, hB_lt_r, hstaged⟩ := by simpa only [JobValid, hj] using hd.jobValid
+  have hp2_hi : st.totalPages * st.pageSize + cur < st.totalItems := by
+    rw [st.totalItems_eq]
+    cases s <;> omega
+  obtain ⟨hv1, hps1, hfp1, htc1, _, _, _, _, hj1, hsw_len, hsw_lt, htp_f, hvirt_sw⟩ :=
+    swapTailSlots_spec hv (p₁ := st.tailPhys s cur) (denseOfCirc_ge _ _ _)
+      (hv.tail_lt s cur (by omega)) (Nat.le_add_right _ _) hp2_hi
+  have htotP1 : res.1.totalPages = st.totalPages := by
+    unfold totalPages
+    rw [hfp1]
+  have hjv₂ : st₂.JobValid := by
+    unfold JobValid
+    change cur + 1 ≤ res.1.pageSize ∧ res.1.pageSize < res.1.tailCount s ∧
+      ∀ u < cur + 1, res.1.tailPhys s u = res.1.totalPages * res.1.pageSize + u
+    rw [hps1, htc1, htotP1]
+    refine ⟨by omega, hB_lt_r, fun u hu => ?_⟩
+    rw [htp_f s u (by omega)]
+    rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hu) with rfl | hlt
+    · simp
+    · have hu_eq := hstaged u hlt
+      have hne1 : st.tailPhys s u ≠ st.tailPhys s cur := fun heq => by
+        obtain ⟨_, h⟩ := hv.tailPhys_inj (by omega) (by omega) heq
+        omega
+      rw [ite_eq_right hne1, ite_eq_right (by omega : st.tailPhys s u ≠ _), hu_eq]
+  have hp_b := hd.pot_bound
+  have hs_b := hd.side_bound
+  have hsl := hd.slack_le
+  simp only [hj, reduceCtorEq, ↓reduceIte, remTicks, ActiveSideBound] at hp_b hs_b
+  have hphi₂ : st₂.phi = st.phi := by
+    unfold phi
+    dsimp only [st₂]
+    rw [hps1, hfp1, htc1]
+  have hvl₂ : st₂.virtLen = st.virtLen := by
+    ext side
+    unfold virtLen
+    dsimp only [st₂]
+    rw [hps1, hfp1, htc1]
+  refine ⟨⟨hv1.with_job _, hps1 ▸ hd.pageSize_ge, hjv₂, by omega, ?_, ?_⟩,
+    hps1, hvl₂, ?_, hsw_len, hsw_lt, fun arr side idx hidx => ?_⟩
+  · rw [ite_eq_right (by rintro ⟨⟩)]
+    change 16 * st₂.phi + (res.1.pageSize + 1 - (cur + 1)) ≤ 28 * res.1.pageSize + (slack - 1)
+    rw [hphi₂, hps1]
+    omega
+  · unfold ActiveSideBound remTicks
+    dsimp only [st₂]
+    rw [hps1, htc1]
+    omega
+  · unfold totalItems
+    rw [hvl₂]
+  · have htp_eq : st₂.toPhys side idx = res.1.toPhys side idx := by
+      unfold toPhys effPage
+      dsimp only [st₂]
+      rw [hj1, hj]
+      rfl
+    unfold virtAt
+    rw [htp_eq]
+    exact hvirt_sw arr side idx hidx
+
+private theorem tickOne_demoteSwap_step {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .demoteSwap s cur) (hcur : cur < st.pageSize) :
+    let P_dem := st.pageOf s (st.fullPages s - 1)
+    let P_last := st.totalPages - 1
+    let st₂ : PagePairState := { st with job := .demoteSwap s (cur + 1) }
+    let sws : List PhysSwap := [⟨P_dem * st.pageSize + cur, P_last * st.pageSize + cur⟩]
+    DriftInv st₂ (slack - 1) ∧
+    sws.length ≤ 1 ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
+      st₂.virtAt (applySwaps sws arr) side idx = st.virtAt arr side idx) := by
+  intro P_dem P_last st₂ sws
+  have hv := hd.valid
+  have hB := hv.pageSize_pos
+  obtain ⟨_, hq_pos, hP_lt⟩ := by simpa only [JobValid, hj] using hd.jobValid
+  have hp_b := hd.pot_bound
+  have hs_b := hd.side_bound
+  have hsl := hd.slack_le
+  simp only [hj, reduceCtorEq, ↓reduceIte, remTicks, ActiveSideBound] at hp_b hs_b
+  have hQ_pos : 0 < st.totalPages := by
+    unfold totalPages
+    cases s <;> omega
+  have hPd_hi : P_dem * st.pageSize + cur < st.totalPages * st.pageSize := by
+    simpa only [Nat.mul_comm] using
+      Nat.mul_add_lt_mul_of_lt_of_lt (by omega : P_dem < st.totalPages) hcur
+  have hPl_hi : P_last * st.pageSize + cur < st.totalPages * st.pageSize := by
+    simpa only [Nat.mul_comm] using
+      Nat.mul_add_lt_mul_of_lt_of_lt (by omega : P_last < st.totalPages) hcur
+  have htot_ge : st.totalPages * st.pageSize ≤ st.totalItems := by
+    rw [st.totalItems_eq]
+    omega
+  refine ⟨⟨hv.with_job _, hd.pageSize_ge,
+      by
+        unfold JobValid
+        dsimp only [st₂]
+        exact ⟨by omega, hq_pos, hP_lt⟩,
+      by omega,
+      by
+        rw [ite_eq_right (by rintro ⟨⟩)]
+        change 16 * st.phi + (2 * st.pageSize + 2 - (cur + 1)) ≤ 28 * st.pageSize + (slack - 1)
+        omega,
+      by
+        unfold ActiveSideBound remTicks
+        dsimp only [st₂]
+        omega⟩,
+    le_rfl,
+    fun sw hsw => by
+      simp only [sws, List.mem_singleton] at hsw
+      subst hsw
+      exact ⟨hPd_hi.trans_le htot_ge, hPl_hi.trans_le htot_ge⟩,
+    fun arr side idx _ => ?_⟩
+  simp only [sws, applySwaps_cons, applySwaps_nil, virtAt]
+  unfold toPhys
+  dsimp only [st₂]
+  split_ifs with hlt
+  · set P := st.pageOf side (idx / st.pageSize)
+    set u := idx % st.pageSize
+    by_cases hu_eq : u = cur
+    · have heff2 :
+          st₂.effPage P u = if P = P_dem then P_last else if P = P_last then P_dem else P := by
+        simp only [st₂, effPage, hu_eq, Nat.lt_succ_self, hq_pos, and_self, ↓reduceIte,
+          P_dem, P_last, totalPages]
+        rfl
+      have heff0 : st.effPage P u = P := by
+        simp only [effPage, hj, hu_eq, Nat.lt_irrefl, false_and, ↓reduceIte]
+      rw [heff2, heff0, hu_eq]
+      split_ifs with h1 h2
+      · exact h1 ▸ PhysSwap.apply_p₂ _ arr
+      · exact h2 ▸ PhysSwap.apply_p₁ _ arr
+      · exact PhysSwap.apply_of_ne _ arr
+          (fun h => h1 (Nat.eq_of_mul_eq_mul_right hB (Nat.add_right_cancel h)))
+          (fun h => h2 (Nat.eq_of_mul_eq_mul_right hB (Nat.add_right_cancel h)))
+    · have heff_eq : st₂.effPage P u = st.effPage P u := by
+        have hlt_iff : u < cur + 1 ↔ u < cur := by omega
+        simp only [st₂, effPage, hj, hlt_iff, totalPages]
+        rfl
+      rw [heff_eq]
+      have hne_mod (Q : ℕ) (h : st.effPage P u * st.pageSize + u = Q * st.pageSize + cur) : False :=
+        hu_eq (Nat.eq_of_add_mul_eq (Nat.mod_lt idx hB) hcur
+          (by simpa only [Nat.add_comm] using h)).1
+      exact PhysSwap.apply_of_ne _ arr (hne_mod P_dem) (hne_mod P_last)
+  · have hge : st.totalPages * st.pageSize ≤
+        st.tailPhys side (idx - st.fullPages side * st.pageSize) := denseOfCirc_ge _ _ _
+    exact PhysSwap.apply_of_ne _ arr (Nat.ne_of_gt (hPd_hi.trans_le hge))
+      (Nat.ne_of_gt (hPl_hi.trans_le hge))
+
+private theorem tickOne_demoteBuild_step {st : PagePairState} {slack : ℕ} {s : Bool} {cur : ℕ}
+    (hd : DriftInv st slack) (hj : st.job = .demoteBuild s cur) (hcur : cur < st.pageSize) :
+    let k_cur := (st.tailHead s + 3 * st.pageSize + cur) % (4 * st.pageSize)
+    let res_cur := ((st.totalPages - 1) * st.pageSize + cur) % (8 * st.pageSize)
+    let st₁ : PagePairState :=
+      { st with
+        tailRes := set2 st.tailRes s k_cur res_cur
+        tailOwnerSide := Function.update st.tailOwnerSide res_cur s
+        tailOwnerRing := Function.update st.tailOwnerRing res_cur k_cur
+        job := .demoteBuild s (cur + 1) }
+    DriftInv st₁ (slack - 1) ∧
+    ∀ side idx, idx < st.virtLen side → st₁.toPhys side idx = st.toPhys side idx := by
+  intro k_cur res_cur st₁
+  have hv := hd.valid
+  have hB := hv.pageSize_pos
+  obtain ⟨_, hq_pos, hp_last, htc_3B, hts_7B, hstaged⟩ := by
+    simpa only [JobValid, hj] using hd.jobValid
+  obtain ⟨hk_ne_live, hres_ne_live⟩ := hv.staged_disjoint hq_pos hcur
+  have hhc : ∀ {side t}, t < st.tailCount side → ¬(side = s ∧ st.ringSlot side t = k_cur) := by
+    intro side t ht ⟨hse, hr⟩
+    subst hse
+    exact hk_ne_live t (ht.trans htc_3B) hr
+  have htot_hi : st.totalItems < st.totalPages * st.pageSize + 8 * st.pageSize := by
+    rw [st.totalItems_eq]
+    have := hv.tailSum_lt
+    omega
+  have htp₁_eq : ∀ side t, t < st.tailCount side → st₁.tailPhys side t = st.tailPhys side t :=
+    fun side t ht =>
+      hv.tailPhys_transfer ht rfl (set2_of_ne _ _ _ _ _ _ (hhc ht))
+        (denseOfCirc_ge _ _ _) ((hv.tail_lt side t ht).trans htot_hi)
+  have hv₁ : st₁.Valid :=
+    hv.of_same_pages_partition (s₀ := s) rfl rfl rfl rfl rfl
+      (hv.tailCount_lt s) (fun _ _ => rfl) (hv.tailHead_lt s) (fun _ _ => rfl)
+      (fun side t ht => by
+        have hnr : st.tailRes side (st.ringSlot side t) ≠ res_cur := by
+          rw [← hv.tailPhys_mod ht]
+          have hti := st.totalItems_eq
+          exact hres_ne_live _ (denseOfCirc_ge _ _ _) ((hv.tail_lt side t ht).trans_le (by omega))
+        obtain ⟨hos, hor⟩ := hv.owner_tail side t ht
+        exact Or.inl ⟨t, ht, set2_of_ne _ _ _ _ _ _ (hhc ht),
+          (Function.update_of_ne hnr ..).trans hos, (Function.update_of_ne hnr ..).trans hor,
+          (htp₁_eq side t ht).symm ▸ hv.tail_lt side t ht⟩)
+      (fun p hplo hphi_p => by
+        obtain ⟨side, t, htp, htpp⟩ := hv.tailPhys_surj hplo hphi_p
+        exact ⟨side, t, htp, (htp₁_eq side t htp).trans htpp⟩)
+  have hjv₁ : st₁.JobValid := by
+    unfold JobValid
+    rw [show st₁.totalPages = st.totalPages from rfl]
+    dsimp only [st₁]
+    refine ⟨by omega, hq_pos, hp_last, htc_3B, hts_7B, fun u hu => ?_⟩
+    rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hu) with rfl | hlt
+    · exact ⟨set2_self .., Function.update_self .., Function.update_self ..⟩
+    · obtain ⟨h1, h2, h3⟩ := hstaged u hlt
+      have hku_ne : (st.tailHead s + 3 * st.pageSize + u) % (4 * st.pageSize) ≠ k_cur :=
+        fun heq => by
+          have := ringSlot_inj_of_lt (by omega : 3 * st.pageSize + u < 4 * st.pageSize)
+            (by omega : 3 * st.pageSize + cur < 4 * st.pageSize)
+            (by simpa only [k_cur, Nat.add_assoc] using heq)
+          omega
+      have hru_ne : ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize) ≠ res_cur :=
+        fun heq => by
+          have := mod_inj_of_range (M := 8 * st.pageSize) (L := (st.totalPages - 1) * st.pageSize)
+            (Nat.le_add_right _ _) (by omega) (Nat.le_add_right _ _) (by omega) heq
+          omega
+      exact ⟨(set2_of_ne _ _ _ _ _ _ (fun h => hku_ne h.2)).trans h1,
+        (Function.update_of_ne hru_ne ..).trans h2, (Function.update_of_ne hru_ne ..).trans h3⟩
+  have hp_b := hd.pot_bound
+  have hs_b := hd.side_bound
+  have hsl := hd.slack_le
+  simp only [hj, reduceCtorEq, ↓reduceIte, remTicks, ActiveSideBound] at hp_b hs_b
+  refine ⟨⟨hv₁, hd.pageSize_ge, hjv₁, by omega, ?_, ?_⟩, fun side idx hidx => ?_⟩
+  · rw [ite_eq_right (by rintro ⟨⟩)]
+    change 16 * st.phi + (st.pageSize + 1 - (cur + 1)) ≤ 28 * st.pageSize + (slack - 1)
+    omega
+  · unfold ActiveSideBound remTicks
+    dsimp only [st₁]
+    omega
+  · unfold toPhys
+    dsimp only
+    rw [show st₁.pageSize = st.pageSize from rfl, show st₁.fullPages = st.fullPages from rfl]
+    split_ifs with hlt
+    · have heff0 : st.effPage (st.pageOf side (idx / st.pageSize)) (idx % st.pageSize) =
+          st.pageOf side (idx / st.pageSize) := by simp [effPage, hj]
+      change st.pageOf side (idx / st.pageSize) * st.pageSize + idx % st.pageSize = _
+      rw [heff0]
+    · unfold virtLen at hidx
+      exact htp₁_eq side _ (by omega)
+
+private theorem tick_driftInv {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack) :
+    let res := st.tick
+    let st' := res.1
+    let sws := res.2
+    DriftInv st' (slack - 1) ∧
+    st'.pageSize = st.pageSize ∧
+    st'.virtLen = st.virtLen ∧
+    st'.totalItems = st.totalItems ∧
+    sws.length ≤ 1 ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
+      st'.virtAt (applySwaps sws arr) side idx = st.virtAt arr side idx) := by
+  dsimp only
+  unfold tick tickOne
+  cases hj : st.job with
+  | idle =>
+    dsimp only
+    have hp := hd.pot_bound
+    have hsl := hd.slack_le
+    simp only [hj, ↓reduceIte] at hp
+    have hd0 := maybeStartJob_driftInv hd.valid hd.pageSize_ge hj (by omega)
+    obtain ⟨hps, _, _, hvl, hti⟩ := maybeStartJob_meta st
+    exact ⟨hd0.mono (Nat.zero_le _) (by omega), hps, hvl, hti,
+      Nat.zero_le 1, by simp, fun arr side idx _ => by
+        rw [applySwaps_nil, virtAt, maybeStartJob_toPhys]
+        rfl⟩
+  | promote s cur =>
+    dsimp only
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      exact tickOne_promote_step hd hj hcur
+    · rw [ite_eq_right hcur]
+      obtain ⟨hv1, hphi1, hvl1, hti1, htp1⟩ := tickOne_promote_commit hd hj hcur
+      exact tick_commit_to_driftInv hd.slack_le hd.pageSize_ge rfl rfl hv1 hphi1 hvl1 hti1 htp1
+  | demoteSwap s cur =>
+    dsimp only
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      obtain ⟨hd2, hlen, hsw, hvirt⟩ := tickOne_demoteSwap_step hd hj hcur
+      exact ⟨hd2, rfl, rfl, rfl, hlen, hsw, hvirt⟩
+    · rw [ite_eq_right hcur]
+      obtain ⟨hd1, hvl1, hti1, htp1⟩ := tickOne_demoteSwap_commit hd hj hcur
+      exact ⟨hd1, rfl, hvl1, hti1, Nat.zero_le 1, by simp, fun arr side idx hidx => by
+        simp only [applySwaps_nil, virtAt, maybeStartJob_toPhys, htp1 side idx hidx]⟩
+  | demoteBuild s cur =>
+    dsimp only
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      obtain ⟨hd1, htp1⟩ := tickOne_demoteBuild_step hd hj hcur
+      exact ⟨hd1, rfl, rfl, rfl, Nat.zero_le 1, by simp, fun arr side idx hidx => by
+        simp only [applySwaps_nil, virtAt, maybeStartJob_toPhys, htp1 side idx hidx]⟩
+    · rw [ite_eq_right hcur]
+      obtain ⟨hv1, hphi1, hvl1, hti1, htp1⟩ := tickOne_demoteBuild_commit hd hj hcur
+      exact tick_commit_to_driftInv hd.slack_le hd.pageSize_ge rfl rfl hv1 hphi1 hvl1 hti1 htp1
+
+private theorem runTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
+    (hd : DriftInv st slack) :
+    let res := runTicks k st
+    let st' := res.1
+    let sws := res.2
+    DriftInv st' (slack - k) ∧
+    st'.pageSize = st.pageSize ∧
+    st'.virtLen = st.virtLen ∧
+    st'.totalItems = st.totalItems ∧
+    sws.length ≤ k ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
+      st'.virtAt (applySwaps sws arr) side idx = st.virtAt arr side idx) := by
+  induction k generalizing st slack with
+  | zero =>
+    exact ⟨hd, rfl, rfl, rfl, le_rfl, by simp [runTicks], fun _ _ _ _ => rfl⟩
+  | succ k ih =>
+    dsimp only [runTicks]
+    obtain ⟨hd₁, hps₁, hvl₁, hti₁, hlen₁, hsw₁, hvirt₁⟩ := tick_driftInv hd
+    obtain ⟨hd₂, hps₂, hvl₂, hti₂, hlen₂, hsw₂, hvirt₂⟩ := ih hd₁
+    rw [Nat.sub_sub, Nat.add_comm 1 k] at hd₂
+    refine ⟨hd₂, hps₂.trans hps₁, hvl₂.trans hvl₁, hti₂.trans hti₁, ?_, ?_,
+      fun arr side idx hidx => ?_⟩
+    · rw [List.length_append]
+      omega
+    · intro sw hsw
+      rcases List.mem_append.mp hsw with h1 | h2
+      · exact hsw₁ sw h1
+      · rw [hti₁] at hsw₂
+        exact hsw₂ sw h2
+    · rw [applySwaps_append, hvirt₂ _ side idx (hvl₁ ▸ hidx), hvirt₁ arr side idx hidx]
+
+private theorem driftInv_of_single_side_tail_step {st st_r : PagePairState} {side : Bool}
+    (hw : st.WellBalanced) (hv_r : st_r.Valid)
+    (hps : st_r.pageSize = st.pageSize) (hfp : st_r.fullPages = st.fullPages)
+    (hth : st_r.tailHead = st.tailHead) (hpo : st_r.pageOf = st.pageOf) (hj : st_r.job = st.job)
+    (htc_side : st_r.tailCount side ≤ st.tailCount side + 1 ∧
+      st.tailCount side ≤ st_r.tailCount side + 1)
+    (htc_other : ∀ s ≠ side, st_r.tailCount s = st.tailCount s)
+    (hprom : ∀ s cur, st.job = .promote s cur → ∀ u < cur, st_r.tailPhys s u = st.tailPhys s u)
+    (hdemB : ∀ s cur, st.job = .demoteBuild s cur → ∀ u < cur,
+      let k := (st.tailHead s + 3 * st.pageSize + u) % (4 * st.pageSize)
+      let res := ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize)
+      st_r.tailRes s k = st.tailRes s k ∧
+      st_r.tailOwnerSide res = st.tailOwnerSide res ∧
+      st_r.tailOwnerRing res = st.tailOwnerRing res) :
+    DriftInv st_r.maybeStartJob 16 := by
+  have htotP : st_r.totalPages = st.totalPages := by
+    unfold totalPages
+    rw [hfp]
+  have hphi_r : st_r.phi ≤ st.phi + 1 := by
+    have hp_eq := phi_eq_add_other hps (fun _ _ => congrFun hfp _) htc_other
+    rw [hfp] at hp_eq
+    unfold dev at hp_eq
+    split_ifs at hp_eq <;> omega
+  have htc_delta : ∀ s, st_r.tailCount s ≤ st.tailCount s + 1 ∧
+      st.tailCount s ≤ st_r.tailCount s + 1 := fun s => by
+    by_cases hs : s = side
+    · subst hs
+      exact htc_side
+    · rw [htc_other s hs]
+      omega
+  by_cases hne : st.job = .idle
+  · have hp := hw.pot_bound
+    have hB32 := hw.pageSize_ge
+    simp only [hne, ↓reduceIte] at hp
+    exact (maybeStartJob_driftInv hv_r (hps ▸ hB32) (hj.trans hne) (hps.symm ▸ by omega)).mono
+      (Nat.zero_le 16) le_rfl
+  · have hms : st_r.maybeStartJob = st_r := by
+      unfold maybeStartJob
+      rw [hj]
+      cases hj0 : st.job <;> simp [hj0] at hne ⊢
+    rw [hms]
+    have hrem : st_r.remTicks = st.remTicks := by
+      unfold remTicks
+      rw [hj, hps]
+    have hp := hw.pot_bound
+    rw [ite_eq_right hne] at hp
+    have hs_b := hw.side_bound
+    have hB32 := hw.pageSize_ge
+    have hjv := hw.jobValid
+    have hjv_r : st_r.JobValid := by
+      unfold JobValid at hjv ⊢
+      rw [hj]
+      cases hj0 : st.job with
+      | idle => exact absurd hj0 hne
+      | promote s cur =>
+        rw [hj0] at hjv
+        obtain ⟨hc_le, _, hst_u⟩ := hjv
+        simp only [ActiveSideBound, hj0, remTicks] at hs_b
+        have := (htc_delta s).2
+        refine ⟨by omega, by omega, fun u hu => ?_⟩
+        rw [hprom s cur hj0 u hu, htotP, hps]
+        exact hst_u u hu
+      | demoteSwap s cur =>
+        rw [hj0] at hjv
+        simpa only [hps, hfp, hpo, htotP] using hjv
+      | demoteBuild s cur =>
+        rw [hj0] at hjv
+        obtain ⟨hc_le, hq_pos, hp_last, _, _, hst_u⟩ := hjv
+        simp only [ActiveSideBound, hj0, remTicks] at hs_b
+        have hts_le := hw.tailSum_le
+        have := (htc_delta s).1
+        have := (htc_delta false).1
+        have := (htc_delta true).1
+        refine ⟨by omega, hfp ▸ hq_pos, by simpa only [hfp, hpo, htotP] using hp_last, by omega,
+          by omega, fun u hu => ?_⟩
+        obtain ⟨h1, h2, h3⟩ := hst_u u hu
+        obtain ⟨hp1, hp2, hp3⟩ := hdemB s cur hj0 u hu
+        rw [hth, hps, htotP]
+        exact ⟨hp1.trans h1, hp2.trans h2, hp3.trans h3⟩
+    refine ⟨hv_r, hps ▸ hB32, hjv_r, le_rfl, ?_, ?_⟩
+    · rw [ite_eq_right (hj.symm ▸ hne), hrem, hps]
+      omega
+    unfold ActiveSideBound at hs_b ⊢
+    rw [hj, hrem, hps]
+    cases hj0 : st.job with
+    | idle => exact absurd hj0 hne
+    | promote s _ | demoteSwap s _ | demoteBuild s _ =>
+      simp only [hj0] at hs_b
+      have := htc_delta s
+      omega
+
+private theorem rawAppend_driftInv {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
+    let st_r := st.rawAppend side
+    DriftInv st_r.maybeStartJob 16 ∧
+    st_r.virtLen side = st.virtLen side + 1 ∧
+    (∀ s ≠ side, st_r.virtLen s = st.virtLen s) ∧
+    st_r.totalItems = st.totalItems + 1 ∧
+    st_r.tailPhys side (st.tailCount side) = st.totalItems ∧
+    (∀ s t, t < st.tailCount s → st_r.tailPhys s t = st.tailPhys s t) := by
+  intro st_r
+  have hv := hw.valid
+  have hB := hv.pageSize_pos
+  have hB32 := hw.pageSize_ge
+  have htc_le := hw.tailCount_le side
+  have hts_le := hw.tailSum_le
+  have hti_eq := st.totalItems_eq
+  have hvl_r_side : st_r.virtLen side = st.virtLen side + 1 := by
+    simp only [st_r, rawAppend, virtLen, Function.update_self]
+    omega
+  have hvl_r_other : ∀ s ≠ side, st_r.virtLen s = st.virtLen s := fun s hs => by
+    simp only [st_r, rawAppend, virtLen, Function.update_of_ne hs]
+  have hti_r : st_r.totalItems = st.totalItems + 1 := by
+    dsimp only [totalItems]
+    cases side
+    · rw [hvl_r_side, hvl_r_other true (by decide)]
+      omega
+    · rw [hvl_r_side, hvl_r_other false (by decide)]
+      omega
+  have hk_ne_old : ∀ t < st.tailCount side,
+      st.ringSlot side t ≠ st.ringSlot side (st.tailCount side) := fun t ht heq => by
+    have := ringSlot_inj_of_lt (by omega : t < 4 * st.pageSize) (by omega) heq
+    omega
+  have htot_lo : st.totalPages * st.pageSize ≤ st.totalItems := by omega
+  have htot_hi8 : st.totalItems < st.totalPages * st.pageSize + 8 * st.pageSize := by omega
+  have hres_ne_old : ∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
+      p % (8 * st.pageSize) ≠ st.totalItems % (8 * st.pageSize) := fun p hplo hphi_p heq => by
+    have := mod_inj_of_range hplo (hphi_p.trans htot_hi8) htot_lo htot_hi8 heq
+    omega
+  have htp_r_old : ∀ s t, t < st.tailCount s → st_r.tailPhys s t = st.tailPhys s t :=
+    fun s t ht =>
+      hv.tailPhys_transfer ht rfl
+        (set2_of_ne _ _ _ _ _ _ fun ⟨hse, hr⟩ => hk_ne_old t (hse ▸ ht) (hse ▸ hr))
+        (denseOfCirc_ge _ _ _) ((hv.tail_lt s t ht).trans htot_hi8)
+  have htp_r_new : st_r.tailPhys side (st.tailCount side) = st.totalItems :=
+    tailPhys_eq_of_mod (set2_self ..) htot_lo htot_hi8
+  have htc_r_side : st_r.tailCount side = st.tailCount side + 1 := Function.update_self ..
+  have htc_r_other (s : Bool) (hs : s ≠ side) : st_r.tailCount s = st.tailCount s :=
+    Function.update_of_ne hs ..
+  have hv_r : st_r.Valid :=
+    hv.of_same_pages_partition (s₀ := side) rfl rfl rfl rfl rfl
+      (htc_r_side.symm ▸ by omega) htc_r_other (hv.tailHead_lt side) (fun _ _ => rfl)
+      (fun s t ht => by
+        by_cases hc : s = side ∧ t = st.tailCount side
+        · obtain ⟨rfl, rfl⟩ := hc
+          exact Or.inr ⟨st.totalItems, hti_r.symm ▸ Nat.lt_succ_self _, set2_self ..,
+            Function.update_self .., Function.update_self .., htp_r_new⟩
+        · have ht' : t < st.tailCount s := by
+            by_cases hs : s = side
+            · subst hs
+              rw [htc_r_side] at ht
+              have : t ≠ st.tailCount s := fun h => hc ⟨rfl, h⟩
+              omega
+            · exact (htc_r_other s hs) ▸ ht
+          have hnr : st.tailRes s (st.ringSlot s t) ≠ st.totalItems % (8 * st.pageSize) := by
+            rw [← hv.tailPhys_mod ht']
+            exact hres_ne_old _ (denseOfCirc_ge _ _ _) (hv.tail_lt s t ht')
+          obtain ⟨hos, hor⟩ := hv.owner_tail s t ht'
+          exact Or.inl ⟨t, ht',
+            set2_of_ne _ _ _ _ _ _ fun ⟨hse, hr⟩ => hk_ne_old t (hse ▸ ht') (hse ▸ hr),
+            (Function.update_of_ne hnr ..).trans hos, (Function.update_of_ne hnr ..).trans hor,
+            by simpa only [hti_r, htp_r_old s t ht'] using
+              (hv.tail_lt s t ht').trans (Nat.lt_succ_self _)⟩)
+      (fun p hplo hphi_p => by
+        rw [hti_r] at hphi_p
+        by_cases hp_eq : p = st.totalItems
+        · exact ⟨side, st.tailCount side, by simp [st_r, rawAppend], hp_eq ▸ htp_r_new⟩
+        · obtain ⟨s, t, htp, htpp⟩ := hv.tailPhys_surj hplo (by omega)
+          refine ⟨s, t, ?_, (htp_r_old s t htp).trans htpp⟩
+          by_cases hs : s = side
+          · subst hs
+            rw [htc_r_side]
+            omega
+          · exact (htc_r_other s hs).symm ▸ htp)
+  have hd_ms := driftInv_of_single_side_tail_step (side := side) hw hv_r rfl rfl rfl rfl rfl
+    (by omega) htc_r_other
+    (fun s cur hj u hu => by
+      obtain ⟨_, _, _⟩ := by simpa only [JobValid, hj] using hw.jobValid
+      exact htp_r_old s u (by omega))
+    (fun s cur hj u hu => by
+      obtain ⟨_, hq_pos, _, _, _, _⟩ := by simpa only [JobValid, hj] using hw.jobValid
+      have hs_b := by simpa only [ActiveSideBound, hj, remTicks] using hw.side_bound
+      obtain ⟨hk_ne, hres_ne⟩ := hv.staged_disjoint hq_pos (u := u) (by omega)
+      have hc_ne : ¬(s = side ∧ (st.tailHead s + 3 * st.pageSize + u) % (4 * st.pageSize) =
+          st.ringSlot side (st.tailCount side)) := fun ⟨hse, hr⟩ =>
+        hk_ne (st.tailCount s) (by omega) (hse ▸ hr.symm)
+      have hru_ne : ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize) ≠
+          st.totalItems % (8 * st.pageSize) :=
+        (hres_ne st.totalItems htot_lo (by omega)).symm
+      exact ⟨set2_of_ne _ _ _ _ _ _ hc_ne, Function.update_of_ne hru_ne _ _,
+        Function.update_of_ne hru_ne _ _⟩)
+  exact ⟨hd_ms, hvl_r_side, hvl_r_other, hti_r, htp_r_new, htp_r_old⟩
+
+/-- **`stepAppend` Preservation & Virtual-Array Specification (`stepAppend_spec`).**
+Appending at `(side, st.virtLen side)` on a `WellBalanced` state preserves `WellBalanced`, emits at
+most `16` swaps strictly inside `[0, st.totalItems + 1)`, maps `(side, st.virtLen side)` to the new
+item originally placed at physical slot `st.totalItems`, and leaves every existing entry `(s, idx)`
+unchanged across both virtual arrays. -/
+theorem stepAppend_spec {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
+    let res := st.stepAppend side
+    let st' := res.1
+    let sws := res.2
+    st'.WellBalanced ∧
+    st'.pageSize = st.pageSize ∧
+    st'.virtLen side = st.virtLen side + 1 ∧
+    (∀ s ≠ side, st'.virtLen s = st.virtLen s) ∧
+    st'.totalItems = st.totalItems + 1 ∧
+    sws.length ≤ 16 ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems + 1 ∧ sw.p₂ < st.totalItems + 1) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (s : Bool) (idx : ℕ), idx < st'.virtLen s →
+      st'.virtAt (applySwaps sws arr) s idx =
+        if s = side ∧ idx = st.virtLen side then arr st.totalItems
+        else st.virtAt arr s idx) := by
+  set st_r := st.rawAppend side
+  obtain ⟨hd_ms, hvl_r_side, hvl_r_other, hti_r, htp_r_new, htp_r_old⟩ :=
+    rawAppend_driftInv hw side
+  dsimp only [stepAppend]
+  obtain ⟨hps_m, _, _, hvl_m, hti_m⟩ := maybeStartJob_meta st_r
+  obtain ⟨hd', hps', hvl', hti', hlen', hsw', hvirt'⟩ := runTicks_driftInv 16 hd_ms
+  rw [Nat.sub_self] at hd'
+  have hvl_fin : (runTicks 16 st_r.maybeStartJob).1.virtLen = st_r.virtLen := hvl'.trans hvl_m
+  have hti_fin : (runTicks 16 st_r.maybeStartJob).1.totalItems = st.totalItems + 1 :=
+    (hti'.trans hti_m).trans hti_r
+  refine ⟨hd', hps'.trans hps_m, ?_, ?_, hti_fin, hlen', ?_, fun arr s idx hidx => ?_⟩
+  · rw [hvl_fin]
+    exact hvl_r_side
+  · intro s hs
+    rw [hvl_fin]
+    exact hvl_r_other s hs
+  · intro sw hsw
+    rw [hti_m, hti_r] at hsw'
+    exact hsw' sw hsw
+  · rw [hvl_fin] at hidx
+    rw [hvirt' arr s idx (hvl_m.symm ▸ hidx)]
+    unfold virtAt
+    rw [maybeStartJob_toPhys]
+    by_cases hc : s = side ∧ idx = st.virtLen side
+    · obtain ⟨hse, hie⟩ := hc
+      subst hse
+      subst hie
+      rw [ite_eq_left ⟨rfl, rfl⟩]
+      unfold toPhys
+      dsimp only [st_r, rawAppend]
+      have hlt_f : ¬(st.virtLen s < st.fullPages s * st.pageSize) := by
+        unfold virtLen
+        omega
+      rw [ite_eq_right hlt_f]
+      have hsub : st.virtLen s - st.fullPages s * st.pageSize = st.tailCount s := by
+        unfold virtLen
+        omega
+      rw [hsub]
+      exact congrArg arr htp_r_new
+    · rw [ite_eq_right hc]
+      have hidx_old : idx < st.virtLen s := by
+        by_cases hs : s = side
+        · subst hs
+          rw [hvl_r_side] at hidx
+          have hne : idx ≠ st.virtLen s := fun h => hc ⟨rfl, h⟩
+          omega
+        · rwa [hvl_r_other s hs] at hidx
+      congr 1
+      unfold toPhys
+      dsimp only [st_r, rawAppend]
+      split_ifs with hlt
+      · rfl
+      · have ht_lt : idx - st.fullPages s * st.pageSize < st.tailCount s := by
+          unfold virtLen at hidx_old
+          omega
+        exact htp_r_old s _ ht_lt
+
+private theorem rawPopBack_driftInv {st : PagePairState} (hw : st.WellBalanced) {side : Bool}
+    (hpos : 0 < st.virtLen side) :
+    let res := st.rawPopBack side
+    let st_r := res.1
+    let sws₀ := res.2
+    DriftInv st_r.maybeStartJob 16 ∧
+    st_r.pageSize = st.pageSize ∧
+    st_r.virtLen side = st.virtLen side - 1 ∧
+    (∀ s ≠ side, st_r.virtLen s = st.virtLen s) ∧
+    st_r.totalItems = st.totalItems - 1 ∧
+    sws₀.length ≤ 1 ∧
+    (∀ sw ∈ sws₀, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (s : Bool) (idx : ℕ), idx < st_r.virtLen s →
+      st_r.virtAt (applySwaps sws₀ arr) s idx = st.virtAt arr s idx) := by
+  dsimp only [rawPopBack]
+  have hv := hw.valid
+  have hr_pos : 0 < st.tailCount side := hw.tailCount_pos_of_virtLen hpos
+  have hti_eq := st.totalItems_eq
+  have htot_pos : 0 < st.totalItems := by cases side <;> simp [totalItems] <;> omega
+  have hp2_lo : st.totalPages * st.pageSize ≤ st.totalItems - 1 := by cases side <;> omega
+  set p₁ := st.tailPhys side (st.tailCount side - 1)
+  have hp₁_lo : st.totalPages * st.pageSize ≤ p₁ := denseOfCirc_ge _ _ _
+  have hp₁_hi : p₁ < st.totalItems := hv.tail_lt side (st.tailCount side - 1) (by omega)
+  obtain ⟨hv1, hps1, hfp1, htc1, hth1, hpo1, _, _, hj1, hsw0_len, hsw0_lt, htp_f, hvirt0⟩ :=
+    swapTailSlots_spec hv hp₁_lo hp₁_hi hp2_lo (by omega)
+  set st₁ := (st.swapTailSlots p₁ (st.totalItems - 1)).1
+  set st_r : PagePairState :=
+    { st₁ with tailCount := Function.update st₁.tailCount side (st.tailCount side - 1) }
+  have hti1 : st₁.totalItems = st.totalItems := by
+    unfold totalItems virtLen
+    rw [hps1, hfp1, htc1]
+  have htp_last : st₁.tailPhys side (st.tailCount side - 1) = st.totalItems - 1 := by
+    rw [htp_f side (st.tailCount side - 1) (by omega), ite_eq_left rfl]
+  have htc_r_side : st_r.tailCount side = st.tailCount side - 1 := Function.update_self ..
+  have htc_r_other (s : Bool) (hs : s ≠ side) : st_r.tailCount s = st₁.tailCount s :=
+    Function.update_of_ne hs ..
+  have hvl_r_side : st_r.virtLen side = st.virtLen side - 1 := by
+    simp only [st_r, virtLen, hps1, hfp1, Function.update_self]
+    omega
+  have hvl_r_other : ∀ s ≠ side, st_r.virtLen s = st.virtLen s := fun s hs => by
+    simp only [st_r, virtLen, hps1, hfp1, Function.update_of_ne hs, htc1]
+  have hti_r : st_r.totalItems = st.totalItems - 1 := by
+    unfold totalItems at htot_pos ⊢
+    cases side
+    · rw [hvl_r_side, hvl_r_other true (by decide)]
+      omega
+    · rw [hvl_r_side, hvl_r_other false (by decide)]
+      omega
+  have hv_r : st_r.Valid :=
+    hv1.of_same_pages_partition (s₀ := side) rfl rfl rfl rfl rfl
+      (htc_r_side.symm ▸ hps1.symm ▸ (Nat.sub_le ..).trans_lt (hv.tailCount_lt side))
+      htc_r_other (hv1.tailHead_lt side) (fun _ _ => rfl)
+      (fun s t ht => by
+        have ht1 : t < st₁.tailCount s := by
+          by_cases hs : s = side
+          · subst hs
+            rw [htc_r_side] at ht
+            rw [htc1]
+            omega
+          · exact (htc_r_other s hs) ▸ ht
+        have hp_lt := hti1 ▸ hv1.tail_lt s t ht1
+        have hp_ne : st₁.tailPhys s t ≠ st.totalItems - 1 := fun heq => by
+          obtain ⟨rfl, _⟩ := hv1.tailPhys_inj ht1 (htc1.symm ▸ by omega) (heq.trans htp_last.symm)
+          rw [htc_r_side] at ht
+          omega
+        obtain ⟨hos, hor⟩ := hv1.owner_tail s t ht1
+        exact Or.inl ⟨t, ht1, rfl, hos, hor, by
+          change st₁.tailPhys s t < st_r.totalItems
+          omega⟩)
+      (fun p hplo hphi_p => by
+        rw [hti_r] at hphi_p
+        obtain ⟨s, t, htp, htpp⟩ := hv1.tailPhys_surj hplo (hti1.symm ▸ by omega)
+        refine ⟨s, t, ?_, htpp⟩
+        simp only [st_r, Function.update_apply]
+        split_ifs with hs
+        · subst hs
+          have : t ≠ st.tailCount s - 1 := fun heq => by
+            rw [heq, htp_last] at htpp
+            omega
+          rw [htc1] at htp
+          omega
+        · exact htp)
+  have hd_ms := driftInv_of_single_side_tail_step (side := side) hw hv_r hps1 hfp1 hth1 hpo1 hj1
+    (by omega)
+    (fun s hs => by simp only [st_r, Function.update_of_ne hs, htc1])
+    (fun s cur hj u hu => by
+      obtain ⟨_, _, hst_u⟩ := by simpa only [JobValid, hj] using hw.jobValid
+      have hs_b := by simpa only [ActiveSideBound, hj, remTicks] using hw.side_bound
+      have hB32 := hw.pageSize_ge
+      have htot_gt : st.totalPages * st.pageSize + st.pageSize < st.totalItems - 1 := by
+        cases s <;> omega
+      have hne1 : st.tailPhys s u ≠ st.tailPhys side (st.tailCount side - 1) := fun heq => by
+        obtain ⟨rfl, _⟩ := hv.tailPhys_inj (by omega) (by omega) heq
+        omega
+      have hu_eq := hst_u u hu
+      change st₁.tailPhys s u = _
+      rw [htp_f s u (by omega), ite_eq_right hne1, ite_eq_right (by omega : st.tailPhys s u ≠ _)])
+    (fun s cur hj u hu => by
+      obtain ⟨_, hq_pos, _, htc_3B, hts_7B, _⟩ := by simpa only [JobValid, hj] using hw.jobValid
+      obtain ⟨hk_ne, hres_ne⟩ := hv.staged_disjoint hq_pos (u := u) (by omega)
+      exact swapTailSlots_preserves_staged hv (denseOfCirc_ge _ _ _)
+        (hv.tail_lt side (st.tailCount side - 1) (by omega))
+        hp2_lo (by omega) (fun t ht => hk_ne t (by omega))
+        (fun p hlo hhi => hres_ne p hlo (hhi.trans_le (by omega))))
+  refine ⟨hd_ms, hps1, hvl_r_side, hvl_r_other, hti_r, hsw0_len, hsw0_lt, fun arr s idx hidx => ?_⟩
+  exact hvirt0 arr s idx (by
+    by_cases hs : s = side
+    · subst hs
+      rw [hvl_r_side] at hidx
+      omega
+    · rwa [hvl_r_other s hs] at hidx)
+
+/-- **`stepPopBack` Preservation & Virtual-Array Specification (`stepPopBack_spec`).**
+Popping `(side, st.virtLen side - 1)` on a `WellBalanced` state (`0 < st.virtLen side`) preserves
+`WellBalanced`, emits at most `17` swaps strictly inside `[0, st.totalItems)`, and preserves every
+remaining virtual coordinate `idx < st'.virtLen s` across both arrays. -/
+theorem stepPopBack_spec {st : PagePairState} (hw : st.WellBalanced) {side : Bool}
+    (hpos : 0 < st.virtLen side) :
+    let res := st.stepPopBack side
+    let st' := res.1
+    let sws := res.2
+    st'.WellBalanced ∧
+    st'.pageSize = st.pageSize ∧
+    st'.virtLen side = st.virtLen side - 1 ∧
+    (∀ s ≠ side, st'.virtLen s = st.virtLen s) ∧
+    st'.totalItems = st.totalItems - 1 ∧
+    sws.length ≤ 17 ∧
+    (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
+    (∀ {α : Type*} (arr : ℕ → α) (s : Bool) (idx : ℕ), idx < st'.virtLen s →
+      st'.virtAt (applySwaps sws arr) s idx = st.virtAt arr s idx) := by
+  have hstep : st.stepPopBack side =
+      ((runTicks 16 (st.rawPopBack side).1.maybeStartJob).1,
+        (st.rawPopBack side).2 ++ (runTicks 16 (st.rawPopBack side).1.maybeStartJob).2) := rfl
+  dsimp only
+  rw [hstep]
+  dsimp only
+  obtain ⟨hd_ms, hps1, hvl_r_side, hvl_r_other, hti_r, hsw0_len, hsw0_lt, hvirt0⟩ :=
+    rawPopBack_driftInv hw hpos
+  obtain ⟨hps_m, _, _, hvl_m, hti_m⟩ := maybeStartJob_meta (st.rawPopBack side).1
+  obtain ⟨hd', hps', hvl', hti', hlen', hsw', hvirt'⟩ := runTicks_driftInv 16 hd_ms
+  rw [Nat.sub_self] at hd'
+  have hvl_fin : (runTicks 16 (st.rawPopBack side).1.maybeStartJob).1.virtLen =
+      (st.rawPopBack side).1.virtLen := hvl'.trans hvl_m
+  have hti_fin : (runTicks 16 (st.rawPopBack side).1.maybeStartJob).1.totalItems =
+      st.totalItems - 1 := (hti'.trans hti_m).trans hti_r
+  refine ⟨hd', (hps'.trans hps_m).trans hps1, ?_, ?_, hti_fin, ?_, ?_, fun arr s idx hidx => ?_⟩
+  · rw [hvl_fin]
+    exact hvl_r_side
+  · intro s hs
+    rw [hvl_fin]
+    exact hvl_r_other s hs
+  · rw [List.length_append]
+    omega
+  · intro sw hsw
+    rcases List.mem_append.mp hsw with h1 | h2
+    · exact hsw0_lt sw h1
+    · rw [hti_m, hti_r] at hsw'
+      obtain ⟨h1', h2'⟩ := hsw' sw h2
+      exact ⟨by omega, by omega⟩
+  · rw [hvl_fin] at hidx
+    rw [applySwaps_append, hvirt' _ s idx (hvl_m.symm ▸ hidx)]
+    unfold virtAt
+    rw [maybeStartJob_toPhys]
+    exact hvirt0 arr s idx hidx
+
+end PagePairState
+
+end Cslib.DataStructure.WordRAM.Resizable

@@ -63,14 +63,21 @@ returning `1` on a hit and `0` on a miss without putting an `if` on the LHS of `
     (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
   checkLeafHitBody d
 
+private theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
+    checkLeafHitGenProg (((W, kw), (r, cnt)), q) =
+      pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
+  by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
+    simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
+
 private theorem checkLeafHit_eq_one_imp_lt
     (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State)
     (h : (Memory.spec 0).clientResult s (checkLeafHitGenProg d) = 1) :
     d.1.2.1 < d.1.2.2 := by
-  unfold checkLeafHitGenProg checkLeafHitBody at h
-  simp only [pure_bind] at h
-  by_contra hge
-  simp [hge, StateTransitionSpec.clientResult_pure] at h
+  rcases d with ⟨⟨⟨W, kw⟩, r, cnt⟩, q⟩
+  rw [checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientResult_pure] at h
+  split at h
+  · exact ‹_ ∧ _›.1
+  · contradiction
 
 private theorem realizes_checkLeafHitGen :
     Realizes .exact checkLeafHitGenProg
@@ -167,124 +174,20 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
     rw [hv_leaf.2.1, metaCount_mkNodeMeta]
   set cnt := metaCount (sl.nodes leafIdx).metaWord
   set r := swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) cnt q (sl.nodes leafIdx).keysWord
-  have hr_def : swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max)
-      ((sl.nodes leafIdx).metaWord / 2) q (sl.nodes leafIdx).keysWord = r := rfl
+    with ← hrank
   have hcnt_lt : cnt < 2 * tMinWhp n_max - 1 := by dsimp only [cnt]; omega
   have hr_le : r ≤ cnt :=
     swarRank_le_cntL hth hcnt_lt (hqhi.trans_lt hhi) (hcnt_eq_L ▸ hkw_cnt) (hcnt_eq_L ▸ hlanes)
-  unfold finishLeafInsertGenProg checkLeafHitGenProg checkLeafHitBody writeNodeOpProg
-    wordInsertOpProg
-  simp only [wp_large_wKey hth, wp_large_wVal hth, pure_bind]
-  set hitProg : Memory.Prog ℕ :=
-    if r < cnt then
-      laneGetGenProg ((keyLaneBitsWhp n_max, (sl.nodes leafIdx).keysWord), r) >>= fun k_r =>
-      if k_r = q then pure 1 else pure 0
-    else pure 0
-  have hhit_st : (Memory.spec 0).clientState s hitProg = s := by
-    dsimp only [hitProg]
-    split_ifs with hrc
-    · rw [clientState_bind, clientState_laneGetGenProg]
-      split_ifs <;> rfl
-    · rfl
-  have hhit_mc : memoryCost hitProg s = 0 := by
-    dsimp only [hitProg]
-    split_ifs with hrc
-    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, clientState_laneGetGenProg,
-        memoryCost_laneGetGenProg]
-      split_ifs <;> rfl
-    · rfl
-  have hhit_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s hitProg := by
-    dsimp only [hitProg]
-    split_ifs with hrc
-    · refine validProg_bind (validWhpProg_laneGetGenProg _) ?_
-      rw [clientState_laneGetGenProg]
-      split_ifs <;> exact validProg_pure _
-    · exact validProg_pure _
-  set p0 := (mkWhpCoreParams c U V w n_max, base)
-  set P : Memory.Prog Unit :=
-    readBTreeNodeGenProg ((p0, sIdx), leafIdx) >>= fun nd =>
-      swarRankGenProg (p0.1, ((nd.1 / 2, q), nd.2.1)) >>= fun r0 =>
-      (if r0 < nd.1 / 2 then
-        laneGetGenProg ((keyLaneBitsWhp n_max, nd.2.1), r0) >>= fun k_r =>
-        if k_r = q then pure 1 else pure 0
-      else pure 0) >>= fun ht =>
-      if ht = 1 then
-        wordUpdateAtGenProg (((valLaneBitsWhp n_max, r0), val), nd.2.2) >>= fun v' =>
-        writeBTreeNodeGenProg (((p0, sIdx), leafIdx), (nd.1, (nd.2.1, v')))
-      else
-        wordInsertAtGenProg (((keyLaneBitsWhp n_max, r0), q), nd.2.1) >>= fun k' =>
-        wordInsertAtGenProg (((valLaneBitsWhp n_max, r0), val), nd.2.2) >>= fun v' =>
-        writeBTreeNodeGenProg (((p0, sIdx), leafIdx), (1 + 2 * (nd.1 / 2 + 1), (k', v')))
-    with hP
-  have hfinish (nd' : BTreeNode)
-      (hm'_lt : nd'.metaWord < 2 ^ nodeMetaBitsWhp n_max)
-      (hk'_lt : nd'.keysWord < 2 ^ keysWordBitsWhp n_max)
-      (hv'_lt : nd'.valsWord < 2 ^ valsWordBitsWhp n_max)
-      (hfin_eq : finishLeafInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-        sl leafIdx q val = { sl with nodes := Function.update sl.nodes leafIdx nd' })
-      {tailProg : Memory.Prog Unit}
-      (htail_eq : (if (Memory.spec 0).clientResult s hitProg = 1 then
-          wordUpdateAtGenProg (((valLaneBitsWhp n_max, r), val), (sl.nodes leafIdx).valsWord) >>=
-            fun v' => writeBTreeNodeGenProg (((p0, sIdx), leafIdx),
-              ((sl.nodes leafIdx).metaWord, ((sl.nodes leafIdx).keysWord, v')))
-        else
-          wordInsertAtGenProg (((keyLaneBitsWhp n_max, r), q), (sl.nodes leafIdx).keysWord) >>=
-            fun k' => wordInsertAtGenProg (((valLaneBitsWhp n_max, r), val),
-              (sl.nodes leafIdx).valsWord) >>=
-            fun v' => writeBTreeNodeGenProg (((p0, sIdx), leafIdx),
-              (1 + 2 * ((sl.nodes leafIdx).metaWord / 2 + 1), (k', v')))) = tailProg)
-      (htail_st : (Memory.spec 0).clientState s tailProg = (Memory.spec 0).clientState s
-        (writeBTreeNodeGenProg (((p0, sIdx), leafIdx),
-          (nd'.metaWord, (nd'.keysWord, nd'.valsWord)))))
-      (htail_mc : memoryCost tailProg s = 12)
-      (htail_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-        (writeBTreeNodeGenProg (((p0, sIdx), leafIdx),
-          (nd'.metaWord, (nd'.keysWord, nd'.valsWord)))) →
-        ValidProg w (base + largeSpaceWhp c U V w n_max) s tailProg) :
-      ((Memory.spec 0).clientState s P).frontier = s.frontier ∧
-      memoryCost P s = 18 ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s P ∧
-      BTreeSliceMemRep base c U V w n_max sIdx
-        (finishLeafInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          sl leafIdx q val) ((Memory.spec 0).clientState s P).mem ∧
-      (∀ sIdx' < 3 * numBucketsWhp n_max, sIdx' ≠ sIdx → ∀ sl₂,
-        BTreeSliceMemRep base c U V w n_max sIdx' sl₂ s.mem →
-        BTreeSliceMemRep base c U V w n_max sIdx' sl₂ ((Memory.spec 0).clientState s P).mem) ∧
-      (∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
-        ((Memory.spec 0).clientState s P).mem a = s.mem a) := by
-    obtain ⟨hwn_fr, _, hwn_vp, hwn_rep, hwn_other, hwn_out⟩ :=
-      writeBTreeNodeGenProg_inPlace_sliceRep (nd' := nd') henv hsIdx hrep hleaf_lt
-        hm'_lt hk'_lt hv'_lt (s := s)
-    have hs'_wn : (Memory.spec 0).clientState s P = (Memory.spec 0).clientState s
-        (writeBTreeNodeGenProg (((p0, sIdx), leafIdx),
-          (nd'.metaWord, (nd'.keysWord, nd'.valsWord)))) := by
-      rw [hP, clientState_bind, hnd_st, hnd_res,
-        clientState_bind, clientState_swarRankGenProg,
-        clientResult_swarRankGenProg hth, hr_def]
-      change (Memory.spec 0).clientState s (hitProg >>= _) = _
-      rw [clientState_bind, hhit_st, htail_eq, htail_st]
-    rw [hs'_wn]
-    refine ⟨hwn_fr, ?_, ?_, hfin_eq ▸ hwn_rep, hwn_other, hwn_out⟩
-    · rw [hP, Realization.memoryCost_bind', hnd_st, hnd_mc, hnd_res,
-        Realization.memoryCost_bind', clientState_swarRankGenProg,
-        memoryCost_swarRankGenProg, clientResult_swarRankGenProg hth, hr_def]
-      change 6 + (0 + memoryCost (hitProg >>= _) s) = 18
-      rw [Realization.memoryCost_bind', hhit_st, hhit_mc, htail_eq, htail_mc]
-    · rw [hP]
-      refine validProg_bind hnd_vp ?_
-      rw [hnd_st, hnd_res]
-      refine validProg_bind (validWhpProg_swarRankGenProg _) ?_
-      rw [clientState_swarRankGenProg, clientResult_swarRankGenProg hth, hr_def]
-      change ValidProg w _ s (hitProg >>= _)
-      refine validProg_bind hhit_vp ?_
-      simpa only [hhit_st, htail_eq] using htail_vp hwn_vp
+  have hcount : (sl.nodes leafIdx).metaWord / 2 = cnt := rfl
+  have hread := bind_of_readOnly hnd_st hnd_res hnd_vp Unit
+  simp only [finishLeafInsertGenProg, (hread _).1, (hread _).2.2.1,
+    (hread _).2.2.2, hnd_mc, swarRankGenProg_eq_pure hth, checkLeafHitGenProg_eq_pure,
+    wordInsertOpProg, writeNodeOpProg, wordUpdateAtGenProg_eq_pure, wordInsertAtGenProg_eq_pure,
+    wp_large_wKey hth, wp_large_wVal hth, pure_bind, hcount, hrank]
   have hvw0 : (sl.nodes leafIdx).valsWord < 2 ^ (cnt * valLaneBitsWhp n_max) :=
     hcnt_eq_L ▸ hv_leaf.2.2.2.2.1
   by_cases hhit : r < cnt ∧ laneGet (fpBitsWhp n_max + 2) (sl.nodes leafIdx).keysWord r = q
   · obtain ⟨hrc, hkeq⟩ := hhit
-    have hhit_res : (Memory.spec 0).clientResult s hitProg = 1 := by
-      simp [hitProg, hrc, clientResult_bind, clientResult_laneGetGenProg, keyLaneBitsWhp, hkeq,
-        StateTransitionSpec.clientResult_pure]
     let nd' : BTreeNode :=
       ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
         wordUpdateAt (valLaneBitsWhp n_max) r val (sl.nodes leafIdx).valsWord⟩
@@ -292,25 +195,11 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
       unfold valsWordBitsWhp
       exact (wordUpdateAt_lt hrc hval hvw0).trans_le
         (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
-    refine hfinish nd' hm_lt hk_lt hv'_lt
-      (by simp [finishLeafInsert, cnt, r, hrc, hkeq, nd'])
-      (ite_eq_left hhit_res)
-      (by rw [clientState_bind, clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg])
-      (by
-        rw [Realization.memoryCost_bind', clientState_wordUpdateAtGenProg,
-          memoryCost_wordUpdateAtGenProg, memoryCost_writeBTreeNodeGenProg])
-      fun hwn_vp => validProg_bind (validWhpProg_wordUpdateAtGenProg _)
-        (by rwa [clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg])
-  · -- Miss: insert `(q, val)` at lane `r` (`cnt + 1 ≤ 2 * tMin - 1`)
-    have hne : r < cnt → laneGet (fpBitsWhp n_max + 2) (sl.nodes leafIdx).keysWord r ≠ q :=
-      fun hrc heq => hhit ⟨hrc, heq⟩
-    have hhit_res : (Memory.spec 0).clientResult s hitProg = 0 := by
-      dsimp only [hitProg]
-      by_cases hrc : r < cnt
-      · simp [hrc, clientResult_bind, clientResult_laneGetGenProg, keyLaneBitsWhp, hne hrc,
-          StateTransitionSpec.clientResult_pure]
-      · simp [hrc, StateTransitionSpec.clientResult_pure]
-    let nd' : BTreeNode :=
+    simpa [finishLeafInsert, metaCount, hcount, hrank, hrc, hkeq, keyLaneBitsWhp, nd',
+      memoryCost_writeBTreeNodeGenProg] using
+      writeBTreeNodeGenProg_inPlace_sliceRep (nd' := nd') henv hsIdx hrep hleaf_lt
+        hm_lt hk_lt hv'_lt (s := s)
+  · let nd' : BTreeNode :=
       ⟨mkNodeMeta true (cnt + 1),
         wordInsertAt (fpBitsWhp n_max + 2) r q (sl.nodes leafIdx).keysWord,
         wordInsertAt (valLaneBitsWhp n_max) r val (sl.nodes leafIdx).valsWord⟩
@@ -326,24 +215,10 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
       dsimp only [nd', valsWordBitsWhp]
       exact (wordInsertAt_lt hr_le hval hvw0).trans_le
         (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
-    refine hfinish nd' hm'_lt hk'_lt hv'_lt
-      (by
-        by_cases hrc : r < cnt <;> simp [finishLeafInsert, cnt, r, hrc, hne, nd'])
-      (ite_eq_right fun h => absurd (hhit_res.symm.trans h) zero_ne_one)
-      (by
-        rw [clientState_bind, clientState_wordInsertAtGenProg, clientResult_wordInsertAtGenProg,
-          clientState_bind, clientState_wordInsertAtGenProg, clientResult_wordInsertAtGenProg]
-        dsimp only [nd', cnt, metaCount, mkNodeMeta, keyLaneBitsWhp]
-        rfl)
-      (by
-        rw [Realization.memoryCost_bind', clientState_wordInsertAtGenProg,
-          memoryCost_wordInsertAtGenProg, Realization.memoryCost_bind',
-          clientState_wordInsertAtGenProg, memoryCost_wordInsertAtGenProg,
-          memoryCost_writeBTreeNodeGenProg])
-      fun hwn_vp => validProg_bind (validWhpProg_wordInsertAtGenProg _) (by
-        rw [clientState_wordInsertAtGenProg, clientResult_wordInsertAtGenProg]
-        exact validProg_bind (validWhpProg_wordInsertAtGenProg _)
-          (by rwa [clientState_wordInsertAtGenProg, clientResult_wordInsertAtGenProg]))
+    simpa [finishLeafInsert, metaCount, hcount, hrank, keyLaneBitsWhp, hhit, nd', mkNodeMeta,
+      memoryCost_writeBTreeNodeGenProg] using
+      writeBTreeNodeGenProg_inPlace_sliceRep (nd' := nd') henv hsIdx hrep hleaf_lt
+        hm'_lt hk'_lt hv'_lt (s := s)
 
 theorem realizes_finishLeafInsertGen :
     Realizes .exact finishLeafInsertGenProg

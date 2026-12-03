@@ -13,13 +13,13 @@ public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sort
-import Mathlib.GroupTheory.Perm.Fin
-import Mathlib.Logic.Equiv.Embedding
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Hard Operational Sequence Distributions and Yao Setup for Dynamic Dictionaries
@@ -1315,38 +1315,14 @@ theorem validHistory_of_mem_support_insertDeleteDist {U V n : ℕ} {hU : 2 * n �
   have hvh := validHistory_insertDeleteSeq (V := V) keys vals delPerm
   exact ⟨hvh, forall_mem_validOps_of_validHistory hvh⟩
 
-/-- Pushing a uniform distribution forward along the first component of an equivalence gives the
-uniform distribution. -/
-private theorem uniformOfFintype_map_of_fst_equiv {α β γ : Type*} [Fintype α] [Fintype β]
-    [Finite γ] [Nonempty α] [Nonempty β] [Nonempty γ] (e : α ≃ β × γ) {f : α → β}
-    (hf : ∀ a, (e a).1 = f a) :
-    (PMF.uniformOfFintype α).map f = PMF.uniformOfFintype β := by
-  have := Fintype.ofFinite γ
-  rw [show f = Prod.fst ∘ e from funext fun a => (hf a).symm, ← _root_.PMF.map_comp,
-    PMF.uniformOfFintype_map_equiv e]
-  exact PMF.uniformOfFintype_prod_map_fst
-
 private theorem map_delPerm_apply_uniformOfFintype {n : ℕ} (j : Fin n) :
     letI : Nonempty (Fin n) := ⟨j⟩
     (PMF.uniformOfFintype (Equiv.Perm (Fin n))).map (fun σ => σ j) =
       PMF.uniformOfFintype (Fin n) := by
   let _ : Nonempty (Fin n) := ⟨j⟩
-  cases n with
-  | zero => exact Fin.elim0 j
-  | succ m =>
-    let swapJ : Equiv.Perm (Fin (m + 1)) ≃ Equiv.Perm (Fin (m + 1)) :=
-      Equiv.equivCongr (Equiv.swap 0 j).symm (Equiv.refl (Fin (m + 1)))
-    let e : Equiv.Perm (Fin (m + 1)) ≃ Fin (m + 1) × Equiv.Perm (Fin m) :=
-      swapJ.trans Equiv.Perm.decomposeFin
-    have he_fst : ∀ σ : Equiv.Perm (Fin (m + 1)), (e σ).1 = σ j := fun σ => by
-      have h0 : ∀ τ : Equiv.Perm (Fin (m + 1)), (Equiv.Perm.decomposeFin τ).1 = τ 0 := fun τ => by
-        rw [← Equiv.Perm.decomposeFin_symm_apply_zero (Equiv.Perm.decomposeFin τ).1
-          (Equiv.Perm.decomposeFin τ).2, Prod.mk.eta, Equiv.symm_apply_apply]
-      change (Equiv.Perm.decomposeFin (swapJ σ)).1 = σ j
-      rw [h0]
-      change σ ((Equiv.swap 0 j).symm.symm 0) = σ j
-      rw [Equiv.symm_symm, Equiv.swap_apply_left]
-    exact uniformOfFintype_map_of_fst_equiv e he_fst
+  exact PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv (fun σ : Equiv.Perm (Fin n) => σ j)
+    Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun y₁ _ y₂ _ =>
+      ⟨Equiv.mulLeft (Equiv.swap y₁ y₂), fun σ => by simp [Equiv.swap_apply_eq_iff]⟩
 
 private theorem map_deletedKey_eq_insertedKey_sampleHardDist {U V n : ℕ}
     (hU : 2 * n ≤ U) (hV : 1 ≤ V)
@@ -1414,151 +1390,6 @@ theorem map_deletedKey_eq_insertedKey_insertDeleteDist {U V n : ℕ}
   map_deletedKey_eq_insertedKey_sampleHardDist hU hV insertDeleteSeq
     insertedKeyAt?_insertDeleteSeq deletedKeys_insertDeleteSeq j i
 
-private def splitWindow {n : ℕ} (t : ℕ) (ht : t ≤ n) : Fin n ⊕ Fin n ≃ Fin (2 * n) where
-  toFun
-    | .inl k => ⟨t + k.val, by omega⟩
-    | .inr r => if r.val < t then ⟨r.val, by omega⟩ else ⟨r.val + n, by omega⟩
-  invFun m :=
-    if hm1 : m.val < t then .inr ⟨m.val, by omega⟩
-    else if hm2 : m.val < t + n then .inl ⟨m.val - t, by omega⟩
-    else .inr ⟨m.val - n, by omega⟩
-  left_inv x := by
-    rcases x with k | r
-    · dsimp only
-      have h1 : ¬ t + k.val < t := by omega
-      have h2 : t + k.val < t + n := by omega
-      simp only [h1, ↓reduceDIte, h2]
-      exact congrArg Sum.inl (Fin.ext (by dsimp only; omega))
-    · by_cases hrt : r.val < t
-      · dsimp only; simp [hrt]
-      · dsimp only
-        have h1 : ¬ r.val + n < t := by omega
-        have h2 : ¬ r.val + n < t + n := by omega
-        simp only [hrt, ↓reduceIte, h1, ↓reduceDIte, h2]
-        exact congrArg Sum.inr (Fin.ext (by dsimp only; omega))
-  right_inv m := by
-    by_cases h1 : m.val < t
-    · simp [h1]
-    · by_cases h2 : m.val < t + n
-      · simp only [h1, ↓reduceDIte, h2]
-        exact Fin.ext (by dsimp only; omega)
-      · have h3 : ¬ m.val - n < t := by omega
-        simp only [h1, ↓reduceDIte, h2, h3, ↓reduceIte]
-        exact Fin.ext (by dsimp only; omega)
-
-private noncomputable def windowEmbEquiv {U n : ℕ} (t : ℕ) (ht : t ≤ n) :
-    (Fin (2 * n) ↪ Fin U) ≃ (Fin n ↪ Fin U) × (Fin n ↪ Fin (U - n)) := by
-  classical
-  have hcard : ∀ f : Fin n ↪ Fin U, Fintype.card ↥(Set.range f)ᶜ = U - n := fun f => by
-    rw [Fintype.card_compl_set, Set.card_range_of_injective f.injective,
-      Fintype.card_fin, Fintype.card_fin]
-  exact ((Equiv.embeddingCongr (splitWindow t ht).symm (.refl (Fin U))).trans
-    Equiv.sumEmbeddingEquivSigmaEmbeddingRestricted).trans
-    ((Equiv.sigmaCongrRight fun f =>
-      Equiv.embeddingCongr (.refl (Fin n)) (Fintype.equivFinOfCardEq (hcard f))).trans
-      (Equiv.sigmaEquivProd (Fin n ↪ Fin U) (Fin n ↪ Fin (U - n))))
-
-private theorem windowEmbEquiv_fst {U n : ℕ} (t : ℕ) (ht : t ≤ n)
-    (keys : Fin (2 * n) ↪ Fin U) :
-    (windowEmbEquiv t ht keys).1 = windowEmb keys t ht :=
-  Function.Embedding.ext fun _ => rfl
-
-private def windowValsEquiv {V n : ℕ} (t : ℕ) (ht : t ≤ n) :
-    (Fin (2 * n) → Fin V) ≃ (Fin n → Fin V) × (Fin n → Fin V) :=
-  (Equiv.arrowCongr (splitWindow t ht).symm (.refl (Fin V))).trans
-    (Equiv.sumArrowEquivProdArrow (Fin n) (Fin n) (Fin V))
-
-private theorem windowValsEquiv_fst {V n : ℕ} (t : ℕ) (ht : t ≤ n)
-    (vals : Fin (2 * n) → Fin V) :
-    (windowValsEquiv t ht vals).1 = windowVals vals t ht := by
-  funext k
-  change vals ((splitWindow t ht).symm.symm (.inl k)) = vals ⟨t + k.val, by omega⟩
-  rfl
-
-private noncomputable def embToPerm {U n : ℕ} (f : Fin n ↪ Fin U) : Equiv.Perm (Fin n) :=
-  let K : Finset (Fin U) := Finset.univ.map f
-  have hK : K.card = n := by simp [K]
-  let g : Fin n → Fin n := fun i =>
-    (K.orderIsoOfFin hK).symm ⟨f i, Finset.mem_map_of_mem f (Finset.mem_univ i)⟩
-  have hinj : Function.Injective g := fun i j hij => by
-    have hsub := (K.orderIsoOfFin hK).symm.injective hij
-    exact f.injective (congrArg Subtype.val hsub)
-  Equiv.ofBijective g (Finite.injective_iff_bijective.mp hinj)
-
-private noncomputable def embValsEquiv (U V n : ℕ) :
-    ((Fin n ↪ Fin U) × (Fin n → Fin V)) ≃
-      ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) × Equiv.Perm (Fin n) where
-  toFun p :=
-    let σ := embToPerm p.1
-    ((⟨Finset.univ.map p.1, by simp⟩, p.2 ∘ σ.symm), σ)
-  invFun q :=
-    (q.2.toEmbedding.trans (q.1.1.val.orderEmbOfFin q.1.1.property).toEmbedding,
-     q.1.2 ∘ q.2)
-  left_inv := fun ⟨f, v⟩ => by
-    set K : Finset (Fin U) := Finset.univ.map f
-    have hK : K.card = n := by simp [K]
-    set σ := embToPerm f
-    have hσ_apply : ∀ i : Fin n, K.orderEmbOfFin hK (σ i) = f i := fun i => by
-      have h1 : σ i = (K.orderIsoOfFin hK).symm
-          ⟨f i, Finset.mem_map_of_mem f (Finset.mem_univ i)⟩ := rfl
-      rw [h1]
-      exact congrArg Subtype.val
-        ((K.orderIsoOfFin hK).apply_symm_apply ⟨f i, Finset.mem_map_of_mem f (Finset.mem_univ i)⟩)
-    refine Prod.ext (Function.Embedding.ext fun i => hσ_apply i) (funext fun i => ?_)
-    dsimp only [Function.comp_apply]
-    rw [σ.symm_apply_apply]
-  right_inv := fun ⟨⟨K, v_sorted⟩, σ⟩ => by
-    set f : Fin n ↪ Fin U := σ.toEmbedding.trans (K.val.orderEmbOfFin K.property).toEmbedding
-    have hcard_f : (Finset.univ.map f).card = n := by simp
-    have hmap : Finset.univ.map f = K.val := by
-      have hperm : (Finset.univ : Finset (Fin n)).map σ.toEmbedding = Finset.univ := by
-        ext x; simp
-      rw [← Finset.map_map, hperm, K.val.map_orderEmbOfFin_univ K.property]
-    have hσ : embToPerm f = σ := by
-      ext i
-      have hval : (embToPerm f i : Fin n) = σ i := by
-        change ((Finset.univ.map f).orderIsoOfFin hcard_f).symm
-            ⟨f i, Finset.mem_map_of_mem f (Finset.mem_univ i)⟩ = σ i
-        have helper : ∀ (D : Finset (Fin U)) (hD : D = K.val) (hc : D.card = n)
-            (hmem : K.val.orderEmbOfFin K.property (σ i) ∈ D),
-            (D.orderIsoOfFin hc).symm ⟨K.val.orderEmbOfFin K.property (σ i), hmem⟩ = σ i := by
-          rintro _ rfl hc hmem
-          have hsub : (⟨K.val.orderEmbOfFin K.property (σ i), hmem⟩ : K.val) =
-              K.val.orderIsoOfFin hc (σ i) :=
-            Subtype.ext rfl
-          rw [hsub]
-          exact (K.val.orderIsoOfFin hc).symm_apply_apply (σ i)
-        exact helper (Finset.univ.map f) hmap hcard_f (Finset.mem_map_of_mem f (Finset.mem_univ i))
-      exact congrArg Fin.val hval
-    refine Prod.ext (Prod.ext (Subtype.ext hmap) ?_) hσ
-    funext k
-    dsimp only [Function.comp_apply]
-    rw [hσ, σ.apply_symm_apply]
-
-private theorem sizedDictEquiv_symm_embValsEquiv_fst {U V n : ℕ}
-    (f : Fin n ↪ Fin U) (v : Fin n → Fin V) :
-    (sizedDictEquiv U V n).symm (embValsEquiv U V n (f, v)).1 =
-      ⟨dictOfEmb f v, card_dom_dictOfEmb f v, valuesBounded_dictOfEmb f v⟩ := by
-  apply Subtype.ext
-  change dictOfKeySetVals ⟨Finset.univ.map f, _⟩ (v ∘ (embToPerm f).symm) = dictOfEmb f v
-  set K : { K : Finset (Fin U) // K.card = n } := ⟨Finset.univ.map f, by simp⟩
-  set σ := embToPerm f
-  funext u
-  by_cases hu : u ∈ K.val
-  · have hmem := hu
-    rw [Finset.mem_map] at hmem
-    obtain ⟨i, _, rfl⟩ := hmem
-    have hfi : K.val.orderEmbOfFin K.property (σ i) = f i :=
-      congrArg Subtype.val ((K.val.orderIsoOfFin K.property).apply_symm_apply ⟨f i, hu⟩)
-    rw [dictOfEmb_apply_self, ← hfi, dictOfKeySetVals_orderEmbOfFin]
-    dsimp only [Function.comp_apply]
-    rw [σ.symm_apply_apply]
-  · have hnot : ∀ i : Fin n, f i ≠ u := fun i heq => by
-      subst heq
-      exact hu (Finset.mem_map_of_mem f (Finset.mem_univ i))
-    rw [dictOfEmb_apply_eq_none f v hnot]
-    simp [dictOfKeySetVals, hu]
-
 private theorem map_windowDict_uniformOfFintype {U V n t : ℕ}
     (hU : 2 * n ≤ U) (hV : 1 ≤ V) (ht : t ≤ n) :
     letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
@@ -1567,43 +1398,65 @@ private theorem map_windowDict_uniformOfFintype {U V n t : ℕ}
     (PMF.uniformOfFintype ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V))).map
       (fun p => windowDict p.1 p.2 t ht) =
       PMF.uniformOfFintype (SizedDict U V n) := by
+  classical
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
-  let _ : Nonempty (Fin n ↪ Fin U) := ⟨Fin.castLEEmb (by omega)⟩
-  let _ : Nonempty (Fin n ↪ Fin (U - n)) := ⟨Fin.castLEEmb (by omega)⟩
   let _ : Nonempty (SizedDict U V n) := nonempty_sizedDict (by omega) hV
-  let _ : Nonempty ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) :=
-    ⟨sizedDictEquiv U V n (Classical.arbitrary _)⟩
-  have hkeys :=
-    uniformOfFintype_map_of_fst_equiv (windowEmbEquiv (U := U) t ht) (windowEmbEquiv_fst t ht)
-  have hvals :=
-    uniformOfFintype_map_of_fst_equiv (windowValsEquiv (V := V) t ht) (windowValsEquiv_fst t ht)
-  let mkDict : (Fin n ↪ Fin U) → (Fin n → Fin V) → SizedDict U V n := fun f v =>
-    ⟨dictOfEmb f v, card_dom_dictOfEmb f v, valuesBounded_dictOfEmb f v⟩
-  calc
-    (PMF.uniformOfFintype ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V))).map
-        (fun p => windowDict p.1 p.2 t ht)
-      = ((PMF.uniformOfFintype (Fin (2 * n) ↪ Fin U)).bind fun keys =>
-          (PMF.uniformOfFintype (Fin (2 * n) → Fin V)).map fun vals =>
-            mkDict (windowEmb keys t ht) (windowVals vals t ht)) := by
-          exact (PMF.uniformOfFintype_bind_map
-            (fun (keys : Fin (2 * n) ↪ Fin U) (vals : Fin (2 * n) → Fin V) =>
-              mkDict (windowEmb keys t ht) (windowVals vals t ht))).symm
-    _ = ((PMF.uniformOfFintype (Fin n ↪ Fin U)).bind fun f =>
-          (PMF.uniformOfFintype (Fin n → Fin V)).map fun v => mkDict f v) := by
-          rw [← hkeys, ← hvals, _root_.PMF.bind_map]
-          refine congrArg (_root_.PMF.bind _) (funext fun keys => ?_)
-          dsimp only [Function.comp_def]
-          rw [_root_.PMF.map_comp]
-          rfl
-    _ = (PMF.uniformOfFintype ((Fin n ↪ Fin U) × (Fin n → Fin V))).map
-          (fun p => (sizedDictEquiv U V n).symm (embValsEquiv U V n p).1) := by
-          rw [PMF.uniformOfFintype_bind_map]
-          refine congrArg (_root_.PMF.map · _) (funext fun ⟨f, v⟩ => ?_)
-          exact (sizedDictEquiv_symm_embValsEquiv_fst f v).symm
-    _ = PMF.uniformOfFintype (SizedDict U V n) :=
-          uniformOfFintype_map_of_fst_equiv ((embValsEquiv U V n).trans
-            (Equiv.prodCongr (sizedDictEquiv U V n).symm (Equiv.refl _))) fun _ => rfl
+  let valOf (d : SizedDict U V n) (u : Fin U) : Fin V :=
+    match hu : d.val u with | some v => ⟨v, d.property.2 u v hu⟩ | none => ⟨0, hV⟩
+  have hvalOf (d : SizedDict U V n) {u : Fin U} {v : ℕ} (hv : d.val u = some v) :
+      valOf d u = ⟨v, d.property.2 u v hv⟩ := by
+    apply Fin.ext; simp only [valOf]; split <;> simp_all
+  refine PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    (fun p : (Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V) => windowDict p.1 p.2 t ht)
+    Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun d₁ _ d₂ _ => ?_
+  obtain ⟨τ, hτ⟩ := Equiv.Perm.exists_map_finset_eq
+    (Dictionary.dom d₁.val) (Dictionary.dom d₂.val) (d₁.property.1.trans d₂.property.1.symm)
+  let ψ (u : Fin U) : Equiv.Perm (Fin V) := Equiv.swap (valOf d₁ u) (valOf d₂ (τ u))
+  let e : ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V)) ≃
+      ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V)) :=
+    { toFun := fun p => (p.1.trans τ.toEmbedding, fun m => ψ (p.1 m) (p.2 m))
+      invFun := fun p => (p.1.trans τ.symm.toEmbedding, fun m => ψ (τ.symm (p.1 m)) (p.2 m))
+      left_inv := fun _ => Prod.ext (by ext m; simp) (funext fun m => by simp [ψ])
+      right_inv := fun _ => Prod.ext (by ext m; simp) (funext fun m => by simp [ψ]) }
+  have hact (p : (Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V)) (u : Fin U) :
+      (windowDict (e p).1 (e p).2 t ht).val u =
+        ((windowDict p.1 p.2 t ht).val (τ.symm u)).map
+          (fun v => if h : v < V then (ψ (τ.symm u) ⟨v, h⟩).val else v) := by
+    by_cases hmem : ∃ k : Fin n, windowEmb p.1 t ht k = τ.symm u
+    · obtain ⟨k, hk⟩ := hmem
+      have hku : windowEmb (e p).1 t ht k = u := (congrArg τ hk).trans (τ.apply_symm_apply u)
+      rw [windowDict_coe, windowDict_coe, ← hku, dictOfEmb_apply_self, hku, ← hk,
+        dictOfEmb_apply_self]
+      simp only [Option.map_some, Fin.is_lt, dite_true, Fin.eta]
+      change some (ψ (windowEmb p.1 t ht k) (windowVals p.2 t ht k)).val = _; rw [hk]
+    · push Not at hmem
+      rw [windowDict_coe, dictOfEmb_apply_eq_none _ _ fun k h => hmem k (τ.eq_symm_apply.mpr h),
+        windowDict_coe, dictOfEmb_apply_eq_none _ _ hmem, Option.map_none]
+  have hd12 (u : Fin U) :
+      (d₁.val (τ.symm u)).map (fun v => if h : v < V then (ψ (τ.symm u) ⟨v, h⟩).val else v) =
+        d₂.val u := by
+    rcases h1 : d₁.val (τ.symm u) with _ | v
+    · rcases h2 : d₂.val u with _ | w
+      · rfl
+      · obtain ⟨x, hx, hxu⟩ := Finset.mem_map.mp (hτ.symm ▸ Dictionary.mem_dom_iff.mpr ⟨w, h2⟩)
+        obtain ⟨v, hv⟩ := Dictionary.mem_dom_iff.mp hx
+        rw [τ.eq_symm_apply.mpr hxu, h1] at hv; exact nomatch hv
+    · have hdom₂ : u ∈ Dictionary.dom d₂.val :=
+        hτ ▸ Finset.mem_map.mpr ⟨τ.symm u, Dictionary.mem_dom_iff.mpr ⟨v, h1⟩, τ.apply_symm_apply u⟩
+      obtain ⟨w, hw⟩ := Dictionary.mem_dom_iff.mp hdom₂
+      simp only [Option.map_some, d₁.property.2 _ _ h1, dite_true, hw, ψ, ← hvalOf d₁ h1,
+        τ.apply_symm_apply, Equiv.swap_apply_left, hvalOf d₂ hw]
+  refine ⟨e, fun p => ⟨fun h => Subtype.ext <| funext fun u => ?_,
+    fun h => Subtype.ext <| funext fun u => by rw [hact, h, hd12]⟩⟩
+  have hu := congrArg (fun d : SizedDict U V n => d.val (τ u)) h
+  rw [hact, ← hd12, τ.symm_apply_apply] at hu
+  cases h1 : (windowDict p.1 p.2 t ht).val u <;> cases h2 : d₁.val u <;>
+    simp only [h1, h2, Option.map_none, Option.map_some, reduceCtorEq] at hu
+  · rfl
+  · simp only [(windowDict p.1 p.2 t ht).property.2 u _ h1,
+      d₁.property.2 u _ h2, dite_true, Option.some.injEq] at hu
+    exact congrArg some (congrArg Fin.val ((ψ u).injective (Fin.ext hu)))
 
 private theorem map_activeWindowDict_uniformOfFintype {U V n t : ℕ}
     (hU : 2 * n ≤ U) (hV : 1 ≤ V) (ht : t ≤ n) :

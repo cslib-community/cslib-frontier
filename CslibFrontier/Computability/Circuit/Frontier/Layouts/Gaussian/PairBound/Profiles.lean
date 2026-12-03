@@ -64,6 +64,8 @@ public section
 open Filter Finset Real Set
 open scoped RealInnerProductSpace Topology
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian.PairBound
 
 /-! ### Raw-sum edge vectors -/
@@ -225,18 +227,13 @@ private theorem crossPair27_int :
         2000000 * (starEntry d1 * shiftEntry dv d3) := by
   decide
 
-private def h243Check (dv d1 d2 d3 d4 : Fin 3) : Bool :=
-  let fa := starEntry d1
-  let fb := starEntry d2
-  let fc := shiftEntry dv d3
-  let fd := shiftEntry dv d4
-  let tw := (fa - fb) * (fc - fd)
-  let atw := if 0 ≤ tw then tw else -tw
-  decide (70 * 1322909 * (fa ^ 2 + fb ^ 2 + fc ^ 2 + fd ^ 2) ≤
-    2000000 * (70 * (fa * fb + fc * fd) + 15 * (fa + fb) * (fc + fd) - 16 * atw))
-
-private theorem h243_int :
-    ∀ dv d1 d2 d3 d4 : Fin 3, h243Check dv d1 d2 d3 d4 = true := by
+private theorem h243_int : ∀ dv d1 d2 d3 d4 : Fin 3,
+    let a := starEntry d1
+    let b := starEntry d2
+    let c := shiftEntry dv d3
+    let d := shiftEntry dv d4
+    70 * 1322909 * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) ≤
+      2000000 * (70 * (a * b + c * d) + 15 * (a + b) * (c + d) - 16 * |(a - b) * (c - d)|) := by
   decide
 
 /-! ### Pointwise interior coordinate identities at `q = rawRatio` -/
@@ -625,6 +622,41 @@ private theorem mem_intBall_iff {R : ℕ} {u z : V} :
   classical
   simp only [intBall, Finset.mem_filter, Finset.mem_univ, true_and]
 
+private theorem starEntry_rawSum_eq {R : ℕ} (hR : 3 ≤ R) {u w z : V} {e : E}
+    (hz : z ∈ intBall G R u) (hw : G.toSimpleGraph.Adj u w)
+    (hr : ∀ q R, rawSum G q R e =
+      kernelRow G.toSimpleGraph q R u + kernelRow G.toSimpleGraph q R w) :
+    (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w z)) : ℝ) =
+      ((7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z) *
+        rawSum G rawRatio R e z := by
+  have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
+  have hzuR : G.toSimpleGraph.edist u z ≤ R :=
+    hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
+  have hzwR : G.toSimpleGraph.edist w z ≤ R :=
+    (edist_adj_le hw hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
+  rw [starEntry_eq (dist_step_of_adj hw hzuR hzwR), hr, PiLp.add_apply,
+    kernelRow_of_le hzuR, kernelRow_of_le hzwR]
+
+private theorem shiftEntry_rawSum_eq {R : ℕ} (hR : 3 ≤ R) {u v w z : V} {e : E}
+    (hz : z ∈ intBall G R u) (huv : G.toSimpleGraph.Adj u v) (hw : G.toSimpleGraph.Adj v w)
+    (hr : ∀ q R, rawSum G q R e =
+      kernelRow G.toSimpleGraph q R v + kernelRow G.toSimpleGraph q R w) :
+    (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
+        (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist w z)) : ℝ) =
+      ((7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z) *
+        rawSum G rawRatio R e z := by
+  have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
+  have hzuR : G.toSimpleGraph.edist u z ≤ R :=
+    hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
+  have hzv1 : G.toSimpleGraph.edist v z ≤ ((R - 1 : ℕ) : ℕ∞) :=
+    (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
+  have hzvR : G.toSimpleGraph.edist v z ≤ R :=
+    hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
+  have hzwR : G.toSimpleGraph.edist w z ≤ R :=
+    (edist_adj_le hw hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
+  rw [shiftEntry_eq (dist_step_of_adj huv hzuR hzvR) (dist_step_of_adj hw hzvR hzwR),
+    hr, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzwR]
+
 private theorem sum_intBall_add_extBall (R : ℕ) (u : V) (g : V → ℝ) :
     ∑ z : V, g z = ∑ z ∈ intBall G R u, g z + ∑ z ∈ extBall G R u, g z := by
   classical
@@ -645,19 +677,33 @@ private theorem inner_rawEdgeVector_mul_norms (R : ℕ) (e1 e2 : E) :
   rw [hlhs, PiLp.inner_apply]
   simp only [RCLike.inner_apply, conj_trivial, mul_comm]
 
+private theorem norm_rawSum_sq_split (R : ℕ) (w : V) (e : E) :
+    ‖rawSum G rawRatio R e‖ ^ 2 = ∑ z ∈ intBall G R w, rawSum G rawRatio R e z ^ 2 +
+      ∑ z ∈ extBall G R w, rawSum G rawRatio R e z ^ 2 := by
+  rw [EuclideanSpace.real_norm_sq_eq, sum_intBall_add_extBall R w]
+
+private theorem inner_rawEdgeVector_split (R : ℕ) (w : V) (e1 e2 : E) :
+    ⟪rawEdgeVector G rawRatio R e1, rawEdgeVector G rawRatio R e2⟫ *
+        (‖rawSum G rawRatio R e1‖ * ‖rawSum G rawRatio R e2‖) =
+      ∑ z ∈ intBall G R w, rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z +
+        ∑ z ∈ extBall G R w, rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z := by
+  rw [inner_rawEdgeVector_mul_norms, sum_intBall_add_extBall R w]
+
 private theorem inner_rawEdgeVector_le_one (R : ℕ) (e1 e2 : E) :
     ⟪rawEdgeVector G rawRatio R e1, rawEdgeVector G rawRatio R e2⟫ ≤ 1 := by
   simpa [norm_rawEdgeVector rawRatio_pos.le R] using
     real_inner_le_norm (rawEdgeVector G rawRatio R e1) (rawEdgeVector G rawRatio R e2)
 
 omit [Fintype V] in
-private theorem pair_scale {k sc a b : ℝ} (hsc : 0 < sc)
-    (h : k * ((sc * a) ^ 2 + (sc * b) ^ 2) ≤ 2000000 * ((sc * a) * (sc * b))) :
-    k / 1000000 * (a ^ 2 + b ^ 2) ≤ 2 * (a * b) := by
-  have hid : sc ^ 2 * (k / 1000000 * (a ^ 2 + b ^ 2) - 2 * (a * b)) =
-      1 / 1000000 * (k * ((sc * a) ^ 2 + (sc * b) ^ 2) - 2000000 * ((sc * a) * (sc * b))) := by
-    ring
-  nlinarith [sq_pos_of_pos hsc]
+private theorem pair_scale_of_int {k a b : ℤ} {sc fa fb : ℝ} (hsc : 0 < sc)
+    (h : k * (a ^ 2 + b ^ 2) ≤ 2000000 * (a * b)) (ha : (a : ℝ) = sc * fa)
+    (hb : (b : ℝ) = sc * fb) :
+    (k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) ≤ 2 * (fa * fb) := by
+  have hscaled := (Int.cast_le (R := ℝ)).mpr h
+  push_cast at hscaled
+  rw [ha, hb] at hscaled
+  apply (mul_le_mul_iff_right₀ (sq_pos_of_pos hsc)).mp
+  linarith only [hscaled]
 
 private theorem le_inner_rawEdgeVector_of_intBall [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -679,24 +725,14 @@ private theorem le_inner_rawEdgeVector_of_intBall [Finite E] (hloop : G.Loopless
       (rawSum_nonneg rawRatio_pos.le R e2 z)
   have hn1 := one_le_norm_rawSum (G := G) rawRatio_pos.le R e1
   have hn2 := one_le_norm_rawSum (G := G) rawRatio_pos.le R e2
-  have hnorm (e : E) : ‖rawSum G rawRatio R e‖ ^ 2 =
-      ∑ z ∈ intBall G R w, rawSum G rawRatio R e z ^ 2 +
-        ∑ z ∈ extBall G R w, rawSum G rawRatio R e z ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq, sum_intBall_add_extBall R w]
-  have htot12 : ⟪rawEdgeVector G rawRatio R e1, rawEdgeVector G rawRatio R e2⟫ *
-        (‖rawSum G rawRatio R e1‖ * ‖rawSum G rawRatio R e2‖) =
-      ∑ z ∈ intBall G R w, rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z +
-        ∑ z ∈ extBall G R w, rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z := by
-    rw [inner_rawEdgeVector_mul_norms, sum_intBall_add_extBall R w]
-  have hamgm : 2 * (‖rawSum G rawRatio R e1‖ * ‖rawSum G rawRatio R e2‖) ≤
-      ‖rawSum G rawRatio R e1‖ ^ 2 + ‖rawSum G rawRatio R e2‖ ^ 2 := by
-    nlinarith [sq_nonneg (‖rawSum G rawRatio R e1‖ - ‖rawSum G rawRatio R e2‖)]
-  have hscaled := mul_le_mul_of_nonneg_left hamgm hc
-  rw [hnorm e1, hnorm e2] at hscaled
+  have hscaled := mul_le_mul_of_nonneg_left
+    (two_mul_le_add_sq ‖rawSum G rawRatio R e1‖ ‖rawSum G rawRatio R e2‖) hc
+  rw [norm_rawSum_sq_split R w e1, norm_rawSum_sq_split R w e2] at hscaled
   have htail := mul_le_mul_of_nonneg_left (add_le_add (hext e1 hu he1) (hext e2 hv he2)) hc
   have hp := one_le_mul_of_one_le_of_one_le hn1 hn2
   refine le_of_mul_le_mul_right ?_ (zero_lt_one.trans_le hp)
-  linarith only [hscaled, htail, hc1, hsum_int, hext_nn, htot12, hp]
+  linarith only [hscaled, htail, hc1, hsum_int, hext_nn,
+    inner_rawEdgeVector_split (G := G) R w e1 e2, hp]
 
 private theorem le_inner_rawEdgeVector_same [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -705,38 +741,10 @@ private theorem le_inner_rawEdgeVector_same [Finite E] (hloop : G.Loopless)
     (9428 / 10000 : ℝ) ≤ ⟪rawEdgeVector G rawRatio R e1, rawEdgeVector G rawRatio R e2⟫ := by
   obtain ⟨w1, hw1, hr1⟩ := other_adj_of_mem_incidenceSet hloop he1
   obtain ⟨w2, hw2, hr2⟩ := other_adj_of_mem_incidenceSet hloop he2
-  have hw_self : G.toSimpleGraph.edist w w ≤ 1 := by simp
-  have hint_z : ∀ z ∈ intBall G R w,
-      (942806 / 1000000 : ℝ) * (rawSum G rawRatio R e1 z ^ 2 + rawSum G rawRatio R e2 z ^ 2) ≤
-        2 * (rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z) := by
-    intro z hz
-    have hzw : G.toSimpleGraph.edist w z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzwR : G.toSimpleGraph.edist w z ≤ R :=
-      hzw.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hzw1 : G.toSimpleGraph.edist w1 z ≤ R :=
-      (edist_adj_le hw1 hzw).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hzw2 : G.toSimpleGraph.edist w2 z ≤ R :=
-      (edist_adj_le hw2 hzw).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hs1 := dist_step_of_adj hw1 hzwR hzw1
-    have hs2 := dist_step_of_adj hw2 hzwR hzw2
-    have hf1 : rawSum G rawRatio R e1 z =
-        rawRatio ^ G.toSimpleGraph.dist w z + rawRatio ^ G.toSimpleGraph.dist w1 z := by
-      rw [hr1, PiLp.add_apply, kernelRow_of_le hzwR, kernelRow_of_le hzw1]
-    have hf2 : rawSum G rawRatio R e2 z =
-        rawRatio ^ G.toSimpleGraph.dist w z + rawRatio ^ G.toSimpleGraph.dist w2 z := by
-      rw [hr2, PiLp.add_apply, kernelRow_of_le hzwR, kernelRow_of_le hzw2]
-    have hi : (942806 : ℝ) *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w1 z)) : ℝ) ^ 2 +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w2 z)) : ℝ) ^
-              2) ≤
-        2000000 *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w1 z)) : ℝ) *
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w2 z)) : ℝ)) :=
-      by exact_mod_cast samePair9_int _ _
-    rw [starEntry_eq hs1, starEntry_eq hs2, ← hf1, ← hf2] at hi
-    exact pair_scale (profileScale_pos (G.toSimpleGraph.dist w z)) hi
   exact le_trans (by norm_num) (le_inner_rawEdgeVector_of_intBall hloop hdeg hR hsmall
-    hw_self he1 hw_self he2 (c := 942806 / 1000000) (by norm_num) (by norm_num) hint_z)
+    (by simp) he1 (by simp) he2 (c := (942806 : ℤ) / 1000000) (by norm_num) (by norm_num)
+    fun z hz => pair_scale_of_int (profileScale_pos _) (samePair9_int _ _)
+      (starEntry_rawSum_eq hR hz hw1 hr1) (starEntry_rawSum_eq hR hz hw2 hr2))
 
 private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -752,67 +760,21 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
   obtain ⟨w0, hw0, hr0⟩ := other_adj_of_mem_incidenceSet hloop (hf 0)
   obtain ⟨w1, hw1, hr1⟩ := other_adj_of_mem_incidenceSet hloop (hf 1)
   obtain ⟨w2, hw2, hr2⟩ := other_adj_of_mem_incidenceSet hloop (hf 2)
-  have hint_z : ∀ z ∈ intBall G R u,
-      (957104 / 1000000 : ℝ) * (rawSum G rawRatio R (f 0) z ^ 2 +
-          rawSum G rawRatio R (f 1) z ^ 2 + rawSum G rawRatio R (f 2) z ^ 2) ≤
-        rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-        rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z +
-        rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z := by
-    intro z hz
-    have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzuR : G.toSimpleGraph.edist u z ≤ R :=
-      hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hstep_R {w : V} (hw : G.toSimpleGraph.Adj u w) : G.toSimpleGraph.edist w z ≤ R :=
-      (edist_adj_le hw hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hz0 := hstep_R hw0; have hz1 := hstep_R hw1; have hz2 := hstep_R hw2
-    have hs0 := dist_step_of_adj hw0 hzuR hz0
-    have hs1 := dist_step_of_adj hw1 hzuR hz1
-    have hs2 := dist_step_of_adj hw2 hzuR hz2
-    have hf0 : rawSum G rawRatio R (f 0) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w0 z := by
-      rw [hr0, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz0]
-    have hf1 : rawSum G rawRatio R (f 1) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w1 z := by
-      rw [hr1, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz1]
-    have hf2 : rawSum G rawRatio R (f 2) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w2 z := by
-      rw [hr2, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz2]
-    have hi : (957104 : ℝ) *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w0 z)) : ℝ) ^ 2 +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w1 z)) : ℝ) ^
-              2 +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w2 z)) : ℝ) ^
-              2) ≤
-        1000000 *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w0 z)) : ℝ) *
-              (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w1 z)) : ℝ) +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w0 z)) : ℝ) *
-              (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w2 z)) : ℝ) +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w1 z)) : ℝ) *
-              (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w2 z)) :
-                ℝ)) := by exact_mod_cast star27_int _ _ _
-    rw [starEntry_eq hs0, starEntry_eq hs1, starEntry_eq hs2, ← hf0, ← hf1, ← hf2] at hi
-    have hsc := profileScale_pos (G.toSimpleGraph.dist u z)
-    set sc := (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z
-    have hid : sc ^ 2 * ((957104 / 1000000 : ℝ) * (rawSum G rawRatio R (f 0) z ^ 2 +
-          rawSum G rawRatio R (f 1) z ^ 2 + rawSum G rawRatio R (f 2) z ^ 2) -
-        (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-          rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z +
-          rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z)) =
-        (1 / 1000000 : ℝ) * (957104 * ((sc * rawSum G rawRatio R (f 0) z) ^ 2 +
-            (sc * rawSum G rawRatio R (f 1) z) ^ 2 +
-            (sc * rawSum G rawRatio R (f 2) z) ^ 2) -
-          1000000 * ((sc * rawSum G rawRatio R (f 0) z) * (sc * rawSum G rawRatio R (f 1) z) +
-            (sc * rawSum G rawRatio R (f 0) z) * (sc * rawSum G rawRatio R (f 2) z) +
-            (sc * rawSum G rawRatio R (f 1) z) *
-              (sc * rawSum G rawRatio R (f 2) z))) := by ring
-    have hdiv : sc ^ 2 * ((957104 / 1000000 : ℝ) * (rawSum G rawRatio R (f 0) z ^ 2 +
-          rawSum G rawRatio R (f 1) z ^ 2 + rawSum G rawRatio R (f 2) z ^ 2) -
-        (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-          rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z +
-          rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z)) ≤ 0 := by linarith
-    nlinarith [sq_pos_of_pos hsc]
+  let row (i : Fin 3) := rawSum G rawRatio R (f i)
+  have hint_z (z : V) (hz : z ∈ intBall G R u) :
+      (957104 / 1000000 : ℝ) * (row 0 z ^ 2 + row 1 z ^ 2 + row 2 z ^ 2) ≤
+        row 0 z * row 1 z + row 0 z * row 2 z + row 1 z * row 2 z := by
+    let delta (w : V) := diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w z)
+    have hscaled := (Int.cast_le (R := ℝ)).mpr (star27_int (delta w0) (delta w1) (delta w2))
+    dsimp only [delta] at hscaled
+    push_cast at hscaled
+    rw [starEntry_rawSum_eq hR hz hw0 hr0, starEntry_rawSum_eq hR hz hw1 hr1,
+      starEntry_rawSum_eq hR hz hw2 hr2] at hscaled
+    dsimp only [row]
+    apply (mul_le_mul_iff_right₀ (sq_pos_of_pos (profileScale_pos (G.toSimpleGraph.dist u z)))).mp
+    linarith only [hscaled]
   have hsum_int := sum_le_sum hint_z
+  dsimp only [row] at hsum_int
   rw [← mul_sum, sum_add_distrib, sum_add_distrib, sum_add_distrib, sum_add_distrib] at hsum_int
   have hext (i : Fin 3) : ∑ z ∈ extBall G R u, rawSum G rawRatio R (f i) z ^ 2 ≤
       360 * (2 * rawRatio ^ 2) ^ (R - 3) :=
@@ -821,16 +783,8 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
       0 ≤ ∑ z ∈ extBall G R u, rawSum G rawRatio R (f i) z * rawSum G rawRatio R (f j) z :=
     sum_nonneg fun z _ => mul_nonneg (rawSum_nonneg hq0 R _ z) (rawSum_nonneg hq0 R _ z)
   have hnorm (i : Fin 3) := one_le_norm_rawSum (G := G) hq0 R (f i)
-  have norm_split (i : Fin 3) : ‖rawSum G rawRatio R (f i)‖ ^ 2 =
-      ∑ z ∈ intBall G R u, rawSum G rawRatio R (f i) z ^ 2 +
-        ∑ z ∈ extBall G R u, rawSum G rawRatio R (f i) z ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq, sum_intBall_add_extBall R u]
-  have inner_split (i j : Fin 3) :
-      ⟪rawEdgeVector G rawRatio R (f i), rawEdgeVector G rawRatio R (f j)⟫ *
-        (‖rawSum G rawRatio R (f i)‖ * ‖rawSum G rawRatio R (f j)‖) =
-      ∑ z ∈ intBall G R u, rawSum G rawRatio R (f i) z * rawSum G rawRatio R (f j) z +
-        ∑ z ∈ extBall G R u, rawSum G rawRatio R (f i) z * rawSum G rawRatio R (f j) z := by
-    rw [inner_rawEdgeVector_mul_norms, sum_intBall_add_extBall R u]
+  have norm_split (i : Fin 3) := norm_rawSum_sq_split (G := G) R u (f i)
+  have inner_split (i j : Fin 3) := inner_rawEdgeVector_split (G := G) R u (f i) (f j)
   have hr01_lo : 0 ≤ ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫ :=
     (by norm_num : (0 : ℝ) ≤ 9428 / 10000).trans
       (le_inner_rawEdgeVector_same hloop hdeg hR hsmall (hf 0) (hf 1))
@@ -850,76 +804,40 @@ private theorem le_inner_rawEdgeVector_adj [Finite E] (hloop : G.Loopless)
     {u v : V} (huv : G.toSimpleGraph.Adj u v)
     {eu ev : E} (heu : eu ∈ G.incidenceSet u) (hev : ev ∈ G.incidenceSet v) :
     (79998 / 100000 : ℝ) ≤ ⟪rawEdgeVector G rawRatio R eu, rawEdgeVector G rawRatio R ev⟫ := by
-  have hu_self : G.toSimpleGraph.edist u u ≤ 1 := by simp
-  have huv_ed : G.toSimpleGraph.edist u v ≤ 1 :=
-    SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl huv)
   obtain ⟨wu, hwu, hru⟩ := other_adj_of_mem_incidenceSet hloop heu
   obtain ⟨wv, hwv, hrv⟩ := other_adj_of_mem_incidenceSet hloop hev
-  have hint_z : ∀ z ∈ intBall G R u,
-      (799990 / 1000000 : ℝ) * (rawSum G rawRatio R eu z ^ 2 +
-          rawSum G rawRatio R ev z ^ 2) ≤
-        2 * (rawSum G rawRatio R eu z * rawSum G rawRatio R ev z) := by
-    intro z hz
-    have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzuR : G.toSimpleGraph.edist u z ≤ R :=
-      hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hzv1 : G.toSimpleGraph.edist v z ≤ ((R - 1 : ℕ) : ℕ∞) :=
-      (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
-    have hzvR : G.toSimpleGraph.edist v z ≤ R :=
-      hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
-    have hzwu : G.toSimpleGraph.edist wu z ≤ R :=
-      (edist_adj_le hwu hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hzwv : G.toSimpleGraph.edist wv z ≤ R :=
-      (edist_adj_le hwv hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-    have hsu := dist_step_of_adj hwu hzuR hzwu
-    have hsv := dist_step_of_adj huv hzuR hzvR
-    have hsvw := dist_step_of_adj hwv hzvR hzwv
-    have hfu : rawSum G rawRatio R eu z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist wu z := by
-      rw [hru, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzwu]
-    have hfv : rawSum G rawRatio R ev z =
-        rawRatio ^ G.toSimpleGraph.dist v z + rawRatio ^ G.toSimpleGraph.dist wv z := by
-      rw [hrv, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzwv]
-    have hi : (799990 : ℝ) *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist wu z)) : ℝ) ^ 2 +
-            (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
-              (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist wv z)) : ℝ) ^ 2) ≤
-        2000000 *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist wu z)) : ℝ) *
-            (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
-              (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist wv z)) : ℝ)) := by
-      exact_mod_cast crossPair27_int _ _ _
-    rw [starEntry_eq hsu, shiftEntry_eq hsv hsvw, ← hfu, ← hfv] at hi
-    exact pair_scale (profileScale_pos (G.toSimpleGraph.dist u z)) hi
   exact le_trans (by norm_num) (le_inner_rawEdgeVector_of_intBall hloop hdeg hR hsmall
-    hu_self heu huv_ed hev (c := 799990 / 1000000) (by norm_num) (by norm_num) hint_z)
+    (by simp) heu (SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl huv)) hev
+    (c := (799990 : ℤ) / 1000000) (by norm_num) (by norm_num)
+    fun z hz => pair_scale_of_int (profileScale_pos _) (crossPair27_int _ _ _)
+      (starEntry_rawSum_eq hR hz hwu hru) (shiftEntry_rawSum_eq hR hz huv hwv hrv))
 
 omit [Fintype V] in
-private theorem h243_scale {sc fa fb fc fd σ : ℝ} (hsc : 0 < sc) (hσ : σ = 1 ∨ σ = -1)
-    (h : (70 * 1322909 : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2 + (sc * fc) ^ 2 + (sc * fd) ^ 2) ≤
-      2000000 * (70 * ((sc * fa) * (sc * fb) + (sc * fc) * (sc * fd)) +
-        15 * (sc * fa + sc * fb) * (sc * fc + sc * fd) -
-        16 * |(sc * fa - sc * fb) * (sc * fc - sc * fd)|)) :
+private theorem schur_bound_of_int {sc fa fb fc fd σ : ℝ} (hsc : 0 < sc) (hσ : σ = 1 ∨ σ = -1)
+    {a b c d : ℤ} (h : 70 * 1322909 * (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) ≤
+      2000000 * (70 * (a * b + c * d) + 15 * (a + b) * (c + d) - 16 * |(a - b) * (c - d)|))
+    (ha : (a : ℝ) = sc * fa) (hb : (b : ℝ) = sc * fb)
+    (hc : (c : ℝ) = sc * fc) (hd : (d : ℝ) = sc * fd) :
     (1322909 / 1000000 : ℝ) / 2 * (fa ^ 2 + fb ^ 2 + fc ^ 2 + fd ^ 2) ≤
       (fa * fb + fc * fd) + (3 / 14 : ℝ) * (fa + fb) * (fc + fd) +
       σ * (8 / 35 : ℝ) * (fa - fb) * (fc - fd) := by
+  have hscaled := (Int.cast_le (R := ℝ)).mpr h
+  push_cast at hscaled
   have habs : |(sc * fa - sc * fb) * (sc * fc - sc * fd)| =
       sc ^ 2 * |(fa - fb) * (fc - fd)| := by
     have : (sc * fa - sc * fb) * (sc * fc - sc * fd) = sc ^ 2 * ((fa - fb) * (fc - fd)) := by ring
     rw [this, abs_mul, abs_of_pos (sq_pos_of_pos hsc)]
-  rw [habs] at h
+  rw [ha, hb, hc, hd, habs] at hscaled
   have hsign : -|(fa - fb) * (fc - fd)| ≤ σ * (fa - fb) * (fc - fd) := by
     rcases hσ with rfl | rfl
     · linarith [neg_abs_le ((fa - fb) * (fc - fd))]
     · linarith [le_abs_self ((fa - fb) * (fc - fd))]
-  have hid : 2000000 * (70 * ((sc * fa) * (sc * fb) + (sc * fc) * (sc * fd)) +
-        15 * (sc * fa + sc * fb) * (sc * fc + sc * fd) -
-        16 * (sc ^ 2 * |(fa - fb) * (fc - fd)|)) -
-      (70 * 1322909 : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2 + (sc * fc) ^ 2 + (sc * fd) ^ 2) =
-      140000000 * sc ^ 2 * (((fa * fb + fc * fd) + (3 / 14 : ℝ) * (fa + fb) * (fc + fd) -
-          (8 / 35 : ℝ) * |(fa - fb) * (fc - fd)|) -
-        (1322909 / 1000000 : ℝ) / 2 * (fa ^ 2 + fb ^ 2 + fc ^ 2 + fd ^ 2)) := by ring
-  nlinarith [sq_pos_of_pos hsc]
+  calc
+    _ ≤ (fa * fb + fc * fd) + 3 / 14 * (fa + fb) * (fc + fd) -
+        8 / 35 * |(fa - fb) * (fc - fd)| := by
+      apply (mul_le_mul_iff_right₀ (sq_pos_of_pos hsc)).mp
+      linarith only [hscaled]
+    _ ≤ _ := by linarith only [hsign]
 
 private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -944,257 +862,73 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
   obtain ⟨ub, hub, hrb⟩ := other_adj_of_mem_incidenceSet hloop h1
   obtain ⟨vc, hvc, hrc⟩ := other_adj_of_mem_incidenceSet hloop h2
   obtain ⟨vd, hvd, hrd⟩ := other_adj_of_mem_incidenceSet hloop h3
+  let row (i : Fin 4) := rawSum G rawRatio R (f i)
+  let gram (i j : Fin 4) := ⟪rawEdgeVector G rawRatio R (f i), rawEdgeVector G rawRatio R (f j)⟫
+  let energy (z : V) := row 0 z ^ 2 + row 1 z ^ 2 + row 2 z ^ 2 + row 3 z ^ 2
+  have sum_energy : ∑ z, energy z = ‖row 0‖ ^ 2 + ‖row 1‖ ^ 2 + ‖row 2‖ ^ 2 + ‖row 3‖ ^ 2 := by
+    simp only [energy, sum_add_distrib, ← EuclideanSpace.real_norm_sq_eq]
+  have norm_lo (i : Fin 4) : 1 ≤ ‖row i‖ := one_le_norm_rawSum (G := G) hq0 R (f i)
+  have energy_lo : 4 ≤ ∑ z, energy z := by
+    rw [sum_energy]
+    have hs (i : Fin 4) : 1 ≤ ‖row i‖ ^ 2 := one_le_pow₀ (norm_lo i)
+    linarith only [hs 0, hs 1, hs 2, hs 3]
+  have tail {w : V} {i : Fin 4} (hw : G.toSimpleGraph.edist (G.src e) w ≤ 1)
+      (hi : f i ∈ G.incidenceSet w) : ∑ z ∈ extBall G R (G.src e), row i z ^ 2 ≤ 36 / 10 ^ 8 := by
+    exact (sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hw hi).trans (by linarith only [hsmall])
+  have energy_tail : ∑ z ∈ extBall G R (G.src e), energy z ≤ 4 * (36 / 10 ^ 8) := by
+    simp only [energy, sum_add_distrib]
+    linarith only [tail hu_self h0, tail hu_self h1, tail huv_ed h2, tail huv_ed h3]
+  let product (i j : Fin 4) := ‖row i‖ * ‖row j‖ * gram i j
+  have sum_product (i j : Fin 4) : ∑ z, row i z * row j z = product i j := by
+    dsimp only [row, product, gram]
+    rw [← inner_rawEdgeVector_mul_norms]
+    ring
   have hschur (σ : ℝ) (hσ : σ = 1 ∨ σ = -1) :
-      schurPairIneq
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫
-        ⟪rawEdgeVector G rawRatio R (f 2), rawEdgeVector G rawRatio R (f 3)⟫
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫
-        ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫
-        ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫ σ ∧
-      schurPairIneq
-        ⟪rawEdgeVector G rawRatio R (f 2), rawEdgeVector G rawRatio R (f 3)⟫
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫
-        ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫
-        ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫
-        ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫ σ := by
-    have hint_z : ∀ z ∈ intBall G R (G.src e),
-        (1322909 / 1000000 : ℝ) / 2 *
-            (rawSum G rawRatio R (f 0) z ^ 2 + rawSum G rawRatio R (f 1) z ^ 2 +
-              rawSum G rawRatio R (f 2) z ^ 2 + rawSum G rawRatio R (f 3) z ^ 2) ≤
-          (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-            rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-          (3 / 14 : ℝ) * (rawSum G rawRatio R (f 0) z + rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z + rawSum G rawRatio R (f 3) z) +
-          σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z) := by
-      intro z hz
-      have hzu : G.toSimpleGraph.edist (G.src e) z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-      have hzuR : G.toSimpleGraph.edist (G.src e) z ≤ R :=
-        hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-      have hzv1 : G.toSimpleGraph.edist (G.tgt e) z ≤ ((R - 1 : ℕ) : ℕ∞) :=
-        (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
-      have hzvR : G.toSimpleGraph.edist (G.tgt e) z ≤ R :=
-        hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
-      have hzua : G.toSimpleGraph.edist ua z ≤ R :=
-        (edist_adj_le hua hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-      have hzub : G.toSimpleGraph.edist ub z ≤ R :=
-        (edist_adj_le hub hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-      have hzvc : G.toSimpleGraph.edist vc z ≤ R :=
-        (edist_adj_le hvc hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-      have hzvd : G.toSimpleGraph.edist vd z ≤ R :=
-        (edist_adj_le hvd hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-      have hsv := dist_step_of_adj huv hzuR hzvR
-      have hsa := dist_step_of_adj hua hzuR hzua
-      have hsb := dist_step_of_adj hub hzuR hzub
-      have hsc := dist_step_of_adj hvc hzvR hzvc
-      have hsd := dist_step_of_adj hvd hzvR hzvd
-      have hfa : rawSum G rawRatio R (f 0) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.src e) z + rawRatio ^ G.toSimpleGraph.dist ua z := by
-        rw [hra, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzua]
-      have hfb : rawSum G rawRatio R (f 1) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.src e) z + rawRatio ^ G.toSimpleGraph.dist ub z := by
-        rw [hrb, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzub]
-      have hfc : rawSum G rawRatio R (f 2) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.tgt e) z + rawRatio ^ G.toSimpleGraph.dist vc z := by
-        rw [hrc, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzvc]
-      have hfd : rawSum G rawRatio R (f 3) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.tgt e) z + rawRatio ^ G.toSimpleGraph.dist vd z := by
-        rw [hrd, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzvd]
-      let dv := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist (G.tgt e) z)
-      let d1 := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist ua z)
-      let d2 := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist ub z)
-      let d3 := diffToFin3 (G.toSimpleGraph.dist (G.tgt e) z) (G.toSimpleGraph.dist vc z)
-      let d4 := diffToFin3 (G.toSimpleGraph.dist (G.tgt e) z) (G.toSimpleGraph.dist vd z)
-      have h243 := of_decide_eq_true (h243_int dv d1 d2 d3 d4)
-      dsimp [h243Check] at h243
-      have hreal : (70 * 1322909 : ℝ) *
-            ((starEntry d1 : ℝ) ^ 2 + (starEntry d2 : ℝ) ^ 2 +
-              (shiftEntry dv d3 : ℝ) ^ 2 + (shiftEntry dv d4 : ℝ) ^ 2) ≤
-          2000000 * (70 * ((starEntry d1 : ℝ) * starEntry d2 +
-              (shiftEntry dv d3 : ℝ) * shiftEntry dv d4) +
-            15 * ((starEntry d1 : ℝ) + starEntry d2) *
-              ((shiftEntry dv d3 : ℝ) + shiftEntry dv d4) -
-            16 * |(starEntry d1 - starEntry d2 : ℝ) * (shiftEntry dv d3 - shiftEntry dv d4)|) := by
-        have hcast : ((70 * 1322909 : ℤ) * (starEntry d1 ^ 2 + starEntry d2 ^ 2 +
-              shiftEntry dv d3 ^ 2 + shiftEntry dv d4 ^ 2) : ℝ) ≤
-            (2000000 * (70 * (starEntry d1 * starEntry d2 + shiftEntry dv d3 * shiftEntry dv d4) +
-              15 * (starEntry d1 + starEntry d2) * (shiftEntry dv d3 + shiftEntry dv d4) -
-              16 * (if 0 ≤ (starEntry d1 - starEntry d2) * (shiftEntry dv d3 - shiftEntry dv d4)
-                then (starEntry d1 - starEntry d2) * (shiftEntry dv d3 - shiftEntry dv d4)
-                else -((starEntry d1 - starEntry d2) *
-                  (shiftEntry dv d3 - shiftEntry dv d4)))) : ℝ) := by
-          exact_mod_cast h243
-        have habs_eq : (if 0 ≤ (starEntry d1 - starEntry d2) *
-              (shiftEntry dv d3 - shiftEntry dv d4)
-            then ((starEntry d1 : ℝ) - starEntry d2) * (shiftEntry dv d3 - shiftEntry dv d4)
-            else -(((starEntry d1 : ℝ) - starEntry d2) *
-              (shiftEntry dv d3 - shiftEntry dv d4))) =
-            |(starEntry d1 - starEntry d2 : ℝ) * (shiftEntry dv d3 - shiftEntry dv d4)| := by
-          split_ifs with h0
-          · exact (abs_of_nonneg (by exact_mod_cast h0)).symm
-          · exact (abs_of_neg (by exact_mod_cast not_le.mp h0)).symm
-        push_cast at hcast
-        rw [habs_eq] at hcast
-        linarith
-      rw [starEntry_eq hsa, starEntry_eq hsb, shiftEntry_eq hsv hsc, shiftEntry_eq hsv hsd,
-        ← hfa, ← hfb, ← hfc, ← hfd] at hreal
-      exact h243_scale (profileScale_pos (G.toSimpleGraph.dist (G.src e) z)) hσ hreal
-    have hsum_int := sum_le_sum hint_z
-    have hext_pt : ∀ z ∈ extBall G R (G.src e),
-        -((rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-            rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-          (3 / 14 : ℝ) * (rawSum G rawRatio R (f 0) z + rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z + rawSum G rawRatio R (f 3) z) +
-          σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z)) ≤
-          (4 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z ^ 2 + rawSum G rawRatio R (f 1) z ^ 2 +
-            rawSum G rawRatio R (f 2) z ^ 2 + rawSum G rawRatio R (f 3) z ^ 2) := by
-      intro z _
-      have ha0 := rawSum_nonneg (G := G) hq0 R (f 0) z
-      have hb0 := rawSum_nonneg (G := G) hq0 R (f 1) z
-      have hc0 := rawSum_nonneg (G := G) hq0 R (f 2) z
-      have hd0 := rawSum_nonneg (G := G) hq0 R (f 3) z
+      schurPairIneq (gram 0 1) (gram 2 3) (gram 0 2) (gram 1 3) (gram 0 3) (gram 1 2) σ ∧
+      schurPairIneq (gram 2 3) (gram 0 1) (gram 0 2) (gram 1 3) (gram 1 2) (gram 0 3) σ := by
+    -- The same signed form combines the coordinate products and their sums over all vertices.
+    let form (p : Fin 4 → Fin 4 → ℝ) := (p 0 1 + p 2 3) +
+      3 / 14 * (p 0 2 + p 0 3 + p 1 2 + p 1 3) +
+      σ * (8 / 35) * (p 0 2 - p 0 3 - p 1 2 + p 1 3)
+    let quad (z : V) := form (fun i j => row i z * row j z)
+    have hint (z : V) (hz : z ∈ intBall G R (G.src e)) :
+        (1322909 / 1000000 : ℝ) / 2 * energy z ≤ quad z := by
+      have h := schur_bound_of_int (profileScale_pos _) hσ (h243_int _ _ _ _ _)
+        (starEntry_rawSum_eq hR hz hua hra) (starEntry_rawSum_eq hR hz hub hrb)
+        (shiftEntry_rawSum_eq hR hz huv hvc hrc) (shiftEntry_rawSum_eq hR hz huv hvd hrd)
+      dsimp only [quad, form, energy, row]
+      linarith only [h]
+    have hext (z : V) (_ : z ∈ extBall G R (G.src e)) : -quad z ≤ 4 / 35 * energy z := by
+      have nn (i : Fin 4) : 0 ≤ row i z := rawSum_nonneg hq0 R (f i) z
+      have hp := mul_nonneg (nn 0) (nn 1)
+      have hq := mul_nonneg (nn 2) (nn 3)
+      have hsum := mul_nonneg (add_nonneg (nn 0) (nn 1)) (add_nonneg (nn 2) (nn 3))
+      dsimp only [quad, form, energy]
       rcases hσ with rfl | rfl
-      · nlinarith [sq_nonneg ((rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) +
-          (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z)),
-          mul_nonneg ha0 hb0, mul_nonneg hc0 hd0,
-          mul_nonneg (add_nonneg ha0 hb0) (add_nonneg hc0 hd0)]
-      · nlinarith [sq_nonneg ((rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) -
-          (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z)),
-          mul_nonneg ha0 hb0, mul_nonneg hc0 hd0,
-          mul_nonneg (add_nonneg ha0 hb0) (add_nonneg hc0 hd0)]
-    have hsum_ext := sum_le_sum hext_pt
-    rw [sum_neg_distrib, ← mul_sum] at hsum_ext
-    conv at hsum_ext => rhs; rw [sum_add_distrib, sum_add_distrib, sum_add_distrib]
-    have hext_of {w : V} {e' : E} (hw : G.toSimpleGraph.edist (G.src e) w ≤ 1)
-        (he' : e' ∈ G.incidenceSet w) :
-        ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R e' z ^ 2 ≤
-          360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
-      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hw he'
-    have hexta := hext_of hu_self h0
-    have hextb := hext_of hu_self h1
-    have hextc := hext_of huv_ed h2
-    have hextd := hext_of huv_ed h3
-    have hna := one_le_norm_rawSum (G := G) hq0 R (f 0)
-    have hnb := one_le_norm_rawSum (G := G) hq0 R (f 1)
-    have hnc := one_le_norm_rawSum (G := G) hq0 R (f 2)
-    have hnd := one_le_norm_rawSum (G := G) hq0 R (f 3)
-    have hRHS_split := sum_intBall_add_extBall (G := G) R (G.src e) (fun z =>
-      (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-        rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-      (3 / 14 : ℝ) * (rawSum G rawRatio R (f 0) z + rawSum G rawRatio R (f 1) z) *
-        (rawSum G rawRatio R (f 2) z + rawSum G rawRatio R (f 3) z) +
-      σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
-        (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z))
-    have hRHS_eq : ∑ z : V, ((rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-          rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-        (3 / 14 : ℝ) * (rawSum G rawRatio R (f 0) z + rawSum G rawRatio R (f 1) z) *
-          (rawSum G rawRatio R (f 2) z + rawSum G rawRatio R (f 3) z) +
-        σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
-          (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z)) =
-        (‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 1)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫ +
-          ‖rawSum G rawRatio R (f 2)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 2), rawEdgeVector G rawRatio R (f 3)⟫) +
-        (3 / 14 : ℝ) * (
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫) +
-        σ * (8 / 35 : ℝ) * (
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫ -
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫ -
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫) := by
-      have hpt_alg (z : V) : (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-            rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-          (3 / 14 : ℝ) * (rawSum G rawRatio R (f 0) z + rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z + rawSum G rawRatio R (f 3) z) +
-          σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
-            (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z) =
-          (rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 1) z +
-            rawSum G rawRatio R (f 2) z * rawSum G rawRatio R (f 3) z) +
-          (3 / 14 : ℝ) * (
-            rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z +
-            rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 3) z +
-            rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z +
-            rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 3) z) +
-          σ * (8 / 35 : ℝ) * (
-            rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z -
-            rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 3) z -
-            rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z +
-            rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 3) z) := by ring
-      simp_rw [hpt_alg]
-      simp only [sum_add_distrib, sum_sub_distrib, ← mul_sum, ← inner_rawEdgeVector_mul_norms]
-      ring
-    have hLHS_split :
-        ∑ z ∈ intBall G R (G.src e), (rawSum G rawRatio R (f 0) z ^ 2 +
-          rawSum G rawRatio R (f 1) z ^ 2 + rawSum G rawRatio R (f 2) z ^ 2 +
-          rawSum G rawRatio R (f 3) z ^ 2) +
-        ∑ z ∈ extBall G R (G.src e), (rawSum G rawRatio R (f 0) z ^ 2 +
-          rawSum G rawRatio R (f 1) z ^ 2 + rawSum G rawRatio R (f 2) z ^ 2 +
-          rawSum G rawRatio R (f 3) z ^ 2) =
-        ‖rawSum G rawRatio R (f 0)‖ ^ 2 + ‖rawSum G rawRatio R (f 1)‖ ^ 2 +
-        ‖rawSum G rawRatio R (f 2)‖ ^ 2 + ‖rawSum G rawRatio R (f 3)‖ ^ 2 := by
-      rw [← sum_intBall_add_extBall R (G.src e)]
-      simp only [sum_add_distrib, ← EuclideanSpace.real_norm_sq_eq]
-    rw [← mul_sum] at hsum_int
-    simp only [sum_add_distrib] at hLHS_split
-    conv at hsum_int => lhs; rw [sum_add_distrib, sum_add_distrib, sum_add_distrib]
-    have hsq_sum : 4 ≤ ‖rawSum G rawRatio R (f 0)‖ ^ 2 + ‖rawSum G rawRatio R (f 1)‖ ^ 2 +
-        ‖rawSum G rawRatio R (f 2)‖ ^ 2 + ‖rawSum G rawRatio R (f 3)‖ ^ 2 := by nlinarith
-    have herr : 360 * (2 * rawRatio ^ 2) ^ (R - 3) ≤ 36 / 10 ^ 8 := by linarith
+      · nlinarith only [hp, hq, hsum,
+          sq_nonneg ((row 0 z - row 1 z) + (row 2 z - row 3 z))]
+      · nlinarith only [hp, hq, hsum,
+          sq_nonneg ((row 0 z - row 1 z) - (row 2 z - row 3 z))]
+    have sum_quad : ∑ z, quad z = form product := by
+      simp only [quad, form, sum_add_distrib, sum_sub_distrib, ← mul_sum, sum_product]
     have hquad : (1322905 / 1000000 : ℝ) / 2 *
-          (‖rawSum G rawRatio R (f 0)‖ ^ 2 + ‖rawSum G rawRatio R (f 1)‖ ^ 2 +
-            ‖rawSum G rawRatio R (f 2)‖ ^ 2 + ‖rawSum G rawRatio R (f 3)‖ ^ 2) ≤
-        (‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 1)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫ +
-          ‖rawSum G rawRatio R (f 2)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 2), rawEdgeVector G rawRatio R (f 3)⟫) +
-        (3 / 14 : ℝ) * (
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫) +
-        σ * (8 / 35 : ℝ) * (
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 2)⟫ -
-          ‖rawSum G rawRatio R (f 0)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 3)⟫ -
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 2)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 2)⟫ +
-          ‖rawSum G rawRatio R (f 1)‖ * ‖rawSum G rawRatio R (f 3)‖ *
-            ⟪rawEdgeVector G rawRatio R (f 1), rawEdgeVector G rawRatio R (f 3)⟫) := by
-      rw [← hRHS_eq, hRHS_split]
-      linarith
-    exact ⟨schurPairIneq_of_quad (sa := ‖rawSum G rawRatio R (f 0)‖)
-        (sb := ‖rawSum G rawRatio R (f 1)‖) (sc := ‖rawSum G rawRatio R (f 2)‖)
-        (sd := ‖rawSum G rawRatio R (f 3)‖)
-        hsab_lo (inner_rawEdgeVector_le_one R _ _) hscd_lo
-        hsac_lo (inner_rawEdgeVector_le_one R _ _) hsbd_lo (inner_rawEdgeVector_le_one R _ _)
-        hsad_lo (inner_rawEdgeVector_le_one R _ _) hsbc_lo (inner_rawEdgeVector_le_one R _ _)
-        hσ hnc hnd hquad,
-      schurPairIneq_of_quad (sa := ‖rawSum G rawRatio R (f 2)‖)
-        (sb := ‖rawSum G rawRatio R (f 3)‖) (sc := ‖rawSum G rawRatio R (f 0)‖)
-        (sd := ‖rawSum G rawRatio R (f 1)‖)
-        hscd_lo (inner_rawEdgeVector_le_one R _ _) hsab_lo
-        hsac_lo (inner_rawEdgeVector_le_one R _ _) hsbd_lo (inner_rawEdgeVector_le_one R _ _)
-        hsbc_lo (inner_rawEdgeVector_le_one R _ _) hsad_lo (inner_rawEdgeVector_le_one R _ _)
-        hσ hna hnb (by linarith)⟩
+        (‖row 0‖ ^ 2 + ‖row 1‖ ^ 2 + ‖row 2‖ ^ 2 + ‖row 3‖ ^ 2) ≤ form product := by
+      rw [← sum_energy, ← sum_quad]
+      have hinside := sum_le_sum hint
+      have houtside := sum_le_sum hext
+      rw [← mul_sum] at hinside
+      rw [sum_neg_distrib, ← mul_sum] at houtside
+      linarith only [hinside, houtside, energy_lo, energy_tail,
+        sum_intBall_add_extBall (G := G) R (G.src e) energy,
+        sum_intBall_add_extBall (G := G) R (G.src e) quad]
+    dsimp only [form, product] at hquad
+    have hi (i j : Fin 4) : gram i j ≤ 1 := inner_rawEdgeVector_le_one R (f i) (f j)
+    exact ⟨schurPairIneq_of_quad hsab_lo (hi 0 1) hscd_lo
+        hsac_lo (hi 0 2) hsbd_lo (hi 1 3) hsad_lo (hi 0 3) hsbc_lo (hi 1 2)
+        hσ (norm_lo 2) (norm_lo 3) hquad,
+      schurPairIneq_of_quad (sa := ‖row 2‖) (sb := ‖row 3‖) hscd_lo (hi 2 3) hsab_lo
+        hsac_lo (hi 0 2) hsbd_lo (hi 1 3) hsbc_lo (hi 1 2) hsad_lo (hi 0 3)
+        hσ (norm_lo 0) (norm_lo 1) (by linarith only [hquad])⟩
   exact ⟨fun i => norm_rawEdgeVector hq0 R (f i),
     hsab_lo, hscd_lo, hsac_lo, hsad_lo, hsbc_lo, hsbd_lo,
     (hschur 1 (Or.inl rfl)).1, (hschur (-1) (Or.inr rfl)).1,

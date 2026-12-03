@@ -8,8 +8,9 @@ module
 -- upstream: candidate (Mathlib, bilinear complexity: the polynomial multiplication tensor)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
+public import Mathlib.Algebra.CharZero.Infinite
 public import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 
 /-!
 # The polynomial multiplication tensors
@@ -27,7 +28,7 @@ Exchanging the two inputs exchanges the lengths (`Tensor.swap12_full`,
 [Pass][Pass2026], equation (9)), and `full 1 1` is the unit tensor.
 
 **Rank** ([Pass][Pass2026], Lemma 2.3, for the full product): `full a b` has rank at most
-`a + b - 1` over a field of characteristic zero, by evaluation at `a + b - 1` integer points and
+`a + b - 1` over an infinite field, by evaluation at `a + b - 1` distinct points and
 Lagrange interpolation (`Tensor.rank_full`). The bound transfers to `mid a b` and to the other
 leg exchanges, since rank is invariant under them.
 
@@ -114,14 +115,14 @@ theorem full_one_one [Zero K] [One K] : (full 1 1 : Tensor K _ _ _) = unit 1 := 
   exact if_congr (by omega) rfl rfl
 
 /-- **Interpolation bound** ([Pass][Pass2026], Lemma 2.3): `Full_{a,b}` has rank at most
-`a + b - 1` over a field of characteristic zero. Evaluate both inputs at the integer points
+`a + b - 1` over an infinite field. Evaluate both inputs at distinct nodes indexed by
 `0, …, a + b - 2`, multiply the values, and recover the coefficients of the product by Lagrange
 interpolation. -/
-theorem rank_full [Field K] [CharZero K] (a b : ℕ) :
+theorem rank_full [Field K] [Infinite K] (a b : ℕ) :
     Rank (a + b - 1) (full a b : Tensor K _ _ _) := by
-  let v : Fin (a + b - 1) → K := fun t => (t.val : K)
+  let v : Fin (a + b - 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
   have hv : Set.InjOn v (univ : Finset (Fin (a + b - 1))) :=
-    Set.injOn_of_injective (Nat.cast_injective.comp Fin.val_injective)
+    v.injective.injOn
   refine ⟨Matrix.of fun t i => if i.val < a then v t ^ i.val else 0,
     Matrix.of fun t j => if j.val < b then v t ^ j.val else 0,
     Matrix.of fun k t => (Lagrange.basis univ v t).coeff k.val, ?_⟩
@@ -131,24 +132,17 @@ theorem rank_full [Field K] [CharZero K] (a b : ℕ) :
   by_cases hi : i.val < a
   · by_cases hj : j.val < b
     · simp only [hi, hj, ↓reduceIte, true_and]
-      have hdeg : ((X : K[X]) ^ (i.val + j.val)).degree <
-          (#(univ : Finset (Fin (a + b - 1))) : WithBot ℕ) := by
-        rw [Polynomial.degree_X_pow, Finset.card_univ, Fintype.card_fin]
-        exact_mod_cast (by omega : i.val + j.val < a + b - 1)
-      calc ∑ t, v t ^ i.val * v t ^ j.val * (Lagrange.basis univ v t).coeff k.val
-          = (∑ t, C (((X : K[X]) ^ (i.val + j.val)).eval (v t)) *
-              Lagrange.basis univ v t).coeff k.val := by
-            simp only [Polynomial.eval_pow, Polynomial.eval_X]
-            simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, pow_add]
-        _ = ((X : K[X]) ^ (i.val + j.val)).coeff k.val := by
-            rw [← Lagrange.interpolate_apply, ← Lagrange.eq_interpolate hv hdeg]
-        _ = _ := by
-            rw [Polynomial.coeff_X_pow]
-            exact if_congr eq_comm rfl rfl
+      have hdeg : ((X : K[X]) ^ (i.val + j.val)).natDegree <
+          #(univ : Finset (Fin (a + b - 1))) := by
+        rw [Polynomial.natDegree_X_pow, Finset.card_univ, Fintype.card_fin]
+        lia
+      have hcoeff := Lagrange.coeff_eq_sum_coeff_basis_smul_eval hv hdeg k.val
+      rw [Polynomial.coeff_X_pow] at hcoeff
+      simpa [pow_add, smul_eq_mul, mul_comm, mul_left_comm, mul_assoc, eq_comm] using hcoeff.symm
     · simp [hj]
   · simp [hi]
 
-theorem rank_mid [Field K] [CharZero K] (a b : ℕ) :
+theorem rank_mid [Field K] [Infinite K] (a b : ℕ) :
     Rank (a + b - 1) (mid a b : Tensor K _ _ _) :=
   (rank_full a b).swap23
 

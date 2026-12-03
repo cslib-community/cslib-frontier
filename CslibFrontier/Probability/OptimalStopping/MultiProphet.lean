@@ -486,30 +486,34 @@ theorem magicianOpenProb_last (k : ℕ) (γ : ℝ) (p : Fin (k + 1) → ℝ) :
     magicianOpenProb k γ p (Fin.last k) = 0 := by
   simp [magicianOpenProb]
 
+open Fin.NatCast in
+/-- Mass at state `s` after one step comes from staying at `s` or advancing from its predecessor. -/
+private theorem magicianStep_eq_stay_add_advance {k : ℕ} (γ x : ℝ) (p : Fin (k + 1) → ℝ)
+    (s : Fin (k + 1)) :
+    let u : Fin (k + 1) := (s.val - 1 : ℕ)
+    magicianStep k γ x p s = p s * (1 - magicianOpenProb k γ p s * x) +
+      if 0 < s.val then p u * (magicianOpenProb k γ p u * x) else 0 := by
+  dsimp only
+  have hflow (t : Fin (k + 1)) : p t * (magicianOpenProb k γ p t * x) =
+      if t.val < k then
+        x * (min (magicianCdf p (t.val + 1)) γ - min (magicianCdf p t.val) γ)
+      else 0 := by
+    split_ifs with ht
+    · rw [← mul_magicianOpenProb γ p ht]; ring
+    · simp [magicianOpenProb, ht]
+  simp only [magicianStep, mul_sub, mul_one, hflow,
+    Fin.val_cast_of_lt (by omega : s.val - 1 < k + 1)]
+
 private theorem magicianStep_nonneg {k : ℕ} {γ x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
     {p : Fin (k + 1) → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin (k + 1)) :
     0 ≤ magicianStep k γ x p s := by
-  unfold magicianStep
-  dsimp only
-  have hflow_le :
-      (if s.val < k then x * (min (magicianCdf p (s.val + 1)) γ - min (magicianCdf p s.val) γ)
-        else 0) ≤ p s := by
-    split_ifs with hs
-    · have hle : magicianCdf p s.val ≤ magicianCdf p (s.val + 1) :=
-        magicianCdf_mono hp (Nat.le_succ _)
-      calc x * (min (magicianCdf p (s.val + 1)) γ - min (magicianCdf p s.val) γ)
-          ≤ 1 * (min (magicianCdf p (s.val + 1)) γ - min (magicianCdf p s.val) γ) := by
-            gcongr; exact min_sub_min_nonneg hle
-        _ = min (magicianCdf p (s.val + 1)) γ - min (magicianCdf p s.val) γ := one_mul _
-        _ ≤ p s := by rw [← magicianCdf_diff p s]; exact min_sub_min_le hle
-    · exact hp s
-  have hprev : 0 ≤ if 0 < s.val then
-      (if s.val - 1 < k then
-        x * (min (magicianCdf p (s.val - 1 + 1)) γ - min (magicianCdf p (s.val - 1)) γ) else 0)
-      else 0 := by
-    split_ifs <;> [exact mul_nonneg hx0 (min_sub_min_nonneg (magicianCdf_mono hp (Nat.le_succ _)));
-      exact le_rfl; exact le_rfl]
-  linarith
+  rw [magicianStep_eq_stay_add_advance]
+  have hq := magicianOpenProb_mem_Icc γ hp
+  refine add_nonneg (mul_nonneg (hp s) (sub_nonneg.mpr ?_)) ?_
+  · exact (mul_le_of_le_one_left hx0 (hq s).2).trans hx1
+  · split_ifs
+    · exact mul_nonneg (hp _) (mul_nonneg (hq _).1 hx0)
+    · exact le_rfl
 
 private theorem sum_magicianStep {k : ℕ} (γ x : ℝ) (p : Fin (k + 1) → ℝ) :
     ∑ s : Fin (k + 1), magicianStep k γ x p s = ∑ s : Fin (k + 1), p s := by
@@ -1283,7 +1287,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
   -- The magician with per-state coins.
   set γ : ℝ := magicianGamma k
   let p : ℕ → Fin (k + 1) → ℝ := magicianDist k γ x
-  have hp_valid (m : ℕ) := magicianDist_valid k γ hx0 hx1 m
+  have hp_valid (m : ℕ) : (∀ s, 0 ≤ p m s) ∧ ∑ s, p m s = 1 :=
+    magicianDist_valid k γ hx0 hx1 m
   have hq (m : ℕ) (s : Fin (k + 1)) := magicianOpenProb_mem_Icc γ (hp_valid m).1 s
   let cfg : ItemConfig n k := ⟨acc, tieCoin, fun i s => coin ⟨_, hq i.val s⟩⟩
   -- Item `i` in magician state `s` is accepted with the state's opening probability times the
@@ -1324,59 +1329,31 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
       obtain ⟨i₀, rfl⟩ : ∃ i₀ : Fin n, i₀.val = m := ⟨⟨m, hm⟩, rfl⟩
       set u : Fin (k + 1) := ((s.val - 1 : ℕ) : Fin (k + 1))
       have hu : u.val = s.val - 1 := Fin.val_cast_of_lt (by omega)
-      have hstep (w : Fin n → ℝ≥0) (b : Fin n → Bool) (c : Fin n → Fin (k + 1) → Bool) :
-          (if (detKRunAux k (magicianPolicy cfg b c) w (i₀.val + 1) hm).card = s.val then
-            (1 : ℝ≥0∞) else 0) =
-          (if (detKRunAux k (magicianPolicy cfg b c) w i₀.val i₀.isLt.le).card = s.val then 1
-            else 0) *
-            (if s.val < k ∧ c i₀ s = true ∧ cfg.acc i₀ (w i₀, b i₀) = true then 0 else 1) +
-          (if (detKRunAux k (magicianPolicy cfg b c) w i₀.val i₀.isLt.le).card = u.val then 1
-            else 0) *
-            (if 0 < s.val then
-              if u.val < k ∧ c i₀ u = true ∧ cfg.acc i₀ (w i₀, b i₀) = true then 1 else 0
-            else 0) := by
-        rw [card_detKRunAux_succ, hu]
+      conv_lhs =>
+        arg 3
+        ext w b c
+        rw [card_detKRunAux_succ]
         exact ite_card_step s (c i₀) (cfg.acc i₀ (w i₀, b i₀))
-      simp_rw [hstep]
+      simp_rw [← hu, Fin.cast_val_eq_self]
       rw [jointExp_add, jointExp_prefixCard_mul μ cfg i₀ s.val
           (fun v b ci => if s.val < k ∧ ci s = true ∧ cfg.acc i₀ (v, b) = true then 0 else 1),
         jointExp_prefixCard_mul μ cfg i₀ u.val (fun v b ci => if 0 < s.val then
           if u.val < k ∧ ci u = true ∧ cfg.acc i₀ (v, b) = true then 1 else 0 else 0),
         ih, ih, itemExp_ite_compl, hprob]
-      have hflow (t : Fin (k + 1)) : p i₀ t * (magicianOpenProb k γ (p i₀) t * x i₀) =
-          if t.val < k then
-            x i₀ * (min (magicianCdf (p i₀) (t.val + 1)) γ - min (magicianCdf (p i₀) t.val) γ)
-          else 0 := by
-        split_ifs with ht
-        · rw [← mul_magicianOpenProb γ (p i₀) ht]; ring
-        · simp [magicianOpenProb, ht]
       have hqx (t : Fin (k + 1)) : 0 ≤ magicianOpenProb k γ (p i₀) t * x i₀ :=
         mul_nonneg (hq _ t).1 (hx0 i₀)
-      have hqx1 : magicianOpenProb k γ (p i₀) s * x i₀ ≤ 1 := by
-        nlinarith [hq i₀ s, hx0 i₀, hx1 i₀]
-      have hT1 : 1 - ENNReal.ofReal (magicianOpenProb k γ (p i₀) s * x i₀) =
-          ENNReal.ofReal (1 - magicianOpenProb k γ (p i₀) s * x i₀) := by
-        rw [ENNReal.ofReal_sub _ (hqx s), ENNReal.ofReal_one]
-      rw [hT1, ← ENNReal.ofReal_mul ((hp_valid _).1 s)]
+      have hstay : 0 ≤ 1 - magicianOpenProb k γ (p i₀) s * x i₀ :=
+        sub_nonneg.mpr ((mul_le_of_le_one_left (hx0 i₀) (hq _ s).2).trans (hx1 i₀))
       have hp_succ : p (i₀.val + 1) s = magicianStep k γ (x i₀) (p i₀) s := by
         simp [p, magicianDist, i₀.isLt]
+      rw [hp_succ, magicianStep_eq_stay_add_advance]
       by_cases hpos : 0 < s.val
       · simp only [hpos, ite_true, hprob]
-        rw [← ENNReal.ofReal_mul ((hp_valid _).1 u), ← ENNReal.ofReal_add
-          (mul_nonneg ((hp_valid _).1 s) (by linarith)) (mul_nonneg ((hp_valid _).1 u) (hqx u)),
-          hp_succ, magicianStep]
-        have h1 := hflow s
-        have h2 := hflow u
-        rw [hu] at h2
-        simp only [hpos, ite_true] at h1 h2 ⊢
-        congr 1
-        split_ifs at h1 h2 ⊢ <;> first | omega | linarith
-      · simp only [hpos, ite_false, itemExp_const, mul_zero, add_zero]
-        rw [hp_succ, magicianStep]
-        have h1 := hflow s
-        simp only [hpos, ite_false, add_zero]
-        congr 1
-        split_ifs at h1 ⊢ <;> linarith
+        rw [ENNReal.ofReal_add (mul_nonneg ((hp_valid _).1 s) hstay)
+            (mul_nonneg ((hp_valid _).1 u) (hqx u)), ENNReal.ofReal_mul ((hp_valid _).1 u),
+          ENNReal.ofReal_mul ((hp_valid _).1 s), ENNReal.ofReal_sub _ (hqx s), ENNReal.ofReal_one]
+      · simp [hpos, itemExp_const, ENNReal.ofReal_mul ((hp_valid _).1 s),
+          ENNReal.ofReal_sub _ (hqx s)]
   -- Expected weight of the randomized magician on item `i`.
   have hitem_eq (i : Fin n) :
       jointExp μ cfg (fun w b c =>

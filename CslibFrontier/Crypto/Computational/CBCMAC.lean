@@ -113,7 +113,7 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
 * `cbcMacStep`, `cbcMacQueries`, `cbcMacQuery`, `cbcMacToPrfDistinguisher`, `lengthPrependedQuery`,
   `lengthPrependedToPrfDistinguisher`: certified word-oracle PRF reductions.
 * `macSigningPairOracleOn`, `macSigningOracleOn`, `macSufCmaGameOn`, `macEufCmaGameOn`,
-  `MACSUFCMAOn`, `MACEUFCMAOn`, `macToPrfOnDistinguisher`,
+  `MACSUFCMAOn`, `MACEUFCMAOn`,
   `lengthPrependedMacToPrfDistinguisher`, `cbcExtensionForger`, `cbcFixedBlockMAC`,
   `cbcFixedBlockMacToPrfDistinguisher`, `lengthPrependedBlockMAC`: domain-restricted and
   `MACScheme` adaptive chosen-message security games, certified reductions, and extension forger.
@@ -136,7 +136,7 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   bound, and variable-length / fixed-block PRF security for length-prepended CBC-MAC
   ([BonehShoup2023], Theorems 6.3 and 6.8, pp. 226–229 and 235–236).
 * `eval_macSufCmaGameOn_eq_macEufCmaGameOn`, `macSufCmaOn_iff_macEufCmaOn`,
-  `isOraclePPT_macToPrfOnDistinguisher`, `succProbability_macSufCmaGameOn_le`,
+  `succProbability_macSufCmaGameOn_le`,
   `PseudorandomFunctionOn.macSufCmaOn`, `isOraclePPT_lengthPrependedMacToPrfDistinguisher`,
   `succProbability_macSufCmaGameOn_lengthPrependedCbcMac_le`,
   `PseudorandomFunction.macSufCmaOn_lengthPrependedCbcMac`: certified forger-to-PRF reductions,
@@ -1589,67 +1589,6 @@ theorem macSufCmaOn_iff_macEufCmaOn (valid : ℕ → List Bool → Bool)
     refine (hsec adversary hadversary).congr fun n => ?_ <;> dsimp only
   · rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
   · rw [← eval_macSufCmaGameOn_eq_macEufCmaGameOn]
-
-/-- Certified reduction turning an adaptive MAC forger on `valid` into a domain-restricted PRF
-distinguisher ([BonehShoup2023], Section 6.3, Theorem 6.2, printed p. 224). -/
-def macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Forger) :
-    OracleDistinguisher :=
-  fun n _ => do
-    let out ← (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandlerOn valid n))
-      (adversary n [])).run []
-    let ((msg, tag), queried) := out
-    if valid n msg && !queried.contains msg then
-      (· == tag) <$> (List.take n <$> ProbOracleComp.query ((), msg))
-    else
-      pure false
-
-/-- `macToPrfOnDistinguisher valid adversary` is uniform strict oracle PPT whenever `valid` is
-computable in polynomial time on `(1ⁿ, msg)` and `adversary` is uniform strict oracle PPT. -/
-theorem isOraclePPT_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
-    (hvalid : ComputableInPolyTime (fun (n, msg) => valid n msg)
-      (encProd encUnary encBits) encBool)
-    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsOraclePPT encBool (macToPrfOnDistinguisher valid adversary) := by
-  have hrun := isOraclePPTOn_run_macLogHandlerOn hvalid hadversary
-  ppt [macToPrfOnDistinguisher]
-
-private theorem isQueryBounded_run_macLogHandlerOn {α : Type} (valid : ℕ → List Bool → Bool)
-    (n : ℕ) {prog : WordOracleComp Unit α} {q : ℕ}
-    (hq : prog.IsQueryBounded q) (queried : List (List Bool)) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandlerOn valid n))
-      prog).run queried).IsQueryBounded q := by
-  refine OracleComp.IsCostBounded.run_interpret (fun op s => ?_) hq queried
-  cases op with
-  | inl k =>
-    simp only [OracleComp.sumHandler, StateT.run_lift]
-    simpa using (ProbOracleComp.isCostBounded_sample (fun _ => 1) (ProbComp.unifFin k)).bind
-      fun a => OracleComp.IsCostBounded.pure (a, s) 0
-  | inr req =>
-    dsimp only [OracleComp.sumHandler, macLogHandlerOn, StateT.run, Sum.elim_inr]
-    split_ifs
-    · simp only [OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.isCostBounded_query _ _
-    · exact OracleComp.IsCostBounded.pure ([], s) 1
-
-/-- A forger making at most `Q` signing queries yields a PRF distinguisher making at most `Q + 1`
-queries (`Q` signing queries plus one verification query). -/
-theorem isQueryBounded_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Forger)
-    {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
-    (macToPrfOnDistinguisher valid adversary n []).IsQueryBounded (Q + 1) := by
-  unfold macToPrfOnDistinguisher
-  refine (isQueryBounded_run_macLogHandlerOn valid n hQ []).bind fun out => ?_
-  rcases out with ⟨⟨msg, tag⟩, queried⟩
-  dsimp only
-  split_ifs
-  · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.isCostBounded_query _ _
-  · exact OracleComp.IsCostBounded.pure false 1
 
 private noncomputable def prfRealLogHandlerOn (valid : ℕ → List Bool → Bool)
     (tagFamily : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)

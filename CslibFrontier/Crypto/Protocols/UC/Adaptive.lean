@@ -61,6 +61,8 @@ in `Execution`, `Emulation`, `DummyAdversary`, and `Composition` are unchanged.
 * `Cslib.Crypto.Protocols.UC.Environment.PolyBounded.toAdaptive`,
   `AdaptiveEmulatesWithin.{mono, refl, trans, emulates}`, `AdaptiveEmulates.{refl, trans}`.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.toStatic_toAdaptive`: functionality round-trip.
+* `Cslib.Crypto.Protocols.UC.adaptiveRouter_empty_step_map`: single-step map law for
+  `adaptiveRouter` from an uncorrupted state (`corrupted = ∅`).
 * `Cslib.Crypto.Protocols.UC.runFrom_adaptiveExecMachine_intertwine`,
   `adaptiveExec_static_eq_adaptive_of_noCorrupt`,
   `adaptiveExec_static_ofStatic`, `adaptiveExec_adaptive_ofStatic`: network congruence and static
@@ -320,6 +322,40 @@ sampling inside `F.init κ C` cannot be reconstructed after `init` and remains o
   view κ i s := reveal κ s i
   onCorrupt := onCorrupt
   memory := .erasing
+
+/-- One step of `adaptiveRouter .adaptive P κ ∅` when the router handler runs `step` and maps each
+outcome `a` to `(wrap a).1` with updated inner state `(wrap a).2` via `recordSnapshot`. -/
+theorem adaptiveRouter_empty_step_map {n : ℕ} {In Out NetQ NetR View α β : Type}
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ)
+    (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ)
+    (k : adaptiveProtocolSpec n In Out NetQ NetR View q →
+      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View) β)
+    (s : (P.machine κ).State) (tr : Fin n → List View)
+    (step : ProbOracleComp OracleSpec.empty α)
+    (wrap : α → adaptiveProtocolSpec n In Out NetQ NetR View q × (P.machine κ).State)
+    (hhandle : ((adaptiveRouter .adaptive P κ ∅).handle q).run (AdaptiveRouterState.mk s ∅ tr) =
+      step >>= fun a => pure ((wrap a).1,
+        AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2]))) :
+    let R := adaptiveRouter .adaptive P κ ∅
+    (Machine.closeEval
+        (R.runFrom (ProbOracleComp.query q >>= k) (AdaptiveRouterState.mk s ∅ tr))).map Prod.fst =
+      (Machine.closeEval step).bind fun a =>
+        (Machine.closeEval (R.runFrom (k (wrap a).1)
+          (AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])))).map
+          Prod.fst := by
+  intro R
+  refine (congrArg (PMF.map Prod.fst)
+    ((congrArg Machine.closeEval ((Machine.runFrom_bind R (ProbOracleComp.query q) k _).trans
+      (congrArg (· >>= _) (Machine.runFrom_query R q _)))).trans
+      (Machine.closeEval_bind _ _))).trans ?_
+  have hb : Machine.closeEval ((R.handle q).run (AdaptiveRouterState.mk s ∅ tr)) =
+      (Machine.closeEval step).bind fun a => PMF.pure ((wrap a).1,
+        AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])) :=
+    (congrArg Machine.closeEval hhandle).trans ((Machine.closeEval_bind _ _).trans
+      (congrArg (PMF.bind _) (funext fun _ => Machine.closeEval_pure _)))
+  exact (PMF.map_bind _ _ _).trans ((congrArg (fun μ => PMF.bind μ _) hb).trans
+    ((PMF.bind_bind _ _ _).trans
+      (congrArg (PMF.bind _) (funext fun _ => PMF.pure_bind _ _))))
 
 end Router
 
