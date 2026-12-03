@@ -96,6 +96,11 @@ namespace Cslib.Circuits.Frontier.Gaussian
 def closedBall {V : Type*} (H : SimpleGraph V) (v : V) (r : ℕ) : Set V :=
   {z | H.edist v z ≤ r}
 
+/-- Enlarging the radius preserves every vertex of the closed ball. -/
+theorem closedBall_mono {V : Type*} {H : SimpleGraph V} {v : V} {r s : ℕ} (h : r ≤ s) :
+    closedBall H v r ⊆ closedBall H v s :=
+  fun _ (hz : H.edist v _ ≤ r) => hz.trans (show (r : ℕ∞) ≤ s by exact_mod_cast h)
+
 /-- The number of closed balls of radius `R + 1` that may meet a given one, around the vertices
 or around the sources of the edges of a multigraph of maximum degree `d`. -/
 def vertexOverlap (d R : ℕ) : ℕ :=
@@ -145,17 +150,33 @@ theorem closedBall_tgt_subset (e : E) (r : ℕ) :
 variable [Finite E] {d : ℕ}
 
 open Classical in
+omit [Fintype V] in
+/-- When at most `d` indices have any given center, at most `vertexOverlap d R` indexed balls
+of radius `R + 1` meet the ball around `v` in a multigraph of maximum degree `d`. -/
+theorem card_not_disjoint_closedBall_le_of_fiber [Finite V] {ι : Type*} [Fintype ι]
+    (hdeg : G.MaxDegreeLE d) (center : ι → V)
+    (hmult : ∀ w, (center ⁻¹' {w}).ncard ≤ d) (R : ℕ) (v : V) :
+    (Finset.univ.filter fun i => ¬Disjoint (closedBall G.toSimpleGraph v (R + 1))
+      (closedBall G.toSimpleGraph (center i) (R + 1))).card ≤ vertexOverlap d R := by
+  have := Fintype.ofFinite V
+  refine (Finset.card_le_mul_card_image_of_maps_to (f := center)
+    (t := Finset.univ.filter fun w => G.toSimpleGraph.edist v w ≤ ((2 * (R + 1) : ℕ) : ℕ∞))
+    (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      edist_le_of_not_disjoint (Finset.mem_filter.mp hi).2⟩) d fun w _ => ?_).trans ?_
+  · rw [← ncard_coe_finset]
+    refine (ncard_le_ncard (t := center ⁻¹' {w}) ?_).trans (hmult w)
+    exact fun i hi => (Finset.mem_filter.mp hi).2
+  · rw [vertexOverlap, show 2 * R + 2 = 2 * (R + 1) by ring]
+    exact Nat.mul_le_mul_left d
+      (SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le v (2 * (R + 1)))
+
+open Classical in
 /-- In a multigraph of maximum degree `d ≥ 1`, a closed ball of radius `R + 1` meets at most
 `vertexOverlap d R` of the closed balls of radius `R + 1` around the vertices. -/
 theorem card_not_disjoint_closedBall_le (hdeg : G.MaxDegreeLE d) (hd : 1 ≤ d) (R : ℕ) (v : V) :
     (Finset.univ.filter fun w => ¬Disjoint (closedBall G.toSimpleGraph v (R + 1))
-      (closedBall G.toSimpleGraph w (R + 1))).card ≤ vertexOverlap d R := by
-  refine (Finset.card_le_card fun w hw => ?_).trans
-    ((SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le v (2 * (R + 1))).trans ?_)
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ w,
-      edist_le_of_not_disjoint (Finset.mem_filter.mp hw).2⟩
-  · rw [vertexOverlap, show 2 * (R + 1) = 2 * R + 2 by ring]
-    exact Nat.le_mul_of_pos_left _ hd
+      (closedBall G.toSimpleGraph w (R + 1))).card ≤ vertexOverlap d R :=
+  card_not_disjoint_closedBall_le_of_fiber hdeg id (fun _ => by simpa using hd) R v
 
 open Classical in
 omit [Fintype V] in
@@ -166,17 +187,8 @@ theorem card_not_disjoint_closedBall_src_le [Finite V] [Fintype E] (hdeg : G.Max
     (R : ℕ) (e : E) :
     (Finset.univ.filter fun l => ¬Disjoint (closedBall G.toSimpleGraph (G.src e) (R + 1))
       (closedBall G.toSimpleGraph (G.src l) (R + 1))).card ≤ vertexOverlap d R := by
-  have := Fintype.ofFinite V
-  refine (Finset.card_le_mul_card_image_of_maps_to (f := G.src)
-    (t := Finset.univ.filter fun w =>
-      G.toSimpleGraph.edist (G.src e) w ≤ ((2 * (R + 1) : ℕ) : ℕ∞))
-    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      edist_le_of_not_disjoint (Finset.mem_filter.mp hl).2⟩) d fun w _ => ?_).trans ?_
-  · rw [← ncard_coe_finset]
-    exact (ncard_le_ncard fun l hl => Or.inl (Finset.mem_filter.mp hl).2).trans (hdeg w)
-  · rw [vertexOverlap, show 2 * R + 2 = 2 * (R + 1) by ring]
-    exact Nat.mul_le_mul_left d
-      (SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le (G.src e) (2 * (R + 1)))
+  refine card_not_disjoint_closedBall_le_of_fiber hdeg G.src (fun w => ?_) R (G.src e)
+  exact (ncard_le_ncard fun l hl => Or.inl hl).trans (hdeg w)
 
 end Locality
 
@@ -218,6 +230,14 @@ theorem ncard_lt_of_notMem_deviation {A : κ → Set (V → ℝ)} {c : ℝ} {ω 
     (h : ω ∉ deviation A c) :
     ({k | ω ∈ A k}.ncard : ℝ) < ∑ k, (Measure.pi fun _ : V => gaussianReal 0 1).real (A k) + c :=
   ncard_lt_of_not_le_abs h
+
+/-- Outside the deviation event, the number of events that occur is above its mean minus `c`. -/
+theorem lt_ncard_of_notMem_deviation {A : κ → Set (V → ℝ)} {c : ℝ} {ω : V → ℝ}
+    (h : ω ∉ deviation A c) :
+    ∑ k, (Measure.pi fun _ : V => gaussianReal 0 1).real (A k) - c < ({k | ω ∈ A k}.ncard : ℝ) := by
+  rw [ncard_eq_sum_indicator]
+  change ¬c ≤ |∑ k, (A k).indicator 1 ω - _| at h
+  linarith only [neg_lt_of_abs_lt (not_le.mp h)]
 
 open Classical in
 /-- **Concentration of local events.** Under the product of standard Gaussians, if each event

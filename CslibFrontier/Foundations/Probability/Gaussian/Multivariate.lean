@@ -126,6 +126,16 @@ theorem measurePreserving_toLp_pi_gaussianReal (ι : Type*) [Fintype ι] :
       (stdGaussian (EuclideanSpace ℝ ι)) :=
   ⟨by fun_prop, map_pi_eq_stdGaussian⟩
 
+/-- Projection of independent standard Gaussian coordinates along a unit vector preserves the
+standard Gaussian law. -/
+theorem measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one {ι : Type*} [Fintype ι]
+    {u : EuclideanSpace ℝ ι} (hu : ‖u‖ = 1) :
+    MeasurePreserving (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫)
+      (Measure.pi fun _ : ι => gaussianReal 0 1) (gaussianReal 0 1) := by
+  have hnn : ‖u‖₊ ^ 2 = 1 := Subtype.ext (by simp [hu])
+  exact MeasurePreserving.comp ⟨by fun_prop, by rw [stdGaussian_map_inner, hnn]⟩
+    (measurePreserving_toLp_pi_gaussianReal ι)
+
 /-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is a centered
 Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclidean norm of `a` (the plain
 `‖a‖` on `ι → ℝ` is the sup norm). -/
