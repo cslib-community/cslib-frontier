@@ -72,9 +72,8 @@ generation are left out of scope.
   rerandomization invariance, and homomorphic distribution equality.
 
 Supporting interface lemmas `Cslib.Crypto.NaccacheStern.enc_mul_enc`,
-`Cslib.Crypto.NaccacheStern.enc_pow`,
-`Cslib.Crypto.NaccacheStern.ValidKey.orderOf_gen_pow_cofactor`, and
-`Cslib.Crypto.NaccacheStern.pow_totientVal_div_eq_one_of_dvd_both` are also provided.
+`Cslib.Crypto.NaccacheStern.enc_pow` and
+`Cslib.Crypto.NaccacheStern.ValidKey.orderOf_gen_pow_cofactor` are also provided.
 -/
 
 public section
@@ -468,21 +467,15 @@ theorem enc_same_coset_iff {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))
               (r₂ ^ σ * (r₂ ^ σ)⁻¹) * (g ^ (m₁ / σ)) ^ σ * r₁ ^ σ by ac_rfl,
           mul_inv_cancel, mul_inv_cancel, mul_one, mul_one]
 
-/-- **Cofactor obstruction**: if `d` divides both `p - 1` and `q - 1` for distinct primes
-`p ≠ q`, then every unit `g : (ZMod (p * q))ˣ` satisfies `g ^ (φ / d) = 1`. -/
-theorem pow_totientVal_div_eq_one_of_dvd_both {p q d : ℕ} (hp : p.Prime) (hq : q.Prime)
-    (hpq : p ≠ q) (hdp : d ∣ p - 1) (hdq : d ∣ q - 1) (g : (ZMod (p * q))ˣ) :
-    g ^ (totientVal p q / d) = 1 :=
-  ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨(q - 1) / d, Nat.mul_div_assoc _ hdq⟩
-    ⟨(p - 1) / d, by rw [← Nat.div_mul_right_comm hdp, mul_comm]⟩ g
-
-/-- No `ValidKey` can exist when any factor `s i` divides both `p - 1` and `q - 1`. -/
+/-- **Cofactor obstruction**: no `ValidKey` can exist when any factor `s i` divides both `p - 1`
+and `q - 1`, because then every unit `g` satisfies `g ^ (φ / s i) = 1`
+(`ZMod.units_pow_div_eq_one_of_dvd_sub_one`). -/
 theorem not_validKey_of_dvd_both {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (i : Fin k) (hdp : s i ∣ p - 1) (hdq : s i ∣ q - 1) :
     ¬ ValidKey p q k s g := by
   intro hkey
   exact hkey.gen_nontrivial i
-    (pow_totientVal_div_eq_one_of_dvd_both hkey.p_prime hkey.q_prime hkey.p_ne_q hdp hdq g)
+    (ZMod.units_pow_div_eq_one_of_dvd_sub_one hkey.p_prime hkey.q_prime hkey.p_ne_q hdp hdq g)
 
 /-! ### Exact `PMF` rerandomization and coset uniformity -/
 

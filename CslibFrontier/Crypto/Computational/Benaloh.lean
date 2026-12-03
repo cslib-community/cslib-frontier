@@ -60,11 +60,13 @@ and a public base `y ∈ (ZMod n)ˣ` with `y ^ (φ / f) ≠ 1` for every prime `
 5. **Special case `r = 2` (`isRthResidue_two_iff`, `BenalohParams.odd_r`):**
    `IsRthResidue n 2` coincides with `IsSquare`, while `BenalohParams` forces `Odd r` because
    `2 ∣ q - 1` for every odd prime `q`.
-6. **Generic failure lemmas (`pow_totient_div_eq_one_of_dvd_q_sub_one`,
-   `decryptRaw_eq_some_zero_of_isRthResidue`, `isRthResidue_pow_totient_div_of_dvd_quot`):**
-   if `r ∣ q - 1`, every unit satisfies `z ^ (φ / r) = 1`; if `y` is an `r`-th residue, `decryptRaw`
+6. **Generic failure lemmas (`decryptRaw_eq_some_zero_of_isRthResidue`,
+   `isRthResidue_pow_totient_div_of_dvd_quot`):** if `y` is an `r`-th residue, `decryptRaw`
    collapses every plaintext to `some 0`; and if `r ∣ (p - 1) / r`, then `y ^ (φ / r)` itself falls
-   into `R_r`, breaking the `⟨decBase⟩ ∩ R_r = {1}` splitting.
+   into `R_r`, breaking the `⟨decBase⟩ ∩ R_r = {1}` splitting. If `r ∣ q - 1` as well as
+   `r ∣ p - 1`, every unit satisfies `z ^ (φ / r) = 1`; that is
+   `ZMod.units_pow_div_eq_one_of_dvd_sub_one`, in
+   `CslibFrontier/Foundations/Data/ZMod/CRTUnits.lean`.
 
 ## Main definitions
 
@@ -112,8 +114,7 @@ and a public base `y ∈ (ZMod n)ˣ` with `y ^ (φ / f) ≠ 1` for every prime `
   `Cslib.Crypto.Benaloh.BenalohParams.abs_encryptDist_sub_le_rthResiduosity`: exact `PMF`
   uniformity on `R_r` and its cosets, distribution-level homomorphism and re-randomization, and
   fixed-modulus triangle-inequality bridge to `r`-th residuosity.
-* `Cslib.Crypto.Benaloh.pow_totient_div_eq_one_of_dvd_q_sub_one`,
-  `Cslib.Crypto.Benaloh.decryptRaw_eq_some_zero_of_isRthResidue`,
+* `Cslib.Crypto.Benaloh.decryptRaw_eq_some_zero_of_isRthResidue`,
   `Cslib.Crypto.Benaloh.isRthResidue_pow_totient_div_of_dvd_quot`: generic parameter violation
   consequences.
 
@@ -204,15 +205,6 @@ theorem mem_rthResidueFinset_iff (n r : ℕ) [NeZero n] (x : (ZMod n)ˣ) :
 theorem rthResidueFinset_nonempty (n r : ℕ) [NeZero n] :
     (rthResidueFinset n r).Nonempty :=
   ⟨1, (mem_rthResidueFinset_iff n r 1).mpr (isRthResidue_one n r)⟩
-
-/-- If distinct primes `p ≠ q` both satisfy `r ∣ p - 1` and `r ∣ q - 1`, then every unit
-`z : (ZMod (p * q))ˣ` satisfies `z ^ ((p - 1) * (q - 1) / r) = 1`. -/
-theorem pow_totient_div_eq_one_of_dvd_q_sub_one {p q r : ℕ}
-    (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
-    (hrp : r ∣ p - 1) (hrq : r ∣ q - 1) (z : (ZMod (p * q))ˣ) :
-    z ^ ((p - 1) * (q - 1) / r) = 1 :=
-  ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨(q - 1) / r, Nat.mul_div_assoc _ hrq⟩
-    ⟨(p - 1) / r, by rw [← Nat.div_mul_right_comm hrp, mul_comm]⟩ z
 
 /-- If `r ∣ p - 1` and `r ∣ (p - 1) / r` (violating `Nat.Coprime r ((p - 1) / r)`), then
 `y ^ ((p - 1) * (q - 1) / r)` is itself an `r`-th residue modulo `p * q` for every unit `y`. -/
