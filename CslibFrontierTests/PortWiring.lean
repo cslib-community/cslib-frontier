@@ -35,7 +35,8 @@ Values are in ohms, siemens, volts and amperes.
   the generated certificate (`hn_checkPaired_false`).
 * **The direct check** (`hnScaled_checkPaired`): `N_I` in parallel with a copy with every
   conductance and the transconductance doubled. The check accepts the generated multipliers, so
-  the port currents stay paired, and `Y = Y_I + Y_2I` (`hnScaled_admittance`).
+  the port currents stay paired, and any admittance matrix of the connection is `Y_I + Y_2I`
+  (`hnScaled_admittance`), found without solving the connection.
 -/
 
 set_option linter.privateModule false
@@ -82,11 +83,11 @@ theorem cascade2_eq_cascade :
     cascade2.DCPortBehavior cascade2Ports 0 =
       cascade (stage.DCPortBehavior stagePorts 0) (stage.DCPortBehavior stagePorts 0) := by
   have := Decomposition.dcPortBehavior_eq_cascade (N := cascadeN) (D := cascadeDec)
-    cascadeDec_check (by decide +kernel) (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩)
+    cascadeDec_check (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩)
     (by decide) (by decide) (ports := fun _ => stagePorts) (by decide +kernel)
-    (by decide +kernel) (x₁ := 1) (x₂ := 2) (x₃ := 3) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide)
-    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) (by decide) 0
+    (x₁ := 1) (x₂ := 2) (x₃ := 3) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide)
+    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) 0
   rw [show cascade2.DCPortBehavior cascade2Ports 0 =
     cascadeN.netlist.DCPortBehavior ![⟨1, 0⟩, ⟨3, 0⟩] 0 from rfl, this]
   congr 1
@@ -123,11 +124,11 @@ theorem seriesGood_eq_seriesConn :
     seriesGood.DCPortBehavior seriesGoodPorts 0 =
       seriesConn (tee.DCPortBehavior teePorts 0) (teeInv.DCPortBehavior teeInvPorts 0) := by
   have := Decomposition.dcPortBehavior_eq_seriesConn (N := seriesGoodN) (D := seriesGoodDec)
-    seriesGoodDec_check (by decide +kernel) (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩)
-    (by decide) (by decide) (ports := seriesGoodParts) (by decide +kernel) (by decide +kernel)
+    seriesGoodDec_check (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩)
+    (by decide) (by decide) (ports := seriesGoodParts) (by decide +kernel)
     (x₁ := 1) (x₂ := 2) (y₁ := 5) (y₂ := 6) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) (by decide) 0
+    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) 0
   rw [show seriesGood.DCPortBehavior seriesGoodPorts 0 =
     seriesGoodN.netlist.DCPortBehavior ![⟨1, 5⟩, ⟨2, 6⟩] 0 from rfl, this]
   congr 1
@@ -325,11 +326,11 @@ theorem seriesBad_not_paired :
       (fun j => ⟨![1, 2] j, ![0, 0] j⟩) 0 := by
   intro hp
   have hle := Decomposition.dcPortBehavior_le_seriesConn_of_paired (N := seriesBadN)
-    (D := seriesBadDec) seriesBadDec_check (by decide +kernel) (p := ⟨0, by decide⟩)
+    (D := seriesBadDec) seriesBadDec_check (p := ⟨0, by decide⟩)
     (q := ⟨1, by decide⟩) (by decide) (by decide) (ports := seriesBadParts) (by decide +kernel)
     (x := ![1, 2]) (y := ![0, 0]) (z := ![5, 6]) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide)
-    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) (by decide) hp
+    (by decide) (by decide) (by decide)
+    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) hp
   have hG : (fun j : Fin 2 => (⟨![1, 2] j, ![0, 0] j⟩ : Port)) = teePorts := by
     funext j; fin_cases j <;> rfl
   rw [hG] at hle
@@ -397,31 +398,27 @@ theorem hn2I_portForm :
     hn2I.portForm? hnPorts (fun _ => false) = some ⟨[0, 0], [[1, 0], [-1, 2]]⟩ := by
   decide +kernel
 
-theorem hnScaled_portForm :
-    hnScaled.portForm? hnPorts (fun _ => false) = some ⟨[0, 0], [[3 / 2, 0], [-3 / 2, 3]]⟩ := by
-  decide +kernel
-
 /-- **Admittances add, from the direct check**: Brune's parallel theorem with the certified
-pairing gives `Y = Y_I + Y_2I` for the connection. -/
-theorem hnScaled_admittance :
-    (!![((3 / 2 : ℚ) : ℝ), (0 : ℚ); (-3 / 2 : ℚ), (3 : ℚ)] : Matrix (Fin 2) (Fin 2) ℝ) =
-      !![((1 / 2 : ℚ) : ℝ), (0 : ℚ); (-1 / 2 : ℚ), (1 : ℚ)] +
-        !![((1 : ℚ) : ℝ), (0 : ℚ); (-1 : ℚ), (2 : ℚ)] := by
+pairing gives `Y = Y_I + Y_2I` for any admittance matrix `Y` of the connection, without solving
+the connection. -/
+theorem hnScaled_admittance {Y : Matrix (Fin 2) (Fin 2) ℝ}
+    (hY : ∀ V I, hnScaled.DCPortBehavior hnPorts 0 V I ↔ SatisfiesAdmittance Y V I) :
+    Y = !![((1 / 2 : ℚ) : ℝ), (0 : ℚ); (-1 / 2 : ℚ), (1 : ℚ)] +
+      !![((1 : ℚ) : ℝ), (0 : ℚ); (-1 : ℚ), (2 : ℚ)] := by
   have hp := Decomposition.paired_of_checkPaired (by decide +kernel) (by decide)
     hnScaled_checkPaired
   have hG : (fun j : Fin 2 => (⟨![1, 2] j, ![3, 0] j⟩ : Port)) = hnPorts := by
     funext j; fin_cases j <;> rfl
   have hle := Decomposition.dcPortBehavior_le_parallelConn_of_paired (N := hnScaledN)
-    (D := hnScaledDec) hnScaledDec_check (by decide +kernel) (p := ⟨0, by decide⟩)
+    (D := hnScaledDec) hnScaledDec_check (p := ⟨0, by decide⟩)
     (q := ⟨1, by decide⟩) (by decide) (by decide) (ports := fun _ => hnPorts) (by decide +kernel)
     (x := ![1, 2]) (z := ![3, 0]) (by decide) (by decide) (by decide)
-    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) (by decide)
+    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl)
     (by rw [hG]; exact hp)
   rw [hG] at hle
   exact admittance_eq_add_of_le
     (R := hnScaled.DCPortBehavior hnPorts 0) (P := hnI.DCPortBehavior hnPorts 0)
-    (Q := hn2I.DCPortBehavior hnPorts 0)
-    (fun V I => admittance_of (by decide +kernel) (by decide) hnScaled_portForm V I)
+    (Q := hn2I.DCPortBehavior hnPorts 0) hY
     (fun V I => admittance_of (by decide +kernel) (by decide) hnI_portForm V I)
     (fun V I => admittance_of (by decide +kernel) (by decide) hn2I_portForm V I)
     (fun V I hVI => by
