@@ -37,6 +37,8 @@ region boundary is a range constraint, not a smoothness assumption.
 
 open Set Matrix
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.SquareLawLoop
 
 /-- The square-law device with cutoff, `g(v) = (max v 0)² / 2`. -/
@@ -118,7 +120,8 @@ theorem squareLaw_follows_linear {u v vl : ℝ → ℝ} (hu : ContinuousOn u (Ic
         funext i
         simp [sys, dotProduct]
         ring)
-      (funext fun _ => by simp [hvl0]) (fun s hs => by rw [pi_norm_const, Real.norm_eq_abs]; exact hU s hs.1)
+      (funext fun _ => by simp [hvl0])
+      (fun s hs => by rw [pi_norm_const, Real.norm_eq_abs]; exact hU s hs.1)
     rw [norm_fin_one] at h ⊢
     simpa [sys, mulVec, dotProduct] using h.trans (by norm_num)
   have h := LTISystem.firstExit_quadratic (S := sys) (x := fun s _ => v s)
@@ -149,8 +152,10 @@ theorem squareLaw_follows_linear {u v vl : ℝ → ℝ} (hu : ContinuousOn u (Ic
       ring_nf
       exact le_rfl)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) ht
-  simp only [norm_fin_one] at h
-  simp [sys, dotProduct] at h
-  exact ⟨by simpa using h.1, h.2.trans_eq (by norm_num)⟩
+  have hC : ∀ y : Fin 1 → ℝ, sys.C *ᵥ y = y := fun y => funext fun i => by
+    fin_cases i
+    simp [sys, mulVec, dotProduct]
+  simp only [norm_fin_one, hC, Pi.sub_apply] at h
+  exact ⟨h.1, h.2.trans_eq (by norm_num)⟩
 
 end CslibFrontierTests.SquareLawLoop

@@ -253,13 +253,14 @@ theorem firstExit_quadratic {M δ₀ δ₁ : ℝ} (hG : S.PeakGainLE G)
 If `‖C x_lin t - v₀‖ ≤ ρ₀ < ρ` for every `t ≥ 0`, then `x t = x_lin t` for every `t ≥ 0`, so the
 controlling variable never leaves the range. No gain is needed: up to the first exit time the
 deviation solves the unforced equation from zero, so it vanishes by uniqueness. -/
-theorem firstExit_piecewiseLinear [DecidableEq n]
+theorem firstExit_piecewiseLinear
     (hx : ∀ t ∈ Ici (0 : ℝ),
       HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ R (S.C *ᵥ x t)) (Ici 0) t)
     (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
     (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
     (hR : ∀ v, ‖v - v₀‖ ≤ ρ → R v = 0) (hρ : ρ₀ < ρ) {t : ℝ} (ht : 0 ≤ t) :
     x t = xl t := by
+  classical
   have he := isSolutionOn_sub (w := fun t => R (S.C *ᵥ x t)) hx hxl
   -- While `C x` stays within `ρ - ρ₀` of `C x_lin`, the deviation solves the unforced equation.
   have hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, ‖S.C *ᵥ x s - S.C *ᵥ xl s‖ ≤ ρ - ρ₀) →
