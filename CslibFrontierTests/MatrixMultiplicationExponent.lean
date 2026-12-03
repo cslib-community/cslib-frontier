@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Aviv Bar Natan
 -/
 
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.AsymptoticRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
@@ -131,6 +132,21 @@ example : ∃ C : Circuit (arithSignature (ZMod 2)) (1 * 1 + 1 * 1) (1 * 1),
     omega
 
 end Formal
+
+/-! ### Rank of a fixed tensor and its powers -/
+
+open Cslib Cslib.Tensor in
+/-- An empty input leg gives rank zero even with infinitely many output coordinates. -/
+example (T : Tensor ℕ (Fin 0) (Fin 3) ℕ) : rank T = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  exact rank_le_iff.mpr ⟨0, 0, 0, funext fun x => Fin.elim0 x⟩
+
+open Cslib Cslib.Tensor in
+/-- The quadratic lower bound guarantees asymptotic rank at least four at side two over `𝔽₂`. -/
+example : 4 ≤ asymptoticRank (mm 2 2 2 : Tensor (ZMod 2) _ _ _) := by
+  rw [asymptoticRank_mm (ZMod 2) 2 (by decide)]
+  calc (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) := by norm_num
+       _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by norm_num) (two_le_omega (ZMod 2))
 
 /-! ### The exponent is the rank exponent, over every field -/
 
