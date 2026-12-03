@@ -46,26 +46,28 @@ open scoped Polynomial.Bivariate
 
 instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-- The common factor `X` vanishes identically on the `x = 0` slice of a nonempty grid. -/
+/-- A denominator vanishing on the `x = 0` slice still allows recovery on the `x = 1` slice. -/
 example :
     let g : (ZMod 11)[X][Y] := C X
-    g ∣ g * Y ∧ g.map (evalRingHom 0) = 0 := by
+    ∃ q : (ZMod 11)[X][Y], g * Y = g * q ∧ (Bivariate.swap q).natDegree ≤ 0 ∧
+      q.natDegree ≤ 1 ∧ g.map (evalRingHom 0) = 0 ∧ q.map (evalRingHom 1) = X := by
   intro g
-  refine ⟨?_, by simp [g]⟩
   let A : Finset (ZMod 11) := {0, 1, 2}
   have hg : g ≠ 0 := C_ne_zero.2 X_ne_zero
   have hgX : (Bivariate.swap g).natDegree = 1 := by simp [g, Bivariate.swap_X]
-  refine Bivariate.dvd_of_slice_mul (a := 1) (b := 1) A A hg ?_ ?_ ?_ ?_ ?_
-  · rw [map_mul, show Bivariate.swap g = Y from Bivariate.swap_X, Bivariate.swap_Y,
+  have hdegX : (Bivariate.swap (g * Y)).natDegree ≤ 1 := by
+    rw [map_mul, show Bivariate.swap g = Y from Bivariate.swap_X, Bivariate.swap_Y,
       natDegree_mul X_ne_zero (C_ne_zero.2 X_ne_zero)]
     simp
-  · rw [natDegree_mul hg X_ne_zero]
+  have hdegY : (g * Y).natDegree ≤ 1 := by
+    rw [natDegree_mul hg X_ne_zero]
     simp [g]
-  · decide
-  · intro x _
-    exact ⟨X, by simp [g], by simp [Polynomial.map_mul]⟩
-  · intro y _
-    exact ⟨C y, by simp [hgX], by simp [eval_mul]⟩
+  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := Bivariate.exists_quotient_of_slice_mul
+    (rX := 0) (rY := 1) A A hg hdegX hdegY (by decide) (by simp [hgX]) (by simp [g])
+    (rows := fun y => C y) (cols := fun _ => X)
+    (fun _ _ => ⟨by simp, by simp [Polynomial.map_mul]⟩)
+    (fun _ _ => ⟨by simp, by simp [eval_mul]⟩)
+  exact ⟨q, hq, hqX, hqY, by simp [g], hcols 1 (by decide) (by simp [g])⟩
 
 /-- Five distinct evaluation points `0, 1, 2, 3, 4` in `ZMod 11`. -/
 private def points5 : Fin 5 → ZMod 11 := fun i => (i : ℕ)
