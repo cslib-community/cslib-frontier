@@ -1989,6 +1989,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
 public import CslibFrontier.Computability.Complexity.Classes.SPP.FewP
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Computability.PointerMachine.Embedding
+public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExpectedTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat

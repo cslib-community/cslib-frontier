@@ -17,20 +17,20 @@ declarations). The examples verify:
 
 1. Option and pair arena operations: `ValRep.allocWords_some`, `ValRep.load_some`,
    `ValRep.allocWords_pair`, `ValRep.load_fst`, `ValRep.load_snd` (via `Cslib.WordRAM.readAt`),
-   `ValRep.fits`, and `ArenaExtends.refl`;
+   `ValRep.fits`, and `PrefixFrame.refl`;
 2. Disjoint-sum arena operations: `ValRep.allocSum_inl`, `ValRep.allocSum_inr`,
    `ValRep.load_sum_tag`, `ValRep.load_sum_inl`, `ValRep.load_sum_inr`, together with
    `allocSum_preserves`, `allocSum_not_readsWidth`, and `allocSum_isRandFree`;
 3. Length-cached list arena operations: `ValRep.allocCons_execWithin`, `ValRep.listLen_execWithin`
    (`≤ 5` instructions), `ValRep.load_head`, `ValRep.load_tail`, `ValRep.frame`, `ListRep.fits`,
-   `ArenaExtends.trans`, `allocCons_preserves`, `allocCons_not_readsWidth`, and
+   `PrefixFrame.trans_frontier`, `allocCons_preserves`, `allocCons_not_readsWidth`, and
    `allocCons_isRandFree`;
 4. Persistent 6-word map-tree arena operations: building a 2-node ordered `MapTreeRep` whose
-   in-order traversal `[(10, 100), (20, 200)]` satisfies `ValRep` for the front-inserted list
-   `[(20, 200), (10, 100)]` via `List.Perm` (together with `ValRep.map_perm`, negative boundary
-   checks on null-pointer and capacity violations, and `MapTreeRep.fits`), and reading cached
-   height (`2`) and size (`2`) in `≤ 5` instructions each (`MapTreeRep.height_execWithin`,
-   `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`);
+   exact in-order traversal is `[(10, 100), (20, 200)]` (together with `ValRep.unique`, negative
+   boundary checks rejecting reversed list order `[(20, 200), (10, 100)]`, duplicate keys
+   `[(7, 10), (7, 20)]`, null pointers on nonempty maps, and capacity violations, plus
+   `MapTreeRep.fits`), and reading cached height (`2`) and size (`2`) in `≤ 5` instructions each
+   (`MapTreeRep.height_execWithin`, `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`);
 5. A non-vacuous heap-boxed `BaseRepr` and `OpsRealization` for an atomic successor operation
    allocating 1-word cells in the arena, embedded from `Fin 5` into `Fin 8` via
    `OpsRealization.rename`, and executed on concrete `w = 8` data (`41 ↦ 42`) while preserving
@@ -42,7 +42,7 @@ open Cslib Cslib.Computability.CostedIR Cslib.WordRAM
 /-! ## 1. Options and Pairs (`allocWords_some`, `load_some`, `allocWords_pair`, `load_fst`/`snd`) -/
 
 /-- Allocate `some 42` at `hp = 1` (`5` instructions), unpack `42` (`1` instruction), check
-`ValRep.fits` and `ArenaExtends.refl`, then pair `(some 42, 7)` (`7` instructions) and project both
+`ValRep.fits` and `PrefixFrame.refl`, then pair `(some 42, 7)` (`7` instructions) and project both
 components (`load_fst` in `1` instruction and `load_snd` via `readAt` in `2` instructions). -/
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
@@ -71,7 +71,7 @@ example :
       rfl (by decide) h42
   have hy₁hp' : y₁.regs hp = 2 := by simpa [x₀, hp] using hy₁hp
   have hy₁rep' : ValRep BRep (y₁.regs hp) y₁.mem (.opt .nat) (some 42) (y₁.regs dst) :=
-    ValRep.frame (ArenaExtends.refl (y₁.regs hp) y₁.mem) hy₁rep
+    ValRep.frame (PrefixFrame.refl le_rfl) hy₁rep
   have hfit1 : Fits 8 (y₁.regs dst) := ValRep.fits (by decide) hy₁rep'
   obtain ⟨heSome, hmem1, -⟩ := ValRep.load_some out dst y₁ hy₁rep'
   have hy₁one : y₁.regs one = 1 := by
@@ -145,11 +145,11 @@ example :
 
 /-! ## 3. Length-Cached Lists (`allocCons`, `listLen`, `load_head`, `load_tail`, `ValRep.frame`) -/
 
-/-- Build `[20, 10]` in an append-only arena from `nil = 0` at `hp = 1`, chain `ArenaExtends.trans`
-across `1 → 4 → 7`, read length `2` in `≤ 5` instructions (`listLen`), read head `20` in `1`
-instruction (`load_head`), project tail `[10]` in `2` instructions (`load_tail` via `readAt`), and
-verify `ListRep.fits`, `ValRep.frame`, `allocCons_preserves`, `allocCons_not_readsWidth`, and
-`allocCons_isRandFree`. -/
+/-- Build `[20, 10]` in an append-only arena from `nil = 0` at `hp = 1`, chain
+`PrefixFrame.trans_frontier` across `1 → 4 → 7`, read length `2` in `≤ 5` instructions (`listLen`),
+read head `20` in `1` instruction (`load_head`), project tail `[10]` in `2` instructions
+(`load_tail` via `readAt`), and verify `ListRep.fits`, `ValRep.frame`, `allocCons_preserves`,
+`allocCons_not_readsWidth`, and `allocCons_isRandFree`. -/
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let BRep : BaseRepr S₀ 8 :=
@@ -163,7 +163,7 @@ example :
       ∃ y₁ y₂ y₃ y₄,
         ExecWithin 8 (allocCons hp dst len cur zero one hd tl) x₀ y₁ 15 ∧
         y₁.regs hp = 4 ∧
-        ArenaExtends 1 7 x₀.mem y₂.mem ∧
+        PrefixFrame 1 1 7 x₀.mem y₂.mem ∧
         ExecWithin 8 (allocCons hp dst len cur zero one hd tl)
           (Data.set (Data.set y₁ hd 20) tl (y₁.regs dst)) y₂ 15 ∧
         y₂.regs hp = 7 ∧
@@ -205,8 +205,8 @@ example :
     rw [hy₂regs zero (by decide) (by decide) (by decide) (by decide), hx₁z]
   have hy₂o : y₂.regs one = 1 := by
     rw [hy₂regs one (by decide) (by decide) (by decide) (by decide), hx₁o]
-  have hext1' : ArenaExtends 1 4 x₀.mem y₁.mem := by simpa [hx₀hp, hy₁hp'] using hext1
-  have hext2' : ArenaExtends 4 7 y₁.mem y₂.mem := by simpa [hx₁hp, hy₂hp', x₁] using hext2
+  have hext1' : PrefixFrame 1 1 4 x₀.mem y₁.mem := by simpa [hx₀hp, hy₁hp'] using hext1
+  have hext2' : PrefixFrame 4 4 7 y₁.mem y₂.mem := by simpa [hx₁hp, hy₂hp', x₁] using hext2
   obtain ⟨heHead, hhead, -⟩ := ValRep.load_head hd dst y₂ hy₂rep
   obtain ⟨y₃, hy₃, hy₃len, -, -⟩ :=
     ValRep.listLen_execWithin (BRep := BRep) len dst cur zero y₂ (by decide) hy₂z
@@ -217,17 +217,17 @@ example :
       (by decide),
     allocCons_not_readsWidth hp dst len cur zero one hd tl,
     allocCons_isRandFree hp dst len cur zero one hd tl,
-    y₁, y₂, y₃, y₄, hy₁, hy₁hp', hext1'.trans hext2', hy₂, hy₂hp', ListRep.fits hy₂rep, heHead,
-    hhead, ValRep.frame hext2' (hy₁hp' ▸ hy₁rep), hy₃, hy₃len, hy₄, hy₂hp' ▸ hy₄tl⟩
+    y₁, y₂, y₃, y₄, hy₁, hy₁hp', hext1'.trans_frontier hext2', hy₂, hy₂hp', ListRep.fits hy₂rep,
+    heHead, hhead, ValRep.frame hext2' (hy₁hp' ▸ hy₁rep), hy₃, hy₃len, hy₄, hy₂hp' ▸ hy₄tl⟩
 
-/-! ## 4. Persistent 6-Word Map Trees (`MapTreeRep`, `List.Perm` in `ValRep`, `≤ 5`-step readers) -/
+/-! ## 4. Persistent 6-Word Map Trees (`MapTreeRep`, `ValRep.unique`, `≤ 5`-step readers) -/
 
-/-- Build a 2-node ordered `MapTreeRep` with in-order traversal `[(10, 100), (20, 200)]` at
-`hp = 1 → 7 → 13`, witness that it satisfies `ValRep` for the front-inserted list
-`[(20, 200), (10, 100)]` via `List.Perm.swap`, verify `ValRep.map_perm`, negative boundary checks
-(null pointer and capacity violation), and `MapTreeRep.fits`, and read back its cached height
-(`2`, `≤ 5` instructions via `mapTreeHeight`) and size (`2`, `≤ 5` instructions via `mapTreeSize`
-through `ValRep.mapSize_execWithin`). -/
+/-- Build a 2-node ordered `MapTreeRep` with exact in-order traversal `[(10, 100), (20, 200)]` at
+`hp = 1 → 7 → 13`, verify it satisfies `ValRep`, verify negative boundary checks rejecting the
+swapped list `[(20, 200), (10, 100)]` (via `ValRep.unique`), duplicate keys `[(7, 10), (7, 20)]`
+at capacity `2`, null pointers on nonempty maps, and capacity violations, verify `MapTreeRep.fits`,
+and read back its cached height (`2`, `≤ 5` instructions via `mapTreeHeight`) and size (`2`, `≤ 5`
+instructions via `mapTreeSize` through `ValRep.mapSize_execWithin`). -/
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let BRep : BaseRepr S₀ 8 :=
@@ -244,10 +244,11 @@ example :
           hR 2) szR 2) y₂ 15 ∧
       y₂.regs hp = 13 ∧
       Fits 8 (y₂.regs dst) ∧
-      ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) ∧
       ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) ∧
+      ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) ∧
+      (∀ ptr, ¬ValRep BRep 13 y₂.mem (.map 2 .nat .nat) [(7, 10), (7, 20)] ptr) ∧
       ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200)] 0 ∧
-      ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) ∧
+      ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) ∧
       ExecWithin 8 (mapTreeHeight hR dst cur zero) y₂ y₃ 5 ∧ y₃.regs hR = 2 ∧
       ExecWithin 8 (mapTreeSize szR dst cur zero) y₂ y₄ 5 ∧ y₄.regs szR = 2 := by
   intro S₀ BRep hp dst cur zero one kR vR lR hR szR x₀
@@ -284,24 +285,25 @@ example :
       (by simp [x₁, hR, szR]) (by simp [x₁, szR]) hk2 hv2 hl2 hr2
   have hy₂hp' : y₂.regs hp = 13 := by omega
   have hy₂z : y₂.regs zero = 0 := by rw [hy₂regs zero (by decide) (by decide) (by decide), hx₁z]
-  have hval : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) :=
-    ⟨by decide, [(10, 100), (20, 200)], 2, List.Perm.swap (20, 200) (10, 100) [], hy₂hp' ▸ hm2⟩
-  have hvalBack : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
-    ValRep.map_perm (List.Perm.swap (10, 100) (20, 200) []) hval
+  have hval : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
+    ⟨by decide, by decide, 2, hy₂hp' ▸ hm2⟩
+  have hnegSwap : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) :=
+    fun h => by have := ValRep.unique (fun {b} => b.elim) hval h; simp at this
+  have hnegDup : ∀ ptr, ¬ValRep BRep 13 y₂.mem (.map 2 .nat .nat) [(7, 10), (7, 20)] ptr :=
+    fun _ ⟨_, hnd, _⟩ => by simp at hnd
   have hnegNil : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200)] 0 := by
-    rintro ⟨-, l', _, hperm, hm⟩
+    rintro ⟨-, -, _, hm⟩
     cases hm with
-    | nil => have := hperm.length_eq; simp at this
     | node hpos _ _ _ _ _ _ _ _ _ => omega
-  have hnegCap : ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(20, 200), (10, 100)] (y₂.regs dst) :=
+  have hnegCap : ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
     fun ⟨hcap, _⟩ => by simp at hcap
   obtain ⟨y₃, hy₃, hy₃h, -, -⟩ :=
     hm2.height_execWithin hR dst cur zero y₂ (by decide) hy₂z (by rw [hy₂hp']; decide)
   obtain ⟨y₄, hy₄, hy₄s, -, -⟩ :=
     ValRep.mapSize_execWithin (BRep := BRep) szR dst cur zero y₂ (by decide) hy₂z
       (by rw [hy₂hp']; decide) (hy₂hp'.symm ▸ hval)
-  exact ⟨y₁, y₂, y₃, y₄, hy₁, hy₁hp', hy₂, hy₂hp', hm2.fits, hval, hvalBack, hnegNil, hnegCap,
-    hy₃, hy₃h, hy₄, hy₄s⟩
+  exact ⟨y₁, y₂, y₃, y₄, hy₁, hy₁hp', hy₂, hy₂hp', hm2.fits, hval, hnegSwap, hnegDup, hnegNil,
+    hnegCap, hy₃, hy₃h, hy₄, hy₄s⟩
 
 /-! ## 5. Non-vacuous heap-boxed `BaseRepr`, `OpsRealization`, and `OpsRealization.rename` -/
 

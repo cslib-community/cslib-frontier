@@ -30,18 +30,20 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 * `.sum t u`: 2-word cell `[0, aW]` (`inl a`) or `[1, bW]` (`inr b`) at `1 ≤ ptr` (`ptr + 2 ≤ hp`).
 * `.list t`: `ListRep`, a null-terminated chain of 3-word cells `[head, tail, length]` (`0` for
   `nil`), making `cons`, `head`, `tail`, and `len` genuine `O(1)` Word-RAM operations.
-* `.map cap k v`: `l.length ≤ cap` together with a `MapTreeRep` whose in-order traversal `l'` is
-  a permutation of `l` (`l'.Perm l`), stored as a null-terminated binary tree of 6-word cells
-  `[key, val, left, right, height, size]` (`0` for `mEmpty`). Relating `l'` to `l` up to
-  `List.Perm` allows a tree's traversal to differ in order from `Expr.eval`'s front-inserting
-  `.mSet` while preserving cached size `l'.length = l.length`. In this module the `.map` clause
-  and `MapTreeRep` fix the 6-word memory layout only, without key-ordering or balance invariants;
-  follow-up work (#2205) strengthens `MapTreeRep.node` and the `.map` clause with
-  comparator-indexed BST ordering and AVL balance invariants to verify compiled `mGet`/`mSet`.
+* `.map cap k v`: an order-preserving, duplicate-key-free layout consisting of `l.length ≤ cap`,
+  `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` whose exact in-order traversal is `l`,
+  stored as a null-terminated binary tree of 6-word cells `[key, val, left, right, height, size]`
+  (`0` for `mEmpty`). Because the pointer uniquely determines `l` in both entries and order
+  (`ValRep.unique`), every represented value has an unambiguous semantic denotation even under
+  unrestricted atomic-operation interpretations (`OpsRealization.exec`), and duplicate-key lists
+  such as `[(7, 10), (7, 20)]` are excluded. Follow-up work (#2205) layers `LawfulMapOrd`
+  BST-ordering and AVL-balance invariants on top of `MapTreeRep` (whose tree rotations preserve
+  the in-order traversal verbatim) and proves compiled `mGet`/`mSet` and expression evaluation up
+  to `MapEquiv` on well-formed inputs under `MapEquiv`-congruent interpretations (`Widths.lean`).
 
 ## Main definitions
 
-- `BaseRepr`: word-sized, arena-frame-invariant representation of opaque base sorts `B`.
+- `BaseRepr`: word-sized, prefix-frame-invariant representation of opaque base sorts `B`.
 - `ListRep`: 3-word `[head, tail, length]` arena representation of finite lists.
 - `MapTreeRep`: 6-word `[key, val, left, right, height, size]` arena tree representation of map
   entry lists.
@@ -56,9 +58,9 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main results
 
-- `ListRep.fits`, `ListRep.frame`, `MapTreeRep.fits`, `MapTreeRep.frame`, `ValRep.fits`,
-  `ValRep.frame`, `ValRep.map_perm`: word-fit, append-only frame preservation, and map permutation
-  invariance.
+- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`,
+  `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame
+  preservation, and uniqueness (order-preserving functionality) of represented values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
   `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
   `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
@@ -86,9 +88,9 @@ structure BaseRepr {B : Type} (S : SortInterp B) (w : ℕ) where
   Rep : (b : B) → ℕ → (ℕ → ℕ) → S.den b → ℕ → Prop
   /-- Every represented base value has a `w`-bit word encoding. -/
   fits : ∀ {b hp mem x ptr}, Rep b hp mem x ptr → Fits w ptr
-  /-- Base representations survive append-only arena extensions. -/
+  /-- Base representations survive append-only prefix frames. -/
   frame : ∀ {b hp hp' mem mem' x ptr},
-    ArenaExtends hp hp' mem mem' → Rep b hp mem x ptr → Rep b hp' mem' x ptr
+    PrefixFrame hp hp hp' mem mem' → Rep b hp mem x ptr → Rep b hp' mem' x ptr
 
 /-! ## 2. Inductive Heap Layouts (`ListRep`, `MapTreeRep`) and `ValRep` -/
 
@@ -114,9 +116,9 @@ theorem ListRep.fits {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → �
   | nil => exact fits_zero w
   | cons _ _ hfit _ _ _ _ => exact hfit
 
-/-- `ListRep` is preserved across append-only arena extensions and monotone element predicates. -/
+/-- `ListRep` is preserved across append-only prefix frames and monotone element predicates. -/
 theorem ListRep.frame {α : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ} {R R' : α → ℕ → Prop}
-    (hext : ArenaExtends hp hp' mem mem') (hR : ∀ x p, R x p → R' x p)
+    (hext : PrefixFrame hp hp hp' mem mem') (hR : ∀ x p, R x p → R' x p)
     {xs : List α} {ptr : ℕ} (h : ListRep w hp mem R xs ptr) :
     ListRep w hp' mem' R' xs ptr := by
   induction h with
@@ -125,14 +127,34 @@ theorem ListRep.frame {α : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ} {R R
     exact .cons hpos (hbound.trans hext.le) hfitPtr hfitLen
       (hext.realizes_block hbound hcell) (hR _ _ hhd) ih
 
+/-- If `R` is functional on words, a `ListRep` pointer in `mem` uniquely determines its list. -/
+theorem ListRep.unique {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → ℕ → Prop}
+    (hR : ∀ {a₁ a₂ p}, R a₁ p → R a₂ p → a₁ = a₂)
+    {xs₁ xs₂ : List α} {ptr : ℕ}
+    (h₁ : ListRep w hp mem R xs₁ ptr) (h₂ : ListRep w hp mem R xs₂ ptr) : xs₁ = xs₂ := by
+  induction h₁ generalizing xs₂ with
+  | nil =>
+    cases h₂ with
+    | nil => rfl
+    | cons hpos _ _ _ _ _ _ => omega
+  | cons (hdW := hdW₁) (tlPtr := tlP₁) _ _ _ _ hcell₁ hhd₁ _ ih =>
+    cases h₂ with
+    | nil => omega
+    | cons (hdW := hdW₂) (tlPtr := tlP₂) _ _ _ _ hcell₂ hhd₂ htl₂ =>
+      have hhdW : hdW₁ = hdW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+      have htlP : tlP₁ = tlP₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+      rw [hR hhd₁ (hhdW ▸ hhd₂), ih (htlP ▸ htl₂)]
+
 /-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
 arena cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The
 empty tree is `0`; every node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`, and its entry list is the
-in-order traversal `l ++ (k, v) :: r`. In `ValRep`, a `.map` value `l` is related to any
-`MapTreeRep` whose traversal `l'` satisfies `l'.Perm l` (with `l.length ≤ cap`). This module fixes
-the 6-word memory layout only, without key-ordering or balance invariants; follow-up work (#2205)
-strengthens `MapTreeRep.node` and the `.map` clause with comparator-indexed BST ordering and AVL
-balance invariants to verify compiled `mGet`/`mSet`. -/
+exact in-order traversal `l ++ (k, v) :: r`. In `ValRep`, a `.map` value `l` requires
+`l.length ≤ cap`, pairwise distinct keys `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep`
+with exact in-order traversal `l`, giving an order-preserving, functional representation
+(`MapTreeRep.unique`, `ValRep.unique`). Follow-up work (#2205) layers `LawfulMapOrd` BST-ordering
+and AVL-balance invariants on top of `MapTreeRep` (whose rotations preserve the in-order traversal
+verbatim) and proves compiled `mGet`/`mSet` up to `MapEquiv` on well-formed inputs under
+`MapEquiv`-congruent interpretations. -/
 inductive MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
     (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) :
     List (α × β) → ℕ → ℕ → Prop where
@@ -157,11 +179,11 @@ theorem MapTreeRep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
   | nil => exact fits_zero w
   | node _ _ hfit _ _ _ _ _ _ _ => exact hfit
 
-/-- `MapTreeRep` is preserved across append-only arena extensions and monotone key/value
+/-- `MapTreeRep` is preserved across append-only prefix frames and monotone key/value
 predicates. -/
 theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
     {Rk Rk' : α → ℕ → Prop} {Rv Rv' : β → ℕ → Prop}
-    (hext : ArenaExtends hp hp' mem mem')
+    (hext : PrefixFrame hp hp hp' mem mem')
     (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
     {l : List (α × β)} {h ptr : ℕ} (hm : MapTreeRep w hp mem Rk Rv l h ptr) :
     MapTreeRep w hp' mem' Rk' Rv' l h ptr := by
@@ -170,6 +192,36 @@ theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ
   | node hpos hbound hfitPtr hfitH hfitSz hcell hk hv _ _ ihl ihr =>
     exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz
       (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
+
+/-- If `Rk` and `Rv` are functional on words, a `MapTreeRep` root pointer in `mem` uniquely
+determines both its in-order entry list and its cached height. -/
+theorem MapTreeRep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
+    (hRk : ∀ {a₁ a₂ p}, Rk a₁ p → Rk a₂ p → a₁ = a₂)
+    (hRv : ∀ {b₁ b₂ p}, Rv b₁ p → Rv b₂ p → b₁ = b₂)
+    {l₁ l₂ : List (α × β)} {h₁ h₂ ptr : ℕ}
+    (hm₁ : MapTreeRep w hp mem Rk Rv l₁ h₁ ptr)
+    (hm₂ : MapTreeRep w hp mem Rk Rv l₂ h₂ ptr) : l₁ = l₂ ∧ h₁ = h₂ := by
+  induction hm₁ generalizing l₂ h₂ with
+  | nil =>
+    cases hm₂ with
+    | nil => exact ⟨rfl, rfl⟩
+    | node hpos _ _ _ _ _ _ _ _ _ => omega
+  | node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁) _ _ _ _ _ hcell₁ hk₁ hv₁ _ _
+      ihl ihr =>
+    cases hm₂ with
+    | nil => omega
+    | node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂) _ _ _ _ _ hcell₂ hk₂ hv₂
+        hl₂ hr₂ =>
+      have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+      have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+      have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
+      have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
+      obtain rfl := hRk hk₁ (hkW ▸ hk₂)
+      obtain rfl := hRv hv₁ (hvW ▸ hv₂)
+      obtain ⟨rfl, rfl⟩ := ihl (hlP ▸ hl₂)
+      obtain ⟨rfl, rfl⟩ := ihr (hrP ▸ hr₂)
+      exact ⟨rfl, rfl⟩
 
 /-- Single-word arena representation of a typed `CostedIR` value at frontier `hp` in `mem`. -/
 @[expose] def ValRep {B : Type} {S : SortInterp B} {w : ℕ} (BRep : BaseRepr S w)
@@ -194,9 +246,8 @@ theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ
       ∃ bW, (Block.mk ptr 2).Realizes mem ![1, bW] ∧ ValRep BRep hp mem u b bW
   | .list t, xs, ptr => ListRep w hp mem (ValRep BRep hp mem t) xs ptr
   | .map cap k v, l, ptr =>
-      l.length ≤ cap ∧
-      ∃ l' h, l'.Perm l ∧
-        MapTreeRep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) l' h ptr
+      l.length ≤ cap ∧ l.Pairwise (fun a b => a.1 ≠ b.1) ∧
+      ∃ h, MapTreeRep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) l h ptr
 
 /-- Every represented `CostedIR` value fits in a `w`-bit word (for any nontrivial width `1 < 2^w`).
 -/
@@ -214,11 +265,11 @@ theorem ValRep.fits {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S w
   | .sum _ _, .inl _, _, ⟨_, _, h, _⟩ => h
   | .sum _ _, .inr _, _, ⟨_, _, h, _⟩ => h
   | .list _, _, _, h => ListRep.fits h
-  | .map _ _ _, _, _, ⟨_, _, _, _, hm⟩ => hm.fits
+  | .map _ _ _, _, _, ⟨_, _, _, hm⟩ => hm.fits
 
-/-- Every `ValRep` survives an append-only arena extension. -/
+/-- Every `ValRep` survives an append-only prefix frame. -/
 theorem ValRep.frame {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S w}
-    {hp hp' : ℕ} {mem mem' : ℕ → ℕ} (hext : ArenaExtends hp hp' mem mem') :
+    {hp hp' : ℕ} {mem mem' : ℕ → ℕ} (hext : PrefixFrame hp hp hp' mem mem') :
     ∀ {t : Ty B} {x : t.denote S} {ptr : ℕ},
       ValRep BRep hp mem t x ptr → ValRep BRep hp' mem' t x ptr
   | .base _, _, _, h => BRep.frame hext h
@@ -236,18 +287,44 @@ theorem ValRep.frame {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S 
   | .sum _ _, .inr _, _, ⟨hpos, hb, hfit, bW, hcell, hbv⟩ =>
     ⟨hpos, hb.trans hext.le, hfit, bW, hext.realizes_block hb hcell, ValRep.frame hext hbv⟩
   | .list _, _, _, h => ListRep.frame hext (fun _ _ => ValRep.frame hext) h
-  | .map _ _ _, _, _, ⟨hcap, l', h, hperm, hm⟩ =>
-    ⟨hcap, l', h, hperm,
+  | .map _ _ _, _, _, ⟨hcap, hnd, h, hm⟩ =>
+    ⟨hcap, hnd, h,
       hm.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)⟩
 
-/-- `ValRep` on `.map` is invariant under permutations of the abstract entry list. -/
-theorem ValRep.map_perm {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S w}
-    {hp : ℕ} {mem : ℕ → ℕ} {cap : ℕ} {k v : Ty B}
-    {l₁ l₂ : List (k.denote S × v.denote S)} {ptr : ℕ}
-    (hp₁₂ : l₁.Perm l₂) (h : ValRep BRep hp mem (.map cap k v) l₁ ptr) :
-    ValRep BRep hp mem (.map cap k v) l₂ ptr :=
-  let ⟨hcap, l', ht, hperm, hm⟩ := h
-  ⟨hp₁₂.length_eq ▸ hcap, l', ht, hperm.trans hp₁₂, hm⟩
+/-- If `BRep.Rep` is functional on words, every `(hp, mem, ptr)` determines at most one
+represented `CostedIR` value of type `t` (in particular, `.map` values are uniquely determined in
+both entries and order). -/
+theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S w}
+    (hB : ∀ {b hp mem x₁ x₂ ptr}, BRep.Rep b hp mem x₁ ptr → BRep.Rep b hp mem x₂ ptr → x₁ = x₂)
+    {hp : ℕ} {mem : ℕ → ℕ} :
+    ∀ {t : Ty B} {x₁ x₂ : t.denote S} {ptr : ℕ},
+      ValRep BRep hp mem t x₁ ptr → ValRep BRep hp mem t x₂ ptr → x₁ = x₂
+  | .base _, _, _, _, h₁, h₂ => hB h₁ h₂
+  | .unit, (), (), _, _, _ => rfl
+  | .bool, b₁, b₂, _, h₁, h₂ => by
+    cases b₁ <;> cases b₂ <;> simp_all
+  | .nat, _, _, _, ⟨h₁, _⟩, ⟨h₂, _⟩ => h₁.symm.trans h₂
+  | .opt _, none, none, _, _, _ => rfl
+  | .opt _, none, some _, _, rfl, ⟨hpos, _⟩ => by omega
+  | .opt _, some _, none, _, ⟨hpos, _⟩, rfl => by omega
+  | .opt _, some _, some _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ =>
+    congrArg some (ValRep.unique hB ha₁ (((hc₁ 0).symm.trans (hc₂ 0) : aW₁ = aW₂) ▸ ha₂))
+  | .prod _ _, (_, _), (_, _), _,
+      ⟨_, _, _, aW₁, bW₁, hc₁, ha₁, hb₁⟩, ⟨_, _, _, aW₂, bW₂, hc₂, ha₂, hb₂⟩ =>
+    Prod.ext
+      (ValRep.unique hB ha₁ (((hc₁ 0).symm.trans (hc₂ 0) : aW₁ = aW₂) ▸ ha₂))
+      (ValRep.unique hB hb₁ (((hc₁ 1).symm.trans (hc₂ 1) : bW₁ = bW₂) ▸ hb₂))
+  | .sum _ _, .inl _, .inl _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ =>
+    congrArg Sum.inl (ValRep.unique hB ha₁ (((hc₁ 1).symm.trans (hc₂ 1) : aW₁ = aW₂) ▸ ha₂))
+  | .sum _ _, .inl _, .inr _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
+    have : (0 : ℕ) = 1 := (hc₁ 0).symm.trans (hc₂ 0); omega
+  | .sum _ _, .inr _, .inl _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
+    have : (1 : ℕ) = 0 := (hc₁ 0).symm.trans (hc₂ 0); omega
+  | .sum _ _, .inr _, .inr _, _, ⟨_, _, _, bW₁, hc₁, hb₁⟩, ⟨_, _, _, bW₂, hc₂, hb₂⟩ =>
+    congrArg Sum.inr (ValRep.unique hB hb₁ (((hc₁ 1).symm.trans (hc₂ 1) : bW₁ = bW₂) ▸ hb₂))
+  | .list _, _, _, _, h₁, h₂ => ListRep.unique (ValRep.unique hB) h₁ h₂
+  | .map _ _ _, _, _, _, ⟨_, _, _, hm₁⟩, ⟨_, _, _, hm₂⟩ =>
+    (MapTreeRep.unique (ValRep.unique hB) (ValRep.unique hB) hm₁ hm₂).1
 
 /-! ## 3. Certified `O(1)` Constructors and Destructors -/
 
@@ -263,7 +340,7 @@ theorem ValRep.allocWords_some {t : Ty B} {a : t.denote S} (hp dst cursor one sr
     (ha : ValRep BRep (x.regs hp) x.mem t a (x.regs src)) :
     ∃ y, Exec w (allocWords hp dst cursor one ![src]) x y 5 ∧
       y.regs hp = x.regs hp + 1 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.opt t) (some a) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
@@ -293,7 +370,7 @@ theorem ValRep.allocWords_pair {t u : Ty B} {a : t.denote S} {b : u.denote S}
     (hb : ValRep BRep (x.regs hp) x.mem u b (x.regs snd)) :
     ∃ y, Exec w (allocWords hp dst cursor one ![fst, snd]) x y 7 ∧
       y.regs hp = x.regs hp + 2 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.prod t u) (a, b) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
@@ -374,7 +451,7 @@ private theorem allocSum_exec_aux (isRight : Bool) (hp dst tag cursor one src : 
     ∃ y, Exec w (allocSum isRight hp dst tag cursor one src) x y 8 ∧
       y.regs dst = x.regs hp ∧
       y.regs hp = x.regs hp + 2 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       (Block.mk (y.regs dst) 2).Realizes y.mem ![if isRight then 1 else 0, x.regs src] ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   set tval := if isRight then 1 else 0
@@ -405,7 +482,7 @@ theorem ValRep.allocSum_inl {t u : Ty B} {a : t.denote S} (hp dst tag cursor one
     (ha : ValRep BRep (x.regs hp) x.mem t a (x.regs src)) :
     ∃ y, Exec w (allocSum false hp dst tag cursor one src) x y 8 ∧
       y.regs hp = x.regs hp + 2 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inl a) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
@@ -423,7 +500,7 @@ theorem ValRep.allocSum_inr {t u : Ty B} {b : u.denote S} (hp dst tag cursor one
     (hb : ValRep BRep (x.regs hp) x.mem u b (x.regs src)) :
     ∃ y, Exec w (allocSum true hp dst tag cursor one src) x y 8 ∧
       y.regs hp = x.regs hp + 2 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inr b) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
@@ -556,7 +633,7 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
     (hxs : ValRep BRep (x.regs hp) x.mem (.list t) xs (x.regs tl)) :
     ∃ y, ExecWithin w (allocCons hp dst len cursor zero one hd tl) x y 15 ∧
       y.regs hp = x.regs hp + 3 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ len → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y₁, hy₁, hy₁len, hy₁mem, hy₁regs⟩ :=
@@ -585,7 +662,7 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
     · simpa [hy₂hd, Block.Realizes, Block.read] using hcell 0
     · simpa [hy₂tl, Block.Realizes, Block.read] using hcell 1
     · simpa [hy₂len, Block.Realizes, Block.read] using hcell 2
-  have hext' : ArenaExtends (x.regs hp) (y₃.regs hp) x.mem y₃.mem := by
+  have hext' : PrefixFrame (x.regs hp) (x.regs hp) (y₃.regs hp) x.mem y₃.mem := by
     simpa only [hy₂hp, y₂, Data.set_mem, hy₁mem] using hext
   refine ⟨y₃, hy₁.seq ((Exec.bin (f := .add) (d := len) hadd).within.seq hy₃.within),
     hy₃hp.trans (by rw [hy₂hp]), hext',
@@ -645,7 +722,7 @@ theorem MapTreeRep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
       (ValRep BRep (x.regs hp) x.mem v) rL hr (x.regs rReg)) :
     ∃ y, Exec w (allocWords hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg]) x y 15 ∧
       y.regs hp = x.regs hp + 6 ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       MapTreeRep w (y.regs hp) y.mem (ValRep BRep (y.regs hp) y.mem k)
         (ValRep BRep (y.regs hp) y.mem v) (l ++ (kVal, vVal) :: rL) (max hl hr + 1) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
@@ -732,7 +809,7 @@ theorem MapTreeRep.size_execWithin {α β : Type} {Rk : α → ℕ → Prop} {Rv
       rw [h5, hl, List.length_append, List.length_cons]; omega)
 
 /-- **`O(1)` map size.** Reads the entry count `l.length` of any represented map in at most `5`
-instructions (`mapTreeSize`), independent of the permutation order stored in `MapTreeRep`. -/
+instructions (`mapTreeSize`). -/
 theorem ValRep.mapSize_execWithin {cap : ℕ} {k v : Ty B} {l : List (k.denote S × v.denote S)}
     {hp : ℕ} (dst ptr cursor zero : Fin r) (x : Data r) (hptr_cur : ptr ≠ cursor)
     (hzero : x.regs zero = 0) (hfit : Fits w hp)
@@ -741,8 +818,8 @@ theorem ValRep.mapSize_execWithin {cap : ℕ} {k v : Ty B} {l : List (k.denote S
       y.regs dst = l.length ∧
       y.mem = x.mem ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨-, l', _, hperm, hm⟩ := h
-  simpa only [hperm.length_eq] using hm.size_execWithin dst ptr cursor zero x hptr_cur hzero hfit
+  obtain ⟨-, -, _, hm⟩ := h
+  exact hm.size_execWithin dst ptr cursor zero x hptr_cur hzero hfit
 
 end Constructors
 
@@ -792,7 +869,7 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     Fits w (x.regs hpReg + spaceFactor * (O.cost o + 1)) →
     ∃ y,
       ExecWithin w (code o) x y (timeFactor * (O.cost o + 1)) ∧
-      ArenaExtends (x.regs hpReg) (y.regs hpReg) x.mem y.mem ∧
+      PrefixFrame (x.regs hpReg) (x.regs hpReg) (y.regs hpReg) x.mem y.mem ∧
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * (O.cost o + 1) ∧
       ValRep BRep (y.regs hpReg) y.mem (O.cod o) (OI.eval o a) (y.regs resReg)
 

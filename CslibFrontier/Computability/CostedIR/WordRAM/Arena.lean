@@ -8,22 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Allocation
+public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Record
 
 /-!
 # Append-only bump arena for `CostedIR` on the word RAM
 
-Provides the append-only heap frontier discipline and three `O(1)` structured Word-RAM building
-blocks used by `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean` (and follow-up persistent
-map and expression compilation tracked under #2205):
+Provides three `O(1)` structured Word-RAM arena building blocks used by
+`CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean` (and follow-up persistent map and
+expression compilation tracked under #2205), framed by the shared frontier-monotone predicate
+`Cslib.WordRAM.PrefixFrame` (`CslibFrontier.Computability.WordRAM.PrefixFrame`):
 
-* `ArenaExtends hp hp' mem mem'`: append-only memory growth (`hp ≤ hp'` with all addresses below
-  `hp` unchanged), preserving every previously allocated `Cslib.WordRAM.Block.Realizes` cell.
-  This is `Cslib.WordRAM.Realization.PreservesBelow hp ⟨mem, hp⟩ ⟨mem', hp'⟩`
-  (`CslibFrontier.Computability.WordRAM.Realization.PrefixFrame`), stated directly on bare memory
-  functions and frontier naturals because here the frontier lives in a machine register rather
-  than a `Memory.State` and to avoid pulling `CslibFrontier.DataStructure.Memory.Spec` into this
-  module's imports.
+* `prefixFrame_writeWords`: writing `k` consecutive words at frontier `hp` produces a
+  `Cslib.WordRAM.PrefixFrame hp hp (hp + k)` preserving all blocks below `hp`.
 * `allocWords`: bump-allocates and initializes a `k`-word record at frontier `hp` directly on top
   of `Cslib.WordRAM.storeRecord`, advancing `hp` by `k` in exactly `2 * k + 3` instructions
   without zero-filling first (unlike `Cslib.WordRAM.alloc`) and supporting heterogeneous record
@@ -37,7 +34,6 @@ map and expression compilation tracked under #2205):
 
 ## Main definitions
 
-- `ArenaExtends`: append-only arena extension relation preserving cells below the frontier.
 - `allocWords`: bump-allocate and store `k ≥ 1` fields at frontier `hp` (`2 * k + 3` instructions).
 - `readField`: load a static field offset `*(ptr + offset)` via `Cslib.WordRAM.readAt` (`3`
   instructions).
@@ -46,12 +42,11 @@ map and expression compilation tracked under #2205):
 
 ## Main results
 
-- `ArenaExtends.refl`, `ArenaExtends.trans`, `ArenaExtends.of_modifies_ge`,
-  `ArenaExtends.of_writeWords`, `ArenaExtends.realizes_block`: preorder and frame-preservation
-  laws for append-only arena memory.
+- `prefixFrame_writeWords`: writing `k` words at frontier `hp` establishes
+  `Cslib.WordRAM.PrefixFrame hp hp (hp + k)`.
 - `allocWords_exec`, `allocWords_preserves`, `allocWords_not_readsWidth`, `allocWords_isRandFree`:
-  exact `2 * k + 3`-instruction execution, arena extension, block realization, and register frame
-  for `allocWords`.
+  exact `2 * k + 3`-instruction execution, prefix frame, block realization, and register frame for
+  `allocWords`.
 - `readField_exec`, `readField_preserves`, `readField_not_readsWidth`, `readField_isRandFree`:
   exact `3`-instruction execution and register frame for `readField`.
 - `readNullableField_execWithin`, `readNullableField_preserves`,
@@ -65,52 +60,14 @@ namespace Cslib.Computability.CostedIR
 
 open Cslib.WordRAM
 
-/-! ## 1. Append-Only Arena Extension -/
+/-! ## 1. Prefix-Frame Extension for `writeWords` -/
 
-/-- Memory `mem'` extends memory `mem` from frontier `hp` to `hp'`: the frontier never shrinks
-and every cell strictly below `hp` keeps its value. Equivalently, this is
-`Cslib.WordRAM.Realization.PreservesBelow hp ⟨mem, hp⟩ ⟨mem', hp'⟩`, stated directly on bare
-memory functions and frontier naturals because here the frontier lives in a register rather than
-a `Memory.State`. -/
-structure ArenaExtends (hp hp' : ℕ) (mem mem' : ℕ → ℕ) : Prop where
-  /-- The arena frontier never shrinks. -/
-  le : hp ≤ hp'
-  /-- Every address strictly below the old frontier keeps its value. -/
-  read_eq : ∀ {a : ℕ}, a < hp → mem' a = mem a
-
-namespace ArenaExtends
-
-/-- Unchanged memory extends itself at any frontier. -/
-theorem refl (hp : ℕ) (mem : ℕ → ℕ) : ArenaExtends hp hp mem mem :=
-  ⟨le_rfl, fun _ => rfl⟩
-
-/-- Arena extensions compose transitively. -/
-theorem trans {hp₁ hp₂ hp₃ : ℕ} {m₁ m₂ m₃ : ℕ → ℕ}
-    (h₁ : ArenaExtends hp₁ hp₂ m₁ m₂) (h₂ : ArenaExtends hp₂ hp₃ m₂ m₃) :
-    ArenaExtends hp₁ hp₃ m₁ m₃ :=
-  ⟨h₁.le.trans h₂.le, fun ha => (h₂.read_eq (ha.trans_le h₁.le)).trans (h₁.read_eq ha)⟩
-
-/-- A memory update modifying only addresses at or above `hp` extends the arena. -/
-theorem of_modifies_ge {hp hp' : ℕ} {writes : Finset ℕ} {m m' : ℕ → ℕ}
-    (hge : ∀ a ∈ writes, hp ≤ a) (hle : hp ≤ hp') (hmod : Modifies writes m m') :
-    ArenaExtends hp hp' m m' :=
-  ⟨hle, fun ha => hmod _ fun hm => Nat.not_lt.mpr (hge _ hm) ha⟩
-
-/-- Writing `k` words at frontier `hp` extends the arena to `hp + k`. -/
-theorem of_writeWords (hp : ℕ) (mem : ℕ → ℕ) {k : ℕ} (words : Fin k → ℕ) :
-    ArenaExtends hp (hp + k) mem (writeWords mem hp words) :=
-  of_modifies_ge
+/-- Writing `k` words at frontier `hp` establishes `PrefixFrame hp hp (hp + k)`. -/
+theorem prefixFrame_writeWords (hp : ℕ) (mem : ℕ → ℕ) {k : ℕ} (words : Fin k → ℕ) :
+    PrefixFrame hp hp (hp + k) mem (writeWords mem hp words) :=
+  PrefixFrame.of_modifies_ge le_rfl (Nat.le_add_right hp k)
     (fun _ ha => (Block.mem_footprint.1 ha).1)
-    (Nat.le_add_right hp k)
     (modifies_writeWords mem hp words)
-
-/-- Any block lying strictly below `hp` keeps its realized words across an arena extension. -/
-theorem realizes_block {hp hp' : ℕ} {m m' : ℕ → ℕ} (h : ArenaExtends hp hp' m m')
-    {b : Block} (hb : b.base + b.length ≤ hp) {vs : Fin b.length → ℕ}
-    (hr : b.Realizes m vs) : b.Realizes m' vs :=
-  fun i => (h.read_eq (by omega)).trans (hr i)
-
-end ArenaExtends
 
 /-! ## 2. Bump-Allocating `k`-Word Records (`allocWords`) -/
 
@@ -158,8 +115,8 @@ theorem allocWords_isRandFree {k : ℕ} [NeZero k] (hp dst cursor one : Fin r)
   ⟨storeRecord_isRandFree hp cursor one fields, trivial, trivial, trivial⟩
 
 /-- Execute `allocWords` in `2 * k + 3` exact instructions, allocating `Block.mk (x.regs hp) k`
-with `x.regs ∘ fields`, advancing `hp` to `x.regs hp + k`, extending the arena, and preserving
-every register outside `{hp, dst, cursor}`. -/
+with `x.regs ∘ fields`, advancing `hp` to `x.regs hp + k`, establishing `PrefixFrame`, and
+preserving every register outside `{hp, dst, cursor}`. -/
 theorem allocWords_exec {k w : ℕ} [NeZero k] (hp dst cursor one : Fin r) (fields : Fin k → Fin r)
     (x : Data r) (hone_ne : one ≠ cursor) (hfields_ne : ∀ i, fields i ≠ cursor)
     (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
@@ -168,7 +125,7 @@ theorem allocWords_exec {k w : ℕ} [NeZero k] (hp dst cursor one : Fin r) (fiel
       y.regs dst = x.regs hp ∧
       y.regs hp = x.regs hp + k ∧
       y.mem = writeWords x.mem (x.regs hp) (fun i => x.regs (fields i)) ∧
-      ArenaExtends (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       (Block.mk (y.regs dst) k).Realizes y.mem (fun i => x.regs (fields i)) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   have hk : 1 ≤ k := Nat.pos_of_ne_zero (NeZero.ne k)
@@ -196,7 +153,7 @@ theorem allocWords_exec {k w : ℕ} [NeZero k] (hp dst cursor one : Fin r) (fiel
     omega
   have hy₄mem : y₄.mem = writeWords x.mem (x.regs hp) (fun i => x.regs (fields i)) := hy₁mem
   refine ⟨y₄, he, hy₄dst, hy₄hp, hy₄mem, ?_, ?_, fun j hj_hp hj_dst hj_cur => ?_⟩
-  · rw [hy₄hp, hy₄mem]; exact ArenaExtends.of_writeWords (x.regs hp) x.mem _
+  · rw [hy₄hp, hy₄mem]; exact prefixFrame_writeWords (x.regs hp) x.mem _
   · rw [hy₄dst, hy₄mem]; exact Block.realizes_writeWords x.mem (x.regs hp) _
   · simp only [y₄, y₃, y₂, Data.set_regs, Function.update_of_ne hj_hp, Function.update_of_ne hj_cur,
       Function.update_of_ne hj_dst, hy₁regs j hj_cur]
