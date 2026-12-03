@@ -316,8 +316,7 @@ theorem removes_orthogonal_crossing :
   · intro w hw L
     obtain ⟨f, hline⟩ := splice.exterior.open_segments w hw
     let g (k : onLine q w L) : onLine route w L :=
-      let x : {j : Fin q.segments // w ∈ openSegment ℝ (q.point j.castSucc) (q.point j.succ)} :=
-        ⟨k.val, k.property.1⟩
+      let x : q.OpenSegmentsThrough w := ⟨k.val, k.property.1⟩
       ⟨(f x).val, (f x).property, (hline x).symm.trans k.property.2⟩
     refine Nat.card_le_card_of_injective g ?_
     intro a b hab

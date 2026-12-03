@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 
 ## Main definitions
 
+* `Cslib.Polygonal.Route.OpenSegmentsThrough` indexes open segments passing through a point.
 * `Cslib.Polygonal.Route.PreservesContactsOn` records equality of support and crossing parity
   on a protected set. Replacement visits lift to source visits, and replacement open segments
   embed into source segments on the same supporting lines.
@@ -27,6 +28,10 @@ public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 public section
 
 namespace Cslib.Polygonal.Route
+
+/-- The indices of the open segments of `p` containing `w`. -/
+abbrev OpenSegmentsThrough (p : Route) (w : ℂ) :=
+  {i : Fin p.segments // w ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ)}
 
 /-- Contact data preserved when replacing the source route `p` by `q` on a protected set. -/
 structure PreservesContactsOn (p q : Route) (K : Set ℂ) : Prop where
@@ -41,8 +46,7 @@ structure PreservesContactsOn (p q : Route) (K : Set ℂ) : Prop where
   /-- Open segments through each protected point inject into the source open segments
   there, retaining supporting lines. -/
   open_segments : ∀ z ∈ K,
-    ∃ f : {i : Fin q.segments // z ∈ openSegment ℝ (q.point i.castSucc) (q.point i.succ)} ↪
-      {j : Fin p.segments // z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ)},
+    ∃ f : q.OpenSegmentsThrough z ↪ p.OpenSegmentsThrough z,
       ∀ i, affineSpan ℝ ({q.point i.val.castSucc, q.point i.val.succ} : Set ℂ) =
         affineSpan ℝ ({p.point (f i).val.castSucc, p.point (f i).val.succ} : Set ℂ)
 

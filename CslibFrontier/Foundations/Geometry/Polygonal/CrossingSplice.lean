@@ -73,15 +73,6 @@ private theorem exists_parameter_at_point (p : Route) (a : Fin (p.segments + 1))
   · exact ⟨k, 0, ⟨le_rfl, zero_le_one⟩, fun h => lt_irrefl _ h.1,
       AffineMap.lineMap_apply_zero _ _, add_zero _⟩
 
-private theorem eq_of_position_eq_of_mem_Ioo {p : Route} {k l : Fin p.segments} {u v : ℝ}
-    (hu : u ∈ Set.Icc 0 1) (hv : v ∈ Set.Ioo 0 1) (h : p.position k u = p.position l v) :
-    k = l ∧ u = v := by
-  dsimp only [position] at h
-  have h₁ : k.val < l.val + 1 := mod_cast (by linarith [hu.1, hv.2] : (k.val : ℝ) < l.val + 1)
-  have h₂ : l.val < k.val + 1 := mod_cast (by linarith [hu.2, hv.1] : (l.val : ℝ) < k.val + 1)
-  obtain rfl : k = l := Fin.ext (by omega)
-  exact ⟨rfl, add_left_cancel h⟩
-
 private theorem interval_position_bounds {p q : Route} {i j : Fin p.segments} {s t : ℝ}
     {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e) (hs : s ≤ 1)
     (ht : 0 ≤ t) (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
@@ -331,11 +322,6 @@ structure IsCrossingSplice (p q : Route) (i j : Fin p.segments) (z : ℂ) (ρ : 
   exterior : PreservesContactsOn p q (Metric.closedBall z ρ)ᶜ
   /-- Both outgoing germs retain their directions. -/
   germs : ∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b
-  /-- Every crossing of the replacement is a source crossing outside the disk. -/
-  crossings_subset : openSegmentCrossings (fun k : Fin q.segments => q.point k.castSucc)
-    (fun k => q.point k.succ) ⊆ openSegmentCrossings
-      (fun k : Fin p.segments => p.point k.castSucc) (fun k => p.point k.succ) \
-        Metric.closedBall z ρ
   /-- Equal evaluations inside the closed disk have the same route position. -/
   position_eq_inside : ∀ (k l : Fin q.segments) {s t : ℝ}, s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 →
     q.eval k s ∈ Metric.closedBall z ρ → q.eval k s = q.eval l t → q.position k s = q.position l t
@@ -349,13 +335,6 @@ structure IsCrossingSplice (p q : Route) (i j : Fin p.segments) (z : ℂ) (ρ : 
   /-- Nondegenerate source segments give nondegenerate spliced segments. -/
   nondegenerate : (∀ k : Fin p.segments, p.point k.castSucc ≠ p.point k.succ) →
     ∀ k : Fin q.segments, q.point k.castSucc ≠ q.point k.succ
-  /-- Distinct listed points remain distinct. -/
-  points_injective : Function.Injective p.point → Function.Injective q.point
-  /-- Listed points still avoid every open segment if they do so in the source. -/
-  points_avoid_open : (∀ (a : Fin (p.segments + 1)) (k : Fin p.segments),
-    p.point a ∉ openSegment ℝ (p.point k.castSucc) (p.point k.succ)) →
-    ∀ (a : Fin (q.segments + 1)) (k : Fin q.segments),
-      q.point a ∉ openSegment ℝ (q.point k.castSucc) (q.point k.succ)
   /-- The support in the closed disk consists of the two disjoint chords joining the cuts. -/
   disk_chords : ∃ li ui lj uj : ℝ, 0 < li ∧ li < ui ∧ ui < 1 ∧ 0 < lj ∧ lj < uj ∧ uj < 1 ∧
     p.eval i li ∈ Metric.sphere z ρ ∧ p.eval i ui ∈ Metric.sphere z ρ ∧
@@ -363,6 +342,65 @@ structure IsCrossingSplice (p q : Route) (i j : Fin p.segments) (z : ℂ) (ρ : 
     q.support ∩ Metric.closedBall z ρ =
       segment ℝ (p.eval i li) (p.eval j lj) ∪ segment ℝ (p.eval i ui) (p.eval j uj) ∧
     Disjoint (segment ℝ (p.eval i li) (p.eval j lj)) (segment ℝ (p.eval i ui) (p.eval j uj))
+
+namespace IsCrossingSplice
+
+variable {p q : Route} {i j : Fin p.segments} {z : ℂ} {ρ : ℝ}
+
+/-- Every crossing of the replacement is a source crossing outside the disk. -/
+theorem crossings_subset (h : IsCrossingSplice p q i j z ρ) :
+    openSegmentCrossings (fun k : Fin q.segments => q.point k.castSucc) (fun k => q.point k.succ) ⊆
+      openSegmentCrossings (fun k : Fin p.segments => p.point k.castSucc)
+        (fun k => p.point k.succ) \ Metric.closedBall z ρ := by
+  rintro w ⟨k, l, hkl, hk, hl⟩
+  have hw : w ∉ Metric.closedBall z ρ := fun hw => by
+    obtain ⟨u, hu, hku⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hk
+    obtain ⟨v, hv, hlv⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hl
+    exact hkl (index_time_eq_of_position_eq_of_mem_Ioo (Set.Ioo_subset_Icc_self hu) hv
+      (h.position_eq_inside k l (Set.Ioo_subset_Icc_self hu) (Set.Ioo_subset_Icc_self hv)
+        (by simpa only [eval, hku] using hw) (hku.trans hlv.symm))).1
+  obtain ⟨f, _⟩ := h.exterior.open_segments w hw
+  exact ⟨⟨(f ⟨k, hk⟩).val, (f ⟨l, hl⟩).val,
+    fun h => hkl (congrArg Subtype.val (f.injective (Subtype.ext h))),
+    (f ⟨k, hk⟩).property, (f ⟨l, hl⟩).property⟩, hw⟩
+
+/-- Distinct listed points remain distinct. -/
+theorem points_injective (h : IsCrossingSplice p q i j z ρ) (hp : Function.Injective p.point) :
+    Function.Injective q.point := by
+  intro a b he
+  by_contra hab
+  obtain ⟨k, s, hs, hsb, hqa, hsa⟩ := exists_parameter_at_point q a
+  obtain ⟨l, t, ht, htb, hqb, htbPos⟩ := exists_parameter_at_point q b
+  have hqt := hqa.trans (he.trans hqb.symm)
+  have hpos : q.position k s ≠ q.position l t :=
+    hsa ▸ htbPos ▸ fun h => hab (Fin.ext (mod_cast h))
+  obtain ⟨i', j', u, v, hu, hv, hi, hj, hne, hsU, htV⟩ :=
+    h.lift_distinct_positions k l hs ht hqt hpos
+  obtain ⟨a', hpa, huPos⟩ := exists_point_at_end_parameter i' hu (hsb ∘ hsU.mpr)
+  obtain ⟨b', hpb, hvPos⟩ := exists_point_at_end_parameter j' hv (htb ∘ htV.mpr)
+  exact hne (by
+    rw [huPos, hvPos, hp (hpa.symm.trans (hi.trans (hqt.trans (hj.symm.trans hpb))))])
+
+/-- Listed points still avoid every open segment if they do so in the source. -/
+theorem points_avoid_open (h : IsCrossingSplice p q i j z ρ)
+    (hp : ∀ (a : Fin (p.segments + 1)) (k : Fin p.segments),
+      p.point a ∉ openSegment ℝ (p.point k.castSucc) (p.point k.succ))
+    (a : Fin (q.segments + 1)) (l : Fin q.segments) :
+    q.point a ∉ openSegment ℝ (q.point l.castSucc) (q.point l.succ) := by
+  intro he
+  obtain ⟨t, ht, hqb⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset he
+  obtain ⟨k, s, hs, hsb, hqa, _⟩ := exists_parameter_at_point q a
+  have hqt : q.eval k s = q.eval l t := hqa.trans hqb.symm
+  have hpos : q.position k s ≠ q.position l t :=
+    fun h => hsb ((index_time_eq_of_position_eq_of_mem_Ioo hs ht h).2 ▸ ht)
+  have ht' := Set.Ioo_subset_Icc_self ht
+  obtain ⟨i', j', u, v, hu, _, hi, hj, _, hsU, htV⟩ :=
+    h.lift_distinct_positions k l hs ht' hqt hpos
+  obtain ⟨a', hpa, _⟩ := exists_point_at_end_parameter i' hu (hsb ∘ hsU.mpr)
+  exact hp a' j' ((hpa.symm.trans (hi.trans (hqt.trans hj.symm))) ▸
+    lineMap_mem_openSegment ℝ _ _ (htV.mp ht))
+
+end IsCrossingSplice
 
 /-- Replace an isolated double crossing by two disjoint chords and reverse the intervening
 subroute. The resulting `IsCrossingSplice` keeps the outer endpoints and germ directions,
@@ -568,10 +606,9 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
       obtain ⟨r, v, hv, he, hioo, _⟩ := hExterior k hu hw
       exact ⟨r, v, hv, he, hioo⟩
     · intro w hw
-      let through (P : Route) (w : ℂ) :=
-        {k : Fin P.segments // w ∈ openSegment ℝ (P.point k.castSucc) (P.point k.succ)}
-      have ht (k : through q w) : ∃ (l : through p w) (α β u : ℝ), u ∈ Set.Ioo 0 1 ∧
-          q.eval k.val u = w ∧ Traces q p k.val l.val α β B (Metric.sphere z ρ) φ := by
+      have ht (k : q.OpenSegmentsThrough w) : ∃ (l : p.OpenSegmentsThrough w) (α β u : ℝ),
+          u ∈ Set.Ioo 0 1 ∧ q.eval k.val u = w ∧
+          Traces q p k.val l.val α β B (Metric.sphere z ρ) φ := by
         obtain ⟨u, hu, he⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset k.property
         change q.eval k.val u = w at he
         obtain ⟨l, α, β, ht⟩ := htrace_of_not_mem k.val (Set.Ioo_subset_Icc_self hu) (he.symm ▸ hw)
@@ -595,9 +632,10 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
           change p.eval (f k).val _ = p.eval (f k).val _
           rw [← (ht k).eval_eq, hl]
           exact (he k).trans ((he k').symm.trans ((ht k').eval_eq _))
-      exact Subtype.ext (eq_of_position_eq_of_mem_Ioo (Set.Ioo_subset_Icc_self hx) hx' (by
-        rw [(ht k).pos_eq x (Set.Ioo_subset_Icc_self hx),
-          (ht k').pos_eq x' (Set.Ioo_subset_Icc_self hx'), hl, hxx])).1
+      apply Subtype.ext
+      apply (index_time_eq_of_position_eq_of_mem_Ioo (Set.Ioo_subset_Icc_self hx) hx' ?_).1
+      rw [(ht k).pos_eq x (Set.Ioo_subset_Icc_self hx),
+        (ht k').pos_eq x' (Set.Ioo_subset_Icc_self hx'), hl, hxx]
   have hcontact (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∈ B) :
       ∃ (tag : Bool) (v : ℝ), v ∈ Set.Icc 0 1 ∧
         q.eval k u = AffineMap.lineMap (cs tag) (ce tag) v ∧
@@ -638,16 +676,6 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ _ _ hy)
         (he.symm ▸ lineMap_mem_segment ℝ _ _ hx)).elim
     · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hb hd) he]
-  have hExteriorContact (k l : Fin q.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1)
-      (ht : t ∈ Set.Icc 0 1) (he : q.eval k s = q.eval l t)
-      (hpos : q.position k s ≠ q.position l t) :
-      ∃ (a b : Fin p.segments) (u v : ℝ), u ∈ Set.Icc 0 1 ∧ v ∈ Set.Icc 0 1 ∧
-        p.eval a u = q.eval k s ∧ p.eval b v = q.eval l t ∧ p.position a u ≠ p.position b v ∧
-        (s ∈ Set.Ioo 0 1 ↔ u ∈ Set.Ioo 0 1) ∧ (t ∈ Set.Ioo 0 1 ↔ v ∈ Set.Ioo 0 1) := by
-    have hw : q.eval k s ∉ B := fun h => hpos (hpositions k l hs ht h he)
-    obtain ⟨a, u, hu, ha, hia, hLiftA⟩ := hExterior k hs hw
-    obtain ⟨b, v, hv, hb, hib, hLiftB⟩ := hExterior l ht (he ▸ hw)
-    exact ⟨a, b, u, v, hu, hv, ha, hb, fun heq => hpos (by rw [hLiftA, hLiftB, heq]), hia, hib⟩
   have hDisk : q.support ∩ B = N := Set.Subset.antisymm
     (fun w ⟨hw, hdisk⟩ => by
       obtain ⟨k, u, hu, rfl⟩ := (q.mem_support_iff w).mp hw
@@ -657,9 +685,8 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
   refine ⟨q, {
     start_eq := ?_, finish_eq := ?_
     center_not_mem := fun hz => hcenter (hDisk ▸ ⟨hz, Metric.mem_closedBall_self (x := z) hρ.le⟩)
-    exterior := exterior, germs := ?_, crossings_subset := ?_, position_eq_inside := hpositions
-    lift_distinct_positions := hExteriorContact, nondegenerate := ?_
-    points_injective := ?_, points_avoid_open := ?_
+    exterior := exterior, germs := ?_, position_eq_inside := hpositions
+    lift_distinct_positions := ?_, nondegenerate := ?_
     disk_chords := ⟨li, ui, lj, uj, hli, hi₀, hui, hlj, hj₀, huj, ha, hb, hc, hd,
       hDisk, hdisjoint⟩ }⟩
   · change q.endpoint false = p.start
@@ -675,17 +702,11 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
         germ_concat _ _ hjoinM, germ_concat _ _ hjoinL, Bool.false_eq_true, ↓reduceIte]
     exacts [germ_of_interval (Fin.zero_le i) hAt false rfl rfl,
       germ_of_interval (Fin.le_last j) hSt true rfl rfl]
-  · rintro w ⟨k, l, hkl, hk, hl⟩
-    have hw : w ∉ B := fun hw => by
-      obtain ⟨u, hu, hku⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hk
-      obtain ⟨v, hv, hlv⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset hl
-      exact hkl (eq_of_position_eq_of_mem_Ioo (Set.Ioo_subset_Icc_self hu) hv
-        (hpositions k l (Set.Ioo_subset_Icc_self hu) (Set.Ioo_subset_Icc_self hv)
-          (by simpa only [eval, hku] using hw) (hku.trans hlv.symm))).1
-    obtain ⟨f, _⟩ := exterior.open_segments w hw
-    exact ⟨⟨(f ⟨k, hk⟩).val, (f ⟨l, hl⟩).val,
-      fun h => hkl (congrArg Subtype.val (f.injective (Subtype.ext h))),
-      (f ⟨k, hk⟩).property, (f ⟨l, hl⟩).property⟩, hw⟩
+  · intro k l s t hs ht he hpos
+    have hw : q.eval k s ∉ B := fun h => hpos (hpositions k l hs ht h he)
+    obtain ⟨a, u, hu, ha, hia, hLiftA⟩ := hExterior k hs hw
+    obtain ⟨b, v, hv, hb, hib, hLiftB⟩ := hExterior l ht (he ▸ hw)
+    exact ⟨a, b, u, v, hu, hv, ha, hb, fun heq => hpos (by rw [hLiftA, hLiftB, heq]), hia, hib⟩
   · intro hp k he
     replace he : q.eval k 0 = q.eval k 1 := by
       simpa only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] using he
@@ -694,30 +715,5 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
         (AffineMap.lineMap_injective ℝ (hp l) (by rwa [ht.eval_eq, ht.eval_eq] at he)))
     · rw [hce, hce, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] at he
       cases tag; exacts [hport_ne ha hc he, hport_ne hb hd he]
-  · intro hp a b he
-    by_contra hab
-    obtain ⟨k, s, hs, hsb, hqa, hsa⟩ := exists_parameter_at_point q a
-    obtain ⟨l, t, ht, htb, hqb, htbPos⟩ := exists_parameter_at_point q b
-    have hqt := hqa.trans (he.trans hqb.symm)
-    have hpos : q.position k s ≠ q.position l t :=
-      hsa ▸ htbPos ▸ fun h => hab (Fin.ext (mod_cast h))
-    obtain ⟨i', j', u, v, hu, hv, hi, hj, hne, hsU, htV⟩ :=
-      hExteriorContact k l hs ht hqt hpos
-    obtain ⟨a', hpa, huPos⟩ := exists_point_at_end_parameter i' hu (hsb ∘ hsU.mpr)
-    obtain ⟨b', hpb, hvPos⟩ := exists_point_at_end_parameter j' hv (htb ∘ htV.mpr)
-    exact hne (by
-      rw [huPos, hvPos, hp (hpa.symm.trans (hi.trans (hqt.trans (hj.symm.trans hpb))))])
-  · intro hp a l he
-    obtain ⟨t, ht, hqb⟩ := (openSegment_eq_image_lineMap ℝ _ _).subset he
-    obtain ⟨k, s, hs, hsb, hqa, _⟩ := exists_parameter_at_point q a
-    have hqt : q.eval k s = q.eval l t := hqa.trans hqb.symm
-    have hpos : q.position k s ≠ q.position l t :=
-      fun h => hsb ((eq_of_position_eq_of_mem_Ioo hs ht h).2 ▸ ht)
-    have ht' := Set.Ioo_subset_Icc_self ht
-    obtain ⟨i', j', u, v, hu, _, hi, hj, _, hsU, htV⟩ :=
-      hExteriorContact k l hs ht' hqt hpos
-    obtain ⟨a', hpa, _⟩ := exists_point_at_end_parameter i' hu (hsb ∘ hsU.mpr)
-    exact hp a' j' ((hpa.symm.trans (hi.trans (hqt.trans hj.symm))) ▸
-      lineMap_mem_openSegment ℝ _ _ (htV.mp ht))
 
 end Cslib.Polygonal.Route
