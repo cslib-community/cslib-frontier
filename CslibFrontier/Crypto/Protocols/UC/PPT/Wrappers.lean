@@ -260,6 +260,30 @@ theorem WordInterface.PortMap.support_lowerWith_adapt {ιJ ιK α : Type}
   simp only [OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
     Set.mem_univ, true_and, ← m.decodeReply_replyMap j, hreply]
 
+/-- Library infrastructure (no cited result): adapting through a `PortMap` whose word-level reply
+translation maps `limit`-truncated words into length at most `innerLimit` has lowered support
+contained in the `innerLimit`-lowered support of the original program. -/
+theorem WordInterface.PortMap.support_lowerWith_adapt_subset {ιJ ιK α : Type}
+    {J : ιJ → Type} {K : ιK → Type} {iJ : WordInterface J} {iK : WordInterface K}
+    (m : WordInterface.PortMap iJ iK) {limit innerLimit : ℕ}
+    (hfit : ∀ c w, (m.replyMap c (List.take limit w)).length ≤ innerLimit)
+    (program : ProbOracleComp J α) :
+    OracleComp.support (ProbOracleComp.lowerWith iK limit (m.adapt program)) ⊆
+      OracleComp.support (ProbOracleComp.lowerWith iJ innerLimit program) := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
+    ProbOracleComp.simulate_simulate, ProbOracleComp.simulate, ProbOracleComp.simulate,
+    OracleComp.substitute_eq_interpret, OracleComp.substitute_eq_interpret]
+  unfold OracleComp.support
+  rw [OracleComp.supportWith_interpret, OracleComp.supportWith_interpret]
+  refine OracleComp.supportWith_mono (fun | .inl _ => subset_rfl | .inr j => fun v hv => ?_)
+    program
+  simp only [OracleComp.sumHandler, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, Functor.map_map, OracleComp.mem_supportWith_map_iff,
+    ProbOracleComp.supportWith_query, Set.mem_univ, true_and] at hv ⊢
+  obtain ⟨w, rfl⟩ := hv
+  refine ⟨m.replyMap (iJ.channel j) (List.take limit w), ?_⟩
+  rw [List.take_of_length_le (hfit _ w), m.decodeReply_replyMap j]
+
 /-- Library infrastructure (no cited result): lowering a `liftParty` program through
 `WordInterface.protocol subParty nq` has the same `OracleComp.support` as lowering the underlying
 party-interface program through `WordInterface.net subParty`. -/

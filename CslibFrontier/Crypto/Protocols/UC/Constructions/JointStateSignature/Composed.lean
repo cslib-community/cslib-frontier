@@ -7,9 +7,6 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Simulator
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.SimulatorCert
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Realize
 
 /-!
@@ -27,16 +24,14 @@ corruption sets `C : Finset (Fin 2)`.
 ## Submodule layout
 
 * `Composed.HybridCert`: public ports (`JucPlainRoutedQ`, `JucPlainRoutedR`,
-  `jucSigPlainProtocol`, `jucSigPlainNetPort`), adversary admissibility
-  (`JucSigPlainAdversaryAdmissible`, `jucSigPlainAdversaryAdmissible_dummy`), reusable reply
-  induction (`repliesFitOn_of_inv`), `jucSigHybrid_isPPT`, and unconditional
-  `jucSigHybrid_parentCap`.
-* `Composed.Simulator`: lifted child simulator PPT (`compSim_hybridSim_sigSim_isPPT`), explicit
-  plain-model simulator `jucSigPlainDummySim`, and exact execution-law equality
-  (`eval_exec_compSim_plainDummySim_eq`).
-* `Composed.SimulatorCert`: private unary amortized potential and codec, local strict-PPT
-  certificates (`isPPT_jucSigPlainDummySim`, `isPPT_compSim_plainDummySim`), and private
-  budget-local steady composition.
+  `jucSigPlainProtocol`, `jucSigPlainNetPort`), `jucSigHybrid_isPPT`, and unconditional
+  `jucSigHybrid_parentCap` (using `RepliesFitOn.of_inv`).
+* `Composed.Simulator`: state record `JucPlainSimState`, explicit plain-model simulator
+  `jucSigPlainDummySim`, and internal execution-law equivalence and lifted child simulator PPT
+  under `JucPlainInternal`.
+* `Composed.SimulatorCert`: private unary amortized potential and codec over `JucPlainSimState`,
+  certifying `jucSigPlainDummySim` and compositions under `SteadyAdversaryAdmissible` via
+  `PPTCertificate.isPPT_comp_of_steady_budget`.
 * `Composed.Realize`: `jucSigPlainSource`, `jucSigPlain_emulatesOn_admissible_of_eufcma`, and
   `jucSigPlain_dummy_witness` (with intermediate middle-profile plumbing kept `private`).
 

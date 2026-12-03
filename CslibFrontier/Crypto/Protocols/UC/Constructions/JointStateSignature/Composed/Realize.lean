@@ -28,7 +28,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 
 /-- Library definition (no cited definition): source profile for `jucSigPlainProtocol m S` at
-control port `control`. Adversaries satisfy `JucSigPlainAdversaryAdmissible`; testers carry
+control port `control`. Adversaries satisfy `SteadyAdversaryAdmissible`; testers carry
 `Computational.AdversaryCap` and `SigReplyFit` on `innerTester (jucSigHybrid m) C A Z`.
 `Computational.ParentCap` holds unconditionally (`jucSigHybrid_parentCap`) and is omitted. -/
 @[expose] def jucSigPlainSource (m : ℕ) [NeZero m] (S : WordSignatureScheme) {Q R : Type}
@@ -36,7 +36,7 @@ control port `control`. Adversaries satisfy `JucSigPlainAdversaryAdmissible`; te
     Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigNetQ) (Unit ⊕ RoutedNetR SigOutput Unit) Q R where
   network := jucSigPlainNetPort m
-  adversary A := JucSigPlainAdversaryAdmissible m control A
+  adversary A := SteadyAdversaryAdmissible (jucSigPlainNetPort m) control A
   tester A C Z :=
     Computational.AdversaryCap (jucPartyPort m) (jucSigPlainNetPort m) control A C Z ∧
     SigReplyFit S C (Computational.innerTester (jucSigHybrid m) C A Z)
@@ -77,9 +77,10 @@ private theorem jucSigPlain_step1_witness (m : ℕ) [NeZero m] (S : WordSignatur
     (jucPartyPort m) control sigPartyPort sigRealNetPort
     (jucSigPlainSource m S control) (jucSigMidProfile m control)
     (sigSource S sigRealNetPort) (sigTarget _ _) (sig_dummy_witness S hS) A
-  · exact ⟨compSim_hybridSim_sigSim_isPPT m S hA.1,
-      ⟨compSim (jucSigPlainDummySim m S) A, isPPT_compSim_plainDummySim m S hA.2,
-        eval_exec_compSim_plainDummySim_eq m S A⟩⟩
+  · exact ⟨JucPlainInternal.compSim_hybridSim_sigSim_isPPT m S hA.1,
+      ⟨compSim (jucSigPlainDummySim m S) A,
+        JucPlainInternal.isPPT_compSim_plainDummySim m S hA.2,
+        JucPlainInternal.eval_exec_compSim_plainDummySim_eq m S A⟩⟩
   · intro C Z hz
     refine ⟨Computational.innerTester_ppt_of_cuts (jucSigHybrid_isPPT m)
         (WordPort.computable_partyIndex (n := 2) (jucIOPort m)) hA.1 hz.1 hz.2.1
@@ -109,11 +110,11 @@ private theorem jucSig_emulatesOn_mid (m : ℕ) [NeZero m] {Q R : Type} (control
 (with no assumptions on `S` beyond the fields of `WordSignatureScheme` and `S.EUFCMA`), and every
 control port `control`, `jucSigPlainProtocol m S` emulates `(fsig.multiSession (Fin m)).toProtocol`
 in the plain model (`∀ A, Eligible A → ∃ T, ∀ C Z ∀ draw`) on admissible adversaries
-(`JucSigPlainAdversaryAdmissible`) and testers carrying `Computational.AdversaryCap` and
-`SigReplyFit` on `innerTester (jucSigHybrid m) C A Z`. The simulator certificate bounds lowered
-steps with reply prefix and encoded starting state; this theorem does not assert an unconditional
-raw ideal-side `ReplyCap`, a whole-closed-execution `IsPPT` theorem, or `jucSigPlainProtocol.IsPPT`.
-Inherits the `0 ∈ C` sealed-key boundary of `sigProtocol S` (#8377, #5293, #6043). -/
+(`SteadyAdversaryAdmissible`) and testers carrying `Computational.AdversaryCap` and `SigReplyFit`
+on `innerTester (jucSigHybrid m) C A Z`. The simulator certificate bounds lowered steps with reply
+prefix and encoded starting state; this theorem does not assert an unconditional raw ideal-side
+`ReplyCap`, a whole-closed-execution `IsPPT` theorem, or `jucSigPlainProtocol.IsPPT`. Inherits the
+`0 ∈ C` sealed-key boundary of `sigProtocol S` (#8377, #5293, #6043). -/
 theorem jucSigPlain_emulatesOn_admissible_of_eufcma (m : ℕ) [NeZero m]
     (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (jucPartyPort m) control
@@ -133,15 +134,16 @@ theorem jucSigPlain_dummy_witness (m : ℕ) [NeZero m] (S : WordSignatureScheme)
       (jucSigPlainSource m S (jucSigPlainNetPort m)) (jucSigTarget m _ _)
       (jucSigPlainProtocol m S) (fsig.multiSession (Fin m)).toProtocol
       (dummyAdversary 2 _ _) (jucSigPlainDummySim m S) where
-  eligible := ⟨isPPT_jucSigPlainDummySim m S, trivial⟩
+  eligible := ⟨JucPlainInternal.isPPT_jucSigPlainDummySim m S, trivial⟩
   carry _ _ hz := ⟨hz.1, trivial⟩
   close C Z hz := by
     have hstep1 := (jucSigPlain_step1_witness m S hS (jucSigPlainNetPort m)
       (dummyAdversary 2 _ _)
-      ⟨Adversary.isPPT_dummyAdversary 2 _, jucSigPlainAdversaryAdmissible_dummy m⟩).close C Z hz
+      ⟨Adversary.isPPT_dummyAdversary 2 _,
+        steadyAdversaryAdmissible_dummy 2 (jucSigPlainNetPort m)⟩).close C Z hz
     have hstep2 := jucSig_close m (compSim (hybridSim (sigSim S)) (dummyAdversary 2 _ _)) C Z
     refine Game.Indistinguishable.trans (Game.Indistinguishable.trans hstep1 hstep2)
       (Computational.Close.of_eval_eq fun κ z => ?_)
-    rw [← eval_exec_compSim_plainDummySim_eq, exec_compSim, absorbAdversary_dummy]
+    rw [← JucPlainInternal.eval_exec_compSim_plainDummySim_eq, exec_compSim, absorbAdversary_dummy]
 
 end Cslib.Crypto.Protocols.UC

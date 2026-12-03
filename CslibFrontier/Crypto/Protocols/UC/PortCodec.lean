@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public meta import Lean.Elab.Command
 
@@ -27,6 +29,7 @@ or projection chains, together with shared codec and lowered-call certificate he
   construct a `WordPort` from total query and reply decoders (optionally transported along
   equivalences), inferring both word injections.
 * `Cslib.Crypto.Protocols.UC.WordCodec.ofDecoder`: build a `WordCodec` from a total `Decoder`.
+* `Cslib.Crypto.Protocols.UC.clampWord`: clamp a bitstring to `[]` if its length exceeds a bound.
 
 ## Declaration commands
 
@@ -42,6 +45,8 @@ or projection chains, together with shared codec and lowered-call certificate he
   normalization `enc ∘ decode` for `WordCodec.ofDecoder` (for `PPTCertificate.normalize`).
 * `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_netCall`: uniform strict oracle PPT for a
   lowered `queryNet` call on `WordInterface.net port`.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`: clamping a word to a unary bound is
+  computable in polynomial time.
 -/
 
 public section
@@ -82,6 +87,30 @@ theorem WordPort.isOraclePPTOn_netCall {Q R α : Type} (port : WordPort Q R)
     port.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => by
       simp only [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
         WordInterface.lowerQuery, WordInterface.net]
+
+/-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
+@[expose] def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
+  if w.length ≤ bound then w else []
+
+/-- Clamping is the identity on words of length at most `bound`. -/
+theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
+    clampWord bound w = w := by
+  simp only [clampWord, h, ↓reduceIte]
+
+/-- A clamped word has at most `bound` bits. -/
+theorem length_clampWord_le (bound : ℕ) (w : List Bool) : (clampWord bound w).length ≤ bound := by
+  unfold clampWord
+  split_ifs with h
+  · exact h
+  · exact Nat.zero_le _
+
+/-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
+    {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
+  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
+    (.const [])
 
 end Cslib.Crypto.Protocols.UC
 
