@@ -20,7 +20,8 @@ import Mathlib.Algebra.BigOperators.Fin
 Zoned tracks at their boundaries (the first move of a blank track, which creates a level; a
 written symbol followed across a move and back), the cost of a short run of moves, finiteness of
 the simulator's states and alphabet, and time and space at the same observation of a halting
-machine, a zero-work-tape printer and a perpetually oscillating head.
+machine, a zero-work-tape printer and a perpetually oscillating head. A prepared tape reader
+starts away from the origin and appends the symbols read from two nonblank cells to its output.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -103,6 +104,49 @@ example (x : List Bool) :
   obtain ⟨T, hT, hhalt, hout⟩ := hennieStearns_spec roundTripMover hh
   exact ⟨T, hT.trans (by decide), hhalt, by rw [hout, ho]; rfl⟩
 
+/-- Read the cell under the head on each step, moving left once and then halting. -/
+private noncomputable def reader : MultiTapeTM 1 Bool Bool :=
+  ofTr true fun q _ w => ⟨0, fun _ => (none, if q then 0 else -1), w 0,
+    if q then none else some true⟩
+
+/-- Two neighbouring cells are nonblank, the head starts on the right one, and output already
+contains one symbol. -/
+private def prepared (b : Bool) : Cfg 1 Bool Bool [] where
+  state := some false
+  inputPos := 0
+  workTapes := fun _ z => if z = -4 then some b else if z = -5 then some (!b) else none
+  workTapePos := fun _ => -4
+  output := [false]
+
+/-- Starting at cell `−4` with output `[false]`, the reader emits the symbols at cells `−4`
+and `−5` in order and halts by the two-step simulation bound. -/
+example (b : Bool) :
+    ∃ J T, T ≤ 492 ∧
+      let physical := (hennieStearns reader).runFrom (recordedCfg (prepared b) J) T
+      physical.Halted ∧ physical.output = [Sum.inl false, Sum.inl b, Sum.inl (!b)] := by
+  have hfinite (i : Fin 1) : {z | (prepared b).workTapes i z ≠ none}.Finite := by
+    refine ((Set.finite_singleton (-5 : ℤ)).insert (-4)).subset fun z hz => ?_
+    by_contra h
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at h
+    simp [prepared, h.1, h.2] at hz
+  have h1 : reader.runFrom (prepared b) 1 =
+      { prepared b with state := some true, workTapePos := fun _ => -5, output := [false, b] } := by
+    rw [runFrom_one, step_of_state (q := false) rfl]
+    simp [reader, prepared, Action.apply, Cfg.workTapeSymbols]
+  obtain ⟨J, _, prefixes⟩ := hennieStearns_recorded_prefix reader (prepared b) hfinite
+  obtain ⟨T, run⟩ := prefixes 2 (fun m hm => by
+    obtain rfl | rfl : m = 0 ∨ m = 1 := by omega
+    · exact Option.some_ne_none _
+    · rw [h1]
+      exact Option.some_ne_none _)
+  have h2 : (reader.runFrom (prepared b) 2).state = none ∧
+      (reader.runFrom (prepared b) 2).output = [false, b, !b] := by
+    rw [runFrom_succ _ 1, h1, step_of_state (q := true) rfl]
+    simp [reader, Action.apply, prepared, Cfg.workTapeSymbols]
+  refine ⟨J, T, run.time_le.trans (by decide), ?_, ?_⟩
+  · simpa [Cfg.Halted, h2.1] using run.halt
+  · simpa only [h2.2, List.map_cons, List.map_nil] using run.output
+
 /-- A source with no work tapes prints one symbol per transition forever. -/
 private noncomputable def printer : MultiTapeTM 0 Bool Unit :=
   ofTr () fun _ _ _ => ⟨0, Fin.elim0, some true, some ()⟩
@@ -125,11 +169,13 @@ example (n : ℕ) :
     ∃ t ≥ n, t ≤ 2 * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
       (u.runFrom (u.initCfg []) t).output = List.replicate n (Sum.inl true) ∧
       (MultiTapeNTM.RunPath.ofDeterministic u (u.initCfg []) t).space ≤ 10 := by
-  obtain ⟨t, ht, htime, _, hout, _, hs⟩ := hennieStearns_prefix
+  obtain ⟨t, run⟩ := hennieStearns_prefix
     (x := []) printer (n := n) (fun i _ => by rw [(printer_run i).1]; decide)
-  refine ⟨t, ht, by simpa using htime, ?_, by simpa [MultiTapeNTM.RunPath.space] using hs⟩
-  rw [(printer_run n).2, List.map_replicate] at hout
-  exact hout
+  refine ⟨t, run.progress, by simpa using run.time_le, ?_, ?_⟩
+  · have hout := run.output
+    rw [(printer_run n).2, List.map_replicate] at hout
+    exact hout
+  · simpa [MultiTapeNTM.RunPath.space] using run.space_le
 
 /-- A head crossing the origin forever visits just two cells. -/
 private noncomputable def pendulum : MultiTapeTM 1 Bool Bool :=
@@ -168,8 +214,7 @@ example (n : ℕ) :
   have live (m : ℕ) : (pendulum.runFrom (pendulum.initCfg []) m).state ≠ none := by
     obtain ⟨q, hq, _⟩ := pendulum_position m
     exact hq ▸ Option.some_ne_none _
-  obtain ⟨t, ht, htime, _, _, rep, hu⟩ :=
-    hennieStearns_prefix (x := []) pendulum (n := n) (fun m _ => live m)
-  exact ⟨t, ht, htime, rep (live n), hu.trans (by omega)⟩
+  obtain ⟨t, run⟩ := hennieStearns_prefix (x := []) pendulum (n := n) (fun m _ => live m)
+  exact ⟨t, run.progress, run.time_le, run.rep (live n), run.space_le.trans (by omega)⟩
 
 end CslibFrontierTests.HennieStearns
