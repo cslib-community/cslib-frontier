@@ -325,8 +325,8 @@ private theorem recomputeStart_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs
 include hquery hnext in
 theorem recompute_next_inSpace : ComputableInSpace (recompute M d).next
     (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)) (eRecompute σ encS)
-    fun p => (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool) p).length :=
-  by
+    fun p =>
+      (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool) p).length := by
   have hp := fst (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
   have hq := snd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
   have hinner := eRecompute_inner_budget σ encS hp

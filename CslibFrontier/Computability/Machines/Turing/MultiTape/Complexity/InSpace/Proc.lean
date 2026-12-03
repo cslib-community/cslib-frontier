@@ -113,8 +113,8 @@ theorem again_space (k : Proc encP encQ encB encR) :
     ComputableInSpace (fun p : (Par × Option β) × Option k.Z => again k p.1.1 p.2 p.1.2)
       (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc))
         (encSum (encProd k.enc encQ) encR)
-      fun p => (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc) p).length :=
-    by
+      fun p =>
+        (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc) p).length := by
   have hx := fst encP (encSilentOption encB)
   have h₁ := budget_comp_linear k.view_space (budget_prod hx
     (budget_prod (budget_comp_linear k.start_space hx) (budget_const none)))
