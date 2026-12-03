@@ -7053,6 +7053,7 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Gates
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Phase
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
+public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledIndexedFeasibility
@@ -12582,4 +12583,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
