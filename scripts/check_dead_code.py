@@ -22,6 +22,10 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
    - References via dot notation (`.bar`), qualified names (`Foo.bar`), unqualified names (`bar`),
      guillemet-escaped names (`«bar»`), and Lean interpolated strings (`s!"... {bar}"`) all count
      as uses; comments and docstrings are masked.
+   - If a reference appears inside the declaration's inferred span after an intervening
+     unrecognized column-0 command starter, indented separate command, or depth-0 reserved command
+     keyword, the finding is suppressed rather than risking a false positive on an uncertain
+     command boundary.
 
 2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
    `CslibFrontierKiCadTests/`).
@@ -59,7 +63,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 from proof_lengths import (  # noqa: E402
     COMMAND_PREFIX,
-    MODIFIERS,
     masks,
     scope_prefixes,
 )
@@ -86,35 +89,103 @@ _ID_REST = ccf._ID_REST
 _ID_LOOKBEHIND = _ID_REST.replace("!", "").replace("?", "")
 _NAME_RE = ccf.NAME
 
-# Extend `proof_lengths.MODIFIERS` so `scoped[Namespace]` (and `scoped [Namespace]`) prefixes
-# command starts such as `scoped[FRIBatchNotation] notation ...`.
-_EXT_MODIFIERS = MODIFIERS.replace("scoped", r"scoped(?:\s*\[[^\]]*\])?", 1)
+# Declaration and command modifiers (including `scoped[Namespace]` / `scoped [Namespace]`).
+_SINGLE_MODIFIER = (
+    r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
+    r"scoped(?:\s*\[[^\]]*\])?|local|meta)"
+)
+_EXT_MODIFIERS = rf"(?:{_SINGLE_MODIFIER}\s+)*"
 
-# Top-level command starts, extending `proof_lengths.COMMAND` with metaprogramming, encoding,
-# repository custom commands and Lean 4 module-system commands so no subsequent command is absorbed
-# into a private declaration.
+# Command starters valid both at column 0 and (in the boundary-reliability guard) when indented at
+# bracket depth 0. Covers Lean 4 core, Batteries, Aesop, Mathlib, CSLib, and repository custom
+# commands; excludes words that also occur inside proofs or records (`open`, `set_option`,
+# `unset_option`, `sudo`, `include`, `omit`, `seal`, `unseal`, `constant`, `prefix`, `postfix`,
+# `infix`, `alias`, `module`, `prelude`).
+_SHARED_COMMAND_WORDS = (
+    r"theorem|lemma|def|abbrev|opaque|axiom|instance|structure|class|inductive|coinductive|"
+    r"example|namespace|section|end|universe|variable|variables|attribute|syntax|macro|"
+    r"macro_rules|elab|elab_rules|notation|notation3|local_notation|infixl|infixr|initialize|"
+    r"builtin_initialize|initialize_simps_projections|mutual|export|irreducible_def|add_decl_doc|"
+    r"extend_docs|run_cmd|run_elab|run_meta|aux_def|simproc|dsimproc|builtin_simproc|"
+    r"builtin_dsimproc|simproc_decl|dsimproc_decl|builtin_simproc_decl|builtin_dsimproc_decl|"
+    r"simproc_pattern|builtin_simproc_pattern|cbv_simproc|builtin_cbv_simproc|cbv_simproc_decl|"
+    r"builtin_cbv_simproc_decl|cbv_simproc_pattern|builtin_cbv_simproc_pattern|grind_pattern|"
+    r"init_grind_norm|grind_annotated|grind_propagator|builtin_grind_propagator|reset_grind_attrs|"
+    r"unif_hint|recall|deprecated_module|deprecated_syntax|recommended_spelling|docs_to_verso|"
+    r"init_quot|norm_cast_add_elim|set_library_suggestions|reprove|show_panel_widgets|"
+    r"postprocess_traces|store_traces_as|binder_predicate|elab_stx_quot|def_eval_config_item|"
+    r"ensure_eval_term_instance|ensure_eval_expr_instance|ensure_eval_term_expr_instances|"
+    r"derive_eval_expr_instance_using_meta_eval|enc_structure|word_enc_structure|enc_inductive|"
+    r"derive_encoding|dec_structure|dec_inductive|port_equiv|tactic_extension|linear_rule|"
+    r"ram_eval_simp_set|ram_eval_simp_set_for|allow_unused_tactic|mk_iff_of_inductive_prop|"
+    r"gen_injective_theorems|add_aesop_rules|erase_aesop_rules|assert_not_exists|"
+    r"assert_not_imported|assert_no_sorry|library_note|theorem_wanted|proof_wanted|def_wanted|"
+    r"instance_wanted|name_poly_vars|name_power_vars|lrat_proof|suppress_compilation|"
+    r"unsuppress_compilation|unlock_limits|with_weak_namespace|without_check_deprecated|"
+    r"end_local_scope|compile_def|compile_inductive|whatsnew|reduction_notation|create_lts|"
+    r"lts_transition_notation|import|register_\w+|declare_\w+|to_additive|to_dual|"
+    r"to_additive_name_hint|insert_to_additive_translation|to_dual_for|to_dual_insert_cast|"
+    r"to_dual_insert_cast_fun|insert_to_dual_translation|to_dual_name_hint|"
+    r"deriving\s+(?:noncomputable\s+)?instance"
+)
+_COL0_ONLY_COMMAND_WORDS = (
+    r"open|set_option|unset_option|sudo|include|omit|seal|unseal|constant|prefix|postfix|"
+    r"infix|alias|module|prelude"
+)
+
+# Top-level command starts, extending `proof_lengths.COMMAND` with Lean 4, Batteries, Aesop,
+# Mathlib, CSLib, and repository custom commands so subsequent commands are not absorbed into a
+# preceding private declaration.
 EXT_COMMAND = re.compile(
-    r"^(?:@\[|#|"
-    + _EXT_MODIFIERS
-    + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
-    r"coinductive|example|namespace|section|end|open|universe|variable|include|omit|attribute|"
-    r"set_option|syntax|macro|macro_rules|elab|elab_rules|notation|local_notation|infixl|infixr|"
-    r"infix|prefix|postfix|initialize|builtin_initialize|initialize_simps_projections|mutual|"
-    r"export|alias|irreducible_def|add_decl_doc|run_cmd|run_elab|run_meta|simproc|dsimproc|"
-    r"builtin_simproc|builtin_dsimproc|simproc_decl|dsimproc_decl|unif_hint|seal|unseal|recall|"
-    r"deprecated_module|enc_structure|word_enc_structure|enc_inductive|derive_encoding|"
-    r"dec_structure|dec_inductive|port_equiv|tactic_extension|linear_rule|"
-    r"ram_eval_simp_set|ram_eval_simp_set_for|allow_unused_tactic|"
-    r"mk_iff_of_inductive_prop|gen_injective_theorems|add_aesop_rules|"
-    r"assert_not_exists|module|import|register_\w+|declare_\w+|to_additive|to_dual|"
-    r"deriving\s+instance)\b)",
+    rf"^(?:@\[|#[A-Za-z_]|{_EXT_MODIFIERS}"
+    rf"(?:{_SHARED_COMMAND_WORDS}|{_COL0_ONLY_COMMAND_WORDS})\b)",
     re.M,
 )
 
-_MODIFIER = r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)"
-_DECL_HEADER = re.compile(rf"((?:{_MODIFIER}\s+)*)(theorem|lemma|def|abbrev)(?![\w'!?])")
+# Known `#`-commands recognized on indented lines (excludes `Finset.card` notation like `#s`).
+_INDENTED_HASH_CMD = (
+    r"#(?:check|check_failure|check_tactic|check_tactic_failure|check_simp|check_assertions|"
+    r"eval|synth|exit|print|where|version|reduce|guard|guard_expr|guard_msgs|guard_panic|"
+    r"info_trees|time|discr_tree_key|discr_tree_simp_key|with_exporting|import_path|"
+    r"show_deprecated_modules|dump_async_env_state|grind_lint|widget|html|lint|list_linters|"
+    r"show_unused|instances|help|find|find_syntax|find_home|conv|whnf|whnfR|simp|norm_num|push|"
+    r"explode|min_imports|reset_min_imports|import_bumps|count_heartbeats|whats_new|defeq_abuse|"
+    r"deprecate|adaptation_note|show_imports|norm_imports|redundant_imports|trans_imports|"
+    r"long_names|long_instances|clear_deprecations|allow_unused_tactic|sample|test|"
+    r"postprocess_traces|print_fun_prop_theorems|unfold\?|rw\?\?|parse|loogle|leansearch|search)"
+)
+
+# Indented line starters at bracket depth 0 that begin a separate command rather than a term/tactic
+# inside a declaration body.
+_INDENTED_COMMAND_START = re.compile(
+    rf"^(?:@\[|{_INDENTED_HASH_CMD}(?![A-Za-z0-9_])|{_SINGLE_MODIFIER}\s+|(?:{_SHARED_COMMAND_WORDS})\b)"
+)
+
+# Strictly reserved Lean 4 command keywords (plus Mathlib `lemma`) that cannot occur as bare terms
+# at bracket depth 0 inside a declaration body (excluding dot-projections, backtick Name literals,
+# and guillemet-escaped identifiers). Catches same-line commands and `open ... in theorem ...`.
+_INLINE_COMMAND_KW = re.compile(
+    r"(?<![\w'.!?`«])(?:theorem|lemma|def|abbrev|opaque|axiom|instance|structure|class|"
+    r"inductive|coinductive|example|namespace|section|end|mutual|universe|variable|attribute|"
+    r"syntax|macro|macro_rules|elab|elab_rules|notation|initialize|builtin_initialize|export|"
+    r"grind_pattern|init_grind_norm|simproc|dsimproc|unif_hint|run_cmd|run_elab|run_meta)"
+    r"(?![\w'!?»])"
+)
+
+# Column-0 words that legitimately continue a theorem/lemma/def/abbrev body rather than start a new
+# unrecognized command.
+_DECL_CONTINUATIONS = frozenset({
+    "where", "termination_by", "decreasing_by", "deriving",
+    "by", "in", "with", "then", "else", "do",
+})
+_DEPTH_OR_NL = re.compile(r"[([{⟨⦃)\]}⟩⦄\n]")
+_COL0_WORD = re.compile(r"([A-Za-z_][A-Za-z0-9_']*)")
+
+_DECL_HEADER = re.compile(rf"({_EXT_MODIFIERS})(theorem|lemma|def|abbrev)(?![\w'!?])")
 _PREFIX_HEAD = re.compile(
-    r"(?:open|set_option|include|omit|variable|attribute|unseal|seal|#\w+)\b"
+    r"(?:open|set_option|unset_option|sudo\s+set_option|unlock_limits|include|omit|variable|"
+    r"attribute|unseal|seal|unsuppress_compilation|postprocess_traces|store_traces_as|"
+    r"whatsnew|#[A-Za-z_]\w*)\b"
 )
 _PREFIX_SCAN = re.compile(
     r"(?P<open>[(\[{⟨⦃])|(?P<close>[)\]}⟩⦄])"
@@ -303,8 +374,9 @@ def ext_command_starts(syntax: str) -> list[int]:
     return starts
 
 
-def parse_private_decl(cmd: str) -> tuple[str, str, int] | None:
-    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return `(kw, name, kw_off)`.
+def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
+    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return
+    `(kw, name, kw_off, name_end_off)`.
 
     Handles arbitrarily ordered `@[...]` attribute blocks and `open ... in` / `set_option ... in` /
     `omit ... in` / `include ... in` / `variable ... in` / `attribute ... in` prefixes. Any `@[...]`
@@ -348,7 +420,53 @@ def parse_private_decl(cmd: str) -> tuple[str, str, int] | None:
     name_match = _NAME_RE.match(cmd, name_pos)
     if not name_match:
         return None
-    return kw, name_match.group(0), match.start(2)
+    return kw, name_match.group(0), match.start(2), name_match.end()
+
+
+def _has_intervening_command(syntax: str, name_end: int, hit_off: int) -> bool:
+    """Whether `syntax[name_end:hit_off]` contains an unsplit command boundary at bracket depth 0.
+
+    Suppresses false positives when a subsequent command's use of a private declaration stays inside
+    the declaration's inferred span:
+    1. An unrecognized column-0 command starter (not in `_DECL_CONTINUATIONS`).
+    2. An indented separate command (e.g. `  theorem used ...` or `  local ...`).
+    3. A reserved Lean command keyword at bracket depth 0 (e.g. two commands on one line, or an
+       indented `open ... in theorem ...`).
+    """
+    depth = 0
+    seg_start = name_end
+    for tok in _DEPTH_OR_NL.finditer(syntax, name_end, hit_off):
+        ch = tok.group(0)
+        pos = tok.start()
+        if depth == 0 and pos > seg_start:
+            if _INLINE_COMMAND_KW.search(syntax, seg_start, pos):
+                return True
+        if ch in "([{⟨⦃":
+            depth += 1
+            seg_start = pos + 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+            seg_start = pos + 1
+        else:
+            line_start = pos + 1
+            seg_start = line_start
+            if depth == 0 and line_start < hit_off:
+                nl = syntax.find("\n", line_start, hit_off)
+                line_end = hit_off if nl == -1 else nl
+                line = syntax[line_start:line_end]
+                if line:
+                    if line[0] in " \t":
+                        stripped = line.lstrip(" \t")
+                        if stripped and _INDENTED_COMMAND_START.match(stripped):
+                            return True
+                    else:
+                        wm = _COL0_WORD.match(line)
+                        if wm and wm.group(1) not in _DECL_CONTINUATIONS:
+                            return True
+    if depth == 0 and hit_off > seg_start:
+        if _INLINE_COMMAND_KW.search(syntax, seg_start, hit_off):
+            return True
+    return False
 
 
 def _reference_pattern(name: str) -> re.Pattern[str]:
@@ -390,9 +508,15 @@ def orphaned_private_decls(
         parsed = parse_private_decl(syntax[start:end])
         if parsed is None:
             continue
-        kw, name, kw_off = parsed
+        kw, name, kw_off, name_end_off = parsed
         ref_pat = _reference_pattern(name)
         if ref_pat.search(code, 0, start) or ref_pat.search(code, end):
+            continue
+        name_end = start + name_end_off
+        if any(
+            _has_intervening_command(syntax, name_end, m.start())
+            for m in ref_pat.finditer(code, name_end, end)
+        ):
             continue
         if listed is None:
             listed = set(ccf.listed_identifiers(text))

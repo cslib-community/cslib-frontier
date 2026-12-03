@@ -226,6 +226,112 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         )
         self.assertEqual(self.check(body), [])
 
+    def test_column_zero_local_grind_pattern_reproducer_is_clean(self) -> None:
+        # Exact column-zero reproducer from PR #10573 review follow-up (passes
+        # `lean -DwarningAsError=true` under the pinned toolchain).
+        text = (
+            "module\n"
+            "public import Init\n\n"
+            "public section\n\n"
+            "namespace Review10573\n\n"
+            "def marker (n : Nat) : Nat := n + 1\n\n"
+            "private theorem le_marker (n : Nat) : n ≤ marker n := Nat.le_succ n\n\n"
+            "local grind_pattern le_marker => marker n\n\n"
+            "theorem used (n : Nat) : n ≤ marker n := by grind\n\n"
+            "end Review10573\n"
+        )
+        self.assertIn(text.index("local grind_pattern"), cdc.ext_command_starts(text))
+        self.assertEqual(cdc.scan_text(text, "CslibFrontier/Review10573.lean"), [])
+
+    def test_additional_lean_mathlib_and_cslib_commands_start_new_commands(self) -> None:
+        body = (
+            "private theorem gnHelper : True := trivial\n"
+            "init_grind_norm gnHelper |\n"
+            "private def not3Helper : Nat := 1\n"
+            "scoped notation3 \"not3\" => not3Helper\n"
+            "private def cbvHelper (e : Nat) : Nat := e\n"
+            "cbv_simproc cbvProc (Nat.succ _) := cbvHelper\n"
+            "private def patHelper : Nat := 2\n"
+            "simproc_pattern% Nat.succ _ => patHelper\n"
+            "private theorem aesopEraseHelper : True := trivial\n"
+            "erase_aesop_rules [aesopEraseHelper]\n"
+            "private def derivHelper : Type := Nat\n"
+            "deriving noncomputable instance Repr for derivHelper\n"
+            "private def relHelper : Nat → Nat → Prop := Eq\n"
+            "scoped reduction_notation relHelper \"→\"\n"
+            "private def ltsHelper : Nat := 3\n"
+            "create_lts ltsHelper myLts\n"
+            "private def ltsNotHelper : Nat := 4\n"
+            "scoped lts_transition_notation ltsNotHelper \"↦\"\n"
+            "private theorem reproveHelper : True := trivial\n"
+            "reprove reproveHelper by trivial\n"
+            "private def compileHelper : Nat := 5\n"
+            "compile_def% compileHelper\n"
+            "private theorem noSorryHelper : True := trivial\n"
+            "assert_no_sorry noSorryHelper\n"
+            "private def dualHelper : Nat := 6\n"
+            "to_dual_for dualHelper := dualHelper\n"
+            "private def docHelper : Nat := 7\n"
+            "extend_docs docHelper after \"extra\"\n"
+        )
+        for line in body.splitlines():
+            self.assertIsNotNone(cdc.EXT_COMMAND.match(line), f"EXT_COMMAND missed: {line}")
+        self.assertEqual(self.check(body), [])
+
+    def test_indented_unknown_and_same_line_command_boundaries_avoid_false_positives(self) -> None:
+        # Exact indented-command reproducer from PR #10573 review.
+        indented_repro = (
+            "module\n"
+            "public import Init\n\n"
+            "public section\n\n"
+            "namespace Review10573\n\n"
+            "private theorem reflexive (n : Nat) : n = n := rfl\n\n"
+            "  theorem used (n : Nat) : n = n := reflexive n\n\n"
+            "end Review10573\n"
+        )
+        self.assertEqual(cdc.scan_text(indented_repro, "CslibFrontier/Review10573.lean"), [])
+
+        # Unrecognized future/user-defined column-0 command referencing the preceding private decl.
+        unknown_col0 = (
+            "private theorem helper (n : Nat) : n = n := rfl\n\n"
+            "my_future_command helper => n\n\n"
+            "theorem other : True := trivial\n"
+        )
+        self.assertEqual(self.check(unknown_col0), [])
+
+        # Two commands on the same line, and indented prefix-wrapped command.
+        same_line = (
+            "private theorem inline_a : True := trivial theorem inline_b : True := inline_a\n"
+            "private theorem prefixed_a : True := trivial\n"
+            "  open Nat in theorem prefixed_b : True := prefixed_a\n"
+        )
+        self.assertEqual(self.check(same_line), [])
+
+    def test_boundary_guard_still_flags_genuinely_orphaned_and_self_recursive_decls(self) -> None:
+        body = (
+            "private theorem dead_before_indented (n : Nat) : n = n := rfl\n\n"
+            "  theorem unrelated (n : Nat) : n = n := rfl\n"
+            "private def dead_loop : Nat → Nat\n"
+            "  | 0 => 0\n"
+            "  | n + 1 => dead_loop n\n\n"
+            "  theorem also_unrelated : True := trivial\n"
+            "private def dead_with_card_and_name (s : Nat) : Nat :=\n"
+            "  let _ := #s\n"
+            "  let _ := `theorem\n"
+            "  let _ := s.end\n"
+            "  dead_with_card_and_name s\n"
+            "theorem final_thm : True := trivial\n"
+        )
+        found = self.check(body)
+        self.assertEqual(
+            [(f.kind, f.name) for f in found],
+            [
+                ("private", "dead_before_indented"),
+                ("private", "dead_loop"),
+                ("private", "dead_with_card_and_name"),
+            ],
+        )
+
     def test_module_docstring_main_section_exempts_private_main_results(self) -> None:
         text = (
             "module\n-- upstream: candidate\n\n"
