@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RealLine
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.RealLine
 
 /-! Tests of Theorem C.1 and Proposition C.3 of [AnthropicVPVNP2026] and real-line prices.
 

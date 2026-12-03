@@ -16,11 +16,14 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curva
 # Real-line distance tables in the wire-price cone
 
 Over any field, every finite list of real numbers gives a distance table in the closed cone
-of nonnegative multiples of spectral wire exponents. This is a distance-table consequence of
-the spectral-line construction in [OpenAI2026EuclideanSpectrum, §7, p. 30]. Two-party matrix
-rank gives a wire of exponent one. The price-space extension of [AnthropicVPVNP2026,
-Proposition C.3] places it in a complete CAT(0) space whose metric is a price. Every finite
-list fits in a rescaling of the resulting unit segment.
+of nonnegative multiples of spectral wire exponents. The approximants here come from
+multiplicative upper functionals, as in the native definition of `SpectralPoint`. The
+spectral-line construction in [OpenAI2026EuclideanSpectrum, §7, p. 30] gives compatible
+prices on all placed tensors using spectral points that also satisfy direct-sum additivity
+(§§2.1–2.2). Two-party matrix rank gives a wire of exponent one.
+The price-space extension of [AnthropicVPVNP2026, Proposition C.3] places it in a complete
+CAT(0) space whose metric is a price. Every finite list fits in a rescaling of the resulting
+unit segment.
 -/
 
 public section
