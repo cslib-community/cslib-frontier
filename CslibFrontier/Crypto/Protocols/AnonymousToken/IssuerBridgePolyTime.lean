@@ -429,10 +429,10 @@ private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
       (encOut := encSum (encProd encBits encBits)
         (encSum encDraftIssueRequest encDraftSpendRequest)) fun _ => rfl).comp hq
   exact (IsOraclePPTOn.optionElim (opt := fun a => (draftQueryEquiv (q a)).getLeft?)
-    (onSome := fun a x => onAgree a x.1 x.2) (by fun_prop)
+    (yes := fun a x => onAgree a x.1 x.2) (by fun_prop)
     (IsOraclePPTOn.optionElim
       (opt := fun a => ((draftQueryEquiv (q a)).getRight?.getD (.inl ⟨0, [], [], []⟩)).getLeft?)
-      (onSome := onIssue) (by fun_prop)
+      (yes := onIssue) (by fun_prop)
       (hSpend.preprocess (prepare := fun a => (a, (((draftQueryEquiv (q a)).getRight?.getD
         (.inl ⟨0, [], [], []⟩)).getRight?).getD ⟨[], [], 0, [], 0, [], 0, [], [], 0, []⟩))
         (by fun_prop))
