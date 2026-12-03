@@ -38,16 +38,16 @@ Stability is stated about global solutions in forward time, measured in the dist
 
 * `IsLyapunovStableAt v e`: `∀ ε > 0, ∃ δ > 0`, every global solution with `dist (x 0) e < δ`
   has `dist (x t) e < ε` for all `t ≥ 0`.
-* `IsExponentiallyStableAt v e α`: there are `δ > 0` and `M` such that every global solution with
-  `dist (x 0) e < δ` has `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for all `t ≥ 0`.
-  This is local exponential stability with the rate `α` stated, the constants chosen before the
-  solution.
+* `IsExponentiallyStableAt v e α`: the rate is positive, `0 < α`, and there are `δ > 0` and `M`
+  such that every global solution with `dist (x 0) e < δ` has
+  `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for all `t ≥ 0`. This is local exponential
+  stability with the rate `α` stated, the constants chosen before the solution.
 
 Only global solutions are quantified over. For a bounded, globally Lipschitz field every solution
 is global (`exists_isIntegralCurve_of_lipschitzWith` with uniqueness). For other fields the
 definitions say nothing about solutions that escape in finite time.
 
-* `IsExponentiallyStableAt.isLyapunovStableAt`: for `α ≥ 0`.
+* `IsExponentiallyStableAt.isLyapunovStableAt`: exponential stability implies Lyapunov stability.
 * `IsExponentiallyStableAt.exists_le_of_tendsto`: a solution that converges to an exponentially
   stable equilibrium does so at the same rate, with a constant depending on the solution.
 
@@ -125,8 +125,7 @@ is constant. -/
 theorem eq_const_of_eq_zero {K : NNReal} (hK : LipschitzWith K v)
     (hx : IsIntegralCurve x (fun _ => v)) {t₀ : ℝ} (h : v (x t₀) = 0) (t : ℝ) :
     x t = x t₀ := by
-  have hc : IsIntegralCurve (fun _ : ℝ => x t₀) (fun _ => v) := fun s => by
-    simpa [h] using hasDerivAt_const s (x t₀)
+  have hc : IsIntegralCurve (fun _ : ℝ => x t₀) (fun _ => v) := isIntegralCurve_const fun _ => h
   exact congrFun (ODE_solution_unique_univ (s := fun _ => univ) (t₀ := t₀)
     (fun _ => hK.lipschitzOnWith) (fun s => ⟨hx s, trivial⟩) (fun s => ⟨hc s, trivial⟩) rfl) t
 
@@ -173,26 +172,25 @@ for every `ε > 0` there is `δ > 0` such that every global solution of `ẋ = v
     ∀ t ≥ 0, dist (x t) e < ε
 
 /-- An equilibrium `e` of the autonomous field `v` is **locally exponentially stable at rate
-`α`**: there are `δ > 0` and `M`, chosen before the solution, such that every global solution of
-`ẋ = v x` with `dist (x 0) e < δ` has `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for all
-`t ≥ 0`. -/
+`α > 0`**: there are `δ > 0` and `M`, chosen before the solution, such that every global solution
+of `ẋ = v x` with `dist (x 0) e < δ` has `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for
+all `t ≥ 0`. -/
 @[expose] def IsExponentiallyStableAt (v : E → E) (e : E) (α : ℝ) : Prop :=
-  ∃ δ > 0, ∃ M : ℝ, ∀ x : ℝ → E, IsIntegralCurve x (fun _ => v) → dist (x 0) e < δ →
+  0 < α ∧ ∃ δ > 0, ∃ M : ℝ, ∀ x : ℝ → E, IsIntegralCurve x (fun _ => v) → dist (x 0) e < δ →
     ∀ t ≥ 0, dist (x t) e ≤ M * Real.exp (-(α * t)) * dist (x 0) e
 
 namespace IsExponentiallyStableAt
 
 variable {v : E → E} {e : E} {α : ℝ}
 
-/-- Exponential stability at a rate `α ≥ 0` implies Lyapunov stability. -/
-theorem isLyapunovStableAt (h : IsExponentiallyStableAt v e α) (hα : 0 ≤ α) :
-    IsLyapunovStableAt v e := by
-  obtain ⟨δ, hδ, M, hM⟩ := h
+/-- Exponential stability implies Lyapunov stability. -/
+theorem isLyapunovStableAt (h : IsExponentiallyStableAt v e α) : IsLyapunovStableAt v e := by
+  obtain ⟨hα, δ, hδ, M, hM⟩ := h
   intro ε hε
   have hpos : 0 < |M| + 1 := by positivity
   refine ⟨min δ (ε / (|M| + 1)), lt_min hδ (by positivity), fun x hx h0 t ht => ?_⟩
   have hexp : Real.exp (-(α * t)) ≤ 1 :=
-    Real.exp_le_one_iff.2 (neg_nonpos.2 (mul_nonneg hα ht))
+    Real.exp_le_one_iff.2 (neg_nonpos.2 (mul_nonneg hα.le ht))
   have h1 : M * Real.exp (-(α * t)) ≤ |M| :=
     calc M * Real.exp (-(α * t)) ≤ |M| * Real.exp (-(α * t)) :=
           mul_le_mul_of_nonneg_right (le_abs_self M) (Real.exp_pos _).le
@@ -210,16 +208,15 @@ exponentially at the same rate: `dist (x t) e ≤ C * exp (-(α * t))` for `t �
 `C` that depends on the solution. The solution enters the `δ`-ball at some time `T`; after `T` the
 time-shifted solution `x (· + T)` satisfies the stability estimate, and on `[0, T]` the distance
 is bounded by compactness. -/
-theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) (hα : 0 ≤ α) {x : ℝ → E}
+theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) {x : ℝ → E}
     (hx : IsIntegralCurve x (fun _ => v)) (hlim : Tendsto x atTop (𝓝 e)) :
     ∃ C, ∀ t ≥ 0, dist (x t) e ≤ C * Real.exp (-(α * t)) := by
-  obtain ⟨δ, hδ, M, hM⟩ := h
+  obtain ⟨hα, δ, hδ, M, hM⟩ := h
   obtain ⟨T, hT⟩ := eventually_atTop.1 (hlim.eventually (Metric.ball_mem_nhds e hδ))
   set T' := max T 0
   have hT' : dist (x T') e < δ := hT T' (le_max_left _ _)
-  have hcont : Continuous x := continuous_iff_continuousAt.2 fun t => (hx t).continuousAt
   obtain ⟨B, hB⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := T')).exists_bound_of_continuousOn
-    ((hcont.dist continuous_const).continuousOn (s := Icc 0 T'))
+    ((hx.continuous.dist continuous_const).continuousOn (s := Icc 0 T'))
   refine ⟨max (B * Real.exp (α * T')) (|M| * Real.exp (α * T') * dist (x T') e), fun t ht => ?_⟩
   have hE : 0 < Real.exp (-(α * t)) := Real.exp_pos _
   rcases le_total t T' with htT | htT
@@ -227,15 +224,13 @@ theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) (hα : 0 ≤ �
       simpa [Real.norm_eq_abs, abs_of_nonneg dist_nonneg] using hB t ⟨ht, htT⟩
     have hexp : 1 ≤ Real.exp (α * T') * Real.exp (-(α * t)) := by
       rw [← Real.exp_add]
-      exact Real.one_le_exp (by nlinarith)
+      exact Real.one_le_exp (by nlinarith [hα.le])
     have hB0 : 0 ≤ B := dist_nonneg.trans hb
     calc dist (x t) e ≤ B * (Real.exp (α * T') * Real.exp (-(α * t))) := by nlinarith
       _ = B * Real.exp (α * T') * Real.exp (-(α * t)) := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_right (le_max_left _ _) hE.le
-  · have hshift : IsIntegralCurve (fun s => x (s + T')) (fun _ => v) := fun s => by
-      simpa using (hx (s + T')).comp_add_const s T'
-    have h1 := hM _ hshift (by simpa using hT') (t - T') (by linarith)
-    simp only [sub_add_cancel, zero_add] at h1
+  · have h1 := hM _ (hx.comp_add T') (by simpa using hT') (t - T') (by linarith)
+    simp only [Function.comp_apply, sub_add_cancel, zero_add] at h1
     have hsplit : Real.exp (-(α * (t - T'))) = Real.exp (α * T') * Real.exp (-(α * t)) := by
       rw [← Real.exp_add]; ring_nf
     calc dist (x t) e ≤ M * Real.exp (-(α * (t - T'))) * dist (x T') e := h1

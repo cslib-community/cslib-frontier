@@ -24,6 +24,7 @@ constant (`IsIntegralCurve.eq_const_of_eq_zero`), so a solution never crosses an
   strictly above (below) an equilibrium stays strictly above (below) it, for all `t : ℝ`;
 * `IsIntegralCurve.strictMono_of_pos`, `IsIntegralCurve.strictAnti_of_neg`: a solution is
   strictly increasing if `f` is positive at one of its points, strictly decreasing if negative;
+  `IsIntegralCurve.monotone_or_antitone`: every solution is monotone;
 * `IsIntegralCurve.tendsto_of_pos_of_eq_zero`, `IsIntegralCurve.tendsto_of_neg_of_eq_zero`: if
   `f > 0` on `[x t₀, e)` and `f e = 0`, the solution increases to `e`; symmetrically from above;
 * `IsIntegralCurve.tendsto_trichotomy`: every solution converges to an equilibrium or tends to
@@ -41,21 +42,21 @@ namespace IsIntegralCurve
 variable {f : ℝ → ℝ} {x : ℝ → ℝ} {K : NNReal}
 
 /-- If `x` solves `ẋ = f x`, then `-x` solves `ẏ = -f (-y)`. -/
-theorem neg_comp (hx : IsIntegralCurve x (fun _ => f)) :
+private theorem neg_comp (hx : IsIntegralCurve x (fun _ => f)) :
     IsIntegralCurve (fun t => -x t) (fun _ y => -f (-y)) := fun t => by
   change HasDerivAt (fun t => -x t) (-f (- -x t)) t
   rw [neg_neg]
   exact (hx t).neg
 
 /-- The reflected field `y ↦ -f (-y)` has the Lipschitz constant of `f`. -/
-theorem _root_.LipschitzWith.neg_comp_neg (hf : LipschitzWith K f) :
+private theorem lipschitzWith_neg (hf : LipschitzWith K f) :
     LipschitzWith K (fun y => -f (-y)) :=
   LipschitzWith.of_dist_le_mul fun a b => by
     simpa only [dist_neg_neg] using hf.dist_le_mul (-a) (-b)
 
 /-- A solution of `ẋ = f x` that does not start at the equilibrium `e` never meets it. -/
-theorem apply_ne_of_ne (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) {e : ℝ}
-    (he : f e = 0) {t₀ : ℝ} (h : x t₀ ≠ e) (t : ℝ) : x t ≠ e := fun h' =>
+private theorem apply_ne_of_ne (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f))
+    {e : ℝ} (he : f e = 0) {t₀ : ℝ} (h : x t₀ ≠ e) (t : ℝ) : x t ≠ e := fun h' =>
   h ((hx.eq_const_of_eq_zero hf (t₀ := t) (by rw [h']; exact he) t₀).trans h')
 
 /-- A solution that starts strictly above an equilibrium stays strictly above it, at every time
@@ -64,8 +65,7 @@ theorem lt_apply_of_lt (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ =
     (he : f e = 0) {t₀ : ℝ} (h : e < x t₀) (t : ℝ) : e < x t := by
   by_contra hle
   replace hle := not_lt.1 hle
-  have hcont : Continuous x := continuous_iff_continuousAt.2 fun s => (hx s).continuousAt
-  obtain ⟨s, -, hs⟩ := intermediate_value_uIcc (a := t) (b := t₀) hcont.continuousOn
+  obtain ⟨s, -, hs⟩ := intermediate_value_uIcc (a := t) (b := t₀) hx.continuous.continuousOn
     (mem_uIcc.2 (Or.inl ⟨hle, h.le⟩))
   exact apply_ne_of_ne hf hx he h.ne' s hs
 
@@ -73,18 +73,17 @@ theorem lt_apply_of_lt (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ =
 (forward and backward). -/
 theorem apply_lt_of_lt (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) {e : ℝ}
     (he : f e = 0) {t₀ : ℝ} (h : x t₀ < e) (t : ℝ) : x t < e := by
-  have := lt_apply_of_lt hf.neg_comp_neg hx.neg_comp (e := -e) (by simp [he]) (t₀ := t₀)
+  have := lt_apply_of_lt (lipschitzWith_neg hf) hx.neg_comp (e := -e) (by simp [he]) (t₀ := t₀)
     (neg_lt_neg h) t
   linarith
 
 /-- If `f` is positive at one point of a solution, it is positive at every point of it. -/
-theorem pos_of_pos (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) {t₀ : ℝ}
+private theorem pos_of_pos (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) {t₀ : ℝ}
     (h : 0 < f (x t₀)) (t : ℝ) : 0 < f (x t) := by
   by_contra hle
   replace hle := not_lt.1 hle
-  have hcont : Continuous fun s => f (x s) :=
-    hf.continuous.comp (continuous_iff_continuousAt.2 fun s => (hx s).continuousAt)
-  obtain ⟨s, -, hs⟩ := intermediate_value_uIcc (a := t) (b := t₀) hcont.continuousOn
+  obtain ⟨s, -, hs⟩ := intermediate_value_uIcc (a := t) (b := t₀)
+    (hf.continuous.comp hx.continuous).continuousOn
     (mem_uIcc.2 (Or.inl ⟨hle, h.le⟩))
   replace hs : f (x s) = 0 := hs
   have hconst := hx.eq_const_of_eq_zero hf hs t₀
@@ -99,8 +98,16 @@ theorem strictMono_of_pos (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun 
 /-- A solution along which `f` is negative somewhere is strictly decreasing. -/
 theorem strictAnti_of_neg (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f))
     {t₀ : ℝ} (h : f (x t₀) < 0) : StrictAnti x := by
-  have hpos := pos_of_pos hf.neg_comp_neg hx.neg_comp (t₀ := t₀) (by simpa using h)
+  have hpos := pos_of_pos (lipschitzWith_neg hf) hx.neg_comp (t₀ := t₀) (by simpa using h)
   exact strictAnti_of_hasDerivAt_neg hx fun t => by simpa using hpos t
+
+/-- Every solution is monotone: nondecreasing or nonincreasing. -/
+theorem monotone_or_antitone (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) :
+    Monotone x ∨ Antitone x := by
+  rcases lt_trichotomy (f (x 0)) 0 with h | h | h
+  · exact Or.inr (strictAnti_of_neg hf hx h).antitone
+  · exact Or.inl fun a b _ => by rw [hx.eq_const_of_eq_zero hf h a, hx.eq_const_of_eq_zero hf h b]
+  · exact Or.inl (strictMono_of_pos hf hx h).monotone
 
 /-- **Convergence from below.** If `f > 0` on `[x t₀, e)` and `e` is an equilibrium, the
 solution increases to `e`. -/
@@ -123,7 +130,7 @@ solution decreases to `e`. -/
 theorem tendsto_of_neg_of_eq_zero (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f))
     {t₀ e : ℝ} (hlt : e < x t₀) (hneg : ∀ y ∈ Ioc e (x t₀), f y < 0) (he : f e = 0) :
     Tendsto x atTop (𝓝 e) := by
-  have h := tendsto_of_pos_of_eq_zero hf.neg_comp_neg hx.neg_comp (t₀ := t₀) (e := -e)
+  have h := tendsto_of_pos_of_eq_zero (lipschitzWith_neg hf) hx.neg_comp (t₀ := t₀) (e := -e)
     (neg_lt_neg hlt) (fun y hy => by
       have := hneg (-y) ⟨by linarith [hy.2], by linarith [hy.1]⟩
       linarith) (by simp [he])
@@ -134,23 +141,15 @@ equilibrium of `f` or tends to `+∞` or to `-∞`. -/
 theorem tendsto_trichotomy (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) :
     (∃ e, f e = 0 ∧ Tendsto x atTop (𝓝 e)) ∨ Tendsto x atTop atTop ∨
       Tendsto x atTop atBot := by
-  rcases lt_trichotomy (f (x 0)) 0 with h | h | h
-  · have ha := (strictAnti_of_neg hf hx h).antitone
-    by_cases hB : BddBelow (range x)
-    · have hL := tendsto_atTop_ciInf ha hB
-      exact Or.inl ⟨_, hx.apply_eq_zero_of_tendsto hf.continuous hL, hL⟩
-    · refine Or.inr (Or.inr (tendsto_atTop_atBot_of_antitone ha fun b => ?_))
-      obtain ⟨_, ⟨n, rfl⟩, hn⟩ := not_bddBelow_iff.1 hB b
-      exact ⟨n, hn.le⟩
-  · have hc : x = fun _ => x 0 := funext (hx.eq_const_of_eq_zero hf h)
-    refine Or.inl ⟨x 0, h, ?_⟩
-    rw [hc]
-    exact tendsto_const_nhds
-  · have hm := (strictMono_of_pos hf hx h).monotone
-    by_cases hB : BddAbove (range x)
-    · have hL := tendsto_atTop_ciSup hm hB
-      exact Or.inl ⟨_, hx.apply_eq_zero_of_tendsto hf.continuous hL, hL⟩
-    · exact Or.inr (Or.inl (tendsto_atTop_atTop_of_monotone' hm hB))
+  have he : ∀ e, Tendsto x atTop (𝓝 e) → f e = 0 := fun _ =>
+    hx.apply_eq_zero_of_tendsto hf.continuous
+  rcases monotone_or_antitone hf hx with hm | ha
+  · rcases tendsto_atTop_of_monotone hm with hl | ⟨e, hl⟩
+    · exact Or.inr (Or.inl hl)
+    · exact Or.inl ⟨e, he e hl, hl⟩
+  · rcases tendsto_atTop_of_antitone ha with hl | ⟨e, hl⟩
+    · exact Or.inr (Or.inr hl)
+    · exact Or.inl ⟨e, he e hl, hl⟩
 
 /-- A solution that starts between two equilibria `a ≤ x t₀ ≤ b` converges to an equilibrium in
 `[a, b]`. -/

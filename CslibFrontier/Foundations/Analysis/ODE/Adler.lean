@@ -32,24 +32,28 @@ where `Δω` is the frequency offset and `K` the loop gain (locking strength). T
 ## Results
 
 General (any `K`, `Δω`):
+* `Adler.lipschitzWith_field`: the field is globally Lipschitz, so the scalar results of
+  `Scalar.lean` apply (for instance `IsIntegralCurve.monotone_or_antitone`: each solution is
+  monotone).
 * `Adler.exists_solution`, `Adler.eq_of_apply_eq`: solutions exist for all time from every
-  initial phase and are unique; `Adler.monotone_or_antitone`: each solution is monotone.
+  initial phase and are unique.
 
 Write `a = arcsin (Δω / K)`.
 * `Adler.field_eq_zero_iff` (`|Δω| ≤ K`): the equilibria are `a + 2πk` and `π - a + 2πk`.
 * `Adler.tendsto_equilibrium` (`|Δω| ≤ K`): every solution converges to an equilibrium, and
   `Adler.tendsto_deriv_zero`: `φ̇ → 0`.
+* `Adler.tendsto_of_mem_Ioo` (`|Δω| ≤ K`): the basin of `a + 2πk` contains
+  `(-π - a + 2πk, π - a + 2πk)`.
+* `Adler.not_isLyapunovStableAt` (`|Δω| ≤ K`): each `π - a + 2πk` is not Lyapunov stable.
 
 Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, equivalently
 `|K_A| < 1`, Eq. (15c), p. 355, with his `K_A = Δω₀ / B`):
 * `Adler.isExponentiallyStableAt`: each `a + 2πk` is locally exponentially stable at the rate
   `√(K² - Δω²)` (`Adler.isLyapunovStableAt`: hence Lyapunov stable).
-* `Adler.not_isLyapunovStableAt` (also for `Δω = K`): each `π - a + 2πk` is not Lyapunov stable.
-* `Adler.ratio_eq`: along a solution that does not start at an unstable equilibrium,
-  `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)` decays exactly like `exp (-√(K² - Δω²) t)`.
-  This is Adler's closed-form solution (Eq. (20a), p. 356, in the half-angle tangent form) in a
-  form without poles.
-* `Adler.tendsto_of_mem_Ioo`: the basin of `a + 2πk` contains `(-π - a + 2πk, π - a + 2πk)`.
+* `Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case is trivial): along a solution that
+  does not start at an unstable equilibrium, `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)`
+  decays exactly like `exp (-√(K² - Δω²) t)`. This is Adler's closed-form solution (Eq. (20a),
+  p. 356, in the half-angle tangent form) in a form without poles.
 * `Adler.exists_tendsto_exp`: every solution not starting at an unstable equilibrium converges
   to a stable one, with `|φ t - (a + 2πk)| ≤ C exp (-√(K² - Δω²) t)` for `t ≥ 0`.
 * `Adler.locks_iff`: a solution locks (`Adler.Locks`) iff it does not start at an unstable
@@ -116,38 +120,28 @@ theorem eq_of_apply_eq {ψ : ℝ → ℝ} (hφ : IsIntegralCurve φ (fun _ => fi
     (fun _ => (lipschitzWith_field K Δω).lipschitzOnWith) (fun t => ⟨hφ t, trivial⟩)
     (fun t => ⟨hψ t, trivial⟩) h
 
-/-- Every solution is monotone (nondecreasing or nonincreasing). -/
-theorem monotone_or_antitone (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
-    Monotone φ ∨ Antitone φ := by
-  have hL := lipschitzWith_field K Δω
-  rcases lt_trichotomy (field K Δω (φ 0)) 0 with h | h | h
-  · exact Or.inr (hφ.strictAnti_of_neg hL h).antitone
-  · have hc := hφ.eq_const_of_eq_zero hL h
-    exact Or.inl fun a b _ => by rw [hc a, hc b]
-  · exact Or.inl (hφ.strictMono_of_pos hL h).monotone
-
 /-! ### Symmetries -/
 
-theorem field_add_int_mul_two_pi (y : ℝ) (k : ℤ) :
+private theorem field_add_int_mul_two_pi (y : ℝ) (k : ℤ) :
     field K Δω (y + k * (2 * π)) = field K Δω y := by
   simp only [field, sin_add_int_mul_two_pi]
 
-theorem field_neg (y : ℝ) : field K (-Δω) (-y) = -field K Δω y := by
+private theorem field_neg (y : ℝ) : field K (-Δω) (-y) = -field K Δω y := by
   simp only [field, sin_neg]; ring
 
 /-- Shifting a solution by a multiple of `2π` gives a solution. -/
-theorem add_int_mul_two_pi (hφ : IsIntegralCurve φ (fun _ => field K Δω)) (k : ℤ) :
+private theorem add_int_mul_two_pi (hφ : IsIntegralCurve φ (fun _ => field K Δω)) (k : ℤ) :
     IsIntegralCurve (fun t => φ t + k * (2 * π)) (fun _ => field K Δω) := fun t => by
   simpa only [field_add_int_mul_two_pi] using (hφ t).add_const (k * (2 * π))
 
 /-- Reflecting a solution, `φ ↦ -φ`, gives a solution for the opposite offset `-Δω`. -/
-theorem neg_solution (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
+private theorem neg_solution (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
     IsIntegralCurve (fun t => -φ t) (fun _ => field K (-Δω)) := fun t => by
   have h := (hφ t).neg
   rwa [← field_neg] at h
 
 /-- Lyapunov stability is preserved by the reflection `(Δω, e) ↦ (-Δω, -e)`. -/
-theorem isLyapunovStableAt_neg {e : ℝ} (hst : IsLyapunovStableAt (field K Δω) e) :
+private theorem isLyapunovStableAt_neg {e : ℝ} (hst : IsLyapunovStableAt (field K Δω) e) :
     IsLyapunovStableAt (field K (-Δω)) (-e) := by
   intro ε hε
   obtain ⟨δ, hδ, H⟩ := hst ε hε
@@ -188,7 +182,7 @@ private theorem mul_cos_arcsin : K * cos (arcsin (Δω / K)) = √(K ^ 2 - Δω 
 
 /-- The factorization `Δω - K sin φ = 2 K sin ((φ - a) / 2) sin ((φ - (π - a)) / 2)` with
 `a = arcsin (Δω / K)`, for `|Δω| ≤ K`. -/
-theorem field_eq_mul (h : |Δω| ≤ K) (y : ℝ) :
+private theorem field_eq_mul (h : |Δω| ≤ K) (y : ℝ) :
     field K Δω y = 2 * K * sin ((y - arcsin (Δω / K)) / 2) *
       sin ((y - (π - arcsin (Δω / K))) / 2) := by
   set a := arcsin (Δω / K)
@@ -213,16 +207,16 @@ theorem field_eq_zero_iff (h : |Δω| ≤ K) (y : ℝ) :
   rw [hsin, sin_eq_sin_iff]
   refine exists_congr fun k => or_congr ?_ ?_ <;> constructor <;> intro h' <;> linarith
 
-theorem field_arcsin (h : |Δω| ≤ K) (k : ℤ) :
+private theorem field_arcsin (h : |Δω| ≤ K) (k : ℤ) :
     field K Δω (arcsin (Δω / K) + k * (2 * π)) = 0 :=
   (field_eq_zero_iff hK h _).2 ⟨k, Or.inl rfl⟩
 
-theorem field_pi_sub_arcsin (h : |Δω| ≤ K) (k : ℤ) :
+private theorem field_pi_sub_arcsin (h : |Δω| ≤ K) (k : ℤ) :
     field K Δω (π - arcsin (Δω / K) + k * (2 * π)) = 0 :=
   (field_eq_zero_iff hK h _).2 ⟨k, Or.inr rfl⟩
 
 /-- Below the stable equilibrium `a`, down to the unstable `-π - a`, the field is positive. -/
-theorem field_pos (h : |Δω| ≤ K) {y : ℝ}
+private theorem field_pos (h : |Δω| ≤ K) {y : ℝ}
     (hy : y ∈ Ioo (-π - arcsin (Δω / K)) (arcsin (Δω / K))) : 0 < field K Δω y := by
   have ha1 := neg_pi_div_two_le_arcsin (Δω / K)
   have ha2 := arcsin_le_pi_div_two (Δω / K)
@@ -237,7 +231,7 @@ theorem field_pos (h : |Δω| ≤ K) {y : ℝ}
     _ = _ := by ring
 
 /-- Above the stable equilibrium `a`, up to the unstable `π - a`, the field is negative. -/
-theorem field_neg_of_mem (h : |Δω| ≤ K) {y : ℝ}
+private theorem field_neg_of_mem (h : |Δω| ≤ K) {y : ℝ}
     (hy : y ∈ Ioo (arcsin (Δω / K)) (π - arcsin (Δω / K))) : field K Δω y < 0 := by
   have ha1 := neg_pi_div_two_le_arcsin (Δω / K)
   have ha2 := arcsin_le_pi_div_two (Δω / K)
@@ -260,61 +254,30 @@ section Convergence
 variable (hK : 0 < K)
 include hK
 
-/-- A solution starting in `(-π - a + 2πk, a + 2πk]` converges to `a + 2πk` (`|Δω| ≤ K`). -/
-theorem tendsto_of_mem_Ioc (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
-    (k : ℤ)
-    (h0 : φ 0 ∈ Ioc (-π - arcsin (Δω / K) + k * (2 * π)) (arcsin (Δω / K) + k * (2 * π))) :
-    Tendsto φ atTop (𝓝 (arcsin (Δω / K) + k * (2 * π))) := by
-  set a := arcsin (Δω / K)
-  have hψ := add_int_mul_two_pi hφ (-k)
-  have hL := lipschitzWith_field K Δω
-  set ψ := fun t => φ t + ((-k : ℤ) : ℝ) * (2 * π)
-  have hψ0 : ψ 0 ∈ Ioc (-π - a) a := by
-    simp only [ψ, Int.cast_neg]; constructor <;> linarith [h0.1, h0.2]
-  have hlim : Tendsto ψ atTop (𝓝 a) := by
-    rcases hψ0.2.lt_or_eq with hlt | heq
-    · exact hψ.tendsto_of_pos_of_eq_zero hL (t₀ := 0) hlt
-        (fun y hy => field_pos hK h ⟨by linarith [hψ0.1, hy.1], hy.2⟩)
-        (by simpa using field_arcsin hK h 0)
-    · have hc := hψ.eq_const_of_eq_zero hL (t₀ := 0)
-        (by rw [heq]; simpa using field_arcsin hK h 0)
-      rw [show ψ = fun _ => a from funext fun t => (hc t).trans heq]
-      exact tendsto_const_nhds
-  have := hlim.add_const (k * (2 * π))
-  simpa [ψ] using this
-
-/-- A solution starting in `[a + 2πk, π - a + 2πk)` converges to `a + 2πk` (`|Δω| ≤ K`). -/
-theorem tendsto_of_mem_Ico (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
-    (k : ℤ)
-    (h0 : φ 0 ∈ Ico (arcsin (Δω / K) + k * (2 * π)) (π - arcsin (Δω / K) + k * (2 * π))) :
-    Tendsto φ atTop (𝓝 (arcsin (Δω / K) + k * (2 * π))) := by
-  set a := arcsin (Δω / K)
-  have hψ := add_int_mul_two_pi hφ (-k)
-  have hL := lipschitzWith_field K Δω
-  set ψ := fun t => φ t + ((-k : ℤ) : ℝ) * (2 * π)
-  have hψ0 : ψ 0 ∈ Ico a (π - a) := by
-    simp only [ψ, Int.cast_neg]; constructor <;> linarith [h0.1, h0.2]
-  have hlim : Tendsto ψ atTop (𝓝 a) := by
-    rcases hψ0.1.lt_or_eq with hlt | heq
-    · exact hψ.tendsto_of_neg_of_eq_zero hL (t₀ := 0) hlt
-        (fun y hy => field_neg_of_mem hK h ⟨hy.1, by linarith [hψ0.2, hy.2]⟩)
-        (by simpa using field_arcsin hK h 0)
-    · have hc := hψ.eq_const_of_eq_zero hL (t₀ := 0)
-        (by rw [← heq]; simpa using field_arcsin hK h 0)
-      rw [show ψ = fun _ => a from funext fun t => (hc t).trans heq.symm]
-      exact tendsto_const_nhds
-  have := hlim.add_const (k * (2 * π))
-  simpa [ψ] using this
-
-/-- **Basin of attraction** for `|Δω| < K`: a solution starting strictly between the unstable
+/-- **Basin of attraction** for `|Δω| ≤ K`: a solution starting strictly between the unstable
 equilibria `-π - a + 2πk` and `π - a + 2πk` converges to the stable `a + 2πk`. -/
-theorem tendsto_of_mem_Ioo (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
+theorem tendsto_of_mem_Ioo (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
     (k : ℤ) (h0 : φ 0 ∈ Ioo (-π - arcsin (Δω / K) + k * (2 * π))
       (π - arcsin (Δω / K) + k * (2 * π))) :
     Tendsto φ atTop (𝓝 (arcsin (Δω / K) + k * (2 * π))) := by
-  rcases le_or_gt (φ 0) (arcsin (Δω / K) + k * (2 * π)) with hle | hlt
-  · exact tendsto_of_mem_Ioc hK h.le hφ k ⟨h0.1, hle⟩
-  · exact tendsto_of_mem_Ico hK h.le hφ k ⟨hlt.le, h0.2⟩
+  set a := arcsin (Δω / K)
+  have hL := lipschitzWith_field K Δω
+  have ha : field K Δω a = 0 := by simpa using field_arcsin hK h 0
+  -- Shift by `-2πk` to the basin `(-π - a, π - a)` of `a`.
+  have hψ := add_int_mul_two_pi hφ (-k)
+  set ψ := fun t => φ t + ((-k : ℤ) : ℝ) * (2 * π)
+  have hψ0 : ψ 0 ∈ Ioo (-π - a) (π - a) := by
+    simp only [ψ, Int.cast_neg]; constructor <;> linarith [h0.1, h0.2]
+  have hlim : Tendsto ψ atTop (𝓝 a) := by
+    rcases lt_trichotomy (ψ 0) a with hlt | heq | hgt
+    · exact hψ.tendsto_of_pos_of_eq_zero hL (t₀ := 0) hlt
+        (fun y hy => field_pos hK h ⟨by linarith [hψ0.1, hy.1], hy.2⟩) ha
+    · rw [show ψ = fun _ => a from funext fun t =>
+        (hψ.eq_const_of_eq_zero hL (t₀ := 0) (by rw [heq]; exact ha) t).trans heq]
+      exact tendsto_const_nhds
+    · exact hψ.tendsto_of_neg_of_eq_zero hL (t₀ := 0) hgt
+        (fun y hy => field_neg_of_mem hK h ⟨hy.1, by linarith [hψ0.2, hy.2]⟩) ha
+  simpa [ψ] using hlim.add_const (k * (2 * π))
 
 /-- **Every solution converges to an equilibrium** when `|Δω| ≤ K`. -/
 theorem tendsto_equilibrium (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
@@ -348,24 +311,28 @@ section Stability
 variable (hK : 0 < K)
 include hK
 
-/-- **Adler's closed form, without poles.** For `|Δω| < K`, along a solution that does not start
+/-- Along a solution that does not start at an unstable equilibrium, the factor
+`sin ((φ s - (π - a)) / 2)` of the field never vanishes. -/
+private theorem sin_ne_zero_of_ne (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
+    (hu : sin ((φ 0 - (π - arcsin (Δω / K))) / 2) ≠ 0) (s : ℝ) :
+    sin ((φ s - (π - arcsin (Δω / K))) / 2) ≠ 0 := by
+  intro hs
+  apply hu
+  have hfs : field K Δω (φ s) = 0 := by rw [field_eq_mul hK h, hs, mul_zero]
+  rwa [hφ.eq_const_of_eq_zero (lipschitzWith_field K Δω) hfs 0]
+
+/-- **Adler's closed form, without poles.** For `|Δω| ≤ K`, along a solution that does not start
 at an unstable equilibrium (`sin ((φ 0 - (π - a)) / 2) ≠ 0`),
 `sin ((φ t - a) / 2) / sin ((φ t - (π - a)) / 2)` equals its initial value times
 `exp (-√(K² - Δω²) t)`, for all `t`. -/
-theorem ratio_eq (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
+theorem ratio_eq (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω))
     (hu : sin ((φ 0 - (π - arcsin (Δω / K))) / 2) ≠ 0) (t : ℝ) :
     sin ((φ t - arcsin (Δω / K)) / 2) / sin ((φ t - (π - arcsin (Δω / K))) / 2) =
       sin ((φ 0 - arcsin (Δω / K)) / 2) / sin ((φ 0 - (π - arcsin (Δω / K))) / 2) *
         exp (-(√(K ^ 2 - Δω ^ 2) * t)) := by
   rw [← mul_cos_arcsin hK]
+  have hB := sin_ne_zero_of_ne hK h hφ hu
   set a := arcsin (Δω / K)
-  have hL := lipschitzWith_field K Δω
-  have hB : ∀ s, sin ((φ s - (π - a)) / 2) ≠ 0 := by
-    intro s hs
-    apply hu
-    have hfs : field K Δω (φ s) = 0 := by rw [field_eq_mul hK h.le, hs, mul_zero]
-    rw [hφ.eq_const_of_eq_zero hL hfs 0]
-    exact hs
   set g : ℝ → ℝ := fun s =>
     sin ((φ s - a) / 2) / sin ((φ s - (π - a)) / 2) * exp (K * cos a * s)
   have hg : ∀ s, HasDerivAt g 0 s := by
@@ -385,7 +352,7 @@ theorem ratio_eq (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K Δ
     have hBs := hB s
     convert (hA.div hB' (hBs)).mul hE using 1
     simp only [Pi.div_apply]
-    rw [field_eq_mul hK h.le]
+    rw [field_eq_mul hK h]
     linear_combination (norm := skip) (K * sin ((φ s - a) / 2) * exp (K * cos a * s) /
       sin ((φ s - (π - a)) / 2)) * hsub
     field_simp
@@ -408,7 +375,7 @@ private theorem abs_sub_le (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   have ha1 : -(π / 2) < a := neg_pi_div_two_lt_arcsin.2 (div_mem_Ioo hK h).1
   have ha2 : a < π / 2 := arcsin_lt_pi_div_two.2 (div_mem_Ioo hK h).2
   have hc : 0 < cos a := cos_pos_of_mem_Ioo ⟨ha1, ha2⟩
-  have hc1 : cos a ≤ 1 := cos_le_one a
+  have hea : field K Δω a = 0 := by simpa using field_arcsin hK h.le 0
   -- `cos a ≤ π / 2 - |a|`, so `φ 0` lies strictly between the neighbouring unstable equilibria.
   have hcle : cos a ≤ π / 2 - |a| := by
     rw [← cos_abs, ← sin_pi_div_two_sub]
@@ -419,91 +386,40 @@ private theorem abs_sub_le (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   -- Along the solution, `|φ t - a|` does not increase for `t ≥ 0`.
   have hmono : |φ t - a| ≤ |φ 0 - a| := by
     rcases lt_trichotomy (φ 0) a with hlt | heq | hgt
-    · have hp : 0 < field K Δω (φ 0) :=
-        field_pos hK h.le ⟨by linarith, hlt⟩
-      have hup := hφ.apply_lt_of_lt hL (by simpa using field_arcsin hK h.le 0) hlt t
-      have hm := (hφ.strictMono_of_pos hL hp).monotone ht
-      rw [abs_of_neg (by linarith), abs_of_neg (by linarith)]
+    · have hm := (hφ.strictMono_of_pos hL (field_pos hK h.le ⟨by linarith, hlt⟩)).monotone ht
+      rw [abs_of_neg (by linarith [hφ.apply_lt_of_lt hL hea hlt t]), abs_of_neg (by linarith)]
       linarith
-    · have hc' := hφ.eq_const_of_eq_zero hL (t₀ := 0)
-        (by rw [heq]; simpa using field_arcsin hK h.le 0) t
-      rw [hc']
-    · have hn : field K Δω (φ 0) < 0 :=
-        field_neg_of_mem hK h.le ⟨hgt, by linarith⟩
-      have hlo := hφ.lt_apply_of_lt hL (by simpa using field_arcsin hK h.le 0) hgt t
-      have hm := (hφ.strictAnti_of_neg hL hn).antitone ht
-      rw [abs_of_pos (by linarith), abs_of_pos (by linarith)]
+    · rw [hφ.eq_const_of_eq_zero hL (t₀ := 0) (by rw [heq]; exact hea) t]
+    · have hm := (hφ.strictAnti_of_neg hL (field_neg_of_mem hK h.le ⟨hgt, by linarith⟩)).antitone ht
+      rw [abs_of_pos (by linarith [hφ.lt_apply_of_lt hL hea hgt t]), abs_of_pos (by linarith)]
       linarith
   -- The denominator at time `0` is at most `-cos a / 2`.
   have hB0 : sin ((φ 0 - (π - a)) / 2) < -(cos a / 2) := by
     have h1 := abs_sin_sub_sin_le ((φ 0 - (π - a)) / 2) (a - π / 2)
     rw [sin_sub_pi_div_two, show (φ 0 - (π - a)) / 2 - (a - π / 2) = (φ 0 - a) / 2 by ring,
       abs_div, abs_two] at h1
-    have h2 := (abs_le.1 h1).2
-    have h3 : |φ 0 - a| / 2 < cos a / 2 := by linarith
-    linarith
+    linarith [(abs_le.1 h1).2]
   have hu : sin ((φ 0 - (π - a)) / 2) ≠ 0 := by linarith
-  have hratio := ratio_eq hK h hφ hu t
-  set A := sin ((φ t - a) / 2)
-  set B := sin ((φ t - (π - a)) / 2)
-  set A0 := sin ((φ 0 - a) / 2)
-  set B0 := sin ((φ 0 - (π - a)) / 2)
-  have hBt : B ≠ 0 := by
-    intro hb
-    rw [hb, div_zero] at hratio
-    have : A0 / B0 * exp (-(l * t)) ≠ 0 := by
-      refine mul_ne_zero (div_ne_zero ?_ hu) (exp_pos _).ne'
-      intro ha0
-      -- `φ 0 = a` would make the solution constant; then `B = B0 ≠ 0`.
-      have hfa : field K Δω (φ 0) = 0 := by
-        rw [field_eq_mul hK h.le]
-        change 2 * K * A0 * B0 = 0
-        rw [ha0]; ring
-      apply hu
-      change sin ((φ 0 - (π - a)) / 2) = 0
-      rw [← hφ.eq_const_of_eq_zero hL hfa t]
-      exact hb
-    exact this hratio.symm
-  have hE := exp_pos (-(l * t))
-  -- `|A| ≤ |A / B|` because `|B| ≤ 1`.
-  have hA : |A| ≤ |A0| / |B0| * exp (-(l * t)) := by
-    have h1 : |A| = |A / B| * |B| := by rw [abs_div, div_mul_cancel₀ _ (abs_ne_zero.2 hBt)]
-    rw [h1, hratio, abs_mul, abs_div, abs_of_pos hE]
-    exact mul_le_of_le_one_right (by positivity) (abs_sin_le_one _)
-  -- `|A0| ≤ |φ 0 - a| / 2` and `|B0| ≥ cos a / 2`.
-  have hA0 : |A0| ≤ |φ 0 - a| / 2 := by
-    have := abs_sin_le_abs (x := (φ 0 - a) / 2)
-    rwa [abs_div, abs_two] at this
-  have hB0' : cos a / 2 ≤ |B0| := by rw [abs_of_neg (by linarith)]; linarith
-  have hq : |A0| / |B0| ≤ |φ 0 - a| / cos a := by
+  have hBt := sin_ne_zero_of_ne hK h.le hφ hu t
+  -- `|sin ((φ t - a) / 2)| ≤ |ratio at t|` since `|sin| ≤ 1`; the ratio at `0` is at most
+  -- `|φ 0 - a| / cos a`, because `|sin ((φ 0 - a) / 2)| ≤ |φ 0 - a| / 2`.
+  have hA : |sin ((φ t - a) / 2)| ≤ |φ 0 - a| / cos a * exp (-(l * t)) := by
+    rw [← div_mul_cancel₀ (sin ((φ t - a) / 2)) hBt, ratio_eq hK h.le hφ hu t, abs_mul, abs_mul,
+      abs_div, abs_of_pos (exp_pos _), abs_of_neg (hB0.trans (by linarith))]
+    refine (mul_le_of_le_one_right (mul_nonneg (div_nonneg (abs_nonneg _) (by linarith))
+      (exp_pos _).le) (abs_sin_le_one _)).trans
+      (mul_le_mul_of_nonneg_right ?_ (exp_pos _).le)
+    have hA0 := abs_sin_le_abs (x := (φ 0 - a) / 2)
+    rw [abs_div, abs_two] at hA0
     rw [div_le_div_iff₀ (by linarith) hc]
-    nlinarith [abs_nonneg A0, abs_nonneg (φ 0 - a)]
+    nlinarith [mul_le_mul_of_nonneg_right hA0 hc.le,
+      mul_le_mul_of_nonneg_left hB0.le (abs_nonneg (φ 0 - a))]
   -- Jordan's inequality on `(φ t - a) / 2`, which lies in `[-π/2, π/2]`.
-  have hJ : |φ t - a| ≤ π * |A| := by
-    have hπ := pi_pos
-    have key : ∀ y : ℝ, |y| ≤ π / 2 → |y| ≤ π / 2 * |sin y| := by
-      intro y hy
-      have h2π : (0 : ℝ) ≤ 2 / π := by positivity
-      rcases le_total 0 y with hy0 | hy0
-      · have hs := mul_le_sin hy0 (by rwa [abs_of_nonneg hy0] at hy)
-        rw [abs_of_nonneg hy0, abs_of_nonneg ((mul_nonneg h2π hy0).trans hs)]
-        calc y = π / 2 * (2 / π * y) := by field_simp
-          _ ≤ π / 2 * sin y := by gcongr
-      · have hs := mul_le_sin (neg_nonneg.2 hy0) (by rwa [abs_of_nonpos hy0] at hy)
-        rw [sin_neg] at hs
-        have hn : sin y ≤ 0 := by linarith [mul_nonneg h2π (neg_nonneg.2 hy0)]
-        rw [abs_of_nonpos hy0, abs_of_nonpos hn]
-        calc -y = π / 2 * (2 / π * -y) := by field_simp
-          _ ≤ π / 2 * -sin y := by gcongr
-    have hy : |(φ t - a) / 2| ≤ π / 2 := by
-      rw [abs_div, abs_two]; linarith [two_le_pi]
-    have := key _ hy
-    rw [abs_div, abs_two] at this
-    linarith
-  calc |φ t - a| ≤ π * |A| := hJ
-    _ ≤ π * (|φ 0 - a| / cos a * exp (-(l * t))) := by
-        gcongr
-        exact hA.trans (mul_le_mul_of_nonneg_right hq hE.le)
+  have hJ := mul_abs_le_abs_sin (x := (φ t - a) / 2)
+    (by rw [abs_div, abs_two]; linarith [two_le_pi, cos_le_one a])
+  calc |φ t - a| = π * (2 / π * |(φ t - a) / 2|) := by rw [abs_div, abs_two]; field_simp
+    _ ≤ π * (|φ 0 - a| / cos a * exp (-(l * t))) :=
+        mul_le_mul_of_nonneg_left (hJ.trans hA) pi_pos.le
     _ = π / cos a * exp (-(l * t)) * |φ 0 - a| := by ring
 
 /-- **Local exponential stability** of the stable equilibria `a + 2πk`, `a = arcsin (Δω / K)`,
@@ -513,7 +429,8 @@ theorem isExponentiallyStableAt (h : |Δω| < K) (k : ℤ) :
       (√(K ^ 2 - Δω ^ 2)) := by
   have hc : 0 < cos (arcsin (Δω / K)) := cos_pos_of_mem_Ioo
     ⟨neg_pi_div_two_lt_arcsin.2 (div_mem_Ioo hK h).1, arcsin_lt_pi_div_two.2 (div_mem_Ioo hK h).2⟩
-  refine ⟨cos (arcsin (Δω / K)), hc, π / cos (arcsin (Δω / K)), fun x hx h0 t ht => ?_⟩
+  refine ⟨Real.sqrt_pos.2 (sub_pos.2 (sq_lt_sq' (abs_lt.1 h).1 (abs_lt.1 h).2)),
+    cos (arcsin (Δω / K)), hc, π / cos (arcsin (Δω / K)), fun x hx h0 t ht => ?_⟩
   have hψ := add_int_mul_two_pi hx (-k)
   have e : ∀ s, x s - (arcsin (Δω / K) + k * (2 * π)) =
       x s + ((-k : ℤ) : ℝ) * (2 * π) - arcsin (Δω / K) := fun s => by
@@ -526,27 +443,27 @@ theorem isExponentiallyStableAt (h : |Δω| < K) (k : ℤ) :
 /-- The stable equilibria are Lyapunov stable (`|Δω| < K`). -/
 theorem isLyapunovStableAt (h : |Δω| < K) (k : ℤ) :
     IsLyapunovStableAt (field K Δω) (arcsin (Δω / K) + k * (2 * π)) :=
-  (isExponentiallyStableAt hK h k).isLyapunovStableAt (Real.sqrt_nonneg _)
+  (isExponentiallyStableAt hK h k).isLyapunovStableAt
 
-/-- **The unstable equilibria** `π - a + 2πk` are not Lyapunov stable, for `|Δω| ≤ K` and
-`Δω > -K` (in particular for `|Δω| < K`): solutions starting just above one converge to the next
-stable equilibrium `a + 2π(k + 1)`, at distance `π + 2a > 0`. -/
-theorem not_isLyapunovStableAt (h : |Δω| ≤ K) (hΔ : -K < Δω) (k : ℤ) :
+/-- The unstable equilibria for `-K < Δω ≤ K`: solutions starting just above `π - a + 2πk`
+converge to the next stable equilibrium `a + 2π(k + 1)`, at distance `π + 2a > 0`. -/
+private theorem not_isLyapunovStableAt_of_neg_lt (h : |Δω| ≤ K) (hΔ : -K < Δω) (k : ℤ) :
     ¬ IsLyapunovStableAt (field K Δω) (π - arcsin (Δω / K) + k * (2 * π)) := by
   set a := arcsin (Δω / K)
   set u := π - a + k * (2 * π)
   have ha1 : -(π / 2) < a := neg_pi_div_two_lt_arcsin.2 (by rw [lt_div_iff₀ hK]; linarith)
+  have ha2 : a ≤ π / 2 := arcsin_le_pi_div_two _
   have hd : 0 < π + 2 * a := by linarith
   intro hst
   obtain ⟨δ, hδ, H⟩ := hst ((π + 2 * a) / 2) (by positivity)
-  set η := min (δ / 2) (π + 2 * a)
-  have hη : 0 < η := lt_min (by positivity) hd
+  set η := min (δ / 2) ((π + 2 * a) / 2)
+  have hη : 0 < η := lt_min (by positivity) (by positivity)
   obtain ⟨φ, hφ0, hφ⟩ := exists_solution K Δω (u + η)
-  have hlim := tendsto_of_mem_Ioc hK h hφ (k + 1) (by
+  have hlim := tendsto_of_mem_Ioo hK h hφ (k + 1) (by
     rw [hφ0]; push_cast
     constructor
     · simp only [u]; linarith
-    · simp only [u]; linarith [min_le_right (δ / 2) (π + 2 * a)])
+    · simp only [u]; linarith [min_le_right (δ / 2) ((π + 2 * a) / 2)])
   have hdist : Tendsto (fun t => dist (φ t) u) atTop
       (𝓝 (dist (a + ((k + 1 : ℤ) : ℝ) * (2 * π)) u)) := hlim.dist tendsto_const_nhds
   have hval : dist (a + ((k + 1 : ℤ) : ℝ) * (2 * π)) u = π + 2 * a := by
@@ -559,6 +476,23 @@ theorem not_isLyapunovStableAt (h : |Δω| ≤ K) (hΔ : -K < Δω) (k : ℤ) :
     rw [hφ0, Real.dist_eq, show u + η - u = η by ring, abs_of_pos hη]
     exact (min_le_left _ _).trans_lt (by linarith)
   exact absurd (H φ hφ h0 t ht0) (not_lt.2 ht.le)
+
+/-- **The unstable equilibria** `π - a + 2πk` are not Lyapunov stable, for `|Δω| ≤ K`. For
+`Δω > -K`, solutions starting just above one converge to the next stable equilibrium
+`a + 2π(k + 1)`; `Δω = -K` is the mirror image of `Δω = K`. -/
+theorem not_isLyapunovStableAt (h : |Δω| ≤ K) (k : ℤ) :
+    ¬ IsLyapunovStableAt (field K Δω) (π - arcsin (Δω / K) + k * (2 * π)) := by
+  rcases (abs_le.1 h).1.lt_or_eq with hΔ | hΔ
+  · exact not_isLyapunovStableAt_of_neg_lt hK h hΔ k
+  subst hΔ
+  intro hst
+  have hrefl := isLyapunovStableAt_neg hst
+  rw [neg_neg] at hrefl
+  refine not_isLyapunovStableAt_of_neg_lt hK (abs_of_pos hK).le (by linarith) (-k - 1) ?_
+  convert hrefl using 2
+  rw [neg_div, div_self hK.ne', arcsin_neg, arcsin_one]
+  push_cast
+  ring
 
 end Stability
 
@@ -589,10 +523,9 @@ theorem exists_tendsto_exp (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   have hne := hu (k - 1)
   have h1' : π - a + ((k - 1 : ℤ) : ℝ) * (2 * π) < φ 0 := lt_of_le_of_ne (by linarith) hne.symm
   push_cast at h1'
-  have hlim := tendsto_of_mem_Ioo hK h hφ k ⟨by linarith, by linarith⟩
+  have hlim := tendsto_of_mem_Ioo hK h.le hφ k ⟨by linarith, by linarith⟩
   refine ⟨k, hlim, ?_⟩
-  obtain ⟨C, hC⟩ := (isExponentiallyStableAt hK h k).exists_le_of_tendsto (Real.sqrt_nonneg _)
-    hφ hlim
+  obtain ⟨C, hC⟩ := (isExponentiallyStableAt hK h k).exists_le_of_tendsto hφ hlim
   exact ⟨C, fun t ht => by simpa only [Real.dist_eq] using hC t ht⟩
 
 /-- **Lock for `|Δω| < K`:** a solution locks iff it does not start at an unstable
@@ -606,7 +539,7 @@ theorem locks_iff (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K �
     have hl' : Tendsto φ atTop (𝓝 (φ 0)) := by
       rw [show φ = fun _ => φ 0 from funext hc]; exact tendsto_const_nhds
     rw [tendsto_nhds_unique hl hl', hk] at hst
-    exact not_isLyapunovStableAt hK h.le (by linarith [(abs_lt.1 h).1]) k hst
+    exact not_isLyapunovStableAt hK h.le k hst
   · intro hu
     obtain ⟨k, hl, -⟩ := exists_tendsto_exp hK h hφ hu
     exact ⟨_, isLyapunovStableAt hK h k, hl⟩
@@ -618,23 +551,19 @@ theorem locks_iff (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K �
 image. -/
 theorem not_isLyapunovStableAt_of_abs_eq (h : |Δω| = K) {e : ℝ} (he : field K Δω e = 0) :
     ¬ IsLyapunovStableAt (field K Δω) e := by
-  -- The case `Δω = K`.
-  have hpos : ∀ e, field K K e = 0 → ¬ IsLyapunovStableAt (field K K) e := by
-    intro e he
-    have hK1 : |K| ≤ K := (abs_of_pos hK).le
-    obtain ⟨k, hk | hk⟩ := (field_eq_zero_iff hK hK1 e).1 he
-    · have ha : arcsin (K / K) = π / 2 := by rw [div_self hK.ne', arcsin_one]
-      rw [hk, show arcsin (K / K) = π - arcsin (K / K) by rw [ha]; ring]
-      exact not_isLyapunovStableAt hK hK1 (by linarith) k
-    · rw [hk]
-      exact not_isLyapunovStableAt hK hK1 (by linarith) k
-  rcases (abs_eq hK.le).1 h with hΔ | hΔ
-  · subst hΔ; exact hpos e he
-  · subst hΔ
-    intro hst
-    have := isLyapunovStableAt_neg hst
-    rw [neg_neg] at this
-    exact hpos (-e) (by rw [← neg_neg K, field_neg, neg_neg, he, neg_zero]) this
+  -- At the boundary `a = ±π/2`, so every equilibrium is of the form `π - a + 2πj`.
+  obtain ⟨k, hk | hk⟩ := (field_eq_zero_iff hK h.le e).1 he
+  · rw [hk]
+    rcases (abs_eq hK.le).1 h with hΔ | hΔ
+    · rw [show arcsin (Δω / K) = π - arcsin (Δω / K) by
+        rw [hΔ, div_self hK.ne', arcsin_one]; ring]
+      exact not_isLyapunovStableAt hK h.le k
+    · rw [show arcsin (Δω / K) + k * (2 * π) =
+          π - arcsin (Δω / K) + ((k - 1 : ℤ) : ℝ) * (2 * π) by
+        rw [hΔ, neg_div, div_self hK.ne', arcsin_neg, arcsin_one]; push_cast; ring]
+      exact not_isLyapunovStableAt hK h.le (k - 1)
+  · rw [hk]
+    exact not_isLyapunovStableAt hK h.le k
 
 /-- At `|Δω| = K` **no solution locks**, although every solution converges to an equilibrium
 (`tendsto_equilibrium`). -/
@@ -649,7 +578,7 @@ end Lock
 /-! ### Cycle slipping for `|Δω| > K` -/
 
 /-- `|Δω - K sin φ| ≥ |Δω| - K` for `K ≥ 0`. -/
-theorem abs_field_ge (hK : 0 ≤ K) (y : ℝ) : |Δω| - K ≤ |field K Δω y| := by
+private theorem abs_field_ge (hK : 0 ≤ K) (y : ℝ) : |Δω| - K ≤ |field K Δω y| := by
   have h1 := abs_sub_abs_le_abs_sub Δω (K * sin y)
   have h2 : |K * sin y| ≤ K := by
     rw [abs_mul, abs_of_nonneg hK]; exact mul_le_of_le_one_right hK (abs_sin_le_one y)
