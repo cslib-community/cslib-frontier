@@ -122,7 +122,7 @@ evaluation space. Each row has dimension `k / 2 + 3` and the common columns have
 `k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations
 (6.2)–(6.3) and Proposition 6.6. -/
 theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {k : ℕ}
-    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 7 ≤ k) :
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let cut : Fin k := ⟨k / 2, by omega⟩
     let extra : Fin k := ⟨k / 2 + 2, by omega⟩
     let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
@@ -139,12 +139,7 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
       (∀ x ∈ W, {y | (x, y) ∈ domain} = (columns : Set F)) ∧
       (∀ label, finrank (ZMod 2) (rows label) = k / 2 + 3) ∧
       finrank (ZMod 2) columns = k - k / 2 := by
-  dsimp only
-  let cut : Fin k := ⟨k / 2, by omega⟩
-  let extra : Fin k := ⟨k / 2 + 2, by omega⟩
-  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
-  let V := Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))
-  let W := Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+  intro cut extra b V W q rows columns domain
   have hb : Set.range b = v '' (Finset.Iio cut : Set (Fin k)) := by
     ext x
     constructor
@@ -154,36 +149,40 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
       have hj' : j < cut := Finset.mem_Iio.mp hj
       exact ⟨⟨j.val, hj'⟩, rfl⟩
   have hW : Submodule.span (ZMod 2) (Set.range b) ≤ W := by
-    rw [hb]
-    exact Submodule.span_mono (Set.image_mono fun j hj =>
-      Finset.mem_Iio.mpr (lt_trans (Finset.mem_Iio.mp hj) (by change k / 2 < k / 2 + 2; omega)))
+    dsimp only [W]
+    rw [hb, Finset.coe_Iio, Finset.coe_Iio]
+    exact Submodule.span_mono (Set.image_mono (Set.Iio_subset_Iio (by
+      change k / 2 ≤ k / 2 + 2
+      omega)))
   have hdisjoint : Disjoint (Submodule.span (ZMod 2) (Set.range b)) V := by
-    rw [hb]
-    exact hv.disjoint_span_image (Set.disjoint_left.mpr fun _ ha htail =>
-      (not_lt_of_ge (Finset.mem_Ici.mp htail)) (Finset.mem_Iio.mp ha))
-  have hfallback : v extra ∉ W :=
-    hv.notMem_span_image (fun h => (lt_irrefl extra) (Finset.mem_Iio.mp h))
+    dsimp only [V]
+    rw [hb, Finset.coe_Iio, Finset.coe_Ici]
+    exact hv.disjoint_span_image (Set.Iio_disjoint_Ici le_rfl)
+  have hfallback : v extra ∉ W := by
+    dsimp only [W]
+    rw [Finset.coe_Iio]
+    exact hv.notMem_span_image Set.self_notMem_Iio
   have hspan : Submodule.span (ZMod 2) (Set.range b) ⊔ V =
       Submodule.span (ZMod 2) (Set.range v) := by
-    change _ ⊔ Submodule.span _ (v '' (Finset.Ici cut : Set (Fin k))) = _
-    have hunion : (Finset.Iio cut : Set (Fin k)) ∪ (Finset.Ici cut : Set (Fin k)) =
-        Set.univ := by
-      ext j
-      simp only [Set.mem_union, Finset.mem_coe, Finset.mem_Iio, Finset.mem_Ici, Set.mem_univ,
-        iff_true]
-      exact lt_or_ge j cut
-    rw [hb, ← Submodule.span_union, ← Set.image_union, hunion, Set.image_univ]
+    dsimp only [V]
+    rw [hb, Finset.coe_Iio, Finset.coe_Ici, ← Submodule.span_union, ← Set.image_union,
+      Set.Iio_union_Ici, Set.image_univ]
   obtain ⟨hinj, hgraph, hrows, hcols⟩ :=
     reedSolomon_row_column_domains b V W (v extra) hW hdisjoint
   refine ⟨hinj, hspan ▸ hgraph, hrows, hcols, fun label => ?_, ?_⟩
   · rw [finrank_reedSolomonRowSpace W (v extra) label hfallback]
+    dsimp only [W]
     rw [finrank_span_basis_indices hv, Fin.card_Iio]
   · let φ := (isLinearized_subspacePoly b).toLinearMap
     have hrestr : Function.Injective (φ.domRestrict V) := fun x y h =>
       Subtype.ext (hinj x.property y.property h)
-    change finrank (ZMod 2) (V.map φ) = _
-    rw [← LinearMap.range_domRestrict, LinearMap.finrank_range_of_inj hrestr]
-    change finrank (ZMod 2) V = _
-    rw [finrank_span_basis_indices hv, Fin.card_Ici]
+    calc
+      finrank (ZMod 2) columns = finrank (ZMod 2) (φ.domRestrict V).range :=
+        congrArg (fun S : Submodule (ZMod 2) F => finrank (ZMod 2) S)
+          (LinearMap.range_domRestrict V φ).symm
+      _ = finrank (ZMod 2) V := LinearMap.finrank_range_of_inj hrestr
+      _ = k - k / 2 := by
+        dsimp only [V]
+        rw [finrank_span_basis_indices hv, Fin.card_Ici]
 
 end Cslib.PCP
