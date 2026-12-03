@@ -46,7 +46,7 @@ visited work space `O((|d| + 1) (s + 1))`, including prefixes on nonterminating 
 theorem exists_unclocked_space_interpreter :
     ∃ (K : ℕ) (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (C : ℕ),
       RealizesSpacePrefixes tm C := by
-  obtain ⟨kI, hI⟩ := exists_initialize_with_time
+  obtain ⟨kI, hI⟩ := exists_initialize
   obtain ⟨kR, hR⟩ := exists_round
   let K := kI + kR + 3
   let V : Fin K := ⟨0, by dsimp [K]; omega⟩

@@ -25,7 +25,7 @@ example : ∃ (K : ℕ) (V N : Fin K) (State : Type) (_ : Finite State)
       TransformsWordsAt tm (eCursorInput (emptyTable, x)) 1 5 (fun _ => [])
         (Function.update (Function.update (fun _ => []) V (eStored (initCache emptyTable)))
           N [true]) [] t s := by
-  obtain ⟨k, h⟩ := exists_initialize_with_time
+  obtain ⟨k, h⟩ := exists_initialize
   let V : Fin (k + 3) := ⟨0, by omega⟩
   let N : Fin (k + 3) := ⟨1, by omega⟩
   let F : Fin (k + 3) := ⟨2, by omega⟩

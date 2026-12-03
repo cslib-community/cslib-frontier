@@ -23,7 +23,7 @@ its continuation flag while preserving that position and the empty output.
 
 ## Main results
 
-* `exists_initialize_with_time`: a native initializer with a description-dependent step bound
+* `exists_initialize`: a native initializer with a description-dependent step bound
   and linear visited work space in the description length, uniformly over input suffixes.
 -/
 
@@ -89,7 +89,7 @@ simulated position one. The same step bound `time d` works for every input suffi
 visited work space bounded at that observation by a constant times `descLen d + 1`. Reading the
 description and positioning the head takes at most `3 * descLen d + 6` steps. The remaining
 steps execute the cache and flag computations with the input head frozen. -/
-theorem exists_initialize_with_time :
+theorem exists_initialize :
     ∃ k, ∀ K ≥ k, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
       ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (time : Desc → ℕ) (c : ℕ),
         ∀ d x, TransformsWordsAt tm (eCursorInput (d, x)) 1 (physicalInputPos d x 1)
@@ -121,19 +121,5 @@ theorem exists_initialize_with_time :
     f * ((eStored c).length + 1)) ≤ _
   simp only [Nat.succ_eq_add_one] at hmul
   nlinarith only [hmul, Nat.sub_le K 1, Nat.zero_le (f * descLen d), Nat.zero_le (K * descLen d)]
-
-/-- The native initializer reaches the first checkpoint in visited work space linear in the
-description length. -/
-theorem exists_initialize :
-    ∃ k, ∀ K ≥ k, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
-      ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c : ℕ),
-        ∀ d x, ∃ t, TransformsWordsAt tm (eCursorInput (d, x)) 1 (physicalInputPos d x 1)
-          (fun _ => []) (Function.update
-            (Function.update (fun _ => []) V (eStored (snapshot d x 0)))
-            N (encBool (run d x 0).state.isSome)) [] t (c * (descLen d + 1)) := by
-  obtain ⟨k, h⟩ := exists_initialize_with_time
-  refine ⟨k, fun K hK V N F hVN hVF hNF => ?_⟩
-  obtain ⟨S, hS, tm, time, c, htm⟩ := h K hK V N F hVN hVF hNF
-  exact ⟨S, hS, tm, c, fun d x => ⟨time d, htm d x⟩⟩
 
 end Turing.MultiTapeTM.Universal.InputCursor
