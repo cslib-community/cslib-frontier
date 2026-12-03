@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
-import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.List.GetD
 
 /-!
@@ -58,12 +56,13 @@ name of the output); the search overwrites `43` to `45` before it reads them.
 
 **The pair pass.** The pass over the pair records is written here: `maskCode` of
 `PackedMaskCode` computes the paired names together with the gate and equation masks of the step
-choice but not the first members, and the pair fold of `PackedChooseCode` is private and tests two
-names per record with scans; the family needs three masks of the records and nothing else.
+choice, and its private pair fold tests two names per record with scans, but it does not compute
+the first members; the family needs three masks of the records and nothing else.
 
 **Hypothesis.** `exec_familyCode` assumes that `P` represents a valid terminal state
-(`Rep N E P S`, `S.Valid f`, `chooseStep? S = none`). It is used in the Case 5a branch only, where
-the pair of the paired argument must exist (`findPair_isSome`, as in `Rep.candidateFamily_eq`).
+(`Rep N E P S`, `S.Valid f`, `chooseStep? S = none`). It gives the bounds of the image
+(`Rep.codeOK`, `Rep.length_pairs_le`) and, in the Case 5a branch, the existence of the pair of the
+paired argument (`findPair_isSome`, as in `Rep.candidateFamily_eq`).
 
 **Proof structure.** Each sub-program has its own execution lemma: the masks (`pairMaskCode`), the
 pivot (`pivotCode`), the row of the output gate (`rowHead`), the Case 5a pins (`andPins`,
@@ -270,6 +269,22 @@ private theorem widths {w N : ℕ} (hw : N + 2 ≤ w) (h4 : 4 ≤ w) :
   ⟨Nat.pow_le_pow_right (by decide) (by omega), Nat.pow_le_pow_right (by decide) (by omega),
     Nat.pow_le_pow_right (n := 2) (by decide) h4⟩
 
+/-- A width that fits `2 ^ k` is above `k`. -/
+private theorem lt_of_fits_two_pow {w k : ℕ} (h : Fits w (2 ^ k)) : k < w :=
+  (Nat.pow_lt_pow_iff_right (by decide)).1 h
+
+/-- A row with constant bit `b` as a word: the mask `m` with bit `N` set to `b`. -/
+private theorem or_toNat_shiftLeft (N m : ℕ) (b : Bool) : m ||| b.toNat <<< N = affRow N m b := by
+  cases b <;> simp [affRow, Nat.one_shiftLeft]
+
+private theorem toNat_shiftLeft_eq_affRow (N : ℕ) (b : Bool) : b.toNat <<< N = affRow N 0 b := by
+  rw [← or_toNat_shiftLeft, Nat.zero_or]
+
+private theorem toNat_shiftLeft_lt (N : ℕ) (b : Bool) : b.toNat <<< N < 2 ^ (N + 1) := by
+  rw [Nat.shiftLeft_eq]
+  exact Nat.lt_of_le_of_lt ((Nat.mul_le_mul_right _ (Bool.toNat_le b)).trans (Nat.one_mul _).le)
+    (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self N))
+
 /-- After a call of a step program that keeps the four registers of the image, the registers of
 `Kept` are kept. -/
 private theorem kept_call {y z : Data 48}
@@ -382,19 +397,14 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
   have hbit : c.toNat ^^^ (P.out &&& 1) = (c ^^ decide (P.out % 2 = 1)).toNat := by
     rw [Nat.and_one_is_mod]
     rcases Nat.mod_two_eq_zero_or_one P.out with h | h <;> cases c <;> simp [h]
-  have hrow : ∀ m : ℕ, m ||| (c ^^ decide (P.out % 2 = 1)).toNat <<< N =
-      affRow N m (c ^^ decide (P.out % 2 = 1)) := fun m => by
-    rw [affRow]
-    cases (c ^^ decide (P.out % 2 = 1)) <;> simp [Nat.one_shiftLeft]
   have hFw : F < 2 ^ w := hFN.trans_le hNw
   have hMw : M < 2 ^ w := hMN.trans_le hNw
   have g₅ : Fits w (c.toNat ^^^ (P.out &&& 1)) := by
     rw [hbit]
     exact hf1.of_le (Bool.toNat_le _)
   have g₆ : Fits w ((c.toNat ^^^ (P.out &&& 1)) <<< N) := by
-    rw [hbit, Nat.shiftLeft_eq]
-    exact Nat.lt_of_le_of_lt ((Nat.mul_le_mul_right _ (Bool.toNat_le _)).trans (Nat.one_mul _).le)
-      ((Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self N)).trans_le hNw1)
+    rw [hbit]
+    exact (toNat_shiftLeft_lt N _).trans_le hNw1
   obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃⟩ : ∃ y, ExecWithin w pivotTail y₂ y 17 ∧
       y.mem = y₂.mem ∧ y.regs SReg.free = andNot F (pivotMask N (F &&& M)) ∧
       y.regs SReg.pin₁ = pivotMask N (F &&& M) ∧
@@ -415,7 +425,7 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
       rw [hpm0]
       refine WP.exists_execWithin ?_
       wram_exec [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hf1, g₅, g₆, g₈, g₁₀, g₁₁]
-      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, hrow]; rfl,
+      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
         by wram_simp, by wram_simp⟩
     | some v =>
       have hv := lowBit?_lt hp
@@ -434,7 +444,7 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
       rw [hpmv, ← Nat.one_shiftLeft]
       refine WP.exists_execWithin ?_
       wram_exec [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hne, hf1, g₁, g₅, g₆, g₈, g₁₀, g₁₁]
-      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, hrow]; rfl,
+      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
         by wram_simp, by wram_simp⟩
   -- among the registers of `Kept`, the tail writes only the five words of the family
   have hT : ∀ j : Fin 48, SReg.Kept j → pivotTail.Preserves j ∨
@@ -614,14 +624,6 @@ private theorem xor_shift_and_one (t k : ℕ) :
     Nat.testBit_shiftRight, Nat.add_zero]
   cases t.testBit 0 <;> cases t.testBit k <;> rfl
 
-private theorem toNat_shiftLeft_eq_affRow (N : ℕ) (b : Bool) : b.toNat <<< N = affRow N 0 b := by
-  cases b <;> simp [affRow, Nat.one_shiftLeft]
-
-private theorem toNat_shiftLeft_lt (N : ℕ) (b : Bool) : b.toNat <<< N < 2 ^ (N + 1) := by
-  rw [Nat.shiftLeft_eq]
-  exact Nat.lt_of_le_of_lt ((Nat.mul_le_mul_right _ (Bool.toNat_le b)).trans (Nat.one_mul _).le)
-    (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self N))
-
 open SReg in
 /-- The paired argument of the Case 5a gate, into `fU` and `Reg.argB`. -/
 private def andHead : Code .standard 48 := ram[
@@ -736,8 +738,7 @@ private theorem exec_andTail {w b N E n F paired : ℕ} {P : PackedState} {r : G
       pr.partner (if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2) < N ∧
       ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.pin₁ → j ≠ SReg.row₁ → j ≠ SReg.pin₂ →
         j ≠ SReg.row₂ → j ≠ fU → y.regs j = x.regs j := by
-  obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
+  obtain ⟨hNw, -, h16⟩ := widths hw h4
   have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
   obtain ⟨r₁, r₂, r₃⟩ := hrl
   -- what the test says
@@ -1182,12 +1183,10 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
     (hn : x.regs SReg.numIn = n) (hF : x.regs SReg.free = andNot P.params (pFstMasks P).1)
     (hX : x.regs SReg.fixed = (pFstMasks P).2) (hD : x.regs fPaired = (pPairMasks N E P).1)
     (h1 : x.regs q5 = 1) (h2 : x.regs q6 = 2) (ho : x.regs q4 = P.out / 2) (hw : N + 2 ≤ w)
-    (h4 : 4 ≤ w) (hf8 : Fits w (8 * N + 1))
     (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * N + E + N + 1))
-    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N)
-    (hDN : (pPairMasks N E P).1 < 2 ^ N) {f : BooleanFunction n}
-    {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S) (hS : S.Valid f)
-    (hterm : chooseStep? S = none) :
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hDN : (pPairMasks N E P).1 < 2 ^ N)
+    {f : BooleanFunction n} {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S)
+    (hS : S.Valid f) (hterm : chooseStep? S = none) :
     ∃ y, ExecWithin w familyRest x y
         (findAffineRepTime N E + 13 * N + 8 * N * (12 * P.pairs.length + 32) + 128) ∧
       Stored ⟨b, N, E, n⟩ P y.mem ∧
@@ -1197,9 +1196,9 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
         y.regs SReg.pin₂, y.regs SReg.row₂⟩ : FamilyWords) = pFamilyWords N E P ∧
       y.regs SReg.pin₁ < 2 ^ N ∧ y.regs SReg.pin₂ < 2 ^ N ∧ y.regs SReg.base = b ∧
       y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
-  obtain ⟨hNw, -, h16⟩ := widths hw h4
+  have hP := hR.codeOK hS
+  have hk := hR.length_pairs_le hS
   have hf0 : Fits w 0 := Nat.two_pow_pos w
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
   by_cases hc : P.out / 2 < 2
   · -- a constant output
     obtain ⟨y₁, e₁, m₁, p₁, w₁, P₁, W₁⟩ : ∃ y, ExecWithin w constTail x y 4 ∧ y.mem = x.mem ∧
@@ -1223,6 +1222,17 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
   have huN : u < N := by
     have := hP.out_lt
     omega
+  -- a name exists, so the scratch window ends at `12` or later: `4 ≤ w`, and `8 N + 1` fits
+  have h4 : 4 ≤ w := lt_of_fits_two_pow (k := 3) (haddr.of_le (by omega))
+  have hf8 : Fits w (8 * N + 1) := by
+    rcases Nat.lt_or_ge N 3 with hN3 | hN3
+    · exact haddr.of_le (by omega)
+    · have e₁ : N - 3 < 2 ^ (N - 3) := Nat.lt_two_pow_self
+      have e₂ : 2 ^ (N + 2) = 2 ^ (N - 3) * 32 := by
+        rw [show N + 2 = N - 3 + 5 by omega, Nat.pow_add]
+      exact Fits.mono (show 8 * N + 1 < 2 ^ (N + 2) by rw [e₂]; omega) hw
+  obtain ⟨hNw, -, h16⟩ := widths hw h4
+  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
   -- the name of the output
   obtain ⟨y₁, e₁, m₁, u₁, b₁⟩ : ∃ y, ExecWithin w paramHead x y 4 ∧ y.mem = x.mem ∧
       y.regs fU = u ∧ y.regs q3 = (P.params.testBit u).toNat := by
@@ -1309,19 +1319,18 @@ private theorem pFamilyWords_free_lt {N E : ℕ} {P : PackedState}
 
 /-- **The family on the Word-RAM.** With the base address, the name bound and the numbers of
 equation words and parameter rows in `SReg.base`, `SReg.argN`, `SReg.numE`, `SReg.numIn`, on the
-image of a packed state `P` with at most `N` pair records that represents a valid terminal state,
-`familyCode` leaves the words `pFamilyWords N E P` in the six registers of the family within
-`familyTime N E` instructions, in the library's Word-RAM cost model. The four masks are below
-`2 ^ N`. The image is kept, every cell outside the scratch window
-`[Z, Z + E + N + 1)` at `Z = b + 5 + 3 N + E + n + 2 N` is kept, and so are the four registers of
-the image. -/
+image of a packed state `P` that represents a valid terminal state, at a width `w ≥ N + 2` at
+which the end of the scratch window fits, `familyCode` leaves the words `pFamilyWords N E P` in
+the six registers of the family within `familyTime N E` instructions, in the library's Word-RAM
+cost model. The four masks are below `2 ^ N`. The image is kept, every cell outside the scratch
+window `[Z, Z + E + N + 1)` at `Z = b + 5 + 3 N + E + n + 2 N` is kept, and so are the four
+registers of the image. -/
 theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
     (hb : x.regs SReg.base = b) (hN : x.regs SReg.argN = N) (hE : x.regs SReg.numE = E)
-    (hn : x.regs SReg.numIn = n) (hw : N + 2 ≤ w) (h4 : 4 ≤ w) (hf8 : Fits w (8 * N + 1))
+    (hn : x.regs SReg.numIn = n) (hw : N + 2 ≤ w)
     (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * N + E + N + 1))
-    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N)
-    {f : BooleanFunction n} {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S)
-    (hS : S.Valid f)
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) {f : BooleanFunction n}
+    {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S) (hS : S.Valid f)
     (hterm : chooseStep? S = none) :
     ∃ y, ExecWithin w familyCode x y (familyTime N E) ∧ Stored ⟨b, N, E, n⟩ P y.mem ∧
       (∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
@@ -1331,15 +1340,16 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
       y.regs SReg.free < 2 ^ N ∧ y.regs SReg.fixed < 2 ^ N ∧ y.regs SReg.pin₁ < 2 ^ N ∧
       y.regs SReg.pin₂ < 2 ^ N ∧ y.regs SReg.base = b ∧ y.regs SReg.argN = N ∧
       y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
-  obtain ⟨-, -, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf3 : Fits w 3 := Nat.lt_of_lt_of_le (by decide) h16
+  have hP := hR.codeOK hS
+  have hk := hR.length_pairs_le hS
+  have hf1 : Fits w 1 := haddr.of_le (by omega)
+  have hf2 : Fits w 2 := haddr.of_le (by omega)
+  have hf3 : Fits w 3 := haddr.of_le (by omega)
   have hkk : 8 * N * (12 * P.pairs.length + 32) ≤ 8 * N * (12 * N + 32) :=
     Nat.mul_le_mul_left _ (by omega)
   -- the masks
   obtain ⟨y₁, e₁, m₁, F₁, X₁, D₁, -, lX, lD, k₁⟩ := exec_pairMaskCode (w := w) x hb hN hE hn hw
-    (by omega) (haddr.of_le (by omega)) hI hP
+    (lt_of_fits_two_pow (k := 2) (haddr.of_le (by omega))) (haddr.of_le (by omega)) hI hP
   -- the code of the output
   obtain ⟨y₂, e₂, m₂, o₂, t₂, a₂⟩ : ∃ y, ExecWithin w famHead y₁ y 6 ∧ y.mem = y₁.mem ∧
       y.regs q5 = 1 ∧ y.regs q6 = 2 ∧ y.regs q4 = P.out / 2 := by
@@ -1354,7 +1364,7 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
   -- the rest
   obtain ⟨y, e, I, fy, W, l₁, l₂, kb, kN, kE, kn⟩ := exec_familyRest (w := w) (P := P) y₂
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by regs_frame) (by regs_frame) o₂ t₂ a₂ hw h4 hf8 haddr (by rw [m₂, m₁]; exact hI) hP hk lD
+    (by regs_frame) (by regs_frame) o₂ t₂ a₂ hw haddr (by rw [m₂, m₁]; exact hI) lD
     hR hS hterm
   have hfree : y.regs SReg.free = (pFamilyWords N E P).free := congrArg FamilyWords.free W
   -- the bias mask of every family is `(pFstMasks P).2`
