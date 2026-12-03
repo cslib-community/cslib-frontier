@@ -23,9 +23,10 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
      guillemet-escaped names (`«bar»`), and Lean interpolated strings (`s!"... {bar}"`) all count
      as uses; comments and docstrings are masked.
    - If a reference appears inside the declaration's inferred span after an intervening
-     unrecognized column-0 command starter, indented separate command, or depth-0 reserved command
-     keyword, the finding is suppressed rather than risking a false positive on an uncertain
-     command boundary.
+     unclassified column-0 non-comment, non-closing-delimiter starter (word, symbol, Unicode,
+     numeric, or literal), an indented separate command, or a depth-0 reserved command keyword,
+     the finding is suppressed rather than risking a false positive on an uncertain command
+     boundary.
 
 2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
    `CslibFrontierKiCadTests/`).
@@ -172,14 +173,16 @@ _INLINE_COMMAND_KW = re.compile(
     r"(?![\w'!?»])"
 )
 
+_CLOSING_DELIMS = ")]}⟩⦄"
 # Column-0 words that legitimately continue a theorem/lemma/def/abbrev body rather than start a new
-# unrecognized command.
-_DECL_CONTINUATIONS = frozenset({
-    "where", "termination_by", "decreasing_by", "deriving",
-    "by", "in", "with", "then", "else", "do",
-})
+# unrecognized command (matched only at a token boundary so e.g. `by! helper` is not misclassified).
+_COL0_CONTINUATION = re.compile(
+    r"(?:where|termination_by|decreasing_by|deriving|by|in|with|then|else|do)"
+    r"(?:$|[ \t\r([{⟨⦃;])"
+)
+# Column-0 string, raw-string, or char literals (masked to spaces in `syntax`, preserved in `code`).
+_COL0_LITERAL = re.compile(r'["\']|r#*"')
 _DEPTH_OR_NL = re.compile(r"[([{⟨⦃)\]}⟩⦄\n]")
-_COL0_WORD = re.compile(r"([A-Za-z_][A-Za-z0-9_']*)")
 
 _DECL_HEADER = re.compile(rf"({_EXT_MODIFIERS})(theorem|lemma|def|abbrev)(?![\w'!?])")
 _PREFIX_HEAD = re.compile(
@@ -423,12 +426,15 @@ def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
     return kw, name_match.group(0), match.start(2), name_match.end()
 
 
-def _has_intervening_command(syntax: str, name_end: int, hit_off: int) -> bool:
+def _has_intervening_command(
+    syntax: str, name_end: int, hit_off: int, *, code: str | None = None
+) -> bool:
     """Whether `syntax[name_end:hit_off]` contains an unsplit command boundary at bracket depth 0.
 
     Suppresses false positives when a subsequent command's use of a private declaration stays inside
     the declaration's inferred span:
-    1. An unrecognized column-0 command starter (not in `_DECL_CONTINUATIONS`).
+    1. Any unclassified column-0 non-comment, non-closing-delimiter line (word, symbol, Unicode,
+       numeric, or string/char literal, excluding `_COL0_CONTINUATION` words).
     2. An indented separate command (e.g. `  theorem used ...` or `  local ...`).
     3. A reserved Lean command keyword at bracket depth 0 (e.g. two commands on one line, or an
        indented `open ... in theorem ...`).
@@ -444,25 +450,27 @@ def _has_intervening_command(syntax: str, name_end: int, hit_off: int) -> bool:
         if ch in "([{⟨⦃":
             depth += 1
             seg_start = pos + 1
-        elif ch in ")]}⟩⦄":
+        elif ch in _CLOSING_DELIMS:
             depth = max(0, depth - 1)
             seg_start = pos + 1
         else:
             line_start = pos + 1
             seg_start = line_start
-            if depth == 0 and line_start < hit_off:
-                nl = syntax.find("\n", line_start, hit_off)
-                line_end = hit_off if nl == -1 else nl
-                line = syntax[line_start:line_end]
+            if depth == 0 and line_start <= hit_off:
+                nl = syntax.find("\n", line_start)
+                full_end = len(syntax) if nl == -1 else nl
+                line = syntax[line_start:full_end].rstrip("\r")
                 if line:
                     if line[0] in " \t":
-                        stripped = line.lstrip(" \t")
-                        if stripped and _INDENTED_COMMAND_START.match(stripped):
+                        if code is not None and _COL0_LITERAL.match(code, line_start):
                             return True
-                    else:
-                        wm = _COL0_WORD.match(line)
-                        if wm and wm.group(1) not in _DECL_CONTINUATIONS:
-                            return True
+                        if line_start < hit_off:
+                            prefix_end = hit_off if nl == -1 or hit_off < nl else nl
+                            stripped = syntax[line_start:prefix_end].lstrip(" \t")
+                            if stripped and _INDENTED_COMMAND_START.match(stripped):
+                                return True
+                    elif line[0] not in _CLOSING_DELIMS and not _COL0_CONTINUATION.match(line):
+                        return True
     if depth == 0 and hit_off > seg_start:
         if _INLINE_COMMAND_KW.search(syntax, seg_start, hit_off):
             return True
@@ -514,7 +522,7 @@ def orphaned_private_decls(
             continue
         name_end = start + name_end_off
         if any(
-            _has_intervening_command(syntax, name_end, m.start())
+            _has_intervening_command(syntax, name_end, m.start(), code=code)
             for m in ref_pat.finditer(code, name_end, end)
         ):
             continue

@@ -307,14 +307,74 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         )
         self.assertEqual(self.check(same_line), [])
 
+    def test_column_zero_symbolic_and_unclassified_starters_avoid_false_positives(self) -> None:
+        # Exact column-zero symbolic-command reproducer from PR #10573 review at be05f72885
+        # (verified with `lean -DwarningAsError=true` under the pinned toolchain).
+        diamond_repro = (
+            "module\n"
+            "public import Init\n\n"
+            "public section\n\n"
+            'syntax "♦ " term : command\n\n'
+            "macro_rules\n"
+            "  | `(♦ $t:term) => `(#check $t)\n\n"
+            "private theorem helper (n : Nat) : n = n := rfl\n\n"
+            "♦ helper\n"
+        )
+        self.assertEqual(cdc.scan_text(diamond_repro, "CslibFrontier/Review10573Diamond.lean"), [])
+
+        # Other unclassified column-0 starters: Unicode word, postfix command starting with the
+        # private name itself, continuation-word prefix with symbol (`by!`), string-headed custom
+        # command, and opening-delimiter command.
+        for label, snippet in [
+            (
+                "unicode_word",
+                "private theorem u_helper (n : Nat) : n = n := rfl\n\nα_check u_helper\n",
+            ),
+            (
+                "postfix_ident",
+                "private theorem p_helper (n : Nat) : n = n := rfl\n\np_helper ♦\n",
+            ),
+            (
+                "by_bang",
+                "private theorem b_helper (n : Nat) : n = n := rfl\n\nby! b_helper\n",
+            ),
+            (
+                "string_headed",
+                'private theorem s_helper (n : Nat) : n = n := rfl\n\n"check" s_helper\n',
+            ),
+            (
+                "open_delim",
+                "private theorem d_helper (n : Nat) : n = n := rfl\n\n(♦ d_helper)\n",
+            ),
+        ]:
+            with self.subTest(label=label):
+                self.assertEqual(self.check(snippet), [])
+
     def test_boundary_guard_still_flags_genuinely_orphaned_and_self_recursive_decls(self) -> None:
         body = (
             "private theorem dead_before_indented (n : Nat) : n = n := rfl\n\n"
             "  theorem unrelated (n : Nat) : n = n := rfl\n"
+            "private theorem dead_before_symbolic (n : Nat) : n = n := rfl\n\n"
+            "♦ unrelated\n"
             "private def dead_loop : Nat → Nat\n"
             "  | 0 => 0\n"
+            "-- column-zero line comment must not suppress self-recursion\n"
+            "/- column-zero block comment -/\n"
             "  | n + 1 => dead_loop n\n\n"
             "  theorem also_unrelated : True := trivial\n"
+            "private def dead_loop_where (n : Nat) : Nat := aux n\n"
+            "where\n"
+            "  aux (m : Nat) : Nat := if m = 0 then 0 else dead_loop_where (m - 1)\n"
+            "private theorem dead_by_col0 : True :=\n"
+            "by\n"
+            "  exact dead_by_col0\n"
+            "private def dead_closing_delim : Nat :=\n"
+            ")\n"
+            "  dead_closing_delim\n"
+            "private def dead_crlf : Nat → Nat\r\n"
+            "  | 0 => 0\r\n"
+            "\r\n"
+            "  | n + 1 => dead_crlf n\r\n"
             "private def dead_with_card_and_name (s : Nat) : Nat :=\n"
             "  let _ := #s\n"
             "  let _ := `theorem\n"
@@ -327,7 +387,12 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
             [(f.kind, f.name) for f in found],
             [
                 ("private", "dead_before_indented"),
+                ("private", "dead_before_symbolic"),
                 ("private", "dead_loop"),
+                ("private", "dead_loop_where"),
+                ("private", "dead_by_col0"),
+                ("private", "dead_closing_delim"),
+                ("private", "dead_crlf"),
                 ("private", "dead_with_card_and_name"),
             ],
         )
@@ -686,6 +751,22 @@ class ChangedFilesAndCliTests(unittest.TestCase):
         code, _, err = self.run_main("--base", "origin/main")
         self.assertEqual(code, 1)
         self.assertIn("Mathlib.Tactic.Abel", err)
+
+    def test_added_symbolic_command_file_passes_base_head_gate(self) -> None:
+        self.write(
+            "CslibFrontier/SymbolicCmd.lean",
+            "module\n"
+            "public import Init\n\n"
+            "public section\n\n"
+            'syntax "♦ " term : command\n\n'
+            "macro_rules\n"
+            "  | `(♦ $t:term) => `(#check $t)\n\n"
+            "private theorem helper (n : Nat) : n = n := rfl\n\n"
+            "♦ helper\n",
+        )
+        code, out, err = self.run_main("--base", "HEAD")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 changed Lean file(s)", out)
 
 
 if __name__ == "__main__":
