@@ -402,7 +402,6 @@ def droopBand : StepBand where
     ⟨(41/16777216 : ℚ), (68629/16777216 : ℚ), (73261/16777216 : ℚ)⟩,
     ⟨(21/8388608 : ℚ), (31189/8388608 : ℚ), (76931/16777216 : ℚ)⟩]
 
-set_option maxRecDepth 100000 in
 /-- The certificate of `droopBand`. -/
 def droopCert : StepBandCert where
   decay := {
