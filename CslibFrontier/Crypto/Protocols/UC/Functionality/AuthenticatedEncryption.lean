@@ -95,13 +95,15 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about `fae`
 or `faeFixedLen` (such as state-transition or typed execution lemmas) depend only on
 `AEReady1.resolve`, `AEState.input`, `AEState.backdoor`, `fae`, and `insertTableIfAbsent`
-(`FirstWriteTable.lean`) below. Word-level and strict-PPT statements (such as `fae_isPPT`)
-additionally depend on the `WordPort` codecs `aePartyPort`, `aeBackPort`, and `aeIdealNetPort`.
-Computational realization theorems (such as `emulatesOn_aeProtocol` and
-`emulatesOn_prfEncryptThenMAC` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean`) additionally depend on the
-realizing theorem's `Profile` (`aeSourceProfile`) and AE hardness assumption
-(`SymmetricCipher.RealIdealAE`).
+(`FirstWriteTable.lean`) below. Functionality-level strict-PPT statements (such as `fae_isPPT`)
+additionally depend on `aePartyPort` and `aeBackPort`, while `aeIdealNetPort` enters when the
+backdoor is combined with corruption routing (for example in `aeSim_isPPT` and `aeTargetProfile`).
+Computational realization theorems in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean` additionally depend on
+`aeSourceProfile` and `aeTargetProfile`, together with each theorem's hardness premise:
+`emulatesOn_aeProtocol` assumes `SymmetricCipher.RealIdealAE`, whereas
+`emulatesOn_prfEncryptThenMAC` assumes `PseudorandomFunction` (deriving `RealIdealAE` inside its
+proof).
 
 ## Main definitions
 

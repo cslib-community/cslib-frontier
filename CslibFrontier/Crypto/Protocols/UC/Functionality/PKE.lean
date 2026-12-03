@@ -123,13 +123,15 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 ## How to audit this file
 
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about
-`fpke` or `fpkeWord` (such as call-budget or state-transition lemmas) depend only on `fpke` and
-`insertTableIfAbsent` (`FirstWriteTable.lean`) below. Word-level and strict-PPT statements
-additionally depend on the `WordPort` codecs `pkePartyPort`, `pkeBackPort`, and
-`pkeIdealNetPort`. Computational realization theorems (such as
-`emulatesOn_pkeProtocol_admissibleTesters` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean`) additionally depend on the
-realizing theorem's `Profile` (e.g., reply-fit conditions) and IND-CCA2 hardness assumption.
+`fpke` or `fpkeWord` (such as `fpke_isBounded`, `fpke_polyBounded`, or state-transition lemmas)
+depend only on `fpke` and `insertTableIfAbsent` (`FirstWriteTable.lean`) below. Word-level
+statements on the unrouted functionality ports depend on `pkePartyPort` and `pkeBackPort`, while
+`pkeIdealNetPort` enters when the backdoor is combined with corruption routing (for example in
+`pkeSim_isPPT` and `pkeTargetProfile`). Computational realization theorems in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean` additionally depend on
+`pkeSourceProfile` (e.g., reply-fit conditions) and `pkeTargetProfile`, together with each
+theorem's hardness premise (`Encryption.INDCCA2On` in `emulatesOn_pkeProtocol_admissibleTesters`,
+and `Encryption.WordINDCCA2` in `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`).
 
 ## Main definitions
 
