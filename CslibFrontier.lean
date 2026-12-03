@@ -2169,6 +2169,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Reification
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Reduction
 public import CslibFrontier.Crypto.Computational.Factoring.PollardRho
+public import CslibFrontier.Computability.WordRAM.Trace.BitonicMemory
 public import CslibFrontier.Computability.Complexity.AffineDisperser
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Program
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -6764,6 +6765,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
 public import CslibFrontier.Probability.BernsteinUniform
 public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
+public import CslibFrontier.Computability.WordRAM.Trace.SortedMemory
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ReplayBounds
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Basic
 public import CslibFrontier.Foundations.Combinatorics.BinaryTreeCover
