@@ -49,8 +49,8 @@ certificate against it.
 * `Cslib.Electrical.Text.Edit.parse_text` and `Edit.toCards_of_parse_text`: **an edit produces
   the intended netlist**: the edited text reads as the resolution of the edited cards, and the
   netlist it reads is, line by line, the edit applied to the lines of the original.
-* The effect of each edit on the lines: `Edit.mem_apply_open`, `Edit.apply_short`,
-  `mergeNodes_nodeWords`, `Edit.apply_replace`, `Edit.apply_setValue`, `Edit.apply_bypass`.
+* The effect of opening and shorting on the lines: `Edit.mem_apply_open`, `Edit.apply_short`,
+  `mergeNodes_nodeWords`.
 * `Cslib.Electrical.Text.checkText_eq_false_of_check`: a netlist that is not well formed is
   rejected by `checkText` with every certificate.
 * `Cslib.Electrical.Text.checkText_eq_false_of_checkDCAmbiguity`: a netlist whose DC equations
@@ -148,7 +148,7 @@ def apply : Edit → List Card → List Card
 def text (e : Edit) (P : ParsedNetlist) : String :=
   String.ofList (printCards (e.apply (toCards P)))
 
-/-! ### The effect of each edit on the lines -/
+/-! ### Opening and shorting -/
 
 variable {cs : List Card}
 
@@ -163,20 +163,6 @@ theorem apply_short {n p q : List Char} {c : Card} (hc : cs.find? (·.isNamed n)
     (ht : c.terminals = some (p, q)) :
     (Edit.short n).apply cs = mergeNodes p q ((Edit.open n).apply cs) := by
   simp [apply, hc, ht]
-
-/-- **Replacing `n`** by the line `c` replaces every line named `n`. -/
-theorem apply_replace {n : List Char} {c : Card} :
-    (Edit.replace n c).apply cs = cs.map fun d => if d.isNamed n then c else d := rfl
-
-/-- **Changing the value of `n`** changes it on every line named `n`. -/
-theorem apply_setValue {n : List Char} {v : ℚ} :
-    (Edit.setValue n v).apply cs = cs.map fun d => if d.isNamed n then d.setValue v else d :=
-  rfl
-
-/-- **Bypassing a stage** removes its lines and merges its output into its input. -/
-theorem apply_bypass {st : List (List Char)} {i o : List Char} :
-    (Edit.bypass st i o).apply cs =
-      mergeNodes i o (cs.filter fun d => !st.any (d.isNamed ·)) := rfl
 
 end Edit
 
