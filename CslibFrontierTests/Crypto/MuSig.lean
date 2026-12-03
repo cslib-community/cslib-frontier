@@ -8,22 +8,24 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.MuSig
+public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for MuSig1 and MuSig2 Key-Aggregation Schnorr Multi-Signatures
 
 Concrete executable checks (`decide` and `decide +kernel`) over `ZMod 7` and `ZMod 11`,
-permutation invariance and second-distinct-key optimization checks, exact `PMF` uniformity
-point-mass evaluations, and negative boundary witnesses (naive rogue-key defeat under
-key aggregation, corrupted partial signature, wrong binding scalar, and `ν = 0` nonce collapse).
+permutation invariance and second-distinct-key optimization checks (including constant and empty
+public-key vectors), exact `PMF` uniformity point-mass evaluations, and negative boundary witnesses
+(naive rogue-key defeat under key aggregation, corrupted partial signature, wrong binding scalar,
+and `ν = 0` nonce collapse).
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.MuSig
 
-open Cslib.Crypto.Protocols.MuSig
+open Cslib.Crypto.Protocols.MuSig Cslib.Crypto.Protocols.AdaptorSig
 open Cslib.Probability
 open scoped BigOperators ENNReal
 
@@ -95,24 +97,25 @@ theorem zmod7_naive_rogue_key_forgery :
     naiveRoguePks (1 : ZMod 7) ![3, 0] 1 (5 : ZMod 7) = ![3, 2] ∧
     naiveAggPk (![3, 2] : Fin 2 → ZMod 7) = (5 : ZMod 7) • (1 : ZMod 7) ∧
     (∀ r m : ZMod 7,
-      verifyBool (1 : ZMod 7) hSig7 (naiveAggPk ![3, 2]) m (naiveRogueSig 1 hSig7 5 r m) = true) ∧
+      verify (1 : ZMod 7) hSig7 (naiveAggPk ![3, 2]) m (schnorrSign (1 : ZMod 7) hSig7 5 m r)) ∧
     (∀ r m : ZMod 7,
-      verifyBool (1 : ZMod 7) hSig7 (naiveAggPk (naiveRoguePks 1 ![3, 6, 0] 1 (4 : ZMod 7))) m
-        (naiveRogueSig 1 hSig7 4 r m) = true) := by
+      verify (1 : ZMod 7) hSig7 (naiveAggPk (naiveRoguePks 1 ![3, 6, 0] 1 (4 : ZMod 7))) m
+        (schnorrSign (1 : ZMod 7) hSig7 4 m r)) := by
   decide +kernel
 
-/-- MuSig1 (`n = 3`) completeness across all messages `m : ZMod 7`, plus single-signer `n = 1`
-collapse and concrete `aggPkOpt` / `aggSkOpt` consistency on repeated-key `pks7Opt`. -/
+/-- MuSig1 (`n = 3`) completeness across all messages `m : ZMod 7`, plus positive, constant, and
+empty boundary checks for `secondDistinctKey?` and `aggCoeffOpt`. -/
 theorem zmod7_musig1_completeness_and_opt :
     (∀ m : ZMod 7,
-      verifyBool (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) m
+      verify (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) m
         (musig1Aggregate (∑ i : Fin 3, r1ZMod7 i • 1)
           (fun i => musig1PartialSig hAgg7 hSig7 pks7 (∑ i : Fin 3, r1ZMod7 i • 1) m i
-            (r1ZMod7 i) (sks7 i))) = true) ∧
-    aggPk hAgg7 ![5] = hAgg7 ![5] 5 • (5 : ZMod 7) ∧
+            (r1ZMod7 i) (sks7 i)))) ∧
     secondDistinctKey? pks7Opt = some 5 ∧
+    secondDistinctKey? (![3, 3, 3] : Fin 3 → ZMod 7) = none ∧
+    secondDistinctKey? (Fin.elim0 : Fin 0 → ZMod 7) = none ∧
     aggCoeffOpt hAgg7 pks7Opt 5 = 1 ∧
-    aggSkOpt hAgg7 pks7Opt ![3, 3, 5] • (1 : ZMod 7) = aggPkOpt hAgg7 pks7Opt := by
+    aggCoeffOpt hAgg7 pks7Opt 3 = hAgg7 pks7Opt 3 := by
   decide +kernel
 
 /-- Permutation invariance (`aggPk_comp_equiv`) instantiated on `pks7` under `Equiv.swap 0 2`. -/
@@ -124,46 +127,33 @@ theorem zmod7_aggPk_perm_invariant :
     (fun i => (pks7 ∘ Equiv.swap (0 : Fin 3) 2) i * (pks7 ∘ Equiv.swap (0 : Fin 3) 2) i)
     (fun j => pks7 j * pks7 j) (fun _ => rfl)]
 
-/-! ### MuSig2 partial/aggregate completeness, `ν = 1` bridge, and `PMF` uniformity -/
+/-! ### MuSig2 partial/aggregate completeness and `PMF` uniformity -/
 
 /-- Exhaustive MuSig2 (`n = 3, ν = 2`) partial and aggregate completeness over `ZMod 7` for all
-messages `m`, plus exact `ν = 1` equivalence with MuSig1. -/
-theorem zmod7_musig2_and_finOne_bridge :
-    (∀ m : ZMod 7,
+messages `m`. -/
+theorem zmod7_musig2_completeness :
+    ∀ m : ZMod 7,
       (∀ i : Fin 3,
-        musig2VerifyPartialBool (1 : ZMod 7) hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 m i
-          (musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 m i (r2ZMod7 i) (sks7 i)) =
-          true) ∧
-      verifyBool (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) m
+        musig2VerifyPartial (1 : ZMod 7) hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 m i
+          (musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 m i (r2ZMod7 i) (sks7 i))) ∧
+      verify (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) m
         (musig2Aggregate hAgg7 hNon7 pks7 rPub2ZMod7 m
           (fun i => musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 m i
-            (r2ZMod7 i) (sks7 i))) = true) ∧
-    musig2Aggregate hAgg7 hNon7 pks7 (fun i (_ : Fin 1) => r1ZMod7 i • (1 : ZMod 7)) 4
-        (fun i => musig2PartialSig hAgg7 hNon7 hSig7 pks7
-          (fun i (_ : Fin 1) => r1ZMod7 i • (1 : ZMod 7)) 4 i
-          (fun _ => r1ZMod7 i) (sks7 i)) =
-      musig1Aggregate (∑ i : Fin 3, r1ZMod7 i • (1 : ZMod 7))
-        (fun i => musig1PartialSig hAgg7 hSig7 pks7 (∑ i : Fin 3, r1ZMod7 i • (1 : ZMod 7)) 4 i
-          (r1ZMod7 i) (sks7 i)) := by
-  refine ⟨by decide +kernel, ?_⟩
-  exact (musig2_finOne_eq_musig1 hAgg7 hNon7 hSig7 pks7
-    (fun i (_ : Fin 1) => r1ZMod7 i • (1 : ZMod 7))
-    (fun i _ => r1ZMod7 i) sks7 4).right.right
+            (r2ZMod7 i) (sks7 i))) := by
+  decide +kernel
 
 /-- MuSig2 (`n = 3, ν = 4`) partial and aggregate verification over `ZMod 11` with non-`1`
-generator `g = 2`, plus direct `Prop` instantiation of `verify_musig2Aggregate_honest`. -/
+generator `g = 2`, checked executably by `decide +kernel`. -/
 theorem zmod11_musig2_completeness :
     (∀ i : Fin 3,
-      musig2VerifyPartialBool (2 : ZMod 11) hAgg11 hNon11 hSig11 pks11 rPub4ZMod11 6 i
+      musig2VerifyPartial (2 : ZMod 11) hAgg11 hNon11 hSig11 pks11 rPub4ZMod11 6 i
         (musig2PartialSig hAgg11 hNon11 hSig11 pks11 rPub4ZMod11 6 i
-          (r4ZMod11 i) (sks11 i)) = true) ∧
+          (r4ZMod11 i) (sks11 i))) ∧
     verify (2 : ZMod 11) hSig11 (aggPk hAgg11 pks11) 6
       (musig2Aggregate hAgg11 hNon11 pks11 rPub4ZMod11 6
         (fun i => musig2PartialSig hAgg11 hNon11 hSig11 pks11 rPub4ZMod11 6 i
           (r4ZMod11 i) (sks11 i))) := by
-  refine ⟨by decide +kernel, ?_⟩
-  refine verify_musig2Aggregate_honest 2 hAgg11 hNon11 hSig11 pks11 sks11 rPub4ZMod11
-    r4ZMod11 6 (by decide) (fun _ _ => rfl)
+  decide +kernel
 
 /-- Exact `PMF` uniformity over `ZMod 7` (`ν = 2`, fixed `b = 5`) and `ZMod 11` (`ν = 4`,
 `g = 2 ≠ 0`): one honest signer yields point mass `7⁻¹` for the aggregate effective nonce scalar
@@ -199,25 +189,24 @@ MuSig2 partial signature breaks both partial verification and aggregate verifica
 wrong binding scalar `b' ≠ b` fails verification; and (4) `ν = 0` collapses `R = 0`. -/
 theorem musig_negative_boundaries :
     aggPk hAgg7 ![3, 2] ≠ 5 • (1 : ZMod 7) ∧
-    verifyBool (1 : ZMod 7) hSig7 (aggPk hAgg7 ![3, 2]) 4
-        (naiveRogueSig 1 hSig7 5 2 4) = false ∧
-    musig2VerifyPartialBool (1 : ZMod 7) hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 1
-        (musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 1 (r2ZMod7 1) (sks7 1) + 1) =
-      false ∧
-    verifyBool (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) 4
+    ¬ verify (1 : ZMod 7) hSig7 (aggPk hAgg7 ![3, 2]) 4
+        (schnorrSign (1 : ZMod 7) hSig7 5 4 2) ∧
+    ¬ musig2VerifyPartial (1 : ZMod 7) hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 1
+        (musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 1 (r2ZMod7 1) (sks7 1) + 1) ∧
+    ¬ verify (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) 4
         (musig2Aggregate hAgg7 hNon7 pks7 rPub2ZMod7 4
           (Function.update
             (fun i => musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 i
               (r2ZMod7 i) (sks7 i))
             1
             (musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 1
-              (r2ZMod7 1) (sks7 1) + 1))) = false ∧
-    verifyBool (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) 4
+              (r2ZMod7 1) (sks7 1) + 1))) ∧
+    ¬ verify (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) 4
         ⟨musig2EffAggNonce (musig2AggNonce rPub2ZMod7)
             (hNon7 (aggPk hAgg7 pks7) (musig2AggNonce rPub2ZMod7) 4 + 1),
           (musig2Aggregate hAgg7 hNon7 pks7 rPub2ZMod7 4
             (fun i => musig2PartialSig hAgg7 hNon7 hSig7 pks7 rPub2ZMod7 4 i
-              (r2ZMod7 i) (sks7 i))).s⟩ = false ∧
+              (r2ZMod7 i) (sks7 i))).s⟩ ∧
     musig2EffAggNonce (fun j : Fin 0 => Fin.elim0 (α := ZMod 7) j) (3 : ZMod 7) = (0 : ZMod 7) := by
   decide
 

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Crypto.Protocols.AdaptorSig
+public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Defs
-public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -24,33 +24,38 @@ with the naive additive-key rogue-key attack that motivates key aggregation.
 
 ## Construction
 
-* **Standard Schnorr signature (`SchnorrSig`, `verify`, `verifyBool`):** pair `⟨R, s⟩` with
-  verification equation `s • g = R + H_sig pk R m • pk`.
+* **Standard Schnorr signature (`AdaptorSig.SchnorrSig`, `AdaptorSig.verify`,
+  `AdaptorSig.schnorrSign`):** reused from `Cslib.Crypto.Protocols.AdaptorSig`.
 * **Naive additive key aggregation (`naiveAggPk`, `naiveRoguePks`, `naiveRogueKey_forge`):**
   summing public keys directly (`∑ i, pks i`) allows a single rogue key
   `x_rogue • g - ∑_{j ≠ rog} pks j` to forge valid Schnorr signatures under the aggregate key for
   any message without knowing any honest secret key.
-* **MuSig1 key aggregation (`keyAggCoeff`, `aggPk`, `aggSk`, `aggCoeffOpt`):** weights each key by
-  `H_agg pks (pks i)` (with `aggCoeffOpt` optimizing the second distinct key to coefficient `1`),
-  supporting partial signing (`musig1PartialSig`), aggregation (`musig1Aggregate`), permutation
-  invariance (`aggPk_comp_equiv`), and standard single-key verification (`verify_musig1Aggregate`).
-* **MuSig2 `ν`-nonce protocol (`musig2AggNonce`, `musig2EffAggNonce`, `musig2EffNonce`,
-  `musig2PartialSig`, `musig2VerifyPartial`, `musig2Aggregate`):** each signer commits to `ν`
-  nonces combined linearly using powers `b ^ j` of binding scalar `b = H_non pk_agg R_agg m`,
-  satisfying partial verification (`musig2VerifyPartial_partialSig`), aggregate Schnorr
-  verification (`verify_musig2Aggregate`), and fixed-`b` aggregate-nonce uniformity
-  (`map_musig2EffNonce_uniform`).
+* **MuSig1 key aggregation (`keyAggCoeff`, `aggPk`, `aggSk`):** weights each key by
+  `H_agg pks (pks i)`, supporting partial signing (`musig1PartialSig`), aggregation
+  (`musig1Aggregate`), permutation invariance (`aggPk_comp_equiv`), and standard single-key
+  verification (`verify_musig1Aggregate`).
+* **MuSig2 `ν`-nonce protocol and BIP-327 second-key optimization (`secondDistinctKey?`,
+  `aggCoeffOpt`, `musig2AggNonce`, `musig2EffAggNonce`, `musig2EffNonce`, `musig2PartialSig`,
+  `musig2VerifyPartial`, `musig2Aggregate`):** each signer commits to `ν` nonces combined linearly
+  using powers `b ^ j` of binding scalar `b = H_non pk_agg R_agg m`, satisfying partial
+  verification (`musig2VerifyPartial_partialSig`), aggregate Schnorr verification
+  (`verify_musig2Aggregate`), and fixed-`b` aggregate-nonce uniformity
+  (`map_musig2EffNonce_uniform`); `aggCoeffOpt` applies the BIP-327/MuSig2 optimization assigning
+  coefficient `1` to `secondDistinctKey? pks`.
 
 ## Scope
 
 * **Algebraic & exact `PMF` core:** Completeness, permutation invariance, rogue-key forgery,
   `ν = 1` correspondence with MuSig1, and exact `PMF` uniformity of fixed-`b` effective nonces and
   honest-prime-order aggregate nonces hold directly over additive `ZMod q`-modules `G`.
+  MuSig1's round-1 nonce commitment hash `H_com` is omitted in this algebraic core.
 * **Out of scope:** Computational EUF-CMA security (`DL` / `OMDL`), random-oracle / algebraic
   group model forking reductions, Wagner's subexponential attack on two-round MuSig1 (`ν = 1`),
   and word-level PPT encodings are not formalized here. Notably, `map_musig2EffNonce_uniform`
   holds `b` fixed; in the interactive protocol `b = H_non pk_agg R_agg m` depends on `R_pub`,
-  which is handled at the ROM/OMDL security level rather than here.
+  which is handled at the ROM/OMDL security level rather than here. No section, figure, or theorem
+  numbers of Maxwell et al. (DCC 2019) or Nick et al. (CRYPTO 2021) (nor `CslibFrontierResults/`
+  registration entries) are claimed.
 * **References:** G. Maxwell, A. Poelstra, Y. Seurin, and P. Wuille, *Simple Schnorr
   multi-signatures with applications to Bitcoin*, Designs, Codes and Cryptography (DCC 2019);
   J. Nick, T. Ruffing, and Y. Seurin, *MuSig2: Simple two-round Schnorr multi-signatures*,
@@ -58,16 +63,12 @@ with the naive additive-key rogue-key attack that motivates key aggregation.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MuSig.SchnorrSig`, `Cslib.Crypto.Protocols.MuSig.verify`,
-  `Cslib.Crypto.Protocols.MuSig.verifyBool`: Schnorr signature record and verification.
-* `Cslib.Crypto.Protocols.MuSig.naiveAggPk`, `Cslib.Crypto.Protocols.MuSig.naiveRoguePks`,
-  `Cslib.Crypto.Protocols.MuSig.naiveRogueSig`: naive additive multi-signature and rogue-key
-  forgery construction.
+* `Cslib.Crypto.Protocols.MuSig.naiveAggPk`, `Cslib.Crypto.Protocols.MuSig.naiveRoguePks`: naive
+  additive multi-signature aggregation and rogue-key update.
 * `Cslib.Crypto.Protocols.MuSig.keyAggCoeff`, `Cslib.Crypto.Protocols.MuSig.aggPk`,
   `Cslib.Crypto.Protocols.MuSig.aggSk`, `Cslib.Crypto.Protocols.MuSig.secondDistinctKey?`,
-  `Cslib.Crypto.Protocols.MuSig.aggCoeffOpt`, `Cslib.Crypto.Protocols.MuSig.aggPkOpt`,
-  `Cslib.Crypto.Protocols.MuSig.aggSkOpt`: MuSig1/MuSig2 key aggregation and second-key
-  optimization.
+  `Cslib.Crypto.Protocols.MuSig.aggCoeffOpt`: MuSig1/MuSig2 key aggregation and BIP-327 second-key
+  coefficient optimization.
 * `Cslib.Crypto.Protocols.MuSig.musig1PartialSig`,
   `Cslib.Crypto.Protocols.MuSig.musig1Aggregate`: MuSig1 partial signing and aggregation.
 * `Cslib.Crypto.Protocols.MuSig.musig2AggNonce`, `Cslib.Crypto.Protocols.MuSig.musig2EffAggNonce`,
@@ -75,19 +76,20 @@ with the naive additive-key rogue-key attack that motivates key aggregation.
   `Cslib.Crypto.Protocols.MuSig.musig2Binding`,
   `Cslib.Crypto.Protocols.MuSig.musig2PartialSig`,
   `Cslib.Crypto.Protocols.MuSig.musig2VerifyPartial`,
-  `Cslib.Crypto.Protocols.MuSig.musig2VerifyPartialBool`,
   `Cslib.Crypto.Protocols.MuSig.musig2Aggregate`: MuSig2 two-round `ν`-nonce protocol.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.MuSig.secondDistinctKey?_eq_some`,
+  `Cslib.Crypto.Protocols.MuSig.secondDistinctKey?_eq_none_iff`: membership/distinctness and
+  constant-vector characterization of `secondDistinctKey?`.
 * `Cslib.Crypto.Protocols.MuSig.naiveRogueKey_forge`: one rogue key controls the naive additive
   aggregate key and forges valid Schnorr signatures on every message.
 * `Cslib.Crypto.Protocols.MuSig.aggSk_smul_eq_aggPk`,
-  `Cslib.Crypto.Protocols.MuSig.aggPk_comp_equiv`, `Cslib.Crypto.Protocols.MuSig.aggPk_finOne`,
-  `Cslib.Crypto.Protocols.MuSig.aggSkOpt_smul_eq_aggPkOpt`: key-aggregation consistency,
-  permutation invariance, single-signer collapse, and second-key optimization.
+  `Cslib.Crypto.Protocols.MuSig.aggPk_comp_equiv`: key-aggregation consistency and permutation
+  invariance.
 * `Cslib.Crypto.Protocols.MuSig.verify_musig1Aggregate`: MuSig1 aggregate signatures verify
-  under the standard single-key Schnorr verifier.
+  under `AdaptorSig.verify`.
 * `Cslib.Crypto.Protocols.MuSig.musig2VerifyPartial_partialSig`,
   `Cslib.Crypto.Protocols.MuSig.verify_musig2Aggregate`,
   `Cslib.Crypto.Protocols.MuSig.verify_musig2Aggregate_honest`,
@@ -106,26 +108,6 @@ namespace Cslib.Crypto.Protocols.MuSig
 open Cslib.Probability
 open scoped BigOperators
 
-/-! ### Standard Schnorr signature record and verification -/
-
-/-- Standard Schnorr signature `(R, s)` over additive group `G` and scalar ring `ZMod q`. -/
-@[ext]
-structure SchnorrSig (G : Type*) (q : ℕ) where
-  /-- Aggregate commitment point `R`. -/
-  R : G
-  /-- Aggregate scalar response `s`. -/
-  s : ZMod q
-
-instance {G : Type*} {q : ℕ} [DecidableEq G] [DecidableEq (ZMod q)] :
-    DecidableEq (SchnorrSig G q) :=
-  fun a b => decidable_of_iff (a.R = b.R ∧ a.s = b.s) (by
-    constructor
-    · rintro ⟨hR, hs⟩
-      exact SchnorrSig.ext hR hs
-    · intro h
-      subst h
-      exact ⟨rfl, rfl⟩)
-
 section OptKeyCoeffs
 
 variable {q : ℕ} {G : Type*}
@@ -134,38 +116,37 @@ variable {q : ℕ} {G : Type*}
 @[expose] def secondDistinctKey? [DecidableEq G] {n : ℕ} (pks : Fin n → G) : Option G :=
   if h : 0 < n then (List.ofFn pks).find? (fun k => decide (k ≠ pks ⟨0, h⟩)) else none
 
+/-- If `secondDistinctKey? pks = some pk`, then `pk` appears in `pks` and differs from `pks 0`. -/
+theorem secondDistinctKey?_eq_some [DecidableEq G] {n : ℕ} {pks : Fin n → G} {pk : G}
+    (hsnd : secondDistinctKey? pks = some pk) :
+    ∃ h : 0 < n, (∃ i : Fin n, pks i = pk) ∧ pk ≠ pks ⟨0, h⟩ := by
+  rw [secondDistinctKey?] at hsnd
+  split_ifs at hsnd with h
+  refine ⟨h, ?_, ?_⟩
+  · simpa only [List.mem_ofFn, Set.mem_range] using List.mem_of_find?_eq_some hsnd
+  · simpa only [decide_eq_true_eq] using List.find?_some hsnd
+
+/-- `secondDistinctKey? pks = none` if and only if all entries of `pks` are equal. -/
+theorem secondDistinctKey?_eq_none_iff [DecidableEq G] {n : ℕ} (pks : Fin n → G) :
+    secondDistinctKey? pks = none ↔ ∀ i j : Fin n, pks i = pks j := by
+  rw [secondDistinctKey?]
+  split_ifs with h
+  · rw [List.find?_eq_none]
+    simp only [List.mem_ofFn, decide_eq_true_eq, not_not, forall_exists_index,
+      forall_apply_eq_imp_iff]
+    exact ⟨fun hall i j => (hall i).trans (hall j).symm, fun hall i => hall i ⟨0, h⟩⟩
+  · exact ⟨fun _ i => absurd (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt) h, fun _ => rfl⟩
+
 /-- Optimized key-aggregation hash assigning coefficient `1` to `secondDistinctKey? pks`. -/
 @[expose] def aggCoeffOpt [DecidableEq G] {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
     (pks : Fin n → G) (pk : G) : ZMod q :=
   if secondDistinctKey? pks = some pk then 1 else H_agg pks pk
-
-/-- Whenever `secondDistinctKey? pks = some pk`, `aggCoeffOpt` evaluates to `1`. -/
-theorem aggCoeffOpt_eq_one_of_second [DecidableEq G] {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
-    (pks : Fin n → G) {pk : G} (hsnd : secondDistinctKey? pks = some pk) :
-    aggCoeffOpt H_agg pks pk = 1 :=
-  ite_eq_left hsnd
 
 end OptKeyCoeffs
 
 section SchnorrCore
 
 variable {q : ℕ} {G M : Type*} [AddCommGroup G] [Module (ZMod q) G]
-
-/-- Standard Schnorr verification predicate `sig.s • g = sig.R + H_sig pk sig.R m • pk`. -/
-@[expose] def verify (g : G) (H_sig : G → G → M → ZMod q) (pk : G) (m : M)
-    (sig : SchnorrSig G q) : Prop :=
-  sig.s • g = sig.R + H_sig pk sig.R m • pk
-
-/-- Computable Boolean Schnorr verifier matching `verify`. -/
-@[expose] def verifyBool [DecidableEq G] (g : G) (H_sig : G → G → M → ZMod q) (pk : G)
-    (m : M) (sig : SchnorrSig G q) : Bool :=
-  decide (sig.s • g = sig.R + H_sig pk sig.R m • pk)
-
-/-- `verifyBool` returns `true` if and only if `verify` holds. -/
-theorem verifyBool_eq_true_iff [DecidableEq G] (g : G) (H_sig : G → G → M → ZMod q) (pk : G)
-    (m : M) (sig : SchnorrSig G q) :
-    verifyBool g H_sig pk m sig = true ↔ verify g H_sig pk m sig :=
-  decide_eq_true_iff
 
 /-! ### Naive additive multi-signature and rogue-key attack -/
 
@@ -179,20 +160,14 @@ to force `naiveAggPk` to equal `x_rogue • g`. -/
     (x_rogue : ZMod q) : Fin n → G :=
   Function.update pks rog (x_rogue • g - ∑ j ∈ Finset.univ.erase rog, pks j)
 
-/-- Forged standard Schnorr signature built purely from the rogue secret `x_rogue`. -/
-@[expose] def naiveRogueSig (g : G) (H_sig : G → G → M → ZMod q) (x_rogue r : ZMod q)
-    (m : M) : SchnorrSig G q where
-  R := r • g
-  s := r + H_sig (x_rogue • g) (r • g) m * x_rogue
-
 /-- **Naive rogue-key attack:** replacing a single key `rog` with `naiveRoguePks` sets
 `naiveAggPk` to `x_rogue • g` and lets the adversary produce a valid Schnorr signature on every
 message `m` without knowing any honest secret key. -/
 theorem naiveRogueKey_forge {n : ℕ} (g : G) (H_sig : G → G → M → ZMod q) (pks : Fin n → G)
     (rog : Fin n) (x_rogue r : ZMod q) (m : M) :
     naiveAggPk (naiveRoguePks g pks rog x_rogue) = x_rogue • g ∧
-    verify g H_sig (naiveAggPk (naiveRoguePks g pks rog x_rogue)) m
-      (naiveRogueSig g H_sig x_rogue r m) := by
+    AdaptorSig.verify g H_sig (naiveAggPk (naiveRoguePks g pks rog x_rogue)) m
+      (AdaptorSig.schnorrSign g H_sig x_rogue m r) := by
   have hagg : naiveAggPk (naiveRoguePks g pks rog x_rogue) = x_rogue • g := by
     rw [naiveAggPk, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ rog)]
     have hrest :
@@ -202,7 +177,8 @@ theorem naiveRogueKey_forge {n : ℕ} (g : G) (H_sig : G → G → M → ZMod q)
       exact Function.update_of_ne (Finset.mem_erase.mp hj).left _ _
     rw [hrest, naiveRoguePks, Function.update_self, sub_add_cancel]
   refine ⟨hagg, ?_⟩
-  rw [hagg, verify, naiveRogueSig, add_smul, mul_smul]
+  rw [hagg]
+  exact AdaptorSig.verify_schnorrSign g H_sig x_rogue m r
 
 /-! ### MuSig1 key aggregation, optimization, and signing -/
 
@@ -238,29 +214,6 @@ theorem aggPk_comp_equiv {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q) (pks
   refine Fintype.sum_equiv π _ _ fun i => ?_
   rw [hinv (pks (π i))]
 
-/-- Single-signer (`n = 1`) specialization of `aggPk`. -/
-theorem aggPk_finOne (H_agg : (Fin 1 → G) → G → ZMod q) (pks : Fin 1 → G) :
-    aggPk H_agg pks = H_agg pks (pks 0) • pks 0 := by
-  simp [aggPk, keyAggCoeff]
-
-/-- Optimized MuSig2 aggregate public key assigning coefficient `1` to the designated second
-distinct key. -/
-@[expose] def aggPkOpt [DecidableEq G] {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
-    (pks : Fin n → G) : G :=
-  aggPk (aggCoeffOpt H_agg) pks
-
-/-- Optimized MuSig2 aggregate secret key matching `aggPkOpt`. -/
-@[expose] def aggSkOpt [DecidableEq G] {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
-    (pks : Fin n → G) (sks : Fin n → ZMod q) : ZMod q :=
-  aggSk (aggCoeffOpt H_agg) pks sks
-
-/-- `aggSkOpt` lifts to `aggPkOpt` whenever `pks i = sks i • g` for all `i`. -/
-theorem aggSkOpt_smul_eq_aggPkOpt [DecidableEq G] {n : ℕ} (g : G)
-    (H_agg : (Fin n → G) → G → ZMod q) (pks : Fin n → G) (sks : Fin n → ZMod q)
-    (hsk : ∀ i, pks i = sks i • g) :
-    aggSkOpt H_agg pks sks • g = aggPkOpt H_agg pks :=
-  aggSk_smul_eq_aggPk g (aggCoeffOpt H_agg) pks sks hsk
-
 /-- MuSig1 partial signature `s_i = r_i + H_sig pk_agg R m * (a_i * sk_i)` for signer `i`. -/
 @[expose] def musig1PartialSig {n : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
     (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R : G) (m : M) (i : Fin n)
@@ -268,7 +221,8 @@ theorem aggSkOpt_smul_eq_aggPkOpt [DecidableEq G] {n : ℕ} (g : G)
   r_i + H_sig (aggPk H_agg pks) R m * (keyAggCoeff H_agg pks i * sk_i)
 
 /-- Aggregate MuSig1 commitment `R` and partial signatures `s : Fin n → ZMod q`. -/
-@[expose] def musig1Aggregate {n : ℕ} (R : G) (s : Fin n → ZMod q) : SchnorrSig G q where
+@[expose] def musig1Aggregate {n : ℕ} (R : G) (s : Fin n → ZMod q) :
+    AdaptorSig.SchnorrSig G q where
   R := R
   s := ∑ i : Fin n, s i
 
@@ -277,9 +231,9 @@ standard single-key Schnorr signature under `aggPk H_agg pks`. -/
 theorem verify_musig1Aggregate {n : ℕ} (g : G) (H_agg : (Fin n → G) → G → ZMod q)
     (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (sks r : Fin n → ZMod q) (R : G) (m : M)
     (hsk : ∀ i, pks i = sks i • g) (hR : R = ∑ i : Fin n, r i • g) :
-    verify g H_sig (aggPk H_agg pks) m
+    AdaptorSig.verify g H_sig (aggPk H_agg pks) m
       (musig1Aggregate R (fun i => musig1PartialSig H_agg H_sig pks R m i (r i) (sks i))) := by
-  rw [verify, musig1Aggregate]
+  rw [AdaptorSig.verify, musig1Aggregate]
   dsimp only [musig1PartialSig]
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_smul, Finset.sum_smul, ← hR, mul_smul,
     ← aggSk, aggSk_smul_eq_aggPk g H_agg pks sks hsk]
@@ -340,32 +294,22 @@ nonces `r_i : Fin ν → ZMod q` and public nonces `R_pub`. -/
           (musig2EffAggNonce (musig2AggNonce R_pub) (musig2Binding H_agg H_non pks R_pub m)) m •
         (keyAggCoeff H_agg pks i • pks i)
 
-/-- Computable Boolean MuSig2 partial-signature verifier matching `musig2VerifyPartial`. -/
-@[expose] def musig2VerifyPartialBool [DecidableEq G] {n ν : ℕ} (g : G)
-    (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
-    (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M)
-    (i : Fin n) (s_i : ZMod q) : Bool :=
-  decide
-    (s_i • g =
-      musig2EffAggNonce (fun j => R_pub i j) (musig2Binding H_agg H_non pks R_pub m) +
-        H_sig (aggPk H_agg pks)
-            (musig2EffAggNonce (musig2AggNonce R_pub)
-              (musig2Binding H_agg H_non pks R_pub m)) m •
-          (keyAggCoeff H_agg pks i • pks i))
-
-/-- `musig2VerifyPartialBool` returns `true` if and only if `musig2VerifyPartial` holds. -/
-theorem musig2VerifyPartialBool_eq_true_iff [DecidableEq G] {n ν : ℕ} (g : G)
+/-- Computable `Decidable` instance for `musig2VerifyPartial`. -/
+instance instDecidableMusig2VerifyPartial [DecidableEq G] {n ν : ℕ} (g : G)
     (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M)
     (i : Fin n) (s_i : ZMod q) :
-    musig2VerifyPartialBool g H_agg H_non H_sig pks R_pub m i s_i = true ↔
-      musig2VerifyPartial g H_agg H_non H_sig pks R_pub m i s_i :=
-  decide_eq_true_iff
+    Decidable (musig2VerifyPartial g H_agg H_non H_sig pks R_pub m i s_i) :=
+  inferInstanceAs (Decidable (s_i • g =
+    musig2EffAggNonce (fun j => R_pub i j) (musig2Binding H_agg H_non pks R_pub m) +
+      H_sig (aggPk H_agg pks)
+          (musig2EffAggNonce (musig2AggNonce R_pub) (musig2Binding H_agg H_non pks R_pub m)) m •
+        (keyAggCoeff H_agg pks i • pks i)))
 
-/-- Aggregate MuSig2 public nonces and partial signatures into a single `SchnorrSig`. -/
+/-- Aggregate MuSig2 public nonces and partial signatures into a single `AdaptorSig.SchnorrSig`. -/
 @[expose] def musig2Aggregate {n ν : ℕ} (H_agg : (Fin n → G) → G → ZMod q)
     (H_non : G → (Fin ν → G) → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G)
-    (m : M) (s : Fin n → ZMod q) : SchnorrSig G q where
+    (m : M) (s : Fin n → ZMod q) : AdaptorSig.SchnorrSig G q where
   R := musig2EffAggNonce (musig2AggNonce R_pub) (musig2Binding H_agg H_non pks R_pub m)
   s := ∑ i : Fin n, s i
 
@@ -390,35 +334,18 @@ theorem verify_musig2Aggregate {n ν : ℕ} (g : G) (H_agg : (Fin n → G) → G
     (H_non : G → (Fin ν → G) → M → ZMod q) (H_sig : G → G → M → ZMod q)
     (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M) (s : Fin n → ZMod q)
     (hs : ∀ i, musig2VerifyPartial g H_agg H_non H_sig pks R_pub m i (s i)) :
-    verify g H_sig (aggPk H_agg pks) m (musig2Aggregate H_agg H_non pks R_pub m s) := by
-  rw [verify, musig2Aggregate]
+    AdaptorSig.verify g H_sig (aggPk H_agg pks) m
+      (musig2Aggregate H_agg H_non pks R_pub m s) := by
+  rw [AdaptorSig.verify, musig2Aggregate]
   dsimp only [musig2VerifyPartial] at hs
   rw [Finset.sum_smul]
-  calc ∑ i : Fin n, s i • g
-      = ∑ i : Fin n,
-          (musig2EffAggNonce (fun j => R_pub i j) (musig2Binding H_agg H_non pks R_pub m) +
-            H_sig (aggPk H_agg pks)
-                (musig2EffAggNonce (musig2AggNonce R_pub)
-                  (musig2Binding H_agg H_non pks R_pub m)) m •
-              (keyAggCoeff H_agg pks i • pks i)) :=
-          Finset.sum_congr rfl fun i _ => hs i
-    _ = (∑ i : Fin n,
-            musig2EffAggNonce (fun j => R_pub i j) (musig2Binding H_agg H_non pks R_pub m)) +
-          ∑ i : Fin n,
-            H_sig (aggPk H_agg pks)
-                (musig2EffAggNonce (musig2AggNonce R_pub)
-                  (musig2Binding H_agg H_non pks R_pub m)) m •
-              (keyAggCoeff H_agg pks i • pks i) := Finset.sum_add_distrib
-    _ = musig2EffAggNonce (musig2AggNonce R_pub) (musig2Binding H_agg H_non pks R_pub m) +
-          H_sig (aggPk H_agg pks)
-              (musig2EffAggNonce (musig2AggNonce R_pub)
-                (musig2Binding H_agg H_non pks R_pub m)) m • aggPk H_agg pks := by
-        congr 1
-        · simp only [musig2EffAggNonce, musig2AggNonce]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Finset.smul_sum]
-        · rw [← Finset.smul_sum, ← aggPk]
+  simp only [hs, Finset.sum_add_distrib, ← Finset.smul_sum]
+  rw [← aggPk]
+  congr 1
+  simp only [musig2EffAggNonce, musig2AggNonce]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [Finset.smul_sum]
 
 /-- **Honest MuSig2 completeness:** honest partial signatures verify under the standard single-key
 Schnorr verifier. -/
@@ -427,7 +354,7 @@ theorem verify_musig2Aggregate_honest {n ν : ℕ} (g : G) (H_agg : (Fin n → G
     (pks : Fin n → G) (sks : Fin n → ZMod q) (R_pub : Fin n → Fin ν → G)
     (r : Fin n → Fin ν → ZMod q) (m : M)
     (hsk : ∀ i, pks i = sks i • g) (hR : ∀ i j, R_pub i j = r i j • g) :
-    verify g H_sig (aggPk H_agg pks) m
+    AdaptorSig.verify g H_sig (aggPk H_agg pks) m
       (musig2Aggregate H_agg H_non pks R_pub m
         (fun i => musig2PartialSig H_agg H_non H_sig pks R_pub m i (r i) (sks i))) :=
   verify_musig2Aggregate g H_agg H_non H_sig pks R_pub m _ fun i =>
@@ -460,7 +387,7 @@ theorem musig2_finOne_eq_musig1 {n : ℕ} (H_agg : (Fin n → G) → G → ZMod 
     simp only [musig2PartialSig, musig1PartialSig, Fin.sum_univ_one, Fin.val_zero, pow_zero,
       one_mul, heff]
   refine ⟨heff, hpart, ?_⟩
-  apply SchnorrSig.ext
+  apply AdaptorSig.SchnorrSig.ext
   · exact heff
   · dsimp only [musig2Aggregate, musig1Aggregate]
     exact Finset.sum_congr rfl fun i _ => hpart i
@@ -531,12 +458,8 @@ theorem map_musig2AggNonce_uniform {q n ν : ℕ} [Fact q.Prime] {G : Type*} [Ad
         musig2AggNonce (Function.update R_pub h (Function.update (R_pub h) j (r0 • g))) j) =
       PMF.uniformOfFintype G := by
   let rest : G := ∑ i ∈ Finset.univ.erase h, R_pub i j
-  have hinj : Function.Injective (fun r0 : ZMod q => r0 • g + rest) := by
-    intro r₁ r₂ heq
-    have hsmul : (r₁ - r₂) • g = 0 := by
-      rw [sub_smul]
-      exact sub_eq_zero.mpr (add_right_cancel heq)
-    exact sub_eq_zero.mp ((smul_eq_zero.mp hsmul).resolve_right hg)
+  have hinj : Function.Injective (fun r0 : ZMod q => r0 • g + rest) :=
+    (add_left_injective rest).comp (smul_left_injective (ZMod q) hg)
   have hbij : Function.Bijective (fun r0 : ZMod q => r0 • g + rest) :=
     (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, by rw [ZMod.card, hq]⟩
   have hfn :
@@ -544,14 +467,11 @@ theorem map_musig2AggNonce_uniform {q n ν : ℕ} [Fact q.Prime] {G : Type*} [Ad
           musig2AggNonce (Function.update R_pub h (Function.update (R_pub h) j (r0 • g))) j) =
         Equiv.ofBijective (fun r0 : ZMod q => r0 • g + rest) hbij := by
     funext r0
-    rw [musig2AggNonce, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ h)]
-    have hother :
-        ∑ i ∈ Finset.univ.erase h,
-            Function.update R_pub h (Function.update (R_pub h) j (r0 • g)) i j = rest := by
-      refine Finset.sum_congr rfl fun i hi => ?_
-      rw [Function.update_of_ne (Finset.mem_erase.mp hi).left]
-    rw [hother, Function.update_self, Function.update_self]
-    rfl
+    rw [musig2AggNonce, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ h),
+      Function.update_self, Function.update_self]
+    congr 1
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rw [Function.update_of_ne (Finset.mem_erase.mp hi).left]
   rw [hfn, PMF.uniformOfFintype_map_equiv]
 
 end Uniformity
