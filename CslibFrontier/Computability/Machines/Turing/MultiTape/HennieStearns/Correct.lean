@@ -18,9 +18,9 @@ import Mathlib.Tactic.Linarith
 /-!
 # The Hennie–Stearns theorem
 
-A `k`-work-tape machine running in time `t` is simulated by the two-work-tape machine
-`hennieStearns tm` in time `O(t log t)`: `hennieStearns_spec`, with the bound
-`(80 k + 2) (t + 1) (log₂ (t + 1) + 1)`.
+The two-work-tape machine `hennieStearns tm` simulates the first `t` transitions of a
+`k`-work-tape source within `(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps. The theorem
+`hennieStearns_prefix` applies to finite prefixes of both halting and infinite runs.
 
 The machine represents each step of `tm` (`rep_step`) in time `1 + ∑ 80 · 2 ^ j` over the levels
 `j` of the moves of the moving tracks. Along the run, the moves of each track have the levels of
@@ -34,11 +34,10 @@ fits in the interval of cells the source head has already visited.
 
 ## Main results
 
-* `Turing.MultiTapeTM.hennieStearns_prefix`: the same observation time certifies the clock,
-  the output, the halt status and the linear visited-space bound.
-
-* `Turing.MultiTapeTM.hennieStearns_spec`: the simulation in time `O(t log t)`
-  ([HennieStearns1966], Theorem 1, p. 541).
+* `Turing.MultiTapeTM.hennieStearns_prefix` proves the time simulation of
+  [HennieStearns1966], Theorem 1, p. 541. The same observation also bounds visited space
+  and recovers the output and halt status.
+* `Turing.MultiTapeTM.hennieStearns_spec` specializes the clock and output to halting runs.
 
 ## References
 
@@ -154,11 +153,15 @@ private theorem clock_le {m n T : ℕ} (hm : m ≤ n)
 
 end HennieStearns
 
-/-- At every source prefix through the first halt, the two-tape Hennie–Stearns machine realizes
-the source output and halt status on its ordinary mapped input. The same native prefix meets the
-amortized time bound and visits at most `320 s + 10` work cells, where `s` counts the cells
-visited by the source through this prefix. The lower bound on physical time also witnesses
-progress along an infinite source run. -/
+/-- **Hennie–Stearns prefix simulation** ([HennieStearns1966], Theorem 1, p. 541). Each prefix
+of `n` source transitions through the first halt takes at most
+`(80 k + 2) (n + 1) (log₂ (n + 1) + 1)` simulator steps. The paper gives `a n log₂ n` for
+`n > 1`. Here one alphabet serves all tapes, so input and output use `Sum.inl`; the paper
+enlarges the storage alphabet and sets I/O aside (Sections 2–3, pp. 534–535).
+
+For this implementation the same time witnesses exact output and halt status and at most
+`320 s + 10` visited work cells, where `s` is the source's total visited work space. Observation
+times reach arbitrarily far along an infinite source run. -/
 theorem hennieStearns_prefix {n : ℕ}
     (live : ∀ m < n, (tm.runFrom (tm.initCfg x) m).state ≠ none) :
     let start := (hennieStearns tm).initCfg (x.map Sum.inl)
@@ -193,17 +196,9 @@ theorem hennieStearns_prefix {n : ℕ}
       simp [hcfg]
     · exact ((hennieStearns tm).space_le_of_visited_subset_Icc _ _ hc.confined).trans (by omega)
 
-/-- **The Hennie–Stearns theorem** ([HennieStearns1966], Theorem 1, p. 541). If the `k`-work-tape
-machine `tm` halts on `x` within `t` steps, then the two-work-tape machine `hennieStearns tm`
-halts on `x` with the same output within `(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps.
-
-The source bounds the simulation of `n` steps by `a n log₂ n` for `n > 1`, with `a` independent of
-`n`; the explicit bound here, whose constant depends only on `k`, also covers `t ≤ 1`. The
-statement here is for a run that halts, and adds that the outputs agree. **Deviation:** the
-simulator works over the enlarged alphabet `Symbol ⊕ ACell ⊕ BCell` on all its tapes, so its input
-is `x.map Sum.inl` and its output is `tm`'s mapped by `Sum.inl`, where the source enlarges only the
-storage tape's alphabet and leaves input and output aside (Sections 2–3, pp. 534–535; see
-`Turing.MultiTapeTM.hennieStearns`). -/
+/-- Halting-run corollary of `hennieStearns_prefix`. If the source halts on `x` within `t` steps,
+the two-work-tape simulator halts on `x.map Sum.inl` with the mapped source output within
+`(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps. -/
 theorem hennieStearns_spec {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg x) t).Halted) :
     ∃ T ≤ (80 * k + 2) * (t + 1) * (Nat.log 2 (t + 1) + 1),
       ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T).Halted ∧
