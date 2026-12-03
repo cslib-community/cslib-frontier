@@ -27,22 +27,17 @@ for `mcspSquare` formalized here are original to this development.
 
 ## Main definitions
 
-* `Cslib.MCSP.SuperTwoN.IsForestMask`: forest mask certificate covering `ORRoot` and `ANDRoot`.
 * `Cslib.MCSP.SuperTwoN.rankOneQuad`: canonical rank-1 quadratic Boolean probe over `BitString m`.
-* `Cslib.MCSP.SuperTwoN.groundedOrRoots`, `Cslib.MCSP.SuperTwoN.groundedAndRoots`:
-  forest roots with nonempty direct input sets.
 
 ## Main results
 
 * `Cslib.MCSP.SuperTwoN.card_masked_le`: general sparsity-vs-mask counting bound.
-* `Cslib.MCSP.SuperTwoN.IsForestMask.trace_eq`: trace invariance under a forest mask.
 * `Cslib.MCSP.SuperTwoN.complexity_rankOneQuad_le`,
   `Cslib.MCSP.SuperTwoN.mcspSquare_accepts_rankOneQuad`: synthesis upper bound (`≤ 12m + 8`)
   and `mcspSquare m` acceptance (`13 ≤ m`) for rank-1 quadratic probes.
 * `Cslib.MCSP.SuperTwoN.quad_reindexed_forest_size_ports`,
   `Cslib.MCSP.SuperTwoN.mcspSquare_quad_super_twoN_ports`,
-  `Cslib.MCSP.SuperTwoN.mcspSquare_32_super_twoN`,
-  `Cslib.MCSP.SuperTwoN.mcspSquare_32_quad_forest`:
+  and `Cslib.MCSP.SuperTwoN.mcspSquare_32_super_twoN`:
   unconditional `(2 + 1 / 105)N - O(m^2 log m)` lower bound for `mcspSquare` and concrete arity-32
   lower bound `8,630,785,718 ≤ complexity (mcspSquare 32)`.
 -/
@@ -100,26 +95,9 @@ private def affine {m : ℕ} (a : BitString m) (b0 : Bool) (z : BitString m) : B
 private theorem bool_xor_left_comm (x y z : Bool) : (x ^^ (y ^^ z)) = (y ^^ (x ^^ z)) := by
   cases x <;> cases y <;> cases z <;> rfl
 
-private theorem bool_xor_assoc (x y z : Bool) : ((x ^^ y) ^^ z) = (x ^^ (y ^^ z)) := by
-  cases x <;> cases y <;> cases z <;> rfl
-
-private theorem bool_xor_cancel_right {x y z : Bool} (h : (x ^^ z) = (y ^^ z)) : x = y := by
-  revert h; cases x <;> cases y <;> cases z <;> decide
-
-private theorem bool_xor_cancel_left {x y z : Bool} (h : (z ^^ x) = (z ^^ y)) : x = y := by
-  revert h; cases x <;> cases y <;> cases z <;> decide
-
-private theorem bool_xor_eq_iff {x y z : Bool} : (x ^^ y) = z ↔ x = (z ^^ y) := by
-  cases x <;> cases y <;> cases z <;> decide
-
 private theorem affine_succ {m : ℕ} (a : BitString (m + 1)) (b0 : Bool) (z : BitString (m + 1)) :
     affine a b0 z = ((a 0 && z 0) ^^ affine (Fin.tail a) b0 (Fin.tail z)) :=
   bool_xor_left_comm b0 (a 0 && z 0) (dot (Fin.tail a) (Fin.tail z))
-
-private theorem affine_cons {m : ℕ} (a : BitString (m + 1)) (b0 : Bool)
-    (bit : Bool) (z' : BitString m) :
-    affine a b0 (Fin.cons bit z') = affine (Fin.tail a) (b0 ^^ (a 0 && bit)) z' :=
-  (bool_xor_assoc b0 (a 0 && bit) (dot (Fin.tail a) z')).symm
 
 private theorem synthesis_affine_comp {n : ℕ} {s : Set (BooleanFunction n)} :
     ∀ {m : ℕ} (a : BitString m) (b0 : Bool) (vars : Fin m → BooleanFunction n),
@@ -165,13 +143,6 @@ private theorem complexity_affine_le {m : ℕ} (a : BitString m) (b0 : Bool) :
     (fun i => ⟨i, rfl⟩)
   exact h.complexity_le
 
-open scoped Classical in
-/-- For `m ≥ 5`, every affine truth table is accepted by `mcspSquare m` (since `4m + 1 ≤ m^2`). -/
-private theorem mcspSquare_accepts_affine (m : ℕ) (hm : 5 ≤ m) (a : BitString m) (b0 : Bool) :
-    mcspSquare m (MCSP.truthTable m (affine a b0)) = true := by
-  rw [mcspSquare_eq_true_iff, Equiv.symm_apply_apply]
-  exact (complexity_affine_le a b0).trans (by nlinarith)
-
 /-! ### Affine orthogonality / vanishing bound -/
 
 open scoped Classical in
@@ -182,14 +153,14 @@ private noncomputable def constAffines {m : ℕ} (U : Finset (BitString m)) (tar
 
 /-- Each forest root has either an absorbing witness or all of its direct
 input leaves fixed to the reference table. -/
-@[expose] def IsForestMask {n g : ℕ} (p : Program signature n g) (root : Wire n g)
+private def IsForestMask {n g : ℕ} (p : Program signature n g) (root : Wire n g)
     (x : BitString n) (P : Finset (Fin n)) : Prop :=
   (∀ r ∈ ORRoot p root,
     (∃ i ∈ orInputs p root r, i ∈ P ∧ x i = true) ∨ orInputs p root r ⊆ P) ∧
   (∀ r ∈ ANDRoot p root,
     (∃ i ∈ andInputs p root r, i ∈ P ∧ x i = false) ∨ andInputs p root r ⊆ P)
 
-theorem IsForestMask.trace_eq {n g : ℕ} {p : Program signature n g} {root : Wire n g}
+private theorem IsForestMask.trace_eq {n g : ℕ} {p : Program signature n g} {root : Wire n g}
     {x y z : BitString n} {P : Finset (Fin n)} (h : IsForestMask p root x P)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     (hy : ∀ i ∈ P, y i = x i) (hz : ∀ i ∈ P, z i = x i)
@@ -197,15 +168,14 @@ theorem IsForestMask.trace_eq {n g : ℕ} {p : Program signature n g} {root : Wi
       (∀ a i, (p.lines k).wires a = .input i → z i = y i) ∨
       p.trace interpretation z (.gate k) = p.trace interpretation y (.gate k)) :
     p.trace interpretation z root = p.trace interpretation y root := by
-  apply stopReaders_perturbation_invariant h0 h1 y z hStop
-  · intro r hr
-    rcases h.1 r hr with ⟨i, hi, hiP, hxi⟩ | hsub
+  have hFixed {I : Finset (Fin n)} {b : Bool}
+      (hMask : (∃ i ∈ I, i ∈ P ∧ x i = b) ∨ I ⊆ P) :
+      (∃ i ∈ I, y i = b ∧ z i = b) ∨ (∀ i ∈ I, z i = y i) := by
+    rcases hMask with ⟨i, hi, hiP, hxi⟩ | hsub
     · exact Or.inl ⟨i, hi, (hy i hiP).trans hxi, (hz i hiP).trans hxi⟩
     · exact Or.inr fun i hi => (hz i (hsub hi)).trans (hy i (hsub hi)).symm
-  · intro r hr
-    rcases h.2 r hr with ⟨i, hi, hiP, hxi⟩ | hsub
-    · exact Or.inl ⟨i, hi, (hy i hiP).trans hxi, (hz i hiP).trans hxi⟩
-    · exact Or.inr fun i hi => (hz i (hsub hi)).trans (hy i (hsub hi)).symm
+  exact stopReaders_perturbation_invariant h0 h1 y z hStop
+    (fun r hr => hFixed (h.1 r hr)) (fun r hr => hFixed (h.2 r hr))
 
 
 /-- Coordinatewise XOR on `BitString m`. -/
@@ -248,11 +218,6 @@ private theorem bitXor_right_inj {m : ℕ} (x : BitString m) : Function.Injectiv
   intro y1 y2 h
   have := congrArg (bitXor x) h
   simpa only [bitXor_cancel_self_left] using this
-
-private theorem bitXor_eq_iff {m : ℕ} (x y z : BitString m) : bitXor x y = z ↔ x = bitXor z y := by
-  constructor
-  · rintro rfl; exact (bitXor_cancel_self_right x y).symm
-  · rintro rfl; exact bitXor_cancel_self_right z y
 
 private theorem dot_zero_left : ∀ {m : ℕ} (z : BitString m), dot (zeroVec m) z = false
   | 0, _ => rfl
@@ -1409,54 +1374,41 @@ private theorem card_quad_const_mul_le {m : ℕ} (U : Finset (BitString m)) (tar
 
 open scoped Classical in
 /-- Clean disjunction roots with at least one raw leaf. -/
-@[expose] noncomputable def groundedOrRoots {n g : ℕ} (p : Program signature n g)
+private noncomputable def groundedOrRoots {n g : ℕ} (p : Program signature n g)
     (root : Wire n g) :=
   (ORRoot p root).filter fun r => (orInputs p root r).Nonempty
 
 open scoped Classical in
 /-- Clean conjunction roots with at least one raw leaf. -/
-@[expose] noncomputable def groundedAndRoots {n g : ℕ} (p : Program signature n g)
+private noncomputable def groundedAndRoots {n g : ℕ} (p : Program signature n g)
     (root : Wire n g) :=
   (ANDRoot p root).filter fun r => (andInputs p root r).Nonempty
 
 open scoped Classical in
 /-- A quadratic probe mask pays only for forest roots with raw leaves. -/
-theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunction n}
+private theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunction n}
     (e : Fin n ↪ BitString m)
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
+    (c : Circuit signature n 1)
     (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
       f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
     ∃ (x : BitString n) (P : Finset (Fin n)),
       4 * P.card ≤ 5 * ((groundedOrRoots c.program (c.outputs 0)).card +
         (groundedAndRoots c.program (c.outputs 0)).card) ∧
       IsForestMask c.program (c.outputs 0) x P ∧ f x = true := by
-  have hQuad' (a : BitString m) (b0 : Bool) (qc qd : BitString m) :
-      f (fun i => quad a b0 qc qd (e i)) = true := by
-    simpa only [quad_eq_rankOneQuad] using hQuad a b0 qc qd
-  have hfCorner (b : Bool) : f (fun _ => b) = true := by
-    have hEq : (fun i : Fin n => quad (zeroVec m) b (zeroVec m) (zeroVec m) (e i)) =
-        fun _ => b := by
-      funext i
-      simp only [quad, affine, dot_zero_left, Bool.and_false, Bool.xor_false]
-    simpa only [hEq] using hQuad' (zeroVec m) b (zeroVec m) (zeroVec m)
   let p := c.program
   let root := c.outputs 0
-  have h0 : cornerValue p false root = true := (congrFun (hc _) 0).trans (hfCorner false)
-  have h1 : cornerValue p true root = true := (congrFun (hc _) 0).trans (hfCorner true)
   let T_OR := groundedOrRoots p root
   let T_AND := groundedAndRoots p root
   let I_OR (r : Fin c.size) : Finset (Fin n) := orInputs p root r
   let I_AND (r' : Fin c.size) : Finset (Fin n) := andInputs p root r'
-  let U_OR (r : Fin c.size) : Finset (BitString m) := (I_OR r).image e
-  let U_AND (r' : Fin c.size) : Finset (BitString m) := (I_AND r').image e
-  have hCardUOR (r : Fin c.size) : (U_OR r).card = (I_OR r).card :=
-    Finset.card_image_of_injective _ e.injective
-  have hCardUAND (r' : Fin c.size) : (U_AND r').card = (I_AND r').card :=
-    Finset.card_image_of_injective _ e.injective
-  let failOR (q : (BitString m × Bool) × (BitString m × BitString m)) : ℕ :=
-    ∑ r ∈ T_OR, if q ∈ constQuad (U_OR r) false then (I_OR r).card - 1 else 0
-  let failAND (q : (BitString m × Bool) × (BitString m × BitString m)) : ℕ :=
-    ∑ r ∈ T_AND, if q ∈ constQuad (U_AND r) true then (I_AND r).card - 1 else 0
+  let failureCost (I : Finset (Fin n)) (target : Bool)
+      (q : (BitString m × Bool) × (BitString m × BitString m)) : ℕ :=
+    if q ∈ constQuad (I.image e) target then I.card - 1 else 0
+  let fail (T : Finset (Fin c.size)) (I : Fin c.size → Finset (Fin n)) (target : Bool)
+      (q : (BitString m × Bool) × (BitString m × BitString m)) : ℕ :=
+    ∑ r ∈ T, failureCost (I r) target q
+  let failOR := fail T_OR I_OR false
+  let failAND := fail T_AND I_AND true
   have hQuadSum (U : Finset (BitString m)) (target : Bool) :
       (∑ q : (BitString m × Bool) × (BitString m × BitString m),
         4 * (if q ∈ constQuad U target then U.card - 1 else 0)) ≤ 2 ^ (3 * m + 1) := by
@@ -1466,28 +1418,17 @@ theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunct
       4 * ((constQuad U target).card * (U.card - 1))
           = 4 * (U.card - 1) * (constQuad U target).card := by ring
       _ ≤ 2 ^ (3 * m + 1) := card_quad_const_mul_le U target
-  have hSumOR :
-      (∑ q : (BitString m × Bool) × (BitString m × BitString m), 4 * failOR q) ≤
-        T_OR.card * 2 ^ (3 * m + 1) := by
-    dsimp only [failOR]
+  have hSum (T : Finset (Fin c.size)) (I : Fin c.size → Finset (Fin n)) (target : Bool) :
+      (∑ q, 4 * fail T I target q) ≤ T.card * 2 ^ (3 * m + 1) := by
+    dsimp only [fail]
     simp only [Finset.mul_sum]
     rw [Finset.sum_comm]
     calc
-      _ ≤ ∑ r ∈ T_OR, 2 ^ (3 * m + 1) := by
+      _ ≤ ∑ r ∈ T, 2 ^ (3 * m + 1) := by
         refine Finset.sum_le_sum fun r _ => ?_
-        simpa only [hCardUOR] using hQuadSum (U_OR r) false
-      _ = T_OR.card * 2 ^ (3 * m + 1) := by rw [Finset.sum_const, smul_eq_mul]
-  have hSumAND :
-      (∑ q : (BitString m × Bool) × (BitString m × BitString m), 4 * failAND q) ≤
-        T_AND.card * 2 ^ (3 * m + 1) := by
-    dsimp only [failAND]
-    simp only [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    calc
-      _ ≤ ∑ r' ∈ T_AND, 2 ^ (3 * m + 1) := by
-        refine Finset.sum_le_sum fun r' _ => ?_
-        simpa only [hCardUAND] using hQuadSum (U_AND r') true
-      _ = T_AND.card * 2 ^ (3 * m + 1) := by rw [Finset.sum_const, smul_eq_mul]
+        have hCard := Finset.card_image_of_injective (I r) e.injective
+        simpa only [failureCost, hCard] using hQuadSum ((I r).image e) target
+      _ = T.card * 2 ^ (3 * m + 1) := by rw [Finset.sum_const, smul_eq_mul]
   have hUnivCard :
       (Finset.univ : Finset ((BitString m × Bool) × (BitString m × BitString m))).card =
         2 ^ (3 * m + 1) := by
@@ -1513,7 +1454,7 @@ theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunct
       simp only [Nat.mul_add, Finset.sum_add_distrib]] at hLower
     have hUpper : (∑ q, 4 * failOR q) + (∑ q, 4 * failAND q) ≤
         (T_OR.card + T_AND.card) * 2 ^ (3 * m + 1) := by
-      have := add_le_add hSumOR hSumAND
+      have := add_le_add (hSum T_OR I_OR false) (hSum T_AND I_AND true)
       simpa only [← Nat.add_mul] using this
     have hGap := hLower.trans hUpper
     rw [Nat.mul_comm (2 ^ (3 * m + 1))] at hGap
@@ -1522,131 +1463,74 @@ theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunct
     omega
   obtain ⟨q, hqLe⟩ := hExQ
   let x : BitString n := fun i => quad q.1.1 q.1.2 q.2.1 q.2.2 (e i)
-  let maskOR (r : Fin c.size) : Finset (Fin n) :=
-    if h : ∃ w ∈ I_OR r, x w = true then {Classical.choose h} else I_OR r
-  let maskAND (r' : Fin c.size) : Finset (Fin n) :=
-    if h : ∃ u ∈ I_AND r', x u = false then {Classical.choose h} else I_AND r'
-  have hMaskORCard (r : Fin c.size) :
-      (maskOR r).card ≤ 1 + (if q ∈ constQuad (U_OR r) false then (I_OR r).card - 1 else 0) := by
-    by_cases h1 : ∃ w ∈ I_OR r, x w = true <;>
-      by_cases h2 : q ∈ constQuad (U_OR r) false
-    · simp [maskOR, h1, h2]
-    · simp [maskOR, h1, h2]
-    · simp [maskOR, h1, h2]; omega
-    · exfalso
-      apply h2
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun z hz => ?_⟩
-      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
-      by_contra hNeF
-      have hXT : x i = true := Bool.eq_true_of_not_eq_false hNeF
-      exact h1 ⟨i, hi, hXT⟩
-  have hMaskANDCard (r' : Fin c.size) :
-      (maskAND r').card ≤
-        1 + (if q ∈ constQuad (U_AND r') true then (I_AND r').card - 1 else 0) := by
-    by_cases h1 : ∃ u ∈ I_AND r', x u = false <;>
-      by_cases h2 : q ∈ constQuad (U_AND r') true
-    · simp [maskAND, h1, h2]
-    · simp [maskAND, h1, h2]
-    · simp [maskAND, h1, h2]; omega
-    · exfalso
-      apply h2
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun z hz => ?_⟩
-      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
-      by_contra hNeT
-      have hXF : x i = false := Bool.eq_false_iff.mpr hNeT
-      exact h1 ⟨i, hi, hXF⟩
-  let Mask : Finset (Fin n) := T_OR.biUnion maskOR ∪ T_AND.biUnion maskAND
-  have hMaskCard : Mask.card ≤ T_OR.card + failOR q + T_AND.card + failAND q := by
-    have hU := Finset.card_union_le (T_OR.biUnion maskOR) (T_AND.biUnion maskAND)
-    have hB1 : (T_OR.biUnion maskOR).card ≤ T_OR.card + failOR q := by
-      calc
-        (T_OR.biUnion maskOR).card ≤ ∑ r ∈ T_OR, (maskOR r).card := Finset.card_biUnion_le
-        _ ≤ ∑ r ∈ T_OR, (1 + (if q ∈ constQuad (U_OR r) false then (I_OR r).card - 1 else 0)) :=
-          Finset.sum_le_sum fun r _ => hMaskORCard r
-        _ = T_OR.card + failOR q := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, Nat.mul_one]
-    have hB2 : (T_AND.biUnion maskAND).card ≤ T_AND.card + failAND q := by
-      calc
-        (T_AND.biUnion maskAND).card ≤ ∑ r' ∈ T_AND, (maskAND r').card := Finset.card_biUnion_le
-        _ ≤ ∑ r' ∈ T_AND,
-            (1 + (if q ∈ constQuad (U_AND r') true then (I_AND r').card - 1 else 0)) :=
-          Finset.sum_le_sum fun r' _ => hMaskANDCard r'
-        _ = T_AND.card + failAND q := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, Nat.mul_one]
-    dsimp only [Mask]
-    omega
-  refine ⟨x, Mask, ?_, ⟨?_, ?_⟩, hQuad' q.1.1 q.1.2 q.2.1 q.2.2⟩
+  let mask (I : Finset (Fin n)) (b : Bool) : Finset (Fin n) :=
+    if h : ∃ i ∈ I, x i = b then {Classical.choose h} else I
+  have hMaskCardLe (I : Finset (Fin n)) (target : Bool) :
+      (mask I (!target)).card ≤ 1 + failureCost I target q := by
+    by_cases hw : ∃ i ∈ I, x i = !target
+    · simp [mask, hw]
+    · have hq : q ∈ constQuad (I.image e) target := by
+        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun z hz => ?_⟩
+        obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
+        change x i = target
+        by_contra hNe
+        exact hw ⟨i, hi, by cases target <;> cases h : x i <;> simp_all⟩
+      simp only [mask, dite_eq_right hw, failureCost, ite_eq_left hq]
+      omega
+  have hUnionMaskLe (T : Finset (Fin c.size)) (I : Fin c.size → Finset (Fin n))
+      (target : Bool) :
+      (T.biUnion (fun r => mask (I r) (!target))).card ≤ T.card + fail T I target q := calc
+    _ ≤ ∑ r ∈ T, (mask (I r) (!target)).card := Finset.card_biUnion_le
+    _ ≤ ∑ r ∈ T, (1 + failureCost (I r) target q) :=
+      Finset.sum_le_sum fun r _ => hMaskCardLe (I r) target
+    _ = _ := by
+      rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, Nat.mul_one]
+  let M_OR := T_OR.biUnion (fun r => mask (I_OR r) true)
+  let M_AND := T_AND.biUnion (fun r => mask (I_AND r) false)
+  let Mask := M_OR ∪ M_AND
+  have hMaskCard : Mask.card ≤ T_OR.card + failOR q + (T_AND.card + failAND q) :=
+    (Finset.card_union_le M_OR M_AND).trans
+      (add_le_add (hUnionMaskLe T_OR I_OR false) (hUnionMaskLe T_AND I_AND true))
+  have hMaskSpec (T : Finset (Fin c.size)) (I : Fin c.size → Finset (Fin n)) (b : Bool)
+      (hSubset : ((T.filter fun r => (I r).Nonempty).biUnion fun r => mask (I r) b) ⊆ Mask)
+      (r : Fin c.size) (hr : r ∈ T) :
+      (∃ i ∈ I r, i ∈ Mask ∧ x i = b) ∨ I r ⊆ Mask := by
+    have hInclude {i : Fin n} (hI : (I r).Nonempty) (hi : i ∈ mask (I r) b) : i ∈ Mask :=
+      hSubset (Finset.mem_biUnion.mpr ⟨r, Finset.mem_filter.mpr ⟨hr, hI⟩, hi⟩)
+    by_cases hEx : ∃ i ∈ I r, x i = b
+    · obtain ⟨hw, hbit⟩ := Classical.choose_spec hEx
+      exact Or.inl ⟨Classical.choose hEx, hw, hInclude ⟨_, hw⟩ (by simp [mask, hEx]), hbit⟩
+    · exact Or.inr fun i hi => hInclude ⟨i, hi⟩ (by simpa [mask, hEx] using hi)
+  refine ⟨x, Mask, ?_, ⟨?_, ?_⟩, ?_⟩
   · dsimp only [T_OR, T_AND, p, root] at hMaskCard hqLe
     omega
-  · intro r hr
-    by_cases hEx : ∃ w ∈ I_OR r, x w = true
-    · left
-      let w := Classical.choose hEx
-      have hw := Classical.choose_spec hEx
-      refine ⟨w, hw.1, Finset.mem_union_left _ (Finset.mem_biUnion.mpr
-        ⟨r, Finset.mem_filter.mpr ⟨hr, ⟨w, hw.1⟩⟩, ?_⟩), hw.2⟩
-      simp [maskOR, hEx, w]
-    · right
-      intro i hi
-      exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr
-        ⟨r, Finset.mem_filter.mpr ⟨hr, ⟨i, hi⟩⟩, by
-        simpa [maskOR, hEx] using hi⟩)
-  · intro r hr
-    by_cases hEx : ∃ u ∈ I_AND r, x u = false
-    · left
-      let u := Classical.choose hEx
-      have hu := Classical.choose_spec hEx
-      refine ⟨u, hu.1, Finset.mem_union_right _ (Finset.mem_biUnion.mpr
-        ⟨r, Finset.mem_filter.mpr ⟨hr, ⟨u, hu.1⟩⟩, ?_⟩), hu.2⟩
-      simp [maskAND, hEx, u]
-    · right
-      intro i hi
-      exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
-        ⟨r, Finset.mem_filter.mpr ⟨hr, ⟨i, hi⟩⟩, by
-        simpa [maskAND, hEx] using hi⟩)
+  · exact hMaskSpec (ORRoot p root) I_OR true (fun _ hi => Finset.mem_union_left _ hi)
+  · exact hMaskSpec (ANDRoot p root) I_AND false (fun _ hi => Finset.mem_union_right _ hi)
+  · simpa only [x, quad_eq_rankOneQuad] using hQuad q.1.1 q.1.2 q.2.1 q.2.2
 
-open scoped Classical in
-/-- The quadratic mask bound with the full root count. -/
-theorem exists_reindexed_quad_forest_mask_witness {n m : ℕ} {f : BooleanFunction n}
-    (e : Fin n ↪ BitString m)
-    (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
-    (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
-      f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
-    ∃ (x : BitString n) (P : Finset (Fin n)),
-      4 * P.card ≤ 5 * ((ORRoot c.program (c.outputs 0)).card +
-        (ANDRoot c.program (c.outputs 0)).card) ∧
-      IsForestMask c.program (c.outputs 0) x P ∧ f x = true := by
-  obtain ⟨x, P, hP, hMask, hx⟩ := exists_reindexed_quad_forest_mask_grounded e c hc hQuad
-  have hOR :
-      (groundedOrRoots c.program (c.outputs 0)).card ≤ (ORRoot c.program (c.outputs 0)).card :=
-    Finset.card_filter_le _ _
-  have hAND :
-      (groundedAndRoots c.program (c.outputs 0)).card ≤ (ANDRoot c.program (c.outputs 0)).card :=
-    Finset.card_filter_le _ _
-  exact ⟨x, P, by omega, hMask, hx⟩
-
-private theorem quad_reindexed_forest_bounds {n m B : ℕ} {f : BooleanFunction n}
+/-- A sparse Boolean function accepting every reindexed rank-one quadratic probe requires
+a De Morgan circuit with at least `(2 + 1 / 105) * n` gates up to the description-size loss. -/
+theorem quad_reindexed_forest_size_ports {n m B : ℕ} {f : BooleanFunction n}
     (e : Fin n ↪ BitString m) (hSparse : (acceptingTables f).card ≤ 2 ^ B)
     (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
       f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
-    2 * n ≤ complexity interpretation (single f) + 2 * B + 1 ∧
     210 * (2 * n) + 2 * n ≤
       210 * (complexity interpretation (single f) + 2 * B + 1) + 17 * B := by
   obtain ⟨c, hc, hSize⟩ := exists_computes_size_eq_complexity (I := interpretation) (f := single f)
-  have hQuad' (a : BitString m) (b0 : Bool) (qc qd : BitString m) :
-      f (fun i => quad a b0 qc qd (e i)) = true := by
-    simpa only [quad_eq_rankOneQuad] using hQuad a b0 qc qd
   have hfCorner (b : Bool) : f (fun _ => b) = true := by
-    have hEq : (fun i : Fin n => quad (zeroVec m) b (zeroVec m) (zeroVec m) (e i)) =
+    have hEq : (fun i : Fin n => rankOneQuad (zeroVec m) b (zeroVec m) (zeroVec m) (e i)) =
         fun _ => b := by
       funext i
+      rw [← quad_eq_rankOneQuad]
       simp only [quad, affine, dot_zero_left, Bool.and_false, Bool.xor_false]
-    simpa only [hEq] using hQuad' (zeroVec m) b (zeroVec m) (zeroVec m)
+    simpa only [hEq] using hQuad (zeroVec m) b (zeroVec m) (zeroVec m)
   let p := c.program
   let root := c.outputs 0
   have h0 : cornerValue p false root = true := (congrFun (hc _) 0).trans (hfCorner false)
   have h1 : cornerValue p true root = true := (congrFun (hc _) 0).trans (hfCorner true)
-  obtain ⟨x, P, hP, hMask, hx⟩ := exists_reindexed_quad_forest_mask_witness e c hc hQuad
+  obtain ⟨x, P, hP, hMask, hx⟩ := exists_reindexed_quad_forest_mask_grounded e c hQuad
+  have hOR : (groundedOrRoots p root).card ≤ (ORRoot p root).card := Finset.card_filter_le _ _
+  have hAND : (groundedAndRoots p root).card ≤ (ANDRoot p root).card := Finset.card_filter_le _ _
   have hAccept (y : BitString n) (hy : ∀ i ∈ P ∪ stopInputs p root, y i = x i) : f y = true := by
     have he := hMask.trace_eq h0 h1 (fun _ _ => rfl)
       (fun i hi => hy i (Finset.mem_union_left _ hi))
@@ -1659,37 +1543,8 @@ private theorem quad_reindexed_forest_bounds {n m B : ℕ} {f : BooleanFunction 
   have hN0 := card_needInputs_ge_of_sparse c hc hSparse false (hfCorner false)
   have hN1 := card_needInputs_ge_of_sparse c hc hSparse true (hfCorner true)
   have hAcct := needInputs_add_slack_eq p root h0 h1
-  dsimp only [p, root] at hMasked hUnion hAcct
-  exact ⟨by omega, by omega⟩
-
-/-- The corner-specific cut endpoints sharpen the reindexed quadratic bound. -/
-theorem quad_reindexed_forest_size_ports {n m B : ℕ} {f : BooleanFunction n}
-    (e : Fin n ↪ BitString m) (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
-      f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
-    210 * (2 * n) + 2 * n ≤
-      210 * (complexity interpretation (single f) + 2 * B + 1) + 17 * B :=
-  (quad_reindexed_forest_bounds e hSparse hQuad).2
-
-/-- Reindexed quadratic-probe forest lower bound with the original coefficient. -/
-theorem quad_reindexed_forest_size {n m B : ℕ} {f : BooleanFunction n}
-    (e : Fin n ↪ BitString m) (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
-      f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
-    280 * (2 * n) + 2 * n ≤
-      280 * (complexity interpretation (single f) + 2 * B + 1) + 17 * B := by
-  obtain ⟨hRead,hBound⟩ := quad_reindexed_forest_bounds e hSparse hQuad
+  dsimp only [p, root] at hMasked hUnion hAcct hOR hAND
   omega
-
-/-- General unconditional De Morgan circuit lower bound for `mcspSquare m` (`13 ≤ m`). -/
-theorem mcspSquare_quad_super_twoN (m : ℕ) (hm : 13 ≤ m) :
-    280 * (2 * 2 ^ m) + 2 * 2 ^ m ≤
-      280 * (complexity interpretation (single (mcspSquare m)) +
-        2 * descriptionBitBound m + 1) + 17 * descriptionBitBound m :=
-  quad_reindexed_forest_size (BitString.equivFin m).symm.toEmbedding
-    (card_accepting_mcspSquare_le m) (fun a b qc qd => by
-      change mcspSquare m (MCSP.truthTable m (rankOneQuad a b qc qd)) = true
-      exact mcspSquare_accepts_rankOneQuad m hm a b qc qd)
 
 /-- The improved leading coefficient for the exact quadratic-cutoff slice. -/
 theorem mcspSquare_quad_super_twoN_ports (m : ℕ) (hm : 13 ≤ m) :
@@ -1700,16 +1555,6 @@ theorem mcspSquare_quad_super_twoN_ports (m : ℕ) (hm : 13 ≤ m) :
     (card_accepting_mcspSquare_le m) (fun a b qc qd => by
       change mcspSquare m (MCSP.truthTable m (rankOneQuad a b qc qd)) = true
       exact mcspSquare_accepts_rankOneQuad m hm a b qc qd)
-
-/-- Concrete pure quadratic-forest lower bound at `m = 32` (`N = 2 ^ 32`):
-`8,620,560,124 ≤ complexity (mcspSquare 32)`. -/
-theorem mcspSquare_32_quad_forest :
-    8620560124 ≤ complexity interpretation (single (mcspSquare 32)) := by
-  have h := mcspSquare_quad_super_twoN 32 (by decide)
-  rw [show descriptionBitBound 32 = 25625 by decide] at h
-  change 280 * (2 * 4294967296) + 2 * 4294967296 ≤
-    280 * (complexity interpretation (single (mcspSquare 32)) + 2 * 25625 + 1) + 17 * 25625 at h
-  omega
 
 /-- Concrete unconditional De Morgan circuit lower bound at `m = 32` (`N = 2 ^ 32`):
 `8,630,785,718 ≤ complexity (mcspSquare 32)`. -/
