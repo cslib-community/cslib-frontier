@@ -111,14 +111,9 @@ theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ
         hm_lt hk_lt hv'_lt (s := s)
     have hloc := bind_of_readOnly hst hres1 hvp
     rw [hupd1 newVal, (hloc _ _).1, (hloc _ _).2.2.1, (hloc _ _).2.2.2]
-    simp only [Nat.one_ne_zero, ↓reduceIte]
-    rw [clientState_bind, clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg]
-    refine ⟨hwn_fr, ?_, ?_, hwn_rep, hwn_other, hwn_out⟩
-    · simpa only [memoryCost_bind', memoryCost_wordUpdateAtGenProg,
-        memoryCost_writeBTreeNodeGenProg, Nat.zero_add] using Nat.add_le_add_right hmc 12
-    · refine validProg_bind (validWhpProg_wordUpdateAtGenProg _) ?_
-      rw [clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg]
-      exact hwn_vp
+    simp only [Nat.one_ne_zero, ↓reduceIte, wordUpdateAtGenProg_eq_pure, pure_bind,
+      memoryCost_writeBTreeNodeGenProg]
+    exact ⟨hwn_fr, Nat.add_le_add_right hmc 12, hwn_vp, hwn_rep, hwn_other, hwn_out⟩
 
 theorem realizes_btreeUpdateGen :
     Realizes .exact btreeUpdateGenProg

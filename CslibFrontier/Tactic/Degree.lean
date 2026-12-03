@@ -119,15 +119,14 @@ theorem unaryIsZero_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} 
 
 end ComputableInDegree
 
-/-- The side-condition discharger of `degree`, proved with the usual unfolding. Internal to
-`degree`. -/
+/-- The side-condition discharger of `degree` for degree inequalities (`le_refl`, `assumption`,
+`lia`, `decide`). Internal to `degree`. -/
 syntax (name := degreeDischarge) "degree_discharge" : tactic
 
 open Lean Meta Elab Tactic in
 elab_rules : tactic
-  | `(tactic| degree_discharge) =>
-    withTheReader Meta.Context (fun ctx => { ctx with customCanUnfoldPredicate? := none }) do
-      evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
+  | `(tactic| degree_discharge) => do
+    evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
 
 /-- Fallback rules with head `Decidable.decide`, tried only when the primary search fails. -/
 private meta def degreeFallbacks : Array Lean.Name := #[
@@ -153,7 +152,7 @@ elab_rules : tactic
         and does not unfold definitions. Unfold a local definition first, or prove a certificate \
         for the operation named above and tag it `@[fun_prop]`." do
       evalTactic (← `(tactic| try option_match_to_elim))
-      withCanUnfoldPred Cslib.Tactic.canUnfoldWithoutPrimitiveEncodings do
+      Cslib.Tactic.withEncodingGuard do
         let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
           (disch := degree_discharge))
         let s ← saveState

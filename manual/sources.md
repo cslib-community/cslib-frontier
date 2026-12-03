@@ -290,6 +290,15 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
 
+<a id="amanovvandenbergzuiddam2026"></a>
+## amanovvandenbergzuiddam2026
+
+Alimzhan Amanov, Maxim van den Berg and Jeroen Zuiddam.
+*Multiplying matrices via polynomials: exposition and barriers*.
+Theorem 1.1 states the square matrix-multiplication upper bound over every field.
+Bibliography key `AmanovVanDenBergZuiddam2026`.
+[arXiv:2610.30054v1, §1, p. 2](https://arxiv.org/pdf/2610.30054v1#page=2).
+
 <a id="ambainis02"></a>
 ## ambainis02
 
@@ -695,6 +704,15 @@ Dwight R. Bean, Andrzej Ehrenfeucht and George F. McNulty.
 "Avoidable patterns in strings of symbols."
 *Pacific Journal of Mathematics* 85(2), 261–294, 1979 (bibliography key `BeanEhrenfeuchtMcNulty1979`). https://doi.org/10.2140/pjm.1979.85.261 ; publisher PDF https://msp.org/pjm/1979/85-2/pjm-v85-n2-p02-s.pdf . Checked firsthand on 2026-11-30 UTC against the publisher PDF (SHA-256 `7087d67d945a9558395a77839f7fd8c081a39cca0d94bbbe556e3a44b3205c65`): Section 3, Theorem 3.13 (p. 280: on an `n`-letter alphabet, the set of words of length at least `2^n` is avoidable), Definition 3.18 (pp. 281–282: free letter via alternating `2`-factor chains), Lemmas 3.19–3.21 (pp. 282–284: free-letter deletion and letter identification preserve unavoidability backwards), and Theorem 3.22 (pp. 284–285: a word is unavoidable iff it reduces to a word of length one).
 Cited by [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) and [Zimin.lean](../CslibFrontier/Foundations/Combinatorics/Words/Zimin.lean), where `IsBEMReducible` stops at `[]` rather than a length-`1` word.
+
+<a id="beaverhaber1992"></a>
+## beaverhaber1992
+
+Donald Beaver and Stuart Haber.
+*Cryptographic Protocols Provably Secure Against Dynamic Adversaries*.
+Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658, 307–323, 1993. https://doi.org/10.1007/3-540-47555-9_26 . Bibliographic metadata as in the library bibliography.
+The primary text was not inspected, and no theorem number is claimed.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
 
 <a id="beigelgill92"></a>
 ## beigelgill92
@@ -2012,7 +2030,7 @@ Cited by [ApproxAgreement/TrimmedMidpoint.lean](../CslibFrontier/Computability/D
 Danny Dolev and H. Raymond Strong.
 "Authenticated Algorithms for Byzantine Agreement."
 *SIAM Journal on Computing* 12(4), 656–666, 1983. https://doi.org/10.1137/0212045 . Inspected on 2026-11-22 UTC against the published journal PDF (11 pages, printed pp. 656–666, SHA-256 `6067a27c37468c41c4b43fe3e6bab95b1829b74883625d944d6ce77756e165bb`, https://www2.imm.dtu.dk/courses/02220/2015/L12/DolevStrong83.pdf): §1 (pp. 656–657) and §2 (pp. 657–659) for synchronous single-sender agreement and correctness/decision rules (`n ≥ 3`, `t ≤ n` in the paper); §4 (pp. 661–662) for the nested authentication label syntax `(label a)p` and semantics; and §4, Theorem 3 (pp. 662–663) for the `(t + 1)`-phase two-value-capped broadcast algorithm using at most two messages per directed edge (`O(e) = O(n²)`).
-Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels; and by [Broadcast.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean), [SyncSig.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig.lean), and [DolevStrong/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Protocol.lean), which adapt Theorem 3 to this library's call-bounded static-corruption pull-based UC model (using value-level signatures in `fsyncSig`, tail-appended `head?`-rooted chains, uncapped all-party relaying, `Option M` fallback, and adversary-scheduled per-party steps behind a synchronous round barrier) to prove reachable-state agreement, validity, and honest completeness.
+Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels; and by [Broadcast.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean), [SyncSig.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig.lean), [DolevStrong/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Protocol.lean), and [DolevStrong/Realize.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Realize.lean), which adapt Theorem 3 to this library's call-bounded static-corruption pull-based UC model (using value-level signatures in `fsyncSig`, tail-appended `head?`-rooted chains, uncapped all-party relaying, `Option M` fallback, and adversary-scheduled per-party steps behind a synchronous round barrier) to prove reachable-state agreement, validity, honest completeness, and exact 0-error UC realization of `fbc` for `t = n - 1`.
 
 <a id="dosasgall2013"></a>
 ## dosasgall2013
@@ -4327,6 +4345,15 @@ Ming Li, John Tromp and Paul Vitányi.
 Physica D 120, 168–176, 1998. https://doi.org/10.1016/S0167-2789(98)00052-9 . Locators refer to arXiv:quant-ph/9703009v3 (11 April 1997), https://arxiv.org/abs/quant-ph/9703009v3 . The reversible pebble rule (Section 6), the procedures `pebble(s, n)` and `unpebble(s, n)` (Section 7), Theorem 1, Corollaries 1 and 2, Lemma 1 and Theorem 2 were checked.
 The definitions of available pebbles and of weak and strong solvability, the statement and proof of Theorem 1 (including the distance estimate `2^j + 2^f + 2^(f+1) + ⋯ + 2^(j−1) ≤ 2^(j+1)`), and Corollary 1 were rechecked against the same arXiv version on 2026-11-08 for `ReversiblePathReachable.lean`.
 
+<a id="lu2026"></a>
+## lu2026
+
+Houxi Lü.
+*Polynomial Separation of a Shared Tensor Leg and Matrix Multiplication in Arbitrary Characteristic*.
+Proposition 2.1 uses distinct interpolation nodes for shared-leg separation, and Corollary 4.1 gives the upper bound over algebraically closed fields of every characteristic.
+Bibliography key `Lu2026`.
+[arXiv:2610.18914v1](https://arxiv.org/pdf/2610.18914v1).
+
 <a id="luby1986"></a>
 ## luby1986
 
@@ -5247,15 +5274,26 @@ Theorem 1.1 itself is not proved in `CslibFrontier` and remains open in [#8463](
 ## openai-lamps26
 
 OpenAI.
-*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Lemma 7.2 (barycentric separation).
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Theorem 7.1 (binary lamp certificate) and Lemma 7.2 (barycentric separation).
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
+[CAT0/BarycentricScore.lean](../CslibFrontier/Foundations/Geometry/CAT0/BarycentricScore.lean) proves that separated row barycenters give a configuration of expected score at least `n s / 2`, where `s` bounds their root-mean-square separation below.
+[CAT0/LampCertificate.lean](../CslibFrontier/Foundations/Geometry/CAT0/LampCertificate.lean) assumes Lemma 7.2 with constants `c, C` and proves the certificate by minimax, weighted products and cyclic symmetrization in a Hadamard class closed under finite products.
+For `m = log₂ n` and `L` layouts, the score lower bound is `c n / (4 √m)` and the radius upper bound is `C √(2m + log₂ L)`.
+The separation hypothesis for the paper's classes without ports remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Tangent scores, minimax and symmetrization](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L380-L436).
 [BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
 [HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
 [HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
 [HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
-The typical reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
+[LampChart/ChainLaw.lean](../CslibFrontier/Probability/LampChart/ChainLaw.lean) applies this law to tests bounded by `B` of the earlier chart reports and the current batch.
+Replacing the hash-chain batches by independent uniform batches incurs an additive upper error of `B` times the sum of earlier one-step `L¹` errors.
+This supplies the bounded-test hypothesis of `LampChart.separation_le`.
+[Property 1 in Section 7.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L133-L146) and its [bounded-test use in Section 7.3](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L338-L348).
 [Hash maps between batches](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L121-L131), in [Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L84-L152).
+[Coding.lean](../CslibFrontier/Probability/LampChart/Coding.lean) bounds the entropy of the lamp arrays for a stationary walk along lamp-graph edges and holds, using the stale-report correction argument in the proof of Lemma 7.2.
+It assumes explicit description-length budgets for the reset and increment moves and gives a finite-block inequality, leaving the absolute-constant parameter choice and the placement from Lemma 7.3 open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Coding estimate for the lamp graph](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L227-L256).
 
 <a id="openai-logspace26"></a>
 ## openai-logspace26

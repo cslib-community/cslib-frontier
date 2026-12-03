@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 import CslibFrontier.Computability.Machines.Turing.SingleTape.PostTuringMachine
-import Mathlib.Tactic.Ring
 
 /-!
 # Absolute runs that produce outputs, and sweeps
@@ -100,7 +99,10 @@ data `d`. -/
 @[expose] def sweepOut {D : Type*} (f : D → Option Γ → D × Option Γ) :
     D → List (Option Γ) → D × List (Option Γ)
   | d, [] => (d, [])
-  | d, a :: as => ((sweepOut f (f d a).1 as).1, (f d a).2 :: (sweepOut f (f d a).1 as).2)
+  | d, a :: as =>
+    let step := f d a
+    let rest := sweepOut f step.1 as
+    (rest.1, step.2 :: rest.2)
 
 omit [Inhabited Γ] [Fintype Γ] in
 @[simp] lemma length_sweepOut {D : Type*} (f : D → Option Γ → D × Option Γ) (d : D)
@@ -137,46 +139,33 @@ theorem AbsCfg.run_sweep {D : Type*} (S : D → tm.State) (f : D → Option Γ �
   | [], _, d, c, hstate, _ =>
     ⟨hstate, by simp [AbsCfg.run_zero], fun _ hj => absurd hj (by simp), fun _ _ => rfl⟩
   | a :: as, hS, d, c, hstate, hcells => by
-    have hσ : moveShift (some dir) = 1 ∨ moveShift (some dir) = -1 := by
-      cases dir <;> simp [moveShift]
     have hnext : c.next = ⟨some (S (f d a).1), c.pos + moveShift (some dir),
         Function.update c.cells c.pos (f d a).2⟩ := by
       have ha := hcells 0 (by simp)
       simp only [List.getElem_cons_zero, Nat.cast_zero, mul_zero, add_zero] at ha
-      rcases c with ⟨st, p, cells⟩
-      simp only at hstate ha
-      subst hstate
-      simp only [AbsCfg.next, ha, hS d a (by simp)]
-    obtain ⟨h₁, h₂, h₃, h₄⟩ := AbsCfg.run_sweep S f dir as
+      simp [AbsCfg.next, hstate, ha, hS d a (by simp)]
+    have offset (j : ℕ) : c.next.pos + moveShift (some dir) * j =
+        c.pos + moveShift (some dir) * (j + 1 : ℕ) := by
+      simp [hnext, mul_add, add_assoc, add_comm]
+    have offHead (j : ℕ) : c.next.pos + moveShift (some dir) * j ≠ c.pos := by
+      rw [offset]
+      cases dir <;> simp only [moveShift] <;> omega
+    obtain ⟨hstate', hpos, hwrite, hframe⟩ := AbsCfg.run_sweep S f dir as
       (fun d a ha => hS d a (List.mem_cons_of_mem _ ha)) (f d a).1 c.next (by rw [hnext])
       fun j hj => by
-        rw [hnext]
-        dsimp only
-        rw [Function.update_of_ne (by rcases hσ with h | h <;> rw [h] <;> omega),
-          show c.pos + moveShift (some dir) + moveShift (some dir) * (j : ℤ) =
-            c.pos + moveShift (some dir) * ((j + 1 : ℕ) : ℤ) by push_cast; ring]
-        exact hcells (j + 1) (by simp; omega)
-    rw [show c.run (a :: as).length = c.next.run as.length from AbsCfg.run_succ _ _]
-    refine ⟨h₁, ?_, fun j hj => ?_, fun z hz => ?_⟩
-    · rw [h₂, hnext]
-      simp only [List.length_cons, Nat.cast_succ]
-      ring
-    · rcases j with _ | j
-      · rw [h₄ _ fun i _ => by rw [hnext]; dsimp; rcases hσ with h | h <;> rw [h] <;> omega, hnext]
+        simp only [congrArg AbsCfg.cells hnext, Function.update_of_ne (offHead j)]
+        rw [offset]
+        exact hcells (j + 1) (by simpa using hj)
+    simp only [List.length_cons, AbsCfg.run_succ]
+    refine ⟨hstate', hpos.trans (offset _), ?_, ?_⟩
+    · rintro (_ | j) hj
+      · simp only [Nat.cast_zero, mul_zero, add_zero]
+        rw [hframe _ fun i _ => (offHead i).symm, hnext]
         simp [sweepOut]
-      · have hstep := h₃ j (by simpa using hj)
-        rw [hnext] at hstep ⊢
-        simp only [show c.pos + moveShift (some dir) * ((j + 1 : ℕ) : ℤ) =
-          c.pos + moveShift (some dir) + moveShift (some dir) * (j : ℤ) by push_cast; ring,
-          hstep, sweepOut, List.getElem_cons_succ]
-    · rw [h₄ z fun j hj => by
-        rw [hnext]
-        dsimp only
-        intro heq
-        exact hz (j + 1) (by simp; omega) (by rw [heq]; push_cast; ring),
-        hnext]
-      dsimp only
-      rw [Function.update_of_ne (by simpa using hz 0 (by simp))]
+      · exact (offset j) ▸ hwrite j (by simpa using hj)
+    · intro z hz
+      rw [hframe z fun j hj => by rw [offset]; exact hz (j + 1) (by simpa using hj), hnext]
+      exact Function.update_of_ne (by simpa using hz 0 (by simp)) _ _
 
 end SingleTapeTM
 

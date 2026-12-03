@@ -353,10 +353,8 @@ theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
   have hslot : SlotStoreInv N (compGmAt metaBase U w N s_grown.mem) :=
     hmem_grown ▸ hcpl.gm_eq ▸ hb_inv.hslot
   have hcpl_grown : FixedCoupled metaBase itemBase U V w N s_fix s_grown :=
-    ⟨hmem_grown ▸ hcpl.gm_eq, hmem_grown ▸ hcpl.lm_eq, hmem_grown ▸ hcpl.win_inv,
-     fun i => hmem_grown ▸ hcpl.td_lt i, fun i => hmem_grown ▸ hcpl.dt_lt i,
-     fun d hd => hmem_grown ▸ hcpl.quot_eq d (hmem_grown ▸ hd),
-     fun d hd => hmem_grown ▸ hcpl.val_eq d (hmem_grown ▸ hd)⟩
+    (fixedCoupled_of_above_lm henv_grown.pos_w henv_grown.meta_le_item hcpl
+      fun a _ => congrFun hmem_grown a).2
   have htot_grown : totalSlots N (compGmAt metaBase U w N s_grown.mem) < N := hmem_grown ▸ htot_lt
   have hm_cap_grown : totalSlots N (compGmAt metaBase U w N s_grown.mem) + 1 ≤ m_cap :=
     hmem_grown ▸ hm_cap

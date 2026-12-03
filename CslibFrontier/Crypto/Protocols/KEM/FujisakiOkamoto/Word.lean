@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PPT
 
@@ -335,19 +336,6 @@ theorem isOraclePPTOn_encaps (hP : P.IsEfficient)
   change IsOraclePPTOn (encProd encUnary encBits) _ (fun x => P.encaps keyLen x.1 x.2)
   have ⟨hmsgLen, hcoinLen, _, _, hencDet, _⟩ := hP
   ppt [encaps]
-
-@[local fun_prop]
-private theorem isOraclePPTOn_optionElim {α β γ : Type} [Inhabited β]
-    {input : α ↪ List Bool} {encB : β ↪ List Bool} {output : γ ↪ List Bool}
-    {opt : α → Option β} {no : α → WordOracleComp RO γ} {yes : α → β → WordOracleComp RO γ}
-    (hopt : ComputableInPolyTime opt input (encOption encB))
-    (hno : IsOraclePPTOn input output no)
-    (hyes : IsOraclePPTOn (encProd input encB) output (fun p => yes p.1 p.2)) :
-    IsOraclePPTOn input output (fun a => (opt a).elim (no a) (yes a)) := by
-  refine (IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-    (hyes.preprocess (ComputableInPolyTime.id'.prod
-      (hopt.optionGetDWithInput (.const default)))) hno).congr fun a _ _ _ => ?_
-  cases opt a <;> rfl
 
 /-- Decryption of the bundle, `dec` filtered to messages of length `msgLen n`, as an optional
 elimination. -/
