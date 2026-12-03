@@ -11,9 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import Mathlib.Algebra.Polynomial.Bivariate
+import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
+import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Lagrange
 
@@ -33,6 +35,8 @@ a single polynomial with both degree bounds. For approximate agreement, the row
 distance bound transfers a bivariate fit on the common columns to an enlarged row.
 With few disagreements on a product domain, a vanishing polynomial makes the
 products with the row and column fits agree and admit one bivariate interpolant.
+Dividing by the vanishing polynomial then recovers a bivariate fit that matches
+whole row and column polynomials outside the exceptional slices.
 -/
 
 public section
@@ -244,13 +248,12 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
     rw [evalEval, hQrow]
     exact congrFun heval ⟨x, hx⟩
 
-open Classical in
 /-- When the grid disagreements are fewer than `eX * eY`, a nonzero locator `E` with
 those degree cutoffs makes the multiplied row and column polynomials agree. If the
 grid has enough points for the resulting degree bounds, all those products are
 the restrictions of one bivariate polynomial `N`. This is the interpolation step
 toward the common-grid proximity bound of [BenSassonSudan2008], §6.6. -/
-theorem exists_bivariate_locator_mul_slices (A B : Finset F) (rows cols : F → F[X])
+theorem exists_bivariate_locator_mul_slices [DecidableEq F] (A B : Finset F) (rows cols : F → F[X])
     {a b eX eY : ℕ} (hrow : ∀ y ∈ B, (rows y).degree < a)
     (hcol : ∀ x ∈ A, (cols x).degree < b)
     (ha : eX + a ≤ A.card) (hb : eY + b ≤ B.card)
@@ -292,6 +295,57 @@ theorem exists_bivariate_locator_mul_slices (A B : Finset F) (rows cols : F → 
     intro y hy
     rw [map_evalRingHom_eval, hN x hx y hy]
     exact hagree x hx y hy
+
+private theorem natDegree_le_pred_of_degree_lt {R : Type*} [Semiring R] {p : R[X]} {d : ℕ}
+    (h : p.degree < d) : p.natDegree ≤ d - 1 :=
+  natDegree_le_pred (natDegree_le_of_degree_le h.le) (coeff_eq_zero_of_degree_lt h)
+
+/-- If the row and column fits disagree at fewer than `eX * eY` grid points, the
+same bivariate polynomial fits all but at most `eY - 1` rows and `eX - 1` columns,
+provided the two interpolant degree bounds divided by the corresponding grid sizes
+sum to less than one. The degree cutoffs `a` and `b` are positive. This is a slice
+agreement step toward the product-set proximity estimate in [BenSassonSudan2008], §6.6. -/
+theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
+    (rows cols : F → F[X])
+    {a b eX eY : ℕ} (ha : 0 < a) (hb : 0 < b)
+    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b)
+    (hsize : (eX + a - 1) * B.card + (eY + b - 1) * A.card < A.card * B.card)
+    (hbad : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card < eX * eY) :
+    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
+      B.card - (eY - 1) ≤ (B.filter fun y => Q.eval (C y) = rows y).card ∧
+      A.card - (eX - 1) ≤ (A.filter fun x => Q.map (evalRingHom x) = cols x).card := by
+  have hA : eX + a ≤ A.card := by
+    have := Nat.lt_of_mul_lt_mul_right ((Nat.le_add_right _ _).trans_lt hsize)
+    omega
+  have hB : eY + b ≤ B.card := by
+    have h := (Nat.le_add_left _ _).trans_lt hsize
+    rw [Nat.mul_comm (eY + b - 1)] at h
+    have := Nat.lt_of_mul_lt_mul_left h
+    omega
+  obtain ⟨E, N, hE, hEX, hEY, hNX, hNY, hNrow, hNcol⟩ :=
+    exists_bivariate_locator_mul_slices A B rows cols hrow hcol hA hB hbad
+  have hEdegX := (Bivariate.natDegree_swap_le_iff E _).2 fun j =>
+    natDegree_le_pred_of_degree_lt (hEX j)
+  have hEdegY := natDegree_le_pred_of_degree_lt hEY
+  obtain ⟨Q, _, hQX, hQY, hQcol, hQrow⟩ := Bivariate.exists_quotient_of_slice_mul
+    (rX := a - 1) (rY := b - 1) A B hE
+    ((Bivariate.natDegree_swap_le_iff N _).2 fun j => natDegree_le_pred_of_degree_lt (hNX j))
+    (natDegree_le_pred_of_degree_lt hNY) hsize (by omega) (by omega)
+    (fun x hx => ⟨natDegree_le_pred_of_degree_lt (hcol x hx), hNcol x hx⟩)
+    (fun y hy => ⟨natDegree_le_pred_of_degree_lt (hrow y hy), hNrow y hy⟩)
+  refine ⟨Q, fun j => degree_le_natDegree.trans_lt (Nat.cast_lt.mpr ?_),
+    degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by omega)), ?_, ?_⟩
+  · have := (Bivariate.natDegree_swap_le_iff Q _).1 hQX j
+    omega
+  · have hcount : B.card - E.natDegree ≤ (B.filter fun y => E.eval (C y) ≠ 0).card := by
+      simpa only [Bivariate.swap_swap_apply, ← Bivariate.eval_C_eq_map_swap] using
+        Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero B
+          ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hE)
+    exact (Nat.sub_le_sub_left hEdegY _).trans (hcount.trans
+      (Finset.card_le_card (Finset.monotone_filter_right B hQrow)))
+  · exact (Nat.sub_le_sub_left hEdegX _).trans
+      ((Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero A hE).trans
+        (Finset.card_le_card (Finset.monotone_filter_right A hQcol)))
 
 /-- If all enlarged rows and common columns are codewords, the additive split's
 input graph is a codeword. This is the exact-agreement case of the table argument
