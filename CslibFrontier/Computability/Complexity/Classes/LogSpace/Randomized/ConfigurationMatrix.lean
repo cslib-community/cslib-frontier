@@ -35,7 +35,7 @@ probability is `((1 - S / 2)⁻¹ *ᵥ e)(start)`
 (`Turing.MultiTapePTM.acceptCoins_div_eq_inv_mulVec`).
 
 The reachable views form such a set (`Turing.MultiTapePTM.exists_finset_reachable`), with at most
-`2 ^ (2 * coreLengthBound k State n s + 1)` elements under a space bound `s`, polynomially many
+`viewCountBound k State n s` elements under a space bound `s`, polynomially many
 under a logarithmic one. So a `BPL` language is decided by the entry at the initial view of
 `(1 - S / 2)⁻¹ *ᵥ e` for a polynomial-size matrix `S`
 (`Cslib.Complexity.exists_configMatrix_of_mem_BPL`). This is the Markov chain of a probabilistic
@@ -307,20 +307,20 @@ theorem acceptCoins_div_eq_inv_mulVec (R : Type*) [Field R] [CharZero R] {input 
 
 /-- **The reachable views form a small closed set**: under a space bound `s`, the views reachable
 from the initial view form a finite set, closed under coin steps, with at most
-`2 ^ (2 * coreLengthBound k State n s + 1)` elements. -/
+`viewCountBound k State n s` elements. -/
 theorem exists_finset_reachable [Finite State] {input : List Bool} {s : ℕ}
     (hs : machine.toNTM.RunsInSpace input s) :
     ∃ V : Finset (FiniteCfg k Bool State),
       (∀ finite, finite ∈ V ↔
         Relation.ReflTransGen machine.toNTM.ViewStep (machine.toNTM.initView input) finite) ∧
       (∀ finite ∈ V, ∀ bit, machine.viewCoinStep finite bit ∈ V) ∧
-      V.card ≤ 2 ^ (2 * MultiTapeNTM.coreLengthBound k State input.length s + 1) := by
+      V.card ≤ MultiTapeNTM.viewCountBound k State input.length s := by
   set reach := {finite | Relation.ReflTransGen machine.toNTM.ViewStep
     (machine.toNTM.initView input) finite}
   have hfin : reach.Finite := by
     by_contra hinf
     obtain ⟨V, hsub, hcard⟩ := Set.Infinite.exists_subset_card_eq hinf
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound k State input.length s + 1) + 1)
+      (MultiTapeNTM.viewCountBound k State input.length s + 1)
     have := MultiTapeNTM.length_le_of_nodup_reachable hs V.nodup_toList
       fun finite hf => hsub (Finset.mem_toList.mp hf)
     rw [Finset.length_toList, hcard] at this
@@ -366,7 +366,7 @@ theorem exists_configMatrix_of_mem_BPL (h : A ∈ BPL enc) :
   refine ⟨k, State, hfin, M, MultiTapeNTM.logSpaceClockExponent k State c, fun a => ?_⟩
   obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
   obtain ⟨V, hreach, hV, hcard⟩ := M.exists_finset_reachable hs
-  have hpoly := MultiTapeNTM.two_pow_coreLengthBound_log_le k State c (enc a).length
+  have hpoly := MultiTapeNTM.viewCountBound_log_le_polyClock k State c (enc a).length
   have hreach' : ∀ finite ∈ V,
       Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView (enc a)) finite :=
     fun _ hf => (hreach _).mp hf
