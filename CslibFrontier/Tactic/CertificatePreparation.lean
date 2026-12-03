@@ -29,7 +29,7 @@ erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, a
 
 * `Cslib.Tactic.prepareCertificateGoal`: prepare a certificate goal and its local facts.
 * `Cslib.Tactic.modifyLocalScopedState`: modify a scoped environment extension only in the current
-  local `withEnv` search copy.
+  local search copy without logging to `Environment.declChangeLog`.
 * `Cslib.Tactic.withEncodingGuard` / `Cslib.Tactic.withoutEncodingGuard`: mark primitive encodings
   (and optional extra constants) irreducible in the local search environment and restore standard
   unfolding for side-goal dischargers.
@@ -138,8 +138,11 @@ private meta partial def returnsEncoding (type : Expr) : Bool :=
 
 open Lean in
 /-- Modify only the search's environment copy of a scoped extension, including during asynchronous
-proof elaboration. Because callers restore the extension locally (via `withEnv` or `try`/`finally`),
-the change cannot escape the tactic and needs no persistent write log. -/
+proof elaboration, without appending to `Environment.declChangeLog` (`log := .unlogged`).
+Callers must restore the extension locally (via `withEnv` or `try`/`finally`); when `ext` has
+`logWrites := true` (such as `reducibilityExtraExt`), callers must also isolate
+`Environment.synthCache` across the temporary modification (or log the changed declarations) so
+cached typeclass synthesis results cannot cross the unlogged state change in either direction. -/
 meta def modifyLocalScopedState {α β σ : Type} (ext : ScopedEnvExtension α β σ)
     (env : Environment) (f : σ → σ) : Environment :=
   ext.ext.modifyState (asyncMode := .local) (log := .unlogged) env fun s =>
@@ -244,20 +247,33 @@ private meta def markIrreducible (env : Environment) (names : Array Name) : Envi
       if env.contains name then status.insert name .irreducible else status
 
 open Lean Meta in
-/-- Temporarily update `reducibilityExtraExt` and `unguardedReducibility`, restoring only those two
-local extensions on exit so auxiliary declarations added during `action` stay in the environment. -/
+/-- Temporarily update `reducibilityExtraExt` and `unguardedReducibility` while isolating
+`Environment.synthCache` across the transition: `action` runs with an empty persistent typeclass
+cache (so pre-entry hits cannot cross the unlogged reducibility change), and exit restores the
+saved reducibility state and persistent cache (rolling the cache back if `action` rolled the
+environment back) while preserving auxiliary declarations added during `action`. -/
 private meta def withLocalReducibility {m : Type → Type} [Monad m] [MonadEnv m] [MonadFinally m]
     {α : Type} (update : Environment → Environment) (action : m α) : m α := do
   let env ← getEnv
   let saved := reducibilityExtraExt.getState env
   let savedUnguarded := unguardedReducibility.getState env
+  let savedSynthCache := env.synthCache
   try
-    modifyEnv update
+    modifyEnv fun cur => (update cur).setSynthCache {}
     action
   finally
     modifyEnv fun cur =>
-      unguardedReducibility.setState
-        (modifyLocalScopedState reducibilityExtraExt cur fun _ => saved) savedUnguarded
+      let cur := cur.raiseRecordingConstGen env.recordingConstGen
+      let restoredCache :=
+        if cur.trackedGen < env.trackedGen ||
+            cur.declChangeLog.size < env.declChangeLog.size ||
+            cur.constGen < env.constGen then
+          savedSynthCache.rollBack cur
+        else
+          savedSynthCache
+      (unguardedReducibility.setState
+        (modifyLocalScopedState reducibilityExtraExt cur fun _ => saved) savedUnguarded)
+        |>.setSynthCache restoredCache
 
 open Lean Meta Elab Tactic in
 /-- Run `action` without unfolding primitive encodings (and any additional constants in
