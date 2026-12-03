@@ -315,6 +315,7 @@ theorem eqRepTable_getD_eq_iff (m : ℕ) (edges : List (ℕ × ℕ)) {u w : ℕ}
     exact le_antisymm (hle u w hu hw heqv) (hle w u hw hu (Relation.EqvGen.symm _ _ heqv))
 
 /-- Computing the connected-component representative table `eqRepTable` is polynomial-time. -/
+@[fun_prop]
 theorem computableInPolyTime_eqRepTable {α : Type} {encIn : α ↪ List Bool}
     {m : α → ℕ} {edges : α → List (ℕ × ℕ)}
     (hm : ComputableInPolyTime m encIn encUnary)

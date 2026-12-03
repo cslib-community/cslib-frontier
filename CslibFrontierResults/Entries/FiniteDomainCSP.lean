@@ -44,13 +44,15 @@ register_result "finite-domain-csp-polymorphism-reduction" where
       locator := "arXiv v3 HTML, Section 21.2 (Corollary 22.6) and Section 15.3 (Lemma 17.2)" }
   ]
   theorems := [
+    Cslib.Complexity.FinCSP.polyTimeReducible_of_ppDefEq,
     Cslib.Complexity.FinCSP.polyTimeReducible_of_polymorphisms,
     Cslib.Complexity.FinCSP.polyTimeReducible_of_polymorphisms_all_arities
   ]
   scope := "Fixed finite source alphabet Src, finite domain D (empty D handled directly since \
     ExactCSPSAT is empty), and nonempty target alphabet Rel (supplying the malformed-arity reject \
     instance CSP.malformedReject for exact-arity rejection; when Rel is empty and D is nonempty, \
-    ExactCSPSAT is Set.univ). polyTimeReducible_of_polymorphisms assumes positive-arity \
+    ExactCSPSAT is Set.univ). polyTimeReducible_of_ppDefEq reduces directly from fixed PPDefEq \
+    gadgets (over arbitrary D); polyTimeReducible_of_polymorphisms assumes positive-arity \
     polymorphism inclusion (k > 0) and nonempty source relations; \
     polyTimeReducible_of_polymorphisms_all_arities drops nonemptiness by assuming inclusion for \
     all arities k ≥ 0 (including nullary operations). Proves native multi-tape Turing machine \
@@ -65,9 +67,14 @@ register_result "finite-domain-csp-core-constants" where
       theorem := "Corollary 17.5 (via Lemma 17.3 and Proposition 17.4)",
       locator := "arXiv v3 HTML, Section 17.1" }
   ]
-  theorems := [Cslib.Complexity.FinCSP.polyTimeReducible_core_with_constants]
-  scope := "Non-trivial reduction direction CSP(Γ, ({d})_{d ∈ D}) ≤_p CSP(Γ) for a fixed finite \
-    core constraint language (IsCore arity sem) over a finite domain D (with [DecidableEq D]) and \
-    finite nonempty target alphabet Rel (for the exact-arity reject target). Proves native \
-    multi-tape Turing machine PolyTimeReducible under encCSP (encSum encRel encD) encNat → \
-    encCSP encRel encNat."
+  theorems := [
+    Cslib.Complexity.FinCSP.exists_ppDefEq_automorphismOrbit,
+    Cslib.Complexity.FinCSP.polyTimeReducible_core_with_constants
+  ]
+  scope := "Automorphism-orbit pp-definability for arbitrary tuples of a finite core \
+    (exists_ppDefEq_automorphismOrbit, Proposition 17.4) and the non-trivial reduction direction \
+    CSP(Γ, ({d})_{d ∈ D}) ≤_p CSP(Γ) (polyTimeReducible_core_with_constants, Corollary 17.5) for \
+    a fixed finite core constraint language (IsCore arity sem) over a finite domain D (with \
+    [DecidableEq D]) and finite nonempty target alphabet Rel (for the exact-arity reject target). \
+    Proves native multi-tape Turing machine PolyTimeReducible under encCSP (encSum encRel encD) \
+    encNat → encCSP encRel encNat."
