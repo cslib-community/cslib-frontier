@@ -5366,6 +5366,16 @@ The paper's lemma is over a field with `2n` variables, and its size counts binar
 `ComputedWithin` counts inputs and constants as nodes as well; a circuit of the paper's size `s` in `m` variables is computed within `m + 5s` nodes, so the parameter count `(s + 1) m + (s + 1)³ (n + 1)²` and the norm bound keep the paper's `(n + s)^{O(1)}` and `O(n log (n + s + 2))`.
 [Parse tables](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L31-L67).
 
+<a id="openai-job-stream26"></a>
+## openai-job-stream26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14, wiring the smaller clock.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[StreamWriter.lean](../CslibFrontier/Computability/WordRAM/Trace/StreamWriter.lean) gives the native begin, append and length-header routines with instruction bounds.
+These are the writing operations of [the job stream](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L131-L149).
+
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26
 

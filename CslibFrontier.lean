@@ -10339,6 +10339,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
 public import CslibFrontier.Foundations.Geometry.NegativeOrthant
+public import CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
 public import CslibFrontier.Computability.CostedIR.Core
