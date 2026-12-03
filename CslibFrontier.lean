@@ -10122,6 +10122,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext.Scheduler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Polarity
+public import CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HittingSet
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Network.Evaluation
