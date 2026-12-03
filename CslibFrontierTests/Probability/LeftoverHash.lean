@@ -22,7 +22,11 @@ A source with min-entropy at least `k`, hashed by an independent public two-univ
 a set of size `2 ^ m`, is within statistical distance `Real.sqrt (2 ^ (m - k)) / 2` of the seed
 paired with an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the
 Toeplitz family over `ZMod 2` and for uniformly random Boolean matrices. The scalar affine family
-`x ↦ a x + b` over a finite field is two-universal. -/
+`x ↦ a x + b` over a finite field is two-universal.
+
+With `k` bits of min-entropy and `m = k - 2 e` output bits the bound is `2 ^ (-(e + 1))`, that of
+[Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8 (p. 1378), which assumes
+Rényi entropy at least `k` and a pairwise independent family. -/
 
 namespace CslibFrontierTests.Probability.LeftoverHash
 
