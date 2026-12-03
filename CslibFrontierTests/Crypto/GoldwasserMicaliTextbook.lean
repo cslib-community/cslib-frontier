@@ -94,12 +94,12 @@ residue modulo `65`, **every** ciphertext produced by `encrypt n (blumPublicKey 
 under `sk = ⟨5, 13⟩` to `false` (`blumKeyGen` fails decryption with probability `1` on `true`). -/
 theorem blumKeyGen_fails_decrypt_65 (n : ℕ) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (blumPublicKey (d65.p * d65.q)) true)).support) :
-    decrypt (encPair encNat encNat (d65.p, d65.q)) ct = false := by
-  have hpk : blumPublicKey (d65.p * d65.q) = encPair encNat encNat (65, 64) := rfl
+    decrypt (encProd encNat encNat (d65.p, d65.q)) ct = false := by
+  have hpk : blumPublicKey (d65.p * d65.q) = encProd encNat encNat (65, 64) := rfl
   rw [hpk] at hct
   obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hct
-  change decrypt (encPair encNat encNat (5, 13)) (encNat (ciphertext 65 64 true r)) = false
-  rw [decrypt_encPair]
+  change decrypt (encProd encNat encNat (5, 13)) (encNat (ciphertext 65 64 true r)) = false
+  rw [decrypt_encProd]
   have h64 : ((64 : ℕ) : ZMod 65) = (8 : ZMod 65) ^ 2 := by decide
   have h8_cop : Nat.Coprime 8 65 := by decide
   let u : (ZMod 65)ˣ := ZMod.unitOfCoprime (8 * r) (h8_cop.mul_left hr)
@@ -119,9 +119,9 @@ and `textbookKeyGen constNonBlumGen` achieves `1 / 2 ^ n` statistical closeness 
 and `1 / 2 ^ n` statistical round-trip correctness at every `n : ℕ`. -/
 theorem textbookKeyGen_succeeds_65 (n : ℕ) (m : Bool) (bits : List Bool) :
     (∀ ct ∈ (ProbComp.eval (encrypt n (textbookPublicKey 5 13 3 2) m)).support,
-      decrypt (encPair encNat encNat (5, 13)) ct = m) ∧
+      decrypt (encProd encNat encNat (5, 13)) ct = m) ∧
     (∀ ct ∈ (ProbComp.eval (encryptWord n (textbookPublicKey 5 13 3 2) bits)).support,
-      decryptWord (encPair encNat encNat (5, 13)) ct = bits) ∧
+      decryptWord (encProd encNat encNat (5, 13)) ct = bits) ∧
     CloseTo ((ProbComp.eval (textbookKeyGen constNonBlumGen n)).map Prod.fst)
       (publicKeyLaw (fun k => ProbComp.eval (constNonBlumGen k)) n)
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) ∧
@@ -185,7 +185,7 @@ theorem textbookWordINDCPA_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
-    IsPPTOn encUnary (encPair encBits encBits) (textbookKeyGen gen) ∧
+    IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) ∧
       WordINDCPA (textbookKeyGen gen) encryptWord :=
   ⟨isPPTOn_textbookKeyGen hgen,
    (indcpa_textbookGoldwasserMicali hsize hQR).wordINDCPA_bitwiseEncrypt

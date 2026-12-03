@@ -75,13 +75,14 @@ private theorem respectsArgumentOrder_iff_atCuts {D : ContinuousDrawing (inciden
     let c := incidenceDart (argumentSuccessor o) true
     have hne := incidenceDart_injective (F := F) true
     by_cases hs : argumentSuccessor o = o
-    · obtain ⟨p, hop, hp⟩ := exists_constraint_incidenceDart o (r.rotate a) (r.vertex_rotate a)
+    · obtain ⟨p, hop, hp⟩ := exists_constraint_incidenceDart o.1 (r.rotate a)
+        (by simpa [a] using r.vertex_rotate a)
       exact hp.symm.trans (congrArg (incidenceDart · true)
         ((same_scope_of_fixed_successor o hs hop).trans hs.symm))
     have hac : a.vertex = c.vertex := by simp [a, c]
     apply (rotate_eq_iff_no_intermediate r a c hac (hne.ne (Ne.symm hs))).mpr
     intro b hb hba hbc
-    obtain ⟨p, hop, rfl⟩ := exists_constraint_incidenceDart o b hb
+    obtain ⟨p, hop, rfl⟩ := exists_constraint_incidenceDart o.1 b (by simpa [a] using hb)
     have hpo : p ≠ o := fun he => hba (congrArg (incidenceDart · true) he)
     have hpn : p ≠ argumentSuccessor o := fun he => hbc (congrArg (incidenceDart · true) he)
     intro hm

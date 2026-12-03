@@ -165,7 +165,7 @@ theorem size_accumulate (as : List (Fin (r + 4))) :
     (accumulate as).size = 2 * as.length + 1 := by
   induction as with
   | nil => rfl
-  | cons a as ih => simp only [accumulate, Code.size, ih, List.length_cons]; omega
+  | cons a as ih => simp only [accumulate, Program.Code.size, ih, List.length_cons]; omega
 
 private theorem exec_accumulate {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)))
     (hin : ∀ i ∈ as, IsDigit i) (x : Data (r + 4)) (hbase : x.regs base = radix w)
@@ -206,7 +206,7 @@ def assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) : Code .standard (r + 4
 /-- Assembly has a linear instruction count independent of the physical width. -/
 theorem size_assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) :
     (assemble as d).size = 2 * as.length + 8 := by
-  simp only [assemble, Code.size, Workspace.setup, size_accumulate]; omega
+  simp only [assemble, Program.Code.size, Workspace.setup, size_accumulate]; omega
 
 /-- Reconstruction is checked at the original physical width. All intermediate Horner values
 fit because the nonnegative final scalar fits. Inputs are preserved when disjoint from `d`.
@@ -242,7 +242,7 @@ theorem size_extract (ds : List (Fin (r + 4))) :
     (extract ds).size = 2 * ds.length + 1 := by
   induction ds with
   | nil => rfl
-  | cons d ds ih => simp only [extract, Code.size, ih, List.length_cons]; omega
+  | cons d ds ih => simp only [extract, Program.Code.size, ih, List.length_cons]; omega
 
 private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
     (hout : ∀ i ∈ ds, IsDigit i) (hnd : ds.Nodup) (x : Data (r + 4))
@@ -291,7 +291,7 @@ def split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) : Code .standard (r + 4) :
 /-- Conversion has a linear width-independent instruction count, including radix setup. -/
 theorem size_split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) :
     (split a ds).size = 2 * ds.length + 8 := by
-  simp only [split, Code.size, Workspace.setup, size_extract]; omega
+  simp only [split, Program.Code.size, Workspace.setup, size_extract]; omega
 
 /-- Exact conversion when the supplied digit list has enough capacity. The input may occur
 among the outputs: its value is copied into workspace before any digit is written. -/

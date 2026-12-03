@@ -43,9 +43,10 @@ source. Key conventions:
 * *Lazy simulator exponent draw.* Because `dhSim F` receives `d` only when querying `fkeGroup`'s
   backdoor, it draws its pair of exponents on its first duplex-channel activation after observing
   `d`, keeping `dhSim F` independent of `gen`.
-* *Scope.* Strict-PPT certificates and `Computational.EmulatesOn` under
-  `F.DDH (fun n => (gen n).eval)` are deferred to a stacked follow-up PR (`feat/uc-dh-ke-ppt`,
-  tracked under #8377 and #5293).
+* *Scope.* Exact corrupted-case simulation (`Corrupted.lean`), the concrete all-honest DDH
+  reduction (`Reduction.lean`), strict-PPT certificates (`Certificates.lean`), and the
+  `Computational.EmulatesOn` realization theorem (`Realize.lean`) are proved in sibling modules
+  under `DHKeyExchange/` (#8377 / #5293).
 
 ## Main definitions
 

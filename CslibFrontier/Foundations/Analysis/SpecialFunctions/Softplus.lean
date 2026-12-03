@@ -62,6 +62,10 @@ namespace Real
 /-- The envelope `(1 + t²) e^{-|t|/2}`. -/
 @[expose] noncomputable def logisticEnvelope (t : ℝ) : ℝ := (1 + t ^ 2) * exp (-|t| / 2)
 
+/-- The envelope is positive. -/
+theorem logisticEnvelope_pos (t : ℝ) : 0 < logisticEnvelope t := by
+  unfold logisticEnvelope; positivity
+
 theorem hasDerivAt_softplus (s : ℝ) : HasDerivAt softplus (sigmoid s) s := by
   have h1 : (0 : ℝ) < 1 + exp s := by positivity
   have := ((hasDerivAt_exp s).const_add 1).log h1.ne'

@@ -39,9 +39,9 @@ example :
 -- Boundary words: empty word, zero denominator, and unreduced fraction all decode totally.
 example :
     Decoder.rat.decode [] = 0 ∧
-    Decoder.rat.decode (encPair encIntBin encNat (3, 0)) = 0 ∧
-    Decoder.rat.decode (encPair encIntBin encNat (-2, 4)) = -1 / 2 ∧
-    Decoder.rat.decode (encPair encIntBin encNat (0, 5)) = 0 := by
+    Decoder.rat.decode (encProd encIntBin encNat (3, 0)) = 0 ∧
+    Decoder.rat.decode (encProd encIntBin encNat (-2, 4)) = -1 / 2 ∧
+    Decoder.rat.decode (encProd encIntBin encNat (0, 5)) = 0 := by
   decide +kernel
 
 example (q : ℚ) : Decoder.rat.decode (encRat q) = q :=
@@ -94,7 +94,7 @@ example : ComputableInPolyTime (fun l : List (List Bool) => (l.map Decoder.rat.d
 
 example : ComputableInPolyTime
     (fun l : List (ℕ × ℕ) => (l.map fun p => (p.1 : ℚ) / (p.2 : ℚ)).sum)
-    (encList (encPair encUnary encUnary)) encRat :=
+    (encList (encProd encUnary encUnary)) encRat :=
   rat_sum.comp (.map (ratUnary_to_rat.comp ratUnary_divNat))
 
 example : ComputableInPolyTime (fun q : ℚ => q.den) encRatUnary encUnary := by
@@ -105,21 +105,21 @@ example : ComputableInPolyTime (fun q : ℚ => q) encRatUnary encRat := by
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => ((p.1 : ℚ) / (p.2 : ℚ)).den)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   ratUnary_den.comp (ratUnary_divNat' (.fst _ _) (.snd _ _))
 
 example : ComputableInPolyTime
     (fun p : ℚ × ℚ => (p.1.den : ℚ) / (p.2.den : ℚ))
-    (encPair encRatUnary encRatUnary) encRatUnary := by
+    (encProd encRatUnary encRatUnary) encRatUnary := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 p.2 - min p.1 p.2)
-    (encPair encRat encRat) encRat := by
+    (encProd encRat encRat) encRat := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℚ × List ℚ => p.2.foldl max p.1 - p.2.foldl min p.1)
-    (encPair encRat (encList encRat)) encRat :=
+    (encProd encRat (encList encRat)) encRat :=
   rat_sub' rat_listMaxD rat_listMinD
 
 -- Boundary check: binary-to-unary conversion on `ℚ` is exponential and must fail `fun_prop`.

@@ -27,7 +27,12 @@ public section
 
 namespace Cslib.Complexity.Tests
 
-open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification
+open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Turing.MultiTapeTM
+
+/-- `CountingSparsify.encState` preserves the former right-nested tuple encoding identically. -/
+example (n : ℕ) (stk : List (CNF ℕ)) (acc : ℕ) :
+    CountingSparsify.encState ⟨n, stk, acc⟩ =
+      encProd encUnary (encProd (encList encCNF) encNat) (n, (stk, acc)) := rfl
 
 /-! ### 1. Step-by-step trace of `CountingSparsify.step` on `flowerWithTautology` -/
 
@@ -38,15 +43,15 @@ containing the nontautological normal form of the 2-clause flower, accumulator `
 weighted by `2 ^ (3 - 3) * 1 = 1` for a total of `5`). -/
 example :
     CountingSparsify.init 2 flowerWithTautology =
-      (3, ([[[(0, true), (1, true)], [(0, true), (2, false)]]], 0)) ∧
+      ⟨3, [[[(0, true), (1, true)], [(0, true), (2, false)]]], 0⟩ ∧
     CountingSparsify.step 2 2 CNF.modelCount (CountingSparsify.init 2 flowerWithTautology) =
-      (3, ([[[(0, true)]], [[(1, true)], [(2, false)], [(0, false)]]], 0)) ∧
+      ⟨3, [[[(0, true)]], [[(1, true)], [(2, false)], [(0, false)]]], 0⟩ ∧
     (CountingSparsify.step 2 2 CNF.modelCount)^[2]
         (CountingSparsify.init 2 flowerWithTautology) =
-      (3, ([[[(1, true)], [(2, false)], [(0, false)]]], 4)) ∧
+      ⟨3, [[[(1, true)], [(2, false)], [(0, false)]]], 4⟩ ∧
     (CountingSparsify.step 2 2 CNF.modelCount)^[3]
         (CountingSparsify.init 2 flowerWithTautology) =
-      (3, ([], 5)) :=
+      ⟨3, [], 5⟩ :=
   ⟨by decide, by decide, by decide, by decide⟩
 
 /-! ### 2. Full `CountingSparsify.search` evaluation and edge cases -/

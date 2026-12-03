@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 public import CslibFrontier.Logics.SecondOrder.Grounding
 public import CslibFrontier.Logics.SecondOrder.Projection
+import CslibFrontier.Tactic.FirstOrder
 
 /-!
 # Grounding ordered existential second-order sentences by quantifier-free projections
@@ -147,13 +148,6 @@ private noncomputable def padZeroGuard (t : Φ.GroundTag) (a : Fin 2) :
     else
       ⊤
 
-private theorem isQF_padZeroGuard (t : Φ.GroundTag) (a : Fin 2) :
-    (padZeroGuard Φ t a).IsQF := by
-  refine Formula.isQF_iInf _ fun j => ?_
-  split_ifs
-  · exact QFNumeric.isQF_isZero _
-  · exact BoundedFormula.IsQF.top
-
 private theorem realize_padZeroGuard {n : ℕ} [Fact (2 ≤ n)] (t : Φ.GroundTag) (a : Fin 2)
     (x : Fin 2 × Fin Φ.groundDim → Fin n) :
     (padZeroGuard Φ t a).Realize x ↔
@@ -161,37 +155,25 @@ private theorem realize_padZeroGuard {n : ℕ} [Fact (2 ≤ n)] (t : Φ.GroundTa
         x (a, Fin.natAdd Φ.groundTagCard j) = 0 := by
   rw [padZeroGuard, Formula.realize_iInf]
   refine forall_congr' fun j => ?_
-  by_cases hj : Φ.groundCoordArity t ≤ j.val
-  · simp only [hj, ↓reduceIte, QFNumeric.realize_isZero, true_implies]
-  · simp only [hj, ↓reduceIte, false_implies]
-    exact iff_of_true FO.formula_realize_top trivial
+  by_cases hj : Φ.groundCoordArity t ≤ j.val <;> fo_simp [hj]
 
 private noncomputable def selfEqGuard :
     qfNumericLanguage.Formula (Fin 2 × Fin Φ.groundDim) :=
   Formula.iInf fun idx : Fin Φ.groundDim => QFNumeric.varEq (0, idx) (1, idx)
 
-private theorem isQF_selfEqGuard : (selfEqGuard Φ).IsQF :=
-  Formula.isQF_iInf _ fun _ => QFNumeric.isQF_varEq _ _
-
 private theorem realize_selfEqGuard {n : ℕ} [Fact (2 ≤ n)]
     (u v : Fin Φ.groundDim → Fin n) :
     (selfEqGuard Φ).Realize (fun p => (![u, v] p.1) p.2) ↔ u = v := by
-  rw [selfEqGuard, Formula.realize_iInf]
-  simp only [QFNumeric.realize_varEq, Matrix.cons_val_zero, Matrix.cons_val_one]
-  exact funext_iff.symm
+  fo_simp [selfEqGuard, funext_iff]
 
 private noncomputable def selfTautology :
     ProjectionFormula qfNumericLanguage L (Fin 2 × Fin Φ.groundDim) :=
   .guardAnd (selfEqGuard Φ) (.const true)
 
-private theorem isQF_selfTautology : (selfTautology Φ).IsQF :=
-  ProjectionFormula.IsQF.guardAnd (isQF_selfEqGuard Φ) (ProjectionFormula.isQF_const true)
-
 private theorem realize_selfTautology {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
     (u v : Fin Φ.groundDim → Fin n) :
     (selfTautology Φ).toFormula.Realize (fun p => (![u, v] p.1) p.2) ↔ u = v := by
-  rw [selfTautology, ProjectionFormula.realize_guardAnd, realize_selfEqGuard]
-  simp only [ProjectionFormula.realize_const_true, and_true]
+  fo_simp [selfTautology, realize_selfEqGuard]
 
 variable [L.IsRelational]
 
@@ -232,14 +214,12 @@ private noncomputable def targetCompatGuard (t tgt : Φ.GroundTag)
 private theorem isQF_targetCompatGuard (t tgt : Φ.GroundTag)
     (mp : tgt.Coord → Option t.Coord) :
     (targetCompatGuard Φ t tgt mp).IsQF := by
-  rw [targetCompatGuard]
-  split_ifs
-  · refine (isQF_hasBinaryTag _ _ 1).inf ((isQF_padZeroGuard Φ tgt 1).inf ?_)
-    refine Formula.isQF_iInf _ fun j => ?_
-    cases mp j with
-    | none => exact BoundedFormula.IsQF.top
-    | some i => exact QFNumeric.isQF_varEq _ _
-  · exact BoundedFormula.isQF_bot
+  have hmp (j : tgt.Coord) :
+      (match mp j with
+        | none => (⊤ : qfNumericLanguage.Formula (Fin 2 × Fin Φ.groundDim))
+        | some i => QFNumeric.varEq (1, coordIdx Φ tgt j) (0, coordIdx Φ t i)).IsQF := by
+    cases mp j <;> fo_qf
+  fo_qf [targetCompatGuard, padZeroGuard]
 
 private noncomputable def templateListGuard (t : Φ.GroundTag)
     (l : List (Template (L.sum ESO.orderLanguage) GroundTag.Coord t)) :
@@ -272,11 +252,6 @@ private theorem realize_templateListGuard {n : ℕ} [Fact (2 ≤ n)] (t : Φ.Gro
 private noncomputable def uncondTemplatesFormula (t : Φ.GroundTag) (b : Bool) :
     ProjectionFormula qfNumericLanguage L (Fin 2 × Fin Φ.groundDim) :=
   .guardAnd (templateListGuard Φ t (Φ.groundTemplates t b)) (.const true)
-
-private theorem isQF_uncondTemplatesFormula (t : Φ.GroundTag) (b : Bool) :
-    (uncondTemplatesFormula Φ t b).IsQF :=
-  ProjectionFormula.IsQF.guardAnd (isQF_templateListGuard Φ t _)
-    (ProjectionFormula.isQF_const true)
 
 private noncomputable def clauseZeroFormula (s : Φ.Subformula) (b : Bool) :
     ProjectionFormula qfNumericLanguage L (Fin 2 × Fin Φ.groundDim) :=
@@ -317,27 +292,14 @@ private noncomputable def clauseZeroFormula (s : Φ.Subformula) (b : Bool) :
 
 private theorem isQF_clauseZeroFormula (s : Φ.Subformula) (b : Bool) :
     (clauseZeroFormula Φ s b).IsQF := by
+  have := isQF_targetCompatGuard Φ
+  have := isQF_templateListGuard Φ
   rcases s with ⟨⟨k, ψ⟩, hs⟩
   cases ψ with
-  | equal t₁ t₂ =>
-    refine ProjectionFormula.IsQF.guardAnd ((isQF_targetCompatGuard Φ _ _ _).inf ?_)
-      (ProjectionFormula.isQF_const true)
-    cases b
-    · exact (QFNumeric.isQF_varEq _ _).not
-    · exact QFNumeric.isQF_varEq _ _
   | rel R ts =>
-    rcases R with (R_in | ⟨⟨⟩, hr⟩) | r_var
-    · refine ProjectionFormula.IsQF.guardAnd (isQF_targetCompatGuard Φ _ _ _) ?_
-      cases b
-      · exact ProjectionFormula.isQF_negLit _ _
-      · exact ProjectionFormula.isQF_posLit _ _
-    · refine ProjectionFormula.IsQF.guardAnd ((isQF_targetCompatGuard Φ _ _ _).inf ?_)
-        (ProjectionFormula.isQF_const true)
-      cases b
-      · exact (QFNumeric.isAtomic_le _ _).isQF
-      · exact (QFNumeric.isAtomic_le _ _).isQF.not
-    · exact isQF_uncondTemplatesFormula Φ _ b
-  | falsum | imp _ _ | all _ => exact isQF_uncondTemplatesFormula Φ _ b
+    rcases R with (R_in | ⟨⟨⟩, hr⟩) | r_var <;>
+      fo_qf [clauseZeroFormula, uncondTemplatesFormula]
+  | _ => fo_qf [clauseZeroFormula, uncondTemplatesFormula]
 
 private noncomputable def activeTagFormula (t : Φ.GroundTag) (b : Bool) :
     ProjectionFormula qfNumericLanguage L (Fin 2 × Fin Φ.groundDim) :=
@@ -348,30 +310,12 @@ private noncomputable def activeTagFormula (t : Φ.GroundTag) (b : Bool) :
   | .relVar r => uncondTemplatesFormula Φ (.relVar r) b
   | .top => uncondTemplatesFormula Φ .top b
 
-private theorem isQF_activeTagFormula (t : Φ.GroundTag) (b : Bool) :
-    (activeTagFormula Φ t b).IsQF := by
-  cases t with
-  | clause s i =>
-    dsimp only [activeTagFormula]
-    split_ifs
-    · exact isQF_clauseZeroFormula Φ s b
-    · exact isQF_uncondTemplatesFormula Φ _ b
-  | var _ | relVar _ | top =>
-    exact isQF_uncondTemplatesFormula Φ _ b
-
 private noncomputable def tagBranch (t : Φ.GroundTag) (b : Bool) :
     ProjectionFormula qfNumericLanguage L (Fin 2 × Fin Φ.groundDim) :=
   if inGroundDomain Φ t then
     .branch (padZeroGuard Φ t 0) (activeTagFormula Φ t b) (selfTautology Φ)
   else
     selfTautology Φ
-
-private theorem isQF_tagBranch (t : Φ.GroundTag) (b : Bool) :
-    (tagBranch Φ t b).IsQF := by
-  rw [tagBranch]
-  split_ifs
-  · exact ⟨isQF_padZeroGuard Φ t 0, isQF_activeTagFormula Φ t b, isQF_selfTautology Φ⟩
-  · exact isQF_selfTautology Φ
 
 /-- `BIT`-free quantifier-free projection formulas defining `FO.cnf.pos` and `FO.cnf.neg` for the
 ordered grounding of `Φ : ESO.Sentence (L.sum ESO.orderLanguage)`. -/
@@ -393,10 +337,15 @@ noncomputable def groundQFInterpretation :
 
 /-- **`Φ.groundQFInterpretation` is a `BIT`-free quantifier-free projection.** -/
 theorem isQFProjection_groundQFInterpretation :
-    Φ.groundQFInterpretation.IsQFProjection := by
-  refine FullTupleInterpretation.isQFProjection_ofQFProjection _ fun R => ?_
-  cases R <;> exact isQF_dispatchBinaryTag 0 (groundTagCode Φ) (allGroundTags Φ)
-    (fun t _ => isQF_tagBranch Φ t _) (isQF_selfTautology Φ)
+    Φ.groundQFInterpretation.IsQFProjection :=
+  FullTupleInterpretation.isQFProjection_ofQFProjection _ fun R => by
+    have := isQF_clauseZeroFormula Φ
+    have := isQF_templateListGuard Φ
+    cases R <;> refine isQF_dispatchBinaryTag 0 (groundTagCode Φ) (allGroundTags Φ) (fun t _ => ?_)
+      (by fo_qf [selfTautology, selfEqGuard])
+    all_goals cases t <;>
+      fo_qf [tagBranch, activeTagFormula, padZeroGuard, selfTautology, selfEqGuard,
+        uncondTemplatesFormula]
 
 /-! ### Active-tuple embedding and clause semantics -/
 
@@ -569,8 +518,7 @@ private theorem realize_uncondTemplatesFormula_of_guard_top (t : Φ.GroundTag) (
         ∃ (y : τ.target.Coord → Fin M.size)
           (_ : (Φ.groundInterpretation.domain τ.target).Realize y),
           v = embedGroundSigma M τ.target y ∧ τ.Compat (extractCoords M t u) y := by
-  rw [uncondTemplatesFormula, ProjectionFormula.realize_guardAnd]
-  simp only [ProjectionFormula.realize_const_true, and_true, realize_templateListGuard]
+  conv_lhs => simp only [fo_realize, uncondTemplatesFormula, realize_templateListGuard]
   refine exists_congr fun τ => and_congr_right fun hτ => ?_
   rw [realize_targetCompatGuard_iff M t τ.target τ.map u v, htop τ hτ]
   exact ⟨fun h => ⟨FO.formula_realize_top, h⟩, fun ⟨_, h⟩ => h⟩
@@ -615,24 +563,20 @@ private theorem realize_activeTagFormula (t : Φ.GroundTag) (b : Bool)
       | equal t₁ t₂ =>
         let sEq : Φ.Subformula := ⟨⟨k, .equal t₁ t₂⟩, hs⟩
         let tEq : Φ.GroundTag := .clause sEq 0
-        simp only [clauseZeroFormula, ProjectionFormula.realize_guardAnd,
-          ProjectionFormula.realize_const_true, and_true, Formula.realize_inf]
+        conv_lhs => simp only [fo_realize, clauseZeroFormula]
         refine realize_singletonTemplate_iff (t := tEq) (b := b) M rfl ?_
-        cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.realize_not,
-          QFNumeric.realize_varEq, Matrix.cons_val_zero] <;> rfl
+        cases b <;> fo_simp <;> rfl
       | rel R ts =>
         rcases R with (R_in | ⟨⟨⟩, hr⟩) | r_var
         · let sRel : Φ.Subformula := ⟨⟨k, .rel (.inl (.inl R_in)) ts⟩, hs⟩
           let tRel : Φ.GroundTag := .clause sRel 0
-          simp only [clauseZeroFormula, ProjectionFormula.realize_guardAnd]
+          conv_lhs => simp only [fo_realize, clauseZeroFormula]
           refine realize_singletonTemplate_iff (t := tRel) (b := b) M rfl ?_
-          cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, ProjectionFormula.realize_negLit,
-            ProjectionFormula.realize_posLit, Matrix.cons_val_zero] <;> rfl
+          cases b <;> fo_simp <;> rfl
         · subst hr
           let sOrd : Φ.Subformula := ⟨⟨k, .rel (.inl (.inr ⟨(), rfl⟩)) ts⟩, hs⟩
           let tOrd : Φ.GroundTag := .clause sOrd 0
-          simp only [clauseZeroFormula, ProjectionFormula.realize_guardAnd,
-            ProjectionFormula.realize_const_true, and_true, Formula.realize_inf]
+          conv_lhs => simp only [fo_realize, clauseZeroFormula]
           refine realize_singletonTemplate_iff (t := tOrd) (b := b) M rfl ?_
           have hlt_realize :
               (Relations.formula (L := L.sum ESO.orderLanguage) (Sum.inr ESO.ltSym)

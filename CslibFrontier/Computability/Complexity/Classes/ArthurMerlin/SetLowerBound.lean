@@ -158,8 +158,8 @@ def verifier (enc : α ↪ List Bool) (N c m T : Polynomial ℕ) (ℓ : α → �
 @[fun_prop]
 theorem computableInPolyTime_verifier {N c m T : Polynomial ℕ} {ℓ : α → ℕ}
     {R : α × List Bool → Bool} (hℓ : ComputableInPolyTime ℓ enc encUnary)
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool) :
-    ComputableInPolyTime (verifier enc N c m T ℓ R) (encPair enc encBits) encBool := by
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool) :
+    ComputableInPolyTime (verifier enc N c m T ℓ R) (encProd enc encBits) encBool := by
   have ha := ComputableInPolyTime.fst enc encBits
   have hword := ComputableInPolyTime.snd enc encBits
   have hn := (ComputableInPolyTime.encoding_length enc).comp ha
@@ -288,10 +288,10 @@ for at least two thirds of the random strings when the set of strings of `N(n)` 
 certificate of `c(n)` bits accepted by `R` has at least `K a` elements, and for at most a third
 when it has at most `K a / 2`. Inputs between the two bounds carry no obligation. -/
 theorem exists_verifier_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool → Bool}
-    {K : α → ℕ} (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    {K : α → ℕ} (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a) :
     ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, (K a ≤ #(certifiedSet enc N c R a) → 2 * 2 ^ p.eval (enc a).length ≤
           3 * #{r : Fin (p.eval (enc a).length) → Bool |
             ∃ y : Fin (q.eval (enc a).length) → Bool, V (a, List.ofFn r ++ List.ofFn y) = true}) ∧
@@ -334,7 +334,7 @@ polynomials, and `K` a polynomial-time threshold in binary with `K a > 0`. If th
 of `N(n)` bits with a certificate of `c(n)` bits accepted by `R` has at least `K a` elements for
 every member `a` of `A`, and at most `K a / 2` for every non-member, then `A ∈ AM`. -/
 theorem mem_AM_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool → Bool} {K : α → ℕ}
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a)
     (hmem : ∀ a ∈ A, K a ≤ #(certifiedSet enc N c R a))
     (hnot : ∀ a ∉ A, 2 * #(certifiedSet enc N c R a) ≤ K a) : A ∈ AM enc :=
@@ -345,7 +345,7 @@ theorem mem_AM_of_card_certifiedSet {N c : Polynomial ℕ} {R : α × List Bool 
 from the instance in unary. Padding every counted element with zeros preserves its multiplicity. -/
 theorem mem_AM_of_card_certifiedSet_of_length {N c K : α → ℕ} {R : α × List Bool → Bool}
     (hN : ComputableInPolyTime N enc encUnary) (hc : ComputableInPolyTime c enc encUnary)
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a)
     (hmem : ∀ a ∈ A, K a ≤ #{x : BitString (N a) | ∃ z : BitString (c a),
       R (a, List.ofFn x ++ List.ofFn z) = true})
@@ -357,7 +357,7 @@ theorem mem_AM_of_card_certifiedSet_of_length {N c K : α → ℕ} {R : α × Li
     let split := s.eval (enc p.1).length
     R (p.1, (p.2.take split).take (N p.1) ++ (p.2.drop split).take (c p.1)) &&
       !(((p.2.take split).drop (N p.1)).any fun b => b)
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by
     have ha := ComputableInPolyTime.fst enc encBits
     have hw := ComputableInPolyTime.snd enc encBits
     have hn := hN.comp ha
@@ -427,10 +427,10 @@ subtype on which the two cases partition the inputs, and the constructed verifie
 the subtype is the verifier on the underlying input. -/
 theorem exists_perfectlyComplete_verifier_of_card_certifiedSet {N c : Polynomial ℕ}
     {R : α × List Bool → Bool} {K : α → ℕ}
-    (hR : ComputableInPolyTime R (encPair enc encBits) encBool)
+    (hR : ComputableInPolyTime R (encProd enc encBits) encBool)
     (hK : ComputableInPolyTime K enc encNat) (hKpos : ∀ a, 0 < K a) :
     ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, (K a ≤ #(certifiedSet enc N c R a) → ∀ r : Fin (p.eval (enc a).length) → Bool,
           ∃ y : Fin (q.eval (enc a).length) → Bool, V (a, List.ofFn r ++ List.ofFn y) = true) ∧
         (2 * #(certifiedSet enc N c R a) ≤ K a → 2 * 2 ^ p.eval (enc a).length ≤

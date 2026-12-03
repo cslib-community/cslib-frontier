@@ -14,10 +14,10 @@ import CslibFrontier.Tactic.PolyTime
 open Turing.MultiTapeTM
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
-    (encPair encUnary encUnary) encUnary := by fun_prop
+    (encProd encUnary encUnary) encUnary := by fun_prop
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
-    (encPair encUnary encUnary) encUnary := by fun_prop
+    (encProd encUnary encUnary) encUnary := by fun_prop
 
 example (n : ℕ) : n / 0 = 0 ∧ n % 0 = n := by simp
 
@@ -50,7 +50,7 @@ example {α : Type} {input : α ↪ List Bool} {votes : α → List Bool}
 -- A fixed Boolean operation needs no separate computational assumption.
 example (op : Bool → Bool → Bool) :
     ComputableInPolyTime (fun p : List Bool × List Bool => p.1.zipWith op p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   fun_prop
 
 -- The computed cap is essential to binary-to-unary conversion.

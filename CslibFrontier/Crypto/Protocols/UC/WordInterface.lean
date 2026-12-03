@@ -158,19 +158,23 @@ structure WordInterface {ι : Type} (E : ι → Type) : Type 1 where
   /-- Total decoder recovering a typed reply from a word. -/
   decodeReply : (q : ι) → List Bool → E q
   decodeReply_reply : ∀ q r, decodeReply q (reply q r) = r
-  /-- Decoding a reply word and re-encoding it is one polynomial-time word map per channel. -/
+  /-- Decoding a reply word and re-encoding it is one polynomial-time word map per channel.
+  Because `replyNormalize : Channel → List Bool → List Bool` is indexed only by `Channel` (via
+  `reply_decodeReply`), queries mapped to the same `Channel` must share the same reply-word image
+  (and hence equinumerous reply types `E q`); otherwise distinct reply types should use distinct
+  `Channel` tags. -/
   replyNormalize : Channel → List Bool → List Bool
   reply_decodeReply : ∀ q w, reply q (decodeReply q w) = replyNormalize (channel q) w
   computable_replyNormalize :
     ComputableInPolyTime (fun c : Channel × List Bool => replyNormalize c.1 c.2)
-      (encPair (encFinite Channel) encBits) encBits
+      (encProd (encFinite Channel) encBits) encBits
   /-- The same normalization cost certificate for requests. -/
   requestNormalize : Channel → List Bool → List Bool
   request_decodeQuery : ∀ c w,
     channel (decodeQuery c w) = c ∧ request (decodeQuery c w) = requestNormalize c w
   computable_requestNormalize :
     ComputableInPolyTime (fun c : Channel × List Bool => requestNormalize c.1 c.2)
-      (encPair (encFinite Channel) encBits) encBits
+      (encProd (encFinite Channel) encBits) encBits
 
 attribute [instance] WordInterface.decEq WordInterface.finite
 
@@ -223,20 +227,20 @@ private theorem computable_sum_channel_word
     {C₁ C₂ : Type} [Finite C₁] [Finite C₂]
     {f₁ : C₁ → List Bool → List Bool} {f₂ : C₂ → List Bool → List Bool}
     (hf₁ : ComputableInPolyTime (fun p : C₁ × List Bool => f₁ p.1 p.2)
-      (encPair (encFinite C₁) encBits) encBits)
+      (encProd (encFinite C₁) encBits) encBits)
     (hf₂ : ComputableInPolyTime (fun p : C₂ × List Bool => f₂ p.1 p.2)
-      (encPair (encFinite C₂) encBits) encBits) :
+      (encProd (encFinite C₂) encBits) encBits) :
     ComputableInPolyTime
       (fun p : (C₁ ⊕ C₂) × List Bool => Sum.elim f₁ f₂ p.1 p.2)
-      (encPair (encFinite (C₁ ⊕ C₂)) encBits) encBits := by
+      (encProd (encFinite (C₁ ⊕ C₂)) encBits) encBits := by
   refine ComputableInPolyTime.finite_cases (tagEncoding := encFinite (C₁ ⊕ C₂))
     (tag := Prod.fst) (branch := fun choice p => Sum.elim f₁ f₂ choice p.2)
     (ComputableInPolyTime.fst (encFinite (C₁ ⊕ C₂)) encBits) ?_
   rintro (c₁ | c₂)
-  · exact hf₁.comp ((ComputableInPolyTime.const (encIn := encPair (encFinite (C₁ ⊕ C₂)) encBits)
+  · exact hf₁.comp ((ComputableInPolyTime.const (encIn := encProd (encFinite (C₁ ⊕ C₂)) encBits)
       (encOut := encFinite C₁) c₁).prod
       (ComputableInPolyTime.snd (encFinite (C₁ ⊕ C₂)) encBits))
-  · exact hf₂.comp ((ComputableInPolyTime.const (encIn := encPair (encFinite (C₁ ⊕ C₂)) encBits)
+  · exact hf₂.comp ((ComputableInPolyTime.const (encIn := encProd (encFinite (C₁ ⊕ C₂)) encBits)
       (encOut := encFinite C₂) c₂).prod
       (ComputableInPolyTime.snd (encFinite (C₁ ⊕ C₂)) encBits))
 
@@ -436,7 +440,7 @@ def party {n : ℕ} [NeZero n] {In Out : Type} (input : WordPort In Out) :
       computable :=
         ((ComputableInPolyTime.unary_finMod (NeZero.pos n) (encFinEnum (Fin n))).comp
           Decoder.unary.computableInPolyTime).exists_degree }
-  { query := encPair (encFinEnum (Fin n)) input.query
+  { query := encProd (encFinEnum (Fin n)) input.query
     queryDecoder := Decoder.pair finDecoder input.queryDecoder
     reply := encOption input.reply
     replyDecoder := Decoder.option input.replyDecoder }
@@ -682,14 +686,14 @@ theorem isOraclePPTOn_normalizeRequests {ι α β : Type} {E : ι → Type}
   let handler (a : α) (cw : I.Channel × List Bool) : WordOracleComp I.Channel (List Bool) :=
     List.take (fuel a) <$> ProbOracleComp.query (cw.1, I.requestNormalize cw.1 cw.2)
   have hhandler :
-      IsOraclePPTOn (encPair input (encPair (encFinite I.Channel) encBits)) encBits
+      IsOraclePPTOn (encProd input (encProd (encFinite I.Channel) encBits)) encBits
         (fun p => handler p.1 p.2) :=
     IsOraclePPTOn.query_take_with (opEncoding := encFinite I.Channel)
       ((ComputableInPolyTime.fst (encFinite I.Channel) encBits).comp
-        (ComputableInPolyTime.snd input (encPair (encFinite I.Channel) encBits)))
+        (ComputableInPolyTime.snd input (encProd (encFinite I.Channel) encBits)))
       (I.computable_requestNormalize.comp
-        (ComputableInPolyTime.snd input (encPair (encFinite I.Channel) encBits)))
-      (hfuel.comp (ComputableInPolyTime.fst input (encPair (encFinite I.Channel) encBits)))
+        (ComputableInPolyTime.snd input (encProd (encFinite I.Channel) encBits)))
+      (hfuel.comp (ComputableInPolyTime.fst input (encProd (encFinite I.Channel) encBits)))
   have hsim :=
     (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
       (operationEncoding := encFinite I.Channel)

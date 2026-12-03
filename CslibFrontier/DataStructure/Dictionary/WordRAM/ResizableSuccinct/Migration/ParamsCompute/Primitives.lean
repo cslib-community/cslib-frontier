@@ -141,13 +141,6 @@ private theorem realizesBounded_log2Step :
   all_goals try omega
   all_goals exact hacc1.of_le (by omega)
 
-private theorem memoryCost_log2Step_ge_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (log2StepProg x) s := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [log2StepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]
-  split_ifs <;> omega
-
 private theorem memoryCost_log2Step_le_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (log2StepProg x) s ≤ 1 := by
   rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
@@ -223,11 +216,10 @@ theorem realizesBounded_log2Cap :
     RealizesBounded .exact log2CapProg
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       Log2CapPre (fun _ _ => 0) := by
-  realize [RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_log2Step memoryCost_log2Step_ge_one]
+  realize [realizesBounded_log2Step]
   rcases d with ⟨hdrAddr, ⟨K, x₀⟩⟩
   obtain ⟨hfr, hx₀, hK⟩ := h
-  exact (log2Loop_spec hfr hx₀ hK).1
+  exact iterationSafe_imp (log2Loop_spec hfr hx₀ hK).1 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Functional specification and `≤ K` cost bound for `log2CapProg`. -/
 theorem log2CapProg_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}

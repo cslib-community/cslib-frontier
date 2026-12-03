@@ -103,10 +103,10 @@ example (k : ℕ) (hk : 0 < k) (x₀ x₁ : Bool) (g : Scheme.Garbled)
 /-- The toy hash is computed in polynomial time. -/
 theorem toyHash_polyTime : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : List Bool × List Bool => toyHash p.1 p.2)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
     Turing.MultiTapeTM.encBits := by
   have hp := Turing.MultiTapeTM.ComputableInPolyTime.id'
-    (encIn := Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+    (encIn := Cslib.Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
   exact Turing.MultiTapeTM.ComputableInPolyTime.bitsZipWithInput xor hp.fst'
     ((hp.snd'.bitsAppend hp.snd').bitsAppend hp.snd')
 
@@ -120,8 +120,8 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
   HalfGates.scheme_isEfficient h.polyTime
 
 /-- The simulator with the toy hash is PPT. -/
-example : IsPPTOn (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary
-      (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits encXorAndCircuit)) encPrvView
+example : IsPPTOn (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary
+      (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits encXorAndCircuit)) encPrvView
     (fun (k, y, f) => HalfGates.simWord toyHash k y f) :=
   HalfGates.isPPTOn_simWord toyHash_polyTime
 
@@ -161,12 +161,12 @@ open Turing.MultiTapeTM in
 the encoded view. -/
 theorem adversary_isPPT : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit)
     (encOption encPrvView) encBool encUnit adversary where
-  choose := (ComputableInPolyTime.const (encIn := encPair encUnary encUnit)
-    (encOut := encPair (encQuery XorAndCircuit encXorAndCircuit) encUnit) (query, ())).isPPTOn
+  choose := (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
+    (encOut := encProd (encQuery XorAndCircuit encXorAndCircuit) encUnit) (query, ())).isPPTOn
   guess := by
     have hview := (ComputableInPolyTime.optionGetD encPrvView).comp
-      ((ComputableInPolyTime.snd encUnary (encPair encUnit (encOption encPrvView))).snd'.prod
-        (ComputableInPolyTime.const (encIn := encPair encUnary (encPair encUnit
+      ((ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encPrvView))).snd'.prod
+        (ComputableInPolyTime.const (encIn := encProd encUnary (encProd encUnit
           (encOption encPrvView))) (encOut := encPrvView) ⟨[], [], []⟩))
     exact (ComputableInPolyTime.bitsGetDWithInput (encPrvView_decInfo_polyTime hview)
       (ComputableInPolyTime.const 0) false).isPPTOn

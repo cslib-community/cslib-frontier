@@ -57,14 +57,11 @@ structure FinalProdArgs where
   /-- Field `scalar` of `FinalProdArgs`. -/
   scalar : ℕ
 
-/-- Product equivalence encoding `FinalProdArgs` as words. -/
-@[expose] def FinalProdArgs.equiv : FinalProdArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.livePtr, a.liveLen), a.scalar)
-  invFun := fun ((livePtr, liveLen), scalar) => ⟨livePtr, liveLen, scalar⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `FinalProdArgs`. -/
+word_enc_structure encFinalProdArgs : FinalProdArgs where
+  livePtr : wordWords, liveLen : wordWords, scalar : wordWords
 
-instance : WordEncoding FinalProdArgs := .ofEquiv FinalProdArgs.equiv
+instance : WordEncoding FinalProdArgs := ⟨3, encFinalProdArgs⟩
 
 private def finalProdStep : Unit × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ) :=
   fun ⟨_, (curDesc, acc)⟩ =>

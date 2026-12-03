@@ -15,23 +15,18 @@ import Mathlib.SetTheory.Cardinal.NatCard
 /-!
 # Bijective pebble games and counting logic
 
-On a finite structure, the `k`-variable counting rank-`n` type of a position `(S, a)` is finite
-combinatorial data (`Cslib.Logic.FO.CountingType`): the atomic facts about the placed pebbles
-and, if `n > 0`, for each pebble index `j` the **multiset** of rank-`(n - 1)` types reached by
-moving pebble `j` to each element. The counting type replaces the set of reached types in
-`Cslib.Logic.FO.PebbleType` by a multiset, which records how often each type is reached.
+On a finite structure, the `k`-variable counting rank-`n` type of a position `(S, a)` instantiates
+`Cslib.Logic.FO.GenPebbleType` at `F = Multiset`: the atomic facts about the placed pebbles and,
+if `n > 0`, for each pebble index `j` the **multiset** of rank-`(n - 1)` types reached by moving
+pebble `j` to each element.
 
 Two positions have the same counting type exactly when Duplicator wins the `n`-round bijective
-`k`-pebble game between them (`countingType_eq_iff`): a bijection matching the moves of pebble `j`
-type by type exists exactly when the two multisets agree (`Equiv.exists_apply_eq_iff_map_univ_eq`).
-Every counting type is defined by a counting Hintikka formula of quantifier rank at most `n` whose
-free variables are placed (`realize_countingHintikka`), which says how many moves of each pebble
-reach each type. Together with the easy direction `BijPebbleWins.realize_iff`, this gives the
-**game characterization of `C^k`**: on finite structures, Duplicator wins the `n`-round bijective
-`k`-pebble game from `(S, a, b)` exactly when `a` and `b` satisfy the same `k`-variable counting
-formulas of quantifier rank at most `n` with free variables in `S`
-(`bijPebbleWins_iff_forall_realize_iff`), and the infinite game corresponds to all counting
-formulas (`bijPebbleWinsForever_iff_forall_realize_iff`).
+`k`-pebble game between them (`countingType_eq_iff`, via `genPebbleType_eq_iff` and
+`Equiv.exists_apply_eq_iff_map_univ_eq`). Every counting type is defined by a counting Hintikka
+formula (`countingHintikka`, instantiating `GenHintikkaStep`), which says how many moves of each
+pebble reach each type. Together with `GenPebbleWins.realize_iff`, this gives the **game
+characterization of `C^k`** on finite structures (`bijPebbleWins_iff_forall_realize_iff`,
+`bijPebbleWinsForever_iff_forall_realize_iff`).
 
 The hard direction needs finite structures, not only finitely many relation symbols. In the empty
 language with one variable, `ℕ` and `ℝ` satisfy the same counting formulas, since every formula
@@ -84,131 +79,107 @@ variable {L : Language.{u, v}} {M : Type w} {N : Type w'} [L.Structure M] [L.Str
 
 /-! ### Counting types of positions -/
 
-variable (L) in
 /-- The `k`-variable counting rank-`n` types, as combinatorial data: a rank-`0` type is a set of
 atomic facts, and a rank-`(n + 1)` type is a set of atomic facts together with, for each pebble
 index `j`, the multiset of rank-`n` types reached by moving pebble `j`. The body is exposed:
 statements about types use its shape. -/
-@[expose] def CountingType (k : ℕ) : ℕ → Type v
-  | 0 => Set (AtomicIndex L k)
-  | n + 1 => Set (AtomicIndex L k) × (Fin k → Multiset (CountingType k n))
+abbrev CountingType (L : Language.{u, v}) (k : ℕ) : ℕ → Type v :=
+  GenPebbleType Multiset L k
+
+private def mapUnivProfile [Fintype M] {α : Type v} (f : M → α) : Multiset α :=
+  Finset.univ.val.map f
 
 /-- The `k`-variable counting rank-`n` type of the position `(S, a)` in a finite structure: the
 atomic facts about the placed pebbles and, for `n + 1`, the multiset of types reached by moving
 each pebble to each element. -/
-def countingType [Fintype M] : ∀ (n : ℕ), Set (Fin k) → (Fin k → M) → CountingType L k n
-  | 0, S, a => pebbleAtoms S a
-  | n + 1, S, a => (pebbleAtoms S a,
-      fun j => Finset.univ.val.map fun c : M => countingType n (insert j S) (Function.update a j c))
+def countingType [Fintype M] : ∀ (n : ℕ), Set (Fin k) → (Fin k → M) → CountingType L k n :=
+  genPebbleType Multiset mapUnivProfile
 
 theorem countingType_zero [Fintype M] (S : Set (Fin k)) (a : Fin k → M) :
-    countingType (L := L) 0 S a = pebbleAtoms S a := by
-  rw [countingType]
+    countingType (L := L) 0 S a = pebbleAtoms S a :=
+  genPebbleType_zero mapUnivProfile S a
 
 theorem countingType_succ [Fintype M] {n : ℕ} (S : Set (Fin k)) (a : Fin k → M) :
     countingType (L := L) (n + 1) S a = (pebbleAtoms S a,
       fun j => Finset.univ.val.map fun c : M =>
-        countingType n (insert j S) (Function.update a j c)) := by
-  rw [countingType]
+        countingType n (insert j S) (Function.update a j c)) :=
+  genPebbleType_succ mapUnivProfile S a
 
-/-- Equality of rank-`(n + 1)` counting types is componentwise. -/
-theorem CountingType.succ_ext_iff {n : ℕ} {T T' : CountingType L k (n + 1)} :
-    T = T' ↔ T.1 = T'.1 ∧ ∀ j, T.2 j = T'.2 j :=
-  Prod.ext_iff.trans (and_congr Iff.rfl funext_iff)
+private theorem mapUnivProfile_eq_iff_countingStep [Fintype M] [Fintype N] {α : Type v}
+    (f : M → α) (g : N → α) :
+    mapUnivProfile f = mapUnivProfile g ↔
+      QuantGameStep.Step (Q := FiniteVariable.CountingQuant) fun c d => f c = g d := by
+  rw [mapUnivProfile, mapUnivProfile, ← Equiv.exists_apply_eq_iff_map_univ_eq]
+  exact exists_congr fun _ => forall_congr' fun _ => eq_comm
 
 /-- Two positions in finite structures have the same `k`-variable counting rank-`n` type exactly
 when Duplicator wins the `n`-round bijective `k`-pebble game between them. -/
-theorem countingType_eq_iff [Fintype M] [Fintype N] :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-      countingType (L := L) n S a = countingType n S b ↔ BijPebbleWins L n S a b
-  | 0, S, a, b => by
-    rw [bijPebbleWins_zero, countingType_zero, countingType_zero]
-    exact pebbleAtoms_eq_iff
-  | n + 1, S, a, b => by
-    rw [bijPebbleWins_succ, CountingType.succ_ext_iff, countingType_succ, countingType_succ,
-      pebbleAtoms_eq_iff]
-    refine and_congr Iff.rfl (forall_congr' fun j => ?_)
-    rw [← Equiv.exists_apply_eq_iff_map_univ_eq]
-    refine exists_congr fun f => forall_congr' fun c => ?_
-    rw [eq_comm, countingType_eq_iff]
+theorem countingType_eq_iff [Fintype M] [Fintype N] {n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
+    {b : Fin k → N} :
+    countingType (L := L) n S a = countingType n S b ↔ BijPebbleWins L n S a b :=
+  genPebbleType_eq_iff mapUnivProfile_eq_iff_countingStep
 
 /-! ### Counting Hintikka formulas -/
 
 open scoped Classical in
+private noncomputable def countingHintikkaStep [Finite (Σ l, L.Relations l)] :
+    GenHintikkaStep FiniteVariable.CountingQuant Multiset L k where
+  stepFormula j χ s :=
+    FiniteVariable.GenFormula.iInf (fun τ : s.toFinset =>
+        FiniteVariable.CountingFormula.exactly (s.count τ.val) j (χ τ.val)) ⊓
+      .all j (FiniteVariable.GenFormula.iSup fun τ : s.toFinset => χ τ.val)
+  quantifierRank_le j χ s hχ := by
+    rw [FiniteVariable.GenFormula.quantifierRank_inf, max_le_iff,
+      FiniteVariable.GenFormula.quantifierRank_all]
+    exact ⟨FiniteVariable.GenFormula.quantifierRank_iInf_le fun τ => by
+        rw [FiniteVariable.CountingFormula.quantifierRank_exactly]
+        exact Nat.succ_le_succ (hχ τ.val),
+      Nat.succ_le_succ (FiniteVariable.GenFormula.quantifierRank_iSup_le fun τ => hχ τ.val)⟩
+  freeVars_subset j S χ s hχ := by
+    rw [FiniteVariable.GenFormula.freeVars_inf, Finset.coe_union, Set.union_subset_iff,
+      FiniteVariable.GenFormula.freeVars_all, Finset.coe_erase, Set.sdiff_subset_iff,
+      ← Set.insert_eq]
+    exact ⟨FiniteVariable.GenFormula.freeVars_iInf_subset fun τ => by
+        rw [FiniteVariable.CountingFormula.freeVars_exactly, Finset.coe_erase, Set.sdiff_subset_iff,
+          ← Set.insert_eq]
+        exact hχ τ.val,
+      FiniteVariable.GenFormula.freeVars_iSup_subset fun τ => hχ τ.val⟩
+
+private theorem realize_countingHintikkaStep [Finite (Σ l, L.Relations l)] [Fintype M] {n : ℕ}
+    (j : Fin k) (χ : CountingType L k n → FiniteVariable.CountingFormula L k)
+    (s : Multiset (CountingType L k n)) (a : Fin k → M) (f : M → CountingType L k n)
+    (hχ : ∀ τ c, (χ τ).Realize (Function.update a j c) ↔ f c = τ) :
+    (countingHintikkaStep.stepFormula j χ s).Realize a ↔ mapUnivProfile f = s := by
+  classical
+  simp only [countingHintikkaStep, mapUnivProfile, FiniteVariable.GenFormula.realize_inf,
+    FiniteVariable.GenFormula.realize_iInf, FiniteVariable.CountingFormula.realize_exactly,
+    FiniteVariable.GenFormula.realize_all, FiniteVariable.GenFormula.realize_iSup,
+    hχ, Set.encard_ofPred, ENat.card_eq_coe_natCard, Nat.cast_inj,
+    Subtype.forall, Subtype.exists, Multiset.mem_toFinset, exists_prop, exists_eq_right']
+  rw [Multiset.map_univ_eq_iff_card_fiber_eq]
+
 /-- The `k`-variable counting Hintikka formula of a rank-`n` counting type of positions with placed
 pebbles `S`: a counting formula of quantifier rank at most `n` with free variables in `S`,
 satisfied in a finite structure exactly by the positions of that type. For `n + 1` it states the
 atomic diagram and, for each pebble `j`, that every type `τ` in the multiset `T.2 j` is reached by
 exactly as many moves of pebble `j` as its multiplicity, and that every move of pebble `j` reaches
 a type in `T.2 j`. -/
-noncomputable def countingHintikka [Finite (Σ l, L.Relations l)] :
-    ∀ {n : ℕ}, Set (Fin k) → CountingType L k n → FiniteVariable.CountingFormula L k
-  | 0, S, T => (pebbleAtomicDiagram S T).toCounting
-  | _ + 1, S, T =>
-    (pebbleAtomicDiagram S T.1).toCounting ⊓ FiniteVariable.GenFormula.iInf fun j : Fin k =>
-      FiniteVariable.GenFormula.iInf (fun τ : (T.2 j).toFinset =>
-          FiniteVariable.CountingFormula.exactly ((T.2 j).count τ.val) j
-            (countingHintikka (insert j S) τ.val)) ⊓
-        .all j (FiniteVariable.GenFormula.iSup fun τ : (T.2 j).toFinset =>
-          countingHintikka (insert j S) τ.val)
+noncomputable def countingHintikka [Finite (Σ l, L.Relations l)] {n : ℕ} (S : Set (Fin k))
+    (T : CountingType L k n) : FiniteVariable.CountingFormula L k :=
+  countingHintikkaStep.hintikka S T
 
-theorem realize_countingHintikka [Finite (Σ l, L.Relations l)] [Fintype M] :
-    ∀ {n : ℕ} (S : Set (Fin k)) (T : CountingType L k n) (a : Fin k → M),
-      (countingHintikka S T).Realize a ↔ countingType n S a = T
-  | 0, S, T, a => by
-    rw [countingHintikka, countingType_zero, FiniteVariable.Formula.realize_toCounting]
-    exact realize_pebbleAtomicDiagram S T a
-  | n + 1, S, T, a => by
-    classical
-    rw [CountingType.succ_ext_iff, countingType_succ, countingHintikka]
-    simp only [FiniteVariable.GenFormula.realize_inf,
-      FiniteVariable.Formula.realize_toCounting, realize_pebbleAtomicDiagram,
-      FiniteVariable.GenFormula.realize_iInf, FiniteVariable.CountingFormula.realize_exactly,
-      FiniteVariable.GenFormula.realize_all, FiniteVariable.GenFormula.realize_iSup,
-      realize_countingHintikka, Set.encard_ofPred, ENat.card_eq_coe_natCard, Nat.cast_inj,
-      Subtype.forall, Subtype.exists,
-      Multiset.mem_toFinset, exists_prop, exists_eq_right']
-    refine and_congr Iff.rfl (forall_congr' fun j => ?_)
-    rw [Multiset.map_univ_eq_iff_card_fiber_eq]
+theorem realize_countingHintikka [Finite (Σ l, L.Relations l)] [Fintype M] {n : ℕ}
+    (S : Set (Fin k)) (T : CountingType L k n) (a : Fin k → M) :
+    (countingHintikka S T).Realize a ↔ countingType n S a = T :=
+  countingHintikkaStep.realize_hintikka mapUnivProfile realize_countingHintikkaStep S T a
 
-theorem quantifierRank_countingHintikka_le [Finite (Σ l, L.Relations l)] :
-    ∀ {n : ℕ} (S : Set (Fin k)) (T : CountingType L k n),
-      (countingHintikka S T).quantifierRank ≤ n
-  | 0, S, T => by
-    rw [countingHintikka, FiniteVariable.Formula.quantifierRank_toCounting]
-    exact (quantifierRank_pebbleAtomicDiagram S T).le
-  | n + 1, S, T => by
-    rw [countingHintikka, FiniteVariable.GenFormula.quantifierRank_inf,
-      FiniteVariable.Formula.quantifierRank_toCounting, quantifierRank_pebbleAtomicDiagram,
-      max_le_iff]
-    refine ⟨Nat.zero_le _, FiniteVariable.GenFormula.quantifierRank_iInf_le fun j => ?_⟩
-    rw [FiniteVariable.GenFormula.quantifierRank_inf, max_le_iff,
-      FiniteVariable.GenFormula.quantifierRank_all]
-    refine ⟨FiniteVariable.GenFormula.quantifierRank_iInf_le fun τ => ?_,
-      Nat.succ_le_succ (FiniteVariable.GenFormula.quantifierRank_iSup_le fun τ =>
-        quantifierRank_countingHintikka_le _ τ.val)⟩
-    rw [FiniteVariable.CountingFormula.quantifierRank_exactly]
-    exact Nat.succ_le_succ (quantifierRank_countingHintikka_le _ τ.val)
+theorem quantifierRank_countingHintikka_le [Finite (Σ l, L.Relations l)] {n : ℕ} (S : Set (Fin k))
+    (T : CountingType L k n) : (countingHintikka S T).quantifierRank ≤ n :=
+  countingHintikkaStep.quantifierRank_hintikka_le S T
 
-theorem freeVars_countingHintikka_subset [Finite (Σ l, L.Relations l)] :
-    ∀ {n : ℕ} (S : Set (Fin k)) (T : CountingType L k n), ↑(countingHintikka S T).freeVars ⊆ S
-  | 0, S, T => by
-    rw [countingHintikka, FiniteVariable.Formula.freeVars_toCounting]
-    exact freeVars_pebbleAtomicDiagram_subset S T
-  | n + 1, S, T => by
-    rw [countingHintikka, FiniteVariable.GenFormula.freeVars_inf, Finset.coe_union,
-      Set.union_subset_iff, FiniteVariable.Formula.freeVars_toCounting]
-    refine ⟨freeVars_pebbleAtomicDiagram_subset S T.1,
-      FiniteVariable.GenFormula.freeVars_iInf_subset fun j => ?_⟩
-    rw [FiniteVariable.GenFormula.freeVars_inf, Finset.coe_union, Set.union_subset_iff,
-      FiniteVariable.GenFormula.freeVars_all, Finset.coe_erase, Set.sdiff_subset_iff,
-      ← Set.insert_eq]
-    refine ⟨FiniteVariable.GenFormula.freeVars_iInf_subset fun τ => ?_,
-      FiniteVariable.GenFormula.freeVars_iSup_subset fun τ =>
-        freeVars_countingHintikka_subset _ τ.val⟩
-    rw [FiniteVariable.CountingFormula.freeVars_exactly, Finset.coe_erase, Set.sdiff_subset_iff,
-      ← Set.insert_eq]
-    exact freeVars_countingHintikka_subset _ τ.val
+theorem freeVars_countingHintikka_subset [Finite (Σ l, L.Relations l)] {n : ℕ} (S : Set (Fin k))
+    (T : CountingType L k n) : ↑(countingHintikka S T).freeVars ⊆ S :=
+  countingHintikkaStep.freeVars_hintikka_subset S T
 
 /-! ### The game characterization of `C^k` -/
 
@@ -223,10 +194,9 @@ theorem bijPebbleWins_of_forall_realize_iff [Finite (Σ l, L.Relations l)] [Fini
       (φ.Realize a ↔ φ.Realize b)) : BijPebbleWins L n S a b := by
   have := Fintype.ofFinite M
   have := Fintype.ofFinite N
-  rw [← countingType_eq_iff]
-  have hb := (h _ (quantifierRank_countingHintikka_le S (countingType (L := L) n S a))
-    (freeVars_countingHintikka_subset S _)).1 ((realize_countingHintikka S _ a).2 rfl)
-  exact ((realize_countingHintikka S _ b).1 hb).symm
+  exact (countingHintikkaStep.genPebbleWins_iff_forall_realize_iff mapUnivProfile mapUnivProfile
+    mapUnivProfile_eq_iff_countingStep realize_countingHintikkaStep realize_countingHintikkaStep).2
+    h
 
 /-- **The game characterization of `C^k`** ([Hella1996]; [CaiFurerImmerman1992], Theorem 4.5;
 [Immerman1999], Section 12.4). For a language with finitely many relation symbols and finite
@@ -247,8 +217,10 @@ theorem bijPebbleWinsForever_iff_forall_realize_iff [Finite (Σ l, L.Relations l
     [Finite N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     BijPebbleWinsForever L S a b ↔ ∀ φ : FiniteVariable.CountingFormula L k,
       ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) := by
-  rw [bijPebbleWinsForever_iff_forall_bijPebbleWins]
-  exact ⟨fun h _ hS => (h _).realize_iff le_rfl hS,
-    fun h _ => bijPebbleWins_of_forall_realize_iff fun φ _ hS => h φ hS⟩
+  have := Fintype.ofFinite M
+  have := Fintype.ofFinite N
+  exact countingHintikkaStep.genPebbleWinsForever_iff_forall_realize_iff mapUnivProfile
+    mapUnivProfile mapUnivProfile_eq_iff_countingStep realize_countingHintikkaStep
+    realize_countingHintikkaStep
 
 end Cslib.Logic.FO

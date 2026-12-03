@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -197,6 +200,21 @@ class IndexTests(unittest.TestCase):
         self.assertIn('href="../CslibFrontier/AllFields.html#Cslib.Circuits.Arithmetic.VP_ssubset_VNP"', page)
         self.assertIn('class="known"', page)
         self.assertIn('id="zoo-data"', page)
+        # Never place a `<nav>` inside `<main>` (doc-gen4 `style.css` captures bare `nav` as fixed
+        # viewport-tall overlay), link standalone API docs to `../api.html`, hide crossnav under
+        # the shared shell, reserve sidebar space on desktop, and isolate sticky matrix headers.
+        main_body = page.split("<main ", 1)[1].split("</main>", 1)[0]
+        self.assertNotIn("<nav", main_body)
+        self.assertIn('<div class="zoo-crossnav" role="navigation"', main_body)
+        self.assertIn('href="../api.html">API docs</a>', main_body)
+        self.assertIn('html[data-csf-surface="docgen"] .zoo-crossnav{display:none}', page)
+        self.assertIn("@media screen and (min-width:1001px){", page)
+        self.assertIn("body>nav.nav{left:1ex;width:var(--zoo-nav-w);max-width:none}", page)
+        self.assertIn("main.class-inclusions{margin-left:calc(var(--zoo-nav-w) + 2em);", page)
+        self.assertIn(".grid-scroll{position:relative;z-index:0;isolation:isolate;", page)
+        self.assertIn(".grid tbody th{position:sticky;left:0;z-index:1;", page)
+        self.assertIn(".grid thead th{position:sticky;top:0;z-index:2}", page)
+        self.assertIn(".grid thead th:first-child{left:0;z-index:3;", page)
         # The library cannot prove what the literature layer calls open.
         index["declarations"]["Cslib.NP_subset_P"] = theorem("M", "Cslib.NP_subset_P")
         with self.assertRaisesRegex(ValueError, "NP vs P"):
@@ -225,6 +243,128 @@ class IndexTests(unittest.TestCase):
                 self.assertNotIn(" ", e["url"], f"unescaped space in {e['url']}")
             psharp = next(e for e in entries if e["title"].startswith("P^#P "))
             self.assertIn("cls=P%5E%23P", psharp["url"])
+
+    def test_uniform_separation_paths_clear_unrelated_nodes(self) -> None:
+        js_bin = shutil.which("node") or shutil.which("gjs")
+        if not js_bin:
+            self.skipTest("neither node nor gjs is installed")
+        index = _base_extra_index()
+        for name in (
+            "L_ssubset_PSPACE",
+            "NL_ssubset_PSPACE",
+            "P_ssubset_EXP",
+            "NP_ssubset_NEXP",
+            "PSPACE_ssubset_EXPSPACE",
+        ):
+            index["declarations"][f"Cslib.{name}"] = theorem("M", f"Cslib.{name}")
+        page = ci.render(index)
+        m = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page, re.S)
+        self.assertIsNotNone(m)
+        payload = m.group(1)
+        zoo_js = (HERE / "zoo.js").read_text(encoding="utf-8")
+        driver = (
+            "const PAYLOAD = " + json.dumps(payload) + ";\n"
+            "const hosts = {};\n"
+            "const mkEl = (id) => ({ id, innerHTML: '', hidden: false, value: '', dataset: {},\n"
+            "  classList: { add(){}, remove(){}, toggle(){} },\n"
+            "  setAttribute(){}, addEventListener(){}, querySelectorAll(){ return []; } });\n"
+            "const location = { hash: '', pathname: '/', search: '' };\n"
+            "const history = { replaceState(){} };\n"
+            "const window = { addEventListener(){} };\n"
+            "const document = {\n"
+            "  getElementById(id) {\n"
+            "    if (id === 'zoo-data') return { textContent: PAYLOAD };\n"
+            "    if (id.startsWith('hasse-')) return (hosts[id] = hosts[id] || mkEl(id));\n"
+            "    return mkEl(id);\n"
+            "  },\n"
+            "  querySelector() { return null; },\n"
+            "  querySelectorAll() { return []; },\n"
+            "  addEventListener() {},\n"
+            "};\n"
+            + zoo_js + "\n"
+            "const out = hosts['hasse-uniform'].innerHTML;\n"
+            "if (typeof process !== 'undefined') process.stdout.write(out);\n"
+            "else print(out);\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            script = pathlib.Path(tmp) / "run_zoo.js"
+            script.write_text(driver, encoding="utf-8")
+            proc = subprocess.run([js_bin, str(script)], capture_output=True, text=True, check=True)
+        svg = proc.stdout
+        vb = re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', svg)
+        self.assertIsNotNone(vb)
+        vb_w, vb_h = float(vb.group(1)), float(vb.group(2))
+
+        boxes: dict[str, tuple[float, float, float, float]] = {}
+        for gm in re.finditer(
+            r'<g class="h-node"[^>]*data-cluster="([^"]+)"[^>]*>.*?<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"',
+            svg,
+        ):
+            cid, rx, ry, rw, rh = gm.group(1), float(gm.group(2)), float(gm.group(3)), float(gm.group(4)), float(gm.group(5))
+            boxes[cid] = (rx, ry, rx + rw, ry + rh)
+        self.assertGreater(len(boxes), 20)
+
+        def sample_path(d: str) -> list[tuple[float, float]]:
+            tokens = re.findall(r'[MLQC]|-?\d+(?:\.\d+)?', d)
+            pts: list[tuple[float, float]] = []
+            i = 0
+            cx = cy = 0.0
+            while i < len(tokens):
+                cmd = tokens[i]
+                i += 1
+                if cmd == "M":
+                    cx, cy = float(tokens[i]), float(tokens[i + 1])
+                    i += 2
+                    pts.append((cx, cy))
+                elif cmd == "L":
+                    nx, ny = float(tokens[i]), float(tokens[i + 1])
+                    i += 2
+                    steps = max(4, int(max(abs(nx - cx), abs(ny - cy)) / 2))
+                    for s in range(1, steps + 1):
+                        t = s / steps
+                        pts.append((cx + (nx - cx) * t, cy + (ny - cy) * t))
+                    cx, cy = nx, ny
+                elif cmd == "Q":
+                    qx, qy, nx, ny = map(float, tokens[i:i + 4])
+                    i += 4
+                    for s in range(1, 25):
+                        t = s / 24
+                        mt = 1 - t
+                        pts.append((mt * mt * cx + 2 * mt * t * qx + t * t * nx,
+                                    mt * mt * cy + 2 * mt * t * qy + t * t * ny))
+                    cx, cy = nx, ny
+                elif cmd == "C":
+                    x1, y1, x2, y2, nx, ny = map(float, tokens[i:i + 6])
+                    i += 6
+                    for s in range(1, 65):
+                        t = s / 64
+                        mt = 1 - t
+                        pts.append((
+                            mt**3 * cx + 3 * mt**2 * t * x1 + 3 * mt * t**2 * x2 + t**3 * nx,
+                            mt**3 * cy + 3 * mt**2 * t * y1 + 3 * mt * t**2 * y2 + t**3 * ny,
+                        ))
+                    cx, cy = nx, ny
+                else:
+                    raise AssertionError(f"Unexpected SVG path command {cmd!r} in {d!r}")
+            return pts
+
+        seps = list(re.finditer(
+            r'<path class="h-edge h-sep"[^>]*data-u="([^"]+)" data-v="([^"]+)" d="([^"]+)"',
+            svg,
+        ))
+        self.assertGreaterEqual(len(seps), 4)
+        for sm in seps:
+            u, v, d = sm.group(1), sm.group(2), sm.group(3)
+            for px, py in sample_path(d):
+                self.assertTrue(0 <= px <= vb_w and 0 <= py <= vb_h,
+                                f"{u} ⊊ {v} point ({px:.1f},{py:.1f}) outside viewBox {vb_w}x{vb_h}")
+                for cid, (x0, y0, x1, y1) in boxes.items():
+                    if cid in (u, v):
+                        continue
+                    self.assertFalse(
+                        x0 - 1.0 <= px <= x1 + 1.0 and y0 - 1.0 <= py <= y1 + 1.0,
+                        f"separation {u} ⊊ {v} passes near/inside {cid} at ({px:.1f},{py:.1f})",
+                    )
 
 
 if __name__ == "__main__":

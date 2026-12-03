@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import Mathlib.Algebra.EuclideanDomain.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -588,15 +589,11 @@ via `Lagrange.interpolate` and `PolyRat.reconstruct`. -/
 def cauchy (s : Finset F) (vals : F → F) (N D : ℕ) : Option (PolyRat F) :=
   reconstruct (∏ a ∈ s, (X - C a)) (Lagrange.interpolate s id vals) N D
 
-open scoped Function in
-open Classical in
 private theorem dvd_prod_X_sub_C_iff {s : Finset F} {f : F[X]} :
     (∏ a ∈ s, (X - C a)) ∣ f ↔ ∀ a ∈ s, f.eval a = 0 := by
-  refine ⟨fun hdvd a ha => Polynomial.dvd_iff_isRoot.mp
-    (dvd_trans (Finset.dvd_prod_of_mem (fun x => X - C x) ha) hdvd), fun h => ?_⟩
-  exact Finset.prod_dvd_of_coprime
-    ((Polynomial.pairwise_coprime_X_sub_C Function.injective_id).set_pairwise _)
-    fun a ha => Polynomial.dvd_iff_isRoot.mpr (h a ha)
+  simpa only [Lagrange.nodal_eq, id_eq] using
+    (Lagrange.nodal_dvd_iff_eval_eq_zero (s := s) (v := id) (f := f)
+      (fun _ _ _ _ hij => isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr hij)))
 
 open Classical in
 private theorem isCoprime_prod_X_sub_C_iff {s : Finset F} {b : F[X]} :

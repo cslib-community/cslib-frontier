@@ -42,17 +42,17 @@ theorem computableInO_amplifySeededPlurality {α β : Type} [DecidableEq β]
     {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {ℓ r : α → ℕ} {V : α × List Bool → β} {Tv Sv Ttr Str Tw Sw : α × List Bool → ℕ}
     {R : α → ℕ} (fallback : β)
-    (hV : ComputableInO V (encPair enc encBits) encOut Tv Sv)
-    (htr : ComputableInO (fun p => 2 * r p.1) (encPair enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO (fun p => ℓ p.1) (encPair enc encBits) encUnary Tw Sw)
+    (hV : ComputableInO V (encProd enc encBits) encOut Tv Sv)
+    (htr : ComputableInO (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInO (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) :
     let amplified (p : α × List Bool) :=
       Cslib.ProbComp.plurality fallback (repeatVotes (2 * r p.1) (ℓ p.1) V p)
     ∃ c d e S,
       let outputBits (p : α × List Bool) := (2 * r p.1) * (2 * (c * (R p.1 + 1)) + 1)
-      ComputableInO amplified (encPair enc encBits) encOut
+      ComputableInO amplified (encProd enc encBits) encOut
         (fun p => (2 * r p.1 + 1) *
-          (((encPair enc encBits p).length + Ttr p + Tw p + 1) ^ d + outputBits p + R p.1) +
+          (((encProd enc encBits p).length + Ttr p + Tw p + 1) ^ d + outputBits p + R p.1) +
           (outputBits p + 1) ^ e) S ∧
       ∀ a truth {ε : ℝ}, 0 ≤ ε → ε < 1 / 2 →
         (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a →
@@ -72,7 +72,7 @@ theorem computableInO_amplifySeededPlurality {α β : Type} [DecidableEq β]
       exact (hlen (p.1, row)).trans
         (Nat.mul_le_mul_left c (Nat.add_le_add_right
           (hR p.1 row (Cslib.BitString.length_of_mem_listRows hrow)) 1))
-    let setup := ((encPair enc encBits p).length + Ttr p + Tw p + 1) ^ d
+    let setup := ((encProd enc encBits p).length + Ttr p + Tw p + 1) ^ d
     have hrun := Nat.mul_le_mul_left (2 * r p.1 + 1)
       (Nat.add_le_add_right (Nat.add_le_add_left hbits setup) (R p.1))
     have hpost := Nat.pow_le_pow_left (Nat.add_le_add_right hbits 1) e
@@ -89,16 +89,16 @@ theorem computableInPowerExpTime_amplifySeededPlurality {α β : Type} [Decidabl
     {enc : α ↪ List Bool} {encOut : β ↪ List Bool} {μ : α → ℕ} {q : ℝ} {C E : ℕ}
     {ℓ r : α → ℕ} {V : α × List Bool → β} {Tv Sv Ttr Str Tw Sw : α × List Bool → ℕ}
     {R : α → ℕ} (fallback : β)
-    (hV : ComputableInO V (encPair enc encBits) encOut Tv Sv)
-    (htr : ComputableInO (fun p => 2 * r p.1) (encPair enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO (fun p => ℓ p.1) (encPair enc encBits) encUnary Tw Sw)
+    (hV : ComputableInO V (encProd enc encBits) encOut Tv Sv)
+    (htr : ComputableInO (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInO (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a)
     (hbudget : PolyBounded (fun p : α × List Bool =>
-        ⌈(2 : ℝ) ^ (C * (μ p.1 + 1 : ℝ) ^ q) * ((encPair enc encBits p).length + 1 : ℝ) ^ E⌉₊)
-      (fun p => (encPair enc encBits p).length + Ttr p + Tw p + R p.1)) :
+        ⌈(2 : ℝ) ^ (C * (μ p.1 + 1 : ℝ) ^ q) * ((encProd enc encBits p).length + 1 : ℝ) ^ E⌉₊)
+      (fun p => (encProd enc encBits p).length + Ttr p + Tw p + R p.1)) :
     let amplified (p : α × List Bool) :=
       Cslib.ProbComp.plurality fallback (repeatVotes (2 * r p.1) (ℓ p.1) V p)
-    ComputableInPowerExpTime amplified (encPair enc encBits) encOut (μ ∘ Prod.fst) q ∧
+    ComputableInPowerExpTime amplified (encProd enc encBits) encOut (μ ∘ Prod.fst) q ∧
       ∀ a truth {ε : ℝ}, 0 ≤ ε → ε < 1 / 2 →
         (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a →
         (acceptCount (fun p => amplified p != truth) a ((2 * r a) * ℓ a) : ℝ) ≤
@@ -107,8 +107,8 @@ theorem computableInPowerExpTime_amplifySeededPlurality {α β : Type} [Decidabl
     computableInO_amplifySeededPlurality fallback hV htr hw hR
   refine ⟨ComputableInPowerExpTime.of_polyBounded_time (C := C) (e := E) hverify ?_, herror⟩
   let budget (p : α × List Bool) :=
-    ⌈(2 : ℝ) ^ (C * (μ p.1 + 1 : ℝ) ^ q) * ((encPair enc encBits p).length + 1 : ℝ) ^ E⌉₊
-  have hsetup : PolyBounded budget (fun p => (encPair enc encBits p).length + Ttr p + Tw p + 1) :=
+    ⌈(2 : ℝ) ^ (C * (μ p.1 + 1 : ℝ) ^ q) * ((encProd enc encBits p).length + 1 : ℝ) ^ E⌉₊
+  have hsetup : PolyBounded budget (fun p => (encProd enc encBits p).length + Ttr p + Tw p + 1) :=
     (hbudget.add (.const 1)).mono fun p => by omega
   have hTtr : PolyBounded budget Ttr := hbudget.mono fun p => by omega
   have hrun : PolyBounded budget (R ∘ Prod.fst) :=

@@ -47,12 +47,49 @@ theorem eq_contact_of_mem_sphere_of_direction_eq (cuts : D.DiskCuts) (d : G.Dart
   rw [dist_eq_norm, dist_eq_norm] at hd
   exact sub_left_inj.mp (Complex.ext_norm_arg hd (Complex.arg_coe_angle_eq_iff.mp hθ))
 
+/-- An original complement point on a cut circle misses every incident ray. -/
+theorem direction_ne_of_mem_sphere_of_notMem_support (cuts : D.DiskCuts) {v : ℕ} {z : ℂ}
+    (hz : z ∈ Metric.sphere (D.vertex v) (cuts.radius v)) (hfree : z ∉ D.support)
+    (d : G.Dart) (hd : d.vertex = v) : ((z - D.vertex v).arg : Real.Angle) ≠ cuts.direction d := by
+  have hcontact (d : G.Dart) : cuts.contact d ∈ D.support := by
+    obtain ⟨e, side⟩ := d
+    apply cuts.trimmed_subset_support e
+    rw [← cuts.range_trimmedPath]
+    cases side
+    · exact ⟨0, (cuts.trimmedPath e).source⟩
+    · exact ⟨1, (cuts.trimmedPath e).target⟩
+  intro he
+  have hs : z ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) :=
+    by simpa only [hd] using hz
+  exact hfree ((cuts.eq_contact_of_mem_sphere_of_direction_eq d hs
+    (by simpa only [hd] using he)).symm ▸ hcontact d)
+
+/-- Distinct darts at a vertex of an embedding have distinct disk-contact directions. -/
+theorem directions_injective (cuts : D.DiskCuts) (hD : D.IsEmbedding) {a b : G.Dart}
+    (hv : a.vertex = b.vertex) (hθ : cuts.direction a = cuts.direction b) : a = b := by
+  have hs : cuts.contact a ∈ Metric.sphere (D.vertex b.vertex) (cuts.radius b.vertex) :=
+    hv ▸ cuts.contact_mem_sphere a
+  have hdir : ((cuts.contact a - D.vertex b.vertex).arg : Real.Angle) = cuts.direction b := by
+    simpa only [← hv, direction] using hθ
+  exact cuts.contact_injective hD (cuts.eq_contact_of_mem_sphere_of_direction_eq b hs hdir)
+
 /-- An angle lies in the open sector immediately clockwise of the given dart.
 At a leaf the sector consists of every direction other than the outgoing ray. -/
 @[expose] def InVertexSector (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
     (θ : Real.Angle) : Prop :=
   if r.rotate d = d then θ ≠ cuts.direction d
   else sbtw (cuts.direction (r.rotate d)) θ (cuts.direction d)
+
+/-- A path from the vertex of a dart enters a component of the complement through the
+dart's sector at its last contact with the vertex circle. -/
+@[expose] def AccessesFace (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
+    (face : Set ℂ) : Prop :=
+  ∃ (x : ℂ) (p : Path (D.vertex d.vertex) x),
+    (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
+    (∃ t : unitInterval, p t ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) ∧
+      (∀ u : unitInterval, t < u → cuts.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
+      cuts.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle)) ∧
+    face = connectedComponentIn D.supportᶜ x
 
 /-- Every direction away from the incident rays belongs to exactly one
 open sector at a vertex with an outgoing dart. -/
@@ -77,15 +114,7 @@ theorem existsUnique_vertexSector (cuts : D.DiskCuts)
     intro d e he
     have ha : cuts.direction d.val = cuts.direction e.val :=
       (hLangle d).symm.trans ((congrArg (fun s : ℝ => (s : Real.Angle)) he).trans (hLangle e))
-    have hv : d.val.vertex = e.val.vertex := d.property.trans e.property.symm
-    have hs : cuts.contact d.val ∈ Metric.sphere (D.vertex e.val.vertex)
-        (cuts.radius e.val.vertex) := by
-      simpa only [d.property, e.property] using cuts.contact_mem_sphere d.val
-    have hdir : ((cuts.contact d.val - D.vertex e.val.vertex).arg : Real.Angle) =
-        cuts.direction e.val := by
-      simpa only [direction, ← hv] using ha
-    exact Subtype.ext (cuts.contact_injective hD
-      (cuts.eq_contact_of_mem_sphere_of_direction_eq e.val hs hdir))
+    exact Subtype.ext (cuts.directions_injective hD (d.property.trans e.property.symm) ha)
   have hV : (Finset.univ : Finset V).Nonempty := ⟨⟨a, rfl⟩, Finset.mem_univ _⟩
   obtain ⟨lo, _, hlo⟩ := Finset.exists_min_image Finset.univ L hV
   obtain ⟨hi, _, hhi⟩ := Finset.exists_max_image Finset.univ L hV

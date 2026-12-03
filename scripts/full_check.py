@@ -72,6 +72,8 @@ STEPS = (
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
+    Step("Playground Lean declaration links",
+         ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
     Step("Test Lake build handoff reuse",
          ("python3 -B -m unittest test_cache_handoff.HandoffTests"
           ".test_real_lake_reuses_module_and_native_outputs_without_setup_inputs",),
@@ -135,13 +137,10 @@ CI_ONLY = {
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",
-    "Security premise report":
-        "main pushes only; reports and always succeeds",
-    "Reduction witness report":
-        "main pushes only; reports and always succeeds",
-    "Named assumptions report": "main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
+    "Long-proof notice (advisory)":
+        "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -151,7 +150,17 @@ CI_ONLY = {
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
-    "Restore .lake from the Actions cache": "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build from the Actions cache":
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore the earlier whole .lake snapshot":
+        "CI cache, transition from the single `.lake` entry (#9913)",
+    "Choose the restore order":
+        "CI cache; sets the order of the snapshot and handoff restores (SPLIT_LAKE_RESTORE, #9913)",
+    "Restore .lake/packages from the Actions cache":
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build after a build handoff miss":
+        "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":
         "merge groups only; downloads an ancestor's merge-group artifact through the GitHub API",
@@ -163,7 +172,7 @@ CI_ONLY = {
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
-    "Save .lake to the Actions cache": "main pushes only; CI cache",
+    "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
     "Upload early Lean advisory notices":

@@ -61,7 +61,7 @@ private def witnessDecoder : Decoder encCriticalFeasibilityWitness :=
 /-- The outer frame delimits the witness. Bits after the frame are padding. -/
 abbrev encPaddedCriticalFeasibilityWitness :
     (CriticalFeasibilityWitness × List Bool) ↪ List Bool :=
-  encPair encCriticalFeasibilityWitness encBits
+  encProd encCriticalFeasibilityWitness encBits
 
 /-- Read a witness from a word, using the total framed decoder. -/
 def decodeCriticalFeasibilityWitness (word : List Bool) : CriticalFeasibilityWitness :=
@@ -107,11 +107,11 @@ private theorem exists_padded_witness {D N e : ℕ} (L : List (Fin D × SignType
     have := length_encRootLabelCode_encodeRootLabel_le L hL
     have := Nat.size_le_size he
     simp only [length, w, encCriticalFeasibilityWitness_apply, encCriticalFeasibilityWitnessFields,
-      length_encPair, encNat_apply, Nat.size_eq_bits_len]
+      length_encProd, encNat_apply, Nat.size_eq_bits_len]
     omega
   refine ⟨encPaddedCriticalFeasibilityWitness (w, padding), ?_,
     decodeCriticalFeasibilityWitness_enc w padding⟩
-  rw [encPaddedCriticalFeasibilityWitness, length_encPair]
+  rw [encPaddedCriticalFeasibilityWitness, length_encProd]
   simp only [encBits_apply, padding, List.length_replicate, width,
     criticalFeasibilityWitnessWidth]
   omega

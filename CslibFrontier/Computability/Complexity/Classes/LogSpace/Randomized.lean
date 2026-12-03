@@ -205,19 +205,6 @@ theorem accepts_toNTM_iff {input : List Bool} {t : ℕ} (ht : machine.toNTM.Runs
 
 /-! ### Deterministic machines -/
 
-/-- The nondeterministic view of a deterministic machine run as a fair-coin machine is the
-deterministic machine itself. -/
-theorem toNTM_ofDeterministic (tm : MultiTapeTM k Bool State) :
-    (ofDeterministic tm : MultiTapePTM k Bool State).toNTM = tm.toMultiTapeNTM := by
-  cases tm with
-  | mk ntm det =>
-  simp only [toNTM, branches, MultiTapeMachine.toNTM, ofDeterministic]
-  congr with q s w a : 4
-  simp only [Set.mem_range, exists_const]
-  apply propext
-  rw [eq_comm, Equiv.symm_apply_eq]
-  exact eq_comm.trans (MultiTapeTM.tr_iff (tm := ⟨ntm, det⟩)).symm
-
 /-- A deterministic machine ignores its coins: every replay of `n` coins is its run of `n`
 steps. -/
 theorem stepCoins_ofDeterministic (tm : MultiTapeTM k Bool State) (input : List Bool)

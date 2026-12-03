@@ -41,17 +41,17 @@ private def padicValStep (state : ℕ × ℕ) : ℕ × ℕ :=
 theorem unary_padicValNat_two :
     ComputableInPolyTime (padicValNat 2) encUnary encUnary := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hstep : ComputableInPolyTime padicValStep (encPair encUnary encUnary)
-      (encPair encUnary encUnary) := by
+  have hstep : ComputableInPolyTime padicValStep (encProd encUnary encUnary)
+      (encProd encUnary encUnary) := by
     unfold padicValStep
     have h0 : ComputableInPolyTime (fun state : ℕ × ℕ => decide (state.1 = 0))
-        (encPair encUnary encUnary) encBool :=
-      unary_eq' (fst encUnary encUnary) (const 0)
+        (encProd encUnary encUnary) encBool :=
+      unary_decide_eq (fst encUnary encUnary) (const 0)
     have hmod : ComputableInPolyTime (fun state : ℕ × ℕ => decide (state.1 % 2 = 0))
-        (encPair encUnary encUnary) encBool :=
-      unary_eq' (unary_mod.comp ((fst encUnary encUnary).prod (const 2))) (const 0)
+        (encProd encUnary encUnary) encBool :=
+      unary_decide_eq (unary_mod.comp ((fst encUnary encUnary).prod (const 2))) (const 0)
     have hnext : ComputableInPolyTime (fun state : ℕ × ℕ => (state.1 / 2, state.2 + 1))
-        (encPair encUnary encUnary) (encPair encUnary encUnary) := by
+        (encProd encUnary encUnary) (encProd encUnary encUnary) := by
       fun_prop
     exact ite_decide h0 id' (ite_decide hmod hnext id')
   obtain ⟨hefficient, hspec⟩ := iterate_spec (count := id)
@@ -94,7 +94,7 @@ theorem unary_padicValNat_two :
     (polyBounded (show ComputableInPolyTime
       (fun n : ℕ => 2 * n + 2) encUnary encUnary from by fun_prop))
     (fun n i state _ h => by
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       omega)
   have hresult (n : ℕ) : (padicValStep^[n] (n, 0)).2 = padicValNat 2 n := by
     have h := hspec n

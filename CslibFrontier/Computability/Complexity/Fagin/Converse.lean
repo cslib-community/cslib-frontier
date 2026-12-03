@@ -58,8 +58,8 @@ sentence over `L`.
   definition on sufficiently large canonical power structures, without assuming invariance
   under renumbering.
 * `Cslib.Logic.Vocabulary.realize_npPowerSentence`: on `Fin B`, `v.npPowerSentence tm` holds
-  iff `CookLevin.tableau tm (frame (encStructure a)) L (B - 1)` is satisfiable for some certificate
-  length `L` with `|frame (encStructure a)| + L + 1 < B`.
+  iff `CookLevin.tableau tm (delimit (encStructure a)) L (B - 1)` is satisfiable for some
+  certificate length `L` with `|delimit (encStructure a)| + L + 1 < B`.
 * `Cslib.Logic.ESO.Definable.of_queryLanguage_mem_NP`: every isomorphism-closed class `K` whose
   query language is in `NP` is existential second-order definable.
 * `Cslib.Logic.ESO.definable_iff_queryLanguage_mem_NP`,
@@ -95,21 +95,21 @@ variable {m : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 
 /-- The existential second-order sentence over `v.powerLanguage` that existentially guesses the
 framed input-tape relations (`uLenSym` and `uBitSym`), checks that they represent
-`frame (encStructure a)` via `v.layoutESOSentence`, and asserts via `v.tableauESOSentence tm` that
-`tm` accepts `frame (encStructure a) ++ w` for some certificate `w`. -/
+`delimit (encStructure a)` via `v.layoutESOSentence`, and asserts via `v.tableauESOSentence tm` that
+`tm` accepts `delimit (encStructure a) ++ w` for some certificate `w`. -/
 noncomputable def npPowerSentence : ESO.Sentence v.powerLanguage :=
   (v.layoutESOSentence ⊓ v.tableauESOSentence tm).project
 
 /-- **Correctness of `v.npPowerSentence` on `Fin B`.** On `(Fin B, v.powerStructure a B)` for a
-well-formed input `a` with `(frame (encStructure a)).length + 1 < B`, `(v.npPowerSentence tm)`
-holds if and only if `CookLevin.tableau tm (frame (encStructure a)) L (B - 1)` is satisfiable for
-some certificate length `L` with `(frame (encStructure a)).length + L + 1 < B`. -/
+well-formed input `a` with `(delimit (encStructure a)).length + 1 < B`, `(v.npPowerSentence tm)`
+holds if and only if `CookLevin.tableau tm (delimit (encStructure a)) L (B - 1)` is satisfiable for
+some certificate length `L` with `(delimit (encStructure a)).length + L + 1 < B`. -/
 theorem realize_npPowerSentence {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
-    (hB : (frame (encStructure a)).length + 1 < B) :
+    (hB : (delimit (encStructure a)).length + 1 < B) :
     (letI := v.powerStructure a B;
       (v.npPowerSentence tm).Realize (Fin B)) ↔
-      ∃ L : ℕ, (frame (encStructure a)).length + L + 1 < B ∧
-        (CookLevin.tableau tm (frame (encStructure a)) L (B - 1)).Satisfiable := by
+      ∃ L : ℕ, (delimit (encStructure a)).length + L + 1 < B ∧
+        (CookLevin.tableau tm (delimit (encStructure a)) L (B - 1)).Satisfiable := by
   let _ := v.powerStructure a B
   rw [npPowerSentence, ESO.Sentence.realize_project]
   refine ⟨fun ⟨I_in, h⟩ => ?_, fun hsat => ?_⟩
@@ -118,8 +118,8 @@ theorem realize_npPowerSentence {a : EncodedStructure} (ha : v.WellFormed a) {B 
     obtain ⟨huLen, huBit⟩ := (v.realize_layoutESOSentence ha (by omega) I_in).1 hlay
     exact (v.realize_tableauESOSentence tm a B I_in hB huLen huBit).1 htab
   · let I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B) := fun b =>
-      if b then {x | (x 0 : ℕ) = (frame (encStructure a)).length}
-      else {x | (frame (encStructure a))[(x 0 : ℕ)]? = some true}
+      if b then {x | (x 0 : ℕ) = (delimit (encStructure a)).length}
+      else {x | (delimit (encStructure a))[(x 0 : ℕ)]? = some true}
     let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
     exact ⟨I_in, (ESO.Sentence.realize_inf (M := Fin B)).2
       ⟨(v.realize_layoutESOSentence ha (by omega) I_in).2 ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩,
@@ -143,21 +143,21 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
     (fun n => 2 * n + 1 + p.eval n + 1 + t₀ (2 * n + 1 + p.eval n)) (by fun_prop)
   refine ⟨k, hk, har, v.npPowerSentence tm, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
-  rw [v.realize_npPowerSentence tm ha (by rw [length_frame]; omega),
+  rw [v.realize_npPowerSentence tm ha (by rw [length_delimit]; omega),
     hV.exists_strictVerifier_eq_true_iff]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
-  · have hlen_pair : (encPair encStructure encBits (a, w)).length =
+  · have hlen_pair : (encProd encStructure encBits (a, w)).length =
         2 * (encStructure a).length + 1 + p.eval (encStructure a).length := by
-      rw [encPair_apply, List.length_append, encBits_apply, length_frame,
+      rw [encProd_apply, List.length_append, encBits_apply, length_delimit,
         length_eq_of_strictVerifier_eq_true hw]
     obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
-      (show t₀ (encPair encStructure encBits (a, w)).length ≤ a.1 ^ k - 1 by rw [hlen_pair]; omega)
-    simp only [encPair_apply, encBits_apply, hw, encBool_apply] at hhalt hout
-    exact ⟨w.length, by rw [length_frame, length_eq_of_strictVerifier_eq_true hw]; omega,
+      (show t₀ (encProd encStructure encBits (a, w)).length ≤ a.1 ^ k - 1 by rw [hlen_pair]; omega)
+    simp only [encProd_apply, encBits_apply, hw, encBool_apply] at hhalt hout
+    exact ⟨w.length, by rw [length_delimit, length_eq_of_strictVerifier_eq_true hw]; omega,
       CookLevin.tableau_satisfiable_iff.2 ⟨w, rfl, hhalt, hout⟩⟩
   · obtain ⟨w, -, hhalt, hout⟩ := CookLevin.tableau_satisfiable_iff.1 hsat
     have hcomp := (htm (a, w)).1
-    rw [encPair_apply, encBits_apply] at hcomp
+    rw [encProd_apply, encBits_apply] at hcomp
     rw [hcomp.output_eq_of_halted hhalt, encBool_apply, List.singleton_inj] at hout
     exact ⟨w, hout⟩
 

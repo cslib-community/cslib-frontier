@@ -92,7 +92,7 @@ private theorem initial_queryFamily (a b ℓ : ℕ) :
   rw [UniformOracleCircuitFamily.initialState_ket]
   congr 1
   ext j
-  simp [inputState, encPair_apply, encUnary_apply, encBits_apply, List.getD_eq_getElem?_getD,
+  simp [inputState, encProd_apply, encUnary_apply, encBits_apply, List.getD_eq_getElem?_getD,
     ← List.replicate_succ]
 
 private theorem queryFamily_toCircuit (a b n ℓ : ℕ)

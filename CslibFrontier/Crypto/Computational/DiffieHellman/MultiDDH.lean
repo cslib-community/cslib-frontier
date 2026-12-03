@@ -142,9 +142,9 @@ theorem computableInPolyTime_ddhFixedUWordRerandomize :
       (fun input : F.Desc × List Bool × List Bool × List Bool × ℕ × ℕ =>
         F.ddhFixedUWordRerandomize input.1 input.2.1 input.2.2.1 input.2.2.2.1
           input.2.2.2.2.1 input.2.2.2.2.2)
-      (encPair F.encDesc
-        (encPair encBits (encPair encBits (encPair encBits (encPair encNat encNat)))))
-      (encPair encBits encBits) := by
+      (encProd F.encDesc
+        (encProd encBits (encProd encBits (encProd encBits (encProd encNat encNat)))))
+      (encProd encBits encBits) := by
   unfold ddhFixedUWordRerandomize
   fun_prop
 
@@ -160,7 +160,7 @@ variable {F} in
     (hτ : ComputableInPolyTime τ enc encNat) :
     ComputableInPolyTime
       (fun a => F.ddhFixedUWordRerandomize (d a) (u a) (v a) (w a) (σ a) (τ a))
-      enc (encPair encBits encBits) :=
+      enc (encProd encBits encBits) :=
   F.computableInPolyTime_ddhFixedUWordRerandomize.comp
     (hd.prod (hu.prod (hv.prod (hw.prod (hσ.prod hτ)))))
 
@@ -179,7 +179,7 @@ in polynomial time. -/
       (fun a =>
         (F.encode (d a) (F.ddhFixedURerandomize (d a) (u a) (v a) (w a) (σ a) (τ a)).1,
          F.encode (d a) (F.ddhFixedURerandomize (d a) (u a) (v a) (w a) (σ a) (τ a)).2))
-      enc (encPair encBits encBits) :=
+      enc (encProd encBits encBits) :=
   .of_enc_eq (computableInPolyTime_ddhFixedUWordRerandomize_comp hd hu hv hw hσ hτ) fun a => by
     simp [F.ddhFixedUWordRerandomize_encode]
 
@@ -381,11 +381,11 @@ theorem isPPTOn_encode_ddhFixedURerandomizeComp {α : Type} {enc : α ↪ List B
     (hu : ComputableInPolyTime (fun a => F.encode (d a) (u a)) enc encBits)
     (hv : ComputableInPolyTime (fun a => F.encode (d a) (v a)) enc encBits)
     (hw : ComputableInPolyTime (fun a => F.encode (d a) (w a)) enc encBits) :
-    IsPPTOn enc (encPair encBits encBits) fun a =>
+    IsPPTOn enc (encProd encBits encBits) fun a =>
       (fun p => (F.encode (d a) p.1, F.encode (d a) p.2)) <$>
         F.ddhFixedURerandomizeComp (n a) (d a) (u a) (v a) (w a) := by
-  let E1 := encPair enc encNat
-  let E2 := encPair E1 encNat
+  let E1 := encProd enc encNat
+  let E2 := encProd E1 encNat
   have hp1 : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.1) E2 E1 :=
     ComputableInPolyTime.fst E1 encNat
   have ha : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.1.1) E2 enc :=
@@ -402,7 +402,7 @@ theorem isPPTOn_encode_ddhFixedURerandomizeComp {α : Type} {enc : α ↪ List B
   simp [ddhFixedURerandomizeComp, map_bind]
 
 private theorem isPPTOn_encode_ddhFixedURerandomizeComp_ddhInput :
-    IsPPTOn F.encDDHInput (encPair encBits encBits) fun x =>
+    IsPPTOn F.encDDHInput (encProd encBits encBits) fun x =>
       (fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)) <$>
         F.ddhFixedURerandomizeComp x.secParam x.groupParameters
           x.leftPublic x.rightPublic x.candidateShared :=
@@ -413,7 +413,7 @@ private theorem isPPTOn_encode_ddhFixedURerandomizeComp_ddhInput :
 theorem isPPT_ddhFixedUSelfReduceDistinguisher {distinguisher : F.DDHDistinguisher}
     (hD : distinguisher.IsPPT) : (F.ddhFixedUSelfReduceDistinguisher distinguisher).IsPPT := by
   obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encDDHInput_apply
-  have hpost : IsPPTOn (encPair F.encDDHInput (encPair encBits encBits)) encBool
+  have hpost : IsPPTOn (encProd F.encDDHInput (encProd encBits encBits)) encBool
       (fun (p : F.DDHInput × List Bool × List Bool) =>
         W (p.1.secParam, p.1.groupParameters,
           F.encode p.1.groupParameters p.1.leftPublic, p.2)) :=
@@ -458,19 +458,19 @@ theorem advantage_ddhFixedURerandomizeLaw_ddhFixedUSelfReduceDistinguisher_le
 
 /-! ### Executable single-secret ($n = 1$) Multi-DDH (I) reduction (Exercise 10.11) -/
 
-/-- Encoding of a pair of group elements `(v, w) : F.Carrier d × F.Carrier d` via `encPair`. -/
+/-- Encoding of a pair of group elements `(v, w) : F.Carrier d × F.Carrier d` via `encProd`. -/
 @[expose] def encCarrierPair (d : F.Desc) : F.Carrier d × F.Carrier d ↪ List Bool :=
   (Function.Embedding.prodMap ⟨F.encode d, F.encode_injective d⟩
-    ⟨F.encode d, F.encode_injective d⟩).trans (encPair encBits encBits)
+    ⟨F.encode d, F.encode_injective d⟩).trans (encProd encBits encBits)
 
 @[simp] theorem encCarrierPair_apply (d : F.Desc) (p : F.Carrier d × F.Carrier d) :
-    F.encCarrierPair d p = encPair encBits encBits (F.encode d p.1, F.encode d p.2) := rfl
+    F.encCarrierPair d p = encProd encBits encBits (F.encode d p.1, F.encode d p.2) := rfl
 
 /-- `encList (F.encCarrierPair d)` encodes a list of group-element pairs as `encList` of their
 encoded word pairs. -/
 theorem encList_encCarrierPair (d : F.Desc) (pairs : List (F.Carrier d × F.Carrier d)) :
     encList (F.encCarrierPair d) pairs =
-      encList (encPair encBits encBits)
+      encList (encProd encBits encBits)
         (pairs.map fun p => (F.encode d p.1, F.encode d p.2)) := by
   simp [encList, encCarrierPair, List.flatMap_map, Function.comp_def]
 
@@ -583,22 +583,22 @@ theorem isPPT_singleSecretMultiDDHToDDHDistinguisher {count : ℕ → ℕ}
     {distinguisher : F.SingleSecretMultiDDHDistinguisher} (hD : distinguisher.IsPPT) :
     (F.singleSecretMultiDDHToDDHDistinguisher count distinguisher).IsPPT := by
   obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encSingleSecretMultiDDHInput_apply
-  have hrep : IsPPTOn F.encDDHInput (encList (encPair encBits encBits)) fun x =>
+  have hrep : IsPPTOn F.encDDHInput (encList (encProd encBits encBits)) fun x =>
       OracleComp.replicate (count x.secParam)
         ((fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)) <$>
           F.ddhFixedURerandomizeComp x.secParam x.groupParameters
             x.leftPublic x.rightPublic x.candidateShared) :=
     F.isPPTOn_encode_ddhFixedURerandomizeComp_ddhInput.replicate (hcount.comp (by fun_prop))
-  have hpost : IsPPTOn (encPair F.encDDHInput (encList (encPair encBits encBits))) encBool
+  have hpost : IsPPTOn (encProd F.encDDHInput (encList (encProd encBits encBits))) encBool
       (fun (p : F.DDHInput × List (List Bool × List Bool)) =>
         W (p.1.secParam, p.1.groupParameters, F.encode p.1.groupParameters p.1.leftPublic,
-           encList (encPair encBits encBits) p.2)) :=
+           encList (encProd encBits encBits) p.2)) :=
     hW.preprocess (by fun_prop)
   refine (hrep.bind_pair hpost).congr fun x => ?_
   have hfun (pairs : List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) :
       distinguisher x.secParam x.groupParameters x.leftPublic pairs =
         W (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-           encList (encPair encBits encBits)
+           encList (encProd encBits encBits)
              (pairs.map fun p => (F.encode x.groupParameters p.1,
                F.encode x.groupParameters p.2))) := by
     rw [← F.encList_encCarrierPair x.groupParameters pairs]
@@ -843,8 +843,8 @@ theorem computableInPolyTime_ddhWordShift :
     ComputableInPolyTime
       (fun input : F.Desc × List Bool × List Bool × List Bool × ℕ =>
         F.ddhWordShift input.1 input.2.1 input.2.2.1 input.2.2.2.1 input.2.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits encNat))))
-      (encPair encBits encBits) := by
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encNat))))
+      (encProd encBits encBits) := by
   unfold ddhWordShift
   fun_prop
 
@@ -859,7 +859,7 @@ variable {F} in
     (hρ : ComputableInPolyTime ρ enc encNat) :
     ComputableInPolyTime
       (fun a => F.ddhWordShift (d a) (u a) (v a) (w a) (ρ a))
-      enc (encPair encBits encBits) :=
+      enc (encProd encBits encBits) :=
   F.computableInPolyTime_ddhWordShift.comp (hd.prod (hu.prod (hv.prod (hw.prod hρ))))
 
 variable {F} in
@@ -876,7 +876,7 @@ polynomial time. -/
       (fun a =>
         (F.encode (d a) (F.ddhShift (d a) (u a) (v a) (w a) (ρ a)).1,
          F.encode (d a) (F.ddhShift (d a) (u a) (v a) (w a) (ρ a)).2))
-      enc (encPair encBits encBits) :=
+      enc (encProd encBits encBits) :=
   .of_enc_eq (computableInPolyTime_ddhWordShift_comp hd hu hv hw hρ) fun a => by
     simp [F.ddhWordShift_encode]
 
@@ -989,15 +989,15 @@ noncomputable def ddhShiftAndRerandomizeComp (pairCount n : ℕ) (d : F.Desc)
 
 private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : ℕ → ℕ}
     (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
-    IsPPTOn F.encDDHInput (encPair encBits (encList (encPair encBits encBits))) fun x =>
+    IsPPTOn F.encDDHInput (encProd encBits (encList (encProd encBits encBits))) fun x =>
       (fun (b : F.Carrier x.groupParameters ×
           List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
         (F.encode x.groupParameters b.1,
           b.2.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
         F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
           x.leftPublic x.rightPublic x.candidateShared := by
-  let E1 := encPair F.encDDHInput encNat
-  let E2 := encPair E1 (encList (encPair encBits encBits))
+  let E1 := encProd F.encDDHInput encNat
+  let E2 := encProd E1 (encList (encProd encBits encBits))
   have hn : ComputableInPolyTime (fun q : F.DDHInput × ℕ => q.1.secParam) E1 encUnary := by
     fun_prop
   have hd : ComputableInPolyTime (fun q : F.DDHInput × ℕ => q.1.groupParameters) E1 F.encDesc := by
@@ -1009,7 +1009,7 @@ private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : 
             q.1.candidateShared q.2).1,
          F.encode q.1.groupParameters
           (F.ddhShift q.1.groupParameters q.1.leftPublic q.1.rightPublic
-            q.1.candidateShared q.2).2)) E1 (encPair encBits encBits) :=
+            q.1.candidateShared q.2).2)) E1 (encProd encBits encBits) :=
     computableInPolyTime_encode_ddhShift hd (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   have hrep := (isPPTOn_encode_ddhFixedURerandomizeComp
     (v := fun q : F.DDHInput × ℕ => q.1.rightPublic) hn hd hshift.fst'
@@ -1019,7 +1019,7 @@ private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : 
         (F.encode r.1.1.groupParameters
           (F.ddhShift r.1.1.groupParameters r.1.1.leftPublic r.1.1.rightPublic
             r.1.1.candidateShared r.1.2).1, r.2))
-      E2 (encPair encBits (encList (encPair encBits encBits))) :=
+      E2 (encProd encBits (encList (encProd encBits encBits))) :=
     (hshift.fst'.comp (by fun_prop)).prod (by fun_prop)
   have hsample := F.isPPTOn_sampleExp
     (F.encDDHInput_secParam_polyTime .id') (F.encDDHInput_groupParameters_polyTime .id')
@@ -1028,23 +1028,23 @@ private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : 
   simp [OracleComp.replicate_map, map_bind]
 
 /-- Encoding of one secret block `(u, pairs) : F.Carrier d × List (F.Carrier d × F.Carrier d)` in
-Multi-DDH (I) via `encPair`. -/
+Multi-DDH (I) via `encProd`. -/
 @[expose] def encMultiDDHBlock (d : F.Desc) :
     F.Carrier d × List (F.Carrier d × F.Carrier d) ↪ List Bool :=
   (Function.Embedding.prodMap ⟨F.encode d, F.encode_injective d⟩
-    (encList (F.encCarrierPair d))).trans (encPair encBits encBits)
+    (encList (F.encCarrierPair d))).trans (encProd encBits encBits)
 
 @[simp] theorem encMultiDDHBlock_apply (d : F.Desc)
     (b : F.Carrier d × List (F.Carrier d × F.Carrier d)) :
     F.encMultiDDHBlock d b =
-      encPair encBits encBits (F.encode d b.1, encList (F.encCarrierPair d) b.2) := rfl
+      encProd encBits encBits (F.encode d b.1, encList (F.encCarrierPair d) b.2) := rfl
 
 /-- `encList (F.encMultiDDHBlock d)` encodes a list of secret blocks as `encList` of their encoded
 first elements and encoded pair lists. -/
 theorem encList_encMultiDDHBlock (d : F.Desc)
     (blocks : List (F.Carrier d × List (F.Carrier d × F.Carrier d))) :
     encList (F.encMultiDDHBlock d) blocks =
-      encList (encPair encBits (encList (encPair encBits encBits)))
+      encList (encProd encBits (encList (encProd encBits encBits)))
         (blocks.map fun b =>
           (F.encode d b.1, b.2.map fun p => (F.encode d p.1, F.encode d p.2))) := by
   simp [encList, encMultiDDHBlock, List.flatMap_map, Function.comp_def]
@@ -1153,7 +1153,7 @@ theorem isPPT_multiDDHToDDHDistinguisher {secretCount pairCount : ℕ → ℕ}
     (F.multiDDHToDDHDistinguisher secretCount pairCount distinguisher).IsPPT := by
   obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encMultiDDHInput_apply
   have hrep : IsPPTOn F.encDDHInput
-      (encList (encPair encBits (encList (encPair encBits encBits)))) fun x =>
+      (encList (encProd encBits (encList (encProd encBits encBits)))) fun x =>
       OracleComp.replicate (secretCount x.secParam)
         ((fun (b : F.Carrier x.groupParameters ×
             List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
@@ -1164,18 +1164,18 @@ theorem isPPT_multiDDHToDDHDistinguisher {secretCount pairCount : ℕ → ℕ}
     (F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair).replicate
       (hsecret.comp (by fun_prop))
   have hpost : IsPPTOn
-      (encPair F.encDDHInput (encList (encPair encBits (encList (encPair encBits encBits)))))
+      (encProd F.encDDHInput (encList (encProd encBits (encList (encProd encBits encBits)))))
       encBool
       (fun (p : F.DDHInput × List (List Bool × List (List Bool × List Bool))) =>
         W (p.1.secParam, p.1.groupParameters,
-           encList (encPair encBits (encList (encPair encBits encBits))) p.2)) :=
+           encList (encProd encBits (encList (encProd encBits encBits))) p.2)) :=
     hW.preprocess (by fun_prop)
   refine (hrep.bind_pair hpost).congr fun x => ?_
   have hfun (blocks : List (F.Carrier x.groupParameters ×
       List (F.Carrier x.groupParameters × F.Carrier x.groupParameters))) :
       distinguisher x.secParam x.groupParameters blocks =
         W (x.secParam, x.groupParameters,
-           encList (encPair encBits (encList (encPair encBits encBits)))
+           encList (encProd encBits (encList (encProd encBits encBits)))
              (blocks.map fun b =>
                (F.encode x.groupParameters b.1,
                  b.2.map fun p =>

@@ -25,7 +25,7 @@ open Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM
 example {V : Type} [DecidableEq V] (enc : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : List V × V => CNF.exactlyOne p.1 ++ [Clause.imp p.1 p.2])
-      (encPair (encList enc) enc) (encList (encList (encPair enc encBool))) := by
+      (encProd (encList enc) enc) (encList (encList (encProd enc encBool))) := by
   fun_prop
 
 -- Enumeration uses unary indices, while the resulting SAT instance has binary labels.
@@ -44,19 +44,19 @@ example : ComputableInPolyTime (CNF.relabel fun _ : ℕ => 0) encCNF encCNF := b
 -- Evaluation composes without unfolding `CNF.eval`, `Clause.eval` or `Literal.eval`: the
 -- assignment needs a certificate as a function of the input and the variable.
 example {V : Type} (enc : V ↪ List Bool) {σ : List Bool → V → Bool}
-    (hσ : ComputableInPolyTime (fun p : List Bool × V => σ p.1 p.2) (encPair encBits enc)
+    (hσ : ComputableInPolyTime (fun p : List Bool × V => σ p.1 p.2) (encProd encBits enc)
       encBool) :
     ComputableInPolyTime (fun p : CNF V × List Bool => p.1.eval (σ p.2) && !p.1.isEmpty)
-      (encPair (encCNFOver enc) encBits) encBool := by
+      (encProd (encCNFOver enc) encBits) encBool := by
   have hσ' : ComputableInPolyTime (fun p : (CNF V × List Bool) × V => σ p.1.2 p.2)
-      (encPair (encPair (encCNFOver enc) encBits) enc) encBool := by fun_prop
+      (encProd (encProd (encCNFOver enc) encBits) enc) encBool := by fun_prop
   fun_prop
 
 -- An arbitrary assignment still needs its own certificate.
 example {V : Type} (_enc : V ↪ List Bool) (_σ : List Bool → V → Bool) : True := by
   fail_if_success
     have : ComputableInPolyTime (fun p : CNF V × List Bool => p.1.eval (_σ p.2))
-        (encPair (encCNFOver _enc) encBits) encBool := by fun_prop
+        (encProd (encCNFOver _enc) encBits) encBool := by fun_prop
   trivial
 
 example : CNF.exactlyOne ([] : List ℕ) = [[]] := rfl
@@ -72,13 +72,13 @@ example : occurrences [[(7, true), (7, true)], [(9, false)]] =
 -- The occurrence record has the same encoded words as the right-nested tuple
 -- `(clause, pos, lit)`.
 example {V : Type} (enc : V ↪ List Bool) (o : Occurrence V) :
-    encOccurrence enc o = encPair encUnary (encPair encUnary (encPair enc encBool))
+    encOccurrence enc o = encProd encUnary (encProd encUnary (encProd enc encBool))
       (o.clause, o.pos, o.lit) := rfl
 
 -- Field reads compose through the generated rules without unfolding the encoding.
 example {α V : Type} {encA : α ↪ List Bool} (enc : V ↪ List Bool) {f : α → Occurrence V}
     (hf : ComputableInPolyTime f encA (encOccurrence enc)) :
-    ComputableInPolyTime (fun a => ((f a).clause, (f a).lit.1)) encA (encPair encUnary enc) := by
+    ComputableInPolyTime (fun a => ((f a).clause, (f a).lit.1)) encA (encProd encUnary enc) := by
   fun_prop
 
 end CslibFrontierTests.CNFPolyTime

@@ -12,10 +12,10 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
 -- The finite tag is fixed, but the selected word can grow without bound.
 example : ComputableInSpace (fun p : Bool × List Bool => if p.1 then p.2 else [])
-    (encPair encBool encBits) encBits (fun p => (encPair encBool encBits p).length) := by
+    (encProd encBool encBits) encBits (fun p => (encProd encBool encBits p).length) := by
   have hbranches (choice : Bool) : ComputableInSpace
       (fun p : Bool × List Bool => if choice then p.2 else [])
-      (encPair encBool encBits) encBits (fun p => (encPair encBool encBits p).length) := by
+      (encProd encBool encBits) encBits (fun p => (encProd encBool encBits p).length) := by
     cases choice
     · exact budget_const []
     · exact snd encBool encBits

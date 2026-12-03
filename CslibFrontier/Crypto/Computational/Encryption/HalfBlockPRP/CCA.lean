@@ -276,13 +276,13 @@ theorem isQueryBounded_ccaToStrongPRPAdversary (bit : Bool) (adversary : CCAAdve
 theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ccaToStrongPRPAdversary bit adversary) := by
-  let EIn := encPair (encPair encUnary encBits)
-    (encPair (encPair encBool encBits) (encList encBits))
-  have hhandler : IsOraclePPTOn EIn (encPair encBits (encList encBits))
+  let EIn := encProd (encProd encUnary encBits)
+    (encProd (encProd encBool encBits) (encList encBits))
+  have hhandler : IsOraclePPTOn EIn (encProd encBits (encList encBits))
       (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × List (List Bool)) =>
         ccaToStrongPRPHandler pair.1.1 bit pair.2.1 pair.2.2) := by
     ppt [ccaToStrongPRPHandler]
-  have hrun : IsOraclePPTOn (encPair encUnary encBits) (encPair encBool (encList encBits))
+  have hrun : IsOraclePPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -306,7 +306,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
         obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, by lia, ?_⟩
-        simp only [encList_cons, List.length_append, length_frame, encBits_apply]
+        simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
         lia
       · simp only [hreq, Bool.false_eq_true, hlenEq, ↓reduceIte] at hresult
         rw [OracleComp.eq_of_mem_supportWith_pure hresult]

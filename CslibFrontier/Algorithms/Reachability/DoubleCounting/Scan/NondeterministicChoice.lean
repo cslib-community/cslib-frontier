@@ -249,7 +249,7 @@ theorem length_run_le (N : ℕ) (input choices : List Bool) :
       (encState ⟨a, b, (VertexReader.machine N).run bits t⟩).length ≤
         4 * (Nat.log2 N.size + 1) + 4 * N.size + 11 := by
     have h := VertexReader.length_run_le N bits t
-    simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+    simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
     omega
   rcases choices with _ | ⟨_ | _, bits⟩
   · exact bound false false [] 0
@@ -260,7 +260,7 @@ theorem length_run_le (N : ℕ) (input choices : List Bool) :
 
 /-- State with a read answer and a selector; the state and read answer are framed. -/
 abbrev encStep : (State × Option Bool × Bool) ↪ List Bool :=
-  encPair encState (encPair (encOption encBool) encBool)
+  encProd encState (encProd (encOption encBool) encBool)
 
 /-- Enter the choice phase with a dimension computed within the input budget. -/
 theorem init_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
@@ -277,7 +277,7 @@ theorem query_inSpace (N : ℕ) :
 /-- Update the choice state directly from a selector in linear space. -/
 theorem advance_inSpace :
     ComputableInSpace (fun p : State × Bool => advance p.1 p.2)
-      (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
+      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
   have hs := fst encState encBool
   have hb := snd encState encBool
   have hr := encState_reader_budget hs
@@ -302,8 +302,8 @@ theorem next_inSpace (N : ℕ) :
   change ComputableInSpace (fun p => advance p.1 p.2.2) encStep encState (fun p =>
     (encStep p).length)
   exact budget_comp_linear advance_inSpace
-    (budget_prod (fst encState (encPair (encOption encBool) encBool))
-      (snd' (snd encState (encPair (encOption encBool) encBool))))
+    (budget_prod (fst encState (encProd (encOption encBool) encBool))
+      (snd' (snd encState (encProd (encOption encBool) encBool))))
 
 /-- Detect halt using the choice state at any entry dimension. -/
 theorem halted_inSpace (N : ℕ) :

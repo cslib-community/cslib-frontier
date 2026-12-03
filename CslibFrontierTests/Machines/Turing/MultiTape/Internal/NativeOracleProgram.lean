@@ -100,14 +100,14 @@ example : Cslib.PolynomiallyBounded (fun _ : ℕ => 1) := by
 
 -- Each primitive certificate already quantifies over every shared stateful handler.
 example : firstArtifact.machine.ComputesTidily
-    (encPair encBits encUnary ([false], 1))
+    (encProd encBits encUnary ([false], 1))
     (firstArtifact.time ([false], 1))
     (encBits <$> NativeOracleProgram.queryTakeProgram
       (0 : Operation) ([false], 1)) :=
   firstArtifact.computes ([false], 1)
 
 example : secondArtifact.machine.ComputesTidily
-    (encPair encBits encUnary ([true], 2))
+    (encProd encBits encUnary ([true], 2))
     (secondArtifact.time ([true], 2))
     (encBits <$> NativeOracleProgram.queryTakeProgram
       (1 : Operation) ([true], 2)) :=
@@ -116,14 +116,14 @@ example : secondArtifact.machine.ComputesTidily
 /-- A constant compiler prepares the first request. -/
 noncomputable def firstRequestCompiler :=
   Turing.MultiTapeTM.Internal.NativeCompiler.const encUnit
-    (encPair encBits encUnary) ([false], 1)
+    (encProd encBits encUnary) ([false], 1)
 
 /-- A deterministic local branch is a retained oracle artifact with no dummy coin or query. -/
 noncomputable def localArtifact := NativeOracleProgram.ofCompiler (r := 2)
   (ClassifiedCompiler.inPhase .localStep firstRequestCompiler)
 
 example : localArtifact.machine.ComputesTidily (encUnit ())
-    (localArtifact.time ()) (encPair encBits encUnary <$> pure ([false], 1)) :=
+    (localArtifact.time ()) (encProd encBits encUnary <$> pure ([false], 1)) :=
   localArtifact.computes ()
 
 /-! #### Typed retained composition -/
@@ -162,7 +162,7 @@ example : typedPostArtifact.machine.ComputesTidily (encUnit ())
 /-- The captured continuation consumes a typed `(Unit × Bool)` and emits `Unit`; no
 decoder or raw-word cast appears in the artifact or its proof. -/
 noncomputable def typedContinuationCompiler :=
-  Turing.MultiTapeTM.Internal.NativeCompiler.const (encPair encUnit encBool) encUnit ()
+  Turing.MultiTapeTM.Internal.NativeCompiler.const (encProd encUnit encBool) encUnit ()
 
 noncomputable def typedContinuation := NativeOracleProgram.ofCompiler (r := 2)
   (ClassifiedCompiler.inPhase .localStep typedContinuationCompiler)
@@ -360,7 +360,7 @@ noncomputable def secondRequestProjection := ClassifiedCompiler.inPhase .parsing
 
 noncomputable def secondRequestLimit := ClassifiedCompiler.inPhase .marshalling
   (Turing.MultiTapeTM.Internal.NativeCompiler.const
-    (encPair encUnit encBits) encUnary 2)
+    (encProd encUnit encBits) encUnary 2)
 
 noncomputable def secondRequest :=
   ClassifiedCompiler.pair secondRequestProjection secondRequestLimit
@@ -378,10 +378,10 @@ theorem secondRequestCompiler_time (input : Unit × List Bool) :
     Turing.MultiTapeTM.Internal.NativeCompiler.comp,
     Turing.MultiTapeTM.Internal.NativeCompiler.encodeFrame,
     Turing.MultiTapeTM.Internal.NativeCompiler.second,
-    Turing.MultiTapeTM.Internal.NativeCompiler.ofTransducer, length_encPair, encUnit_apply,
+    Turing.MultiTapeTM.Internal.NativeCompiler.ofTransducer, length_encProd, encUnit_apply,
     encBits_apply]
   rw [show (Turing.MultiTapeTM.Internal.NativeCompiler.const
-    (encPair encUnit encBits) encUnary 2).time ((), word) = 3 by rfl]
+    (encProd encUnit encBits) encUnary 2).time ((), word) = 3 by rfl]
   simp only [List.length_nil]
   omega
 

@@ -162,15 +162,15 @@ theorem length_encoding_mapConstraints_le (g : Graph C) (f : C → C') (bound : 
     | cons e edges ih =>
       have he : (Edge.encoding enc' ⟨e.src, e.dst, f e.constraint⟩).length ≤
           (Edge.encoding enc e).length + bound := by
-        change (encPair encUnary (encPair encUnary enc') _).length ≤
-          (encPair encUnary (encPair encUnary enc) _).length + bound
-        simp only [length_encPair]
+        change (encProd encUnary (encProd encUnary enc') _).length ≤
+          (encProd encUnary (encProd encUnary enc) _).length + bound
+        simp only [length_encProd]
         linarith [hf e.constraint]
-      simp only [List.map_cons, encList_cons, List.length_append, length_frame, List.length_cons]
+      simp only [List.map_cons, encList_cons, List.length_append, length_delimit, List.length_cons]
       nlinarith
-  change (encPair encUnary (encList (Edge.encoding enc'))
+  change (encProd encUnary (encList (Edge.encoding enc'))
       (g.vertices, g.edges.map fun e => ⟨e.src, e.dst, f e.constraint⟩)).length ≤
-    (encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length + _
+    (encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length + _
   enc_len
 
 /-- Normalization to fixed-alphabet tables adds at most a constant number of bits per edge. -/

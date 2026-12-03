@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Progress
+import CslibFrontier.Computability.WordRAM.Sequence
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -50,20 +51,14 @@ The stage composition theorem accounts for the source's right-associated sequenc
   | 5 => prepareChild 6
   | 6 => pop
 
-private theorem seq_right {w U T : ℕ} {c₁ c₂ c₃ : Code .standard 64} {x y z : Data 64}
-    (h₁ : ExecWithin w (.seq c₁ c₂) x y U) (h₂ : ExecWithin w c₃ y z T) :
-    ExecWithin w (.seq c₁ (.seq c₂ c₃)) x z (U + T) :=
-  let ⟨_, hm, .seq ha hb⟩ := h₁
-  let ⟨_, hn, hf⟩ := h₂
-  ⟨_, by omega, .seq ha (.seq hb hf)⟩
-
 /-- Reassemble the exact right-associated source stage from its real returned-product
 updates and next push/pop. Sequencing changes no charged instruction count. -/
 theorem exec_stage_return {w U T : ℕ} (phase : Fin 7) {x y z : Data 64}
     (hupdates : ExecWithin w (returnedUpdates phase) x y U)
     (hafter : ExecWithin w (afterReturn phase) y z T) :
     ExecWithin w (stage ⟨phase.val + 1, by omega⟩) x z (U + T) := by
-  fin_cases phase <;> first | exact seq_right hupdates hafter | exact hupdates.seq hafter
+  fin_cases phase <;>
+    first | exact ExecWithin.seq_assoc.mp (hupdates.seq hafter) | exact hupdates.seq hafter
 
 /-- A child with one nonzero output contribution needs exactly one native coefficient loop. -/
 theorem exec_receive_one {w p k A B a b out scratch frames frame : ℕ}

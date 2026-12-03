@@ -105,7 +105,7 @@ example : ∃ G ∈ P encBits, G.ite ∅ BoundedHalting ∉ P encBits ∧
   have hinf : BoundedHalting.Infinite := fun h => BoundedHalting.notMem_P h.mem_P
   obtain ⟨f, hf, hBH⟩ := BoundedHalting.isDecidable.exists_isComputable
   have hset : {w | f w = true} = BoundedHalting := Set.ext fun w => (hBH w).symm
-  have hsnd : IsComputable (fun p : ℕ × List Bool => p.2) (encPair encUnary encBits) encBits :=
+  have hsnd : IsComputable (fun p : ℕ × List Bool => p.2) (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.isComputable (by fun_prop)
   obtain ⟨G, hG, hne⟩ := exists_mem_P_forall_ite_ne (A₁ := ∅) (A₂ := BoundedHalting)
     (F₁ := fun p => f p.2) (F₂ := UniformDiagonalization.pIndexed)

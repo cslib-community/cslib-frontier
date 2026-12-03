@@ -266,7 +266,7 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
     (ComputableInPolyTime.of_finite extractBit).comp
       coinTossRealNetPort.replyDecoder.computableInPolyTime
   have hlim' : ComputableInPolyTime (fun p : CallT × Bool => p.1.1.replyBound)
-      (encPair encCall encBool) encUnary :=
+      (encProd encCall encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encCall encBool)
   let cont : CallT → Bool → WordOracleComp Unit (List Bool × List Bool) := fun x b => do
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
@@ -274,21 +274,21 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
       ((), coinTossRealNetPort.query (.inr (.inr (.inr .deliverOpen))))
     return (encBool b, encBool b)
-  have hCont : IsOraclePPTOn (Operation := Unit) (encPair encCall encBool)
-      (encPair encBits encBits) (fun p => cont p.1 p.2) :=
+  have hCont : IsOraclePPTOn (Operation := Unit) (encProd encCall encBool)
+      (encProd encBits encBits) (fun p => cont p.1 p.2) :=
     IsOraclePPTOn.finite_cases (tagEncoding := encBool) (tag := Prod.snd)
       (branch := fun b p => cont p.1 b) (ComputableInPolyTime.snd encCall encBool) fun b =>
         isPPT_ignoreThen () (coinTossRealNetPort.query (.inr (.inl (.deliverBit b)))) hlim' <|
           isPPT_ignoreThen () (coinTossRealNetPort.query (.inr (.inr (.inr .deliverOpen)))) hlim' <|
-            (ComputableInPolyTime.const (encIn := encPair encCall encBool)
-              (encOut := encPair encBits encBits) (encBool b, encBool b)).isPPTOn.isOraclePPTOn
+            (ComputableInPolyTime.const (encIn := encProd encCall encBool)
+              (encOut := encProd encBits encBits) (encBool b, encBool b)).isPPTOn.isOraclePPTOn
                 (Operation := Unit) |>.congr fun _ _ _ _ => rfl
   let hRead := (isPPT_constQuery () (coinTossRealNetPort.query (.inr (.inl .readBit))) hlim).map
     hextract
   have hFalse := isPPT_ignoreThen ()
     (coinTossRealNetPort.query (.inr (.inr (.inr .deliverCommit)))) hlim
     (hRead.bind_with (second := cont) hCont)
-  have hTrue : IsOraclePPTOn (Operation := Unit) encCall (encPair encBits encBits)
+  have hTrue : IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encBits)
       (fun x => pure (encBool (Decoder.bool.decode x.2.2), encBool (Decoder.bool.decode x.2.2))) :=
     ((hs.encoding_comp.prod hs.encoding_comp).isPPTOn.isOraclePPTOn (Operation := Unit)).congr
       fun _ _ _ _ => rfl
@@ -350,7 +350,7 @@ private theorem honestDummyEnv_isPPT (target : Bool) :
     (ComputableInPolyTime.of_finite (isCoin target)).comp
       coinTossPartyPort.replyDecoder.computableInPolyTime
   have hlim' : ComputableInPolyTime (fun p : EnvParam × Bool => p.1.replyBound)
-      (encPair encEnvParam encBool) encUnary :=
+      (encProd encEnvParam encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encEnvParam encBool)
   let cont : EnvParam → Bool → WordOracleComp (Unit ⊕ Unit) Bool := fun e b => do
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
@@ -360,7 +360,7 @@ private theorem honestDummyEnv_isPPT (target : Bool) :
     (fun w => isCoin target (coinTossPartyPort.replyDecoder.decode w)) <$>
       (List.take e.replyBound <$> ProbOracleComp.query
         (chParty, coinTossPartyPort.query (0, .query)))
-  have hCont : IsOraclePPTOn (Operation := Unit ⊕ Unit) (encPair encEnvParam encBool) encBool
+  have hCont : IsOraclePPTOn (Operation := Unit ⊕ Unit) (encProd encEnvParam encBool) encBool
       (fun p => cont p.1 p.2) :=
     IsOraclePPTOn.finite_cases (tagEncoding := encBool) (tag := Prod.snd)
       (branch := fun b p => cont p.1 b) (ComputableInPolyTime.snd encEnvParam encBool) fun b =>
@@ -402,8 +402,8 @@ private theorem eval_honestDummyEnv (target : Bool) (κ : ℕ) (z : List Bool) :
     coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
     runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inr,
     pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
-    CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen, fcoin, StateT.run,
-    CommitmentState.committed, ProbComp.eval_bind, ProbComp.eval_pure,
+    ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, fcoin, StateT.run,
+    ValComState.committed, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.map, PMF.pure_bind, PMF.bind_bind, PMF.bind_const, Finset.notMem_empty,
     not_false_eq_true, ↓reduceIte, decide_false, Bool.false_eq_true, Bool.not_true,
     Bool.not_false, Bool.and_true, Bool.or_true, Bool.false_or, Option.bind_some,
