@@ -109,12 +109,12 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
   have hfit1 : Fits w 1 := hfit225.of_le (by decide)
   have hfr_le : x.frontier ≤ fr₁ := by rw [hfr, hfr₁_eq]; omega
   -- 1. `mCur := 8; mFr := mBase + mCur; mCnt := 1; wTargetCap`
-  obtain ⟨hex₁, hs₁b⟩ := exec_const_bdd mCur 8 hx hfr_le (hfit225.of_le (by decide))
+  obtain ⟨hex₁, hs₁b⟩ := RDemonicExec.const_bdd mCur 8 hx hfr_le (hfit225.of_le (by decide))
   set s₁ := x.set mCur 8
-  obtain ⟨hex₂, hs₂b⟩ := exec_add_bdd mFr mBase mCur (base + 8) hs₁b hfr_le
+  obtain ⟨hex₂, hs₂b⟩ := RDemonicExec.add_bdd mFr mBase mCur (base + 8) hs₁b hfr_le
     (by simp [s₁, RData.set, hbase]) (hfit_off.of_le (by omega))
   set s₂ := s₁.set mFr (base + 8)
-  obtain ⟨hex₃, hs₃b⟩ := exec_const_bdd mCnt 1 hs₂b hfr_le hfit1
+  obtain ⟨hex₃, hs₃b⟩ := RDemonicExec.const_bdd mCnt 1 hs₂b hfr_le hfit1
   set s₃ := s₂.set mCnt 1
   have hf₃ : MigFrame _ x s₃ := MigFrame.of_set.set_right.set_right
   obtain ⟨s₄, hex_tc, hs₄b, hs₄m, hs₄f, -, hs₄_nn, hf₄⟩ :=
@@ -123,7 +123,7 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
   -- 2. `mK := 55; growZeroCode` (`frontier = base + 63`)
   have h63_le : base + 63 ≤ fr₁ := by rw [hfr₁_eq]; omega
   have hfit_b63 : Fits w (base + 63) := hfit_off.of_le (by omega)
-  obtain ⟨hex₅, hs₅b⟩ := exec_const_bdd mK 55 hs₄b (hs₄f.le.trans hfr_le)
+  obtain ⟨hex₅, hs₅b⟩ := RDemonicExec.const_bdd mK 55 hs₄b (hs₄f.le.trans hfr_le)
     (hfit225.of_le (by decide))
   set s₅ := s₄.set mK 55
   obtain ⟨hex_gz1, hs₆b, hs₆m, hs₆f, hf₆⟩ :=
@@ -133,13 +133,13 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
   -- 3. `mCur := 63; mFr := mBase + mCur; mTmpA := mBase; wWriteParams`
   have hf_6 : MigFrame _ x s₆ := ((hf₃.trans hf₄).trans MigFrame.of_set).trans hf₆
   have hs₆_base : s₆.regs mBase = base := (hf_6 _ rfl).trans hbase
-  obtain ⟨hex_6a, hs₆ab⟩ := exec_const_bdd mCur 63 hs₆b (hs₆f.le.trans h63_le)
+  obtain ⟨hex_6a, hs₆ab⟩ := RDemonicExec.const_bdd mCur 63 hs₆b (hs₆f.le.trans h63_le)
     (hfit225.of_le (by decide))
   set s₆a := s₆.set mCur 63
-  obtain ⟨hex_6b, hs₆bb⟩ := exec_add_bdd mFr mBase mCur (base + 63) hs₆ab (hs₆f.le.trans h63_le)
-    (by simp [s₆a, RData.set, hs₆_base]) hfit_b63
+  obtain ⟨hex_6b, hs₆bb⟩ := RDemonicExec.add_bdd mFr mBase mCur (base + 63) hs₆ab
+    (hs₆f.le.trans h63_le) (by simp [s₆a, RData.set, hs₆_base]) hfit_b63
   set s₆b := s₆a.set mFr (base + 63)
-  obtain ⟨hex_6c, hs₆cb⟩ := exec_copy_bdd mTmpA mBase base hs₆bb (hs₆f.le.trans h63_le)
+  obtain ⟨hex_6c, hs₆cb⟩ := RDemonicExec.copy_bdd mTmpA mBase base hs₆bb (hs₆f.le.trans h63_le)
     (by simp [s₆b, s₆a, RData.set, hs₆_base])
   set s₆c := s₆b.set mTmpA base
   have hf_4_6c : MigFrame _ s₄ s₆c :=
@@ -227,13 +227,13 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
   have hfit_off : Fits w (base + off₁) := hfit_peak.of_le (by rw [hce₁]; omega)
   have hfit225 : Fits w 225 := fits_const_of_offCompItems hfit_off le_rfl
   have hfit1 : Fits w 1 := hfit225.of_le (by decide)
-  obtain ⟨hex₁, hy₁b⟩ := exec_add_bdd mItemBase mBase mOffNew (base + off₁) hs₁₀b
+  obtain ⟨hex₁, hy₁b⟩ := RDemonicExec.add_bdd mItemBase mBase mOffNew (base + off₁) hs₁₀b
     (hs₁₀f.le.trans h63_le) (by rw [hs₁₀_base, hs₁₀_off]) hfit_off
   set y₁ := s₁₀.set mItemBase (base + off₁)
-  obtain ⟨hex₂, hy₂b⟩ := exec_add_bdd mPeakFront mItemBase mIwNew fr₁ hy₁b
+  obtain ⟨hex₂, hy₂b⟩ := RDemonicExec.add_bdd mPeakFront mItemBase mIwNew fr₁ hy₁b
     (hs₁₀f.le.trans h63_le) (by simp [y₁, RData.set, hs₁₀_iw, hfr₁_eq]) hfit_peak
   set y₂ := y₁.set mPeakFront fr₁
-  obtain ⟨hex₃, hy₃b⟩ := exec_sub_bdd mK mPeakFront mFr (fr₁ - (base + 63)) hy₂b
+  obtain ⟨hex₃, hy₃b⟩ := RDemonicExec.sub_bdd mK mPeakFront mFr (fr₁ - (base + 63)) hy₂b
     (hs₁₀f.le.trans h63_le) (by simpa [y₂, y₁, RData.set, hs₁₀_fr] using h63_le)
     (by simp [y₂, y₁, RData.set, hs₁₀_fr]) (hfit_peak.of_le (Nat.sub_le _ _))
   set y₃ := y₂.set mK (fr₁ - (base + 63))
@@ -241,17 +241,17 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
     exec_growZero (fr₁ - (base + 63)) hy₃b hfit1 (by simp [y₃, RData.set])
       (by rw [show y₃.frontier = base + 63 from hs₁₀f, Nat.add_sub_of_le h63_le]) le_rfl hfit_peak
   set y₄ := growZeroPost mK mRes mCur mIdx mZero mOne y₃
-  obtain ⟨hex₅, hy₅b⟩ := exec_copy_bdd mFr mPeakFront fr₁ hy₄b hy₄f.le
+  obtain ⟨hex₅, hy₅b⟩ := RDemonicExec.copy_bdd mFr mPeakFront fr₁ hy₄b hy₄f.le
     ((hf₄ _ rfl).trans (by simp [y₃, y₂, RData.set]))
   set y₅ := y₄.set mFr fr₁
-  obtain ⟨hex₆, hy₆b⟩ := exec_const_bdd mCur 225 hy₅b hy₄f.le hfit225
+  obtain ⟨hex₆, hy₆b⟩ := RDemonicExec.const_bdd mCur 225 hy₅b hy₄f.le hfit225
   set y₆ := y₅.set mCur 225
   have hf_6 : MigFrame _ s₁₀ y₆ :=
     ((MigFrame.of_set.set_right.set_right).trans hf₄).set_right.set_right
   have hfit_hb : Fits w (base + epochHdrWords) :=
     hfit_off.of_le (by unfold epochHdrWords; omega)
-  obtain ⟨hex₇, hyb⟩ := exec_add_bdd mHashBase mBase mCur (base + epochHdrWords) hy₆b hy₄f.le
-    (by rw [(hf_6 _ rfl).trans hs₁₀_base]; simp [y₆, RData.set, epochHdrWords]) hfit_hb
+  obtain ⟨hex₇, hyb⟩ := RDemonicExec.add_bdd mHashBase mBase mCur (base + epochHdrWords)
+    hy₆b hy₄f.le (by rw [(hf_6 _ rfl).trans hs₁₀_base]; simp [y₆, RData.set, epochHdrWords]) hfit_hb
   set y := y₆.set mHashBase (base + epochHdrWords)
   have hf_y : MigFrame _ s₁₀ y := hf_6.set_right
   have hoff_lin : off₁ ≤ 943 :=

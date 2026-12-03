@@ -162,9 +162,7 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
       (∃ s_fix₀ : Memory.State,
         DictStateInv U V (ghostW w) N 0 θ (Dictionary.empty U) s_fix₀ ∧
         FixedCoupled metaBase (metaBase + offCompItems U w N) U V w N s_fix₀ ⟨z₂.mem, peakF⟩) ∧
-      (∀ reg : Fin rResize, reg.val < 160 →
-        reg ∉ ([mFr, mTmpA, mCur, mIdx, mK, mOne, mRes] : List (Fin rResize)) →
-        z₂.regs reg = y_set.regs reg) ∧
+      MigFrame (fun k => k == 1 || k == 156 || (7 ≤ k.val && k.val ≤ 10) || k == 12) y_set z₂ ∧
       (∀ a, ¬(metaBase + epochHdrWords ≤ a ∧ a < metaBase + offCompItems U w N) →
         z₂.mem a = y_set.mem a) := by
   intro z₀ d_im
@@ -177,7 +175,7 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
       (by rw [hy_set_fr]; omega)
       hrs_seed hrs_mem hrs_reg
   have hz₀f : z₀.frontier = peakF := hz₀f_set.trans hy_set_fr
-  obtain ⟨hex_c1, hz₁b⟩ := exec_copy_bdd mTmpA rMeta metaBase hz₀b hz₀f.le
+  obtain ⟨hex_c1, hz₁b⟩ := RDemonicExec.copy_bdd mTmpA rMeta metaBase hz₀b hz₀f.le
     ((hz₀_reg rMeta hr_not).trans hr_meta)
   set z₁ := z₀.set mTmpA metaBase
   have hf_z₀ : MigFrame (fun k => (7 ≤ k.val && k.val ≤ 10) || k == 12) y_set z₀ := fun c hc => by
@@ -202,23 +200,18 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
       tmpInitNewMeta_inj srcInitNewMeta_ne_tmp tmpInitNewMeta_ne_mFr srcInitNewMeta_ne_mFr
       d_im hz₁b le_rfl hz₀f ((hf_1 _ rfl).trans hr_fr) hin_im hpre_im hv_im hfr_im
   have hf_2 := hf_1.trans hf_im
-  have hkeep_set_2 : ∀ reg : Fin rResize, reg.val < 160 →
-      reg ∉ ([mFr, mTmpA, mCur, mIdx, mK, mOne, mRes] : List (Fin rResize)) →
-      z₂.regs reg = y_set.regs reg := fun reg h160 hnot => by
-    have heq : reg = mReg ⟨reg.val, h160⟩ := Fin.ext rfl
-    rw [heq]; refine hf_2 ⟨reg.val, h160⟩ ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or, Fin.ext_iff, val_mReg] at hnot
-    simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff, beq_eq_false_iff_ne,
-      decide_eq_false_iff_not, List.any_eq_false, List.mem_finRange, true_implies,
-      Bool.not_eq_true, ne_eq, Fin.ext_iff]
-    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_, fun i => i.elim0⟩ <;> omega
+  have hf_2' : MigFrame (fun k => k == 1 || k == 156 || (7 ≤ k.val && k.val ≤ 10) || k == 12)
+      y_set z₂ := fun c hc => hf_2 c (by
+    simp only [Bool.or_eq_false_iff, List.any_eq_false, List.mem_finRange, true_implies,
+      Bool.not_eq_true] at hc ⊢
+    exact ⟨⟨⟨hc.1.2, hc.2⟩, hc.1.1.2⟩, hc.1.1.1, fun i => i.elim0⟩)
   have hz₂_not_im : ∀ a, ¬(metaBase + epochHdrWords ≤ a ∧ a < metaBase + offCompItems U w N) →
       z₂.mem a = y_set.mem a := fun a ha =>
     (congrFun hz₂_mem_eq a).trans ((hframe_im a ha).trans (hrs_mem a (by omega)))
   exact ⟨z₁, z₂, hex_c1, hex_im, hc_im, hfr_im, hz₂b, hz₂f, hz₂_fr, hz₂_mem_eq,
     hz₂_mem_eq ▸ hrep_im, hz₂_mem_eq ▸ htot_im, hz₂_mem_eq ▸ hpot_im,
     h_empty_im.imp (fun _ ⟨hi₀, hc₀⟩ => ⟨hi₀, (hz₂f ▸ hs₂_eq) ▸ hc₀⟩),
-    hkeep_set_2, hz₂_not_im⟩
+    hf_2', hz₂_not_im⟩
 
 theorem exec_setup_resample_finish
     {U w N_new metaBase base peakF steps_set finBound : ℕ}

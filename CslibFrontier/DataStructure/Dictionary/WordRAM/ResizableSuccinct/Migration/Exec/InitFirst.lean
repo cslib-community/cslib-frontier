@@ -136,11 +136,10 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
   have hnm_le_fr₁ : base + off₁ ≤ fr₁ := hfr₁_eq ▸ Nat.le_add_right _ _
   have hfit_off : Fits w (base + off₁) := hfit_peak.of_le hnm_le_fr₁
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, _, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
-      hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hkeep_set_2, hz₂_not_im⟩ :=
+      hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mBase (by simp)
       hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_b hy_set_fr hnm_le_fr₁ hfit_off
       hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_seed hrs_mem hrs_reg
-  have hf_2 := MigFrame.of_postResample hkeep_set_2
   let d_si := (((mkHashParams w (qBits U N₁) (hashB N₁) (totalMicroBits N₁) 3,
     mkCompParams U V w N₁), (base, base + off₁)), (u.val, v))
   have hin_si : z₂.regs ∘ srcStreamIns = WordEncoding.encode d_si :=
@@ -199,8 +198,8 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
     rw [← hz_mem_eq] at hmul
     dsimp only [d_si]
     clear * - hmul hpot_le
-    simp only [mul_add, mul_one, mul_assoc, migFactor_mul_const_mul, Nat.mul_comm migFactor 45360]
-      at hmul hpot_le ⊢
+    simp only [mul_add, mul_one, mul_assoc, Nat.mul_left_comm migFactor,
+      Nat.mul_comm migFactor 45360] at hmul hpot_le ⊢
     omega
   refine ⟨z, _, hex_c1.seq_eq
       ((hex_im.mono (Nat.mul_le_mul_left migFactor (by clear * - hc_im hN₁_le2; omega : _ ≤ 988))

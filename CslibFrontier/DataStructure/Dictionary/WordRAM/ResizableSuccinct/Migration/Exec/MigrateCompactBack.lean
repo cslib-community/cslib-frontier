@@ -75,12 +75,12 @@ private theorem copyLeftStep_exec {w peakF src dst len C : ℕ}
       (∀ j < len, y.mem (dst + j) = x.mem (src + j)) ∧
       (∀ a, ¬(dst ≤ a ∧ a < dst + len) → y.mem a = x.mem a) ∧
       MigFrame (fun c => c == 156 || c == 157 || c == 9 || c == 1) x y := by
-  obtain ⟨hex₁, hx₁b⟩ := exec_copy_bdd mTmpA rSrc src hx hxf.le hsrc
+  obtain ⟨hex₁, hx₁b⟩ := RDemonicExec.copy_bdd mTmpA rSrc src hx hxf.le hsrc
   set x₁ := x.set mTmpA src
-  obtain ⟨hex₂, hx₂b⟩ := exec_copy_bdd mTmpB rDst dst hx₁b hxf.le
+  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.copy_bdd mTmpB rDst dst hx₁b hxf.le
     (by simp [x₁, RData.set, hrDst_ne, hdst])
   set x₂ := x₁.set mTmpB dst
-  obtain ⟨hex₃, hx₃b⟩ := exec_copy_bdd mCur rLen len hx₂b hxf.le
+  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.copy_bdd mCur rLen len hx₂b hxf.le
     (by simp [x₂, x₁, RData.set, hrLen_neA, hrLen_neB, hlen])
   set x₃ := x₂.set mCur len
   have hf₃ : MigFrame _ x x₃ := MigFrame.of_set.set_right.set_right
@@ -168,7 +168,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   -- Leftward copy #2: `[arenaB, arenaB + iwNew)` -> `[base + offNew, base + offNew + iwNew)`
   have hfit_ib : Fits w (base + offNew) :=
     hfit_nm.of_le (by dsimp only [newMeta]; omega)
-  obtain ⟨hex_ib, hz₉b⟩ := exec_add_bdd mItemBase mBase mOffNew (base + offNew) hz₈b hz₈f.le
+  obtain ⟨hex_ib, hz₉b⟩ := RDemonicExec.add_bdd mItemBase mBase mOffNew (base + offNew) hz₈b hz₈f.le
     (by rw [(hf₈ _ rfl).trans hz₄_base, (hf₈ _ rfl).trans hz₄_off]) hfit_ib
   set z₉ := z₈.set mItemBase (base + offNew)
   have hf_4_9 : MigFrame _ z₄ z₉ := hf₈.set_right
@@ -187,12 +187,12 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   let frNew := base + offNew + iwNew
   have hfrNew_le : frNew ≤ peakF := by
     dsimp only [peakF, frNew, arenaB, newMeta] at hpeak_eq ⊢; omega
-  obtain ⟨hex_c14, hz₁₄b⟩ := exec_add_bdd mCur mItemBase mIwNew frNew hz₁₃b hz₁₃f.le
+  obtain ⟨hex_c14, hz₁₄b⟩ := RDemonicExec.add_bdd mCur mItemBase mIwNew frNew hz₁₃b hz₁₃f.le
     (by rw [(hf₁₃ _ rfl).trans (show z₉.regs mItemBase = base + offNew by simp [z₉, RData.set]),
       (hf_4_13 _ rfl).trans hz₄_iwn])
     (hfit_peak.of_le hfrNew_le)
   set z₁₄ := z₁₃.set mCur frNew
-  obtain ⟨hex_c15, hz₁₅b⟩ := exec_sub_bdd mK mPeakFront mCur (peakF - frNew) hz₁₄b hz₁₃f.le
+  obtain ⟨hex_c15, hz₁₅b⟩ := RDemonicExec.sub_bdd mK mPeakFront mCur (peakF - frNew) hz₁₄b hz₁₃f.le
     (by simpa [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf] using hfrNew_le)
     (by simp [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf]; rfl) (hfit_peak.of_le (Nat.sub_le _ _))
   set z₁₅ := z₁₄.set mK (peakF - frNew)
@@ -227,7 +227,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   have hmn := Nat.le_mul_of_pos_right migFactor hn
   have hf1 := one_le_migFactor
   clear * - hn hmn hf1
-  simp only [mul_add, add_mul, mul_assoc, migFactor_mul_const_mul]
+  simp only [mul_add, add_mul, mul_assoc, Nat.mul_left_comm migFactor]
   omega
 
 

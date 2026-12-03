@@ -125,7 +125,7 @@ private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
   obtain ⟨x₃, hcont_op, hx₃b, hx₃m, hx₃f, hx₃_hp, hx₃_cp, hf₃⟩ :=
     loadOldParams_exec hx₁b hL ((hf₁ _ rfl).trans hbase) hsplit.params_stored
       (by change base + 63 ≤ x.frontier; rw [hfr, hce_old]; omega)
-  obtain ⟨hex_zfr, hx₄b⟩ := exec_const_bdd mFr 0 hx₃b (hx₃f.le.trans hL) (fits_zero w)
+  obtain ⟨hex_zfr, hx₄b⟩ := RDemonicExec.const_bdd mFr 0 hx₃b (hx₃f.le.trans hL) (fits_zero w)
   set x₄ := x₃.set mFr 0
   have hf₄ : MigFrame _ x₃ x₄ := MigFrame.of_set
   obtain ⟨x₅, hex_iw, hx₅b, hx₅m, hx₅f, -, hx₅_iw, hf₅⟩ :=
@@ -135,12 +135,12 @@ private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
   have hf_3_5 := hf₄.trans hf₅
   have hx₅_base : x₅.regs mBase = base := (((hf₁.trans hf₃).trans hf_3_5) _ rfl).trans hbase
   let idx34 : Fin 36 := ⟨34, by decide⟩
-  obtain ⟨hex_nm, hx₆b⟩ := exec_add_bdd mNewMeta mBase (mOldCp idx34)
+  obtain ⟨hex_nm, hx₆b⟩ := RDemonicExec.add_bdd mNewMeta mBase (mOldCp idx34)
     (base + offCompItems U w N_old) hx₅b ((hx₅f.trans hx₃f).le.trans hL)
     (by rw [hx₅_base, (hf_3_5.oldCp rfl idx34).trans (hx₃_cp idx34)]; rfl)
     (hfit_fr.of_le (by rw [hfr, hce_old]; omega))
   set x₆ := x₅.set mNewMeta (base + offCompItems U w N_old)
-  obtain ⟨hex_fr, hx₇b⟩ := exec_add_bdd mFr mNewMeta mIwOld x.frontier hx₆b
+  obtain ⟨hex_fr, hx₇b⟩ := RDemonicExec.add_bdd mFr mNewMeta mIwOld x.frontier hx₆b
     ((hx₅f.trans hx₃f).le.trans hL) (by simp [x₆, RData.set, hx₅_iw, hfr, hce_old]; omega) hfit_fr
   set x₇ := x₆.set mFr x.frontier
   have hf_3_7 : MigFrame _ x₃ x₇ := hf_3_5.set_right.set_right
@@ -185,38 +185,38 @@ private theorem migrateComputeArenaCode_exec {w L_peak newMeta offNew iwOld iwNe
       MigFrame (fun c => c == 154 || c == 9 || c == 147 || c == 155 || c == 7 || c == 148) x y := by
   intro arenaW arenaB peakF
   set x₁ := x.set mArenaWords (max iwOld iwNew)
-  have hex₁ : RDemonicExec (B := .exact) w L_peak
+  obtain ⟨hex₁, hx₁b⟩ : RDemonicExec (B := .exact) w L_peak
       (.branch (.lt mIwOld mIwNew) (.op (.copy mArenaWords mIwNew))
-        (.op (.copy mArenaWords mIwOld))) x 3 (· = x₁) := by
+        (.op (.copy mArenaWords mIwOld))) x 3 (· = x₁) ∧ x₁.Bounded w := by
     by_cases hlt : iwOld < iwNew
-    · have hcp := (exec_copy_bdd mArenaWords mIwNew (max iwOld iwNew) hx hL
-        (h_iwn.trans (Nat.max_eq_right hlt.le).symm)).1
-      exact (RDemonicExec.branch_pos (c := .lt mIwOld mIwNew)
-        (h_iwo.trans_lt (hlt.trans_eq h_iwn.symm)) hcp).mono (by omega) (fun _ h => h)
-    · have hcp := (exec_copy_bdd mArenaWords mIwOld (max iwOld iwNew) hx hL
-        (h_iwo.trans (Nat.max_eq_left (Nat.le_of_not_lt hlt)).symm)).1
-      exact RDemonicExec.branch_neg (c := .lt mIwOld mIwNew)
-        (fun h : x.regs mIwOld < x.regs mIwNew => hlt (h_iwo.symm.trans_lt (h.trans_eq h_iwn))) hcp
-  have hx₁b : x₁.Bounded w := hx.set (hfit_peak.of_le (by omega))
-  obtain ⟨hex₂, hx₂b⟩ := exec_const_bdd mCur 6 hx₁b hL (hfit_peak.of_le (by omega))
+    · obtain ⟨hcp, hb⟩ := RDemonicExec.copy_bdd mArenaWords mIwNew (max iwOld iwNew) hx hL
+        (h_iwn.trans (Nat.max_eq_right hlt.le).symm)
+      exact ⟨(RDemonicExec.branch_pos (c := .lt mIwOld mIwNew)
+        (h_iwo.trans_lt (hlt.trans_eq h_iwn.symm)) hcp).mono (by omega) fun _ h => h, hb⟩
+    · obtain ⟨hcp, hb⟩ := RDemonicExec.copy_bdd mArenaWords mIwOld (max iwOld iwNew) hx hL
+        (h_iwo.trans (Nat.max_eq_left (Nat.le_of_not_lt hlt)).symm)
+      exact ⟨RDemonicExec.branch_neg (c := .lt mIwOld mIwNew)
+        (fun h : x.regs mIwOld < x.regs mIwNew => hlt (h_iwo.symm.trans_lt (h.trans_eq h_iwn)))
+        hcp, hb⟩
+  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (hfit_peak.of_le (by omega))
   set x₂ := x₁.set mCur 6
-  obtain ⟨hex₃, hx₃b⟩ := exec_add_bdd mArenaWords mArenaWords mCur arenaW hx₂b hL
+  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.add_bdd mArenaWords mArenaWords mCur arenaW hx₂b hL
     (by simp [x₂, x₁, RData.set]; rfl) (hfit_peak.of_le (by dsimp only [arenaW]; omega))
   set x₃ := x₂.set mArenaWords arenaW
-  obtain ⟨hex₄, hx₄b⟩ := exec_add_bdd mArena mNewMeta mOffNew arenaB hx₃b hL
+  obtain ⟨hex₄, hx₄b⟩ := RDemonicExec.add_bdd mArena mNewMeta mOffNew arenaB hx₃b hL
     (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on]; rfl)
     (hfit_peak.of_le (by dsimp only [arenaB]; omega))
   set x₄ := x₃.set mArena arenaB
-  obtain ⟨hex₅, hx₅b⟩ := exec_add_bdd mPeakFront mArena mArenaWords peakF hx₄b hL
+  obtain ⟨hex₅, hx₅b⟩ := RDemonicExec.add_bdd mPeakFront mArena mArenaWords peakF hx₄b hL
     (by simp [x₄, x₃, RData.set]; rfl) hfit_peak
   set x₅ := x₄.set mPeakFront peakF
   have hiwo_le_aw : iwOld ≤ arenaW := (le_max_left _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : frOld ≤ peakF := by omega
-  obtain ⟨hex₆, hx₆b⟩ := exec_sub_bdd mK mPeakFront mFr (peakF - frOld) hx₅b hL
+  obtain ⟨hex₆, hx₆b⟩ := RDemonicExec.sub_bdd mK mPeakFront mFr (peakF - frOld) hx₅b hL
     (by simpa [x₅, x₄, x₃, x₂, x₁, RData.set, h_fr] using hfr_le_peak)
     (by simp [x₅, x₄, x₃, x₂, x₁, RData.set, h_fr]) (hfit_peak.of_le (Nat.sub_le _ _))
   set x₆ := x₅.set mK (peakF - frOld)
-  obtain ⟨hex₇, hyb⟩ := exec_sub_bdd mOldItemDst mPeakFront mIwOld
+  obtain ⟨hex₇, hyb⟩ := RDemonicExec.sub_bdd mOldItemDst mPeakFront mIwOld
     (arenaB + (arenaW - iwOld)) hx₆b hL
     (by simp [x₆, x₅, x₄, x₃, x₂, x₁, RData.set, h_iwo]; omega)
     (by simp [x₆, x₅, x₄, x₃, x₂, x₁, RData.set, h_iwo]; omega) (hfit_peak.of_le (by omega))
@@ -295,10 +295,11 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
       hs₁_ohp, hs₁_ocp⟩ :=
     migrateLoadOldCode_exec hx hn hev hfr hfr_le_peak hsplit hbase
   have hs₁_base : s₁.regs mBase = base := habi₁.1.trans hbase
-  obtain ⟨hex₂, hs₂b⟩ := exec_const_bdd mCur 63 hs₁b (hs₁f.le.trans hfr_le_peak) hfit63
+  obtain ⟨hex₂, hs₂b⟩ := RDemonicExec.const_bdd mCur 63 hs₁b (hs₁f.le.trans hfr_le_peak) hfit63
   set s₂ := s₁.set mCur 63
-  obtain ⟨hex₃, hs₃b⟩ := exec_add_bdd mTmpA mBase mCur (base + 63) hs₂b (hs₁f.le.trans hfr_le_peak)
-    (by simp [s₂, RData.set, hs₁_base]) (hfit_ar.of_le (by dsimp only [arenaB, newMeta]; omega))
+  obtain ⟨hex₃, hs₃b⟩ := RDemonicExec.add_bdd mTmpA mBase mCur (base + 63) hs₂b
+    (hs₁f.le.trans hfr_le_peak) (by simp [s₂, RData.set, hs₁_base])
+    (hfit_ar.of_le (by dsimp only [arenaB, newMeta]; omega))
   set s₃ := s₂.set mTmpA (base + 63)
   have hf_1_3 : MigFrame _ s₁ s₃ := MigFrame.of_set.set_right
   obtain ⟨s₄, hex_wp1, hs₄b, hs₄f, hs₄_fr, hs₄_off, -, hpar_wp1, hframe_wp1, hf₄⟩ :=
@@ -362,7 +363,7 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
   have hmn := Nat.le_mul_of_pos_right migFactor hn
   have hf1 := one_le_migFactor
   clear * - hn hmn hf1
-  simp only [mul_add, add_mul, mul_assoc, migFactor_mul_const_mul]
+  simp only [mul_add, add_mul, mul_assoc, Nat.mul_left_comm migFactor]
   omega
 
 

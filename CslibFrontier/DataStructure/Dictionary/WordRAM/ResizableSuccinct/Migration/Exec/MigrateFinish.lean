@@ -141,14 +141,14 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
   have hfit_ar : Fits w (arenaB + arenaW) := hpeak_raw ▸ hfit_peak
   have hfit_nm : Fits w (newMeta + offNew) := hfit_ar.of_le (Nat.le_add_right _ _)
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, hfr_im, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
-      hrep_new_im, _, hpot_im, h_empty_im, hkeep_set_2, hz₂_not_im⟩ :=
+      hrep_new_im, _, hpot_im, h_empty_im, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mNewMeta (by simp)
       hw hU hN_new_pos hNU_new hhdr_set.fits_U hV hy_set_b hy_set_fr
       ((Nat.le_add_right _ _).trans hpeak_raw.symm.le) hfit_nm
       hr_nm hr_fr hr_nhp hr_ncp hrs_fr hrs_seed hrs_mem hrs_reg
-  obtain ⟨hex_z3, hz₃b⟩ := exec_const_bdd mZero 0 hz₂b hz₂f_eq.le (fits_zero w)
+  obtain ⟨hex_z3, hz₃b⟩ := RDemonicExec.const_bdd mZero 0 hz₂b hz₂f_eq.le (fits_zero w)
   set z₃ := z₂.set mZero 0
-  have hf_3 : MigFrame _ y_set z₃ := (MigFrame.of_postResample hkeep_set_2).set_right
+  have hf_3 : MigFrame _ y_set z₃ := hf_2.set_right
   let d_sa := (((((mkHashParams w (qBits U N_old) (hashB N_old) (totalMicroBits N_old) 3,
       mkCompParams U V w N_old), (base, oldItemDst)),
     ((mkHashParams w (qBits U N_new) (hashB N_new) (totalMicroBits N_new) 3,
@@ -222,7 +222,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     have hmul := hz₄_mem_eq ▸ Nat.mul_le_mul_left migFactor hc_sa
     dsimp only [d_sa, oldItemDst, arenaW, iwOld]
     clear * - hmul hpot_le
-    simp only [mul_add, mul_one, mul_assoc, migFactor_mul_const_mul] at hmul hpot_le ⊢
+    simp only [mul_add, mul_one, mul_assoc, Nat.mul_left_comm migFactor] at hmul hpot_le ⊢
     omega
   have hex_clean :=
     (hex_c1.seq_eq ((hex_im.mono hc_im_mul fun _ h => h).seq_eq (hex_z3.seq_eq hex_sa))).seq_eq
@@ -237,7 +237,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     have hf1 := one_le_migFactor
     dsimp only [peakF] at hsa_pot
     clear * - hsa_pot hc_back hn hmn hf1
-    simp only [mul_add, add_mul, mul_assoc, migFactor_mul_const_mul] at hsa_pot hc_back ⊢
+    simp only [mul_add, add_mul, mul_assoc, Nat.mul_left_comm migFactor] at hsa_pot hc_back ⊢
     omega
 
 

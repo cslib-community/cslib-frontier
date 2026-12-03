@@ -146,7 +146,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     exec_growZero (peakF - x.frontier) hs₈b hfit1 hs₈_k
       (by rw [hs₈f, Nat.add_sub_of_le hfr_le_peak]) le_rfl hfit_peak
   set s₉ := growZeroPost mK mRes mCur mIdx mZero mOne s₈
-  obtain ⟨hex_fr10, hs₁₀b⟩ := exec_copy_bdd mFr mPeakFront peakF hs₉b hs₉f.le
+  obtain ⟨hex_fr10, hs₁₀b⟩ := RDemonicExec.copy_bdd mFr mPeakFront peakF hs₉b hs₉f.le
     ((hf₉ _ rfl).trans hs₈_pf)
   set s₁₀ := s₉.set mFr peakF
   have hf_8_10 : MigFrame _ s₈ s₁₀ := hf₉.set_right
@@ -171,7 +171,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
       hin_cr hpre_cr hv_cr hfr_cr
   have hf_8_11 := hf_8_10.trans hf₁₁
   -- 9. `mTmpA := mNewMeta; wWriteParams` #2 at `dstMetaBase = newMeta`
-  obtain ⟨hex_cp12, hs₁₂b⟩ := exec_copy_bdd mTmpA mNewMeta newMeta hs₁₁b hs₁₁f.le
+  obtain ⟨hex_cp12, hs₁₂b⟩ := RDemonicExec.copy_bdd mTmpA mNewMeta newMeta hs₁₁b hs₁₁f.le
     ((hf_8_11 _ rfl).trans hs₈_nm)
   set s₁₂ := s₁₁.set mTmpA newMeta
   have hf_8_12 : MigFrame _ s₈ s₁₂ := hf_8_11.set_right
@@ -190,11 +190,11 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
       ((hf_8_12 _ rfl).trans hs₈_nn) ((hf_8_12 _ rfl).trans hs₈_cnt)
   have hf_8_13 := hf_8_12.trans hf₁₃
   -- 10. `mCur := 225; mHashBase := mNewMeta + mCur`
-  obtain ⟨hex_c225, hs₁₄b⟩ := exec_const_bdd mCur 225 hs₁₃b hs₁₃f.le hfit225
+  obtain ⟨hex_c225, hs₁₄b⟩ := RDemonicExec.const_bdd mCur 225 hs₁₃b hs₁₃f.le hfit225
   set s₁₄ := s₁₃.set mCur 225
   have hfit_hb : Fits w (newMeta + epochHdrWords) :=
     hfit_dst2.of_le (by unfold epochHdrWords; omega)
-  obtain ⟨hex_hb, hyb⟩ := exec_add_bdd mHashBase mNewMeta mCur (newMeta + epochHdrWords)
+  obtain ⟨hex_hb, hyb⟩ := RDemonicExec.add_bdd mHashBase mNewMeta mCur (newMeta + epochHdrWords)
     hs₁₄b hs₁₃f.le
     (by simp [s₁₄, RData.set, (hf_8_13 _ rfl).trans hs₈_nm, epochHdrWords]; rfl) hfit_hb
   set y := s₁₄.set mHashBase (newMeta + epochHdrWords)
@@ -253,7 +253,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   have hmn := Nat.le_mul_of_pos_right migFactor hn
   have hf1 := one_le_migFactor
   clear * - hn hmn hf1
-  simp only [mul_add, add_mul, mul_assoc, migFactor_mul_const_mul]
+  simp only [mul_add, add_mul, mul_assoc, Nat.mul_left_comm migFactor]
   omega
 
 
