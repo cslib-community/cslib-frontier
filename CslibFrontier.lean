@@ -2789,6 +2789,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
 public import CslibFrontier.Languages.Probabilistic.Forking
 public import CslibFrontier.GameTheory.Strategic.CournotCompetition
 public import CslibFrontier.Probability.SmallBias.Code
+public import CslibFrontier.Computability.WordRAM.PackedFieldStream
 public import CslibFrontier.GameTheory.ResourceAllocation.WirelessScheduler
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
@@ -4349,6 +4350,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Soundness
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Linear
+public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.ExternalPrefix
 public import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Sparse
