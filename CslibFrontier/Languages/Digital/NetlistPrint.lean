@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.NetlistText
 public import CslibFrontier.Languages.Electrical.NetlistPrint
 import Mathlib.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Printing digital netlists, with a round-trip theorem
@@ -181,8 +182,6 @@ private theorem instCard_cardWords {c : Card} (hc : c.Printable) (hi : ∀ n, c 
     simp only [hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, lower_keyword_ne,
       opOf_keyword, h4]
 
-private theorem end_toList : ".end".toList = ['.', 'e', 'n', 'd'] := rfl
-
 private theorem input_toList : ".input".toList = ['.', 'i', 'n', 'p', 'u', 't'] := rfl
 
 private theorem cards_cardWords :
@@ -194,6 +193,7 @@ private theorem cards_cardWords :
     simp only [List.map_nil, List.nil_append, cards, h]
     rfl
   | c :: cs, hcs => by
+    have end_toList : ".end".toList = ['.', 'e', 'n', 'd'] := rfl
     have ih := cards_cardWords fun d hd => hcs d (List.mem_cons_of_mem _ hd)
     have hc := hcs c List.mem_cons_self
     rw [List.map_cons, List.cons_append, cards, words_line (isWord_cardWords hc)]
@@ -235,12 +235,6 @@ private theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printab
   simp only [cards_cardWords hcs]
 
 /-! ### Resolving the printed names -/
-
-private theorem map_getD_range {α : Type} (l : List α) (d : α) :
-    (List.range l.length).map (l.getD · d) = l := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ h2]
 
 private theorem firstDup_eq_none : ∀ {l : List (List Char)}, l.Nodup → firstDup l = none
   | [], _ => rfl
@@ -323,15 +317,15 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
   have hinputs : inputsOf (toCards P) = P.inputNames := by
     simp [inputsOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
   have hfi : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.inst) = P.regInsts := by
-    rw [List.map_map, ← hri]; exact map_getD_range _ []
+    rw [List.map_map, ← hri]; exact List.map_getD_range _ []
   have hfq : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.q) = P.regNames := by
-    rw [List.map_map, ← hrn]; exact map_getD_range _ []
+    rw [List.map_map, ← hrn]; exact List.map_getD_range _ []
   have hgi' : ((List.range P.netlist.gates.length).map (gateCard P)).map (·.inst) =
       P.gateInsts := by
-    rw [List.map_map, ← hgi]; exact map_getD_range _ []
+    rw [List.map_map, ← hgi]; exact List.map_getD_range _ []
   have hgo : ((List.range P.netlist.gates.length).map (gateCard P)).map (·.out) =
       P.gateNames := by
-    rw [List.map_map, ← hgn]; exact map_getD_range _ []
+    rw [List.map_map, ← hgn]; exact List.map_getD_range _ []
   -- every pin is connected to a driven net
   have hdriven : ((((List.range P.netlist.regs).map (flipFlopCard P)).map (·.d) ++
       ((List.range P.netlist.gates.length).map (gateCard P)).flatMap (·.args)).find?
@@ -371,14 +365,14 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
   -- numbering the nets gives back the netlist
   have hnext' : ((List.range P.netlist.regs).map (flipFlopCard P)).map
       (P.netNames.idxOf ·.d) = P.netlist.next := by
-    conv_rhs => rw [← map_getD_range P.netlist.next 0]
+    conv_rhs => rw [← List.map_getD_range P.netlist.next 0]
     rw [List.map_map]
     refine List.map_congr_left fun i hi => ?_
     simp only [List.mem_range] at hi
     exact hidx (hnextD i hi)
   have hgates' : ((List.range P.netlist.gates.length).map (gateCard P)).map
       (fun c => (c.op, c.args.map P.netNames.idxOf)) = P.netlist.gates := by
-    conv_rhs => rw [← map_getD_range P.netlist.gates (.not, [])]
+    conv_rhs => rw [← List.map_getD_range P.netlist.gates (.not, [])]
     rw [List.map_map]
     refine List.map_congr_left fun j hj => ?_
     simp only [List.mem_range] at hj

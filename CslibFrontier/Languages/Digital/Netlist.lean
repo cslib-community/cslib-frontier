@@ -20,8 +20,8 @@ A synchronous netlist (`Cslib.Digital.Netlist`) has `inputs` input bits, `regs` 
 one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands) and `NOT` (one operand),
 the operations of the signature `Cslib.Digital.signature`. Its signals are numbered:
 
-* `0, …, inputs - 1`: the inputs;
-* `inputs, …, inputs + regs - 1`: the outputs `Q` of the flip-flops, in order;
+* `0` to `inputs - 1`: the inputs;
+* `inputs` to `inputs + regs - 1`: the outputs `Q` of the flip-flops, in order;
 * `inputs + regs + j`: the output of gate `j`.
 
 The gates are a list of operations with the numbers of the signals they read, and each
@@ -61,15 +61,15 @@ open Cslib.Circuits
 
 /-- The gates of a netlist. -/
 inductive Op where
-  /-- `Y = ¬A`. -/
+  /-- `Y = !A`. -/
   | not
-  /-- `Y = A ∧ B`. -/
+  /-- `Y = A && B`. -/
   | and
-  /-- `Y = A ∨ B`. -/
+  /-- `Y = A || B`. -/
   | or
   /-- `Y = A ⊕ B`. -/
   | xor
-  /-- `Y = ¬(A ⊕ B)`. -/
+  /-- `Y = !(A ⊕ B)`. -/
   | xnor
   deriving DecidableEq, Repr
 

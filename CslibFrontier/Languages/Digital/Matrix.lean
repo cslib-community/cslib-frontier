@@ -46,11 +46,6 @@ inputs and state. -/
 def stateMatrix : Matrix (Fin N.regs) (Fin N.regs) Bool :=
   of fun i j => N.step 0 (Pi.single j true) i + N.step 0 0 i
 
-private theorem add_add_self {n : ℕ} (a b : BitString n) : a + b + b = a := by
-  funext i
-  simp only [Pi.add_apply]
-  cases a i <;> cases b i <;> rfl
-
 /-- **The step map of an affine netlist is `u, x ↦ A u + C x + b`**, with `A`, `C` read off
 from the steps from the unit vectors and `b` the step from zero. -/
 theorem step_eq_mulVec (h : N.isAffine = true) (u : BitString N.inputs)
@@ -82,6 +77,8 @@ theorem step_eq_mulVec (h : N.isAffine = true) (u : BitString N.inputs)
   rw [hC, hB, LinearMap.toMatrix'_mulVec, LinearMap.toMatrix'_mulVec]
   change N.step u x = (f (u, 0) + f 0) + (f (0, x) + f 0) + f 0
   rw [← this]
-  exact (add_add_self _ _).symm
+  funext i
+  change N.step u x i = N.step u x i + f 0 i + f 0 i
+  cases N.step u x i <;> cases f 0 i <;> rfl
 
 end Cslib.Digital.Netlist

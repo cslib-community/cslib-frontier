@@ -35,11 +35,11 @@ carriage returns.
   | line | instance | pins |
   |---|---|---|
   | `name dff q d` | D flip-flop on the common clock | `Q`, `D` |
-  | `name not y a` | `y = ¬a` | `Y`, `A` |
-  | `name and y a b` | `y = a ∧ b` | `Y`, `A`, `B` |
-  | `name or y a b` | `y = a ∨ b` | `Y`, `A`, `B` |
+  | `name not y a` | `y = !a` | `Y`, `A` |
+  | `name and y a b` | `y = a && b` | `Y`, `A`, `B` |
+  | `name or y a b` | `y = a || b` | `Y`, `A`, `B` |
   | `name xor y a b` | `y = a ⊕ b` | `Y`, `A`, `B` |
-  | `name xnor y a b` | `y = ¬(a ⊕ b)` | `Y`, `A`, `B` |
+  | `name xnor y a b` | `y = !(a ⊕ b)` | `Y`, `A`, `B` |
 
   Flip-flops are numbered in the order of their lines.
 
