@@ -1185,9 +1185,11 @@ private theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
     (s' : Memory.State)
     (hrun : (Memory.spec 0).clientState s
       (popBackSlotProg U V w n_max h_space (base, b)) = s') :
-    PopBackSlotPost U V w n_max h_space base b s s' := by
-  unfold PopBackSlotPost
-  intro gm₀ gm'
+    PopBackSlotPost U V w n_max h_space base b s s' ∧
+      (let gm := gmAt base U V w n_max h_space s.mem
+       slotPotential n_max (gmAt base U V w n_max h_space s'.mem) +
+           popBackWork (slabSize n_max) (gm (gmQIdx b)) (gm (gmRIdx b)) ≤
+         slotPotential n_max gm + 1) := by
   have hr0_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
   have hr0_lt := r_lt_two_slabSize hb_pos hinv hb
   have htot₀ := hinv.multi_total_le hb_pos
@@ -1223,13 +1225,14 @@ private theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
        by unfold popBackCounts; rw [ite_eq_left hdem, hrb2]⟩
       fun b' hb' hne => ⟨(hother2 b' hb' hne).1.trans (hother1 b' hb' hne).1,
         (hother2 b' hb' hne).2.trans (hother1 b' hb' hne).2⟩
+    refine ⟨?_, hpot⟩
     unfold popBackWork at hpot; rw [ite_eq_left hdem] at hpot hcharge
     refine ⟨hf2.trans hf1, fun a ha => (hout2 a ha).trans (hout1 a ha), hl2.trans hl1, hinv2,
       by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot2, htot1],
       (hbc2 b hb).trans hbc_b1, fun b' hb' hne => (hbc2 b' hb').trans (hbc_other1 b' hb' hne),
       fun b' hb' j hj => ⟨(hslot2 b' hb' j hj).1.trans (hold1 b' hb' j (hbc2 b' hb' ▸ hj)).1,
         (hslot2 b' hb' j hj).2.trans (hold1 b' hb' j (hbc2 b' hb' ▸ hj)).2⟩,
-      by dsimp only [gm₀, gm'] at hcharge hcost2 hpot ⊢; omega⟩
+      by omega⟩
   · have hst : s' = s₁ := hexec'.trans (ite_eq_right hdem)
     subst hst
     have hinv1 := slotStoreInv_multi_of_bucket hb_pos hinv htail1 hslab1
@@ -1239,10 +1242,11 @@ private theorem popBackSlotProg_effect_multi {U V w n_max h_space base b : ℕ}
     have hpot := slotPotential_popBack_le hb_pos hb hr0_pos hr0_lt
       ⟨by unfold popBackCounts; rw [ite_eq_right hdem, hqb1],
        by unfold popBackCounts; rw [ite_eq_right hdem, hrb1]⟩ hother1
+    refine ⟨?_, hpot⟩
     unfold popBackWork at hpot; rw [ite_eq_right hdem] at hpot hcharge
     exact ⟨hf1, hout1, hl1, hinv1,
       by rw [totalSlots_multi_eq hb_pos, totalSlots_multi_eq hb_pos, htot1],
-      hbc_b1, hbc_other1, hold1, by dsimp only [gm₀, gm'] at hcharge hpot ⊢; omega⟩
+      hbc_b1, hbc_other1, hold1, by omega⟩
 
 /-- Pure state effect and amortized `memoryCost` bound of `popBackSlotProg`. -/
 theorem popBackSlotProg_effect {U V w n_max h_space base b : ℕ}
@@ -1271,7 +1275,7 @@ theorem popBackSlotProg_effect {U V w n_max h_space base b : ℕ}
       66 * slotPotential n_max gm₀ + 174 := by
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
   · exact popBackSlotProg_effect_single hw hb0 s hinv hb hbc
-  · exact popBackSlotProg_effect_multi hw hb_pos s hinv hb hbc _ rfl
+  · exact (popBackSlotProg_effect_multi hw hb_pos s hinv hb hbc _ rfl).1
 
 theorem realizes_popBackSlotGen :
     Realizes .exact popBackSlotGenProg
