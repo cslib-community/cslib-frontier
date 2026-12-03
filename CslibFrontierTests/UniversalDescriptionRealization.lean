@@ -26,9 +26,14 @@ private def firstTape : Fin exampleDesc.tapes := ⟨0, by decide⟩
 example : simulate exampleDesc exampleInput 1 = ([13], false) ∧
     (run exampleDesc exampleInput 1).workTapes.map Tape.head = [-1, 0] := by decide
 
--- The oversized symbol misses the table, despite the row for a blank, after the excess action
--- was ignored.
+-- The machine reaches the oversized symbol after taking the row with a surplus work action.
+example : simulate exampleDesc exampleInput 2 = ([13, 19], false) ∧
+    (run exampleDesc exampleInput 2).inputPos = 3 ∧
+    (run exampleDesc exampleInput 2).workTapes.map Tape.head = [0, 1] := by decide
+
+-- The oversized symbol misses even with a matching row for a blank. The heads stay put.
 example : simulate exampleDesc exampleInput 3 = ([13, 19], true) ∧
+    (run exampleDesc exampleInput 3).inputPos = 3 ∧
     (run exampleDesc exampleInput 3).workTapes.map Tape.head = [0, 1] := by decide
 
 example :

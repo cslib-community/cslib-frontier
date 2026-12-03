@@ -21,9 +21,9 @@ A concrete description supplies a finite native transition function on its decla
 work tapes. The native machine uses the first matching row. A missing row halts with no further
 effects. Missing work-tape actions leave their tapes unchanged and surplus actions have no effect.
 
-The source-dependent input representation clips each number at the first value that no row can
-match. Every prefix agrees with the original description on the original natural-number input.
-Clipping specifies the abstract native input word.
+The source-dependent input representation clips each number at one more than the description
+length. No row can match this cutoff. Every prefix agrees with the original description on the
+original natural-number input. Clipping specifies the abstract native input word.
 
 ## Main definitions
 
@@ -48,7 +48,7 @@ input symbols. This last value misses every description row. -/
   ⟨min (descLen d + 1) v, (min_le_left _ _).trans_lt (Nat.lt_succ_self _)⟩
 
 /-- The word supplied to the source-dependent native machine. The order and length agree with the
-original input and every oversized symbol is replaced by the unmatched symbol. -/
+original input and every oversized symbol is replaced by the cutoff symbol. -/
 @[expose] def Desc.nativeInput (d : Desc) (x : List ℕ) : List (Fin (descLen d + 2)) :=
   x.map d.nativeSymbol
 
