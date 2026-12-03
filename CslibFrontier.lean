@@ -5507,6 +5507,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SecondMom
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Erase
+public import CslibFrontier.Probability.Divergence.Product
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
@@ -10854,6 +10855,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Seq
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 public import CslibFrontier.Crypto.Computational.Commitment.Guessing
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
+public import CslibFrontier.Probability.Divergence.Gaussian
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Circuit.Rational.Generator
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparseIncidenceEndpoint
@@ -10977,6 +10979,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context
+public import CslibFrontier.Probability.Distinguishing
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Initialized
