@@ -107,8 +107,8 @@ theorem SpectralPoint.matrixRank_isAdditive : (matrixRank K).IsAdditive := by
        _ = _ := by rw [Matrix.rank_fromBlocks_zero_zero, Nat.cast_add]; rfl
 
 /-- Flattening rank is additive on direct sums exactly when both sides of the cut are occupied.
-For a genuine bipartition this gives the example of [OpenAI2026EuclideanSpectrum, §2.1].
-If a side is empty, even the direct sum of two unit tensors has flattening rank at most one. -/
+The genuine-cut direction is the example of [OpenAI2026EuclideanSpectrum, §2.1, p. 7].
+For the converse, if a side is empty the direct sum of two unit tensors has rank at most one. -/
 theorem SpectralPoint.matrixRank_pull_isAdditive_iff {J : Type} [Fintype J] [DecidableEq J]
     (π : J → Fin 2) : ((matrixRank K).pull π).IsAdditive ↔ Function.Surjective π := by
   refine ⟨fun h => ?_, fun hπ => matrixRank_isAdditive.pull hπ⟩
