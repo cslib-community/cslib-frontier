@@ -290,6 +290,15 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
 
+<a id="amanovvandenbergzuiddam2026"></a>
+## amanovvandenbergzuiddam2026
+
+Alimzhan Amanov, Maxim van den Berg and Jeroen Zuiddam.
+*Multiplying matrices via polynomials: exposition and barriers*.
+Theorem 1.1 states the square matrix-multiplication upper bound over every field.
+Bibliography key `AmanovVanDenBergZuiddam2026`.
+[arXiv:2610.30054v1, §1, p. 2](https://arxiv.org/pdf/2610.30054v1#page=2).
+
 <a id="ambainis02"></a>
 ## ambainis02
 
@@ -4335,6 +4344,15 @@ Ming Li, John Tromp and Paul Vitányi.
 *Reversible Simulation of Irreversible Computation by Pebble Games*.
 Physica D 120, 168–176, 1998. https://doi.org/10.1016/S0167-2789(98)00052-9 . Locators refer to arXiv:quant-ph/9703009v3 (11 April 1997), https://arxiv.org/abs/quant-ph/9703009v3 . The reversible pebble rule (Section 6), the procedures `pebble(s, n)` and `unpebble(s, n)` (Section 7), Theorem 1, Corollaries 1 and 2, Lemma 1 and Theorem 2 were checked.
 The definitions of available pebbles and of weak and strong solvability, the statement and proof of Theorem 1 (including the distance estimate `2^j + 2^f + 2^(f+1) + ⋯ + 2^(j−1) ≤ 2^(j+1)`), and Corollary 1 were rechecked against the same arXiv version on 2026-11-08 for `ReversiblePathReachable.lean`.
+
+<a id="lu2026"></a>
+## lu2026
+
+Houxi Lü.
+*Polynomial Separation of a Shared Tensor Leg and Matrix Multiplication in Arbitrary Characteristic*.
+Proposition 2.1 uses distinct interpolation nodes for shared-leg separation, and Corollary 4.1 gives the upper bound over algebraically closed fields of every characteristic.
+Bibliography key `Lu2026`.
+[arXiv:2610.18914v1](https://arxiv.org/pdf/2610.18914v1).
 
 <a id="luby1986"></a>
 ## luby1986
