@@ -25,6 +25,8 @@ The complete input, including that prefix and all subsequent data, is visible to
 tape and row counts of every successfully decoded input. `signedWitness_eq_sum_verifier`
 identifies the clocked signed count with the sum of a deterministic two-output Boolean
 function. `abs_signedWitness_le` bounds each coefficient by the number of guesses.
+The grammar helpers under `decode` and `Program.encode` are exposed so literal words and
+programs reduce through ordinary imports.
 The polynomial-size circuit for variable program encodings remains open in #8448 and #9127.
 -/
 
@@ -32,83 +34,122 @@ namespace Turing.MultiTapeCTM.SignedProgram
 
 local notation "Parser" => StateT (List Bool) Option
 
+namespace decode
+
+/-- Read a fixed number of consecutive fields in index order. -/
+@[expose] public def fields {α : Type} (field : Parser α) : (k : ℕ) → Parser (Fin k → α)
+  | 0 => pure Fin.elim0
+  | k + 1 => do
+    let a ← field
+    let rest ← fields field k
+    pure (Fin.cons a rest)
+
+/-- Read a unary tag selecting one of three values, numbered 0 through 2. -/
+@[expose] public def three {α : Type} (a b c : α) : Parser α := do
+  match ← List.readUnaryCode with
+  | 0 => pure a
+  | 1 => pure b
+  | 2 => pure c
+  | _ => fun _ => none
+
+/-- Read a tape symbol, with tags for blank, false and true in that order. -/
+@[expose] public def symbol := three none (some false) (some true)
+
+/-- Read a head motion, with tags for left, stationary and right in that order. -/
+@[expose] public def direction := three SignType.neg .zero .pos
+
+/-- Read a terminal outcome, with tags for rejection, positive and negative in that order. -/
+@[expose] public def output := three none (some true) (some false)
+
+/-- Read a next state, input-head motion and one write-motion pair per work tape. -/
+@[expose] public def move (k : ℕ) : Parser (Move k) := do
+  return ⟨← List.readUnaryCode, ← direction, ← fields (Prod.mk <$> symbol <*> direction) k⟩
+
+/-- Read a halt, step or two-way branch, with tags 0, 1 and 2 respectively. -/
+@[expose] public def instruction (k : ℕ) : Parser (Instruction k) := do
+  match ← List.readUnaryCode with
+  | 0 => return .halt (← output)
+  | 1 => return .step (← move k)
+  | 2 => return .branch (← move k) (← move k)
+  | _ => fun _ => none
+
+/-- Read a key (state, input symbol and work symbols), followed by its instruction. -/
+@[expose] public def rule (k : ℕ) : Parser (Rule k) := do
+  return ⟨⟨← List.readUnaryCode, ← symbol, ← fields symbol k⟩, ← instruction k⟩
+
+/-- Read the tape count and all rows, checking exact consumption and distinct keys. -/
+@[expose] public def decodeBody (body : List Bool) : Option Program := do
+  let (k, bits) ← body.readUnaryCode
+  let (n, bits) ← bits.readUnaryCode
+  let (rows, rest) ← (fields (rule k) n).run bits
+  guard rest.isEmpty
+  let rules := List.ofFn rows
+  if h : (rules.map Rule.key).Nodup then some ⟨k, rules, h⟩ else none
+
+end decode
+
 /-- Read a unary body length and exactly that many bits. Unknown field codes, truncated
 fields, extra body bits and repeated keys are rejected. Data after the body is unrestricted. -/
 @[expose] public def decode (bits : List Bool) : Option Program := do
   let (n, rest) ← bits.readUnaryCode
   guard (n ≤ rest.length)
-  decodeBody (rest.take n)
-where
-  natField : Parser ℕ := List.readUnaryCode
-  fields {α : Type} (field : Parser α) : (k : ℕ) → Parser (Fin k → α)
-    | 0 => pure Fin.elim0
-    | k + 1 => do
-      let a ← field
-      let rest ← fields field k
-      pure (Fin.cons a rest)
-  three {α : Type} (a b c : α) : Parser α := do
-    match ← natField with
-    | 0 => pure a
-    | 1 => pure b
-    | 2 => pure c
-    | _ => fun _ => none
-  symbol := three none (some false) (some true)
-  direction := three SignType.neg .zero .pos
-  output := three none (some true) (some false)
-  move (k : ℕ) : Parser (Move k) := do
-    return ⟨← natField, ← direction, ← fields (Prod.mk <$> symbol <*> direction) k⟩
-  instruction (k : ℕ) : Parser (Instruction k) := do
-    match ← natField with
-    | 0 => return .halt (← output)
-    | 1 => return .step (← move k)
-    | 2 => return .branch (← move k) (← move k)
-    | _ => fun _ => none
-  rule (k : ℕ) : Parser (Rule k) := do
-    return ⟨⟨← natField, ← symbol, ← fields symbol k⟩, ← instruction k⟩
-  decodeBody (body : List Bool) : Option Program := do
-    let (k, bits) ← body.readUnaryCode
-    let (n, bits) ← bits.readUnaryCode
-    let (rows, rest) ← (fields (rule k) n).run bits
-    guard rest.isEmpty
-    let rules := List.ofFn rows
-    if h : (rules.map Rule.key).Nodup then some ⟨k, rules, h⟩ else none
+  decode.decodeBody (rest.take n)
+
+namespace Program.encode
+
+/-- Encode blank, false and true as unary tags 0, 1 and 2. -/
+@[expose] public def symbolBits : Option Bool → List Bool
+  | none => List.unaryCode 0
+  | some false => List.unaryCode 1
+  | some true => List.unaryCode 2
+
+/-- Encode left, stationary and right as unary tags 0, 1 and 2. -/
+@[expose] public def directionBits : SignType → List Bool
+  | .neg => List.unaryCode 0
+  | .zero => List.unaryCode 1
+  | .pos => List.unaryCode 2
+
+/-- Encode rejection, positive and negative as unary tags 0, 1 and 2. -/
+@[expose] public def outputBits : Option Bool → List Bool
+  | none => List.unaryCode 0
+  | some true => List.unaryCode 1
+  | some false => List.unaryCode 2
+
+/-- Encode a work-tape update as its written symbol followed by its head motion. -/
+@[expose] public def workBits (m : Option Bool × SignType) := symbolBits m.1 ++ directionBits m.2
+
+/-- Encode the next state and input-head motion, then each work-tape update in order. -/
+@[expose] public def moveBits {k : ℕ} (m : Move k) :=
+  List.unaryCode m.state ++ directionBits m.inputMove ++ (List.ofFn m.work).flatMap workBits
+
+/-- Encode the instruction tag and then its outcome, single move or pair of moves. -/
+@[expose] public def instructionBits {k : ℕ} : Instruction k → List Bool
+  | .halt s => List.unaryCode 0 ++ outputBits s
+  | .step m => List.unaryCode 1 ++ moveBits m
+  | .branch a b => List.unaryCode 2 ++ moveBits a ++ moveBits b
+
+/-- Encode the state, input symbol and work symbols in order, then the instruction. -/
+@[expose] public def ruleBits {k : ℕ} (r : Rule k) :=
+  List.unaryCode r.key.state ++ symbolBits r.key.inputSymbol ++
+    (List.ofFn r.key.workSymbols).flatMap symbolBits ++ instructionBits r.instruction
+
+/-- Encode the tape count, row count and rows in order, without the outer frame. -/
+@[expose] public def bodyBits (p : Program) :=
+  List.unaryCode p.tapes ++ List.unaryCode p.rules.length ++ p.rules.flatMap ruleBits
+
+end Program.encode
 
 /-- Encode a signed program as a self-delimiting prefix. The unary-framed body contains the
 work-tape count, row count and rows in table order. All scalar fields are unary. -/
 @[expose] public def Program.encode (p : Program) :=
-  List.unaryCode (bodyBits p).length ++ bodyBits p
-where
-  symbolBits : Option Bool → List Bool
-    | none => List.unaryCode 0
-    | some false => List.unaryCode 1
-    | some true => List.unaryCode 2
-  directionBits : SignType → List Bool
-    | .neg => List.unaryCode 0
-    | .zero => List.unaryCode 1
-    | .pos => List.unaryCode 2
-  outputBits : Option Bool → List Bool
-    | none => List.unaryCode 0
-    | some true => List.unaryCode 1
-    | some false => List.unaryCode 2
-  workBits (m : Option Bool × SignType) := symbolBits m.1 ++ directionBits m.2
-  moveBits {k : ℕ} (m : Move k) :=
-    List.unaryCode m.state ++ directionBits m.inputMove ++ (List.ofFn m.work).flatMap workBits
-  instructionBits {k : ℕ} : Instruction k → List Bool
-    | .halt s => List.unaryCode 0 ++ outputBits s
-    | .step m => List.unaryCode 1 ++ moveBits m
-    | .branch a b => List.unaryCode 2 ++ moveBits a ++ moveBits b
-  ruleBits {k : ℕ} (r : Rule k) :=
-    List.unaryCode r.key.state ++ symbolBits r.key.inputSymbol ++
-      (List.ofFn r.key.workSymbols).flatMap symbolBits ++ instructionBits r.instruction
-  bodyBits (p : Program) :=
-    List.unaryCode p.tapes ++ List.unaryCode p.rules.length ++ p.rules.flatMap ruleBits
+  List.unaryCode (Program.encode.bodyBits p).length ++ Program.encode.bodyBits p
 
 open decode Program.encode
 
 private abbrev Reads {α : Type} (p : Parser α) (bits : List Bool) (a : α) : Prop :=
   ∀ rest, p.run (bits ++ rest) = some (a, rest)
 
-private theorem reads_natField (n : ℕ) : Reads natField (List.unaryCode n) n :=
+private theorem reads_unaryCode (n : ℕ) : Reads List.readUnaryCode (List.unaryCode n) n :=
   List.readUnaryCode_unaryCode_append n
 
 private theorem reads_symbol (s : Option Bool) : Reads symbol (symbolBits s) s := by
@@ -138,18 +179,18 @@ private theorem reads_work (m : Option Bool × SignType) :
 
 private theorem reads_move {k : ℕ} (m : Move k) : Reads (move k) (moveBits m) m := by
   intro rest
-  simp [move, moveBits, List.append_assoc, StateT.run_bind, reads_natField, reads_direction,
+  simp [move, moveBits, List.append_assoc, StateT.run_bind, reads_unaryCode, reads_direction,
     reads_fields reads_work]
 
 private theorem reads_instruction {k : ℕ} (ins : Instruction k) :
     Reads (instruction k) (instructionBits ins) ins := by
   intro rest
   cases ins <;> simp [instruction, instructionBits, List.append_assoc, StateT.run_bind,
-    reads_natField, reads_output, reads_move]
+    reads_unaryCode, reads_output, reads_move]
 
 private theorem reads_rule {k : ℕ} (r : Rule k) : Reads (rule k) (ruleBits r) r := by
   intro rest
-  simp [rule, ruleBits, List.append_assoc, StateT.run_bind, reads_natField, reads_symbol,
+  simp [rule, ruleBits, List.append_assoc, StateT.run_bind, reads_unaryCode, reads_symbol,
     reads_fields reads_symbol, reads_instruction]
 
 /-- Every signed transition table decodes from its encoding followed by arbitrary data. -/
