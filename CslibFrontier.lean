@@ -5419,6 +5419,7 @@ public import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Tseitin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sigma
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
+public import CslibFrontier.Probability.MarkovChain.LampCode
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPositivity
 public import CslibFrontier.Computability.Complexity.Problems.Graph

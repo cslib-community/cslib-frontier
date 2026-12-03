@@ -311,16 +311,42 @@ private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin
 @[expose] def nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) : ℕ :=
   nMovesBefore ω c t
 
+/-- The cell move count is monotone in the length of the schedule prefix. -/
+theorem nMovesBefore_mono {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) {a b : ℕ}
+    (hab : a ≤ b) : nMovesBefore ω c a ≤ nMovesBefore ω c b :=
+  sum_le_sum fun σ _ => by
+    split_ifs with h1 h2 <;> first | exact le_rfl | exact absurd ⟨by omega, h1.2⟩ h2 | simp
+
+/-- Every step moves at most one cell, so the total number of cell moves is at most `t`. -/
+theorem sum_nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) :
+    ∑ c, nMoves ω c ≤ t := by
+  classical
+  calc ∑ c, nMoves ω c =
+      ∑ τ : Fin t, ∑ c, (if τ.val < t ∧ moveOf (ω τ) = some c then 1 else 0) := by
+        simp only [nMoves, nMovesBefore]
+        exact sum_comm
+    _ ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun τ _ => by
+        rcases h : moveOf (ω τ) with _ | c0
+        · simp
+        · rw [sum_eq_single c0]
+          · split_ifs <;> simp
+          · intro c _ hc
+            rw [ite_eq_right]
+            rintro ⟨-, h'⟩
+            exact hc (Option.some_injective _ h').symm
+          · simp
+    _ = t := by simp
+
 /-- The translation of the lamps by the schedule `ω`, read from the histories `H`. -/
 @[expose] def zOf (hash : (Fin r → V) → A) {t : ℕ} (ω : Fin t → Option (Move r m))
     (H : Fin r → Fin (T + 1) → V) : Fin m → A :=
   ∑ τ : Fin t, lampInc hash (ω τ) fun c => H c (idx T (nMovesBefore ω c τ))
 
-private theorem nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) :
-    nMoves ω c ≤ t := by
-  calc ∑ τ : Fin t, (if τ.val < t ∧ moveOf (ω τ) = some c then 1 else 0)
-      ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun _ _ => by split_ifs <;> decide
-    _ = t := by simp
+/-- An individual cell moves at most once per step. -/
+theorem nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) :
+    nMoves ω c ≤ t :=
+  (single_le_sum (f := nMoves ω) (fun _ _ => Nat.zero_le _) (mem_univ c)).trans
+    (sum_nMoves_le ω)
 
 private theorem nMovesBefore_init {t : ℕ} (ω : Fin (t + 1) → Option (Move r m))
     (c : Fin r) {k : ℕ} (hk : k ≤ t) : nMovesBefore ω c k = nMovesBefore (Fin.init ω) c k := by
@@ -357,15 +383,6 @@ private theorem zOf_succ (hash : (Fin r → V) → A) {t : ℕ}
     rw [nMovesBefore_init ω c le_rfl]
     rfl
 
-private theorem nMovesBefore_le_nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r)
-    (k : ℕ) : nMovesBefore ω c k ≤ nMoves ω c := by
-  refine sum_le_sum fun τ _ => ?_
-  split_ifs with h1 h2 h2
-  · exact le_rfl
-  · exact absurd ⟨τ.isLt, h1.2⟩ h2
-  · exact Nat.zero_le _
-  · exact le_rfl
-
 private theorem idx_injOn {a b : ℕ} (ha : a ≤ T) (hb : b ≤ T) (h : idx T a = idx T b) : a = b := by
   have := congrArg Fin.val h
   simpa [idx, min_eq_left ha, min_eq_left hb] using this
@@ -383,7 +400,7 @@ private theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
   · subst hc
     rw [Function.update_self, Function.update_of_ne]
     intro h
-    have hle := nMovesBefore_le_nMoves ω c τ
+    have hle : nMovesBefore ω c τ ≤ nMoves ω c := nMovesBefore_mono ω c τ.isLt.le
     have := idx_injOn T (by omega) hT h
     omega
   · rw [Function.update_of_ne hc]
