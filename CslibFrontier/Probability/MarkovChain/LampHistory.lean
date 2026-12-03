@@ -21,10 +21,11 @@ a *move* independently of the state, from the law `Cslib.Probability.MarkovChain
 (`Cslib.Probability.MarkovChain.Lamp.applyMove`): a hold, a move of one cell by `P`, or the
 addition of the hash to one lamp (`Cslib.Probability.MarkovChain.Lamp.lazy_physWalk_eq`).
 
-For any initial cell law and a fixed time horizon, `Cslib.Probability.MarkovChain.Lamp.zLaw_lazy_pow`
-identifies the displacement law with the following experiment. Draw the move schedule, count each
-cell's moves with `Cslib.Probability.MarkovChain.Lamp.nMoves`, and sample independent histories of
-these lengths from `Cslib.Probability.MarkovChain.cellLaw`. The displacement is
+For any initial cell law and a fixed time horizon,
+`Cslib.Probability.MarkovChain.Lamp.zLaw_lazy_pow` identifies the displacement law with the
+following experiment. Draw the move schedule, count each cell's moves with
+`Cslib.Probability.MarkovChain.Lamp.nMoves`, and sample independent histories of these lengths
+from `Cslib.Probability.MarkovChain.cellLaw`. The displacement is
 `Cslib.Probability.MarkovChain.Lamp.zOf` applied to the schedule and the histories.
 
 ## References
@@ -191,7 +192,8 @@ private noncomputable def histMove (P : V → PMF V) (hash : (Fin r → V) → A
                     (Function.update (st.histories i) (idx T (st.counts i + 1)) v) }
 
 /-- Forgetting the histories. -/
-private def project (st : HState V A r m T) : (Fin r → V) × (Fin m → A) := (cur T st.counts st.histories, st.lamps)
+private def project (st : HState V A r m T) : (Fin r → V) × (Fin m → A) :=
+  (cur T st.counts st.histories, st.lamps)
 
 private theorem cur_update (n : Fin r → ℕ) (H : Fin r → Fin (T + 1) → V) (i : Fin r) (v : V) :
     cur T (Function.update n i (n i + 1))
@@ -388,12 +390,14 @@ private theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
 
 /-! ### Independent histories along a fixed schedule -/
 
-/-- Independent cells with initial law `π`, constant histories, zero counts and zero displacement. -/
+/-- Independent cells with initial law `π`, constant histories, zero counts and zero
+displacement. -/
 private noncomputable def startLaw [Finite V] (π : PMF V) : PMF (HState V A r m T) :=
   (PMF.pi fun _ : Fin r => π).map fun u => ⟨0, fun c _ => u c, 0⟩
 
-/-- **Along a fixed schedule of at most `T` moves, the cell paths are independent.** Each path
-starts from `π` and has length given by its move count. Reading the paths yields the displacement. -/
+/-- **Along a fixed schedule of at most `T` moves, the cell paths are independent.**
+Each path starts from `π` and has length given by its move count. Reading the paths yields
+the displacement. -/
 private theorem startLaw_bind_detWalk [Finite V] (π : PMF V) (P : V → PMF V)
     (hash : (Fin r → V) → A) {t : ℕ} (ω : Fin t → Option (Move r m)) (ht : t ≤ T) :
     (startLaw T π).bind (detWalk T P hash t ω) =
