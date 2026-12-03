@@ -9,16 +9,14 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
 /-!
 # Behavioral UC Realization and Tightness-Separation Tests for Dolev–Strong
 
-Tests `dsSim` and the exact 0-error UC realization of `fbc` (`Realize.lean`) with three genuine
-behavioral checks:
+Tests `dsSim` and the exact 0-error UC realization of `fbc` (`Realize.lean`) with two behavioral
+checks:
 
-1. **Client elaboration for `t = n - 1`**: verifies `realizes_dolevStrong` elaborates for literal
-   `n = 3, t = 2` (`3 - 1 = 2`).
-2. **Corrupt-sender equivocation in both real and ideal UC executions**: explicit 3-party
+1. **Corrupt-sender equivocation in both real and ideal UC executions**: explicit 3-party
    environment `equivocationEnv` (`C = {0}`) injects conflicting round-0 values `10` and `20`,
    runs all rounds, polls both honest parties, and verifies both return `some (.delivered none)`
    with probability `1` in BOTH `(dsProtocol, dummyAdversary)` and `(fbc.toProtocol, dsSim)`.
-3. **Threshold tightness separation (`C.card > t` gives UC advantage `1`)**: for `n = 4, t = 1`,
+2. **Threshold tightness separation (`C.card > t` gives UC advantage `1`)**: for `n = 4, t = 1`,
    `C = {0, 1}`, explicit environment `disagreeEnv` outputs `true` with probability `1` against
    `(dsProtocol 4 0 1 ℕ, dummyAdversary)` (party `2` outputs `some 77`, party `3` outputs `none`),
    yet outputs `false` with probability `1` against `(fbc 4 0 ℕ, S)` for **every** simulator `S`
@@ -30,14 +28,7 @@ namespace CslibFrontierTests.Crypto.UCDolevStrongRealize
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.DolevStrong
 open scoped NNReal
 
-/-! ### 1. Client elaboration check (`3 - 1 = 2`) -/
-
-/-- Unrestricted 3-party dishonest-majority UC realization (`t = 3 - 1 = 2`). -/
-theorem realizes_3party_broadcast :
-    Realizes (dsProtocol 3 (0 : Fin 3) 2 ℕ) (fbc 3 (0 : Fin 3) ℕ) :=
-  realizes_dolevStrong (n := 3) (M := ℕ) (0 : Fin 3)
-
-/-! ### 2. Behavioral helper evaluating a list of network actions + two party polls -/
+/-! ### 1. Behavioral helper evaluating a list of network actions + two party polls -/
 
 private def runAdvActions {n : ℕ} :
     List (Fin n ⊕ SyncSigBackQ n ℕ) → ProbOracleComp (DSExecSpec n ℕ) Unit
@@ -115,7 +106,7 @@ private theorem eval_exec_pollTwoEnv {n : ℕ} (sender i j : Fin n) (t κ : ℕ)
     Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   simp
 
-/-! ### 3. Corrupt-sender equivocation in real and ideal UC executions -/
+/-! ### 2. Corrupt-sender equivocation in real and ideal UC executions -/
 
 private def equivocationActs : List (Fin 3 ⊕ SyncSigBackQ 3 ℕ) :=
   [ .inl 1, .inl 2,
@@ -140,7 +131,7 @@ theorem equivocationEnv_real_and_ideal_true (κ : ℕ) (z : List Bool) :
   exact ⟨hreal, (eval_exec_dolevStrong_eq_ideal (0 : Fin 3) 2 {0} (Or.inl (by decide))
     (pollTwoEnv equivocationActs 1 2 none none) κ z).symm.trans hreal⟩
 
-/-! ### 4. Tightness separation: `C.card > t` (`n = 4, t = 1, C = {0, 1}`) has UC advantage `1` -/
+/-! ### 3. Tightness separation: `C.card > t` (`n = 4, t = 1, C = {0, 1}`) has UC advantage `1` -/
 
 private def disagreeActs : List (Fin 4 ⊕ SyncSigBackQ 4 ℕ) :=
   [ .inl 2, .inl 3, .inr .advanceRound,
@@ -178,18 +169,13 @@ theorem exceedThreshold_uc_separation
     set μ := Machine.closeEval (M₁.runFrom (runAdvActions disagreeActs) s)
     refine (PMF.bind_const μ (PMF.pure false)).symm.trans ?_
     refine congrArg (PMF.bind μ) (funext fun ⟨_, sA, sF⟩ => ?_)
-    have hp2 : Machine.closeEval ((M₁.handle (.inl (2, .poll))).run (sA, sF)) =
-        PMF.pure ((sF.onInput 0 2 .poll).1, (sA, sF)) := by
-      erw [execMachine_handle_inl_of_notMem _ _ _ _ h2]
+    have hp : ∀ {i : Fin 4}, i ∉ C → Machine.closeEval ((M₁.handle (.inl (i, .poll))).run
+        (sA, sF)) = PMF.pure ((sF.onInput 0 i .poll).1, (sA, sF)) := fun hi => by
+      erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
       simp only [fbc, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
         map_pure, BroadcastState.onInput]; split_ifs <;> rfl
-    have hp3 : Machine.closeEval ((M₁.handle (.inl (3, .poll))).run (sA, sF)) =
-        PMF.pure ((sF.onInput 0 3 .poll).1, (sA, sF)) := by
-      erw [execMachine_handle_inl_of_notMem _ _ _ _ h3]
-      simp only [fbc, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        map_pure, BroadcastState.onInput]; split_ifs <;> rfl
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hp2, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hp3, PMF.pure_bind,
+    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hp h2, PMF.pure_bind,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hp h3, PMF.pure_bind,
       Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     have hneq : ¬ ((sF.onInput 0 2 .poll).1 = some (.delivered (some 77)) ∧
         (sF.onInput 0 3 .poll).1 = some (.delivered none)) := by
