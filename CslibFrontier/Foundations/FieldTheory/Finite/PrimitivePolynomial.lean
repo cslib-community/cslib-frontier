@@ -52,8 +52,9 @@ Two kernel-checked routes certify the order of `X` modulo a binary polynomial co
 
 ## References
 
-* [R. Lidl, H. Niederreiter, *Finite Fields*, Chapter 3][LidlNiederreiter1997]
-* [M. O. Rabin, *Probabilistic algorithms in finite fields*][Rabin1980b]
+* [R. Lidl, H. Niederreiter, *Finite Fields*, 2nd ed., Theorem 3.16, p. 89 (with 3.8 and
+  3.9, p. 86)][LidlNiederreiter1997]
+* [M. O. Rabin, *Probabilistic algorithms in finite fields*, Lemma 1, p. 275][Rabin1980b]
 -/
 
 @[expose] public section
@@ -65,7 +66,8 @@ open Polynomial
 /-- **A polynomial whose root has the largest possible order is irreducible**: over a finite
 field `K`, if `X` has order `card K ^ n - 1` modulo `P` of degree `n ≥ 1`, then `P` is
 irreducible. The powers of `X` are then all the nonzero elements of `K[X] / (P)`, so every nonzero
-element is a unit and the quotient is a domain. -/
+element is a unit and the quotient is a domain. Lidl and Niederreiter's Theorem 3.16 (p. 89)
+characterizes primitive polynomials by this order; the proof here is direct. -/
 theorem irreducible_of_orderOf_root {K : Type*} [Field K] [Fintype K] {P : K[X]}
     (hP : 0 < P.natDegree)
     (h : orderOf (AdjoinRoot.root P) = Fintype.card K ^ P.natDegree - 1) : Irreducible P := by
@@ -170,7 +172,8 @@ end OrderCert
 /-! ### The Mersenne route -/
 
 /-- **Rabin's checks for a code `p` of prime degree `n`**: `X ^ (2 ^ n) = X` modulo `p`, and
-`p` is coprime to `X ^ 2 + X` (code `6`), so it has no root in `𝔽₂`. -/
+`p` is coprime to `X ^ 2 + X` (code `6`), so it has no root in `𝔽₂`. These are the conditions
+of Rabin's irreducibility test (Rabin 1980, Lemma 1, p. 275) for prime `n` and `q = 2`. -/
 def rabinCheck (p : ℕ) : Bool :=
   powModCode 2 (2 ^ p.log2) p == modCode 2 p && gcdCode p 6 == 1
 
