@@ -11549,6 +11549,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Preflow
 public import CslibFrontier.Computability.Complexity.Classes.Time.Sublinear
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.Combined
 public import CslibFrontier.Computability.Communication.BinarySearch
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RealLine
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
