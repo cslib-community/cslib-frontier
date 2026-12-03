@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
+import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.FanIn
 import Mathlib.Tactic.Ring
