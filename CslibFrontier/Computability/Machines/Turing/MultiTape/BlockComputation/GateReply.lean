@@ -162,12 +162,12 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One native transition preserves the immediate or active branch. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) := by
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have hleft := budget_comp_linear
     (of_inO (ComputableInO.inl RawController.encReply
       (GateVector.encState (k := k) (Q := Q))))
-    (fst RawController.encReply (encOption encBool))
+    (fst RawController.encReply (encSilentOption encBool))
   have hright := budget_comp_linear
     (of_inO (ComputableInO.inr RawController.encReply
       (GateVector.encState (k := k) (Q := Q)))) (GateVector.machine_next_inSpace M e)
@@ -175,8 +175,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Replies emit no intermediate words. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Immediate replies halt; active vectors use their existing halt predicate. -/

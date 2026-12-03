@@ -92,11 +92,11 @@ theorem valid_inSpace (k : ℕ) :
 
 /-- Native lookup preserves malformed-address rejection, including excess path depth. -/
 theorem lookupIndex_inSpace (k : ℕ) :
-    ComputableInSpace (lookupIndex k) encWalkArgs (encOption encNat)
+    ComputableInSpace (lookupIndex k) encWalkArgs (encSilentOption encNat)
       (fun a => (encWalkArgs a).length) := by
   have hsome := budget_optionSome (walk_inSpace k)
   exact (budget_ite (valid_inSpace k) hsome
-    (budget_const (encB := encOption encNat) none)).of_enc_eq fun _ => rfl
+    (budget_const (encB := encSilentOption encNat) none)).of_enc_eq fun _ => rfl
 
 private theorem next_eq_child {k q : ℕ} (σ : ℕ) :
     Descending.next (BlockComputation.child (scheduleOfNat k q σ)) =

@@ -125,7 +125,7 @@ theorem transformsTapesAt_unaryCursorRead (pre post : List Bool) (a cap : ℕ) :
     TransformsTapesAt unaryCursorRead.toTM
       (fun input p ws => input = pre ++ false :: (List.replicate (2 * a) true ++ false :: post) ∧
         p.val = pre.length + 1 ∧ ws 0 = List.replicate cap true)
-      (fun _ p ws p' ws' e => p' = p ∧ ws' = ws ∧ e = encOption encUnary (some (min a cap)))
+      (fun _ p ws p' ws' e => p' = p ∧ ws' = ws ∧ e = encSilentOption encUnary (some (min a cap)))
       (4 * min a cap + 4) (4 * min a cap + 5) := by
   rintro input p ws out ⟨rfl, hp, hws⟩
   let input := pre ++ false :: (List.replicate (2 * a) true ++ false :: post)
@@ -172,12 +172,12 @@ theorem transformsTapesAt_unaryCursorRead (pre post : List Bool) (a cap : ℕ) :
     rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
     tm_step [unaryCursorRead, toTM_ofTr, rcfg, hex, hback (2 * n) (by omega)]
   have hreturn := run_back input pos cap n out' hnc (fun i hi => hback i (by omega))
-  refine ⟨p, ws, encOption encUnary (some n), ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
+  refine ⟨p, ws, encSilentOption encUnary (some n), ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
   · have hstart : wordsCfgAt input p (some unaryCursorRead.toTM.q₀) ws out =
         rcfg input (pos 0) cap (some .enter) 0 out := by simp [wordsCfgAt, rcfg, hpos, hraw]; rfl
     have hend : wordsCfgAt input p (none : Option UnaryCursorReadState) ws
-        (out ++ encOption encUnary (some n)) = rcfg input (pos 0) cap none 0 out' := by
-      simp [wordsCfgAt, rcfg, hpos, hraw, out', encOption_some, encUnary_apply]
+        (out ++ encSilentOption encUnary (some n)) = rcfg input (pos 0) cap none 0 out' := by
+      simp [wordsCfgAt, rcfg, hpos, hraw, out', encSilentOption_some, encUnary_apply]
     rw [hstart, hend]
     rw [show 4 * min a cap + 4 = 1 + (1 + (2 * n + (1 + (2 * n + 1)))) by dsimp [n]; omega,
       runFrom_add, runFrom_one, hfirst, runFrom_add, runFrom_one, htag, runFrom_add, hread,
@@ -190,7 +190,7 @@ probe and its return step are needed. The capacity work tape is untouched. -/
 theorem transformsTapesAt_unaryCursorRead_end (pre : List Bool) :
     TransformsTapesAt unaryCursorRead.toTM
       (fun input p _ => input = pre ++ [false] ∧ p.val = pre.length + 1)
-      (fun _ p ws p' ws' e => p' = p ∧ ws' = ws ∧ e = encOption encUnary none) 2 3 := by
+      (fun _ p ws p' ws' e => p' = p ∧ ws' = ws ∧ e = encSilentOption encUnary none) 2 3 := by
   rintro input p ws out ⟨rfl, hp⟩
   let input := pre ++ [false]
   let last : Fin (input.length + 2) := ⟨input.length + 1, by omega⟩
@@ -204,10 +204,10 @@ theorem transformsTapesAt_unaryCursorRead_end (pre : List Bool) :
     tm_step [unaryCursorRead, toTM_ofTr, wordsCfgAt, hr]
   have hblank : (wordsCfgAt input last (some UnaryCursorReadState.tag) ws out).inputSymbol = none :=
     inputSymbol_eq_none_of_boundary (.inr rfl)
-  refine ⟨p, ws, encOption encUnary none, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
+  refine ⟨p, ws, encSilentOption encUnary none, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
   · change unaryCursorRead.toTM.runFrom (wordsCfgAt input p (some .enter) ws out) 2 = _
     rw [runFrom_succ, runFrom_one, hstep, step_of_state rfl, hblank]
-    tm_step [unaryCursorRead, toTM_ofTr, wordsCfgAt, hl, encOption_none,
+    tm_step [unaryCursorRead, toTM_ofTr, wordsCfgAt, hl, encSilentOption_none,
       Option.isNone_none]
   · exact (MultiTapeNTM.RunPath.space_le_mul_time_add_one _).trans_eq (show 1 * (2 + 1) = 3 by rfl)
 

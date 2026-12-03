@@ -33,7 +33,7 @@ theorem getD {enc : Option β ↪ List Bool} [OptionEncoding enc₁ enc] (d : β
 
 /-- Whether a standard encoded option holds a value; the Boolean output has degree zero. -/
 theorem isSome (enc : β ↪ List Bool) :
-    ComputableInDegree (fun o : Option β => o.isSome) (encOption enc) encBool 1 0 :=
+    ComputableInDegree (fun o : Option β => o.isSome) (encSilentOption enc) encBool 1 0 :=
   computableInDegree_of_nonemptyT fun o => by
     cases o with
     | none => rfl
@@ -44,7 +44,7 @@ theorem isSome (enc : β ↪ List Bool) :
 /-- The option encoding determines the encoding used for the payload and fallback. -/
 @[fun_prop]
 theorem optionGetD {α : Type*} (enc : α ↪ List Bool) (fallback : α) :
-    ComputableInDegree (fun o => o.getD fallback) (encOption enc) enc 1 1 :=
+    ComputableInDegree (fun o => o.getD fallback) (encSilentOption enc) enc 1 1 :=
   getD (enc₁ := enc) fallback
 
 end Turing.MultiTapeTM.ComputableInDegree

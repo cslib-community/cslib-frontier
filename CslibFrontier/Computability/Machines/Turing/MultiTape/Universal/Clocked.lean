@@ -76,7 +76,7 @@ theorem computableInPolyTime_runBool {α : Type} {input : α ↪ List Bool}
     {d : α → Desc} {w : α → List Bool} {t : α → ℕ}
     (hd : ComputableInPolyTime d input eDesc) (hw : ComputableInPolyTime w input encBits)
     (ht : ComputableInPolyTime t input encUnary) :
-    ComputableInPolyTime (fun a => runBool (d a) (w a) (t a)) input (encOption encBool) := by
+    ComputableInPolyTime (fun a => runBool (d a) (w a) (t a)) input (encSilentOption encBool) := by
   unfold runBool
   fun_prop
 
@@ -145,7 +145,7 @@ theorem computableInPolyTime_runWord {α : Type} {input : α ↪ List Bool}
     {d : α → Desc} {w : α → List Bool} {t : α → ℕ}
     (hd : ComputableInPolyTime d input eDesc) (hw : ComputableInPolyTime w input encBits)
     (ht : ComputableInPolyTime t input encUnary) :
-    ComputableInPolyTime (fun a => runWord (d a) (w a) (t a)) input (encOption encBits) := by
+    ComputableInPolyTime (fun a => runWord (d a) (w a) (t a)) input (encSilentOption encBits) := by
   unfold runWord
   have hsim : ComputableInPolyTime (fun a => universal (d a, (w a).map eBit, t a)) input eOut :=
     computableInPolyTime_universal.comp

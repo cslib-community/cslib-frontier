@@ -75,7 +75,7 @@ private lemma length_action_le {k Q : ℕ} {State : Type} (eS : State ↪ ℕ)
     rcases a.state with _ | q
     · simp [eSym]
     · have := hS q
-      simp only [Option.map_some, eSym, encOption_some, List.length_cons, encUnary_apply,
+      simp only [Option.map_some, eSym, encSilentOption_some, List.length_cons, encUnary_apply,
         List.length_replicate]
       omega
   have hmove : (encSign a.inputTape).length ≤ 1 := by

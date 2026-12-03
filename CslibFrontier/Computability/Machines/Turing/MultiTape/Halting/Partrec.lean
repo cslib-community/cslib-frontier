@@ -694,11 +694,11 @@ theorem computable_encProd {α β : Type} [Primcodable α] [Primcodable β]
     (computable_delimit.comp (hA.comp Computable.fst))
     (hB.comp Computable.snd)).of_eq fun ⟨_, _⟩ => rfl
 
-/-- If `IsComputable f encIn (encOption encOut)`, `encIn` is `Computable`, and `decOut` is a
+/-- If `IsComputable f encIn (encSilentOption encOut)`, `encIn` is `Computable`, and `decOut` is a
 computable left inverse of `encOut`, then `f` is `Computable` in Mathlib's sense. -/
 theorem IsComputable.computable_option {α β : Type*} [Primcodable α] [Primcodable β]
     {f : α → Option β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {decOut : List Bool → β}
-    (hf : IsComputable f encIn (encOption encOut)) (hIn : Computable encIn)
+    (hf : IsComputable f encIn (encSilentOption encOut)) (hIn : Computable encIn)
     (hOut : Computable decOut) (hdec : ∀ b, decOut (encOut b) = b) :
     Computable f := by
   have hdecOpt : Computable (fun w : List Bool =>
@@ -710,10 +710,10 @@ theorem IsComputable.computable_option {α β : Type*} [Primcodable α] [Primcod
 
 /-- Any `Option (List Bool)`-valued function `f : α → Option (List Bool)` that is
 `MultiTapeTM.IsComputable` with respect to a computable input encoding `encIn` and
-`encOption encBits` is `Computable` in Mathlib's sense. -/
+`encSilentOption encBits` is `Computable` in Mathlib's sense. -/
 theorem IsComputable.computable_option_bits {α : Type*} [Primcodable α]
     {f : α → Option (List Bool)} {encIn : α ↪ List Bool}
-    (hf : IsComputable f encIn (encOption encBits)) (hIn : Computable encIn) :
+    (hf : IsComputable f encIn (encSilentOption encBits)) (hIn : Computable encIn) :
     Computable f :=
   hf.computable_option hIn Computable.id (fun _ => rfl)
 

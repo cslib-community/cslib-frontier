@@ -84,9 +84,9 @@ theorem headD' (d : α) : ComputableInO (fun l : List α => l.headD d) (encList 
   (ComputableInDegree.listHeadD enc d).inO_one
 
 @[fun_prop]
-theorem some' : ComputableInO (fun a : α => some a) enc (encOption enc)
+theorem some' : ComputableInO (fun a : α => some a) enc (encSilentOption enc)
     (fun a => (enc a).length) fun a => (enc a).length :=
-  (ComputableInDegree.optionSome (enc₁ := enc) (enc := encOption enc)).inO_one
+  (ComputableInDegree.optionSome (enc₁ := enc) (enc := encSilentOption enc)).inO_one
 
 @[fun_prop]
 theorem unarySucc' : ComputableInO (fun n : ℕ => n + 1) encUnary encUnary
@@ -156,14 +156,14 @@ theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInO a encIn enc T
 
 /-- Whether a computed option is empty, within the bounds of the option. -/
 @[fun_prop]
-theorem optionIsNone {o : γ → Option α} (h : ComputableInO o encIn (encOption enc) T S) :
+theorem optionIsNone {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun x => (o x).isNone) encIn encBool T S :=
   (not' h.optionIsSome).of_enc_eq fun x => by cases o x <;> rfl
 
 /-- Convert an option to a zero- or one-element list in linear time and space, without assuming `α`
 is inhabited. -/
-theorem optionToList : ComputableInO (Option.toList (α := α)) (encOption enc) (encList enc)
-    (fun o => (encOption enc o).length) fun o => (encOption enc o).length := by
+theorem optionToList : ComputableInO (Option.toList (α := α)) (encSilentOption enc) (encList enc)
+    (fun o => (encSilentOption enc o).length) fun o => (encSilentOption enc o).length := by
   rcases isEmpty_or_nonempty α with h | h
   · exact (const []).of_enc_eq fun | none => rfl | some a => isEmptyElim a
   · obtain ⟨d⟩ := h
@@ -176,7 +176,7 @@ theorem optionToList : ComputableInO (Option.toList (α := α)) (encOption enc) 
 
 /-- Convert a computed option to a zero- or one-element list, within the bounds of the option. -/
 @[fun_prop]
-theorem optionToList' {o : γ → Option α} (h : ComputableInO o encIn (encOption enc) T S) :
+theorem optionToList' {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun x => (o x).toList) encIn (encList enc) T S :=
   optionToList.comp_linear h
 

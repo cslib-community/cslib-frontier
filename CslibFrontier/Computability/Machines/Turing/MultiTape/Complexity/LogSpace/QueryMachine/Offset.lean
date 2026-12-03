@@ -81,8 +81,8 @@ private theorem innerRead_inSpace {σ : Type} (encS : σ ↪ List Bool) :
       (encStateRead (encLocated σ encS)) (encStateRead encS)
       (fun p => (encStateRead (encLocated σ encS) p).length) :=
   budget_prod (budget_comp_linear (inner_inSpace encS)
-    (fst (encLocated σ encS) (encOption encBool)))
-    (snd (encLocated σ encS) (encOption encBool))
+    (fst (encLocated σ encS) (encSilentOption encBool)))
+    (snd (encLocated σ encS) (encSilentOption encBool))
 
 /-- Native query dispatch charges addition of the retained binary offset. -/
 theorem withOffset_query_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
@@ -100,7 +100,7 @@ theorem withOffset_next_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪
     ComputableInSpace M.withOffset.next (encStateRead (encLocated σ encS))
       (encLocated σ encS) (fun p => (encStateRead (encLocated σ encS) p).length) := by
   exact (encLocated_mk_budget σ encS
-    (encLocated_offset_budget σ encS (fst (encLocated σ encS) (encOption encBool)))
+    (encLocated_offset_budget σ encS (fst (encLocated σ encS) (encSilentOption encBool)))
     (budget_comp_linear hn (innerRead_inSpace encS))).of_enc_eq fun _ => rfl
 
 /-- Native emissions use the supplied component on the unchanged inner state and reply. -/

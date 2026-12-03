@@ -94,7 +94,7 @@ variable {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List
 
 /-- The argument of `f` in a round is linear in the input of that round. -/
 private lemma length_zipFoldArg_le (p : π) (a : α) (r : List β) (acc : List γ) :
-    (encProd encP (encProd encA (encOption encB)) (p, a, r.head?)).length + 1 ≤
+    (encProd encP (encProd encA (encSilentOption encB)) (p, a, r.head?)).length + 1 ≤
       8 * ((encProd (encProd encP (encProd (encList encB) (encList encC))) encA
         ((p, r, acc), a)).length + 1) := by
   have hhead := length_encOption_head?_le (encB := encB) r
@@ -104,8 +104,8 @@ private lemma length_zipFoldArg_le (p : π) (a : α) (r : List β) (acc : List �
 results so far and the element, up to the constants of `f`, and in the time of `f` beyond that. -/
 private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
     (hf : ComputableInO (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encProd encP (encProd encA (encOption encB))) (encOption encC) T
-      fun q => (encProd encP (encProd encA (encOption encB)) q).length) :
+      (encProd encP (encProd encA (encSilentOption encB))) (encSilentOption encC) T
+      fun q => (encProd encP (encProd encA (encSilentOption encB)) q).length) :
     ∃ K, ComputableInO (fun q : (π × List β × List γ) × α => zipFoldStep f q.1.1 q.1.2 q.2)
       (encProd (encProd encP (encProd (encList encB) (encList encC))) encA)
       (encProd (encList encB) (encList encC))
@@ -115,11 +115,11 @@ private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
         + 1) := by
   let encIn := encProd (encProd encP (encProd (encList encB) (encList encC))) encA
   have hhead : ComputableInO
-      (fun q : (π × List β × List γ) × α => q.1.2.1.head?) encIn (encOption encB) _ _ :=
+      (fun q : (π × List β × List γ) × α => q.1.2.1.head?) encIn (encSilentOption encB) _ _ :=
     (head? (encB := encB)).comp' (by fun_prop)
   have ho : ComputableInO
       (fun q : (π × List β × List γ) × α => f q.1.1 q.2 q.1.2.1.head?)
-      encIn (encOption encC) _ _ :=
+      encIn (encSilentOption encC) _ _ :=
     hf.comp' (encIn := encIn)
       (g := fun q : (π × List β × List γ) × α => (q.1.1, q.2, q.1.2.1.head?)) (by fun_prop)
   obtain ⟨d, hd⟩ : ∃ d, d = 2 * (encB default).length + 8 := ⟨_, rfl⟩
@@ -164,9 +164,9 @@ linear in the input, walking along two lists takes time the length of the first 
 length of the input, and linear space. -/
 theorem zipFold [Inhabited β]
     (hf : ComputableInO (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encProd encP (encProd encA (encOption encB))) (encOption encC)
-      (fun q => (encProd encP (encProd encA (encOption encB)) q).length)
-      fun q => (encProd encP (encProd encA (encOption encB)) q).length)
+      (encProd encP (encProd encA (encSilentOption encB))) (encSilentOption encC)
+      (fun q => (encProd encP (encProd encA (encSilentOption encB)) q).length)
+      fun q => (encProd encP (encProd encA (encSilentOption encB)) q).length)
     (k : ℕ) (hout : ∀ (q : π × List α × List β) (i : ℕ),
       (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤
         k * ((encProd encP (encProd (encList encA) (encList encB)) q).length + 1)) :
@@ -238,8 +238,8 @@ variable {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List
 takes space linear in the input and in a bound `B` on the results collected along the way. -/
 theorem zipFold [Inhabited β]
     (hf : ComputableInSpace (fun q : π × α × Option β => f q.1 q.2.1 q.2.2)
-      (encProd encP (encProd encA (encOption encB))) (encOption encC)
-      fun q => (encProd encP (encProd encA (encOption encB)) q).length)
+      (encProd encP (encProd encA (encSilentOption encB))) (encSilentOption encC)
+      fun q => (encProd encP (encProd encA (encSilentOption encB)) q).length)
     {B : π × List α × List β → ℕ} (hout : ∀ (q : π × List α × List β) (i : ℕ),
       (encList encC (Turing.MultiTapeTM.zipFold f q.1 (q.2.1.take i) q.2.2)).length ≤ B q) :
     ∃ K, ComputableInSpace

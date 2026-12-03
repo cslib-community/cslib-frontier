@@ -88,10 +88,10 @@ layer around either list. -/
 
 /-- Retained conversion of an option to its zero-or-one-element standard list. -/
 @[expose] def optionToListCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Option.toList (encOption encValue) (encList encValue) := by
+    NativeCompiler Option.toList (encSilentOption encValue) (encList encValue) := by
   let present := optionIsSomeTest encValue
   let singleton := (encodeFrame encBits).comp (optionPayload encValue)
-  let empty := const (encOption encValue) encBits []
+  let empty := const (encSilentOption encValue) encBits []
   exact (ite present singleton empty).ofOutputEq fun value => by
     cases value <;> simp [encList_cons, encBits_apply]
 
@@ -156,19 +156,19 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
 /-- Retained per-occurrence state callback for binary-indexed list access. -/
 @[expose] def listGetNatNextCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler listGetNatNext
-      (encProd (encProd encNat (encOption encValue)) encValue)
-      (encProd encNat (encOption encValue)) := by
-  let encState := encProd encNat (encOption encValue)
+      (encProd (encProd encNat (encSilentOption encValue)) encValue)
+      (encProd encNat (encSilentOption encValue)) := by
+  let encState := encProd encNat (encSilentOption encValue)
   let encInput := encProd encState encValue
   let state := first encState encValue
   let element := second encState encValue
-  let remaining := (first encNat (encOption encValue)).comp state
-  let selected := (second encNat (encOption encValue)).comp state
+  let remaining := (first encNat (encSilentOption encValue)).comp state
+  let selected := (second encNat (encSilentOption encValue)).comp state
   let alreadySelected := (optionIsSomeTest encValue).comp selected
   let atIndex := natIsZeroTest.comp remaining
   let select := (const encInput encNat 0).pair ((optionSome encValue).comp element)
   let decrement := (natPred.comp remaining).pair
-    (const encInput (encOption encValue) none)
+    (const encInput (encSilentOption encValue) none)
   refine (ite alreadySelected state (ite atIndex select decrement)).ofOutputEq ?_
   rintro ⟨⟨remaining, selected⟩, element⟩
   cases selected <;> cases remaining <;> simp [listGetNatNext, encState]
@@ -176,20 +176,22 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
 /-- A list scan emits no per-occurrence output; selection remains in the stream state. -/
 @[expose] def listGetNatEmitCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (Function.const (ListGetNatState Value × Value) ())
-      (encProd (encProd encNat (encOption encValue)) encValue) encUnit :=
-  const (encProd (encProd encNat (encOption encValue)) encValue) encUnit ()
+      (encProd (encProd encNat (encSilentOption encValue)) encValue) encUnit :=
+  const (encProd (encProd encNat (encSilentOption encValue)) encValue) encUnit ()
 
 /-- Retained final selection/default callback. -/
 @[expose] def listGetNatFinishCompiler (default : Value)
     (encValue : Value ↪ List Bool) :
-    NativeCompiler (listGetNatFinish default) (encProd encNat (encOption encValue)) encValue :=
-  (optionGetD default encValue).comp (second encNat (encOption encValue))
+    NativeCompiler (listGetNatFinish default) (encProd encNat (encSilentOption encValue))
+      encValue :=
+  (optionGetD default encValue).comp (second encNat (encSilentOption encValue))
 
 /-- Retained final optional selection callback, with `none` marking an out-of-range index. -/
 @[expose] def listGetNatOptionFinishCompiler
     (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.snd (encProd encNat (encOption encValue)) (encOption encValue) :=
-  second encNat (encOption encValue)
+    NativeCompiler Prod.snd (encProd encNat (encSilentOption encValue))
+      (encSilentOption encValue) :=
+  second encNat (encSilentOption encValue)
 
 /-- Explicit peak lifted-callback workspace over the actual list scan. -/
 @[expose] def listGetNatSMax (default : Value)
@@ -225,7 +227,7 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
   max
     ((Finset.range (input.2.length + 1)).sup fun j =>
       if hj : j ≤ input.2.length then
-        ((encProd encNat (encOption encValue))
+        ((encProd encNat (encSilentOption encValue))
           (streamState input.1 listGetNatNext input.2 j)).length
       else 0)
     ((Finset.range input.2.length).sup fun j =>
@@ -238,7 +240,7 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
       (fun input : ListGetNatState Value × List Value =>
         listGetNatFinish default
           (streamState input.1 listGetNatNext input.2 input.2.length))
-      (encProd (encProd encNat (encOption encValue)) (encList encValue)) encValue := by
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue)) encValue := by
   let nextCompiler := listGetNatNextCompiler encValue
   let emitCompiler := listGetNatEmitCompiler encValue
   let finishCompiler := listGetNatFinishCompiler default encValue
@@ -260,8 +262,8 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
     NativeCompiler
       (fun input : ListGetNatState Value × List Value =>
         (streamState input.1 listGetNatNext input.2 input.2.length).2)
-      (encProd (encProd encNat (encOption encValue)) (encList encValue))
-      (encOption encValue) := by
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue))
+      (encSilentOption encValue) := by
   let nextCompiler := listGetNatNextCompiler encValue
   let emitCompiler := listGetNatEmitCompiler encValue
   let finishCompiler := listGetNatOptionFinishCompiler encValue
@@ -281,19 +283,19 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
 @[expose] def listGetNatMarshalCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × ℕ => ((input.2, none), input.1))
       (encProd (encList encValue) encNat)
-      (encProd (encProd encNat (encOption encValue)) (encList encValue)) := by
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue)) := by
   let encInput := encProd (encList encValue) encNat
   let list := first (encList encValue) encNat
   let index := second (encList encValue) encNat
-  exact (index.pair (const encInput (encOption encValue) none)).pair list
+  exact (index.pair (const encInput (encSilentOption encValue) none)).pair list
 
 /-- Optional binary-indexed standard-list access, including marshalling and every scanned entry. -/
 @[expose] def listGet?NatCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × ℕ => input.1[input.2]?)
-      (encProd (encList encValue) encNat) (encOption encValue) :=
+      (encProd (encList encValue) encNat) (encSilentOption encValue) :=
   ((listGetNatOptionStreamCompiler encValue).comp
     (listGetNatMarshalCompiler encValue)).ofOutputEq fun input =>
-      congrArg (encOption encValue) (listGetNatOption_streamState input.1 input.2).symm
+      congrArg (encSilentOption encValue) (listGetNatOption_streamState input.1 input.2).symm
 
 /-- Total binary-indexed standard-list access, including marshalling and every scanned entry. -/
 @[expose] def listGetDNatCompiler (default : Value)
@@ -311,7 +313,7 @@ theorem time_listGetDNatCompiler (default : Value) (encValue : Value ↪ List Bo
     (listGetDNatCompiler default encValue).time input =
       (listGetNatMarshalCompiler encValue).time input +
         (listGetNatStreamCompiler default encValue).time ((input.2, none), input.1) +
-        4 * ((encProd (encProd encNat (encOption encValue)) (encList encValue))
+        4 * ((encProd (encProd encNat (encSilentOption encValue)) (encList encValue))
           ((input.2, none), input.1)).length + 9 :=
   rfl
 

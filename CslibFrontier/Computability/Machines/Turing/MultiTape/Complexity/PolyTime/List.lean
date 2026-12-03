@@ -162,7 +162,7 @@ theorem findWith {test : π × α → Bool} {par : γ → π} {list : γ → Lis
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).find? fun a => test (par x, a))
-      encIn (encOption encA) := by
+      encIn (encSilentOption encA) := by
   obtain ⟨d, e, htest⟩ := htest.exists_degree
   exact (ComputableInDegree.findWith htest
     (ComputableInDegree.fst encP (encList encA))
@@ -175,7 +175,7 @@ theorem findWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
       (encProd encIn encA) encBool) :
-    ComputableInPolyTime (fun x => (list x).find? (test x)) encIn (encOption encA) :=
+    ComputableInPolyTime (fun x => (list x).find? (test x)) encIn (encSilentOption encA) :=
   findWith htest id' hlist
 
 /-- Keep the elements passing a polynomial-time test with a fixed parameter.

@@ -320,7 +320,8 @@ theorem start_inSpace {d : α → ℕ} {u v : α → List Bool}
 the frame, and the logarithm of the length of the input. -/
 abbrev answerBudget (encA : α ↪ List Bool) (S : α → ℕ) (T : (List Bool × List Bool) × α → ℕ)
     (p : (Frame × Option Bool) × α) : ℕ :=
-  (encProd encFrame (encOption encBool) p.1).length + S p.2 + T ((p.1.1.src, p.1.1.dst), p.2) +
+  (encProd encFrame (encSilentOption encBool) p.1).length + S p.2 +
+    T ((p.1.1.src, p.1.1.dst), p.2) +
     Nat.log2 (encA p.2).length
 
 /-- **The answer of a frame within its budget.** The leaves are the registers, the width, a
@@ -329,16 +330,17 @@ the rest. -/
 theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
     (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
       (encProd (encProd encBits encBits) encA) encBool T) :
-    ComputableInSpace (answer edge w) (encProd (encProd encFrame (encOption encBool)) encA)
+    ComputableInSpace (answer edge w) (encProd (encProd encFrame (encSilentOption encBool)) encA)
       (encSum (encProd encFrame encFrame) encBool) (answerBudget encA S T) := by
-  have hctx : CoversContext (encProd encFrame (encOption encBool)) encA (answerBudget encA S T) :=
+  have hctx : CoversContext (encProd encFrame (encSilentOption encBool)) encA
+    (answerBudget encA S T) :=
     .of_le fun p => by dsimp only [answerBudget]; omega
   have hreg := budget_registers hctx
   have hwidth := budget_ofInput hw hctx (.of_le fun p => by dsimp only [answerBudget]; omega)
   have hframe : ComputableInLogSpace
       (fun p : (Frame × Option Bool) × α =>
         (p.1.1.level, p.1.1.src, p.1.1.dst, p.1.1.mid, p.1.1.phase))
-      (encProd (encProd encFrame (encOption encBool)) encA) encFrameFields :=
+      (encProd (encProd encFrame (encSilentOption encBool)) encA) encFrameFields :=
     (ComputableInLogSpace.of_eq (f := fun f : Frame => (f.level, f.src, f.dst, f.mid, f.phase))
       fun f => (encFrame_apply f).symm).comp'
       ((ComputableInLogSpace.fst encFrame _).comp' (.fst _ encA))
@@ -400,7 +402,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (fun a c r hc hb => answer_ret hc hb)
     (fun a c hc => by
       have hsize := length_encFrame_le hc
-      have ho : (encOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
+      have ho : (encSilentOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
       have hedge := hT a c.1.src c.1.dst hc.2.1 hc.2.2.1
       simp only [answerBudget, length_encProd]
       nlinarith)

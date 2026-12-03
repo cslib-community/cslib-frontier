@@ -68,7 +68,7 @@ variable [Finite Q]
 encoded arguments. Only the fixed tape and three-port families are enumerated. -/
 theorem combine_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (combine (k := k) e) encArgs
-      (encOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
+      (encSilentOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have hb := fst encNat (encProd (encPortMap (k := k))
@@ -98,9 +98,9 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
   have hcombined := budget_comp_linear (Providers.combine_inSpace (k := k) (Q := Q)) hargs
   have hsome := budget_comp_linear
     (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
+      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
   refine (budget_ite hguard hsome
-    (budget_const (encB := encOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
+    (budget_const (encB := encSilentOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
   intro a
   rcases a with ⟨b, ports, previousWord, providerWords⟩
   simp only [combine, empty]

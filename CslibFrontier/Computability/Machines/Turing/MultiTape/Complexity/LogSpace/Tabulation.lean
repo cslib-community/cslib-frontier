@@ -74,7 +74,7 @@ theorem exists_computableInTimeAndSpace_natToUnary :
   have hn : ComputableInSpace countdown.next (QueryMachine.encStateRead encNat) encNat
       (fun q => (QueryMachine.encStateRead encNat q).length) := by
     change ComputableInSpace (fun q : ℕ × Option Bool => q.1 - 1) _ _ _
-    exact budget_comp_lin natPred linear_succ (fst encNat (encOption encBool))
+    exact budget_comp_lin natPred linear_succ (fst encNat (encSilentOption encBool))
   obtain ⟨t, c, h⟩ := countdown.computableInSpaceFrom (encS := encNat) (enc := encNat)
     (encOut := encUnary) (f := id) (start := id)
     (budget_const 0) hn

@@ -42,7 +42,7 @@ namespace Turing.NondeterministicQueryMachine
 open MultiTapeTM QueryMachine.Simulation
 
 /-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encProd (encOption encBool) encBool
+abbrev encReadChoice := encProd (encSilentOption encBool) encBool
 
 /-- Concrete finite routines, sharing tape origins and a common linear space budget. On the input
 `enc a` the abstract run starts in `start a`; the passes and the finalizer do not depend on `a`. -/

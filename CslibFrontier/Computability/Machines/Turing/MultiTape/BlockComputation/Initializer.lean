@@ -151,7 +151,7 @@ theorem result_inSpace (k : ℕ) : ComputableInSpace (result k) encState
       (encB := encList RawController.encFrame)
     []
   have hmode := budget_const (Bs := fun a => (encState a).length) (encIn := encState)
-    (encB := encOption (encProd encNat encNat)) (some (1, 0))
+    (encB := encSilentOption (encProd encNat encNat)) (some (1, 0))
   exact (budget_prod hcontext (budget_prod hheader
     (budget_prod hbank (budget_prod hstack hmode)))).of_enc_eq fun _ => rfl
 
@@ -161,14 +161,15 @@ theorem machine_query_inSpace (k : ℕ) : ComputableInSpace (machine k).query en
 
 /-- Machine transitions use the certified streamed update. -/
 theorem machine_next_inSpace (k : ℕ) : ComputableInSpace (machine k).next
-    (encProd encState (encOption encBool)) encState
-    (fun a => (encProd encState (encOption encBool) a).length) :=
-  (budget_comp_linear (step_inSpace k) (fst encState (encOption encBool))).of_enc_eq fun _ => rfl
+    (encProd encState (encSilentOption encBool)) encState
+    (fun a => (encProd encState (encSilentOption encBool) a).length) :=
+  (budget_comp_linear (step_inSpace k) (fst encState (encSilentOption encBool))).of_enc_eq
+    fun _ => rfl
 
 /-- Initialization emits no word. -/
 theorem machine_emit_inSpace (k : ℕ) : ComputableInSpace (machine k).emit
-    (encProd encState (encOption encBool)) encBits
-    (fun a => (encProd encState (encOption encBool) a).length) := budget_const []
+    (encProd encState (encSilentOption encBool)) encBits
+    (fun a => (encProd encState (encSilentOption encBool) a).length) := budget_const []
 
 /-- The final cursor comparison uses only actual binary metadata. -/
 theorem machine_halted_inSpace (k : ℕ) : ComputableInSpace (machine k).halted encState encBool

@@ -298,7 +298,7 @@ private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
 
 /-- Uniform native parser. Zero width, malformed length and FAIL all return `none`. -/
 theorem parse_inSpace (e : Q ≃ Fin s) : ComputableInSpace (parse (k := k) e) encArgs
-    (encOption encRawResult) (fun p => (encArgs p).length) := by
+    (encSilentOption encRawResult) (fun p => (encArgs p).length) := by
   have hb := fst encNat encBits
   have hw := snd encNat encBits
   have hsize := budget_comp_linear natSize hb
@@ -315,9 +315,10 @@ theorem parse_inSpace (e : Q ≃ Fin s) : ComputableInSpace (parse (k := k) e) e
     budget_comp_linear (of_inO (.of_linear (ListEncoding.headD false))) hw
   have hsome := budget_comp_linear
     (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encOption (encRawResult (k := k) (Q := Q)))).inO_one) (payload_inSpace (k := k) e)
+      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one)
+        (payload_inSpace (k := k) e)
   have hnone : ComputableInSpace (fun _ : ℕ × List Bool =>
-      (none : Option (RawResult k Q))) encArgs (encOption encRawResult)
+      (none : Option (RawResult k Q))) encArgs (encSilentOption encRawResult)
       (fun p => (encArgs p).length) := budget_const none
   refine (budget_ite hbad hnone (budget_ite htag hsome hnone)).of_enc_eq ?_
   intro p

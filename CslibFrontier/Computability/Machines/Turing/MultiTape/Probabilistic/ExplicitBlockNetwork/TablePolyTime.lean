@@ -89,11 +89,11 @@ theorem computableInPolyTime_contentsCellNum {b n r : α → ℕ}
     (hb : ComputableInPolyTime b inp encUnary) (hn : ComputableInPolyTime n inp encNat)
     (hr : ComputableInPolyTime r inp encUnary) :
     ComputableInPolyTime (fun a => contentsCellNum k s (b a) (n a) (r a)) inp
-      (encOption encBool) := by
+      (encSilentOption encBool) := by
   have hC := controlCount' (k := k) (s := s) hb
   unfold contentsCellNum
   refine ite_decide (binary_lt' hn hC) (const none) ?_
-  exact (of_finite (encIn := encFinite (Fin 3)) (encOut := encOption encBool)
+  exact (of_finite (encIn := encFinite (Fin 3)) (encOut := encSilentOption encBool)
     cellEquiv.symm).comp (fin3 (binary_div.comp ((binary_sub' hn hC).prod
       (binary_pow' (const 3) hr))))
 
@@ -171,7 +171,7 @@ theorem computableInPolyTime_lastBeforeNum {σ c i δ : α → ℕ}
     (hσ : ComputableInPolyTime σ inp encNat) (hc : ComputableInPolyTime c inp encUnary)
     (hi : ComputableInPolyTime i inp encUnary) (hδ : ComputableInPolyTime δ inp encUnary) :
     ComputableInPolyTime (fun a => lastBeforeNum k (σ a) (c a) (i a) (δ a)) inp
-      (encOption encUnary) := by
+      (encSilentOption encUnary) := by
   unfold lastBeforeNum
   have hi1 : ComputableInPolyTime (fun p : α × ℕ => i p.1 - 1 - p.2) (encProd inp encUnary)
       encUnary := unary_sub' (unary_sub' (hi.comp (fst _ _)) (const 1)) (snd _ _)
@@ -224,7 +224,7 @@ theorem computableInPolyTime_inCellsNum (h : ℕ) {i : α → ℕ}
     (hL : ComputableInPolyTime (fun p : α × ℕ => L p.1 p.2) (encProd inp encUnary) encNat)
     (hi : ComputableInPolyTime i inp encUnary) :
     ComputableInPolyTime (fun a => inCellsNum k (q a) s (b a) (σ a) (L a) (i a) h) inp
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   unfold inCellsNum
   have hcb : ComputableInPolyTime (fun p : α × ℕ => p.2 / b p.1) (encProd inp encUnary)
       encUnary := unary_div.comp ((snd _ _).prod (hb.comp (fst _ _)))
@@ -249,7 +249,7 @@ theorem computableInPolyTime_outCellsNum (h : ℕ) {i : α → ℕ}
     (hL : ComputableInPolyTime (fun p : α × ℕ => L p.1 p.2) (encProd inp encUnary) encNat)
     (hi : ComputableInPolyTime i inp encUnary) :
     ComputableInPolyTime (fun a => outCellsNum k (q a) s (b a) (L a) (i a) h) inp
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   unfold outCellsNum
   have ha : ComputableInPolyTime (fun p : α × ℕ => p.1) (encProd inp encUnary) inp := fst _ _
   have hc : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd inp encUnary) encUnary :=

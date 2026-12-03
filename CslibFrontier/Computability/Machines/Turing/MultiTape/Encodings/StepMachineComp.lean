@@ -208,12 +208,12 @@ lemma push_inO : ComputableInO (fun p : Countdown × Bool => p.1.push p.2)
 
 /-- **The symbol found by the countdown**, in linear time. -/
 lemma symbol_inO : ComputableInO (fun p : ℕ × Countdown => p.2.symbol p.1)
-    (encProd encNat encCountdown) (encOption encBool)
+    (encProd encNat encCountdown) (encSilentOption encBool)
     (fun p => (encProd encNat encCountdown p).length)
     fun p => (encProd encNat encCountdown p).length := by
   refine ((show ComputableInO (fun p : ℕ × Countdown =>
     if decide (p.1 = 0) || !decide (p.2.k = 0) then none else some p.2.found)
-      (encProd encNat encCountdown) (encOption encBool) _ _ by fun_prop).of_enc_eq
+      (encProd encNat encCountdown) (encSilentOption encBool) _ _ by fun_prop).of_enc_eq
     fun p => ?_).mono 8 (fun p => ?_) fun p => ?_
   · simp only [symbol]
     split_ifs <;> simp_all
@@ -333,7 +333,7 @@ variable {f : StepMachine σf Bool Bool} {g : StepMachine σg Bool Bool} {Tf Sf 
 symbol read, which is empty for `none` and `true` followed by the bit for `some`. -/
 private abbrev encArg (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg × Option Bool ↪ List Bool :=
-  encProd (encCompState encF encG) (encOption encBool)
+  encProd (encCompState encF encG) (encSilentOption encBool)
 
 /-- The encoding of the results of a step of `g.comp f`: the state, framed, followed by the head
 move, framed, and the emitted word in binary. -/

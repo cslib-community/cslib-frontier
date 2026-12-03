@@ -69,7 +69,7 @@ theorem retainedRound_next_inSpace (r : Registers κ) (encContext : κ ↪ List 
     (hs : ComputableInSpace (fun (k, q) => calleeStart k q.context (SourceRound.request q))
       (encProd encContext SourceRound.encState) encCallee
       (fun p => (encProd encContext SourceRound.encState p).length))
-    (hf : ComputableInSpace calleeReply encCallee (encOption encBool)
+    (hf : ComputableInSpace calleeReply encCallee (encSilentOption encBool)
       (fun s => (encCallee s).length))
     (hh : ComputableInSpace callee.halted encCallee encBool (fun s => (encCallee s).length))
     (hn : ComputableInSpace callee.next (encProd encCallee encReadChoice) encCallee

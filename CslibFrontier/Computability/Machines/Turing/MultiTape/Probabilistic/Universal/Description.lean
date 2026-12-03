@@ -33,7 +33,7 @@ of one frame per table entry. A table entry is an `encProd` of its key and two s
 the key is framed and the branch pair is the tail. Keys list the ordinary state/input/work-head
 fields before the answer heads, and branches are ordered `false`, then `true`. States, symbols and
 operation tags use
-`Turing.MultiTapeTM.encUnary`; blanks use `encOption`; lists use `encList`; and the two action
+`Turing.MultiTapeTM.encUnary`; blanks use `encSilentOption`; lists use `encList`; and the two action
 constructors use the leading-bit tags of `encSum`. Ordinary key and tape-action fields reuse the
 existing `Turing.MultiTapeTM.Universal.eKey` and `.eAct` encodings. The resulting `descLen` is
 therefore a rigorous unary model-code length, not an implementation byte count. It includes the

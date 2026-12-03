@@ -70,20 +70,20 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One replay step retains its context and charges the full current runtime storage. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) := by
-  have hs := fst (encState (k := k) (Q := Q)) (encOption encBool)
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
+  have hs := fst (encState (k := k) (Q := Q)) (encSilentOption encBool)
   have hcontext := hs.fst'
   have hq := hs.snd'
-  have hsymbol := snd (encState (k := k) (Q := Q)) (encOption encBool)
+  have hsymbol := snd (encState (k := k) (Q := Q)) (encSilentOption encBool)
   have hstep := budget_comp_linear (QueryReplay.machine_next_inSpace M)
     (budget_prod hq hsymbol)
   exact (budget_prod hcontext hstep).of_enc_eq fun _ => rfl
 
 /-- The gate remains silent until its final serialized result. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Stopping depends on the actual replay duration counter. -/

@@ -386,7 +386,7 @@ theorem streamPairAdjacentWith {π α β : Type}
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d)
       (fun q => (encStreamInput encP encA q).length + (q.2.length + 1) *
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d) := by
-  let encS := encProd encP (encOption encA)
+  let encS := encProd encP (encSilentOption encA)
   let encWrap : π × List α ↪ List Bool :=
     ⟨fun q => encStreamInput encS encA ((q.1, none), q.2), fun _ _ h => by
       have h := (encStreamInput encS encA).injective h
@@ -417,8 +417,8 @@ theorem streamPairAdjacentWith {π α β : Type}
       dsimp only [encS, M]
       rw [length_encProd, h1]
       rcases h2 with h2 | ⟨a, ha, h2⟩
-      · rw [h2]; simp [encOption_none]; omega
-      · rw [h2, encOption_some, List.length_cons]
+      · rw [h2]; simp [encSilentOption_none]; omega
+      · rw [h2, encSilentOption_some, List.length_cons]
         have := le_listMax (f := fun a => (encA a).length) ha; omega)
     (fun q j hj => by
       have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
@@ -434,7 +434,8 @@ theorem streamPairAdjacentWith {π α β : Type}
       (fun q => by dsimp only [encStreamInput, encS]; enc_len)).of_enc_eq fun _ => rfl
   refine ⟨max d d_out, (hsf.comp hwrap).mono 4 (fun q => ?_) (fun q => ?_)⟩
   · have hlen : (encWrap q).length ≤ 2 * (encStreamInput encP encA q).length + 3 := by
-      change (encProd (encProd encP (encOption encA)) (encList encA) ((q.1, none), q.2)).length ≤ _
+      change (encProd (encProd encP (encSilentOption encA)) (encList encA)
+        ((q.1, none), q.2)).length ≤ _
       enc_len
     have hp := Nat.mul_le_mul_left (q.2.length + 1) (Nat.pow_le_pow_right
       (by omega : 1 ≤ M q + 1) (le_max_left d d_out))

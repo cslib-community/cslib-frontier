@@ -116,7 +116,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
       let matcherDegreeRef := applied ps matcherDegree
       elabCommand (← `(@[scoped fun_prop] public theorem
           $(decl (projection.getId.appendAfter "_deg")):ident $params* :
-          ComputableInDegree $projectionRef $encoding (encOption $out) 1 1 := by
+          ComputableInDegree $projectionRef $encoding (encSilentOption $out) 1 1 := by
         have hn : ComputableInDegree (fun _ : $T => ([] : List Bool))
             $encoding encBits 1 1 := (ComputableInDegree.const (encMid := encBits) []).mono
         exact ((($matcherDegreeRef).ite
@@ -127,6 +127,6 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
                   $tokenEncoding:ident, encBits, undelimit_delimit_append,
                   dropDelimited_delimit_append, undelimit, dropDelimited]
               all_goals rfl)))
-      linearViews ps params projectionRef encoding (← `(encOption $out)) projection.getId
+      linearViews ps params projectionRef encoding (← `(encSilentOption $out)) projection.getId
 
 end Turing.MultiTapeTM.Internal

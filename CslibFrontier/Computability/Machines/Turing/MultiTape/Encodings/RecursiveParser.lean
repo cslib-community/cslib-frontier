@@ -187,13 +187,13 @@ theorem decode_readNode_polyTime {encToken : τ ↪ List Bool} {encTree : α ↪
     (harity : ComputableInPolyTime arity encToken encUnary)
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (decode (readNode arity make)) (encList encToken)
-      (encOption encTree) := by
+      (encSilentOption encTree) := by
   refine ((isTree_polyTime harity hmax).ite
     ((ComputableInPolyTime.optionSome (encList encToken)).comp .id')
     (.const none)).of_enc_eq fun stream => ?_
-  have hword : encOption encTree (decode (readNode arity make) stream) =
-      encOption (encList encToken) ((decode (readNode arity make) stream).map tokens) := by
-    cases decode (readNode arity make) stream <;> simp [Option.map_some, encOption_some, henc]
+  have hword : encSilentOption encTree (decode (readNode arity make) stream) =
+      encSilentOption (encList encToken) ((decode (readNode arity make) stream).map tokens) := by
+    cases decode (readNode arity make) stream <;> simp [Option.map_some, encSilentOption_some, henc]
   rw [hword, decode_readNode_tokens arity make tokens htokens]
   split <;> rfl
 

@@ -102,7 +102,7 @@ theorem rotationMap_contract {I : Type} {slot : I ↪ List Bool}
     {rotate : V × D → V × D}
     (hencode : ComputableInPolyTime encode vertex (encProd otherVertex slot))
     (hdecode : ComputableInPolyTime decode
-      (encProd otherVertex slot) (encOption vertex))
+      (encProd otherVertex slot) (encSilentOption vertex))
     (hrotate : ComputableInPolyTime rotate (encProd vertex label) (encProd vertex label)) :
     ComputableInPolyTime (RotationMap.contractRot encode decode rotate)
       (encProd otherVertex (encProd slot label))

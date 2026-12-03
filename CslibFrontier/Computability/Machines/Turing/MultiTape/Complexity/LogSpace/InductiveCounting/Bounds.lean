@@ -219,9 +219,9 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     length_encNat_le_log2 hl
   rcases s with ⟨l, B, chk, _ | c⟩
   · obtain ⟨hl, rfl, rfl⟩ := h
-    change (encProd encNat (encProd encNat (encProd encBool (encOption encState)))
+    change (encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))
       (l, 0, false, none)).length ≤ _
-    simp only [length_encProd, encOption_none, List.length_nil, encBool_apply,
+    simp only [length_encProd, encSilentOption_none, List.length_nil, encBool_apply,
       List.length_singleton]
     have := hlen l hl
     simp only [storageBound]
@@ -255,9 +255,9 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     have hradix : (encNat (roundRadix State input.length j)).length ≤ E + 1 := by
       rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
       exact hB.trans_lt (Nat.pow_lt_pow_right (by omega) (by omega))
-    change (encProd encNat (encProd encNat (encProd encBool (encOption encState)))
+    change (encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))
       (input.length, roundRadix State input.length j, chk, some c)).length ≤ _
-    simp only [length_encProd, encOption_some, List.length_cons, encBool_apply,
+    simp only [length_encProd, encSilentOption_some, List.length_cons, encBool_apply,
       List.length_nil]
     have := hlen input.length le_rfl
     simp only [storageBound]

@@ -40,7 +40,7 @@ Rejected and FAIL labels return `none`; no default view is silently fed to the t
 /-- Exact validation uses native linear space in the actual input word and binary width.
 Equality uses its existing independent linear workspace bound, not its quadratic time bound. -/
 theorem parse_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encOption encRawResult)
+    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encSilentOption encRawResult)
       (fun p => (NativeDecode.encArgs p).length) := by
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have hp := NativeDecode.parse_inSpace (k := k) e

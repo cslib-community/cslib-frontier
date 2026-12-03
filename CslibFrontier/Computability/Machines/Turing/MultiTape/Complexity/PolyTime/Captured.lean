@@ -89,7 +89,7 @@ from the list certificate without waiting on `ListEncoding` synthesis. -/
 public theorem listHead?WithInput {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
-    ComputableInPolyTime (fun a => (list a).head?) encIn (encOption encA) :=
+    ComputableInPolyTime (fun a => (list a).head?) encIn (encSilentOption encA) :=
   (head? encA).comp hlist
 
 /-- Replace a computed list entry at a unary index. Out-of-range indices preserve the list;

@@ -78,7 +78,7 @@ public lemma write_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) {ta : Tap
   have h₁ := length_act_le he
   have h₂ := length_le_encList_of_mem eTA hta
   have h₃ := getD_le_length_eSym (ta.1.getD none)
-  have h₄ : (eSym (ta.1.getD none)).length ≤ (encOption eSym ta.1).length := by
+  have h₄ : (eSym (ta.1.getD none)).length ≤ (encSilentOption eSym ta.1).length := by
     cases ta.1 <;> simp
   simp only [eAct_apply, length_encProd] at *
   omega

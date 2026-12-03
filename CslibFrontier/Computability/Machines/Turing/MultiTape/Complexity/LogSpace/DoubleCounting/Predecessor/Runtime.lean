@@ -111,7 +111,7 @@ theorem compute_of_callees {α τ : Type} {n : α → ℕ} (enc : α ↪ List Bo
       (fun p => (QueryMachine.encStateRead encT p).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length))
-    (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length))
+    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length))
     (D S : α → ℕ)
     (ht : ∀ a p, p.context = (input a).context → Bounded p → halted p = false →
       ∃ T, (∀ i < T, N.halted (N.runFrom (input a).payload (start p) i) = false) ∧

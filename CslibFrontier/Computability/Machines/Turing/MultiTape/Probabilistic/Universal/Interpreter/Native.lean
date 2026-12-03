@@ -193,7 +193,7 @@ noncomputable opaque cfgCompiler : NativeCompiler LoopState.cfg eLoopState eICfg
 /-- Actual initializer for the optional typed loop state, including the runtime channel-count
 test and the retained first-order blank-storage constructor. -/
 noncomputable def initialCompiler (r : ℕ) :
-    NativeCompiler (initialState r) eRunInput (encOption eLoopState) := by
+    NativeCompiler (initialState r) eRunInput (encSilentOption eLoopState) := by
   let runFields (input : RunInput) : Desc × (ℕ × (List ℕ × ℕ)) :=
     (input.desc, input.fuel, input.input, input.replyBits)
   let desc : NativeCompiler RunInput.desc eRunInput eDesc :=
@@ -213,7 +213,7 @@ noncomputable def initialCompiler (r : ℕ) :
       (fuel.pair ((pairSnd inputAndBits).pair
         (fuel.pair (ICfg.initCompiler.comp desc)))))).ofOutputEq fun _ => rfl
   let present := (NativeCompiler.optionSome eLoopState).comp initialized
-  let absent := NativeCompiler.const eRunInput (encOption eLoopState) none
+  let absent := NativeCompiler.const eRunInput (encSilentOption eLoopState) none
   refine (NativeCompiler.ite countMatches present absent).ofOutputEq ?_
   intro input
   by_cases h : input.desc.operations = r <;> simp [initialState, initializedState, h]
@@ -235,19 +235,19 @@ noncomputable opaque advanceCompiler : NativeCompiler (fun input : LoopState × 
 
 /-- Retained update wrapped in the nonempty option encoding used by the loop. -/
 private noncomputable def advanceSomeCompiler : NativeCompiler (fun input : AdvanceInput =>
-    some (advance input.1 input.2)) eAdvanceInput (encOption eLoopState) :=
+    some (advance input.1 input.2)) eAdvanceInput (encSilentOption eLoopState) :=
   (NativeCompiler.optionSome eLoopState).comp advanceCompiler
 
 private abbrev StoredInput (S : Type) := Option S
 private abbrev eStoredInput (encState : S ↪ List Bool) : StoredInput S ↪ List Bool :=
-  encOption encState
+  encSilentOption encState
 private abbrev StoredCoinInput (S : Type) := StoredInput S × Bool
 private def eStoredCoinInput (encState : S ↪ List Bool) : StoredCoinInput S ↪ List Bool :=
   encProd (eStoredInput encState) encBool
 private abbrev StoredLookupInput (S : Type) := StoredCoinInput S × Option Branches
 private def eStoredLookupInput (encState : S ↪ List Bool) :
     StoredLookupInput S ↪ List Bool :=
-  encProd (eStoredCoinInput encState) (encOption eBranches)
+  encProd (eStoredCoinInput encState) (encSilentOption eBranches)
 
 private abbrev BodyInput := StoredInput LoopState
 private abbrev eBodyInput : BodyInput ↪ List Bool := eStoredInput eLoopState
@@ -688,9 +688,9 @@ private noncomputable def commandExecutorWithQueryBranch (r : ℕ)
     (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     {queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S)}
     (queryArtifact : NativeOracleProgram external queryProgram
-      (eRetainedCommandInput r encState) (encOption encState)) :
+      (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (executeRetainedCommand r update queryProgram)
-      (eRetainedCommandInput r encState) (encOption encState) := by
+      (eRetainedCommandInput r encState) (encSilentOption encState) := by
   let condition := ClassifiedCompiler.inPhase .tags
     ((retainedCommandIsQueryCompiler r encState).ofOutputEq (encOut := encBits)
       (g := fun input : RetainedCommandInput r S => encTest (commandSumView r input.2).isRight)
@@ -707,7 +707,7 @@ private noncomputable def commandExecutorZeroWithQueryProgram
     (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     (queryProgram : RetainedCommandInput 0 S → WordOracleComp (Fin external) (Option S)) :
     NativeOracleProgram external (executeRetainedCommand 0 update queryProgram)
-      (eRetainedCommandInput 0 encState) (encOption encState) := by
+      (eRetainedCommandInput 0 encState) (encSilentOption encState) := by
   let localProgram := retainedLocalArtifact external 0 encState update updateCompiler
   apply castProgram localProgram
   funext input
@@ -777,7 +777,7 @@ private noncomputable def storedLookupArtifact [Inhabited S] (external : ℕ)
     (sourceCompiler : NativeCompiler source encState eLoopState) :
     NativeOracleProgram external
       (fun input : StoredCoinInput S => pure (storedLookupResult source input))
-      (eStoredCoinInput encState) (encOption eBranches) :=
+      (eStoredCoinInput encState) (encSilentOption eBranches) :=
   NativeOracleProgram.preprocess
     (ClassifiedCompiler.inPhase .marshalling
       (storedCommandAtInputCompiler encState source sourceCompiler))
@@ -796,8 +796,8 @@ private noncomputable def commandFromStoredLookupArtifact [Inhabited S] (externa
       (eStoredLookupInput encState) (eCommand r) :=
   let lookupInput :=
     ((storedCommandAtInputCompiler encState source sourceCompiler).comp
-      (NativeCompiler.first (eStoredCoinInput encState) (encOption eBranches))).pair
-      (NativeCompiler.second (eStoredCoinInput encState) (encOption eBranches))
+      (NativeCompiler.first (eStoredCoinInput encState) (encSilentOption eBranches))).pair
+      (NativeCompiler.second (eStoredCoinInput encState) (encSilentOption eBranches))
   NativeOracleProgram.ofCompiler (r := external)
     (ClassifiedCompiler.inPhase .localStep
       ((ICfg.commandAtFromLookupCompiler r).comp lookupInput))
@@ -837,7 +837,7 @@ private noncomputable def storedActiveArtifact [Inhabited S] (r : ℕ)
     (sourceCompiler : NativeCompiler source encState eLoopState)
     {commandProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S)}
     (commandArtifact : NativeOracleProgram external commandProgram
-      (eRetainedCommandInput r encState) (encOption encState)) :=
+      (eRetainedCommandInput r encState) (encSilentOption encState)) :=
   let prepared := NativeOracleProgram.preprocess
     (ClassifiedCompiler.inPhase .marshalling (retainedCommandFromLookupCompiler r encState))
     commandArtifact
@@ -1013,9 +1013,9 @@ private noncomputable def bodyWithCommandArtifact [Inhabited S] (r : ℕ)
     (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     (queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S))
     (commandArtifact : NativeOracleProgram external (executeRetainedCommand r update queryProgram)
-      (eRetainedCommandInput r encState) (encOption encState)) :
+      (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (bodyProgramWithQueryBranch r source update queryProgram)
-      (encOption encState) (encOption encState) := by
+      (encSilentOption encState) (encSilentOption encState) := by
   let active := storedActiveArtifact r encState source sourceCompiler commandArtifact
   let halted := storedHaltedRoundArtifact external encState source sourceCompiler update
     updateCompiler
@@ -1042,9 +1042,9 @@ noncomputable def bodyWithQueryBranch [Inhabited S] (r : ℕ)
     (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     {queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S)}
     (queryArtifact : NativeOracleProgram external queryProgram
-      (eRetainedCommandInput r encState) (encOption encState)) :
+      (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (bodyProgramWithQueryBranch r source update queryProgram)
-      (encOption encState) (encOption encState) := by
+      (encSilentOption encState) (encSilentOption encState) := by
   cases r with
   | zero =>
       exact bodyWithCommandArtifact 0 encState source sourceCompiler update updateCompiler
@@ -1248,7 +1248,7 @@ theorem bodyInvariant_successor [Inhabited S] {r external : ℕ} {encState : S �
       (ProbOracleComp.runWith oracle
         (bodyProgramWithQueryBranch r source update queryProgram current) s).support) :
     BodyInvariant r source update querySuccessors initial (count + 1) next ∧
-      encOption encState next ≠ [] := by
+      encSilentOption encState next ≠ [] := by
   have hsucc := support_mem_bodySuccessors r source update queryProgram querySuccessors hquerySucc
     current next OracleState oracle s s' hnext
   cases hinitial : initial with
@@ -1278,7 +1278,7 @@ theorem bodyInvariant_last [Inhabited S] {r external : ℕ} {encState : S ↪ Li
     (oracle : Fin external × List Bool → StateT OracleState PMF (List Bool))
     (s : OracleState) :
     ProbOracleComp.runWith oracle
-        (encOption encState <$>
+        (encSilentOption encState <$>
           bodyProgramWithQueryBranch r source update queryProgram current) s =
       ProbOracleComp.runWith oracle (pure []) s := by
   cases hinitial : initial with
@@ -1431,7 +1431,7 @@ private theorem rounds_eq_bodyRounds (x : Option LoopState) : rounds x = bodyRou
 
 /-- Maximum encoded typed-state length over every finitely enumerated reachable prefix state. -/
 private noncomputable abbrev lengthBound (r : ℕ) (initial : BodyInput) : ℕ :=
-  listMax (fun state => (encOption eLoopState state).length) (reachablePrefix r initial)
+  listMax (fun state => (encSilentOption eLoopState state).length) (reachablePrefix r initial)
 
 /-- Phasewise maximum of the retained body over every finitely enumerated reachable prefix state. -/
 private noncomputable abbrev roundOnline (r : ℕ) : OnlineAccounting BodyInput :=
@@ -1458,7 +1458,7 @@ private noncomputable def loopArtifact (r : ℕ) :=
           (originalQueryProgram r) (openQuerySuccessors r) initial current
           (rounds_eq_bodyRounds initial ▸ hinvariant) OracleState oracle s)
     (fun _ _ hcount _ hinvariant =>
-      le_listMax (f := fun state => (encOption eLoopState state).length)
+      le_listMax (f := fun state => (encSilentOption eLoopState state).length)
         (ProbOracleComp.mem_reachableThrough hcount hinvariant.mem_reachable))
 
 private noncomputable def classifiedInitial (r : ℕ) :=

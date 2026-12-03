@@ -158,7 +158,7 @@ theorem bitsGetLast?ToList :
 size. -/
 @[fun_prop]
 theorem bitsGetLast? :
-    ComputableInDegree (List.getLast? (α := Bool)) encBits (encOption encBool) 1 0 :=
+    ComputableInDegree (List.getLast? (α := Bool)) encBits (encSilentOption encBool) 1 0 :=
   ⟨⟨_, _, ⟨8, fun _ => by simp; omega⟩, ⟨0, fun _ => by simp⟩,
     ComputableInTimeAndSpace.getLast?_bits⟩,
     ⟨2, fun l => by cases h : l.getLast? <;> simp [h]⟩⟩
@@ -166,9 +166,9 @@ theorem bitsGetLast? :
 /-- Convert an `Option Bool` to a 0-or-1-element bit list in linear time and linear output size. -/
 @[fun_prop]
 theorem optionBoolToList :
-    ComputableInDegree (Option.toList (α := Bool)) (encOption encBool) encBits 1 1 :=
+    ComputableInDegree (Option.toList (α := Bool)) (encSilentOption encBool) encBits 1 1 :=
   (Internal.DecoderWords.tail_degree.comp
-    (of_eq (f := encOption encBool) (encIn := encOption encBool) (encMid := encBits)
+    (of_eq (f := encSilentOption encBool) (encIn := encSilentOption encBool) (encMid := encBits)
       fun _ => rfl)).of_enc_eq fun o => by cases o <;> rfl
 
 /-- Concatenate two raw bit lists while preserving their time and output degrees independently. -/

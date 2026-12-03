@@ -47,7 +47,7 @@ private def consume (p : RowCursor × ℕ) : Option RowCursor :=
   else some ⟨p.1.width, p.1.column + 1, p.1.remaining - p.2⟩
 
 private theorem consume_inSpace :
-    ComputableInSpace consume (encProd encRowCursor encNat) (encOption encRowCursor)
+    ComputableInSpace consume (encProd encRowCursor encNat) (encSilentOption encRowCursor)
       (fun p => (encProd encRowCursor encNat p).length) := by
   have hc := fst encRowCursor encNat
   have hw := snd encRowCursor encNat
@@ -79,7 +79,7 @@ theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
     hw.comp_logSpace_context (f := fun q : RowCursor × α => (q.1.column, q.2))
     (by fun_prop) (.of_le fun q => by
       simp only [encRowCursor_apply, encRowCursorFields, length_encProd]; omega) hlog
-  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encOption encRowCursor) T :=
+  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encSilentOption encRowCursor) T :=
     budget_ite (budget_natLt (encRowCursor_column_budget hreg) (encRowCursor_width_budget hreg))
       (budget_comp_linear consume_inSpace (budget_prod hreg hweight)) (budget_const none)
   let before (a : α) (j : ℕ) := ∑ i ∈ range j, weight (i, a)

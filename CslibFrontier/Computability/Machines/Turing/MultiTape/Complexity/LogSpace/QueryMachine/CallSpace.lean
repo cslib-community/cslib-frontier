@@ -69,7 +69,7 @@ theorem withCalls_finish_inSpace
 theorem withCalls_query_inSpace
     (hqueryM : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hqueryN : ComputableInSpace N.query encT encNat fun t => (encT t).length)
-    (hrequest : ComputableInSpace request encS (encOption encT)
+    (hrequest : ComputableInSpace request encS (encSilentOption encT)
       fun s => (encS s).length) :
     ComputableInSpace (M.withCalls N request resume).query
       (encWithCalls encS encT) encNat
@@ -90,21 +90,21 @@ theorem withCalls_query_inSpace
 theorem withCalls_emit_inSpace
     (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
       fun p => (encStateRead encS p).length)
-    (hrequest : ComputableInSpace request encS (encOption encT)
+    (hrequest : ComputableInSpace request encS (encSilentOption encT)
       fun s => (encS s).length) :
     ComputableInSpace (M.withCalls N request resume).emit
       (encStateRead (encWithCalls encS encT)) encBits
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encProd encS (encOption encBool)
+  let encSB := encProd encS (encSilentOption encBool)
   have hid : ComputableInSpace (fun p : σ × Option Bool => p) encSB encSB
       (fun p => (encSB p).length) := of_inO ComputableInDegree.id'.inO_one
-  have hreq := budget_comp_linear hrequest (fst encS (encOption encBool))
+  have hreq := budget_comp_linear hrequest (fst encS (encSilentOption encBool))
   have hleft := budget_comp_linear
     (optionElimSnd hemit
       (budget_const (encIn := encProd encSB encT) (encB := encBits) []))
     (budget_prod hid hreq)
   refine (sumElimFst hleft
-    (budget_const (encIn := encProd (encProd encS encT) (encOption encBool))
+    (budget_const (encIn := encProd (encProd encS encT) (encSilentOption encBool))
       (encB := encBits) [])).of_enc_eq ?_
   rintro ⟨s | ⟨s, t⟩, b⟩
   · cases h : request s <;> simp [withCalls, h]
@@ -117,14 +117,14 @@ theorem withCalls_next_inSpace
     (hnextN : ComputableInSpace N.next (encStateRead encT) encT
       fun p => (encStateRead encT p).length)
     (hhaltedN : ComputableInSpace N.halted encT encBool fun t => (encT t).length)
-    (hrequest : ComputableInSpace request encS (encOption encT)
+    (hrequest : ComputableInSpace request encS (encSilentOption encT)
       fun s => (encS s).length)
     (hresume : ComputableInSpace (fun p : σ × τ => resume p.1 p.2)
       (encProd encS encT) encS fun p => (encProd encS encT p).length) :
     ComputableInSpace (M.withCalls N request resume).next
       (encStateRead (encWithCalls encS encT)) (encWithCalls encS encT)
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encProd encS (encOption encBool)
+  let encSB := encProd encS (encSilentOption encBool)
   let encST := encProd encS encT
   have hinl := of_inO (ComputableInO.inl encS encST)
   have hinr := of_inO (ComputableInO.inr encS encST)
@@ -133,16 +133,16 @@ theorem withCalls_next_inSpace
   have hnormal := budget_comp_linear hinl hnextM
   have henter := budget_comp_linear hinr
     (budget_prod (fst' (fst encSB encT)) (snd encSB encT))
-  have hreq := budget_comp_linear hrequest (fst encS (encOption encBool))
+  have hreq := budget_comp_linear hrequest (fst encS (encSilentOption encBool))
   have hleft := budget_comp_linear (optionElimSnd hnormal henter)
     (budget_prod hid hreq)
-  have hs := fst' (fst encST (encOption encBool))
-  have ht := snd' (fst encST (encOption encBool))
-  have hb := snd encST (encOption encBool)
+  have hs := fst' (fst encST (encSilentOption encBool))
+  have ht := snd' (fst encST (encSilentOption encBool))
+  have hb := snd encST (encSilentOption encBool)
   have hcallee := budget_comp_linear hnextN (budget_prod ht hb)
   have hrun := budget_comp_linear hinr (budget_prod hs hcallee)
   have hreturn := budget_comp_linear hinl
-    (budget_comp_linear hresume (fst encST (encOption encBool)))
+    (budget_comp_linear hresume (fst encST (encSilentOption encBool)))
   have hhalt := budget_comp_linear hhaltedN ht
   have hright := budget_ite hhalt hreturn hrun
   refine (sumElimFst hleft hright).of_enc_eq ?_

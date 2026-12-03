@@ -320,7 +320,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 
 public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (hp : ComputableInSpace p encIn encNat Bs)
-    (ha : ComputableInSpace a encIn (encOption encBool) Bs) :
+    (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
     ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs :=
   (budget_finite (encC := eSym) (fun q : Bool × Option Bool => if q.1 then none else q.2.map eBit)
     (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
@@ -363,7 +363,7 @@ private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
   exact budget_comp_linear (f := fun x => (o x, a x)) hk (budget_prod ho ha)
 
 private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
-    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encOption encBool) encBool)) Bs) :
+    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encSilentOption encBool) encBool)) Bs) :
     ComputableInSpace (fun x => nuNext (p x)) encIn eNU Bs := by
   have hs := hp.fst'
   have hans := hp.snd'.fst'
@@ -403,8 +403,9 @@ public theorem budgetedNUniversal_query_inSpace :
   budget_natPred (eCfg_inputPos_budget (eNU_cfg_budget nu_id))
 
 public theorem budgetedNUniversal_next_inSpace :
-    ComputableInSpace budgetedNUniversal.next (encProd eNU (encProd (encOption encBool) encBool))
-      eNU fun p => (encProd eNU (encProd (encOption encBool) encBool) p).length :=
+    ComputableInSpace budgetedNUniversal.next
+      (encProd eNU (encProd (encSilentOption encBool) encBool))
+      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length :=
   nuNext_budget (of_inO (ComputableInO.of_eq fun _ => rfl))
 
 public theorem budgetedNUniversal_halted_inSpace :

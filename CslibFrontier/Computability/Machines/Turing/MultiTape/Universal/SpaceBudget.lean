@@ -571,7 +571,7 @@ public lemma length_eCfg_init_le : (eCfg (init d)).length ≤ 11 * descLen d + 6
   have ht := List.length_replicate (n := d.tapes) ▸
     length_encList_le eTape (List.replicate d.tapes ⟨0, [], []⟩) (b := 4)
       fun t ht => List.eq_of_mem_replicate ht ▸ le_rfl
-  simp only [init, eCfg_apply, length_encProd, eSym, encOption_some, List.length_cons,
+  simp only [init, eCfg_apply, length_encProd, eSym, encSilentOption_some, List.length_cons,
     encUnary_apply, List.length_replicate]
   have : (encNat 1).length = 1 := rfl
   omega

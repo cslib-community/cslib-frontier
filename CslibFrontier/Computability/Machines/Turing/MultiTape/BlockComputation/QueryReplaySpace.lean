@@ -90,8 +90,8 @@ theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) :
 
 /-- Native silent emission component; accumulated output is never copied into storage. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).emit (encProd encConfig (encOption encBool)) encBits
-      (fun p => (encProd encConfig (encOption encBool) p).length) :=
+    ComputableInSpace (machine M).emit (encProd encConfig (encSilentOption encBool)) encBits
+      (fun p => (encProd encConfig (encSilentOption encBool) p).length) :=
   budget_const []
 
 /-- Native silent final-output component. The caller reads the returned state separately. -/
@@ -247,11 +247,11 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
 /-- Native step component. Transition lookup ranges only over fixed finite control, input
 symbols and the fixed tuple of work symbols; the windows themselves remain explicit lists. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).next (encProd encConfig (encOption encBool)) encConfig
-      (fun p => (encProd encConfig (encOption encBool) p).length) := by
+    ComputableInSpace (machine M).next (encProd encConfig (encSilentOption encBool)) encConfig
+      (fun p => (encProd encConfig (encSilentOption encBool) p).length) := by
   classical
-  have hs := fst (encConfig (k := k) (Q := Q)) (encOption encBool)
-  have hsymbol := snd (encConfig (k := k) (Q := Q)) (encOption encBool)
+  have hs := fst (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
+  have hsymbol := snd (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
   have hp := budget_comp_linear inputPos_inSpace hs
   have hcontrol := budget_comp_linear control_inSpace hs
   have hsymbols' := budget_finite (encC := encFinite (Fin k → Option Bool)) id

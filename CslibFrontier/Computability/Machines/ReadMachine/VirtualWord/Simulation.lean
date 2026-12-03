@@ -218,18 +218,18 @@ theorem width_inSpace (enc : σ ↪ List Bool) :
 theorem symbol_inSpace (enc : σ ↪ List Bool)
     (hq : ComputableInSpace M.query enc encNat (fun s => (enc s).length)) :
     ComputableInSpace (fun p : State σ × Option Bool => symbol M p.1 p.2)
-      (encStateRead (encState enc)) (encOption encBool)
+      (encStateRead (encState enc)) (encSilentOption encBool)
       (fun p => (encStateRead (encState enc) p).length) := by
-  have hp := fst (encState enc) (encOption encBool)
+  have hp := fst (encState enc) (encSilentOption encBool)
   have hd := budget_comp_linear (data_inSpace enc) hp
   have hquery := budget_comp_linear hq (encState_outer_budget enc hp)
   have hwidth := budget_comp_linear (width_inSpace enc) hp
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd (encState enc) (encOption encBool))
+    (snd (encState enc) (encSilentOption encBool))
   have ha := budget_comp_linear answer_inSpace
     (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) hquery) hb)
   simpa only [symbol, decide_eq_true_eq] using budget_ite (budget_natLt hquery hwidth)
-    (budget_finite (encC := encOption encBool) some ha) (budget_const none)
+    (budget_finite (encC := encSilentOption encBool) some ha) (budget_const none)
 
 /-- Native certificates for every simulator component; all outer continuations are arbitrary.
 Only ordinary native outer component certificates are premises, never substitution certificates. -/
@@ -258,10 +258,10 @@ theorem components_inSpace (enc : σ ↪ List Bool)
   have hcursor := Runtime.encScan_cursor_budget (Runtime.encState_toScan_budget hs)
   have hquery := budget_ite hr (budget_natAdd hcursor (budget_comp_linear hq ho))
     (budget_comp_linear Runtime.query_inSpace hs)
-  have hp := fst (encState enc) (encOption encBool)
+  have hp := fst (encState enc) (encSilentOption encBool)
   have hrt := encState_runtime_budget enc hp
   have hout := encState_outer_budget enc hp
-  have hb := snd (encState enc) (encOption encBool)
+  have hb := snd (encState enc) (encSilentOption encBool)
   have harg := budget_prod hout (symbol_inSpace M enc hq)
   have hready := budget_comp_linear Runtime.halted_inSpace hrt
   have hnext := budget_ite hready

@@ -86,11 +86,11 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- A transition preserves its sum tag and charges the complete actual active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) := by
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have hleft := budget_comp_linear
     (of_inO (ComputableInO.inl encBits (Gate.encState (k := k) (Q := Q))))
-    (fst encBits (encOption encBool))
+    (fst encBits (encSilentOption encBool))
   have hright := budget_comp_linear
     (of_inO (ComputableInO.inr encBits (Gate.encState (k := k) (Q := Q))))
     (Gate.machine_next_inSpace M e)
@@ -98,8 +98,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- No branch emits intermediate output. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Rejection is immediately halted; accepted calls use the replay counter. -/

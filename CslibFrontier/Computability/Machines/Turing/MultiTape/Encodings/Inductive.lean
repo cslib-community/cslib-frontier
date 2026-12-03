@@ -476,14 +476,14 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
       if i == 0 && n > 1 && (field == 0 || encss[i]!.size == 1) then
         elabCommand (← `(@[scoped fun_prop] public theorem
           $(app projection.getId "_deg"):ident :
-          ComputableInDegree $projection $eT (encOption $out) 1 1 :=
+          ComputableInDegree $projection $eT (encSilentOption $out) 1 1 :=
           ((ComputableInO.getLeft?_deg $(payloads[0]!) $(rests[1]!)).comp
             $(app name "_toSum_deg")).of_enc_eq (fun v => by
               cases v <;> rfl)))
       else
         elabCommand (← `(@[scoped fun_prop] public theorem
           $(app projection.getId "_deg"):ident :
-          ComputableInDegree $projection $eT (encOption $out) 1 1 := by
+          ComputableInDegree $projection $eT (encSilentOption $out) 1 1 := by
           have hn : ComputableInDegree (fun _ : $T => ([] : List Bool)) $eT encBits 1 1 :=
             (ComputableInDegree.const (encMid := encBits) []).mono
           exact ((($(app matcher.getId "_deg")).ite
@@ -493,7 +493,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
                   simp [$projection:ident, $matcher:ident, $applyName:ident, $toSum:ident,
                     encBits, undelimit_delimit_append, dropDelimited_delimit_append]
                 all_goals rfl)))
-      linearViews projection eT (← `(encOption $out)) projection.getId
+      linearViews projection eT (← `(encSilentOption $out)) projection.getId
   -- case analysis on the payloads
   let elim := app name "_elim"
   let fN (i : Nat) := mkIdent (Name.mkSimple s!"f{i}")

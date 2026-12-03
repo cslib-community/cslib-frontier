@@ -140,12 +140,12 @@ private theorem elim_decodeView {γ : Type} {encC : γ ↪ List Bool} {code : γ
     simp only [Function.comp_apply, length_encProd]
     cases hv : decodeView (k := k) (State := State) (code x) with
     | none =>
-      simp only [Option.elim_none, encOption_none, List.length_nil]
+      simp only [Option.elim_none, encSilentOption_none, List.length_nil]
       exact (by nlinarith : _ ≤ 6 * (((encC x).length + 1) ^ 2 + 1)).trans
         (Nat.mul_le_mul_right _ (by nlinarith))
     | some a =>
       rw [hv] at hcx
-      simp only [Option.elim_some, encOption_some, List.length_cons] at hcx ⊢
+      simp only [Option.elim_some, encSilentOption_some, List.length_cons] at hcx ⊢
       have hX : 2 * (encC x).length + 1 + (encFiniteCfg a).length + 1 ≤
           (c + 2) * ((encC x).length + 1) := by nlinarith
       nlinarith [sq_le hX, lin_le hX]

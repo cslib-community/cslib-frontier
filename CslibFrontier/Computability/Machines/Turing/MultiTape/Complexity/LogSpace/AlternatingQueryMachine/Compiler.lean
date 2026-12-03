@@ -178,8 +178,8 @@ theorem exists_decidesInSpace (M : AlternatingQueryMachine σ)
       (encGuessState encS ((M.guess.withInit (start' a)).run (enc a) choices)).length ≤
         c' * S a := ⟨2 * c + 6, fun a choices => by
     obtain ⟨choices', p', h⟩ := M.guess_replay (enc a) choices (start a) none
-    have hp : (encOption encBool p').length ≤ 4 := by
-      cases p' <;> simp [encOption_none, encOption_some, encBool_apply]
+    have hp : (encSilentOption encBool p').length ≤ 4 := by
+      cases p' <;> simp [encSilentOption_none, encSilentOption_some, encBool_apply]
     rw [run_withInit, h]
     simp only [encGuessState, length_encProd]
     nlinarith [hc a choices', hS a]⟩

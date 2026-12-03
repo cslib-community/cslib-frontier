@@ -77,7 +77,7 @@ deriving Inhabited
 
 /-- Encoding of the full first-order interpreter configuration. -/
 enc_structure eICfg : ICfg where
-  control : (encOption (encOption encUnary)), inputPos : encNat,
+  control : (encSilentOption (encSilentOption encUnary)), inputPos : encNat,
   workTapes : (encList eTape), output : (encList encUnary), channels : (encList eChannel)
 
 /-- Blank zipper used by every work tape initially. -/

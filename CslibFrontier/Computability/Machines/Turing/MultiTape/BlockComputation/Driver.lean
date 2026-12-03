@@ -67,9 +67,9 @@ theorem machine_query_inSpace (k : ℕ) (P : OuterSearch.Parameters) : Computabl
 
 /-- Native scanning, handoff and search transitions. -/
 theorem machine_next_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).next (encProd (encState E) (encOption encBool)) (encState E)
-      (fun a => (encProd (encState E) (encOption encBool) a).length) := by
-  have hs := fst QueryMachine.InputLength.encState (encOption encBool)
+    (machine E k P).next (encProd (encState E) (encSilentOption encBool)) (encState E)
+      (fun a => (encProd (encState E) (encSilentOption encBool) a).length) := by
+  have hs := fst QueryMachine.InputLength.encState (encSilentOption encBool)
   have hinl := of_inO (ComputableInO.inl QueryMachine.InputLength.encState
     (OuterSearch.encState E))
   have hinr := of_inO (ComputableInO.inr QueryMachine.InputLength.encState
@@ -83,8 +83,8 @@ theorem machine_next_inSpace (k : ℕ) (P : OuterSearch.Parameters) : Computable
 
 /-- All intermediate phases are silent. -/
 theorem machine_emit_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).emit (encProd (encState E) (encOption encBool)) encBits
-      (fun a => (encProd (encState E) (encOption encBool) a).length) := budget_const []
+    (machine E k P).emit (encProd (encState E) (encSilentOption encBool)) encBits
+      (fun a => (encProd (encState E) (encSilentOption encBool) a).length) := budget_const []
 
 /-- The driver stops precisely when its outer search stops. -/
 theorem machine_halted_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace

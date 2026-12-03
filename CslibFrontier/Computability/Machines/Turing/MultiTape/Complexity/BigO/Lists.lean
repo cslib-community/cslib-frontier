@@ -96,27 +96,27 @@ theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
     (ht : ComputableInO t (encProd encP enc) encBool Tt St)
     (hpar : ComputableInO par encIn encP Tp Sp)
     (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
-    ComputableInO (fun x => (list x).find? fun a => t (par x, a)) encIn (encOption enc)
+    ComputableInO (fun x => (list x).find? fun a => t (par x, a)) encIn (encSilentOption enc)
       (fun x => (encIn x).length + Tp x + Tl x + ((list x).length + 1) *
         ((encP (par x)).length + (encList enc (list x)).length +
           listMax (fun a => Tt (par x, a)) (list x)))
       fun x => (encIn x).length + Sp x + Sl x + (encP (par x)).length +
         (encList enc (list x)).length + listMax (fun a => St (par x, a)) (list x) := by
-  have hq := fst (encProd encP (encOption enc)) enc
-  have hel := snd (encProd encP (encOption enc)) enc
+  have hq := fst (encProd encP (encSilentOption enc)) enc
+  have hel := snd (encProd encP (encSilentOption enc)) enc
   have hisSome := (ComputableInDegree.isSome enc).inO_one.comp_linear hq.snd'
   have h := hisSome.ite hq.snd' ((ht.comp (hq.fst'.prod hel)).ite
     ((ComputableInDegree.optionSome (enc₁ := enc)).inO_one.comp_linear hel) (const none))
   have hstep : ComputableInO (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
-      (encProd (encProd encP (encOption enc)) enc) (encOption enc)
-      (fun q => (encProd (encProd encP (encOption enc)) enc q).length + Tt (q.1.1, q.2))
-      fun q => (encProd (encProd encP (encOption enc)) enc q).length + St (q.1.1, q.2) := by
+      (encProd (encProd encP (encSilentOption enc)) enc) (encSilentOption enc)
+      (fun q => (encProd (encProd encP (encSilentOption enc)) enc q).length + Tt (q.1.1, q.2))
+      fun q => (encProd (encProd encP (encSilentOption enc)) enc q).length + St (q.1.1, q.2) := by
     refine (h.mono 4 (fun q => ?_) fun q => ?_).of_enc_eq fun ⟨⟨p, acc⟩, a⟩ => ?_
     · split_ifs <;> omega
     · split_ifs <;> omega
     · cases acc <;> simp [findStep]
   have hst (x : γ) (i : ℕ) :
-      (encOption enc (((list x).take i).foldl (findStep t (par x)) none)).length ≤
+      (encSilentOption enc (((list x).take i).foldl (findStep t (par x)) none)).length ≤
         (encList enc (list x)).length + 1 := by
     rw [foldl_findStep, Option.none_or]
     exact (length_encOption_find?_le enc _ _).trans

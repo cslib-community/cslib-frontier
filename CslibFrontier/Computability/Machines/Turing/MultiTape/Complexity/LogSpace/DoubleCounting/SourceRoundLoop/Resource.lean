@@ -267,7 +267,7 @@ theorem withSourceRound_exists_routines {α : Type} (enc : α ↪ List Bool) (S 
     (hcalleeStart : ComputableInSpace
       (fun q : SourceRound.State => calleeStart q.context (SourceRound.request q))
       SourceRound.encState encCallee (fun q => (SourceRound.encState q).length))
-    (hcalleeReply : ComputableInSpace calleeReply encCallee (encOption encBool)
+    (hcalleeReply : ComputableInSpace calleeReply encCallee (encSilentOption encBool)
       (fun t => (encCallee t).length))
     (hcalleeQuery : ComputableInSpace callee.query encCallee encNat (fun t => (encCallee t).length))
     (hcalleeHalt : ComputableInSpace callee.halted encCallee encBool
@@ -276,7 +276,7 @@ theorem withSourceRound_exists_routines {α : Type} (enc : α ↪ List Bool) (S 
       encCallee (fun p => (encProd encCallee encReadChoice p).length))
     (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encOption encBool)
+    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
     (hmemberQuery : ComputableInSpace member.query encMember encNat (fun s => (encMember s).length))
     (hmemberHalt : ComputableInSpace member.halted encMember encBool

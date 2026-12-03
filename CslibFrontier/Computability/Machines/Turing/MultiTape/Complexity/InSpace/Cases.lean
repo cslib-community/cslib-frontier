@@ -48,24 +48,24 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε}
       fun p => (encProd encP encA p).length) :
     ComputableInSpace
       (fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a)))
-      (encProd encP (encOption encA)) encE
-      (fun p => (encProd encP (encOption encA) p).length) := by
+      (encProd encP (encSilentOption encA)) encE
+      (fun p => (encProd encP (encSilentOption encA) p).length) := by
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hg⟩ := hg.exists_inO
   refine (of_inO (ComputableInO.optionElimSnd hf hg)).weaken ⟨2, ?_⟩
   rintro ⟨p, _ | a⟩ <;>
-    simp only [length_encProd, encOption_none, encOption_some, List.length_nil,
+    simp only [length_encProd, encSilentOption_none, encSilentOption_some, List.length_nil,
       List.length_cons, Option.elim_none, Option.elim_some] <;> omega
 
 /-- Linear-space case analysis on an option without an auxiliary parameter. -/
 theorem optionElim (fallback : ε) {g : α → ε}
     (hg : ComputableInSpace g encA encE fun a => (encA a).length) :
-    ComputableInSpace (fun s : Option α => s.elim fallback g) (encOption encA) encE
-      (fun s => (encOption encA s).length) := by
+    ComputableInSpace (fun s : Option α => s.elim fallback g) (encSilentOption encA) encE
+      (fun s => (encSilentOption encA s).length) := by
   have hcase := optionElimSnd (budget_const (encIn := encUnit) (encB := encE) fallback)
     (budget_comp_linear hg (snd encUnit encA))
-  have hid : ComputableInSpace (fun s : Option α => s) (encOption encA) (encOption encA)
-      (fun s => (encOption encA s).length) :=
+  have hid : ComputableInSpace (fun s : Option α => s) (encSilentOption encA) (encSilentOption encA)
+      (fun s => (encSilentOption encA s).length) :=
     of_inO ComputableInDegree.id'.inO_one
   exact (budget_comp_linear hcase
     (budget_prod (budget_const ()) hid)).of_enc_eq fun s => by

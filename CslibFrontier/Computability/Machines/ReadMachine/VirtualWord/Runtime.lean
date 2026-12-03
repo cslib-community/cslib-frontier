@@ -93,7 +93,7 @@ enc_structure encState : State where
   toScan : encScan,
   payload : encBool,
   ready : encBool,
-  bit : (encOption encBool)
+  bit : (encSilentOption encBool)
 
 /-- Initialize by scanning the framed small header, then fetch one original-input bit.
 A missing frame marker ends initialization; a missing payload is decoded as false. -/
@@ -203,32 +203,32 @@ theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
 
 /-- Header loading and the single original-input read use space linear in compact state. -/
 theorem next_inSpace : ComputableInSpace machine.next
-    (encProd encState (encOption encBool)) encState
-    (fun p => (encProd encState (encOption encBool) p).length) := by
-  have hs := fst encState (encOption encBool)
+    (encProd encState (encSilentOption encBool)) encState
+    (fun p => (encProd encState (encSilentOption encBool) p).length) := by
+  have hs := fst encState (encSilentOption encBool)
   have hscan := encState_toScan_budget hs
   have hh := encScan_header_budget hscan
   have hc := encScan_cursor_budget hscan
   have hp := encState_payload_budget hs
   have hr := encState_ready_budget hs
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encOption encBool))
-  have hsome := budget_finite (encC := encOption encBool) some hb
+    (snd encState (encSilentOption encBool))
+  have hsome := budget_finite (encC := encSilentOption encBool) some hb
   have hsingleton := hb.of_enc_eq (encC := encBits)
     (g := fun p : State × Option Bool => [p.2.getD false]) (fun _ => rfl)
   have hcons : ComputableInSpace
       (fun p : State × Option Bool => p.2.getD false :: p.1.header)
-      (encProd encState (encOption encBool)) encBits
-      (fun p => (encProd encState (encOption encBool) p).length) :=
+      (encProd encState (encSilentOption encBool)) encBits
+      (fun p => (encProd encState (encSilentOption encBool) p).length) :=
     (hsingleton.append hh (fun _ => rfl)).weaken (.add (.refl _) (.refl _))
   have hn := budget_natSucc hc
   have hstep := encScan_mk_budget hh hn
-  have hf := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
-    (encProd encState (encOption encBool) p).length) (encB := encBool) false
-  have ht := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
-    (encProd encState (encOption encBool) p).length) (encB := encBool) true
-  have hnone := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
-    (encProd encState (encOption encBool) p).length) (encB := encOption encBool) none
+  have hf := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
+    (encProd encState (encSilentOption encBool) p).length) (encB := encBool) false
+  have ht := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
+    (encProd encState (encSilentOption encBool) p).length) (encB := encBool) true
+  have hnone := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
+    (encProd encState (encSilentOption encBool) p).length) (encB := encSilentOption encBool) none
   exact budget_ite hr (encState_mk_budget hscan hp ht hsome)
     (budget_ite hp (encState_mk_budget (encScan_mk_budget hcons hn) hf hf hnone)
       (budget_ite hb (encState_mk_budget hstep ht hf hnone)
@@ -236,8 +236,8 @@ theorem next_inSpace : ComputableInSpace machine.next
 
 /-- No output is accumulated while scanning. -/
 theorem emit_inSpace : ComputableInSpace machine.emit
-    (encProd encState (encOption encBool)) encBits
-    (fun p => (encProd encState (encOption encBool) p).length) := budget_const []
+    (encProd encState (encSilentOption encBool)) encBits
+    (fun p => (encProd encState (encSilentOption encBool) p).length) := budget_const []
 
 /-- The final answer uses the existing native selector certificate. -/
 theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
@@ -298,7 +298,7 @@ theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).lengt
 /-- Finite flags contribute at most eleven bits beyond the header and binary cursor. -/
 theorem length_encState_le (s : State) :
     (encState s).length ≤ 4 * s.header.length + 2 * (encNat s.cursor).length + 11 := by
-  have hb : (encOption encBool s.bit).length ≤ 2 := by cases s.bit <;> simp
+  have hb : (encSilentOption encBool s.bit).length ≤ 2 := by cases s.bit <;> simp
   simp only [encState_apply, encStateFields, encScan_apply, encScanFields, length_encProd,
     encBits_apply, encBool_apply, List.length_singleton]
   omega

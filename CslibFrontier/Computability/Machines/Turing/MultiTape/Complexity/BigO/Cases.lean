@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.EncLen
 # Case analysis on a component, within given bounds
 
 Case analysis on the second component of a pair, when that component is a tagged sum
-(`Turing.MultiTapeTM.encSum`) or an option (`Turing.MultiTapeTM.encOption`). Each branch need
+(`Turing.MultiTapeTM.encSum`) or an option (`Turing.MultiTapeTM.encSilentOption`). Each branch need
 only be computable on its own case, and only the branch taken is charged, plus the length of the
 encoded input. No default values of the component types are needed: the branches run on the
 inputs of their case only.
@@ -168,12 +168,12 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
     (hf : ComputableInO f encP encE Tf Sf)
     (hg : ComputableInO g (encProd encP encA) encE Tg Sg) :
     ComputableInO (fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a)))
-      (encProd encP (encOption encA)) encE
-      (fun p => (encProd encP (encOption encA) p).length +
+      (encProd encP (encSilentOption encA)) encE
+      (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Tf p.1) (fun a => Tg (p.1, a)))
-      (fun p => (encProd encP (encOption encA) p).length +
+      (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Sf p.1) (fun a => Sg (p.1, a))) := by
-  set enc := encProd encP (encOption encA)
+  set enc := encProd encP (encSilentOption encA)
   set F := fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a))
   -- the test
   have htest : ComputableInO (fun p : π × Option α => p.2.isSome) enc encBool

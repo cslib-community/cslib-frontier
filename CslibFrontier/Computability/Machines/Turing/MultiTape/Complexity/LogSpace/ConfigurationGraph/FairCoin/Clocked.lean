@@ -152,7 +152,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 theorem clockedCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     (hB : ComputableInSpace B enc encNat S) (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S) (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => clockedCoinCountWithSymbol machine
       (B a) (n a) (u a) (v a) (symbol a)) enc encNat S := by
   have hN := vertexBound_budget (k := k) hB

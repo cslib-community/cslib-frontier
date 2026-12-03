@@ -62,11 +62,11 @@ theorem length_encList_unary_le {l : List ℕ} {n b : ℕ}
 bits. -/
 theorem length_encOption_le {α : Type} (enc : α ↪ List Bool) {o : Option α} {b : ℕ}
     (ho : ∀ a, o = some a → (enc a).length ≤ b) :
-    (encOption enc o).length ≤ b + 1 := by
+    (encSilentOption enc o).length ≤ b + 1 := by
   cases o with
-  | none => simp only [encOption_none, List.length_nil, Nat.zero_le]
+  | none => simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
   | some a =>
-    simp only [encOption_some, List.length_cons]
+    simp only [encSilentOption_some, List.length_cons]
     exact Nat.add_le_add_right (ho a rfl) 1
 
 namespace ComputableInPolyTime

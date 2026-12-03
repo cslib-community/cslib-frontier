@@ -132,10 +132,11 @@ theorem prepareWords_inSpace (e : Q ≃ Fin s) :
       (budget_prod hprevious (Assignments.encWords_providers_budget hwords))))
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have hget : ComputableInSpace (fun o : Option (RawResult k Q) => o.getD empty)
-      (encOption encRawResult) encRawResult (fun o => (encOption encRawResult o).length) :=
+      (encSilentOption encRawResult) encRawResult
+      (fun o => (encSilentOption encRawResult o).length) :=
     of_inO (ComputableInDegree.getD (enc₁ := encRawResult) empty).inO_one
   have hisSome : ComputableInSpace (fun o : Option (RawResult k Q) => o.isSome)
-      (encOption encRawResult) encBool (fun o => (encOption encRawResult o).length) :=
+      (encSilentOption encRawResult) encBool (fun o => (encSilentOption encRawResult o).length) :=
     of_inO (ComputableInDegree.isSome encRawResult).inO_one
   have horigin := budget_comp_linear (ScheduleRead.origin_inSpace k 0) haddress
   have hload := budget_comp_linear (Load.load_inSpace (k := k) (Q := Q))

@@ -60,7 +60,7 @@ abbrev Args (k : ℕ) (Q : Type) := ℕ × PortMap k × RawResult k Q × Provide
 
 /-- The fixed provider ports are encoded individually, independently of runtime windows. -/
 @[expose] noncomputable def encPortMap : PortMap k ↪ List Bool :=
-  encPi (encPi (encOption (encFinite (Fin 3))))
+  encPi (encPi (encSilentOption (encFinite (Fin 3))))
 
 variable [Finite Q]
 
@@ -113,9 +113,9 @@ private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
   have hprevious := hrest.snd'.fst'
   have hproviders := hrest.snd'.snd'
   have hport := budget_comp_linear
-    (of_inO (ComputableInO.pi_apply (encOption (encFinite (Fin 3))) d))
+    (of_inO (ComputableInO.pi_apply (encSilentOption (encFinite (Fin 3))) d))
     (budget_comp_linear (of_inO (ComputableInO.pi_apply
-      (encPi (encOption (encFinite (Fin 3)))) h)) hports)
+      (encPi (encSilentOption (encFinite (Fin 3)))) h)) hports)
   have hpreviousCells := budget_comp_linear (of_inO (ComputableInO.pi_apply (encList encNat) h))
     hprevious.snd'.snd'.snd'
   have hblank := budget_comp_linear zeroMap_inSpace

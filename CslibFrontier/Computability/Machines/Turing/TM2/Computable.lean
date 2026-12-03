@@ -88,10 +88,11 @@ section Finite
 variable [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite (Γ k)]
 
 private theorem round_polyTime :
-    ComputableInPolyTime (round M) (encOption encCfg) (encOption encCfg) := by
+    ComputableInPolyTime (round M) (encSilentOption encCfg) (encSilentOption encCfg) := by
   refine optionElimWithInput (body := fun _ c => if c.l.isSome then some (stepTotal M c) else none)
     id' (const none) ?_
-  have hc := snd (encOption (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))) (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))
+  have hc := snd (encSilentOption (encCfg (Γ := Γ) (Λ := Λ) (σ := σ)))
+    (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))
   exact ite' (encC := encBool) ((of_finite Option.isSome).comp (cfg_label.comp hc))
     ((optionSome encCfg).comp ((stepTotal_polyTime M).comp hc)) (const none)
 
@@ -127,16 +128,16 @@ theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite 
     · rfl
     · exact absurd (hba ▸ (mem_eval.1 (hb a)).2) (by simp [step])
   let fin : Option (Cfg Γ Λ σ) → List Bool := fun o => (o.map read).getD []
-  have hfin : ComputableInPolyTime fin (encOption encCfg) encBits :=
+  have hfin : ComputableInPolyTime fin (encSilentOption encCfg) encBits :=
     optionGetDWithInput (optionMapWithInput (f := fun _ c => read c) id'
       (hread.comp (snd _ _))) (const [])
   obtain ⟨c, d, hc⟩ := exists_computableInTimeAndSpace_iterateWhile
     (init := fun a => some (start a)) (step := round M) (fin := fin)
     ((optionSome encCfg).comp hstart) round_polyTime hfin (r := T)
     (l := fun a => (Finset.range (T a + 1)).sup fun n =>
-      (encOption encCfg ((round M)^[n] (some (start a)))).length)
+      (encSilentOption encCfg ((round M)^[n] (some (start a)))).length)
     (fun a n hn => Finset.le_sup (f := fun n =>
-      (encOption encCfg ((round M)^[n] (some (start a)))).length)
+      (encSilentOption encCfg ((round M)^[n] (some (start a)))).length)
       (Finset.mem_range.2 (Nat.lt_succ_of_le hn)))
     (fun a n hn => by rw [hiter a (n + 1) hn]; simp)
     (fun a => by

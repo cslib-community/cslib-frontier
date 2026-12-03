@@ -92,13 +92,13 @@ def cellsTransducer : Transducer Bool (Option (Option Bool) × Bool) where
 
 /-- The transducer emits the bits of a framed cell and continues after its frame. -/
 theorem cellsTransducer_run_delimit (cell : Option Bool) (rest : List Bool) :
-    cellsTransducer.run (none, false) (delimit (encOption encBool cell) ++ rest) =
+    cellsTransducer.run (none, false) (delimit (encSilentOption encBool cell) ++ rest) =
       cellBits cell ++ cellsTransducer.run (none, false) rest := by
   rcases cell with _ | _ | _ <;> rfl
 
 /-- On an encoded list of cells, the transducer emits the bits of every cell. -/
 theorem cellsTransducer_run_encList (cells : List (Option Bool)) :
-    cellsTransducer.run cellsTransducer.q₀ (encList (encOption encBool) cells) =
+    cellsTransducer.run cellsTransducer.q₀ (encList (encSilentOption encBool) cells) =
       cells.flatMap cellBits := by
   change cellsTransducer.run (none, false) _ = _
   induction cells with
@@ -142,7 +142,8 @@ theorem _root_.Cslib.Turing.StackTape.foldr_cons_toList {Symbol : Type*}
 /-- A word encoding a list of cells decodes to the tape of the cells, without the blank cells
 at its end. -/
 theorem decodeStackTape_encList (cells : List (Option Bool)) :
-    decodeStackTape (encList (encOption encBool) cells) = cells.foldr StackTape.cons .nil := by
+    decodeStackTape (encList (encSilentOption encBool) cells) =
+      cells.foldr StackTape.cons .nil := by
   rw [decodeStackTape, cellsTransducer_run_encList, foldl_stackStep]
 
 /-- Decoding inverts the encoding of stack tapes. -/
@@ -152,23 +153,24 @@ theorem decodeStackTape_encStackTape (tape : StackTape Bool) :
 
 /-- A step of `Turing.MultiTapeTM.stackStep` lengthens the encoded state by at most four bits. -/
 theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool) :
-    (encProd (encOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
-      (encProd (encOption encBool) (encStackTape encBool) state).length + 4 := by
+    (encProd (encSilentOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
+      (encProd (encSilentOption encBool) (encStackTape encBool) state).length + 4 := by
   rcases state with ⟨_ | symbol, tape⟩
-  · simp [stackStep, encOption_some, encBool_apply]
+  · simp [stackStep, encSilentOption_some, encBool_apply]
   · simp only [stackStep, length_encProd, encStackTape_apply, StackTape.cons_toList]
     split_ifs <;> cases bit <;>
-      simp [encOption_some, encBool_apply, encList_cons] <;> omega
+      simp [encSilentOption_some, encBool_apply, encList_cons] <;> omega
 
 /-! ### Two-sided tapes and configurations -/
 
-/-- Decode a cell encoded by `encOption encBool`. -/
+/-- Decode a cell encoded by `encSilentOption encBool`. -/
 def decodeCell (word : List Bool) : Option Bool :=
   if word.isEmpty then none else some (word.tail.headD false)
 
 /-- Decoding inverts the encoding of cells. -/
 @[simp]
-theorem decodeCell_encOption (cell : Option Bool) : decodeCell (encOption encBool cell) = cell := by
+theorem decodeCell_encOption (cell : Option Bool) :
+    decodeCell (encSilentOption encBool cell) = cell := by
   rcases cell with _ | _ | _ <;> rfl
 
 /-- **Decode a two-sided tape** from any word, inverting `encBiTape encBool`. -/
@@ -284,17 +286,17 @@ private theorem stackStep_eq (state : Option Bool × StackTape Bool) (bit : Bool
 private theorem stackStep :
     ComputableInPolyTime (fun p : (Option Bool × StackTape Bool) × Bool =>
       Turing.MultiTapeTM.stackStep p.1 p.2)
-    (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
-    (encProd (encOption encBool) (encStackTape encBool)) := by
+    (encProd (encProd (encSilentOption encBool) (encStackTape encBool)) encBool)
+    (encProd (encSilentOption encBool) (encStackTape encBool)) := by
   simp only [stackStep_eq]
-  have htape := (snd (encOption encBool) (encStackTape encBool)).comp
-    (fst (encProd (encOption encBool) (encStackTape encBool)) encBool)
+  have htape := (snd (encSilentOption encBool) (encStackTape encBool)).comp
+    (fst (encProd (encSilentOption encBool) (encStackTape encBool)) encBool)
   refine finite_cases (tag := fun p : (Option Bool × StackTape Bool) × Bool => (p.1.1, p.2))
     (branch := fun tag p => (match tag.1, tag.2 with
       | none, symbol => fun tape => (some symbol, tape)
       | some symbol, occupied => fun tape =>
         (none, StackTape.cons (if occupied then some symbol else none) tape)) p.1.2)
-    (tagEncoding := encProd (encOption encBool) encBool)
+    (tagEncoding := encProd (encSilentOption encBool) encBool)
     (((fst _ _).comp (fst _ _)).prod (snd _ _)) fun tag => ?_
   rcases tag with ⟨_ | symbol, bit⟩
   · exact (const _).prod htape
@@ -306,11 +308,11 @@ theorem decodeStackTape :
   have hfold := foldl_of_bounded_growth (encA := encBool) (encL := encBits)
     (bitsReverse.comp cellsTransducer_run) (const (none, StackTape.nil)) stackStep
     (growth := 4) length_stackStep_le
-  exact (snd (encOption encBool) (encStackTape encBool)).comp hfold
+  exact (snd (encSilentOption encBool) (encStackTape encBool)).comp hfold
 
 /-- Decoding a cell is polynomial-time. -/
 private theorem decodeCell :
-    ComputableInPolyTime MultiTapeTM.decodeCell encBits (encOption encBool) := by
+    ComputableInPolyTime MultiTapeTM.decodeCell encBits (encSilentOption encBool) := by
   unfold Turing.MultiTapeTM.decodeCell
   exact ite' (listIsEmpty (encA := encBool)) (const none)
     ((optionSome encBool).comp ((headD false).comp (tail (encA := encBool))))

@@ -120,9 +120,9 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
 
 /-- Retained constructor for the standard `some` tag. -/
 @[expose] def optionSome {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler some enc (encOption enc) :=
+    NativeCompiler some enc (encSilentOption enc) :=
   ofTransducer (prefixBitT true) Universal.eBit fun input => by
-    simp only [encOption_some, prefixBitT_run]
+    simp only [encSilentOption_some, prefixBitT_run]
 
 /-- Retained constructor for the standard left-sum tag. -/
 @[expose] def sumInl {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
@@ -298,8 +298,8 @@ theorem unaryListT_run (word : List Bool) :
 
 /-- Read the standard option constructor tag with one-bit Boolean output. -/
 @[expose] def optionIsSomeBool {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler Option.isSome (encOption enc) encBool :=
-  (boolDecoder.ofInputEq (fun value => encOption enc value) fun _ => rfl).ofOutputEq
+    NativeCompiler Option.isSome (encSilentOption enc) encBool :=
+  (boolDecoder.ofInputEq (fun value => encSilentOption enc value) fun _ => rfl).ofOutputEq
     fun value => by cases value <;> rfl
 
 /-- Test whether a raw word is empty. The machine scans the whole input, emits the standard
@@ -329,7 +329,7 @@ theorem boolToTestT_run (input : Bool) :
 
 /-- Read the standard option constructor tag in the empty/nonempty branch encoding. -/
 @[expose] def optionIsSomeTest {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler Option.isSome (encOption enc) encTest :=
+    NativeCompiler Option.isSome (encSilentOption enc) encTest :=
   boolToTest.comp (optionIsSomeBool enc)
 
 /-- Test whether a unary natural is zero using the same retained empty-word transducer. -/

@@ -290,7 +290,7 @@ structure SearchState where
   answer : Option Bool
 
 /-- The binary radix, framed, and the optional answer, in field order. -/
-enc_structure encSearch : SearchState where radix : encNat, answer : (encOption encBool)
+enc_structure encSearch : SearchState where radix : encNat, answer : (encSilentOption encBool)
 
 section Round
 
@@ -375,7 +375,7 @@ noncomputable def search (p : SearchState × α) : Option SearchState :=
 
 /-- A round of the search, within the budget of a round. -/
 theorem search_inSpace : ComputableInSpace (search ntm enc) (encProd encSearch enc)
-    (encOption encSearch) (roundBudget (k := k) enc) := by
+    (encSilentOption encSearch) (roundBudget (k := k) enc) := by
   have hreg := budget_registers (encR := encSearch) (encA := enc) (Bs := roundBudget (k := k) enc)
     (.of_le fun p => by dsimp only [roundBudget]; nlinarith)
   have hover := sinkReach_inSpace ntm enc true
@@ -473,14 +473,14 @@ theorem exists_decidableInTimeAndSpace_sq {α : Type} {enc : α ↪ List Bool} {
       rw [length_encNat_eq_size, Nat.size_le]
       exact (roundRadix_le_two_pow (State := State) (enc a).length j').trans_lt
         (Nat.pow_lt_pow_right (by norm_num) (by omega))
-    have ho : (encOption encBool o).length ≤ 2 := by rcases o with _ | b <;> simp
+    have ho : (encSilentOption encBool o).length ≤ 2 := by rcases o with _ | b <;> simp
     simp only [roundBudget, encSearch_apply, encSearchFields, length_encProd]
     unfold widthConst
     generalize Fintype.card (Register k) = R at *
     generalize Fintype.card (Option State) = q at *
     generalize vertexWidth k (roundRadix State (enc a).length j') = W at *
     generalize (encNat (roundRadix State (enc a).length j')).length = Bl at *
-    generalize (encOption encBool o).length = ol at *
+    generalize (encSilentOption encBool o).length = ol at *
     generalize hL : S a + Nat.log2 (enc a).length + 1 = L
     have hL1 : 1 ≤ L := by omega
     have hW' : W ≤ (R * (q + 8) + 1) * L := by

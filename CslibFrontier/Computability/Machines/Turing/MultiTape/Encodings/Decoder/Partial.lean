@@ -45,8 +45,8 @@ structure PartialDecoder {α : Type} (enc : α ↪ List Bool) where
   decode : List Bool → Option α
   /-- Successful decoding characterizes exactly the chosen word layout. -/
   decode_eq_some_iff (word : List Bool) (value : α) : decode word = some value ↔ enc value = word
-  /-- Native polynomial time and space, with the decoded output charged in `encOption enc`. -/
-  computable : ComputableInPolyTime decode encBits (encOption enc)
+  /-- Native polynomial time and space, with the decoded output charged in `encSilentOption enc`. -/
+  computable : ComputableInPolyTime decode encBits (encSilentOption enc)
 
 namespace PartialDecoder
 
@@ -67,7 +67,8 @@ theorem decode_eq_none_iff (D : PartialDecoder enc) (word : List Bool) :
 round trip; arbitrary malformed candidate outputs are checked before acceptance. -/
 @[expose] def checked (candidate : List Bool → Option α)
     (roundtrip : ∀ value, candidate (enc value) = some value)
-    (computable : ComputableInPolyTime candidate encBits (encOption enc)) : PartialDecoder enc where
+    (computable : ComputableInPolyTime candidate encBits (encSilentOption enc)) :
+      PartialDecoder enc where
   decode word :=
     (candidate word).elim none fun value => if enc value = word then some value else none
   decode_eq_some_iff word value := by
@@ -100,10 +101,10 @@ round trip; arbitrary malformed candidate outputs are checked before acceptance.
     ((ComputableInPolyTime.optionSome enc).comp D.computableInPolyTime)
 
 /-- Use a total decoder of optional values without requiring an inhabitant of the value type.
-The added `true` bit is the existing `encOption` tag and is not part of the scalar layout. -/
-@[expose] def ofOptionDecoder (D : Decoder (encOption enc)) : PartialDecoder enc :=
+The added `true` bit is the existing `encSilentOption` tag and is not part of the scalar layout. -/
+@[expose] def ofOptionDecoder (D : Decoder (encSilentOption enc)) : PartialDecoder enc :=
   checked (fun word => D.decode (true :: word))
-    (fun value => by simpa only [encOption_some] using D.decode_enc (some value))
+    (fun value => by simpa only [encSilentOption_some] using D.decode_enc (some value))
     (D.computableInPolyTime.comp
       (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) ComputableInPolyTime.id'))
 
@@ -149,7 +150,7 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
       exact Internal.DecoderWords.bool_degree.computableInPolyTime.ite hr hl)
 
 private theorem optionToList_computable (encoding : α ↪ List Bool) :
-    ComputableInPolyTime (fun value : Option α => value.toList) (encOption encoding)
+    ComputableInPolyTime (fun value : Option α => value.toList) (encSilentOption encoding)
       (encList encoding) := by
   option_match_to_elim
   fun_prop

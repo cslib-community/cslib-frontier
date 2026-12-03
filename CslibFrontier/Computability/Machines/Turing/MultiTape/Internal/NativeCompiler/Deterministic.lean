@@ -42,7 +42,7 @@ private abbrev eStepWithInput : StepWithInput ↪ List Bool :=
   encProd eDesc (encProd eCfg eSym)
 private abbrev StepWithLookupInput := StepWithInput × Option Act
 private abbrev eStepWithLookupInput : StepWithLookupInput ↪ List Bool :=
-  encProd eStepWithInput (encOption eAct)
+  encProd eStepWithInput (encSilentOption eAct)
 
 /-- Retained deterministic transition table projection. -/
 private noncomputable def descTable :
@@ -96,7 +96,7 @@ noncomputable def stepWithLookupCompiler :
         let (description, cfg, symbol) := input
         firstMatch (description.table,
           ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩))
-      (encProd eDesc (encProd eCfg eSym)) (encOption eAct) := by
+      (encProd eDesc (encProd eCfg eSym)) (encSilentOption eAct) := by
   let description := first eDesc (encProd eCfg eSym)
   let table := descTable.comp description
   exact (firstMatchCompiler eKey eAct).comp (table.pair stepWithKeyCompiler)
@@ -136,8 +136,8 @@ private def stepWithFromLookup : StepWithLookupInput → SCfg × Option ℕ
 /-- Retained post-lookup deterministic action/missing-transition stage. -/
 private noncomputable def stepWithFromLookupCompiler :
     NativeCompiler stepWithFromLookup eStepWithLookupInput (encProd eCfg eSym) := by
-  let original := first eStepWithInput (encOption eAct)
-  let lookup := second eStepWithInput (encOption eAct)
+  let original := first eStepWithInput (encSilentOption eAct)
+  let lookup := second eStepWithInput (encSilentOption eAct)
   let originalTail := (second eDesc (encProd eCfg eSym)).comp original
   let cfg := (first eCfg eSym).comp originalTail
   let symbol := (second eCfg eSym).comp originalTail

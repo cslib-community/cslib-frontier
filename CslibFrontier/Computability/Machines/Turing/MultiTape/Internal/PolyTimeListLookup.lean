@@ -56,7 +56,7 @@ theorem dropUnary {encL : List α ↪ List Bool} [ListEncoding encA encL]
 @[fun_prop]
 theorem head? (enc : α ↪ List Bool) {encL : List α ↪ List Bool}
     [_inst3 : ListEncoding enc encL] :
-    ComputableInPolyTime List.head? encL (encOption enc) := by
+    ComputableInPolyTime List.head? encL (encSilentOption enc) := by
   rcases isEmpty_or_nonempty α with h | h
   · exact of_finite _
   · obtain ⟨fallback⟩ := h
@@ -76,7 +76,7 @@ theorem getElem? {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List B
     (hlist : ComputableInPolyTime list encIn encL)
     (hindex : ComputableInPolyTime index encIn encUnary)
     [ListEncoding encA encL] [SizedListEncoding encA encL] :
-    ComputableInPolyTime (fun x => (list x)[index x]?) encIn (encOption encA) := by
+    ComputableInPolyTime (fun x => (list x)[index x]?) encIn (encSilentOption encA) := by
   simpa only [Function.comp_def, List.head?_drop] using
     (head? encA).comp ((dropUnary (encA := encA)).comp (hlist.prod hindex))
 

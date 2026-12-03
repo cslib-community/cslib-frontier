@@ -38,7 +38,7 @@ computable whenever equality of keys is decided via an injective encoding `encK`
 theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
-      (encProd encK (encList (encProd encK encV))) (encOption encV) := by
+      (encProd encK (encList (encProd encK encV))) (encSilentOption encV) := by
   have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
       fun p : K × List (K × V) => (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
     funext ⟨k, l⟩
@@ -73,14 +73,14 @@ theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
     {key : γ → K} {list : γ → List (K × V)}
     (hlist : ComputableInPolyTime list encIn (encList (encProd encK encV)))
     (hkey : ComputableInPolyTime key encIn encK) :
-    ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encOption encV) :=
+    ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encSilentOption encV) :=
   (listLookup encK encV).comp (hkey.prod hlist)
 
 /-- Optional lookup at a binary-encoded index in a framed list, clamping the index to the list
 length before invoking unary lookup so out-of-bounds indices return `none` in polynomial time. -/
 theorem listGetElem?_binary {α : Type} (encA : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
-      (encProd (encList encA) encNat) (encOption encA) := by
+      (encProd (encList encA) encNat) (encSilentOption encA) := by
   have hlist : ComputableInPolyTime (fun p : List α × ℕ => p.1)
       (encProd (encList encA) encNat) (encList encA) := fst _ _
   have hcap : ComputableInPolyTime (fun p : List α × ℕ => min p.1.length p.2)
@@ -98,7 +98,7 @@ theorem listGetElem?_binary_with {γ α : Type} {encIn : γ ↪ List Bool} {encA
     {list : γ → List α} {idx : γ → ℕ}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hidx : ComputableInPolyTime idx encIn encNat) :
-    ComputableInPolyTime (fun x => (list x)[idx x]?) encIn (encOption encA) :=
+    ComputableInPolyTime (fun x => (list x)[idx x]?) encIn (encSilentOption encA) :=
   (listGetElem?_binary encA).comp (hlist.prod hidx)
 
 /-- Replacing the element at a binary-encoded index in a framed list, clamping the index to the

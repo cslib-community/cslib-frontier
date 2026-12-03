@@ -200,8 +200,8 @@ noncomputable def tapeRight :
   let encInput := encProd eTape eTA
   let tape := first eTape eTA
   let action := second eTape eTA
-  let write := (first (encOption eSym) encSign).comp action
-  let movement := (second (encOption eSym) encSign).comp action
+  let write := (first (encSilentOption eSym) encSign).comp action
+  let movement := (second (encSilentOption eSym) encSign).comp action
   let hasWrite := (optionIsSomeTest eSym).comp write
   let symbol := (optionGetD none eSym).comp write
   let written := ite hasWrite (tapeWrite.comp (tape.pair symbol)) tape
