@@ -33,6 +33,9 @@ profiles has already landed in #9445, while the original-model equivalence remai
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.sig_close`: when the absorbed environment `absorbAdversary C A Z` is
+  strict polynomial time and satisfies `SigReplyFit`, the real and ideal executions are
+  computationally close.
 * `Cslib.Crypto.Protocols.UC.sig_witness`: for every eligible adversary `A`, the adversary
   `compSim (sigSim S) A` is a witness of the emulation.
 * `Cslib.Crypto.Protocols.UC.sig_emulatesOn`: `sigProtocol S` emulates `fsig.toProtocol` from
@@ -84,13 +87,13 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
 
-/-- The executions of the signature protocol with an adversary `A` and of `fsig` with the
-simulator composed with `A` are close, for an environment whose form with `A` run internally is
-strict polynomial time and has capped protocol replies. With a corrupted signer the two
-executions have the same output distribution. Otherwise the advantage is at most the success
-probability of `ucForger`, which is that of the strict polynomial-time forger `sigCutForger`
-at the cap. -/
-private theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
+/-- Library theorem (not the cited result, which is stated in another model): the executions of
+the signature protocol with an adversary `A` and of `fsig` with the simulator composed with `A`
+are close, for an environment whose form with `A` run internally is strict polynomial time and has
+capped protocol replies (`SigReplyFit`). With a corrupted signer the two executions have the same
+output distribution. Otherwise the advantage is at most the success probability of `ucForger`, which
+equals that of the strict oracle polynomial-time forger `sigCutForger` at the cap. -/
+theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput Q R)
     (hZ : (absorbAdversary C A Z).IsPPT sigPartyPort sigRealNetPort)
