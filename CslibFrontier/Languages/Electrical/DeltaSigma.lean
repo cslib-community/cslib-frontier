@@ -83,7 +83,9 @@ convention.
   periodic, with minimal period dividing `MASH.period k M`).
 * `MASH.map_acc_runState_eq_iff_of_odd`: for the third-order MASH with modulus `2^n`, an odd seed
   in the first stage makes the accumulators return exactly at the multiples of `2^(n+1)`, for
-  every input and every other seed (Hosseini and Kennedy, Table I, p. 2629).
+  every input and every other seed: the exact accumulator return period. It is motivated by
+  Hosseini and Kennedy, Table I, p. 2629, whose sequence length is the period of the output;
+  the minimal output period is not determined here.
 * `EFM1.runOutput_eq`: the first-order error-feedback modulator is the first-order MASH.
 * `EFM2.noise_transfer` and `EFM2.output_mem_Icc`: `M · Y = X + (1 − z⁻¹)² · E`, and the output
   stays in `[−1, 2]`, the range of the second-order MASH.
@@ -99,9 +101,9 @@ this module; #10441 tracks them.
 * [MillerConley1991]: the three-modulator fractional divider (Fig. 8 and Eqs. 4–6, p. 580; its
   divide ratio is Eq. 6, for three stages) and its implementation with accumulators (Fig. 10,
   p. 581).
-* [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths of the
-  conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3 are in their
-  reference [13] (p. 2631).
+* [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths (output
+  periods) of the conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3
+  are in their reference [13] (p. 2631).
 -/
 
 public section
@@ -1043,12 +1045,13 @@ private theorem two_pow_dvd_of_odd {n F σ₁ σ₂ t : ℕ} (hn : 1 ≤ n) (hod
     have hodd2 : Odd (2 ^ (b + 1) * u + 1) := ⟨2 ^ b * u, by ring⟩
     exact (Nat.not_even_iff_odd.2 ((hodd.mul hodd2).mul huodd)) (even_iff_two_dvd.2 h8)
 
-/-- **An odd seed in the first stage forces the maximal period** (Hosseini and Kennedy, Table I
-and the text below it, p. 2629, for the conventional MASH 1-1-1 with modulus `2^n`; proved in
-their reference [13], p. 2631). For the third-order MASH with modulus `2^n`, any constant input
-`F`, any seeds below `2^n` with the first one odd, and any registers, the accumulators are back at
-their seeds exactly at the multiples of `2^(n+1)`, the largest possible period
-(`MASH.period 3 (2^n) = 2^(n+1)`), whatever the input. -/
+/-- **An odd seed in the first stage gives the exact accumulator return period `2^(n+1)`.** For
+the third-order MASH with modulus `2^n`, any constant input `F`, any seeds below `2^n` with the
+first one odd, and any registers, the accumulators are back at their seeds exactly at the
+multiples of `2^(n+1)`, the largest possible period (`MASH.period 3 (2^n) = 2^(n+1)`), whatever
+the input. Motivated by Hosseini and Kennedy, Table I and the text below it, p. 2629, for the
+conventional MASH 1-1-1 (proved in their reference [13], p. 2631); their sequence length is the
+period of the output, whose minimal value is not determined here. -/
 theorem map_acc_runState_eq_iff_of_odd {n : ℕ} (F : ℕ) {u₁ u₂ u₃ : Stage}
     (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (h₃ : u₃.acc < 2 ^ n) (hodd : Odd u₁.acc)
     (t : ℕ) :
