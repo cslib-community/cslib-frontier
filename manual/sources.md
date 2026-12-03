@@ -5198,6 +5198,17 @@ Cited as the origin of the tile set attributed to Ollinger in [Jeandel–Vanier]
 The paper's full text was not available in this pass: internal theorem/figure locator not verified.
 The concrete formalization follows the pinned lean-wang transcription described in that registry entry.
 
+<a id="openai-degree-border26"></a>
+## openai-degree-border26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[DegreeComponentBorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DegreeComponentBorder.lean) constrains the degree-`d` coefficients of a Laurent-series circuit witness and extracts an ordinary border witness by homogenization.
+The size bound counts nodes via `ComputedWithin`.
+[Degree-component border model](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L51).
+
 <a id="openaich26"></a>
 ## openaich26
 
