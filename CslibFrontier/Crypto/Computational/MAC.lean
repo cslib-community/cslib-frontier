@@ -107,8 +107,8 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `MACScheme`, reusing `Forger.toTyped`.
 * `Cslib.Crypto.MACScheme.reindex`, `Cslib.Crypto.MACScheme.reindexForger`: schedule reindexing of
   a `MACScheme` and its adaptive forger reduction (via `GeneratorReindex.parameter`).
-* `Cslib.Crypto.prfMAC`: canonical deterministic MAC constructed from a keyed function family
-  ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
+* `Cslib.Crypto.prfMACOver`, `Cslib.Crypto.prfMAC`: canonical deterministic MACs constructed from a
+  keyed function family ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
 * `Cslib.Crypto.macLogHandlerOn`, `Cslib.Crypto.macLogHandler`,
   `Cslib.Crypto.macToPrfOnDistinguisher`, `Cslib.Crypto.macToPrfDistinguisher`:
   domain-parameterized and fixed-length query logging and MAC-to-PRF reductions.
@@ -1264,32 +1264,41 @@ end MACScheme
 
 /-! ### Canonical PRF-based MAC (`prfMAC`, Boneh–Shoup Section 6.3 & Theorem 6.2) -/
 
-/-- Canonical deterministic MAC constructed from a keyed function family `family`
-([Boneh and Shoup, Section 6.3][BonehShoup2023]):
-* `keyGen n` samples a uniform `n`-bit key via `BitString.sampleList n`.
-* `sign sk msg` returns `prfOracle family sk.length sk msg` (which evaluates `family sk msg` on
-  `sk.length`-bit messages and rejects malformed queries with `[]`).
-* `verify sk msg tag` checks `msg.length == sk.length` and `family sk msg == tag`. -/
-noncomputable def prfMAC (family : List Bool → List Bool → List Bool)
+/-- Deterministic MAC from a keyed family with `n`-bit keys and `msgLen n`-bit messages.
+Signing returns the family's full output on well-formed messages, and verification compares
+that output with the supplied tag. Malformed messages receive `[]` and always fail verification.
+This is the word-model construction in [BonehShoup2023], v0.6, §6.3, printed p. 223. -/
+noncomputable def prfMACOver (msgLen : ℕ → ℕ)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
       (encProd encBits encBits) encBits) : MACScheme where
+  msgLen := msgLen
+  msgLen_polyTime := hmsgLen
   keyGen n := BitString.sampleList n
-  sign sk msg := pure (prfOracle family sk.length sk msg)
-  verify sk msg tag := (msg.length == sk.length) && (family sk msg == tag)
+  sign sk msg := pure (prfOracle family (msgLen sk.length) sk msg)
+  verify sk msg tag := (msg.length == msgLen sk.length) && (family sk msg == tag)
   keyGen_ppt := by exact isPPTOn_sampleList
   sign_ppt := by
+    have hwidth : ComputableInPolyTime
+        (fun p : List Bool × List Bool => msgLen p.1.length) (encProd encBits encBits) encUnary :=
+      hmsgLen.comp (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst _ _))
     have hbody : ComputableInPolyTime
-        (fun p : List Bool × List Bool => prfOracle family p.1.length p.1 p.2)
+        (fun p : List Bool × List Bool => prfOracle family (msgLen p.1.length) p.1 p.2)
         (encProd encBits encBits) encBits := by
-      have heq : (fun p : List Bool × List Bool => prfOracle family p.1.length p.1 p.2) =
+      have heq : (fun p : List Bool × List Bool => prfOracle family (msgLen p.1.length) p.1 p.2) =
           (fun p : List Bool × List Bool =>
-            if p.2.length == p.1.length then family p.1 p.2 else []) := by
+            if p.2.length == msgLen p.1.length then family p.1 p.2 else []) := by
         funext p
         simp [prfOracle]
       rw [heq]
       fun_prop
     exact hbody.isPPTOn
   verify_polyTime := by
+    have hwidth : ComputableInPolyTime
+        (fun p : List Bool × List Bool × List Bool => msgLen p.1.length)
+        encBitsTriple encUnary :=
+      hmsgLen.comp (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst _ _))
     have hcall : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool => family p.1 p.2.1)
         (encProd encBits (encProd encBits encBits)) encBits :=
@@ -1302,6 +1311,12 @@ noncomputable def prfMAC (family : List Bool → List Bool → List Bool)
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
     subst htag
     simp [prfOracle, hskLen, hmsg]
+
+/-- `prfMACOver` specialized to equal message and key widths. -/
+noncomputable abbrev prfMAC (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits) : MACScheme :=
+  prfMACOver id ComputableInPolyTime.id' family hpoly
 
 /-- Open stateful handler forwarding `valid n`-admissible MAC signing requests to the external
 PRF/random-function oracle (truncating the reply to `n` bits) and recording the queried message in
@@ -1458,7 +1473,7 @@ private theorem step_prfRealLogHandler
   dsimp only [prfRealLogHandler]
   rw [ProbOracleComp.runWith_eq_run_interpret]
   unfold macLogHandler macLogHandlerOn MACScheme.signingOracle SignatureScheme.signingOracleOn
-  dsimp only [prfMAC, prfOracle, StateT.run]
+  dsimp only [prfMAC, prfMACOver, id, prfOracle, StateT.run]
   by_cases hmsg : msg.length = n
   · have hlen_eq : (family sk msg).length = n := hsk ▸ hlen sk msg (hmsg.trans hsk.symm)
     simp only [hmsg, beq_self_eq_true, ↓reduceIte, Functor.map_map,
@@ -1527,7 +1542,7 @@ theorem eval_prfRealGame_macToPrfDistinguisher
     (by rwa [BitString.eval_sampleList] at hsk)
   rw [run_macLogHandler_eq_signingOracle hpoly hlen n sk hskLen (adversary n [])]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
-  dsimp only [prfMAC]
+  dsimp only [prfMAC, prfMACOver, id]
   by_cases hcond : ((out.1.1.length == n) && !out.2.contains out.1.1) = true
   · simp only [hcond, ↓reduceIte, Bool.true_and]
     have hmsgLen : out.1.1.length = n := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hcond).1
@@ -1683,7 +1698,7 @@ private theorem unique_tag_prfMAC
       tag' ∈ (ProbComp.eval ((prfMAC family hpoly).sign sk msg)).support →
       tag' = tag := by
   intro n sk hsk msg hmsg tag tag' hver htag'
-  dsimp [prfMAC] at hsk hver htag'
+  dsimp [prfMAC, prfMACOver] at hsk hver htag'
   rw [BitString.eval_sampleList] at hsk
   have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
   simp only [Bool.and_eq_true, beq_iff_eq] at hver
