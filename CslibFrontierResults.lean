@@ -3,10 +3,12 @@ import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.DecisionTreeRevealment
 import CslibFrontierResults.Entries.ExtensiveGames
+import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries.ApproximateCaratheodory
 import CslibFrontierResults.Entries
+import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.LocallyDecodable
@@ -23,6 +25,7 @@ import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns
+import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
@@ -43,6 +46,7 @@ import CslibFrontierResults.Entries.RoutingBeckmann
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.AdWords
+import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
@@ -57,6 +61,7 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
+import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
@@ -111,6 +116,7 @@ import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
