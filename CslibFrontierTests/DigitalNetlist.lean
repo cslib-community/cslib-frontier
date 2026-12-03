@@ -11,6 +11,7 @@ import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Digital.Circuit
 import CslibFrontier.Languages.Digital.Linear
 import CslibFrontier.Languages.Digital.Matrix
+import CslibFrontier.Languages.Digital.Period
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
 
@@ -32,6 +33,14 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration
   wrong number of pins and a missing `.end`.
 * **The iteration library**: the LFSR's step map is a De Morgan circuit with at most `6` gates,
   so `Cslib.Circuits.Boolean.Iteration.fixed_power` bounds circuits for its iterates.
+* **The period**: the LFSR's state matrix is the companion matrix of `x^7 + x^6 + 1`, which is
+  primitive by Lucas-Lehmer for `127 = 2^7 - 1` and Rabin's checks, so every nonzero state has
+  period `127`. A Galois form read from text has the transposed companion matrix and the same
+  periods, related to the Fibonacci form by a checked similarity certificate.
+* **A refuted variant**: with the tap moved, `x^7 + x^5 + 1` is reducible, Rabin's checks fail,
+  `X` has order `93`, every state returns after `93` cycles and the unit state has period `93`.
+* **Coprimality**: run together with a system of period `2^k`, the LFSR has combined period
+  `127 * 2^k`.
 -/
 
 set_option linter.privateModule false
@@ -288,5 +297,180 @@ theorem pins_rejected :
 /-- A text without `.end` is rejected. -/
 theorem missingEnd_rejected : errorOf (parse ".title\nFF1 dff q q\n") = some "missing .end" := by
   decide +kernel
+
+/-! ### The period of the 7-bit LFSR, by Lucas-Lehmer -/
+
+/-- The feedback polynomial `x^7 + x^6 + 1` as a code. -/
+abbrev lfsrPoly : ℕ := 0b11000001
+
+/-- **Companion check**: the extracted state matrix is the Fibonacci companion matrix of
+`x^7 + x^6 + 1`. -/
+theorem lfsr_stateMatrix_companion : lfsr.stateMatrix = companion 7 lfsrPoly.testBit := by
+  decide +kernel
+
+theorem lfsrPoly_log2 : lfsrPoly.log2 = 7 := by decide +kernel
+
+/-- **Lucas-Lehmer**: `2^7 - 1 = 127` is prime, by Mathlib's test evaluated in the kernel. -/
+theorem mersenne_seven_prime : (mersenne 7).Prime :=
+  lucas_lehmer_sufficiency 7 (by decide) (show lucasLehmerResidue 7 = 0 by decide +kernel)
+
+/-- **`x^7 + x^6 + 1` is primitive**: Rabin's checks and the Mersenne prime `127`. -/
+theorem lfsrPoly_primitive : Irreducible (polyOfCode lfsrPoly) ∧
+    orderOf (AdjoinRoot.root (polyOfCode lfsrPoly)) = 2 ^ lfsrPoly.log2 - 1 :=
+  irreducible_and_orderOf_root_of_rabinCheck (lfsrPoly_log2 ▸ mersenne_seven_prime)
+    (by decide +kernel)
+
+/-- **The 7-bit LFSR has period `127` from every nonzero state.** -/
+theorem lfsr_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
+    Function.minimalPeriod (lfsr.step 0) x = 127 := by
+  have h := lfsr.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
+    (by rw [lfsr_stateMatrix_companion]; exact aeval_companion lfsrPoly_log2 (by decide))
+    lfsrPoly_primitive hx
+  rwa [lfsrPoly_log2] at h
+
+/-! ### The Galois form, and the similarity certificate -/
+
+/-- A Galois LFSR for `x^7 + x^6 + 1`: the register shifts up, `q0` takes `q6`, and `q6` takes
+`q5 + q6`. -/
+def galoisText : String := ".title 7-bit Galois LFSR, x^7 + x^6 + 1
+FF0 dff q0 q6
+FF1 dff q1 q0
+FF2 dff q2 q1
+FF3 dff q3 q2
+FF4 dff q4 q3
+FF5 dff q5 q4
+FF6 dff q6 t
+U1 xor t q5 q6
+.end
+"
+
+/-- The netlist that `galoisText` describes: signals `0` to `6` are `q0` to `q6`, `7` is `t`. -/
+abbrev galoisParsed : ParsedNetlist :=
+  { lfsrParsed with
+    netlist := { inputs := 0, next := [6, 0, 1, 2, 3, 4, 7], gates := [(.xor, [5, 6])] }
+    gateNames := ["t".toList] }
+
+/-- The Galois LFSR. -/
+abbrev galois : Netlist := galoisParsed.netlist
+
+/-- The reading of the text. -/
+theorem galoisText_parse : parse galoisText = .ok galoisParsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- **Companion check**: the Galois state matrix is the transposed companion matrix. -/
+theorem galois_stateMatrix_companion : galois.stateMatrix = (companion 7 lfsrPoly.testBit)ᵀ := by
+  decide +kernel
+
+/-- **The Galois LFSR has period `127` from every nonzero state.** -/
+theorem galois_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
+    Function.minimalPeriod (galois.step 0) x = 127 := by
+  have h := galois.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
+    (by rw [galois_stateMatrix_companion]
+        exact aeval_companion_transpose lfsrPoly_log2 (by decide))
+    lfsrPoly_primitive hx
+  rwa [lfsrPoly_log2] at h
+
+/-- The similarity certificate `T`, with `T C_F = C_G T`. -/
+abbrev simT : Matrix (Fin 7) (Fin 7) Bool := ofRows 7 [1, 96, 48, 24, 12, 6, 2]
+
+/-- The left inverse of `simT`. -/
+abbrev simT' : Matrix (Fin 7) (Fin 7) Bool := ofRows 7 [1, 64, 96, 112, 120, 124, 126]
+
+/-- **The similarity certificate checks**: `T' T = 1` and `T C_F = C_G T`. -/
+theorem sim_check : simT' * simT = 1 ∧ simT * lfsr.stateMatrix = galois.stateMatrix * simT := by
+  decide +kernel
+
+/-- **Fibonacci and Galois forms generate the same sequences**: `T` maps each Fibonacci state to
+a Galois state with the same period, and each readout of one form is a readout of the other. -/
+theorem fibonacci_galois (x : BitString 7) (t : ℕ) :
+    Function.minimalPeriod (galois.step 0) (simT *ᵥ x) =
+        Function.minimalPeriod (lfsr.step 0) x ∧
+      ∀ w : BitString 7, w ⬝ᵥ (lfsr.step 0)^[t] x =
+        (w ᵥ* simT') ⬝ᵥ (galois.step 0)^[t] (simT *ᵥ x) := by
+  rw [lfsr.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
+    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), iterate_mulVec,
+    iterate_mulVec]
+  exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
+    fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
+
+/-! ### A refuted variant: `x^7 + x^5 + 1` is not primitive -/
+
+/-- The LFSR with the tap moved to `q5`: feedback polynomial `x^7 + x^5 + 1`. -/
+abbrev shortLfsr : Netlist := { lfsr with gates := [(.xor, [5, 0])] }
+
+/-- `x^7 + x^5 + 1` as a code. -/
+abbrev shortPoly : ℕ := 0b10100001
+
+theorem shortLfsr_stateMatrix_companion :
+    shortLfsr.stateMatrix = companion 7 shortPoly.testBit := by
+  decide +kernel
+
+/-- Rabin's checks fail. -/
+theorem shortPoly_rabinCheck : rabinCheck shortPoly = false := by decide +kernel
+
+/-- **`x^7 + x^5 + 1` is reducible**: it is `(x^2 + x + 1)(x^5 + x^4 + x^3 + x + 1)`. -/
+theorem shortPoly_not_irreducible : ¬Irreducible (polyOfCode shortPoly) := by
+  intro h
+  have hmul : polyOfCode shortPoly = polyOfCode 7 * polyOfCode 59 := by
+    rw [← polyOfCode_mulCode]; congr 1
+  rw [hmul] at h
+  rcases h.isUnit_or_isUnit rfl with h7 | h59
+  · have := Polynomial.natDegree_eq_zero_of_isUnit h7
+    rw [natDegree_polyOfCode (by decide)] at this
+    exact absurd this (by decide)
+  · have := Polynomial.natDegree_eq_zero_of_isUnit h59
+    rw [natDegree_polyOfCode (by decide)] at this
+    exact absurd this (by decide)
+
+/-- The order certificate for `93 = 3 * 31`. -/
+def shortCert : OrderCert where
+  factors := [3, 31]
+  primes := [⟨2, 1, []⟩, ⟨3, 2, [2]⟩, ⟨5, 2, [2, 2]⟩, ⟨31, 3, [2, 3, 5]⟩]
+
+/-- **`X` has order `93` modulo `x^7 + x^5 + 1`**, not `127`. -/
+theorem shortPoly_orderOf : orderOf (AdjoinRoot.root (polyOfCode shortPoly)) = 93 :=
+  OrderCert.orderOf_root (c := shortCert) (by decide +kernel)
+
+/-- **Every state of the refuted variant returns after `93 < 127` cycles.** -/
+theorem shortLfsr_isPeriodicPt (x : BitString 7) :
+    Function.IsPeriodicPt (shortLfsr.step 0) 93 x :=
+  shortLfsr.isPeriodicPt_step (by decide +kernel) (by decide +kernel)
+    (by rw [shortLfsr_stateMatrix_companion]; exact aeval_companion (by decide +kernel) (by decide))
+    (by rw [← shortPoly_orderOf]; exact pow_orderOf_eq_one _) x
+
+/-- The unit state has period exactly `93`. -/
+theorem shortLfsr_minimalPeriod :
+    Function.minimalPeriod (shortLfsr.step 0)
+      (![true, false, false, false, false, false, false] : BitString 7) = 93 := by
+  set x : BitString 7 := ![true, false, false, false, false, false, false]
+  have h3 : ¬Function.IsPeriodicPt (shortLfsr.step 0) 3 x := by
+    unfold Function.IsPeriodicPt Function.IsFixedPt; decide +kernel
+  have h31 : ¬Function.IsPeriodicPt (shortLfsr.step 0) 31 x := by
+    unfold Function.IsPeriodicPt Function.IsFixedPt; decide +kernel
+  have hd := (shortLfsr_isPeriodicPt x).minimalPeriod_dvd
+  have hdiv : Function.minimalPeriod (shortLfsr.step 0) x ∈ Nat.divisors 93 :=
+    Nat.mem_divisors.2 ⟨hd, by decide⟩
+  rw [show Nat.divisors 93 = {1, 3, 31, 93} by decide] at hdiv
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hdiv
+  rcases hdiv with h | h | h | h
+  · exact absurd (Function.isPeriodicPt_iff_minimalPeriod_dvd.2 (h ▸ one_dvd 3)) h3
+  · exact absurd (Function.isPeriodicPt_iff_minimalPeriod_dvd.2 (h ▸ dvd_rfl)) h3
+  · exact absurd (Function.isPeriodicPt_iff_minimalPeriod_dvd.2 (h ▸ dvd_rfl)) h31
+  · exact h
+
+/-! ### Coprimality with a modulator's period -/
+
+/-- `gcd(127, 2^10) = 1`, by `decide`. -/
+theorem lfsr_coprime_1024 : Nat.Coprime 127 1024 := by decide
+
+/-- **Combined period with a power-of-two modulator**: run together with any system `g` whose
+state `y` has period `2 ^ k`, the 7-bit LFSR from a nonzero state has combined period
+`127 * 2 ^ k`. -/
+theorem lfsr_combined_period {β : Type*} (g : β → β) (y : β) (k : ℕ)
+    (hy : Function.minimalPeriod g y = 2 ^ k) {x : BitString 7} (hx : x ≠ 0) :
+    Function.minimalPeriod (Prod.map (lfsr.step 0) g) (x, y) = 127 * 2 ^ k := by
+  rw [minimalPeriod_prodMap_of_coprime, lfsr_minimalPeriod hx, hy]
+  rw [lfsr_minimalPeriod hx, hy]
+  exact coprime_two_pow_sub_one_two_pow (n := 7) (by decide) k
 
 end CslibFrontierTests.DigitalNetlist

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
+public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 
 /-!
 # Concrete interpreter and non-vacuity tests for `Hashing.KWise` and `Hashing.Tabulation`
@@ -72,28 +73,6 @@ def compactData {r : ℕ} (memCap : ℕ) (d : Data r) : Option (Data r) := do
       mem := fun a => if a < memCap then ms.getD a 0 else tail }
 
 /-! ## 1. `KWise`: concrete `Code.eval` execution matching unchunked trinomial Horner evaluation -/
-
-/-- Structurally recursive fuel-bounded carryless multiplication for kernel `decide` reduction. -/
-def clmulFuel : ℕ → ℕ → ℕ → ℕ
-  | 0, _, _ => 0
-  | fuel + 1, a, b =>
-    if b = 0 then 0
-    else (if b % 2 = 1 then a else 0) ^^^ (clmulFuel fuel a (b / 2) <<< 1)
-
-/-- `clmulFuel fuel a b` agrees with `clmul a b` whenever `b < 2 ^ fuel`. -/
-theorem clmulFuel_eq_clmul : ∀ (fuel a b : ℕ), b < 2 ^ fuel → clmulFuel fuel a b = clmul a b
-  | 0, a, b, hb => by
-    have hb0 : b = 0 := by omega
-    subst hb0
-    simp [clmulFuel]
-  | fuel + 1, a, b, hb => by
-    rcases eq_or_ne b 0 with rfl | hne
-    · simp [clmulFuel]
-    · have hb_div : b / 2 < 2 ^ fuel := by
-        rw [Nat.pow_succ] at hb
-        omega
-      rw [clmulFuel, clmul, ite_eq_right hne, ite_eq_right hne,
-        clmulFuel_eq_clmul fuel a (b / 2) hb_div]
 
 /-- Sample `5`-tuple of coefficients in `Fin 4` (`t = 0`, `q = 2`, `2 ^ q = 4`). -/
 def sampleCoeffs5 : Fin 5 → Fin 4
