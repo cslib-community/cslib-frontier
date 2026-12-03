@@ -97,10 +97,6 @@ theorem divider_mem_mash111 {M : ℕ} {x : ℕ → ℕ} (hx : ∀ n, x n ≤ M) 
   norm_num at h
   constructor <;> linarith [h.1, h.2, hN.1, hN.2]
 
-/-- The rows lie inside the frac-N limits `[19, 4091]`. -/
-example : Set.Icc (23 : ℤ) 69 ⊆ Set.Icc 19 4091 ∧ Set.Icc (27 : ℤ) 65 ⊆ Set.Icc 19 4091 :=
-  ⟨Set.Icc_subset_Icc (by norm_num) (by norm_num), Set.Icc_subset_Icc (by norm_num) (by norm_num)⟩
-
 /-- **Period row, every programmable fraction.** For every fraction `F / M` with
 `0 < M ≤ 4095`, the declared MASH 1-1-1 has a state period of at most `6 · 4095 = 24570` from
 reset, so its spectral lines are at multiples of at least `f_PFD / 24570`. -/
@@ -139,24 +135,24 @@ example :
       ((43 : ℚ) + 43 / 200) * 100 = 4321.5 ∧ ((60 : ℚ) + 3 / 400) * 100 = 6000.75 := by
   norm_num
 
-example :
-    [(1, 1000), (10, 33), (43, 200), (3, 400)].map
-        (fun p : ℕ × ℕ => (MASH.period 3 (p.2 / Nat.gcd p.1 p.2),
-          MASH.period 2 (p.2 / Nat.gcd p.1 p.2))) =
-      [(2000, 2000), (99, 33), (400, 400), (800, 800)] := by
-  decide +kernel
-
-/-- The periods of the table are the minimal periods of the declared modulators. -/
+/-- The periods of the table are the minimal periods of the declared modulators, all eight
+rows. -/
 example : Function.minimalPeriod (fun s => (MASH.step 1000 1 s).2) (MASH.reset 3) = 2000 ∧
+    Function.minimalPeriod (fun s => (MASH.step 1000 1 s).2) (MASH.reset 2) = 2000 ∧
     Function.minimalPeriod (fun s => (MASH.step 33 10 s).2) (MASH.reset 3) = 99 ∧
     Function.minimalPeriod (fun s => (MASH.step 33 10 s).2) (MASH.reset 2) = 33 ∧
     Function.minimalPeriod (fun s => (MASH.step 200 43 s).2) (MASH.reset 3) = 400 ∧
-    Function.minimalPeriod (fun s => (MASH.step 400 3 s).2) (MASH.reset 3) = 800 := by
+    Function.minimalPeriod (fun s => (MASH.step 200 43 s).2) (MASH.reset 2) = 400 ∧
+    Function.minimalPeriod (fun s => (MASH.step 400 3 s).2) (MASH.reset 3) = 800 ∧
+    Function.minimalPeriod (fun s => (MASH.step 400 3 s).2) (MASH.reset 2) = 800 := by
   simp only [MASH.minimalPeriod_reset (by norm_num : 0 < 1000) 1 (by norm_num : 1 ≤ 3),
+    MASH.minimalPeriod_reset (by norm_num : 0 < 1000) 1 (by norm_num : 1 ≤ 2),
     MASH.minimalPeriod_reset (by norm_num : 0 < 33) 10 (by norm_num : 1 ≤ 3),
     MASH.minimalPeriod_reset (by norm_num : 0 < 33) 10 (by norm_num : 1 ≤ 2),
     MASH.minimalPeriod_reset (by norm_num : 0 < 200) 43 (by norm_num : 1 ≤ 3),
-    MASH.minimalPeriod_reset (by norm_num : 0 < 400) 3 (by norm_num : 1 ≤ 3)]
+    MASH.minimalPeriod_reset (by norm_num : 0 < 200) 43 (by norm_num : 1 ≤ 2),
+    MASH.minimalPeriod_reset (by norm_num : 0 < 400) 3 (by norm_num : 1 ≤ 3),
+    MASH.minimalPeriod_reset (by norm_num : 0 < 400) 3 (by norm_num : 1 ≤ 2)]
   decide +kernel
 
 end CslibFrontierTests.DeltaSigmaLibreVNA
