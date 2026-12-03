@@ -140,28 +140,28 @@ end Search
 theorem computableInPolyTime_collidingPairList? {γ : Type} {encIn : γ ↪ List Bool}
     {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {key : γ → List Bool} {msgs : γ → List (List Bool)}
     (hkey : ComputableInPolyTime key encIn encBits)
     (hmsgs : ComputableInPolyTime msgs encIn (encList encBits)) :
     ComputableInPolyTime (fun x => (collidingPairList? (H (key x)) (msgs x)).getD ([], []))
-      encIn (encPair encBits encBits) := by
+      encIn (encProd encBits encBits) := by
   have hpair : ComputableInPolyTime (fun p : γ × List Bool => (p.2, H (key p.1) p.2))
-      (encPair encIn encBits) (encPair encBits encBits) :=
+      (encProd encIn encBits) (encProd encBits encBits) :=
     (ComputableInPolyTime.snd _ _).prod (hH.comp ((hkey.comp (.fst _ _)).prod (.snd _ _)))
   have hds : ComputableInPolyTime (fun x => (msgs x).map fun m => (m, H (key x) m)) encIn
-      (encList (encPair encBits encBits)) :=
+      (encList (encProd encBits encBits)) :=
     ComputableInPolyTime.mapWithInput (f := fun x m => (m, H (key x) m)) hmsgs hpair
   have hprod : ComputableInPolyTime (fun x =>
       (msgs x).map (fun m => (m, H (key x) m)) ×ˢ (msgs x).map fun m => (m, H (key x) m)) encIn
-      (encList (encPair (encPair encBits encBits) (encPair encBits encBits))) := by
+      (encList (encProd (encProd encBits encBits) (encProd encBits encBits))) := by
     simp only [SProd.sprod, List.product]
     refine ComputableInPolyTime.flatMapWithInput
       (f := fun x a => ((msgs x).map fun m => (m, H (key x) m)).map (Prod.mk a)) hds ?_
     exact ComputableInPolyTime.mapWithInput
       (f := fun (q : γ × (List Bool × List Bool)) (b : List Bool × List Bool) => (q.2, b))
       (hds.comp (.fst _ _))
-      (((ComputableInPolyTime.snd encIn (encPair encBits encBits)).comp (.fst _ _)).prod
+      (((ComputableInPolyTime.snd encIn (encProd encBits encBits)).comp (.fst _ _)).prod
         (.snd _ _))
   have hfind := ComputableInPolyTime.findWithInput
     (test := fun _ (p : (List Bool × List Bool) × (List Bool × List Bool)) =>
@@ -189,15 +189,15 @@ noncomputable def bruteForceCollisionFinder (H : List Bool → List Bool → Lis
 /-- The birthday finder is PPT for a polynomial-time hash, message length and sample count. -/
 theorem isPPT_birthdayCollisionFinder {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {msgLen count : ℕ → ℕ} (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary) :
-    IsPPT (encPair encBits encBits) (birthdayCollisionFinder H msgLen count) := by
+    IsPPT (encProd encBits encBits) (birthdayCollisionFinder H msgLen count) := by
   have hsearch := computableInPolyTime_collidingPairList? hH
     (key := fun q : (ℕ × List Bool) × List (List Bool) => q.1.2) (msgs := fun q => q.2)
     ((ComputableInPolyTime.snd encUnary encBits).comp
-      (.fst (encPair encUnary encBits) (encList encBits))) (.snd _ _)
-  change IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (.fst (encProd encUnary encBits) (encList encBits))) (.snd _ _)
+  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
     (fun p => birthdayCollisionFinder H msgLen count p.1 p.2)
   dsimp only [birthdayCollisionFinder]
   ppt
@@ -205,10 +205,10 @@ theorem isPPT_birthdayCollisionFinder {H : List Bool → List Bool → List Bool
 /-- Brute force is PPT when the hash and the list of messages are polynomial time. -/
 theorem isPPT_bruteForceCollisionFinder {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {msgs : ℕ → List (List Bool)} (hmsgs : ComputableInPolyTime msgs encUnary (encList encBits)) :
-    IsPPT (encPair encBits encBits) (bruteForceCollisionFinder H msgs) := by
-  change IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPT (encProd encBits encBits) (bruteForceCollisionFinder H msgs) := by
+  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
     (fun p => bruteForceCollisionFinder H msgs p.1 p.2)
   exact (computableInPolyTime_collidingPairList? hH (.snd _ _) (hmsgs.comp (.fst _ _))).isPPTOn
 
@@ -236,10 +236,10 @@ private theorem computableInPolyTime_birthdayCount {N : ℕ → ℕ}
 and `2 ^ ℓ(n)` are computable in unary in polynomial time. -/
 theorem isPPT_birthdayCollisionFinder_book {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {ℓ msgLen : ℕ → ℕ} (hN : ComputableInPolyTime (fun n => 2 ^ ℓ n) encUnary encUnary)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsPPT (encPair encBits encBits) (birthdayCollisionFinder H msgLen
+    IsPPT (encProd encBits encBits) (birthdayCollisionFinder H msgLen
       fun n => ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1) := by
   have hcount : (fun n => birthdayCount (2 ^ ℓ n)) =
       fun n => ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1 :=
@@ -354,7 +354,7 @@ resistant on a domain `valid` that accepts every `msgLen(n)`-bit message, when `
 theorem not_collisionResistantOn_of_birthday {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {ℓ msgLen : ℕ → ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hN : ComputableInPolyTime (fun n => 2 ^ ℓ n) encUnary encUnary)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hlen : ∀ k m, m.length = msgLen k.length → (H k m).length = ℓ k.length)
@@ -371,7 +371,7 @@ distinct valid messages exists. -/
 theorem not_collisionResistantOn_of_bruteForce {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {ℓ : ℕ → ℕ} {msgs : ℕ → List (List Bool)}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hmsgs : ComputableInPolyTime msgs encUnary (encList encBits))
     (hlen : ∀ k, ∀ m ∈ msgs k.length, (H k m).length = ℓ k.length)
     (hnd : ∀ n, (msgs n).Nodup) (hlt : ∀ n, 2 ^ ℓ n < (msgs n).length)
@@ -386,7 +386,7 @@ theorem not_collisionResistantOn_of_bruteForce {H : List Bool → List Bool → 
 theorem not_collisionResistant_of_two_pow_polyTime {H : List Bool → List Bool → List Bool}
     {ℓ : ℕ → ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hN : ComputableInPolyTime (fun n => 2 ^ ℓ n) encUnary encUnary)
     (hlen : ∀ k m, (H k m).length = ℓ k.length) :
     ¬ CollisionResistant H := by

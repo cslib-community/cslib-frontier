@@ -51,6 +51,8 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
   circuit's gate list and output wire for `circuitEvalLanguage`.
 * `Cslib.Circuits.Boolean.circuitEvalLanguage`: the polynomial-time De Morgan circuit evaluation
   language on framed circuit prefixes followed by raw input words.
+* `Cslib.Circuits.Boolean.evalCircuitWord`: its polynomial-time evaluator
+  (`computableInPolyTime_evalCircuitWord`, `eval_evalPrefix_iff`).
 
 ## Main results
 
@@ -83,24 +85,33 @@ open Turing.MultiTapeTM Cslib.Complexity
 number. Appending `List.ofFn x` yields a word of length `(evalPrefix C).length + n` whose
 membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
 @[expose] def evalPrefix {n : ℕ} (C : Circuit signature n 1) : List Bool :=
-  frame (gatesOutputWord C)
+  delimit (gatesOutputWord C)
 
-/-- Total polynomial-time evaluator of a word `frame (enc (gates, o)) ++ x`. -/
-private def evalCircuitWord (w : List Bool) : Bool :=
+/-- Total polynomial-time evaluator of a word `delimit (enc (gates, o)) ++ x`. -/
+def evalCircuitWord (w : List Bool) : Bool :=
   let go := decGatesOutput.decode (undelimit w)
   evalOutput (dropDelimited w) go.1 go.2
 
-/-- The De Morgan circuit-evaluation language on words `frame (enc (gates, o)) ++ x`. -/
+/-- The De Morgan circuit-evaluation language on words `delimit (enc (gates, o)) ++ x`. -/
 def circuitEvalLanguage : Language Bool :=
   {w | evalCircuitWord w = true}
 
-/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
-input bits is computable in polynomial time. -/
-theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits := by
-  refine ⟨evalCircuitWord, ?_, fun _ => Iff.rfl⟩
+/-- The evaluator `evalCircuitWord` is computable in polynomial time. -/
+theorem computableInPolyTime_evalCircuitWord :
+    ComputableInPolyTime evalCircuitWord encBits encBool := by
   have hdec := decGatesOutput.computableInPolyTime
   unfold evalCircuitWord
   fun_prop
+
+/-- The evaluator `evalCircuitWord` decides the circuit evaluation language. -/
+private theorem mem_circuitEvalLanguage_iff (w : List Bool) :
+    w ∈ circuitEvalLanguage ↔ evalCircuitWord w = true :=
+  Iff.rfl
+
+/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
+input bits is computable in polynomial time. -/
+theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits :=
+  ⟨evalCircuitWord, computableInPolyTime_evalCircuitWord, fun _ => Iff.rfl⟩
 
 /-- On `evalPrefix C ++ List.ofFn x`, `circuitEvalLanguage` agrees with `C.eval`. -/
 theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
@@ -109,6 +120,16 @@ theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
   change evalCircuitWord (evalPrefix C ++ List.ofFn x) = true ↔ _
   rw [evalCircuitWord, evalPrefix, undelimit_delimit_append, dropDelimited_delimit_append,
     decode_gatesOutputWord, ← C.eval_eq_evalOutput x 0]
+
+/-- A circuit code followed by an input word of the circuit's width is accepted by the evaluator
+exactly when the circuit accepts that word. -/
+theorem eval_evalPrefix_iff {L : Language Bool} {m : ℕ} (C : Circuit signature m 1)
+    (hC : C.Computes interpretation (single (L.slice m))) {y : List Bool}
+    (hy : y.length = m) : evalCircuitWord (evalPrefix C ++ y) = true ↔ y ∈ L := by
+  rw [← mem_circuitEvalLanguage_iff]
+  have h := mem_circuitEvalLanguage_evalPrefix C (Cslib.BitString.ofList m y)
+  rw [Cslib.BitString.ofFn_ofList hy] at h
+  rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
 
 /-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/
 
@@ -121,7 +142,7 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
   have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
     length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
-    rw [evalPrefix, length_frame]
+    rw [evalPrefix, length_delimit]
     omega
   have h23 : 23 + 8 * L ≤ 31 * L := by omega
   have hC1 : C.size * (23 + 8 * L) ≤ C.size * (31 * L) := Nat.mul_le_mul_left _ h23

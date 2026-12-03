@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Finsupp.Weight
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Tactic.Ring
 
 /-!
@@ -39,11 +40,8 @@ theorem totalDegree_det_le {R σ ι : Type*} [CommRing R] [Fintype ι] [Decidabl
     (A : Matrix ι ι (MvPolynomial σ R)) (d : ℕ) (hA : ∀ i j, (A i j).totalDegree ≤ d) :
     A.det.totalDegree ≤ card ι * d := by
   rw [Matrix.det_apply]
-  refine totalDegree_finsetSum_le fun σ _ => (totalDegree_smul_le _ _).trans ?_
-  calc (∏ i : ι, A (σ i) i).totalDegree
-      ≤ ∑ i : ι, (A (σ i) i).totalDegree := totalDegree_finsetProd _ _
-    _ ≤ ∑ _i : ι, d := sum_le_sum fun _ _ => hA _ _
-    _ = card ι * d := by simp
+  exact totalDegree_finsetSum_le fun _ _ => (totalDegree_smul_le ..).trans <|
+    (totalDegree_finsetProd_le_card_mul fun _ _ => hA _ _).trans_eq (by rw [card_univ])
 
 variable {A σ κ : Type*} [CommRing A]
 
@@ -71,12 +69,10 @@ private theorem product_difference_degree_lt (s : Finset κ) (hs : s.Nonempty)
           (f a - g a) * (∏ i ∈ s, f i) + g a * ((∏ i ∈ s, f i) - ∏ i ∈ s, g i) := by ring
       rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.card_insert_of_notMem ha,
         Nat.add_mul, one_mul, heq]
-      have hp : (∏ i ∈ s, f i).totalDegree ≤ s.card * d :=
-        (totalDegree_finsetProd _ _).trans ((Finset.sum_le_sum hf').trans_eq (by simp))
-      have hm1 := totalDegree_mul (f a - g a) (∏ i ∈ s, f i)
-      have hm2 := totalDegree_mul (g a) ((∏ i ∈ s, f i) - ∏ i ∈ s, g i)
+      have hp := totalDegree_finsetProd_le_card_mul hf'
       have hga := hg a (Finset.mem_insert_self _ _)
-      exact (totalDegree_add _ _).trans_lt (max_lt_iff.mpr ⟨by omega, by omega⟩)
+      grw [totalDegree_add, totalDegree_mul, totalDegree_mul, hp]
+      omega
 
 /-- Lower-degree changes to matrix entries preserve all coefficients at
  the maximal determinant degree. -/

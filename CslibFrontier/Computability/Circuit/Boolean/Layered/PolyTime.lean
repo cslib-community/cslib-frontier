@@ -44,7 +44,7 @@ open Turing.MultiTapeTM
 @[fun_prop]
 theorem computableInPolyTime_nodeCode :
     ComputableInPolyTime Node.code encNode
-      (encPair (encPair encBool encBool) (encPair encNat encNat)) :=
+      (encProd (encProd encBool encBool) (encProd encNat encNat)) :=
   .of_eq fun _ => rfl
 
 /-- Construct a constant node. -/
@@ -58,15 +58,15 @@ theorem computableInPolyTime_nodeConst :
 theorem computableInPolyTime_nodeCopy :
     ComputableInPolyTime Node.copy encNat encNode :=
   (show ComputableInPolyTime (fun i : ℕ => ((true, false), i, 0)) encNat
-    (encPair (encPair encBool encBool) (encPair encNat encNat)) by fun_prop).of_enc_eq fun _ => rfl
+    (encProd (encProd encBool encBool) (encProd encNat encNat)) by fun_prop).of_enc_eq fun _ => rfl
 
 /-- Construct a NAND node, preserving both binary wire indices. -/
 @[fun_prop]
 theorem computableInPolyTime_nodeNand :
     ComputableInPolyTime (fun p : ℕ × ℕ => Node.nand p.1 p.2)
-      (encPair encNat encNat) encNode :=
-  (show ComputableInPolyTime (fun p : ℕ × ℕ => ((true, true), p)) (encPair encNat encNat)
-    (encPair (encPair encBool encBool) (encPair encNat encNat)) by fun_prop).of_enc_eq fun _ => rfl
+      (encProd encNat encNat) encNode :=
+  (show ComputableInPolyTime (fun p : ℕ × ℕ => ((true, true), p)) (encProd encNat encNat)
+    (encProd (encProd encBool encBool) (encProd encNat encNat)) by fun_prop).of_enc_eq fun _ => rfl
 
 /-- Node evaluation is polynomial in the encoded input, including invalid binary wire indices. -/
 @[fun_prop]

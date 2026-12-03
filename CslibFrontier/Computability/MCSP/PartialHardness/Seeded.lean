@@ -171,7 +171,7 @@ theorem computableInPolyTime_seededTables (lam₀ : ℕ) {I : α → CMMSAInstan
   have hL := computableInPolyTime_lamOf lam₀ hI
   have h₁ := ComputableInPolyTime.fst input encUnary
   have h₂ := ComputableInPolyTime.snd input encUnary
-  have h₁₁ := ComputableInPolyTime.fst (encPair input encUnary) encUnary
+  have h₁₁ := ComputableInPolyTime.fst (encProd input encUnary) encUnary
   -- the block size `2 ^ W`, from the triple `((a, v), y)`
   have hB := ComputableInPolyTime.unary_pow_clog_const (ComputableInPolyTime.unary_mul'
     (computableInPolyTime_maxWeight ((hI.comp h₁).comp h₁₁)) ((hL.comp h₁).comp h₁₁)) 2 2
@@ -200,7 +200,7 @@ theorem rpReducible_of_seeded {β : Type} {encB : β ↪ List Bool}
     {X : PromiseProblem CMMSAInstance} {Y : PromiseProblem β} (lam₀ : ℕ)
     (out : (I : CMMSAInstance) → VarFunctions I (lamOf lam₀ I) → β)
     (hout : ComputableInPolyTime (fun p : CMMSAInstance × List Bool =>
-      out p.1 (seededFunctions lam₀ p.1 p.2)) (encPair CMMSAInstance.encoding encBits) encB)
+      out p.1 (seededFunctions lam₀ p.1 p.2)) (encProd CMMSAInstance.encoding encBits) encB)
     (hyes : ∀ I ∈ X.yes, ∀ f, out I f ∈ Y.yes)
     (hno : ∀ I ∈ X.no,
       3 * #{f | out I f ∉ Y.no} ≤ Fintype.card (VarFunctions I (lamOf lam₀ I))) :

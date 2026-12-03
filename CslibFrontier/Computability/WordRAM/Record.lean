@@ -45,8 +45,8 @@ frames as `k` consecutive words at an address `addr`. This module provides:
   `writeWords`.
 * `Cslib.WordRAM.RecordSpec.HoldsAt.unique`, `Cslib.WordRAM.RecordSpec.holdsAt_write_iff`:
   uniqueness of decoded records and read-after-write characterization.
-* `Cslib.WordRAM.exec_append`, `Cslib.WordRAM.WP.of_exec_spec`, `Cslib.WordRAM.WP.of_append_exec`:
-  exact and weakest-precondition composition along `appendCode`.
+* `Cslib.WordRAM.WP.of_exec_spec`, `Cslib.WordRAM.WP.of_append_exec`: weakest-precondition
+  composition along `appendCode`.
 * `Cslib.WordRAM.storeCursor_exec`, `Cslib.WordRAM.storeRecord_exec`,
   `Cslib.WordRAM.RecordSpec.store_exec`: exact-step execution of sequential record stores.
 * `Cslib.WordRAM.loadCursor_exec`, `Cslib.WordRAM.loadRecord_exec`,
@@ -167,30 +167,19 @@ end RecordSpec
 
 /-! ## Right-associated composition rules for `appendCode` -/
 
-/-- Exact instruction-count execution rule for `appendCode`. -/
-theorem exec_append {B : Basis} {r w T₁ T₂ : ℕ} {c d : Code B r} {x y z : Data r}
-    (h₁ : Exec w c x y T₁) (h₂ : Exec w d y z T₂) :
-    Exec w (appendCode c d) x z (T₁ + T₂) := by
-  induction c generalizing x T₁ with
-  | seq c₁ c₂ _ ih =>
-    cases h₁ with
-    | seq he₁ he₂ =>
-      simpa only [appendCode, Nat.add_assoc] using he₁.seq (ih he₂)
-  | op _ | branch _ _ _ _ _ | loop _ _ _ | rand _ _ => exact h₁.seq h₂
-
 /-- `appendCode` preserves register `i` when both parts preserve `i`. -/
 theorem Code.preserves_appendCode {B : Basis} {r : ℕ} {c d : Code B r} {i : Fin r}
     (hc : c.Preserves i) (hd : d.Preserves i) : (appendCode c d).Preserves i := by
   induction c with
   | seq c₁ c₂ _ ih => exact ⟨hc.1, ih hc.2⟩
-  | op _ | branch _ _ _ _ _ | loop _ _ _ | rand _ _ => exact ⟨hc, hd⟩
+  | _ => exact ⟨hc, hd⟩
 
 /-- `appendCode` avoids `width%` when both parts do. -/
 theorem Code.not_readsWidth_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
     (hc : ¬c.ReadsWidth) (hd : ¬d.ReadsWidth) : ¬(appendCode c d).ReadsWidth := by
   induction c with
   | seq c₁ c₂ _ ih => exact not_or.mpr ⟨(not_or.mp hc).1, ih (not_or.mp hc).2⟩
-  | op _ | branch _ _ _ _ _ | loop _ _ _ | rand _ _ => exact not_or.mpr ⟨hc, hd⟩
+  | _ => exact not_or.mpr ⟨hc, hd⟩
 
 /-- Continue symbolic `WP` execution from an exact-count routine contract. -/
 theorem WP.of_exec_spec {B : Basis} {r w T : ℕ} {c : Code B r} {x : Data r}

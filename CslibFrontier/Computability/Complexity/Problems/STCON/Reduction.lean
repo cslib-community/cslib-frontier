@@ -204,33 +204,27 @@ noncomputable def writer : CounterProgram where
 
 variable {ntm D} (w : List Bool) {B : ℕ}
 
-/-- Bounded registers. -/
-private theorem bounded_regs {L u v y : ℕ} (hL : L ≤ B) (hu : u ≤ B) (hv : v ≤ B) (hy : y ≤ B) :
-    ∀ r ∈ [L, u, v, y], r ≤ B := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false]
-  omega
-
 /-- A counting loop writing `M` set bits. -/
 private theorem reachesOut_ones {b body exit M : ℕ} {bound : Expr}
     (hcode : (writer ntm D).CodeAt b (forCode b 1 bound body exit))
     (hbody : (writer ntm D).instr body = emit true (b + 2))
     (hbound : ∀ i, bound.eval [w.length, i, 0, 0] = M) (hM : M ≤ B) (hL : w.length ≤ B)
     {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
-    (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B) (b, [w.length, i₀, 0, 0])
+    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) (b, [w.length, i₀, 0, 0])
       (exit, [w.length, M, 0, 0]) (List.replicate M true) := by
-  obtain ⟨regs', hreach, hinv⟩ := reachesOut_forCode (w := frame w) (o := fun _ => [true])
+  obtain ⟨regs', hreach, hinv⟩ := reachesOut_forCode (w := delimit w) (o := fun _ => [true])
     (N := M) hcode
     (fun k regs => regs = [w.length, k, 0, 0] ∧ k ≤ M) hM
     (by
       rintro k regs ⟨rfl, hk⟩
-      exact ⟨rfl, hbound k, by simp, bounded_regs hL (by omega) (by omega) (by omega)⟩)
+      exact ⟨rfl, hbound k, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
     (by
       rintro k hk regs ⟨rfl, -⟩
       have hB : ∀ r ∈ [w.length, k, 0, 0], r ≤ B :=
-        bounded_regs hL (by omega) (by omega) (by omega)
+        forall_mem_four_le hL (by omega) (by omega) (by omega)
       exact ⟨[w.length, k, 0, 0], ReachesOut.emit hbody hB (ReachesOut.refl _), rfl, hB,
         by simp, by omega⟩)
-    [w.length, i₀, 0, 0] (bounded_regs hL hi₀ (by omega) (by omega))
+    [w.length, i₀, 0, 0] (forall_mem_four_le hL hi₀ (by omega) (by omega))
     (by simp)
   obtain ⟨rfl, -⟩ := hinv
   rwa [List.flatMap_def, List.map_const', List.length_range,
@@ -240,7 +234,7 @@ private theorem reachesOut_ones {b body exit M : ℕ} {bound : Expr}
 private theorem reachesOut_bit {l : ℕ} {e : Expr} {regs : List ℕ} {b : Bool}
     (hl : (writer ntm D).instr l = lt (const 0) e 31 32) (he : e.eval regs = b.toNat)
     (hB : ∀ r ∈ regs, r ≤ B) :
-    (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B) (l, regs) (22, regs) [b] := by
+    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) (l, regs) (22, regs) [b] := by
   refine ReachesOut.lt hl hB ?_
   rw [eval_const, he]
   cases b
@@ -259,9 +253,10 @@ private theorem reachesOut_entry_symbol (hL : w.length ≤ B)
     (hu : u ≤ vertexBound (k := k) (radix D w.length) + 1)
     (hv : v < vertexBound (k := k) (radix D w.length) + 1) (hy : y ≤ 2) :
     ∃ y' ≤ 2, y' = symbolCode w[queryIndex (k := k) (radix D w.length) u]? ∧
-      (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B)
+      (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
         (24, [w.length, u, v, y]) (29, [w.length, u, v, y']) [] := by
-  have hB : ∀ r ∈ [w.length, u, v, y], r ≤ B := bounded_regs hL (by omega) (by omega) (by omega)
+  have hB : ∀ r ∈ [w.length, u, v, y], r ≤ B :=
+    forall_mem_four_le hL (by omega) (by omega) (by omega)
   have hcode : (writer ntm D).CodeAt 24
       (readSymbolCode 24 3 29 (reg 0) (queryIndexExpr k (radixExpr D (reg 0)) (reg 1))) :=
     codeAt_of_prefix ⟨_, rfl⟩
@@ -275,10 +270,10 @@ private theorem reachesOut_entry (hL : w.length ≤ B)
     (hu : u ≤ vertexBound (k := k) (radix D w.length) + 1)
     (hv : v < vertexBound (k := k) (radix D w.length) + 1)
     (hy : y ≤ 2) :
-    ∃ y' ≤ 2, (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B)
+    ∃ y' ≤ 2, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
       (23, [w.length, u, v, y]) (22, [w.length, u, v, y']) [sinkAdj ntm D w u v] := by
   have hB : ∀ {y'}, y' ≤ 2 → ∀ r ∈ [w.length, u, v, y'], r ≤ B := fun hy' =>
-    bounded_regs hL (by omega) (by omega) (by omega)
+    forall_mem_four_le hL (by omega) (by omega) (by omega)
   by_cases hvb : v < vertexBound (k := k) (radix D w.length)
   · obtain ⟨y', hy', hsym, hreach⟩ :=
       reachesOut_entry_symbol (ntm := ntm) (D := D) w hL hN h2 hu hv hy
@@ -304,25 +299,25 @@ private theorem reachesOut_row (hL : w.length ≤ B)
     (hu : u < vertexBound (k := k) (radix D w.length) + 1)
     (hx : x ≤ vertexBound (k := k) (radix D w.length) + 1)
     (hy : y ≤ 2) :
-    ∃ y' ≤ 2, (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B)
+    ∃ y' ≤ 2, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
       (20, [w.length, u, x, y]) (19, [w.length, u, vertexBound (k := k) (radix D w.length) + 1, y'])
       ((List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u)) := by
   have hcode : (writer ntm D).CodeAt 20 (forCode 20 2 (numVerticesExpr (k := k) D) 23 19) :=
     codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, y', rfl, -, hy'⟩ := reachesOut_forCode (w := frame w)
+  obtain ⟨regs', hreach, y', rfl, -, hy'⟩ := reachesOut_forCode (w := delimit w)
     (o := fun v => [sinkAdj ntm D w u v]) (N := vertexBound (k := k) (radix D w.length) + 1) hcode
     (fun v regs => ∃ y, regs = [w.length, u, v, y] ∧
       v ≤ vertexBound (k := k) (radix D w.length) + 1 ∧
       y ≤ 2) hN
     (by
       rintro v regs ⟨y, rfl, hv, hy⟩
-      exact ⟨rfl, by simp, by simp, bounded_regs hL (by omega) (by omega) (by omega)⟩)
+      exact ⟨rfl, by simp, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
     (by
       rintro v hv regs ⟨y, rfl, -, hy⟩
       obtain ⟨y', hy', hreach⟩ := reachesOut_entry (ntm := ntm) (D := D) w hL hN h2 hu.le hv hy
-      exact ⟨_, hreach, rfl, bounded_regs hL (by omega) (by omega) (by omega),
+      exact ⟨_, hreach, rfl, forall_mem_four_le hL (by omega) (by omega) (by omega),
         y', by simp, by omega, hy'⟩)
-    [w.length, u, x, y] (bounded_regs hL (by omega) (by omega) (by omega))
+    [w.length, u, x, y] (forall_mem_four_le hL (by omega) (by omega) (by omega))
     ⟨y, by simp, by omega, hy⟩
   rw [flatMap_singleton_eq_map] at hreach
   exact ⟨y', hy', hreach⟩
@@ -330,14 +325,14 @@ private theorem reachesOut_row (hL : w.length ≤ B)
 /-- **The matrix**, by the outer counting loop at label `17`. -/
 private theorem reachesOut_matrix (hL : w.length ≤ B)
     (hN : vertexBound (k := k) (radix D w.length) + 1 ≤ B) (h2 : 2 ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
-    ∃ regs, (writer ntm D).ReachesOut (frame w) ((writer ntm D).Active B)
+    ∃ regs, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
       (17, [w.length, i₀, 0, 0]) (33, regs)
       ((List.range (vertexBound (k := k) (radix D w.length) + 1)).flatMap fun u =>
         (List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u)) ∧
       ∀ r ∈ regs, r ≤ B := by
   have hcode : (writer ntm D).CodeAt 17 (forCode 17 1 (numVerticesExpr (k := k) D) 20 33) :=
     codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, x, y, rfl, -, hx, hy⟩ := reachesOut_forCode (w := frame w)
+  obtain ⟨regs', hreach, x, y, rfl, -, hx, hy⟩ := reachesOut_forCode (w := delimit w)
     (o := fun u =>
       (List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u))
     (N := vertexBound (k := k) (radix D w.length) + 1) hcode
@@ -347,15 +342,15 @@ private theorem reachesOut_matrix (hL : w.length ≤ B)
       y ≤ 2) hN
     (by
       rintro u regs ⟨x, y, rfl, hu, hx, hy⟩
-      exact ⟨rfl, by simp, by simp, bounded_regs hL (by omega) (by omega) (by omega)⟩)
+      exact ⟨rfl, by simp, by simp, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩)
     (by
       rintro u hu regs ⟨x, y, rfl, -, hx, hy⟩
       obtain ⟨y', hy', hreach⟩ := reachesOut_row (ntm := ntm) (D := D) w hL hN h2 hu hx hy
-      exact ⟨_, hreach, rfl, bounded_regs hL (by omega) (by omega) (by omega),
+      exact ⟨_, hreach, rfl, forall_mem_four_le hL (by omega) (by omega) (by omega),
         _, y', by simp, by omega, le_rfl, hy'⟩)
-    [w.length, i₀, 0, 0] (bounded_regs hL hi₀ (by omega) (by omega))
+    [w.length, i₀, 0, 0] (forall_mem_four_le hL hi₀ (by omega) (by omega))
     ⟨0, 0, by simp, by omega, by omega, by omega⟩
-  exact ⟨_, hreach, bounded_regs hL (by omega) (by omega) (by omega)⟩
+  exact ⟨_, hreach, forall_mem_four_le hL (by omega) (by omega) (by omega)⟩
 
 
 variable (ntm) in
@@ -368,11 +363,11 @@ theorem computableInLogSpace_configurationInstance :
   simp only [encDelimited_apply, encBits_apply]
   set VB := vertexBound (k := k) (radix D w.length)
   set S := startID ntm (radix D w.length)
-  set B := ((frame w).length + 1) ^ (D * Fintype.card (Register k) + 1)
+  set B := ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + 1)
   have hS : S < VB := startID_lt_vertexBound ntm c w.length
   obtain ⟨hN, hL, h2⟩ := configurationCounter_bounds (k := k) D w
   have hreg (i : ℕ) (hi : i ≤ B) : ∀ r ∈ [w.length, i, 0, 0], r ≤ B :=
-    bounded_regs hL hi (by omega) (by omega)
+    forall_mem_four_le hL hi (by omega) (by omega)
   have hones₁ := reachesOut_ones (ntm := ntm) (D := D) w
     (codeAt_of_prefix ⟨_, rfl⟩)
     (show (writer ntm D).instr 5 = _ from rfl) (M := VB + 1) (fun _ => by simp [VB]) hN hL
@@ -390,10 +385,11 @@ theorem computableInLogSpace_configurationInstance :
   -- the input length is counted by reading the markers of the framed input
   have hcount := reachesOut_count (P := writer ntm D) (n := w.length) (fun j => [j, 0, 0, 0])
     (u := 0) (show (writer ntm D).instr 0 = _ from rfl) (show (writer ntm D).instr 1 = _ from rfl)
-    (fun _ _ => by simp) (fun j hj => bounded_regs (hj.trans hL) (by omega) (by omega) (by omega))
-    (fun j hj => by simpa using getElem?_frame_two_mul hj)
+    (fun _ _ => by simp)
+    (fun j hj => forall_mem_four_le (hj.trans hL) (by omega) (by omega) (by omega))
+    (fun j hj => by simpa using getElem?_delimit_two_mul hj)
     (by simp only [eval_mul, eval_const, eval_reg, List.getD_cons_zero,
-      getElem?_frame_two_mul_length]; decide) 0 (Nat.zero_le _)
+      getElem?_delimit_two_mul_length]; decide) 0 (Nat.zero_le _)
   have hchain := hcount.trans
     (hones₁.trans (ReachesOut.emit (show (writer ntm D).instr 6 = _ from rfl)
       (hreg _ (by omega)) (hones₂.trans (ReachesOut.emit

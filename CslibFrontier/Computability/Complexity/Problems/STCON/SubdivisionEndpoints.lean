@@ -79,8 +79,8 @@ theorem subdivisionEndpointIDs_eq {k : ℕ} {State : Type} [Fintype State]
 /-- Preparing both IDs takes native workspace linear in the encoded graph parameters
 and chain bound. -/
 theorem subdivisionEndpointIDs_inSpace :
-    ComputableInSpace subdivisionEndpointIDs (encPair encLayeredParameters encNat)
-      (encPair encNat encNat) (fun p => (encPair encLayeredParameters encNat p).length) := by
+    ComputableInSpace subdivisionEndpointIDs (encProd encLayeredParameters encNat)
+      (encProd encNat encNat) (fun p => (encProd encLayeredParameters encNat p).length) := by
   have hp := fst encLayeredParameters encNat
   have hb := snd encLayeredParameters encNat
   have hw := encLayeredParameters_width_budget hp

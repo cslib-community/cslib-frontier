@@ -28,7 +28,7 @@ open Cslib.GenericRAM.ExhaustiveCountFallback Cslib.Logic.PL Cslib.Logic.PL.CNF
 open Turing.MultiTapeTM
 
 /-- Runtime parameter pair `(N, B)` encoded in unary. -/
-abbrev encNB : ℕ × ℕ ↪ List Bool := encPair encUnary encUnary
+abbrev encNB : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
 
 private abbrev declExh (N₀ : ℕ) (x : (ℕ × ℕ) × CNF ℕ) : ℕ :=
   sparseCNFDeclaredCounter Prod.fst Prod.snd 3 N₀ countSystemExhaustive x
@@ -97,13 +97,13 @@ private def CheckSplitComputableInO (f : (ℕ × ℕ) × CNF ℕ → ℕ) : Prop
     Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
     ∀ R, ValidPolyTimeBound encNB Prod.fst Prod.snd 3 16 countSystemExhaustiveCertificate
         polySys R →
-      ComputableInO f (encPair encNB encCNF) encNat
+      ComputableInO f (encProd encNB encCNF) encNat
         (sparseCNFTimeBound encNB Prod.fst Prod.snd 3 16 poly qInit R)
-        (fun x => poly (encPair encNB encCNF x).length)
+        (fun x => poly (encProd encNB encCNF x).length)
 
 example :
     (CheckSplitComputableInO (declExh 16) ∧ CheckSplitComputableInO (leafExh 16)) ∧
-    PolyBounded (fun x : (ℕ × ℕ) × CNF ℕ => (encPair encNB encCNF x).length)
+    PolyBounded (fun x : (ℕ × ℕ) × CNF ℕ => (encProd encNB encCNF x).length)
       (sparseCNFLeafCertificate (encP := encNB) (NOf := Prod.fst) (BOf := Prod.snd) 3 16
         (by fun_prop) (by fun_prop) countSystemExhaustiveCertificate).space :=
   ⟨⟨computableInO_sparseCNFDeclaredCounter 3 16 (by fun_prop) (by fun_prop)

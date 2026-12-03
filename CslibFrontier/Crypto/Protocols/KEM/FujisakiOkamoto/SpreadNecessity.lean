@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Bot
+import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The `γ`-spreadness hypothesis of `FO^⊥` is load-bearing
@@ -143,17 +145,11 @@ theorem unspreadPointPKE_deltaCorrect [Fintype M] [Nonempty M]
     (P : ExplicitCoinPKE PK SK M R CT) (m₀ : M) {δ : ℝ}
     (hδ : P.DeltaCorrect δ) : (unspreadPointPKE P m₀).DeltaCorrect δ := by
   unfold ExplicitCoinPKE.DeltaCorrect at hδ ⊢
-  refine (ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top ?_) ?_).trans hδ
-  · rw [ProbComp.expect]
-    calc ∑' x, ProbComp.eval P.keyGen x * ENNReal.ofReal (P.keyPairMaxFailProb x.1 x.2)
-        ≤ ∑' x, ProbComp.eval P.keyGen x * 1 := by
-          gcongr with x
-          exact ENNReal.ofReal_le_one.mpr (P.keyPairMaxFailProb_le_one x.1 x.2)
-      _ = 1 := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  · simp only [ProbComp.expect, unspreadPointPKE]
-    gcongr with x
-    exact Finset.sup'_le _ _ fun m _ => (unspreadPointPKE_msgFailProb_le P m₀ x.1 x.2 m).trans
-      (P.msgFailProb_le_keyPairMaxFailProb x.1 x.2 m)
+  refine (ENNReal.toReal_mono P.keyGen_expect_maxFailProb_ne_top ?_).trans hδ
+  simp only [ProbComp.expect, unspreadPointPKE]
+  gcongr with x
+  exact Finset.sup'_le _ _ fun m _ => (unspreadPointPKE_msgFailProb_le P m₀ x.1 x.2 m).trans
+    (P.msgFailProb_le_keyPairMaxFailProb x.1 x.2 m)
 
 /-- On any pair of challenge messages `m₁ ≠ m₀` and `m₂ ≠ m₀`, `unspreadPointPKE P m₀` has the exact
 same fixed-message IND-CPA advantages (`indCpaAdvantage`) as `P`. It is not two-stage IND-CPA
@@ -226,19 +222,15 @@ private theorem gCache_eq_of_mem_support_simHashH_singleton (S : Scheme PK SK M 
     (hz : z ∈ (ProbComp.eval ((S.simHashH pk (false, mStar, cStar)).run
       { gCache := [(mStar, rStar)] })).support) :
     z.2.gCache = [(mStar, rStar)] := by
-  dsimp only [Scheme.simHashH] at hz
-  change z ∈ (ProbComp.eval (simHashG S.pke.sampleCoins mStar { gCache := [(mStar, rStar)] } >>=
-    fun a => (if S.pke.encDet pk mStar a.1 = cStar then simHashHq S.sampleKey cStar
-      else simHashHRaw S.sampleKey (false, mStar, cStar)) a.2)).support at hz
-  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hz
-  obtain ⟨⟨r, st₁⟩, hr, hz⟩ := hz
-  have hmem_m : ([(mStar, rStar)] : List (M × R)).lookup mStar = some rStar := by simp
-  rw [simHashG, RandomOracle.eval_zoomStateT_memoize, memoize_of_some _ _ _ _ hmem_m,
-    PMF.monad_pure_eq_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hr
-  cases hr
+  supp_cases hz [Scheme.simHashH, StateT.run_bind] with ⟨a, ha, hz⟩
+  have hst : a.2 = { gCache := [(mStar, rStar)] } := by
+    rcases Scheme.mem_support_simHashG ha with ⟨-, h⟩ | ⟨hnone, -, -⟩
+    · exact h
+    · simp at hnone
+  rw [hst] at hz
   split_ifs at hz
-  · exact Scheme.simHashHq_gCache_eq S.sampleKey cStar _ z hz
-  · exact Scheme.simHashHRaw_gCache_eq S.sampleKey (false, mStar, cStar) _ z hz
+  exacts [Scheme.simHashHq_gCache_eq S.sampleKey cStar _ z hz,
+    Scheme.simHashHRaw_gCache_eq S.sampleKey (false, mStar, cStar) _ z hz]
 
 /-- In the keyless simulator game `simBotGame`, `probeDecapsAdv` outputs `false` with probability
 `1`: when `m* = m₀` the query `none` equals `c*` and is rejected; when `m* ≠ m₀` the only cached
@@ -250,32 +242,28 @@ theorem eval_simBotGame_probeDecapsAdv (P : ExplicitCoinPKE PK SK M R CT) (m₀ 
   let S := unspreadScheme P m₀ sampleMsg sampleKey
   change ProbComp.eval (S.simBotGame probeDecapsAdv b) = PMF.pure false
   dsimp only [Scheme.simBotGame, Scheme.simFilterGame, probeDecapsAdv]
-  simp only [interp_norm, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [← PMF.bind_const (ProbComp.eval S.pke.keyGen) (PMF.pure false)]
-  congr 1 with ⟨pk, sk⟩ : 1
-  rw [← PMF.bind_const (ProbComp.eval S.sampleMsg) (PMF.pure false)]
-  congr 1 with mStar : 1
-  rw [← PMF.bind_const (ProbComp.eval S.pke.sampleCoins) (PMF.pure false)]
-  congr 1 with rStar : 1
-  refine (bind_congr_on_support _ _ (fun _ => PMF.pure false) fun z hz => ?_).trans
-    (PMF.bind_const _ _)
-  have hg := gCache_eq_of_mem_support_simHashH_singleton S pk mStar rStar
-    (S.pke.encDet pk mStar rStar) z hz
-  rw [← PMF.bind_const (ProbComp.eval S.sampleKey) (PMF.pure false)]
-  congr 1 with kRand : 1
-  dsimp only [Scheme.simFilterHandler, Scheme.simFilterDispatch, ROQuery.dispatch]
-  by_cases hm : mStar = m₀
-  · have hc : (none : Option CT) = S.pke.encDet pk mStar rStar := by
-      simp [S, unspreadScheme, unspreadPointPKE, hm]
-    simp [hc]
-  · have hc : (none : Option CT) ≠ S.pke.encDet pk mStar rStar := by
-      simp [S, unspreadScheme, unspreadPointPKE, hm]
-    have hbot : Scheme.simBotCheck S.pke pk z.2.gCache none = false := by
-      simp [Scheme.simBotCheck, hg, S, unspreadScheme, unspreadPointPKE, hm]
-    simp only [StateT.run, hc, ↓reduceIte, filterDecaps, hbot, Bool.cond_false]
-    change (((pure (none, z.2) : ProbComp (Option K × SimState M R (Option CT) K)).eval.bind
-      fun a => PMF.pure (Option.isSome a.1, a.2)).bind fun a => PMF.pure a.1) = PMF.pure false
-    simp
+  simp only [interp_norm, pmf_norm]
+  have hstep (pk : PK) (mStar : M) (rStar : R) :
+      ((S.simHashH pk (false, mStar, S.pke.encDet pk mStar rStar)).run
+        { gCache := [(mStar, rStar)] }).eval.bind (fun z =>
+          ((S.simFilterHandler (Scheme.simBotCheck S.pke pk) pk (S.pke.encDet pk mStar rStar)
+            (ROQuery.decaps none)).run z.2).eval.bind fun a => PMF.pure (Option.isSome a.1)) =
+        PMF.pure false := by
+    refine (bind_congr_on_support _ _ (fun _ => PMF.pure false) fun z hz => ?_).trans
+      (PMF.bind_const _ _)
+    have hg := gCache_eq_of_mem_support_simHashH_singleton S pk mStar rStar
+      (S.pke.encDet pk mStar rStar) z hz
+    dsimp only [Scheme.simFilterHandler, Scheme.simFilterDispatch, ROQuery.dispatch]
+    by_cases hm : mStar = m₀
+    · have hc : (none : Option CT) = S.pke.encDet pk mStar rStar := by
+        simp [S, unspreadScheme, unspreadPointPKE, hm]
+      simp [hc]
+    · have hc : (none : Option CT) ≠ S.pke.encDet pk mStar rStar := by
+        simp [S, unspreadScheme, unspreadPointPKE, hm]
+      have hbot : Scheme.simBotCheck S.pke pk z.2.gCache none = false := by
+        simp [Scheme.simBotCheck, hg, S, unspreadScheme, unspreadPointPKE, hm]
+      simp [hc, filterDecaps, hbot, StateT.run, StateT.pure_apply]
+  simp only [hstep, PMF.bind_const]
 
 /-- In the real `FO^⊥` game `roIndCcaBotGame`, `probeDecapsAdv` outputs `decide (m* ≠ m₀)` for
 each sampled challenge message `m* ← sampleMsg`. -/
@@ -288,28 +276,23 @@ theorem eval_roIndCcaBotGame_probeDecapsAdv (P : ExplicitCoinPKE PK SK M R CT) (
     (ProbComp.eval S.sampleMsg).map (fun mStar => decide (mStar ≠ m₀))
   dsimp only [Scheme.roIndCcaBotGame, probeDecapsAdv]
   simp only [interp_norm, pmf_norm]
-  rw [← PMF.bind_const (ProbComp.eval S.pke.keyGen)
-    ((ProbComp.eval S.sampleMsg).map (fun mStar => decide (mStar ≠ m₀)))]
-  congr 1 with ⟨pk, sk⟩ : 1
-  dsimp only [PMF.map, Function.comp_def]
-  congr 1 with mStar : 1
-  rw [← PMF.bind_const (ProbComp.eval S.pke.sampleCoins) (PMF.pure (decide (mStar ≠ m₀)))]
-  congr 1 with rStar : 1
-  rw [← PMF.bind_const (ProbComp.eval S.sampleKey) (PMF.pure (decide (mStar ≠ m₀)))]
-  congr 1 with kReal : 1
-  rw [← PMF.bind_const (ProbComp.eval S.sampleKey) (PMF.pure (decide (mStar ≠ m₀)))]
-  congr 1 with kRand : 1
-  dsimp only [Scheme.roBotHandler, ROQuery.dispatch]
-  by_cases hm : mStar = m₀
-  · have hc : (none : Option CT) = S.pke.encDet pk mStar rStar := by
-      simp [S, unspreadScheme, unspreadPointPKE, hm]
-    simp [hc, hm]
-  · have hc : (none : Option CT) ≠ S.pke.encDet pk mStar rStar := by
-      simp [S, unspreadScheme, unspreadPointPKE, hm]
-    have henc (r' : R) : S.pke.encDet pk m₀ r' = none := by
-      simp [S, unspreadScheme, unspreadPointPKE]
-    have hdec : S.pke.dec sk none = some m₀ := rfl
-    simp [StateT.run_bind, hc, hdec, henc, hm, pmf_norm, Scheme.decapsBotM_eq]
+  have hinner (pk : PK) (sk : SK) (mStar : M) (rStar : R) (kReal : K) :
+      ((S.roBotHandler pk sk (S.pke.encDet pk mStar rStar) (ROQuery.decaps none)).run
+        { gCache := [(mStar, rStar)],
+          hCache := [((false, mStar, S.pke.encDet pk mStar rStar), kReal)] }).eval.bind
+            (fun a => PMF.pure (Option.isSome a.1)) = PMF.pure (decide (mStar ≠ m₀)) := by
+    dsimp only [Scheme.roBotHandler, ROQuery.dispatch]
+    by_cases hm : mStar = m₀
+    · have hc : (none : Option CT) = S.pke.encDet pk mStar rStar := by
+        simp [S, unspreadScheme, unspreadPointPKE, hm]
+      simp [hm, hc]
+    · have hc : (none : Option CT) ≠ S.pke.encDet pk mStar rStar := by
+        simp [S, unspreadScheme, unspreadPointPKE, hm]
+      have henc (r' : R) : S.pke.encDet pk m₀ r' = none := by
+        simp [S, unspreadScheme, unspreadPointPKE]
+      have hdec : S.pke.dec sk none = some m₀ := rfl
+      simp [StateT.run_bind, hc, hdec, henc, hm, pmf_norm, Scheme.decapsBotM_eq]
+  simp only [hinner, PMF.bind_const, PMF.map, Function.comp_def]
 
 /-- **Necessity of the `qD · 2^{-γ}` spreadness term in `FO^⊥`**: for a uniform message sampler on a
 finite message space `M`, the 1-query adversary `probeDecapsAdv` (`qG = 0, qH = 0, qD = 1`)

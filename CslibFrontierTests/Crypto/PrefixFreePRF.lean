@@ -287,7 +287,7 @@ example {family : List Bool → List Bool → List Bool}
     IsComputationalUHF encUnary encBits pure (fun _ _ => lpBlockValid (fun _ => 2) 1)
       (fun _ d (key : BitString d) => cascadeFamily (fun _ => 1) family (List.ofFn key)) := by
   have hValid : ComputableInPolyTime (fun p : ℕ × List Bool => lpBlockValid (fun _ => 2) 1 p.2)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     (computableInPolyTime_lpBlockValid (.const 2)).comp
       ((ComputableInPolyTime.const 1).prod (.snd encUnary encBits))
   exact hF.isComputationalUHF_cascade (.const 1) (.const 2) hValid

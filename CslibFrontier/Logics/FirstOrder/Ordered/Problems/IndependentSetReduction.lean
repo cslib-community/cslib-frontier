@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
+import CslibFrontier.Tactic.FirstOrder
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -87,20 +88,6 @@ private def sizeAnchorGuard : qfNumericLanguage.Formula (Fin 1 × Fin 4) :=
   QFNumeric.isMax (0, 0) ⊓
     (QFNumeric.isZero (0, 1) ⊓ (QFNumeric.isZero (0, 2) ⊓ QFNumeric.isZero (0, 3)))
 
-private theorem isQF_isAnchor0 : isAnchor0.IsQF :=
-  (QFNumeric.isQF_isMax _).inf
-    ((QFNumeric.isQF_isZero _).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_isZero _)))
-
-private theorem isQF_conflictGuard : conflictGuard.IsQF :=
-  (QFNumeric.isQF_varEq _ _).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_isMax _))
-
-private theorem isQF_sizeClauseGuard : sizeClauseGuard.IsQF :=
-  (QFNumeric.isQF_isZero _).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_isZero _))
-
-private theorem isQF_sizeAnchorGuard : sizeAnchorGuard.IsQF :=
-  (QFNumeric.isQF_isMax _).inf
-    ((QFNumeric.isQF_isZero _).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_isZero _)))
-
 private def anchorToClauseFormula :
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin 4) :=
   .branch (QFNumeric.isZero (1, 3))
@@ -108,11 +95,6 @@ private def anchorToClauseFormula :
     (.branch (QFNumeric.isMax (1, 3))
       (.negLit FO.cnf.neg ![(1, 1), (1, 2)])
       (.const true))
-
-private theorem isQF_anchorToClauseFormula : anchorToClauseFormula.IsQF :=
-  ⟨QFNumeric.isQF_isZero _, ProjectionFormula.isQF_negLit _ _,
-    ⟨QFNumeric.isQF_isMax _, ProjectionFormula.isQF_negLit _ _,
-      ProjectionFormula.isQF_const true⟩⟩
 
 /-- Quantifier-free projection formulas for the dimension-4 `SAT → IndependentSet` reduction. -/
 def satToIndependentSetFormula :
@@ -139,19 +121,8 @@ noncomputable def satToIndependentSetInterpretation :
 
 theorem isQFProjection_satToIndependentSetInterpretation :
     satToIndependentSetInterpretation.IsQFProjection := by
-  refine FullTupleInterpretation.isQFProjection_ofQFProjection satToIndependentSetFormula
-    fun R => ?_
-  cases R
-  · exact ⟨QFNumeric.isQF_isZero _,
-      ⟨QFNumeric.isQF_isZero _,
-        ⟨QFNumeric.isQF_varEq _ _, ProjectionFormula.isQF_const true,
-          ProjectionFormula.IsQF.guardAnd isQF_conflictGuard (ProjectionFormula.isQF_const true)⟩,
-        ProjectionFormula.isQF_const false⟩,
-      ⟨QFNumeric.isQF_isZero _,
-        ⟨isQF_isAnchor0, isQF_anchorToClauseFormula, ProjectionFormula.isQF_const true⟩,
-        ProjectionFormula.isQF_const true⟩⟩
-  · exact ⟨isQF_sizeClauseGuard, ProjectionFormula.isQF_const true,
-      ProjectionFormula.IsQF.guardAnd isQF_sizeAnchorGuard (ProjectionFormula.isQF_const true)⟩
+  fo_qf [satToIndependentSetInterpretation, satToIndependentSetFormula, isAnchor0, conflictGuard,
+    sizeClauseGuard, sizeAnchorGuard, anchorToClauseFormula]
 
 /-! ### Tuple-level structure and clique-partition proof -/
 
@@ -178,20 +149,9 @@ private theorem eq_anchorTuple_iff {n : ℕ} [Fact (2 ≤ n)] (u : Fin 4 → Fin
     (u 0 = QFNumeric.maxFin n ∧ (u 1 = 0 ∧ (u 2 = 0 ∧ u 3 = 0))) ↔ u = anchorTuple n :=
   ⟨fun ⟨h0, h1, h2, h3⟩ => tuple4_ext h0 h1 h2 h3, fun h => h ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
 
-private theorem pair_arg1_12 {n : ℕ} (u v : Fin 4 → Fin n) :
-    (fun i : Fin 2 =>
-      (![u, v] (![((1 : Fin 2), (1 : Fin 4)), (1, 2)] i).1)
-        (![((1 : Fin 2), (1 : Fin 4)), (1, 2)] i).2) = ![v 1, v 2] := by
-  funext i
-  cases i using Fin.cases with
-  | zero => rfl
-  | succ i' => have hi : i' = 0 := Subsingleton.elim _ _; subst hi; rfl
-
 private theorem realize_isAnchor0 {n : ℕ} [Fact (2 ≤ n)] (u v : Fin 4 → Fin n) :
     isAnchor0.Realize (fun p : Fin 2 × Fin 4 => (![u, v] p.1) p.2) ↔ u = anchorTuple n := by
-  simp only [isAnchor0, Formula.realize_inf, QFNumeric.realize_isMax, QFNumeric.realize_isZero,
-    Matrix.cons_val_zero]
-  exact eq_anchorTuple_iff u
+  fo_simp [isAnchor0, eq_anchorTuple_iff]
 
 private theorem realize_anchorToClause {n : ℕ} [Fact (2 ≤ n)] [FO.cnf.Structure (Fin n)]
     (u v : Fin 4 → Fin n) :
@@ -199,19 +159,13 @@ private theorem realize_anchorToClause {n : ℕ} [Fact (2 ≤ n)] [FO.cnf.Struct
       (v 3 = 0 ∧ ¬ RelMap FO.cnf.pos ![v 1, v 2]) ∨
         (v 3 ≠ 0 ∧ ((v 3 = QFNumeric.maxFin n ∧ ¬ RelMap FO.cnf.neg ![v 1, v 2]) ∨
           v 3 ≠ QFNumeric.maxFin n)) := by
-  simp only [anchorToClauseFormula, ProjectionFormula.realize_toFormula_branch,
-    QFNumeric.realize_isZero, QFNumeric.realize_isMax, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    ProjectionFormula.realize_negLit, pair_arg1_12, ProjectionFormula.realize_const_true, and_true]
+  fo_simp [anchorToClauseFormula]
 
 private theorem relMap_size_iff (M : Structure FO.cnf) (u : Fin 4 → Fin M.size) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.size ![u] ↔
       (u 0 = 0 ∧ u 2 = 0 ∧ u 3 = 0) ∨ u = anchorTuple M.size := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp only [ProjectionFormula.realize_toFormula_branch, ProjectionFormula.realize_guardAnd,
-    sizeClauseGuard, sizeAnchorGuard, Formula.realize_inf, QFNumeric.realize_isZero,
-    QFNumeric.realize_isMax, Matrix.cons_val_zero, ProjectionFormula.realize_const_true, and_true,
-    eq_anchorTuple_iff]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, sizeClauseGuard,
+    sizeAnchorGuard, eq_anchorTuple_iff]
   exact ⟨fun h => h.imp_right And.right,
     fun h => h.elim .inl fun h => .inr ⟨fun hc => QFNumeric.zero_ne_maxFin (h ▸ hc.1).symm, h⟩⟩
 
@@ -242,26 +196,18 @@ private theorem ncard_size_satToIndependentSet (M : Structure FO.cnf) :
 private theorem adj_same_clause (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 = 0) (hv0 : v 0 = 0) (h1 : u 1 = v 1) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp [ProjectionFormula.realize_toFormula_branch, hu0, hv0, h1]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, hu0, hv0, h1]
 
 private theorem adj_top_block (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 ≠ 0) (hv0 : v 0 ≠ 0) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp [ProjectionFormula.realize_toFormula_branch, hu0, hv0]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, hu0, hv0]
 
 private theorem adj_junk_to_clause (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 ≠ 0) (huan : u ≠ anchorTuple M.size) (hv0 : v 0 = 0) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp only [ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, hu0, hv0,
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, hu0, hv0,
     realize_isAnchor0, huan]
-  tauto
 
 private theorem adj_anchor_to_clause_iff (M : Structure FO.cnf) {v : Fin 4 → Fin M.size}
     (hv0 : v 0 = 0) :
@@ -271,32 +217,19 @@ private theorem adj_anchor_to_clause_iff (M : Structure FO.cnf) {v : Fin 4 → F
         (v 3 ≠ 0 ∧ ((v 3 = QFNumeric.maxFin M.size ∧ ¬ RelMap (M := M) FO.cnf.neg ![v 1, v 2]) ∨
           v 3 ≠ QFNumeric.maxFin M.size)) := by
   have han0 : (anchorTuple M.size) 0 ≠ 0 := QFNumeric.zero_ne_maxFin.symm
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp only [ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, han0, hv0, false_and,
-    not_false_eq_true, true_and, not_true_eq_false, ProjectionFormula.realize_const_true, and_true,
-    or_false, false_or, realize_isAnchor0, realize_anchorToClause]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, han0, hv0,
+    realize_isAnchor0, realize_anchorToClause]
 
 private theorem not_adj_clause_to_top (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 = 0) (hv0 : v 0 ≠ 0) :
     ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp [ProjectionFormula.realize_toFormula_branch, hu0, hv0]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, hu0, hv0]
 
 private theorem adj_clause_to_clause_iff (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 = 0) (hv0 : v 0 = 0) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] ↔
       u 1 = v 1 ∨ (u 1 ≠ v 1 ∧ u 2 = v 2 ∧ u 3 = 0 ∧ v 3 = QFNumeric.maxFin M.size) := by
-  rw [satToIndependentSetInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToIndependentSetFormula]
-  simp only [ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-    QFNumeric.realize_varEq, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    hu0, hv0, true_and, not_true_eq_false, false_and, or_false,
-    ProjectionFormula.realize_const_true, ProjectionFormula.realize_const_false, and_true,
-    ProjectionFormula.realize_guardAnd, conflictGuard, Formula.realize_inf,
-    QFNumeric.realize_isMax]
+  fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, conflictGuard, hu0, hv0]
 
 end SatToIndependentSet
 

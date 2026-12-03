@@ -133,7 +133,7 @@ theorem compileToSymAnd_mod6_faithful :
 /-- Type-checked instantiation of Williams's Lemma 4.1 (`computableInO_compileToSymAnd`) at depth 2
 and composite modulus 6. -/
 example : ∃ C, ComputableInO (compileToSymAnd 2 6) (Unbounded.encExtCircuit 1)
-    (encPair encSymAndInstance encSymOutParam)
+    (encProd encSymAndInstance encSymOutParam)
     (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
       2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (2 * (6 + 2)) + 1)))
     (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
@@ -178,9 +178,9 @@ private theorem length_encExtCircuit_const_le (op : Unbounded.ExtOp)
       have har' : op.arity = 0 := har
       omega
     · simp [c, Circuit.oneGate, Circuit.code, Wire.toNat_gate]
-  rw [Circuit.encCircuit_apply, hcode, length_encPair, encUnary_apply, List.length_replicate,
-    Circuit.encCode, length_encPair, encList_cons, encList_nil, List.append_nil, encList_cons,
-    encList_nil, List.append_nil, length_frame, length_frame, Circuit.encGate, length_encPair,
+  rw [Circuit.encCircuit_apply, hcode, length_encProd, encUnary_apply, List.length_replicate,
+    Circuit.encCode, length_encProd, encList_cons, encList_nil, List.append_nil, encList_cons,
+    encList_nil, List.append_nil, length_delimit, length_delimit, Circuit.encGate, length_encProd,
     encList_nil, List.length_nil]
   dsimp only
   have hop : (Unbounded.encExtOp op).length = op.toNat := by

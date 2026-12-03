@@ -82,7 +82,7 @@ theorem isOraclePPT_cbcMacMultiQueryReduction {ℓ Q : ℕ → ℕ}
     {guessBatch : ℕ × ℕ → ProbComp (List (List Bool))}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
-    (hGuess : IsPPTOn (encPair encUnary encUnary) (encList encBits) guessBatch) :
+    (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch) :
     IsOraclePPT encBool (cbcMacMultiQueryReduction ℓ Q guessBatch) :=
   isOraclePPT_cbcMacToPrfDistinguisher (hℓ.unary_add' (ComputableInPolyTime.const 1))
     (isOraclePPT_prefixFreeBatchReduction ComputableInPolyTime.id' ComputableInPolyTime.id'

@@ -61,24 +61,24 @@ unary, there is one fixed binary multi-tape Turing machine with finitely many st
   within time and space `C * (t + (encIn a).length + 1) ^ D`;
 * the machine halts on `encIn a` exactly when some stage succeeds. -/
 theorem exists_unboundedSearch {f : α → ℕ → Option β}
-    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encPair encIn encUnary)
+    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd encIn encUnary)
       (encOption encOut)) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State) (C D : ℕ),
       (∀ a t b, (∀ s < t, f a s = none) → f a t = some b →
         tm.ComputesInTimeAndSpace (encIn a) (encOut b)
           (C * (t + (encIn a).length + 1) ^ D) (C * (t + (encIn a).length + 1) ^ D)) ∧
       (∀ a, tm.Halts (encIn a) ↔ ∃ t, (f a t).isSome) := by
-  let encS : Option (α × ℕ) ↪ List Bool := encOption (encPair encIn encUnary)
+  let encS : Option (α × ℕ) ↪ List Bool := encOption (encProd encIn encUnary)
   have hinit : ComputableInPolyTime (fun a => some (a, 0)) encIn encS :=
     (optionSome _).comp (id'.prod (const 0))
   have hnext : ComputableInPolyTime
       (fun p : α × ℕ => if (f p.1 p.2).isSome then none else some (p.1, p.2 + 1))
-      (encPair encIn encUnary) encS :=
+      (encProd encIn encUnary) encS :=
     ite' (optionIsSome hf) (const none) (by fun_prop)
   have hstep : ComputableInPolyTime (searchStep f) encS encS :=
     id'.optionElimWithInput (const none) (hnext.comp (snd encS _))
   have hout : ComputableInPolyTime (fun p : α × ℕ => (f p.1 p.2).elim [] encOut)
-      (encPair encIn encUnary) encBits :=
+      (encProd encIn encUnary) encBits :=
     hf.optionElimWithInput (body := fun _ => encOut) (const []) (encoding_comp (snd _ encOut))
   have hfin : ComputableInPolyTime
       (fun s : Option (α × ℕ) => s.elim [] fun p => (f p.1 p.2).elim [] encOut) encS encBits :=
@@ -93,8 +93,8 @@ theorem exists_unboundedSearch {f : α → ℕ → Option β}
     have hrun := hterm a t (2 * (encIn a).length + t + 2)
       (fun n hn => by
         rw [hstate n hn]
-        simp only [encS, encOption_some, encPair_apply, encUnary_apply, List.length_cons,
-          List.length_append, length_frame, List.length_replicate]
+        simp only [encS, encOption_some, encProd_apply, encUnary_apply, List.length_cons,
+          List.length_append, length_delimit, List.length_replicate]
         omega)
       (fun n hn => by simp [hstate (n + 1) hn, encS])
       (by rw [Function.iterate_succ_apply', hstate t le_rfl]; simp [searchStep, hb, encS])

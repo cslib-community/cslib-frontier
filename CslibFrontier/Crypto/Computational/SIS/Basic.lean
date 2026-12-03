@@ -234,12 +234,12 @@ variable (P)
 /-- The encoding of a SIS input: the framed unary security parameter followed by the encoded
 matrix (`encInput_apply`). -/
 def encInput : P.Input ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : P.Input ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : P.Input ↪ _).trans (encProd encUnary encBits)
 
 /-- The SIS input layout. -/
 theorem encInput_apply (x : P.Input) :
-    P.encInput x = frame (encUnary x.secParam) ++ SIS.encodeMatrix x.matrix := by
-  simp [encInput, Input.words, encPair, encBits]
+    P.encInput x = delimit (encUnary x.secParam) ++ SIS.encodeMatrix x.matrix := by
+  simp [encInput, Input.words, encProd, encBits]
 
 variable {P} in
 /-- The security parameter of a SIS input is computable in polynomial time from its encoding. -/

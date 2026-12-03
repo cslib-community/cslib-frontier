@@ -117,12 +117,9 @@ private theorem exists_root_Ioc_of_var_pos {cs : List ℚ} (hsep : (ofCoeffList 
     (hpos : 1 ≤ sturmVariationsList (sturmSeqList cs) u -
       sturmVariationsList (sturmSeqList cs) v) :
     ∃ r : ℝ, (u : ℝ) < r ∧ r ≤ (v : ℝ) ∧ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r := by
-  have hpR0 : (ofCoeffList cs).map (algebraMap ℚ ℝ) ≠ 0 :=
-    (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
   rw [card_roots_Ioc_eq hsep huv] at hpos
   obtain ⟨r, hr⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one hpos)
-  simp only [Finset.mem_filter, Multiset.mem_toFinset, mem_roots hpR0] at hr
-  exact ⟨r, hr.2.1, hr.2.2, hr.1⟩
+  exact ⟨r, (mem_roots_filter_iff hsep).mp hr⟩
 
 private theorem separateMidLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     ∀ (fuel depth : ℕ) (a m b : ℚ) (vm : ℕ),
@@ -147,7 +144,6 @@ private theorem separateMidLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Se
       ((lt_of_le_of_ne hr₁m fun h => hnotm (h ▸ hr₁)).trans hmr₂) har₁.le hr₂b
       (by omega) hwidth).elim
   | fuel + 1, depth, a, m, b, vm, hsum, ham, hmb, hvm, hca, hcb, hnotm, hwidth => by
-    let seq := sturmSeqList cs
     let m₁ := (a + m) / 2
     let m₂ := (m + b) / 2
     have ham1 : a < m₁ := by dsimp only [m₁]; linarith
@@ -158,7 +154,7 @@ private theorem separateMidLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Se
     have h1r := hvm ▸ sturmVariationsList_antitone hsep hm1m.le
     have h2l := hvm ▸ sturmVariationsList_antitone hsep hmm2.le
     have h2r := sturmVariationsList_antitone hsep hm2b.le
-    dsimp only [seq, m₁, m₂] at h1l h1r h2l h2r
+    dsimp only [m₁, m₂] at h1l h1r h2l h2r
     simp only [separateMidLoop]
     split_ifs with h1 h2
     · exact ⟨ham1.le, hm1m.le, le_rfl, hmb.le, hm1m,
@@ -209,13 +205,12 @@ private theorem sturmVariationsList_sub_eq_one_of_unique_Ioc {cs : List ℚ}
     (huniq : ∀ x : ℝ, (u : ℝ) < x → x ≤ (v : ℝ) →
       ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot x → x = r₀) :
     sturmVariationsList (sturmSeqList cs) u - sturmVariationsList (sturmSeqList cs) v = 1 := by
-  let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-  have hpR0 : pR ≠ 0 := (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
   rw [card_roots_Ioc_eq hsep huv]
-  have hset : pR.roots.toFinset.filter (fun r : ℝ => (u : ℝ) < r ∧ r ≤ (v : ℝ)) = {r₀} := by
+  have hset : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.filter
+      (fun r : ℝ => (u : ℝ) < r ∧ r ≤ (v : ℝ)) = {r₀} := by
     ext x
-    simp only [Finset.mem_filter, Multiset.mem_toFinset, mem_roots hpR0, Finset.mem_singleton]
-    exact ⟨fun ⟨hx, hxl, hxu⟩ => huniq x hxl hxu hx, fun h => h ▸ ⟨hr₀, hur₀, hr₀v⟩⟩
+    rw [mem_roots_filter_iff hsep, Finset.mem_singleton]
+    exact ⟨fun ⟨hxl, hxu, hx⟩ => huniq x hxl hxu hx, fun h => h ▸ ⟨hur₀, hr₀v, hr₀⟩⟩
   rw [hset, Finset.card_singleton]
 
 private theorem separatePair_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
@@ -632,12 +627,9 @@ theorem coeffsBelow_eq_of_ofCoeffList {cs : List ℚ} {p : ℚ[X]}
 /-- Soundness for `isolatePolyRootsTotal p` on squarefree `p : ℚ[X]`. -/
 theorem isolatePolyRootsTotal_isIsolatingFor {p : ℚ[X]} (hsq : Squarefree p) :
     ∀ J ∈ isolatePolyRootsTotal p, J.IsIsolatingFor (p.map (algebraMap ℚ ℝ)) := by
-  have heq : ofCoeffList (p.coeffsBelow (p.natDegree + 1)) = p :=
-    Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)
-  have hmap : p.map (algebraMap ℚ ℝ) =
-      (ofCoeffList (p.coeffsBelow (p.natDegree + 1))).map (algebraMap ℚ ℝ) := by rw [heq]
-  rw [isolatePolyRootsTotal, hmap]
-  exact isolateRootsTotal_isIsolatingFor (polySeparable hsq)
+  simpa only [isolatePolyRootsTotal,
+    Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)] using
+    isolateRootsTotal_isIsolatingFor (polySeparable hsq)
 
 /-- `Polynomial.aeval` soundness for `isolatePolyRootsTotal p` on squarefree `p : ℚ[X]`. -/
 theorem isolatePolyRootsTotal_aeval_unique {p : ℚ[X]} (hsq : Squarefree p) :
@@ -690,12 +682,9 @@ theorem polyTotalIsolatedRoot_strictMono {p : ℚ[X]} (hsq : Squarefree p) :
 theorem isolatePolyRootsTotal_bijective {p : ℚ[X]} (hsq : Squarefree p) :
     Function.Bijective (polyTotalIsolatedRoot hsq) := by
   have hbij := isolateRootsTotal_bijective (polySeparable hsq)
-  refine ⟨fun i j hij => ?_, fun ⟨x, hx⟩ => ?_⟩
-  · have hv : (polyTotalIsolatedRoot hsq i).val = (polyTotalIsolatedRoot hsq j).val :=
-      congrArg Subtype.val hij
-    exact hbij.1 (Subtype.ext hv)
-  · obtain ⟨i, hi⟩ := hbij.2 ⟨x, by rwa [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self _)]⟩
-    exact ⟨i, Subtype.ext (show (polyTotalIsolatedRoot hsq i).val = x from congrArg Subtype.val hi)⟩
+  exact ⟨fun _ _ hij => hbij.1 (Subtype.ext (congrArg Subtype.val hij : _)), fun ⟨x, hx⟩ =>
+    let ⟨i, hi⟩ := hbij.2 ⟨x, by rwa [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self _)]⟩
+    ⟨i, Subtype.ext (show (polyTotalIsolatedRoot hsq i).val = x from congrArg Subtype.val hi)⟩⟩
 
 private theorem hasCoeffBitBound_coeffsBelow {B : ℕ} {p : ℚ[X]}
     (hB : ∀ i ≤ p.natDegree, Int.natAbs (p.coeff i).num ≤ 2 ^ B ∧ (p.coeff i).den ≤ 2 ^ B) :

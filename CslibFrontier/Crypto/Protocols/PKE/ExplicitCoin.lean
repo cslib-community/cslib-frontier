@@ -157,6 +157,12 @@ theorem msgFailProb_le_one
   rw [msgFailProb]
   exact PMF.toOuterMeasure_toReal_le_one _ _
 
+/-- `ENNReal.ofReal` of `msgFailProb` is the outer measure of coins failing decryption. -/
+theorem ofReal_msgFailProb (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk : SK) (m : M) :
+    ENNReal.ofReal (P.msgFailProb pk sk m) =
+      (ProbComp.eval P.sampleCoins).toOuterMeasure {r | P.dec sk (P.encDet pk m r) ≠ some m} :=
+  ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)
+
 /-- If `Dec(sk, Enc(pk, m; r)) = some m` holds for every supported coin `r`, the message failure
 probability at `(pk, sk, m)` is `0`. -/
 theorem msgFailProb_eq_zero_of_support
@@ -191,6 +197,14 @@ theorem keyPairMaxFailProb_le_one [Fintype M] [Nonempty M]
     (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk : SK) :
     P.keyPairMaxFailProb pk sk ≤ 1 :=
   Finset.sup'_le _ _ fun m _ => P.msgFailProb_le_one pk sk m
+
+/-- The expected worst-message decryption failure probability over key generation is finite. -/
+theorem keyGen_expect_maxFailProb_ne_top [Fintype M] [Nonempty M]
+    (P : ExplicitCoinPKE PK SK M R CT) :
+    P.keyGen.expect (fun keys => ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2)) ≠ ⊤ :=
+  ne_top_of_le_ne_top ENNReal.one_ne_top <|
+    Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun keys =>
+      ENNReal.ofReal_le_one.mpr (P.keyPairMaxFailProb_le_one keys.1 keys.2)
 
 /-- **HHK17 `δ`-correctness** ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1,
 generalized from uniform coins to `sampleCoins`): the expectation over `(pk, sk) ← keyGen` of the

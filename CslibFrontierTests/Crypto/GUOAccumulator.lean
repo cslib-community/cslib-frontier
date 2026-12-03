@@ -206,19 +206,19 @@ example : powMod 35 (guoForgeryRoot 35 3 6 (-1)) 5 = 32 % 35 :=
 
 /-- `computableInPolyTime_guoVerifySubset` on all four inputs, read as nested pairs on `encNat`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => guoVerifySubset p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encNat (encPair encNat (encPair encNat encNat))) encBool :=
+    (encProd encNat (encProd encNat (encProd encNat encNat))) encBool :=
   computableInPolyTime_guoVerifySubset (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- `computableInPolyTime_guoVerifyNonMem` for `N = 35`, `g = 2`, `c = 8`, `h = 7`, with `b` read
 from `encNat` and `γ` from `encIntBin`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℤ => guoVerifyNonMem 35 2 8 7 p.1 p.2)
-    (encPair encNat encIntBin) encBool :=
+    (encProd encNat encIntBin) encBool :=
   computableInPolyTime_guoVerifyNonMem (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop) (by fun_prop)
 
 /-- `computableInPolyTime_guoNonMemCoeff` on `(h, E)`, read as a pair on `encNat`: the natural
 number `-γ`. -/
-example : ComputableInPolyTime (fun p : ℕ × ℕ => guoNonMemCoeff p.1 p.2) (encPair encNat encNat)
+example : ComputableInPolyTime (fun p : ℕ × ℕ => guoNonMemCoeff p.1 p.2) (encProd encNat encNat)
     encNat :=
   computableInPolyTime_guoNonMemCoeff (by fun_prop) (by fun_prop)
 
@@ -230,13 +230,13 @@ example : ComputableInPolyTime (fun E : ℕ => -(guoNonMemCoeff 7 E : ℤ)) encN
 /-- `computableInPolyTime_guoNonMemWitness` on `(N, g, h, E)`, read as nested pairs on `encNat`. -/
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ × ℕ × ℕ => guoNonMemWitness p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encNat (encPair encNat (encPair encNat encNat))) encNat :=
+    (encProd encNat (encProd encNat (encProd encNat encNat))) encNat :=
   computableInPolyTime_guoNonMemWitness (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- `computableInPolyTime_guoForgeryRoot` for `N = 35`, with `a`, `b` read from `encNat` and `γ`
 from `encIntBin`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℕ × ℤ => guoForgeryRoot 35 p.1 p.2.1 p.2.2)
-    (encPair encNat (encPair encNat encIntBin)) encNat :=
+    (encProd encNat (encProd encNat encIntBin)) encNat :=
   computableInPolyTime_guoForgeryRoot (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- `computableInPolyTime_guoCommit_toFinset` where Alice reads the modulus, the base and a list of
@@ -244,7 +244,7 @@ words, which may repeat, for a hash `H` on words computable in polynomial time. 
 example (H : List Bool → ℕ) (hH : ComputableInPolyTime H encBits encNat) :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List Bool) => guoCommit p.1.1 p.1.2 H p.2.toFinset)
-      (encPair (encPair encNat encNat) (encList encBits)) encNat :=
+      (encProd (encProd encNat encNat) (encList encBits)) encNat :=
   computableInPolyTime_guoCommit_toFinset (by fun_prop) (by fun_prop) (by fun_prop) hH
 
 /-- `computableInPolyTime_guoExponent_toFinset` supplies `E` for a list of words to the certificate

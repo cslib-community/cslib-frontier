@@ -118,7 +118,7 @@ def genuineRaw (C : Matrix V V ℝ) (i : ℕ) : Matrix V V ℝ :=
 /-- Genuine preparation child pulled back from Γ×Ζ to the single Ω. -/
 def genuinePrep (C : Matrix V V ℝ) (i : ℕ) (σ : Environment P J) : Matrix V V ℝ :=
   CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-    (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+    (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap r.terminal.rate
     (splitSource D ident r hr) (splitTerminal D ident r)
     (genuineRaw HP D ident r hr C i) (terminalSplit r.terminal.role σ)
 
@@ -133,11 +133,11 @@ theorem correctionRequest_eq_split (raw : Matrix V V ℝ)
     (prep : Spectators P J r.terminal.role × FrameChannel P 4 1 → Matrix V V ℝ)
     (maximum : V → ℝ) (σ : Environment P J) (x y : V) :
     correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
       (fun _ => raw) (fun σ => prep (terminalSplit r.terminal.role σ))
       (fun _ => maximum) σ x y =
     CorrectionRowRecipe.normalized (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap r.terminal.rate
       (splitSource D ident r hr) (splitTerminal D ident r) (splitUsage D ident r)
       raw prep maximum (terminalSplit r.terminal.role σ) x y := by
   simp only [correctionRequest, dite_eq_left hr]
@@ -152,15 +152,15 @@ Source and usage rates are independent of the terminal rank rate. -/
 theorem genuine_request_eq
     (C : Matrix V V ℝ) (i : ℕ) (σ : Environment P J) (x y : V) :
     correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
       (fun _ => genuineRaw HP D ident r hr C i) (genuinePrep HP D ident r hr C i)
       (fun _ => genuineMaximum HP D ident r hr C) σ x y =
     CorrectionRowRecipe.normalized (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap r.terminal.rate
       (splitSource D ident r hr) (splitTerminal D ident r) (splitUsage D ident r)
       (genuineRaw HP D ident r hr C i)
       (CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap r.terminal.rate
         (splitSource D ident r hr) (splitTerminal D ident r) (genuineRaw HP D ident r hr C i))
       (genuineMaximum HP D ident r hr C) (terminalSplit r.terminal.role σ) x y :=
   correctionRequest_eq_split HP D ident r hr _ _ _ σ x y
@@ -179,7 +179,7 @@ theorem genuine_request_mean (hD : D ≠ 0) (hid : Function.Injective ident)
     (𝔼 σ ∈ ({σ | r.source.retains (channels D) σ (ident x)} : Finset _),
       (r.terminal.rate / (((side P k : ℝ)/P)^4)) *
         correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
           (fun _ => genuineRaw HP D ident r hr C i) (genuinePrep HP D ident r hr C i)
           (fun _ => genuineMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (splitSource D ident r hr) (splitTerminal D ident r)
@@ -222,7 +222,7 @@ theorem genuine_request_mean_density (hD : D ≠ 0) (hid : Function.Injective id
       (r.terminal.rate / (dens {σ : Environment P J |
         r.usage.retains (channels D) σ (ident y)} : ℝ)) *
         correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
           (fun _ => genuineRaw HP D ident r hr C i) (genuinePrep HP D ident r hr C i)
           (fun _ => genuineMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (splitSource D ident r hr) (splitTerminal D ident r)
@@ -252,12 +252,7 @@ theorem split_usage_pair (hD : D ≠ 0) (hid : Function.Injective ident)
     (#{A | splitUsage D ident r A y ∧ splitTerminal D ident r A w} : ℝ) ≤
       32 * r.terminal.rate * #{A | splitUsage D ident r A y} := by
   have hne := ((CopyPadding.identifier_injective hD r.terminal.suffix).comp hid).ne hwy
-  have hp := mixed_pair_density (P := P) (J := 1) 0 H hk (side P u) (side_le P u) hne
-  rw [dens_filter_pi_eval (0 : Fin 1) (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P k) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) w) ∧
-    frameRetains P 4 (side P u) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) y)),
-    dens_filter_pi_eval (0 : Fin 1) (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P u) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) y))] at hp
+  have hp := frame_pair_density H hk (side P u) (side_le P u) hne
   apply card_filter_and_le_of_dens_le
   simpa only [splitUsage, splitTerminal, coordinate, hu, ht, hr.2.2,
     semanticSide_grid, Function.comp_apply, and_comm] using hp
@@ -276,7 +271,7 @@ theorem genuine_request_mean_usage (hD : D ≠ 0) (hid : Function.Injective iden
       (r.terminal.rate / (dens {σ : Environment P J |
         r.usage.retains (channels D) σ (ident y)} : ℝ)) *
         correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
           (fun _ => genuineRaw HP D ident r hr C i) (genuinePrep HP D ident r hr C i)
           (fun _ => genuineMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (splitSource D ident r hr) (splitTerminal D ident r)

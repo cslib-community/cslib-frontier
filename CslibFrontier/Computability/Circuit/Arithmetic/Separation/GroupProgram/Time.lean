@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Executions
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.FilterMap
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # The time of GROUP at the script of a group
@@ -67,15 +67,24 @@ theorem putCost_le {ub Lc : ℕ} {kss : List (List (List Bool))}
   induction kss with
   | nil => simp [putCost]
   | cons ks kss ih =>
-    have h1 := ih fun ks' h' => h ks' (List.mem_cons_of_mem _ h')
-    have h2 := List.sum_le_length_nsmul (ks.map fun k => ub + k.length + 1) (ub + Lc + 1)
-      fun y hy => by
-        obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hy
-        have := h ks List.mem_cons_self k hk
-        omega
-    simp only [putCost, List.map_cons, List.sum_cons, List.length_cons, List.length_map,
-      smul_eq_mul] at h1 h2 ⊢
-    nlinarith
+    have := ih fun ks' h' => h ks' (List.mem_cons_of_mem _ h')
+    have := h ks List.mem_cons_self
+    rw [putCost, List.map_cons, List.sum_cons, ← putCost]
+    circuit_bound [List.map_cons, List.sum_cons, List.length_cons]
+
+@[circuit_bound] private theorem putCost_ofFn_map_le {α : Type*} {n ub Lc : ℕ}
+    {f : Fin n → List α} {g : Fin n → α → List Bool} (h : ∀ b a, (g b a).length ≤ Lc) :
+    putCost ub (List.ofFn fun b => (f b).map (g b)) ≤
+      (∑ b, (f b).length) * (ub + Lc + 1) + n := by
+  simpa [List.sum_ofFn] using putCost_le (ub := ub) (Lc := Lc)
+    (kss := List.ofFn fun b => (f b).map (g b)) (by simp [h])
+
+@[circuit_bound] private theorem putCost_map_map_le {α β : Type*} {l : List α}
+    {f : α → List β} {g : α → β → List Bool} {ub Lc : ℕ} (h : ∀ a b, (g a b).length ≤ Lc) :
+    putCost ub (l.map fun a => (f a).map (g a)) ≤
+      (l.map fun a => (f a).length).sum * (ub + Lc + 1) + l.length := by
+  simpa [List.map_map, Function.comp_def] using putCost_le (ub := ub) (Lc := Lc)
+    (kss := l.map fun a => (f a).map (g a)) (by simp [h])
 
 section Counts
 
@@ -126,75 +135,32 @@ private theorem cost_baseInstructions (hx : ∀ κ, (x κ).length ≤ T)
     (hS : Fintype.card (Option S) ≤ X) (hA : K + K ≤ X) (p : Fin (K + K)) :
     ((baseInstructions qn cb q x ρ n key dkey p).map fun i => i.cost T ub + 1).sum ≤
       T + X * X + 3 * X + 2 + 3 * (∑ b, ((n p b : ℕ) + n b p)) * (ub + Lc + 1) := by
-  have hW := putCost_le (ub := ub) (Lc := Lc) (kss := (baseBody ρ n key dkey p).writeKeys)
-    (by simp [baseBody, hk])
-  have hR := putCost_le (ub := ub) (Lc := Lc) (kss := (baseBody ρ n key dkey p).readKeys)
-    fun ks hks k hk' => by
-      obtain ⟨b, rfl⟩ := List.mem_ofFn.1 hks
-      obtain ⟨k, -, rfl⟩ := List.mem_map.1 hk'
-      split_ifs
-      exacts [hd _, hk _]
-  have hfl : ((baseBody ρ n key dkey p).flags.map List.length).sum ≤ X * X := by
-    simpa [baseBody, tapes] using Nat.mul_le_mul hS hA
-  have hhead : (Fin.addCases (motive := fun _ => Instruction)
-      (fun κ => .block (qn (q κ.castSucc)) (qn (q κ.succ)) (baseBody ρ n key dkey p))
-      (fun κ => .input ((x κ).map (letterCode cb)).reverse (baseBody ρ n key dkey p)) p).cost T ub
-      ≤ T + (baseBody ρ n key dkey p).cost ub := by
-    induction p using Fin.addCases <;> simp [Instruction.cost, hx, -Fin.natAdd_eq_addNat]
-  have hdiag := List.sum_le_length_nsmul (((indicesBelow (n p p)).map fun k =>
-    Instruction.agree (key ⟨Fin.castAdd A' p, .init p p k⟩) (dkey (p, k))).map
-      fun i => i.cost T ub + 1) (2 * (ub + Lc + 1)) fun y hy => by
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hy
-    obtain ⟨k, -, rfl⟩ := List.mem_map.1 hi
-    have := hk ⟨Fin.castAdd A' p, .init p p k⟩
-    have := hd (p, k)
-    simp only [Instruction.cost]; omega
-  have hpp : (n p p : ℕ) ≤ ∑ b, (n p b : ℕ) :=
-    single_le_sum (f := fun b => (n p b : ℕ)) (fun _ _ => Nat.zero_le _) (mem_univ p)
-  have e1 : ((baseBody ρ n key dkey p).writeKeys.map List.length).sum = ∑ b, (n p b : ℕ) := by
-    simp [baseBody, List.sum_ofFn]
-  have e2 : ((baseBody ρ n key dkey p).readKeys.map List.length).sum = ∑ b, (n b p : ℕ) := by
-    simp [baseBody, List.sum_ofFn]
-  have e3 : (baseBody ρ n key dkey p).writeKeys.length = K + K := List.length_ofFn
-  have e4 : (baseBody ρ n key dkey p).readKeys.length = K + K := List.length_ofFn
-  have hppW := Nat.mul_le_mul_right (ub + Lc + 1) hpp
-  rw [e1, e3] at hW
-  rw [e2, e4] at hR
-  simp only [Body.cost, e3, List.length_map, length_indicesBelow, smul_eq_mul] at hhead hdiag
-  rw [baseInstructions, List.map_cons, List.sum_cons, sum_add_distrib]
-  ring_nf at hfl hW hR hdiag hppW ⊢; omega
+  have : Fintype.card (Option S) * (K + K) ≤ X * X := Nat.mul_le_mul hS hA
+  have : (n p p : ℕ) * (Lc + Lc + ub + 1 + 1) ≤ (∑ b, (n p b : ℕ)) * (2 * (ub + Lc + 1)) :=
+    Nat.mul_le_mul (single_le_sum (f := fun b => (n p b : ℕ)) (fun _ _ => Nat.zero_le _)
+      (mem_univ p)) (by omega)
+  rw [sum_add_distrib]
+  induction p using Fin.addCases <;>
+    circuit_bound [baseInstructions, baseBody, Body.cost, Instruction.cost, tapes, max_self,
+      Fin.addCases_left, Fin.addCases_right, List.map_cons, List.sum_cons, List.map_map,
+      Function.comp_apply, List.length_reverse, List.length_ofFn, List.length_map,
+      length_indicesBelow, Finset.length_toList, Finset.card_univ]
 
 /-- The time of the instruction of a role. -/
 private theorem cost_roleInstruction {cap : ℕ} (hP : P.Ok cap) (hk : ∀ c, (key c).length ≤ Lc)
     (hsl : ∀ r : M.Role, Fintype.card ((M.law r.1).SlotAt r.2) ≤ X)
     (hcn : ∀ r : M.Role, Fintype.card ((M.law r.1).ChannelAt r.2) ≤ X) (r : M.Role) :
-    (roleInstruction P n o key tg r).cost T ub + 1 ≤
+    (roleInstruction P n o key tg r).cost T ub ≤
       ((1 + Fintype.card ((M.law r.1).SlotAt r.2)) * P.count n o r.1 +
         ∑ ν : (M.law r.1).ChannelAt r.2, ((o ⟨r.1, ν.val⟩ : ℕ) + 1)) *
-        (ub + Lc + 1) + 2 * X + 2 := by
-  have h1 := putCost_le (ub := ub) (Lc := Lc) (kss := (slotList (M.law r.1) r.2).map fun e =>
-    ((P.ids n o ⟨r.1, e.val⟩).map fun u => key ⟨M.roleParty r, u⟩).reverse) fun ks hks k hk' => by
-      obtain ⟨e, -, rfl⟩ := List.mem_map.1 hks
-      obtain ⟨u, -, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 hk')
-      exact hk _
-  have h2 := putCost_le (ub := ub) (Lc := Lc) (kss := (channelList (M.law r.1) r.2).map fun ν =>
-    (indicesBelow (o ⟨r.1, ν.val⟩).succ).map fun k => key ⟨M.roleParty r, .new ⟨r.1, ν.val⟩ k⟩)
-    fun ks hks k hk' => by
-      obtain ⟨ν, -, rfl⟩ := List.mem_map.1 hks
-      obtain ⟨u, -, rfl⟩ := List.mem_map.1 hk'
-      exact hk _
-  have h3 : ∑ e : (M.law r.1).SlotAt r.2, (P.ids n o ⟨r.1, e.val⟩).length ≤
-      Fintype.card ((M.law r.1).SlotAt r.2) * P.count n o r.1 :=
-    (sum_le_sum fun (e : (M.law r.1).SlotAt r.2) _ => (Plan.length_ids (P := P) (n := n)
-      (o := o) (z := ⟨r.1, e.val⟩)).trans_le (hP.card_given_le n o ⟨r.1, e.val⟩)).trans (by simp)
-  simp only [List.map_map, Function.comp_def, List.length_reverse, List.length_map,
-    length_indicesBelow, Fin.val_succ, slotList, channelList, Finset.sum_map_toList,
-    Finset.length_toList, card_univ] at h1 h2
-  have h4 := hsl r
-  have h5 := hcn r
-  have h7 := Nat.mul_le_mul_right (ub + Lc + 1) h3
-  simp only [roleInstruction, Instruction.cost, slotList, channelList]
-  ring_nf at h1 h2 h7 ⊢; omega
+        (ub + Lc + 1) + 2 * X + 1 := by
+  have hids (e : (M.law r.1).SlotAt r.2) : (P.ids n o ⟨r.1, e.val⟩).length ≤ P.count n o r.1 :=
+    (Plan.length_ids (P := P) (n := n) (o := o) (z := ⟨r.1, e.val⟩)).trans_le
+      (hP.card_given_le n o ⟨r.1, e.val⟩)
+  have := hsl r; have := hcn r
+  circuit_bound [roleInstruction, Instruction.cost, slotList, channelList, ← List.map_reverse,
+    List.length_reverse, length_indicesBelow, Fin.val_succ, Finset.sum_map_toList,
+    Finset.length_toList, card_univ, Finset.sum_const, smul_eq_mul]
 
 omit [Fintype S] in
 /-- The new units of the channels of the roles of a group, at their parties, are cells of the
@@ -273,40 +239,31 @@ theorem groupTime_le {cap ι lh ev pd : ℕ} {bT bub : List Bool}
       (Lc + 1) * (T + ub + 2) + ι * T + 3 * (ev + pd + ι * lh) * (ub + Lc + 1) + 10 * X ^ 3 := by
   have hX : 1 ≤ X := le_trans Fintype.card_pos hS
   have hsum (l : List Instruction) : (l.map (Instruction.cost T ub)).sum + l.length =
-      (l.map fun i => i.cost T ub + 1).sum := by
-    simp [List.sum_map_add]
+      (l.map fun i => i.cost T ub + 1).sum := by simp [List.sum_map_add]
   rw [groupTime, hT, hub, add_assoc, hsum, groupScript, List.map_append, List.map_append,
     List.sum_append, List.sum_append, List.sum_map_flatMap, List.map_map]
-  have c1 := List.sum_le_length_nsmul ((baseParties grp g).map fun p =>
-    ((baseInstructions qn cb q x ρ n key dkey p).map fun i => i.cost T ub + 1).sum)
-    (T + X * X + 3 * X + 2 + 3 * lh * (ub + Lc + 1)) fun y hy => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
-      have := hlh p (mem_baseParties.1 hp)
-      exact (cost_baseInstructions hx hk hd hS hA p).trans (by gcongr)
   have hGf : (groupRoles grp g M).toFinset = univ.filter fun r => grp (M.roleParty r) = g :=
     Finset.ext fun r => by simp [mem_groupRoles]
   rw [← List.sum_toFinset _ (nodup_groupRoles grp g M), hGf]
-  have c2 := sum_le_sum (s := univ.filter fun r => grp (M.roleParty r) = g) fun r _ =>
-    cost_roleInstruction (T := T) (ub := ub) (P := P) (n := n) (o := o) (key := key) (tg := tg)
-      hP hk hsl hcn r
-  have c3 := sum_channels_le (n := n) (o := o) (grp := grp) (g := g)
-  have c4 : #(univ.filter fun r => grp (M.roleParty r) = g) ≤ X := (card_le_univ _).trans hR
-  have c5 := cost_endInstructions (T := T) (P := P) (n := n) (o := o) (grp := grp) (g := g) hk b
-  have h1 : (bT.length + 1) * (T + 1) ≤ (Lc + 1) * (T + 1) := Nat.mul_le_mul_right _ (by omega)
-  have h2 : (bub.length + 1) * (ub + 1) ≤ (Lc + 1) * (ub + 1) := Nat.mul_le_mul_right _ (by omega)
-  rw [List.length_map, smul_eq_mul] at c1
-  have h3 := Nat.mul_le_mul_right (T + X * X + 3 * X + 2 + 3 * lh * (ub + Lc + 1)) hι
-  have h4 := Nat.mul_le_mul_right (2 * X + 2) c4
-  have h5 : ι * (X * X + 3 * X + 2) ≤ X * (X * X + 3 * X + 2) := Nat.mul_le_mul_right _ hιX
-  have h6 : X * X ≤ X ^ 3 := by nlinarith
-  have h7 : X ≤ X * X := Nat.le_mul_of_pos_left _ hX
-  have h8 := Nat.mul_le_mul_right (ub + Lc + 1) hev
-  have h9 := Nat.mul_le_mul_right (ub + Lc + 1) hpd
-  have h10 := Nat.mul_le_mul_right (ub + Lc + 1) c3
-  unfold roleUnitCount at h9
-  simp only [Function.comp_def, sum_add_distrib, ← sum_mul, sum_const, smul_eq_mul] at c2 h9 h10 ⊢
+  simp only [Function.comp_def]
+  have : ∀ p ∈ baseParties grp g,
+      ((baseInstructions qn cb q x ρ n key dkey p).map fun i => i.cost T ub + 1).sum ≤
+        T + X * X + 3 * X + 2 + 3 * lh * (ub + Lc + 1) := fun p hp =>
+    (cost_baseInstructions (qn := qn) (cb := cb) (q := q) (ρ := ρ) (n := n) (T := T) (ub := ub)
+      hx hk hd hS hA p).trans (by have := hlh p (mem_baseParties.1 hp); gcongr)
+  have := cost_roleInstruction (T := T) (ub := ub) (P := P) (n := n) (o := o) (key := key)
+    (tg := tg) hP hk hsl hcn
+  have := cost_endInstructions (T := T) (P := P) (n := n) (o := o) (grp := grp) (g := g) hk b
+  have hch := sum_channels_le (n := n) (o := o) (grp := grp) (g := g)
+  simp only [sum_add_distrib, ← sum_mul, sum_const, smul_eq_mul] at hch
+  have hrc : #(univ.filter fun r => grp (M.roleParty r) = g) ≤ X := (card_le_univ _).trans hR
+  have hX2 : X ≤ X * X := Nat.le_mul_of_pos_left _ hX
+  have hX3 : X * X ≤ X ^ 3 := by nlinarith
+  have := Nat.mul_le_mul_right (T + X * X + 3 * X + 2 + 3 * lh * (ub + Lc + 1)) hι
+  have := Nat.mul_le_mul_right (X * X + 3 * X + 2) hιX
+  unfold roleUnitCount at hpd
   generalize ub + Lc + 1 = W at *
-  nlinarith
+  circuit_bound [sum_add_distrib, ← sum_mul, sum_const, smul_eq_mul]
 
 end Time
 

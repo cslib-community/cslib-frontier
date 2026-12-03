@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Uniform native certificates for fixed-key bootstrapping
@@ -50,8 +49,8 @@ namespace Cslib.Crypto.Homomorphic.FixedKey
 open Circuits Probability Turing.MultiTapeTM
 
 variable {α : Type} {input : α ↪ List Bool} {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {n : α → ℕ} {pk sk ciphertext : α → List Bool}
 
@@ -61,17 +60,8 @@ The key generator has no circuit-size or depth parameter. -/
 @[fun_prop]
 theorem isPPTOn_keyGen
     (hn : ComputableInPolyTime n input encUnary) :
-    IsPPTOn input (encPair encBits encBits) (fun a => keyGen E (n a)) := by
-  apply (hkeyGen.preprocess hn).bind_with
-  have hbits := Scheme.isPPTOn_encryptBits hencrypt
-    (show ComputableInPolyTime
-      (fun p : α × (List Bool × List Bool) => n p.1)
-      (encPair input (encPair encBits encBits)) encUnary by fun_prop)
-    (ComputableInPolyTime.snd _ _).fst'
-    (ComputableInPolyTime.snd _ _).snd'
-  simpa only [bind_pure_comp] using hbits.map_with
-    (right := encPair encBits encBits)
-    (f := fun p rows => (encPublicKey (p.2.1, rows), p.2.2)) (by fun_prop)
+    IsPPTOn input (encProd encBits encBits) (fun a => keyGen E (n a)) := by
+  ppt [keyGen, encPublicKey, Encryption.encCircularPublicKey]
 
 include hencrypt in
 /-- Decode any public word and encrypt under the decoded base public key. -/
@@ -103,18 +93,8 @@ theorem computableInPolyTime_decrypt
   Boolean.computableInPolyTime_evalCircuit (hD.comp hn) (hsk.bitsAppend hc)
 
 variable (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
-
-private theorem computableInPolyTime_replicate {β : Type} {encB : β ↪ List Bool}
-    {count : α → ℕ} {value : α → β}
-    (hcount : ComputableInPolyTime count input encUnary)
-    (hvalue : ComputableInPolyTime value input encB) :
-    ComputableInPolyTime (fun a => List.replicate (count a) (value a)) input (encList encB) := by
-  simpa only [List.map_const', List.length_range, Function.comp_def] using
-    ComputableInPolyTime.mapWithInput (f := fun a _ => value a)
-      (ComputableInPolyTime.range.comp hcount)
-      (hvalue.comp (ComputableInPolyTime.fst input encUnary))
 
 include hencrypt hevaluate hD in
 /-- Compute the actual output depth, repeat the public artifact, and run the compiler and
@@ -132,13 +112,7 @@ theorem isPPTOn_evaluateCircuit {inputCount : α → ℕ}
     IsPPTOn input (encList encBits)
       (fun a => evaluateCircuit D (n a) (pk a) (encryptedKey a) (inputs a)
         (inputCount a) (code a)) := by
-  have hdepth := Boolean.computableInPolyTime_depthCode hcount hcode
-  have hrepeats : ComputableInPolyTime
-      (fun a => 2 * Boolean.depthCode (inputCount a) (code a)) input encUnary := by fun_prop
-  exact Scheme.isPPTOn_evaluateCircuit D hencrypt hevaluate hD hn
-    (computableInPolyTime_replicate hrepeats hpk)
-    (computableInPolyTime_replicate hrepeats hek)
-    hinputs hcount hcode
+  ppt [evaluateCircuit]
 
 include hencrypt hevaluate hD in
 /-- One uniform native certificate evaluates all finite circuits under the same public artifact.
@@ -152,11 +126,9 @@ theorem isPPTOn_evaluate {c : α → Σ m, Circuit Boolean.signature m 1}
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     IsPPTOn input encBits (fun a => evaluate D (n a) (pk a) (c a) (inputs a)) := by
   have hpublic := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hview := Boolean.computableInPolyTime_arity_code 1
-  have hparts := hview.comp hc
+  have hparts := (Boolean.computableInPolyTime_arity_code 1).comp hc
   exact (isPPTOn_evaluateCircuit hencrypt D hD hevaluate hn
-    hpublic.fst' hpublic.snd' hinputs
-    hparts.fst' hparts.snd').map (ComputableInPolyTime.headD [])
+    hpublic.fst' hpublic.snd' hinputs hparts.fst' hparts.snd').map (by fun_prop)
 
 include hD in
 /-- Unary input arity in the emitted decryption circuit bounds both unchanged widths
@@ -182,14 +154,14 @@ include hkeyGen hencrypt in
 /-- The constructed scheme's actual key generator is strict PPT. -/
 @[fun_prop]
 theorem isPPTOn_scheme_keyGen :
-    IsPPTOn encUnary (encPair encBits encBits) (scheme D).keyGen :=
+    IsPPTOn encUnary (encProd encBits encBits) (scheme D).keyGen :=
   isPPTOn_keyGen hkeyGen hencrypt (by fun_prop)
 
 include hencrypt in
 /-- The constructed scheme's actual encryption algorithm is strict PPT. -/
 @[fun_prop]
 theorem isPPTOn_scheme_encrypt :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => (scheme D).encrypt n pk bit) := by
   apply isPPTOn_encrypt hencrypt <;> fun_prop
 
@@ -199,7 +171,7 @@ include hD in
 theorem computableInPolyTime_scheme_decrypt :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D).decrypt n sk c)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   apply computableInPolyTime_decrypt D hD <;> fun_prop
 
 include hencrypt hevaluate hD in
@@ -207,7 +179,7 @@ include hencrypt hevaluate hD in
 @[fun_prop]
 theorem isPPTOn_scheme_evaluate :
     IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => (scheme D).evaluate n pk C cts) := by
   apply isPPTOn_evaluate hencrypt D hD hevaluate <;> fun_prop
 

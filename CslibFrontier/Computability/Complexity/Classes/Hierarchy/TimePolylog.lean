@@ -83,7 +83,7 @@ theorem computableInO_verdict_linear :
   have heq := (ComputableInO.eq (encList encUnary)).comp
     ((ComputableInO.const (encMid := encList encUnary) [eBit true]).prod
       (ComputableInO.fst (encList encUnary) encBool))
-  have hfin := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
   refine ((hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
     (fun r => ?_) fun r => ?_).of_enc_eq fun r => ?_
@@ -91,7 +91,7 @@ theorem computableInO_verdict_linear :
   · simp only [verdict, Function.comp_apply, encBool_apply, List.cons.injEq, and_true]
     rw [decide_eq_decide.mpr eq_comm]
   all_goals
-    have h₁ := length_le_encPair_left (encList encUnary) encBool r
+    have h₁ := length_le_encProd_left (encList encUnary) encBool r
     enc_len [Function.comp_apply, show eBit true = 1 from rfl] at h₁ ⊢
 
 /-- The numeric core of the resources of the clocked diagonal with the `O(t log t)` universal
@@ -173,7 +173,7 @@ theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}
           ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) + 1) := by
     have hL : 2 ^ (undelimit x).length ≤ x.length := of_decide_eq_true hs
     have hN := length_encList_map_eBit_le x
-    have hJ := Universal.length_encNat_le (J x.length)
+    have hJ := length_encNat_le_self (J x.length)
     refine hK hL ((hcA _).trans (Nat.mul_le_mul_left _ (hL.trans (Nat.le_succ _)))) (hce _)
       (listMax_le fun a ha => ?_) ?_
     · obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha

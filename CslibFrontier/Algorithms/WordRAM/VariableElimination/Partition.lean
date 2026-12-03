@@ -41,14 +41,11 @@ structure PartitionArgs where
   /-- Field `liveLen` of `PartitionArgs`. -/
   liveLen : ℕ
 
-/-- Product equivalence encoding `PartitionArgs` as words. -/
-@[expose] def PartitionArgs.equiv : PartitionArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.x, s.livePtr), s.liveLen)
-  invFun := fun ((x, livePtr), liveLen) => ⟨x, livePtr, liveLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `PartitionArgs`. -/
+word_enc_structure encPartitionArgs : PartitionArgs where
+  x : wordWords, livePtr : wordWords, liveLen : wordWords
 
-instance : WordEncoding PartitionArgs := .ofEquiv PartitionArgs.equiv
+instance : WordEncoding PartitionArgs := ⟨3, encPartitionArgs⟩
 
 private structure PartitionState where
   curDesc : ℕ
@@ -57,13 +54,10 @@ private structure PartitionState where
   rDst : ℕ
   rCnt : ℕ
 
-private def PartitionState.equiv : PartitionState ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.curDesc, s.bDst), s.bCnt), s.rDst), s.rCnt)
-  invFun := fun ((((curDesc, bDst), bCnt), rDst), rCnt) => ⟨curDesc, bDst, bCnt, rDst, rCnt⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encPartitionState : PartitionState where
+  curDesc : wordWords, bDst : wordWords, bCnt : wordWords, rDst : wordWords, rCnt : wordWords
 
-private instance : WordEncoding PartitionState := .ofEquiv PartitionState.equiv
+private instance : WordEncoding PartitionState := ⟨5, encPartitionState⟩
 
 /-- Return record holding pointer/length pairs for bucket and rest factors. -/
 structure PartitionRes where
@@ -76,15 +70,11 @@ structure PartitionRes where
   /-- Field `restLen` of `PartitionRes`. -/
   restLen : ℕ
 
-/-- Product equivalence encoding `PartitionRes` as words. -/
-@[expose] def PartitionRes.equiv : PartitionRes ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.bucketPtr, s.bucketLen), s.newLiveBuf), s.restLen)
-  invFun := fun (((bucketPtr, bucketLen), newLiveBuf), restLen) =>
-    ⟨bucketPtr, bucketLen, newLiveBuf, restLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful four-word encoding of `PartitionRes`. -/
+word_enc_structure encPartitionRes : PartitionRes where
+  bucketPtr : wordWords, bucketLen : wordWords, newLiveBuf : wordWords, restLen : wordWords
 
-instance : WordEncoding PartitionRes := .ofEquiv PartitionRes.equiv
+instance : WordEncoding PartitionRes := ⟨4, encPartitionRes⟩
 
 private def partitionStep (p : ℕ × PartitionState) : Memory.Prog PartitionState :=
   Memory.read p.2.curDesc >>= fun scPtr =>
@@ -190,8 +180,8 @@ private theorem partitionStep_framed {w x livePtr L maxScope k : ℕ}
   have hwd (dst) (h1 : s.frontier ≤ dst) (h2 : dst + 4 ≤ t.frontier) :=
     writeDesc_spec (w := w) (F := s.frontier) ⟨dst, t.mem (livePtr + 4 * k),
       t.mem (livePtr + 4 * k + 1), t.mem (livePtr + 4 * k + 2),
-      t.mem (livePtr + 4 * k + 3)⟩ hwf_t h1 h2 (by dsimp only; omega)
-      (by dsimp only; omega) hsl hel hsc' hent'
+      t.mem (livePtr + 4 * k + 3)⟩ hwf_t h1 h2 (Or.inl (by dsimp only; omega))
+      (Or.inl (by dsimp only; omega)) hsl hel hsc' hent'
   have hwt (dst) (h1 : s.frontier ≤ dst) (h2 : dst + 4 ≤ t.frontier) :=
     writeDesc_framed (w := w) _ (hwd dst h1 h2).1 h1
   have hwB := hwt (s.frontier + 4 * (partBucket x k live).length) (by omega) (by omega)

@@ -4,8 +4,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 - **Williams's NEXP ⊄ ACC⁰ and Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NEXP, then NQP, has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
   This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
-- **Circuit lower bounds from refuting ETH** ([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539)): `E^NP ⊄ SIZE(O(n))`, and a language in `E^NP` whose fan-in-two circuits need more than `c n √log n` gates infinitely often, by Williams's witness-circuit argument with #CircuitSAT counters.
-  It requires connecting the exponential nondeterministic time hierarchy to framed witness preparation and building the linear-size decoder and checker uniformly.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier.
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
 - **Monotone circuits versus P**: a monotone language in P whose monotone circuit complexity is exponential, the gap of É. Tardos (1988).
@@ -18,7 +16,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Identity testing and hitting sets** ([#891](https://github.com/cslib-community/cslib-frontier/issues/891)): polynomial identity testing and hitting sets for arithmetic circuits, beyond the hitting sets for small partial-derivative spaces, sums of powers of linear forms, ROABPs and non-commutative ABPs.
   Also the Kabanets–Impagliazzo theorem: a deterministic PIT algorithm implies NEXP ⊄ P/poly or the permanent has no polynomial-size arithmetic circuits.
 - **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
-  Hardness still needs formulas for VP witnesses, the two-entry selector gadget, and elimination of Boolean sums with repeated selectors.
+  Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
 - **Non-commutative formulas and branching programs**: the reduction from general to homogeneous layered non-commutative ABPs, so that Nisan's lower bounds apply to general ABPs, and non-commutative formula lower bounds for the determinant and permanent.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.

@@ -49,6 +49,28 @@ For an investigation, ask for a decision you can use:
 > complete existing client, identify the main difficulty, and propose a bounded next step. State
 > which conclusions come from source inspection and which were checked by running Lean.
 
+For a long-proof refactoring pass ([targeting long proofs](../policy/workflow.md#targeting-long-proofs)):
+
+> Run a read-only triage pass over 10–20 candidate proofs from
+> `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`. Check open PRs with
+> `gh pr list --state open --limit 300 --json number,isDraft,title,files` (skip targets covered by
+> open non-draft PRs or active drafts targeting that proof) and recent refactors with
+> `git log -n 30 --grep='^refactor' --oneline -- CslibFrontier/<Area>`. Group sibling declarations
+> in the same file or directory, read each proof, its helpers and nearby modules, and classify why
+> it is long: substantial incidental length (wrong representation or route, bypassed library
+> machinery or automation, unfactored symmetry or repeated invariant/branch plumbing, or tactic
+> verbosity — not ~10–20% local polish), essential mathematical length, or blocked on an
+> out-of-scope API change (changing another module's public representation or touching a
+> high-fan-in hub/tactic module). Skip the essential and API-blocked proofs—walking away is an
+> expected outcome—record their names and commit SHA in the area triage thread (opening one if none
+> exists), and never split an essentially long proof into single-use helpers or `def` bodies. For automation-bypassed targets,
+> verify the tactic's rule set or a working client and allow the worker to stop and report a real
+> elaboration blocker. Then implement (or assign workers to) only the clearest bad-reason wins: fix
+> the root cause and sibling proofs in the file or directory that share it, preserve public
+> statements, remove unused helpers and imports, and report the diagnosis, before/after proof-body
+> lines (`python3 scripts/proof_lengths.py --file-totals origin/main`), elaboration cost and what
+> remains long.
+
 For orientation, it is useful to ask an agent to summarize `AGENTS.md` and the `policy/` file for
 its task, for its assigned role, and point to the relevant manual sections. Require source locations for substantive claims. The
 manuals provide a shared reference when a summary omits something or two agents disagree.
@@ -156,7 +178,10 @@ Make the scope and authority clear. A coordinator request can say:
 If you run several coordinators, name one existing coordinator the tender: it reviews, fixes and
 queues work in flight and starts no long program of its own. Its priorities, and the ceiling on
 each fleet's unfinished pull requests, are in
-[Backpressure and tending](../policy/workflow.md#backpressure-and-tending).
+[Backpressure and tending](../policy/workflow.md#backpressure-and-tending). When filling a fleet's
+[improvement share](../policy/workflow.md#improvement-share), coordinators can draw refactoring
+tasks from [long-proof triage](../policy/workflow.md#targeting-long-proofs) using
+`scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`.
 
 Reviewers with write access queue the exact heads they approve using the
 [helper from trusted current main](workflows/agent-operations.md#queue-approved-work-and-keep-its-approval),

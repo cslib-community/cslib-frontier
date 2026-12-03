@@ -335,15 +335,10 @@ theorem no_noop_highProbImpl_dictionary {r_ds k_init w base : ℕ}
       ExecRand w P.code d m → ∀ z ∈ m.eval.support, z.1 = d := by
     intro d m hm z hz
     rw [hcode] at hm
-    cases hm with
-    | op ho =>
-      rw [ProbComp.support_eval] at hz
-      cases OracleComp.eq_of_mem_supportWith_pure hz
-      have hcp : (Op.copy (B := .exact) (r := r_ds + 1) 0 0).eval w d = some d := by
-        simp [Data.set_eq_self]
-      rw [hcp] at ho
-      injection ho with h_eq
-      exact h_eq.symm
+    have hcp : (Op.copy (B := .exact) (r := r_ds + 1) 0 0).eval w d = some d := by
+      simp [Data.set_eq_self]
+    rw [hm.unique (ExecRand.op hcp), ProbComp.support_eval] at hz
+    exact congrArg Prod.fst (OracleComp.eq_of_mem_supportWith_pure hz)
   cases hex with
   | @cons _ _ _ _ m₁ μ₁ hstep₁ hrest₁ =>
     obtain ⟨p₀, hp₀⟩ := ν₀.support_nonempty

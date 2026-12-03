@@ -28,6 +28,11 @@ balanced. In the source (modules `Nc.CaseI.Multi` and `Paper.Flat`) the parts ar
 coefficients; here they are the projections `MvPolynomial.smProj`, whose product rule
 `MvPolynomial.smProj_mul` is the step of the walk.
 
+The same statement proves the claim of [OpenAI2026HamiltonianPermanent], Lemma 3.3 (Balanced cuts),
+for exact circuit size, as a step of that lemma: the paper's rows are the blocks, and the rank
+across each cut is `s` in place of `2^{O(d)} (s + 1)`. The lemma's claim for degree-component
+border size is not formalized (#8623).
+
 ## Main definitions
 
 * `Flat.balancedSets`: the balanced sets of blocks, `k ≤ 3 |S| ≤ 2 k`.
@@ -43,6 +48,8 @@ coefficients; here they are the projections `MvPolynomial.smProj`, whose product
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Lemma E.4 (balanced products); modules `Nc.CaseI.Multi` and `Paper.Flat`
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.3
+  ][OpenAI2026HamiltonianPermanent] (balanced cuts), the claim for exact circuit size
 -/
 
 public section

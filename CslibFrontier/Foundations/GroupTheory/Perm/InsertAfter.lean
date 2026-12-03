@@ -26,7 +26,7 @@ namespace Equiv.Perm.Insertion
 
 open Equiv
 
-variable {α : Type} [DecidableEq α]
+variable {α : Type*} [DecidableEq α]
 
 /-- Insert `none` after `h` in the cycle of `f`, preserving every other successor. -/
 @[expose] def insertAfter (f : Perm α) (h : α) : Perm (Option α) :=

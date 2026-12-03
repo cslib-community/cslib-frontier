@@ -57,7 +57,7 @@ theorem findGreatest {α : Type} {input : α ↪ List Bool} {bound : α → ℕ}
     {predicate : α → ℕ → Prop} [∀ a, DecidablePred (predicate a)]
     (hbound : ComputableInPolyTime bound input encUnary)
     (hpredicate : ComputableInPolyTime (fun p : α × ℕ => decide (predicate p.1 p.2))
-      (encPair input encUnary) encBool) :
+      (encProd input encUnary) encBool) :
     ComputableInPolyTime (fun a => Nat.findGreatest (predicate a) (bound a))
       input encUnary := by
   simp only [findGreatest_eq_findD]

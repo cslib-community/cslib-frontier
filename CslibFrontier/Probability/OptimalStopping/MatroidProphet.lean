@@ -146,9 +146,11 @@ theorem piFintype_eq_map_piFin (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) 
   ext w
   rw [piFintype_apply, map_piFin_apply]
 
-/-- Swapping coordinate `e` between two independent draws from `piFintype μ` preserves the product
-weight, decoupling any functional of `w` that ignores `w e` from `w e`. -/
-private theorem tsum_piFintype_decouple [DecidableEq E] (μ : E → PMF α) (e : E)
+/-- **Decoupling one coordinate** of independent draws: if `g w y` ignores the coordinate `w e`,
+then replacing `w e` by the same coordinate of an independent copy `w'` does not change the
+expectation. Proved by swapping coordinate `e` between two independent draws, which preserves the
+product weight. -/
+theorem tsum_piFintype_decouple [DecidableEq E] (μ : E → PMF α) (e : E)
     (g : (E → α) → α → ℝ≥0∞) (hinv : ∀ w y z, g (Function.update w e z) y = g w y) :
     ∑' w, piFintype μ w * g w (w e) =
       ∑' w, piFintype μ w * ∑' w', piFintype μ w' * g w (w' e) := by

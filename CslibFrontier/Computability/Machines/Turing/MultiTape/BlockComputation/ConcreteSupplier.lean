@@ -38,8 +38,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 
 /-- Seven explicitly retained binary metadata registers. -/
 @[expose] noncomputable def encContext : Context ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat
-    (encPair encNat (encPair encNat encNat)))))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat
+    (encProd encNat (encProd encNat encNat)))))
 
 /-- Reuse the raw evaluator's concrete request encoding. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
@@ -53,8 +53,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 /-- Pass the actual stored point to routed interpolation, retaining the supplied alphabet. -/
 @[expose] def gateArgs : Args → QueryReplay.GateReply.Args :=
   fun ((N, b, σ, q, m, alphabet, limit), (p, d, r), (_, path, point, chunk)) =>
-    ((σ, q, path), ((⟨N, b, σ, 0, m, chunk, r * m⟩,
-      (p, alphabet, d * r), point, limit), r))
+    ((σ, q, path), (⟨⟨N, b, σ, 0, m, chunk, r * m⟩,
+      ⟨p, alphabet, d * r⟩, point, limit⟩, r))
 
 /-- Node replies are immediate; gate requests enter the existing concrete gate supplier. -/
 @[expose] def start (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -67,8 +67,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 /-- Node argument extraction is native in actual request storage. -/
 theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encPair RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have hp := hr.fst'
   have hn := hr.snd'
   have hσ := hc.snd'.snd'.fst'
@@ -83,8 +83,8 @@ theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
 /-- Gate argument extraction performs only binary products and retains the actual point. -/
 theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encPair RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have hp := hr.fst'
   have hn := hr.snd'
   have hN := hc.fst'
@@ -102,12 +102,12 @@ theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateRe
   have hchunk := hn.snd'.snd'.snd'
   have hzero :=
     budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB := encNat) 0
-  have hcontext := budget_prod hN (budget_prod hb (budget_prod hσ (budget_prod hzero
-    (budget_prod hm (budget_prod hchunk (budget_natMul hcount hm))))))
-  have hparameters := budget_prod hmodulus (budget_prod halphabet (budget_natMul hd hcount))
+  have hcontext := QueryReplay.Interpolation.encContext_mk_budget
+    hN hb hσ hzero hm hchunk (budget_natMul hcount hm)
+  have hgrid := QueryGate.encGridParams_mk_budget hmodulus halphabet (budget_natMul hd hcount)
   exact (budget_prod (budget_prod hσ (budget_prod hq hpath))
-    (budget_prod (budget_prod hcontext (budget_prod hparameters (budget_prod hpoint hlimit)))
-      hcount)).of_enc_eq fun _ => rfl
+    (budget_prod (QueryGate.encParams_mk_budget QueryReplay.Interpolation.encContext
+      hcontext hgrid hpoint hlimit) hcount)).of_enc_eq fun _ => rfl
 
 variable [Finite Q]
 
@@ -115,7 +115,7 @@ variable [Finite Q]
 theorem start_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (start M e) encArgs QueryReplay.GateReply.encState
       (fun a => (encArgs a).length) := by
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have htag := hr.snd'.fst'
   have hnode := budget_natIsZero htag
   have hgate := budget_natEq htag (budget_const (encB := encNat) 1)

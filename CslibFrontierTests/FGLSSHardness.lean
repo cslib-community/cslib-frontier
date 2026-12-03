@@ -44,14 +44,14 @@ theorem polyTime_oneCoinConflict : oneCoinConflict.PolyTime encBool where
   coins := .const 1
   queries := .const [0]
   verdict := by
-    have hb := (ComputableInPolyTime.fst (encPair encBool encBits) encBits).fst'
-    have hρ := (ComputableInPolyTime.fst (encPair encBool encBits) encBits).snd'
-    have hans := ComputableInPolyTime.snd (encPair encBool encBits) encBits
+    have hb := (ComputableInPolyTime.fst (encProd encBool encBits) encBits).fst'
+    have hρ := (ComputableInPolyTime.fst (encProd encBool encBits) encBits).snd'
+    have hans := ComputableInPolyTime.snd (encProd encBool encBits) encBits
     have hρ0 := (ComputableInPolyTime.bitsGetD false).comp (hρ.prod (.const 0))
     have hans0 := (ComputableInPolyTime.bitsGetD false).comp (hans.prod (.const 0))
     have hfin : ComputableInPolyTime
         (fun t : Bool × Bool × Bool => if t.1 then t.2.2 else t.2.1 == t.2.2)
-        (encPair encBool (encPair encBool encBool)) encBool := .of_finite _
+        (encProd encBool (encProd encBool encBool)) encBool := .of_finite _
     exact hfin.comp (hb.prod (hρ0.prod hans0))
 
 theorem isPCPVerifier_oneCoinConflict :

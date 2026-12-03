@@ -196,17 +196,17 @@ theorem arborallySatisfied_executionPoints {t : BinaryTree α} (ht : Ordered t) 
     obtain ⟨w, hwA, _, hw_anc⟩ :=
       topNode_eq_some_of_orderConvex hT1 hA_sub ⟨x₁, hx₁_A⟩ hA_conv
     obtain ⟨_, haw, hwb⟩ := Finset.mem_filter.mp hwA
+    have hbox : ∀ t' : Fin xs.length, t₁ ≤ t' → t' ≤ t₂ → inBox (x₁, t₁) (x₂, t₂) (w, t') :=
+      fun t' h1 h2 => ⟨haw, hwb, min_le_of_left_le h1, le_max_of_le_right h2⟩
     by_cases hwx : w = x₁
     · subst hwx
       by_cases hmid : ∃ j : Fin xs.length, t₁.val + 1 ≤ j.val ∧ j.val < t₂.val ∧
           w ∈ e.touchedAt j
       · obtain ⟨j, hj1, hj2, hwj⟩ := hmid
         refine ⟨(w, j), (mem_executionPoints e w j).mpr hwj,
-          ⟨haw, hwb, ?_, ?_⟩, fun h => ?_, fun h => ?_⟩
-        · simp only [min_eq_left htlt.le]; exact Fin.le_def.mpr (by omega)
-        · simp only [max_eq_right htlt.le]; exact Fin.le_def.mpr (by omega)
-        · have := congrArg (fun p : α × Fin xs.length => p.2.val) h; dsimp at this; omega
-        · have := congrArg (fun p : α × Fin xs.length => p.2.val) h; dsimp at this; omega
+          hbox j (Fin.le_def.mpr (by omega)) (Fin.le_def.mpr (by omega)),
+          fun h => by have := congrArg Fin.val (Prod.mk.inj h).2; omega,
+          fun h => by have := congrArg Fin.val (Prod.mk.inj h).2; omega⟩
       · push Not at hmid
         have hsub_eq := subtreeAt_treeAt_eq_of_not_touched e hx₁_t
           (Nat.succ_le_of_lt htlt) (Nat.le_of_lt t₂.isLt) hmid
@@ -215,18 +215,12 @@ theorem arborallySatisfied_executionPoints {t : BinaryTree α} (ht : Ordered t) 
           rw [Ancestor] at h1 ⊢
           exact hsub_eq.symm ▸ h1
         have hw_t2 : w ∈ e.touchedAt t₂ := (e.step_spec t₂).1.upper_before w x₂ hanc_t2 hx₂_touch
-        refine ⟨(w, t₂), (mem_executionPoints e w t₂).mpr hw_t2,
-          ⟨haw, hwb, ?_, ?_⟩, fun h => ?_, fun h => ?_⟩
-        · simp only [min_eq_left htlt.le]; exact htlt.le
-        · simp only [max_eq_right htlt.le]; exact le_rfl
-        · exact htlt.ne' (Prod.mk.inj h).2
-        · exact hxne (Prod.mk.inj h).1
+        exact ⟨(w, t₂), (mem_executionPoints e w t₂).mpr hw_t2, hbox t₂ htlt.le le_rfl,
+          fun h => htlt.ne' (Prod.mk.inj h).2, fun h => hxne (Prod.mk.inj h).1⟩
     · have hw_t1 : w ∈ e.touchedAt t₁ :=
         (e.step_spec t₁).1.upper_after w x₁ (hw_anc x₁ hx₁_A) hx₁_touch
-      refine ⟨(w, t₁), (mem_executionPoints e w t₁).mpr hw_t1,
-        ⟨haw, hwb, ?_, ?_⟩, fun h => hwx (Prod.mk.inj h).1, fun h => htlt.ne (Prod.mk.inj h).2⟩
-      · simp only [min_eq_left htlt.le]; exact le_rfl
-      · simp only [max_eq_right htlt.le]; exact htlt.le
+      exact ⟨(w, t₁), (mem_executionPoints e w t₁).mpr hw_t1, hbox t₁ le_rfl htlt.le,
+        fun h => hwx (Prod.mk.inj h).1, fun h => htlt.ne (Prod.mk.inj h).2⟩
   intro p hp q hq hxne htne
   rcases lt_or_gt_of_ne htne with hlt | hgt
   · exact haux p hp q hq hxne hlt
@@ -295,6 +289,55 @@ private theorem Rect.contains_bot {R : Rect α β} (h : R.Valid) : R.Contains R.
 private theorem Rect.contains_top {R : Rect α β} (h : R.Valid) : R.Contains R.top :=
   ⟨min_le_right _ _, le_max_right _ _, h.2.le, le_rfl⟩
 
+private theorem Rect.contains_iff_of_upRight {R : Rect α β} (hu : R.bot.1 < R.top.1) (p : α × β) :
+    R.Contains p ↔ R.bot.1 ≤ p.1 ∧ p.1 ≤ R.top.1 ∧ R.bot.2 ≤ p.2 ∧ p.2 ≤ R.top.2 := by
+  simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
+    min_eq_left hu.le, max_eq_right hu.le]
+
+private theorem Rect.InInterior.contains {R : Rect α β} {p : α × β} (h : R.InInterior p) :
+    R.Contains p :=
+  ⟨h.1.le, h.2.1.le, h.2.2.1.le, h.2.2.2.le⟩
+
+/-- An interior point of `R` shares no coordinate with a point-corner of `R`. -/
+private theorem Rect.InInterior.ne_of_corner {R : Rect α β} {p c : α × β} (h : R.InInterior p)
+    (hc : c = R.bot ∨ c = R.top) : p.1 ≠ c.1 ∧ p.2 ≠ c.2 := by
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  simp only [Rect.xLo, Rect.xHi] at h1 h2
+  have hx : p.1 ≠ R.bot.1 ∧ p.1 ≠ R.top.1 := by
+    rcases le_total R.bot.1 R.top.1 with h | h
+    · exact ⟨((min_eq_left h).ge.trans_lt h1).ne', (h2.trans_le (max_eq_right h).le).ne⟩
+    · exact ⟨(h2.trans_le (max_eq_left h).le).ne, ((min_eq_right h).ge.trans_lt h1).ne'⟩
+  rcases hc with rfl | rfl
+  exacts [⟨hx.1, h3.ne'⟩, ⟨hx.2, h4.ne⟩]
+
+/-- The four geometric corners of `R₁` are the points `(p.1, q.2)` for point-corners `p, q`. -/
+private theorem Rect.hasCornerInInterior_iff {R₁ R₂ : Rect α β} :
+    R₁.HasCornerInInterior R₂ ↔ ∃ p q, (p = R₁.bot ∨ p = R₁.top) ∧ (q = R₁.bot ∨ q = R₁.top) ∧
+      R₂.InInterior (p.1, q.2) := by
+  simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi]
+  rcases le_total R₁.bot.1 R₁.top.1 with h | h
+  · rw [min_eq_left h, max_eq_right h]
+    constructor
+    · rintro (h | h | h | h)
+      exacts [⟨R₁.bot, R₁.bot, .inl rfl, .inl rfl, h⟩, ⟨R₁.bot, R₁.top, .inl rfl, .inr rfl, h⟩,
+        ⟨R₁.top, R₁.bot, .inr rfl, .inl rfl, h⟩, ⟨R₁.top, R₁.top, .inr rfl, .inr rfl, h⟩]
+    · rintro ⟨p, q, rfl | rfl, rfl | rfl, h⟩
+      exacts [.inl h, .inr (.inl h), .inr (.inr (.inl h)), .inr (.inr (.inr h))]
+  · rw [min_eq_right h, max_eq_left h]
+    constructor
+    · rintro (h | h | h | h)
+      exacts [⟨R₁.top, R₁.bot, .inr rfl, .inl rfl, h⟩, ⟨R₁.top, R₁.top, .inr rfl, .inr rfl, h⟩,
+        ⟨R₁.bot, R₁.bot, .inl rfl, .inl rfl, h⟩, ⟨R₁.bot, R₁.top, .inl rfl, .inr rfl, h⟩]
+    · rintro ⟨p, q, rfl | rfl, rfl | rfl, h⟩
+      exacts [.inr (.inr (.inl h)), .inr (.inr (.inr h)), .inl h, .inr (.inl h)]
+
+private theorem Rect.not_inInterior_of_unsat {R : Rect α β} {X : Finset (α × β)}
+    (hunsat : R.UnsatisfiedIn X) {p : α × β} (hp : p ∈ X) : ¬ R.InInterior p := by
+  intro hint
+  rcases hunsat.2.2.2 p hp hint.contains with rfl | rfl
+  · exact hint.2.2.1.ne rfl
+  · exact hint.2.2.2.ne rfl
+
 /-- Non-crossing bipartite graph bound: a bipartite edge set `G ⊆ A ×ˢ B` on linearly ordered
 vertex sets with no crossing pair `e₁.1 < e₂.1 ∧ e₁.2 < e₂.2` has at most `A.card + B.card`
 edges. -/
@@ -319,63 +362,47 @@ private theorem card_nonCrossing_le {ι₁ ι₂ : Type*} [LinearOrder ι₁] [L
       by_cases hGne : G.Nonempty
       · have hA_img : (G.image Prod.fst).Nonempty := hGne.image _
         let a₀ := (G.image Prod.fst).min' hA_img
-        have ha₀_img : a₀ ∈ G.image Prod.fst := Finset.min'_mem _ hA_img
         let Ga := G.filter fun e => e.1 = a₀
-        have hGa_ne : Ga.Nonempty := by
-          obtain ⟨e, heG, hea⟩ := Finset.mem_image.mp ha₀_img
-          exact ⟨e, Finset.mem_filter.mpr ⟨heG, hea⟩⟩
+        have hGa_ne : Ga.Nonempty :=
+          let ⟨e, heG, hea⟩ := Finset.mem_image.mp (Finset.min'_mem _ hA_img)
+          ⟨e, Finset.mem_filter.mpr ⟨heG, hea⟩⟩
         let b₀ := (Ga.image Prod.snd).max' (hGa_ne.image _)
-        have hb₀_img : b₀ ∈ Ga.image Prod.snd := Finset.max'_mem _ (hGa_ne.image _)
         have he₀G : (a₀, b₀) ∈ G := by
-          obtain ⟨e, heGa, heb⟩ := Finset.mem_image.mp hb₀_img
-          obtain ⟨heG, hea⟩ := Finset.mem_filter.mp heGa
-          rcases e with ⟨a, b⟩; dsimp at hea heb; subst hea; subst heb; exact heG
-        have ha₀A : a₀ ∈ A := (Finset.mem_product.mp (hsub he₀G)).1
-        have hb₀B : b₀ ∈ B := (Finset.mem_product.mp (hsub he₀G)).2
-        by_cases huniq : ∀ e ∈ Ga, e = (a₀, b₀)
-        · let G' := G.erase (a₀, b₀)
-          have hsub' : G' ⊆ (A.erase a₀) ×ˢ B := by
-            intro e he
-            obtain ⟨hne, heG⟩ := Finset.mem_erase.mp he
-            obtain ⟨he1, he2⟩ := Finset.mem_product.mp (hsub heG)
-            refine Finset.mem_product.mpr ⟨Finset.mem_erase.mpr ⟨?_, he1⟩, he2⟩
-            intro hea
-            exact hne (huniq e (Finset.mem_filter.mpr ⟨heG, hea⟩))
-          have hsum' : (A.erase a₀).card + B.card = n := by
-            rw [Finset.card_erase_of_mem ha₀A]
-            have : 1 ≤ A.card := Finset.card_pos.mpr ⟨a₀, ha₀A⟩
-            omega
+          obtain ⟨⟨a, b⟩, heGa, rfl⟩ :=
+            Finset.mem_image.mp (Finset.max'_mem (Ga.image Prod.snd) (hGa_ne.image _))
+          obtain ⟨heG, rfl⟩ := Finset.mem_filter.mp heGa; exact heG
+        obtain ⟨ha₀A, hb₀B⟩ := Finset.mem_product.mp (hsub he₀G)
+        have hstep : ∀ (A' : Finset ι₁) (B' : Finset ι₂), A'.card + B'.card = n →
+            G.erase (a₀, b₀) ⊆ A' ×ˢ B' → G.card ≤ A.card + B.card := fun A' B' hsum' hsub' => by
           have hih := ih hsum' hsub' fun e₁ he₁ e₂ he₂ =>
             hnc e₁ (Finset.mem_of_mem_erase he₁) e₂ (Finset.mem_of_mem_erase he₂)
-          have hcard : G.card = G'.card + 1 := (Finset.card_erase_add_one he₀G).symm
+          have hcard : G.card = (G.erase (a₀, b₀)).card + 1 := (Finset.card_erase_add_one he₀G).symm
           omega
+        by_cases huniq : ∀ e ∈ Ga, e = (a₀, b₀)
+        · refine hstep (A.erase a₀) B (by
+            rw [Finset.card_erase_of_mem ha₀A]; have := Finset.card_pos.mpr ⟨a₀, ha₀A⟩; omega) ?_
+          intro e he
+          obtain ⟨hne, heG⟩ := Finset.mem_erase.mp he
+          obtain ⟨he1, he2⟩ := Finset.mem_product.mp (hsub heG)
+          exact Finset.mem_product.mpr
+            ⟨Finset.mem_erase.mpr
+              ⟨fun hea => hne (huniq e (Finset.mem_filter.mpr ⟨heG, hea⟩)), he1⟩, he2⟩
         · push Not at huniq
           obtain ⟨e₁, he₁Ga, he₁_ne⟩ := huniq
           obtain ⟨he₁G, he₁a⟩ := Finset.mem_filter.mp he₁Ga
-          have hb₁_lt : e₁.2 < b₀ := by
-            have hle : e₁.2 ≤ b₀ :=
-              Finset.le_max' (Ga.image Prod.snd) e₁.2 (Finset.mem_image.mpr ⟨e₁, he₁Ga, rfl⟩)
-            refine lt_of_le_of_ne hle fun hbe => he₁_ne (Prod.ext he₁a hbe)
-          let G' := G.erase (a₀, b₀)
-          have hsub' : G' ⊆ A ×ˢ (B.erase b₀) := by
-            intro e he
-            obtain ⟨hne, heG⟩ := Finset.mem_erase.mp he
-            obtain ⟨he1, he2⟩ := Finset.mem_product.mp (hsub heG)
-            refine Finset.mem_product.mpr ⟨he1, Finset.mem_erase.mpr ⟨?_, he2⟩⟩
-            intro heb
-            have ha_le : a₀ ≤ e.1 :=
-              Finset.min'_le (G.image Prod.fst) e.1 (Finset.mem_image.mpr ⟨e, heG, rfl⟩)
-            have ha_lt : a₀ < e.1 :=
-              lt_of_le_of_ne ha_le fun hea => hne (Prod.ext hea.symm heb)
-            exact hnc e₁ he₁G e heG ⟨he₁a.symm ▸ ha_lt, heb ▸ hb₁_lt⟩
-          have hsum' : A.card + (B.erase b₀).card = n := by
-            rw [Finset.card_erase_of_mem hb₀B]
-            have : 1 ≤ B.card := Finset.card_pos.mpr ⟨b₀, hb₀B⟩
-            omega
-          have hih := ih hsum' hsub' fun e₁ he₁ e₂ he₂ =>
-            hnc e₁ (Finset.mem_of_mem_erase he₁) e₂ (Finset.mem_of_mem_erase he₂)
-          have hcard : G.card = G'.card + 1 := (Finset.card_erase_add_one he₀G).symm
-          omega
+          have hb₁_lt : e₁.2 < b₀ := lt_of_le_of_ne
+            (Finset.le_max' (Ga.image Prod.snd) e₁.2 (Finset.mem_image.mpr ⟨e₁, he₁Ga, rfl⟩))
+            fun hbe => he₁_ne (Prod.ext he₁a hbe)
+          refine hstep A (B.erase b₀) (by
+            rw [Finset.card_erase_of_mem hb₀B]; have := Finset.card_pos.mpr ⟨b₀, hb₀B⟩; omega) ?_
+          intro e he
+          obtain ⟨hne, heG⟩ := Finset.mem_erase.mp he
+          obtain ⟨he1, he2⟩ := Finset.mem_product.mp (hsub heG)
+          refine Finset.mem_product.mpr ⟨he1, Finset.mem_erase.mpr ⟨fun heb => ?_, he2⟩⟩
+          have ha_lt : a₀ < e.1 := lt_of_le_of_ne
+            (Finset.min'_le (G.image Prod.fst) e.1 (Finset.mem_image.mpr ⟨e, heG, rfl⟩))
+            fun hea => hne (Prod.ext hea.symm heb)
+          exact hnc e₁ he₁G e heG ⟨he₁a.symm ▸ ha_lt, heb ▸ hb₁_lt⟩
       · rw [Finset.not_nonempty_iff_eq_empty.mp hGne]; simp
   exact hgen (A.card + B.card) rfl hsub hnc
 
@@ -407,147 +434,57 @@ private theorem card_three_ordered_subsets_le {ι : Type*} [LinearOrder ι]
   have hcard : ((A ∪ B) ∪ C).card ≤ U.card := Finset.card_le_card hsub
   omega
 
-/-- Horizontal reflection `x ↦ OrderDual.toDual x` on 2D points. -/
-private def flipXPt (p : α × β) : αᵒᵈ × β := (OrderDual.toDual p.1, p.2)
+/-- Horizontal order-duality (`αᵒᵈ`) preserves closed box membership on the same points. -/
+private theorem Rect.contains_dualX (R : Rect α β) (p : α × β) :
+    Rect.Contains (α := αᵒᵈ) R p ↔ R.Contains p :=
+  ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨h2, h1, h3, h4⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨h2, h1, h3, h4⟩⟩
 
-/-- Horizontal reflection on rectangles, exchanging up-left and up-right orientations. -/
-private def flipXRect (R : Rect α β) : Rect αᵒᵈ β := ⟨flipXPt R.bot, flipXPt R.top⟩
+/-- Horizontal order-duality (`αᵒᵈ`) preserves open interior membership. -/
+private theorem Rect.inInterior_dualX (R : Rect α β) (p : α × β) :
+    Rect.InInterior (α := αᵒᵈ) R p ↔ R.InInterior p :=
+  ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨h2, h1, h3, h4⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨h2, h1, h3, h4⟩⟩
 
-omit [LinearOrder α] [LinearOrder β] in
-private theorem flipXPt_inj : Function.Injective (flipXPt (α := α) (β := β)) := fun _ _ h =>
-  Prod.ext (OrderDual.toDual.injective (Prod.mk.inj h).1) (Prod.mk.inj h).2
+/-- Horizontal order-duality (`αᵒᵈ`) preserves `IndependentRects`. -/
+private theorem IndependentRects.dualX {X : Finset (α × β)} {I : Finset (Rect α β)}
+    (hI : IndependentRects X I) : IndependentRects (α := αᵒᵈ) X I :=
+  ⟨fun R hR => let ⟨hv, hb, ht, hu⟩ := hI.1 R hR
+    ⟨hv, hb, ht, fun u huX hc => hu u huX ((Rect.contains_dualX (α := α) R u).mp hc)⟩,
+   fun R₁ h1 R₂ h2 hne h => hI.2 R₁ h1 R₂ h2 hne (by
+     rcases h with h | h | h | h
+     exacts [.inr (.inr (.inl ((Rect.inInterior_dualX (α := α) R₂ _).mp h))),
+       .inr (.inr (.inr ((Rect.inInterior_dualX (α := α) R₂ _).mp h))),
+       .inl ((Rect.inInterior_dualX (α := α) R₂ _).mp h),
+       .inr (.inl ((Rect.inInterior_dualX (α := α) R₂ _).mp h))])⟩
 
-omit [LinearOrder α] [LinearOrder β] in
-private theorem flipXRect_inj : Function.Injective (flipXRect (α := α) (β := β)) := fun _ _ h =>
-  Rect.ext (flipXPt_inj (congrArg Rect.bot h)) (flipXPt_inj (congrArg Rect.top h))
+/-- Points `c i` (`i ∈ S`) that are coordinatewise comparable only when equal (an antichain) are
+determined by either coordinate and strictly anti-ordered. -/
+private theorem antichain_facts {ι : Type*} {S : Finset ι} {c : ι → α × β}
+    (h : ∀ i ∈ S, ∀ j ∈ S, (c i).1 ≤ (c j).1 → (c i).2 ≤ (c j).2 → c i = c j)
+    {i j : ι} (hi : i ∈ S) (hj : j ∈ S) :
+    ((c i).1 = (c j).1 → c i = c j) ∧ ((c i).2 = (c j).2 → c i = c j) ∧
+      ((c i).1 < (c j).1 → (c j).2 < (c i).2) := by
+  refine ⟨fun e => ?_, fun e => ?_, fun hl => lt_of_not_ge fun h' =>
+    hl.ne (congrArg Prod.fst (h i hi j hj hl.le h'))⟩
+  · rcases le_total (c i).2 (c j).2 with h' | h'
+    exacts [h i hi j hj e.le h', (h j hj i hi e.ge h').symm]
+  · rcases le_total (c i).1 (c j).1 with h' | h'
+    exacts [h i hi j hj h' e.le, (h j hj i hi h' e.ge).symm]
 
-omit [LinearOrder β] in
-private theorem flipXRect_xLo (R : Rect α β) :
-    (flipXRect R).xLo = OrderDual.toDual R.xHi := rfl
-
-omit [LinearOrder β] in
-private theorem flipXRect_xHi (R : Rect α β) :
-    (flipXRect R).xHi = OrderDual.toDual R.xLo := rfl
-
-private theorem flipXRect_contains (R : Rect α β) (p : α × β) :
-    (flipXRect R).Contains (flipXPt p) ↔ R.Contains p := by
-  simp only [Rect.Contains, flipXRect, flipXPt, Rect.tLo, Rect.tHi, Rect.xLo, Rect.xHi]
-  change OrderDual.toDual (max R.bot.1 R.top.1) ≤ OrderDual.toDual p.1 ∧
-      OrderDual.toDual p.1 ≤ OrderDual.toDual (min R.bot.1 R.top.1) ∧ _ ↔ _
-  simp only [OrderDual.toDual_le_toDual]
-  tauto
-
-private theorem flipXRect_inInterior (R : Rect α β) (p : α × β) :
-    (flipXRect R).InInterior (flipXPt p) ↔ R.InInterior p := by
-  simp only [Rect.InInterior, flipXRect, flipXPt, Rect.tLo, Rect.tHi, Rect.xLo, Rect.xHi]
-  change OrderDual.toDual (max R.bot.1 R.top.1) < OrderDual.toDual p.1 ∧
-      OrderDual.toDual p.1 < OrderDual.toDual (min R.bot.1 R.top.1) ∧ _ ↔ _
-  simp only [OrderDual.toDual_lt_toDual]
-  tauto
-
-private theorem flipXRect_hasCornerInInterior (R₁ R₂ : Rect α β) :
-    (flipXRect R₁).HasCornerInInterior (flipXRect R₂) ↔ R₁.HasCornerInInterior R₂ := by
-  simp only [Rect.HasCornerInInterior, flipXRect, Rect.tLo, Rect.tHi]
-  change (flipXRect R₂).InInterior (flipXPt (R₁.xHi, R₁.tLo)) ∨
-      (flipXRect R₂).InInterior (flipXPt (R₁.xHi, R₁.tHi)) ∨
-      (flipXRect R₂).InInterior (flipXPt (R₁.xLo, R₁.tLo)) ∨
-      (flipXRect R₂).InInterior (flipXPt (R₁.xLo, R₁.tHi)) ↔ _
-  simp only [flipXRect_inInterior]
-  tauto
-
-private theorem independentRects_flipX {X : Finset (α × β)} {I : Finset (Rect α β)}
-    (hI : IndependentRects X I) :
-    IndependentRects (X.image flipXPt) (I.image flipXRect) := by
-  refine ⟨fun R' hR' => ?_, fun R₁' hR₁' R₂' hR₂' hne => ?_⟩
-  · obtain ⟨R, hRI, rfl⟩ := Finset.mem_image.mp hR'
-    obtain ⟨⟨hx, ht⟩, hbot, htop, hunsat⟩ := hI.1 R hRI
-    refine ⟨⟨fun h => hx (OrderDual.toDual.injective h), ht⟩,
-      Finset.mem_image_of_mem _ hbot, Finset.mem_image_of_mem _ htop, fun u' hu' hcont => ?_⟩
-    obtain ⟨u, huX, rfl⟩ := Finset.mem_image.mp hu'
-    rcases hunsat u huX ((flipXRect_contains R u).mp hcont) with rfl | rfl
-    · exact .inl rfl
-    · exact .inr rfl
-  · obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hR₁'
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hR₂'
-    have hne' : R₁ ≠ R₂ := fun h => hne (h ▸ rfl)
-    rw [flipXRect_hasCornerInInterior]
-    exact hI.2 R₁ hR₁ R₂ hR₂ hne'
-
-/-- Strict anti-ordering from pairwise coordinate non-dominance. -/
-private theorem anti_of_not_le {a b : α × β} (hne : a ≠ b)
-    (h12 : ¬ (a.1 ≤ b.1 ∧ a.2 ≤ b.2)) (h21 : ¬ (b.1 ≤ a.1 ∧ b.2 ≤ a.2)) :
-    (a.1 < b.1 ∧ b.2 < a.2) ∨ (b.1 < a.1 ∧ a.2 < b.2) := by
-  rcases lt_trichotomy a.1 b.1 with hlt | heq | hgt
-  · exact .inl ⟨hlt, lt_of_not_ge fun hle => h12 ⟨hlt.le, hle⟩⟩
-  · rcases lt_trichotomy a.2 b.2 with hlt | heq2 | hgt
-    · exact (h12 ⟨heq.le, hlt.le⟩).elim
-    · exact (hne (Prod.ext heq heq2)).elim
-    · exact (h21 ⟨heq.ge, hgt.le⟩).elim
-  · exact .inr ⟨hgt, lt_of_not_ge fun hle => h21 ⟨hgt.le, hle⟩⟩
-
-/-- Strict anti-ordering of bottom-left corners of up-right rectangles containing `r ∉ X`. -/
-private theorem upRight_bot_anti {X : Finset (α × β)} {I : Finset (Rect α β)}
+/-- Any corner `p ∈ X` lying inside an up-right rectangle `R ∈ I` containing `r ∉ X` must be
+`R.bot` if `p ≤ r` coordinatewise and `R.top` if `r ≤ p` coordinatewise. -/
+private theorem upRight_eq_of_contains {X : Finset (α × β)} {I : Finset (Rect α β)}
     (hI : IndependentRects X I) {r : α × β} (hr : r ∉ X)
-    {R₁ R₂ : Rect α β} (hR₁ : R₁ ∈ I) (hR₂ : R₂ ∈ I)
-    (hc₁ : R₁.Contains r) (hc₂ : R₂.Contains r)
-    (hu₁ : R₁.bot.1 < R₁.top.1) (hu₂ : R₂.bot.1 < R₂.top.1)
-    (hne : R₁.bot ≠ R₂.bot) :
-    (R₁.bot.1 < R₂.bot.1 ∧ R₂.bot.2 < R₁.bot.2) ∨
-      (R₂.bot.1 < R₁.bot.1 ∧ R₁.bot.2 < R₂.bot.2) := by
-  have h1 := hc₁; have h2 := hc₂
-  simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-    min_eq_left hu₁.le, max_eq_right hu₁.le] at h1
-  simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-    min_eq_left hu₂.le, max_eq_right hu₂.le] at h2
-  have hnot : ∀ {A B : Rect α β}, A ∈ I → B ∈ I → A.bot.1 < A.top.1 →
-      A.bot.1 ≤ r.1 → r.1 ≤ A.top.1 → A.bot.2 ≤ r.2 → r.2 ≤ A.top.2 →
-      B.bot.1 ≤ r.1 → B.bot.2 ≤ r.2 → A.bot ≠ B.bot →
-      ¬ (A.bot.1 ≤ B.bot.1 ∧ A.bot.2 ≤ B.bot.2) := by
-    intro A B hAI hBI huA ha1 hb1 hc1 hd1 ha2 hc2 hneAB ⟨hx, ht⟩
-    have hcont : A.Contains B.bot := by
-      simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-        min_eq_left huA.le, max_eq_right huA.le]
-      exact ⟨hx, ha2.trans hb1, ht, hc2.trans hd1⟩
-    rcases (hI.1 A hAI).2.2.2 B.bot (hI.1 B hBI).2.1 hcont with heq | heq
-    · exact hneAB heq.symm
-    · have hbr : B.bot = r := Prod.ext
-        (le_antisymm ha2 (hb1.trans (heq ▸ le_rfl)))
-        (le_antisymm hc2 (hd1.trans (heq ▸ le_rfl)))
-      exact hr (hbr ▸ (hI.1 B hBI).2.1)
-  exact anti_of_not_le hne (hnot hR₁ hR₂ hu₁ h1.1 h1.2.1 h1.2.2.1 h1.2.2.2 h2.1 h2.2.2.1 hne)
-    (hnot hR₂ hR₁ hu₂ h2.1 h2.2.1 h2.2.2.1 h2.2.2.2 h1.1 h1.2.2.1 hne.symm)
-
-/-- Strict anti-ordering of top-right corners of up-right rectangles containing `r ∉ X`. -/
-private theorem upRight_top_anti {X : Finset (α × β)} {I : Finset (Rect α β)}
-    (hI : IndependentRects X I) {r : α × β} (hr : r ∉ X)
-    {R₁ R₂ : Rect α β} (hR₁ : R₁ ∈ I) (hR₂ : R₂ ∈ I)
-    (hc₁ : R₁.Contains r) (hc₂ : R₂.Contains r)
-    (hu₁ : R₁.bot.1 < R₁.top.1) (hu₂ : R₂.bot.1 < R₂.top.1)
-    (hne : R₁.top ≠ R₂.top) :
-    (R₁.top.1 < R₂.top.1 ∧ R₂.top.2 < R₁.top.2) ∨
-      (R₂.top.1 < R₁.top.1 ∧ R₁.top.2 < R₂.top.2) := by
-  have h1 := hc₁; have h2 := hc₂
-  simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-    min_eq_left hu₁.le, max_eq_right hu₁.le] at h1
-  simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-    min_eq_left hu₂.le, max_eq_right hu₂.le] at h2
-  have hnot : ∀ {A B : Rect α β}, A ∈ I → B ∈ I → B.bot.1 < B.top.1 →
-      B.bot.1 ≤ r.1 → r.1 ≤ B.top.1 → B.bot.2 ≤ r.2 → r.2 ≤ B.top.2 →
-      r.1 ≤ A.top.1 → r.2 ≤ A.top.2 → A.top ≠ B.top →
-      ¬ (A.top.1 ≤ B.top.1 ∧ A.top.2 ≤ B.top.2) := by
-    intro A B hAI hBI huB ha2 hb2 hc2 hd2 hb1 hd1 hneAB ⟨hx, ht⟩
-    have hcont : B.Contains A.top := by
-      simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-        min_eq_left huB.le, max_eq_right huB.le]
-      exact ⟨ha2.trans hb1, hx, hc2.trans hd1, ht⟩
-    rcases (hI.1 B hBI).2.2.2 A.top (hI.1 A hAI).2.2.1 hcont with heq | heq
-    · have har : A.top = r := Prod.ext
-        (le_antisymm (heq ▸ ha2) hb1)
-        (le_antisymm (heq ▸ hc2) hd1)
-      exact hr (har ▸ (hI.1 A hAI).2.2.1)
-    · exact hneAB heq
-  exact anti_of_not_le hne (hnot hR₁ hR₂ hu₂ h2.1 h2.2.1 h2.2.2.1 h2.2.2.2 h1.2.1 h1.2.2.2 hne)
-    (hnot hR₂ hR₁ hu₁ h1.1 h1.2.1 h1.2.2.1 h1.2.2.2 h2.2.1 h2.2.2.2 hne.symm)
+    {R : Rect α β} (hRI : R ∈ I) (hcR : R.Contains r) (huR : R.bot.1 < R.top.1)
+    {p : α × β} (hpX : p ∈ X) (hcp : R.Contains p) :
+    (p.1 ≤ r.1 → p.2 ≤ r.2 → p = R.bot) ∧ (r.1 ≤ p.1 → r.2 ≤ p.2 → p = R.top) := by
+  have hR := (Rect.contains_iff_of_upRight huR r).mp hcR
+  rcases (hI.1 R hRI).2.2.2 p hpX hcp with rfl | rfl
+  · refine ⟨fun _ _ => rfl, fun hx ht => ?_⟩
+    have hpr : R.bot = r := Prod.ext (le_antisymm hR.1 hx) (le_antisymm hR.2.2.1 ht)
+    exact (hr (hpr ▸ hpX)).elim
+  · refine ⟨fun hx ht => ?_, fun _ _ => rfl⟩
+    have hpr : R.top = r := Prod.ext (le_antisymm hx hR.2.1) (le_antisymm ht hR.2.2.2)
+    exact (hr (hpr ▸ hpX)).elim
 
 open scoped Classical in
 /-- Bound on the number of up-right (`bot.1 < top.1`) rectangles in `I` containing `r ∉ X`:
@@ -559,350 +496,205 @@ private theorem card_upRight_hit_le {X : Finset (α × β)} {I : Finset (Rect α
     let PR := (S.image Rect.top).filter fun q => r.1 < q.1 ∧ r.2 < q.2
     S.card ≤ PL.card + PR.card + 6 := by
   intro S PL PR
-  have hS : ∀ R ∈ S, R ∈ I ∧ R.Contains r ∧ R.bot.1 < R.top.1 ∧ R.bot.2 < R.top.2 ∧
-      R.bot.1 ≤ r.1 ∧ r.1 ≤ R.top.1 ∧ R.bot.2 ≤ r.2 ∧ r.2 ≤ R.top.2 := by
-    intro R hR
+  have hS : ∀ R ∈ S, R ∈ I ∧ R.Contains r ∧ R.bot.1 < R.top.1 ∧
+      (R.bot.1 ≤ r.1 ∧ r.1 ≤ R.top.1 ∧ R.bot.2 ≤ r.2 ∧ r.2 ≤ R.top.2) := fun R hR => by
     obtain ⟨hRI, hc, hu⟩ := Finset.mem_filter.mp hR
-    have hc' := hc
-    simp only [Rect.Contains, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-      min_eq_left hu.le, max_eq_right hu.le] at hc'
-    exact ⟨hRI, hc, hu, (hI.1 R hRI).1.2, hc'.1, hc'.2.1, hc'.2.2.1, hc'.2.2.2⟩
-  have hbot_inj1 : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.bot.1 = R₂.bot.1 → R₁.bot = R₂.bot := by
-    intro R₁ h1 R₂ h2 heq
-    by_contra hne
-    rcases upRight_bot_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-      (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 hne with ⟨hlt, _⟩ | ⟨hlt, _⟩
-    · exact hlt.ne heq
-    · exact hlt.ne' heq
-  have hbot_inj2 : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.bot.2 = R₂.bot.2 → R₁.bot = R₂.bot := by
-    intro R₁ h1 R₂ h2 heq
-    by_contra hne
-    rcases upRight_bot_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-      (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 hne with ⟨_, hlt⟩ | ⟨_, hlt⟩
-    · exact hlt.ne' heq
-    · exact hlt.ne heq
-  have htop_inj1 : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.top.1 = R₂.top.1 → R₁.top = R₂.top := by
-    intro R₁ h1 R₂ h2 heq
-    by_contra hne
-    rcases upRight_top_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-      (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 hne with ⟨hlt, _⟩ | ⟨hlt, _⟩
-    · exact hlt.ne heq
-    · exact hlt.ne' heq
-  have htop_inj2 : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.top.2 = R₂.top.2 → R₁.top = R₂.top := by
-    intro R₁ h1 R₂ h2 heq
-    by_contra hne
-    rcases upRight_top_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-      (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 hne with ⟨_, hlt⟩ | ⟨_, hlt⟩
-    · exact hlt.ne' heq
-    · exact hlt.ne heq
-  have hno_cross_strict : ∀ R₁ ∈ S, ∀ R₂ ∈ S,
-      R₁.bot.1 < R₂.bot.1 → R₁.top.1 < R₂.top.1 →
-      (R₂.bot.1 < R₁.top.1 ∧ R₁.bot.2 < R₂.top.2) → False := by
-    intro R₁ h1 R₂ h2 hb1 ht1 ⟨hx_mid, ht_mid⟩
-    have hne : R₁ ≠ R₂ := fun h => hb1.ne (congrArg (fun R : Rect α β => R.bot.1) h)
-    have hb2 : R₂.bot.2 < R₁.bot.2 := by
-      rcases upRight_bot_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-        (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 (fun h => hb1.ne (congrArg Prod.fst h)) with
-        ⟨_, hlt⟩ | ⟨hlt, _⟩
-      · exact hlt
-      · exact (lt_asymm hb1 hlt).elim
-    have ht2 : R₂.top.2 < R₁.top.2 := by
-      rcases upRight_top_anti hI hr (hS R₁ h1).1 (hS R₂ h2).1 (hS R₁ h1).2.1 (hS R₂ h2).2.1
-        (hS R₁ h1).2.2.1 (hS R₂ h2).2.2.1 (fun h => ht1.ne (congrArg Prod.fst h)) with
-        ⟨_, hlt⟩ | ⟨hlt, _⟩
-      · exact hlt
-      · exact (lt_asymm ht1 hlt).elim
-    have hcor : R₂.HasCornerInInterior R₁ := by
-      right; left
-      simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-        min_eq_left (hS R₁ h1).2.2.1.le, max_eq_right (hS R₁ h1).2.2.1.le,
-        min_eq_left (hS R₂ h2).2.2.1.le]
-      exact ⟨hb1, hx_mid, ht_mid, ht2⟩
-    exact hI.2 R₂ (hS R₂ h2).1 R₁ (hS R₁ h1).1 hne.symm hcor
+    exact ⟨hRI, hc, hu, (Rect.contains_iff_of_upRight hu r).mp hc⟩
+  have hPL : ∀ {p}, p ∈ PL → p.1 < r.1 ∧ p.2 < r.2 := fun h => (Finset.mem_filter.mp h).2
+  have hPR : ∀ {q}, q ∈ PR → r.1 < q.1 ∧ r.2 < q.2 := fun h => (Finset.mem_filter.mp h).2
+  -- The bottom (top) point-corners of `S` form antichains.
+  have hB : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.bot.1 ≤ R₂.bot.1 → R₁.bot.2 ≤ R₂.bot.2 → R₁.bot = R₂.bot := by
+    intro A hA B hB' hx ht
+    obtain ⟨hAI, hAr, hAu, hA⟩ := hS A hA
+    obtain ⟨hBI, -, -, hB⟩ := hS B hB'
+    exact ((upRight_eq_of_contains hI hr hAI hAr hAu (hI.1 B hBI).2.1
+      ((Rect.contains_iff_of_upRight hAu _).mpr ⟨hx, hB.1.trans hA.2.1, ht,
+        hB.2.2.1.trans hA.2.2.2⟩)).1 hB.1 hB.2.2.1).symm
+  have hT : ∀ R₁ ∈ S, ∀ R₂ ∈ S, R₁.top.1 ≤ R₂.top.1 → R₁.top.2 ≤ R₂.top.2 → R₁.top = R₂.top := by
+    intro A hA B hB' hx ht
+    obtain ⟨hAI, -, -, hA⟩ := hS A hA
+    obtain ⟨hBI, hBr, hBu, hB⟩ := hS B hB'
+    exact (upRight_eq_of_contains hI hr hBI hBr hBu (hI.1 A hAI).2.2.1
+      ((Rect.contains_iff_of_upRight hBu _).mpr ⟨hB.1.trans hA.2.1, hx,
+        hB.2.2.1.trans hA.2.2.2, ht⟩)).2 hA.2.1 hA.2.2.2
+  have hBf := fun {R₁ R₂} (h1 : R₁ ∈ S) (h2 : R₂ ∈ S) => antichain_facts (c := Rect.bot) hB h1 h2
+  have hTf := fun {R₁ R₂} (h1 : R₁ ∈ S) (h2 : R₂ ∈ S) => antichain_facts (c := Rect.top) hT h1 h2
+  -- Independence: no point `(p.1, q.2)` for point-corners `p, q` of `R₂ ∈ S` lies inside `R₁ ∈ S`.
+  have hcorner : ∀ R₁ ∈ S, ∀ R₂ ∈ S, ∀ p q : α × β, (p = R₂.bot ∨ p = R₂.top) →
+      (q = R₂.bot ∨ q = R₂.top) → R₁.bot.1 < p.1 → p.1 < R₁.top.1 → R₁.bot.2 < q.2 →
+      q.2 < R₁.top.2 → False := by
+    intro R₁ h1 R₂ h2 p q hp hq hx1 hx2 ht1 ht2
+    obtain ⟨h1I, -, h1u, -⟩ := hS R₁ h1
+    by_cases he : R₂ = R₁
+    · subst he
+      rcases hp with rfl | rfl
+      exacts [lt_irrefl _ hx1, lt_irrefl _ hx2]
+    refine hI.2 R₂ (hS R₂ h2).1 R₁ h1I he (Rect.hasCornerInInterior_iff.2 ⟨p, q, hp, hq, ?_⟩)
+    simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi, min_eq_left h1u.le,
+      max_eq_right h1u.le]
+    exact ⟨hx1, hx2, ht1, ht2⟩
+  -- Split `S` by whether each point-corner is strictly off the axes through `r`.
   let H₀ := S.filter fun R => R.bot ∈ PL ∧ R.top ∈ PR
   let HL := S.filter fun R => R.bot ∈ PL ∧ R.top.1 = r.1
   let HB := S.filter fun R => R.bot ∈ PL ∧ R.top.2 = r.2
   let HR := S.filter fun R => R.bot.1 = r.1 ∧ R.top ∈ PR
   let HT := S.filter fun R => R.bot.2 = r.2 ∧ R.top ∈ PR
   let Hbb := S.filter fun R => R.bot ∉ PL ∧ R.top ∉ PR
-  have hcover : S ⊆ (((((H₀ ∪ HL) ∪ HB) ∪ HR) ∪ HT) ∪ Hbb) := by
+  have hoff : ∀ R ∈ S, (R.bot ∈ PL ∨ R.bot.1 = r.1 ∨ R.bot.2 = r.2) ∧
+      (R.top ∈ PR ∨ R.top.1 = r.1 ∨ R.top.2 = r.2) := by
     intro R hR
-    have hspec := hS R hR
-    by_cases hL : R.bot ∈ PL <;> by_cases hR' : R.top ∈ PR
-    · simp [H₀, hR, hL, hR']
-    · have htop_bd : R.top.1 = r.1 ∨ R.top.2 = r.2 := by
-        by_contra h
-        push Not at h
-        exact hR' (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ hR,
-          lt_of_le_of_ne hspec.2.2.2.2.2.1 h.1.symm, lt_of_le_of_ne hspec.2.2.2.2.2.2.2 h.2.symm⟩)
-      rcases htop_bd with h1 | h2
-      · simp [HL, hR, hL, h1]
-      · simp [HB, hR, hL, h2]
-    · have hbot_bd : R.bot.1 = r.1 ∨ R.bot.2 = r.2 := by
-        by_contra h
-        push Not at h
-        exact hL (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ hR,
-          lt_of_le_of_ne hspec.2.2.2.2.1 h.1, lt_of_le_of_ne hspec.2.2.2.2.2.2.1 h.2⟩)
-      rcases hbot_bd with h1 | h2
-      · simp [HR, hR, hR', h1]
-      · simp [HT, hR, hR', h2]
-    · simp [Hbb, hR, hL, hR']
-  have hScard : S.card ≤ H₀.card + HL.card + HB.card + HR.card + HT.card + Hbb.card := by
-    have hle := Finset.card_le_card hcover
-    have h1 := Finset.card_union_le ((((H₀ ∪ HL) ∪ HB) ∪ HR) ∪ HT) Hbb
-    have h2 := Finset.card_union_le (((H₀ ∪ HL) ∪ HB) ∪ HR) HT
-    have h3 := Finset.card_union_le ((H₀ ∪ HL) ∪ HB) HR
-    have h4 := Finset.card_union_le (H₀ ∪ HL) HB
-    have h5 := Finset.card_union_le H₀ HL
-    omega
-  -- Bound `H₀.card` via non-crossing bipartite graph on `A₀ × B₀`.
-  let A₀ := (H₀.image Rect.bot).image Prod.fst
-  let B₀ := (H₀.image Rect.top).image Prod.fst
-  let G₀ := H₀.image fun R => (R.bot.1, R.top.1)
-  have hH₀_eq : H₀.card = G₀.card := by
-    symm
-    refine Finset.card_image_of_injOn fun R₁ h1 R₂ h2 heq => ?_
-    simp only [Finset.mem_coe] at h1 h2
-    have h1S := (Finset.mem_filter.mp h1).1
-    have h2S := (Finset.mem_filter.mp h2).1
-    exact Rect.ext (hbot_inj1 R₁ h1S R₂ h2S (Prod.mk.inj heq).1)
-      (htop_inj1 R₁ h1S R₂ h2S (Prod.mk.inj heq).2)
-  have hG₀_sub : G₀ ⊆ A₀ ×ˢ B₀ := by
-    intro e he
-    obtain ⟨R, hR, rfl⟩ := Finset.mem_image.mp he
-    exact Finset.mem_product.mpr ⟨Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR),
-      Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR)⟩
-  have hH₀_le : H₀.card ≤ A₀.card + B₀.card := by
-    rw [hH₀_eq]
-    refine card_nonCrossing_le hG₀_sub fun e₁ he₁ e₂ he₂ ⟨hx1, hx2⟩ => ?_
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp he₁
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp he₂
-    obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp hR₂
-    have h2L' := (Finset.mem_filter.mp h2L).2
-    have h1L' := (Finset.mem_filter.mp h1L).2
-    have h1R' := (Finset.mem_filter.mp h1R).2
-    have h2R' := (Finset.mem_filter.mp h2R).2
-    exact hno_cross_strict R₁ h1S R₂ h2S hx1 hx2
-      ⟨lt_trans h2L'.1 h1R'.1, lt_trans h1L'.2 h2R'.2⟩
-  -- Bound `HL, HB` by their bottom-x projections `AL, AB ⊆ PL.image Prod.fst`.
-  let AL := (HL.image Rect.bot).image Prod.fst
-  let AB := (HB.image Rect.bot).image Prod.fst
-  have hHL_le : HL.card ≤ AL.card := by
-    refine Finset.card_le_card_of_injOn (fun R => R.bot.1)
-      (fun R hR => Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR))
-      fun R₁ h1 R₂ h2 heq => ?_
-    simp only [Finset.mem_coe] at h1 h2
-    obtain ⟨h1S, _, h1t⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2S, _, h2t⟩ := Finset.mem_filter.mp h2
-    exact Rect.ext (hbot_inj1 R₁ h1S R₂ h2S heq) (htop_inj1 R₁ h1S R₂ h2S (h1t.trans h2t.symm))
-  have hHB_le : HB.card ≤ AB.card := by
-    refine Finset.card_le_card_of_injOn (fun R => R.bot.1)
-      (fun R hR => Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR))
-      fun R₁ h1 R₂ h2 heq => ?_
-    simp only [Finset.mem_coe] at h1 h2
-    obtain ⟨h1S, _, h1t⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2S, _, h2t⟩ := Finset.mem_filter.mp h2
-    exact Rect.ext (hbot_inj1 R₁ h1S R₂ h2S heq) (htop_inj2 R₁ h1S R₂ h2S (h1t.trans h2t.symm))
-  -- Bound `HR, HT` by their top-x projections `BR, BT ⊆ PR.image Prod.fst`.
-  let BR := (HR.image Rect.top).image Prod.fst
-  let BT := (HT.image Rect.top).image Prod.fst
-  have hHR_le : HR.card ≤ BR.card := by
-    refine Finset.card_le_card_of_injOn (fun R => R.top.1)
-      (fun R hR => Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR))
-      fun R₁ h1 R₂ h2 heq => ?_
-    simp only [Finset.mem_coe] at h1 h2
-    obtain ⟨h1S, h1b, _⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2S, h2b, _⟩ := Finset.mem_filter.mp h2
-    exact Rect.ext (hbot_inj1 R₁ h1S R₂ h2S (h1b.trans h2b.symm)) (htop_inj1 R₁ h1S R₂ h2S heq)
-  have hHT_le : HT.card ≤ BT.card := by
-    refine Finset.card_le_card_of_injOn (fun R => R.top.1)
-      (fun R hR => Finset.mem_image_of_mem _ (Finset.mem_image_of_mem _ hR))
-      fun R₁ h1 R₂ h2 heq => ?_
-    simp only [Finset.mem_coe] at h1 h2
-    obtain ⟨h1S, h1b, _⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2S, h2b, _⟩ := Finset.mem_filter.mp h2
-    exact Rect.ext (hbot_inj2 R₁ h1S R₂ h2S (h1b.trans h2b.symm)) (htop_inj1 R₁ h1S R₂ h2S heq)
-  -- Three-interval ordering `AB ≤ A₀ ≤ AL` inside `PL.image Prod.fst`.
-  have hAB_A₀ : ∀ a ∈ AB, ∀ b ∈ A₀, a ≤ b := by
-    intro a ha b hb
-    obtain ⟨_, hp1, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hp1
-    obtain ⟨_, hp2, rfl⟩ := Finset.mem_image.mp hb
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hp2
-    obtain ⟨h1S, h1L, h1t2⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h1L' := (Finset.mem_filter.mp h1L).2
-    have h2L' := (Finset.mem_filter.mp h2L).2
-    have h2R' := (Finset.mem_filter.mp h2R).2
-    have ht1 : R₂.top.1 < R₁.top.1 := by
-      rcases upRight_top_anti hI hr (hS R₂ h2S).1 (hS R₁ h1S).1 (hS R₂ h2S).2.1 (hS R₁ h1S).2.1
-        (hS R₂ h2S).2.2.1 (hS R₁ h1S).2.2.1
-        (fun h => (h1t2 ▸ h2R'.2).ne' (congrArg Prod.snd h)) with ⟨hx, _⟩ | ⟨_, h2⟩
-      · exact hx
-      · exact (lt_asymm (h1t2 ▸ h2R'.2) h2).elim
-    exact hno_cross_strict R₂ h2S R₁ h1S hlt ht1 ⟨lt_trans h1L'.1 h2R'.1, h1t2 ▸ h2L'.2⟩
-  have hA₀_AL : ∀ b ∈ A₀, ∀ c ∈ AL, b ≤ c := by
-    intro b hb c hc
-    obtain ⟨_, hp1, rfl⟩ := Finset.mem_image.mp hb
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hp1
-    obtain ⟨_, hp2, rfl⟩ := Finset.mem_image.mp hc
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hp2
-    obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2L, h2t1⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h1L' := (Finset.mem_filter.mp h1L).2
-    have h2L' := (Finset.mem_filter.mp h2L).2
-    have h1R' := (Finset.mem_filter.mp h1R).2
-    exact hno_cross_strict R₂ h2S R₁ h1S hlt (h2t1.symm ▸ h1R'.1)
-      ⟨h2t1.symm ▸ h1L'.1, lt_trans h2L'.2 h1R'.2⟩
-  have hAB_AL : ∀ a ∈ AB, ∀ c ∈ AL, a ≤ c := by
-    intro a ha c hc
-    obtain ⟨_, hp1, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hp1
-    obtain ⟨_, hp2, rfl⟩ := Finset.mem_image.mp hc
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hp2
-    obtain ⟨h1S, h1L, h1t2⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2L, h2t1⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h1L' := (Finset.mem_filter.mp h1L).2
-    have h2L' := (Finset.mem_filter.mp h2L).2
-    have h1t1_gt : r.1 < R₁.top.1 := by
-      have hle := (hS R₁ h1S).2.2.2.2.2.1
-      refine lt_of_le_of_ne hle fun heq => ?_
-      exact hr (Prod.ext heq.symm h1t2 ▸ (hI.1 R₁ (hS R₁ h1S).1).2.2.1)
-    exact hno_cross_strict R₂ h2S R₁ h1S hlt (h2t1.symm ▸ h1t1_gt)
-      ⟨h2t1.symm ▸ h1L'.1, h1t2 ▸ h2L'.2⟩
-  have hsub_x : ∀ {H : Finset (Rect α β)} {f : Rect α β → α × β} {P : Finset (α × β)},
-      (∀ R ∈ H, f R ∈ P) → (H.image f).image Prod.fst ⊆ P.image Prod.fst := by
-    intro H f P hHP a ha
-    obtain ⟨_, hp, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨R, hR, rfl⟩ := Finset.mem_image.mp hp
-    exact Finset.mem_image_of_mem _ (hHP R hR)
+    obtain ⟨-, -, -, hb1, ht1, hb2, ht2⟩ := hS R hR
+    simp only [PL, PR, Finset.mem_filter, Finset.mem_image_of_mem _ hR, true_and]
+    constructor
+    · rcases hb1.lt_or_eq with h1 | h1 <;> rcases hb2.lt_or_eq with h2 | h2 <;> simp [h1, h2]
+    · rcases ht1.lt_or_eq with h1 | h1 <;> rcases ht2.lt_or_eq with h2 | h2 <;> simp [h1, h2]
+  have hcover : S ⊆ H₀ ∪ HL ∪ HB ∪ HR ∪ HT ∪ Hbb := by
+    intro R hR
+    obtain ⟨hL, hR'⟩ := hoff R hR
+    simp only [Finset.mem_union]
+    by_cases h1 : R.bot ∈ PL <;> by_cases h2 : R.top ∈ PR
+    · exact .inl (.inl (.inl (.inl (.inl (Finset.mem_filter.mpr ⟨hR, h1, h2⟩)))))
+    · exact (hR'.resolve_left h2).elim
+        (fun h => .inl (.inl (.inl (.inl (.inr (Finset.mem_filter.mpr ⟨hR, h1, h⟩))))))
+        fun h => .inl (.inl (.inl (.inr (Finset.mem_filter.mpr ⟨hR, h1, h⟩))))
+    · exact (hL.resolve_left h1).elim
+        (fun h => .inl (.inl (.inr (Finset.mem_filter.mpr ⟨hR, h, h2⟩))))
+        fun h => .inl (.inr (Finset.mem_filter.mpr ⟨hR, h, h2⟩))
+    · exact .inr (Finset.mem_filter.mpr ⟨hR, h1, h2⟩)
+  have hScard : S.card ≤ H₀.card + HL.card + HB.card + HR.card + HT.card + Hbb.card :=
+    (Finset.card_le_card hcover).trans ((Finset.card_union_le _ _).trans (Nat.add_le_add_right
+      ((Finset.card_union_le _ _).trans (Nat.add_le_add_right ((Finset.card_union_le _ _).trans
+        (Nat.add_le_add_right ((Finset.card_union_le _ _).trans
+          (Nat.add_le_add_right (Finset.card_union_le _ _) _)) _)) _)) _))
+  -- `H₀` is a non-crossing bipartite graph between bottom and top `x`-coordinates.
+  let A₀ := H₀.image fun R => R.bot.1
+  let B₀ := H₀.image fun R => R.top.1
+  have hH₀ : H₀.card ≤ A₀.card + B₀.card := by
+    have hinj : Set.InjOn (fun R : Rect α β => (R.bot.1, R.top.1)) H₀ := fun R₁ h1 R₂ h2 e =>
+      Rect.ext ((hBf (Finset.mem_filter.mp h1).1 (Finset.mem_filter.mp h2).1).1 (Prod.mk.inj e).1)
+        ((hTf (Finset.mem_filter.mp h1).1 (Finset.mem_filter.mp h2).1).1 (Prod.mk.inj e).2)
+    rw [← Finset.card_image_of_injOn hinj]
+    refine card_nonCrossing_le (fun e he => ?_) fun e₁ he₁ e₂ he₂ ⟨hx1, hx2⟩ => ?_
+    · obtain ⟨R, hR, rfl⟩ := Finset.mem_image.mp he
+      exact Finset.mem_product.mpr ⟨Finset.mem_image_of_mem _ hR, Finset.mem_image_of_mem _ hR⟩
+    obtain ⟨R₁, h1, rfl⟩ := Finset.mem_image.mp he₁
+    obtain ⟨R₂, h2, rfl⟩ := Finset.mem_image.mp he₂
+    obtain ⟨h1S, -, h1R⟩ := Finset.mem_filter.mp h1
+    obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp h2
+    exact hcorner R₁ h1S R₂ h2S R₂.bot R₂.top (.inl rfl) (.inr rfl) hx1
+      ((hPL h2L).1.trans (hPR h1R).1) ((hS R₁ h1S).2.2.2.2.2.1.trans_lt (hPR h2R).2)
+      ((hTf h1S h2S).2.2 hx2)
+  -- The other parts inject into the `x`-coordinates of their point-corners off the axes.
+  let AL := HL.image fun R => R.bot.1
+  let AB := HB.image fun R => R.bot.1
+  let BR := HR.image fun R => R.top.1
+  let BT := HT.image fun R => R.top.1
+  have hHL : HL.card ≤ AL.card := (Finset.card_image_of_injOn fun R₁ h1 R₂ h2 e => by
+    obtain ⟨h1S, -, e1⟩ := Finset.mem_filter.mp h1; obtain ⟨h2S, -, e2⟩ := Finset.mem_filter.mp h2
+    exact Rect.ext ((hBf h1S h2S).1 e) ((hTf h1S h2S).1 (e1.trans e2.symm))).ge
+  have hHB : HB.card ≤ AB.card := (Finset.card_image_of_injOn fun R₁ h1 R₂ h2 e => by
+    obtain ⟨h1S, -, e1⟩ := Finset.mem_filter.mp h1; obtain ⟨h2S, -, e2⟩ := Finset.mem_filter.mp h2
+    exact Rect.ext ((hBf h1S h2S).1 e) ((hTf h1S h2S).2.1 (e1.trans e2.symm))).ge
+  have hHR : HR.card ≤ BR.card := (Finset.card_image_of_injOn fun R₁ h1 R₂ h2 e => by
+    obtain ⟨h1S, e1, -⟩ := Finset.mem_filter.mp h1; obtain ⟨h2S, e2, -⟩ := Finset.mem_filter.mp h2
+    exact Rect.ext ((hBf h1S h2S).1 (e1.trans e2.symm)) ((hTf h1S h2S).1 e)).ge
+  have hHT : HT.card ≤ BT.card := (Finset.card_image_of_injOn fun R₁ h1 R₂ h2 e => by
+    obtain ⟨h1S, e1, -⟩ := Finset.mem_filter.mp h1; obtain ⟨h2S, e2, -⟩ := Finset.mem_filter.mp h2
+    exact Rect.ext ((hBf h1S h2S).2.1 (e1.trans e2.symm)) ((hTf h1S h2S).1 e)).ge
+  -- Three ordered families of `x`-coordinates inside `PL` (resp. `PR`) overlap in at most one
+  -- point pairwise.
+  have hthree : ∀ {A B C : Finset (Rect α β)} {g : Rect α β → α × β} {P : Finset (α × β)},
+      (∀ R ∈ A, g R ∈ P) → (∀ R ∈ B, g R ∈ P) → (∀ R ∈ C, g R ∈ P) →
+      (∀ R₁ ∈ A, ∀ R₂ ∈ B, (g R₂).1 < (g R₁).1 → False) →
+      (∀ R₁ ∈ B, ∀ R₂ ∈ C, (g R₂).1 < (g R₁).1 → False) →
+      (∀ R₁ ∈ A, ∀ R₂ ∈ C, (g R₂).1 < (g R₁).1 → False) →
+      (A.image fun R => (g R).1).card + (B.image fun R => (g R).1).card +
+        (C.image fun R => (g R).1).card ≤ P.card + 2 := fun {_ _ _ g P} hA hB hC hAB hBC hAC => by
+    have hsub := fun {H : Finset (Rect α β)} (hH : ∀ R ∈ H, g R ∈ P) =>
+      Finset.image_subset_iff.mpr fun R hR => Finset.mem_image_of_mem Prod.fst (hH R hR)
+    have hle : ∀ {H₁ H₂ : Finset (Rect α β)},
+        (∀ R₁ ∈ H₁, ∀ R₂ ∈ H₂, (g R₂).1 < (g R₁).1 → False) →
+        ∀ a ∈ H₁.image fun R => (g R).1, ∀ b ∈ H₂.image fun R => (g R).1, a ≤ b :=
+      fun h _ ha _ hb => by
+        obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp ha
+        obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hb
+        exact not_lt.mp (h R₁ hR₁ R₂ hR₂)
+    exact (card_three_ordered_subsets_le (hsub hA) (hsub hB) (hsub hC) (hle hAB) (hle hBC)
+      (hle hAC)).trans (Nat.add_le_add_right Finset.card_image_le 2)
+  -- `AB ≤ A₀ ≤ AL` inside `PL`.
   have hPL_bound : AB.card + A₀.card + AL.card ≤ PL.card + 2 := by
-    have h1 : AB.card + A₀.card + AL.card ≤ (PL.image Prod.fst).card + 2 :=
-      card_three_ordered_subsets_le (U := PL.image Prod.fst)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.1)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.1)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.1)
-        hAB_A₀ hA₀_AL hAB_AL
-    have h2 : (PL.image Prod.fst).card ≤ PL.card := Finset.card_image_le
-    omega
-  -- Three-interval ordering `BR ≤ B₀ ≤ BT` inside `PR.image Prod.fst`.
-  have hBR_B₀ : ∀ a ∈ BR, ∀ b ∈ B₀, a ≤ b := by
-    intro a ha b hb
-    obtain ⟨_, hq1, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hq1
-    obtain ⟨_, hq2, rfl⟩ := Finset.mem_image.mp hb
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hq2
-    obtain ⟨h1S, h1b1, h1R⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h2L' := (Finset.mem_filter.mp h2L).2
-    have h1R' := (Finset.mem_filter.mp h1R).2
-    have h2R' := (Finset.mem_filter.mp h2R).2
-    exact hno_cross_strict R₂ h2S R₁ h1S (h1b1.symm ▸ h2L'.1) hlt
-      ⟨h1b1.symm ▸ h2R'.1, lt_trans h2L'.2 h1R'.2⟩
-  have hbotRight_cor : ∀ {R₁ R₂ : Rect α β}, R₁ ∈ S → R₂ ∈ S →
-      R₁.bot.1 < R₂.top.1 → R₂.top.1 < R₁.top.1 →
-      R₁.bot.2 < R₂.bot.2 → R₂.bot.2 < R₁.top.2 → False := by
-    intro R₁ R₂ h1S h2S hx1 hx2 ht1 ht2
-    have hcor : R₂.HasCornerInInterior R₁ := by
-      right; right; left
-      simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-        min_eq_left (hS R₁ h1S).2.2.1.le, max_eq_right (hS R₁ h1S).2.2.1.le,
-        max_eq_right (hS R₂ h2S).2.2.1.le]
-      exact ⟨hx1, hx2, ht1, ht2⟩
-    exact hI.2 R₂ (hS R₂ h2S).1 R₁ (hS R₁ h1S).1
-      (fun h => hx2.ne (congrArg (fun R : Rect α β => R.top.1) h)) hcor
-  have hB₀_BT : ∀ b ∈ B₀, ∀ c ∈ BT, b ≤ c := by
-    intro b hb c hc
-    obtain ⟨_, hq1, rfl⟩ := Finset.mem_image.mp hb
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hq1
-    obtain ⟨_, hq2, rfl⟩ := Finset.mem_image.mp hc
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hq2
-    obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2b2, h2R⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h1L' := (Finset.mem_filter.mp h1L).2
-    have h1R' := (Finset.mem_filter.mp h1R).2
-    have h2R' := (Finset.mem_filter.mp h2R).2
-    exact hbotRight_cor h1S h2S (lt_trans h1L'.1 h2R'.1) hlt (h2b2 ▸ h1L'.2) (h2b2 ▸ h1R'.2)
-  have hBR_BT : ∀ a ∈ BR, ∀ c ∈ BT, a ≤ c := by
-    intro a ha c hc
-    obtain ⟨_, hq1, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨R₁, hR₁, rfl⟩ := Finset.mem_image.mp hq1
-    obtain ⟨_, hq2, rfl⟩ := Finset.mem_image.mp hc
-    obtain ⟨R₂, hR₂, rfl⟩ := Finset.mem_image.mp hq2
-    obtain ⟨h1S, h1b1, h1R⟩ := Finset.mem_filter.mp hR₁
-    obtain ⟨h2S, h2b2, h2R⟩ := Finset.mem_filter.mp hR₂
-    by_contra hlt; push Not at hlt
-    have h1R' := (Finset.mem_filter.mp h1R).2
-    have h2R' := (Finset.mem_filter.mp h2R).2
-    have h1b2_lt : R₁.bot.2 < r.2 := lt_of_le_of_ne (hS R₁ h1S).2.2.2.2.2.2.1 fun heq =>
-      hr (Prod.ext h1b1 heq ▸ (hI.1 R₁ (hS R₁ h1S).1).2.1)
-    exact hbotRight_cor h1S h2S (h1b1.symm ▸ h2R'.1) hlt (h2b2 ▸ h1b2_lt) (h2b2 ▸ h1R'.2)
+    refine hthree (g := Rect.bot) (fun R hR => (Finset.mem_filter.mp hR).2.1)
+      (fun R hR => (Finset.mem_filter.mp hR).2.1) (fun R hR => (Finset.mem_filter.mp hR).2.1)
+      (fun R₁ h1 R₂ h2 hlt => ?_) (fun R₁ h1 R₂ h2 hlt => ?_) (fun R₁ h1 R₂ h2 hlt => ?_)
+    · obtain ⟨h1S, h1L, e1⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp h2
+      exact hcorner R₂ h2S R₁ h1S R₁.bot R₁.top (.inl rfl) (.inr rfl) hlt
+        ((hPL h1L).1.trans (hPR h2R).1) (e1 ▸ (hPL h2L).2) (e1 ▸ (hPR h2R).2)
+    · obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, h2L, e2⟩ := Finset.mem_filter.mp h2
+      exact hcorner R₂ h2S R₁ h1S R₁.bot R₁.top (.inl rfl) (.inr rfl) hlt (e2 ▸ (hPL h1L).1)
+        ((hPL h2L).2.trans (hPR h1R).2) ((hTf h2S h1S).2.2 (e2 ▸ (hPR h1R).1))
+    · obtain ⟨h1S, h1L, e1⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, h2L, e2⟩ := Finset.mem_filter.mp h2
+      have ht2 : r.2 < R₂.top.2 := (hS R₂ h2S).2.2.2.2.2.2.lt_of_ne fun h =>
+        hr (Prod.ext e2.symm h ▸ (hI.1 R₂ (hS R₂ h2S).1).2.2.1)
+      exact hcorner R₂ h2S R₁ h1S R₁.bot R₁.top (.inl rfl) (.inr rfl) hlt (e2 ▸ (hPL h1L).1)
+        (e1 ▸ (hPL h2L).2) (e1 ▸ ht2)
+  -- `BR ≤ B₀ ≤ BT` inside `PR`.
   have hPR_bound : BR.card + B₀.card + BT.card ≤ PR.card + 2 := by
-    have h1 : BR.card + B₀.card + BT.card ≤ (PR.image Prod.fst).card + 2 :=
-      card_three_ordered_subsets_le (U := PR.image Prod.fst)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.2)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.2)
-        (hsub_x fun R hR => (Finset.mem_filter.mp hR).2.2)
-        hBR_B₀ hB₀_BT hBR_BT
-    have h2 : (PR.image Prod.fst).card ≤ PR.card := Finset.card_image_le
+    refine hthree (g := Rect.top) (fun R hR => (Finset.mem_filter.mp hR).2.2)
+      (fun R hR => (Finset.mem_filter.mp hR).2.2) (fun R hR => (Finset.mem_filter.mp hR).2.2)
+      (fun R₁ h1 R₂ h2 hlt => ?_) (fun R₁ h1 R₂ h2 hlt => ?_) (fun R₁ h1 R₂ h2 hlt => ?_)
+    · obtain ⟨h1S, e1, h1R⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp h2
+      exact hcorner R₂ h2S R₁ h1S R₁.bot R₁.top (.inl rfl) (.inr rfl) (e1 ▸ (hPL h2L).1)
+        (e1 ▸ (hPR h2R).1) ((hPL h2L).2.trans (hPR h1R).2) ((hTf h2S h1S).2.2 hlt)
+    · obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, e2, h2R⟩ := Finset.mem_filter.mp h2
+      exact hcorner R₁ h1S R₂ h2S R₂.top R₂.bot (.inr rfl) (.inl rfl)
+        ((hPL h1L).1.trans (hPR h2R).1) hlt (e2 ▸ (hPL h1L).2) (e2 ▸ (hPR h1R).2)
+    · obtain ⟨h1S, e1, h1R⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h2S, e2, h2R⟩ := Finset.mem_filter.mp h2
+      have hb2 : R₁.bot.2 < r.2 := (hS R₁ h1S).2.2.2.2.2.1.lt_of_ne fun h =>
+        hr (Prod.ext e1 h ▸ (hI.1 R₁ (hS R₁ h1S).1).2.1)
+      exact hcorner R₁ h1S R₂ h2S R₂.top R₂.bot (.inr rfl) (.inl rfl)
+        (e1 ▸ (hPR h2R).1) hlt (e2 ▸ hb2) (e2 ▸ (hPR h1R).2)
+  -- At most two rectangles have both point-corners on the axes through `r`: one with
+  -- `bot.1 = r.1, top.2 = r.2` and one with `bot.2 = r.2, top.1 = r.1`.
+  have hHbb : Hbb.card ≤ 2 := by
+    let Hbb₁ := Hbb.filter fun R => R.bot.1 = r.1
+    let Hbb₂ := Hbb.filter fun R => ¬ R.bot.1 = r.1
+    have hsum : Hbb.card ≤ Hbb₁.card + Hbb₂.card :=
+      (Finset.card_le_card fun R hR => if h : R.bot.1 = r.1
+        then Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hR, h⟩)
+        else Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hR, h⟩)).trans
+        (Finset.card_union_le _ _)
+    have hA : Hbb₁.card ≤ 1 := Finset.card_le_one.mpr fun R₁ h1 R₂ h2 => by
+      obtain ⟨h1b, e1⟩ := Finset.mem_filter.mp h1; obtain ⟨h1S, _, h1R⟩ := Finset.mem_filter.mp h1b
+      obtain ⟨h2b, e2⟩ := Finset.mem_filter.mp h2; obtain ⟨h2S, _, h2R⟩ := Finset.mem_filter.mp h2b
+      have htop := fun {R} (hRS : R ∈ S) (hR : R.top ∉ PR) (eb : R.bot.1 = r.1) =>
+        ((hoff R hRS).2.resolve_left hR).resolve_left fun h => (hS R hRS).2.2.1.ne (eb.trans h.symm)
+      exact Rect.ext ((hBf h1S h2S).1 (e1.trans e2.symm))
+        ((hTf h1S h2S).2.1 ((htop h1S h1R e1).trans (htop h2S h2R e2).symm))
+    have hB' : Hbb₂.card ≤ 1 := Finset.card_le_one.mpr fun R₁ h1 R₂ h2 => by
+      obtain ⟨h1b, n1⟩ := Finset.mem_filter.mp h1
+      obtain ⟨h1S, h1L, h1R⟩ := Finset.mem_filter.mp h1b
+      obtain ⟨h2b, n2⟩ := Finset.mem_filter.mp h2
+      obtain ⟨h2S, h2L, h2R⟩ := Finset.mem_filter.mp h2b
+      have hbot := fun {R} (hRS : R ∈ S) (hL : R.bot ∉ PL) (nb : R.bot.1 ≠ r.1) =>
+        ((hoff R hRS).1.resolve_left hL).resolve_left nb
+      have htop := fun {R} (hRS : R ∈ S) (hR : R.top ∉ PR) (eb : R.bot.2 = r.2) =>
+        ((hoff R hRS).2.resolve_left hR).resolve_right fun h =>
+          (hI.1 R (hS R hRS).1).1.2.ne (eb.trans h.symm)
+      exact Rect.ext ((hBf h1S h2S).2.1 ((hbot h1S h1L n1).trans (hbot h2S h2L n2).symm))
+        ((hTf h1S h2S).1 ((htop h1S h1R (hbot h1S h1L n1)).trans
+          (htop h2S h2R (hbot h2S h2L n2)).symm))
     omega
-  -- Bound `Hbb.card ≤ 2`.
-  let Hbb₁ := Hbb.filter fun R => R.bot.1 = r.1
-  let Hbb₂ := Hbb.filter fun R => R.bot.2 = r.2
-  have hHbb_sub : Hbb ⊆ Hbb₁ ∪ Hbb₂ := by
-    intro R hR
-    obtain ⟨hRS, hnotL, _⟩ := Finset.mem_filter.mp hR
-    have hsp := hS R hRS
-    by_cases h1 : R.bot.1 = r.1
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hR, h1⟩)
-    · have h2 : R.bot.2 = r.2 := by
-        by_contra h2
-        exact hnotL (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ hRS,
-          lt_of_le_of_ne hsp.2.2.2.2.1 h1, lt_of_le_of_ne hsp.2.2.2.2.2.2.1 h2⟩)
-      exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hR, h2⟩)
-  have hHbb₁ : Hbb₁.card ≤ 1 := Finset.card_le_one.mpr fun R₁ h1 R₂ h2 => by
-    obtain ⟨h1bb, h1b1⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2bb, h2b1⟩ := Finset.mem_filter.mp h2
-    obtain ⟨h1S, _, h1notR⟩ := Finset.mem_filter.mp h1bb
-    obtain ⟨h2S, _, h2notR⟩ := Finset.mem_filter.mp h2bb
-    have h1t2 : R₁.top.2 = r.2 := by
-      by_contra hne
-      exact h1notR (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ h1S,
-        h1b1 ▸ (hS R₁ h1S).2.2.1, lt_of_le_of_ne (hS R₁ h1S).2.2.2.2.2.2.2 (Ne.symm hne)⟩)
-    have h2t2 : R₂.top.2 = r.2 := by
-      by_contra hne
-      exact h2notR (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ h2S,
-        h2b1 ▸ (hS R₂ h2S).2.2.1, lt_of_le_of_ne (hS R₂ h2S).2.2.2.2.2.2.2 (Ne.symm hne)⟩)
-    exact Rect.ext (hbot_inj1 R₁ h1S R₂ h2S (h1b1.trans h2b1.symm))
-      (htop_inj2 R₁ h1S R₂ h2S (h1t2.trans h2t2.symm))
-  have hHbb₂ : Hbb₂.card ≤ 1 := Finset.card_le_one.mpr fun R₁ h1 R₂ h2 => by
-    obtain ⟨h1bb, h1b2⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2bb, h2b2⟩ := Finset.mem_filter.mp h2
-    obtain ⟨h1S, _, h1notR⟩ := Finset.mem_filter.mp h1bb
-    obtain ⟨h2S, _, h2notR⟩ := Finset.mem_filter.mp h2bb
-    have h1t1 : R₁.top.1 = r.1 := by
-      by_contra hne
-      exact h1notR (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ h1S,
-        lt_of_le_of_ne (hS R₁ h1S).2.2.2.2.2.1 (Ne.symm hne), h1b2 ▸ (hS R₁ h1S).2.2.2.1⟩)
-    have h2t1 : R₂.top.1 = r.1 := by
-      by_contra hne
-      exact h2notR (Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ h2S,
-        lt_of_le_of_ne (hS R₂ h2S).2.2.2.2.2.1 (Ne.symm hne), h2b2 ▸ (hS R₂ h2S).2.2.2.1⟩)
-    exact Rect.ext (hbot_inj2 R₁ h1S R₂ h2S (h1b2.trans h2b2.symm))
-      (htop_inj1 R₁ h1S R₂ h2S (h1t1.trans h2t1.symm))
-  have hHbb_le : Hbb.card ≤ 2 :=
-    (Finset.card_le_card hHbb_sub).trans ((Finset.card_union_le _ _).trans (by omega))
   omega
 
 open scoped Classical in
 /-- Mirror bound on up-left (`top.1 < bot.1`) rectangles containing `r ∉ X`, deduced by
-horizontal reflection `flipXRect` from `card_upRight_hit_le`. -/
+horizontal order-duality (`αᵒᵈ`) from `card_upRight_hit_le`. -/
 private theorem card_upLeft_hit_le {X : Finset (α × β)} {I : Finset (Rect α β)}
     (hI : IndependentRects X I) {r : α × β} (hr : r ∉ X) :
     let S := I.filter fun R => R.Contains r ∧ R.top.1 < R.bot.1
@@ -910,58 +702,62 @@ private theorem card_upLeft_hit_le {X : Finset (α × β)} {I : Finset (Rect α 
     let QL := (S.image Rect.top).filter fun q => q.1 < r.1 ∧ r.2 < q.2
     S.card ≤ QR.card + QL.card + 6 := by
   intro S QR QL
-  have hr' : flipXPt r ∉ X.image flipXPt := fun h => by
-    obtain ⟨u, hu, heq⟩ := Finset.mem_image.mp h
-    exact hr (flipXPt_inj heq ▸ hu)
-  have hdual := card_upRight_hit_le (independentRects_flipX hI) hr'
-  dsimp only at hdual
-  let S' := (I.image flipXRect).filter fun R => R.Contains (flipXPt r) ∧ R.bot.1 < R.top.1
-  let PL' := (S'.image Rect.bot).filter fun p => p.1 < (flipXPt r).1 ∧ p.2 < (flipXPt r).2
-  let PR' := (S'.image Rect.top).filter fun q => (flipXPt r).1 < q.1 ∧ (flipXPt r).2 < q.2
-  have hS_eq : S' = S.image flipXRect := by
-    ext R'
-    simp only [S', S, Finset.mem_filter, Finset.mem_image]
-    constructor
-    · rintro ⟨⟨R, hRI, rfl⟩, hcont, hlt⟩
-      refine ⟨R, ⟨hRI, (flipXRect_contains R r).mp hcont, ?_⟩, rfl⟩
-      exact OrderDual.toDual_lt_toDual.mp hlt
-    · rintro ⟨R, ⟨hRI, hcont, hlt⟩, rfl⟩
-      refine ⟨⟨R, hRI, rfl⟩, (flipXRect_contains R r).mpr hcont, ?_⟩
-      exact OrderDual.toDual_lt_toDual.mpr hlt
-  have hPL_eq : PL' = QR.image flipXPt := by
-    ext p'
-    simp only [PL', QR, hS_eq, Finset.mem_filter, Finset.mem_image]
-    constructor
-    · rintro ⟨⟨_, ⟨R, hRS, rfl⟩, rfl⟩, h1, h2⟩
-      exact ⟨R.bot, ⟨⟨R, hRS, rfl⟩, OrderDual.toDual_lt_toDual.mp h1, h2⟩, rfl⟩
-    · rintro ⟨p, ⟨⟨R, hRS, rfl⟩, h1, h2⟩, rfl⟩
-      exact ⟨⟨flipXRect R, ⟨R, hRS, rfl⟩, rfl⟩, OrderDual.toDual_lt_toDual.mpr h1, h2⟩
-  have hPR_eq : PR' = QL.image flipXPt := by
-    ext q'
-    simp only [PR', QL, hS_eq, Finset.mem_filter, Finset.mem_image]
-    constructor
-    · rintro ⟨⟨_, ⟨R, hRS, rfl⟩, rfl⟩, h1, h2⟩
-      exact ⟨R.top, ⟨⟨R, hRS, rfl⟩, OrderDual.toDual_lt_toDual.mp h1, h2⟩, rfl⟩
-    · rintro ⟨q, ⟨⟨R, hRS, rfl⟩, h1, h2⟩, rfl⟩
-      exact ⟨⟨flipXRect R, ⟨R, hRS, rfl⟩, rfl⟩, OrderDual.toDual_lt_toDual.mpr h1, h2⟩
-  rw [show S.card = S'.card from (hS_eq ▸ Finset.card_image_of_injective S flipXRect_inj).symm,
-    show QR.card = PL'.card from (hPL_eq ▸ Finset.card_image_of_injective QR flipXPt_inj).symm,
-    show QL.card = PR'.card from (hPR_eq ▸ Finset.card_image_of_injective QL flipXPt_inj).symm]
-  exact hdual
+  let r' : αᵒᵈ × β := r
+  let S' : Finset (Rect αᵒᵈ β) :=
+    (I : Finset (Rect αᵒᵈ β)).filter fun R => R.Contains r' ∧ R.bot.1 < R.top.1
+  let PL' : Finset (αᵒᵈ × β) := (S'.image Rect.bot).filter fun p => p.1 < r'.1 ∧ p.2 < r'.2
+  let PR' : Finset (αᵒᵈ × β) := (S'.image Rect.top).filter fun q => r'.1 < q.1 ∧ r'.2 < q.2
+  have hdual : S'.card ≤ PL'.card + PR'.card + 6 := card_upRight_hit_le (α := αᵒᵈ) hI.dualX hr
+  have hS_mem : ∀ R : Rect α β, (R : Rect αᵒᵈ β) ∈ S' ↔ R ∈ S := fun R =>
+    ⟨fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
+      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mp h2, h3⟩,
+     fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
+      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mpr h2, h3⟩⟩
+  have hSc : S'.card = S.card := Finset.card_nbij (fun R : Rect αᵒᵈ β => (R : Rect α β))
+    (fun R h => (hS_mem R).mp h) (fun _ _ _ _ h => h) (fun R h => ⟨R, (hS_mem R).mpr h, rfl⟩)
+  have hproj : ∀ (f : Rect α β → α × β) (f' : Rect αᵒᵈ β → αᵒᵈ × β)
+      (_ : ∀ R : Rect α β, (f' R : α × β) = f R) (P : α × β → Prop) (P' : αᵒᵈ × β → Prop)
+      [DecidablePred P] [DecidablePred P'] (_ : ∀ p : α × β, P' p ↔ P p),
+      ((S'.image f').filter P').card = ((S.image f).filter P).card :=
+    fun f f' hf P P' _ _ hP => Finset.card_nbij (fun p : αᵒᵈ × β => (p : α × β))
+      (fun p h => by
+        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
+        exact Finset.mem_filter.mpr
+          ⟨(hf R).symm ▸ Finset.mem_image_of_mem f ((hS_mem R).mp hRS), (hP _).mp h1⟩)
+      (fun _ _ _ _ h => h)
+      (fun p h => by
+        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
+        exact ⟨f' R, Finset.mem_filter.mpr
+          ⟨Finset.mem_image_of_mem f' ((hS_mem R).mpr hRS), (hP _).mpr ((hf R).symm ▸ h1)⟩, hf R⟩)
+  have hQR : PL'.card = QR.card := hproj Rect.bot Rect.bot (fun _ => rfl) _ _ fun _ => Iff.rfl
+  have hQL : PR'.card = QL.card := hproj Rect.top Rect.top (fun _ => rfl) _ _ fun _ => Iff.rfl
+  omega
 
-/-- Edge-splitting independence lemma: if `R₀, R₁ ∈ I` are independent unsatisfied rectangles over
-`X`, `R₀.Contains r`, and `¬ R₁.Contains r`, then none of the four edge-split points
-`(R₀.xLo, r.2)`, `(R₀.xHi, r.2)`, `(r.1, R₀.tLo)`, `(r.1, R₀.tHi)` can lie in `R₁.InInterior`. -/
-private theorem not_edge_split_inInterior {X : Finset (α × β)} {I : Finset (Rect α β)}
+private theorem not_xLo_split_inInterior {X : Finset (α × β)} {I : Finset (Rect α β)}
     (hI : IndependentRects X I) {R₀ R₁ : Rect α β} (h0 : R₀ ∈ I) (h1 : R₁ ∈ I)
     {r : α × β} (hr0 : R₀.Contains r) (hr1 : ¬ R₁.Contains r) :
-    ¬ R₁.InInterior (R₀.xLo, r.2) ∧ ¬ R₁.InInterior (R₀.xHi, r.2) ∧
-      ¬ R₁.InInterior (r.1, R₀.tLo) ∧ ¬ R₁.InInterior (r.1, R₀.tHi) := by
+    ¬ R₁.InInterior (R₀.xLo, r.2) := by
   have hne : R₀ ≠ R₁ := fun h => hr1 (h ▸ hr0)
   have h01 := hI.2 R₀ h0 R₁ h1 hne
   have h10 := hI.2 R₁ h1 R₀ h0 hne.symm
   have h0_unsat := hI.1 R₀ h0
   have h1_unsat := hI.1 R₁ h1
+  intro ⟨hx1, hx2, ht1, ht2⟩
+  have hxhi : R₁.xHi < r.1 := by
+    by_contra hle; push Not at hle
+    exact hr1 ⟨hx1.le.trans hr0.1, hle, ht1.le, ht2.le⟩
+  have hxhi_lt : R₁.xHi < R₀.xHi := lt_of_lt_of_le hxhi hr0.2.1
+  have hxhi_gt : R₀.xLo < R₁.xHi := hx2
+  by_cases htl1 : R₁.tLo < R₀.tLo
+  · exact h01 (.inl ⟨hx1, hx2, htl1, lt_of_le_of_lt hr0.2.2.1 ht2⟩)
+  by_cases hth1 : R₀.tHi < R₁.tHi
+  · exact h01 (.inr (.inl ⟨hx1, hx2, lt_of_lt_of_le ht1 hr0.2.2.2, hth1⟩))
+  by_cases htl0 : R₀.tLo < R₁.tLo
+  · exact h10 (.inr (.inr (.inl ⟨hxhi_gt, hxhi_lt, htl0, lt_of_lt_of_le ht1 hr0.2.2.2⟩)))
+  by_cases hth0 : R₁.tHi < R₀.tHi
+  · exact h10 (.inr (.inr (.inr ⟨hxhi_gt, hxhi_lt, lt_of_le_of_lt hr0.2.2.1 ht2, hth0⟩)))
+  have htl_eq : R₀.tLo = R₁.tLo := le_antisymm (le_of_not_gt htl1) (le_of_not_gt htl0)
+  have hth_eq : R₀.tHi = R₁.tHi := le_antisymm (le_of_not_gt hth0) (le_of_not_gt hth1)
   have hnot_xmid : ∀ p : α × β, p = R₀.bot ∨ p = R₀.top → ¬ (R₀.xLo < p.1 ∧ p.1 < R₀.xHi) := by
     rintro p (rfl | rfl) ⟨h1, h2⟩
     · rcases le_total R₀.bot.1 R₀.top.1 with h | h
@@ -970,107 +766,119 @@ private theorem not_edge_split_inInterior {X : Finset (α × β)} {I : Finset (R
     · rcases le_total R₀.bot.1 R₀.top.1 with h | h
       · exact h2.ne' (max_eq_right h)
       · exact h1.ne (min_eq_right h)
-  have hside_xLo : ¬ R₁.InInterior (R₀.xLo, r.2) := by
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    have hxhi : R₁.xHi < r.1 := by
-      by_contra hle; push Not at hle
-      exact hr1 ⟨hx1.le.trans hr0.1, hle, ht1.le, ht2.le⟩
-    have hxhi_lt : R₁.xHi < R₀.xHi := lt_of_lt_of_le hxhi hr0.2.1
-    have hxhi_gt : R₀.xLo < R₁.xHi := hx2
-    by_cases htl1 : R₁.tLo < R₀.tLo
-    · exact h01 (.inl ⟨hx1, hx2, htl1, lt_of_le_of_lt hr0.2.2.1 ht2⟩)
-    by_cases hth1 : R₀.tHi < R₁.tHi
-    · exact h01 (.inr (.inl ⟨hx1, hx2, lt_of_lt_of_le ht1 hr0.2.2.2, hth1⟩))
-    by_cases htl0 : R₀.tLo < R₁.tLo
-    · exact h10 (.inr (.inr (.inl ⟨hxhi_gt, hxhi_lt, htl0, lt_of_lt_of_le ht1 hr0.2.2.2⟩)))
-    by_cases hth0 : R₁.tHi < R₀.tHi
-    · exact h10 (.inr (.inr (.inr ⟨hxhi_gt, hxhi_lt, lt_of_le_of_lt hr0.2.2.1 ht2, hth0⟩)))
-    have htl_eq : R₀.tLo = R₁.tLo := le_antisymm (le_of_not_gt htl1) (le_of_not_gt htl0)
-    have hth_eq : R₀.tHi = R₁.tHi := le_antisymm (le_of_not_gt hth0) (le_of_not_gt hth1)
-    rcases lt_or_gt_of_ne h1_unsat.1.1 with hlt1 | hgt1
-    · have htop1_x : R₁.top.1 = R₁.xHi := (max_eq_right hlt1.le).symm
-      have hcont0 : R₀.Contains R₁.top :=
-        ⟨htop1_x ▸ hxhi_gt.le, htop1_x ▸ hxhi_lt.le, htl_eq ▸ h1_unsat.1.2.le, hth_eq ▸ le_rfl⟩
-      exact hnot_xmid R₁.top (h0_unsat.2.2.2 R₁.top h1_unsat.2.2.1 hcont0)
-        ⟨htop1_x ▸ hxhi_gt, htop1_x ▸ hxhi_lt⟩
-    · have hbot1_x : R₁.bot.1 = R₁.xHi := (max_eq_left hgt1.le).symm
-      have hcont0 : R₀.Contains R₁.bot :=
-        ⟨hbot1_x ▸ hxhi_gt.le, hbot1_x ▸ hxhi_lt.le, htl_eq ▸ le_rfl, hth_eq ▸ h1_unsat.1.2.le⟩
-      exact hnot_xmid R₁.bot (h0_unsat.2.2.2 R₁.bot h1_unsat.2.1 hcont0)
-        ⟨hbot1_x ▸ hxhi_gt, hbot1_x ▸ hxhi_lt⟩
-  have hside_xHi : ¬ R₁.InInterior (R₀.xHi, r.2) := by
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    have hxlo : r.1 < R₁.xLo := by
-      by_contra hle; push Not at hle
-      exact hr1 ⟨hle, hr0.2.1.trans hx2.le, ht1.le, ht2.le⟩
-    have hxlo_gt : R₀.xLo < R₁.xLo := lt_of_le_of_lt hr0.1 hxlo
-    have hxlo_lt : R₁.xLo < R₀.xHi := hx1
-    by_cases htl1 : R₁.tLo < R₀.tLo
-    · exact h01 (.inr (.inr (.inl ⟨hx1, hx2, htl1, lt_of_le_of_lt hr0.2.2.1 ht2⟩)))
-    by_cases hth1 : R₀.tHi < R₁.tHi
-    · exact h01 (.inr (.inr (.inr ⟨hx1, hx2, lt_of_lt_of_le ht1 hr0.2.2.2, hth1⟩)))
-    by_cases htl0 : R₀.tLo < R₁.tLo
-    · exact h10 (.inl ⟨hxlo_gt, hxlo_lt, htl0, lt_of_lt_of_le ht1 hr0.2.2.2⟩)
-    by_cases hth0 : R₁.tHi < R₀.tHi
-    · exact h10 (.inr (.inl ⟨hxlo_gt, hxlo_lt, lt_of_le_of_lt hr0.2.2.1 ht2, hth0⟩))
-    have htl_eq : R₀.tLo = R₁.tLo := le_antisymm (le_of_not_gt htl1) (le_of_not_gt htl0)
-    have hth_eq : R₀.tHi = R₁.tHi := le_antisymm (le_of_not_gt hth0) (le_of_not_gt hth1)
-    rcases lt_or_gt_of_ne h1_unsat.1.1 with hlt1 | hgt1
-    · have hbot1_x : R₁.bot.1 = R₁.xLo := (min_eq_left hlt1.le).symm
-      have hcont0 : R₀.Contains R₁.bot :=
-        ⟨hbot1_x ▸ hxlo_gt.le, hbot1_x ▸ hxlo_lt.le, htl_eq ▸ le_rfl, hth_eq ▸ h1_unsat.1.2.le⟩
-      exact hnot_xmid R₁.bot (h0_unsat.2.2.2 R₁.bot h1_unsat.2.1 hcont0)
-        ⟨hbot1_x ▸ hxlo_gt, hbot1_x ▸ hxlo_lt⟩
-    · have htop1_x : R₁.top.1 = R₁.xLo := (min_eq_right hgt1.le).symm
-      have hcont0 : R₀.Contains R₁.top :=
-        ⟨htop1_x ▸ hxlo_gt.le, htop1_x ▸ hxlo_lt.le, htl_eq ▸ h1_unsat.1.2.le, hth_eq ▸ le_rfl⟩
-      exact hnot_xmid R₁.top (h0_unsat.2.2.2 R₁.top h1_unsat.2.2.1 hcont0)
-        ⟨htop1_x ▸ hxlo_gt, htop1_x ▸ hxlo_lt⟩
-  have hside_tLo : ¬ R₁.InInterior (r.1, R₀.tLo) := by
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    have hthi : R₁.tHi < r.2 := by
-      by_contra hle; push Not at hle
-      exact hr1 ⟨hx1.le, hx2.le, ht1.le.trans hr0.2.2.1, hle⟩
-    have hthi_lt : R₁.tHi < R₀.tHi := lt_of_lt_of_le hthi hr0.2.2.2
-    have hthi_gt : R₀.tLo < R₁.tHi := ht2
-    by_cases hxl1 : R₁.xLo < R₀.xLo
-    · exact h01 (.inl ⟨hxl1, lt_of_le_of_lt hr0.1 hx2, ht1, ht2⟩)
-    by_cases hxh1 : R₀.xHi < R₁.xHi
-    · exact h01 (.inr (.inr (.inl ⟨lt_of_lt_of_le hx1 hr0.2.1, hxh1, ht1, ht2⟩)))
-    by_cases hxl0 : R₀.xLo < R₁.xLo
-    · exact h10 (.inr (.inl ⟨hxl0, lt_of_lt_of_le hx1 hr0.2.1, hthi_gt, hthi_lt⟩))
-    by_cases hxh0 : R₁.xHi < R₀.xHi
-    · exact h10 (.inr (.inr (.inr ⟨lt_of_le_of_lt hr0.1 hx2, hxh0, hthi_gt, hthi_lt⟩)))
-    have hxl_eq : R₀.xLo = R₁.xLo := le_antisymm (le_of_not_gt hxl1) (le_of_not_gt hxl0)
-    have hxh_eq : R₀.xHi = R₁.xHi := le_antisymm (le_of_not_gt hxh0) (le_of_not_gt hxh1)
+  rcases lt_or_gt_of_ne h1_unsat.1.1 with hlt1 | hgt1
+  · have htop1_x : R₁.top.1 = R₁.xHi := (max_eq_right hlt1.le).symm
     have hcont0 : R₀.Contains R₁.top :=
-      ⟨hxl_eq ▸ min_le_right _ _, hxh_eq ▸ le_max_right _ _, hthi_gt.le, hthi_lt.le⟩
-    rcases h0_unsat.2.2.2 R₁.top h1_unsat.2.2.1 hcont0 with heq | heq
-    · exact hthi_gt.ne (congrArg Prod.snd heq).symm
-    · exact hthi_lt.ne (congrArg Prod.snd heq)
-  have hside_tHi : ¬ R₁.InInterior (r.1, R₀.tHi) := by
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    have htlo : r.2 < R₁.tLo := by
-      by_contra hle; push Not at hle
-      exact hr1 ⟨hx1.le, hx2.le, hle, hr0.2.2.2.trans ht2.le⟩
-    have htlo_gt : R₀.tLo < R₁.tLo := lt_of_le_of_lt hr0.2.2.1 htlo
-    have htlo_lt : R₁.tLo < R₀.tHi := ht1
-    by_cases hxl1 : R₁.xLo < R₀.xLo
-    · exact h01 (.inr (.inl ⟨hxl1, lt_of_le_of_lt hr0.1 hx2, ht1, ht2⟩))
-    by_cases hxh1 : R₀.xHi < R₁.xHi
-    · exact h01 (.inr (.inr (.inr ⟨lt_of_lt_of_le hx1 hr0.2.1, hxh1, ht1, ht2⟩)))
-    by_cases hxl0 : R₀.xLo < R₁.xLo
-    · exact h10 (.inl ⟨hxl0, lt_of_lt_of_le hx1 hr0.2.1, htlo_gt, htlo_lt⟩)
-    by_cases hxh0 : R₁.xHi < R₀.xHi
-    · exact h10 (.inr (.inr (.inl ⟨lt_of_le_of_lt hr0.1 hx2, hxh0, htlo_gt, htlo_lt⟩)))
-    have hxl_eq : R₀.xLo = R₁.xLo := le_antisymm (le_of_not_gt hxl1) (le_of_not_gt hxl0)
-    have hxh_eq : R₀.xHi = R₁.xHi := le_antisymm (le_of_not_gt hxh0) (le_of_not_gt hxh1)
+      ⟨htop1_x ▸ hxhi_gt.le, htop1_x ▸ hxhi_lt.le, htl_eq ▸ h1_unsat.1.2.le, hth_eq ▸ le_rfl⟩
+    exact hnot_xmid R₁.top (h0_unsat.2.2.2 R₁.top h1_unsat.2.2.1 hcont0)
+      ⟨htop1_x ▸ hxhi_gt, htop1_x ▸ hxhi_lt⟩
+  · have hbot1_x : R₁.bot.1 = R₁.xHi := (max_eq_left hgt1.le).symm
     have hcont0 : R₀.Contains R₁.bot :=
-      ⟨hxl_eq ▸ min_le_left _ _, hxh_eq ▸ le_max_left _ _, htlo_gt.le, htlo_lt.le⟩
-    rcases h0_unsat.2.2.2 R₁.bot h1_unsat.2.1 hcont0 with heq | heq
-    · exact htlo_gt.ne (congrArg Prod.snd heq).symm
-    · exact htlo_lt.ne (congrArg Prod.snd heq)
-  exact ⟨hside_xLo, hside_xHi, hside_tLo, hside_tHi⟩
+      ⟨hbot1_x ▸ hxhi_gt.le, hbot1_x ▸ hxhi_lt.le, htl_eq ▸ le_rfl, hth_eq ▸ h1_unsat.1.2.le⟩
+    exact hnot_xmid R₁.bot (h0_unsat.2.2.2 R₁.bot h1_unsat.2.1 hcont0)
+      ⟨hbot1_x ▸ hxhi_gt, hbot1_x ▸ hxhi_lt⟩
+
+/-- Grid independence lemma: if `R₀, R₁ ∈ I` are independent unsatisfied rectangles over `X`,
+`R₀.Contains r`, and `¬ R₁.Contains r`, then no point `(p.1, q.2)` with `p, q` among `R₀.bot`,
+`R₀.top`, `r` lies in `R₁.InInterior`: these are the corners of `R₀`, the four edge-split points
+`(R₀.xLo, r.2)`, `(R₀.xHi, r.2)`, `(r.1, R₀.tLo)`, `(r.1, R₀.tHi)`, and `r` itself. -/
+private theorem not_grid_inInterior {X : Finset (α × β)} {I : Finset (Rect α β)}
+    (hI : IndependentRects X I) {R₀ R₁ : Rect α β} (h0 : R₀ ∈ I) (h1 : R₁ ∈ I)
+    {r : α × β} (hr0 : R₀.Contains r) (hr1 : ¬ R₁.Contains r) {p q : α × β}
+    (hp : (p = R₀.bot ∨ p = R₀.top) ∨ p = r) (hq : (q = R₀.bot ∨ q = R₀.top) ∨ q = r) :
+    ¬ R₁.InInterior (p.1, q.2) := by
+  have hne : R₀ ≠ R₁ := fun h => hr1 (h ▸ hr0)
+  have h01 := hI.2 R₀ h0 R₁ h1 hne
+  have h10 := hI.2 R₁ h1 R₀ h0 hne.symm
+  have h0_unsat := hI.1 R₀ h0
+  have h1_unsat := hI.1 R₁ h1
+  have hside_xLo : ¬ R₁.InInterior (R₀.xLo, r.2) :=
+    not_xLo_split_inInterior hI h0 h1 hr0 hr1
+  have hside_xHi : ¬ R₁.InInterior (R₀.xHi, r.2) := fun hin =>
+    not_xLo_split_inInterior (α := αᵒᵈ) hI.dualX h0 h1 ((R₀.contains_dualX r).mpr hr0)
+      (fun hc => hr1 ((R₁.contains_dualX r).mp hc)) ((R₁.inInterior_dualX _).mpr hin)
+  have hside_t : ∀ {t₀ : β} {c : α × β}, c ∈ X → R₁.xLo ≤ c.1 → c.1 ≤ R₁.xHi →
+      R₁.InInterior (r.1, t₀) → R₀.tLo < c.2 → c.2 < R₀.tHi →
+      (¬ R₁.InInterior (R₀.xLo, t₀) ∧ ¬ R₁.InInterior (R₀.xHi, t₀)) →
+      (¬ R₀.InInterior (R₁.xLo, c.2) ∧ ¬ R₀.InInterior (R₁.xHi, c.2)) → False := by
+    intro t₀ c hcX hcx1 hcx2 ⟨hx1, hx2, ht1, ht2⟩ hct1 hct2 ⟨hL1, hR1⟩ ⟨hL0, hR0⟩
+    have hxl_eq : R₀.xLo = R₁.xLo := le_antisymm
+      (le_of_not_gt fun h => hL1 ⟨h, lt_of_le_of_lt hr0.1 hx2, ht1, ht2⟩)
+      (le_of_not_gt fun h => hL0 ⟨h, lt_of_lt_of_le hx1 hr0.2.1, hct1, hct2⟩)
+    have hxh_eq : R₀.xHi = R₁.xHi := le_antisymm
+      (le_of_not_gt fun h => hR0 ⟨lt_of_le_of_lt hr0.1 hx2, h, hct1, hct2⟩)
+      (le_of_not_gt fun h => hR1 ⟨lt_of_lt_of_le hx1 hr0.2.1, h, ht1, ht2⟩)
+    rcases h0_unsat.2.2.2 c hcX ⟨hxl_eq ▸ hcx1, hxh_eq ▸ hcx2, hct1.le, hct2.le⟩ with rfl | rfl
+    exacts [hct1.ne rfl, hct2.ne rfl]
+  have hside_tLo : ¬ R₁.InInterior (r.1, R₀.tLo) := fun hin =>
+    hside_t h1_unsat.2.2.1 (min_le_right _ _) (le_max_right _ _) hin hin.2.2.2
+      (lt_of_lt_of_le (lt_of_not_ge fun hle =>
+        hr1 ⟨hin.1.le, hin.2.1.le, hin.2.2.1.le.trans hr0.2.2.1, hle⟩) hr0.2.2.2)
+      ⟨fun h => h01 (.inl h), fun h => h01 (.inr (.inr (.inl h)))⟩
+      ⟨fun h => h10 (.inr (.inl h)), fun h => h10 (.inr (.inr (.inr h)))⟩
+  have hside_tHi : ¬ R₁.InInterior (r.1, R₀.tHi) := fun hin =>
+    hside_t h1_unsat.2.1 (min_le_left _ _) (le_max_left _ _) hin
+      (lt_of_le_of_lt hr0.2.2.1 (lt_of_not_ge fun hle =>
+        hr1 ⟨hin.1.le, hin.2.1.le, hle, hr0.2.2.2.trans hin.2.2.2.le⟩)) hin.2.2.1
+      ⟨fun h => h01 (.inr (.inl h)), fun h => h01 (.inr (.inr (.inr h)))⟩
+      ⟨fun h => h10 (.inl h), fun h => h10 (.inr (.inr (.inl h)))⟩
+  intro hin
+  rcases hp with hp | hp <;> rcases hq with hq | hq
+  · exact h01 (Rect.hasCornerInInterior_iff.2 ⟨p, q, hp, hq, hin⟩)
+  · have hx : p.1 = R₀.xLo ∨ p.1 = R₀.xHi := by
+      simp only [Rect.xLo, Rect.xHi]
+      rcases hp with rfl | rfl <;> rcases le_total R₀.bot.1 R₀.top.1 with h | h <;> simp [h]
+    rcases hx with hx | hx <;> rw [hx, hq] at hin
+    exacts [hside_xLo hin, hside_xHi hin]
+  · rw [hp] at hin
+    rcases hq with rfl | rfl
+    exacts [hside_tLo hin, hside_tHi hin]
+  · rw [hp, hq] at hin
+    exact hr1 hin.contains
+
+/-- Splitting `R₀ ∈ I` at a point `r ∉ X` of `R₀`: the rectangle `R` spanned by a point-corner of
+`R₀` and `r` contains `r` as a point-corner, has its point-corners among `R₀.bot`, `R₀.top`, `r`,
+lies inside `R₀`, and is unsatisfied in `insert r X`. -/
+private theorem split_rect {X : Finset (α × β)} {I : Finset (Rect α β)} (hI : IndependentRects X I)
+    {R₀ R : Rect α β} (h0 : R₀ ∈ I) {r : α × β} (hr : r ∉ X) (hr0 : R₀.Contains r)
+    (hR : (R = ⟨R₀.bot, r⟩ ∧ R₀.bot.1 ≠ r.1 ∧ R₀.bot.2 < r.2) ∨
+      (R = ⟨r, R₀.top⟩ ∧ r.1 ≠ R₀.top.1 ∧ r.2 < R₀.top.2)) :
+    R.Contains r ∧ (r = R.bot ∨ r = R.top) ∧
+      (∀ p, p = R.bot ∨ p = R.top → (p = R₀.bot ∨ p = R₀.top) ∨ p = r) ∧
+      (∀ p, R.InInterior p → R₀.InInterior p) ∧ R.UnsatisfiedIn (Insert.insert r X) := by
+  obtain ⟨-, hb0, ht0, hu0⟩ := hI.1 R₀ h0
+  have hx : r.1 ∈ Set.uIcc R₀.bot.1 R₀.top.1 := ⟨hr0.1, hr0.2.1⟩
+  have hbox : R₀.xLo ≤ R.xLo ∧ R.xHi ≤ R₀.xHi ∧ R₀.tLo ≤ R.tLo ∧ R.tHi ≤ R₀.tHi := by
+    rcases hR with ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · obtain ⟨h1, h2⟩ := Set.uIcc_subset_uIcc_iff_le'.1 (Set.uIcc_subset_uIcc_left hx)
+      exact ⟨h1, h2, le_rfl, hr0.2.2.2⟩
+    · obtain ⟨h1, h2⟩ := Set.uIcc_subset_uIcc_iff_le'.1 (Set.uIcc_subset_uIcc_right hx)
+      exact ⟨h1, h2, hr0.2.2.1, le_rfl⟩
+  have hsub : ∀ u, R.Contains u → R₀.Contains u := fun u hu =>
+    ⟨hbox.1.trans hu.1, hu.2.1.trans hbox.2.1, hbox.2.2.1.trans hu.2.2.1, hu.2.2.2.trans hbox.2.2.2⟩
+  have hint : ∀ p, R.InInterior p → R₀.InInterior p := fun p hp =>
+    ⟨hbox.1.trans_lt hp.1, hp.2.1.trans_le hbox.2.1, hbox.2.2.1.trans_lt hp.2.2.1,
+      hp.2.2.2.trans_le hbox.2.2.2⟩
+  -- The point-corner of `R₀` other than the one `R` keeps would have to coincide with `r`.
+  rcases hR with ⟨rfl, h1, h2⟩ | ⟨rfl, h1, h2⟩
+  · refine ⟨Rect.contains_top ⟨h1, h2⟩, .inr rfl,
+      fun p hp => by rcases hp with rfl | rfl; exacts [.inl (.inl rfl), .inr rfl], hint, ⟨h1, h2⟩,
+      Finset.mem_insert_of_mem hb0, Finset.mem_insert_self _ _, fun u hu hcu => ?_⟩
+    rcases Finset.mem_insert.mp hu with rfl | huX
+    · exact .inr rfl
+    rcases hu0 u huX (hsub u hcu) with rfl | rfl
+    · exact .inl rfl
+    · exact (hr ((show r = R₀.top from Prod.ext (Set.eq_of_mem_uIcc_of_mem_uIcc' hx
+        ⟨hcu.1, hcu.2.1⟩) (le_antisymm hr0.2.2.2 hcu.2.2.2)) ▸ huX)).elim
+  · refine ⟨Rect.contains_bot ⟨h1, h2⟩, .inl rfl,
+      fun p hp => by rcases hp with rfl | rfl; exacts [.inr rfl, .inl (.inr rfl)], hint, ⟨h1, h2⟩,
+      Finset.mem_insert_self _ _, Finset.mem_insert_of_mem ht0, fun u hu hcu => ?_⟩
+    rcases Finset.mem_insert.mp hu with rfl | huX
+    · exact .inl rfl
+    rcases hu0 u huX (hsub u hcu) with rfl | rfl
+    · exact (hr ((show r = R₀.bot from Prod.ext (Set.eq_of_mem_uIcc_of_mem_uIcc hx
+        ⟨hcu.1, hcu.2.1⟩) (le_antisymm hcu.2.2.1 hr0.2.2.1)) ▸ huX)).elim
+    · exact .inr rfl
 
 /-- **Independent Rectangles Lower Bound** (after [DemaineHarmonIaconoKanePatrascu2009]):
 for any finite subset `X ⊆ E` with `E` arborally satisfied and any independent set `I` of
@@ -1079,350 +887,124 @@ theorem card_independentRects_le {X E : Finset (α × β)} (hsub : X ⊆ E)
     (hE : ArborallySatisfied E) {I : Finset (Rect α β)} (hI : IndependentRects X I) :
     I.card ≤ 12 * (E \ X).card := by
   classical
-  have hgen : ∀ n : ℕ, ∀ {X : Finset (α × β)} {I : Finset (Rect α β)},
-      (E \ X).card = n → X ⊆ E → IndependentRects X I → I.card ≤ 12 * n := by
-    intro n
-    induction n with
-    | zero =>
-      intro X I hn hXE hI
-      have hEX : E \ X = ∅ := Finset.card_eq_zero.mp hn
-      have hEq : E = X := Finset.Subset.antisymm (Finset.sdiff_eq_empty_iff_subset.mp hEX) hXE
-      have hIempty : I = ∅ := by
-        by_contra hne
-        obtain ⟨R, hRI⟩ := Finset.ne_empty_iff_nonempty.mp hne
-        obtain ⟨⟨hx, ht⟩, hbot, htop, hunsat⟩ := hI.1 R hRI
-        obtain ⟨u, huE, hbox, hub, hut⟩ := hE R.bot (hXE hbot) R.top (hXE htop) hx ht.ne
-        have hcont : R.Contains u := by
-          simp only [inBox, min_eq_left ht.le, max_eq_right ht.le] at hbox
-          exact hbox
-        rcases hunsat u (hEq ▸ huE) hcont with rfl | rfl
-        · exact hub rfl
-        · exact hut rfl
-      simp [hIempty]
-    | succ n ih =>
-      intro X I hn hXE hI
-      have hEX_ne : (E \ X).Nonempty := Finset.card_pos.mp (by omega)
-      obtain ⟨r, hrEX⟩ := hEX_ne
-      obtain ⟨hrE, hrX⟩ := Finset.mem_sdiff.mp hrEX
-      let X' := Insert.insert r X
-      have hX'E : X' ⊆ E := Finset.insert_subset hrE hXE
-      have hn' : (E \ X').card = n := by
-        have h1 : E \ X' = (E \ X).erase r := by
-          ext u; simp [X', Finset.mem_sdiff, Finset.mem_erase]; tauto
-        rw [h1, Finset.card_erase_of_mem hrEX]; omega
-      let S := I.filter fun R => R.Contains r
-      let S_ur := I.filter fun R => R.Contains r ∧ R.bot.1 < R.top.1
-      let S_ul := I.filter fun R => R.Contains r ∧ R.top.1 < R.bot.1
-      let PL := (S_ur.image Rect.bot).filter fun p => p.1 < r.1 ∧ p.2 < r.2
-      let PR := (S_ur.image Rect.top).filter fun q => r.1 < q.1 ∧ r.2 < q.2
-      let QR := (S_ul.image Rect.bot).filter fun p => r.1 < p.1 ∧ p.2 < r.2
-      let QL := (S_ul.image Rect.top).filter fun q => q.1 < r.1 ∧ r.2 < q.2
-      let N3 := PL.image fun p => Rect.mk p r
-      let N1 := PR.image fun q => Rect.mk r q
-      let N4 := QR.image fun p => Rect.mk p r
-      let N2 := QL.image fun q => Rect.mk r q
-      let N := ((N3 ∪ N1) ∪ N4) ∪ N2
-      let I' := (I \ S) ∪ N
-      -- Each new rectangle comes from an enclosing rectangle in `S` and is unsatisfied in `X'`.
-      have hN_parent : ∀ R ∈ N,
-          R.Valid ∧ R.Contains r ∧
-          (∃ R₀ ∈ S, (R.xLo = R₀.xLo ∨ R.xLo = r.1) ∧ (R.xHi = R₀.xHi ∨ R.xHi = r.1) ∧
-            (R.tLo = R₀.tLo ∨ R.tLo = r.2) ∧ (R.tHi = R₀.tHi ∨ R.tHi = r.2) ∧
-            R₀.xLo ≤ R.xLo ∧ R.xHi ≤ R₀.xHi ∧ R₀.tLo ≤ R.tLo ∧ R.tHi ≤ R₀.tHi) ∧
-          R.UnsatisfiedIn X' := by
-        have hmk : ∀ {R R₀ : Rect α β} (hR₀I : R₀ ∈ I) (hR₀r : R₀.Contains r) (hval : R.Valid)
-            (hcr : R.Contains r) (hbX' : R.bot ∈ X') (htX' : R.top ∈ X')
-            (hxb : R.xLo = R₀.xLo ∨ R.xLo = r.1) (hxh : R.xHi = R₀.xHi ∨ R.xHi = r.1)
-            (htb : R.tLo = R₀.tLo ∨ R.tLo = r.2) (hth : R.tHi = R₀.tHi ∨ R.tHi = r.2)
-            (hsub_box : R₀.xLo ≤ R.xLo ∧ R.xHi ≤ R₀.xHi ∧ R₀.tLo ≤ R.tLo ∧ R.tHi ≤ R₀.tHi)
-            (hother : ∀ u ∈ X, R.Contains u → u = R₀.bot ∨ u = R₀.top → u = R.bot ∨ u = R.top)
-            (hrr : r = R.bot ∨ r = R.top),
-            R.Valid ∧ R.Contains r ∧
-              (∃ R₀ ∈ S, (R.xLo = R₀.xLo ∨ R.xLo = r.1) ∧ (R.xHi = R₀.xHi ∨ R.xHi = r.1) ∧
-                (R.tLo = R₀.tLo ∨ R.tLo = r.2) ∧ (R.tHi = R₀.tHi ∨ R.tHi = r.2) ∧
-                R₀.xLo ≤ R.xLo ∧ R.xHi ≤ R₀.xHi ∧ R₀.tLo ≤ R.tLo ∧ R.tHi ≤ R₀.tHi) ∧
-              R.UnsatisfiedIn X' := by
-          intro R R₀ hR₀I hR₀r hval hcr hbX' htX' hxb hxh htb hth hsub_box hother hrr
-          refine ⟨hval, hcr, ⟨R₀, Finset.mem_filter.mpr ⟨hR₀I, hR₀r⟩, hxb, hxh, htb, hth,
-            hsub_box.1, hsub_box.2.1, hsub_box.2.2.1, hsub_box.2.2.2⟩,
-            hval, hbX', htX', fun u hu hcu => ?_⟩
-          rcases Finset.mem_insert.mp hu with rfl | huX
-          · exact hrr
-          · have hcu0 : R₀.Contains u :=
-              ⟨hsub_box.1.trans hcu.1, hcu.2.1.trans hsub_box.2.1,
-               hsub_box.2.2.1.trans hcu.2.2.1, hcu.2.2.2.trans hsub_box.2.2.2⟩
-            exact hother u huX hcu ((hI.1 R₀ hR₀I).2.2.2 u huX hcu0)
-        intro R hRN
-        simp only [N, Finset.mem_union] at hRN
-        rcases hRN with ((h3 | h1) | h4) | h2
-        · obtain ⟨p, hpPL, rfl⟩ := Finset.mem_image.mp h3
-          obtain ⟨hpImg, hp1, hp2⟩ := Finset.mem_filter.mp hpPL
-          obtain ⟨R₀, hR₀ur, rfl⟩ := Finset.mem_image.mp hpImg
-          obtain ⟨hR₀I, hR₀r, hR₀lt⟩ := Finset.mem_filter.mp hR₀ur
-          have hxLo0 : R₀.xLo = R₀.bot.1 := min_eq_left hR₀lt.le
-          have hxHi0 : R₀.xHi = R₀.top.1 := max_eq_right hR₀lt.le
-          have hxLoR : (Rect.mk R₀.bot r).xLo = R₀.bot.1 := min_eq_left hp1.le
-          have hxHiR : (Rect.mk R₀.bot r).xHi = r.1 := max_eq_right hp1.le
-          refine hmk hR₀I hR₀r ⟨hp1.ne, hp2⟩ ⟨hxLoR ▸ hp1.le, hxHiR ▸ le_rfl, hp2.le, le_rfl⟩
-            (Finset.mem_insert_of_mem (hI.1 R₀ hR₀I).2.1) (Finset.mem_insert_self _ _)
-            (.inl (hxLoR.trans hxLo0.symm)) (.inr hxHiR) (.inl rfl) (.inr rfl)
-            ⟨hxLo0 ▸ hxLoR ▸ le_rfl, hxHiR ▸ hR₀r.2.1, le_rfl, hR₀r.2.2.2⟩
-            (fun u huX hcu hbt => hbt.elim (fun h => .inl h) fun h =>
-              (hrX (Prod.ext (le_antisymm (hxHiR ▸ h ▸ hcu.2.1) (hxHi0 ▸ hR₀r.2.1))
-                (le_antisymm (h ▸ hcu.2.2.2) hR₀r.2.2.2) ▸ h ▸ huX)).elim) (.inr rfl)
-        · obtain ⟨q, hqPR, rfl⟩ := Finset.mem_image.mp h1
-          obtain ⟨hqImg, hq1, hq2⟩ := Finset.mem_filter.mp hqPR
-          obtain ⟨R₀, hR₀ur, rfl⟩ := Finset.mem_image.mp hqImg
-          obtain ⟨hR₀I, hR₀r, hR₀lt⟩ := Finset.mem_filter.mp hR₀ur
-          have hxLo0 : R₀.xLo = R₀.bot.1 := min_eq_left hR₀lt.le
-          have hxHi0 : R₀.xHi = R₀.top.1 := max_eq_right hR₀lt.le
-          have hxLoR : (Rect.mk r R₀.top).xLo = r.1 := min_eq_left hq1.le
-          have hxHiR : (Rect.mk r R₀.top).xHi = R₀.top.1 := max_eq_right hq1.le
-          refine hmk hR₀I hR₀r ⟨hq1.ne, hq2⟩ ⟨hxLoR ▸ le_rfl, hxHiR ▸ hq1.le, le_rfl, hq2.le⟩
-            (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem (hI.1 R₀ hR₀I).2.2.1)
-            (.inr hxLoR) (.inl (hxHiR.trans hxHi0.symm)) (.inr rfl) (.inl rfl)
-            ⟨hxLoR ▸ hR₀r.1, hxHi0 ▸ hxHiR ▸ le_rfl, hR₀r.2.2.1, le_rfl⟩
-            (fun u huX hcu hbt => hbt.elim (fun h =>
-              (hrX (Prod.ext (le_antisymm (hxLo0 ▸ hR₀r.1) (hxLoR ▸ h ▸ hcu.1))
-                (le_antisymm hR₀r.2.2.1 (h ▸ hcu.2.2.1)) ▸ h ▸ huX)).elim) fun h => .inr h)
-            (.inl rfl)
-        · obtain ⟨p, hpQR, rfl⟩ := Finset.mem_image.mp h4
-          obtain ⟨hpImg, hp1, hp2⟩ := Finset.mem_filter.mp hpQR
-          obtain ⟨R₀, hR₀ul, rfl⟩ := Finset.mem_image.mp hpImg
-          obtain ⟨hR₀I, hR₀r, hR₀gt⟩ := Finset.mem_filter.mp hR₀ul
-          have hxLo0 : R₀.xLo = R₀.top.1 := min_eq_right hR₀gt.le
-          have hxHi0 : R₀.xHi = R₀.bot.1 := max_eq_left hR₀gt.le
-          have hxLoR : (Rect.mk R₀.bot r).xLo = r.1 := min_eq_right hp1.le
-          have hxHiR : (Rect.mk R₀.bot r).xHi = R₀.bot.1 := max_eq_left hp1.le
-          refine hmk hR₀I hR₀r ⟨hp1.ne', hp2⟩ ⟨hxLoR ▸ le_rfl, hxHiR ▸ hp1.le, hp2.le, le_rfl⟩
-            (Finset.mem_insert_of_mem (hI.1 R₀ hR₀I).2.1) (Finset.mem_insert_self _ _)
-            (.inr hxLoR) (.inl (hxHiR.trans hxHi0.symm)) (.inl rfl) (.inr rfl)
-            ⟨hxLoR ▸ hR₀r.1, hxHi0 ▸ hxHiR ▸ le_rfl, le_rfl, hR₀r.2.2.2⟩
-            (fun u huX hcu hbt => hbt.elim (fun h => .inl h) fun h =>
-              (hrX (Prod.ext (le_antisymm (hxLo0 ▸ hR₀r.1) (hxLoR ▸ h ▸ hcu.1))
-                (le_antisymm (h ▸ hcu.2.2.2) hR₀r.2.2.2) ▸ h ▸ huX)).elim) (.inr rfl)
-        · obtain ⟨q, hqQL, rfl⟩ := Finset.mem_image.mp h2
-          obtain ⟨hqImg, hq1, hq2⟩ := Finset.mem_filter.mp hqQL
-          obtain ⟨R₀, hR₀ul, rfl⟩ := Finset.mem_image.mp hqImg
-          obtain ⟨hR₀I, hR₀r, hR₀gt⟩ := Finset.mem_filter.mp hR₀ul
-          have hxLo0 : R₀.xLo = R₀.top.1 := min_eq_right hR₀gt.le
-          have hxHi0 : R₀.xHi = R₀.bot.1 := max_eq_left hR₀gt.le
-          have hxLoR : (Rect.mk r R₀.top).xLo = R₀.top.1 := min_eq_right hq1.le
-          have hxHiR : (Rect.mk r R₀.top).xHi = r.1 := max_eq_left hq1.le
-          refine hmk hR₀I hR₀r ⟨hq1.ne', hq2⟩ ⟨hxLoR ▸ hq1.le, hxHiR ▸ le_rfl, le_rfl, hq2.le⟩
-            (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem (hI.1 R₀ hR₀I).2.2.1)
-            (.inl (hxLoR.trans hxLo0.symm)) (.inr hxHiR) (.inr rfl) (.inl rfl)
-            ⟨hxLo0 ▸ hxLoR ▸ le_rfl, hxHiR ▸ hR₀r.2.1, hR₀r.2.2.1, le_rfl⟩
-            (fun u huX hcu hbt => hbt.elim (fun h =>
-              (hrX (Prod.ext (le_antisymm (hxHiR ▸ h ▸ hcu.2.1) (hxHi0 ▸ hR₀r.2.1))
-                (le_antisymm hR₀r.2.2.1 (h ▸ hcu.2.2.1)) ▸ h ▸ huX)).elim) fun h => .inr h)
-            (.inl rfl)
-      -- Verify `IndependentRects X' I'`.
-      have hI' : IndependentRects X' I' := by
-        refine ⟨fun R hR => ?_, fun R₁ hR₁ R₂ hR₂ hne => ?_⟩
-        · rcases Finset.mem_union.mp hR with hOld | hNew
-          · obtain ⟨hRI, hnotS⟩ := Finset.mem_sdiff.mp hOld
-            have hnotr : ¬ R.Contains r := fun hc => hnotS (Finset.mem_filter.mpr ⟨hRI, hc⟩)
-            obtain ⟨hval, hb, ht, hu⟩ := hI.1 R hRI
-            refine ⟨hval, Finset.mem_insert_of_mem hb, Finset.mem_insert_of_mem ht,
-              fun u huX' hc => ?_⟩
-            rcases Finset.mem_insert.mp huX' with rfl | huX
-            · exact (hnotr hc).elim
-            · exact hu u huX hc
-          · exact (hN_parent R hNew).2.2.2
-        · -- No corner of `R₁` in interior of `R₂`: 4 cases.
-          rcases Finset.mem_union.mp hR₁ with h1Old | h1New <;>
-          rcases Finset.mem_union.mp hR₂ with h2Old | h2New
-          · exact hI.2 R₁ (Finset.mem_sdiff.mp h1Old).1 R₂ (Finset.mem_sdiff.mp h2Old).1 hne
-          · -- `R₁` old, `R₂` new (contained in some `R₀ ∈ S`): `R₂.InInterior ⊆ R₀.InInterior`.
-            obtain ⟨h1I, h1notS⟩ := Finset.mem_sdiff.mp h1Old
-            obtain ⟨_, _, ⟨R₀, hR₀S, _, _, _, _, hxL, hxH, htL, htH⟩, _⟩ := hN_parent R₂ h2New
-            obtain ⟨h0I, h0r⟩ := Finset.mem_filter.mp hR₀S
-            have h10_ne : R₁ ≠ R₀ := fun h => h1notS (h ▸ hR₀S)
-            intro hcor
-            have hmono : ∀ p, R₂.InInterior p → R₀.InInterior p := fun p hp =>
-              ⟨lt_of_le_of_lt hxL hp.1, lt_of_lt_of_le hp.2.1 hxH,
-                lt_of_le_of_lt htL hp.2.2.1, lt_of_lt_of_le hp.2.2.2 htH⟩
-            exact hI.2 R₁ h1I R₀ h0I h10_ne
-              (hcor.imp (hmono _) (·.imp (hmono _) (·.imp (hmono _) (hmono _))))
-          · -- `R₁` new (from `R₀ ∈ S`), `R₂` old (`¬ R₂.Contains r`):
-            obtain ⟨h2I, h2notS⟩ := Finset.mem_sdiff.mp h2Old
-            have hr2 : ¬ R₂.Contains r := fun hc => h2notS (Finset.mem_filter.mpr ⟨h2I, hc⟩)
-            obtain ⟨_, _, ⟨R₀, hR₀S, hxL, hxH, htL, htH, _, _, _, _⟩, _⟩ := hN_parent R₁ h1New
-            obtain ⟨h0I, h0r⟩ := Finset.mem_filter.mp hR₀S
-            have h02_ne : R₀ ≠ R₂ := fun h => hr2 (h ▸ h0r)
-            have h02 := hI.2 R₀ h0I R₂ h2I h02_ne
-            have hedge := not_edge_split_inInterior hI h0I h2I h0r hr2
-            have hr_not_int : ¬ R₂.InInterior r := fun h =>
-              hr2 ⟨h.1.le, h.2.1.le, h.2.2.1.le, h.2.2.2.le⟩
-            intro hcor
-            rcases hcor with hc | hc | hc | hc
-            · rcases hxL with h | h <;> rcases htL with k | k
-              · exact h02 (.inl (h ▸ k ▸ hc))
-              · exact hedge.1 (h ▸ k ▸ hc)
-              · exact hedge.2.2.1 (h ▸ k ▸ hc)
-              · rw [h, k] at hc; exact hr_not_int hc
-            · rcases hxL with h | h <;> rcases htH with k | k
-              · exact h02 (.inr (.inl (h ▸ k ▸ hc)))
-              · exact hedge.1 (h ▸ k ▸ hc)
-              · exact hedge.2.2.2 (h ▸ k ▸ hc)
-              · rw [h, k] at hc; exact hr_not_int hc
-            · rcases hxH with h | h <;> rcases htL with k | k
-              · exact h02 (.inr (.inr (.inl (h ▸ k ▸ hc))))
-              · exact hedge.2.1 (h ▸ k ▸ hc)
-              · exact hedge.2.2.1 (h ▸ k ▸ hc)
-              · rw [h, k] at hc; exact hr_not_int hc
-            · rcases hxH with h | h <;> rcases htH with k | k
-              · exact h02 (.inr (.inr (.inr (h ▸ k ▸ hc))))
-              · exact hedge.2.1 (h ▸ k ▸ hc)
-              · exact hedge.2.2.2 (h ▸ k ▸ hc)
-              · rw [h, k] at hc; exact hr_not_int hc
-          · -- Both `R₁, R₂ ∈ N`: every `R ∈ N` has `r` as a corner, so its open interior avoids
-            -- the axes `x = r.1` and `t = r.2` and lies in one strict quadrant around `r`.
-            -- The ONLY corner of `R₁` not on `x = r.1` or `t = r.2` is its non-`r` point-corner
-            -- `p₁ ∈ X`, which CANNOT lie in `R₂.InInterior` because `R₂` is unsatisfied in `X'`!
-            have h1_unsat := (hN_parent R₁ h1New).2.2.2
-            have h2_unsat := (hN_parent R₂ h2New).2.2.2
-            have h2_axes : ∀ p : α × β, R₂.InInterior p → p.1 ≠ r.1 ∧ p.2 ≠ r.2 := by
-              intro p hp
-              simp only [N, Finset.mem_union] at h2New
-              rcases h2New with ((h3 | h1) | h4) | h2
-              · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h3
-                obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-                simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                  min_eq_left hq1.le, max_eq_right hq1.le] at hp
-                exact ⟨hp.2.1.ne, hp.2.2.2.ne⟩
-              · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h1
-                obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-                simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                  min_eq_left hq1.le, max_eq_right hq1.le] at hp
-                exact ⟨hp.1.ne', hp.2.2.1.ne'⟩
-              · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h4
-                obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-                simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                  min_eq_right hq1.le, max_eq_left hq1.le] at hp
-                exact ⟨hp.1.ne', hp.2.2.2.ne⟩
-              · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h2
-                obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-                simp only [Rect.InInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                  min_eq_right hq1.le, max_eq_left hq1.le] at hp
-                exact ⟨hp.2.1.ne, hp.2.2.1.ne'⟩
-            have hpt_not_int : ∀ p ∈ X', ¬ R₂.InInterior p := by
-              intro p hpX' hpint
-              have hpc : R₂.Contains p := ⟨hpint.1.le, hpint.2.1.le, hpint.2.2.1.le, hpint.2.2.2.le⟩
-              rcases h2_unsat.2.2.2 p hpX' hpc with rfl | rfl
-              · exact hpint.2.2.1.ne rfl
-              · exact hpint.2.2.2.ne rfl
-            intro hcor
-            simp only [N, Finset.mem_union] at h1New
-            rcases h1New with ((h3 | h1) | h4) | h2
-            · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp h3
-              obtain ⟨_, hp1, hp2⟩ := Finset.mem_filter.mp hp
-              simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                min_eq_left hp1.le, max_eq_right hp1.le] at hcor
-              rcases hcor with hc | hc | hc | hc
-              · exact hpt_not_int p h1_unsat.2.1 hc
-              · exact (h2_axes _ hc).2 rfl
-              · exact (h2_axes _ hc).1 rfl
-              · exact (h2_axes _ hc).1 rfl
-            · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h1
-              obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-              simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                min_eq_left hq1.le, max_eq_right hq1.le] at hcor
-              rcases hcor with hc | hc | hc | hc
-              · exact (h2_axes _ hc).1 rfl
-              · exact (h2_axes _ hc).1 rfl
-              · exact (h2_axes _ hc).2 rfl
-              · exact hpt_not_int q h1_unsat.2.2.1 hc
-            · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp h4
-              obtain ⟨_, hp1, hp2⟩ := Finset.mem_filter.mp hp
-              simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                min_eq_right hp1.le, max_eq_left hp1.le] at hcor
-              rcases hcor with hc | hc | hc | hc
-              · exact (h2_axes _ hc).1 rfl
-              · exact (h2_axes _ hc).1 rfl
-              · exact hpt_not_int p h1_unsat.2.1 hc
-              · exact (h2_axes _ hc).2 rfl
-            · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.mp h2
-              obtain ⟨_, hq1, hq2⟩ := Finset.mem_filter.mp hq
-              simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi,
-                min_eq_right hq1.le, max_eq_left hq1.le] at hcor
-              rcases hcor with hc | hc | hc | hc
-              · exact (h2_axes _ hc).2 rfl
-              · exact hpt_not_int q h1_unsat.2.2.1 hc
-              · exact (h2_axes _ hc).1 rfl
-              · exact (h2_axes _ hc).1 rfl
-      -- Now compare `I.card` and `I'.card` using pairwise disjointness of `I \ S, N3, N1, N4, N2`.
-      have hdisj_old : Disjoint (I \ S) N := Finset.disjoint_left.mpr fun R hOld hNew => by
-        obtain ⟨hRI, hnotS⟩ := Finset.mem_sdiff.mp hOld
-        exact hnotS (Finset.mem_filter.mpr ⟨hRI, (hN_parent R hNew).2.1⟩)
-      have hN3_card : N3.card = PL.card :=
-        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.bot h
-      have hN1_card : N1.card = PR.card :=
-        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.top h
-      have hN4_card : N4.card = QR.card :=
-        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.bot h
-      have hN2_card : N2.card = QL.card :=
-        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.top h
-      have hdisj_31 : Disjoint N3 N1 := Finset.disjoint_left.mpr fun R h3 h1 => by
-        obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp h3
-        obtain ⟨q, hq, heq⟩ := Finset.mem_image.mp h1
-        have hp2 := (Finset.mem_filter.mp hp).2.2
-        have hpr : p = r := (congrArg Rect.bot heq).symm
-        exact hp2.ne (congrArg Prod.snd hpr)
-      have hdisj_31_4 : Disjoint (N3 ∪ N1) N4 := Finset.disjoint_left.mpr fun R h31 h4 => by
-        obtain ⟨p', hp', rfl⟩ := Finset.mem_image.mp h4
-        have hp'1 := (Finset.mem_filter.mp hp').2.1
-        have hp'2 := (Finset.mem_filter.mp hp').2.2
-        rcases Finset.mem_union.mp h31 with h3 | h1
-        · obtain ⟨p, hp, heq⟩ := Finset.mem_image.mp h3
-          have hp1 := (Finset.mem_filter.mp hp).2.1
-          have hpeq : p = p' := congrArg Rect.bot heq
-          exact lt_asymm hp1 (hpeq ▸ hp'1)
-        · obtain ⟨q, hq, heq⟩ := Finset.mem_image.mp h1
-          have hpr : p' = r := (congrArg Rect.bot heq).symm
-          exact hp'2.ne (congrArg Prod.snd hpr)
-      have hdisj_314_2 : Disjoint ((N3 ∪ N1) ∪ N4) N2 :=
-        Finset.disjoint_left.mpr fun R h314 h2 => by
-        obtain ⟨q', hq', rfl⟩ := Finset.mem_image.mp h2
-        have hq'1 := (Finset.mem_filter.mp hq').2.1
-        have hq'2 := (Finset.mem_filter.mp hq').2.2
-        rcases Finset.mem_union.mp h314 with h31 | h4
-        · rcases Finset.mem_union.mp h31 with h3 | h1
-          · obtain ⟨p, hp, heq⟩ := Finset.mem_image.mp h3
-            have hqr : q' = r := (congrArg Rect.top heq).symm
-            exact hq'2.ne' (congrArg Prod.snd hqr)
-          · obtain ⟨q, hq, heq⟩ := Finset.mem_image.mp h1
-            have hq1 := (Finset.mem_filter.mp hq).2.1
-            have hqeq : q = q' := congrArg Rect.top heq
-            exact lt_asymm hq1 (hqeq ▸ hq'1)
-        · obtain ⟨p, hp, heq⟩ := Finset.mem_image.mp h4
-          have hqr : q' = r := (congrArg Rect.top heq).symm
-          exact hq'2.ne' (congrArg Prod.snd hqr)
-      have hN_card : N.card = PL.card + PR.card + QR.card + QL.card := by
-        simp only [N, Finset.card_union_of_disjoint hdisj_314_2,
-          Finset.card_union_of_disjoint hdisj_31_4, Finset.card_union_of_disjoint hdisj_31,
-          hN3_card, hN1_card, hN4_card, hN2_card]
-      have hI'_card : I'.card = (I \ S).card + (PL.card + PR.card + QR.card + QL.card) := by
-        rw [Finset.card_union_of_disjoint hdisj_old, hN_card]
-      have hS_sub : S ⊆ S_ur ∪ S_ul := by
-        intro R hRS
-        obtain ⟨hRI, hRr⟩ := Finset.mem_filter.mp hRS
-        rcases lt_or_gt_of_ne (hI.1 R hRI).1.1 with hlt | hgt
-        · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hRI, hRr, hlt⟩)
-        · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hRI, hRr, hgt⟩)
-      have hS_le : S.card ≤ PL.card + PR.card + QR.card + QL.card + 12 := by
-        have h1 : S_ur.card ≤ PL.card + PR.card + 6 := by
-          convert card_upRight_hit_le hI hrX
-        have h2 : S_ul.card ≤ QR.card + QL.card + 6 := by
-          convert card_upLeft_hit_le hI hrX
-        have h3 := (Finset.card_le_card hS_sub).trans (Finset.card_union_le S_ur S_ul)
-        omega
-      have hS_sub_I : S ⊆ I := Finset.filter_subset _ I
-      have hI_split : (I \ S).card + S.card = I.card := Finset.card_sdiff_add_card_eq_card hS_sub_I
-      have hih := ih hn' hX'E hI'
-      omega
-  exact hgen (E \ X).card rfl hsub hI
+  obtain ⟨n, hn⟩ : ∃ n, (E \ X).card = n := ⟨_, rfl⟩
+  rw [hn]
+  induction n generalizing X I with
+  | zero =>
+    have hEX : E ⊆ X := Finset.sdiff_eq_empty_iff_subset.mp (Finset.card_eq_zero.mp hn)
+    suffices I = ∅ by simp [this]
+    refine Finset.eq_empty_of_forall_notMem fun R hRI => ?_
+    obtain ⟨⟨hx, ht⟩, hbot, htop, hunsat⟩ := hI.1 R hRI
+    obtain ⟨u, huE, hbox, hub, hut⟩ := hE R.bot (hsub hbot) R.top (hsub htop) hx ht.ne
+    simp only [inBox, min_eq_left ht.le, max_eq_right ht.le] at hbox
+    rcases hunsat u (hEX huE) hbox with rfl | rfl
+    exacts [hub rfl, hut rfl]
+  | succ n ih =>
+    obtain ⟨r, hrEX⟩ : (E \ X).Nonempty := Finset.card_pos.mp (by omega)
+    obtain ⟨hrE, hrX⟩ := Finset.mem_sdiff.mp hrEX
+    let X' := Insert.insert r X
+    have hn' : (E \ X').card = n := by
+      rw [Finset.sdiff_insert, Finset.card_erase_of_mem hrEX, hn, Nat.add_sub_cancel]
+    -- Replace the rectangles `S ∋ r` by the rectangles `N` joining `r` to the point-corners of `S`
+    -- strictly off the vertical line through `r`.
+    let S := I.filter fun R => R.Contains r
+    let S_ur := I.filter fun R => R.Contains r ∧ R.bot.1 < R.top.1
+    let S_ul := I.filter fun R => R.Contains r ∧ R.top.1 < R.bot.1
+    let PL := (S_ur.image Rect.bot).filter fun p => p.1 < r.1 ∧ p.2 < r.2
+    let PR := (S_ur.image Rect.top).filter fun q => r.1 < q.1 ∧ r.2 < q.2
+    let QR := (S_ul.image Rect.bot).filter fun p => r.1 < p.1 ∧ p.2 < r.2
+    let QL := (S_ul.image Rect.top).filter fun q => q.1 < r.1 ∧ r.2 < q.2
+    let N := (PL ∪ QR).image (fun p => Rect.mk p r) ∪ (PR ∪ QL).image (fun q => Rect.mk r q)
+    let I' := (I \ S) ∪ N
+    have hN : ∀ R ∈ N, ∃ R₀ ∈ I, R₀.Contains r ∧
+        ((R = ⟨R₀.bot, r⟩ ∧ R₀.bot.1 ≠ r.1 ∧ R₀.bot.2 < r.2) ∨
+          (R = ⟨r, R₀.top⟩ ∧ r.1 ≠ R₀.top.1 ∧ r.2 < R₀.top.2)) := by
+      simp only [N, PL, PR, QR, QL, S_ur, S_ul, Finset.mem_union, Finset.mem_image,
+        Finset.mem_filter]
+      rintro R (⟨p, (⟨⟨R₀, ⟨h0, hr0, -⟩, rfl⟩, h1, h2⟩ | ⟨⟨R₀, ⟨h0, hr0, -⟩, rfl⟩, h1, h2⟩), rfl⟩ |
+        ⟨q, (⟨⟨R₀, ⟨h0, hr0, -⟩, rfl⟩, h1, h2⟩ | ⟨⟨R₀, ⟨h0, hr0, -⟩, rfl⟩, h1, h2⟩), rfl⟩)
+      exacts [⟨R₀, h0, hr0, .inl ⟨rfl, h1.ne, h2⟩⟩, ⟨R₀, h0, hr0, .inl ⟨rfl, h1.ne', h2⟩⟩,
+        ⟨R₀, h0, hr0, .inr ⟨rfl, h1.ne, h2⟩⟩, ⟨R₀, h0, hr0, .inr ⟨rfl, h1.ne', h2⟩⟩]
+    have hold : ∀ R ∈ I \ S, R ∈ I ∧ ¬ R.Contains r := fun R hR => by
+      simp only [S, Finset.mem_sdiff, Finset.mem_filter, not_and] at hR
+      exact ⟨hR.1, hR.2 hR.1⟩
+    have hI' : IndependentRects X' I' := by
+      refine ⟨fun R hR => ?_, fun R₁ hR₁ R₂ hR₂ hne => ?_⟩
+      · rcases Finset.mem_union.mp hR with hR | hR
+        · obtain ⟨hRI, hRr⟩ := hold R hR
+          obtain ⟨hval, hb, ht, hu⟩ := hI.1 R hRI
+          refine ⟨hval, Finset.mem_insert_of_mem hb, Finset.mem_insert_of_mem ht,
+            fun u hu' hc => ?_⟩
+          rcases Finset.mem_insert.mp hu' with rfl | huX
+          exacts [(hRr hc).elim, hu u huX hc]
+        · obtain ⟨R₀, h0, hr0, hR'⟩ := hN R hR
+          exact (split_rect hI h0 hrX hr0 hR').2.2.2.2
+      rw [Rect.hasCornerInInterior_iff]
+      rintro ⟨p, q, hp, hq, hin⟩
+      rcases Finset.mem_union.mp hR₁ with h1 | h1 <;> rcases Finset.mem_union.mp hR₂ with h2 | h2
+      · exact hI.2 R₁ (hold R₁ h1).1 R₂ (hold R₂ h2).1 hne
+          (Rect.hasCornerInInterior_iff.2 ⟨p, q, hp, hq, hin⟩)
+      · -- `R₁` old, `R₂` new inside `R₀ ∈ S`: the corner of `R₁` lies inside `R₀`.
+        obtain ⟨R₀, h0, hr0, hR'⟩ := hN R₂ h2
+        obtain ⟨h1I, h1r⟩ := hold R₁ h1
+        exact hI.2 R₁ h1I R₀ h0 (fun h => h1r (h ▸ hr0)) (Rect.hasCornerInInterior_iff.2
+          ⟨p, q, hp, hq, (split_rect hI h0 hrX hr0 hR').2.2.2.1 _ hin⟩)
+      · -- `R₁` new from `R₀ ∋ r`, `R₂` old with `r ∉ R₂`: the corner lies on the grid of `R₀, r`.
+        obtain ⟨R₀, h0, hr0, hR'⟩ := hN R₁ h1
+        obtain ⟨h2I, h2r⟩ := hold R₂ h2
+        obtain ⟨-, -, hgrid, -⟩ := split_rect hI h0 hrX hr0 hR'
+        exact not_grid_inInterior hI h0 h2I hr0 h2r (hgrid p hp) (hgrid q hq) hin
+      · -- Both new: `r` is a point-corner of both, so a corner of `R₁` inside `R₂` avoids the
+        -- axes through `r`, hence is the other point-corner of `R₁`, which lies in `X'`.
+        obtain ⟨R₀, h0, hr0, hR'⟩ := hN R₁ h1
+        obtain ⟨-, hr1, -, -, h1u⟩ := split_rect hI h0 hrX hr0 hR'
+        obtain ⟨R₀', h0', hr0', hR''⟩ := hN R₂ h2
+        obtain ⟨-, hr2, -, -, h2u⟩ := split_rect hI h0' hrX hr0' hR''
+        by_cases hpq : p = q
+        · subst hpq
+          exact Rect.not_inInterior_of_unsat h2u
+            (by rcases hp with rfl | rfl; exacts [h1u.2.1, h1u.2.2.1]) hin
+        obtain ⟨hx, ht⟩ := hin.ne_of_corner hr2
+        have : p = r ∨ q = r := by
+          rcases hp with rfl | rfl <;> rcases hq with rfl | rfl <;> rcases hr1 with h | h <;>
+            first | exact absurd rfl hpq | exact .inl h.symm | exact .inr h.symm
+        rcases this with h | h
+        exacts [hx (by simp [h]), ht (by simp [h])]
+    -- Count: `I'.card = (I \ S).card + N.card`, and splitting loses at most `12` rectangles.
+    have hdisj_old : Disjoint (I \ S) N := Finset.disjoint_left.mpr fun R hOld hNew => by
+      obtain ⟨R₀, h0, hr0, hR'⟩ := hN R hNew
+      exact (hold R hOld).2 (split_rect hI h0 hrX hr0 hR').1
+    have hdPL : Disjoint PL QR := Finset.disjoint_left.mpr fun p h h' =>
+      lt_asymm (Finset.mem_filter.mp h).2.1 (Finset.mem_filter.mp h').2.1
+    have hdPR : Disjoint PR QL := Finset.disjoint_left.mpr fun p h h' =>
+      lt_asymm (Finset.mem_filter.mp h).2.1 (Finset.mem_filter.mp h').2.1
+    have hdN : Disjoint ((PL ∪ QR).image fun p => Rect.mk p r)
+        ((PR ∪ QL).image fun q => Rect.mk r q) := Finset.disjoint_left.mpr fun R h h' => by
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp h
+      obtain ⟨q, -, hq⟩ := Finset.mem_image.mp h'
+      have hp2 : p.2 < r.2 := by
+        rcases Finset.mem_union.mp hp with hp | hp <;> exact (Finset.mem_filter.mp hp).2.2
+      exact hp2.ne (congrArg (fun R : Rect α β => R.bot.2) hq).symm
+    have hN_card : N.card = PL.card + QR.card + (PR.card + QL.card) := by
+      simp only [N]
+      rw [Finset.card_union_of_disjoint hdN,
+        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.bot h,
+        Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.top h,
+        Finset.card_union_of_disjoint hdPL, Finset.card_union_of_disjoint hdPR]
+    have hS_sub : S ⊆ S_ur ∪ S_ul := by
+      intro R hRS
+      obtain ⟨hRI, hRr⟩ := Finset.mem_filter.mp hRS
+      rcases lt_or_gt_of_ne (hI.1 R hRI).1.1 with hlt | hgt
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hRI, hRr, hlt⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hRI, hRr, hgt⟩)
+    have h1 : S_ur.card ≤ PL.card + PR.card + 6 := card_upRight_hit_le hI hrX
+    have h2 : S_ul.card ≤ QR.card + QL.card + 6 := card_upLeft_hit_le hI hrX
+    have h3 := (Finset.card_le_card hS_sub).trans (Finset.card_union_le S_ur S_ul)
+    have h4 : (I \ S).card + S.card = I.card :=
+      Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ I)
+    have h5 : I'.card = (I \ S).card + N.card := Finset.card_union_of_disjoint hdisj_old
+    have := ih (Finset.insert_subset hrE hsub) hI' hn'
+    omega
 
 end IndependentRectangles
 
@@ -1518,220 +1100,260 @@ private theorem take_zipIdx_reverse_succ (xs : List α) {k : ℕ} (hk : k < xs.l
   have hlen : (xs.take k).length = k := List.length_take_of_le (Nat.le_of_lt hk)
   simp [hlen]
 
+private theorem FunnelWindow.step_no_eq {xs : List α} {j : Fin xs.length} {k : ℕ}
+    {lo hi : Option α} (hw : FunnelWindow xs j (k + 1) lo hi)
+    (heq : xs[k]'(lt_of_lt_of_le (Nat.lt_succ_self k) (hw.hk_le.trans j.isLt.le)) ≠ xs[j]) :
+    ∀ (t : ℕ), k ≤ t → (ht : t < j.val) → xs[t]'(lt_trans ht j.isLt) ≠ xs[j] := by
+  intro t ht1 ht2
+  rcases eq_or_lt_of_le ht1 with rfl | hlt_t
+  · exact heq
+  · exact hw.no_eq t (by omega) ht2
+
+private theorem FunnelWindow.step_hi_of_lt {xs : List α} {j : Fin xs.length} {k : ℕ}
+    {lo hi : Option α} (hw : FunnelWindow xs j (k + 1) lo hi)
+    (hlt : xs[k]'(lt_of_lt_of_le (Nat.lt_succ_self k) (hw.hk_le.trans j.isLt.le)) < xs[j]) :
+    (hi = none → ∀ (t : ℕ), k ≤ t → (ht : t < j.val) → ¬ xs[j] < xs[t]'(lt_trans ht j.isLt)) ∧
+      ∀ b, hi = some b → xs[j] < b ∧
+        (∃ (t : ℕ) (_ : k ≤ t) (ht : t < j.val), xs[t]'(lt_trans ht j.isLt) = b) ∧
+        (∀ (t : ℕ), k ≤ t → (ht : t < j.val) → xs[j] < xs[t]'(lt_trans ht j.isLt) →
+          b ≤ xs[t]'(lt_trans ht j.isLt)) := by
+  refine ⟨fun hhi_n t ht1 ht2 => ?_, fun b hb => ?_⟩
+  · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
+    · exact not_lt_of_gt hlt
+    · exact hw.hi_spec.1 hhi_n t (by omega) ht2
+  · obtain ⟨hb_gt, ⟨tb, htb1, htb2, htb_eq⟩, hb_min⟩ := hw.hi_spec.2 b hb
+    refine ⟨hb_gt, ⟨tb, by omega, htb2, htb_eq⟩, fun t ht1 ht2 htx => ?_⟩
+    rcases eq_or_lt_of_le ht1 with rfl | hlt_t
+    · exact (lt_asymm hlt htx).elim
+    · exact hb_min t (by omega) ht2 htx
+
+/-- Properties of the first entry `e` emitted by `funnelScan` from a `FunnelWindow` at index `k`. -/
+private structure FunnelHeadSpec (xs : List α) (j : Fin xs.length) (k : ℕ)
+    (lo hi : Option α) (hk_le : k ≤ j.val) (e : α × ℕ × Bool)
+    (rest : List (α × ℕ × Bool)) : Prop where
+  he_lt : e.2.1 < k
+  he_val : xs[e.2.1]'(lt_of_lt_of_le he_lt (hk_le.trans j.isLt.le)) = e.1
+  hsideF : e.2.2 = false → e.1 < xs[j] ∧ (∀ a, lo = some a → a < e.1)
+  hsideT : e.2.2 = true → xs[j] < e.1 ∧ (∀ b, hi = some b → e.1 < b)
+  hno : ∀ (t : ℕ), e.2.1 < t → (ht : t < j.val) → xs[t]'(lt_trans ht j.isLt) ≠ xs[j]
+  hskL : ∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
+    xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) < xs[j] →
+    ∃ (t' : ℕ) (_ : t < t') (ht' : t' < j.val),
+      xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) ≤ xs[t']'(lt_trans ht' j.isLt) ∧
+      xs[t']'(lt_trans ht' j.isLt) < xs[j]
+  hskR : ∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
+    xs[j] < xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) →
+    ∃ (t' : ℕ) (_ : t < t') (ht' : t' < j.val), xs[j] < xs[t']'(lt_trans ht' j.isLt) ∧
+      xs[t']'(lt_trans ht' j.isLt) ≤ xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le))
+  hstrict : ∀ (t : ℕ), e.2.1 < t → (ht : t < j.val) →
+    (e.2.2 = false → xs[t]'(lt_trans ht j.isLt) < xs[j] → xs[t]'(lt_trans ht j.isLt) < e.1) ∧
+    (e.2.2 = true → xs[j] < xs[t]'(lt_trans ht j.isLt) → e.1 < xs[t]'(lt_trans ht j.isLt))
+  hskipB : ∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
+    (xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) < xs[j] →
+      ∀ a, lo = some a → xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) ≤ a) ∧
+    (xs[j] < xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)) →
+      ∀ b, hi = some b → b ≤ xs[t]'(lt_of_lt_of_le ht (hk_le.trans j.isLt.le)))
+  hwF : e.2.2 = false → FunnelWindow xs j e.2.1 (some e.1) hi ∧
+    rest = funnelScan xs[j] (some e.1) hi ((xs.take e.2.1).zipIdx.reverse)
+  hwT : e.2.2 = true → FunnelWindow xs j e.2.1 lo (some e.1) ∧
+    rest = funnelScan xs[j] lo (some e.1) ((xs.take e.2.1).zipIdx.reverse)
+
+/-- Order-duality for `funnelScan`: reversing the key order (`αᵒᵈ`) swaps `lo`/`hi` and flips every
+emitted `isRight` flag. -/
+private theorem funnelScan_dual (x : α) (lo hi : Option α) (l : List (α × ℕ)) :
+    funnelScan (α := αᵒᵈ) x hi lo l =
+      (funnelScan x lo hi l).map fun e => (e.1, e.2.1, !e.2.2) := by
+  induction l generalizing lo hi with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨y, idx⟩
+    unfold funnelScan
+    rcases lt_trichotomy y x with hlt | rfl | hgt
+    · have h1 : OrderDual.toDual y ≠ OrderDual.toDual x := hlt.ne
+      have h2 : ¬ (OrderDual.toDual y < OrderDual.toDual x) := not_lt_of_gt hlt
+      have hall : Option.all (fun a : αᵒᵈ => decide (OrderDual.toDual y < a)) lo = lo.all (· < y) :=
+        by cases lo <;> rfl
+      change (if OrderDual.toDual y = OrderDual.toDual x then []
+        else if OrderDual.toDual y < OrderDual.toDual x then _
+        else if Option.all (fun a : αᵒᵈ => decide (OrderDual.toDual y < a)) lo then
+          (y, idx, true) :: funnelScan (α := αᵒᵈ) x hi (some y) rest
+        else funnelScan (α := αᵒᵈ) x hi lo rest) = _
+      simp only [h1, h2, hlt.ne, hlt, hall, ↓reduceIte]
+      by_cases hb : lo.all (· < y) = true
+      · simp only [hb, ↓reduceIte, List.map_cons, Bool.not_false]
+        exact congrArg _ (ih (some y) hi)
+      · simp only [hb]; exact ih lo hi
+    · change (if OrderDual.toDual y = OrderDual.toDual y then [] else _) = _
+      simp only [↓reduceIte]; rfl
+    · have h1 : OrderDual.toDual y ≠ OrderDual.toDual x := hgt.ne'
+      have h2 : OrderDual.toDual y < OrderDual.toDual x := hgt
+      have hall : Option.all (fun b : αᵒᵈ => decide (b < OrderDual.toDual y)) hi = hi.all (y < ·) :=
+        by cases hi <;> rfl
+      change (if OrderDual.toDual y = OrderDual.toDual x then []
+        else if OrderDual.toDual y < OrderDual.toDual x then
+          if Option.all (fun b : αᵒᵈ => decide (b < OrderDual.toDual y)) hi then
+            (y, idx, false) :: funnelScan (α := αᵒᵈ) x (some y) lo rest
+          else funnelScan (α := αᵒᵈ) x hi lo rest
+        else _) = _
+      simp only [h1, h2, hgt.ne', not_lt_of_gt hgt, hall, ↓reduceIte]
+      by_cases hb : hi.all (y < ·) = true
+      · simp only [hb, ↓reduceIte, List.map_cons, Bool.not_true]
+        exact congrArg _ (ih lo (some y))
+      · simp only [hb]; exact ih lo hi
+
+/-- Order-duality for `FunnelWindow`: reversing key order (`αᵒᵈ`) swaps `lo` and `hi`. -/
+private theorem FunnelWindow.toDual {xs : List α} {j : Fin xs.length} {k : ℕ} {lo hi : Option α}
+    (hw : FunnelWindow xs j k lo hi) : FunnelWindow (α := αᵒᵈ) xs j k hi lo :=
+  ⟨hw.hk_le, hw.no_eq, hw.hi_spec, hw.lo_spec⟩
+
+/-- Inductive step of `funnelScan_head_spec` when `xs[k] < xs[j]`; the symmetric `xs[j] < xs[k]`
+step invokes this same lemma on `OrderDual α`. -/
+private theorem funnelScan_head_step_lt {xs : List α} {j : Fin xs.length} {k : ℕ}
+    {lo hi : Option α} (hw : FunnelWindow xs j (k + 1) lo hi)
+    (hlt : xs[k]'(lt_of_lt_of_le (Nat.lt_succ_self k) (hw.hk_le.trans j.isLt.le)) < xs[j])
+    {e : α × ℕ × Bool} {rest : List (α × ℕ × Bool)}
+    (h : funnelScan xs[j] lo hi ((xs.take (k + 1)).zipIdx.reverse) = e :: rest)
+    (ih : ∀ (lo' hi' : Option α) (hw' : FunnelWindow xs j k lo' hi'),
+      funnelScan xs[j] lo' hi' ((xs.take k).zipIdx.reverse) = e :: rest →
+      FunnelHeadSpec xs j k lo' hi' hw'.hk_le e rest) :
+    FunnelHeadSpec xs j (k + 1) lo hi hw.hk_le e rest := by
+  have hk_lt : k < xs.length := lt_of_lt_of_le (Nat.lt_succ_self k) (hw.hk_le.trans j.isLt.le)
+  have hkj : k < j.val := Nat.lt_of_succ_le hw.hk_le
+  rw [take_zipIdx_reverse_succ xs hk_lt, funnelScan] at h
+  simp only [hlt.ne, hlt, ↓reduceIte] at h
+  by_cases hlo : lo.all (· < xs[k])
+  · simp only [hlo, ↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := List.cons.inj h
+    have hlo_lt : ∀ a, lo = some a → a < xs[k] := fun a ha => by subst ha; simpa using hlo
+    have hprev_lt : ∀ (t : ℕ), k < t → (ht : t < j.val) →
+        xs[t]'(lt_trans ht j.isLt) < xs[j] → xs[t]'(lt_trans ht j.isLt) < xs[k] := by
+      intro t ht1 ht2 htx
+      cases hlo_eq : lo with
+      | none => exact (hw.lo_spec.1 hlo_eq t (Nat.succ_le_of_lt ht1) ht2 htx).elim
+      | some a =>
+        exact lt_of_le_of_lt
+          ((hw.lo_spec.2 a hlo_eq).2.2 t (Nat.succ_le_of_lt ht1) ht2 htx) (hlo_lt a hlo_eq)
+    have hw_next : FunnelWindow xs j k (some xs[k]) hi :=
+      ⟨hkj.le, hw.step_no_eq hlt.ne, ⟨by simp, fun a ha => by
+        obtain rfl := Option.some.inj ha
+        exact ⟨hlt, ⟨k, le_rfl, hkj, rfl⟩, fun t ht1 ht2 htx => by
+          rcases eq_or_lt_of_le ht1 with rfl | h
+          exacts [le_rfl, (hprev_lt t h ht2 htx).le]⟩⟩,
+        hw.step_hi_of_lt hlt⟩
+    exact ⟨Nat.lt_succ_self k, rfl, fun _ => ⟨hlt, hlo_lt⟩, fun hf => Bool.noConfusion hf,
+      fun t ht1 ht2 => hw.no_eq t (Nat.succ_le_of_lt ht1) ht2,
+      fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
+      fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
+      fun t ht1 ht2 => ⟨fun _ htx => hprev_lt t ht1 ht2 htx, fun hf => Bool.noConfusion hf⟩,
+      fun t ht1 ht2 => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
+      fun _ => ⟨hw_next, rfl⟩, fun hf => Bool.noConfusion hf⟩
+  · simp only [hlo, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨a, ha_eq, hka⟩ : ∃ a, lo = some a ∧ xs[k] ≤ a := by
+      cases hlo_eq : lo with
+      | none => simp [hlo_eq] at hlo
+      | some a =>
+        simp only [hlo_eq, Option.all_some, decide_eq_true_eq, not_lt] at hlo
+        exact ⟨a, rfl, hlo⟩
+    obtain ⟨ha_lt, ⟨ta, hta1, hta2, hta_eq⟩, ha_max⟩ := hw.lo_spec.2 a ha_eq
+    have hw_next : FunnelWindow xs j k lo hi :=
+      ⟨hkj.le, hw.step_no_eq hlt.ne, ⟨fun h' => by simp [ha_eq] at h', fun a' ha' => by
+        rw [ha_eq] at ha'; obtain rfl := Option.some.inj ha'
+        exact ⟨ha_lt, ⟨ta, Nat.le_of_succ_le hta1, hta2, hta_eq⟩, fun t ht1 ht2 htx => by
+          rcases eq_or_lt_of_le ht1 with rfl | h
+          exacts [hka, ha_max t (Nat.succ_le_of_lt h) ht2 htx]⟩⟩, hw.step_hi_of_lt hlt⟩
+    have hprev := ih lo hi hw_next h
+    refine ⟨Nat.lt_succ_of_lt hprev.he_lt, hprev.he_val, hprev.hsideF, hprev.hsideT, hprev.hno,
+      fun t ht1 ht2 htx => by
+        rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | h
+        exacts [⟨ta, hta1, hta2, hta_eq.symm ▸ hka, hta_eq.symm ▸ ha_lt⟩, hprev.hskL t ht1 h htx],
+      fun t ht1 ht2 htx => by
+        rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | h
+        exacts [(lt_asymm hlt htx).elim, hprev.hskR t ht1 h htx],
+      hprev.hstrict,
+      fun t ht1 ht2 => by
+        rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | h
+        · exact ⟨fun _ a' ha' => by rw [ha_eq] at ha'; obtain rfl := Option.some.inj ha'; exact hka,
+            fun hgt _ _ => (lt_asymm hlt hgt).elim⟩
+        · exact hprev.hskipB t ht1 h,
+      hprev.hwF, hprev.hwT⟩
+
 /-- Specification of the first entry emitted by `funnelScan` from a valid `FunnelWindow`. -/
-private theorem funnelScan_head_spec (xs : List α) (j : Fin xs.length) :
-    ∀ (k : ℕ) (lo hi : Option α) (hw : FunnelWindow xs j k lo hi)
-      (e : α × ℕ × Bool) (rest : List (α × ℕ × Bool)),
+private theorem funnelScan_head_spec :
+    ∀ (k : ℕ) {α : Type*} [LinearOrder α] (xs : List α) (j : Fin xs.length)
+      (lo hi : Option α) (hw : FunnelWindow xs j k lo hi)
+      {e : α × ℕ × Bool} {rest : List (α × ℕ × Bool)},
       funnelScan xs[j] lo hi ((xs.take k).zipIdx.reverse) = e :: rest →
-      ∃ (he_lt : e.2.1 < k),
-      xs[e.2.1]'(lt_of_lt_of_le he_lt (hw.hk_le.trans j.isLt.le)) = e.1 ∧
-      (e.2.2 = false → e.1 < xs[j] ∧ (∀ a, lo = some a → a < e.1)) ∧
-      (e.2.2 = true → xs[j] < e.1 ∧ (∀ b, hi = some b → e.1 < b)) ∧
-      (∀ (t : ℕ), e.2.1 < t → (ht : t < j.val) → xs[t]'(lt_trans ht j.isLt) ≠ xs[j]) ∧
-      (∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
-        xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) < xs[j] →
-        ∃ (t' : ℕ) (_ : t < t') (ht' : t' < j.val),
-          xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) ≤ xs[t']'(lt_trans ht' j.isLt) ∧
-          xs[t']'(lt_trans ht' j.isLt) < xs[j]) ∧
-      (∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
-        xs[j] < xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) →
-        ∃ (t' : ℕ) (_ : t < t') (ht' : t' < j.val), xs[j] < xs[t']'(lt_trans ht' j.isLt) ∧
-          xs[t']'(lt_trans ht' j.isLt) ≤ xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le))) ∧
-      (∀ (t : ℕ), e.2.1 < t → (ht : t < j.val) →
-        (e.2.2 = false → xs[t]'(lt_trans ht j.isLt) < xs[j] →
-          xs[t]'(lt_trans ht j.isLt) < e.1) ∧
-        (e.2.2 = true → xs[j] < xs[t]'(lt_trans ht j.isLt) →
-          e.1 < xs[t]'(lt_trans ht j.isLt))) ∧
-      (∀ (t : ℕ), e.2.1 < t → (ht : t < k) →
-        (xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) < xs[j] →
-          ∀ a, lo = some a → xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) ≤ a) ∧
-        (xs[j] < xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)) →
-          ∀ b, hi = some b → b ≤ xs[t]'(lt_of_lt_of_le ht (hw.hk_le.trans j.isLt.le)))) ∧
-      (e.2.2 = false → FunnelWindow xs j e.2.1 (some e.1) hi ∧
-        rest = funnelScan xs[j] (some e.1) hi ((xs.take e.2.1).zipIdx.reverse)) ∧
-      (e.2.2 = true → FunnelWindow xs j e.2.1 lo (some e.1) ∧
-        rest = funnelScan xs[j] lo (some e.1) ((xs.take e.2.1).zipIdx.reverse)) := by
+      FunnelHeadSpec xs j k lo hi hw.hk_le e rest := by
   intro k
   induction k with
   | zero =>
-    intro lo hi _ e rest h
+    intro α _ xs j lo hi _ e rest h
     simp [funnelScan] at h
   | succ k ih =>
-    intro lo hi hw e rest h
+    intro α _ xs j lo hi hw e rest h
     have hk_lt : k < xs.length := lt_of_lt_of_le (Nat.lt_succ_self k) (hw.hk_le.trans j.isLt.le)
-    rw [take_zipIdx_reverse_succ xs hk_lt, funnelScan] at h
-    by_cases heq : xs[k] = xs[j]
-    · simp [heq] at h
-    · simp only [heq, ↓reduceIte] at h
-      by_cases hlt : xs[k] < xs[j]
-      · simp only [hlt, ↓reduceIte] at h
-        by_cases hlo : lo.all (· < xs[k])
-        · simp only [hlo, ↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := List.cons.inj h
-          have hlo_lt : ∀ a, lo = some a → a < xs[k] := by
-            intro a ha; subst ha; simpa using hlo
-          have hprev_lt : ∀ (t : ℕ), k < t → (ht : t < j.val) →
-              xs[t]'(lt_trans ht j.isLt) < xs[j] → xs[t]'(lt_trans ht j.isLt) < xs[k] := by
-            intro t ht1 ht2 htx
-            cases hlo_eq : lo with
-            | none => exact (hw.lo_spec.1 hlo_eq t (by omega) ht2 htx).elim
-            | some a =>
-              exact lt_of_le_of_lt ((hw.lo_spec.2 a hlo_eq).2.2 t (by omega) ht2 htx)
-                (hlo_lt a hlo_eq)
-          have hw_next : FunnelWindow xs j k (some xs[k]) hi := by
-            refine ⟨by have := hw.hk_le; omega, fun t ht1 ht2 => ?_,
-              ⟨by simp, fun a ha => ?_⟩, ⟨fun hhi_n t ht1 ht2 => ?_, fun b hb => ?_⟩⟩
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact heq
-              · exact hw.no_eq t (by omega) ht2
-            · obtain rfl := Option.some.inj ha
-              refine ⟨hlt, ⟨k, le_rfl, by have := hw.hk_le; omega, rfl⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact le_rfl
-              · exact (hprev_lt t hlt_t ht2 htx).le
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact not_lt_of_gt hlt
-              · exact hw.hi_spec.1 hhi_n t (by omega) ht2
-            · obtain ⟨hb_gt, ⟨tb, htb1, htb2, htb_eq⟩, hb_min⟩ := hw.hi_spec.2 b hb
-              refine ⟨hb_gt, ⟨tb, by omega, htb2, htb_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact (lt_asymm hlt htx).elim
-              · exact hb_min t (by omega) ht2 htx
-          refine ⟨Nat.lt_succ_self k, rfl, fun _ => ⟨hlt, hlo_lt⟩, fun hf => Bool.noConfusion hf,
-            fun t ht1 ht2 => hw.no_eq t (Nat.succ_le_of_lt ht1) ht2,
-            fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun t ht1 ht2 => ⟨fun _ htx => hprev_lt t ht1 ht2 htx, fun hf => Bool.noConfusion hf⟩,
-            fun t ht1 ht2 => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun _ => ⟨hw_next, rfl⟩, fun hf => Bool.noConfusion hf⟩
-        · simp only [hlo, Bool.false_eq_true, ↓reduceIte] at h
-          have hlo_some : ∃ a, lo = some a ∧ xs[k] ≤ a := by
-            cases hlo_eq : lo with
-            | none => simp [hlo_eq] at hlo
-            | some a =>
-              simp only [hlo_eq, Option.all_some, decide_eq_true_eq, not_lt] at hlo
-              exact ⟨a, rfl, hlo⟩
-          obtain ⟨a, ha_eq, hka⟩ := hlo_some
-          obtain ⟨ha_lt, ⟨ta, hta1, hta2, hta_eq⟩, ha_max⟩ := hw.lo_spec.2 a ha_eq
-          have hw_next : FunnelWindow xs j k lo hi := by
-            refine ⟨by have := hw.hk_le; omega, fun t ht1 ht2 => ?_,
-              ⟨fun h' => by simp [ha_eq] at h', fun a' ha' => ?_⟩,
-              ⟨fun hhi_n t ht1 ht2 => ?_, fun b hb => ?_⟩⟩
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact heq
-              · exact hw.no_eq t (by omega) ht2
-            · rw [ha_eq] at ha'; obtain rfl := Option.some.inj ha'
-              refine ⟨ha_lt, ⟨ta, by omega, hta2, hta_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact hka
-              · exact ha_max t (by omega) ht2 htx
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact not_lt_of_gt hlt
-              · exact hw.hi_spec.1 hhi_n t (by omega) ht2
-            · obtain ⟨hb_gt, ⟨tb, htb1, htb2, htb_eq⟩, hb_min⟩ := hw.hi_spec.2 b hb
-              refine ⟨hb_gt, ⟨tb, by omega, htb2, htb_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact (lt_asymm hlt htx).elim
-              · exact hb_min t (by omega) ht2 htx
-          obtain ⟨he_lt, he_val, hsF, hsT, hno, hskL, hskR, hstrict, hskipB, hwF, hwT⟩ :=
-            ih lo hi hw_next e rest h
-          refine ⟨Nat.lt_succ_of_lt he_lt, he_val, hsF, hsT, hno, fun t ht1 ht2 htx => ?_,
-            fun t ht1 ht2 htx => ?_, hstrict, fun t ht1 ht2 => ?_, hwF, hwT⟩
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact ⟨ta, by omega, hta2, hta_eq.symm ▸ hka, hta_eq.symm ▸ ha_lt⟩
-            · exact hskL t ht1 hlt_t htx
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact (lt_asymm hlt htx).elim
-            · exact hskR t ht1 hlt_t htx
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact ⟨fun _ a' ha' => by
-                  rw [ha_eq] at ha'; obtain rfl := Option.some.inj ha'; exact hka,
-                fun hgt _ _ => (lt_asymm hlt hgt).elim⟩
-            · exact hskipB t ht1 hlt_t
-      · simp only [hlt, ↓reduceIte] at h
-        have hgt : xs[j] < xs[k] := lt_of_le_of_ne (le_of_not_gt hlt) (Ne.symm heq)
-        by_cases hhi : hi.all (xs[k] < ·)
-        · simp only [hhi, ↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := List.cons.inj h
-          have hhi_gt : ∀ b, hi = some b → xs[k] < b := by
-            intro b hb; subst hb; simpa using hhi
-          have hprev_gt : ∀ (t : ℕ), k < t → (ht : t < j.val) →
-              xs[j] < xs[t]'(lt_trans ht j.isLt) → xs[k] < xs[t]'(lt_trans ht j.isLt) := by
-            intro t ht1 ht2 htx
-            cases hhi_eq : hi with
-            | none => exact (hw.hi_spec.1 hhi_eq t (by omega) ht2 htx).elim
-            | some b =>
-              exact lt_of_lt_of_le (hhi_gt b hhi_eq)
-                ((hw.hi_spec.2 b hhi_eq).2.2 t (by omega) ht2 htx)
-          have hw_next : FunnelWindow xs j k lo (some xs[k]) := by
-            refine ⟨by have := hw.hk_le; omega, fun t ht1 ht2 => ?_,
-              ⟨fun hlo_n t ht1 ht2 => ?_, fun a ha => ?_⟩, ⟨by simp, fun b hb => ?_⟩⟩
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact heq
-              · exact hw.no_eq t (by omega) ht2
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact hlt
-              · exact hw.lo_spec.1 hlo_n t (by omega) ht2
-            · obtain ⟨ha_lt, ⟨ta, hta1, hta2, hta_eq⟩, ha_max⟩ := hw.lo_spec.2 a ha
-              refine ⟨ha_lt, ⟨ta, by omega, hta2, hta_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact (hlt htx).elim
-              · exact ha_max t (by omega) ht2 htx
-            · obtain rfl := Option.some.inj hb
-              refine ⟨hgt, ⟨k, le_rfl, by have := hw.hk_le; omega, rfl⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact le_rfl
-              · exact (hprev_gt t hlt_t ht2 htx).le
-          refine ⟨Nat.lt_succ_self k, rfl, fun hf => Bool.noConfusion hf, fun _ => ⟨hgt, hhi_gt⟩,
-            fun t ht1 ht2 => hw.no_eq t (Nat.succ_le_of_lt ht1) ht2,
-            fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun t ht1 ht2 _ => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun t ht1 ht2 => ⟨fun hf => Bool.noConfusion hf, fun _ htx => hprev_gt t ht1 ht2 htx⟩,
-            fun t ht1 ht2 => (not_lt_of_ge (Nat.succ_le_of_lt ht1) ht2).elim,
-            fun hf => Bool.noConfusion hf, fun _ => ⟨hw_next, rfl⟩⟩
-        · simp only [hhi, Bool.false_eq_true, ↓reduceIte] at h
-          have hhi_some : ∃ b, hi = some b ∧ b ≤ xs[k] := by
-            cases hhi_eq : hi with
-            | none => simp [hhi_eq] at hhi
-            | some b =>
-              simp only [hhi_eq, Option.all_some, decide_eq_true_eq, not_lt] at hhi
-              exact ⟨b, rfl, hhi⟩
-          obtain ⟨b, hb_eq, hbk⟩ := hhi_some
-          obtain ⟨hb_gt, ⟨tb, htb1, htb2, htb_eq⟩, hb_min⟩ := hw.hi_spec.2 b hb_eq
-          have hw_next : FunnelWindow xs j k lo hi := by
-            refine ⟨by have := hw.hk_le; omega, fun t ht1 ht2 => ?_,
-              ⟨fun hlo_n t ht1 ht2 => ?_, fun a ha => ?_⟩,
-              ⟨fun h' => by simp [hb_eq] at h', fun b' hb' => ?_⟩⟩
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact heq
-              · exact hw.no_eq t (by omega) ht2
-            · rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact hlt
-              · exact hw.lo_spec.1 hlo_n t (by omega) ht2
-            · obtain ⟨ha_lt, ⟨ta, hta1, hta2, hta_eq⟩, ha_max⟩ := hw.lo_spec.2 a ha
-              refine ⟨ha_lt, ⟨ta, by omega, hta2, hta_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact (hlt htx).elim
-              · exact ha_max t (by omega) ht2 htx
-            · rw [hb_eq] at hb'; obtain rfl := Option.some.inj hb'
-              refine ⟨hb_gt, ⟨tb, by omega, htb2, htb_eq⟩, fun t ht1 ht2 htx => ?_⟩
-              rcases eq_or_lt_of_le ht1 with rfl | hlt_t
-              · exact hbk
-              · exact hb_min t (by omega) ht2 htx
-          obtain ⟨he_lt, he_val, hsF, hsT, hno, hskL, hskR, hstrict, hskipB, hwF, hwT⟩ :=
-            ih lo hi hw_next e rest h
-          refine ⟨Nat.lt_succ_of_lt he_lt, he_val, hsF, hsT, hno, fun t ht1 ht2 htx => ?_,
-            fun t ht1 ht2 htx => ?_, hstrict, fun t ht1 ht2 => ?_, hwF, hwT⟩
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact (hlt htx).elim
-            · exact hskL t ht1 hlt_t htx
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact ⟨tb, by omega, htb2, htb_eq.symm ▸ hb_gt, htb_eq.symm ▸ hbk⟩
-            · exact hskR t ht1 hlt_t htx
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht2) with rfl | hlt_t
-            · exact ⟨fun hlt' _ _ => (hlt hlt').elim,
-                fun _ b' hb' => by rw [hb_eq] at hb'; obtain rfl := Option.some.inj hb'; exact hbk⟩
-            · exact hskipB t ht1 hlt_t
+    rcases lt_trichotomy xs[k] xs[j] with hlt | heq | hgt
+    · exact funnelScan_head_step_lt hw hlt h fun lo' hi' hw' h' => ih xs j lo' hi' hw' h'
+    · rw [take_zipIdx_reverse_succ xs hk_lt, funnelScan] at h
+      simp [heq] at h
+    · have hdual_eq : funnelScan (α := αᵒᵈ) xs[j] hi lo ((xs.take (k + 1)).zipIdx.reverse) =
+          (e.1, e.2.1, !e.2.2) :: rest.map fun p => (p.1, p.2.1, !p.2.2) := by
+        rw [funnelScan_dual, h, List.map_cons]
+      have hd := funnelScan_head_step_lt (α := αᵒᵈ) hw.toDual hgt hdual_eq
+        fun lo' hi' hw' h' => ih (α := αᵒᵈ) xs j lo' hi' hw' h'
+      have hfinj : Function.Injective (fun p : α × ℕ × Bool => (p.1, p.2.1, !p.2.2)) :=
+        fun ⟨_, _, _⟩ ⟨_, _, _⟩ he => by
+          simp only [Prod.mk.injEq, Bool.not_eq_eq_eq_not, Bool.not_not] at he
+          exact Prod.ext he.1 (Prod.ext he.2.1 he.2.2)
+      exact ⟨hd.he_lt, hd.he_val,
+        fun hf => hd.hsideT (by simp [hf]), fun ht => hd.hsideF (by simp [ht]), hd.hno,
+        fun t ht1 ht2 htx => let ⟨t', h1, h2, a, b⟩ := hd.hskR t ht1 ht2 htx; ⟨t', h1, h2, b, a⟩,
+        fun t ht1 ht2 hxt => let ⟨t', h1, h2, a, b⟩ := hd.hskL t ht1 ht2 hxt; ⟨t', h1, h2, b, a⟩,
+        fun t ht1 ht2 => ⟨fun hf => (hd.hstrict t ht1 ht2).2 (by simp [hf]),
+          fun ht => (hd.hstrict t ht1 ht2).1 (by simp [ht])⟩,
+        fun t ht1 ht2 => ⟨(hd.hskipB t ht1 ht2).2, (hd.hskipB t ht1 ht2).1⟩,
+        fun hf => let ⟨hw', hrest'⟩ := hd.hwT (by simp [hf])
+          ⟨⟨hw'.hk_le, hw'.no_eq, hw'.hi_spec, hw'.lo_spec⟩,
+            List.map_injective_iff.mpr hfinj
+              (hrest'.trans (funnelScan_dual (α := α) xs[j] (some e.1) hi _))⟩,
+        fun ht => let ⟨hw', hrest'⟩ := hd.hwF (by simp [ht])
+          ⟨⟨hw'.hk_le, hw'.no_eq, hw'.hi_spec, hw'.lo_spec⟩,
+            List.map_injective_iff.mpr hfinj
+              (hrest'.trans (funnelScan_dual (α := α) xs[j] lo (some e.1) _))⟩⟩
+
+/-- Base case of `funnelScan_adj_altPairSpec` when the leading entry has `isRight = false`;
+the `isRight = true` case invokes this lemma on `OrderDual α`. -/
+private theorem funnelScan_cons₂_false_altPairSpec {xs : List α} {j : Fin xs.length}
+    {k : ℕ} {lo hi : Option α} (hw : FunnelWindow xs j k lo hi)
+    {e₁ e₂ : α × ℕ × Bool} {rest' : List (α × ℕ × Bool)}
+    (hL : funnelScan xs[j] lo hi ((xs.take k).zipIdx.reverse) = e₁ :: e₂ :: rest')
+    (hb1 : e₁.2.2 = false) (hne : e₁.2.2 ≠ e₂.2.2) :
+    AltPairSpec xs j e₁ e₂ := by
+  have hb2 : e₂.2.2 = true := by
+    cases hb2' : e₂.2.2
+    · exact (hne (hb1.trans hb2'.symm)).elim
+    · rfl
+  have h1 := funnelScan_head_spec k xs j lo hi hw hL
+  obtain ⟨hw1, hrest⟩ := h1.hwF hb1
+  have h2 := funnelScan_head_spec e₁.2.1 xs j (some e₁.1) hi hw1 hrest.symm
+  have h1lt : e₁.1 < xs[j] := (h1.hsideF hb1).1
+  have h2gt : xs[j] < e₂.1 := (h2.hsideT hb2).1
+  have hmin : min e₁.1 e₂.1 = e₁.1 := min_eq_left (lt_trans h1lt h2gt).le
+  have hmax : max e₁.1 e₂.1 = e₂.1 := max_eq_right (lt_trans h1lt h2gt).le
+  refine ⟨h2.he_lt, lt_of_lt_of_le h1.he_lt hw.hk_le, h1.he_val, h2.he_val, hne,
+    ⟨fun _ => h1lt, fun h => Bool.noConfusion (hb1.symm.trans h)⟩,
+    ⟨fun h => Bool.noConfusion (hb2.symm.trans h), fun _ => h2gt⟩, h2.hno,
+    fun t ht1 ht2 ⟨hlo_t, hhi_t⟩ => ?_, fun t ht1 ht2 heq2 => ?_, h2.hskL, h2.hskR⟩
+  · rw [hmin] at hlo_t; rw [hmax] at hhi_t
+    rcases lt_trichotomy (xs[t]'(lt_trans ht2 j.isLt)) xs[j] with htx | heq | hxt
+    · rcases lt_trichotomy t e₁.2.1 with hts | rfl | hst
+      · exact not_le_of_gt hlo_t ((h2.hskipB t ht1 hts).1 htx e₁.1 rfl)
+      · exact hlo_t.ne h1.he_val.symm
+      · exact not_le_of_gt hlo_t ((h1.hstrict t hst ht2).1 hb1 htx).le
+    · exact h2.hno t ht1 ht2 heq
+    · exact not_lt_of_gt hhi_t ((h2.hstrict t ht1 ht2).2 hb2 hxt)
+  · have hxt : xs[j] < xs[t]'(lt_trans ht2 j.isLt) := heq2.symm ▸ h2gt
+    exact (heq2 ▸ (h2.hstrict t ht1 ht2).2 hb2 hxt).ne rfl
 
 /-- Every adjacent alternating pair in `funnelScan` from a valid `FunnelWindow` satisfies
 `AltPairSpec`. -/
@@ -1758,76 +1380,39 @@ private theorem funnelScan_adj_altPairSpec (xs : List α) (j : Fin xs.length) :
         | nil => simp at hi1
         | cons e₂ rest' =>
           simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hne ⊢
-          obtain ⟨hs1_lt, hy1, hs1F, hs1T, hno1, _, _, hstr1, _, hw1F, hw1T⟩ :=
-            funnelScan_head_spec xs j k lo hi hw e₁ (e₂ :: rest') hL
           cases hb1 : e₁.2.2 with
-          | false =>
-            have hb2 : e₂.2.2 = true := by
-              cases hb2' : e₂.2.2
-              · exact (hne (hb1.trans hb2'.symm)).elim
-              · rfl
-            obtain ⟨hw1, hrest⟩ := hw1F hb1
-            obtain ⟨hs2_lt, hy2, _, hs2T, hno2, hskL, hskR, hstr2, hskipB2, _, _⟩ :=
-              funnelScan_head_spec xs j e₁.2.1 (some e₁.1) hi hw1 e₂ rest' hrest.symm
-            have h1lt : e₁.1 < xs[j] := (hs1F hb1).1
-            have h2gt : xs[j] < e₂.1 := (hs2T hb2).1
-            have hmin : min e₁.1 e₂.1 = e₁.1 := min_eq_left (lt_trans h1lt h2gt).le
-            have hmax : max e₁.1 e₂.1 = e₂.1 := max_eq_right (lt_trans h1lt h2gt).le
-            refine ⟨hs2_lt, lt_of_lt_of_le hs1_lt hw.hk_le, hy1, hy2, hne,
-              ⟨fun _ => h1lt, fun h => Bool.noConfusion (hb1.symm.trans h)⟩,
-              ⟨fun h => Bool.noConfusion (hb2.symm.trans h), fun _ => h2gt⟩, hno2,
-              fun t ht1 ht2 ⟨hlo_t, hhi_t⟩ => ?_, fun t ht1 ht2 heq2 => ?_, hskL, hskR⟩
-            · rw [hmin] at hlo_t; rw [hmax] at hhi_t
-              rcases lt_trichotomy (xs[t]'(lt_trans ht2 j.isLt)) xs[j] with htx | heq | hxt
-              · rcases lt_trichotomy t e₁.2.1 with hts | rfl | hst
-                · exact not_le_of_gt hlo_t ((hskipB2 t ht1 hts).1 htx e₁.1 rfl)
-                · exact hlo_t.ne hy1.symm
-                · exact not_le_of_gt hlo_t ((hstr1 t hst ht2).1 hb1 htx).le
-              · exact hno2 t ht1 ht2 heq
-              · exact not_lt_of_gt hhi_t ((hstr2 t ht1 ht2).2 hb2 hxt)
-            · have hxt : xs[j] < xs[t]'(lt_trans ht2 j.isLt) := heq2.symm ▸ h2gt
-              exact (heq2 ▸ (hstr2 t ht1 ht2).2 hb2 hxt).ne rfl
+          | false => exact funnelScan_cons₂_false_altPairSpec hw hL hb1 hne
           | true =>
-            have hb2 : e₂.2.2 = false := by
-              cases hb2' : e₂.2.2
-              · rfl
-              · exact (hne (hb1.trans hb2'.symm)).elim
-            obtain ⟨hw1, hrest⟩ := hw1T hb1
-            obtain ⟨hs2_lt, hy2, hs2F, _, hno2, hskL, hskR, hstr2, hskipB2, _, _⟩ :=
-              funnelScan_head_spec xs j e₁.2.1 lo (some e₁.1) hw1 e₂ rest' hrest.symm
-            have h1gt : xs[j] < e₁.1 := (hs1T hb1).1
-            have h2lt : e₂.1 < xs[j] := (hs2F hb2).1
-            have hmin : min e₁.1 e₂.1 = e₂.1 := min_eq_right (lt_trans h2lt h1gt).le
-            have hmax : max e₁.1 e₂.1 = e₁.1 := max_eq_left (lt_trans h2lt h1gt).le
-            refine ⟨hs2_lt, lt_of_lt_of_le hs1_lt hw.hk_le, hy1, hy2, hne,
-              ⟨fun h => Bool.noConfusion (hb1.symm.trans h), fun _ => h1gt⟩,
-              ⟨fun _ => h2lt, fun h => Bool.noConfusion (hb2.symm.trans h)⟩, hno2,
-              fun t ht1 ht2 ⟨hlo_t, hhi_t⟩ => ?_, fun t ht1 ht2 heq2 => ?_, hskL, hskR⟩
-            · rw [hmin] at hlo_t; rw [hmax] at hhi_t
-              rcases lt_trichotomy (xs[t]'(lt_trans ht2 j.isLt)) xs[j] with htx | heq | hxt
-              · exact not_lt_of_gt hlo_t ((hstr2 t ht1 ht2).1 hb2 htx)
-              · exact hno2 t ht1 ht2 heq
-              · rcases lt_trichotomy t e₁.2.1 with hts | rfl | hst
-                · exact not_le_of_gt hhi_t ((hskipB2 t ht1 hts).2 hxt e₁.1 rfl)
-                · exact hhi_t.ne hy1
-                · exact not_le_of_gt hhi_t ((hstr1 t hst ht2).2 hb1 hxt).le
-            · have htx : xs[t]'(lt_trans ht2 j.isLt) < xs[j] := heq2.symm ▸ h2lt
-              exact (heq2 ▸ (hstr2 t ht1 ht2).1 hb2 htx).ne rfl
+            have hL' : funnelScan (α := αᵒᵈ) xs[j] hi lo ((xs.take k).zipIdx.reverse) =
+                (e₁.1, e₁.2.1, !e₁.2.2) :: (e₂.1, e₂.2.1, !e₂.2.2) ::
+                  rest'.map fun p => (p.1, p.2.1, !p.2.2) := by
+              rw [funnelScan_dual, hL, List.map_cons, List.map_cons]
+            have hd := funnelScan_cons₂_false_altPairSpec (α := αᵒᵈ) hw.toDual hL'
+              (by simp [hb1]) (by simpa using hne)
+            exact ⟨hd.hs₂_lt_s₁, hd.hs₁_lt_j, hd.hy₁, hd.hy₂, hne,
+              ⟨fun hf => Bool.noConfusion (hb1.symm.trans hf),
+                fun ht => hd.hside₁.1 (by simp [ht])⟩,
+              ⟨fun hf => hd.hside₂.2 (by simp [hf]), fun ht => (hne (hb1.trans ht.symm)).elim⟩,
+              hd.hno_eq, fun t ht1 ht2 ⟨hlo_t, hhi_t⟩ => hd.hno_mid t ht1 ht2 ⟨hhi_t, hlo_t⟩,
+              hd.hno_y₂,
+              fun t ht1 ht2 htx =>
+                let ⟨t', h1, h2, a, b⟩ := hd.hskip_right t ht1 ht2 htx; ⟨t', h1, h2, b, a⟩,
+              fun t ht1 ht2 hxt =>
+                let ⟨t', h1, h2, a, b⟩ := hd.hskip_left t ht1 ht2 hxt; ⟨t', h1, h2, b, a⟩⟩
     | succ i ih =>
       intro k lo hi hw L hL hi1 hne
       cases L with
       | nil => simp at hi1
       | cons e₀ rest =>
-        obtain ⟨_, _, _, _, _, _, _, _, _, hwF, hwT⟩ :=
-          funnelScan_head_spec xs j k lo hi hw e₀ rest hL
+        have h0 := funnelScan_head_spec k xs j lo hi hw hL
         simp only [List.length_cons, Nat.add_lt_add_iff_right] at hi1
         simp only [List.getElem_cons_succ] at hne ⊢
         cases hb0 : e₀.2.2 with
         | false =>
-          obtain ⟨hw0, hrest⟩ := hwF hb0
+          obtain ⟨hw0, hrest⟩ := h0.hwF hb0
           exact ih e₀.2.1 (some e₀.1) hi hw0 rest hrest.symm hi1 hne
         | true =>
-          obtain ⟨hw0, hrest⟩ := hwT hb0
+          obtain ⟨hw0, hrest⟩ := h0.hwT hb0
           exact ih e₀.2.1 lo (some e₀.1) hw0 rest hrest.symm hi1 hne
   exact fun k lo hi hw i hi1 hne => haux i k lo hi hw _ rfl hi1 hne
 
@@ -1869,70 +1454,45 @@ private theorem exists_funnelRectWitness {xs : List α} {j : Fin xs.length}
     ⟨⟨e₁.2.1, by have := h.hs₁_lt_j; omega⟩,
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, h.hs₂_lt_s₁, le_rfl, h.hy₁⟩⟩
   let v := cands.min' hcands_ne
-  have hv_mem := Finset.mem_filter.mp (Finset.min'_mem cands hcands_ne)
-  have hv_gt : e₂.2.1 < v.val := hv_mem.2.1
-  have hv_le : v.val ≤ e₁.2.1 := hv_mem.2.2.1
-  have hv_eq : xs[v] = e₁.1 := hv_mem.2.2.2
+  obtain ⟨-, hv_gt, hv_le, hv_eq⟩ := Finset.mem_filter.mp (Finset.min'_mem cands hcands_ne)
   let u : Fin xs.length := ⟨e₂.2.1, by have := h.hs₂_lt_s₁; have := h.hs₁_lt_j; omega⟩
   let R : Rect α (Fin xs.length) := ⟨(e₂.1, u), (e₁.1, v)⟩
-  have hx_ne : e₂.1 ≠ e₁.1 := by
-    cases hb1 : e₁.2.2
-    · have hb2 : e₂.2.2 = true := by
-        cases hb2' : e₂.2.2 <;> [exact (h.hside_ne (hb1.trans hb2'.symm)).elim; rfl]
-      exact (lt_trans (h.hside₁.1 hb1) (h.hside₂.2 hb2)).ne'
-    · have hb2 : e₂.2.2 = false := by
-        cases hb2' : e₂.2.2 <;> [rfl; exact (h.hside_ne (hb1.trans hb2'.symm)).elim]
-      exact (lt_trans (h.hside₂.1 hb2) (h.hside₁.2 hb1)).ne
   have hxj : R.xLo < xs[j] ∧ xs[j] < R.xHi := by
     simp only [R, Rect.xLo, Rect.xHi]
-    cases hb1 : e₁.2.2
-    · have hb2 : e₂.2.2 = true := by
-        cases hb2' : e₂.2.2 <;> [exact (h.hside_ne (hb1.trans hb2'.symm)).elim; rfl]
-      have h1 := h.hside₁.1 hb1; have h2 := h.hside₂.2 hb2
+    cases hb1 : e₁.2.2 <;> cases hb2 : e₂.2.2
+    · exact (h.hside_ne (hb1.trans hb2.symm)).elim
+    · have h1 := h.hside₁.1 hb1; have h2 := h.hside₂.2 hb2
       rw [min_eq_right (lt_trans h1 h2).le, max_eq_left (lt_trans h1 h2).le]
       exact ⟨h1, h2⟩
-    · have hb2 : e₂.2.2 = false := by
-        cases hb2' : e₂.2.2 <;> [rfl; exact (h.hside_ne (hb1.trans hb2'.symm)).elim]
-      have h1 := h.hside₁.2 hb1; have h2 := h.hside₂.1 hb2
+    · have h1 := h.hside₁.2 hb1; have h2 := h.hside₂.1 hb2
       rw [min_eq_left (lt_trans h2 h1).le, max_eq_right (lt_trans h2 h1).le]
       exact ⟨h2, h1⟩
+    · exact (h.hside_ne (hb1.trans hb2.symm)).elim
+  have hx_ne : e₂.1 ≠ e₁.1 := fun heq =>
+    (lt_trans hxj.1 hxj.2).ne (by simp only [R, Rect.xLo, Rect.xHi, heq, min_self, max_self])
   have hv_min : ∀ (t : ℕ), e₂.2.1 < t → (ht2 : t < v.val) →
-      xs[t]'(lt_trans ht2 v.isLt) ≠ e₁.1 := by
-    intro t ht1 ht2 heqt
-    let tf : Fin xs.length := ⟨t, lt_trans ht2 v.isLt⟩
-    have htf : tf ∈ cands := Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, ht1, le_trans (Nat.le_of_lt ht2) hv_le, heqt⟩
-    have hle := Finset.min'_le cands tf htf
-    exact not_le_of_gt ht2 hle
+      xs[t]'(lt_trans ht2 v.isLt) ≠ e₁.1 := fun t ht1 ht2 heqt =>
+    not_le_of_gt ht2 (Finset.min'_le cands ⟨t, lt_trans ht2 v.isLt⟩
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht1, le_trans (Nat.le_of_lt ht2) hv_le, heqt⟩))
   have hunsat : R.UnsatisfiedIn (accessPoints xs) := by
     refine ⟨⟨hx_ne, Fin.lt_def.mpr hv_gt⟩,
-      Finset.mem_image.mpr ⟨u, Finset.mem_univ _, by simp [R, u, h.hy₂]⟩,
-      Finset.mem_image.mpr ⟨v, Finset.mem_univ _, by simp [R, hv_eq]⟩,
+      Finset.mem_image.mpr ⟨u, Finset.mem_univ _, Prod.ext h.hy₂ rfl⟩,
+      Finset.mem_image.mpr ⟨v, Finset.mem_univ _, Prod.ext hv_eq rfl⟩,
       fun p hp hcp => ?_⟩
     obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hp
-    have ht_lo : u.val ≤ t.val := hcp.2.2.1
-    have ht_hi : t.val ≤ v.val := hcp.2.2.2
-    rcases eq_or_lt_of_le ht_lo with htu | htu
-    · left; have : t = u := Fin.ext htu.symm; subst this; exact Prod.ext h.hy₂ rfl
-    rcases eq_or_lt_of_le ht_hi with htv | htv
-    · right; have : t = v := Fin.ext htv; subst this; exact Prod.ext hv_eq rfl
+    rcases eq_or_lt_of_le hcp.2.2.1 with htu | htu
+    · cases htu; exact .inl (Prod.ext h.hy₂ rfl)
+    rcases eq_or_lt_of_le hcp.2.2.2 with htv | htv
+    · cases htv; exact .inr (Prod.ext hv_eq rfl)
     have ht_j : t.val < j.val := lt_of_lt_of_le htv (hv_le.trans h.hs₁_lt_j.le)
-    have h1 : R.xLo ≤ xs[t] := hcp.1
-    have h2 : xs[t] ≤ R.xHi := hcp.2.1
-    rcases eq_or_lt_of_le h1 with hlo_eq | hlo_lt
-    · have : xs[t] = e₁.1 ∨ xs[t] = e₂.1 := by
-        simp only [R, Rect.xLo, min_def] at hlo_eq
-        split_ifs at hlo_eq <;> [exact .inr hlo_eq.symm; exact .inl hlo_eq.symm]
-      rcases this with h_e1 | h_e2
-      · exact (hv_min t.val htu htv h_e1).elim
-      · exact (h.hno_y₂ t.val htu ht_j h_e2).elim
-    rcases eq_or_lt_of_le h2 with hhi_eq | hhi_lt
-    · have : xs[t] = e₁.1 ∨ xs[t] = e₂.1 := by
-        simp only [R, Rect.xHi, max_def] at hhi_eq
-        split_ifs at hhi_eq <;> [exact .inl hhi_eq; exact .inr hhi_eq]
-      rcases this with h_e1 | h_e2
-      · exact (hv_min t.val htu htv h_e1).elim
-      · exact (h.hno_y₂ t.val htu ht_j h_e2).elim
+    have hnot_end : xs[t] ≠ e₁.1 ∧ xs[t] ≠ e₂.1 :=
+      ⟨hv_min t.val htu htv, h.hno_y₂ t.val htu ht_j⟩
+    have hlo_lt : R.xLo < xs[t] := hcp.1.lt_of_ne fun he => by
+      rcases min_choice e₂.1 e₁.1 with hm | hm <;> rw [Rect.xLo, hm] at he
+      exacts [hnot_end.2 he.symm, hnot_end.1 he.symm]
+    have hhi_lt : xs[t] < R.xHi := hcp.2.1.lt_of_ne fun he => by
+      rcases max_choice e₂.1 e₁.1 with hm | hm <;> rw [Rect.xHi, hm] at he
+      exacts [hnot_end.2 he, hnot_end.1 he]
     exact (h.hno_mid t.val htu ht_j
       ⟨by rw [min_comm]; exact hlo_lt, by rw [max_comm]; exact hhi_lt⟩).elim
   refine ⟨R, ⟨lt_of_le_of_lt hv_le h.hs₁_lt_j, ⟨hx_ne, Fin.lt_def.mpr hv_gt⟩, h.hy₂, hv_eq,
@@ -1941,126 +1501,120 @@ private theorem exists_funnelRectWitness {xs : List α} {j : Fin xs.length}
     h.hno_y₂, fun t ht1 ht2 htx => h.hskip_left t ht1 (lt_of_lt_of_le ht2 hv_le) htx,
     fun t ht1 ht2 hxt => h.hskip_right t ht1 (lt_of_lt_of_le ht2 hv_le) hxt⟩, rfl⟩
 
+/-- If an access point `p` has `B.xLo < p.1 < B.xHi` for a `FunnelRectWitness` `B`, its time
+coordinate cannot lie in `[B.bot.2, B.top.2]`. -/
+private theorem funnelRectWitness_openX_not_t {xs : List α} {jB : Fin xs.length}
+    {B : Rect α (Fin xs.length)} (wB : FunnelRectWitness xs jB B)
+    {p : α × Fin xs.length} (hpmem : p ∈ accessPoints xs) (hpeq : xs[p.2] = p.1)
+    (hx1 : B.xLo < p.1) (hx2 : p.1 < B.xHi) :
+    (p.2.val < B.top.2.val → p.2.val < B.bot.2.val) ∧
+      (B.bot.2.val < p.2.val → B.top.2.val < p.2.val) := by
+  have hnot_mid : ∀ x : α, x = B.xLo ∨ x = B.xHi → ¬ (B.xLo < x ∧ x < B.xHi) := by
+    rintro x (rfl | rfl) ⟨h1, h2⟩
+    · exact lt_irrefl _ h1
+    · exact lt_irrefl _ h2
+  have hbot_or : B.bot.1 = B.xLo ∨ B.bot.1 = B.xHi := by
+    rcases le_total B.bot.1 B.top.1 with hB | hB
+    · exact .inl (min_eq_left hB).symm
+    · exact .inr (max_eq_left hB).symm
+  have htop_or : B.top.1 = B.xLo ∨ B.top.1 = B.xHi := by
+    rcases le_total B.bot.1 B.top.1 with hB | hB
+    · exact .inr (max_eq_right hB).symm
+    · exact .inl (min_eq_right hB).symm
+  have hpt_not : ¬ B.InInterior p := Rect.not_inInterior_of_unsat wB.hunsat hpmem
+  refine ⟨fun hlt_top => by_contra fun hle => ?_, fun hgt_bot => by_contra fun hle => ?_⟩
+  · push Not at hle
+    rcases eq_or_lt_of_le hle with heq | hlt
+    · have hp_bot : p.1 = B.bot.1 := hpeq.symm.trans
+        ((congrArg (fun k : Fin xs.length => xs[k]) (Fin.ext heq.symm)).trans wB.hbot_eq)
+      exact hnot_mid B.bot.1 hbot_or ⟨hp_bot ▸ hx1, hp_bot ▸ hx2⟩
+    · exact hpt_not ⟨hx1, hx2, hlt, hlt_top⟩
+  · push Not at hle
+    rcases eq_or_lt_of_le hle with heq | hlt
+    · have hp_top : p.1 = B.top.1 := hpeq.symm.trans
+        ((congrArg (fun k : Fin xs.length => xs[k]) (Fin.ext heq)).trans wB.htop_eq)
+      exact hnot_mid B.top.1 htop_or ⟨hp_top ▸ hx1, hp_top ▸ hx2⟩
+    · exact hpt_not ⟨hx1, hx2, hgt_bot, hlt⟩
+
+/-- If an access point `q` lies strictly between `B.tLo` and `B.tHi` with `q.1 < B.xHi`, then
+`q.1 < B.xLo` by the chimney and unsatisfiability invariants of `FunnelRectWitness`. -/
+private theorem funnelRectWitness_xLo_lt {xs : List α} {jB : Fin xs.length}
+    {B : Rect α (Fin xs.length)} (wB : FunnelRectWitness xs jB B)
+    {q : α × Fin xs.length} (hqmem : q ∈ accessPoints xs) (hqeq : xs[q.2] = q.1)
+    (hqhi : q.1 < B.xHi) (hqt1 : B.tLo < q.2) (hqt2 : q.2 < B.tHi) :
+    q.1 < B.xLo := by
+  have hle : q.1 ≤ B.xLo := by
+    by_contra hgt; push Not at hgt
+    exact wB.hchimney q.2.val hqt1 (lt_trans hqt2 wB.hv_lt_j) ⟨hqeq.symm ▸ hgt, hqeq.symm ▸ hqhi⟩
+  refine lt_of_le_of_ne hle fun heq => ?_
+  have hcont : B.Contains q := ⟨heq.symm ▸ le_rfl, hqhi.le, hqt1.le, hqt2.le⟩
+  rcases wB.hunsat.2.2.2 q hqmem hcont with h | h
+  · exact hqt1.ne' (congrArg Prod.snd h)
+  · exact hqt2.ne (congrArg Prod.snd h)
+
 /-- Right-corner independence for `FunnelRectWitness`: neither `(A.xHi, A.tHi)` nor
 `(A.xHi, A.tLo)` lies in `B.InInterior`. -/
 private theorem funnelRectWitness_not_rightCorner_inInterior {xs : List α}
     {jA jB : Fin xs.length} {A B : Rect α (Fin xs.length)}
     (wA : FunnelRectWitness xs jA A) (wB : FunnelRectWitness xs jB B) :
     ¬ B.InInterior (A.xHi, A.tHi) ∧ ¬ B.InInterior (A.xHi, A.tLo) := by
-  have hpt_not : ∀ p ∈ accessPoints xs, ¬ B.InInterior p := fun p hp hint => by
-    have hc : B.Contains p := ⟨hint.1.le, hint.2.1.le, hint.2.2.1.le, hint.2.2.2.le⟩
-    rcases wB.hunsat.2.2.2 p hp hc with rfl | rfl
-    · exact hint.2.2.1.ne rfl
-    · exact hint.2.2.2.ne rfl
+  have hpt_not : ∀ p ∈ accessPoints xs, ¬ B.InInterior p :=
+    fun _ hp => Rect.not_inInterior_of_unsat wB.hunsat hp
   constructor
   · -- Case A: `(A.xHi, A.tHi) ∈ B.InInterior`.
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    dsimp only at hx1 hx2 ht1 ht2
+    rintro ⟨hx1, hx2, ht1, ht2⟩
     rcases lt_or_gt_of_ne wA.hvalid.1 with hltA | hgtA
-    · have heq : (A.xHi, A.tHi) = A.top := Prod.ext (max_eq_right hltA.le) rfl
-      exact hpt_not A.top wA.hunsat.2.2.1 (heq ▸ ⟨hx1, hx2, ht1, ht2⟩)
+    · exact hpt_not A.top wA.hunsat.2.2.1
+        ((show (A.xHi, A.tHi) = A.top from Prod.ext (max_eq_right hltA.le) rfl) ▸
+          ⟨hx1, hx2, ht1, ht2⟩)
     · have hAbot : A.bot.1 = A.xHi := (max_eq_left hgtA.le).symm
       have hAtop : A.top.1 = A.xLo := (min_eq_right hgtA.le).symm
-      have hu1_lt_u2 : A.bot.2.val < B.bot.2.val := by
-        by_contra hle; push Not at hle
-        rcases eq_or_lt_of_le hle with heq | hlt
-        · have hbu : A.bot.2 = B.bot.2 := Fin.ext heq.symm
-          have hxeq : A.bot.1 = B.bot.1 :=
-            wA.hbot_eq.symm.trans ((congrArg (fun k : Fin xs.length => xs[k]) hbu).trans wB.hbot_eq)
-          rcases le_total B.bot.1 B.top.1 with hB | hB
-          · exact not_lt_of_ge (by rw [← hAbot, hxeq]; exact (min_eq_left hB).ge) hx1
-          · exact not_lt_of_ge (by rw [← hAbot, hxeq]; exact (max_eq_left hB).le) hx2
-        · have : B.InInterior A.bot := ⟨hAbot ▸ hx1, hAbot ▸ hx2, hlt, lt_trans wA.hvalid.2 ht2⟩
-          exact hpt_not A.bot wA.hunsat.2.1 this
-      have hAlo_le : A.xLo ≤ B.xLo := by
-        by_contra hgt; push Not at hgt
-        have hv1_j2 : A.top.2.val < jB.val := lt_trans ht2 wB.hv_lt_j
-        exact wB.hchimney A.top.2.val ht1 hv1_j2
-          ⟨wA.htop_eq.symm ▸ hAtop.symm ▸ hgt,
-           wA.htop_eq.symm ▸ hAtop.symm ▸ lt_trans (hAtop ▸ hAbot ▸ hgtA) hx2⟩
-      have hAlo_lt : A.xLo < B.xLo := by
-        refine lt_of_le_of_ne hAlo_le fun heq => ?_
-        have htop_B' : B.Contains A.top :=
-          ⟨hAtop ▸ heq.symm ▸ le_rfl, hAtop ▸ heq.symm ▸ (lt_trans hx1 hx2).le, ht1.le, ht2.le⟩
-        rcases wB.hunsat.2.2.2 A.top wA.hunsat.2.2.1 htop_B' with h | h
-        · exact ht1.ne' (congrArg Prod.snd h)
-        · exact ht2.ne (congrArg Prod.snd h)
-      by_cases hj12 : jA.val < jB.val
-      · rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
-        · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
-          exact wA.hchimney B.bot.2.val hu1_lt_u2 (lt_trans ht1 wA.hv_lt_j)
-            ⟨wB.hbot_eq.symm ▸ hBbot.symm ▸ hAlo_lt, wB.hbot_eq.symm ▸ hBbot.symm ▸ hx1⟩
+      have hu1_lt_u2 : A.bot.2.val < B.bot.2.val :=
+        (funnelRectWitness_openX_not_t wB wA.hunsat.2.1 wA.hbot_eq (hAbot ▸ hx1) (hAbot ▸ hx2)).1
+          (lt_trans wA.hvalid.2 ht2)
+      have hAlo_lt : A.xLo < B.xLo := hAtop ▸ funnelRectWitness_xLo_lt wB wA.hunsat.2.2.1
+        wA.htop_eq (lt_trans (hAbot ▸ hgtA) hx2) ht1 ht2
+      rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
+      · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
+        exact wA.hchimney B.bot.2.val hu1_lt_u2 (lt_trans ht1 wA.hv_lt_j)
+          ⟨wB.hbot_eq.symm ▸ hBbot.symm ▸ hAlo_lt, wB.hbot_eq.symm ▸ hBbot.symm ▸ hx1⟩
+      · by_cases hj12 : jA.val < jB.val
         · have hBbot : B.bot.1 = B.xHi := (max_eq_left hgtB.le).symm
-          have hgt_j1 : xs[jA] < xs[B.bot.2.val]'(B.bot.2.isLt) := by
-            rw [show xs[B.bot.2.val]'(B.bot.2.isLt) = B.bot.1 from wB.hbot_eq, hBbot]
-            exact lt_trans wA.hxj_mid.2 hx2
-          obtain ⟨t', ht'1, ht'2, hxj_t', ht'_le⟩ :=
-            wA.hskip_right B.bot.2.val hu1_lt_u2 ht1 hgt_j1
-          have ht'_le_Bhi : xs[t']'(lt_trans ht'2 jA.isLt) ≤ B.xHi := by
-            simpa only [show xs[B.bot.2.val]'(B.bot.2.isLt) = B.bot.1 from wB.hbot_eq,
-              hBbot] using ht'_le
-          have ht'_gt_Ahi : A.xHi < xs[t']'(lt_trans ht'2 jA.isLt) := by
-            by_contra hle; push Not at hle
-            rcases eq_or_lt_of_le hle with heq | hlt
-            · exact wA.hno_bot_later t' (lt_trans hu1_lt_u2 ht'1) ht'2 (heq.trans hAbot.symm)
-            · exact wA.hchimney t' (lt_trans hu1_lt_u2 ht'1) ht'2
+          obtain ⟨t', ht'1, ht'2, hxj_t', ht'_le⟩ := wA.hskip_right B.bot.2.val hu1_lt_u2 ht1
+            (wB.hbot_eq.symm ▸ hBbot.symm ▸ lt_trans wA.hxj_mid.2 hx2)
+          have ht'_le_Bhi : xs[t']'(lt_trans ht'2 jA.isLt) ≤ B.xHi := hBbot ▸ wB.hbot_eq ▸ ht'_le
+          have ht'_gt_Ahi : A.xHi < xs[t']'(lt_trans ht'2 jA.isLt) := lt_of_not_ge fun hle =>
+            (eq_or_lt_of_le hle).elim
+              (fun heq => wA.hno_bot_later t' (lt_trans hu1_lt_u2 ht'1) ht'2 (heq.trans hAbot.symm))
+              fun hlt => wA.hchimney t' (lt_trans hu1_lt_u2 ht'1) ht'2
                 ⟨lt_trans wA.hxj_mid.1 hxj_t', hlt⟩
           rcases eq_or_lt_of_le ht'_le_Bhi with heq | hlt
           · exact wB.hno_bot_later t' ht'1 (lt_trans ht'2 hj12) (heq.trans hBbot.symm)
           · exact wB.hchimney t' ht'1 (lt_trans ht'2 hj12) ⟨lt_trans hx1 ht'_gt_Ahi, hlt⟩
-      · push Not at hj12
-        rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
-        · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
-          exact wA.hchimney B.bot.2.val hu1_lt_u2 (lt_trans ht1 wA.hv_lt_j)
-            ⟨wB.hbot_eq.symm ▸ hBbot.symm ▸ hAlo_lt, wB.hbot_eq.symm ▸ hBbot.symm ▸ hx1⟩
         · have hBtop : B.top.1 = B.xLo := (min_eq_right hgtB.le).symm
           exact wA.hchimney B.top.2.val (lt_trans hu1_lt_u2 wB.hvalid.2)
-            (lt_of_lt_of_le wB.hv_lt_j hj12)
+            (lt_of_lt_of_le wB.hv_lt_j (not_lt.mp hj12))
             ⟨wB.htop_eq.symm ▸ hBtop.symm ▸ hAlo_lt, wB.htop_eq.symm ▸ hBtop.symm ▸ hx1⟩
   · -- Case B: `(A.xHi, A.tLo) ∈ B.InInterior`.
-    intro ⟨hx1, hx2, ht1, ht2⟩
-    dsimp only at hx1 hx2 ht1 ht2
+    rintro ⟨hx1, hx2, ht1, ht2⟩
     rcases lt_or_gt_of_ne wA.hvalid.1 with hltA | hgtA
     · have hAbot : A.bot.1 = A.xLo := (min_eq_left hltA.le).symm
       have hAtop : A.top.1 = A.xHi := (max_eq_right hltA.le).symm
-      have hv2_lt_v1 : B.top.2.val < A.top.2.val := by
-        by_contra hle; push Not at hle
-        rcases eq_or_lt_of_le hle with heq | hlt
-        · have htv : A.top.2 = B.top.2 := Fin.ext heq
-          have hxeq : A.top.1 = B.top.1 :=
-            wA.htop_eq.symm.trans ((congrArg (fun k : Fin xs.length => xs[k]) htv).trans wB.htop_eq)
-          rcases le_total B.bot.1 B.top.1 with hB | hB
-          · exact not_lt_of_ge (by rw [← hAtop, hxeq]; exact (max_eq_right hB).le) hx2
-          · exact not_lt_of_ge (by rw [← hAtop, hxeq]; exact (min_eq_right hB).ge) hx1
-        · have : B.InInterior A.top := ⟨hAtop ▸ hx1, hAtop ▸ hx2, lt_trans ht1 wA.hvalid.2, hlt⟩
-          exact hpt_not A.top wA.hunsat.2.2.1 this
-      have hAlo_le : A.xLo ≤ B.xLo := by
-        by_contra hgt; push Not at hgt
-        exact wB.hchimney A.bot.2.val ht1 (lt_trans ht2 wB.hv_lt_j)
-          ⟨wA.hbot_eq.symm ▸ hAbot.symm ▸ hgt,
-           wA.hbot_eq.symm ▸ hAbot.symm ▸ lt_trans (hAbot ▸ hAtop ▸ hltA) hx2⟩
-      have hAlo_lt : A.xLo < B.xLo := by
-        refine lt_of_le_of_ne hAlo_le fun heq => ?_
-        have hbot_B : B.Contains A.bot :=
-          ⟨hAbot ▸ heq.symm ▸ le_rfl, hAbot ▸ heq.symm ▸ (lt_trans hx1 hx2).le, ht1.le, ht2.le⟩
-        rcases wB.hunsat.2.2.2 A.bot wA.hunsat.2.1 hbot_B with h | h
-        · exact ht1.ne' (congrArg Prod.snd h)
-        · exact ht2.ne (congrArg Prod.snd h)
+      have hv2_lt_v1 : B.top.2.val < A.top.2.val :=
+        (funnelRectWitness_openX_not_t wB wA.hunsat.2.2.1 wA.htop_eq (hAtop ▸ hx1) (hAtop ▸ hx2)).2
+          (lt_trans ht1 wA.hvalid.2)
+      have hAlo_lt : A.xLo < B.xLo := hAbot ▸ funnelRectWitness_xLo_lt wB wA.hunsat.2.1
+        wA.hbot_eq (lt_trans (hAtop ▸ hltA) hx2) ht1 ht2
       rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
       · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
-        have hlt_j2 : xs[A.bot.2.val]'(A.bot.2.isLt) < xs[jB] := by
-          rw [show xs[A.bot.2.val]'(A.bot.2.isLt) = A.bot.1 from wA.hbot_eq, hAbot]
-          exact lt_trans hAlo_lt wB.hxj_mid.1
-        obtain ⟨t', ht'1, ht'2, hAlo_le_t', ht'_lt_j2⟩ :=
-          wB.hskip_left A.bot.2.val ht1 ht2 hlt_j2
-        have hAlo_le_t'' : A.xLo ≤ xs[t']'(lt_trans ht'2 jB.isLt) := by
-          simpa only [show xs[A.bot.2.val]'(A.bot.2.isLt) = A.bot.1 from wA.hbot_eq,
-            hAbot] using hAlo_le_t'
-        have ht'_lt_Blo : xs[t']'(lt_trans ht'2 jB.isLt) < B.xLo := by
-          by_contra hge; push Not at hge
-          rcases eq_or_lt_of_le hge with heq | hgt
-          · exact wB.hno_bot_later t' (lt_trans ht1 ht'1) ht'2 (heq.symm.trans hBbot.symm)
-          · exact wB.hchimney t' (lt_trans ht1 ht'1) ht'2 ⟨hgt, lt_trans ht'_lt_j2 wB.hxj_mid.2⟩
+        obtain ⟨t', ht'1, ht'2, hAlo_le_t', ht'_lt_j2⟩ := wB.hskip_left A.bot.2.val ht1 ht2
+          (wA.hbot_eq.symm ▸ hAbot.symm ▸ lt_trans hAlo_lt wB.hxj_mid.1)
+        have hAlo_le_t'' : A.xLo ≤ xs[t']'(lt_trans ht'2 jB.isLt) := hAbot ▸ wA.hbot_eq ▸ hAlo_le_t'
+        have ht'_lt_Blo : xs[t']'(lt_trans ht'2 jB.isLt) < B.xLo := lt_of_not_ge fun hge =>
+          (eq_or_lt_of_le hge).elim
+            (fun heq => wB.hno_bot_later t' (lt_trans ht1 ht'1) ht'2 (heq.symm.trans hBbot.symm))
+            fun hgt => wB.hchimney t' (lt_trans ht1 ht'1) ht'2
+              ⟨hgt, lt_trans ht'_lt_j2 wB.hxj_mid.2⟩
         by_cases hj2_lt : jB.val ≤ A.top.2.val
         · rcases eq_or_lt_of_le hAlo_le_t'' with heq | hlt
           · exact wA.hno_bot_later t' ht'1
@@ -2069,14 +1623,14 @@ private theorem funnelRectWitness_not_rightCorner_inInterior {xs : List α}
           · exact wA.hchimney t' ht'1
               (lt_of_lt_of_le (lt_of_lt_of_le ht'2 hj2_lt) wA.hv_lt_j.le)
               ⟨hlt, lt_trans ht'_lt_Blo hx1⟩
-        · push Not at hj2_lt
-          exact wB.hchimney A.top.2.val (lt_trans ht1 wA.hvalid.2) hj2_lt
+        · exact wB.hchimney A.top.2.val (lt_trans ht1 wA.hvalid.2) (lt_of_not_ge hj2_lt)
             ⟨wA.htop_eq.symm ▸ hAtop.symm ▸ hx1, wA.htop_eq.symm ▸ hAtop.symm ▸ hx2⟩
       · have hBtop : B.top.1 = B.xLo := (min_eq_right hgtB.le).symm
         exact wA.hchimney B.top.2.val ht2 (lt_trans hv2_lt_v1 wA.hv_lt_j)
           ⟨wB.htop_eq.symm ▸ hBtop.symm ▸ hAlo_lt, wB.htop_eq.symm ▸ hBtop.symm ▸ hx1⟩
-    · have heq : (A.xHi, A.tLo) = A.bot := Prod.ext (max_eq_left hgtA.le) rfl
-      exact hpt_not A.bot wA.hunsat.2.1 (heq ▸ ⟨hx1, hx2, ht1, ht2⟩)
+    · exact hpt_not A.bot wA.hunsat.2.1
+        ((show (A.xHi, A.tLo) = A.bot from Prod.ext (max_eq_left hgtA.le) rfl) ▸
+          ⟨hx1, hx2, ht1, ht2⟩)
 
 /-- Any two `FunnelRectWitness` rectangles are independent: no corner of `R₁` lies in the strict
 open interior of `R₂`. -/
@@ -2084,88 +1638,19 @@ private theorem funnelRectWitness_not_corner_inInterior {xs : List α}
     {j₁ j₂ : Fin xs.length} {R₁ R₂ : Rect α (Fin xs.length)}
     (w₁ : FunnelRectWitness xs j₁ R₁) (w₂ : FunnelRectWitness xs j₂ R₂) :
     ¬ R₁.HasCornerInInterior R₂ := by
-  have hdual_witness : ∀ {j : Fin xs.length} {R : Rect α (Fin xs.length)},
-      FunnelRectWitness xs j R →
-      FunnelRectWitness (xs.map OrderDual.toDual) (j.cast (List.length_map _).symm)
-        ⟨(OrderDual.toDual R.bot.1, R.bot.2.cast (List.length_map _).symm),
-         (OrderDual.toDual R.top.1, R.top.2.cast (List.length_map _).symm)⟩ := by
-    intro j R w
-    let j' : Fin (xs.map OrderDual.toDual).length := j.cast (List.length_map _).symm
-    let R' : Rect αᵒᵈ (Fin (xs.map OrderDual.toDual).length) :=
-      ⟨(OrderDual.toDual R.bot.1, R.bot.2.cast (List.length_map _).symm),
-       (OrderDual.toDual R.top.1, R.top.2.cast (List.length_map _).symm)⟩
-    have hxLo' : R'.xLo = OrderDual.toDual R.xHi := rfl
-    have hxHi' : R'.xHi = OrderDual.toDual R.xLo := rfl
-    have hunsat' : R'.UnsatisfiedIn (accessPoints (xs.map OrderDual.toDual)) := by
-      refine ⟨⟨fun h => w.hvalid.1 (OrderDual.toDual.injective h), w.hvalid.2⟩,
-        Finset.mem_image.mpr ⟨R.bot.2.cast _, Finset.mem_univ _,
-          Prod.ext (by simpa [R'] using congrArg OrderDual.toDual w.hbot_eq) rfl⟩,
-        Finset.mem_image.mpr ⟨R.top.2.cast _, Finset.mem_univ _,
-          Prod.ext (by simpa [R'] using congrArg OrderDual.toDual w.htop_eq) rfl⟩,
-        fun p hp hcp => ?_⟩
-      obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hp
-      let t₀ : Fin xs.length := t.cast (List.length_map _)
-      have hcp₀ : R.Contains (xs[t₀], t₀) := by
-        have h1 : OrderDual.toDual R.xHi ≤ OrderDual.toDual xs[t₀] := by
-          simpa only [hxLo', R', t₀, Fin.getElem_fin, Fin.val_cast, List.getElem_map] using hcp.1
-        have h2 : OrderDual.toDual xs[t₀] ≤ OrderDual.toDual R.xLo := by
-          simpa only [hxHi', R', t₀, Fin.getElem_fin, Fin.val_cast, List.getElem_map] using hcp.2.1
-        exact ⟨OrderDual.toDual_le_toDual.mp h2, OrderDual.toDual_le_toDual.mp h1,
-          hcp.2.2.1, hcp.2.2.2⟩
-      rcases w.hunsat.2.2.2 (xs[t₀], t₀) (Finset.mem_image_of_mem _ (Finset.mem_univ _)) hcp₀ with
-        heq | heq
-      · left
-        refine Prod.ext ?_ (Fin.ext (by simpa [R', t₀] using congrArg Fin.val (Prod.mk.inj heq).2))
-        simpa [R', t₀] using congrArg OrderDual.toDual (Prod.mk.inj heq).1
-      · right
-        refine Prod.ext ?_ (Fin.ext (by simpa [R', t₀] using congrArg Fin.val (Prod.mk.inj heq).2))
-        simpa [R', t₀] using congrArg OrderDual.toDual (Prod.mk.inj heq).1
-    refine ⟨w.hv_lt_j, ⟨fun h => w.hvalid.1 (OrderDual.toDual.injective h), w.hvalid.2⟩,
-      by simpa [R'] using congrArg OrderDual.toDual w.hbot_eq,
-      by simpa [R'] using congrArg OrderDual.toDual w.htop_eq,
-      ⟨?_, ?_⟩, hunsat', fun t ht1 ht2 ⟨h1, h2⟩ => ?_, fun t ht1 ht2 heq => ?_,
-      fun t ht1 ht2 htx => ?_, fun t ht1 ht2 hxt => ?_⟩
-    · change R'.xLo < _
-      rw [hxLo']; simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map]
-      exact OrderDual.toDual_lt_toDual.mpr w.hxj_mid.2
-    · change _ < R'.xHi
-      rw [hxHi']; simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map]
-      exact OrderDual.toDual_lt_toDual.mpr w.hxj_mid.1
-    · change R'.xLo < _ at h1; change _ < R'.xHi at h2
-      rw [hxLo'] at h1; rw [hxHi'] at h2; simp only [List.getElem_map] at h1 h2
-      exact w.hchimney t ht1 ht2
-        ⟨OrderDual.toDual_lt_toDual.mp h2, OrderDual.toDual_lt_toDual.mp h1⟩
-    · simp only [List.getElem_map] at heq
-      exact w.hno_bot_later t ht1 ht2 (OrderDual.toDual.injective heq)
-    · simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map] at htx
-      obtain ⟨t', ht'1, ht'2, h1, h2⟩ := w.hskip_right t ht1 ht2 (OrderDual.toDual_lt_toDual.mp htx)
-      refine ⟨t', ht'1, ht'2, ?_, ?_⟩
-      · simp only [List.getElem_map]; exact OrderDual.toDual_le_toDual.mpr h2
-      · simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map]
-        exact OrderDual.toDual_lt_toDual.mpr h1
-    · simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map] at hxt
-      obtain ⟨t', ht'1, ht'2, h1, h2⟩ := w.hskip_left t ht1 ht2 (OrderDual.toDual_lt_toDual.mp hxt)
-      refine ⟨t', ht'1, ht'2, ?_, ?_⟩
-      · simp only [Fin.getElem_fin, Fin.val_cast, List.getElem_map]
-        exact OrderDual.toDual_lt_toDual.mpr h2
-      · simp only [List.getElem_map]; exact OrderDual.toDual_le_toDual.mpr h1
+  have hdual : ∀ {j : Fin xs.length} {R : Rect α (Fin xs.length)},
+      FunnelRectWitness xs j R → FunnelRectWitness (α := αᵒᵈ) xs j R := fun {j R} w =>
+    ⟨w.hv_lt_j, w.hvalid, w.hbot_eq, w.htop_eq, ⟨w.hxj_mid.2, w.hxj_mid.1⟩,
+      ⟨w.hunsat.1, w.hunsat.2.1, w.hunsat.2.2.1,
+        fun u hu hc => w.hunsat.2.2.2 u hu ((R.contains_dualX u).mp hc)⟩,
+      fun t ht1 ht2 h => w.hchimney t ht1 ht2 ⟨h.2, h.1⟩, w.hno_bot_later,
+      fun t ht1 ht2 h => let ⟨t', h1, h2, a, b⟩ := w.hskip_right t ht1 ht2 h; ⟨t', h1, h2, b, a⟩,
+      fun t ht1 ht2 h => let ⟨t', h1, h2, a, b⟩ := w.hskip_left t ht1 ht2 h; ⟨t', h1, h2, b, a⟩⟩
   obtain ⟨hR_hi, hR_lo⟩ := funnelRectWitness_not_rightCorner_inInterior w₁ w₂
-  obtain ⟨hL_hi, hL_lo⟩ :=
-    funnelRectWitness_not_rightCorner_inInterior (hdual_witness w₁) (hdual_witness w₂)
-  intro hcor
-  rcases hcor with h | h | h | h
-  · exact hL_lo (by
-      change OrderDual.toDual R₂.xHi < OrderDual.toDual R₁.xLo ∧
-        OrderDual.toDual R₁.xLo < OrderDual.toDual R₂.xLo ∧ _
-      exact ⟨OrderDual.toDual_lt_toDual.mpr h.2.1, OrderDual.toDual_lt_toDual.mpr h.1,
-        h.2.2.1, h.2.2.2⟩)
-  · exact hL_hi (by
-      change OrderDual.toDual R₂.xHi < OrderDual.toDual R₁.xLo ∧
-        OrderDual.toDual R₁.xLo < OrderDual.toDual R₂.xLo ∧ _
-      exact ⟨OrderDual.toDual_lt_toDual.mpr h.2.1, OrderDual.toDual_lt_toDual.mpr h.1,
-        h.2.2.1, h.2.2.2⟩)
-  · exact hR_lo h
-  · exact hR_hi h
+  obtain ⟨hL_hi, hL_lo⟩ := funnelRectWitness_not_rightCorner_inInterior (hdual w₁) (hdual w₂)
+  rintro (h | h | h | h)
+  exacts [hL_lo ((R₂.inInterior_dualX _).mpr h), hL_hi ((R₂.inInterior_dualX _).mpr h),
+    hR_lo h, hR_hi h]
 
 /-- Count of adjacent flips in `bs` equals the cardinality of the `Fin`-filtered index set. -/
 private theorem alternations_eq_card_filter (bs : List Bool) :
@@ -2266,37 +1751,32 @@ theorem wilberSecond_le_twelve_mul_cost_sub {T₀ : BinaryTree α} (hT₀ : Orde
     Finset.univ.filter fun i =>
       ∃ h : i.val + 1 < (funnelOf xs j).length,
         ((funnelOf xs j)[i]).2.2 ≠ ((funnelOf xs j)[i.val + 1]).2.2
-  have hcard_alt : ∀ j : Fin xs.length, (altIdx j).card = funnelAlter xs j := by
-    intro j
-    rw [funnelAlter, alternations_eq_card_filter]
-    refine Finset.card_bij (fun i _ => ⟨i.val, by simp [i.isLt]⟩) ?_ ?_ ?_
-    · intro i hi
-      obtain ⟨_, h, hne⟩ := Finset.mem_filter.mp hi
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [h], by simpa using hne⟩
-    · intro i₁ _ i₂ _ heq
-      have hval := congrArg Fin.val heq
-      exact Fin.ext hval
-    · intro k hk
-      obtain ⟨_, h, hne⟩ := Finset.mem_filter.mp hk
-      simp only [List.length_map] at h
-      refine ⟨⟨k.val, by simpa using k.isLt⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, h, by simpa using hne⟩, Fin.ext rfl⟩
   let pairs : Finset (Σ j : Fin xs.length, Fin (funnelOf xs j).length) :=
     Finset.univ.sigma altIdx
   have hcard_pairs : pairs.card = wilberSecond xs := by
     rw [Finset.card_sigma, wilberSecond]
-    exact Finset.sum_congr rfl fun j _ => hcard_alt j
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [funnelAlter, alternations_eq_card_filter]
+    exact Finset.card_nbij' (fun i => i.cast (List.length_map _).symm)
+      (fun k => k.cast (List.length_map _))
+      (fun i hi => let ⟨_, h, hne⟩ := Finset.mem_filter.mp hi
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          by simpa only [Fin.val_cast, List.length_map] using h,
+          by simpa only [Fin.getElem_fin, Fin.val_cast, List.getElem_map] using hne⟩)
+      (fun k hk => let ⟨_, h, hne⟩ := Finset.mem_filter.mp hk
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          by simpa only [Fin.val_cast, List.length_map] using h,
+          by simpa only [Fin.getElem_fin, Fin.val_cast, List.getElem_map] using hne⟩)
+      (fun _ _ => rfl) (fun _ _ => rfl)
   have hex_rect : ∀ (p : Σ j : Fin xs.length, Fin (funnelOf xs j).length) (hp : p ∈ pairs),
       ∃ R : Rect α (Fin xs.length), FunnelRectWitness xs p.1 R ∧
       R.bot.2.val = ((funnelOf xs p.1)[p.2.val + 1]'(
-        (Finset.mem_filter.mp (Finset.mem_sigma.mp hp).2).2.1)).2.1 := by
-    intro p hp
-    obtain ⟨_, hi⟩ := Finset.mem_sigma.mp hp
-    obtain ⟨_, hlt, hne⟩ := Finset.mem_filter.mp hi
-    have hspec := funnelScan_adj_altPairSpec xs p.1 p.1.val none none (funnelWindow_init xs p.1)
-      p.2.val hlt hne
-    obtain ⟨R, hwR, hbot⟩ := exists_funnelRectWitness hspec
-    exact ⟨R, hwR, by rw [hbot]; rfl⟩
+        (Finset.mem_filter.mp (Finset.mem_sigma.mp hp).2).2.1)).2.1 := fun p hp =>
+    let ⟨_, hlt, hne⟩ := Finset.mem_filter.mp (Finset.mem_sigma.mp hp).2
+    let ⟨R, hwR, hbot⟩ := exists_funnelRectWitness
+      (funnelScan_adj_altPairSpec xs p.1 p.1.val none none (funnelWindow_init xs p.1)
+        p.2.val hlt hne)
+    ⟨R, hwR, by rw [hbot]; rfl⟩
   choose rectF hwF hbotF using hex_rect
   let I : Finset (Rect α (Fin xs.length)) := pairs.attach.image fun p => rectF p.val p.property
   have hinj : Function.Injective (fun p : { p // p ∈ pairs } => rectF p.val p.property) := by
@@ -2306,46 +1786,35 @@ theorem wilberSecond_le_twelve_mul_cost_sub {T₀ : BinaryTree α} (hT₀ : Orde
     have hw₂ : FunnelRectWitness xs j₂ (rectF ⟨j₁, i₁⟩ hp₁) := heq ▸ hwF ⟨j₂, i₂⟩ hp₂
     have hj_eq : j₁ = j₂ := by
       rcases lt_trichotomy j₁.val j₂.val with hlt | heqj | hgt
-      · exact (hw₂.hchimney j₁.val (lt_trans hw₁.hvalid.2 hw₁.hv_lt_j) hlt hw₁.hxj_mid).elim
-      · exact Fin.ext heqj
-      · exact (hw₁.hchimney j₂.val (lt_trans hw₂.hvalid.2 hw₂.hv_lt_j) hgt hw₂.hxj_mid).elim
+      exacts [(hw₂.hchimney j₁.val (lt_trans hw₁.hvalid.2 hw₁.hv_lt_j) hlt hw₁.hxj_mid).elim,
+        Fin.ext heqj,
+        (hw₁.hchimney j₂.val (lt_trans hw₂.hvalid.2 hw₂.hv_lt_j) hgt hw₂.hxj_mid).elim]
     subst hj_eq
     have hpw : (funnelOf xs j₁).Pairwise fun a b => b.2.1 < a.2.1 :=
       pairwise_funnelScan xs[j₁] none none _
         (pairwise_take_zipIdx_reverse xs j₁.val (Nat.le_of_lt j₁.isLt))
-    have hbot1 := hbotF ⟨j₁, i₁⟩ hp₁
-    have hbot2 := hbotF ⟨j₁, i₂⟩ hp₂
-    have heq_idx :
-        ((funnelOf xs j₁)[i₁.val + 1]'(
-          Finset.mem_filter.mp (Finset.mem_sigma.mp hp₁).2).2.1).2.1 =
-        ((funnelOf xs j₁)[i₂.val + 1]'(
-          Finset.mem_filter.mp (Finset.mem_sigma.mp hp₂).2).2.1).2.1 := by
-      rw [← hbot1, ← hbot2, heq]
-    have hi_eq : i₁ = i₂ := by
-      rcases lt_trichotomy i₁.val i₂.val with hlt | heqi | hgt
-      · have hlt' := (List.pairwise_iff_getElem.mp hpw) (i₁.val + 1) (i₂.val + 1)
-          (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₁).2).2.1
-          (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₂).2).2.1 (by omega)
-        exact (hlt'.ne heq_idx.symm).elim
-      · exact Fin.ext heqi
-      · have hlt' := (List.pairwise_iff_getElem.mp hpw) (i₂.val + 1) (i₁.val + 1)
-          (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₂).2).2.1
-          (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₁).2).2.1 (by omega)
-        exact (hlt'.ne heq_idx).elim
-    subst hi_eq
-    rfl
-  have hI_card : I.card = wilberSecond xs := by
-    rw [Finset.card_image_of_injective _ hinj, Finset.card_attach, hcard_pairs]
-  have hI_indep : IndependentRects (accessPoints xs) I := by
-    refine ⟨fun R hR => ?_, fun R₁ hR₁ R₂ hR₂ _ => ?_⟩
-    · obtain ⟨⟨p, hp⟩, _, rfl⟩ := Finset.mem_image.mp hR
-      exact (hwF p hp).hunsat
-    · obtain ⟨⟨p₁, hp₁⟩, _, rfl⟩ := Finset.mem_image.mp hR₁
-      obtain ⟨⟨p₂, hp₂⟩, _, rfl⟩ := Finset.mem_image.mp hR₂
-      exact funnelRectWitness_not_corner_inInterior (hwF p₁ hp₁) (hwF p₂ hp₂)
+    have hlt₁ := (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₁).2).2.1
+    have hlt₂ := (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₂).2).2.1
+    have heq_idx : ((funnelOf xs j₁)[i₁.val + 1]'hlt₁).2.1 =
+        ((funnelOf xs j₁)[i₂.val + 1]'hlt₂).2.1 := by
+      rw [← hbotF ⟨j₁, i₁⟩ hp₁, ← hbotF ⟨j₁, i₂⟩ hp₂, heq]
+    have hi_eq : i₁ = i₂ := Fin.ext (by_contra fun hne =>
+      (Nat.lt_or_gt_of_ne hne).elim
+        (fun h => ((List.pairwise_iff_getElem.mp hpw) (i₁.val + 1) (i₂.val + 1) hlt₁ hlt₂
+          (by omega)).ne heq_idx.symm)
+        fun h => ((List.pairwise_iff_getElem.mp hpw) (i₂.val + 1) (i₁.val + 1) hlt₂ hlt₁
+          (by omega)).ne heq_idx)
+    subst hi_eq; rfl
+  have hI_indep : IndependentRects (accessPoints xs) I :=
+    ⟨fun R hR => let ⟨⟨p, hp⟩, _, h⟩ := Finset.mem_image.mp hR; h ▸ (hwF p hp).hunsat,
+     fun R₁ hR₁ R₂ hR₂ _ =>
+       let ⟨⟨p₁, hp₁⟩, _, h1⟩ := Finset.mem_image.mp hR₁
+       let ⟨⟨p₂, hp₂⟩, _, h2⟩ := Finset.mem_image.mp hR₂
+       h1 ▸ h2 ▸ funnelRectWitness_not_corner_inInterior (hwF p₁ hp₁) (hwF p₂ hp₂)⟩
   have hbound := card_independentRects_le (accessPoints_subset_executionPoints e)
     (arborallySatisfied_executionPoints hT₀ e) hI_indep
-  rw [hI_card, Finset.card_sdiff, Finset.inter_eq_left.mpr (accessPoints_subset_executionPoints e),
+  rw [Finset.card_image_of_injective _ hinj, Finset.card_attach, hcard_pairs, Finset.card_sdiff,
+    Finset.inter_eq_left.mpr (accessPoints_subset_executionPoints e),
     card_executionPoints, card_accessPoints] at hbound
   exact hbound
 

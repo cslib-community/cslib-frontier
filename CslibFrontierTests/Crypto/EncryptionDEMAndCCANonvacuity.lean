@@ -61,10 +61,10 @@ private def wordBitAdversary : WordAdversary where
 private theorem wordBitAdversary_isPPT : wordBitAdversary.IsPPT where
   choose := (ComputableInPolyTime.const (([false], [true]), ([] : List Bool))).isPPTOn
   guess := by
-    change IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+    change IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun p : ℕ × List Bool × List Bool => pure (p.2.2.headD false))
     have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2)
-        (encPair encUnary (encPair encBits encBits)) encBits := by fun_prop
+        (encProd encUnary (encProd encBits encBits)) encBits := by fun_prop
     exact ((ComputableInPolyTime.headD false).comp hct).isPPTOn
 
 /-- Plaintext-leaking DEM: ignores the symmetric key and returns the message verbatim. -/
@@ -228,10 +228,10 @@ private def trivialWordPKEAdversary : WordAdversary where
 
 private theorem trivialWordPKEAdversary_isPPT : trivialWordPKEAdversary.IsPPT where
   choose := by
-    change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBits encBits) encBits)
+    change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBits encBits) encBits)
       (fun p : ℕ × List Bool => pure ((List.replicate p.1 false, List.replicate p.1 true), []))
     have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-        (encPair encUnary encBits) encUnary := by fun_prop
+        (encProd encUnary encBits) encUnary := by fun_prop
     have hf := (ComputableInPolyTime.bitsReplicate false).comp hn
     have ht := (ComputableInPolyTime.bitsReplicate true).comp hn
     exact ((hf.prod ht).prod (ComputableInPolyTime.const [])).isPPTOn

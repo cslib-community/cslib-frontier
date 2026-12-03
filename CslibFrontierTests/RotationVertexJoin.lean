@@ -118,15 +118,52 @@ example :
 example : ∃ (H : Graph) (s : Graph.RotationSystem H) (lift : Graph.Dart H ↪ Graph.Dart G),
     s.NumericalGenusZero ∧ H.edges = [(0, 1), (0, 1), (0, 1), (4, 4)] ∧
       ∃ u, lift u = h ∧ lift u.reverse = h.reverse ∧
-        ((List.range (Function.minimalPeriod s.rotate u)).map
-          (fun i => (lift (s.rotate^[i] u)).index)) = [0, 2, 6] ∧
-        ((List.range (Function.minimalPeriod s.rotate u.reverse)).map
-          (fun i => (lift (s.rotate^[i] u.reverse)).index)) = [1, 7, 3] := by
+        (lift u).index :: ((s.sourceTail u).map lift).map Graph.Dart.index = [0, 2, 6] ∧
+        (lift u.reverse).index :: ((s.sourceTail u.reverse).map lift).map Graph.Dart.index =
+          [1, 7, 3] := by
   obtain ⟨H, s, lift, _, hedges, hz, _, _, _, u, hu, hv, hf, hb⟩ :=
     r.exists_numericalGenusZero_glueMarkerEdges (by decide) genus h k
       (by decide) (by decide) different
   refine ⟨H, s, lift, hz, hedges.trans (by decide +kernel), u, hu, hv, ?_, ?_⟩
-  · exact hf.trans (by rw [encode_r]; decide)
-  · exact hb.trans (by rw [encode_r]; decide)
+  · rw [hu, hf, List.map_append, r.sourceTail_map_index (by decide),
+      r.sourceTail_map_index (by decide), encode_r]
+    decide
+  · rw [hv, hb, List.map_append, r.sourceTail_map_index (by decide),
+      r.sourceTail_map_index (by decide), encode_r]
+    decide
+
+-- Gluing three copies of a dipole keeps the indexed ends in each piece.
+-- At the opposite terminal the three blocks reverse but each block keeps its order.
+example :
+    let index (d : Σ _ : Fin 3, Graph.Dart dipole) := 6 * d.1.val + d.2.index
+    ∃ (K : Graph) (t : Graph.RotationSystem K)
+      (lift : Graph.Dart K ↪ Σ _ : Fin 3, Graph.Dart dipole) (u : Graph.Dart K),
+      t.NumericalGenusZero ∧ ((t.sourceTail u).map lift).map index = [2, 4, 8, 10, 14, 16] ∧
+        ((t.sourceTail u.reverse).map lift).map index = [17, 15, 11, 9, 5, 3] := by
+  intro index
+  have hz : dipoleRotation.NumericalGenusZero :=
+    (Graph.RotationCertificate.verifyEuler_eq_true_iff (by decide :
+      Graph.RotationCertificate.verifyRotation dipole dipoleTable = true)).mp (by decide)
+  obtain ⟨glued⟩ :=
+    exists_numericalGenusZero_glueMarkerList (fun _ : Fin 3 => dipole)
+      (fun _ => dipoleRotation) (fun _ => (0, false)) 0 [1, 2]
+      (fun _ _ => by decide) (fun _ _ => hz) (fun _ _ => by decide) (by decide)
+  have info (tag : Bool) :
+      (dipoleRotation.sourceTail (0, tag)).map Graph.Dart.index =
+        if tag then [5, 3] else [2, 4] := by
+    rw [dipoleRotation.sourceTail_map_index (by decide), dipoleRotation,
+      Graph.RotationCertificate.ofRotation_decode]
+    cases tag <;> decide
+  have block (i : Fin 3) (tag : Bool) :
+      ((dipoleRotation.sourceTail (0, tag)).map (Sigma.mk i)).map index =
+        (if tag then [5, 3] else [2, 4]).map (fun j => 6 * i.val + j) := by
+    rw [← info, List.map_map, List.map_map]; rfl
+  refine ⟨glued.graph, glued.rotation, glued.liftDart, glued.rootDart, glued.genusZero, ?_, ?_⟩
+  · rw [glued.tail_forward]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.map_append, block]; decide
+  · rw [glued.tail_reverse, show ([0, 1, 2] : List (Fin 3)).reverse = [2, 1, 0] by decide]
+    change (([2, 1, 0] : List (Fin 3)).flatMap (fun i =>
+      (dipoleRotation.sourceTail (0, true)).map (Sigma.mk i))).map index = _
+    simp only [List.flatMap_cons, List.flatMap_nil, List.map_append, block]; decide
 
 end CslibFrontierTests.RotationVertexJoin

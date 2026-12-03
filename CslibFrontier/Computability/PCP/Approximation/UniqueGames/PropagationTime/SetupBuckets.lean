@@ -281,7 +281,7 @@ private theorem prepend_adjChain {L : ℕ} {g : Graph (Fin L → Fin L)} {mem : 
 private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (slotReg : Fin 34)
     (x : Data 34) (bs : List (List (Edge (Fin L → Fin L)))) (u j : ℕ)
     (hsr : slotReg = rSrc ∨ slotReg = rDst)
-    (hc : ConstRegs g x) (hinp : InputAt g x.mem)
+    (hC : ConstRegs g x) (hinp : InputAt g x.mem)
     (hslot : x.regs slotReg = u) (hj_reg : x.regs rEdgeIdx = j)
     (hlen : bs.length = slots g) (hu : u < slots g) (hj : j < g.edges.length)
     (hlo : nodeBase g ≤ x.regs rNodeFree) (hhi : x.regs rNodeFree + 2 ≤ visBase g)
@@ -289,10 +289,7 @@ private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (sl
       AdjChain g x.mem (x.regs rNodeFree) (x.mem (headBase g + v)) (bs.getD v []))
     (hzero : ∀ a, visBase g ≤ a → x.mem a = 0) (hw : Fits w (wordBound g)) :
     ∃ y, ExecWithin w (prependToSlot slotReg) x y 7 ∧
-      ConstRegs g y ∧ InputAt g y.mem ∧
-      y.regs rNodeFree = x.regs rNodeFree + 2 ∧
-      y.regs rOuterIdx = x.regs rOuterIdx ∧
-      y.regs rEdgeIdx = j ∧ y.regs rSrc = x.regs rSrc ∧ y.regs rDst = x.regs rDst ∧
+      y.regs rNodeFree = x.regs rNodeFree + 2 ∧ InputAt g y.mem ∧
       (∀ v < slots g,
         AdjChain g y.mem (y.regs rNodeFree) (y.mem (headBase g + v))
           ((bs.set u (g.edges[j] :: bs.getD u [])).getD v [])) ∧
@@ -302,26 +299,15 @@ private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (sl
   have : Fits w (x.regs rNodeFree + 1) := fits_top hw (by wram_omega)
   have : Fits w (x.regs rNodeFree + 2) := fits_top hw (by wram_omega)
   have hnb : headBase g + slots g ≤ x.regs rNodeFree := hlo
-  have hfr_inp : ∀ a < headBase g,
-      Function.update (Function.update (Function.update x.mem (x.regs rNodeFree) j)
-        (x.regs rNodeFree + 1) (x.mem (headBase g + u))) (headBase g + u) (x.regs rNodeFree) a =
-        x.mem a := fun a ha => by
-    simp only [Function.update_apply]
-    split_ifs <;> omega
-  have hfr_zero : ∀ a, visBase g ≤ a →
-      Function.update (Function.update (Function.update x.mem (x.regs rNodeFree) j)
-        (x.regs rNodeFree + 1) (x.mem (headBase g + u))) (headBase g + u) (x.regs rNodeFree) a =
-        0 := fun a ha => by
-    have : headBase g + slots g + 4 * g.edges.length ≤ a := ha
-    simp only [Function.update_apply, hzero a ha]
-    split_ifs <;> omega
+  apply WP.exists_execWithin
   rcases hsr with rfl | rfl <;>
-  · wram_exec [prependToSlot, hc.one, hc.two, hc.headB, hslot, hj_reg]
-    refine ⟨by wram_simp [hc], by wram_simp; exact hinp.frame hfr_inp,
-      by wram_simp, by wram_simp, by wram_simp [hj_reg], by wram_simp, by wram_simp,
-      ?_, ?_⟩
-    · simp only [Data.write_mem, Data.set_mem]; wram_simp; exact hprep
-    · simp only [Data.write_mem, Data.set_mem]; exact hfr_zero
+  · wram_exec [prependToSlot, hC.one, hC.two, hC.headB, hslot, hj_reg]
+    refine ⟨by wram_simp, hinp.frame fun a ha => ?_, by wram_simp; exact hprep, fun a ha => ?_⟩ <;>
+      simp only [Data.write_mem, Data.set_mem, Function.update_apply]
+    · split_ifs <;> omega
+    · have : headBase g + slots g + 4 * g.edges.length ≤ a := ha
+      simp only [hzero a ha]
+      split_ifs <;> omega
 
 /-- Specification for `bucketsLoop`. -/
 theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
@@ -331,6 +317,7 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
     ∃ y, ExecWithin w bucketsLoop x y (g.edges.length * 28 + 2) ∧
       ConstRegs g y ∧ InputAt g y.mem ∧ BucketsAt g y.mem ∧
       ∀ a, visBase g ≤ a → y.mem a = 0 := by
+  have hC := hc
   have hwb := outBaseAddr_lt_wordBound g
   have hewb := edges_lt_wordBound g
   let bsAt (k : ℕ) := buckets (slots g) (g.edges.drop (g.edges.length - k))
@@ -338,97 +325,60 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
     (buckets_spec (slots g) _ fun e he => by
       have hm := List.mem_of_mem_drop he
       exact ⟨src_lt_slots hm, dst_lt_slots hm⟩).1
-  let P (k : ℕ) (y : Data 34) : Prop :=
-    ConstRegs g y ∧ InputAt g y.mem ∧
-    nodeBase g ≤ y.regs rNodeFree ∧ y.regs rNodeFree ≤ nodeBase g + 4 * k ∧
-    (∀ u < slots g,
-      AdjChain g y.mem (y.regs rNodeFree) (y.mem (headBase g + u)) ((bsAt k).getD u [])) ∧
-    ∀ a, visBase g ≤ a → y.mem a = 0
-  have hp0 : P 0 x := by
-    refine ⟨hc, hinp, by omega, by omega, fun u hu => ?_, fun a ha =>
+  apply WP.exists_execWithin
+  -- After `k` iterations the lists hold the last `k` edges, in nodes below `nodeBase g + 4 * k`.
+  wram_fold (fun rest z => z.regs rOuterIdx + rest.length = g.edges.length ∧ InputAt g z.mem ∧
+      nodeBase g ≤ z.regs rNodeFree ∧ z.regs rNodeFree ≤ nodeBase g + 4 * z.regs rOuterIdx ∧
+      (∀ u < slots g, AdjChain g z.mem (z.regs rNodeFree) (z.mem (headBase g + u))
+        ((bsAt (z.regs rOuterIdx)).getD u [])) ∧
+      ∀ a, visBase g ≤ a → z.mem a = 0)
+    over (List.replicate g.edges.length ()) cost (fun _ => 26)
+  case init =>
+    refine ⟨by simp [hidx], hinp, by omega, by omega, fun u hu => ?_, fun a ha =>
       hzero a (by simp only [visBase, nodeBase] at ha; omega)⟩
-    simpa only [bsAt, Nat.sub_zero, List.drop_length, buckets, List.foldr_nil,
-      List.getD_replicate (n := slots g) [] hu,
+    simpa only [bsAt, hidx, Nat.sub_zero, List.drop_length, buckets, List.foldr_nil,
+      List.getD_replicate (n := slots g) [] hu, hnf,
       hzero (headBase g + u) (Nat.le_add_right _ _)] using AdjChain.nil
-  obtain ⟨y, hy, ⟨hyC, hyInp, hyLo, hyHi, hyAdj, hyZero⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rOuterIdx) (limit := rE) (body := bucketsBody)
-      (N := g.edges.length) (T := 26) P
-      (fun y hy => hy.1.regE)
-      (fun y hy hlt => by
-        obtain ⟨hyC, hyInp, hyLo, hyHi, hyAdj, hyZero⟩ := hy
-        set k := y.regs rOuterIdx with hk_reg
-        set j := g.edges.length - 1 - k with hj_def
-        have hj : j < g.edges.length := by omega
-        have hj0 : g.edges.length - (k + 1) = j := by omega
-        have hj1 : g.edges.length - k = j + 1 := by omega
-        have hbs_next : bsAt (k + 1) = insertEdge (bsAt k) g.edges[j] := by
-          simp only [bsAt, hj0, hj1, List.drop_eq_getElem_cons hj, buckets, List.foldr_cons]
-        have hs_lt : g.edges[j].src < slots g := src_lt_slots (List.getElem_mem hj)
-        have hd_lt : g.edges[j].dst < slots g := dst_lt_slots (List.getElem_mem hj)
-        have hlen_k : (bsAt k).length = slots g := hbs_len k (by omega)
-        have hed := edge_end_le_wordBound hj
-        have : Fits w (j * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + j * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + j * (L + 2) + 1) := hw.of_le (by omega)
-        have : Fits w (k + 1) := hw.of_le (by omega)
-        obtain ⟨y1, hy1, hy1C, hy1J, hy1Src, hy1Dst, hy1NF, hy1Idx, hy1m⟩ :
-            ∃ y1, ExecWithin w bucketsHead y y1 7 ∧
-              ConstRegs g y1 ∧ y1.regs rEdgeIdx = j ∧ y1.regs rSrc = g.edges[j].src ∧
-              y1.regs rDst = g.edges[j].dst ∧ y1.regs rNodeFree = y.regs rNodeFree ∧
-              y1.regs rOuterIdx = k ∧ y1.mem = y.mem := by
-          wram_exec [bucketsHead,
-            hyC.one, hyC.stride, hyC.regE, hyC.edgeB, hk_reg.symm, hj_def.symm,
-            hyInp.edge_src j hj, hyInp.edge_dst j hj]
-          exact ⟨by wram_simp [hyC], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-            by wram_simp [hk_reg.symm],
-            by wram_simp⟩
-        obtain ⟨z1, hz1, hz1C, hz1Inp, hz1NF, hz1Idx, hz1J, hz1Src, hz1Dst, hz1Adj, hz1Zero⟩ :=
-          prependToSlot_spec (w := w) g rSrc y1 (bsAt k) g.edges[j].src j (Or.inl rfl)
-            hy1C (hy1m ▸ hyInp) hy1Src hy1J hlen_k hs_lt hj
-            (by omega) (by simp only [visBase]; omega)
-            (by rw [hy1NF, hy1m]; exact hyAdj) (by rw [hy1m]; exact hyZero) hw
-        by_cases hsd : g.edges[j].src = g.edges[j].dst
-        · obtain ⟨z2, hz2, hz2C, hz2NF, hz2Idx, hz2m⟩ :
-              ∃ z2, ExecWithin w
-                (ram[ if rSrc = rDst then [ rOuterIdx ← rOuterIdx ] else [ ⟪prependToSlot rDst⟫ ];
-                      rOuterIdx ← rOuterIdx + rOne ] : Code .standard 34) z1 z2 4 ∧
-                ConstRegs g z2 ∧ z2.regs rNodeFree = z1.regs rNodeFree ∧
-                z2.regs rOuterIdx = k + 1 ∧ z2.mem = z1.mem := by
-            wram_exec [hz1Src, hy1Src, hz1Dst, hy1Dst, hsd, hz1Idx, hy1Idx, hz1C.one]
-            exact ⟨by wram_simp [hz1C], by wram_simp, by wram_simp, by wram_simp⟩
-          refine ⟨z2, (hy1.seq (hz1.seq hz2)).mono (by omega), ⟨hz2C, hz2m ▸ hz1Inp,
-            by rw [hz2NF, hz1NF, hy1NF]; omega,
-            by rw [hz2NF, hz1NF, hy1NF]; omega,
-            fun u hu => ?_, by rw [hz2m]; exact hz1Zero⟩, hz2Idx⟩
-          simpa only [hbs_next, insertEdge, hsd, ↓reduceIte, hz2NF, hz2m] using hz1Adj u hu
-        · obtain ⟨z2, hz2, hz2C, hz2Inp, hz2NF, hz2Idx, _, _, _, hz2Adj, hz2Zero⟩ :=
-            prependToSlot_spec (w := w) g rDst z1
-              ((bsAt k).set g.edges[j].src (g.edges[j] :: (bsAt k).getD g.edges[j].src []))
-              g.edges[j].dst j (Or.inr rfl)
-              hz1C hz1Inp (hz1Dst.trans hy1Dst) hz1J (by rw [List.length_set, hlen_k]) hd_lt hj
-              (by rw [hz1NF, hy1NF]; omega)
-              (by rw [hz1NF, hy1NF]; simp only [visBase]; omega) hz1Adj hz1Zero hw
-          obtain ⟨z3, hz3, hz3C, hz3NF, hz3Idx, hz3m⟩ :
-              ∃ z3, ExecWithin w
-                (ram[ rOuterIdx ← rOuterIdx + rOne ] : Code .standard 34) z2 z3 1 ∧
-                ConstRegs g z3 ∧ z3.regs rNodeFree = z2.regs rNodeFree ∧
-                z3.regs rOuterIdx = k + 1 ∧ z3.mem = z2.mem := by
-            wram_exec [hz2Idx, hz1Idx, hy1Idx, hz2C.one]
-            exact ⟨by wram_simp [hz2C], by wram_simp, by wram_simp, by wram_simp⟩
-          refine ⟨z3, (hy1.seq (hz1.seq ((ExecWithin.branch_neg
-              (by simp only [Cond.holds_eq, hz1Src, hy1Src, hz1Dst, hy1Dst, hsd,
-                not_false_eq_true])
-              hz2).seq hz3))).mono (by omega), ⟨hz3C, hz3m ▸ hz2Inp,
-            by rw [hz3NF, hz2NF, hz1NF, hy1NF]; omega,
-            by rw [hz3NF, hz2NF, hz1NF, hy1NF]; omega,
-            fun u hu => ?_, by rw [hz3m]; exact hz2Zero⟩, hz3Idx⟩
-          simp only [hbs_next, insertEdge, hsd, ↓reduceIte, hz3NF, hz3m]
-          simpa only [List.getD_set_ne hsd] using hz2Adj u hu)
-      (by rw [hidx]; exact Nat.zero_le _)
-      (by rwa [hidx])
-  rw [hidx, Nat.sub_zero] at hy
-  refine ⟨y, hy, hyC, hyInp, fun u hu => ?_, hyZero⟩
-  simpa only [bsAt, Nat.sub_self, List.drop_zero, buckets_getD] using
-    (hyAdj u hu).frame (by simp only [visBase]; omega) fun _ _ _ => rfl
+  case exit => rintro v m ⟨hk, -⟩; rw [hC.regE]; omega
+  case step =>
+    rintro _ as v m ⟨hk, hinp', hlo, hhi, hadj, hz⟩
+    have hk' : v rOuterIdx < g.edges.length := by omega
+    refine ⟨by rw [hC.regE]; exact hk', ?_⟩
+    set j := g.edges.length - 1 - v rOuterIdx with hj_def
+    have hj : j < g.edges.length := by omega
+    have hbs_next : bsAt (v rOuterIdx + 1) = insertEdge (bsAt (v rOuterIdx)) g.edges[j] := by
+      simp only [bsAt, show g.edges.length - (v rOuterIdx + 1) = j by omega,
+        show g.edges.length - v rOuterIdx = j + 1 by omega, List.drop_eq_getElem_cons hj, buckets,
+        List.foldr_cons]
+    have hs_lt : g.edges[j].src < slots g := src_lt_slots (List.getElem_mem hj)
+    have hd_lt : g.edges[j].dst < slots g := dst_lt_slots (List.getElem_mem hj)
+    have hlen_k := hbs_len _ hk'.le
+    have hfree : v rNodeFree + 4 ≤ visBase g := by simp only [visBase]; omega
+    have hed := edge_end_le_wordBound hj
+    obtain ⟨_, _, _, _⟩ : Fits w (j * (L + 2)) ∧ Fits w (4 + j * (L + 2)) ∧
+        Fits w (4 + j * (L + 2) + 1) ∧ Fits w (v rOuterIdx + 1) :=
+      ⟨hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega)⟩
+    wram_exec [bucketsBody, bucketsHead, hC.one, hC.stride, hC.regE, hC.edgeB, hj_def.symm,
+      hinp'.edge_src j hj, hinp'.edge_dst j hj]
+    wram_call (prependToSlot_spec (w := w) g rSrc _ (bsAt (v rOuterIdx)) g.edges[j].src j
+      (Or.inl rfl) ..) framed with v₁ m₁ ⟨hnf₁, hinp₁, hadj₁, hz₁⟩
+    wram_exec [hC.one]
+    case pos =>
+      wram_simp [hnf₁]
+      exact ⟨by omega, hinp₁, by omega, by omega, fun u hu => by
+        simpa only [hbs_next, insertEdge, hc, ↓reduceIte, hnf₁] using hadj₁ u hu, hz₁⟩
+    wram_call (prependToSlot_spec (w := w) g rDst _ ((bsAt (v rOuterIdx)).set g.edges[j].src
+        (g.edges[j] :: (bsAt (v rOuterIdx)).getD g.edges[j].src [])) g.edges[j].dst j (Or.inr rfl)
+      (hlen := by rw [List.length_set, hlen_k]) ..) framed with v₂ m₂ ⟨hnf₂, hinp₂, hadj₂, hz₂⟩
+    wram_exec [hC.one]
+    wram_simp [hnf₁, hnf₂]
+    refine ⟨by omega, hinp₂, by omega, by omega, fun u hu => ?_, hz₂⟩
+    simp only [hbs_next, insertEdge, hc, ↓reduceIte]
+    simpa only [List.getD_set_ne hc, hnf₁, hnf₂] using hadj₂ u hu
+  case post =>
+    rintro v m ⟨hk, hinp', -, hhi, hadj, hz⟩
+    refine ⟨by simp, by wram_simp [hC], hinp', fun u hu => ?_, hz⟩
+    simpa only [bsAt, hk, Nat.sub_self, List.drop_zero, buckets_getD] using
+      (hadj u hu).frame (by simp only [visBase]; omega) fun _ _ _ => rfl
 
 end Cslib.Complexity.UniqueGames.Propagation

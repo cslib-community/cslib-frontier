@@ -164,7 +164,7 @@ private theorem decodeBytes_encode (bytes : List Byte) :
 
 /-- Every message, context and byte signature is representable by a controller output. -/
 theorem readForgery_encoded (f : Forgery) :
-    readForgery (frame f.message ++ frame (bytesToBitsBE f.context) ++
+    readForgery (delimit f.message ++ delimit (bytesToBitsBE f.context) ++
       bytesToBitsBE f.signature) = f := by
   obtain ⟨ctx, msg, sig⟩ := f
   rw [List.append_assoc]

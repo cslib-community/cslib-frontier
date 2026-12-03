@@ -60,7 +60,7 @@ private theorem alternatingLang_compl_mem_PiP_three : alternatingLangᶜ ∈ PiP
 
 /-- A problem in `Σ₂` is the projection of a `coNP` problem on pairs of an instance and a word. -/
 example :
-    ∃ (p : Polynomial ℕ) (B : Set (List Bool × List Bool)), B ∈ coNP (encPair encBits encBits) ∧
+    ∃ (p : Polynomial ℕ) (B : Set (List Bool × List Bool)), B ∈ coNP (encProd encBits encBits) ∧
       ∀ a, a ∈ alternatingLang ↔
         ∃ w : List Bool, w.length = p.eval (encBits a).length ∧ (a, w) ∈ B := by
   obtain ⟨p, B, hB, hA⟩ := exists_mem_PiP_of_mem_SigmaP_succ alternatingLang_mem_SigmaP_two
@@ -68,7 +68,7 @@ example :
 
 /-- At the first level, an `NP` problem is the projection of a `P` problem on pairs. -/
 example :
-    ∃ (p : Polynomial ℕ) (B : Set (List Bool × List Bool)), B ∈ P (encPair encBits encBits) ∧
+    ∃ (p : Polynomial ℕ) (B : Set (List Bool × List Bool)), B ∈ P (encProd encBits encBits) ∧
       ∀ a, a ∈ headLang ↔ ∃ w : List Bool, w.length = p.eval (encBits a).length ∧ (a, w) ∈ B := by
   obtain ⟨p, B, hB, hA⟩ := exists_mem_PiP_of_mem_SigmaP_succ (k := 0) headLang_mem_SigmaP_one
   exact ⟨p, B, PiP_zero ▸ hB, hA⟩

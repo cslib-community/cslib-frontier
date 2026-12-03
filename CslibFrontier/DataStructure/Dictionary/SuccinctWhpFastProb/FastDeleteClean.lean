@@ -37,7 +37,7 @@ private theorem fastDeleteMoveSlices_rebSliceIdx (n_max b loc_del loc_last fp : 
     dsimp [FastState.rebSliceIdx, FastState.liveSliceIdx, FastState.rebRole]; omega
   have hne2 : s.rebSliceIdx b ≠ s.overmarsSliceIdx b := by
     dsimp [FastState.rebSliceIdx, FastState.overmarsSliceIdx, FastState.rebRole]; omega
-  dsimp only [fastDeleteMoveSlices]
+  dsimp only [fastDeleteMoveSlices, fastDeleteMoveLiveSlice]
   split_ifs <;> simp [Function.update_of_ne hne1, Function.update_of_ne hne2]
 
 private theorem fastDeleteRemove_rebSliceIdx (c U n_max : ℕ) (θ : SeedWhp c U n_max)
@@ -56,7 +56,8 @@ private theorem fastDeleteRemove_rebSliceIdx (c U n_max : ℕ) (θ : SeedWhp c U
     dsimp [FastState.rebSliceIdx, FastState.liveSliceIdx, FastState.rebRole]; omega
   have hne2 : s.rebSliceIdx b ≠ s.overmarsSliceIdx b := by
     dsimp [FastState.rebSliceIdx, FastState.overmarsSliceIdx, FastState.rebRole]; omega
-  dsimp only [fastDeleteRemove]
+  dsimp only [fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+    fastDeleteRebuildSlice]
   split_ifs <;> simp [Function.update_of_ne hne1, Function.update_of_ne hne2]
 
 private theorem fastDelete_rKey_ne {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
@@ -224,7 +225,7 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       split_ifs with hlt_dl
       swap
       · exact .inl ⟨rfl, rfl⟩
-      dsimp only [fastDeleteMoveLast]
+      dsimp only [fastDeleteMoveLast, fastDeleteMoveRebuild]
       split_ifs with hreb_act hll_sc hld_sc
       · exact .inl ⟨rfl, rfl⟩
       · rcases hlk : btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)

@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Foundations.Data.List.Lookup
-import Mathlib.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
 # Component settlement (`settleCode`)
@@ -89,14 +87,23 @@ def settleCode : Code .standard 34 := ram[
   ⟪.loop (.lt rRem rCompLen) freezeCompBody⟫;
   rCompLen ← rZero ]
 
-private theorem execWithin_inc_rRem {L w : ℕ} {g : Graph (Fin L → Fin L)} {z : Data 34}
-    (hw : Fits w (z.regs rRem + 1)) (hC : ConstRegs g z) :
-    ∃ z', ExecWithin w (ram[ rRem ← rRem + rOne ] : Code .standard 34) z z' 1 ∧
-      ConstRegs g z' ∧ z'.regs rChosen = z.regs rChosen ∧ z'.regs rRem = z.regs rRem + 1 ∧
-      z'.regs rCompLen = z.regs rCompLen ∧ z'.regs rOuterIdx = z.regs rOuterIdx ∧
-      z'.mem = z.mem := by
-  wram_exec [hC.one]
-  and_intros <;> wram_simp [hC]
+/-- Freezing slot `v` to the guess `c` in memory: if the slot holds `f`, row `v` now holds the
+constant `f c`, and memory below `candBase g` outside row `v` is unchanged. -/
+private theorem TableStateAt.freeze_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fin L)}
+    {x y : Data 34} {v : ℕ} (c : Fin L) (h : TableStateAt g S x) (hv : v < slots g)
+    (hc : ConstRegs g y)
+    (hrow : ∀ f, S.get v = some f → ∀ a < L, y.mem (tabBase g + v * L + a) = (f c).val)
+    (hfr : ∀ a < candBase g, ¬(tabBase g + v * L ≤ a ∧ a < tabBase g + v * L + L) →
+      y.mem a = x.mem a) :
+    TableStateAt g { S with table := S.table.set v (freeze c (S.get v)) } y := by
+  have hvis : y.mem (visBase g + v) = x.mem (visBase g + v) := hfr _ (by wram_omega) (by wram_omega)
+  refine h.set_slot hv hc rfl (fun hn => ?_) (fun _ hf => ?_) fun a ha hrow _ => hfr a ha hrow <;>
+    rw [hvis]
+  · rw [freeze, Option.map_eq_none_iff] at hn
+    exact h.vis_none v hv hn
+  · rw [freeze, Option.map_eq_some_iff] at hf
+    obtain ⟨f₀, hf₀, rfl⟩ := hf
+    exact ⟨(h.vis_some v hv f₀ hf₀).1, hrow f₀ hf₀⟩
 
 /-- Specification for `settleCode`. -/
 theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
@@ -104,238 +111,105 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
     ∃ y, ExecWithin w settleCode x y ((11 * L + 10) + freezePass L * S.comp.length) ∧
       TableStateAt g (settle (List.finRange L) S) y ∧
       y.regs rOuterIdx = x.regs rOuterIdx := by
-  obtain ⟨x1, hx1, hc1, hch1, ht3_1, hlab1, hcl1, hidx1, hm1⟩ :
-      ∃ x1, ExecWithin w settlePickInit x x1 3 ∧
-        ConstRegs g x1 ∧ x1.regs rChosen = 0 ∧ x1.regs rTmp3 = 0 ∧ x1.regs rLabIdx = 0 ∧
-        x1.regs rCompLen = S.comp.length ∧ x1.regs rOuterIdx = x.regs rOuterIdx ∧
-        x1.mem = x.mem := by
-    wram_exec [settlePickInit, hS.consts.zero]
-    and_intros <;> wram_simp [hS.consts, hS.comp_len]
-  let optAt (k : ℕ) : Option (Fin L) := ((List.finRange L).take k).find? S.cand
-  let Ppick (k : ℕ) (z : Data 34) : Prop :=
-    ConstRegs g z ∧ z.regs rCompLen = S.comp.length ∧ z.regs rOuterIdx = x.regs rOuterIdx ∧
-    z.mem = x.mem ∧
-    match optAt k with
-    | none => z.regs rTmp3 = 0 ∧ z.regs rChosen = 0
-    | some c => z.regs rTmp3 = 1 ∧ z.regs rChosen = c.val
-  obtain ⟨x2, hx2, ⟨hc2, hcl2, hidx2, hm2, hopt2⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rLabIdx) (limit := rL) (body := pickChosenBody)
-      (N := L) (T := 9) Ppick
-      (fun z hz => hz.1.regL)
-      (fun z hz hk => by
-        obtain ⟨hzC, hzCL, hzIdx, hzMem, hzOpt⟩ := hz
-        set k := z.regs rLabIdx
-        have hk_reg : z.regs rLabIdx = k := rfl
-        have htake_succ : (List.finRange L).take (k + 1) =
-            (List.finRange L).take k ++ [⟨k, hk⟩] := by
-          simp [List.take_succ_eq_append_getElem, hk]
-        have : Fits w (candBase g + k) := fits_top hw (by wram_omega)
-        have : Fits w (k + 1) := fits_top hw (by wram_omega)
-        cases hok : optAt k with
-        | some c =>
-          rw [hok] at hzOpt
-          have hnext : optAt (k + 1) = some c := by
-            dsimp only [optAt] at hok ⊢
-            simp only [htake_succ, List.find?_append, hok, Option.some_or]
-          wram_exec [pickChosenBody, hzC.zero, hzC.one, hk_reg, hzOpt.1]
-          simp only [Ppick, hnext]
-          and_intros <;> wram_simp [hzC, hzCL, hzIdx, hzMem, hzOpt.1, hzOpt.2]
-        | none =>
-          rw [hok] at hzOpt
-          have hck_mem : z.mem (candBase g + k) = (S.cand ⟨k, hk⟩).toNat := by
-            rw [hzMem]; exact hS.cand_mem k hk
-          have hnext : optAt (k + 1) = if S.cand ⟨k, hk⟩ then some ⟨k, hk⟩ else none := by
-            dsimp only [optAt] at hok ⊢
-            simp only [htake_succ, List.find?_append, hok, Option.none_or,
-              List.find?_cons, List.find?_nil]
-            cases S.cand ⟨k, hk⟩ <;> rfl
-          cases hck : S.cand ⟨k, hk⟩ <;>
-          · simp only [hck, Bool.toNat_true, Bool.toNat_false, ite_true,
-              Bool.false_eq_true, ite_false] at hck_mem hnext
-            wram_exec [pickChosenBody, hzC.zero, hzC.one, hzC.candB, hk_reg, hzOpt.1, hck_mem]
-            simp only [Ppick, hnext]
-            and_intros <;> wram_simp [hzC, hzCL, hzIdx, hzMem, hzOpt.1, hzOpt.2])
-      (by rw [hlab1]; exact Nat.zero_le _)
-      (by rw [hlab1]; refine ⟨hc1, hcl1, hidx1, hm1, ?_⟩
-          simp only [optAt, List.take_zero, List.find?_nil, ht3_1, hch1, and_self])
-  rw [hlab1, Nat.sub_zero] at hx2
+  have hC := hS.consts
+  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
   set chosen : Fin L := ((List.finRange L).find? S.cand).getD default
-  have hchosen_reg : x2.regs rChosen = chosen.val := by
-    simp only [optAt, List.take_of_length_le List.length_finRange.le] at hopt2
-    cases hfind : (List.finRange L).find? S.cand <;>
-    · rw [hfind] at hopt2
-      simp only [chosen, hfind, Option.getD_none, Option.getD_some]
-      exact hopt2.2
-  obtain ⟨x3, hx3, hT3, hch3, hrem3, hcl3, hidx3, hcm3⟩ :
-      ∃ x3, ExecWithin w (ram[ rRem ← rZero ] : Code .standard 34) x2 x3 1 ∧
-        TableStateAt g S x3 ∧ x3.regs rChosen = chosen.val ∧ x3.regs rRem = 0 ∧
-        x3.regs rCompLen = S.comp.length ∧ x3.regs rOuterIdx = x.regs rOuterIdx ∧
-        HoldsList (compBase g) S.comp.reverse x3.mem := by
-    wram_exec [hc2.zero]
-    exact ⟨hS.toTableStateAt.of_eq (by wram_simp [hc2]) (by wram_simp [hm2]),
-      by wram_simp [hchosen_reg], by wram_simp, by wram_simp [hcl2], by wram_simp [hidx2],
-      by simp only [Data.set_mem, hm2]; exact hS.comp_mem⟩
-  let tabAt (k : ℕ) := (S.comp.take k).foldl
-    (fun t v => t.set v (freeze chosen (t.getD v none))) S.table
-  let Pfrz (k : ℕ) (z : Data 34) : Prop :=
-    TableStateAt g { S with table := tabAt k } z ∧
-    z.regs rChosen = chosen.val ∧ z.regs rCompLen = S.comp.length ∧
-    z.regs rOuterIdx = x.regs rOuterIdx ∧
-    HoldsList (compBase g) S.comp.reverse z.mem
-  obtain ⟨x4, hx4, ⟨hT4, _, _, hidx4, _⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rRem) (limit := rCompLen) (body := freezeCompBody)
-      (N := S.comp.length) (T := 5 * L + 20) Pfrz
-      (fun z hz => hz.2.2.1)
-      (fun z hz hk => by
-        obtain ⟨hzT, hzCh, hzCL, hzIdx, hzCM⟩ := hz
-        set k := z.regs rRem
-        have hk_reg : z.regs rRem = k := rfl
-        set v := S.comp[k]
-        have hv_lt : v < slots g := hS.comp_lt v (List.getElem_mem hk)
-        have hv_cb := tabRow_hi_le_candBase (g := g) hv_lt
-        have hcomp_le := hS.comp_le
-        have hrev_get : z.mem (compBase g + (S.comp.length - 1 - k)) = v := by
-          have hg := hzCM.get (S.comp.length - 1 - k) (by rw [List.length_reverse]; omega)
-          have hk_sub : S.comp.length - 1 - (S.comp.length - 1 - k) = k := by omega
-          rw [List.getElem_reverse] at hg
-          simpa only [hk_sub] using hg
-        have htab_next : tabAt (k + 1) =
-            (tabAt k).set v (freeze chosen ((tabAt k).getD v none)) := by
-          simp only [tabAt]
-          rw [List.take_succ_eq_append_getElem hk, List.foldl_append, List.foldl_cons,
-            List.foldl_nil]
-        have : Fits w (compBase g + (S.comp.length - 1 - k)) := fits_top hw (by wram_omega)
-        have : Fits w (visBase g + v) := fits_top hw (by wram_omega)
-        have : Fits w (k + 1) := fits_top hw (by wram_omega)
-        obtain ⟨z1, hz1_ex, hz1C, hz1S, hz1T1, hz1Ch, hz1Rem, hz1CL, hz1Idx, hz1m⟩ :
-            ∃ z1, ExecWithin w freezeLoadV z z1 6 ∧
-              ConstRegs g z1 ∧ z1.regs rSrc = v ∧ z1.regs rTmp1 = z.mem (visBase g + v) ∧
-              z1.regs rChosen = chosen.val ∧ z1.regs rRem = k ∧
-              z1.regs rCompLen = S.comp.length ∧ z1.regs rOuterIdx = x.regs rOuterIdx ∧
-              z1.mem = z.mem := by
-          wram_exec [freezeLoadV,
-            hzT.consts.one, hzT.consts.compB, hzT.consts.visB, hzCL, hk_reg, hrev_get]
-          and_intros <;> wram_simp [hzT.consts, hzCh, hk_reg, hzCL, hzIdx]
-        cases hgv : ({ S with table := tabAt k } : State (Fin L)).get v with
-        | none =>
-          have hvis0 : z.mem (visBase g + v) = 0 := hzT.vis_none v hv_lt hgv
-          have hc_br : ¬ (Cond.eq rTmp1 rOne).Holds z1 := by
-            simp only [Cond.holds_eq, hz1T1, hvis0, hz1C.one, Nat.zero_ne_one, not_false_eq_true]
-          obtain ⟨z2, hz2_ex, hz2C, hz2Ch, hz2Rem, hz2CL, hz2Idx, hz2m⟩ :=
-            execWithin_inc_rRem (g := g) (z := z1) (by rwa [hz1Rem]) hz1C
-          have hz2m' : z2.mem = z.mem := hz2m.trans hz1m
-          have hsame_tab : tabAt (k + 1) = tabAt k := by
-            have hgv' : (tabAt k).getD v none = none := hgv
-            simp only [htab_next, hgv', freeze, Option.map_none]
-            refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
-            rw [List.getElem_set]
-            split_ifs with hiv
-            · subst hiv
-              simpa [List.getD_eq_getElem?_getD, hi2] using hgv'.symm
-            · rfl
-          exact ⟨z2, (hz1_ex.seq ((ExecWithin.branch_neg hc_br
-              ⟨1, le_rfl, exec_nop rRem z1⟩).seq hz2_ex)).mono (by omega),
-            ⟨hsame_tab ▸ hzT.of_eq hz2C hz2m', hz1Ch ▸ hz2Ch, hz1CL ▸ hz2CL, hz1Idx ▸ hz2Idx,
-              hz2m' ▸ hzCM⟩, hz1Rem ▸ hz2Rem⟩
-        | some fn =>
-          obtain ⟨hvis1, htab_fn⟩ := hzT.vis_some v hv_lt fn hgv
-          have hc_br : (Cond.eq rTmp1 rOne).Holds z1 := by
-            simp only [Cond.holds_eq, hz1T1, hvis1, hz1C.one]
-          have : Fits w (v * L) := fits_top hw (by wram_omega)
-          have : Fits w (tabBase g + v * L) := fits_top hw (by wram_omega)
-          have : Fits w (tabBase g + v * L + chosen.val) :=
-            fits_top hw (by have := chosen.isLt; wram_omega)
-          obtain ⟨z2, hz2_ex, hz2C, hz2T2, hz2T3, hz2Lab, hz2Ch, hz2Rem, hz2CL, hz2Idx, hz2m⟩ :
-              ∃ z2, ExecWithin w freezePrep z1 z2 5 ∧
-                ConstRegs g z2 ∧ z2.regs rTmp2 = tabBase g + v * L ∧
-                z2.regs rTmp3 = (fn chosen).val ∧ z2.regs rLabIdx = 0 ∧
-                z2.regs rChosen = chosen.val ∧ z2.regs rRem = k ∧
-                z2.regs rCompLen = S.comp.length ∧ z2.regs rOuterIdx = x.regs rOuterIdx ∧
-                z2.mem = z.mem := by
-            have hfc_mem : z1.mem (tabBase g + v * L + chosen.val) = (fn chosen).val := by
-              rw [hz1m]; simpa only [Fin.eta] using htab_fn chosen.val chosen.isLt
-            wram_exec [freezePrep, hz1C.zero, hz1C.regL, hz1C.tabB, hz1S, hz1Ch, hfc_mem]
-            and_intros <;> wram_simp [hz1C, hz1Ch, hz1Rem, hz1CL, hz1Idx, hz1m]
-          let Pslot (a : ℕ) (w0 : Data 34) : Prop :=
-            ConstRegs g w0 ∧ w0.regs rTmp2 = tabBase g + v * L ∧
-            w0.regs rTmp3 = (fn chosen).val ∧ w0.regs rChosen = chosen.val ∧
-            w0.regs rRem = k ∧ w0.regs rCompLen = S.comp.length ∧
-            w0.regs rOuterIdx = x.regs rOuterIdx ∧
-            (∀ i < a, w0.mem (tabBase g + v * L + i) = (fn chosen).val) ∧
-            ∀ addr, ¬ (tabBase g + v * L ≤ addr ∧ addr < tabBase g + v * L + a) →
-              w0.mem addr = z.mem addr
-          obtain ⟨z3, hz3_ex, ⟨hz3C, _, _, hz3Ch, hz3Rem, hz3CL, hz3Idx, hz3Row, hz3Fr⟩, _⟩ :=
-            ExecWithin.loop_count (w := w) (index := rLabIdx) (limit := rL)
-              (body := freezeSlotBody) (N := L) (T := 3) Pslot
-              (fun w0 hw0 => hw0.1.regL)
-              (fun w0 hw0 ha => by
-                obtain ⟨hwC, hwT2, hwT3, hwCh, hwRem, hwCL, hwIdx, hwRow, hwFr⟩ := hw0
-                set a := w0.regs rLabIdx
-                have ha_reg : w0.regs rLabIdx = a := rfl
-                have : Fits w (tabBase g + v * L + a) := fits_top hw (by wram_omega)
-                have : Fits w (a + 1) := fits_top hw (by wram_omega)
-                have hpws := prefix_write_step (e := fun _ => (fn chosen).val) hwRow hwFr
-                  (rfl : Function.update w0.mem (tabBase g + v * L + a) (fn chosen).val = _)
-                wram_exec [freezeSlotBody, hwC.one, hwT2, hwT3, ha_reg]
-                simp only [Pslot, Data.write_mem, Data.set_mem]
-                and_intros <;> first
-                  | wram_simp [hwC, hwT2, hwT3, hwCh, hwRem, hwCL, hwIdx]
-                  | exact hpws.1
-                  | exact hpws.2)
-              (by rw [hz2Lab]; exact Nat.zero_le _)
-              (by rw [hz2Lab]; exact ⟨hz2C, hz2T2, hz2T3, hz2Ch, hz2Rem, hz2CL, hz2Idx,
-                fun _ h => by omega, fun addr _ => congrFun hz2m addr⟩)
-          rw [hz2Lab, Nat.sub_zero] at hz3_ex
-          obtain ⟨z4, hz4_ex, hz4C, hz4Ch, hz4Rem, hz4CL, hz4Idx, hz4m⟩ :=
-            execWithin_inc_rRem (g := g) (z := z3) (by rwa [hz3Rem]) hz3C
-          have hfr_low : ∀ a < tabBase g, z4.mem a = z.mem a := fun a ha => by
-            rw [hz4m]; exact hz3Fr a (by omega)
-          refine ⟨z4, (hz1_ex.seq ((ExecWithin.branch_pos hc_br (hz2_ex.seq hz3_ex)).seq
-              hz4_ex)).mono (by omega),
-            ⟨?_, hz3Ch ▸ hz4Ch, hz3CL ▸ hz4CL, hz3Idx ▸ hz4Idx,
-              hzCM.frame fun a ha1 _ => (congrFun hz4m a).trans (hz3Fr a (by wram_omega))⟩,
-            hz3Rem ▸ hz4Rem⟩
-          have hlen_k : (tabAt k).length = slots g := hzT.len_table
-          have hgv' : (tabAt k).getD v none = some fn := hgv
-          refine ⟨hz4C, hzT.inp.frame (fun a ha => hfr_low a (by wram_omega)),
-            hzT.bkt.frame (fun a ha => hfr_low a (by wram_omega)),
-            by rw [htab_next, List.length_set, hlen_k],
-            fun u hu hun => ?_, fun u hu fn' huf => ?_⟩
-          · rw [hfr_low _ (by wram_omega)]
-            dsimp only [State.get] at hun
-            have huv : u ≠ v := fun h => by
-              rw [h, htab_next, List.getD_set_self (hlen_k ▸ hv_lt), hgv'] at hun
-              nomatch hun
-            rw [htab_next, List.getD_set_ne (Ne.symm huv)] at hun
-            exact hzT.vis_none u hu hun
-          · dsimp only [State.get] at huf
-            by_cases huv : u = v
-            · subst huv
-              rw [htab_next, List.getD_set_self (hlen_k ▸ hv_lt), hgv'] at huf
-              simp only [freeze, Option.map_some, Option.some.injEq] at huf
-              subst huf
-              exact ⟨by rw [hfr_low _ (by wram_omega)]; exact hvis1,
-                fun a ha => by rw [hz4m]; exact hz3Row a ha⟩
-            · rw [htab_next, List.getD_set_ne (Ne.symm huv)] at huf
-              obtain ⟨hu1, hutab⟩ := hzT.vis_some u hu fn' huf
-              exact ⟨by rw [hfr_low _ (by wram_omega)]; exact hu1,
-                fun a ha => by rw [hz4m, hz3Fr _ (not_in_tabRow huv ha)]; exact hutab a ha⟩)
-      (by rw [hrem3]; exact Nat.zero_le _)
-      (by rw [hrem3]; exact ⟨hT3, hch3, hcl3, hidx3, hcm3⟩)
-  rw [hrem3, Nat.sub_zero] at hx4
-  obtain ⟨y, hx5, hc5, hidx5, hm5⟩ :
-      ∃ y, ExecWithin w (ram[ rCompLen ← rZero ] : Code .standard 34) x4 y 1 ∧
-        ConstRegs g y ∧ y.regs rOuterIdx = x.regs rOuterIdx ∧ y.mem = x4.mem := by
-    wram_exec [hT4.consts.zero]
-    exact ⟨by wram_simp [hT4.consts], by wram_simp [hidx4], by wram_simp⟩
-  have htab_end : tabAt S.comp.length = (settle (List.finRange L) S).table := by
-    simp only [tabAt, settle, chosen, List.take_length]
-  have hmul_frz : S.comp.length * (5 * L + 20 + 2) = freezePass L * S.comp.length :=
-    Nat.mul_comm S.comp.length (freezePass L)
-  refine ⟨y, (hx1.seq (hx2.seq (hx3.seq (hx4.seq hx5)))).mono (by omega),
-    ⟨hc5, hm5 ▸ hT4.inp, hm5 ▸ hT4.bkt, htab_end ▸ hT4.len_table,
-      fun v hv hvn => ?_, fun v hv fn hvf => ?_⟩, hidx5⟩
-  · rw [hm5]; exact hT4.vis_none v hv (by simpa only [State.get, htab_end] using hvn)
-  · rw [hm5]; exact hT4.vis_some v hv fn (by simpa only [State.get, htab_end] using hvf)
+  apply WP.exists_execWithin
+  wram_exec [settleCode, settlePickInit, hC.zero]
+  -- `rTmp3` flags whether a candidate was met among the guesses scanned, and `rChosen` holds it.
+  wram_fold (fun rest z => z.regs rLabIdx + rest.length = L ∧ z.mem = x.mem ∧
+      match ((List.finRange L).take (z.regs rLabIdx)).find? S.cand with
+      | none => z.regs rTmp3 = 0 ∧ z.regs rChosen = 0
+      | some c => z.regs rTmp3 = 1 ∧ z.regs rChosen = c.val)
+    over (List.replicate L ()) cost (fun _ => 9)
+  case init => wram_simp; simp
+  case exit => rintro v m ⟨hk, -⟩; rw [hC.regL]; omega
+  case step =>
+    rintro _ as v m ⟨hk, rfl, hpick⟩
+    have hk' : v rLabIdx < L := by omega
+    refine ⟨by rw [hC.regL]; exact hk', ?_⟩
+    have hnext := List.take_succ_finRange hk'
+    cases ho : ((List.finRange L).take (v rLabIdx)).find? S.cand with
+    | some c =>
+      simp only [ho] at hpick
+      wram_exec [pickChosenBody, hC.zero, hC.one, hpick.1, hf]
+      wram_simp [hpick]
+      simp [hnext, List.find?_append, ho]; omega
+    | none =>
+      simp only [ho] at hpick
+      have hcell := hS.cand_mem _ hk'
+      cases hck : S.cand ⟨v rLabIdx, hk'⟩ <;> rw [hck] at hcell <;>
+        wram_exec [pickChosenBody, hC.zero, hC.one, hC.candB, hpick.1, hcell, hf] <;>
+        wram_simp [hpick] <;> simp [hnext, List.find?_append, ho, hck] <;> omega
+  case post =>
+    rintro v m ⟨hk, rfl, hpick⟩
+    rw [hk, List.take_of_length_le (by simp)] at hpick
+    have hch : v rChosen = chosen.val := by
+      cases h : (List.finRange L).find? S.cand <;> simp only [h] at hpick <;>
+        simp [chosen, h, hpick.2]
+    wram_exec [hC.zero]
+    -- Freeze the slots of the component in order, from the table left by the earlier ones.
+    wram_fold (fun rest z => ∃ t, S.comp.drop (z.regs rRem) = rest ∧
+        TableStateAt g { S with table := t } z ∧
+        rest.foldl (fun t v => t.set v (freeze chosen (t.getD v none))) t =
+          (settle (List.finRange L) S).table ∧
+        HoldsList (compBase g) S.comp.reverse z.mem)
+      over S.comp cost (fun _ => 5 * L + 20)
+    case init =>
+      refine ⟨S.table, by wram_simp [List.drop_zero],
+        hS.toTableStateAt.of_eq (by regs_frame) (by wram_simp), rfl, ?_⟩
+      wram_simp
+      exact hS.comp_mem
+    case exit =>
+      rintro v' m ⟨t, hdrop, -⟩
+      rw [List.drop_eq_nil_iff, ← hS.comp_len] at hdrop
+      omega
+    case step =>
+      rintro a as v' m ⟨t, hdrop, hT, hfold, hcm⟩
+      have hk : v' rRem < S.comp.length := by
+        by_contra h; rw [List.drop_eq_nil_of_le (by omega)] at hdrop; cases hdrop
+      rw [List.drop_eq_getElem_cons hk, List.cons_eq_cons] at hdrop
+      obtain ⟨rfl, hdrop⟩ := hdrop
+      rw [List.foldl_cons] at hfold
+      have hv := hS.comp_lt _ (List.getElem_mem hk)
+      have hcomp := hS.comp_le
+      have hrd : m (compBase g + (S.comp.length - 1 - v' rRem)) = S.comp[v' rRem] := by
+        rw [hcm.get _ (by simp; omega), List.getElem_reverse]
+        congr 1
+        omega
+      refine ⟨by rw [hS.comp_len]; exact hk, ?_⟩
+      cases hgv : t.getD S.comp[v' rRem] none with
+      | none =>
+        have hvis := hT.vis_none _ hv hgv
+        rw [Data.havoc_mem] at hvis
+        wram_exec [freezeCompBody, freezeLoadV, hC.one, hC.compB, hC.visB, hS.comp_len, hrd,
+          hvis, hf]
+        exact ⟨_, by wram_simp [hdrop], hT.freeze_slot chosen hv (by regs_frame)
+          (fun f hf => by cases hgv.symm.trans hf) (fun a _ _ => by wram_simp), hfold,
+          by wram_simp; exact hcm⟩
+      | some fn =>
+        obtain ⟨hvis, hrow⟩ := hT.vis_some _ hv fn hgv
+        have hrc := hrow chosen chosen.isLt
+        simp only [Data.havoc_mem, Fin.eta] at hvis hrc
+        have hcb := tabRow_hi_le_candBase (g := g) hv
+        wram_exec [freezeCompBody, freezeLoadV, freezePrep, hC.one, hC.zero, hC.regL, hC.tabB,
+          hC.compB, hC.visB, hS.comp_len, hrd, hvis, hch, hrc, hf]
+        wram_call (guessLoop_fill (w := w) (T := 3) (body := freezeSlotBody)
+          (d := tabBase g + S.comp[v' rRem] * L) (fun (_ : Fin L) => (fn chosen).val)
+          (hL := by wram_simp [hC.regL]) (step := fun _ _ hk _ => by
+            wram_exec [freezeSlotBody, hC.one, hf]; wram_simp) ..) framed with v'' m' ⟨hrow, hfr⟩
+        wram_exec [hC.one, hf]
+        refine ⟨_, by wram_simp [hdrop],
+          hT.freeze_slot chosen hv (by wram_simp [hC]) (fun f hf' a ha => ?_) (fun a _ ha => ?_),
+          hfold, ?_⟩ <;> wram_simp
+        · obtain rfl : f = fn := Option.some_inj.mp (hf'.symm.trans hgv)
+          exact hrow a ha
+        · exact hfr a ha
+        · exact hcm.frame fun a h1 h2 => hfr a (by wram_omega)
+    case post =>
+      rintro v' m ⟨t, -, hT, rfl, -⟩
+      wram_exec [hC.zero]
+      refine ⟨by simp [freezePass]; linarith,
+        hT.frame (by regs_frame) rfl _ le_rfl fun _ _ => by wram_simp, by wram_simp⟩
 
 end Cslib.Complexity.UniqueGames.Propagation

@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Languages.Electrical.LinearCircuit
+import CslibFrontier.Languages.Electrical.DCCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
@@ -37,9 +37,11 @@ witnesses) and is checked by the kernel (`decide +kernel`).
   states, with component values from `2.2·10⁻¹¹` to `10⁷`; stability end to end through both
   the dense (`LyapunovCert`) and the sparse (`SparseLyapunovCert`) Lyapunov checker.
 * **Rejections**: an inconsistent circuit (two parallel voltage sources of 1 V and 2 V) has no
-  accepted decoupling and no accepted equilibrium; an index-two circuit (a voltage source in
-  parallel with a capacitor) has no accepted decoupling; a corrupted decoupling and a malformed
-  netlist are rejected, and so are out-of-range probes (`Probe.check`).
+  trajectory, by an accepted trajectory-level contradiction
+  (`Netlist.checkTrajectoryContradiction`), hence no accepted decoupling and no accepted
+  equilibrium; an index-two circuit (a voltage source in parallel with a capacitor) has no
+  accepted decoupling; a corrupted decoupling and a malformed netlist are rejected, and so are
+  out-of-range probes (`Probe.check`).
 -/
 
 set_option linter.privateModule false
@@ -591,13 +593,16 @@ abbrev clash : Netlist where
 
 theorem clash_check : clash.check = true := by decide +kernel
 
+/-- The branch rows of the two sources, subtracted: `0 = 1 - 2`. No derivative term enters, so
+this contradiction excludes every trajectory (`CslibFrontier.Languages.Electrical.DCCertificate`).
+-/
+theorem clash_contradiction : clash.checkTrajectoryContradiction [] [0, 1, -1] = true := by
+  decide +kernel
+
 theorem clash_no_trajectory {φ : ℝ → Fin clash.nodes → ℝ} {i : ℝ → Fin clash.branches.length → ℝ}
-    (h : clash.IsTrajectoryOn 0 φ i (Ici 0)) : False := by
-  have h0 := h.law 0 self_mem_Ici ⟨0, by decide⟩
-  have h1 := h.law 0 self_mem_Ici ⟨1, by decide⟩
-  simp only [clash, Element.Law, inputValue, List.get_eq_getElem] at h0 h1
-  norm_num at h0 h1
-  linarith
+    (h : clash.IsTrajectoryOn 0 φ i (Ici 0)) : False :=
+  Netlist.IsTrajectoryOn.input_ne_of_checkTrajectoryContradiction clash_check clash_contradiction
+    (uniqueDiffOn_Ici 0) h self_mem_Ici (Subsingleton.elim _ _)
 
 /-- **The inconsistent circuit has no accepted decoupling**: acceptance would give a
 trajectory. -/

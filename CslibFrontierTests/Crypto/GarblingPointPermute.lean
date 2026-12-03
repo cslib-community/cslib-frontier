@@ -27,7 +27,7 @@ answer for every outcome of the randomized garbler at every `k > 0`, and
 `ConventionalCircuit.eval_toCircuit` shows that the gate's translation to a circuit computes AND.
 
 `Scheme.encGarbled`, declared with `enc_structure`, writes the same words as the former tuple
-encoding `encPair encBits (encPair encBits encBits)` of `(F, e, d)`. `xorFamily` is computed in
+encoding `encProd encBits (encProd encBits encBits)` of `(F, e, d)`. `xorFamily` is computed in
 polynomial time, so `scheme_isEfficient` applies to it, and its certificate for `Gb` bounds the
 garbled AND gate by a polynomial in `k` for every outcome of the garbler; at `k = 2` the bound
 covers the 49 bits computed above. For the same family the simulator `PointPermute.simWord` is
@@ -114,14 +114,14 @@ open Turing.MultiTapeTM Polynomial
 
 /-- The encoded words of a garbled triple are unchanged by the `enc_structure` declaration. -/
 example (g : Scheme.Garbled) :
-    Scheme.encGarbled g = encPair encBits (encPair encBits encBits) (g.fn, g.encInfo, g.decInfo) :=
+    Scheme.encGarbled g = encProd encBits (encProd encBits encBits) (g.fn, g.encInfo, g.decInfo) :=
   rfl
 
 /-- The family `xorFamily` is computed in polynomial time. -/
 theorem xorFamily_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorFamily p.1 p.2)
-      (encPair encBits encBits) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encBits encBits)
+      (encProd encBits encBits) encBits := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBits)
   exact ComputableInPolyTime.bitsZipWithInput xor
     (hp.fst'.bitsAppend hp.fst')
     ((hp.snd'.bitsAppend hp.snd').bitsAppend hp.snd')
@@ -146,7 +146,7 @@ example : ∃ P : Polynomial ℕ,
       rw [hr]
       simp only [Scheme.coins, PointPermute.scheme, validAndGate, andGate]
       ring
-    simp only [eval_X, Scheme.encGarbled_apply, length_encPair, encBits_apply, encUnary_apply,
+    simp only [eval_X, Scheme.encGarbled_apply, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate, hr'] at h
     have hlen : 8 * k + (2 * (encValidCircuit validAndGate).length + 11) =
         2 * k + 1 + (2 * (encValidCircuit validAndGate).length + 1 + 3 * (2 * k + 3)) := by
@@ -159,7 +159,7 @@ example : ∃ P : Polynomial ℕ,
   · exact (show 49 = garbled.fn.length by decide).trans_le (hQ 2 coins (by decide))
 
 /-- The simulator of point-and-permute garbling keyed by `xorFamily` is PPT. -/
-example : Cslib.Probability.IsPPTOn (encPair encUnary (encPair encBits encValidTopo)) encPrvView
+example : Cslib.Probability.IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
     (fun (k, y, t) => PointPermute.simWord xorFamily k y t) :=
   PointPermute.isPPTOn_simWord xorFamily_polyTime
 
@@ -256,7 +256,7 @@ advantage is negligible. -/
 example {family : List Bool → List Bool → List Bool}
     (h : Cslib.Crypto.PseudorandomFunction family) :
     ∃ S : ℕ → PrvSimulator ValidTopo,
-      Cslib.Probability.IsPPTOn (encPair encUnary (encPair encBits encValidTopo)) encPrvView
+      Cslib.Probability.IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
         (fun (k, y, t) => S k y t) ∧
       Negligible fun k => prvSimAdvantage (PointPermute.scheme family) phiTopo k (S k)
         (andAdversary k) :=

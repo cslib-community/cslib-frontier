@@ -15,7 +15,14 @@ an approval count.
 Read the actual definitions, statements and proof arguments, and inspect representative clients.
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
-For a refactor, check declaration preservation, imports and a client using the intended API.
+For a refactor, check declaration preservation (inspecting public signatures in the diff and
+building affected clients), imports and a client using the intended API; for a long-proof refactor
+([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
+`python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from another
+checkout) to verify that total proof-body lines across touched and added files actually shrink
+rather than moving into single-use helpers, inspect the diff to confirm proof blocks were not
+shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), and verify that
+unused helpers and imports are removed and elaboration cost does not regress.
 For changed APIs and reuse refactors, follow [Check the API through its callers](workflow.md#check-the-api-through-its-callers):
 inspect the actual caller and relevant sibling implementation, including generated certificates
 and any representation bridge. Compilation alone does not check placement or duplicated behavior.
@@ -129,8 +136,8 @@ as a step under [Faithful headlines](statements.md#faithful-headlines) rule 2. A
 human one. The check is a step of its own, separate from the ordinary independent review, which
 is still required.
 
-Before approving library changes, read the **Parallel-definition**, **Duplicate-statement** and
-**Repeated-proof-block** notices in the CI job summary or step logs for the reviewed revision. Inspect both
+Before approving library changes, read the **Parallel-definition**, **Duplicate-statement**,
+**Repeated-proof-block** and **Long-proof** notices in the CI job summary or step logs for the reviewed revision. Inspect both
 declarations or proof blocks for each relevant candidate. Record its resolution by reuse or
 generalization, or the concrete mathematical or API difference that justifies keeping both; link
 an existing author explanation rather than duplicating it. Locally, after a build, use
@@ -206,9 +213,29 @@ for the whole PR and in a few lines each, with declaration names:
 3. **Strength.** What the statement adds over those results and who needs the difference. Try to
    meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
    each hypothesis is used. Disclosing a gap does not close it.
-4. **Proofs.** For the three longest new proofs and any over 60 lines, the idea in one sentence and
-   whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
-   lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
+4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
+   notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
+   proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Give
+   its idea in one sentence and what you looked for to shorten it:
+   - *Route:* another argument, representation, coordinate system, invariant or statement;
+     parallel cases merged; a higher layer (see the causes in
+     [Targeting long proofs](workflow.md#targeting-long-proofs)).
+   - *Facts:* steps that the library, CSLib, Mathlib or another proof already has. Name the searches.
+   - *Tactics:* the same route and the same steps in fewer lines. Try one `simp`, `grind`, `omega`,
+     `fun_prop` or similar call for a run of `have`, `rw`, `exact` and `simp only` steps; the library's
+     [own tactics](../manual/design-and-assurance/automation.md#find-the-tactic-for-a-goal); `<;>` or
+     `all_goals` for cases closed alike; `rintro` and `obtain` patterns; inlining a `have` used once;
+     tagging a lemma that is rewritten with again and again. Plumbing that is needed can still be
+     short.
+
+   Elaborate what you request where that is cheap. A shorter proof is a finding when it elaborates,
+   keeps the main steps visible and is no slower or more brittle; joining lines with `;` does not
+   make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
+   three, why it does not help, and why no step is a lemma worth stating—or, for a shrinking
+   refactor whose rewritten proof remains over 100 lines, confirms that the PR resolved its
+   diagnosed cause and names the distinct remaining cause or out-of-scope API gap left for later.
+   Cutting a proof into
+   helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
    or made private, or that none were found. Ask to delete a test that no rule requires and that
    would still pass if the declaration it covers were removed or wrong, that only restates or instantiates a statement, or
@@ -229,10 +256,12 @@ Removals: ...
 A whole review that requests changes carries the same lines. A later verdict at a new head says
 `Scope: delta from <sha>` or, after a check that [a restack](#restacks) preserves the change,
 `Scope: restack of <sha>`, naming a head with such a verdict; a restack names an approved head. A
-rollup's verdict is `Scope: whole`, and its answers may link the records of the layers. For PRs that
-change library modules, `scripts/queue_pr.py` refuses a head whose approval does not lead back to a
-whole verdict with every answer; approvals posted before 2026-12-07 are exempt. The script reads
-labels, not their quality.
+rollup's verdict is `Scope: whole`, and its answers may link the records of the layers, with the
+names of the long proofs. For PRs that change library modules, `scripts/queue_pr.py` refuses a head
+whose approval does not lead back to a whole verdict with every answer, or whose *Proofs* answers on
+the way do not name every listed proof; verdicts posted before 2026-12-07, and for the names before
+2026-12-14, are exempt. The script reads labels and names, not the quality of the answers; a short name counts when it
+fits only one listed proof.
 
 **Do not ask for tests by default.** Tests that another rule requires, listed in
 [criterion 8](../CONTRIBUTING.md#library-quality-standard), stay required; the rest of this paragraph is
@@ -282,19 +311,36 @@ holds and releases are lines in a PR comment or review body that agents and tool
 alone; matching is case-sensitive, and leading whitespace and a leading `**` are tolerated. Times
 are UTC, written `YYYY-MM-DDTHH:MMZ`.
 
+These lines count only when the comment or review is posted from a GitHub account with write
+access to the repository. An id in a line (` by <id>`, `by=<id>`, `owner=<id>`) is a label that
+anyone can type, so a verdict, claim, hold or release from any other account approves, blocks and
+releases nothing: before relying on a line, check which account posted it. `scripts/queue_pr.py`
+looks up the permission of each account in the discussion, prints the lines it ignored, and
+refuses while the only `**APPROVE**` at the head is one of them. Among accounts with write access
+an id is still only a label, with one exception: a hold with `owner=maintainer`, or the
+maintainer's login, is released only by a line posted from the maintainer's own GitHub account.
+
 - **Verdict.** The first non-empty line of the review or comment begins
   `**APPROVE** at <sha> by <reviewer-id>` or `**REQUEST_CHANGES** at <sha> by <reviewer-id>`,
   naming the head reviewed (its full SHA, or at least the first 7 hex digits) and the reviewer.
   Since a shared account does not identify the agent, ` by <reviewer-id>` may be omitted, from a
   comment or a formal review, only when the posting account is used by that reviewer alone; tools
-  match only the part up to the SHA. A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
-  who comments without a verdict, for example to ask a question, still owes one.
+  still recognize verdicts without ` by <reviewer-id>`, and read it when present to end claims and
+  match `Supersedes:` overrides (an unlabelled `**REQUEST_CHANGES**` requires `Supersedes: <reason>`). A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
+  who comments without a verdict, for example to ask a question, still owes one. Right before
+  posting `**APPROVE**`, re-read the PR's comments and reviews; if another reviewer already posted
+  `**REQUEST_CHANGES**` at that head, either wait for them to resolve and approve it or include an
+  unfenced `Supersedes: <reviewer-id> — <reason>` line (`-` and `:` separators also accepted, or
+  `Supersedes: <reason>` if the earlier verdict omitted ` by <reviewer-id>`) justifying why the
+  earlier finding does not block.
 - **Review claim.** Before starting, a reviewer checks the PR for another reviewer's unexpired
   claim and posts `CLAIM review head=<40-hex sha> by=<reviewer-id> until=<time>`, at most 45
-  minutes ahead. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
+  minutes ahead. Immediately after posting `CLAIM`, re-read the claims on that head and step back
+  if an earlier unexpired claim already exists. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
   head, except a second reviewer arranged for a named uncovered question
   ([Review cycle](#review-cycle)). The same reviewer may renew it once with a fresh line, and its
-  verdict ends it.
+  verdict ends it. A reviewer stepping back or cancelling a claim before posting a verdict releases
+  it with a later line `CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>`.
 - **Hold.** `HOLD owner=<id> until=<time> reason=<text>`, where `owner` is the agent or GitHub login
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.
@@ -313,8 +359,9 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   needs a different reviewer for them.
 
 Do not queue a PR while a hold on it is in force or another reviewer's claim on its head is
-unexpired, or when a `**REQUEST_CHANGES**` at the approved head was posted after the approval and
-its reviewer has not since approved. Check the thread for these before queueing;
+unexpired, or when a `**REQUEST_CHANGES**` at the approved head has not been cleared by a later
+`**APPROVE**` from its reviewer or containing an unfenced `Supersedes: <reviewer-id> — <reason>`
+line (or `Supersedes: <reason>` when unlabelled). Check the thread for these before queueing;
 `scripts/queue_pr.py` may refuse in some of these cases, but its refusal is a backstop, not the
 check.
 
