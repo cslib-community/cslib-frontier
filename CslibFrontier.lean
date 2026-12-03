@@ -7846,6 +7846,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.DirectedShift
+public import CslibFrontier.Computability.CostedIR.Comp
 public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.VariableBlocks
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Compile
