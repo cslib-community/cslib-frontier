@@ -321,7 +321,7 @@ private theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   simp [realOfList, ofList_apply]
 
 /-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
-private theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
+theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
     (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
   have h : (Rat.castHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
       realOfRows n n P *ᵥ realOfList n x :=
@@ -367,7 +367,7 @@ private theorem taylorAux_spec (n : ℕ) (A : List (List ℚ)) (h : ℚ) (c₀ :
       simp
 
 /-- **Soundness of the Taylor computation.** -/
-private theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
+theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
     realOfList n (taylor n A h K c).1 = ∑ j ∈ Finset.range K,
         ((h : ℝ) ^ j / j.factorial) • (realOfRows n n A ^ j *ᵥ realOfList n c) ∧
       realOfList n (taylor n A h K c).2 =
@@ -1056,6 +1056,21 @@ theorem taylorZ_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A : List (List
     funext i; simp)
   simpa [taylorZ] using this
 
+/-- **The scaled step.** For `A = Â / a` and a rational step `h = ĥ / d` (`h.num / h.den`), the
+integer step `ĥ Â` is `h e A` with `e = a d`: the hypothesis of `taylorZ_spec` for these data. -/
+theorem num_smul_realOfZRows_mulVec {n a : ℕ} {A : List (List ℤ)} (ha : 0 < a) (h : ℚ)
+    (w : Fin n → ℝ) : (h.num : ℝ) • (realOfZRows n A *ᵥ w) =
+      ((h : ℝ) * ((a * h.den : ℤ) : ℝ)) • (realOfRows n n (ratRowsOfZ a A) *ᵥ w) := by
+  have ha' : (a : ℝ) ≠ 0 := by positivity
+  have hn : (h.num : ℝ) = (h : ℝ) * h.den := by
+    have hd : (h.den : ℝ) ≠ 0 := by positivity
+    rw [Rat.cast_def]
+    field_simp
+  rw [realOfRows_ratRowsOfZ n a A, smul_mulVec, smul_smul, hn]
+  congr 1
+  push_cast
+  field_simp
+
 /-- The integer form of the Taylor check of `StepBandCert.stepOk`, for `A = Â / a`,
 `P = P̂ / p`, the step `h = ĥ / d` (`h.num / h.den`) and centers `c = ĉ / D`, `c' = ĉ' / D'`:
 with `e = a d` and `M = K! eᴷ D`, the deviation `M D' (T - c') = D' σ - M ĉ'` and the omitted
@@ -1088,18 +1103,7 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
   have hD0 : (D : ℝ) ≠ 0 := by positivity
   have hD'0 : (D' : ℝ) ≠ 0 := by positivity
   have hp0 : (0 : ℝ) < p := by exact_mod_cast hp
-  have hZA : ∀ w : Fin n → ℝ, (h.num : ℝ) • (realOfZRows n A *ᵥ w) =
-      ((h : ℝ) * (e : ℝ)) • (Aq *ᵥ w) := by
-    intro w
-    have hn : (h.num : ℝ) = (h : ℝ) * h.den := by
-      have hd : (h.den : ℝ) ≠ 0 := by positivity
-      rw [Rat.cast_def]
-      field_simp
-    rw [show Aq = ((a : ℝ)⁻¹) • realOfZRows n A from realOfRows_ratRowsOfZ n a A, smul_mulVec,
-      smul_smul, hn, he]
-    congr 1
-    push_cast
-    field_simp
+  have hZA := num_smul_realOfZRows_mulVec (n := n) (A := A) ha h
   have hc : realOfZ n c = (D : ℝ) • cq := by
     rw [show cq = _ from realOfList_ratOfZ n D c, smul_smul, mul_inv_cancel₀ hD0, one_smul]
   obtain ⟨hT, hQ⟩ := taylorZ_spec n Aq A e h.num h D cq c K hZA hc
