@@ -5,21 +5,16 @@ Authors: Uladzislau Artsemyeu
 -/
 
 module
--- upstream: local-only (checked example of empty polynomial restriction rounds)
+-- upstream: local-only (module client check for the polynomial circuit cutoff)
 
 import CslibFrontier.Computability.MCSP.FormulaLowerBound
+import Mathlib.Tactic.Ring
 
 namespace Cslib.MCSP.Tests
 
-open Circuits Circuits.Boolean BitString
-open scoped Finset
-
--- The empty sequence preserves all four addresses, and its zero completion is accepted
--- at a one-gate cutoff.
-example :
-    4 ≤ formulaSize ((GapMCSP.yesSet fun _ => 1).slice 4) + computableFunctionsLogBound 2 1 := by
-  have h := card_free_polynomialRestrictions_le_formulaSize_add_description
-    (fun _ => 1) (m := 2) (d := 0) (by decide) 0 [] (by decide)
-  simpa [Function.comp_def] using h
+-- A module importer can expand the cutoff and compute its cubic polynomial.
+example (m : ℕ) : polynomialRestrictionCutoff 0 m = 26 * m ^ 3 + 18 * m ^ 2 + 6 * m + 1 := by
+  simp [polynomialRestrictionCutoff]
+  ring
 
 end Cslib.MCSP.Tests

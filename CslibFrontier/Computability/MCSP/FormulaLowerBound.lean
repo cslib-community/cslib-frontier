@@ -100,29 +100,16 @@ theorem card_free_le_formulaSize_add_description (s : ℕ → ℕ) (m : ℕ)
         have h := congrFun (BitString.PartialAssignment.agrees_iff_fill_eq.mp hcenter) i
         simpa [hi] using h.symm
       simp [hi, hc, BitString.PartialAssignment.mem_free]
-  have haccepted : (↑(Restrictions.acceptingTables f) : Set (BitString (2 ^ m))) =
-      {T | (⟨m, T, s m⟩ : MCSP.Instance) ∈ Cslib.MCSP} := by
-    ext T
-    simp [f, MCSP.mem_iff, MCSP.Instance.function]
-  have hcount : #(Restrictions.acceptingTables f) ≤ 2 ^ computableFunctionsLogBound m (s m) := by
-    rw [← Set.ncard_coe_finset, haccepted, MCSP.ncard_setOf_mem]
-    exact card_computableFunctions_le_two_pow m (s m)
-  have h := (Restrictions.pow_card_inessential_le f center ρ.free haccept).trans hcount
+  have h := Restrictions.mcsp_slice_restriction_loss s m center ρ.free haccept
+  change #ρ.free ≤ #(Restrictions.essentialPositions (fun x => f (ρ.free.piecewise x center))
+    ρ.free) + _ at h
   rw [heq] at h
-  have hdiff := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp h
-  let ess := Restrictions.essentialPositions (f ∘ ρ.fill) ρ.free
-  have hsub : ess ⊆ ρ.free := fun _ hi => (Restrictions.mem_essentialPositions.mp hi).1
-  have hparts := Finset.card_sdiff_add_card_eq_card hsub
-  have hsize := card_essentialPositions_le_formulaSize (f ∘ ρ.fill) ρ.free
-  change #(ρ.free \ ess) ≤ computableFunctionsLogBound m (s m) at hdiff
-  change #ess ≤ formulaSize (f ∘ ρ.fill) at hsize
-  change #ρ.free ≤ formulaSize (f ∘ ρ.fill) + _
-  omega
+  exact h.trans (add_le_add (card_essentialPositions_le_formulaSize (f ∘ ρ.fill) ρ.free) le_rfl)
 
 /-- For a list of polynomial restriction rounds, a cutoff covering the explicit circuit budget
 accepts the zero completion. Consequently the restricted formula has at least one leaf for each
 free position except for the loss accounted for by the circuit description bound. -/
-theorem card_free_polynomialRestrictions_le_formulaSize_add_description
+private theorem card_free_polynomialRestrictions_le_formulaSize_add_description
     (s : ℕ → ℕ) {m d : ℕ} (hm : m ≠ 0) (b : Fin m) (cs : List (Fin d → BinaryField m))
     (hcutoff : 1 + cs.length * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * b.val + 6) ≤ s m) :
     #(polynomialRestrictions hm b cs).free ≤
@@ -272,7 +259,7 @@ theorem formulaSize_slice_lower_bound
 
 /-- A cubic cutoff that admits zero completions of up to `m` polynomial restriction rounds
 with `2^(3*k)` coefficients and a `2*k`-bit prefix. -/
-def polynomialRestrictionCutoff (k m : ℕ) : ℕ :=
+@[expose] def polynomialRestrictionCutoff (k m : ℕ) : ℕ :=
   1 + m * (2 * (m + 2 ^ (3 * k) * (13 * m ^ 2 + 8 * m)) + 8 * k + 6)
 
 private theorem description_with_slack_eventually (k : ℕ) :
