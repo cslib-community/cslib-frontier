@@ -66,16 +66,21 @@ model (`gRO`).
   `.PerfectlyComplete`, and `.toGlobalProtocol`.
 * `Cslib.Crypto.Protocols.UC.gHonestCommitEnv`,
   `Cslib.Crypto.Protocols.UC.gCorruptReceiverEnv`,
-  `Cslib.Crypto.Protocols.UC.gCorruptCommitterEnv`: honest-completeness, corrupted-receiver, and
-  corrupted-committer equivocation environments in the global-setup model.
+  `Cslib.Crypto.Protocols.UC.gCorruptCommitterEnv`,
+  `Cslib.Crypto.Protocols.UC.gSimulatedTranscriptGame`: honest-completeness, corrupted-receiver,
+  and corrupted-committer equivocation environments and shared simulated transcript game in the
+  global-setup model.
 * `Cslib.Crypto.Protocols.UC.roCommitGlobal`: hash-based global-RO bit commitment scheme.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.eval_gExec_gHonestCommitEnv`: honest execution achieves `acceptGame`.
-* `Cslib.Crypto.Protocols.UC.gExec_real_gCorruptCommitterEnv_eq_gExec_fcom_gCorruptReceiverEnv`:
-  exact program equality between real `C = {0}` equivocation and ideal `C = {1}` simulation for
-  every global setup `G`.
+* `Cslib.Crypto.Protocols.UC.eval_gExec_gHonestCommitEnv`,
+  `Cslib.Crypto.Protocols.UC.eval_gExec_real_gCorruptReceiverEnv`: honest and corrupted-receiver
+  real executions achieve `acceptGame`.
+* `Cslib.Crypto.Protocols.UC.gExec_fcom_gCorruptReceiverEnv_eq`,
+  `Cslib.Crypto.Protocols.UC.gExec_real_gCorruptCommitterEnv_eq_gExec_fcom_gCorruptReceiverEnv`:
+  exact program equality reducing ideal `C = {1}` simulation and real `C = {0}` equivocation to
+  `gSimulatedTranscriptGame` for every global setup `G`.
 * `Cslib.Crypto.Protocols.UC.gAcceptProb_add_le_one_add_gAdvantage`: quantitative Canetti–Fischlin
   trade-off for arbitrary global setup `G`.
 * `Cslib.Crypto.Protocols.UC.not_gEmulatesDummyWithin_fcom`,
@@ -345,7 +350,7 @@ variable {ιG : Type} (GSpec : ιG → Type)
 /-- On `C = {1}` in state `.committed b recDel`, running any network+`GSpec` program against
 `shareRight (routeCorrupt {1} (fcom.toGlobalProtocol κ {1}))` factors through the bit-independent
 machine `shareRight (liftEmptyMachine GSpec fcomCommittedView)`. -/
-theorem runFrom_shareRight_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
+private theorem runFrom_shareRight_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
     (program : ProbOracleComp
       (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
         (RoutedNetR CommitmentOutput (Option CommitmentOutput)) ⊕ₒ GSpec) α)
@@ -493,21 +498,6 @@ section GlobalEnvironments
 
 variable {ιG : Type} {GSpec : ιG → Type} {CommitMsg OpenMsg : Type}
 
-/-- Querying party `i` in a global-setup commitment `GlobalEnvironment`. -/
-def gQueryParty {AdvQ AdvR : Type} (i : Fin 2) (x : CommitmentInput) :
-    ProbOracleComp (execSpec 2 CommitmentInput CommitmentOutput AdvQ AdvR ⊕ₒ GSpec)
-      (Option CommitmentOutput) :=
-  ProbOracleComp.query
-    (spec := execSpec 2 CommitmentInput CommitmentOutput AdvQ AdvR ⊕ₒ GSpec)
-    (Sum.inl (Sum.inl (i, x)))
-
-/-- Querying the adversary in a global-setup commitment `GlobalEnvironment`. -/
-def gQueryAdv {AdvQ AdvR : Type} (q : AdvQ) :
-    ProbOracleComp (execSpec 2 CommitmentInput CommitmentOutput AdvQ AdvR ⊕ₒ GSpec) AdvR :=
-  ProbOracleComp.query
-    (spec := execSpec 2 CommitmentInput CommitmentOutput AdvQ AdvR ⊕ₒ GSpec)
-    (Sum.inl (Sum.inr q))
-
 /-- Honest-execution environment (`C = ∅`) in the global-setup model: instructs committer `0` to
 commit to `b`, forwards `c` to receiver `1`, instructs committer `0` to open, forwards `o` to
 receiver `1`, and checks whether receiver `1` outputs `some (.opened b)`. -/
@@ -555,8 +545,7 @@ polynomial call budget `pV + 4`. -/
 theorem gCorruptReceiverEnv_polyBounded {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg}
     {pV : Polynomial ℕ} (hV : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ))
     (b : Bool) : (gCorruptReceiverEnv scheme b).PolyBounded (pV + 4) := fun κ _ => by
-  simp only [Polynomial.eval_add, Polynomial.eval_ofNat, gCorruptReceiverEnv, gQueryParty,
-    gQueryAdv]
+  simp only [Polynomial.eval_add, Polynomial.eval_ofNat, gCorruptReceiverEnv]
   have hbud : pV.eval κ + 4 = 1 + (1 + (1 + (1 + pV.eval κ))) := by omega
   rw [hbud]
   refine (OracleComp.IsCostBounded.query _).bind fun _ =>
@@ -590,16 +579,17 @@ def gSimOpen (S₁ : GlobalCommitmentSim GSpec CommitMsg OpenMsg)
       (liftNetWithG (((S₁ κ {1}).handle (.inr .readOpen)).run st₁)) (.opened b recDel₁)
 
 /-- Budget of `gSimCommit S₁ κ` when `(S₁ κ {1}).IsBounded t`. -/
-theorem isQueryBounded_gSimCommit {S₁ : GlobalCommitmentSim GSpec CommitMsg OpenMsg} {κ t : ℕ}
-    (hS : (S₁ κ {1}).IsBounded t) : OracleComp.IsQueryBounded (gSimCommit S₁ κ) (3 * t) := by
+private theorem isQueryBounded_gSimCommit {S₁ : GlobalCommitmentSim GSpec CommitMsg OpenMsg}
+    {κ t : ℕ} (hS : (S₁ κ {1}).IsBounded t) :
+    OracleComp.IsQueryBounded (gSimCommit S₁ κ) (3 * t) := by
   have hsr : (shareRight (liftEmptyMachine GSpec fcomCommittedView)).IsBounded 1 :=
     isBounded_shareRight_zero (isBounded_liftEmptyMachine GSpec fcomCommittedView_isBounded)
   exact ((Machine.isQueryBounded_sample hS.1).bind fun st₀ =>
     Machine.isQueryBounded_runFrom hsr (hS.2 (.inr .readCommit) st₀) false).mono (by omega)
 
 /-- Budget of `gSimOpen S₁ b κ st₁ recDel₁` when `(S₁ κ {1}).IsBounded t`. -/
-theorem isQueryBounded_gSimOpen {S₁ : GlobalCommitmentSim GSpec CommitMsg OpenMsg} {κ t : ℕ}
-    (hS : (S₁ κ {1}).IsBounded t) (b : Bool) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool) :
+private theorem isQueryBounded_gSimOpen {S₁ : GlobalCommitmentSim GSpec CommitMsg OpenMsg}
+    {κ t : ℕ} (hS : (S₁ κ {1}).IsBounded t) (b : Bool) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool) :
     OracleComp.IsQueryBounded (gSimOpen S₁ b κ st₁ recDel₁) (2 * t) := by
   have hf : (routeCorrupt ({1} : Finset (Fin 2))
       (fcom.toGlobalProtocol (GSpec := GSpec) κ {1})).IsBounded 0 := by
@@ -673,7 +663,7 @@ theorem gCorruptCommitterEnv_polyBounded {S₁ : GlobalCommitmentSim GSpec Commi
     {pS : Polynomial ℕ} (hS : ∀ κ, (S₁ κ {1}).IsBounded (pS.eval κ)) (b : Bool) :
     (gCorruptCommitterEnv S₁ b).PolyBounded (5 * pS + 4) := fun κ _ => by
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, gCorruptCommitterEnv,
-    gCorruptCommitterPrefix, gCorruptCommitterSuffix, gQueryParty, gQueryAdv]
+    gCorruptCommitterPrefix, gCorruptCommitterSuffix]
   have hbud : 5 * pS.eval κ + 4 = (3 * pS.eval κ + 1) + (1 + (2 * pS.eval κ + (1 + 1))) := by omega
   rw [hbud]
   refine ((Machine.isQueryBounded_liftRightProgram _ (isQueryBounded_gSimCommit (hS κ))).bind
@@ -775,7 +765,7 @@ private theorem link_fcom_gCorruptReceiverEnv_eq
   simp only [gSimulatedTranscriptGame, gSimCommit, gSimOpen]
   refine Eq.trans ?_ (bind_assoc _ _ _).symm
   refine bind_congr fun st₀ => ?_
-  simp only [gCorruptReceiverEnv, gQueryParty, gQueryAdv, Machine.runFrom_bind,
+  simp only [gCorruptReceiverEnv, Machine.runFrom_bind,
     Machine.runFrom_query, map_bind]
   rw [hcm st₀, pure_bind]
   change ((Equiv.prodAssoc _ _ _ <$> (shareRight P₁).runFrom
@@ -870,7 +860,7 @@ theorem eval_gExec_gHonestCommitEnv (scheme : GlobalCommitmentScheme GSpec Commi
       scheme.acceptGame G κ b := by
   rw [gExec_dummyAdversary, GlobalCommitmentScheme.acceptGame]
   refine congrArg (fun p => ((G κ).run p).eval) ?_
-  simp only [Machine.link, init_gProto, gHonestCommitEnv, gQueryParty, gQueryAdv,
+  simp only [Machine.link, init_gProto, gHonestCommitEnv,
     Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.sample_pure, pure_bind, map_bind]
   rw [handle_gProto_commit scheme κ ∅ (Finset.notMem_empty 0), bind_map_left]
   refine bind_congr fun co => ?_
@@ -923,7 +913,7 @@ theorem eval_gExec_real_gCorruptReceiverEnv
       scheme.acceptGame G κ b := by
   rw [gExec_dummyAdversary, GlobalCommitmentScheme.acceptGame]
   refine congrArg (fun p => ((G κ).run p).eval) ?_
-  simp only [Machine.link, init_gProto, gCorruptReceiverEnv, gQueryParty, gQueryAdv,
+  simp only [Machine.link, init_gProto, gCorruptReceiverEnv,
     Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.sample_pure, pure_bind, map_bind]
   rw [handle_gProto_commit scheme κ {1} (by decide), bind_map_left]
   refine bind_congr fun co => ?_
@@ -971,8 +961,7 @@ private theorem link_real_gCorruptCommitterEnv_eq
   have hq : ((shareRight (routeCorrupt {0} (scheme.toGlobalProtocol κ {0}))).handle
       (.inl (.inl (1, .query)))).run (gProtoState scheme κ {0} .idle (.committed c)) =
       pure (some .receipt, gProtoState scheme κ {0} .idle (.committed c)) := rfl
-  simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, gCorruptCommitterSuffix,
-    gQueryParty, gQueryAdv]
+  simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, gCorruptCommitterSuffix]
   rw [hdc, map_pure, pure_bind]
   simp only [Prod.map_apply, _root_.id_eq]
   rw [Machine.runFrom_bind, Machine.runFrom_query, hq, pure_bind]
@@ -1000,9 +989,8 @@ theorem gExec_real_gCorruptCommitterEnv_eq_gExec_fcom_gCorruptReceiverEnv
     GlobalExec G scheme.toGlobalProtocol (gDummyAdversary 2 _ _ GSpec) {0}
         (gCorruptCommitterEnv S₁ b) κ z₁ =
       GlobalExec G fcom.toGlobalProtocol S₁ {1} (gCorruptReceiverEnv scheme b) κ z₂ := by
-  rw [gExec_dummyAdversary, link_real_gCorruptCommitterEnv_eq]
-  simp only [GlobalExec, gExecMachine, Machine.run_comp]
-  rw [link_fcom_gCorruptReceiverEnv_eq]
+  rw [gExec_dummyAdversary, link_real_gCorruptCommitterEnv_eq,
+    gExec_fcom_gCorruptReceiverEnv_eq]
 
 end ExactLaws
 
@@ -1035,7 +1023,7 @@ private theorem eval_gCorruptCommitterSuffix_locked_not (G : GlobalSetup GSpec)
     ((gFcomLockedMachine GSpec G S₀ bStar κ).runFrom
       (gCorruptCommitterSuffix S₁ (!bStar) κ (some (st₁, recDel₁)))
       (gFcomLockedState GSpec G S₀ bStar κ stS₀ phase sG))).eval = PMF.pure false
-  simp only [gCorruptCommitterSuffix, gQueryParty, gQueryAdv, Machine.runFrom_bind,
+  simp only [gCorruptCommitterSuffix, Machine.runFrom_bind,
     Machine.runFrom_query, Machine.closeProgram_bind, map_bind]
   rw [handle_gFcomLocked_query_one]
   simp only [Machine.closeProgram_pure, pure_bind]
@@ -1079,7 +1067,7 @@ private theorem succProbability_gCorruptCommitterSuffix_add_le_one (G : GlobalSe
         handle_gExec_party_of_pure (S₀ κ {0})
           (routeCorrupt ({0} : Finset (Fin 2)) (fcom.toGlobalProtocol (GSpec := GSpec) κ {0}))
           (G κ) (1, .query) stS₀ .idle .idle sG none rfl
-      simp only [gCorruptCommitterSuffix, gQueryParty, Machine.runFrom_bind, Machine.runFrom_query]
+      simp only [gCorruptCommitterSuffix, Machine.runFrom_bind, Machine.runFrom_query]
       rw [hidle]
       simp [Game.succProbability]
     · have h := eval_gCorruptCommitterSuffix_locked_not G S₁ S₀ bStar κ st₁ recDel₁ stS₀ phase sG

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -38,36 +37,24 @@ association-list cache `List (List Bool × List Bool)` and draws fresh `outLen �
   `gRO outLen` constant per-activation call budget `1` (`gRO_isBounded`) for every output-length
   function `outLen : ℕ → ℕ`, even unconstrained ones.
 * **Function-table representation (`gROFn`):** `RandomOracle.ofList` maps the association-list
-  cache of `gRO` to the partial-function cache `RandomOracle.Cache` of `gROFn`
-  (`handle_gROFn_ofList`), giving identical execution distributions (`eval_gExec_gRO_eq_gROFn`)
-  while exposing `Function.update` commutativity for disjoint keys.
+  cache of `gRO` to the partial-function cache `RandomOracle.Cache` of `gROFn`, giving identical
+  execution distributions (`eval_gRO_run_eq_gROFn`) while exposing `Function.update` commutativity
+  for disjoint keys.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.GlobalSetup.PolyBounded`: polynomial per-activation call budget for a
-  global setup.
 * `Cslib.Crypto.Protocols.UC.sampleWord`: single-call uniform `n`-bit word sampler.
 * `Cslib.Crypto.Protocols.UC.gRO`: shared non-programmable global random oracle with list cache.
 * `Cslib.Crypto.Protocols.UC.gROFn`: equivalent partial-function-table representation of `gRO`.
-* `Cslib.Crypto.Protocols.UC.liftEmptyMachine`: embed a closed machine into an open global-setup
-  interface without calling `GSpec`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.sampleWord_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.eval_sampleWord`: budget and uniform law of `sampleWord`.
-* `Cslib.Crypto.Protocols.UC.gRO_isBounded`, `Cslib.Crypto.Protocols.UC.gRO_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.closeEval_gRO_handle`: call budget and memoized step law of `gRO`.
+* `Cslib.Crypto.Protocols.UC.gRO_isBounded`, `Cslib.Crypto.Protocols.UC.closeEval_gRO_handle`:
+  call budget and memoized step law of `gRO`.
 * `Cslib.Crypto.Protocols.UC.closeEval_gROFn_handle`,
-  `Cslib.Crypto.Protocols.UC.eval_gRO_run_eq_gROFn`,
-  `Cslib.Crypto.Protocols.UC.eval_gExec_gRO_eq_gROFn`: exact equivalence of `gRO` and `gROFn`.
-* `Cslib.Crypto.Protocols.UC.isBounded_liftEmptyMachine`,
-  `Cslib.Crypto.Protocols.UC.liftEmptyMachine_ideal_toProtocol`,
-  `Cslib.Crypto.Protocols.UC.routeCorrupt_liftEmptyMachine`: lifting closed machines into `GSpec`.
-* `Cslib.Crypto.Protocols.UC.runFrom_shareRight_liftRightProgram`,
-  `Cslib.Crypto.Protocols.UC.runFrom_gLiftAdversary_liftRightProgram`,
-  `Cslib.Crypto.Protocols.UC.shareRight_handle_inr`,
-  `Cslib.Crypto.Protocols.UC.closeEval_comp_of_pure`: shared-port wiring helpers.
+  `Cslib.Crypto.Protocols.UC.eval_gRO_run_eq_gROFn`: exact equivalence of `gRO` and `gROFn`.
 
 ## References
 
@@ -83,14 +70,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Probability
 open scoped ENNReal
-
-/-! ### Global-setup polynomial call budgets -/
-
-/-- A global setup `G` has polynomial call budget `p` when at every security parameter `κ`, its
-initialization and every activation make at most `p.eval κ` calls. -/
-def GlobalSetup.PolyBounded {ιG : Type} {GSpec : ιG → Type} (G : GlobalSetup GSpec)
-    (p : Polynomial ℕ) : Prop :=
-  ∀ κ, (G κ).IsBounded (p.eval κ)
 
 /-! ### Single-call uniform bit-string sampler -/
 
@@ -151,11 +130,6 @@ theorem gRO_isBounded (outLen : ℕ → ℕ) (κ : ℕ) : (gRO outLen κ).IsBoun
     exact ((sampleWord_isQueryBounded (outLen κ)).bind fun v =>
       OracleComp.IsCostBounded.pure (v, (q, v) :: cache) 0).mono (by omega)
 
-/-- `gRO outLen` has constant polynomial call budget `1`. -/
-theorem gRO_polyBounded (outLen : ℕ → ℕ) : (gRO outLen).PolyBounded 1 := fun κ => by
-  rw [Polynomial.eval_one]
-  exact gRO_isBounded outLen κ
-
 /-- Closed evaluation of one `gRO outLen κ` activation reduces directly to `Cslib.memoize` over
 `BitString.uniformList (outLen κ)`. -/
 theorem closeEval_gRO_handle (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
@@ -192,7 +166,7 @@ theorem closeEval_gROFn_handle (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
   | none => simp only [Machine.closeEval_map, Machine.closeEval_sample, eval_sampleWord]
 
 /-- `RandomOracle.ofList` intertwines each activation of `gRO` with `gROFn`. -/
-theorem handle_gROFn_ofList (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
+private theorem handle_gROFn_ofList (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
     (cache : List (List Bool × List Bool)) :
     ((gROFn outLen κ).handle q).run (RandomOracle.ofList cache) =
       Prod.map _root_.id RandomOracle.ofList <$> ((gRO outLen κ).handle q).run cache := by
@@ -220,163 +194,6 @@ theorem eval_gRO_run_eq_gROFn (outLen : ℕ → ℕ) (κ : ℕ) {α : Type}
   dsimp only [gROFn, gRO] at h
   rw [h, Functor.map_map]
   rfl
-
-/-- Any global-setup execution with `gRO outLen` has the exact same outcome distribution as the same
-execution with the partial-function-table setup `gROFn outLen`. -/
-theorem eval_gExec_gRO_eq_gROFn (outLen : ℕ → ℕ)
-    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : GlobalProtocol n In Out NetQ NetR (netSpec (List Bool) (List Bool)))
-    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR (netSpec (List Bool) (List Bool)))
-    (C : Finset (Fin n))
-    (Z : GlobalEnvironment n In Out AdvQ AdvR (netSpec (List Bool) (List Bool)))
-    (κ : ℕ) (z : List Bool) :
-    (GlobalExec (gRO outLen) π A C Z κ z).eval =
-      (GlobalExec (gROFn outLen) π A C Z κ z).eval := by
-  simp only [GlobalExec, gExecMachine, Machine.run_comp]
-  exact eval_gRO_run_eq_gROFn outLen κ _
-
-/-! ### Shared-port wiring lemmas -/
-
-/-- Querying the shared right port of `shareRight M` forwards directly to `I` without modifying
-`M`'s state. -/
-theorem shareRight_handle_inr {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) (g : ιI) (s : M.State) :
-    ((shareRight M).handle (.inr g)).run s = (fun a => (a, s)) <$> ProbOracleComp.query g := by
-  dsimp only [shareRight]
-  rw [StateT.run_lift, bind_pure_comp]
-
-/-- Running a right-port program `Machine.liftRightProgram E prog` against `shareRight M` forwards
-every query directly to `I` and leaves `M`'s state unchanged. -/
-theorem runFrom_shareRight_liftRightProgram {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {α : Type} (M : Machine I E) (prog : ProbOracleComp I α) (s : M.State) :
-    (shareRight M).runFrom (Machine.liftRightProgram E prog) s =
-      (fun a => (a, s)) <$> prog := by
-  have h := Machine.runFrom_interpret_of_forward (shareRight M)
-    (OracleComp.sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec (E ⊕ₒ I)) (.inl k))
-      (fun q => ProbOracleComp.query (spec := E ⊕ₒ I) (.inr q)))
-    (OracleComp.sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-      (fun q => ProbOracleComp.query (spec := I) q))
-    (fun q s' => by
-      cases q with
-      | inl k => exact (shareRight M).runFrom_sample (ProbComp.unifFin k) s'
-      | inr g =>
-        change (shareRight M).runFrom (ProbOracleComp.query (.inr g)) s' =
-          (fun a => (a, s')) <$> ProbOracleComp.query g
-        rw [Machine.runFrom_query]
-        exact shareRight_handle_inr M g s')
-    prog s
-  have hid : OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-        (fun q => ProbOracleComp.query (spec := I) q)) prog = prog := by
-    have hq : OracleComp.sumHandler
-        (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-        (fun q => ProbOracleComp.query (spec := I) q) =
-        fun q => OracleComp.query (spec := probOracleSpec I) q := by
-      funext q; cases q <;> rfl
-    rw [hq, OracleComp.interpret_query_eq_self]
-  rw [hid] at h
-  exact h
-
-/-- Running a direct `GSpec` program `Machine.liftRightProgram _ prog` against `gLiftAdversary A`
-forwards every `GSpec` call unchanged and leaves `A`'s state unchanged. -/
-theorem runFrom_gLiftAdversary_liftRightProgram {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {ιG : Type} {GSpec : ιG → Type} {α : Type}
-    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR))
-    (prog : ProbOracleComp GSpec α) (s : A.State) :
-    (gLiftAdversary (n := n) (In := In) (Out := Out) A).runFrom
-        (Machine.liftRightProgram (execSpec n In Out AdvQ AdvR) prog) s =
-      (fun a => (a, s)) <$>
-        Machine.liftRightProgram (protocolSpec n In Out NetQ NetR) prog := by
-  refine Machine.runFrom_interpret_of_forward (gLiftAdversary A) _ _ (fun q s' => ?_) prog s
-  cases q with
-  | inl k => exact (gLiftAdversary A).runFrom_sample (ProbComp.unifFin k) s'
-  | inr g =>
-    change (gLiftAdversary (n := n) (In := In) (Out := Out) A).runFrom
-        (ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) (Sum.inr g)) s' =
-      (fun a => (a, s')) <$>
-        ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inr g)
-    rw [Machine.runFrom_query]
-    dsimp only [gLiftAdversary] at s' ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-
-/-- When an activation of `M` is pure (`pure (r, sM')`), evaluating one activation of `M.comp P`
-is `PMF.pure (r, (sM', sP))` without calling `P`. -/
-theorem closeEval_comp_of_pure {ιJ ιE : Type} {J : ιJ → Type} {E : ιE → Type}
-    (M : Machine J E) (P : Machine OracleSpec.empty J) (q : ιE)
-    (sM sM' : M.State) (sP : P.State) (r : E q)
-    (hpure : (M.handle q).run sM = pure (r, sM')) :
-    Machine.closeEval (((M.comp P).handle q).run (sM, sP)) = PMF.pure (r, (sM', sP)) := by
-  rw [Machine.closeEval_comp_handle, hpure, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
-  rfl
-
-/-! ### Lifting closed machines to an open global-setup interface -/
-
-/-- Embed a closed machine `M : Machine OracleSpec.empty E` into `Machine GSpec E` without making
-any calls to `GSpec`. -/
-def liftEmptyMachine {ιG ιE : Type} (GSpec : ιG → Type) {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) : Machine GSpec E where
-  State := M.State
-  init := M.init
-  handle q s := ProbOracleComp.sample (Machine.closeProgram ((M.handle q).run s))
-
-/-- Lifting a closed machine preserves its per-activation call budget. -/
-theorem isBounded_liftEmptyMachine {ιG ιE : Type} (GSpec : ιG → Type) {E : ιE → Type}
-    {M : Machine OracleSpec.empty E} {t : ℕ} (h : M.IsBounded t) :
-    (liftEmptyMachine GSpec M).IsBounded t :=
-  ⟨h.1, fun q s => Machine.isQueryBounded_sample (Machine.isQueryBounded_closeProgram (h.2 q s))⟩
-
-/-- Lifting `F.toProtocol κ C` to `GSpec` equals `F.toGlobalProtocol κ C`. -/
-theorem liftEmptyMachine_ideal_toProtocol {n : ℕ} {In Out BackQ BackR ιG : Type}
-    (GSpec : ιG → Type) (F : IdealFunctionality n In Out BackQ BackR)
-    (κ : ℕ) (C : Finset (Fin n)) :
-    liftEmptyMachine GSpec (F.toProtocol κ C) = F.toGlobalProtocol κ C := by
-  dsimp only [liftEmptyMachine, IdealFunctionality.toProtocol, IdealFunctionality.toGlobalProtocol]
-  congr 1 with q s : 2
-  rcases q with ⟨i, x⟩ | q <;> exact congrArg ProbOracleComp.sample (Machine.closeProgram_sample _)
-
-/-- Activation-level commutation of `routeCorrupt` with `liftEmptyMachine GSpec`. -/
-theorem handle_routeCorrupt_liftEmptyMachine {n : ℕ} {In Out NetQ NetR ιG : Type}
-    (GSpec : ιG → Type) (C : Finset (Fin n))
-    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P.State) :
-    ((routeCorrupt C (liftEmptyMachine GSpec P)).handle q).run s =
-      ProbOracleComp.sample (Machine.closeProgram (((corruptRouter C P).handle q).run s)) := by
-  let s' : (liftEmptyMachine GSpec P).State := s
-  change ((routeCorrupt C (liftEmptyMachine GSpec P)).handle q).run s' =
-    ProbOracleComp.sample (Machine.closeProgram (((routeCorrupt C P).handle q).run s))
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | b
-  · rw [routeCorrupt_handle_inl C (liftEmptyMachine GSpec P) i x s',
-      routeCorrupt_handle_inl C P i x s]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_pure _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_pure _).symm)
-    · simp only [hi, ↓reduceIte]; rfl
-  · rw [routeCorrupt_handle_inr_inl C (liftEmptyMachine GSpec P) i x s',
-      routeCorrupt_handle_inr_inl C P i x s]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_map _ _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_map _ _).symm)
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_pure _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_pure _).symm)
-  · rw [routeCorrupt_handle_inr_inr C (liftEmptyMachine GSpec P) b s',
-      routeCorrupt_handle_inr_inr C P b s]
-    exact (ProbOracleComp.sample_map _ _).symm.trans
-      (congrArg ProbOracleComp.sample (Machine.closeProgram_map _ _).symm)
-
-/-- Static-corruption routing commutes with `liftEmptyMachine GSpec`. -/
-theorem routeCorrupt_liftEmptyMachine {n : ℕ} {In Out NetQ NetR ιG : Type} (GSpec : ιG → Type)
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)) :
-    routeCorrupt C (liftEmptyMachine GSpec P) = liftEmptyMachine GSpec (corruptRouter C P) := by
-  dsimp only [routeCorrupt, corruptRouter, liftEmptyMachine]
-  congr 1 with q s : 2
-  exact handle_routeCorrupt_liftEmptyMachine GSpec C P q s
 
 end Cslib.Crypto.Protocols.UC
 

@@ -18,12 +18,10 @@ Behavioral checks for `GlobalRO.lean` and `CommitmentSeparation.lean`:
    exercising both `commit` and `verify` against the live shared oracle.
 3. Boundary witness at `outLen = 0`: `zeroOutSim` achieves exact `0` advantage at `C = {1}` against
    `gCorruptReceiverEnv (roCommitGlobal saltLen) b` under `gRO (fun _ => 0)` (demonstrating that
-   corrupted-receiver hiding alone cannot separate `outLen = 0`), while
-   `not_gRealizes_roCommitGlobal saltLen (fun _ => 0)` unconditionally refutes `GRealizes` via the
-   two-sided Canetti–Fischlin argument.
-4. Concrete quantitative witness: `not_gRealizesWithin_roCommitGlobal` rules out constant error
-   `1 / 5`.
-5. Arbitrary global-setup witness (`coinSetup`): `coinCommitScheme` masks `b` with `coinSetup`, is
+   corrupted-receiver hiding alone cannot separate `outLen = 0`, whereas the two-sided
+   Canetti–Fischlin theorem `not_gRealizes_roCommitGlobal` refutes `GRealizes` with no length
+   hypothesis).
+4. Arbitrary global-setup witness (`coinSetup`): `coinCommitScheme` masks `b` with `coinSetup`, is
    perfectly complete under `coinSetup`, and is refuted by
    `not_gRealizes_fcom_of_perfectlyComplete`.
 -/
@@ -168,22 +166,7 @@ private theorem gAdvantage_zeroOutSim_corruptReceiver_eq_zero (saltLen : ℕ →
       decide_true, Machine.runFrom_pure, Machine.closeProgram_pure, map_pure, ProbComp.eval_pure]
   rw [gAdvantage, hreal, hideal, Game.advantage_self]
 
-/-- Yet at `outLen = 0`, `not_gRealizes_roCommitGlobal` still refutes `GRealizes` unconditionally
-via the two-sided Canetti–Fischlin equivocation argument. -/
-private theorem not_gRealizes_roCommitGlobal_zero_outLen (saltLen : ℕ → ℕ) :
-    ¬ GRealizes (gRO (fun _ => 0)) (roCommitGlobal saltLen).toGlobalProtocol fcom :=
-  not_gRealizes_roCommitGlobal saltLen (fun _ => 0)
-
-/-! ### 4. Concrete quantitative witness -/
-
-private theorem not_gRealizesWithin_roCommitGlobal_one_fifth (saltLen outLen : ℕ → ℕ)
-    (g : Polynomial ℕ) (κ : ℕ) :
-    ¬ GRealizesWithin (gRO outLen) (roCommitGlobal saltLen).toGlobalProtocol fcom g
-        (fun _ _ _ => (1 / 5 : ℝ≥0)) :=
-  not_gRealizesWithin_roCommitGlobal saltLen outLen g (fun _ _ _ => (1 / 5 : ℝ≥0)) κ
-    fun _ _ => by norm_num
-
-/-! ### 5. Non-`gRO` global setup witness (`coinSetup`) -/
+/-! ### 4. Non-`gRO` global setup witness (`coinSetup`) -/
 
 /-- A one-bit commitment scheme using the shared `coinSetup` global bit: commits to `b` via
 `xor b c` and verifies by re-reading `coinSetup`. -/
