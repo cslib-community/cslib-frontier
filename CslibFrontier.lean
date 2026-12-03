@@ -4440,6 +4440,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDra
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Finish
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Model
 public import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg.Inv
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 public import CslibFrontier.Computability.MCSP.PartialNP
