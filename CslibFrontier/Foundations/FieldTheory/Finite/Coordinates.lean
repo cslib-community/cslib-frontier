@@ -43,27 +43,30 @@ namespace Cslib.BinaryField
 
 open Module Cslib.BitString
 
-variable {F : Type*} [Field F] [Algebra (ZMod 2) F] {ι : Type*} [Fintype ι] {n : ℕ}
+section Decode
 
-/-- The element of `F` whose coordinates in the basis `b` are the bits `v j`. -/
-noncomputable def ofBits (b : Basis ι (ZMod 2) F) (v : ι → Bool) : F :=
+variable {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
+  {ι : Type*} [Fintype ι] {n : ℕ}
+
+/-- The element of a binary module whose coordinates in `b` are the bits `v j`. -/
+noncomputable def ofBits (b : Basis ι (ZMod 2) M) (v : ι → Bool) : M :=
   ∑ j, bitEquiv.symm (v j) • b j
 
-/-- The field element whose coordinates in the basis `B` are the first `n` bits of `a`; missing
+/-- The element whose coordinates in the basis `B` are the first `n` bits of `a`; missing
 bits are zero. -/
-noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) F) (a : List Bool) : F :=
+noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) : M :=
   ofBits B fun u => a.getD u false
 
-theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) F) (a : List Bool) (u : Fin n) :
+theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin n) :
     B.repr (fieldOfBits B a) u = bitEquiv.symm (a.getD u false) := by
   rw [fieldOfBits, ofBits, Basis.repr_sum_self]
 
 @[simp]
-theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) F) : fieldOfBits B [] = 0 := by
+theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) M) : fieldOfBits B [] = 0 := by
   simp [fieldOfBits, ofBits]
 
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
-theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) F) (words : List (List Bool)) :
+theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :
     fieldOfBits B (listXor n words) = (words.map (fieldOfBits B)).sum := by
   have hget (u : Fin n) : (listXor n words).getD u false =
       (words.map fun w => w.getD u false).foldl xor false := by
@@ -77,6 +80,10 @@ theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) F) (words : List (List B
     simp only [List.map_cons, List.sum_cons, add_smul, Finset.sum_add_distrib, ← ih,
       Function.comp_apply]
     rfl
+
+end Decode
+
+variable {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
 
 /-- The coordinates of the product `B u * B w` in the multiplication table `tab`. -/
 def tableEntry (tab : List (List (List Bool))) (u w : ℕ) : List Bool :=

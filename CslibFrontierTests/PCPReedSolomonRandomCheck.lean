@@ -1,0 +1,100 @@
+/-
+Copyright (c) 2026 Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine
+-/
+
+module
+
+import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import all CslibFrontier.Languages.Probabilistic.Basic
+import Mathlib.Data.Finset.Sort
+
+-- This module only supplies regression tests.
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.PCPReedSolomonRandomCheck
+
+open Cslib Cslib.PCP
+open Module
+
+/-- Replay the fair choices using the same Boolean enumeration as `ProbComp.uniform`. -/
+private noncomputable def tapeOracle (q : ℕ) : StateM (List Bool) (unifSpec q) := fun tape =>
+  (if h : q = 1 then h.symm ▸ Fintype.equivFin Bool (tape.headD false) else 0, tape.drop 1)
+
+private theorem interpret_uniformBool (tape : List Bool) :
+    (OracleComp.interpret tapeOracle (ProbComp.uniform Bool)).run tape =
+      (tape.headD false, tape.drop 1) := by
+  rw [ProbComp.uniform, PFunctor.FreeM.map_eq_map, OracleComp.interpret_map,
+    ProbComp.unifFin, OracleComp.interpret_query]
+  rw [StateT.run_map]
+  change ((Fintype.equivFin Bool).symm (Fintype.equivFin Bool (tape.headD false)),
+    tape.drop 1) = _
+  rw [Equiv.symm_apply_apply]
+
+private theorem interpret_sampleList (tape : List Bool) :
+    (OracleComp.interpret tapeOracle (BitString.sampleList tape.length)).run tape =
+      (tape, []) := by
+  induction tape with
+  | nil => rfl
+  | cons bit tape ih =>
+    simp only [List.length_cons, BitString.sampleList, OracleComp.interpret_bind,
+      OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, interpret_uniformBool,
+      List.headD_cons, List.drop_succ_cons, List.drop_zero]
+    dsimp only [Bind.bind, Pure.pure, Id.instMonad]
+    rw [ih]
+
+private def firstRowLabel {F : Type} [Field F] [Algebra (ZMod 2) F]
+    {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F} :
+    AdditiveReedSolomonPath bases L → Option F
+  | .row _ label _ => some label.val
+  | _ => none
+
+-- At the first recursive dimension, the first row-label bit selects parent index 3.
+private theorem decode_first_suffix_bit {F : Type} [Field F] [Algebra (ZMod 2) F] {k : ℕ}
+    (hk : k = 7) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) :
+    (BinaryField.fieldOfBits (AdditiveReedSolomonPath.basisSpanIndices hv
+      (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))) [true, false, false, false]).val =
+      v ⟨3, by omega⟩ := by
+  subst k
+  let indices := Finset.Ici (3 : Fin 7)
+  let first : Fin indices.card := ⟨0, by decide⟩
+  have hbits (i : Fin indices.card) :
+      [true, false, false, false].getD i false = decide (i = first) := by
+    revert i
+    decide
+  rw [BinaryField.fieldOfBits, BinaryField.ofBits]
+  erw [Finset.sum_eq_single first]
+  · rw [hbits, decide_eq_true rfl, BitString.bitEquiv_symm_true, one_smul,
+      AdditiveReedSolomonPath.coe_basisSpanIndices_apply]
+    change v (indices.orderEmbOfFin rfl ⟨0, by decide⟩) = v 3
+    rw [Finset.orderEmbOfFin_zero]
+    congr 1
+  · intro i _ hi
+    rw [hbits, decide_eq_false hi, BitString.bitEquiv_symm_false, zero_smul]
+  · simp
+
+-- The leading true chooses the row branch and the next four bits select its first coefficient.
+example {F : Type} [Field F] [Algebra (ZMod 2) F]
+    [FiniteDimensional (ZMod 2) F]
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hk : finrank (ZMod 2) L = 7) :
+    firstRowLabel ((OracleComp.interpret tapeOracle (AdditiveReedSolomonPath.sampler bases L)).run
+      [true, true, false, false, false]).1 = some (bases L ⟨3, by omega⟩).val := by
+  rw [AdditiveReedSolomonPath.sampler.eq_def,
+    dite_eq_right (by omega : ¬finrank (ZMod 2) L ≤ 6)]
+  simp only [PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.map_eq_map,
+    OracleComp.interpret_bind, StateT.run_bind,
+    interpret_uniformBool, List.headD_cons, List.drop_succ_cons, List.drop_zero,
+    AdditiveReedSolomonPath.uniformBasisBits]
+  dsimp only [Bind.bind, Id.instMonad]
+  erw [ite_eq_left (rfl : true = true)]
+  have hlength : (Finset.Ici (⟨finrank (ZMod 2) L / 2, by omega⟩ :
+      Fin (finrank (ZMod 2) L))).card = [true, false, false, false].length := by
+    rw [Fin.card_Ici]
+    simp [hk]
+  simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, hlength, interpret_sampleList]
+  dsimp only [Bind.bind, Functor.map, Id.instMonad, firstRowLabel]
+  exact congrArg some (decode_first_suffix_bit hk (Subtype.val ∘ bases L) _)
+
+end CslibFrontierTests.PCPReedSolomonRandomCheck
