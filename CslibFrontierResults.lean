@@ -3,6 +3,7 @@ import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.DecisionTreeRevealment
 import CslibFrontierResults.Entries.ExtensiveGames
+import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries.ApproximateCaratheodory
@@ -24,6 +25,7 @@ import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns
+import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest

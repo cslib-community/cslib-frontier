@@ -5041,8 +5041,8 @@ register_result "goldreich-kolmogorov-universal" where
     encProd encBits encBits (eDesc (desc eS eBit M'), x) U halts with output o exactly when M' \
     halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
-    naturals, top without a description. Universality is a hypothesis: an unclocked native \
-    universal machine (Theorem 1.9) is not constructed. Outside-fleet source check: \
+    naturals, top without a description. A native machine satisfying the hypothesis exists by \
+    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9). Outside-fleet source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222"
 
 register_result "symmetry-of-information" where

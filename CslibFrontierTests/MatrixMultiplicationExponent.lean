@@ -150,6 +150,11 @@ example {τ : ℝ} (hτ : omega (ZMod 2) < τ) : ∃ c : ℝ, 0 < c ∧ ∀ D : 
 example : omega (AlgebraicClosure (ZMod 2)) ≤ omega (ZMod 2) :=
   omega_le_of_isAlgClosed 2
 
+/-- The strict saving below `5/2` supplied by the characteristic-zero upper bound survives
+in some finite field. -/
+example : ∃ (k : Type) (_ : Field k) (_ : Finite k), omega k < 5 / 2 :=
+  exists_finite_field_of_omega_lt ((omega_le_nine_quarters ℚ).trans_lt (by norm_num))
+
 end RankExponent
 
 end CslibFrontierTests.MatrixMultiplicationExponent

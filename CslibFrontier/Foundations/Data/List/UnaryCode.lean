@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.List.Append
 public import Mathlib.Computability.Primrec.List
+public import Mathlib.InformationTheory.Coding.PrefixFree
 import Mathlib.Data.List.GetD
 
 /-!
 # Unary coding of natural numbers
 
 The delimiter-terminated unary code `unaryCode n = 1ⁿ 0` encodes natural numbers as Boolean words
-such that concatenations of encoded words are uniquely decodable (`flatMap_unaryCode_injective`).
+with a prefix-free range. Concatenations of encoded words are uniquely decodable
+(`flatMap_unaryCode_injective`).
 
 ## Main definitions
 
@@ -24,6 +26,8 @@ such that concatenations of encoded words are uniquely decodable (`flatMap_unary
 
 ## Main results
 
+* `List.isPrefixFree_range_unaryCode`: the range of the unary code is prefix-free.
+* `List.unaryCode_injective`: the unary code is injective.
 * `List.flatMap_unaryCode_injective`: concatenated unary codes uniquely determine the sequence of
   numbers.
 * `List.primrec_unaryCode`: the unary encoding is primitive recursive.
@@ -38,6 +42,19 @@ namespace List
 /-- The unary code of a natural number: `n` letters `true` followed by `false`. Distinct
 sequences of numbers have distinct concatenated codes. -/
 @[expose] def unaryCode (n : ℕ) : List Bool := List.replicate n true ++ [false]
+
+@[simp] theorem length_unaryCode (n : ℕ) : (unaryCode n).length = n + 1 := by
+  simp [unaryCode]
+
+/-- The delimiter-terminated unary code has prefix-free range. -/
+theorem isPrefixFree_range_unaryCode : InformationTheory.IsPrefixFree (Set.range unaryCode) := by
+  rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hr⟩
+  simp only [unaryCode, List.append_assoc, List.singleton_append] at hr
+  exact congrArg unaryCode (List.replicate_true_append_false_inj hr).1
+
+theorem unaryCode_injective : Function.Injective unaryCode := by
+  intro a b h
+  simpa using congrArg List.length h
 
 theorem flatMap_unaryCode_injective : Function.Injective fun w : List ℕ => w.flatMap unaryCode := by
   intro u
