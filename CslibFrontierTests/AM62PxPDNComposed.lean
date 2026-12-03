@@ -37,7 +37,7 @@ On a piece `[ω₁, ω₂]` of a band, each branch's impedance enclosure (`RLCBo
 fixes its resistance and puts its reactance in an interval, for every loop inductance; its
 admittance then lies on an arc. The admittances are summed in a direction `c` with `|c| ≤ 1`
 (`|Y| ≥ Re (c Y) = Σ Re (c Y_b)`), with one rational lower bound per branch type, checked as a
-quadratic in the reactance. The impedance bound is the reciprocal (`ImmittanceBounds.inv`).
+quadratic in the reactance. The impedance bound is the reciprocal, `|Z| = 1 / |Y|`.
 
 Summing the rectangular admittance enclosures of `AM62PxPDNBranches` instead does not reach the
 target, however fine the pieces (untrusted floating-point scan, `10⁴` pieces per band): the
