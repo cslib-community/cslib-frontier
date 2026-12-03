@@ -477,35 +477,27 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     (U := U) (N := N) (mem := fun _ => 0) hw (fun a hlo hhi => hz_range a ⟨hlo, hhi⟩)
   have hlm_z : compLmAt newMetaBase U w N s'.mem = fun _ => 0 := by
     rw [hlm_zero]
-    funext ⟨c, idx⟩; unfold compLmAt; dsimp only
-    split_ifs with hc
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    funext ⟨c, idx⟩
+    simp [compLmAt, BitPackedArray.readPacked_zero]
   have hgm_z : compGmAt newMetaBase U w N s'.mem = fun _ => 0 := by
     rw [hgm_zero]
-    funext idx; unfold compGmAt
-    split_ifs with hidx
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    funext i
+    simp [compGmAt, BitPackedArray.readPacked_zero]
   have htd_z : compTDAt newMetaBase U w N s'.mem = fun _ => 0 := by
     rw [htd_zero]
-    funext t; unfold compTDAt
-    split_ifs with ht
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    funext i
+    simp [compTDAt, BitPackedArray.readPacked_zero]
   have hdt_z : compDTAt newMetaBase U w N s'.mem = fun _ => 0 := by
     rw [hdt_zero]
-    funext r; unfold compDTAt
-    split_ifs with hr
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    funext i
+    simp [compDTAt, BitPackedArray.readPacked_zero]
   let s_fix₀ : Memory.State := ⟨fun _ => 0, 0⟩
   have hgm_fix₀ : gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix₀.mem = fun _ => 0 := by
-    funext i; unfold gmAt
-    split_ifs <;> first | exact BitPackedArray.readPacked_zero (mem := s_fix₀.mem) rfl rfl | rfl
+    funext i
+    simp [gmAt, s_fix₀, BitPackedArray.readPacked_zero]
   have hlm_fix₀ : lmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix₀.mem = fun _ => 0 := by
-    funext ⟨c, idx⟩; unfold lmAt; dsimp only
-    split_ifs <;> first | exact BitPackedArray.readPacked_zero (mem := s_fix₀.mem) rfl rfl | rfl
+    funext ⟨c, idx⟩
+    simp [lmAt, s_fix₀, BitPackedArray.readPacked_zero]
   obtain ⟨hinv₀, hpot₀⟩ := dictStateInv_of_zero (U := U) (V := V) (w₀ := ghostW w)
     (n_max := N) (base := 0) θ_new (s := s_fix₀)
     (fun i => congrFun hgm_fix₀ i) (fun p => congrFun hlm_fix₀ p)
