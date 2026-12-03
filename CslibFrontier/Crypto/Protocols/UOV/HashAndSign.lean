@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -285,6 +286,21 @@ forged message was never submitted to the signing oracle. -/
 @[expose] def eufCmaAccept [DecidableEq M] {Sig : Type}
     (verified : Bool) (msig : M × Sig) (pairs : List (M × Sig)) : Bool :=
   verified && !(pairs.map Prod.fst).contains msig.1
+
+/-- With message freshness as the acceptance test, the signing handler can record just messages.
+Verification still uses the forger's final hash cache. -/
+private theorem eval_world_eufCmaAccept {Sig Query Digest : Type}
+    [DecidableEq M] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (scheme : ROMSignature.Scheme PK SK M Sig Query Digest) (pk : PK) (sk : SK)
+    (forger : ProbOracleComp (ROMSignature.ForgerSpec M Query Sig Digest) (M × Sig)) :
+    (ROMSignature.world scheme sk).eval (ROMSignature.worldRealize scheme pk forger eufCmaAccept) =
+      (ProbOracleComp.runWith (ROMSignature.handler scheme sk) forger ([], [])).bind
+        fun ((m, sig), (cache, signed)) =>
+          ((interpret (ROMSignature.oracle Digest) (scheme.verify pk m sig)).run cache).map
+            fun (ok, _) => ok && !signed.contains m := by
+  rw [ROMSignature.eval_world_worldRealize, ← ROMSignature.runWith_world_runLoggedForger,
+    PMF.bind_map]
+  rfl
 
 /-- **Deterministic unsalted hash-and-sign scheme (`Σ_Tag`)** in the classical ROM, after
 per-target derandomization: `keyGen` draws `invTable ← PMF.pi (eval ∘ invert sk)` and stores the
@@ -621,34 +637,14 @@ private theorem saltedWorldEufCma_eq_lazyProgram {Salt : Type} [DecidableEq M] [
               sys.check keys.1 yStar sigStar && !signed.contains mStar := by
   unfold ROMSignature.worldGame
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  rw [ROMSignature.eval_world_worldRealize]
-  have hstep :
-      (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl (saltedScheme sys Salt) sk)
-        (ROMSignature.runLoggedForger (forger pk)) []).map
-          (fun ⟨⟨msig, pairs⟩, cache⟩ => (msig, (cache, pairs.map Prod.fst))) =
-      ProbOracleComp.runWith
-        (RandomOracle.lazyProgramHandler
-          (PMF.uniformOfFintype Target) (fun _ : M => true)
-          (fun _ h => absurd h (by decide))
-          (saltedSamplePre sys sk) (fun m coins => (m, coins.1))
-          (fun m coins y log => ((coins.1, coins.2 y), m :: log)))
-        (forger pk) ([], []) := by
-    rw [ROMSignature.runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-    refine ProbOracleComp.runWith_map_state _ _
-      (fun (st : List (M × (Salt × Option Preimage)) × List ((M × Salt) × Target)) =>
-        (st.2, st.1.map Prod.fst))
-      (fun q ⟨pairs, cache⟩ => ?_) (forger pk) ([], [])
-    rcases q with m | hq
-    · simp only [ROMSignature.forgerWorldImpl, saltedScheme, interp_norm]
-      simp only [ROMSignature.logSigning, RandomOracle.lazyProgramHandler, saltedSamplePre,
-        ROMSignature.oracle, ↓reduceDIte, StateT.run, runWith_norm, pmf_norm, List.map_cons]
-    · simp only [ROMSignature.logSigning, ROMSignature.forgerWorldImpl,
-        RandomOracle.lazyProgramHandler, ROMSignature.oracle, StateT.run, runWith_norm, pmf_norm]
-      rfl
-  rw [← hstep, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨mStar, rStar, sigStar⟩, pairs⟩, cache⟩ _ => ?_
-  simp only [saltedScheme, eufCmaAccept, interp_norm, pmf_norm]
-  rfl
+  rw [eval_world_eufCmaAccept]
+  congr 1
+  · congr 1
+    funext q ⟨cache, signed⟩
+    cases q <;> simp only [ROMSignature.handler, saltedScheme, RandomOracle.lazyProgramHandler,
+      saltedSamplePre, ROMSignature.oracle, interp_norm, pmf_norm, ↓reduceDIte] <;> rfl
+  · funext ⟨⟨mStar, rStar, sigStar⟩, cache, signed⟩
+    simp only [saltedScheme, interp_norm, pmf_norm, PMF.map]
 
 /-- Game 1 (overwrite programming) coincides exactly with `psExperimentReal` on
 `saltedPSDistinguisher`. -/
@@ -1159,8 +1155,8 @@ theorem eufCmaGame_eq_worldGame_liftForger {PK SK M Sig Query Digest : Type}
   rw [ROMSignature.eufCmaGame_eq_worldGame, hcoins]
   unfold ROMSignature.worldGame
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  simp only [ROMSignature.eval_world_worldRealize, liftForger, ROMSignature.runLoggedForger,
-    eufCmaAccept, OracleComp.interpret_bind, StateT.run_bind, runWith_norm, pmf_norm]
+  simp only [eval_world_eufCmaAccept, liftForger, runWith_norm, pmf_norm]
+  exact PMF.bind_congr_on_support _ _ _ fun s _ => eval_world_eufCmaAccept ..
 
 /-- **Classical ROM EUF-CMA reduction for salted hash-and-sign (`ROMSignature.eufCmaGame` form)**,
 after `[KosugeXagawa2022]`, Theorem 1 (classical-ROM specialization, p. 18), without retry.
@@ -1565,7 +1561,7 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle fun y => PMF.pure (invTable y))
         (detEagerProg sys pk forger) := by
-    rw [ROMSignature.eval_world_worldRealize]
+    rw [eval_world_eufCmaAccept]
     let eagerH : (q : M ⊕ M) → StateT (List (M × (Target × Option Preimage)) × List M) PMF
         (ROMSignature.ForgerSpec M M (Option Preimage) Target q) :=
       fun q (cache, signed) =>
@@ -1614,58 +1610,12 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       exact (PMF.bind_pure_comp _ _).symm
     rw [hrun_eager]
     have hproj_world :
-        (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl (detScheme sys) (sk, invTable))
-          (ROMSignature.runLoggedForger (forger pk)) []).map
-            (fun ((out, pairs), cache) => (out, (cache, pairs.map Prod.fst))) =
+        ProbOracleComp.runWith (ROMSignature.handler (detScheme sys) (sk, invTable))
+          (forger pk) ([], []) =
         (ProbOracleComp.runWith eagerH (forger pk) ([], [])).map
             (fun (out, (cache, signed)) =>
               (out, (cache.map fun e => (e.1, e.2.1), signed))) := by
-      have h1 :
-          (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl (detScheme sys) (sk, invTable))
-            (ROMSignature.runLoggedForger (forger pk)) []).map
-              (fun ((out, pairs), cache) => (out, (cache, pairs.map Prod.fst))) =
-          ProbOracleComp.runWith
-            (fun q ((cache, signed) : List (M × Target) × List M) =>
-              match q with
-              | .inl m =>
-                match cache.lookup m with
-                | some y => PMF.pure (invTable y, (cache, m :: signed))
-                | none =>
-                  (PMF.uniformOfFintype Target).map fun y =>
-                    (invTable y, ((m, y) :: cache, m :: signed))
-              | .inr m =>
-                match cache.lookup m with
-                | some y => PMF.pure (y, (cache, signed))
-                | none =>
-                  (PMF.uniformOfFintype Target).map fun y =>
-                    (y, ((m, y) :: cache, signed)))
-            (forger pk) ([], []) := by
-        rw [ROMSignature.runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-        refine ProbOracleComp.runWith_map_state _ _
-          (fun (st : List (M × Option Preimage) × List (M × Target)) => (st.2, st.1.map Prod.fst))
-          (fun q ⟨pairs, cache⟩ => ?_) (forger pk) ([], [])
-        rcases q with m | m
-        · simp only [ROMSignature.forgerWorldImpl, detScheme, interp_norm]
-          simp only [ROMSignature.logSigning, StateT.run, runWith_norm, pmf_norm]
-          cases hlu : cache.lookup m with
-          | none =>
-            change ((ROMSignature.oracle Target m).run cache).bind _ = _
-            rw [ROMSignature.run_oracle_of_lookup_eq_none hlu]
-            simp only [pmf_norm, List.map_cons]; exact (PMF.bind_pure_comp _ _).symm
-          | some _ =>
-            change ((ROMSignature.oracle Target m).run cache).bind _ = _
-            rw [ROMSignature.run_oracle_of_lookup_eq_some hlu]; simp [pmf_norm]
-        · simp only [ROMSignature.logSigning, ROMSignature.forgerWorldImpl, StateT.run,
-            runWith_norm, pmf_norm]
-          cases hlu : cache.lookup m with
-          | none =>
-            change ((ROMSignature.oracle Target m).run cache).bind _ = _
-            rw [ROMSignature.run_oracle_of_lookup_eq_none hlu]
-            simp only [pmf_norm]; exact (PMF.bind_pure_comp _ _).symm
-          | some _ =>
-            change ((ROMSignature.oracle Target m).run cache).bind _ = _
-            rw [ROMSignature.run_oracle_of_lookup_eq_some hlu]; simp [pmf_norm]
-      rw [h1]; symm
+      symm
       refine ProbOracleComp.runWith_map_state_of_invariant eagerH _
         (fun st => (st.1.map fun e => (e.1, e.2.1), st.2))
         (fun st => ∀ m y x, (m, (y, x)) ∈ st.1 → x = invTable y)
@@ -1679,42 +1629,18 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
             rintro m' y' x' (_ | ⟨_, htl⟩)
             · rfl
             · exact hinv m' y' x' htl
-      · rintro (m | m) ⟨cache, signed⟩ hinv <;> dsimp only [eagerH] <;>
-          rw [List.lookup_map_snd (f := Prod.fst)] <;>
+      · rintro (m | m) ⟨cache, signed⟩ hinv <;>
+          simp only [eagerH, ROMSignature.handler, detScheme, interp_norm, pmf_norm] <;>
+          simp only [ROMSignature.oracle, StateT.run, memoize,
+            List.lookup_map_snd (f := Prod.fst)] <;>
           cases hlu : cache.lookup m with
-          | some yx =>
-            simp [hinv m yx.1 yx.2 (List.mem_of_lookup_eq_some hlu), pmf_norm]
-          | none => simp [pmf_norm]
-    have hL :
-        (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl (detScheme sys) (sk, invTable))
-          (ROMSignature.runLoggedForger (forger pk)) []).bind
-            (fun ((out, pairs), cache) =>
-              ((OracleComp.interpret (ROMSignature.oracle Target)
-                ((detScheme sys).verify pk out.1 out.2)).run cache).bind fun (v, _) =>
-                  PMF.pure (eufCmaAccept v out pairs)) =
-        ((ProbOracleComp.runWith (ROMSignature.forgerWorldImpl (detScheme sys) (sk, invTable))
-          (ROMSignature.runLoggedForger (forger pk)) []).map
-            (fun ((out, pairs), cache) => (out, (cache, pairs.map Prod.fst)))).bind
-            fun ((mStar, sigStar), (cache, signed)) =>
-              match cache.lookup mStar with
-              | some y => PMF.pure (sys.check pk y sigStar && !signed.contains mStar)
-              | none =>
-                (PMF.uniformOfFintype Target).map fun y =>
-                  sys.check pk y sigStar && !signed.contains mStar := by
-      rw [PMF.bind_map]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨mStar, sigStar⟩, pairs⟩, cache⟩ _ => ?_
-      simp only [Function.comp_def, detScheme, eufCmaAccept, interp_norm, pmf_norm]
-      cases hlu : cache.lookup mStar with
-      | some y => rw [ROMSignature.run_oracle_of_lookup_eq_some hlu]; simp [pmf_norm]
-      | none =>
-        rw [ROMSignature.run_oracle_of_lookup_eq_none hlu]
-        simp only [pmf_norm]; exact (PMF.bind_pure_comp _ _).symm
-    simp only [pmf_norm]
-    rw [hL, hproj_world, PMF.bind_map]
+          | some yx => simp [hinv m yx.1 yx.2 (List.mem_of_lookup_eq_some hlu), pmf_norm, PMF.map]
+          | none => simp [pmf_norm, PMF.map]
+    rw [hproj_world, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, cache, signed⟩ _ => ?_
-    dsimp only [Function.comp_def]
-    rw [List.lookup_map_snd (f := Prod.fst)]
-    cases cache.lookup mStar <;> rfl
+    simp only [Function.comp_def, detScheme, interp_norm, pmf_norm]
+    simp only [ROMSignature.oracle, StateT.run, memoize, List.lookup_map_snd (f := Prod.fst)]
+    cases cache.lookup mStar <;> simp [pmf_norm, PMF.map]
   have heager_bind :
       ((PMF.pi fun y => ProbComp.eval (sys.invert sk y)).bind fun invTable =>
         Interactive.World.eval (ROMSignature.world (detScheme sys) (sk, invTable))
@@ -1745,37 +1671,19 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       fun q st => (detLazyInvStep sys sk q st).map fun (a, s, _) => (a, s)
     have hdrop := ProbOracleComp.runWith_withBadFlag_map_fst (detLazyInvStep sys sk) lazyH
       (fun _ _ => rfl) (forger pk) ([], [], []) false
-    have hreassoc :
-        ProbOracleComp.runWith (memoize fun y => ProbComp.eval (sys.invert sk y))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (detEagerHandler (M := M) (Target := Target) (Preimage := Preimage)))
-            (forger pk)).run ([], [])) [] =
-        (ProbOracleComp.runWith lazyH (forger pk) ([], [], [])).map
-          fun (out, (cache, signed, invCache)) => ((out, (cache, signed)), invCache) := by
-      rw [ProbOracleComp.runWith_run_interpret]
-      have hstep_map := ProbOracleComp.runWith_map_state lazyH
-        (fun q (state :
-            (List (M × (Target × Option Preimage)) × List M) × List (Target × Option Preimage)) =>
-          PMF.map (fun ((a, b), c) => (a, b, c))
-            (ProbOracleComp.runWith (memoize fun y => ProbComp.eval (sys.invert sk y))
-              ((detEagerHandler (M := M) (Target := Target) (Preimage := Preimage) q).run state.1)
-              state.2))
-        (fun (cache, signed, invCache) => ((cache, signed), invCache))
-        (fun q ⟨cache, signed, invCache⟩ => by
-          rcases q with m | m <;>
-            dsimp only [detEagerHandler, lazyH, detLazyInvStep, StateT.run] <;>
-            cases cache.lookup m with
-            | some _ => simp only [runWith_norm, pmf_norm]
-            | none =>
-              simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform, memoize]
-              refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-              cases invCache.lookup y <;> simp only [pmf_norm]
-              exact PMF.bind_pure_comp _ _)
-        (forger pk) ([], [], [])
-      simpa only [PMF.map_comp, Function.comp_def] using
-        (congrArg (PMF.map fun (a, (b, c)) => ((a, b), c)) hstep_map).symm
+    have hreassoc := ProbOracleComp.runWith_run_interpret_map detEagerHandler
+      (memoize fun y => ProbComp.eval (sys.invert sk y)) lazyH
+      (fun (cache, signed, _) => (cache, signed)) (fun st => st.2.2)
+      (prog := forger pk) (s₁ := ([], [], [])) (by
+        rintro (m | m) ⟨cache, signed, invCache⟩ <;>
+          dsimp only [detEagerHandler, lazyH, detLazyInvStep, StateT.run] <;>
+          cases cache.lookup m with
+          | some _ => simp only [runWith_norm, pmf_norm]
+          | none =>
+            simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform, memoize]
+            refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
+            cases invCache.lookup y <;> simp only [pmf_norm]
+            exact PMF.bind_pure_comp _ _)
     unfold detEagerProg
     rw [ProbOracleComp.runWith_bind, hreassoc, PMF.map_bind, PMF.bind_map, ← hdrop, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, ⟨⟨cache, signed, _⟩, _⟩⟩ _ => ?_
@@ -3298,126 +3206,44 @@ private theorem rom_worldGame_targetForger_eq
         ((interpret (ROMSignature.oracle Digest) (scheme.verify pk msig.1 msig.2)).run cache).map
           fun (ok, _) =>
             ok && !(accepted.map (fun r => r.signedMessage Prod.mk)).contains msig.1 := by
-  rw [ROMSignature.eval_world_worldRealize]
-  simp only [ROMSignature.runLoggedForger, romTargetForger, runWith_norm, pmf_norm]
-  let innerH :=
-    fun (q : AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig ⊕ Query)
-      (st : List (AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig) ×
-        (List ((Commitment × ℕ) × Sig) × List (Query × Digest))) =>
-      (ProbOracleComp.runWith
-        (fun q' s =>
-          (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk)
-            (ROMSignature.logSigning q' s.1) s.2).map fun ((a, b), c) => (a, b, c))
-        ((romTargetForgerHandler com scheme pk q).run st.1) st.2).map
-          fun ((a, b), c) => (a, b, c)
-  have hlog_inl : ∀ (m : Commitment × ℕ) (pairs : List ((Commitment × ℕ) × Sig))
-      (c : List (Query × Digest)),
-      (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk)
-        (ROMSignature.logSigning (.inl m) pairs) c).map (fun ((a, b), c') => (a, b, c')) =
-      (scheme.signCoins sk m).bind fun coins =>
-        ((interpret (ROMSignature.oracle Digest) (scheme.sign sk m coins)).run c).map
-          fun (sig, c') => (sig, ((m, sig) :: pairs, c')) := fun m pairs c => by
-    simp only [ROMSignature.logSigning, ROMSignature.forgerWorldImpl, runWith_norm, pmf_norm]
-    exact PMF.bind_congr_on_support _ _ _ fun _ _ => (PMF.bind_pure_comp _ _).symm
-  have hlog_inr : ∀ (x : Query) (pairs : List ((Commitment × ℕ) × Sig))
-      (c : List (Query × Digest)),
-      (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk)
-        (ROMSignature.logSigning (.inr x) pairs) c).map (fun ((a, b), c') => (a, b, c')) =
-      ((ROMSignature.oracle Digest x).run c).map fun (d, c') => (d, (pairs, c')) :=
-    fun x pairs c => by
-    simp only [ROMSignature.logSigning, ROMSignature.forgerWorldImpl, runWith_norm, pmf_norm]
-    exact (PMF.bind_pure_comp _ _).symm
-  have hverify_run : ∀ (pairs₀ : List ((Commitment × ℕ) × Sig))
-      (prog : OracleComp (fun _ : Query => Digest) Bool) (c : List (Query × Digest)),
-      ProbOracleComp.runWith
-        (fun q' (s : List ((Commitment × ℕ) × Sig) × List (Query × Digest)) =>
-          (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk)
-            (ROMSignature.logSigning q' s.1) s.2).map fun ((a, b), c) => (a, b, c))
-        (interpret
-          (fun x => ProbOracleComp.query
-            (spec := ROMSignature.ForgerSpec (Commitment × ℕ) Query Sig Digest) (.inr x))
-          prog)
-        (pairs₀, c) =
-      ((interpret (ROMSignature.oracle Digest) prog).run c).map
-        fun (b, c') => (b, (pairs₀, c')) := by
-    intro pairs₀ prog
-    induction prog with
-    | pure b => intro c; simp [runWith_norm, pmf_norm]
-    | liftBind x k ih =>
-      intro c
-      change ProbOracleComp.runWith _
-        (ProbOracleComp.query
-          (spec := ROMSignature.ForgerSpec (Commitment × ℕ) Query Sig Digest) (.inr x) >>=
-          fun d => interpret _ (k d)) (pairs₀, c) = _
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hlog_inr, PMF.bind_map]
-      change ((ROMSignature.oracle Digest x).run c).bind _ =
-        (((ROMSignature.oracle Digest x).run c).bind fun (d, c') =>
-          (interpret (ROMSignature.oracle Digest) (k d)).run c').map _
-      rw [PMF.map_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun ⟨d, c'⟩ _ => ih d c'
-  have hinv_pairs : ∀ ctx acc pairs cache,
-      (ctx, (acc, (pairs, cache))) ∈ (ProbOracleComp.runWith innerH (A pk) ([], ([], []))).support →
-      pairs.map Prod.fst = (acc.map (fun r => r.signedMessage Prod.mk)).reverse := by
-    intro ctx acc pairs cache hsupp
-    refine ProbOracleComp.runWith_invariant innerH
-      (fun (acc, (pairs, _)) =>
-        pairs.map Prod.fst = (acc.map (fun r => r.signedMessage Prod.mk)).reverse)
-      ?_ (A pk) ([], ([], [])) rfl ctx (acc, (pairs, cache)) hsupp
-    rintro ((ir | sr) | x) ⟨acc₀, pairs₀, c₀⟩ hinv₀ a ⟨acc₁, pairs₁, c₁⟩ hstep
-    · dsimp only [innerH, romTargetForgerHandler, StateT.run] at hstep
-      split_ifs at hstep
-      · supp_cases hstep [runWith_norm, hlog_inl]
-        simp [hinv₀, List.map_append, AnonymousToken.Conservation.Request.signedMessage]
-      · supp_cases hstep [runWith_norm]; exact hinv₀
-    · dsimp only [innerH, romTargetForgerHandler, StateT.run] at hstep
-      split_ifs at hstep
-      · rw [ProbOracleComp.runWith_bind, hverify_run, PMF.bind_map, PMF.map_bind] at hstep
-        supp_cases hstep with ⟨⟨ok, c'⟩, -, w, hcont, hw⟩
-        cases ok with
-        | false =>
-          supp_cases hcont [Function.comp_def, Bool.false_eq_true, runWith_norm]
-          dsimp only at hw; rcases hw with ⟨-, rfl, rfl, rfl⟩; exact hinv₀
-        | true =>
-          supp_cases hcont [Function.comp_def, runWith_norm, hlog_inl]
-          dsimp only at hw; rcases hw with ⟨-, rfl, rfl, rfl⟩
-          simp [hinv₀, List.map_append, AnonymousToken.Conservation.Request.signedMessage]
-      · supp_cases hstep [runWith_norm]; exact hinv₀
-    · supp_cases hstep [innerH, romTargetForgerHandler, StateT.run, runWith_norm, hlog_inr]
-      exact hinv₀
-  have hproj :
-      (ProbOracleComp.runWith innerH (A pk) ([], ([], []))).map
-        (fun (ctx, (acc, (_, cache))) => (ctx, (cache, acc))) =
-      ProbOracleComp.runWith (romExtractedIssuerHandler com scheme (pk, sk)) (A pk) ([], []) := by
-    refine ProbOracleComp.runWith_map_state innerH (romExtractedIssuerHandler com scheme (pk, sk))
-      (fun (acc, (_, cache)) => (cache, acc)) ?_ (A pk) ([], ([], []))
-    rintro ((ir | sr) | x) ⟨acc₀, pairs₀, c₀⟩
-    · dsimp only [innerH, romTargetForgerHandler, romExtractedIssuerHandler, StateT.run]
-      split_ifs
-      · simp only [runWith_norm, hlog_inl, pmf_norm]; rfl
-      · simp only [runWith_norm, pmf_norm]
-    · dsimp only [innerH, romTargetForgerHandler, romExtractedIssuerHandler, StateT.run]
-      split_ifs
-      · rw [ProbOracleComp.runWith_bind, hverify_run]
-        simp only [pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨ok, c₁⟩ _ => ?_
-        cases ok with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-        | true => simp only [↓reduceIte, runWith_norm, hlog_inl, pmf_norm]; rfl
-      · simp only [runWith_norm, pmf_norm]
-    · simp only [innerH, romTargetForgerHandler, romExtractedIssuerHandler, StateT.run,
-        runWith_norm, hlog_inr, pmf_norm]
-  rw [← hproj]
+  rw [eval_world_eufCmaAccept]
+  -- The issuer appends accepted requests and the signing handler prepends their messages.
+  let signed (acc : List (AnonymousToken.Conservation.Request Nullifier Context Opening
+      Commitment Sig)) := (acc.map (fun r => r.signedMessage Prod.mk)).reverse
+  have hver (prog : OracleComp (fun _ : Query => Digest) Bool) (cache : List (Query × Digest))
+      (msgs : List (Commitment × ℕ)) :
+      ProbOracleComp.runWith (ROMSignature.handler scheme sk)
+        (interpret (fun x => ProbOracleComp.query
+          (spec := ROMSignature.ForgerSpec (Commitment × ℕ) Query Sig Digest) (.inr x)) prog)
+        (cache, msgs) = ((interpret (ROMSignature.oracle Digest) prog).run cache).map
+          (fun (ok, c) => (ok, (c, msgs))) := by
+    rw [ProbOracleComp.runWith_interpret, OracleComp.runWith_eq_run_interpret]
+    symm
+    refine OracleComp.run_interpret_map_state _ _ (·, msgs) (fun x c => ?_) prog cache
+    simp [ProbOracleComp.runWith_query, ROMSignature.handler, PMF.map, Function.comp_def]
+  have hrun := ProbOracleComp.runWith_run_interpret_map (romTargetForgerHandler com scheme pk)
+    (ROMSignature.handler scheme sk) (romExtractedIssuerHandler com scheme (pk, sk))
+    Prod.snd (fun (c, acc) => (c, signed acc)) (prog := A pk) (s₁ := ([], [])) (by
+      rintro ((ir | sr) | q) ⟨cache, acc⟩
+      · dsimp only [romTargetForgerHandler, romExtractedIssuerHandler, StateT.run]
+        split_ifs <;> simp [runWith_norm, pmf_norm, ROMSignature.handler, signed,
+          AnonymousToken.Conservation.Request.signedMessage, PMF.map, StateT.run]
+      · dsimp only [romTargetForgerHandler, romExtractedIssuerHandler, StateT.run]
+        split_ifs
+        · rw [ProbOracleComp.runWith_bind, hver]
+          simp only [pmf_norm]
+          refine PMF.bind_congr_on_support _ _ _ fun ⟨ok, c⟩ _ => ?_
+          cases ok <;> simp [runWith_norm, pmf_norm, ROMSignature.handler, signed,
+            AnonymousToken.Conservation.Request.signedMessage, PMF.map, StateT.run]
+        · simp [runWith_norm, pmf_norm]
+      · simp [romTargetForgerHandler, romExtractedIssuerHandler, runWith_norm, pmf_norm,
+          ROMSignature.handler, StateT.run, PMF.map])
+  change ProbOracleComp.runWith _ _ ([], []) = _ at hrun
+  rw [romTargetForger, ProbOracleComp.runWith_bind, hrun]
   simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨ctx, acc, pairs, cache⟩ hsupp => ?_
-  have hp := hinv_pairs ctx acc pairs cache hsupp
-  have hcont : ∀ (m : Commitment × ℕ),
-      (pairs.map Prod.fst).contains m =
-        (acc.map (fun r => r.signedMessage Prod.mk)).contains m := fun m => by
-    simp [hp, List.contains_eq_mem]
-  dsimp only [Function.comp_def, eufCmaAccept]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨ctx, cache, acc⟩ _ => ?_
   cases AnonymousToken.Conservation.findNoteForgery acc <;>
-  · simp only [runWith_norm, pmf_norm, hcont]
-    exact (PMF.bind_pure_comp _ _).symm
+    simp [runWith_norm, pmf_norm, signed, List.contains_eq_mem]
 
 /-- **Generic lazy-ROM extracted credit-conservation reduction** at `tag = Prod.mk`, original to
 this library: for any ROM signature scheme

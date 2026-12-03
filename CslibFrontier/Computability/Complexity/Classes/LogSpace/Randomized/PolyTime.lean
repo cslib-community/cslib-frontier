@@ -267,7 +267,7 @@ theorem computableInPolyTime_acceptCoins [Finite State] {α : Type} {enc : α �
         rw [List.length_map]
         exact Nat.mul_le_mul_right _ ((MultiTapeNTM.length_le_of_nodup_reachable (hs a)
           (Cslib.Reachability.nodup_search _ _) hreach).trans
-          (MultiTapeNTM.two_pow_coreLengthBound_log_le k State c _)))
+          (MultiTapeNTM.viewCountBound_log_le_polyClock k State c _)))
     obtain ⟨view, hview, rfl⟩ := List.mem_map.mp hentry
     have hv := MultiTapeNTM.length_encFiniteCfg_le (hs a) (hreach view hview)
     have hn : (encNat (M.viewAcceptCount i view)).length ≤ i + 1 := by

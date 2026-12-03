@@ -1,0 +1,29 @@
+/-
+Copyright (c) 2026 Aviv Bar Natan and Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Aviv Bar Natan, Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
+
+/-! # The exponent of matrix multiplication under field extensions -/
+
+register_result "matrix-multiplication-field-extension" where
+  title := "Field extensions preserve the square matrix multiplication exponent"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := OpenAI2026MatrixExponentNineFourths, theorem := "omega_extension",
+      locator := "OpenAI/math 3344da5999, lean/OAI/LinearAlgebra/MatrixExponent/\
+        FieldExtension.lean, lines 126–129" }
+  ]
+  theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_of_algebra]
+  review := .recorded
+  reviewNote := "Independent agent codex-descent-review-10620 compared the two exponents, the \
+    strict rank criterion and scalar descent at f931f201. \
+    https://github.com/cslib-community/cslib-frontier/pull/10620#issuecomment-7366584618"
+  scope := "Every field extension, including transcendental extensions and finite base fields. \
+    Frontier charges for constant, addition and multiplication gates with formal polynomial \
+    outputs. The source permits division by nonzero rational functions and free field constants. \
+    A strict square rank saving characterizes the exponent in both models."

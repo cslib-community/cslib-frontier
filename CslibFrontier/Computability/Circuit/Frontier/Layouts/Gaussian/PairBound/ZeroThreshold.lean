@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Disintegration
+public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import Mathlib.Analysis.InnerProductSpace.Projection.Reflection
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -32,14 +32,14 @@ The proof avoids derivatives and singular covariance limits:
 2. **Reflection `t ↦ -t`.** Negating `x ↦ -x` sends `{k | ⟪u k, -x⟫ < -t}` to
    `Finset.univ \ {k | ⟪u k, x⟫ < t}` outside the null hyperplane union `⋃ k, {x | ⟪u k, x⟫ = t}`,
    so `pairCost u (-t) = pairCost u t`.
-3. **Finite step-jump telescoping and Gaussian disintegration (`pairCost_le_zero_of_nonneg`).** For
+3. **Finite step-jump telescoping and reflection in a line (`pairCost_le_zero_of_nonneg`).** For
    `t ≥ 0`, grouping equal vectors into equivalence blocks `B i = {k | u k = u i}` telescopes
    `maskCost {k | ⟪u k, x⟫ < t} - maskCost {k | ⟪u k, x⟫ < 0}` almost surely over block
-   representatives `i` with `0 < ⟪u i, x⟫ < t`. Disintegrating along `u i`
-   (`Switched.real_disintegrate`), for each `z > 0` and `j ∉ B i` Cauchy–Schwarz gives
-   `⟪u i, u j⟫ < 1`, hence `-(1 - ⟪u i, u j⟫) z < (1 - ⟪u i, u j⟫) z`. Submodularity and
-   reflection `x ↦ -x` on the orthogonal remainder force each conditional jump expectation to be
-   nonpositive.
+   representatives `i` with `0 < ⟪u i, x⟫ < t`. Reflection in the line spanned by `u i` preserves
+   Gaussian measure and the coordinate `z = ⟪u i, x⟫`. For a vector outside the block, its scores
+   at the two reflected samples sum to `2 z ⟪u j, u i⟫ < 2 z`. Thus at least one score lies
+   below the block. Submodularity and complement symmetry make the two block jumps sum to at
+   most zero.
 
 ## Main definitions
 
@@ -61,8 +61,6 @@ open Filter MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
 namespace Cslib.Circuits.Frontier.Gaussian.PairBound
-
-open Cslib.Circuits.Frontier.Switched
 
 /-! ### Boolean submodularity and complement symmetry on `Finset (Fin 4)` -/
 
@@ -363,25 +361,31 @@ private theorem pairCost_neg {u : Fin 4 → E} (hu : ∀ i, u i ≠ 0) (t : ℝ)
 /-! ### Finite step-jump telescoping for `0 ≤ t` -/
 
 open Classical in
+/-- Coordinates strictly below the block of equal vectors containing `i`. -/
+private noncomputable def beforeBlock (u : Fin 4 → E) (i : Fin 4) (x : E) : Finset (Fin 4) :=
+  Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫
+
+/-- Contribution from crossing the block at `i` between thresholds `0` and `t`. -/
+private noncomputable def blockJump (u : Fin 4 → E) (i : Fin 4) (t : ℝ) (x : E) : ℝ :=
+  if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
+    (maskCost (beforeBlock u i x ∪ eqBlock u i) : ℝ) - maskCost (beforeBlock u i x)
+  else 0
+
+open Classical in
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem maskCost_telescope {u : Fin 4 → E} {x : E} {t : ℝ} (ht : 0 ≤ t)
     (h0 : ∀ k, ⟪u k, x⟫ ≠ 0) (hne : ∀ i j, u i ≠ u j → ⟪u i, x⟫ ≠ ⟪u j, x⟫) :
     (maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ) -
         maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0) =
-      ∑ i ∈ eqReps u,
-        if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-          (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪
-              eqBlock u i) : ℝ) -
-            maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-        else 0 := by
+      ∑ i ∈ eqReps u, blockJump u i t x := by
+  unfold blockJump
   let S₀ : Finset (Fin 4) := Finset.univ.filter fun k => ⟪u k, x⟫ < 0
   let A : Finset (Fin 4) := (eqReps u).filter fun i => 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t
   have hind : ∀ (n : ℕ) (R : Finset (Fin 4)), R.card = n → R ⊆ A →
       (∀ i ∈ R, ∀ j ∈ A, ⟪u j, x⟫ < ⟪u i, x⟫ → j ∈ R) →
       (maskCost (S₀ ∪ R.biUnion (eqBlock u)) : ℝ) - maskCost S₀ =
-        ∑ i ∈ R, ((maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪
-            eqBlock u i) : ℝ) -
-          maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)) := by
+        ∑ i ∈ R, ((maskCost (beforeBlock u i x ∪ eqBlock u i) : ℝ) -
+          maskCost (beforeBlock u i x)) := by
     intro n
     induction n with
     | zero =>
@@ -411,10 +415,9 @@ private theorem maskCost_telescope {u : Fin 4 → E} {x : E} {t : ℝ} (ht : 0 �
         refine Finset.mem_erase.mpr ⟨?_, hjR⟩
         rintro rfl
         exact lt_asymm (hlt_im i hi) hji
-      have hbase_eq : S₀ ∪ R'.biUnion (eqBlock u) =
-          Finset.univ.filter fun j => u j ≠ u im ∧ ⟪u j, x⟫ < ⟪u im, x⟫ := by
+      have hbase_eq : S₀ ∪ R'.biUnion (eqBlock u) = beforeBlock u im x := by
         ext k
-        simp only [S₀, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
+        simp only [S₀, beforeBlock, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
           Finset.mem_biUnion, eqBlock]
         constructor
         · rintro (hk0 | ⟨j, hjR', hkj⟩)
@@ -473,213 +476,75 @@ private theorem maskCost_telescope {u : Fin 4 → E} {x : E} {t : ℝ} (ht : 0 �
   rw [htot] at hmain
   rw [hmain, ← Finset.sum_filter]
 
-/-! ### Disintegration and nonpositivity of each block jump -/
+/-! ### Reflection and nonpositivity of each block jump -/
 
-omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
-private theorem inner_lt_one_of_ne {a b : E} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (hne : b ≠ a) :
-    ⟪a, b⟫ < 1 := by
-  have hpos : 0 < ‖a - b‖ ^ 2 := sq_pos_of_pos (norm_sub_pos_iff.mpr hne.symm)
-  rw [norm_sub_sq_real, ha, hb] at hpos
-  linarith
+private theorem integrable_blockJump (u : Fin 4 → E) (i : Fin 4) (t : ℝ) :
+    Integrable (blockJump u i t) (stdGaussian E) := by
+  classical
+  have coord (j : Fin 4) : Measurable fun x : E => ⟪u j, x⟫ := by fun_prop
+  have hm : Measurable (beforeBlock u i) := by
+    apply measurable_finset_iff.mpr
+    intro j
+    simp only [beforeBlock, Finset.mem_filter, Finset.mem_univ, true_and]
+    apply measurableSet_setOfPred.mp
+    exact (MeasurableSet.const _).inter (measurableSet_lt (coord j) (coord i))
+  let delta := SimpleFunc.ofFinite fun T : Finset (Fin 4) =>
+    (maskCost (T ∪ eqBlock u i) : ℝ) - maskCost T
+  have hwin : MeasurableSet {x : E | 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t} :=
+    coord i measurableSet_Ioo
+  have hint := (delta.comp _ hm).integrable_of_isFiniteMeasure (μ := stdGaussian E)
+  refine (hint.indicator hwin).congr (ae_of_all _ fun x => ?_)
+  by_cases hx : 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t <;>
+    simp [blockJump, hx, delta, SimpleFunc.ofFinite]
 
-open Classical in
 private theorem jump_integral_nonpos {u : Fin 4 → E} (hu : ∀ k, ‖u k‖ = 1) {t : ℝ} (i : Fin 4) :
-    ∫ x, (if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-        (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪
-            eqBlock u i) : ℝ) -
-          maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-      else 0) ∂stdGaussian E ≤ 0 := by
-  let B := eqBlock u i
-  let U := Finset.univ \ B
-  let Δ (T : Finset (Fin 4)) : ℝ := (maskCost (T ∪ B) : ℝ) - maskCost T
-  let Tset (z : ℝ) (w : E) : Finset (Fin 4) :=
-    U.filter fun j => ⟪u j, w⟫ < (1 - ⟪u i, u j⟫) * z
-  have hrem_eq (x : E) :
-      (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) =
-        Tset ⟪u i, x⟫ (remainder (u i) x) := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Tset, U, Finset.mem_sdiff, B,
-      eqBlock, remainder, inner_sub_right, real_inner_smul_right, real_inner_comm (u i) (u j)]
-    exact and_congr_right fun _ => ⟨fun h => by linarith, fun h => by linarith⟩
-  let S (T : Finset (Fin 4)) : Set (ℝ × E) :=
-    {p | (0 < p.1 ∧ p.1 < t) ∧ Tset p.1 p.2 = T}
-  have hS_meas {T : Finset (Fin 4)} (hTU : T ⊆ U) : MeasurableSet (S T) := by
-    have heq : S T = {p : ℝ × E | 0 < p.1 ∧ p.1 < t} ∩
-        (⋂ j ∈ T, {p : ℝ × E | ⟪u j, p.2⟫ < (1 - ⟪u i, u j⟫) * p.1}) ∩
-        (⋂ j ∈ U \ T, {p : ℝ × E | (1 - ⟪u i, u j⟫) * p.1 ≤ ⟪u j, p.2⟫}) := by
-      ext p
-      simp only [S, mem_inter_iff, mem_ofPred_eq, mem_iInter, Finset.mem_sdiff, ← not_lt]
-      constructor
-      · rintro ⟨hp, rfl⟩
-        exact ⟨⟨hp, fun j hj => (Finset.mem_filter.mp hj).2⟩,
-          fun j hj hlt => hj.2 (Finset.mem_filter.mpr ⟨hj.1, hlt⟩)⟩
-      · rintro ⟨⟨hp, h1⟩, h2⟩
-        refine ⟨hp, ?_⟩
-        ext j
-        exact ⟨fun hj => by
-          by_contra hjT
-          exact h2 j ⟨(Finset.mem_filter.mp hj).1, hjT⟩ (Finset.mem_filter.mp hj).2,
-          fun hjT => Finset.mem_filter.mpr ⟨hTU hjT, h1 j hjT⟩⟩
-    rw [heq]
-    have hm0 : MeasurableSet {p : ℝ × E | 0 < p.1 ∧ p.1 < t} :=
-      (measurableSet_lt measurable_const measurable_fst).inter
-        (measurableSet_lt measurable_fst measurable_const)
-    have hm1 : MeasurableSet (⋂ j ∈ T, {p : ℝ × E | ⟪u j, p.2⟫ < (1 - ⟪u i, u j⟫) * p.1}) :=
-      T.measurableSet_biInter fun j _ =>
-        measurableSet_lt (by fun_prop : Measurable fun p : ℝ × E => ⟪u j, p.2⟫)
-          (by fun_prop : Measurable fun p : ℝ × E => (1 - ⟪u i, u j⟫) * p.1)
-    have hm2 : MeasurableSet (⋂ j ∈ U \ T, {p : ℝ × E | (1 - ⟪u i, u j⟫) * p.1 ≤ ⟪u j, p.2⟫}) :=
-      (U \ T).measurableSet_biInter fun j _ =>
-        measurableSet_le (by fun_prop : Measurable fun p : ℝ × E => (1 - ⟪u i, u j⟫) * p.1)
-          (by fun_prop : Measurable fun p : ℝ × E => ⟪u j, p.2⟫)
-    exact (hm0.inter hm1).inter hm2
-  let Ev (T : Finset (Fin 4)) : Set E := {x | (⟪u i, x⟫, remainder (u i) x) ∈ S T}
-  have hEv_meas {T : Finset (Fin 4)} (hTU : T ⊆ U) : MeasurableSet (Ev T) := by
-    have hm : Measurable fun x : E => (⟪u i, x⟫, remainder (u i) x) := by
-      unfold remainder; fun_prop
-    exact hm (hS_meas hTU)
-  have hpt_decomp (x : E) :
-      (if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-          (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪ B) : ℝ) -
-            maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-        else 0) =
-      ∑ T ∈ U.powerset, Δ T * (Ev T).indicator (1 : E → ℝ) x := by
-    rw [hrem_eq x]
-    have hmem : Tset ⟪u i, x⟫ (remainder (u i) x) ∈ U.powerset :=
-      Finset.mem_powerset.mpr (Finset.filter_subset _ _)
-    split_ifs with hx
-    · rw [Finset.sum_eq_single (Tset ⟪u i, x⟫ (remainder (u i) x))]
-      · have hmemEv : x ∈ Ev (Tset ⟪u i, x⟫ (remainder (u i) x)) := ⟨hx, rfl⟩
-        simp [Δ, indicator_of_mem hmemEv]
-      · intro T _ hne
-        have hnmem : x ∉ Ev T := fun h => hne h.2.symm
-        simp [indicator_of_notMem hnmem]
-      · intro h; exact (h hmem).elim
-    · symm
-      refine Finset.sum_eq_zero fun T _ => ?_
-      have hnmem : x ∉ Ev T := fun h => hx h.1
-      simp [indicator_of_notMem hnmem]
-  have hint_Ev {T : Finset (Fin 4)} (hT : T ∈ U.powerset) :
-      Integrable (fun x => Δ T * (Ev T).indicator (1 : E → ℝ) x) (stdGaussian E) :=
-    ((integrable_const (1 : ℝ)).indicator (hEv_meas (Finset.mem_powerset.mp hT))).const_mul _
-  simp_rw [show eqBlock u i = B from rfl, hpt_decomp]
-  rw [integral_finsetSum _ fun T hT => hint_Ev hT]
-  have hterm (T : Finset (Fin 4)) (hT : T ∈ U.powerset) :
-      ∫ x, Δ T * (Ev T).indicator (1 : E → ℝ) x ∂stdGaussian E =
-        ∫ z, Δ T * (stdGaussian E).real {x | (z, remainder (u i) x) ∈ S T} ∂gaussianReal 0 1 := by
-    rw [integral_const_mul, integral_indicator_one (hEv_meas (Finset.mem_powerset.mp hT)),
-      real_disintegrate (hu i) (hS_meas (Finset.mem_powerset.mp hT)), ← integral_const_mul]
-  rw [Finset.sum_congr rfl hterm]
-  have hint_cond {T : Finset (Fin 4)} (hT : T ∈ U.powerset) :
-      Integrable (fun z => Δ T * (stdGaussian E).real {x | (z, remainder (u i) x) ∈ S T})
-        (gaussianReal 0 1) := by
-    have hm := measurable_cond (a := u i) (hS_meas (Finset.mem_powerset.mp hT))
-    have hb : Integrable (fun z => (stdGaussian E).real {x | (z, remainder (u i) x) ∈ S T})
-        (gaussianReal 0 1) := by
-      refine Integrable.of_bound hm.aestronglyMeasurable 1 (ae_of_all _ fun z => ?_)
-      rw [Real.norm_of_nonneg measureReal_nonneg]
-      exact measureReal_le_one
-    exact hb.const_mul _
-  rw [← integral_finsetSum _ fun T hT => hint_cond hT]
-  refine integral_nonpos fun z => ?_
-  by_cases hz : 0 < z ∧ z < t
-  · let Fz (T : Finset (Fin 4)) : Set E := {x | Tset z (remainder (u i) x) = T}
-    have hFz_eq (T : Finset (Fin 4)) : {x | (z, remainder (u i) x) ∈ S T} = Fz T := by
-      ext x; simp [S, hz, Fz]
-    have hFz_meas {T : Finset (Fin 4)} (hTU : T ⊆ U) : MeasurableSet (Fz T) := by
-      rw [← hFz_eq]
-      have hm : Measurable fun x : E => (z, remainder (u i) x) := by
-        unfold remainder; fun_prop
-      exact hm (hS_meas hTU)
-    have hptz (x : E) : Δ (Tset z (remainder (u i) x)) =
-        ∑ T ∈ U.powerset, Δ T * (Fz T).indicator (1 : E → ℝ) x := by
-      have hmem : Tset z (remainder (u i) x) ∈ U.powerset :=
-        Finset.mem_powerset.mpr (Finset.filter_subset _ _)
-      rw [Finset.sum_eq_single (Tset z (remainder (u i) x))]
-      · have hm : x ∈ Fz (Tset z (remainder (u i) x)) := rfl
-        simp [indicator_of_mem hm]
-      · intro T _ hne
-        have hnm : x ∉ Fz T := fun h => hne h.symm
-        simp [indicator_of_notMem hnm]
-      · intro h; exact (h hmem).elim
-    have hint_Fz {T : Finset (Fin 4)} (hT : T ∈ U.powerset) :
-        Integrable (fun x => Δ T * (Fz T).indicator (1 : E → ℝ) x) (stdGaussian E) :=
-      ((integrable_const (1 : ℝ)).indicator (hFz_meas (Finset.mem_powerset.mp hT))).const_mul _
-    have hsum_int :
-        (∑ T ∈ U.powerset, Δ T * (stdGaussian E).real {x | (z, remainder (u i) x) ∈ S T}) =
-          ∫ x, Δ (Tset z (remainder (u i) x)) ∂stdGaussian E := by
-      simp_rw [hFz_eq, hptz]
-      symm
-      rw [integral_finsetSum _ fun T hT => hint_Fz hT]
-      refine Finset.sum_congr rfl fun T hT => ?_
-      rw [integral_const_mul, integral_indicator_one (hFz_meas (Finset.mem_powerset.mp hT))]
-    have hint_z : Integrable (fun x => Δ (Tset z (remainder (u i) x))) (stdGaussian E) :=
-      (integrable_finsetSum _ fun T hT => hint_Fz hT).congr (ae_of_all _ fun x => (hptz x).symm)
-    rw [hsum_int]
-    let f : E ≃ₗᵢ[ℝ] E := LinearIsometryEquiv.neg ℝ
-    have hmp : MeasurePreserving f (stdGaussian E) (stdGaussian E) :=
-      ⟨f.continuous.measurable, stdGaussian_map f⟩
-    have hemb : MeasurableEmbedding f := f.toHomeomorph.measurableEmbedding
-    have hrefl : ∫ x, Δ (Tset z (remainder (u i) (f x))) ∂stdGaussian E =
-        ∫ x, Δ (Tset z (remainder (u i) x)) ∂stdGaussian E :=
-      hmp.integral_comp hemb (fun x => Δ (Tset z (remainder (u i) x)))
-    have hsum_nonpos : ∀ x : E,
-        Δ (Tset z (remainder (u i) x)) + Δ (Tset z (remainder (u i) (f x))) ≤ 0 := by
-      intro x
-      let T₁ := Tset z (remainder (u i) x)
-      let T₂ := Tset z (remainder (u i) (f x))
-      have hsub : U \ T₂ ⊆ T₁ := by
+    ∫ x, blockJump u i t x ∂stdGaussian E ≤ 0 := by
+  classical
+  let R := (ℝ ∙ u i).reflection
+  have hfix : R (u i) = u i :=
+    Submodule.reflection_mem_subspace_eq_self (Submodule.mem_span_singleton_self _)
+  have hcoord (x : E) : ⟪u i, R x⟫ = ⟪u i, x⟫ := by
+    simpa only [hfix] using R.inner_map_map (u i) x
+  have hpair (x : E) : blockJump u i t x + blockJump u i t (R x) ≤ 0 := by
+    simp only [blockJump, hcoord]
+    split_ifs with hz
+    · let B := eqBlock u i
+      let T := beforeBlock u i
+      -- Every vector outside the block falls below its threshold in at least one sample.
+      have hsub : Finset.univ \ (T (R x) ∪ B) ⊆ T x := by
         intro j hj
-        obtain ⟨hjU, hjnot⟩ := Finset.mem_sdiff.mp hj
-        have hjne : u j ≠ u i := by
-          have := (Finset.mem_sdiff.mp hjU).2
-          simpa [B, eqBlock] using this
-        have hlt1 : ⟪u i, u j⟫ < 1 := inner_lt_one_of_ne (hu i) (hu j) hjne
-        have hpos_z : 0 < (1 - ⟪u i, u j⟫) * z := mul_pos (by linarith) hz.1
-        have hrem_neg : remainder (u i) (f x) = -remainder (u i) x := by
-          have hfx : f x = -x := rfl
-          rw [hfx, remainder, remainder, inner_neg_right, neg_smul]
-          abel
-        have hge : (1 - ⟪u i, u j⟫) * z ≤ -⟪u j, remainder (u i) x⟫ := by
-          have h := mt (fun hlt => Finset.mem_filter.mpr ⟨hjU, hlt⟩) hjnot
-          rw [hrem_neg, inner_neg_right] at h
-          exact not_lt.mp h
-        exact Finset.mem_filter.mpr ⟨hjU, by linarith⟩
-      have hdisj1 : Disjoint T₁ B :=
-        Finset.disjoint_left.mpr fun j hj => (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).2
-      have hsubmod := maskCost_submodular hsub hdisj1
-      have hT₂U : T₂ ⊆ U := Finset.filter_subset _ _
-      have heq1 : (U \ T₂) ∪ B = Finset.univ \ T₂ := by
+        have hj' := (Finset.mem_sdiff.mp hj).2
+        simp only [Finset.mem_union, T, beforeBlock, B, eqBlock, Finset.mem_filter, Finset.mem_univ,
+          true_and, hcoord, not_or] at hj'
+        have hge : ⟪u i, x⟫ ≤ ⟪u j, R x⟫ := le_of_not_gt fun h => hj'.1 ⟨hj'.2, h⟩
+        have hinner := (inner_lt_one_iff_real_of_norm_eq_one (hu j) (hu i)).2 hj'.2
+        have hscore : ⟪u j, R x⟫ = 2 * ⟪u i, x⟫ * ⟪u j, u i⟫ - ⟪u j, x⟫ := by
+          simp [R, Submodule.reflection_singleton_apply, hu, two_smul, inner_sub_right,
+            inner_add_right, real_inner_smul_right]
+          ring
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj'.2, by
+          nlinarith only [hge, hscore, mul_lt_mul_of_pos_left hinner hz.1]⟩
+      have hdisj : Disjoint (T x) B := Finset.disjoint_left.mpr fun j hj hB =>
+        (Finset.mem_filter.mp hj).2.1 (Finset.mem_filter.mp hB).2
+      have hcompl : (Finset.univ \ (T (R x) ∪ B)) ∪ B = Finset.univ \ T (R x) := by
         ext j
-        simp only [U, Finset.mem_union, Finset.mem_sdiff, Finset.mem_univ, true_and]
-        constructor
-        · rintro ((⟨-, hjT⟩) | hjB)
-          · exact hjT
-          · exact fun hjT => (Finset.mem_sdiff.mp (hT₂U hjT)).2 hjB
-        · intro hjT
-          by_cases hjB : j ∈ B
-          · exact Or.inr hjB
-          · exact Or.inl ⟨hjB, hjT⟩
-      have heq2 : U \ T₂ = Finset.univ \ (T₂ ∪ B) := by
-        ext j
-        simp [U, Finset.mem_sdiff, Finset.mem_union, and_comm]
-      have hΔcompl : Δ (U \ T₂) = -Δ T₂ := by
-        dsimp [Δ]
-        rw [heq1, heq2, maskCost_compl, maskCost_compl]
-        ring
-      linarith
-    have hint_zf : Integrable (fun x => Δ (Tset z (remainder (u i) (f x)))) (stdGaussian E) :=
-      (hmp.integrable_comp_emb hemb).mpr hint_z
-    have hint_sum := integral_add hint_z hint_zf
-    have h2 : ∫ x, Δ (Tset z (remainder (u i) x)) ∂stdGaussian E +
-        ∫ x, Δ (Tset z (remainder (u i) (f x))) ∂stdGaussian E ≤ 0 := by
-      rw [← hint_sum]
-      exact integral_nonpos hsum_nonpos
-    simp only [Pi.zero_apply]
-    linarith
-  · have hemp (T : Finset (Fin 4)) : {x | (z, remainder (u i) x) ∈ S T} = ∅ := by
-      ext x; simp [S, hz]
-    simp [hemp]
+        simp [T, beforeBlock, B, eqBlock]
+        tauto
+      have hle := maskCost_submodular hsub hdisj
+      rw [hcompl, maskCost_compl, maskCost_compl] at hle
+      change (maskCost (T x ∪ B) : ℝ) - maskCost (T x) +
+        ((maskCost (T (R x) ∪ B) : ℝ) - maskCost (T (R x))) ≤ 0
+      linarith only [hle]
+    · exact le_of_eq (add_zero 0)
+  have hmp : MeasurePreserving R (stdGaussian E) (stdGaussian E) :=
+    ⟨R.continuous.measurable, stdGaussian_map R⟩
+  have hemb := R.toHomeomorph.measurableEmbedding
+  have hint := integrable_blockJump u i t
+  have hintR : Integrable (fun x => blockJump u i t (R x)) (stdGaussian E) :=
+    (hmp.integrable_comp_emb hemb).mpr hint
+  have hsum := integral_nonpos (μ := stdGaussian E) hpair
+  rw [integral_add hint hintR, hmp.integral_comp hemb] at hsum
+  linarith
 
 open Classical in
 private theorem pairCost_le_zero_of_nonneg {u : Fin 4 → E} (hu : ∀ k, ‖u k‖ = 1)
@@ -697,87 +562,12 @@ private theorem pairCost_le_zero_of_nonneg {u : Fin 4 → E} (hu : ∀ k, ‖u k
     ← integral_sub (integrable_maskCost u t) (integrable_maskCost u 0)]
   have hcongr : ∫ x, ((maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < t) : ℝ) -
         maskCost (Finset.univ.filter fun k => ⟪u k, x⟫ < 0)) ∂stdGaussian E =
-      ∫ x, (∑ i ∈ eqReps u,
-        if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-          (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪
-              eqBlock u i) : ℝ) -
-            maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-        else 0) ∂stdGaussian E := by
+      ∫ x, (∑ i ∈ eqReps u, blockJump u i t x) ∂stdGaussian E := by
     refine integral_congr_ae ?_
     filter_upwards [hae0, hae_ne] with x hx0 hxne
     exact maskCost_telescope ht hx0 hxne
   rw [hcongr]
-  have hint_jump (i : Fin 4) : Integrable (fun x =>
-      if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-        (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪
-            eqBlock u i) : ℝ) -
-          maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-      else 0) (stdGaussian E) := by
-    let B := eqBlock u i
-    let U := Finset.univ \ B
-    let Δ (T : Finset (Fin 4)) : ℝ := (maskCost (T ∪ B) : ℝ) - maskCost T
-    let Ev (T : Finset (Fin 4)) : Set E :=
-      {x | (0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t) ∧
-        (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) = T}
-    have hEv_m {T : Finset (Fin 4)} (hTU : T ⊆ U) : MeasurableSet (Ev T) := by
-      have heq : Ev T = {x : E | 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t} ∩
-          (⋂ j ∈ T, {x : E | ⟪u j, x⟫ < ⟪u i, x⟫}) ∩
-          (⋂ j ∈ U \ T, {x : E | ⟪u i, x⟫ ≤ ⟪u j, x⟫}) := by
-        ext x
-        simp only [Ev, mem_inter_iff, mem_ofPred_eq, mem_iInter, Finset.mem_sdiff, ← not_lt]
-        constructor
-        · rintro ⟨hx, rfl⟩
-          exact ⟨⟨hx, fun j hj => (Finset.mem_filter.mp hj).2.2⟩, fun j hj hlt =>
-            hj.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ j,
-              by simpa [U, B, eqBlock] using hj.1, hlt⟩)⟩
-        · rintro ⟨⟨hx, h1⟩, h2⟩
-          refine ⟨hx, ?_⟩
-          ext j
-          exact ⟨fun hj => by
-            by_contra hjT
-            have hjU : j ∈ U := by
-              simpa [U, B, eqBlock] using (Finset.mem_filter.mp hj).2.1
-            exact h2 j ⟨hjU, hjT⟩ (Finset.mem_filter.mp hj).2.2,
-            fun hjT => Finset.mem_filter.mpr ⟨Finset.mem_univ j,
-              by simpa [U, B, eqBlock] using hTU hjT, h1 j hjT⟩⟩
-      rw [heq]
-      have hm0 : MeasurableSet {x : E | 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t} :=
-        (measurableSet_lt measurable_const (by fun_prop : Measurable fun x : E => ⟪u i, x⟫)).inter
-          (measurableSet_lt (by fun_prop : Measurable fun x : E => ⟪u i, x⟫) measurable_const)
-      have hm1 : MeasurableSet (⋂ j ∈ T, {x : E | ⟪u j, x⟫ < ⟪u i, x⟫}) :=
-        T.measurableSet_biInter fun j _ =>
-          measurableSet_lt (by fun_prop : Measurable fun x : E => ⟪u j, x⟫)
-            (by fun_prop : Measurable fun x : E => ⟪u i, x⟫)
-      have hm2 : MeasurableSet (⋂ j ∈ U \ T, {x : E | ⟪u i, x⟫ ≤ ⟪u j, x⟫}) :=
-        (U \ T).measurableSet_biInter fun j _ =>
-          measurableSet_le (by fun_prop : Measurable fun x : E => ⟪u i, x⟫)
-            (by fun_prop : Measurable fun x : E => ⟪u j, x⟫)
-      exact (hm0.inter hm1).inter hm2
-    have hpt (x : E) :
-        (if 0 < ⟪u i, x⟫ ∧ ⟪u i, x⟫ < t then
-            (maskCost ((Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫) ∪ B) : ℝ) -
-              maskCost (Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫)
-          else 0) =
-        ∑ T ∈ U.powerset, Δ T * (Ev T).indicator (1 : E → ℝ) x := by
-      let Tx := Finset.univ.filter fun j => u j ≠ u i ∧ ⟪u j, x⟫ < ⟪u i, x⟫
-      have hTx : Tx ∈ U.powerset := Finset.mem_powerset.mpr fun j hj => by
-        simpa [Tx, U, B, eqBlock] using (Finset.mem_filter.mp hj).2.1
-      split_ifs with hx
-      · rw [Finset.sum_eq_single Tx]
-        · have hm : x ∈ Ev Tx := ⟨hx, rfl⟩
-          simp [Δ, Tx, indicator_of_mem hm]
-        · intro T _ hne
-          have hnm : x ∉ Ev T := fun h => hne h.2.symm
-          simp [indicator_of_notMem hnm]
-        · intro h; exact (h hTx).elim
-      · symm
-        refine Finset.sum_eq_zero fun T _ => ?_
-        have hnm : x ∉ Ev T := fun h => hx h.1
-        simp [indicator_of_notMem hnm]
-    exact (integrable_finsetSum _ fun T hT =>
-      ((integrable_const (1 : ℝ)).indicator (hEv_m (Finset.mem_powerset.mp hT))).const_mul _
-      ).congr (ae_of_all _ fun x => (hpt x).symm)
-  rw [integral_finsetSum _ fun i _ => hint_jump i]
+  rw [integral_finsetSum _ fun i _ => integrable_blockJump u i t]
   exact Finset.sum_nonpos fun i _ => jump_integral_nonpos hu i
 
 /-- **Zero-threshold maximality.** For any four unit vectors `u : Fin 4 → E` and any threshold

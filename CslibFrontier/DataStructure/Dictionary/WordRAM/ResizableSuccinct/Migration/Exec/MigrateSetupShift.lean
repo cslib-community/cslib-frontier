@@ -286,17 +286,8 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
           linarith only [h.2, h225_new]),
         hs₁₁_mem_eq]
       exact hcp_cr j hj
-  have hrep_old_y : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
-      (totalMicroBits N_old) 3 θ_old y.mem := by
-    have hlm : offCompLM U w N_old ≤ offCompItems U w N_old := by
-      unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
-    refine ⟨ReducedKWise.tableRep_congr hsplit₈.hash_rep.1 fun a _ h₂ =>
-        (hold_lt_nm a ?_).symm,
-      ReducedKWise.seedRep_congr (w := w) hsplit₈.hash_rep.2 fun a _ h₂ =>
-        (hold_lt_nm a ?_).symm⟩
-    all_goals dsimp only [newMeta, offCompLM, epochHdrWords, epochHashSpace, epochQBits,
-      epochHashB, qBits, hashB] at hlm h₂ ⊢
-    all_goals linarith only [h₂, hlm]
+  have hrep_old_y := epochHashRep_congr hsplit₈.hash_rep (mem' := y.mem) fun a _ hhi =>
+    hold_lt_nm a <| hhi.trans_le (Nat.add_le_add_left (offCompLM_le_offCompItems U w N_old) base)
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old⟩ := hsplit₈.coupled
   obtain ⟨hcpl_old_y, hgm_old_y⟩ := fixedCoupled_of_shift (s₀ := ⟨s₈.mem, s₈.frontier⟩)
     (s₁ := ⟨y.mem, y.frontier⟩) (dstItemBase := oldItemDst) hw hcpl_old htot_old

@@ -942,18 +942,8 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
         clear_of_not_owns (by simp only [Block.Owns, hn'_eq] at *; dsimp only [Δ]; omega),
         hx₁₀m]⟩
   obtain ⟨hhdr11, hpar11, hhash11, _⟩ := hdr_params_hash_of_opFrame hhdr hpar hhash hfr_sh
-  have h1_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h2_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h3_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h4_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm11 := compLmAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have hgm11 := compGmAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have htd11 := compTDAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have hdt11 := compDTAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
+  obtain ⟨hlm11, hgm11, htd11, hdt11⟩ := compMeta_congr (metaBase := base) (U := U) (N := N)
+    hw (fun a _ ha => hclr_below a (by rw [hce_n']; omega))
   have htot8 : epochTotalSlots N (compGmAt base U w N x.mem) = n' := by
     change totalSlots N (compGmAt base U w N x.mem) = n'
     rw [hcpl.gm_eq]; exact hinv'.htot.trans hcard'
@@ -963,16 +953,7 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
     (N := N) (n := n') hw fun a ha => hclr_below a (by rw [hce_n']; omega)
   have hcpl11 : FixedCoupled base (base + offCompItems U w N) U V w N s_fix'
       ⟨x₁₁.mem, x₁₁.frontier⟩ :=
-    ⟨hgm11.trans hcpl.gm_eq, hlm11.trans hcpl.lm_eq,
-      by rw [hgm11, htd11, hdt11]; exact hcpl.win_inv,
-      fun i => by rw [htd11]; exact hcpl.td_lt i,
-      fun i => by rw [hdt11]; exact hcpl.dt_lt i,
-      fun d hd => by
-        rw [hgm11, htot8, hq11, ← htot8, hdt11]
-        exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm11] using hd),
-      fun d hd => by
-        rw [hgm11, htot8, hv11, ← htot8, hdt11]
-        exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm11] using hd)⟩
+    hcpl.of_views_eq htot8 hlm11 hgm11 htd11 hdt11 hq11 hv11
   have hfit_n' : Fits w n' := by
     have hnN := (epochValid_iff_capacity_bounds.mp hev).1
     rw [hn'_eq]; exact ((Nat.sub_le n 1).trans (hnN.trans hNU)).trans_lt hltU

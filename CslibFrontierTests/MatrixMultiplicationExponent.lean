@@ -4,10 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Aviv Bar Natan
 -/
 
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.AsymptoticRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.FieldTheory.RatFunc.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 
@@ -57,6 +63,10 @@ example : AdmissibleExponent ℚ (9 / 4 + 1 / 100) :=
 /-- The same over any field of characteristic zero, for instance `ℝ`. -/
 example : omega ℝ ≤ 9 / 4 :=
   omega_le_nine_quarters ℝ
+
+/-- Distinct evaluation nodes exist in the algebraic closure of the two-element field. -/
+example : omega (AlgebraicClosure (ZMod 2)) ≤ 9 / 4 :=
+  omega_le_nine_quarters _
 
 /-! ### Formal versus semantic correctness
 
@@ -127,6 +137,21 @@ example : ∃ C : Circuit (arithSignature (ZMod 2)) (1 * 1 + 1 * 1) (1 * 1),
 
 end Formal
 
+/-! ### Rank of a fixed tensor and its powers -/
+
+open Cslib Cslib.Tensor in
+/-- An empty input leg gives rank zero even with infinitely many output coordinates. -/
+example (T : Tensor ℕ (Fin 0) (Fin 3) ℕ) : rank T = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  exact rank_le_iff.mpr ⟨0, 0, 0, funext fun x => Fin.elim0 x⟩
+
+open Cslib Cslib.Tensor in
+/-- The quadratic lower bound guarantees asymptotic rank at least four at side two over `𝔽₂`. -/
+example : 4 ≤ asymptoticRank (mm 2 2 2 : Tensor (ZMod 2) _ _ _) := by
+  rw [asymptoticRank_mm (ZMod 2) 2 (by decide)]
+  calc (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) := by norm_num
+       _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by norm_num) (two_le_omega (ZMod 2))
+
 /-! ### The exponent is the rank exponent, over every field -/
 
 section RankExponent
@@ -150,6 +175,40 @@ example {τ : ℝ} (hτ : omega (ZMod 2) < τ) : ∃ c : ℝ, 0 < c ∧ ∀ D : 
 example : omega (AlgebraicClosure (ZMod 2)) ≤ omega (ZMod 2) :=
   omega_le_of_isAlgClosed 2
 
+/-- Over the rational function field, even transcendental coefficients preserve the exponent. -/
+example : omega (RatFunc (ZMod 2)) = omega (ZMod 2) :=
+  omega_eq_of_algebra _ _
+
+/-- The extension of four elements has degree two in characteristic two. Expanding the two
+inputs of the rectangular product costs a factor of four. -/
+example : Rank 120 (mm 2 3 5 : Tensor (ZMod 2) _ _ _) := by
+  have h := Rank.restrictScalars (K := ZMod 2) (L := GaloisField 2 2)
+    (T := mm 2 3 5) (r := 30) (by rw [map_mm]; exact rank_mm 2 3 5)
+  simpa [GaloisField.finrank 2 (by decide : 2 ≠ 0)] using h
+
+/-- The strict saving below `5/2` supplied by the characteristic-zero upper bound survives
+in some finite field. -/
+example : ∃ (k : Type) (_ : Field k) (_ : Finite k), omega k < 5 / 2 :=
+  exists_finite_field_of_omega_lt ((omega_le_nine_quarters ℚ).trans_lt (by norm_num))
+
 end RankExponent
+
+/-- Combining the characteristic-zero upper bound with the spectral lower bound constrains
+every triangular placement over the rationals, including a shared label of price zero. -/
+example (F : Cslib.PartyTensor.SpectralPoint ℚ (Fin 3)) :
+    F.wireExponent 0 2 + F.wireExponent 0 1 + F.wireExponent 1 2 ≤
+      9 / 4 * F.unitExponent ![0, 1, 2] :=
+  (perimeter_le_omega_mul_unitExponent F 0 1 2).trans
+    (mul_le_mul_of_nonneg_right (omega_le_nine_quarters ℚ) (F.unitExponent_nonneg _))
+
+/-- The tripod comparison of §1.3: a perimeter of six and a shared-label rate of eight thirds,
+in the same positive units, force the exponent to be at least nine fourths. -/
+example {K : Type} [Field K] (F : Cslib.PartyTensor.SpectralPoint K (Fin 3)) {u : ℝ} (hu : 0 < u)
+    (hP : F.wireExponent 0 2 + F.wireExponent 0 1 + F.wireExponent 1 2 = 6 * u)
+    (hD : F.unitExponent ![0, 1, 2] = (8 / 3) * u) : 9 / 4 ≤ omega K := by
+  have h := perimeter_le_omega_mul_unitExponent F 0 1 2
+  rw [hP, hD] at h
+  apply le_of_mul_le_mul_right _ hu
+  nlinarith only [h]
 
 end CslibFrontierTests.MatrixMultiplicationExponent
