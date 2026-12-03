@@ -269,10 +269,6 @@ private theorem widths {w N : ℕ} (hw : N + 2 ≤ w) (h4 : 4 ≤ w) :
   ⟨Nat.pow_le_pow_right (by decide) (by omega), Nat.pow_le_pow_right (by decide) (by omega),
     Nat.pow_le_pow_right (n := 2) (by decide) h4⟩
 
-/-- A width that fits `2 ^ k` is above `k`. -/
-private theorem lt_of_fits_two_pow {w k : ℕ} (h : Fits w (2 ^ k)) : k < w :=
-  (Nat.pow_lt_pow_iff_right (by decide)).1 h
-
 /-- A row with constant bit `b` as a word: the mask `m` with bit `N` set to `b`. -/
 private theorem or_toNat_shiftLeft (N m : ℕ) (b : Bool) : m ||| b.toNat <<< N = affRow N m b := by
   cases b <;> simp [affRow, Nat.one_shiftLeft]
@@ -1223,7 +1219,7 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
     have := hP.out_lt
     omega
   -- a name exists, so the scratch window ends at `12` or later: `4 ≤ w`, and `8 N + 1` fits
-  have h4 : 4 ≤ w := lt_of_fits_two_pow (k := 3) (haddr.of_le (by omega))
+  have h4 : 4 ≤ w := haddr.lt_of_pow_le (k := 3) (by omega)
   have hf8 : Fits w (8 * N + 1) := by
     rcases Nat.lt_or_ge N 3 with hN3 | hN3
     · exact haddr.of_le (by omega)
@@ -1349,7 +1345,7 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
     Nat.mul_le_mul_left _ (by omega)
   -- the masks
   obtain ⟨y₁, e₁, m₁, F₁, X₁, D₁, -, lX, lD, k₁⟩ := exec_pairMaskCode (w := w) x hb hN hE hn hw
-    (lt_of_fits_two_pow (k := 2) (haddr.of_le (by omega))) (haddr.of_le (by omega)) hI hP
+    (haddr.lt_of_pow_le (k := 2) (by omega)) (haddr.of_le (by omega)) hI hP
   -- the code of the output
   obtain ⟨y₂, e₂, m₂, o₂, t₂, a₂⟩ : ∃ y, ExecWithin w famHead y₁ y 6 ∧ y.mem = y₁.mem ∧
       y.regs q5 = 1 ∧ y.regs q6 = 2 ∧ y.regs q4 = P.out / 2 := by
