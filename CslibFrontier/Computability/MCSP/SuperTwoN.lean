@@ -31,7 +31,6 @@ for `mcspSquare` formalized here are original to this development.
 
 ## Main results
 
-* `Cslib.MCSP.SuperTwoN.card_masked_le`: general sparsity-vs-mask counting bound.
 * `Cslib.MCSP.SuperTwoN.complexity_rankOneQuad_le`,
   `Cslib.MCSP.SuperTwoN.mcspSquare_accepts_rankOneQuad`: synthesis upper bound (`≤ 12m + 8`)
   and `mcspSquare m` acceptance (`13 ≤ m`) for rank-1 quadratic probes.
@@ -49,39 +48,6 @@ namespace Cslib.MCSP.SuperTwoN
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.MCSP.Restrictions Cslib.MCSP.Restrictions.CornerCertificates
 open Cslib.MCSP.TwoCornerStructure Cslib.MCSP.MonotoneForest
-
-open scoped Classical in
-/-- If fixing a coordinate subset `Mask` to match `x` forces a sparse function `f`
-(with at most `2 ^ B` accepting tables) to output `true`, then `n ≤ Mask.card + B`. -/
-theorem card_masked_le {n B : ℕ} {f : BooleanFunction n}
-    (hSparse : (acceptingTables f).card ≤ 2 ^ B)
-    (x : BitString n) (Mask : Finset (Fin n))
-    (hAccept : ∀ y : BitString n, (∀ i ∈ Mask, y i = x i) → f y = true) :
-    n ≤ Mask.card + B := by
-  classical
-  let outside : Finset (Fin n) := Finset.univ \ Mask
-  let table (bits : (i : outside) → Bool) : BitString n :=
-    fun i => if h : i ∈ outside then bits ⟨i, h⟩ else x i
-  have hTableAccept (bits : (i : outside) → Bool) : table bits ∈ acceptingTables f := by
-    rw [mem_acceptingTables]
-    refine hAccept (table bits) fun i hi => ?_
-    have hNotOut : i ∉ outside := fun hOut => (Finset.mem_sdiff.mp hOut).2 hi
-    simp [table, hNotOut]
-  let into (bits : (i : outside) → Bool) : acceptingTables f := ⟨table bits, hTableAccept bits⟩
-  have hInj : Function.Injective into := by
-    intro a b hEq
-    funext i
-    have hi := congrFun (congrArg Subtype.val hEq) i.val
-    simpa [into, table, i.property] using hi
-  have hPow : 2 ^ outside.card ≤ (acceptingTables f).card := by
-    simpa only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] using
-      (Fintype.card_le_of_injective into hInj).trans (by rw [Fintype.card_coe])
-  have hOutLe : outside.card ≤ B :=
-    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hPow.trans hSparse)
-  have hSplit := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ Mask)
-  dsimp only [outside] at hOutLe
-  simp only [Finset.card_univ, Fintype.card_fin] at hSplit
-  omega
 
 /-- Inner product over `GF(2)` defined recursively on the dimension `m`. -/
 private def dot : {m : ℕ} → BitString m → BitString m → Bool
@@ -1537,7 +1503,9 @@ theorem quad_reindexed_forest_size_ports {n m B : ℕ} {f : BooleanFunction n}
       (fun _ hk =>
         Or.inl fun a i ha => hy i (Finset.mem_union_right _ (stopInput_mem_of_wire hk a ha)))
     exact (congrFun (hc y) 0).symm.trans (he.trans ((congrFun (hc x) 0).trans hx))
-  have hMasked := card_masked_le hSparse x _ hAccept
+  have hMasked := card_univ_sdiff_le_of_accepts_agreeing hSparse x _ hAccept
+  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
+    Fintype.card_fin] at hMasked
   have hUnion := Finset.card_union_le P (stopInputs p root)
   have hBudget := card_stopInputs_and_roots_le_ports c hc hSparse (hfCorner false) (hfCorner true)
   have hN0 := card_needInputs_ge_of_sparse c hc hSparse false (hfCorner false)
