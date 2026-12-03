@@ -151,4 +151,11 @@ example : (pureOracleModel 1).size oneQuery = 3 :=
 example : (pureOracleModel 1).queryCount oneQuery = 1 :=
   Circuit.cost_program_oneGate (σ := oracleSignature) (.query 3) id OracleOp.queryWeight
 
+/-! ### The range `β ≥ 1` -/
+
+/-- At `β = 1`, one oracle gate on all `n` bits decides connectivity, with `n` wires. -/
+example : LocalPureClass 1 (fun _ => 1) (fun n => n) (fun _ => 1) (fun n => n)
+    (w5STConn 0 2) (w5STConn 0 2)ᶜ := by
+  simpa using localPureClass_w5STConn_of_one_le 0 2 le_rfl
+
 end CslibFrontierTests.PureReductionMagnification
