@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.GroupTheory.GroupAction.FixingSubgroup
 public import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
+import Mathlib.GroupTheory.GroupAction.SubMulAction.OfFixingSubgroup
 
 /-!
 # Calibration as identification of an unknown instrument in a group
@@ -66,6 +67,7 @@ public section
 namespace Cslib.Calibration
 
 open MulAction
+open scoped Pointwise
 
 variable {G X ι : Type*} [Group G] [MulAction G X]
 
@@ -138,17 +140,15 @@ theorem IsSolver.inv_smul_smul_eq_smul {s s' : ι → X} {solve : (ι → X) →
 /-- **An identifiability criterion.** If `G` acts `n`-transitively and one `n`-tuple of distinct
 points has a trivial joint stabilizer, then so does every `n`-tuple of distinct points. With the
 transitivity, this makes the action sharply `n`-transitive: any `n` distinct standards identify
-the instrument. -/
+the instrument. The proof moves the first tuple onto the second and conjugates the stabilizer
+(`SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`). -/
 theorem fixingSubgroup_range_eq_bot_of_injective {n : ℕ} [IsMultiplyPretransitive G X n]
     {s₀ : Fin n → X} (hs₀ : Function.Injective s₀) (h₀ : fixingSubgroup G (Set.range s₀) = ⊥)
     {s : Fin n → X} (hs : Function.Injective s) : fixingSubgroup G (Set.range s) = ⊥ := by
   obtain ⟨h, hh⟩ := exists_smul_eq G (⟨s₀, hs₀⟩ : Fin n ↪ X) ⟨s, hs⟩
-  have hh' : ∀ i, h • s₀ i = s i := fun i => congrArg (· i) hh
-  refine (Subgroup.eq_bot_iff_forall _).2 fun g hg => ?_
-  have : h⁻¹ * g * h = 1 := eq_of_smul_eq h₀ fun i => by
-    rw [one_smul, mul_smul, mul_smul, hh' i, ((mem_fixingSubgroup_iff G).1 hg) (s i) ⟨i, rfl⟩,
-      ← hh' i, inv_smul_smul]
-  rw [mul_assoc, inv_mul_eq_one] at this
-  exact mul_eq_right.1 this.symm
+  have hr : Set.range s = h • Set.range s₀ := by
+    rw [← Set.range_smul]
+    exact congrArg Set.range (funext fun i => (congrArg (· i) hh).symm)
+  rw [hr, SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj, h₀, Subgroup.map_bot]
 
 end Cslib.Calibration
