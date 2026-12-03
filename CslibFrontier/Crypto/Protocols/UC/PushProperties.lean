@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Vector.SmallArity
 
 /-!
 # Fuel Monotonicity, Truncation Bounds, and Pull-to-Push Bridge for UC Execution
@@ -205,31 +205,6 @@ inductive UCMsg (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type) : Type
   | netQuery (q : RoutedNetQ n In NetQ)
   | netReply (r : RoutedNetR Out NetR)
 
-private inductive CompStep {ι : Type} (spec : ι → Type) (α : Type) : Type
-  | done (a : α)
-  | wait (q : ι) (cont : spec q → ProbOracleComp spec α)
-
-private def advance {ι : Type} {spec : ι → Type} {α : Type} :
-    ProbOracleComp spec α → ProbOracleComp OracleSpec.empty (CompStep spec α)
-  | .pure a => pure (.done a)
-  | .liftBind (.inl k) cont => do
-    let a ← ProbOracleComp.sample (ProbComp.unifFin k)
-    advance (cont a)
-  | .liftBind (.inr q) cont => pure (.wait q cont)
-
-private theorem advance_pure {ι : Type} {spec : ι → Type} {α : Type} (a : α) :
-    advance (spec := spec) (pure a) = pure (.done a) := rfl
-
-private theorem advance_sample {ι : Type} {spec : ι → Type} {α : Type} (k : ℕ)
-    (cont : Fin (k + 1) → ProbOracleComp spec α) :
-    advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) =
-      (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => advance (cont a)) := rfl
-
-private theorem advance_query {ι : Type} {spec : ι → Type} {α : Type} (q : ι)
-    (cont : spec q → ProbOracleComp spec α) :
-    advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont) =
-      pure (.wait q cont) := rfl
-
 private abbrev EnvCont (n : ℕ) (In Out AdvQ AdvR : Type) : Type :=
   (q : (Fin n × In) ⊕ AdvQ) ×
     (execSpec n In Out AdvQ AdvR q → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool)
@@ -265,14 +240,16 @@ private def envNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   State := Option (EnvCont n In Out AdvQ AdvR)
   init := pure none
   handle d state := match d, state with
-    | .start z, _ => envAction <$> advance (Z κ z)
+    | .start z, _ => envAction <$> ProbOracleComp.sample (advance (Z κ z))
     | .deliver e, some ⟨.inl _, cont⟩ =>
       match e.sender, e.tape, e.payload with
-      | 2, .subroutineOutput, .partyReply o => envAction <$> advance (cont o)
+      | 2, .subroutineOutput, .partyReply o =>
+        envAction <$> ProbOracleComp.sample (advance (cont o))
       | _, _, _ => pure (.yield, state)
     | .deliver e, some ⟨.inr _, cont⟩ =>
       match e.sender, e.tape, e.payload with
-      | 1, .subroutineOutput, .advReply r => envAction <$> advance (cont r)
+      | 1, .subroutineOutput, .advReply r =>
+        envAction <$> ProbOracleComp.sample (advance (cont r))
       | _, _, _ => pure (.yield, state)
     | _, _ => pure (.halt false, state)
 
@@ -284,11 +261,13 @@ private def advNode {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   handle d state := match d, state with
     | .deliver e, .idle sA =>
       match e.sender, e.tape, e.payload with
-      | 0, .backdoor, .advQuery q => advAction <$> advance (((A κ C).handle q).run sA)
+      | 0, .backdoor, .advQuery q =>
+        advAction <$> ProbOracleComp.sample (advance (((A κ C).handle q).run sA))
       | _, _, _ => pure (.yield, state)
     | .deliver e, .waiting cont =>
       match e.sender, e.tape, e.payload with
-      | 2, .backdoor, .netReply rr => advAction <$> advance (cont rr)
+      | 2, .backdoor, .netReply rr =>
+        advAction <$> ProbOracleComp.sample (advance (cont rr))
       | _, _, _ => pure (.yield, state)
     | _, _ => pure (.yield, state)
 
@@ -443,7 +422,7 @@ private def runEnvStep (f : ℕ)
     (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool) :
     ProbOracleComp OracleSpec.empty (Option Bool) :=
   (TokenState.output ∘ Prod.fst) <$>
-    ((envAction <$> advance prog) >>= fun x =>
+    ((envAction <$> ProbOracleComp.sample (advance prog)) >>= fun x =>
       (SSP.parFin ((ucPushSystem π A C Z).node κ)).runFrom
         (OracleComp.iterate f (step (ucPushSystem π A C Z)) (ts.next (ucPushSystem π A C Z) x.1))
         (Function.update s 0 x.2))
@@ -455,7 +434,7 @@ private def runAdvStep (f : ℕ)
       (AdvR × (A κ C).State)) :
     ProbOracleComp OracleSpec.empty (Option Bool) :=
   (TokenState.output ∘ Prod.fst) <$>
-    ((advAction <$> advance sub) >>= fun x =>
+    ((advAction <$> ProbOracleComp.sample (advance sub)) >>= fun x =>
       (SSP.parFin ((ucPushSystem π A C Z).node κ)).runFrom
         (OracleComp.iterate f (step (ucPushSystem π A C Z)) (ts.next (ucPushSystem π A C Z) x.1))
         (Function.update s 1 x.2))
@@ -482,114 +461,6 @@ private theorem runAdvStep_sample (f : ℕ)
   simp only [runAdvStep, map_bind]
   rfl
 
-private theorem execMachine_runFrom_pure (b : Bool) (sA : (A κ C).State) (sP : (π κ C).State) :
-    (some ∘ Prod.fst) <$>
-        ((execMachine π A κ C).runFrom (pure b : ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool)
-          (sA, sP)) =
-      pure (some b) := rfl
-
-private theorem execMachine_runFrom_sample (k : ℕ)
-    (cont : Fin (k + 1) → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool)
-    (sA : (A κ C).State) (sP : (π κ C).State) :
-    (some ∘ Prod.fst) <$>
-        ((execMachine π A κ C).runFrom
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) (sA, sP)) =
-      ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-        (some ∘ Prod.fst) <$> ((execMachine π A κ C).runFrom (cont a) (sA, sP)) := by
-  rw [PFunctor.FreeM.bind_eq_bind]
-  erw [Machine.runFrom_bind]
-  have hq : (execMachine π A κ C).runFrom
-      (OracleComp.query (spec := probOracleSpec (execSpec n In Out AdvQ AdvR)) (Sum.inl k))
-      (sA, sP) =
-      (fun a => (a, (sA, sP))) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-    (execMachine π A κ C).runFrom_sample (ProbComp.unifFin k) (sA, sP)
-  rw [hq]
-  erw [bind_map_left, map_bind]
-  rfl
-
-private theorem execMachine_runFrom_party (i : Fin n) (x : In)
-    (cont : Option Out → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool)
-    (sA : (A κ C).State) (sP : (π κ C).State) :
-    (some ∘ Prod.fst) <$>
-        ((execMachine π A κ C).runFrom
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inl (i, x)))) cont) (sA, sP)) =
-      ((corruptRouter C (π κ C)).handle (Sum.inl (i, x))).run sP >>= fun y =>
-        (some ∘ Prod.fst) <$> ((execMachine π A κ C).runFrom (cont y.1) (sA, y.2)) := by
-  rw [PFunctor.FreeM.bind_eq_bind]
-  erw [Machine.runFrom_bind,
-    show OracleComp.query (spec := probOracleSpec (execSpec n In Out AdvQ AdvR))
-      (Sum.inr (Sum.inl (i, x))) = ProbOracleComp.query (Sum.inl (i, x)) from rfl,
-    Machine.runFrom_query]
-  change (some ∘ Prod.fst) <$>
-      ((Equiv.prodAssoc _ _ _ <$>
-        (corruptRouter C (π κ C)).runFrom
-          ((Machine.liftRight (partySpec n In Out) (A κ C)).handle (Sum.inl (i, x)) sA) sP) >>=
-        fun z => (execMachine π A κ C).runFrom (cont z.1) z.2) = _
-  simp only [Machine.liftRight, StateT.lift, StateT.run, bind_pure_comp]
-  erw [Machine.runFrom_map,
-    show ProbOracleComp.query (Sum.inl (i, x)) =
-      OracleComp.query (Sum.inr (Sum.inl (i, x))) from rfl,
-    Machine.runFrom_query]
-  simp only [bind_map_left, map_bind]
-  rfl
-
-private theorem execMachine_runFrom_adv_split (q : AdvQ)
-    (cont : AdvR → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool)
-    (sA : (A κ C).State) (sP : (π κ C).State) :
-    (some ∘ Prod.fst) <$>
-        ((execMachine π A κ C).runFrom
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inr q))) cont) (sA, sP)) =
-      (corruptRouter C (π κ C)).runFrom
-          (Machine.liftRightProgram (partySpec n In Out) (((A κ C).handle q).run sA)) sP >>=
-        fun z => (some ∘ Prod.fst) <$>
-          ((execMachine π A κ C).runFrom (cont z.1.1) (z.1.2, z.2)) := by
-  rw [PFunctor.FreeM.bind_eq_bind]
-  erw [Machine.runFrom_bind,
-    show OracleComp.query (spec := probOracleSpec (execSpec n In Out AdvQ AdvR))
-      (Sum.inr (Sum.inr q)) = ProbOracleComp.query (Sum.inr q) from rfl,
-    Machine.runFrom_query]
-  change (some ∘ Prod.fst) <$>
-      ((Equiv.prodAssoc _ _ _ <$>
-        (corruptRouter C (π κ C)).runFrom
-          (Machine.liftRightProgram (partySpec n In Out) (((A κ C).handle q).run sA)) sP) >>=
-        fun z => (execMachine π A κ C).runFrom (cont z.1) z.2) = _
-  simp only [map_bind, bind_map_left]
-  rfl
-
-private theorem corruptRouter_runFrom_liftRight_sample (k : ℕ)
-    (cont : Fin (k + 1) →
-      ProbOracleComp (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
-        (AdvR × (A κ C).State))
-    (sP : (π κ C).State) :
-    (corruptRouter C (π κ C)).runFrom
-        (Machine.liftRightProgram (partySpec n In Out)
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont)) sP =
-      ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-        (corruptRouter C (π κ C)).runFrom
-          (Machine.liftRightProgram (partySpec n In Out) (cont a)) sP := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.liftRightProgram_bind,
-    show Machine.liftRightProgram (partySpec n In Out)
-      (OracleComp.query (spec := probOracleSpec _) (Sum.inl k)) =
-      ProbOracleComp.sample (ProbComp.unifFin k) from rfl]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left]
-
-private theorem corruptRouter_runFrom_liftRight_query (rq : RoutedNetQ n In NetQ)
-    (cont : RoutedNetR Out NetR →
-      ProbOracleComp (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
-        (AdvR × (A κ C).State))
-    (sP : (π κ C).State) :
-    (corruptRouter C (π κ C)).runFrom
-        (Machine.liftRightProgram (partySpec n In Out)
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr rq)) cont)) sP =
-      ((corruptRouter C (π κ C)).handle (Sum.inr rq)).run sP >>= fun y =>
-        (corruptRouter C (π κ C)).runFrom
-          (Machine.liftRightProgram (partySpec n In Out) (cont y.1)) y.2 := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.liftRightProgram_bind,
-    show Machine.liftRightProgram (partySpec n In Out)
-      (OracleComp.query (spec := probOracleSpec _) (Sum.inr rq)) =
-      ProbOracleComp.query (Sum.inr rq) from rfl]
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-
 private theorem runAdvStep_eq_runFrom
     (sub : ProbOracleComp (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
       (AdvR × (A κ C).State))
@@ -614,7 +485,7 @@ private theorem runAdvStep_eq_runFrom
     rcases res with ⟨r, sA'⟩
     rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
     obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-    rw [runAdvStep, advance_pure, map_pure, pure_bind]
+    rw [runAdvStep, advance_pure, ProbOracleComp.sample_pure, map_pure, pure_bind]
     simp only [advAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
       ⟨1, delivery, log, halted, output⟩ 0 .subroutineOutput (.advReply r) rfl, update_ucState3_1]
     conv_lhs =>
@@ -640,7 +511,7 @@ private theorem runAdvStep_eq_runFrom
       simp only [Sum.elim_inr] at hle hkA
       rcases ts with ⟨_, delivery, log, halted, output⟩; dsimp only at htarg ho hh; subst htarg
       obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
-      rw [runAdvStep, advance_query, map_pure, pure_bind]
+      rw [runAdvStep, advance_query, ProbOracleComp.sample_pure, map_pure, pure_bind]
       simp only [advAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
         ⟨1, delivery, log, halted, output⟩ 2 .backdoor (.netQuery rq) rfl,
         update_ucState3_1]
@@ -688,7 +559,7 @@ private theorem runEnvStep_eq_runFrom
       (some ∘ Prod.fst) <$> ((execMachine π A κ C).runFrom prog (sA, sP)) := by
   induction prog using OracleComp.induction generalizing bZ f ts s₀ sA sP with
   | pure b =>
-    rw [runEnvStep, advance_pure, map_pure, pure_bind]
+    rw [runEnvStep, advance_pure, ProbOracleComp.sample_pure, map_pure, pure_bind]
     simp only [envAction, TokenState.next_halt_of_target_eq _ _ _
       (htarg.trans (ucPushSystem_initial π A C Z).symm), update_ucState3_0]
     conv_lhs =>
@@ -710,7 +581,7 @@ private theorem runEnvStep_eq_runFrom
           have hb : 1 ≤ bZ := hle
           have h2 : 2 ≤ 2 * bZ * (tA + 1) := by nlinarith
           exact ⟨f - 2, by omega⟩
-        rw [runEnvStep, advance_query, map_pure, pure_bind]
+        rw [runEnvStep, advance_query, ProbOracleComp.sample_pure, map_pure, pure_bind]
         simp only [envAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
           ⟨0, delivery, log, halted, output⟩ 2 .input (.partyQuery i x) rfl,
           update_ucState3_0]
@@ -743,7 +614,7 @@ private theorem runEnvStep_eq_runFrom
           have hb : 1 ≤ bZ := hle
           have h1 : 1 ≤ 2 * bZ * (tA + 1) := by nlinarith
           exact ⟨f - 1, by omega⟩
-        rw [runEnvStep, advance_query, map_pure, pure_bind]
+        rw [runEnvStep, advance_query, ProbOracleComp.sample_pure, map_pure, pure_bind]
         simp only [envAction, TokenState.next_write_of_control_eq_true (ucPushSystem π A C Z)
           ⟨0, delivery, log, halted, output⟩ 1 .backdoor (.advQuery q) rfl,
           update_ucState3_0]
@@ -788,25 +659,6 @@ private theorem runFrom_ucPushSystem_eq_runFrom
   exact runEnvStep_eq_runFrom π A C Z κ (Z κ z) (bZ := bZ) (tA := tA) hZ hA
     (ucPushSystem_initial π A C Z) rfl rfl (by omega)
 
-private theorem eval_pi3 {α : Fin 3 → Type} (p : (j : Fin 3) → ProbComp (α j)) :
-    ProbComp.eval (OracleComp.pi p) =
-      (p 0).eval.bind fun x₀ => (p 1).eval.bind fun x₁ => (p 2).eval.map fun x₂ =>
-        Fin.cons x₀ (Fin.cons x₁ (Fin.cons x₂ (fun (i : Fin 0) => i.elim0))) := by
-  rw [OracleComp.pi_succ]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map]
-  refine congrArg ((p 0).eval.bind) (funext fun x₀ => ?_)
-  rw [OracleComp.pi_succ]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind]
-  refine congrArg ((p 1).eval.bind) (funext fun x₁ => ?_)
-  rw [OracleComp.pi_succ, OracleComp.pi_zero]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.map_bind,
-    PMF.map_comp]
-  change (p 2).eval.bind (fun a => (PMF.pure fun i : Fin 0 => i.elim0).bind
-      (PMF.pure ∘ (Fin.cons x₀ ∘ Fin.cons x₁ ∘ Fin.cons a))) =
-    (p 2).eval.bind (fun x₂ => PMF.pure (Fin.cons x₀ (Fin.cons x₁ (Fin.cons x₂ fun i => i.elim0))))
-  simp only [PMF.pure_bind]
-  rfl
-
 end BridgeProof
 
 /-- Pull-to-push bridge for `pushRun`: when `Z κ z` makes at most `bZ` external queries,
@@ -828,36 +680,14 @@ theorem eval_pushRun_ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
         ((π κ C).init.eval).map fun sP => ucState3 π A C Z κ none (.idle sA) sP := by
     change ProbComp.eval
         (OracleComp.pi fun j : Fin 3 => ((ucPushSystem π A C Z).node κ j).init) = _
-    rw [eval_pi3]
+    rw [ProbComp.eval_pi_three]
     erw [PMF.pure_bind]
     simp only [ucPushSystem, advNode, protoNode, ProbComp.eval_map, PMF.bind_map]
     refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
     refine congrArg ((π κ C).init.eval.map) (funext fun sP => ?_)
     funext j
     fin_cases j <;> rfl
-  rw [hinit, PMF.bind_bind]
-  have hcomm : (exec π A C Z κ z).eval =
-      ((A κ C).init.eval).bind fun sA =>
-        ((π κ C).init.eval).bind fun sP =>
-          (Prod.fst <$> Machine.closeProgram
-            ((execMachine π A κ C).runFrom (Z κ z) (sA, sP))).eval := by
-    have hinit_exec : (execMachine π A κ C).init.eval =
-        ((A κ C).init.eval).bind fun sA =>
-          ((π κ C).init.eval).map fun sP => (sA, sP) := by
-      change (do let sP ← (π κ C).init; let sA ← (A κ C).init; return (sA, sP)).eval = _
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-      rw [PMF.bind_comm]
-      rfl
-    change (Machine.closeProgram
-        (ProbOracleComp.sample (execMachine π A κ C).init >>= fun x =>
-          Prod.fst <$> (execMachine π A κ C).runFrom (Z κ z) x)).eval = _
-    simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
-    erw [hinit_exec, PMF.bind_bind]
-    refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
-    erw [PMF.bind_map]
-    simp only [Machine.closeProgram_map]
-    rfl
-  rw [hcomm, PMF.map_bind]
+  rw [hinit, PMF.bind_bind, eval_exec_eq_bind_closeProgram, PMF.map_bind]
   refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
   rw [PMF.bind_map, PMF.map_bind]
   refine congrArg ((π κ C).init.eval.bind) (funext fun sP => ?_)
