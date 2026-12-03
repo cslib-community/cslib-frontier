@@ -1267,7 +1267,7 @@ theorem eval_prfRealGame_vqMacToPrfDistinguisher
       (oracle' := fun req st => ProbComp.eval ((prfMAC family hpoly).sufCmaVqOracle n sk req st))
       (represent := Subtype.val)
       (step := fun ⟨b, raw⟩ s => by
-        dsimp only [validStep, MACScheme.sufCmaVqOracle, prfMAC, StateT.run]
+        dsimp only [validStep, MACScheme.sufCmaVqOracle, prfMAC, prfMACOver, id, StateT.run]
         cases b
         · simp only [Bool.false_eq_true, ↓reduceIte]
           by_cases hmsg : raw.length = n

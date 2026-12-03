@@ -186,9 +186,9 @@ abbrev encDraftQuery :
 @[expose] def encDraftReplyFor :
     (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
       draftReply (List Bool) q → List Bool
-  | .agreeIssue _ _, r => encOption encIssueAgreement r
-  | .issue _, r => encOption encBits r
-  | .spend _, r => encOption encSpendReply r
+  | .agreeIssue _ _, r => encSilentOption encIssueAgreement r
+  | .issue _, r => encSilentOption encBits r
+  | .spend _, r => encSilentOption encSpendReply r
 
 /-! ### Word adversary, word issuer policy, and certified reduction program -/
 
@@ -226,13 +226,13 @@ structure WordIssuerPolicy.IsPPT {PolicyState : Type} {encP : PolicyState ↪ Li
   /-- Initial-balance agreement is uniform strict PPT in `(n, ck, ctx, hint, pst)`. -/
   agreeIssue : IsPPTOn
     (encProd encParamInput (encProd (encProd encBits encBits) encP))
-    (encProd (encOption encNat) encP)
+    (encProd (encSilentOption encNat) encP)
     (fun ⟨⟨n, ck⟩, ⟨ctx, hint⟩, pst⟩ => ((W.policy n ck).agreeIssue ctx hint).run pst)
   /-- Spend-refund choice is uniform strict PPT in `(n, ck, ctx, nf, debit, cc, pst)`. -/
   chooseRefund : IsPPTOn
     (encProd encParamInput
       (encProd (encProd encBits (encProd encBits (encProd encNat encBits))) encP))
-    (encProd (encOption encNat) encP)
+    (encProd (encSilentOption encNat) encP)
     (fun ⟨⟨n, ck⟩, ⟨ctx, nf, debit, cc⟩, pst⟩ =>
       ((W.policy n ck).chooseRefund ctx nf debit cc).run pst)
   /-- Per-call encoded `PolicyState` growth allowance is polynomially bounded. -/
@@ -282,11 +282,11 @@ private def issueBranchHandler {PolicyState : Type}
     (st : BridgeState PolicyState) :
     WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
   match acceptDraftIssue (com n ck) (bound n) ireq st with
-  | none => pure (encOption encBits none, st)
+  | none => pure (encSilentOption encBits none, st)
   | some creq =>
-      certifyWordQuery sigBound n (tag ireq.commitment 0) creq (encOption encBits none) st
+      certifyWordQuery sigBound n (tag ireq.commitment 0) creq (encSilentOption encBits none) st
         fun sig =>
-        (encOption encBits (some sig),
+        (encSilentOption encBits (some sig),
           { st with consumed := ireq.ticket :: st.consumed, accepted := st.accepted ++ [creq] })
 
 private def spendBranchHandler {PolicyState : Type} {encP : PolicyState ↪ List Bool}
@@ -305,18 +305,18 @@ private def spendBranchHandler {PolicyState : Type} {encP : PolicyState ↪ List
         sreq.changeCommitment).run st.policyState)
     let st' := { st with policyState := res.2 }
     match res.1 with
-    | none => pure (encOption encSpendReply none, st')
+    | none => pure (encSilentOption encSpendReply none, st')
     | some refund =>
         if refund < bound n then
           let creq : WordReq := .spend (sreq.toSpendRequest refund)
           certifyWordQuery sigBound n (tag sreq.changeCommitment refund) creq
-            (encOption encSpendReply none) st' fun sig =>
-              (encOption encSpendReply (some ⟨refund, sig⟩),
+            (encSilentOption encSpendReply none) st' fun sig =>
+              (encSilentOption encSpendReply (some ⟨refund, sig⟩),
                 { st' with accepted := st'.accepted ++ [creq] })
         else
-          pure (encOption encSpendReply none, st')
+          pure (encSilentOption encSpendReply none, st')
   else
-    pure (encOption encSpendReply none, st)
+    pure (encSilentOption encSpendReply none, st)
 
 /-- Stateful handler for `bridgeAdversaryWord`: executes policy state, ticket checks, `(V4)`
 `< bound n` checks, and forwards accepted `.issue` / `.spend` requests to the external
@@ -336,9 +336,9 @@ def bridgeHandlerWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
   | .agreeIssue ctx hint =>
       (fun res =>
         match res.1 with
-        | none => (encOption encIssueAgreement none, { st with policyState := res.2 })
+        | none => (encSilentOption encIssueAgreement none, { st with policyState := res.2 })
         | some amt =>
-            (encOption encIssueAgreement (some ⟨st.pending.length, amt⟩),
+            (encSilentOption encIssueAgreement (some ⟨st.pending.length, amt⟩),
               { st with policyState := res.2, pending := st.pending ++ [⟨ctx, amt⟩] }))
         <$> ProbOracleComp.sample (((policy.policy n ck).agreeIssue ctx hint).run st.policyState)
   | .issue ireq => issueBranchHandler sigBound com tag bound n ck ireq st
@@ -450,10 +450,10 @@ private theorem computableInPolyTime_acceptDraftIssue
       (fun p : IssueCall PolicyState =>
         acceptDraftIssue (com p.1.1.1 p.1.1.2) (bound p.1.1.1) p.2 p.1.2)
       (encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest)
-      (encOption Conservation.encWordRequest) := by
+      (encSilentOption Conservation.encWordRequest) := by
   let EIn := encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest
   have hlkp : ComputableInPolyTime (fun p : IssueCall PolicyState => p.1.2.pending[p.2.ticket]?)
-      EIn (encOption encAgreedTicket) :=
+      EIn (encSilentOption encAgreedTicket) :=
     (ComputableInPolyTime.listGetD_binary none (encIn := EIn)
       (l := fun p : IssueCall PolicyState => p.1.2.pending.map some) (i := fun p => p.2.ticket)
       (.mapWith ((ComputableInPolyTime.optionSome encAgreedTicket).comp
@@ -695,11 +695,11 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
   have hpolicyStep {X : Type} (encX : X ↪ List Bool) (x : X) (polRes : Option ℕ × PolicyState)
       {C D : ℕ} (hx : (encX x).length ≤ qDecBound a)
       (hgrow : (encP polRes.2).length ≤ (encP st.policyState).length + policyGrowth a.1.1 (encX x))
-      (hout : (encProd (encOption encNat) encP polRes).length ≤ C * ((encProd encParamInput
+      (hout : (encProd (encSilentOption encNat) encP polRes).length ≤ C * ((encProd encParamInput
         (encProd encX encP) ((a.1.1, (wordPairDecoder.decode a.1.2).2), x,
           st.policyState)).length + 1) ^ D) :
       (encP polRes.2).length ≤ (encP st.policyState).length + pStep a ∧
-      (encProd (encOption encNat) encP polRes).length ≤ C * polIn a ^ D ∧
+      (encProd (encSilentOption encNat) encP polRes).length ≤ C * polIn a ^ D ∧
       (inv a (k + 1) { st with policyState := polRes.2 } ∧
         (encSt { st with policyState := polRes.2 }).length ≤ (encSt st).length + maxOut a) := by
     have hg : policyGrowth a.1.1 (encX x) ≤ pStep a :=
@@ -808,7 +808,7 @@ theorem eval_bridgeAdversaryWord_eq
     (ProbComp.eval (ProbOracleComp.logOracle
       (Conservation.extractedIssuerOracle (com n ck) Prod.mk (Conservation.pairScheme S tag n)
         (pk, sk)) (Conservation.wordRequestDecoder.decode req.2) log)).map
-      (Prod.map (encOption encBits) id)
+      (Prod.map (encSilentOption encBits) id)
   let joint : Unit × List Bool → StateT (St × Log) PMF (List Bool) := fun q state =>
     (ProbOracleComp.runWith wordExtLogOracle
       (bridgeHandlerWord sigBound com tag S policy bound n (encWordPair (pk, ck)) q state.1)
@@ -835,9 +835,9 @@ theorem eval_bridgeAdversaryWord_eq
     rw [Conservation.wordRequestDecoder.decode_enc, hreq]
     simp only [↓reduceIte, Conservation.pairScheme, pmf_norm, PMF.map]
     refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-    rw [encOption_some, Nat.add_comm 1, List.take_succ_cons,
+    rw [encSilentOption_some, Nat.add_comm 1, List.take_succ_cons,
       List.take_of_length_le (by simpa [encBits_apply] using hsigBound n (pk, sk) hkeys _ sig hsig),
-      ← encOption_some, (Decoder.option Decoder.bits).decode_enc]
+      ← encSilentOption_some, (Decoder.option Decoder.bits).decode_enc]
     simp only [hacc, hrej, List.map_append, List.map_cons, List.map_nil]
   have hsim := ProbOracleComp.runWith_map_state_extra_of_redundant joint draftOracle Prod.fst
     (fun p => p.2.map Prod.fst) IssuerState.accepted (fun q ⟨st, log⟩ hstate => ?_)

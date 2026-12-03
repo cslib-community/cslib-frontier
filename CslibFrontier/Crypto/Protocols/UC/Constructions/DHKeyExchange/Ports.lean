@@ -100,7 +100,7 @@ private def optionToAuthInput : Option (List Bool) → AuthInput
   | some w => .send w
 
 private def encAuthInput : AuthInput ↪ List Bool :=
-  embedOfLeftInv (encOption encBits) authInputToOption optionToAuthInput
+  embedOfLeftInv (encSilentOption encBits) authInputToOption optionToAuthInput
     fun x => by cases x <;> rfl
 
 private def authInputDecoder : Decoder encAuthInput :=
@@ -182,7 +182,7 @@ Wire layout:
 * *Query `(i, x)`*: `encProd (encFinEnum (Fin 2)) encBool (i, tag x)` — unary party index
   `encUnary i.val` (`0 ↦ []`, `1 ↦ [true]`) framed via `delimit`, followed by one unframed bit
   (`KeGroupInput.params ↦ [false]`, `KeGroupInput.key ↦ [true]`).
-* *Reply `r`*: `encOption (encSum F.encDesc encBits) r` — `none ↦ []`,
+* *Reply `r`*: `encSilentOption (encSum F.encDesc encBits) r` — `none ↦ []`,
   `some (.inl d) ↦ true :: false :: F.encDesc d`, and `some (.inr k) ↦ true :: true :: k`. -/
 abbrev keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort (Fin 2 × KeGroupInput) (Option (F.Desc ⊕ List Bool)) :=
@@ -190,8 +190,8 @@ abbrev keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Deco
 
 /-- Certified party `WordPort` for the two-direction authenticated channel `fauthDuplex`: encodes
 `Fin 2 × AuthInput` via `WordPort.party` (framed unary `encUnary i.val`, then unframed
-`encOption encBits` with `recv ↦ []`, `send w ↦ true :: w`) and replies `Option (List Bool)` via
-`encOption encBits`. -/
+`encSilentOption encBits` with `recv ↦ []`, `send w ↦ true :: w`) and replies `Option (List Bool)`
+via `encSilentOption encBits`. -/
 def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
   WordPort.party
     { query := encAuthInput
@@ -201,11 +201,11 @@ def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
 
 /-- Certified backdoor `WordPort` for `fauthDuplex`: encodes `DuplexBackdoor` as a framed pair of
 booleans `(isRelease, isPartyOne)` (`leak ↦ false`, `release ↦ true`; `0 ↦ false`, `1 ↦ true`) and
-replies `Option (List Bool)` via `encOption encBits`. -/
+replies `Option (List Bool)` via `encSilentOption encBits`. -/
 def duplexBackdoorPort : WordPort DuplexBackdoor (Option (List Bool)) where
   query := encDuplexBackdoor
   queryDecoder := duplexBackdoorDecoder
-  reply := encOption encBits
+  reply := encSilentOption encBits
   replyDecoder := Decoder.option Decoder.bits
 
 /-- Certified corruption-routed network `WordPort` for `fauthDuplex`, built as the disjoint sum
@@ -217,13 +217,13 @@ abbrev duplexNetPort : WordPort (RoutedNetQ 2 AuthInput DuplexBackdoor)
 
 /-- Certified unrouted network `WordPort` for `dhReal` (`DhNetQ → DhNetR F`): left branch
 (`false :: ...`) carries the parameter-read query `Unit → Option F.Desc` (`encUnit ↦ []`,
-`encOption F.encDesc`), and right branch (`true :: ...`) carries `duplexNetPort`. -/
+`encSilentOption F.encDesc`), and right branch (`true :: ...`) carries `duplexNetPort`. -/
 def dhRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort DhNetQ (DhNetR F) :=
   WordPort.sum
     { query := encUnit
       queryDecoder := Decoder.unit
-      reply := encOption F.encDesc
+      reply := encSilentOption F.encDesc
       replyDecoder := Decoder.option descDecoder }
     duplexNetPort
 
@@ -268,19 +268,19 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 /-- Encoding equation for `keGroupPartyPort.reply`. -/
 @[simp] theorem keGroupPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : Option (F.Desc ⊕ List Bool)) :
-    (keGroupPartyPort F descDecoder).reply r = encOption (encSum F.encDesc encBits) r := by
+    (keGroupPartyPort F descDecoder).reply r = encSilentOption (encSum F.encDesc encBits) r := by
   rfl
 
 /-- Encoding equation for `duplexPartyPort.query`. -/
 @[simp] theorem duplexPartyPort_query (i : Fin 2) (x : AuthInput) :
     duplexPartyPort.query (i, x) =
-      encProd (encFinEnum (Fin 2)) (encOption encBits)
+      encProd (encFinEnum (Fin 2)) (encSilentOption encBits)
         (i, match x with | .recv => none | .send w => some w) := by
   cases x <;> rfl
 
 /-- Encoding equation for `duplexPartyPort.reply`. -/
 @[simp] theorem duplexPartyPort_reply (r : Option (List Bool)) :
-    duplexPartyPort.reply r = encOption encBits r := by
+    duplexPartyPort.reply r = encSilentOption encBits r := by
   rfl
 
 /-- Encoding equation for `duplexBackdoorPort.query`. -/
@@ -294,7 +294,7 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 
 /-- Encoding equation for `duplexBackdoorPort.reply`. -/
 @[simp] theorem duplexBackdoorPort_reply (r : Option (List Bool)) :
-    duplexBackdoorPort.reply r = encOption encBits r := by
+    duplexBackdoorPort.reply r = encSilentOption encBits r := by
   rfl
 
 /-- Encoding equation for `dhRawNetPort.query`. -/
@@ -308,7 +308,7 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 @[simp] theorem dhRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : DhNetR F) :
     (dhRawNetPort F descDecoder).reply r =
-      encSum (encOption F.encDesc) duplexNetPort.reply r := by
+      encSum (encSilentOption F.encDesc) duplexNetPort.reply r := by
   rfl
 
 /-- Encoding equation for `keBackdoorPort.query`. -/
