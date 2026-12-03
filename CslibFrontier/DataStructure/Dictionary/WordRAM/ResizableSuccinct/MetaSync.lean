@@ -147,21 +147,9 @@ theorem fixedCoupled_of_above_lm {metaBase itemBase U V w N : ℕ}
   obtain ⟨hlm_eq, hgm_eq, htd_eq, hdt_eq⟩ := compMeta_congr hw
     (fun a ha _ => habove a ha)
   have hlm := offCompLM_le_offCompItems U w N
-  have hq_eq : ∀ m, compQuotAt itemBase U V w N m s₁.mem = compQuotAt itemBase U V w N m s₀.mem :=
-    fun _ => compQuotAt_congr hw fun a ha => habove a (by omega)
-  have hv_eq : ∀ m, compValAt itemBase U V w N m s₁.mem = compValAt itemBase U V w N m s₀.mem :=
-    fun _ => compValAt_congr hw fun a ha => habove a (by omega)
-  refine ⟨hgm_eq,
-    ⟨hgm_eq.trans hcpl.gm_eq, hlm_eq.trans hcpl.lm_eq,
-      by rw [hgm_eq, htd_eq, hdt_eq]; exact hcpl.win_inv,
-      fun i => by rw [htd_eq]; exact hcpl.td_lt i,
-      fun i => by rw [hdt_eq]; exact hcpl.dt_lt i,
-      fun d hd => by
-        rw [hgm_eq, hq_eq, hdt_eq]
-        exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm_eq] using hd),
-      fun d hd => by
-        rw [hgm_eq, hv_eq, hdt_eq]
-        exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm_eq] using hd)⟩⟩
+  exact ⟨hgm_eq, hcpl.of_views_eq rfl hlm_eq hgm_eq htd_eq hdt_eq
+    (compQuotAt_congr hw fun a ha => habove a (by omega))
+    (compValAt_congr hw fun a ha => habove a (by omega))⟩
 
 /-- Updating `LocalMeta[c, idx] := val` updates `compLmAt` via `Function.update` and preserves
 all other metadata views, dense item views (`metaBase + offCompItems ≤ itemBase`), and outside

@@ -473,30 +473,28 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     have hadd : newMetaBase + offLM + (a - (newMetaBase + offLM)) = a := by
       dsimp only [offLM]; omega
     rw [← hadd]; exact hz_mem _ hd_lt
-  have h0_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h1_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h2_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h3_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
+  obtain ⟨hlm_zero, hgm_zero, htd_zero, hdt_zero⟩ := compMeta_congr (metaBase := newMetaBase)
+    (U := U) (N := N) (mem := fun _ => 0) hw (fun a hlo hhi => hz_range a ⟨hlo, hhi⟩)
   have hlm_z : compLmAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compLmAt_congr hw (fun a ha => hz_range a ⟨ha.1, by omega⟩)]
+    rw [hlm_zero]
     funext ⟨c, idx⟩; unfold compLmAt; dsimp only
     split_ifs with hc
     · exact BitPackedArray.readPacked_zero rfl rfl
     · rfl
   have hgm_z : compGmAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compGmAt_congr hw (fun a ha => hz_range a ⟨by omega, by omega⟩)]
+    rw [hgm_zero]
     funext idx; unfold compGmAt
     split_ifs with hidx
     · exact BitPackedArray.readPacked_zero rfl rfl
     · rfl
   have htd_z : compTDAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compTDAt_congr hw (fun a ha => hz_range a ⟨by omega, by omega⟩)]
+    rw [htd_zero]
     funext t; unfold compTDAt
     split_ifs with ht
     · exact BitPackedArray.readPacked_zero rfl rfl
     · rfl
   have hdt_z : compDTAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compDTAt_congr hw (fun a ha => hz_range a ⟨by omega, ha.2⟩)]
+    rw [hdt_zero]
     funext r; unfold compDTAt
     split_ifs with hr
     · exact BitPackedArray.readPacked_zero rfl rfl
@@ -1557,17 +1555,11 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
   have hlm := offCompLM_le_offCompItems U w N
   have h225_le := le_offCompItems_225 U w N
   let mem_meta (a : ℕ) : ℕ := s_dst.mem (base + (a - srcMetaBase))
-  let mem_item (a : ℕ) : ℕ := s_dst.mem (base + offCompItems U w N + (a - srcItemBase))
   have hmeta_congr : ∀ a, srcMetaBase ≤ a ∧ a < srcMetaBase + offCompItems U w N →
       mem_meta a = s_src.mem a := fun a ha => by
     dsimp only [mem_meta]
     have hj : a - srcMetaBase < offCompItems U w N := by omega
     rw [hmeta_eq _ hj, Nat.add_sub_of_le ha.1]
-  have hitem_congr : ∀ a, srcItemBase ≤ a ∧ a < srcItemBase + compactedItemWords U V w N n →
-      mem_item a = s_src.mem a := fun a ha => by
-    dsimp only [mem_item]
-    have hj : a - srcItemBase < compactedItemWords U V w N n := by omega
-    rw [hitem_eq _ hj, Nat.add_sub_of_le ha.1]
   have hhdr_dst : RootHeaderValid U V w N n n_init base s_dst.mem :=
     ⟨hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,
       by simpa using (hmeta_eq 0 (by omega)).trans (by simpa using hhdr.hdr_U),
@@ -1593,9 +1585,6 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
     (fun a hlo hhi => hmeta_congr a ⟨by omega, by omega⟩)
   have hmem_meta_add : ∀ off, mem_meta (srcMetaBase + off) = s_dst.mem (base + off) :=
     fun off => by dsimp only [mem_meta]; rw [Nat.add_sub_cancel_left]
-  have hmem_item_add : ∀ off,
-      mem_item (srcItemBase + off) = s_dst.mem (base + offCompItems U w N + off) :=
-    fun off => by dsimp only [mem_item]; rw [Nat.add_sub_cancel_left]
   have hhash_dst : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
       (totalMicroBits N) 3 θ s_dst.mem := by
     refine ⟨⟨fun wIdx hw_lt => ?_, fun idx hidx_lt => ?_⟩, ⟨?_, fun j m => ?_⟩⟩
@@ -1631,48 +1620,13 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
     split_ifs with hidx
     · simp only [Nat.add_assoc, hmem_meta_add]
     · rfl
-  have hq_eq : compQuotAt (base + offCompItems U w N) U V w N n s_dst.mem =
-      compQuotAt srcItemBase U V w N n s_src.mem := by
-    have hmid := compQuotAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr
-    rw [← hmid]; funext idx; unfold compQuotAt readBitSlice; dsimp only
-    split_ifs with hidx
-    · simp only [Nat.add_assoc, hmem_item_add]
-    · rfl
-  have hv_eq : compValAt (base + offCompItems U w N) U V w N n s_dst.mem =
-      compValAt srcItemBase U V w N n s_src.mem := by
-    have hmid := compValAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr
-    rw [← hmid]; funext idx; unfold compValAt readBitSlice; dsimp only
-    split_ifs with hidx
-    · simp only [Nat.add_assoc, hmem_item_add]
-    · rfl
+  obtain ⟨hq_eq, hv_eq⟩ := compItemViews_eq_of_copy hw hitem_eq
   obtain ⟨s_fix, hinv, hcpl⟩ := hinv_cpl
   have htot_src : totalSlots N (compGmAt srcMetaBase U w N s_src.mem) = n :=
     (congrArg (totalSlots N) hcpl.gm_eq).trans (hinv.htot.trans hcard)
   have htot_dst : totalSlots N (compGmAt base U w N s_dst.mem) = n :=
     (congrArg (totalSlots N) hgm_eq).trans htot_src
-  refine ⟨⟨hhdr_dst, hpar_dst, hhash_dst, hcard, hvals, s_fix, hinv, htot_dst,
-    ⟨hgm_eq.trans hcpl.gm_eq, hlm_eq.trans hcpl.lm_eq,
-      by rw [hgm_eq, htd_eq, hdt_eq]; exact hcpl.win_inv,
-      fun i => by rw [htd_eq]; exact hcpl.td_lt i,
-      fun i => by rw [hdt_eq]; exact hcpl.dt_lt i,
-      fun d hd => by
-        have hd_n : d < n := by change d < totalSlots N _ at hd; omega
-        have hd_src : d < epochTotalSlots N (compGmAt srcMetaBase U w N s_src.mem) := by
-          change d < totalSlots N (compGmAt srcMetaBase U w N s_src.mem); omega
-        have hq0 := hcpl.quot_eq d hd_src
-        rw [compQuotAt_of_lt s_dst.mem hd (n₂ := n) hd_n, hq_eq,
-          compQuotAt_of_lt s_src.mem hd_n hd_src, hgm_eq, hdt_eq]
-        exact hq0,
-      fun d hd => by
-        have hd_n : d < n := by change d < totalSlots N _ at hd; omega
-        have hd_src : d < epochTotalSlots N (compGmAt srcMetaBase U w N s_src.mem) := by
-          change d < totalSlots N (compGmAt srcMetaBase U w N s_src.mem); omega
-        have hv0 := hcpl.val_eq d hd_src
-        rw [compValAt_of_lt s_dst.mem hd (n₂ := n) hd_n, hv_eq,
-          compValAt_of_lt s_src.mem hd_n hd_src, hgm_eq, hdt_eq]
-        exact hv0⟩⟩,
-    hgm_eq⟩
+  exact ⟨⟨hhdr_dst, hpar_dst, hhash_dst, hcard, hvals, s_fix, hinv, htot_dst,
+    hcpl.of_views_eq htot_src hlm_eq hgm_eq htd_eq hdt_eq hq_eq hv_eq⟩, hgm_eq⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
