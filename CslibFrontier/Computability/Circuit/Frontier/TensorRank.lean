@@ -64,8 +64,8 @@ using `exists_balanced_threeWayCut`:
   existence of `ThreeTensorHard` sets over *any* field `K` (including `ZMod 2` and `ℚ`).
 * `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_of_threeTensorHard`: parametric fan-in-`2` lower
   bound `(1 + 1 / (omega K * threeWayCapCoefficient) - ε) * n < c.innerSize`.
-* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: unconditional
-  `(3041 / 1000 - ε) * n < c.innerSize` via `NineQuarters.omega_le_nine_quarters`.
+* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: every circuit deciding a
+  `ThreeTensorHard` set satisfies `(3041 / 1000 - ε) * n < c.innerSize` by `NineQuarters.omega_le_nine_quarters`.
 * `Cslib.Circuits.Frontier.TensorRank.exists_set_innerSize_gt_3041`: end-to-end unconditional
   existence of `U`-ary functions requiring `> (3.041 - ε) n` inner fan-in-`2` gates.
 -/
@@ -784,7 +784,7 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
       _ ≤ (q : ℝ) ^ ((2 / 3 - δ) * (n : ℝ)) :=
           Real.rpow_le_rpow_of_exponent_le hq_gt1.le hexp_tot
 
-/-- **Unconditional `3.041n` fan-in-`2` circuit lower bound from `ThreeTensorHard`.** Wiring
+/-- **A `3.041n` fan-in-`2` circuit lower bound for sets satisfying `ThreeTensorHard`.** Combining
 `omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` over any field `K`) and
 `circuitThreshold_gt_3041` (`3041 / 1000 < 1 + 4 / (9 * threeWayCapCoefficient)`) into
 `innerSize_gt_of_threeTensorHard` yields `(3041 / 1000 - ε) * n < c.innerSize`. -/
