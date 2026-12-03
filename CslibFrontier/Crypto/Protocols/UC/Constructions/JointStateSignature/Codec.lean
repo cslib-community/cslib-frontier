@@ -98,9 +98,10 @@ slots-and-ledger tuple encoding on every state. -/
 theorem jucSigSimCodec_enc (s : SigState) :
     jucSigSimCodec.enc s =
       encProd
-        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
-          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
-        (encProd encBool (encProd (encOption encBits)
+        (encProd encBool (encProd (encSilentOption encBits) (encProd (encSilentOption encBits)
+          (encProd (encSilentOption (encProd encBits (encProd encBits encBits)))
+            (encSilentOption encBool)))))
+        (encProd encBool (encProd (encSilentOption encBits)
           (encProd (encList (encProd encBits encBits))
             (encList (encProd encBool (encProd encBits (encProd encBits encBits)))))))
         ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),
@@ -159,7 +160,8 @@ private theorem computable_leadingOnes : ComputableInPolyTime leadingOnes encBit
 @[local fun_prop]
 private theorem computable_tagIndex {α : Type} {encIn : α ↪ List Bool} (m : ℕ) [NeZero m]
     {w : α → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => tagIndex m (w a)) encIn (encOption (encFinEnum (Fin m))) := by
+    ComputableInPolyTime (fun a => tagIndex m (w a)) encIn
+      (encSilentOption (encFinEnum (Fin m))) := by
   have hl := computable_leadingOnes.comp hw
   have hfin : ComputableInPolyTime
       (fun a => (⟨leadingOnes (w a) % m, Nat.mod_lt _ (NeZero.pos m)⟩ : Fin m))
@@ -200,9 +202,9 @@ behind the routing for `C` is polynomial time in the state word and the input. -
 theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
     ComputableInPolyTime (fun p : SigState × SigInput => sigRoutedCall C i p.2 p.1)
       (encProd jucSigSimCodec.enc sigIOPort.query)
-      (encProd (encOption sigIOPort.reply) jucSigSimCodec.enc) := by
+      (encProd (encSilentOption sigIOPort.reply) jucSigSimCodec.enc) := by
   change ComputableInPolyTime _ (encProd encSigState sigIOPort.query)
-    (encProd (encOption sigIOPort.reply) encSigState)
+    (encProd (encSilentOption sigIOPort.reply) encSigState)
   by_cases h : i ∈ C
   · simp only [sigRoutedCall, h, ↓reduceIte]
     fun_prop
@@ -233,8 +235,8 @@ theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
       by_cases h : i ∈ C
       · simp only [sigRoutedNet_inl, h, ↓reduceIte]
         exact ((ComputableInPolyTime.sumInl sigPartyPort.reply sigBackPort.reply).comp
-          ((ComputableInPolyTime.fst (encOption sigIOPort.reply) encSigState).comp hin)).prod
-          ((ComputableInPolyTime.snd (encOption sigIOPort.reply) encSigState).comp hin)
+          ((ComputableInPolyTime.fst (encSilentOption sigIOPort.reply) encSigState).comp hin)).prod
+          ((ComputableInPolyTime.snd (encSilentOption sigIOPort.reply) encSigState).comp hin)
       · simp only [sigRoutedNet_inl, h, ↓reduceIte]
         exact (ComputableInPolyTime.const (encOut := sigIdealNetPort.reply) (Sum.inl none)).prod
           (ComputableInPolyTime.fst encSigState sigIOPort.query)
@@ -304,11 +306,12 @@ the tag of the pending message is a search for the first `false` bit. -/
 theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => jucForward (m := m) C p.1 p.2)
-      (encProd jucSigSimCodec.enc sigIdealNetPort.query) (encOption (jucBackPort m).query) := by
+      (encProd jucSigSimCodec.enc sigIdealNetPort.query)
+      (encSilentOption (jucBackPort m).query) := by
   change ComputableInPolyTime _ (encProd encSigState sigIdealNetPort.query) _
   have hsign : ComputableInPolyTime
       (fun p : SigState × List Bool => jucForward (m := m) C p.1 (.inr (.deliverSign p.2)))
-      (encProd encSigState encBits) (encOption (jucBackPort m).query) := by
+      (encProd encSigState encBits) (encSilentOption (jucBackPort m).query) := by
     by_cases h0 : (0 : Fin 2) ∈ C
     · simp only [jucForward_deliverSign, h0, ↓reduceIte]
       exact ComputableInPolyTime.const none
@@ -316,7 +319,7 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
       polytime [fwdSign]
   have hverify : ComputableInPolyTime
       (fun p : SigState × Bool => jucForward (m := m) C p.1 (.inr (.deliverVerify p.2)))
-      (encProd encSigState encBool) (encOption (jucBackPort m).query) := by
+      (encProd encSigState encBool) (encSilentOption (jucBackPort m).query) := by
     by_cases h1 : (1 : Fin 2) ∈ C
     · simp only [jucForward_deliverVerify, h1, ↓reduceIte]
       exact ComputableInPolyTime.const none
@@ -324,7 +327,7 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
       polytime [fwdVerify]
   have hback : ComputableInPolyTime
       (fun p : SigState × SigBackQ => jucForward (m := m) C p.1 (.inr p.2))
-      (encProd encSigState encSigBackQ) (encOption (jucBackPort m).query) :=
+      (encProd encSigState encSigBackQ) (encSilentOption (jucBackPort m).query) :=
     (encSigBackQ_elim_polyTime
       (g0 := fun p : SigState × Unit => jucForward (m := m) C p.1 (.inr .pollKeyGen))
       (g1 := fun p : SigState × List Bool => jucForward (m := m) C p.1 (.inr (.deliverKeyGen p.2)))
@@ -355,9 +358,11 @@ count four times, a verdict, the key and the delivered signatures twice, and the
 verdicts once. -/
 theorem length_jucSigSimCodec_enc (s : SigState) :
     (jucSigSimCodec.enc s).length =
-      4 * (encOption encBits s.pendingSign).length + 4 * (encOption encBits s.sigOut).length +
-        4 * (encOption encSigVerifyTriple s.pendingVerify).length +
-        2 * (encOption encBool s.verifyOut).length + 2 * (encOption encBits s.vk).length +
+      4 * (encSilentOption encBits s.pendingSign).length +
+        4 * (encSilentOption encBits s.sigOut).length +
+        4 * (encSilentOption encSigVerifyTriple s.pendingVerify).length +
+        2 * (encSilentOption encBool s.verifyOut).length +
+        2 * (encSilentOption encBits s.vk).length +
         2 * (encList (encProd encBits encBits) s.signedPairs).length +
         (encList (encProd encBool encSigVerifyTriple) s.verifyTable).length + 18 :=
   length_encSigState s
@@ -382,11 +387,12 @@ theorem computable_jucSimKey (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun e : SigState =>
         sigKeyOf (sigRoutedCall C 0 SigInput.pollKey (sigRoutedCall C 0 SigInput.keyGen e).2).1)
-      jucSigSimCodec.enc (encOption encBits) := by
+      jucSigSimCodec.enc (encSilentOption encBits) := by
   by_cases h : (0 : Fin 2) ∈ C
-  · exact (ComputableInPolyTime.const (encIn := encSigState) (encOut := encOption encBits)
+  · exact (ComputableInPolyTime.const (encIn := encSigState) (encOut := encSilentOption encBits)
       none).of_enc_eq fun e => by simp [sigRoutedCall, h, sigKeyOf]
-  · have hvk : ComputableInPolyTime (fun e : SigState => e.vk) encSigState (encOption encBits) := by
+  · have hvk : ComputableInPolyTime (fun e : SigState => e.vk) encSigState
+        (encSilentOption encBits) := by
       fun_prop
     exact hvk.of_enc_eq fun e => by
       simp only [sigRoutedCall, h, ↓reduceIte, fsigOnInput_zero, SigSlots.onSigner]

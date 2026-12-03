@@ -508,7 +508,7 @@ private theorem computableInPolyTime_prefixFreeBatchQueries {α : Type}
     (decide_eq' (fst _ _).snd' (snd _ _))
   let block (a : α) := PRF.freshBatchWordBlock (width a)
     ((((guesses a).take (count a)).filter (valid a)).eraseDupsBy fun u v => decide (u = v))
-  have hchoice : ComputableInPolyTime block input (encOption encBits) :=
+  have hchoice : ComputableInPolyTime block input (encSilentOption encBits) :=
     PRF.computableInPolyTime_freshBatchWordBlock.comp (hwidth.prod hmessages)
   have hblock := hchoice.optionGetDWithInput (const [])
   have hqueries := mapWithInput (f := fun a word => word ++ (block a).getD []) hmessages

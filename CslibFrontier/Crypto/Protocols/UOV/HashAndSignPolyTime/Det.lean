@@ -77,7 +77,7 @@ private theorem runWith_detAdapt_wordQuery_false (sys : WordTrapdoorPreimageSyst
     ProbOracleComp.runWith midR
       (OracleComp.interpret (detAdaptHandler sys n bound)
         (ROMSignature.wordQuery (encBitString (sys.targetLen n)) false m)) st =
-    (midR (.inl m) st).map fun (x, st') => (encOption encBits (x.map Subtype.val), st') := by
+    (midR (.inl m) st).map fun (x, st') => (encSilentOption encBits (x.map Subtype.val), st') := by
   simp only [ROMSignature.wordQuery, detAdaptHandler, OracleComp.interpret_query, runWith_norm,
     ← PMF.bind_pure_comp]
   rfl
@@ -228,7 +228,7 @@ private theorem eval_detPSDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encProd encBits (encOption encBits)
+        (fun yx => encProd encBits (encSilentOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((detPSDistinguisherWord sys psBound keyC keyD c d k Control machine n pk).run
@@ -309,7 +309,7 @@ private theorem eval_detPSDistinguisher_of_oracle
         Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map,
         ProbOracleComp.run_query, ProbOracleComp.run_pure, ProbComp.eval_bind,
         ProbComp.eval_map, ProbComp.eval_pure, pmf_norm] at ha
-    · exact hmiss (fun yx => encOption encBits yx.2) (q.2 :: signedW) ha
+    · exact hmiss (fun yx => encSilentOption encBits yx.2) (q.2 :: signedW) ha
     · supp_cases ha; exact hinv
     · exact hmiss Prod.fst signedW ha
     · supp_cases ha; exact hinv
@@ -354,7 +354,7 @@ private theorem eval_detPSDistinguisher_of_oracle
           ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure,
           ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm]
         rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
-          PMF.pure (encOption encBits yx.2,
+          PMF.pure (encSilentOption encBits yx.2,
             (((q.2, yx) :: cacheW).map fun x => (x.1, repEntry x.2), q.2 :: signedW)))]
         refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
         simp only [repEntry, List.map_cons, encBitString_apply, BitString.ofList_ofFn,
@@ -414,7 +414,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encProd encBits (encOption encBits)
+        (fun yx => encProd encBits (encSilentOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((detPSOneDistinguisherWord sys psBound keyC keyD c d k Control machine n pk).run
@@ -443,7 +443,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
   have hyxW_len := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yxStar, hyxStar, rfl⟩)
   have hyStarBits_eq :
       (decodeWordPSReplyList (sys.targetLen n)
-        (List.take (psBound n) (encProd encBits (encOption encBits)
+        (List.take (psBound n) (encProd encBits (encSilentOption encBits)
           (encBitString (sys.targetLen n) yxStar.1, yxStar.2.map Subtype.val)))).1 =
         encBitString (sys.targetLen n) yxStar.1 := by
     rw [List.take_of_length_le hyxW_len,

@@ -56,7 +56,8 @@ private theorem length_jucSigSimCodec_eq (s : SigState) :
   rw [length_jucSigSimCodec_enc, length_encSigState]
 
 private theorem length_realReply_party (m : ℕ) [NeZero m] (o : Option SigOutput) :
-    ((jucRealNetPort m).reply (Sum.inl o)).length = (encOption sigIOPort.reply o).length + 1 :=
+    ((jucRealNetPort m).reply (Sum.inl o)).length =
+      (encSilentOption sigIOPort.reply o).length + 1 :=
   rfl
 
 private theorem length_realReply_net (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput SigBackR) :
@@ -68,17 +69,21 @@ private theorem length_realQuery_net (m : ℕ) [NeZero m] (q : RoutedNetQ 2 SigI
       (sigIdealNetPort.query q).length + 2 := rfl
 
 private theorem length_idealReply_party (o : Option SigOutput) :
-    (sigIdealNetPort.reply (Sum.inl o)).length = (encOption sigIOPort.reply o).length + 1 := rfl
+    (sigIdealNetPort.reply (Sum.inl o)).length =
+      (encSilentOption sigIOPort.reply o).length + 1 :=
+  rfl
 
 private theorem length_idealReply_back (b : SigBackR) :
     (sigIdealNetPort.reply (Sum.inr b)).length = (sigBackPort.reply b).length + 1 := rfl
 
 private theorem length_back_signPending (o : Option (List Bool)) :
-    (sigBackPort.reply (SigBackR.signPending o)).length = (encOption encBits o).length + 2 := rfl
+    (sigBackPort.reply (SigBackR.signPending o)).length =
+      (encSilentOption encBits o).length + 2 :=
+  rfl
 
 private theorem length_back_verifyPending (o : Option (List Bool × List Bool × List Bool)) :
     (sigBackPort.reply (SigBackR.verifyPending o)).length =
-      (encOption encSigVerifyTriple o).length + 3 := rfl
+      (encSilentOption encSigVerifyTriple o).length + 3 := rfl
 
 private theorem sigInputWordSize_tagInput_le {m : ℕ} (j : Fin m) (x : SigInput) :
     sigInputWordSize (tagInput j x) ≤ sigInputWordSize x + m := by
@@ -95,12 +100,12 @@ private theorem sigInputWordSize_reported_le (r : RoutedNetR SigOutput SigBackR)
   · simp [jucReported] at hx
   · simp [jucReported] at hx
   · obtain rfl : SigInput.sign msg = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_signPending, encOption_some]
+    rw [length_idealReply_back, length_back_signPending, encSilentOption_some]
     simp only [sigInputWordSize, List.length_cons, hbits]
     omega
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_verifyPending, encOption_some, List.length_cons,
+    rw [length_idealReply_back, length_back_verifyPending, encSilentOption_some, List.length_cons,
       encSigVerifyTriple, length_encProd, length_encProd]
     simp only [sigInputWordSize, hbits]
     omega
@@ -144,7 +149,7 @@ private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigIn
         omega
     · refine ⟨?_, ?_⟩
       · change (sigIdealNetPort.reply (Sum.inl none)).length ≤ _
-        rw [length_idealReply_party, encOption_none]
+        rw [length_idealReply_party, encSilentOption_none]
         simp only [List.length_nil]
         omega
       · change (jucSigSimCodec.enc e).length ≤ _
@@ -175,8 +180,8 @@ theorem length_reply_jucParty_le (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput 
   · rw [length_realReply_party, length_idealReply_party]
     exact Nat.le_succ _
   · rw [length_realReply_party]
-    change (encOption sigIOPort.reply none).length + 1 ≤ _
-    rw [encOption_none]
+    change (encSilentOption sigIOPort.reply none).length + 1 ≤ _
+    rw [encSilentOption_none]
     simp only [List.length_nil]
     omega
 

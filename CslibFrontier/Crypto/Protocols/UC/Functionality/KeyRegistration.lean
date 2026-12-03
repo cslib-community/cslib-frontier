@@ -229,9 +229,9 @@ private theorem computable_fregOnInput {pkDom : ℕ → List Bool → Bool}
     (ComputableInPolyTime.fst (encFinEnum (Fin 2)) regIOPort.query).comp hq
   have hx : ComputableInPolyTime
       (fun x : (Fin 2 × RegInput) × RegState => RegInput.equivOption x.1.2) encIn
-      (encOption encBits) :=
+      (encSilentOption encBits) :=
     (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime RegInput.equivOption regIOPort.query (encOption encBits)).comp
+      ComputableInPolyTime RegInput.equivOption regIOPort.query (encSilentOption encBits)).comp
       ((ComputableInPolyTime.snd (encFinEnum (Fin 2)) regIOPort.query).comp hq)
   have hs : ComputableInPolyTime (fun x : (Fin 2 × RegInput) × RegState => x.2) encIn
       encRegState := ComputableInPolyTime.snd regPartyPort.query encRegState
@@ -243,12 +243,12 @@ private theorem computable_fregOnInput {pkDom : ℕ → List Bool → Bool}
       (ComputableInPolyTime.snd encIn encBits))
   have hretrieve : ComputableInPolyTime
       (fun x : (Fin 2 × RegInput) × RegState => fregOnInput pkDom x.1.1 .retrieve x.2) encIn
-      (encProd (encOption encBits) encRegState) := by
+      (encProd (encSilentOption encBits) encRegState) := by
     simp only [fregOnInput, AuthSlot.read]; polytime
   have hregister : ComputableInPolyTime
       (fun p : ((Fin 2 × RegInput) × RegState) × List Bool =>
         fregOnInput pkDom p.1.1.1 (.register p.2) p.1.2)
-      (encProd encIn encBits) (encProd (encOption encBits) encRegState) := by
+      (encProd encIn encBits) (encProd (encSilentOption encBits) encRegState) := by
     simp only [fregOnInput, AuthSlot.submit, ← Option.not_isSome]; polytime
   exact (hx.optionElimWithInput
     (body := fun x pk => fregOnInput pkDom x.1.1 (.register pk) x.2)
@@ -265,17 +265,17 @@ private theorem computable_fregOnBackdoor :
       (ComputableInPolyTime.fst regBackPort.query encRegState)
   have hrelease : ComputableInPolyTime
       (fun x : RegBackQ × RegState => fregOnBackdoor .release x.2) E
-      (encProd (encOption encBits) encRegState) := by
+      (encProd (encSilentOption encBits) encRegState) := by
     simp only [fregOnBackdoor, AuthSlot.release]; polytime
   have hpoll : ComputableInPolyTime
       (fun x : RegBackQ × RegState => fregOnBackdoor .poll x.2) E
-      (encProd (encOption encBits) encRegState) := by
+      (encProd (encSilentOption encBits) encRegState) := by
     simp only [fregOnBackdoor]; polytime
   exact (hq.ite' hrelease hpoll).of_enc_eq fun x => by rcases x with ⟨_ | _, _⟩ <;> rfl
 
 private theorem length_encRegState (s : RegState) :
     (encRegState s).length =
-      2 * s.secParam + 2 * (encOption encBits s.slot.msg).length + 3 := by
+      2 * s.secParam + 2 * (encSilentOption encBits s.slot.msg).length + 3 := by
   simp only [encRegState_apply, encRegStateFields, encRegSlot_apply, encRegSlotFields,
     length_encProd, encUnary_apply, List.length_replicate, encBool_apply, List.length_cons,
     List.length_nil]
@@ -294,7 +294,7 @@ private theorem length_encRegState_fregOnInput_le (pkDom : ℕ → List Bool →
         change _ ≤ (encProd (encFinEnum (Fin 2)) regIOPort.query (i, .register pk)).length
         have hx : (regIOPort.query (.register pk)).length = pk.length + 1 := rfl
         simp only [length_encProd, hx]; omega
-      simp only [length_encRegState, encOption_some, List.length_cons, encBits_apply]; omega
+      simp only [length_encRegState, encSilentOption_some, List.length_cons, encBits_apply]; omega
     · exact Nat.le_add_right _ _
     · omega
 

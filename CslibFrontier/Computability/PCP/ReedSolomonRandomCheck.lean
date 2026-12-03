@@ -10,12 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.List.Lookup
+import Mathlib.Data.Finset.Sort
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.Data.Nat.Log
 
@@ -35,51 +40,69 @@ namespace Cslib.PCP
 
 open Code Module
 
-variable {F : Type*} [Field F] [Algebra (ZMod 2) F] [FiniteDimensional (ZMod 2) F]
+variable {F : Type*} [Field F] [Algebra (ZMod 2) F]
 
 namespace AdditiveReedSolomonPath
 
-/-- Draw a label of a binary subspace using exactly its dimension in fair bits. -/
-@[expose] noncomputable def uniformSubmoduleBits (S : Submodule (ZMod 2) F) [Fintype S] :
-    ProbComp S :=
-  let d := finrank (ZMod 2) S
-  let decode : BitString d ≃ S := Fintype.equivOfCardEq (by
-    rw [BitString.card, ← Nat.card_eq_fintype_card,
-      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod])
-  PFunctor.FreeM.map (decode ∘ BitString.ofList d) (BitString.sampleList d)
+/-- Draw one fair coefficient per basis vector and add the selected vectors. -/
+@[expose] noncomputable def uniformBasisBits {S : Submodule (ZMod 2) F} {n : ℕ}
+    (basis : Basis (Fin n) (ZMod 2) S) : ProbComp S :=
+  PFunctor.FreeM.map (BinaryField.fieldOfBits basis) (BitString.sampleList n)
 
 /-- Sampling fair bits and decoding them is exactly uniform on the label space. -/
-theorem eval_uniformSubmoduleBits (S : Submodule (ZMod 2) F) [Fintype S] :
-    ProbComp.eval (uniformSubmoduleBits S) = Probability.PMF.uniformOfFintype S := by
-  unfold uniformSubmoduleBits
-  rw [ProbComp.eval_freeMMap, BitString.eval_sampleList, ← PMF.map_comp,
-    BitString.uniformList_ofList]
-  exact Probability.PMF.uniformOfFintype_map_equiv _
+theorem eval_uniformBasisBits {S : Submodule (ZMod 2) F} [Fintype S] {n : ℕ}
+    (basis : Basis (Fin n) (ZMod 2) S) :
+    ProbComp.eval (uniformBasisBits basis) = Probability.PMF.uniformOfFintype S := by
+  unfold uniformBasisBits
+  rw [ProbComp.eval_freeMMap, BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
+  let decode := (BitString.toZModSpace (Fin n)).toEquiv.trans basis.equivFun.symm.toEquiv
+  have hdecode : (decode : BitString n → S) = BinaryField.fieldOfBits basis ∘ List.ofFn := by
+    funext bits
+    rw [Function.comp_apply, BinaryField.fieldOfBits, BinaryField.ofBits]
+    simp only [List.getD_ofFn]
+    exact basis.equivFun_symm_apply (BitString.toZModSpace (Fin n) bits)
+  rw [← hdecode]
+  exact Probability.PMF.uniformOfFintype_map_equiv decode
+
+/-- Basis of the selected coordinates of an independent family, ordered by parent index. -/
+@[expose] noncomputable def basisSpanIndices {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (indices : Finset (Fin k)) :
+    Basis (Fin indices.card) (ZMod 2) (Submodule.span (ZMod 2) (v '' (indices : Set (Fin k)))) :=
+  let restricted := Basis.span (hv.comp _ Subtype.val_injective)
+  let ordered := restricted.reindex (indices.orderIsoOfFin rfl).toEquiv.symm
+  ordered.map (LinearEquiv.ofEq _ _ (congrArg (Submodule.span (ZMod 2))
+    (Set.image_eq_range v (indices : Set (Fin k))).symm))
+
+/-- The basis vector at a label coordinate is the corresponding selected parent vector. -/
+theorem coe_basisSpanIndices_apply {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (indices : Finset (Fin k)) (i : Fin indices.card) :
+    (basisSpanIndices hv indices i : F) = v (indices.orderEmbOfFin rfl i) := by
+  simp [basisSpanIndices, Basis.reindex_apply]
 
 /-- At each internal node, sample a fair row-or-column choice, then a uniformly random
-label of that kind. The sampled path depends only on the bases and the input subspace. -/
-@[expose] noncomputable def sampler (bases : ReedSolomonBases F)
+label of that kind from the corresponding segment of the current ordered basis. -/
+@[expose] noncomputable def sampler [FiniteDimensional (ZMod 2) F] (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) : ProbComp (AdditiveReedSolomonPath bases L) :=
   open Classical in
   if hsmall : finrank (ZMod 2) L ≤ 6 then pure (.leaf hsmall) else
     have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
     let split := reedSolomonSplitOfSubmodule bases L hlarge
-    letI : Finite F := Module.finite_of_finite (ZMod 2)
-    letI := Fintype.ofFinite split.rowLabels
-    letI := Fintype.ofFinite split.columnLabels
+    let k := finrank (ZMod 2) L
+    let v : Fin k → F := Subtype.val ∘ bases L
+    have hv : LinearIndependent (ZMod 2) v :=
+      (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let rowBasis := basisSpanIndices hv (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
+    let columnBasis := basisSpanIndices hv (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k))
     PFunctor.FreeM.bind (ProbComp.uniform Bool) fun row =>
       if row then
-        PFunctor.FreeM.bind (uniformSubmoduleBits split.rowLabels) fun label =>
+        PFunctor.FreeM.bind (uniformBasisBits (S := split.rowLabels) rowBasis) fun label =>
           AdditiveReedSolomonPath.row hlarge label <$> sampler bases (split.rowSpace label)
       else
-        PFunctor.FreeM.bind (uniformSubmoduleBits split.columnLabels) fun x =>
+        PFunctor.FreeM.bind (uniformBasisBits (S := split.columnLabels) columnBasis) fun x =>
           AdditiveReedSolomonPath.column hlarge x <$> sampler bases split.columnSpace
 termination_by finrank (ZMod 2) L
 decreasing_by
   all_goals
-    let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
-    have hv : LinearIndependent (ZMod 2) v :=
-      (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
       reedSolomon_row_column_domains_of_basis v hv (by omega)
   · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
@@ -87,10 +110,11 @@ decreasing_by
   · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
     omega
 
-private theorem uniform_submodule_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
-    [FiniteDimensional (ZMod 2) G] (cost : ℕ → ℕ) (S : Submodule (ZMod 2) G) [Fintype S] :
-    OracleComp.IsCostBounded cost (uniformSubmoduleBits S) (finrank (ZMod 2) S * cost 1) := by
-  rw [uniformSubmoduleBits, PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
+private theorem uniform_basis_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
+    (cost : ℕ → ℕ) {S : Submodule (ZMod 2) G} {n : ℕ} (basis : Basis (Fin n) (ZMod 2) S) :
+    OracleComp.IsCostBounded cost (uniformBasisBits basis) (finrank (ZMod 2) S * cost 1) := by
+  rw [uniformBasisBits, PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff,
+    finrank_eq_card_basis basis, Fintype.card_fin]
   exact BitString.isCostBounded_sampleList cost _
 
 private theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
@@ -111,9 +135,6 @@ private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     let k := finrank (ZMod 2) L
     have hk : 7 ≤ k := by omega
     let split := reedSolomonSplitOfSubmodule bases L hk
-    let : Finite G := Module.finite_of_finite (ZMod 2)
-    let := Fintype.ofFinite split.rowLabels
-    let := Fintype.ofFinite split.columnLabels
     let v : Fin k → G := Subtype.val ∘ bases L
     have hv : LinearIndependent (ZMod 2) v :=
       (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
@@ -130,19 +151,21 @@ private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     refine hb.bind fun row => ?_
     cases row
     · simp only [Bool.false_eq_true, ite_false]
-      have hc := uniform_submodule_cost cost split.columnLabels
-      refine (hc.bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      refine ((uniform_basis_cost cost _).bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
         (sampler_cost cost bases split.columnSpace)).mono ?_
       rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels, hcolumns']
       have hc := child_clog_lt hk (d := k - k / 2) (by omega)
       rw [← Nat.add_mul]
       exact Nat.mul_le_mul_right _ (by omega)
     · simp only [ite_true]
-      have hr := uniform_submodule_cost cost split.rowLabels
-      refine (hr.bind fun label => ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (sampler_cost cost bases (split.rowSpace label))).mono
-        (show _ ≤ (k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5)) * cost 1 by
-          rw [hrows' label])).mono ?_
+      have hrec (label : split.rowLabels) :
+          OracleComp.IsCostBounded cost
+            (AdditiveReedSolomonPath.row hk label <$> sampler bases (split.rowSpace label))
+            ((k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5)) * cost 1) := by
+        apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        have h := sampler_cost cost bases (split.rowSpace label)
+        rwa [hrows' label] at h
+      refine ((uniform_basis_cost cost _).bind hrec).mono ?_
       rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels]
       have hr := child_clog_lt hk (d := k / 2 + 3) le_rfl
       rw [← Nat.add_mul]
@@ -171,13 +194,14 @@ theorem isQueryBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
   simpa only [Nat.mul_one] using sampler_cost (fun _ => 1) bases L
 
 /-- The law of the recursive fair-branch and uniform-label sampler. -/
-@[expose] noncomputable def sample (bases : ReedSolomonBases F)
+@[expose] noncomputable def sample [FiniteDimensional (ZMod 2) F] (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) : PMF (AdditiveReedSolomonPath bases L) :=
   ProbComp.eval (sampler bases L)
 
 /-- At an internal node the fair-bit implementation agrees with the recursive
 finite-uniform law of Definition 6.7. -/
-theorem sample_of_large (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
+theorem sample_of_large [FiniteDimensional (ZMod 2) F] (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F)
     (hlarge : 7 ≤ finrank (ZMod 2) L) :
     let split := reedSolomonSplitOfSubmodule bases L hlarge
     letI : Finite F := Module.finite_of_finite (ZMod 2)
@@ -192,16 +216,47 @@ theorem sample_of_large (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
           (sample bases split.columnSpace).map (.column hlarge x) := by
   classical
   intro split
+  let : Finite F := Module.finite_of_finite (ZMod 2)
   unfold sample
   conv_lhs => rw [sampler]
   rw [dite_eq_right (by omega : ¬finrank (ZMod 2) L ≤ 6)]
   simp only [ProbComp.eval_freeMBind, ProbComp.eval_uniform]
   congr 1
   funext row
-  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, ProbComp.eval_freeMBind,
-    ProbComp.eval_map, eval_uniformSubmoduleBits] <;> rfl
+  cases row
+  · simp only [Bool.false_eq_true, ite_false, ProbComp.eval_freeMBind, ProbComp.eval_map]
+    congr 1
+    exact @eval_uniformBasisBits F _ _ split.columnLabels (Fintype.ofFinite _) _ _
+  · simp only [ite_true, ProbComp.eval_freeMBind, ProbComp.eval_map]
+    congr 1
+    exact @eval_uniformBasisBits F _ _ split.rowLabels (Fintype.ofFinite _) _ _
+
+/-- Every valid path has positive probability under the recursive sampler. -/
+theorem mem_support_sample [FiniteDimensional (ZMod 2) F] {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (path : AdditiveReedSolomonPath bases L) :
+    path ∈ (sample bases L).support := by
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  induction path with
+  | leaf hsmall =>
+    unfold sample
+    rw [sampler, dite_eq_left hsmall, ProbComp.eval_pure]
+    exact PMF.mem_support_pure_iff _ _ |>.mpr rfl
+  | row hlarge label path ih =>
+    rw [sample_of_large bases _ hlarge, PMF.mem_support_bind_iff]
+    refine ⟨true, Probability.PMF.mem_support_uniformOfFintype _, ?_⟩
+    simp only [ite_true, PMF.mem_support_bind_iff]
+    exact ⟨label, @Probability.PMF.mem_support_uniformOfFintype _ (Fintype.ofFinite _) _ label,
+      (PMF.mem_support_map_iff _ _ _).2 ⟨path, ih, rfl⟩⟩
+  | column hlarge x path ih =>
+    rw [sample_of_large bases _ hlarge, PMF.mem_support_bind_iff]
+    refine ⟨false, Probability.PMF.mem_support_uniformOfFintype _, ?_⟩
+    simp only [Bool.false_eq_true, ite_false, PMF.mem_support_bind_iff]
+    exact ⟨x, @Probability.PMF.mem_support_uniformOfFintype _ (Fintype.ofFinite _) _ x,
+      (PMF.mem_support_map_iff _ _ _).2 ⟨path, ih, rfl⟩⟩
 
 end AdditiveReedSolomonPath
+
+variable [FiniteDimensional (ZMod 2) F]
 
 namespace AdditiveReedSolomonProofTree
 
@@ -211,20 +266,89 @@ namespace AdditiveReedSolomonProofTree
   open Classical in (AdditiveReedSolomonPath.sample bases L).map
     (fun path => decide (tree.AcceptsPath path word))
 
+/-- At a leaf the randomized test deterministically checks Reed–Solomon membership. -/
+theorem randomCheck_leaf {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hsmall : finrank (ZMod 2) L ≤ 6) (word : L → F) :
+    (leaf (bases := bases) hsmall).randomCheck word =
+      PMF.pure (open Classical in decide (word ∈ reedSolomon Subtype.val (Nat.card L / 8))) := by
+  classical
+  unfold randomCheck AdditiveReedSolomonPath.sample
+  rw [AdditiveReedSolomonPath.sampler, dite_eq_left hsmall, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+/-- At an internal node the check chooses a row or column fairly, then a label uniformly,
+and checks the corresponding slice of the combined table. -/
+theorem randomCheck_node {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (word : L → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (values : split.proofAddresses L → F)
+      (rows : (label : split.rowLabels) → AdditiveReedSolomonProofTree bases (split.rowSpace label))
+      (columns : split.columnLabels → AdditiveReedSolomonProofTree bases split.columnSpace),
+      (node hlarge values rows columns).randomCheck word =
+        (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+          if row then
+            (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+              (rows label).randomCheck (fun x => split.combinedTable word values x
+                (split.vertical.eval label))
+          else
+            (Probability.PMF.uniformOfFintype split.columnLabels).bind fun x =>
+              (columns x).randomCheck (fun y => split.combinedTable word values x y) := by
+  classical
+  intro split values rows columns
+  unfold randomCheck
+  rw [AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.map_bind]
+  congr 1
+  funext row
+  cases row <;>
+    simp only [Bool.false_eq_true, ite_false, ite_true, PMF.map_bind, PMF.map_comp] <;> rfl
+
+open scoped ENNReal in
+/-- The one-step rejection recurrence for the soundness analysis in [BenSassonSudan2008], §6.4:
+half the mean rejection probability of the columns plus half the mean for the rows. -/
+theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (word : L → F) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (values : split.proofAddresses L → F)
+      (rows : (label : split.rowLabels) → AdditiveReedSolomonProofTree bases (split.rowSpace label))
+      (columns : split.columnLabels → AdditiveReedSolomonProofTree bases split.columnSpace),
+      (node hlarge values rows columns).randomCheck word false =
+        (2 : ℝ≥0∞)⁻¹ * (∑ x : split.columnLabels, (Fintype.card split.columnLabels : ℝ≥0∞)⁻¹ *
+          (columns x).randomCheck (fun y => split.combinedTable word values x y) false) +
+        (2 : ℝ≥0∞)⁻¹ * (∑ label : split.rowLabels, (Fintype.card split.rowLabels : ℝ≥0∞)⁻¹ *
+          (rows label).randomCheck (fun x => split.combinedTable word values x
+            (split.vertical.eval label)) false) := by
+  intro split values rows columns
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite (reedSolomonSplitOfSubmodule bases L hlarge).rowLabels
+  let := Fintype.ofFinite (reedSolomonSplitOfSubmodule bases L hlarge).columnLabels
+  rw [randomCheck_node hlarge word values rows columns, PMF.bind_apply, tsum_bool]
+  simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_apply, tsum_fintype,
+    Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
+  rfl
+
+/-- The randomized check always accepts exactly when every valid path accepts. -/
+theorem randomCheck_eq_pure_true_iff {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
+    (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
+    tree.randomCheck word = PMF.pure true ↔ tree.AllLeavesAccept word := by
+  classical
+  rw [randomCheck, Probability.PMF.map_eq_pure_iff]
+  exact ⟨fun h path => of_decide_eq_true (h path path.mem_support_sample),
+    fun h path _ => decide_eq_true (h path)⟩
+
 /-- Perfect completeness of the distribution-level check. Every Reed–Solomon codeword
 admits a tree for which the randomized check always returns true. -/
 theorem exists_randomCheck_eq_pure_true_of_mem_reedSolomon
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) {word : L → F}
     (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
     ∃ tree : AdditiveReedSolomonProofTree bases L, tree.randomCheck word = PMF.pure true := by
-  classical
   obtain ⟨tree, hall⟩ := exists_allLeavesAccept_of_mem_reedSolomon bases L hword
-  refine ⟨tree, ?_⟩
-  unfold randomCheck
-  have haccept : (fun path => decide (tree.AcceptsPath path word)) = Function.const _ true := by
-    funext path
-    exact decide_eq_true (hall path)
-  rw [haccept, PMF.map_const]
+  exact ⟨tree, (tree.randomCheck_eq_pure_true_iff word).2 hall⟩
 
 end AdditiveReedSolomonProofTree
 

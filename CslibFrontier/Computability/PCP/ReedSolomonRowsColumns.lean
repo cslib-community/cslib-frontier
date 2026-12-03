@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
+public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import Mathlib.FieldTheory.Finiteness
 
@@ -43,6 +44,14 @@ private theorem degree_eval_C_lt_of_coeff_degree_lt (Q : F[X][Y]) (y : F) {d : �
   rw [← map_pow]
   exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt (hcoeff i)
 
+private theorem evalEval_on_graph (Q : F[X][Y]) (q : F[X]) (z : F) :
+    Q.evalEval z (q.eval z) = (Q.eval q).eval z := by
+  rw [← eval₂_evalRingHom]
+  change Q.eval₂ (evalRingHom z) (q.eval z) =
+    evalRingHom z (Q.eval₂ (RingHom.id _) q)
+  rw [hom_eval₂, RingHom.comp_id]
+  rfl
+
 /-- A polynomial of degree below `q.natDegree * k` extends along the graph of a positive-degree
 `q` to a table with Reed–Solomon rows of degree cutoff `q.natDegree` and columns of degree
 cutoff `k`. The same table works on every choice of row and column evaluation sets. -/
@@ -52,31 +61,28 @@ theorem exists_reedSolomon_rows_columns (p q : F[X]) (hq : 0 < q.natDegree) {k :
       (∀ z, table z (q.eval z) = p.eval z) ∧
       (∀ y (S : Set F), (fun x : S => table x y) ∈ reedSolomon Subtype.val q.natDegree) ∧
       (∀ x (S : Set F), (fun y : S => table x y) ∈ reedSolomon Subtype.val k) := by
-  obtain ⟨Q, ⟨heval, hdegree, hcoeff⟩, _⟩ := existsUnique_eval_eq_of_natDegree_pos hq p
+  obtain ⟨Q, ⟨heval, _, hcoeff⟩, _⟩ := existsUnique_eval_eq_of_natDegree_pos hq p
   have hqne : q ≠ 0 := ne_zero_of_degree_gt (natDegree_pos_iff_degree_pos.mp hq)
   have hrow (i : ℕ) : (Q.coeff i).degree < q.natDegree := by
     rw [← degree_eq_natDegree hqne]
     exact hcoeff i
-  have hcolumn : Q.natDegree < k :=
-    hdegree ▸ (Nat.div_lt_iff_lt_mul hq).2 (by simpa only [Nat.mul_comm] using hp)
+  have hcolumn : Q.degree < ↑k := (degree_eval_lt_mul_iff hq Q hcoeff k).1 <|
+    heval ▸ degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hp)
   refine ⟨fun x y => Q.evalEval x y, ?_, ?_, ?_⟩
-  · intro z
-    calc
-      Q.evalEval z (q.eval z) = (Q.eval q).eval z := by
-        rw [← eval₂_evalRingHom]
-        change Q.eval₂ (evalRingHom z) (q.eval z) =
-          evalRingHom z (Q.eval₂ (RingHom.id _) q)
-        rw [hom_eval₂, RingHom.comp_id]
-        rfl
-      _ = p.eval z := congrArg (eval z) heval
+  · exact fun z => (evalEval_on_graph Q q z).trans (congrArg (eval z) heval)
   · intro y S
     exact eval_mem_reedSolomon Subtype.val (degree_eval_C_lt_of_coeff_degree_lt Q y hrow)
   · intro x S
     refine mem_reedSolomon.2 ⟨Q.map (evalRingHom x), ?_, ?_⟩
-    · exact (degree_map_le.trans degree_le_natDegree).trans_lt
-        (WithBot.coe_lt_coe.mpr hcolumn)
+    · exact degree_map_le.trans_lt hcolumn
     · funext y
       exact map_evalRingHom_eval x y Q
+
+private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
+    2 ^ k / 8 = 2 ^ (k / 2) * (2 ^ (k - k / 2) / 8) := by
+  have hsplit : k / 2 + (k - k / 2) = k := by omega
+  have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
+  rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
 /-- The honest table for the additive Reed–Solomon recursion. On the original graph
 it agrees with the input polynomial, and each recursive row or column is a codeword
@@ -100,10 +106,8 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
   let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
   obtain ⟨_, _, _, _, hrows, hcolumns⟩ := reedSolomon_row_column_domains_of_basis v hv hk
   have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
-  have hdiv : 2 ^ k / 8 = q.natDegree * (2 ^ (k - k / 2) / 8) := by
-    have hsplit : k / 2 + (k - k / 2) = k := by omega
-    have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
-    rw [hq, ← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
+  have hdiv : 2 ^ k / 8 = q.natDegree * (2 ^ (k - k / 2) / 8) :=
+    hq.symm ▸ two_pow_div_eight_eq hk
   have hpos : 0 < q.natDegree := hq ▸ Nat.two_pow_pos _
   obtain ⟨table, hagree, hrow, hcol⟩ :=
     exists_reedSolomon_rows_columns p q hpos (hdiv ▸ hp)
@@ -120,5 +124,24 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
       rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hcolumns, Nat.card_zmod]
     rw [hcutoff]
     exact hcol x columns
+
+/-- Restrict a low-bidegree polynomial to the additive split's input graph to obtain a
+Reed–Solomon codeword. This is the degree step in [BenSassonSudan2008], §6.4, Step 3. -/
+theorem evalEval_additiveGraph_mem_reedSolomon [Algebra (ZMod 2) F] {k : ℕ}
+    (v : Fin k → F) (hk : 5 ≤ k) (Q : F[X][Y])
+    (hcoeff : ∀ i, (Q.coeff i).degree < ↑(2 ^ (k / 2) : ℕ))
+    (hdegree : Q.degree < ↑(2 ^ (k - k / 2) / 8 : ℕ)) :
+    let q := (reedSolomonSplitOfBasis v hk).vertical
+    ∀ S : Set F, (fun z : S => Q.evalEval (z : F) (q.eval (z : F))) ∈
+      reedSolomon Subtype.val (2 ^ k / 8) := by
+  intro q S
+  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
+  have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
+  have hpos : 0 < q.natDegree := hq ▸ Nat.two_pow_pos _
+  have hqne : q ≠ 0 := ne_zero_of_degree_gt (natDegree_pos_iff_degree_pos.mp hpos)
+  refine mem_reedSolomon.2 ⟨Q.eval q, ?_, funext fun z => (evalEval_on_graph Q q z).symm⟩
+  rw [two_pow_div_eight_eq hk, ← hq]
+  apply (degree_eval_lt_mul_iff hpos Q ?_ _).2 hdegree
+  simpa only [degree_eq_natDegree hqne, hq] using hcoeff
 
 end Cslib.PCP

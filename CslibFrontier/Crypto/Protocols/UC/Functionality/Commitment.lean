@@ -396,7 +396,7 @@ def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput
   WordPort.party {
     query := ValComInput.equivSum.toEmbedding.trans (encSum encBool encBool)
     queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv ValComInput.equivSum
-    reply := ValComOutput.equivOption.toEmbedding.trans (encOption encBool)
+    reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool)
     replyDecoder := (Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption
   }
 
@@ -404,9 +404,9 @@ def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput
 `query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`, and replies
 `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
 def fcomBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) where
-  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
+  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encSilentOption encBool)
   queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-  reply := encOption (ValComOutput.equivOption.toEmbedding.trans (encOption encBool))
+  reply := encSilentOption (ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool))
   replyDecoder :=
     Decoder.option ((Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption)
 
