@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -8,194 +8,126 @@ module
 -- upstream: local-only (test suite)
 
 public import CslibFrontier.Crypto.Protocols.DLEQVRF
-public import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for DLEQ-Based Verifiable Random Function (ECVRF-Style) Core
+# Tests for DLEQ-Based Verifiable Random Functions
 
-Executable `decide` checks, two-fork soundness and public-key output uniqueness witnesses,
-exact `PMF` special HVZK simulation and prime-order output uniformity checks, and negative boundary
-witnesses for `Cslib.Crypto.Protocols.DLEQVRF`:
+Concrete `decide` checks, Fiat–Shamir ROM proof verification and negative `g = 0` boundary checks,
+and DDH pre-output / full-proof reduction tests for `Cslib.Crypto.Protocols.DLEQVRF`:
 
-1. **Completeness and tamper rejection (`ZMod 7` and `ZMod 11`):**
-   computable `prove` satisfies `verify_eq_true_iff` by `decide` for concrete parameters and by
-   `verify_prove` universally, while a tampered pre-output `γ' ≠ gamma q sk H x` is rejected.
-2. **Two-fork soundness and output uniqueness (`ZMod 7`):**
-   two concrete distinct-challenge forks are each accepted for exactly one pre-output, by
-   exhaustion with `decide`; `gamma_eq_of_fork` and `gamma_unique_of_forks` give the same
-   conclusions.
-3. **Special HVZK and exact `PMF` uniformity (`ZMod 7`):**
-   `simProof` matches `proveDist` identically (`simProof_eq_proveDist`) with exact `(7 : ℝ≥0∞)⁻¹`
-   transcript mass, and `gamma` is exact `PMF.uniformOfFintype (ZMod 7)` (`map_gamma_uniform`) with
-   `(7 : ℝ≥0∞)⁻¹` point mass.
-4. **Negative boundaries:**
-   * `g = 0` allows a fake `γ' = 2 ≠ 6 = gamma 7 5 hMap7 0` to pass a valid 2-fork;
-   * `H x = 0` collapses `gamma` to `0` across distinct secret keys;
-   * single-transcript `simProof` produces accepting proofs even for a false `γ' = 2 ≠ 6` when no
-     second distinct-challenge fork exists.
+1. **Concrete Chaum–Pedersen DLEQ completeness and false-output unprovability (`ZMod 7` and
+   `ZMod 11`):** verifies the Fiat–Shamir prover-verifier response equations and checks via `decide`
+   that a wrong output `γ' ≠ sk • u` allows no witness when `g ≠ 0`.
+2. **ROM completeness and `dleqVRFPreRealExperiment` / `dleqVRFToDDH` behavior (`ZMod 7`):**
+   verifies `dleqVRF_fiatShamirNIZK_complete`,
+   `advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage` for `g = 3`, and `dleqVRFToDDH`
+   under a concrete query-bounded distinguisher.
+3. **Negative `g = 0` boundary (`ZMod 7`):** shows that when `g = 0` and `u = 0` commitment
+   unpredictability fails (`1` mass at `(0, 0) > 7⁻¹`), and when `g = 0` even for `u = 4 ≠ 0`
+   distinct outputs `0` and `2` both allow valid Chaum–Pedersen forks.
 -/
 
 namespace CslibFrontierTests.Crypto.Protocols.DLEQVRF
 
+open Cslib
+open Cslib.Crypto
 open Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.SigmaProtocol
 open Cslib.Crypto.Protocols.DLEQVRF
 open Cslib.Probability
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 public section
 
 local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
 local instance instFactPrime11 : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-- Sample input hash map `Fin 2 → ZMod 7` with `0 ↦ 4` (`≠ 0`) and `1 ↦ 0` (degenerate slot). -/
-@[expose] def hMap7 : Fin 2 → ZMod 7
-  | 0 => 4
-  | 1 => 0
+/-- Trivial query-bounded ROM distinguisher querying the random oracle once at `(u, pk, γ), prf.fst`
+and accepting iff the verifier accepts. -/
+@[expose] noncomputable def verifyROMDistinguisher (ι : ZMod 7 ↪ ZMod 7) (g : ZMod 7) :
+    ZMod 7 → ZMod 7 → ZMod 7 → ((ZMod 7 × ZMod 7) × ZMod 7) →
+      OracleComp (NIZKHashSpec (ZMod 7 × ZMod 7 × ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7)) Bool :=
+  fun pk u γ pf => fiatShamirNIZKVerify (chaumPedersen ι g) (u, pk, γ) pf
 
-/-- Sample input hash map `Fin 2 → ZMod 11` with `0 ↦ 5` (`≠ 0`) and `1 ↦ 0`. -/
-@[expose] def hMap11 : Fin 2 → ZMod 11
-  | 0 => 5
-  | 1 => 0
+/-- Concrete `ZMod 7` and `ZMod 11` prover-verifier completeness equations and absence of any
+witness for a tampered output `γ' ≠ sk • u`. -/
+theorem zmod7_and_zmod11_dleq_equations_and_soundness_decide :
+    let ι7 := (Equiv.refl (ZMod 7)).toEmbedding
+    let ι11 := (Equiv.refl (ZMod 11)).toEmbedding
+    (chaumPedersen ι7 (3 : ZMod 7)).Accepts
+        ((4 : ZMod 7), (5 : ZMod 7) • (3 : ZMod 7), (5 : ZMod 7) • (4 : ZMod 7))
+        ((4 : ZMod 7) • (3 : ZMod 7), (4 : ZMod 7) • (4 : ZMod 7)) 2
+        ((4 : ZMod 7) + (2 : ZMod 7) • (5 : ZMod 7)) ∧
+      ¬ (∃ α : ZMod 7, α • (3 : ZMod 7) = (5 : ZMod 7) • (3 : ZMod 7) ∧ α • (4 : ZMod 7) = 2) ∧
+      (chaumPedersen ι11 (2 : ZMod 11)).Accepts
+        ((5 : ZMod 11), (7 : ZMod 11) • (2 : ZMod 11), (7 : ZMod 11) • (5 : ZMod 11))
+        ((6 : ZMod 11) • (2 : ZMod 11), (6 : ZMod 11) • (5 : ZMod 11)) 4
+        ((6 : ZMod 11) + (4 : ZMod 11) • (7 : ZMod 11)) ∧
+      ¬ (∃ α : ZMod 11,
+        α • (2 : ZMod 11) = (7 : ZMod 11) • (2 : ZMod 11) ∧ α • (5 : ZMod 11) = 3) := by
+  decide
 
-/-- Public key `5 • 3 = 1` over `ZMod 7` for the generator `3` and the secret key `5`. -/
-@[expose] def pk7 : ZMod 7 := (5 : ZMod 7) • (3 : ZMod 7)
+/-- Concrete lazy-ROM completeness and `dleqVRFPreRealExperiment` vs `dleqVRFPreRandomExperiment`
+reduction over `ZMod 7` with `g = 3`, plus query-bounded verification of `verifyROMDistinguisher`.
+-/
+theorem zmod7_rom_completeness_and_ddh_reduction :
+    let ι := (Equiv.refl (ZMod 7)).toEmbedding
+    let g : ZMod 7 := 3
+    let u : ZMod 7 := 4
+    let sk : ZMod 7 := 5
+    let D : ZMod 7 → ZMod 7 → ZMod 7 → ProbComp Bool := fun pk u' γ => return (pk * u' == γ)
+    ((do
+      let coins ← (chaumPedersen ι g).commit sk (u, sk • g, sk • u)
+      let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle (ZMod 7))
+        (fiatShamirNIZKProve (chaumPedersen ι g) sk (u, sk • g, sk • u) coins)).run
+        [(((u, sk • g, sk • u), (0, 0)), 1)]
+      let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle (ZMod 7))
+        (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, sk • u) prf)).run cache'
+      return acc) = PMF.pure true) ∧
+      (Experiment.advantage (dleqVRFPreRealExperiment (q := 7) g D)
+        (dleqVRFPreRandomExperiment (q := 7) g D) = ddhAdvantage 7 g D) ∧
+      (Game.advantage (dleqVRFRealGame (q := 7) ι g (verifyROMDistinguisher ι g))
+        (dleqVRFRandomGame (q := 7) ι g (verifyROMDistinguisher ι g)) : ℝ) ≤
+        (1 + 1) / 7 +
+          ddhAdvantage 7 g (dleqVRFToDDH (q := 7) ι g (verifyROMDistinguisher ι g)) := by
+  refine ⟨dleqVRF_fiatShamirNIZK_complete (5 : ZMod 7) (4 : ZMod 7) _,
+    advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage
+      ((Fintype.bijective_iff_injective_and_card _).mpr ⟨fun a b h =>
+        smul_left_injective (ZMod 7) (by decide) h, rfl⟩) _,
+    ?_⟩
+  simpa only [Nat.cast_one, Nat.cast_ofNat] using
+    advantage_dleqVRFRealGame_randomGame_le (q := 7) (ZMod.card 7)
+      (Equiv.refl (ZMod 7)).toEmbedding (g := (3 : ZMod 7)) (by decide)
+      (verifyROMDistinguisher (Equiv.refl (ZMod 7)).toEmbedding 3) (Qro := 1)
+      fun pk u γ pf => by
+        simpa only [verifyROMDistinguisher, fiatShamirNIZKVerify, OracleComp.isCostBounded_map_iff]
+          using OracleComp.IsCostBounded.query _
 
-/-- Public key `7 • 2 = 3` over `ZMod 11` for the generator `2` and the secret key `7`. -/
-@[expose] def pk11 : ZMod 11 := (7 : ZMod 11) • (2 : ZMod 11)
-
-/-- Sample output hash map over `ZMod 7`. -/
-@[expose] def outHash7 (y : ZMod 7) : ZMod 7 :=
-  y * y + 1
-
-/-- Sample output hash map over `ZMod 11`. -/
-@[expose] def outHash11 (y : ZMod 11) : ZMod 11 :=
-  y * y + 3
-
-/-- Completeness (`verify_prove` and concrete `decide`) and tampered-`γ` rejection over `ZMod 7`
-and `ZMod 11`. -/
-theorem zmod7_and_zmod11_completeness_decide :
-    verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 (gamma 7 5 hMap7 0)
-        (prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4 2) 2 = true ∧
-      (∀ r c : ZMod 7,
-        verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 (gamma 7 5 hMap7 0)
-          (prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 r c) c = true) ∧
-      eval 7 outHash7 5 hMap7 0 = (2 : ZMod 7) ∧
-      verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 2
-        (prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4 2) 2 = false ∧
-      verify (Equiv.refl (ZMod 11)).toEmbedding 2 pk11 hMap11 0 (gamma 11 7 hMap11 0)
-        (prove (Equiv.refl (ZMod 11)).toEmbedding 2 7 hMap11 0 6 4) 4 = true ∧
-      verify (Equiv.refl (ZMod 11)).toEmbedding 2 pk11 hMap11 0 3
-        (prove (Equiv.refl (ZMod 11)).toEmbedding 2 7 hMap11 0 6 4) 4 = false := by
-  refine ⟨by simp only [prove, verify_eq_true_iff]; decide,
-    fun r c => verify_prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 r c,
-    by decide,
-    Bool.eq_false_iff.mpr (by simp only [prove]; decide),
-    by simp only [prove, verify_eq_true_iff]; decide,
-    Bool.eq_false_iff.mpr (by simp only [prove]; decide)⟩
-
-/-- Two-fork soundness over `ZMod 7` with `g = 3 ≠ 0`, by exhaustion: each of the forks
-`((5, 2), 2)`/`((5, 2), 3)` at challenges `1`/`4` and `((6, 1), 2)`/`((6, 1), 3)` at challenges
-`0`/`3` is accepted for exactly one pre-output, `gamma 7 5 hMap7 0 = 6`. The library theorems
-`gamma_eq_of_fork` and `gamma_unique_of_forks` give the same conclusions for these forks. -/
-theorem zmod7_fork_soundness_and_uniqueness :
-    gamma 7 5 hMap7 0 = (6 : ZMod 7) ∧
-      (∀ γ : ZMod 7,
-        (verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((5, 2), 2) 1 = true ∧
-          verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((5, 2), 3) 4 = true) ↔
-            γ = 6) ∧
-      (∀ γ : ZMod 7,
-        (verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((6, 1), 2) 0 = true ∧
-          verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((6, 1), 3) 3 = true) ↔
-            γ = 6) ∧
-      (∀ γ : ZMod 7,
-        verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((5, 2), 2) 1 = true →
-          verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ ((5, 2), 3) 4 = true →
-            γ = gamma 7 5 hMap7 0) ∧
-      ∀ γ₁ γ₂ : ZMod 7,
-        verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ₁ ((5, 2), 2) 1 = true →
-          verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ₁ ((5, 2), 3) 4 = true →
-            verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ₂ ((6, 1), 2) 0 = true →
-              verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 γ₂ ((6, 1), 3) 3 = true →
-                γ₁ = γ₂ := by
-  have hg : (3 : ZMod 7) ≠ 0 := by decide
-  refine ⟨by decide, by simp only [verify_eq_true_iff]; decide,
-    by simp only [verify_eq_true_iff]; decide, fun γ h₁ h₂ => ?_, fun γ₁ γ₂ h₁ h₁' h₂ h₂' => ?_⟩
-  · exact gamma_eq_of_fork (Equiv.refl (ZMod 7)).toEmbedding hg 5 hMap7 0 (by decide) h₁ h₂
-  · exact gamma_unique_of_forks (Equiv.refl (ZMod 7)).toEmbedding hg pk7 hMap7 0
-      (by decide) h₁ h₁' (by decide) h₂ h₂'
-
-/-- Special HVZK simulation (`simProof_eq_proveDist`), exact `(7 : ℝ≥0∞)⁻¹` transcript mass, and
-exact prime-order `gamma` uniformity (`map_gamma_uniform`) over `ZMod 7`. -/
-theorem zmod7_shvzk_and_uniformity_pmf :
-    simProof (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 (gamma 7 5 hMap7 0) 4 =
-        proveDist (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4 ∧
-      (simProof (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 (gamma 7 5 hMap7 0) 4)
-        (prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 2 4) = (7 : ℝ≥0∞)⁻¹ ∧
-      (PMF.uniformOfFintype (ZMod 7)).map (fun sk => gamma 7 sk hMap7 0) =
-        PMF.uniformOfFintype (ZMod 7) ∧
-      ((PMF.uniformOfFintype (ZMod 7)).map (fun sk => gamma 7 sk hMap7 0)) (5 : ZMod 7) =
-        (7 : ℝ≥0∞)⁻¹ := by
-  have hsim :
-      simProof (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 (gamma 7 5 hMap7 0) 4 =
-        proveDist (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4 :=
-    simProof_eq_proveDist (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4
-  have hinj :
-      Function.Injective (fun r : ZMod 7 =>
-        ((r • (3 : ZMod 7), r • hMap7 0),
-          r + (Equiv.refl (ZMod 7)).toEmbedding 4 • (5 : ZMod 7))) := by
-    intro r₁ r₂ h
-    obtain ⟨-, h₂⟩ := Prod.mk.inj h
-    exact add_right_cancel h₂
-  have hdist :
-      proveDist (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4 =
-        (PMF.uniformOfFintype (ZMod 7)).map (fun r : ZMod 7 =>
-          ((r • (3 : ZMod 7), r • hMap7 0),
-            r + (Equiv.refl (ZMod 7)).toEmbedding 4 • (5 : ZMod 7))) := by
-    rw [proveDist, SigmaProtocol.chaumPedersen, SigmaProtocol.linear_transcript]
-    rfl
+/-- Negative `g = 0` boundary over `ZMod 7`: at `g = 0, u = 0`, commitment unpredictability fails
+(`1` mass at `(0, 0) > 7⁻¹`), and even at `u = 4 ≠ 0`, `g = 0` lets distinct outputs `0` and `2`
+both allow valid Chaum–Pedersen forks. -/
+theorem negative_g_zero_breaks_unpredictability_and_uniqueness :
+    ((chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).commit (5 : ZMod 7)
+        (0, 0, 0)).map Prod.fst (0, 0) = 1 ∧
+      ¬ ((chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).UnpredictableCommitments
+        (fun β (u, v, w) => β • (0 : ZMod 7) = v ∧ β • u = w) (7 : ℝ≥0)⁻¹) ∧
+      (((chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).Accepts
+          (4, 0, 0) (0, 0) 0 0 ∧
+        (chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).Accepts
+          (4, 0, 0) (0, 0) 1 0) ∧
+       ((chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).Accepts
+          (4, 0, 2) (0, 0) 0 0 ∧
+        (chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).Accepts
+          (4, 0, 2) (0, 0) 1 4)) := by
   have hmass :
-      (proveDist (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 4)
-          (prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 2 4) =
-        (7 : ℝ≥0∞)⁻¹ := by
-    rw [hdist, PMF.map_apply, tsum_fintype, Finset.sum_eq_single (2 : ZMod 7)]
-    · simp only [prove, ↓reduceIte, PMF.uniformOfFintype_apply, ZMod.card]
-      norm_num
-    · intro r _ hr
-      have hne :
-          prove (Equiv.refl (ZMod 7)).toEmbedding 3 5 hMap7 0 2 4 ≠
-            ((r • (3 : ZMod 7), r • hMap7 0),
-              r + (Equiv.refl (ZMod 7)).toEmbedding 4 • (5 : ZMod 7)) := by
-        intro heq
-        exact hr (hinj heq.symm)
-      simp only [hne, ↓reduceIte]
-    · intro hnot
-      exact False.elim (hnot (Finset.mem_univ _))
-  have hunif :
-      (PMF.uniformOfFintype (ZMod 7)).map (fun sk => gamma 7 sk hMap7 0) =
-        PMF.uniformOfFintype (ZMod 7) :=
-    map_gamma_uniform hMap7 0 (by decide) (by decide)
-  refine ⟨hsim, ?_, hunif, ?_⟩
-  · rw [hsim, hmass]
-  · rw [hunif, PMF.uniformOfFintype_apply, ZMod.card]
-    norm_num
-
-/-- Negative boundary witnesses: `g = 0` allows fake `γ' = 2 ≠ 6` to pass a 2-fork, `H x = 0`
-collapses `gamma` across keys, and `simProof` creates an accepting single transcript for false
-`γ' = 2 ≠ 6`. -/
-theorem negative_boundary_witnesses :
-    ((2 : ZMod 7) ≠ gamma 7 5 hMap7 0 ∧
-      verify (Equiv.refl (ZMod 7)).toEmbedding 0 0 hMap7 0 2 ((0, 0), 4) 1 = true ∧
-      verify (Equiv.refl (ZMod 7)).toEmbedding 0 0 hMap7 0 2 ((0, 0), 1) 2 = true) ∧
-      ((2 : ZMod 7) ≠ 5 ∧ gamma 7 2 hMap7 1 = gamma 7 5 hMap7 1) ∧
-      (verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 2 ((3, 2), 2) 3 = true ∧
-        (simProof (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 2 3).support.Nonempty ∧
-        ∀ pf ∈
-          (simProof (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 2 3).support,
-            verify (Equiv.refl (ZMod 7)).toEmbedding 3 pk7 hMap7 0 2 pf 3 = true) :=
-  ⟨⟨by decide, by rw [verify_eq_true_iff]; decide, by rw [verify_eq_true_iff]; decide⟩,
-    ⟨by decide, by decide⟩,
-    ⟨by rw [verify_eq_true_iff]; decide, PMF.support_nonempty _,
-      fun (t, z) hmem => simProof_accepts _ _ _ _ _ _ _ hmem⟩⟩
+      ((chaumPedersen (Equiv.refl (ZMod 7)).toEmbedding (0 : ZMod 7)).commit (5 : ZMod 7)
+        (0, 0, 0)).map Prod.fst (0, 0) = 1 := by
+    simpa [chaumPedersen, linear, PMF.map_comp, Function.comp_def,
+      PMF.uniformOfFintype_apply] using ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+  refine ⟨hmass, fun hunpred => ?_, by decide⟩
+  have hle := hunpred (5 : ZMod 7) (0, 0, 0) ⟨rfl, rfl⟩ (0, 0)
+  rw [hmass] at hle
+  norm_num at hle
 
 end
 
