@@ -117,17 +117,17 @@ private def checkB (HP : FourthRootHierarchyParams 16 1 16 32 8) (c : StartParam
 private def codeLength (c : StartParams) (a : α) : ℕ := 24 * (c.field * F.logSize a + 1)
 
 private abbrev LoopSpace (f : ℕ × α → Bool) : Prop :=
-  ComputableInSpace f (encPair encNat enc) encBool
+  ComputableInSpace f (encProd encNat enc) encBool
     fun p => (encNat p.1).length + Nat.log2 (enc p.2).length
 
 private theorem ofInput {f : α → ℕ}
     (hf : ComputableInSpace f enc encNat fun a => Nat.log2 (enc a).length) :
-    ComputableInSpace (fun p : ℕ × α => f p.2) (encPair encNat enc) encNat
+    ComputableInSpace (fun p : ℕ × α => f p.2) (encProd encNat enc) encNat
       fun p => (encNat p.1).length + Nat.log2 (enc p.2).length :=
   budget_ofInput hf (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
 
 private theorem dig_inSpace (c : StartParams) (t : ℕ) :
-    ComputableInSpace (F.dig c t) (encPair encNat enc) encNat
+    ComputableInSpace (F.dig c t) (encProd encNat enc) encNat
       fun p => (encNat p.1).length + Nat.log2 (enc p.2).length :=
   budget_natMod (budget_natDiv (budget_registers (.refl _))
     (budget_natPow (ofInput (F.modulus_inSpace c)) t)) (ofInput (F.modulus_inSpace c))
@@ -152,7 +152,7 @@ private theorem checkB_inSpace (c : StartParams) : LoopSpace (enc := enc) (F.che
       (budget_boolAnd (F.retainsB_inSpace c 2) (F.retainsB_inSpace c 3))))
 
 private theorem digits_inSpace (c : StartParams) (l : List ℕ) :
-    ComputableInSpace (fun p => l.map fun t => F.dig c t p) (encPair encNat enc) (encList encNat)
+    ComputableInSpace (fun p => l.map fun t => F.dig c t p) (encProd encNat enc) (encList encNat)
       fun p => (encNat p.1).length + Nat.log2 (enc p.2).length := by
   induction l with
   | nil => exact budget_const []
@@ -276,7 +276,7 @@ theorem EvaluatorInLogSpace.of_approx {β : Type} [Finite β] {encB : β ↪ Lis
 /-- An evaluator from a function of lists of naturals and the input, within space that is linear in
 the list and logarithmic in the input. Only the codes of environments matter for its values. -/
 theorem EvaluatorInLogSpace.of_lists (eval : List ℕ × α → Bool)
-    (hc : ComputableInSpace eval (encPair (encList encNat) enc) encBool
+    (hc : ComputableInSpace eval (encProd (encList encNat) enc) encBool
       fun p => (encList encNat p.1).length + Nat.log2 (enc p.2).length)
     (h : F.IsEvaluator HP c fun q => eval (environmentCode q.2, q.1)) :
     F.EvaluatorInLogSpace HP c := by
@@ -288,7 +288,7 @@ theorem EvaluatorInLogSpace.of_lists (eval : List ℕ × α → Bool)
   let φ (q : Σ a : α, Environment (F.modulus c a) 3) : {p // Short p} :=
     ⟨(environmentCode q.2, q.1), length_environmentCode_le c q.1 q.2⟩
   have hφ : ComputableInLogSpace φ (F.encQuery c)
-      ((Function.Embedding.subtype Short).trans (encPair (encList encNat) enc)) :=
+      ((Function.Embedding.subtype Short).trans (encProd (encList encNat) enc)) :=
     .of_eq fun _ => rfl
   exact ⟨_, hs.comp hφ, h⟩
 
@@ -309,7 +309,7 @@ theorem mem_L_of_evaluator (hv : c.Valid HP) (hE : F.EvaluatorInLogSpace HP c)
     guard_short (F.digits_inSpace c (List.range 24)) (F.checkB_inSpace c)
       (fun p hp => by
         obtain ⟨hval, -⟩ := (F.checkB_iff c p.1 p.2).1 hp
-        change encPair (encList encNat) enc (environmentCode (ofCoords _), p.2) = _
+        change encProd (encList encNat) enc (environmentCode (ofCoords _), p.2) = _
         rw [environmentCode_ofCoords_digit hval]
         rfl)
       hlog (F.codeLength_inSpace c) (F.codeLength_le c)
