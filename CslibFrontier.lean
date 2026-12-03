@@ -8292,6 +8292,7 @@ public import CslibFrontier.Algorithms.Lean.GomoryHu.Real
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingFinitePolyTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.DeterministicTime
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Blakley
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
@@ -12290,6 +12291,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice.LengthCompar
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Normal
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 public import CslibFrontier.Computability.Complexity.Problems.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.BoundedDegreeShifts
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON.Membership
