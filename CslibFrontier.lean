@@ -194,6 +194,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetExtractor
@@ -5396,6 +5397,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Schro
 public import CslibFrontier.Foundations.BooleanAnalysis.CentralLimit
 public import CslibFrontier.GameTheory.Bimatrix.CorrelatedPolytope
 public import CslibFrontier.Computability.Circuit.Unfolding
+public import CslibFrontier.MachineLearning.UniformLearning.ComplexityDistinguisher
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Ports
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListColorPath
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
