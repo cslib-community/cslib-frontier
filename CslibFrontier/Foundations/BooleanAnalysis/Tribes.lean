@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Resilience
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 
 /-!
@@ -147,12 +148,8 @@ private theorem prod_bitVal_eq_ite (z : Fin w → Bool) :
 private theorem bitVal_tribes_blocks (y : Fin s → Fin w → Bool) :
     bitVal ℝ (tribes w s (blocks w s y)) = 1 - ∏ j, (1 - ∏ i, bitVal ℝ (y j i)) := by
   simp only [tribes, blocks_apply, prod_bitVal_eq_ite]
-  by_cases h : ∃ j, ∀ i, y j i = true
-  · obtain ⟨j, hj⟩ := h
-    rw [decide_eq_true ⟨j, hj⟩, bitVal_true,
-      prod_eq_zero (mem_univ j) (by rw [ite_eq_left hj, sub_self]), sub_zero]
-  · rw [decide_eq_false h, bitVal_false,
-      prod_eq_one fun j _ => by rw [ite_eq_right fun hj => h ⟨j, hj⟩, sub_zero], sub_self]
+  simpa only [Finset.mem_univ, true_and, bitVal, decide_eq_true_eq] using
+    bitVal_decide_exists_mem (R := ℝ) Finset.univ fun j => ∀ i, y j i = true
 
 /-- Over all block strings, `∏ⱼ (1 - ∏ᵢ yⱼᵢ)` sums to `(2 ^ w - 1) ^ s`. -/
 private theorem sum_prod_one_sub_prod (w s : ℕ) :

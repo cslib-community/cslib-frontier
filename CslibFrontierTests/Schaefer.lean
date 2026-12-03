@@ -32,25 +32,25 @@ private def eqSem (_ : Unit) : List Bool → Bool
 
 private theorem eq_constant (b : Bool) :
     CSP.HasPolymorphism eqArity eqSem (fun _ : Fin 1 → Bool => b) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.booleanRelation eqArity
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
   cases b <;> decide
 
 private theorem eq_and : CSP.HasPolymorphism eqArity eqSem
     (fun a : Fin 2 → Bool => a 0 && a 1) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.booleanRelation eqArity
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
   decide
 
 private theorem eq_or : CSP.HasPolymorphism eqArity eqSem
     (fun a : Fin 2 → Bool => a 0 || a 1) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.booleanRelation eqArity
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
   decide
 
 private theorem eq_majority : CSP.HasPolymorphism eqArity eqSem (Cslib.majority 3) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.booleanRelation eqArity
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
   decide
 
 private theorem eq_parity : CSP.HasPolymorphism eqArity eqSem (Cslib.parity 3) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.booleanRelation eqArity
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
   decide
 
 example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
@@ -103,7 +103,7 @@ private def naeSem (_ : Unit) : List Bool → Bool
 
 private theorem nae_missing : ¬ CSP.HasSchaeferPolymorphism naeArity naeSem := by
   unfold CSP.HasSchaeferPolymorphism CSP.HasPolymorphism IsPolymorphism
-    CSP.booleanRelation naeArity
+    CSP.relation naeArity
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 

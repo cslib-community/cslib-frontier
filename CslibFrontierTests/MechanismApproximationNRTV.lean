@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Approximation.LaviSwamy
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
+import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
@@ -84,12 +85,12 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
   have hμ_sum : ∑ ω : Option (Fin 3), μ ω = 1 := by
     rw [Fintype.sum_option, Fin.sum_univ_three]
     norm_num [μ]
-  let p := pmfOfRealWeights μ hμ_nonneg hμ_sum
+  let p := Cslib.Probability.PMF.ofRealWeights (w := μ) ⟨hμ_nonneg, hμ_sum⟩
   have hdecomp : ∑ ω : Option (Fin 3), (p ω).toReal • triangleEmbed ω =
       (1 / (3 / 2 : ℝ)) • xStar := by
     funext k
-    simp only [p, pmfOfRealWeights_toReal, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-      Fintype.sum_option, Fin.sum_univ_three]
+    simp only [p, Cslib.Probability.PMF.ofRealWeights_toReal, Finset.sum_apply, Pi.smul_apply,
+      smul_eq_mul, Fintype.sum_option, Fin.sum_univ_three]
     rcases fin3_cases k with rfl | rfl | rfl <;>
       simp [μ, triangleEmbed, xStar] <;> norm_num
   refine ⟨hx, p, hdecomp, ?_⟩

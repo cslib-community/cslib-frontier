@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
+public import Mathlib.Data.Set.Finite.Basic
+import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Tactic.Ring
 
 /-!
@@ -15,6 +17,9 @@ import Mathlib.Tactic.Ring
 
 A zoned track `Y` with `J` levels represents a work tape `t` with head at `p` (`ZTrack.Agree`)
 when its center is `t p` and its sides read off the tape to the right and to the left of `p`.
+The balanced starting layout of [Hennie and Stearns, §3, pp. 535–537][HennieStearns1966] is
+`ZTrack.ofTape t p`. Each zone takes successive symbols from `t`, moving away from `p`.
+Once its created levels contain every nonblank cell, the track represents the entire tape.
 Writing at the head and moving the head keep the representation (`Agree.write`, `Agree.move`).
 
 The levels of the moves of a track depend only on the lengths of its zones (`ZTrack.SameLen`),
@@ -87,33 +92,6 @@ lemma sameLen_move {Y Y' : ZTrack Symbol} {J J' : ℕ} (hV : Y.Valid J) (hV' : Y
 
 /-! ### Runs of moves -/
 
-lemma run_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
-    Z.run J (ss ++ [s]) = (Z.run J ss).move (J + ss.length) s := by
-  induction ss generalizing Z J with
-  | nil => rfl
-  | cons s' ss ih =>
-    simp only [List.cons_append, run, ih, List.length_cons]
-    congr 1
-    omega
-
-lemma cost_append (Z : ZTrack Symbol) (J : ℕ) (ss : List Side) (s : Side) :
-    Z.cost J (ss ++ [s]) = Z.cost J ss + 2 ^ (Z.run J ss).trig (J + ss.length) s := by
-  induction ss generalizing Z J with
-  | nil => simp [cost, run]
-  | cons s' ss ih =>
-    simp only [List.cons_append, cost, ih, run, List.length_cons]
-    rw [show J + 1 + ss.length = J + (ss.length + 1) by omega]
-    omega
-
-lemma Valid.run {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) (ss : List Side) :
-    (Z.run J ss).Valid (J + ss.length) := by
-  induction ss generalizing Z J with
-  | nil => exact hV
-  | cons s ss ih =>
-    simp only [ZTrack.run, List.length_cons]
-    rw [show J + (ss.length + 1) = J + 1 + ss.length by omega]
-    exact ih (hV.move s)
-
 /-- A move below the created levels creates none. -/
 lemma Valid.move_of_lt {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) {s : Side}
     (h : Z.trig J s < J) : (Z.move J s).Valid J :=
@@ -126,6 +104,79 @@ lemma Valid.move_of_lt {Z : ZTrack Symbol} {J : ℕ} (hV : Z.Valid J) {s : Side}
 /-- The track `Y` with `J` levels represents the tape `t` with head at `p`. -/
 def Agree (Y : ZTrack Symbol) (J : ℕ) (t : ℤ → Option Symbol) (p : ℤ) : Prop :=
   Y.center = t p ∧ ∀ m : ℕ, Y.decode J .R m = t (p + 1 + m) ∧ Y.decode J .L m = t (p - 1 - m)
+
+/-- The balanced track for a tape with head at `p`. On each side, zone `j` stores the cells
+at distances `2 ^ j` through `2 ^ (j + 1) - 1`, nearest first. -/
+def ofTape (t : ℤ → Option Symbol) (p : ℤ) : ZTrack Symbol where
+  center := t p
+  zone s j := (List.range' (2 ^ j) (2 ^ j)).map fun (d : ℕ) => t (if s = .R then p + d else p - d)
+
+lemma balanced_ofTape (t : ℤ → Option Symbol) (p : ℤ) : (ofTape t p).Balanced :=
+  fun _ _ => by simp [ofTape]
+
+private lemma natAbs_side (p : ℤ) (s : Side) (d : ℕ) :
+    ((if s = .R then p + d else p - d) - p).natAbs = d := by
+  cases s <;> simp
+
+/-- If all nonblank cells are less than `2 ^ J` cells from the head, every zone from `J`
+onwards contains only blanks. -/
+lemma valid_ofTape {t : ℤ → Option Symbol} {p : ℤ} {J : ℕ}
+    (h : ∀ z, 2 ^ J ≤ (z - p).natAbs → t z = none) : (ofTape t p).Valid J := by
+  have hb := balanced_ofTape t p
+  refine ⟨fun s j => Or.inr (Or.inl (hb s j)), fun j => by rw [hb, hb, pow_succ]; omega,
+    fun s j hj => List.eq_replicate_iff.mpr ⟨hb s j, ?_⟩⟩
+  intro x hx
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hx
+  obtain ⟨i, -, rfl⟩ := List.mem_range'.mp hd
+  apply h
+  rw [natAbs_side]
+  exact (Nat.pow_le_pow_right (by decide) hj).trans (Nat.le_add_right ..)
+
+private lemma flat_ofTape (t : ℤ → Option Symbol) (p : ℤ) (s : Side) (J : ℕ) :
+    (ofTape t p).flat J s =
+      (List.range' 1 (2 ^ J - 1)).map fun (d : ℕ) => t (if s = .R then p + d else p - d) := by
+  induction J with
+  | zero => rfl
+  | succ J ih =>
+    rw [flat, List.range_succ, List.flatMap_append, List.flatMap_singleton, ← flat, ih]
+    change _ ++ (List.range' (2 ^ J) (2 ^ J)).map _ = _
+    rw [← List.map_append]
+    have hpos := Nat.one_le_two_pow (n := J)
+    have h := List.range'_append_1 (s := 1) (m := 2 ^ J - 1) (n := 2 ^ J)
+    rw [show 1 + (2 ^ J - 1) = 2 ^ J by omega,
+      show 2 ^ J - 1 + 2 ^ J = 2 ^ (J + 1) - 1 by rw [pow_succ]; omega] at h
+    rw [h]
+
+/-- Decoding the balanced track recovers the tape on both sides of any starting head. -/
+lemma agree_ofTape {t : ℤ → Option Symbol} {p : ℤ} {J : ℕ}
+    (h : ∀ z, 2 ^ J ≤ (z - p).natAbs → t z = none) : (ofTape t p).Agree J t p := by
+  refine ⟨rfl, fun m => ?_⟩
+  have side (s : Side) : (ofTape t p).decode J s m =
+      t (if s = .R then p + (m + 1 : ℕ) else p - (m + 1 : ℕ)) := by
+    rw [decode, flat_ofTape, List.getD_eq_getElem?_getD, List.getElem?_map]
+    by_cases hm : m < 2 ^ J - 1
+    · simp [List.getElem?_range' hm, Nat.add_comm]
+    · rw [List.getElem?_eq_none (by simpa using le_of_not_gt hm)]
+      exact (h _ (by rw [natAbs_side]; omega)).symm
+  constructor
+  · simpa [add_assoc, add_comm (1 : ℤ)] using side .R
+  · simpa [sub_sub, add_comm (1 : ℤ)] using side .L
+
+/-- A finite family of finitely supported tapes fits in a common number of levels, measured
+from each tape's own head. -/
+lemma exists_level_of_finite_support {k : ℕ} (t : Fin k → ℤ → Option Symbol) (p : Fin k → ℤ)
+    (ht : ∀ i, {z | t i z ≠ none}.Finite) :
+    ∃ J : ℕ, ∀ i z, 2 ^ J ≤ (z - p i).natAbs → t i z = none := by
+  classical
+  let radius (i : Fin k) := (ht i).toFinset.sup fun z => (z - p i).natAbs
+  let R := Finset.univ.sup radius
+  refine ⟨Nat.clog 2 (R + 1), fun i z hz => ?_⟩
+  by_contra hne
+  have hz' : (z - p i).natAbs ≤ radius i := Finset.le_sup (f := fun z => (z - p i).natAbs)
+    ((ht i).mem_toFinset.mpr hne)
+  have hi : radius i ≤ R := Finset.le_sup (f := radius) (Finset.mem_univ i)
+  have hR := Nat.le_pow_clog (b := 2) (by decide) (R + 1)
+  omega
 
 lemma Agree.mono {Y : ZTrack Symbol} {J J' : ℕ} {t : ℤ → Option Symbol} {p : ℤ}
     (h : Y.Agree J t p) (hV : Y.Valid J) (hJ : J ≤ J') : Y.Agree J' t p :=

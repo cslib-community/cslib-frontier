@@ -66,38 +66,20 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-- The encoding of a state of `fsig`: the framed slots (`encSigSlots`), then the corruption flag,
 the key and the ledger. -/
-private enc_structure encSigState : SigState where
-  toSigSlots : encSigSlots,
-  signerCorrupt : encBool,
-  vk : (encOption encBits),
-  signedPairs : (encList (encProd encBits encBits)),
-  verifyTable : (encList (encProd encBool encSigVerifyTriple))
-
-private def ledgerDecoder :
-    Decoder (encProd encBool (encProd (encOption encBits)
-      (encProd (encList (encProd encBits encBits))
-        (encList (encProd encBool encSigVerifyTriple))))) :=
-  Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
-    (Decoder.pair (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
-      (Decoder.list (Decoder.pair Decoder.bool
-        (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))))))
-
-private def decSigState : Decoder encSigState :=
-  (Decoder.pair sigSlotsDecoder ledgerDecoder).map
-    (fun (toSigSlots, signerCorrupt, vk, signedPairs, verifyTable) =>
-      { toSigSlots, signerCorrupt, vk, signedPairs, verifyTable })
-    (fun s => (s.toSigSlots, s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))
-    (fun _ => rfl) (fun _ => rfl)
+private dec_structure encSigState decSigState : SigState where
+  toSigSlots : sigSlotsDecoder,
+  signerCorrupt : Decoder.bool,
+  vk : (Decoder.option Decoder.bits),
+  signedPairs : (Decoder.list (Decoder.bits.pair Decoder.bits)),
+  verifyTable : (Decoder.list (Decoder.bool.pair
+    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))))
 
 /-- Library construction (no cited definition): the state codec of the simulator `jucSigSim m`,
 whose state is a state of `fsig` for every number `m` of sessions. The slots of the three
 exchanges come first and are framed; the corruption flag, the registered key, the delivered
 signatures and the recorded verdicts follow. A pending message is framed at least as often as an
 entry of the ledger, so that recording it does not lengthen the word by more than a constant. -/
-def jucSigSimCodec : WordCodec SigState where
-  enc := encSigState
-  decode := decSigState.decode
-  decode_enc := decSigState.decode_enc
+def jucSigSimCodec : WordCodec SigState := WordCodec.ofDecoder decSigState
 
 -- Total decoding matches the former framed slots-and-ledger tuple decoder on every word.
 private example (w : List Bool) :
@@ -106,7 +88,12 @@ private example (w : List Bool) :
         (Decoder.pair (Decoder.option Decoder.bits) (Decoder.pair
           (Decoder.option (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
           (Decoder.option Decoder.bool))))).decode (undelimit w)
-    let ledger := ledgerDecoder.decode (dropDelimited w)
+    let ledger :=
+      (Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
+        (Decoder.pair (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
+          (Decoder.list (Decoder.pair Decoder.bool
+            (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))))))).decode
+        (dropDelimited w)
     jucSigSimCodec.decode w =
       { keyGenPending := slots.1
         pendingSign := slots.2.1
@@ -201,77 +188,6 @@ private theorem computable_hasAcceptedPk
   ComputableInPolyTime.anyWith
     (test := fun x : List Bool × (Bool × List Bool × List Bool × List Bool) =>
       x.2.1 && x.2.2.1 == x.1) (by fun_prop) hpk ht
-
-/-! ### Constructors and eliminators of the interface types -/
-
-@[local fun_prop]
-private theorem computable_backKeyGenPending {f : α → Bool}
-    (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun a => SigBackR.keyGenPending (f a)) encIn sigBackPort.reply :=
-  ((ComputableInPolyTime.sumInl encBool
-    (encSum (encOption encBits)
-      (encSum (encOption encSigVerifyTriple) encUnit))).comp hf).of_enc_eq
-      fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_backSignPending {f : α → Option (List Bool)}
-    (hf : ComputableInPolyTime f encIn (encOption encBits)) :
-    ComputableInPolyTime (fun a => SigBackR.signPending (f a)) encIn sigBackPort.reply :=
-  ((ComputableInPolyTime.sumInr encBool
-    (encSum (encOption encBits) (encSum (encOption encSigVerifyTriple) encUnit))).comp
-    ((ComputableInPolyTime.sumInl (encOption encBits)
-      (encSum (encOption encSigVerifyTriple) encUnit)).comp hf)).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_backVerifyPending
-    {f : α → Option (List Bool × List Bool × List Bool)}
-    (hf : ComputableInPolyTime f encIn (encOption encSigVerifyTriple)) :
-    ComputableInPolyTime (fun a => SigBackR.verifyPending (f a)) encIn sigBackPort.reply :=
-  ((ComputableInPolyTime.sumInr encBool
-    (encSum (encOption encBits) (encSum (encOption encSigVerifyTriple) encUnit))).comp
-    ((ComputableInPolyTime.sumInr (encOption encBits)
-      (encSum (encOption encSigVerifyTriple) encUnit)).comp
-      ((ComputableInPolyTime.sumInl (encOption encSigVerifyTriple) encUnit).comp hf))).of_enc_eq
-        fun _ => rfl
-
-/-- A function of a backdoor query is polynomial time when it is so on each constructor. -/
-private theorem computable_onSigBackQ {γ δ : Type} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : γ → SigBackQ → δ}
-    (h1 : ComputableInPolyTime (fun p : γ × Unit => f p.1 .pollKeyGen) (encProd eg encUnit) ed)
-    (h2 : ComputableInPolyTime (fun p : γ × List Bool => f p.1 (.deliverKeyGen p.2))
-      (encProd eg encBits) ed)
-    (h3 : ComputableInPolyTime (fun p : γ × Unit => f p.1 .pollSign) (encProd eg encUnit) ed)
-    (h4 : ComputableInPolyTime (fun p : γ × List Bool => f p.1 (.deliverSign p.2))
-      (encProd eg encBits) ed)
-    (h5 : ComputableInPolyTime (fun p : γ × Unit => f p.1 .pollVerify) (encProd eg encUnit) ed)
-    (h6 : ComputableInPolyTime (fun p : γ × Bool => f p.1 (.deliverVerify p.2))
-      (encProd eg encBool) ed) :
-    ComputableInPolyTime (fun p : γ × SigBackQ => f p.1 p.2) (encProd eg sigBackPort.query) ed := by
-  have h := ComputableInPolyTime.sumElimSnd (left := fun g (_ : Unit) => f g .pollKeyGen)
-    (right := fun g => Sum.elim (fun pk : List Bool => f g (.deliverKeyGen pk))
-      (Sum.elim (fun _ : Unit => f g .pollSign) (Sum.elim (fun sig : List Bool =>
-        f g (.deliverSign sig)) (Sum.elim (fun _ : Unit => f g .pollVerify)
-          fun ok : Bool => f g (.deliverVerify ok)))))
-    h1 (ComputableInPolyTime.sumElimSnd (left := fun g (pk : List Bool) => f g (.deliverKeyGen pk))
-      (right := fun g => Sum.elim (fun _ : Unit => f g .pollSign)
-        (Sum.elim (fun sig : List Bool => f g (.deliverSign sig))
-          (Sum.elim (fun _ : Unit => f g .pollVerify) fun ok : Bool => f g (.deliverVerify ok))))
-      h2 (ComputableInPolyTime.sumElimSnd (left := fun g (_ : Unit) => f g .pollSign)
-        (right := fun g => Sum.elim (fun sig : List Bool => f g (.deliverSign sig))
-          (Sum.elim (fun _ : Unit => f g .pollVerify) fun ok : Bool => f g (.deliverVerify ok)))
-        h3 (ComputableInPolyTime.sumElimSnd
-          (left := fun g (sig : List Bool) => f g (.deliverSign sig))
-          (right := fun g => Sum.elim (fun _ : Unit => f g .pollVerify)
-            fun ok : Bool => f g (.deliverVerify ok))
-          h4 (ComputableInPolyTime.sumElimSnd (left := fun g (_ : Unit) => f g .pollVerify)
-            (right := fun g (ok : Bool) => f g (.deliverVerify ok)) h5 h6))))
-  exact (h.comp (ComputableInPolyTime.of_eq fun _ => rfl :
-    ComputableInPolyTime (fun p : γ × SigBackQ => (p.1, sigBackQEquiv p.2))
-      (encProd eg sigBackPort.query)
-      (encProd eg (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits
-        (encSum encUnit encBool)))))))).of_enc_eq fun p => by
-    rcases p with ⟨g, x⟩
-    cases x <;> rfl
 
 /-! ### The transitions of `fsig` in polynomial time -/
 
@@ -449,16 +365,23 @@ private theorem computable_stepDeliverSign :
 /-- The backdoor of `fsig` is polynomial time on encoded states. -/
 private theorem computable_fsigOnBackdoor :
     ComputableInPolyTime (fun p : SigState × SigBackQ => fsigOnBackdoor p.2 p.1)
-      (encProd encSigState sigBackPort.query) (encProd sigBackPort.reply encSigState) :=
-  computable_onSigBackQ (f := fun s b => fsigOnBackdoor b s)
-    (by simp only [fsigOnBackdoor]; polytime)
-    (by simp only [fsigOnBackdoor, SigState.acceptsKey, ← Option.not_isSome]; polytime)
-    (by simp only [fsigOnBackdoor]; polytime)
-    (by
-      simp only [fsigOnBackdoor_deliverSign_step]
-      exact (ComputableInPolyTime.const SigBackR.ack).prod computable_stepDeliverSign)
-    (by simp only [fsigOnBackdoor]; polytime)
-    (by simp only [fsigOnBackdoor_deliverVerify_step]; polytime [stepDeliverVerify])
+      (encProd encSigState sigBackPort.query) (encProd sigBackPort.reply encSigState) := by
+  change ComputableInPolyTime _ (encProd encSigState encSigBackQ) (encProd encSigBackR encSigState)
+  refine (encSigBackQ_elim_polyTime
+    (g0 := fun p : SigState × Unit => fsigOnBackdoor .pollKeyGen p.1)
+    (g1 := fun p : SigState × List Bool => fsigOnBackdoor (.deliverKeyGen p.2) p.1)
+    (g2 := fun p : SigState × Unit => fsigOnBackdoor .pollSign p.1)
+    (g3 := fun p : SigState × List Bool => fsigOnBackdoor (.deliverSign p.2) p.1)
+    (g4 := fun p : SigState × Unit => fsigOnBackdoor .pollVerify p.1)
+    (g5 := fun p : SigState × Bool => fsigOnBackdoor (.deliverVerify p.2) p.1)
+    ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, b⟩ => by cases b <;> rfl
+  · simp only [fsigOnBackdoor]; polytime
+  · simp only [fsigOnBackdoor, SigState.acceptsKey, ← Option.not_isSome]; polytime
+  · simp only [fsigOnBackdoor]; polytime
+  · simp only [fsigOnBackdoor_deliverSign_step]
+    exact (ComputableInPolyTime.const SigBackR.ack).prod computable_stepDeliverSign
+  · simp only [fsigOnBackdoor]; polytime
+  · simp only [fsigOnBackdoor_deliverVerify_step]; polytime [stepDeliverVerify]
 
 /-! ### Session tags -/
 
@@ -533,26 +456,9 @@ private theorem computable_tagIndex (m : ℕ) [NeZero m] {w : α → List Bool}
 /-! ### Backdoor queries -/
 
 @[local fun_prop]
-private theorem computable_deliverSignQ {f : α → List Bool}
-    (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigBackQ.deliverSign (f a)) encIn sigBackPort.query :=
-  computable_sigBackQEquiv_symm.comp
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp hf))))
-
-@[local fun_prop]
-private theorem computable_deliverVerifyQ {f : α → Bool}
-    (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun a => SigBackQ.deliverVerify (f a)) encIn sigBackPort.query :=
-  computable_sigBackQEquiv_symm.comp
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInr _ _).comp hf)))))
-
-@[local fun_prop]
 private theorem computable_subBackdoor {m : ℕ} [NeZero m] {j : α → Fin m} {b : α → SigBackQ}
     (hj : ComputableInPolyTime j encIn (encFinEnum (Fin m)))
-    (hb : ComputableInPolyTime b encIn sigBackPort.query) :
+    (hb : ComputableInPolyTime b encIn encSigBackQ) :
     ComputableInPolyTime (fun a => (⟨j a, b a⟩ : SubSessionBackdoor (Fin m) SigBackQ)) encIn
       (jucBackPort m).query :=
   (hj.prod hb).of_enc_eq fun _ => rfl
@@ -694,10 +600,17 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
       polytime [fwdVerify]
   have hback : ComputableInPolyTime
       (fun p : SigState × SigBackQ => jucForward (m := m) C p.1 (.inr p.2))
-      (encProd encSigState sigBackPort.query) (encOption (jucBackPort m).query) :=
-    computable_onSigBackQ (f := fun s b => jucForward (m := m) C s (.inr b))
+      (encProd encSigState encSigBackQ) (encOption (jucBackPort m).query) :=
+    (encSigBackQ_elim_polyTime
+      (g0 := fun p : SigState × Unit => jucForward (m := m) C p.1 (.inr .pollKeyGen))
+      (g1 := fun p : SigState × List Bool => jucForward (m := m) C p.1 (.inr (.deliverKeyGen p.2)))
+      (g2 := fun p : SigState × Unit => jucForward (m := m) C p.1 (.inr .pollSign))
+      (g3 := fun p : SigState × List Bool => jucForward (m := m) C p.1 (.inr (.deliverSign p.2)))
+      (g4 := fun p : SigState × Unit => jucForward (m := m) C p.1 (.inr .pollVerify))
+      (g5 := fun p : SigState × Bool => jucForward (m := m) C p.1 (.inr (.deliverVerify p.2)))
       (ComputableInPolyTime.const none) (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.const none) hsign (ComputableInPolyTime.const none) hverify
+      (ComputableInPolyTime.const none) hsign (ComputableInPolyTime.const none) hverify).of_enc_eq
+        fun ⟨_, b⟩ => by cases b <;> rfl
   exact (ComputableInPolyTime.sumElimSnd
     (left := fun s (x : Fin 2 × SigInput) => jucForward (m := m) C s (.inl x))
     (right := fun s (b : SigBackQ) => jucForward (m := m) C s (.inr b))
@@ -724,8 +637,8 @@ theorem length_jucSigSimCodec_enc (s : SigState) :
         2 * (encList (encProd encBits encBits) s.signedPairs).length +
         (encList (encProd encBool encSigVerifyTriple) s.verifyTable).length + 18 := by
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [jucSigSimCodec, encSigState_apply, encSigStateFields, encSigSlots_apply,
-    encSigSlotsFields, encSigVerifyTriple, length_encProd, hb]
+  simp only [jucSigSimCodec, WordCodec.ofDecoder, encSigState_apply, encSigStateFields,
+    encSigSlots_apply, encSigSlotsFields, encSigVerifyTriple, length_encProd, hb]
   omega
 
 /-- Library infrastructure (no cited result): whether party `i` has an unanswered request in

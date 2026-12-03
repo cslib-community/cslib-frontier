@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
-import Mathlib.Tactic.Ring
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage2
 
 /-!
 # Bucket Bijection and Rebuild/Overmars Metadata Lemmas for `SuccinctWhpFastProb`
@@ -41,6 +41,26 @@ theorem CoreFastInv.mem_dom_of_loc {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   refine ⟨Dictionary.mem_dom_iff.mpr ⟨fs.valArr (fs.physSlot n_max b loc), ?_⟩, hfb⟩
   exact ((hc.dict_map u).2 _).mpr ⟨loc, hfb.symm ▸ hloc, hfb.symm ▸ hq_eq.symm, hfb.symm ▸ rfl⟩
 
+/-- A salt separating the keys in a bucket also separates its occupied coordinates. -/
+theorem CoreFastInv.injOn_fpAt_of_injOn_fpHash {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
+    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
+    {W : Finset (Fin U)} (hdom : (Dictionary.dom dict : Set (Fin U)) ⊆ W)
+    {b : ℕ} (hb : b < numBucketsWhp n_max) {salt : Fin (sMaxWhp c n_max)}
+    (hinj : Set.InjOn (fpHash c U n_max θ.2 salt) (W.filter
+      (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b) : Set (Fin U))) :
+    Set.InjOn (fs.fpAt c U n_max θ salt b) (Set.Iio (fs.bktCount b)) := by
+  let key (i : ℕ) (hi : i < fs.bktCount b) : Fin U :=
+    ⟨fs.keyValAt c U n_max θ.1 b i, (hc.active_item b hb i hi).1⟩
+  have hmem (i : ℕ) (hi : i < fs.bktCount b) :
+      key i hi ∈ W.filter (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b) :=
+    (hc.mem_dom_of_loc hb hi).elim fun hm hfb => mem_filter.mpr ⟨hdom hm, hfb⟩
+  intro i hi j hj heq
+  apply hc.injOn_keyValAt hb hi hj
+  apply congrArg Fin.val (a₁ := key i hi) (a₂ := key j hj)
+  apply hinj (hmem i hi) (hmem j hj)
+  simpa [FastState.fpAt, salt.isLt, (hc.active_item b hb i hi).1,
+    (hc.active_item b hb j hj).1, key] using heq
+
 /-- In any `CoreFastInv` state, `fs.bktCount b` equals the exact number of keys in
 `Dictionary.dom dict` hashing to Feistel bucket `b`. -/
 theorem CoreFastInv.bktCount_eq_card_filter {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
@@ -57,10 +77,7 @@ theorem CoreFastInv.bktCount_eq_card_filter {c U V n_max : ℕ} {θ : SeedWhp c 
   have hmem (loc : Fin (fs.bktCount b)) : toKey loc ∈ S :=
     mem_filter.mpr (hc.mem_dom_of_loc hb loc.isLt)
   have hinj : Function.Injective toKey := fun l₁ l₂ heq =>
-    Fin.ext (hc.quot_inj b hb l₁.val l₁.isLt l₂.val l₂.isLt
-      ((hc.active_item b hb l₁.val l₁.isLt).2.2.1.symm.trans
-        ((show fs.keyValAt c U n_max θ.1 b l₁.val = _ from congrArg Fin.val heq) ▸
-          (hc.active_item b hb l₂.val l₂.isLt).2.2.1)))
+    Fin.ext (hc.injOn_keyValAt hb l₁.isLt l₂.isLt (congrArg Fin.val heq))
   have hsurj : ∀ u ∈ S, ∃ loc : Fin (fs.bktCount b), toKey loc = u := by
     intro u hu
     rw [mem_filter, Dictionary.mem_dom_iff] at hu
@@ -94,65 +111,11 @@ theorem rebScanSteps_rebCollision_eq_zero_of_inj {c U n_max b : ℕ}
         (fun loc => fs.locState b loc = 1 ∨ fs.locState b loc = 2 + fs.oldEp)
         (min (fs.bktCount b) fs.rebScanCursor) rebMap) :
     (rebScanSteps c U n_max θ b rem fs).rebCollision = 0 := by
-  induction rem generalizing fs with
-  | zero => exact hcoll0
-  | succ rem ih =>
-    obtain ⟨rm0, hvr0, hrr0⟩ := hreb0
-    dsimp only [rebScanSteps]
-    rw [ite_eq_right (not_not.mpr hcoll0)]
-    set cur := fs.rebScanCursor
-    set rIdx := fs.rebSliceIdx b
-    by_cases hact : cur < fs.bktCount b ∧ (fs.locState b cur = 1 ∨ fs.locState b cur = 2 + fs.oldEp)
-    · rw [ite_eq_left hact]
-      set fp := fs.fpAt c U n_max θ fs.rebCandSalt b cur
-      have hfp_lt : fp < 2 ^ fpBitsWhp n_max := by
-        dsimp only [fp, FastState.fpAt]
-        split_ifs with hs hu
-        exacts [fpHash_lt c U n_max θ.2 ⟨_, hs⟩ ⟨_, hu⟩, Nat.two_pow_pos _, Nat.two_pow_pos _]
-      cases hlk : btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices rIdx) fp with
-      | some prev_loc =>
-        exfalso
-        rw [hvr0.lookup_eq hth (by omega) hfp_lt] at hlk
-        obtain ⟨hprev_min, hp_prev, hfp_prev⟩ := (hrr0.2 fp prev_loc).mp hlk
-        have heq := hinj_all prev_loc (hprev_min.trans_le (Nat.min_le_left _ _)) cur hact.1
-          hp_prev hact.2 hfp_prev
-        exact (hprev_min.trans_le (Nat.min_le_right _ _)).ne heq
-      | none =>
-        dsimp only
-        have hcur_val : cur < 2 ^ valLaneBitsWhp n_max := by
-          have : 2 ^ valLaneBitsWhp n_max = 256 * (slabScale n_max) ^ 12 := by
-            unfold valLaneBitsWhp slabScale
-            rw [Nat.pow_add, ← Nat.pow_mul, Nat.mul_comm _ 12]; ring
-          omega
-        have hins := hvr0.insert_spec hth (by omega) hfp_lt hcur_val
-        set sl' := btreeInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices rIdx) fp cur
-        let fs1 : FastState :=
-          { fs with
-            slices := Function.update fs.slices rIdx sl'
-            rebScanCursor := cur + 1
-            rebInsCount := fs.rebInsCount + 1 }
-        refine ih fs1 hcoll0 hcnt_le (by dsimp only [fs1]; omega) hinj_all
-          ⟨Function.update rm0 fp (some cur), ?_, ?_⟩
-        · simpa only [fs1, rIdx, FastState.rebSliceIdx, FastState.rebRole, Function.update_self]
-            using hins.2
-        · rw [Nat.min_eq_right hact.1.le] at hrr0
-          change SliceMapRel (fs.fpAt c U n_max θ fs.rebCandSalt b) _
-            (min (fs.bktCount b) (cur + 1)) _
-          rw [Nat.min_eq_right (Nat.succ_le_of_lt hact.1)]
-          exact SliceMapRel.step_true hrr0 hact.2 fun loc hlt hp =>
-            fun heq => Nat.ne_of_lt hlt (hinj_all loc (hlt.trans hact.1) cur hact.1 hp hact.2 heq)
-    · rw [ite_eq_right hact]
-      let fs1 : FastState := { fs with rebScanCursor := cur + 1 }
-      refine ih fs1 hcoll0 hcnt_le (by dsimp only [fs1]; omega) hinj_all ⟨rm0, hvr0, ?_⟩
-      dsimp only [fs1, FastState.fpAt, FastState.oldEp]
-      by_cases hlt_cnt : cur < fs.bktCount b
-      · rw [Nat.min_eq_right hlt_cnt.le] at hrr0
-        rw [Nat.min_eq_right (Nat.succ_le_of_lt hlt_cnt)]
-        exact SliceMapRel.step_false hrr0 fun hp => hact ⟨hlt_cnt, hp⟩
-      · have hmin : min (fs.bktCount b) (cur + 1) = min (fs.bktCount b) cur := by omega
-        rwa [hmin]
+  rcases rebScanSteps_spec hth θ rem fs hcoll0 hcnt_le hins_ub hreb0 with
+    ⟨_, cur, _, _, hcur, htag, prev, hprev, htag', heq⟩ | ⟨_, _, _, hs, _⟩
+  · exact (hprev.ne (hinj_all prev (hprev.trans hcur) cur hcur htag' htag heq)).elim
+  · rw [hs]
+    exact hcoll0
 
 /-- `bufClearSteps k` on a `ClearableBufTrie` sets `nodeAlloc = max 1 (tr.nodeAlloc - k)`. -/
 theorem ClearableBufTrie.clearSteps_nodeAlloc_eq :

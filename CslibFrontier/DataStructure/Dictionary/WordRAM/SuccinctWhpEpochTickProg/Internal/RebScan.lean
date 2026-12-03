@@ -938,18 +938,11 @@ theorem rebScanLoop_spec {c U V w n_max base b : ℕ}
     obtain ⟨hcur_k, hins_k, _⟩ := hcoll' hc0
     exact ⟨by omega, by omega, rm1, hv1⟩
   have hJk : J k () s := ⟨fs, rfl, FastStateStep.refl hseed hrep, rfl, rfl, rfl, rfl, rfl, hcoll⟩
-  obtain ⟨hsafe, hvp, fs', hfs', hstep, -⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := rebScanOneProg) (safe := RebScanOnePre)
-    (d := d) (n := k) (fun j => J (k - j))
-    (fun j hj _ t h => by
-      obtain ⟨hpre, hvp1, -, hJ'⟩ :=
-        hJ (k - (j + 1)) t (by rwa [show k - (j + 1) + 1 = k - j by omega])
-      exact ⟨hpre, hvp1, hJ'⟩)
-    (a := ()) (s := s) (by rwa [Nat.sub_zero])
-  have hmc := memoryCost_iterate_le_potential rebScanOneProg d J (fun _ _ => 0) _
-    (fun j _ t h => ⟨(hJ j t h).2.2.2, Nat.add_le_add_right (hJ j t h).2.2.1 0⟩) k () s hJk
-  rw [Nat.add_zero, Nat.mul_comm] at hmc
-  obtain rfl : fs' = rebScanSteps c U n_max θ b k fs := by rwa [Nat.sub_self] at hfs'
+  obtain ⟨hsafe, hvp, hmc, fs', hfs', hstep, -⟩ :=
+    validProg_iterate_potential (body := rebScanOneProg) (safe := RebScanOnePre)
+      (B := 2 * hashEvalCostWhp c + 2740) J (fun _ _ => 0) (fun r () t h => hJ r t h) hJk
+  rw [Nat.add_zero, Nat.add_zero, Nat.mul_comm] at hmc
+  obtain rfl : fs' = rebScanSteps c U n_max θ b k fs := hfs'
   unfold rebScanLoopGenProg
   exact ⟨hsafe, hmc, hvp, hstep⟩
 
