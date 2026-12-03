@@ -1,0 +1,86 @@
+/-
+Copyright (c) 2026 Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Matthew Doty
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Languages.Electrical.DeltaSigma
+
+/-!
+# Delta-sigma modulators for fractional-N synthesis
+-/
+
+register_result "mash-noise-transfer" where
+  title := "Noise transfer of the MASH 1-1-…-1 modulator"
+  topic := "circuit theory"
+  sources := [
+    { paper := Banerjee2017, theorem := "Eq. 10.4", locator := "Ch. 10, p. 75" },
+    { paper := MillerConley1991, theorem := "Eq. 5", locator := "Fig. 8 and Eq. 5, p. 580" }
+  ]
+  theorems := [
+    Cslib.Electrical.DeltaSigma.MASH.noise_transfer
+  ]
+  review := .recorded
+  reviewNote := "The author checked the locators against the PDFs. The non-author review \
+    reviewer-neon-6a8b-pr10568 checked the statement and hypotheses at 0912113ccac1 and \
+    spot-checked the sources by web search, not in the PDFs. \
+    https://github.com/cslib-community/cslib-frontier/pull/10568#issuecomment-7363612298"
+  scope := "The MASH 1-1-…-1 modulator of order k + 1 with modulus M, started from the reset \
+    state (every accumulator and register zero), driven by any natural-number input sequence x. \
+    The accumulators count up with no clock delays, and the output is formed by the cascade of \
+    differentiators. With y the output and e n the residue of the last accumulator after cycle \
+    n, M Y = X − (1 − X)^(k+1) E holds as an identity of formal power series over ℤ, that is, \
+    of integer sequences with zero history; the sources state it as a z-domain relation with \
+    quantization error −e / M. That error lies in (−1, 0] by \
+    Cslib.Electrical.DeltaSigma.MASH.lastAcc_runState_reset_lt. Banerjee's sign convention for \
+    the output range (Table 10.2, p. 74) is the mirror image of this one."
+
+register_result "mash-period" where
+  title := "Period of the MASH 1-1-…-1 modulator for a constant input"
+  topic := "circuit theory"
+  sources := [
+    { paper := Banerjee2017, theorem := "Table 21.7 and Eqs. 21.6–21.14",
+      locator := "Ch. 21, pp. 179–181" }
+  ]
+  theorems := [
+    Cslib.Electrical.DeltaSigma.MASH.minimalPeriod_reset,
+    Cslib.Electrical.DeltaSigma.MASH.period_eq
+  ]
+  review := .recorded
+  reviewNote := "The author checked the locators against the PDF. The non-author review \
+    reviewer-neon-6a8b-pr10568 checked the statements and hypotheses at 0912113ccac1 and \
+    spot-checked the source by web search, not in the PDF. \
+    https://github.com/cslib-community/cslib-frontier/pull/10568#issuecomment-7363612298"
+  scope := "For every order k ≥ 1, modulus M > 0 and constant input F, the reset state of the \
+    MASH 1-1-…-1 modulator has minimal period M' · gcd(lcm(1, …, k), M'^k) under the \
+    next-state map, with M' = M / gcd(F, M); this is the period of the whole state, \
+    accumulators and registers. The source tabulates orders 1 to 4 for a fraction in lowest \
+    terms (period_eq spells those out); the theorem covers every order and every F. The output \
+    has the same period (output_add_period) but its minimal period may be smaller and is not \
+    determined here."
+
+register_result "mash-third-order-odd-seed" where
+  title := "An odd first-stage seed gives the MASH 1-1-1 its maximal sequence length"
+  topic := "circuit theory"
+  sources := [
+    { paper := HosseiniKennedy2007, theorem := "Table I, order-3 row",
+      locator := "Table I and the text below it, p. 2629" }
+  ]
+  theorems := [
+    Cslib.Electrical.DeltaSigma.MASH.map_acc_runState_eq_iff_of_odd
+  ]
+  review := .recorded
+  reviewNote := "The author checked the locators against the PDF (Table I from the rendered \
+    page). The non-author review reviewer-neon-6a8b-pr10568 checked the statement and \
+    hypotheses at 0912113ccac1 and spot-checked the source by web search, not in the PDF. \
+    https://github.com/cslib-community/cslib-frontier/pull/10568#issuecomment-7363612298"
+  scope := "For the third-order MASH 1-1-1 with modulus 2^n, any constant input, any registers \
+    and any accumulator seeds below 2^n with the first one odd, the accumulators are back at \
+    their seeds exactly at the multiples of 2^(n+1): the exact return period of the \
+    accumulators is 2^(n+1), the maximal period MASH.period 3 (2^n). The table's minimum and \
+    maximum sequence lengths, both 2^(n₀+1), are read as this return period. From cycle 3 on \
+    the minimal period of the whole state divides 2^(n+1) (minimalPeriod_runState_dvd); the \
+    minimal period of the output is not proved separately. The source proves orders 1 to 3 in \
+    its reference [13]; the other rows of Table I are not covered."

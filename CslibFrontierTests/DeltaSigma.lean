@@ -151,14 +151,11 @@ example : Function.minimalPeriod (fun s => (MASH.step 10 0 s).2) (MASH.reset 3) 
       decide +kernel] at h
   · decide +kernel
 
-/-- `n ↦ y n` has period `q`. -/
-def HasPeriod (y : ℕ → ℤ) (q : ℕ) : Prop := ∀ n, y (n + q) = y n
-
 /-- For the fourth-order `1/10` sequence of Table 10.4 the output, not only the state, has
 minimal period 40. -/
-example : HasPeriod (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 ∧
+example : Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 ∧
     ∀ q, 0 < q → q < 40 →
-      ¬ HasPeriod (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) q := by
+      ¬ Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) q := by
   constructor
   · intro n
     have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num) n
@@ -170,6 +167,24 @@ example : HasPeriod (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 �
     obtain ⟨n, hn, hne⟩ := h q hq' hq
     rw [getD_mashOut (by omega), getD_mashOut (by omega)] at hne
     exact hne (hper n)
+
+/-! ### The quantization error -/
+
+/-- `MASH.lastAcc` unfolds in a client module: it is the residue of the last stage. -/
+example : MASH.lastAcc [⟨1, 0⟩, ⟨3, 0⟩] = 3 := rfl
+
+/-- The bound that a client of `MASH.noise_transfer` needs: for `0 < M`, the quantization error
+`−e n / M` of the reset run lies in `(−1, 0]`. -/
+example {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n : ℕ) :
+    -1 < -(MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) / M ∧
+      -(MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) / M ≤ 0 := by
+  have h := MASH.lastAcc_runState_reset_lt hM x (k + 1) (n + 1)
+  have hM' : (0 : ℚ) < M := by exact_mod_cast hM
+  have h' : (MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) < M := by
+    exact_mod_cast h
+  constructor
+  · rw [lt_div_iff₀ hM']; linarith
+  · exact div_nonpos_of_nonpos_of_nonneg (by simp) hM'.le
 
 /-! ### Ranges -/
 
