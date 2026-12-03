@@ -28,7 +28,9 @@ every stop-band frequency and `0` at DC. The certificates come from an untrusted
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-TBD
+Measured with `LEAN_NUM_THREADS=1`, in a run that shared the machine: per edit, `checkText`
+3.1–3.5 s and the combined check (resolvent, DC gain and the one stop-band check) 5.6–6.3 s; the
+witness check of `shortR9` 6.2 s. About 62 s of kernel time for the file (67 s wall, 3.1 GB).
 -/
 
 set_option linter.privateModule false

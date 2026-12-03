@@ -67,7 +67,9 @@ as in #10362; no tolerances (milestone 3 of #10482), and only single edits.
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-TBD
+Measured with `LEAN_NUM_THREADS=1`, in a run that shared the machine: printing and reading each
+edited text with its `_lines` check, under 1 s per edit; the instability and DC ambiguity checks
+1.3–5.9 s each. About 34 s of kernel time for the file (36 s wall, 3.0 GB).
 -/
 
 set_option linter.privateModule false

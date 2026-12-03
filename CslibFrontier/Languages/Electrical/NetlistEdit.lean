@@ -32,8 +32,8 @@ certificate against it.
 * `bypass st i o` removes the element lines named in `st` and merges the node `o` into `i`
   (the input of the stage is wired to its output).
 
-An edit that names no element line changes nothing (`short`) or nothing but what it names; a
-client checks that the names exist (`Edit.Names`).
+`open`, `short`, `replace` and `setValue` of a name with no element line change nothing, and
+`bypass` then only merges the two nodes; a client checks that the names exist (`Edit.Names`).
 
 ## Main definitions
 
@@ -263,8 +263,7 @@ theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name : List Ch
   have hk' : k = 'r' ∨ k = 'c' ∨ k = 'l' ∨ k = 'v' ∨ k = 'i' ∨ k = 'g' ∨ k = 'e' := by
     by_contra h
     simp only [not_or] at h
-    simp [arity, h] at ha
-    exact hl ha.symm
+    exact hl (by simpa [arity, h] using ha.symm)
   rcases nodes with _ | ⟨a, _ | ⟨b, _ | ⟨c', _ | ⟨d, _ | ⟨e', rest'⟩⟩⟩⟩⟩
   · exact absurd rfl hl
   all_goals

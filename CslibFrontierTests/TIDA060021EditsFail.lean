@@ -21,7 +21,9 @@ witness frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz` the gain is abov
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-TBD
+Measured with `LEAN_NUM_THREADS=1`, in a run that shared the machine: per edit, `checkText`
+3.0–3.6 s and the witness check (resolvent and the point `ω₀`) 3.8–5.6 s. About 66 s of kernel
+time for the file (70 s wall, 3.0 GB).
 -/
 
 set_option linter.privateModule false
