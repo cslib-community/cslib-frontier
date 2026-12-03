@@ -258,6 +258,15 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
     have hrng := (physByBase_range_and_inj hb_pos (by omega : b_win + n_win ≤ N)
       (by omega : n_win ≤ maxTailItems N) hwin0).1 idx hlt0
     rcases hrng with ⟨hlt_b, hp_eq⟩ | ⟨_, hlo, _⟩ <;> omega
+  -- Each field gains one entry. Old slots retain their physical addresses, and the
+  -- appended slot maps to the first unused tail address.
+  have append_field {compact fixed : ℕ → ℕ} (value : ℕ) {idx : ℕ} (hidx : idx < d_new + 1)
+      (hfield : ∀ i < d_new, compact i = fixed (physByBase N b_win dt_new i)) :
+      Function.update compact d_new value idx =
+        Function.update fixed (N - 1 - n_win) value (physByBase N b_win dt_new idx) := by
+    rcases lt_or_eq_of_le (Nat.le_of_lt_succ hidx) with h | rfl
+    · rw [Function.update_of_ne h.ne, Function.update_of_ne (hne_g idx h), hfield idx h]
+    · rw [hp_grow.1, Function.update_self, Function.update_self]
   have htot0 : epochTotalSlots N (compGmAt metaBase U w N s.mem) = d_new := ite_eq_right hb0
   refine ⟨hgm4.trans ((congrArg (fun g => gmAppendTail N g b) hcpl.gm_eq).trans hgm_fix.symm),
     hlm4.trans (hcpl.lm_eq.trans hl_fix.symm),
@@ -268,13 +277,13 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
     fun idx hidx => ?_⟩
   · rw [htot4] at hidx ⊢
     rw [hgm4_0, hdt4', hq_item, hfix_q_v.1]
-    refine update_at_end_coupled hp_grow.1 hne_g q_val ?_ hidx
+    apply append_field q_val hidx
     intro i hi
     rw [compQuotAt_of_lt s₂.mem (by omega) hi, hfr_app.quot_eq, hq_w1, hp_grow.2 i hi]
     simpa only [htot0] using hcpl.quot_eq i (by rwa [htot0])
   · rw [htot4] at hidx ⊢
     rw [hgm4_0, hdt4', hv_item, hfix_q_v.2]
-    refine update_at_end_coupled hp_grow.1 hne_g v_val ?_ hidx
+    apply append_field v_val hidx
     intro i hi
     rw [compValAt_of_lt s₂.mem (by omega) hi, hfr_app.val_eq, hv_w1, hp_grow.2 i hi]
     simpa only [htot0] using hcpl.val_eq i (by rwa [htot0])

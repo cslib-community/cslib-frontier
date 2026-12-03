@@ -187,16 +187,6 @@ private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
   exact ⟨hg_b.trans hg_a, hl_b.trans hl_a, hq_b.trans hq_a,
     hv_b.trans (congrArg (fun f => Function.update f _ _) hv_a)⟩
 
-/-- Appending a field to a compact array preserves agreement through the address map when
-the new slot maps to a fresh physical address. -/
-private theorem update_at_end_coupled {compact fixed physical : ℕ → ℕ} {n dst : ℕ}
-    (hlast : physical n = dst) (hfresh : ∀ i < n, physical i ≠ dst)
-    (value : ℕ) (hfield : ∀ i < n, compact i = fixed (physical i)) {i : ℕ} (hi : i < n + 1) :
-    Function.update compact n value i = Function.update fixed dst value (physical i) := by
-  rcases lt_or_eq_of_le (Nat.le_of_lt_succ hi) with h | rfl
-  · rw [Function.update_of_ne h.ne, Function.update_of_ne (hfresh i h), hfield i h]
-  · rw [hlast, Function.update_self, Function.update_self]
-
 private theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
     0 < maxTailItems N := by
   have hK : 0 < slabSize N := slabSize_pos N

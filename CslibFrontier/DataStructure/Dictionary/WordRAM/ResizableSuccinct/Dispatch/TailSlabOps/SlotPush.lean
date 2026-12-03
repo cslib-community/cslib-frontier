@@ -241,18 +241,22 @@ theorem compPushBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b q_val 
         fun idx hidx => ?_, fun idx hidx => ?_⟩
       · rw [htot3] at hidx ⊢
         rw [congrFun hfr3.quot_eq idx, hq_item, hq_f3, hq_f, hp_idx]
-        refine update_at_end_coupled (physical := id) rfl (fun _ hi => hi.ne) q_val ?_ hidx
-        intro i hi
-        rw [compQuotAt_of_lt s.mem (by omega) hi]
-        simpa only [het0, physByBase, hb0, ↓reduceIte, id_eq] using
-          hcpl.quot_eq i (by rwa [het0])
+        simp only [Function.update_apply]
+        split
+        · rfl
+        · rename_i hne
+          have hi : idx < gm₀ 0 := by omega
+          rw [compQuotAt_of_lt s.mem hidx hi]
+          simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.quot_eq idx (by rwa [het0])
       · rw [htot3] at hidx ⊢
         rw [congrFun hfr3.val_eq idx, hv_item, hv_f3, hv_f, hp_idx]
-        refine update_at_end_coupled (physical := id) rfl (fun _ hi => hi.ne) v_val ?_ hidx
-        intro i hi
-        rw [compValAt_of_lt s.mem (by omega) hi]
-        simpa only [het0, physByBase, hb0, ↓reduceIte, id_eq] using
-          hcpl.val_eq i (by rwa [het0])
+        simp only [Function.update_apply]
+        split
+        · rfl
+        · rename_i hne
+          have hi : idx < gm₀ 0 := by omega
+          rw [compValAt_of_lt s.mem hidx hi]
+          simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.val_eq idx (by rwa [het0])
     · have hcost : memoryCost (compPushBackSlotGenProg d) s = 14 := by
         dsimp only [d, compPushBackSlotGenProg, compPushBackSingleGenProg, writeCompItemGenProg]
         simp [hb0]
