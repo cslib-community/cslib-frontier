@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalPure
 public import CslibFrontier.Computability.Complexity.Problems.WordProblem
-import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.CompositionDepth
-import CslibFrontier.Computability.Circuit.MapOp
+import CslibFrontier.Computability.Circuit.Replication
+import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Algebra.GroupWithZero.WithZero
@@ -68,7 +68,7 @@ open Cslib.Circuits.Linear (boolMul boolMul_apply)
 
 section Monoid
 
-variable {M : Type*} [Monoid M] {w : ℕ}
+variable {M : Type*} [Monoid M] {n b k w : ℕ}
 
 /-- The product of the `L` letters of `w` bits of a word, each read by `val`. -/
 @[expose] def chunkProd (val : BitString w → M) {L : ℕ} (x : BitString (L * w)) : M :=
@@ -97,46 +97,34 @@ theorem slice_productBits (val : BitString w → M) (code : M → BitString w) (
   subst hL
   rwa [List.ofFn_injective hx]
 
-/-- The source of bit `j` of letter `m` of a word of `L` letters padded with the letter `e`. -/
-private def paddedSource (e : BitString w) (L m : ℕ) (j : Fin w) : Fin (L * w) ⊕ Bool :=
-  if h : m < L then .inl (finProdFinEquiv (⟨m, h⟩, j)) else .inr (e j)
-
-/-- Letter `m` of a word padded with the letter `e`. -/
-private def paddedLetter (e : BitString w) {L : ℕ} (x : BitString (L * w)) (m : ℕ) : BitString w :=
-  substitute (paddedSource e L m) x
-
 private theorem ofFn_val_eq_map_range {α : Type*} (F : ℕ → α) (k : ℕ) :
     (List.ofFn fun i : Fin k => F i) = (List.range k).map F :=
   List.ext_getElem (by simp) fun i _ _ => by simp
 
-/-- Padding with a letter for `1` keeps the product. -/
-private theorem prod_paddedLetter (val : BitString w → M) {L K : ℕ} (hK : L ≤ K)
-    (x : BitString (L * w)) {e : BitString w} (he : val e = 1) :
-    ((List.range K).map fun m => val (paddedLetter e x m)).prod = chunkProd val x := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hK
-  rw [List.range_add, List.map_append, List.prod_append]
-  have hlow : (List.range L).map (fun m => val (paddedLetter e x m)) =
-      List.ofFn fun i => val (BitString.block x i) := by
-    refine List.ext_getElem (by simp) fun i _ h₂ => ?_
-    have hi : i < L := by simpa using h₂
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    refine congrArg val (funext fun j => ?_)
-    simp [paddedLetter, substitute, paddedSource, hi, BitString.block]
-  have hhigh : (((List.range d).map (L + ·)).map fun m => val (paddedLetter e x m)).prod = 1 := by
-    refine List.prod_eq_one fun a ha => ?_
-    rw [List.map_map] at ha
-    obtain ⟨m, -, rfl⟩ := List.mem_map.1 ha
-    change val (paddedLetter e x (L + m)) = 1
-    refine (congrArg val (funext fun j => ?_)).trans he
-    simp [paddedLetter, substitute, paddedSource]
-  rw [hlow, hhigh, mul_one, chunkProd]
+/-- The sources of block `i` of `b` letters of a word of `L` letters padded with the letter `e`. -/
+private def blockSource (e : BitString w) (L b i : ℕ) : Fin (b * w) → Fin (L * w) ⊕ Bool :=
+  fun p => paddedSource e L (i * b + (finProdFinEquiv.symm p).1) (finProdFinEquiv.symm p).2
 
-/-- The product of `b` consecutive letters of a sequence. -/
-private theorem chunkProd_blocks (val : BitString w → M) (q : ℕ → BitString w) (b : ℕ) :
-    chunkProd val (BitString.blocksEquiv.symm fun j : Fin b => q j) =
-      ((List.range b).map fun j => val (q j)).prod := by
-  rw [chunkProd, BitString.block_blocksEquiv_symm,
-    ofFn_val_eq_map_range (fun j => val (q j))]
+private theorem chunkProd_substitute_blockSource (val : BitString w → M) (e : BitString w)
+    (L b i : ℕ) (x : BitString (L * w)) :
+    chunkProd val (substitute (blockSource e L b i) x) =
+      ((List.range b).map fun j => val (substitute (paddedSource e L (i * b + j)) x)).prod := by
+  have : substitute (blockSource e L b i) x =
+      BitString.blocksEquiv.symm fun j : Fin b => substitute (paddedSource e L (i * b + j)) x :=
+    rfl
+  rw [this, chunkProd, BitString.block_blocksEquiv_symm,
+    ofFn_val_eq_map_range fun j => val (substitute (paddedSource e L (i * b + j)) x)]
+
+/-- Padding with a letter for `1` keeps the product. -/
+private theorem prod_range_padded (val : BitString w → M) {e : BitString w} (he : val e = 1)
+    {L K : ℕ} (x : BitString (L * w)) (hK : L ≤ K) :
+    ((List.range K).map fun m => val (substitute (paddedSource e L m) x)).prod =
+      chunkProd val x := by
+  induction K, hK using Nat.le_induction with
+  | base =>
+    rw [chunkProd, ← ofFn_val_eq_map_range fun m => val (substitute (paddedSource e L m) x)]
+    simp only [substitute_paddedSource_of_lt, Fin.is_lt]
+  | succ K hK ih => rw [List.prod_range_succ, ih, substitute_paddedSource_of_le e hK, he, mul_one]
 
 /-- Multiplying `k` blocks of `b` letters multiplies the `k b` letters. -/
 private theorem prod_range_mul (q : ℕ → M) (k b : ℕ) :
@@ -145,15 +133,36 @@ private theorem prod_range_mul (q : ℕ → M) (k b : ℕ) :
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [List.range_succ, List.map_append, List.prod_append, ih, Nat.succ_mul, List.range_add,
-      List.map_append, List.prod_append, List.map_map]
-    simp [Function.comp_def]
+    rw [List.prod_range_succ, ih, Nat.succ_mul, List.range_add, List.map_append, List.prod_append,
+      List.map_map]
+    rfl
+
+/-- **Copies of a block circuit on sources.** Some oracle circuit runs `k` disjoint copies of `B`,
+the `i`-th on the inputs and constants selected by `ρ i`. It is at most one level deeper than `B`
+and, under every weight that vanishes on the constant gates, costs `k` times what `B` costs. -/
+private theorem exists_copiesCircuit (B : Circuit oracleSignature b w)
+    (ρ : Fin k → Fin b → Fin n ⊕ Bool) :
+    ∃ c : Circuit oracleSignature n (k * w),
+      (∀ O x i, BitString.block (c.eval (oracleInterpretation O) x) i =
+        B.eval (oracleInterpretation O) (substitute (ρ i) x)) ∧
+      c.depth ≤ B.depth + 1 ∧
+        ∀ f : OracleOp → ℕ, (∀ v, f (.base (.const v)) = 0) →
+          c.program.cost f = k * B.program.cost f := by
+  obtain ⟨s, hs, hsd, hsc⟩ := exists_sourceCircuit fun t : Fin (k * b) =>
+    ρ (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2
+  refine ⟨(B.replicate k).comp s, fun O x i => ?_, ?_, fun f hf => ?_⟩
+  · funext j
+    rw [BitString.block_apply, Circuit.eval_comp, Circuit.eval_replicate_apply, hs]
+    refine congrFun (congrArg _ (funext fun t => ?_)) j
+    simp [BitString.block, substitute]
+  · exact (Circuit.depth_comp_le _ _).trans (Nat.add_le_add (Circuit.depth_replicate_le B k) hsd)
+  · rw [Circuit.cost_program_comp, hsc f hf, Circuit.cost_program_replicate, Nat.zero_add]
 
 /-- **A tree of block circuits.** If `B` computes the product of `b ≥ 2` letters under the oracle,
 then the product of `L ≤ b ^ (t + 1)` letters is computed by `t + 1` levels made of `N` copies of
 `B`, where `b N ≤ 2 L + (2 t + 1) b`. -/
 private theorem exists_blockTree (val : BitString w → M) {code : M → BitString w}
-    (hcode : ∀ m, val (code m) = m) {b : ℕ} (hb : 2 ≤ b) (O : Language Bool)
+    (hcode : ∀ m, val (code m) = m) (hb : 2 ≤ b) (O : Language Bool)
     (B : Circuit oracleSignature (b * w) w)
     (hB : ∀ y, B.eval (oracleInterpretation O) y = code (chunkProd val y)) :
     ∀ t L : ℕ, L ≤ b ^ (t + 1) → ∃ c : Circuit oracleSignature (L * w) w,
@@ -167,51 +176,38 @@ private theorem exists_blockTree (val : BitString w → M) {code : M → BitStri
   | zero =>
     intro L hL
     rw [Nat.zero_add, pow_one] at hL
-    obtain ⟨s, hs, hsd, hsc⟩ := exists_sourceCircuit fun p : Fin (b * w) =>
-      paddedSource (code 1) L (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2
-    refine ⟨B.comp s, fun x => ?_, ?_, 1, by omega, fun f hf => ?_⟩
-    · have hword : s.eval (oracleInterpretation O) x =
-          BitString.blocksEquiv.symm fun j : Fin b => paddedLetter (code 1) x j := by
-        rw [hs]
-        rfl
-      rw [Circuit.eval_comp, hB, hword, chunkProd_blocks val (paddedLetter (code 1) x),
-        prod_paddedLetter val hL x (hcode 1)]
-    · exact (Circuit.depth_comp_le _ _).trans (by omega)
-    · rw [Circuit.cost_program_comp, hsc f hf, Nat.zero_add, Nat.one_mul]
+    obtain ⟨s, hs, hsd, hsc⟩ := exists_sourceCircuit (blockSource (code 1) L b 0)
+    refine ⟨B.comp s, fun x => ?_, (Circuit.depth_comp_le _ _).trans (by omega), 1, by omega,
+      fun f hf => by rw [Circuit.cost_program_comp, hsc f hf, Nat.zero_add, Nat.one_mul]⟩
+    rw [Circuit.eval_comp, hB, hs, chunkProd_substitute_blockSource]
+    simp only [Nat.zero_mul, Nat.zero_add]
+    rw [prod_range_padded val (hcode 1) x hL]
   | succ t ih =>
     intro L hL
     obtain ⟨k, hk, hLk, hkL⟩ : ∃ k, k ≤ b ^ (t + 1) ∧ L ≤ k * b ∧ b * k ≤ L + b := by
-      refine ⟨(L + b - 1) / b, ?_, ?_, ?_⟩
-      · refine Nat.lt_succ_iff.1 ((Nat.div_lt_iff_lt_mul (by omega)).2 ?_)
-        rw [Nat.succ_mul, ← pow_succ]
-        omega
-      · have h₁ := Nat.div_add_mod (L + b - 1) b
-        have h₂ := Nat.mod_lt (L + b - 1) (show 0 < b by omega)
-        rw [Nat.mul_comm]
-        omega
-      · exact (Nat.mul_div_le _ _).trans (by omega)
-    obtain ⟨s, hs, hsd, hsc⟩ := exists_copiesCircuit B fun (i : Fin k) (p : Fin (b * w)) =>
-      paddedSource (code 1) L (i * b + (finProdFinEquiv.symm p).1) (finProdFinEquiv.symm p).2
+      refine ⟨min (L / b + 1) (b ^ (t + 1)), min_le_right _ _, ?_,
+        (Nat.mul_le_mul_left b (min_le_left _ _)).trans
+          (Nat.add_le_add_right (Nat.mul_div_le _ _) _)⟩
+      rcases min_choice (L / b + 1) (b ^ (t + 1)) with h | h <;> rw [h]
+      · rw [Nat.mul_comm]
+        exact (Nat.lt_mul_div_succ L (by omega)).le
+      · rwa [← pow_succ]
+    obtain ⟨s, hs, hsd, hsc⟩ :=
+      exists_copiesCircuit B fun i : Fin k => blockSource (code 1) L b i
     obtain ⟨c, hc, hcd, N, hN, hcc⟩ := ih k hk
     refine ⟨c.comp s, fun x => ?_, ?_, N + k, ?_, fun f hf => ?_⟩
     · have hblock (i : Fin k) : val (BitString.block (s.eval (oracleInterpretation O) x) i) =
-          ((List.range b).map fun j => val (paddedLetter (code 1) x (i * b + j))).prod := by
-        have hword : substitute (fun p : Fin (b * w) => paddedSource (code 1) L
-              (i * b + (finProdFinEquiv.symm p).1) (finProdFinEquiv.symm p).2) x =
-            BitString.blocksEquiv.symm fun j : Fin b => paddedLetter (code 1) x (i * b + j) :=
-          rfl
-        rw [hs, hB, hcode, hword]
-        exact chunkProd_blocks val (fun j => paddedLetter (code 1) x (i * b + j)) b
+          ((List.range b).map fun j =>
+            val (substitute (paddedSource (code 1) L (i * b + j)) x)).prod := by
+        rw [hs, hB, hcode, chunkProd_substitute_blockSource]
       rw [Circuit.eval_comp, hc]
       refine congrArg code ?_
-      rw [chunkProd, funext hblock,
-        ofFn_val_eq_map_range fun i =>
-          ((List.range b).map fun j => val (paddedLetter (code 1) x (i * b + j))).prod,
-        prod_range_mul (fun m => val (paddedLetter (code 1) x m)),
-        prod_paddedLetter val hLk x (hcode 1)]
-    · calc (c.comp s).depth ≤ c.depth + s.depth := Circuit.depth_comp_le _ _
-        _ ≤ (t + 1) * (B.depth + 1) + (B.depth + 1) := Nat.add_le_add hcd hsd
-        _ = (t + 1 + 1) * (B.depth + 1) := (Nat.succ_mul _ _).symm
+      rw [chunkProd, funext hblock, ofFn_val_eq_map_range fun i => ((List.range b).map fun j =>
+          val (substitute (paddedSource (code 1) L (i * b + j)) x)).prod,
+        prod_range_mul fun m => val (substitute (paddedSource (code 1) L m) x),
+        prod_range_padded val (hcode 1) x hLk]
+    · exact (Circuit.depth_comp_le _ _).trans
+        ((Nat.add_le_add hcd hsd).trans_eq (Nat.succ_mul _ _).symm)
     · have h2k : 2 * k ≤ b * k := Nat.mul_le_mul_right k hb
       have e : (2 * (t + 1) + 1) * b = (2 * t + 1) * b + 2 * b := by ring
       rw [Nat.mul_add]
@@ -238,251 +234,142 @@ theorem exists_pureReduction_chunkProd (val : BitString w → M) (code : M → B
         (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * ((L * w : ℕ) : ℝ) ^ (1 - ε) ∧
         c.QueryArityAtMost ⌊((L * w : ℕ) : ℝ) ^ ε⌋₊ ∧
         ∀ x, c.eval (oracleInterpretation (productBits val code)) x = code (chunkProd val x) := by
-  -- The De Morgan circuit multiplying two letters, used at the short input lengths.
-  obtain ⟨c₀, hc₀⟩ := Interpretation.IsComplete.exists_computes (I := interpretation)
-    fun y : BitString (2 * w) => code (chunkProd val y)
-  refine ⟨12 + 13 * w * (c₀.depth + 1), fun ε hε hε1 => ?_⟩
-  obtain ⟨T, hT⟩ : ∃ T, T = ⌈2 / ε⌉₊ := ⟨_, rfl⟩
-  have hTlow : 2 ≤ T * ε := by
-    rw [hT, ← div_le_iff₀ hε]
-    exact Nat.le_ceil _
-  have hTup : T * ε ≤ 2 + ε := by
-    have h : (T : ℝ) ≤ 2 / ε + 1 := by
-      rw [hT]
-      exact (Nat.ceil_lt_add_one (by positivity)).le
-    have := mul_le_mul_of_nonneg_right h hε.le
-    rwa [add_mul, one_mul, div_mul_cancel₀ _ hε.ne'] at this
-  refine ⟨((2 * w ^ 2 * (2 * T + 3) + (4 * w + w * (2 * T + 1)) +
-    (2 * (4 * w * T) + 2) * (c₀.mapOp toOracle).program.cost OracleOp.arity : ℕ) : ℝ),
-    fun L => ?_⟩
+  -- a block of height `r` multiplies `2 ^ r` letters, with one oracle gate for each bit
+  obtain ⟨A, hA⟩ := exists_pureCircuit_of_blocks (O := productBits val code) (s := 2 * w) (K := 2)
+    (m := fun r => 2 ^ r * w) (q := fun r => w + 2 ^ r * w) (fun _ y => code (chunkProd val y))
+    (fun _ j => Fin.append (fun i => .inr (decide (i = j))) Sum.inl)
+    (fun r y j => by
+      refine (congrArg _ (funext fun p => ?_)).trans (slice_productBits val code j y)
+      refine Fin.addCases (fun i => ?_) (fun i => ?_) p <;> simp [substitute])
+    (fun r => by
+      have := Nat.le_mul_of_pos_left w (Nat.two_pow_pos r)
+      rw [show 2 * w * 2 ^ r = 2 ^ r * w + 2 ^ r * w by ring]
+      omega)
+    (fun _ => 0) fun _ _ => rfl
+  refine ⟨A, fun ε hε hε1 => ?_⟩
+  obtain ⟨hA1, C, hC0, hC⟩ := hA ε hε hε1
+  refine ⟨C, fun L => ?_⟩
   rcases Nat.eq_zero_or_pos (L * w) with hn | hn
-  · obtain ⟨c, hc, hcd, hcc⟩ := exists_sourceCircuit (n := L * w) fun j => .inr (code 1 j)
-    refine ⟨c, hcd.trans (Nat.le_floor ?_), ?_, ?_, ?_, fun x => ?_⟩
-    · rw [Nat.cast_one, le_div_iff₀ hε]
-      push_cast
-      have : (0 : ℝ) ≤ 13 * w * (c₀.depth + 1) := by positivity
-      linarith
-    · rw [hcc _ fun _ => rfl, Nat.cast_zero]
-      positivity
-    · rw [hcc _ fun _ => rfl, Nat.cast_zero]
-      positivity
-    · exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).2
-        (hcc _ fun _ => ite_eq_left (Nat.zero_le _))
-    · rw [hc]
-      funext j
-      rcases Nat.mul_eq_zero.1 hn with rfl | rfl
-      · simp [substitute, chunkProd]
-      · exact j.elim0
-  have hw : 0 < w := Nat.pos_of_ne_zero fun h => by simp [h] at hn
-  have hL : L ≤ L * w := Nat.le_mul_of_pos_right L hw
-  obtain ⟨n, hnL⟩ : ∃ n : ℝ, n = ((L * w : ℕ) : ℝ) := ⟨_, rfl⟩
-  have hn1 : 1 ≤ n := by
-    rw [hnL]
-    exact Nat.one_le_cast.2 hn
-  have hn0 : 0 < n := zero_lt_one.trans_le hn1
-  have hwR : (1 : ℝ) ≤ w := Nat.one_le_cast.2 hw
-  by_cases hbig : (4 * w : ℝ) ≤ n ^ (ε / 2)
-  · -- Long inputs: blocks of about `n ^ ε / w` letters, multiplied by oracle gates.
-    obtain ⟨z, hz⟩ : ∃ z, z = n ^ (ε / 2) := ⟨_, rfl⟩
-    obtain ⟨y, hy⟩ : ∃ y, y = n ^ ε := ⟨_, rfl⟩
-    rw [← hz] at hbig
-    have hyz : y = z * z := by rw [hy, hz, ← Real.rpow_add hn0, add_halves]
-    have hz1 : 1 ≤ z := le_trans (by linarith) hbig
-    have hyw : 4 * (w : ℝ) ≤ y :=
-      hyz ▸ hbig.trans (le_mul_of_one_le_left (by linarith) hz1)
-    obtain ⟨q, hq⟩ : ∃ q, q = ⌊y⌋₊ / w := ⟨_, rfl⟩
-    have hq1 : w * q ≤ ⌊y⌋₊ := hq ▸ Nat.mul_div_le _ _
-    have hq2 : ⌊y⌋₊ < w * (q + 1) := hq ▸ Nat.lt_mul_div_succ _ hw
-    have hfloor : (⌊y⌋₊ : ℝ) ≤ y := Nat.floor_le (by linarith)
-    have hq3 : y < w * q + w := by
-      have h : ((⌊y⌋₊ + 1 : ℕ) : ℝ) ≤ (w * (q + 1) : ℕ) := Nat.cast_le.2 hq2
-      push_cast at h
-      linarith [Nat.lt_floor_add_one y]
-    obtain ⟨b, hb⟩ : ∃ b, q = b + 1 := by
-      refine Nat.exists_eq_succ_of_ne_zero fun h => ?_
-      rw [h, Nat.cast_zero, mul_zero, zero_add] at hq3
-      linarith
-    have hwb : y ≤ 2 * (w * b) := by
-      rw [hb] at hq3
-      push_cast at hq3
-      linarith
-    have hzb : z ≤ b := by
-      have h : (2 * w : ℝ) * (2 * z) ≤ (2 * w) * b := by
-        have := mul_le_mul_of_nonneg_right hbig (zero_le_one.trans hz1)
-        linarith
-      have := le_of_mul_le_mul_left h (by positivity)
-      linarith
-    have hb2 : 2 ≤ b := by
-      have : (2 : ℝ) ≤ b := le_trans (by linarith) hzb
-      exact_mod_cast this
-    have hbn : b ≤ L * w := by
-      have h : b ≤ ⌊y⌋₊ := (show b ≤ q by omega).trans ((Nat.le_mul_of_pos_left q hw).trans hq1)
-      have : (b : ℝ) ≤ n := (Nat.cast_le.2 h).trans <| hfloor.trans <| hy ▸
-        (Real.rpow_le_rpow_of_exponent_le hn1 hε1.le).trans_eq (Real.rpow_one n)
-      rw [hnL] at this
-      exact_mod_cast this
-    have hquery : w + b * w ≤ ⌊y⌋₊ := by
-      have : w + b * w = w * q := by rw [hb]; ring
-      omega
-    have ht : L ≤ b ^ (T + 1) := by
-      have : n ≤ (b : ℝ) ^ (T + 1) := by
-        calc n = n ^ (1 : ℝ) := (Real.rpow_one n).symm
-          _ ≤ n ^ (ε / 2 * (T + 1 : ℕ)) := by
-            refine Real.rpow_le_rpow_of_exponent_le hn1 ?_
-            push_cast
-            linarith
-          _ = z ^ (T + 1) := by rw [Real.rpow_mul hn0.le, Real.rpow_natCast, hz]
-          _ ≤ (b : ℝ) ^ (T + 1) := pow_le_pow_left₀ (zero_le_one.trans hz1) hzb _
-      rw [hnL] at this
-      exact hL.trans (by exact_mod_cast this)
-    have hgate (j : Fin w) := exists_queryCircuit
-      (Fin.append (fun i => .inr (decide (i = j))) (Sum.inl : Fin (b * w) → Fin (b * w) ⊕ Bool))
-    choose Q hQ hQd hQc using hgate
-    have hB (v : BitString (b * w)) : (Circuit.pi Q).eval
-        (oracleInterpretation (productBits val code)) v = code (chunkProd val v) := by
-      funext j
-      have : substitute (Fin.append (fun i => .inr (decide (i = j))) Sum.inl) v =
-          Fin.append (fun i => decide (i = j)) v := by
-        funext p
-        refine Fin.addCases (fun i => ?_) (fun i => ?_) p <;> simp [substitute]
-      simp only [Circuit.eval_pi]
-      rw [hQ, this, slice_productBits]
-    have hBd : (Circuit.pi Q).depth ≤ 2 := Circuit.depth_pi_le _ hQd
-    have hBc (f : OracleOp → ℕ) (hf : ∀ v, f (.base (.const v)) = 0) :
-        (Circuit.pi Q).program.cost f = w * f (.query (w + b * w)) := by
-      rw [Circuit.cost_program_pi, Finset.sum_congr rfl fun j _ => hQc j f hf, Finset.sum_const,
-        Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    obtain ⟨c, hc, hcd, N, hN, hcc⟩ := exists_blockTree val hcode hb2 _ (Circuit.pi Q) hB T L ht
-    refine ⟨c, ?_, ?_, ?_, ?_, hc⟩
-    · refine hcd.trans ((Nat.mul_le_mul_left (T + 1)
-        (show (Circuit.pi Q).depth + 1 ≤ 3 by omega)).trans (Nat.le_floor ?_))
-      rw [le_div_iff₀ hε]
-      push_cast
-      have : (0 : ℝ) ≤ 13 * w * (c₀.depth + 1) := by positivity
-      linarith
-    · rw [hcc _ fun _ => rfl, hBc _ fun _ => rfl, ← Nat.cast_mul, Nat.cast_le]
-      have h₁ : N * (b + 1) ≤ 2 * (b * N) := by
-        have : N ≤ b * N := Nat.le_mul_of_pos_left N (by omega)
-        rw [Nat.mul_succ, Nat.mul_comm N b]
-        omega
-      have h₂ : b * N ≤ (2 * T + 3) * (L * w) := by
-        calc b * N ≤ 2 * L + (2 * T + 1) * b := hN
-          _ ≤ 2 * (L * w) + (2 * T + 1) * (L * w) :=
-            Nat.add_le_add (Nat.mul_le_mul_left 2 hL) (Nat.mul_le_mul_left _ hbn)
-          _ = (2 * T + 3) * (L * w) := by ring
-      calc N * (w * (w + b * w)) = w ^ 2 * (N * (b + 1)) := by ring
-        _ ≤ w ^ 2 * (2 * ((2 * T + 3) * (L * w))) :=
-          Nat.mul_le_mul_left _ (h₁.trans (Nat.mul_le_mul_left 2 h₂))
-        _ = 2 * w ^ 2 * (2 * T + 3) * (L * w) := by ring
-        _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-    · rw [hcc _ fun _ => rfl, hBc _ fun _ => rfl, OracleOp.queryWeight_query, mul_one, ← hnL]
-      obtain ⟨P, hP⟩ : ∃ P, P = n ^ (1 - ε) := ⟨_, rfl⟩
-      have hP1 : 1 ≤ P := hP ▸ Real.one_le_rpow hn1 (by linarith)
-      have hPy : P * y = n := by
-        rw [hP, hy, ← Real.rpow_add hn0, sub_add_cancel, Real.rpow_one]
-      have hNb : (b : ℝ) * N ≤ 2 * L + (2 * T + 1) * b := by exact_mod_cast hN
-      have hnR : n = (L : ℝ) * w := by rw [hnL, Nat.cast_mul]
-      have hbR : (0 : ℝ) < b := Nat.cast_pos.2 (by omega)
-      have hmain : ((N : ℝ) * w) * b ≤ ((4 * w + w * (2 * T + 1)) * P) * b := by
-        have h₁ : n ≤ P * (2 * (w * b)) :=
-          hPy ▸ mul_le_mul_of_nonneg_left hwb (zero_le_one.trans hP1)
-        have h₂ : ((2 * T + 1) * (b * w) : ℝ) * 1 ≤ ((2 * T + 1) * (b * w)) * P :=
-          mul_le_mul_of_nonneg_left hP1 (by positivity)
-        have h₃ := mul_le_mul_of_nonneg_right hNb (show (0 : ℝ) ≤ w by positivity)
-        calc ((N : ℝ) * w) * b = (b * N) * w := by ring
-          _ ≤ (2 * L + (2 * T + 1) * b) * w := h₃
-          _ = 2 * n + (2 * T + 1) * (b * w) := by rw [hnR]; ring
-          _ ≤ 2 * (P * (2 * (w * b))) + ((2 * T + 1) * (b * w)) * P := by linarith
-          _ = ((4 * w + w * (2 * T + 1)) * P) * b := by ring
-      have hNw := le_of_mul_le_mul_right hmain hbR
-      rw [← hP, Nat.cast_mul]
-      refine hNw.trans (mul_le_mul_of_nonneg_right ?_ (zero_le_one.trans hP1))
-      exact_mod_cast (show 4 * w + w * (2 * T + 1) ≤ _ by omega)
-    · rw [← hnL, ← hy]
-      refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 ?_
-      rw [hcc _ fun _ => ite_eq_left (Nat.zero_le _), hBc _ fun _ => ite_eq_left (Nat.zero_le _),
-        OracleOp.queryArity_query, ite_eq_left hquery, mul_zero, mul_zero]
-  · -- Short inputs: a tree of De Morgan circuits multiplying two letters, without oracle gates.
-    rw [not_le] at hbig
-    have hnT : L * w ≤ 2 ^ (4 * w * T) := by
-      have : n ≤ (2 : ℝ) ^ (4 * w * T) := by
-        calc n = (n ^ (ε / 2)) ^ (2 / ε) := by
-              rw [← Real.rpow_mul hn0.le, show ε / 2 * (2 / ε) = 1 by field_simp, Real.rpow_one]
-          _ ≤ (4 * w : ℝ) ^ (2 / ε) :=
-            Real.rpow_le_rpow (by positivity) hbig.le (by positivity)
-          _ ≤ (4 * w : ℝ) ^ (T : ℝ) :=
-            Real.rpow_le_rpow_of_exponent_le (by linarith) (hT ▸ Nat.le_ceil _)
-          _ = (4 * w : ℝ) ^ T := Real.rpow_natCast _ _
-          _ ≤ ((2 : ℝ) ^ (4 * w)) ^ T :=
-            pow_le_pow_left₀ (by positivity)
-              (by exact_mod_cast (Nat.lt_two_pow_self (n := 4 * w)).le) _
-          _ = (2 : ℝ) ^ (4 * w * T) := (pow_mul _ _ _).symm
-      rw [hnL] at this
-      exact_mod_cast this
-    have ht : L ≤ 2 ^ (4 * w * T + 1) :=
-      (hL.trans hnT).trans (Nat.pow_le_pow_right two_pos (Nat.le_succ _))
-    have hB (v : BitString (2 * w)) : (c₀.mapOp toOracle).eval
-        (oracleInterpretation (productBits val code)) v = code (chunkProd val v) := by
-      rw [Circuit.eval_mapOp (I := interpretation), hc₀]
-    obtain ⟨c, hc, hcd, N, hN, hcc⟩ :=
-      exists_blockTree val hcode le_rfl _ (c₀.mapOp toOracle) hB (4 * w * T) L ht
-    have h0 (f : OracleOp → ℕ) (hf : ∀ op, f (.base op) = 0) : c.program.cost f = 0 := by
-      rw [hcc f fun v => hf (.const v), cost_mapOp_toOracle_eq_zero _ hf, mul_zero]
-    refine ⟨c, ?_, ?_, ?_, ?_, hc⟩
-    · refine hcd.trans (Nat.le_floor ?_)
-      rw [Circuit.depth_mapOp, le_div_iff₀ hε]
-      push_cast
-      have h : (4 * w * T + 1 : ℝ) * ε ≤ 13 * w := by
-        have h₁ : (T : ℝ) * ε ≤ 3 := by linarith
-        have h₂ := mul_le_mul_of_nonneg_left h₁ (show (0 : ℝ) ≤ 4 * w by positivity)
-        linarith
-      have := mul_le_mul_of_nonneg_right h (show (0 : ℝ) ≤ c₀.depth + 1 by positivity)
-      linarith
-    · rw [hcc _ fun _ => rfl, ← Nat.cast_mul, Nat.cast_le]
-      have hN' : N ≤ (2 * (4 * w * T) + 2) * (L * w) := by
-        have h₁ : N ≤ L + (2 * (4 * w * T) + 1) := by omega
-        have h₂ : 2 * (4 * w * T) + 1 ≤ (2 * (4 * w * T) + 1) * (L * w) :=
-          Nat.le_mul_of_pos_right _ hn
-        calc N ≤ L * w + (2 * (4 * w * T) + 1) * (L * w) := h₁.trans (Nat.add_le_add hL h₂)
-          _ = (2 * (4 * w * T) + 2) * (L * w) := by ring
-      refine (Nat.mul_le_mul_right _ hN').trans ?_
-      rw [Nat.mul_right_comm]
-      exact Nat.mul_le_mul_right _ (by omega)
-    · rw [h0 _ fun _ => rfl, Nat.cast_zero]
-      positivity
-    · exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).2
-        (h0 _ fun _ => ite_eq_left (Nat.zero_le _))
+  · obtain ⟨c, h₁, h₂, h₃, h₄, h₅⟩ := exists_pureCircuit_const (n := L * w) (productBits val code)
+      hA1 (code 1) (ε := ε) hC0
+    refine ⟨c, h₁, h₂, h₃, h₄, fun x => ?_⟩
+    rcases Nat.mul_eq_zero.1 hn with rfl | rfl
+    · simp [h₅, chunkProd]
+    · exact funext fun j => j.elim0
+  have hw : 0 < w := Nat.pos_of_mul_pos_left hn
+  refine hC _ _ (fun c => ∀ x, c.eval (oracleInterpretation (productBits val code)) x =
+    code (chunkProd val x)) hn fun h t hh hnt B hB D hBD => ?_
+  have hL : L ≤ (2 ^ h) ^ (t + 1) := by
+    refine (Nat.le_mul_of_pos_right L hw).trans (hnt.trans ?_)
+    rw [← pow_mul]
+    exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ t.le_succ)
+  obtain ⟨c, hc, hcd, N, hN, hcc⟩ := exists_blockTree val hcode
+    (Nat.le_self_pow hh.ne' 2) _ (B h) (hB h) t L hL
+  refine ⟨c, hc, (hcd.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hBD h le_rfl) 1))).trans
+    (Nat.le_add_right _ _), N, hN.trans ?_, fun f hf M hM => ?_⟩
+  · rw [Nat.mul_add, show 2 * ((t + 1) * 2 ^ h) = (2 * t + 1) * 2 ^ h + 2 ^ h by ring]
+    exact Nat.add_le_add (Nat.mul_le_mul_left 2 (Nat.le_mul_of_pos_right L hw))
+      (Nat.le_add_right _ _)
+  · rw [hcc f hf, Nat.mul_zero, Nat.add_zero]
+    exact Nat.mul_le_mul_left _ (hM h le_rfl)
+
+/-- **Languages read off a product.** Suppose the words of `L` have `p + k w` bits, and membership
+of such a word is a De Morgan function `G` of its first `p` bits and of the product of its `k`
+letters. Then `L` reduces to the product oracle within the bounds of the pure reductions. -/
+private theorem exists_pureReduction_of_readOff (val : BitString w → M) (code : M → BitString w)
+    (hcode : ∀ m, val (code m) = m) {p : ℕ} (G : BitString (p + w) → Bool) (L : Language Bool)
+    (hlen : ∀ z ∈ L, ∃ k, z.length = p + k * w)
+    (hG : ∀ k (x : BitString (p + k * w)), L.slice _ x =
+      G (Fin.append (x ∘ Fin.castAdd (k * w)) (code (chunkProd val (x ∘ Fin.natAdd p))))) :
+    ∃ A : ℕ, ∀ ε : ℝ, 0 < ε → ε < 1 → ∃ C : ℝ, ∀ n : ℕ, ∃ c : Circuit oracleSignature n 1,
+      c.depth ≤ ⌊(A : ℝ) / ε⌋₊ ∧
+      (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
+      (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
+      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧
+      ∀ x, c.eval (oracleInterpretation (productBits val code)) x 0 = L.slice n x := by
+  obtain ⟨A, hA⟩ := exists_pureReduction_chunkProd val code hcode
+  obtain ⟨E, hE, hE0⟩ := exists_deMorganCircuit fun (z : BitString (p + w)) (_ : Fin 1) => G z
+  refine ⟨A + E.depth + 1, fun ε hε hε1 => ?_⟩
+  obtain ⟨C, hC⟩ := hA ε hε hε1
+  have hA1 : 1 ≤ ⌊((A + E.depth + 1 : ℕ) : ℝ) / ε⌋₊ := by
+    refine Nat.le_floor ?_
+    rw [Nat.cast_one, le_div_iff₀ hε]
+    push_cast
+    linarith [(A.cast_nonneg : (0 : ℝ) ≤ A), (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth)]
+  have hC0 : 0 ≤ max C 0 + (E.program.cost OracleOp.arity : ℝ) := by positivity
+  refine ⟨max C 0 + E.program.cost OracleOp.arity, fun n => ?_⟩
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · obtain ⟨c, h₁, h₂, h₃, h₄, h₅⟩ := exists_pureCircuit_const (n := 0) (productBits val code)
+      hA1 (fun _ : Fin 1 => L.slice 0 Fin.elim0) (ε := ε) hC0
+    exact ⟨c, h₁, h₂, h₃, h₄, fun x => by rw [h₅, Subsingleton.elim x Fin.elim0]⟩
+  by_cases hk : ∃ k, n = p + k * w
+  swap
+  · exact exists_circuit_of_forall_notMem hA1 (fun x hx => hk (by simpa using hlen _ hx)) hC0
+  obtain ⟨k, rfl⟩ := hk
+  obtain ⟨c, hd, hw, hq, ha, hc⟩ := hC k
+  obtain ⟨d, hdef⟩ : ∃ d : Circuit oracleSignature (p + k * w) 1,
+      d = E.comp ((Circuit.wiring oracleSignature (Fin.castAdd (k * w))).append
+        (c.comp (Circuit.wiring oracleSignature (Fin.natAdd p)))) := ⟨_, rfl⟩
+  have hcost (f : OracleOp → ℕ) : d.program.cost f = c.program.cost f + E.program.cost f := by
+    rw [hdef]
+    simp only [Circuit.cost_program_comp, Circuit.cost_program_append,
+      Circuit.cost_program_wiring, Nat.zero_add]
+  have h0 (f : OracleOp → ℕ) (hf : ∀ op, f (.base op) = 0) :
+      d.program.cost f = c.program.cost f := by rw [hcost, hE0 f hf, Nat.add_zero]
+  have hkn : ((k * w : ℕ) : ℝ) ≤ ((p + k * w : ℕ) : ℝ) := Nat.cast_le.2 (Nat.le_add_left _ _)
+  refine ⟨d, ?_, ?_, ?_, ?_, fun x => ?_⟩
+  · have hd' : d.depth ≤ E.depth + ⌊(A : ℝ) / ε⌋₊ := by
+      rw [hdef]
+      refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add_left
+        ((Circuit.depth_append_le _ _).trans (max_le (by simp [Circuit.depth_wiring])
+          ((Circuit.depth_comp_le _ _).trans (by simpa [Circuit.depth_wiring] using hd)))) _)
+    refine hd'.trans (Nat.le_floor ?_)
+    have h₁ := (le_div_iff₀ hε).1 (Nat.floor_le (show 0 ≤ (A : ℝ) / ε by positivity))
+    have h₂ := mul_le_of_le_one_right (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth) hε1.le
+    rw [le_div_iff₀ hε]
+    push_cast
+    linarith
+  · rw [hcost, Nat.cast_add, add_mul]
+    exact add_le_add (hw.trans (mul_le_mul (le_max_left _ _) hkn (Nat.cast_nonneg _)
+      (le_max_right _ _))) (le_mul_of_one_le_right (Nat.cast_nonneg _) (Nat.one_le_cast.2 hn))
+  · rw [h0 _ fun _ => rfl]
+    exact hq.trans (mul_le_mul
+      ((le_max_left C 0).trans (le_add_of_nonneg_right (Nat.cast_nonneg _)))
+      (Real.rpow_le_rpow (Nat.cast_nonneg _) hkn (by linarith))
+      (Real.rpow_nonneg (Nat.cast_nonneg _) _) hC0)
+  · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 ?_
+    rw [h0 _ fun _ => ite_eq_left (Nat.zero_le _)]
+    exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).1
+      (ha.mono (Nat.floor_mono (Real.rpow_le_rpow (Nat.cast_nonneg _) hkn hε.le)))
+  · rw [hG, hdef, Circuit.eval_comp, hE, Circuit.eval_append, Circuit.eval_comp,
+      Circuit.eval_wiring, Circuit.eval_wiring, hc]
 
 end Monoid
 
 /-! ### The word problem over `S₅` -/
 
-open Classical in
 /-- The permutation whose matrix a letter writes, and zero for the other letters. -/
-private noncomputable def permValue (a : BitString (5 * 5)) : WithZero (Equiv.Perm (Fin 5)) :=
-  if h : ∃ σ, a = matrixLetter (permutationAdjacency σ) then h.choose else 0
+private noncomputable def permValue : BitString (5 * 5) → WithZero (Equiv.Perm (Fin 5)) :=
+  Function.extend (fun σ => matrixLetter (permutationAdjacency σ)) (fun σ => σ) 0
 
 /-- The letter of a permutation, and the letter without any set bit for zero. -/
 private def permLetter : WithZero (Equiv.Perm (Fin 5)) → BitString (5 * 5) :=
   WithZero.recZeroCoe (fun _ => false) fun σ => matrixLetter (permutationAdjacency σ)
 
 private theorem permValue_letter (σ : Equiv.Perm (Fin 5)) :
-    permValue (matrixLetter (permutationAdjacency σ)) = σ := by
-  have h : ∃ τ, matrixLetter (permutationAdjacency σ) = matrixLetter (permutationAdjacency τ) :=
-    ⟨σ, rfl⟩
-  rw [permValue, dite_eq_left h]
-  exact congrArg _ (permutationAdjacency_injective (matrixLetter_injective h.choose_spec)).symm
+    permValue (matrixLetter (permutationAdjacency σ)) = σ :=
+  (matrixLetter_injective.comp permutationAdjacency_injective).extend_apply _ _ σ
 
 private theorem exists_of_permValue_ne_zero {a : BitString (5 * 5)} (h : permValue a ≠ 0) :
     ∃ σ, a = matrixLetter (permutationAdjacency σ) := by
   by_contra hc
-  exact h (dite_eq_right hc)
+  exact h (Function.extend_apply' _ _ _ fun ⟨σ, hσ⟩ => hc ⟨σ, hσ.symm⟩)
 
 private theorem permValue_permLetter (m : WithZero (Equiv.Perm (Fin 5))) :
     permValue (permLetter m) = m := by
   induction m using WithZero.recZeroCoe with
   | zero =>
-    refine dite_eq_right fun ⟨σ, h⟩ => ?_
+    refine Function.extend_apply' _ _ _ fun ⟨σ, h⟩ => ?_
     have := congrFun h (finProdFinEquiv (σ 0, 0))
     simp [permLetter, matrixLetter, permutationAdjacency] at this
   | coe σ => exact permValue_letter σ
@@ -542,102 +429,6 @@ private theorem append_mem_wordProblemS5_iff {k : ℕ} (a : BitString (5 * 5))
     rw [List.ofFn_fin_append, (ofFn_eq_permWord_iff T τ).2 hτ, h₁]
     rfl
 
-private theorem exists_pureReduction_wordProblemS5 :
-    ∃ A : ℕ, ∀ ε : ℝ, 0 < ε → ε < 1 → ∃ C : ℝ, ∀ n : ℕ, ∃ c : Circuit oracleSignature n 1,
-      c.depth ≤ ⌊(A : ℝ) / ε⌋₊ ∧
-      (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
-      (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
-      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧
-      ∀ x, c.eval (oracleInterpretation (productBits permValue permLetter)) x 0 =
-        wordProblemS5.slice n x := by
-  obtain ⟨A, hA⟩ := exists_pureReduction_chunkProd permValue permLetter permValue_permLetter
-  -- The De Morgan circuit comparing the first letter with the code of the product of the others.
-  obtain ⟨e, he⟩ := Interpretation.IsComplete.exists_computes (I := interpretation)
-    fun z : BitString (5 * 5 + 5 * 5) => fun _ : Fin 1 =>
-      decide (permValue (z ∘ Fin.castAdd _) ≠ 0 ∧
-        permValue (z ∘ Fin.castAdd _) = permValue (z ∘ Fin.natAdd _))
-  refine ⟨A + e.depth + 1, fun ε hε hε1 => ?_⟩
-  obtain ⟨C, hC⟩ := hA ε hε hε1
-  refine ⟨max C 0 + (e.mapOp toOracle).program.cost OracleOp.arity, fun n => ?_⟩
-  by_cases hn : ∃ k, n = 5 * 5 + k * (5 * 5)
-  swap
-  · refine exists_circuit_of_forall_notMem (Nat.le_floor ?_) (fun x hx => hn ?_) (by positivity)
-    · rw [Nat.cast_one, le_div_iff₀ hε]
-      push_cast
-      have : (0 : ℝ) ≤ A + e.depth := by positivity
-      linarith
-    · obtain ⟨ms, h⟩ := mem_wordProblemS5_iff.1 hx
-      refine ⟨ms.length, ?_⟩
-      have := congrArg List.length h
-      simp only [List.length_ofFn, permWord, length_matrixWord, List.length_map,
-        List.length_cons] at this
-      omega
-  obtain ⟨k, rfl⟩ := hn
-  obtain ⟨c, hd, hw, hq, ha, hc⟩ := hC k
-  obtain ⟨d, hdef⟩ : ∃ d : Circuit oracleSignature (5 * 5 + k * (5 * 5)) 1,
-      d = (e.mapOp toOracle).comp
-        ((Circuit.wiring oracleSignature (Fin.castAdd (k * (5 * 5)))).append
-          (c.comp (Circuit.wiring oracleSignature (Fin.natAdd (5 * 5))))) := ⟨_, rfl⟩
-  have hcost (f : OracleOp → ℕ) :
-      d.program.cost f = c.program.cost f + (e.mapOp toOracle).program.cost f := by
-    rw [hdef]
-    simp only [Circuit.cost_program_comp, Circuit.cost_program_append,
-      Circuit.cost_program_wiring, Nat.zero_add]
-  have h0 (f : OracleOp → ℕ) (hf : ∀ op, f (.base op) = 0) :
-      d.program.cost f = c.program.cost f := by
-    rw [hcost, cost_mapOp_toOracle_eq_zero _ hf, Nat.add_zero]
-  have hk : ((k * (5 * 5) : ℕ) : ℝ) ≤ ((5 * 5 + k * (5 * 5) : ℕ) : ℝ) :=
-    Nat.cast_le.2 (Nat.le_add_left _ _)
-  have hn1 : (1 : ℝ) ≤ ((5 * 5 + k * (5 * 5) : ℕ) : ℝ) := Nat.one_le_cast.2 (by omega)
-  refine ⟨d, ?_, ?_, ?_, ?_, fun x => ?_⟩
-  · have hd' : d.depth ≤ e.depth + ⌊(A : ℝ) / ε⌋₊ := by
-      rw [hdef]
-      refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add (Circuit.depth_mapOp _).le
-        ((Circuit.depth_append_le _ _).trans (max_le ?_ ?_)))
-      · rw [Circuit.depth_wiring]
-        exact Nat.zero_le _
-      · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, add_zero]; exact hd)
-    refine hd'.trans (Nat.le_floor ?_)
-    have h₁ := Nat.floor_le (show 0 ≤ (A : ℝ) / ε by positivity)
-    have h₂ : (e.depth : ℝ) ≤ (e.depth + 1) / ε := by
-      rw [le_div_iff₀ hε]
-      have := mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) e.depth) hε1.le
-      linarith
-    push_cast
-    rw [add_assoc, add_div]
-    linarith
-  · rw [hcost, Nat.cast_add, add_mul]
-    refine add_le_add (hw.trans ?_) (le_mul_of_one_le_right (Nat.cast_nonneg _) hn1)
-    exact (mul_le_mul_of_nonneg_right (le_max_left C 0) (Nat.cast_nonneg _)).trans
-      (mul_le_mul_of_nonneg_left hk (le_max_right C 0))
-  · rw [h0 _ fun _ => rfl]
-    refine hq.trans ((mul_le_mul_of_nonneg_right (le_max_left C 0)
-      (Real.rpow_nonneg (Nat.cast_nonneg _) _)).trans (mul_le_mul (le_add_of_nonneg_right
-        (Nat.cast_nonneg _)) (Real.rpow_le_rpow (Nat.cast_nonneg _) hk (by linarith))
-      (Real.rpow_nonneg (Nat.cast_nonneg _) _) (by positivity)))
-  · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 ?_
-    rw [h0 _ fun _ => ite_eq_left (Nat.zero_le _)]
-    exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).1
-      (ha.mono (Nat.floor_mono (Real.rpow_le_rpow (Nat.cast_nonneg _) hk hε.le)))
-  · have heval : d.eval (oracleInterpretation (productBits permValue permLetter)) x 0 =
-        decide (permValue (x ∘ Fin.castAdd _) ≠ 0 ∧
-          permValue (x ∘ Fin.castAdd _) = chunkProd permValue (x ∘ Fin.natAdd (5 * 5))) := by
-      have hl : (Fin.append (x ∘ Fin.castAdd (k * (5 * 5)))
-          (permLetter (chunkProd permValue (x ∘ Fin.natAdd (5 * 5))))) ∘ Fin.castAdd (5 * 5) =
-          x ∘ Fin.castAdd _ := funext fun i => Fin.append_left _ _ i
-      have hr : (Fin.append (x ∘ Fin.castAdd (k * (5 * 5)))
-          (permLetter (chunkProd permValue (x ∘ Fin.natAdd (5 * 5))))) ∘ Fin.natAdd (5 * 5) =
-          permLetter (chunkProd permValue (x ∘ Fin.natAdd (5 * 5))) :=
-        funext fun i => Fin.append_right _ _ i
-      rw [hdef, Circuit.eval_comp, Circuit.eval_mapOp (I := interpretation), he,
-        Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_wiring, hc]
-      dsimp only
-      rw [hl, hr, permValue_permLetter]
-    rw [heval, Bool.eq_iff_iff, decide_eq_true_iff, Language.slice_eq_true_iff,
-      ← append_mem_wordProblemS5_iff]
-    rw [show Fin.append (x ∘ Fin.castAdd (k * (5 * 5))) (x ∘ Fin.natAdd (5 * 5)) = x from
-      Fin.append_castAdd_natAdd]
-
 /-- **The word problem over `S₅`**, the `WS5` item of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet, Appendix A.2,
 p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 7]. There is an
@@ -650,7 +441,24 @@ theorem localPureClass_wordProblemS5 :
       LocalPureClass ⌊(A : ℝ) / β⌋₊
         (fun n => ⌊C * (n : ℝ) ^ (1 - β)⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊)
         (fun _ => ⌊(A : ℝ) / β⌋₊) (fun n => ⌊C * n⌋₊) wordProblemS5 wordProblemS5ᶜ := by
-  obtain ⟨A, hA⟩ := exists_pureReduction_wordProblemS5
+  -- compare the first letter with the code of the product of the others
+  obtain ⟨A, hA⟩ := exists_pureReduction_of_readOff permValue permLetter permValue_permLetter
+    (p := 5 * 5) (fun z => decide (permValue (z ∘ Fin.castAdd _) ≠ 0 ∧
+      permValue (z ∘ Fin.castAdd _) = permValue (z ∘ Fin.natAdd _))) wordProblemS5
+    (fun z hz => by
+      obtain ⟨ms, rfl⟩ := mem_wordProblemS5_iff.1 hz
+      refine ⟨ms.length, ?_⟩
+      simp only [permWord, length_matrixWord, List.length_map, List.length_cons]
+      omega)
+    fun k x => by
+      have hl (a b : BitString (5 * 5)) : Fin.append a b ∘ Fin.castAdd (5 * 5) = a :=
+        funext (Fin.append_left a b)
+      have hr (a b : BitString (5 * 5)) : Fin.append a b ∘ Fin.natAdd (5 * 5) = b :=
+        funext (Fin.append_right a b)
+      rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, decide_eq_true_iff, hl, hr,
+        permValue_permLetter, ← append_mem_wordProblemS5_iff,
+        show Fin.append (x ∘ Fin.castAdd (k * (5 * 5))) (x ∘ Fin.natAdd (5 * 5)) = x from
+          Fin.append_castAdd_natAdd]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
 
 /-! ### Connectivity in graphs of width five -/
@@ -708,53 +516,6 @@ private theorem ofFn_mem_w5STConn_iff (s t : Fin 5) {k : ℕ} (x : BitString (k 
   rw [h, matrixWord_mem_w5STConn_iff, chunkProd, adj_prod, List.map_ofFn]
   rfl
 
-private theorem exists_pureReduction_w5STConn (s t : Fin 5) :
-    ∃ A : ℕ, ∀ ε : ℝ, 0 < ε → ε < 1 → ∃ C : ℝ, ∀ n : ℕ, ∃ c : Circuit oracleSignature n 1,
-      c.depth ≤ ⌊(A : ℝ) / ε⌋₊ ∧
-      (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
-      (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
-      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧
-      ∀ x, c.eval (oracleInterpretation (productBits layerValue layerLetter)) x 0 =
-        (w5STConn s t).slice n x := by
-  obtain ⟨A, hA⟩ := exists_pureReduction_chunkProd layerValue layerLetter layerValue_layerLetter
-  refine ⟨A + 1, fun ε hε hε1 => ?_⟩
-  obtain ⟨C, hC⟩ := hA ε hε hε1
-  refine ⟨max C 0, fun n => ?_⟩
-  by_cases hn : ∃ k, n = k * (5 * 5)
-  swap
-  · refine exists_circuit_of_forall_notMem (Nat.le_floor ?_) (fun x hx => hn ?_)
-      (le_max_right C 0)
-    · rw [Nat.cast_one, le_div_iff₀ hε]
-      push_cast
-      have : (0 : ℝ) ≤ A := by positivity
-      linarith
-    · obtain ⟨As, h, -⟩ := mem_w5STConn_iff.1 hx
-      refine ⟨As.length, ?_⟩
-      simpa using congrArg List.length h
-  obtain ⟨k, rfl⟩ := hn
-  obtain ⟨c, hd, hw, hq, ha, hc⟩ := hC k
-  have hcost (f : OracleOp → ℕ) :
-      ((Circuit.wiring oracleSignature fun _ : Fin 1 => finProdFinEquiv (s, t)).comp c).program.cost
-        f = c.program.cost f := by
-    simp only [Circuit.cost_program_comp, Circuit.cost_program_wiring, Nat.add_zero]
-  refine ⟨(Circuit.wiring oracleSignature fun _ => finProdFinEquiv (s, t)).comp c, ?_, ?_, ?_, ?_,
-    fun x => ?_⟩
-  · refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, zero_add]
-    refine hd.trans (Nat.floor_mono (div_le_div_of_nonneg_right ?_ hε.le))
-    exact Nat.cast_le.2 (Nat.le_succ A)
-  · rw [hcost]
-    exact hw.trans (mul_le_mul_of_nonneg_right (le_max_left C 0) (Nat.cast_nonneg _))
-  · rw [hcost]
-    exact hq.trans (mul_le_mul_of_nonneg_right (le_max_left C 0)
-      (Real.rpow_nonneg (Nat.cast_nonneg _) _))
-  · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 ?_
-    rw [hcost]
-    exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).1 ha
-  · rw [Circuit.eval_comp, Circuit.eval_wiring, Bool.eq_iff_iff, Language.slice_eq_true_iff,
-      ofFn_mem_w5STConn_iff, hc]
-    simp [layerLetter, matrixLetter]
-
 /-- **Connectivity in graphs of width five**, the `W5-STCONN` item of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet, Appendix A.2,
 p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 9]. There is an
@@ -766,7 +527,18 @@ theorem localPureClass_w5STConn (s t : Fin 5) :
       LocalPureClass ⌊(A : ℝ) / β⌋₊
         (fun n => ⌊C * (n : ℝ) ^ (1 - β)⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊)
         (fun _ => ⌊(A : ℝ) / β⌋₊) (fun n => ⌊C * n⌋₊) (w5STConn s t) (w5STConn s t)ᶜ := by
-  obtain ⟨A, hA⟩ := exists_pureReduction_w5STConn s t
+  -- read bit `(s, t)` of the code of the product
+  obtain ⟨A, hA⟩ := exists_pureReduction_of_readOff layerValue layerLetter layerValue_layerLetter
+    (p := 0) (fun z => z (Fin.natAdd 0 (finProdFinEquiv (s, t)))) (w5STConn s t)
+    (fun z hz => by
+      obtain ⟨As, rfl, -⟩ := mem_w5STConn_iff.1 hz
+      exact ⟨As.length, by simp⟩)
+    fun k x => by
+      have hx : List.ofFn x = List.ofFn (x ∘ Fin.natAdd 0) := by
+        rw [Fin.natAdd_zero, List.ofFn_congr (Nat.zero_add _)]
+        rfl
+      rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hx, ofFn_mem_w5STConn_iff, Fin.append_right]
+      simp [layerLetter, matrixLetter]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
 
 end Cslib.Circuits.Boolean

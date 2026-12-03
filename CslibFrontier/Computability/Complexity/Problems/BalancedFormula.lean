@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.TreeEval.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Computability.Language
 public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FixedWidth
 
 /-!
 # Balanced Boolean formula evaluation
@@ -41,15 +43,16 @@ The value of a formula is that of a Tree Evaluation instance with values of one 
   internal nodes in the order of the source.
 * `Cslib.Complexity.BalancedFormula.tree`, `value`: the formula as a Tree Evaluation instance, and
   its value.
-* `Cslib.Complexity.BalancedFormula.word`: the word of a formula.
+* `Cslib.Complexity.BalancedFormula.nodes`, `node`, `letter`, `word`: the nodes in the order of the
+  letters of a word, the letter at a node, and the word of a formula.
 * `Cslib.Complexity.balancedFormulaEvaluation`: the language BFE.
 
 ## Main results
 
 * `Cslib.Complexity.BalancedFormula.value_add`: a formula is evaluated by evaluating the subtrees
   at some depth first.
-* `Cslib.Complexity.BalancedFormula.eq_word_iff`: a bit string is the word of a formula exactly
-  when it has the right length and every node has its letter at its position.
+* `Cslib.Complexity.BalancedFormula.ofFn_eq_word_iff`, `exists_ofFn_eq_word_iff`: when a bit string
+  is the word of a given formula, and when it is the word of some formula.
 * `Cslib.Complexity.BalancedFormula.word_mem_iff`: the word of a formula is a member exactly when
   the formula is true.
 
@@ -253,90 +256,127 @@ theorem value_add (h s : ℕ) (op : List Bool → Connective) (leaf : List Bool 
     rw [show h + 1 + s = h + s + 1 by omega, value_succ, value_succ, ih, ih]
     rfl
 
+/-- A formula with only AND is true exactly when all its leaves are. -/
+theorem value_and_eq_true_iff (d : ℕ) (leaf : List Bool → Bool) :
+    value d (fun _ => .and) leaf = true ↔ ∀ u : List Bool, u.length = d → leaf u = true := by
+  induction d generalizing leaf with
+  | zero => simp
+  | succ d ih =>
+    simp only [value_succ, Connective.eval, Bool.and_eq_true, ih]
+    refine ⟨fun h u hu => ?_, fun h =>
+      ⟨fun u hu => h _ (by simpa using hu), fun u hu => h _ (by simpa using hu)⟩⟩
+    obtain ⟨b, u, rfl⟩ := List.exists_cons_of_length_eq_add_one hu
+    cases b
+    exacts [h.1 u (by simpa using hu), h.2 u (by simpa using hu)]
+
 /-! ### The word of a formula -/
+
+/-- The nodes of a complete binary tree of depth `d` in the order of the letters of its words: the
+internal nodes in the order `labelOrder`, as `.inl` paths, and then the leaves from left to right,
+as `.inr` paths. -/
+@[expose] def nodes (d : ℕ) : List (List Bool ⊕ List Bool) :=
+  (labelOrder d).map .inl ++ (paths d).map .inr
+
+/-- A tree of depth `d` has `2 ^ (d + 1) - 1` nodes. -/
+@[simp] theorem length_nodes (d : ℕ) : (nodes d).length = 2 ^ (d + 1) - 1 := by
+  have := length_labelOrder d
+  rw [nodes, List.length_append, List.length_map, List.length_map, length_paths, pow_succ]
+  omega
+
+/-- The internal nodes among the nodes. -/
+@[simp] theorem inl_mem_nodes {d : ℕ} {p : List Bool} : .inl p ∈ nodes d ↔ p.length < d := by
+  simp [nodes, mem_labelOrder]
+
+/-- The leaves among the nodes. -/
+@[simp] theorem inr_mem_nodes {d : ℕ} {u : List Bool} : .inr u ∈ nodes d ↔ u.length = d := by
+  simp [nodes, mem_paths]
+
+/-- No node is listed twice. -/
+theorem nodup_nodes (d : ℕ) : (nodes d).Nodup :=
+  ((nodup_labelOrder d).map Sum.inl_injective).append ((nodup_paths d).map Sum.inr_injective)
+    fun v hl hr => by
+      obtain ⟨p, -, rfl⟩ := List.mem_map.1 hl
+      obtain ⟨u, -, h⟩ := List.mem_map.1 hr
+      cases h
+
+/-- The node at position `k` of the words of depth `d`. -/
+@[expose] def node (d : ℕ) (k : Fin (2 ^ (d + 1) - 1)) : List Bool ⊕ List Bool :=
+  (nodes d)[(k : ℕ)]'(k.isLt.trans_eq (length_nodes d).symm)
+
+/-- The nodes at the positions `0, 1, …` are the nodes. -/
+@[simp] theorem ofFn_node (d : ℕ) : List.ofFn (node d) = nodes d :=
+  List.ext_getElem (by simp) fun _ _ _ => by simp [node]
+
+/-- Different positions carry different nodes. -/
+theorem node_injective (d : ℕ) : Function.Injective (node d) :=
+  List.nodup_ofFn.1 ((ofFn_node d).symm ▸ nodup_nodes d)
+
+/-- The letter at a node of the formula with the connectives `op` and the bits `leaf`. -/
+@[expose] def letter (op : List Bool → Connective) (leaf : List Bool → Bool) :
+    List Bool ⊕ List Bool → BitString 3 :=
+  Sum.elim (fun p => (op p).code) fun u => bitLetter (leaf u)
 
 /-- **The word of a balanced formula**: the letters of the connectives of the internal nodes in the
 order `labelOrder`, followed by the letters of the bits of the leaves from left to right. -/
 @[expose] def word (d : ℕ) (op : List Bool → Connective) (leaf : List Bool → Bool) : List Bool :=
-  ((labelOrder d).map (fun p => (op p).code) ++ (paths d).map fun p => bitLetter (leaf p)).flatMap
-    List.ofFn
+  (nodes d).flatMap fun v => List.ofFn (letter op leaf v)
 
 /-- The word of a formula of depth `d` has `2 ^ (d + 1) - 1` letters of three bits. -/
 @[simp] theorem length_word (d : ℕ) (op : List Bool → Connective) (leaf : List Bool → Bool) :
     (word d op leaf).length = (2 ^ (d + 1) - 1) * 3 := by
-  rw [word, List.length_flatMap]
-  simp only [List.length_ofFn, List.map_const', List.sum_replicate_nat, List.length_append,
-    List.length_map, length_paths]
-  have := length_labelOrder d
-  rw [pow_succ]
-  congr 1
-  omega
+  rw [word, List.length_flatMap_of_forall_length_eq fun _ _ => List.length_ofFn, length_nodes]
 
-/-- The letter of an internal node in the word of a formula. -/
-theorem listBlock_word_label {d : ℕ} (op : List Bool → Connective) (leaf : List Bool → Bool)
-    {p : List Bool} (hp : p ∈ labelOrder d) :
-    BitString.listBlock 3 (word d op leaf) ((labelOrder d).idxOf p) = List.ofFn (op p).code := by
-  have h : (labelOrder d).idxOf p < (labelOrder d).length := List.idxOf_lt_length_iff.2 hp
-  rw [word, BitString.listBlock_flatMap List.ofFn (fun _ => List.length_ofFn) _ _
-      (by rw [List.length_append, List.length_map]; omega),
-    List.getElem_append_left (by rwa [List.length_map]), List.getElem_map, List.getElem_idxOf]
+/-- A bit string is the word of a formula exactly when every position carries the letter of its
+node. -/
+theorem ofFn_eq_word_iff {d : ℕ} {op : List Bool → Connective} {leaf : List Bool → Bool}
+    (z : BitString ((2 ^ (d + 1) - 1) * 3)) :
+    List.ofFn z = word d op leaf ↔ ∀ k, BitString.block z k = letter op leaf (node d k) := by
+  have h : word d op leaf =
+      List.ofFn (BitString.blocksEquiv.symm fun k => letter op leaf (node d k)) := by
+    rw [BitString.ofFn_blocksEquiv_symm, word, List.flatMap_def, ← ofFn_node, List.map_ofFn]
+    rfl
+  rw [h, List.ofFn_inj, Equiv.eq_symm_apply, BitString.blocksEquiv_apply, funext_iff]
 
-/-- The letter of a leaf in the word of a formula. -/
-theorem listBlock_word_leaf {d : ℕ} (op : List Bool → Connective) (leaf : List Bool → Bool)
-    {u : List Bool} (hu : u ∈ paths d) :
-    BitString.listBlock 3 (word d op leaf) (2 ^ d - 1 + (paths d).idxOf u) =
-      List.ofFn (bitLetter (leaf u)) := by
-  have h : (paths d).idxOf u < (paths d).length := List.idxOf_lt_length_iff.2 hu
-  have hl : (labelOrder d).length = 2 ^ d - 1 := by
+/-- **Recognizing words of formulas**: a bit string is the word of some formula exactly when its
+first `2 ^ d - 1` letters are letters of connectives and the others are letters of bits. -/
+theorem exists_ofFn_eq_word_iff {d : ℕ} (z : BitString ((2 ^ (d + 1) - 1) * 3)) :
+    (∃ op leaf, List.ofFn z = word d op leaf) ↔ ∀ k : Fin (2 ^ (d + 1) - 1),
+      if (k : ℕ) < 2 ^ d - 1 then ∃ c : Connective, BitString.block z k = c.code
+      else ∃ b, BitString.block z k = bitLetter b := by
+  -- the first `2 ^ d - 1` positions carry the internal nodes
+  have hk (k : Fin (2 ^ (d + 1) - 1)) : (k : ℕ) < 2 ^ d - 1 ↔ ∃ p, node d k = .inl p := by
     have := length_labelOrder d
-    omega
-  rw [word, BitString.listBlock_flatMap List.ofFn (fun _ => List.length_ofFn) _ _
-      (by rw [List.length_append, List.length_map, List.length_map]; omega),
-    List.getElem_append_right (by rw [List.length_map]; omega), List.getElem_map]
-  simp only [List.length_map, hl, Nat.add_sub_cancel_left, List.getElem_idxOf]
-
-/-- **Recognizing the word of a formula**: a bit string is the word of a formula exactly when it
-has the right length, the letter of every internal node at the position of the node in
-`labelOrder`, and the letter of every leaf at its position after these. -/
-theorem eq_word_iff {d : ℕ} {op : List Bool → Connective} {leaf : List Bool → Bool}
-    {z : List Bool} :
-    z = word d op leaf ↔ z.length = (2 ^ (d + 1) - 1) * 3 ∧
-      (∀ p ∈ labelOrder d,
-        BitString.listBlock 3 z ((labelOrder d).idxOf p) = List.ofFn (op p).code) ∧
-      ∀ u ∈ paths d, BitString.listBlock 3 z (2 ^ d - 1 + (paths d).idxOf u) =
-        List.ofFn (bitLetter (leaf u)) := by
-  refine ⟨fun h => h ▸ ⟨length_word .., fun p hp => listBlock_word_label op leaf hp,
-    fun u hu => listBlock_word_leaf op leaf hu⟩, fun ⟨hlen, hlabel, hleaf⟩ => ?_⟩
-  have hblock (k : ℕ) (hk : k < 2 ^ (d + 1) - 1) :
-      BitString.listBlock 3 z k = BitString.listBlock 3 (word d op leaf) k := by
-    have hl : (labelOrder d).length = 2 ^ d - 1 := by
-      have := length_labelOrder d
-      omega
-    rw [pow_succ] at hk
-    by_cases h : k < 2 ^ d - 1
-    · have hk' : k < (labelOrder d).length := by omega
-      have hidx := (nodup_labelOrder d).idxOf_getElem k hk'
-      have hp := List.getElem_mem hk'
-      have h₁ := hlabel _ hp
-      have h₂ := listBlock_word_label op leaf hp
-      rw [hidx] at h₁ h₂
-      rw [h₁, h₂]
-    · have hk' : k - (2 ^ d - 1) < (paths d).length := by
-        rw [length_paths]
-        omega
-      have hidx := (nodup_paths d).idxOf_getElem _ hk'
-      have hu := List.getElem_mem hk'
-      have h₁ := hleaf _ hu
-      have h₂ := listBlock_word_leaf op leaf hu
-      rw [hidx, show 2 ^ d - 1 + (k - (2 ^ d - 1)) = k by omega] at h₁ h₂
-      rw [h₁, h₂]
-  refine List.ext_getElem (by rw [hlen, length_word]) fun n h₁ h₂ => ?_
-  have key (y : List Bool) (hy : n < y.length) :
-      (BitString.listBlock 3 y (n / 3))[n % 3]? = some y[n] := by
-    rw [BitString.listBlock, List.getElem?_take_of_lt (Nat.mod_lt _ (by omega)),
-      List.getElem?_drop, Nat.div_add_mod', List.getElem?_eq_getElem hy]
-  have h := congrArg (·[n % 3]?) (hblock (n / 3) (Nat.div_lt_of_lt_mul (by omega)))
-  exact Option.some.inj ((key z h₁).symm.trans (h.trans (key _ h₂)))
+    rw [← Sum.isLeft_iff]
+    simp only [node, nodes, List.getElem_append, List.length_map]
+    split_ifs <;> simp <;> omega
+  simp only [ofFn_eq_word_iff]
+  constructor
+  · rintro ⟨op, leaf, h⟩ k
+    split_ifs with hl
+    · obtain ⟨p, hp⟩ := (hk k).1 hl
+      exact ⟨op p, by rw [h, hp]; rfl⟩
+    · rcases hv : node d k with p | u
+      · exact absurd ((hk k).2 ⟨p, hv⟩) hl
+      · exact ⟨leaf u, by rw [h, hv]; rfl⟩
+  · intro h
+    have : Nonempty Connective := ⟨.and⟩
+    -- the letter of `z` at a node
+    obtain ⟨y, hy⟩ : ∃ y : List Bool ⊕ List Bool → BitString 3,
+        ∀ k, y (node d k) = BitString.block z k :=
+      ⟨Function.extend (node d) (BitString.block z) fun _ _ => false,
+        fun _ => (node_injective d).extend_apply _ _ _⟩
+    refine ⟨fun p => Function.invFun Connective.code (y (.inl p)), fun u => y (.inr u) 0,
+      fun k => ?_⟩
+    have hkind := h k
+    rcases hv : node d k with p | u
+    · rw [ite_eq_left ((hk k).2 ⟨p, hv⟩)] at hkind
+      obtain ⟨c, hc⟩ := hkind
+      rw [letter, Sum.elim_inl, ← hv, hy, hc,
+        Function.invFun_eq (f := Connective.code) ⟨c, rfl⟩]
+    · rw [ite_eq_right fun hl => by simpa [hv] using (hk k).1 hl] at hkind
+      obtain ⟨b, hb⟩ := hkind
+      rw [letter, Sum.elim_inr, ← hv, hy, hb]
+      rfl
 
 private theorem depth_eq_of_length {d e : ℕ}
     (h : (2 ^ (d + 1) - 1) * 3 = (2 ^ (e + 1) - 1) * 3) : d = e := by
@@ -375,14 +415,10 @@ theorem BalancedFormula.word_mem_iff {d : ℕ} {op : List Bool → Connective}
     word d op leaf ∈ balancedFormulaEvaluation ↔ value d op leaf = true := by
   rw [mem_balancedFormulaEvaluation_iff (length_word ..)]
   refine ⟨fun ⟨op', leaf', h, hv⟩ => ?_, fun h => ⟨op, leaf, rfl, h⟩⟩
-  obtain ⟨-, hlabel, hleaf⟩ := eq_word_iff.1 h
+  rw [word, word, List.flatMap_eq_flatMap_iff_of_forall_length_eq fun _ _ => by simp] at h
   rw [← hv]
-  refine value_congr (fun p hp => ?_) fun u hu => ?_
-  · have hp' := mem_labelOrder.2 hp
-    exact Connective.code_injective (List.ofFn_injective
-      ((listBlock_word_label op leaf hp').symm.trans (hlabel p hp')))
-  · have hu' := mem_paths.2 hu
-    exact congrFun (List.ofFn_injective
-      ((listBlock_word_leaf op leaf hu').symm.trans (hleaf u hu'))) 0
+  exact value_congr
+    (fun p hp => Connective.code_injective (List.ofFn_injective (h _ (inl_mem_nodes.2 hp))))
+    fun u hu => congrFun (List.ofFn_injective (h _ (inr_mem_nodes.2 hu))) 0
 
 end Cslib.Complexity

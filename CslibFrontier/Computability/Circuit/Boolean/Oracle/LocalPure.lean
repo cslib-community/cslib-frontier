@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
-public import CslibFrontier.Computability.Circuit.Replication
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Circuit.ReplicationDepth
+import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Simulation
@@ -34,25 +34,32 @@ constants, which have no wires, and the oracle gates of `oracleSignature`. AND, 
 threshold functions, so a pure oracle circuit is a special threshold oracle circuit; the library
 has no threshold oracle circuits, and that inclusion is not stated.
 
+The reductions of the source cut a computation into blocks of about `n ^ ε` bits. Their resource
+bounds follow from one statement, `exists_pureCircuit_of_blocks`: it suffices to build, for every
+block height `h` and number of levels `t` with `n ≤ 2 ^ (h t)`, a circuit from arbitrary circuits
+for the blocks, with `O(t)` levels and `O(n / 2 ^ h + t)` copies of them. At long inputs the blocks
+are then oracle gates and `2 ^ h` is about `n ^ ε`; at short inputs they are De Morgan circuits
+and `h = 1`; in both cases `t = O(1/ε)`.
+
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.pureOracleModel`: pure oracle circuits of depth at most `d`.
 * `Cslib.Circuits.Boolean.LocalPureClass`: the local classes `[q, ℓ, a]` of pure oracle circuits
   of depth at most `d` with at most `S` wires.
+* `Cslib.Circuits.Boolean.paddedSource`: the sources of one letter of a padded word.
 
 ## Main results
 
 * `Cslib.Circuits.Program.queryArityAtMost_iff_cost_eq_zero`: locality as a weighted cost.
-* `Cslib.Circuits.Boolean.exists_sourceCircuit`, `exists_queryCircuit`, `exists_copiesCircuit`:
-  wiring inputs and constants into an oracle gate or into disjoint copies of a block circuit, with
-  the cost under every weight that vanishes on the constant gates.
-* `Cslib.Circuits.Boolean.cost_mapOp_toOracle_eq_zero`: De Morgan circuits in the oracle basis
-  cost nothing under weights that vanish on the De Morgan operations.
+* `Cslib.Circuits.Boolean.exists_sourceCircuit`, `exists_deMorganCircuit`: wiring inputs and
+  constants, and De Morgan circuits in the oracle basis.
+* `Cslib.Circuits.Boolean.exists_pureCircuit_of_blocks`: blockwise constructions meet the resource
+  bounds of the pure reductions.
 * `Cslib.Circuits.Boolean.localPureClass_of_exists_circuit`: pure oracle circuits of depth
   `O(1/ε)` and `O(n)` wires with `O(n ^ (1 - ε))` oracle gates of fan-in `n ^ ε`, for every `ε`,
   put a language in the local classes.
-* `Cslib.Circuits.Boolean.exists_circuit_of_forall_notMem`: such circuits at lengths without
-  members.
+* `Cslib.Circuits.Boolean.exists_pureCircuit_const`, `exists_circuit_of_forall_notMem`: constant
+  circuits meet all these bounds.
 
 ## References
 
@@ -107,15 +114,22 @@ abbrev LocalPureClass (d : ℕ) (q ℓ a S : ℕ → ℕ) (Yes No : Language Boo
 
 /-! ### Building blocks -/
 
-variable {n N b w k : ℕ}
+variable {n N a b w : ℕ}
 
-/-- A De Morgan circuit in the oracle basis costs nothing under a weight that vanishes on the
-De Morgan operations, such as one that counts only oracle gates. -/
-theorem cost_mapOp_toOracle_eq_zero (c : Circuit signature n w) {f : OracleOp → ℕ}
-    (hf : ∀ op, f (.base op) = 0) : (c.mapOp toOracle).program.cost f = 0 :=
-  (Program.cost_mapOp _ _).trans <|
-    (congrArg (fun g => c.program.cost g) (funext fun op => hf op)).trans <|
-      (c.program.cost_const 0).trans (Nat.zero_mul _)
+/-- The sources of the bits of letter `k` of a word of `L` letters of `w` bits, and of the letter
+`e` for `k` beyond the word. -/
+def paddedSource (e : BitString w) (L k : ℕ) : Fin w → Fin (L * w) ⊕ Bool :=
+  fun j => if h : k < L then .inl (finProdFinEquiv (⟨k, h⟩, j)) else .inr (e j)
+
+/-- Inside the word, `paddedSource` reads a letter. -/
+theorem substitute_paddedSource_of_lt (e : BitString w) {L k : ℕ} (h : k < L)
+    (x : BitString (L * w)) : substitute (paddedSource e L k) x = BitString.block x ⟨k, h⟩ :=
+  funext fun j => by simp [paddedSource, substitute, h, BitString.block]
+
+/-- Beyond the word, `paddedSource` gives the padding letter. -/
+theorem substitute_paddedSource_of_le (e : BitString w) {L k : ℕ} (h : L ≤ k)
+    (x : BitString (L * w)) : substitute (paddedSource e L k) x = e :=
+  funext fun j => by simp [paddedSource, substitute, h.not_gt]
 
 /-- **Sources.** Some oracle circuit of depth at most one has `N` outputs, each an input or a
 constant as `ρ` says, and costs nothing under every weight that vanishes on the constant gates:
@@ -132,10 +146,22 @@ theorem exists_sourceCircuit (ρ : Fin N → Fin n ⊕ Bool) :
     change f (.base (.const false)) + f (.base (.const true)) = 0
     rw [hf, hf]
 
+/-- **De Morgan circuits.** Every function of bit strings is computed by an oracle circuit without
+oracle gates: it costs nothing under every weight that vanishes on the De Morgan operations. -/
+theorem exists_deMorganCircuit (g : BitString a → BitString b) :
+    ∃ c : Circuit oracleSignature a b, (∀ O x, c.eval (oracleInterpretation O) x = g x) ∧
+      ∀ f : OracleOp → ℕ, (∀ op, f (.base op) = 0) → c.program.cost f = 0 := by
+  obtain ⟨c, hc⟩ := Interpretation.IsComplete.exists_computes (I := interpretation) g
+  refine ⟨c.mapOp toOracle, fun O x => ?_, fun f hf => ?_⟩
+  · rw [Circuit.eval_mapOp (I := interpretation), hc]
+  · exact (Program.cost_mapOp _ _).trans <|
+      (congrArg (fun g => c.program.cost g) (funext fun op => hf op)).trans <|
+        (c.program.cost_const 0).trans (Nat.zero_mul _)
+
 /-- **One oracle gate on sources.** Some oracle circuit of depth at most two asks the oracle about
 the word of `N` letters that `ρ` forms from inputs and constants. Under every weight that vanishes
 on the constant gates it costs what the one oracle gate costs. -/
-theorem exists_queryCircuit (ρ : Fin N → Fin n ⊕ Bool) :
+private theorem exists_queryCircuit (ρ : Fin N → Fin n ⊕ Bool) :
     ∃ c : Circuit oracleSignature n 1,
       (∀ O x, c.eval (oracleInterpretation O) x 0 = O.slice N (substitute ρ x)) ∧ c.depth ≤ 2 ∧
         ∀ f : OracleOp → ℕ, (∀ v, f (.base (.const v)) = 0) → c.program.cost f = f (.query N) := by
@@ -147,47 +173,229 @@ theorem exists_queryCircuit (ρ : Fin N → Fin n ⊕ Bool) :
   · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_oneGate]; omega)
   · rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate, hsc f hf, Nat.zero_add]
 
-/-- **Copies of a block circuit on sources.** Some oracle circuit runs `k` disjoint copies of `B`,
-the `i`-th on the inputs and constants selected by `ρ i`. It is at most one level deeper than `B`
-and, under every weight that vanishes on the constant gates, costs `k` times what `B` costs. -/
-theorem exists_copiesCircuit (B : Circuit oracleSignature b w) (ρ : Fin k → Fin b → Fin n ⊕ Bool) :
-    ∃ c : Circuit oracleSignature n (k * w),
-      (∀ O x i, BitString.block (c.eval (oracleInterpretation O) x) i =
-        B.eval (oracleInterpretation O) (substitute (ρ i) x)) ∧
-      c.depth ≤ B.depth + 1 ∧
-        ∀ f : OracleOp → ℕ, (∀ v, f (.base (.const v)) = 0) →
-          c.program.cost f = k * B.program.cost f := by
-  obtain ⟨s, hs, hsd, hsc⟩ := exists_sourceCircuit fun t : Fin (k * b) =>
-    ρ (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2
-  refine ⟨(B.replicate k).comp s, fun O x i => ?_, ?_, fun f hf => ?_⟩
-  · funext j
-    rw [BitString.block_apply, Circuit.eval_comp, Circuit.eval_replicate_apply, hs]
-    refine congrFun (congrArg _ (funext fun t => ?_)) j
-    simp [BitString.block, substitute]
-  · exact (Circuit.depth_comp_le _ _).trans (Nat.add_le_add (Circuit.depth_replicate_le B k) hsd)
-  · rw [Circuit.cost_program_comp, hsc f hf, Circuit.cost_program_replicate, Nat.zero_add]
+/-! ### Constant circuits -/
 
-/-! ### From reductions to local classes -/
-
-/-- **Lengths without members.** At a length at which `L` has no word, a constant circuit decides
-`L`: it has depth one, no wires and no oracle gates. -/
-theorem exists_circuit_of_forall_notMem {O L : Language Bool} {n d : ℕ} (hd : 1 ≤ d)
-    (hL : ∀ x : BitString n, List.ofFn x ∉ L) {C ε : ℝ} (hC : 0 ≤ C) :
-    ∃ c : Circuit oracleSignature n 1, c.depth ≤ d ∧
+/-- **Constant circuits meet the bounds of the pure reductions**: they have depth one, no wires and
+no oracle gates. -/
+theorem exists_pureCircuit_const (O : Language Bool) {d : ℕ} (hd : 1 ≤ d) (z : BitString b)
+    {C ε : ℝ} (hC : 0 ≤ C) :
+    ∃ c : Circuit oracleSignature n b, c.depth ≤ d ∧
       (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
       (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
-      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧
-      ∀ x, c.eval (oracleInterpretation O) x 0 = L.slice n x := by
-  obtain ⟨c, hc, hcd, hcc⟩ := exists_sourceCircuit (n := n) fun _ : Fin 1 => .inr false
-  refine ⟨c, hcd.trans hd, ?_, ?_, ?_, fun x => ?_⟩
+      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧ ∀ x, c.eval (oracleInterpretation O) x = z := by
+  obtain ⟨c, hc, hcd, hcc⟩ := exists_sourceCircuit (n := n) fun j => .inr (z j)
+  refine ⟨c, hcd.trans hd, ?_, ?_, ?_, fun x => hc O x⟩
   · rw [hcc _ fun _ => rfl, Nat.cast_zero]
     positivity
   · rw [hcc _ fun _ => rfl, Nat.cast_zero]
     positivity
   · exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).2
       (hcc _ fun _ => ite_eq_left (Nat.zero_le _))
-  · rw [hc]
-    exact (Bool.eq_false_iff.2 fun h => hL x (Language.slice_eq_true_iff.1 h)).symm
+
+/-- **Lengths without members.** At a length at which `L` has no word, a constant circuit decides
+`L` within the bounds of the pure reductions. -/
+theorem exists_circuit_of_forall_notMem {O L : Language Bool} {d : ℕ} (hd : 1 ≤ d)
+    (hL : ∀ x : BitString n, List.ofFn x ∉ L) {C ε : ℝ} (hC : 0 ≤ C) :
+    ∃ c : Circuit oracleSignature n 1, c.depth ≤ d ∧
+      (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
+      (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
+      c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧
+      ∀ x, c.eval (oracleInterpretation O) x 0 = L.slice n x := by
+  obtain ⟨c, h₁, h₂, h₃, h₄, h₅⟩ := exists_pureCircuit_const (n := n) O hd (fun _ : Fin 1 => false)
+    (ε := ε) hC
+  exact ⟨c, h₁, h₂, h₃, h₄, fun x => (congrFun (h₅ x) 0).trans
+    (Bool.eq_false_iff.2 fun h => hL x (Language.slice_eq_true_iff.1 h)).symm⟩
+
+/-! ### Blockwise constructions -/
+
+/-- If `n ^ ε ≤ 4 ^ k` then `n ≤ 2 ^ (k ⌈2 / ε⌉)`: blocks of height about `ε log n` need only
+`O(1/ε)` levels. -/
+private theorem le_two_pow_of_rpow_le {n k : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
+    (hk : (n : ℝ) ^ ε ≤ 4 ^ k) : n ≤ 2 ^ (k * ⌈2 / ε⌉₊) := by
+  have h2 : (2 : ℝ) ≤ ε * ⌈2 / ε⌉₊ := by
+    rw [mul_comm, ← div_le_iff₀ hε]
+    exact Nat.le_ceil _
+  have : (n : ℝ) ^ 2 ≤ (2 ^ (k * ⌈2 / ε⌉₊)) ^ 2 :=
+    calc (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) := (Real.rpow_two _).symm
+      _ ≤ (n : ℝ) ^ (ε * ⌈2 / ε⌉₊) := Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.2 hn) h2
+      _ = ((n : ℝ) ^ ε) ^ ⌈2 / ε⌉₊ := by rw [Real.rpow_mul (Nat.cast_nonneg _), Real.rpow_natCast]
+      _ ≤ (4 ^ k) ^ ⌈2 / ε⌉₊ := pow_le_pow_left₀ (by positivity) hk _
+      _ = _ := by
+        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, ← pow_mul, ← pow_mul]
+        ring
+  exact_mod_cast (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 this
+
+/-- **Block circuits of a suitable height.** Let the functions `g r` be answered bit by bit by the
+oracle on queries of at most `s 2 ^ r` bits, and computed without oracle gates by circuits `E r`.
+For every `ε` in `(0, 1)` and length `n ≥ 1` there are a height `h`, with `n ≤ 2 ^ (h t)` for
+`t = (s + 1) ⌈2 / ε⌉`, and circuits for the functions `g r` whose depth is bounded, with `O(2 ^ h)`
+wires, `O(2 ^ h / n ^ ε)` oracle gates and fan-in at most `n ^ ε` for `r ≤ h`. -/
+private theorem exists_blockCircuits {O : Language Bool} {s : ℕ} {m q : ℕ → ℕ}
+    (g : ∀ r, BitString (m r) → BitString w) (ρ : ∀ r, Fin w → Fin (q r) → Fin (m r) ⊕ Bool)
+    (hρ : ∀ r y j, O.slice (q r) (substitute (ρ r j) y) = g r y j) (hq : ∀ r, q r ≤ s * 2 ^ r)
+    (E : ∀ r, Circuit oracleSignature (m r) w) (hE : ∀ r y, (E r).eval (oracleInterpretation O) y =
+      g r y) (hE0 : ∀ r (f : OracleOp → ℕ), (∀ op, f (.base op) = 0) → (E r).program.cost f = 0)
+    (hn : 1 ≤ n) {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) :
+    ∃ h, 0 < h ∧ n ≤ 2 ^ (h * ((s + 1) * ⌈2 / ε⌉₊)) ∧ 2 ^ h ≤ 2 * n ∧
+      ∃ B : ∀ r, Circuit oracleSignature (m r) w,
+        (∀ r y, (B r).eval (oracleInterpretation O) y = g r y) ∧
+        ∃ M : ℕ, (M : ℝ) * (n : ℝ) ^ ε ≤ 2 * w * (s + 1) * 2 ^ h ∧
+          ∀ r ≤ h, (B r).depth ≤ max 2 (max (E 0).depth (E 1).depth) ∧
+            (B r).program.cost OracleOp.arity ≤ (w * (s + 1) + (E 0).program.cost OracleOp.arity +
+              (E 1).program.cost OracleOp.arity) * 2 ^ h ∧
+            (B r).program.cost OracleOp.queryWeight ≤ M ∧
+            (B r).program.cost (fun op => if op.queryArity ≤ ⌊(n : ℝ) ^ ε⌋₊ then 0 else 1) = 0 := by
+  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
+  have hxn : (n : ℝ) ^ ε ≤ n :=
+    (Real.rpow_le_rpow_of_exponent_le hn1 hε1.le).trans_eq (Real.rpow_one _)
+  by_cases hx : (2 * (s + 1) : ℝ) ^ 2 ≤ (n : ℝ) ^ ε
+  · -- Long inputs: oracle gates, with `2 ^ h` about `n ^ ε / (s + 1)`.
+    have hs : (0 : ℝ) < s + 1 := by positivity
+    obtain ⟨h, hlo, hup⟩ := exists_nat_pow_near (x := (n : ℝ) ^ ε / (s + 1)) (y := 2)
+      (by rw [le_div_iff₀ hs]; nlinarith) one_lt_two
+    rw [le_div_iff₀ hs] at hlo
+    rw [div_lt_iff₀ hs, pow_succ] at hup
+    have h2s : (2 * (s + 1) : ℝ) < 2 ^ h := by nlinarith
+    have hh : 0 < h := Nat.pos_of_ne_zero fun h0 => by
+      rw [h0, pow_zero] at h2s
+      linarith
+    have h2n : 2 ^ h ≤ n := by
+      exact_mod_cast (le_mul_of_one_le_right (by positivity)
+        (le_add_of_nonneg_left (Nat.cast_nonneg s))).trans (hlo.trans hxn)
+    have hnt : n ≤ 2 ^ (h * ((s + 1) * ⌈2 / ε⌉₊)) := by
+      refine (le_two_pow_of_rpow_le hn hε ?_).trans (Nat.pow_le_pow_right two_pos
+        (Nat.mul_le_mul_left h (Nat.le_mul_of_pos_left _ s.succ_pos)))
+      rw [show (4 : ℝ) ^ h = 2 ^ h * 2 ^ h by rw [← mul_pow]; norm_num]
+      nlinarith
+    choose Q hQ hQd hQc using fun r j => exists_queryCircuit (ρ r j)
+    have hcost (r) (f : OracleOp → ℕ) (hf : ∀ v, f (.base (.const v)) = 0) :
+        (Circuit.pi (Q r)).program.cost f = w * f (.query (q r)) := by
+      rw [Circuit.cost_program_pi, Finset.sum_congr rfl fun j _ => hQc r j f hf, Finset.sum_const,
+        Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    refine ⟨h, hh, hnt, h2n.trans (by omega), fun r => Circuit.pi (Q r),
+      fun r y => funext fun j => ?_, w, ?_, fun r hr => ?_⟩
+    · rw [Circuit.eval_pi]
+      exact (hQ r j O y).trans (hρ r y j)
+    · linarith [mul_le_mul_of_nonneg_left hup.le (Nat.cast_nonneg (α := ℝ) w)]
+    have hqr : q r ≤ s * 2 ^ h :=
+      (hq r).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hr))
+    refine ⟨(Circuit.depth_pi_le _ (hQd r)).trans (le_max_left _ _), ?_, ?_, ?_⟩
+    · rw [hcost r _ fun _ => rfl]
+      refine (Nat.mul_le_mul_left w (hqr.trans
+        (Nat.mul_le_mul_right _ (show s ≤ s + 1 by omega)))).trans ?_
+      rw [← Nat.mul_assoc]
+      exact Nat.mul_le_mul_right _ (by omega)
+    · rw [hcost r _ fun _ => rfl, OracleOp.queryWeight_query, mul_one]
+    · have : q r ≤ ⌊(n : ℝ) ^ ε⌋₊ := by
+        refine Nat.le_floor (le_trans ?_ hlo)
+        rw [mul_comm]
+        exact_mod_cast hqr.trans (Nat.mul_le_mul_right _ (show s ≤ s + 1 by omega))
+      rw [hcost r _ fun _ => ite_eq_left (Nat.zero_le _), OracleOp.queryArity_query,
+        ite_eq_left this, mul_zero]
+  · -- Short inputs: De Morgan circuits for the blocks of height one.
+    rw [not_le] at hx
+    have hS : 2 * (s + 1) ≤ 2 ^ (s + 1) :=
+      pow_succ' 2 s ▸ Nat.mul_le_mul_left 2 Nat.lt_two_pow_self
+    have hnt : n ≤ 2 ^ (1 * ((s + 1) * ⌈2 / ε⌉₊)) := by
+      rw [Nat.one_mul]
+      refine le_two_pow_of_rpow_le hn hε (hx.le.trans ?_)
+      rw [show (4 : ℝ) ^ (s + 1) = (2 ^ (s + 1)) ^ 2 by rw [← pow_mul, mul_comm, pow_mul]; norm_num]
+      exact pow_le_pow_left₀ (by positivity) (by exact_mod_cast hS) 2
+    refine ⟨1, one_pos, hnt, by omega, E, hE, 0, by rw [Nat.cast_zero, zero_mul]; positivity,
+      fun r hr => ⟨?_, ?_, (hE0 r _ fun _ => rfl).le, hE0 r _ fun _ => ite_eq_left (Nat.zero_le _)⟩⟩
+    · rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hr with rfl | rfl <;> omega
+    · rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hr with rfl | rfl <;> omega
+
+/-- **Pure reductions from blockwise constructions.** Let the functions `g r` be answered bit by
+bit by the oracle `O` on queries of at most `s 2 ^ r` bits. Fix `K` and a weight bound `R` that
+vanishes under weights vanishing on the De Morgan operations. Then there is an `A` such that for
+every `ε` in `(0, 1)` there is a `C` for which the following holds at every length `n ≥ 1`.
+
+Suppose that for all `h ≥ 1` and `t` with `n ≤ 2 ^ (h t)` and all circuits `B r` computing `g r`,
+of depth at most `D` for `r ≤ h`, some circuit with the property `Φ` has depth at most
+`(t + 1) (D + 1) + K` and is made of `N` blocks, with `2 ^ h N ≤ K (n + (t + 1) 2 ^ h)`, and
+`O(n)` further gates, in the sense of the cost bound `N M + n R`. Then some circuit with the
+property `Φ` has depth at most `A / ε`, at most `C n` wires and at most `C n ^ (1 - ε)` oracle
+gates, each of fan-in at most `n ^ ε`. -/
+theorem exists_pureCircuit_of_blocks {O : Language Bool} {s K : ℕ} {m q : ℕ → ℕ}
+    (g : ∀ r, BitString (m r) → BitString w) (ρ : ∀ r, Fin w → Fin (q r) → Fin (m r) ⊕ Bool)
+    (hρ : ∀ r y j, O.slice (q r) (substitute (ρ r j) y) = g r y j) (hq : ∀ r, q r ≤ s * 2 ^ r)
+    (R : (OracleOp → ℕ) → ℕ) (hR : ∀ f : OracleOp → ℕ, (∀ op, f (.base op) = 0) → R f = 0) :
+    ∃ A : ℕ, ∀ ε : ℝ, 0 < ε → ε < 1 → 1 ≤ ⌊(A : ℝ) / ε⌋₊ ∧ ∃ C : ℝ, 0 ≤ C ∧
+      ∀ (n v : ℕ) (Φ : Circuit oracleSignature n v → Prop), 1 ≤ n →
+        (∀ h t : ℕ, 0 < h → n ≤ 2 ^ (h * t) → ∀ B : ∀ r, Circuit oracleSignature (m r) w,
+          (∀ r y, (B r).eval (oracleInterpretation O) y = g r y) →
+            ∀ D, (∀ r ≤ h, (B r).depth ≤ D) →
+              ∃ c, Φ c ∧ c.depth ≤ (t + 1) * (D + 1) + K ∧
+                ∃ N, 2 ^ h * N ≤ K * (n + (t + 1) * 2 ^ h) ∧
+                  ∀ f : OracleOp → ℕ, (∀ u, f (.base (.const u)) = 0) → ∀ M,
+                    (∀ r ≤ h, (B r).program.cost f ≤ M) → c.program.cost f ≤ N * M + n * R f) →
+        ∃ c, c.depth ≤ ⌊(A : ℝ) / ε⌋₊ ∧
+          (c.program.cost OracleOp.arity : ℝ) ≤ C * n ∧
+          (c.program.cost OracleOp.queryWeight : ℝ) ≤ C * (n : ℝ) ^ (1 - ε) ∧
+          c.QueryArityAtMost ⌊(n : ℝ) ^ ε⌋₊ ∧ Φ c := by
+  choose E hE hE0 using fun r => exists_deMorganCircuit (g r)
+  obtain ⟨D, hD⟩ : ∃ D, D = max 2 (max (E 0).depth (E 1).depth) := ⟨_, rfl⟩
+  obtain ⟨P, hP⟩ : ∃ P, P = w * (s + 1) + (E 0).program.cost OracleOp.arity +
+      (E 1).program.cost OracleOp.arity := ⟨_, rfl⟩
+  refine ⟨(3 * (s + 1) + 1) * (D + 1) + K, fun ε hε hε1 => ?_⟩
+  obtain ⟨T, hT⟩ : ∃ T, T = (s + 1) * ⌈2 / ε⌉₊ := ⟨_, rfl⟩
+  have hTε : ((T : ℝ) + 1) * ε ≤ 3 * (s + 1) + 1 := by
+    have h : (⌈2 / ε⌉₊ : ℝ) * ε ≤ 3 := by
+      have := mul_le_mul_of_nonneg_right (Nat.ceil_lt_add_one (a := 2 / ε) (by positivity)).le hε.le
+      rw [add_mul, div_mul_cancel₀ _ hε.ne', one_mul] at this
+      linarith
+    have := mul_le_mul_of_nonneg_left h (show (0 : ℝ) ≤ s + 1 by positivity)
+    rw [hT]
+    push_cast
+    linarith
+  have hdepth : (((T + 1) * (D + 1) + K : ℕ) : ℝ) ≤ ((3 * (s + 1) + 1) * (D + 1) + K : ℕ) / ε := by
+    rw [le_div_iff₀ hε]
+    have h₁ := mul_le_mul_of_nonneg_right hTε (show (0 : ℝ) ≤ D + 1 by positivity)
+    have h₂ := mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) K) hε1.le
+    push_cast
+    linarith
+  refine ⟨Nat.le_floor (le_trans (Nat.cast_le.2 ?_) hdepth),
+    ((K * (2 * T + 3) * (P + 2 * w * (s + 1)) + R OracleOp.arity : ℕ) : ℝ), Nat.cast_nonneg _,
+    fun n v Φ hn build => ?_⟩
+  · exact le_add_right (Nat.mul_pos T.succ_pos D.succ_pos)
+  obtain ⟨h, hh, hnt, h2n, B, hB, M, hM, hBr⟩ :=
+    exists_blockCircuits g ρ hρ hq E (fun r => hE r O) hE0 hn hε hε1
+  rw [← hT] at hnt
+  obtain ⟨c, hc, hcd, N, hN, hcc⟩ := build h T hh hnt B hB D fun r hr => hD ▸ (hBr r hr).1
+  have hNn : 2 ^ h * N ≤ K * (2 * T + 3) * n := by
+    refine hN.trans ?_
+    rw [Nat.mul_assoc]
+    refine Nat.mul_le_mul_left _ ?_
+    have := Nat.mul_le_mul_left (T + 1) h2n
+    linarith
+  refine ⟨c, hcd.trans (Nat.le_floor hdepth), ?_, ?_, ?_, hc⟩
+  · have := hcc OracleOp.arity (fun _ => rfl) (P * 2 ^ h) fun r hr => hP ▸ (hBr r hr).2.1
+    rw [← Nat.cast_mul, Nat.cast_le]
+    have hPN := Nat.mul_le_mul (Nat.le_add_right P (2 * w * (s + 1))) hNn
+    exact this.trans (by linarith)
+  · have := hcc OracleOp.queryWeight (fun _ => rfl) M fun r hr => (hBr r hr).2.2.1
+    rw [hR _ fun _ => rfl, mul_zero, add_zero] at this
+    have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
+    refine le_of_mul_le_mul_right ?_ (Real.rpow_pos_of_pos hn0 ε)
+    rw [mul_assoc, ← Real.rpow_add hn0, sub_add_cancel, Real.rpow_one]
+    have h₁ : (c.program.cost OracleOp.queryWeight : ℝ) ≤ N * M := by exact_mod_cast this
+    have h₂ : (2 : ℝ) ^ h * N ≤ (K * (2 * T + 3) : ℕ) * n := by exact_mod_cast hNn
+    have h₃ : ((K * (2 * T + 3) * (2 * w * (s + 1)) : ℕ) : ℝ) ≤
+        (K * (2 * T + 3) * (P + 2 * w * (s + 1)) + R OracleOp.arity : ℕ) :=
+      Nat.cast_le.2 ((Nat.mul_le_mul_left _ (Nat.le_add_left _ _)).trans (Nat.le_add_right _ _))
+    refine (mul_le_mul_of_nonneg_right h₁ (by positivity)).trans (le_trans ?_
+      (mul_le_mul_of_nonneg_right h₃ hn0.le))
+    rw [Nat.cast_mul _ (2 * w * (s + 1))]
+    push_cast at h₂ ⊢
+    linarith [mul_le_mul_of_nonneg_left hM (N.cast_nonneg : (0 : ℝ) ≤ N),
+      mul_le_mul_of_nonneg_left h₂ (show (0 : ℝ) ≤ 2 * w * (s + 1) by positivity)]
+  · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 (Nat.le_zero.1 ?_)
+    refine (hcc _ (fun _ => ite_eq_left (Nat.zero_le _)) 0 fun r hr => (hBr r hr).2.2.2.le).trans ?_
+    rw [hR _ fun _ => ite_eq_left (Nat.zero_le _)]
+    simp
+
+/-! ### From reductions to local classes -/
 
 /-- **Pure reductions give local classes.** Suppose one oracle `O` and, for each `ε` in `(0, 1)`,
 a constant `C` are such that at every input length `n` a pure oracle circuit of depth at most

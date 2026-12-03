@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Computability.Language
 public import Mathlib.Algebra.Group.End
+import CslibFrontier.Foundations.Data.List.FixedWidth
 
 /-!
 # The word problem over `S₅` and connectivity in graphs of width five
@@ -104,18 +105,9 @@ theorem matrixWord_ofFn {n : ℕ} (A : Fin n → Matrix (Fin 5) (Fin 5) Bool) :
   rfl
 
 /-- A word determines its sequence of matrices. -/
-theorem matrixWord_injective : Function.Injective matrixWord := by
-  intro As Bs h
-  have hlen : As.length = Bs.length := by
-    have := congrArg List.length h
-    simp only [length_matrixWord] at this
-    omega
-  refine List.ext_getElem hlen fun i hi hi' => matrixLetter_injective (List.ofFn_injective ?_)
-  have hletter (A : Matrix (Fin 5) (Fin 5) Bool) : (List.ofFn (matrixLetter A)).length = 5 * 5 :=
-    List.length_ofFn
-  have := congrArg (fun z => BitString.listBlock (5 * 5) z i) h
-  simpa only [matrixWord, BitString.listBlock_flatMap _ hletter _ _ hi,
-    BitString.listBlock_flatMap _ hletter _ _ hi'] using this
+theorem matrixWord_injective : Function.Injective matrixWord :=
+  List.flatMap_injective_of_forall_length_eq (k := 5 * 5) (by omega) (fun _ => List.length_ofFn)
+    (List.ofFn_injective.comp matrixLetter_injective)
 
 /-- A word determines its sequence of permutations. -/
 theorem permWord_injective : Function.Injective permWord := fun _ _ h =>

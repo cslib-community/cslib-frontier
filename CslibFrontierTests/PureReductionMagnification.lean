@@ -67,17 +67,21 @@ example : [false, true, false, true, false, false, false, true, false] ∉
     balancedFormulaEvaluation := by
   rw [mem_balancedFormulaEvaluation_iff (d := 1) rfl]
   rintro ⟨op, leaf, h, -⟩
-  have := (eq_word_iff.1 h).2.2 [true] (by simp [paths])
-  simp [BitString.listBlock, paths, bitLetter, List.ofFn_succ] at this
+  have h2 := (exists_ofFn_eq_word_iff (d := 1)
+    ![false, true, false, true, false, false, false, true, false]).1 ⟨op, leaf, h⟩ ⟨2, by decide⟩
+  rw [ite_eq_right (by decide)] at h2
+  exact absurd h2 (by decide)
 
 /-- Three set bits are not the letter of a connective. -/
 example : [true, true, true, true, false, false, true, false, false] ∉
     balancedFormulaEvaluation := by
   rw [mem_balancedFormulaEvaluation_iff (d := 1) rfl]
   rintro ⟨op, leaf, h, -⟩
-  have := (eq_word_iff.1 h).2.1 [] (by simp [labelOrder])
-  cases hop : op [] <;>
-    simp [BitString.listBlock, labelOrder, hop, Connective.code, List.ofFn_succ] at this
+  have h0 := (exists_ofFn_eq_word_iff (d := 1)
+    ![true, true, true, true, false, false, true, false, false]).1 ⟨op, leaf, h⟩ ⟨0, by decide⟩
+  rw [ite_eq_left (by decide)] at h0
+  obtain ⟨c, hc⟩ := h0
+  cases c <;> exact absurd hc (by decide)
 
 /-- A single bit is not a word: the words of depth zero are letters of three bits. -/
 example : [true] ∉ balancedFormulaEvaluation := fun h => by
