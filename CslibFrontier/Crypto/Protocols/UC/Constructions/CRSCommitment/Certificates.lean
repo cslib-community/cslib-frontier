@@ -70,24 +70,13 @@ private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B
 
 private theorem length_encCRSSimRec_sanitize_le (B q : ℕ) (st : CRSSimState) :
     (encCRSSimRec (sanitizeSimState B q st).recState).length ≤ 3 * B + 3 := by
-  have hsome (c : CRSCommitMsg) (h : c.c₁.length ≤ B ∧ c.c₂.length ≤ B) :
-      (encCRSSimRec (.committed (some c))).length ≤ 3 * B + 3 := by
-    change (true :: true :: encCRSCommitMsg c).length ≤ _
-    rw [List.length_cons, List.length_cons, length_encCRSCommitMsg]
-    omega
-  have hnone : (encCRSSimRec (.committed none)).length ≤ 3 * B + 3 :=
-    (by decide : ([true] : List Bool).length ≤ 3).trans (Nat.le_add_left 3 _)
-  rcases hr : st.recState with _ | (_ | c) | _
-  · simp only [sanitizeSimState, hr]
-    exact (by decide : ([false, false] : List Bool).length ≤ 3).trans (Nat.le_add_left 3 _)
-  · simp only [sanitizeSimState, hr]
-    exact hnone
-  · simp only [sanitizeSimState, hr]
-    split_ifs with h
-    · exact hsome c h
-    · exact hnone
-  · simp only [sanitizeSimState, hr]
-    exact (by decide : ([false, true] : List Bool).length ≤ 3).trans (Nat.le_add_left 3 _)
+  rcases hr : st.recState with _ | (_ | c) | _ <;> simp only [sanitizeSimState, hr]
+  · simp only [length_encCRSSimRec]; omega
+  · simp only [length_encCRSSimRec]; omega
+  · split_ifs with h
+    · simp only [length_encCRSSimRec, length_encCRSCommitMsg]; omega
+    · simp only [length_encCRSSimRec]; omega
+  · simp only [length_encCRSSimRec]; omega
 
 /-- The encoding of a sanitized simulator state has length at most
 `26 * B + 6 * (encNat q).length + 24`, for the clamp bound `B` and every positive modulus `q`. -/
@@ -253,9 +242,7 @@ private noncomputable def crsCommitSimCertificate (F : PrimeOrderGroupFamily) {d
   codec _ _ := crsSimWordCodec
   init := crsCommitSim_init_isPPTOn F hd
   handle := crsCommitSim_handle_isOraclePPTOn F hd
-  normalize := (crsSimStateDecoder.computableInPolyTime.encoding_comp.comp
-    (ComputableInPolyTime.snd (encPPTParam 2) encBits)).of_enc_eq fun _ => by
-    simp only [Function.comp_apply, crsSimWordCodec_enc, crsSimWordCodec_decode]; rfl
+  normalize := WordCodec.computable_normalize_ofDecoder crsSimStateDecoder
   growth p _ := stateBound F d p
   growth_poly := (polyBounded_stateBound F hd).comp (g := Prod.fst)
     (ComputableInPolyTime.fst (encPPTParam 2) encBits).polyBounded_length
@@ -263,8 +250,6 @@ private noncomputable def crsCommitSimCertificate (F : PrimeOrderGroupFamily) {d
     unfold wordHandle at hresult
     dsimp only at hresult
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    change (crsSimWordCodec.enc y.2).length ≤ _
-    rw [crsSimWordCodec_enc]
     exact (length_encCRSSimState_handle_le F d p _ _ y hy).trans (Nat.le_add_left _ _)
 
 /-- The simulator `crsCommitSim F d` is uniform strict PPT over `fcomIdealNetPort` and
@@ -286,11 +271,9 @@ private theorem crsCommitSim_boundedState (F : PrimeOrderGroupFamily) {d : ℕ �
       ∀ (p : PPTParam 2) q s y,
         y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net fcomIdealNetPort)
           p.replyBound (((crsCommitSim F d p.secParam p.corrupted).handle q).run s)) →
-        (((crsCommitSimCertificate F hd).codec p.secParam p.corrupted).enc y.2).length ≤ B p := by
-  refine ⟨stateBound F d, polyBounded_stateBound F hd, fun p q s y hy => ?_⟩
-  change (crsSimWordCodec.enc y.2).length ≤ _
-  rw [crsSimWordCodec_enc]
-  exact length_encCRSSimState_handle_le F d p q s y hy
+        (((crsCommitSimCertificate F hd).codec p.secParam p.corrupted).enc y.2).length ≤ B p :=
+  ⟨stateBound F d, polyBounded_stateBound F hd, fun p q s y hy =>
+    length_encCRSSimState_handle_le F d p q s y hy⟩
 
 /-- Composing `crsCommitSim F d` with any uniform strict-PPT real adversary `A` yields a uniform
 strict-PPT ideal adversary `compSim (crsCommitSim F d) A`, with no admissibility condition on `A`,

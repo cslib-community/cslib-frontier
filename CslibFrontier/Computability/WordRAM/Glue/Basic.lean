@@ -58,7 +58,7 @@ variable {B : Basis} {k r : ℕ}
 memory access, random choice or word-width read is permitted. This is a predicate on the
 existing language, not a second program syntax. -/
 @[expose] def Code.IsGlue : Code B r → Prop
-  | .op (.const _ _) | .op (.copy _ _) => True
+  | .skip | .op (.const _ _) | .op (.copy _ _) => True
   | .op (.alu f _ _) => ¬B.ReadsWidth f
   | .seq a b | .branch _ a b => a.IsGlue ∧ b.IsGlue
   | _ => False
@@ -69,7 +69,8 @@ theorem Code.IsGlue.not_readsWidth {c : Code B r} (h : c.IsGlue) : ¬c.ReadsWidt
   | op o => cases o <;> simp_all [Code.IsGlue, Code.ReadsWidth, Op.ReadsWidth]
   | seq a b ha hb | branch cond a b ha hb =>
     exact fun hc => hc.elim (ha h.1) (hb h.2)
-  | loop | rand => exact h.elim
+  | skip => exact id
+  | loop | loopUntil | rand => exact h.elim
 
 /-- The uniform native contract shared by existential and retained scalar certificates.
 Inputs may alias; only the scratch bank is fresh and injective. No whole-state boundedness

@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
@@ -431,13 +432,6 @@ private theorem length_encodeBlockList {n : ℕ} (bs : List (BitString n)) :
     (encodeBlockList bs).length = bs.length * n := by
   simp [encodeBlockList, List.length_flatMap]
 
-private theorem toBlocks_encodeBlockList {n : ℕ} (hn : 0 < n) (bs : List (BitString n)) :
-    BitString.toBlocks n (encodeBlockList bs) = bs := by
-  have h := BitString.listRows_flatten (width := n) (bs.map List.ofFn) (by simp)
-  rw [List.length_map, ← List.flatMap_def, ← encodeBlockList, ← Nat.mul_div_cancel bs.length hn,
-    ← length_encodeBlockList, BitString.listRows_eq_map_ofFn_toBlocks] at h
-  exact List.map_injective_iff.mpr List.ofFn_injective h
-
 private theorem cbcInputBlocks_injective {n ℓ : ℕ} :
     Function.Injective (cbcInputBlocks (n := n) (ℓ := ℓ)) := by
   rintro ⟨k, f⟩ ⟨k', f'⟩ h
@@ -486,7 +480,7 @@ def cbcInputCodec (n ℓ : ℕ) (hn : 0 < n) : OracleCodec Unit (CBCInput n ℓ)
       rcases q with ⟨k, f⟩
       let bs := cbcInputBlocks ⟨k, f⟩
       have hpad : BitString.toBlocks n (encodeBlockList bs) = bs :=
-        toBlocks_encodeBlockList hn bs
+        BitString.toBlocks_flatMap_ofFn hn bs
       have hbsLen : bs.length = k.val + 1 := length_cbcInputBlocks ⟨k, f⟩
       have hcond :
           (BitString.toBlocks n (encodeBlockList bs)).length - 1 < ℓ ∧
@@ -582,7 +576,7 @@ def lengthPrependedCodec (n L : ℕ) (hL : L < 2 ^ n) :
           (by simp [lengthPrependedBlocks, BitString.length_toBlocks])
       · let bs := lengthPrependedBlocks ⟨k, f⟩
         have hpad : BitString.toBlocks n (encodeBlockList bs) = bs :=
-          toBlocks_encodeBlockList hn bs
+          BitString.toBlocks_flatMap_ofFn hn bs
         have hbsLen : bs.length = k.val := length_lengthPrependedBlocks ⟨k, f⟩
         have hcond :
             (BitString.toBlocks n (encodeBlockList bs)).length <
@@ -1149,7 +1143,7 @@ theorem advantage_cbcMac_le {family : List Bool → List Bool → List Bool}
           have hword : cbcMacWord (fun _ x => randomFunctionOracle n g x) n [] w =
               List.ofFn (cbcMacFinite g q) := by
             rw [cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g),
-              henc, toBlocks_encodeBlockList hn, cbcMacFinite]
+              henc, encodeBlockList, BitString.toBlocks_flatMap_ofFn hn, cbcMacFinite]
           simp [codec, cbcInputCodec, run_cbcMacQueries, hword]
       simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform, hrunG]
       rw [eval_table_run_eq_coinLaw_bind]
@@ -1229,7 +1223,8 @@ theorem advantage_lengthPrependedCbcMac_le {family : List Bool → List Bool →
               rw [prependLengthWord, hwDiv, ← ofFn_blockCountBlock hL q.1, henc]
               simp only [cbcInputBlocks_prependLength, encodeBlockList, List.flatMap_cons]
             rw [cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g),
-              hprepEq, toBlocks_encodeBlockList hn, lengthPrependedCbcMac, cbcMacFinite]
+              hprepEq, encodeBlockList, BitString.toBlocks_flatMap_ofFn hn, lengthPrependedCbcMac,
+              cbcMacFinite]
         simp [codec, lengthPrependedCodec, run_cbcMacQueries, hword]
     simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform, hrunG]
     exact eval_table_run_eq_coinLaw_bind _ _ _

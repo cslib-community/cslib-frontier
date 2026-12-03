@@ -27,10 +27,10 @@ Checked with no hypothesis:
   through the total decoders, what the decoders return on words that encode nothing, and the
   `Computational.outerNetPort` layout;
 * a concrete strict-PPT environment `Z` end to end (admitted tester for every corruption set,
-  `isPPT_fixedCRSRun` with and without `absorbAdversary`, and `crsCommitDummyWitness_of_ddh`);
+  `isPPT_fixedCRSRun` directly on `schnorrGroups` with no decoder hypothesis, and
+  `crsCommitDummyWitness_of_ddh`);
 * the simulator's certificates `crsCommitSim_isPPT` and `isPPT_compSim_crsCommitSim` at the Schnorr
-  group of order `11` in `(ZMod 23)ˣ` with the constant setup, `isPPT_fixedCRSRun` at a family
-  that has this one group (whose description decoder is a constant), and `CRSCommitReplyFits`
+  group of order `11` in `(ZMod 23)ˣ` with the constant setup, and `CRSCommitReplyFits`
   boundaries.
 -/
 
@@ -129,11 +129,11 @@ example : crsCommitRealNetPort = Computational.outerNetPort fcomPartyPort crsCom
 /-- A concrete tester, end to end. The environment `Z` makes one request: it asks the receiver for
 its output and accepts exactly when the receiver reports an opening to `true`. It is strict PPT
 over `fcomPartyPort` and the control port `crsCommitRealNetPort`; it is an admitted tester against
-the dummy adversary for every corruption set; given a total decoder of group descriptions, the
-DDH distinguisher `fixedCRSRun` built from it and a constant sampler is strict PPT at
-`schnorrGroups`, with the dummy adversary absorbed (`isPPT_fixedCRSRun`) and as it stands; and
-under the hypotheses of `crsCommitDummyWitness_of_ddh` its real execution with the dummy adversary
-and its ideal execution with the simulator are computationally close, for every corruption set. -/
+the dummy adversary for every corruption set; the DDH distinguisher `fixedCRSRun` built from it and
+a constant sampler is strict PPT directly at `schnorrGroups` (`isPPT_fixedCRSRun`, with no decoder
+hypothesis); and under the hypotheses of `crsCommitDummyWitness_of_ddh` its real execution with the
+dummy adversary and its ideal execution with the simulator are computationally close, for every
+corruption set. -/
 example :
     let Z : Environment 2 CommitmentInput CommitmentOutput
         (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -145,13 +145,9 @@ example :
       (∀ C, (crsCommitSource crsCommitRealNetPort).Tests fcomPartyPort crsCommitRealNetPort
         (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
           (RoutedNetR CommitmentOutput CRSCommitFullNetR)) C Z) ∧
-      (∀ (_ : Decoder schnorrGroups.encDesc) (C : Finset (Fin 2)),
-        (fixedCRSRun schnorrGroups C
-          (absorbAdversary C (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-            (RoutedNetR CommitmentOutput CRSCommitFullNetR)) Z) draw).IsPPT ∧
-          (fixedCRSRun schnorrGroups C Z draw).IsPPT) ∧
+      (∀ C : Finset (Fin 2), (fixedCRSRun schnorrGroups C Z draw).IsPPT) ∧
       ∀ {d : ℕ → schnorrGroups.Desc}, ComputableInPolyTime d encUnary schnorrGroups.encDesc →
-        Decoder schnorrGroups.encDesc → schnorrGroups.DDH (fun n => PMF.pure (d n)) →
+        schnorrGroups.DDH (fun n => PMF.pure (d n)) →
         ∀ C : Finset (Fin 2),
         Computational.Close
           (exec (crsCommitProtocol schnorrGroups d)
@@ -176,13 +172,11 @@ example :
       ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, map_eq_bind_pure_comp]
   have hdraw : IsPPTOn encUnary encBits draw :=
     (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) [true, false]).isPPTOn
-  refine ⟨hZ, fun C => crsCommitSource_tests_dummy C hZ, fun descDecoder C => ?_,
-    fun hd descDecoder hddh C =>
-      (crsCommitDummyWitness_of_ddh schnorrGroups hd descDecoder hddh).close C Z
+  exact ⟨hZ, fun C => crsCommitSource_tests_dummy C hZ,
+    fun C => isPPT_fixedCRSRun schnorrGroups C hZ hdraw,
+    fun hd hddh C =>
+      (crsCommitDummyWitness_of_ddh schnorrGroups hd hddh).close C Z
         (crsCommitSource_tests_dummy C hZ)⟩
-  have h := isPPT_fixedCRSRun schnorrGroups descDecoder C crsCommitSource_eligible_dummy.1 hZ
-    (crsCommitSource_tests_dummy C hZ).2 hdraw
-  exact ⟨h, by rwa [absorbAdversary_dummy] at h⟩
 
 /-! ### Certificates at a concrete group, with no hypothesis -/
 
@@ -203,66 +197,6 @@ example :
   exact ⟨rfl, crsCommitSim_isPPT schnorrGroups (.const d23),
     isPPT_compSim_crsCommitSim schnorrGroups (.const d23) crsCommitRealNetPort
       crsCommitSource_eligible_dummy.1⟩
-
-/-- The decoder hypothesis of `isPPT_fixedCRSRun` can be met on Schnorr-group words: the
-restriction of `schnorrGroups` to the single group of order `11` is a family with a total decoder
-of descriptions (a constant), and there `fixedCRSRun` is strict PPT for every strict-PPT
-environment and sampler and every corruption set. This is about the running time of the
-distinguisher only: DDH does not hold in one fixed group. -/
-example : ∃ F : PrimeOrderGroupFamily, Nonempty (Decoder F.encDesc) ∧
-    (∀ desc, F.order desc = 11) ∧
-    ∀ (C : Finset (Fin 2))
-      {Z : Environment 2 CommitmentInput CommitmentOutput
-        (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-        (RoutedNetR CommitmentOutput CRSCommitFullNetR)} {draw : Computational.Sampler},
-      Z.IsPPT fcomPartyPort crsCommitRealNetPort → IsPPTOn encUnary encBits draw →
-        (fixedCRSRun F C Z draw).IsPPT := by
-  let d23 : schnorrGroups.Desc :=
-    ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
-  let enc : { d : schnorrGroups.Desc // d = d23 } ↪ List Bool :=
-    (Function.Embedding.subtype _).trans schnorrGroups.encDesc
-  let F : PrimeOrderGroupFamily :=
-    { Desc := { d : schnorrGroups.Desc // d = d23 }
-      encDesc := enc
-      order d := schnorrGroups.order d.val
-      prime_order d := schnorrGroups.prime_order d.val
-      Carrier d := schnorrGroups.Carrier d.val
-      addCommGroup d := schnorrGroups.addCommGroup d.val
-      module d := schnorrGroups.module d.val
-      generator d := schnorrGroups.generator d.val
-      card_carrier d := schnorrGroups.card_carrier d.val
-      generator_ne_zero d := schnorrGroups.generator_ne_zero d.val
-      encode d := schnorrGroups.encode d.val
-      encode_injective d := schnorrGroups.encode_injective d.val
-      add p := schnorrGroups.add (p.1.val, p.2)
-      add_encode d := schnorrGroups.add_encode d.val
-      smul p := schnorrGroups.smul (p.1.val, p.2)
-      smul_encode d := schnorrGroups.smul_encode d.val
-      computableInPolyTime_order :=
-        schnorrGroups.computableInPolyTime_order.comp (ComputableInPolyTime.of_eq fun _ => rfl)
-      computableInPolyTime_generator :=
-        schnorrGroups.computableInPolyTime_generator.comp
-          (ComputableInPolyTime.of_eq fun _ => rfl)
-      computableInPolyTime_add :=
-        schnorrGroups.computableInPolyTime_add.comp
-          (((ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl).comp
-            (ComputableInPolyTime.fst enc (encProd encBits encBits))).prod
-            (ComputableInPolyTime.snd enc (encProd encBits encBits)))
-      computableInPolyTime_smul :=
-        schnorrGroups.computableInPolyTime_smul.comp
-          (((ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl).comp
-            (ComputableInPolyTime.fst enc (encProd encNat encBits))).prod
-            (ComputableInPolyTime.snd enc (encProd encNat encBits))) }
-  have descDecoder : Decoder F.encDesc :=
-    { decode := fun _ => ⟨d23, rfl⟩
-      decode_enc := fun d => Subtype.ext d.property.symm
-      computable := (ComputableInPolyTime.const (encOut := enc) ⟨d23, rfl⟩).exists_degree }
-  refine ⟨F, ⟨descDecoder⟩, fun desc => ?_, fun C Z draw hZ hdraw => ?_⟩
-  · obtain ⟨_, rfl⟩ := desc
-    rfl
-  · have h := isPPT_fixedCRSRun F descDecoder (draw := draw) C crsCommitSource_eligible_dummy.1
-      hZ (crsCommitSource_tests_dummy C hZ).2 hdraw
-    rwa [absorbAdversary_dummy] at h
 
 /-! ### Reply-size predicate boundaries -/
 

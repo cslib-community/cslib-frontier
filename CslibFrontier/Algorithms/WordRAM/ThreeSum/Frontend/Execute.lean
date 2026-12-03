@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Arrays
 import CslibFrontier.Computability.WordRAM.MemoryView
-
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
 /-!
 # Complete descriptor-table execution
@@ -117,110 +115,90 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
   obtain ⟨-, -, -, -, ha_bd, -, -, -, he, hlabel, hsmall⟩ := layout_bounds l U
   have hbase : l.descriptors ≤ l.pointer 0 := by dsimp [Layout.pointer, Layout.payloads]; omega
   have hN : 1 + 4 * l.n ≤ l.endpoint := by
-    dsimp only [Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors]
-    omega
-  let P (j : ℕ) (y : Data 48) : Prop :=
-    Registers l U rs.length y ∧
-    y.regs heap = l.pointer j ∧
-    (∀ i < j,
-      y.mem (l.descriptors + 2 * i) = (Math.array U l.digits rs i).length ∧
-      y.mem (l.descriptors + 2 * i + 1) = l.pointer i ∧
-      Block.HoldsList (l.pointer i) (Math.array U l.digits rs i) y.mem) ∧
-    Block.HoldsList (1 + 2 * l.n) (rs.map Prod.fst) y.mem ∧
-    Block.HoldsList (1 + 3 * l.n) (rs.map Prod.snd) y.mem ∧
-    Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem y.mem
-  have hbody (y : Data 48) (hy : P (y.regs current) y) (hj : y.regs current < l.arrays) :
-      ∃ z, ExecWithin w body y z (43 * rs.length + 30) ∧ P (y.regs current + 1) z ∧
-        z.regs current = y.regs current + 1 := by
-    obtain ⟨hyr, hyheap, hyout, hykeys, hycounts, hyframe⟩ := hy
-    have hnext : l.pointer (y.regs current + 1) ≤ l.endpoint :=
-      l.pointer_mono (by omega)
-    have hcur : l.pointer (y.regs current) ≤ l.endpoint := l.pointer_mono (by omega)
-    have hcappos : 0 < l.capacity := by dsimp [Layout.capacity]; omega
-    have hsource : 1 + 4 * l.n ≤ l.pointer (y.regs current) := by
-      have := l.pointer_mono (i := 0) (j := y.regs current) (by omega)
-      change l.descriptors ≤ _
-      omega
-    have hnext_cap : l.pointer (y.regs current) + (l.n + 1) ≤ l.endpoint := by
+    dsimp only [Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors]; omega
+  have hlow {m : ℕ → ℕ}
+      (hm : Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem m)
+      {b : ℕ} {vs : List ℕ} (hb : b + vs.length ≤ l.descriptors) (h : Block.HoldsList b vs x.mem) :
+      Block.HoldsList b vs m := fun i =>
+    (hm _ (by simp only [Block.mem_footprint, Block.Owns]; omega)).trans (h i)
+  refine WP.exists_execWithin ?_
+  wram_fold (fun rest y =>
+      y.regs current + rest.length = l.arrays ∧
+      y.regs heap = l.pointer (y.regs current) ∧
+      (∀ i < y.regs current,
+        y.mem (l.descriptors + 2 * i) = (Math.array U l.digits rs i).length ∧
+        y.mem (l.descriptors + 2 * i + 1) = l.pointer i ∧
+        Block.HoldsList (l.pointer i) (Math.array U l.digits rs i) y.mem) ∧
+      Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem y.mem)
+    over (List.replicate l.arrays ()) cost (fun _ => 43 * rs.length + 30)
+  case init =>
+    exact ⟨by simp [hidx], hidx ▸ hheap, fun _ hi => absurd hi (by omega), Modifies.refl _ _⟩
+  case exit => rintro v m ⟨hc', -⟩; rw [hr.arrays]; omega
+  case step =>
+    rintro _ as v m ⟨hcur, hyheap, hyout, hyframe⟩
+    have hj : v current < l.arrays := by omega
+    refine ⟨by rw [hr.arrays]; omega, ?_⟩
+    have hyr : Registers l U rs.length (x.havoc body v m) :=
+      hr.transfer fun i hi => Data.havoc_regs_of_preserves hi ..
+    have hnext : l.pointer (v current + 1) ≤ l.endpoint := l.pointer_mono (by omega)
+    have hcur_le : l.pointer (v current) ≤ l.endpoint := l.pointer_mono (by omega)
+    have hsource : 1 + 4 * l.n ≤ l.pointer (v current) :=
+      hbase.trans (l.pointer_mono (Nat.zero_le _))
+    have hnext_cap : l.pointer (v current) + (l.n + 1) ≤ l.endpoint := by
       simpa only [Layout.pointer_succ, Layout.capacity] using hnext
-    have hready : ScanReady w rs (y.set dst (y.regs heap)) :=
-      ⟨by simpa +decide using hyr.len,
-       by simpa +decide using hyr.constants,
-       by simpa +decide [hyr.keys] using hykeys,
-       by simpa +decide [hyr.counts] using hycounts,
-       fun p hp => hfit.of_le ((hkeys p hp).1.trans (by omega)),
-       fun p hp => by simpa +decide [hyr.magnitude] using
-         (hkeys p hp).2.trans (Nat.le_mul_of_pos_left U Nat.two_pos),
-       fun p hp => hfit.of_le (by have := (hkeys p hp).1; omega),
-       by simpa +decide [hyr.magnitude] using hfit.of_le hlabel,
-       hfit.of_le hsmall,
-       by simpa +decide [hyr.keys] using
-         hfit.of_le (show 1 + 2 * l.n + rs.length ≤ budget l U by omega),
-       by simpa +decide [hyr.counts] using
-         hfit.of_le (show 1 + 3 * l.n + rs.length ≤ budget l U by omega),
-       by simpa +decide [hyheap] using
-         hfit.of_le (show l.pointer (y.regs current) + rs.length + 1 ≤ budget l U by omega),
-       by simpa +decide [hyr.keys, hyheap] using
-         (show 1 + 2 * l.n + rs.length ≤ l.pointer (y.regs current) by omega),
-       by simpa +decide [hyr.counts, hyheap] using
-         (show 1 + 3 * l.n + rs.length ≤ l.pointer (y.regs current) by omega)⟩
-    obtain ⟨z, hz, hzi, hzh, hzd0, hzd1, hzp, hzf⟩ := body_exec
-      (j := y.regs current) y rs hready hyr.magnitude hyr.digits
-      (by simpa only [Layout.splits] using hyr.splits) rfl
-      (by rw [hyr.capacity]; dsimp [Layout.capacity]; omega)
-      (by rw [hyr.descriptors, hyheap]; exact l.descriptor_before hj _)
-      (hfit.of_le (by
-        rw [hyr.descriptors]
-        have := l.descriptor_before hj 0
-        have hp0 : l.pointer 0 ≤ l.endpoint := l.pointer_mono (i := 0) (j := l.arrays) (by omega)
-        omega))
-      (by rw [hyheap, hyr.capacity, ← Layout.pointer_succ]; exact hfit.of_le (hnext.trans he))
-      (hfit.of_le (by omega))
-    simp only [hyr.descriptors, hyheap, hyr.capacity] at hzd0 hzd1 hzp hzf hzh
-    have hf (b : ℕ) (houtside : b < l.pointer (y.regs current) ∨
-        l.pointer (y.regs current + 1) ≤ b)
-        (hb0 : b ≠ l.descriptors + 2 * y.regs current)
-        (hb1 : b ≠ l.descriptors + 2 * y.regs current + 1) : z.mem b = y.mem b :=
-      hzf b (by simpa only [Layout.pointer_succ] using houtside) hb0 hb1
-    have hview : Set.EqOn z.mem y.mem {b | (b < l.pointer (y.regs current) ∨
-        l.pointer (y.regs current + 1) ≤ b) ∧ b ≠ l.descriptors + 2 * y.regs current ∧
-        b ≠ l.descriptors + 2 * y.regs current + 1} :=
+    have hykeys := hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hk
+    have hycounts := hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hc
+    have hready : ScanReady w rs ((x.havoc body v m).set dst ((x.havoc body v m).regs heap)) :=
+      ⟨by wram_simp [hyr.len], by wram_simp [hyr.constants],
+       by wram_simp [hyr.keys]; exact hykeys, by wram_simp [hyr.counts]; exact hycounts,
+       fun p hp => by fits [(hkeys p hp).1, hlabel],
+       fun p hp => by wram_simp [hyr.magnitude]; exact (hkeys p hp).2.trans (by omega),
+       fun p hp => by fits [(hkeys p hp).1, hlabel],
+       by wram_simp [hyr.magnitude]; fits, by fits,
+       by wram_simp [hyr.keys]; fits, by wram_simp [hyr.counts]; fits,
+       by wram_simp [hyheap]; fits, by wram_simp [hyr.keys, hyheap]; omega,
+       by wram_simp [hyr.counts, hyheap]; omega⟩
+    have hdesc_lt := l.descriptor_before hj (v current)
+    have hdesc_le : l.descriptors + 2 * v current + 2 ≤ l.endpoint :=
+      hdesc_lt.trans (l.pointer_mono (by omega))
+    wram_call (body_exec (j := v current) (x.havoc body v m) rs hready ..)
+        [hr.magnitude, hr.digits, hr.splits, hr.capacity, hr.descriptors, Layout.splits,
+          Layout.capacity, Layout.pointer_succ, hyheap, hdesc_lt, hdesc_le, hnext, he]
+      with z ⟨hzi, hzh, hzd0, hzd1, hzp, hzf⟩
+    wram_simp [hr.descriptors, hyheap, hr.capacity] at hzi hzh hzd0 hzd1 hzp hzf
+    have hf (b : ℕ) (ho : b < l.pointer (v current) ∨ l.pointer (v current + 1) ≤ b)
+        (hb0 : b ≠ l.descriptors + 2 * v current) (hb1 : b ≠ l.descriptors + 2 * v current + 1) :
+        z.mem b = m b := hzf b (by simpa only [Layout.pointer_succ] using ho) hb0 hb1
+    have hview : Set.EqOn z.mem m {b | (b < l.pointer (v current) ∨ l.pointer (v current + 1) ≤ b) ∧
+        b ≠ l.descriptors + 2 * v current ∧ b ≠ l.descriptors + 2 * v current + 1} :=
       fun {_} hb => hf _ hb.1 hb.2.1 hb.2.2
-    have hdescbase : l.descriptors = 1 + 4 * l.n := rfl
-    refine ⟨z, hz, ⟨hyr.transfer (fun i hi => hz.regs_eq hi), Layout.pointer_succ _ _ ▸ hzh,
-      fun i hi => ?_, ?_, ?_, ?_⟩, hzi⟩
-    · obtain rfl | hij := eq_or_ne i (y.regs current)
+    refine ⟨le_rfl, by omega, by rw [hzi, Layout.pointer_succ]; exact hzh, fun i hi => ?_, ?_⟩
+    · obtain rfl | hij := eq_or_ne i (v current)
       · exact ⟨hzd0, hzd1, hzp⟩
-      · have hi' : i < y.regs current := by omega
+      · have hi' : i < v current := by omega
         obtain ⟨h0, h1, hp⟩ := hyout i hi'
-        have hbefore := l.descriptor_before (hi'.trans hj) (y.regs current)
-        refine ⟨(hf _ (.inl (by omega)) (by omega) (by omega)).trans h0,
-          (hf _ (.inl (by omega)) (by omega) (by omega)).trans h1, ?_⟩
+        have hbefore := l.descriptor_before (hi'.trans hj) (v current)
         have hlen' := (Math.length_array_le U l.digits rs i).trans
           (show rs.length + 1 ≤ l.capacity by dsimp [Layout.capacity]; omega)
-        have hptr := l.pointer_mono (show i + 1 ≤ y.regs current by omega)
+        have hptr := l.pointer_mono (show i + 1 ≤ v current by omega)
         rw [Layout.pointer_succ] at hptr
         have htable := l.descriptor_before hj i
-        ram_keep hp using hview
-    · ram_keep hykeys using hview
-    · ram_keep hycounts using hview
+        exact ⟨(hf _ (.inl (by omega)) (by omega) (by omega)).trans h0,
+          (hf _ (.inl (by omega)) (by omega) (by omega)).trans h1, by ram_keep hp using hview⟩
     · intro b hnot
       have hb : b < l.descriptors ∨ l.endpoint ≤ b := by
-        rw [Block.mem_footprint] at hnot
-        dsimp only [Block.Owns] at hnot
-        have := hbase.trans (l.pointer_mono (show 0 ≤ l.arrays by omega))
-        omega
-      have htable := l.descriptor_before hj (y.regs current)
+        simp only [Block.mem_footprint, Block.Owns] at hnot; omega
       exact (hf b (by rcases hb with hb | hb <;> omega) (by omega) (by omega)).trans
         (hyframe b hnot)
-  have hx : P (x.regs current) x :=
-    ⟨hr, by simpa only [hidx] using hheap, fun i hi => absurd hi (by omega), hk, hc,
-      Modifies.refl _ _⟩
-  obtain ⟨y, hy, ⟨hyr, hyheap, hyout, hykeys, hycounts, hyframe⟩, hend⟩ :=
-    ExecWithin.loop_count P (fun y hy => hy.1.arrays) hbody (by rw [hidx]; omega) hx
-  refine ⟨y, ?_, fun j hj => hyout j (by omega), hend, ?_, hyr, hykeys, hycounts, hyframe⟩
-  · simpa only [hidx, Nat.sub_zero, Nat.mul_comm] using hy
-  · simpa only [Layout.endpoint] using hyheap
+  case post =>
+    rintro v m ⟨hcur, hyheap, hyout, hyframe⟩
+    have hyr : Registers l U rs.length (x.havoc body v m) :=
+      hr.transfer fun i hi => Data.havoc_regs_of_preserves hi ..
+    refine ⟨by simp only [List.map_const', List.sum_replicate, List.length_replicate,
+        Nat.nsmul_eq_mul, Nat.add_assoc, Nat.reduceAdd]; omega,
+      fun j hj => hyout j (by omega), hcur, by simpa only [hcur, Layout.endpoint] using hyheap,
+      hyr, hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hk,
+      hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hc, hyframe⟩
 
 /-- Complete array/descriptor construction, including all native constant and layout setup. -/
 theorem exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48)
@@ -237,11 +215,12 @@ theorem exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48)
       Block.HoldsList (1 + 2 * l.n) (rs.map Prod.fst) y.mem ∧
       Block.HoldsList (1 + 3 * l.n) (rs.map Prod.snd) y.mem ∧
       Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem y.mem := by
-  obtain ⟨a, ha, har, hai, hah, ham⟩ := setup_exec l rs.length x hU hn hΛ hkreg hcreg
-    hlenreg hd hfit
-  obtain ⟨y, hy, hout, _, hyh, hyr, hykeys, hycounts, hyframe⟩ := loop_exec l rs a har hai hah
-    hlen (by simpa only [ham] using hk) (by simpa only [ham] using hc) hkeys hfit
-  exact ⟨y, (ha.seq hy).mono (by omega), hout, hyr, hyh, hykeys, hycounts,
-    by simpa only [ham] using hyframe⟩
+  refine WP.exists_execWithin ?_
+  unfold program
+  wram_call (setup_exec l rs.length x hU hn hΛ hkreg hcreg hlenreg hd hfit)
+    with a ⟨har, hai, hah, ham⟩
+  wram_call (loop_exec l rs a har hai hah hlen (ham ▸ hk) (ham ▸ hc) hkeys hfit)
+    with y ⟨hout, _, hyh, hyr, hykeys, hycounts, hyframe⟩
+  exact ⟨by omega, hout, hyr, hyh, hykeys, hycounts, ham ▸ hyframe⟩
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Frontend.Arrays

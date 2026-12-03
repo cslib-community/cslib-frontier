@@ -86,8 +86,8 @@ open CRSCommitmentInternal
 drawn from `draw`) against `fixedCRSMachine` on the encoded challenge triple `{ h, u, v }`. The
 definition carries no efficiency premise; `isPPT_fixedCRSRun` in
 `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` certifies it as strict PPT
-when `Z` absorbs a strict-PPT adversary into a strict-PPT environment with a reply cap and `draw`
-is strict PPT (#5293, #8377). -/
+when `Z` is a strict-PPT environment over `fcomPartyPort` and `crsCommitRealNetPort` and `draw` is
+strict PPT (#5293, #8377). -/
 @[expose] noncomputable def fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (Z : Environment 2 CommitmentInput CommitmentOutput
       (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)

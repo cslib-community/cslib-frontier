@@ -12,9 +12,6 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Structure, time and space
 
-- **Planar Boolean CSP dichotomy** ([#3091](https://github.com/cslib-community/cslib-frontier/issues/3091)): extend the native Boolean classification to ordered planar instances of arbitrary fixed relation arity, preserving individual incidence occurrences and cyclic argument order.
-  The endpoint must prove the embedding and recognition interface, the cyclic-difference reduction, the even delta-matroid edge-CSP algorithm and planar hardness transfer internally, including the additional self-complementary tractable family.
-  Supplied-embedding or matching-realizable-only milestones leave it open.
 - **Context-free languages**: conversion of an arbitrary grammar to Chomsky normal form with its size blow-up, giving decidability of every context-free language, and a machine-level polynomial-time decider for each fixed grammar (CFL ⊆ P, Sipser Theorem 7.16).
   Also Valiant's subcubic parsing by Boolean matrix multiplication, the pumping lemma with non-context-freeness of `{aⁿbⁿcⁿ}`, and CFG emptiness in P versus undecidable universality.
 - **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): the compression theorem in running-time form, one computable `h` with `C_{Φ_i} ⊂ C_{n ↦ h n (Φ_i n)}` for every total `φ_i`; the value form is false by the gap theorem.

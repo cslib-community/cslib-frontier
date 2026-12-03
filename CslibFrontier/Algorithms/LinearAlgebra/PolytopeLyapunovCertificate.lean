@@ -100,6 +100,8 @@ and a box may be stable for frozen parameters but not for time-varying ones.
 * `Cslib.LinearAlgebra.PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox`,
   `Cslib.LinearAlgebra.PolytopeLyapunovCert.isExponentiallyStable_of_checkBox`: the box.
 * `Cslib.LinearAlgebra.PolytopeLyapunovCert.le_of_checkBox`: an accepted box is not empty.
+* `Cslib.LinearAlgebra.PolytopeLyapunovCert.posSemidef_of_checkBox`: the decay inequality at every
+  parameter of the box, for envelopes with explicit constants.
 * `Cslib.LinearAlgebra.inv_mem_Icc_of_tolerance`: the reciprocal change of coordinates.
 
 ## References
@@ -395,6 +397,19 @@ theorem isExponentiallyStable_of_checkBox (h : c.checkBox n F lo hi P = true) {�
     (toEuclideanCLM (𝕜 := ℝ) (F.toMatrix n θ)).IsExponentiallyStable := by
   rw [checkBox, Bool.and_eq_true, Bool.and_eq_true] at h
   exact isExponentiallyStable_of_check h.2 (F.toMatrix_mem_convexHull h.1.2 n lo hi hθ)
+
+/-- **The decay inequality on a parameter box.** If the kernel accepts `c` for `F`, the box
+`[lo, hi]` and `P`, then `A (θ)ᵀ P + P A (θ) + 2 α P ⪯ 0` for every `θ` in the box, with
+`α = c.rate`. With bounds on `P`, this gives envelopes with explicit constants (for instance
+through `Cslib.LinearAlgebra.DecayInequalities`), where `exists_norm_le_exp_of_checkBox` only
+states that a constant exists. -/
+theorem posSemidef_of_checkBox (h : c.checkBox n F lo hi P = true) {θ : Fin k → ℝ}
+    (hθ : θ ∈ Icc (fun j : Fin k => (lo.getD j 0 : ℝ)) (fun j => (hi.getD j 0 : ℝ))) :
+    (-((F.toMatrix n θ)ᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) +
+      (ofLists n n P).map ((↑) : ℚ → ℝ) * F.toMatrix n θ +
+        (2 * (c.rate : ℝ)) • (ofLists n n P).map ((↑) : ℚ → ℝ))).PosSemidef := by
+  rw [checkBox, Bool.and_eq_true, Bool.and_eq_true] at h
+  exact posSemidef_of_mem_convexHull h.2 (F.toMatrix_mem_convexHull h.1.2 n lo hi hθ)
 
 end PolytopeLyapunovCert
 

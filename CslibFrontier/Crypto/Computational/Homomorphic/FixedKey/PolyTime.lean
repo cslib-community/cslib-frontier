@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Uniform native certificates for fixed-key bootstrapping
@@ -62,16 +61,7 @@ The key generator has no circuit-size or depth parameter. -/
 theorem isPPTOn_keyGen
     (hn : ComputableInPolyTime n input encUnary) :
     IsPPTOn input (encProd encBits encBits) (fun a => keyGen E (n a)) := by
-  apply (hkeyGen.preprocess hn).bind_with
-  have hbits := Scheme.isPPTOn_encryptBits hencrypt
-    (show ComputableInPolyTime
-      (fun p : α × (List Bool × List Bool) => n p.1)
-      (encProd input (encProd encBits encBits)) encUnary by fun_prop)
-    (ComputableInPolyTime.snd _ _).fst'
-    (ComputableInPolyTime.snd _ _).snd'
-  simpa only [bind_pure_comp] using hbits.map_with
-    (right := encProd encBits encBits)
-    (f := fun p rows => (encPublicKey (p.2.1, rows), p.2.2)) (by fun_prop)
+  ppt [keyGen, encPublicKey, Encryption.encCircularPublicKey]
 
 include hencrypt in
 /-- Decode any public word and encrypt under the decoded base public key. -/
@@ -106,16 +96,6 @@ variable (hevaluate : IsPPTOn
     (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
 
-private theorem computableInPolyTime_replicate {β : Type} {encB : β ↪ List Bool}
-    {count : α → ℕ} {value : α → β}
-    (hcount : ComputableInPolyTime count input encUnary)
-    (hvalue : ComputableInPolyTime value input encB) :
-    ComputableInPolyTime (fun a => List.replicate (count a) (value a)) input (encList encB) := by
-  simpa only [List.map_const', List.length_range, Function.comp_def] using
-    ComputableInPolyTime.mapWithInput (f := fun a _ => value a)
-      (ComputableInPolyTime.range.comp hcount)
-      (hvalue.comp (ComputableInPolyTime.fst input encUnary))
-
 include hencrypt hevaluate hD in
 /-- Compute the actual output depth, repeat the public artifact, and run the compiler and
 encrypted evaluator. Both binary indices and all copied artifact data are charged. -/
@@ -132,13 +112,7 @@ theorem isPPTOn_evaluateCircuit {inputCount : α → ℕ}
     IsPPTOn input (encList encBits)
       (fun a => evaluateCircuit D (n a) (pk a) (encryptedKey a) (inputs a)
         (inputCount a) (code a)) := by
-  have hdepth := Boolean.computableInPolyTime_depthCode hcount hcode
-  have hrepeats : ComputableInPolyTime
-      (fun a => 2 * Boolean.depthCode (inputCount a) (code a)) input encUnary := by fun_prop
-  exact Scheme.isPPTOn_evaluateCircuit D hencrypt hevaluate hD hn
-    (computableInPolyTime_replicate hrepeats hpk)
-    (computableInPolyTime_replicate hrepeats hek)
-    hinputs hcount hcode
+  ppt [evaluateCircuit]
 
 include hencrypt hevaluate hD in
 /-- One uniform native certificate evaluates all finite circuits under the same public artifact.
@@ -152,11 +126,9 @@ theorem isPPTOn_evaluate {c : α → Σ m, Circuit Boolean.signature m 1}
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     IsPPTOn input encBits (fun a => evaluate D (n a) (pk a) (c a) (inputs a)) := by
   have hpublic := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hview := Boolean.computableInPolyTime_arity_code 1
-  have hparts := hview.comp hc
+  have hparts := (Boolean.computableInPolyTime_arity_code 1).comp hc
   exact (isPPTOn_evaluateCircuit hencrypt D hD hevaluate hn
-    hpublic.fst' hpublic.snd' hinputs
-    hparts.fst' hparts.snd').map (ComputableInPolyTime.headD [])
+    hpublic.fst' hpublic.snd' hinputs hparts.fst' hparts.snd').map (by fun_prop)
 
 include hD in
 /-- Unary input arity in the emitted decryption circuit bounds both unchanged widths

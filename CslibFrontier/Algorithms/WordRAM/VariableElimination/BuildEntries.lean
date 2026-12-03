@@ -48,15 +48,12 @@ structure BuildOutArgs where
   /-- Field `bucketLen` of `BuildOutArgs`. -/
   bucketLen : ℕ
 
-/-- Product equivalence encoding `BuildOutArgs` as words. -/
-@[expose] def BuildOutArgs.equiv : BuildOutArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((s.dom, s.x), s.outPtr), s.outLen), s.bucketPtr), s.bucketLen)
-  invFun := fun (((((dom, x), outPtr), outLen), bucketPtr), bucketLen) =>
-    ⟨dom, x, outPtr, outLen, bucketPtr, bucketLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `BuildOutArgs`. -/
+word_enc_structure encBuildOutArgs : BuildOutArgs where
+  dom : wordWords, x : wordWords, outPtr : wordWords, outLen : wordWords, bucketPtr : wordWords,
+  bucketLen : wordWords
 
-instance : WordEncoding BuildOutArgs := .ofEquiv BuildOutArgs.equiv
+instance : WordEncoding BuildOutArgs := ⟨6, encBuildOutArgs⟩
 
 private structure BuildEntryEnv where
   dom : ℕ
@@ -67,15 +64,11 @@ private structure BuildEntryEnv where
   bucketLen : ℕ
   entriesPtr : ℕ
 
-private def BuildEntryEnv.equiv :
-    BuildEntryEnv ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((((s.dom, s.x), s.outPtr), s.outLen), s.bucketPtr), s.bucketLen), s.entriesPtr)
-  invFun := fun ((((((dom, x), outPtr), outLen), bucketPtr), bucketLen), entriesPtr) =>
-    ⟨dom, x, outPtr, outLen, bucketPtr, bucketLen, entriesPtr⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encBuildEntryEnv : BuildEntryEnv where
+  dom : wordWords, x : wordWords, outPtr : wordWords, outLen : wordWords, bucketPtr : wordWords,
+  bucketLen : wordWords, entriesPtr : wordWords
 
-private instance : WordEncoding BuildEntryEnv := .ofEquiv BuildEntryEnv.equiv
+private instance : WordEncoding BuildEntryEnv := ⟨7, encBuildEntryEnv⟩
 
 private def buildEntryStep (p : BuildEntryEnv × ℕ) : Memory.Prog ℕ :=
   Memory.read 0 >>= fun _ =>

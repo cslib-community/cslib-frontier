@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
@@ -128,13 +129,7 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  have heq : (Finset.univ.filter fun v : Fin n => a ≤ v.val) =
-      Finset.univ.filter fun v : Fin n => a ≤ v.val ∧ v.val < a + b := by
-    ext v
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun hv => ⟨hv, h ▸ v.isLt⟩, fun hv => hv.1⟩
-  rw [heq]
-  exact card_filter_Ico_fin n a b h.ge
+  simpa only [h, Nat.add_sub_cancel_left] using (Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by

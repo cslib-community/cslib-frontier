@@ -15,15 +15,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -397,102 +389,35 @@ theorem simLabel_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k v : γ → �
 attribute [local fun_prop] simLabel_polyTime
 
 include hf in
-private theorem simRowData_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n q a b g i : γ → ℕ}
-    {coins : γ → List Bool} (hk : ComputableInPolyTime k encIn encUnary)
-    (hn : ComputableInPolyTime n encIn encUnary) (hq : ComputableInPolyTime q encIn encUnary)
-    (hcoins : ComputableInPolyTime coins encIn encBits)
-    (ha : ComputableInPolyTime a encIn encUnary) (hb : ComputableInPolyTime b encIn encUnary)
-    (hg : ComputableInPolyTime g encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => simRowData (family := family) (k x) (n x) (q x) (coins x)
-      (a x) (b x) (g x) (i x)) encIn encBits := by
-  have h : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ × List Bool) × (ℕ × ℕ) × ℕ × ℕ =>
-        simRowData (family := family) p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2.1.1 p.2.1.2
-          p.2.2.1 p.2.2.2)
-      (encProd (encProd encUnary (encProd encUnary (encProd encUnary encBits)))
-        (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) encBits := by
-    polytime [simRowData]
-  exact h.comp ((hk.prod (hn.prod (hq.prod hcoins))).prod ((ha.prod hb).prod (hg.prod hi)))
-
-attribute [local fun_prop] simRowData_polyTime
-
-private theorem simInput_polyTime : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool =>
-      ((List.range p.2.1).map (simLabel p.1 p.2.2)).flatten)
-      (encProd encUnary (encProd encUnary encBits)) encBits := by
-  polytime
-
-private theorem simDecInfo_polyTime :
-    ComputableInPolyTime (fun p : ℕ × List Bool × ℕ × ℕ × ℕ × List Bool =>
-      (List.range p.2.2.2.1).map fun o =>
-        permOf (simLabel p.1 p.2.2.2.2.2 (p.2.2.1 + p.2.2.2.2.1 - p.2.2.2.1 + o)) (p.1 + 1) ^^
-          permOf p.2.1 o)
-      (encProd encUnary (encProd encBits (encProd encUnary (encProd encUnary
-        (encProd encUnary encBits))))) encBits := by
-  polytime
-
-/-- The input `(1^k, y, t)` of the simulator. -/
-private abbrev encSimInput : (ℕ × List Bool × ValidTopo) ↪ List Bool :=
-  encProd encUnary (encProd encBits encValidTopo)
-
-private theorem simTopoData_polyTime :
-    ComputableInPolyTime (fun x : ℕ × List Bool × ValidTopo =>
-      (x.2.2.val.n, x.2.2.val.m, x.2.2.val.gateList)) encSimInput encTopoData :=
-  topoData_polyTime.comp (ComputableInPolyTime.snd _ _).snd'
-
-private theorem simGateCount_polyTime :
-    ComputableInPolyTime (fun x : ℕ × List Bool × ValidTopo => x.2.2.val.gateList.length)
-      encSimInput encUnary :=
-  (ComputableInPolyTime.length_list _).comp
-    simTopoData_polyTime.snd'.snd'
-
-private theorem simCoinLen_polyTime :
-    ComputableInPolyTime (fun x : ℕ × List Bool × ValidTopo =>
-      simCoinLen x.1 x.2.2.val.n x.2.2.val.gateList.length) encSimInput encUnary := by
-  have hk : ComputableInPolyTime (fun x : ℕ × List Bool × ValidTopo => x.1) encSimInput
-      encUnary := .fst _ _
-  have hn : ComputableInPolyTime (fun x : ℕ × List Bool × ValidTopo => x.2.2.val.n) encSimInput
-      encUnary := simTopoData_polyTime.fst'
-  have hq := simGateCount_polyTime
-  unfold simCoinLen
-  polytime
-
-include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List Bool × ValidTopo) × List Bool =>
-      simViewWord family p.1.1 p.1.2.1 p.1.2.2.val p.2) (encProd encSimInput encBits)
-      encPrvView := by
-  let E' := encProd encSimInput encBits
-  have hfst := ComputableInPolyTime.fst encSimInput encBits
-  have hk' := hfst.fst'
-  have hy' := hfst.snd'.fst'
-  have hd := simTopoData_polyTime.comp hfst
-  have hn' := hd.fst'
-  have hm' := hd.snd'.fst'
-  have hg' := hd.snd'.snd'
-  have hq' := simGateCount_polyTime.comp hfst
-  have hc' := ComputableInPolyTime.snd encSimInput encBits
-  have hx := ComputableInPolyTime.fst E' (encProd encUnary (encProd encUnary
-    (encProd encUnary encUnary)))
-  have hrest := ComputableInPolyTime.snd E' (encProd encUnary (encProd encUnary
-    (encProd encUnary encUnary)))
-  have hrow := simRowData_polyTime hf (hk'.comp hx) (hn'.comp hx) (hq'.comp hx) (hc'.comp hx)
-    hrest.snd'.fst' hrest.snd'.snd'.fst' hrest.fst' hrest.snd'.snd'.snd'
-  have hgate := ComputableInPolyTime.listGetDWithInput
-    (hg'.comp (ComputableInPolyTime.fst E' encUnary)) (ComputableInPolyTime.snd _ _) (0, 0)
+      simViewWord family p.1.1 p.1.2.1 p.1.2.2.val p.2)
+      (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits) encPrvView := by
+  simp only [simViewWord_eq_data]
+  have hgate : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool × ValidTopo) × List Bool) × ℕ =>
+        p.1.1.2.2.val.gateList.getD p.2 (0, 0))
+      (encProd (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits) encUnary)
+      (encProd encNat encNat) :=
+    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
+  have hrow : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool × ValidTopo) × List Bool) × ℕ × ℕ × ℕ × ℕ =>
+        simRowData (family := family) p.1.1.1 p.1.1.2.2.val.n p.1.1.2.2.val.gateList.length
+          p.1.2 p.2.2.1 p.2.2.2.1 p.2.1 p.2.2.2.2)
+      (encProd (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits)
+        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits := by
+    polytime [simRowData]
   have hbody := bodyWith_polyTime
+    (encIn := encProd (encProd encUnary (encProd encBits encValidTopo)) encBits)
     (n := fun p : (ℕ × List Bool × ValidTopo) × List Bool => p.1.2.2.val.n)
+    (q := fun p => p.1.2.2.val.gateList.length)
     (cap := fun p => p.2.length + 1)
     (A := fun p g => (p.1.2.2.val.gateList.getD g (0, 0)).1)
     (B := fun p g => (p.1.2.2.val.gateList.getD g (0, 0)).2)
     (row := fun p g a b i => simRowData (family := family) p.1.1 p.1.2.2.val.n
       p.1.2.2.val.gateList.length p.2 a b g i)
-    hn' hq' (by polytime) hgate.fst' hgate.snd' hrow
-  have henc : ComputableInPolyTime (fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => encFn z) encFn
-      encBits := .of_eq fun _ => rfl
-  have hfn := henc.comp ((hk'.prod (hn'.prod (hm'.prod hq'))).prod hbody)
-  have hinput := simInput_polyTime.comp (hk'.prod (hn'.prod hc'))
-  have hdec := simDecInfo_polyTime.comp (hk'.prod (hy'.prod (hn'.prod (hm'.prod (hq'.prod hc')))))
-  simp only [simViewWord_eq_data]
-  exact encPrvView_mk_polyTime hfn hinput hdec
+    (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd' hrow
+  polytime
 
 include hf in
 /-- **The simulator is PPT.** For every family computed in polynomial time, the simulator runs in
@@ -501,12 +426,11 @@ topology. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
       (fun (k, y, t) => simWord family k y t) := by
-  have h : IsPPTOn encSimInput encPrvView (fun x : ℕ × List Bool × ValidTopo => do
-      let coins ← BitString.sampleList (simCoinLen x.1 x.2.2.val.n x.2.2.val.gateList.length)
-      pure (simViewWord family x.1 x.2.1 x.2.2.val coins)) :=
-    (isPPTOn_sampleList.preprocess simCoinLen_polyTime).bind_with
-      (simViewWord_polyTime hf).isPPTOn
-  exact h.congr fun ⟨k, y, t⟩ => by simp only [simWord, Topo.length_gateList]
+  have := simViewWord_polyTime hf
+  have : IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
+      (fun p : ℕ × List Bool × ValidTopo => simWord family p.1 p.2.1 p.2.2) := by
+    ppt [simWord, simCoinLen]
+  exact this
 
 end Efficiency
 

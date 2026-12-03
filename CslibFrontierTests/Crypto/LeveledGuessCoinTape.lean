@@ -261,17 +261,8 @@ private theorem evaluateEncrypt_native : ComputableInO
     (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) := by
-  have hinput : ComputableInO Prod.fst
-      (encProd (encProd encUnary (encProd encBits encBool)) encBits)
-      (encProd encUnary (encProd encBits encBool))
-      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
-      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) :=
-    .fst _ _
-  have hseed : ComputableInO Prod.snd (encProd (encProd encUnary (encProd encBits encBool)) encBits)
-      encBits
-      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
-      (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) :=
-    .snd _ _
+  have hinput := ComputableInO.fst (encProd encUnary (encProd encBits encBool)) encBits
+  have hseed := ComputableInO.snd (encProd encUnary (encProd encBits encBool)) encBits
   exact (hinput.snd'.snd'.append hseed (fun _ => rfl)).mono 2
     (fun _ => by omega) (fun _ => by omega)
 

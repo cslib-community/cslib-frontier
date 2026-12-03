@@ -308,27 +308,8 @@ private theorem multiDDHRealTupleLaw_naorReingoldWordLevelTest (F : PrimeOrderGr
         (naorReingoldWordLevelTest F d k hk prog (α_k • F.generator d))) =
       naorReingoldWordHybridAt F d m k prog := by
   simp_rw [naorReingoldWordLevelTest_eq_uniform_full F d k hk prog]
-  unfold naorReingoldWordHybridAt
-  simp only [multiDDHRealTupleLaw, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (BitString k → ZMod (F.order d)))]
-  congr 1; funext B
-  have hfn (α_k : ZMod (F.order d)) (α : Fin m → ZMod (F.order d)) :
-      F.naorReingoldTableEval d k hk
-        (fun i => (B i • F.generator d, (α_k * B i) • F.generator d)) α =
-      F.naorReingoldHybridEval d k B (Function.update α ⟨k, hk⟩ α_k) := by
-    funext x
-    rw [naorReingoldTableEval, naorReingoldHybridEval,
-      F.naorReingoldSuffixExp_eq_mul_succ d hk (Function.update α ⟨k, hk⟩ α_k) x,
-      F.naorReingoldSuffixExp_succ_update d hk α α_k x]
-    simp only [Function.update_self]
-    rcases Bool.eq_false_or_eq_true (x ⟨k, hk⟩) with hxk | hxk
-    · simp only [hxk, ↓reduceIte, smul_smul]
-      exact congrArg (· • F.generator d) (by ring)
-    · simp [hxk, smul_smul, mul_comm]
-  simp_rw [hfn]
-  symm
-  exact PMF.bind_uniformOfFintype_update (⟨k, hk⟩ : Fin m) _
+  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind] using
+    F.multiDDHRealTupleLaw_bind_naorReingoldTableEval d k hk (naorReingoldWordRun F d prog)
 
 private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrderGroupFamily)
     (d : F.Desc) {m : ℕ} (k : ℕ) (hk : k < m) (prog : WordOracleComp Unit Bool) :
@@ -337,28 +318,8 @@ private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrder
         (naorReingoldWordLevelTest F d k hk prog (α_k • F.generator d))) =
       naorReingoldWordHybridAt F d m (k + 1) prog := by
   simp_rw [naorReingoldWordLevelTest_eq_uniform_full F d k hk prog]
-  rw [PMF.bind_const]
-  unfold naorReingoldWordHybridAt
-  simp only [multiDDHRandomTupleLaw]
-  relabel_uniform (fun (T : BitString k → ZMod (F.order d) × ZMod (F.order d))
-      (p : BitString (k + 1)) =>
-    if p (Fin.last k) then (T (Fin.init p)).2 else (T (Fin.init p)).1) with B
-  · intro T₁ T₂ h
-    funext s
-    have hf := congrFun h (Fin.snoc s false)
-    have ht := congrFun h (Fin.snoc s true)
-    simp only [Fin.snoc_last, Bool.false_eq_true, ↓reduceIte, Fin.init_snoc] at hf ht
-    exact Prod.ext hf ht
-  · simp only [Fintype.card_pi, Fintype.card_prod, Finset.prod_const, Finset.card_univ, ← sq,
-      ← pow_mul]
-    congr 1
-    simp [pow_succ']
-  · congr 1 with α : 1
-    refine congrArg (naorReingoldWordRun F d prog) (funext fun x => ?_)
-    rw [naorReingoldTableEval, naorReingoldHybridEval, BitString.init_zeroExtend_succ,
-      BitString.last_zeroExtend_succ hk]
-    rcases Bool.eq_false_or_eq_true (x ⟨k, hk⟩) with hxk | hxk <;>
-      simp [hxk, smul_smul, mul_comm]
+  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind, PMF.bind_const] using
+    F.multiDDHRandomTupleLaw_bind_naorReingoldTableEval d k hk (naorReingoldWordRun F d prog)
 
 /-! ### Lazy-sampling frontier oracle and `IsOraclePPT` DDH distinguisher -/
 
@@ -571,11 +532,8 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       refine ⟨hcache', ?_, ?_⟩
       · rw [hchild, F.naorReingoldWordSuffix_encode]
         exact (hE d _).trans (by dsimp only [resources, d]; lia)
-      · replace hgrowth : (naorReingoldCacheEncoding cache').length ≤
-            (naorReingoldCacheEncoding cache).length +
-              4 * (encBits (request.2.take caller.1.2)).length + 2 * (3 * elemBound d + 2) + 3 :=
-          hgrowth
-        dsimp only [naorReingoldCacheEncoding, encBits_apply, resources, d] at hgrowth ⊢
+      · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, resources, d]
+          at hgrowth ⊢
         rw [List.length_take] at hgrowth
         lia
     · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult

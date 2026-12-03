@@ -1126,6 +1126,8 @@ Checked against the text of the authors' PDF on 2026-11-29: §5.1, the quadratic
 The ISBN and series were checked against the book's front matter, and the DOI `10.1137/1.9781611970777` against its Crossref record on 2026-11-29 (title, authors, 1994, ISBN 9780898714852).
 [PolytopicLyapunov.lean](../CslibFrontier/Foundations/Analysis/ODE/PolytopicLyapunov.lean) proves only the sufficient direction of (5.20), for trajectories that are continuous on `[0, ∞)` with right derivatives, with a constant that depends on `P` but is not shown to be `κ(P)^{1/2}`; the book also states the converse, which is not formalized.
 [PolytopeLyapunovCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/PolytopeLyapunovCertificate.lean) checks the vertex conditions exactly; for a parameter box it checks the corners of a multi-affine matrix, whose enclosure in their convex hull is proved there and is not taken from the book, and outside the multi-affine case a corner check needs a separate enclosure proof.
+Also checked against the text of the authors' PDF on 2026-12-01: §2.7.2 "The positive-real lemma", LMI (2.35), and the definitions of passivity and of a positive-real transfer matrix (`H(s) + H(s)* ≥ 0` for `Re s > 0`) that follow it, pp. 25–26; §2.7.3 "The bounded-real lemma", LMI (2.39) and the bounded-real condition, pp. 26–27; §6.3.2 "L2 and RMS gains", the dissipation inequality (6.51) and its LTI form (6.52), p. 91; §6.3.3 "Dissipativity", passivity (6.56) from `x(0) = 0` and the dissipation inequality (6.57), p. 93; and §10.1.2 "H∞ norm", the bounded-real LMI for `‖H‖∞ < γ`, p. 142.
+[BoundedReal.lean](../CslibFrontier/Foundations/Analysis/ODE/BoundedReal.lean) and [PositiveReal.lean](../CslibFrontier/Foundations/Analysis/ODE/PositiveReal.lean) prove only the soundness directions of the bounded-real and positive-real lemmas, for a possibly singular positive semidefinite `P` and without minimality, with the frequency-domain conclusions on the imaginary axis `s = i ω` rather than on `Re s > 0`; the converses, which the book states for stable minimal systems, are not formalized.
 [ImpulseBounds.lean](../CslibFrontier/Foundations/Analysis/ODE/ImpulseBounds.lean), [Hurwitz.lean](../CslibFrontier/Foundations/Analysis/ODE/Hurwitz.lean) and [ImpulseCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/ImpulseCertificate.lean) cite the book by section only (§1.2, §2.7, §5.1.3 and §6.2); those locators were not rechecked in this pass.
 
 <a id="bracha1987"></a>
@@ -1645,6 +1647,15 @@ Section 15.5 ("Optimal binary search trees": the recurrence for `e[i, j]` and th
 Section 21.4 ("Analysis of union by rank with path compression", pp. 573–581, Lemmas 21.11–21.13 and Theorem 21.14, together with Exercise 21.4-2) gives the `(j + 1)`-fold Ackermann recurrence and `level`/`iter` node potential adapted (with an explicit `+ d` rank shift) in [InverseAckermann.lean](../CslibFrontier/Foundations/Data/Nat/InverseAckermann.lean), [UnionFind.lean](../CslibFrontier/DataStructure/DisjointSet/UnionFind.lean), and [Tarjan.lean](../CslibFrontier/DataStructure/DisjointSet/Tarjan.lean); the Section 21.4 statement numbers and page span were checked against secondary course material, not the printed book.
 Kosaraju's two-pass strongly connected components algorithm in [DFS/SCC.lean](../CslibFrontier/Algorithms/Lean/DFS/SCC.lean) cites the book without attributing a section or theorem number, as the corresponding section has not been checked against the printed book.
 
+<a id="codenottihallhofscheier2021"></a>
+## codenottihallhofscheier2021
+
+Giulia Codenotti, Thomas Hall and Johannes Hofscheier.
+*Generalised Flatness Constants: A Framework Applied in Dimension 2*.
+Preprint arXiv:2110.02770 (bibliography key `CodenottiHallHofscheier2021`), https://arxiv.org/abs/2110.02770.
+PDF of arXiv:2110.02770v1 (2021-09-21) checked on 2026-12-01 at https://arxiv.org/pdf/2110.02770v1 : Section 1 ("Introduction", p. 1) defines convex bodies `K^d` as nonempty compact convex sets in `ℝ^d`, defines the lattice width `width_u(K) := sup_{x, y ∈ K} |u(x) - u(y)|` and `width(K) := min_{u ∈ (ℤ^d)* \ {0}} width_u(K)`, and states Khinchin's flatness theorem ([khinchin1948](#khinchin1948)): for every dimension `d` there exists a constant bounding the width of convex bodies disjoint from `ℤ^d` (defining `Flt_d = sup { width(K) : K ∈ K^d, K ∩ ℤ^d = ∅ }`).
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the inspected secondary formulation of Khinchin's dimension-only flatness theorem.
+
 <a id="codenottivaradarajan2007"></a>
 ## codenottivaradarajan2007
 
@@ -1998,7 +2009,7 @@ Cited by [ApproxAgreement/TrimmedMidpoint.lean](../CslibFrontier/Computability/D
 Danny Dolev and H. Raymond Strong.
 "Authenticated Algorithms for Byzantine Agreement."
 *SIAM Journal on Computing* 12(4), 656–666, 1983. https://doi.org/10.1137/0212045 . Inspected on 2026-11-22 UTC against the published journal PDF (11 pages, printed pp. 656–666, SHA-256 `6067a27c37468c41c4b43fe3e6bab95b1829b74883625d944d6ce77756e165bb`, https://www2.imm.dtu.dk/courses/02220/2015/L12/DolevStrong83.pdf): §1 (pp. 656–657) and §2 (pp. 657–659) for synchronous single-sender agreement and correctness/decision rules (`n ≥ 3`, `t ≤ n` in the paper); §4 (pp. 661–662) for the nested authentication label syntax `(label a)p` and semantics; and §4, Theorem 3 (pp. 662–663) for the `(t + 1)`-phase two-value-capped broadcast algorithm using at most two messages per directed edge (`O(e) = O(n²)`).
-Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels.
+Cited by [Byzantine/DolevStrong.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean), which enforces Theorem 3's dealer-rooted exact-phase-length chains (`c.signers.getLast? = some dealer`, `c.signers.length = r + 1 ≤ t + 1`, `Nodup`, `i ∉ c.signers`) and forwarding only to recipients `dst ∉ c.signers` (`≤ 2 * (n - F.card) * (n - 1)` point-to-point `SignedChain` transmissions in `AuthProtocol.correctMessagesSent`), generalizes `P` and `t` to arbitrary `[Fintype P]` and `[DecidableEq V]` using `[LinearOrder P]` (`Finset.min'`) in place of Theorem 3's lexicographic message order, and abstracts signatures via value-level execution-trace provenance (`AuthProtocol.WellSigned` and `AuthProtocol.Unforgeable`) rather than nested syntactic labels; and by [Broadcast.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean), [SyncSig.lean](../CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig.lean), and [DolevStrong/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Protocol.lean), which adapt Theorem 3 to this library's call-bounded static-corruption pull-based UC model (using value-level signatures in `fsyncSig`, tail-appended `head?`-rooted chains, uncapped all-party relaying, `Option M` fallback, and adversary-scheduled per-party steps behind a synchronous round barrier) to prove reachable-state agreement, validity, and honest completeness.
 
 <a id="dosasgall2013"></a>
 ## dosasgall2013
@@ -2679,6 +2690,15 @@ The author's page https://www.wisdom.weizmann.ac.il/~oded/foc-drafts.html posts 
 Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
+
+<a id="golumbic04"></a>
+## golumbic04
+
+Martin Charles Golumbic.
+*Algorithmic Graph Theory and Perfect Graphs*, second edition.
+Annals of Discrete Mathematics 57, Elsevier, 2004.
+The definition for Chordal Graphs (also called Triangulated Graphs in the book) is given on page 281.
+The chordal-graph module cites it as a reference for the definition of chordality.
 
 <a id="gomoryhu61"></a>
 ## gomoryhu61
@@ -3703,6 +3723,27 @@ David Kempe, Jon Kleinberg and Éva Tardos.
 "Influential Nodes in a Diffusion Model for Social Networks."
 *Automata, Languages and Programming (ICALP 2005)*, 1127–1138, 2005. https://doi.org/10.1007/11523468_91 . Bibliographic metadata taken from [kleinberg07](#kleinberg07) (Bibliography, p. 632) and the DOI record; the conference text was not inspected firsthand, so internal theorem and page locators are left unverified.
 Cited through [kleinberg07](#kleinberg07), Sections 24.3–24.4, for the equivalence of the General Threshold Model and the order-independent Cascade Model over final active-set distributions (pp. 620–621) and submodularity of influence for diminishing-returns cascade models (Theorem 24.4, pp. 624, 626).
+
+<a id="khannaputtermansong2026"></a>
+## khannaputtermansong2026
+
+Sanjeev Khanna, Aaron Putterman and Junkai Song.
+"A Deterministic Linear Time Algorithm for Minimum Spanning Tree."
+Electronic Colloquium on Computational Complexity, Report No. 339 (2026) / https://github.com/Louiealbp/DLMST (`final.pdf` at commit `0072335`, bibliography key `KhannaPuttermanSong2026`), inspected on 2026-12-02 UTC for §1 (p. 1, Theorem 1.1: deterministic `O(m)` comparison-based MST on connected multigraphs with opaque real weights, distinguished in §1 from Fredman–Willard's linear-time Word-RAM bound on word-sized integers), §2 (p. 12, Theorem 2.6 citing [PR02] Theorem 5.8 and Remark 2.7 on the pointer-machine model), and §4 (p. 25, Theorem 4.1 `T*(m, n) = O(m)` and Corollary 4.2 deterministic `O(m)` MST / `O(m + n)` MSF).
+In [Linear.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Linear.lean), `Cslib.Query.exists_msf_program_countQueries_le` (registered as `khanna-putterman-song-linear-msf-comparisons`) proves Theorem 4.1 in the comparison decision-tree model (`FreeM (LEQuery E)`) for arbitrary finite multigraphs and injective weights.
+As an unregistered word-sized natural-weight Word-RAM realization toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) proves `exists_optDepthMN_le_linear`, `linearMSF_wordRAM_spec`, `linearMSF_connected_multigraph_wordRAM_spec`, and `linearMSF_simpleGraph_isMST_spec`, composing Theorem 4.1 with [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean) (`optimalMSF_wordRAM_spec` and `optimalMSF_simpleGraph_isMST_spec`) under `Program .standard` / `ExecutesList` on `WeightedEdge n ℕ` with `Fits w e.weight` (allowing ties) and logarithmic sufficient word width (`Fits w (optimalMSFWordBound n m)`, any larger width allowed, additive `+ 1` small-input term), without supplying an opaque-key comparison-only interface; the comparison-only Theorem 1.1 / Corollary 4.2 endpoint and Remark 2.7's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
+
+<a id="khinchin1948"></a>
+## khinchin1948
+
+A. Ya.
+Khinchin.
+"A quantitative formulation of the approximation theory of Kronecker" (in Russian).
+*Izvestiya Akademii Nauk SSSR.
+Seriya Matematicheskaya* 12(2), 113–122, 1948 (bibliography key `Khinchin1948`).
+Math-Net.Ru bibliographic record checked on 2026-12-01: https://www.mathnet.ru/eng/im3022 (MR24925, Zbl 0030.02002).
+The Russian full text was not inspected locally, so no internal theorem or section locator in the 1948 paper is asserted here.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the origin of Khinchin's flatness theorem (inspected secondary formulation in [codenottihallhofscheier2021](#codenottihallhofscheier2021), Section 1, p. 1); that module proves an elementary explicit dimension-only bound (`2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`) for all compact convex sets `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`n ≥ 1`), compared against [reisrothvoss2023](#reisrothvoss2023).
 
 <a id="khot10"></a>
 ## khot10
@@ -5427,7 +5468,7 @@ Toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), t
 Also toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), the threshold-partition and contraction steps are formalized in [Contraction.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction.lean) ([Threshold.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Threshold.lean), [Robust.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Robust.lean)), where `WeaklySupported` adapts `Cslib.Multigraph.Supported` (`KhannaPuttermanSong2026`, Section 1.2 and Section 3.1) to `WeightedEdge` lists allowing duplicate weights, `DynamicDJPTree` and `weaklySupported_of_dynamicDJPTree` adapt Lemma 2.1, Definition 3.1, and Lemma 3.2 to dynamic Soft-Heap contractions with duplicate `ℕ` weights, and `maxsize_le_card_biUnion_of_stop` abstracts the stopping-rule step toward Lemma 3.3(c) without formalizing `Partition` and generalizing to disconnected graphs via an isolated-singleton disjunct.
 The independent source check inspected the typeset JACM article [§2, p. 18](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=3) and [§5.1, pp. 25–27](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=12), including Proposition 5.1 and Theorem 5.8, where the paper treats connected undirected graphs with distinct real weights and counts deterministic time against the worst-case decision-tree depth at exact `m, n`.
 In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` (registered as `pettie-ramachandran-optimal-mst-wordram`) realizes Theorem 5.8 via one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`) certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST` in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
-The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while Section 6's pointer-machine realization and the downstream linear-time DLMST objective remain separate and open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
+The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while the downstream word-sized natural-weight Word-RAM linear-time composition in [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) remains unregistered toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), and the comparison-only opaque-key linear-time objective and Section 6's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
 [Independent optimal MSF Word-RAM source check](https://github.com/cslib-community/cslib-frontier/pull/8967#pullrequestreview-6088523312).
 
 <a id="pighizzini2009"></a>
@@ -5558,6 +5599,15 @@ Nick Reingold, Jeffery Westbrook and Daniel D. Sleator.
 *Algorithmica* 11(1), 15–32, 1994. https://doi.org/10.1007/BF01294261 (bibliography key `ReingoldWestbrookSleator1994`).
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Bit.lean](../CslibFrontier/DataStructure/ListUpdate/Bit.lean) for the `BIT` algorithm and its `7/4`-competitiveness against oblivious adversaries.
+
+<a id="reisrothvoss2023"></a>
+## reisrothvoss2023
+
+Victor Reis and Thomas Rothvoss.
+*The Subspace Flatness Conjecture and Faster Integer Programming*.
+Preprint arXiv:2303.14605 (bibliography key `ReisRothvoss2023`), https://arxiv.org/abs/2303.14605.
+HTML version of arXiv:2303.14605v5 (2026-03-27) checked on 2026-12-01 at https://arxiv.org/html/2303.14605 : Section 1.1 (Corollary 9) and Section 7 state that every convex body `K ⊆ ℝⁿ` with `K ∩ ℤⁿ = ∅` admits `c ∈ ℤⁿ \ {0}` such that at most `O(n log² (2n))` integer hyperplanes `⟨c, x⟩ = δ` (`δ ∈ ℤ`) intersect `K`.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) for the lattice-free convex-body formulation and asymptotic scale comparison with the module's elementary bound `flatnessConst n`.
 
 <a id="renyi61"></a>
 ## renyi61

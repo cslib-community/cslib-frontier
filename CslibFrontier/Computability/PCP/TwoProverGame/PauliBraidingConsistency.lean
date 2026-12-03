@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementAverage
+import CslibFrontier.Probability.PMF.UniformBridge
 
 /-!
 # Consistency rounds of the Pauli braiding verifier
@@ -283,9 +284,7 @@ private theorem oddExpect_pauliBraidingRoundDistances_le
     have h := sum_norm_sub_sq_le_of_pauliBraidingSameBasisGame G special decode roles basis S
     let := oddPairs_nonempty (ι := Fin n)
     dsimp only [pauliBraidingSameBasisGame, SeededGame.pullbackSeed] at h
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum] at h
-    simpa only [← div_eq_inv_mul, Fintype.expect_eq_sum_div_card] using h
+    rwa [Probability.PMF.sum_uniformOfFintype_toReal_mul] at h
   dsimp only
   have hmul (roles : Bool) :=
     mul_le_mul_of_nonneg_left (hround roles) (a := density) (by positivity)
@@ -398,11 +397,9 @@ theorem weighted_expect_norm_pauliBraidingAverage_sub_special_sq_le [Module ℚ�
       G special decode roles basis S
     let := oddPairs_nonempty (ι := Fin n)
     dsimp only [pauliBraidingMatchedGame, SeededGame.pullbackSeed] at h
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum] at h
-    rw [Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
-    refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (sum_le_sum fun p _ => ?_)
-      (by positivity)) ENNReal.toReal_nonneg).trans h
+    rw [Probability.PMF.sum_uniformOfFintype_toReal_mul] at h
+    refine (mul_le_mul_of_nonneg_left
+      (expect_le_expect fun p _ => ?_) ENNReal.toReal_nonneg).trans h
     cases roles <;> cases basis <;>
       first | exact le_rfl | exact (congrArg (· ^ 2) (S.state.norm_sub_comm (point p) (b p))).le
   have htri : (𝔼 p, S.state.norm (avg p - b p) ^ 2) ≤

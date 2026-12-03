@@ -37,10 +37,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -1179,6 +1176,14 @@ private theorem list_lookup_map_snd_inst {K V₁ V₂ : Type} (inst : BEq K) (f 
   | cons hd tl ih =>
     cases h : (@BEq.beq K inst k hd.1) <;> simp [List.lookup, h, ih]
 
+private theorem list_lookup_map_snd_dec {K V₁ V₂ : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
+    (f : V₁ → V₂) (l : List (K × V₁)) (k : K) :
+    @List.lookup K V₂ (@instBEqOfDecidableEq K inferInstance) k
+        (l.map fun x => (x.1, f x.2)) =
+      (l.lookup k).map f := by
+  rw [list_lookup_instBEq_eq_dec]
+  exact list_lookup_map_snd_inst inferInstance f l k
+
 private theorem list_mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
     {k : K} {v : V} {l : List (K × V)} (h : l.lookup k = some v) :
     (k, v) ∈ l := by
@@ -1221,6 +1226,53 @@ private theorem oracleRunWith_map_state_of_costBounded
       PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ ha => ?_
     exact ih a (rem - cost q) s' (hk a) (hpreserve rem q s hinv hq a s' ha)
+
+private theorem oracleRunWith_invariant_of_costBounded
+    {Query : Type} {spec : OracleSpec Query} {α S : Type}
+    (cost : Query → ℕ) (step : (q : Query) → StateT S PMF (spec q))
+    (Inv : ℕ → S → Prop)
+    (hmono : ∀ r₁ r₂ s, r₁ ≤ r₂ → Inv r₂ s → Inv r₁ s)
+    (hpreserve : ∀ rem q s, Inv rem s → cost q ≤ rem →
+      ∀ a s', (a, s') ∈ (step q s).support → Inv (rem - cost q) s') :
+    ∀ (program : OracleComp spec α) (rem : ℕ) (s : S),
+      OracleComp.IsCostBounded cost program rem → Inv rem s →
+        ∀ res s', (res, s') ∈ (OracleComp.runWith step program s).support → Inv 0 s' := by
+  intro program
+  induction program with
+  | pure a =>
+    intro rem s _ hinv res s' hsup
+    change (res, s') ∈ (PMF.pure (a, s)).support at hsup
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hsup
+    exact hsup.2 ▸ hmono 0 rem s (Nat.zero_le rem) hinv
+  | liftBind q k ih =>
+    intro rem s hcost hinv res s' hsup
+    rw [OracleComp.IsCostBounded.liftBind_iff] at hcost
+    rw [oracleRunWith_liftBind, PMF.mem_support_bind_iff] at hsup
+    obtain ⟨⟨a, s₁⟩, ha, hsup'⟩ := hsup
+    exact ih a (rem - cost q) s₁ (hcost.2 a) (hpreserve rem q s hinv hcost.1 a s₁ ha) res s' hsup'
+
+private theorem encBitString_ofList_eq {tLen : ℕ} {w : List Bool} (hw : w.length = tLen) :
+    encBitString tLen (BitString.ofList tLen w) = w := by
+  simp [encBitString_apply, BitString.ofFn_ofList hw]
+
+private theorem eval_bind_take_decodeWordPSReplyList
+    {tLen bound psB : ℕ} {α : Type}
+    {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option (BoundedWord bound))}
+    (hO_bound : ∀ w ∈ (ProbComp.eval O_w).support, w.length ≤ psB)
+    (hO_eq : ProbComp.eval O_w =
+      (ProbComp.eval O_t).map fun yx =>
+        encProd encBits (encOption encBits) (encBitString tLen yx.1, yx.2.map Subtype.val))
+    (k : List Bool × Option (List Bool) → PMF α) :
+    (ProbComp.eval O_w).bind
+      (fun yxWord => k (decodeWordPSReplyList tLen (List.take psB yxWord))) =
+    (ProbComp.eval O_t).bind
+      (fun yx => k (encBitString tLen yx.1, yx.2.map Subtype.val)) := by
+  rw [hO_eq, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
+  have hlen := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yx, hyx, rfl⟩)
+  dsimp only [Function.comp_def]
+  rw [List.take_of_length_le hlen,
+    decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
 
 private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
     (sys : WordTrapdoorPreimageSystem) (hInv : WordPreimageResistant sys) :
@@ -1479,23 +1531,11 @@ private theorem exists_savedWordReplay_forgePreimage_le (sys : WordTrapdoorPreim
             c d keyC keyD (n, pk, coins)) s).support →
         ∀ x, extract n res.2 = some x → x.length ≤ bound n := by
     intro pk coins State oracle s s' res hpk hcoins hsup x hx
-    have hrunEq :
-        ProbOracleComp.runWith oracle
-          (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
-            c d keyC keyD (n, pk, coins)) s =
-        OracleComp.runWith oracle
-          (ROMSignature.savedWordReplay machine
-            (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
-            c d keyC keyD (n, pk, coins)) s := by
-      rw [ROMSignature.savedWordReplay_eq_interpret machine _ c d keyC keyD (n, pk, coins),
-        ProbOracleComp.runWith_interpret]
-      congr 1 with q st : 2
-      rw [ProbOracleComp.runWith_query]
     have hreplay_sup :
         (res, s') ∈ (ProbOracleComp.runWith oracle
           (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
             c d keyC keyD (n, pk, coins)) s).support := by
-      simpa only [hrunEq] using hsup
+      simpa only [ROMSignature.runWith_savedWordReplay] using hsup
     have hlen_res : res.2.length ≤ outBound n :=
       hout n pk coins State oracle s s' res hpk hcoins hreplay_sup
     exact ((hextract_le n res.2 x hx).trans hlen_res).trans
@@ -1515,16 +1555,12 @@ private theorem exists_savedWordReplay_forgePreimage_le (sys : WordTrapdoorPreim
     intro keys coins State oracle s s' res hkeys hcoinsSup hsup x hx
     have hcoinsLen : coins.length = savedCoinBudget c d keyC keyD n :=
       support_sampleList_length hcoinsSup
-    have hreplay_t :=
-      ROMSignature.savedWordReplay_eq_interpret machine
-        (fun op w => ROMSignature.wordQuery (encBitString (sys.targetLen n)) op w)
-        c d keyC keyD (n, keys.1, coins)
     change (res, s') ∈ (OracleComp.runWith oracle
       (ROMSignature.savedWordReplay machine
         (fun op w => ROMSignature.wordQuery (encBitString (sys.targetLen n)) op w)
         c d keyC keyD (n, keys.1, coins)) s).support at hsup
-    rw [hreplay_t, OracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret,
-      ← OracleComp.runWith_eq_run_interpret] at hsup
+    rw [ROMSignature.savedWordReplay_eq_interpret, OracleComp.runWith_eq_run_interpret,
+      OracleComp.interpret_interpret, ← OracleComp.runWith_eq_run_interpret] at hsup
     exact hforgeOracle keys.1 coins State
       (fun q st => (OracleComp.interpret oracle
         (ROMSignature.wordQuery (encBitString (sys.targetLen n)) q.1 q.2)).run st)

@@ -215,6 +215,26 @@ theorem stepRandResizable_shrink_of_eq_zero (hp : p[s.pc]? = some .shrink)
 
 end StepLemmas
 
+/-- The guard of a resizable loop admits an iteration of its body at the current state. -/
+inductive RCode.Enters : RCode B r → RData r → RCode B r → Prop where
+  | loop {cond : Cond r} {body : RCode B r} {x : RData r} :
+      cond.Holds x.toData → Enters (.loop cond body) x body
+  | loopUntil {cond : Cond r} {body : RCode B r} {x : RData r} :
+      ¬cond.Holds x.toData → Enters (.loopUntil cond body) x body
+
+/-- In either loop layout, the guard takes one instruction to reach the body, which ends
+with a jump back to the guard. -/
+theorem RProgram.Contains.loop_iteration {w pc : ℕ} {p : RProgram B r} {c body : RCode B r}
+    {x : RData r} (hp : p.Contains pc (c.assemble pc)) (h : c.Enters x body) :
+    ∃ k, (∀ f, stepRandResizable w f p (.running ⟨pc, x⟩) = pure (.running ⟨k, x⟩)) ∧
+      p.Contains k (body.assemble k) ∧ p[k + body.size]? = some (.jump pc) := by
+  cases h with
+  | loop hc =>
+    exact ⟨_, fun _ => stepRandResizable_branch_pos hp.head hc, hp.loop_body, hp.loop_back⟩
+  | loopUntil hc =>
+    exact ⟨_, fun _ => stepRandResizable_branch_neg hp.head hc, hp.loopUntil_body,
+      hp.loopUntil_back⟩
+
 /-- Clocked `t`-step randomized execution of `p : RProgram B r` under adaptive adversary `adv`. -/
 def runRandResizable (w : ℕ) (adv : RAdv r) (p : RProgram B r) :
     ℕ → RCfg r → ProbComp (RCfg r)
@@ -556,9 +576,10 @@ theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} 
     exact ⟨_, hp _ (demonicGrow_advGrowMem w (fun _ => 0) x.frontier 1 x.mem), hL⟩
   | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
   | rand hL _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hL⟩
-  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ => exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
   | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | loop_exit hL _ hp => exact ⟨_, hp, hL⟩
+  | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
   | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
 
 
@@ -729,11 +750,19 @@ theorem RDemonicExec.supExpectedStepsWithin_assemble {w L_peak n pc N : ℕ} {c 
     rw [← add_assoc, one_add_one_eq_two]
     simp only [RCode.size, Nat.add_assoc]
     exact add_le_add (by simp) (le_iSup₂_of_le x hp_y le_rfl)
-  | @loop_iter c body x T₁ T₂ Q P hc _ _ ihb ihl =>
-    refine (supExpectedStepsWithin_le_of_const fun _ =>
-      stepRandResizable_branch_pos hp.head hc).trans ?_
-    refine (add_le_add le_rfl ((ihb hp.loop_body).trans (add_le_add le_rfl (iSup₂_le fun y hy =>
-      (supExpectedStepsWithin_le_of_const fun _ => stepRandResizable_jump hp.loop_back).trans
+  | @skip x P _ hx =>
+    simpa using le_iSup₂_of_le x hx (le_refl (supExpectedStepsWithin w p N (.running ⟨pc, x⟩)))
+  | @loopUntil_exit c body x P _ hc hx =>
+    exact (supExpectedStepsWithin_le_of_const fun _ =>
+      stepRandResizable_branch_pos hp.head hc).trans
+        (add_le_add (by simp) (le_iSup₂_of_le x hx le_rfl))
+  | @loop_iter c body x T₁ T₂ Q P hc _ _ ihb ihl
+  | @loopUntil_iter c body x T₁ T₂ Q P hc _ _ ihb ihl =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
+    refine (supExpectedStepsWithin_le_of_const hstep).trans ?_
+    refine (add_le_add le_rfl ((ihb hbody).trans (add_le_add le_rfl (iSup₂_le fun y hy =>
+      (supExpectedStepsWithin_le_of_const fun _ => stepRandResizable_jump hback).trans
         (add_le_add le_rfl (ihl y hy hp)))))).trans_eq ?_
     simp only [Nat.cast_add, Nat.cast_one, ← one_add_one_eq_two]
     ac_rfl
@@ -781,11 +810,18 @@ theorem RDemonicExec.demonicSafeWithin_assemble {w L_peak n pc T_hor : ℕ} {c :
       fun _ _ _ => demonicSafeWithin_of_pure hL (fun _ => stepRandResizable_jump hp.loop_exit)
         fun _ _ _ => ?_
     simpa only [RCode.size, Nat.add_assoc] using (hcont _ hp_y).anti (by omega)
-  | @loop_iter _ body _ _ _ _ _ hc hbody hloop ihb ihl =>
-    exact demonicSafeWithin_of_pure hbody.frontier_le
-      (fun _ => stepRandResizable_branch_pos hp.head hc) fun _ _ _ =>
-      ihb hp.loop_body fun y hy => demonicSafeWithin_of_pure (hloop y hy).frontier_le
-        (fun _ => stepRandResizable_jump hp.loop_back) fun _ _ _ =>
+  | skip _ hx => exact hcont _ hx
+  | loopUntil_exit hL hc hx =>
+    exact demonicSafeWithin_of_pure hL (fun _ => stepRandResizable_branch_pos hp.head hc)
+      fun _ _ _ => (hcont _ hx).anti (by omega)
+  | @loop_iter _ body x _ _ _ _ hc hbodyExec hloop ihb ihl
+  | @loopUntil_iter _ body x _ _ _ _ hc hbodyExec hloop ihb ihl =>
+    obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w) (body := body) (x := x)
+      (by constructor; exact hc)
+    exact demonicSafeWithin_of_pure hbodyExec.frontier_le
+      hstep fun _ _ _ =>
+      ihb hbody fun y hy => demonicSafeWithin_of_pure (hloop y hy).frontier_le
+        (fun _ => stepRandResizable_jump hback) fun _ _ _ =>
         ihl y hy hp fun z hz => (hcont z hz).anti (by omega)
   | mono _ _ hPQ ih => exact ih hp fun y hy => hcont y (hPQ y hy)
 
