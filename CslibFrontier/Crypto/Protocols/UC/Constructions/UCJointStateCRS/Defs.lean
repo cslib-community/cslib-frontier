@@ -20,9 +20,14 @@ multiplexing `m` sessions of the Dual-Mode DDH commitment
 copy of the ideal CRS functionality `fcrs 2 (crsSample F d)` (adapted from [CanettiRabin2003],
 [CanettiFischlin2001], [Canetti2020]).
 
-No security statement (hiding, computational binding as a probability bound, or UC emulation of
-`fcom.multiSession (Fin m)`) is proved in this module or elsewhere in the library; that work is
-tracked in #8377 and #5293.
+This module defines the construction and fixes its scope (party `0` as committer, party `1` as
+receiver, and one static corruption set `C` shared across all `m` sessions); together with
+`eval_exec_jucCRS_honestEnv` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCJointStateCRS/Protocol.lean` (certain acceptance
+for the specific honest environment `honestJucCRSEnv`, `dummyAdversary`, and `C = ∅`), neither
+gives a shared-CRS security or UC realization theorem. Hiding, computational binding as a
+probability bound, and `Computational.EmulatesOn` realization of `fcom.multiSession (Fin m)` remain
+open under #8377 and #5293.
 
 ## Protocol overview
 
@@ -58,22 +63,26 @@ Session j ∈ Fin m  (committer P_0, receiver P_1; independent local slot (stC_j
   when polled with `(1, ⟨j, .query⟩)`, and network traffic is adversary-driven via session-tagged
   queries `JucCRSNetQ m` (`⟨j, .readCommit⟩`, `⟨j, .readOpen⟩`, `⟨j, .deliverCommit c⟩`,
   `⟨j, .deliverOpen o⟩`) rather than push notifications.
-* **Authenticated session-tagged `0 → 1` channel (`(F_crs, F_auth)`-hybrid semantics):** When
-  committer `0` is honest (`0 ∉ C`), `deliverCommit` in session `j` accepts `c` only when `c`
-  matches honest committer `0`'s recorded commitment in that exact session `j`, and `deliverOpen`
-  accepts `o` only when `o` matches honest committer `0`'s recorded opening in session `j`. This
-  rules out forgery and cross-session replay without modifying `corruptRouter`.
-* **Fixed arity `m`, single committer, uniform static corruption polarity, and malleability:**
+* **Selected-slot `0 → 1` channel guards (`(F_crs, F_auth)`-hybrid model):** When committer `0` is
+  honest (`0 ∉ C`), `deliverCommit` on a waiting slot in session `j` accepts `c` only when `c`
+  matches honest committer `0`'s recorded commitment in that selected slot `j` (`c = c'`), and
+  `deliverOpen` accepts `o` only when `o` matches honest committer `0`'s recorded opening in that
+  selected slot `j` (`o = o'`, matching the honest commitment recorded for slot `j`). This states
+  the exact equality checks performed at the selected-slot guards (implemented locally without
+  modifying `corruptRouter`), rather than proving a general anti-forgery or cross-session
+  anti-replay security theorem.
+* **Fixed arity `m`, single committer, uniform static corruption set, and malleability:**
   Following `fcom.multiSession (Fin m)` in `CslibFrontier/Crypto/Protocols/UC/JointState.lean`, the
   session count `m : ℕ` is fixed in advance, party `0` is the committer and party `1` is the
   receiver in every session, and one static corruption set `C : Finset (Fin 2)` governs all `m`
-  sessions. The commitment itself is **malleable**: from `c = (c₁, c₂)` for `b` with randomness
-  `r`, the pair `(u - c₁, v - c₂)` is a commitment to `!b` with randomness `-r`, and an opening of
-  `c` yields an opening of it. Nothing in this development excludes malleability; it is harmless
-  here only because, with party `0` the committer in every session and one static corruption set,
-  no execution contains both an honest commitment and an adversarial commitment. Bidirectional or
-  multi-committer sessions require non-malleable commitments or independent reference strings
-  (cf. [CanettiFischlin2001], [CanettiRabin2003]) and are outside `fcom.multiSession (Fin m)`.
+  sessions. This fixes the committer and corruption set across sessions, establishing the scope
+  of the construction rather than a shared-CRS security result (which remains open under #8377 and
+  #5293). The commitment itself is **malleable**: from `c = (c₁, c₂)` for `b` with randomness `r`,
+  the pair `(u - c₁, v - c₂)` is a commitment to `!b` with randomness `-r`, and an opening of `c`
+  yields an opening of it. Nothing in this development excludes malleability or establishes that
+  CRS reuse is safe under uniform corruption; bidirectional or multi-committer sessions are outside
+  `fcom.multiSession (Fin m)` and require non-malleable commitments or independent reference
+  strings (cf. [CanettiFischlin2001], [CanettiRabin2003]).
 * **Relationship to single-session `CRSCommitment`:** `JucCRSSlot` factors one session's committer
   and receiver state as a named structure (leaving `CRSCommitment`'s pair-typed state and word
   codecs untouched); `jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt` and
@@ -217,8 +226,8 @@ abbrev JucCRSExecSpec (m : ℕ) :=
   | .opened _ o => .openMsg (some { bit := o.bit, rand := o.rand % q })
   | _ => .openMsg none
 
-/-- Pure per-session `deliverCommit c` transition. When `0 ∉ C`, enforces authenticated delivery
-matching honest committer `0`'s commitment in this same session slot. -/
+/-- Pure per-session `deliverCommit c` transition. When `0 ∉ C`, requires `c` to match honest
+committer `0`'s recorded commitment in this selected session slot. -/
 @[expose] def JucCRSSlot.deliverCommitStep (C : Finset (Fin 2)) (c : CRSCommitMsg)
     (slot : JucCRSSlot) : JucCRSSlot :=
   if (1 : Fin 2) ∈ C then slot
@@ -231,9 +240,9 @@ matching honest committer `0`'s commitment in this same session slot. -/
     | .idle => slot
   | _ => slot
 
-/-- Whether `deliverOpen o` is permitted by the authenticated `0 → 1` channel in this slot: always
-permitted when `0 ∈ C`, and permitted when `0 ∉ C` iff honest committer `0` opened to `o` in this
-exact session. -/
+/-- Whether `deliverOpen o` is permitted by the `0 → 1` channel guard in this slot: always
+permitted when `0 ∈ C`, and permitted when `0 ∉ C` iff `o` matches honest committer `0`'s
+recorded opening in this selected session slot. -/
 @[expose] def JucCRSSlot.allowDeliverOpen (C : Finset (Fin 2)) (o : CRSOpenMsg)
     (slot : JucCRSSlot) : Bool :=
   decide ((0 : Fin 2) ∈ C) ||
@@ -342,8 +351,8 @@ theorem JucCRSSlot.verifyOpenStep_committer (F : PrimeOrderGroupFamily) (desc : 
 /-- The full single-`fcrs`-hybrid joint-state multi-session commitment protocol:
 `compose (jucCRSHybrid F d m) (fcrs 2 (crsSample F d)).toProtocol`. All `m` commitment sessions
 share one CRS triple sampled once by `fcrs`, with one committer `0`, one receiver `1`, and one
-static corruption set `C` across all sessions (no UC emulation statement is proved here; tracked in
-#8377 and #5293). -/
+static corruption set `C` across all sessions (establishing scope only; no shared-CRS security or
+UC emulation statement is proved here, tracked in #8377 and #5293). -/
 @[expose] noncomputable def jucCRSProtocol (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (m : ℕ) :
     Protocol 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
       (JucCRSFullNetQ m) CRSCommitFullNetR :=

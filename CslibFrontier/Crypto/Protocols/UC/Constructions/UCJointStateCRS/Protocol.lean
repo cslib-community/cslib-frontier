@@ -37,27 +37,32 @@ commitment sessions of one committer `0` and one receiver `1` over a single shar
    - **Receiver monotonicity and receipt irreversibility** (`jucFixedCRS_receiver_monotone`):
      across every activation of `jucFixedCRSMachineWith`, no session receiver returns to
      `.waiting`, overwrites an accepted commitment, or changes an accepted opened bit.
-   - **Honest-committer session authentication**
+   - **Selected-slot commitment check**
      (`JucCRSSlot.deliverCommitStep_honest_requires_match`): when `0 ∉ C`, `deliverCommitStep`
      moves a waiting slot to `.committed c` only if honest committer `0` already committed to that
-     exact `c` in that slot.
+     exact `c` in that selected slot.
 4. **Two-phase multi-session honest completeness** (`honestJucCRSEnv`,
    `eval_exec_jucCRS_honestEnv`): for arbitrary `m : ℕ` and arbitrary bit vector
    `bits : Fin m → Bool`, committing and delivering all `m` sessions first under the single shared
-   CRS and then opening and delivering all `m` sessions outputs `true` with probability `1`.
+   CRS and then opening and delivering all `m` sessions outputs `true` with probability `1` for the
+   specific honest environment `honestJucCRSEnv`, `dummyAdversary`, and empty corruption set
+   `C = ∅`.
 
 ## Model boundary
 
 Every result here holds in this library's static-corruption, pull-based UC port model
 (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`,
 `CslibFrontier/Crypto/Protocols/UC/JointState.lean`, #8377) with a fixed session count `m`, one
-committer `0`, one receiver `1`, one static corruption set `C` shared across all `m` sessions, an
-authenticated session-tagged `0 → 1` channel, and approximate exponent sampling
-(`PrimeOrderGroupFamily.sampleExp`). Because the underlying commitment is malleable, reusing one
-shared CRS relies on every session having the same committer and corruption polarity. No security
-statement (hiding, computational binding as a probability bound, or UC emulation of
-`fcom.multiSession (Fin m)`) is proved in this module or elsewhere in the library; that work is
-tracked in #8377 and #5293.
+committer `0`, one receiver `1`, one static corruption set `C` shared across all `m` sessions,
+selected-slot `0 → 1` channel checks matching honest committer `0`'s recorded commitment/opening,
+and approximate exponent sampling (`PrimeOrderGroupFamily.sampleExp`). Fixing the committer and
+corruption set across sessions establishes the scope of the construction, while
+`eval_exec_jucCRS_honestEnv` proves certain acceptance only for the specific honest environment
+`honestJucCRSEnv`, `dummyAdversary`, and `C = ∅`. Because the underlying commitment is malleable,
+neither gives a shared-CRS security result or proves that CRS reuse is safe. No hiding bound,
+computational binding probability bound, or `Computational.EmulatesOn` UC realization of
+`fcom.multiSession (Fin m)` is proved here; the shared-CRS realization objective remains open
+under #8377 and #5293.
 
 ## Main definitions
 
@@ -447,7 +452,7 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
     · simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, hclamp, StateT.run]
       exact closeEval_pure_step ⟨rfl, hst⟩ rfl
 
-/-! ### Multi-session structural, isolation, monotonicity, and anti-replay invariants -/
+/-! ### Multi-session structural, isolation, monotonicity, and selected-slot guard invariants -/
 
 /-- Monotone progression on a session receiver's phase: `.waiting` may stay `.waiting` or advance;
 `.committed c` stays `.committed c` or advances to `.opened b` (never returning to `.waiting` or
@@ -661,9 +666,9 @@ theorem jucFixedCRS_receiver_monotone (F : PrimeOrderGroupFamily) (desc : F.Desc
     rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
     rw [← hmem.2]; exact JucCRSReceiverLe.refl _
 
-/-- Honest-committer session-bound authentication (anti-replay): when `0 ∉ C`, `deliverCommitStep`
-on a waiting slot can reach `.committed c'` only if `c' = c` and honest committer `0` already
-committed to that exact `c` in that slot (ruling out both forgery and cross-session replay). -/
+/-- Selected-slot commitment guard when `0 ∉ C`: `deliverCommitStep` on a waiting slot can reach
+`.committed c'` only if `c' = c` and honest committer `0` already committed to that exact `c` in
+that selected slot. -/
 theorem JucCRSSlot.deliverCommitStep_honest_requires_match {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (c c' : CRSCommitMsg) (slot : JucCRSSlot)
     (hwait : slot.receiver = .waiting)
@@ -905,7 +910,8 @@ private theorem runWith_honestOpenSessions_eq (F : PrimeOrderGroupFamily) (d : �
 
 /-- Two-phase `m`-session honest completeness: committing and delivering all `m` sessions for
 arbitrary `bits : Fin m → Bool` under the single shared `fcrs`, then opening and delivering all `m`
-sessions, outputs `true` with probability `1`. -/
+sessions, outputs `true` with probability `1` for `honestJucCRSEnv`, `dummyAdversary`, and
+`C = ∅` (certain acceptance for this specific execution, not a shared-CRS security theorem). -/
 theorem eval_exec_jucCRS_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m : ℕ) (bits : Fin m → Bool) (κ : ℕ) (z : List Bool) :
     (exec (jucCRSProtocol F d m) (dummyAdversary 2 _ _) ∅ (honestJucCRSEnv m bits) κ z).eval =

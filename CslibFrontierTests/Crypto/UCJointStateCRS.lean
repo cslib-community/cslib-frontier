@@ -28,11 +28,11 @@ statement is proved here, #8377):
    commits to `false` in session `0` and `true` in session `1` under one shared `d23` CRS;
    corrupted receiver `1` reads identical triples through the corrupted party port and `fcrs`
    backdoor and verifies both sessions under that single CRS.
-2. **Active-session cross-session replay rejection and receipt irreversibility (`C = ∅`, `m = 2`)**:
-   exercises both `deliverCommitStep`'s `c = c'` check (delivering session `0`'s `false`-commitment
-   into session `1` committed to `true` on `bindingCRS23`) and `allowDeliverOpen`'s `o = o'` check
-   (delivering session `0`'s `true`-opening into session `1` opened to `false`), plus premature
-   opening rejection and receipt irreversibility.
+2. **Selected-slot mismatch rejection and receipt irreversibility (`C = ∅`, `m = 2`)**:
+   exercises mismatches at both `deliverCommitStep`'s `c = c'` guard (delivering session `0`'s
+   `false`-commitment into session `1` committed to `true` on `bindingCRS23`) and
+   `allowDeliverOpen`'s `o = o'` guard (delivering session `0`'s `true`-opening into session `1`
+   opened to `false`), plus premature opening rejection and receipt irreversibility.
 3. **Non-DDH two-session extraction, binding, and corrupt-committer trace (`C = {0}`, `m = 2`)**:
    on `x = 3, s = 5, t = 7` mod `11` (`t ≠ x * s`), extracts both sessions via
    `dualModeExtract_eq_some_of_verify`, rules out flipped-bit openings via
@@ -42,8 +42,9 @@ statement is proved here, #8377):
    3 * 5` mod `11`, applies `dualModeCommit_equivocate` with one shared trapdoor `s = 5` across
    both sessions.
 5. **Malleability boundary witness on `d23`**: verifies that `(u - c₁, v - c₂)` is a valid
-   commitment to `!b` with randomness `(11 - r) % 11` for every `(x, s, t, b, r)`, pinning why
-   reusing one CRS relies on uniform single-committer corruption polarity.
+   commitment to `!b` with randomness `(11 - r) % 11` for every `(x, s, t, b, r)`, pinning the
+   malleability property that any future shared-CRS security proof (#8377, #5293) must account for
+   within the fixed single-committer, uniform-corruption scope.
 6. **Three-session mixed-phase coexistence and `module`-client usability checks**: checks
    simultaneous `(some (.opened true), some .receipt, none)` across `Fin 3`, instantiates the
    public bridge, completeness, budget, and frame theorems, and aligns `jucCRSProtocol` with
@@ -181,7 +182,7 @@ private theorem eval_exec_corruptReceiverTwoSession_d23 (b₀ b₁ : Bool) (κ :
     Nat.mod_eq_of_lt hr₀, Nat.mod_eq_of_lt hr₁, h0, h1, hclamp, hv₀, hv₁, ↓reduceIte,
     Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self, decide_true]
 
-/-! ### 2. Active-session cross-session replay rejection & receipt irreversibility (`C = ∅`) -/
+/-! ### 2. Selected-slot opening mismatch rejection & receipt irreversibility (`C = ∅`) -/
 
 private def activeReplayOpenEnv :
     Environment 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput
@@ -250,7 +251,7 @@ private theorem eval_exec_activeReplayOpen_d23 (κ : ℕ) (z : List Bool) :
     decide_eq_false hneO, decide_false, decide_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
     Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
 
-/-! ### 3. Non-DDH binding, active commit-replay guard, extraction, and `{0}` trace -/
+/-! ### 3. Non-DDH binding, selected-slot commit mismatch guard, extraction, and `{0}` trace -/
 
 private def bindingCRS23 : CRSTriple := crsOfExponents schnorrGroups d23 3 5 7
 
