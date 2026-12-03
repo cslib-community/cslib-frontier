@@ -21,7 +21,7 @@ import Mathlib.RingTheory.Polynomial.Resultant.Basic
 For relatively prime bivariate polynomials, enough univariate specialization identities
 constrain the degrees of the denominator. The degree argument uses a padded Sylvester
 resultant and its vanishing multiplicities, as in [BenSassonCarmonIshaiKoppartySaraf2020],
-Lemma 4.3 and Appendix D.
+Lemma 4.4 (§4.2) and Appendix D of the JACM version.
 -/
 
 public section
