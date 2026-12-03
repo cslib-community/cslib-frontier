@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.MinSep
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Linarith
 
 /-!
 # Soundness and completeness of `leafProg` and `compressProg`

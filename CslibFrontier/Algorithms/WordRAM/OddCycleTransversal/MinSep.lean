@@ -516,23 +516,19 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
         clientState_bind_read, clientResult_bind_read, clientState_bind_read,
         hw_eq, hdin_eq, hdout_eq]
+      set p : Memory.Prog (ℕ × ℕ) :=
+        if s.mem (wBase n + k) = 0 ∧ s3.mem (distBase n + (inIdx vFin).val) < M ∧
+            s3.mem (distBase n + (outIdx vFin).val) = M then
+          (do Memory.write (sepOutBase n + k) 1; pure (k + 1, cnt + 1))
+        else
+          (do Memory.write (sepOutBase n + k) 0; pure (k + 1, cnt))
       have hstep :
-          (Memory.spec 0).clientResult st
-            (if s.mem (wBase n + k) = 0 ∧ s3.mem (distBase n + (inIdx vFin).val) < M ∧
-                s3.mem (distBase n + (outIdx vFin).val) = M then
-              (do Memory.write (sepOutBase n + k) 1; pure (k + 1, cnt + 1))
-            else
-              (do Memory.write (sepOutBase n + k) 0; pure (k + 1, cnt))) =
-            (k + 1, cnt + if vFin ∈ X₀ then 1 else 0) ∧
-          (Memory.spec 0).clientState st
-            (if s.mem (wBase n + k) = 0 ∧ s3.mem (distBase n + (inIdx vFin).val) < M ∧
-                s3.mem (distBase n + (outIdx vFin).val) = M then
-              (do Memory.write (sepOutBase n + k) 1; pure (k + 1, cnt + 1))
-            else
-              (do Memory.write (sepOutBase n + k) 0; pure (k + 1, cnt))) =
+          (Memory.spec 0).clientResult st p = (k + 1, cnt + if vFin ∈ X₀ then 1 else 0) ∧
+          (Memory.spec 0).clientState st p =
             ⟨Function.update st.mem (sepOutBase n + k) (if vFin ∈ X₀ then 1 else 0),
               st.frontier⟩ := by
-        by_cases hp : vFin ∈ X₀ <;> simp [hpred, hp, client_simps] <;> rfl
+        by_cases hp : vFin ∈ X₀ <;>
+          simp only [p, hpred, hp, ↓reduceIte, add_zero, client_simps, true_and] <;> rfl
       rw [hstep.1, hstep.2]
       refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hst_pre a ha),
         (forall_fin_lt_succ hk).mpr ⟨fun u hu =>

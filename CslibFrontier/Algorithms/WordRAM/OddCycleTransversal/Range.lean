@@ -253,12 +253,11 @@ theorem preservesAt_copyRange {a : ℕ} {d : (ℕ × ℕ) × ℕ}
   unfold copyRange
   rw [StateTransitionSpec.clientState_bind]
   change ((Memory.spec 0).clientState s (iterate copyStep (src, dst) len 0)).mem a = s.mem a
-  refine (iterate_invariant_of copyStep (src, dst)
-    (fun rem (idx : ℕ) t => idx + rem = len ∧ t.mem a = s.mem a)
-    (fun rem idx t ⟨hsum, hmem⟩ => ?_) ⟨Nat.zero_add _, rfl⟩).2
-  unfold copyStep
-  simp only [client_simps]
-  exact ⟨by omega, (Function.update_of_ne (by omega) _ t.mem).trans hmem⟩
+  refine (iterate_nat_inv copyStep (src, dst) len (fun _ t => t.mem a = s.mem a)
+    (fun idx hidx t hmem => by
+      unfold copyStep
+      simp only [client_simps, true_and]
+      exact (Function.update_of_ne (by omega) _ t.mem).trans hmem) rfl).2
 
 theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))

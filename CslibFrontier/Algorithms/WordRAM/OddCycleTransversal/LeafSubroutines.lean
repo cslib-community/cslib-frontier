@@ -494,17 +494,16 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
                     rcases (by omega : s.mem (colBase n + v) = 0 ∨ s.mem (colBase n + v) = 1)
                       with hc | hc <;> simp [hd, hc]
                 let same : Bool := guessCol n s uFin == c₀ vFin
-                have hstep : (Memory.spec 0).clientResult st'
-                      (if s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) then
-                        (do Memory.write (flipBase n + v) 1; pure (j + 1))
-                      else (do Memory.write (keepBase n + v) 1; pure (j + 1))) = j + 1 ∧
-                    (Memory.spec 0).clientState st'
-                      (if s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) then
-                        (do Memory.write (flipBase n + v) 1; pure (j + 1))
-                      else (do Memory.write (keepBase n + v) 1; pure (j + 1))) =
+                set p : Memory.Prog ℕ :=
+                  if s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) then
+                    (do Memory.write (flipBase n + v) 1; pure (j + 1))
+                  else (do Memory.write (keepBase n + v) 1; pure (j + 1))
+                have hstep : (Memory.spec 0).clientResult st' p = j + 1 ∧
+                    (Memory.spec 0).clientState st' p =
                       ⟨Function.update st'.mem (termBase same + v) 1, st'.frontier⟩ := by
                   rcases Bool.eq_false_or_eq_true same with hs | hs <;>
-                    simp [hcol_iff, same, termBase, hs, client_simps] <;> rfl
+                    simp only [p, hcol_iff, same, termBase, hs, ↓reduceIte, Bool.false_eq_true,
+                      client_simps, true_and] <;> rfl
                 rw [hstep.1, hstep.2]
                 dsimp only
                 refine ⟨rfl, fun a ha => (Function.update_of_ne (by
