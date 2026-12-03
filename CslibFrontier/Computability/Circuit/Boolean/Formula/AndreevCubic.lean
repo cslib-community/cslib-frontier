@@ -24,17 +24,17 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Andreev's Cubic Formula Lower Bound via Håstad Shrinkage
+# Andreev's Almost Cubic Formula Lower Bound via Håstad Shrinkage
 
 For Andreev's block-parity function `Boolean.andreev b m` [Andreev1987], choose
 `m = 2 ^ b / b` and let `N = 2 ^ b + b * m`. Applying quadratic formula shrinkage to the
-fixed-table function yields a cubic bound up to polylogarithmic factors.
+fixed-table function yields an almost cubic bound with an explicit polylogarithmic loss.
 
 ## Main results
 
-- `Cslib.Circuits.Boolean.pow_three_le_formulaSize_andreev_cubic` shows
-  `Ω(N^3 / ((log₂ N)^(9/2) (log₂ log₂ N)^2))` formula leaf size. It uses the library's
-  explicit hard-table bound and gives an adapted polylogarithmic factor compared with
+- `Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound` shows
+  `Ω(N^3 / ((log₂ N)^(9/2) (log₂ log₂ N)^2))` formula leaf size. The library's hard-table
+  estimate gives a weaker polylogarithmic factor than the one in
   [Hastad1998, Theorem 8.1, author's PDF p. 16].
 - `Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev` absorbs that factor to
   obtain the eventual `N^(3 - ε)` bound for each real `ε > 0`.
@@ -401,11 +401,11 @@ private theorem andreev_quadratic_term_lt {b : ℕ} (hb : 0 < b) {N L p : ℝ}
     _ = N / 4 := by field_simp [hN_pos.ne', hd.ne']; ring
     _ ≤ (2 ^ b : ℝ) := by linarith
 
-/-- **Andreev's `n ^ (3 - o(1))` lower bound via Håstad's `p²` shrinkage**:
-at block size `m = 2 ^ b / b`, `N = 2 ^ b + b * m`, the leaf count is
-`Ω(N ^ 3 / ((log₂ N) ^ (9 / 2) * (log₂ log₂ N) ^ 2))`. The bound adapts the polylogarithmic
-factor of [Hastad1998, Theorem 8.1, author's PDF p. 16] to the available hard-table bound. -/
-theorem pow_three_le_formulaSize_andreev_cubic :
+/-- **Andreev's almost cubic formula leaf-size lower bound via Håstad's `p²` shrinkage.**
+For `m = 2 ^ b / b` and `N = 2 ^ b + b * m`, the bound is
+`Ω(N ^ 3 / ((log₂ N) ^ (9 / 2) * (log₂ log₂ N) ^ 2))`. The available hard-table estimate
+gives a weaker polylogarithmic factor than [Hastad1998, Theorem 8.1, author's PDF p. 16]. -/
+theorem andreev_almost_cubic_formulaSize_lower_bound :
     ∃ c : ℝ, 0 < c ∧ ∃ B : ℕ, ∀ b ≥ B,
       let N : ℝ := ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ)
       c * N ^ 3 / ((Real.logb 2 N) ^ (9 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 2) ≤
@@ -473,13 +473,13 @@ theorem pow_three_le_formulaSize_andreev_cubic :
   linarith only [hmain_ineq, hterm1_small, hterm2_small, hsum_half]
 
 /-- **Andreev's `n ^ (3 - ε)` lower bound** for every `ε > 0` at block size `m = 2 ^ b / b`
-[Hastad1998, Theorem 8.1, author's PDF p. 16]. -/
+[Hastad1998, abstract and §1, author's PDF p. 1]. -/
 theorem pow_three_sub_le_formulaSize_andreev :
     ∀ ε : ℝ, 0 < ε → ∃ B : ℕ, ∀ b ≥ B,
       ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ (3 - ε) ≤
         (formulaSize (andreev b (2 ^ b / b)) : ℝ) := by
   intro ε hε
-  obtain ⟨c, hc, B₁, hB₁⟩ := pow_three_le_formulaSize_andreev_cubic
+  obtain ⟨c, hc, B₁, hB₁⟩ := andreev_almost_cubic_formulaSize_lower_bound
   have hr := Real.one_lt_rpow one_lt_two hε
   obtain ⟨B₂, hB₂⟩ := eventually_atTop.mp
     (eventually_mul_add_one_pow_lt_pow (1 / c) 7 hr)

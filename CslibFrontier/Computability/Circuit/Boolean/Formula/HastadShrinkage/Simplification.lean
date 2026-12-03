@@ -40,8 +40,9 @@ by left-biased union (`simplifyRestrict_simplifyRestrict`), duality
 
 * `Cslib.Circuits.Formula.Hastad.eval_simplifyRestrict`: simplification preserves the restricted
   Boolean function.
-* `Cslib.Circuits.Formula.Hastad.simplifyRestrict_simplifyRestrict`: composition of simplifications.
-  Compatible restrictions commute since their left-biased unions coincide [Hastad1998, Lemma 3.1].
+* `Cslib.Circuits.Formula.Hastad.simplifyRestrict_simplifyRestrict`: composition by left-biased
+  union for arbitrary partial assignments. Compatible restrictions commute since their left-biased
+  unions coincide [Hastad1998, Lemma 3.1].
 * `Cslib.Circuits.Formula.Hastad.formulaSize_comp_fill_le_simplifyRestrict`: native formula size
   of `f ∘ ρ.fill` is at most `(simplifyRestrict ρ φ).leafSize`.
 

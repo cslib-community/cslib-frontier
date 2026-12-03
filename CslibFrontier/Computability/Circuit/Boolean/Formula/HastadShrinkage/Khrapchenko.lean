@@ -301,11 +301,6 @@ theorem rpCondProb_empty {n : ℕ} (p : ℝ) (Δ : Finset (PartialAssignment (Fi
     (f : PartialAssignment (Fin n) → ℝ) : ℝ :=
   ∑ ρ : PartialAssignment (Fin n), rpWeight p ρ * f ρ
 
-theorem rpExpect_nonneg {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {f : PartialAssignment (Fin n) → ℝ} (hf : ∀ ρ, 0 ≤ f ρ) :
-    0 ≤ rpExpect p f :=
-  Finset.sum_nonneg fun ρ _ => mul_nonneg (rpWeight_nonneg hp0 hp1 ρ) (hf ρ)
-
 theorem rpExpect_mono {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {f g : PartialAssignment (Fin n) → ℝ} (h : ∀ ρ, f ρ ≤ g ρ) :
     rpExpect p f ≤ rpExpect p g :=

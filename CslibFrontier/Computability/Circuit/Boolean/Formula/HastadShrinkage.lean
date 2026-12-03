@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import Mathlib.Data.Nat.Choose.Cast
 
 /-!
 # Håstad's `p²` De Morgan Formula Shrinkage Theorem
@@ -1067,35 +1068,8 @@ private theorem rpProb_case4_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
 
 private theorem orderedPairs_card {n : ℕ} (S : Finset (Fin n)) :
     2 * (((S ×ˢ S).filter fun p => p.1 < p.2).card : ℝ) = (S.card : ℝ) * ((S.card : ℝ) - 1) := by
-  let ltSet := (S ×ˢ S).filter fun p => p.1 < p.2
-  let gtSet := (S ×ˢ S).filter fun p => p.2 < p.1
-  have hgt : gtSet.card = ltSet.card :=
-    Finset.card_bij (fun p _ => (p.2, p.1))
-      (fun p hp => by
-        simp only [gtSet, ltSet, mem_filter, mem_product] at hp ⊢
-        exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩)
-      (fun _ _ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-      (fun p hp => ⟨(p.2, p.1), by
-        simp only [ltSet, gtSet, mem_filter, mem_product] at hp ⊢
-        exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩, rfl⟩)
-  have heq : S.offDiag = ltSet ∪ gtSet := by
-    ext p
-    simp only [ltSet, gtSet, Finset.mem_offDiag, mem_union, mem_filter, mem_product]
-    exact ⟨fun ⟨h₁, h₂, hne⟩ => (lt_or_gt_of_ne hne).imp
-      (fun h => ⟨⟨h₁, h₂⟩, h⟩) (fun h => ⟨⟨h₁, h₂⟩, h⟩),
-      fun h => h.elim (fun ⟨hm, hl⟩ => ⟨hm.1, hm.2, hl.ne⟩)
-        (fun ⟨hm, hl⟩ => ⟨hm.1, hm.2, hl.ne'⟩)⟩
-  have hd : Disjoint ltSet gtSet := Finset.disjoint_left.mpr fun _ hl hg =>
-    lt_asymm (mem_filter.mp hl).2 (mem_filter.mp hg).2
-  have hh := Finset.offDiag_card S
-  rw [heq, Finset.card_union_of_disjoint hd, hgt] at hh
-  have hle : S.card ≤ S.card * S.card := by
-    cases S.card <;> simp
-  have hNat : ltSet.card + ltSet.card + S.card = S.card * S.card := by omega
-  have hReal : (ltSet.card : ℝ) + (ltSet.card : ℝ) + (S.card : ℝ) =
-      (S.card : ℝ) * (S.card : ℝ) := by exact_mod_cast hNat
-  change 2 * (ltSet.card : ℝ) = _
-  linarith
+  rw [Finset.card_product_filter_lt, Nat.cast_choose_two]
+  ring
 
 private def case3j (φ₁ φ₂ : DMFormula n) (j : φ₁.Leaf) :
     Finset (PartialAssignment (Fin n)) :=
