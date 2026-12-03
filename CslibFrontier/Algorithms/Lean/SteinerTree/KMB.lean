@@ -346,13 +346,9 @@ private theorem edgeSet_treeGraph_subset (T : List (α × α)) :
 private theorem eqvGen_mem_vertices_iff {T : List (α × α)} {s t : α}
     (hst : Relation.EqvGen (fun p q => (p, q) ∈ T) s t) :
     s ∈ vertices T ↔ t ∈ vertices T := by
-  induction hst with
-  | rel p q hpq =>
-    exact ⟨fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inr rfl⟩,
-      fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inl rfl⟩⟩
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  rcases eq_or_ne s t with rfl | hne
+  · rfl
+  · exact (mem_vertices_of_eqvGen_ne hst hne).elim iff_of_true
 
 /-- Endpoints of `T` joined by `T` are joined in `treeGraph T`. -/
 private theorem reachable_treeGraph_of_eqvGen {T : List (α × α)} {a b : α}
@@ -1060,33 +1056,35 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
         · exact he1
         · exact .trans _ _ _ (.symm _ _ (.rel _ _ he)) he1
       set V := vertices T₀
-      let es : List (WeightedEdge V.length ℕ) :=
-        T₀.pmap
-          (fun e he =>
-            ⟨⟨V.idxOf e.1, List.idxOf_lt_length_iff.mpr (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)⟩,
-             ⟨V.idxOf e.2, List.idxOf_lt_length_iff.mpr (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)⟩,
-             δ e.1 e.2⟩)
-          (fun _ h => h)
+      have hother (x : α) : ∃ y ∈ r₀ :: R', x ≠ y := by
+        by_cases hx : x = r₀
+        · exact ⟨r₁, hr₁, hx ▸ hrne.symm⟩
+        · exact ⟨r₀, List.mem_cons_self, hx⟩
+      have hR_in_V {x : α} (hx : x ∈ r₀ :: R') : x ∈ V := by
+        obtain ⟨y, hy, hxy⟩ := hother x
+        exact (mem_vertices_of_eqvGen_ne (hT₀_conn x hx y hy) hxy).1
+      let vertex := (nodup_vertices T₀).getEquiv V
+      -- Kruskal works on finite indices. Extend the inverse away from `V`; only endpoints
+      -- of actual edges are used, and those belong to `V`.
+      let index (x : α) : Fin V.length :=
+        if hx : x ∈ V then vertex.symm ⟨x, hx⟩ else vertex.symm ⟨r₀, hR_in_V List.mem_cons_self⟩
+      have hindex (i : Fin V.length) : index V[i] = i := by
+        apply vertex.injective
+        apply Subtype.ext
+        simp [index, vertex, List.getElem_mem]
+      have hget {x : α} (hx : x ∈ V) : V[index x] = x := by
+        simp [index, vertex, hx, List.getElem_idxOf]
+      let es := T₀.map fun e => (⟨index e.1, index e.2, δ e.1 e.2⟩ : WeightedEdge V.length ℕ)
       let F := kruskalEdges es
       let T₁ : List (α × α) := F.map fun f => (V[f.u], V[f.v])
-      have hT₀_ne : T₀ ≠ [] := by
-        intro h0
-        have h := hT₀_conn r₁ hr₁ r₀ List.mem_cons_self
-        rw [h0] at h
-        exact hrne ((Equivalence.eqvGen_iff eq_equivalence).mp
-          (h.mono fun _ _ h => absurd h List.not_mem_nil))
-      have hVpos : 0 < V.length := by
-        obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil T₀ hT₀_ne
-        exact List.length_pos_of_mem (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)
       have hes_w : ∀ f ∈ es, f.weight = δ V[f.u] V[f.v] := by
-        intro f hf
-        obtain ⟨e, he, rfl⟩ := List.mem_pmap.mp hf
-        dsimp
-        rw [List.getElem_idxOf, List.getElem_idxOf]
+        rintro _ hf
+        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hf
+        dsimp only
+        rw [hget (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩),
+          hget (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)]
       have hes_total : totalWeight es = edgeCost δ T₀ := by
-        unfold totalWeight es edgeCost
-        rw [List.map_pmap]
-        exact congrArg List.sum (List.pmap_eq_map _)
+        simp [totalWeight, edgeCost, es, Function.comp_def]
       have hT₁_cost : edgeCost δ T₁ ≤ edgeCost δ T₀ := by
         have h1 : edgeCost δ T₁ = totalWeight F := by
           unfold edgeCost T₁ totalWeight
@@ -1098,71 +1096,31 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
       have hes_conn : ∀ a b : Fin V.length,
           Relation.EqvGen (fun x y => ∃ f ∈ es, x = f.u ∧ y = f.v) a b := by
         intro a b
-        have hc := hT₀_Vconn V[a] (List.getElem_mem _) V[b] (List.getElem_mem _)
-        suffices ∀ x y, Relation.EqvGen (fun u w => (u, w) ∈ T₀) x y →
-            ∀ (hx : x ∈ V) (hy : y ∈ V),
-              Relation.EqvGen (fun i j => ∃ f ∈ es, i = f.u ∧ j = f.v)
-                ⟨V.idxOf x, List.idxOf_lt_length_iff.mpr hx⟩
-                ⟨V.idxOf y, List.idxOf_lt_length_iff.mpr hy⟩ by
-          have h1 := this V[a] V[b] hc (List.getElem_mem _) (List.getElem_mem _)
-          have ha : (⟨V.idxOf V[a], List.idxOf_lt_length_iff.mpr (List.getElem_mem _)⟩ :
-              Fin V.length) = a := Fin.ext ((nodup_vertices T₀).idxOf_getElem a.val a.isLt)
-          have hb : (⟨V.idxOf V[b], List.idxOf_lt_length_iff.mpr (List.getElem_mem _)⟩ :
-              Fin V.length) = b := Fin.ext ((nodup_vertices T₀).idxOf_getElem b.val b.isLt)
-          rwa [ha, hb] at h1
-        intro x y hxy
-        induction hxy with
-        | rel u w huw =>
-          intro hu hw
-          exact .rel _ _ ⟨_, List.mem_pmap.mpr ⟨(u, w), huw, rfl⟩, rfl, rfl⟩
-        | refl => intro _ _; exact .refl _
-        | symm _ _ _ ih => intro hu hw; exact .symm _ _ (ih hw hu)
-        | trans u w z huw _ ih1 ih2 =>
-          intro hu hz
-          have hw : w ∈ V := (eqvGen_mem_vertices_iff huw).mp hu
-          exact .trans _ _ _ (ih1 hu hw) (ih2 hw hz)
+        rw [← hindex a, ← hindex b]
+        refine ((Relation.EqvGen.equivalence _).comap index).eqvGen_iff.mp <|
+          (hT₀_Vconn V[a] (List.getElem_mem _) V[b] (List.getElem_mem _)).mono ?_
+        exact fun x y hxy => .rel _ _ ⟨_, List.mem_map_of_mem hxy, rfl, rfl⟩
       have hF_conn : ∀ a b : Fin V.length,
           Relation.EqvGen (fun x y => ∃ f ∈ F, x = f.u ∧ y = f.v) a b := by
         intro a b
         rw [← rel_edgePartition_iff_eqvGen, edgePartition_kruskalEdges,
           rel_edgePartition_iff_eqvGen]
         exact hes_conn a b
-      have hT₁_connV : ∀ a b : Fin V.length,
-          Relation.EqvGen (fun x y => (x, y) ∈ T₁) V[a] V[b] := by
-        intro a b
-        induction hF_conn a b with
-        | rel u v huv =>
-          obtain ⟨f, hf, rfl, rfl⟩ := huv
-          exact .rel _ _ (List.mem_map_of_mem
-            (f := fun g : WeightedEdge V.length ℕ => (V[g.u], V[g.v])) hf)
-        | refl => exact .refl _
-        | symm _ _ _ ih => exact .symm _ _ ih
-        | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-      have hR_in_V : ∀ r ∈ r₀ :: R', r ∈ V := by
-        intro r hr
-        have hne' : ∃ r' ∈ r₀ :: R', r ≠ r' := by
-          by_cases h0 : r = r₀
-          · exact ⟨r₁, hr₁, h0 ▸ hrne.symm⟩
-          · exact ⟨r₀, List.mem_cons_self, h0⟩
-        obtain ⟨r', hr', hne''⟩ := hne'
-        exact (mem_vertices_of_eqvGen_ne (hT₀_conn r hr r' hr') hne'').1
-      have hT₁_connR : Connects T₁ (r₀ :: R') := by
-        intro a ha b hb
-        have haV := hR_in_V a ha
-        have hbV := hR_in_V b hb
-        have h := hT₁_connV ⟨V.idxOf a, List.idxOf_lt_length_iff.mpr haV⟩
-          ⟨V.idxOf b, List.idxOf_lt_length_iff.mpr hbV⟩
-        simpa [List.getElem_idxOf] using h
+      have hT₁_connV : Connects T₁ V := by
+        intro x hx y hy
+        obtain ⟨a, rfl⟩ := List.mem_iff_get.mp hx
+        obtain ⟨b, rfl⟩ := List.mem_iff_get.mp hy
+        refine ((Relation.EqvGen.equivalence _).comap V.get).eqvGen_iff.mp <|
+          (hF_conn a b).mono ?_
+        rintro _ _ ⟨e, he, rfl, rfl⟩
+        exact .rel _ _ (List.mem_map_of_mem
+          (f := fun f : WeightedEdge V.length ℕ => (V[f.u], V[f.v])) he)
+      have hT₁_connR : Connects T₁ (r₀ :: R') :=
+        fun x hx y hy => hT₁_connV x (hR_in_V hx) y (hR_in_V hy)
       have hT₁_tree : IsTreeEdges T₁ := by
         by_cases hnil : T₁ = []
         · exact Or.inl hnil
         right
-        have hV_ge2 : 2 ≤ V.length := by
-          have hr₀V := hR_in_V r₀ List.mem_cons_self
-          have hr₁V := hR_in_V r₁ hr₁
-          have hsub : [r₀, r₁] ⊆ V := by simp [hr₀V, hr₁V]
-          have hnd : ([r₀, r₁] : List α).Nodup := by simp [hrne.symm]
-          simpa using (hnd.subperm hsub).length_le
         have hV_T₁_perm : (vertices T₁).Perm V := by
           refine (List.perm_ext_iff_of_nodup (nodup_vertices T₁) (nodup_vertices T₀)).mpr
             fun x => ?_
@@ -1172,46 +1130,16 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
             obtain ⟨f, _, rfl⟩ := List.mem_map.mp he
             rcases hxe with rfl | rfl <;> exact List.getElem_mem _
           · intro hx
-            let ix : Fin V.length := ⟨V.idxOf x, List.idxOf_lt_length_iff.mpr hx⟩
-            have hx_ne : ∃ iy : Fin V.length, ix ≠ iy := by
-              by_cases h0 : ix = ⟨0, hVpos⟩
-              · exact ⟨⟨1, by omega⟩, by intro h; rw [h0] at h; simp at h⟩
-              · exact ⟨⟨0, hVpos⟩, h0⟩
-            obtain ⟨iy, hne_xy⟩ := hx_ne
-            have hboth : ∀ u v : Fin V.length,
-                Relation.EqvGen (fun s t => ∃ f ∈ F, s = f.u ∧ t = f.v) u v →
-                u ≠ v → V[u] ∈ vertices T₁ ∧ V[v] ∈ vertices T₁ := by
-              intro u v huv
-              induction huv with
-              | rel s t hst =>
-                obtain ⟨f, hf, rfl, rfl⟩ := hst
-                intro _
-                have hfT₁ : (V[f.u], V[f.v]) ∈ T₁ := List.mem_map_of_mem hf
-                exact ⟨mem_vertices.mpr ⟨_, hfT₁, Or.inl rfl⟩,
-                  mem_vertices.mpr ⟨_, hfT₁, Or.inr rfl⟩⟩
-              | refl => intro h; exact absurd rfl h
-              | symm _ _ _ ih' => intro h; exact (ih' h.symm).symm
-              | trans s t u' _ _ ih1 ih2 =>
-                intro hsu
-                by_cases hst : s = t
-                · exact hst ▸ ih2 (hst ▸ hsu)
-                · by_cases htu : t = u'
-                  · exact htu ▸ ih1 (htu ▸ hsu)
-                  · exact ⟨(ih1 hst).1, (ih2 htu).2⟩
-            have h1 := (hboth ix iy (hF_conn ix iy) hne_xy).1
-            simpa [ix, List.getElem_idxOf] using h1
+            obtain ⟨y, hy, hxy⟩ := hother x
+            exact (mem_vertices_of_eqvGen_ne (hT₁_connV x hx y (hR_in_V hy)) hxy).1
         have hcomp : (edgePartition F).numComponents = 1 := by
           rw [numComponents_edgePartition_eq_one_iff_connected]
-          have : Nonempty (Fin V.length) := ⟨⟨0, hVpos⟩⟩
+          have : Nonempty (Fin V.length) := ⟨index r₀⟩
           exact ⟨fun a b => (rel_edgePartition_iff_reachable F a b).mp
             ((rel_edgePartition_iff_eqvGen F a b).mpr (hF_conn a b))⟩
         have hacyc := (isAcyclic_iff F).mp (kruskalEdges_isAcyclic es)
         refine ⟨fun a ha b hb => ?_, ?_⟩
-        · have haV := hV_T₁_perm.subset ha
-          have hbV := hV_T₁_perm.subset hb
-          have h := hT₁_connV ⟨V.idxOf a, List.idxOf_lt_length_iff.mpr haV⟩
-            ⟨V.idxOf b, List.idxOf_lt_length_iff.mpr hbV⟩
-          simpa [List.getElem_idxOf] using h
+        · exact hT₁_connV a (hV_T₁_perm.subset ha) b (hV_T₁_perm.subset hb)
         · rw [hV_T₁_perm.length_eq]
           simp only [T₁, List.length_map]
           omega
