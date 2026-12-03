@@ -6,6 +6,7 @@ Authors: Aviv Bar Natan
 
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.Algebra.Field.ZMod
@@ -57,6 +58,10 @@ example : AdmissibleExponent ℚ (9 / 4 + 1 / 100) :=
 /-- The same over any field of characteristic zero, for instance `ℝ`. -/
 example : omega ℝ ≤ 9 / 4 :=
   omega_le_nine_quarters ℝ
+
+/-- Distinct evaluation nodes exist in the algebraic closure of the two-element field. -/
+example : omega (AlgebraicClosure (ZMod 2)) ≤ 9 / 4 :=
+  omega_le_nine_quarters _
 
 /-! ### Formal versus semantic correctness
 
@@ -156,5 +161,23 @@ example : ∃ (k : Type) (_ : Field k) (_ : Finite k), omega k < 5 / 2 :=
   exists_finite_field_of_omega_lt ((omega_le_nine_quarters ℚ).trans_lt (by norm_num))
 
 end RankExponent
+
+/-- Combining the characteristic-zero upper bound with the spectral lower bound constrains
+every triangular placement over the rationals, including a shared label of price zero. -/
+example (F : Cslib.PartyTensor.SpectralPoint ℚ (Fin 3)) :
+    F.wireExponent 0 2 + F.wireExponent 0 1 + F.wireExponent 1 2 ≤
+      9 / 4 * F.unitExponent ![0, 1, 2] :=
+  (perimeter_le_omega_mul_unitExponent F 0 1 2).trans
+    (mul_le_mul_of_nonneg_right (omega_le_nine_quarters ℚ) (F.unitExponent_nonneg _))
+
+/-- The tripod comparison of §1.3: a perimeter of six and a shared-label rate of eight thirds,
+in the same positive units, force the exponent to be at least nine fourths. -/
+example {K : Type} [Field K] (F : Cslib.PartyTensor.SpectralPoint K (Fin 3)) {u : ℝ} (hu : 0 < u)
+    (hP : F.wireExponent 0 2 + F.wireExponent 0 1 + F.wireExponent 1 2 = 6 * u)
+    (hD : F.unitExponent ![0, 1, 2] = (8 / 3) * u) : 9 / 4 ≤ omega K := by
+  have h := perimeter_le_omega_mul_unitExponent F 0 1 2
+  rw [hP, hD] at h
+  apply le_of_mul_le_mul_right _ hu
+  nlinarith only [h]
 
 end CslibFrontierTests.MatrixMultiplicationExponent

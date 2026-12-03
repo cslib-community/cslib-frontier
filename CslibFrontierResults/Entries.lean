@@ -2495,14 +2495,15 @@ register_result "matrix-multiplication" where
   title := "Matrix multiplication: the exponent is at most 9/4"
   topic := "algebraic complexity"
   sources := [
-    { paper := Pass2026, theorem := unverified, locator := unverified },
-    { paper := OpenAI2026MatrixMultiplication, theorem := unverified, locator := unverified }
+    { paper := Pass2026, theorem := "Theorem 1.1", locator := "v2, §1, p. 1 and §4.3, p. 19" },
+    { paper := OpenAI2026MatrixMultiplication, theorem := "Theorem 1.1",
+      locator := "October 2, 2026, §1, p. 1" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_nine_quarters
   ]
-  scope := "Over every field of characteristic zero, every τ > 9/4 is an admissible exponent: \
+  scope := "Over every infinite field, every τ > 9/4 is an admissible exponent: \
     for every ε > 0, exact n × n matrix multiplication has nonuniform arithmetic circuits of \
     at most c·n^(τ + ε) gates, addition, multiplication and constant gates each charged one, \
     inputs and outputs free; hence ω ≤ 9/4. No uniform generation, explicit constants or \

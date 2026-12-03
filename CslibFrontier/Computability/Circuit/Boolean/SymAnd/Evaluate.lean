@@ -24,6 +24,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -330,32 +332,14 @@ private theorem evalBits_lt (b : ℕ) (bs : List Bool) : evalBits b bs < 2 ^ b :
     rw [evalBits, pow_succ]
     split_ifs <;> omega
 
-private theorem list_range_filter_unique {N k : ℕ} (hk : k < N) (p : ℕ → Bool)
-    (ht : p k = true) (hf : ∀ j < N, j ≠ k → p j = false) :
-    (List.range N).filter p = [k] := by
-  have hsplit : List.range N =
-      List.range k ++ ([k] ++ (List.range (N - k - 1)).map (· + (k + 1))) := by
-    conv_lhs => rw [show N = k + (1 + (N - k - 1)) by omega, List.range_add]
-    congr 1
-    rw [List.range_add, List.map_append, List.range_one, List.map_singleton, Nat.add_zero,
-      List.singleton_append, List.map_map]
-    congr 2
-    funext a
-    dsimp only [Function.comp_apply]
-    omega
-  have h1 : (List.range k).filter p = [] :=
-    List.filter_eq_nil_iff.2 fun j hj => by
-      have hj_lt := List.mem_range.1 hj
-      simp [hf j (hj_lt.trans hk) (by omega)]
-  have h2 : ((List.range (N - k - 1)).map (· + (k + 1))).filter p = [] :=
-    List.filter_eq_nil_iff.2 fun j hj => by
-      rw [List.mem_map] at hj
-      obtain ⟨t, ht', rfl⟩ := hj
-      have ht_lt := List.mem_range.1 ht'
-      have hltN : t + (k + 1) < N := by omega
-      simp [hf _ hltN (by omega)]
-  rw [hsplit, List.filter_append, List.filter_append, h1, h2]
-  simp [ht]
+private theorem filter_range_evalBits {n : ℕ} (N k : ℕ) (bits : ℕ → List Bool)
+    (hbits : ∀ j < N, evalBits n (bits j) = j) :
+    ((List.range N).filter fun j => evalBits n (bits j) == k) = if k < N then [k] else [] := by
+  calc ((List.range N).filter fun j => evalBits n (bits j) == k) = (List.range N).filter (· == k) :=
+        List.filter_congr fun j hj => by rw [hbits j (List.mem_range.mp hj)]
+    _ = _ := by
+      rw [List.filter_beq, List.count_range]
+      split <;> rfl
 
 private theorem encBool_length_le_two (b : Bool) : (encBool b).length ≤ 2 := by
   cases b <;> enc_len
@@ -984,10 +968,8 @@ private theorem countMasks_eq (x : SymAndInstance) :
       change ((List.range (2 ^ x.n)).filter
           (fun j => evalBits x.n (maskBits x.n j) == k)).map (fun j => (maskBits x.n j, true)) =
         [(maskBits x.n k, true)]
-      have hf := list_range_filter_unique hk_lt (fun j => evalBits x.n (maskBits x.n j) == k)
-        (by simp [evalBits_maskBits x.n k hk_lt])
-        (fun j hj hne => by simp [evalBits_maskBits x.n j hj, hne])
-      rw [hf, List.map_singleton]
+      rw [filter_range_evalBits _ _ _ (evalBits_maskBits x.n), ite_eq_left hk_lt,
+        List.map_singleton]
 
 private theorem two_pow_mul_log2_pow_le (n s d : ℕ) :
     2 ^ n * (Nat.log2 s + 2) ^ d ≤ (2 ^ n + (s + 2) ^ (d + 1)) * (n + 2) ^ d := by
@@ -1859,67 +1841,63 @@ private theorem yatesStep_iter_correct {n : ℕ} (hn : 0 < n) (F : Finset (Fin n
           · exact yatesPred_of_succ_other (fun j hj => (hrot_other j hj).1) h hj
       simp [hiff]
 
-private theorem yatesZeta_countMasks_eq (x : SymAndInstance) :
-    yatesZeta x.n (countMasks x) = (List.range (2 ^ x.n)).map fun k =>
-      if _h : k < 2 ^ x.n then
-        (x.gates.map (gateSet x.n)).countP fun S => decide (S ⊆ maskSet x.n k)
-      else 0 := by
+private theorem yatesZeta_eq_countList (x : SymAndInstance) :
+    yatesZeta x.n (countMasks x) = x.countList := by
   have hlen_cm : (countMasks x).length = 2 ^ x.n := countMasks_length x
-  have heq_elem : ∀ k (hk : k < 2 ^ x.n),
-      (yatesZeta x.n (countMasks x))[k]'(by
-        rw [yatesZeta, length_yatesStep_iter_two_pow hlen_cm le_rfl]; exact hk) =
-      (x.gates.map (gateSet x.n)).countP fun S => decide (S ⊆ maskSet x.n k) := fun k hk => by
-    have hcount_sub : ∀ S : Finset (Fin x.n),
-        subsetZeta (fun T => (x.gates.map (gateSet x.n)).count T) S =
-          (x.gates.map (gateSet x.n)).countP fun T => decide (T ⊆ S) :=
-      subsetZeta_listCount_eq_countP (x.gates.map (gateSet x.n))
-    rcases Nat.eq_zero_or_pos x.n with hn0 | hn_pos
-    · have hk0 : k = 0 := by rw [hn0, pow_zero] at hk; omega
-      subst hk0
-      simp only [yatesZeta, hn0, Function.iterate_zero_apply, countMasks_eq]
-      rw [List.getElem_map]
-      simp only [List.getElem_range]
-      rw [← hcount_sub (maskSet x.n 0)]
-      have hsub : (maskSet x.n 0).powerset = {∅} := by
-        ext S
-        simp only [Finset.mem_powerset, Finset.mem_singleton, Finset.subset_iff,
-          Finset.eq_empty_iff_forall_notMem]
-        constructor
-        · intro _ j; exact absurd j.isLt (by omega)
-        · intro _ j _; exact absurd j.isLt (by omega)
-      rw [subsetZeta, hsub, Finset.sum_singleton]
-      congr 1
-      ext i
-      exact absurd i.isLt (by omega)
-    · have hcor := yatesStep_iter_correct hn_pos (fun S => (x.gates.map (gateSet x.n)).count S)
-        (countMasks x) hlen_cm (fun j hj => by
-          simp only [countMasks_eq, List.getElem_map, List.getElem_range])
-        x.n le_rfl k hk
-      have hpi : (yatesZeta x.n (countMasks x))[k]'(by
-            rw [yatesZeta, length_yatesStep_iter_two_pow hlen_cm le_rfl]; exact hk) =
-          (yatesStep^[x.n] (countMasks x))[k]'((length_yatesStep_iter_two_pow hlen_cm le_rfl).symm ▸
-            hk) := rfl
-      rw [hpi, hcor, ← hcount_sub (maskSet x.n k), subsetZeta]
-      have hpred : ∀ T : Finset (Fin x.n), yatesPred x.n x.n k T ↔ T ∈ (maskSet x.n k).powerset :=
-        fun T => by
-          simp only [yatesPred, Fin.isLt, ↓reduceIte, rotMaskSet, Nat.sub_self, Nat.add_zero,
-            Finset.mem_powerset, Finset.subset_iff, Finset.mem_filter, Finset.mem_univ,
-            true_and, mem_maskSet]
-          exact forall_congr' fun j => by rw [Nat.mod_eq_of_lt j.isLt]
-      simp_rw [hpred, ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
   refine List.ext_getElem (by
-      rw [yatesZeta, length_yatesStep_iter_two_pow hlen_cm le_rfl, List.length_map,
-        List.length_range]) fun k hk1 hk2 => ?_
-  have hk : k < 2 ^ x.n := by
-    rw [yatesZeta, length_yatesStep_iter_two_pow hlen_cm le_rfl] at hk1; exact hk1
-  rw [heq_elem k hk, List.getElem_map, List.getElem_range, dite_eq_left hk]
+      rw [yatesZeta, length_yatesStep_iter_two_pow hlen_cm le_rfl, x.length_countList])
+    fun k _ hk' => ?_
+  have hk : k < 2 ^ x.n := by simpa using hk'
+  rw [x.getElem_countList (fun _ => false) k hk']
+  calc
+    _ = (x.gates.map (gateSet x.n)).countP (fun S => decide (S ⊆ maskSet x.n k)) := by
+      have hcount_sub : ∀ S : Finset (Fin x.n),
+          subsetZeta (fun T => (x.gates.map (gateSet x.n)).count T) S =
+            (x.gates.map (gateSet x.n)).countP fun T => decide (T ⊆ S) :=
+        subsetZeta_listCount_eq_countP (x.gates.map (gateSet x.n))
+      rcases Nat.eq_zero_or_pos x.n with hn0 | hn_pos
+      · have hk0 : k = 0 := by
+          rw [hn0, pow_zero] at hk
+          omega
+        subst hk0
+        simp only [yatesZeta, hn0, Function.iterate_zero_apply, countMasks_eq]
+        rw [List.getElem_map]
+        simp only [List.getElem_range]
+        rw [← hcount_sub (maskSet x.n 0)]
+        have hmask : maskSet x.n 0 = ∅ := by
+          ext i
+          have := i.isLt
+          omega
+        simp [subsetZeta, hmask]
+      · have hcor := yatesStep_iter_correct hn_pos (fun S => (x.gates.map (gateSet x.n)).count S)
+          (countMasks x) hlen_cm (fun j hj => by
+            simp only [countMasks_eq, List.getElem_map, List.getElem_range])
+          x.n le_rfl k hk
+        refine hcor.trans ?_
+        rw [← hcount_sub (maskSet x.n k), subsetZeta]
+        have hpred : ∀ T : Finset (Fin x.n), yatesPred x.n x.n k T ↔ T ∈ (maskSet x.n k).powerset :=
+          fun T => by
+            simp only [yatesPred, Fin.isLt, ↓reduceIte, rotMaskSet, Nat.sub_self, Nat.add_zero,
+              Finset.mem_powerset, Finset.subset_iff, Finset.mem_filter, Finset.mem_univ,
+              true_and, mem_maskSet]
+            exact forall_congr' fun j => by rw [Nat.mod_eq_of_lt j.isLt]
+        simp_rw [hpred, ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    _ = _ := by
+      have hcnt := count_eq_subsetZeta_filter (x.toSymAnd fun _ => false)
+        ((BitString.equivFin x.n).symm ⟨k, hk⟩)
+      have hmask_eq : Finset.univ.filter (fun i : Fin x.n =>
+          ((BitString.equivFin x.n).symm ⟨k, hk⟩) i = true) = maskSet x.n k := by
+        ext i
+        simp [BitString.equivFin_symm_apply, mem_maskSet]
+      have hg : (x.toSymAnd fun _ => false).gateMultiplicity =
+          fun T => (x.gates.map (gateSet x.n)).count T := by
+        funext T
+        simp [gateMultiplicity, SymAndInstance.toSymAnd]
+      rw [hcnt, hmask_eq, hg, subsetZeta_listCount_eq_countP]
 
 private theorem yatesZeta_mem_le (x : SymAndInstance) {v : ℕ}
-    (hv : v ∈ yatesZeta x.n (countMasks x)) : v ≤ x.gates.length := by
-  rw [yatesZeta_countMasks_eq, List.mem_map] at hv
-  obtain ⟨k, hk, rfl⟩ := hv
-  rw [dite_eq_left (List.mem_range.1 hk)]
-  exact List.countP_le_length.trans (by simp)
+    (hv : v ∈ yatesZeta x.n (countMasks x)) : v ≤ x.gates.length :=
+  x.countList_le_gates_length (yatesZeta_eq_countList x ▸ hv)
 
 private theorem yatesStep_mem_le {L : List ℕ} {M : ℕ} (hL : ∀ v ∈ L, v ≤ M) :
     ∀ v ∈ yatesStep L, v ≤ 2 * M := by
@@ -2284,27 +2262,6 @@ private theorem extractMatched_bucket_append (c : Bool) (key : List Bool) (out_v
   simp only [Bool.false_eq_true, ↓reduceIte]
   exact hQ_emit Q hQ
 
-private theorem extractMatched_buckets_flatMap (c : Bool) (buckets : List (List JoinItem))
-    (hb : ∀ b ∈ buckets, b = [] ∨ ∃ key out_v Q, (∀ q ∈ Q, q.2.1 = true) ∧
-      b = (key, (false, (0, out_v))) :: Q) :
-    ∃ _c' : Bool, extractMatched c (buckets.flatMap id) =
-      buckets.flatMap fun b => extractMatched false b := by
-  induction buckets generalizing c with
-  | nil => exact ⟨c, rfl⟩
-  | cons b rest ih =>
-    have hb0 := hb b (List.mem_cons_self ..)
-    have hrest := fun b' hb' => hb b' (List.mem_cons_of_mem _ hb')
-    rcases hb0 with rfl | ⟨key, out_v, Q, hQ, rfl⟩
-    · obtain ⟨c', ihc⟩ := ih c hrest
-      exact ⟨c', by simpa [extractMatched] using ihc⟩
-    · obtain ⟨c', ihc⟩ := ih out_v hrest
-      refine ⟨c', ?_⟩
-      rw [List.flatMap_cons, id_eq, List.cons_append,
-        extractMatched_bucket_append c key out_v Q hQ _, ihc, List.flatMap_cons]
-      congr 1
-      have hself := extractMatched_bucket_append false key out_v Q hQ []
-      simpa [extractMatched] using hself.symm
-
 private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → Bool) :
     let g := yatesZeta x.n (countMasks x)
     let s := x.gates.length
@@ -2318,249 +2275,79 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
   set joined := radixSortLSB (Nat.size s) (tabulateOut out s ++ queryEntries g)
   set extracted := extractMatched false joined
   set restored := radixSortLSB x.n extracted
-  have hg_len : g.length = 2 ^ x.n := by
-    dsimp only [g]
-    rw [yatesZeta_countMasks_eq, List.length_map, List.length_range]
+  have hg_len : g.length = 2 ^ x.n := by simp [g, yatesZeta_eq_countList]
   have hg_le : ∀ v ∈ g, v ≤ s := fun v hv => yatesZeta_mem_le x hv
-  have hjoined_buckets :
-      joined = ((List.range (2 ^ Nat.size s)).map fun v =>
-        (tabulateOut out s ++ queryEntries g).filter
-          (fun p => evalBits (Nat.size s) p.1 == v)).flatMap id := by
+  let positions (v : ℕ) := (List.range g.length).filter fun j => g[j]?.getD 0 == v
+  let queries (v : ℕ) := (positions v).map fun j => (Nat.bits v, (true, (j, false)))
+  let bucket (v : ℕ) : List JoinItem :=
+    if v ≤ s then (Nat.bits v, (false, (0, out v))) :: queries v else []
+  let answers (v : ℕ) : List (List Bool × Bool) :=
+    if v ≤ s then (positions v).map fun j => (Nat.bits j, out v) else []
+  -- Stable radix sorting puts the table entry first, followed by all queries for its count.
+  have hjoined : joined = (List.range (2 ^ Nat.size s)).flatMap bucket := by
     dsimp only [joined]
-    rw [radixSortLSB_eq, List.flatMap_map]
-    rfl
-  have hbucket_shape : ∀ v ∈ List.range (2 ^ Nat.size s),
-      let B := (tabulateOut out s ++ queryEntries g).filter
-        (fun p => evalBits (Nat.size s) p.1 == v)
-      if hv : v ≤ s then
-        B = (Nat.bits v, (false, (0, out v))) ::
-          ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-            (fun j => (Nat.bits v, (true, (j, false))))
-      else B = [] := by
-    intro v hv
-    dsimp only
+    rw [radixSortLSB_eq]
+    refine List.flatMap_congr fun v _ => ?_
     rw [List.filter_append]
     have htab_filter : (tabulateOut out s).filter (fun p => evalBits (Nat.size s) p.1 == v) =
         if v ≤ s then [(Nat.bits v, (false, (0, out v)))] else [] := by
       rw [tabulateOut_eq, List.filter_map, List.filter_reverse, List.map_reverse]
-      have hsplit : (List.range (s + 1)).filter
-          (fun j => evalBits (Nat.size s) (Nat.bits j) == v) =
-          if v ≤ s then [v] else [] := by
-        by_cases hvs : v ≤ s
-        · rw [ite_eq_left hvs]
-          exact list_range_filter_unique (by omega)
-            (fun j => evalBits (Nat.size s) (Nat.bits j) == v)
-            (by simp [evalBits_bits_of_le hvs])
-            (fun j hj hne => by simp [evalBits_bits_of_le (by omega : j ≤ s), hne])
-        · rw [ite_eq_right hvs]
-          exact List.filter_eq_nil_iff.2 fun j hj => by
-            have hj_le : j ≤ s := by have := List.mem_range.1 hj; omega
-            simp [evalBits_bits_of_le hj_le, show j ≠ v by omega]
-      change (List.map (fun j => (Nat.bits j, false, 0, out j))
-        ((List.range (s + 1)).filter fun j =>
-          evalBits (Nat.size s) (Nat.bits j) == v)).reverse = _
-      rw [hsplit]
-      by_cases hvs : v ≤ s
-      · simp [hvs]
-      · simp [hvs]
-    have hq_filter := queryEntriesFrom_filter_eq 0 s g hg_le v
+      simp only [Function.comp_def]
+      rw [filter_range_evalBits _ _ _ (fun _ hj => evalBits_bits_of_le (Nat.lt_succ_iff.mp hj))]
+      by_cases hv : v ≤ s <;> simp [hv]
+    rw [queryEntries, queryEntriesFrom_filter_eq 0 s g hg_le v, htab_filter]
     by_cases hvs : v ≤ s
-    · rw [dite_eq_left hvs, htab_filter]
-      simp only [hvs, ↓reduceIte, List.singleton_append, hq_filter, queryEntries, Nat.zero_add]
-    · rw [dite_eq_right hvs, htab_filter]
-      simp only [hvs, ↓reduceIte, List.nil_append]
-      have hq_nil : (List.range g.length).filter (fun j => g[j]?.getD 0 == v) = [] := by
-        refine List.filter_eq_nil_iff.2 fun j hj => ?_
-        have hj_lt : j < g.length := List.mem_range.1 hj
-        have hj_mem : g[j] ∈ g := List.getElem_mem hj_lt
-        have hj_le := hg_le _ hj_mem
-        simp [List.getElem?_eq_getElem hj_lt]
-        omega
-      rw [queryEntries, hq_filter, hq_nil]
-      rfl
-  have hextract_eq : extracted =
-      ((List.range (2 ^ Nat.size s)).map fun v =>
-        if hv : v ≤ s then
-          ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-            fun j => (Nat.bits j, out v)
-        else []).flatMap id := by
-    have hb_hyp : ∀ b ∈ (List.range (2 ^ Nat.size s)).map (fun v =>
-        (tabulateOut out s ++ queryEntries g).filter
-          (fun p => evalBits (Nat.size s) p.1 == v)),
-        b = [] ∨ ∃ key out_v Q, (∀ q ∈ Q, q.2.1 = true) ∧
-          b = (key, (false, (0, out_v))) :: Q := by
-      intro b hb
-      rw [List.mem_map] at hb
-      obtain ⟨v, hv, rfl⟩ := hb
-      have hs := hbucket_shape v hv
-      by_cases hvs : v ≤ s
-      · rw [dite_eq_left hvs] at hs
-        right
-        refine ⟨Nat.bits v, out v, _, fun q hq => ?_, hs⟩
-        rw [List.mem_map] at hq
-        obtain ⟨j, _, rfl⟩ := hq
+    · simp [bucket, queries, positions, hvs]
+    · have hempty : positions v = [] := List.filter_eq_nil_iff.mpr fun j hj => by
+        have hj' := List.mem_range.mp hj
+        have := hg_le g[j] (List.getElem_mem hj')
+        simp [List.getElem?_eq_getElem hj', show g[j] ≠ v by omega]
+      dsimp only [positions] at hempty
+      simp [bucket, hvs, hempty]
+  -- Each table entry resets the extraction state, so buckets can be read independently.
+  have hextract (vs : List ℕ) (b : Bool) :
+      extractMatched b (vs.flatMap bucket) = vs.flatMap answers := by
+    induction vs generalizing b with
+    | nil => rfl
+    | cons v vs ih =>
+      by_cases hv : v ≤ s
+      · simp only [List.flatMap_cons, bucket, answers, ite_eq_left hv, List.cons_append]
+        rw [extractMatched_bucket_append b (Nat.bits v) (out v) (queries v)
+          (List.forall_mem_map.mpr fun _ _ => rfl), ih]
+        rw [List.map_map]
         rfl
-      · rw [dite_eq_right hvs] at hs
-        exact Or.inl hs
-    obtain ⟨_, heq⟩ := extractMatched_buckets_flatMap false _ hb_hyp
-    dsimp only [extracted]
-    rw [hjoined_buckets, heq, List.flatMap_map, List.flatMap_map]
-    simp only [id_eq]
-    have hmap_ext : ∀ l : List ℕ, (∀ v ∈ l, v ∈ List.range (2 ^ Nat.size s)) →
-        l.flatMap (fun v => extractMatched false ((tabulateOut out s ++ queryEntries g).filter
-          (fun p => evalBits (Nat.size s) p.1 == v))) =
-        l.flatMap (fun v => if hv : v ≤ s then
-          ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-            fun j => (Nat.bits j, out v)
-          else []) := by
-      intro l hl
-      induction l with
-      | nil => rfl
-      | cons v vs ih =>
-        rw [List.flatMap_cons, List.flatMap_cons, ih fun u hu => hl u (List.mem_cons_of_mem _ hu)]
-        congr 1
-        have hs := hbucket_shape v (hl v (List.mem_cons_self ..))
-        by_cases hvs : v ≤ s
-        · rw [dite_eq_left hvs] at hs ⊢
-          rw [hs]
-          have hba := extractMatched_bucket_append false (Nat.bits v) (out v)
-            (((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-              fun j => (Nat.bits v, (true, (j, false))))
-            (fun q hq => by
-              rw [List.mem_map] at hq; obtain ⟨j, _, rfl⟩ := hq; rfl) []
-          rw [extractMatched]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          simp only [extractMatched, List.append_nil, List.map_map] at hba
-          exact hba
-        · rw [dite_eq_right hvs] at hs ⊢
-          rw [hs]
-          rfl
-    exact hmap_ext _ fun _ hv => hv
+      · simpa [bucket, answers, hv] using ih b
   have hrestored_eq : restored = (List.range (2 ^ x.n)).map fun k => (Nat.bits k, out g[k]!) := by
     dsimp only [restored]
-    rw [radixSortLSB_eq]
-    have heq_map : (List.range (2 ^ x.n)).flatMap
-        (fun k => extracted.filter fun r => evalBits x.n r.1 == k) =
-        (List.range (2 ^ x.n)).map fun k => (Nat.bits k, out g[k]!) := by
-      have hflat : ∀ k < 2 ^ x.n,
-          extracted.filter (fun r => evalBits x.n r.1 == k) = [(Nat.bits k, out g[k]!)] := by
-        intro k hk
-        rw [hextract_eq, List.filter_flatMap]
-        have hk_lt_g : k < g.length := by omega
-        set vk := g[k]
-        have hvk_le : vk ≤ s := hg_le vk (List.getElem_mem hk_lt_g)
-        have hvk_lt : vk < 2 ^ Nat.size s := Nat.size_le.1 (Nat.size_le_size hvk_le)
-        have hr_split : List.range (2 ^ Nat.size s) =
-            List.range vk ++
-              ([vk] ++ (List.range (2 ^ Nat.size s - vk - 1)).map (· + (vk + 1))) := by
-          have h1 : 2 ^ Nat.size s = vk + (1 + (2 ^ Nat.size s - vk - 1)) := by omega
-          conv_lhs => rw [h1, List.range_add]
-          congr 1
-          rw [List.range_add, List.map_append, List.map_map]
-          simp only [List.range_one, List.map_singleton, Nat.add_zero, List.singleton_append]
-          congr 2
-          funext a
-          dsimp
-          omega
-        have hother_nil : ∀ v ∈ List.range (2 ^ Nat.size s), v ≠ vk →
-            (if hv : v ≤ s then
-              ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-                fun j => (Nat.bits j, out v)
-            else []).filter (fun r => evalBits x.n r.1 == k) = [] := by
-          intro v hv hne
-          by_cases hvs : v ≤ s
-          · rw [dite_eq_left hvs, List.filter_map]
-            refine List.map_eq_nil_iff.2 (List.filter_eq_nil_iff.2 fun j hj => ?_)
-            rw [List.mem_filter] at hj
-            have hj_lt : j < g.length := List.mem_range.1 hj.1
-            have hgj : g[j] = v := by simpa [List.getElem?_eq_getElem hj_lt] using hj.2
-            have hev_j : evalBits x.n (Nat.bits j) = j := evalBits_bits x.n j (by omega)
-            simp only [Function.comp_apply, hev_j, beq_iff_eq]
-            intro hjk
-            subst hjk
-            exact hne hgj.symm
-          · rw [dite_eq_right hvs]; simp
-        have hvk_eq : (if hv : vk ≤ s then
-              ((List.range g.length).filter (fun j => g[j]?.getD 0 == vk)).map
-                fun j => (Nat.bits j, out vk)
-            else []).filter (fun r => evalBits x.n r.1 == k) = [(Nat.bits k, out g[k]!)] := by
-          rw [dite_eq_left hvk_le, List.filter_map, List.filter_filter]
-          have hf_eq : (List.range g.length).filter
-              (fun j => (g[j]?.getD 0 == vk) && (evalBits x.n (Nat.bits j) == k)) = [k] :=
-            list_range_filter_unique hk_lt_g
-              (fun j => (g[j]?.getD 0 == vk) && (evalBits x.n (Nat.bits j) == k))
-              (by simp [evalBits_bits x.n k hk, List.getElem?_eq_getElem hk_lt_g, vk])
-              (fun j hj hne => by simp [evalBits_bits x.n j (by omega), hne])
-          have hfilt_congr : (List.range g.length).filter
-              (fun a => ((fun r => evalBits x.n r.1 == k) ∘
-                  fun j => (Nat.bits j, out vk)) a && (g[a]?.getD 0 == vk)) =
-              (List.range g.length).filter
-                (fun j => (g[j]?.getD 0 == vk) && (evalBits x.n (Nat.bits j) == k)) :=
-            List.filter_congr fun j _ => Bool.and_comm _ _
-          rw [hfilt_congr, hf_eq, List.map_singleton]
-          simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hk_lt_g, vk]
-        rw [hr_split, List.map_append, List.map_append, List.map_cons, List.map_nil,
-          List.flatMap_append, List.flatMap_append, List.flatMap_cons, List.flatMap_nil]
-        simp only [id_eq]
-        have hl1 : ((List.range vk).map fun v => if hv : v ≤ s then
-              ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-                fun j => (Nat.bits j, out v)
-            else []).flatMap (fun a => a.filter fun r => evalBits x.n r.1 == k) = [] := by
-          refine List.flatMap_eq_nil_iff.2 fun b hb => ?_
-          rw [List.mem_map] at hb; obtain ⟨v, hv, rfl⟩ := hb
-          exact hother_nil v (List.mem_range.2 ((List.mem_range.1 hv).trans hvk_lt)) (by
-            have := List.mem_range.1 hv; omega)
-        have hl2 : (((List.range (2 ^ Nat.size s - vk - 1)).map (· + (vk + 1))).map fun v =>
-            if hv : v ≤ s then
-              ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-                fun j => (Nat.bits j, out v)
-            else []).flatMap (fun a => a.filter fun r => evalBits x.n r.1 == k) = [] := by
-          refine List.flatMap_eq_nil_iff.2 fun b hb => ?_
-          rw [List.mem_map] at hb; obtain ⟨v, hv, rfl⟩ := hb
-          rw [List.mem_map] at hv; obtain ⟨t, ht, rfl⟩ := hv
-          have ht_lt := List.mem_range.1 ht
-          exact hother_nil (t + (vk + 1)) (List.mem_range.2 (by omega)) (by omega)
-        rw [hl1, hl2, List.nil_append, List.append_nil, List.append_nil]
-        exact hvk_eq
-      have hmap_gen : ∀ l : List ℕ, (∀ k ∈ l, k < 2 ^ x.n) →
-          l.flatMap (fun k => extracted.filter fun r => evalBits x.n r.1 == k) =
-            l.map fun k => (Nat.bits k, out g[k]!) := by
-        intro l hl
-        induction l with
-        | nil => rfl
-        | cons k ks ih =>
-          rw [List.flatMap_cons, hflat k (hl k (List.mem_cons_self ..)), List.singleton_append,
-            List.map_cons, ih fun m hm => hl m (List.mem_cons_of_mem _ hm)]
-      exact hmap_gen _ (fun k hk => List.mem_range.1 hk)
-    exact heq_map
-  rw [hrestored_eq, List.map_map]
-  refine List.ext_getElem (by simp [SymAndInstance.truthTableList]) fun k hk1 hk2 => ?_
-  have hk : k < 2 ^ x.n := by simpa only [List.length_map, List.length_range] using hk1
-  have hk_lt_g : k < g.length := by omega
-  simp only [Function.comp_apply, List.getElem_map, List.getElem_range,
-    SymAndInstance.truthTableList, List.getElem_ofFn, SymAnd.eval, SymAndInstance.toSymAnd]
-  congr 1
-  rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hk_lt_g, Option.getD_some]
-  have hcnt := count_eq_subsetZeta_filter (x.toSymAnd out) ((BitString.equivFin x.n).symm ⟨k, hk⟩)
-  dsimp only [SymAndInstance.toSymAnd] at hcnt
-  rw [hcnt]
-  have hg_k : g[k]'hk_lt_g =
-      (x.gates.map (gateSet x.n)).countP fun S => decide (S ⊆ maskSet x.n k) := by
-    rw [← Option.some_inj, ← List.getElem?_eq_getElem hk_lt_g]
-    dsimp only [g]
-    rw [yatesZeta_countMasks_eq, List.getElem?_map, List.getElem?_range]
-    all_goals simp [hk]
-  rw [hg_k]
-  have hmask_eq : Finset.univ.filter (fun i : Fin x.n =>
-      ((BitString.equivFin x.n).symm ⟨k, hk⟩) i = true) = maskSet x.n k := by
-    ext i
-    simp [BitString.equivFin_symm_apply, mem_maskSet]
-  rw [hmask_eq]
-  have hg : ({ gates := ↑(x.gates.map (gateSet x.n)), out := out } :
-      SymAnd (Fin x.n)).gateMultiplicity = fun T => (x.gates.map (gateSet x.n)).count T := by
-    funext T; simp [gateMultiplicity]
-  rw [hg]
-  exact (subsetZeta_listCount_eq_countP _ _).symm
+    rw [radixSortLSB_eq, List.map_eq_flatMap]
+    refine List.flatMap_congr fun k hkr => ?_
+    have hkg : k < g.length := by simpa only [hg_len] using List.mem_range.mp hkr
+    have hv := hg_le g[k] (List.getElem_mem hkg)
+    have hkey : (List.range g.length).filter (fun j => evalBits x.n (Nat.bits j) == k) = [k] := by
+      rw [filter_range_evalBits _ _ _ (fun j hj => evalBits_bits x.n j (by omega)),
+        ite_eq_left hkg]
+    -- After filtering for index k, only the bucket for g[k] contributes its answer.
+    have hfilter (v : ℕ) (hvs : v ≤ s) :
+        (answers v).filter (fun r => evalBits x.n r.1 == k) =
+          if g[k] = v then [(Nat.bits k, out v)] else [] := by
+      dsimp only [answers, positions]
+      rw [ite_eq_left hvs, List.filter_map, List.filter_comm]
+      simp only [Function.comp_def]
+      rw [hkey]
+      by_cases heq : g[k] = v <;> simp [List.getElem?_eq_getElem hkg, heq]
+    dsimp only [extracted]
+    rw [hjoined, hextract, List.filter_flatMap,
+      List.flatMap_eq_if_mem_of_eq_nil List.nodup_range _ g[k] (fun v _ hne => by
+        by_cases hvs : v ≤ s
+        · simp [hfilter v hvs, Ne.symm hne]
+        · simp [answers, hvs]),
+      ite_eq_left (List.mem_range.mpr (Nat.size_le.1 (Nat.size_le_size hv))), hfilter _ hv]
+    simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hkg]
+  rw [hrestored_eq, List.map_map, SymAndInstance.truthTableList_eq_map_countList,
+    ← yatesZeta_eq_countList x]
+  change (List.range (2 ^ x.n)).map (fun k => out g[k]!) = g.map out
+  simpa only [hg_len, List.map_map, Function.comp_def, List.getD_eq_getElem?_getD,
+    List.getElem!_eq_getElem?_getD] using congrArg (List.map out) (List.map_getD_range g default)
 
 private theorem computableInO_gates_len :
     ∃ c, ComputableInO (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
@@ -2860,7 +2647,7 @@ private theorem computableInO_queryEntries :
         11 ^ D * (2 * 3 ^ (D + 1) * 2 ^ D) * symBox C_q (fun _ => 0) x := fun x => by
     set A := (encSymAndInstance x).length + 1
     have hg_len : (yatesZeta x.n (countMasks x)).length = 2 ^ x.n := by
-      rw [yatesZeta_countMasks_eq, List.length_map, List.length_range]
+      rw [yatesZeta_eq_countList, x.length_countList]
     have hlog : Nat.log2 (0 + (yatesZeta x.n (countMasks x)).length + 1) ≤ x.n + 1 := by
       rw [hg_len, Nat.zero_add]
       have hlt : 2 ^ x.n + 1 < 2 ^ (x.n + 2) := by
@@ -3089,7 +2876,7 @@ private theorem length_joinInput_le (out : ℕ → Bool) (x : SymAndInstance) :
       induction l generalizing k with
       | nil => rfl
       | cons _ _ ih => simp [queryEntriesFrom, ih]
-    rw [queryEntries, hrec, yatesZeta_countMasks_eq, List.length_map, List.length_range]
+    rw [queryEntries, hrec, yatesZeta_eq_countList, x.length_countList]
   simp only [List.length_append, htab_l, hq_l]
   omega
 
@@ -3114,7 +2901,7 @@ private theorem length_encJoinItem_joinInput_le (out : ℕ → Bool) (x : SymAnd
     omega
   · obtain ⟨_, _, _, j, hj, rfl⟩ := queryEntriesFrom_mem hp
     have hj_lt : j < 2 ^ x.n := by
-      rw [yatesZeta_countMasks_eq, List.length_map, List.length_range] at hj; exact hj
+      simpa only [yatesZeta_eq_countList, x.length_countList] using hj
     have hgj_le : (yatesZeta x.n (countMasks x))[j] ≤ x.gates.length :=
       yatesZeta_mem_le x (List.getElem_mem hj)
     have hgj_enc := hA_log _ hgj_le
@@ -3459,7 +3246,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
         exact Nat.two_pow_pos x.n
       · obtain ⟨_, hlt, _, _, _, rfl⟩ := queryEntriesFrom_mem hp_in
         have hlen_y : (yatesZeta x.n (countMasks x)).length = 2 ^ x.n := by
-          rw [yatesZeta_countMasks_eq, List.length_map, List.length_range]
+          rw [yatesZeta_eq_countList, x.length_countList]
         simp only at hlt ⊢
         omega
     have hk_enc : r.1.length ≤ x.n + 1 := by
@@ -3698,22 +3485,7 @@ theorem computableInO_countList :
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
   obtain ⟨c, hc⟩ := computableInO_yatesZeta
-  refine ⟨c, hc.of_enc_eq fun x => congrArg (encList encNat) ?_⟩
-  refine List.ext_getElem (by rw [SymAndInstance.length_countList, yatesZeta_countMasks_eq,
-      List.length_map, List.length_range]) fun k hk1 hk2 => ?_
-  have hk : k < 2 ^ x.n := by simpa only [SymAndInstance.length_countList] using hk1
-  rw [SymAndInstance.getElem_countList x (fun _ => false) k hk1]
-  have hcnt := count_eq_subsetZeta_filter (x.toSymAnd fun _ => false)
-    ((BitString.equivFin x.n).symm ⟨k, hk⟩)
-  have hmask_eq : Finset.univ.filter (fun i : Fin x.n =>
-      ((BitString.equivFin x.n).symm ⟨k, hk⟩) i = true) = maskSet x.n k := by
-    ext i
-    simp [BitString.equivFin_symm_apply, mem_maskSet]
-  have hg : (x.toSymAnd fun _ => false).gateMultiplicity =
-      fun T => (x.gates.map (gateSet x.n)).count T := by
-    funext T; simp [gateMultiplicity, SymAndInstance.toSymAnd]
-  rw [hcnt, hmask_eq, hg, subsetZeta_listCount_eq_countP]
-  simp only [yatesZeta_countMasks_eq, List.getElem_map, List.getElem_range, hk, ↓reduceDIte]
+  exact ⟨c, hc.of_enc_eq fun x => congrArg (encList encNat) (yatesZeta_eq_countList x).symm⟩
 
 end MultiTapeTM
 end Cslib.Circuits.Boolean.SymAnd

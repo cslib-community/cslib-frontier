@@ -49,8 +49,9 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
     (compiler : PartyTensor.HasPorts K →
       ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ 0 ≤ κ ∧ HasExactTaggedCompiler K a κ C)
     (workload : PartyTensor.HasPorts K →
-      ∃ (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + (ℓ ^ 100 + 1)) 1)
-        (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧ (∀ᶠ ℓ : ℕ in atTop, (ver ℓ).size ≤ ℓ ^ A) ∧
+      ∃ (g : ℕ → ℕ) (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
+        (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧
+        (∀ᶠ ℓ : ℕ in atTop, ℓ + g ℓ + (ver ℓ).size + 1 ≤ ℓ ^ A) ∧
         HasHardVerifierBatches K ver δ ξ) :
     ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧
       (∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
@@ -66,7 +67,7 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
       (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
     by_cases ports : PartyTensor.HasPorts K
     · obtain ⟨a, κ, C, ha, hκ, hc⟩ := compiler ports
-      obtain ⟨ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
+      obtain ⟨g, ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
       let v := 1 / (32 * (3 * κ + 2) * (2 : ℝ) ^ a)
       have hv : 0 < v := by dsimp [v]; positivity
       refine ⟨a / 2, by positivity, ?_⟩
