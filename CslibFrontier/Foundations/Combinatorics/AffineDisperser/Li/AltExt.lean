@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Probability.Extractor.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Bind
@@ -519,8 +519,8 @@ private theorem condY_support {α β T L : Type} [Fintype T] [Fintype L]
     have hnz : (S.condY leak hδ).μ (τ, ℓ) ≠ 0 := hp
     simp only [condY, bind_map_prodMk_apply, mul_ne_zero_iff] at hnz
     exact hnz
-  have hmy := mem_support_and_eq_of_conditionalSnd_map (S.PY τ) (leak τ) hp'.2 hy
-  exact ⟨hp'.1, hx, hmy.1, hmy.2⟩
+  exact ⟨hp'.1, hx, (mem_support_conditionalSnd_map_iff (S.PY τ) (leak τ)
+    (by simpa only [map_fst_map_prodMk, PMF.mem_support_iff] using hp'.2) y).mp hy⟩
 
 private theorem condY_fst_mem_support {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ)
@@ -1603,7 +1603,7 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   refine dist_bind_le_of_compl_le μ P Q G (by positivity)
     (hGc ▸ toOuterMeasure_badLeak_le μ hδ.le) fun rest hrest hsupp => ?_
   have hfix : ∀ b ∈ (conditionalSnd JB rest).support, leak b = rest := fun b hb =>
-    (mem_support_and_eq_of_conditionalSnd_map B leak hsupp hb).2
+    eq_of_mem_support_conditionalSnd_map B leak (by rwa [← map_fst_map_prodMk]) hb
   have hinj : Set.InjOn (fun b => BinaryField.equivBits hℓ (evalB b a₀))
       (conditionalSnd JB rest).support := by
     intro b₁ hb₁ b₂ hb₂ heq

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM bag inclusion and erasure routines
@@ -165,20 +166,11 @@ theorem subsetBagProg_realizes :
         st.cur + j = d.scopePtr + d.scopeLen ∧ st.found ≤ 1)
       (fun j st m ⟨hcur, hfd⟩ => ?_)
       ⟨rfl, le_rfl⟩
-    have hbm_safe : Fits w 1 ∧ Fits w (d.bagPtr + d.bagLen) := ⟨h1, hfit_bg⟩
-    have hfit_cur1 : Fits w (st.cur + 1) := hfit_sc.of_le (by omega)
-    have hfit_fd : Fits w st.found := h1.of_le hfd
     obtain ⟨_, hres_ev⟩ := subsetBagStep_eval d.bagPtr d.bagLen st m
-    refine ⟨?_, ?_, ?_⟩
-    · dsimp only [subsetBagStep]
-      repeat (
-        first
-        | split
-        | exact hbm_safe
-        | assumption
-        | refine And.intro ?_ ?_)
-    · rw [hres_ev]; dsimp only; omega
-    · rw [hres_ev]; dsimp only; split_ifs <;> omega
+    refine ⟨?_, by rw [hres_ev]; dsimp only; omega,
+      by rw [hres_ev]; dsimp only; split_ifs <;> omega⟩
+    dsimp only [subsetBagStep]
+    repeat (first | split | wram_omega)
 
 /-! ### Materialized bag erasure (`eraseBagProg`) -/
 
@@ -349,19 +341,11 @@ theorem eraseBagProg_realizes :
       (List.drop_eq_getElem_cons hidx_lt).trans (congrArg (_ :: xs.drop ·) (by omega))
     obtain ⟨_, hmem_cur, hrest_t⟩ := HoldsIn.cons_iff.mp (hdrop_cons ▸ hdrop_t)
     have hx_fit : Fits w (t.mem st.srcCur) := hmem_cur ▸ hfit_elems _ (List.getElem_mem hidx_lt)
-    have hfit_src1 : Fits w (st.srcCur + 1) := hfit_fr.of_le (by omega)
-    have hfit_dst : Fits w st.dstCur := hfit_fr.of_le (by omega)
-    have hfit_dst1 : Fits w (st.dstCur + 1) := hfit_fr.of_le (by omega)
-    have hfit_sk : Fits w st.skipped := h1.of_le hsk_le
     obtain ⟨hst_ev, hres_ev⟩ := eraseCopyStep_eval d.target st t
     dsimp only at hst_ev hres_ev
     refine ⟨?_, Nat.le_of_succ_le hj_le, ?_⟩
     · dsimp only [eraseCopyStep]
-      repeat (
-        first
-        | split
-        | assumption
-        | refine And.intro ?_ ?_)
+      repeat (first | split | wram_omega)
     · rw [hst_ev, hres_ev]
       by_cases hc : st.skipped = 0 ∧ t.mem st.srcCur = d.target
       · rw [ite_eq_left hc, ite_eq_left hc]

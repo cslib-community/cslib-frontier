@@ -185,6 +185,16 @@ def Program.DecomposesOver (q : Program σ k g) (product : σ.Op → Prop)
     (S : Fin k → Finset (Fin n)) : (Program.empty : Program σ k 0).DecomposesOver product S :=
   fun j => j.elim0
 
+/-- A property holds of every line of `p.gate line` iff it holds of every shifted earlier line and
+of the shifted new line. -/
+theorem Program.forall_lines_gate_iff (p : Program σ k g) (line : Line σ k g)
+    (P : Line σ k (g + 1) → Prop) :
+    (∀ j, P ((p.gate line).lines j)) ↔
+      (∀ j, P ((p.lines j).mapWires Wire.Renaming.castSucc.apply)) ∧
+        P (line.mapWires Wire.Renaming.castSucc.apply) := by
+  rw [Fin.forall_fin_succ', lines_gate_last]
+  simp only [lines_gate_castSucc]
+
 /-- A program with one more gate decomposes over `S` when the earlier gates do and, if the new gate
 is of the given kind, its distinct arguments are reached by disjoint unions of input supports. -/
 @[simp] theorem Program.decomposesOver_gate_iff (q : Program σ k g) (line : Line σ k g)
@@ -193,17 +203,10 @@ is of the given kind, its distinct arguments are reached by disjoint unions of i
       (product line.op → Pairwise fun a b =>
         Disjoint ((q.wireSupport (line.wires a)).biUnion S)
           ((q.wireSupport (line.wires b)).biUnion S)) := by
-  unfold DecomposesOver
-  rw [Fin.forall_fin_succ']
-  refine and_congr (forall_congr' fun j => ?_) ?_
-  · generalize hj : (q.gate line).lines j.castSucc = l
-    rw [lines_gate_castSucc] at hj
-    subst hj
-    simp [Line.mapWires]
-  · generalize hj : (q.gate line).lines (Fin.last g) = l
-    rw [lines_gate_last] at hj
-    subst hj
-    simp [Line.mapWires]
+  refine (forall_lines_gate_iff q line fun l => product l.op → Pairwise fun a b =>
+    Disjoint (((q.gate line).wireSupport (l.wires a)).biUnion S)
+      (((q.gate line).wireSupport (l.wires b)).biUnion S)).trans ?_
+  simp [DecomposesOver, Line.mapWires]
 
 /-- Decomposability is decomposability over the singleton supports `{i}` of the inputs. -/
 theorem Program.isDecomposableAt_iff_decomposesOver (p : Program σ n g)
@@ -218,13 +221,7 @@ is of the given kind, its distinct arguments are reached by disjoint sets of inp
     (p.gate line).IsDecomposableAt product ↔ p.IsDecomposableAt product ∧
       (product line.op → Pairwise fun a b =>
         Disjoint (p.wireSupport (line.wires a)) (p.wireSupport (line.wires b))) := by
-  unfold IsDecomposableAt
-  rw [Fin.forall_fin_succ']
-  refine and_congr (forall_congr' fun k => ?_) ?_
-  · rw [lines_gate_castSucc]
-    simp [Line.mapWires]
-  · rw [lines_gate_last]
-    simp [Line.mapWires]
+  simp [isDecomposableAt_iff_decomposesOver]
 
 /-- The support interpretation of a program run on any input supports `S` unions the supports of
 the inputs reaching each wire. -/

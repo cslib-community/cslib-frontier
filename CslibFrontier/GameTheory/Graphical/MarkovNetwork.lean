@@ -620,11 +620,11 @@ section MaxEntropy
 
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [∀ i, Finite (S i)]
 
-/-- **Positive-support Lemma 7.12** ([Kearns2007], §7.4.2, pp. 172–174): if `σ` admits a strictly
-positive local-neighborhood equivalent distribution `τ₀` with respect to `G`, then the maximum
-Shannon-entropy distribution in `{τ | LocalNeighborhoodEquiv G τ σ}` is a strictly positive local
-Markov network with graph `G`. (The positivity hypothesis is necessary on non-chordal graphs by
-`exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4`.) -/
+/-- If the closed-neighborhood marginals of `σ` admit a strictly positive representative, they
+also admit a strictly positive local Markov network on `G`. This positive-support version of
+[Kearns2007], §7.4.2, Lemma 7.12 constructs the representative by maximizing Shannon entropy.
+The four-cycle example `exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4` shows how
+the unrestricted existence claim can fail at the boundary. -/
 theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i))
     (hpos : ∃ τ₀ : Convexity.StdSimplex ℝ (∀ i, S i),

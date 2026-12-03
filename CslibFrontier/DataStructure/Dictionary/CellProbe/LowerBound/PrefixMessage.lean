@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.Finset.OrderEmb
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -168,16 +169,8 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
   have hp_supp (sb : Ω) (hsb : sb ∈ p.support) :
       sb.2 ∈ ctx.Fg sb.1 ∧ IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t sb.1 sb.2 ∧
         ((stateFiber D_det step_end (pairBOf t₀ m ht₀ sb).val).card : ℝ) ≤ M_cap := by
-    have hW_mem : true ∈ ((μ_g.map fun x => (W x, x)).map Prod.fst).support := by
-      rw [_root_.PMF.map_comp]; exact (_root_.PMF.mem_support_iff _ _).mpr hW0
-    obtain ⟨x, hx_supp, hx_eq⟩ := (_root_.PMF.mem_support_map_iff _ _ _).mp
-      ((PMF.mem_support_conditionalSnd_iff _ true hW_mem sb).mp hsb)
-    obtain ⟨hWx, rfl⟩ := Prod.mk.inj hx_eq
-    have hW_true := of_decide_eq_true hWx
-    have hx_Fg : x.2 ∈ ctx.Fg x.1 := of_not_not fun hnFg =>
-      (ENNReal.toReal_pos ((_root_.PMF.mem_support_iff μ_g x).mp hx_supp)
-        (PMF.apply_ne_top μ_g x)).ne' (by rw [toReal_innerPoolDist_apply, ite_eq_right hnFg])
-    exact ⟨hx_Fg, hW_true.1, hW_true.2⟩
+    obtain ⟨hx, hW⟩ := (PMF.mem_support_conditionalSnd_map_iff μ_g W hW0 sb).mp hsb
+    exact ⟨mem_support_innerPoolDist_iff.mp hx, of_decide_eq_true hW⟩
   -- Define execution objects and 6-piece codeword on Ω
   let ht₀_n : t₀ ≤ n := Nat.le_of_add_right_le ht₀
   let C_bef (sb : Ω) := memAt D_det (sb.1.modeOps withQueries) step₀

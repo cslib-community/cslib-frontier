@@ -75,4 +75,11 @@ theorem isLittleO_sqrt_natCast :
     nlinarith [Nat.cast_nonneg (α := ℝ) n]
   exact (le_abs_self _).trans (abs_le_of_sq_le_sq hsq (by positivity))
 
+/-- The integer square root of a sequence eventually bounded by its index is sublinear. -/
+theorem isLittleO_nat_sqrt_of_eventually_le {f : ℕ → ℕ} (hf : ∀ᶠ n in atTop, f n ≤ n) :
+    (fun n ↦ (Nat.sqrt (f n) : ℝ)) =o[atTop] fun n ↦ (n : ℝ) := by
+  refine isLittleO_sqrt_natCast.of_eventually_le (Eventually.of_forall fun _ ↦ Nat.cast_nonneg _) ?_
+  filter_upwards [hf] with n hn
+  exact Real.nat_sqrt_le_real_sqrt.trans (Real.sqrt_le_sqrt (by exact_mod_cast hn))
+
 end Asymptotics

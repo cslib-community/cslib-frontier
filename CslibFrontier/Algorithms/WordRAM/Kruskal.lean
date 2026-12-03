@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MergeSort
 public import CslibFrontier.Computability.WordRAM.ListOutput
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
@@ -1302,8 +1303,8 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
   have hinit : Block.HoldsList 1 (encode es) (Data.init (encode es) : Data 26).mem :=
     (outputList_eq_iff.mp (outputList_init (encode es))).2
   have hlen := length_encode es
-  have hyS_in : Block.HoldsList 1 (encode es) yS.mem :=
-    hinit.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodS a (by dsimp only; omega)
+  have hyS_in : Block.HoldsList 1 (encode es) yS.mem := by
+    ram_keep hinit using hmodS
   have hyS_es : HoldsEdges 3 es yS.mem :=
     holdsEdges_frame (holdsEdges_init es) fun a ha1 ha2 =>
       Modifies.block_iff.mp hmodS a (by dsimp only; omega)
@@ -1328,7 +1329,7 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
       ((hfrU rnkBase (by decide) (by decide)).trans hySrb)
       ((hfrU out (by decide) (by decide)).trans hySop)
       (holdsEdges_frame hyS_es fun a ha1 ha2 => hframeU a (by omega))
-      (hperm_mem.frame fun a ha1 ha2 => hframeU a (by omega))
+      (by ram_keep hperm_mem using hframeU)
       hpar_init hrnk_init
   simp only [sortEdges_length] at hex_scan hmodF
   have hex_all : ExecWithin w kruskalCode (Data.init (encode es)) yF
@@ -1337,8 +1338,8 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     unfold kruskalCode
     exact (hex_s.seq (hex_k.seq (hex_sort.seq (hex_uf.seq hex_scan)))).mono (by omega)
   refine ⟨yF, hex_all, ?_, hyFop, houtF⟩
-  exact hyS_in.frame fun a ha1 ha2 =>
-    (Modifies.block_iff.mp hmodF a (by dsimp only; omega)).trans (hframeU a (by omega))
+  have hyU_in : Block.HoldsList 1 (encode es) yU.mem := by ram_keep hyS_in using hframeU
+  ram_keep hyU_in using hmodF
 
 /-- **`O(m log m + m log n + n)` Word-RAM Kruskal Minimum Spanning Forest Theorem**
 ([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`): on any weighted undirected multigraph

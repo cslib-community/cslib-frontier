@@ -7,11 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Boolean
-public import CslibFrontier.Computability.Complexity.Reduction
+public import CslibFrontier.Computability.Complexity.Problems.CSP.ExactArity
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Complexity.Reduction.Guard
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -20,21 +18,23 @@ import Mathlib.Data.Finset.Lattice.Fold
 /-!
 # Native satisfiability for fixed finite Boolean constraint languages
 
-`Cslib.Complexity.CSPSAT arity sem` contains exactly the well-formed satisfiable instances in
+`Cslib.Complexity.CSPSAT arity sem` is the Boolean (`D = Bool`) specialization of
+`Cslib.Complexity.ExactCSPSAT`: it contains exactly the well-formed satisfiable instances in
 the existing CSP representation, with variables numbered by arbitrary natural numbers. Its
 encoding is the existing `encCSP encRel encNat`: framed lists/pairs and binary variable indices.
 The relation alphabet, its encoding, arities and semantics are fixed independently of the
 instance [Chen2006CSP], Definitions 3.1–3.3. Repeated variables and empty scopes are allowed;
 incorrect scope lengths are rejected, and empty relations are interpreted as false.
 
-For every finite relation alphabet this problem belongs to native `NP`. The proof compiles
-forbidden local assignments to CNF using the existing fixed-width polynomial-time compiler;
-malformed inputs produce an empty clause. No uniform bound in the size of the language is
-claimed.
+For every finite relation alphabet this problem belongs to native `NP`. The Boolean proof
+retains its specialized variable-preserving compilation of forbidden local assignments to
+bounded-width CNF; malformed inputs produce an empty clause, and the general finite-domain `NP`
+membership in `FiniteDomain.Basic` builds on it via `CSP.toBoolean`. No uniform bound in the
+size of the language is claimed.
 
 ## Main definitions
 
-* `Cslib.Complexity.CSPSAT`: well-formed satisfiable instances of a fixed Boolean language.
+* `Cslib.Complexity.CSPSAT`: Boolean specialization of `Cslib.Complexity.ExactCSPSAT`.
 
 ## Main results
 
@@ -51,10 +51,11 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM
 
-/-- The well-formed satisfiable instances of a fixed Boolean constraint language. -/
-@[expose] def CSPSAT {Rel : Type} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
+/-- The well-formed satisfiable instances of a fixed Boolean constraint language, specializing
+`ExactCSPSAT` to `D = Bool`. -/
+abbrev CSPSAT {Rel : Type} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
     Set (CSP Rel ℕ) :=
-  {F | F.WellFormed arity ∧ F.Satisfiable sem}
+  ExactCSPSAT Bool arity sem
 
 namespace CSPSAT
 
@@ -62,7 +63,8 @@ variable {Rel : Type}
 
 /-- Membership separates exact-arity syntax from satisfiability. -/
 theorem mem_iff (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) (F : CSP Rel ℕ) :
-    F ∈ CSPSAT arity sem ↔ F.WellFormed arity ∧ F.Satisfiable sem := Iff.rfl
+    F ∈ CSPSAT arity sem ↔ F.WellFormed arity ∧ F.Satisfiable sem :=
+  ExactCSPSAT.mem_iff arity sem F
 
 /-- **Guarded compilation.** A polynomial-time compiler that is faithful on well-formed
 instances, followed by an exact-arity guard sending every malformed instance to a fixed instance
@@ -74,9 +76,7 @@ theorem polyTimeReducible_of_guard [Finite Rel] {β : Type} {encB : β ↪ List 
     (hcorrect : ∀ F, F.WellFormed arity → (F.Satisfiable sem ↔ compile F ∈ B))
     (hreject : reject ∉ B) :
     PolyTimeReducible (encCSP encRel encNat) encB (CSPSAT arity sem) B :=
-  .of_guard reject (CSP.computableInPolyTime_validArity encRel arity) hcompile hreject fun F => by
-    rw [mem_iff, CSP.validArity_eq_true_iff]
-    exact and_congr_right (hcorrect F)
+  ExactCSPSAT.polyTimeReducible_of_guard encRel arity sem reject hcompile hcorrect hreject
 
 /-- For a fixed finite Boolean language, the guarded forbidden-assignment compiler reduces
 exact-arity CSP satisfiability to CNF SAT without introducing variables. The clause width is

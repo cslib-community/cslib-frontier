@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Data.Fintype.BigOperators
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Comparing a demand refresh of lamps with physical moves
@@ -93,21 +93,13 @@ private theorem sum_mul_apply_eq (i : ι) (w : (ι → V) → ℝ) (χ : (ι →
   rcases isEmpty_or_nonempty V with hV | hV
   · have : IsEmpty (ι → V) := ⟨fun u => hV.false (u i)⟩
     simp
-  have hcard : (0 : ℝ) < Fintype.card V := by exact_mod_cast Fintype.card_pos
-  -- The bijection `(u, a) ↦ (update u i a, u i)`.
-  let e : (ι → V) × V ≃ (ι → V) × V :=
-    { toFun := fun p => (Function.update p.1 i p.2, p.1 i)
-      invFun := fun p => (Function.update p.1 i p.2, p.1 i)
-      left_inv := fun p => by simp
-      right_inv := fun p => by simp }
-  have h1 : ∑ p : (ι → V) × V, w p.1 * χ p.1 p.2 = ∑ p : (ι → V) × V, w p.1 * χ p.1 (p.1 i) := by
-    refine Fintype.sum_equiv e _ _ fun p => ?_
-    simp [e, hw, hχ]
-  rw [Fintype.sum_prod_type, Fintype.sum_prod_type] at h1
-  simp only [← mul_sum, sum_const, card_univ, nsmul_eq_mul] at h1
-  rw [h1, mul_sum]
-  refine sum_congr rfl fun u _ => ?_
-  field_simp
+  have hcard : (Fintype.card (ι → V) : ℝ) ≠ 0 := by
+    exact_mod_cast Fintype.card_ne_zero
+  have h := Fintype.expect_expect_update_pi (X := fun _ : ι => V) (fun u => w u * χ u (u i)) i
+  simp only [Function.update_self, hw, hχ, Fintype.expect_eq_sum_div_card,
+    div_left_inj₀ hcard] at h
+  rw [mul_sum]
+  simpa only [← mul_sum, div_eq_inv_mul] using h.symm
 
 /-! ### A demand move of the whole reservoir -/
 

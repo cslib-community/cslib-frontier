@@ -151,13 +151,13 @@ example : (compile (fun _ : Unit => 1) (fun _ _ => true)
 private def naeArity (_ : Unit) : ℕ := 3
 private def naeSem (_ : Unit) (row : List Bool) : Bool := row.any id && !row.all id
 private theorem naeSelf (r : Unit) : IsSelfComplementary (booleanRelation naeArity naeSem r) := by
-  unfold IsSelfComplementary booleanRelation naeArity naeSem
+  unfold IsSelfComplementary booleanRelation relation naeArity naeSem
   decide
 private theorem naeDelta (r : Unit) :
     IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation naeArity naeSem r)) := by
   cases r
   rw [← booleanRelation_differenceTable]
-  unfold booleanRelation
+  unfold booleanRelation relation
   constructor
   · constructor
     · exact ⟨![true, true, false], by decide⟩
@@ -266,19 +266,19 @@ private def naeCrossSem (crossSymbol : Bool) (row : List Bool) : Bool :=
 
 private theorem naeCross_not_schaefer :
     ¬HasSchaeferPolymorphism naeCrossArity naeCrossSem := by
-  unfold HasSchaeferPolymorphism HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasSchaeferPolymorphism HasPolymorphism Cslib.Logic.IsPolymorphism relation
   simp only [Bool.forall_bool, Set.mem_ofPred_eq, not_or]
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 example : HasPolymorphism naeCrossArity naeCrossSem (fun a : Fin 1 → Bool => !(a 0)) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide
 
 private theorem cross_not_evenDelta :
     ¬IsEvenDeltaMatroid (cyclicDifferenceRelation
       (booleanRelation naeCrossArity naeCrossSem true)) := by
   rw [← booleanRelation_differenceTable]
-  unfold booleanRelation
+  unfold booleanRelation relation
   intro h
   have hx : (fun _ : Fin 4 => false) ∈ {x | (differenceTable naeCrossArity naeCrossSem true).sem
       (List.ofFn x) = true} := by decide
@@ -297,7 +297,7 @@ example : NPComplete (encCSP encBool encNat)
   · exact naeCross_not_schaefer hs
   · have hne : (booleanRelation naeCrossArity naeCrossSem true).Nonempty := by
       refine ⟨fun _ => false, ?_⟩
-      unfold booleanRelation
+      unfold booleanRelation relation
       decide
     exact cross_not_evenDelta (hp true hne).2
 
@@ -313,7 +313,7 @@ private theorem nullaryDelta (b : Bool)
   · obtain ⟨x, hx⟩ := hne
     contradiction
   · rw [← booleanRelation_differenceTable]
-    unfold booleanRelation
+    unfold booleanRelation relation
     constructor
     · constructor
       · exact ⟨fun _ => false, by decide⟩

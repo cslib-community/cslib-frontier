@@ -131,10 +131,7 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
   refine PMF.toReal_map_pair_le_div_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀) o T actG
     hM_pos (fun γ sb ho => hμ_obs γ sb ((hobs_iff γ sb).mp ho)) fun sb hsupp => ?_
   by_cases ho : obs8 t₀ m ht₀ sb = o
-  · have hB_Fg : sb.2 ∈ ctx.Fg sb.1 := of_not_not fun h =>
-      (ENNReal.toReal_pos ((_root_.PMF.mem_support_iff μ_g sb).mp hsupp)
-        (PMF.apply_ne_top μ_g sb)).ne' (by dsimp only [μ_g]; rw [toReal_innerPoolDist_apply,
-          ite_eq_right h])
+  · have hB_Fg : sb.2 ∈ ctx.Fg sb.1 := mem_support_innerPoolDist_iff.mp hsupp
     rw [Finset.filter_congr fun γ _ => and_congr_left' (hobs_iff γ sb),
       Finset.filter_congr fun γ _ => hobs_iff γ sb]
     simp only [ho, true_and, Finset.filter_true, Finset.card_univ]
@@ -169,49 +166,42 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
       K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding = K'
     have hstab_le : (stab K_rem).card * (U - 3 * m).choose (n - m) ≤
         Fintype.card (Equiv.Perm ↥S_comp) := by
+      have hmaps (π_sub : Equiv.Perm ↥S_comp) :
+          K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding ∈ S_comp.powersetCard (n - m) := by
+        rw [Finset.mem_powersetCard, Finset.card_map]
+        refine ⟨fun y hy => ?_, hK₀_card⟩
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hy
+        simpa only [Equiv.coe_toEmbedding, Equiv.Perm.ofSubtype_apply_of_mem π_sub (hK₀_sub hx)]
+          using (π_sub ⟨x, hK₀_sub hx⟩).property
       by_cases hKr : K_rem ∈ S_comp.powersetCard (n - m)
-      · have hstab_eq (K' : Finset (Fin U)) (hK' : K' ∈ S_comp.powersetCard (n - m)) :
-            (stab K_rem).card = (stab K').card := by
-          let subSet (A : Finset (Fin U)) : Finset ↥S_comp := A.subtype (· ∈ S_comp)
-          have hsub_map (A : Finset (Fin U)) (hA : A ∈ S_comp.powersetCard (n - m)) :
-              (subSet A).map (Function.Embedding.subtype _) = A :=
-            Finset.subtype_map_of_mem fun _ hx => (Finset.mem_powersetCard.mp hA).1 hx
-          have hsub_card (A : Finset (Fin U)) (hA : A ∈ S_comp.powersetCard (n - m)) :
-              (subSet A).card = n - m := by
-            rw [← Finset.card_map, hsub_map A hA, (Finset.mem_powersetCard.mp hA).2]
-          obtain ⟨σ_sub, hσ_sub_map⟩ := Equiv.Perm.exists_map_finset_eq
-            (subSet K_rem) (subSet K') ((hsub_card K_rem hKr).trans (hsub_card K' hK').symm)
-          have hσ_map : K_rem.map (Equiv.Perm.ofSubtype σ_sub).toEmbedding = K' := by
-            rw [← hsub_map K_rem hKr, ← hsub_map K' hK', ← hσ_sub_map, Finset.map_map,
-              Finset.map_map]
-            congr 1; ext x : 1; exact Equiv.Perm.ofSubtype_apply_coe σ_sub x
-          refine Finset.card_equiv (Equiv.mulLeft σ_sub) fun π_sub => ?_
-          simp only [stab, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft]
-          rw [map_mul Equiv.Perm.ofSubtype,
-            show (Equiv.Perm.ofSubtype σ_sub * Equiv.Perm.ofSubtype π_sub).toEmbedding =
-              (Equiv.Perm.ofSubtype π_sub).toEmbedding.trans
-                (Equiv.Perm.ofSubtype σ_sub).toEmbedding from rfl,
-            ← Finset.map_map, ← hσ_map]
-          exact Finset.map_inj.symm
-        have hdisj : ((S_comp.powersetCard (n - m) : Set (Finset (Fin U)))).PairwiseDisjoint
-            stab := fun K₁ _ K₂ _ hne => Finset.disjoint_left.mpr fun π_sub h₁ h₂ =>
-          hne ((Finset.mem_filter.mp h₁).2.symm.trans (Finset.mem_filter.mp h₂).2)
-        calc (stab K_rem).card * (U - 3 * m).choose (n - m)
-            ≤ (stab K_rem).card * (S_comp.powersetCard (n - m)).card := by
-              rw [Finset.card_powersetCard]
-              exact Nat.mul_le_mul_left _ (Nat.choose_le_choose _ hS_comp_ge)
-          _ = ∑ K' ∈ S_comp.powersetCard (n - m), (stab K').card := by
-              rw [Finset.sum_congr rfl fun K' hK' => (hstab_eq K' hK').symm,
-                Finset.sum_const, smul_eq_mul, mul_comm]
-          _ ≤ Fintype.card (Equiv.Perm ↥S_comp) := by
-              rw [← Finset.card_biUnion hdisj]; exact Finset.card_le_univ _
-      · rw [Finset.card_eq_zero.mpr (Finset.eq_empty_iff_forall_notMem.mpr fun π_sub hπ => hKr <| by
-          rw [← (Finset.mem_filter.mp hπ).2, Finset.mem_powersetCard, Finset.card_map]
-          refine ⟨fun y hy => ?_, hK₀_card⟩
-          obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hy
-          have hxS := hK₀_sub hx
-          simpa only [Equiv.coe_toEmbedding, Equiv.Perm.ofSubtype_apply_of_mem π_sub hxS] using
-            (π_sub ⟨x, hxS⟩).property), zero_mul]
+      · have hpart := PMF.card_mul_card_filter_eq_of_equiv Finset.univ
+          (fun π_sub : Equiv.Perm ↥S_comp => K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding)
+          (S_comp.powersetCard (n - m)) (fun π_sub _ => hmaps π_sub) K_rem fun K' hK' => by
+            let subSet (A : Finset (Fin U)) : Finset ↥S_comp := A.subtype (· ∈ S_comp)
+            have hsub_map (A : Finset (Fin U)) (hA : A ∈ S_comp.powersetCard (n - m)) :
+                (subSet A).map (Function.Embedding.subtype _) = A :=
+              Finset.subtype_map_of_mem fun _ hx => (Finset.mem_powersetCard.mp hA).1 hx
+            have hsub_card (A : Finset (Fin U)) (hA : A ∈ S_comp.powersetCard (n - m)) :
+                (subSet A).card = n - m := by
+              rw [← Finset.card_map, hsub_map A hA, (Finset.mem_powersetCard.mp hA).2]
+            obtain ⟨σ_sub, hσ_sub_map⟩ := Equiv.Perm.exists_map_finset_eq
+              (subSet K') (subSet K_rem) ((hsub_card K' hK').trans (hsub_card K_rem hKr).symm)
+            have hσ_map : K'.map (Equiv.Perm.ofSubtype σ_sub).toEmbedding = K_rem := by
+              rw [← hsub_map K' hK', ← hsub_map K_rem hKr, ← hσ_sub_map, Finset.map_map,
+                Finset.map_map]
+              congr 1; ext x : 1; exact Equiv.Perm.ofSubtype_apply_coe σ_sub x
+            refine ⟨Equiv.mulLeft σ_sub, fun _ => by simp, fun π_sub => ?_⟩
+            rw [Equiv.coe_mulLeft, map_mul Equiv.Perm.ofSubtype,
+              show (Equiv.Perm.ofSubtype σ_sub * Equiv.Perm.ofSubtype π_sub).toEmbedding =
+                (Equiv.Perm.ofSubtype π_sub).toEmbedding.trans
+                  (Equiv.Perm.ofSubtype σ_sub).toEmbedding from rfl,
+              ← Finset.map_map, ← hσ_map]
+            exact Finset.map_inj
+        rw [Finset.card_univ, Finset.card_powersetCard, mul_comm] at hpart
+        exact (Nat.mul_le_mul_left _ (Nat.choose_le_choose _ hS_comp_ge)).trans_eq hpart
+      · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr
+          fun π_sub _ (hπ : K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding = K_rem) =>
+            hKr (hπ ▸ hmaps π_sub)), zero_mul]
         exact Nat.zero_le _
     -- Value-shift bound for each fixed π_sub
     have hval_le (π_sub : Equiv.Perm ↥S_comp) :

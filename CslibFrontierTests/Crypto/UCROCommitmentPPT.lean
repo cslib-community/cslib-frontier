@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.PPT
 
@@ -17,7 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT
 
 Ordinary `module` client exercising `ROCommitment.Ports`, `ROCommitment.Certificates`, and
 `ROCommitment.Realize` through public exports alone (#8377, #5293):
-* concrete wire-layout `decide` checks for every constructor of `comIdealNetPort` and
+* concrete wire-layout `decide` checks for every constructor of `fcomIdealNetPort` and
   `roCommitRealNetPort` (encoding, decoding, and off-image normalization);
 * `rfl` compatibility with `coinTossRealNetPort`;
 * a concrete non-dummy admissible adversary on a `Unit`/`Unit` control port instantiating
@@ -32,27 +33,27 @@ namespace CslibFrontierTests.Crypto.UCROCommitmentPPT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
-/-! ### Concrete wire-layout checks for `comIdealNetPort` and `roCommitRealNetPort` -/
+/-! ### Concrete wire-layout checks for `fcomIdealNetPort` and `roCommitRealNetPort` -/
 
 example :
-    comIdealNetPort.query (.inl (0, .commit false)) = [false, false, false, false] ∧
-    comIdealNetPort.query (.inl (0, .commit true)) = [false, false, false, true] ∧
-    comIdealNetPort.query (.inl (1, .openCom)) = [false, true, true, false, true, false] ∧
-    comIdealNetPort.query (.inl (1, .query)) = [false, true, true, false, true, true] ∧
-    comIdealNetPort.query (.inr .query) = [true] ∧
-    comIdealNetPort.query (.inr .deliverCommit) = [true, true, false] ∧
-    comIdealNetPort.query (.inr .deliverOpen) = [true, true, true] := by
+    fcomIdealNetPort.query (.inl (0, .commit false)) = [false, false, false, false] ∧
+    fcomIdealNetPort.query (.inl (0, .commit true)) = [false, false, false, true] ∧
+    fcomIdealNetPort.query (.inl (1, .openCom)) = [false, true, true, false, true, false] ∧
+    fcomIdealNetPort.query (.inl (1, .query)) = [false, true, true, false, true, true] ∧
+    fcomIdealNetPort.query (.inr .query) = [true] ∧
+    fcomIdealNetPort.query (.inr .deliverCommit) = [true, true, false] ∧
+    fcomIdealNetPort.query (.inr .deliverOpen) = [true, true, true] := by
   decide
 
 example :
-    comIdealNetPort.reply (.inl none) = [false] ∧
-    comIdealNetPort.reply (.inl (some .receipt)) = [false, true] ∧
-    comIdealNetPort.reply (.inl (some (.opened false))) = [false, true, true, false] ∧
-    comIdealNetPort.reply (.inl (some (.opened true))) = [false, true, true, true] ∧
-    comIdealNetPort.reply (.inr none) = [true] ∧
-    comIdealNetPort.reply (.inr (some .receipt)) = [true, true] ∧
-    comIdealNetPort.reply (.inr (some (.opened false))) = [true, true, true, false] ∧
-    comIdealNetPort.reply (.inr (some (.opened true))) = [true, true, true, true] := by
+    fcomIdealNetPort.reply (.inl none) = [false] ∧
+    fcomIdealNetPort.reply (.inl (some .receipt)) = [false, true] ∧
+    fcomIdealNetPort.reply (.inl (some (.opened false))) = [false, true, true, false] ∧
+    fcomIdealNetPort.reply (.inl (some (.opened true))) = [false, true, true, true] ∧
+    fcomIdealNetPort.reply (.inr none) = [true] ∧
+    fcomIdealNetPort.reply (.inr (some .receipt)) = [true, true] ∧
+    fcomIdealNetPort.reply (.inr (some (.opened false))) = [true, true, true, false] ∧
+    fcomIdealNetPort.reply (.inr (some (.opened true))) = [true, true, true, true] := by
   decide
 
 example :
@@ -94,14 +95,14 @@ example :
       .inr (.inl (.deliverCommit 1)) ∧
     roCommitRealNetPort.replyDecoder.decode [true, true, true, true, false, false] =
       .inr (.inr (.inr 1)) ∧
-    comIdealNetPort.queryDecoder.decode [] = .inl (0, .commit false) := by
+    fcomIdealNetPort.queryDecoder.decode [] = .inl (0, .commit false) := by
   decide
 
 /-! ### `CoinTossing` port compatibility -/
 
 example : ∃ rawPort : WordPort CoinTossNetQ CoinTossNetR,
     coinTossRealNetPort =
-      Computational.outerNetPort coinTossPartyPort rawPort comPartyPort comBackPort :=
+      Computational.outerNetPort coinTossPartyPort rawPort fcomPartyPort fcomBackPort :=
   ⟨_, rfl⟩
 
 /-! ### Non-dummy admissible adversary on a `Unit`/`Unit` control port -/
@@ -123,7 +124,7 @@ example :
               (.inr (.inl .readCommit))
             return ((), s) }
     (roCommitSource unitPort).Eligible unitPort pollAdv ∧
-    ∃ S, Computational.Witness comPartyPort unitPort
+    ∃ S, Computational.Witness fcomPartyPort unitPort
       (roCommitSource unitPort) (roCommitTarget Unit Unit)
       (roCommitProtocol id id) fcom.toProtocol pollAdv S := by
   intro unitDec unitPort pollAdv
@@ -217,7 +218,7 @@ example :
   omega
 
 example : ¬ Machine.IsReplyBounded (roCommitSim id id)
-    (WordInterface.net comIdealNetPort) (WordInterface.net roCommitRealNetPort) := by
+    (WordInterface.net fcomIdealNetPort) (WordInterface.net roCommitRealNetPort) := by
   rintro ⟨bound, -, hbound⟩
   let p : PPTParam 2 := ⟨0, 0, ∅⟩
   let s : ROCommitSimState := { simCommit := some (2 ^ bound p) }
@@ -243,30 +244,30 @@ example :
     ∀ C : Finset (Fin 2),
       (roCommitSource roCommitRealNetPort).Eligible roCommitRealNetPort
         (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) ∧
-      (roCommitSource roCommitRealNetPort).Tests comPartyPort roCommitRealNetPort
+      (roCommitSource roCommitRealNetPort).Tests fcomPartyPort roCommitRealNetPort
         (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) C env ∧
       Computational.Close
         (exec (roCommitProtocol id id) (dummyAdversary 2 _ _) C env)
         (exec fcom.toProtocol (roCommitSim id id) C env) := by
   intro env C
-  let iE := WordInterface.exec comPartyPort roCommitRealNetPort
+  let iE := WordInterface.exec fcomPartyPort roCommitRealNetPort
   have hrb : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
     fun_prop
   let qStep q (e : EnvParam) := iE.reply q <$> ProbOracleComp.lowerWith iE e.replyBound
     (ProbOracleComp.query (spec := ROExecSpec) q)
   have mkQ q : IsOraclePPTOn encEnvParam encBits (qStep q) :=
     iE.isOraclePPTOn_lowerWith_query (.const _) (.const _) hrb
-  let f (w : List Bool) := decide (comPartyPort.replyDecoder.decode w = some .receipt)
+  let f (w : List Bool) := decide (fcomPartyPort.replyDecoder.decode w = some .receipt)
   have hfin : ComputableInPolyTime f encBits encBool := by
     have : Finite CommitmentOutput := finite_commitmentOutput
-    exact (ComputableInPolyTime.of_finite (encIn := comPartyPort.reply) (encOut := encBool)
-      fun o => decide (o = some .receipt)).comp comPartyPort.replyDecoder.computableInPolyTime
+    exact (ComputableInPolyTime.of_finite (encIn := fcomPartyPort.reply) (encOut := encBool)
+      fun o => decide (o = some .receipt)).comp fcomPartyPort.replyDecoder.computableInPolyTime
   have h3 := ((mkQ (.inl (1, .query))).map hfin).preprocess
     (ComputableInPolyTime.fst encEnvParam encBits)
   have h2 := ((mkQ (.inr (.inr (.inl .readCommit)))).bind_with
     (second := fun e _ => f <$> qStep (.inl (1, .query)) e) h3).preprocess
     (ComputableInPolyTime.fst encEnvParam encBits)
-  have henv : env.IsPPT comPartyPort roCommitRealNetPort := by
+  have henv : env.IsPPT fcomPartyPort roCommitRealNetPort := by
     refine ((mkQ (.inl (0, .commit true))).bind_with
       (second := fun e _ => qStep (.inr (.inr (.inl .readCommit))) e >>=
         fun _ => f <$> qStep (.inl (1, .query)) e) h2).congr fun e _ o t =>
@@ -281,7 +282,7 @@ example :
     congr 1
     funext r
     simp [iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
-      comPartyPort.replyDecoder.decode_enc]
+      fcomPartyPort.replyDecoder.decode_enc]
   have htests := roCommitSource_tests_dummy C henv
   exact ⟨roCommitSource_eligible_dummy, htests,
     (roCommit_dummy_witness ⟨.id', .id'⟩

@@ -1013,6 +1013,34 @@ theorem length_branchingProgram_pos {ι : Type*}
     (N : Network Bool ι (Vertex c) (Edge c)) : 0 < (D.branchingProgram N).length :=
   Nat.succ_pos _
 
+private theorem state_count_le_rpow {B_sup : ℝ}
+    (hsup : ∀ s : ℕ,
+      let P := D.Q.quotient.pairNodeVerts D.M D.M D.score (D.pairLay.initial s)
+      ((D.Q.quotient.edgeCut P).ncard : ℝ) -
+          (2 - Real.logb 2 3) *
+            ((D.Q.quotient.activeCleanPairs D.M D.M D.score P).ncard : ℝ) ≤ B_sup)
+    (t : ℕ) :
+    ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
+      (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
+  have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
+    rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]; norm_num
+  have hlog23_hi : Real.logb 2 3 ≤ 2 := by
+    rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]; norm_num
+  set lam : ℝ := Real.logb 2 3 - 1
+  have heff := D.effective_cut_le (lam := lam) (by dsimp [lam]; linarith)
+    (by dsimp [lam]; linarith) (fun s => by
+      change _ - (1 - lam) * _ ≤ B_sup
+      rw [show 1 - lam = 2 - Real.logb 2 3 by dsimp [lam]; ring]
+      exact hsup s) t
+  rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring] at heff
+  have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
+      (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
+    rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
+      Real.rpow_natCast]
+  push_cast
+  rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
+  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
+
 section NetworkProps
 
 variable {ι : Type*} (N : Network Bool ι (Vertex c) (Edge c))
@@ -1560,34 +1588,6 @@ theorem size_branchingProgram_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
       24576 * (Nat.card (Vertex c) : ℝ) *
         (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) +
       (2 : ℝ) ^ N.readᶜ.ncard := by
-  have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
-    norm_num
-  have hlog23_hi : Real.logb 2 3 ≤ 2 := by
-    rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    norm_num
-  set lam : ℝ := Real.logb 2 3 - 1
-  have hlam0 : 0 ≤ lam := by dsimp [lam]; linarith
-  have hlam1 : lam ≤ 1 := by dsimp [lam]; linarith
-  have h1m : 1 - lam = 2 - Real.logb 2 3 := by dsimp [lam]; ring
-  have h1p : 1 + lam = Real.logb 2 3 := by dsimp [lam]; ring
-  have hsup' : ∀ s : ℕ,
-      let P := D.Q.quotient.pairNodeVerts D.M D.M D.score (D.pairLay.initial s)
-      ((D.Q.quotient.edgeCut P).ncard : ℝ) -
-          (1 - lam) * ((D.Q.quotient.activeCleanPairs D.M D.M D.score P).ncard : ℝ) ≤ B_sup := by
-    intro s; rw [h1m]; exact hsup s
-  have hstate_rpow (t : ℕ) :
-      ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
-        (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-    have heff := D.effective_cut_le hlam0 hlam1 hsup' t
-    rw [h1p] at heff
-    have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
-        (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
-      rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-        Real.rpow_natCast]
-    push_cast
-    rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
   rw [ReadOnceNBP.size, show (D.branchingProgram N).length = Nat.card D.StepNode + 1 from rfl,
     Finset.sum_range_succ, Nat.cast_add, Nat.cast_sum]
   refine add_le_add ?_ ?_
@@ -1599,7 +1599,8 @@ theorem size_branchingProgram_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
           have hstep : (((D.branchingProgram N).edges t).ncard : ℝ) ≤
               24576 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) := by
             exact_mod_cast D.ncard_edges_step_le N hclean_N hdeg hm ht'
-          exact hstep.trans (mul_le_mul_of_nonneg_left (hstate_rpow t) (by norm_num))
+          exact hstep.trans
+            (mul_le_mul_of_nonneg_left (D.state_count_le_rpow hsup t) (by norm_num))
       _ = (Nat.card D.StepNode : ℝ) *
             (24576 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)))) := by
           simp
@@ -1700,117 +1701,58 @@ theorem sq_correlation_quadForm_le {n : ℕ} {c : Circuit σ n 1}
   set T := {x : Fin n → Bool | c.eval I x 0 ∈ Acc}
   set N₁ := network c I fun _ => Acc
   set N₀ := network c I fun _ => Accᶜ
-  have hclean₁ : ∀ v, IsCleanVertex v →
-      (∀ x α, N₁.Constraint v x α ↔ Constraint I (fun _ => univ) v (fun _ => false) α) ∧
-        N₁.readAt v = ∅ :=
-    fun v hv => ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
-  have hclean₀ : ∀ v, IsCleanVertex v →
-      (∀ x α, N₀.Constraint v x α ↔ Constraint I (fun _ => univ) v (fun _ => false) α) ∧
-        N₀.readAt v = ∅ :=
-    fun v hv => ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
+  have hclean (A : Set Bool) (v : Vertex c) (hv : IsCleanVertex v) :
+      (∀ x α, (network c I fun _ => A).Constraint v x α ↔
+        Constraint I (fun _ => univ) v (fun _ => false) α) ∧
+      (network c I fun _ => A).readAt v = ∅ :=
+    ⟨constraint_iff_of_isCleanVertex I _ hv, readAt_eq_empty_of_isCleanVertex I _ hv⟩
   set P₁ := D.branchingProgram N₁
   set P₀ := D.branchingProgram N₀
   have hT₁ : P₁.accepted = T := by
-    rw [D.accepted_branchingProgram N₁ rfl hclean₁, accepted_network_eq_eval]
+    rw [D.accepted_branchingProgram N₁ rfl (hclean Acc), accepted_network_eq_eval]
   have hT₀ : P₀.accepted = Tᶜ := by
-    rw [D.accepted_branchingProgram N₀ rfl hclean₀, accepted_network_eq_eval]; rfl
+    rw [D.accepted_branchingProgram N₀ rfl (hclean Accᶜ), accepted_network_eq_eval]; rfl
   obtain ⟨t, ht, hX⟩ :=
-    D.exists_ncard_revealed_eq N₁ hclean₁ (ncard_readAt_le I _) hread
+    D.exists_ncard_revealed_eq N₁ (hclean Acc) (ncard_readAt_le I _) hread
   have hrev_eq : P₀.revealed t = P₁.revealed t := rfl
   have htP₁ : t ≤ P₁.length := Nat.le_succ_of_le ht
   have htP₀ : t ≤ P₀.length := Nat.le_succ_of_le ht
-  let msg : (Fin n → Bool) →
-      Bool × ((Edge c → Option Bool) × (D.eqPairs → Option (Fin 3))) := fun x =>
-    if x ∈ T then (true, P₁.path x t) else (false, P₀.path x t)
-  have hclass₁ {x : Fin n → Bool} (hx : x ∈ T) : {y | msg y = msg x} = P₁.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₁]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have hclass₀ {x : Fin n → Bool} (hx : x ∉ T) : {y | msg y = msg x} = P₀.sweep.peers t x := by
-    ext y
-    rw [mem_ofPred_eq, ReadOnceNBP.mem_peers_sweep, hT₀]
-    by_cases hy : y ∈ T <;> simp [msg, hx, hy]
-  have H := sq_correlation_quadForm_mul_le Q T msg (P₁.revealed t)
-    (fun x y h => by by_cases hx : x ∈ T <;> by_cases hy : y ∈ T <;> simp_all [msg]) fun x => ?_
-  · have hrange : range msg ⊆ Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted) ∪
-        Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted) := by
-      rintro _ ⟨x, rfl⟩
-      by_cases hx : x ∈ T
-      · refine Or.inl ⟨_, ⟨x, ?_, rfl⟩, by simp [msg, hx]⟩
-        rwa [accepted_network_eq_eval]
-      · refine Or.inr ⟨_, ⟨x, ?_, rfl⟩, by simp [msg, hx]⟩
-        rw [accepted_network_eq_eval]; exact hx
-    have h₁ := D.ncard_image_path_le N₁ rfl hclean₁ htP₁
-    have h₀ := D.ncard_image_path_le N₀ rfl hclean₀ htP₀
-    have hcount : (range msg).ncard ≤
-        2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) :=
-      calc (range msg).ncard
-          ≤ (Prod.mk true '' ((fun x => P₁.path x t) '' N₁.accepted)).ncard +
-              (Prod.mk false '' ((fun x => P₀.path x t) '' N₀.accepted)).ncard :=
-            (ncard_le_ncard hrange (toFinite _)).trans (ncard_union_le _ _)
-        _ ≤ ((fun x => P₁.path x t) '' N₁.accepted).ncard +
-              ((fun x => P₀.path x t) '' N₀.accepted).ncard :=
-            Nat.add_le_add (ncard_image_le (toFinite _)) (ncard_image_le (toFinite _))
-        _ ≤ 2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard +
-              2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard :=
-            Nat.add_le_add h₁ h₀
-        _ = 2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) := (two_mul _).symm
-    have hlog23_lo : (1 : ℝ) ≤ Real.logb 2 3 := by
-      rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]; norm_num
-    have hlog23_hi : Real.logb 2 3 ≤ 2 := by
-      rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]; norm_num
-    set lam : ℝ := Real.logb 2 3 - 1
-    have heff := D.effective_cut_le (lam := lam) (by dsimp [lam]; linarith)
-      (by dsimp [lam]; linarith) (fun s => by
-        change _ - (1 - lam) * _ ≤ B_sup
-        rw [show 1 - lam = 2 - Real.logb 2 3 by dsimp [lam]; ring]
-        exact hsup s) t
-    rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring] at heff
-    have hstate_rpow :
-        ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) ≤
-          (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-      have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
-          (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
-        rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-          Real.rpow_natCast]
-      push_cast
-      rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
-    have hmul_le : correlation {x | BitString.quadForm Q x} T ^ 2 *
-        2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) ≤
-          (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-      calc correlation {x | BitString.quadForm Q x} T ^ 2 *
-            2 ^ (Q + Qᵀ).cutRank (P₁.revealed t)
-          ≤ ((range msg).ncard : ℝ) := H
-        _ ≤ 2 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) := by
-            exact_mod_cast hcount
-        _ ≤ 2 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by gcongr
-        _ = (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
-            symm
-            rw [add_assoc 1 B_sup _, Real.rpow_add (by norm_num), Real.rpow_one]
-    have hpos : (0 : ℝ) < 2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) := by positivity
-    have hdiv : correlation {x | BitString.quadForm Q x} T ^ 2 ≤
-        (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)) -
-          (Q + Qᵀ).cutRank (P₁.revealed t)) := by
-      rw [Real.rpow_sub (by norm_num), Real.rpow_natCast]
-      exact (le_div_iff₀ hpos).mpr hmul_le
-    have hcut_rk := hQ (P₁.revealed t) hX
-    have hhalf : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
-      have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-        exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-      linarith
-    exact hdiv.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (by linarith only [hcut_rk, hhalf]))
-  · have hex_rect {Y X : Set (Fin n)} (h : Y = X) (A : Set (Y → Bool))
-        (B : Set (↥Yᶜ → Bool)) : ∃ A' B', rectangle Y A B = rectangle X A' B' :=
-      h ▸ ⟨A, B, rfl⟩
-    by_cases hx : x ∈ T
-    · rw [hclass₁ hx, (D.unambiguous_branchingProgram N₁ rfl hclean₁
-        fun _ _ _ => satisfies_unique).peers_eq_rectangle htP₁ x]
-      exact ⟨_, _, rfl⟩
-    · rw [hclass₀ hx, (D.unambiguous_branchingProgram N₀ rfl hclean₀
-        fun _ _ _ => satisfies_unique).peers_eq_rectangle htP₀ x]
-      exact hex_rect hrev_eq _ _
+  have H := sq_correlation_quadForm_mul_le_of_branchingPrograms Q T P₁ P₀
+    (D.unambiguous_branchingProgram N₁ rfl (hclean Acc) fun _ _ _ => satisfies_unique)
+    (D.unambiguous_branchingProgram N₀ rfl (hclean Accᶜ) fun _ _ _ => satisfies_unique)
+    hT₁ hT₀ htP₁ htP₀ rfl hrev_eq
+  have hpath (A : Set Bool) (htN : t ≤ (D.branchingProgram (network c I fun _ => A)).length) :
+      ((fun x => (D.branchingProgram (network c I fun _ => A)).path x t) ''
+        (D.branchingProgram (network c I fun _ => A)).accepted).ncard ≤
+        2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard := by
+    rw [D.accepted_branchingProgram _ rfl (hclean A)]
+    exact D.ncard_image_path_le _ rfl (hclean A) htN
+  have hcount : ((fun x => P₁.path x t) '' P₁.accepted).ncard +
+      ((fun x => P₀.path x t) '' P₀.accepted).ncard ≤
+      2 * (2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard) :=
+    (Nat.add_le_add (hpath Acc htP₁) (hpath Accᶜ htP₀)).trans_eq (two_mul _).symm
+  have hmul_le : correlation {x | BitString.quadForm Q x} T ^ 2 *
+      2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) ≤
+        (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) :=
+    calc correlation {x | BitString.quadForm Q x} T ^ 2 *
+          2 ^ (Q + Qᵀ).cutRank (P₁.revealed t)
+        ≤ 2 * ((2 ^ (D.singleCut t).ncard * 3 ^ (D.actPairs t).ncard : ℕ) : ℝ) :=
+          H.trans (by exact_mod_cast hcount)
+      _ ≤ 2 * (2 : ℝ) ^ (B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) :=
+          mul_le_mul_of_nonneg_left (D.state_count_le_rpow hsup t) (by norm_num)
+      _ = (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c))) := by
+          rw [add_assoc 1 B_sup _, Real.rpow_add (by norm_num) 1, Real.rpow_one]
+  have hpos : (0 : ℝ) < 2 ^ (Q + Qᵀ).cutRank (P₁.revealed t) := by positivity
+  have hdiv : correlation {x | BitString.quadForm Q x} T ^ 2 ≤
+      (2 : ℝ) ^ (1 + B_sup + 6 * Nat.log 2 (Nat.card (Vertex c)) -
+        (Q + Qᵀ).cutRank (P₁.revealed t)) := by
+    rw [Real.rpow_sub (by norm_num), Real.rpow_natCast]
+    exact (le_div_iff₀ hpos).mpr hmul_le
+  have hcut_rk := hQ (P₁.revealed t) hX
+  have h2div : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
+    exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
+  exact hdiv.trans
+    (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [hcut_rk, h2div]))
 
 end U2PairData
 

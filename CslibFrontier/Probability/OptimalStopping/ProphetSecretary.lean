@@ -16,12 +16,14 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Data.Fintype.Perm
+import Mathlib.Logic.Equiv.Fintype
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -268,179 +270,75 @@ private theorem card_perm_before_eq {n : ℕ} (i : Fin n) {S : Finset (Fin n)}
       Nat.factorial S.card * Nat.factorial (n - 1 - S.card) := by
   classical
   set k := S.card
-  set T := (Finset.univ.erase i) \ S
-  have hiS : i ∉ S := fun h => (Finset.mem_erase.mp (hS h)).1 rfl
   have hklt : k < n := by
     have hle := Finset.card_le_card hS
     rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin] at hle
-    have := i.isLt
-    omega
-  have hTcard : T.card = n - 1 - k := by
-    rw [Finset.card_sdiff_of_subset hS, Finset.card_erase_of_mem (Finset.mem_univ i),
-      Finset.card_univ, Fintype.card_fin]
-  have hcard_pos (σ : Equiv.Perm (Fin n))
-      (hσ : Finset.univ.filter (fun j => σ.symm j < σ.symm i) = S) :
-      (σ.symm i).val = k := by
-    have hbij : (Finset.univ.filter fun j : Fin n => σ.symm j < σ.symm i).card =
-        (Finset.univ.filter fun t : Fin n => t < σ.symm i).card := by
-      refine Finset.card_bij (fun j _ => σ.symm j)
-        (fun j hj => by simpa using hj) (fun _ _ _ _ h => σ.symm.injective h)
-        (fun t ht => ⟨σ t, by simpa using ht, by simp⟩)
-    rw [hσ] at hbij
-    have hfin : (Finset.univ.filter fun t : Fin n => t < σ.symm i).card = (σ.symm i).val := by
-      have heq : (Finset.univ.filter fun t : Fin n => t < σ.symm i) =
-          (Finset.univ : Finset (Fin (σ.symm i).val)).map
-            ⟨fun t => ⟨t.val, t.isLt.trans (σ.symm i).isLt⟩,
-              fun a b h => Fin.ext (by simpa using congrArg Fin.val h)⟩ := by
-        ext t
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map]
-        exact ⟨fun ht => ⟨⟨t.val, ht⟩, Fin.ext rfl⟩, fun ⟨a, ha⟩ => ha ▸ a.isLt⟩
-      rw [heq, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-    exact (hbij.trans hfin).symm
-  let F := Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-    Finset.univ.filter (fun j => σ.symm j < σ.symm i) = S
-  let toPair : F → (Fin k ≃ S) × (Fin (n - 1 - k) ≃ T) := fun ⟨σ, hσ⟩ =>
-    have hσ' : Finset.univ.filter (fun j => σ.symm j < σ.symm i) = S :=
-      (Finset.mem_filter.mp hσ).2
-    have hpos : (σ.symm i).val = k := hcard_pos σ hσ'
-    let f₁ : Fin k → S := fun t =>
-      ⟨σ ⟨t.val, t.isLt.trans hklt⟩, by
-        have hm : σ ⟨t.val, t.isLt.trans hklt⟩ ∈
-            Finset.univ.filter (fun j => σ.symm j < σ.symm i) := by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.symm_apply_apply]
-          exact Fin.lt_def.mpr (by simp [hpos, t.isLt])
-        exact hσ' ▸ hm⟩
-    have hf₁_bij : Function.Bijective f₁ := by
-      refine (Fintype.bijective_iff_injective_and_card f₁).mpr ⟨fun a b h => ?_, by simp [k]⟩
-      have := σ.injective (congrArg Subtype.val h)
-      exact Fin.ext (by simpa using congrArg Fin.val this)
-    let f₂ : Fin (n - 1 - k) → T := fun t =>
-      have htlt : k + 1 + t.val < n := by have := t.isLt; omega
-      ⟨σ ⟨k + 1 + t.val, htlt⟩, by
-        have hgt : σ.symm i < ⟨k + 1 + t.val, htlt⟩ :=
-          Fin.lt_def.mpr (by simp [hpos]; omega)
-        have hne : σ ⟨k + 1 + t.val, htlt⟩ ≠ i := fun h => by
-          have heq : (⟨k + 1 + t.val, htlt⟩ : Fin n) = σ.symm i :=
-            σ.injective (by simp [h])
-          exact hgt.ne' heq
-        have hnotS : σ ⟨k + 1 + t.val, htlt⟩ ∉ S := fun hm => by
-          have hm' : σ ⟨k + 1 + t.val, htlt⟩ ∈
-              Finset.univ.filter (fun j => σ.symm j < σ.symm i) := hσ'.symm ▸ hm
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.symm_apply_apply] at hm'
-          exact not_lt.mpr hgt.le hm'
-        exact Finset.mem_sdiff.mpr ⟨Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩, hnotS⟩⟩
-    have hf₂_bij : Function.Bijective f₂ := by
-      refine (Fintype.bijective_iff_injective_and_card f₂).mpr ⟨fun a b h => ?_, by simp [hTcard]⟩
-      have h1 := σ.injective (congrArg Subtype.val h)
-      have h2 : k + 1 + a.val = k + 1 + b.val := congrArg Fin.val h1
-      exact Fin.ext (by omega)
-    (Equiv.ofBijective f₁ hf₁_bij, Equiv.ofBijective f₂ hf₂_bij)
-  let ofPair : (Fin k ≃ S) × (Fin (n - 1 - k) ≃ T) → F := fun ⟨e₁, e₂⟩ =>
-    let g : Fin n → Fin n := fun t =>
-      if h1 : t.val < k then (e₁ ⟨t.val, h1⟩).val
-      else if h2 : t.val = k then i
-      else (e₂ ⟨t.val - k - 1, by have := t.isLt; omega⟩).val
-    have hg_inj : Function.Injective g := by
-      intro a b hab
-      dsimp only [g] at hab
-      by_cases ha1 : a.val < k <;> by_cases hb1 : b.val < k
-      · simp only [ha1, hb1, ↓reduceDIte] at hab
-        have := e₁.injective (Subtype.ext hab)
-        exact Fin.ext (by simpa using congrArg Fin.val this)
-      · simp only [ha1, hb1, ↓reduceDIte] at hab
-        by_cases hb2 : b.val = k
-        · simp only [hb2, ↓reduceDIte] at hab
-          exact absurd (hab ▸ (e₁ ⟨a.val, ha1⟩).property) hiS
-        · simp only [hb2, ↓reduceDIte] at hab
-          exact absurd (hab ▸ (e₁ ⟨a.val, ha1⟩).property)
-            (Finset.mem_sdiff.mp (e₂ ⟨b.val - k - 1, by have := b.isLt; omega⟩).property).2
-      · simp only [ha1, hb1, ↓reduceDIte] at hab
-        by_cases ha2 : a.val = k
-        · simp only [ha2, ↓reduceDIte] at hab
-          exact absurd (hab.symm ▸ (e₁ ⟨b.val, hb1⟩).property) hiS
-        · simp only [ha2, ↓reduceDIte] at hab
-          exact absurd (hab.symm ▸ (e₁ ⟨b.val, hb1⟩).property)
-            (Finset.mem_sdiff.mp (e₂ ⟨a.val - k - 1, by have := a.isLt; omega⟩).property).2
-      · simp only [ha1, hb1, ↓reduceDIte] at hab
-        by_cases ha2 : a.val = k <;> by_cases hb2 : b.val = k
-        · exact Fin.ext (by omega)
-        · simp only [ha2, hb2, ↓reduceDIte] at hab
-          exact absurd hab.symm
-            (Finset.mem_erase.mp (Finset.mem_sdiff.mp
-              (e₂ ⟨b.val - k - 1, by have := b.isLt; omega⟩).property).1).1
-        · simp only [ha2, hb2, ↓reduceDIte] at hab
-          exact absurd hab
-            (Finset.mem_erase.mp (Finset.mem_sdiff.mp
-              (e₂ ⟨a.val - k - 1, by have := a.isLt; omega⟩).property).1).1
-        · simp only [ha2, hb2, ↓reduceDIte] at hab
-          have := e₂.injective (Subtype.ext hab)
-          have hval : a.val - k - 1 = b.val - k - 1 := congrArg Fin.val this
-          exact Fin.ext (by omega)
-    let σ : Equiv.Perm (Fin n) := Equiv.ofBijective g (Finite.injective_iff_bijective.mp hg_inj)
-    have hσk : σ ⟨k, hklt⟩ = i := by
-      change g ⟨k, hklt⟩ = i
-      simp [g]
-    have hsymmi : σ.symm i = ⟨k, hklt⟩ := by
-      apply σ.injective
-      simp [hσk]
-    ⟨σ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hsymmi]
-      constructor
-      · intro hj
-        have hval : (σ.symm j).val < k := hj
-        have : j = σ (σ.symm j) := (σ.apply_symm_apply j).symm
-        rw [this]
-        change g (σ.symm j) ∈ S
-        simp only [g, hval, ↓reduceDIte]
-        exact (e₁ ⟨(σ.symm j).val, hval⟩).property
-      · intro hjS
-        set t : Fin k := e₁.symm ⟨j, hjS⟩
-        have hσt : σ ⟨t.val, t.isLt.trans hklt⟩ = j := by
-          change g ⟨t.val, t.isLt.trans hklt⟩ = j
-          simp [g, t.isLt, t]
-        have : σ.symm j = ⟨t.val, t.isLt.trans hklt⟩ := by
-          apply σ.injective; simp [hσt]
-        rw [this]
-        exact t.isLt⟩⟩
-  have hbij : F ≃ (Fin k ≃ S) × (Fin (n - 1 - k) ≃ T) :=
-    { toFun := toPair
-      invFun := ofPair
-      left_inv := fun ⟨σ, hσ⟩ => by
-        apply Subtype.ext
-        ext t
-        have hσ' : Finset.univ.filter (fun j => σ.symm j < σ.symm i) = S :=
-          (Finset.mem_filter.mp hσ).2
-        have hpos : (σ.symm i).val = k := hcard_pos σ hσ'
-        simp only [toPair, ofPair, Equiv.ofBijective_apply]
-        split_ifs with h1 h2
-        · rfl
-        · have ht : t = σ.symm i := Fin.ext (by omega)
-          rw [ht, Equiv.apply_symm_apply]
-        · have hidx : (⟨k + 1 + (t.val - k - 1), by have := t.isLt; omega⟩ : Fin n) = t :=
-            Fin.ext (by change k + 1 + (t.val - k - 1) = t.val; omega)
-          exact congrArg (fun x => (σ x).val) hidx
-      right_inv := fun ⟨e₁, e₂⟩ => by
-        ext t
-        · simp [toPair, ofPair]
-        · simp only [toPair, ofPair, Equiv.ofBijective_apply]
-          have h1 : ¬ (k + 1 + t.val < k) := by omega
-          have h2 : ¬ (k + 1 + t.val = k) := by omega
-          simp only [h1, h2, ↓reduceDIte]
-          have hidx : (⟨k + 1 + t.val - k - 1, by have := t.isLt; omega⟩ : Fin (n - 1 - k)) = t :=
-            Fin.ext (by change k + 1 + t.val - k - 1 = t.val; omega)
-          exact congrArg (fun x => (e₂ x).val.val) hidx }
-  have hcardF : F.card = Fintype.card F := (Fintype.card_coe F).symm
-  rw [hcardF, Fintype.card_congr hbij, Fintype.card_prod]
-  have h1 : Fintype.card (Fin k ≃ S) = Nat.factorial k := by
-    have eS : S ≃ Fin k := Fintype.equivFinOfCardEq (by simp [k])
-    rw [Fintype.card_congr (Equiv.equivCongr (Equiv.refl _) eS), Fintype.card_perm,
-      Fintype.card_fin]
-  have h2 : Fintype.card (Fin (n - 1 - k) ≃ T) = Nat.factorial (n - 1 - k) := by
-    have eT : T ≃ Fin (n - 1 - k) := Fintype.equivFinOfCardEq (by simp [hTcard])
-    rw [Fintype.card_congr (Equiv.equivCongr (Equiv.refl _) eT), Fintype.card_perm,
-      Fintype.card_fin]
-  rw [h1, h2]
+    have := i.isLt; omega
+  let p : Fin n := ⟨k, hklt⟩
+  let A : Finset (Equiv.Perm (Fin n)) := Finset.univ.filter fun σ => σ.symm i = p
+  have hA_mul := Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv Finset.univ
+    (fun σ : Equiv.Perm (Fin n) => σ.symm i) Finset.univ (fun _ _ => Finset.mem_univ _) p
+    fun q _ => ⟨Equiv.mulRight (Equiv.swap q p), fun _ => by simp, fun σ => by
+      change (σ * Equiv.swap q p)⁻¹ i = p ↔ σ⁻¹ i = q
+      rw [mul_inv_rev, Equiv.Perm.mul_apply, Equiv.Perm.inv_def, Equiv.symm_swap,
+        Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]⟩
+  rw [Finset.card_univ, Finset.card_univ, Fintype.card_fin, Fintype.card_perm, Fintype.card_fin]
+    at hA_mul
+  have hA_card : A.card = Nat.factorial (n - 1) :=
+    Nat.eq_of_mul_eq_mul_left (by omega)
+      (hA_mul.trans (Nat.mul_factorial_pred (by omega)).symm)
+  let before (σ : Equiv.Perm (Fin n)) : Finset (Fin n) :=
+    Finset.univ.filter fun j => σ.symm j < σ.symm i
+  have hcard_before (σ : Equiv.Perm (Fin n)) : (before σ).card = (σ.symm i).val := by
+    rw [Finset.card_equiv σ.symm (t := Finset.univ.filter fun t : Fin n => t.val < (σ.symm i).val)
+      (fun j => by simp only [before, Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]),
+      Fin.card_filter_val_lt, min_eq_right (σ.symm i).isLt.le]
+  have hfilt_eq : (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => before σ = S) =
+      A.filter fun σ => before σ = S := by
+    ext σ
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, A, iff_and_self]
+    intro h; exact Fin.ext (by rw [← hcard_before σ, h])
+  have hmaps (σ : Equiv.Perm (Fin n)) (hσ : σ ∈ A) :
+      before σ ∈ (Finset.univ.erase i).powersetCard k := by
+    rw [Finset.mem_powersetCard]
+    refine ⟨fun j hj => Finset.mem_erase.mpr
+      ⟨fun hji => lt_irrefl _ (hji ▸ (Finset.mem_filter.mp hj).2), Finset.mem_univ _⟩,
+      by rw [hcard_before σ, (Finset.mem_filter.mp hσ).2]⟩
+  have hpart := Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv A before
+    ((Finset.univ.erase i).powersetCard k) hmaps S fun S' hS' => by
+      let sub (T : Finset (Fin n)) : Finset {x : Fin n // x ≠ i} := T.subtype (· ≠ i)
+      have hsub_map (T : Finset (Fin n)) (hT : T ⊆ Finset.univ.erase i) :
+          (sub T).map (Function.Embedding.subtype _) = T :=
+        Finset.subtype_map_of_mem fun x hx => (Finset.mem_erase.mp (hT hx)).1
+      have hsub_card (T : Finset (Fin n)) (hT : T ⊆ Finset.univ.erase i) :
+          (sub T).card = T.card := by
+        rw [← Finset.card_map, hsub_map T hT]
+      obtain ⟨hS'_sub, hS'_card⟩ := Finset.mem_powersetCard.mp hS'
+      obtain ⟨τ₀, hτ₀⟩ := Equiv.Perm.exists_map_finset_eq (sub S') (sub S)
+        (by rw [hsub_card S' hS'_sub, hsub_card S hS, hS'_card])
+      let τ : Equiv.Perm (Fin n) := Equiv.Perm.ofSubtype τ₀
+      have hτ_inv_i : τ⁻¹ i = i :=
+        τ.symm_apply_eq.mpr (Equiv.Perm.ofSubtype_apply_of_not_mem τ₀ (not_not.mpr rfl)).symm
+      have hτ_map : S'.map τ.toEmbedding = S := by
+        rw [← hsub_map S' hS'_sub, ← hsub_map S hS, ← hτ₀, Finset.map_map, Finset.map_map]
+        congr 1; ext x : 1; exact Equiv.Perm.ofSubtype_apply_coe τ₀ x
+      refine ⟨Equiv.mulLeft τ, fun σ => ?_, fun σ => ?_⟩
+      · simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft,
+          ← Equiv.Perm.inv_def, mul_inv_rev, Equiv.Perm.mul_apply, hτ_inv_i]
+      · have hbef : before (τ * σ) = (before σ).map τ.toEmbedding := by
+          ext j
+          simp only [before, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+            Equiv.coe_toEmbedding, ← Equiv.Perm.inv_def, mul_inv_rev, Equiv.Perm.mul_apply,
+            hτ_inv_i]
+          exact ⟨fun h => ⟨τ⁻¹ j, h, τ.apply_symm_apply j⟩, fun ⟨u, hu, huj⟩ => by
+            rwa [← huj, show τ⁻¹ (τ u) = u from τ.symm_apply_apply u]⟩
+        rw [Equiv.coe_mulLeft, hbef, ← hτ_map]
+        exact Finset.map_inj
+  rw [Finset.card_powersetCard, Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ,
+    Fintype.card_fin, hA_card, ← hfilt_eq] at hpart
+  have hkle : k ≤ n - 1 := by omega
+  have hchoose := Nat.choose_mul_factorial_mul_factorial hkle
+  exact Nat.eq_of_mul_eq_mul_left (Nat.choose_pos hkle) (by rw [hpart, ← hchoose, mul_assoc])
 
 /-- The permutation-averaged probability that no item arriving before `i` is accepted is at least
 `1 - e⁻¹` whenever `∏ⱼ rⱼ ≥ e⁻¹` (with `rⱼ ∈ (0, 1]`). -/

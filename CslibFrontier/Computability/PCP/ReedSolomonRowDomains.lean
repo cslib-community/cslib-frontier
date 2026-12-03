@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # Row and column domains for additive Reed–Solomon recursion
@@ -21,7 +23,8 @@ Use the subspace polynomial of `b` for the vertical coordinate. Every row contai
 common subspace `W` extending the span of `b`, with one extra direction chosen from
 the row label or a fixed fallback. This is a parameterized domain step of
 [BenSassonSudan2008], §6.2, equation (6.3) and Proposition 6.6. The basis-split
-instantiation and the recursive verifier are tracked in #8457.
+instantiation below uses the prefix, suffix and fallback of equation (6.2). The
+recursive verifier is tracked in #10719.
 -/
 
 public section
@@ -49,6 +52,34 @@ theorem finrank_reedSolomonRowSpace [FiniteDimensional (ZMod 2) F]
   split_ifs with hm
   · exact hfallback
   · exact hm
+
+/-- The evaluation domains and vertical coordinate for one additive Reed–Solomon split. -/
+structure ReedSolomonSplit (F : Type*) [Field F] [Algebra (ZMod 2) F] where
+  /-- The subspace indexing rows. -/
+  rowLabels : Submodule (ZMod 2) F
+  /-- The common subspace indexing columns. -/
+  columnLabels : Submodule (ZMod 2) F
+  /-- The subspace polynomial that maps a row label to its vertical coordinate. -/
+  vertical : F[X]
+  /-- The evaluation subspace of each row. -/
+  rowSpace : F → Submodule (ZMod 2) F
+  /-- The common evaluation subspace of the columns. -/
+  columnSpace : Submodule (ZMod 2) F
+
+/-- Addresses of the combined table, the union of the enlarged rows. -/
+@[expose] def ReedSolomonSplit.tableAddresses (split : ReedSolomonSplit F) : Set (F × F) :=
+  {a | ∃ label ∈ split.rowLabels, a.1 ∈ split.rowSpace label ∧ a.2 = split.vertical.eval label}
+
+/-- The row and column split of [BenSassonSudan2008], §6.2, equations (6.2)–(6.3). -/
+@[expose] noncomputable def reedSolomonSplitOfBasis {k : ℕ} (v : Fin k → F) (hk : 5 ≤ k) :
+    ReedSolomonSplit F :=
+  let cut : Fin k := ⟨k / 2, by omega⟩
+  let extra : Fin k := ⟨k / 2 + 2, by omega⟩
+  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
+  let V := Submodule.span (ZMod 2) (v '' (Finset.Ici cut : Set (Fin k)))
+  let W := Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+  ⟨V, W, subspacePoly b, reedSolomonRowSpace W (v extra),
+    V.map (isLinearized_subspacePoly b).toLinearMap⟩
 
 /-- The enlarged rows contain the graph of the subspace polynomial on the original evaluation
 space. The images of distinct labels in `V` are distinct row addresses. Each such row is its
@@ -106,5 +137,127 @@ theorem reedSolomon_row_column_domains {m : ℕ}
       exact ⟨label, hl, rfl⟩
     · rintro ⟨label, hl, rfl⟩
       exact ⟨label, hl, hkeep _ hx, rfl⟩
+
+private theorem finrank_span_basis_indices {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (s : Finset (Fin k)) :
+    finrank (ZMod 2) (Submodule.span (ZMod 2) (v '' (s : Set (Fin k)))) = s.card := by
+  rw [Set.image_eq_range]
+  change finrank (ZMod 2) (Submodule.span (ZMod 2)
+    (Set.range (v ∘ (Subtype.val : s → Fin k)))) = _
+  rw [finrank_span_eq_card (hv.comp _ Subtype.val_injective), Fintype.card_coe]
+
+/-- The row and column label spaces give the sizes of the two uniform draws. -/
+theorem finrank_reedSolomonSplitOfBasis_labels {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    let split := reedSolomonSplitOfBasis v hk
+    finrank (ZMod 2) split.rowLabels = k - k / 2 ∧
+      finrank (ZMod 2) split.columnLabels = k / 2 + 2 := by
+  constructor
+  · change finrank (ZMod 2) (Submodule.span (ZMod 2)
+      (v '' (Finset.Ici (⟨k / 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
+    rw [finrank_span_basis_indices hv, Fin.card_Ici]
+  · change finrank (ZMod 2) (Submodule.span (ZMod 2)
+      (v '' (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
+    rw [finrank_span_basis_indices hv, Fin.card_Iio]
+
+/-- Instantiate the additive Reed–Solomon domains from an ordered basis of the input
+evaluation space. Each row has dimension `k / 2 + 3` and the common columns have dimension
+`k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations
+(6.2)–(6.3) and Proposition 6.6. -/
+theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    let split := reedSolomonSplitOfBasis v hk
+    let V := split.rowLabels
+    let W := split.columnLabels
+    let q := split.vertical
+    let rows := split.rowSpace
+    let columns := split.columnSpace
+    let domain := split.tableAddresses
+    Set.InjOn q.eval V ∧
+      (∀ z ∈ Submodule.span (ZMod 2) (Set.range v), (z, q.eval z) ∈ domain) ∧
+      (∀ label ∈ V, {x | (x, q.eval label) ∈ domain} = (rows label : Set F)) ∧
+      (∀ x ∈ W, {y | (x, y) ∈ domain} = (columns : Set F)) ∧
+      (∀ label, finrank (ZMod 2) (rows label) = k / 2 + 3) ∧
+      finrank (ZMod 2) columns = k - k / 2 := by
+  intro split V W q rows columns domain
+  let cut : Fin k := ⟨k / 2, by omega⟩
+  let extra : Fin k := ⟨k / 2 + 2, by omega⟩
+  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
+  have hb : Set.range b = v '' (Finset.Iio cut : Set (Fin k)) := by
+    ext x
+    constructor
+    · rintro ⟨j, rfl⟩
+      exact ⟨Fin.castLE (by omega) j, Finset.mem_Iio.mpr j.isLt, rfl⟩
+    · rintro ⟨j, hj, rfl⟩
+      have hj' : j < cut := Finset.mem_Iio.mp hj
+      exact ⟨⟨j.val, hj'⟩, rfl⟩
+  have hW : Submodule.span (ZMod 2) (Set.range b) ≤ W := by
+    dsimp only [W, split, reedSolomonSplitOfBasis]
+    rw [hb, Finset.coe_Iio, Finset.coe_Iio]
+    exact Submodule.span_mono (Set.image_mono (Set.Iio_subset_Iio (by
+      change k / 2 ≤ k / 2 + 2
+      omega)))
+  have hdisjoint : Disjoint (Submodule.span (ZMod 2) (Set.range b)) V := by
+    dsimp only [V, split, reedSolomonSplitOfBasis]
+    rw [hb, Finset.coe_Iio, Finset.coe_Ici]
+    exact hv.disjoint_span_image (Set.Iio_disjoint_Ici le_rfl)
+  have hfallback : v extra ∉ W := by
+    dsimp only [W, split, reedSolomonSplitOfBasis]
+    rw [Finset.coe_Iio]
+    exact hv.notMem_span_image Set.self_notMem_Iio
+  have hspan : Submodule.span (ZMod 2) (Set.range b) ⊔ V =
+      Submodule.span (ZMod 2) (Set.range v) := by
+    dsimp only [V, split, reedSolomonSplitOfBasis]
+    rw [hb, Finset.coe_Iio, Finset.coe_Ici, ← Submodule.span_union, ← Set.image_union,
+      Set.Iio_union_Ici, Set.image_univ]
+  obtain ⟨hinj, hgraph, hrows, hcols⟩ :=
+    reedSolomon_row_column_domains b V W (v extra) hW hdisjoint
+  refine ⟨hinj, hspan ▸ hgraph, hrows, hcols, fun label => ?_, ?_⟩
+  · change finrank (ZMod 2) (reedSolomonRowSpace W (v extra) label) = _
+    rw [finrank_reedSolomonRowSpace W (v extra) label hfallback]
+    rw [(finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
+  · let φ := (isLinearized_subspacePoly b).toLinearMap
+    have hrestr : Function.Injective (φ.domRestrict V) := fun x y h =>
+      Subtype.ext (hinj x.property y.property h)
+    calc
+      finrank (ZMod 2) columns = finrank (ZMod 2) (φ.domRestrict V).range :=
+        congrArg (fun S : Submodule (ZMod 2) F => finrank (ZMod 2) S)
+          (LinearMap.range_domRestrict V φ).symm
+      _ = finrank (ZMod 2) V := LinearMap.finrank_range_of_inj hrestr
+      _ = k - k / 2 := (finrank_reedSolomonSplitOfBasis_labels v hv hk).1
+
+/-- The full table has eight times as many coordinates as the input graph, as each
+row has eight times the size of the lower basis span. -/
+theorem natCard_reedSolomonSplitOfBasis_tableAddresses [FiniteDimensional (ZMod 2) F]
+    {k : ℕ} (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    Nat.card (reedSolomonSplitOfBasis v hk).tableAddresses = 8 * 2 ^ k := by
+  let split := reedSolomonSplitOfBasis v hk
+  obtain ⟨hinj, _, _, _, hrows, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  let address (p : Σ label : split.rowLabels, split.rowSpace label) : split.tableAddresses :=
+    ⟨(p.2, split.vertical.eval p.1), p.1, p.1.property, p.2.property, rfl⟩
+  have haddress : Function.Bijective address := by
+    constructor
+    · rintro ⟨a, x⟩ ⟨b, y⟩ h
+      have hab : a = b := Subtype.ext (hinj a.property b.property (congrArg (·.val.2) h))
+      subst b
+      have hxy : x = y := Subtype.ext (congrArg (·.val.1) h)
+      subst y
+      rfl
+    · rintro ⟨⟨x, y⟩, label, hlabel, hx, heq⟩
+      exact ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite split.rowLabels
+  change Nat.card split.tableAddresses = _
+  rw [← Nat.card_congr (Equiv.ofBijective address haddress), Nat.card_sigma]
+  have hrowCard (label : split.rowLabels) : Nat.card (split.rowSpace label) = 2 ^ (k / 2 + 3) := by
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+    exact congrArg (2 ^ ·) (hrows label)
+  simp only [hrowCard, Finset.sum_const, smul_eq_mul, Finset.card_univ,
+    ← Nat.card_eq_fintype_card]
+  rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
+    show finrank (ZMod 2) split.rowLabels = k - k / 2 from
+      (finrank_reedSolomonSplitOfBasis_labels v hv hk).1,
+    ← pow_add, show k - k / 2 + (k / 2 + 3) = k + 3 by omega,
+    pow_add, show (2 : ℕ) ^ 3 = 8 by decide, Nat.mul_comm]
 
 end Cslib.PCP

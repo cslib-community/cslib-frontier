@@ -38,7 +38,7 @@ using `exists_balanced_threeWayCut`:
    `2 δ n` inputs, `partitionThreeTensor` already has trivial CP-rank `|U| ^ ((2 / 3 - o(1)) n)`
    without invoking matrix multiplication; otherwise `β₁ ≤ s - n + 2 δ n + 1`.
 3. **Wiring `ω ≤ 9 / 4` (`3.041n`).** Combining `exists_rank_mm_le_rpow` with
-   `NineQuarters.omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` in characteristic zero) and
+   `NineQuarters.omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` over every field) and
    `threeWayCapCoefficient ≤ 21773 / 100000` yields `(3041 / 1000 - ε) n < c.innerSize` for every
    fan-in-`2` circuit deciding a `ThreeTensorHard` set (`innerSize_gt_3041_of_threeTensorHard`),
    together with unconditional finite-counting non-vacuity (`exists_threeTensorHard` over arbitrary
@@ -64,8 +64,8 @@ using `exists_balanced_threeWayCut`:
   existence of `ThreeTensorHard` sets over *any* field `K` (including `ZMod 2` and `ℚ`).
 * `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_of_threeTensorHard`: parametric fan-in-`2` lower
   bound `(1 + 1 / (omega K * threeWayCapCoefficient) - ε) * n < c.innerSize`.
-* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: unconditional
-  `(3041 / 1000 - ε) * n < c.innerSize` via `NineQuarters.omega_le_nine_quarters`.
+* `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_3041_of_threeTensorHard`: every circuit deciding
+  a `ThreeTensorHard` set satisfies `(3041 / 1000 - ε) * n < c.innerSize`.
 * `Cslib.Circuits.Frontier.TensorRank.exists_set_innerSize_gt_3041`: end-to-end unconditional
   existence of `U`-ary functions requiring `> (3.041 - ε) n` inner fan-in-`2` gates.
 -/
@@ -634,7 +634,7 @@ end Rebalancing
 /-! ### Fan-in-`2` circuit lower bounds (`innerSize_gt_of_threeTensorHard` & `3.041n`) -/
 
 /-- **Parametric fan-in-`2` circuit lower bound from `ThreeTensorHard`.** Over any
-characteristic-zero field `K`, for every `ε > 0` there is `δ > 0` and `N₀ : ℕ` (depending only on
+field `K`, for every `ε > 0` there is `δ > 0` and `N₀ : ℕ` (depending only on
 `K`, `|U|`, and `ε`) such that for all `n ≥ N₀`, every fan-in-`2` circuit deciding a
 `ThreeTensorHard` set at CP-rank `⌊|U| ^ ((2 / 3 - δ) * n)⌋₊` has strictly more than
 `(1 + 1 / (omega K * threeWayCapCoefficient) - ε) * n` inner gates.
@@ -643,7 +643,7 @@ Each of the three pairwise edge cuts has size `B ≈ (2 / 3) · threeWayCapCoeff
 `Tensor.mm (|U| ^ B) (|U| ^ B) (|U| ^ B)` has rank `|U| ^ ((2 / 3) · omega K ·
 threeWayCapCoefficient · (s - n) + o(n))`. Requiring this exponent to reach `(2 / 3) n` cancels the
 factor of `2 / 3` and gives `s ≥ (1 + 1 / (omega K * threeWayCapCoefficient) - o(1)) n`. -/
-theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
+theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     {U : Type*} [Fintype U] (hU : 2 ≤ Fintype.card U) {ε : ℝ} (hε : 0 < ε) :
     ∃ δ : ℝ, 0 < δ ∧ ∃ N₀ : ℕ, ∀ {σ : Signature} {n : ℕ}, N₀ ≤ n →
       ∀ {S : Set (Fin n → U)},
@@ -784,11 +784,11 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
       _ ≤ (q : ℝ) ^ ((2 / 3 - δ) * (n : ℝ)) :=
           Real.rpow_le_rpow_of_exponent_le hq_gt1.le hexp_tot
 
-/-- **Unconditional `3.041n` fan-in-`2` circuit lower bound from `ThreeTensorHard`.** Wiring
-`omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` over any characteristic-zero field `K`) and
+/-- **A `3.041n` fan-in-`2` circuit lower bound for sets satisfying `ThreeTensorHard`.** Combining
+`omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` over any field `K`) and
 `circuitThreshold_gt_3041` (`3041 / 1000 < 1 + 4 / (9 * threeWayCapCoefficient)`) into
 `innerSize_gt_of_threeTensorHard` yields `(3041 / 1000 - ε) * n < c.innerSize`. -/
-theorem innerSize_gt_3041_of_threeTensorHard (K : Type*) [Field K] [CharZero K]
+theorem innerSize_gt_3041_of_threeTensorHard (K : Type*) [Field K]
     {U : Type*} [Fintype U] (hU : 2 ≤ Fintype.card U) {ε : ℝ} (hε : 0 < ε) :
     ∃ δ : ℝ, 0 < δ ∧ ∃ N₀ : ℕ, ∀ {σ : Signature} {n : ℕ}, N₀ ≤ n →
       ∀ {S : Set (Fin n → U)},
