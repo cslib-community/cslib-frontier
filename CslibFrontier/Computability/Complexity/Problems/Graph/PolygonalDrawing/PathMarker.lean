@@ -112,12 +112,12 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
         · rw [openSegment_symm] at hj
           exact ⟨hj, congrArg (affineSpan ℝ) (Set.pair_comm _ _)⟩
       · exact ⟨hk, rfl⟩
-  have hpair (i j : A.SegmentIndex) (hij : i.1 ≠ j.1) {s t : ℝ}
-      (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
-      (he : (A.route i.1).eval i.2 s = (A.route j.1).eval j.2 t) :
-      (s ∈ Set.Ioo 0 1 ∧ t ∈ Set.Ioo 0 1) ∨
-        (s ∉ Set.Ioo 0 1 ∧ t ∉ Set.Ioo 0 1 ∧
-          (A.route i.1).eval i.2 s ∈ D.vertex '' {w | w ∈ H.vertices}) := by
+  refine hD.of_simple_route_and_segment_lifts (A := A) (e := 0) hsimple hopen ?_ ?_ ?_ ?_ ?_
+  · rintro z hz ⟨e, k⟩ hi
+    rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩
+    · rfl
+    · exact (hz (hold e k hi)).elim
+  · intro i j hij s t hs ht he
     have mixed (e : Fin H.edges.length) (k : Fin q.segments)
         (l : Fin (D.route (edges e)).segments) {a b : ℝ}
         (ha : a ∈ Set.Icc 0 1) (hb : b ∈ Set.Icc 0 1)
@@ -154,13 +154,9 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
           ⟨Dart.vertex (a, ba), RotationSystem.vertex_mem hdecl (a, ba), ?_⟩⟩
         · exact (D.route (edges a)).not_atEnd_of_mem_Ioo _ h _ ha
         · exact (D.route (edges b)).not_atEnd_of_mem_Ioo _ h _ hb
-        · rw [← hEnds a ba, ← D.endpoint_eq]
+        · change D.vertex (Dart.vertex (G := H) (a, ba)) = (D.route (edges a)).eval k s
+          rw [← hEnds a ba, ← D.endpoint_eq]
           exact ((D.route (edges a)).at_eq_endpoint k hs ba ha).symm
-  refine hD.of_simple_route_and_segment_lifts (A := A) (e := 0) hsimple hopen ?_ hpair ?_ ?_ ?_
-  · rintro z hz ⟨e, k⟩ hi
-    rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩
-    · rfl
-    · exact (hz (hold e k hi)).elim
   · exact Fin.cases hq.points_injective (fun e => hD.points_injective (edges e))
   · intro e
     refine Fin.cases ?_ (fun e k t ht w hw he => ?_) e

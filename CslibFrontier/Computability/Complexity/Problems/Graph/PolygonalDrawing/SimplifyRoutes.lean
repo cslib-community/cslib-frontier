@@ -86,34 +86,9 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
       exact hcontacts.visits
     · rw [hold f hf]
       exact fun i t ht _ => ⟨i, t, ht, rfl, Iff.rfl⟩
-  have hpair (i j : E.SegmentIndex) (hij : i.1 ≠ j.1) {s t : ℝ}
-      (hs : s ∈ Icc 0 1) (ht : t ∈ Icc 0 1)
-      (h : (E.route i.1).eval i.2 s = (E.route j.1).eval j.2 t) :
-      (s ∈ Ioo 0 1 ∧ t ∈ Ioo 0 1) ∨
-        (s ∉ Ioo 0 1 ∧ t ∉ Ioo 0 1 ∧
-          (E.route i.1).eval i.2 s ∈ E.vertex '' {v | v ∈ G.vertices}) := by
-    have hw : (E.route i.1).eval i.2 s ∈ K := by
-      by_cases hi : i.1 = e
-      · rw [h]
-        have hj := hij.symm.trans_eq hi
-        exact hprotected j.1 hj (hold j.1 hj ▸ (E.route j.1).at_mem_support j.2 ht)
-      · exact hprotected i.1 hi (hold i.1 hi ▸ (E.route i.1).at_mem_support i.2 hs)
-    obtain ⟨a, u, hu, ha, hsu⟩ := hvisit i.1 i.2 hs hw
-    obtain ⟨b, v, hv, hb, htv⟩ := hvisit j.1 j.2 ht (h ▸ hw)
-    have hOld := ha.trans (h.trans hb.symm)
-    rcases hD.edge_contact_cases ⟨i.1, a⟩ ⟨j.1, b⟩ hij hu hv hOld with
-      ⟨hu', hv'⟩ | ⟨_, _, haEnd, hbEnd, _⟩
-    · exact Or.inl ⟨hsu.mpr hu', htv.mpr hv'⟩
-    · have hu' : u ∉ Ioo 0 1 := fun hi => (D.route i.1).not_atEnd_of_mem_Ioo a hi _ haEnd
-      have hv' : v ∉ Ioo 0 1 := fun hi => (D.route j.1).not_atEnd_of_mem_Ioo b hi _ hbEnd
-      refine Or.inr ⟨fun hs' => hu' (hsu.mp hs'), fun ht' => hv' (htv.mp ht'), ?_⟩
-      rw [← ha]
-      exact hD.shared_ends_are_vertices ⟨i.1, a⟩ ⟨j.1, b⟩ hij
-        (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hu, hu'⟩)
-        (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hv, hv'⟩) hOld
   have hreg : E.HasRegularContacts := by
     refine hD.of_simple_route_and_segment_lifts (A := E) (e := e) (K := K) (he ▸ hsimple)
-      ?_ ?_ hpair ?_ ?_ ?_
+      ?_ ?_ ?_ ?_ ?_ ?_
     · intro w hw
       have hroute (f : Fin G.edges.length) :
           ∃ g : RouteThrough (E.route f) w ↪ RouteThrough (D.route f) w,
@@ -140,6 +115,26 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
       apply hprotected i.1 hf
       rw [← hold i.1 hf]
       exact mem_iUnion.mpr ⟨i.2, openSegment_subset_segment ℝ _ _ hi⟩
+    · intro i j hij s t hs ht h
+      have hw : (E.route i.1).eval i.2 s ∈ K := by
+        by_cases hi : i.1 = e
+        · rw [h]
+          have hj := hij.symm.trans_eq hi
+          exact hprotected j.1 hj (hold j.1 hj ▸ (E.route j.1).at_mem_support j.2 ht)
+        · exact hprotected i.1 hi (hold i.1 hi ▸ (E.route i.1).at_mem_support i.2 hs)
+      obtain ⟨a, u, hu, ha, hsu⟩ := hvisit i.1 i.2 hs hw
+      obtain ⟨b, v, hv, hb, htv⟩ := hvisit j.1 j.2 ht (h ▸ hw)
+      have hOld := ha.trans (h.trans hb.symm)
+      rcases hD.edge_contact_cases ⟨i.1, a⟩ ⟨j.1, b⟩ hij hu hv hOld with
+        ⟨hu', hv'⟩ | ⟨_, _, haEnd, hbEnd, _⟩
+      · exact Or.inl ⟨hsu.mpr hu', htv.mpr hv'⟩
+      · have hu' : u ∉ Ioo 0 1 := fun hi => (D.route i.1).not_atEnd_of_mem_Ioo a hi _ haEnd
+        have hv' : v ∉ Ioo 0 1 := fun hi => (D.route j.1).not_atEnd_of_mem_Ioo b hi _ hbEnd
+        refine Or.inr ⟨fun hs' => hu' (hsu.mp hs'), fun ht' => hv' (htv.mp ht'), ?_⟩
+        rw [← ha]
+        exact hD.shared_ends_are_vertices ⟨i.1, a⟩ ⟨j.1, b⟩ hij
+          (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hu, hu'⟩)
+          (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hv, hv'⟩) hOld
     · intro f
       by_cases hf : f = e
       · subst f
