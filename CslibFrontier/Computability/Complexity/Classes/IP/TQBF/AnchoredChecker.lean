@@ -7,26 +7,23 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredReduction
-public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ClaimVerifier
-public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Interpolation
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
+import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ClaimVerifier
+import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Interpolation
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
+import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 
 /-!
 # The checker of the anchored language
@@ -39,22 +36,16 @@ its length, with perfect completeness, and it is sound on every word outside the
 every code (not on the words of the language). The checker decodes the word `y` as a valid anchored
 instance, reads the value of the instance from the circuit, and checks it by running the machine
 verifier of [Shamir1992] and [Shen1992] on the claim, against the prover that answers every message
-by values read from the circuit. `PSPACE` membership, which Theorem 2.2 also states, is not proved.
-
-## Main definitions
-
-* `Cslib.Complexity.QBFProtocol.ChkArgs`: the arguments of the checker, with their encoding
-  `Cslib.Complexity.QBFProtocol.encChkArgs`.
-* `Cslib.Complexity.QBFProtocol.chk`: the checker.
-* `Cslib.Complexity.QBFProtocol.Realizes`: a machine and a clock realize the claim verifier.
-* `Cslib.Complexity.QBFProtocol.IsCoinCount`: the numbers of coins that the checker reads.
+by values read from the circuit. The machine of the verifier reads a number of coins that depends
+on the value read from the circuit; it is bounded by a polynomial in the length of the word, and
+the checker reads the first of a fixed polynomial number of coins. `PSPACE` membership, which
+Theorem 2.2 also states, is not proved (open under #889).
 
 ## Main results
 
-* `Cslib.Complexity.QBFProtocol.computableInPolyTime_chk`: the checker is polynomial-time.
-* `Cslib.Complexity.QBFProtocol.chk_complete`: perfect completeness.
-* `Cslib.Complexity.QBFProtocol.chk_sound`: soundness.
-* `Cslib.Complexity.QBFProtocol.exists_coin_bound`: the number of coins is polynomial.
+* `Cslib.Complexity.QBFProtocol.exists_checker_anchoredLanguage`: a polynomial-time checker for the
+  anchored language with a polynomial number of coins, with perfect completeness and soundness
+  error at most `1 / 3`.
 
 ## References
 
@@ -154,11 +145,11 @@ private theorem three_mul_le_of_div_le {a b : ℕ} (hb : b ≠ 0) (h : (a : ENNR
   omega
 
 /-- The arguments of the checker: the word of an instance, the code of a circuit and the coins. -/
-abbrev ChkArgs := List Bool × List Bool × List Bool
+private abbrev ChkArgs := List Bool × List Bool × List Bool
 
 /-- The encoding of the arguments of the checker: the word, the circuit code and the coins, each
 as bits. -/
-abbrev encChkArgs : ChkArgs ↪ List Bool := encProd encBits (encProd encBits encBits)
+private abbrev encChkArgs : ChkArgs ↪ List Bool := encProd encBits (encProd encBits encBits)
 
 /-- The word of the arguments of the checker. -/
 private abbrev ChkArgs.word (x : ChkArgs) : List Bool := x.1
@@ -216,7 +207,7 @@ private noncomputable def chkOnInstance (x : ChkArgs) (I : AnchoredInstance) : B
 is accepted. Otherwise the word after them must be that of a valid instance whose bit is set in
 the value read from the circuit, and the machine verifier, run on the claim of that value against
 the prover that answers by values read from the circuit, must accept on the first coins. -/
-noncomputable def chk (x : ChkArgs) : Bool :=
+private noncomputable def chk (x : ChkArgs) : Bool :=
   if (stripWord x.word).headD true then true
   else withInstance (stripWord x.word).tail false (chkOnInstance M cc d x)
 
@@ -231,15 +222,15 @@ open ComputableInPolyTime
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- The number of tokens of the formulas of a message is computable in polynomial time. -/
-@[fun_prop]
 private theorem computableInPolyTime_msgLen {q : γ → List Bool}
     (hq : ComputableInPolyTime q encIn encBits) :
     ComputableInPolyTime (fun x => msgLen (q x)) encIn encUnary :=
   (length_list encBits).comp
     (computableInPolyTime_frames.comp (ComputableInPolyTime.undelimit.comp hq))
 
+attribute [local fun_prop] computableInPolyTime_msgLen
+
 /-- The values of the point of a message are computable in polynomial time. -/
-@[fun_prop]
 private theorem computableInPolyTime_msgPt {q : γ → List Bool}
     (hq : ComputableInPolyTime q encIn encBits) :
     ComputableInPolyTime (fun x => msgPt (q x)) encIn (encList encUnary) :=
@@ -247,7 +238,6 @@ private theorem computableInPolyTime_msgPt {q : γ → List Bool}
     (ptDecoder.computableInPolyTime.comp ComputableInPolyTime.dropDelimited)).comp hq
 
 /-- The word after the leading `true`s is computable in polynomial time. -/
-@[fun_prop]
 private theorem computableInPolyTime_stripWord {y : γ → List Bool}
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun x => stripWord (y x)) encIn encBits :=
@@ -517,7 +507,7 @@ private theorem computableInPolyTime_chkOnInstance :
     (computableInPolyTime_chkRun M cc d)
 
 /-- **The checker is computable in polynomial time.** -/
-theorem computableInPolyTime_chk :
+private theorem computableInPolyTime_chk :
     ComputableInPolyTime (chk M cc d) encChkArgs encBool := by
   unfold chk
   have hy : ComputableInPolyTime (fun x : ChkArgs => x.1) encChkArgs encBits := fst _ _
@@ -539,12 +529,6 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 /-- The values of the point `r` on the variables `xs`, in order, as the point of an instance. -/
 private def ptOf {p : ℕ} (xs : List ℕ) (r : ℕ → ZMod p) : List ℕ := xs.map fun x => (r x).val
 
-/-- The zip of a list with its image is the list of its pairs. -/
-private theorem zip_self_map {α β : Type} (xs : List α) (g : α → β) :
-    xs.zip (xs.map g) = xs.map fun x => (x, g x) := by
-  have h : (xs.map id).zip (xs.map g) = xs.map fun x => (id x, g x) := List.zip_map'
-  simpa using h
-
 /-- The point `ptOf xs r` has one value for every variable of `xs`. -/
 private theorem length_ptOf {p : ℕ} (xs : List ℕ) (r : ℕ → ZMod p) :
     (ptOf xs r).length = xs.length := by
@@ -564,7 +548,7 @@ private theorem pointFun_ptOf {ψ : QBF ℕ} {s l b : ℕ} {r : ℕ → ZMod (lo
     (⟨ψ, s, l, ptOf (loopInput ψ).xs r, b⟩ : AnchoredInstance).toValue.pointFun w = r w := by
   change ((lookupPt ((loopInput ψ).xs.zip (ptOf (loopInput ψ).xs r)) w : ℕ) :
     ZMod (loopInput ψ).modulus) = r w
-  rw [ptOf, zip_self_map]
+  rw [ptOf, ← List.map_prod_left_eq_zip]
   have := lookupPt_canonPt r hw
   unfold canonPt at this
   rw [this, ZMod.natCast_zmod_val]
@@ -583,7 +567,7 @@ private theorem setPoint_ptOf {p : ℕ} (J : ValueInstance) (r : ℕ → ZMod p)
   unfold ValueInstance.setPoint
   rw [hJ]
   unfold ptOf
-  rw [zip_self_map, List.map_map]
+  rw [← List.map_prod_left_eq_zip, List.map_map]
   refine List.map_congr_left fun x _ => ?_
   by_cases h : x = v
   · subst h
@@ -991,7 +975,7 @@ private theorem replyLimit_le (J : ClaimInput) :
 
 /-- The machine `M` with the clock `cc * (n + 1) ^ d` realizes the claim verifier: for every claim
 it computes, as a program that makes oracle calls, the same distribution as the claim verifier. -/
-@[expose] def Realizes {k : ℕ} {Control : Type} (M : Turing.MultiTapePTM k Bool Control Unit)
+private def Realizes {k : ℕ} {Control : Type} (M : Turing.MultiTapePTM k Bool Control Unit)
     (cc d : ℕ) : Prop :=
   ∀ (J : ClaimInput) (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) (s : S),
     ProbOracleComp.runWith oracle (encBool <$> claimVerifier J) s =
@@ -1097,7 +1081,7 @@ variable {k : ℕ} {Control : Type} [Finite Control] (M : Turing.MultiTapePTM k 
 
 /-- The number of coins `t` of a run of the checker on `y` and the circuit code `w`: none, or the
 number of coins of the run on the claim of the valid instance that `y` encodes. -/
-def IsCoinCount (y w : List Bool) (t : ℕ) : Prop :=
+private def IsCoinCount (y w : List Bool) (t : ℕ) : Prop :=
   t = 0 ∨ ∃ I : AnchoredInstance, I.Valid ∧ encAnchored I = (stripWord y).tail ∧
     t = coinCount cc d (y, w, []) I
 
@@ -1106,7 +1090,7 @@ omit [Finite Control] in
 are a number of coins `t` and a verdict `P` on `t` coins such that the checker, on every longer
 coin string, answers `P` of its first `t` coins, and `P` accepts at most a third of the coin
 strings of length `t`. -/
-theorem chk_sound (hM : Realizes M cc d) {y : List Bool} (hy : y ∉ anchoredLanguage)
+private theorem chk_sound (hM : Realizes M cc d) {y : List Bool} (hy : y ∉ anchoredLanguage)
     (w : List Bool) :
     ∃ (t : ℕ) (P : List Bool → Bool), IsCoinCount cc d y w t ∧
       (∀ ρ : List Bool, t ≤ ρ.length → chk M cc d (y, w, ρ) = P (ρ.take t)) ∧
@@ -1173,7 +1157,7 @@ omit [Finite Control] in
 /-- **Perfect completeness of the checker.** On a word of the anchored language and the code of
 a circuit that decides the anchored language at its length, there is a number of coins `t` such
 that the checker accepts on every coin string of at least `t` coins. -/
-theorem chk_complete (hM : Realizes M cc d) {y : List Bool} (hy : y ∈ anchoredLanguage)
+private theorem chk_complete (hM : Realizes M cc d) {y : List Bool} (hy : y ∈ anchoredLanguage)
     {C : Circuit signature y.length 1}
     (hC : C.Computes interpretation (single (anchoredLanguage.slice y.length))) :
     ∃ t, IsCoinCount cc d y (evalPrefix C) t ∧
@@ -1263,7 +1247,7 @@ private theorem length_claimOf_le (ψ : QBF ℕ) (s l : ℕ) (pt : List ℕ) {v 
   omega
 
 /-- **The number of coins is polynomial in the length of the word.** -/
-theorem exists_coin_bound :
+private theorem exists_coin_bound :
     ∃ q : Polynomial ℕ,
       ∀ (y w : List Bool) (t : ℕ), IsCoinCount cc d y w t → t ≤ q.eval y.length := by
   obtain ⟨P, hP⟩ := ComputableInPolyTime.exists_polynomial_eval_length_le
@@ -1288,5 +1272,46 @@ theorem exists_coin_bound :
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
 
 end Final
+
+/-! ### A checker with a fixed number of coins -/
+
+open Cslib.Circuits Cslib.Circuits.Boolean Finset
+
+/-- **A same-length checker for the anchored language**: the checker property of the language of
+[MurrayWilliams2018], Theorem 2.2, that their Theorem 3.1 uses, in circuit form. There are a
+polynomial `q` and a polynomial-time `chk`, reading a word `y`, a word `w` in place of a circuit
+code and `q.eval |y|` coins, such that: if `y` is in the anchored language and `w` is the code of a
+De Morgan circuit that decides the anchored language at the length of `y`, then `chk` accepts on
+every coin string; and if `y` is not in the language, then for every `w` it accepts on at most a
+third of the coin strings. `PSPACE` membership, which Theorem 2.2 also states, is not proved
+(open under #889). -/
+theorem exists_checker_anchoredLanguage :
+    ∃ (q : Polynomial ℕ) (chk : List Bool × List Bool × List Bool → Bool),
+      ComputableInPolyTime chk (encProd encBits (encProd encBits encBits)) encBool ∧
+      (∀ (y : List Bool) (C : Circuit signature y.length 1),
+        C.Computes interpretation (single (anchoredLanguage.slice y.length)) →
+        y ∈ anchoredLanguage →
+        ∀ ρ : BitString (q.eval y.length), chk (y, evalPrefix C, List.ofFn ρ) = true) ∧
+      (∀ y, y ∉ anchoredLanguage → ∀ w : List Bool,
+        3 * #{ρ : BitString (q.eval y.length) | chk (y, w, List.ofFn ρ) = true} ≤
+          2 ^ q.eval y.length) := by
+  obtain ⟨_, k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier
+  have hM : Realizes M cc d := fun J S oracle s => hreal J S oracle s
+  obtain ⟨q, hq⟩ := exists_coin_bound cc d
+  refine ⟨q, chk M cc d, computableInPolyTime_chk M cc d, fun y C hC hy ρ => ?_, fun y hy w => ?_⟩
+  · obtain ⟨t, hok, hall⟩ := chk_complete M cc d hM hy hC
+    exact hall _ (by rw [List.length_ofFn]; exact hq y _ t hok)
+  · obtain ⟨t, P, hok, hchk, hcard⟩ := chk_sound M cc d hM hy w
+    have htN : t ≤ q.eval y.length := hq y w t hok
+    have hfilter : #{ρ : BitString (q.eval y.length) | chk M cc d (y, w, List.ofFn ρ) = true} =
+        #{ρ : BitString (q.eval y.length) | P ((List.ofFn ρ).take t) = true} := by
+      refine congrArg Finset.card (Finset.filter_congr fun ρ _ => ?_)
+      rw [hchk _ (by rw [List.length_ofFn]; exact htN)]
+    rw [hfilter, Cslib.BitString.card_filter_take htN (fun l => P l = true)]
+    calc 3 * (2 ^ (q.eval y.length - t) * #{ρ : BitString t | P (List.ofFn ρ) = true})
+        = 2 ^ (q.eval y.length - t) * (3 * #{ρ : BitString t | P (List.ofFn ρ) = true}) := by
+          ring
+      _ ≤ 2 ^ (q.eval y.length - t) * 2 ^ t := Nat.mul_le_mul_left _ hcard
+      _ = 2 ^ q.eval y.length := by rw [← pow_add, Nat.sub_add_cancel htN]
 
 end Cslib.Complexity.QBFProtocol
