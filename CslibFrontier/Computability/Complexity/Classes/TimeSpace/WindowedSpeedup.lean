@@ -234,6 +234,223 @@ private lemma honest_run {k : ℕ} {State : Type} [Fintype State] (eS : State �
   obtain ⟨h₁, -, h₃⟩ := honest_bounds eS M hM j
   exact ⟨h₁, h₃, congrArg Prod.fst (simulate_desc eS eBit M y j)⟩
 
+/-- **A chain of windows ending with the output `1` is sound**: if the windows after `m` steps of
+the verifier hold the output `1`, the machine's answer is `true`, whatever the certificate `bw`
+says about the block length and the radius. -/
+private lemma sound_of_chain {d : Desc} {x : List Bool} {g : Bool}
+    (hout : ∀ J, (Windowed.run d (x.map eBit) J (init d)).2 <+: [eBit g]) (bw : List Bool)
+    (m : ℕ) (h : goalW (x.map eBit, (fun s => nextW d (x.map eBit, (s, bw)))^[m] none) = true) :
+    g = true := by
+  rcases m with _ | j
+  · simp [goalW] at h
+  · rw [iterate_nextW] at h
+    simp only [goalW, Option.elim_some, decide_eq_true_eq] at h
+    rw [(stepS_iterate_initWin d _ _ _ j).2] at h
+    have hp := hout (j * leadingTrues bw)
+    rw [← h] at hp
+    have heq : [1] = [eBit g] := hp.eq_of_length (by simp)
+    cases g
+    · exact absurd heq (by decide)
+    · rfl
+
+/-- **The block tradeoff.** With blocks of `b = ⌊√(T W)⌋ + 1` steps, the `m = T / b + 1` blocks
+cover the `T` steps, and `m + 1` states of `r + 1 ≤ K W` bits take at most `K b + 2 K W` bits. -/
+private lemma block_tradeoff {T W K r b m : ℕ} (hb : b = Nat.sqrt (T * W) + 1)
+    (hm : m = T / b + 1) (hr : r + 1 ≤ K * W) :
+    T ≤ m * b ∧ (m + 1) * (r + 1) ≤ K * b + 2 * K * W := by
+  have hsq : T * W < b * b := by rw [hb]; exact Nat.lt_succ_sqrt (T * W)
+  have hqW : T / b * W ≤ b := by
+    refine (Nat.lt_of_mul_lt_mul_right (a := b) ?_).le
+    calc T / b * W * b = T / b * b * W := by ring
+      _ ≤ T * W := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
+      _ < b * b := hsq
+  refine ⟨?_, ?_⟩
+  · have h₁ := Nat.div_add_mod T b
+    have h₂ := Nat.mod_lt T (show 0 < b by omega)
+    rw [hm]
+    linarith
+  · have hq : T / b * (r + 1) ≤ K * b :=
+      calc T / b * (r + 1) ≤ T / b * (K * W) := Nat.mul_le_mul_left _ hr
+        _ = K * (T / b * W) := by ring
+        _ ≤ K * b := Nat.mul_le_mul_left _ hqW
+    have h₁ : (m + 1) * (r + 1) = T / b * (r + 1) + 2 * (r + 1) := by rw [hm]; ring
+    linarith
+
+/-- **The constant of the chain** for the description `d`: it bounds the cost of the four parts of a
+step in units of the budget of a block. -/
+private def kfOf (d : Desc) : ℕ :=
+  10 * (initK (descLen d) + stepK (descLen d) + 200 * (descLen d + 1) ^ 2 + 20) *
+    (24 * descLen d + 82 + 1)
+
+private lemma kfOf_bounds (d : Desc) :
+    10 + (24 * descLen d + 82) + initK (descLen d) ≤ kfOf d ∧
+    12 + 2 * (200 * (descLen d + 1) ^ 2) * (24 * descLen d + 82) + (24 * descLen d + 82) +
+      stepK (descLen d) * (1 + (24 * descLen d + 82)) ≤ kfOf d ∧
+    8 + 200 * (descLen d + 1) ^ 2 * (24 * descLen d + 82) ≤ kfOf d ∧
+    3 + 11 * (24 * descLen d + 82) + 6 * (200 * (descLen d + 1) ^ 2) * (24 * descLen d + 82) ≤
+      kfOf d := by
+  unfold kfOf
+  generalize initK (descLen d) = IK
+  generalize stepK (descLen d) = SK
+  generalize 200 * (descLen d + 1) ^ 2 = A2
+  generalize 24 * descLen d + 82 = KR
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    nlinarith [Nat.zero_le (IK * KR), Nat.zero_le (SK * KR), Nat.zero_le (A2 * KR)]
+
+/-- **The budget of a block.** A number `Φ` that dominates the block length `b`, its cost
+`b (log b + 2)`, the width `W = n + S + 1`, `n` and the cost `(n + 1)(log n + 1)` of the initial
+windows, and is within twice the bound `C τ + C` of the hypothesis. -/
+private lemma budget_exists {T S n W C τn b : ℕ} (hW : W = n + S + 1)
+    (hb : b = Nat.sqrt (T * W) + 1)
+    (hC : b * (Nat.log 2 (T * W + 1) + 2) + (n + 1) * (n.size + 1) + S ≤ C * τn + C) :
+    ∃ Φ, b ≤ Φ ∧ b * (Nat.log 2 b + 2) ≤ Φ ∧ W ≤ Φ ∧ n ≤ Φ ∧ (n + 1) * (n.size + 1) ≤ Φ ∧
+      1 ≤ Φ ∧ Φ ≤ 2 * (C * τn + C) := by
+  have hlog : Nat.log 2 b ≤ Nat.log 2 (T * W + 1) :=
+    Nat.log_mono_right (by rw [hb]; have := Nat.sqrt_le_self (T * W); omega)
+  have h₁ : b * (Nat.log 2 b + 2) ≤ b * (Nat.log 2 (T * W + 1) + 2) :=
+    Nat.mul_le_mul_left _ (by omega)
+  have h₂ : n + 1 ≤ (n + 1) * (n.size + 1) := Nat.le_mul_of_pos_right _ (by omega)
+  have h₃ : b ≤ b * (Nat.log 2 b + 2) := Nat.le_mul_of_pos_right _ (by omega)
+  exact ⟨b * (Nat.log 2 b + 2) + W + (n + 1) * (n.size + 1), by omega, by omega, by omega,
+    by omega, by omega, by omega, by omega⟩
+
+/-- A part of a step of the chain, within `c Φ` for `c ≤ Kf`, is within the final bound. -/
+private lemma final_le {Φ c X Kf C τn : ℕ} (hΦ : Φ ≤ 2 * (C * τn + C)) (hX : X ≤ c * Φ)
+    (hc : c ≤ Kf) : X ≤ 2 * Kf * (C + 1) * τn + 2 * Kf * (C + 1) := by
+  have h₁ : X ≤ Kf * Φ := hX.trans (Nat.mul_le_mul_right _ hc)
+  have h₂ := Nat.mul_le_mul_left Kf hΦ
+  have h₃ := Nat.zero_le (Kf * τn)
+  nlinarith
+
+/-- **The honest states are small.** If the configurations of the run of `d` on `y` take at most
+`E` bits, the input head stays near the input and the output is short, then every state of the
+blocks of length `b` trimmed to radius `r ≥ n + 1 + E` fits the windows of radius `r`, has a short
+output and takes `O(r)` bits. -/
+private lemma honest_sizes {d : Desc} {y : List Bool} {b r E : ℕ}
+    (hcfg : ∀ J, (eCfg (Windowed.run d (y.map eBit) J (init d)).1).length ≤ E ∧
+      (Windowed.run d (y.map eBit) J (init d)).1.inputPos ≤ y.length + 1)
+    (hsm : ∀ J, (encList encUnary (Windowed.run d (y.map eBit) J (init d)).2).length ≤ 3)
+    (hr : y.length + 1 + E ≤ r) (j : ℕ) :
+    WInv (descLen d) (descLen d + 2) 0 (2 * r + 1)
+        ((stepS d b r)^[j] (initWin d (y.map eBit), [])).1 ∧
+      (encList encUnary ((stepS d b r)^[j] (initWin d (y.map eBit), [])).2).length ≤ 3 ∧
+      (eSol ((stepS d b r)^[j] (initWin d (y.map eBit), []))).length ≤
+        200 * (descLen d + 1) ^ 2 * (r + 1) := by
+  have hinv := honest_winv d (y.map eBit) b (r := r) (E := E) (listMax_map_eBit_le y)
+    (fun J => ⟨(hcfg J).1, by rw [List.length_map]; exact (hcfg J).2⟩)
+    (by rw [List.length_map]; exact hr) j
+  have hsmall :
+      (encList encUnary ((stepS d b r)^[j] (initWin d (y.map eBit), [])).2).length ≤ 3 := by
+    rw [(stepS_iterate_initWin d _ b r j).2]
+    exact hsm (j * b)
+  exact ⟨hinv, hsmall, length_eSol_le hinv hsmall⟩
+
+/-- **The honest chain.** If the run of `d` on `y` outputs `1` after `T` steps and its sizes are
+bounded as in `honest_sizes`, then the certificate of the block length `b = ⌊√(T W)⌋ + 1` and the
+radius `r = O(W)`, for `W = n + S + 1`, is accepted, and the steps, the final test and the
+encoded states of the verifier all cost `O(τ)` when the budget is. -/
+private lemma chain_complete {d : Desc} {y : List Bool} {T S C τn : ℕ}
+    (hcfg : ∀ J, (eCfg (Windowed.run d (y.map eBit) J (init d)).1).length ≤
+        (12 * descLen d + 40) * (S + (encNat y.length).length + 2) ∧
+      (Windowed.run d (y.map eBit) J (init d)).1.inputPos ≤ y.length + 1)
+    (hfin : ∀ J, T ≤ J → (Windowed.run d (y.map eBit) J (init d)).2 = [eBit true])
+    (hsm : ∀ J, (encList encUnary (Windowed.run d (y.map eBit) J (init d)).2).length ≤ 3)
+    (hC : (Nat.sqrt (T * (y.length + S + 1)) + 1) *
+        (Nat.log 2 (T * (y.length + S + 1) + 1) + 2) +
+        (y.length + 1) * (y.length.size + 1) + S ≤ C * τn + C) :
+    ∃ bw m, goalW (y.map eBit, (fun s => nextW d (y.map eBit, (s, bw)))^[m] none) = true ∧
+      (∀ i < m, Tn d (y.map eBit, ((fun s => nextW d (y.map eBit, (s, bw)))^[i] none, bw)) ≤
+        2 * kfOf d * (C + 1) * τn + 2 * kfOf d * (C + 1)) ∧
+      (encProd (encList encUnary) eVS
+        (y.map eBit, (fun s => nextW d (y.map eBit, (s, bw)))^[m] none)).length ≤
+        2 * kfOf d * (C + 1) * τn + 2 * kfOf d * (C + 1) ∧
+      (encProd encBits (encList eVS) (bw, (List.range m).map
+        fun i => (fun s => nextW d (y.map eBit, (s, bw)))^[i + 1] none)).length ≤
+        2 * kfOf d * (C + 1) * τn + 2 * kfOf d * (C + 1) := by
+  obtain ⟨hKf₀, hKf₁, hKf₂, hKf₃⟩ := kfOf_bounds d
+  set IK := initK (descLen d) with hIK
+  set SK := stepK (descLen d) with hSK
+  set A2 := 200 * (descLen d + 1) ^ 2 with hA2
+  set KR := 24 * descLen d + 82 with hKR
+  obtain ⟨n, hn⟩ : ∃ n, n = y.length := ⟨_, rfl⟩
+  obtain ⟨W, hW⟩ : ∃ W, W = n + S + 1 := ⟨_, rfl⟩
+  obtain ⟨E, hE⟩ : ∃ E, E = (12 * descLen d + 40) * (S + (encNat y.length).length + 2) :=
+    ⟨_, rfl⟩
+  obtain ⟨r, hr⟩ : ∃ r, r = n + 1 + E := ⟨_, rfl⟩
+  obtain ⟨b, hb⟩ : ∃ b, b = Nat.sqrt (T * W) + 1 := ⟨_, rfl⟩
+  obtain ⟨m, hm⟩ : ∃ m, m = T / b + 1 := ⟨_, rfl⟩
+  have hb1 : 1 ≤ b := by omega
+  have hs := honest_sizes (b := b) (r := r) (E := E) (fun J => ⟨(hcfg J).1.trans hE.ge, (hcfg J).2⟩)
+    hsm (by omega)
+  have hrW : r + 1 ≤ KR * W := by
+    have h₁ := length_encNat_le y.length
+    have h₂ : E ≤ (12 * descLen d + 40) * (2 * W) := by
+      rw [hE]; exact Nat.mul_le_mul_left _ (by omega)
+    rw [hKR]
+    linarith
+  obtain ⟨hTmb, hmr₀⟩ := block_tradeoff hb hm hrW
+  obtain ⟨Φ, hbΦ, hblΦ, hWΦ, hnΦ, hPΦ, hΦ1, hΦτ⟩ :=
+    budget_exists hW hb (by rw [hb, hW, hn]; exact hC)
+  have hPx : (encList encUnary (y.map eBit)).length ≤ 3 * n := by
+    rw [hn]; exact length_encList_map_eBit_le y
+  have hrΦ : r + 1 ≤ KR * Φ := hrW.trans (Nat.mul_le_mul_left _ hWΦ)
+  have hsol (j : ℕ) : (eSol ((stepS d b r)^[j] (initWin d (y.map eBit), []))).length ≤
+      A2 * (r + 1) := (hs j).2.2
+  refine ⟨cert b r, m + 1, ?_, fun i hi => ?_, ?_, ?_⟩
+  · -- the chain accepts
+    rw [iterate_nextW_cert]
+    simp only [goalW, Option.elim_some]
+    rw [(stepS_iterate_initWin d _ b r m).2, hfin _ hTmb]
+    rfl
+  · -- a step of the chain
+    rcases i with _ | j
+    · -- the initial windows
+      refine final_le hΦτ ?_ hKf₀
+      simp only [Function.iterate_zero_apply, Tn, Option.elim_none, length_eQ, encOption_none,
+        List.length_nil, length_cert]
+      have hini := honest_init_cost d y
+      rw [← hn, ← hIK] at hini
+      have h₁ := Nat.mul_le_mul_left IK hPΦ
+      linarith
+    · -- a block
+      refine final_le hΦτ ?_ hKf₁
+      rw [iterate_nextW_cert]
+      simp only [Tn, Option.elim_some, leadingTrues_cert, leadingTrues_cert_reverse, length_eQ,
+        length_eVS_some, length_cert]
+      have hst := honest_step_cost d hb1 (hs j).1 (hs j).2.1
+      rw [← hSK] at hst
+      have h₁ : b * (Nat.log 2 b + 2) + r + 1 ≤ (1 + KR) * Φ := by linarith
+      have h₂ := Nat.mul_le_mul_left SK h₁
+      have h₃ := Nat.mul_le_mul_left A2 hrΦ
+      have h₄ := hsol j
+      linarith
+  · -- the final test
+    refine final_le hΦτ ?_ hKf₂
+    rw [iterate_nextW_cert, length_encProd, length_eVS_some]
+    have h₁ := Nat.mul_le_mul_left A2 hrΦ
+    have h₂ := hsol m
+    dsimp only
+    linarith
+  · -- the certificate
+    refine final_le hΦτ ?_ hKf₃
+    rw [length_encProd, encBits_apply, length_cert]
+    have hl := length_encList_le eVS ((List.range (m + 1)).map fun i =>
+        (fun s => nextW d (y.map eBit, (s, cert b r)))^[i + 1] none)
+      (b := A2 * (r + 1) + 1) fun v hv => by
+        obtain ⟨i, -, rfl⟩ := List.mem_map.mp hv
+        rw [iterate_nextW_cert, length_eVS_some]
+        have := hsol i
+        omega
+    rw [List.length_map, List.length_range] at hl
+    have hmr : (m + 1) * (r + 1) ≤ 3 * KR * Φ := by
+      have h₁ := Nat.mul_le_mul_left KR hbΦ
+      have h₂ := Nat.mul_le_mul_left KR hWΦ
+      linarith
+    have hm1 : m + 1 ≤ (m + 1) * (r + 1) := Nat.le_mul_of_pos_right _ (by omega)
+    have h₁ := Nat.mul_le_mul_left A2 hmr
+    dsimp only at hl ⊢
+    linarith
+
 /-- **The windowed speedup.** A machine that decides `g` within time `T` and space `S` gives
 `{a | g a} ∈ Σ₂TIME(τ)` whenever `(√(T W) + 1)(log (T W + 1) + 2) + (n + 1)(log n + 1) + S`
 is `O(τ)`, for `W = n + S + 1`. -/
@@ -259,184 +476,22 @@ private theorem mem_SigmaTwoTIME_of_windowedRun {α : Type} {enc : α ↪ List B
       (init (desc eS eBit M))).2 = [eBit (g a)] := by
     rw [(honest_run eS M (hM a) J).2.2, ((hM a).runFrom_of_le hJ).2]
     rfl
-  generalize desc eS eBit M = d at hcfg hout hfin
+  have hsm (a : α) (J : ℕ) : (encList encUnary (Windowed.run (desc eS eBit M)
+      ((enc a).map eBit) J (init (desc eS eBit M))).2).length ≤ 3 := by
+    rw [(honest_run eS M (hM a) J).2.2]
+    have h₁ := length_encList_map_eBit_le (M.runFrom (M.initCfg (enc a)) J).output
+    have h₂ := ((hM a).output_runFrom_prefix J).length_le
+    simp only [List.length_singleton] at h₂
+    omega
+  generalize desc eS eBit M = d at hcfg hout hfin hsm
   have hP : ComputableInO (fun a => (enc a).map eBit) enc (encList encUnary)
       (fun a => (enc a).length) (fun a => (enc a).length) :=
     computableInO_map_eBit.comp_linear (ComputableInO.of_eq (encMid := encBits) fun _ => rfl)
-  -- the constants
-  obtain ⟨IK, hIK⟩ : ∃ x, x = initK (descLen d) := ⟨_, rfl⟩
-  obtain ⟨SK, hSK⟩ : ∃ x, x = stepK (descLen d) := ⟨_, rfl⟩
-  obtain ⟨A2, hA2⟩ : ∃ x, x = 200 * (descLen d + 1) ^ 2 := ⟨_, rfl⟩
-  obtain ⟨KR, hKR⟩ : ∃ x, x = 24 * descLen d + 82 := ⟨_, rfl⟩
-  obtain ⟨Kf, hKf⟩ : ∃ x, x = 10 * (IK + SK + A2 + 20) * (KR + 1) := ⟨_, rfl⟩
-  have hKf₀ : 10 + KR + IK ≤ Kf := by
-    rw [hKf]; nlinarith [Nat.zero_le (IK * KR), Nat.zero_le (SK * KR), Nat.zero_le (A2 * KR)]
-  have hKf₁ : 12 + 2 * A2 * KR + KR + SK * (1 + KR) ≤ Kf := by
-    rw [hKf]; nlinarith [Nat.zero_le (IK * KR), Nat.zero_le (SK * KR), Nat.zero_le (A2 * KR)]
-  have hKf₂ : 8 + A2 * KR ≤ Kf := by
-    rw [hKf]; nlinarith [Nat.zero_le (IK * KR), Nat.zero_le (SK * KR), Nat.zero_le (A2 * KR)]
-  have hKf₃ : 3 + 11 * KR + 6 * A2 * KR ≤ Kf := by
-    rw [hKf]; nlinarith [Nat.zero_le (IK * KR), Nat.zero_le (SK * KR), Nat.zero_le (A2 * KR)]
-  refine mem_SigmaTwoTIME_of_chain (eS := eVS) (t := τ) (s₀ := none)
-    (next := nextW d) hP (nextW_inO d) goalW_inO ?_ ⟨2 * Kf * (C + 1), fun a ha => ?_⟩
-  · -- soundness: a chain that ends with the output `1` has simulated the machine
-    intro a bw m h
-    rcases m with _ | j
-    · simp [goalW] at h
-    · rw [iterate_nextW] at h
-      simp only [goalW, Option.elim_some, decide_eq_true_eq] at h
-      rw [(stepS_iterate_initWin d _ _ _ j).2] at h
-      have hp := hout a (j * leadingTrues bw)
-      rw [← h] at hp
-      have heq : [1] = [eBit (g a)] := hp.eq_of_length (by simp)
-      change g a = true
-      cases hga : g a
-      · rw [hga] at heq; exact absurd heq (by decide)
-      · rfl
-  -- completeness: the honest chain
+  refine mem_SigmaTwoTIME_of_chain (eS := eVS) (t := τ) (s₀ := none) (next := nextW d) hP
+    (nextW_inO d) goalW_inO (fun a bw m h => sound_of_chain (hout a) bw m h)
+    ⟨2 * kfOf d * (C + 1), fun a ha => ?_⟩
   have ha : g a = true := ha
-  obtain ⟨n, hn⟩ : ∃ n, n = (enc a).length := ⟨_, rfl⟩
-  obtain ⟨W, hW⟩ : ∃ W, W = n + S a + 1 := ⟨_, rfl⟩
-  obtain ⟨E, hE⟩ : ∃ E, E = (12 * descLen d + 40) * (S a + (encNat (enc a).length).length + 2) :=
-    ⟨_, rfl⟩
-  obtain ⟨r, hr⟩ : ∃ r, r = n + 1 + E := ⟨_, rfl⟩
-  obtain ⟨b, hb⟩ : ∃ b, b = Nat.sqrt (T a * W) + 1 := ⟨_, rfl⟩
-  obtain ⟨m, hm⟩ : ∃ m, m = T a / b + 1 := ⟨_, rfl⟩
-  have hb1 : 1 ≤ b := by omega
-  -- the honest states
-  have hx := listMax_map_eBit_le (enc a)
-  have hcfgE : ∀ J, (eCfg (Windowed.run d ((enc a).map eBit) J (init d)).1).length ≤ E ∧
-      (Windowed.run d ((enc a).map eBit) J (init d)).1.inputPos ≤ ((enc a).map eBit).length + 1 :=
-    fun J => ⟨(hcfg a J).1.trans hE.ge, by rw [List.length_map]; exact (hcfg a J).2⟩
-  have hrE : ((enc a).map eBit).length + 1 + E ≤ r := by rw [List.length_map]; omega
-  have hinv := honest_winv d ((enc a).map eBit) b hx hcfgE hrE
-  have hsmall (j : ℕ) : (encList encUnary
-      ((stepS d b r)^[j] (initWin d ((enc a).map eBit), [])).2).length ≤ 3 := by
-    rw [(stepS_iterate_initWin d _ b r j).2]
-    have hp := hout a (j * b)
-    have hl := hp.length_le
-    have h := length_encList_le encUnary (Windowed.run d ((enc a).map eBit) (j * b) (init d)).2
-      (b := 1) fun v hv => by
-        have := List.mem_singleton.mp (hp.subset hv)
-        rw [encUnary_apply, List.length_replicate, this]
-        cases g a <;> decide
-    simp only [List.length_singleton] at hl
-    have : (Windowed.run d ((enc a).map eBit) (j * b) (init d)).2.length * (2 * 1 + 1) ≤ 3 := by
-      omega
-    omega
-  have hsol (j : ℕ) : (eSol ((stepS d b r)^[j] (initWin d ((enc a).map eBit), []))).length ≤
-      A2 * (r + 1) := by
-    rw [hA2]; exact length_eSol_le (hinv j) (hsmall j)
-  -- the numbers
-  have hPx : (encList encUnary ((enc a).map eBit)).length ≤ 3 * n := by
-    rw [hn]; exact length_encList_map_eBit_le (enc a)
-  have hsq : T a * W < b * b := by rw [hb]; exact Nat.lt_succ_sqrt (T a * W)
-  have hdiv : T a / b * b ≤ T a := Nat.div_mul_le_self _ _
-  have hqW : T a / b * W ≤ b := by
-    have h1 : T a / b * W * b < b * b := by
-      calc T a / b * W * b = T a / b * b * W := by ring
-        _ ≤ T a * W := Nat.mul_le_mul_right _ hdiv
-        _ < b * b := hsq
-    exact (Nat.lt_of_mul_lt_mul_right h1).le
-  have hTmb : T a ≤ m * b := by
-    have h₁ := Nat.div_add_mod (T a) b
-    have h₂ := Nat.mod_lt (T a) (show 0 < b by omega)
-    rw [hm]
-    linarith
-  have hrW : r + 1 ≤ KR * W := by
-    have h₁ := length_encNat_le (enc a).length
-    have h₂ : E ≤ (12 * descLen d + 40) * (2 * W) := by
-      rw [hE]; exact Nat.mul_le_mul_left _ (by omega)
-    rw [hKR]
-    linarith
-  -- the budget
-  obtain ⟨Φ, hΦ⟩ : ∃ Φ, Φ = b * (Nat.log 2 b + 2) + W + (n + 1) * (n.size + 1) := ⟨_, rfl⟩
-  have hbl : b ≤ b * (Nat.log 2 b + 2) := Nat.le_mul_of_pos_right _ (by omega)
-  have hbΦ : b ≤ Φ := by omega
-  have hblΦ : b * (Nat.log 2 b + 2) ≤ Φ := by omega
-  have hWΦ : W ≤ Φ := by omega
-  have hnΦ : n ≤ Φ := by omega
-  have hPΦ : (n + 1) * (n.size + 1) ≤ Φ := by omega
-  have hΦ1 : 1 ≤ Φ := by omega
-  have hrΦ : r + 1 ≤ KR * Φ := hrW.trans (Nat.mul_le_mul_left _ hWΦ)
-  have hΦτ : Φ ≤ 2 * (C * τ n + C) := by
-    have hCa := hC a
-    rw [← hn] at hCa
-    rw [← hW] at hCa
-    rw [← hb] at hCa
-    have hlog : Nat.log 2 b ≤ Nat.log 2 (T a * W + 1) :=
-      Nat.log_mono_right (by rw [hb]; have := Nat.sqrt_le_self (T a * W); omega)
-    have h₁ : b * (Nat.log 2 b + 2) ≤ b * (Nat.log 2 (T a * W + 1) + 2) :=
-      Nat.mul_le_mul_left _ (by omega)
-    have h₂ : n + 1 ≤ (n + 1) * (n.size + 1) := Nat.le_mul_of_pos_right _ (by omega)
-    omega
-  have hfinal : ∀ c X, X ≤ c * Φ → c ≤ Kf →
-      X ≤ 2 * Kf * (C + 1) * τ (enc a).length + 2 * Kf * (C + 1) := by
-    intro c X hX hc
-    rw [← hn]
-    have h₁ : X ≤ Kf * Φ := hX.trans (Nat.mul_le_mul_right _ hc)
-    have h₂ := Nat.mul_le_mul_left Kf hΦτ
-    have h₃ := Nat.zero_le (Kf * τ n)
-    nlinarith
-  refine ⟨cert b r, m + 1, ?_, fun i hi => ?_, ?_, ?_⟩
-  · -- the chain accepts
-    rw [iterate_nextW_cert]
-    simp only [goalW, Option.elim_some]
-    rw [(stepS_iterate_initWin d _ b r m).2, hfin a hTmb, ha]
-    rfl
-  · -- a step of the chain
-    rcases i with _ | j
-    · -- the initial windows
-      refine hfinal (10 + KR + IK) _ ?_ hKf₀
-      simp only [Function.iterate_zero_apply, Tn, Option.elim_none, length_eQ, encOption_none,
-        List.length_nil, length_cert]
-      have hini := honest_init_cost d (enc a)
-      rw [← hn, ← hIK] at hini
-      have h₁ := Nat.mul_le_mul_left IK hPΦ
-      linarith
-    · -- a block
-      refine hfinal (12 + 2 * A2 * KR + KR + SK * (1 + KR)) _ ?_ hKf₁
-      rw [iterate_nextW_cert]
-      simp only [Tn, Option.elim_some, leadingTrues_cert, leadingTrues_cert_reverse, length_eQ,
-        length_eVS_some, length_cert]
-      have hst := honest_step_cost d hb1 (hinv j) (hsmall j)
-      rw [← hSK] at hst
-      have h₁ : b * (Nat.log 2 b + 2) + r + 1 ≤ (1 + KR) * Φ := by linarith
-      have h₂ := Nat.mul_le_mul_left SK h₁
-      have h₃ := Nat.mul_le_mul_left A2 hrΦ
-      have h₄ := hsol j
-      linarith
-  · -- the final test
-    refine hfinal (8 + A2 * KR) _ ?_ hKf₂
-    rw [iterate_nextW_cert, length_encProd, length_eVS_some]
-    have h₁ := Nat.mul_le_mul_left A2 hrΦ
-    have h₂ := hsol m
-    dsimp only
-    linarith
-  · -- the certificate
-    refine hfinal (3 + 11 * KR + 6 * A2 * KR) _ ?_ hKf₃
-    rw [length_encProd, encBits_apply, length_cert]
-    have hl := length_encList_le eVS ((List.range (m + 1)).map fun i =>
-        (fun s => nextW d ((enc a).map eBit, (s, cert b r)))^[i + 1] none)
-      (b := A2 * (r + 1) + 1) fun v hv => by
-        obtain ⟨i, -, rfl⟩ := List.mem_map.mp hv
-        rw [iterate_nextW_cert, length_eVS_some]
-        have := hsol i
-        omega
-    rw [List.length_map, List.length_range] at hl
-    have hq : T a / b * (r + 1) ≤ KR * b :=
-      calc T a / b * (r + 1) ≤ T a / b * (KR * W) := Nat.mul_le_mul_left _ hrW
-        _ = KR * (T a / b * W) := by ring
-        _ ≤ KR * b := Nat.mul_le_mul_left _ hqW
-    have hmr' : (m + 1) * (r + 1) = T a / b * (r + 1) + 2 * (r + 1) := by rw [hm]; ring
-    have hmr : (m + 1) * (r + 1) ≤ 3 * KR * Φ := by
-      have h₁ := Nat.mul_le_mul_left KR hbΦ
-      have h₂ := Nat.mul_le_mul_left KR hWΦ
-      linarith
-    have hm1 : m + 1 ≤ (m + 1) * (r + 1) := Nat.le_mul_of_pos_right _ (by omega)
-    have h₁ := Nat.mul_le_mul_left A2 hmr
-    dsimp only at hl ⊢
-    linarith
+  exact chain_complete (hcfg a) (fun J hJ => by rw [hfin a hJ, ha]) (hsm a) (hC a)
 
 /-! ### `TISP(t, s) ⊆ Σ₂TIME(√((t + 1)(n + s + 1)) · log)` -/
 
@@ -522,12 +577,13 @@ theorem TISP_subset_SigmaTwoTIME_windowed {α : Type} {enc : α ↪ List Bool} {
   have f₅ := Nat.zero_le (K * τ n)
   nlinarith
 
-/-- **Arora–Barak's instance of the speedup: `TISP(n¹², n²) ⊆ Σ₂TIME(n⁸)`**, the inclusion used in
-the proof of `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` ([AroraBarak09], §5.4). It targets the library's
-verifier-form `SigmaTwoTIME` and visited-cell `TISP`, not the source's alternating machines and
-ever-nonblank space (row 5.14.1 of `results/arora-barak-2007.md`, tracked in
-[#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)). The windowed speedup
-gives `Σ₂TIME(n⁷ log n)`, which the exponent `8` absorbs. -/
+/-- A verifier-form, visited-cell instance of Arora–Barak's speedup, `TISP(n¹², n²) ⊆ Σ₂TIME(n⁸)`:
+it targets the library's `SigmaTwoTIME`, whose verifier reads the certificate, and its visited-cell
+`TISP`, not the source's alternating machines and ever-nonblank space (row 5.14.1 of
+`results/arora-barak-2007.md`, tracked in
+[#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)). The source states the
+inclusion ([AroraBarak09], §5.4) for the proof of `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`. The windowed
+speedup gives `Σ₂TIME(n⁷ log n)`, which the exponent `8` absorbs. -/
 theorem TISP_pow_twelve_subset_SigmaTwoTIME {α : Type} {enc : α ↪ List Bool} :
     TISP enc (fun n => (n + 1) ^ 12) (fun n => (n + 1) ^ 2) ⊆
       SigmaTwoTIME enc (fun n => (n + 1) ^ 8) := by

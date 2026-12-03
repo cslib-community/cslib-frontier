@@ -104,13 +104,10 @@ theorem blockCost_le {a : Prob} {B : ℕ} (hDB : descLen a.desc ≤ B)
 
 /-! ### The parts of a block -/
 
-/-- The time of cutting the windows of radius `b`. -/
-private def Tc (a : Prob) : ℕ := (a.win.2.length + 1) * ((eProb a).length + 1)
-
 /-- Cutting the windows of radius `b`, keeping the description and `b`. -/
 private lemma cutProb_inO :
     ComputableInO (fun a : Prob => ((a.1, a.2.1, extract a.2.1 a.2.2) : Prob))
-    eProb eProb Tc Tc := by
+    eProb eProb Tl Tl := by
   have hex := extract_inO.comp (prob_n.prod prob_w)
   refine ((prob_d.prod (prob_n.prod hex)).mono 8 (fun a => ?_) (fun a => ?_)).of_enc_eq
     fun a => rfl
@@ -123,14 +120,14 @@ private lemma cutProb_inO :
     have h₂ := Nat.mul_le_mul_left (a.2.2.2.length + 1) (Nat.add_le_add_right h₁ 1)
     have h₃ : (eProb a).length + 1 ≤ (a.2.2.2.length + 1) * ((eProb a).length + 1) :=
       Nat.le_mul_of_pos_left _ (by omega)
-    simp only [Tc, Prob.win] at *
+    simp only [Tl, Prob.win] at *
     omega
 
 /-- The windowed simulation of a block, by the divide-and-conquer recursion. -/
 private lemma sim_inO :
     ComputableInO (fun a : Prob => sim a.1 a.2.1 (extract a.2.1 a.2.2)) eProb eSol
-    (fun a => (eProb a).length + Tc a + Tc a + blockCost a)
-    (fun a => (eProb a).length + Tc a + Tc a + blockCost a) :=
+    (fun a => (eProb a).length + Tl a + Tl a + blockCost a)
+    (fun a => (eProb a).length + Tl a + Tl a + blockCost a) :=
   ComputableInO.divConq simDC cutProb_inO isBase_inO base_inO left_inO mid_inO join_inO
     (cb := baseCost) (cn := nodeCost) (fun _ _ => le_rfl) (fun _ _ _ _ => le_rfl) blockCost_spec
 
@@ -164,7 +161,7 @@ theorem block_inO : ComputableInO (fun a : Prob => block a.1 a.2.1 a.2.2) eProb 
       omega
     have hq : (encProd eSaved eSol ((a.2.1, a.2.2, []),
         sim a.1 a.2.1 (extract a.2.1 a.2.2))).length ≤
-        4 * (eProb a).length + 5 + cs * ((eProb a).length + Tc a + Tc a + blockCost a + 1) := by
+        4 * (eProb a).length + 5 + cs * ((eProb a).length + Tl a + Tl a + blockCost a + 1) := by
       rw [length_encProd]
       dsimp only
       omega
@@ -174,7 +171,7 @@ theorem block_inO : ComputableInO (fun a : Prob => block a.1 a.2.1 a.2.2) eProb 
     set m1 := a.2.2.2.length + 1
     set Q := (encProd eSaved eSol ((a.2.1, a.2.2, []),
       sim a.1 a.2.1 (extract a.2.1 a.2.2))).length
-    have hTc : Tc a = m1 * (N + 1) := rfl
+    have hTc : Tl a = m1 * (N + 1) := rfl
     rw [hTc] at hq ⊢
     have hm1 : 1 ≤ m1 := by omega
     set X := m1 ^ 2 * (N + 1 + E) with hX
