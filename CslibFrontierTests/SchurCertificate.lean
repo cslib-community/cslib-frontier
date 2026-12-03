@@ -53,19 +53,23 @@ from the public soundness theorems.
     `ρ ≤ 0.753`); instability at `2 K₀` and at `1.6 K₀`, an eigenvalue of modulus at least `1`
     (`sampled_two`, `sampled_eight_fifths`; numerically `ρ ≈ 1.81` and `1.12`), by segment
     instability certificates in `q`.
-  * *The critical gain.* Schur stability at `1.5333 K₀`, with spectral radius at most
-    `0.99996` (`sampled_crit_stable`), and instability at `1.5334 K₀`, from
-    `det (1 + Φ) < 0` (`sampled_crit_unstable`): the critical gain of the impulse model is in
-    `(1.5333, 1.5334] K₀`, a relative width of `6.5 · 10⁻⁵`.
+  * *Two sampled gains near the limit.* Certified Schur stability at `1.5333 K₀`, with
+    spectral radius at most `0.99996` (`sampled_crit_stable`), and certified instability at
+    `1.5334 K₀`, from `det (1 + Φ) < 0` (`sampled_crit_unstable`). Two samples alone do not
+    locate the first loss of stability as the gain grows; the bound on every stable gain comes
+    from Gardner's Eq. (18) below.
   * *Gardner's third-order loop.* F. M. Gardner, "Charge-Pump Phase-Lock Loops", *IEEE Trans.
     Commun.* COM-28(11), 1980, treats this topology (his `C₃` is `C1` and his `C` is `C2`,
     §IV, Fig. 5, p. 1853). The characteristic polynomial of `Φ (κ)` is his Eq. (19), p. 1854
     (`sampled_charpoly`), and his stability limit Eq. (18), p. 1854, is exactly the Jury
     condition at `z = -1` (`gardner18_iff`), so it is necessary for Schur stability
-    (`sampled_gardner18`). Evaluated for this design it lies in the certified bracket
-    (`gardnerLimit_mem`): `K < 1.53334 K₀`. Gardner's Eq. (18) is not claimed sufficient; the
-    certificate at `1.5333 K₀` shows that it is sharp here. The second-order limit, Eq. (14),
-    is `Cslib.Electrical.ChargePump.isSchurStable_gardnerMap_iff`.
+    (`sampled_gardner18`). Evaluated for this design it lies strictly between the loop gains
+    at the two sampled points (`gardnerLimit_mem`; `K < 1.53334 K₀` in floating point,
+    untrusted). So every Schur-stable gain is below `1.5334 K₀` (`sampled_lt_of_isSchurStable`),
+    and with `sampled_crit_stable` the supremum of the stable gains of the impulse model is in
+    `[1.5333, 1.5334) K₀`, a relative width of `6.5 · 10⁻⁵`. Gardner's Eq. (18) is not claimed
+    sufficient in general; here it is within that width of the supremum. The second-order
+    limit, Eq. (14), is `Cslib.Electrical.ChargePump.isSchurStable_gardnerMap_iff`.
 
   These are statements about the impulse model, the small-error linearization of #9896, not
   about the exact loop with a state-dependent pulse width (#9897, #9898).
@@ -686,7 +690,7 @@ theorem sampled_eight_fifths :
     SchurInstabilityCert.not_isSchurStable_of_checkSegment eightFifths_checkSegment
       (by norm_num [eightFifthsCert]) hm⟩
 
-/-! #### A certified bracket around the critical gain -/
+/-! #### Certified stable and unstable gains near the limit -/
 
 /-- Tight rational bounds on `q`, of relative width `3 · 10⁻⁸`: 20 Taylor terms of `exp (T / τ)`
 bound it below, and `Real.exp_bound'` on `exp (T / (4 τ))` bounds it above. -/
@@ -928,9 +932,11 @@ theorem sampled_gardner18 {κ : ℝ} (h : (sampledMap κ).IsSchurStable) :
     gardnerK κ * τ₂ < gardnerLimit :=
   (gardner18_iff κ).2 h.det_one_add_pos
 
-/-- **Gardner's limit lies in the certified bracket.** Eq. (18), evaluated for Banerjee's design,
-puts the critical gain between `1.5333 K₀`, where the sampled map is certified Schur stable
-(`sampled_crit_stable`), and `1.5334 K₀`, where it is unstable (`sampled_crit_unstable`). -/
+/-- **Gardner's limit lies between the two sampled gains.** Eq. (18), evaluated for Banerjee's
+design, is strictly between the loop gains `K τ₂` at `1.5333 K₀`, where the sampled map is
+certified Schur stable (`sampled_crit_stable`), and at `1.5334 K₀`, where it is unstable
+(`sampled_crit_unstable`). The two samples alone do not bound the stable gains; with
+`sampled_gardner18` this theorem does (`sampled_lt_of_isSchurStable`). -/
 theorem gardnerLimit_mem : gardnerK (15333 / 10000) * τ₂ < gardnerLimit ∧
     gardnerLimit < gardnerK (15334 / 10000) * τ₂ := by
   have hq := q_mem_Icc_tight
@@ -944,5 +950,22 @@ theorem gardnerLimit_mem : gardnerK (15333 / 10000) * τ₂ < gardnerLimit ∧
     nlinarith [mul_nonneg hc.le (sub_nonneg.2 h), hq.1, hq.2]
   · by_contra! h
     nlinarith [mul_nonneg hc.le (sub_nonneg.2 h), hq.1, hq.2]
+
+/-- **Every stable gain is below `1.5334 K₀`.** If the sampled map at the gain `κ K₀` is Schur
+stable, then `κ < 1.5334`, by Gardner's Eq. (18) (`sampled_gardner18`, `gardnerLimit_mem`). With
+`sampled_crit_stable`, the supremum of the Schur-stable gains of the impulse model is in
+`[1.5333, 1.5334) K₀`. -/
+theorem sampled_lt_of_isSchurStable {κ : ℝ} (h : (sampledMap κ).IsSchurStable) :
+    κ < 15334 / 10000 := by
+  have h1 := (sampled_gardner18 h).trans gardnerLimit_mem.2
+  have hτ₂ : 0 < τ₂ := by rw [τ₂]; norm_num [R2, C2]
+  have hK : ∀ x, gardnerK x = x * gardnerK 1 := fun x => by rw [gardnerK, gardnerK]; ring
+  have hK1 : 0 < gardnerK 1 := by
+    rw [gardnerK]
+    have hπ := Real.pi_pos
+    push_cast [KVCO, N, KPD, R2]
+    positivity
+  rw [hK κ, hK (15334 / 10000)] at h1
+  nlinarith [mul_pos hK1 hτ₂]
 
 end CslibFrontierTests.SchurCertificate

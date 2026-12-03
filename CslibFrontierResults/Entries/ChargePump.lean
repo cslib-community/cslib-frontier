@@ -28,7 +28,12 @@ register_result "charge-pump-pll-gardner-stability-limit" where
   reviewNote := "The author checked the locators against the PDF; they are recorded in #9896. \
     The non-author review reviewer-neon-6a8b-pr10575 checked the statement and hypotheses at \
     aa084fbb9902 and verified Eqs. 14, 18 and 19 algebraically, not in the PDF. \
-    https://github.com/cslib-community/cslib-frontier/pull/10575#issuecomment-7364289382"
+    https://github.com/cslib-community/cslib-frontier/pull/10575#issuecomment-7364289382 \
+    The non-author review coordinator-codex-21e9f5b9 checked both registered theorems \
+    against the paper at f196b38db294: the gain normalization of Eqs. 9–10, the limit of \
+    Eq. 14 (multiplied through by (ωᵢ τ₂)², with positive parameters), and the four matrix \
+    entries against (A14)–(A15) at ΔΩ = 0. \
+    https://github.com/cslib-community/cslib-frontier/pull/10575#pullrequestreview-6167898829"
   scope := "A theorem about the impulse model, not about the exact charge-pump loop. The loop \
     is linearized at lock and each pump pulse is replaced by an impulse of the same charge at \
     the reference edge, as in Gardner's (A6), dropping the pulse width against the period; the \
