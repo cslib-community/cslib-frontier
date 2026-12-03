@@ -33,7 +33,8 @@ Private client exercising the behavior, boundaries, and main theorems of
    `poll` to pin deferred `decapTable` resolution, verifies each handle decapsulates to its own
    sampled key, and verifies key-dependent XOR decryption succeeds under the recovered key and
    fails under the complement key.
-4. **Uniform-key law, agreement, backdoor key secrecy, invariants, and call budgets**:
+4. **Uniform-key law, agreement, single-call backdoor reply independence, invariants, and call
+   budgets**:
    `eval_uniformBits`, `fkemUniform_polyBounded`, `fkem_polyBounded`,
    `fkemUniform_honest_key_uniform`, `fkem_honest_encap_decap_agreement` (with a nontrivial
    intermediate program), `fkem_onBackdoor_reply_indep_of_keys`, `KEMState.inv_init`,
@@ -497,7 +498,7 @@ example :
     · simp only [PMF.bind_const]
   · simp only [PMF.bind_const]
 
-/-! ### 4. Uniform law, call budgets, agreement, backdoor secrecy, and invariants -/
+/-! ### 4. Uniform law, call budgets, agreement, backdoor reply independence, and invariants -/
 
 example :
     (uniformBits 2).eval = BitString.uniformList 2 ∧

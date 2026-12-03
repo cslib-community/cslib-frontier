@@ -18,8 +18,8 @@ encapsulation mechanism (KEM) functionality $\mathcal{F}_{\mathrm{kem}}$ for the
 of `CslibFrontier/Crypto/Protocols/UC/Execution.lean`, together with its single-draw uniform
 bit-string specializations (`uniformBits`, `fkemUniform`, `fkemFixedLen`), polynomial call-budget
 theorems, reachable-state invariants, honest encapsulation/decapsulation agreement, key-uniformity
-and backdoor key-secrecy theorems, and interface step equations across all four static corruption
-sets `C : Finset (Fin 2)`.
+and single-call backdoor reply independence theorems, and interface step equations across all four
+static corruption sets `C : Finset (Fin 2)`.
 
 Binary `WordPort` codecs and strict-PPT certificates are intentionally kept out of this core
 specification (#6043), and KEM–DEM hybrid PKE / IND-CCA KEM realizations are tracked in #8377.
@@ -105,8 +105,13 @@ conventions:
 * **All four static corruption sets `C : Finset (Fin 2)`**: `receiverCorrupt := decide (0 ∈ C)`
   is latched at `init κ C`. When `0 ∈ C` (`C = {0}` or `C = {0, 1}`), `table` stays empty and the
   backdoor controls encapsulation keys and decapsulation outputs directly. When `0 ∉ C` (`C = ∅`
-  or `C = {1}`), honest-receiver key sampling, backdoor key secrecy, and handle agreement remain in
-  force.
+  or `C = {1}`), honest-receiver key sampling, handle agreement, and single-call `KEMBackQ`
+  backdoor reply independence (`fkem_onBackdoor_reply_indep_of_keys`) remain in force. When
+  `C = {1}`, however, `routeNet` (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`) allows the
+  adversary to submit `.inl (1, .poll)` on the corrupted sender port, and `KEMState.onInput`
+  returns the pending `.encapped c k` including `k`; the `Prod.fst` equality in
+  `fkem_onBackdoor_reply_indep_of_keys` covers only single-call `KEMBackQ` backdoor replies, not
+  routed party-input replies or multi-step transcripts.
 
 ## Main definitions
 
@@ -139,8 +144,10 @@ conventions:
   encapsulation/decapsulation agreement across arbitrary intervening routed executions.
 * `Cslib.Crypto.Protocols.UC.fkemUniform_honest_key_uniform`: exact `BitString.uniformList`
   marginal distribution of honestly encapsulated session keys under `fkemUniform`.
-* `Cslib.Crypto.Protocols.UC.fkem_onBackdoor_reply_indep_of_keys`: backdoor reply distributions
-  never depend on recorded or delivered session keys.
+* `Cslib.Crypto.Protocols.UC.fkem_onBackdoor_reply_indep_of_keys`: single-call backdoor reply
+  independence (equating immediate `Prod.fst` reply distributions for one `q : KEMBackQ` across
+  states differing only in stored session keys; does not cover routed party-input replies such as
+  `.inl (1, .poll)` under `C = {1}` or multi-step transcripts).
 
 ## Interface lemmas
 
@@ -721,7 +728,7 @@ theorem fkemUniform_table_key_length (keyLen : ℕ → ℕ) {κ : ℕ} {C : Fins
   rw [eval_uniformBits] at hk
   exact BitString.length_of_mem_support_uniformList hk
 
-/-! ### Interface step equations, agreement, uniformity, and backdoor key secrecy -/
+/-! ### Interface step equations, agreement, uniformity, and backdoor reply independence -/
 
 /-- Exact distribution of an honest-receiver matching-key `deliverEncap` on a fresh handle `c`:
 draws `k ← sampleKey s.secParam`, ignores `kAdv`, records `(c, k)` in `table`, and sets
@@ -849,9 +856,13 @@ private theorem eval_map_fst_deliverDecap (sampleKey : ℕ → ProbComp (List Bo
   dsimp only [KEMState.onBackdoor]
   rcases s.pending0 with _ | (_ | _) <;> simp only [ProbComp.eval_pure, PMF.pure_map]
 
-/-- **Backdoor key secrecy:** any two states agreeing on `receiverCorrupt`, `pending0`, `pending1`,
-and the set of recorded handle keys (even if they differ arbitrarily on all stored session keys in
-`table` and `ready1`) produce identical backdoor reply distributions on every `q : KEMBackQ`. -/
+/-- **Single-call backdoor reply independence:** for any single `q : KEMBackQ`, any two states
+agreeing on `receiverCorrupt`, `pending0`, `pending1`, and recorded handle presence (even if they
+differ arbitrarily on stored session keys in `table` and `ready1`) produce identical immediate
+`Prod.fst` backdoor reply distributions. This covers single-call `KEMBackQ` backdoor replies only;
+it does not cover routed party-input replies (such as `.inl (1, .poll)` via `routeNet` when
+`C = {1}`, where `KEMState.onInput` returns the pending `.encapped c k` including `k`) or
+multi-step transcripts. -/
 theorem fkem_onBackdoor_reply_indep_of_keys (sampleKey : ℕ → ProbComp (List Bool))
     {s₁ s₂ : KEMState} (hcor : s₁.receiverCorrupt = s₂.receiverCorrupt)
     (hp0 : s₁.pending0 = s₂.pending0) (hp1 : s₁.pending1 = s₂.pending1)
