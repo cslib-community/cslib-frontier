@@ -9946,6 +9946,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.Layout
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.DerivativeClosed
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun
+public import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 public import CslibFrontier.Computability.WangTile.Robinson.Forcing
 public import CslibFrontier.Computability.Communication.Lifting.DensitySimulation
 public import CslibFrontier.Computability.QueryComplexity.Quantum.DeutschJozsa
@@ -10091,6 +10092,7 @@ public import CslibFrontier.Computability.Communication.Announce
 public import CslibFrontier.Probability.SmallBias
 public import CslibFrontier.Computability.Circuit.Boolean.Tribes
 public import CslibFrontier.Crypto.Primitives.HQC.Syndrome
+public import CslibFrontier.Probability.Uniform.ZModSMul
 public import CslibFrontier.Computability.Probabilistic.OracleSimulation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Coefficient
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
