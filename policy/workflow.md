@@ -395,7 +395,10 @@ Incidental causes worth fixing:
   (left/right, upper/lower, floor/ceiling, signs, two near-identical constructions) proved
   separately instead of parameterized once; an invariant, setup or step equation restated inline
   across fields or copied `_aux` helpers; an invariant that splits a special first or base case
-  instead of unifying it (for example with `Option`) or carries derivable fields.
+  instead of unifying it (for example with `Option`) or carries derivable fields. If several
+  conclusions need the same case analysis on a decoded request, split once and prove them
+  together in each case. If only a few fields of an invariant depend on a case, construct the
+  invariant once and split where those fields differ.
 - **Tactic and arithmetic verbosity.** Hand monotonicity or order ladders, `Finset.sum_bij` without
   an explicit inverse (`sum_nbij'` or `card_equiv`), per-conjunct rewrites, or `erw` from
   unnormalized types where `simp`, `omega`, `linarith`, `nlinarith`, `gcongr`, `grind` or
