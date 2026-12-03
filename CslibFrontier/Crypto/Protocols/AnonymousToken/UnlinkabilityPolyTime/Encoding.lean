@@ -1055,27 +1055,6 @@ theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Boo
   exact h1.of_enc_eq fun g => by
     simp only [spendAdmissible, Bool.decide_and]
 
-private theorem isOraclePPTOn_optionBranch {Caller α β : Type}
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
-    (dflt : α) {opt : Caller → Option α}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA))
-    {onNone : Caller → WordOracleComp Unit β}
-    {onSome : Caller → α → WordOracleComp Unit β}
-    (hNone : IsOraclePPTOn encIn encOut onNone)
-    (hSome : IsOraclePPTOn (encProd encIn encA) encOut (fun p => onSome p.1 p.2)) :
-    IsOraclePPTOn encIn encOut fun a => match opt a with
-      | none => onNone a
-      | some x => onSome a x := by
-  have hcond : IsOraclePPTOn encIn encOut fun a =>
-      if (opt a).isSome then onSome a ((opt a).getD dflt) else onNone a :=
-    IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-      (hSome.preprocess
-        (ComputableInPolyTime.id'.prod
-          (ComputableInPolyTime.optionGetDWithInput hopt (ComputableInPolyTime.const dflt))))
-      hNone
-  refine hcond.congr fun a State oracle s => ?_
-  cases h : opt a <;> simp
-
 private theorem isPPTOn_optionBranch {Caller α β : Type}
     {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
     (dflt : α) {opt : Caller → Option α}

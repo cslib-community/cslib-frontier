@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
-import Mathlib.Tactic.NormNum
 
 /-!
 # Per-Bucket Shadow-Rebuild Step Preservation (`overmarsStep_spec`)
@@ -360,10 +359,7 @@ theorem overmarsStep_spec {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     fs'.epochClock = fs.epochClock ∧
     fs'.rebStage = fs.rebStage ∧
     fs'.buf = fs.buf := by
-  have hL2 : 2 ≤ slabScale n_max := two_le_slabScale n_max
-  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by norm_num
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
+  have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
   have hcnt_3L : fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12 :=
     (hc.bktCount_le b hb).trans totalLocalCoordsWhp_le_three_mul
   unfold overmarsStep overmarsAfterActivate

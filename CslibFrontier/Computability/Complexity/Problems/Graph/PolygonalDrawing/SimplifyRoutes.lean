@@ -28,9 +28,6 @@ namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Polygonal Set
 
-private abbrev RouteThrough (p : Route) (w : ℂ) :=
-  {i : Fin p.segments // w ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ)}
-
 private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
     {D : PolygonalDrawing G} (hD : D.HasRegularContacts) (e : Fin G.edges.length) :
     ∃ E : PolygonalDrawing G, E.vertex = D.vertex ∧ E.HasRegularContacts ∧
@@ -91,7 +88,7 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
       ?_ ?_ ?_ ?_ ?_ ?_
     · intro w hw
       have hroute (f : Fin G.edges.length) :
-          ∃ g : RouteThrough (E.route f) w ↪ RouteThrough (D.route f) w,
+          ∃ g : (E.route f).OpenSegmentsThrough w ↪ (D.route f).OpenSegmentsThrough w,
             ∀ i, E.segmentLine ⟨f, i.val⟩ = D.segmentLine ⟨f, (g i).val⟩ := by
         dsimp only [segmentLine, segmentStart, segmentFinish]
         by_cases hf : f = e
@@ -101,9 +98,8 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
         · rw [hold f hf]
           exact ⟨Function.Embedding.refl _, fun _ => rfl⟩
       choose g hg using hroute
-      let forget : ((f : Fin G.edges.length) × RouteThrough (D.route f) w) ↪ D.SegmentIndex :=
-        (Function.Embedding.refl _).sigmaMap fun _ => Function.Embedding.subtype _
-      let lift := ((Function.Embedding.refl _).sigmaMap g).trans forget
+      let lift : ((f : Fin G.edges.length) × (E.route f).OpenSegmentsThrough w) ↪ D.SegmentIndex :=
+        (Function.Embedding.refl _).sigmaMap fun f => (g f).trans (Function.Embedding.subtype _)
       refine ⟨⟨fun i => lift ⟨i.val.1, ⟨i.val.2, i.property⟩⟩, fun i j hij =>
         Subtype.ext (congrArg (fun k => (⟨k.1, k.2.val⟩ : E.SegmentIndex)) (lift.injective hij))⟩,
         ?_⟩

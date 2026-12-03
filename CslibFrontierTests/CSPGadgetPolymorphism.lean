@@ -21,7 +21,7 @@ private def arity (_ : Unit) := 2
 private def sem (_ : Unit) (scope : List Bool) : Bool := decide (scope.getD 0 false =
   scope.getD 1 false)
 private theorem common_and : HasPolymorphism arity sem (fun a : Fin 2 → Bool => a 0 && a 1) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide +kernel
 
 example : Cslib.Logic.IsPolymorphism (fun a : Fin 2 → Bool => a 0 && a 1)
@@ -42,13 +42,13 @@ private def pinArity (_ : Unit) := 1
 private def pinSem (_ : Unit) (scope : List Bool) := scope.getD 0 false
 private theorem nullary_true : HasPolymorphism pinArity pinSem
     (fun _ : Fin 0 → Bool => true) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide +kernel
 example : Cslib.Logic.IsPolymorphism (fun _ : Fin 0 → Bool => true)
     (booleanRelation pinArity pinSem ()) :=
   (PPGadget.atom (arity := pinArity) (sem := pinSem) ()).isPolymorphism nullary_true
 example : ¬HasPolymorphism pinArity pinSem (fun _ : Fin 0 → Bool => false) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
   decide +kernel
 
 -- Positive-arity operations preserve an unsatisfiable false-nullary conjunction vacuously.
@@ -57,7 +57,7 @@ example (a : Fin 1 → ℕ → Bool)
     CSP.eval (fun _ _ => false) (fun i => !(a 0 i)) ([⟨(), []⟩] : CSP Unit ℕ) = true := by
   have h : HasPolymorphism (fun _ : Unit => 0) (fun _ _ => false)
       (fun a : Fin 1 → Bool => !(a 0)) := by
-    unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+    unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
     decide +kernel
   exact h.eval _ (by
     intro c hc

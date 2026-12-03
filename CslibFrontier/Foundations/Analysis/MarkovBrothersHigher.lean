@@ -995,93 +995,71 @@ private theorem abs_eval_iterate_derivative_le_of_forall_node_one {d k : ℕ} (h
     by_cases hlt : j.castSucc < i
     · rw [Fin.succAbove_of_castSucc_lt i j hlt]; exact ⟨le_rfl, Fin.castSucc_le_succ j⟩
     · rw [Fin.succAbove_of_le_castSucc i j (not_lt.mp hlt)]; exact ⟨Fin.castSucc_le_succ j, le_rfl⟩
-  have hξ_lt_η : StrictlyInterlaces ξ η := by
-    have hw : WeaklyInterlaces (τ ∘ (Fin.last d).succAbove) (τ ∘ (0 : Fin (d + 1)).succAbove) := by
-      refine ⟨fun j ↦ ?_, fun j ↦ ?_, ⟨⟨0, by omega⟩, ?_⟩⟩
-      · simp only [Function.comp_apply, Fin.succAbove_last, Fin.succAbove_zero]
-        exact (hτ_mono Fin.castSucc_lt_succ).le
-      · simp only [Function.comp_apply, Fin.succAbove_last, Fin.succAbove_zero]
-        exact le_of_eq (congrArg τ (Fin.ext rfl))
-      · simp only [Function.comp_apply, Fin.succAbove_last, Fin.succAbove_zero]
-        exact hτ_mono Fin.castSucc_lt_succ
-    exact (hω_roots (Fin.last d)).interlaces_iterate_derivative (hω_roots 0) hw hk1 hkd
-      (hζ (Fin.last d)) (hζ 0)
-  have hζ_between : ∀ (i : Fin (d + 1)) (j : Fin m), ξ j ≤ ζ i j ∧ ζ i j ≤ η j := by
-    intro i j
+  -- Deleting a later node leaves the smaller root sequence. The two become strictly
+  -- interlaced after differentiation, including when either deleted node is an endpoint.
+  have hdeleted {i j : Fin (d + 1)} (hij : i < j) : StrictlyInterlaces (ζ j) (ζ i) := by
+    refine (hω_roots j).interlaces_iterate_derivative (hω_roots i) ?_ hk1 hkd (hζ j) (hζ i)
+    refine ⟨fun l ↦ hτ_mono.monotone ?_, fun l ↦ hτ_mono.monotone ?_, ?_⟩
+    · by_cases hl : l.castSucc < i
+      · rw [Fin.succAbove_of_castSucc_lt _ _ (hl.trans hij), Fin.succAbove_of_castSucc_lt _ _ hl]
+      · rw [Fin.succAbove_of_le_castSucc _ _ (not_lt.mp hl)]
+        exact (hsuccAbove_bounds j l).2
+    · exact (hsuccAbove_bounds i _).2.trans
+        ((Fin.le_def.mpr (by simp)).trans (hsuccAbove_bounds j _).1)
+    · let l : Fin d := ⟨i.val, by have := j.isLt; have := Fin.lt_def.mp hij; omega⟩
+      have hl : l.castSucc = i := Fin.ext rfl
+      refine ⟨l, hτ_mono ?_⟩
+      rw [Fin.succAbove_of_castSucc_lt _ _ (hl.trans_lt hij),
+        Fin.succAbove_of_le_castSucc _ _ hl.ge]
+      exact Fin.castSucc_lt_succ
+  have hξ_lt_η : StrictlyInterlaces ξ η := hdeleted (Fin.lt_def.mpr (by simp; omega))
+  have hζ_between (i : Fin (d + 1)) (j : Fin m) : ξ j ≤ ζ i j ∧ ζ i j ≤ η j := by
     constructor
-    · rcases eq_or_ne i (Fin.last d) with rfl | hne
+    · rcases (Fin.le_last i).lt_or_eq with hi | rfl
+      · exact ((hdeleted hi).1 j).le
       · exact le_rfl
-      · have hi_lt : i.val < d := by have := Fin.val_ne_of_ne hne; simp at this; omega
-        have hw : WeaklyInterlaces (τ ∘ (Fin.last d).succAbove) (τ ∘ i.succAbove) := by
-          refine ⟨fun l ↦ ?_, fun l ↦ ?_, ⟨⟨i.val, hi_lt⟩, ?_⟩⟩
-          · simp only [Function.comp_apply, Fin.succAbove_last]
-            exact hτ_mono.monotone (hsuccAbove_bounds i l).1
-          · simp only [Function.comp_apply, Fin.succAbove_last]
-            exact hτ_mono.monotone ((hsuccAbove_bounds i _).2.trans (Fin.le_def.mpr (by simp)))
-          · simp only [Function.comp_apply, Fin.succAbove_last]
-            have hle : i ≤ (⟨i.val, hi_lt⟩ : Fin d).castSucc := Fin.le_def.mpr le_rfl
-            rw [Fin.succAbove_of_le_castSucc i _ hle]
-            exact hτ_mono Fin.castSucc_lt_succ
-        exact (((hω_roots (Fin.last d)).interlaces_iterate_derivative (hω_roots i) hw hk1 hkd
-          (hζ (Fin.last d)) (hζ i)).1 j).le
-    · rcases eq_or_ne i 0 with rfl | hne
-      · exact le_rfl
-      · have hw : WeaklyInterlaces (τ ∘ i.succAbove) (τ ∘ (0 : Fin (d + 1)).succAbove) := by
-          refine ⟨fun l ↦ ?_, fun l ↦ ?_, ⟨⟨0, by omega⟩, ?_⟩⟩
-          · simp only [Function.comp_apply, Fin.succAbove_zero]
-            exact hτ_mono.monotone (hsuccAbove_bounds i l).2
-          · simp only [Function.comp_apply, Fin.succAbove_zero]
-            exact hτ_mono.monotone ((Fin.le_def.mpr (by simp)).trans (hsuccAbove_bounds i _).1)
-          · simp only [Function.comp_apply, Fin.succAbove_zero]
-            have hlt : (⟨0, by omega⟩ : Fin d).castSucc < i :=
-              Fin.lt_def.mpr (Nat.pos_of_ne_zero (Fin.val_ne_of_ne hne))
-            rw [Fin.succAbove_of_castSucc_lt i _ hlt]
-            exact hτ_mono Fin.castSucc_lt_succ
-        exact (((hω_roots i).interlaces_iterate_derivative (hω_roots 0) hw hk1 hkd
-          (hζ i) (hζ 0)).1 j).le
+    · rcases (Fin.zero_le i).lt_or_eq with hi | hi
+      · exact ((hdeleted hi).1 j).le
+      · exact hi ▸ le_rfl
   -- Define Chebyshev intervals `[L j, R j]` for `j : Fin (m + 1)`
-  let L : Fin (m + 1) → ℝ := fun j ↦
-    if h : j = 0 then -1 else η ⟨j.val - 1, by have := Fin.val_ne_of_ne h; simp at this; omega⟩
-  let R : Fin (m + 1) → ℝ := fun j ↦
-    if h : j = Fin.last m then 1 else ξ ⟨j.val, by have := Fin.val_ne_of_ne h; simp at this; omega⟩
-  have hL0 : L 0 = -1 := by simp [L]
-  have hRm : R (Fin.last m) = 1 := by simp [R]
-  have hLR : ∀ j : Fin (m + 1), L j < R j := fun j ↦ by
-    by_cases h0 : j = 0
-    · subst h0
-      have hm0 : (0 : Fin (m + 1)) ≠ Fin.last m := fun h ↦ by
-        have := congrArg Fin.val h; simp at this; omega
-      simp only [L, R, ↓reduceDIte, hm0]
-      exact (hζ_Ioo (Fin.last d) _).1
-    · by_cases hm1 : j = Fin.last m
-      · subst hm1
-        simp only [L, R, h0, ↓reduceDIte]
-        exact (hζ_Ioo 0 _).2
-      · simp only [L, R, h0, hm1, ↓reduceDIte]
-        have hj_pos : 0 < j.val := Nat.pos_of_ne_zero (by simpa using Fin.val_ne_of_ne h0)
-        have hj_lt : j.val < m := by have := Fin.val_ne_of_ne hm1; simp at this; omega
-        have hstep := hξ_lt_η.2 ⟨j.val - 1, by omega⟩
-        have hfin : (⟨j.val - 1 + 1, by omega⟩ : Fin m) = ⟨j.val, hj_lt⟩ := Fin.ext (by simp; omega)
-        simpa [hfin] using hstep
-  have hRL : ∀ j : Fin m, R j.castSucc < L j.succ := fun j ↦ by
-    have hj1 : j.castSucc ≠ Fin.last m := Fin.ne_of_lt (by simp [Fin.lt_def])
-    have hj2 : j.succ ≠ 0 := Fin.succ_ne_zero j
-    simp only [L, R, hj1, hj2, ↓reduceDIte]
-    exact hξ_lt_η.1 j
+  let L : Fin (m + 1) → ℝ := Fin.cons (-1) η
+  let R : Fin (m + 1) → ℝ := Fin.snoc ξ 1
+  have hL0 : L 0 = -1 := Fin.cons_zero _ _
+  have hRm : R (Fin.last m) = 1 := Fin.snoc_last _ _
+  have hLR (j : Fin (m + 1)) : L j < R j := by
+    cases j using Fin.cases with
+    | zero =>
+      let : NeZero m := ⟨by omega⟩
+      simpa only [L, R, Fin.cons_zero, Fin.snoc_apply_zero] using (hζ_Ioo (Fin.last d) 0).1
+    | succ j =>
+      rw [show L j.succ = η j from Fin.cons_succ ..]
+      by_cases hj : j.val + 1 < m
+      · let l : Fin m := ⟨j.val + 1, hj⟩
+        rw [show j.succ = l.castSucc from Fin.ext rfl,
+          show R l.castSucc = ξ l from Fin.snoc_castSucc ..]
+        exact hξ_lt_η.2 ⟨j.val, by omega⟩
+      · rw [show j.succ = Fin.last m from Fin.ext (by simp; omega), hRm]
+        exact (hζ_Ioo 0 j).2
+  have hRL (j : Fin m) : R j.castSucc < L j.succ := by
+    simpa only [R, L, Fin.snoc_castSucc, Fin.cons_succ] using hξ_lt_η.1 j
+  -- Roots before the interval are at most its left endpoint; later roots lie beyond its right.
+  have hleft (j : Fin (m + 1)) (l : Fin m) (hl : l.val < j.val) : η l ≤ L j := by
+    cases j using Fin.cases with
+    | zero => simp at hl
+    | succ j => exact (hζ 0).strictMono.monotone (Fin.le_def.mpr (Nat.le_of_lt_succ hl))
+  have hright (j : Fin (m + 1)) (l : Fin m) (hl : j.val ≤ l.val) : R j ≤ ξ l := by
+    cases j using Fin.lastCases with
+    | last => have := l.isLt; simp at hl; omega
+    | cast j =>
+      rw [show R j.castSucc = ξ j from Fin.snoc_castSucc ..]
+      exact (hζ (Fin.last d)).strictMono.monotone (Fin.le_def.mpr hl)
   -- Proposition 5.14: on `[L j, R j]`, `|p^{(k)}(t)| ≤ (-1)^(m - j) * T_d^{(k)}(t)`
   have hω_sign : ∀ (j : Fin (m + 1)) {t : ℝ}, t ∈ Set.Icc (L j) (R j) → ∀ i : Fin (d + 1),
       0 ≤ (-1 : ℝ) ^ (m - j.val) * (derivative^[k] (ω i)).eval t := by
     intro j t ht i
-    refine (hζ i).eval_sign_nonneg (fun l hl ↦ ?_) (fun l hl ↦ ?_)
-    · have hj0 : j ≠ 0 :=
-        Fin.ne_of_gt (show (0 : Fin (m + 1)) < j from Fin.lt_def.mpr (by rw [Fin.val_zero]; omega))
-      have hLj : L j = η ⟨j.val - 1, by omega⟩ := by simp [L, hj0]
-      exact ((hζ_between i l).2.trans
-        ((hζ 0).strictMono.monotone (Fin.le_def.mpr (by simp; omega)))).trans (hLj ▸ ht.1)
-    · have hjm : j ≠ Fin.last m := Fin.ne_of_lt (Fin.lt_def.mpr (by simp; omega))
-      have hRj : R j = ξ ⟨j.val, by omega⟩ := by simp [R, hjm]
-      exact (ht.2.trans (hRj ▸ (hζ (Fin.last d)).strictMono.monotone
-        (Fin.le_def.mpr (by omega)))).trans (hζ_between i l).1
+    exact (hζ i).eval_sign_nonneg
+      (fun l hl ↦ (hζ_between i l).2.trans ((hleft j l hl).trans ht.1))
+      (fun l hl ↦ ht.2.trans ((hright j l hl).trans (hζ_between i l).1))
   have hcheb_le : ∀ (j : Fin (m + 1)) {t : ℝ}, t ∈ Set.Icc (L j) (R j) →
       |(derivative^[k] p).eval t| ≤ (-1 : ℝ) ^ (m - j.val) *
         (derivative^[k] (Chebyshev.T ℝ d)).eval t := by
@@ -1131,35 +1109,14 @@ private theorem abs_eval_iterate_derivative_le_of_forall_node_one {d k : ℕ} (h
         exact mul_pos (chebNodeAsc_weight_pos d i₀) hstrict
     have hTL_pos : ∀ j : Fin (m + 1),
         0 < (-1 : ℝ) ^ (m - j.val) * (derivative^[k] (Chebyshev.T ℝ d)).eval (L j) := fun j ↦ by
-      refine hT_pos_of j (Fin.last d) ⟨le_rfl, (hLR j).le⟩
-        ((hζ (Fin.last d)).eval_sign_pos (fun l hl ↦ ?_) (fun l hl ↦ ?_))
-      · have hj0 : j ≠ 0 := Fin.ne_of_gt
-          (show (0 : Fin (m + 1)) < j from Fin.lt_def.mpr (by rw [Fin.val_zero]; omega))
-        simp only [L, hj0, ↓reduceDIte]
-        exact (hξ_lt_η.1 l).trans_le ((hζ 0).strictMono.monotone (Fin.le_def.mpr (by simp; omega)))
-      · by_cases hj0 : j = 0
-        · simp only [L, hj0, ↓reduceDIte]; exact (hζ_Ioo (Fin.last d) l).1
-        · simp only [L, hj0, ↓reduceDIte]
-          have hj_pos : 0 < j.val := Nat.pos_of_ne_zero (by simpa using Fin.val_ne_of_ne hj0)
-          exact (hξ_lt_η.2 ⟨j.val - 1, by omega⟩).trans_le
-            ((hζ (Fin.last d)).strictMono.monotone (Fin.le_def.mpr (by simp; omega)))
-    have hTR_pos : ∀ j : Fin (m + 1),
-        0 < (-1 : ℝ) ^ (m - j.val) * (derivative^[k] (Chebyshev.T ℝ d)).eval (R j) := fun j ↦ by
-      refine hT_pos_of j 0 ⟨(hLR j).le, le_rfl⟩
-        ((hζ 0).eval_sign_pos (fun l hl ↦ ?_) (fun l hl ↦ ?_))
-      · by_cases hjm : j = Fin.last m
-        · simp only [R, hjm, ↓reduceDIte]; exact (hζ_Ioo 0 l).2
-        · simp only [R, hjm, ↓reduceDIte]
-          have hj_lt : j.val < m := by have := Fin.val_ne_of_ne hjm; simp at this; omega
-          have hfin : (⟨j.val - 1 + 1, by omega⟩ : Fin m) = ⟨j.val, hj_lt⟩ :=
-            Fin.ext (by simp; omega)
-          have hle_l : l ≤ ⟨j.val - 1, by omega⟩ := Fin.le_def.mpr (by simp; omega)
-          exact ((hζ 0).strictMono.monotone hle_l).trans_lt
-            (by simpa [hfin] using hξ_lt_η.2 ⟨j.val - 1, by omega⟩)
-      · have hjm : j ≠ Fin.last m := Fin.ne_of_lt (Fin.lt_def.mpr (by simp; omega))
-        simp only [R, hjm, ↓reduceDIte]
-        exact ((hζ (Fin.last d)).strictMono.monotone (Fin.le_def.mpr (by omega))).trans_lt
-          (hξ_lt_η.1 l)
+      exact hT_pos_of j (Fin.last d) ⟨le_rfl, (hLR j).le⟩ <| (hζ (Fin.last d)).eval_sign_pos
+        (fun l hl ↦ (hξ_lt_η.1 l).trans_le (hleft j l hl))
+        (fun l hl ↦ (hLR j).trans_le (hright j l hl))
+    have hTR_pos (j : Fin (m + 1)) :
+        0 < (-1 : ℝ) ^ (m - j.val) * (derivative^[k] (Chebyshev.T ℝ d)).eval (R j) :=
+      hT_pos_of j 0 ⟨(hLR j).le, le_rfl⟩ <| (hζ 0).eval_sign_pos
+        (fun l hl ↦ (hleft j l hl).trans_lt (hLR j))
+        (fun l hl ↦ (hright j l hl).trans_lt (hξ_lt_η.1 l))
     -- Shadrin's polynomial `r = k⁻¹ (X² - 1) T_d^{(k+1)} + X T_d^{(k)}`
     let r : ℝ[X] := C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
       X * derivative^[k] (Chebyshev.T ℝ d)
@@ -1169,23 +1126,23 @@ private theorem abs_eval_iterate_derivative_le_of_forall_node_one {d k : ℕ} (h
       intro j
       dsimp only [r]
       rw [hr_from_ω0, eval_sub, eval_mul, eval_mul, eval_C, eval_add, eval_X, eval_one]
-      by_cases hj0 : j = 0
-      · simp [L, hj0]
-      · have h0 : (derivative^[k] (ω 0)).eval (L j) = 0 := by
-          simp only [L, hj0, ↓reduceDIte]; exact (hζ 0).eval_eq_zero _
-        dsimp only [ω, τ] at h0
-        simp [h0]
+      cases j using Fin.cases with
+      | zero => simp [hL0]
+      | succ j =>
+        have hz := (hζ 0).eval_eq_zero j
+        dsimp only [ω, τ] at hz
+        simp [L, η, hz]
     have hr_at_R : ∀ j : Fin (m + 1),
         r.eval (R j) = (derivative^[k] (Chebyshev.T ℝ d)).eval (R j) := by
       intro j
       dsimp only [r]
       rw [hr_from_ωd, eval_add, eval_mul, eval_mul, eval_C, eval_sub, eval_X, eval_one]
-      by_cases hjm : j = Fin.last m
-      · simp [R, hjm]
-      · have h0 : (derivative^[k] (ω (Fin.last d))).eval (R j) = 0 := by
-          simp only [R, hjm, ↓reduceDIte]; exact (hζ (Fin.last d)).eval_eq_zero _
-        dsimp only [ω, τ] at h0
-        simp [h0]
+      cases j using Fin.lastCases with
+      | last => simp [hRm]
+      | cast j =>
+        have hz := (hζ (Fin.last d)).eval_eq_zero j
+        dsimp only [ω, τ] at hz
+        simp [R, ξ, hz]
     have hr_deg : r.natDegree = m + 1 := natDegree_shadrin_poly hk1 hkd
     have hp_le_r : |(derivative^[k] p).eval x| ≤ |r.eval x| :=
       abs_eval_le_of_zolotarev_sign hr_deg

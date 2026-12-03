@@ -60,13 +60,13 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
     let cap := descLen d + 1
     let v := eStored (snapshot d x j)
     let budget := encUnary cap
-    ∃ t, TransformsWordsAt (sampleInput.extendTapes e) (eCursorInput (d, x))
+    TransformsWordsAt (sampleInput.extendTapes e) (eCursorInput (d, x))
       (physicalInputPos d x p) (physicalInputPos d x p)
-      (registers V N v budget) (registers V N (eRequest (request d x j)) budget) [] t
+      (registers V N v budget) (registers V N (eRequest (request d x j)) budget) []
+      (4 * descLen d + 4 * v.length + 5 * cap + 17)
       (10 * (v.length + cap + 4) + (K - 2)) := by
   dsimp only
-  obtain ⟨t, ht⟩ := exists_time_sampleInput d x _ _ (inv_iterate d x j).1.inputPos
-    (eStored (snapshot d x j))
+  have ht := transformsWordsAt_sampleInput_run d x j (descLen d + 1) (eStored (snapshot d x j))
   have reg (v n : List Bool) (i : Fin 2) :
       registers V N v n (e i) = Fin.snoc (α := fun _ => List Bool) (fun _ : Fin 1 => n) v i := by
     fin_cases i
@@ -74,7 +74,7 @@ private theorem sample_register (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪ Fin
       simp [e₀, registers]
     · change registers V N v n (e 1) = v
       simp [e₁, registers, hVN]
-  refine ⟨t, ht.extendTapes e (reg _ _) ?_ ?_⟩
+  apply ht.extendTapes e (reg _ _)
   · rw [encode_request]
     exact reg _ _
   · intro i hi
@@ -138,7 +138,7 @@ theorem exists_round :
   let direction := encSign (snapshot d x (j+1)).move
   have h₁ := clear_register V N hVN (w j) (mark j) i (p j)
   obtain ⟨_, h₂⟩ := hc (snapshot d x j) i (p j)
-  obtain ⟨_, h₃⟩ := sample_register V N hVN e e₀ e₁ d x j
+  have h₃ := sample_register V N hVN e e₀ e₁ d x j
   have h₄ := clear_register V N hVN q budget i (p j)
   have h₅ := (hu (request d x j)).freezeInput i (p j)
   rw [update_request, emit_request] at h₅

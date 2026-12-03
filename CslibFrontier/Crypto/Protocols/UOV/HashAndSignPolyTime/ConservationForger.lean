@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -240,16 +241,7 @@ private theorem isOraclePPTOn_requestCases {Caller β Operation : Type} [Decidab
       encIn AnonymousToken.Conservation.encRequestSum :=
     (ComputableInPolyTime.of_eq (f := AnonymousToken.Conservation.requestEquiv)
       (encOut := AnonymousToken.Conservation.encRequestSum) fun _ => rfl).comp hreq
-  refine (IsOraclePPTOn.cond
-    (condition := fun a => (AnonymousToken.Conservation.requestEquiv (req a)).getLeft?.isSome)
-    (by fun_prop)
-    (hIssue.preprocess
-      (prepare := fun a => (a, ((AnonymousToken.Conservation.requestEquiv (req a)).getLeft?).getD
-        ⟨[], 0, [], [], []⟩)) (by fun_prop))
-    (hSpend.preprocess
-      (prepare := fun a => (a, ((AnonymousToken.Conservation.requestEquiv (req a)).getRight?).getD
-        defaultWordSpendReq)) (by fun_prop))).congr fun a State oracle s => ?_
-  cases req a <;> rfl
+  exact (IsOraclePPTOn.sumElim hsum hIssue hSpend).of_eq fun a => by cases req a <;> rfl
 
 /-- Stateful word-level handler for `romTargetForgerWord`: answers issuer requests (`false`) and
 direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c, x)` via
