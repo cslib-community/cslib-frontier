@@ -1378,6 +1378,15 @@ Neither polynomial-time computation (§2.4, p. 6; §3.3 Remark, p. 10) nor fair-
 In the interactive form, the user's output may depend on its coins, so the source's step that the same communication forces the same output is replaced by the rectangle property of protocols.
 The typeset JACM PDF was not consulted; locators follow the authors' version.
 
+<a id="chahalsoomrotop14"></a>
+## chahalsoomrotop14
+
+Jasbir S. Chahal, Afzal Soomro and Jaap Top.
+"A supplement to Manin's proof of the Hasse inequality."
+*Rocky Mountain Journal of Mathematics* 44(5), 1457–1470, 2014. https://doi.org/10.1216/RMJ-2014-44-5-1457 . Bibliographic metadata checked on 2026-12-03 against the Crossref record of the DOI; the article text was not inspected (the publisher's and the repository's copies were behind automated-access checks), so no section or page locators are cited.
+Its abstract states that it gives an elementary proof in Manin's style for finite fields of characteristic two, which Manin's argument excludes.
+The Lean modules [`HasseCharTwoSupersingular.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoSupersingular.lean) (`j = 0`) and [`HasseCharTwoOrdinary.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoOrdinary.lean) (`j ≠ 0`) cite it for that case; their module docstrings state the twists, the points and the exclusion of `S² = 4 q + 1` that the Lean proofs use, which were not compared with the paper.
+
 <a id="chaitin74"></a>
 ## chaitin74
 

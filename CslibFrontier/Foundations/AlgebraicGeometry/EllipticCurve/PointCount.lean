@@ -33,7 +33,6 @@ Weierstrass curve `W` into `Y² = g(X)` with the monic cubic
 * `WeierstrassCurve.Δ_ofCubic`: completing the square preserves the discriminant.
 * `WeierstrassCurve.natCard_fiber`: the fibre over `x` has `1 + χ(g(x))` points.
 * `WeierstrassCurve.natCard_point_eq`: `#E(F) = q + 1 + ∑ₓ χ(g(x))`.
-* `WeierstrassCurve.natCard_point_zmod_two`: over `ZMod 2` there are between `1` and `5` points.
 
 ## References
 
@@ -233,13 +232,5 @@ theorem natCard_point_eq (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) [W.IsE
   ring
 
 end Count
-
-/-- Over `ZMod 2` every Weierstrass curve has between `1` and `5` points. -/
-theorem natCard_point_zmod_two (W : WeierstrassCurve (ZMod 2)) :
-    1 ≤ Nat.card W.toAffine.Point ∧ Nat.card W.toAffine.Point ≤ 5 := by
-  have h := Finite.card_subtype_le fun xy : ZMod 2 × ZMod 2 ↦ W.toAffine.Nonsingular xy.1 xy.2
-  rw [Nat.card_prod, Nat.card_zmod] at h
-  rw [W.toAffine.natCard_point_eq_one_add_nonsingular]
-  omega
 
 end WeierstrassCurve
