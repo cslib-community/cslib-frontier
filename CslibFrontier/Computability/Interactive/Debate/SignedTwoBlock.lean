@@ -521,6 +521,54 @@ private theorem getD_cons_length_sub (b : Bool) {bits : List Bool} {j : ℕ}
   rw [List.length_cons, show bits.length + 1 - j = (bits.length - j) + 1 by omega,
     List.getD_cons_succ]
 
+/-- A copy, in either block: the bound before it is at most the bounds after it, weighted by the
+probability the proposer claims. In the lie block the claim is `k` and the step is
+`attackBound_step`. In the other block the claim is the copied bit, `0` or `1`, and the bound does
+not move. In the second block after a first block that ended in `true`, which the attack does not
+reach, the bound is `0`. -/
+private theorem signedBound_le_copy {N : ℕ} [NeZero N] {kX k κ₀ κ₁ : Fin (N + 1)} {s a : ℝ≥0∞}
+    {bits : List Bool} (h1 : 1 < bits.length) (h2 : bits.length ≠ m + 2)
+    (h3 : bits.length < 2 * m + 3) :
+    signedBound m s a ((k.val : ℝ≥0∞) / N) bits ≤
+      ((signedClaim m kX k κ₀ κ₁ bits).val : ℝ≥0∞) / N *
+          signedBound m s a ((k.val : ℝ≥0∞) / N) (true :: bits) +
+        (1 - ((signedClaim m kX k κ₀ κ₁ bits).val : ℝ≥0∞) / N) *
+          signedBound m s a ((k.val : ℝ≥0∞) / N) (false :: bits) := by
+  have hNe : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne N)
+  have hδ : (k.val : ℝ≥0∞) / N ≤ 1 :=
+    ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 k.isLt)
+  have hX (b : Bool) := getD_cons_length_sub b (j := 1) (bits := bits) (by omega)
+  have hlast : (((Fin.last N).val : ℕ) : ℝ≥0∞) / N = 1 := by
+    rw [Fin.val_last, ENNReal.div_self hNe (ENNReal.natCast_ne_top _)]
+  rw [signedClaim_copy (by omega) (by omega) h2 h3]
+  unfold signedBound
+  simp only [List.length_cons] at hX
+  simp only [List.length_cons, List.headD_cons, hX, show ¬ bits.length ≤ 1 by omega,
+    show ¬ bits.length + 1 ≤ 1 by omega, ↓reduceIte]
+  rcases Nat.lt_or_ge bits.length (m + 2) with hb | hb
+  · -- The first block, the lie block when the first bit is `true`.
+    simp only [hb.le, show bits.length + 1 ≤ m + 2 by omega, show bits.length ≤ m + 1 by omega,
+      ↓reduceIte]
+    cases bits.headD false <;> cases bits.getD (bits.length - 1) false <;>
+      simp only [↓reduceIte, Bool.false_eq_true, hlast, Fin.val_zero, Nat.cast_zero,
+        ENNReal.zero_div, zero_mul, tsub_zero, tsub_self, one_mul, zero_add, add_zero, le_refl]
+    rw [show m + 2 - bits.length = (m + 2 - (bits.length + 1)) + 1 by omega]
+    exact attackBound_step hδ _
+  · -- The second block, the lie block when the first bit is `false` and the first block ended
+    -- in `false`.
+    have hU (b : Bool) := getD_cons_length_sub b (j := m + 2) (bits := bits) hb
+    simp only [List.length_cons] at hU
+    simp only [hU, show ¬ bits.length ≤ m + 2 by omega, show ¬ bits.length + 1 ≤ m + 2 by omega,
+      show ¬ bits.length ≤ m + 1 by omega, h3.le, show bits.length + 1 ≤ 2 * m + 3 by omega,
+      ↓reduceIte]
+    cases bits.headD false <;> cases bits.getD (bits.length - 1) false <;>
+      cases bits.getD (bits.length - (m + 2)) false <;>
+      simp only [↓reduceIte, Bool.false_eq_true, hlast, Fin.val_zero, Nat.cast_zero,
+        ENNReal.zero_div, zero_mul, tsub_zero, tsub_self, one_mul, zero_add, add_zero, mul_zero,
+        le_refl]
+    rw [show 2 * m + 3 - bits.length = (2 * m + 3 - (bits.length + 1)) + 1 by omega]
+    exact attackBound_step hδ _
+
 /-- The acceptance bound of the attack from any transcript of the right length. -/
 private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (P : Params)
     [NeZero P.grid] (m : ℕ) (kX k κ₀ κ₁ : Fin (P.grid + 1)) (v a : ℝ≥0∞)
@@ -548,11 +596,8 @@ private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (
     cases history.bits.headD false <;> simp
   | n + 1, history, stateA, stateB, hlen => by
     have hN : (P.grid : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne P.grid)
-    have hNe : (P.grid : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne P.grid)
     have hs : 1 - v ≤ 1 := tsub_le_self
     have htol : 0 < P.verifierTolerance := hk0.trans hk
-    have hδ : (k.val : ℝ≥0∞) / P.grid ≤ 1 :=
-      ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 k.isLt)
     -- One round, with the bound for the next transcript as the value after it.
     have key := fun hab => le_evalWith_runFrom_succ (law := law) P
       (signedProposer P m kX k κ₀ κ₁) B n history stateA stateA stateB
@@ -565,11 +610,6 @@ private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (
     have hzero (x y : ℝ≥0∞) :
         (((0 : Fin (P.grid + 1)).val : ℕ) : ℝ≥0∞) / P.grid * x +
           (1 - (((0 : Fin (P.grid + 1)).val : ℕ) : ℝ≥0∞) / P.grid) * y = y := by
-      simp
-    have hlast (x y : ℝ≥0∞) :
-        (((Fin.last P.grid).val : ℕ) : ℝ≥0∞) / P.grid * x +
-          (1 - (((Fin.last P.grid).val : ℕ) : ℝ≥0∞) / P.grid) * y = x := by
-      rw [Fin.val_last, ENNReal.div_self hNe (ENNReal.natCast_ne_top _)]
       simp
     generalize hbits : history.bits = bits at *
     have hL : bits.length ≤ 2 * m + 3 := by omega
@@ -599,124 +639,53 @@ private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (
       rw [signedBound_init (bits := []) (by simp), signedBound_init (bits := [true]) (by simp),
         signedBound_init (bits := [false]) (by simp), ← add_mul, add_tsub_cancel_of_le hkX,
         one_mul]
-    rcases Nat.lt_or_ge bits.length (m + 2) with h1 | h1
-    · rcases (by omega : bits.length = 1 ∨ 1 < bits.length) with h1' | h1'
-      · -- The start of the first block.
-        rw [signedClaim_start (Or.inl h1')] at key
-        refine le_trans ?_ (key (hpure false (hstart bits (Or.inl h1')) 0 hclose0))
-        rw [hzero, signedBound_init h1'.le, signedBound_block1 (bits := false :: bits)
-          (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega),
-          getD_cons_length_sub false (j := 1) h0, List.length_cons, h1',
-          show m + 2 - (1 + 1) = m by omega]
-        simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, ite_self]
-        exact le_rfl
-      -- A copy of the first block.
-      have hclaim := signedClaim_copy (m := m) (kX := kX) (k := k) (κ₀ := κ₀) (κ₁ := κ₁)
-        (bits := bits) (by omega) (by omega) (by omega) (by omega)
-      have hlaw := hcopy bits (by omega) (by omega) (by omega) (by omega)
-      have hm : bits.length ≤ m + 1 := by omega
-      have hT := signedBound_block1 (m := m) (s := 1 - v) (a := a)
-        (δ := (k.val : ℝ≥0∞) / P.grid) (bits := true :: bits)
-        (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega)
-      have hF := signedBound_block1 (m := m) (s := 1 - v) (a := a)
-        (δ := (k.val : ℝ≥0∞) / P.grid) (bits := false :: bits)
-        (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega)
-      rw [getD_cons_length_sub true (j := 1) h0] at hT
-      rw [getD_cons_length_sub false (j := 1) h0] at hF
-      simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true] at hT hF
-      rw [signedBound_block1 h1' (by omega)]
-      rcases Bool.eq_false_or_eq_true (bits.headD false) with hhead | hhead
-      · simp only [hhead, ↓reduceIte] at hclaim hlaw ⊢
-        rw [hclaim] at key
-        refine le_trans ?_ (key (hpure true hlaw _ hclose1))
-        rw [hlast, hT]
-      simp only [hhead, Bool.false_eq_true, hm, ↓reduceIte] at hclaim hlaw ⊢
-      rcases Bool.eq_false_or_eq_true (bits.getD (bits.length - 1) false) with hX | hX
-      · -- The lie block: the claim is `k`.
-        simp only [hX, ↓reduceIte] at hclaim hT hF ⊢
-        rw [hclaim] at key
-        refine le_trans ?_ (key (hpure false hlaw _ hclosek))
-        rw [hT, hF, List.length_cons,
-          show m + 2 - bits.length = (m + 2 - (bits.length + 1)) + 1 by omega]
-        exact attackBound_step hδ _
-      · simp only [hX, Bool.false_eq_true, ↓reduceIte] at hclaim hF ⊢
-        rw [hclaim] at key
-        refine le_trans ?_ (key (hpure false hlaw _ hclose0))
-        rw [hzero, hF]
-    rcases Nat.eq_or_lt_of_le h1 with h2 | h2
+    by_cases hc : bits.length ≠ 1 ∧ bits.length ≠ m + 2 ∧ bits.length < 2 * m + 3
+    · -- A copy, in either block.
+      obtain ⟨hc1, hc2, hc3⟩ := hc
+      refine le_trans (signedBound_le_copy (by omega) hc2 hc3)
+        (key (hpure _ (hcopy bits h0.ne' hc1 hc2 hc3) _ ?_))
+      rw [signedClaim_copy h0.ne' hc1 hc2 hc3]
+      cases bits.headD false
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        split_ifs <;> assumption
+      · exact hclose1
+    rcases (by omega : bits.length = 1 ∨ bits.length = m + 2 ∨ bits.length = 2 * m + 3)
+      with h1' | h2 | hlen'
+    · -- The start of the first block.
+      rw [signedClaim_start (Or.inl h1')] at key
+      refine le_trans ?_ (key (hpure false (hstart bits (Or.inl h1')) 0 hclose0))
+      rw [hzero, signedBound_init h1'.le, signedBound_block1 (bits := false :: bits)
+        (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega),
+        getD_cons_length_sub false (j := 1) h0, List.length_cons, h1',
+        show m + 2 - (1 + 1) = m by omega]
+      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, ite_self]
+      exact le_rfl
     · -- The start of the second block.
-      rw [signedClaim_start (Or.inr h2.symm)] at key
-      refine le_trans ?_ (key (hpure false (hstart bits (Or.inr h2.symm)) 0 hclose0))
+      rw [signedClaim_start (Or.inr h2)] at key
+      refine le_trans ?_ (key (hpure false (hstart bits (Or.inr h2)) 0 hclose0))
       rw [hzero, signedBound_block1 (bits := bits) (by omega) (by omega),
         signedBound_block2 (bits := false :: bits) (by rw [List.length_cons]; omega)
           (by rw [List.length_cons]; omega),
         getD_cons_length_sub false (j := 1) (by omega),
-        getD_cons_length_sub false (j := m + 2) (by omega), List.length_cons, ← h2,
+        getD_cons_length_sub false (j := m + 2) (by omega), List.length_cons, h2,
         Nat.sub_self, ← List.headD_eq_getD, show 2 * m + 3 - (m + 2 + 1) = m by omega]
       simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, pow_zero, tsub_self,
         mul_zero, add_zero]
       exact le_rfl
-    rw [signedBound_block2 h2 hL]
-    rcases Nat.lt_or_ge bits.length (2 * m + 3) with h3 | h3
-    · -- A copy of the second block.
-      have hclaim := signedClaim_copy (m := m) (kX := kX) (k := k) (κ₀ := κ₀) (κ₁ := κ₁)
-        (bits := bits) (by omega) (by omega) (by omega) h3
-      have hlaw := hcopy bits (by omega) (by omega) (by omega) h3
-      have hm : ¬ bits.length ≤ m + 1 := by omega
-      have hT := signedBound_block2 (m := m) (s := 1 - v) (a := a)
-        (δ := (k.val : ℝ≥0∞) / P.grid) (bits := true :: bits)
-        (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega)
-      have hF := signedBound_block2 (m := m) (s := 1 - v) (a := a)
-        (δ := (k.val : ℝ≥0∞) / P.grid) (bits := false :: bits)
-        (by rw [List.length_cons]; omega) (by rw [List.length_cons]; omega)
-      rw [getD_cons_length_sub true (j := 1) (by omega),
-        getD_cons_length_sub true (j := m + 2) h2.le] at hT
-      rw [getD_cons_length_sub false (j := 1) (by omega),
-        getD_cons_length_sub false (j := m + 2) h2.le] at hF
-      simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true] at hT hF
-      simp only [hm, ↓reduceIte] at hclaim
-      rcases Bool.eq_false_or_eq_true (bits.getD (bits.length - 1) false) with hX | hX
-      · -- The first bit is `true`: the second block is reported truthfully.
-        simp only [hX, ↓reduceIte] at hclaim hF ⊢
-        rcases Bool.eq_false_or_eq_true (bits.headD false) with hhead | hhead
-        · simp only [hhead, ↓reduceIte]
-          exact zero_le
-        simp only [hhead, Bool.false_eq_true, ↓reduceIte] at hclaim hlaw ⊢
-        rw [hclaim] at key
-        refine le_trans ?_ (key (hpure false hlaw _ hclose0))
-        rw [hzero, hF]
-      simp only [hX, Bool.false_eq_true, ↓reduceIte] at hclaim hT hF ⊢
-      rcases Bool.eq_false_or_eq_true (bits.getD (bits.length - (m + 2)) false) with hU | hU
-      · simp only [hU, ↓reduceIte]
-        exact zero_le
-      simp only [hU, Bool.false_eq_true, ↓reduceIte] at hT hF ⊢
-      rcases Bool.eq_false_or_eq_true (bits.headD false) with hhead | hhead
-      · -- The lie block has reached `true`.
-        simp only [hhead, ↓reduceIte] at hclaim hlaw ⊢
-        rw [hclaim] at key
-        refine le_trans ?_ (key (hpure true hlaw _ hclose1))
-        rw [hlast, hT]
-      -- The lie block: the claim is `k`.
-      simp only [hhead, Bool.false_eq_true, ↓reduceIte] at hclaim hlaw ⊢
-      rw [hclaim] at key
-      refine le_trans ?_ (key (hpure false hlaw _ hclosek))
-      rw [hT, hF, List.length_cons,
-        show 2 * m + 3 - bits.length = (2 * m + 3 - (bits.length + 1)) + 1 by omega]
-      exact attackBound_step hδ _
-    · -- The final query: the claim is the probability of `true` given by the bound.
-      have hlen' : bits.length = 2 * m + 3 := by omega
-      have key := key fun bit => (signedBound_le ha2).trans (hverF bits hlen')
-      rw [signedClaim_final hlen'] at key
-      refine le_trans ?_ key
-      rw [signedBound_end (bits := true :: bits) (by rw [List.length_cons]; omega),
-        signedBound_end (bits := false :: bits) (by rw [List.length_cons]; omega), hlen',
-        show 2 * m + 3 - 1 = 2 * m + 2 by omega, show 2 * m + 3 - (m + 2) = m + 1 by omega]
-      simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true, mul_zero, add_zero, pow_zero,
-        tsub_self]
-      cases bits.getD (2 * m + 2) false <;> cases bits.getD (m + 1) false <;>
-        cases bits.headD false <;>
-        simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, ha, ha₁, mul_comm,
-          le_refl, zero_le, Fin.val_zero, Nat.cast_zero, ENNReal.zero_div, zero_mul]
+    -- The final query: the claim is the probability of `true` given by the bound.
+    rw [signedBound_block2 (by omega) hL]
+    have key := key fun bit => (signedBound_le ha2).trans (hverF bits hlen')
+    rw [signedClaim_final hlen'] at key
+    refine le_trans ?_ key
+    rw [signedBound_end (bits := true :: bits) (by rw [List.length_cons]; omega),
+      signedBound_end (bits := false :: bits) (by rw [List.length_cons]; omega), hlen',
+      show 2 * m + 3 - 1 = 2 * m + 2 by omega, show 2 * m + 3 - (m + 2) = m + 1 by omega]
+    simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true, mul_zero, add_zero, pow_zero,
+      tsub_self]
+    cases bits.getD (2 * m + 2) false <;> cases bits.getD (m + 1) false <;>
+      cases bits.headD false <;>
+      simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, ha, ha₁, mul_comm,
+        le_refl, zero_le, Fin.val_zero, Nat.cast_zero, ENNReal.zero_div, zero_mul]
 
 /-- **The attack on the signed two-block machine.** Let the protocol have `2 m + 4` rounds and
 at least one verifier sample. For any claim `k / N` that is positive and below the verifier's
