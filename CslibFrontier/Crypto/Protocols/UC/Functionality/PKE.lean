@@ -122,10 +122,14 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 
 ## How to audit this file
 
-See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Any theorem targeting `fpke`
-or `fpkeWord` depends on `fpke`, `insertTableIfAbsent` (`FirstWriteTable.lean`), and the word
-ports `pkePartyPort`/`pkeBackPort`/`pkeIdealNetPort` below, together with the realizing theorem's
-`Profile` (e.g., reply-fit conditions) and IND-CCA2 hardness assumptions.
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about
+`fpke` or `fpkeWord` (such as call-budget or state-transition lemmas) depend only on `fpke` and
+`insertTableIfAbsent` (`FirstWriteTable.lean`) below. Word-level and strict-PPT statements
+additionally depend on the `WordPort` codecs `pkePartyPort`, `pkeBackPort`, and
+`pkeIdealNetPort`. Computational realization theorems (such as
+`emulatesOn_pkeProtocol_admissibleTesters` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean`) additionally depend on the
+realizing theorem's `Profile` (e.g., reply-fit conditions) and IND-CCA2 hardness assumption.
 
 ## Main definitions
 

@@ -30,7 +30,9 @@ for `n` parties in the static-corruption UC framework
 +-----------------------------------------------------------------------------------------+
 | Ideal Functionality fcrs (n : N, sample : N -> ProbComp CRS)                            |
 | Parties: i : Fin n. Static C routed externally by corruptRouter C.                      |
-| Locality: LOCAL single-session setup (simulator owns fcrs under UC.compose).            |
+| Locality: LOCAL single-session setup. As a fixed subroutine in UC.compose, fcrs samples |
+|   at init and its backdoor only reads; an ideal-world simulator for an outer            |
+|   functionality may simulate its own (e.g., trapdoor) CRS internally.                   |
 | Init:    Draw crs <- sample kappa once; state := crs (immutable thereafter).            |
 +-----------------------------------------------------------------------------------------+
 | Party i -- ():                                                                          |
@@ -54,8 +56,11 @@ for `n` parties in the static-corruption UC framework
   external `corruptRouter` gates which party routes are accessible for a static corruption set `C`.
   Eager sampling keeps `State` free of a security-parameter copy, uses zero coins per
   post-initialization activation, and enforces cross-party consistency. This is a *local* setup
-  functionality (a simulator for a higher-level protocol may generate a trapdoor CRS itself);
-  global or reusable CRS setup is out of scope (contrast `GlobalSetup`).
+  functionality: as a fixed real-world subroutine under `UC.compose`, `fcrs` samples once in
+  `init` and its backdoor only reads `crs` (no overwrite or trapdoor hook), whereas an
+  ideal-world simulator realizing a higher-level functionality simulates the hybrid protocol
+  internally and may generate a trapdoor CRS of its own. Global or reusable CRS setup is out of
+  scope (contrast `GlobalSetup`).
 * **Sampler-conditional certificates**: `fcrs_isBounded`, `fcrs_polyBounded`, and `fcrs_isPPT`
   certify `fcrs` conditionally on the corresponding bound or uniform strict-PPT certificate for
   `sample`.

@@ -92,12 +92,15 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 
 ## How to audit this file
 
-See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Any theorem targeting `fae`
-or `faeFixedLen` depends on `AEReady1.resolve`, `AEState.input`, `AEState.backdoor`, `fae`,
-`insertTableIfAbsent` (`FirstWriteTable.lean`), and the word ports `aePartyPort`/`aeBackPort`/
-`aeIdealNetPort` below, together with the realizing theorem's `Profile` (e.g., `aeSourceProfile`
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean` for
-`emulatesOn_aeProtocol` and `emulatesOn_prfEncryptThenMAC`) and AE hardness assumption
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about `fae`
+or `faeFixedLen` (such as state-transition or typed execution lemmas) depend only on
+`AEReady1.resolve`, `AEState.input`, `AEState.backdoor`, `fae`, and `insertTableIfAbsent`
+(`FirstWriteTable.lean`) below. Word-level and strict-PPT statements (such as `fae_isPPT`)
+additionally depend on the `WordPort` codecs `aePartyPort`, `aeBackPort`, and `aeIdealNetPort`.
+Computational realization theorems (such as `emulatesOn_aeProtocol` and
+`emulatesOn_prfEncryptThenMAC` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean`) additionally depend on the
+realizing theorem's `Profile` (`aeSourceProfile`) and AE hardness assumption
 (`SymmetricCipher.RealIdealAE`).
 
 ## Main definitions

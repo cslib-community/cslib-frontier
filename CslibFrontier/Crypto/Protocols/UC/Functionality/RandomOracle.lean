@@ -34,7 +34,9 @@ state.
 |   Special case: froDyadic n Query bits uses dyadicSample bits                           |
 |     (uniform on {0, ..., 2^(bits kappa) - 1} in 1 draw).                                |
 | Parties: i : Fin n. Static C routed externally by corruptRouter C.                      |
-| Locality: LOCAL programmable single-session setup (simulator owns fro in UC.compose).   |
+| Locality: LOCAL single-session setup. As a fixed subroutine in UC.compose, fro exposes  |
+|   only query/sample (no cache inspection/overwrite); an ideal-world simulator for an    |
+|   outer functionality may simulate and program its own internal RO copy.                |
 | State:   secParam := kappa, cache : List (Query x Value) := [].                         |
 +-----------------------------------------------------------------------------------------+
 | Party i -- q : Query:                                                                   |
@@ -57,12 +59,16 @@ state.
   forwarded to the backdoor.
 * **Security parameter stored in state**: because `IdealFunctionality` does not pass `κ` into
   `onInput` or `onBackdoor`, `RandomOracleState` records `secParam := κ` at `init κ _`.
-* **Local programmable setup vs. global setup**: `fro` models a **local** single-session random
-  oracle: when composed inside a hybrid protocol (`UC.compose`), the ideal-world simulator owns
-  and may observe or program the oracle cache internally. This contrasts with a shared global
-  setup (framework in `GlobalSetup.lean`; no global random oracle is defined there), which a
-  simulator does not interpose on; [CanettiDPW2007] studies that global-setup setting and is cited
-  here only for the contrast.
+* **Local setup vs. global setup (subroutine vs. simulated oracle)**: `fro` models a **local**
+  single-session random oracle. When `fro` is wired in as the fixed real-world subroutine via
+  `UC.compose`, `corruptRouter` and `fro.onBackdoor` expose only query evaluation (returning a
+  cached answer or sampling and recording a fresh one), with no cache-inspection or overwrite
+  operation. What makes `fro` local is that an ideal-world simulator realizing a higher-level
+  functionality simulates the hybrid protocol internally and may observe or program its own
+  private copy of the oracle cache. This contrasts with a shared global setup (framework in
+  `GlobalSetup.lean`; no global random oracle is defined there), which the environment queries
+  directly without simulator interposition; [CanettiDPW2007] studies that global-setup setting
+  and is cited here only for the contrast.
 * **Lawful equality contract and arbitrary sampler**: `fro` does not force `sample` to be uniform
   (`froDyadic` specializes to single-call uniform `bits κ`-bit draws via `dyadicSample`, giving
   `IsBounded 1`). Both `fro` and `froDyadic` require `[LawfulBEq Query]` so repeated queries hit
