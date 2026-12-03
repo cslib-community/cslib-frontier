@@ -846,10 +846,7 @@ theorem expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame
       have habstain : ∃ j, s j = none := by
         by_contra! hall
         apply hs
-        refine ⟨fun j => (s j).getD false, funext fun j => ?_⟩
-        cases h : s j with
-        | none => exact (hall j h).elim
-        | some b => simp [embed, h]
+        exact ⟨fun j => (s j).getD false, funext fun j => Option.getD_of_ne_none (hall j) false⟩
       obtain ⟨j, hj⟩ := habstain
       rw [safeParity_payoff_of_none k j (hoff s j hj), mul_zero]
     · intro b
@@ -913,19 +910,17 @@ theorem evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame :
   rw [hpi_map, PMF.sum_map_mul]
   refine Finset.sum_le_sum fun aC _ => ?_
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  have hnn : 0 ≤ parityAntiCoordGame.payoff i
-      (patchCoalition C (fun j => (aC j).getD false) a) := by
-    simp only [parityAntiCoordGame]; positivity
-  have hcoord (m : Fin 3) : (patchCoalition C aC fun j => some (a j)) m = none ∨
-      (patchCoalition C aC fun j => some (a j)) m =
-        some ((patchCoalition C (fun j => (aC j).getD false) a) m) := by
-    by_cases hm : m ∈ C
-    · cases h : aC ⟨m, hm⟩ <;> simp [patchCoalition, hm, h]
-    · right; simp [patchCoalition, hm]
-  rcases hcoord 0 with h0 | h0 <;> rcases hcoord 1 with h1 | h1 <;> rcases hcoord 2 with h2 | h2
-  all_goals try (simpa only [safeParityAntiCoordGame, h0, h1, h2] using hnn)
-  simp only [safeParityAntiCoordGame, h0, h1, h2]
-  exact le_of_eq (congrArg (parityAntiCoordGame.payoff i) (by funext j; fin_cases j <;> rfl))
+  by_cases habstain : ∃ j, aC j = none
+  · obtain ⟨j, hj⟩ := habstain
+    rw [safeParity_payoff_of_none i j (by rw [patchCoalition_mem _ _ j.property, hj])]
+    simp only [parityAntiCoordGame]
+    positivity
+  · have hsome (j : C) := Option.getD_of_ne_none (fun hj => habstain ⟨j, hj⟩) false
+    have heq : patchCoalition C aC (fun j => some (a j)) =
+        fun j => some (patchCoalition C (fun m => (aC m).getD false) a j) := by
+      funext j
+      by_cases hj : j ∈ C <;> simp [patchCoalition, hj, hsome]
+    rw [heq, safeParity_payoff_some]
 
 end Separation
 
