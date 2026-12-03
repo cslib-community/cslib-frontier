@@ -1226,6 +1226,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Composition
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.FullTrie
 public import CslibFrontier.Foundations.Data.Finset.LowestInsert
 public import CslibFrontier.Logics.FirstOrder.Projection
+public import CslibFrontier.Computability.Circuit.Boolean.SignedVerifier
 public import CslibFrontier.GameTheory.Graphical.TreeNash
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamLimit
@@ -1571,6 +1572,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.GameTheory.Bimatrix.CostGame
 public import CslibFrontier.DataStructure.Dictionary.Spillover
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.SignedVerifier
 public import CslibFrontier.GameTheory.Security.CensorshipResistance
 public import CslibFrontier.Foundations.Control.Except
 public import CslibFrontier.Computability.LocallyDecodable.Smoothing
