@@ -8631,6 +8631,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.EndpointCheckpoints
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Arguments
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingExecute
+public import CslibFrontier.Languages.Electrical.NetlistEdit
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.BlockBounds
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.Tribes
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.Extraction

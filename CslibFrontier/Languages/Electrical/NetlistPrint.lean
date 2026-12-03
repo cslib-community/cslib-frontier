@@ -45,6 +45,8 @@ every probe refers to an existing node or branch.
 ## Main statements
 
 * `Cslib.Electrical.Text.value?_printValue`: values are read back.
+* `Cslib.Electrical.Text.parse_printCards`: the reader reads back printed cards before resolving
+  their names (`Card.Printable`).
 * `Cslib.Electrical.Text.parse_print`: the round trip.
 * `Cslib.Electrical.Text.guarantee_of_checkText_print`: the end-to-end guarantee for a netlist
   from the acceptance of a certificate against its printed text.
@@ -388,7 +390,7 @@ theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printVal
 /-- Whether the printer writes a card in a form that the reader reads back: well-formed names
 and nodes, a supported element letter with its number of nodes, an input port only on a
 source, and a decimal value. -/
-private def Card.Printable : Card → Prop
+def Card.Printable : Card → Prop
   | .element name nodes v ac => ∃ c rest, name = c :: rest ∧ isName name = true ∧
       arity c.toLower = nodes.length ∧ nodes.length ≠ 0 ∧ (∀ n ∈ nodes, isNodeName n = true) ∧
       isDecimal v = true ∧ (ac = true → isSource c.toLower = true)
@@ -589,7 +591,7 @@ private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printab
         simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
 
 /-- **The reader reads back the printed cards**, before resolving their names. -/
-private theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
+theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     parse (String.ofList (printCards cs)) = resolve cs := by
   rw [parse, String.toList_ofList, lines_printCards hcs, List.tail_cons]
   simp only [cards_cardWords hcs]
