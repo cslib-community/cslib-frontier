@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import Mathlib.Algebra.Polynomial.Bivariate
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import Mathlib.FieldTheory.Finiteness
@@ -243,14 +244,6 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
     rw [evalEval, hQrow]
     exact congrFun heval ⟨x, hx⟩
 
-private theorem degree_mul_lt_add {p q : F[X]} {a b : ℕ}
-    (hp : p.degree < a) (hq : q.degree < b) : (p * q).degree < ↑(a + b) := by
-  rw [Nat.cast_add]
-  calc
-    (p * q).degree ≤ p.degree + q.degree := degree_mul_le _ _
-    _ ≤ (a : WithBot ℕ) + q.degree := by gcongr
-    _ < (a : WithBot ℕ) + b := WithBot.add_lt_add_left WithBot.coe_ne_bot hq
-
 open Classical in
 /-- When the grid disagreements are fewer than `eX * eY`, a nonzero locator `E` with
 those degree cutoffs makes the multiplied row and column polynomials agree. If the
@@ -271,9 +264,9 @@ theorem exists_bivariate_locator_mul_slices (A B : Finset F) (rows cols : F → 
   let row (y : F) := E.eval (C y) * rows y
   let col (x : F) := E.map (evalRingHom x) * cols x
   have hrowDeg (y : F) (hy : y ∈ B) : (row y).degree < ↑(eX + a) :=
-    degree_mul_lt_add (degree_eval_C_lt_of_coeff_degree_lt E y hEX) (hrow y hy)
+    degree_mul_lt_add_of_lt_of_le (degree_eval_C_lt_of_coeff_degree_lt E y hEX) (hrow y hy).le
   have hcolDeg (x : F) (hx : x ∈ A) : (col x).degree < ↑(eY + b) :=
-    degree_mul_lt_add (degree_map_le.trans_lt hEY) (hcol x hx)
+    degree_mul_lt_add_of_lt_of_le (degree_map_le.trans_lt hEY) (hcol x hx).le
   have hagree (x : F) (hx : x ∈ A) (y : F) (hy : y ∈ B) : (row y).eval x = (col x).eval y := by
     unfold row col
     rw [eval_mul, eval_mul, map_evalRingHom_eval]
