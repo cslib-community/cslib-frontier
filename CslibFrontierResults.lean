@@ -43,6 +43,7 @@ import CslibFrontierResults.Entries.RoutingBeckmann
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.AdWords
+import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound

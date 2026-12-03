@@ -19,28 +19,35 @@ import Mathlib.Tactic.Linarith
 A real-valued hypothesis class `H : Set (α → ℝ)` *pseudo-shatters* a `d`-tuple of points
 `x : Fin d → α` with real threshold witnesses `θ : Fin d → ℝ` (`PseudoShatters H x θ`) when
 every binary threshold pattern `b : Fin d → Bool` is realized by `i ↦ decide (θ i ≤ h (x i))`
-for some `h ∈ H` [Haussler1992, §4; AnthonyBartlett1999, Chapter 11]. The *pseudo-dimension*
-`pseudoDim H : ℕ∞` is the supremum of pseudo-shattered tuple sizes.
+for some `h ∈ H` [AnthonyBartlett1999, §11.2, Definition 11.1, p. 152]. The *pseudo-dimension*
+`pseudoDim H : ℕ∞` is the supremum of pseudo-shattered tuple sizes
+[AnthonyBartlett1999, §11.2, Definition 11.2, pp. 152–153].
 
-This module proves that weak (`θ i ≤ h (x i)` versus `h (x i) < θ i`) and strict bilateral
-(`θ i < h (x i)` versus `h (x i) < θ i`) pseudo-shattering agree on the same point tuples,
-and identifies `pseudoDim H` with the VC dimension `evcDim (subgraphClass H)` of the
-associated binary threshold-indicator (subgraph) class on `α × ℝ`.
+This module establishes the two equivalent characterizations given immediately after
+Definition 11.2 in [AnthonyBartlett1999, §11.2, p. 153]: weak (`θ i ≤ h (x i)` versus
+`h (x i) < θ i`) and strict open-orthant (`θ i < h (x i)` versus `h (x i) < θ i`)
+pseudo-shattering agree on the same point tuples (`exists_pseudoShatters_iff_strict`), and
+`pseudoDim H` coincides with the VC dimension `evcDim (subgraphClass H)` of the binary
+region-below-or-on-the-graph (subgraph) indicator class on `α × ℝ`
+(`pseudoDim_eq_evcDim_subgraphClass`).
 
 ## Main definitions
 
 * `Cslib.MachineLearning.PACLearning.PseudoShatters`: pseudo-shattering of a `d`-tuple of
-  points with real threshold witnesses.
-* `Cslib.MachineLearning.PACLearning.pseudoDim`: Pollard's pseudo-dimension in `ℕ∞`.
+  points with real threshold witnesses [AnthonyBartlett1999, §11.2, Definition 11.1, p. 152].
+* `Cslib.MachineLearning.PACLearning.pseudoDim`: Pollard's pseudo-dimension in `ℕ∞`
+  [AnthonyBartlett1999, §11.2, Definition 11.2, pp. 152–153].
 * `Cslib.MachineLearning.PACLearning.subgraphClass`: binary subgraph concept class
-  `{(a, t) ↦ decide (t ≤ h a) | h ∈ H}` on `α × ℝ`.
+  `{(a, t) ↦ decide (t ≤ h a) | h ∈ H}` on `α × ℝ` [AnthonyBartlett1999, §11.2, p. 153].
 
 ## Main results
 
 * `Cslib.MachineLearning.PACLearning.pseudoDim_eq_evcDim_subgraphClass`: Pollard's
-  pseudo-dimension equals the VC dimension of `subgraphClass H`.
+  pseudo-dimension equals the VC dimension of `subgraphClass H`
+  [AnthonyBartlett1999, §11.2, p. 153].
 * `Cslib.MachineLearning.PACLearning.exists_pseudoShatters_iff_strict`: weak and strict
-  bilateral threshold shattering occur on the exact same point tuples.
+  open-orthant threshold shattering occur on the exact same point tuples
+  [AnthonyBartlett1999, §11.2, p. 153].
 * `Cslib.MachineLearning.PACLearning.pseudoDim_eq_top_iff`: characterization of infinite
   pseudo-dimension.
 * `Cslib.MachineLearning.PACLearning.PseudoShatters.injective`: points in a pseudo-shattered
@@ -48,8 +55,6 @@ associated binary threshold-indicator (subgraph) class on `α × ℝ`.
 
 ## References
 
-* [D. Haussler, *Decision Theoretic Generalizations of the PAC Model for Neural Net and Other
-  Learning Applications*][Haussler1992]
 * [M. Anthony, P. L. Bartlett, *Neural Network Learning: Theoretical
   Foundations*][AnthonyBartlett1999]
 -/
@@ -63,12 +68,13 @@ variable {α : Type*}
 /-- A real-valued function class `H` *pseudo-shatters* points `x : Fin d → α` with real
 thresholds `θ : Fin d → ℝ` if every binary threshold pattern `b : Fin d → Bool` is realized
 by `i ↦ decide (θ i ≤ h (x i))` for some `h ∈ H`
-[Haussler1992, §4; AnthonyBartlett1999, Chapter 11]. -/
+[AnthonyBartlett1999, §11.2, Definition 11.1, p. 152]. -/
 @[expose] def PseudoShatters (H : Set (α → ℝ)) {d : ℕ} (x : Fin d → α) (θ : Fin d → ℝ) : Prop :=
   ∀ b : Fin d → Bool, ∃ h ∈ H, ∀ i : Fin d, decide (θ i ≤ h (x i)) = b i
 
 /-- Pollard's *pseudo-dimension* (VC-subgraph dimension) of a real-valued function class
-`H : Set (α → ℝ)`, valued in `ℕ∞` [Haussler1992, §4; AnthonyBartlett1999, Chapter 11]. -/
+`H : Set (α → ℝ)`, valued in `ℕ∞`
+[AnthonyBartlett1999, §11.2, Definition 11.2, pp. 152–153]. -/
 noncomputable def pseudoDim (H : Set (α → ℝ)) : ℕ∞ :=
   ⨆ (d : ℕ) (_ : ∃ (x : Fin d → α) (θ : Fin d → ℝ), PseudoShatters H x θ), (d : ℕ∞)
 
@@ -172,7 +178,7 @@ theorem PseudoShatters.injective {H : Set (α → ℝ)} {d : ℕ}
 
 /-- Pollard's pseudo-dimension coincides with the Vapnik–Chervonenkis dimension (`evcDim`) of
 the binary subgraph class `subgraphClass H`
-[Haussler1992, §4; AnthonyBartlett1999, Chapter 11]. -/
+[AnthonyBartlett1999, §11.2, p. 153]. -/
 theorem pseudoDim_eq_evcDim_subgraphClass (H : Set (α → ℝ)) :
     pseudoDim H = evcDim (subgraphClass H) := by
   classical

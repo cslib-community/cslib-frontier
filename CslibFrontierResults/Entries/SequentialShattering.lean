@@ -19,7 +19,7 @@ register_result "rakhlin-sridharan-tewari-sequential-sauer-shelah" where
   sources := [
     { paper := RakhlinSridharanTewari2015,
       theorem := "Theorem 5",
-      locator := "pp. 122–124" }
+      locator := "§6, p. 122" }
   ]
   theorems := [
     Cslib.MachineLearning.OnlineLearning.exists_seqTree_cover_of_seqFatDim_le,
@@ -34,6 +34,6 @@ register_result "rakhlin-sridharan-tewari-sequential-sauer-shelah" where
     depth-n complete binary instance tree x : SeqTree α n. Constructs a finite exact sequential \
     cover V : Finset (SeqTree (Fin (K + 1)) n) with V.card ≤ ∑_{i ≤ d} C(n, i) K^i for all \
     n, d ≥ 0 (per-tree form bounding N(0, F, n) = sup_z N(0, F, z)), giving \
-    (V.card : ℝ) ≤ (e K n / d)^d for 1 ≤ d ≤ n and 1 ≤ K, collapsing to (K + 1)^n for n ≤ d \
+    (V.card : ℝ) ≤ (e K n / d)^d for d ≤ n and 1 ≤ K, collapsing to (K + 1)^n for n ≤ d \
     (seqCoverSum_eq_add_one_pow_of_le), and specializing at K = 1 via \
     seqFatDim_bool_one_eq_littlestoneDim to Boolean classes with littlestoneDim H ≤ d."

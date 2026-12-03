@@ -13,6 +13,8 @@ public import Cslib.Probability.PMF
 public import CslibFrontier.MachineLearning.PACLearning.Realizable
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+public import Mathlib.SetTheory.Cardinal.ENat
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 
@@ -54,18 +56,17 @@ PAC learners), see `CslibFrontier.MachineLearning.PACLearning.VCLowerBound`.
 
 ## Main results
 
-* `Cslib.MachineLearning.PACLearning.exists_concept_uniformOfFinset_prob_error_ge`: under
-  `P = (PMF.uniformOfFinset W hW_ne).toMeasure` with `2 * m ≤ W.card`, some `c ∈ C` forces
-  `P {x | A S x ≠ c x} ≥ 1 / 4` with `P^m`-probability at least `1 / 2`.
-* `Cslib.MachineLearning.PACLearning.exists_realizable_uniformOfFinset_prob_error_ge`: the same
-  `(1 / 4, 1 / 2)` bound stated for the joint realizable distribution
-  `D = ((PMF.uniformOfFinset W hW_ne).map (fun x => (x, c x))).toMeasure` and `error D (A S)`.
+* `Cslib.MachineLearning.PACLearning.exists_realizable_uniformOfFinset_prob_error_ge`: under the
+  joint realizable distribution
+  `D = ((PMF.uniformOfFinset W hW_ne).map (fun x => (x, c x))).toMeasure` on a shattered nonempty
+  finite set `W` with `2 * m ≤ W.card`, some `c ∈ C` forces `error D (A S) ≥ 1 / 4` with
+  `D^m`-probability at least `1 / 2`.
 * `Cslib.MachineLearning.PACLearning.exists_realizable_prob_error_ge_eighth_ge_seventh`:
   textbook `(1 / 8, 1 / 7)` shattered-set lower bound
-  [ShalevShwartzBenDavid2014, §6.2, Corollary 6.4].
+  [ShalevShwartzBenDavid2014, §6.2, Corollary 6.4, p. 69].
 * `Cslib.MachineLearning.PACLearning.no_free_lunch`: textbook `(1 / 8, 1 / 7)` No-Free-Lunch
-  theorem on a finite nonempty domain with `2 * m ≤ Fintype.card α`
-  [ShalevShwartzBenDavid2014, §5.1, Theorem 5.1].
+  theorem on any nonempty domain `α` (finite or infinite) with `(2 * m : ℕ∞) ≤ ENat.card α`
+  [ShalevShwartzBenDavid2014, §5.1, Theorem 5.1, p. 61].
 
 ## References
 
@@ -101,30 +102,24 @@ private theorem card_univ_le_two_mul_bad_labelings [DecidableEq α] {W : Finset 
   have hpair : ∀ b : ↥W → Bool, isBad b ∨ isBad (flip b) := fun b => by
     by_contra hboth
     push Not at hboth
-    have hsame : (fun i => ((xs i).val, flip b (xs i))) = (fun i => ((xs i).val, b (xs i))) :=
-      funext fun i => by
-        have hi : xs i ∈ seen := Finset.mem_image_of_mem xs (Finset.mem_univ i)
-        simp [flip, hi]
     obtain ⟨hb1, hb2⟩ := hboth
+    have hsame : (fun i => ((xs i).val, flip b (xs i))) = (fun i => ((xs i).val, b (xs i))) :=
+      funext fun i => by simp [flip, seen]
     dsimp only [isBad] at hb1 hb2
     rw [hsame] at hb2
     set h := A (fun i => ((xs i).val, b (xs i)))
     let U : Finset ↥W := Finset.univ \ seen
     have hU_card : W.card - m ≤ U.card := by
       have hseen : seen.card ≤ m := Finset.card_image_le.trans (by simp)
-      have hcard : Fintype.card ↥W = W.card := Fintype.card_coe W
-      have hpart : U.card + seen.card = W.card := by
-        rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, hcard,
-          Nat.sub_add_cancel (hcard ▸ seen.card_le_univ)]
-      omega
-    have herr : ∀ (g : ↥W → Bool),
+      have hpart := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ seen)
+      rw [Finset.card_univ, Fintype.card_coe] at hpart
+      dsimp only [U]; omega
+    have herr (g : ↥W → Bool) :
         (U.filter fun w => h w.val ≠ g w).card ≤ (W.filter fun x => h x ≠ cOf g x).card :=
-      fun g => by
-        rw [← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
-        refine Finset.card_le_card fun x hx => ?_
-        obtain ⟨w, hw, rfl⟩ := Finset.mem_map.mp hx
-        obtain ⟨-, hwg⟩ := Finset.mem_filter.mp hw
-        exact Finset.mem_filter.mpr ⟨w.property, by simpa [hcOf g w] using hwg⟩
+      Finset.card_le_card_of_injOn Subtype.val
+        (fun w hw => Finset.mem_filter.mpr
+          ⟨w.property, by simpa [hcOf g w] using (Finset.mem_filter.mp hw).right⟩)
+        fun _ _ _ _ => Subtype.ext
     have hcovU : U.card ≤ (U.filter fun w => h w.val ≠ b w).card +
         (U.filter fun w => h w.val ≠ flip b w).card := by
       refine (Finset.card_le_card fun w hw => ?_).trans (Finset.card_union_le _ _)
@@ -193,26 +188,6 @@ private theorem exists_concept_two_mul_bad_samples {C : ConceptClass α Bool}
   ext xs
   simp only [bad, hcOf_eq b]
 
-/-- Disagreement probability of arbitrary functions under `(PMF.uniformOfFinset W hW_ne).toMeasure`
-equals the normalized disagreement count on `W` (without measurability assumptions). -/
-private theorem uniformOfFinset_toMeasure_ne [MeasurableSpace α] [MeasurableSingletonClass α]
-    {W : Finset α} (hW_ne : W.Nonempty) (f g : α → Bool) :
-    (PMF.uniformOfFinset W hW_ne).toMeasure {x : α | f x ≠ g x} =
-      open scoped Classical in ((W.filter fun x => f x ≠ g x).card : ℝ≥0∞) / W.card := by
-  classical
-  let μ : PMF α := PMF.uniformOfFinset W hW_ne
-  rw [PMF.toMeasure_apply_eq_toOuterMeasure, PMF.toOuterMeasure_apply,
-    tsum_eq_sum (s := W.filter fun x => f x ≠ g x)]
-  · have hcongr : ∀ a ∈ W.filter (fun x => f x ≠ g x),
-        Set.indicator {x : α | f x ≠ g x} μ a = (W.card : ℝ≥0∞)⁻¹ := fun a ha => by
-      obtain ⟨haW, hfg⟩ := Finset.mem_filter.mp ha
-      rw [Set.indicator_of_mem hfg]; simp [μ, PMF.uniformOfFinset_apply, haW]
-    rw [Finset.sum_congr rfl hcongr, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  · intro a ha
-    by_cases haW : a ∈ W
-    · exact Set.indicator_of_notMem (fun h => ha (Finset.mem_filter.mpr ⟨haW, h⟩)) μ
-    · simp [Set.indicator_apply, PMF.uniformOfFinset_apply, haW]
-
 /-- True 0-1 `error` of any (possibly non-measurable) hypothesis `h` under the graph pushforward
 `((PMF.uniformOfFinset W hW_ne).map (fun x => (x, c x))).toMeasure` equals the normalized
 disagreement count on `W`. -/
@@ -221,12 +196,11 @@ private theorem error_uniformOfFinset_map_graph [MeasurableSpace α] [Measurable
     error ((PMF.uniformOfFinset W hW_ne).map fun x => (x, c x)).toMeasure h =
       open scoped Classical in ((W.filter fun x => h x ≠ c x).card : ℝ≥0∞) / W.card := by
   classical
-  let μ : PMF α := PMF.uniformOfFinset W hW_ne
   simp only [error]
   rw [PMF.toMeasure_apply_eq_toOuterMeasure, PMF.toOuterMeasure_map_apply]
-  change μ.toOuterMeasure {x : α | h x ≠ c x} = _
-  rw [← PMF.toMeasure_apply_eq_toOuterMeasure]
-  exact uniformOfFinset_toMeasure_ne hW_ne h c
+  change (PMF.uniformOfFinset W hW_ne).toOuterMeasure {x : α | h x ≠ c x} = _
+  rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset, div_eq_mul_inv]
+  rfl
 
 /-- Lower-bound the `m`-fold product probability of an event containing the injective image of
 `Good : Finset (Fin m → W)` when every point in the image has product mass `(W.card ^ m)⁻¹` and
@@ -274,35 +248,9 @@ private theorem quarter_le_div_of_le_four_mul {N k : ℕ} (hN : 0 < N) (hk : N �
     one_div, ENNReal.inv_mul_le_iff (by norm_num) (by norm_num)]
   exact_mod_cast hk
 
-/-- **Uniform-distribution shattered-set lower bound.** If a Boolean concept class `C` shatters
-a nonempty finite set `W` with `2 * m ≤ W.card`, then under the uniform probability measure
-`P = (PMF.uniformOfFinset W hW_ne).toMeasure` on `W`, for every deterministic learning rule
-`A : LabeledSample α Bool m → α → Bool` there exists `c ∈ C` such that
-`P {x | A (fun i => (xs i, c (xs i))) x ≠ c x} ≥ 1 / 4` holds with `P^m`-probability at least
-`1 / 2`. -/
-theorem exists_concept_uniformOfFinset_prob_error_ge [MeasurableSpace α]
-    [MeasurableSingletonClass α] {C : ConceptClass α Bool} {W : Finset α}
-    (hW_ne : W.Nonempty) (hW : SetShatters C (W : Set α)) {m : ℕ} (hm : 2 * m ≤ W.card)
-    (A : LabeledSample α Bool m → α → Bool) :
-    let P : Measure α := (PMF.uniformOfFinset W hW_ne).toMeasure
-    ∃ c ∈ C, (1 / 2 : ℝ≥0∞) ≤
-      Measure.pi (fun _ : Fin m => P)
-        {xs : Fin m → α |
-          (1 / 4 : ℝ≥0∞) ≤ P {x : α | A (fun i => (xs i, c (xs i))) x ≠ c x}} := by
-  classical
-  intro P
-  have : IsProbabilityMeasure P := PMF.toMeasure.isProbabilityMeasure _
-  obtain ⟨c, hc, hGood⟩ := exists_concept_two_mul_bad_samples hW_ne hW hm A
-  refine ⟨c, hc, half_le_pi_of_two_mul_card hW_ne Subtype.val Subtype.val_injective
-    (fun w => ?_) hGood fun xs hxs => ?_⟩
-  · change (PMF.uniformOfFinset W hW_ne).toMeasure {w.val} = _
-    rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
-    simp [PMF.uniformOfFinset_apply, w.property]
-  · simp only [Set.mem_ofPred_eq, P, uniformOfFinset_toMeasure_ne hW_ne]
-    exact quarter_le_div_of_le_four_mul (Finset.card_pos.mpr hW_ne) (Finset.mem_filter.mp hxs).right
-
-/-- **Joint realizable uniform-distribution lower bound on a shattered set.** If `C` shatters a
-nonempty finite set `W` with `2 * m ≤ W.card`, then for every deterministic learner `A` there
+/-- **Joint realizable uniform-distribution lower bound on a shattered set** (sharpened
+`(1 / 4, 1 / 2)` form of [ShalevShwartzBenDavid2014, §6.2, Corollary 6.4, p. 69]). If `C` shatters
+a nonempty finite set `W` with `2 * m ≤ W.card`, then for every deterministic learner `A` there
 exists `c ∈ C` such that the realizable joint probability measure
 `D = ((PMF.uniformOfFinset W hW_ne).map (fun x => (x, c x))).toMeasure` satisfies `error D c = 0`,
 `IsRealizableBy D C`, and `ℙ_{S ~ D^m}(error D (A S) ≥ 1 / 4) ≥ 1 / 2`. -/
@@ -313,7 +261,7 @@ theorem exists_realizable_uniformOfFinset_prob_error_ge [MeasurableSpace α]
     ∃ c ∈ C,
       let D : Measure (α × Bool) :=
         ((PMF.uniformOfFinset W hW_ne).map fun x => (x, c x)).toMeasure
-      error D c = 0 ∧ IsRealizableBy D C ∧
+      IsProbabilityMeasure D ∧ error D c = 0 ∧ IsRealizableBy D C ∧
         (1 / 2 : ℝ≥0∞) ≤
           Measure.pi (fun _ : Fin m => D) {S | (1 / 4 : ℝ≥0∞) ≤ error D (A S)} := by
   classical
@@ -321,7 +269,7 @@ theorem exists_realizable_uniformOfFinset_prob_error_ge [MeasurableSpace α]
   let μD : PMF (α × Bool) := (PMF.uniformOfFinset W hW_ne).map fun x => (x, c x)
   have herr0 : error μD.toMeasure c = 0 := by
     simp [μD, error_uniformOfFinset_map_graph hW_ne]
-  refine ⟨c, hc, herr0, ⟨c, hc, herr0⟩,
+  refine ⟨c, hc, PMF.toMeasure.isProbabilityMeasure _, herr0, ⟨c, hc, herr0⟩,
     half_le_pi_of_two_mul_card hW_ne (fun w => (w.val, c w.val))
       (fun _ _ h => Subtype.ext (congrArg Prod.fst h)) (fun w => ?_) hGood fun xs hxs => ?_⟩
   · rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), PMF.map_apply,
@@ -332,11 +280,11 @@ theorem exists_realizable_uniformOfFinset_prob_error_ge [MeasurableSpace α]
   · simp only [Set.mem_ofPred_eq, error_uniformOfFinset_map_graph hW_ne]
     exact quarter_le_div_of_le_four_mul (Finset.card_pos.mpr hW_ne) (Finset.mem_filter.mp hxs).right
 
-/-- **Shattered-set No-Free-Lunch corollary** [ShalevShwartzBenDavid2014, §6.2, Corollary 6.4].
-If `C` shatters a nonempty finite set `W` with `2 * m ≤ W.card`, then for every deterministic
-learner `A` from `m` examples there exists a probability distribution `D` on `α × Bool` realized
-by some `c ∈ C` (specifically uniform on `{(x, c x) | x ∈ W}`) such that
-`ℙ_{S ~ D^m}(error D (A S) ≥ 1 / 8) ≥ 1 / 7`. -/
+/-- **Shattered-set No-Free-Lunch corollary**
+[ShalevShwartzBenDavid2014, §6.2, Corollary 6.4, p. 69]. If `C` shatters a nonempty finite set `W`
+with `2 * m ≤ W.card`, then for every deterministic learner `A` from `m` examples there exists a
+probability distribution `D` on `α × Bool` realized by some `c ∈ C` (specifically uniform on
+`{(x, c x) | x ∈ W}`) such that `ℙ_{S ~ D^m}(error D (A S) ≥ 1 / 8) ≥ 1 / 7`. -/
 theorem exists_realizable_prob_error_ge_eighth_ge_seventh [MeasurableSpace α]
     [MeasurableSingletonClass α] {C : ConceptClass α Bool} {W : Finset α}
     (hW_ne : W.Nonempty) (hW : SetShatters C (W : Set α)) {m : ℕ} (hm : 2 * m ≤ W.card)
@@ -347,31 +295,36 @@ theorem exists_realizable_prob_error_ge_eighth_ge_seventh [MeasurableSpace α]
       IsProbabilityMeasure D ∧ error D c = 0 ∧ IsRealizableBy D C ∧
         (1 / 7 : ℝ≥0∞) ≤
           Measure.pi (fun _ : Fin m => D) {S | (1 / 8 : ℝ≥0∞) ≤ error D (A S)} := by
-  obtain ⟨c, hc, herr0, hreal, hprob⟩ :=
+  obtain ⟨c, hc, hprob, herr0, hreal, hprob_ge⟩ :=
     exists_realizable_uniformOfFinset_prob_error_ge hW_ne hW hm A
-  refine ⟨c, hc, PMF.toMeasure.isProbabilityMeasure _, herr0, hreal, ?_⟩
+  refine ⟨c, hc, hprob, herr0, hreal, ?_⟩
   have h17 : (1 / 7 : ℝ≥0∞) ≤ 1 / 2 := by norm_num
   have h18 : (1 / 8 : ℝ≥0∞) ≤ 1 / 4 := by norm_num
-  exact (h17.trans hprob).trans (measure_mono fun _ hS => h18.trans hS)
+  exact (h17.trans hprob_ge).trans (measure_mono fun _ hS => h18.trans hS)
 
-/-- **No-Free-Lunch Theorem** [ShalevShwartzBenDavid2014, §5.1, Theorem 5.1]. On any finite
-nonempty domain `α` with measurable singletons, if `2 * m ≤ Fintype.card α`, then for every
-deterministic binary learner `A` from `m` examples there exist a labeling `f : α → Bool` and a
-probability distribution `D` on `α × Bool` (uniform on the graph of `f`) with `error D f = 0`
-and `ℙ_{S ~ D^m}(error D (A S) ≥ 1 / 8) ≥ 1 / 7`. -/
-theorem no_free_lunch [MeasurableSpace α] [MeasurableSingletonClass α] [Fintype α] [Nonempty α]
-    {m : ℕ} (hm : 2 * m ≤ Fintype.card α) (A : LabeledSample α Bool m → α → Bool) :
+/-- **No-Free-Lunch Theorem** [ShalevShwartzBenDavid2014, §5.1, Theorem 5.1, p. 61]. On any
+nonempty domain `α` (finite or infinite) with measurable singletons, if
+`(2 * m : ℕ∞) ≤ ENat.card α`, then for every deterministic binary learner `A` from `m` examples
+there exist a labeling `f : α → Bool` and a probability distribution `D` on `α × Bool` with
+`error D f = 0` and `ℙ_{S ~ D^m}(error D (A S) ≥ 1 / 8) ≥ 1 / 7`. -/
+theorem no_free_lunch [MeasurableSpace α] [MeasurableSingletonClass α] [Nonempty α]
+    {m : ℕ} (hm : (2 * m : ℕ∞) ≤ ENat.card α) (A : LabeledSample α Bool m → α → Bool) :
     ∃ (f : α → Bool) (D : Measure (α × Bool)),
       IsProbabilityMeasure D ∧ error D f = 0 ∧
         (1 / 7 : ℝ≥0∞) ≤
           Measure.pi (fun _ : Fin m => D) {S | (1 / 8 : ℝ≥0∞) ≤ error D (A S)} := by
   classical
-  have huniv : SetShatters (Set.univ : ConceptClass α Bool)
-      ((Finset.univ : Finset α) : Set α) := fun U _ =>
-    ⟨fun x => decide (x ∈ U), Set.mem_univ _, by ext x; simp⟩
+  obtain ⟨W, hW_ne, hWc⟩ : ∃ W : Finset α, W.Nonempty ∧ 2 * m ≤ W.card := by
+    rcases finite_or_infinite α with _ | _
+    · cases nonempty_fintype α
+      rw [ENat.card_eq_coe_fintype_card] at hm
+      exact ⟨Finset.univ, Finset.univ_nonempty, by exact_mod_cast hm⟩
+    · obtain ⟨W, hWc⟩ := Infinite.exists_subset_card_eq α (max 1 (2 * m))
+      exact ⟨W, Finset.card_pos.mp (by omega), by omega⟩
+  have hsh : SetShatters (Set.univ : ConceptClass α Bool) (W : Set α) := fun U hU =>
+    ⟨fun x => decide (x ∈ U), Set.mem_univ _, by ext x; simpa using fun hx => hU hx⟩
   obtain ⟨f, -, hprob, herr0, -, hge⟩ :=
-    exists_realizable_prob_error_ge_eighth_ge_seventh Finset.univ_nonempty huniv
-      (by simpa using hm) A
+    exists_realizable_prob_error_ge_eighth_ge_seventh hW_ne hsh hWc A
   exact ⟨f, _, hprob, herr0, hge⟩
 
 end Cslib.MachineLearning.PACLearning

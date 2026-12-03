@@ -90,13 +90,4 @@ example : seqFatDim (finClassToReal unitGapClass) 2 = 0 := by
       cases r <;> rcases hh₁ with rfl | rfl <;> rcases hh₂ with rfl | rfl <;>
         simp at h₁0 h₂0 <;> linarith
 
-/-- Distinct adaptively realized Boolean paths on a shattered depth-`2` tree require at least `4`
-trees in any sequential cover, matching `seqCoverSum 1 2 2 = (1 + 1) ^ 2 = 4`. -/
-example (V : Finset (SeqTree Bool 2))
-    (hcov : ∀ ε : Fin 2 → Bool, ∃ v ∈ V, ∀ i : Fin 2, v.evalPath ε i = ε i) :
-    4 ≤ V.card := by
-  have h := card_le_of_seqTree_cover (P := Finset.univ) (label := id)
-    (fun ε _ => hcov ε) (fun _ _ _ _ i₀ _ hne => ⟨i₀, le_rfl, hne⟩)
-  simpa using h
-
 end CslibFrontierTests.MachineLearning.OnlineLearning.SequentialShattering

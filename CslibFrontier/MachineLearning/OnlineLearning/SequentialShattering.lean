@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Data.Fintype.EquivFin
 
 /-!
@@ -23,12 +24,12 @@ binary classes (`SeqShatters`) recovers the Littlestone mistake-tree dimension
 
 For discrete `{0, …, K}`-valued classes with scale-`1` sequential fat-shattering dimension at
 most `d`, we prove the sequential Sauer–Shelah covering bound of Rakhlin, Sridharan, and Tewari
-[RakhlinSridharanTewari2015, Theorem 5]: on every depth-`n` instance tree `x : SeqTree α n`,
-there is a covering family `V` of depth-`n` label trees of cardinality at most
+[RakhlinSridharanTewari2015, §6, Theorem 5, p. 122]: on every depth-`n` instance tree
+`x : SeqTree α n`, there is a covering family `V` of depth-`n` label trees of cardinality at most
 `seqCoverSum K n d = ∑ i ∈ range (d + 1), n.choose i * K ^ i`, bounded by `(e * K * n / d) ^ d`
-when `1 ≤ d ≤ n` and `1 ≤ K` and equal to `(K + 1) ^ n` when `n ≤ d`. Specializing to `K = 1`
-gives the binary bound `∑ i ∈ range (d + 1), n.choose i ≤ (e * n / d) ^ d` for classes of
-Littlestone dimension at most `d`.
+when `d ≤ n` and `1 ≤ K` and equal to `(K + 1) ^ n` when `n ≤ d`. Specializing to `K = 1` gives
+the binary bound `∑ i ∈ range (d + 1), n.choose i ≤ (e * n / d) ^ d` for classes of Littlestone
+dimension at most `d`.
 
 ## Main definitions
 
@@ -62,8 +63,6 @@ Littlestone dimension at most `d`.
 * `Cslib.MachineLearning.OnlineLearning.exists_bool_seqTree_cover_of_littlestoneDim_le` and
   `Cslib.MachineLearning.OnlineLearning.exists_bool_seqTree_cover_le_exp_pow`: binary
   specialization in terms of `littlestoneDim`.
-* `Cslib.MachineLearning.OnlineLearning.card_le_of_seqTree_cover`: distinct adaptively
-  separated root-to-leaf paths occupy distinct trees in any sequential tree cover.
 
 ## References
 
@@ -362,7 +361,7 @@ theorem seqFatShatters_boolClassToReal_one_iff {α : Type*} {H : Set (α → Boo
     cases ε i <;> norm_num
 
 /-- At scale `1`, the sequential fat-shattering dimension of a `{0, 1}`-valued class equals
-its Littlestone dimension [RakhlinSridharanTewari2015, §4]. -/
+its Littlestone dimension [RakhlinSridharanTewari2015, §6, pp. 121–122]. -/
 theorem seqFatDim_bool_one_eq_littlestoneDim {α : Type*} (H : Set (α → Bool)) :
     seqFatDim (boolClassToReal H) 1 = littlestoneDim H := by
   simp only [seqFatDim, seqFatShatters_boolClassToReal_one_iff,
@@ -419,47 +418,21 @@ theorem seqCoverSum_eq_add_one_pow_of_le {K n d : ℕ} (hnd : n ≤ d) :
     rw [Nat.choose_eq_zero_of_lt (Nat.lt_of_succ_le (not_lt.mp (mt Finset.mem_range.mpr hi))),
       zero_mul]
 
-/-- Exponential upper bound `seqCoverSum K n d ≤ (e * K * n / d) ^ d` for `1 ≤ d ≤ n` and
-`1 ≤ K` [RakhlinSridharanTewari2015, Theorem 5]. -/
-theorem seqCoverSum_le_exp_mul_div_pow {K n d : ℕ} (hK : 1 ≤ K) (hd : 1 ≤ d) (hdn : d ≤ n) :
+/-- Exponential upper bound `seqCoverSum K n d ≤ (e * K * n / d) ^ d` for `d ≤ n` and `1 ≤ K`
+[RakhlinSridharanTewari2015, §6, Theorem 5, p. 122]. -/
+theorem seqCoverSum_le_exp_mul_div_pow {K n d : ℕ} (hK : 1 ≤ K) (hdn : d ≤ n) :
     (seqCoverSum K n d : ℝ) ≤ (Real.exp 1 * K * n / d) ^ d := by
-  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (hd.trans hdn)
-  have hK_pos : (0 : ℝ) < K := Nat.cast_pos.mpr hK
-  have hdn_div : (d : ℝ) / n ≤ 1 := (div_le_one hn_pos).mpr (Nat.cast_le.mpr hdn)
   have hK1 : (1 : ℝ) ≤ K := Nat.one_le_cast.mpr hK
-  have hscaled : ((d : ℝ) / (K * n)) ^ d * (seqCoverSum K n d : ℝ) ≤ Real.exp d := by
-    rw [seqCoverSum, Nat.cast_sum, Finset.mul_sum]
-    simp only [Nat.cast_mul, Nat.cast_pow]
-    calc ∑ i ∈ Finset.range (d + 1),
-          ((d : ℝ) / (K * n)) ^ d * ((n.choose i : ℝ) * (K : ℝ) ^ i)
-        ≤ ∑ i ∈ Finset.range (d + 1), ((d : ℝ) / n) ^ i * 1 ^ (n - i) * (n.choose i : ℝ) := by
-          refine Finset.sum_le_sum fun i hi => ?_
-          have hid : i ≤ d := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-          have hpow_d : ((d : ℝ) / n) ^ d ≤ ((d : ℝ) / n) ^ i :=
-            pow_le_pow_of_le_one (by positivity) hdn_div hid
-          have hK_div : (K : ℝ) ^ i / (K : ℝ) ^ d ≤ 1 :=
-            (div_le_one (by positivity)).mpr (pow_le_pow_right₀ hK1 hid)
-          calc ((d : ℝ) / (K * n)) ^ d * ((n.choose i : ℝ) * (K : ℝ) ^ i)
-              = (n.choose i : ℝ) * (((d : ℝ) / n) ^ d * ((K : ℝ) ^ i / (K : ℝ) ^ d)) := by
-                rw [div_pow, div_pow, mul_pow]; field_simp
-            _ ≤ (n.choose i : ℝ) * (((d : ℝ) / n) ^ i * 1) :=
-                mul_le_mul_of_nonneg_left
-                  (mul_le_mul hpow_d hK_div (by positivity) (by positivity))
-                  (Nat.cast_nonneg _)
-            _ = ((d : ℝ) / n) ^ i * 1 ^ (n - i) * (n.choose i : ℝ) := by rw [one_pow]; ring
-      _ ≤ ∑ i ∈ Finset.range (n + 1), ((d : ℝ) / n) ^ i * 1 ^ (n - i) * (n.choose i : ℝ) :=
-          Finset.sum_le_sum_of_subset_of_nonneg
-            (Finset.range_mono (Nat.succ_le_succ hdn)) (fun _ _ _ => by positivity)
-      _ = ((d : ℝ) / n + 1) ^ n := (add_pow ((d : ℝ) / n) 1 n).symm
-      _ ≤ (Real.exp ((d : ℝ) / n)) ^ n :=
-          pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) n
-      _ = Real.exp d := by rw [← Real.exp_natCast_mul]; congr 1; field_simp
-  rw [← mul_le_mul_iff_right₀ (show (0 : ℝ) < ((d : ℝ) / (K * n)) ^ d by positivity)]
-  refine hscaled.trans_eq ?_
-  rw [show Real.exp d = (Real.exp 1) ^ d by rw [← Real.exp_natCast_mul, mul_one], ← mul_pow]
-  congr 1
-  field_simp
+  calc (seqCoverSum K n d : ℝ)
+      = ∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ) * (K : ℝ) ^ i := by simp [seqCoverSum]
+    _ ≤ ∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ) * (K : ℝ) ^ d :=
+        Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
+          (pow_le_pow_right₀ hK1 (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)))
+          (Nat.cast_nonneg _)
+    _ = (∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ)) * (K : ℝ) ^ d := (Finset.sum_mul ..).symm
+    _ ≤ (Real.exp 1 * n / d) ^ d * (K : ℝ) ^ d :=
+        mul_le_mul_of_nonneg_right (Cslib.sum_choose_le_exp_one_mul_div_pow hdn) (by positivity)
+    _ = (Real.exp 1 * K * n / d) ^ d := by rw [← mul_pow]; congr 1; ring
 
 /-- Padded enumeration of a finite set `S` of size at most `B` by `Fin B`, covering `S`. -/
 private theorem exists_padded_enum {γ : Type*} [Inhabited γ] {B : ℕ} (S : Finset γ)
@@ -572,38 +545,28 @@ private theorem exists_seqTree_cover_of_not_seqFatShatters {α : Type*} (K : ℕ
       simp only [bStar, hex, ↓reduceDIte]
       exact eq_of_seqFatShatters_root_fibers hH r ht ht'
     have hper : ∀ b : Fin (K + 1), ∃ Vb : Finset (SeqTree (Fin (K + 1)) (n + 1)),
-        Vb.card ≤ (if b = bStar then seqCoverSum K n (d + 1) else seqCoverSum K n d) ∧
+        Vb.card ≤ seqCoverSum K n (if b = bStar then d + 1 else d) ∧
         ∀ h ∈ Hj b, ∀ ε : Fin (n + 1) → Bool, ∃ v ∈ Vb, ∀ i : Fin (n + 1),
           v.evalPath ε i = h ((SeqTree.branch r xL xR).evalPath ε i) := fun b => by
-      by_cases hb : b = bStar
-      · have hHb : ∀ t : SeqTree α (d + 2), ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t :=
-          fun t ht => hH t (ht.mono (Set.image_mono fun _ hf => hf.left))
-        obtain ⟨VL, hVL, hcL⟩ := exists_seqTree_cover_of_not_seqFatShatters K n (d + 1) hHb xL
-        obtain ⟨VR, hVR, hcR⟩ := exists_seqTree_cover_of_not_seqFatShatters K n (d + 1) hHb xR
-        simpa only [hb, ↓reduceIte] using
-          pair_branch_covers r b (fun _ (hh : _ ∈ Hj b) => hh.right) hVL hVR hcL hcR
-      · obtain ⟨VL, hVL, hcL⟩ :=
-          exists_seqTree_cover_of_not_seqFatShatters K n d (hsmall b hb) xL
-        obtain ⟨VR, hVR, hcR⟩ :=
-          exists_seqTree_cover_of_not_seqFatShatters K n d (hsmall b hb) xR
-        simpa only [hb, ↓reduceIte] using
-          pair_branch_covers r b (fun _ (hh : _ ∈ Hj b) => hh.right) hVL hVR hcL hcR
+      let d' : ℕ := if b = bStar then d + 1 else d
+      have hHb : ∀ t : SeqTree α (d' + 1), ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t := by
+        by_cases hb : b = bStar
+        · rw [show d' = d + 1 by simp [d', hb]]
+          exact fun t ht => hH t (ht.mono (Set.image_mono fun _ hf => hf.left))
+        · rw [show d' = d by simp [d', hb]]; exact hsmall b hb
+      obtain ⟨VL, hVL, hcL⟩ := exists_seqTree_cover_of_not_seqFatShatters K n d' hHb xL
+      obtain ⟨VR, hVR, hcR⟩ := exists_seqTree_cover_of_not_seqFatShatters K n d' hHb xR
+      exact pair_branch_covers r b (fun _ (hh : _ ∈ Hj b) => hh.right) hVL hVR hcL hcR
     choose Vb hVb_card hVb_cov using hper
     refine ⟨Finset.univ.biUnion Vb, ?_, fun h hh ε =>
       let ⟨v, hv, hvp⟩ := hVb_cov (h r) h ⟨hh, rfl⟩ ε
       ⟨v, Finset.mem_biUnion.mpr ⟨h r, Finset.mem_univ _, hv⟩, hvp⟩⟩
     calc (Finset.univ.biUnion Vb).card
-        ≤ ∑ b : Fin (K + 1),
-            (if b = bStar then seqCoverSum K n (d + 1) else seqCoverSum K n d) :=
+        ≤ ∑ b : Fin (K + 1), seqCoverSum K n (if b = bStar then d + 1 else d) :=
           Finset.card_biUnion_le.trans (Finset.sum_le_sum fun b _ => hVb_card b)
-      _ = seqCoverSum K n (d + 1) + K * seqCoverSum K n d := by
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ bStar)]
-          simp only [↓reduceIte]
-          rw [Finset.sum_congr (g := fun _ => seqCoverSum K n d) rfl
-              fun x hx => by simp [(Finset.mem_erase.mp hx).left],
-            Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ bStar),
-            Finset.card_univ, Fintype.card_fin, Nat.add_sub_cancel, smul_eq_mul]
-      _ = seqCoverSum K (n + 1) (d + 1) := (seqCoverSum_succ K n d).symm
+      _ = seqCoverSum K (n + 1) (d + 1) := by
+          simp [apply_ite (seqCoverSum K n), Finset.sum_ite, Finset.filter_eq', Finset.filter_ne',
+            seqCoverSum_succ]
 
 /-- **Sequential Sauer–Shelah tree-covering bound** [RakhlinSridharanTewari2015, Theorem 5].
 For any `{0, …, K}`-valued hypothesis class `H` with `seqFatDim (finClassToReal H) 1 ≤ d` and
@@ -621,18 +584,18 @@ theorem exists_seqTree_cover_of_seqFatDim_le {α : Type*} {K n d : ℕ}
   exact Nat.not_succ_le_self d (Nat.cast_le.mp (ht.le_seqFatDim.trans hdim))
 
 /-- Exponential form of the Rakhlin–Sridharan–Tewari sequential covering bound
-[RakhlinSridharanTewari2015, Theorem 5]: for `{0, …, K}`-valued classes with
-`seqFatDim (finClassToReal H) 1 ≤ d`, `1 ≤ d ≤ n`, and `1 ≤ K`, every depth-`n` instance tree
-admits a sequential `0`-cover of cardinality at most `(e * K * n / d) ^ d`. -/
-theorem exists_seqTree_cover_le_exp_pow {α : Type*} {K n d : ℕ} (hK : 1 ≤ K) (hd : 1 ≤ d)
-    (hdn : d ≤ n) {H : Set (α → Fin (K + 1))} (hdim : seqFatDim (finClassToReal H) 1 ≤ d)
+[RakhlinSridharanTewari2015, §6, Theorem 5, p. 122]: for `{0, …, K}`-valued classes with
+`seqFatDim (finClassToReal H) 1 ≤ d`, `d ≤ n`, and `1 ≤ K`, every depth-`n` instance tree admits a
+sequential `0`-cover of cardinality at most `(e * K * n / d) ^ d`. -/
+theorem exists_seqTree_cover_le_exp_pow {α : Type*} {K n d : ℕ} (hK : 1 ≤ K) (hdn : d ≤ n)
+    {H : Set (α → Fin (K + 1))} (hdim : seqFatDim (finClassToReal H) 1 ≤ d)
     (x : SeqTree α n) :
     ∃ V : Finset (SeqTree (Fin (K + 1)) n),
       (V.card : ℝ) ≤ (Real.exp 1 * K * n / d) ^ d ∧
       ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
         v.evalPath ε i = h (x.evalPath ε i) := by
   obtain ⟨V, hVc, hcov⟩ := exists_seqTree_cover_of_seqFatDim_le hdim x
-  exact ⟨V, (Nat.cast_le.mpr hVc).trans (seqCoverSum_le_exp_mul_div_pow hK hd hdn), hcov⟩
+  exact ⟨V, (Nat.cast_le.mpr hVc).trans (seqCoverSum_le_exp_mul_div_pow hK hdn), hcov⟩
 
 /-- **Binary sequential Sauer–Shelah tree-covering bound**
 [RakhlinSridharanTewari2015, Theorem 5, `k = 1`]. For any Boolean concept class `H` with
@@ -666,54 +629,17 @@ theorem exists_bool_seqTree_cover_of_littlestoneDim_le {α : Type*} {n d : ℕ}
   cases h (x.evalPath ε i) <;> rfl
 
 /-- Exponential form of the binary sequential Sauer–Shelah covering bound
-[RakhlinSridharanTewari2015, Theorem 5, `k = 1`]: for `1 ≤ d ≤ n` and `littlestoneDim H ≤ d`,
-every depth-`n` instance tree admits a sequential Boolean tree cover of size at most
-`(e * n / d) ^ d`. -/
-theorem exists_bool_seqTree_cover_le_exp_pow {α : Type*} {n d : ℕ} (hd : 1 ≤ d) (hdn : d ≤ n)
+[RakhlinSridharanTewari2015, §6, Theorem 5, p. 122, `k = 1`]: for `d ≤ n` and
+`littlestoneDim H ≤ d`, every depth-`n` instance tree admits a sequential Boolean tree cover of
+size at most `(e * n / d) ^ d`. -/
+theorem exists_bool_seqTree_cover_le_exp_pow {α : Type*} {n d : ℕ} (hdn : d ≤ n)
     {H : Set (α → Bool)} (hdim : littlestoneDim H ≤ d) (x : SeqTree α n) :
     ∃ V : Finset (SeqTree Bool n),
       (V.card : ℝ) ≤ (Real.exp 1 * n / d) ^ d ∧
       ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
         v.evalPath ε i = h (x.evalPath ε i) := by
   obtain ⟨V, hVc, hcov⟩ := exists_bool_seqTree_cover_of_littlestoneDim_le hdim x
-  have hexp := seqCoverSum_le_exp_mul_div_pow (K := 1) le_rfl hd hdn
-  rw [seqCoverSum_one_left, Nat.cast_one, mul_one] at hexp
-  exact ⟨V, (Nat.cast_le.mpr hVc).trans hexp, hcov⟩
-
-/-- **Distinct adaptively realized paths occupy distinct covering trees.** If each path
-`ε ∈ P` is matched by some tree `v ∈ V` with labels `label ε i`, and whenever two paths
-`ε₁, ε₂ ∈ P` first disagree at depth `i₀` they produce distinct labels `label ε₁ j ≠ label ε₂ j`
-at some depth `j ≤ i₀`, then `P.card ≤ V.card`. -/
-theorem card_le_of_seqTree_cover {β : Type*} {n : ℕ} {P : Finset (Fin n → Bool)}
-    {V : Finset (SeqTree β n)} {label : (Fin n → Bool) → Fin n → β}
-    (hcov : ∀ ε ∈ P, ∃ v ∈ V, ∀ i : Fin n, v.evalPath ε i = label ε i)
-    (hsep : ∀ ε₁ ∈ P, ∀ ε₂ ∈ P, ∀ i₀ : Fin n,
-      (∀ k : Fin n, k < i₀ → ε₁ k = ε₂ k) → ε₁ i₀ ≠ ε₂ i₀ →
-      ∃ j : Fin n, j ≤ i₀ ∧ label ε₁ j ≠ label ε₂ j) :
-    P.card ≤ V.card := by
-  classical
-  let pick : (p : P) → V := fun p =>
-    ⟨(hcov p.val p.property).choose, (hcov p.val p.property).choose_spec.left⟩
-  have hinj : Function.Injective pick := by
-    intro p₁ p₂ heq
-    by_contra hne
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp fun h => hne (Subtype.ext h)
-    let S : Finset (Fin n) := Finset.univ.filter fun k => p₁.val k ≠ p₂.val k
-    have hSne : S.Nonempty := ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
-    let i₀ : Fin n := S.min' hSne
-    have hi₀_ne : p₁.val i₀ ≠ p₂.val i₀ := (Finset.mem_filter.mp (Finset.min'_mem S hSne)).right
-    have hi₀_prev : ∀ k : Fin n, k < i₀ → p₁.val k = p₂.val k := fun k hk => by
-      by_contra hkne
-      exact not_le_of_gt hk (Finset.min'_le S k (Finset.mem_filter.mpr ⟨Finset.mem_univ k, hkne⟩))
-    obtain ⟨j, hji₀, hj_ne⟩ := hsep p₁.val p₁.property p₂.val p₂.property i₀ hi₀_prev hi₀_ne
-    have hv_eq : (pick p₁).val = (pick p₂).val := congrArg Subtype.val heq
-    have hp₁ : (pick p₁).val.evalPath p₁.val j = label p₁.val j :=
-      (hcov p₁.val p₁.property).choose_spec.right j
-    have hp₂ : (pick p₂).val.evalPath p₂.val j = label p₂.val j :=
-      (hcov p₂.val p₂.property).choose_spec.right j
-    have hcongr : (pick p₁).val.evalPath p₁.val j = (pick p₁).val.evalPath p₂.val j :=
-      SeqTree.evalPath_congr _ fun k hk => hi₀_prev k (hk.trans_le hji₀)
-    exact hj_ne (hp₁.symm.trans (hcongr.trans (hv_eq ▸ hp₂)))
-  simpa using Fintype.card_le_of_injective pick hinj
+  refine ⟨V, ((Nat.cast_le.mpr hVc).trans_eq (by simp)).trans
+    (Cslib.sum_choose_le_exp_one_mul_div_pow hdn), hcov⟩
 
 end Cslib.MachineLearning.OnlineLearning
