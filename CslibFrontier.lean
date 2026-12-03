@@ -10500,6 +10500,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.Advantage
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage1
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PermMatching
+public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Rotation
 public import CslibFrontier.Crypto.Computational.CramerShoup
