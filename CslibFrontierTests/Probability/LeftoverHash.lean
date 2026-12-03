@@ -19,8 +19,8 @@ set_option linter.privateModule false
 /-! Leftover hashing in bits, with concrete parameters.
 
 A source with min-entropy at least `k`, hashed by an independent public two-universal family into
-a set of size `2 ^ m`, is within statistical distance `√(2 ^ (m - k)) / 2` of the seed paired with
-an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the Toeplitz family
+a set of size `2 ^ m`, is within statistical distance `Real.sqrt (2 ^ (m - k)) / 2` of the seed
+paired with an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the Toeplitz family
 over `ZMod 2` and for uniformly random Boolean matrices. The scalar affine family `x ↦ a x + b`
 over a finite field is two-universal. -/
 
@@ -29,8 +29,8 @@ namespace CslibFrontierTests.Probability.LeftoverHash
 open Cslib Cslib.Probability Cslib.Probability.PMF
 
 /-- The leftover hash lemma for a `k`-source and a two-universal family into `2 ^ m` values, in
-bits: the joint law of the seed and the digest is within `√(2 ^ (m - k)) / 2` of the seed paired
-with an independent uniform value. -/
+bits: the joint law of the seed and the digest is within `Real.sqrt (2 ^ (m - k)) / 2` of the
+seed paired with an independent uniform value. -/
 private theorem leftover_hash_two_pow {Seed Input Output : Type} [Fintype Seed] [Finite Input]
     [Fintype Output] [Nonempty Output] {seed : PMF Seed} {hash : Seed → Input → Output}
     (hhash : IsTwoUniversal seed hash) {m : ℕ} (hm : Fintype.card Output = 2 ^ m)
@@ -45,7 +45,7 @@ private theorem leftover_hash_two_pow {Seed Input Output : Type} [Fintype Seed] 
   rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos,
     sub_eq_add_neg]
 
-/-- `√(2 ^ (64 - 128)) / 2 = 2⁻³³`. -/
+/-- `Real.sqrt (2 ^ (64 - 128)) / 2 = 2⁻³³`. -/
 private theorem sqrt_two_rpow_sub : Real.sqrt (2 ^ (((64 : ℕ) : ℝ) - 128)) / 2 = 1 / 2 ^ 33 := by
   rw [show ((64 : ℕ) : ℝ) - 128 = ((-32 : ℤ) : ℝ) * 2 by norm_num, Real.rpow_mul zero_le_two,
     Real.rpow_intCast, Real.rpow_two, Real.sqrt_sq (by positivity)]
