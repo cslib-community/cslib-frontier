@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.OptionMatch
 
 
 /-!
@@ -361,12 +362,9 @@ private theorem isPPTOn_simChalLoopStepWord (preRounds : ℕ → ℕ)
       (fun p => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simChalLoopStepBody preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  exact (IsPPTOn.optionElim
-    (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
-    (onNone := fun _ => return none)
-    (onSome := fun p cs => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 cs)
-    (by fun_prop) (by fun_prop) (by fun_prop)).congr
-      fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
+  unfold simChalLoopStepWord
+  option_match_to_elim
+  fun_prop
 
 /-- Standalone word-level simulator challenge loop matching `challengeLoopSim`. -/
 noncomputable def runSimChalLoopWord (preRounds : ℕ → ℕ)
@@ -605,17 +603,10 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
       simChalLoopStepWord preRounds Com tag S bound sys nfGen adv a)
     hcount hinit hstep inv hbase hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
-  have hguess : IsPPTOn (encProd encWordSimChalArgs (encOption encWordSimChalState)) encBool
-      fun p => match p.2 with
-        | none => return false
-        | some cs => adv.guess p.1.n cs.st :=
-    (IsPPTOn.optionElim
-      (opt := fun p : WordSimChalArgs × Option WordSimChalState => p.2)
-      (onNone := fun _ => pure false)
-      (onSome := fun p cs => adv.guess p.1.n cs.st)
-      (by fun_prop) (by fun_prop) (by have := hadv.guess; fun_prop)).congr
-        fun p => by cases p.2 <;> rfl
-  exact IsPPTOn.bind_pair hloop hguess
+  apply hloop.bind_with
+  have := hadv.guess
+  option_match_to_elim
+  fun_prop
 
 private theorem simChalLoopStepWord_eq {preRounds : ℕ → ℕ}
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -894,12 +885,9 @@ private theorem isPPTOn_simPreLoopStepWord
       (encOption encWordSimPreState)
       (fun p => simPreLoopStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simPreLoopStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv
-  exact (IsPPTOn.optionElim
-    (opt := fun p : WordSimPreArgs × Option WordSimPreState => p.2)
-    (onNone := fun _ => return none)
-    (onSome := fun p ps => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 ps)
-    (by fun_prop) (by fun_prop) (by fun_prop)).congr
-      fun p => by rcases p with ⟨_, _ | _⟩ <;> rfl
+  unfold simPreLoopStepWord
+  option_match_to_elim
+  fun_prop
 
 /-- Standalone word-level simulator pre-challenge loop followed by `runSimChalLoopWord`. -/
 noncomputable def runSimPreLoopWord
@@ -1126,22 +1114,10 @@ private theorem isPPTOn_runSimPreLoopWord
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
   have hchal := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  have htail : IsPPTOn (encProd encWordSimPreArgs (encOption encWordSimPreState)) encBool
-      fun p => match p.2 with
-        | none => return false
-        | some ps =>
-          runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
-            (p.1.challengeArgs (challengeSpends p.1.n) ps) :=
-    (IsPPTOn.optionElim
-      (opt := fun p : WordSimPreArgs × Option WordSimPreState => p.2)
-      (onNone := fun _ => pure false)
-      (onSome := fun p ps =>
-        runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
-          (p.1.challengeArgs (challengeSpends p.1.n) ps))
-      (by fun_prop) (by fun_prop)
-      (hchal.preprocess (by dsimp only [WordSimPreArgs.challengeArgs]; fun_prop))).congr
-        fun p => by cases p.2 <;> rfl
-  exact IsPPTOn.bind_pair hloop htail
+  apply hloop.bind_with
+  option_match_to_elim
+  dsimp only [WordSimPreArgs.challengeArgs]
+  fun_prop
 
 private theorem simPreLoopStepWord_eq
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -1205,28 +1181,24 @@ private theorem run_simPreLoopIterate_eq {preRounds challengeSpends : ℕ → �
               (preSpendChoiceDecoder.decode rawChoice).debit⟩)
           rPrime = cPrime := rfl
       conv_rhs => simp only [hcEq]
+      let args : WordSimPreArgs := ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
+        ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩
       refine simSpendAfterOpen_bind_congr S tag bound n pk cPrime
         (sys.simulate n ck (encProofStatement (.spend ⟨pk, ctx, noteSel.nf, choice.debit, cPrime⟩)))
         (fun pi => adv.finalizePre n (preRounds n - (rem' + 1)) choice.st noteSel.nf choice.debit
           cPrime pi)
         ((ProbComp.eval (OracleComp.iterate rem'
-          (simPreLoopStepWord Com tag S bound sys nfGen adv
-            ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
-              ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩)
+          (simPreLoopStepWord Com tag S bound sys nfGen adv args)
           none)).bind fun a => ProbComp.eval (match a with
             | none => pure false
             | some ps =>
               runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
-                ⟨n, ck, dummyNf, cutoff, challengeSpends n,
-                  if b then ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-                  else ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩⟩))
+                (args.challengeArgs (challengeSpends n) ps)))
         (fun resp =>
           let noteUpdated : SimNote (List Bool) :=
             ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
           (ProbComp.eval (OracleComp.iterate rem'
-            (simPreLoopStepWord Com tag S bound sys nfGen adv
-              ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
-                ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩)
+            (simPreLoopStepWord Com tag S bound sys nfGen adv args)
             (some ⟨pk, ctx, if choice.client then note0 else noteUpdated,
               if choice.client then noteUpdated else note1, resp.st,
               preRounds n - (rem' + 1) + 1⟩))).bind fun a =>
@@ -1234,9 +1206,7 @@ private theorem run_simPreLoopIterate_eq {preRounds challengeSpends : ℕ → �
               | none => pure false
               | some ps =>
                 runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
-                  ⟨n, ck, dummyNf, cutoff, challengeSpends n,
-                    if b then ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-                    else ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩⟩))
+                  (args.challengeArgs (challengeSpends n) ps)))
         (fun resp =>
           let noteUpdated : SimNote (List Bool) :=
             ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
