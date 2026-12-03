@@ -261,7 +261,12 @@ theorem toPGL_injective {e e' : OnePortError K} (hR : e.R ≠ 0) (hR' : e'.R ≠
   have h01 := hij 0 1
   have h10 := hij 1 0
   have h11 := hij 1 1
-  simp [Matrix.mul_apply, Fin.sum_univ_two] at h00 h01 h10 h11
+  simp only [Fin.isValue, Units.val_mul, Matrix.GeneralLinearGroup.val_mkOfDetNeZero,
+    Matrix.GeneralLinearGroup.coe_scalar, Matrix.scalar_apply, Matrix.mul_apply, Matrix.of_apply,
+    Matrix.cons_val', Matrix.cons_val_fin_one, Matrix.cons_val_zero, Fin.sum_univ_two,
+    Matrix.diagonal_apply_eq, Matrix.cons_val_one, ne_eq, one_ne_zero, not_false_eq_true,
+    Matrix.diagonal_apply_ne, mul_zero, add_zero, zero_ne_one, zero_add, neg_mul, neg_inj, one_mul,
+    Units.val_eq_one] at h00 h01 h10 h11
   ext <;> simp_all
 
 end Mobius
@@ -392,6 +397,14 @@ private theorem measure_ne_measure {e : OnePortError K} (hR : e.R ≠ 0) {a b : 
     a = e.correct (e.measure a) := (OnePortError.correct_measure hR ha).symm
     _ = e.correct (e.measure b) := by rw [hm]
     _ = b := OnePortError.correct_measure hR hb
+
+/-- With `R ≠ 0`, pairwise distinct loads have pairwise distinct measurements. -/
+private theorem measure_distinct {e : OnePortError K} (hR : e.R ≠ 0) {x : Fin 3 → K}
+    (hS : ∀ i, 1 - e.S * x i ≠ 0) (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) :
+    e.measure (x 0) ≠ e.measure (x 1) ∧ e.measure (x 1) ≠ e.measure (x 2) ∧
+      e.measure (x 2) ≠ e.measure (x 0) :=
+  ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
+    measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
 
 /-- The solved reflection tracking is nonzero when both the definitions and the measurements are
 pairwise distinct: `R` is the product of their Vandermonde factors over `oslDenom²`. -/
@@ -546,8 +559,7 @@ theorem oslDenom_ne_zero_iff {e : OnePortError K} (hR : e.R ≠ 0) {c m : Fin 3 
   · simp only [oslDenom, hm, h]; ring
   have hm' : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0 := by
     simp only [hm]
-    exact ⟨measure_ne_measure hR (hS 0) (hS 1) hc.1, measure_ne_measure hR (hS 1) (hS 2) hc.2.1,
-      measure_ne_measure hR (hS 2) (hS 0) hc.2.2⟩
+    exact measure_distinct hR hS hc
   -- The projective solve is the inverse of the error box.
   have hinv : oslMobius c m = (e.toPGL hR)⁻¹ :=
     Cslib.Calibration.eq_of_smul_eq (OnePoint.fixingSubgroup_range_eq_bot
@@ -577,10 +589,7 @@ theorem oslSolve_measure {e : OnePortError K} (hR : e.R ≠ 0) {c : Fin 3 → K}
     oslSolve c (fun i => e.measure (c i)) = e := by
   classical
   have hd := (oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hc
-  have hm : e.measure (c 0) ≠ e.measure (c 1) ∧ e.measure (c 1) ≠ e.measure (c 2) ∧
-      e.measure (c 2) ≠ e.measure (c 0) :=
-    ⟨measure_ne_measure hR (hS 0) (hS 1) hc.1, measure_ne_measure hR (hS 1) (hS 2) hc.2.1,
-      measure_ne_measure hR (hS 2) (hS 0) hc.2.2⟩
+  have hm := measure_distinct hR hS hc
   have hPR := oslSolve_R_ne_zero hd hc hm
   have hPS := oslSolve_S_ne hd hc hm
   refine OnePortError.toPGL_injective hPR hR <| Cslib.Calibration.eq_of_smul_eq
@@ -713,10 +722,7 @@ theorem correct_oslSolve_eq_smul [DecidableEq K] {e : OnePortError K} (hR : e.R 
       (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0) :
     ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z) : OnePoint K) =
       oslMobius c' x • (z : OnePoint K) := by
-  have hm : e.measure (x 0) ≠ e.measure (x 1) ∧ e.measure (x 1) ≠ e.measure (x 2) ∧
-      e.measure (x 2) ≠ e.measure (x 0) :=
-    ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
-      measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
+  have hm := measure_distinct hR hS hx
   set P := oslSolve c' fun i => e.measure (x i)
   have hPR : P.R ≠ 0 := oslSolve_R_ne_zero hd hc' hm
   have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
@@ -744,10 +750,7 @@ theorem sub_correct_oslSolve {e : OnePortError K} {x c' : Fin 3 → K}
       oslErrNum c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) /
         oslErrDen c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) := by
   have hR := R_ne_zero_of_oslDenom hd
-  have hm : e.measure (x 0) ≠ e.measure (x 1) ∧ e.measure (x 1) ≠ e.measure (x 2) ∧
-      e.measure (x 2) ≠ e.measure (x 0) :=
-    ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
-      measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
+  have hm := measure_distinct hR hS hx
   set P := oslSolve c' fun i => e.measure (x i)
   have hPR : P.R ≠ 0 := oslSolve_R_ne_zero hd hc' hm
   have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
