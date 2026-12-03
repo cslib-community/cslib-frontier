@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
+import CslibFrontier.Foundations.Data.Set.Card
 
 /-!
 # The configuration matrix of a fair-coin machine
@@ -317,19 +318,14 @@ theorem exists_finset_reachable [Finite State] {input : List Bool} {s : ℕ}
       V.card ≤ MultiTapeNTM.viewCountBound k State input.length s := by
   set reach := {finite | Relation.ReflTransGen machine.toNTM.ViewStep
     (machine.toNTM.initView input) finite}
-  have hfin : reach.Finite := by
-    by_contra hinf
-    obtain ⟨V, hsub, hcard⟩ := Set.Infinite.exists_subset_card_eq hinf
-      (MultiTapeNTM.viewCountBound k State input.length s + 1)
-    have := MultiTapeNTM.length_le_of_nodup_reachable hs V.nodup_toList
-      fun finite hf => hsub (Finset.mem_toList.mp hf)
-    rw [Finset.length_toList, hcard] at this
-    omega
-  refine ⟨hfin.toFinset, fun _ => hfin.mem_toFinset, fun _ hf bit => hfin.mem_toFinset.mpr
-    ((hfin.mem_toFinset.mp hf).tail (viewStep_toNTM_iff.mpr ⟨bit, rfl⟩)), ?_⟩
-  rw [← Finset.length_toList]
-  exact MultiTapeNTM.length_le_of_nodup_reachable hs (Finset.nodup_toList _)
-    fun _ hf => hfin.mem_toFinset.mp (Finset.mem_toList.mp hf)
+  have hbound : reach.encard ≤ MultiTapeNTM.viewCountBound k State input.length s := by
+    refine Set.encard_le_coe_iff_forall_finset.mpr fun V hsub => ?_
+    simpa only [Finset.length_toList] using MultiTapeNTM.length_le_of_nodup_reachable hs
+      V.nodup_toList fun _ hv => hsub (Finset.mem_toList.mp hv)
+  obtain ⟨hfin, hcard⟩ := Set.encard_le_coe_iff_finite_ncard_le.mp hbound
+  exact ⟨hfin.toFinset, fun _ => hfin.mem_toFinset, fun _ hf bit => hfin.mem_toFinset.mpr
+    ((hfin.mem_toFinset.mp hf).tail (viewStep_toNTM_iff.mpr ⟨bit, rfl⟩)),
+    (reach.ncard_eq_toFinset_card hfin) ▸ hcard⟩
 
 end MultiTapePTM
 

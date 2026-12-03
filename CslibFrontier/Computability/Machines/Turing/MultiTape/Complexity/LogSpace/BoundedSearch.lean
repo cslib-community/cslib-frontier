@@ -99,7 +99,7 @@ theorem reflTransGen_of_mem_boundedSearch {input : List Bool} {cap rounds : ℕ}
 
 open scoped Classical in
 /-- **Truncation changes nothing** once `cap` bounds the number of reachable views: under a space
-bound `s`, `viewCountBound k State n s` of them. -/
+bound `s`, there are at most `viewCountBound k State n s` of them. -/
 theorem boundedSearch_eq_search {input : List Bool} {s cap : ℕ} (hs : ntm.RunsInSpace input s)
     (hcap : viewCountBound k State input.length s ≤ cap) (rounds : ℕ) :
     ntm.boundedSearch input cap rounds =
