@@ -956,7 +956,7 @@ theorem prfMAC_pair_length
       ∀ tag ∈ (ProbComp.eval ((prfMAC family hpoly).sign km msg)).support,
         (encProd encBits encBits (msg, tag)).length = 3 * n + 1 := by
   intro n km hkm msg hmsg tag htag
-  dsimp only [prfMAC] at hkm htag
+  dsimp only [prfMAC, prfMACOver, id] at hkm htag
   rw [BitString.eval_sampleList] at hkm
   have hkmLen : km.length = n := BitString.length_of_mem_support_uniformList hkm
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag

@@ -55,6 +55,20 @@ example : echoPrfMAC.verify [true, false] [false, true] [true, true] = false := 
 example : echoPrfMAC.verify [true, false] [false] [false] = false := by
   rfl
 
+/-- A scheduled MAC with three-bit keys, two-bit messages and one-bit tags at level three. -/
+private noncomputable def scheduledMAC : MACScheme :=
+  prfMACOver (fun _ => 2) (by polytime)
+    (fun _ msg => msg.take 1) (by polytime)
+
+example : scheduledMAC.sign [true, false, true] [false, true] = pure [false] := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true] [false] = true := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true, false] [false] = false := by
+  rfl
+
 -- A wrong-length query to `echoPrfMAC.oneTimeSigningOracle 2` returns `[]` and leaves the log
 -- empty, so the single answer is still available to a 2-bit query.
 example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [true]) [] = pure ([], []) := by
