@@ -34,9 +34,11 @@ register_result "semantic-polynomial-calculus-bit-pigeonhole-degree" where
     axioms are the clause polynomials of CNF.bitPigeonhole m ℓ as functions on the cube. For \
     every ℓ ≥ 5, with n = 2^ℓ, and every number m of pigeons, a refutation of degree at most d \
     has n < 6d, so there is none of degree at most n/6. The source states this for all \
-    sufficiently large n and every m > n; for m ≤ n the formula is satisfiable. The clauses of \
-    an unordered pair of pigeons occur once, while the source lists both orders. The proof \
-    substitutes into the formal polynomial calculus instead of using the source's pigeon degree."
+    sufficiently large n and every m > n; for m ≤ n the formula is satisfiable. Below the \
+    threshold, the conclusion would be false at ℓ = 0 with m ≥ 2 (the empty clause), would only \
+    say d ≠ 0 at ℓ = 1, 2, and is not settled here at ℓ = 3, 4. The clauses of an unordered pair \
+    of pigeons occur once, while the source lists both orders. The proof substitutes into the \
+    formal polynomial calculus instead of using the source's pigeon degree."
 
 register_result "semantic-polynomial-calculus-simulation" where
   title := "Polynomial calculus simulates semantic polynomial calculus over F₂ with three times \
@@ -80,9 +82,10 @@ register_result "pseudo-reduction-lemma" where
   review := .recorded
   reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
     the listed pages. The source is a preprint that is not peer reviewed."
-  scope := "Without background axioms: the domain is the functions on the cube of degree at most \
-    k, over an arbitrary commutative ring and into an arbitrary module (the source uses fields and \
-    vector spaces). PC.cubeDerivable F k, the least submodule containing the axioms of degree at \
+  scope := "Without background axioms (the case of a nonempty set of them, which the source \
+    allows, is not covered): the domain is the functions on the cube of degree at most k, over an \
+    arbitrary commutative ring and into an arbitrary module (the source works over F₂). \
+    PC.cubeDerivable F k, the least submodule containing the axioms of degree at \
     most k and closed under multiplication by a variable within degree k, formalizes the source's \
     D_k(F). A pseudo-reduction operator vanishes on it; a nonzero one (positive rank over a \
     field) rules out the constant 1; and the quotient map by it is a pseudo-reduction operator, \
