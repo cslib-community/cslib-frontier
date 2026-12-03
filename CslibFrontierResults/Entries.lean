@@ -2495,14 +2495,15 @@ register_result "matrix-multiplication" where
   title := "Matrix multiplication: the exponent is at most 9/4"
   topic := "algebraic complexity"
   sources := [
-    { paper := Pass2026, theorem := unverified, locator := unverified },
-    { paper := OpenAI2026MatrixMultiplication, theorem := unverified, locator := unverified }
+    { paper := Pass2026, theorem := "Theorem 1.1", locator := "v2, §1, p. 1 and §4.3, p. 19" },
+    { paper := OpenAI2026MatrixMultiplication, theorem := "Theorem 1.1",
+      locator := "October 2, 2026, §1, p. 1" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_nine_quarters
   ]
-  scope := "Over every field of characteristic zero, every τ > 9/4 is an admissible exponent: \
+  scope := "Over every infinite field, every τ > 9/4 is an admissible exponent: \
     for every ε > 0, exact n × n matrix multiplication has nonuniform arithmetic circuits of \
     at most c·n^(τ + ε) gates, addition, multiplication and constant gates each charged one, \
     inputs and outputs free; hence ω ≤ 9/4. No uniform generation, explicit constants or \
@@ -4841,8 +4842,9 @@ register_result "formula-magnification-ternary" where
     answer formula) with o(2^n) total leaves solves MCSP[⌊2^√n⌋] on 2^n-bit truth tables with \
     zero error, answering ? on at most a 1/n fraction of truth tables for every large n \
     (Definition 43), then some binary NP language has no polynomial-size De Morgan formulas; \
-    the general form takes any subexponential threshold. Circuit size counts every De Morgan \
-    gate. Conditional: no formula lower bound for MCSP is proved."
+    the general form takes any subexponential threshold and nontrivial unknown fraction 1 / k n \
+    with 2 <= k n <= 2^n. Circuit size counts every De Morgan gate. Conditional: no formula lower \
+    bound for MCSP is proved."
 
 register_result "formula-magnification-locality" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: the Oliveira–Santhanam formula \
@@ -5035,13 +5037,13 @@ register_result "goldreich-kolmogorov-universal" where
   theorems := [Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le]
   scope := "The compared machine M is a deterministic native multi-tape machine over Bool with \
     finitely many states, run on arbitrary bit strings. The universal machine U is any \
-    deterministic native multi-tape machine over Bool, with any state type, satisfying \
-    IsUniversal (Definition 1.8): on encProd encBits encBits (eDesc (desc eS eBit M'), x) it \
-    halts with output o exactly when M' halts on x with o, for every finite-state binary M'; \
-    the finite-state case includes the source's machines. The pair encoding writes each \
+    deterministic native multi-tape machine over Bool satisfying IsUniversal (Definition 1.8), \
+    which requires Finite S on U's state type and that on \
+    encProd encBits encBits (eDesc (desc eS eBit M'), x) U halts with output o exactly when M' \
+    halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
-    naturals, top without a description. Universality is a hypothesis: an unclocked native \
-    universal machine (Theorem 1.9) is not constructed. Outside-fleet source check: \
+    naturals, top without a description. A native machine satisfying the hypothesis exists by \
+    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9). Outside-fleet source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222"
 
 register_result "symmetry-of-information" where
@@ -5827,8 +5829,9 @@ register_result "mahler-mignotte-root-separation" where
     Polynomial.mignotte_sep_sqNorm_real,
     Polynomial.mignotte_sep_sqNorm_rat
   ]
-  scope := "Hadamard's determinant inequality over ℂ and Mahler–Mignotte root-separation lower \
-    bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for distinct roots of \
+  scope := "Hadamard's determinant inequality over ℝ and ℂ ([RCLike K]) and Mahler–Mignotte \
+    root-separation lower bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for \
+    distinct roots of \
     separable integer and cleared-denominator rational polynomials of degree d >= 2, combining \
     Mahler's discriminant/Mahler-measure inequality with |discr p| >= 1 and Landau's l^2 bound."
 
@@ -9389,7 +9392,9 @@ register_result "goldreich-proof-system-np-conp" where
   topic := "proof complexity"
   sources := [
     { paper := Goldreich2007DraftR6, theorem := "Theorem B.13 (with Definition B.12)",
-      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" }
+      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" },
+    { paper := CookReckhow1979, theorem := "Propositions 1.1 and 1.4 (with Definition 1.3)",
+      locator := "Section 1, pp. 37–38" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded
@@ -10652,13 +10657,19 @@ register_result "one-time-mac-from-pairwise-unpredictable-hash" where
     { paper := BonehShoup2023, theorem := "Theorem 7.12",
       locator := "v0.6, Section 7.6.3, printed p. 276" }
   ]
-  theorems := [Cslib.Crypto.oneTimeForgeExperiment_hash_le]
-  scope := "One signing response under a private uniform key from a finite key space. \
-    Signing returns the hash digest and verification checks equality. The forgery pair must \
-    be fresh. A valid pair with the queried message would repeat the correct tag, so a \
-    successful forgery gives a prediction for a distinct message. The bound covers all \
-    two-stage adversaries with arbitrary private state and no runtime restriction. \
-    Source check: outside-fleet agent review (coord-6b6b1583) on PR #6949 at 269b724487."
+  theorems := [
+    Cslib.Crypto.oneTimeForgeExperiment_hash_le,
+    Cslib.Crypto.forgeExperiment_hash_freshPair_le
+  ]
+  scope := "Under a private uniform key from a finite key space, signing returns the hash digest \
+    and verification checks equality. Covers both the mandatory-query two-stage \
+    oneTimeForgeExperiment (oneTimeForgeExperiment_hash_le) and, over any nontrivial message \
+    space [Nontrivial M], arbitrary 0-query, 1-query, and multi-query oracle adversaries against \
+    Signer.oneTime in forgeExperiment under freshPair (forgeExperiment_hash_freshPair_le), with \
+    no runtime restriction on the adversary. Source check: outside-fleet agent review \
+    (coord-6b6b1583) on PR #6949 at 269b724487 for oneTimeForgeExperiment_hash_le; agent review \
+    (reviewer-neon-6a8b-pr10322) on PR #10322 against BonehShoup_0_6.pdf (SHA-256 67bc4507...) \
+    for forgeExperiment_hash_freshPair_le."
 
 register_result "xpoly-hash-prediction" where
   title := "One revealed Hxpoly digest lets the adversary predict another"

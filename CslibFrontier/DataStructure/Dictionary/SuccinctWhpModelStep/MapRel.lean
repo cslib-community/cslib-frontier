@@ -13,16 +13,18 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 /-!
 # Slice and Buffer Map-Correspondence Combinators for `SuccinctWhpModel`
 
-This module provides index injectivity (`sliceIdx_inj`) and the forward/congruence combinators for
-`SliceMapRel` (`congr`, `step_true`, `step_false`) and `BufMapRel` (`of_some_iff`, `congr`,
-`insert_fresh`) used across the pure WHP succinct dynamic dictionary step proofs.
+This module provides index injectivity (`sliceIdx_inj`, `sliceIdx_ne`) and the forward/congruence
+combinators for `SliceMapRel` (`congr`, `inj`, `step_true`, `step_false`) and `BufMapRel`
+(`of_some_iff`, `congr`, `insert_fresh`) used across the pure WHP succinct dynamic dictionary step
+proofs.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.sliceIdx_inj`: slice-index `3 * b + r` injectivity
-  for roles `r < 3`.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.SliceMapRel.congr`, `SliceMapRel.step_true`,
-  `SliceMapRel.step_false`: congruence and single-coordinate scan step lemmas for `SliceMapRel`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.sliceIdx_inj`, `sliceIdx_ne`: slice-index
+  `3 * b + r` injectivity and inequality for roles `r < 3`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.SliceMapRel.congr`, `SliceMapRel.inj`,
+  `SliceMapRel.step_true`, `SliceMapRel.step_false`: congruence, fingerprint injectivity, and
+  single-coordinate scan step lemmas for `SliceMapRel`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.BufMapRel.of_some_iff`, `BufMapRel.congr`,
   `BufMapRel.insert_fresh`: characterization, congruence, and fresh-insertion lemmas for
   `BufMapRel`.
@@ -36,6 +38,13 @@ theorem sliceIdx_inj {b₁ r₁ b₂ r₂ : ℕ} (hr₁ : r₁ < 3) (hr₂ : r�
     (heq : 3 * b₁ + r₁ = 3 * b₂ + r₂) : b₁ = b₂ ∧ r₁ = r₂ :=
   ⟨by omega, by omega⟩
 
+/-- Slice indices `3 * b' + r'` and `3 * b + r` with roles `< 3` differ unless the buckets and the
+roles both agree. -/
+theorem sliceIdx_ne {b b' r r' : ℕ} (hr' : r' < 3) (hr : r < 3)
+    (hne : b' = b → r' ≠ r) : 3 * b' + r' ≠ 3 * b + r := fun heq =>
+  have ⟨hb, hr⟩ := sliceIdx_inj hr' hr heq
+  hne hb hr
+
 theorem SliceMapRel.congr {f f' : ℕ → ℕ} {P P' : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
     (hrel : SliceMapRel f P X m)
     (hf : ∀ loc < X, f' loc = f loc)
@@ -48,6 +57,14 @@ theorem SliceMapRel.congr {f f' : ℕ → ℕ} {P P' : ℕ → Prop} {X : ℕ} {
   · rw [hrel.2 fp loc]
     exact ⟨fun ⟨hlt, hp, heq⟩ => ⟨hlt, (hP loc hlt).mpr hp, (hf loc hlt).trans heq⟩,
       fun ⟨hlt, hp', heq⟩ => ⟨hlt, (hP loc hlt).mp hp', (hf loc hlt).symm.trans heq⟩⟩
+
+/-- A `SliceMapRel` map is a partial inverse of `f`, so `f` is injective on the indexed
+coordinates. -/
+theorem SliceMapRel.inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
+    (hrel : SliceMapRel f P X m) {l₁ l₂ : ℕ} (hl₁ : l₁ < X) (hl₂ : l₂ < X) (hp₁ : P l₁)
+    (hp₂ : P l₂) (heq : f l₁ = f l₂) : l₁ = l₂ :=
+  Option.some_injective _ <|
+    ((hrel.2 _ l₁).mpr ⟨hl₁, hp₁, rfl⟩).symm.trans ((hrel.2 _ l₂).mpr ⟨hl₂, hp₂, heq.symm⟩)
 
 theorem SliceMapRel.step_true {f : ℕ → ℕ} {P : ℕ → Prop} {cur : ℕ} {m : ℕ → Option ℕ}
     (hrel : SliceMapRel f P cur m) (hp : P cur)

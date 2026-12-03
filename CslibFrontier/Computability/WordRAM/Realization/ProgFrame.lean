@@ -42,18 +42,19 @@ This module provides width-independent reasoning principles for `Memory.Prog` cl
   equations.
 * `wellFormed_clientState`, `validHistory_pure`, `validHistory_read`, `validHistory_write`,
   `validHistory_alloc`, `validHistory_allocDirty`, `validHistory_allocDirty_bind`,
-  `validHistory_bind_step`, `validHistory_read_bind`, `validHistory_write_bind`,
-  `validHistory_ite`, `validHistory_dite`, `validHistory_iterate_inv`,
+  `validHistory_bind_step`, `validHistory_bind_inv`, `validHistory_read_bind`,
+  `validHistory_write_bind`, `validHistory_ite`, `validHistory_dite`, `validHistory_iterate_inv`,
   `validHistory_boundedWhile_inv`: monadic admissibility combinators.
-* `boundedWhile_invariant_of`, `iterate_invariant_of`, `iterationSafe_of_stepInv`,
+* `boundedWhile_invariant_of`, `iterate_invariant_of`, `iterate_nat_inv`, `iterate_fst_inv`,
+  `iterationSafe_of_stepInv`,
   `iterationSafe_of_stateless_step`, `clientState_iterate_eq_of`, `clientState_boundedWhile_eq_of`,
   `memoryCost_iterate_le_of`, `memoryCost_iterate_eq_of`, `memoryCost_iterate_le_potential`:
   generic loop invariant and cost lemmas, including an amortized bound with a potential.
 * `clientResult_bind_read`, `clientState_bind_write`, `runClient_read`, `runClient_write`,
   `memoryCost_bind_le`,
   `memoryCost_read_bind_le`, `memoryCost_write_bind_le`, `memoryCost_ite_le`,
-  `validHistory_iterate_nat`, `validHistory_iterate_fst`: reductions through primitive steps and
-  cost and admissibility combinators for counting loops.
+  `validHistory_iterate_nat`, `validHistory_iterate_nat_bind`, `validHistory_iterate_fst`:
+  reductions through primitive steps and cost and admissibility combinators for counting loops.
 * `PreservesAt`, `preservesAt_bind`, `preservesAt_iterate`, `preservesAt_iterate_nat`:
   single-address frames.
 -/
@@ -225,16 +226,16 @@ theorem validHistory_bind_step {α β : Type} {w : ℕ} {s : Memory.State}
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
   (validHistory_bind' w p q s).mpr ⟨hp, hq⟩
 
-private theorem validHistory_bind_inv {α β : Type} {w : ℕ} {Inv : Memory.State → Prop}
+/-- Split `ValidHistory` across `p >>= q` when the continuation's admissibility depends only on a
+preserved `MonotoneMemInv`. -/
+theorem validHistory_bind_inv {α β : Type} {w : ℕ} {Inv : Memory.State → Prop}
     [MonotoneMemInv w Inv] {s : Memory.State} (hinv : Inv s)
     {p : Memory.Prog α} {q : α → Memory.Prog β}
     (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hq : Inv ((Memory.spec 0).clientState s p) →
-      (Memory.spec w).ValidHistory ((Memory.spec 0).clientState s p)
-        ((Memory.spec w).clientHistory ((Memory.spec 0).clientState s p)
-          (q ((Memory.spec 0).clientResult s p)))) :
+    (hq : ∀ x t, Inv t →
+      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (q x))) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
-  validHistory_bind_step hp (hq (MonotoneMemInv.pres hinv hp))
+  validHistory_bind_step hp (hq _ _ (MonotoneMemInv.pres hinv hp))
 
 /-- Split `ValidHistory` across `Memory.read a >>= q` directly in closed form. -/
 theorem validHistory_read_bind {α : Type} {w : ℕ} {s : Memory.State} {a : ℕ}
@@ -283,7 +284,7 @@ theorem validHistory_iterate_inv {δ σ : Type} {w : ℕ} (Inv : Memory.State �
   induction n generalizing a s with
   | zero => exact validHistory_pure w s a
   | succ n ih =>
-    exact validHistory_bind_inv hinv (hstep a s hinv) fun hinv' => ih _ hinv'
+    exact validHistory_bind_inv hinv (hstep a s hinv) fun _ _ hinv' => ih _ hinv'
 
 /-- `ValidHistory` of `boundedWhile` given a `MonotoneMemInv` body certificate. -/
 theorem validHistory_boundedWhile_inv {δ σ : Type} {w : ℕ} (Inv : Memory.State → Prop)
@@ -300,7 +301,7 @@ theorem validHistory_boundedWhile_inv {δ σ : Type} {w : ℕ} (Inv : Memory.Sta
   | succ n ih =>
     unfold boundedWhile
     exact validHistory_ite
-      (fun hg => validHistory_bind_inv hinv (hstep a s hinv hg) fun hinv' => ih _ hinv')
+      (fun hg => validHistory_bind_inv hinv (hstep a s hinv hg) fun _ _ hinv' => ih _ hinv')
       (fun _ => validHistory_pure w s a)
 
 /-! ## Generic loop-invariant, read-only, and cost lemmas -/
@@ -372,6 +373,48 @@ theorem iterate_invariant_of {δ σ : Type}
     rw [show iterate body d (n + 1) a = (body (d, a) >>= iterate body d n) from rfl,
       StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
     exact ih (hstep n a s hi)
+
+/-- Forward-indexed invariant for a counting `iterate` loop on `ℕ` starting from `0` whose step
+returns `i + 1`. -/
+theorem iterate_nat_inv {δ : Type} (body : δ × ℕ → Memory.Prog ℕ) (d : δ)
+    (n : ℕ) (I : ℕ → Memory.State → Prop)
+    (hstep : ∀ i < n, ∀ t, I i t →
+      (Memory.spec 0).clientResult t (body (d, i)) = i + 1 ∧
+        I (i + 1) ((Memory.spec 0).clientState t (body (d, i))))
+    (s : Memory.State) (h₀ : I 0 s) :
+    (Memory.spec 0).clientResult s (iterate body d n 0) = n ∧
+      I n ((Memory.spec 0).clientState s (iterate body d n 0)) := by
+  have h := iterate_invariant_of body d (fun rem (i : ℕ) t => i + rem = n ∧ I i t)
+    (fun rem i t ⟨hsum, hI⟩ => by
+      obtain ⟨h1, h2⟩ := hstep i (by omega) t hI
+      exact ⟨by rw [h1]; omega, by rwa [h1]⟩)
+    (n := n) (a := 0) (s := s) ⟨Nat.zero_add _, h₀⟩
+  have h1 : (Memory.spec 0).clientResult s (iterate body d n 0) = n := by omega
+  have h2 := h.2
+  rw [h1] at h2
+  exact ⟨h1, h2⟩
+
+/-- Forward-indexed invariant for a counting `iterate` loop on `ℕ × β` starting from `(0, b₀)`
+whose step increments the first coordinate from `i` to `i + 1`. -/
+theorem iterate_fst_inv {δ β : Type} (body : δ × (ℕ × β) → Memory.Prog (ℕ × β)) (d : δ)
+    (n : ℕ) (I : ℕ → β → Memory.State → Prop)
+    (hstep : ∀ i < n, ∀ b t, I i b t →
+      ((Memory.spec 0).clientResult t (body (d, (i, b)))).1 = i + 1 ∧
+        I (i + 1) ((Memory.spec 0).clientResult t (body (d, (i, b)))).2
+          ((Memory.spec 0).clientState t (body (d, (i, b)))))
+    (b₀ : β) (s : Memory.State) (h₀ : I 0 b₀ s) :
+    ((Memory.spec 0).clientResult s (iterate body d n (0, b₀))).1 = n ∧
+      I n ((Memory.spec 0).clientResult s (iterate body d n (0, b₀))).2
+        ((Memory.spec 0).clientState s (iterate body d n (0, b₀))) := by
+  have h := iterate_invariant_of body d (fun rem (ib : ℕ × β) t => ib.1 + rem = n ∧ I ib.1 ib.2 t)
+    (fun rem ib t ⟨hsum, hI⟩ => by
+      obtain ⟨h1, h2⟩ := hstep ib.1 (by omega) ib.2 t hI
+      exact ⟨by rw [h1]; omega, by rwa [h1]⟩)
+    (n := n) (a := (0, b₀)) (s := s) ⟨Nat.zero_add _, h₀⟩
+  have h1 : ((Memory.spec 0).clientResult s (iterate body d n (0, b₀))).1 = n := by omega
+  have h2 := h.2
+  rw [h1] at h2
+  exact ⟨h1, h2⟩
 
 /-- A read-only `iterate` loop leaves `clientState` unchanged. -/
 theorem clientState_iterate_eq_of {δ σ : Type}
@@ -528,6 +571,21 @@ theorem validHistory_iterate_nat {w : ℕ} {Inv : Memory.State → Prop} [Monoto
     rw [hr]
     exact ih (i₀ + 1) (fun i hi => hstep i (by omega)) (MonotoneMemInv.pres hinv hv)
 
+/-- `ValidHistory` of a counting `iterate` loop from `0` followed by a continuation whose
+admissibility depends only on a preserved `MonotoneMemInv`. -/
+theorem validHistory_iterate_nat_bind {δ β : Type} {w : ℕ} {Inv : Memory.State → Prop}
+    [MonotoneMemInv w Inv] {body : δ × ℕ → Memory.Prog ℕ} {d : δ} {n : ℕ}
+    {q : ℕ → Memory.Prog β} {s : Memory.State} (hinv : Inv s)
+    (hstep : ∀ i < n, ∀ t, Inv t →
+      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (body (d, i))) ∧
+        (Memory.spec 0).clientResult t (body (d, i)) = i + 1)
+    (hq : ∀ r t, Inv t →
+      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (q r))) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (iterate body d n 0 >>= q)) :=
+  validHistory_bind_inv hinv
+    (validHistory_iterate_nat (Inv := Inv) n 0 (fun i hi => hstep i (by omega)) hinv) hq
+
 /-- `ValidHistory` of an `iterate` loop whose state carries a counter in its first component. -/
 theorem validHistory_iterate_fst {w : ℕ} {Inv : Memory.State → Prop} [MonotoneMemInv w Inv]
     {δ β : Type} {body : δ × (ℕ × β) → Memory.Prog (ℕ × β)} {d : δ}
@@ -594,10 +652,10 @@ theorem preservesAt_iterate_nat {a : ℕ} {δ : Type} {body : δ × ℕ → Memo
     {m : ℕ} (hstep : ∀ i < m, PreservesAt a (body (d, i)) ∧
       ∀ s, (Memory.spec 0).clientResult s (body (d, i)) = i + 1) :
     PreservesAt a (iterate body d m 0) := fun s =>
-  (iterate_invariant_of body d (fun rem (i : ℕ) t => i + rem = m ∧ t.mem a = s.mem a)
-    (fun rem i t ⟨hsum, hmem⟩ => by
-      obtain ⟨hp, hr⟩ := hstep i (by omega)
-      exact ⟨by rw [hr]; omega, (hp t).trans hmem⟩)
-    ⟨Nat.zero_add _, rfl⟩).2
+  (iterate_nat_inv body d m (fun _ t => t.mem a = s.mem a)
+    (fun i hi t hmem =>
+      let ⟨hp, hr⟩ := hstep i hi
+      ⟨hr t, (hp t).trans hmem⟩)
+    s rfl).2
 
 end Cslib.WordRAM.Realization

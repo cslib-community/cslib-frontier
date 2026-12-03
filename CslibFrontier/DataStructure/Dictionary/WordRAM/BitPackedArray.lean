@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import Mathlib.Data.Nat.Bitwise
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Tactic.Ring
 
 /-!
@@ -215,9 +216,6 @@ theorem highWidth_lt {k w idx : ℕ} (hw : 0 < w) (hkw : k ≤ w) :
 
 /-! ## Section 2: Bitwise shift/mask algebra and disjoint-interval non-interference -/
 
-private theorem and_mask_lt (v j : ℕ) : v &&& (2 ^ j - 1) < 2 ^ j :=
-  Nat.and_le_right.trans_lt (Nat.sub_lt (Nat.two_pow_pos j) one_pos)
-
 /-- Shifting `x < 2 ^ len` left by `a` and right by `a`, then masking to `len` bits, recovers
 `x`. -/
 theorem shiftLeft_shiftRight_and_self {x a len : ℕ} (hx : x < 2 ^ len) :
@@ -257,7 +255,7 @@ theorem extract_xor_shiftLeft_self (word a len : ℕ) {val : ℕ} (hval : val < 
     (((word ^^^ ((old ^^^ val) <<< a)) >>> a) &&& (2 ^ len - 1)) = val := by
   intro old
   rw [Nat.shiftRight_xor_distrib, Nat.and_xor_distrib_right,
-    shiftLeft_shiftRight_and_self (Nat.xor_lt_two_pow (and_mask_lt _ _) hval)]
+    shiftLeft_shiftRight_and_self (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) hval)]
   change old ^^^ (old ^^^ val) = val
   rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
@@ -303,10 +301,7 @@ theorem low_xor_high_shiftLeft {val k₀ k₁ : ℕ} (hval : val < 2 ^ (k₀ + k
 theorem readBitSlice_lt (base wOff bOff k w : ℕ) (mem : ℕ → ℕ) :
     readBitSlice base wOff bOff k w mem < 2 ^ k := by
   dsimp only [readBitSlice]
-  conv_rhs => rw [← Nat.add_sub_of_le (Nat.min_le_left k (w - bOff))]
-  exact Nat.xor_lt_two_pow
-    ((and_mask_lt _ _).trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)))
-    ((Nat.shiftLeft_lt (and_mask_lt _ _)).trans_eq (by rw [Nat.add_comm]))
+  fits
 
 /-- Reading a bit-slice from zeroed words returns `0`. -/
 theorem readBitSlice_zero {base wOff bOff k w : ℕ} {mem : ℕ → ℕ}
@@ -321,8 +316,8 @@ theorem readBitSlice_writeBitSlice_self (base wOff bOff k w : ℕ) (mem : ℕ �
   dsimp only [readBitSlice, writeBitSlice]
   rw [Function.update_of_ne (by omega : base + wOff ≠ base + wOff + 1),
     Function.update_self, Function.update_self,
-    extract_xor_shiftLeft_self _ _ _ (and_mask_lt _ _),
-    extract_xor_shiftLeft_self _ _ _ (and_mask_lt _ _)]
+    extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
+    extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _)]
   exact low_xor_high_shiftLeft (by rwa [Nat.add_sub_of_le (Nat.min_le_left _ _)])
 
 /-- Updating word `addr_w` by XORing at `[a, a + len)` preserves extracting `[b, b + len')` from
@@ -365,13 +360,15 @@ theorem readBitSlice_writeBitSlice_of_disjoint {base wOff bOff k wOff' bOff' k' 
         ((mem (base + rOff) >>> rb) &&& (2 ^ rlen - 1)) := by
     have hloW : (wOff + 1) * w = wOff * w + w := Nat.succ_mul wOff w
     rw [extract_update_xor_of_disjoint mem₁ (base + wOff + 1) (base + rOff)
-      (Nat.xor_lt_two_pow (and_mask_lt _ _) (and_mask_lt _ _)) fun he => by
+      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _))
+      fun he => by
         rcases Nat.eq_zero_or_pos k₁ with hk1 | hk1
         · left; omega
         · have : rOff * w = (wOff + 1) * w := congrArg (· * w) (by omega)
           omega]
     exact extract_update_xor_of_disjoint mem (base + wOff) (base + rOff)
-      (Nat.xor_lt_two_pow (and_mask_lt _ _) (and_mask_lt _ _)) fun he => by
+      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _))
+      fun he => by
         have : rOff * w = wOff * w := congrArg (· * w) (by omega)
         omega
   have hlo' : (wOff' + 1) * w = wOff' * w + w := Nat.succ_mul wOff' w
@@ -502,10 +499,7 @@ theorem writePacked_lt_two_pow {base k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) {me
     · rw [Function.update_of_ne hne]; exact hf a
   have h0 := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
   have h1 := lowWidth_add_highWidth k w idx
-  refine upd_lt (upd_lt hmem (shiftLeft_lt_two_pow_of_lt
-    (Nat.xor_lt_two_pow (and_mask_lt _ _) (and_mask_lt _ _)) (by omega)))
-    (shiftLeft_lt_two_pow_of_lt (Nat.xor_lt_two_pow (and_mask_lt _ _) (and_mask_lt _ _))
-      (by omega)) addr
+  exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
 
 /-! ## Section 4: Structured Word-RAM programs (`readPackedCode` and `writePackedCode`) -/
 
@@ -624,14 +618,10 @@ theorem offsetSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
       x₁.regs 8 = w ∧
       x₁.regs 9 = k := by
   have hlt1 := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  have hfit_w : Fits w w := Nat.lt_two_pow_self
-  have hfit_div_w : Fits w (idx / w) := hfit_idx.of_le (Nat.div_le_self idx w)
   have hfit_div_mul : Fits w ((idx / w) * k) :=
     (hfit_end.of_le (by omega : wordOffset k w idx ≤ base + offset + packedWords N k w)).of_le
       (Nat.le_add_right _ _)
-  have hfit_mod_w : Fits w (idx % w) := hfit_w.of_le (Nat.mod_lt idx hw).le
   have hfit_mod_mul : Fits w ((idx % w) * k) := mod_mul_lt_two_pow hw hkw idx
-  have hfit_mod_div : Fits w (((idx % w) * k) / w) := hfit_mod_mul.of_le (Nat.div_le_self _ _)
   have hbOff_lt := bitOffset_lt (k := k) (idx := idx) hw
   have hwo : (idx / w) * k + ((idx % w) * k) / w = wordOffset k w idx := rfl
   have hbo : ((idx % w) * k) % w = bitOffset k w idx := rfl
@@ -663,10 +653,6 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
   have hk0_le_k : lowWidth k w idx ≤ k := Nat.min_le_left _ _
   have hk1_lt_w : highWidth k w idx < w := highWidth_lt hw hkw
   have hk1 : k - lowWidth k w idx = highWidth k w idx := rfl
-  have hfit_le (v : ℕ) (hv : v ≤ w) : Fits w v := Nat.lt_two_pow_self.trans_le' hv
-  have hfit_pow (v : ℕ) (hv : v < w) : Fits w (2 ^ v) := Nat.pow_lt_pow_right one_lt_two hv
-  have hfit_pow_sub (v : ℕ) (hv : v ≤ w) : Fits w (2 ^ v - 1) :=
-    (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans_le (Nat.pow_le_pow_right two_pos hv)
   have hsum : ¬lowWidth k w idx = 0 →
       2 ^ (lowWidth k w idx - 1) + (2 ^ (lowWidth k w idx - 1) - 1) = 2 ^ lowWidth k w idx - 1 := by
     intro h
@@ -677,15 +663,14 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
   refine WP.exists_execWithin ?_
   unfold addrSetupCode maskSetupCode
   refine WP.seq (WP.of_execWithin he_off.within ?_)
-  wram_exec -split [hs14_5, hs14_8, hfit_le]
+  wram_exec -split [hs14_5, hs14_8]
   refine WP.cut (fun y t => t ≤ 3 ∧
     y = (s14.set 6 (w - bitOffset k w idx)).set 6 (lowWidth k w idx)) ?_ ?_
   · wram_exec [hs14_9]
     · rw [lowWidth, Nat.min_eq_left hc.le]
     · rw [lowWidth, Nat.min_eq_right (by omega)]
   · rintro y t ⟨ht, rfl⟩
-    wram_exec [hs14_9, hk1, hfit_le, hfit_pow, hfit_pow_sub, hsum, Nat.one_shiftLeft,
-      Nat.one_le_two_pow]
+    wram_exec [hs14_9, hk1, hsum, Nat.one_shiftLeft, Nat.one_le_two_pow]
     all_goals wram_simp [hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hmem14, hc, pow_zero]
 
 /-- `readPackedCode` executes deterministically in at most `34` instructions, placing
@@ -706,29 +691,11 @@ theorem readPackedCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
   obtain ⟨x₁, hex₁, hmem₁, hr0, hr1', _, hr3, hr4, hr5, hr6, hr7, hr8'⟩ :=
     addrSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 (hr1 ▸ hx.1 1) hfit_end
   have hsum := lowWidth_add_highWidth k w idx
-  have hlow : Fits w ((x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) &&&
-      (2 ^ lowWidth k w idx - 1)) := Fits.mono (and_mask_lt _ _) (by omega)
-  have hhigh : Fits w ((x.mem (base + offset + wordOffset k w idx + 1) >>> 0) &&&
-      (2 ^ highWidth k w idx - 1)) := Fits.mono (and_mask_lt _ _) (by omega)
-  have hshl : Fits w (((x.mem (base + offset + wordOffset k w idx + 1) >>> 0) &&&
-      (2 ^ highWidth k w idx - 1)) <<< lowWidth k w idx) :=
-    shiftLeft_lt_two_pow_of_lt (and_mask_lt _ _) (by omega)
-  have hshr0 : Fits w (x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) :=
-    (hx.2 _).of_le (Nat.shiftRight_le _ _)
-  have hshr1 : Fits w (x.mem (base + offset + wordOffset k w idx + 1) >>> 0) := hx.2 _
-  have hread_fit : Fits w (readPacked (base + offset) k w x.mem idx) :=
-    Fits.mono (readPacked_lt (base + offset) k w x.mem idx) hkw
-  have hread_eq :
-      ((x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) &&&
-          (2 ^ lowWidth k w idx - 1)) ^^^
-        (((x.mem (base + offset + wordOffset k w idx + 1) >>> 0) &&&
-          (2 ^ highWidth k w idx - 1)) <<< lowWidth k w idx) =
-        readPacked (base + offset) k w x.mem idx := rfl
   unfold readPackedCode readPackedFinishCode
   refine WP.exists_execWithin (WP.seq (WP.of_execWithin hex₁ ?_))
-  wram_exec [hr3, hr4, hr5, hr6, hr7, hr8', hmem₁, hshr0, hlow, hshr1, hhigh, hshl,
-    hread_eq, hread_fit]
-  wram_simp [hr0, hr1', hmem₁]
+  wram_exec [hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+  wram_simp [hr0, hr1', hmem₁, readPacked, readBitSlice]
+  rfl
 
 /-- `writePackedCode` executes deterministically in at most `45` instructions, updating
 `x.mem` to `writePacked (base + offset) k w x.mem idx val` while preserving `reg 0 = base + offset`,
@@ -750,34 +717,10 @@ theorem writePackedCode_execWithin {base offset N k w idx val : ℕ} {x : Data 1
   have hsum := lowWidth_add_highWidth k w idx
   have hbo := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
   have hne : base + offset + wordOffset k w idx + 1 ≠ base + offset + wordOffset k w idx := by omega
-  generalize hold₀ :
-    (x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) &&&
-      (2 ^ lowWidth k w idx - 1) = old₀
-  generalize hval₀ : val &&& (2 ^ lowWidth k w idx - 1) = val₀
-  generalize hold₁ :
-    (x.mem (base + offset + wordOffset k w idx + 1) >>> 0) &&&
-      (2 ^ highWidth k w idx - 1) = old₁
-  generalize hval₁ : (val >>> lowWidth k w idx) &&& (2 ^ highWidth k w idx - 1) = val₁
-  have hδ0 : old₀ ^^^ val₀ < 2 ^ lowWidth k w idx :=
-    Nat.xor_lt_two_pow (hold₀ ▸ and_mask_lt _ _) (hval₀ ▸ and_mask_lt _ _)
-  have hδ1 : old₁ ^^^ val₁ < 2 ^ highWidth k w idx :=
-    Nat.xor_lt_two_pow (hold₁ ▸ and_mask_lt _ _) (hval₁ ▸ and_mask_lt _ _)
-  have hsh0 : Fits w ((old₀ ^^^ val₀) <<< bitOffset k w idx) :=
-    shiftLeft_lt_two_pow_of_lt hδ0 (by omega)
-  have hsh1 : Fits w ((old₁ ^^^ val₁) <<< 0) := Fits.mono hδ1 (by omega)
-  have h0_le : lowWidth k w idx ≤ w := by omega
-  have h1_le : highWidth k w idx ≤ w := by omega
   unfold writePackedCode writePackedFinishCode
   refine WP.exists_execWithin (WP.seq (WP.of_execWithin hex₁ ?_))
-  wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁, hold₀, hval₀, hold₁, hval₁,
-    (hx.2 _).of_le (Nat.shiftRight_le _ _),
-    show Fits w (x.mem (base + offset + wordOffset k w idx + 1) >>> 0) from hx.2 _,
-    (hr2 ▸ hx.1 2).of_le (Nat.shiftRight_le _ _),
-    Fits.mono (hold₀ ▸ and_mask_lt _ _) h0_le, Fits.mono (hval₀ ▸ and_mask_lt _ _) h0_le,
-    Fits.mono (hold₁ ▸ and_mask_lt _ _) h1_le, Fits.mono (hval₁ ▸ and_mask_lt _ _) h1_le,
-    Fits.mono hδ0 h0_le, Fits.mono hδ1 h1_le, hsh0, hsh1]
+  wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
   refine ⟨?_, by wram_simp [hr0, hr1', hr2'.trans hr2]⟩
-  subst hold₀ hval₀ hold₁ hval₁
   simp only [Data.write_mem, Data.set_mem, hmem₁, writePacked, writeBitSlice,
     Function.update_of_ne hne]
   rfl

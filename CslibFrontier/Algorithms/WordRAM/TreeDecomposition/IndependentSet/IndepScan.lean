@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pairwise bag-independence Word-RAM scan (`indepBagProg`)
@@ -55,39 +56,31 @@ private structure NoAdjArgs where
   len : ℕ
   mask : ℕ
 
-private def NoAdjArgs.equiv : NoAdjArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.numVerts, a.adjPtr), a.x), a.ptr), a.len), a.mask)
-  invFun := fun (((((nv, ap), x), ptr), len), mask) => ⟨nv, ap, x, ptr, len, mask⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjArgs : NoAdjArgs where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords, ptr : wordWords, len : wordWords,
+  mask : wordWords
 
-private instance : WordEncoding NoAdjArgs := .ofEquiv NoAdjArgs.equiv
+private instance : WordEncoding NoAdjArgs := ⟨6, encNoAdjArgs⟩
 
 private structure NoAdjEnv where
   numVerts : ℕ
   adjPtr : ℕ
   x : ℕ
 
-private def NoAdjEnv.equiv : NoAdjEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.numVerts, e.adjPtr), e.x)
-  invFun := fun ((nv, ap), x) => ⟨nv, ap, x⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjEnv : NoAdjEnv where
+  numVerts : wordWords, adjPtr : wordWords, x : wordWords
 
-private instance : WordEncoding NoAdjEnv := .ofEquiv NoAdjEnv.equiv
+private instance : WordEncoding NoAdjEnv := ⟨3, encNoAdjEnv⟩
 
 private structure NoAdjState where
   cur : ℕ
   curM : ℕ
   ok : ℕ
 
-private def NoAdjState.equiv : NoAdjState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.curM), s.ok)
-  invFun := fun ((cur, curM), ok) => ⟨cur, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encNoAdjState : NoAdjState where
+  cur : wordWords, curM : wordWords, ok : wordWords
 
-private instance : WordEncoding NoAdjState := .ofEquiv NoAdjState.equiv
+private instance : WordEncoding NoAdjState := ⟨3, encNoAdjState⟩
 
 private def noAdjStep (p : NoAdjEnv × NoAdjState) : Memory.Prog NoAdjState := do
   let env := p.1
@@ -188,7 +181,6 @@ private theorem noAdjScanProg_realizes :
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hx_lt, hadj_h, hxs_h, hxs_len, hxs_lt,
       hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     refine iterationSafe_of_stepInv _ _ w _
       (fun (j : ℕ) (st : NoAdjState) (t : Memory.State) =>
         j ≤ d.len ∧ st.cur + j = d.ptr + d.len ∧ st.ok ≤ 1 ∧
@@ -201,16 +193,10 @@ private theorem noAdjScanProg_realizes :
       calc d.x * m + t.mem st.cur < d.x * m + m := Nat.add_lt_add_left hu_lt _
         _ = (d.x + 1) * m := by rw [Nat.succ_mul]
         _ ≤ m * m := Nat.mul_le_mul_right m hx_lt
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hmul_fit : Fits w (d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum1_fit : Fits w (d.adjPtr + d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum2_fit : Fits w (d.adjPtr + d.x * d.numVerts + t.mem st.cur) :=
-      hnv ▸ hadj_fit.of_le (by omega)
-    have h2_ne : 2 ≠ 0 := by decide
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, hadj_t, hrem_next⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
-    · change (st.cur + 1) + j = d.ptr + d.len
-      omega
+    refine ⟨?_, Nat.le_of_succ_le hj_le,
+      by change (st.cur + 1) + j = d.ptr + d.len; omega, ?_, hadj_t, hrem_next⟩
+    · rw [hnv]
+      repeat (first | split | omega | wram_omega)
     · change (if st.ok = 1 then
           if st.curM % 2 = 1 then
             if t.mem (d.adjPtr + d.x * d.numVerts + t.mem st.cur) = 0 then 1 else 0
@@ -233,26 +219,20 @@ structure IndepBagArgs where
   /-- Subset bit mask over the bag vertex list. -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `IndepBagArgs` into Word-RAM registers. -/
-@[expose] def IndepBagArgs.equiv : IndepBagArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.numVerts, a.adjPtr), a.bagPtr), a.bagLen), a.mask)
-  invFun := fun ((((nv, ap), bp), bl), m) => ⟨nv, ap, bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `IndepBagArgs`. -/
+word_enc_structure encIndepBagArgs : IndepBagArgs where
+  numVerts : wordWords, adjPtr : wordWords, bagPtr : wordWords, bagLen : wordWords, mask : wordWords
 
-instance : WordEncoding IndepBagArgs := .ofEquiv IndepBagArgs.equiv
+instance : WordEncoding IndepBagArgs := ⟨5, encIndepBagArgs⟩
 
 private structure IndepBagEnv where
   numVerts : ℕ
   adjPtr : ℕ
 
-private def IndepBagEnv.equiv : IndepBagEnv ≃ ℕ × ℕ where
-  toFun e := (e.numVerts, e.adjPtr)
-  invFun := fun (nv, ap) => ⟨nv, ap⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIndepBagEnv : IndepBagEnv where
+  numVerts : wordWords, adjPtr : wordWords
 
-private instance : WordEncoding IndepBagEnv := .ofEquiv IndepBagEnv.equiv
+private instance : WordEncoding IndepBagEnv := ⟨2, encIndepBagEnv⟩
 
 private structure IndepBagState where
   cur : ℕ
@@ -260,13 +240,10 @@ private structure IndepBagState where
   curM : ℕ
   ok : ℕ
 
-private def IndepBagState.equiv : IndepBagState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.cur, s.remLen), s.curM), s.ok)
-  invFun := fun (((cur, rem), curM), ok) => ⟨cur, rem, curM, ok⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIndepBagState : IndepBagState where
+  cur : wordWords, remLen : wordWords, curM : wordWords, ok : wordWords
 
-private instance : WordEncoding IndepBagState := .ofEquiv IndepBagState.equiv
+private instance : WordEncoding IndepBagState := ⟨4, encIndepBagState⟩
 
 private def indepBagStep (p : IndepBagEnv × IndepBagState) : Memory.Prog IndepBagState := do
   let env := p.1
@@ -391,8 +368,6 @@ theorem indepBagProg_realizes :
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hadj_h, hxs_h, hxs_len, hxs_lt,
       hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
-    have h2_ne : 2 ≠ 0 := by decide
     refine iterationSafe_of_stepInv _ _ w _
       (fun (j : ℕ) (st : IndepBagState) (t : Memory.State) =>
         j ≤ d.bagLen ∧ st.remLen = j ∧ st.cur + j = d.bagPtr + d.bagLen ∧ st.ok ≤ 1 ∧
@@ -401,8 +376,6 @@ theorem indepBagProg_realizes :
       ⟨le_rfl, rfl, rfl, le_rfl, hadj_h,
         by simpa only [Nat.sub_self, List.drop_zero] using hxs_h⟩
     obtain ⟨hu_lt, hrem_next⟩ := holdsIn_drop_step hxs_len hj_le hxs_lt hrem
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hrem_ge1 : 1 ≤ st.remLen := by omega
     have htail_len : (xs.drop (d.bagLen - j)).length = st.remLen - 1 := by
       rw [List.length_drop]; omega
     have htail_lt : ∀ v ∈ xs.drop (d.bagLen - j), v < m :=
@@ -420,8 +393,9 @@ theorem indepBagProg_realizes :
       repeat (first
         | split
         | exact ⟨h2, m, adjL, xs.drop (d.bagLen - j), hadjL_len, hnv, hu_lt, hadj_t, hrem_next,
-            htail_len, htail_lt, hadj_fit, hptr_fit.of_le (by omega)⟩
-        | assumption
+            htail_len, htail_lt, hadj_fit, by wram_omega⟩
+        | omega
+        | wram_omega
         | refine And.intro ?_ ?_)
     · simp only [hres_ev, hr_na]
       split_ifs <;> omega

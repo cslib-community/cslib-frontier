@@ -982,12 +982,8 @@ private theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGra
         · exact .rel _ _ hcd
         · exact .symm _ _ (.rel _ _ hcd)
       exact .symm _ _ (eqvGen_of_mem_cons hstep v (hw' ▸ hv))
-    exact Relation.EqvGen.rec
-      (fun a b hab => (hH_adj (a, b) hab).reachable)
-      (fun _ => Reachable.rfl)
-      (fun _ _ _ ih => ih.symm)
-      (fun _ _ _ _ _ ih1 ih2 => ih1.trans ih2)
-      heqv_H
+    exact (reachable_is_equivalence _).eqvGen_iff.mp
+      (heqv_H.mono fun a b hab => (hH_adj (a, b) hab).reachable)
   have hew_cost : (ew.consecutivePairs.map fun e => graphDist G edgeCost e.1 e.2).sum ≤
       2 * ∑ e ∈ F, edgeCost e := by
     rw [sum_map_consecutivePairs_eq (graphDist_symm hc) hew]

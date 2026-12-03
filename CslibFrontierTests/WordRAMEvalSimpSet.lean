@@ -77,7 +77,11 @@ meta def literalSimp (basis args : Syntax.TSepArray
       ",") :
     TacticM (TSyntax `tactic) :=
   `(tactic|
-    simp +decide only [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.evalLoop,
+    simp +decide only [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.op,
+      Cslib.WordRAM.Code.rand, Cslib.WordRAM.Code.seq, Cslib.WordRAM.Code.branch,
+      Cslib.WordRAM.Code.loop, Cslib.WordRAM.Code.loopUntil, Cslib.WordRAM.Code.skip,
+      Cslib.Program.Code.eval, Cslib.Program.Code.evalLoop, Cslib.WordRAM.instructionSet,
+      decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
       Cslib.WordRAM.Op.eval_const, Cslib.WordRAM.Op.eval_copy, Cslib.WordRAM.Op.eval_alu,
       Cslib.WordRAM.Op.eval_load, Cslib.WordRAM.Op.eval_store, $basis,*,
       Cslib.WordRAM.Data.put, Cslib.WordRAM.fits_zero, Cslib.WordRAM.reduceFits,
@@ -146,7 +150,7 @@ private def under : Code .exact 2 := ram_exact[ a ← #3; b ← a - b; b ← b /
 /-! The simp contexts, without and with the caller's lemmas, local hypotheses, `←`, `↓` and
 erasures. The checks leave the goal unchanged. -/
 
-/-- info: 43 theorems, 5 unfolded, 16 simprocs -/
+/-- info: 47 theorems, 14 unfolded, 16 simprocs -/
 #guard_msgs in
 set_option linter.unusedTactic false in
 example : True := by
@@ -156,7 +160,7 @@ example : True := by
       Cslib.WordRAM.BinOp.eval] []
   trivial
 
-/-- info: 43 theorems, 5 unfolded, 16 simprocs -/
+/-- info: 47 theorems, 14 unfolded, 16 simprocs -/
 #guard_msgs in
 set_option linter.unusedTactic false in
 example : True := by
@@ -166,7 +170,7 @@ example : True := by
       Cslib.WordRAM.BinOp.evalExact] []
   trivial
 
-/-- info: 47 theorems, 6 unfolded, 14 simprocs -/
+/-- info: 51 theorems, 15 unfolded, 14 simprocs -/
 #guard_msgs in
 set_option linter.unusedTactic false in
 set_option linter.unusedVariables false in

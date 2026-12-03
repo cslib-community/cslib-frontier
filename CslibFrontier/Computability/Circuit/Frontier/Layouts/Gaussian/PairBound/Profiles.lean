@@ -625,6 +625,41 @@ private theorem mem_intBall_iff {R : ℕ} {u z : V} :
   classical
   simp only [intBall, Finset.mem_filter, Finset.mem_univ, true_and]
 
+private theorem starEntry_rawSum_eq {R : ℕ} (hR : 3 ≤ R) {u w z : V} {e : E}
+    (hz : z ∈ intBall G R u) (hw : G.toSimpleGraph.Adj u w)
+    (hr : ∀ q R, rawSum G q R e =
+      kernelRow G.toSimpleGraph q R u + kernelRow G.toSimpleGraph q R w) :
+    (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w z)) : ℝ) =
+      ((7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z) *
+        rawSum G rawRatio R e z := by
+  have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
+  have hzuR : G.toSimpleGraph.edist u z ≤ R :=
+    hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
+  have hzwR : G.toSimpleGraph.edist w z ≤ R :=
+    (edist_adj_le hw hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
+  rw [starEntry_eq (dist_step_of_adj hw hzuR hzwR), hr, PiLp.add_apply,
+    kernelRow_of_le hzuR, kernelRow_of_le hzwR]
+
+private theorem shiftEntry_rawSum_eq {R : ℕ} (hR : 3 ≤ R) {u v w z : V} {e : E}
+    (hz : z ∈ intBall G R u) (huv : G.toSimpleGraph.Adj u v) (hw : G.toSimpleGraph.Adj v w)
+    (hr : ∀ q R, rawSum G q R e =
+      kernelRow G.toSimpleGraph q R v + kernelRow G.toSimpleGraph q R w) :
+    (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
+        (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist w z)) : ℝ) =
+      ((7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z) *
+        rawSum G rawRatio R e z := by
+  have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
+  have hzuR : G.toSimpleGraph.edist u z ≤ R :=
+    hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
+  have hzv1 : G.toSimpleGraph.edist v z ≤ ((R - 1 : ℕ) : ℕ∞) :=
+    (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
+  have hzvR : G.toSimpleGraph.edist v z ≤ R :=
+    hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
+  have hzwR : G.toSimpleGraph.edist w z ≤ R :=
+    (edist_adj_le hw hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
+  rw [shiftEntry_eq (dist_step_of_adj huv hzuR hzvR) (dist_step_of_adj hw hzvR hzwR),
+    hr, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzwR]
+
 private theorem sum_intBall_add_extBall (R : ℕ) (u : V) (g : V → ℝ) :
     ∑ z : V, g z = ∑ z ∈ intBall G R u, g z + ∑ z ∈ extBall G R u, g z := by
   classical
@@ -651,11 +686,16 @@ private theorem inner_rawEdgeVector_le_one (R : ℕ) (e1 e2 : E) :
     real_inner_le_norm (rawEdgeVector G rawRatio R e1) (rawEdgeVector G rawRatio R e2)
 
 omit [Fintype V] in
-private theorem pair_scale {k sc a b : ℝ} (hsc : 0 < sc)
-    (h : k * ((sc * a) ^ 2 + (sc * b) ^ 2) ≤ 2000000 * ((sc * a) * (sc * b))) :
-    k / 1000000 * (a ^ 2 + b ^ 2) ≤ 2 * (a * b) := by
-  have hid : sc ^ 2 * (k / 1000000 * (a ^ 2 + b ^ 2) - 2 * (a * b)) =
-      1 / 1000000 * (k * ((sc * a) ^ 2 + (sc * b) ^ 2) - 2000000 * ((sc * a) * (sc * b))) := by
+private theorem pair_scale_of_int {k a b : ℤ} {sc fa fb : ℝ} (hsc : 0 < sc)
+    (h : k * (a ^ 2 + b ^ 2) ≤ 2000000 * (a * b)) (ha : (a : ℝ) = sc * fa)
+    (hb : (b : ℝ) = sc * fb) :
+    (k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) ≤ 2 * (fa * fb) := by
+  have h' : (k : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2) ≤ 2000000 * ((sc * fa) * (sc * fb)) := by
+    rw [← ha, ← hb]
+    exact_mod_cast h
+  have hid : sc ^ 2 * ((k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) - 2 * (fa * fb)) =
+      1 / 1000000 * ((k : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2) -
+        2000000 * ((sc * fa) * (sc * fb))) := by
     ring
   nlinarith [sq_pos_of_pos hsc]
 
@@ -705,38 +745,10 @@ private theorem le_inner_rawEdgeVector_same [Finite E] (hloop : G.Loopless)
     (9428 / 10000 : ℝ) ≤ ⟪rawEdgeVector G rawRatio R e1, rawEdgeVector G rawRatio R e2⟫ := by
   obtain ⟨w1, hw1, hr1⟩ := other_adj_of_mem_incidenceSet hloop he1
   obtain ⟨w2, hw2, hr2⟩ := other_adj_of_mem_incidenceSet hloop he2
-  have hw_self : G.toSimpleGraph.edist w w ≤ 1 := by simp
-  have hint_z : ∀ z ∈ intBall G R w,
-      (942806 / 1000000 : ℝ) * (rawSum G rawRatio R e1 z ^ 2 + rawSum G rawRatio R e2 z ^ 2) ≤
-        2 * (rawSum G rawRatio R e1 z * rawSum G rawRatio R e2 z) := by
-    intro z hz
-    have hzw : G.toSimpleGraph.edist w z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzwR : G.toSimpleGraph.edist w z ≤ R :=
-      hzw.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hzw1 : G.toSimpleGraph.edist w1 z ≤ R :=
-      (edist_adj_le hw1 hzw).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hzw2 : G.toSimpleGraph.edist w2 z ≤ R :=
-      (edist_adj_le hw2 hzw).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hs1 := dist_step_of_adj hw1 hzwR hzw1
-    have hs2 := dist_step_of_adj hw2 hzwR hzw2
-    have hf1 : rawSum G rawRatio R e1 z =
-        rawRatio ^ G.toSimpleGraph.dist w z + rawRatio ^ G.toSimpleGraph.dist w1 z := by
-      rw [hr1, PiLp.add_apply, kernelRow_of_le hzwR, kernelRow_of_le hzw1]
-    have hf2 : rawSum G rawRatio R e2 z =
-        rawRatio ^ G.toSimpleGraph.dist w z + rawRatio ^ G.toSimpleGraph.dist w2 z := by
-      rw [hr2, PiLp.add_apply, kernelRow_of_le hzwR, kernelRow_of_le hzw2]
-    have hi : (942806 : ℝ) *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w1 z)) : ℝ) ^ 2 +
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w2 z)) : ℝ) ^
-              2) ≤
-        2000000 *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w1 z)) : ℝ) *
-            (starEntry (diffToFin3 (G.toSimpleGraph.dist w z) (G.toSimpleGraph.dist w2 z)) : ℝ)) :=
-      by exact_mod_cast samePair9_int _ _
-    rw [starEntry_eq hs1, starEntry_eq hs2, ← hf1, ← hf2] at hi
-    exact pair_scale (profileScale_pos (G.toSimpleGraph.dist w z)) hi
   exact le_trans (by norm_num) (le_inner_rawEdgeVector_of_intBall hloop hdeg hR hsmall
-    hw_self he1 hw_self he2 (c := 942806 / 1000000) (by norm_num) (by norm_num) hint_z)
+    (by simp) he1 (by simp) he2 (c := (942806 : ℤ) / 1000000) (by norm_num) (by norm_num)
+    fun z hz => pair_scale_of_int (profileScale_pos _) (samePair9_int _ _)
+      (starEntry_rawSum_eq hR hz hw1 hr1) (starEntry_rawSum_eq hR hz hw2 hr2))
 
 private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -759,24 +771,6 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
         rawSum G rawRatio R (f 0) z * rawSum G rawRatio R (f 2) z +
         rawSum G rawRatio R (f 1) z * rawSum G rawRatio R (f 2) z := by
     intro z hz
-    have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzuR : G.toSimpleGraph.edist u z ≤ R :=
-      hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hstep_R {w : V} (hw : G.toSimpleGraph.Adj u w) : G.toSimpleGraph.edist w z ≤ R :=
-      (edist_adj_le hw hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hz0 := hstep_R hw0; have hz1 := hstep_R hw1; have hz2 := hstep_R hw2
-    have hs0 := dist_step_of_adj hw0 hzuR hz0
-    have hs1 := dist_step_of_adj hw1 hzuR hz1
-    have hs2 := dist_step_of_adj hw2 hzuR hz2
-    have hf0 : rawSum G rawRatio R (f 0) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w0 z := by
-      rw [hr0, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz0]
-    have hf1 : rawSum G rawRatio R (f 1) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w1 z := by
-      rw [hr1, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz1]
-    have hf2 : rawSum G rawRatio R (f 2) z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist w2 z := by
-      rw [hr2, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hz2]
     have hi : (957104 : ℝ) *
           ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w0 z)) : ℝ) ^ 2 +
             (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w1 z)) : ℝ) ^
@@ -791,7 +785,8 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
             (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w1 z)) : ℝ) *
               (starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist w2 z)) :
                 ℝ)) := by exact_mod_cast star27_int _ _ _
-    rw [starEntry_eq hs0, starEntry_eq hs1, starEntry_eq hs2, ← hf0, ← hf1, ← hf2] at hi
+    rw [starEntry_rawSum_eq hR hz hw0 hr0, starEntry_rawSum_eq hR hz hw1 hr1,
+      starEntry_rawSum_eq hR hz hw2 hr2] at hi
     have hsc := profileScale_pos (G.toSimpleGraph.dist u z)
     set sc := (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 / rawRatio ^ G.toSimpleGraph.dist u z
     have hid : sc ^ 2 * ((957104 / 1000000 : ℝ) * (rawSum G rawRatio R (f 0) z ^ 2 +
@@ -850,49 +845,13 @@ private theorem le_inner_rawEdgeVector_adj [Finite E] (hloop : G.Loopless)
     {u v : V} (huv : G.toSimpleGraph.Adj u v)
     {eu ev : E} (heu : eu ∈ G.incidenceSet u) (hev : ev ∈ G.incidenceSet v) :
     (79998 / 100000 : ℝ) ≤ ⟪rawEdgeVector G rawRatio R eu, rawEdgeVector G rawRatio R ev⟫ := by
-  have hu_self : G.toSimpleGraph.edist u u ≤ 1 := by simp
-  have huv_ed : G.toSimpleGraph.edist u v ≤ 1 :=
-    SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl huv)
   obtain ⟨wu, hwu, hru⟩ := other_adj_of_mem_incidenceSet hloop heu
   obtain ⟨wv, hwv, hrv⟩ := other_adj_of_mem_incidenceSet hloop hev
-  have hint_z : ∀ z ∈ intBall G R u,
-      (799990 / 1000000 : ℝ) * (rawSum G rawRatio R eu z ^ 2 +
-          rawSum G rawRatio R ev z ^ 2) ≤
-        2 * (rawSum G rawRatio R eu z * rawSum G rawRatio R ev z) := by
-    intro z hz
-    have hzu : G.toSimpleGraph.edist u z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-    have hzuR : G.toSimpleGraph.edist u z ≤ R :=
-      hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-    have hzv1 : G.toSimpleGraph.edist v z ≤ ((R - 1 : ℕ) : ℕ∞) :=
-      (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
-    have hzvR : G.toSimpleGraph.edist v z ≤ R :=
-      hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
-    have hzwu : G.toSimpleGraph.edist wu z ≤ R :=
-      (edist_adj_le hwu hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-    have hzwv : G.toSimpleGraph.edist wv z ≤ R :=
-      (edist_adj_le hwv hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-    have hsu := dist_step_of_adj hwu hzuR hzwu
-    have hsv := dist_step_of_adj huv hzuR hzvR
-    have hsvw := dist_step_of_adj hwv hzvR hzwv
-    have hfu : rawSum G rawRatio R eu z =
-        rawRatio ^ G.toSimpleGraph.dist u z + rawRatio ^ G.toSimpleGraph.dist wu z := by
-      rw [hru, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzwu]
-    have hfv : rawSum G rawRatio R ev z =
-        rawRatio ^ G.toSimpleGraph.dist v z + rawRatio ^ G.toSimpleGraph.dist wv z := by
-      rw [hrv, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzwv]
-    have hi : (799990 : ℝ) *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist wu z)) : ℝ) ^ 2 +
-            (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
-              (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist wv z)) : ℝ) ^ 2) ≤
-        2000000 *
-          ((starEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist wu z)) : ℝ) *
-            (shiftEntry (diffToFin3 (G.toSimpleGraph.dist u z) (G.toSimpleGraph.dist v z))
-              (diffToFin3 (G.toSimpleGraph.dist v z) (G.toSimpleGraph.dist wv z)) : ℝ)) := by
-      exact_mod_cast crossPair27_int _ _ _
-    rw [starEntry_eq hsu, shiftEntry_eq hsv hsvw, ← hfu, ← hfv] at hi
-    exact pair_scale (profileScale_pos (G.toSimpleGraph.dist u z)) hi
   exact le_trans (by norm_num) (le_inner_rawEdgeVector_of_intBall hloop hdeg hR hsmall
-    hu_self heu huv_ed hev (c := 799990 / 1000000) (by norm_num) (by norm_num) hint_z)
+    (by simp) heu (SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl huv)) hev
+    (c := (799990 : ℤ) / 1000000) (by norm_num) (by norm_num)
+    fun z hz => pair_scale_of_int (profileScale_pos _) (crossPair27_int _ _ _)
+      (starEntry_rawSum_eq hR hz hwu hru) (shiftEntry_rawSum_eq hR hz huv hwv hrv))
 
 omit [Fintype V] in
 private theorem h243_scale {sc fa fb fc fd σ : ℝ} (hsc : 0 < sc) (hσ : σ = 1 ∨ σ = -1)
@@ -970,38 +929,6 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
           σ * (8 / 35 : ℝ) * (rawSum G rawRatio R (f 0) z - rawSum G rawRatio R (f 1) z) *
             (rawSum G rawRatio R (f 2) z - rawSum G rawRatio R (f 3) z) := by
       intro z hz
-      have hzu : G.toSimpleGraph.edist (G.src e) z ≤ ((R - 2 : ℕ) : ℕ∞) := mem_intBall_iff.mp hz
-      have hzuR : G.toSimpleGraph.edist (G.src e) z ≤ R :=
-        hzu.trans (by exact_mod_cast (by omega : R - 2 ≤ R))
-      have hzv1 : G.toSimpleGraph.edist (G.tgt e) z ≤ ((R - 1 : ℕ) : ℕ∞) :=
-        (edist_adj_le huv hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R - 1))
-      have hzvR : G.toSimpleGraph.edist (G.tgt e) z ≤ R :=
-        hzv1.trans (by exact_mod_cast (by omega : R - 1 ≤ R))
-      have hzua : G.toSimpleGraph.edist ua z ≤ R :=
-        (edist_adj_le hua hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-      have hzub : G.toSimpleGraph.edist ub z ≤ R :=
-        (edist_adj_le hub hzu).trans (by exact_mod_cast (by omega : R - 2 + 1 ≤ R))
-      have hzvc : G.toSimpleGraph.edist vc z ≤ R :=
-        (edist_adj_le hvc hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-      have hzvd : G.toSimpleGraph.edist vd z ≤ R :=
-        (edist_adj_le hvd hzv1).trans (by exact_mod_cast (by omega : R - 1 + 1 ≤ R))
-      have hsv := dist_step_of_adj huv hzuR hzvR
-      have hsa := dist_step_of_adj hua hzuR hzua
-      have hsb := dist_step_of_adj hub hzuR hzub
-      have hsc := dist_step_of_adj hvc hzvR hzvc
-      have hsd := dist_step_of_adj hvd hzvR hzvd
-      have hfa : rawSum G rawRatio R (f 0) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.src e) z + rawRatio ^ G.toSimpleGraph.dist ua z := by
-        rw [hra, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzua]
-      have hfb : rawSum G rawRatio R (f 1) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.src e) z + rawRatio ^ G.toSimpleGraph.dist ub z := by
-        rw [hrb, PiLp.add_apply, kernelRow_of_le hzuR, kernelRow_of_le hzub]
-      have hfc : rawSum G rawRatio R (f 2) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.tgt e) z + rawRatio ^ G.toSimpleGraph.dist vc z := by
-        rw [hrc, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzvc]
-      have hfd : rawSum G rawRatio R (f 3) z =
-          rawRatio ^ G.toSimpleGraph.dist (G.tgt e) z + rawRatio ^ G.toSimpleGraph.dist vd z := by
-        rw [hrd, PiLp.add_apply, kernelRow_of_le hzvR, kernelRow_of_le hzvd]
       let dv := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist (G.tgt e) z)
       let d1 := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist ua z)
       let d2 := diffToFin3 (G.toSimpleGraph.dist (G.src e) z) (G.toSimpleGraph.dist ub z)
@@ -1038,8 +965,8 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
         push_cast at hcast
         rw [habs_eq] at hcast
         linarith
-      rw [starEntry_eq hsa, starEntry_eq hsb, shiftEntry_eq hsv hsc, shiftEntry_eq hsv hsd,
-        ← hfa, ← hfb, ← hfc, ← hfd] at hreal
+      rw [starEntry_rawSum_eq hR hz hua hra, starEntry_rawSum_eq hR hz hub hrb,
+        shiftEntry_rawSum_eq hR hz huv hvc hrc, shiftEntry_rawSum_eq hR hz huv hvd hrd] at hreal
       exact h243_scale (profileScale_pos (G.toSimpleGraph.dist (G.src e) z)) hσ hreal
     have hsum_int := sum_le_sum hint_z
     have hext_pt : ∀ z ∈ extBall G R (G.src e),

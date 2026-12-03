@@ -620,11 +620,11 @@ section MaxEntropy
 
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [∀ i, Finite (S i)]
 
-/-- **Positive-support Lemma 7.12** ([Kearns2007], §7.4.2, pp. 172–174): if `σ` admits a strictly
-positive local-neighborhood equivalent distribution `τ₀` with respect to `G`, then the maximum
-Shannon-entropy distribution in `{τ | LocalNeighborhoodEquiv G τ σ}` is a strictly positive local
-Markov network with graph `G`. (The positivity hypothesis is necessary on non-chordal graphs by
-`exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4`.) -/
+/-- If the closed-neighborhood marginals of `σ` admit a strictly positive representative, they
+also admit a strictly positive local Markov network on `G`. This positive-support version of
+[Kearns2007], §7.4.2, Lemma 7.12 constructs the representative by maximizing Shannon entropy.
+The four-cycle example `exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4` shows how
+the unrestricted existence claim can fail at the boundary. -/
 theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i))
     (hpos : ∃ τ₀ : Convexity.StdSimplex ℝ (∀ i, S i),
@@ -1262,6 +1262,58 @@ private noncomputable def nonRootEdgeEquiv {G : SimpleGraph ι} (hT : G.IsTree) 
       · exact ⟨⟨x, hx⟩, rfl⟩
       · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩⟩
 
+/-- A closed neighbour `j` of `v` lying in the subtree of an upstream neighbour `c` is `c`. -/
+private theorem eq_of_mem_treeSide_of_mem_closedNbhd {G : SimpleGraph ι} {hT : G.IsTree}
+    {r v j : ι} (c : UpstreamNeighbors hT r v) (hj : j = v ∨ G.Adj v j)
+    (hjc : j ∈ hT.treeSide c.val v) : j = c.val := by
+  rcases hj with rfl | hvj
+  · exact absurd hjc (hT.not_mem_treeSide_other c.adj)
+  rcases (hT.adj_iff_parent r).mp hvj with ⟨hv, rfl⟩ | hj
+  · exact absurd (c.treeSide_subset hv hjc) (hT.not_mem_treeSide_other (hT.adj_parent r hv))
+  · exact congrArg Subtype.val (upstream_unique_of_mem_treeSide (c := ⟨j, hj⟩)
+      (hT.self_mem_treeSide_of_adj (UpstreamNeighbors.adj ⟨j, hj⟩)) hjc)
+
+/-- Summing over reassignments of a region `P = Q ⊔ R` is summing over `Q`, then over `R`. -/
+private theorem sum_override_split [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)]
+    {P Q R : ι → Prop} [DecidablePred P] [DecidablePred Q] [DecidablePred R]
+    (hP : ∀ z, P z ↔ Q z ∨ R z) (hdisj : ∀ z, Q z → ¬ R z) (s₀ : ∀ i, S i)
+    (F : (∀ i, S i) → ℝ) :
+    ∑ x : (∀ z : {z : ι // P z}, S z.val), F (override s₀ x) =
+      ∑ a : (∀ z : {z : ι // Q z}, S z.val), ∑ b : (∀ z : {z : ι // R z}, S z.val),
+        F (override (override s₀ a) b) := by
+  rw [← Fintype.sum_prod_type']
+  refine Fintype.sum_equiv (piEquivSplit (S := S) (fun z h => (hP z).2 (Or.inl h))
+    (fun z h => (hP z).2 (Or.inr h)) (fun z => (hP z).1) hdisj) _ _ fun x =>
+      congrArg F (funext fun j => ?_)
+  by_cases hr : R j
+  · rw [override_of_pos _ _ ((hP j).2 (Or.inr hr)), override_of_pos _ _ hr]
+    rfl
+  by_cases hq : Q j
+  · rw [override_of_pos _ _ ((hP j).2 (Or.inl hq)), override_of_neg _ _ hr,
+      override_of_pos _ _ hq]
+    simp [piEquivSplit]
+  · rw [override_of_neg _ _ fun h => ((hP j).1 h).elim hq hr, override_of_neg _ _ hr,
+      override_of_neg _ _ hq]
+
+/-- Sums of products over a disjoint family of regions factor when each factor reads only its own
+region and the common background. -/
+private theorem sum_override_prod [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)]
+    {κ : Type*} [Fintype κ] {R : κ → ι → Prop} [∀ k, DecidablePred (R k)]
+    [DecidablePred fun z => ∃ k, R k z]
+    (hdisj : ∀ k₁ k₂ z, R k₁ z → R k₂ z → k₁ = k₂) (s₀ : ∀ i, S i) (F : κ → (∀ i, S i) → ℝ)
+    (hF : ∀ k s s', (∀ j, R k j ∨ (∀ k', ¬ R k' j) → s j = s' j) → F k s = F k s') :
+    ∑ y : (∀ z : {z : ι // ∃ k, R k z}, S z.val), ∏ k, F k (override s₀ y) =
+      ∏ k, ∑ x : (∀ z : {z : ι // R k z}, S z.val), F k (override s₀ x) := by
+  classical
+  rw [Fintype.prod_sum]
+  refine Fintype.sum_equiv (piEquivDisjointUnion (S := S) (P := fun z => ∃ k, R k z) (R := R)
+    (fun k _ h => ⟨k, h⟩) (fun _ h => h) hdisj) _ _ fun y =>
+      prod_congr rfl fun k _ => hF k _ _ fun j hj => ?_
+  rcases hj with hj | hj
+  · rw [override_of_pos _ _ ⟨k, hj⟩, override_of_pos _ _ hj]
+    rfl
+  · rw [override_of_neg _ _ fun ⟨k', h⟩ => hj k' h, override_of_neg _ _ (hj k)]
+
 variable [Fintype ι] [∀ i, Fintype (S i)]
 
 /-- Rooted tree potential `ψ_v` for junction-tree lifting: `q r` at the root `r`, and
@@ -1364,266 +1416,183 @@ private theorem q_eq_zero_of_edgeMarginal_eq_zero {G : SimpleGraph ι}
   have hu := hall u (mem_univ u)
   simpa using hu
 
-/-- **Exact subtree marginalization lemma** (handles zero edge marginals via `0 / 0 = 0`):
-summing the upstream subtree product `∏ z ∈ treeSide v (parent r v), treePotential z` over all
-actions strictly above `v` yields `1` if the edge marginal on `(v, parent r v)` is nonzero and `0`
-otherwise. -/
-private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree) (r : ι)
-    {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
-    (hnn : ∀ i u, 0 ≤ q i u) (hedge : IsEdgeConsistent G q)
-    {v : ι} (hv : v ≠ r) (s₀ : ∀ i, S i) :
-    by
-      classical
-      exact ∑ x : (∀ z : {z : ι // z ∈ hT.treeSide v (hT.parent r v) ∧ z ≠ v}, S z.val),
-        ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide v (hT.parent r v)),
-          treePotential hT q r z (fun j => override s₀ x j.val) =
-      if edgeMarginal G q v (hT.parent r v) (hT.adj_parent r hv) (s₀ v) (s₀ (hT.parent r v)) = 0
-      then 0 else 1 := by
+/-- Product of the tree potentials over the subtree `treeSide c v` hanging off the edge `(c, v)`. -/
+private noncomputable def subtreeWeight {G : SimpleGraph ι} (hT : G.IsTree)
+    (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) (r c v : ι) (s : ∀ i, S i) : ℝ :=
+  open Classical in
+  ∏ z ∈ univ.filter (· ∈ hT.treeSide c v), treePotential hT q r z (fun j => s j.val)
+
+/-- `subtreeWeight hT q r c v s` only reads `s` on `treeSide c v` and at `v`. -/
+private theorem subtreeWeight_congr {G : SimpleGraph ι} (hT : G.IsTree)
+    (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) (r : ι) {c v : ι}
+    (hcv : G.Adj c v) {s s' : ∀ i, S i} (h : ∀ j, j ∈ hT.treeSide c v ∨ j = v → s j = s' j) :
+    subtreeWeight hT q r c v s = subtreeWeight hT q r c v s' := by
   classical
-  let rank (v : ι) := Fintype.card ι - (hT.pathTo r v).length
-  induction v using (_root_.measure rank).wf.induction generalizing s₀ with
+  refine prod_congr rfl fun z hz => congrArg _ (funext fun ⟨j, hj⟩ => h j ?_)
+  have hzc := (mem_filter.mp hz).2
+  by_cases hjc : j ∈ hT.treeSide c v
+  · exact Or.inl hjc
+  rcases hj with rfl | hzj
+  · exact absurd hzc hjc
+  · exact Or.inr (hT.eq_of_mem_treeSide_of_adj_notMem hcv hzc hjc hzj).2
+
+open Classical in
+/-- A product of tree potentials over `v` and its upstream subtrees splits off `v`'s factor. -/
+private theorem prod_treePotential_eq_mul {G : SimpleGraph ι} (hT : G.IsTree)
+    (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) (r : ι) {v : ι} (A : Finset ι)
+    (hA : ∀ z, z ∈ A ↔ z = v ∨ ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v)
+    (s : ∀ i, S i) :
+    ∏ z ∈ A, treePotential hT q r z (fun j => s j.val) =
+      treePotential hT q r v (fun j => s j.val) *
+        ∏ c : UpstreamNeighbors hT r v, subtreeWeight hT q r c.val v s := by
+  classical
+  have hv : v ∉ univ.biUnion fun c : UpstreamNeighbors hT r v =>
+      univ.filter (· ∈ hT.treeSide c.val v) := by
+    simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists]
+    exact fun c => hT.not_mem_treeSide_other c.adj
+  rw [show A = insert v (univ.biUnion fun c : UpstreamNeighbors hT r v =>
+      univ.filter (· ∈ hT.treeSide c.val v)) from ext fun z => by simp [hA],
+    prod_insert hv, prod_biUnion (by simpa only [coe_univ] using
+      pairwiseDisjoint_filter_treeSide hT r v)]
+  rfl
+
+open Classical in
+/-- If an upstream edge marginal at `v` vanishes then so does `q v`, hence `treePotential v`. -/
+private theorem treePotential_mul_prod_ite {G : SimpleGraph ι} (hT : G.IsTree) (r : ι)
+    {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hnn : ∀ i u, 0 ≤ q i u) (hedge : IsEdgeConsistent G q) (v : ι) (s : ∀ i, S i) :
+    treePotential hT q r v (fun j => s j.val) *
+        ∏ c : UpstreamNeighbors hT r v,
+          (if edgeMarginal G q c.val v c.adj (s c.val) (s v) = 0 then 0 else 1) =
+      treePotential hT q r v (fun j => s j.val) := by
+  by_cases hex : ∃ c : UpstreamNeighbors hT r v, edgeMarginal G q c.val v c.adj (s c.val) (s v) = 0
+  · obtain ⟨c, hc0⟩ := hex
+    have hq0 : q v (fun j => s j.val) = 0 :=
+      q_eq_zero_of_edgeMarginal_eq_zero hnn c.adj.symm (by rwa [hedge] at hc0)
+    have : treePotential hT q r v (fun j => s j.val) = 0 := by
+      unfold treePotential
+      split_ifs <;> simp [hq0]
+    rw [this, zero_mul]
+  · push Not at hex
+    rw [prod_eq_one fun c _ => ite_eq_right (hex c), mul_one]
+
+open Classical in
+/-- One step of the subtree recursion: given the marginalization identity for every upstream
+subtree of `v`, summing over all strict upstream subtrees leaves exactly `v`'s potential. -/
+private theorem sum_children_subtreeWeight {G : SimpleGraph ι} (hT : G.IsTree)
+    (r : ι) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hnn : ∀ i u, 0 ≤ q i u) (hedge : IsEdgeConsistent G q) {v : ι}
+    (hih : ∀ (c : UpstreamNeighbors hT r v) (s : ∀ i, S i),
+      ∑ x : (∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val),
+          subtreeWeight hT q r c.val v (override s x) =
+        if edgeMarginal G q c.val v c.adj (s c.val) (s v) = 0 then 0 else 1)
+    (sb : ∀ i, S i) :
+    ∑ y : (∀ z : {z : ι // ∃ c : UpstreamNeighbors hT r v,
+          z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val),
+        treePotential hT q r v (fun j => override sb y j.val) *
+          ∏ c : UpstreamNeighbors hT r v, subtreeWeight hT q r c.val v (override sb y) =
+      treePotential hT q r v (fun j => sb j.val) := by
+  have hloc (y : ∀ z : {z : ι // ∃ c : UpstreamNeighbors hT r v,
+      z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val) :
+      treePotential hT q r v (fun j => override sb y j.val) =
+      treePotential hT q r v (fun j => sb j.val) := by
+    refine congrArg (treePotential hT q r v) (funext fun ⟨j, hj⟩ => override_of_neg _ _ ?_)
+    rintro ⟨c, hjc, hne⟩
+    exact hne (eq_of_mem_treeSide_of_mem_closedNbhd c hj hjc)
+  simp_rw [hloc, ← mul_sum]
+  rw [sum_override_prod (fun c₁ c₂ _ h₁ h₂ => upstream_unique_of_mem_treeSide h₁.1 h₂.1) sb
+    (fun c => subtreeWeight hT q r c.val v) fun c s s' h =>
+      subtreeWeight_congr hT q r c.adj fun j hj => h j ?_]
+  · simp_rw [hih]
+    exact treePotential_mul_prod_ite hT r hnn hedge v sb
+  rcases hj with hjc | rfl
+  · by_cases hjc' : j = c.val
+    · subst hjc'
+      exact Or.inr fun c' h => h.2 (congrArg Subtype.val (upstream_unique_of_mem_treeSide hjc h.1))
+    · exact Or.inl ⟨hjc, hjc'⟩
+  · exact Or.inr fun c' h => hT.not_mem_treeSide_other c'.adj h.1
+
+open Classical in
+/-- **Exact subtree marginalization lemma** (handles zero edge marginals via `0 / 0 = 0`):
+summing the upstream subtree product `subtreeWeight v (parent r v)` over all actions strictly above
+`v` yields `1` if the edge marginal on `(v, parent r v)` is nonzero and `0` otherwise. -/
+private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree)
+    (r : ι) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hnn : ∀ i u, 0 ≤ q i u) (hedge : IsEdgeConsistent G q) {v p : ι} (hv : v ≠ r)
+    (hp : hT.parent r v = p) (hadj : G.Adj v p) (s₀ : ∀ i, S i) :
+    ∑ x : (∀ z : {z : ι // z ∈ hT.treeSide v p ∧ z ≠ v}, S z.val),
+        subtreeWeight hT q r v p (override s₀ x) =
+      if edgeMarginal G q v p hadj (s₀ v) (s₀ p) = 0 then 0 else 1 := by
+  classical
+  induction v using (_root_.measure fun v => Fintype.card ι - (hT.pathTo r v).length).wf.induction
+    generalizing p s₀ with
   | h v ih =>
-    have hadj_vp : G.Adj v (hT.parent r v) := hT.adj_parent r hv
-    have hlt_up : ∀ c : UpstreamNeighbors hT r v, rank c.val < rank v :=
-      fun c => c.card_sub_length_pathTo_lt
-    have hadj_cv : ∀ c : UpstreamNeighbors hT r v, G.Adj c.val v := fun c => by
-      simpa only [c.parent_eq] using hT.adj_parent r c.property.1
-    have hsub_up : ∀ c : UpstreamNeighbors hT r v,
-        hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) := fun c => c.treeSide_subset hv
-    -- Step A: Split `treeSide v (parent r v) \ {v}` into `UpstreamNeighbors hT r v` and
-    -- `⋃ c, (treeSide c v \ {c})`.
-    let Pv : ι → Prop := fun z => z ∈ hT.treeSide v (hT.parent r v) ∧ z ≠ v
-    let Qv : ι → Prop := fun z => z ≠ r ∧ hT.parent r z = v
-    let Rv : ι → Prop := fun z =>
-      ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v ∧ z ≠ c.val
-    have hsubQ : ∀ z, Qv z → Pv z := fun z hz => by
-      let hc : UpstreamNeighbors hT r v := ⟨z, hz⟩
-      exact ⟨hsub_up hc (hT.self_mem_treeSide_of_adj (hadj_cv hc)), (hadj_cv hc).ne⟩
-    have hsubR : ∀ z, Rv z → Pv z := fun z ⟨c, hzc, _⟩ =>
-      ⟨hsub_up c hzc, fun hzv => hT.not_mem_treeSide_other (hadj_cv c) (hzv ▸ hzc)⟩
-    have hcovQR : ∀ z, Pv z → Qv z ∨ Rv z := fun z ⟨hz, hzv⟩ => by
-      rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hz
-      obtain ⟨c₀, hc₀, hzc⟩ := Set.mem_iUnion₂.mp (hz.resolve_left hzv)
-      let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-      by_cases hzc_eq : z = c.val
-      · exact Or.inl (hzc_eq ▸ c.property)
-      · exact Or.inr ⟨c, hzc, hzc_eq⟩
-    have hdisjQR : ∀ z, Qv z → Rv z → False := fun z hz ⟨c, hzc, hzne⟩ => by
-      let cz : UpstreamNeighbors hT r v := ⟨z, hz⟩
-      have heq := upstream_unique_of_mem_treeSide (hT.self_mem_treeSide_of_adj (hadj_cv cz)) hzc
-      exact hzne (congrArg Subtype.val heq)
-    let e1 := piEquivSplit (S := S) hsubQ hsubR hcovQR hdisjQR
-    let e2 := piEquivDisjointUnion (S := S)
-      (P := Rv) (R := fun (c : UpstreamNeighbors hT r v) z => z ∈ hT.treeSide c.val v ∧ z ≠ c.val)
-      (fun c z hz => ⟨c, hz⟩) (fun z hz => hz)
-      (fun c₁ c₂ z h1 h2 => upstream_unique_of_mem_treeSide h1.1 h2.1)
-    let eAll : (∀ z : {z : ι // Pv z}, S z.val) ≃
-        (∀ c : UpstreamNeighbors hT r v, S c.val) ×
-        (∀ c : UpstreamNeighbors hT r v,
-          ∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val) :=
-      e1.trans (Equiv.prodCongr (Equiv.refl _) e2)
-    -- Step B: Rewrite the sum over `x` via `eAll.symm`, separating `v`'s factor from subtrees.
-    let sMid (a : ∀ c : UpstreamNeighbors hT r v, S c.val) : ∀ i, S i :=
-      override s₀ (P := Qv) a
-    have hfactor : ∀ (a : ∀ c : UpstreamNeighbors hT r v, S c.val)
-        (y : ∀ c : UpstreamNeighbors hT r v,
-          ∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val),
-        (∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide v (hT.parent r v)),
-            treePotential hT q r z (fun j => override s₀ (eAll.symm (a, y)) j.val)) =
-        treePotential hT q r v (fun j => sMid a j.val) *
-          ∏ c : UpstreamNeighbors hT r v,
-            ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val v),
-              treePotential hT q r z (fun j => override (sMid a) (y c) j.val) := by
-      intro a y
-      -- Split the Finset `treeSide v (parent r v)` into `{v}` and the disjoint `treeSide c v`.
-      have hv_mem : v ∈ univ.filter (fun z => z ∈ hT.treeSide v (hT.parent r v)) :=
-        mem_filter.mpr ⟨mem_univ v, hT.self_mem_treeSide_of_adj hadj_vp⟩
-      rw [← mul_prod_erase _ _ hv_mem]
-      have herase_eq : (univ.filter (fun z => z ∈ hT.treeSide v (hT.parent r v))).erase v =
-          univ.biUnion fun c : UpstreamNeighbors hT r v =>
-            univ.filter (fun z => z ∈ hT.treeSide c.val v) := by
-        ext z
-        simp only [mem_erase, mem_filter, mem_univ, true_and, mem_biUnion]
-        constructor
-        · rintro ⟨hzv, hzt⟩
-          rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hzt
-          obtain ⟨c₀, hc₀, hzc⟩ := Set.mem_iUnion₂.mp (hzt.resolve_left hzv)
-          exact ⟨⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩, hzc⟩
-        · rintro ⟨c, hzc⟩
-          exact ⟨fun hzv => hT.not_mem_treeSide_other (hadj_cv c) (hzv ▸ hzc), hsub_up c hzc⟩
-      rw [herase_eq, prod_biUnion (by simpa only [coe_univ] using
-        pairwiseDisjoint_filter_treeSide hT r v)]
-      congr 1
-      · -- At `v`, every `j ∈ ClosedNeighborhood G v` agrees under `eAll.symm (a, y)` and `sMid a`.
-        congr 1
-        ext ⟨j, hj⟩
-        dsimp only [sMid]
-        rcases hj with rfl | hadj_vj
-        · have hnv : ¬ Pv j := fun h => h.2 rfl
-          have hnq : ¬ Qv j := fun h => by
-            have := hT.length_pathTo_parent r h.1
-            rw [h.2] at this; omega
-          rw [override_of_neg _ _ hnv, override_of_neg _ _ hnq]
-        · by_cases hjp : j = hT.parent r v
-          · subst hjp
-            have hnp : ¬ Pv (hT.parent r v) := fun h =>
-              hT.not_mem_treeSide_other hadj_vp h.1
-            have hnq : ¬ Qv (hT.parent r v) := fun h =>
-              hT.not_mem_treeSide_other hadj_vp (hsubQ _ h).1
-            rw [override_of_neg _ _ hnp, override_of_neg _ _ hnq]
-          · have hqj : Qv j := (upstream_neighbor_iff hT r hv).mp ⟨hadj_vj, hjp⟩
-            have hpj : Pv j := hsubQ j hqj
-            rw [override_of_pos _ _ hpj, override_of_pos _ _ hqj]
-            simp only [eAll, e1, Equiv.symm_trans_apply, Equiv.prodCongr_symm, Equiv.refl_symm,
-              Equiv.prodCongr_apply, Prod.map_apply, piEquivSplit,
-              Equiv.coe_fn_symm_mk, hqj, ↓reduceDIte]
-            rfl
-      · -- Inside each subtree `treeSide c v`, every `j ∈ ClosedNeighborhood G z` agrees.
-        refine prod_congr rfl fun c _ => prod_congr rfl fun z hz => ?_
-        have hzc : z ∈ hT.treeSide c.val v := (mem_filter.mp hz).2
-        congr 1
+  subst hp
+  -- `treeSide v p \ {v}` splits into the upstream neighbours `c` and their strict subtrees.
+  have hsplit (z : ι) : z ∈ hT.treeSide v (hT.parent r v) ∧ z ≠ v ↔
+      (z ≠ r ∧ hT.parent r z = v) ∨
+        ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v ∧ z ≠ c.val := by
+    rw [mem_treeSide_parent_iff hT hv]
+    constructor
+    · rintro ⟨rfl | ⟨c, hzc⟩, hzv⟩
+      · exact absurd rfl hzv
+      · by_cases hzc' : z = c.val
+        · exact Or.inl (hzc' ▸ c.property)
+        · exact Or.inr ⟨c, hzc, hzc'⟩
+    · rintro (hz | ⟨c, hzc, -⟩)
+      · exact ⟨Or.inr ⟨⟨z, hz⟩, hT.self_mem_treeSide_of_adj (UpstreamNeighbors.adj ⟨z, hz⟩)⟩,
+          (UpstreamNeighbors.adj ⟨z, hz⟩).ne⟩
+      · exact ⟨Or.inr ⟨c, hzc⟩, fun h => hT.not_mem_treeSide_other c.adj (h ▸ hzc)⟩
+  rw [sum_override_split hsplit fun z hz ⟨c, hzc, hne⟩ =>
+    hne (eq_of_mem_treeSide_of_mem_closedNbhd c (Or.inr (UpstreamNeighbors.adj ⟨z, hz⟩).symm) hzc)]
+  simp_rw [subtreeWeight, prod_treePotential_eq_mul hT q r
+    (univ.filter (· ∈ hT.treeSide v (hT.parent r v))) fun z => by
+    simp only [mem_filter, mem_univ, true_and]
+    exact mem_treeSide_parent_iff hT hv]
+  simp_rw [sum_children_subtreeWeight hT r hnn hedge fun c s =>
+    ih c.val c.card_sub_length_pathTo_lt c.property.1 c.parent_eq c.adj s]
+  -- Sum `v`'s potential over the actions `a` of its upstream neighbours.
+  have hsmid_v (a : ∀ c : UpstreamNeighbors hT r v, S c.val) : override s₀ a v = s₀ v :=
+    override_of_neg _ _ fun h => by
+      have := hT.length_pathTo_parent r h.1; rw [h.2] at this; omega
+  have hsmid_p (a : ∀ c : UpstreamNeighbors hT r v, S c.val) :
+      override s₀ a (hT.parent r v) = s₀ (hT.parent r v) :=
+    override_of_neg _ _ fun h => by
+      have h1 := hT.length_pathTo_parent r h.1
+      have h2 := hT.length_pathTo_parent r hv
+      rw [h.2] at h1; omega
+  have hpot (a : ∀ c : UpstreamNeighbors hT r v, S c.val) :
+      treePotential hT q r v (fun j => override s₀ a j.val) =
+      q v (fun j => override s₀ a j.val) /
+        edgeMarginal G q v (hT.parent r v) hadj (s₀ v) (s₀ (hT.parent r v)) := by
+    unfold treePotential
+    simp only [hv, ↓reduceDIte, hsmid_v, hsmid_p]
+  -- The actions of the upstream neighbours are the closed-neighbourhood actions fixing `v`, `p`.
+  let eN : (∀ c : UpstreamNeighbors hT r v, S c.val) ≃
+      {u : ∀ j : ClosedNeighborhood G v, S j.val //
+        u ⟨v, Or.inl rfl⟩ = s₀ v ∧ u ⟨hT.parent r v, Or.inr hadj⟩ = s₀ (hT.parent r v)} :=
+    { toFun := fun a => ⟨fun j => override s₀ a j.val, hsmid_v a, hsmid_p a⟩
+      invFun := fun u c => u.val ⟨c.val, Or.inr c.adj.symm⟩
+      left_inv := fun a => funext fun c => override_of_pos s₀ a c.property
+      right_inv := fun ⟨u, huv, hup⟩ => by
         ext ⟨j, hj⟩
         dsimp only
-        by_cases hjc : j ∈ hT.treeSide c.val v
-        · by_cases hj_eq : j = c.val
-          · subst hj_eq
-            have hqj : Qv c.val := c.property
-            have hpj : Pv c.val := hsubQ c.val hqj
-            have hnr : ¬ (c.val ∈ hT.treeSide c.val v ∧ c.val ≠ c.val) := fun h => h.2 rfl
-            rw [override_of_pos _ _ hpj]
-            simp only [override, hnr, ↓reduceDIte, sMid, hqj]
-            simp only [eAll, e1, Equiv.symm_trans_apply, Equiv.prodCongr_symm, Equiv.refl_symm,
-              Equiv.prodCongr_apply, Prod.map_apply, piEquivSplit,
-              Equiv.coe_fn_symm_mk, hqj, ↓reduceDIte]
-            rfl
-          · have hrc : Rv j := ⟨c, hjc, hj_eq⟩
-            have hpj : Pv j := hsubR j hrc
-            have hnq : ¬ Qv j := fun hq => hdisjQR j hq hrc
-            rw [override_of_pos _ _ hpj, override_of_pos _ _ ⟨hjc, hj_eq⟩]
-            simp only [eAll, e1, e2, Equiv.symm_trans_apply, Equiv.prodCongr_symm,
-              Equiv.refl_symm, Equiv.prodCongr_apply, Prod.map_apply, piEquivSplit,
-              hnq, ↓reduceDIte, piEquivDisjointUnion, Equiv.coe_fn_symm_mk]
-            have hspec := Classical.choose_spec hrc
-            have hkeq : Classical.choose hrc = c :=
-              upstream_unique_of_mem_treeSide hspec.1 hjc
-            have key : ∀ (c' : UpstreamNeighbors hT r v)
-                (h' : j ∈ hT.treeSide c'.val v ∧ j ≠ c'.val),
-                c' = c → y c' ⟨j, h'⟩ = y c ⟨j, ⟨hjc, hj_eq⟩⟩ := by
-              rintro _ _ rfl
-              rfl
-            exact key _ hspec hkeq
-        · -- `j ∉ treeSide c v` while `z ∈ treeSide c v` and `j ∈ N_G(z)` forces `j = v`.
-          have hj_eq_v : j = v := by
-            rcases hj with rfl | hadj_zj
-            · exact (hjc hzc).elim
-            · exact (hT.eq_of_mem_treeSide_of_adj_notMem (hadj_cv c) hzc hjc hadj_zj).2
-          subst j
-          have hnv : ¬ Pv v := fun h => h.2 rfl
-          have hnc : ¬ (v ∈ hT.treeSide c.val v ∧ v ≠ c.val) := fun h =>
-            hT.not_mem_treeSide_other (hadj_cv c) h.1
-          have hnq : ¬ Qv v := fun h => by
-            have := hT.length_pathTo_parent r h.1
-            rw [h.2] at this; omega
-          simp only [override, hnv, hnc, sMid, hnq, ↓reduceDIte]
-    -- Step C: Apply `Fintype.sum_equiv eAll.symm`, `Fintype.prod_sum`, and the IH on every `c`.
-    rw [← Fintype.sum_equiv eAll.symm _ _ (fun _ => rfl), Fintype.sum_prod_type]
-    have hinner : ∀ a : ∀ c : UpstreamNeighbors hT r v, S c.val,
-        (∑ y : (∀ c : UpstreamNeighbors hT r v,
-            ∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val),
-          ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide v (hT.parent r v)),
-            treePotential hT q r z (fun j => override s₀ (eAll.symm (a, y)) j.val)) =
-        treePotential hT q r v (fun j => sMid a j.val) := by
-      intro a
-      simp_rw [hfactor a, ← mul_sum]
-      rw [← Fintype.prod_sum (fun (c : UpstreamNeighbors hT r v)
-        (x : ∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val) =>
-        ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val v),
-          treePotential hT q r z (fun j => override (sMid a) x j.val))]
-      have hih_c : ∀ c : UpstreamNeighbors hT r v,
-          (∑ x : (∀ z : {z : ι // z ∈ hT.treeSide c.val v ∧ z ≠ c.val}, S z.val),
-            ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val v),
-              treePotential hT q r z (fun j => override (sMid a) x j.val)) =
-          if edgeMarginal G q c.val v (hadj_cv c) (a c) (s₀ v) = 0 then 0 else 1 := by
-        rintro ⟨c, hc_ne, rfl⟩
-        have hstep := ih c (hlt_up ⟨c, hc_ne, rfl⟩) hc_ne (sMid a)
-        have hsmid_c : sMid a c = a ⟨c, hc_ne, rfl⟩ := by
-          exact override_of_pos s₀ (P := Qv) a ⟨hc_ne, rfl⟩
-        have hsmid_p : sMid a (hT.parent r c) = s₀ (hT.parent r c) := by
-          refine override_of_neg s₀ (P := Qv) a fun h => ?_
-          have := hT.length_pathTo_parent r h.1
-          rw [h.2] at this; omega
-        simpa only [hsmid_c, hsmid_p] using hstep
-      simp_rw [hih_c]
-      by_cases hex : ∃ c : UpstreamNeighbors hT r v,
-          edgeMarginal G q c.val v (hadj_cv c) (a c) (s₀ v) = 0
-      · obtain ⟨c, hc0⟩ := hex
-        have hprod0 : (∏ c' : UpstreamNeighbors hT r v,
-            if edgeMarginal G q c'.val v (hadj_cv c') (a c') (s₀ v) = 0 then (0 : ℝ) else 1) = 0 :=
-          prod_eq_zero (mem_univ c) (by simp [hc0])
-        have hvc0 : edgeMarginal G q v c.val (hadj_cv c).symm (s₀ v) (a c) = 0 := by
-          rwa [hedge v c.val (hadj_cv c).symm (s₀ v) (a c)]
-        have hsmid_v : sMid a v = s₀ v := override_of_neg s₀ (P := Qv) a fun h => by
-          have := hT.length_pathTo_parent r h.1; rw [h.2] at this; omega
-        have hsmid_c : sMid a c.val = a c := override_of_pos s₀ (P := Qv) a c.property
-        have hqv0 : q v (fun j => sMid a j.val) = 0 :=
-          q_eq_zero_of_edgeMarginal_eq_zero hnn (hadj_cv c).symm
-            (by simpa [hsmid_v, hsmid_c] using hvc0)
-        have hpot0 : treePotential hT q r v (fun j => sMid a j.val) = 0 := by
-          unfold treePotential
-          split_ifs
-          · exact hqv0
-          · rw [hqv0, zero_div]
-        rw [hprod0, hpot0, mul_zero]
-      · push Not at hex
-        have hprod1 : (∏ c' : UpstreamNeighbors hT r v,
-            if edgeMarginal G q c'.val v (hadj_cv c') (a c') (s₀ v) = 0 then (0 : ℝ) else 1) = 1 :=
-          prod_eq_one fun c' _ => ite_eq_right (hex c')
-        rw [hprod1, mul_one]
-    simp_rw [hinner]
-    -- Step D: Sum `treePotential v (sMid a)` over `a : ∀ c : UpstreamNeighbors hT r v, S c.1`.
-    have hsmid_v (a) : sMid a v = s₀ v := override_of_neg s₀ (P := Qv) a fun h => by
-      have := hT.length_pathTo_parent r h.1; rw [h.2] at this; omega
-    have hsmid_p (a) : sMid a (hT.parent r v) = s₀ (hT.parent r v) :=
-      override_of_neg s₀ (P := Qv) a fun h =>
-        hT.not_mem_treeSide_other hadj_vp (hsubQ _ h).1
-    have hpot_eq (a) : treePotential hT q r v (fun j => sMid a j.val) =
-        q v (fun j => sMid a j.val) /
-          edgeMarginal G q v (hT.parent r v) hadj_vp (s₀ v) (s₀ (hT.parent r v)) := by
-      unfold treePotential
-      simp only [hv, ↓reduceDIte, hsmid_v, hsmid_p]
-    simp_rw [hpot_eq, div_eq_mul_inv, ← sum_mul, ← div_eq_mul_inv]
-    -- Biject `∀ c : UpstreamNeighbors hT r v, S c.1` with neighborhood settings fixing `v` and `p`.
-    let eN : (∀ c : UpstreamNeighbors hT r v, S c.val) ≃
-        {u : ∀ j : ClosedNeighborhood G v, S j.val //
-          u ⟨v, Or.inl rfl⟩ = s₀ v ∧ u ⟨hT.parent r v, Or.inr hadj_vp⟩ = s₀ (hT.parent r v)} :=
-      { toFun := fun a => ⟨fun j => sMid a j.val, hsmid_v a, hsmid_p a⟩
-        invFun := fun u c => u.val ⟨c.val, Or.inr (hadj_cv c).symm⟩
-        left_inv := fun a => by
-          ext c
-          exact override_of_pos s₀ (P := Qv) a c.property
-        right_inv := fun ⟨u, huv, hup⟩ => by
-          ext ⟨j, hj⟩
-          dsimp only
-          rcases hj with rfl | hadj_vj
-          · exact (hsmid_v _).trans huv.symm
-          · by_cases hjp : j = hT.parent r v
-            · subst hjp
-              exact (hsmid_p _).trans hup.symm
-            · have hqj : Qv j := (upstream_neighbor_iff hT r hv).mp ⟨hadj_vj, hjp⟩
-              exact override_of_pos s₀ (P := Qv) _ hqj }
-    have hsum_q : (∑ a : ∀ c : UpstreamNeighbors hT r v, S c.val, q v (fun j => sMid a j.val)) =
-        edgeMarginal G q v (hT.parent r v) hadj_vp (s₀ v) (s₀ (hT.parent r v)) := by
-      rw [edgeMarginal_def, ← sum_filter]
-      refine (Fintype.sum_equiv eN (fun a => q v (fun j => sMid a j.val))
-        (fun u => q v u.val) (fun _ => rfl)).trans ?_
-      rw [← sum_subtype (univ.filter fun u : (∀ j : ClosedNeighborhood G v, S j.val) =>
-          u ⟨v, Or.inl rfl⟩ = s₀ v ∧ u ⟨hT.parent r v, Or.inr hadj_vp⟩ = s₀ (hT.parent r v))
-        (fun _ => mem_filter_univ _)]
-    rw [hsum_q]
-    by_cases he0 :
-        edgeMarginal G q v (hT.parent r v) hadj_vp (s₀ v) (s₀ (hT.parent r v)) = 0
-    · simp [he0]
-    · simp [he0]
+        rcases hj with rfl | hadj_vj
+        · exact (hsmid_v _).trans huv.symm
+        · by_cases hjp : j = hT.parent r v
+          · subst hjp
+            exact (hsmid_p _).trans hup.symm
+          · exact override_of_pos s₀ _ ((upstream_neighbor_iff hT r hv).mp ⟨hadj_vj, hjp⟩) }
+  have hsum_q : ∑ a : (∀ c : UpstreamNeighbors hT r v, S c.val),
+      q v (fun j => override s₀ a j.val) =
+        edgeMarginal G q v (hT.parent r v) hadj (s₀ v) (s₀ (hT.parent r v)) := by
+    rw [edgeMarginal_def, ← sum_filter]
+    refine (Fintype.sum_equiv eN _ (fun u => q v u.val) fun _ => rfl).trans ?_
+    rw [← sum_subtype _ fun _ => mem_filter_univ _]
+  simp_rw [hpot, div_eq_mul_inv, ← sum_mul, hsum_q, ← div_eq_mul_inv]
+  split_ifs with h
+  · simp [h]
+  · exact div_self h
 
 /-- Root marginal of `treeWeight hT q r` equals `q r u_r`. -/
 private theorem sum_treeWeight_restrict_root {G : SimpleGraph ι} (hT : G.IsTree) (r : ι)
@@ -1636,174 +1605,44 @@ private theorem sum_treeWeight_restrict_root {G : SimpleGraph ι} (hT : G.IsTree
         (if (fun j : ClosedNeighborhood G r => s j.val) = u_r then treeWeight hT q r s else 0) =
       q r u_r := by
   classical
-  have hadj_cr : ∀ c : UpstreamNeighbors hT r r, G.Adj c.val r := fun c => by
-    simpa [c.property.2] using hT.adj_parent r c.property.1
+  -- Outside `N_G[r]`, the vertices are partitioned by the strict upstream subtrees of `r`.
+  have hout (z : ι) : (¬ ∃ c : UpstreamNeighbors hT r r, z ∈ hT.treeSide c.val r ∧ z ≠ c.val) ↔
+      (z = r ∨ G.Adj r z) := by
+    refine ⟨fun h => ?_, fun hz ⟨c, hzc, hne⟩ =>
+      hne (eq_of_mem_treeSide_of_mem_closedNbhd c hz hzc)⟩
+    by_contra hz
+    obtain ⟨c, hzc⟩ := exists_upstream_mem_treeSide_root hT r fun h' => hz (Or.inl h')
+    exact h ⟨c, hzc, fun h' => hz (Or.inr (h' ▸ c.adj.symm))⟩
   let sBase : ∀ i, S i := fun i =>
     if hi : i = r ∨ G.Adj r i then u_r ⟨i, hi⟩ else (hne i).some
-  have hsBase_restrict : (fun j : ClosedNeighborhood G r => sBase j.val) = u_r := by
+  have hsBase : (fun j : ClosedNeighborhood G r => sBase j.val) = u_r := by
     ext ⟨j, hj⟩
     simp [sBase, hj]
-  let Pout : ι → Prop := fun z => ¬ (z = r ∨ G.Adj r z)
-  have hsub : ∀ (c : UpstreamNeighbors hT r r) z,
-      (z ∈ hT.treeSide c.val r ∧ z ≠ c.val) → Pout z := by
-    rintro c z ⟨hzc, hzne⟩ (rfl | hadj_rz)
-    · exact hT.not_mem_treeSide_other (hadj_cr c) hzc
-    · let cz : UpstreamNeighbors hT r r :=
-        ⟨z, ((hT.adj_iff_parent r).mp hadj_rz).resolve_left fun h => h.1 rfl⟩
-      have heq := upstream_unique_of_mem_treeSide (hT.self_mem_treeSide_of_adj (hadj_cr cz)) hzc
-      exact hzne (congrArg Subtype.val heq)
-  have hcov : ∀ z, Pout z →
-      ∃ c : UpstreamNeighbors hT r r, z ∈ hT.treeSide c.val r ∧ z ≠ c.val := by
-    intro z hz
-    have hzr : z ≠ r := fun h => hz (Or.inl h)
-    obtain ⟨c, hzc⟩ := exists_upstream_mem_treeSide_root hT r hzr
-    exact ⟨c, hzc, fun h => hz (Or.inr (h ▸ (hadj_cr c).symm))⟩
-  have hdisj : ∀ (c₁ c₂ : UpstreamNeighbors hT r r) z,
-      (z ∈ hT.treeSide c₁.val r ∧ z ≠ c₁.val) → (z ∈ hT.treeSide c₂.val r ∧ z ≠ c₂.val) → c₁ = c₂ :=
-    fun _ _ _ h1 h2 => upstream_unique_of_mem_treeSide h1.1 h2.1
-  let eBase : (∀ z : {z : ι // Pout z}, S z.val) ≃
+  let eBase : (∀ z : {z : ι // ∃ c : UpstreamNeighbors hT r r,
+        z ∈ hT.treeSide c.val r ∧ z ≠ c.val}, S z.val) ≃
       {s : ∀ i, S i // (fun j : ClosedNeighborhood G r => s j.val) = u_r} :=
     { toFun := fun x => ⟨override sBase x, by
         ext ⟨j, hj⟩
-        have hnp : ¬ Pout j := fun h => h hj
-        rw [override_of_neg _ _ hnp]
-        exact congrFun hsBase_restrict ⟨j, hj⟩⟩
+        rw [override_of_neg (i := j) _ _ ((hout j).2 hj)]
+        exact congrFun hsBase ⟨j, hj⟩⟩
       invFun := fun s z => s.val z.val
-      left_inv := fun x => by
-        ext ⟨z, hz⟩
-        exact override_of_pos sBase x hz
+      left_inv := fun x => funext fun ⟨z, hz⟩ => override_of_pos sBase x hz
       right_inv := fun ⟨s, hs⟩ => by
         ext i
         dsimp only
-        by_cases hi : Pout i
+        by_cases hi : ∃ c : UpstreamNeighbors hT r r, i ∈ hT.treeSide c.val r ∧ i ≠ c.val
         · exact override_of_pos sBase _ hi
         · rw [override_of_neg sBase _ hi]
-          have hmem : i = r ∨ G.Adj r i := not_not.mp hi
-          exact (congrFun hsBase_restrict ⟨i, hmem⟩).trans (congrFun hs ⟨i, hmem⟩).symm }
-  let eOut := piEquivDisjointUnion (S := S) hsub hcov hdisj
-  let eAll : (∀ c : UpstreamNeighbors hT r r,
-      ∀ z : {z : ι // z ∈ hT.treeSide c.val r ∧ z ≠ c.val}, S z.val) ≃
-      {s : ∀ i, S i // (fun j : ClosedNeighborhood G r => s j.val) = u_r} :=
-    eOut.symm.trans eBase
-  have hfactor : ∀ y : (∀ c : UpstreamNeighbors hT r r,
-        ∀ z : {z : ι // z ∈ hT.treeSide c.val r ∧ z ≠ c.val}, S z.val),
-      treeWeight hT q r (eAll y).val =
-        q r u_r *
-          ∏ c : UpstreamNeighbors hT r r,
-            ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val r),
-              treePotential hT q r z (fun j => override sBase (y c) j.val) := by
-    intro y
-    rw [treeWeight, ← mul_prod_erase univ _ (mem_univ r)]
-    have herase_eq : univ.erase r =
-        univ.biUnion fun c : UpstreamNeighbors hT r r =>
-          univ.filter (fun z => z ∈ hT.treeSide c.val r) := by
-      ext z
-      simp only [mem_erase, mem_univ, and_true, mem_biUnion, mem_filter, true_and]
-      exact ⟨fun hzr => exists_upstream_mem_treeSide_root hT r hzr,
-        fun ⟨c, hzc⟩ hzr => hT.not_mem_treeSide_other (hadj_cr c) (hzr ▸ hzc)⟩
-    rw [herase_eq, prod_biUnion (by simpa only [coe_univ] using
-      pairwiseDisjoint_filter_treeSide hT r r)]
-    congr 1
-    · unfold treePotential
-      simp only [↓reduceDIte, (eAll y).property]
-    · refine prod_congr rfl fun c _ => prod_congr rfl fun z hz => ?_
-      have hzc : z ∈ hT.treeSide c.val r := (mem_filter.mp hz).2
-      congr 1
-      ext ⟨j, hj⟩
-      dsimp only
-      by_cases hjc : j ∈ hT.treeSide c.val r
-      · by_cases hj_eq : j = c.val
-        · subst hj_eq
-          have hnp : ¬ Pout c.val := fun h => h (Or.inr (hadj_cr c).symm)
-          have hnr : ¬ (c.val ∈ hT.treeSide c.val r ∧ c.val ≠ c.val) := fun h => h.2 rfl
-          change override sBase (eOut.symm y) c.val = override sBase (y c) c.val
-          simp only [override, hnp, hnr, ↓reduceDIte]
-        · have hpj : Pout j := hsub c j ⟨hjc, hj_eq⟩
-          change override sBase (eOut.symm y) j = override sBase (y c) j
-          rw [override_of_pos _ _ hpj, override_of_pos _ _ ⟨hjc, hj_eq⟩]
-          simp only [eOut, piEquivDisjointUnion, Equiv.coe_fn_symm_mk]
-          have hspec := Classical.choose_spec (hcov j hpj)
-          have hkeq : Classical.choose (hcov j hpj) = c :=
-            upstream_unique_of_mem_treeSide hspec.1 hjc
-          have key : ∀ (c' : UpstreamNeighbors hT r r)
-              (h' : j ∈ hT.treeSide c'.val r ∧ j ≠ c'.val),
-              c' = c → y c' ⟨j, h'⟩ = y c ⟨j, ⟨hjc, hj_eq⟩⟩ := by
-            rintro _ _ rfl
-            rfl
-          exact key _ hspec hkeq
-      · have hj_eq_r : j = r := by
-          rcases hj with rfl | hadj_zj
-          · exact (hjc hzc).elim
-          · exact (hT.eq_of_mem_treeSide_of_adj_notMem (hadj_cr c) hzc hjc hadj_zj).2
-        subst j
-        have hnp : ¬ Pout r := fun h => h (Or.inl rfl)
-        have hnc : ¬ (r ∈ hT.treeSide c.val r ∧ r ≠ c.val) := fun h =>
-          hT.not_mem_treeSide_other (hadj_cr c) h.1
-        change override sBase (eOut.symm y) r = override sBase (y c) r
-        simp only [override, hnp, hnc, ↓reduceDIte]
-  rw [← sum_filter,
-    sum_subtype (univ.filter fun s : (∀ i, S i) =>
-        (fun j : ClosedNeighborhood G r => s j.val) = u_r)
-      (fun _ => mem_filter_univ _),
-    ← Fintype.sum_equiv eAll _ _ (fun _ => rfl)]
-  simp_rw [hfactor, ← mul_sum]
-  rw [← Fintype.prod_sum (fun (c : UpstreamNeighbors hT r r)
-    (x : ∀ z : {z : ι // z ∈ hT.treeSide c.val r ∧ z ≠ c.val}, S z.val) =>
-    ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val r),
-      treePotential hT q r z (fun j => override sBase x j.val))]
-  have hsub_c : ∀ c : UpstreamNeighbors hT r r,
-      (∑ x : (∀ z : {z : ι // z ∈ hT.treeSide c.val r ∧ z ≠ c.val}, S z.val),
-        ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c.val r),
-          treePotential hT q r z (fun j => override sBase x j.val)) =
-      if edgeMarginal G q c.val r (hadj_cr c)
-          (u_r ⟨c.val, Or.inr (hadj_cr c).symm⟩) (u_r ⟨r, Or.inl rfl⟩) = 0
-      then 0 else 1 := by
-    rintro ⟨c, hc_ne, hc_par⟩
-    have hstep := sum_subtree_treePotential hT r hnn hedge hc_ne sBase
-    have hs_c : sBase c = u_r ⟨c, Or.inr (hadj_cr ⟨c, hc_ne, hc_par⟩).symm⟩ :=
-      congrFun hsBase_restrict ⟨c, Or.inr (hadj_cr ⟨c, hc_ne, hc_par⟩).symm⟩
-    have hs_r : sBase r = u_r ⟨r, Or.inl rfl⟩ :=
-      congrFun hsBase_restrict ⟨r, Or.inl rfl⟩
-    have hedge_eq : ∀ (p : ι) (hadj : G.Adj c p), p = r →
-        edgeMarginal G q c p hadj (sBase c) (sBase p) =
-          edgeMarginal G q c r (hadj_cr ⟨c, hc_ne, hc_par⟩)
-            (u_r ⟨c, Or.inr (hadj_cr ⟨c, hc_ne, hc_par⟩).symm⟩) (u_r ⟨r, Or.inl rfl⟩) := by
-      rintro _ _ rfl
-      rw [hs_c, hs_r]
-    rw [← hedge_eq _ (hT.adj_parent r hc_ne) hc_par]
-    have key_sum : ∀ (p : ι) (hp : p = hT.parent r c),
-        (∑ x : (∀ z : {z : ι // z ∈ hT.treeSide c p ∧ z ≠ c}, S z.val),
-          ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c p),
-            treePotential hT q r z (fun j => override sBase x j.val)) =
-        (∑ x : (∀ z : {z : ι // z ∈ hT.treeSide c (hT.parent r c) ∧ z ≠ c}, S z.val),
-          ∏ z ∈ univ.filter (fun z => z ∈ hT.treeSide c (hT.parent r c)),
-            treePotential hT q r z (fun j => override sBase x j.val)) := by
-      rintro _ rfl
-      rfl
-    rw [key_sum r hc_par.symm]
-    exact hstep
-  simp_rw [hsub_c]
-  by_cases hex : ∃ c : UpstreamNeighbors hT r r,
-      edgeMarginal G q c.val r (hadj_cr c)
-        (u_r ⟨c.val, Or.inr (hadj_cr c).symm⟩) (u_r ⟨r, Or.inl rfl⟩) = 0
-  · obtain ⟨c, hc0⟩ := hex
-    have hprod0 : (∏ c' : UpstreamNeighbors hT r r,
-        if edgeMarginal G q c'.val r (hadj_cr c')
-            (u_r ⟨c'.val, Or.inr (hadj_cr c').symm⟩) (u_r ⟨r, Or.inl rfl⟩) = 0
-        then (0 : ℝ) else 1) = 0 :=
-      prod_eq_zero (mem_univ c) (by simp [hc0])
-    have hrc0 : edgeMarginal G q r c.val (hadj_cr c).symm
-        (u_r ⟨r, Or.inl rfl⟩) (u_r ⟨c.val, Or.inr (hadj_cr c).symm⟩) = 0 := by
-      rwa [hedge r c.val (hadj_cr c).symm _ _]
-    have hqr0 : q r u_r = 0 := q_eq_zero_of_edgeMarginal_eq_zero hnn (hadj_cr c).symm hrc0
-    rw [hprod0, hqr0, mul_zero]
-  · push Not at hex
-    have hprod1 : (∏ c' : UpstreamNeighbors hT r r,
-        if edgeMarginal G q c'.val r (hadj_cr c')
-            (u_r ⟨c'.val, Or.inr (hadj_cr c').symm⟩) (u_r ⟨r, Or.inl rfl⟩) = 0
-        then (0 : ℝ) else 1) = 1 :=
-      prod_eq_one fun c' _ => ite_eq_right (hex c')
-    rw [hprod1, mul_one]
+          exact (congrFun hsBase ⟨i, (hout i).1 hi⟩).trans (congrFun hs ⟨i, (hout i).1 hi⟩).symm }
+  rw [← sum_filter, sum_subtype _ fun _ => mem_filter_univ _,
+    ← Fintype.sum_equiv eBase (fun x => treeWeight hT q r (override sBase x)) _ fun _ => rfl]
+  simp_rw [treeWeight, prod_treePotential_eq_mul hT q r univ fun z => by
+    simp only [mem_univ, true_iff]
+    exact (em (z = r)).imp_right (exists_upstream_mem_treeSide_root hT r)]
+  rw [sum_children_subtreeWeight hT r hnn hedge fun c s =>
+    sum_subtree_treePotential hT r hnn hedge c.property.1 c.parent_eq c.adj s]
+  unfold treePotential
+  simp only [↓reduceDIte, hsBase]
 
 private theorem nonempty_of_isLocalDistribution {G : SimpleGraph ι}
     {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}

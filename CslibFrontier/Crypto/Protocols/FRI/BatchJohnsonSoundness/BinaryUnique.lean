@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryBridge
+import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.Helpers
 import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothUnique
 
 /-!
@@ -45,37 +46,45 @@ public section
 
 namespace Cslib.Crypto.Protocols.FRI
 
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal FRIBatchNotation
 open Finset Cslib.Code Cslib.OracleComp Cslib.Crypto.Protocols.BCS Cslib.Probability
 
 section BinaryUnique
 
-variable {F : Type} [Field F]
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (params : FRIParams F)
 
-private theorem friBatchUniqueCommitError_eq_smooth [Fintype F] (params : FRIParams F) :
+omit [DecidableEq F] in
+private theorem friBatchUniqueCommitError_eq_smooth :
     friBatchUniqueCommitError params = friSmoothBatchUniqueCommitError params.toSmooth := by
   simp only [friBatchUniqueCommitError, friSmoothBatchUniqueCommitError, params.toSmooth_totalLog]
 
-
-/-- Exact identity between the integer-numerator `ℝ≥0∞` unique-decoding batched commit error and
+omit [DecidableEq F] in
+/-- Exact identity between `((2 * 2 ^ d - 2 ^ (d - m)) : ℝ≥0∞) / |F|` and
 `ENNReal.ofReal (friBatchUniqueCommitError params)`. -/
-theorem friBatchUniqueCommitError_ennreal_eq [Fintype F] (params : FRIParams F) :
-    ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) /
-        (Fintype.card F : ℝ≥0∞) =
+theorem friBatchUniqueCommitError_ennreal_eq :
+    ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) =
       ENNReal.ofReal (friBatchUniqueCommitError params) := by
   rw [friBatchUniqueCommitError_eq_smooth]
   simpa only [params.toSmooth_totalLog] using
     friSmoothBatchUniqueCommitError_ennreal_eq params.toSmooth
 
-/-- **Unconditional unique-decoding batched FRI commit-phase upper bound (`batchProximityLang`)**
-(corollary of `friSmoothBatchCommitGame_proximity_le_of_unique`). -/
-theorem friBatchCommitGame_proximity_le_of_unique [Fintype F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+section BatchTheorems
+
+variable (t : ℕ)
+
+section ProximityIOP
+
+variable {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
+  {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
+  (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t))
+include huniq hfar
+
+omit [DecidableEq F] in
+/-- **Unconditional unique-decoding batched FRI commit-phase upper bound (`batchProximityLang`)**.
+-/
+theorem friBatchCommitGame_proximity_le_of_unique :
     friBatchCommitGame params t (2 ^ params.d - e - 1) stmt P true ≤
-      ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) /
-        (Fintype.card F : ℝ≥0∞) := by
+      ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   rw [friBatchCommitGame_eq_friSmoothBatchCommitGame]
   simpa only [params.toSmooth_totalLog] using
     friSmoothBatchCommitGame_proximity_le_of_unique params.toSmooth t
@@ -83,15 +92,10 @@ theorem friBatchCommitGame_proximity_le_of_unique [Fintype F]
       (by rwa [params.toSmooth_batchProximityLang]) P
 
 /-- **Unconditional unique-decoding interactive batched FRI soundness upper bound
-(`batchProximityLang`)** (corollary of
-`friSmoothBatchIOP_interactiveGame_proximity_le_of_unique`). -/
-theorem friBatchIOP_interactiveGame_proximity_le_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+(`batchProximityLang`)**. -/
+theorem friBatchIOP_interactiveGame_proximity_le_of_unique :
     iopInteractiveGame (friBatchIOP params t) stmt P true ≤
-      ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) /
-          (Fintype.card F : ℝ≥0∞) +
+      ((2 * 2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
         (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q := by
   rw [friBatchIOP_eq_friSmoothBatchIOP]
   simpa only [params.toSmooth_totalLog] using
@@ -99,15 +103,14 @@ theorem friBatchIOP_interactiveGame_proximity_le_of_unique [Fintype F] [Decidabl
       (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq)
       (by rwa [params.toSmooth_batchProximityLang]) P
 
-/-- **Unconditional real-`α` unique-decoding batched FRI commit-phase upper bound** (corollary of
-`friSmoothBatchCommitGame_le_of_unique`). -/
-theorem friBatchCommitGame_le_of_unique [Fintype F]
-    (params : FRIParams F) (t : ℕ) {α : ℝ}
-    {stmt : FRIBatchStmt F params.d t}
+end ProximityIOP
+
+omit [DecidableEq F] in
+/-- **Unconditional real-`α` unique-decoding batched FRI commit-phase upper bound**. -/
+theorem friBatchCommitGame_le_of_unique {α : ℝ} {stmt : FRIBatchStmt F params.d t}
     (hagree_le : ∀ (D' : Finset (Fin (2 ^ params.d))) (v₀ : OracleTable params.d F),
       v₀ ∈ params.initialCode →
-      ∀ v : Fin t → OracleTable params.d F,
-        (∀ j, v j ∈ params.initialCode) →
+      ∀ v : Fin t → OracleTable params.d F, (∀ j, v j ∈ params.initialCode) →
         (∀ s ∈ D', stmt.base s = v₀ s ∧ ∀ j, stmt.terms j s = v j s) →
         (D'.card : ℝ) / (2 ^ params.d : ℝ) ≤ α)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
@@ -120,11 +123,13 @@ theorem friBatchCommitGame_le_of_unique [Fintype F]
     friSmoothBatchCommitGame_le_of_unique params.toSmooth t
       (by simpa only [params.toSmooth_initialCode] using hagree_le) P
 
-/-- **Unconditional real-`α` unique-decoding interactive batched FRI soundness upper bound**
-(corollary of `friSmoothBatchIOP_interactiveGame_le_of_unique`). -/
-theorem friBatchIOP_interactiveGame_le_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {α : ℝ}
-    (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2 ≤ α)
+section InteractiveReal
+
+variable {α : ℝ} (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2 ≤ α)
+include hα
+
+/-- **Unconditional real-`α` unique-decoding interactive batched FRI soundness upper bound**. -/
+theorem friBatchIOP_interactiveGame_le_of_unique
     {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchCorrAgreeLang t α)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
     iopInteractiveGame (friBatchIOP params t) stmt P true ≤
@@ -134,12 +139,8 @@ theorem friBatchIOP_interactiveGame_le_of_unique [Fintype F] [DecidableEq F]
     (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using hα)
     (by rwa [params.toSmooth_batchCorrAgreeLang]) P
 
-/-- **Contrapositive real-`α` unique-decoding interactive batched FRI soundness** (corollary of
-`friSmoothBatchIOP_sound_of_unique`). -/
-theorem friBatchIOP_sound_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {α : ℝ}
-    (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2 ≤ α)
-    (stmt : FRIBatchStmt F params.d t)
+/-- **Contrapositive real-`α` unique-decoding interactive batched FRI soundness**. -/
+theorem friBatchIOP_sound_of_unique (stmt : FRIBatchStmt F params.d t)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t))
     (hacc : ENNReal.ofReal (friBatchUniqueCommitError params + α ^ params.q) <
       iopInteractiveGame (friBatchIOP params t) stmt P true) :
@@ -147,85 +148,62 @@ theorem friBatchIOP_sound_of_unique [Fintype F] [DecidableEq F]
   by_contra hfar
   exact not_lt_of_ge (friBatchIOP_interactiveGame_le_of_unique params t hα hfar P) hacc
 
+end InteractiveReal
+
+section ROMUnique
+
+variable {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
+  {encSym : F → List Bool} {decSym : List Bool → F}
+  (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
+  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+include huniq hdec
+
 /-- **Unconditional adaptive two-channel batched BCS-FRI ROM soundness in the unique-decoding
 regime** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
-theorem friBatchBCS_romSoundness_bound_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_FS Q_MT : ℕ}
+theorem friBatchBCS_romSoundness_bound_of_unique {t_FS Q_MT : ℕ}
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost
       (bcsSoundnessProg (friBatchIOP params t) encSym (params.batchProximityLang t e) P) Q_MT) :
     bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-              e (2 ^ (params.d - 1)) +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
+      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
+        friBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+          e (2 ^ (params.d - 1)),
+        Q_MT, σ) :=
   friBatchBCS_romSoundness_bound_of_escape params t
     (batchRound0Escape_of_unique params t huniq)
     (weightedLineGapBound_of_unique params huniq) hdec σ hFS hMT
 
 /-- **Unconditional adaptive two-channel batched BCS-FRI ROM soundness with separate prover/verifier
-Merkle budgets in the unique-decoding regime** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]).
--/
-theorem friBatchBCS_romSoundness_bound_of_prover_verifier_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_MT t_FS L_path : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
+Merkle budgets in the unique-decoding regime** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
+theorem friBatchBCS_romSoundness_bound_of_prover_verifier_of_unique {t_MT t_FS L_path : ℕ}
+    (hMT : IsCostBounded bcsMTCost P t_MT) (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (friBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-              e (2 ^ (params.d - 1)) +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
-              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBatchBCS_romSoundness_bound_of_prover_verifier_of_escape params t
-    (batchRound0Escape_of_unique params t huniq)
-    (weightedLineGapBound_of_unique params huniq) hdec σ hMT hFS hops
+      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
+        friBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+          e (2 ^ (params.d - 1)),
+        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+  friBatchBCS_romSoundness_bound_of_unique params t huniq hdec σ hFS
+    (bcsMTCost_friBatchSoundnessProg params t hMT hops)
+
+end ROMUnique
 
 /-- **Unconditional adaptive two-channel batched BCS-FRI ROM soundness on `batchCorrAgreeLang` in
-the unique-decoding regime** (corollary of
-`friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique`). -/
-theorem friBatchBCS_corrAgree_romSoundness_bound_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) (t : ℕ) {α : ℝ}
+the unique-decoding regime**. -/
+theorem friBatchBCS_corrAgree_romSoundness_bound_of_unique {α : ℝ}
     (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2 ≤ α) (hα_le : α ≤ 1)
     {encSym : F → List Bool} {decSym : List Bool → F}
     (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp
-      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
-      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
-    {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS)
+    {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+    {t_FS Q_MT : ℕ} (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost
       (bcsSoundnessProg (friBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P) Q_MT) :
     bcsSoundnessGame (friBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P σ true ≤
-      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-          (max ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-              (max (((2 ^ (params.d - 1) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-                (ENNReal.ofReal (α ^ params.q))) +
-            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
+      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
+        max ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+          (max (((2 ^ (params.d - 1) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+            (ENNReal.ofReal (α ^ params.q))),
+        Q_MT, σ) := by
   rw [friBatchIOP_eq_friSmoothBatchIOP, ← params.toSmooth_batchCorrAgreeLang] at hMT ⊢
   refine (friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique params.toSmooth t
     (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using hα) hα_le hdec σ hFS hMT).trans ?_
@@ -237,6 +215,7 @@ theorem friBatchBCS_corrAgree_romSoundness_bound_of_unique [Fintype F] [Decidabl
       omega
   gcongr
 
+end BatchTheorems
 
 end BinaryUnique
 

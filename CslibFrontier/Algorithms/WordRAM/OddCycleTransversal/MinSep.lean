@@ -403,12 +403,10 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     rw [← Nat.add_assoc] at hxy
     exact hxy
   have hs1_low : ∀ a < flowBase n, s1.mem a = s.mem a := fun a ha => hs1.2 a (Or.inl ha)
-  have hrounds := iterate_invariant_of augRoundStep (n, m)
-    (fun rem (r : ℕ) st =>
-      r + rem = n ∧
-      (∀ a < flowBase n, st.mem a = s.mem a) ∧
+  have hrounds := iterate_nat_inv augRoundStep (n, m) n
+    (fun r st => (∀ a < flowBase n, st.mem a = s.mem a) ∧
       ∃ f : N.Flow, FlowStored f st ∧ (¬ f.ResReachable N.s N.t ∨ (r : ℤ) ≤ f.value))
-    (fun rem r st ⟨hrsum, hst_low, f, hf_st, hval_or⟩ => by
+    (fun r _ st ⟨hst_low, f, hf_st, hval_or⟩ => by
       unfold augRoundStep
       dsimp only
       rw [clientResult_bind, clientState_bind, clientResult_bind_read, clientState_bind_read]
@@ -443,7 +441,7 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
           rw [hpush.2 x y, hf_tb x y]
           rfl
         rw [hd1_eq]
-        refine ⟨by omega, fun a ha => (hpush.1 a ha).trans
+        refine ⟨rfl, fun a ha => (hpush.1 a ha).trans
           ((htb_low a (by dsimp only [distBase]; omega)).trans (hst_low a ha)),
           f', hflow_f', Or.inr ?_⟩
         have hval' := f.value_augment hst_ne hp_nd hp_head hp_last 1 hp_arcs
@@ -457,15 +455,12 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
           exact hd1
         have hf_tb : FlowStored f tb := fun x y => by
           rw [htb_low _ (by dsimp only [distBase]; nlinarith [x.isLt, y.isLt]), hf_st x y]
-        exact ⟨by omega, fun a ha =>
+        exact ⟨trivial, fun a ha =>
           (htb_low a (by dsimp only [distBase]; omega)).trans (hst_low a ha),
           f, hf_tb, Or.inl hno_reach⟩)
-    (n := n) (a := 0) (s := s1)
-    ⟨Nat.zero_add _, hs1_low, Network.Flow.zero N, hf0, Or.inr (by simp)⟩
-  obtain ⟨hrend, hs2_low, f_end, hf_end, hdone_or⟩ := hrounds
+    s1 ⟨hs1_low, Network.Flow.zero N, hf0, Or.inr (by simp)⟩
+  obtain ⟨_, hs2_low, f_end, hf_end, hdone_or⟩ := hrounds
   set s2 := (Memory.spec 0).clientState s1 (iterate augRoundStep (n, m) n 0)
-  have hr_eq_n : (Memory.spec 0).clientResult s1 (iterate augRoundStep (n, m) n 0) = n := by omega
-  rw [hr_eq_n] at hdone_or
   have hno_aug : ¬ ∃ p, f_end.IsAugmentingPath p := by
     rw [f_end.exists_augmentingPath_iff_resReachable]
     rcases hdone_or with hnr | hval_ge
@@ -490,32 +485,29 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     intro x
     rw [hs3_dist x, f_end.mem_reachableCut_iff, ← f_end.resDist_lt_card_iff_resReachable,
       Fintype.card_fin]
-  have hext := iterate_invariant_of extractSepStep n
-    (fun rem (vc : ℕ × ℕ) st =>
-      vc.1 + rem = n ∧
-      (∀ a < sepOutBase n, st.mem a = s3.mem a) ∧
-      (∀ v : Fin n, v.val < vc.1 → st.mem (sepOutBase n + v.val) =
-        if s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C then 1 else 0) ∧
-      vc.2 = ((Finset.univ : Finset (Fin n)).filter fun v =>
-        v.val < vc.1 ∧ s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C).card)
-    (fun rem vc st ⟨hvsum, hst_pre, hprev, hcnt⟩ => by
-      have hv_lt : vc.1 < n := by omega
-      let vFin : Fin n := ⟨vc.1, hv_lt⟩
-      have hw_eq : st.mem (wBase n + vc.1) = s.mem (wBase n + vc.1) := by
+  have hext := iterate_fst_inv extractSepStep n n
+    (fun v cnt st => (∀ a < sepOutBase n, st.mem a = s3.mem a) ∧
+      (∀ u : Fin n, u.val < v → st.mem (sepOutBase n + u.val) =
+        if s.mem (wBase n + u.val) = 0 ∧ inIdx u ∈ C ∧ outIdx u ∉ C then 1 else 0) ∧
+      cnt = ((Finset.univ : Finset (Fin n)).filter fun u =>
+        u.val < v ∧ s.mem (wBase n + u.val) = 0 ∧ inIdx u ∈ C ∧ outIdx u ∉ C).card)
+    (fun v hv_lt cnt st ⟨hst_pre, hprev, hcnt⟩ => by
+      let vFin : Fin n := ⟨v, hv_lt⟩
+      have hw_eq : st.mem (wBase n + v) = s.mem (wBase n + v) := by
         rw [hst_pre _ (by dsimp only [sepOutBase, parBase, distBase, flowBase, wBase]; omega),
           hs3_low _ (by dsimp only [distBase, flowBase, wBase]; omega),
           hs2_low _ (by dsimp only [flowBase, wBase]; omega)]
-      have hdin_eq : st.mem (distBase n + (vc.1 + 2)) = s3.mem (distBase n + (inIdx vFin).val) :=
+      have hdin_eq : st.mem (distBase n + (v + 2)) = s3.mem (distBase n + (inIdx vFin).val) :=
         hst_pre _ (by dsimp only [sepOutBase, parBase, distBase, splitCount]; omega)
-      have hdout_eq : st.mem (distBase n + (vc.1 + n + 2)) =
+      have hdout_eq : st.mem (distBase n + (v + n + 2)) =
           s3.mem (distBase n + (outIdx vFin).val) :=
         hst_pre _ (by dsimp only [sepOutBase, parBase, distBase, splitCount]; omega)
       have hout_le : s3.mem (distBase n + (outIdx vFin).val) ≤ M := by
         rw [hs3_dist]; simpa [Fintype.card_fin] using f_end.resDist_le_card (outIdx vFin)
-      have hpred_iff : (s.mem (wBase n + vc.1) = 0 ∧
+      have hpred_iff : (s.mem (wBase n + v) = 0 ∧
           s3.mem (distBase n + (inIdx vFin).val) < M ∧
           s3.mem (distBase n + (outIdx vFin).val) = M) ↔
-          (s.mem (wBase n + vc.1) = 0 ∧ inIdx vFin ∈ C ∧ outIdx vFin ∉ C) := by
+          (s.mem (wBase n + v) = 0 ∧ inIdx vFin ∈ C ∧ outIdx vFin ∉ C) := by
         rw [← hdist_iff (inIdx vFin), ← hdist_iff (outIdx vFin)]
         exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩,
           fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩⟩
@@ -524,44 +516,44 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
         clientState_bind_read, clientResult_bind_read, clientState_bind_read,
         hw_eq, hdin_eq, hdout_eq]
-      by_cases hp : s.mem (wBase n + vc.1) = 0 ∧
+      by_cases hp : s.mem (wBase n + v) = 0 ∧
           s3.mem (distBase n + (inIdx vFin).val) < M ∧
           s3.mem (distBase n + (outIdx vFin).val) = M
       · have hp' := hpred_iff.mp hp
         rw [ite_eq_left hp, clientResult_bind_write, clientState_bind_write, clientResult_pure,
           clientState_pure]
         dsimp only
-        refine ⟨by omega, fun a ha => ?_, fun u hu => ?_, ?_⟩
+        refine ⟨rfl, fun a ha => ?_, fun u hu => ?_, ?_⟩
         · rw [Function.update_of_ne (by omega)]; exact hst_pre a ha
-        · by_cases huv : u.val = vc.1
+        · by_cases huv : u.val = v
           · have hueq : u = vFin := Fin.ext huv
             subst hueq
             dsimp only [vFin]
             rw [Function.update_self, ite_eq_left hp']
           · rw [Function.update_of_ne (by omega)]; exact hprev u (by omega)
-        · have hfilt : ((Finset.univ : Finset (Fin n)).filter fun v =>
-              v.val < vc.1 + 1 ∧ s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C) =
-              insert vFin (((Finset.univ : Finset (Fin n)).filter fun v =>
-                v.val < vc.1 ∧ s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C)) := by
-            ext v
+        · have hfilt : ((Finset.univ : Finset (Fin n)).filter fun u =>
+              u.val < v + 1 ∧ s.mem (wBase n + u.val) = 0 ∧ inIdx u ∈ C ∧ outIdx u ∉ C) =
+              insert vFin (((Finset.univ : Finset (Fin n)).filter fun u =>
+                u.val < v ∧ s.mem (wBase n + u.val) = 0 ∧ inIdx u ∈ C ∧ outIdx u ∉ C)) := by
+            ext u
             simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
             constructor
             · rintro ⟨hlt, hw, hin, hout⟩
-              by_cases hveq : v.val = vc.1
+              by_cases hveq : u.val = v
               · exact Or.inl (Fin.ext hveq)
               · exact Or.inr ⟨by omega, hw, hin, hout⟩
             · rintro (rfl | ⟨hlt, hw, hin, hout⟩)
               · exact ⟨by dsimp only [vFin]; omega, hp'.1, hp'.2.1, hp'.2.2⟩
               · exact ⟨by omega, hw, hin, hout⟩
           rw [hfilt, Finset.card_insert_of_notMem (by simp [vFin]), hcnt]
-      · have hp' : ¬ (s.mem (wBase n + vc.1) = 0 ∧ inIdx vFin ∈ C ∧ outIdx vFin ∉ C) :=
+      · have hp' : ¬ (s.mem (wBase n + v) = 0 ∧ inIdx vFin ∈ C ∧ outIdx vFin ∉ C) :=
           fun h => hp (hpred_iff.mpr h)
         rw [ite_eq_right hp, clientResult_bind_write, clientState_bind_write, clientResult_pure,
           clientState_pure]
         dsimp only
-        refine ⟨by omega, fun a ha => ?_, fun u hu => ?_, ?_⟩
+        refine ⟨rfl, fun a ha => ?_, fun u hu => ?_, ?_⟩
         · rw [Function.update_of_ne (by omega)]; exact hst_pre a ha
-        · by_cases huv : u.val = vc.1
+        · by_cases huv : u.val = v
           · have hueq : u = vFin := Fin.ext huv
             subst hueq
             dsimp only [vFin]
@@ -570,24 +562,21 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
         · rw [hcnt]
           symm
           congr 1
-          ext v
+          ext u
           simp only [Finset.mem_filter, Finset.mem_univ, true_and]
           constructor
           · rintro ⟨hlt, hw, hin, hout⟩
-            by_cases hveq : v.val = vc.1
-            · have hv_eq : v = vFin := Fin.ext hveq
+            by_cases hveq : u.val = v
+            · have hv_eq : u = vFin := Fin.ext hveq
               subst hv_eq
               exact absurd ⟨hw, hin, hout⟩ hp'
             · exact ⟨by omega, hw, hin, hout⟩
           · rintro ⟨hlt, hw, hin, hout⟩
             exact ⟨by omega, hw, hin, hout⟩)
-    (n := n) (a := (0, 0)) (s := s3)
-    ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
-  obtain ⟨hvsum_end, hpre_end, hsep_end, hcnt_end⟩ := hext
+    0 s3 ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
+  obtain ⟨_, hpre_end, hsep_end, hcnt_end⟩ := hext
   set s4 := (Memory.spec 0).clientState s3 (iterate extractSepStep n n (0, 0))
   set vc_end := (Memory.spec 0).clientResult s3 (iterate extractSepStep n n (0, 0))
-  have hvc1 : vc_end.1 = n := by omega
-  rw [hvc1] at hsep_end hcnt_end
   have hsep_fin : ∀ v : Fin n, s4.mem (sepOutBase n + v.val) =
       if s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C then 1 else 0 :=
     fun v => hsep_end v v.isLt

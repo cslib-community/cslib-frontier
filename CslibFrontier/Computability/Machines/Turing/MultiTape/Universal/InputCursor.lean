@@ -89,8 +89,24 @@ private theorem input_layout (d : Desc) (x : List ℕ) :
     change _ = _ ++ ([false] ++ encList encUnary x)
     simp [List.append_assoc]
 
-private theorem even_edge (d : Desc) (x : List ℕ) (j : ℕ) (hj : j < (0 :: x).length) :
-    ∃ pre post a, eCursorInput (d, x) =
+/-- Every represented separator is a valid cell of the physical read-only input. -/
+theorem physicalInputPos_lt (d : Desc) (x : List ℕ) (j : ℕ) :
+    physicalInputPos d x j < (eCursorInput (d, x)).length + 2 := by
+  obtain ⟨pre, n, hlen, hbits⟩ := input_layout d x
+  let y := 0 :: x
+  have hprefix : (encList encUnary (y.take j)).length ≤ (encList encUnary y).length := by
+    conv_rhs => rw [← List.take_append_drop j y, encList_append, List.length_append]
+    omega
+  rw [hbits, List.length_append, hlen]
+  change 2 * descLen d + (encList encUnary (y.take j)).length < 2 * descLen d +
+    (encList encUnary y).length + 2
+  omega
+
+/-- The gap to the next physical separator is the doubled unary code of the current token.
+The dummy token at the simulated left blank has value zero. -/
+theorem physicalInputPos_token (d : Desc) (x : List ℕ) (j : ℕ) (hj : j < (0 :: x).length) :
+    let a := (0 :: x)[j]
+    ∃ pre post, eCursorInput (d, x) =
         pre ++ false :: (List.replicate (2 * a) true ++ false :: post) ∧
       physicalInputPos d x j = pre.length + 1 ∧
       physicalInputPos d x (j + 1) = pre.length + 1 + 2 * a + 1 := by
@@ -106,7 +122,7 @@ private theorem even_edge (d : Desc) (x : List ℕ) (j : ℕ) (hj : j < (0 :: x)
     simpa [physicalInputPos, y, ← hb] using this
   have hframe : delimit (encUnary y[j]) = List.replicate (2 * y[j]) true ++ [false] :=
     delimit_replicate_true _
-  refine ⟨pre, encList encUnary (y.drop (j + 1)), y[j], ?_, hleft, ?_⟩
+  refine ⟨pre, encList encUnary (y.drop (j + 1)), ?_, hleft, ?_⟩
   · have hx : eCursorInput (d, x) = (base ++ [false]) ++ encList encUnary y := by
       simpa [base, y, List.append_assoc] using hbits
     rw [hx]
@@ -118,51 +134,78 @@ private theorem even_edge (d : Desc) (x : List ℕ) (j : ℕ) (hj : j < (0 :: x)
     rw [← List.take_concat_get' y j hj, encList_append, Cslib.Encoding.encList_singleton, hframe]
     simp only [List.length_append, List.length_replicate, List.length_singleton]
     change 2 * descLen d + (encList encUnary (y.take j)).length = _ at hleft
+    dsimp only [y] at *
     omega
+
+/-- The logical right blank sits on the final false separator of the entire input. -/
+theorem physicalInputPos_end (d : Desc) (x : List ℕ) :
+    ∃ pre, eCursorInput (d, x) = pre ++ [false] ∧
+      physicalInputPos d x (x.length + 1) = pre.length + 1 := by
+  obtain ⟨guard, n, hlen, hbits⟩ := input_layout d x
+  let base := guard ++ false :: List.replicate (2 * n + 1) true
+  obtain ⟨pre, hpre⟩ := final_false base encUnary (0 :: x)
+  have he : eCursorInput (d, x) = pre ++ [false] := by
+    rw [hbits, ← hpre]; simp [base, List.append_assoc]
+  have hp : physicalInputPos d x (x.length + 1) = pre.length + 1 := by
+    have hl := congrArg List.length hpre
+    simp only [List.length_append, List.length_singleton] at hl
+    simp only [base, List.length_append, List.length_cons, List.length_replicate] at hl
+    simp only [List.length_append, List.length_cons, List.length_nil,
+      List.length_replicate] at hlen
+    change 2 * descLen d + (encList encUnary ((0 :: x).take (0 :: x).length)).length = _
+    rw [List.take_length]
+    omega
+  exact ⟨pre, he, hp⟩
+
+/-- A physical clock for a unary cursor command. A rightward scan crosses the current token.
+A leftward scan or a stationary parity probe may also retrace its path. At the left blank this
+path lies in the framed description. -/
+def unaryCursorTime (d : Desc) (x : List ℕ) (j : ℕ) (m : SignType) : ℕ :=
+  if m = 1 then 2 * (inputSymbol x j).getD 0 + 2
+  else if j = 0 then 4 * descLen d
+  else 4 * (inputSymbol x (j - 1)).getD 0 + 3
+
+private theorem token_eq_inputSymbol (x : List ℕ) (j : ℕ) (hj : j < (0 :: x).length) :
+    (0 :: x)[j] = (inputSymbol x j).getD 0 := by
+  cases j with
+  | zero => rfl
+  | succ j =>
+    have h : j < x.length := by simpa using hj
+    simp [inputSymbol, List.head?_drop, List.getElem?_eq_getElem h]
 
 /-- The physical cursor executes the simulated head motion on every valid position of a
 description-first input. Both blanks clamp in the correct direction. A stationary request
 additionally reports the left-end bit needed by the local universal transition. The same native
 table works for all descriptions, input lengths, and symbol sizes, using zero work cells. -/
-theorem exists_time_unaryCursor_moveInput (d : Desc) (x : List ℕ) (j : ℕ)
+theorem transformsTapesAt_unaryCursor_moveInput (d : Desc) (x : List ℕ) (j : ℕ)
     (hj : j ≤ x.length + 1) (m : SignType) :
-    ∃ time, TransformsTapesAt (MultiTapeMachine.unaryCursor m).toTM
+    TransformsTapesAt (MultiTapeMachine.unaryCursor m).toTM
       (fun input p _ => input = eCursorInput (d, x) ∧ p.val = physicalInputPos d x j)
       (fun _ _ ws p' ws' e =>
         p'.val = physicalInputPos d x (moveInput j (inputSymbol x j) m) ∧
-        ws' = ws ∧ e = (if m = 0 then [decide (j = 0)] else [])) time 0 := by
+        ws' = ws ∧ e = (if m = 0 then [decide (j = 0)] else [])) (unaryCursorTime d x j m) 0 := by
   by_cases hm : m = 1
   · subst m
     by_cases h : j < (0 :: x).length
-    · obtain ⟨pre, post, a, he, hleft, hright⟩ := even_edge d x j h
+    · let a := (0 :: x)[j]
+      obtain ⟨pre, post, he, hleft, hright⟩ := physicalInputPos_token d x j h
       have hm : moveInput j (inputSymbol x j) 1 = j + 1 := by
         by_cases hj₀ : j = 0
         · simp [moveInput, hj₀]
         · have hs := (isSome_inputSymbol x j).mpr ⟨by omega, by simpa using h⟩
           simp [moveInput, hs]
-      refine ⟨_, (transformsTapesAt_unaryCursor 1 pre post (2 * a)).imp ?_ ?_ le_rfl le_rfl⟩
-      · rintro _ p _ ⟨rfl, hp⟩; simp [he, hp, hleft]
-      · rintro _ _ _ _ _ _ _ ⟨hp, hw, ho⟩; simpa [hm, hright] using And.intro hp ⟨hw, ho⟩
+      apply (transformsTapesAt_unaryCursor 1 pre post (2 * a)).imp _ _ _ le_rfl
+      · rintro _ p _ ⟨rfl, hp⟩; simp [he, hp, hleft, a]
+      · rintro _ _ _ _ _ _ _ ⟨hp, hw, ho⟩; simpa [hm, hright, a] using And.intro hp ⟨hw, ho⟩
+      · simp [unaryCursorTime, a, token_eq_inputSymbol]
     · obtain rfl : j = x.length + 1 := by simp at h; omega
-      obtain ⟨guard, n, hlen, hbits⟩ := input_layout d x
-      let base := guard ++ false :: List.replicate (2 * n + 1) true
-      obtain ⟨pre, hpre⟩ := final_false base encUnary (0 :: x)
-      have he : eCursorInput (d, x) = pre ++ [false] := by
-        rw [hbits, ← hpre]; simp [base, List.append_assoc]
-      have hp : physicalInputPos d x (x.length + 1) = pre.length + 1 := by
-        have hl := congrArg List.length hpre
-        simp only [List.length_append, List.length_singleton] at hl
-        simp only [base, List.length_append, List.length_cons, List.length_replicate] at hl
-        simp only [List.length_append, List.length_cons, List.length_nil,
-          List.length_replicate] at hlen
-        change 2 * descLen d + (encList encUnary ((0 :: x).take (0 :: x).length)).length = _
-        rw [List.take_length]
-        omega
+      obtain ⟨pre, he, hp⟩ := physicalInputPos_end d x
       have hm : moveInput (x.length + 1) (inputSymbol x (x.length + 1)) 1 = x.length + 1 := by
         simp [moveInput, inputSymbol]
-      refine ⟨2, (transformsTapesAt_unaryCursor_end pre).imp ?_ ?_ le_rfl le_rfl⟩
+      apply (transformsTapesAt_unaryCursor_end pre).imp _ _ _ le_rfl
       · rintro _ p _ ⟨rfl, h⟩; exact ⟨he, h.trans hp⟩
       · rintro _ p _ _ _ _ ⟨_, h⟩ ⟨rfl, hw, ho⟩; simpa [hm] using And.intro h ⟨hw, ho⟩
+      · simp [unaryCursorTime]
   · cases j with
     | zero =>
       obtain ⟨pre, n, hlen, hbits⟩ := input_layout d x
@@ -170,25 +213,44 @@ theorem exists_time_unaryCursor_moveInput (d : Desc) (x : List ℕ) (j : ℕ)
       have he : eCursorInput (d, x) =
           pre ++ false :: (List.replicate (2 * n + 1) true ++ false :: post) := by
         simpa [post, List.append_assoc] using hbits
+      simp only [List.length_append, List.length_cons, List.length_nil,
+        List.length_replicate] at hlen
       have hp : physicalInputPos d x 0 = pre.length + 1 + (2 * n + 1) + 1 := by
-        simp only [List.length_append, List.length_cons, List.length_nil,
-          List.length_replicate] at hlen
         simp [physicalInputPos]; omega
-      refine ⟨_, (transformsTapesAt_unaryCursor m pre post (2 * n + 1)).imp ?_ ?_ le_rfl le_rfl⟩
+      apply (transformsTapesAt_unaryCursor m pre post (2 * n + 1)).imp _ _ _ le_rfl
       · rintro _ p _ ⟨rfl, h⟩; simp [he, h, hp, hm]
       · rintro _ _ _ _ _ _ _ ⟨h, hw, ho⟩
         cases m <;> simp_all [moveInput, Nat.add_mod]
+      · simp [unaryCursorTime, hm, Nat.add_mod]; omega
     | succ j =>
-      obtain ⟨pre, post, a, he, hleft, hright⟩ := even_edge d x j (by simp; omega)
-      refine ⟨_, (transformsTapesAt_unaryCursor m pre post (2 * a)).imp ?_ ?_ le_rfl le_rfl⟩
-      · rintro _ p _ ⟨rfl, h⟩; simp [he, h, hright, hm]
+      have hj' : j < (0 :: x).length := by simp; omega
+      let a := (0 :: x)[j]
+      obtain ⟨pre, post, he, hleft, hright⟩ := physicalInputPos_token d x j hj'
+      apply (transformsTapesAt_unaryCursor m pre post (2 * a)).imp _ _ _ le_rfl
+      · rintro _ p _ ⟨rfl, h⟩; simp [he, h, hright, hm, a]
       · rintro _ _ _ _ _ _ _ ⟨h, hw, ho⟩
-        cases m <;> simp_all [moveInput]
+        cases m <;> simp_all [moveInput, a]
+      · split <;> simp [unaryCursorTime, hm, a, token_eq_inputSymbol] <;> omega
+
+/-- The unary cursor implements every valid simulated input move. -/
+theorem exists_time_unaryCursor_moveInput (d : Desc) (x : List ℕ) (j : ℕ)
+    (hj : j ≤ x.length + 1) (m : SignType) :
+    ∃ time, TransformsTapesAt (MultiTapeMachine.unaryCursor m).toTM
+      (fun input p _ => input = eCursorInput (d, x) ∧ p.val = physicalInputPos d x j)
+      (fun _ _ ws p' ws' e =>
+        p'.val = physicalInputPos d x (moveInput j (inputSymbol x j) m) ∧
+        ws' = ws ∧ e = (if m = 0 then [decide (j = 0)] else [])) time 0 :=
+  ⟨_, transformsTapesAt_unaryCursor_moveInput d x j hj m⟩
 
 /-- Recover a movement command from the change in the local position field of a universal
 transition. The two inputs have values at most two on a valid marker transition. -/
 def markerMove (before after : ℕ) : SignType :=
   if after = before + 1 then 1 else if after + 1 = before then -1 else 0
+
+/-- The pending movement for one exact simulated transition, using only the local head marker. -/
+def InputCursor.motion (d : Desc) (x : List ℕ) (c : SCfg) : SignType :=
+  markerMove c.withInputMarker.inputPos
+    (stepWith d c.withInputMarker (inputSymbol x c.inputPos)).1.inputPos
 
 private theorem exists_inputMove (d : Desc) (c : SCfg) (a : Option ℕ) :
     ∃ m : SignType, (stepWith d c a).1.inputPos = moveInput c.inputPos a m := by
@@ -199,33 +261,34 @@ private theorem exists_inputMove (d : Desc) (c : SCfg) (a : Option ℕ) :
     · exact ⟨0, rfl⟩
     · exact ⟨_, rfl⟩
 
+/-- The direction recovered from a local marker implements the actual next input position. -/
+theorem moveInput_markerMove (d : Desc) (x : List ℕ) (c : SCfg) :
+    moveInput c.inputPos (inputSymbol x c.inputPos) (InputCursor.motion d x c) =
+      (step d x c).1.inputPos := by
+  let a := inputSymbol x c.inputPos
+  let next := stepWith d c.withInputMarker a
+  change moveInput c.inputPos a (markerMove (min c.inputPos 1) next.1.inputPos) = _
+  obtain ⟨mv, hmv⟩ := exists_inputMove d c.withInputMarker a
+  change next.1.inputPos = moveInput (min c.inputPos 1) a mv at hmv
+  have hpos : (step d x c).1.inputPos = c.inputPos - 1 + next.1.inputPos := by
+    rw [step_eq_stepWith, stepWith_withInputMarker]
+  rw [hpos, hmv]
+  generalize c.inputPos = p
+  cases p <;> cases a <;> cases mv <;> simp [moveInput, markerMove]
+
 /-- Starting at the physical separator of a simulated configuration, the motion computed from
 its local marker transition reaches the separator of the actual next configuration. This holds
 on every valid configuration, including a halted state and a missing transition. On a stay, the
 probe also returns the left-end bit for the next marker. -/
 theorem exists_time_unaryCursor_step (d : Desc) (x : List ℕ) (c : SCfg)
     (hc : c.inputPos ≤ x.length + 1) :
-    let localCfg := c.withInputMarker
-    let a := inputSymbol x c.inputPos
-    let m := markerMove localCfg.inputPos (stepWith d localCfg a).1.inputPos
+    let m := InputCursor.motion d x c
     ∃ time, TransformsTapesAt (MultiTapeMachine.unaryCursor m).toTM
       (fun input p _ => input = eCursorInput (d, x) ∧ p.val = physicalInputPos d x c.inputPos)
       (fun _ _ ws p' ws' e => p'.val = physicalInputPos d x (step d x c).1.inputPos ∧
         ws' = ws ∧ e = (if m = 0 then [decide (c.inputPos = 0)] else [])) time 0 := by
   dsimp only
-  let a := inputSymbol x c.inputPos
-  let next := stepWith d c.withInputMarker a
-  obtain ⟨mv, hmv⟩ := exists_inputMove d c.withInputMarker a
-  change next.1.inputPos = moveInput (min c.inputPos 1) a mv at hmv
-  have hpos : (step d x c).1.inputPos = c.inputPos - 1 + next.1.inputPos := by
-    rw [step_eq_stepWith, stepWith_withInputMarker]
-  have heq : moveInput c.inputPos a (markerMove (min c.inputPos 1) next.1.inputPos) =
-      (step d x c).1.inputPos := by
-    rw [hpos, hmv]
-    generalize c.inputPos = p
-    cases p <;> cases a <;> cases mv <;> simp [moveInput, markerMove]
-  rw [← heq]
-  exact exists_time_unaryCursor_moveInput d x c.inputPos hc
-    (markerMove (min c.inputPos 1) next.1.inputPos)
+  rw [← moveInput_markerMove d x c]
+  exact exists_time_unaryCursor_moveInput d x c.inputPos hc _
 
 end Turing.MultiTapeTM.Universal

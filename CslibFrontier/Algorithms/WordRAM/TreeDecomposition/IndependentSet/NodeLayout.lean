@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
@@ -235,26 +236,20 @@ structure InitNodesArgs where
   /-- Number of tree-decomposition nodes `numNodes + 1`. -/
   count : ℕ
 
-/-- Tuple equivalence encoding `InitNodesArgs` into Word-RAM registers. -/
-@[expose] def InitNodesArgs.equiv : InitNodesArgs ≃ ℕ × ℕ where
-  toFun a := (a.rawBagsPtr, a.count)
-  invFun := fun (r, c) => ⟨r, c⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `InitNodesArgs`. -/
+word_enc_structure encInitNodesArgs : InitNodesArgs where
+  rawBagsPtr : wordWords, count : wordWords
 
-instance : WordEncoding InitNodesArgs := .ofEquiv InitNodesArgs.equiv
+instance : WordEncoding InitNodesArgs := ⟨2, encInitNodesArgs⟩
 
 private structure InitNodeState where
   curRaw : ℕ
   curIdx : ℕ
 
-private def InitNodeState.equiv : InitNodeState ≃ ℕ × ℕ where
-  toFun s := (s.curRaw, s.curIdx)
-  invFun := fun (r, i) => ⟨r, i⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encInitNodeState : InitNodeState where
+  curRaw : wordWords, curIdx : wordWords
 
-private instance : WordEncoding InitNodeState := .ofEquiv InitNodeState.equiv
+private instance : WordEncoding InitNodeState := ⟨2, encInitNodeState⟩
 
 private def initNodeStep (p : ℕ × InitNodeState) : Memory.Prog InitNodeState := do
   let descBase := p.1
@@ -376,17 +371,15 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
       have hfr_next_le : t.frontier + 2 ^ (inst.bagAt kFin).length ≤
           descBase + 4 * count + (k + 1) * 2 ^ inst.maxBagLen :=
         (Nat.add_le_add hfr_hi hpowM).trans_eq (by rw [Nat.add_assoc, ← Nat.succ_mul])
-      have hfit_alloc : Fits w (t.frontier + 2 ^ (inst.bagAt kFin).length) := hfit_peak.of_le (by
+      have hfit_alloc : Fits w (t.frontier + 2 ^ (inst.bagAt kFin).length) := by
         have hmul : (k + 1) * 2 ^ inst.maxBagLen ≤ count * 2 ^ inst.maxBagLen :=
           Nat.mul_le_mul_right _ (by omega)
-        dsimp only [count, descBase] at hfr_next_le hmul ⊢; omega)
+        wram_omega
       have hfit_fr : Fits w t.frontier := hfit_alloc.of_le (Nat.le_add_right _ _)
       have hfit_pow : Fits w (2 ^ (inst.bagAt kFin).length) :=
         hfit_alloc.of_le (Nat.le_add_left _ _)
-      have hbagPtr_fit : Fits w (curRaw + 1) :=
-        hfit_raw.of_le (by dsimp only [descBase] at *; omega)
-      have hbagLen_fit : Fits w (inst.bagAt kFin).length :=
-        hfit_raw.of_le (by dsimp only [descBase] at *; omega)
+      have hbagPtr_fit : Fits w (curRaw + 1) := by wram_omega [hfit_raw]
+      have hbagLen_fit : Fits w (inst.bagAt kFin).length := by wram_omega [hfit_raw]
       have hpow := powProg_framed (w := w) ⟨2, (inst.bagAt kFin).length⟩ (by omega : 0 < t.frontier)
       dsimp only at hpow
       let bagLen := (inst.bagAt kFin).length
@@ -406,19 +399,17 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
       have hp_a : PreservesBelow t.frontier t
           ⟨clear t.mem t.frontier tblLen, t.frontier + tblLen⟩ := preservesBelow_alloc t tblLen
       have hmem_lt : ∀ a < dAddr, st₁.mem a = t.mem a := fun a ha =>
-        (hp_writes a (.inl ha)).trans
-          (hp_a.2.2 a (by dsimp only [dAddr, descBase, count] at *; omega))
+        (hp_writes a (.inl ha)).trans (hp_a.2.2 a (by omega))
       have hpres_step : PreservesBelow descBase t st₁ :=
-        ⟨by omega, Nat.le_add_right _ _, fun a ha => hmem_lt a (by dsimp only [dAddr]; omega)⟩
+        ⟨by omega, Nat.le_add_right _ _, fun a ha => hmem_lt a (by omega)⟩
       have hbag_k_st₁ : HoldsIn bagPtr (inst.bagAt kFin) st₁ :=
-        hbag_k.mono (by dsimp only [bagPtr, descBase] at *; omega) hpres_step
+        hbag_k.mono (by omega) hpres_step
       have hrest_st₁ :
           HoldsIn (bagPtr + bagLen) ((inst.bags.drop (k + 1)).flatMap encodeBag) st₁ :=
-        hrest_raw.mono (by dsimp only [bagPtr, bagLen, descBase] at *; omega) hpres_step
+        hrest_raw.mono (by omega) hpres_step
       have htbl_zero_a := holdsIn_alloc_zero t tblLen
       have htbl_k_st₁ : HoldsIn tblPtr (List.replicate tblLen 0) st₁ :=
-        ⟨htbl_zero_a.1, htbl_zero_a.2.frame fun a ha _ =>
-          hp_writes a (.inr (by dsimp only [tblPtr, tblLen, dAddr, descBase, count] at *; omega))⟩
+        ⟨htbl_zero_a.1, htbl_zero_a.2.frame fun a ha _ => hp_writes a (.inr (by omega))⟩
       obtain ⟨hm4_0, hm4_1, hm4_2, hm4_3⟩ :
           st₁.mem dAddr = bagPtr ∧ st₁.mem (dAddr + 1) = bagLen ∧
             st₁.mem (dAddr + 2) = tblPtr ∧ st₁.mem (dAddr + 3) = tblLen := by
@@ -431,34 +422,31 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
               st₁.mem dAddr + _ ≤ _ ∧ HoldsIn (st₁.mem dAddr) _ _ ∧
               _ ≤ st₁.mem (dAddr + 2) ∧ HoldsIn (st₁.mem (dAddr + 2)) _ _
             rw [hm4_0, hm4_1, hm4_2, hm4_3]
-            exact ⟨rfl, rfl, by dsimp only [bagPtr, descBase] at *; omega,
-              hbag_k_st₁, hfr_lo, htbl_k_st₁⟩
+            exact ⟨rfl, rfl, by omega, hbag_k_st₁, hfr_lo, htbl_k_st₁⟩
           · have hik_lt : i.val < k :=
               Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) (Fin.val_ne_of_ne hik)
             obtain ⟨h1, h3, hblo, hb, htlo, ht⟩ := hdone i hik_lt
-            rw [hmem_lt (descBase + 4 * i.val) (by dsimp only [dAddr]; omega),
-              hmem_lt (descBase + 4 * i.val + 1) (by dsimp only [dAddr]; omega),
-              hmem_lt (descBase + 4 * i.val + 2) (by dsimp only [dAddr]; omega),
-              hmem_lt (descBase + 4 * i.val + 3) (by dsimp only [dAddr]; omega)]
+            rw [hmem_lt (descBase + 4 * i.val) (by omega),
+              hmem_lt (descBase + 4 * i.val + 1) (by omega),
+              hmem_lt (descBase + 4 * i.val + 2) (by omega),
+              hmem_lt (descBase + 4 * i.val + 3) (by omega)]
             refine ⟨h1, h3, hblo, hb.mono hblo hpres_step, htlo,
               ⟨ht.1.trans (Nat.le_add_right _ _), ht.2.frame fun a ha hlt => ?_⟩⟩
-            exact (hp_writes a (.inr (by dsimp only [dAddr, descBase, count] at *; omega))).trans
+            exact (hp_writes a (.inr (by omega))).trans
               (hp_a.2.2 a (lt_of_lt_of_le hlt ht.1))
         · have hi_lt_k : i.val < k := by omega
-          rw [hmem_lt (descBase + 4 * i.val + 2) (by dsimp only [dAddr]; omega)]
+          rw [hmem_lt (descBase + 4 * i.val + 2) (by omega)]
           by_cases hjk : j = kFin
           · subst hjk
             obtain ⟨-, -, -, -, -, ht⟩ := hdone i hi_lt_k
             exact (List.length_replicate ▸ ht.1).trans_eq hm4_2.symm
           · have hj_lt_k : j.val < k :=
               Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) (Fin.val_ne_of_ne hjk)
-            rw [hmem_lt (descBase + 4 * j.val + 2) (by dsimp only [dAddr]; omega)]
+            rw [hmem_lt (descBase + 4 * j.val + 2) (by omega)]
             exact hdisj i j hi_lt_k hj_lt_k hij
       unfold initNodeStep
       dsimp only
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      rw [hmem_len]
-      framed_walk
+      framed_walk [hmem_len]
       exact ⟨rfl, hfr_next_le, hrest_st₁, by dsimp only [bagPtr, bagLen] at *; omega, hinv₁⟩⟩)
     fun _ t ⟨_, hfr, _, _, hinv⟩ hmod => ⟨hmod.1, hfr, hinv⟩
   have hft : Memory.FramedTriple w s₀ (initNodesProg ⟨rawBagsPtr, count⟩)
@@ -504,9 +492,6 @@ theorem initNodesProg_realizes :
   · obtain ⟨_, _, _, _, _, _, hfit_peak⟩ := h
     exact hfit_peak.of_le (by omega)
   · obtain ⟨h4, bags, M, hbags_len, hbags_M, hraw_h, hfit_peak⟩ := h
-    have h1 : Fits w 1 := h4.of_le (by decide)
-    have h2 : Fits w 2 := h4.of_le (by decide)
-    have h3 : Fits w 3 := h4.of_le (by decide)
     let descBase := s.frontier
     let s_d := (Memory.spec 0).clientState s (Memory.allocDirty (4 * d.count))
     have hp_d : PreservesBelow descBase s s_d := preservesBelow_allocDirty s (4 * d.count)
@@ -535,27 +520,21 @@ theorem initNodesProg_realizes :
           rw [Nat.add_assoc, ← Nat.succ_mul]
     have hmul : (st.curIdx + 1) * 2 ^ M ≤ d.count * 2 ^ M :=
       Nat.mul_le_mul_right _ (by omega)
-    have hpow_safe : Fits w 1 ∧ Fits w (2 ^ t.mem st.curRaw) :=
-      ⟨h1, hfit_peak.of_le (by omega)⟩
     have hpow_res : (Memory.spec 0).clientResult t (powProg ⟨2, t.mem st.curRaw⟩) =
         2 ^ t.mem st.curRaw := powProg_result _ t
     simp only [List.length_cons, List.length_append] at hrem_end
     obtain ⟨hst_ev, hres_ev⟩ := initNodeStep_eval s.frontier st t
     refine ⟨?_, Nat.le_of_succ_le hj_le,
       by simp only [hres_ev]; omega,
-      by simp only [hst_ev, descBase] at *; omega,
+      by simp only [hst_ev]; omega,
       by rwa [hst_ev, hres_ev], ?_,
-      by simp only [hres_ev, descBase] at *; omega⟩
+      by simp only [hres_ev]; omega⟩
     · dsimp only [initNodeStep]
-      repeat (first
-        | exact hpow_safe
-        | assumption
-        | refine And.intro ?_ ?_
-        | exact hfit_peak.of_le (by omega))
+      wram_omega
     · simp only [hst_ev, hres_ev, hmem_len]
       refine ⟨hrest_raw.1.trans (Nat.le_add_right _ _), hrest_raw.2.frame fun a _ ha => ?_⟩
       dsimp only
-      repeat rw [Function.update_of_ne (by dsimp only [descBase] at *; omega)]
-      exact clear_of_not_owns (by dsimp only [Block.Owns, descBase] at *; omega)
+      repeat rw [Function.update_of_ne (by omega)]
+      exact clear_of_not_owns (by wram_omega)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

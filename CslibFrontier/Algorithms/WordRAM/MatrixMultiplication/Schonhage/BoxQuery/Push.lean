@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Stack
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Native computation of query-prefix children
@@ -32,14 +32,16 @@ instance (i : Fin registers) : Decidable (ChildSetupLocal i) :=
   inferInstanceAs (Decidable (i = Reg.temporary ∨ i = Reg.childCode ∨
     i = Reg.childUsed ∨ i = Reg.childStars))
 
-private theorem indexedSetup_preserves (d : Fin 9) (i : Fin registers) :
-    ¬ChildSetupLocal i → (indexedSetup d).Preserves i := by decide +revert
-
-private theorem p0Setup_preserves (i : Fin registers) :
-    ¬ChildSetupLocal i → p0Setup.Preserves i := by decide +revert
-
-private theorem privateSetup_preserves (i : Fin registers) :
-    ¬ChildSetupLocal i → privateSetup.Preserves i := by decide +revert
+private theorem exec_childSetup {w T : ℕ} {code : Code .standard registers}
+    {x : Data registers} {cc cu cs : ℕ}
+    (hpres : ∀ i, ¬ChildSetupLocal i → code.Preserves i)
+    (h : ∃ y, ExecWithin w code x y T ∧ y.regs Reg.childCode = cc ∧
+      y.regs Reg.childUsed = cu ∧ y.regs Reg.childStars = cs ∧ y.mem = x.mem) :
+    ∃ y, ExecWithin w code x y T ∧ y.regs Reg.childCode = cc ∧
+      y.regs Reg.childUsed = cu ∧ y.regs Reg.childStars = cs ∧ y.mem = x.mem ∧
+      (∀ i, ¬ChildSetupLocal i → y.regs i = x.regs i) := by
+  obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := h
+  exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (hpres i hi)⟩
 
 /-- Compute one indexed child's fields within five native instructions. -/
 theorem exec_indexedSetup {w c u e p : ℕ} (d : Fin 9) (x : Data registers)
@@ -50,12 +52,8 @@ theorem exec_indexedSetup {w c u e p : ℕ} (d : Fin 9) (x : Data registers)
       y.regs Reg.childCode = c + d.val * p ∧ y.regs Reg.childUsed = u + 1 ∧
       y.regs Reg.childStars = e ∧ y.mem = x.mem ∧
       (∀ i, ¬ChildSetupLocal i → y.regs i = x.regs i) := by
+  refine exec_childSetup (by revert d; decide) ?_
   have hdm : d.val * p ≤ 9 * p := Nat.mul_le_mul_right p (by omega)
-  suffices ∃ y, ExecWithin w (indexedSetup d) x y 5 ∧
-      y.regs Reg.childCode = c + d.val * p ∧ y.regs Reg.childUsed = u + 1 ∧
-      y.regs Reg.childStars = e ∧ y.mem = x.mem by
-    obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
-    exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (indexedSetup_preserves d i hi)⟩
   wram_exec * [indexedSetup]
   wram_simp
 
@@ -68,15 +66,9 @@ theorem exec_p0Setup {w c u e p : ℕ} (x : Data registers)
     ∃ y, ExecWithin w p0Setup x y 6 ∧ y.regs Reg.childCode = c + 9 * p ∧
       y.regs Reg.childUsed = u ∧ y.regs Reg.childStars = (if u = 0 then e + 1 else e) ∧
       y.mem = x.mem ∧ (∀ i, ¬ChildSetupLocal i → y.regs i = x.regs i) := by
-  suffices ∃ y, ExecWithin w p0Setup x y 6 ∧ y.regs Reg.childCode = c + 9 * p ∧
-      y.regs Reg.childUsed = u ∧ y.regs Reg.childStars = (if u = 0 then e + 1 else e) ∧
-      y.mem = x.mem by
-    obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
-    exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (p0Setup_preserves i hi)⟩
+  refine exec_childSetup (by decide) ?_
   have hcode := hc
-  wram_exec [p0Setup, *]
-  · wram_simp [hcode, hc, *]
-  · wram_simp [hcode, hc, *]
+  wram_exec [p0Setup, *] <;> wram_simp [hcode, hc, *]
 
 /-- The private term at an outer coordinate leaves both inner counters unchanged. -/
 theorem exec_privateSetup {w c u e p d : ℕ} (x : Data registers) (hd : d ≤ 9)
@@ -87,10 +79,7 @@ theorem exec_privateSetup {w c u e p d : ℕ} (x : Data registers) (hd : d ≤ 9
       y.regs Reg.childUsed = u ∧ y.regs Reg.childStars = e ∧ y.mem = x.mem ∧
       (∀ i, ¬ChildSetupLocal i → y.regs i = x.regs i) := by
   have hdm : d * p ≤ 9 * p := Nat.mul_le_mul_right p hd
-  suffices ∃ y, ExecWithin w privateSetup x y 4 ∧ y.regs Reg.childCode = c + d * p ∧
-      y.regs Reg.childUsed = u ∧ y.regs Reg.childStars = e ∧ y.mem = x.mem by
-    obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
-    exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (privateSetup_preserves i hi)⟩
+  refine exec_childSetup (by decide) ?_
   wram_exec * [privateSetup]
   wram_simp
 
@@ -126,17 +115,6 @@ theorem exec_expandSetup {w q k p : ℕ} (x : Data registers)
 instance (i : Fin registers) : Decidable (IndexedPushLocal i) :=
   inferInstanceAs (Decidable (ChildSetupLocal i ∨ PushLocal i))
 
-private theorem indexedChildren_preserves (ds : List (Fin 9)) (i : Fin registers)
-    (hi : ¬IndexedPushLocal i) : (indexedChildren ds).Preserves i := by
-  induction ds with
-  | nil =>
-    simp only [indexedChildren, Code.Preserves, Op.dest]
-    have hne : Reg.temporary ≠ i := fun h => hi (Or.inl (Or.inl h.symm))
-    simpa using hne
-  | cons d ds ih =>
-    exact ⟨⟨indexedSetup_preserves d i (fun h => hi (Or.inl h)),
-      push_preserves i (fun h => hi (Or.inr h))⟩, ih⟩
-
 /-- The actual consecutive stores of a fixed indexed-child dispatch. -/
 @[expose] def writeIndexedChildren (F k c u e p cp : ℕ) : ℕ → List (Fin 9) →
     (ℕ → ℕ) → (ℕ → ℕ)
@@ -160,23 +138,14 @@ theorem exec_indexedChildren {w F n k c u e p cp : ℕ} (ds : List (Fin 9))
   | nil =>
     exact ⟨x, ExecWithin.copy_self, by simpa using hn, rfl, fun _ _ => rfl⟩
   | cons d ds ih =>
-    obtain ⟨a, ha, ac, au, ae, am, af⟩ := exec_indexedSetup d x hc hu he hp h1
-      (hfit.of_le (by omega))
-    obtain ⟨b, hb, bn, bm, bf⟩ := exec_push a
-      (by regs_frame) (by regs_frame) (by regs_frame) ac au ae
-      (by regs_frame) (by regs_frame)
-      (by regs_frame) (hfit.of_le (by simp only [List.length_cons] at *; omega))
-    obtain ⟨y, hy, yn, ym, _⟩ := ih b
-      (by regs_frame) bn
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame)
-      (hfit.of_le (by simp only [List.length_cons]; omega))
-    have hex : ExecWithin w (indexedChildren (d :: ds)) x y
-        (17 * (d :: ds).length + 1) := (ha.seq hb |>.seq hy).mono (by simp; omega)
-    refine ⟨y, hex, by simpa only [List.length_cons, Nat.add_assoc,
-      Nat.add_comm, Nat.add_left_comm] using yn, ?_,
-      fun i hi => hex.regs_eq (indexedChildren_preserves (d :: ds) i hi)⟩
-    simpa only [writeIndexedChildren, bm, am] using ym
+    simp only [List.length_cons] at hfit ⊢
+    refine WP.exists_execWithin ?_
+    dsimp only [indexedChildren, indexedChild]
+    wram_call (exec_indexedSetup d x ..) with a ⟨ac, au, ae, am, af⟩
+    wram_call (exec_push a ..) with b ⟨bn, bm, bf⟩
+    wram_call (ih b ..) with y ⟨yn, ym, yf⟩
+    exact ⟨by omega, by omega, by simpa only [writeIndexedChildren, bm, am] using ym,
+      fun i hi => (yf i hi).trans ((bf i (mt Or.inr hi)).trans (af i (mt Or.inl hi)))⟩
 
 /-- The actual nine indexed children require at most 154 native instructions. -/
 theorem exec_nineChildren {w F n k c u e p cp : ℕ} (x : Data registers)
@@ -243,15 +212,11 @@ theorem exec_p0Child {w F n k c u e p cp : ℕ} (x : Data registers)
     ∃ y, ExecWithin w p0Child x y 18 ∧ y.regs Reg.top = n + 1 ∧
       y.mem = writeTask F n k (c + 9 * p) u (if u = 0 then e + 1 else e) cp x.mem ∧
       (∀ i, ¬IndexedPushLocal i → y.regs i = x.regs i) := by
-  obtain ⟨a, ha, ac, au, ae, am, af⟩ := exec_p0Setup x hc hu he hp h1 h9 h0
-    (hfit.of_le (by omega))
-  obtain ⟨y, hy, yn, ym, _⟩ := exec_push a
-    (by regs_frame) (by regs_frame) (by regs_frame) ac au ae
-    (by regs_frame) (by regs_frame) (by regs_frame) (hfit.of_le (by omega))
-  have hex : ExecWithin w p0Child x y 18 := ha.seq hy
-  exact ⟨y, hex, yn, by simpa only [am] using ym, fun i hi =>
-    hex.regs_eq ⟨p0Setup_preserves i (fun h => hi (Or.inl h)),
-      push_preserves i (fun h => hi (Or.inr h))⟩⟩
+  refine WP.exists_execWithin ?_
+  unfold p0Child
+  wram_call (exec_p0Setup x ..) with a ⟨ac, au, ae, am, af⟩
+  wram_call (exec_push a ..) with y ⟨yn, ym, yf⟩
+  exact ⟨le_rfl, yn, am ▸ ym, fun i hi => (yf i (mt Or.inr hi)).trans (af i (mt Or.inl hi))⟩
 
 /-- The sole private child at an outer coordinate is computed and stored in sixteen steps. -/
 theorem exec_privateChild {w F n k c u e p cp d : ℕ} (x : Data registers) (hd : d ≤ 9)
@@ -265,14 +230,10 @@ theorem exec_privateChild {w F n k c u e p cp d : ℕ} (x : Data registers) (hd 
     ∃ y, ExecWithin w privateChild x y 16 ∧ y.regs Reg.top = n + 1 ∧
       y.mem = writeTask F n k (c + d * p) u e cp x.mem ∧
       (∀ i, ¬IndexedPushLocal i → y.regs i = x.regs i) := by
-  obtain ⟨a, ha, ac, au, ae, am, af⟩ := exec_privateSetup x hd hc hu he hp hdigit
-    (hfit.of_le (by omega))
-  obtain ⟨y, hy, yn, ym, _⟩ := exec_push a
-    (by regs_frame) (by regs_frame) (by regs_frame) ac au ae
-    (by regs_frame) (by regs_frame) (by regs_frame) (hfit.of_le (by omega))
-  have hex : ExecWithin w privateChild x y 16 := ha.seq hy
-  exact ⟨y, hex, yn, by simpa only [am] using ym, fun i hi =>
-    hex.regs_eq ⟨privateSetup_preserves i (fun h => hi (Or.inl h)),
-      push_preserves i (fun h => hi (Or.inr h))⟩⟩
+  refine WP.exists_execWithin ?_
+  unfold privateChild
+  wram_call (exec_privateSetup x hd ..) with a ⟨ac, au, ae, am, af⟩
+  wram_call (exec_push a ..) with y ⟨yn, ym, yf⟩
+  exact ⟨le_rfl, yn, am ▸ ym, fun i hi => (yf i (mt Or.inr hi)).trans (af i (mt Or.inl hi))⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

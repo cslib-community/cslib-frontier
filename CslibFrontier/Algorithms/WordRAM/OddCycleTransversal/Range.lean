@@ -63,11 +63,11 @@ theorem preservesAt_iterate_fst {a : ℕ} {δ β : Type}
     {m : ℕ} (b₀ : β) (hstep : ∀ i < m, ∀ b, PreservesAt a (body (d, (i, b))) ∧
       ∀ s, ((Memory.spec 0).clientResult s (body (d, (i, b)))).1 = i + 1) :
     PreservesAt a (iterate body d m (0, b₀)) := fun s =>
-  (iterate_invariant_of body d (fun rem (ib : ℕ × β) t => ib.1 + rem = m ∧ t.mem a = s.mem a)
-    (fun rem ib t ⟨hsum, hmem⟩ => by
-      obtain ⟨hp, hr⟩ := hstep ib.1 (by omega) ib.2
-      exact ⟨by rw [hr]; omega, (hp t).trans hmem⟩)
-    ⟨Nat.zero_add _, rfl⟩).2
+  (iterate_fst_inv body d m (fun _ _ t => t.mem a = s.mem a)
+    (fun i hi b t hmem =>
+      let ⟨hp, hr⟩ := hstep i hi b
+      ⟨hr t, (hp t).trans hmem⟩)
+    b₀ s rfl).2
 
 /-! ### Array fill and copy helpers -/
 
@@ -121,14 +121,6 @@ theorem copyRange_realizes :
 abbrev MemReady (w n : ℕ) (s : Memory.State) : Prop :=
   Memory.WellFormed w s ∧ octWorkspace n ≤ s.frontier
 
-theorem validHistory_bind_ready {α β : Type} {w n : ℕ} {s : Memory.State}
-    (hs : MemReady w n s) {p : Memory.Prog α} {q : α → Memory.Prog β}
-    (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hq : ∀ x t, MemReady w n t →
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (q x))) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
-  validHistory_bind_step hp (hq _ _ (MonotoneMemInv.pres hs hp))
-
 theorem memReady_write {w n : ℕ} {s : Memory.State} (hs : MemReady w n s) (a v : ℕ)
     (hv : Fits w v) : MemReady w n ⟨Function.update s.mem a v, s.frontier⟩ := by
   refine ⟨⟨hs.1.frontier_fits, fun b => ?_⟩, hs.2⟩
@@ -164,15 +156,13 @@ theorem validHistory_copyRange {w n : ℕ} {d : (ℕ × ℕ) × ℕ} {s : Memory
   rcases d with ⟨⟨srcB, dstB⟩, len⟩
   change (Memory.spec w).ValidHistory s
     ((Memory.spec w).clientHistory s (do let _ ← iterate copyStep (srcB, dstB) len 0; pure ()))
-  refine validHistory_bind_step
-    (validHistory_iterate_nat (Inv := MemReady w n) len 0 (fun idx hidx t ht => ⟨?_, ?_⟩) hs)
-    (validHistory_pure _ _ _)
-  · unfold copyStep
-    dsimp only at hsrc hdst ⊢
-    exact validHistory_read_bind (by have := ht.2; omega)
-      (validHistory_write_bind (by have := ht.2; omega) (ht.1.mem_fits _)
-        (validHistory_pure _ _ _))
-  · unfold copyStep; simp only [client_simps]
+  refine validHistory_iterate_nat_bind hs (fun idx hidx t ht => ⟨?_, rfl⟩)
+    fun _ _ _ => validHistory_pure _ _ _
+  unfold copyStep
+  dsimp only at hsrc hdst ⊢
+  exact validHistory_read_bind (by have := ht.2; omega)
+    (validHistory_write_bind (by have := ht.2; omega) (ht.1.mem_fits _)
+      (validHistory_pure _ _ _))
 
 theorem memoryCost_copyRange_le (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (copyRange d) s ≤ 2 * d.2 := by
@@ -186,17 +176,12 @@ theorem memoryCost_copyRange_le (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
 
 theorem preservesAt_copyRange {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     (hout : let ((_, dst), len) := d; a < dst ∨ dst + len ≤ a) :
-    PreservesAt a (copyRange d) := fun s => by
+    PreservesAt a (copyRange d) := by
   rcases d with ⟨⟨src, dst⟩, len⟩
-  unfold copyRange
-  rw [StateTransitionSpec.clientState_bind]
-  change ((Memory.spec 0).clientState s (iterate copyStep (src, dst) len 0)).mem a = s.mem a
-  refine (iterate_invariant_of copyStep (src, dst)
-    (fun rem (idx : ℕ) t => idx + rem = len ∧ t.mem a = s.mem a)
-    (fun rem idx t ⟨hsum, hmem⟩ => ?_) ⟨Nat.zero_add _, rfl⟩).2
-  unfold copyStep
-  simp only [client_simps]
-  exact ⟨by omega, (Function.update_of_ne (by omega) _ t.mem).trans hmem⟩
+  refine preservesAt_bind (preservesAt_iterate_nat fun idx hidx => ⟨?_, fun _ => rfl⟩)
+    fun _ => preservesAt_pure _ _
+  exact preservesAt_bind (preservesAt_read _ _) fun _ =>
+    preservesAt_bind (preservesAt_write _ (by omega)) fun _ => preservesAt_pure _ _
 
 theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))
@@ -208,27 +193,23 @@ theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : 
   rw [StateTransitionSpec.clientState_bind]
   change ∀ i < len, ((Memory.spec 0).clientState s (iterate copyStep (srcB, dstB) len 0)).mem
     (dstB + i) = s.mem (srcB + i)
-  have hinv := iterate_invariant_of copyStep (srcB, dstB)
-    (fun rem (idx : ℕ) t => idx + rem = len ∧
-      (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
+  exact (iterate_nat_inv copyStep (srcB, dstB) len
+    (fun idx t => (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
       (∀ i < idx, t.mem (dstB + i) = s.mem (srcB + i)))
-    (fun rem idx t ⟨hsum, hsrc, hdst⟩ => by
+    (fun idx hidx t ⟨hsrc, hdst⟩ => by
       unfold copyStep
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
         clientState_bind_write, clientResult_pure, clientState_pure]
       dsimp only
-      refine ⟨by omega, fun i hi => ?_, fun i hi => ?_⟩
+      refine ⟨rfl, fun i hi => ?_, fun i hi => ?_⟩
       · rw [Function.update_of_ne (by omega)]
         exact hsrc i hi
       · by_cases h : i = idx
         · subst h
-          simpa using hsrc i (by omega)
+          simpa using hsrc i hidx
         · rw [Function.update_of_ne (by omega)]
           exact hdst i (by omega))
-    (n := len) (a := 0) (s := s)
-    ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  intro i hi
-  exact hinv.2.2 i (by omega)
+    s ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩).2.2
 
 /-- Invariant asserting that row-major adjacency matrix of `G` resides at memory offset `3`. -/
 @[expose] def MatrixLoaded {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]

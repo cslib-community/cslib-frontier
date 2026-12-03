@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.I
 public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 
 /-!
 # The one-time-pad channel realizes secure message transmission
@@ -598,17 +599,6 @@ theorem pad_close (P : PadScheme) {Q R : Type}
       ((eval_exec_pad_eq P C (absorbAdversary C A Z) κ z).trans
         (congrArg ProbComp.eval (exec_compSim _ (padSim P) A C Z κ z)).symm)
 
-/-- Library infrastructure (no cited result): sampling a word of `n` bits makes `n` calls. -/
-private theorem isQueryBounded_sampleList (n : ℕ) :
-    (BitString.sampleList n).IsQueryBounded n := by
-  induction n with
-  | zero => exact OracleComp.IsCostBounded.pure _ _
-  | succ n ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-    rw [BitString.sampleList, Nat.add_comm n 1]
-    exact hbit.bind fun bit => ih.bind fun rest => OracleComp.IsCostBounded.pure _ 0
-
 /-- **The XOR pad gives a secure channel.** The one-time pad of exclusive or on `κ`-bit words,
 `PadScheme.xor`, over the ideal key exchange realizes secure message transmission of `κ`-bit
 messages. -/
@@ -618,6 +608,7 @@ theorem xorPad_realizes :
       (fsmt PadScheme.xor.msgDom) :=
   padProtocol_realizes .xor Polynomial.X fun κ => by
     rw [Polynomial.eval_X]
-    exact isQueryBounded_sampleList κ
+    change (BitString.sampleList κ).IsQueryBounded κ
+    simpa only [Nat.mul_one] using BitString.isCostBounded_sampleList (fun _ => 1) κ
 
 end Cslib.Crypto.Protocols.UC

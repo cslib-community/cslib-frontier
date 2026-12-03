@@ -724,34 +724,30 @@ private theorem incOdomProg_digits_le (n L : ℕ) {s : Memory.State}
     ∀ j < L, ((Memory.spec 0).clientState s (incOdomProg (n, L))).mem (digitBase n + j) ≤ 2 := by
   unfold incOdomProg
   rw [clientState_bind_read, clientState_bind, clientState_pure]
-  have hinv := iterate_invariant_of incOdomStep n
-    (fun rem (jc : ℕ × ℕ) st =>
-      jc.1 + rem = L ∧ ∀ i < L, st.mem (digitBase n + i) ≤ 2)
-    (fun rem jc st ⟨hjsum, hle⟩ => by
+  exact (iterate_fst_inv incOdomStep n L (fun _ _ st => ∀ i < L, st.mem (digitBase n + i) ≤ 2)
+    (fun j _ c st hle => by
       unfold incOdomStep
       dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
       rw [clientResult_bind_read, clientState_bind_read]
-      by_cases hc : jc.2 = 1
+      by_cases hc : c = 1
       · rw [ite_eq_left hc]
-        by_cases hlt : st.mem (digitBase n + jc.1) < 2
+        by_cases hlt : st.mem (digitBase n + j) < 2
         · rw [ite_eq_left hlt, clientResult_bind_write, clientState_bind_write]
           simp only [client_simps]
-          refine ⟨by omega, fun i hi => ?_⟩
-          by_cases hij : i = jc.1
+          refine ⟨trivial, fun i hi => ?_⟩
+          by_cases hij : i = j
           · subst hij; rw [Function.update_self]; omega
           · rw [Function.update_of_ne (by omega)]; exact hle i hi
         · rw [ite_eq_right hlt, clientResult_bind_write, clientState_bind_write]
           simp only [client_simps]
-          refine ⟨by omega, fun i hi => ?_⟩
-          by_cases hij : i = jc.1
+          refine ⟨trivial, fun i hi => ?_⟩
+          by_cases hij : i = j
           · subst hij; rw [Function.update_self]; decide
           · rw [Function.update_of_ne (by omega)]; exact hle i hi
       · rw [ite_eq_right hc]
         simp only [client_simps]
-        exact ⟨by omega, hle⟩)
-    (n := L) (a := (0, 1)) (s := s)
-    ⟨Nat.zero_add _, hdig⟩
-  exact hinv.2
+        exact ⟨trivial, hle⟩)
+    1 s hdig).2
 
 /-- Soundness and completeness of the base-3 odometer compression search `compressProg`. -/
 theorem compressProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]

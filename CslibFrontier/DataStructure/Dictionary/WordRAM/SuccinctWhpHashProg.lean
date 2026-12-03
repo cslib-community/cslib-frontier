@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -113,12 +114,8 @@ private theorem realizes_stage1RedGen :
     subst heq_hp
     simp only [hpHalfM_mk, hpTwoHalfM_mk, hpMaskM_mk, hpMaskHalf_mk, hpMaskRem_mk,
       hpMaskTop_mk] at *
-    have hα_lt : s.mem hBase < 2 ^ (w₀ - 1) := by
-      have : 1 ≤ 2 ^ (w₀ - 1) := Nat.one_le_two_pow; omega
-    have hu_lt : u_val < 2 ^ w₀ := by
-      rw [Nat.shiftLeft_eq, pow_one] at hu_le
-      have hpow : 2 * 2 ^ (w₀ - 1) = 2 ^ w₀ := by rw [← pow_succ', Nat.sub_add_cancel hw₀]
-      have : 1 ≤ 2 ^ (w₀ - 1) := Nat.one_le_two_pow; omega
+    have hα_lt : s.mem hBase < 2 ^ (w₀ - 1) := by fits
+    have hu_lt : u_val < 2 ^ w₀ := by fits
     have hpow : 2 ^ w₀ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw₀_le
     obtain ⟨h1, h2, h3, h4, h5, _, h7, h8, h9, h10, h11, _, h13⟩ :=
       oddMulModWord_parts_lt hw₀ hα_lt hu_lt
@@ -197,8 +194,7 @@ private theorem validWhpProg_innerLoop {w w₀ R c_tab d b_char M_out hBase F j 
   | zero => exact fun _ _ _ _ _ => ⟨validProg_pure _, rfl⟩
   | succ m ih =>
     intro i y r s him
-    have hch_lt : r &&& (2 ^ b_char - 1) < 2 ^ b_char :=
-      Nat.and_two_pow_sub_one_eq_mod r b_char ▸ Nat.mod_lt _ (Nat.two_pow_pos _)
+    have hch_lt : r &&& (2 ^ b_char - 1) < 2 ^ b_char := by fits
     have hidx₁ : (j * (c_tab + 1) + i) * 2 ^ b_char + (r &&& (2 ^ b_char - 1)) <
         BitPackedDoubleTabulation.topEntries c_tab d b_char := by
       have h := DoubleTabulation.topAddr_lt_base_add_topWords 0 (c_tab + 1) d b_char
@@ -520,10 +516,7 @@ theorem realizes_feistelSplitRt :
       henv.numBuckets_le_n_max.trans_lt (henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1)
     first
     | exact ⟨c, U, V, w, n_max, θ, henv, heq_hrt, hseed⟩
-    | (rw [heq_hrt]; dsimp only [mkHashRt, hrMaskBkt, numBucketsWhp]
-       rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-       exact (Nat.xor_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))
-         (Nat.mod_lt _ (Nat.two_pow_pos _))).trans hM_lt)
+    | (rw [heq_hrt]; dsimp only [mkHashRt, hrMaskBkt, numBucketsWhp] at hM_lt ⊢; fits)
   )
 
 theorem feistelSplitRtProg_spec {c U V w n_max base u_val : ℕ} {θ : SeedWhp c U n_max}
@@ -591,28 +584,10 @@ private theorem realizes_feistelReconstructRt :
     have hU := henv.2.2.2.2.2.1
     have hM_lt : numBucketsWhp n_max < 2 ^ w :=
       henv.numBuckets_le_n_max.trans_lt (hnU.trans_lt hU)
-    have hkb_w : 2 ^ keyBits U ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (keyBits_le_w hU)
-    have hsplit := quotBitsWhp_add_bWhp hnU
-    have hhi_add_lt : ∀ low < 2 ^ bWhp n_max, q * 2 ^ bWhp n_max + low < 2 ^ w := by
-      intro low hlow
-      calc q * 2 ^ bWhp n_max + low
-          < q * 2 ^ bWhp n_max + 2 ^ bWhp n_max := Nat.add_lt_add_left hlow _
-        _ = (q + 1) * 2 ^ bWhp n_max := by ring
-        _ ≤ 2 ^ quotBitsWhp U n_max * 2 ^ bWhp n_max := Nat.mul_le_mul_right _ hq_lt
-        _ = 2 ^ keyBits U := by rw [← Nat.pow_add, hsplit]
-        _ ≤ 2 ^ w := hkb_w
     first
     | exact ⟨c, U, V, w, n_max, θ, henv, heq_hrt, hseed⟩
-    | (rw [heq_hrt]; dsimp only [mkHashRt, hrMaskBkt, hrBBits, numBucketsWhp, Fits]
-       first
-       | (rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-          exact (Nat.xor_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))
-            (Nat.mod_lt _ (Nat.two_pow_pos _))).trans hM_lt)
-       | (rw [Nat.shiftLeft_eq]
-          exact (Nat.le_add_right _ 0).trans_lt (hhi_add_lt 0 (Nat.two_pow_pos _)))
-       | (rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-          exact hhi_add_lt _ (Nat.xor_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))
-            (Nat.mod_lt _ (Nat.two_pow_pos _)))))
+    | (rw [heq_hrt]; dsimp only [mkHashRt, hrMaskBkt, hrBBits, numBucketsWhp]
+       fits [keyBits_le_w hU, quotBitsWhp_add_bWhp hnU])
   )
 
 private theorem feistelReconstructRtProg_spec {c U V w n_max base b q : ℕ} {θ : SeedWhp c U n_max}

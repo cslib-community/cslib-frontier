@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.MaskOps
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -131,16 +132,12 @@ structure ParentPassArgs where
   /-- Base memory address of the scratch `best` array of length `2 ^ |LP|`. -/
   bestPtr : ℕ
 
-/-- Tuple equivalence encoding `ParentPassArgs` into Word-RAM registers. -/
-@[expose] def ParentPassArgs.equiv :
-    ParentPassArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((a.bagBPtr, a.bagBLen), a.bagPPtr), a.bagPLen), a.tblPPtr), a.tblPLen), a.bestPtr)
-  invFun := fun ((((((bbp, bbl), bpp), bpl), tpp), tpl), bp) => ⟨bbp, bbl, bpp, bpl, tpp, tpl, bp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ParentPassArgs`. -/
+word_enc_structure encParentPassArgs : ParentPassArgs where
+  bagBPtr : wordWords, bagBLen : wordWords, bagPPtr : wordWords, bagPLen : wordWords,
+  tblPPtr : wordWords, tblPLen : wordWords, bestPtr : wordWords
 
-instance : WordEncoding ParentPassArgs := .ofEquiv ParentPassArgs.equiv
+instance : WordEncoding ParentPassArgs := ⟨7, encParentPassArgs⟩
 
 private def parentPassStep (p : ParentPassArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -305,17 +302,12 @@ theorem parentPassProg_realizes :
     hold_val ▸ (List.mem_le_foldl_max (List.getElem_mem hcur_lt)).trans hold_cap
   have hbest_le : t.mem (d.bestPtr + restrictMask LB LP curS) ≤ capB :=
     hbest_t.get _ hrk_lt ▸ (List.mem_le_foldl_max (List.getElem_mem hrk_lt)).trans hbest_cap
-  have hfit_old_addr : Fits w (d.tblPPtr + curS) := hfit_tblP.of_le (by omega)
-  have hfit_best_addr : Fits w (d.bestPtr + restrictMask LB LP curS) := hfit_best.of_le (by omega)
-  have hfit_new : Fits w (t.mem (d.tblPPtr + curS) + t.mem (d.bestPtr + restrictMask LB LP curS)) :=
-    hfit_sum.of_le (Nat.add_le_add hold_le hbest_le)
-  have hfit_cur1 : Fits w (curS + 1) := hfit_tblP.of_le (by omega)
   obtain ⟨hst_ev, hres_ev⟩ := parentPassStep_eval d curS t
   rw [hr_rk] at hst_ev
   refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, hst_ev ▸ hfr, ?_, ?_⟩
   · dsimp only [parentPassStep]
     rw [restrictMaskProg_state, hr_rk]
-    repeat (first | assumption | refine And.intro ?_ ?_)
+    wram_omega
   · exact hst_ev ▸ fun addr haddr => (Function.update_of_ne (by omega) _ _).trans (hout addr haddr)
   · rw [hst_ev, hres_ev, ← parentPassPrefix_step LB LP oldL bestL hcur_lt,
       List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrk_lt, Option.getD_some,

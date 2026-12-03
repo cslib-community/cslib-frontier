@@ -80,67 +80,25 @@ private abbrev RealNetR := RoutedNetR CoinTossOutput CoinTossFullNetR
 private abbrev ComStateRep := Option (Bool × Bool × Bool × Bool)
 private abbrev SimStateRep := Bool × Bool × Bool × Option Bool × ComStateRep
 
-private def comStateToRep : CommitmentState → ComStateRep
-  | .idle => none
-  | .active b ph => some (b, ph.opened, ph.recDelivered, ph.openDelivered)
+private port_equiv simStateEquiv : CoinTossSimState ≃ SimStateRep where
+  | ⟨.idle, simBit, commDone, aborted0, aborted1⟩ <=>
+      (commDone, aborted0, aborted1, simBit, none)
+  | ⟨.active b ⟨op, rd, od⟩, simBit, commDone, aborted0, aborted1⟩ <=>
+      (commDone, aborted0, aborted1, simBit, some (b, op, rd, od))
 
-private def comStateOfRep : ComStateRep → CommitmentState
-  | none => .idle
-  | some (b, op, rd, od) => .active b ⟨op, rd, od⟩
+private def simStateDecoder :=
+  (Decoder.bool.pair (Decoder.bool.pair (Decoder.bool.pair
+    ((Decoder.option .bool).pair (.option (Decoder.bool.pair
+      (Decoder.bool.pair (Decoder.bool.pair .bool)))))))).mapEquiv simStateEquiv
 
-private def simStateToRep (s : CoinTossSimState) : SimStateRep :=
-  (s.commDone, s.aborted0, s.aborted1, s.simBit, comStateToRep s.fcom)
-
-private def simStateOfRep : SimStateRep → CoinTossSimState
-  | (commDone, aborted0, aborted1, simBit, fcom) =>
-    { fcom := comStateOfRep fcom
-      simBit := simBit
-      commDone := commDone
-      aborted0 := aborted0
-      aborted1 := aborted1 }
-
-private def encSimStateRep : SimStateRep ↪ List Bool :=
-  encProd encBool
-    (encProd encBool
-      (encProd encBool
-        (encProd (encOption encBool)
-          (encOption (encProd encBool (encProd encBool (encProd encBool encBool)))))))
-
-private def decSimStateRep : Decoder encSimStateRep :=
-  Decoder.pair Decoder.bool
-    (Decoder.pair Decoder.bool
-      (Decoder.pair Decoder.bool
-        (Decoder.pair (Decoder.option Decoder.bool)
-          (Decoder.option
-            (Decoder.pair Decoder.bool
-              (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool Decoder.bool)))))))
-
-private theorem simStateOfRep_toRep (s : CoinTossSimState) :
-    simStateOfRep (simStateToRep s) = s := by
-  rcases s with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;> rfl
-
-private theorem simStateToRep_injective : Function.Injective simStateToRep :=
-  Function.LeftInverse.injective simStateOfRep_toRep
-
-private def simStateEnc : CoinTossSimState ↪ List Bool :=
-  ⟨fun s => encSimStateRep (simStateToRep s),
-    encSimStateRep.injective.comp simStateToRep_injective⟩
-
-private def simStateDecoder : Decoder simStateEnc :=
-  decSimStateRep.map simStateOfRep simStateToRep simStateOfRep_toRep
-    (fun r => by
-      rcases r with ⟨_, _, _, _, _ | ⟨_, _, _, _⟩⟩ <;>
-        rfl)
+private abbrev simStateEnc : CoinTossSimState ↪ List Bool := dec_enc% simStateDecoder
 
 private theorem length_simStateEnc_le (s : CoinTossSimState) : (simStateEnc s).length ≤ 25 := by
-  rcases s with ⟨fc, sb, _, _, _⟩
-  have hsb : (encOption encBool sb).length ≤ 2 := by cases sb <;> simp
-  have hfc : (encOption (encProd encBool (encProd encBool (encProd encBool encBool)))
-      (comStateToRep fc)).length ≤ 11 := by
-    rcases fc with _ | ⟨_, ⟨_, _, _⟩⟩ <;> simp [comStateToRep]
-  change (encSimStateRep (simStateToRep _)).length ≤ 25
-  simp only [encSimStateRep, simStateToRep, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  rcases s with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _ | _, _, _, _⟩ <;>
+    simp only [simStateEnc, simStateEquiv, Equiv.coe_toEmbedding, Function.Embedding.trans_apply,
+      Equiv.coe_fn_mk, length_encProd, encOption_none, encOption_some, encBool_apply,
+      List.length_cons, List.length_nil] <;>
+    omega
 
 private theorem length_realNetReply_le (r : RealNetR) :
     (coinTossRealNetPort.reply r).length ≤ 6 := by
@@ -148,162 +106,103 @@ private theorem length_realNetReply_le (r : RealNetR) :
     decide
 
 private theorem finite_simState : Finite CoinTossSimState :=
-  Finite.of_injective simStateToRep simStateToRep_injective
+  Finite.of_equiv _ simStateEquiv.symm
 
-private theorem lower_pure {α : Type} {out : α ↪ List Bool} (a : α) :
+private abbrev FairCoinOnly : ℕ ⊕ IdealNetQ → Prop := Sum.elim (· = 1) (fun _ => True)
+
+private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ List Bool}
+    (p : ProbOracleComp FcoinRoutedSpec α) (hp : OracleComp.QueriesSatisfy FairCoinOnly p) :
     IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (pure a)) := by
-  have h := (ComputableInPolyTime.const (encIn := encUnary) (encOut := out) a).isPPTOn.isOraclePPTOn
-    (Operation := Unit)
-  exact h.congr fun _ _ _ _ => rfl
+      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit p) := by
+  have : Finite CoinTossOutput := finite_coinTossOutput
+  have : Finite CoinTossStatus := finite_coinTossStatus
+  have hbindFin : ∀ {β : Type} [Finite β] {mid : β ↪ List Bool}
+      {first : ℕ → WordOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
+      IsOraclePPTOn (Operation := Unit) encUnary mid first →
+      (∀ b, IsOraclePPTOn (Operation := Unit) encUnary out
+        (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
+          (cont b))) →
+      IsOraclePPTOn (Operation := Unit) encUnary out (fun limit => first limit >>= fun b =>
+        ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit (cont b)) :=
+    fun h1 h2 => h1.bind_with (IsOraclePPTOn.finite_cases (tag := Prod.snd)
+      (ComputableInPolyTime.snd encUnary _)
+      (fun b => (h2 b).preprocess (ComputableInPolyTime.fst encUnary _)))
+  have hunif : IsOraclePPTOn (Operation := Unit) encUnary (encFinite (Fin 2))
+      (fun _ => ProbOracleComp.sample (ProbComp.unifFin 1)) := by
+    have hClosed : IsPPTOn encUnary (encFinite (Fin 2)) (fun _ => ProbComp.unifFin 1) :=
+      ((isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite
+        (fun b : Bool => if b then (1 : Fin 2) else 0))).congr fun _ => by
+        ext i; fin_cases i <;>
+          simp [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype]
+    exact hClosed.isOraclePPTOn
+  induction p with
+  | pure a =>
+    exact ((ComputableInPolyTime.const (encIn := encUnary) (encOut := out) a).isPPTOn.isOraclePPTOn
+      (Operation := Unit)).congr fun _ _ _ _ => rfl
+  | liftBind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    cases q with
+    | inl n =>
+      obtain rfl : n = 1 := hq
+      exact (hbindFin hunif fun i => ih i (hcont i)).congr fun _ _ _ _ => rfl
+    | inr req =>
+      have hqPPT := coinTossIdealNetPort.isOraclePPTOn_netCall
+        (ComputableInPolyTime.const (encIn := encUnary) req) ComputableInPolyTime.id'
+      exact (hbindFin hqPPT fun r => ih r (hcont r)).congr fun _ _ _ _ => rfl
 
-private theorem lower_ite {α : Type} {out : α ↪ List Bool} {c : Prop} [Decidable c]
+private theorem fairCoins_ite {α : Type} {c : Prop} [Decidable c]
     {a b : ProbOracleComp FcoinRoutedSpec α}
-    (ha : IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit a))
-    (hb : IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit b)) :
-    IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (if c then a else b)) := by
+    (ha : OracleComp.QueriesSatisfy FairCoinOnly a)
+    (hb : OracleComp.QueriesSatisfy FairCoinOnly b) :
+    OracleComp.QueriesSatisfy FairCoinOnly (if c then a else b) := by
   by_cases hc : c <;> simp only [hc, ↓reduceIte] <;> assumption
 
-private theorem lower_bind {α β : Type} [Finite α] {mid : α ↪ List Bool} {out : β ↪ List Bool}
-    {p : ProbOracleComp FcoinRoutedSpec α} {k : α → ProbOracleComp FcoinRoutedSpec β}
-    (hp : IsOraclePPTOn (Operation := Unit) encUnary mid
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit p))
-    (hk : ∀ a, IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (k a))) :
-    IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (p >>= k)) := by
-  have hcont : IsOraclePPTOn (Operation := Unit) (encProd encUnary mid) out
-      (fun pair => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) pair.1
-        (k pair.2)) :=
-    IsOraclePPTOn.finite_cases (tagEncoding := mid) (tag := Prod.snd)
-      (branch := fun a pair =>
-        ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) pair.1 (k a))
-      (ComputableInPolyTime.snd encUnary mid)
-      (fun a => (hk a).preprocess (ComputableInPolyTime.fst encUnary mid))
-  have h := hp.bind_with (second := fun limit a =>
-    ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit (k a)) hcont
-  refine h.congr fun _ _ _ _ => ?_
-  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+private theorem fairCoins_pollFcoin : OracleComp.QueriesSatisfy FairCoinOnly pollFcoin :=
+  (OracleComp.QueriesSatisfy.query trivial).bind fun r => by cases r <;> exact .pure _
 
-private theorem lower_queryNet (q : IdealNetQ) :
-    IsOraclePPTOn (Operation := Unit) encUnary coinTossIdealNetPort.reply
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (queryNet q)) := by
-  have h := (IsOraclePPTOn.query_take ()
-    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits)
-      (coinTossIdealNetPort.query q))
-    ComputableInPolyTime.id').map coinTossIdealNetPort.replyDecoder.computableInPolyTime
-  exact h.congr fun _ _ _ _ => rfl
+private theorem fairCoins_simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
+    OracleComp.QueriesSatisfy FairCoinOnly (simFinishOpen b ph s) :=
+  (OracleComp.QueriesSatisfy.query trivial).bind fun _ => fairCoins_pollFcoin.bind fun _ => .pure _
 
-private theorem lower_unifBool :
-    IsOraclePPTOn (Operation := Unit) encUnary encBool
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (ProbOracleComp.sample unifBool)) := by
-  have hClosed : IsPPTOn encUnary encBool (fun _ => unifBool) :=
-    (isPPTOn_uniform_bool encUnary).congr fun _ => by simp [eval_unifBool]
-  refine (hClosed.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => ?_
-  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample]
-  rfl
+local macro "fair_coins" : tactic => `(tactic|
+  repeat first
+    | exact OracleComp.QueriesSatisfy.pure _
+    | exact OracleComp.QueriesSatisfy.query (p := FairCoinOnly) trivial
+    | exact OracleComp.QueriesSatisfy.query (p := FairCoinOnly) (q := Sum.inl 1) rfl
+    | exact fairCoins_pollFcoin
+    | exact fairCoins_simFinishOpen _ _ _
+    | refine OracleComp.QueriesSatisfy.bind ?_ (fun _ => ?_)
+    | refine fairCoins_ite ?_ ?_)
 
-private theorem lower_pollFcoin :
-    IsOraclePPTOn (Operation := Unit) encUnary coinTossBackPort.reply
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        pollFcoin) := by
-  have : Finite CoinTossOutput := finite_coinTossOutput
-  have : Finite CoinTossStatus := finite_coinTossStatus
-  exact lower_bind (lower_queryNet (.inr .query)) fun r => by
-    cases r with
-    | inl _ => exact lower_pure none
-    | inr st => exact lower_pure st
-
-private theorem lower_simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encProd coinTossRealNetPort.reply simStateEnc)
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (simFinishOpen b ph s)) := by
-  have : Finite CoinTossOutput := finite_coinTossOutput
-  have : Finite CoinTossStatus := finite_coinTossStatus
-  exact lower_bind (lower_queryNet (.inr .deliver0)) fun _ =>
-    lower_bind lower_pollFcoin fun _ => lower_pure _
-
-private theorem lower_simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encProd (encOption encBool) simStateEnc)
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (simEnsureReceiverBit C s)) := by
-  have : Finite CoinTossStatus := finite_coinTossStatus
+private theorem fairCoins_simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
+    OracleComp.QueriesSatisfy FairCoinOnly (simEnsureReceiverBit C s) := by
   dsimp only [simEnsureReceiverBit]
-  cases s.simBit with
-  | some _ => exact lower_pure _
-  | none =>
-    refine lower_ite (lower_pure _) ?_
-    cases s.fcom with
-    | idle => exact lower_pure _
-    | active _ _ =>
-      refine lower_ite (lower_pure _) (lower_bind lower_pollFcoin fun st => ?_)
-      cases st with
-      | none => exact lower_pure _
-      | some info =>
-        exact lower_ite
-          (lower_ite (by cases info.coin <;> exact lower_pure _)
-            (lower_bind lower_unifBool fun _ => lower_pure _))
-          (lower_pure _)
+  rcases s.simBit with _ | _ <;> [skip; exact .pure _]
+  refine fairCoins_ite (.pure _) ?_
+  rcases s.fcom with _ | ⟨_, _⟩ <;> [exact .pure _; skip]
+  refine fairCoins_ite (.pure _) (fairCoins_pollFcoin.bind fun st => ?_)
+  rcases st with _ | info <;> [exact .pure _; skip]
+  refine fairCoins_ite (fairCoins_ite ?_ (by fair_coins)) (.pure _)
+  cases info.coin <;> exact .pure _
 
-private theorem lower_simStep (C : Finset (Fin 2)) (q : RealNetQ) (s : CoinTossSimState) :
-    IsOraclePPTOn (Operation := Unit) encUnary (encProd coinTossRealNetPort.reply simStateEnc)
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-        (((coinTossSim 0 C).handle q).run s)) := by
-  have : Finite CoinTossOutput := finite_coinTossOutput
-  have : Finite CoinTossStatus := finite_coinTossStatus
-  have : Finite CoinTossSimState := finite_simState
-  rcases q with _ | nq | ⟨_, x⟩ | bq <;> dsimp only [coinTossSim, StateT.run]
-  · exact lower_pure _
-  · cases nq with
-    | readBit =>
-      exact lower_ite (lower_pure _)
-        (lower_bind (lower_simEnsureReceiverBit C s) fun _ => lower_pure _)
-    | deliverBit b =>
-      exact lower_ite (lower_pure _) (lower_ite
-        (lower_bind lower_pollFcoin fun st => by
-          cases (syncHonestCommitter st s).fcom with
-          | idle => exact lower_pure _
-          | active _ ph =>
-            exact lower_bind (lower_queryNet (.inl (1, .toss))) fun _ =>
-              lower_simFinishOpen b ph _)
-        (lower_bind (lower_simEnsureReceiverBit C s) fun ⟨mb, s₁⟩ => by
-          rcases mb with _ | _ <;> rcases s₁.fcom with _ | ⟨_, ph⟩ <;>
-            first
-            | exact lower_ite (lower_simFinishOpen b ph s₁) (lower_pure _)
-            | exact lower_pure _))
-    | abort0 =>
-      exact lower_ite (lower_pure _)
-        (lower_bind lower_pollFcoin fun _ =>
-          lower_bind (lower_queryNet (.inr .abort0)) fun _ => lower_pure _)
-    | abort1 =>
-      exact lower_ite (lower_pure _) (lower_ite (lower_pure _)
-        (lower_bind (lower_queryNet (.inr .abort1)) fun _ => lower_pure _))
-  · exact lower_ite (lower_pure _) (lower_ite
-      (by
-        cases x <;> cases s.fcom <;>
-          first
-          | exact lower_ite (lower_pure _)
-              (lower_bind (lower_queryNet (.inl (0, .toss))) fun _ => lower_pure _)
-          | exact lower_pure _)
-      (by cases x <;> exact lower_pure _))
-  · cases bq with
-    | query | deliverCommit =>
-      exact lower_ite (lower_bind lower_pollFcoin fun _ => lower_pure _) (lower_pure _)
-    | deliverOpen =>
-      cases s.fcom.applyDeliverOpen with
-      | none => exact lower_pure _
-      | some _ =>
-        exact lower_ite (lower_pure _)
-          (lower_bind (lower_queryNet (.inr .deliver1)) fun _ => lower_pure _)
+private theorem fairCoins_simStep (C : Finset (Fin 2)) (q : RealNetQ) (s : CoinTossSimState) :
+    OracleComp.QueriesSatisfy FairCoinOnly (((coinTossSim 0 C).handle q).run s) := by
+  have hrec := fairCoins_simEnsureReceiverBit C s
+  rcases q with _ | (_ | b | _ | _) | ⟨_, x⟩ | (_ | _ | _) <;>
+    dsimp only [coinTossSim, StateT.run]
+  · exact .pure _
+  · exact fairCoins_ite (.pure _) (hrec.bind fun _ => .pure _)
+  · refine fairCoins_ite (.pure _) (fairCoins_ite
+      (fairCoins_pollFcoin.bind fun st => ?_) (hrec.bind fun ⟨mb, s₁⟩ => ?_))
+    · cases (syncHonestCommitter st s).fcom <;> fair_coins
+    · rcases mb with _ | _ <;> rcases s₁.fcom with _ | ⟨_, _⟩ <;> fair_coins
+  · fair_coins
+  · fair_coins
+  · refine fairCoins_ite (.pure _) (fairCoins_ite ?_ (by cases x <;> exact .pure _))
+    cases x <;> cases s.fcom <;> fair_coins
+  · fair_coins
+  · fair_coins
+  · cases s.fcom.applyDeliverOpen <;> fair_coins
 
 /-- Uniform strict-PPT `PPTCertificate` for the straight-line commitment-hybrid coin-tossing
 simulator `coinTossSim` over `coinTossIdealNetPort` and `coinTossRealNetPort` in the
@@ -320,7 +219,8 @@ def coinTossSimCertificate :
   letI : Finite CoinTossSimState := finite_simState
   exact PPTCertificate.ofFiniteNetwork ({} : CoinTossSimState)
     (fun C q => (coinTossSim 0 C).handle q) coinTossIdealNetPort coinTossRealNetPort
-    simStateEnc simStateDecoder 25 length_simStateEnc_le lower_simStep
+    simStateEnc simStateDecoder 25 length_simStateEnc_le
+    fun C q s => isOraclePPTOn_lowerWith_of_fairCoins _ (fairCoins_simStep C q s)
 
 /-- Every encoded reply exported by `coinTossSim` on `coinTossRealNetPort` has length at most `6`
 bits, yielding a global constant `Machine.IsReplyBounded` witness in the static-corruption,

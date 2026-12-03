@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedCompiler
-public import Cslib.Computability.Circuit.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.SignedVerifier
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.SignedVerifier
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchPrice
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
-import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
@@ -30,8 +29,9 @@ The conditional theorem takes the actual hard-batch bound from [OpenAI2026Hamilt
 Theorem 12.1] and the normalized tagged-network compiler of [OpenAI2026EuclideanSpectrum,
 Proposition 14.1] used in [OpenAI2026MatrixExponentNineFourths, “Finite fields with ports”].
 The source verifier checks a machine clocked for `ℓ ^ 100` steps, rejects nonzero unused guess
-bits, and returns a sign. Here the verifier is a supplied circuit accepting a padded guess
-and its requested sign. Its signed network, disjoint copies, minimizing networks, normalization,
+bits, and returns a sign. The supplied two-output verifier marks positive and negative paths. Its
+polynomial witness width allows the clock choices and auxiliary parse certificate. Its signed
+network, disjoint copies, minimizing networks, normalization,
 joint substitution, replication and growth estimates are constructed or proved inside the transfer.
 -/
 
@@ -199,58 +199,15 @@ private theorem eventually_batch_volume_of_hard_workload_of_compiler
           _ = n ^ 4 := (pow_succ _ 3).symm
     exact @hc ℓ j t hℓ hjpos ht htN minBudget maxBudget V E iV iE de M hM htag
 
-/-- The table of signed counts computed by a Boolean verifier. The last hidden bit requests
-a negative contribution when set and a positive contribution otherwise. The other hidden
-bits supply the padded nondeterministic choices. -/
-@[expose] public noncomputable def signedVerifierTable (R : Type*) [CommRing R] {ℓ g : ℕ}
-    (c : Circuit (fullSignature 2 Bool) (ℓ + (g + 1)) 1) (x : Fin ℓ → Bool) : R :=
-  ∑ y : Fin (g + 1) → Bool, (if y (Fin.last g) then -1 else 1) *
-    (if c.eval fullInterpretation (Sum.elim x y ∘ finSumFinEquiv.symm) 0 then 1 else 0)
-
-private theorem exists_verifier_network (R : Type) [CommRing R] {ℓ g : ℕ}
-    (c : Circuit (fullSignature 2 Bool) (ℓ + (g + 1)) 1) :
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (N : OpenBitNetwork R (Fin ℓ) V E), N.Trivalent ∧
-        N.volume ≤ 2 * (ℓ + (g + 1)) + 8 * c.size + 5 ∧
-        ∀ x, N.contraction x = signedVerifierTable R c x := by
-  classical
-  obtain ⟨V, E, _, _, _, M, hM, hvol, hc⟩ :=
-    Compiler.exists_trivalent_openBitNetwork c fullInterpretation R c.fanInAtMost_fullSignature
-  let wt (i : Fin (g + 1)) (b : Bool) : R :=
-    if i = Fin.last g then (if b then -1 else 1) else 1
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, M.cap finSumFinEquiv wt,
-    hM.cap _ _, (M.volume_cap_le _ _).trans hvol, fun x => ?_⟩
-  rw [M.contraction_cap]
-  unfold signedVerifierTable
-  apply Finset.sum_congr (by ext y; simp)
-  intro y _
-  rw [hc]
-  congr 1
-  simp [wt]
-
-private theorem verifier_size_bound {ℓ A s : ℕ} (hℓ : 2 ≤ ℓ) (hs : s ≤ ℓ ^ A) :
-    2 * (ℓ + (ℓ ^ 100 + 1)) + 8 * s + 5 ≤ ℓ ^ (A + 105) := by
-  let p := ℓ ^ (A + 100)
-  have h1 : 1 ≤ p := Nat.one_le_pow _ _ (by lia)
-  have hbase : ℓ ≤ p := Nat.le_self_pow (by lia : A + 100 ≠ 0) _
-  have h100 : ℓ ^ 100 ≤ p := Nat.pow_le_pow_right (by lia) (by lia)
-  have hsize : s ≤ p := hs.trans (Nat.pow_le_pow_right (by lia) (by lia))
-  have h5 : 19 ≤ ℓ ^ 5 := (by decide : 19 ≤ 2 ^ 5).trans (Nat.pow_le_pow_left hℓ _)
-  calc
-    _ ≤ 19 * p := by lia
-    _ ≤ ℓ ^ 5 * p := Nat.mul_le_mul_right _ h5
-    _ = _ := by dsimp [p]; rw [← pow_add]; congr 1; lia
-
 /-- The signed table of a verifier, replicated across all its allowed batches, has strictly
 superlinear volume per copy. The bound permits internal wires between the copies. -/
-@[expose] public def HasHardVerifierBatches (R : Type) [CommRing R]
-    (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + (ℓ ^ 100 + 1)) 1)
-    (δ ξ : ℝ) : Prop :=
+@[expose] public def HasHardVerifierBatches (R : Type) [CommRing R] {g : ℕ → ℕ}
+    (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2) (δ ξ : ℝ) : Prop :=
   ∀ᶠ ℓ : ℕ in atTop, ∀ j : ℕ, 0 < j → (j : ℝ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ ξ) →
     ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]
       (N : OpenBitNetwork R (Fin j × Fin ℓ) V E), N.Trivalent →
       (∀ z, N.contraction z =
-        ∏ i : Fin j, signedVerifierTable R (ver ℓ) (fun k => z (i, k))) →
+        ∏ i : Fin j, signedPathCount R (ver ℓ) (fun k => z (i, k))) →
       (j : ℝ) * (ℓ : ℝ) ^ (1 + δ) < N.volume
 
 private theorem amortize {p g s x d B L price y : ℝ} (hg : 0 < g) (hs : 0 < s) (hd : 0 < d)
@@ -273,9 +230,9 @@ volume of every joint distinctness network. The one-copy signed network, disjoin
 bound, minimizing networks and their normalization all arise inside the proof. -/
 private theorem predecessor_volume
     (R : Type) [CommRing R]
-    (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + (ℓ ^ 100 + 1)) 1)
+    {g : ℕ → ℕ} (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
     {a δ ξ K : ℝ} {A C : ℕ} (ha : 0 < a) (hδ : 0 < δ) (hξ : 0 < ξ) (hK : 0 ≤ K)
-    (poly : ∀ᶠ ℓ : ℕ in atTop, (ver ℓ).size ≤ ℓ ^ A)
+    (poly : ∀ᶠ ℓ : ℕ in atTop, ℓ + g ℓ + (ver ℓ).size + 1 ≤ ℓ ^ A)
     (hard : HasHardVerifierBatches R ver δ ξ) (compile : HasChargedTaggedCompiler R a K C) :
     ∀ᶠ h : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 * 2 ^ h →
       ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]
@@ -285,14 +242,14 @@ private theorem predecessor_volume
         (h : ℝ) ^ a * (t * (3 * 2 ^ h * h) : ℕ) ≤ 4 * (3 * K) * N.volume := by
   classical
   let T (ℓ j : ℕ) (z : Fin j × Fin ℓ → Bool) :=
-    ∏ i : Fin j, signedVerifierTable R (ver ℓ) (fun k => z (i, k))
+    ∏ i : Fin j, signedPathCount R (ver ℓ) (fun k => z (i, k))
   let μ (ℓ j : ℕ) := minTrivalentVolume (T ℓ j)
   let x (ℓ j : ℕ) : ℝ := μ ℓ j / (j * ℓ : ℕ)
   have realized (ℓ j : ℕ) : ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E)
       (_ : DecidableEq E) (N : OpenBitNetwork R (Fin j × Fin ℓ) V E), N.Trivalent ∧
-      N.volume ≤ j * (2 * (ℓ + (ℓ ^ 100 + 1)) + 8 * (ver ℓ).size + 5) ∧
+      N.volume ≤ j * (2 * (ℓ + g ℓ) + 8 * (ver ℓ).size + 31) ∧
       ∀ z, N.contraction z = T ℓ j z := by
-    obtain ⟨_, _, _, _, _, P, hp, hv, hc⟩ := exists_verifier_network R (ver ℓ)
+    obtain ⟨_, _, _, _, _, P, hp, hv, hc⟩ := Compiler.exists_signedPathCount_network R (ver ℓ)
     obtain ⟨V, E, _, _, _, Q, hq, hqv, hqc⟩ := OpenBitNetwork.exists_tensorPower P hp j
     exact ⟨V, E, inferInstance, inferInstance, inferInstance, Q, hq,
       hqv.trans (Nat.mul_le_mul_left j hv), fun z => by simp only [hqc, hc, T]⟩
@@ -305,17 +262,20 @@ private theorem predecessor_volume
       ((j * ℓ : ℕ) : ℝ) * x ℓ j = μ ℓ j := by
     dsimp only [x]
     field_simp [show ((j * ℓ : ℕ) : ℝ) ≠ 0 by positivity]
-  apply eventually_batch_volume_of_hard_workload_of_compiler R x (A := A + 105) (C := C)
+  apply eventually_batch_volume_of_hard_workload_of_compiler R x (A := A + 5) (C := C)
     ha hδ hξ (by positivity : 0 ≤ 3 * K)
   · filter_upwards [poly, eventually_ge_atTop 2] with ℓ hpoly hℓ
     intro j hj
     obtain ⟨_, _, _, _, _, N, hN, hv, hc⟩ := realized ℓ j
-    have hm : μ ℓ j ≤ j * ℓ ^ (A + 105) :=
-      (minTrivalentVolume_le _ N hN hc).trans
-        (hv.trans (Nat.mul_le_mul_left j (verifier_size_bound hℓ hpoly)))
+    have hcost : 2 * (ℓ + g ℓ) + 8 * (ver ℓ).size + 31 ≤ ℓ ^ (A + 5) := calc
+      _ ≤ ℓ ^ A * 32 := by lia
+      _ ≤ ℓ ^ A * ℓ ^ 5 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hℓ 5)
+      _ = _ := (pow_add ..).symm
+    have hm : μ ℓ j ≤ j * ℓ ^ (A + 5) :=
+      (minTrivalentVolume_le _ N hN hc).trans (hv.trans (Nat.mul_le_mul_left j hcost))
     apply (div_le_iff₀ (by positivity : 0 < ((j * ℓ : ℕ) : ℝ))).mpr
-    exact_mod_cast hm.trans (show j * ℓ ^ (A + 105) ≤ ℓ ^ (A + 105) * (j * ℓ) by
-      calc _ ≤ j * ℓ ^ (A + 105) * ℓ := Nat.le_mul_of_pos_right _ (by lia)
+    exact_mod_cast hm.trans (show j * ℓ ^ (A + 5) ≤ ℓ ^ (A + 5) * (j * ℓ) by
+      calc _ ≤ j * ℓ ^ (A + 5) * ℓ := Nat.le_mul_of_pos_right _ (by lia)
            _ = _ := by ring)
   · filter_upwards [hard, eventually_ge_atTop 1] with ℓ hhard hℓ
     intro j hj hjmax
@@ -356,7 +316,7 @@ private theorem predecessor_volume
       rw [← Fintype.prod_prod_type']
       refine Fintype.prod_equiv (M := R)
         ((Equiv.prodComm (Fin d) (Fin j)).trans finProdFinEquiv) _ _ fun p => ?_
-      apply congrArg (signedVerifierTable R (ver ℓ))
+      apply congrArg (signedPathCount R (ver ℓ))
       funext i
       have he : e (finProdFinEquiv (p.2, p.1), i) = (p.1, p.2, i) := by simp [e]
       rw [← he]
@@ -415,9 +375,9 @@ a factor `h ^ a`, every joint network for at most `2 ^ w` element-distinctness t
 a factor `Ω(w ^ a)` per exterior bit for all sufficiently large widths `w`. -/
 public theorem eventually_batch_volume_of_hard_verifier_of_compiler
     (R : Type) [CommRing R]
-    (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + (ℓ ^ 100 + 1)) 1)
+    {g : ℕ → ℕ} (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
     {a δ ξ K : ℝ} {A C : ℕ} (ha : 0 < a) (hδ : 0 < δ) (hξ : 0 < ξ) (hK : 0 ≤ K)
-    (poly : ∀ᶠ ℓ : ℕ in atTop, (ver ℓ).size ≤ ℓ ^ A)
+    (poly : ∀ᶠ ℓ : ℕ in atTop, ℓ + g ℓ + (ver ℓ).size + 1 ≤ ℓ ^ A)
     (hard : HasHardVerifierBatches R ver δ ξ) (compile : HasExactTaggedCompiler R a K C) :
     ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
       ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]

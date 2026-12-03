@@ -51,7 +51,7 @@ example : IsSmoothCode (hadamardCode (ι := Fin 3)) 2 2 (1 / 2) :=
 /-- Katz–Trevisan smoothing turns the `(2, 1/8, 1/4)` Hadamard decoder into a `(2, 16, 1/4)`
 smooth decoder. -/
 example : IsSmoothCode (hadamardCode (ι := Fin 3)) 2 16 (1 / 4) := by
-  have h := isLocalDecoder_hadamard.isSmoothCode hasObliviousReads_hadamardDecoder
+  have h := isLocalDecoder_hadamard.isSmoothCode isNonadaptive_hadamardDecoder
     (by norm_num : (0 : ℝ) < 1 / 8)
   have h16 : ((2 : ℕ) : ℝ) / (1 / 8) = 16 := by norm_num
   rw [h16] at h
@@ -184,7 +184,7 @@ example : IsSmoothCode (hadamardCode (ι := Fin 3)) 2 16 (1 / 8) := by
 /-- Matching extraction from the smooth Hadamard decoder is non-vacuous. -/
 example (i : Fin 3) :
     ∃ M : DecodingMatching (hadamardCode (ι := Fin 3)) i 2 (1 / 4), 1 ≤ M.edges.card := by
-  obtain ⟨M, hM⟩ := isSmoothDecoder_hadamardDecoder.exists_decodingMatching_of_nonadaptive
+  obtain ⟨M, hM⟩ := isSmoothDecoder_hadamardDecoder.exists_decodingMatching
     (by norm_num : (0 : ℝ) < 1 / 2) i
   have h4 : (1 / 2 / 2 : ℝ) = 1 / 4 := by norm_num
   refine ⟨⟨M.edges, M.pairwiseDisjoint, M.nonempty_of_mem, M.card_le_of_mem, M.predict,
@@ -232,5 +232,71 @@ example (C : (Fin 10000000 → Bool) → Fin 10000000 → Bool) :
   have hexp2 : (((2 : ℕ) : ℝ) / (((2 : ℕ) : ℝ) - 1)) = 2 := by norm_num
   rw [hexp1, hexp2, Real.rpow_one, Real.rpow_two] at h
   norm_num at h
+
+/-- `adaptiveTwoQuery` is genuinely adaptive: its expected reads at position `1` differ between
+`![false, false, false]` (`0`) and `![true, false, false]` (`1`), so it is rejected by
+`IsNonadaptive` and cannot witness `IsSmoothDecoder`. -/
+example : ¬ IsNonadaptive 2 adaptiveTwoQuery := by
+  intro hna
+  have hobl := hna.hasObliviousReads.expectedReads_eq
+    ![false, false, false] ![true, false, false] (1 : Fin 3)
+  have h0 : expectedReads adaptiveTwoQuery ![false, false, false] (1 : Fin 3) = 0 := by
+    simp [adaptiveTwoQuery, expectedReads_bind, expectedReads_query]
+  have h1 : expectedReads adaptiveTwoQuery ![true, false, false] (1 : Fin 3) = 1 := by
+    simp [adaptiveTwoQuery, expectedReads_bind, expectedReads_query]
+  rw [h0, h1] at hobl
+  exact zero_ne_one hobl
+
+/-- A 3-query program on `Fin 5` whose 1-coordinate `expectedReads` marginals
+`(1, 1/2, 1/2, 1/2, 1/2)` and output law `PMF.pure (y 0)` match a non-adaptive plan on every word,
+yet whose 2nd and 3rd queries branch adaptively on `y 0` (`(1, 2)` / `(3, 4)` when `y 0 = false`
+vs. `(1, 3)` / `(2, 4)` when `y 0 = true`). Because `IsNonadaptive` compares the joint
+`decodeTraceLaw`, it rejects this program. -/
+private noncomputable def adaptiveMarginalThreeQuery :
+    ProbOracleComp (fun _ : Fin 5 => Bool) Bool := do
+  let a ← ProbOracleComp.query (0 : Fin 5)
+  let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+  if a then
+    if b then
+      let _ ← ProbOracleComp.query (1 : Fin 5)
+      let _ ← ProbOracleComp.query (3 : Fin 5)
+      pure a
+    else
+      let _ ← ProbOracleComp.query (2 : Fin 5)
+      let _ ← ProbOracleComp.query (4 : Fin 5)
+      pure a
+  else
+    if b then
+      let _ ← ProbOracleComp.query (1 : Fin 5)
+      let _ ← ProbOracleComp.query (2 : Fin 5)
+      pure a
+    else
+      let _ ← ProbOracleComp.query (3 : Fin 5)
+      let _ ← ProbOracleComp.query (4 : Fin 5)
+      pure a
+
+example : ¬ IsNonadaptive 3 adaptiveMarginalThreeQuery := by
+  intro hna
+  have htr := congrArg PMF.support
+    (hna.map_fst_decodeTraceLaw_eq (fun _ => false) (fun _ => true))
+  have hmem : ([(0 : Fin 5), 1, 2] : List (Fin 5)) ∈
+      ((decodeTraceLaw adaptiveMarginalThreeQuery (fun _ => false)).map Prod.fst).support := by
+    simp [adaptiveMarginalThreeQuery, ProbComp.eval_uniform]
+  rw [htr] at hmem
+  simp [adaptiveMarginalThreeQuery, ProbComp.eval_uniform] at hmem
+
+/-- `IsSmoothCode` now connects directly to the Katz–Trevisan `Ω(k ^ (q / (q - 1)))` bound:
+every binary `(2, 2, 1/2)` smooth code satisfies `k² ≤ 2048 · n`. -/
+example {k n : ℕ} (C : (Fin k → Bool) → Fin n → Bool) (hC : IsSmoothCode C 2 2 (1 / 2)) :
+    (k : ℝ) ^ 2 ≤ 2048 * (n : ℝ) := by
+  have h := hC.rpow_le_card le_rfl (by decide) (by norm_num) (by norm_num)
+  have hlog : Real.logb 2 (Fintype.card Bool : ℝ) = 1 := by
+    rw [Fintype.card_bool, Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two]
+  rw [hlog, Fintype.card_fin, Fintype.card_fin] at h
+  have hexp1 : (1 / (((2 : ℕ) : ℝ) - 1)) = 1 := by norm_num
+  have hexp2 : (((2 : ℕ) : ℝ) / (((2 : ℕ) : ℝ) - 1)) = 2 := by norm_num
+  rw [hexp1, hexp2, Real.rpow_one, Real.rpow_two] at h
+  norm_num at h
+  linarith
 
 end CslibFrontierTests.LocallyDecodable
