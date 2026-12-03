@@ -359,12 +359,12 @@ theorem exists_pureReduction_balancedFormulaEvaluation :
 
 /-- **Balanced formula evaluation**, the `BFE` item of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet, Appendix A.2,
-p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 12]. There is an
-`A` such that for every `β` in `(0, 1)` there is a `C` such that `balancedFormulaEvaluation` is in
-`[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
-`C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and oracle
-gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The proposition
-prints every `β > 0`; see the module docstring for the range. -/
+p. 52; Section 2.5, Definition 11, pp. 13–14], after [AllenderKoucky2010, Proposition 12]. There
+is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `balancedFormulaEvaluation`
+is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
+most `C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and
+oracle gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The
+proposition prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_balancedFormulaEvaluation :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊

@@ -71,7 +71,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib.Complexity
-open Cslib.Circuits.Linear (boolMul boolMul_apply)
+open Cslib.Circuits.Linear (boolMul boolMul_assoc one_boolMul boolMul_one)
 
 section Monoid
 
@@ -438,12 +438,12 @@ private theorem append_mem_wordProblemS5_iff {k : ℕ} (a : BitString (5 * 5))
 
 /-- **The word problem over `S₅`**, the `WS5` item of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet, Appendix A.2,
-p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 7]. There is an
-`A` such that for every `β` in `(0, 1)` there is a `C` such that `wordProblemS5` is in
-`[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
-`C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and oracle
-gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The proposition
-prints every `β > 0`; see the module docstring for the range. -/
+p. 52; Section 2.5, Definition 11, pp. 13–14], after [AllenderKoucky2010, Proposition 7]. There
+is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `wordProblemS5`
+is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
+most `C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and
+oracle gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The
+proposition prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_wordProblemS5 :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -478,20 +478,9 @@ private structure Layer where
 private instance : Monoid Layer where
   mul A B := ⟨boolMul A.adj B.adj⟩
   one := ⟨Matrix.of fun i j => decide (i = j)⟩
-  mul_assoc A B C := congrArg Layer.mk <| Matrix.ext fun i j => by
-    change boolMul (boolMul A.adj B.adj) C.adj i j = boolMul A.adj (boolMul B.adj C.adj) i j
-    rw [Bool.eq_iff_iff]
-    simp only [boolMul_apply]
-    exact ⟨fun ⟨k, ⟨l, h₁, h₂⟩, h₃⟩ => ⟨l, h₁, k, h₂, h₃⟩,
-      fun ⟨l, h₁, k, h₂, h₃⟩ => ⟨k, ⟨l, h₁, h₂⟩, h₃⟩⟩
-  one_mul A := congrArg Layer.mk <| Matrix.ext fun i j => by
-    change boolMul (Matrix.of fun i j => decide (i = j)) A.adj i j = A.adj i j
-    rw [Bool.eq_iff_iff, boolMul_apply]
-    simp
-  mul_one A := congrArg Layer.mk <| Matrix.ext fun i j => by
-    change boolMul A.adj (Matrix.of fun i j => decide (i = j)) i j = A.adj i j
-    rw [Bool.eq_iff_iff, boolMul_apply]
-    simp
+  mul_assoc A B C := congrArg Layer.mk (boolMul_assoc A.adj B.adj C.adj)
+  one_mul A := congrArg Layer.mk (one_boolMul A.adj)
+  mul_one A := congrArg Layer.mk (boolMul_one A.adj)
 
 /-- The matrix a letter writes. -/
 private def layerValue (a : BitString (5 * 5)) : Layer :=
@@ -526,12 +515,13 @@ private theorem ofFn_mem_w5STConn_iff (s t : Fin 5) {k : ℕ} (x : BitString (k 
 
 /-- **Connectivity in graphs of width five**, the `W5-STCONN` item of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet, Appendix A.2,
-p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 9]. There is an
-`A` such that for every `β` in `(0, 1)` there is a `C` such that `w5STConn s t` is in
-`[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
-`C n` wires, all bounds rounded down. The source's problem outputs the whole product; this is one
-language for each entry `(s, t)`, and `exists_pureReduction_w5STConnProduct` computes the whole
-product. The proposition prints every `β > 0`; see the module docstring for the range. -/
+p. 52; Section 2.5, Definition 11, pp. 13–14], after [AllenderKoucky2010, Proposition 9]. There
+is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `w5STConn s t`
+is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
+most `C n` wires, all bounds rounded down. The source's problem outputs the whole
+product; this is one language for each entry `(s, t)`, and `exists_pureReduction_w5STConnProduct`
+computes the whole product. The proposition prints every `β > 0`; see the module docstring for the
+range. -/
 theorem localPureClass_w5STConn (s t : Fin 5) :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊

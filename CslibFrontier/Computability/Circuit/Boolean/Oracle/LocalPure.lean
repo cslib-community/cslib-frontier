@@ -24,7 +24,7 @@ gates and oracle gates; their size is the number of wires and their depth the le
 path [AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]. `pureOracleModel d` is
 the class of such circuits of depth at most `d` with one output, as an `OracleModel`, so that
 `OracleModel.LocalClass` gives the classes `[q, ℓ, a]` of
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 2.5, Definition 11, p. 13] for them.
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 2.5, Definition 11, pp. 13–14] for them.
 
 It differs from `circuitModel` in two ways: the devices have bounded depth, and their size counts
 wires, not gates. These are the measures of the constant-depth classes of the source, whose size

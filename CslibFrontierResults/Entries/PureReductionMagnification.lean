@@ -21,7 +21,7 @@ register_result "chopr-allender-koucky-locality" where
   sources := [
     { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
       theorem := "Proposition 63, [AK10] bullet",
-      locator := "ECCC TR19-168, Appendix A.2, p. 52; Section 2.5, Definition 11, p. 13" },
+      locator := "ECCC TR19-168, Appendix A.2, p. 52; Section 2.5, Definition 11, pp. 13–14" },
     { paper := AllenderKoucky2010,
       theorem := "Propositions 7, 9 and 12",
       locator := "ECCC TR08-038 Revision 2, pp. 11–12 and 15–16; Sections 2.1–2.2, pp. 4–8" }
