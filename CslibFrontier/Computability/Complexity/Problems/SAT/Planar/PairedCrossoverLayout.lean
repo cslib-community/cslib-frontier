@@ -49,8 +49,8 @@ namespace Cslib.Logic.PL.CNF.PairedCrossover
 open Orthogonal Cslib.Complexity.SAT
 
 /-- Every real point of the core drawing is strictly inside the outer 240-by-240 box. -/
-theorem core_support_interior {e : ℕ × Variable × Route} (he : e ∈ incidenceRoutes)
-    {p : ℝ × ℝ} (hp : p ∈ support e.2.2) :
+theorem core_support_interior {e : IncidenceRoute Variable} (he : e ∈ incidenceRoutes)
+    {p : ℝ × ℝ} (hp : p ∈ support e.route) :
     0 < p.1 ∧ p.1 < 240 ∧ 0 < p.2 ∧ p.2 < 240 := by
   have h := support_bounds_of_points (x₀ := 20) (x₁ := 220) (y₀ := 20) (y₁ := 220)
     (core_bounds e he) hp
@@ -58,36 +58,36 @@ theorem core_support_interior {e : ℕ × Variable × Route} (he : e ∈ inciden
   exact ⟨by linarith [h.1], by linarith [h.2.1], by linarith [h.2.2.1], by linarith [h.2.2.2]⟩
 
 /-- Distinct segments of a route intersect only at their consecutive shared bend. -/
-theorem incidence_simple {e : ℕ × Variable × Route} (he : e ∈ incidenceRoutes)
-    {a b : Point × Point} (ha : a ∈ e.2.2.consecutivePairs)
-    (hb : b ∈ e.2.2.consecutivePairs) (hne : a ≠ b)
+theorem incidence_simple {e : IncidenceRoute Variable} (he : e ∈ incidenceRoutes)
+    {a b : Point × Point} (ha : a ∈ e.route.consecutivePairs)
+    (hb : b ∈ e.route.consecutivePairs) (hne : a ≠ b)
     {p : ℝ × ℝ} (hp : p ∈ segment a.1 a.2) (hq : p ∈ segment b.1 b.2) :
     ∃ q ∈ consecutiveContact a b, p = realPoint q :=
   segmentContactCheck_sound (incidence_simple_check e he a ha b hb hne) hp hq
 
 /-- Every incidence route is simple in the shared continuous polygonal-route semantics. -/
-theorem incidence_isSimple {e : ℕ × Variable × Route} (he : e ∈ incidenceRoutes) :
-    IsSimple e.2.2 :=
+theorem incidence_isSimple {e : IncidenceRoute Variable} (he : e ∈ incidenceRoutes) :
+    IsSimple e.route :=
   LocalGeometry.incidence_isSimple geometry_check
-    (List.mem_map_of_mem (f := fun e => (e.1, variableList.idxOf e.2.1, e.2.2)) he)
+    (List.mem_map_of_mem (f := fun e => (e.clause, variableList.idxOf e.var, e.route)) he)
 
 /-- Every continuous intersection of distinct incidence routes is a shared graph endpoint. -/
-theorem routes_contact {e f : ℕ × Variable × Route}
+theorem routes_contact {e f : IncidenceRoute Variable}
     (he : e ∈ incidenceRoutes) (hf : f ∈ incidenceRoutes) (hne : e ≠ f)
-    {p : ℝ × ℝ} (hp : p ∈ support e.2.2) (hq : p ∈ support f.2.2) :
-    ∃ q ∈ commonEndpoints e f, p = realPoint q :=
+    {p : ℝ × ℝ} (hp : p ∈ support e.route) (hq : p ∈ support f.route) :
+    ∃ q ∈ e.commonEndpoints clausePosition variablePosition f, p = realPoint q :=
   routeContactCheck_sound (routes_contact_check e he f hf hne) hp hq
 
 /-- Continuous incidence routes avoid every nonincident variable vertex. -/
-theorem variable_not_mem_support {e : ℕ × Variable × Route}
-    (he : e ∈ incidenceRoutes) {v : Variable} (hv : v ≠ e.2.1) :
-    realPoint (variablePosition v) ∉ support e.2.2 :=
+theorem variable_not_mem_support {e : IncidenceRoute Variable}
+    (he : e ∈ incidenceRoutes) {v : Variable} (hv : v ≠ e.var) :
+    realPoint (variablePosition v) ∉ support e.route :=
   not_mem_support_of_routeContactCheck (variable_avoidance_check e he v hv)
 
 /-- Continuous incidence routes avoid every nonincident clause vertex. -/
-theorem clause_not_mem_support {e : ℕ × Variable × Route}
-    (he : e ∈ incidenceRoutes) {i : Fin 78} (hi : i.val ≠ e.1) :
-    realPoint (clausePosition i) ∉ support e.2.2 :=
+theorem clause_not_mem_support {e : IncidenceRoute Variable}
+    (he : e ∈ incidenceRoutes) {i : Fin 78} (hi : i.val ≠ e.clause) :
+    realPoint (clausePosition i) ∉ support e.route :=
   not_mem_support_of_routeContactCheck (clause_avoidance_check e he i hi)
 
 /-- Every variable vertex lies in the core rectangle. -/
@@ -127,10 +127,10 @@ theorem access_route_sizes : ∀ s l, (accessRoute s l).consecutivePairs.length 
 
 /-- Including all eight accesses gives 415 segments and total wire length 2352. -/
 theorem full_route_sizes :
-    (incidenceRoutes.map fun e => e.2.2.consecutivePairs.length).sum +
+    (incidenceRoutes.map fun e => e.route.consecutivePairs.length).sum +
       ((List.finRange 4).flatMap fun s => (List.finRange 2).map fun l =>
         (accessRoute s l).consecutivePairs.length).sum = 415 ∧
-    (incidenceRoutes.map fun e => wireLength e.2.2).sum +
+    (incidenceRoutes.map fun e => wireLength e.route).sum +
       ((List.finRange 4).flatMap fun s => (List.finRange 2).map fun l =>
         wireLength (accessRoute s l)).sum = 2352 := by
   rw [route_sizes.1, route_sizes.2]
@@ -146,10 +146,10 @@ theorem access_disjoint {p q : PairedPorts.Port} (h : p ≠ q) :
   PairedPorts.access_disjoint h
 
 /-- Every continuous contact between an access and the core is its associated port. -/
-theorem access_contact {s : Fin 4} {l : Fin 2} {e : ℕ × Variable × Route}
+theorem access_contact {s : Fin 4} {l : Fin 2} {e : IncidenceRoute Variable}
     (he : e ∈ incidenceRoutes) {p : ℝ × ℝ}
-    (hp : p ∈ support (accessRoute s l)) (hq : p ∈ support e.2.2) :
-    e.2.1 = terminal s l ∧ p = realPoint (variablePosition (terminal s l)) :=
+    (hp : p ∈ support (accessRoute s l)) (hq : p ∈ support e.route) :
+    e.var = terminal s l ∧ p = realPoint (variablePosition (terminal s l)) :=
   routeContactCheck_ite_sound (access_contact_check s l e he) hp hq
 
 /-- Only the designated boundary point of an access lies on the outer box boundary. -/

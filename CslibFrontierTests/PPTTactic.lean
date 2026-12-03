@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.GGM.Evaluation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-! Ordinary probabilistic programs use `ppt`; deterministic callbacks reuse `polytime`. -/
 
@@ -32,7 +33,7 @@ example {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Bool
     (hlist : ComputableInPolyTime list input listEncoding)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : ComputableInPolyTime (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair input stateEncoding) element) stateEncoding)
+      (encProd (encProd input stateEncoding) element) stateEncoding)
     (growth : γ → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
     (hgrowth : ∀ x state value, value ∈ list x →
       (stateEncoding (step x state value)).length ≤ (stateEncoding state).length + growth x) :
@@ -43,7 +44,7 @@ example {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Bool
 -- Scans capture a sampled bit and reuse certificates at either fixed or runtime indices.
 example (rounds : ℕ) (test : List Bool × Bool × ℕ → Bool)
     (htest : ComputableInPolyTime test
-      (encPair encBits (encPair encBool encUnary)) encBool) :
+      (encProd encBits (encProd encBool encUnary)) encBool) :
     IsPPTOn encBits encBool (fun word => do
       let bit ← ProbComp.uniform Bool
       pure ((List.range rounds).all fun i => test (word, bit, i))) := by
@@ -51,7 +52,7 @@ example (rounds : ℕ) (test : List Bool × Bool × ℕ → Bool)
 
 example (test : List Bool × Bool × ℕ → Bool)
     (htest : ComputableInPolyTime test
-      (encPair encBits (encPair encBool encUnary)) encBool) :
+      (encProd encBits (encProd encBool encUnary)) encBool) :
     IsPPTOn encBits encBool (fun word => do
       let bit ← ProbComp.uniform Bool
       pure ((List.range word.length).any fun i => test (word, bit, i))) := by
@@ -60,7 +61,7 @@ example (test : List Bool × Bool × ℕ → Bool)
 
 -- A local routine can take a tuple assembled from captured data.
 example (sample : (List Bool × ℕ) × List Bool → ProbComp Bool)
-    (hsample : IsPPTOn (encPair (encPair encBits encUnary) encBits) encBool sample) :
+    (hsample : IsPPTOn (encProd (encProd encBits encUnary) encBits) encBool sample) :
     IsPPTOn encBits encBool
       (fun word => sample ((word.reverse, word.length), word ++ word)) := by
   ppt
@@ -68,9 +69,9 @@ example (sample : (List Bool × ℕ) × List Bool → ProbComp Bool)
 -- Curried callbacks leave a single argument-preparation goal after composition.
 -- Sampling twice tests the captured caller through nested monadic continuations.
 example (test : ℕ → ℕ → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encUnary) encBits) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBool
       (fun input => test input.1.1 input.1.2 input.2)) :
-    IsPPTOn (encPair encUnary encUnary) encBool (fun input : ℕ × ℕ => do
+    IsPPTOn (encProd encUnary encUnary) encBool (fun input : ℕ × ℕ => do
       let first ← BitString.sampleList input.1
       let second ← BitString.sampleList input.2
       test input.1 input.2 (first ++ second)) := by
@@ -79,18 +80,18 @@ example (test : ℕ → ℕ → List Bool → ProbComp Bool)
 
 -- The same callback composes with a computed argument in ordinary let notation.
 example (test : ℕ → ℕ → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encUnary) encBits) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBool
       (fun input => test input.1.1 input.1.2 input.2)) :
-    IsPPTOn (encPair encUnary encBits) encBool (fun input : ℕ × List Bool =>
+    IsPPTOn (encProd encUnary encBits) encBool (fun input : ℕ × List Bool =>
       let word := input.2 ++ input.2
       test input.1 word.length word) := by
   ppt
 
 -- The callback's first argument may use binary encoding; the sampled count remains unary.
 example (test : ℕ → ℕ → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encNat encUnary) encBits) encBool
+    (htest : IsPPTOn (encProd (encProd encNat encUnary) encBits) encBool
       (fun input => test input.1.1 input.1.2 input.2)) :
-    IsPPTOn (encPair encNat encUnary) encBool (fun input : ℕ × ℕ => do
+    IsPPTOn (encProd encNat encUnary) encBool (fun input : ℕ × ℕ => do
       let word ← BitString.sampleList input.2
       test input.1 input.2 word) := by
   ppt
@@ -98,7 +99,7 @@ example (test : ℕ → ℕ → List Bool → ProbComp Bool)
 -- Failure of the first encoding must leave the second local certificate usable.
 example (sample : ℕ → ProbComp Bool)
     (_hUnary : IsPPTOn encUnary encBool sample) (hBinary : IsPPTOn encNat encBool sample) :
-    IsPPTOn (encPair encNat encBool) encBool (fun pair => sample pair.1) := by
+    IsPPTOn (encProd encNat encBool) encBool (fun pair => sample pair.1) := by
   ppt
 
 -- The continuation needs unary iteration: an additional binary-output certificate must not
@@ -136,8 +137,8 @@ example (sample : List Bool → ProbComp ℕ)
 example (shared samplerOnly continuationOnly : ℕ ↪ List Bool)
     (sample : List Bool → ProbComp ℕ) (next : List Bool → ℕ → ProbComp Bool)
     (hsShared : IsPPTOn encBits shared sample) (_hsOther : IsPPTOn encBits samplerOnly sample)
-    (hnShared : IsPPTOn (encPair encBits shared) encBool (fun pair => next pair.1 pair.2))
-    (_hnOther : IsPPTOn (encPair encBits continuationOnly) encBool
+    (hnShared : IsPPTOn (encProd encBits shared) encBool (fun pair => next pair.1 pair.2))
+    (_hnOther : IsPPTOn (encProd encBits continuationOnly) encBool
       (fun pair => next pair.1 pair.2)) :
     IsPPTOn encBits encBool (fun word => do
       let n ← sample word
@@ -148,9 +149,9 @@ example (shared samplerOnly continuationOnly : ℕ ↪ List Bool)
     (sample : List Bool → ProbComp ℕ) (next : List Bool → ℕ → Bool)
     (hsShared : IsPPTOn encBits shared sample) (_hsOther : IsPPTOn encBits samplerOnly sample)
     (hnShared : ComputableInPolyTime (fun pair => next pair.1 pair.2)
-      (encPair encBits shared) encBool)
+      (encProd encBits shared) encBool)
     (_hnOther : ComputableInPolyTime (fun pair => next pair.1 pair.2)
-      (encPair encBits continuationOnly) encBool) :
+      (encProd encBits continuationOnly) encBool) :
     IsPPTOn encBits encBool (fun word => next word <$> sample word) := by
   ppt
 
@@ -233,13 +234,13 @@ private theorem namedSample_shared (c a : ℕ ↪ List Bool) (sample : List Bool
 
 @[program_certificate]
 private theorem namedNext_other (c b : ℕ ↪ List Bool) (next : List Bool → ℕ → ProbComp Bool)
-    (_t : True) (h : IsPPTOn (encPair encBits b) encBool (fun p => next p.1 p.2)) :
-    IsPPTOn (encPair encBits b) encBool (fun p => namedNext c b next p.1 p.2) := h
+    (_t : True) (h : IsPPTOn (encProd encBits b) encBool (fun p => next p.1 p.2)) :
+    IsPPTOn (encProd encBits b) encBool (fun p => namedNext c b next p.1 p.2) := h
 
 @[program_certificate]
 private theorem namedNext_shared (c b : ℕ ↪ List Bool) (next : List Bool → ℕ → ProbComp Bool)
-    (_t : True) (h : IsPPTOn (encPair encBits c) encBool (fun p => next p.1 p.2)) :
-    IsPPTOn (encPair encBits c) encBool (fun p => namedNext c b next p.1 p.2) := h
+    (_t : True) (h : IsPPTOn (encProd encBits c) encBool (fun p => next p.1 p.2)) :
+    IsPPTOn (encProd encBits c) encBool (fun p => namedNext c b next p.1 p.2) := h
 
 attribute [irreducible] namedSample namedNext
 
@@ -247,8 +248,8 @@ attribute [irreducible] namedSample namedNext
 example (c a b : ℕ ↪ List Bool) (sample : List Bool → ProbComp ℕ)
     (next : List Bool → ℕ → ProbComp Bool)
     (hsC : IsPPTOn encBits c sample) (_hsA : IsPPTOn encBits a sample)
-    (hnC : IsPPTOn (encPair encBits c) encBool (fun p => next p.1 p.2))
-    (_hnB : IsPPTOn (encPair encBits b) encBool (fun p => next p.1 p.2)) :
+    (hnC : IsPPTOn (encProd encBits c) encBool (fun p => next p.1 p.2))
+    (_hnB : IsPPTOn (encProd encBits b) encBool (fun p => next p.1 p.2)) :
     IsPPTOn encBits encBool (fun word => do
       let n ← namedSample c a sample word
       namedNext c b next word n) := by
@@ -260,7 +261,7 @@ example {α β : Type} (input : α ↪ List Bool) (stateEncoding : β ↪ List B
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : ComputableInPolyTime (fun p : α × β => step p.1 p.2)
-      (encPair input stateEncoding) stateEncoding)
+      (encProd input stateEncoding) stateEncoding)
     (growth : α → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
     (hgrowth : ∀ x state, (stateEncoding (step x state)).length ≤
       (stateEncoding state).length + growth x) :
@@ -273,5 +274,59 @@ example (_sample : List Bool → ProbComp Bool) : True := by
   let encFin3 : Fin 3 ↪ List Bool := Fin.valEmbedding.trans encNat
   fail_if_success have : IsPPTOn encBits encFin3 (fun _ => ProbComp.uniform (Fin 3)) := by ppt
   trivial
+
+private def encTagPair : (List Bool × Bool) ↪ List Bool :=
+  ⟨fun p => encProd encBits encBool p, (encProd encBits encBool).injective⟩
+
+@[simp]
+private theorem encTagPair_apply (p : List Bool × Bool) :
+    encTagPair p = encProd encBits encBool p := rfl
+
+-- Closed PPT normalization preserves custom primitive-encoding `_apply` lemmas so
+-- `polytimeNormSimp` does not unfold encoded arguments before certificates or `fun_prop` match.
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn (encProd encBits encBool) encBool (fun p => f (encTagPair p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPair (word, bit)) else pure false) := by
+  ppt
+
+private structure TagPair where
+  word : List Bool
+  bit : Bool
+
+private enc_structure encTagPairStruct : TagPair where
+  word : encBits, bit : encBool
+
+-- Closed PPT normalization likewise preserves `enc_structure`-generated `_apply` lemmas
+-- (`Function.Embedding.trans` bodies).
+example (f : List Bool → ProbComp Bool)
+    (hf : IsPPTOn encTagPairStruct encBool (fun p => f (encTagPairStruct p))) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then f (encTagPairStruct ⟨word, bit⟩) else pure false) := by
+  ppt
+
+-- Closed PPT normalization preserves core encoding-unfolding `@[simp]` lemmas (`encProd_apply`,
+-- `encBits_apply`), so a local `let` using `encProd` still unifies under `withEncodingGuard`.
+example (g : (List Bool × List Bool → List Bool) → List Bool → ProbComp Bool) :
+    let norm : List Bool × List Bool → List Bool := fun p => encProd encBits encBits p
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun p => encProd encBits encBits p) word else pure false) := by
+  intro norm h
+  ppt
+
+-- Closed PPT normalization also preserves `Turing.MultiTapeTM.encUnit_apply`, so a local `let`
+-- using `encUnit` still unifies under `withEncodingGuard`.
+example (g : (Unit → List Bool) → List Bool → ProbComp Bool) :
+    let norm : Unit → List Bool := fun u => encUnit u
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun u => encUnit u) word else pure false) := by
+  intro norm h
+  ppt
 
 end CslibFrontierTests.PPTTactic

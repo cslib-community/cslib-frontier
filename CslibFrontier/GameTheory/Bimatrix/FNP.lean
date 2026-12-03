@@ -82,7 +82,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 /-- Encoding of a pair of lists of raw `(ℤ, ℕ)` rational numerator-denominator pairs: the first
 framed list of `encRatData` pairs followed by the second unframed list of `encRatData` pairs. -/
 private abbrev encWitnessPairs : (List (ℤ × ℕ) × List (ℤ × ℕ)) ↪ List Bool :=
-  encPair (encList encRatData) (encList encRatData)
+  encProd (encList encRatData) (encList encRatData)
 
 /-- A pair of rational mixed strategy lists `(x, y)` for players 1 and 2. -/
 @[ext]
@@ -529,7 +529,7 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     (decide_eq' ((length_list encRatData).comp hxl) (codeRows_polytime.comp hc))
 
 private theorem verifiesBimatrixNash_polytime :
-    ComputableInPolyTime verifiesBimatrixNash (encPair encBimatrix encBits) encBool := by
+    ComputableInPolyTime verifiesBimatrixNash (encProd encBimatrix encBits) encBool := by
   have hdec := verifiesDecoded_polytime (fst encBimatrix encBits) (snd encBimatrix encBits)
     (witnessDecoder_polytime.comp (snd encBimatrix encBits))
   have hi := ite' (bool_not.comp (wellFormedB_polytime.comp (fst encBimatrix encBits)))
@@ -545,7 +545,7 @@ private lemma encWitness_eq_pairs (x y : List ℚ) :
     induction l with
     | nil => rfl
     | cons _ _ ih => simp only [encList_cons, List.map_cons, ih, encRat_apply]
-  simp only [encWitness_apply, encPair_apply, hmap]
+  simp only [encWitness_apply, encProd_apply, hmap]
 
 theorem clearScale_pos (c : BimatrixCode) : 0 < clearScale c := by
   have hprod (M : List (List ℚ)) :

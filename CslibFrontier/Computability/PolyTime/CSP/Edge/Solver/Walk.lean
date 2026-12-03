@@ -76,7 +76,7 @@ open EdgeAugmenting (WalkCode encWalkCode Record encRecord)
 /-- Binary port lookup scans the actual occurrence list. -/
 theorem computableInPolyTime_port : ComputableInPolyTime
     (fun p : CSP Table ℕ × ℕ => EdgeAugmenting.recordAt p.1 p.2)
-    (encPair (encCSP encTable encNat) encNat) encRecord := by
+    (encProd (encCSP encTable encNat) encNat) encRecord := by
   unfold EdgeAugmenting.recordAt
   exact (ComputableInPolyTime.listGetD_binary (0, 0, 0)
     (EdgeAugmenting.poly_records.comp (ComputableInPolyTime.fst _ _))
@@ -95,7 +95,7 @@ theorem computableInPolyTime_start : ComputableInPolyTime WalkCode.start encWalk
   EdgeAugmenting.encWalkCode_start_deg.computableInPolyTime
 /-- Native access to the existing binary walk-code representation. -/
 theorem computableInPolyTime_steps : ComputableInPolyTime WalkCode.steps encWalkCode
-    (encList (encPair encNat encNat)) :=
+    (encList (encProd encNat encNat)) :=
   EdgeAugmenting.encWalkCode_steps_deg.computableInPolyTime
 /-- Native access to the existing binary walk-code representation. -/
 theorem computableInPolyTime_mk : ComputableInPolyTime
@@ -110,11 +110,11 @@ attribute [local fun_prop] computableInPolyTime_portWith computableInPolyTime_st
 /-- Binary-position flips scan the actual buffer, including on huge malformed indices. -/
 theorem computableInPolyTime_flip : ComputableInPolyTime
     (fun p : List Bool × List ℕ => flip p.1 p.2)
-    (encPair (encList encBool) (encList encNat)) (encList encBool) := by
+    (encProd (encList encBool) (encList encNat)) (encList encBool) := by
   unfold flip
   simp only [List.contains_eq_mem]
   have hi : ComputableInPolyTime (fun p : (List Bool × List ℕ) × (Bool × ℕ) => p.2.2)
-      (encPair (encPair (encList encBool) (encList encNat)) (encPair encBool encUnary))
+      (encProd (encProd (encList encBool) (encList encNat)) (encProd encBool encUnary))
       encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   fun_prop
 
@@ -126,12 +126,12 @@ theorem computableInPolyTime_edges : ComputableInPolyTime edges encWalkCode (enc
 /-- Endpoint lookup retains original binary names. -/
 theorem computableInPolyTime_finish : ComputableInPolyTime
     (fun p : CSP Table ℕ × WalkCode => EdgeAugmenting.finish ⟨p.1, [], [], 0⟩ p.2)
-    (encPair (encCSP encTable encNat) encWalkCode) encNat := by
+    (encProd (encCSP encTable encNat) encWalkCode) encNat := by
   unfold EdgeAugmenting.finish
   apply ComputableInPolyTime.optionElimWithInput
     (show ComputableInPolyTime (fun p : CSP Table ℕ × WalkCode => p.2.steps.reverse.head?)
-      (encPair (encCSP encTable encNat) encWalkCode)
-      (encOption (encPair encNat encNat)) from by fun_prop) (by fun_prop)
+      (encProd (encCSP encTable encNat) encWalkCode)
+      (encOption (encProd encNat encNat)) from by fun_prop) (by fun_prop)
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_finish computableInPolyTime_edges
@@ -149,7 +149,7 @@ private theorem poly_dedup : ComputableInPolyTime (List.dedup (α := ℕ))
         from by fun_prop), ?_, inferInstance, inferInstance⟩
       exact (show ComputableInPolyTime
         (fun p : (List ℕ × List ℕ) × ℕ => step p.1.2 p.2)
-        (encPair (encPair (encList encNat) (encList encNat)) encNat)
+        (encProd (encProd (encList encNat) (encList encNat)) encNat)
         (encList encNat) from by unfold step; fun_prop)
     · refine ⟨((PolyBounded.const 2).mul PolyBounded.self).add (.const 1), ?_⟩
       intro xs acc a ha
@@ -157,7 +157,7 @@ private theorem poly_dedup : ComputableInPolyTime (List.dedup (α := ℕ))
       dsimp only [step]
       split
       · omega
-      · simp only [encList_cons, List.length_append, length_frame]
+      · simp only [encList_cons, List.length_append, length_delimit]
         omega
   apply hfold.of_enc_eq
   intro xs
@@ -177,13 +177,13 @@ attribute [local fun_prop] poly_dedupWith
 /-- Binary-name internal-variable enumeration is native polynomial-time on every raw code. -/
 theorem computableInPolyTime_internal : ComputableInPolyTime
     (fun p : CSP Table ℕ × WalkCode => internal p.1 p.2)
-    (encPair (encCSP encTable encNat) encWalkCode) (encList encNat) := by
+    (encProd (encCSP encTable encNat) encWalkCode) (encList encNat) := by
   unfold internal
   fun_prop
 
 /-- Native prefix extraction uses a unary, list-funded number of actual steps. -/
 theorem computableInPolyTime_take : ComputableInPolyTime
-    (fun p : WalkCode × ℕ => take p.1 p.2) (encPair encWalkCode encUnary) encWalkCode := by
+    (fun p : WalkCode × ℕ => take p.1 p.2) (encProd encWalkCode encUnary) encWalkCode := by
   unfold take
   fun_prop
 
@@ -200,7 +200,7 @@ attribute [local fun_prop] computableInPolyTime_takeWith
 /-- Native reversal preserves binary positions and original start/end names. -/
 theorem computableInPolyTime_reverse : ComputableInPolyTime
     (fun p : CSP Table ℕ × WalkCode => reverse p.1 p.2)
-    (encPair (encCSP encTable encNat) encWalkCode) encWalkCode := by
+    (encProd (encCSP encTable encNat) encWalkCode) encWalkCode := by
   unfold reverse Prod.swap
   fun_prop
 
@@ -217,7 +217,7 @@ attribute [local fun_prop] computableInPolyTime_finishWith
 /-- Native suffix extraction is funded by a unary number of actual steps. -/
 theorem computableInPolyTime_drop : ComputableInPolyTime
     (fun p : (CSP Table ℕ × WalkCode) × ℕ => drop p.1.1 p.1.2 p.2)
-    (encPair (encPair (encCSP encTable encNat) encWalkCode) encUnary) encWalkCode := by
+    (encProd (encProd (encCSP encTable encNat) encWalkCode) encUnary) encWalkCode := by
   unfold drop
   fun_prop
 

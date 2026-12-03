@@ -59,6 +59,8 @@ def Op.probes (o : Op B r) (x : Data r) : List Probe :=
 
 /-- An exact structured execution decorated with its successful memory probes. -/
 inductive TraceExec (w : ℕ) : Code B r → Data r → Data r → ℕ → List Probe → Prop where
+  /-- Empty code uses no clock and makes no probes. -/
+  | skip {x : Data r} : TraceExec w .skip x x 0 []
   /-- A successful data instruction. -/
   | op {o : Op B r} {x y : Data r} :
       o.eval w x = some y → TraceExec w (.op o) x y 1 (o.probes x)
@@ -79,15 +81,25 @@ inductive TraceExec (w : ℕ) : Code B r → Data r → Data r → ℕ → List 
   | loop_iter {c : Cond r} {body : Code B r} {x y z : Data r} {m n : ℕ} {ts us : List Probe} :
       c.Holds x → TraceExec w body x y m ts → TraceExec w (.loop c body) y z n us →
       TraceExec w (.loop c body) x z (m + n + 2) (ts ++ us)
+  /-- An until loop exits after a single successful test. -/
+  | loopUntil_exit {c : Cond r} {body : Code B r} {x : Data r} :
+      c.Holds x → TraceExec w (.loopUntil c body) x x 1 []
+  /-- An until iteration concatenates the body's probes and the remaining probes. -/
+  | loopUntil_iter {c : Cond r} {body : Code B r} {x y z : Data r} {m n : ℕ} {ts us : List Probe} :
+      ¬c.Holds x → TraceExec w body x y m ts → TraceExec w (.loopUntil c body) y z n us →
+      TraceExec w (.loopUntil c body) x z (m + n + 2) (ts ++ us)
 
 /-- Erasing probes leaves the original exact instruction-count theorem. -/
 theorem TraceExec.exec {w n : ℕ} {c : Code B r} {x y : Data r} {ts : List Probe}
     (h : TraceExec w c x y n ts) : Exec w c x y n := by
   induction h with
+  | skip => exact .skip
   | op h => exact .op h
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos h _ ih => exact .branch_pos h ih
   | branch_neg h _ ih => exact .branch_neg h ih
+  | loopUntil_exit h => exact .loopUntil_exit h
+  | loopUntil_iter h _ _ ih₁ ih₂ => exact .loopUntil_iter h ih₁ ih₂
   | loop_exit h => exact .loop_exit h
   | loop_iter h _ _ ih₁ ih₂ => exact .loop_iter h ih₁ ih₂
 
@@ -95,6 +107,7 @@ theorem TraceExec.exec {w n : ℕ} {c : Code B r} {x y : Data r} {ts : List Prob
 theorem Exec.exists_trace {w n : ℕ} {c : Code B r} {x y : Data r} (h : Exec w c x y n) :
     ∃ ts, TraceExec w c x y n ts := by
   induction h with
+  | skip => exact ⟨_, .skip⟩
   | op h => exact ⟨_, .op h⟩
   | seq _ _ ih₁ ih₂ =>
     obtain ⟨ts, ht⟩ := ih₁
@@ -106,6 +119,11 @@ theorem Exec.exists_trace {w n : ℕ} {c : Code B r} {x y : Data r} (h : Exec w 
   | branch_neg h _ ih =>
     obtain ⟨ts, ht⟩ := ih
     exact ⟨_, .branch_neg h ht⟩
+  | loopUntil_exit h => exact ⟨_, .loopUntil_exit h⟩
+  | loopUntil_iter h _ _ ih₁ ih₂ =>
+    obtain ⟨_, ht⟩ := ih₁
+    obtain ⟨_, hu⟩ := ih₂
+    exact ⟨_, .loopUntil_iter h ht hu⟩
   | loop_exit h => exact ⟨_, .loop_exit h⟩
   | loop_iter h _ _ ih₁ ih₂ =>
     obtain ⟨ts, ht⟩ := ih₁
@@ -184,8 +202,9 @@ theorem TraceExec.modifies {w n : ℕ} {c : Code B r} {x y : Data r} {ts : List 
   | seq _ _ ih₁ ih₂ => simpa only [Probe.writes_append] using ih₁.trans ih₂
   | branch_pos _ _ ih => exact ih
   | branch_neg _ _ ih => exact ih
-  | loop_exit => exact Modifies.refl _ _
-  | loop_iter _ _ _ ih₁ ih₂ => simpa only [Probe.writes_append] using ih₁.trans ih₂
+  | skip | loop_exit | loopUntil_exit => exact Modifies.refl _ _
+  | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    simpa only [Probe.writes_append] using ih₁.trans ih₂
 
 /-- A concrete execution preserves any assertion disjoint from its write transcript. -/
 theorem TraceExec.frame {w n : ℕ} {c : Code B r} {x y : Data r} {ts : List Probe}
@@ -201,8 +220,8 @@ theorem TraceExec.length_le {w n : ℕ} {c : Code B r} {x y : Data r} {ts : List
   | seq _ _ ih₁ ih₂ => simpa only [List.length_append] using Nat.add_le_add ih₁ ih₂
   | branch_pos _ _ ih => exact ih.trans (Nat.le_add_right _ _)
   | branch_neg _ _ ih => exact ih.trans (Nat.le_add_right _ _)
-  | loop_exit => simp
-  | loop_iter _ _ _ ih₁ ih₂ =>
+  | skip | loop_exit | loopUntil_exit => simp
+  | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     simp only [List.length_append]
     omega
 

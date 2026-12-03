@@ -110,7 +110,7 @@ example {α : Type} (enc : α ↪ List Bool) :
 
 /-- The bounded existential over a problem in `PSPACE`: the words with an extension of their own
 length in a `PSPACE` problem. -/
-example {B : Set (List Bool × List Bool)} (hB : B ∈ PSPACE (encPair encBits encBits)) :
+example {B : Set (List Bool × List Bool)} (hB : B ∈ PSPACE (encProd encBits encBits)) :
     {x | ∃ w : List Bool, w.length = x.length ∧ (x, w) ∈ B} ∈ PSPACE encBits :=
   setOf_exists_mem_PSPACE hB (ComputableInPolyTime.encoding_length encBits)
 

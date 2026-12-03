@@ -93,7 +93,16 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
 5. **Definitions and proofs.** Definitions are terms where possible. Proofs keep their logical
    progression visible: `simp only` mid-proof (a `simp` closed at once by `omega`, `linarith` or
    a similar finishing tactic counts as terminal), and no large terminal `simpa` hiding the
-   argument. Do not copy a proof block into another proof. When a proof you add or change needs an
+   argument. Keep them short: routine steps are closed by `simp`, `grind` or another tactic, also
+   the library's own, rather than written out. Before review, look for a shorter route, existing
+   facts and shorter tactics in each proof over 60 lines, which
+   `python3 scripts/proof_lengths.py --base origin/main` lists
+   ([what reviewers check](policy/review.md#review-record)). For proactive maintenance, rank
+   existing large proofs in an area with
+   `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
+   pass to separate substantial incidental length from essential or API-blocked length, and
+   refactor only those long for bad reasons
+   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)). Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)
@@ -191,7 +200,7 @@ declare field-tuple structure encodings with `enc_structure`, and keep unary ver
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
 `ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
-rather than restating `encPair encS (encOption encBool)` twice; `encStateRead` is documented as a
+rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas
 see through it; syntactic tools such as `omega` do not. New and changed statements follow the
@@ -229,7 +238,7 @@ experiments, advantages, ideal laws, encodings and the theorem's own variables n
 The scan is advisory. It points a reviewer at premises about a constructed object, and a hit is a
 prompt to open the statement, not a debt. On a pull request CI prints, without failing, the hits
 in the changed modules that `scripts/security_premises_baseline.json` does not record and the
-entries there that no longer match; pushes to `main` print every difference. A baseline
+entries there that no longer match; `Daily lint` prints every difference on `main`. A baseline
 entry is a note that a hit is known (an algebraic helper whose name and docstring say so, a
 premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
 #5293). It is not a clearance, and the number of entries does not measure progress.
@@ -258,7 +267,7 @@ theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOra
 reductions, or when a certified definition such as its word-level program applies it.
 
 Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
-REF`), while merge groups do not enforce the step and pushes to `main` print a full `--report`
+REF`), while merge groups do not enforce the step and `Daily lint` prints a full `--report`
 without failing (`--advisory` prints differences without failing locally). When a reduction gains an
 efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
 witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
@@ -298,7 +307,7 @@ gaps of these kinds are recorded, each with a justification, in
 `scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
 fails as well. The check covers the whole library, so pull requests and merge groups both enforce
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
+same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
 where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
 `--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator
@@ -458,9 +467,8 @@ the root checkout and, when `<branch>` exists only on `origin`, checks it out tr
 Run `python3 scripts/check_hygiene.py` to audit `-- upstream:` markers,
 forbidden proof tokens, `set_option` justifications, the key order of `references.bib`, that
 every docstring citation key has an entry there and that `ROADMAP.md` entries are short scope
-statements with inline links
-(pass `--check-simp` to also run the heuristic check for non-terminal bare `simp` calls in
-candidate modules). After a build,
+statements with inline links, and that candidate modules have no non-terminal bare `simp`
+(a heuristic CI also runs; `--no-check-simp` skips it locally). After a build,
 `python3 scripts/check_changed_files.py` checks the files your branch adds or changes: each name
 listed in a module docstring's "Main …" sections must exist, a new test file must do more
 than restate signatures with `example … := name`, and an `@[expose] … section` header must have a
@@ -496,8 +504,9 @@ comparisons. Reviewers inspect the notices and resolve relevant candidates befor
 [the review cycle](AGENTS.md#review-cycle); a successful advisory exit alone is not a clean audit.
 On pull requests CI also runs a third advisory notice, `python3 scripts/proof_copies.py`, which
 reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
-modifies, that repeat a block of another proof, or of the same proof, in the same file or
-directory up to local names and at most two renamed constants
+modifies, that repeat a block of another proof, or of the same proof, across the library
+(`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
+local names and at most two renamed constants
 ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
 same argument and a lemma would make both proofs clearer, prove it once and use it in both;
 otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not

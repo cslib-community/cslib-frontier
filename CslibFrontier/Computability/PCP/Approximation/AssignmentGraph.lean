@@ -95,8 +95,8 @@ structure AssignmentRecord where
 
 /-- Unary indices, then the clause and the label as lists of binary literals. -/
 enc_structure encAssignmentRecord : AssignmentRecord where
-  clause : encUnary, pos : encUnary, lits : (encList (encPair encNat encBool)),
-  label : (encList (encPair encNat encBool))
+  clause : encUnary, pos : encUnary, lits : (encList (encProd encNat encBool)),
+  label : (encList (encProd encNat encBool))
 
 attribute [fun_prop] encAssignmentRecord_clause_polyTime encAssignmentRecord_pos_polyTime
   encAssignmentRecord_lits_polyTime encAssignmentRecord_label_polyTime
@@ -478,7 +478,7 @@ theorem indepNum_assignmentGraph {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length ≤
 /-- Encoding of a literal `(x, b)` over `ℕ`: the variable index `x` in little-endian binary
 (`encNat`), framed, followed by the polarity bit `b` (`encBool`). -/
 private abbrev encLit : Literal ℕ ↪ List Bool :=
-  encPair encNat encBool
+  encProd encNat encBool
 
 private theorem computableInPolyTime_assignLits (bs : List Bool) :
     ComputableInPolyTime (fun c : Clause ℕ => assignLits c bs) (encList encLit)

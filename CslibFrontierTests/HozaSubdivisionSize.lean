@@ -20,8 +20,8 @@ namespace CslibFrontierTests.HozaSubdivisionSize
 open Cslib.Reachability.Hoza Cslib.Code.JustesenFamily Cslib.LayeredDigraph.Subdivision
 open Cslib.BitString Turing.MultiTapeTM
 
-example : ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encPair encNat encNat)
-    encSubdivisionSize (fun p => (encPair encNat encNat p).length) :=
+example : ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encProd encNat encNat)
+    encSubdivisionSize (fun p => (encProd encNat encNat p).length) :=
   subdivisionSize_inSpace
 
 -- The count is valid for one scan carrier shared by every candidate seed.
@@ -33,7 +33,7 @@ example (w h : ℕ) :
   exact ⟨fun seed v => (generatedWeight_lt_bound seed v).le, subdivisionSize_vertexCount w h⟩
 
 example : ComputableInSpace (fun p : ℕ × ℕ => seedSearchSize p.1 p.2)
-    (encPair encNat encNat) encSeedSearchSize (fun p => (encPair encNat encNat p).length) :=
+    (encProd encNat encNat) encSeedSearchSize (fun p => (encProd encNat encNat p).length) :=
   seedSearchSize_inSpace
 
 -- The initializer supplies exactly the domain consumed by the ordered seed enumeration.

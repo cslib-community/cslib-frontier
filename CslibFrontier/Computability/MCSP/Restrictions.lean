@@ -253,12 +253,14 @@ theorem agrees_of_selectedPins (op : Op) (x y : Fin (signature.Arity op) → Boo
     cases hx₀ : x 0 <;> cases hx₁ : x 1 <;>
       simp_all [selectedPins, interpretation, Fin.forall_fin_two]
 
-private def argumentStates {W : Type*} [DecidableEq W] (op : Op)
+/-- Source wire–value pairs queried by `selectedPins op x`. -/
+@[expose] def argumentStates {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     Finset (W × Bool) :=
   (selectedPins op x).image fun a => (sources a, x a)
 
-private theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
+/-- At most two argument states are queried by a binary or unary gate. -/
+theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x).card ≤ 2 :=
   Finset.card_image_le.trans ((Finset.card_le_univ _).trans (by cases op <;> simp))
@@ -283,6 +285,8 @@ private theorem union_bound_of_short {W : Type*} [DecidableEq W] (op : Op)
   · obtain rfl := hunique x y hx' hy'
     simpa using hx
 
+/-- Across two evaluations, at most two (when equal) or three distinct argument states are
+queried. -/
 private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x y : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x ∪ argumentStates op sources y).card ≤
@@ -317,12 +321,18 @@ variable {n g : ℕ}
 @[expose] def cornerValue (p : Program signature n g) (b : Bool) (w : Wire n g) : Bool :=
   p.trace interpretation (fun _ => b) w
 
-private def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
+/-- Argument `(wire, cornerValue)` pairs queried at gate `k` on constant input `b`. -/
+@[expose] def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
     Finset (Wire n g × Bool) :=
   argumentStates (p.lines k).op (p.lines k).wires
     (fun a => cornerValue p b ((p.lines k).wires a))
 
-private theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
+/-- An input wire has the value of its constant-input corner. -/
+@[simp] theorem cornerValue_input (p : Program signature n g) (b : Bool) (i : Fin n) :
+    cornerValue p b (.input i) = b := rfl
+
+/-- Unfolding of `cornerValue` at a gate wire. -/
+theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
     cornerValue p b (.gate k) = interpretation (p.lines k).op
       (fun a => cornerValue p b ((p.lines k).wires a)) :=
   p.trace_gate interpretation (fun _ => b) k
@@ -357,14 +367,17 @@ private noncomputable def requestedArguments (p : Program signature n g) (root :
     (if Needed p root (.gate k, cornerValue p true (.gate k)) then cornerArguments p k true
       else ∅)
 
-private theorem card_requestedArguments_le (p : Program signature n g) (root : Wire n g)
-    (k : Fin g) :
-    (requestedArguments p root k).card ≤ (neededValues p root (.gate k)).card + 1 := by
+open scoped Classical in
+/-- The selected corners of a gate request at most one more argument state than the number of
+gate values in the ledger. -/
+theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
+    (active : Bool → Prop) (S : Finset Bool)
+    (hActive : ∀ b, active b → cornerValue p b (.gate k) ∈ S) :
+    ((if active false then cornerArguments p k false else ∅) ∪
+      (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1 := by
   classical
   let v₀ := cornerValue p false (.gate k)
   let v₁ := cornerValue p true (.gate k)
-  let S := neededValues p root (.gate k)
-  have hv (b : Bool) : b ∈ S ↔ Needed p root (.gate k, b) := by simp [S, neededValues]
   have hOne (b : Bool) : (cornerArguments p k b).card ≤ 2 := card_argumentStates_le ..
   have hUnion : (cornerArguments p k false ∪ cornerArguments p k true).card ≤
       if v₀ = v₁ then 2 else 3 := by
@@ -372,36 +385,44 @@ private theorem card_requestedArguments_le (p : Program signature n g) (root : W
       (fun a => cornerValue p false ((p.lines k).wires a))
       (fun a => cornerValue p true ((p.lines k).wires a))
     simpa only [v₀, v₁, cornerArguments, cornerValue_gate] using h
-  change ((if Needed p root (.gate k, v₀) then cornerArguments p k false else ∅) ∪
-    (if Needed p root (.gate k, v₁) then cornerArguments p k true else ∅)).card ≤ S.card + 1
-  by_cases h0 : Needed p root (.gate k, v₀) <;>
-    by_cases h1 : Needed p root (.gate k, v₁) <;>
+  change ((if active false then cornerArguments p k false else ∅) ∪
+    (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1
+  by_cases h0 : active false <;> by_cases h1 : active true <;>
     simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.empty_union,
       Finset.card_empty, Nat.zero_le]
   · by_cases heq : v₀ = v₁
-    · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
+    · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
       simp only [heq, ↓reduceIte] at hUnion
       omega
     · have hset : ({v₀, v₁} : Finset Bool) ⊆ S := by
         intro b hb
         simp only [Finset.mem_insert, Finset.mem_singleton] at hb
         rcases hb with rfl | rfl
-        · exact (hv _).mpr h0
-        · exact (hv _).mpr h1
+        · exact hActive false h0
+        · exact hActive true h1
       have hcard := Finset.card_le_card hset
       simp only [heq, ↓reduceIte] at hUnion
       simp only [Finset.card_insert_of_notMem (by simp [heq] : v₀ ∉ ({v₁} : Finset Bool)),
         Finset.card_singleton] at hcard
       omega
-  · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
+  · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
     have hh := hOne false
     omega
-  · have hcard := Finset.card_pos.mpr ⟨v₁, (hv _).mpr h1⟩
+  · have hcard := Finset.card_pos.mpr ⟨v₁, hActive true h1⟩
     have hh := hOne true
     omega
 
+private theorem card_requestedArguments_le (p : Program signature n g) (root : Wire n g)
+    (k : Fin g) :
+    (requestedArguments p root k).card ≤ (neededValues p root (.gate k)).card + 1 := by
+  classical
+  simpa only [requestedArguments] using card_cornerArguments_union_le p k
+    (fun b => Needed p root (.gate k, cornerValue p b (.gate k))) (neededValues p root (.gate k))
+    (fun _ hb => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hb⟩)
+
 open scoped Classical in
-private theorem card_stateSet (marked : Wire n g × Bool → Prop) :
+/-- Partition a wire–value predicate's cardinality into input demands and per-gate counts. -/
+theorem card_stateSet (marked : Wire n g × Bool → Prop) :
     (Finset.univ.filter marked).card =
       (Finset.univ.filter fun i => marked (.input i, false)).card +
         (Finset.univ.filter fun i => marked (.input i, true)).card +

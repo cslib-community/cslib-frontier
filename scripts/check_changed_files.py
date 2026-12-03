@@ -19,7 +19,8 @@ REF itself.
    (and `lake test`); stale outputs are refused unless `--no-build-check` is given.
    This is a post-build audit; the default freshness probe invokes Lake and may materialize
    dependencies.
-2. Restatement-only tests. A new file under `CslibFrontierTests/` fails when it has examples and
+2. Restatement-only tests. A new file under `CslibFrontierTests/` (or another test library in
+   `TEST_DIRS`) fails when it has examples and
    every one of them is `example … := name` (or `:= by exact name`) for a name other than `rfl`,
    `trivial` and the like (`EVALUATION`): such a line only restates a signature, which is not a
    test (CONTRIBUTING, review criterion 8).
@@ -44,6 +45,8 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The test libraries' source directories (`lakefile.toml`).
+TEST_DIRS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
 sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402
@@ -236,7 +239,7 @@ def check_new_tests(root: Path, added: list[str]) -> list[str]:
     return [f"{rel}: every example only restates a declaration (`example … := name`); test a "
             "concrete instance instead: a small input, a run or a counterexample"
             for rel in added
-            if rel.startswith("CslibFrontierTests/") and rel.endswith(".lean")
+            if rel.startswith(TEST_DIRS) and rel.endswith(".lean")
             and restatement_only((root / rel).read_text(encoding="utf-8"))]
 
 
@@ -282,7 +285,7 @@ def check_expose_sections(root: Path, changed: list[str]) -> list[str]:
     return [f"{rel}:{line}: this `@[expose]` section has no definition to expose; write `public "
             "section` (CONTRIBUTING.md, Public surface under the module system)"
             for rel in changed if rel.endswith(".lean")
-            and rel.startswith(("CslibFrontier/", "CslibFrontierTests/"))
+            and rel.startswith(("CslibFrontier/", *TEST_DIRS))
             for line in noop_expose_sections((root / rel).read_text(encoding="utf-8"))]
 
 
@@ -318,7 +321,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         return 1
     scope = "source " if args.source_only else ""
     print(f"Changed-file {scope}lints passed ({len(modules)} changed library module(s), "
-          f"{sum(rel.startswith('CslibFrontierTests/') for rel in added)} new test file(s)).")
+          f"{sum(rel.startswith(TEST_DIRS) and rel.endswith('.lean') for rel in added)} "
+          "new test file(s)).")
     return 0
 
 

@@ -56,7 +56,7 @@ deterministically in polynomial time, then `MA enc ⊆ NP enc`. The pairs are an
 candidate proof. The yes-pairs are those that Arthur accepts with probability at least two thirds,
 and the no-pairs those that he accepts with probability at most one third. -/
 theorem MA_subset_NP_of_PromiseBPP_subset_PromiseP
-    (h : PromiseBPP (encPair enc encBits) ⊆ PromiseP (encPair enc encBits)) :
+    (h : PromiseBPP (encProd enc encBits) ⊆ PromiseP (encProd enc encBits)) :
     MA enc ⊆ NP enc := by
   rintro A ⟨q, p, V, hV, hMA⟩
   -- Arthur's check of a fixed proof `w` on instance `a`
@@ -72,17 +72,17 @@ theorem MA_subset_NP_of_PromiseBPP_subset_PromiseP
   -- on pairs, Arthur reads the first `p (|a|)` bits of a random string of length `p (|(a, w)|)`
   let V' : (α × List Bool) × List Bool → Bool := fun x =>
     V (x.1.1, x.1.2 ++ x.2.take (p.eval (enc x.1.1).length))
-  have hV' : ComputableInPolyTime V' (encPair (encPair enc encBits) encBits) encBool :=
+  have hV' : ComputableInPolyTime V' (encProd (encProd enc encBits) encBits) encBool :=
     hV.comp (ComputableInPolyTime.prod (by fun_prop)
       (ComputableInPolyTime.bitsAppend (by fun_prop)
         (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop))))
   -- bounded error transfers from the instance to the pair
   have htransfer (z : α × List Bool) (b : Bool) :
-      BoundedErrorAt (encPair enc encBits) p V' z b ↔ BoundedErrorAt enc p (arthur z.2) z.1 b := by
-    set K := p.eval (encPair enc encBits z).length
+      BoundedErrorAt (encProd enc encBits) p V' z b ↔ BoundedErrorAt enc p (arthur z.2) z.1 b := by
+    set K := p.eval (encProd enc encBits z).length
     set k := p.eval (enc z.1).length
     have hkK : k ≤ K := Polynomial.monotone_eval p (by
-      simp only [encPair_apply, List.length_append, length_frame]
+      simp only [encProd_apply, List.length_append, length_delimit]
       omega)
     simp only [BoundedErrorAt]
     change 2 * 2 ^ K ≤ 3 * #{r : Fin K → Bool |

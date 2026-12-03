@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -331,11 +332,6 @@ theorem dtPow_le_self_bounds {e : ℕ} (he : 2 ≤ e) :
 theorem DTEnvLayout.r0_ge {env : DTPrecompEnv} {wsEnd : ℕ}
     (h : DTEnvLayout env wsEnd) : 2 ≤ env.r0 := h.1
 
-private theorem DTEnvLayout.maxE_pos {env : DTPrecompEnv} {wsEnd : ℕ}
-    (h : DTEnvLayout env wsEnd) : 1 ≤ env.maxE := by
-  have hr := h.1; rw [h.2.1, Nat.choose_two_right]
-  exact Nat.div_pos (Nat.mul_le_mul hr (Nat.sub_le_sub_right hr 1)) (by decide)
-
 /-- Address ordering and non-overlap bounds for `bufA` edge arrays in `DTEnvLayout`. -/
 theorem DTEnvLayout.edges_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     (h : DTEnvLayout env wsEnd) :
@@ -517,7 +513,7 @@ private theorem realizes_dtEvalSkelWalkStep : Realizes .exact
     first | exact hpw | exact hpa | exact hpb | omega | fits [h2n]
 
 private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr e d skelCode
-    code : ℕ} {s : Memory.State} (h2 : Fits w 2) (hwf : Memory.WellFormed w s)
+    code : ℕ} {s : Memory.State} (h2 : Fits w 2)
     (he2 : 2 ≤ e) (h2d1_fit : Fits w (2 ^ (d + 1)))
     (hps : powSkelArr + (2 ^ d - 1) ≤ s.frontier) (haa : allPairA + e.choose 2 ≤ s.frontier)
     (hab : allPairB + e.choose 2 ≤ s.frontier) (hpe : powEArr + e ≤ s.frontier)
@@ -529,84 +525,50 @@ private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr
     (hcp : CodeIsPerm e code) :
     let wEnv : DTSkelWalkEnv :=
       ⟨allPairA, allPairB, powSkelArr, powEArr, e.choose 2, e, skelCode, code⟩
-    let prog := iterate dtEvalSkelWalkStep wEnv d 1
     iterationSafe dtEvalSkelWalkStep dtEvalSkelWalkStepSafe w wEnv d 1 s ∧
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    memoryCost prog s ≤ 5 * d ∧
-    (Memory.spec 0).clientResult s prog =
-      walkSkelNode e he2 skelCode d 1 (permOfCode (by omega : 1 ≤ e) code hcp) ∧
-    (Memory.spec 0).clientState s prog = s := by
+    Memory.FramedTriple w s (iterate dtEvalSkelWalkStep wEnv d 1) (5 * d) ∅ fun r t =>
+      r = walkSkelNode e he2 skelCode d 1 (permOfCode (by omega : 1 ≤ e) code hcp) ∧ t = s := by
   let p := permOfCode (by omega : 1 ≤ e) code hcp
-  let wEnv : DTSkelWalkEnv :=
-    ⟨allPairA, allPairB, powSkelArr, powEArr, e.choose 2, e, skelCode, code⟩
   have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
-  let inv (k node : ℕ) (t : Memory.State) : Prop := t = s ∧ 1 ≤ node ∧ node < 2 ^ (k + 1) ∧
-    walkSkelNode e he2 skelCode (d - k) node p = walkSkelNode e he2 skelCode d 1 p
-  have hstep : ∀ k < d, ∀ node t, inv k node t →
-      dtEvalSkelWalkStepSafe w (wEnv, node) t ∧
-      Memory.FramedTriple w t (dtEvalSkelWalkStep (wEnv, node)) 5 ∅ (inv (k + 1)) := by
-    intro k hk node t ⟨ht_eq, h1_node, hnode_lt, hwalk⟩; subst ht_eq
-    have hpow_le : 2 ^ (k + 1) ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) hk
-    have hpw : t.mem (powSkelArr + (node - 1)) = (e.choose 2) ^ (node - 1) :=
-      hpows (node - 1) (by omega)
-    have hpw_nz : t.mem (powSkelArr + (node - 1)) ≠ 0 := by
-      rw [hpw]; exact Nat.ne_of_gt (Nat.pow_pos hnp_pos)
-    let pk := (skelCode / t.mem (powSkelArr + (node - 1))) % e.choose 2
-    have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
-    let pr := (allPairs e)[pk]'(by rw [length_allPairs]; exact hpk_lt)
-    have hpa_eq : t.mem (allPairA + pk) = pr.1.val := (hpairs_e pk hpk_lt).1
-    have hpb_eq : t.mem (allPairB + pk) = pr.2.val := (hpairs_e pk hpk_lt).2
-    have h2n1_fit : Fits w (2 * node + 1) := h2d1_fit.of_le (by
-      calc 2 * node + 1 ≤ 2 ^ (k + 1 + 1) := by rw [Nat.pow_succ']; omega
-        _ ≤ 2 ^ (d + 1) := Nat.pow_le_pow_right (by decide) (by omega))
-    have hpk_all : pk < (allPairs e).length := by rw [length_allPairs]; exact hpk_lt
-    have htri_pre : Memory.FramedTriple w t (dtEvalSkelWalkStep (wEnv, node)) 5 ∅ fun a' t' =>
-        t' = t ∧ a' = if (p pr.1).val < (p pr.2).val then 2 * node else 2 * node + 1 := by
-      dsimp only [dtEvalSkelWalkStep, wEnv]
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      change Memory.FramedTriple w t (Memory.read (allPairA + pk) >>= fun a =>
-        Memory.read (allPairB + pk) >>= fun b =>
-          Memory.read (powEArr + a) >>= fun pwa => Memory.read (powEArr + b) >>= fun pwb => _)
-        4 ∅ _
-      refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hpa_eq]
-      refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hpb_eq]
-      refine Memory.FramedTriple.read_bind (by have := pr.1.isLt; omega) ?_
-      refine Memory.FramedTriple.read_bind (by have := pr.2.isLt; omega) ?_
-      rw [hpowe pr.1.val pr.1.isLt.le, hpowe pr.2.val pr.2.isLt.le]
-      have h1 : (code / e ^ pr.1.val) % e = (p pr.1).val := rfl
-      have h2' : (code / e ^ pr.2.val) % e = (p pr.2).val := rfl
-      rw [h1, h2']
-      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-    have hwalk_unfold : walkSkelNode e he2 skelCode (d - k) node p =
-        if (p pr.1).val < (p pr.2).val then
-          walkSkelNode e he2 skelCode (d - (k + 1)) (2 * node) p
-        else walkSkelNode e he2 skelCode (d - (k + 1)) (2 * node + 1) p := by
-      rw [show d - k = (d - (k + 1)) + 1 by omega]
-      dsimp only [walkSkelNode]
-      rw [show (skelCode / (e.choose 2) ^ (node - 1)) % e.choose 2 = pk from
-        by dsimp only [pk]; rw [hpw]]
-      simp only [hpk_all, ↓reduceDIte, pr]
-    have htri : Memory.FramedTriple w t (dtEvalSkelWalkStep (wEnv, node)) 5 ∅ (inv (k + 1)) :=
-      htri_pre.mono le_rfl fun a' t' ⟨ht't, ha'⟩ => by
-        subst ht't
-        refine ⟨rfl, by split_ifs at ha' <;> omega,
-          by rw [Nat.pow_succ']; split_ifs at ha' <;> omega, ?_⟩
-        rw [← hwalk, hwalk_unfold]
-        split_ifs at ha' ⊢ with hltp <;> simp_all
-    exact ⟨⟨h2, h1_node, hnp_pos, by dsimp only [wEnv]; omega, h2n1_fit, hpw_nz,
-        by have := pr.1.isLt; dsimp only [wEnv]; rw [hpa_eq, hpowe pr.1.val pr.1.isLt.le]
-           exact Nat.ne_of_gt (Nat.pow_pos (by omega)),
-        by have := pr.2.isLt; dsimp only [wEnv]; rw [hpb_eq, hpowe pr.2.val pr.2.isLt.le]
-           exact Nat.ne_of_gt (Nat.pow_pos (by omega)),
-        (framedTriple_iff_realization.mp htri).1⟩, htri⟩
-  obtain ⟨hs, hv, hc, _, hst_end, _, _, hw_end⟩ := iterate_potential_spec dtEvalSkelWalkStep
-    dtEvalSkelWalkStepSafe w wEnv 5 d inv (fun _ _ _ => 0) ∅
-    (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-      let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-      ⟨hs', hv', by omega, hm', hi'⟩)
-    1 s ⟨rfl, le_rfl, by rw [Nat.pow_one]; decide, rfl⟩
-  exact ⟨hs, hv, by simpa only [Nat.add_zero, Nat.zero_add, Nat.mul_comm] using hc,
-    by simpa [walkSkelNode] using hw_end, hst_end⟩
+  refine Memory.FramedTriple.iterate
+    (fun k node t => t = s ∧ 1 ≤ node ∧ node < 2 ^ (k + 1) ∧
+      walkSkelNode e he2 skelCode (d - k) node p = walkSkelNode e he2 skelCode d 1 p)
+    ⟨rfl, le_rfl, by simp, rfl⟩ (fun k hk node t ⟨ht, h1, hlt, hwalk⟩ _ => ?_)
+    fun node t ⟨ht, _, _, hw⟩ _ => ⟨by simpa [walkSkelNode] using hw, ht⟩
+  subst ht
+  have hpow_le : 2 ^ (k + 1) ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) hk
+  have hpw : t.mem (powSkelArr + (node - 1)) = (e.choose 2) ^ (node - 1) := hpows _ (by omega)
+  let pk := (skelCode / t.mem (powSkelArr + (node - 1))) % e.choose 2
+  have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
+  let pr := (allPairs e)[pk]'(by rw [length_allPairs]; exact hpk_lt)
+  obtain ⟨hpa_eq, hpb_eq⟩ := hpairs_e pk hpk_lt
+  have ha_lt : t.mem (allPairA + pk) < e := hpa_eq ▸ pr.1.isLt
+  have hb_lt : t.mem (allPairB + pk) < e := hpb_eq ▸ pr.2.isLt
+  have hwalk_unfold : walkSkelNode e he2 skelCode (d - k) node p =
+      if (p pr.1).val < (p pr.2).val then
+        walkSkelNode e he2 skelCode (d - (k + 1)) (2 * node) p
+      else walkSkelNode e he2 skelCode (d - (k + 1)) (2 * node + 1) p := by
+    rw [show d - k = (d - (k + 1)) + 1 by omega]
+    dsimp only [walkSkelNode]
+    rw [show (skelCode / (e.choose 2) ^ (node - 1)) % e.choose 2 = pk by dsimp only [pk]; rw [hpw]]
+    simp only [length_allPairs, hpk_lt, ↓reduceDIte, pr]
+  have hcond : ((code / t.mem (powEArr + t.mem (allPairA + pk))) % e <
+      (code / t.mem (powEArr + t.mem (allPairB + pk))) % e) ↔ (p pr.1).val < (p pr.2).val := by
+    rw [hpa_eq, hpb_eq, hpowe _ pr.1.isLt.le, hpowe _ pr.2.isLt.le]; rfl
+  have hpw0 : t.mem (powSkelArr + (node - 1)) ≠ 0 := by rw [hpw]; positivity
+  have hpa0 : t.mem (powEArr + t.mem (allPairA + pk)) ≠ 0 := by
+    rw [hpowe _ ha_lt.le]; positivity
+  have hpb0 : t.mem (powEArr + t.mem (allPairB + pk)) ≠ 0 := by
+    rw [hpowe _ hb_lt.le]; positivity
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, h1, hnp_pos, (by omega : 1 ≤ e),
+    h2d1_fit.of_le (by rw [Nat.pow_succ]; omega), hpw0, hpa0, hpb0, hv⟩
+  unfold dtEvalSkelWalkStep
+  framed_walk
+  all_goals
+    refine ⟨rfl, by omega, by rw [Nat.pow_succ]; omega, ?_⟩
+    rw [← hwalk, hwalk_unfold]
+  · simp only [hcond.mp ‹_›, ↓reduceIte]
+  · simp only [mt hcond.mpr ‹_›, ↓reduceIte]
 
 private def dtLeafUpdate (x : DTCheckPermEnv × ℕ × ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := do
   let seen ← Memory.read (x.1.env.bufB.leafSeen + x.2.2.1)
@@ -642,62 +604,27 @@ private theorem realizes_dtLeafUpdate : Realizes .exact
       first | exact hpa | fits
 
 private theorem dtLeafUpdate_spec {w : ℕ} {cenv : DTCheckPermEnv} {idx l pa : ℕ}
-    {s : Memory.State} (h2 : Fits w 2) (hwf : Memory.WellFormed w s)
-    (hpa1 : 1 ≤ pa) (hpa_fit : Fits w pa) (hidx_fit : Fits w (idx + 1))
+    {s : Memory.State} (h2 : Fits w 2) (hpa1 : 1 ≤ pa) (hpa_fit : Fits w pa)
+    (hidx_fit : Fits w (idx + 1))
     (hls_lt : cenv.env.bufB.leafSeen + l < s.frontier)
     (hla_lt : cenv.env.bufB.leafAns + l < s.frontier)
     (hdisj : cenv.env.bufB.leafAns + l ≠ cenv.env.bufB.leafSeen + l) :
-    let S := ({cenv.env.bufB.leafSeen + l, cenv.env.bufB.leafAns + l} : Set ℕ)
     dtLeafUpdateSafe w (cenv, idx, l, pa) s ∧
-    Memory.FramedTriple w s (dtLeafUpdate (cenv, idx, l, pa)) 3 S fun res s' =>
-      s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      (∀ a < s.frontier, a ≠ cenv.env.bufB.leafSeen + l → a ≠ cenv.env.bufB.leafAns + l →
-        s'.mem a = s.mem a) ∧
-      (s.mem (cenv.env.bufB.leafSeen + l) = 0 →
-        res = (idx + 1, 1) ∧ s'.mem (cenv.env.bufB.leafSeen + l) = 1 ∧
-        s'.mem (cenv.env.bufB.leafAns + l) = pa - 1) ∧
-      (s.mem (cenv.env.bufB.leafSeen + l) ≠ 0 →
-        s' = s ∧ res = if s.mem (cenv.env.bufB.leafAns + l) = pa - 1
-          then (idx + 1, 1) else (idx + 1, 0)) := by
-  let S : Set ℕ := {cenv.env.bufB.leafSeen + l, cenv.env.bufB.leafAns + l}
-  have htri_raw : Memory.FramedTriple w s (dtLeafUpdate (cenv, idx, l, pa)) 3 S fun res s' =>
+    Memory.FramedTriple w s (dtLeafUpdate (cenv, idx, l, pa)) 3
+      {cenv.env.bufB.leafSeen + l, cenv.env.bufB.leafAns + l} fun res s' =>
       s'.frontier = s.frontier ∧
-      (∀ a < s.frontier, a ≠ cenv.env.bufB.leafSeen + l → a ≠ cenv.env.bufB.leafAns + l →
-        s'.mem a = s.mem a) ∧
       (s.mem (cenv.env.bufB.leafSeen + l) = 0 →
         res = (idx + 1, 1) ∧ s'.mem (cenv.env.bufB.leafSeen + l) = 1 ∧
         s'.mem (cenv.env.bufB.leafAns + l) = pa - 1) ∧
       (s.mem (cenv.env.bufB.leafSeen + l) ≠ 0 →
         s' = s ∧ res = if s.mem (cenv.env.bufB.leafAns + l) = pa - 1
           then (idx + 1, 1) else (idx + 1, 0)) := by
-    dsimp only [dtLeafUpdate]; rw [show (3 : ℕ) = 2 + 1 by omega]
-    refine Memory.FramedTriple.read_bind hls_lt (Memory.FramedTriple.ite (c := 2) ?_ ?_)
-    · intro h0
-      refine Memory.FramedTriple.write_bind_of_mem hls_lt (by fits) (Set.mem_insert _ _) ?_
-      refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega)
-        (hpa_fit.of_le (by omega)) (Set.mem_insert_of_mem _ (Set.mem_singleton _)) ?_
-      refine Memory.FramedTriple.pure ⟨rfl, fun a _ ha1 ha2 => by update_simp,
-          fun _ => ⟨rfl, by
-            dsimp only; rw [Function.update_of_ne hdisj.symm, Function.update_self],
-            by dsimp only; exact Function.update_self _ _ _⟩, fun hne => absurd h0 hne⟩
-    · intro hne
-      refine Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (c := 0) hla_lt ?_)
-        (by omega) fun _ _ h => h
-      split_ifs with hcur <;> exact Memory.FramedTriple.pure ⟨rfl, fun _ _ _ _ => rfl,
-        fun h0 => absurd h0 hne, fun _ => ⟨rfl, rfl⟩⟩
-  have htri : Memory.FramedTriple w s (dtLeafUpdate (cenv, idx, l, pa)) 3 S fun res s' =>
-      s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      (∀ a < s.frontier, a ≠ cenv.env.bufB.leafSeen + l → a ≠ cenv.env.bufB.leafAns + l →
-        s'.mem a = s.mem a) ∧
-      (s.mem (cenv.env.bufB.leafSeen + l) = 0 →
-        res = (idx + 1, 1) ∧ s'.mem (cenv.env.bufB.leafSeen + l) = 1 ∧
-        s'.mem (cenv.env.bufB.leafAns + l) = pa - 1) ∧
-      (s.mem (cenv.env.bufB.leafSeen + l) ≠ 0 →
-        s' = s ∧ res = if s.mem (cenv.env.bufB.leafAns + l) = pa - 1
-          then (idx + 1, 1) else (idx + 1, 0)) :=
-    (htri_raw.wellFormed hwf).mono le_rfl fun _ _ ⟨⟨hfr, hmod, h0, hne⟩, hwf'⟩ =>
-      ⟨hfr, hwf', hmod, h0, hne⟩
-  exact ⟨⟨h2, hpa1, hidx_fit, (framedTriple_iff_realization.mp htri).1⟩, htri⟩
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, hpa1, hidx_fit, hv⟩
+  unfold dtLeafUpdate
+  framed_walk
+  · exact ⟨rfl, fun _ => ⟨rfl, by simp [Function.update_of_ne hdisj.symm], by simp⟩,
+      fun h => (h ‹_›).elim⟩
+  · exact ⟨rfl, fun h => absurd h ‹_›, fun _ => ⟨rfl, by split_ifs <;> rfl⟩⟩
 
 private def dtCheckOnePermStep (x : DTCheckPermEnv × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
   let pa ← Memory.read (x.1.permAns + x.2.1)
@@ -806,18 +733,12 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
         Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (p.trans σ)) Finset.univ =
           Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (q.trans σ)) Finset.univ) →
         res = 1) := by
-  have hr2 := hlay.r0_ge
-  have hmaxE := hlay.2.1
-  have hnm := hlay.2.2.1
-  have hmaxD := hlay.2.2.2.1
-  obtain ⟨hbr0, hbr1, hbe0, hbe1, hbe2, hbe3, hbe4, hbe5, hbe6, hbr2⟩ := hlay.edges_bounds
-  obtain ⟨hp2d_lay, hp2e_lay, hbb0, hbb1, hbb2, hbb3, hbb4, hbb5, hbb6, hbb7, hbb8, hbb9,
-    hbb10, hbb11, hbb12, hbb13, hbb14⟩ := hlay.buf_bounds
-  obtain ⟨hbw0, hbw1, hbw2, hbw3, hbw4, hbw5, hbw6, hbw7, hbw8, hbw9, hbw10⟩ := hlay.work_bounds
+  have hLe := hlay.edges_bounds
+  have hLb := hlay.buf_bounds
+  have hLw := hlay.work_bounds
   obtain ⟨hpowe, hpairs_e, _, hperm⟩ := hm_in
   have he_le_ee := (dtPow_le_self_bounds he2).1
-  have hnp_le : e.choose 2 ≤ env.maxD := by rw [hmaxD]; exact Nat.choose_le_choose 2 he_le
-  have h2d_pos : 1 ≤ 2 ^ d := Nat.two_pow_pos d
+  have hnp_le : e.choose 2 ≤ env.maxD := by rw [hlay.2.2.2.1]; exact Nat.choose_le_choose 2 he_le
   have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := Nat.pow_le_pow_right (by decide) hd_le
   have h2d1_fit : Fits w (2 ^ (d + 1)) := by
     rw [Nat.pow_succ']; exact hwf.frontier_fits.of_le (by omega)
@@ -825,30 +746,23 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
   let cEnv : DTCheckPermEnv := ⟨env, e, d, 2 ^ d, e.choose 2, permAns, skelCode⟩
   let S := Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ d) ∪
     Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ d)
-  let s1 := (Memory.spec 0).clientState s (fillConstProg env.bufB.leafSeen 0 (2 ^ d))
   have hfc1 := fillConstProg_spec (w := w) (base := env.bufB.leafSeen) (val := 0)
     (count := 2 ^ d) hwf (by fits) h2d_fit (by omega)
-  obtain ⟨hfc1_vh, hfc1_cost, hfc1_mod, hfc1_fr, hfc1_wf, hfc1_arr⟩ :=
-    framedTriple_iff_realization.mp hfc1
+  obtain ⟨-, -, hm1, hfr1, hwf1, hz1⟩ := framedTriple_iff_realization.mp hfc1
+  set s1 := (Memory.spec 0).clientState s (fillConstProg env.bufB.leafSeen 0 (2 ^ d))
   have hfc2 := fillConstProg_spec (w := w) (base := env.bufB.leafAns) (val := 0)
-    (count := 2 ^ d) hfc1_wf (by fits) h2d_fit (by rw [hfc1_fr]; omega)
-  let s2 := (Memory.spec 0).clientState s1 (fillConstProg env.bufB.leafAns 0 (2 ^ d))
-  obtain ⟨hfc2_vh, hfc2_cost, hfc2_mod, hfc2_fr, hfc2_wf, hfc2_arr⟩ :=
-    framedTriple_iff_realization.mp hfc2
-  have hs2_fr : s2.frontier = s.frontier := hfc2_fr.trans hfc1_fr
-  have hs2_seen0 : ∀ l < 2 ^ d, s2.mem (env.bufB.leafSeen + l) = 0 := fun l hl => by
-    rw [hfc2_mod.mem_eq_of_not_mem (by rw [hfc1_fr]; omega) (by simp only [Set.mem_Ico]; omega)]
-    exact hfc1_arr l hl
-  have hleaf_of_lt : ∀ c (hc : CodeIsPerm e c),
-      walkSkelNode e he2 skelCode d 1 (permOfCode (by omega : 1 ≤ e) c hc) - 2 ^ d < 2 ^ d :=
-    fun c hc => by
-      have hb := walkSkelNode_bounds e he2 skelCode (permOfCode (by omega : 1 ≤ e) c hc) d 1 le_rfl
-      rw [Nat.one_mul, show 2 * 2 ^ d = 2 ^ (d + 1) by rw [Nat.pow_succ']] at hb; omega
+    (count := 2 ^ d) hwf1 (by fits) h2d_fit (by omega)
+  obtain ⟨-, -, hm2, hfr2, hwf2, hz2⟩ := framedTriple_iff_realization.mp hfc2
+  set s2 := (Memory.spec 0).clientState s1 (fillConstProg env.bufB.leafAns 0 (2 ^ d))
+  have hs2 := (hm1.mono Set.subset_union_left).trans (hm2.mono (S₂ := S) Set.subset_union_right)
   let leafOf (c : ℕ) (hc : CodeIsPerm e c) : ℕ :=
     walkSkelNode e he2 skelCode d 1 (permOfCode (by omega : 1 ≤ e) c hc) - 2 ^ d
+  have hwalk_bounds : ∀ c hc, 2 ^ d ≤ walkSkelNode e he2 skelCode d 1
+      (permOfCode (by omega : 1 ≤ e) c hc) ∧ leafOf c hc < 2 ^ d := fun c hc => by
+    have hb := walkSkelNode_bounds e he2 skelCode (permOfCode (by omega : 1 ≤ e) c hc) d 1 le_rfl
+    dsimp only [leafOf]; omega
   let inv (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop :=
-    st.1 = k ∧ (st.2 = 0 ∨ st.2 = 1) ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-    Memory.Modifies S s2 t ∧
+    st.1 = k ∧ (st.2 = 0 ∨ st.2 = 1) ∧ t.frontier = s.frontier ∧
     (∀ l < 2 ^ d, t.mem (env.bufB.leafSeen + l) = 0 ∨ t.mem (env.bufB.leafSeen + l) = 1) ∧
     (∀ l < 2 ^ d, t.mem (env.bufB.leafAns + l) < 2 ^ e) ∧
     (∀ l < 2 ^ d, t.mem (env.bufB.leafSeen + l) = 1 → ∃ c < k, ∃ hc : CodeIsPerm e c,
@@ -858,220 +772,134 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
       t.mem (env.bufB.leafAns + leafOf c hc) = s.mem (permAns + c) - 1) ∧
     (st.2 = 0 → ∃ c₁ < k, ∃ c₂ < k, ∃ h₁ : CodeIsPerm e c₁, ∃ h₂ : CodeIsPerm e c₂,
       leafOf c₁ h₁ = leafOf c₂ h₂ ∧ s.mem (permAns + c₁) ≠ s.mem (permAns + c₂))
-  have hs2_mod_s : Memory.Modifies S s s2 :=
-    (hfc1_mod.mono Set.subset_union_left).trans (hfc2_mod.mono Set.subset_union_right)
-  have hstep : ∀ k < e ^ e, ∀ st t, inv k st t → dtCheckOnePermStepSafe w (cEnv, st) t ∧
+  have hinit : inv 0 (0, 1) s2 :=
+    ⟨rfl, .inr rfl, by omega,
+      fun l hl => .inl ((hm2.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hz1 l hl)),
+      fun l hl => by rw [hz2 l hl]; exact Nat.two_pow_pos _,
+      fun l hl h1 => by
+        rw [hm2.mem_eq_of_not_mem (by omega) (by region_omega), hz1 l hl] at h1; omega,
+      fun _ c hc => absurd hc (Nat.not_lt_zero _), fun h0 => absurd h0 Nat.one_ne_zero⟩
+  have hstep : ∀ k < e ^ e, ∀ st t, inv k st t → Memory.Modifies S s2 t →
+      dtCheckOnePermStepSafe w (cEnv, st) t ∧
       Memory.FramedTriple w t (dtCheckOnePermStep (cEnv, st)) (4 + 5 * d) S (inv (k + 1)) := by
-    intro k hk ⟨sidx, sacc⟩ t ⟨hidx, hacc01, htfr, hwt, htmod, hs01, hla_lt, hls1, hacc1, hacc0⟩
-    dsimp only at hidx hacc01 hacc1 hacc0; subst sidx
+    rintro k hk ⟨idx, acc⟩ t ⟨hidx, hacc01, htfr, hs01, hla_lt, hls1, hacc1, hacc0⟩ htm
+    dsimp only at hidx hacc01 hacc1 hacc0; subst idx
     have ht_s : ∀ a < s.frontier, a ∉ S → t.mem a = s.mem a := fun a ha haS =>
-      (htmod.mem_eq_of_not_mem (by omega) haS).trans (hs2_mod_s.mem_eq_of_not_mem ha haS)
+      (htm.mem_eq_of_not_mem (by omega) haS).trans (hs2.mem_eq_of_not_mem ha haS)
     have hpa_eq : t.mem (permAns + k) = s.mem (permAns + k) :=
-      ht_s _ (by omega) (by simp only [S, Set.mem_union, Set.mem_Ico]; omega)
-    have hstutter : ∀ sacc' : ℕ, (sacc' = 0 ∨ sacc' = 1) → (sacc' = 1 → sacc = 1) →
-        (sacc' = 1 → ∀ hc : CodeIsPerm e k,
+      ht_s _ (by omega) (by region_omega)
+    have hstutter : ∀ acc' : ℕ, (acc' = 0 ∨ acc' = 1) → (acc' = 1 → acc = 1) →
+        (acc' = 1 → ∀ hc : CodeIsPerm e k,
           t.mem (env.bufB.leafSeen + leafOf k hc) = 1 ∧
           t.mem (env.bufB.leafAns + leafOf k hc) = s.mem (permAns + k) - 1) →
-        (sacc' = 0 → ∃ c₁ < k + 1, ∃ c₂ < k + 1, ∃ h₁ : CodeIsPerm e c₁,
+        (acc' = 0 → ∃ c₁ < k + 1, ∃ c₂ < k + 1, ∃ h₁ : CodeIsPerm e c₁,
           ∃ h₂ : CodeIsPerm e c₂, leafOf c₁ h₁ = leafOf c₂ h₂ ∧
             s.mem (permAns + c₁) ≠ s.mem (permAns + c₂)) →
-        inv (k + 1) (k + 1, sacc') t := fun sacc' hs01' hs_imp hk1 hk0 =>
-      ⟨rfl, hs01', htfr, hwt, htmod, hs01, hla_lt,
+        inv (k + 1) (k + 1, acc') t := fun acc' h01 himp hk1 hk0 =>
+      ⟨rfl, h01, htfr, hs01, hla_lt,
         fun l hl h1 => let ⟨c, hck, hcp, hlc, hac⟩ := hls1 l hl h1; ⟨c, by omega, hcp, hlc, hac⟩,
-        fun h1 c hc hcp => if hck : c < k then hacc1 (hs_imp h1) c hck hcp
-          else by
-            have hce : c = k := by omega
-            subst hce; exact hk1 h1 hcp,
+        fun h1 c hc hcp => if hck : c < k then hacc1 (himp h1) c hck hcp
+          else by obtain rfl : c = k := by omega
+                  exact hk1 h1 hcp,
         hk0⟩
+    have hk_fit : Fits w (k + 1) := hfit_ee.of_le (by omega)
+    have hpa_lt : permAns + k < t.frontier := by omega
+    unfold dtCheckOnePermStep
     rcases hacc01 with rfl | rfl
-    · have htri : Memory.FramedTriple w t (dtCheckOnePermStep (cEnv, (k, 0))) (4 + 5 * d) S
-          (inv (k + 1)) := by
-        dsimp only [dtCheckOnePermStep, cEnv]
-        refine Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (c := 0) (by omega) ?_)
-          (by omega) fun _ _ h => h
-        simp only [↓reduceIte]
-        exact Memory.FramedTriple.pure (hstutter 0 (.inl rfl)
-          (fun h => absurd h Nat.zero_ne_one) (fun h => absurd h Nat.zero_ne_one) fun _ =>
-            let ⟨c₁, hc₁, c₂, hc₂, h₁, h₂, hleq, hne⟩ := hacc0 rfl
-            ⟨c₁, by omega, c₂, by omega, h₁, h₂, hleq, hne⟩)
-      exact ⟨⟨h2, hfit_ee.of_le (by dsimp only; omega), by dsimp only [cEnv]; omega,
-        fun hnz => absurd rfl hnz⟩, htri⟩
-    · by_cases hpa0 : t.mem (permAns + k) = 0
-      · have htri : Memory.FramedTriple w t (dtCheckOnePermStep (cEnv, (k, 1))) (4 + 5 * d) S
-            (inv (k + 1)) := by
-          dsimp only [dtCheckOnePermStep, cEnv]
-          refine Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (c := 0) (by omega) ?_)
-            (by omega) fun _ _ h => h
-          simp only [Nat.one_ne_zero, ↓reduceIte, hpa0]
-          exact Memory.FramedTriple.pure (hstutter 1 (.inr rfl) (fun _ => rfl)
-            (fun _ hcp => absurd hcp ((hperm k hk).1.mp (hpa_eq ▸ hpa0)))
-            fun h => absurd h Nat.one_ne_zero)
-        exact ⟨⟨h2, hfit_ee.of_le (by dsimp only; omega), by dsimp only [cEnv]; omega,
-          fun _ h0 => absurd hpa0 h0⟩, htri⟩
-      · have hcp : CodeIsPerm e k := by
-          by_contra hncp; exact hpa0 (hpa_eq ▸ (hperm k hk).1.mpr hncp)
-        have hpa_mask := (hperm k hk).2 hcp
-        have hpa1 : 1 ≤ s.mem (permAns + k) := by rw [hpa_mask]; omega
-        have hpa_lt_2e : s.mem (permAns + k) - 1 < 2 ^ e := by
-          rw [hpa_mask]; simp only [Nat.add_sub_cancel]
-          exact (maskOfFinset_lt _).trans_le (by rw [← he_eq])
-        have hnotS : ∀ a, (env.bufC.powEArr ≤ a ∧ a < env.bufC.powEArr + (e + 1)) ∨
-            (env.bufC.powSkelArr ≤ a ∧ a < env.bufC.powSkelArr + 2 ^ d) ∨
-            (env.bufB.allPairA ≤ a ∧ a < env.bufB.allPairA + env.maxD) ∨
-            (env.bufB.allPairB ≤ a ∧ a < env.bufB.allPairB + env.maxD) → a ∉ S := fun a ha => by
-          simp only [S, Set.mem_union, Set.mem_Ico]; omega
-        obtain ⟨hwk_safe, hwk_vh, hwk_cost, hwk_res, hwk_st⟩ := dtEvalSkelWalk_loop_spec
-          (w := w) (powSkelArr := env.bufC.powSkelArr) (allPairA := env.bufB.allPairA)
-          (allPairB := env.bufB.allPairB) (powEArr := env.bufC.powEArr) (e := e) (d := d)
-          (skelCode := skelCode) (code := k) h2 hwt he2 h2d1_fit (by omega) (by omega) (by omega)
-          (by omega)
-          (fun j hj => (ht_s _ (by omega)
-            (hnotS _ (Or.inr (Or.inl ⟨by omega, by omega⟩)))).trans (hpows j hj))
-          (fun j hj => (ht_s _ (by omega) (hnotS _ (Or.inl ⟨by omega, by omega⟩))).trans
-            (hpowe j hj))
-          (fun pk hpk => ⟨(ht_s _ (by omega)
-              (hnotS _ (Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))))).trans
-              (hpairs_e pk hpk).1,
-            (ht_s _ (by omega)
-              (hnotS _ (Or.inr (Or.inr (Or.inr ⟨by omega, by omega⟩))))).trans
-              (hpairs_e pk hpk).2⟩) hcp
-        have hleaf_lt : leafOf k hcp < 2 ^ d := hleaf_of_lt k hcp
-        have hwk_bounds := walkSkelNode_bounds e he2 skelCode
-          (permOfCode (by omega : 1 ≤ e) k hcp) d 1 le_rfl
-        rw [Nat.one_mul] at hwk_bounds
-        obtain ⟨hlu_safe, hlu_tri⟩ := dtLeafUpdate_spec (w := w) (cenv := cEnv)
-          (idx := k) (l := leafOf k hcp) (pa := t.mem (permAns + k)) h2 hwt (hpa_eq ▸ hpa1)
-          (hpa_eq ▸ hwf.mem_fits _) (hfit_ee.of_le (by omega))
-          (by dsimp only [cEnv]; omega) (by dsimp only [cEnv]; omega) (by dsimp only [cEnv]; omega)
-        have hlu_tri_t : Memory.FramedTriple w t
-            (dtLeafUpdate (cEnv, k, leafOf k hcp, t.mem (permAns + k))) 3 S (inv (k + 1)) := by
-          refine (hlu_tri.frame_mono fun a ha => by
-            simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at ha; dsimp only [cEnv] at ha
-            rcases ha with rfl | rfl
-            · exact Set.mem_union_left _ ⟨by omega, by omega⟩
-            · exact Set.mem_union_right _ ⟨by omega, by omega⟩).mono
-            le_rfl fun res t' ⟨ht'fr, hwf', ht'mod, hz, hnz⟩ => ?_
-          dsimp only [cEnv] at ht'mod hz hnz
-          by_cases h0 : t.mem (env.bufB.leafSeen + leafOf k hcp) = 0
-          · obtain ⟨rfl, hls1', hla1'⟩ := hz h0
-            have hmod_t' : Memory.Modifies S t t' := ⟨by omega, fun a ha haS => ht'mod a ha
-              (fun h => haS (h ▸ Set.mem_union_left _ ⟨Nat.le_add_right _ _, by omega⟩))
-              (fun h => haS (h ▸ Set.mem_union_right _ ⟨Nat.le_add_right _ _, by omega⟩))⟩
-            refine ⟨rfl, .inr rfl, ht'fr.trans htfr, hwf', htmod.trans hmod_t',
-              fun l hl => if hll : l = leafOf k hcp then hll ▸ hls1' ▸ .inr rfl
-                else by rw [ht'mod _ (by omega) (by omega) (by omega)]; exact hs01 l hl,
-              fun l hl => if hll : l = leafOf k hcp then hll ▸ hla1' ▸ hpa_eq ▸ hpa_lt_2e
-                else by rw [ht'mod _ (by omega) (by omega) (by omega)]; exact hla_lt l hl,
-              fun l hl hl1 => if hll : l = leafOf k hcp then by
-                  subst hll; rw [hla1', hpa_eq]; exact ⟨k, by omega, hcp, rfl, rfl⟩
-                else by
-                  rw [ht'mod _ (by omega) (by omega) (by omega)] at hl1 ⊢
-                  obtain ⟨c, hck, hcp', hlc, hac⟩ := hls1 l hl hl1
-                  exact ⟨c, by omega, hcp', hlc, hac⟩,
-              fun _ c hc hcp' => if hck : c < k then by
-                  obtain ⟨hs_c, ha_c⟩ := hacc1 rfl c hck hcp'
-                  have hl_c : leafOf c hcp' < 2 ^ d := hleaf_of_lt c hcp'
-                  have hne_l : leafOf c hcp' ≠ leafOf k hcp := fun heq => by
-                    have : t.mem (env.bufB.leafSeen + leafOf c hcp') = 0 := heq ▸ h0; omega
-                  rw [ht'mod _ (by omega) (by omega) (by omega),
-                    ht'mod _ (by omega) (by omega) (by omega)]; exact ⟨hs_c, ha_c⟩
-                else by
-                  have hck_eq : c = k := by omega
-                  subst hck_eq
-                  rw [show leafOf c hcp' = leafOf c hcp from rfl, hls1', hla1', hpa_eq]
-                  exact ⟨rfl, rfl⟩,
-              fun hbad => absurd hbad Nat.one_ne_zero⟩
-          · obtain ⟨ht'_eq, hres_eq⟩ := hnz h0
-            have hs1 : t.mem (env.bufB.leafSeen + leafOf k hcp) = 1 :=
-              (hs01 (leafOf k hcp) hleaf_lt).resolve_left h0
-            obtain ⟨c₀, hc₀, hcp₀, hl₀, ha₀⟩ := hls1 (leafOf k hcp) hleaf_lt hs1
-            by_cases hmatch : t.mem (env.bufB.leafAns + leafOf k hcp) = t.mem (permAns + k) - 1
-            · rw [ht'_eq, hres_eq]; simp only [hmatch, ↓reduceIte]
-              exact hstutter 1 (.inr rfl) (fun _ => rfl) (fun _ hcp' => by
-                rw [show leafOf k hcp' = leafOf k hcp from rfl]
-                exact ⟨hs1, by rw [hmatch, hpa_eq]⟩) fun hbad => absurd hbad Nat.one_ne_zero
-            · rw [ht'_eq, hres_eq]; simp only [hmatch, ↓reduceIte]
-              exact hstutter 0 (.inl rfl) (fun h => absurd h Nat.zero_ne_one)
-                (fun hbad => absurd hbad Nat.zero_ne_one) fun _ => ⟨c₀, by omega, k, by omega,
-                  hcp₀, hcp, hl₀, fun heq => hmatch (by rw [ha₀, heq, hpa_eq])⟩
-        have hbody_tri : Memory.FramedTriple w t (dtCheckOnePermStep (cEnv, (k, 1)))
-            (4 + 5 * d) S (inv (k + 1)) := by
-          dsimp only [dtCheckOnePermStep, cEnv]
-          refine Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (c := 5 * d + 3)
-            (by omega) ?_) (by omega) fun _ _ h => h
-          simp only [Nat.one_ne_zero, ↓reduceIte, hpa0]
-          exact ((framedTriple_iff_realization.mpr
-            ⟨hwk_vh, hwk_cost, by simpa [hwk_st] using Memory.Modifies.refl S t,
-             by rw [hwk_res, hwk_st]; exact hlu_tri_t⟩).bind_same).mono (by omega) fun _ _ h => h
-        exact ⟨⟨h2, hfit_ee.of_le (by dsimp only; omega), by dsimp only [cEnv]; omega, fun _ _ =>
-          ⟨by rw [hwk_res]; exact hwk_bounds.1, hwk_safe,
-            by dsimp only; rw [hwk_res, hwk_st]; exact hlu_safe⟩⟩, hbody_tri⟩
-  have hinit : inv 0 (0, 1) s2 :=
-    ⟨rfl, .inr rfl, hs2_fr, hfc2_wf, Memory.Modifies.refl S s2,
-      fun l hl => .inl (hs2_seen0 l hl),
-      fun l hl => by rw [hfc2_arr l hl]; exact Nat.two_pow_pos _,
-      fun l hl h1 => by rw [hs2_seen0 l hl] at h1; omega,
-      fun _ c hc => absurd hc (Nat.not_lt_zero _), fun h0 => absurd h0 Nat.one_ne_zero⟩
-  obtain ⟨hchk_safe, hchk_vh, hchk_cost, hchk_mod, hchk_post⟩ :=
-    iterate_potential_spec dtCheckOnePermStep dtCheckOnePermStepSafe w cEnv (4 + 5 * d) (e ^ e)
-      inv (fun _ _ _ => 0) S (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-        let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-        ⟨hs', hv', by omega, hm', hi'⟩) (0, 1) s2 hinit
-  have hchk_tri : Memory.FramedTriple w s2 (iterate dtCheckOnePermStep cEnv (e ^ e) (0, 1) >>=
-      fun res => pure res.2) (e ^ e * (4 + 5 * d)) S fun res s' => (res = 0 ∨ res = 1) ∧
-      s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      (∀ l < 2 ^ d, s'.mem (env.bufB.leafAns + l) < 2 ^ e) ∧
-      (res = 1 → ∀ p : Equiv.Perm (Fin e),
-        let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
-        let p' : Equiv.Perm (Fin (maskEdgePairs env.r0 mask).length) := σ.symm.trans (p.trans σ)
-        s'.mem (env.bufB.leafAns + (walkSkelNode e he2 skelCode d 1 p - 2 ^ d)) =
-          maskOfFinset (Cslib.Multigraph.msf (endsOfMask env.r0 mask) p' Finset.univ)) ∧
-      ((∀ p q : Equiv.Perm (Fin e),
-        walkSkelNode e he2 skelCode d 1 p = walkSkelNode e he2 skelCode d 1 q →
-        let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
-        Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (p.trans σ)) Finset.univ =
-          Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (q.trans σ)) Finset.univ) →
-        res = 1) := by
-    refine Memory.FramedTriple.mono (Memory.FramedTriple.bind_same (c₁ := e ^ e * (4 + 5 * d))
-      (c₂ := 0) ?_) (by omega) fun _ _ h => h
-    exact (framedTriple_iff_realization.mpr ⟨hchk_vh,
-      by simpa only [Nat.add_zero, Nat.zero_add, Nat.mul_comm] using hchk_cost,
-      hchk_mod, hchk_post⟩).mono le_rfl fun _ _ ⟨_, h01, hfr, hwf', _, _, hlt, _, h1m, h0m⟩ =>
-      Memory.FramedTriple.pure ⟨h01, hfr, hwf', hlt, fun hres1 p => by
-          have hmem := h1m hres1 (permCode p) (permCode_lt p) (codeIsPerm_permCode p)
-          have hpa := (hperm (permCode p) (permCode_lt p)).2 (codeIsPerm_permCode p)
-          dsimp only [leafOf] at hmem; dsimp only at hpa
-          rw [permOfCode_permCode _ p] at hmem; rw [hmem.2, hpa, permOfCode_permCode _ p]; simp,
-        fun hgood => by
-          rcases h01 with h0 | h1
-          · obtain ⟨c₁, hc₁, c₂, hc₂, h₁, h₂, hl_eq, hne⟩ := h0m h0
-            let p₁ := permOfCode (by omega : 1 ≤ e) c₁ h₁
-            let p₂ := permOfCode (by omega : 1 ≤ e) c₂ h₂
-            have hb₁ := walkSkelNode_bounds e he2 skelCode p₁ d 1 le_rfl
-            have hb₂ := walkSkelNode_bounds e he2 skelCode p₂ d 1 le_rfl
-            rw [Nat.one_mul] at hb₁ hb₂
-            change walkSkelNode e he2 skelCode d 1 p₁ - 2 ^ d =
-              walkSkelNode e he2 skelCode d 1 p₂ - 2 ^ d at hl_eq
-            have hmsf := hgood p₁ p₂ (by omega)
-            have hp1 := (hperm c₁ hc₁).2 h₁; have hp2 := (hperm c₂ hc₂).2 h₂
-            dsimp only [p₁] at hmsf; dsimp only [p₂] at hmsf
-            exfalso; exact hne (by dsimp only at hp1 hp2; rw [hp1, hp2, hmsf])
-          · exact h1⟩
-  obtain ⟨hchk_vh', hchk_cost', hchk_mod', hchk_q'⟩ := framedTriple_iff_realization.mp hchk_tri
-  refine ⟨⟨h2, h2d_fit, by dsimp only [cEnv]; omega, by dsimp only [cEnv]; rw [hfc1_fr]; omega,
-      hchk_safe⟩, framedTriple_iff_realization.mpr ?_⟩
-  dsimp only [dtTestSkelProg]
-  refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hfc1_vh, (validHistory_bind' w _ _ _).mpr
-      ⟨hfc2_vh, hchk_vh'⟩⟩,
-    by rw [memoryCost_bind', memoryCost_bind']
-       exact (Nat.add_le_add hfc1_cost (Nat.add_le_add hfc2_cost hchk_cost')).trans_eq (by ring),
-    ?_, ?_⟩
-  · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
-    exact (hfc1_mod.mono Set.subset_union_left).trans
-      ((hfc2_mod.mono Set.subset_union_right).trans hchk_mod')
-  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
-    exact hchk_q'
+    · refine ⟨⟨h2, hk_fit, hpa_lt, fun h => absurd rfl h⟩, ?_⟩
+      refine (Memory.FramedTriple.read_bind (c := 0) hpa_lt ?_).mono (by omega) fun _ _ => id
+      refine .pure (hstutter 0 (.inl rfl) (absurd · Nat.zero_ne_one) (absurd · Nat.zero_ne_one)
+        fun _ => ?_)
+      obtain ⟨c₁, hc₁, c₂, hc₂, h₁, h₂, hleq, hne⟩ := hacc0 rfl
+      exact ⟨c₁, by omega, c₂, by omega, h₁, h₂, hleq, hne⟩
+    by_cases hpa0 : t.mem (permAns + k) = 0
+    · refine ⟨⟨h2, hk_fit, hpa_lt, fun _ h0 => absurd hpa0 h0⟩, ?_⟩
+      refine (Memory.FramedTriple.read_bind (c := 0) hpa_lt ?_).mono (by omega) fun _ _ => id
+      simp only [Nat.one_ne_zero, ↓reduceIte, hpa0]
+      exact .pure (hstutter 1 (.inr rfl) (fun _ => rfl)
+        (fun _ hcp => absurd hcp ((hperm k hk).1.mp (hpa_eq ▸ hpa0))) (absurd · Nat.one_ne_zero))
+    have hcp : CodeIsPerm e k := by_contra fun h => hpa0 (hpa_eq ▸ (hperm k hk).1.mpr h)
+    have hpa_mask := (hperm k hk).2 hcp
+    have hpa1 : 1 ≤ s.mem (permAns + k) := by rw [hpa_mask]; omega
+    have hpa_lt_2e : s.mem (permAns + k) - 1 < 2 ^ e := by
+      rw [hpa_mask, Nat.add_sub_cancel]; exact (maskOfFinset_lt _).trans_le (by rw [← he_eq])
+    obtain ⟨hwk_safe, hwk⟩ := dtEvalSkelWalk_loop_spec (w := w) (s := t)
+      (powSkelArr := env.bufC.powSkelArr) (allPairA := env.bufB.allPairA)
+      (allPairB := env.bufB.allPairB) (powEArr := env.bufC.powEArr) (skelCode := skelCode) h2 he2
+      h2d1_fit (by omega) (by omega) (by omega) (by omega)
+      (fun j hj => (ht_s _ (by omega) (by region_omega)).trans (hpows j hj))
+      (fun j hj => (ht_s _ (by omega) (by region_omega)).trans (hpowe j hj))
+      (fun pk hpk => ⟨(ht_s _ (by omega) (by region_omega)).trans (hpairs_e pk hpk).1,
+        (ht_s _ (by omega) (by region_omega)).trans (hpairs_e pk hpk).2⟩) hcp
+    obtain ⟨-, -, -, hwk_res, hwk_st⟩ := framedTriple_iff_realization.mp hwk
+    obtain ⟨hlb, hleaf_lt⟩ := hwalk_bounds k hcp
+    obtain ⟨hlu_safe, hlu⟩ := dtLeafUpdate_spec (s := t) (cenv := cEnv) (idx := k)
+      (l := leafOf k hcp) (pa := t.mem (permAns + k)) h2 (hpa_eq ▸ hpa1)
+      (hpa_eq ▸ hwf.mem_fits _) hk_fit (by region_omega) (by region_omega) (by region_omega)
+    refine ⟨⟨h2, hk_fit, hpa_lt, fun _ _ => ⟨by rw [hwk_res]; exact hlb, hwk_safe,
+      by dsimp only; rw [hwk_res, hwk_st]; exact hlu_safe⟩⟩, ?_⟩
+    refine (Memory.FramedTriple.read_bind (c := 5 * d + 3) hpa_lt ?_).mono (by omega)
+      fun _ _ => id
+    simp only [Nat.one_ne_zero, ↓reduceIte, hpa0]
+    refine .call_eq hwk (Set.empty_subset _) (hlu.weaken (by region_omega)
+      fun res t' ⟨ht'fr, hz, hnz⟩ hm' => ?_)
+    dsimp only [cEnv] at hm' hz hnz
+    have hoth : ∀ l < 2 ^ d, l ≠ leafOf k hcp →
+        t'.mem (env.bufB.leafSeen + l) = t.mem (env.bufB.leafSeen + l) ∧
+        t'.mem (env.bufB.leafAns + l) = t.mem (env.bufB.leafAns + l) := fun l hl hne =>
+      ⟨hm'.mem_eq_of_not_mem (by omega) (by simp; omega),
+        hm'.mem_eq_of_not_mem (by omega) (by simp; omega)⟩
+    by_cases h0 : t.mem (env.bufB.leafSeen + leafOf k hcp) = 0
+    · obtain ⟨rfl, hls1', hla1'⟩ := hz h0
+      refine ⟨rfl, .inr rfl, by omega,
+        fun l hl => if hll : l = leafOf k hcp then hll ▸ hls1' ▸ .inr rfl
+          else (hoth l hl hll).1 ▸ hs01 l hl,
+        fun l hl => if hll : l = leafOf k hcp then hll ▸ hla1' ▸ hpa_eq ▸ hpa_lt_2e
+          else (hoth l hl hll).2 ▸ hla_lt l hl,
+        fun l hl hl1 => if hll : l = leafOf k hcp then ⟨k, by omega, hcp, hll.symm,
+            by rw [hll, hla1', hpa_eq]⟩
+          else by
+            rw [(hoth l hl hll).1] at hl1
+            obtain ⟨c, hck, hcp', hlc, hac⟩ := hls1 l hl hl1
+            exact ⟨c, by omega, hcp', hlc, (hoth l hl hll).2.trans hac⟩,
+        fun _ c hc hcp' => if hck : c < k then ?_ else ?_, (absurd · Nat.one_ne_zero)⟩
+      · obtain ⟨hs_c, ha_c⟩ := hacc1 rfl c hck hcp'
+        have hne : leafOf c hcp' ≠ leafOf k hcp := fun heq => by rw [heq] at hs_c; omega
+        obtain ⟨h1, h2⟩ := hoth _ (hwalk_bounds c hcp').2 hne
+        exact ⟨h1.trans hs_c, h2.trans ha_c⟩
+      · obtain rfl : c = k := by omega
+        exact ⟨hls1', by rw [hla1', hpa_eq]⟩
+    · obtain ⟨rfl, rfl⟩ := hnz h0
+      have hs1 := (hs01 _ hleaf_lt).resolve_left h0
+      obtain ⟨c₀, hc₀, hcp₀, hl₀, ha₀⟩ := hls1 _ hleaf_lt hs1
+      split_ifs with hmatch
+      · exact hstutter 1 (.inr rfl) (fun _ => rfl) (fun _ _ => ⟨hs1, by rw [hmatch, hpa_eq]⟩)
+          (absurd · Nat.one_ne_zero)
+      · exact hstutter 0 (.inl rfl) (absurd · Nat.zero_ne_one) (absurd · Nat.zero_ne_one)
+          fun _ => ⟨c₀, by omega, k, by omega, hcp₀, hcp, hl₀,
+            fun heq => hmatch (by rw [ha₀, heq, hpa_eq])⟩
+  obtain ⟨hsafe, hit⟩ := Memory.FramedTriple.iterate (Q := inv (e ^ e)) inv hinit hstep
+    fun _ _ h _ => h
+  refine ⟨⟨h2, h2d_fit, by dsimp only; omega,
+    show env.bufB.leafAns + 2 ^ d ≤ s1.frontier by omega, hsafe⟩, ?_⟩
+  unfold dtTestSkelProg
+  refine (Memory.FramedTriple.seq hfc1 Set.subset_union_left <| .seq hfc2 Set.subset_union_right <|
+    .call (hit.wellFormed hwf2) subset_rfl fun st t ⟨⟨_, h01, hfr, _, hlt, _, h1m, h0m⟩, hwf'⟩ _ =>
+      .pure (c := 0) ⟨h01, hfr, hwf', hlt, fun hres1 p => ?_, fun hgood => ?_⟩).mono
+    (le_of_eq (by ring)) fun _ _ => id
+  · have hc := codeIsPerm_permCode p
+    have hmem := h1m hres1 (permCode p) (permCode_lt p) hc
+    have hpa := (hperm (permCode p) (permCode_lt p)).2 hc
+    dsimp only [leafOf] at hmem hpa
+    rw [permOfCode_permCode _ p] at hmem hpa
+    rw [hmem.2, hpa]; simp
+  · refine h01.resolve_left fun h0 => ?_
+    obtain ⟨c₁, hc₁, c₂, hc₂, h₁, h₂, hl_eq, hne⟩ := h0m h0
+    have hb₁ := (hwalk_bounds c₁ h₁).1
+    have hb₂ := (hwalk_bounds c₂ h₂).1
+    dsimp only [leafOf] at hl_eq
+    have hmsf := hgood (permOfCode (by omega) c₁ h₁) (permOfCode (by omega) c₂ h₂) (by omega)
+    exact hne (by rw [(hperm c₁ hc₁).2 h₁, (hperm c₂ hc₂).2 h₂]; dsimp only at hmsf ⊢; rw [hmsf])
 
 private def dtWriteIntNodesStep (x : DTWriteIntEnv × ℕ) : Memory.Prog ℕ := do
   let pw ← Memory.read (x.1.powSkelArr + x.2)
@@ -1120,68 +948,34 @@ private theorem dtWriteIntNodes_loop_spec {w intBase allPairA allPairB powSkelAr
           s.mem (allPairA + (skelCode / (e.choose 2) ^ k) % e.choose 2) ∧
         s'.mem (intBase + 2 * k + 1) =
           s.mem (allPairB + (skelCode / (e.choose 2) ^ k) % e.choose 2) := by
-  let env : DTWriteIntEnv := ⟨intBase, allPairA, allPairB, powSkelArr, e.choose 2, skelCode⟩
-  let S : Set ℕ := Set.Ico intBase (intBase + 2 * len)
+  intro env prog S
   have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
-  let inv (k st : ℕ) (t : Memory.State) : Prop :=
-    st = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ Memory.Modifies S s t ∧
-    ∀ j < k, ∀ (_ : j < len),
+  refine Memory.FramedTriple.iterate
+    (fun k st t => st = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ ∀ j < k,
       t.mem (intBase + 2 * j) = s.mem (allPairA + (skelCode / (e.choose 2) ^ j) % e.choose 2) ∧
-      t.mem (intBase + 2 * j + 1) = s.mem (allPairB + (skelCode / (e.choose 2) ^ j) % e.choose 2)
-  have hstep : ∀ k < len, ∀ st t, inv k st t →
-      dtWriteIntNodesStepSafe w (env, st) t ∧
-      Memory.FramedTriple w t (dtWriteIntNodesStep (env, st)) 5 S (inv (k + 1)) := by
-    intro k hk st t ⟨hidx, htfr, hwt, htmod, hprev⟩; subst st
-    have hpw : t.mem (powSkelArr + k) = (e.choose 2) ^ k :=
-      (htmod.mem_eq_of_not_mem (by omega)
-        (by simp only [S, Set.mem_Ico]; rcases hdisjP with h | h <;> omega)).trans (hpows k hk)
-    have hpw_nz : t.mem (powSkelArr + k) ≠ 0 := by
-      rw [hpw]; exact Nat.ne_of_gt (Nat.pow_pos hnp_pos)
-    let pk := (skelCode / (e.choose 2) ^ k) % e.choose 2
-    have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
-    have hpa_eq : t.mem (allPairA + pk) = s.mem (allPairA + pk) := htmod.mem_eq_of_not_mem
-      (by omega) (by simp only [S, Set.mem_Ico]; rcases hdisjA with h | h <;> omega)
-    have hpb_eq : t.mem (allPairB + pk) = s.mem (allPairB + pk) := htmod.mem_eq_of_not_mem
-      (by omega) (by simp only [S, Set.mem_Ico]; rcases hdisjB with h | h <;> omega)
-    have htri_raw : Memory.FramedTriple w t (dtWriteIntNodesStep (env, k)) 5 S fun a' t' =>
-        a' = k + 1 ∧ t'.frontier = s.frontier ∧ (∀ a < t.frontier, a ∉ S → t'.mem a = t.mem a) ∧
-        ∀ j < k + 1, ∀ (_ : j < len),
-          t'.mem (intBase + 2 * j) =
-            s.mem (allPairA + (skelCode / (e.choose 2) ^ j) % e.choose 2) ∧
-          t'.mem (intBase + 2 * j + 1) =
-            s.mem (allPairB + (skelCode / (e.choose 2) ^ j) % e.choose 2) := by
-      dsimp only [dtWriteIntNodesStep, env]
-      refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hpw]
-      change Memory.FramedTriple w t (Memory.read (allPairA + pk) >>= fun a =>
-        Memory.read (allPairB + pk) >>= fun b =>
-          Memory.write (intBase + 2 * k) a >>= fun _ =>
-            Memory.write (intBase + 2 * k + 1) b >>= fun _ => pure (k + 1)) 4 S _
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      refine Memory.FramedTriple.write_bind_of_mem (by omega) (hwt.mem_fits _)
-        ⟨by omega, by omega⟩ ?_
-      refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) (hwt.mem_fits _)
-        ⟨by omega, by omega⟩ ?_
-      refine Memory.FramedTriple.pure ⟨rfl, htfr, fun a _ haS => ?_, fun j hj hjl => ?_⟩
-      · simp only [S, Set.mem_Ico] at haS; update_simp
-      · by_cases hjk : j < k
-        · update_simp; exact hprev j hjk hjl
-        · have hjeq : j = k := by omega
-          subst hjeq; update_simp; exact ⟨hpa_eq, hpb_eq⟩
-    have htri : Memory.FramedTriple w t (dtWriteIntNodesStep (env, k)) 5 S (inv (k + 1)) :=
-      (htri_raw.wellFormed hwt).mono le_rfl fun _ _ ⟨⟨rfl, ht'fr, ht'mod, hvals⟩, hwf'⟩ =>
-        ⟨rfl, ht'fr, hwf', htmod.trans ⟨by omega, ht'mod⟩, hvals⟩
-    exact ⟨⟨h2, hnp_pos, hlen.of_le (by omega), hpw_nz,
-      (framedTriple_iff_realization.mp htri).1⟩, htri⟩
-  obtain ⟨hsafe, hv, hc, hmod, hpost⟩ := iterate_potential_spec dtWriteIntNodesStep
-    dtWriteIntNodesStepSafe w env 5 len inv (fun _ _ _ => 0) S
-    (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-      let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-      ⟨hs', hv', by omega, hm', hi'⟩)
-    0 s ⟨rfl, rfl, hwf, Memory.Modifies.refl S s, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr
-    ⟨hv, by simpa only [Nat.add_zero, Nat.zero_add, Nat.mul_comm] using hc, hmod,
-      hpost.2.1, hpost.2.2.1, fun k hk => hpost.2.2.2.2 k hk hk⟩⟩
+      t.mem (intBase + 2 * j + 1) = s.mem (allPairB + (skelCode / (e.choose 2) ^ j) % e.choose 2))
+    ⟨rfl, rfl, hwf, by simp⟩ (fun k hk st t ⟨hst, htfr, hwt, hprev⟩ htm => ?_)
+    fun _ _ ⟨_, hfr, hwf', h⟩ _ => ⟨hfr, hwf', h⟩
+  subst st
+  have hpw : t.mem (powSkelArr + k) = (e.choose 2) ^ k :=
+    (htm.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hpows k hk)
+  let pk := (skelCode / t.mem (powSkelArr + k)) % e.choose 2
+  have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
+  have hpa_eq : t.mem (allPairA + pk) = s.mem (allPairA + pk) :=
+    htm.mem_eq_of_not_mem (by omega) (by region_omega)
+  have hpb_eq : t.mem (allPairB + pk) = s.mem (allPairB + pk) :=
+    htm.mem_eq_of_not_mem (by omega) (by region_omega)
+  have hpw0 : t.mem (powSkelArr + k) ≠ 0 := by rw [hpw]; positivity
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, hnp_pos, hlen.of_le (by omega), hpw0, hv⟩
+  unfold dtWriteIntNodesStep
+  framed_walk
+  · exact hwt.mem_fits _
+  · exact hwt.mem_fits _
+  refine ⟨rfl, htfr, ⟨hwt.frontier_fits, fun a => ?_⟩, fun j hj => ?_⟩
+  · simp only [Function.update_apply]; split_ifs <;> exact hwt.mem_fits _
+  · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+    · update_simp; exact hprev j hj
+    · update_simp; exact ⟨hpw ▸ hpa_eq, hpw ▸ hpb_eq⟩
 
 private theorem dtHoldsCompleteTreeCast {e₁ e₂ : ℕ} (he : e₁ = e₂)
     {dInit intBase leafBase d node : ℕ} {mem : ℕ → ℕ} (T : MSFDT e₁)
@@ -1284,39 +1078,21 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
       s'.frontier = s.frontier + sz ∧ Memory.WellFormed w s' ∧
       DTMaskEntryValid env.r0 env.bufA.tableBase mask d s' ∧
       s'.mem (env.bufA.tableBase + mask) = s.frontier := by
-  have hr2 := hlay.r0_ge
-  have hmaxE := hlay.2.1
-  have hnm := hlay.2.2.1
-  have hmaxD := hlay.2.2.2.1
-  obtain ⟨hbr0, hbr1, hbe0, hbe1, hbe2, hbe3, hbe4, hbe5, hbe6, hbr2⟩ := hlay.edges_bounds
-  obtain ⟨hp2d_lay, hp2e_lay, hbb0, hbb1, hbb2, hbb3, hbb4, hbb5, hbb6, hbb7, hbb8, hbb9,
-    hbb10, hbb11, hbb12, hbb13, hbb14⟩ := hlay.buf_bounds
-  obtain ⟨hbw0, hbw1, hbw2, hbw3, hbw4, hbw5, hbw6, hbw7, hbw8, hbw9, hbw10⟩ := hlay.work_bounds
+  have hLe := hlay.edges_bounds
+  have hLb := hlay.buf_bounds
+  have hLw := hlay.work_bounds
   have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := Nat.pow_le_pow_right (by decide) hd_le
   have h2d_pos : 1 ≤ 2 ^ d := Nat.two_pow_pos d
+  have hd_lt : d < 2 ^ d := Nat.lt_two_pow_self
   have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
-  have hnp_le : e.choose 2 ≤ env.maxD := by rw [hmaxD]; exact Nat.choose_le_choose 2 he_le
+  have hnp_le : e.choose 2 ≤ env.maxD := by rw [hlay.2.2.2.1]; exact Nat.choose_le_choose 2 he_le
   let ep := s.frontier; let sz := 2 + e + 2 * (2 ^ d - 1) + 2 ^ d
   let S : Set ℕ := {env.bufA.tableBase + mask} ∪ Set.Ico ep (ep + sz)
-  let sEnv : DTSkelEnv := ⟨env, mask, e, d, 2 ^ d, e.choose 2, permAns, powE, numSkels⟩
   let s0 : Memory.State := ⟨Function.update (Function.update (Function.update s.mem
     (env.bufA.tableBase + mask) ep) ep e) (ep + 1) d, s.frontier + sz⟩
-  have hwf_s : Memory.WellFormed w ⟨s.mem, s.frontier + sz⟩ := ⟨hfit_fr, hwf.mem_fits⟩
-  have hhdr_wf : Memory.FramedTriple w ⟨s.mem, s.frontier + sz⟩
-      (Memory.write (env.bufA.tableBase + mask) ep >>= fun _ =>
-        Memory.write ep e >>= fun _ => Memory.write (ep + 1) d)
-      3 S (fun _ t => t = s0 ∧ Memory.WellFormed w t) :=
-    (Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-      hwf.frontier_fits (Set.mem_union_left _ rfl)
-      (Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-        (hfit_fr.of_le (by omega))
-        (by dsimp only [S, sz]; right; exact ⟨le_rfl, by omega⟩)
-        (Memory.FramedTriple.write (by dsimp only [ep, sz]; omega)
-          (hfit_fr.of_le (by have := Nat.lt_two_pow_self (n := d); omega))
-          (by dsimp only [S, sz]; right; exact ⟨by omega, by omega⟩) rfl))).wellFormed hwf_s
-  have hwf0 : Memory.WellFormed w s0 := by
-    obtain ⟨_, _, _, hs0_eq, hwf'⟩ := framedTriple_iff_realization.mp hhdr_wf
-    exact hs0_eq ▸ hwf'
+  have hwf0 : Memory.WellFormed w s0 := ⟨hfit_fr, fun a => by
+    simp only [s0, Function.update_apply]
+    split_ifs <;> first | exact hwf.mem_fits _ | exact hfit_fr.of_le (by omega)⟩
   have hc1 := (Memory.FramedTriple.copy (w := w) (s := s0) (src := env.bufA.edgePair)
     (dst := ep + 2) (n := e) (by left; omega) (by dsimp only [s0]; omega)
     (by dsimp only [s0, sz]; omega) (fun _ _ => hwf0.mem_fits _)
@@ -1344,9 +1120,8 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
   obtain ⟨hint_safe, hint_tri⟩ := dtWriteIntNodes_loop_spec (w := w) (intBase := ep + 2 + e)
     (allPairA := env.bufB.allPairA) (allPairB := env.bufB.allPairB)
     (powSkelArr := env.bufC.powSkelArr) (e := e) (skelCode := skelCode) (len := 2 ^ d - 1)
-    h2 hs1_wf he2 (hfit_fr.of_le (by omega)) (by rw [hs1_fr]; dsimp only [sz]; omega)
-    (by rw [hs1_fr]; dsimp only [sz]; omega) (by rw [hs1_fr]; dsimp only [sz]; omega)
-    (by rw [hs1_fr]; dsimp only [sz]; omega) (by left; omega) (by left; omega) (by left; omega)
+    h2 hs1_wf he2 (hfit_fr.of_le (by omega)) (by region_omega) (by region_omega) (by region_omega)
+    (by region_omega) (by left; omega) (by left; omega) (by left; omega)
     (fun k hk => by rw [hs1_below _ (by omega) (by omega)]; exact hpows k hk)
   let s2 := (Memory.spec 0).clientState s1 (iterate dtWriteIntNodesStep
     ⟨ep + 2 + e, env.bufB.allPairA, env.bufB.allPairB, env.bufC.powSkelArr, e.choose 2,
@@ -1356,123 +1131,84 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
   have hs2_fr' : s2.frontier = s.frontier + sz := hs2_fr.trans hs1_fr
   have hs2_below : ∀ a < ep + 2 + e, s2.mem a = s1.mem a := fun a ha =>
     hs2_mod.mem_eq_of_not_mem (by rw [hs1_fr]; omega) (by simp only [Set.mem_Ico]; omega)
+  let s3 : Memory.State := ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
+    (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩
   have hc2 := (Memory.FramedTriple.copy (w := w) (s := s2) (src := env.bufB.leafAns)
     (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega) (by rw [hs2_fr']; omega)
     (by rw [hs2_fr']; dsimp only [sz]; omega) (fun _ _ => hs2_wf.mem_fits _)
-    (Q := fun _ t => t = ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
-      (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩) rfl).wellFormed hs2_wf
-  let s3 := (Memory.spec 0).clientState s2
-    (Memory.copy env.bufB.leafAns (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d))
-  obtain ⟨hc2_vh, hc2_cost, hc2_mod, hs3_eq, hwf3⟩ := framedTriple_iff_realization.mp hc2
-  have htri_pre : Memory.FramedTriple w s0 (Memory.copy env.bufA.edgePair (ep + 2) e >>= fun _ =>
-      iterate dtWriteIntNodesStep ⟨ep + 2 + e, env.bufB.allPairA, env.bufB.allPairB,
-        env.bufC.powSkelArr, e.choose 2, skelCode⟩ (2 ^ d - 1) 0 >>= fun _ =>
-      Memory.copy env.bufB.leafAns (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d))
-      (2 * e + 5 * (2 ^ d - 1) + 2 * 2 ^ d) S fun _ s' =>
-        s'.frontier = s.frontier + sz ∧ Memory.WellFormed w s' ∧
-        DTMaskEntryValid env.r0 env.bufA.tableBase mask d s' ∧
-        s'.mem (env.bufA.tableBase + mask) = s.frontier := by
-    have ht1 : Memory.FramedTriple w s1 (iterate dtWriteIntNodesStep ⟨ep + 2 + e,
-          env.bufB.allPairA, env.bufB.allPairB, env.bufC.powSkelArr, e.choose 2, skelCode⟩
-          (2 ^ d - 1) 0 >>= fun _ =>
-        Memory.copy env.bufB.leafAns (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d))
-        (5 * (2 ^ d - 1) + 2 * 2 ^ d)
-        (Set.Ico (ep + 2 + e) (ep + 2 + e + 2 * (2 ^ d - 1)) ∪
-          Set.Ico (ep + 2 + e + 2 * (2 ^ d - 1))
-            (ep + 2 + e + 2 * (2 ^ d - 1) + 2 ^ d)) fun _ s' =>
-          s'.frontier = s.frontier + sz ∧ Memory.WellFormed w s' ∧
-          DTMaskEntryValid env.r0 env.bufA.tableBase mask d s' ∧
-          s'.mem (env.bufA.tableBase + mask) = s.frontier := by
-      refine framedTriple_iff_realization.mpr
-        ⟨(validHistory_bind' w _ _ _).mpr ⟨hint_vh, hc2_vh⟩,
-          by rw [memoryCost_bind']; exact Nat.add_le_add hint_cost hc2_cost, ?_, ?_⟩
-      · rw [StateTransitionSpec.clientState_bind]
-        exact (hs2_mod.mono Set.subset_union_left).trans (hc2_mod.mono Set.subset_union_right)
-      · rw [StateTransitionSpec.clientState_bind]
-        have hs3_mem : s3.mem = ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
-            (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d) := congrArg Memory.State.mem hs3_eq
-        have hs3_before : ∀ a < ep + 2 + e + 2 * (2 ^ d - 1), s3.mem a = s2.mem a :=
-          fun a ha => hs3_mem ▸ ArrayCopy.copyPrefix_outside (by omega)
-        have hs3_below : ∀ a < ep + 2 + e, s3.mem a = s1.mem a := fun a ha =>
-          (hs3_before a (by omega)).trans (hs2_below a ha)
-        have hs3_fr : s3.frontier = s.frontier + sz :=
-          (congrArg Memory.State.frontier hs3_eq).trans hs2_fr'
-        have hptr : s3.mem (env.bufA.tableBase + mask) = ep := by
-          rw [hs3_below _ (by omega), hs1_ptr]
-        refine ⟨hs3_fr, hwf3, ?_, hptr⟩
-        dsimp only [DTMaskEntryValid]
-        rw [hptr, hs3_below _ (by omega), hs1_e, hs3_below _ (by omega), hs1_d]
-        refine ⟨he_eq ▸ rfl, rfl, fun j hj => by
-            rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
-          ?_, by rw [hs3_fr]; dsimp only [ep, sz]; omega⟩
-        let leafMask : ℕ → ℕ := fun l => s.mem (env.bufB.leafAns + l)
-        let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
-        let T₀ : MSFDT e := skelToTree e he2 d skelCode leafMask d 1
-        have hT₀_hold : HoldsCompleteTree d (ep + 2 + e) (ep + 2 + e + 2 * (2 ^ d - 1)) d 1
-            s3.mem T₀ := holdsCompleteTree_skelToTree he2 leafMask hleaf_lt
-          (fun pk hpk => ⟨by
-              rw [hs3_below (env.bufB.allPairA + pk) (by omega),
-                hs1_below (env.bufB.allPairA + pk) (by omega) (by omega)]
-              exact (hpairs_e pk hpk).1,
-            by
-              rw [hs3_below (env.bufB.allPairB + pk) (by omega),
-                hs1_below (env.bufB.allPairB + pk) (by omega) (by omega)]
-              exact (hpairs_e pk hpk).2⟩)
-          (fun k hk => by
-            have hpk_lt : skelCode / e.choose 2 ^ k % e.choose 2 < e.choose 2 :=
-              Nat.mod_lt _ hnp_pos
-            have h1 := hint_arr k hk
-            exact ⟨(hs3_before _ (by omega)).trans (h1.1.trans (by
-                rw [hs3_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
-                    (by omega),
-                  hs1_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
-                    (by omega) (by omega)])),
-              (hs3_before _ (by omega)).trans (h1.2.trans (by
-                rw [hs3_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
-                    (by omega),
-                  hs1_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
-                    (by omega) (by omega)]))⟩)
-          (fun l hl => by
-            rw [hs3_mem, ArrayCopy.copyPrefix_read hl, hs2_below _ (by omega),
-              hs1_below _ (by omega) (by omega)])
-          d 1 le_rfl (by rw [Nat.sub_self, Nat.pow_zero])
-          (by rw [Nat.sub_self, Nat.zero_add, Nat.pow_one]; decide)
-        obtain ⟨hT_comp, hT_hold⟩ := dtHoldsCompleteTreeCast he_eq T₀
-          (skelToTree_isComplete e he2 d skelCode leafMask d 1) hT₀_hold
-        refine ⟨(T₀.mapLeaves (Finset.map σ.toEmbedding)).liftEmb σ, hT_comp,
-          (MSFDT.correct_iff _ _).mpr fun p' => ?_, by simpa [σ, ← he_eq] using hT_hold⟩
-        let p : Equiv.Perm (Fin e) := σ.trans (p'.trans σ.symm)
-        have hσp : σ.symm.trans (p.trans σ) = p' := by ext x; simp [p]
-        rw [MSFTree.liftEmb_eval σ _ p p' (fun a b => by simp [p, σ]), MSFTree.mapLeaves_eval,
-          skelToTree_eval_eq_leafMask]
-        have hlg := hleaf_good p; dsimp only at hlg; rw [hσp] at hlg
-        ext i; simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-          Equiv.coe_toEmbedding, leafMask, hlg, testBit_maskOfFinset, decide_eq_true_eq]
-        exact ⟨fun ⟨a, ⟨ha_lt, hm⟩, ha_eq⟩ =>
-            (congrArg (· ∈ _) (Fin.ext (congrArg Fin.val ha_eq))).mp hm,
-          fun hi => ⟨σ.symm i, ⟨(σ.symm i).isLt.trans_eq he_eq,
-            (congrArg (· ∈ _) (Fin.ext (by simp [σ]))).mpr hi⟩, σ.apply_symm_apply i⟩⟩
-    exact ((Memory.FramedTriple.bind (hc1.mono le_rfl fun _ t ⟨ht_eq, _⟩ => by
-        have hts : t = s1 := ht_eq.trans hs1_eq.symm
-        exact hts ▸ ht1)).frame_mono fun a ha => by
-      dsimp only [S, sz]
-      simp only [Set.mem_union, Set.mem_Ico] at ha ⊢; omega).mono (by omega) fun _ _ h => h
+    (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
   refine ⟨⟨h2, h2d_pos, hfit_fr, by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega,
       by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega, hint_safe,
       by rw [hs2_fr']; dsimp only [sz]; omega, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩, ?_⟩
-  dsimp only [dtWriteFoundEntry, sEnv]
-  have h5_2d : 5 * (2 ^ d - 1) ≤ 5 * 2 ^ d := Nat.mul_le_mul_left 5 (Nat.sub_le _ 1)
-  refine Memory.FramedTriple.mono (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
-    (c := 2 * e + 5 * (2 ^ d - 1) + 2 * 2 ^ d + 3) ?_)
-    (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega) hwf.frontier_fits
-    (Set.mem_union_left _ rfl) ?_
-  refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-    (hfit_fr.of_le (by omega))
-    (Set.mem_union_right _ ⟨by dsimp only; omega, by dsimp only [sz]; omega⟩) ?_
-  exact Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-    (hfit_fr.of_le (by have := Nat.lt_two_pow_self (n := d); omega))
-    (Set.mem_union_right _ ⟨by dsimp only; omega, by dsimp only [sz]; omega⟩) htri_pre
+  dsimp only [dtWriteFoundEntry]
+  refine (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
+    (c := 2 * e + (5 * (2 ^ d - 1) + 2 * 2 ^ d) + 3) ?_).mono (by omega) fun _ _ => id
+  refine .write_bind_of_mem (by region_omega) hwf.frontier_fits (Set.mem_union_left _ rfl) ?_
+  refine .write_bind_of_mem (by region_omega) (hfit_fr.of_le (by omega)) (by region_omega) ?_
+  refine .write_bind_of_mem (by region_omega) (hfit_fr.of_le (by omega)) (by region_omega) ?_
+  refine .seq hc1 (by region_omega) <| .seq hint_tri (by region_omega) <|
+    hc2.weaken (by region_omega) fun _ _ ⟨ht, hwf3⟩ _ => ?_
+  subst ht
+  have hs3_before : ∀ a < ep + 2 + e + 2 * (2 ^ d - 1), s3.mem a = s2.mem a :=
+    fun a ha => ArrayCopy.copyPrefix_outside (by omega)
+  have hs3_below : ∀ a < ep + 2 + e, s3.mem a = s1.mem a := fun a ha =>
+    (hs3_before a (by omega)).trans (hs2_below a ha)
+  have hs3_fr : s3.frontier = s.frontier + sz := hs2_fr'
+  have hptr : s3.mem (env.bufA.tableBase + mask) = ep := by
+    rw [hs3_below _ (by omega), hs1_ptr]
+  refine ⟨hs3_fr, hwf3, ?_, hptr⟩
+  dsimp only [DTMaskEntryValid]
+  rw [hptr, hs3_below _ (by omega), hs1_e, hs3_below _ (by omega), hs1_d]
+  refine ⟨he_eq ▸ rfl, rfl, fun j hj => by
+      rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
+    ?_, by rw [hs3_fr]; dsimp only [ep, sz]; omega⟩
+  let leafMask : ℕ → ℕ := fun l => s.mem (env.bufB.leafAns + l)
+  let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
+  let T₀ : MSFDT e := skelToTree e he2 d skelCode leafMask d 1
+  have hT₀_hold : HoldsCompleteTree d (ep + 2 + e) (ep + 2 + e + 2 * (2 ^ d - 1)) d 1
+      s3.mem T₀ := holdsCompleteTree_skelToTree he2 leafMask hleaf_lt
+    (fun pk hpk => ⟨by
+        rw [hs3_below (env.bufB.allPairA + pk) (by omega),
+          hs1_below (env.bufB.allPairA + pk) (by omega) (by omega)]
+        exact (hpairs_e pk hpk).1,
+      by
+        rw [hs3_below (env.bufB.allPairB + pk) (by omega),
+          hs1_below (env.bufB.allPairB + pk) (by omega) (by omega)]
+        exact (hpairs_e pk hpk).2⟩)
+    (fun k hk => by
+      have hpk_lt : skelCode / e.choose 2 ^ k % e.choose 2 < e.choose 2 :=
+        Nat.mod_lt _ hnp_pos
+      have h1 := hint_arr k hk
+      exact ⟨(hs3_before _ (by omega)).trans (h1.1.trans (by
+          rw [hs3_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
+              (by omega),
+            hs1_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
+              (by omega) (by omega)])),
+        (hs3_before _ (by omega)).trans (h1.2.trans (by
+          rw [hs3_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
+              (by omega),
+            hs1_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
+              (by omega) (by omega)]))⟩)
+    (fun l hl => by
+      dsimp only [s3]; rw [ArrayCopy.copyPrefix_read hl, hs2_below _ (by omega),
+        hs1_below _ (by omega) (by omega)])
+    d 1 le_rfl (by rw [Nat.sub_self, Nat.pow_zero])
+    (by rw [Nat.sub_self, Nat.zero_add, Nat.pow_one]; decide)
+  obtain ⟨hT_comp, hT_hold⟩ := dtHoldsCompleteTreeCast he_eq T₀
+    (skelToTree_isComplete e he2 d skelCode leafMask d 1) hT₀_hold
+  refine ⟨(T₀.mapLeaves (Finset.map σ.toEmbedding)).liftEmb σ, hT_comp,
+    (MSFDT.correct_iff _ _).mpr fun p' => ?_, by simpa [σ, ← he_eq] using hT_hold⟩
+  let p : Equiv.Perm (Fin e) := σ.trans (p'.trans σ.symm)
+  have hσp : σ.symm.trans (p.trans σ) = p' := by ext x; simp [p]
+  rw [MSFTree.liftEmb_eval σ _ p p' (fun a b => by simp [p, σ]), MSFTree.mapLeaves_eval,
+    skelToTree_eval_eq_leafMask]
+  have hlg := hleaf_good p; dsimp only at hlg; rw [hσp] at hlg
+  ext i; simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
+    Equiv.coe_toEmbedding, leafMask, hlg, testBit_maskOfFinset, decide_eq_true_eq]
+  exact ⟨fun ⟨a, ⟨ha_lt, hm⟩, ha_eq⟩ =>
+      (congrArg (· ∈ _) (Fin.ext (congrArg Fin.val ha_eq))).mp hm,
+    fun hi => ⟨σ.symm i, ⟨(σ.symm i).isLt.trans_eq he_eq,
+      (congrArg (· ∈ _) (Fin.ext (by simp [σ]))).mpr hi⟩, σ.apply_symm_apply i⟩⟩
 
 /-- Allocates and writes a depth-`0` decision-tree table entry for `e ≤ 1` edges. -/
 def dtWriteTrivialEntry (x : ℕ × ℕ × ℕ × ℕ) : Memory.Prog Unit := do

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Logics.Propositional.CNF.Parity
+import CslibFrontier.Logics.Propositional.DNF.LiteralSets
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -447,18 +448,8 @@ theorem DNF.rpow_mul_two_rpow_sqrt_sub_one_le_of_all_eval_eq_parity (hn : 4 ≤ 
   have h := CNF.card_isolatedInputs_mul_rpow_mul_two_rpow_sqrt_le hn hFs
   rw [BitString.isolatedInputs_not, BitString.card_isolatedInputs_parity (by omega), Nat.cast_pow,
     Nat.cast_ofNat] at h
-  -- negating the terms does not merge them
-  have hK : #((Gs.map DNF.negate).flatten.map List.toFinset).toFinset ≤
-      #(Gs.flatten.map List.toFinset).toFinset := by
-    refine (card_le_card fun C hC => ?_).trans (card_image_le (f := image fun l => (l.1, !l.2)))
-    simp only [List.mem_toFinset, List.mem_map, List.mem_flatten, DNF.negate] at hC
-    obtain ⟨_, ⟨_, ⟨ψ, hψ, rfl⟩, hc⟩, rfl⟩ := hC
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hc
-    exact mem_image.2 ⟨t.toFinset, List.mem_toFinset.2 (List.mem_map.2
-      ⟨t, List.mem_flatten.2 ⟨ψ, hψ, ht⟩, rfl⟩), by ext; simp [Term.negate]⟩
   rw [Real.rpow_sub_one two_ne_zero, ← mul_div_assoc]
   refine (div_two_le_of_two_pow_sub_one_mul_le (by omega) h).trans ?_
-  rw [List.length_map]
-  gcongr
+  rw [List.length_map, DNF.card_toFinset_flatten_map_negate]
 
 end Cslib.Logic.PL

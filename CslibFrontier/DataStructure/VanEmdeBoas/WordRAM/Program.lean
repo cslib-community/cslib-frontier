@@ -12,21 +12,22 @@ public import CslibFrontier.Computability.WordRAM.Allocation
 /-!
 # Fixed native word-RAM van Emde Boas code
 
-The same thirty-two-register structured program dispatches insertion, membership and strict
-successor. It uses only standard unsigned integer operations, comparisons, loads and stores.
-The split size and child span are read from the represented memory; no code is generated from
-the depth, key or word width.
+The same thirty-two-register structured program dispatches insertion, membership, strict
+successor, single-recursion deletion, strict predecessor, and cached minimum lookup. It uses only
+standard unsigned integer operations, comparisons, loads and stores. The split size and child span
+are read from the represented memory; no code is generated from the depth, key or word width.
 
 The minimum is stored outside recursive clusters, following
-[Demaine's exposition][Demaine2015VanEmdeBoas]. The lecture notes credit Michael Bender.
-The five-word contiguous records and explicit four-word successor return stack are engineering
-choices, distinguished from the original stratified representation of
+[Demaine's exposition][Demaine2015VanEmdeBoas] and [CLRS2009], Section 20.3. The lecture notes
+credit Michael Bender. The five-word contiguous records and explicit return stack (four-word frames
+for successor/predecessor, one-word parent frames for deletion) are engineering choices,
+distinguished from the original stratified representation of
 [van Emde Boas, Kaas and Zijlstra][VanEmdeBoasKaasZijlstra1977].
 
 These definitions alone establish no operation's correctness, execution bound, initialization
 or space use. Each certified operation must supply actual execution and representation proofs.
-In particular, a fitting query word may exceed the tree universe; membership rejects queries
-above the cached maximum before computing a descendant address.
+In particular, a fitting query word may exceed the tree universe; membership, deletion, successor,
+and predecessor check the cached bounds before computing a descendant address.
 
 ## Main definitions
 
@@ -34,22 +35,32 @@ above the cached maximum before computing a descendant address.
   `three`, `four`, `five`, `p`, `x`, `q`, `t`, `high`, `low`, `child`, `addr`, `present`, `mn`,
   `mx`, `tmp`, `sp`, `runFlag`, `kind`, `payload`, `frameQ`, `frameT`: the thirty-two named
   registers of the van Emde Boas machine program.
+* `StackEntry`: shared constant, stack, and traversal register invariant for stack-backed descents.
 * `setup`, `coordinates`, `finishMin`, `finishMax`, `finishNone`, `pushFrame`, `descendCluster`,
   `descendSummary`, `popFrame`: register setup, coordinate splitting, termination, and return-stack
   frame subroutines.
-* `program`: one fixed dispatch over native instructions.
+* `program`: one fixed six-operation dispatch over native instructions.
 * `memberBody`, `memberLoop`: membership descent with a cached-maximum rejection.
 * `insertTail`, `insertBody`, `insertLoop`: native insertion descent.
 * `successorDescentBody`, `successorDescent`, `successorUnwindBody`, `successorUnwind`,
   `successorPhase`: native strict-successor descent and return-stack unwinding.
+* `eraseTail`, `eraseDescentBody`, `eraseDescent`, `eraseUnwindBody`, `eraseUnwind`, `erasePhase`:
+  native single-recursion deletion descent and cached-maximum unwinding.
+* `predecessorDescentBody`, `predecessorDescent`, `predecessorUnwindBody`, `predecessorUnwind`,
+  `predecessorPhase`: native strict-predecessor descent and return-stack unwinding.
+* `minimumPhase`: `O(1)` cached-minimum lookup from the root header.
 
 ## Main results
 
-* `program_size`: the fixed dispatch has 212 instructions before halt.
+* `program_size`: exact instruction count of the fixed dispatch before halt.
 * `program_not_readsWidth`: no instruction reads the selected word width.
+* `stack4_push_step`, `stack4_finish`: shared four-word-frame CPS push and base-case loop lemmas
+  for `successorPhase` and `predecessorPhase`.
 
 ## References
 
+* [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*,
+  Section 20.3][CLRS2009]
 * [E. Demaine, *Divide and conquer: van Emde Boas trees*, Lecture 4][Demaine2015VanEmdeBoas]
 * [P. van Emde Boas, R. Kaas and E. Zijlstra, *Design and implementation of an efficient
   priority queue*][VanEmdeBoasKaasZijlstra1977]
@@ -61,13 +72,15 @@ namespace Cslib.DataStructure.VanEmdeBoas.WordRAM
 
 open Cslib.WordRAM
 
-/-- Caller-supplied operation tag: insertion = 0, membership = 1, successor = 2. -/
+/-- Caller-supplied operation tag: insertion = 0, membership = 1, successor = 2, deletion = 3,
+predecessor = 4, minimum = 5. -/
 abbrev tag : Fin 32 := 0
 /-- Caller-supplied key or query word. -/
 abbrev arg : Fin 32 := 1
 /-- Returned key or Boolean membership word. -/
 abbrev out : Fin 32 := 2
-/-- Presence flag distinguishing a successor from absence. -/
+/-- Canonical Boolean/presence flag (`0` or `1`) returned by `member`, `minimum`, `successor`,
+and `predecessor`. -/
 abbrev found : Fin 32 := 3
 /-- Persistent base address of the represented tree. -/
 abbrev root : Fin 32 := 4
@@ -126,6 +139,21 @@ abbrev frameQ : Fin 32 := 30
 /-- Child span loaded from a return frame. -/
 abbrev frameT : Fin 32 := 31
 
+/-- The constant, stack, and traversal registers at entry to a stack-backed descent loop
+(`successorDescent`, `predecessorDescent`, `eraseDescent`). -/
+structure StackEntry (stackBase₀ sp₀ base key : ℕ) (s : Data 32) : Prop where
+  zero_eq : s.regs zero = 0
+  one_eq : s.regs one = 1
+  two_eq : s.regs two = 2
+  three_eq : s.regs three = 3
+  four_eq : s.regs four = 4
+  five_eq : s.regs five = 5
+  stackBase_eq : s.regs stackBase = stackBase₀
+  sp_eq : s.regs sp = sp₀
+  p_eq : s.regs p = base
+  x_eq : s.regs x = key
+  runFlag_eq : s.regs runFlag = 1
+
 /-- Initialize constants, traversal, result and stack registers in twelve instructions. -/
 def setup : Code .standard 32 := ram[
   zero ← #0; one ← #1; two ← #2; three ← #3; four ← #4; five ← #5;
@@ -180,14 +208,16 @@ def insertBody : Code .standard 32 := ram[
 def insertLoop : Code .standard 32 := ram[
   while zero < runFlag do [ ⟪insertBody⟫ ] ]
 
-/-- One native membership iteration. The maximum check rejects large queries before descent. -/
+/-- One native membership iteration. The maximum check rejects large queries before descent.
+Matching sets both `out` and `found` to `1` so both flat halt output and the canonical
+`(found, out)` output bank agree directly. -/
 def memberBody : Code .standard 32 := ram[
   present ← *p;
   if present = zero then [ runFlag ← zero ] else [
     ⟪readAt addr mn p one⟫;
-    if x = mn then [ out ← one; runFlag ← zero ] else [
+    if x = mn then [ out ← one; found ← one; runFlag ← zero ] else [
       ⟪readAt addr mx p two⟫;
-      if x = mx then [ out ← one; runFlag ← zero ] else [
+      if x = mx then [ out ← one; found ← one; runFlag ← zero ] else [
         if x < mx then [
           ⟪readAt addr q p three⟫;
           if q = zero then [ runFlag ← zero ] else [
@@ -262,17 +292,241 @@ def successorUnwind : Code .standard 32 := ram[
 def successorPhase : Code .standard 32 := ram[
   ⟪successorDescent⟫; ⟪successorUnwind⟫ ]
 
-/-- One fixed dispatch program, independent of the universe, query, state and word width. -/
+/-- Continuation of `eraseDescentBody` after locating the target `(high, low, child)` and
+promoting `newMin` into `mem[p + 1]` when deleting the local minimum. -/
+def eraseTail : Code .standard 32 := ram[
+  present ← *child;
+  if present = zero then [ runFlag ← zero ] else [
+    ⟪readAt addr mn child one⟫;
+    ⟪readAt addr mx child two⟫;
+    if mn = mx then [
+      if low = mn then [
+        *child ← zero;
+        *sp ← p; sp ← sp + one;
+        p ← p + five; x ← high
+      ] else [ runFlag ← zero ]
+    ] else [
+      *sp ← p; sp ← sp + one;
+      p ← child; x ← low
+    ]
+  ] ]
+
+/-- One native deletion-descent iteration. Singleton nodes clear their presence bit in `O(1)`;
+internal nodes push `p` and recurse at most once, either on the summary (after clearing a
+singleton target cluster in `O(1)`) or on a non-singleton target cluster. -/
+def eraseDescentBody : Code .standard 32 := ram[
+  present ← *p;
+  if present = zero then [ runFlag ← zero ] else [
+    ⟪readAt addr mn p one⟫;
+    if x < mn then [ runFlag ← zero ] else [
+      ⟪readAt addr mx p two⟫;
+      if mx < x then [ runFlag ← zero ] else [
+        if mn = mx then [ *p ← zero; runFlag ← zero ] else [
+          ⟪readAt addr q p three⟫;
+          if q = zero then [
+            if x = mn then [ ⟪writeAt addr p one mx⟫ ] else [ ⟪writeAt addr p two mn⟫ ];
+            runFlag ← zero
+          ] else [
+            ⟪readAt addr t p four⟫;
+            if x = mn then [
+              addr ← p + five; ⟪readAt addr high addr one⟫;
+              tmp ← high + one; tmp ← tmp * t; child ← p + five; child ← child + tmp;
+              ⟪readAt addr low child one⟫;
+              mn ← high * q; mn ← mn + low;
+              ⟪writeAt addr p one mn⟫
+            ] else [ ⟪coordinates⟫ ];
+            ⟪eraseTail⟫
+          ]
+        ]
+      ]
+    ]
+  ] ]
+
+/-- Native single-recursion deletion descent. -/
+def eraseDescent : Code .standard 32 := ram[
+  while zero < runFlag do [ ⟪eraseDescentBody⟫ ] ]
+
+/-- One native deletion-unwind iteration: pop parent node `p` and recompute its cached maximum
+at `mem[p + 2]` from `summary.maximum` and the maximal cluster's cached maximum (or `mem[p + 1]`
+when `summary` is empty). -/
+def eraseUnwindBody : Code .standard 32 := ram[
+  sp ← sp - one; p ← *sp;
+  addr ← p + five; present ← *addr;
+  if present = zero then [
+    ⟪readAt addr mx p one⟫; ⟪writeAt addr p two mx⟫
+  ] else [
+    ⟪readAt addr high addr two⟫;
+    ⟪readAt addr q p three⟫;
+    ⟪readAt addr t p four⟫;
+    tmp ← high + one; tmp ← tmp * t;
+    child ← p + five; child ← child + tmp;
+    ⟪readAt addr low child two⟫;
+    mx ← high * q; mx ← mx + low;
+    ⟪writeAt addr p two mx⟫
+  ] ]
+
+/-- Recompute cached maxima along the single deletion path. -/
+def eraseUnwind : Code .standard 32 := ram[
+  while stackBase < sp do [ ⟪eraseUnwindBody⟫ ] ]
+
+/-- Two-phase native single-recursion deletion routine: descend and update, then unwind maxima. -/
+def erasePhase : Code .standard 32 := ram[
+  ⟪eraseDescent⟫; ⟪eraseUnwind⟫ ]
+
+/-- One native predecessor-descent iteration. The cached maximum and minimum choose between early
+termination, cluster descent and summary descent. -/
+def predecessorDescentBody : Code .standard 32 := ram[
+  present ← *p;
+  if present = zero then [ ⟪finishNone⟫ ] else [
+    ⟪readAt addr mx p two⟫;
+    if mx < x then [ ⟪finishMax⟫ ] else [
+      ⟪readAt addr mn p one⟫;
+      if mn < x then [
+        ⟪readAt addr q p three⟫;
+        if q = zero then [ ⟪finishMin⟫ ] else [
+          ⟪readAt addr t p four⟫; ⟪coordinates⟫; present ← *child;
+          if present = zero then [ ⟪descendSummary⟫ ] else [
+            ⟪readAt addr mn child one⟫;
+            if mn < low then [ ⟪descendCluster⟫ ] else [ ⟪descendSummary⟫ ]
+          ]
+        ]
+      ] else [ ⟪finishNone⟫ ]
+    ]
+  ] ]
+
+/-- Native predecessor descent. -/
+def predecessorDescent : Code .standard 32 := ram[
+  while zero < runFlag do [ ⟪predecessorDescentBody⟫ ] ]
+
+/-- One native predecessor-unwind iteration. When a summary call returns absence (`found = 0`),
+the excluded parent minimum at `payload + 1` is returned instead. -/
+def predecessorUnwindBody : Code .standard 32 := ram[
+  ⟪popFrame⟫;
+  if kind = zero then [ out ← payload + out ] else [
+    if found = zero then [ ⟪readAt addr out payload one⟫; found ← one ] else [
+      high ← out; tmp ← high + one; tmp ← tmp * frameT;
+      child ← payload + five; child ← child + tmp;
+      ⟪readAt addr low child two⟫; out ← high * frameQ; out ← out + low
+    ]
+  ] ]
+
+/-- Reconstruct the predecessor answer through cluster and summary return frames. -/
+def predecessorUnwind : Code .standard 32 := ram[
+  while stackBase < sp do [ ⟪predecessorUnwindBody⟫ ] ]
+
+/-- Two-phase native strict-predecessor routine: descend with saved return frames, then unwind. -/
+def predecessorPhase : Code .standard 32 := ram[
+  ⟪predecessorDescent⟫; ⟪predecessorUnwind⟫ ]
+
+/-- Native cached-minimum lookup in `O(1)` instructions from the root header. -/
+def minimumPhase : Code .standard 32 := ram[
+  present ← *p;
+  if present = zero then [ out ← zero; found ← zero ] else [
+    ⟪readAt addr out p one⟫; found ← one
+  ] ]
+
+/-- One fixed six-operation dispatch program, independent of the universe, query, state and word
+width (`0` = insert, `1` = member, `2` = successor, `3` = erase, `4` = predecessor,
+`5` = minimum). -/
 def program : Code .standard 32 := ram[
   ⟪setup⟫;
   if tag = zero then [ ⟪insertLoop⟫ ] else [
-    if tag = one then [ ⟪memberLoop⟫ ] else [ ⟪successorPhase⟫ ]
+    if tag = one then [ ⟪memberLoop⟫ ] else [
+      if tag = two then [ ⟪successorPhase⟫ ] else [
+        if tag = three then [ ⟪erasePhase⟫ ] else [
+          if tag = four then [ ⟪predecessorPhase⟫ ] else [ ⟪minimumPhase⟫ ]
+        ]
+      ]
+    ]
   ] ]
-/-- The fixed dispatch has 212 instructions before the final compiled halt. -/
-theorem program_size : program.size = 212 := by decide
+
+/-- The fixed six-operation dispatch has 443 instructions before the final compiled halt. -/
+theorem program_size : program.size = 443 := by decide
 
 /-- The dispatch never reads the selected word width. -/
 theorem program_not_readsWidth : ¬program.ReadsWidth := by decide
+
+/-- Generic four-word-frame CPS push step shared by `successorPhase` and `predecessorPhase`:
+composes one `descentBody` step pushing `(k, pay, qv, tv)` at `sp₀` with a child descent/unwind
+certificate at `sp₀ + 4` and a single-frame `unwindBody` pop back to `sp₀`. -/
+theorem stack4_push_step
+    {d w stackBase₀ sp₀ base query P X k pay qv tv bodyCost unwindCost : ℕ}
+    {descentBody unwindBody : Code .standard 32}
+    {Uchild U : (ℕ → ℕ) → Data 32 → Prop} {s : Data 32}
+    (hs : StackEntry stackBase₀ sp₀ base query s)
+    (hsp_le : stackBase₀ ≤ sp₀) (hfit : Fits w (sp₀ + 4 * (d + 1)))
+    (hstep : ∃ next, ExecWithin w descentBody s next bodyCost ∧
+      StackEntry stackBase₀ (sp₀ + 4) P X next ∧
+      (next.mem sp₀ = k ∧ next.mem (sp₀ + 1) = pay ∧
+        next.mem (sp₀ + 2) = qv ∧ next.mem (sp₀ + 3) = tv) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a))
+    (hrec : ∀ {next : Data 32},
+      StackEntry stackBase₀ (sp₀ + 4) P X next →
+      (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a) →
+      Fits w (sp₀ + 4 + 4 * d) →
+      ∃ s₁ s₂, ExecWithin w (.loop (.lt zero runFlag) descentBody) next s₁
+          ((bodyCost + 2) * (d + 1) + 2) ∧
+        (∀ a, a < sp₀ + 4 ∨ sp₀ + 4 + 4 * d ≤ a → s₁.mem a = next.mem a) ∧
+        Uchild s₁.mem s₂ ∧
+        s₂.regs stackBase = stackBase₀ ∧ s₂.regs sp = sp₀ + 4 ∧
+        ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₂ z T →
+          ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+            ((unwindCost + 2) * d + T))
+    (hclose : ∀ s₁ s₂ : Data 32, Uchild s₁.mem s₂ →
+      s₁.mem sp₀ = k → s₁.mem (sp₀ + 1) = pay → s₁.mem (sp₀ + 2) = qv →
+      s₁.mem (sp₀ + 3) = tv → (∀ a < sp₀, s₁.mem a = s.mem a) →
+      ∃ s₃, ExecWithin w unwindBody s₂ s₃ unwindCost ∧ U s₁.mem s₃) :
+    ∃ s₁ s₃, ExecWithin w (.loop (.lt zero runFlag) descentBody) s s₁
+        ((bodyCost + 2) * (d + 1 + 1) + 2) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 * (d + 1) ≤ a → s₁.mem a = s.mem a) ∧
+      U s₁.mem s₃ ∧
+      ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₃ z T →
+        ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+          ((unwindCost + 2) * (d + 1) + T) := by
+  obtain ⟨next, he, hentry, ⟨hw0, hw1, hw2, hw3⟩, hnext_away⟩ := hstep
+  have hfit' : Fits w (sp₀ + 4 + 4 * d) := by
+    simpa only [Nat.mul_succ, ← Nat.add_assoc, Nat.add_right_comm sp₀ (4 * d) 4] using hfit
+  obtain ⟨s₁, s₂, hs₁, hframe₁, hs₂, hsb₂, hsp₂, hunwind₁⟩ := hrec hentry hnext_away hfit'
+  obtain ⟨s₃, hbody, hs₃⟩ := hclose s₁ s₂ hs₂
+    ((hframe₁ sp₀ (Or.inl (by omega))).trans hw0)
+    ((hframe₁ (sp₀ + 1) (Or.inl (by omega))).trans hw1)
+    ((hframe₁ (sp₀ + 2) (Or.inl (by omega))).trans hw2)
+    ((hframe₁ (sp₀ + 3) (Or.inl (by omega))).trans hw3)
+    (fun a ha => (hframe₁ a (Or.inl (by omega))).trans (hnext_away a (Or.inl ha)))
+  refine ⟨s₁, s₃,
+    (he.loop_iter (cond := .lt zero runFlag) ?_ hs₁).mono (by simp only [Nat.mul_succ]; omega),
+    fun a ha => ?_, hs₃, ?_⟩
+  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
+  · rcases ha with hlt | hge
+    · exact (hframe₁ a (Or.inl (by omega))).trans (hnext_away a (Or.inl hlt))
+    · exact (hframe₁ a (Or.inr (by omega))).trans (hnext_away a (Or.inr (by omega)))
+  · intro z T hcont
+    have hiter : ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₂ z (unwindCost + 2 + T) := by
+      refine (hbody.loop_iter (cond := .lt stackBase sp) ?_ hcont).mono (by omega)
+      simp only [Cond.holds_lt, hsb₂, hsp₂]; omega
+    exact (hunwind₁ z (unwindCost + 2 + T) hiter).mono (by rw [Nat.mul_succ]; omega)
+
+/-- Generic base-case termination lemma shared by `successorPhase` and `predecessorPhase` when
+`descentBody` clears `runFlag` in one pass without pushing any stack frames. -/
+theorem stack4_finish {d w stackBase₀ sp₀ base query bodyCost unwindCost : ℕ}
+    {descentBody unwindBody : Code .standard 32}
+    {U : (ℕ → ℕ) → Data 32 → Prop} {s : Data 32}
+    (hs : StackEntry stackBase₀ sp₀ base query s)
+    (hstep : ∃ s₁, ExecWithin w descentBody s s₁ bodyCost ∧
+      s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.mem = s.mem ∧ U s.mem s₁) :
+    ∃ s₁ s₃, ExecWithin w (.loop (.lt zero runFlag) descentBody) s s₁
+        ((bodyCost + 2) * (d + 1) + 2) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 * d ≤ a → s₁.mem a = s.mem a) ∧
+      U s₁.mem s₃ ∧
+      ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₃ z T →
+        ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+          ((unwindCost + 2) * d + T) := by
+  obtain ⟨s₁, he, hz, hk, hmem, hu⟩ := hstep
+  refine ⟨s₁, s₁,
+    (he.loop_once (cond := .lt zero runFlag) ?_ ?_).mono (by rw [Nat.mul_succ]; omega),
+    fun a _ => congrFun hmem a, hmem ▸ hu, fun _ _ hcont => hcont.mono (by omega)⟩
+  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
+  · simp [Cond.holds_lt, hz, hk]
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM
 

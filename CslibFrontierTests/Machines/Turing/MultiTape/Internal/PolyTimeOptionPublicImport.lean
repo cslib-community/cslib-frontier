@@ -25,7 +25,7 @@ example {α : Type} {a : α ↪ List Bool} {value : α → Option (List Bool)}
     (hv : ComputableInPolyTime value a (encOption encBits))
     (hp : ComputableInPolyTime captured a encBits) :
     ComputableInPolyTime (fun x => (value x).map (fun bits => (captured x, bits)))
-      a (encOption (encPair encBits encBits)) := by
+      a (encOption (encProd encBits encBits)) := by
   apply hv.optionMapWithInput
   exact (hp.comp (ComputableInPolyTime.fst a encBits)).prod
     (ComputableInPolyTime.snd a encBits)

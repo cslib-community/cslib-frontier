@@ -154,4 +154,13 @@ theorem eval_runClosedConfigFrom_ofDeterministic (machine : MultiTapeTM k Symbol
   simpa only [runClosedConfigFrom, ProbComp.eval,
     OracleComp.evalWith_eq_interpret] using hout
 
+/-- Every supported configuration of a deterministic embedding is halted once its native run is. -/
+theorem ofDeterministic_halted (tm : MultiTapeTM k Symbol State) {t : ℕ}
+    {cfg : Config k Symbol State Empty input} (h : (tm.runFrom cfg.tapes t).Halted) :
+    ∀ final ∈ (ProbComp.eval ((ofDeterministic tm).runClosedConfigFrom t cfg)).support,
+      final.tapes.state = none := by
+  intro final hfinal
+  rw [eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
+  exact hfinal ▸ h
+
 end Turing.MultiTapePTM

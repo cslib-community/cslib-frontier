@@ -56,7 +56,7 @@ example (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : List Bool)
 
 -- The flat request can supply an initial state directly to this encoded call interface.
 example :
-    let encCtx := encPair encLayeredParameters encNat
+    let encCtx := encProd encLayeredParameters encNat
     let encFlat := encFlatQuery encCtx
     ComputableInSpace flatCallbackStart encFlat (encCallback encCtx encLayeredCallback)
       (fun q => (encFlat q).length) :=
@@ -64,7 +64,7 @@ example :
 
 -- The request's workspace certificate accepts a projection from a larger retained context.
 example :
-    let enc := QueryMachine.Subdivision.encQuery (encPair encLayeredParameters encNat)
+    let enc := QueryMachine.Subdivision.encQuery (encProd encLayeredParameters encNat)
     ComputableInSpace (subdivisionLayeredCall Prod.fst) enc encLayeredCallback
       (fun q => (enc q).length) :=
   subdivisionLayeredCall_inSpace _ Prod.fst (fst encLayeredParameters encNat)

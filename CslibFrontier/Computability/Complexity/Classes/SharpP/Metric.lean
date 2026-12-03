@@ -66,7 +66,7 @@ recovery map `post`, reading the input and the answer of `g`, satisfy `f a = pos
 def MetricReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (encY : Y ↪ List Bool)
     (encZ : Z ↪ List Bool) (f : α → Y) (g : β → Z) : Prop :=
   ∃ (r : α → β) (post : α × Z → Y), ComputableInPolyTime r encA encB ∧
-    ComputableInPolyTime post (encPair encA encZ) encY ∧ ∀ a, f a = post (a, g (r a))
+    ComputableInPolyTime post (encProd encA encZ) encY ∧ ∀ a, f a = post (a, g (r a))
 
 variable {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
   {encY : Y ↪ List Bool} {encZ : Z ↪ List Bool} {encW : W ↪ List Bool}
@@ -84,7 +84,7 @@ theorem MetricReducible.trans {f : α → Y} {g : β → Z} {h : γ → W}
   obtain ⟨r, post, hr, hpost, hfg⟩ := hfg
   obtain ⟨s, post', hs, hpost', hgh⟩ := hgh
   have hinner : ComputableInPolyTime (fun x : α × W => post' (r x.1, x.2))
-      (encPair encA encW) encZ := hpost'.comp (by fun_prop)
+      (encProd encA encW) encZ := hpost'.comp (by fun_prop)
   refine ⟨s ∘ r, fun x => post (x.1, post' (r x.1, x.2)), hs.comp hr, hpost.comp (by fun_prop), ?_⟩
   exact fun a => by rw [hfg a, hgh (r a)]; rfl
 

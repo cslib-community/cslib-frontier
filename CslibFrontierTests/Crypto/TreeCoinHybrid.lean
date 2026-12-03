@@ -76,7 +76,7 @@ private theorem map_uniformList_padCoins {k length : ℕ} (h : k ≤ length) :
   rw [hcongr, BitString.uniformList_take h]
 
 private def sigEnc :=
-  encPair encBits (encPair encUnary (encPair encBits encBits))
+  encProd encBits (encProd encUnary (encProd encBits encBits))
 
 private def sigDec : Decoder sigEnc :=
   Decoder.bits.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits))
@@ -101,11 +101,11 @@ noncomputable def seededToy : IndexedSignatureScheme where
     simpa only [bind_pure_comp] using hsample.map (hid.prod hid)
   sign_ppt := by
     have hcoin := (ComputableInPolyTime.const (encIn := encIndexedSignInput) 1).sampleList
-    have hp := ComputableInPolyTime.id' (encIn := encPair encIndexedSignInput encBits)
+    have hp := ComputableInPolyTime.id' (encIn := encProd encIndexedSignInput encBits)
     have hpost : ComputableInPolyTime
         (fun p : (List Bool × ℕ × List Bool) × List Bool =>
           sigEnc (p.1.1, p.1.2.1, p.1.2.2, p.2))
-        (encPair encIndexedSignInput encBits) encBits :=
+        (encProd encIndexedSignInput encBits) encBits :=
       (hp.fst'.fst'.prod (hp.fst'.snd'.fst'.prod
         (hp.fst'.snd'.snd'.prod hp.snd'))).encoding_comp
     simpa only [bind_pure_comp] using
@@ -113,7 +113,7 @@ noncomputable def seededToy : IndexedSignatureScheme where
         (input.1, input.2.1, input.2.2, coins)) hpost
   verify_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encBits encIndexedSignedMessage)
+      (encIn := encProd encBits encIndexedSignedMessage)
     have hdec := sigDec.computableInPolyTime.comp hp.snd'.snd'.snd'
     exact ((hdec.fst'.beq hp.fst').bool_and' (hdec.snd'.fst'.beq hp.snd'.fst')).bool_and'
       (hdec.snd'.snd'.fst'.beq hp.snd'.snd'.fst')
@@ -176,15 +176,15 @@ def cheatForger : Forger := fun n pk =>
   let msg := List.replicate n false
   pure (msg, encodeSignature [false] [] (sigEnc (rootPk, 0, msg, [false])))
 
-theorem isOraclePPT_cheatForger : IsOraclePPT (encPair encBits encBits) cheatForger := by
+theorem isOraclePPT_cheatForger : IsOraclePPT (encProd encBits encBits) cheatForger := by
   refine IsOraclePPTOn.isOraclePPT ?_
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary encBits)
+  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
   have hroot := (keyDecoder.computableInPolyTime.comp hp.snd').snd'
   have hmsg := (ComputableInPolyTime.bitsReplicate false).comp hp.fst'
   have hlast := (hroot.prod ((ComputableInPolyTime.const (encOut := encUnary) 0).prod
     (hmsg.prod (ComputableInPolyTime.const (encOut := encBits) [false])))).encoding_comp
   have hcerts := ComputableInPolyTime.const
-    (encIn := encPair encUnary encBits) (encOut := encList (encPair encBits encBits))
+    (encIn := encProd encUnary encBits) (encOut := encList (encProd encBits encBits))
     ([] : List (List Bool × List Bool))
   have hsig := ((ComputableInPolyTime.const (encOut := encBits) [false]).prod
     (hcerts.prod hlast)).encoding_comp
@@ -224,10 +224,10 @@ def replayForger : Forger := fun n _ => do
   let sig ← List.take (2 * n + 20) <$> ProbOracleComp.query ((), msg)
   return (msg, sig)
 
-theorem isOraclePPT_replayForger : IsOraclePPT (encPair encBits encBits) replayForger := by
+theorem isOraclePPT_replayForger : IsOraclePPT (encProd encBits encBits) replayForger := by
   refine IsOraclePPTOn.isOraclePPT ?_
   unfold replayForger
-  have hq := IsOraclePPTOn.query_take (input := encPair encUnary encBits) ()
+  have hq := IsOraclePPTOn.query_take (input := encProd encUnary encBits) ()
     (request := fun p : ℕ × List Bool => List.replicate p.1 false)
     (limit := fun p => 2 * p.1 + 20) (by polytime) (by polytime)
   exact hq.bind_with

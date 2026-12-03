@@ -49,9 +49,9 @@ at most `M x + 1` longer than the encoded list. A round is charged for the param
 private theorem foldlWith_listMax {σ : Type} {encS : σ ↪ List Bool} {step : π → σ → α → σ}
     {init : σ} {Ts Ss : π × α → ℕ} {M : γ → ℕ}
     (hstep : ComputableInO (fun q : (π × σ) × α => step q.1.1 q.1.2 q.2)
-      (encPair (encPair encP encS) enc) encS
-      (fun q => (encPair (encPair encP encS) enc q).length + Ts (q.1.1, q.2))
-      fun q => (encPair (encPair encP encS) enc q).length + Ss (q.1.1, q.2))
+      (encProd (encProd encP encS) enc) encS
+      (fun q => (encProd (encProd encP encS) enc q).length + Ts (q.1.1, q.2))
+      fun q => (encProd (encProd encP encS) enc q).length + Ss (q.1.1, q.2))
     (hpar : ComputableInO par encIn encP Tp Sp)
     (hlist : ComputableInO list encIn (encList enc) Tl Sl)
     (hst : ∀ x i, (encS (((list x).take i).foldl (step (par x)) init)).length ≤
@@ -72,13 +72,13 @@ private theorem foldlWith_listMax {σ : Type} {encS : σ ↪ List Bool} {step : 
       have h₁ := length_le_encList_of_mem enc (List.getElem_mem hi)
       have h₂ := le_listMax (f := fun a => Ts (par x, a)) (List.getElem_mem hi)
       have h₃ := hst x i
-      simp only [length_encPair] at h₂ ⊢
+      simp only [length_encProd] at h₂ ⊢
       omega)
     (fun x i hi => by
       have h₁ := length_le_encList_of_mem enc (List.getElem_mem hi)
       have h₂ := le_listMax (f := fun a => Ss (par x, a)) (List.getElem_mem hi)
       have h₃ := hst x i
-      simp only [length_encPair] at h₂ ⊢
+      simp only [length_encProd] at h₂ ⊢
       omega)
     (fun x i _ => hst x i)
   refine hfold.mono 16 (fun x => ?_) fun x => ?_
@@ -93,7 +93,7 @@ private theorem foldlWith_listMax {σ : Type} {encS : σ ↪ List Bool} {step : 
 
 /-- The first element of `list x` passing the test `t` with the parameter `par x`. -/
 theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
-    (ht : ComputableInO t (encPair encP enc) encBool Tt St)
+    (ht : ComputableInO t (encProd encP enc) encBool Tt St)
     (hpar : ComputableInO par encIn encP Tp Sp)
     (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
     ComputableInO (fun x => (list x).find? fun a => t (par x, a)) encIn (encOption enc)
@@ -102,15 +102,15 @@ theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
           listMax (fun a => Tt (par x, a)) (list x)))
       fun x => (encIn x).length + Sp x + Sl x + (encP (par x)).length +
         (encList enc (list x)).length + listMax (fun a => St (par x, a)) (list x) := by
-  have hq := fst (encPair encP (encOption enc)) enc
-  have hel := snd (encPair encP (encOption enc)) enc
+  have hq := fst (encProd encP (encOption enc)) enc
+  have hel := snd (encProd encP (encOption enc)) enc
   have hisSome := (ComputableInDegree.isSome enc).inO_one.comp_linear hq.snd'
   have h := hisSome.ite hq.snd' ((ht.comp (hq.fst'.prod hel)).ite
     ((ComputableInDegree.optionSome (enc₁ := enc)).inO_one.comp_linear hel) (const none))
   have hstep : ComputableInO (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encOption enc)) enc) (encOption enc)
-      (fun q => (encPair (encPair encP (encOption enc)) enc q).length + Tt (q.1.1, q.2))
-      fun q => (encPair (encPair encP (encOption enc)) enc q).length + St (q.1.1, q.2) := by
+      (encProd (encProd encP (encOption enc)) enc) (encOption enc)
+      (fun q => (encProd (encProd encP (encOption enc)) enc q).length + Tt (q.1.1, q.2))
+      fun q => (encProd (encProd encP (encOption enc)) enc q).length + St (q.1.1, q.2) := by
     refine (h.mono 4 (fun q => ?_) fun q => ?_).of_enc_eq fun ⟨⟨p, acc⟩, a⟩ => ?_
     · split_ifs <;> omega
     · split_ifs <;> omega
@@ -126,7 +126,7 @@ theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
 
 /-- The elements of `list x` passing the test `t` with the parameter `par x`. -/
 theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
-    (ht : ComputableInO t (encPair encP enc) encBool Tt St)
+    (ht : ComputableInO t (encProd encP enc) encBool Tt St)
     (hpar : ComputableInO par encIn encP Tp Sp)
     (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
     ComputableInO (fun x => (list x).filter fun a => t (par x, a)) encIn (encList enc)
@@ -135,15 +135,15 @@ theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
           listMax (fun a => Tt (par x, a)) (list x)))
       fun x => (encIn x).length + Sp x + Sl x + (encP (par x)).length +
         (encList enc (list x)).length + listMax (fun a => St (par x, a)) (list x) := by
-  have hq := fst (encPair encP (encList enc)) enc
-  have hel := snd (encPair encP (encList enc)) enc
+  have hq := fst (encProd encP (encList enc)) enc
+  have hel := snd (encProd encP (encList enc)) enc
   have h := (ht.comp (hq.fst'.prod hel)).ite
     ((ComputableInDegree.snoc enc).inO_one.comp_linear (hq.snd'.prod hel)) hq.snd'
   have hstep : ComputableInO
       (fun q : (π × List α) × α => filterStep t q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encList enc)) enc) (encList enc)
-      (fun q => (encPair (encPair encP (encList enc)) enc q).length + Tt (q.1.1, q.2))
-      fun q => (encPair (encPair encP (encList enc)) enc q).length + St (q.1.1, q.2) := by
+      (encProd (encProd encP (encList enc)) enc) (encList enc)
+      (fun q => (encProd (encProd encP (encList enc)) enc q).length + Tt (q.1.1, q.2))
+      fun q => (encProd (encProd encP (encList enc)) enc q).length + St (q.1.1, q.2) := by
     refine (h.mono 4 (fun q => ?_) fun q => ?_).of_enc_eq fun ⟨⟨p, acc⟩, a⟩ => ?_
     · split_ifs <;> omega
     · split_ifs <;> omega
@@ -160,7 +160,7 @@ theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
 
 /-- Mapping `f` with the parameter `par x` over `list x`. -/
 theorem mapWith {f : π × α → β} {Tf Sf : π × α → ℕ}
-    (hf : ComputableInO f (encPair encP enc) encB Tf Sf)
+    (hf : ComputableInO f (encProd encP enc) encB Tf Sf)
     (hpar : ComputableInO par encIn encP Tp Sp)
     (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
     ComputableInO (fun x => (list x).map fun a => f (par x, a)) encIn (encList encB)
@@ -172,21 +172,21 @@ theorem mapWith {f : π × α → β} {Tf Sf : π × α → ℕ}
         (encList enc (list x)).length +
         (encList encB ((list x).map fun a => f (par x, a))).length +
         listMax (fun a => Sf (par x, a)) (list x) := by
-  have hq := fst (encPair encP (encList encB)) enc
-  have hel := snd (encPair encP (encList encB)) enc
+  have hq := fst (encProd encP (encList encB)) enc
+  have hel := snd (encProd encP (encList encB)) enc
   have h := (ComputableInDegree.snoc encB).inO_one.comp (hq.snd'.prod (hf.comp (hq.fst'.prod hel)))
   obtain ⟨c, hc⟩ := hf.length_le
   obtain ⟨d, hd⟩ := hf.length_le_time
   have hstep : ComputableInO (fun q : (π × List β) × α => mapStep f q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encList encB)) enc) (encList encB)
-      (fun q => (encPair (encPair encP (encList encB)) enc q).length + Tf (q.1.1, q.2))
-      fun q => (encPair (encPair encP (encList encB)) enc q).length + Sf (q.1.1, q.2) :=
+      (encProd (encProd encP (encList encB)) enc) (encList encB)
+      (fun q => (encProd (encProd encP (encList encB)) enc q).length + Tf (q.1.1, q.2))
+      fun q => (encProd (encProd encP (encList encB)) enc q).length + Sf (q.1.1, q.2) :=
     h.mono (2 * c + 2 * d + 6) (fun q => by
       have := hd (q.1.1, q.2)
-      simp only [length_encPair, Function.comp_apply] at this ⊢
+      simp only [length_encProd, Function.comp_apply] at this ⊢
       nlinarith) fun q => by
       have := hc (q.1.1, q.2)
-      simp only [length_encPair, Function.comp_apply] at this ⊢
+      simp only [length_encProd, Function.comp_apply] at this ⊢
       nlinarith
   have hst (x : γ) (i : ℕ) :
       (encList encB (((list x).take i).foldl (mapStep f (par x)) [])).length ≤

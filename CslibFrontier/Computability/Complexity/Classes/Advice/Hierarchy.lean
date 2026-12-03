@@ -54,7 +54,7 @@ theorem PWithAdvice_ssubset_of_lt {lower upper : ℕ → ℕ}
   classical
   obtain ⟨N, hcap⟩ := Filter.eventually_atTop.mp hcap
   obtain ⟨predicates, hpredicates⟩ :=
-    (countable_P (encPair encBits encBits)).exists_eq_range ⟨∅, empty_mem_P⟩
+    (countable_P (encProd encBits encBits)).exists_eq_range ⟨∅, empty_mem_P⟩
   let observations (j : ℕ) (a : Fin (lower (j + N)) → Bool)
       (i : Fin (upper (j + N))) : Bool :=
     decide ((List.ofFn a, BitString.binaryWord (j + N) i.val) ∈ predicates j)
@@ -76,7 +76,7 @@ theorem PWithAdvice_ssubset_of_lt {lower upper : ℕ → ℕ}
     · exact List.length_replicate
   let lookup (p : List Bool × List Bool) : Bool :=
     p.1.getD (BitString.boundedBinaryValue p.1.length p.2) false
-  have hlookup : ComputableInPolyTime lookup (encPair encBits encBits) encBool :=
+  have hlookup : ComputableInPolyTime lookup (encProd encBits encBits) encBool :=
     ComputableInPolyTime.bitsGetDWithInput (by fun_prop)
       (ComputableInPolyTime.bitsBoundedBinaryValueWithInput
         (ComputableInPolyTime.length_bits_comp (by fun_prop)) (by fun_prop)) false

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Enum
 
 /-!
@@ -66,11 +66,7 @@ enc_structure encState : State where
 /-- Reading the network's prescribed initial configuration is polynomial-time. -/
 @[fun_prop] theorem Instance.computableInPolyTime_initial :
     ComputableInPolyTime Instance.initial encInstance encState := by
-  have hraw := ComputableInPolyTime.listToBits.comp
-    (by fun_prop : ComputableInPolyTime (fun I : Instance => I.doors.map Door.initial)
-      encInstance (encList encBool))
-  unfold Instance.initial
-  fun_prop
+  polytime [Instance.initial]
 
 /-- Check the state width and each explicitly listed, indexed door. -/
 @[expose] def checkStep (doors : List Door) (s t : State) : Bool :=
@@ -88,30 +84,6 @@ theorem checkStep_eq_true_iff (doors : List Door) (s t : State) :
     List.exists_mem_zipIdx', Step, State.Valid, Fin.exists_iff, State.ext_iff,
     Fin.getElem_fin]
 
-private theorem checkTraversal_polyTime :
-    ComputableInPolyTime
-      (fun q : (State × State) × (Door × ℕ) =>
-        let tunnel := q.2.1.tunnel (q.1.1.bits.getD q.2.2 false)
-        decide (q.1.1.location = tunnel.source) &&
-          (decide (q.1.2.location = tunnel.target) &&
-            decide (q.1.2.bits = q.1.1.bits.set q.2.2 (!q.1.1.bits.getD q.2.2 false))))
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encBool := by
-  have hlist := ComputableInPolyTime.bitsToList.comp
-    (by fun_prop : ComputableInPolyTime (fun q : (State × State) × (Door × ℕ) => q.1.1.bits)
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encBits)
-  have hi : ComputableInPolyTime (fun q : (State × State) × (Door × ℕ) => q.2.2)
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encUnary := by fun_prop
-  have hbit := ComputableInPolyTime.listGetDWithInput hlist hi false
-  have hraw := ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.listSetWithInput encBool hlist hi
-      (ComputableInPolyTime.bool_not.comp hbit))
-  have htunnel := Door.computableInPolyTime_tunnel (door := fun q => q.2.1) (by fun_prop) hbit
-  exact (ComputableInPolyTime.decide_eq' (left := fun q => q.1.1.location) (by fun_prop)
-      (encTunnel_source_polyTime htunnel)).bool_and'
-    ((ComputableInPolyTime.decide_eq' (left := fun q => q.1.2.location) (by fun_prop)
-        (encTunnel_target_polyTime htunnel)).bool_and'
-      (ComputableInPolyTime.decide_eq' (left := fun q => q.1.2.bits) (by fun_prop) hraw))
-
 /-- Checking an enabled traversal is polynomial-time in the network and endpoint states. -/
 @[fun_prop] theorem computableInPolyTime_checkStep {α : Type} {input : α ↪ List Bool}
     {doors : α → List Door} {s t : α → State}
@@ -119,15 +91,23 @@ private theorem checkTraversal_polyTime :
     (hs : ComputableInPolyTime s input encState)
     (ht : ComputableInPolyTime t input encState) :
     ComputableInPolyTime (fun a => checkStep (doors a) (s a) (t a)) input encBool := by
-  have htest := checkTraversal_polyTime.comp
-    (by fun_prop : ComputableInPolyTime
-      (fun p : α × (Door × ℕ) => ((s p.1, t p.1), p.2))
-      (encPair input (encPair encDoor encUnary))
-      (encPair (encPair encState encState) (encPair encDoor encUnary)))
-  have hany := ComputableInPolyTime.anyWithEncoding htest
-    (by fun_prop : ComputableInPolyTime (fun a : α => a) input input)
-    ((ComputableInPolyTime.zipIdx encDoor).comp hd)
   unfold checkStep
-  fun_prop
+  refine ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.anyWithInput (by polytime) ?_)
+  have hs' : ComputableInPolyTime (fun q : α × (Door × ℕ) => s q.1)
+      (encProd input (encProd encDoor encUnary)) encState := hs.comp (.fst _ _)
+  have ht' : ComputableInPolyTime (fun q : α × (Door × ℕ) => t q.1)
+      (encProd input (encProd encDoor encUnary)) encState := ht.comp (.fst _ _)
+  have : ComputableInPolyTime
+      (fun q : α × (Door × ℕ) => (s q.1).bits.set q.2.2 (!(s q.1).bits.getD q.2.2 false))
+      (encProd input (encProd encDoor encUnary)) encBits :=
+    ComputableInPolyTime.listToBits.comp (by fun_prop)
+  refine (show ComputableInPolyTime
+      (fun q : α × (Door × ℕ) =>
+        decide ((s q.1).location = (q.2.1.tunnel ((s q.1).bits.getD q.2.2 false)).source) &&
+          (decide ((t q.1).location = (q.2.1.tunnel ((s q.1).bits.getD q.2.2 false)).target) &&
+            decide ((t q.1).bits = (s q.1).bits.set q.2.2 (!(s q.1).bits.getD q.2.2 false))))
+      (encProd input (encProd encDoor encUnary)) encBool by fun_prop).of_enc_eq
+    fun ⟨_, _, _⟩ => rfl
 
 end Cslib.Complexity.SelfClosingDoor

@@ -30,7 +30,7 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 namespace SpaceContextTest
 
 /-- The registers: a counter and a word to compare it with. -/
-abbrev encReg : List Bool × List Bool ↪ List Bool := encPair encBits encBits
+abbrev encReg : List Bool × List Bool ↪ List Bool := encProd encBits encBits
 
 /-- The budget: the registers and the logarithm of the length of the input. -/
 abbrev budget (p : (List Bool × List Bool) × List Bool) : ℕ :=
@@ -48,21 +48,21 @@ example : step (([true, false], [true, true]), [false, true]) = none := by decid
 example : step (([true, true], [false, false]), []) = none := by decide
 
 theorem step_inSpace :
-    ComputableInSpace step (encPair encReg encBits) (encOption encReg) budget := by
+    ComputableInSpace step (encProd encReg encBits) (encOption encReg) budget := by
   have hreg := budget_registers (encR := encReg) (encA := encBits) (Bs := budget) (.refl _)
   have hbit : ComputableInSpace
       (fun p : (List Bool × List Bool) × List Bool => p.2[ofBits p.1.1]?)
-      (encPair encReg encBits) (encOption encBool) budget :=
+      (encProd encReg encBits) (encOption encBool) budget :=
     budget_inputBit (budget_ofBits hreg.fst') (.refl _)
   space [step]
 
 /-- The input length occurs both in a certificate and in the goal's workspace budget. -/
 example {α : Type} (encA : α ↪ List Bool) (test : α → List Bool → Bool)
     (htest : ComputableInSpace (fun p : List Bool × α => test p.2 p.1)
-      (encPair encBits encA) encBool
+      (encProd encBits encA) encBool
       fun p => (encBits p.1).length + Nat.log2 (encA p.2).length) :
     ComputableInSpace (fun p : List Bool × α => !(test p.2 p.1))
-      (encPair encBits encA) encBool
+      (encProd encBits encA) encBool
       fun p => (encBits p.1).length + Nat.log2 (encA p.2).length := by
   have hlen := budget_inputLength (encR := encBits) (encA := encA)
     (Bs := fun p => (encBits p.1).length + Nat.log2 (encA p.2).length) (.refl _)
@@ -72,7 +72,7 @@ example {α : Type} (encA : α ↪ List Bool) (test : α → List Bool → Bool)
 budget covers them as a bound of a sum by a sum that contains its terms. -/
 example {S : List Bool → ℕ} : ComputableInSpace
     (fun p : (List Bool × List Bool) × List Bool => (Cslib.BitString.increment p.1.1, p.1.2))
-    (encPair encReg encBits) encReg
+    (encProd encReg encBits) encReg
     fun p => (encReg p.1).length + S p.2 + Nat.log2 (encBits p.2).length := by
   space
 
@@ -80,23 +80,23 @@ example {S : List Bool → ℕ} : ComputableInSpace
 (`budget_subst`), next to the concatenation of the registers. `space` turns its unary value into
 binary (`budget_unaryToNat`) and concatenates (`budget_bitsAppend`). -/
 example {g : List Bool × List Bool → ℕ}
-    (hg : ComputableInSpace g (encPair encBits encBits) encUnary
+    (hg : ComputableInSpace g (encProd encBits encBits) encUnary
       fun q => (encBits q.1).length + Nat.log2 (encBits q.2).length) :
     ComputableInSpace
       (fun p : (List Bool × List Bool) × List Bool => (p.1.2 ++ p.1.1, g (p.1.1, p.2)))
-      (encPair encReg encBits) (encPair encBits encNat) budget := by
+      (encProd encReg encBits) (encProd encBits encNat) budget := by
   have hsub := budget_subst (encR := encReg) (Bs := budget) hg
     ((ComputableInLogSpace.fst encBits encBits).comp' (.fst encReg encBits)) (.refl _)
-    (.of_le fun p => by simp only [budget, length_encPair]; omega)
+    (.of_le fun p => by simp only [budget, length_encProd]; omega)
   space
 
 /-- A constant, the word of zeros of a stored width and the length of the input, under a budget
 that does not cover the input. -/
 example : ComputableInSpace
     (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2.length, 7))
-    (encPair encUnary encBits) (encPair encBits (encPair encNat encNat))
+    (encProd encUnary encBits) (encProd encBits (encProd encNat encNat))
     fun p => (encUnary p.1).length + Nat.log2 (encBits p.2).length := by
-  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encPair encUnary encBits)
+  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encProd encUnary encBits)
       encNat fun p => (encUnary p.1).length + Nat.log2 (encBits p.2).length :=
     budget_inputLength (.refl _)
   space
@@ -104,9 +104,9 @@ example : ComputableInSpace
 /-- A function of two groups of registers and the input, read as a function of the inner group
 next to the outer group and the input. -/
 example {f : (ℕ × ℕ) × List Bool → Bool} {T : (ℕ × ℕ) × List Bool → ℕ}
-    (hf : ComputableInSpace f (encPair (encPair encNat encNat) encBits) encBool T) :
+    (hf : ComputableInSpace f (encProd (encProd encNat encNat) encBits) encBool T) :
     ComputableInSpace (fun q : ℕ × ℕ × List Bool => f ((q.1, q.2.1), q.2.2))
-      (encPair encNat (encPair encNat encBits)) encBool fun q =>
+      (encProd encNat (encProd encNat encBits)) encBool fun q =>
         T ((q.1, q.2.1), q.2.2) + (encNat q.1).length + (encNat q.2.1).length +
           Nat.log2 (encBits q.2.2).length :=
   assoc_context hf
@@ -114,7 +114,7 @@ example {f : (ℕ × ℕ) × List Bool → Bool} {T : (ℕ × ℕ) × List Bool 
 -- The registers are not available under a budget that does not cover them.
 example (_S : ℕ × List Bool → ℕ) : True := by
   fail_if_success
-    have : ComputableInSpace (fun p : ℕ × List Bool => p.1 + 1) (encPair encNat encBits) encNat
+    have : ComputableInSpace (fun p : ℕ × List Bool => p.1 + 1) (encProd encNat encBits) encNat
         _S := by space
   trivial
 

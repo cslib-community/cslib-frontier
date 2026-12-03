@@ -476,15 +476,15 @@ namespace Simulation
 /-! The parts of the simulation of a counter program by a query machine. -/
 
 /-- The encoding of configurations: the label and the registers, in binary. -/
-abbrev encConfig : Config ↪ List Bool := encPair encNat (encList encNat)
+abbrev encConfig : Config ↪ List Bool := encProd encNat (encList encNat)
 
 /-- The encoding of a configuration with the bit read. -/
-abbrev encConfigRead : Config × Option Bool ↪ List Bool := encPair encConfig (encOption encBool)
+abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig (encOption encBool)
 
 theorem evalConfig_inSpace (e : Expr) :
     ComputableInSpace (fun s : Config => e.eval s.2) encConfig encNat
       fun s => (encConfig s).length :=
-  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encPair]; omega)
+  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encProd]; omega)
 
 theorem fst_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => x.1) encConfigRead encConfig
@@ -499,7 +499,7 @@ theorem evalConfigRead_inSpace (e : Expr) :
     ComputableInSpace (fun x : Config × Option Bool => e.eval x.1.2) encConfigRead encNat
       fun x => (encConfigRead x).length :=
   budget_comp (e.eval_inSpace) regs_inSpace
-    (.of_le fun x => by simp only [length_encPair]; omega)
+    (.of_le fun x => by simp only [length_encProd]; omega)
 
 theorem query_inSpace :
     ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
@@ -622,7 +622,7 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.1 ≤ P.
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hx
     have := length_encNat_le_of_le_pow (hr r hr')
     nlinarith
-  simp only [length_encPair]
+  simp only [length_encProd]
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded

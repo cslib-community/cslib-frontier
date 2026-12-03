@@ -437,9 +437,9 @@ theorem formulaWordEquation_eval_zero_iff (value : Bool) (word : List Bool)
       · rw [hinput, hfirst, hsecond]
         exact hw i
 
-private def addTag : List Bool := frame (encTermToken TermToken.add)
+private def addTag : List Bool := delimit (encTermToken TermToken.add)
 
-private def mulTag : List Bool := frame (encTermToken TermToken.mul)
+private def mulTag : List Bool := delimit (encTermToken TermToken.mul)
 
 private theorem encTerm_add {n : ℕ} (a b : Term n) :
     encTerm n (.add a b) = addTag ++ (encTerm n a ++ encTerm n b) := by
@@ -454,7 +454,7 @@ private theorem encTerm_const {n : ℕ} (z : ℤ) :
   encTerm_rename (Fin.elim0 : Fin 0 → Fin n) (fun i => i.elim0) (.const z)
 
 private def varWord (i : ℕ) : List Bool :=
-  frame (encTermToken (TermToken.var i))
+  delimit (encTermToken (TermToken.var i))
 
 private theorem encTerm_var_word {n : ℕ} (i : Fin n) :
     encTerm n (.var i) = varWord i.val := by
@@ -464,8 +464,8 @@ private theorem varWord_polyTime : ComputableInPolyTime varWord encUnary encBits
   have hunary : ComputableInPolyTime (fun i : ℕ => encUnary i) encUnary encBits :=
     of_eq fun _ => rfl
   have hbits := bitsCons (.const true) (bitsCons (.const false) hunary)
-  exact (ComputableInDegree.of_frame (encIn := encBits) (encMid := encBits)
-    (f := frame) (fun _ => rfl)).computableInPolyTime.comp hbits
+  exact (ComputableInDegree.of_delimit (encIn := encBits) (encMid := encBits)
+    (f := delimit) (fun _ => rfl)).computableInPolyTime.comp hbits
 
 private abbrev EncodedTermPolyTime {α : Type} (input : α ↪ List Bool) {n : α → ℕ}
     (term : (a : α) → Term (n a)) : Prop :=
@@ -561,7 +561,7 @@ private theorem booleanTerm_polyTime {α : Type} {input : α ↪ List Bool}
       (bitTerm (formulaWordGateValueWithAnswer (word a) (index a) false
         (fun j => if j = left a then l else r)) : Term (formulaEquationArity (word a)))) := by
     have hread : ComputableInPolyTime (fun p : α × ℕ => if p.2 = left p.1 then l else r)
-        (encPair input encNat) encBool :=
+        (encProd input encNat) encBool :=
       ite_decide (decide_eq' (snd input encNat) (hl.comp (fst input encNat))) (.const l) (.const r)
     exact EncodedTermPolyTime.bit
       (formulaWordGateValueWithAnswer_polyTime hw hi (.const false) hread)
@@ -599,7 +599,7 @@ private noncomputable def gateSquareWords (word : List Bool) (index : ℕ) : Lis
   let i := boundedGate word index
   squareWords (bitConstraint word i :: gateEquations word i)
 
-private abbrev encGate := encPair encBits encUnary
+private abbrev encGate := encProd encBits encUnary
 
 private theorem boundedGate_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => (boundedGate p.1 p.2).val) encGate encUnary := by

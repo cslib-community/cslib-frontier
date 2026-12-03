@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Interactive.GKR.Verifier
+meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.NormNum.Prime
@@ -35,6 +36,15 @@ namespace CslibFrontierTests.GKRUniformVerifier
 open Cslib Cslib.Interactive Cslib.Interactive.GKR Cslib.BitString Cslib.Complexity
   Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
+
+-- Short tables and coordinates are zero-padded. Extra entries are ignored.
+run_cmd do
+  let short := evalTableMLEMod 7 2 [5, 9, 13] [3]
+  let long := evalTableMLEMod 7 2 [5, 9, 13, 81, 32] [10, 7, 95]
+  unless short == 1 && long == 1 do
+    throwError "expected both table representations to evaluate to 1"
+
+example : evalTableMLEMod 0 0 [123] [] = 0 := by decide
 
 /-! ### 1. Exponential internal width (`2 ^ 60` gates per layer) -/
 
@@ -67,8 +77,8 @@ def expBadInst : Instance PowerSumParams where
   input := []
   claimedOutput := [1]
 
-theorem expZeroInst_correct : expZeroInst.CorrectOutput powerSumGKRFamily := by
-  rw [Instance.CorrectOutput]
+theorem expZeroInst_correct : expZeroInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+  rw [Instance.CorrectOutputFor]
   funext a
   have ha : a = fun j => j.elim0 := funext fun j => j.elim0
   subst ha
@@ -82,7 +92,7 @@ theorem expZeroInst_correct : expZeroInst.CorrectOutput powerSumGKRFamily := by
   rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq]
   simp [tableFn, binaryValue]
 
-theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutput powerSumGKRFamily := by
+theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumGKRFamily.circuit := by
   intro h
   have hEval := congrFun h (fun j => j.elim0)
   have hzero : tableFn 1000003 ((powerSumCircuit expPS).width 0) [] = fun _ => 0 := by
@@ -110,17 +120,61 @@ theorem expBadInst_sound (P : Cslib.Complexity.Prover Unit) :
   have hCost : layerCost (powerSumCircuit expPS) = 10356 := by decide
   simpa [expBadInst, powerSumGKRFamily, hCost] using h
 
+/-- The same false table on a circuit with `2 ^ 60` internal gates is rejected by a strict
+word verifier obtained from Boolean wiring uniformity alone. -/
+theorem expBadInst_delegated_sound :
+    ∃ check : LineEquation PowerSumParams → WordOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      ∀ P, acceptProb (verifierWithLineCheck powerSumCircuit check expBadInst) P ≤
+        10356 / 1000003 + 1 / 100 := by
+  obtain ⟨check, hclock, _, _, hs⟩ :=
+    exists_isOraclePPTOn_verifierWithLineCheck powerSumGKRFamily.uniform
+  refine ⟨check, hclock, fun P => ?_⟩
+  have h := acceptProb_verifierWithLineCheck_sound powerSumCircuit check hs expBadInst
+    (by unfold expBadInst; norm_num) expBadInst_incorrect P
+  have hCost : layerCost (powerSumCircuit expPS) = 10356 := by decide
+  simpa [expBadInst, hCost] using h
+
+/-- One uniform verifier accepts the zero output on the wide circuit with certainty and
+rejects its false output claim with probability at least two thirds. -/
+theorem expInst_delegated_proof :
+    ∃ V : PrimeInstance PowerSumParams → WordOracleComp Unit Bool,
+      (∃ P, 1 ≤ acceptProb (V ⟨expZeroInst, by unfold expZeroInst; norm_num⟩) P) ∧
+      ∀ P, acceptProb (V ⟨expBadInst, by unfold expBadInst; norm_num⟩) P ≤ 1 / 3 := by
+  obtain ⟨V, _, hV⟩ := exists_isInteractiveProof_uniform_primeInstance powerSumGKRFamily.uniform
+  exact ⟨V, hV.complete _ ⟨by decide, expZeroInst_correct⟩,
+    hV.sound _ (fun ⟨_, h⟩ => expBadInst_incorrect h)⟩
+
+/-- For the fixed depth-65 circuit and modulus, one complete delegated verifier has an
+affine clock over all input tables, including entries larger than the modulus. -/
+theorem expInst_delegated_linear_input :
+    ∃ (check : LineEquation PowerSumParams → WordOracleComp Unit Bool)
+      (t : Instance PowerSumParams → ℕ) (c : ℕ),
+      ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      (∀ xs, t {expZeroInst with input := xs} ≤ ((encNatList xs).length + 1) * c) ∧
+      ∃ P, acceptProb (verifierWithLineCheck powerSumCircuit check expZeroInst) P = 1 := by
+  let inputs (xs : List ℕ) := {expZeroInst with input := xs}
+  let S := 66 * 2 ^ 60
+  obtain ⟨check, t, Q, hm, _, htime, hc, _⟩ := exists_time_uniformVerifier_of_succinct
+    powerSumGKRFamily.uniform inputs (fun _ => S)
+    (fun _ => by change 2 ^ (powerSumCircuit expPS).width 0 ≤ 66 * 2 ^ 60; decide)
+    (PolyBounded.const (expZeroInst.controlLength encPowerSumParams))
+  exact ⟨check, t, Q S.log2, hm, htime, hc expZeroInst (by unfold expZeroInst; norm_num)
+    (by decide) expZeroInst_correct⟩
+
 theorem expZero_mem_language :
     (⟨expZeroInst, by unfold expZeroInst; norm_num⟩ : PrimeInstance PowerSumParams) ∈
       {a : PrimeInstance PowerSumParams |
         minModulus (powerSumGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
-          a.val.CorrectOutput powerSumGKRFamily} :=
+          a.val.CorrectOutputFor powerSumGKRFamily.circuit} :=
   ⟨by decide, expZeroInst_correct⟩
 
 theorem powerSumGKRFamily_mem_IP :
     {a : PrimeInstance PowerSumParams |
       minModulus (powerSumGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
-        a.val.CorrectOutput powerSumGKRFamily} ∈
+        a.val.CorrectOutputFor powerSumGKRFamily.circuit} ∈
       IP (encPrimeInstance PowerSumParams encPowerSumParams) :=
   powerSumGKRFamily.mem_IP_primeInstance
 
@@ -141,14 +195,14 @@ def smallBadInst : Instance PowerSumParams where
   input := [3, 5]
   claimedOutput := [273]
 
-theorem smallInst_correct : smallInst.CorrectOutput powerSumGKRFamily := by
-  rw [Instance.CorrectOutput]
+theorem smallInst_correct : smallInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+  rw [Instance.CorrectOutputFor]
   funext a
   have ha : a = fun j => j.elim0 := funext fun j => j.elim0
   subst ha
   decide
 
-theorem smallBadInst_incorrect : ¬ smallBadInst.CorrectOutput powerSumGKRFamily := by
+theorem smallBadInst_incorrect : ¬ smallBadInst.CorrectOutputFor powerSumGKRFamily.circuit := by
   intro h
   have hEval := congrFun h (fun j => j.elim0)
   revert hEval
@@ -212,7 +266,7 @@ private theorem isLogSpaceUniform_mixedCircuit :
   have hDepth : ComputableInLogSpace (fun _ : Unit => mixedCircuit.depth) encUnitIdx encUnary :=
     ComputableInLogSpace.const 1
   have hWidth : ComputableInLogSpace (fun q : Unit × ℕ => mixedCircuit.width q.2)
-      (encPair encUnitIdx encUnary) encUnary :=
+      (encProd encUnitIdx encUnary) encUnary :=
     (ComputableInLogSpace.ite_decide
       (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd encUnitIdx encUnary))
       (ComputableInLogSpace.const 2) (ComputableInLogSpace.const 1)).congr_fun fun q => by
@@ -275,14 +329,14 @@ def mixedBadInst : Instance Unit where
   input := [3, 5, 7, 11]
   claimedOutput := [8, 78]
 
-theorem mixedGoodInst_correct : mixedGoodInst.CorrectOutput mixedGKRFamily := by
-  rw [Instance.CorrectOutput]
+theorem mixedGoodInst_correct : mixedGoodInst.CorrectOutputFor mixedGKRFamily.circuit := by
+  rw [Instance.CorrectOutputFor]
   funext a
   change tableFn 101 (mixedCircuit.width (0 + 1)) [8, 77] a =
     mixedCircuit.output (tableFn 101 (mixedCircuit.width 0) [3, 5, 7, 11]) a
   rcases fin_mixed_cases a with rfl | rfl <;> decide
 
-theorem mixedBadInst_incorrect : ¬ mixedBadInst.CorrectOutput mixedGKRFamily := by
+theorem mixedBadInst_incorrect : ¬ mixedBadInst.CorrectOutputFor mixedGKRFamily.circuit := by
   intro h
   have hEval := congrFun h (fun _ => true)
   revert hEval
@@ -304,7 +358,7 @@ theorem mixedBadInst_sound (P : Cslib.Complexity.Prover Unit) :
 theorem mixedGKRFamily_mem_IP :
     {a : PrimeInstance Unit |
       minModulus (mixedGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
-        a.val.CorrectOutput mixedGKRFamily} ∈
+        a.val.CorrectOutputFor mixedGKRFamily.circuit} ∈
       IP (encPrimeInstance Unit encUnitIdx) :=
   mixedGKRFamily.mem_IP_primeInstance
 

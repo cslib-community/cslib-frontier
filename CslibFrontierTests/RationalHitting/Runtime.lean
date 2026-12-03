@@ -59,17 +59,17 @@ example : hittingGenerator (inputWord 1 2) = hittingListWord 1 2 :=
 
 example :
     ComputableInPolyTime (fun w : List Bool => parseInput (true :: w))
-      encBits (encOption (encPair encUnary encUnary)) := by
+      encBits (encOption (encProd encUnary encUnary)) := by
   fun_prop
 
 example :
     ComputableInPolyTime (fun p : ℕ × ℕ => encodeOutput (hittingList (p.1 + 1) (p.2 + 1)))
-      (encPair encUnary encUnary) encBits :=
+      (encProd encUnary encUnary) encBits :=
   computableInPolyTime_hittingList (by fun_prop) (by fun_prop)
 
 example :
     ComputableInPolyTime (fun p : List Bool × List Bool => hittingGenerator (p.1 ++ p.2))
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   hittingGenerator_polytime.comp (g := fun p : List Bool × List Bool => p.1 ++ p.2) (by fun_prop)
 
 example : (hittingList 1 1).dimension = 32768 := by decide

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.BindCompare
@@ -166,15 +167,15 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encrypt n k msg))
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
-    IsPPTOn (encPair (encPair encUnary encBits) encUnary)
-      (encPair (encPair encMsg encMsg) encBits)
+    IsPPTOn (encProd (encProd encUnary encBits) encUnary)
+      (encProd (encProd encMsg encMsg) encBits)
       (fun p => (lorToSingleAt valid encrypt Q adversary p.2).choose p.1.1 p.1.2) := by
-  let EIn := encPair (encPair encUnary encBits) encUnary
-  let E1 := encPair EIn encBits
-  let E2 := encPair E1 encLoRLoopState
-  let E3 := encPair E2 (encChoiceOut encMsg)
+  let EIn := encProd (encProd encUnary encBits) encUnary
+  let E1 := encProd EIn encBits
+  let E2 := encProd E1 encLoRLoopState
+  let E3 := encProd E2 (encChoiceOut encMsg)
   have hcondPair : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => (p.2, Q p.1.1)) EIn (encPair encUnary encUnary) := by
+      (fun p : (ℕ × List Bool) × ℕ => (p.2, Q p.1.1)) EIn (encProd encUnary encUnary) := by
     dsimp only [EIn]; fun_prop
   have hcond := (ComputableInPolyTime.unary_lt).comp hcondPair
   have hstart : IsPPTOn EIn encBits
@@ -206,10 +207,10 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     fun r choice => ((ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice),
       encLoRToSingleState ⟨true, r.1.1.1.2, r.1.1.2, ChoiceOut.state choice, r.2.2⟩)
   have hpost : ComputableInPolyTime (fun s : _ × ChoiceOut Msg => fPost s.1 s.2)
-      E3 (encPair (encPair encMsg encMsg) encBits) := by
+      E3 (encProd (encProd encMsg encMsg) encBits) := by
     dsimp only [E3, encChoiceOut]
     exact ComputableInPolyTime.prod (by fun_prop) hrec.encoding_comp
-  have hyes : IsPPTOn EIn (encPair (encPair encMsg encMsg) encBits)
+  have hyes : IsPPTOn EIn (encProd (encProd encMsg encMsg) encBits)
       (fun p : (ℕ × List Bool) × ℕ => do
         let st₀ ← adversary.start p.1.1 p.1.2
         let mid ← lorRunOn valid encrypt adversary p.1.1 p.1.2 true p.2 (st₀, [])
@@ -260,7 +261,7 @@ theorem isPPT_lorToSingleAt {Msg : Type} {encMsg : Msg ↪ List Bool}
           dsimp only [encGuessInput, encLoRLoopState]; fun_prop)
     have harg : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × (List Bool × List (List Bool)) => (q.1.1, q.2))
-        (encPair encGuessInput encLoRLoopState) encLoRStageInput := by
+        (encProd encGuessInput encLoRLoopState) encLoRStageInput := by
       dsimp only [encLoRStageInput, encGuessInput, encLoRLoopState]; fun_prop
     simpa only [lorToSingleAt] using IsPPTOn.cond (encLoRToSingleState_active_polyTime hdecoded)
       (hrun.bind_with (hadversary.guess.preprocess harg)) (ComputableInPolyTime.const false).isPPTOn
@@ -402,19 +403,14 @@ theorem lorHybridGameOn_step_gap {Msg : Type}
         apply_ite ProbComp.eval, lorToSingleStateDecoder.decode_enc]
     rw [lhs_eq false, lhs_eq true, rhs_eq false, rhs_eq true]
     simp only [PMF.monad_bind_eq_bind]
-    rw [sub_eq_sub_iff_add_eq_add, Game.coe_succProbability, Game.coe_succProbability,
-      Game.coe_succProbability, Game.coe_succProbability,
-      ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-      ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    congr 1
+    refine Game.succProbability_sub_eq_of_add_eq ?_
     refine PMF.bind_apply_add_eq_on_support fun keys _ =>
       PMF.bind_apply_add_eq_on_support fun st₀ _ =>
       PMF.bind_apply_add_eq_on_support fun mid _ =>
       PMF.bind_apply_add_eq_on_support fun choice _ => ?_
     cases valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
-    · simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, pmf_norm,
-        PMF.pure_apply, add_zero, zero_add]
-    · rfl
+    · simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    · exact add_comm _ _
   · have hle := Nat.le_of_not_lt hlt
     have heqR (bit : Bool) : ProbComp.eval
         (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary split) bit n) =

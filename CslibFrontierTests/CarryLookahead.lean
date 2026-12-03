@@ -106,7 +106,7 @@ theorem growingWidth_polynomialTime :
 /-- The modular and carry-save finishing generators are also uniform in the unary width. -/
 theorem modularAndFinish_polynomialTime :
     ComputableInPolyTime (fun w => ((carryLookaheadAdd w).code,
-      (carryLookaheadFinish w).code)) encUnary (encPair encCode encCode) :=
+      (carryLookaheadFinish w).code)) encUnary (encProd encCode encCode) :=
   computableInPolyTime_carryLookaheadAdd.prod
     computableInPolyTime_carryLookaheadFinish
 
@@ -114,7 +114,7 @@ theorem modularAndFinish_polynomialTime :
 theorem arbitraryDistance_polynomialTime :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => Cslib.Circuits.Boolean.CarryLookahead.stepCode p.1 p.2)
-      (encPair encUnary encNat) encCode :=
+      (encProd encUnary encNat) encCode :=
   Cslib.Circuits.Boolean.CarryLookahead.computableInPolyTime_stepCode
     (fst _ _) (snd _ _)
 

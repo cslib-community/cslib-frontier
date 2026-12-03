@@ -46,14 +46,14 @@ private theorem rotateLoops_eq (n : ℕ) (v : Fin n) (d : Unit) :
 
 private theorem polytime_rotateLoops :
     ComputableInPolyTime rotateLoops
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit)) := by
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit)) := by
   unfold rotateLoops
   fun_prop
 
 private theorem polytime_unitEval : ComputableInPolyTime
     (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
   unfold unitEval
   fun_prop
 
@@ -91,9 +91,9 @@ variable {C α D Input : Type} [FinEnum α] [FinEnum D]
   (rotate : ℕ × (ℕ × D) → ℕ × D) (fallback : C) (T q : ℕ) [NeZero q]
   (hg : ComputableInPolyTime graph input (Graph.encoding enc))
   (hr : ComputableInPolyTime rotate
-    (encPair encUnary (encPair encUnary labels)) (encPair encUnary labels))
+    (encProd encUnary (encProd encUnary labels)) (encProd encUnary labels))
   (he : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-    (encPair enc (encPair alphabet alphabet)) encBool)
+    (encProd enc (encProd alphabet alphabet)) encBool)
 
 example : ComputableInPolyTime
     (fun x => (graph x).amplify eval fallback rotate T q)

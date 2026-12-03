@@ -140,9 +140,9 @@ theorem computableInPolyTime_lyubashevskyExtractList :
   have htuple : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ((List Bool × Option (List ℤ)) × (List Bool × Option (List ℤ))) =>
         lyubashevskyExtractList ⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, ⟨p.2.2.1, p.2.2.2⟩⟩)
-      (encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits (encOption (encList encIntBin)))
-          (encPair encBits (encOption (encList encIntBin)))))
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encOption (encList encIntBin)))
+          (encProd encBits (encOption (encList encIntBin)))))
       (encList encIntBin) := by
     unfold lyubashevskyExtractList
     dsimp only
@@ -151,9 +151,9 @@ theorem computableInPolyTime_lyubashevskyExtractList :
       (fun r : LyubashevskyExtractInput => ((r.dims.m, r.dims.k),
         ((r.first.challenge, r.first.response), (r.second.challenge, r.second.response))))
       encLyubashevskyExtractInput
-      (encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits (encOption (encList encIntBin)))
-          (encPair encBits (encOption (encList encIntBin))))) :=
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encOption (encList encIntBin)))
+          (encProd encBits (encOption (encList encIntBin))))) :=
     (.of_eq fun _ => rfl)
   -- Elaborating the composite first avoids a costly higher-order unification with the goal.
   exact (htuple.comp hfields :)

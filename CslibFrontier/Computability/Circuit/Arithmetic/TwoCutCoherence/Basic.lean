@@ -338,6 +338,36 @@ theorem HasOneCutWidth.add {k d r₁ r₂ : ℕ} {f g : MvPolynomial σ F}
   · rw [Fin.sum_univ_add]
     simp
 
+/-- A single product `p * q` with `p ∈ R_k` and `q ∈ R_{d - k}` has one-cut width `1`. -/
+theorem hasOneCutWidth_mul {k d : ℕ} {p q : MvPolynomial σ F} (hp : p.IsHomogeneous k)
+    (hq : q.IsHomogeneous (d - k)) : HasOneCutWidth k d (p * q) 1 :=
+  ⟨fun _ ↦ p, fun _ ↦ q, fun _ ↦ hp, fun _ ↦ hq, by simp⟩
+
+/-- `HasOneCutWidth` is closed under finite sums, with the widths adding up. -/
+theorem HasOneCutWidth.sum {ι : Type*} {k d : ℕ} (s : Finset ι) {f : ι → MvPolynomial σ F}
+    {r : ι → ℕ} (h : ∀ i ∈ s, HasOneCutWidth k d (f i) (r i)) :
+    HasOneCutWidth k d (∑ i ∈ s, f i) (∑ i ∈ s, r i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    rw [Finset.sum_empty, Finset.sum_empty]
+    exact ⟨Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha]
+    exact (h a (s.mem_insert_self a)).add (ih fun i hi ↦ h i (Finset.mem_insert_of_mem hi))
+
+/-- Negation preserves `HasOneCutWidth`. -/
+theorem HasOneCutWidth.neg {R : Type*} [CommRing R] {k d r : ℕ} {f : MvPolynomial σ R}
+    (hf : HasOneCutWidth k d f r) : HasOneCutWidth k d (-f) r := by
+  obtain ⟨p, q, hp, hq, rfl⟩ := hf
+  exact ⟨fun i ↦ -p i, q, fun i ↦ (hp i).neg, hq, by simp⟩
+
+/-- Subadditivity of `HasOneCutWidth` for differences. -/
+theorem HasOneCutWidth.sub {R : Type*} [CommRing R] {k d r₁ r₂ : ℕ} {f g : MvPolynomial σ R}
+    (hf : HasOneCutWidth k d f r₁) (hg : HasOneCutWidth k d g r₂) :
+    HasOneCutWidth k d (f - g) (r₁ + r₂) := by
+  simpa [sub_eq_add_neg] using hf.add hg.neg
+
 /-- Subadditivity of `oneCutComplexity`. -/
 theorem oneCutComplexity_add_le {k d : ℕ} {f g : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hg : g.IsHomogeneous d) (hk : k ≤ d) :
@@ -583,6 +613,34 @@ end SpanDefs
 
 variable {σ F : Type*} [Field F]
 
+/-- Expansion in a basis: if `f ∈ P · R_{d - k}` and `b` is a basis of `P`, then
+`f = ∑ i, b i * q i` for some `q i ∈ R_{d - k}`. -/
+theorem exists_sum_basis_mul_of_mem_oneCutEndpointSpan {ι : Type*} [Fintype ι] {k d : ℕ}
+    {P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k)} (b : Module.Basis ι F P)
+    {f : MvPolynomial σ F} (hf : f ∈ oneCutEndpointSpan k d P) :
+    ∃ q : ι → MvPolynomial σ F, (∀ i, (q i).IsHomogeneous (d - k)) ∧
+      f = ∑ i, (b i : homogeneousSubmodule σ F k).val * q i := by
+  refine Submodule.span_induction (p := fun x _ ↦ ∃ q : ι → MvPolynomial σ F,
+      (∀ i, (q i).IsHomogeneous (d - k)) ∧ x = ∑ i, (b i : homogeneousSubmodule σ F k).val * q i)
+    ?_ ?_ ?_ ?_ hf
+  · rintro x ⟨p, hp, q, rfl⟩
+    let c := b.repr ⟨p, hp⟩
+    refine ⟨fun i ↦ c i • q.val,
+      fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact q.property.C_mul (c i), ?_⟩
+    have hp_val : p.val = ∑ i, c i • (b i : homogeneousSubmodule σ F k).val := by
+      have hp_eq : (⟨p, hp⟩ : P) = ∑ i, c i • b i := (b.sum_repr ⟨p, hp⟩).symm
+      simpa [map_sum] using congrArg (fun z : P ↦ z.val.val) hp_eq
+    rw [hp_val, Finset.sum_mul]
+    exact Finset.sum_congr rfl fun i _ ↦ by rw [smul_mul_assoc, mul_smul_comm]
+  · exact ⟨fun _ ↦ 0, fun _ ↦ isHomogeneous_zero σ F (d - k), by simp⟩
+  · rintro x y _ _ ⟨q₁, hq₁, rfl⟩ ⟨q₂, hq₂, rfl⟩
+    exact ⟨fun i ↦ q₁ i + q₂ i, fun i ↦ (hq₁ i).add (hq₂ i),
+      by simp [mul_add, Finset.sum_add_distrib]⟩
+  · rintro a x _ ⟨q, hq, rfl⟩
+    refine ⟨fun i ↦ a • q i,
+      fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hq i).C_mul a, ?_⟩
+    simp [Finset.smul_sum]
+
 /-- Existence of a one-cut decomposition of width `r` is equivalent to membership in `P · R_{d - k}`
 for some subspace `P ≤ R_k` of dimension at most `r`. -/
 theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPolynomial σ F} :
@@ -607,37 +665,8 @@ theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPoly
     have := Module.Finite.of_injective P.subtype Subtype.val_injective
     have := Module.Free.of_basis (Module.Basis.ofVectorSpace F P)
     let b := Module.finBasis F P
-    have hwidth : HasOneCutWidth k d f (Module.finrank F P) := by
-      rw [hasOneCutWidth_iff]
-      refine Submodule.span_induction (p := fun x _ ↦
-        ∃ q : Fin (Module.finrank F P) → MvPolynomial σ F,
-          (∀ i, (q i).IsHomogeneous (d - k)) ∧ x = ∑ i,
-            (b i : homogeneousSubmodule σ F k).val * q i)
-        ?_ ?_ ?_ ?_ hf |>.elim fun q ⟨hq, hxq⟩ ↦
-        ⟨fun i ↦ (b i : homogeneousSubmodule σ F k).val, q, fun i ↦ (b i).val.property, hq, hxq⟩
-      · rintro x ⟨p, hp, q, rfl⟩
-        let c := b.repr ⟨p, hp⟩
-        refine ⟨fun i ↦ c i • q.val,
-          fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact q.property.C_mul (c i), ?_⟩
-        have hp_eq : (⟨p, hp⟩ : P) = ∑ i, c i • b i := (b.sum_repr ⟨p, hp⟩).symm
-        have hp_val : p.val = ∑ i, c i • (b i : homogeneousSubmodule σ F k).val := by
-          have := congrArg (fun z : P ↦ z.val.val) hp_eq
-          simpa [map_sum] using this
-        rw [hp_val, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [smul_mul_assoc, mul_smul_comm]
-      · exact ⟨fun _ ↦ 0, fun _ ↦ isHomogeneous_zero σ F (d - k), by simp⟩
-      · rintro x y _ _ ⟨q₁, hq₁, rfl⟩ ⟨q₂, hq₂, rfl⟩
-        refine ⟨fun i ↦ q₁ i + q₂ i, fun i ↦ (hq₁ i).add (hq₂ i), ?_⟩
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ ↦ by ring
-      · rintro a x _ ⟨q, hq, rfl⟩
-        refine ⟨fun i ↦ a • q i,
-          fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hq i).C_mul a, ?_⟩
-        rw [Finset.smul_sum]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [mul_smul_comm]
-    exact hwidth.mono hdim
+    obtain ⟨q, hq, rfl⟩ := exists_sum_basis_mul_of_mem_oneCutEndpointSpan b hf
+    exact HasOneCutWidth.mono ⟨_, q, fun i ↦ (b i).val.property, hq, rfl⟩ hdim
 
 /-- `C_k(f)` equals the minimum dimension of a subspace `P ≤ R_k` with `f ∈ P · R_{d - k}`. -/
 theorem oneCutComplexity_eq_min_finrank_subspace [Finite σ] {k d : ℕ} {f : MvPolynomial σ F}
@@ -1070,6 +1099,32 @@ theorem threeFactorProductRank_le {σ F : Type*} [CommSemiring F] {k l d s : ℕ
     threeFactorProductRank k l d f ≤ s :=
   Nat.sInf_le h
 
+/-- A three-factor product decomposition of width `s` is a two-cut representation of width `s`
+with diagonal middle matrix. -/
+theorem HasThreeFactorWidth.hasTwoCutWidth {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
+    {f : MvPolynomial σ F} (h : HasThreeFactorWidth k l d f s) : HasTwoCutWidth k l d f s := by
+  classical
+  obtain ⟨p, m, q, hp, hm, hq, rfl⟩ := h
+  refine ⟨p, fun i j ↦ if i = j then m i else 0, q, hp, fun i j ↦ ?_, hq, by simp⟩
+  dsimp only
+  split_ifs
+  exacts [hm i, isHomogeneous_zero σ F (l - k)]
+
+/-- If `f = ∑ j, G j * Q j` where `G j` has a `(k, l - k)` one-cut decomposition of width `r j`
+and `Q j ∈ R_{d - l}`, then `f` has a three-factor decomposition of width `∑ j, r j`. -/
+theorem HasThreeFactorWidth.sum_mul {σ F ι : Type*} [CommSemiring F] [Fintype ι] {k l d : ℕ}
+    {G Q : ι → MvPolynomial σ F} {r : ι → ℕ} (hG : ∀ j, HasOneCutWidth k l (G j) (r j))
+    (hQ : ∀ j, (Q j).IsHomogeneous (d - l)) :
+    HasThreeFactorWidth k l d (∑ j, G j * Q j) (∑ j, r j) := by
+  simp only [hasOneCutWidth_iff] at hG
+  choose p m hp hm hGeq using hG
+  let e : Fin (∑ j, r j) ≃ Σ j, Fin (r j) := (Fintype.equivFinOfCardEq (by simp)).symm
+  refine ⟨fun x ↦ p (e x).1 (e x).2, fun x ↦ m (e x).1 (e x).2, fun x ↦ Q (e x).1,
+    fun _ ↦ hp _ _, fun _ ↦ hm _ _, fun _ ↦ hQ _, ?_⟩
+  rw [Fintype.sum_equiv e _ (fun x ↦ p x.1 x.2 * m x.1 x.2 * Q x.1) fun _ ↦ rfl,
+    Fintype.sum_sigma]
+  simp [hGeq, Finset.sum_mul]
+
 /-- Quadratic comparison between two-cut width and three-factor product rank:
 `C_{k,ℓ}(f) ≤ S_λ(f) ≤ C_{k,ℓ}(f)^2`. -/
 theorem twoCutComplexity_le_threeFactorProductRank_le_sq {σ F : Type*} [CommSemiring F]
@@ -1093,20 +1148,7 @@ theorem twoCutComplexity_le_threeFactorProductRank_le_sq {σ F : Type*} [CommSem
       _ = ∑ t : Fin (r ^ 2), p (e.symm t).1 * m (e.symm t).1 (e.symm t).2 * q (e.symm t).2 :=
           (Fintype.sum_equiv e.symm _ _ fun _ ↦ rfl).symm
   refine ⟨?_, threeFactorProductRank_le hsq⟩
-  refine le_csInf ⟨r ^ 2, hsq⟩ ?_
-  rintro s ⟨p', m', q', hp', hm', hq', rfl⟩
-  refine twoCutComplexity_le (hasTwoCutWidth_iff.mpr
-    ⟨p', fun i j ↦ if i = j then m' i else 0, q', hp', ?_, hq', ?_⟩)
-  · intro i j
-    dsimp only
-    split_ifs
-    · exact hm' i
-    · exact isHomogeneous_zero σ F (l - k)
-  · refine Finset.sum_congr rfl fun i _ ↦ ?_
-    rw [Finset.sum_eq_single i]
-    · simp
-    · intro j _ hji; simp [Ne.symm hji]
-    · intro h; exact absurd (Finset.mem_univ i) h
+  exact le_csInf ⟨r ^ 2, hsq⟩ fun s hs ↦ twoCutComplexity_le hs.hasTwoCutWidth
 
 end ABPAndProductRank
 

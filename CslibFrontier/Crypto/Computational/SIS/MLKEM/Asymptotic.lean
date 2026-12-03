@@ -241,7 +241,7 @@ private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePub
       ((Decoder.list (Decoder.list Decoder.nat)).decode
         (ModuleLWE.sampleDecoder.decode (sample x)).1)).getD (j + 1) []).getD i []
   have hentry : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encPair (encPair input encUnary) encUnary) (encList encNat) :=
+      (encProd (encProd input encUnary) encUnary) (encList encNat) :=
     ComputableInPolyTime.listGetDWithInput
       (ComputableInPolyTime.listGetDWithInput (hM.comp (by fun_prop)) (by fun_prop) [])
       (by fun_prop) []
@@ -353,20 +353,20 @@ private theorem isPPT_mlweWordReduction [∀ κ, NeZero (P κ).q] {r : ℕ → �
     (hP : ComputableInPolyTime P encUnary encParams) {A : Encryption.WordAdversary} (hA : A.IsPPT)
     (b : Bool) (pkOf : Params → List Bool → List Bool)
     (hpk : ComputableInPolyTime (fun x : ℕ × List Bool => pkOf (P x.1) x.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (ctOf : ℕ × List Bool → List Bool → ProbComp (List Bool))
-    (hct : IsPPTOn (encPair (encPair encUnary encBits) encBits) encBits
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun p : (ℕ × List Bool) × List Bool => ctOf p.1 p.2))
     (D : ModuleLWE.Distinguisher r (fun κ => (P κ).k) (fun κ => (P κ).n) (fun κ => (P κ).q))
     (heval : ∀ κ M t,
       ProbComp.eval (D κ M t) =
         ProbComp.eval (mlweWordReduction P A b pkOf ctOf (κ, ModuleLWE.encodeSample (M, t)))) :
     D.IsPPT := by
-  let E := encPair encUnary encBits
+  let E := encProd encUnary encBits
   have hW : IsPPTOn E encBool (mlweWordReduction P A b pkOf ctOf) := by
     refine (hA.choose.on.preprocess
       ((ComputableInPolyTime.fst encUnary encBits).prod hpk)).bind_with ?_
-    let F := encPair E (Encryption.encChoiceOut encBits)
+    let F := encProd E (Encryption.encChoiceOut encBits)
     have hvalid : ComputableInPolyTime
         (fun y : (ℕ × List Bool) × Encryption.ChoiceOut (List Bool) =>
           (kpke P).IsMessagePair y.1.1 (pkOf (P y.1.1) y.1.2) y.2.1.1 y.2.1.2)
@@ -381,7 +381,7 @@ private theorem isPPT_mlweWordReduction [∀ κ, NeZero (P κ).q] {r : ℕ → �
     have hguess := hA.guess.preprocess (show ComputableInPolyTime
       (fun z : ((ℕ × List Bool) × Encryption.ChoiceOut (List Bool)) × List Bool =>
         (z.1.1.1, z.1.2.2, z.2))
-      (encPair F encBits) _ by fun_prop)
+      (encProd F encBits) _ by fun_prop)
     exact IsPPTOn.cond hvalid (hctF.bind_with hguess) (ComputableInPolyTime.const false).isPPTOn
   exact (hW.preprocess (prepare := ModuleLWE.Input.words)
     (ComputableInPolyTime.of_eq fun _ => rfl)).congr
@@ -398,8 +398,8 @@ theorem isPPT_keyReduction [∀ κ, NeZero (P κ).q] (hP : ComputableInPolyTime 
   refine isPPT_mlweWordReduction hP hA b keySamplePublicKey
     (ComputableInPolyTime.keySamplePublicKey (hP.comp (by fun_prop)) (by fun_prop))
     ctOf ?_ (keyReduction P A b) ?_
-  · let E1 := encPair (encPair encUnary encBits) encBits
-    have hP1 := hP.comp (ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst'
+  · let E1 := encProd (encProd encUnary encBits) encBits
+    have hP1 := hP.comp (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'
     have hL : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => coinLength (P p.1.1))
         E1 encUnary := by
       unfold coinLength

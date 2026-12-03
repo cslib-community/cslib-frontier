@@ -35,7 +35,7 @@ example : Forest id 1 [3, 0, 1, 0, 0] :=
 -- Finite arity recognition suffices; no decoder or inhabitant of a semantic tree is supplied.
 example : ComputableInPolyTime
     (splitTree (fun b : Bool => if b then 3 else 0)) (encList encBool)
-    (encOption (encPair (encList encBool) (encList encBool))) :=
+    (encOption (encProd (encList encBool) (encList encBool))) :=
   splitTree_polyTime (ComputableInPolyTime.of_finite _)
     (maximum := 3) (by intro b; cases b <;> decide)
 

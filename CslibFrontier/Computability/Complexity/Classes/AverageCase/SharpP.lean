@@ -131,15 +131,15 @@ private noncomputable def countingEnsemble : Ensemble where
     omega
 
 private theorem computableInPolyTime_countingWord
-    (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     ComputableInPolyTime (fun q : ℕ × List Bool => countingWord V q.1 q.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   unfold countingWord
   fun_prop
 
 /-- The counting ensemble of a polynomial-time verifier is polynomial-time samplable. -/
 private theorem pSamp_countingEnsemble
-    (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     (countingEnsemble V p).PSamp := by
   refine ⟨countingSampler V p, ?_, fun _ => rfl⟩
   unfold countingSampler

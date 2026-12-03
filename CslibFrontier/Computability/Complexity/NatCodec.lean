@@ -409,7 +409,7 @@ theorem computableInPolyTime_pair {α β : Type} {encA : α ↪ List Bool} {encB
     {c₁ : NatCodec α} {c₂ : NatCodec β}
     (hc₁ : ComputableInPolyTime (fun a => c₁ a) encA encNat)
     (hc₂ : ComputableInPolyTime (fun b => c₂ b) encB encNat) :
-    ComputableInPolyTime (fun p => c₁.pair c₂ p) (encPair encA encB) encNat :=
+    ComputableInPolyTime (fun p => c₁.pair c₂ p) (encProd encA encB) encNat :=
   binary_pair' (hc₁.comp (fst encA encB)) (hc₂.comp (snd encA encB))
 
 end PolyTime

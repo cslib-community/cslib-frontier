@@ -21,8 +21,8 @@ open Cslib.LayeredDigraph.Subdivision
 -- The two IDs differ in their chain positions but decode to the same original label.
 example : decodeFlatQuery ⟨true, 3, 8, 11⟩ = ⟨true, 2, 2, 0, 3⟩ := rfl
 
-example : ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encPair encNat encNat) encNat
-    (fun p => (encPair encNat encNat p).length) :=
+example : ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encProd encNat encNat) encNat
+    (fun p => (encProd encNat encNat p).length) :=
   rootID_inSpace
 
 example : ComputableInSpace decodeFlatQuery (encFlatQuery encBool) (encQuery encBool)

@@ -198,7 +198,7 @@ private meta def applyCanonical (hTerm : Term) (hf? : Option Term) (hintTerms : 
       if hasPats then tryRule ``WP.of_execWithin_rename_eq 1
       else tryRule ``WP.of_execWithin_rename 0
     | true, some ``Exists => tryRule ``WP.Exact.of_spec_rename' 1
-    | true, some ``Exec =>
+    | true, some ``Cslib.Program.Exec =>
       if hasPats then tryRule ``WP.Exact.of_exec_rename_eq 1
       else tryRule ``WP.Exact.of_exec_rename 0
     | _, _ => pure none

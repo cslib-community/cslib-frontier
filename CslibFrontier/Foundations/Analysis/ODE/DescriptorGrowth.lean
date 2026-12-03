@@ -50,9 +50,8 @@ theorem exists_mul_exp_le_norm {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀
       (D.reconstruct (x₀ + D.Q₁' *ᵥ z₀) 0)).2
       (by rw [Q₁'_mulVec_reconstruct]; rfl)
     exact ⟨z, hz, by rw [h0, mulVec_sub, Q₁'_mulVec_reconstruct, add_sub_cancel_right]⟩
-  · let L := (toEuclideanLin (𝕜 := ℝ) (m := κ) (n := ι)).trans LinearMap.toContinuousLinearMap
-      D.Q₁'
-    refine ⟨C / (‖L‖ + 1), by positivity, fun z hz h0 t ht => ?_⟩
+  · obtain ⟨K, hK, hQ⟩ := D.Q₁'.exists_pos_forall_div_le_norm
+    refine ⟨C / K, div_pos hC hK, fun z hz h0 t ht => ?_⟩
     obtain ⟨-, hxs⟩ := (D.isSolutionOn_iff_realization (0 : Matrix Unit ι ℝ) hz₀
       (uniqueDiffOn_Ici 0)).1 hz
     have hd : ∀ τ ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => D.Q₁' *ᵥ (z τ - z₀))
@@ -60,11 +59,7 @@ theorem exists_mul_exp_le_norm {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀
       simpa [realization, LTISystem.IsSolutionOn] using hxs τ hτ
     have hxt := Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt hd ht
     rw [h0] at hxt
-    have hL : ‖WithLp.toLp 2 (D.Q₁' *ᵥ (z t - z₀))‖ ≤ ‖L‖ * ‖WithLp.toLp 2 (z t - z₀)‖ :=
-      L.le_opNorm (WithLp.toLp 2 (z t - z₀))
-    rw [hxt] at hL
-    have h := (hx t ht).trans hL
-    rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-    nlinarith [norm_nonneg L, norm_nonneg (WithLp.toLp 2 (z t - z₀))]
+    rw [div_mul_eq_mul_div]
+    exact hQ _ _ (hxt ▸ hx t ht)
 
 end DescriptorSystem.IndexOneDecoupling

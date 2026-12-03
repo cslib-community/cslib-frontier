@@ -17,9 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PowClog
 
@@ -29,31 +27,11 @@ import CslibFrontier.Foundations.Data.Nat.PowClog
 The theorem of [Goldwasser and Sipser][GoldwasserSipser1986] that private coins can be replaced
 by public coins with two extra moves, [Arora and Barak, Theorem 8.8][AroraBarak07]. A private-coin
 game verifier of `IPGameClass enc π` becomes a public-coin game verifier of
-`AMGameClass enc (Emulation.pattern (π ++ [.verifier]))`: every verifier move becomes an Arthur
-move and a Merlin move, and the coins are revealed by a last verifier move.
-
-The proof applies the emulation of
-`CslibFrontier.Computability.Complexity.Classes.IP.Games.Emulation`
-to the count of accepted coins:
-
-* The private coins are revealed by a last verifier move
-  (`Cslib.Complexity.Emulation.revealPayoff`).
-  The count of the game with this move, on the payoff that the coins agree with the transcript
-  and accept it, is the count of coins accepted against an optimal prover
-  (`Cslib.Complexity.Emulation.countFrom_revealPayoff`).
-* The verifier is first repeated `R(n)` times in parallel
-  (`Cslib.Complexity.IPGame.countAt_repeat`), which turns the yes/no gap `2` into `2 ^ R(n)`.
-* With `B(n)` bits of claims, the threshold `K = B + ⌈log₂ (6 c (B + 1))⌉`
-  (`Cslib.Complexity.Emulation.threshold`) and the initial claim `ρ(n) - R(n)`, Arthur accepts with
-  probability at least `5 / 6` on a member (`Cslib.Complexity.Emulation.two_le_three_mul_value`)
-  and at most `1 / 3` on a non-member (`Cslib.Complexity.Emulation.three_mul_value_le_one`). The
-  soundness error has a factor `μ ^ c` for a polynomial `μ` and the constant number `c` of
-  verifier moves, which the gap `2 ^ R(n)` beats for `R` a large multiple of the game size.
+`AMGameClass enc (Emulation.pattern (π ++ [.verifier]))`: every verifier move becomes a verifier
+move and a prover move, and the coins are revealed by a last verifier move.
 
 With round collapse [Babai and Moran][BabaiMoran1988] (`Cslib.Complexity.AMk_eq_AM`) this gives
-`IP[k] ⊆ AM[k + 2]` and `IP[k] = AM` for every constant `k ≥ 2`. Merging adjacent Merlin moves,
-the pattern of the emulation alternates in `k + 2` moves for an even `k` and in `k + 3` moves for
-an odd `k`; there the bound `k + 2` comes from round collapse.
+`IP[k] ⊆ AM[k + 2]` and `IP[k] = AM` for every constant `k ≥ 2`.
 
 ## Main definitions
 
@@ -68,6 +46,8 @@ an odd `k`; there the bound `k + 2` comes from round collapse.
   `Cslib.Complexity.Emulation.three_mul_value_le_one`: completeness and soundness of the
   emulation with the default threshold.
 * `Cslib.Complexity.Emulation.countFrom_revealPayoff`: revealing the coins.
+* `Cslib.Complexity.Emulation.computableInPolyTime_revealPayoff`: `revealPayoff` on dynamic shapes
+  is polynomial-time.
 * `Cslib.Complexity.IPGameClass_subset_AMGameClass`: **private coins versus public coins**.
 * `Cslib.Complexity.IPk_subset_AMk`: `IP[k] ⊆ AM[k + 2]`.
 * `Cslib.Complexity.IPk_eq_AM`: `IP[k] = AM` for `k ≥ 2`.
@@ -87,7 +67,7 @@ an odd `k`; there the bound `k + 2` comes from round collapse.
 
 namespace Cslib.Complexity
 
-open Finset Turing.MultiTapeTM Filter
+open Finset Turing.MultiTapeTM Filter GameShape
 
 variable {α : Type}
 
@@ -152,24 +132,24 @@ private theorem sound_arith (c B N κ : ℕ) (hc : 0 < c)
 
 /-- **Completeness with the default threshold**: with `c > 0` verifier moves of at most `B` bits
 in total, the padding `Z ≥ 2 (B + 6 c (B + 1))` and an initial claim `κ ≤ B` with `2 ^ κ` at most
-the count, Merlin wins the public-coin game with probability at least `2 / 3` (in fact `5 / 6`). -/
-theorem two_le_three_mul_value (B Z : ℕ) (V : List Bool → Bool) (g : List (IPMove × ℕ))
+the count, the prover wins the public-coin game with probability at least `2 / 3`. -/
+theorem two_le_three_mul_value (B Z : ℕ) (V : List Bool → Bool) (g : GameShape)
     (hc : 0 < verifierMoves g) (hZ : 2 * (B + 6 * verifierMoves g * (B + 1)) ≤ Z)
     (hg : verifierBits g ≤ B) (κ : ℕ) (hκ : κ ≤ B) (hN : 2 ^ κ ≤ countFrom g V []) :
-    2 ≤ 3 * AMGame.value true (shape B Z g)
+    2 ≤ 3 * evalRat true (shape B Z g)
       (fun t => ((check B Z (threshold (verifierMoves g) B) V g κ [] t).toNat : ℚ)) := by
   have hK := threshold_le (verifierMoves g) B hc
   linarith [one_sub_le_value B Z (threshold (verifierMoves g) B) (Nat.le_add_right B _)
     (by omega) V g hg κ hκ [] hN, complete_arith (verifierMoves g) B hc]
 
 /-- **Soundness with the default threshold**: with `c > 0` verifier moves, an initial claim
-`κ ≤ B` and a count `N` with `6 (72 c² (B + 1)²) ^ c N ≤ 2 ^ κ`, Merlin wins the public-coin game
-with probability at most `1 / 3`. -/
-theorem three_mul_value_le_one (B Z : ℕ) (V : List Bool → Bool) (g : List (IPMove × ℕ))
+`κ ≤ B` and a count `N` with `6 (72 c² (B + 1)²) ^ c N ≤ 2 ^ κ`, the prover wins the public-coin
+game with probability at most `1 / 3`. -/
+theorem three_mul_value_le_one (B Z : ℕ) (V : List Bool → Bool) (g : GameShape)
     (hc : 0 < verifierMoves g) (κ : ℕ) (hκ : κ ≤ B)
     (hN : 6 * (72 * verifierMoves g ^ 2 * (B + 1) ^ 2) ^ verifierMoves g * countFrom g V [] ≤
       2 ^ κ) :
-    3 * AMGame.value true (shape B Z g)
+    3 * evalRat true (shape B Z g)
       (fun t => ((check B Z (threshold (verifierMoves g) B) V g κ [] t).toNat : ℚ)) ≤ 1 := by
   linarith [value_le B Z (threshold (verifierMoves g) B)
     (6 * verifierMoves g * (B + 1) * 2 ^ (threshold (verifierMoves g) B - B)) (Nat.le_add_right B _)
@@ -189,78 +169,55 @@ theorem computableInPolyTime_threshold {γ : Type} {encIn : γ ↪ List Bool} (c
 move that reveals its coins: the transcript `t` of `L` bits followed by the coins `c` is accepted
 when the coins agree with `t` and accept it. -/
 def revealPayoff (msg : List Bool → ℕ → List Bool → List Bool) (dec : List Bool → List Bool → Bool)
-    (g : List (IPMove × ℕ)) (L : ℕ) (w : List Bool) : Bool :=
+    (g : GameShape) (L : ℕ) (w : List Bool) : Bool :=
   agrees (msg (w.drop L)) g 0 [] (w.take L) && dec (w.drop L) (w.take L)
 
 /-- **Revealing the coins**: the count of the shape followed by a verifier move of `ρ` bits, on
 the payoff `Cslib.Complexity.Emulation.revealPayoff`, is the number of coins accepted against an
 optimal prover. -/
 theorem countFrom_revealPayoff (msg : List Bool → ℕ → List Bool → List Bool)
-    (dec : List Bool → List Bool → Bool) (g : List (IPMove × ℕ)) {L : ℕ}
+    (dec : List Bool → List Bool → Bool) (g : GameShape) {L : ℕ}
     (hL : transcriptLength g = L) (ρ : ℕ) :
     countFrom (g ++ [(.verifier, ρ)]) (revealPayoff msg dec g L) [] =
       bestCount (ρ := ρ) (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g := by
-  simp only [countFrom, bestCount, count_append]
-  refine count_congr_of_length g fun t ht => ?_
-  rw [count_verifier, acceptedCoins, card_filter]
+  simp only [countFrom, bestCount, evalNat_append]
+  refine evalNat_congr_of_length g fun t ht => ?_
+  rw [evalNat_verifier, acceptedCoins, card_filter]
   refine sum_congr rfl fun c _ => ?_
-  simp only [count_nil, List.nil_append, List.append_nil, revealPayoff,
+  simp only [evalNat_nil, List.nil_append, List.append_nil, revealPayoff,
     List.take_left' (ht.trans hL), List.drop_left' (ht.trans hL)]
   cases agrees (msg (List.ofFn c)) g 0 [] t && dec (List.ofFn c) t <;> rfl
 
-theorem computableInPolyTime_agrees {γ : Type} {encIn : γ ↪ List Bool}
-    (G : List (IPMove × Polynomial ℕ)) {len : γ → ℕ} {msg : γ × ℕ × List Bool → List Bool}
-    (hlen : ComputableInPolyTime len encIn encUnary)
-    (hmsg : ComputableInPolyTime msg (encPair encIn (encPair encUnary encBits)) encBits)
-    {j : γ → ℕ} {p t : γ → List Bool} (hj : ComputableInPolyTime j encIn encUnary)
-    (hp : ComputableInPolyTime p encIn encBits) (ht : ComputableInPolyTime t encIn encBits) :
-    ComputableInPolyTime (fun x => agrees (fun j p => msg (x, j, p)) (evalShape G (len x)) (j x)
-      (p x) (t x)) encIn encBool := by
-  induction G generalizing j p t with
-  | nil => exact (ComputableInPolyTime.const true).of_enc_eq fun x => rfl
-  | cons y G ih =>
-    obtain ⟨mv, q⟩ := y
-    have hn : ComputableInPolyTime (fun x => q.eval (len x)) encIn encUnary :=
-      (ComputableInPolyTime.unary_eval q).comp hlen
-    cases mv
-    · have htake := ComputableInPolyTime.bitsTakeWithInput ht hn
-      have hm := ComputableInPolyTime.bitsRowWithInput hn (ComputableInPolyTime.const 0)
-        (hmsg.comp (ComputableInPolyTime.id'.prod (hj.prod hp)))
-      have hrec := ih (ComputableInPolyTime.unary_add' hj (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.bitsAppend hp htake) (ComputableInPolyTime.bitsDropWithInput ht hn)
-      refine (ComputableInPolyTime.bool_and' (ComputableInPolyTime.decide_eq' htake hm)
-        hrec).of_enc_eq fun x => ?_
-      simp only [evalShape, List.map_cons, agrees, BitString.listRow_zero]
-      rfl
-    · exact (ih (ComputableInPolyTime.unary_add' hj (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.bitsAppend hp (ComputableInPolyTime.bitsTakeWithInput ht hn))
-        (ComputableInPolyTime.bitsDropWithInput ht hn)).of_enc_eq fun x => rfl
-
-theorem computableInPolyTime_revealPayoff {γ : Type} {encIn : γ ↪ List Bool}
-    (G : List (IPMove × Polynomial ℕ)) {len L : γ → ℕ}
-    {msg : γ × List Bool × ℕ × List Bool → List Bool} {dec : γ × List Bool × List Bool → Bool}
-    (hlen : ComputableInPolyTime len encIn encUnary) (hL : ComputableInPolyTime L encIn encUnary)
-    (hmsg : ComputableInPolyTime msg (encPair encIn (encPair encBits (encPair encUnary encBits)))
-      encBits)
-    (hdec : ComputableInPolyTime dec (encPair encIn (encPair encBits encBits)) encBool)
-    {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun x => revealPayoff (fun c j p => msg (x, c, j, p))
-      (fun c t => dec (x, c, t)) (evalShape G (len x)) (L x) (w x)) encIn encBool := by
+/-- `revealPayoff` on a dynamic shape `g` is polynomial-time. -/
+theorem computableInPolyTime_revealPayoff {γ : Type} {enc : α ↪ List Bool}
+    {encIn : γ ↪ List Bool}
+    {a : γ → α} {g : γ → GameShape} {L : γ → ℕ}
+    {msg : α × List Bool × ℕ × List Bool → List Bool} {dec : α × List Bool × List Bool → Bool}
+    {w : γ → List Bool}
+    (ha : ComputableInPolyTime a encIn enc)
+    (hg : ComputableInPolyTime g encIn encGameShape)
+    (hL : ComputableInPolyTime L encIn encUnary)
+    (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits)
+    (hdec : ComputableInPolyTime dec (encDecInput enc) encBool)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime
+      (fun x => revealPayoff (fun c j p => msg (a x, c, j, p)) (fun c t => dec (a x, c, t))
+        (g x) (L x) (w x))
+      encIn encBool := by
   have hc := ComputableInPolyTime.bitsDropWithInput hw hL
   have ht := ComputableInPolyTime.bitsTakeWithInput hw hL
-  have hmsg' : ComputableInPolyTime (fun y : γ × ℕ × List Bool => msg (y.1, w y.1 |>.drop (L y.1),
-      y.2.1, y.2.2)) (encPair encIn (encPair encUnary encBits)) encBits :=
-    hmsg.comp ((ComputableInPolyTime.fst _ _).prod ((hc.comp (.fst _ _)).prod (.snd _ _)))
-  exact (ComputableInPolyTime.bool_and' (computableInPolyTime_agrees G hlen hmsg'
-    (.const 0) (.const []) ht) (hdec.comp (ComputableInPolyTime.id'.prod (hc.prod ht)))).of_enc_eq
-    fun _ => rfl
+  have hag := IPGame.computableInPolyTime_agrees ha hc hg
+    (ComputableInPolyTime.const 0) (ComputableInPolyTime.const []) ht hmsg
+  have hd := hdec.comp (ha.prod (hc.prod ht))
+  exact (ComputableInPolyTime.bool_and' hag hd).of_enc_eq fun _ => rfl
 
 /-! ### The public-coin verifier -/
 
 /-- The count of the shape `G` followed by a verifier move revealing `ρ(n)` coins, on the payoff
 `Cslib.Complexity.Emulation.revealPayoff`, is the count of the private-coin verifier. -/
-theorem countFrom_revealPayoff_eq_countAt (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ))
-    (ρ : Polynomial ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
+theorem countFrom_revealPayoff_eq_countAt (enc : α ↪ List Bool)
+    (G : List (GamePlayer × Polynomial ℕ)) (ρ : Polynomial ℕ)
+    (msg : α × List Bool × ℕ × List Bool → List Bool)
     (dec : α × List Bool × List Bool → Bool) (a : α) :
     countFrom (evalShape (G ++ [(.verifier, ρ)]) (enc a).length)
         (revealPayoff (fun c j p => msg (a, c, j, p)) (fun c t => dec (a, c, t))
@@ -270,13 +227,8 @@ theorem countFrom_revealPayoff_eq_countAt (enc : α ↪ List Bool) (G : List (IP
   exact countFrom_revealPayoff _ _ _ rfl _
 
 /-- The public-coin verifier emulating the private-coin verifier `msg`, `dec` of shape `G` with
-`ρ(n)` coins, where `n` is the length of the encoded instance: it runs
-`Cslib.Complexity.Emulation.check` with `B(n)` bits of claims, padding `Z(n)`, the default
-threshold and the initial claim `ρ(n) - T(n)`, on the shape `G` followed by a verifier move that
-reveals the coins. With `T(n)` parallel copies of a verifier accepting two thirds of the coins on
-a member, the initial claim `κ` satisfies the one-sided bound `2 ^ κ ≤ (3 / 4) ^ T(n) N` for the
-count `N`. -/
-def amVerifier (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ)) (ρ B Z T : Polynomial ℕ)
+`ρ(n)` coins, where `n` is the length of the encoded instance. -/
+def amVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomial ℕ)) (ρ B Z T : Polynomial ℕ)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
     (x : α × List Bool) : Bool :=
   check (B.eval (enc x.1).length) (Z.eval (enc x.1).length)
@@ -286,34 +238,21 @@ def amVerifier (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ)) (�
     (evalShape (G ++ [(.verifier, ρ)]) (enc x.1).length)
     (ρ.eval (enc x.1).length - T.eval (enc x.1).length) [] x.2
 
-theorem computableInPolyTime_amVerifier {enc : α ↪ List Bool} (G : List (IPMove × Polynomial ℕ))
-    (ρ B Z T : Polynomial ℕ) {msg : α × List Bool × ℕ × List Bool → List Bool}
-    {dec : α × List Bool × List Bool → Bool}
+theorem computableInPolyTime_amVerifier {enc : α ↪ List Bool}
+    (G : List (GamePlayer × Polynomial ℕ)) (ρ B Z T : Polynomial ℕ)
+    {msg : α × List Bool × ℕ × List Bool → List Bool} {dec : α × List Bool × List Bool → Bool}
     (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits)
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
-    ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encPair enc encBits) encBool := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encPair enc encBits)
+    ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encProd enc encBits) encBool := by
+  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encProd enc encBits)
       encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   have hB := (ComputableInPolyTime.unary_eval B).comp hn
-  have hL : ComputableInPolyTime (fun x : α × List Bool =>
-      transcriptLength (evalShape G (enc x.1).length)) (encPair enc encBits) encUnary := by
-    refine ((ComputableInPolyTime.unary_eval
-      (AMGame.transcriptLengthPoly (G.map fun x => (x.1.toAM, x.2)))).comp hn).of_enc_eq
-      fun x => ?_
-    simp only [Function.comp_apply, ← AMGame.transcriptLength_evalShape, ← toAM_evalShape,
-      transcriptLength_toAM]
-  have hignore {δ ε : Type} {e : δ ↪ List Bool} {out : ε ↪ List Bool}
-      {f : α × δ → ε} (hf : ComputableInPolyTime f (encPair enc e) out) :
-      ComputableInPolyTime (fun q : (α × List Bool) × δ => f (q.1.1, q.2))
-        (encPair (encPair enc encBits) e) out := hf.comp (by fun_prop)
-  exact computableInPolyTime_check (G ++ [(.verifier, ρ)]) (B := fun x => B.eval (enc x.1).length)
-    (Z := fun x => Z.eval (enc x.1).length)
-    (K := fun x => threshold ((G.map Prod.fst).count .verifier + 1) (B.eval (enc x.1).length))
-    (len := fun x => (enc x.1).length)
-    (V := fun x => revealPayoff (fun c j p => msg (x.1, c, j, p)) (fun c t => dec (x.1, c, t))
-      (evalShape G (enc x.1).length) (transcriptLength (evalShape G (enc x.1).length)))
-    hB ((ComputableInPolyTime.unary_eval Z).comp hn) (computableInPolyTime_threshold _ hB) hn
-    (fun hq => computableInPolyTime_revealPayoff G hn hL (hignore hmsg) (hignore hdec) hq)
+  have hG := (computableInPolyTime_evalShape G).comp hn
+  have hG' := (computableInPolyTime_evalShape (G ++ [(.verifier, ρ)])).comp hn
+  have hL := computableInPolyTime_transcriptLength hG
+  exact computableInPolyTime_check hB ((ComputableInPolyTime.unary_eval Z).comp hn)
+    (computableInPolyTime_threshold _ hB) hG'
+    (fun hq => computableInPolyTime_revealPayoff (.fst _ _) hG hL hmsg hdec hq)
     (ComputableInPolyTime.unary_sub' ((ComputableInPolyTime.unary_eval ρ).comp hn)
       ((ComputableInPolyTime.unary_eval T).comp hn)) (ComputableInPolyTime.const [])
     (ComputableInPolyTime.snd _ _)
@@ -364,20 +303,16 @@ private theorem eventually_mul_pow_mul_two_pow_le (D d : ℕ) :
     _ ≤ 3 ^ r := (Nat.pow_le_pow_iff_left two_ne_zero).1 h89
 
 /-- **Private coins versus public coins** [Goldwasser and Sipser][GoldwasserSipser1986],
-[Arora and Barak, Theorem 8.8][AroraBarak07]: a problem with a
-polynomial-time private-coin game verifier of pattern `π` has a polynomial-time public-coin game
-verifier in which every verifier move becomes an Arthur move followed by a Merlin move, followed
-by one more Arthur move and Merlin move. -/
-theorem IPGameClass_subset_AMGameClass {enc : α ↪ List Bool} (π : List IPMove) :
+[Arora and Barak, Theorem 8.8][AroraBarak07]: a problem with a polynomial-time private-coin game
+verifier of pattern `π` has a polynomial-time public-coin game verifier of pattern
+`Emulation.pattern (π ++ [.verifier])`. -/
+theorem IPGameClass_subset_AMGameClass {enc : α ↪ List Bool} (π : List GamePlayer) :
     IPGameClass enc π ⊆ AMGameClass enc (pattern (π ++ [.verifier])) := by
   rintro A ⟨G₀, ρ₀, msg₀, dec₀, hG₀, hmsg₀, hdec₀, hA⟩
-  -- the constant number of verifier moves of the emulated shape
   let c := (G₀.map Prod.fst).count .verifier + 1
-  -- the size of the game
-  let W : Polynomial ℕ := AMGame.transcriptLengthPoly (G₀.map fun x => (x.1.toAM, x.2)) + ρ₀ + 1
+  let W : Polynomial ℕ := transcriptLengthPoly G₀ + ρ₀ + 1
   obtain ⟨A₀, hA₀⟩ := eventually_atTop.1
     (eventually_mul_pow_mul_two_pow_le (6 * (288 * c ^ 2) ^ c) (4 * c))
-  -- `r = A w` copies and `b = r w` bits of claims, for the game size `w`
   let R : Polynomial ℕ := Polynomial.C (max A₀ 1) * W
   let B : Polynomial ℕ := R * W
   let Z : Polynomial ℕ := 2 * (B + 6 * Polynomial.C c * (B + 1))
@@ -397,15 +332,13 @@ theorem IPGameClass_subset_AMGameClass {enc : α ↪ List Bool} (π : List IPMov
   rw [countAt_repeat] at hN
   generalize countAt enc G₀ ρ₀ msg₀ dec₀ a = N₀ at hN h1 h2
   generalize (enc a).length = n at hN h1 h2 ⊢
-  -- the evaluated parameters
   have hc' : verifierMoves (evalShape (repeatShapePoly R G₀ ++ [(.verifier, R * ρ₀)]) n) = c := by
     simp [verifierMoves_evalShape, hGfst, c]
   have hRn : R.eval n = max A₀ 1 * W.eval n := by simp [R]
   have hBn : B.eval n = R.eval n * W.eval n := by simp [B]
   have hZn : Z.eval n = 2 * (B.eval n + 6 * c * (B.eval n + 1)) := by simp [Z]
   have hWn : W.eval n = transcriptLength (evalShape G₀ n) + ρ₀.eval n + 1 := by
-    simp only [W, Polynomial.eval_add, Polynomial.eval_one, ← AMGame.transcriptLength_evalShape,
-      ← toAM_evalShape, transcriptLength_toAM]
+    simp only [W, Polynomial.eval_add, Polynomial.eval_one, ← transcriptLength_evalShape]
   have hκ : (R * ρ₀).eval n - R.eval n ≤ B.eval n := by
     rw [Polynomial.eval_mul, hBn]
     exact (Nat.sub_le _ _).trans (Nat.mul_le_mul_left _ (by omega))
@@ -413,10 +346,9 @@ theorem IPGameClass_subset_AMGameClass {enc : α ↪ List Bool} (π : List IPMov
       B.eval n := by
     simp only [evalShape_append, verifierBits_append, evalShape_repeatShapePoly,
       verifierBits_repeatShape, evalShape_cons, evalShape_nil, verifierBits_verifier,
-      show verifierBits [] = 0 from rfl, Polynomial.eval_mul, hBn, Nat.add_zero, ← Nat.mul_add]
+      verifierBits_nil, Polynomial.eval_mul, hBn, Nat.add_zero, ← Nat.mul_add]
     have := verifierBits_le_transcriptLength (evalShape G₀ n)
     exact Nat.mul_le_mul_left _ (by omega)
-  -- the gap beats the soundness factor
   have hgap : 6 * (72 * c ^ 2 * (B.eval n + 1) ^ 2) ^ c * 2 ^ R.eval n ≤ 3 ^ R.eval n := by
     have hWr : W.eval n ≤ R.eval n := hRn ▸ Nat.le_mul_of_pos_left _ (by omega)
     have hAr : A₀ ≤ R.eval n :=
@@ -455,14 +387,12 @@ theorem IPGameClass_subset_AMGameClass {enc : α ↪ List Bool} (π : List IPMov
 
 /-- **Private coins versus public coins** in terms of `AM`: every fixed-pattern private-coin game
 is in `AM`. -/
-theorem IPGameClass_subset_AM {enc : α ↪ List Bool} (π : List IPMove) :
+theorem IPGameClass_subset_AM {enc : α ↪ List Bool} (π : List GamePlayer) :
     IPGameClass enc π ⊆ AM enc :=
   (IPGameClass_subset_AMGameClass π).trans (AMGameClass_subset_AM _)
 
 /-- **`IP[k] ⊆ AM[k + 2]`** [Goldwasser and Sipser][GoldwasserSipser1986], [Arora and
-Barak, Theorem 8.8][AroraBarak07], for every constant `k`. The proof
-goes through round collapse [Babai and Moran][BabaiMoran1988]: with adjacent Merlin moves merged,
-the pattern of the emulation has `k + 2` moves for an even `k` and `k + 3` moves for an odd `k`. -/
+Barak, Theorem 8.8][AroraBarak07], for every constant `k`. -/
 theorem IPk_subset_AMk {enc : α ↪ List Bool} (k : ℕ) : IPk enc k ⊆ AMk enc (k + 2) := by
   rw [AMk_eq_AM (by omega)]
   exact IPGameClass_subset_AM _
@@ -472,10 +402,8 @@ theorem IPk_subset_AMk {enc : α ↪ List Bool} (k : ℕ) : IPk enc k ⊆ AMk en
 theorem IPk_eq_AM {enc : α ↪ List Bool} {k : ℕ} (hk : 2 ≤ k) : IPk enc k = AM enc :=
   le_antisymm (IPGameClass_subset_AM _) (by rw [← AMk_eq_AM hk]; exact AMk_subset_IPk k)
 
-/-- **Private-coin games are in `NP/poly`**: a problem with a polynomial-time private-coin game
-verifier of any fixed pattern is in `AM` (`Cslib.Complexity.IPGameClass_subset_AM`), which is
-contained in `NP/poly` (`Cslib.Complexity.AM_subset_NPPoly`). In particular `IP[k] ⊆ NP/poly`. -/
-theorem IPGameClass_subset_NPPoly {enc : α ↪ List Bool} (π : List IPMove) :
+/-- **Private-coin games are in `NP/poly`**. -/
+theorem IPGameClass_subset_NPPoly {enc : α ↪ List Bool} (π : List GamePlayer) :
     IPGameClass enc π ⊆ NPPoly enc :=
   (IPGameClass_subset_AM π).trans AM_subset_NPPoly
 

@@ -37,7 +37,7 @@ public section
 namespace Cslib.DataStructure.AVLTree.PointerMachine.Structured
 
 open Cslib.PointerMachine SearchTree.PointerMachine
-open Cslib.Program (ExecWithin.skip ExecWithin.seq ExecWithin.branch_pos ExecWithin.branch_neg)
+open Cslib.Program (ExecWithin.seq)
 
 variable {M : Model} {extra regs : ℕ}
 
@@ -145,26 +145,23 @@ private theorem createLeaf_correct [LinearOrder M.Value] (zero maxSucc : M.Op)
       (∀ i, i ≠ 1 → i ≠ 2 → t.data i = s.data i) ∧
       (∀ i, i ≠ 0 → i ≠ 1 → i ≠ 5 → t.ptr i = s.ptr i) := by
   dsimp only
+  refine WP.exists_of (c := createLeaf zero maxSucc lt field source) (x := s) ?_
   let parentKey := ((s.deref 2).map (fun n => n.data 0)).getD (s.data 2)
   let side : Fin 2 := if M.evalTest lt (s.data 0) parentKey then 0 else 1
   let label : Label M extra := ⟨s.heap.length,
     fun f => if f = field then encode 1 else if f = 0 then s.data 0 else s.data (source f)⟩
   let q : State M (layout extra (regs + 1)) := (s.setData 1 (encode 1)).setData 2 parentKey
-  have e₁ : (Op.op zero 1 0 0).effect s = s.setData 1 (encode 0) := by
-    simp [Op.effect, Op.instr, Instr.effect, zero_spec]
-  have e₂ : (Op.op maxSucc 1 1 1).effect (s.setData 1 (encode 0)) = s.setData 1 (encode 1) := by
-    simp [Op.effect, Op.instr, Instr.effect, State.setData, max_spec, Function.update_idem]
-  have e₃ : (Op.loadData 2 0 2).effect (s.setData 1 (encode 1)) = q := by
-    have h21 : (2 : Fin ((regs + 1) + 2)) ≠ 1 := by
-      simp [Fin.ext_iff, Nat.mod_eq_of_lt (by omega : 2 < (regs + 1) + 2)]
-    cases h : s.deref 2 <;>
-      simp only [State.deref] at h <;>
-      simp [Op.effect, Op.instr, Instr.effect, q, parentKey, State.setData, State.deref, h, h21]
   have h01 : (0 : Fin (regs + 3)) ≠ 1 := by simp
   have h02 : (0 : Fin (regs + 3)) ≠ 2 := by
     simp [Fin.ext_iff, Nat.mod_eq_of_lt (by omega : 2 < regs + 3)]
   have h12 : (1 : Fin (regs + 3)) ≠ 2 := by
     simp [Fin.ext_iff, Nat.mod_eq_of_lt (by omega : 2 < regs + 3)]
+  have loadParent : (s.deref 2).elim ((s.setData 1 (encode 0)).setData 1 (encode 1))
+      (fun n => ((s.setData 1 (encode 0)).setData 1 (encode 1)).setData 2 (n.data 0)) = q := by
+    cases h : s.deref 2 <;>
+      simp [q, parentKey, State.setData, h, Ne.symm h12, Function.update_idem]
+  have htest : M.evalTest lt (q.data 0) (q.data 2) = M.evalTest lt (s.data 0) parentKey := by
+    simp [q, State.setData, h01, h02]
   have keyData : (fun f => q.data (leafRegisters field source f)) = label.data := by
     funext f
     by_cases hf : f = field
@@ -186,22 +183,18 @@ private theorem createLeaf_correct [LinearOrder M.Value] (zero maxSucc : M.Op)
   obtain ⟨t, run, heap, rep, size, cursor, rootReg, data, _, ptr, _⟩ :=
     SearchTree.PointerMachine.Structured.insertLeaf_correct (leafRegisters field source) side q
       vacancy
-  have branched : ExecWithin (.branch (.data lt 0 2)
-      (SearchTree.PointerMachine.Structured.insertLeaf (leafRegisters field source) 0)
-      (SearchTree.PointerMachine.Structured.insertLeaf (leafRegisters field source) 1)) q t
-      (extra + 9) := by
-    cases h : M.evalTest lt (s.data 0) parentKey
-    · exact ExecWithin.branch_neg (by simp [Test.Holds, q, State.setData, h01, h02, h])
-        (by simpa [side, h] using run)
-    · exact (ExecWithin.branch_pos (by simp [Test.Holds, q, State.setData, h01, h02, h])
-        (by simpa [side, h] using run)).mono (by omega)
-  have exec : ExecWithin (createLeaf zero maxSucc lt field source) s t (extra + 12) :=
-    (ExecWithin.seq (ExecWithin.op_eq e₁) (ExecWithin.seq (ExecWithin.op_eq e₂)
-      (ExecWithin.seq (ExecWithin.op_eq e₃) branched))).mono (by omega)
-  refine ⟨t, exec, by rwa [keyData] at heap, by rwa [keyData] at rep, ?_, size, cursor, rootReg,
-    fun i h1 h2 => exec.data_keep [1, 2] (createLeaf_dataDests zero maxSucc lt field source)
-      (by simp [h1, h2]), ptr⟩
-  simp [Matches, AVLTree.insert, mkNode, Ne.symm notKey]
+  cases h : M.evalTest lt (s.data 0) parentKey <;> (
+    pm_exec [createLeaf, zero_spec, max_spec, max_self, Nat.zero_add, loadParent, htest, h]
+    exact WP.of_execWithin (by simpa [side, h] using run) fun _ _ exec =>
+      ⟨exec.mono (by omega),
+        by
+          rw [keyData] at heap
+          simp only [side, h, Bool.false_eq_true, ↓reduceIte] at heap ⊢
+          exact heap,
+        by rwa [keyData] at rep,
+        by simp [Matches, AVLTree.insert, mkNode, Ne.symm notKey], size, cursor, rootReg,
+        fun i h1 h2 => exec.data_keep [1, 2] (createLeaf_dataDests zero maxSucc lt field source)
+          (by simp [h1, h2]), ptr⟩)
 
 private theorem ancestorStep_correct (zero maxSucc : M.Op) (heavy le : M.Test)
     (encode : ℕ → M.Value)
@@ -314,70 +307,65 @@ private theorem rebalance_correct [LinearOrder M.Value]
       (∀ i, i ≠ 1 → i ≠ 2 → t.data i = s.data i) ∧
       (∀ (a : ℕ) (f : Fin (extra + 1)), f ≠ field → (t.heap[a]?).map (fun n => n.data f) =
         (s.heap[a]?).map (fun n => n.data f)) := by
-  have main : ∃ t, ExecWithin (rebalanceAncestors zero maxSucc heavy le field) s t
-        (97 * cs.length + 2) ∧
-      ∃ tree, Represents t.heap none tree ∧
-        Matches encode field tree (AVLTree.insert query original) ∧ AddressesDistinct tree ∧
-        addresses tree = addresses (plug cs after) ∧ t.ptr 0 = none ∧ t.ptr 1 = root tree := by
-    apply WP.exists_execWithin
-    pm_exec [rebalanceAncestors]
-    refine Program.WP.loopUntil_indexed
-      (Climbing encode field original query (addresses (plug cs after))) 95
-      (fun k x hx ht => ?_) (k := cs.length)
-      ⟨cs, before, after, focused, rfl, originalMatch, focusedMatch, focusedValid, changedMatch,
-        path, rep, distinct, rfl, by simpa using cursor, by simpa using rootReg, by simp⟩
-      (fun j y _ hy holds n hn => ?_)
-    · -- One ancestor: balance it, reconnect, move up, and restore the null register.
-      obtain ⟨cs, before, after, focused, rfl, om, fm, fv, cm, path, rep, dist, fp, cur, top,
-        nil⟩ := hx
-      cases cs with
-      | nil => exact (ht (by simp [pm_simps, cur, nil, contextParent])).elim
-      | cons f cs =>
-        obtain ⟨d, label, sib, hplug, hpar, hpath⟩ := frame_view f
-        simp only [hplug] at om rep dist fp top
-        rw [hpar] at cur
-        obtain ⟨pathHere, pathTail⟩ := (hpath ..).mp path
-        obtain ⟨parentAVL, pm, pv⟩ := om.exists_valid_focus valid
-        obtain ⟨h, C, S, rfl, -, mC, mS⟩ := matches_nodeAt pm
-        obtain ⟨hC, hS⟩ := pv.heightConsistent.of_nodeSide
-        obtain rfl : C = focused := hC.eq_of_toBinaryTree_eq fv.heightConsistent
-          (mC.keys.symm.trans fm.keys)
-        have step : ∃ t, ExecWithin (ancestorStep zero maxSucc heavy le field) x t 94 ∧
+  refine WP.exists_of (c := rebalanceAncestors zero maxSucc heavy le field) (x := s) ?_
+  pm_exec [rebalanceAncestors]
+  refine Program.WP.loopUntil_indexed
+    (Climbing encode field original query (addresses (plug cs after))) 95
+    (fun k x hx ht => ?_) (k := cs.length)
+    ⟨cs, before, after, focused, rfl, originalMatch, focusedMatch, focusedValid, changedMatch,
+      path, rep, distinct, rfl, by simpa using cursor, by simpa using rootReg, by simp⟩
+    (fun j y _ hy holds n hn run => ?_)
+  · -- One ancestor: balance it, reconnect, move up, and restore the null register.
+    obtain ⟨cs, before, after, focused, rfl, om, fm, fv, cm, path, rep, dist, fp, cur, top,
+      nil⟩ := hx
+    cases cs with
+    | nil => exact (ht (by simp [pm_simps, cur, nil, contextParent])).elim
+    | cons f cs =>
+      obtain ⟨d, label, sib, hplug, hpar, hpath⟩ := frame_view f
+      simp only [hplug] at om rep dist fp top
+      rw [hpar] at cur
+      obtain ⟨pathHere, pathTail⟩ := (hpath ..).mp path
+      obtain ⟨parentAVL, pm, pv⟩ := om.exists_valid_focus valid
+      obtain ⟨h, C, S, rfl, -, mC, mS⟩ := matches_nodeAt pm
+      obtain ⟨hC, hS⟩ := pv.heightConsistent.of_nodeSide
+      obtain rfl : C = focused := hC.eq_of_toBinaryTree_eq fv.heightConsistent
+        (mC.keys.symm.trans fm.keys)
+      have hi := (valid_insert fv query).heightConsistent
+      obtain ⟨t, stepRun, tree, rt, mt, dt, at', ct, rootT⟩ :
+          ∃ t, ExecWithin (ancestorStep zero maxSucc heavy le field) x t 94 ∧
             ∃ tree, Represents t.heap none (plug cs tree) ∧
               Matches encode field tree
                 (balanceAt d (label.data 0) (AVLTree.insert query C) S) ∧
               AddressesDistinct (plug cs tree) ∧
               addresses tree = addresses (nodeAt d label after sib) ∧
               t.ptr 0 = contextParent cs ∧ t.ptr 1 = root (plug cs tree) := by
-          have hi := (valid_insert fv query).heightConsistent
-          cases d
-          · exact ancestorStep_correct zero maxSucc heavy le encode zero_spec max_spec heavy_spec
-              le_spec field notKey x cs label after sib _ S rep dist cm mS hi hS cur top
-          · exact ancestorStep_correct zero maxSucc heavy le encode zero_spec max_spec heavy_spec
-              le_spec field notKey x cs label sib after S _ rep dist mS cm hS hi cur top
-        refine Program.WP.seq (Program.WP.call step ?_)
-        rintro t ⟨tree, rt, mt, dt, at', ct, rootT⟩ n hn
-        refine WP.op ⟨by omega, cs.length, by simp, cs, nodeAt d label before sib, tree, _, rfl,
-          om, pm, pv, ?_, pathTail, rt, dt, ?_, by simpa [pm_simps] using ct,
-          by simpa [pm_simps] using rootT, by simp [pm_simps]⟩
-        · rwa [insert_nodeSide d _ h C S query pathHere]
-        · rwa [addresses_plug, at', ← addresses_plug]
-    · -- The loop ends at the root: no ancestor is left, and the focus is the whole tree.
-      obtain ⟨cs', before', after', focused', -, om, fm, fv, cm, -, rep', dist', fp, cur, top,
-        nil⟩ := hy
-      rcases cs' with _ | ⟨f, _⟩
-      · obtain rfl : focused' = original := fv.heightConsistent.eq_of_toBinaryTree_eq
-          valid.heightConsistent (fm.keys.symm.trans om.keys)
-        exact ⟨by omega, after', rep', cm, dist', fp, cur, top⟩
-      · obtain ⟨_, _, _, -, hpar, -⟩ := frame_view f
-        simp [pm_simps, cur, nil, hpar] at holds
-  obtain ⟨t, run, tree, rt, mt, dt, at', ct, rootT⟩ := main
-  exact ⟨t, tree, run, rt, mt, dt, at', ct, rootT,
-    run.length_eq (rebalance_keepsSize zero maxSucc heavy le field),
-    fun i h1 h2 => run.data_keep [1, 2] (rebalance_dataDests zero maxSucc heavy le field)
-      (by simp [h1, h2]),
-    fun a f hf => run.field_keep (rebalance_keepsSize zero maxSucc heavy le field)
-      (fun h => hf (rebalance_fieldDests zero maxSucc heavy le field f h)) a⟩
+        cases d
+        · exact ancestorStep_correct zero maxSucc heavy le encode zero_spec max_spec heavy_spec
+            le_spec field notKey x cs label after sib _ S rep dist cm mS hi hS cur top
+        · exact ancestorStep_correct zero maxSucc heavy le encode zero_spec max_spec heavy_spec
+            le_spec field notKey x cs label sib after S _ rep dist mS cm hS hi cur top
+      pm_exec
+      refine WP.of_execWithin stepRun fun _ _ => ?_
+      pm_exec
+      refine ⟨by omega, cs.length, by simp, cs, nodeAt d label before sib, tree, _, rfl,
+        om, pm, pv, ?_, pathTail, rt, dt, ?_, by simpa [pm_simps] using ct,
+        by simpa [pm_simps] using rootT, by simp [pm_simps]⟩
+      · rwa [insert_nodeSide d _ h C S query pathHere]
+      · rwa [addresses_plug, at', ← addresses_plug]
+  · -- The loop ends at the root: no ancestor is left, and the focus is the whole tree.
+    obtain ⟨cs', before', after', focused', -, om, fm, fv, cm, -, rep', dist', fp, cur, top,
+      nil⟩ := hy
+    rcases cs' with _ | ⟨f, _⟩
+    · obtain rfl : focused' = original := fv.heightConsistent.eq_of_toBinaryTree_eq
+        valid.heightConsistent (fm.keys.symm.trans om.keys)
+      exact ⟨after', run.mono (by omega), rep', cm, dist', fp, cur, top,
+        run.length_eq (rebalance_keepsSize zero maxSucc heavy le field),
+        fun i h1 h2 => run.data_keep [1, 2] (rebalance_dataDests zero maxSucc heavy le field)
+          (by simp [h1, h2]),
+        fun a f hf => run.field_keep (rebalance_keepsSize zero maxSucc heavy le field)
+          (fun h => hf (rebalance_fieldDests zero maxSucc heavy le field f h)) a⟩
+    · obtain ⟨_, _, _, -, hpar, -⟩ := frame_view f
+      simp [pm_simps, cur, nil, hpar] at holds
 
 /-- Creating a leaf and rebalancing its ancestors assigns only data registers one and two. -/
 private theorem missing_dataDests (zero maxSucc : M.Op) (lt heavy le : M.Test)
@@ -447,27 +435,6 @@ private theorem missing_correct [LinearOrder M.Value]
           List.getElem?_append_left hz]
       · rw [List.getElem?_modify_ne _ _ eq, List.getElem?_append_left hz]
 
-private theorem afterSeek_found (zero maxSucc : M.Op) (lt heavy le : M.Test)
-    (field : Fin (extra + 1)) (source : Fin (extra + 1) → Fin (regs + 3))
-    (s : State M (layout extra (regs + 1))) (cursor : s.ptr 0 ≠ none) :
-    ExecWithin (insertAfterSeek zero maxSucc lt heavy le field source) s (s.setPtr 5 none) 3 :=
-  ExecWithin.seq ExecWithin.op
-    (ExecWithin.branch_neg
-      (by simpa [Test.Holds, Op.effect, Op.instr, Instr.effect] using cursor)
-      (ExecWithin.skip (T := 0)))
-
-private theorem afterSeek_missing (zero maxSucc : M.Op) (lt heavy le : M.Test)
-    (field : Fin (extra + 1)) (source : Fin (extra + 1) → Fin (regs + 3))
-    (s : State M (layout extra (regs + 1))) (cursor : s.ptr 0 = none)
-    (t : State M (layout extra (regs + 1))) (time : ℕ)
-    (exec : ExecWithin (missing zero maxSucc lt heavy le field source) (s.setPtr 5 none) t
-      time) :
-    ExecWithin (insertAfterSeek zero maxSucc lt heavy le field source) s t (time + 2) :=
-  (ExecWithin.seq ExecWithin.op
-    (ExecWithin.branch_pos
-      (by simpa [Test.Holds, Op.effect, Op.instr, Instr.effect] using cursor) exec)).mono
-    (by omega)
-
 /-- The concrete finite program implements AVLTree.insert, preserving linked representation,
 address separation and payloads while allocating at most one record. Its instruction bound is
 linear in the original AVL height and logarithmic in the number of stored keys; the additive
@@ -492,47 +459,42 @@ theorem insert_correct [LinearOrder M.Value]
       ExecWithin (insert zero maxSucc lt heavy le field source) s t
         (210 * Nat.log 2 (original.elements.card + 1) + extra + 20) ∧
       InsertResult encode field source s t tree result original := by
+  refine WP.exists_of (c := insert zero maxSucc lt heavy le field source) (x := s) ?_
+  pm_exec [insert]
   obtain ⟨a, cs, focus, ea, ra⟩ :=
     SearchTree.PointerMachine.Structured.seek_correct lt compare s tree rep cursor
+  refine WP.of_execWithin ea fun _ _ => ?_
   have query := ra.data 0 (by simp)
   have rootA : a.ptr 1 = root tree :=
     (ra.ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout])).trans rootReg
   have visits : SearchTree.searchVisits (s.data 0) (keys tree) ≤ original.cachedHeight := by
     rw [matched.keys]; exact searchVisits_le_cachedHeight valid.heightConsistent _
-  obtain ⟨t, result, exec, outcome⟩ : ∃ t result,
-      ExecWithin (insert zero maxSucc lt heavy le field source) s t
-        (105 * original.cachedHeight + extra + 20) ∧
-      InsertResult encode field source s t tree result original := by
-    cases focus with
-    | nil =>
-      let cleared := a.setPtr 5 none
-      obtain ⟨b, result, eb, rb⟩ := missing_correct zero maxSucc lt heavy le encode
-        zero_spec max_spec compare heavy_spec le_spec field notKey source safe
-        cleared cs original (ra.reconstruction ▸ matched) valid (query.symm ▸ ra.path)
-        (ra.heap.symm ▸ ra.reconstruction ▸ rep) (ra.reconstruction ▸ distinct)
-        (by simpa [cleared, State.setPtr] using ra.parent)
-        (by simpa [cleared, State.setPtr, ra.reconstruction] using rootA)
-      have run := ExecWithin.seq ea
-        (afterSeek_missing zero maxSucc lt heavy le field source a ra.cursor b _ eb)
-      have depth := height_add_context_length_le cs (.nil : BinaryTree (Label M extra))
-      rw [← ra.reconstruction, matched.shape_height,
-        ← cachedHeight_eq_height valid.heightConsistent] at depth
-      exact ⟨b, result, run.mono (by omega),
-        ra.reconstruction ▸ rb.before ra.heap (fun i h1 _ => ra.data i h1) safe⟩
-    | node label left right =>
-      have present : AVLTree.contains (s.data 0) original = true := by
-        simp [contains_eq_searchTree, ← matched.keys, ← ra.found, ra.cursor, root]
-      have run := ExecWithin.seq ea
-        (afterSeek_found zero maxSucc lt heavy le field source a (by simp [ra.cursor, root]))
-      let t := a.setPtr 5 none
-      have ht_heap : t.heap = s.heap := ra.heap
-      refine ⟨t, tree, run.mono (by omega), ht_heap ▸ rep,
-        (insert_eq_self valid ((contains_eq_true valid.ordered _).mp present)).symm ▸ matched,
-        distinct, ?_, by simp [ht_heap],
-        ⟨Finset.Subset.refl _, Finset.subset_insert _ _⟩, fun i h1 _ => ra.data i h1,
-        fun _ _ _ _ => by simp only [ht_heap],
-        fun grows => absurd grows (by simp [ht_heap])⟩
-      simpa [t, State.setPtr] using rootA
-  exact ⟨t, result, exec, exec.mono (by have := valid.cachedHeight_le_two_mul_log; omega), outcome⟩
+  have hlog := valid.cachedHeight_le_two_mul_log
+  cases focus with
+  | nil =>
+    pm_exec [insertAfterSeek, ra.cursor, root]
+    obtain ⟨b, result, eb, rb⟩ := missing_correct zero maxSucc lt heavy le encode
+      zero_spec max_spec compare heavy_spec le_spec field notKey source safe
+      (a.setPtr 5 none) cs original (ra.reconstruction ▸ matched) valid (query.symm ▸ ra.path)
+      (ra.heap.symm ▸ ra.reconstruction ▸ rep) (ra.reconstruction ▸ distinct)
+      (by simpa [State.setPtr] using ra.parent)
+      (by simpa [State.setPtr, ra.reconstruction] using rootA)
+    refine WP.of_execWithin eb fun _ _ exec => ?_
+    have depth := height_add_context_length_le cs (.nil : BinaryTree (Label M extra))
+    rw [← ra.reconstruction, matched.shape_height,
+      ← cachedHeight_eq_height valid.heightConsistent] at depth
+    exact ⟨result, exec.mono (by omega), exec.mono (by omega),
+      ra.reconstruction ▸ rb.before ra.heap (fun i h1 _ => ra.data i h1) safe⟩
+  | node label left right =>
+    have present : AVLTree.contains (s.data 0) original = true := by
+      simp [contains_eq_searchTree, ← matched.keys, ← ra.found, ra.cursor, root]
+    pm_exec [insertAfterSeek, ra.cursor, root]
+    intro exec
+    exact ⟨tree, exec.mono (by omega), exec.mono (by omega), ra.heap ▸ rep,
+      (insert_eq_self valid ((contains_eq_true valid.ordered _).mp present)).symm ▸ matched,
+      distinct, by simpa [State.setPtr] using rootA, by simp [ra.heap],
+      ⟨Finset.Subset.refl _, Finset.subset_insert _ _⟩, fun i h1 _ => ra.data i h1,
+      fun _ _ _ _ => by simp only [State.heap_setPtr, ra.heap],
+      fun grows => absurd grows (by simp [ra.heap])⟩
 
 end Cslib.DataStructure.AVLTree.PointerMachine.Structured

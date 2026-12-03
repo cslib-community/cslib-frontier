@@ -14,6 +14,7 @@ public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Payoff
 public import CslibFrontier.Probability.Minimax.Value
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
@@ -298,18 +299,11 @@ theorem exists_correlatedMinMax_punisher [∀ j, Nonempty (S j)]
 marginal weight. -/
 private noncomputable def condOthersDist (σ : Convexity.StdSimplex ℝ (∀ j, S j))
     (i : ι) [DecidableEq (S i)] (a : S i) (ha : 0 < marginalWeight σ i a) :
-    Convexity.StdSimplex ℝ (∀ j : { j : ι // j ≠ i }, S j.val) where
-  weights := Finsupp.equivFunOnFinite.symm fun s =>
-    σ.weights (insertAction i a s) / marginalWeight σ i a
-  nonneg s := by
-    change 0 ≤ σ.weights (insertAction i a s) / marginalWeight σ i a
-    exact div_nonneg (σ.weights_nonneg (insertAction i a s)) ha.le
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    change (∑ s : ∀ j : { j : ι // j ≠ i }, S j.val,
-      σ.weights (insertAction i a s) / marginalWeight σ i a) = 1
-    rw [← Finset.sum_div, sum_insertAction_eq_sum_ite i a (fun s => σ.weights s),
-      ← marginalWeight_eq, div_self ha.ne']
+    Convexity.StdSimplex ℝ (∀ j : { j : ι // j ≠ i }, S j.val) :=
+  .ofFintype (fun s => σ.weights (insertAction i a s) / marginalWeight σ i a)
+    (fun s => div_nonneg (σ.weights_nonneg _) ha.le) (by
+      rw [← Finset.sum_div, sum_insertAction_eq_sum_ite i a (fun s => σ.weights s),
+        ← marginalWeight_eq, div_self ha.ne'])
 
 private theorem payoffAgainst_condOthersDist (G : PayoffGame ι S)
     (σ : Convexity.StdSimplex ℝ (∀ j, S j)) (i : ι) [DecidableEq (S i)] (a b : S i)

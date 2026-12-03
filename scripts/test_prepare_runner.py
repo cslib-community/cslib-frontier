@@ -103,7 +103,7 @@ class PrepareRunnerTests(unittest.TestCase):
     def test_workflow_reclaims_space_before_restoring_cache(self):
         workflow = (ROOT / ".github/workflows/lean_action_ci.yml").read_text()
         self.assertLess(workflow.index("scripts/ci/prepare-runner.sh"),
-                        workflow.index("- name: Restore .lake from the Actions cache"))
+                        workflow.index("- name: Restore .lake/packages from the Actions cache"))
 
     def test_only_authorized_jobs_can_select_a_billed_runner(self):
         lean_selected = (

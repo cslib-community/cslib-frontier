@@ -139,7 +139,7 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     ∃ clock bank,
       (machine M e).runFrom w (start k s (w.length, b, σ, q)) clock =
         .inr (.inl (ctx, (p, d, r), bank, [], none)) ∧
-      RawController.Output.decode ((B, m, p, r, 0), bank) =
+      RawController.Output.decode ⟨⟨B, m, p, r, 0⟩, bank⟩ =
         List.ofFn (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).eval ∧
       (machine M e).halted
@@ -198,8 +198,9 @@ theorem allowance_schedule_mono (k s : ℕ) (Q : Type) (N b q σ τ : ℕ) (hσ�
     Initializer.bankCells, parameters, Initializer.encMetadata, Initializer.encArgs,
     encParameters, RawController.Query.queryStateBound, ConcreteSupplier.encContext,
     ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace, ConcreteSupplier.metadataSpace,
-    QueryGate.encParams, Interpolation.encContext_apply,
-    Interpolation.encContextFields, encNat3, length_encPair]
+    QueryGate.encParams_apply, QueryGate.encParamsFields,
+    QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
+    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
   omega
 
 /-- One candidate allowance, uniformly enlarged to the first excluded schedule metadata. -/

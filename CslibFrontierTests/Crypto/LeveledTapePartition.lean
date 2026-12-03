@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
@@ -21,30 +22,30 @@ namespace CslibFrontierTests.Crypto.LeveledTapePartition
 
 open Turing.MultiTapeTM Cslib.Crypto.Homomorphic
 
-private abbrev inputEncoding := encPair encBits (encPair encUnary encUnary)
+private abbrev inputEncoding := encProd encBits (encProd encUnary encUnary)
 
 private def partition (p : List Bool × ℕ × ℕ) : List Bool × List Bool × List Bool :=
   (p.1.take p.2.1, (p.1.drop p.2.1).take p.2.2, (p.1.drop p.2.1).drop p.2.2)
 
 private theorem partition_linear : ComputableInDegree partition inputEncoding
-    (encPair encBits (encPair encBits encBits)) 1 1 := by
-  have hw := ComputableInDegree.fst encBits (encPair encUnary encUnary)
+    (encProd encBits (encProd encBits encBits)) 1 1 := by
+  have hw := ComputableInDegree.fst encBits (encProd encUnary encUnary)
   have hc := (ComputableInDegree.fst encUnary encUnary).comp
-    (ComputableInDegree.snd encBits (encPair encUnary encUnary))
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
   have he := (ComputableInDegree.snd encUnary encUnary).comp
-    (ComputableInDegree.snd encBits (encPair encUnary encUnary))
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
   have hrest := ComputableInDegree.bitsDrop.comp (hw.prod hc)
   exact (ComputableInDegree.bitsTake.comp (hw.prod hc)).prod
     ((ComputableInDegree.bitsTake.comp (hrest.prod he)).prod
       (ComputableInDegree.bitsDrop.comp (hrest.prod he)))
 
 -- No fixed cutoff or tape-length bound: every unary count and raw word is charged linearly.
-example : ComputableInO partition inputEncoding (encPair encBits (encPair encBits encBits))
+example : ComputableInO partition inputEncoding (encProd encBits (encProd encBits encBits))
     (fun p => p.1.length + p.2.1 + p.2.2 + 1)
     (fun p => p.1.length + p.2.1 + p.2.2 + 1) := by
   apply (ComputableInO.of_linear partition_linear).mono 2 <;>
     intro p <;>
-    simp only [inputEncoding, length_encPair, encBits_apply, encUnary_apply,
+    simp only [inputEncoding, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate] <;> omega
 
 -- This equality checks the real consumer, including the selected message and false tag.
@@ -69,5 +70,17 @@ example : partition ([true, false, true], 1, 1) = ([true], [false], [true]) := r
 example : partition ([true, false], 0, 0) = ([], [], [true, false]) := rfl
 example : partition ([true, false], 100, 100) = ([true, false], [], []) := by decide
 example : partition ([], 100, 100) = ([], [], []) := by decide
+
+-- The first row encrypts two different messages under the same destination key.
+-- The second row leaves its last allocated seed unused.
+example : Cslib.Crypto.Homomorphic.Leveled.keyLinkEncryptionCalls 7 1 2 false
+    [([true], [true, false]), ([false], [false]), ([true, true], [])] [true, false, false, true] =
+      [((7, [false], true), [true]), ((7, [false], false), [false]),
+        ((7, [true, true], false), [false])] := by decide
+
+-- The splice inserts the challenge between these calls without encrypting it.
+example : Cslib.Crypto.Homomorphic.Leveled.spliceEncryptionCalls 7 1 3 []
+    ([false], [true, false, true]) ([true], []) [] 1 [true, false] =
+      [((7, [true], false), [true]), ((7, [true], true), [false])] := by decide
 
 end CslibFrontierTests.Crypto.LeveledTapePartition
