@@ -7,10 +7,9 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-import Mathlib.Data.Nat.Bitwise
+public import CslibFrontier.Logics.ScopedVar
+public import Mathlib.Data.Nat.Size
 import Mathlib.Data.Nat.Find
-import Mathlib.Data.Nat.Size
 
 /-!
 # The Two-Sorted Bounded Arithmetic Theory `VPV`
@@ -25,24 +24,24 @@ Definitions 8.1–8.2 of the authors' draft):
   `fSE`, open-formula string comprehension `F_{φ,t}` and bounded number minimization `f_{φ,t}` with
   `ℒ_A^2` bounds, and Cobham limited recursion `F_{G,H,t}` with `ℒ_A^2` length bounds), open
   `ℒ_FP`-formulas, and bounded-quantifier formulas `Σ₀ᴮ(ℒ_FP)`. (The published 2010 monograph,
-  Chapter 8 Section 8B, equivalently omits fresh `f_{φ,t}` symbols above the `ℒ_{FAC⁰}` layer while
+  Chapter VIII, §VIII.2, equivalently omits fresh `f_{φ,t}` symbols above the `ℒ_{FAC⁰}` layer while
   retaining `F_{φ,t}` for all open `ℒ_FP`-formulas; both presentations yield the same open
   quantifier elimination and `Σ₀ᴮ(ℒ_FP)` comprehension, induction, and minimization schemes.)
 * Two-sorted models `VPVModel` axiomatized strictly by the universal theory: `B1`–`B11`, `L1`, `L2`
   from `2-BASIC`, the predecessor axioms `B12'` and `B12''`, the `fSE` defining axiom and `SE'`,
   the bit-defining axiom of `F_{φ,t}`, the defining axiom of `f_{φ,t}`, and the base and truncated
   step axioms of `F_{G,H,t}`.
-* Derivation of `B12`, `SE`, open induction, order transitivity, full bit-extensionality, explicit
-  `ℒ_A^2` polynomial bounds for all `ℒ_FP` terms, quantifier elimination from `Σ₀ᴮ(ℒ_FP)` to open
-  `ℒ_FP`-formulas (Lemma 8.3), and the `Σ₀ᴮ(ℒ_FP)-COMP`, `Σ₀ᴮ(ℒ_FP)-IND`, and `Σ₀ᴮ(ℒ_FP)-MIN`
-  schemes (Lemma 8.7).
+* Semantic derivation in every `VPVModel` of `B12`, `SE`, open induction, order transitivity,
+  full bit-extensionality, explicit `ℒ_A^2` polynomial bounds for all `ℒ_FP` terms, quantifier
+  elimination from `Σ₀ᴮ(ℒ_FP)` to open `ℒ_FP`-formulas (Lemma 8.3), and the `Σ₀ᴮ(ℒ_FP)-COMP`,
+  `Σ₀ᴮ(ℒ_FP)-IND`, and `Σ₀ᴮ(ℒ_FP)-MIN` schemes (Lemma 8.7).
 * The standard model `standardVPVModel` on `(ℕ, ℕ)` (representing finite binary strings via
   `Nat.testBit` and `Nat.size`), witnessing consistency of `VPVModel`.
 
 ## Main definitions
 
-* `Cslib.Logic.BoundedArithmetic.Sort2`, `Var`: the two sorts (numbers and finite binary strings)
-  and typed de Bruijn variables.
+* `Cslib.Logic.BoundedArithmetic.Sort2`, `Env`: the two sorts (numbers and finite binary strings)
+  and two-sorted environments (over `Cslib.Logic.ScopedVar` and `Cslib.Logic.ScopedEnv`).
 * `Cslib.Logic.BoundedArithmetic.L2NumTerm`: base `ℒ_A^2` number terms (`0, 1, +, ·, |X|`).
 * `Cslib.Logic.BoundedArithmetic.LFPNumTerm`, `LFPStrTerm`, `OpenFormula`, `TermEnv`: mutually
   inductive syntax of `ℒ_FP` terms and quantifier-free `ℒ_FP`-formulas.
@@ -59,7 +58,7 @@ Definitions 8.1–8.2 of the authors' draft):
 * `Cslib.Logic.BoundedArithmetic.VPVModel.eval_le_bound`, `VPVModel.len_eval_le_lenBound`: every
   `ℒ_FP` number term (and the length of every `ℒ_FP` string term) is bounded by an `ℒ_A^2` term.
 * `Cslib.Logic.BoundedArithmetic.VPVModel.realize_toOpen`: every `Σ₀ᴮ(ℒ_FP)` formula is equivalent
-  in `VPV` to its open `ℒ_FP`-formula translation `toOpen`.
+  in every `VPVModel` to its open `ℒ_FP`-formula translation `toOpen`.
 * `Cslib.Logic.BoundedArithmetic.VPVModel.sigma0B_comp`, `VPVModel.sigma0B_ind`,
   `VPVModel.sigma0B_min`: the `Σ₀ᴮ(ℒ_FP)-COMP`, `Σ₀ᴮ(ℒ_FP)-IND`, and `Σ₀ᴮ(ℒ_FP)-MIN` schemes hold
   in every `VPVModel`.
@@ -83,22 +82,16 @@ inductive Sort2 : Type
   | str
   deriving DecidableEq, Repr
 
-/-- Typed de Bruijn variable into a two-sorted context `Γ`. -/
-inductive Var : List Sort2 → Sort2 → Type
-  | here {s : Sort2} {Γ : List Sort2} : Var (s :: Γ) s
-  | there {s t : Sort2} {Γ : List Sort2} : Var Γ s → Var (t :: Γ) s
-  deriving DecidableEq, Repr
-
 /-- Number terms in the base two-sorted vocabulary `ℒ_A^2` (`0, 1, +, ·, |X|`). Since `ℒ_A^2` has
 no string function symbols, string-length terms `|X|` apply only to string variables; these terms
 serve as explicit polynomial bounds in comprehension, minimization, and limited recursion. -/
 inductive L2NumTerm : List Sort2 → Type
-  | var {Γ : List Sort2} : Var Γ .num → L2NumTerm Γ
+  | var {Γ : List Sort2} : ScopedVar Γ .num → L2NumTerm Γ
   | zero {Γ : List Sort2} : L2NumTerm Γ
   | one {Γ : List Sort2} : L2NumTerm Γ
   | add {Γ : List Sort2} : L2NumTerm Γ → L2NumTerm Γ → L2NumTerm Γ
   | mul {Γ : List Sort2} : L2NumTerm Γ → L2NumTerm Γ → L2NumTerm Γ
-  | len {Γ : List Sort2} : Var Γ .str → L2NumTerm Γ
+  | len {Γ : List Sort2} : ScopedVar Γ .str → L2NumTerm Γ
 
 mutual
 
@@ -106,7 +99,7 @@ mutual
 string-extensionality witness `fSE`, and bounded minimization `minNum t φ` (`f_{φ,t}`) for an
 `ℒ_A^2` bound `t` and an open `ℒ_FP`-formula `φ`. -/
 inductive LFPNumTerm : List Sort2 → Type
-  | var {Γ : List Sort2} : Var Γ .num → LFPNumTerm Γ
+  | var {Γ : List Sort2} : ScopedVar Γ .num → LFPNumTerm Γ
   | zero {Γ : List Sort2} : LFPNumTerm Γ
   | one {Γ : List Sort2} : LFPNumTerm Γ
   | add {Γ : List Sort2} : LFPNumTerm Γ → LFPNumTerm Γ → LFPNumTerm Γ
@@ -121,7 +114,7 @@ inductive LFPNumTerm : List Sort2 → Type
 comprehension `compStr t φ` (`F_{φ,t}`) with `ℒ_A^2` bound `t`, and Cobham limited recursion
 `limRec G H t` (`F_{G,H,t}`) with `ℒ_A^2` length bound `t`. -/
 inductive LFPStrTerm : List Sort2 → Type
-  | svar {Γ : List Sort2} : Var Γ .str → LFPStrTerm Γ
+  | svar {Γ : List Sort2} : ScopedVar Γ .str → LFPStrTerm Γ
   | compStr {Γ Δ : List Sort2} :
       L2NumTerm Δ → OpenFormula (.num :: Δ) → TermEnv Γ Δ → LFPStrTerm Γ
   | limRec {Γ Δ : List Sort2} :
@@ -170,20 +163,9 @@ inductive Sigma0BFormula : List Sort2 → Type
   | bAll {Γ : List Sort2} : LFPNumTerm Γ → Sigma0BFormula (.num :: Γ) → Sigma0BFormula Γ
   | bEx {Γ : List Sort2} : LFPNumTerm Γ → Sigma0BFormula (.num :: Γ) → Sigma0BFormula Γ
 
-/-- View an open `ℒ_FP`-formula as a `Σ₀ᴮ(ℒ_FP)` formula. -/
-@[expose] def OpenFormula.toSigma0B {Γ : List Sort2} : OpenFormula Γ → Sigma0BFormula Γ
-  | .eqNum a b => .eqNum a b
-  | .eqStr T U => .eqStr T U
-  | .leNum a b => .leNum a b
-  | .bit T a => .bit T a
-  | .not φ => .not φ.toSigma0B
-  | .and φ ψ => .and φ.toSigma0B ψ.toSigma0B
-  | .or φ ψ => .or φ.toSigma0B ψ.toSigma0B
-  | .imp φ ψ => .imp φ.toSigma0B ψ.toSigma0B
-
 /-! #### Internal Renaming and `ℒ_A^2` Term Bounding -/
 
-private abbrev Ren (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, Var Γ s → Var Δ s
+private abbrev Ren (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, ScopedVar Γ s → ScopedVar Δ s
 
 private def renWk {Γ : List Sort2} {t : Sort2} : Ren Γ (t :: Γ) := fun v => .there v
 
@@ -231,7 +213,7 @@ private def TermEnv.id : (Γ : List Sort2) → TermEnv Γ Γ
   | .num :: Γ => .consNum (.var .here) ((TermEnv.id Γ).ren renWk)
   | .str :: Γ => .consStr (.svar .here) ((TermEnv.id Γ).ren renWk)
 
-private abbrev L2BoundEnv (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, Var Δ s → L2NumTerm Γ
+private abbrev L2BoundEnv (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, ScopedVar Δ s → L2NumTerm Γ
 
 private def l2BoundCons {Γ Δ : List Sort2} {t : Sort2}
     (b : L2NumTerm Γ) (β : L2BoundEnv Γ Δ) : L2BoundEnv Γ (t :: Δ)
@@ -269,7 +251,7 @@ def LFPStrTerm.lenBound {Γ : List Sort2} : LFPStrTerm Γ → L2NumTerm Γ
       (l2SubstBound (l2BoundCons y.bound args.bound) t)
 
 private def TermEnv.bound {Γ : List Sort2} :
-    {Δ : List Sort2} → TermEnv Γ Δ → ∀ {s : Sort2}, Var Δ s → L2NumTerm Γ
+    {Δ : List Sort2} → TermEnv Γ Δ → ∀ {s : Sort2}, ScopedVar Δ s → L2NumTerm Γ
   | [], .nil, _, v => nomatch v
   | .num :: _, .consNum a σ, _, v => l2BoundCons a.bound σ.bound v
   | .str :: _, .consStr T σ, _, v => l2BoundCons T.lenBound σ.bound v
@@ -306,41 +288,13 @@ universe u
   | .num => N
   | .str => S
 
-/-- Two-sorted variable assignment mapping each variable of `Γ` to `(N, S)`. -/
-@[ext]
-structure Env (N S : Type u) (Γ : List Sort2) : Type u where
-  /-- Lookup function for variables in `Γ`. -/
-  get : ∀ {s : Sort2}, Var Γ s → SortCarrier N S s
+/-- Two-sorted variable assignment mapping each variable of `Γ` to `(N, S)` via `ScopedEnv`. -/
+abbrev Env (N S : Type u) (Γ : List Sort2) : Type u :=
+  ScopedEnv (SortCarrier N S) Γ
 
-/-- Empty variable assignment. -/
-@[expose] def Env.nil {N S : Type u} : Env N S [] where
-  get := fun v => nomatch v
-
-/-- Look up a number variable in `ρ`. -/
-@[expose] def Env.num {N S : Type u} {Γ : List Sort2}
-    (ρ : Env N S Γ) (v : Var Γ .num) : N := ρ.get v
-
-/-- Look up a string variable in `ρ`. -/
-@[expose] def Env.str {N S : Type u} {Γ : List Sort2}
-    (ρ : Env N S Γ) (v : Var Γ .str) : S := ρ.get v
-
-/-- Extend an environment with a number value. -/
-@[expose] def Env.consNum {N S : Type u} {Γ : List Sort2}
-    (x : N) (ρ : Env N S Γ) : Env N S (.num :: Γ) where
-  get := fun v => match v with
-    | .here => x
-    | .there w => ρ.get w
-
-/-- Extend an environment with a string value. -/
-@[expose] def Env.consStr {N S : Type u} {Γ : List Sort2}
-    (X : S) (ρ : Env N S Γ) : Env N S (.str :: Γ) where
-  get := fun v => match v with
-    | .here => X
-    | .there w => ρ.get w
-
-private def Env.pull {N S : Type u} {Γ Δ : List Sort2}
-    (r : Ren Γ Δ) (ρ : Env N S Δ) : Env N S Γ where
-  get := fun v => ρ.get (r v)
+private def envPull {N S : Type u} {Γ Δ : List Sort2}
+    (r : Ren Γ Δ) (ρ : Env N S Δ) : Env N S Γ :=
+  ⟨fun v => ρ (r v)⟩
 
 /-- Raw two-sorted interpretation of Cook and Nguyen's vocabulary `ℒ_FP`. -/
 structure LFPInterp : Type (u + 1) where
@@ -383,19 +337,19 @@ structure LFPInterp : Type (u + 1) where
 /-- Evaluate an `ℒ_A^2` number term in `I`. -/
 @[expose] def L2NumTerm.eval (I : LFPInterp.{u}) {Γ : List Sort2} :
     L2NumTerm Γ → Env I.Num I.Str Γ → I.Num
-  | .var v, ρ => ρ.num v
+  | .var v, ρ => ρ v
   | .zero, _ => I.zero
   | .one, _ => I.one
   | .add a b, ρ => I.add (a.eval I ρ) (b.eval I ρ)
   | .mul a b, ρ => I.mul (a.eval I ρ) (b.eval I ρ)
-  | .len v, ρ => I.len (ρ.str v)
+  | .len v, ρ => I.len (ρ v)
 
 mutual
 
 /-- Evaluate an `ℒ_FP` number term in `I`. -/
 @[expose] def LFPNumTerm.eval (I : LFPInterp.{u}) {Γ : List Sort2} :
     LFPNumTerm Γ → Env I.Num I.Str Γ → I.Num
-  | .var v, ρ => ρ.num v
+  | .var v, ρ => ρ v
   | .zero, _ => I.zero
   | .one, _ => I.one
   | .add a b, ρ => I.add (a.eval I ρ) (b.eval I ρ)
@@ -408,16 +362,16 @@ mutual
 /-- Evaluate an `ℒ_FP` string term in `I`. -/
 @[expose] def LFPStrTerm.eval (I : LFPInterp.{u}) {Γ : List Sort2} :
     LFPStrTerm Γ → Env I.Num I.Str Γ → I.Str
-  | .svar v, ρ => ρ.str v
+  | .svar v, ρ => ρ v
   | .compStr t φ args, ρ => I.compStrVal t φ (args.eval I ρ)
   | .limRec G H t y args, ρ => I.limRecVal G H t (y.eval I ρ) (args.eval I ρ)
 
 /-- Evaluate an argument tuple `TermEnv Γ Δ` to a semantic environment over `Δ`. -/
 @[expose] def TermEnv.eval (I : LFPInterp.{u}) {Γ : List Sort2} :
     {Δ : List Sort2} → TermEnv Γ Δ → Env I.Num I.Str Γ → Env I.Num I.Str Δ
-  | [], .nil, _ => Env.nil
-  | .num :: _, .consNum t σ, ρ => Env.consNum (t.eval I ρ) (σ.eval I ρ)
-  | .str :: _, .consStr T σ, ρ => Env.consStr (T.eval I ρ) (σ.eval I ρ)
+  | [], .nil, _ => ScopedEnv.empty
+  | .num :: _, .consNum t σ, ρ => ScopedEnv.cons (t.eval I ρ) (σ.eval I ρ)
+  | .str :: _, .consStr T σ, ρ => ScopedEnv.cons (T.eval I ρ) (σ.eval I ρ)
 
 end
 
@@ -444,8 +398,8 @@ end
   | .and φ ψ, ρ => φ.Realize I ρ ∧ ψ.Realize I ρ
   | .or φ ψ, ρ => φ.Realize I ρ ∨ ψ.Realize I ρ
   | .imp φ ψ, ρ => φ.Realize I ρ → ψ.Realize I ρ
-  | .bAll t φ, ρ => ∀ z : I.Num, I.lt z (t.eval I ρ) → φ.Realize I (Env.consNum z ρ)
-  | .bEx t φ, ρ => ∃ z : I.Num, I.lt z (t.eval I ρ) ∧ φ.Realize I (Env.consNum z ρ)
+  | .bAll t φ, ρ => ∀ z : I.Num, I.lt z (t.eval I ρ) → φ.Realize I (ScopedEnv.cons z ρ)
+  | .bEx t φ, ρ => ∃ z : I.Num, I.lt z (t.eval I ρ) ∧ φ.Realize I (ScopedEnv.cons z ρ)
 
 /-- Embedding an `ℒ_A^2` term into `ℒ_FP` preserves evaluation. -/
 @[simp]
@@ -456,31 +410,11 @@ theorem L2NumTerm.eval_toLFP (I : LFPInterp.{u}) {Γ : List Sort2}
   | var _ | zero | one | len _ => rfl
   | add _ _ iha ihb | mul _ _ iha ihb => simp only [toLFP, LFPNumTerm.eval, eval, iha, ihb]
 
-/-- Viewing an open formula as `Σ₀ᴮ(ℒ_FP)` preserves satisfaction. -/
-@[simp]
-theorem OpenFormula.realize_toSigma0B (I : LFPInterp.{u}) {Γ : List Sort2}
-    (φ : OpenFormula Γ) (ρ : Env I.Num I.Str Γ) :
-    φ.toSigma0B.Realize I ρ ↔ φ.Realize I ρ := by
-  match φ with
-  | .eqNum _ _ | .eqStr _ _ | .leNum _ _ | .bit _ _ => rfl
-  | .not ψ =>
-    simp only [OpenFormula.toSigma0B, Sigma0BFormula.Realize, OpenFormula.Realize,
-      ψ.realize_toSigma0B I ρ]
-  | .and ψ χ =>
-    simp only [OpenFormula.toSigma0B, Sigma0BFormula.Realize, OpenFormula.Realize,
-      ψ.realize_toSigma0B I ρ, χ.realize_toSigma0B I ρ]
-  | .or ψ χ =>
-    simp only [OpenFormula.toSigma0B, Sigma0BFormula.Realize, OpenFormula.Realize,
-      ψ.realize_toSigma0B I ρ, χ.realize_toSigma0B I ρ]
-  | .imp ψ χ =>
-    simp only [OpenFormula.toSigma0B, Sigma0BFormula.Realize, OpenFormula.Realize,
-      ψ.realize_toSigma0B I ρ, χ.realize_toSigma0B I ρ]
-
 mutual
 
 private theorem LFPNumTerm.eval_ren (I : LFPInterp.{u}) {Γ Δ : List Sort2} (r : Ren Γ Δ)
     (t : LFPNumTerm Γ) (ρ : Env I.Num I.Str Δ) :
-    (t.ren r).eval I ρ = t.eval I (Env.pull r ρ) := by
+    (t.ren r).eval I ρ = t.eval I (envPull r ρ) := by
   match t with
   | .var _ | .zero | .one => rfl
   | .add a b => simp only [LFPNumTerm.ren, LFPNumTerm.eval, a.eval_ren I r ρ, b.eval_ren I r ρ]
@@ -492,7 +426,7 @@ private theorem LFPNumTerm.eval_ren (I : LFPInterp.{u}) {Γ Δ : List Sort2} (r 
 
 private theorem LFPStrTerm.eval_ren (I : LFPInterp.{u}) {Γ Δ : List Sort2} (r : Ren Γ Δ)
     (T : LFPStrTerm Γ) (ρ : Env I.Num I.Str Δ) :
-    (T.ren r).eval I ρ = T.eval I (Env.pull r ρ) := by
+    (T.ren r).eval I ρ = T.eval I (envPull r ρ) := by
   match T with
   | .svar _ => rfl
   | .compStr _ _ args => simp only [LFPStrTerm.ren, LFPStrTerm.eval, args.eval_ren I r ρ]
@@ -501,7 +435,7 @@ private theorem LFPStrTerm.eval_ren (I : LFPInterp.{u}) {Γ Δ : List Sort2} (r 
 
 private theorem TermEnv.eval_ren (I : LFPInterp.{u}) {Γ Γ' Δ : List Sort2} (r : Ren Γ Γ')
     (σ : TermEnv Γ Δ) (ρ : Env I.Num I.Str Γ') :
-    (σ.ren r).eval I ρ = σ.eval I (Env.pull r ρ) := by
+    (σ.ren r).eval I ρ = σ.eval I (envPull r ρ) := by
   match σ with
   | .nil => rfl
   | .consNum t σ' =>
@@ -513,30 +447,25 @@ end
 
 private theorem OpenFormula.realize_ren (I : LFPInterp.{u}) {Γ Δ : List Sort2} (r : Ren Γ Δ)
     (φ : OpenFormula Γ) (ρ : Env I.Num I.Str Δ) :
-    (φ.ren r).Realize I ρ ↔ φ.Realize I (Env.pull r ρ) := by
+    (φ.ren r).Realize I ρ ↔ φ.Realize I (envPull r ρ) := by
   match φ with
-  | .eqNum a b =>
+  | .eqNum a b | .leNum a b =>
     simp only [OpenFormula.ren, OpenFormula.Realize, a.eval_ren I r ρ, b.eval_ren I r ρ]
   | .eqStr T U =>
     simp only [OpenFormula.ren, OpenFormula.Realize, T.eval_ren I r ρ, U.eval_ren I r ρ]
-  | .leNum a b =>
-    simp only [OpenFormula.ren, OpenFormula.Realize, a.eval_ren I r ρ, b.eval_ren I r ρ]
   | .bit T a =>
     simp only [OpenFormula.ren, OpenFormula.Realize, T.eval_ren I r ρ, a.eval_ren I r ρ]
   | .not ψ => simp only [OpenFormula.ren, OpenFormula.Realize, ψ.realize_ren I r ρ]
-  | .and ψ χ =>
-    simp only [OpenFormula.ren, OpenFormula.Realize, ψ.realize_ren I r ρ, χ.realize_ren I r ρ]
-  | .or ψ χ =>
-    simp only [OpenFormula.ren, OpenFormula.Realize, ψ.realize_ren I r ρ, χ.realize_ren I r ρ]
-  | .imp ψ χ =>
+  | .and ψ χ | .or ψ χ | .imp ψ χ =>
     simp only [OpenFormula.ren, OpenFormula.Realize, ψ.realize_ren I r ρ, χ.realize_ren I r ρ]
 
 private theorem OpenFormula.realize_renSkip (I : LFPInterp.{u}) {Δ : List Sort2}
     (φ : OpenFormula (.num :: Δ)) (z y : I.Num) (ρ : Env I.Num I.Str Δ) :
-    (φ.ren renSkip).Realize I (Env.consNum z (Env.consNum y ρ)) ↔
-      φ.Realize I (Env.consNum z ρ) := by
+    (φ.ren renSkip).Realize I (ScopedEnv.cons z (ScopedEnv.cons y ρ)) ↔
+      φ.Realize I (ScopedEnv.cons z ρ) := by
   rw [φ.realize_ren]
-  have hpull : Env.pull renSkip (Env.consNum z (Env.consNum y ρ)) = Env.consNum z ρ := by
+  have hpull : envPull renSkip (ScopedEnv.cons (i := .num) z (ScopedEnv.cons (i := .num) y ρ)) =
+      ScopedEnv.cons (i := .num) z ρ := by
     ext s v; cases v <;> rfl
   rw [hpull]
 
@@ -550,7 +479,7 @@ private theorem TermEnv.eval_id (I : LFPInterp.{u}) (Γ : List Sort2) (ρ : Env 
       cases v with
       | here => rfl
       | there w =>
-        simp only [TermEnv.id, TermEnv.eval, TermEnv.eval_ren, ih (Env.pull renWk ρ)]
+        simp only [TermEnv.id, TermEnv.eval, TermEnv.eval_ren, ih (envPull renWk ρ)]
         rfl
     }
 
@@ -609,7 +538,7 @@ structure VPVModel : Type (u + 1) extends LFPInterp.{u} where
   compStr_bit : ∀ {Δ : List Sort2} (t : L2NumTerm Δ) (φ : OpenFormula (.num :: Δ))
     (ρ : Env Num Str Δ) (z : Num),
     bit (compStrVal t φ ρ) z ↔
-      toLFPInterp.lt z (t.eval toLFPInterp ρ) ∧ φ.Realize toLFPInterp (Env.consNum z ρ)
+      toLFPInterp.lt z (t.eval toLFPInterp ρ) ∧ φ.Realize toLFPInterp (ScopedEnv.cons z ρ)
   /-- Defining axiom (5.38) of open minimization, upper bound: `f_{φ,t}(ρ) ≤ t(ρ)`. -/
   minNum_le : ∀ {Δ : List Sort2} (t : L2NumTerm Δ) (φ : OpenFormula (.num :: Δ))
     (ρ : Env Num Str Δ), le (minNumVal t φ ρ) (t.eval toLFPInterp ρ)
@@ -618,11 +547,11 @@ structure VPVModel : Type (u + 1) extends LFPInterp.{u} where
   minNum_sat : ∀ {Δ : List Sort2} (t : L2NumTerm Δ) (φ : OpenFormula (.num :: Δ))
     (ρ : Env Num Str Δ),
     toLFPInterp.lt (minNumVal t φ ρ) (t.eval toLFPInterp ρ) →
-      φ.Realize toLFPInterp (Env.consNum (minNumVal t φ ρ) ρ)
+      φ.Realize toLFPInterp (ScopedEnv.cons (minNumVal t φ ρ) ρ)
   /-- Defining axiom (5.38) of open minimization, minimality: `z < f_{φ,t}(ρ) → ¬φ(z, ρ)`. -/
   minNum_minimal : ∀ {Δ : List Sort2} (t : L2NumTerm Δ) (φ : OpenFormula (.num :: Δ))
     (ρ : Env Num Str Δ) (z : Num),
-    toLFPInterp.lt z (minNumVal t φ ρ) → ¬ φ.Realize toLFPInterp (Env.consNum z ρ)
+    toLFPInterp.lt z (minNumVal t φ ρ) → ¬ φ.Realize toLFPInterp (ScopedEnv.cons z ρ)
   /-- Base equation (8.1) of Cobham limited recursion: `F_{G,H,t}(0, ρ) = G(ρ)`. -/
   limRec_zero : ∀ {Δ : List Sort2} (G : LFPStrTerm Δ) (H : LFPStrTerm (.num :: .str :: Δ))
     (t : L2NumTerm (.num :: Δ)) (ρ : Env Num Str Δ),
@@ -632,15 +561,12 @@ structure VPVModel : Type (u + 1) extends LFPInterp.{u} where
   limRec_succ : ∀ {Δ : List Sort2} (G : LFPStrTerm Δ) (H : LFPStrTerm (.num :: .str :: Δ))
     (t : L2NumTerm (.num :: Δ)) (k : Num) (ρ : Env Num Str Δ) (z : Num),
     bit (limRecVal G H t (add k one) ρ) z ↔
-      toLFPInterp.lt z (t.eval toLFPInterp (Env.consNum k ρ)) ∧
-        bit (H.eval toLFPInterp (Env.consNum k (Env.consStr (limRecVal G H t k ρ) ρ))) z
+      toLFPInterp.lt z (t.eval toLFPInterp (ScopedEnv.cons k ρ)) ∧
+        bit (H.eval toLFPInterp (ScopedEnv.cons k (ScopedEnv.cons (limRecVal G H t k ρ) ρ))) z
 
 namespace VPVModel
 
 variable (M : VPVModel.{u})
-
-/-- Strict inequality `x < y` in `M`. -/
-@[expose] def lt (x y : M.Num) : Prop := M.toLFPInterp.lt x y
 
 private theorem le_refl (x : M.Num) : M.le x x :=
   (M.b10 x x).elim id id
@@ -707,7 +633,7 @@ theorem limRec_succ_len_le {Δ : List Sort2} (G : LFPStrTerm Δ)
     (H : LFPStrTerm (.num :: .str :: Δ)) (t : L2NumTerm (.num :: Δ))
     (k : M.Num) (ρ : Env M.Num M.Str Δ) :
     M.le (M.len (M.limRecVal G H t (M.add k M.one) ρ))
-      (t.eval M.toLFPInterp (Env.consNum k ρ)) :=
+      (t.eval M.toLFPInterp (ScopedEnv.cons k ρ)) :=
   M.len_le_of_bit_imp_lt fun z hz => ((M.limRec_succ G H t k ρ z).mp hz).1
 
 private theorem len_le_of_bit_imp {X Y : M.Str} (h : ∀ i : M.Num, M.bit X i → M.bit Y i) :
@@ -723,12 +649,12 @@ theorem str_ext {X Y : M.Str} (h : ∀ i : M.Num, M.bit X i ↔ M.bit Y i) : X =
 with bound `y + 1`. -/
 private theorem open_min {Δ : List Sort2} (φ : OpenFormula (.num :: Δ))
     (ρ : Env M.Num M.Str Δ) {y : M.Num}
-    (hy : φ.Realize M.toLFPInterp (Env.consNum y ρ)) :
-    ∃ x : M.Num, M.le x y ∧ φ.Realize M.toLFPInterp (Env.consNum x ρ) ∧
-      ∀ z : M.Num, M.lt z x → ¬ φ.Realize M.toLFPInterp (Env.consNum z ρ) := by
+    (hy : φ.Realize M.toLFPInterp (ScopedEnv.cons y ρ)) :
+    ∃ x : M.Num, M.le x y ∧ φ.Realize M.toLFPInterp (ScopedEnv.cons x ρ) ∧
+      ∀ z : M.Num, M.lt z x → ¬ φ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) := by
   let t : L2NumTerm (.num :: Δ) := .add (.var .here) .one
   let ψ : OpenFormula (.num :: .num :: Δ) := φ.ren renSkip
-  let ρ' : Env M.Num M.Str (.num :: Δ) := Env.consNum y ρ
+  let ρ' : Env M.Num M.Str (.num :: Δ) := ScopedEnv.cons y ρ
   let m : M.Num := M.minNumVal t ψ ρ'
   have hm_lt : M.lt m (M.add y M.one) := by
     refine M.not_le_iff_lt.mp fun hle => ?_
@@ -742,17 +668,17 @@ private theorem open_min {Δ : List Sort2} (φ : OpenFormula (.num :: Δ))
 /-- Open-formula number induction derived from `open_min` and `B12''`. -/
 theorem open_ind {Δ : List Sort2} (φ : OpenFormula (.num :: Δ))
     (ρ : Env M.Num M.Str Δ)
-    (h0 : φ.Realize M.toLFPInterp (Env.consNum M.zero ρ))
-    (hstep : ∀ x : M.Num, φ.Realize M.toLFPInterp (Env.consNum x ρ) →
-      φ.Realize M.toLFPInterp (Env.consNum (M.add x M.one) ρ)) :
-    ∀ y : M.Num, φ.Realize M.toLFPInterp (Env.consNum y ρ) := by
+    (h0 : φ.Realize M.toLFPInterp (ScopedEnv.cons M.zero ρ))
+    (hstep : ∀ x : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons x ρ) →
+      φ.Realize M.toLFPInterp (ScopedEnv.cons (M.add x M.one) ρ)) :
+    ∀ y : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons y ρ) := by
   intro y
   by_contra hny
   obtain ⟨m, _, hnm, hmin⟩ := M.open_min (.not φ) ρ (y := y) hny
   have hm0 : m ≠ M.zero := fun h => hnm (h ▸ h0)
   have hk := M.b12'' m hm0
   have hk_lt : M.lt (M.pd m) m := by simpa only [hk] using M.lt_succ_self (M.pd m)
-  have hφk : φ.Realize M.toLFPInterp (Env.consNum (M.pd m) ρ) :=
+  have hφk : φ.Realize M.toLFPInterp (ScopedEnv.cons (M.pd m) ρ) :=
     Classical.not_not.mp (hmin (M.pd m) hk_lt)
   exact hnm (hk ▸ hstep (M.pd m) hφk)
 
@@ -761,7 +687,7 @@ theorem le_trans {x y z : M.Num} (hxy : M.le x y) (hyz : M.le y z) : M.le x z :=
   let φ : OpenFormula [.num, .num, .num] :=
     .imp (.leNum (.var (.there (.there .here))) (.var .here))
       (.leNum (.var (.there .here)) (.var .here))
-  let ρ : Env M.Num M.Str [.num, .num] := Env.consNum x (Env.consNum y Env.nil)
+  let ρ : Env M.Num M.Str [.num, .num] := ScopedEnv.cons x (ScopedEnv.cons y ScopedEnv.empty)
   refine M.open_ind φ ρ (fun hy0 => M.eq_zero_of_le_zero hy0 ▸ hxy) (fun k ih hyk1 => ?_) z hyz
   by_cases heq : y = M.add k M.one
   · exact heq ▸ hxy
@@ -773,28 +699,29 @@ private theorem lt_of_lt_of_le {x y z : M.Num} (hxy : M.lt x y) (hyz : M.le y z)
 /-! #### Derived Commutative Semiring Order Laws and `ℒ_A^2` Term Bounds -/
 
 private theorem eq_open_ind (lhs rhs : LFPNumTerm [.num])
-    (h0 : lhs.eval M.toLFPInterp (Env.consNum M.zero Env.nil) =
-      rhs.eval M.toLFPInterp (Env.consNum M.zero Env.nil))
+    (h0 : lhs.eval M.toLFPInterp (ScopedEnv.cons M.zero ScopedEnv.empty) =
+      rhs.eval M.toLFPInterp (ScopedEnv.cons M.zero ScopedEnv.empty))
     (hstep : ∀ k : M.Num,
-      lhs.eval M.toLFPInterp (Env.consNum k Env.nil) =
-        rhs.eval M.toLFPInterp (Env.consNum k Env.nil) →
-      lhs.eval M.toLFPInterp (Env.consNum (M.add k M.one) Env.nil) =
-        rhs.eval M.toLFPInterp (Env.consNum (M.add k M.one) Env.nil)) :
-    ∀ y : M.Num, lhs.eval M.toLFPInterp (Env.consNum y Env.nil) =
-      rhs.eval M.toLFPInterp (Env.consNum y Env.nil) :=
-  M.open_ind (.eqNum lhs rhs) Env.nil h0 hstep
+      lhs.eval M.toLFPInterp (ScopedEnv.cons k ScopedEnv.empty) =
+        rhs.eval M.toLFPInterp (ScopedEnv.cons k ScopedEnv.empty) →
+      lhs.eval M.toLFPInterp (ScopedEnv.cons (M.add k M.one) ScopedEnv.empty) =
+        rhs.eval M.toLFPInterp (ScopedEnv.cons (M.add k M.one) ScopedEnv.empty)) :
+    ∀ y : M.Num, lhs.eval M.toLFPInterp (ScopedEnv.cons y ScopedEnv.empty) =
+      rhs.eval M.toLFPInterp (ScopedEnv.cons y ScopedEnv.empty) :=
+  M.open_ind (.eqNum lhs rhs) ScopedEnv.empty h0 hstep
 
 private theorem eq_open_ind₂ (lhs rhs : LFPNumTerm [.num, .num]) (x : M.Num)
-    (h0 : lhs.eval M.toLFPInterp (Env.consNum M.zero (Env.consNum x Env.nil)) =
-      rhs.eval M.toLFPInterp (Env.consNum M.zero (Env.consNum x Env.nil)))
+    (h0 : lhs.eval M.toLFPInterp (ScopedEnv.cons M.zero (ScopedEnv.cons x ScopedEnv.empty)) =
+      rhs.eval M.toLFPInterp (ScopedEnv.cons M.zero (ScopedEnv.cons x ScopedEnv.empty)))
     (hstep : ∀ k : M.Num,
-      lhs.eval M.toLFPInterp (Env.consNum k (Env.consNum x Env.nil)) =
-        rhs.eval M.toLFPInterp (Env.consNum k (Env.consNum x Env.nil)) →
-      lhs.eval M.toLFPInterp (Env.consNum (M.add k M.one) (Env.consNum x Env.nil)) =
-        rhs.eval M.toLFPInterp (Env.consNum (M.add k M.one) (Env.consNum x Env.nil))) :
-    ∀ y : M.Num, lhs.eval M.toLFPInterp (Env.consNum y (Env.consNum x Env.nil)) =
-      rhs.eval M.toLFPInterp (Env.consNum y (Env.consNum x Env.nil)) :=
-  M.open_ind (.eqNum lhs rhs) (Env.consNum x Env.nil) h0 hstep
+      lhs.eval M.toLFPInterp (ScopedEnv.cons k (ScopedEnv.cons x ScopedEnv.empty)) =
+        rhs.eval M.toLFPInterp (ScopedEnv.cons k (ScopedEnv.cons x ScopedEnv.empty)) →
+      lhs.eval M.toLFPInterp (ScopedEnv.cons (M.add k M.one) (ScopedEnv.cons x ScopedEnv.empty)) =
+        rhs.eval M.toLFPInterp
+          (ScopedEnv.cons (M.add k M.one) (ScopedEnv.cons x ScopedEnv.empty))) :
+    ∀ y : M.Num, lhs.eval M.toLFPInterp (ScopedEnv.cons y (ScopedEnv.cons x ScopedEnv.empty)) =
+      rhs.eval M.toLFPInterp (ScopedEnv.cons y (ScopedEnv.cons x ScopedEnv.empty)) :=
+  M.open_ind (.eqNum lhs rhs) (ScopedEnv.cons x ScopedEnv.empty) h0 hstep
 
 private theorem zero_add (y : M.Num) : M.add M.zero y = y :=
   M.eq_open_ind (.add .zero (.var .here)) (.var .here) (M.b3 M.zero)
@@ -821,7 +748,7 @@ private theorem add_assoc (x y z : M.Num) :
   M.open_ind
     (.eqNum (.add (.add (.var (.there .here)) (.var (.there (.there .here)))) (.var .here))
       (.add (.var (.there .here)) (.add (.var (.there (.there .here))) (.var .here))))
-    (Env.consNum x (Env.consNum y Env.nil))
+    (ScopedEnv.cons x (ScopedEnv.cons y ScopedEnv.empty))
     (by change M.add (M.add x y) M.zero = M.add x (M.add y M.zero); rw [M.b3, M.b3])
     (fun k (ih : M.add (M.add x y) k = M.add x (M.add y k)) => by
       change M.add (M.add x y) (M.add k M.one) = M.add x (M.add y (M.add k M.one))
@@ -858,19 +785,19 @@ private theorem mono_right_of_le_succ (op : LFPNumTerm [.num, .num, .num] →
     (f : M.Num → M.Num → M.Num)
     (hevalL : ∀ a b c : M.Num,
       (op (.var (.there .here)) (.var (.there (.there .here)))).eval M.toLFPInterp
-        (Env.consNum c (Env.consNum a (Env.consNum b Env.nil))) = f a b)
+        (ScopedEnv.cons c (ScopedEnv.cons a (ScopedEnv.cons b ScopedEnv.empty))) = f a b)
     (hevalR : ∀ a b c : M.Num,
       (op (.var (.there .here)) (.var .here)).eval M.toLFPInterp
-        (Env.consNum c (Env.consNum a (Env.consNum b Env.nil))) = f a c)
+        (ScopedEnv.cons c (ScopedEnv.cons a (ScopedEnv.cons b ScopedEnv.empty))) = f a c)
     (hstep : ∀ a k : M.Num, M.le (f a k) (f a (M.add k M.one)))
     (x : M.Num) {y₁ y₂ : M.Num} (h : M.le y₁ y₂) : M.le (f x y₁) (f x y₂) := by
   let vX : LFPNumTerm [.num, .num, .num] := .var (.there .here)
   let vY : LFPNumTerm [.num, .num, .num] := .var (.there (.there .here))
   let vZ : LFPNumTerm [.num, .num, .num] := .var .here
   let φ : OpenFormula [.num, .num, .num] := .imp (.leNum vY vZ) (.leNum (op vX vY) (op vX vZ))
-  let ρ : Env M.Num M.Str [.num, .num] := Env.consNum x (Env.consNum y₁ Env.nil)
-  have hφ : ∀ z : M.Num,
-      φ.Realize M.toLFPInterp (Env.consNum z ρ) ↔ (M.le y₁ z → M.le (f x y₁) (f x z)) := fun z => by
+  let ρ : Env M.Num M.Str [.num, .num] := ScopedEnv.cons x (ScopedEnv.cons y₁ ScopedEnv.empty)
+  have hφ : ∀ z : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) ↔
+      (M.le y₁ z → M.le (f x y₁) (f x z)) := fun z => by
     simp only [φ, vX, vY, vZ, ρ, OpenFormula.Realize, hevalL, hevalR]; rfl
   refine (hφ y₂).mp (M.open_ind φ ρ ?_ ?_ y₂) h
   · exact (hφ M.zero).mpr fun h0 => M.eq_zero_of_le_zero h0 ▸ M.le_refl _
@@ -898,13 +825,13 @@ private theorem mul_le_mul {x₁ x₂ y₁ y₂ : M.Num} (hx : M.le x₁ x₂) (
 
 private def EnvBoundedBy {Γ Δ : List Sort2} (ρ : Env M.Num M.Str Γ)
     (ρ' : Env M.Num M.Str Δ) (β : L2BoundEnv Γ Δ) : Prop :=
-  (∀ v : Var Δ .num, M.le (ρ'.num v) ((β v).eval M.toLFPInterp ρ)) ∧
-    (∀ v : Var Δ .str, M.le (M.len (ρ'.str v)) ((β v).eval M.toLFPInterp ρ))
+  (∀ v : ScopedVar Δ .num, M.le (ρ' v) ((β v).eval M.toLFPInterp ρ)) ∧
+    (∀ v : ScopedVar Δ .str, M.le (M.len (ρ' v)) ((β v).eval M.toLFPInterp ρ))
 
 private theorem envBoundedBy_consNum {Γ Δ : List Sort2} {ρ : Env M.Num M.Str Γ}
     {ρ' : Env M.Num M.Str Δ} {β : L2BoundEnv Γ Δ} {x : M.Num} {b : L2NumTerm Γ}
     (hx : M.le x (b.eval M.toLFPInterp ρ)) (hβ : M.EnvBoundedBy ρ ρ' β) :
-    M.EnvBoundedBy ρ (Env.consNum x ρ') (l2BoundCons b β) :=
+    M.EnvBoundedBy ρ (ScopedEnv.cons x ρ' : Env M.Num M.Str (.num :: Δ)) (l2BoundCons b β) :=
   ⟨fun v => by cases v with | here => exact hx | there w => exact hβ.1 w,
     fun v => by cases v with | there w => exact hβ.2 w⟩
 
@@ -994,7 +921,7 @@ private theorem minNumVal_eq_bound_iff {Δ : List Sort2} (t : L2NumTerm Δ)
     (φ : OpenFormula (.num :: Δ)) (ρ : Env M.Num M.Str Δ) :
     M.minNumVal t φ ρ = t.eval M.toLFPInterp ρ ↔
       ∀ z : M.Num, M.lt z (t.eval M.toLFPInterp ρ) →
-        ¬ φ.Realize M.toLFPInterp (Env.consNum z ρ) := by
+        ¬ φ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) := by
   refine ⟨fun heq z hz => M.minNum_minimal t φ ρ z (heq.symm ▸ hz), fun hall => ?_⟩
   refine M.b7 _ _ (M.minNum_le t φ ρ) (M.not_lt_iff_le.mp fun hlt => ?_)
   exact hall _ hlt (M.minNum_sat t φ ρ hlt)
@@ -1005,13 +932,13 @@ private theorem minNum_guard_eq_bound_iff {Γ : List Sort2} (u : LFPNumTerm Γ)
     M.minNumVal u.bound (.and (.not (.leNum (u.ren renWk) (.var .here))) ψ) ρ =
         u.bound.eval M.toLFPInterp ρ ↔
       ∀ z : M.Num, M.lt z (u.eval M.toLFPInterp ρ) →
-        ¬ ψ.Realize M.toLFPInterp (Env.consNum z ρ) := by
-  have hguard : ∀ z : M.Num,
-      ¬ M.le ((u.ren renWk).eval M.toLFPInterp (Env.consNum z ρ)) z ↔
-        M.lt z (u.eval M.toLFPInterp ρ) := by
-    intro z
+        ¬ ψ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) := by
+  have hguard (z : M.Num) :
+      let ρz : Env M.Num M.Str (.num :: Γ) := ScopedEnv.cons z ρ
+      ¬ M.le ((u.ren renWk).eval M.toLFPInterp ρz) z ↔ M.lt z (u.eval M.toLFPInterp ρ) := by
+    intro ρz
     rw [u.eval_ren]
-    have hpull : Env.pull renWk (Env.consNum z ρ) = ρ := by ext s v; rfl
+    have hpull : envPull renWk ρz = ρ := by ext s v; rfl
     rw [hpull]
     exact M.not_le_iff_lt
   exact (M.minNumVal_eq_bound_iff u.bound _ ρ).trans
@@ -1046,8 +973,8 @@ theorem sigma0B_comp {Δ : List Sort2} (φ : Sigma0BFormula (.num :: Δ))
     (ρ : Env M.Num M.Str Δ) (y : M.Num) :
     ∃ Z : M.Str, M.le (M.len Z) y ∧
       ∀ z : M.Num, M.lt z y →
-        (M.bit Z z ↔ φ.Realize M.toLFPInterp (Env.consNum z ρ)) := by
-  refine ⟨M.compStrVal (.var .here) (φ.toOpen.ren renSkip) (Env.consNum y ρ),
+        (M.bit Z z ↔ φ.Realize M.toLFPInterp (ScopedEnv.cons z ρ)) := by
+  refine ⟨M.compStrVal (.var .here) (φ.toOpen.ren renSkip) (ScopedEnv.cons y ρ),
     M.compStr_len_le _ _ _, fun z hz => ?_⟩
   rw [M.compStr_bit]
   exact (and_iff_right hz).trans
@@ -1057,10 +984,10 @@ theorem sigma0B_comp {Δ : List Sort2} (φ : Sigma0BFormula (.num :: Δ))
 Lemma 8.7). -/
 theorem sigma0B_ind {Δ : List Sort2} (φ : Sigma0BFormula (.num :: Δ))
     (ρ : Env M.Num M.Str Δ)
-    (h0 : φ.Realize M.toLFPInterp (Env.consNum M.zero ρ))
-    (hstep : ∀ x : M.Num, φ.Realize M.toLFPInterp (Env.consNum x ρ) →
-      φ.Realize M.toLFPInterp (Env.consNum (M.add x M.one) ρ)) :
-    ∀ y : M.Num, φ.Realize M.toLFPInterp (Env.consNum y ρ) := fun y =>
+    (h0 : φ.Realize M.toLFPInterp (ScopedEnv.cons M.zero ρ))
+    (hstep : ∀ x : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons x ρ) →
+      φ.Realize M.toLFPInterp (ScopedEnv.cons (M.add x M.one) ρ)) :
+    ∀ y : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons y ρ) := fun y =>
   (M.realize_toOpen φ _).mp <| M.open_ind φ.toOpen ρ ((M.realize_toOpen φ _).mpr h0)
     (fun x hx => (M.realize_toOpen φ _).mpr (hstep x ((M.realize_toOpen φ _).mp hx))) y
 
@@ -1068,9 +995,9 @@ theorem sigma0B_ind {Δ : List Sort2} (φ : Sigma0BFormula (.num :: Δ))
 Lemma 8.7). -/
 theorem sigma0B_min {Δ : List Sort2} (φ : Sigma0BFormula (.num :: Δ))
     (ρ : Env M.Num M.Str Δ) {y : M.Num}
-    (hy : φ.Realize M.toLFPInterp (Env.consNum y ρ)) :
-    ∃ x : M.Num, M.le x y ∧ φ.Realize M.toLFPInterp (Env.consNum x ρ) ∧
-      ∀ z : M.Num, M.lt z x → ¬ φ.Realize M.toLFPInterp (Env.consNum z ρ) := by
+    (hy : φ.Realize M.toLFPInterp (ScopedEnv.cons y ρ)) :
+    ∃ x : M.Num, M.le x y ∧ φ.Realize M.toLFPInterp (ScopedEnv.cons x ρ) ∧
+      ∀ z : M.Num, M.lt z x → ¬ φ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) := by
   obtain ⟨x, hxy, hx, hmin⟩ := M.open_min φ.toOpen ρ ((M.realize_toOpen φ _).mpr hy)
   exact ⟨x, hxy, (M.realize_toOpen φ _).mp hx,
     fun z hz => (hmin z hz) ∘ (M.realize_toOpen φ _).mpr⟩
@@ -1079,40 +1006,12 @@ end VPVModel
 
 /-! ### 4. Standard Model `(ℕ, ℕ)` of `VPV` -/
 
-/-- Encode the prefix `{z < n | P z}` as a natural number via binary expansion. -/
+/-- Encode the prefix `{z < n | P z}` as a natural number via bitwise OR of powers of two. -/
 private noncomputable def natCompStr (n : ℕ) (P : ℕ → Prop) : ℕ := by
   classical
   exact match n with
   | 0 => 0
-  | k + 1 => natCompStr k P + if P k then 2 ^ k else 0
-
-private theorem natCompStr_lt_two_pow (n : ℕ) (P : ℕ → Prop) : natCompStr n P < 2 ^ n := by
-  classical
-  induction n with
-  | zero => simp [natCompStr]
-  | succ k ih =>
-    simp only [natCompStr, Nat.pow_succ]
-    split_ifs <;> omega
-
-private theorem testBit_add_two_pow_of_lt {a k z : ℕ} (ha : a < 2 ^ k) :
-    (a + 2 ^ k).testBit z = if z = k then true else a.testBit z := by
-  by_cases hzk : z = k
-  · subst hzk
-    have hdiv : (a + 2 ^ z) / 2 ^ z = 1 := by
-      rw [Nat.add_div_right _ (Nat.two_pow_pos z), Nat.div_eq_of_lt ha]
-    simp [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv]
-  · simp only [hzk, ↓reduceIte, Nat.testBit, Nat.shiftRight_eq_div_pow]
-    rcases lt_or_gt_of_ne hzk with hlt | hgt
-    · have hpow : 2 ^ k = 2 ^ z * 2 ^ (k - z) := by
-        rw [← Nat.pow_add, Nat.add_sub_of_le hlt.le]
-      have hdiv : (a + 2 ^ k) / 2 ^ z = a / 2 ^ z + 2 ^ (k - z) := by
-        rw [hpow, mul_comm (2 ^ z), Nat.add_mul_div_right _ _ (Nat.two_pow_pos z)]
-      obtain ⟨m, hm⟩ : 2 ∣ 2 ^ (k - z) := dvd_pow_self 2 (by omega)
-      have hmod : (a / 2 ^ z + 2 * m) % 2 = (a / 2 ^ z) % 2 := by omega
-      simp [hdiv, hm, hmod]
-    · have hpow : 2 ^ (k + 1) ≤ 2 ^ z := Nat.pow_le_pow_right (by omega) hgt
-      rw [Nat.div_eq_of_lt (lt_of_lt_of_le (by rw [Nat.pow_succ]; omega) hpow),
-        Nat.div_eq_of_lt (lt_of_lt_of_le ha (Nat.pow_le_pow_right (by omega) hgt.le))]
+  | k + 1 => if P k then natCompStr k P ||| 2 ^ k else natCompStr k P
 
 private theorem natCompStr_testBit (n : ℕ) (P : ℕ → Prop) (z : ℕ) :
     (natCompStr n P).testBit z = true ↔ z < n ∧ P z := by
@@ -1121,15 +1020,13 @@ private theorem natCompStr_testBit (n : ℕ) (P : ℕ → Prop) (z : ℕ) :
   | zero => simp [natCompStr]
   | succ k ih =>
     simp only [natCompStr]
-    by_cases hPk : P k
-    · simp only [hPk, ↓reduceIte, testBit_add_two_pow_of_lt (natCompStr_lt_two_pow k P)]
-      by_cases hzk : z = k
-      · subst hzk; simp [hPk]
-      · simp only [hzk, ↓reduceIte, ih]
-        exact and_congr_left fun _ => by omega
-    · simp only [hPk, ↓reduceIte, Nat.add_zero, ih]
-      exact ⟨fun ⟨h1, h2⟩ => ⟨by omega, h2⟩,
-        fun ⟨h1, h2⟩ => ⟨Nat.lt_of_le_of_ne (by omega) (fun h => hPk (h ▸ h2)), h2⟩⟩
+    split_ifs with hPk
+    · simp only [Nat.testBit_or, Nat.testBit_two_pow, Bool.or_eq_true, ih, decide_eq_true_eq]
+      exact ⟨fun h => h.elim (fun ⟨_, hPz⟩ => ⟨by omega, hPz⟩) fun hk => ⟨by omega, hk ▸ hPk⟩,
+        fun ⟨_, hPz⟩ => if hzk : k = z then Or.inr hzk else Or.inl ⟨by omega, hPz⟩⟩
+    · simp only [ih]
+      exact ⟨fun ⟨_, hPz⟩ => ⟨by omega, hPz⟩,
+        fun ⟨_, hPz⟩ => ⟨Nat.lt_of_le_of_ne (by omega) fun hk => hPk (hk ▸ hPz), hPz⟩⟩
 
 /-- Least `z < n` satisfying `P`, or `n` if none exists. -/
 private noncomputable def natMinNum (n : ℕ) (P : ℕ → Prop) : ℕ := by
@@ -1168,17 +1065,17 @@ private noncomputable def natFSE (X Y : ℕ) : ℕ :=
   natMinNum X.size fun z => X.testBit z ≠ Y.testBit z
 
 private def stdL2Eval {Γ : List Sort2} : L2NumTerm Γ → Env ℕ ℕ Γ → ℕ
-  | .var v, ρ => ρ.num v
+  | .var v, ρ => ρ v
   | .zero, _ => 0
   | .one, _ => 1
   | .add a b, ρ => stdL2Eval a ρ + stdL2Eval b ρ
   | .mul a b, ρ => stdL2Eval a ρ * stdL2Eval b ρ
-  | .len v, ρ => (ρ.str v).size
+  | .len v, ρ => (ρ v).size
 
 mutual
 
 private noncomputable def stdNumEval {Γ : List Sort2} : LFPNumTerm Γ → Env ℕ ℕ Γ → ℕ
-  | .var v, ρ => ρ.num v
+  | .var v, ρ => ρ v
   | .zero, _ => 0
   | .one, _ => 1
   | .add a b, ρ => stdNumEval a ρ + stdNumEval b ρ
@@ -1188,18 +1085,18 @@ private noncomputable def stdNumEval {Γ : List Sort2} : LFPNumTerm Γ → Env �
   | .fSE X Y, ρ => natFSE (stdStrEval X ρ) (stdStrEval Y ρ)
   | .minNum t φ args, ρ =>
     let ρ' := stdEnvEval args ρ
-    natMinNum (stdL2Eval t ρ') fun z => stdOpenRealize φ (Env.consNum z ρ')
+    natMinNum (stdL2Eval t ρ') fun z => stdOpenRealize φ (ScopedEnv.cons z ρ')
 
 private noncomputable def stdStrEval {Γ : List Sort2} : LFPStrTerm Γ → Env ℕ ℕ Γ → ℕ
-  | .svar v, ρ => ρ.str v
+  | .svar v, ρ => ρ v
   | .compStr t φ args, ρ =>
     let ρ' := stdEnvEval args ρ
-    natCompStr (stdL2Eval t ρ') fun z => stdOpenRealize φ (Env.consNum z ρ')
+    natCompStr (stdL2Eval t ρ') fun z => stdOpenRealize φ (ScopedEnv.cons z ρ')
   | .limRec G H t y args, ρ =>
     let ρ' := stdEnvEval args ρ
     Nat.rec (stdStrEval G ρ') (fun k prev =>
-      let next := stdStrEval H (Env.consNum k (Env.consStr prev ρ'))
-      natCompStr (stdL2Eval t (Env.consNum k ρ')) fun z => next.testBit z = true)
+      let next := stdStrEval H (ScopedEnv.cons k (ScopedEnv.cons prev ρ'))
+      natCompStr (stdL2Eval t (ScopedEnv.cons k ρ')) fun z => next.testBit z = true)
       (stdNumEval y ρ)
 
 private noncomputable def stdOpenRealize {Γ : List Sort2} : OpenFormula Γ → Env ℕ ℕ Γ → Prop
@@ -1214,9 +1111,9 @@ private noncomputable def stdOpenRealize {Γ : List Sort2} : OpenFormula Γ → 
 
 private noncomputable def stdEnvEval {Γ : List Sort2} :
     {Δ : List Sort2} → TermEnv Γ Δ → Env ℕ ℕ Γ → Env ℕ ℕ Δ
-  | [], .nil, _ => Env.nil
-  | .num :: _, .consNum t σ, ρ => Env.consNum (stdNumEval t ρ) (stdEnvEval σ ρ)
-  | .str :: _, .consStr T σ, ρ => Env.consStr (stdStrEval T ρ) (stdEnvEval σ ρ)
+  | [], .nil, _ => ScopedEnv.empty
+  | .num :: _, .consNum t σ, ρ => ScopedEnv.cons (stdNumEval t ρ) (stdEnvEval σ ρ)
+  | .str :: _, .consStr T σ, ρ => ScopedEnv.cons (stdStrEval T ρ) (stdEnvEval σ ρ)
 
 end
 
@@ -1232,12 +1129,12 @@ private noncomputable abbrev stdLFPInterp : LFPInterp.{0} where
   len := Nat.size
   fSE := natFSE
   bit := fun X y => X.testBit y = true
-  compStrVal := fun t φ ρ => natCompStr (stdL2Eval t ρ) fun z => stdOpenRealize φ (Env.consNum z ρ)
-  minNumVal := fun t φ ρ => natMinNum (stdL2Eval t ρ) fun z => stdOpenRealize φ (Env.consNum z ρ)
+  compStrVal t φ ρ := natCompStr (stdL2Eval t ρ) fun z => stdOpenRealize φ (ScopedEnv.cons z ρ)
+  minNumVal t φ ρ := natMinNum (stdL2Eval t ρ) fun z => stdOpenRealize φ (ScopedEnv.cons z ρ)
   limRecVal := fun G H t y ρ =>
     Nat.rec (stdStrEval G ρ) (fun k prev =>
-      let next := stdStrEval H (Env.consNum k (Env.consStr prev ρ))
-      natCompStr (stdL2Eval t (Env.consNum k ρ)) fun z => next.testBit z = true) y
+      let next := stdStrEval H (ScopedEnv.cons k (ScopedEnv.cons prev ρ))
+      natCompStr (stdL2Eval t (ScopedEnv.cons k ρ)) fun z => next.testBit z = true) y
 
 private theorem stdLFPInterp_lt_iff (x y : ℕ) : stdLFPInterp.lt x y ↔ x < y := by
   change (x ≤ y ∧ x ≠ y) ↔ x < y; omega
@@ -1288,26 +1185,17 @@ end
 private theorem stdOpenRealize_eq {Γ : List Sort2} (φ : OpenFormula Γ) (ρ : Env ℕ ℕ Γ) :
     φ.Realize stdLFPInterp ρ ↔ stdOpenRealize φ ρ := by
   match φ with
-  | .eqNum a b =>
+  | .eqNum a b | .leNum a b =>
     simp only [OpenFormula.Realize, stdOpenRealize, stdNumEval_eq a ρ, stdNumEval_eq b ρ]
   | .eqStr T U =>
     simp only [OpenFormula.Realize, stdOpenRealize, stdStrEval_eq T ρ, stdStrEval_eq U ρ]
-  | .leNum a b =>
-    simp only [OpenFormula.Realize, stdOpenRealize, stdNumEval_eq a ρ, stdNumEval_eq b ρ]
   | .bit T a =>
     simp only [OpenFormula.Realize, stdOpenRealize, stdStrEval_eq T ρ, stdNumEval_eq a ρ]
   | .not ψ => simp only [OpenFormula.Realize, stdOpenRealize, stdOpenRealize_eq ψ ρ]
-  | .and ψ χ =>
-    simp only [OpenFormula.Realize, stdOpenRealize, stdOpenRealize_eq ψ ρ, stdOpenRealize_eq χ ρ]
-  | .or ψ χ =>
-    simp only [OpenFormula.Realize, stdOpenRealize, stdOpenRealize_eq ψ ρ, stdOpenRealize_eq χ ρ]
-  | .imp ψ χ =>
+  | .and ψ χ | .or ψ χ | .imp ψ χ =>
     simp only [OpenFormula.Realize, stdOpenRealize, stdOpenRealize_eq ψ ρ, stdOpenRealize_eq χ ρ]
 
-/-- The standard two-sorted model `(ℕ, ℕ)` of `VPV` (with finite binary strings represented as
-natural numbers via `Nat.testBit` and length `Nat.size`), witnessing consistency of `VPVModel`
-([CookNguyen2010], §5.1 and §8.1). -/
-noncomputable def standardVPVModel : VPVModel.{0} where
+private noncomputable def stdVPVModelAux : VPVModel.{0} where
   toLFPInterp := stdLFPInterp
   b1 := fun (x : ℕ) => Nat.succ_ne_zero x
   b2 := fun (_ _ : ℕ) => Nat.succ.inj
@@ -1331,7 +1219,7 @@ noncomputable def standardVPVModel : VPVModel.{0} where
     have hlt : X < 2 ^ (y + 1) := hy.symm ▸ Nat.lt_size_self X
     have h1 : 1 ≤ X / 2 ^ y := Nat.div_pos hge (Nat.two_pow_pos y)
     have h2 : X / 2 ^ y < 2 := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos y)).mpr
-      (by simpa [Nat.pow_succ, mul_comm] using hlt)
+      (by simpa [Nat.pow_succ, Nat.mul_comm] using hlt)
     have hdiv : X / 2 ^ y = 1 := by omega
     change X.testBit y = true
     simp [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv]
@@ -1365,8 +1253,72 @@ noncomputable def standardVPVModel : VPVModel.{0} where
     (natMinNum_minimal ((stdLFPInterp_lt_iff _ _).mp hlt)) ∘ (stdOpenRealize_eq φ _).mp
   limRec_zero := fun G _ _ ρ => (stdStrEval_eq G ρ).symm
   limRec_succ := fun _ H t k ρ z => by
-    change (natCompStr (stdL2Eval t (Env.consNum k ρ)) _).testBit z = true ↔ _
+    change (natCompStr (stdL2Eval t (ScopedEnv.cons k ρ)) _).testBit z = true ↔ _
     rw [natCompStr_testBit, stdLFPInterp_lt_iff, stdL2Eval_eq, stdStrEval_eq]
+
+
+/-- The standard two-sorted model `(ℕ, ℕ)` of `VPV` (with finite binary strings represented as
+natural numbers via `Nat.testBit` and length `Nat.size`), witnessing consistency of `VPVModel`
+([CookNguyen2010], §5.1 and §8.1). Its carriers `(ℕ, ℕ)` and base operations (`0`, `1`, `+`, `*`,
+`· - 1`, `≤`, `Nat.size`, and `fun X y => X.testBit y = true`) reduce definitionally across
+`module` imports, while `fSE`, `compStrVal`, `minNumVal`, and `limRecVal` are governed by the
+`VPVModel` axioms. -/
+@[expose] noncomputable def standardVPVModel : VPVModel.{0} :=
+  let h : ∃ ops : (ℕ → ℕ → ℕ) ×
+      (∀ {Δ : List Sort2}, L2NumTerm Δ → OpenFormula (.num :: Δ) → Env ℕ ℕ Δ → ℕ) ×
+      (∀ {Δ : List Sort2}, L2NumTerm Δ → OpenFormula (.num :: Δ) → Env ℕ ℕ Δ → ℕ) ×
+      (∀ {Δ : List Sort2}, LFPStrTerm Δ → LFPStrTerm (.num :: .str :: Δ) →
+        L2NumTerm (.num :: Δ) → ℕ → Env ℕ ℕ Δ → ℕ),
+      Nonempty { M : VPVModel.{0} //
+        M.toLFPInterp =
+          { Num := ℕ, Str := ℕ, zero := 0, one := 1, add := (· + ·), mul := (· * ·),
+            pd := (· - 1), le := (· ≤ ·), len := Nat.size,
+            fSE := fun X Y => ops.fst X Y,
+            bit := fun X y => X.testBit y = true,
+            compStrVal := fun t φ ρ => match ops with | (_, c, _, _) => c t φ ρ,
+            minNumVal := fun t φ ρ => match ops with | (_, _, m, _) => m t φ ρ,
+            limRecVal := fun G H t y ρ => match ops with | (_, _, _, r) => r G H t y ρ } } := by
+    exact ⟨(natFSE, @stdLFPInterp.compStrVal, @stdLFPInterp.minNumVal, @stdLFPInterp.limRecVal),
+      ⟨⟨stdVPVModelAux, rfl⟩⟩⟩
+  { Num := ℕ
+    Str := ℕ
+    zero := 0
+    one := 1
+    add := (· + ·)
+    mul := (· * ·)
+    pd := (· - 1)
+    le := (· ≤ ·)
+    len := Nat.size
+    fSE := fun X Y => h.choose.fst X Y
+    bit := fun X y => X.testBit y = true
+    compStrVal := fun t φ ρ => match h.choose with | (_, c, _, _) => c t φ ρ
+    minNumVal := fun t φ ρ => match h.choose with | (_, _, m, _) => m t φ ρ
+    limRecVal := fun G H t y ρ => match h.choose with | (_, _, _, r) => r G H t y ρ
+    b1 := by exact stdVPVModelAux.b1
+    b2 := by exact stdVPVModelAux.b2
+    b3 := by exact stdVPVModelAux.b3
+    b4 := by exact stdVPVModelAux.b4
+    b5 := by exact stdVPVModelAux.b5
+    b6 := by exact stdVPVModelAux.b6
+    b7 := by exact stdVPVModelAux.b7
+    b8 := by exact stdVPVModelAux.b8
+    b9 := by exact stdVPVModelAux.b9
+    b10 := by exact stdVPVModelAux.b10
+    b11 := by exact stdVPVModelAux.b11
+    b12' := by exact stdVPVModelAux.b12'
+    b12'' := by exact stdVPVModelAux.b12''
+    l1 := by exact stdVPVModelAux.l1
+    l2 := by exact stdVPVModelAux.l2
+    fSE_le := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    fSE_diff := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    fSE_minimal := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    se' := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    compStr_bit := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    minNum_le := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    minNum_sat := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    minNum_minimal := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    limRec_zero := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption
+    limRec_succ := by obtain ⟨⟨M, hM⟩⟩ := h.choose_spec; cases M; cases hM; assumption }
 
 /-- `VPVModel` is consistent (non-empty), witnessed by `standardVPVModel`. -/
 noncomputable instance : Nonempty VPVModel.{0} := ⟨standardVPVModel⟩

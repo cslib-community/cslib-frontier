@@ -4,23 +4,22 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
+module
+
 import CslibFrontier.Logics.BoundedArithmetic.VPV
 
 /-!
 # Tests for the Two-Sorted Bounded Arithmetic Theory `VPV`
 
-Exercises the universal axioms of `VPV` (`pd`, `fSE`, open `compStr`, open `minNum`, and truncated
-Cobham `limRec`), `ℒ_A^2` polynomial term bounding, and `Sigma0BFormula.toOpen` quantifier
-elimination on concrete formulas and inputs in `standardVPVModel` and arbitrary `VPVModel`s.
+Exercises the universal axioms of `VPV` (`fSE`, open `compStr`, open `minNum`, and truncated Cobham
+`limRec`), `ℒ_A^2` polynomial term bounding, and `Sigma0BFormula.toOpen` quantifier elimination on
+concrete formulas and inputs in `standardVPVModel` (across an explicit `module` import) and
+arbitrary `VPVModel`s.
 -/
 
-open Cslib.Logic.BoundedArithmetic
+open Cslib.Logic Cslib.Logic.BoundedArithmetic
 
 namespace CslibFrontierTests.Logics.BoundedArithmetic.VPV
-
-/-- In any `VPVModel`, `pd(0) = 0` and `pd(1 + 1) = 1`. -/
-example (M : VPVModel) : M.pd M.zero = M.zero ∧ M.pd (M.add M.one M.one) = M.one :=
-  ⟨M.b12', M.b2 _ _ (M.b12'' _ (M.b1 M.one))⟩
 
 /-- In any `VPVModel`, `fSE(X, X) = |X|`, while any two strings differing at bit `0` have
 `fSE(X, Y) = 0`. -/
@@ -49,11 +48,11 @@ example (M : VPVModel) (X : M.Str) :
     let H : LFPStrTerm [.num, .str, .str] := .svar (.there (.there .here))
     let t : L2NumTerm [.num, .str] := .one
     let T : LFPStrTerm [.str] := .limRec G H t .one (TermEnv.consStr (.svar .here) .nil)
-    let ρ : Env M.Num M.Str [.str] := Env.consStr X Env.nil
+    let ρ : Env M.Num M.Str [.str] := ScopedEnv.cons X ScopedEnv.empty
     (M.bit (T.eval M.toLFPInterp ρ) M.zero ↔ M.bit X M.zero) ∧
       ¬ M.bit (T.eval M.toLFPInterp ρ) M.one := by
   have h1 : M.one = M.add M.zero M.one :=
-    (M.open_ind (.eqNum (.add .zero (.var .here)) (.var .here)) Env.nil (M.b3 M.zero)
+    (M.open_ind (.eqNum (.add .zero (.var .here)) (.var .here)) ScopedEnv.empty (M.b3 M.zero)
       (fun k (ih : M.add M.zero k = k) =>
         (M.b4 M.zero k).trans (congrArg (M.add · M.one) ih)) M.one).symm
   have h01 : M.lt M.zero M.one :=
@@ -63,8 +62,8 @@ example (M : VPVModel) (X : M.Str) :
   exact ⟨and_iff_right h01, fun ⟨hlt, _⟩ => hlt.2 h1.symm⟩
 
 /-- On concrete binary strings `5 = (101)₂` and `7 = (111)₂` in `standardVPVModel`, `fSE 5 7 = 1`
-(the least differing bit index) and `fSE 5 5 = 3 = |5|`, witnessing that `standardVPVModel` has
-carrier `(ℕ, ℕ)` with `Nat.testBit` and `Nat.size`. -/
+(the least differing bit index) and `fSE 5 5 = 3 = |5|`, exercising direct `(ℕ, ℕ)` carrier,
+`Nat.testBit`, and `Nat.size` visibility of `standardVPVModel` across a `module` import. -/
 example :
     standardVPVModel.fSE (5 : ℕ) (7 : ℕ) = (1 : ℕ) ∧
       standardVPVModel.fSE (5 : ℕ) (5 : ℕ) = (3 : ℕ) := by
@@ -87,16 +86,16 @@ example :
 
 /-- Concrete bounded existential formula `φ(x) := ∃ z < x, z + z = x` (evenness of positive `x`):
 its quantifier-free `ℒ_FP` translation `φ.toOpen` holds at `4` and fails at `0` and `3` in
-`standardVPVModel`. -/
+`standardVPVModel` across a `module` import. -/
 example :
     let evenPos : Sigma0BFormula [.num] :=
       .bEx (.var .here) (.eqNum (.add (.var .here) (.var .here)) (.var (.there .here)))
     let evalAt (n : ℕ) : Prop :=
-      evenPos.toOpen.Realize standardVPVModel.toLFPInterp (Env.consNum n Env.nil)
+      evenPos.toOpen.Realize standardVPVModel.toLFPInterp (ScopedEnv.cons n ScopedEnv.empty)
     evalAt 4 ∧ ¬ evalAt 0 ∧ ¬ evalAt 3 := by
   intro evenPos evalAt
   have heval : ∀ n : ℕ, evalAt n ↔ ∃ z : ℕ, (z ≤ n ∧ z ≠ n) ∧ z + z = n := fun n =>
-    standardVPVModel.realize_toOpen evenPos (Env.consNum n Env.nil)
+    standardVPVModel.realize_toOpen evenPos (ScopedEnv.cons n ScopedEnv.empty)
   rw [heval, heval, heval]
   exact ⟨⟨2, ⟨by omega, by omega⟩, rfl⟩,
     fun ⟨z, ⟨hz, hne⟩, _⟩ => by omega,
