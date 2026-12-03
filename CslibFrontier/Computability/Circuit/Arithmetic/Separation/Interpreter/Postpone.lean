@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import Mathlib.Algebra.Algebra.Defs
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Tactic.Ring
@@ -340,28 +341,16 @@ budgets)). -/
     lett (.cons (.quote AZ.code) (.tl (lett (.cons (.quote IF.code) .id) IF))) AZ
 
 omit [CommRing A] in
-private theorem simS_cons (t : Bt) (r : Run A) (l : List (Run A)) :
-    simS t (r :: l) =
-        ((Bt.decAll r.bill t).map fun t' => (⟨r, t'⟩ : SimRun A)).toList ++ simS t l := by
-  simp only [simS, List.filterMap_cons]
-  cases Bt.decAll r.bill t <;> rfl
-
-omit [CommRing A] in
 private theorem map_simS (t : Bt) (l : List (Run A)) :
     ((simS t l).flatMap fun q => if q.left.zero then [q] else []).map (fun q => q.run.th) =
       (l.filter fun r => ok t r.bill).map Run.th := by
-  induction l with
-  | nil => rfl
-  | cons r l ih =>
-    rw [simS_cons, List.flatMap_append, List.map_append, ih, List.filter_cons]
-    cases hd : Bt.decAll r.bill t with
-    | none =>
-      have : ok t r.bill = false := by rw [ok, hd]; rfl
-      simp [this]
-    | some t' =>
-      have : ok t r.bill = t'.zero := by rw [ok, hd]; rfl
-      rw [this]
-      by_cases hz : t'.zero <;> simp [hz]
+  rw [List.flatMap_ite]
+  simp only [← List.map_eq_flatMap, simS, List.filter_filterMap, List.map_filterMap]
+  rw [← List.filterMap_eq_filter, List.map_filterMap]
+  refine List.filterMap_congr rfl fun r _ => ?_
+  cases hd : Bt.decAll r.bill t with
+  | none => simp [ok, hd, Option.guard]
+  | some t' => cases hz : t'.zero <;> simp [ok, hd, hz, Option.guard, Option.filter]
 
 theorem sum_filter_th (t : Bt) (l : List (Run A)) :
     ((l.filter fun r => ok t r.bill).map Run.th).sum =

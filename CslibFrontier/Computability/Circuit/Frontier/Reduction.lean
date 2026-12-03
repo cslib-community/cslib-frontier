@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Complexity
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -142,13 +143,10 @@ theorem logb_ncard_accepted_le [Nontrivial U] (hfree : RectangleFree N.accepted 
     mod_cast lt_of_lt_of_le (Nat.mul_pos Nat.card_pos (pow_pos hfree.pos 2)) hbig
   have hle : (N.accepted.ncard : ℝ) ≤ (K : ℝ) ^ 3 * (Nat.card V + 1) * (q : ℝ) ^ (w + d + m) :=
     mod_cast N.ncard_accepted_le_pow hfree hbig π hw hd hm
-  calc Real.logb q N.accepted.ncard
-      ≤ Real.logb q ((K : ℝ) ^ 3 * (Nat.card V + 1) * (q : ℝ) ^ (w + d + m)) :=
-        Real.logb_le_logb_of_le hq hpos hle
-    _ = w + d + m + 3 * Real.logb q K + Real.logb q (Nat.card V + 1) := by
-        rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
-          (by positivity), Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq]
-        push_cast; ring
+  have hlog := Real.logb_le_logb_add_of_le_mul_pow hq hpos hle
+  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow] at hlog
+  push_cast at hlog
+  linarith
 
 end Network
 

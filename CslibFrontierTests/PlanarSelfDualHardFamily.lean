@@ -48,7 +48,7 @@ example : ¬ HasSchaeferPolymorphism arity sem := by
 
 example : booleanRelation arity sem true = cross := by
   ext a
-  simp [booleanRelation, arity, sem, cross, List.ofFn_succ]
+  simp [booleanRelation, relation, arity, sem, cross, List.ofFn_succ]
 
 private theorem cyclicCross (x : Fin 4 → Bool) :
     x ∈ cyclicDifferenceRelation cross ↔ x = (fun _ => false) ∨ x = (fun _ => true) := by

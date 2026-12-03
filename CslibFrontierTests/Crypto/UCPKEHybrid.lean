@@ -101,28 +101,6 @@ private theorem probeEnv_isPPT : probeEnv.IsPPT pkePartyPort pkeRealNetPort := b
     map_eq_bind_pure_comp]
   rfl
 
-private theorem repliesFitOn_pure
-    {M : Machine OracleSpec.empty (execSpec 2 PKEInput PKEOutput
-      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))}
-    {State : Type} {b cap : ℕ}
-    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
-    {sO : State} (q) (s : M.State) {r} (s' : M.State) {k : _ → ProbOracleComp _ Bool}
-    (hEq : (M.handle q).run s = pure (r, s'))
-    (hLen : (pkeExecWire.reply q r).length ≤ cap)
-    (hk : RepliesFitOn M WordInterface.empty pkeExecWire b cap oracle (k r) s' sO) :
-    RepliesFitOn M WordInterface.empty pkeExecWire b cap oracle
-      (ProbOracleComp.query q >>= k) s sO :=
-  .query
-    (fun x hx => by
-      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)).1
-      exact hLen)
-    (fun x hx => by
-      rw [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map] at hx
-      obtain ⟨h1, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1
-      exact hk)
-
 private theorem probeEnv_replyFit :
     PKEReplyFit idPKE ∅ (absorbAdversary ∅ (dummyAdversary 2 _ _) probeEnv) := by
   refine ⟨⟨fun _ => 10, .const 10, fun e State oracle sO s0 hs0 => ?_⟩,
@@ -136,12 +114,12 @@ private theorem probeEnv_replyFit :
     let s2 : RealPKEState := ⟨some ([true], [true]), none, some .keyReady, none, none⟩
     let s3 : RealPKEState := { s2 with pending1 := some [true, false] }
     let s4 : RealPKEState := { s2 with ready1 := some (.ciphertext [true, false]) }
-    exact repliesFitOn_pure _ _ s1 rfl (by decide)
-      (repliesFitOn_pure _ _ s2 rfl (by decide)
-        (repliesFitOn_pure _ _ s2 rfl (by decide)
-          (repliesFitOn_pure _ _ s3 rfl (by decide)
-            (repliesFitOn_pure _ _ s4 rfl (by decide)
-              (repliesFitOn_pure _ _ s4 rfl (by decide) (.pure _ _ _))))))
+    exact RepliesFitOn.query_of_run_eq_pure _ _ s1 rfl (by decide)
+      (RepliesFitOn.query_of_run_eq_pure _ _ s2 rfl (by decide)
+        (RepliesFitOn.query_of_run_eq_pure _ _ s2 rfl (by decide)
+          (RepliesFitOn.query_of_run_eq_pure _ _ s3 rfl (by decide)
+            (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide)
+              (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide) (.pure _ _ _))))))
   · let f0 : PKEState := { secParam := e.secParam, decryptorCorrupt := false }
     have hs0' : (s0 : Option (List Bool × List Bool) × PKEState) = (none, f0) := by
       have hinit : (execMachine (fpke idPKE.validMsg idPKE.dummy).toProtocol
@@ -161,13 +139,13 @@ private theorem probeEnv_replyFit :
     let s4 : Option (List Bool × List Bool) × PKEState :=
       (some ([true], [true]),
         { f2 with ready1 := some (.ciphertext []), table := [([], [true, false])] })
-    exact repliesFitOn_pure _ _ (r := none) s1 rfl (by decide)
-      (repliesFitOn_pure _ _ (r := Sum.inr ()) s2 rfl (by decide)
-        (repliesFitOn_pure _ _ (r := some (.publicKey [true])) s2 rfl (by decide)
-          (repliesFitOn_pure _ _ (r := none) s3 rfl (by decide)
-            (repliesFitOn_pure _ _ (r := Sum.inr ()) s4 rfl (by decide)
-              (repliesFitOn_pure _ _ (r := some (.ciphertext [])) s4 rfl (by decide)
-                (.pure _ _ _))))))
+    exact RepliesFitOn.query_of_run_eq_pure _ _ (r := none) s1 rfl (by decide)
+      (RepliesFitOn.query_of_run_eq_pure _ _ (r := Sum.inr ()) s2 rfl (by decide)
+        (RepliesFitOn.query_of_run_eq_pure _ _ (r := some (.publicKey [true])) s2 rfl (by decide)
+          (RepliesFitOn.query_of_run_eq_pure _ _ (r := none) s3 rfl (by decide)
+            (RepliesFitOn.query_of_run_eq_pure _ _ (r := Sum.inr ()) s4 rfl (by decide)
+              (RepliesFitOn.query_of_run_eq_pure _ _ (r := some (.ciphertext [])) s4 rfl
+                (by decide) (.pure _ _ _))))))
 
 /-- Non-vacuous admission of `dummyAdversary` and `probeEnv` at `C = ∅`. -/
 example :

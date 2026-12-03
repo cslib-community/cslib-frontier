@@ -107,20 +107,49 @@ private theorem offComp_mono (U w N : ℕ) :
     offDenseToTail U w N ≤ offCompItems U w N :=
   ⟨Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _⟩
 
-/-- Any memory modification preserving every word strictly below `itemBase`
-(with `metaBase + offCompItems ≤ itemBase`) leaves all four metadata views unchanged. -/
-private theorem compMeta_frame_of_lt {metaBase itemBase U w N : ℕ} (hw : 0 < w)
-    (hitem : metaBase + offCompItems U w N ≤ itemBase) {mem mem' : ℕ → ℕ}
-    (h : ∀ a, a < itemBase → mem' a = mem a) :
+/-- The four compacted metadata views depend only on the words between local metadata and items. -/
+theorem compMeta_congr {metaBase U w N : ℕ} (hw : 0 < w) {mem mem' : ℕ → ℕ}
+    (h : ∀ a, metaBase + offCompLM U w N ≤ a → a < metaBase + offCompItems U w N →
+      mem' a = mem a) :
     compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem := by
   have ⟨h0, h1, h2, h3⟩ := offComp_mono U w N
-  exact ⟨compLmAt_congr hw fun a ha => h a (by omega),
-    compGmAt_congr hw fun a ha => h a (by omega),
-    compTDAt_congr hw fun a ha => h a (by omega),
-    compDTAt_congr hw fun a ha => h a (by omega)⟩
+  exact ⟨compLmAt_congr hw fun a ha => h a (by omega) (by omega),
+    compGmAt_congr hw fun a ha => h a (by omega) (by omega),
+    compTDAt_congr hw fun a ha => h a (by omega) (by omega),
+    compDTAt_congr hw fun a ha => h a (by omega) ha.2⟩
+
+/-- The epoch hash depends only on the words between the header and local metadata. -/
+theorem epochHashRep_congr {base U w N : ℕ} {θ : QuotHashSeed U N} {mem mem' : ℕ → ℕ}
+    (hrep : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
+      (totalMicroBits N) 3 θ mem)
+    (h : ∀ a, base + epochHdrWords ≤ a → a < base + offCompLM U w N → mem' a = mem a) :
+    ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
+      (totalMicroBits N) 3 θ mem' := by
+  have heq : ∀ a, base + epochHdrWords ≤ a →
+      a < base + epochHdrWords + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 →
+      mem a = mem' a := fun a hlo hhi => (h a hlo (by
+        simpa only [offCompLM, epochHashSpace, epochQBits, epochHashB, qBits, hashB, Nat.add_assoc]
+          using hhi)).symm
+  exact ⟨ReducedKWise.tableRep_congr hrep.1 heq, ReducedKWise.seedRep_congr hrep.2 heq⟩
+
+/-- Changing words below the local metadata preserves both the global metadata and the coupling
+to the same fixed-layout state. -/
+theorem fixedCoupled_of_above_lm {metaBase itemBase U V w N : ℕ}
+    {s_fix s₀ s₁ : Memory.State} (hw : 0 < w)
+    (hitem : metaBase + offCompItems U w N ≤ itemBase)
+    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s₀)
+    (habove : ∀ a, metaBase + offCompLM U w N ≤ a → s₁.mem a = s₀.mem a) :
+    compGmAt metaBase U w N s₁.mem = compGmAt metaBase U w N s₀.mem ∧
+    FixedCoupled metaBase itemBase U V w N s_fix s₁ := by
+  obtain ⟨hlm_eq, hgm_eq, htd_eq, hdt_eq⟩ := compMeta_congr hw
+    (fun a ha _ => habove a ha)
+  have hlm := offCompLM_le_offCompItems U w N
+  exact ⟨hgm_eq, hcpl.of_views_eq rfl hlm_eq hgm_eq htd_eq hdt_eq
+    (compQuotAt_congr hw fun a ha => habove a (by omega))
+    (compValAt_congr hw fun a ha => habove a (by omega))⟩
 
 /-- Updating `LocalMeta[c, idx] := val` updates `compLmAt` via `Function.update` and preserves
 all other metadata views, dense item views (`metaBase + offCompItems ≤ itemBase`), and outside
@@ -257,7 +286,7 @@ theorem writeCompQuot_meta_frame {metaBase itemBase U V w N m_items d q : ℕ}
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_frame_of_lt hw hitem fun _ ha => writeCompQuot_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompQuot_outside hw hd mem (by omega)
 
 /-- Writing a dense value at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
@@ -269,7 +298,7 @@ theorem writeCompVal_meta_frame {metaBase itemBase U V w N m_items d v : ℕ}
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_frame_of_lt hw hitem fun _ ha => writeCompVal_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompVal_outside hw hd mem (by omega)
 
 /-! ## Section 2: Circular-Window State-Transition Specifications -/
 

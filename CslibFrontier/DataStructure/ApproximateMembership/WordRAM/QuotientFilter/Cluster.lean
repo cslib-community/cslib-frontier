@@ -675,16 +675,12 @@ private theorem clientResult_occBefore_bounds (s : Memory.State) (x : ClusterInp
     let res := (Memory.spec 0).clientResult s (occBeforeProg x)
     res.1 = x.2.2 ∧ res.2 ≤ x.2.2 := by
   rcases x with ⟨d, o, a⟩
-  have h := iterate_invariant_of occBeforeStep (d, o)
-    (fun j m _ => m.1 + j = a ∧ m.2 ≤ m.1)
-    (fun j ⟨m, occ⟩ t ⟨hmj, hocc⟩ => by
+  exact iterate_fst_inv occBeforeStep (d, o) a (fun m occ _ => occ ≤ m)
+    (fun m _ occ t hocc => by
       have hb := clientResult_readOcc_le t (d, o + m)
       rw [clientResult_occBeforeStep]
-      dsimp only at *
-      omega)
-    (n := a) (a := (0, 0)) (s := s) ⟨by omega, by omega⟩
-  dsimp only [occBeforeProg]
-  omega
+      exact ⟨rfl, by dsimp only; omega⟩)
+    0 s le_rfl
 
 private theorem clientState_occBefore (s : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientState s (occBeforeProg x) = s :=
@@ -2258,24 +2254,17 @@ private theorem clientResult_occBefore_mk (base w w₀ n k : ℕ)
       (occBeforeProg (mkClusterInput base w w₀ n k q r opTag, (o.val, a))) =
       (a, occBefore (extractFilterState base w w₀ n k s.mem) o a) := by
   dsimp only [occBeforeProg]
-  have h := iterate_invariant_of occBeforeStep (mkClusterInput base w w₀ n k q r opTag, o.val)
-    (fun j (m : ℕ × ℕ) t =>
-      t = s ∧ m.1 + j = a ∧ m.2 = occBefore (extractFilterState base w w₀ n k s.mem) o m.1)
-    (fun j ⟨m, occ⟩ t ⟨ht, hmj, hocc⟩ => by
+  have h := iterate_fst_inv occBeforeStep (mkClusterInput base w w₀ n k q r opTag, o.val) a
+    (fun m occ t => t = s ∧ occ = occBefore (extractFilterState base w w₀ n k s.mem) o m)
+    (fun m _ occ t ⟨ht, hocc⟩ => by
       subst t
       rw [clientResult_occBeforeStep, clientState_occBeforeStep, clientResult_readOcc_mk,
         maskedSlot_probeSlot o m]
-      refine ⟨rfl, by dsimp only; omega, ?_⟩
-      dsimp only at hocc ⊢
+      refine ⟨rfl, rfl, ?_⟩
       rw [hocc, occBefore_succ]
       cases (extractFilterState base w w₀ n k s.mem).isOcc (probeSlot (quotBits w₀ n) o m) <;> simp)
-    (n := a) (a := (0, 0)) (s := s) ⟨rfl, by omega, rfl⟩
-  rcases h with ⟨_, hm1, hm2⟩
-  ext
-  · omega
-  · rw [hm2, show ((Memory.spec 0).clientResult s
-      (iterate occBeforeStep (mkClusterInput base w w₀ n k q r opTag, o.val) a (0, 0))).1 = a
-      by omega]
+    0 s ⟨rfl, rfl⟩
+  exact Prod.ext h.1 h.2.2
 
 private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
     (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)

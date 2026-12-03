@@ -17,6 +17,8 @@ import Mathlib.Data.Int.Interval
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.LinearAlgebra.Matrix.Integer
+import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 
 /-!
@@ -808,18 +810,14 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
       x = 0 ∧ z = 0) :
     PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
       (fun y : Fin d → ℤ ↦ (parametricPolytopeCount A₁ A₂ B y : ℚ)) := by
-  let A₂Q : (Fin s' → ℚ) →ₗ[ℚ] (Fin u → ℚ) :=
-    { toFun := fun z j ↦ ∑ l : Fin s', (A₂ (Pi.single l 1) j : ℚ) * z l
-      map_add' := fun z₁ z₂ ↦ by ext j; simp [mul_add, Finset.sum_add_distrib]
-      map_smul' := fun r z ↦ by
-        ext j; simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun l _ ↦ by ring }
+  let AQ : Matrix (Fin u) (Fin s') ℚ := fun j l ↦ (A₂ (Pi.single l 1) j : ℚ)
+  let A₂Q := AQ.mulVecLin
   have hA₂Q_inj : Function.Injective A₂Q := by
     rw [injective_iff_map_eq_zero]
     intro z hz
     have hzR := (hpointed 0 (fun l ↦ (z l : ℝ)) (fun _ ↦ le_rfl) (fun j ↦ by
       have hj := congrFun hz j
-      simp only [A₂Q, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply] at hj
+      change ∑ l, (A₂ (Pi.single l 1) j : ℚ) * z l = 0 at hj
       have hjR : ∑ l : Fin s', (A₂ (Pi.single l 1) j : ℝ) * (z l : ℝ) = 0 := by
         exact_mod_cast hj
       simpa using hjR)).2
@@ -827,66 +825,41 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
     have hl : (z l : ℝ) = 0 := by simpa using congrFun hzR l
     exact_mod_cast hl
   obtain ⟨LQ, hLQ⟩ := A₂Q.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.2 hA₂Q_inj)
-  let D : ℕ := ∏ j : Fin u, ∏ l : Fin s', (LQ (Pi.single j 1) l).den
-  have hD : 0 < D := Finset.prod_pos fun j _ ↦ Finset.prod_pos fun l _ ↦ (LQ (Pi.single j 1) l).pos
-  let Lmat (j : Fin u) (l : Fin s') : ℤ :=
-    (LQ (Pi.single j 1) l).num * ((D / (LQ (Pi.single j 1) l).den : ℕ) : ℤ)
-  have hLmat_cast : ∀ j l, (Lmat j l : ℚ) = (D : ℚ) * LQ (Pi.single j 1) l := by
-    intro j l
-    have hdvd : (LQ (Pi.single j 1) l).den ∣ D :=
-      dvd_trans (Finset.dvd_prod_of_mem (fun l' ↦ (LQ (Pi.single j 1) l').den) (Finset.mem_univ l))
-        (Finset.dvd_prod_of_mem (fun j' ↦ ∏ l' : Fin s', (LQ (Pi.single j' 1) l').den)
-          (Finset.mem_univ j))
-    have hmul : (LQ (Pi.single j 1) l).den * (D / (LQ (Pi.single j 1) l).den) = D :=
-      Nat.mul_div_cancel' hdvd
-    have hden_ne : ((LQ (Pi.single j 1) l).den : ℚ) ≠ 0 := by positivity
-    simp only [Lmat, Int.cast_mul, Int.cast_natCast]
-    have hq := (Rat.num_div_den (LQ (Pi.single j 1) l)).symm
-    calc
-      ((LQ (Pi.single j 1) l).num : ℚ) * ((D / (LQ (Pi.single j 1) l).den : ℕ) : ℚ)
-          = ((LQ (Pi.single j 1) l).num : ℚ) / ((LQ (Pi.single j 1) l).den : ℚ) *
-              (((LQ (Pi.single j 1) l).den : ℚ) * ((D / (LQ (Pi.single j 1) l).den : ℕ) : ℚ)) := by
-            field_simp [hden_ne]
-      _ = (D : ℚ) * LQ (Pi.single j 1) l := by
-            have hmulQ : ((LQ (Pi.single j 1) l).den : ℚ) *
-                ((D / (LQ (Pi.single j 1) l).den : ℕ) : ℚ) = (D : ℚ) := by exact_mod_cast hmul
-            rw [hmulQ, ← hq, mul_comm]
-  let L : (Fin u → ℤ) →+ (Fin s' → ℤ) :=
-    { toFun := fun v l ↦ ∑ j : Fin u, Lmat j l * v j
-      map_zero' := by ext l; simp
-      map_add' := fun v₁ v₂ ↦ by ext l; simp [mul_add, Finset.sum_add_distrib] }
-  have hLA₂ : ∀ z : Fin s' → ℤ, L (A₂ z) = (D : ℤ) • z := by
-    intro z; ext l
-    suffices hq : ((L (A₂ z) l : ℤ) : ℚ) = (((D : ℤ) • z) l : ℚ) by exact_mod_cast hq
-    have h1 : (A₂Q (fun m ↦ (z m : ℚ))) = fun j ↦ (A₂ z j : ℚ) := by
+  -- Clear the denominator of the rational left inverse to get an integral left multiple.
+  let M := LinearMap.toMatrix' LQ
+  let D := M.den
+  have hD : 0 < D := Nat.pos_of_ne_zero M.den_ne_zero
+  let L := M.num.mulVecLin.toAddMonoidHom
+  have hLA₂ (z : Fin s' → ℤ) : L (A₂ z) = (D : ℤ) • z := by
+    let castQ := Int.castRingHom ℚ
+    have hcast : castQ ∘ A₂ z = A₂Q (castQ ∘ z) := by
       ext j
-      simp only [A₂Q, LinearMap.coe_mk, AddHom.coe_mk]
+      change (A₂ z j : ℚ) = ∑ l, (A₂ (Pi.single l 1) j : ℚ) * (z l : ℚ)
       rw [Cslib.addMonoidHom_fin_apply A₂ z j, Int.cast_sum]
-      refine Finset.sum_congr rfl fun m _ ↦ by push_cast; rfl
-    have h2 : LQ (fun j ↦ (A₂ z j : ℚ)) l = (z l : ℚ) := by
-      rw [← h1]
-      exact congrFun (congrArg (fun f : (Fin s' → ℚ) →ₗ[ℚ] (Fin s' → ℚ) ↦ f (fun m ↦ (z m : ℚ)))
-        hLQ) l
-    have h3 : LQ (fun j ↦ (A₂ z j : ℚ)) l = ∑ j : Fin u, LQ (Pi.single j 1) l * (A₂ z j : ℚ) := by
-      have hvec : (fun j ↦ (A₂ z j : ℚ)) = ∑ j : Fin u, (A₂ z j : ℚ) • Pi.single j (1 : ℚ) := by
-        ext m; simp [Finset.sum_apply, Pi.single_apply]
-      conv_lhs => rw [hvec]
-      rw [map_sum, Finset.sum_apply]
-      refine Finset.sum_congr rfl fun j _ ↦ by rw [map_smul, Pi.smul_apply, smul_eq_mul, mul_comm]
-    simp only [L, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Int.cast_sum, Int.cast_mul, hLmat_cast,
-      Pi.smul_apply, zsmul_eq_mul, Int.cast_natCast, mul_assoc]
-    rw [← Finset.mul_sum, ← h3, h2]
+      simp only [Int.cast_mul]
+    have hnum : M.num.map castQ = (D : ℚ) • M := by
+      ext i j
+      change (M.num i j : ℚ) = D * M i j
+      rw [mul_comm]
+      exact (div_eq_iff (by exact_mod_cast hD.ne')).mp (M.num_div_den i j)
+    ext l
+    apply Int.cast_injective (α := ℚ)
+    change castQ (M.num.mulVec (A₂ z) l) = castQ ((D : ℤ) * z l)
+    rw [castQ.map_mulVec, hnum, Matrix.smul_mulVec, hcast, LinearMap.toMatrix'_mulVec]
+    have hleft := DFunLike.congr_fun hLQ (castQ ∘ z)
+    change LQ (A₂Q (castQ ∘ z)) = castQ ∘ z at hleft
+    rw [hleft]
+    simp [castQ]
   let P : (Fin u → ℤ) →+ (Fin u → ℤ) :=
-    { toFun := fun v ↦ (D : ℤ) • v - A₂ (L v)
-      map_zero' := by simp
-      map_add' := fun v₁ v₂ ↦ by simp [smul_add, map_add]; abel }
+    (D : ℤ) • AddMonoidHom.id _ - A₂.comp L
   have hmem_range_A₂ : ∀ v : Fin u → ℤ,
       (∃ z : Fin s' → ℤ, A₂ z = v) ↔ P v = 0 ∧ ∀ l : Fin s', (D : ℤ) ∣ L v l := by
     intro v
     constructor
     · rintro ⟨z, rfl⟩
       refine ⟨?_, fun l ↦ ?_⟩
-      · simp only [P, AddMonoidHom.coe_mk, ZeroHom.coe_mk, hLA₂, map_zsmul, sub_self]
+      · change (D : ℤ) • A₂ z - A₂ (L (A₂ z)) = 0
+        rw [hLA₂, map_zsmul, sub_self]
       · simp only [hLA₂, Pi.smul_apply, zsmul_eq_mul]; exact dvd_mul_right _ _
     · rintro ⟨hPv, hdvd⟩
       choose z hz using hdvd
@@ -896,68 +869,53 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
         have h0 : (D : ℤ) • v - A₂ (L v) = 0 := hPv
         rw [hLz, map_zsmul] at h0
         exact sub_eq_zero.1 h0
-      ext j
-      have hj := congrFun hDv j
-      simp only [Pi.smul_apply, zsmul_eq_mul] at hj
-      exact (mul_left_cancel₀ (by positivity : (D : ℤ) ≠ 0) hj).symm
+      exact (zsmul_right_injective (by exact_mod_cast hD.ne' : (D : ℤ) ≠ 0) hDv).symm
   have hA₂_inj : Function.Injective A₂ := by
     intro z₁ z₂ h
-    have := congrArg L h; rw [hLA₂, hLA₂] at this
-    ext l
-    have hl := congrFun this l
-    simp only [Pi.smul_apply, zsmul_eq_mul] at hl
-    exact mul_left_cancel₀ (by positivity : (D : ℤ) ≠ 0) hl
+    apply zsmul_right_injective (by exact_mod_cast hD.ne' : (D : ℤ) ≠ 0)
+    simpa only [hLA₂] using congrArg L h
   let PA₁ : (Fin s → ℤ) →+ (Fin u → ℤ) := P.comp A₁
   have hPA₁_pointed : ∀ x : Fin s → ℝ, (∀ i, 0 ≤ x i) →
       (∀ j, ∑ i, (PA₁ (Pi.single i 1) j : ℝ) * x i = 0) → x = 0 := by
     intro x hx0 hsum
-    let z : Fin s' → ℝ := fun l ↦ -∑ i : Fin s, (L (A₁ (Pi.single i 1)) l : ℝ) * x i
-    have hcomb : ∀ j, (∑ i, (A₁ (Pi.single i 1) j : ℝ) * ((D : ℝ) * x i)) +
-        (∑ l, (A₂ (Pi.single l 1) j : ℝ) * z l) = 0 := by
-      intro j
-      have hcol : ∀ i : Fin s, (PA₁ (Pi.single i 1) j : ℝ) =
-          (D : ℝ) * (A₁ (Pi.single i 1) j : ℝ) -
-            ∑ l : Fin s', (A₂ (Pi.single l 1) j : ℝ) * (L (A₁ (Pi.single i 1)) l : ℝ) := by
-        intro i
-        change ((((D : ℤ) • A₁ (Pi.single i 1) - A₂ (L (A₁ (Pi.single i 1)))) j : ℤ) : ℝ) = _
-        rw [Pi.sub_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id, Int.cast_sub, Int.cast_mul,
-          Int.cast_natCast]
-        congr 1
-        rw [Cslib.addMonoidHom_fin_apply A₂ (L (A₁ (Pi.single i 1))) j, Int.cast_sum]
-        refine Finset.sum_congr rfl fun l _ ↦ by push_cast; rfl
-      have h0 := hsum j
-      simp_rw [hcol, sub_mul, Finset.sum_sub_distrib, Finset.sum_mul] at h0
-      rw [Finset.sum_comm] at h0
-      have hleft : (∑ i, (A₁ (Pi.single i 1) j : ℝ) * ((D : ℝ) * x i)) =
-          ∑ i, (D : ℝ) * (A₁ (Pi.single i 1) j : ℝ) * x i :=
-        Finset.sum_congr rfl fun i _ ↦ by ring
-      have hright : (∑ l, (A₂ (Pi.single l 1) j : ℝ) * z l) =
-          -(∑ l, ∑ i, (A₂ (Pi.single l 1) j : ℝ) * (L (A₁ (Pi.single i 1)) l : ℝ) * x i) := by
-        simp only [z, mul_neg, Finset.sum_neg_distrib, Finset.mul_sum, mul_assoc]
-      rw [hleft, hright]; linarith
-    have hxD := (hpointed (fun i ↦ (D : ℝ) * x i) z
-      (fun i ↦ mul_nonneg (by positivity) (hx0 i)) hcomb).1
+    -- Lift a nonnegative kernel vector of the projection to one of the original system.
+    let a : Matrix (Fin u) (Fin s) ℝ := fun j i ↦ (A₁ (Pi.single i 1) j : ℝ)
+    let b : Matrix (Fin u) (Fin s') ℝ := fun j l ↦ (A₂ (Pi.single l 1) j : ℝ)
+    let c : Matrix (Fin s') (Fin s) ℝ := fun l i ↦ (L (A₁ (Pi.single i 1)) l : ℝ)
+    have hproj (j i) : (PA₁ (Pi.single i 1) j : ℝ) = ((D : ℝ) • a - b * c) j i := by
+      change (((D : ℤ) * A₁ (Pi.single i 1) j - A₂ (L (A₁ (Pi.single i 1))) j : ℤ) : ℝ) =
+        (D : ℝ) * a j i - ∑ l, b j l * c l i
+      rw [Cslib.addMonoidHom_fin_apply A₂ (L (A₁ (Pi.single i 1))) j]
+      push_cast
+      rfl
+    have hnull : ((D : ℝ) • a - b * c).mulVec x = 0 := by
+      ext j
+      simpa only [hproj, Matrix.mulVec, dotProduct, Pi.zero_apply] using hsum j
+    rw [Matrix.sub_mulVec, Matrix.smul_mulVec, ← Matrix.mulVec_mulVec, sub_eq_zero] at hnull
+    have hxD := (hpointed ((D : ℝ) • x) (-(c.mulVec x))
+      (fun i ↦ mul_nonneg (by positivity) (hx0 i)) (fun j ↦ by
+        change a.mulVec ((D : ℝ) • x) j + b.mulVec (-(c.mulVec x)) j = 0
+        rw [Matrix.mulVec_smul, Matrix.mulVec_neg, hnull]
+        simp)).1
     ext i
     exact (mul_eq_zero.1 (congrFun hxD i)).resolve_left (by positivity : (D : ℝ) ≠ 0)
   obtain ⟨ℓ, hℓ⟩ := exists_pos_linearFunctional_of_pointed PA₁ hPA₁_pointed
   let DPA₁ : (Fin s → ℤ) →+ (Fin u → ℤ) :=
-    { toFun := fun x ↦ (D : ℤ) • PA₁ x
-      map_zero' := by simp
-      map_add' := fun x y ↦ by simp [map_add, smul_add] }
+    (D : ℤ) • PA₁
   have hℓD : ∀ i : Fin s, 0 < ℓ (DPA₁ (Pi.single i 1)) := fun i ↦ by
     change 0 < ℓ ((D : ℤ) • PA₁ (Pi.single i 1))
     rw [map_zsmul, zsmul_eq_mul, Int.cast_id]
     exact mul_pos (by positivity) (hℓ i)
   have hDPA₁_pq := vectorPartitionCount_isPiecewiseQuasiPolynomial DPA₁ ℓ hℓD
   let rVec (r : Fin s → Fin D) : Fin s → ℤ := fun i ↦ (r i : ℤ)
-  have hcount_eq : ∀ y : Fin d → ℤ,
-      (parametricPolytopeCount A₁ A₂ B y : ℚ) =
-      ∑ r : Fin s → Fin D,
-        if ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l then
-          (vectorPartitionCount DPA₁ (P (B y - A₁ (rVec r))) : ℚ)
-        else 0 := by
-    intro y
+  let admissible (r : Fin s → Fin D) (y : Fin d → ℤ) :=
+    ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l
+  let residueCount (r : Fin s → Fin D) (y : Fin d → ℤ) : ℚ :=
+    if admissible r y then vectorPartitionCount DPA₁ (P (B y - A₁ (rVec r))) else 0
+  have hcount_eq (y : Fin d → ℤ) :
+      (parametricPolytopeCount A₁ A₂ B y : ℚ) = ∑ r, residueCount r y := by
     classical
+    dsimp only [residueCount, admissible]
     norm_cast
     let e₁ : {p : (Fin s → ℕ) × (Fin s' → ℤ) // A₁ (fun i ↦ (p.1 i : ℤ)) + A₂ p.2 = B y} ≃
         {x : Fin s → ℕ // P (B y - A₁ (fun i ↦ (x i : ℤ))) = 0 ∧
@@ -972,111 +930,76 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
             ⟨z, eq_sub_of_add_eq' hxz⟩)).choose_spec
           exact hs.trans (eq_sub_of_add_eq' hxz).symm
         right_inv := fun ⟨x, _⟩ ↦ Subtype.ext rfl }
-    let goodR := {r : Fin s → Fin D // ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l}
-    let e₂ : {x : Fin s → ℕ // P (B y - A₁ (fun i ↦ (x i : ℤ))) = 0 ∧
-          ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (fun i ↦ (x i : ℤ))) l} ≃
-        Σ r : goodR,
-          {x' : Fin s → ℕ // DPA₁ (fun i ↦ (x' i : ℤ)) = P (B y - A₁ (rVec r.val))} :=
-      { toFun := fun ⟨x, hP, hL⟩ ↦
-          let r : Fin s → Fin D := fun i ↦ ⟨x i % D, Nat.mod_lt _ hD⟩
-          let x' : Fin s → ℕ := fun i ↦ x i / D
-          have hx_split : (fun i ↦ (x i : ℤ)) = (D : ℤ) • (fun i ↦ (x' i : ℤ)) + rVec r := by
-            ext i
-            rw [Pi.add_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id]
-            simp only [rVec, x', r]
-            exact_mod_cast (Nat.div_add_mod (x i) D).symm
-          have hLr : ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l := by
-            intro l
-            have h1 : B y - A₁ (fun i ↦ (x i : ℤ)) + (D : ℤ) • A₁ (fun i ↦ (x' i : ℤ)) =
-                B y - A₁ (rVec r) := by rw [hx_split, map_add, map_zsmul]; abel
-            rw [← h1, map_add, map_zsmul, Pi.add_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id]
-            exact dvd_add (hL l) (dvd_mul_right _ _)
-          ⟨⟨r, hLr⟩, ⟨x', by
-            have hP0 : P (B y) - P (A₁ (fun i ↦ (x i : ℤ))) = 0 := by rw [← map_sub]; exact hP
-            rw [hx_split, map_add, map_zsmul, map_add, map_zsmul] at hP0
-            change (D : ℤ) • P (A₁ (fun i ↦ (x' i : ℤ))) = P (B y - A₁ (rVec r))
-            rw [map_sub]
-            ext j
-            have hj := congrFun hP0 j
-            simp only [Pi.sub_apply, Pi.add_apply, Pi.smul_apply, Pi.zero_apply] at hj ⊢
-            linarith⟩⟩
-        invFun := fun ⟨⟨r, hLr⟩, ⟨x', hx'⟩⟩ ↦
-          ⟨fun i ↦ D * x' i + (r i).val,
-            by
-              have hx_split : (fun i ↦ ((D * x' i + (r i).val : ℕ) : ℤ)) =
-                  (D : ℤ) • (fun i ↦ (x' i : ℤ)) + rVec r := by
-                ext i; rw [Pi.add_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id]; simp [rVec]
-              rw [hx_split, map_sub, map_add, map_zsmul, map_add, map_zsmul]
-              change (D : ℤ) • P (A₁ (fun i ↦ (x' i : ℤ))) = P (B y - A₁ (rVec r)) at hx'
-              rw [map_sub] at hx'
-              rw [hx']; abel,
-            by
-              intro l
-              have hx_split : (fun i ↦ ((D * x' i + (r i).val : ℕ) : ℤ)) =
-                  (D : ℤ) • (fun i ↦ (x' i : ℤ)) + rVec r := by
-                ext i; rw [Pi.add_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id]; simp [rVec]
-              have hsub : L (B y - A₁ (fun i ↦ ((D * x' i + (r i).val : ℕ) : ℤ))) l =
-                  L (B y - A₁ (rVec r)) l - (D : ℤ) * L (A₁ (fun i ↦ (x' i : ℤ))) l := by
-                rw [hx_split, map_add, map_zsmul, map_sub, map_add, map_zsmul, map_sub,
-                  Pi.sub_apply, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, zsmul_eq_mul,
-                  Int.cast_id]
-                ring
-              rw [hsub]; exact dvd_sub (hLr l) (dvd_mul_right _ _)⟩
-        left_inv := fun ⟨x, _, _⟩ ↦ by
-          apply Subtype.ext; ext i; exact Nat.div_add_mod (x i) D
-        right_inv := fun ⟨⟨r, hLr⟩, ⟨x', hx'⟩⟩ ↦ by
-          have hr_eq : (fun i ↦ ⟨(D * x' i + (r i).val) % D, Nat.mod_lt _ hD⟩ : Fin s → Fin D) =
-              r := by ext i; simp [Nat.mod_eq_of_lt (r i).isLt]
-          have hx'_eq : (fun i ↦ (D * x' i + (r i).val) / D) = x' := by
-            ext i; rw [Nat.mul_add_div hD, Nat.div_eq_of_lt (r i).isLt, add_zero]
-          refine Sigma.ext (Subtype.ext hr_eq) ?_
-          exact (Subtype.heq_iff_coe_eq fun _ ↦ by dsimp only; rw [hr_eq]).2 hx'_eq }
-    have : ∀ r : goodR,
-        Finite {x' : Fin s → ℕ // DPA₁ (fun i ↦ (x' i : ℤ)) = P (B y - A₁ (rVec r.val))} :=
+    -- Separate the quotient vector from the residues. Adding D times a vector changes
+    -- the projected equation by D times its image and preserves the divisibility test.
+    let : NeZero D := ⟨hD.ne'⟩
+    let goodR := {r // admissible r y}
+    let quotientFiber (r : Fin s → Fin D) (q : Fin s → ℕ) :=
+      DPA₁ (fun i ↦ (q i : ℤ)) = P (B y - A₁ (rVec r))
+    let combine : ((Fin s → ℕ) × (Fin s → Fin D)) ≃ (Fin s → ℕ) :=
+      (Equiv.arrowProdEquivProdArrow _ _ _).symm.trans
+        (Equiv.piCongrRight fun _ ↦ (Nat.divModEquiv D).symm)
+    let pack : (Σ r : goodR, {q // quotientFiber r q}) ≃
+        {p : (Fin s → ℕ) × (Fin s → Fin D) // quotientFiber p.2 p.1 ∧ admissible p.2 y} :=
+      { toFun := fun ⟨r, q⟩ ↦ ⟨(q, r), q.property, r.property⟩
+        invFun := fun ⟨(q, r), hq, hr⟩ ↦ ⟨⟨r, hr⟩, q, hq⟩
+        left_inv := fun _ ↦ rfl
+        right_inv := fun _ ↦ rfl }
+    let e₂ := combine.subtypeEquiv (p := fun p ↦ quotientFiber p.2 p.1 ∧ admissible p.2 y)
+      (q := fun x ↦ P (B y - A₁ (fun i ↦ (x i : ℤ))) = 0 ∧
+        ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (fun i ↦ (x i : ℤ))) l) (by
+        rintro ⟨q, r⟩
+        have hsplit : (fun i ↦ (combine (q, r) i : ℤ)) =
+            (D : ℤ) • (fun i ↦ (q i : ℤ)) + rVec r := by
+          ext i
+          change ((q i * D + (r i).val : ℕ) : ℤ) = D * (q i : ℤ) + (r i).val
+          push_cast
+          rw [mul_comm]
+        have hsub : B y - A₁ (fun i ↦ (combine (q, r) i : ℤ)) =
+            B y - A₁ (rVec r) - (D : ℤ) • A₁ (fun i ↦ (q i : ℤ)) := by
+          rw [hsplit, map_add, map_zsmul]; abel
+        rw [hsub, map_sub, map_zsmul, sub_eq_zero]
+        refine and_congr eq_comm (forall_congr' fun l ↦ ?_)
+        rw [map_sub L (B y - A₁ (rVec r)), map_zsmul, Pi.sub_apply, Pi.smul_apply, zsmul_eq_mul,
+          Int.cast_id]
+        exact (dvd_sub_left (dvd_mul_right (D : ℤ) _)).symm)
+    have : ∀ r : goodR, Finite {q // quotientFiber r q} :=
       fun r ↦ finite_vectorPartitionFiber DPA₁ ℓ hℓD _
     unfold parametricPolytopeCount
-    rw [Nat.card_congr (e₁.trans e₂), Nat.card_sigma]
+    rw [Nat.card_congr (e₁.trans (pack.trans e₂).symm), Nat.card_sigma]
     rw [← Finset.sum_filter]
-    refine Finset.sum_bij (fun (r : goodR) _ ↦ r.val) ?_ ?_ ?_ ?_
-    · intro r _; exact Finset.mem_filter.2 ⟨Finset.mem_univ _, r.property⟩
-    · intro r₁ _ r₂ _ h; exact Subtype.ext h
-    · intro r hr; exact ⟨⟨r, (Finset.mem_filter.1 hr).2⟩, Finset.mem_univ _, rfl⟩
-    · intro r _; rfl
-  have hterm : ∀ r : Fin s → Fin D,
-      PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial (fun y : Fin d → ℤ ↦
-        if ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l then
-          (vectorPartitionCount DPA₁ (P (B y - A₁ (rVec r))) : ℚ)
-        else 0) := by
+    symm
+    apply Finset.sum_subtype
     intro r
-    have hcomp := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_compAffine
-      hDPA₁_pq (P.comp B) (-P (A₁ (rVec r)))
-    let pred : (Fin d → ZMod D) → Prop := fun z ↦
-      ∀ l : Fin s',
-        (∑ i : Fin d, ((L (B (Pi.single i 1)) l : ℤ) : ZMod D) * z i) -
-          ((L (A₁ (rVec r)) l : ℤ) : ZMod D) = 0
-    classical
-    have hind := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_mulPeriodicIndicator
-      hD pred hcomp
-    rcases hind with ⟨F, hF⟩
-    refine ⟨F, fun y ↦ ?_⟩
-    rw [hF y]
-    have hpred_iff : pred (fun i ↦ (y i : ZMod D)) ↔
-        ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l := by
-      refine forall_congr' fun l ↦ ?_
-      rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-      have hLB : L (B y - A₁ (rVec r)) l =
-          (∑ i : Fin d, L (B (Pi.single i 1)) l * y i) - L (A₁ (rVec r)) l := by
-        rw [map_sub, Pi.sub_apply]
-        congr 1
-        exact Cslib.addMonoidHom_fin_apply (L.comp B) y l
-      rw [hLB]; push_cast; rfl
-    have hPsub : P (B y) + -P (A₁ (rVec r)) = P (B y - A₁ (rVec r)) := by
-      rw [map_sub, sub_eq_add_neg]
-    simp only [AddMonoidHom.comp_apply, hPsub, hpred_iff]
-  have htot := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_sum
-    (Finset.univ : Finset (Fin s → Fin D)) _ (fun r _ ↦ hterm r)
-  rcases htot with ⟨F, hF⟩
-  exact ⟨F, fun y ↦ by rw [hF y]; dsimp only; rw [← hcount_eq y]⟩
+    simp [admissible]
+  simp_rw [hcount_eq]
+  apply PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_sum
+  intro r _
+  have hcomp := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_compAffine
+    hDPA₁_pq (P.comp B) (-P (A₁ (rVec r)))
+  let pred : (Fin d → ZMod D) → Prop := fun z ↦
+    ∀ l : Fin s',
+      (∑ i : Fin d, ((L (B (Pi.single i 1)) l : ℤ) : ZMod D) * z i) -
+        ((L (A₁ (rVec r)) l : ℤ) : ZMod D) = 0
+  classical
+  have hind := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_mulPeriodicIndicator
+    hD pred hcomp
+  rcases hind with ⟨F, hF⟩
+  refine ⟨F, fun y ↦ ?_⟩
+  rw [hF y]
+  have hpred_iff : pred (fun i ↦ (y i : ZMod D)) ↔
+      ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l := by
+    refine forall_congr' fun l ↦ ?_
+    rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
+    have hLB : L (B y - A₁ (rVec r)) l =
+        (∑ i : Fin d, L (B (Pi.single i 1)) l * y i) - L (A₁ (rVec r)) l := by
+      rw [map_sub, Pi.sub_apply]
+      congr 1
+      exact Cslib.addMonoidHom_fin_apply (L.comp B) y l
+    rw [hLB]; push_cast; rfl
+  have hPsub : P (B y) + -P (A₁ (rVec r)) = P (B y - A₁ (rVec r)) := by
+    rw [map_sub, sub_eq_add_neg]
+  simp only [residueCount, admissible, AddMonoidHom.comp_apply, hPsub, hpred_iff]
 
 end VectorPartition
 

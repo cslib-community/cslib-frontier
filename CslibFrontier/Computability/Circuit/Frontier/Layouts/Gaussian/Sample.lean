@@ -48,6 +48,8 @@ the width is at most `h · cubicBoundOfMean μ T ε M`
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 /-- The width per vertex of the median layout of a good sample, when the expected number of

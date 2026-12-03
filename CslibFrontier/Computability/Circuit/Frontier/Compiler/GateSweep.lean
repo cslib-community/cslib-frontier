@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -111,19 +110,13 @@ theorem exists_log_sub_log_log_le_mul_gateSweepCoefficient {r : ℕ} (hr : 2 ≤
         (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, ?_⟩
-    obtain rfl | rfl : r = 2 ∨ r = 3 := by omega
-    · rw [Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two, Real.logb_one]
-      norm_num [gateSweepCoefficient]
-    · have hlog3_ge : 1 ≤ Real.logb 2 (3 : ℝ) := by
-        rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-        exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-      have hlog3_le : Real.logb 2 (3 : ℝ) ≤ 2 := by
-        calc Real.logb 2 (3 : ℝ)
-            ≤ Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-          _ = 2 := by rw [Real.logb_two_pow]; norm_num
-      norm_num [gateSweepCoefficient]
-      linarith [Real.logb_nonneg (by norm_num : (1 : ℝ) < 2) hlog3_ge]
+    have hlog := logb_sub_logb_logb_le_two hr hsmall.le
+    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
+    have h1 : (1 : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r 1 := by
+      rw [gateSweepCoefficient, mul_div_assoc', one_le_div (gateSweep_denom_pos (by omega) 1)]
+      norm_num
+      linarith
+    linarith
   · obtain ⟨k₀, _, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, ?_⟩
     have hk₀_alg : (k₀ : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
@@ -163,18 +156,8 @@ private theorem sum_straddle_le_of_tangent_on {σ : Signature.{v}} {n m : ℕ} (
     exact_mod_cast (ncard_add_ncard_compl {i : Fin n | Compiler.Reach c (.input i)}).trans
       (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])
   have hd_nn : (0 : ℝ) ≤ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard := Nat.cast_nonneg _
-  have htan :
-      (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
-        (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-          (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-    calc (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1)))
-        ≤ ∑ w ∈ S, ((1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) +
-            ((Compiler.support c w).ncard : ℝ) / (2 : ℝ) ^ k₀) :=
-          Finset.sum_le_sum fun w _ => Compiler.one_sub_two_pow_le_tangent k₀
-            ((ncard_pos (toFinite _)).mpr (Compiler.support_nonempty w))
-      _ = (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-            (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_comm, ← Finset.sum_div]
+  have htan := Compiler.sum_straddle_le_tangent (c := c) k₀ S id
+  simp only [id_eq] at htan
   linear_combination htan + div_le_div_of_nonneg_right hsupp hpos2.le + hgs + hd_nn +
     (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (hcard + hcompl)
 

@@ -45,16 +45,16 @@ distinguisher program `fixedCRSRun` plus `7 / 2 ^ κ`, via 6 hops:
 All theorems in this module are **concrete advantage reductions** (`DDHAdv + 7 / 2 ^ κ`) in the
 single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid port model (#8377) with an authenticated
 `0 → 1` commitment channel and approximate exponent sampling (`PrimeOrderGroupFamily.sampleExp`).
-They do not yet establish computational UC security: `fixedCRSRun` draws the auxiliary input from
-`draw` and runs an arbitrary environment `Z` with no efficiency or PPT certificate yet. The
-strict-PPT witness for `fixedCRSRun` and asymptotic `UC.Computational.EmulatesOn` composition
-remain tracked in follow-up work (#5293, #8377).
+They are inequalities for an arbitrary environment `Z` and auxiliary-input sampler `draw`, with no
+efficiency premise. The strict-PPT certificate `isPPT_fixedCRSRun` of `fixedCRSRun` and the
+emulation theorem `crsCommit_emulatesOn_admissible_of_ddh` (`UC.Computational.EmulatesOn`) are in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` (#5293, #8377).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.fixedCRSRun`: concrete DDH distinguisher program executing an
   arbitrary environment `Z` (with auxiliary input drawn from `draw`) against `fixedCRSMachine` on
-  an encoded challenge triple (uncertified here; strict-PPT witness tracked in #5293, #8377).
+  an encoded challenge triple (its strict-PPT certificate is `isPPT_fixedCRSRun`, #5293, #8377).
 
 ## Main results
 
@@ -83,8 +83,11 @@ open scoped ENNReal NNReal
 open CRSCommitmentInternal
 
 /-- Concrete DDH distinguisher program executing an arbitrary environment `Z` (with auxiliary input
-drawn from `draw`) against `fixedCRSMachine` on the encoded challenge triple `{ h, u, v }`. No
-efficiency or PPT witness is attached yet; strict-PPT certification is tracked in #5293, #8377. -/
+drawn from `draw`) against `fixedCRSMachine` on the encoded challenge triple `{ h, u, v }`. The
+definition carries no efficiency premise; `isPPT_fixedCRSRun` in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` certifies it as strict PPT
+when `Z` is a strict-PPT environment over `fcomPartyPort` and `crsCommitRealNetPort` and `draw` is
+strict PPT (#5293, #8377). -/
 @[expose] noncomputable def fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (Z : Environment 2 CommitmentInput CommitmentOutput
       (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -837,9 +840,10 @@ simulator `crsCommitSim` whenever committer `0` is honest (`0 ∉ C`, covering b
 `C = {1}`), in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid port model (#8377) with
 approximate exponent sampling (`PrimeOrderGroupFamily.sampleExp`). Under any auxiliary-input
 sampler `draw`, the distinguishing advantage is at most the DDH advantage of `fixedCRSRun F C Z
-draw` plus `7 / 2 ^ κ`. This is a concrete inequality on arbitrary `Z` and `draw` without an
-efficiency certificate; the strict-PPT witness for `fixedCRSRun` and asymptotic
-`UC.Computational.EmulatesOn` composition remain tracked in #5293 and #8377. -/
+draw` plus `7 / 2 ^ κ`. This is a concrete inequality on arbitrary `Z` and `draw` with no
+efficiency premise; `isPPT_fixedCRSRun` certifies `fixedCRSRun`, and
+`crsCommit_emulatesOn_admissible_of_ddh` derives `UC.Computational.EmulatesOn` from the bound, in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` (#5293, #8377). -/
 theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (Z : Environment 2 CommitmentInput CommitmentOutput
@@ -924,8 +928,9 @@ theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : 
 corruption sets `C ⊆ Fin 2` (`∅`, `{0}`, `{1}`, `{0, 1}`) under any auxiliary-input sampler `draw`,
 in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid port model (#8377) with approximate
 exponent sampling (`PrimeOrderGroupFamily.sampleExp`). For `0 ∉ C`, `fixedCRSRun` runs an arbitrary
-environment without an efficiency certificate yet; strict-PPT witnesses and asymptotic
-`UC.Computational.EmulatesOn` composition remain tracked in #5293 and #8377. -/
+environment, with no efficiency premise; its strict-PPT certificate `isPPT_fixedCRSRun` and the
+emulation theorem `crsCommit_emulatesOn_admissible_of_ddh` (`UC.Computational.EmulatesOn`) are in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` (#5293, #8377). -/
 theorem advantage_crsCommit_dummy_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (C : Finset (Fin 2))
     (Z : Environment 2 CommitmentInput CommitmentOutput

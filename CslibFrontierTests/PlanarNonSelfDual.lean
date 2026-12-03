@@ -74,7 +74,7 @@ private theorem negative_cofactor :
   have hx : x = ![x 0, x 1] := by ext i; fin_cases i <;> rfl
   rw [hx]
   generalize x 0 = a, x 1 = b
-  cases a <;> cases b <;> unfold cofactor booleanRelation nand <;> decide
+  cases a <;> cases b <;> unfold cofactor booleanRelation relation nand <;> decide
 
 example : Nonempty (Trace (booleanRelation arity sem .negative) nand) :=
   ⟨negative_cofactor ▸ Trace.cofactor .refl 2 true⟩

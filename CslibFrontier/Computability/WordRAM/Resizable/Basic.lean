@@ -623,6 +623,35 @@ theorem exactBin {f : BinOp} {d i j : Fin r} (hL : x.frontier ≤ L_peak) {v : �
   change (do let val ← f.evalExact (x.regs i) (x.regs j); x.put w d val) = some (x.set d v)
   rw [hev]; exact RData.put_of_fits hfit
 
+/-- Execute `.op (.const d v)` and preserve `RData.Bounded`. -/
+theorem const_bdd (d : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : Fits w v) :
+    RDemonicExec (B := B) w L_peak (.op (.const d v)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨const hL hv, hx.set hv⟩
+
+/-- Execute `.op (.copy d s)` with source value `x.regs s = v` and preserve `RData.Bounded`. -/
+theorem copy_bdd (d s : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : x.regs s = v) :
+    RDemonicExec (B := B) w L_peak (.op (.copy d s)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨hv ▸ copy (B := B) (w := w) hL, hx.set (hv ▸ hx.regs_fits s)⟩
+
+/-- Execute `.op (.exactBin .add d i j)` and preserve `RData.Bounded`. -/
+theorem add_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : x.regs i + x.regs j = v) (hfit : Fits w v) :
+    RDemonicExec (B := .exact) w L_peak (.op (.exactBin .add d i j)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨exactBin hL (congrArg some hv) hfit, hx.set hfit⟩
+
+/-- Execute `.op (.exactBin .sub d i j)` and preserve `RData.Bounded`. -/
+theorem sub_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) :
+    RDemonicExec (B := .exact) w L_peak (.op (.exactBin .sub d i j)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  let hfit : Fits w v := (hx.regs_fits i).of_le (hv ▸ Nat.sub_le _ _)
+  ⟨exactBin hL (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
+
 /-- Indexed relational loop rule for `RDemonicExec`. -/
 theorem loop_rel {cond : Cond r} {body : RCode B r} (P : ℕ → RData r → Prop) (k T : ℕ)
     (hc : ∀ i < k, ∀ z, P i z → cond.Holds z.toData)

@@ -376,8 +376,7 @@ private theorem hashTable_fits {w U N metaBase : ℕ} {s₀ : Memory.State}
     have hw1 : w ≤ 1 := by omega
     have := Nat.pow_le_pow_right two_pos hw1
     change 225 < 2 ^ w at h225; omega
-  have hlm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have hlm_le := offCompLM_le_offCompItems U w N
   have hfr_h : (metaBase + 225) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ s₀.frontier := by
     dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits,
@@ -403,8 +402,7 @@ theorem realizesBounded_initNewEpochMeta :
     obtain ⟨U, V, N, hw, hN, hNU, hU, _hV, rfl, rfl, hfr, hfit⟩ := h
     dsimp only at *
     try simp only [cpHashSpace_mk, cpOffItems_mk] at *
-    have hlm_le : offCompLM U w N ≤ offCompItems U w N := by
-      unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+    have hlm_le := offCompLM_le_offCompItems U w N
     obtain ⟨hfr_h, hfit_h, hc_lt⟩ := hashTable_fits hNU hU hfr hfit)
   all_goals try (dsimp only [offCompLM, epochHdrWords] at hlm_le; omega)
   all_goals try (refine hfit.of_le ?_; dsimp only [offCompLM, epochHdrWords] at hlm_le; omega)
@@ -445,8 +443,7 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
       s'.mem a = s₀.mem a) := by
   intro d prog s'
   obtain ⟨hfr_h, hfit_h, hc_lt⟩ := hashTable_fits hNU hU hfr hfit
-  have hlm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have hlm_le := offCompLM_le_offCompItems U w N
   obtain ⟨_, hv_tab, hc_tab, hfr_tab, htab_rep, hframe_tab⟩ :=
     initTableGenProg_spec (k := 3) (s₀ := s₀) hc_lt hfr_h hfit_h
   set s₁ := (Memory.spec 0).clientState s₀
@@ -476,41 +473,31 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     have hadd : newMetaBase + offLM + (a - (newMetaBase + offLM)) = a := by
       dsimp only [offLM]; omega
     rw [← hadd]; exact hz_mem _ hd_lt
-  have h0_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h1_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h2_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h3_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
+  obtain ⟨hlm_zero, hgm_zero, htd_zero, hdt_zero⟩ := compMeta_congr (metaBase := newMetaBase)
+    (U := U) (N := N) (mem := fun _ => 0) hw (fun a hlo hhi => hz_range a ⟨hlo, hhi⟩)
   have hlm_z : compLmAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compLmAt_congr hw (fun a ha => hz_range a ⟨ha.1, by omega⟩)]
-    funext ⟨c, idx⟩; unfold compLmAt; dsimp only
-    split_ifs with hc
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    rw [hlm_zero]
+    funext ⟨c, idx⟩
+    simp [compLmAt, BitPackedArray.readPacked_zero]
   have hgm_z : compGmAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compGmAt_congr hw (fun a ha => hz_range a ⟨by omega, by omega⟩)]
-    funext idx; unfold compGmAt
-    split_ifs with hidx
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    rw [hgm_zero]
+    funext i
+    simp [compGmAt, BitPackedArray.readPacked_zero]
   have htd_z : compTDAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compTDAt_congr hw (fun a ha => hz_range a ⟨by omega, by omega⟩)]
-    funext t; unfold compTDAt
-    split_ifs with ht
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    rw [htd_zero]
+    funext i
+    simp [compTDAt, BitPackedArray.readPacked_zero]
   have hdt_z : compDTAt newMetaBase U w N s'.mem = fun _ => 0 := by
-    rw [compDTAt_congr hw (fun a ha => hz_range a ⟨by omega, ha.2⟩)]
-    funext r; unfold compDTAt
-    split_ifs with hr
-    · exact BitPackedArray.readPacked_zero rfl rfl
-    · rfl
+    rw [hdt_zero]
+    funext i
+    simp [compDTAt, BitPackedArray.readPacked_zero]
   let s_fix₀ : Memory.State := ⟨fun _ => 0, 0⟩
   have hgm_fix₀ : gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix₀.mem = fun _ => 0 := by
-    funext i; unfold gmAt
-    split_ifs <;> first | exact BitPackedArray.readPacked_zero (mem := s_fix₀.mem) rfl rfl | rfl
+    funext i
+    simp [gmAt, s_fix₀, BitPackedArray.readPacked_zero]
   have hlm_fix₀ : lmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix₀.mem = fun _ => 0 := by
-    funext ⟨c, idx⟩; unfold lmAt; dsimp only
-    split_ifs <;> first | exact BitPackedArray.readPacked_zero (mem := s_fix₀.mem) rfl rfl | rfl
+    funext ⟨c, idx⟩
+    simp [lmAt, s_fix₀, BitPackedArray.readPacked_zero]
   obtain ⟨hinv₀, hpot₀⟩ := dictStateInv_of_zero (U := U) (V := V) (w₀ := ghostW w)
     (n_max := N) (base := 0) θ_new (s := s_fix₀)
     (fun i => congrFun hgm_fix₀ i) (fun p => congrFun hlm_fix₀ p)
@@ -532,13 +519,6 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
       (qBits U N) (hashB N) (totalMicroBits N) 3 θ_new s'.mem := by
     have hpres_h : ∀ a, a < newMetaBase + offCompLM U w N → s'.mem a = s₁.mem a := fun a ha => by
       rw [hs'_eq]; exact hframe_zw a (Or.inl ha)
-    have htab' : ReducedKWise.TableRep (newMetaBase + epochHdrWords) w
-        (qBits U N) (hashB N) (totalMicroBits N) 3 s'.mem :=
-      ReducedKWise.tableRep_congr htab_rep (fun a _ hhi => by
-        refine (hpres_h a ?_).symm
-        dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits,
-          hashB] at hhi ⊢
-        omega)
     have hseed₁ : ReducedKWise.SeedRep (newMetaBase + epochHdrWords)
         (qBits U N) (hashB N) (totalMicroBits N) 3 θ_new s₁.mem := by
       refine ⟨?_, fun j m => ?_⟩
@@ -555,14 +535,7 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
             _ ≤ 3 * reducedLimbCount _ := Nat.mul_le_mul_right _ j.isLt
         refine (hframe_tab _ (Or.inl ?_)).trans (hseed.2 j m)
         unfold ReducedKWise.tabBase ReducedKWise.seedWords epochHdrWords; omega
-    have hseed' : ReducedKWise.SeedRep (newMetaBase + epochHdrWords)
-        (qBits U N) (hashB N) (totalMicroBits N) 3 θ_new s'.mem :=
-      ReducedKWise.seedRep_congr (w := w) hseed₁ (fun a _ hhi => by
-        refine (hpres_h a ?_).symm
-        dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits,
-          hashB] at hhi ⊢
-        omega)
-    exact ⟨htab', hseed'⟩
+    exact epochHashRep_congr ⟨htab_rep, hseed₁⟩ fun a _ hhi => hpres_h a hhi
   refine ⟨⟨U, V, N, hw, hN, hNU, hU, hV, rfl, rfl, hfr, hfit⟩,
     ?_, ?_, by rw [hs'_eq, hfr_zw', hfr_tab], hrep_hash, htot₀, hpot₀',
     ⟨s_fix₀, hinv₀, hcpl₀⟩, fun a ha => ?_⟩
@@ -590,8 +563,7 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
       refine hframe_tab a (Or.inr ?_)
       have hsp_le : 225 + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
           offCompItems U w N := by
-        have hlm' : offCompLM U w N ≤ offCompItems U w N := by
-          unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+        have hlm' := offCompLM_le_offCompItems U w N
         dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB] at hlm'
         dsimp only [qBits, hashB]
         exact hlm'
@@ -698,8 +670,7 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
     (∀ a, ¬(metaBase + 63 ≤ a ∧ a < metaBase + 225) → s'.mem a = s₀.mem a) := by
   intro hp d prog s'
   obtain ⟨hfr_h, hfit_h, hc_lt⟩ := hashTable_fits hNU hU hfr hfit
-  have hlm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have hlm_le := offCompLM_le_offCompItems U w N
   have hfr_s : (metaBase + 63) + scratchWords ≤ s₀.frontier := by
     dsimp only [scratchWords]; unfold offCompLM epochHdrWords at hlm_le; omega
   have hfit_s : Fits w ((metaBase + 63) + scratchWords) := hfit.of_le (by
@@ -958,41 +929,6 @@ def streamInsertFreshGenProg :
         v < V ∧
         ¬(s_abs ⟨u, hu⟩).isSome
 
-private theorem fixedCoupled_of_above_lm {metaBase itemBase U V w N : ℕ}
-    {s_fix s₀ s₁ : Memory.State} (hw : 0 < w)
-    (hitem : metaBase + offCompItems U w N ≤ itemBase)
-    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s₀)
-    (habove : ∀ a, metaBase + offCompLM U w N ≤ a → s₁.mem a = s₀.mem a) :
-    compGmAt metaBase U w N s₁.mem = compGmAt metaBase U w N s₀.mem ∧
-    FixedCoupled metaBase itemBase U V w N s_fix s₁ := by
-  have h0_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h1_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h2_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h3_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm_eq := compLmAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => habove a ha.1
-  have hgm_eq := compGmAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => habove a (by omega)
-  have htd_eq := compTDAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => habove a (by omega)
-  have hdt_eq := compDTAt_congr (metaBase := metaBase) (U := U) (N := N) hw
-    fun a ha => habove a (by omega)
-  have hq_eq : ∀ m, compQuotAt itemBase U V w N m s₁.mem = compQuotAt itemBase U V w N m s₀.mem :=
-    fun _ => compQuotAt_congr hw fun a ha => habove a (by omega)
-  have hv_eq : ∀ m, compValAt itemBase U V w N m s₁.mem = compValAt itemBase U V w N m s₀.mem :=
-    fun _ => compValAt_congr hw fun a ha => habove a (by omega)
-  refine ⟨hgm_eq,
-    ⟨hgm_eq.trans hcpl.gm_eq, hlm_eq.trans hcpl.lm_eq,
-      by rw [hgm_eq, htd_eq, hdt_eq]; exact hcpl.win_inv,
-      fun i => by rw [htd_eq]; exact hcpl.td_lt i,
-      fun i => by rw [hdt_eq]; exact hcpl.dt_lt i,
-      fun d hd => by
-        rw [hgm_eq, hq_eq, hdt_eq]
-        exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm_eq] using hd),
-      fun d hd => by
-        rw [hgm_eq, hv_eq, hdt_eq]
-        exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm_eq] using hd)⟩⟩
-
 theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s_fix s₀ : Memory.State}
     (hu : u < U)
@@ -1049,8 +985,7 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
     (fun a ha => hout_eh a (by omega))
   have hrep₁ : ReducedKWise.Rep (newMetaBase + epochHdrWords) w (qBits U N) (hashB N)
       (totalMicroBits N) 3 θ s₁.mem :=
-    ⟨ReducedKWise.tableRep_congr hrep.1 (fun a h1 _ => (hout_eh a (by omega)).symm),
-     ReducedKWise.seedRep_congr (w := w) hrep.2 (fun a h1 _ => (hout_eh a (by omega)).symm)⟩
+    epochHashRep_congr hrep fun a hlo _ => hout_eh a (by omega)
   have htot₁ : totalSlots N (compGmAt newMetaBase U w N s₁.mem) < N := hgm₁.symm ▸ htot_lt
   have hm_cap₁ : totalSlots N (compGmAt newMetaBase U w N s₁.mem) + 1 ≤ m_cap :=
     hgm₁.symm ▸ hm_cap
@@ -1075,23 +1010,13 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
       StateTransitionSpec.clientState_bind, hres_eh,
       StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res]
     simp only [pure_bind]
-  have hlm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have hlm_le := offCompLM_le_offCompItems U w N
   have hrep' : ReducedKWise.Rep (newMetaBase + epochHdrWords) w (qBits U N) (hashB N)
       (totalMicroBits N) 3 θ s'.mem := by
-    have hpres_h : ∀ a, newMetaBase + epochHdrWords ≤ a → a < newMetaBase + offCompLM U w N →
-        s'.mem a = s₁.mem a := fun a _ hhi => by
-      rw [hs'_eq]
-      exact hfr_app.outside_eq a (by omega)
-        (by have := henv.meta_le_item; omega)
-    exact ⟨ReducedKWise.tableRep_congr hrep₁.1 (fun a h1 h2 =>
-        (hpres_h a h1
-          (by dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits,
-                hashB] at h2 ⊢; omega)).symm),
-      ReducedKWise.seedRep_congr (w := w) hrep₁.2 (fun a h1 h2 =>
-        (hpres_h a h1
-          (by unfold offCompLM epochHdrWords epochHashSpace ReducedKWise.space at *;
-              dsimp only [epochQBits, epochHashB, qBits, hashB] at *; omega)).symm)⟩
+    apply epochHashRep_congr hrep₁
+    intro a _ hhi
+    rw [hs'_eq]
+    exact hfr_app.outside_eq a (by omega) (by have := henv.meta_le_item; omega)
   refine ⟨⟨U, V, N, m_cap, θ, s_abs, s_fix, hu, henv, hfit, rfl, rfl, hrep, hinv, hcpl,
       htot_lt, hm_cap, hv, hfresh⟩,
     ?_, ?_, by rw [hs'_eq, hfr_app.frontier_eq, hfr_eh], hrep',
@@ -1460,57 +1385,27 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
     (∀ a, a < oldMetaBase + 63 → s_k.mem a = s₀.mem a) ∧
     (∀ a, oldMetaBase + 225 ≤ a ∧ a < newMetaBase + 63 → s_k.mem a = s₀.mem a) ∧
     (∀ a, arenaBase + compactedItemWords U V w N_new k ≤ a → s_k.mem a = s₀.mem a)
-  have hloop : ∀ (rem k : ℕ) (s_k : Memory.State), k + rem = n → loopInv k s_k →
-      let p_rem := iterate streamStepProg env rem k
-      let s_end := (Memory.spec 0).clientState s_k p_rem
-      iterationSafe streamStepProg StreamStepPre w env rem k s_k ∧
-      ValidProg w 0 s_k p_rem ∧
-      memoryCost p_rem s_k + 98 * slotPotential N_new (compGmAt newMetaBase U w N_new s_end.mem) ≤
-        98 * slotPotential N_new (compGmAt newMetaBase U w N_new s_k.mem) + 90540 * rem ∧
-      loopInv n s_end := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro k s_k hsum hinv_k
-      have hkn : k = n := by omega
-      subst hkn
-      dsimp only [iterate]
-      refine ⟨trivial, validProg_pure k, ?_, hinv_k⟩
-      rw [memoryCost_pure, StateTransitionSpec.clientState_pure]; omega
-    | succ rem ih =>
-      intro k s_k hsum ⟨hfr_k, hrep_new_k, ⟨s_fix_k, hinv_k, hcpl_k⟩, hlo_k, hmid_k, hhi_k⟩
+  obtain ⟨s_fix₀, hinv₀, hcpl₀⟩ := henv.new_empty_coupled
+  have hinv_0 : loopInv 0 s₀ :=
+    ⟨rfl, henv.new_hash_rep, ⟨s_fix₀, hinv₀, hcpl₀⟩, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+  let pot (_ : ℕ) (s : Memory.State) :=
+    98 * slotPotential N_new (compGmAt newMetaBase U w N_new s.mem)
+  obtain ⟨hsafe_all, hvp_all, hc_all, hend, hfinal⟩ :=
+    validProg_iterate_potential (body := streamStepProg) (safe := StreamStepPre)
+      (w := w) (F := 0) (d := env) (B := 90540)
+      (fun rem k s => k + rem = n ∧ loopInv k s) pot (fun rem k s_k ⟨hsum, h⟩ => by
+      obtain ⟨hfr_k, hrep_new_k, ⟨s_fix_k, hinv_k, hcpl_k⟩, hlo_k, hmid_k, hhi_k⟩ := h
       have hk_lt : k < n := by omega
       have h0_old : epochHdrWords ≤ offCompLM U w N_old := Nat.le_add_right _ _
-      have h1_old : offCompLM U w N_old ≤ offCompGM U w N_old := Nat.le_add_right _ _
-      have h2_old : offCompGM U w N_old ≤ offTailToDense U w N_old := Nat.le_add_right _ _
-      have h3_old : offTailToDense U w N_old ≤ offDenseToTail U w N_old := Nat.le_add_right _ _
-      have h4_old : offDenseToTail U w N_old ≤ offCompItems U w N_old := Nat.le_add_right _ _
+      have hlm_old := offCompLM_le_offCompItems U w N_old
       have heh_val : epochHdrWords = 225 := rfl
       have hold_pres : ∀ a, oldMetaBase + 225 ≤ a ∧ a < oldMetaBase + offCompItems U w N_old →
           s_k.mem a = s₀.mem a := fun a ha =>
         hmid_k a ⟨ha.1, lt_of_lt_of_le ha.2 (henv.old_le_newMeta.trans (Nat.le_add_right _ _))⟩
-      have hsp_le_old :
-          225 + ReducedKWise.space w (qBits U N_old) (hashB N_old) (totalMicroBits N_old) 3 ≤
-            offCompItems U w N_old := by
-        have hlm_old : offCompLM U w N_old ≤ offCompItems U w N_old := by omega
-        dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB] at hlm_old
-        dsimp only [qBits, hashB]
-        exact hlm_old
-      have hrep_old_k : ReducedKWise.Rep (oldMetaBase + epochHdrWords) w (qBits U N_old)
-          (hashB N_old) (totalMicroBits N_old) 3 θ_old s_k.mem :=
-        ⟨ReducedKWise.tableRep_congr henv.old_hash_rep.1 (fun a h1 h2 =>
-            (hold_pres a ⟨by omega, by omega⟩).symm),
-         ReducedKWise.seedRep_congr (w := w) henv.old_hash_rep.2 (fun a h1 h2 =>
-            (hold_pres a ⟨by omega, by omega⟩).symm)⟩
-      have hgm_old_k : compGmAt oldMetaBase U w N_old s_k.mem =
-          compGmAt oldMetaBase U w N_old s₀.mem :=
-        compGmAt_congr hw fun a ha => hold_pres a ⟨by omega, by omega⟩
-      have htd_old_k : compTDAt oldMetaBase U w N_old s_k.mem =
-          compTDAt oldMetaBase U w N_old s₀.mem :=
-        compTDAt_congr hw fun a ha => hold_pres a ⟨by omega, by omega⟩
-      have hdt_old_k : compDTAt oldMetaBase U w N_old s_k.mem =
-          compDTAt oldMetaBase U w N_old s₀.mem :=
-        compDTAt_congr hw fun a ha => hold_pres a ⟨by omega, ha.2⟩
+      have hrep_old_k := epochHashRep_congr henv.old_hash_rep (mem' := s_k.mem)
+        fun a hlo hhi => hold_pres a ⟨by omega, by omega⟩
+      obtain ⟨_, hgm_old_k, htd_old_k, hdt_old_k⟩ := compMeta_congr (metaBase := oldMetaBase)
+        (U := U) (N := N_old) hw (fun a hlo hhi => hold_pres a ⟨by omega, hhi⟩)
       have hnonov := newItemEnd_le_oldItemNextWord (U := U) (V := V) (N_old := N_old)
         (N_new := N_new) (n := n) (j := k) hw hk_lt.le
       obtain ⟨hq_old_k, hv_old_k⟩ := unread_old_quot_val_eq (U := U) (V := V) (N_old := N_old)
@@ -1536,12 +1431,8 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
         (readOldItemKeyValGenProg (((oldHp, oldCp), (oldMetaBase, oldItemBase)), k))
       have habove_mid : ∀ a, newMetaBase ≤ a → s_mid.mem a = s_k.mem a := fun a ha =>
         hout_ro a fun hregion => (not_lt_of_ge (hnew_ge_old225.trans ha)) hregion.2
-      have hrep_new_mid : ReducedKWise.Rep (newMetaBase + epochHdrWords) w (qBits U N_new)
-          (hashB N_new) (totalMicroBits N_new) 3 θ_new s_mid.mem :=
-        ⟨ReducedKWise.tableRep_congr hrep_new_k.1 (fun a h1 _ =>
-            (habove_mid a (by omega)).symm),
-         ReducedKWise.seedRep_congr (w := w) hrep_new_k.2 (fun a h1 _ =>
-            (habove_mid a (by omega)).symm)⟩
+      have hrep_new_mid := epochHashRep_congr hrep_new_k (mem' := s_mid.mem)
+        fun a hlo _ => habove_mid a (by omega)
       obtain ⟨hgm_new_mid, hcpl_mid⟩ := fixedCoupled_of_above_lm hw henv.new_le_arena hcpl_k
         (fun a ha => habove_mid a (by omega))
       have hcard_k : (Dictionary.dom (streamPartialDict s_abs keyAt k)).card = k :=
@@ -1582,10 +1473,9 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
         rw [hres_ro]
         refine validProg_bind hvp_si ?_
         exact validProg_pure _
-      have hcost_step : memoryCost (streamStepProg (env, k)) s_k +
-          98 * slotPotential N_new (compGmAt newMetaBase U w N_new s_next.mem) ≤
-          98 * slotPotential N_new (compGmAt newMetaBase U w N_new s_k.mem) + 90540 := by
-        dsimp only [streamStepProg, env]
+      have hcost_step : memoryCost (streamStepProg (env, k)) s_k + pot (k + 1) s_next ≤
+          90540 + pot k s_k := by
+        dsimp only [pot, streamStepProg, env]
         rw [Realization.memoryCost_bind', hres_ro, Realization.memoryCost_bind', memoryCost_pure,
           hs_next_eq]
         rw [hgm_new_mid] at hc_si
@@ -1593,8 +1483,7 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
         omega
       have h225_new_lm : 225 ≤ offCompLM U w N_new := by
         unfold offCompLM epochHdrWords; omega
-      have hlm_le_new : offCompLM U w N_new ≤ offCompItems U w N_new := by
-        unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+      have hlm_le_new := offCompLM_le_offCompItems U w N_new
       have hinv_loop_next : loopInv (k + 1) s_next := by
         refine ⟨by rw [hs_next_eq, hfr_si, hfr_ro, hfr_k],
           hs_next_eq ▸ hrep_new_next,
@@ -1613,32 +1502,18 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
             hout_ro a (by have := henv.new_le_arena; omega)]
           exact hhi_k a ((Nat.add_le_add_left (compactedItemWords_mono (Nat.le_succ k))
             arenaBase).trans ha)
-      obtain ⟨hsafe_rem, hvp_rem, hc_rem, hinv_end⟩ :=
-        ih (k + 1) s_next (by omega) hinv_loop_next
       have hk1_fit : Fits w (k + 1) := hU.of_le (hk_lt.trans_le (henv.le_old.trans henv.old_le_U))
       have hstep_pre : StreamStepPre w (env, k) s_k := by
         refine ⟨hfit1, hk1_fit, hro_pre, ?_⟩
         rw [hres_ro]; exact hsi_pre
-      dsimp only [iterate]
-      have hs_end_eq : (Memory.spec 0).clientState s_k
-          (streamStepProg (env, k) >>= iterate streamStepProg env rem) =
-          (Memory.spec 0).clientState s_next (iterate streamStepProg env rem (k + 1)) := by
-        rw [StateTransitionSpec.clientState_bind, hres_step]
-      refine ⟨⟨hstep_pre, by rw [hres_step]; exact hsafe_rem⟩,
-        validProg_bind hvp_step (by rw [hres_step]; exact hvp_rem), ?_,
-        by rw [hs_end_eq]; exact hinv_end⟩
-      rw [Realization.memoryCost_bind', hres_step, hs_end_eq]
-      dsimp only [s_next] at hcost_step hc_rem ⊢
-      omega
-  obtain ⟨s_fix₀, hinv₀, hcpl₀⟩ := henv.new_empty_coupled
-  have hinv_0 : loopInv 0 s₀ :=
-    ⟨rfl, henv.new_hash_rep, ⟨s_fix₀, hinv₀, hcpl₀⟩, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
-  obtain ⟨hsafe_all, hvp_all, hc_all, hfr_end, hrep_end, ⟨s_fix_end, hinv_end, hcpl_end⟩,
-      hlo_end, hmid_end, _⟩ :=
-    hloop n 0 s₀ (Nat.zero_add n) hinv_0
-  rw [henv.new_pot_zero, Nat.mul_zero, Nat.zero_add] at hc_all
+      exact ⟨hstep_pre, hvp_step, hcost_step, by rw [hres_step]; omega,
+        hres_step.symm ▸ hinv_loop_next⟩) (n := n) (a := 0) (s := s₀) ⟨Nat.zero_add n, hinv_0⟩
+  dsimp only [pot] at hc_all
+  rw [henv.new_pot_zero, Nat.mul_zero, Nat.add_zero] at hc_all
+  rw [Nat.add_zero] at hend
+  rw [hend] at hfinal
+  obtain ⟨hfr_end, hrep_end, ⟨s_fix_end, hinv_end, hcpl_end⟩, hlo_end, hmid_end, _⟩ := hfinal
   rw [streamPartialDict_full hkey_lt hrec_surj] at hinv_end
-  have hs'_eq : s' = (Memory.spec 0).clientState s₀ (iterate streamStepProg env n 0) := rfl
   have htot_end : totalSlots N_new (compGmAt newMetaBase U w N_new s'.mem) = n := by
     have hcard_n := card_dom_streamPartialDict hkey_some hrec_inj le_rfl
     rw [streamPartialDict_full hkey_lt hrec_surj] at hcard_n
@@ -1669,23 +1544,14 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
     compGmAt base U w N s_dst.mem = compGmAt srcMetaBase U w N s_src.mem := by
   have heh : epochHdrWords = 225 := rfl
   have h0_off : epochHdrWords ≤ offCompLM U w N := Nat.le_add_right _ _
-  have h1_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h2_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h3_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h4_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
+  have hlm := offCompLM_le_offCompItems U w N
   have h225_le := le_offCompItems_225 U w N
   let mem_meta (a : ℕ) : ℕ := s_dst.mem (base + (a - srcMetaBase))
-  let mem_item (a : ℕ) : ℕ := s_dst.mem (base + offCompItems U w N + (a - srcItemBase))
   have hmeta_congr : ∀ a, srcMetaBase ≤ a ∧ a < srcMetaBase + offCompItems U w N →
       mem_meta a = s_src.mem a := fun a ha => by
     dsimp only [mem_meta]
     have hj : a - srcMetaBase < offCompItems U w N := by omega
     rw [hmeta_eq _ hj, Nat.add_sub_of_le ha.1]
-  have hitem_congr : ∀ a, srcItemBase ≤ a ∧ a < srcItemBase + compactedItemWords U V w N n →
-      mem_item a = s_src.mem a := fun a ha => by
-    dsimp only [mem_item]
-    have hj : a - srcItemBase < compactedItemWords U V w N n := by omega
-    rw [hitem_eq _ hj, Nat.add_sub_of_le ha.1]
   have hhdr_dst : RootHeaderValid U V w N n n_init base s_dst.mem :=
     ⟨hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,
       by simpa using (hmeta_eq 0 (by omega)).trans (by simpa using hhdr.hdr_U),
@@ -1707,25 +1573,10 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
       have h1 := hmeta_eq (offCompParams + i.val) hj
       rw [← Nat.add_assoc, ← Nat.add_assoc] at h1
       exact h1.trans (hpar.cp_eq i)⟩
-  have hsp_le : 225 + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
-      offCompItems U w N := by
-    have hlm : offCompLM U w N ≤ offCompItems U w N := by omega
-    dsimp only [offCompLM, epochHdrWords, epochHashSpace, epochQBits, epochHashB] at hlm
-    dsimp only [qBits, hashB]
-    exact hlm
-  have htab_mid : ReducedKWise.TableRep (srcMetaBase + epochHdrWords) w (qBits U N) (hashB N)
-      (totalMicroBits N) 3 mem_meta :=
-    ReducedKWise.tableRep_congr hhash.1 fun a h1 h2 =>
-      (hmeta_congr a ⟨by omega, by omega⟩).symm
-  have hseed_mid : ReducedKWise.SeedRep (srcMetaBase + epochHdrWords) (qBits U N) (hashB N)
-      (totalMicroBits N) 3 θ mem_meta :=
-    ReducedKWise.seedRep_congr (w := w) hhash.2 fun a h1 h2 =>
-      (hmeta_congr a ⟨by omega, by omega⟩).symm
+  obtain ⟨htab_mid, hseed_mid⟩ := epochHashRep_congr hhash (mem' := mem_meta)
+    (fun a hlo hhi => hmeta_congr a ⟨by omega, by omega⟩)
   have hmem_meta_add : ∀ off, mem_meta (srcMetaBase + off) = s_dst.mem (base + off) :=
     fun off => by dsimp only [mem_meta]; rw [Nat.add_sub_cancel_left]
-  have hmem_item_add : ∀ off,
-      mem_item (srcItemBase + off) = s_dst.mem (base + offCompItems U w N + off) :=
-    fun off => by dsimp only [mem_item]; rw [Nat.add_sub_cancel_left]
   have hhash_dst : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N) (hashB N)
       (totalMicroBits N) 3 θ s_dst.mem := by
     refine ⟨⟨fun wIdx hw_lt => ?_, fun idx hidx_lt => ?_⟩, ⟨?_, fun j m => ?_⟩⟩
@@ -1739,76 +1590,35 @@ theorem compactedSplitRep_of_reloc {U V w N n n_init srcMetaBase srcItemBase bas
       simpa only [Nat.add_assoc, hmem_meta_add] using h
     · have h := hseed_mid.2 j m
       simpa only [Nat.add_assoc, hmem_meta_add] using h
+  obtain ⟨hlm_mid, hgm_mid, htd_mid, hdt_mid⟩ := compMeta_congr (metaBase := srcMetaBase)
+    (U := U) (N := N) hw (fun a hlo hhi => hmeta_congr a ⟨by omega, hhi⟩)
   have hlm_eq : compLmAt base U w N s_dst.mem = compLmAt srcMetaBase U w N s_src.mem := by
-    have hmid := compLmAt_congr (metaBase := srcMetaBase) (U := U) (N := N) hw
-      fun a ha => hmeta_congr a ⟨by omega, by omega⟩
-    rw [← hmid]; funext ⟨c, idx⟩; unfold compLmAt readPacked readBitSlice; dsimp only
+    rw [← hlm_mid]; funext ⟨c, idx⟩; unfold compLmAt readPacked readBitSlice; dsimp only
     split_ifs with hc
     · simp only [Nat.add_assoc, hmem_meta_add]
     · rfl
   have hgm_eq : compGmAt base U w N s_dst.mem = compGmAt srcMetaBase U w N s_src.mem := by
-    have hmid := compGmAt_congr (metaBase := srcMetaBase) (U := U) (N := N) hw
-      fun a ha => hmeta_congr a ⟨by omega, by omega⟩
-    rw [← hmid]; funext idx; unfold compGmAt readPacked readBitSlice; dsimp only
+    rw [← hgm_mid]; funext idx; unfold compGmAt readPacked readBitSlice; dsimp only
     split_ifs with hidx
     · simp only [Nat.add_assoc, hmem_meta_add]
     · rfl
   have htd_eq : compTDAt base U w N s_dst.mem = compTDAt srcMetaBase U w N s_src.mem := by
-    have hmid := compTDAt_congr (metaBase := srcMetaBase) (U := U) (N := N) hw
-      fun a ha => hmeta_congr a ⟨by omega, by omega⟩
-    rw [← hmid]; funext idx; unfold compTDAt readPacked readBitSlice; dsimp only
+    rw [← htd_mid]; funext idx; unfold compTDAt readPacked readBitSlice; dsimp only
     split_ifs with hidx
     · simp only [Nat.add_assoc, hmem_meta_add]
     · rfl
   have hdt_eq : compDTAt base U w N s_dst.mem = compDTAt srcMetaBase U w N s_src.mem := by
-    have hmid := compDTAt_congr (metaBase := srcMetaBase) (U := U) (N := N) hw
-      fun a ha => hmeta_congr a ⟨by omega, ha.2⟩
-    rw [← hmid]; funext idx; unfold compDTAt readPacked readBitSlice; dsimp only
+    rw [← hdt_mid]; funext idx; unfold compDTAt readPacked readBitSlice; dsimp only
     split_ifs with hidx
     · simp only [Nat.add_assoc, hmem_meta_add]
     · rfl
-  have hq_eq : compQuotAt (base + offCompItems U w N) U V w N n s_dst.mem =
-      compQuotAt srcItemBase U V w N n s_src.mem := by
-    have hmid := compQuotAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr
-    rw [← hmid]; funext idx; unfold compQuotAt readBitSlice; dsimp only
-    split_ifs with hidx
-    · simp only [Nat.add_assoc, hmem_item_add]
-    · rfl
-  have hv_eq : compValAt (base + offCompItems U w N) U V w N n s_dst.mem =
-      compValAt srcItemBase U V w N n s_src.mem := by
-    have hmid := compValAt_congr (itemBase := srcItemBase) (U := U) (V := V) (N := N) (n := n) hw
-      hitem_congr
-    rw [← hmid]; funext idx; unfold compValAt readBitSlice; dsimp only
-    split_ifs with hidx
-    · simp only [Nat.add_assoc, hmem_item_add]
-    · rfl
+  obtain ⟨hq_eq, hv_eq⟩ := compItemViews_eq_of_copy hw hitem_eq
   obtain ⟨s_fix, hinv, hcpl⟩ := hinv_cpl
   have htot_src : totalSlots N (compGmAt srcMetaBase U w N s_src.mem) = n :=
     (congrArg (totalSlots N) hcpl.gm_eq).trans (hinv.htot.trans hcard)
   have htot_dst : totalSlots N (compGmAt base U w N s_dst.mem) = n :=
     (congrArg (totalSlots N) hgm_eq).trans htot_src
-  refine ⟨⟨hhdr_dst, hpar_dst, hhash_dst, hcard, hvals, s_fix, hinv, htot_dst,
-    ⟨hgm_eq.trans hcpl.gm_eq, hlm_eq.trans hcpl.lm_eq,
-      by rw [hgm_eq, htd_eq, hdt_eq]; exact hcpl.win_inv,
-      fun i => by rw [htd_eq]; exact hcpl.td_lt i,
-      fun i => by rw [hdt_eq]; exact hcpl.dt_lt i,
-      fun d hd => by
-        have hd_n : d < n := by change d < totalSlots N _ at hd; omega
-        have hd_src : d < epochTotalSlots N (compGmAt srcMetaBase U w N s_src.mem) := by
-          change d < totalSlots N (compGmAt srcMetaBase U w N s_src.mem); omega
-        have hq0 := hcpl.quot_eq d hd_src
-        rw [compQuotAt_of_lt s_dst.mem hd (n₂ := n) hd_n, hq_eq,
-          compQuotAt_of_lt s_src.mem hd_n hd_src, hgm_eq, hdt_eq]
-        exact hq0,
-      fun d hd => by
-        have hd_n : d < n := by change d < totalSlots N _ at hd; omega
-        have hd_src : d < epochTotalSlots N (compGmAt srcMetaBase U w N s_src.mem) := by
-          change d < totalSlots N (compGmAt srcMetaBase U w N s_src.mem); omega
-        have hv0 := hcpl.val_eq d hd_src
-        rw [compValAt_of_lt s_dst.mem hd (n₂ := n) hd_n, hv_eq,
-          compValAt_of_lt s_src.mem hd_n hd_src, hgm_eq, hdt_eq]
-        exact hv0⟩⟩,
-    hgm_eq⟩
+  exact ⟨⟨hhdr_dst, hpar_dst, hhash_dst, hcard, hvals, s_fix, hinv, htot_dst,
+    hcpl.of_views_eq htot_src hlm_eq hgm_eq htd_eq hdt_eq hq_eq hv_eq⟩, hgm_eq⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
