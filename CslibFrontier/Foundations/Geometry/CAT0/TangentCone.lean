@@ -288,7 +288,7 @@ private theorem uniformContinuous_dilCone {o : Y} (τ : ℝ) :
     (dist_dilCone τ w w').le).uniformContinuous
 
 /-- The points of the cone in the tangent cone. -/
-noncomputable abbrev incl (o : Y) : cone o → Space o := inclusion subset_closure
+private noncomputable abbrev incl (o : Y) : cone o → Space o := inclusion subset_closure
 
 private theorem isUniformInducing_incl (o : Y) : IsUniformInducing (incl o) :=
   (isUniformEmbedding_set_inclusion subset_closure).isUniformInducing
