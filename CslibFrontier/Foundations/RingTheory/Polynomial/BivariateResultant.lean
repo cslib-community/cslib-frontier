@@ -221,10 +221,10 @@ theorem isUnit_of_isRelPrime_of_slice_mul {f g : F[X][Y]} {a b : ℕ} (A B : Fin
   have hc0 : c ≠ 0 := fun h => hg (by rw [← hp, ← hc, h, C_0, C_0])
   exact hcg ▸ isUnit_C.2 (isUnit_C.2 (isUnit_iff_ne_zero.2 hc0))
 
-open Classical in
 /-- A nonzero bivariate polynomial vanishes identically on at most its inner degree many
 coefficient-wise specializations. A nonzero coefficient bounds the exceptional points. -/
-theorem card_sub_natDegree_swap_le_filter_map_ne_zero (A : Finset F) {p : F[X][Y]} (hp : p ≠ 0) :
+theorem card_sub_natDegree_swap_le_filter_map_ne_zero [DecidableEq F]
+    (A : Finset F) {p : F[X][Y]} (hp : p ≠ 0) :
     A.card - (swap p).natDegree ≤ (A.filter fun x => p.map (evalRingHom x) ≠ 0).card := by
   have hcoeff : p.coeff p.natDegree ≠ 0 := by
     rw [coeff_natDegree]
