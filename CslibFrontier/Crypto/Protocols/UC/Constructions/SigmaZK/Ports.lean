@@ -20,11 +20,10 @@ model (#8377, #5293; no equivalence with polynomial-time ITM UC [Canetti2020] is
 
 Each payload inductive (`ZKInput`, `ZKOutput`, `ZKBackdoor`, `SigmaZKNetQ`, `SigmaZKNetR`) is
 mapped bijectively onto nested `Bool`, `Option`, `Sum`, and `Prod` representations via an explicit
-`Equiv` (reusing `ValComInput.equivSum`, `ValComOutput.equivOption`, and
-`CommitmentBackdoor.equivOptionBool` from
-`CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`), deriving its injective encoder
-and total polynomial-time decoder via `Decoder.mapEquiv` from caller-supplied total `Decoder`s on
-`X`, `W`, `T`, `E`, and `Z`.
+`Equiv`, deriving its injective encoder and total polynomial-time decoder via `Decoder.mapEquiv`
+from caller-supplied total `Decoder`s on `X`, `W`, `T`, `E`, and `Z`. The polymorphic `fcomVal`
+word ports (`valComInputPort`, `valComPartyPort`, `valComBackPort`, `valComNetPort`) and their
+reply-length lemmas come from `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`.
 
 Every sub-port uses `WordPort.party` and `WordPort.sum`, so `sigmaZKRealNetPort` matches the
 nested sum layout of `Computational.outerNetPort` definitionally and `zkPartyPort` exposes the
@@ -32,15 +31,14 @@ decoded party index in polynomial time via `WordPort.computable_partyIndex`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.SigmaZKNetQ.equivSum`: bijective payload representation for the
+  outer Sigma-protocol channel queries.
 * `Cslib.Crypto.Protocols.UC.encSigmaZKVerifyIn`, `Cslib.Crypto.Protocols.UC.encSigmaZKSimIn`:
   named compound input encodings for `(cfg.proto κ).verify` and `simComp`.
 * `Cslib.Crypto.Protocols.UC.zkInputPort`, `Cslib.Crypto.Protocols.UC.zkPartyPort`: per-party and
   `WordPort.party`-indexed certified party port for `Fin 2 × ZKInput X W → Option (ZKOutput X)`.
 * `Cslib.Crypto.Protocols.UC.zkBackPort`, `Cslib.Crypto.Protocols.UC.zkIdealNetPort`: certified
   backdoor and routed ideal network word ports for `fzkMembership`.
-* `Cslib.Crypto.Protocols.UC.valComInputPort`, `Cslib.Crypto.Protocols.UC.valComPartyPort`,
-  `Cslib.Crypto.Protocols.UC.valComBackPort`, `Cslib.Crypto.Protocols.UC.valComNetPort`: certified
-  party, backdoor, and routed network word ports for `fcomVal 1 E`.
 * `Cslib.Crypto.Protocols.UC.sigmaZKNetPort`, `Cslib.Crypto.Protocols.UC.sigmaZKRawNetPort`,
   `Cslib.Crypto.Protocols.UC.sigmaZKRealNetPort`: certified outer, unrouted hybrid, and
   corruption-routed real network word ports for `sigmaZKProtocol`.
@@ -59,43 +57,9 @@ open Turing.MultiTapeTM
 
 section Equivs
 
-variable {W X T E Z : Type}
+variable {X T E Z : Type}
 
-/-! ### Payload equivalences -/
-
-/-- Bijective payload representation of `ZKInput X W` as `Option (X × W)`:
-`query ↦ none`, `prove x w ↦ some (x, w)`. -/
-@[expose] def ZKInput.equivOptionProd : ZKInput X W ≃ Option (X × W) where
-  toFun
-    | .query => none
-    | .prove x w => some (x, w)
-  invFun
-    | none => .query
-    | some (x, w) => .prove x w
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by rintro (_ | ⟨_, _⟩) <;> rfl
-
-/-- Bijective payload representation of `ZKOutput X` as `X`: `verified x ↦ x`. -/
-@[expose] def ZKOutput.equivId : ZKOutput X ≃ X where
-  toFun
-    | .verified x => x
-  invFun x := .verified x
-  left_inv := by rintro ⟨_⟩; rfl
-  right_inv _ := rfl
-
-/-- Bijective payload representation of `ZKBackdoor X` as `Bool ⊕ X`:
-`query ↦ .inl false`, `deliver ↦ .inl true`, `corruptProve x ↦ .inr x`. -/
-@[expose] def ZKBackdoor.equivSum : ZKBackdoor X ≃ Bool ⊕ X where
-  toFun
-    | .query => .inl false
-    | .deliver => .inl true
-    | .corruptProve x => .inr x
-  invFun
-    | .inl false => .query
-    | .inl true => .deliver
-    | .inr x => .corruptProve x
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro ((_ | _) | _) <;> rfl
+/-! ### Payload equivalence -/
 
 /-- Bijective payload representation of `SigmaZKNetQ X T Z` as `Option Bool ⊕ ((X × T) ⊕ Z)`:
 `initChallenge ↦ .inl none`, `readCommit ↦ .inl (some false)`, `readResp ↦ .inl (some true)`,
@@ -115,22 +79,6 @@ variable {W X T E Z : Type}
     | .inr (.inr z) => .deliverResp z
   left_inv := by rintro (_ | _ | _ | _ | _) <;> rfl
   right_inv := by rintro ((_ | (_ | _)) | (⟨_, _⟩ | _)) <;> rfl
-
-/-- Bijective payload representation of `SigmaZKNetR X T Z` as
-`Option (Option (X × T) ⊕ Option Z)`: `ack ↦ none`, `commitMsg m ↦ some (.inl m)`,
-`respMsg m ↦ some (.inr m)`. -/
-@[expose] def SigmaZKNetR.equivOptionSum :
-    SigmaZKNetR X T Z ≃ Option (Option (X × T) ⊕ Option Z) where
-  toFun
-    | .ack => none
-    | .commitMsg m => some (.inl m)
-    | .respMsg m => some (.inr m)
-  invFun
-    | none => .ack
-    | some (.inl m) => .commitMsg m
-    | some (.inr m) => .respMsg m
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
 
 /-! ### Named compound input encodings -/
 
@@ -158,11 +106,18 @@ variable {W X T E Z : Type}
 * *Query*: `query ↦ []`, `prove x w ↦ true :: encProd encX encW (x, w)`.
 * *Reply*: `verified x ↦ encX x`. -/
 @[expose] def zkInputPort (decX : Decoder encX) (decW : Decoder encW) :
-    WordPort (ZKInput X W) (ZKOutput X) where
-  query := ZKInput.equivOptionProd.toEmbedding.trans (encOption (encProd encX encW))
-  queryDecoder := (Decoder.option (Decoder.pair decX decW)).mapEquiv ZKInput.equivOptionProd
-  reply := ZKOutput.equivId.toEmbedding.trans encX
-  replyDecoder := decX.mapEquiv ZKOutput.equivId
+    WordPort (ZKInput X W) (ZKOutput X) :=
+  let eqQ : ZKInput X W ≃ Option (X × W) :=
+    ⟨fun | .query => none | .prove x w => some (x, w),
+     fun | none => .query | some (x, w) => .prove x w,
+     by rintro (_ | _) <;> rfl,
+     by rintro (_ | ⟨_, _⟩) <;> rfl⟩
+  let eqR : ZKOutput X ≃ X :=
+    ⟨fun | .verified x => x, .verified, by rintro ⟨_⟩; rfl, fun _ => rfl⟩
+  { query := eqQ.toEmbedding.trans (encOption (encProd encX encW))
+    queryDecoder := (Decoder.option (Decoder.pair decX decW)).mapEquiv eqQ
+    reply := eqR.toEmbedding.trans encX
+    replyDecoder := decX.mapEquiv eqR }
 
 /-- Certified two-party `WordPort` for `fzkMembership` and `sigmaZKProtocol`
 (`Fin 2 × ZKInput X W → Option (ZKOutput X)`), built via `WordPort.party`.
@@ -181,11 +136,16 @@ Wire layout:
 * *Query*: `query ↦ [false, false]`, `deliver ↦ [false, true]`,
   `corruptProve x ↦ true :: encX x`.
 * *Reply*: `none ↦ []`, `some x ↦ true :: encX x`. -/
-@[expose] def zkBackPort (decX : Decoder encX) : WordPort (ZKBackdoor X) (Option X) where
-  query := ZKBackdoor.equivSum.toEmbedding.trans (encSum encBool encX)
-  queryDecoder := (Decoder.sum Decoder.bool decX).mapEquiv ZKBackdoor.equivSum
-  reply := encOption encX
-  replyDecoder := Decoder.option decX
+@[expose] def zkBackPort (decX : Decoder encX) : WordPort (ZKBackdoor X) (Option X) :=
+  let eqQ : ZKBackdoor X ≃ Bool ⊕ X :=
+    ⟨fun | .query => .inl false | .deliver => .inl true | .corruptProve x => .inr x,
+     fun | .inl false => .query | .inl true => .deliver | .inr x => .corruptProve x,
+     by rintro (_ | _ | _) <;> rfl,
+     by rintro ((_ | _) | _) <;> rfl⟩
+  { query := eqQ.toEmbedding.trans (encSum encBool encX)
+    queryDecoder := (Decoder.sum Decoder.bool decX).mapEquiv eqQ
+    reply := encOption encX
+    replyDecoder := Decoder.option decX }
 
 /-- Certified routed ideal network `WordPort` for `fzkMembership` behind static two-party
 corruption routing: `WordPort.sum (zkPartyPort decX decW) (zkBackPort decX)` (`false :: ...` for
@@ -194,42 +154,6 @@ abbrev zkIdealNetPort (decX : Decoder encX) (decW : Decoder encW) :
     WordPort (RoutedNetQ 2 (ZKInput X W) (ZKBackdoor X))
       (RoutedNetR (ZKOutput X) (Option X)) :=
   WordPort.sum (zkPartyPort decX decW) (zkBackPort decX)
-
-/-- Per-party certified `WordPort` for `fcomVal sender E`:
-* *Query*: `commit v ↦ false :: encE v`, `openCom ↦ [true, false]`, `query ↦ [true, true]`.
-* *Reply*: `receipt ↦ []`, `opened v ↦ true :: encE v`. -/
-@[expose] def valComInputPort (decE : Decoder encE) :
-    WordPort (ValComInput E) (ValComOutput E) where
-  query := ValComInput.equivSum.toEmbedding.trans (encSum encE encBool)
-  queryDecoder := (Decoder.sum decE Decoder.bool).mapEquiv ValComInput.equivSum
-  reply := ValComOutput.equivOption.toEmbedding.trans (encOption encE)
-  replyDecoder := (Decoder.option decE).mapEquiv ValComOutput.equivOption
-
-/-- Certified two-party `WordPort` for `fcomVal sender E`
-(`Fin 2 × ValComInput E → Option (ValComOutput E)`), built via `WordPort.party`. -/
-abbrev valComPartyPort (decE : Decoder encE) :
-    WordPort (Fin 2 × ValComInput E) (Option (ValComOutput E)) :=
-  WordPort.party (valComInputPort decE)
-
-/-- Certified backdoor `WordPort` for `fcomVal sender E`
-(`CommitmentBackdoor → Option (ValComOutput E)`).
-
-Wire layout:
-* *Query*: `query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`.
-* *Reply*: `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened v) ↦ true :: true :: encE v`. -/
-@[expose] def valComBackPort (decE : Decoder encE) :
-    WordPort CommitmentBackdoor (Option (ValComOutput E)) where
-  query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encOption encBool)
-  queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-  reply := encOption (valComInputPort decE).reply
-  replyDecoder := Decoder.option (valComInputPort decE).replyDecoder
-
-/-- Certified corruption-routed network `WordPort` for `fcomVal sender E`:
-`WordPort.sum (valComPartyPort decE) (valComBackPort decE)`. -/
-abbrev valComNetPort (decE : Decoder encE) :
-    WordPort (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
-      (RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :=
-  WordPort.sum (valComPartyPort decE) (valComBackPort decE)
 
 /-- Certified outer network `WordPort` for `sigmaZKHybrid`
 (`SigmaZKNetQ X T Z → SigmaZKNetR X T Z`).
@@ -241,17 +165,22 @@ Wire layout:
 * *Reply*: `ack ↦ []`, `commitMsg m ↦ true :: false :: encOption (encProd encX encT) m`,
   `respMsg m ↦ true :: true :: encOption encZ m`. -/
 @[expose] def sigmaZKNetPort (decX : Decoder encX) (decT : Decoder encT) (decZ : Decoder encZ) :
-    WordPort (SigmaZKNetQ X T Z) (SigmaZKNetR X T Z) where
-  query := SigmaZKNetQ.equivSum.toEmbedding.trans
-    (encSum (encOption encBool) (encSum (encProd encX encT) encZ))
-  queryDecoder :=
-    (Decoder.sum (Decoder.option Decoder.bool)
-      (Decoder.sum (Decoder.pair decX decT) decZ)).mapEquiv SigmaZKNetQ.equivSum
-  reply := SigmaZKNetR.equivOptionSum.toEmbedding.trans
-    (encOption (encSum (encOption (encProd encX encT)) (encOption encZ)))
-  replyDecoder :=
-    (Decoder.option (Decoder.sum (Decoder.option (Decoder.pair decX decT))
-      (Decoder.option decZ))).mapEquiv SigmaZKNetR.equivOptionSum
+    WordPort (SigmaZKNetQ X T Z) (SigmaZKNetR X T Z) :=
+  let eqR : SigmaZKNetR X T Z ≃ Option (Option (X × T) ⊕ Option Z) :=
+    ⟨fun | .ack => none | .commitMsg m => some (.inl m) | .respMsg m => some (.inr m),
+     fun | none => .ack | some (.inl m) => .commitMsg m | some (.inr m) => .respMsg m,
+     by rintro (_ | _ | _) <;> rfl,
+     by rintro (_ | (_ | _)) <;> rfl⟩
+  { query := SigmaZKNetQ.equivSum.toEmbedding.trans
+      (encSum (encOption encBool) (encSum (encProd encX encT) encZ))
+    queryDecoder :=
+      (Decoder.sum (Decoder.option Decoder.bool)
+        (Decoder.sum (Decoder.pair decX decT) decZ)).mapEquiv SigmaZKNetQ.equivSum
+    reply := eqR.toEmbedding.trans
+      (encOption (encSum (encOption (encProd encX encT)) (encOption encZ)))
+    replyDecoder :=
+      (Decoder.option (Decoder.sum (Decoder.option (Decoder.pair decX decT))
+        (Decoder.option decZ))).mapEquiv eqR }
 
 /-- Certified unrouted hybrid network `WordPort` for `sigmaZKProtocol`
 (`SigmaZKFullNetQ X T E Z → SigmaZKFullNetR X T E Z`): left branch (`false :: ...`) carries
@@ -273,24 +202,6 @@ abbrev sigmaZKRealNetPort (decX : Decoder encX) (decW : Decoder encW)
 
 /-! ### Encoding-length lemmas -/
 
-/-- Exact length of an encoded `Option (ValComOutput E)` reply. -/
-@[simp] theorem length_valComPartyPort_reply (decE : Decoder encE) (o : Option (ValComOutput E)) :
-    ((valComPartyPort decE).reply o).length = match o with
-      | none => 0
-      | some .receipt => 1
-      | some (.opened v) => (encE v).length + 2 := by
-  rcases o with _ | (_ | v) <;>
-    simp [valComPartyPort, valComInputPort, WordPort.party, ValComOutput.equivOption]
-
-/-- Exact length of an encoded `valComBackPort` reply. -/
-@[simp] theorem length_valComBackPort_reply (decE : Decoder encE) (o : Option (ValComOutput E)) :
-    ((valComBackPort decE).reply o).length = match o with
-      | none => 0
-      | some .receipt => 1
-      | some (.opened v) => (encE v).length + 2 := by
-  rcases o with _ | (_ | v) <;>
-    simp [valComBackPort, valComInputPort, ValComOutput.equivOption]
-
 /-- Exact length of an encoded `sigmaZKNetPort` reply. -/
 @[simp] theorem length_sigmaZKNetPort_reply (decX : Decoder encX) (decT : Decoder encT)
     (decZ : Decoder encZ) (r : SigmaZKNetR X T Z) :
@@ -300,8 +211,7 @@ abbrev sigmaZKRealNetPort (decX : Decoder encX) (decW : Decoder encW)
       | .commitMsg (some (x, t)) => 2 * (encX x).length + (encT t).length + 4
       | .respMsg none => 2
       | .respMsg (some z) => (encZ z).length + 3 := by
-  rcases r with (_ | ⟨x, t⟩) | (_ | z) | _ <;>
-    simp [sigmaZKNetPort, SigmaZKNetR.equivOptionSum]
+  rcases r with (_ | ⟨x, t⟩) | (_ | z) | _ <;> simp [sigmaZKNetPort]
   omega
 
 /-- An encoded statement inside an ideal backdoor reply is no longer than the full

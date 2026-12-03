@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
 # Step-Level Oracle-PPT Certificates for `sigmaZKSim`
@@ -100,16 +101,12 @@ private theorem isOraclePPTOn_pollFzk {α : Type} {e : α ↪ List Bool} {lim : 
     IsOraclePPTOn (Operation := Unit) e (encOption encX)
       (fun a => ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) (lim a)
         (pollFzkMembership (W := W) (X := X))) := by
-  let idealP := zkIdealNetPort decX decW
-  have hq := (IsOraclePPTOn.query_take () (.const (idealP.query (.inr .query))) hlim).map
-    idealP.replyDecoder.computableInPolyTime
-  refine congr_prog (hq.map (ComputableInPolyTime.sumElim (.const none) .id')) fun a => ?_
-  simp only [pollFzkMembership, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net,
-    map_eq_bind_pure_comp, bind_assoc]
-  refine congrArg (ProbOracleComp.query _ >>= ·) (funext fun w => ?_)
-  cases h : (zkIdealNetPort decX decW).replyDecoder.decode (List.take (lim a) w) <;>
-    simp [idealP, h]
+  have hq := (zkIdealNetPort decX decW).isOraclePPTOn_netCall
+    (.const (encOut := (zkIdealNetPort decX decW).query) (.inr .query)) hlim
+  refine congr_prog (hq.map (ComputableInPolyTime.sumElim (.const none) .id')) fun _ => ?_
+  simp only [pollFzkMembership, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  exact (bind_pure_comp _ _).symm.trans (congrArg (Bind.bind _) (funext fun r => by
+    cases r <;> simp only [Sum.elim_inl, Sum.elim_inr, ProbOracleComp.simulate_pure] <;> rfl))
 
 private theorem computable_getXT {α : Type} {e : α ↪ List Bool}
     {fs : α → SigmaZKSimState X T E Z}
@@ -461,12 +458,9 @@ private theorem isOraclePPTOn_queryBack {α : Type} {e : α ↪ List Bool}
       (fun a => (fun _ => ()) <$>
         ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) (lim a)
           (ProbOracleComp.query (spec := FzkMembershipNetSpec X W) (.inr (bq a)))) :=
-  congr_prog ((IsOraclePPTOn.query_take ()
-      ((ComputableInPolyTime.sumInr (zkPartyPort decX decW).query
-        (zkBackPort decX).query).comp hbq).encoding_comp hlim).map (.const ()))
-    fun _ => by
-      simp [zkIdealNetPort, WordPort.sum, ProbOracleComp.lowerWith, WordInterface.lowerQuery,
-        WordInterface.net, map_eq_bind_pure_comp, bind_assoc]
+  ((zkIdealNetPort decX decW).isOraclePPTOn_netCall
+    ((ComputableInPolyTime.sumInr (zkPartyPort decX decW).query (zkBackPort decX).query).comp hbq)
+    hlim).map (.const ())
 
 private theorem computable_deliverRespPayload :
     ComputableInPolyTime (fun x : SimCall W X T E Z => deliverRespPayload decZ x.2.1)

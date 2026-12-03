@@ -63,16 +63,6 @@ abbrev SigmaZKRealQ (W X T E Z : Type) : Type :=
 abbrev SigmaZKRealR (X T E Z : Type) : Type :=
   RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)
 
-private theorem add_pow_le_two_pow_mul (a b d : ℕ) :
-    (a + b) ^ d ≤ 2 ^ d * (a ^ d + b ^ d) := by
-  have h1 : a + b ≤ 2 * max a b := by omega
-  calc (a + b) ^ d ≤ (2 * max a b) ^ d := Nat.pow_le_pow_left h1 d
-    _ = 2 ^ d * (max a b) ^ d := Nat.mul_pow 2 _ d
-    _ ≤ 2 ^ d * (a ^ d + b ^ d) := Nat.mul_le_mul_left _ (by
-      rcases le_total a b with h | h
-      · rw [max_eq_right h]; exact Nat.le_add_left _ _
-      · rw [max_eq_left h]; exact Nat.le_add_right _ _)
-
 /-! ### Component encodings and pre-padded state codec -/
 
 /-- Fixed-length (`7`-bit) binary encoding of `CommitmentPhase` in declaration field order
@@ -329,7 +319,10 @@ private theorem SimBounds.sim_split (B : SimBounds cfg simComp decX decW encT en
       (2 * κ + 2 * (encX x).length + 3) + (encE e).length := by
     simp only [encSigmaZKSimIn, length_encProd, encUnary_apply, List.length_replicate]; omega
   rw [hlen] at h1
-  have h2 := add_pow_le_two_pow_mul (2 * κ + 2 * (encX x).length + 3) (encE e).length B.ds
+  have h2 : (2 * κ + 2 * (encX x).length + 3 + (encE e).length) ^ B.ds ≤
+      2 ^ B.ds * ((2 * κ + 2 * (encX x).length + 3) ^ B.ds + (encE e).length ^ B.ds) :=
+    (add_pow_le (Nat.zero_le _) (Nat.zero_le _) B.ds).trans
+      (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)))
   have h3 : (2 * κ + 2 * (encX x).length + 3) ^ B.ds ≤ (2 * κ + 2 * B.xCap b + 3) ^ B.ds :=
     Nat.pow_le_pow_left (by omega) B.ds
   calc (encProd encT encZ tz).length
@@ -577,10 +570,10 @@ private theorem simStep_valCom_bounds (decT : Decoder encT) (decE : Decoder encE
           simp [ValComState.committed, ValComState.applyOpen]
         dsimp [queryPayloadPred] at hreq; omega
       · exact (SimRel.refl B p mw s).fcom
-    · rcases bq with _ | _ | _ <;> dsimp only [ValComState.stepBackdoor] <;>
-        rcases s.fcom with _ | ⟨_, ph0⟩ <;>
-        simp [ValComState.applyDeliverCommit, ValComState.applyDeliverOpen]
-      split_ifs <;> simp
+    · rcases bq with _ | _ | _ <;> rcases s.fcom with _ | ⟨_, ph0⟩ <;>
+        dsimp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+          ValComState.applyDeliverOpen] <;>
+        (try split_ifs) <;> simp
   · rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp
   · have hlen := length_encSimState B.padK B.ds encX encT encE encZ
       { s with fcom := (ValComState.stepRouted 1 p.corrupted rq s.fcom).2 }

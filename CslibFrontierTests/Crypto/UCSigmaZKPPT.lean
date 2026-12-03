@@ -102,6 +102,12 @@ example {W X T E Z : Type} {encX : X ↪ List Bool} {encW : W ↪ List Bool}
         (valComPartyPort decE) (valComBackPort decE) :=
   rfl
 
+example :
+    valComPartyPort Decoder.bool = fcomPartyPort ∧
+      valComBackPort Decoder.bool = fcomBackPort ∧
+      valComNetPort Decoder.bool = fcomIdealNetPort :=
+  ⟨rfl, rfl, rfl⟩
+
 example {W X : Type} {encX : X ↪ List Bool} {encW : W ↪ List Bool}
     (decX : Decoder encX) (decW : Decoder encW) :
     zkIdealNetPort decX decW = WordPort.sum (zkPartyPort decX decW) (zkBackPort decX) ∧
