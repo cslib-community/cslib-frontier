@@ -343,12 +343,8 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
         · rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm)]
           exact hc'.pos_dist_of_ne hur
         · have hnot : ¬ G'.Adj u w := by
-            rw [addEdge_adj, starGraph_adj, Sym2.eq_iff]
-            rintro (⟨_, rfl | rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨rfl, rfl⟩⟩)
-            · exact hur rfl
-            · exact hwr rfl
-            · exact hwv rfl
-            · exact huv rfl
+            change w ∉ (addEdge (starGraph r) u v).neighborSet u
+            simp [neighborSet_addEdge_of_ne huv, hwv, starGraph_adj, hur, hwr]
           exact (isUniversal_starGraph_self.dist_le_two u w).trans
             (hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot)
     have hsum_le : (∑ w : V, ((starGraph r).dist u w : ℝ)) ≤
@@ -665,7 +661,7 @@ theorem IsPairwiseStable.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 �
   have heu : playerECost α G' u < playerECost α G u := by
     rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
       playerECost_eq_ofReal_of_connected hα₀ hc u]
-    exact (ENNReal.ofReal_lt_ofReal_iff (by linarith [playerCost_nonneg hα₀ G' u])).mpr hcost_u
+    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)).mpr hcost_u
   have hev := hs.2 huv hnadj heu
   rw [playerECost_eq_ofReal_of_connected hα₀ hc v,
     playerECost_eq_ofReal_of_connected hα₀ hc' v] at hev

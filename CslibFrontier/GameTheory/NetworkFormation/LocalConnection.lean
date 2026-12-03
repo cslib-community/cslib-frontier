@@ -393,6 +393,19 @@ theorem playerECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {s : Prof
     playerECost α s u = ENNReal.ofReal (playerCost α s u) :=
   playerECost_eq_ofReal_of_forall_reachable hα (hc u)
 
+/-- When `u` reaches every vertex in the original profile, comparing extended costs reduces
+to comparing real costs whenever `u` still reaches every vertex in the alternative profile. -/
+theorem playerECost_le_iff_of_forall_reachable {α : ℝ} (hα : 0 ≤ α) {s t : Profile V} {u : V}
+    (hs : ∀ v, (formedGraph s).Reachable u v) :
+    playerECost α s u ≤ playerECost α t u ↔
+      ((∀ v, (formedGraph t).Reachable u v) → playerCost α s u ≤ playerCost α t u) := by
+  by_cases ht : ∀ v, (formedGraph t).Reachable u v
+  · rw [imp_iff_right ht, playerECost_eq_ofReal_of_forall_reachable hα hs,
+      playerECost_eq_ofReal_of_forall_reachable hα ht,
+      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα t u)]
+  · rw [(playerECost_eq_top_iff (α := α)).mpr (not_forall.mp ht)]
+    simp [ht]
+
 theorem socialECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {s : Profile V}
     (hc : (formedGraph s).Connected) :
     socialECost α s = ENNReal.ofReal (socialCost α s) := by
@@ -1079,6 +1092,13 @@ theorem IsPureNash.preconnected {α : ℝ} {s : Profile V} (hs : IsPureNash α s
     (formedGraph s).Preconnected :=
   fun u v => (playerECost_ne_top_iff.mp (hs.playerECost_ne_top u)) v
 
+/-- Real-valued equilibrium inequality for deviations `a` that preserve reachability from `u`. -/
+theorem IsPureNash.playerCost_le {α : ℝ} (hα : 0 ≤ α) {s : Profile V} (hs : IsPureNash α s)
+    {u : V} {a : LinkSet V u}
+    (hr : ∀ v, (formedGraph (Function.update s u a)).Reachable u v) :
+    playerCost α s u ≤ playerCost α (Function.update s u a) u :=
+  (playerECost_le_iff_of_forall_reachable hα (hs.preconnected u)).mp (hs u a) hr
+
 /-- Every pure Nash equilibrium on a nonempty vertex set forms a connected network
 ([TardosWexler2007], Section 19.2.1, p. 490). -/
 theorem IsPureNash.connected [Nonempty V] {α : ℝ} {s : Profile V} (hs : IsPureNash α s) :
@@ -1148,13 +1168,10 @@ theorem IsPureNash.noDoubleEdges {α : ℝ} (hα : 0 < α) {s : Profile V} (hs :
       · subst hxv; simp [hu]
       · simp [hxv]
     · simp [formedGraph_adj, s', hxu, hyu]
-  have hle := hs u ((s u).erase v)
   have hr' : ∀ w, (formedGraph s').Reachable u w := by
     rw [hG]
     exact hs.preconnected u
-  rw [playerECost_eq_ofReal_of_forall_reachable hα.le (hs.preconnected u),
-    playerECost_eq_ofReal_of_forall_reachable hα.le hr',
-    ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα.le s' u)] at hle
+  have hle := hs.playerCost_le hα.le hr'
   rw [playerCost_def, playerCost_def, card_update_erase hv, hG] at hle
   linarith
 
@@ -1172,30 +1189,7 @@ theorem IsPureNash.socialCost_eq_networkCost {α : ℝ} (hα : 0 ≤ α) {s : Pr
   · simp only [socialCost_eq_add_sum_dist, networkCost_def, zero_mul]
   · exact (hs.noDoubleEdges hpos).socialCost_eq_networkCost α
 
-/-- Real-valued equilibrium inequality for deviations `a` that preserve reachability from `u`. -/
-theorem IsPureNash.playerCost_le {α : ℝ} (hα : 0 ≤ α) {s : Profile V} (hs : IsPureNash α s)
-    {u : V} {a : LinkSet V u}
-    (hr : ∀ v, (formedGraph (Function.update s u a)).Reachable u v) :
-    playerCost α s u ≤ playerCost α (Function.update s u a) u := by
-  have hle := hs u a
-  rw [playerECost_eq_ofReal_of_forall_reachable hα (hs.preconnected u),
-    playerECost_eq_ofReal_of_forall_reachable hα hr,
-    ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα _ u)] at hle
-  exact hle
-
 /-! ### Lemma 19.2: Star and complete-graph Nash equilibria -/
-
-private theorem isPureNash_of_playerCost_le {α : ℝ} (hα : 0 ≤ α) {s : Profile V}
-    (hc : (formedGraph s).Preconnected) (hcost : ∀ u (a : LinkSet V u),
-      (∀ v, (formedGraph (Function.update s u a)).Reachable u v) →
-      playerCost α s u ≤ playerCost α (Function.update s u a) u) : IsPureNash α s := by
-  intro u a
-  by_cases htop : playerECost α (Function.update s u a) u = ⊤
-  · rw [htop]; exact le_top
-  have hr := playerECost_ne_top_iff.mp htop
-  rw [playerECost_eq_ofReal_of_forall_reachable hα (hc u),
-    playerECost_eq_ofReal_of_forall_reachable hα hr]
-  exact ENNReal.ofReal_le_ofReal (hcost u a hr)
 
 /-- At unit price, each vertex contributes its distance plus one if the deviator pays for its
 edge. Within distance two this contribution cannot decrease under a connected deviation. -/
@@ -1237,9 +1231,10 @@ leaf-sponsored stars) is a pure Nash equilibrium. -/
 theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V)
     {s : Profile V} (hG : formedGraph s = starGraph r) (hnd : NoDoubleEdges s) :
     IsPureNash α s := by
-  apply isPureNash_of_playerCost_le (zero_le_one.trans hα)
-    (hG ▸ (connected_starGraph r).preconnected)
-  intro u a hr
+  intro u a
+  apply (playerECost_le_iff_of_forall_reachable (zero_le_one.trans hα)
+    (hG ▸ (connected_starGraph r) u)).mpr
+  intro hr
   let s' := Function.update s u a
   have hunit := playerCost_one_le_of_dist_le_two hnd u a hr
     (fun v => hG ▸ (isUniversal_starGraph_self (r := r)).dist_le_two u v)
@@ -1276,8 +1271,9 @@ for `0 ≤ α ≤ 1`, every single-sponsor profile forming `⊤` is a pure Nash 
 theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1)
     {s : Profile V} (hG : formedGraph s = ⊤) (hnd : NoDoubleEdges s) :
     IsPureNash α s := by
-  apply isPureNash_of_playerCost_le hα₀ (hG ▸ preconnected_top)
-  intro u a hr
+  intro u a
+  apply (playerECost_le_iff_of_forall_reachable hα₀ (hG ▸ preconnected_top u)).mpr
+  intro hr
   have hunit := playerCost_one_le_of_dist_le_two hnd u a hr (fun v => by
     rw [hG, dist_top]; split <;> decide)
   have hmin : (∑ v, ((formedGraph s).dist u v : ℝ)) ≤
