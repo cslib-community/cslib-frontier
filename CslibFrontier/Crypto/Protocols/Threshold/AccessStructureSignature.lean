@@ -21,23 +21,21 @@ A signature scheme for a monotone access structure `A` on parties `Party`
 signs a message on its own, producing a partial signature, and the partial signatures of an
 authorized coalition `J ∈ A` combine into one signature that verifies under the public key.
 
-The security notion is a forgery game against a static coalition
-(`AccessSignatureScheme.experiment`, after [BonehShoup2023], Attack Game 22.8): the adversary
-names a coalition `corrupt` up front, receives the public key and the key shares of `corrupt`,
-may ask any party `i` for its partial signature on any message `m`, and outputs a candidate
-`(m, σ)`. It wins when `σ` verifies on `m` and the coalition
-`corrupt ∪ {i | (i, m) was asked}` is unauthorized. The game follows the library's forgery
-experiment `forgeExperiment`: a signing policy (`Signer`) answers the query `(i, m)` with party
-`i`'s partial signature, and `runLogWith` logs the answered queries. A family of schemes is secure
-(`AccessSignatureScheme.Secure`, after [BonehShoup2023], Definition 22.24) when every admissible
-adversary family has negligible success probability.
+The security notion is the existential unforgeability game against a static coalition
+(`AccessSignatureScheme.experiment`, after [BonehShoup2023], Attack Game 22.8, p. 986): the
+adversary names a coalition `corrupt` up front, receives the public key and the key shares of
+`corrupt`, may ask any party `i` for its partial signature on a message `m`, and outputs a candidate
+`(m, σ)`. It wins when `σ` verifies on `m`, `corrupt` is unauthorized, and no partial signature was
+queried on `m` (`m ∉ queriedMessages log`). `ProbOracleComp.runLog` records every answered query.
+`AccessSignatureScheme.Secure` provides a parametric game-level wrapper around `experiment` for an
+abstract admissibility predicate `Admissible`.
 
-The construction (`lsssScheme`) is the linear-secret-sharing variant of BLS signatures that
-[BonehShoup2023] Theorem 22.17 analyzes: a monotone span program `P` over `ZMod q` shares the
-signing key `x` as `α = linearShare P ρ x` (Construction 22.2), party `i` holds the rows `α_i`,
-publishes `α_{i,r} • g₁` and signs the hashed message `h = H(m) ∈ G₀` with the rows `α_{i,r} • h`.
-Row weights `w` with `∑ wᵢ Mᵢ = e₁` combine partial signatures into `x • h`, which verifies by the
-pairing equation `e(σ, g₁) = e(h, x • g₁)`.
+The construction (`lsssScheme`) is the linear-secret-sharing variant of BLS signatures
+([BonehShoup2023], Construction 22.3, pp. 984–985): a monotone span program `P` over `ZMod q`
+shares the signing key `x` as `α = linearShare P ρ x` (Construction 22.2), party `i` holds the rows
+`α_i`, publishes `α_{i,r} • g₁` and signs the hashed message `h = H(m) ∈ G₀` with the rows
+`α_{i,r} • h`. Row weights `w` with `∑ wᵢ Mᵢ = e₁` combine partial signatures into `x • h`, which
+verifies by the pairing equation `e(σ, g₁) = e(h, x • g₁)`.
 
 The algebraic core is stated over an arbitrary module `G` over a field `F`
 (`linearShareSmul`, `combineSmul`, `simShareSmul`), so it applies to both source groups of a
@@ -45,46 +43,57 @@ pairing:
 
 * `combineSmul_linearShareSmul`: valid row weights combine shares in the exponent `α_{i,r} • h`
   to `x • h`.
-* `linearShareSmul_eq_simShareSmul`, `linearShare_eq_of_mulVec_eq_zero`: for an unauthorized
-  coalition `s` with kernel vector `v` (`v 0 = 1`, `Mᵢ v = 0` for `i ∈ s`), shifting the key by
-  `x • tail v` leaves the shares of `s` unchanged and writes every party's shares in the exponent as
-  `α'_{i,r} • h + (Mᵢ v)_r • (x • h)` with a key `α'` of secret `0`.
+* `linearShareSmul_eq_simShareSmul`: for a column vector `v` with `v 0 = 1`, shifting the key by
+  `x • tail v` writes every party's shares in the exponent as
+  `α'_{i,r} • h + (Mᵢ v)_r • (x • h)` with a key `α'` of secret `0` (and leaves kernel shares
+  unchanged when `Mᵢ v = 0`).
 * `map_realView_eq_map_simView`: hence, under every translation-invariant key source, the joint
   distribution of the shares of `s`, all verification keys and all partial signatures equals the
   output of a simulator that knows only `x • g₁` and the map `h ↦ x • h`.
 
 ## Scope
 
-This file states Attack Game 22.8 and Definition 22.24 of [BonehShoup2023] (printed p. 986,
-PDF p. 1000, as located in
-[#5684](https://github.com/cslib-community/cslib-frontier/issues/5684)) for typed schemes, and
-proves the algebraic and information-theoretic steps of the proof of Theorem 22.17 (printed
-p. 986, PDF p. 1000): exact combination, robustness of verified partial signatures, and the exact
-simulation of an unauthorized coalition's view from a public key and a BLS signing oracle. The
-definitions here are the ones stated in this file; they have not been checked word for word
-against the printed game and definition. This file does
-not prove Theorem 22.17: the random-oracle model for `H` and the reduction to the security of
-single-signer BLS (and from there to co-CDH) are not formalized. Corruption is static, the
-adversary is not restricted to a polynomial-time class except through the `Admissible` predicate
-of `AccessSignatureScheme.Secure`, and no efficiency certificate is given for key generation,
-signing or combining. The winning condition (the corrupted coalition together with the parties
-asked to sign `m` is unauthorized) is the access-structure form of the threshold condition; the
-weaker game that forbids every signing query on `m` is not stated. Single-signer BLS is not
-redefined here: the verification test `lsssVerify` is the BLS pairing equation, stated directly
-over `PairingGroupFamily`.
+This file states Attack Game 22.8 of [BonehShoup2023] (printed p. 986, PDF p. 1000, tracked in
+[#5684](https://github.com/cslib-community/cslib-frontier/issues/5684)) for typed schemes and
+formalizes the LSSS-BLS construction (Construction 22.3, printed pp. 984–985, PDF pp. 998–999)
+together with the algebraic and information-theoretic steps toward Theorem 22.17 (printed
+pp. 986–987, PDF pp. 1000–1001): exact combination, exactness/robustness of partial verification,
+and the simulation of an unauthorized coalition's view from a public key and a BLS signing map.
+
+In [BonehShoup2023], Attack Game 22.8 answers each message query `mⱼ` with all parties' shares on
+`mⱼ` and forbids forging on any queried `mⱼ`. Here `experiment` takes per-party queries `(i, m)`
+(avoiding `[Fintype Party]`) while enforcing the same message-level freshness
+`m ∉ queriedMessages log` together with `¬ S.access.authorized corrupt`: any partial-signing query
+on `m` marks `m` queried, matching the single-signer BLS simulation `map_realView_eq_map_simView`
+(Theorem 22.14(b)). The strictly stronger per-party gap-security game (Remark 22.17, p. 990,
+generalizing Attack Game 22.9 / Definition 22.25, pp. 988–989; Remark 22.16, p. 987) is not
+formalized here and does not reduce to plain single-signer BLS via `map_realView_eq_map_simView`.
+
+This file does not prove Theorem 22.17: the random-oracle model for `H` and the reduction to
+single-signer BLS (and co-CDH) are not formalized. `AccessSignatureScheme.Secure` is a parametric
+game-level wrapper (motivated by Definition 22.24, p. 986) rather than Definition 22.24 itself:
+`Admissible` is left open, `Party` is fixed across `n`, and no PPT restriction or efficiency
+certificate is formalized for key generation, signing or combining. Likewise, `lsssScheme` follows
+Construction 22.3's sharing, partial-signing and pairing verification while abstracting row weights
+`W` and `H` as parameters and omitting Construction 22.3's `blame` output and `Lin(J)` weight
+derivation (Theorem 22.14(a)); partial verification is exposed separately via `lsssVerifyShare`.
+Single-signer BLS is not redefined here: `lsssVerify` states the pairing check directly over
+`PairingGroupFamily`.
 
 `lsssScheme_not_secure` shows that the access structure matters: if `P` accepts a coalition that
-`A` does not authorize, the scheme built from `P` is insecure for `A`, since that coalition forges
-from its own shares with probability `1` (`succProbability_combineForger`).
+`A` does not authorize, the scheme built from `P` fails `AccessSignatureScheme.Secure` for any class
+admitting `combineForger`, which forges from its own shares with probability `1`
+(`succProbability_combineForger`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Threshold.AccessSignatureScheme`: a signature scheme for a monotone
-  access structure, with `Correct`, `experiment` (Attack Game 22.8) and `Secure`
-  (Definition 22.24).
+  access structure, with `Correct`, `queriedMessages`, `fresh`, `experiment` (Attack Game 22.8),
+  and the parametric wrapper `Secure`.
 * `Cslib.Crypto.Protocols.Threshold.linearShareSmul`, `combineSmul`, `simShareSmul`: shares in
   the exponent, their combination, and their simulation.
-* `Cslib.Crypto.Protocols.Threshold.lsssScheme`: the LSSS-based BLS signature scheme.
+* `Cslib.Crypto.Protocols.Threshold.lsssScheme`: the LSSS-based BLS signature scheme (omitting
+  `blame` and `Lin(J)`).
 * `Cslib.Crypto.Protocols.Threshold.combineForger`: the adversary that combines its own shares.
 
 ## Main results
@@ -105,8 +114,9 @@ from its own shares with probability `1` (`succProbability_combineForger`).
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Construction 22.2, Attack Game 22.8, Definition 22.24 and
-  Theorem 22.17.
+  Version 0.6][BonehShoup2023], Construction 22.2, Construction 22.3 (pp. 984–985), Attack
+  Game 22.8 and Definition 22.24 (p. 986), Theorem 22.17 (pp. 986–987), Remark 22.16 (p. 987), and
+  Remark 22.17 (p. 990).
 -/
 
 public section
@@ -117,10 +127,10 @@ open Cslib.Circuits Cslib.Crypto.Protocols.SecretSharing Probability
 
 /-! ### Signatures for an access structure and their security game -/
 
-/-- A signature scheme for a monotone access structure (after [BonehShoup2023], p. 986): key
-generation outputs a public key `PK` and a key share `SK i` for each party `i`, each party signs a
-message `M` with its share into a partial signature `PSig i`, the partial signatures of a
-coalition `J` combine into a signature `Sig`, and signatures are verified under the public key.
+/-- A signature scheme for a monotone access structure (after [BonehShoup2023], Attack Game 22.8,
+p. 986): key generation outputs a public key `PK` and a key share `SK i` for each party `i`, each
+party signs a message `M` with its share into a partial signature `PSig i`, the partial signatures
+of a coalition `J` combine into a signature `Sig`, and signatures are verified under the public key.
 The access structure `access` says which coalitions are meant to be able to sign. -/
 structure AccessSignatureScheme (Party PK : Type) (SK : Party → Type) (M : Type)
     (PSig : Party → Type) (Sig : Type) where
@@ -135,10 +145,9 @@ structure AccessSignatureScheme (Party PK : Type) (SK : Party → Type) (M : Typ
   /-- Verify a signature on a message under the public key. -/
   verify : PK → M → Sig → Bool
 
-/-- An adversary in the forgery game for an access structure: a coalition `corrupt`, fixed before
-key generation, and a forger that receives the public key and the key shares of `corrupt`, may
-ask party `i` for its partial signature on `m` with the query `(i, m)`, and outputs a candidate
-message and signature. -/
+/-- An adversary in Attack Game 22.8: a coalition `corrupt`, fixed before key generation, and a
+forger that receives the public key and the shares of `corrupt`, may ask party `i` for its partial
+signature on `m` with the query `(i, m)`, and outputs a candidate message and signature. -/
 structure AccessSignatureAdversary (Party PK : Type) (SK : Party → Type) (M : Type)
     (PSig : Party → Type) (Sig : Type) where
   /-- The statically corrupted coalition. -/
@@ -160,64 +169,56 @@ signature that verifies. -/
       (∀ i : J, σ i ∈ (ProbComp.eval (S.signShare i (Prod.snd keys i) m)).support) →
       S.verify (Prod.fst keys) m (S.combine (Prod.fst keys) m J σ) = true
 
-/-- The signing policy of the forgery game: the query `(i, m)` is answered with party `i`'s
-partial signature on `m`, tagged with `i`. -/
-@[expose] def shareSigner (S : AccessSignatureScheme Party PK SK M PSig Sig) :
-    Signer ((i : Party) → SK i) (Party × M) (Sigma PSig) :=
-  Signer.ofSign fun sk (i, m) => Sigma.mk i <$> S.signShare i (sk i) m
+/-- The messages asked for a partial signature in a log of answered queries. -/
+@[expose] def queriedMessages [DecidableEq M]
+    (log : List ((Party × M) × Sigma PSig)) : Finset M :=
+  (log.map fun ((_, m'), _) => m').toFinset
 
-/-- The parties asked for a partial signature on `m` in a log of answered queries. -/
-@[expose] def queriedParties [DecidableEq Party] [DecidableEq M] (m : M)
-    (log : List ((Party × M) × Sigma PSig)) : Finset Party :=
-  (log.filterMap fun ((i, m'), _) => if m' = m then some i else none).toFinset
-
-@[simp] theorem queriedParties_nil [DecidableEq Party] [DecidableEq M] (m : M) :
-    queriedParties (PSig := PSig) m [] = ∅ :=
+@[simp] theorem queriedMessages_nil [DecidableEq M] :
+    queriedMessages (Party := Party) (M := M) (PSig := PSig) [] = ∅ :=
   rfl
 
-/-- Freshness in the forgery game: the corrupted coalition together with the parties asked to
-sign `m` is unauthorized. -/
-@[expose] noncomputable def fresh [DecidableEq Party] [DecidableEq M]
-    (S : AccessSignatureScheme Party PK SK M PSig Sig) (corrupt : Finset Party) (m : M) (_ : Sig)
+/-- Freshness in Attack Game 22.8 ([BonehShoup2023], p. 986): the corrupted coalition is
+unauthorized and no partial signature was queried on `m`. -/
+@[expose] noncomputable def fresh [DecidableEq M]
+    (S : AccessSignatureScheme Party PK SK M PSig Sig) (corrupt : Finset Party) (m : M)
     (log : List ((Party × M) × Sigma PSig)) : Bool :=
-  open Classical in decide (¬ S.access.authorized (corrupt ∪ queriedParties m log))
+  open Classical in decide (¬ S.access.authorized corrupt ∧ m ∉ queriedMessages log)
 
-/-- **The forgery game for an access structure** (after [BonehShoup2023], Attack Game 22.8,
-p. 986): draw the keys, give the adversary the public key and the shares of its coalition, answer
-its partial-signing queries with `shareSigner`, and accept its candidate `(m, σ)` when `σ`
-verifies on `m` and the coalition together with the parties asked to sign `m` is unauthorized.
-It follows `forgeExperiment`, but its queries `(i, m)` and answers are not the forgery's message
-and signature types. -/
-@[expose] noncomputable def experiment [DecidableEq Party] [DecidableEq M] [Inhabited (Sigma PSig)]
+/-- **The forgery game for an access structure** ([BonehShoup2023], Attack Game 22.8, p. 986):
+draw the keys, give the adversary the public key and the shares of its coalition, answer its
+partial-signing queries `(i, m)` via `ProbOracleComp.runLog`, and accept its candidate `(m, σ)`
+when `σ` verifies on `m`, `corrupt` is unauthorized, and no partial signature was queried on `m`. -/
+@[expose] noncomputable def experiment [DecidableEq M]
     (S : AccessSignatureScheme Party PK SK M PSig Sig)
     (A : AccessSignatureAdversary Party PK SK M PSig Sig) : Experiment := do
   let (pk, sk) ← S.keyGen
-  let ((m, σ), log) ← (A.forge pk fun i => sk i).runLogWith (S.shareSigner sk)
-  return S.verify pk m σ && S.fresh A.corrupt m σ log
+  let ((m, σ), log) ←
+    (A.forge pk fun i => sk i).runLog fun (i, m) => Sigma.mk i <$> S.signShare i (sk i) m
+  return S.verify pk m σ && S.fresh A.corrupt m log
 
-/-- **Security of a family of signature schemes for an access structure** (after
-[BonehShoup2023], Definition 22.24, p. 986): every admissible family of adversaries wins the
-forgery game `experiment` with negligible probability. The class `Admissible` fixes which
-adversaries count, such as the efficient ones. -/
-@[expose] def Secure [DecidableEq Party] {PK : ℕ → Type} {SK : ℕ → Party → Type} {M : ℕ → Type}
+/-- A parametric game-level security wrapper around `experiment` (motivated by [BonehShoup2023],
+Definition 22.24, p. 986): every family of adversaries satisfying the abstract admissibility
+predicate `Admissible` wins `experiment` with negligible probability. Here `Party` is fixed across
+`n` and no PPT or random-oracle restriction is enforced unless imposed via `Admissible`. -/
+@[expose] def Secure {PK : ℕ → Type} {SK : ℕ → Party → Type} {M : ℕ → Type}
     [∀ n, DecidableEq (M n)] {PSig : ℕ → Party → Type} {Sig : ℕ → Type}
-    [∀ n, Inhabited (Sigma (PSig n))]
     (S : (n : ℕ) → AccessSignatureScheme Party (PK n) (SK n) (M n) (PSig n) (Sig n))
     (Admissible :
       ((n : ℕ) → AccessSignatureAdversary Party (PK n) (SK n) (M n) (PSig n) (Sig n)) → Prop) :
     Prop :=
   ∀ A, Admissible A → Negligible fun n => ((S n).experiment (A n)).succProbability
 
-variable [DecidableEq Party] [DecidableEq M] [Inhabited (Sigma PSig)]
+variable [DecidableEq M]
 
 /-- The law of the forgery game, as an event of the logged run. -/
 theorem eval_experiment (S : AccessSignatureScheme Party PK SK M PSig Sig)
     (A : AccessSignatureAdversary Party PK SK M PSig Sig) :
     ProbComp.eval (S.experiment A) =
       (ProbComp.eval S.keyGen).bind fun ⟨pk, sk⟩ =>
-        (ProbComp.eval ((A.forge pk fun i => sk i).runLogWith
-          (S.shareSigner sk))).map fun ⟨⟨m, σ⟩, log⟩ =>
-            S.verify pk m σ && S.fresh A.corrupt m σ log := by
+        (ProbComp.eval ((A.forge pk fun i => sk i).runLog
+          fun (i, m) => Sigma.mk i <$> S.signShare i (sk i) m)).map fun ⟨⟨m, σ⟩, log⟩ =>
+            S.verify pk m σ && S.fresh A.corrupt m log := by
   simp only [experiment, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
 
@@ -227,9 +228,9 @@ theorem succProbability_experiment_of_authorized
     (S : AccessSignatureScheme Party PK SK M PSig Sig)
     (A : AccessSignatureAdversary Party PK SK M PSig Sig) (h : S.access.authorized A.corrupt) :
     (S.experiment A).succProbability = 0 := by
-  have hfresh : ∀ m σ log, S.fresh A.corrupt m σ log = false := fun m σ log => by
-    simp only [fresh, decide_eq_false_iff_not, not_not]
-    exact S.access.mono Finset.subset_union_left h
+  have hfresh : ∀ m log, S.fresh A.corrupt m log = false := fun m log => by
+    simp only [fresh, decide_eq_false_iff_not, not_and]
+    exact fun hc => (hc h).elim
   have heval : ProbComp.eval (S.experiment A) = PMF.pure false := by
     rw [eval_experiment]
     simp only [hfresh, Bool.and_false, Function.const_def, PMF.map_const]
@@ -257,9 +258,9 @@ on `m`. -/
     (w : (i : s) → Fin (P.rowDim i) → F) (σ : (i : s) → Fin (P.rowDim i) → G) : G :=
   ∑ i : s, ∑ r, w i r • σ i r
 
-/-- **Exact combination in the exponent** (the combining step of [BonehShoup2023], Theorem 22.17,
-p. 986): row weights `w` of `s` with `∑ wᵢ Mᵢ = e₁` combine the shares in the exponent of `secret`
-over base `h` to `secret • h`. -/
+/-- **Exact combination in the exponent** (the combining step of [BonehShoup2023],
+Construction 22.3, pp. 984–985): row weights `w` of `s` with `∑ wᵢ Mᵢ = e₁` combine the shares in
+the exponent of `secret` over base `h` to `secret • h`. -/
 theorem combineSmul_linearShareSmul (P : MonotoneSpanProgram F Party) (k : LinearKey P)
     (secret : F) (h : G) {s : Finset Party} (w : (i : s) → Fin (P.rowDim i) → F)
     (hw : ∑ i : s, Matrix.vecMul (w i) (P.matrix i) = P.target) :
@@ -272,8 +273,8 @@ theorem combineSmul_linearShareSmul (P : MonotoneSpanProgram F Party) (k : Linea
 /-- The key shift of the simulation: for a column vector `v` with `v 0 = 1`, the shares of
 `secret` under key `k` are the shares of `0` under the key `k - secret • tail v`, plus
 `secret • Mᵢ v`. -/
-theorem linearShare_eq_add (P : MonotoneSpanProgram F Party) {v : Fin (P.tailDim + 1) → F}
-    (hv0 : v 0 = 1) (k : LinearKey P) (secret : F) (i : Party) :
+private theorem linearShare_eq_add (P : MonotoneSpanProgram F Party)
+    {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1) (k : LinearKey P) (secret : F) (i : Party) :
     linearShare P k secret i =
       linearShare P (k - secret • Fin.tail v) 0 i + secret • Matrix.mulVec (P.matrix i) v := by
   have hcons : (Fin.cons secret k : Fin (P.tailDim + 1) → F) =
@@ -286,7 +287,7 @@ theorem linearShare_eq_add (P : MonotoneSpanProgram F Party) {v : Fin (P.tailDim
 
 /-- **Corrupted shares do not see the secret**: if `v` (with `v 0 = 1`) is in the kernel of
 `Mᵢ`, party `i`'s share of `secret` under `k` is its share of `0` under `k - secret • tail v`. -/
-theorem linearShare_eq_of_mulVec_eq_zero (P : MonotoneSpanProgram F Party)
+private theorem linearShare_eq_of_mulVec_eq_zero (P : MonotoneSpanProgram F Party)
     {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1) (k : LinearKey P) (secret : F) {i : Party}
     (hi : Matrix.mulVec (P.matrix i) v = 0) :
     linearShare P k secret i = linearShare P (k - secret • Fin.tail v) 0 i := by
@@ -299,9 +300,9 @@ theorem linearShare_eq_of_mulVec_eq_zero (P : MonotoneSpanProgram F Party)
     (k' : LinearKey P) (h σ : G) (i : Party) : Fin (P.rowDim i) → G :=
   fun r => linearShare P k' 0 i r • h + Matrix.mulVec (P.matrix i) v r • σ
 
-/-- **Simulation identity** (the simulation step of [BonehShoup2023], Theorem 22.17, p. 986): for
-`v 0 = 1`, every party's shares in the exponent of `secret` over `h` are the simulated values from
-the shifted key `k - secret • tail v` and `secret • h`. -/
+/-- **Simulation identity** (the simulation step of [BonehShoup2023], Theorem 22.14(b) and
+Theorem 22.17, pp. 986–987): for `v 0 = 1`, every party's shares in the exponent of `secret` over
+`h` are the simulated values from the shifted key `k - secret • tail v` and `secret • h`. -/
 theorem linearShareSmul_eq_simShareSmul (P : MonotoneSpanProgram F Party)
     {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1) (k : LinearKey P) (secret : F) (h : G)
     (i : Party) :
@@ -342,10 +343,10 @@ partial signatures. -/
   partials h := simShareSmul P v k' h (sign h)
 
 /-- **Exact simulation of an unauthorized coalition** (the information-theoretic step of
-[BonehShoup2023], Theorem 22.17, p. 986): if `v 0 = 1` and `Mᵢ v = 0` for every `i ∈ s` (such a
-`v` exists exactly when `P` rejects `s`), then under every translation-invariant key source `Q` the
-real view of `s` has the law of the simulated view built from `secret • g` and `h ↦ secret • h`
-alone. -/
+[BonehShoup2023], Theorem 22.14(b) and Theorem 22.17, pp. 986–987): if `v 0 = 1` and `Mᵢ v = 0` for
+every `i ∈ s` (such a `v` exists exactly when `P` rejects `s`), then under every
+translation-invariant key source `Q` the real view of `s` has the law of the simulated view built
+from `secret • g` and `h ↦ secret • h` alone. -/
 theorem map_realView_eq_map_simView (P : MonotoneSpanProgram F Party) {s : Finset Party}
     {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1)
     (hv : ∀ i ∈ s, Matrix.mulVec (P.matrix i) v = 0) {Q : PMF (LinearKey P)}
@@ -411,10 +412,12 @@ public key, and the shares `linearShare P k x` (Construction 22.2). -/
 
 variable (PG d) in
 /-- **The LSSS-based BLS signature scheme** for an access structure `A` (the scheme of
-[BonehShoup2023], Theorem 22.17, p. 986): key shares from the span program `P`, partial signatures
-`α_{i,r} • H(m)`, combination with the row weights `W J` of each coalition `J`, and BLS
+[BonehShoup2023], Construction 22.3, pp. 984–985): key shares from the span program `P`, partial
+signatures `α_{i,r} • H(m)`, combination with the row weights `W J` of each coalition `J`, and BLS
 verification. It is meant for `P` recognizing `A` and weights that are valid on accepted
-coalitions. -/
+coalitions. Unlike Construction 22.3's full combiner `C'` (which also checks partial signatures
+via `lsssVerifyShare`, outputs `blame` on invalid shares, and derives weights via `Lin(J)` as in
+Theorem 22.14(a)), `lsssScheme` omits blaming and takes `W` and `H` as parameters. -/
 @[expose] noncomputable def lsssScheme (A : AccessStructure Party)
     (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))
@@ -427,17 +430,8 @@ coalitions. -/
   combine _ _ J σ := combineSmul P (W J) σ
   verify := lsssVerify P H
 
-/-- The pairing with the generator of `G₁` is injective on `G₀`. -/
-private theorem pair_generator_injective :
-    Function.Injective fun a : PG.G₀.Carrier d => PG.pair d a (PG.G₁.generator d) := by
-  intro a b hab
-  obtain ⟨α, rfl⟩ := PG.G₀.smul_generator_surjective d a
-  obtain ⟨β, rfl⟩ := PG.G₀.smul_generator_surjective d b
-  simp only [LinearMap.map_smul₂, PG.pair_generator] at hab
-  exact congrArg (· • PG.G₀.generator d) (PG.GT.toFamily.smul_generator_injective d hab)
-
 /-- Signatures `x • h` verify under the public key of `x`. -/
-theorem lsssVerify_smul (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
+private theorem lsssVerify_smul (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (H : M → PG.G₀.Carrier d) (k : LinearKey P) (x : ZMod (PG.G₀.order d)) (m : M) :
     lsssVerify P H (lsssPublicKey P k x) m (x • H m) = true := by
   simp [lsssVerify, lsssPublicKey]
@@ -454,7 +448,7 @@ theorem lsssVerifyShare_iff (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Pa
       PG.pair d (linearShareSmul P k x (H m) i r) (PG.G₁.generator d) := fun r => by
     simp only [lsssPublicKey, linearShareSmul, map_smul, LinearMap.smul_apply]
   simp only [lsssVerifyShare, decide_eq_true_eq, key]
-  exact ⟨fun h => funext fun r => pair_generator_injective (h r), fun h r => by rw [h]⟩
+  exact ⟨fun h => funext fun r => PG.pair_right_generator_injective d (h r), fun h r => by rw [h]⟩
 
 /-- **Robust combination**: partial signatures of a coalition `s` that all pass partial
 verification combine, with valid row weights, to the signature `x • H(m)`. -/
@@ -472,7 +466,7 @@ theorem combineSmul_eq_of_lsssVerifyShare
 
 /-- The key pairs of `lsssKeyGen` are the public keys and shares of some signing key and sharing
 key. -/
-theorem exists_eq_of_mem_support_lsssKeyGen
+private theorem exists_eq_of_mem_support_lsssKeyGen
     {P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party}
     {keys : LsssPublicKey PG d P × ((i : Party) → LinearShare P i)}
     (hkeys : keys ∈ (ProbComp.eval (lsssKeyGen PG d P)).support) :
@@ -514,12 +508,7 @@ over `H(m₀)` with the weights `W s`. -/
   corrupt := s
   forge _ shares := pure (m₀, combineSmul P (W s) fun i r => shares i r • H m₀)
 
-variable [DecidableEq Party] [DecidableEq M] [Inhabited Party]
-
-/-- The default answer of the partial-signing oracle of `lsssScheme`, for refused queries. -/
-instance (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party) :
-    Inhabited ((i : Party) × (Fin (P.rowDim i) → PG.G₀.Carrier d)) :=
-  ⟨⟨default, 0⟩⟩
+variable [DecidableEq M]
 
 /-- **Forgery when `P` accepts an unauthorized coalition**: if `P` accepts `s`, the weights `W s`
 are valid and `A` does not authorize `s`, the adversary `combineForger` that corrupts `s` wins
@@ -538,14 +527,14 @@ theorem succProbability_combineForger (A : AccessStructure Party)
     obtain ⟨x, k, rfl⟩ := exists_eq_of_mem_support_lsssKeyGen hkeys
     have hcomb : (combineSmul P (W s) fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
       combineSmul_linearShareSmul P k x (H m₀) (W s) hW
-    simp [ProbOracleComp.runLogWith, AccessSignatureScheme.fresh, lsssScheme, combineForger, hs,
+    simp [ProbOracleComp.runLog, AccessSignatureScheme.fresh, lsssScheme, combineForger, hs,
       hcomb, lsssVerify_smul]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
-/-- **The access structure matters** (a refutation of Definition 22.24 for a mismatched span
-program): if `P` accepts a coalition `s` that `A` does not authorize, with valid weights `W s`,
-the constant family of schemes `lsssScheme PG d A P W H` is not secure for any class of
-adversaries that admits the constant `combineForger` family. -/
+/-- **The access structure matters**: if `P` accepts a coalition `s` that `A` does not authorize,
+with valid weights `W s`, the constant family of schemes `lsssScheme PG d A P W H` is not
+`AccessSignatureScheme.Secure` for any class of adversaries admitting the constant `combineForger`
+family. -/
 theorem lsssScheme_not_secure (A : AccessStructure Party)
     (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))

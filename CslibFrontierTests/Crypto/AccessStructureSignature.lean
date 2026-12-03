@@ -28,9 +28,10 @@ are valid on both minimal coalitions but not on `{0, 1, 2}`.
    whose share the key shift does change.
 2. **Pairing-level boundary over every `PairingGroupFamily`**: correctness of `lsssScheme` with
    the executable `MonotoneSpanProgram.recombination` weights, rejection of a shifted partial
-   signature, and the forgery boundary: the coalition `{2}` forges with probability `1` against
-   `AccessStructure.all (Fin 3)` (so that scheme is not secure), and with probability `0` against
-   the recognized access structure.
+   signature, the forgery boundary (coalition `{2}` forges with probability `1` against
+   `AccessStructure.all (Fin 3)` and with probability `0` against the recognized access
+   structure), and Attack Game 22.8 message-level freshness (an adversary querying party `0` on
+   `m₀` has probability `0` of forging on `m₀` even when `{0}` is unauthorized).
 -/
 
 public section
@@ -193,5 +194,40 @@ theorem combineForger_boundary (m₀ : M) :
   exact ⟨succProbability_combineForger _ _ _ H m₀ ones_valid_2 hs,
     lsssScheme_not_secure _ _ _ H m₀ ones_valid_2 hs rfl,
     AccessSignatureScheme.succProbability_experiment_of_authorized _ _ testMsp_accepts_2⟩
+
+/-- An adversary that corrupts `∅`, queries party `0` on `m₀`, and outputs `(m₀, 0)`. -/
+@[expose] def queryForger (m₀ : M) :
+    AccessSignatureAdversary (Fin 3) (LsssPublicKey PG d (testMsp (ZMod (PG.G₀.order d))))
+      (LinearShare (testMsp (ZMod (PG.G₀.order d)))) M
+      (fun i => Fin ((testMsp (ZMod (PG.G₀.order d))).rowDim i) → PG.G₀.Carrier d)
+      (PG.G₀.Carrier d) where
+  corrupt := ∅
+  forge _ _ := do
+    let _ ← Cslib.ProbOracleComp.query ((0 : Fin 3), m₀)
+    pure (m₀, 0)
+
+/-- **Attack Game 22.8 message freshness**: an adversary that corrupts `∅` and queries party `0`
+on `m₀` cannot win by outputting a forgery on `m₀`, even though `{0}` is unauthorized. -/
+theorem query_same_message_succProbability_zero (m₀ : M) :
+    ((lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
+        (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+        (queryForger PG d m₀)).succProbability = 0 := by
+  have heval : Cslib.ProbComp.eval ((lsssScheme PG d
+      (testMsp (ZMod (PG.G₀.order d))).accessStructure
+      (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+      (queryForger PG d m₀)) = PMF.pure false := by
+    rw [AccessSignatureScheme.eval_experiment]
+    refine (congrArg (PMF.bind (Cslib.ProbComp.eval (lsssKeyGen PG d
+      (testMsp (ZMod (PG.G₀.order d)))))) (funext fun ⟨_, _⟩ => ?_)).trans
+      (_root_.PMF.bind_const _ _)
+    simp only [queryForger, lsssScheme, Cslib.ProbOracleComp.runLog,
+      Cslib.ProbOracleComp.runState_bind, Cslib.ProbOracleComp.runState_query,
+      Cslib.ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
+      Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure]
+    dsimp only [StateT.run]
+    simp only [List.nil_append, Cslib.ProbComp.eval_map, Cslib.ProbComp.eval_pure, PMF.pure_bind,
+      PMF.pure_map]
+    simp [AccessSignatureScheme.fresh, AccessSignatureScheme.queriedMessages]
+  simp [Experiment.succProbability, Game.succProbability, heval]
 
 end CslibFrontierTests.Crypto.AccessStructureSignature
