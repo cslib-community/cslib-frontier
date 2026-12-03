@@ -19,13 +19,13 @@ Concrete executable witnesses, boundary checks, separations, and negative counte
 
 * `taggedThresholdScheme`: a `(2, 3)` scheme with uniform coin key generation verifying
   correctness, exact consistency, accurate blaming, robustness, executable culprit elimination,
-  and an explicit `StaticEUFCMA` key-leakage break.
+  and explicit `StaticEUFCMA` and `ThresholdStaticEUFCMA` key-leakage breaks.
 * `unverifiedCombineScheme`: refutes `ExactConsistent`, `Consistent`, and `Robust`.
 * `emptyBlameScheme` and `blameHonestScheme`: refute `AccurateBlaming` and `Robust`.
-* `twoOfTwoScheme`: demonstrates why `Robust` requires `threshold ≤ (Finset.univ \ corrupt).card`
-  even when `corrupt.card < threshold`.
+* `twoOfTwoScheme`: demonstrates why `robustCombine_eq_signature` requires `threshold ≤ H.card`
+  even when only one party withholds.
 * `singleShareBreakScheme` and `queryOneForger`: separate unqueried-message `eufCmaExperiment`
-  (`succProbability = 0`) from threshold-quota `thresholdEufCmaExperiment` (`succProbability = 1`)
+  (`succProbability = 0`) from gap-secure `thresholdEufCmaExperiment` (`succProbability = 1`)
   when `0 + 1 < 2`.
 -/
 
@@ -36,38 +36,53 @@ namespace CslibFrontierTests.ThresholdSignature
 open Cslib Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.Threshold.Signature
 
+private def honestShares {Party Share : Type} [DecidableEq Party] (J : Finset Party)
+    (σ : Party → Share) : Party → Option Share :=
+  fun i => if i ∈ J then some (σ i) else none
+
+private theorem honestShares_apply_mem {Party Share : Type} [DecidableEq Party] {J : Finset Party}
+    {σ : Party → Share} {i : Party} (hi : i ∈ J) :
+    honestShares J σ i = some (σ i) := by
+  simp [honestShares, hi]
+
+private def mergeShares {Party Share : Type} [DecidableEq Party] (corrupt J : Finset Party)
+    (advShares : Party → Option Share) (honest : Party → Share) : Party → Option Share :=
+  fun i => if i ∈ J then (if i ∈ corrupt then advShares i else some (honest i)) else none
+
+private theorem mergeShares_apply_honest {Party Share : Type} [DecidableEq Party]
+    {corrupt J : Finset Party} {advShares : Party → Option Share} {honest : Party → Share}
+    {i : Party} (hiJ : i ∈ J) (hic : i ∉ corrupt) :
+    mergeShares corrupt J advShares honest i = some (honest i) := by
+  simp [mergeShares, hiJ, hic]
+
 /-! ### 1. Concrete `(2, 3)` probabilistic scheme: correctness, blaming, robustness, key-leakage -/
 
 /-- A `(2, 3)` XOR-tag threshold signature scheme whose key generation flips a uniform coin
-`b ← ProbComp.unifFin 1` and leaks `decide (b = 1)` in `vk` (`sk _ = vk`), while combining
-checks shares against `xor vk m`, accurately blames invalid submitted parties, and combines once
-at least `2` valid shares remain. -/
-def taggedThresholdScheme : Scheme (Fin 3) Bool Bool Bool Bool Bool where
+`b ← ProbComp.unifFin 1` and leaks `decide (b = 1)` in `(vk, pkc)` (`sk _ = vk`), while
+combining checks shares against `xor pkc m`, accurately blames invalid submitted parties, and
+combines once at least `2` valid shares remain. -/
+def taggedThresholdScheme : Scheme (Fin 3) Bool Bool Bool Bool Bool Bool where
   threshold := 2
   keyGen := do
     let b ← ProbComp.unifFin 1
     let bit := decide (b = 1)
-    return (bit, fun _ => bit)
+    return (bit, bit, fun _ => bit)
   signShare sk m := pure (xor sk m)
   verify vk m sig := decide (sig = xor vk m)
-  combine vk m shares :=
+  combine pkc m shares :=
     let sub := submittedParties shares
-    let bad := sub.filter fun i => shares i ≠ some (xor vk m)
+    let bad := sub.filter fun i => shares i ≠ some (xor pkc m)
     if bad.Nonempty then .blame bad
-    else if 2 ≤ sub.card then .signature (xor vk m)
+    else if 2 ≤ sub.card then .signature (xor pkc m)
     else .blame ∅
 
-theorem taggedThresholdScheme_wellFormed : taggedThresholdScheme.WellFormed := by
-  simp only [Scheme.WellFormed, taggedThresholdScheme]
-  decide
-
-private theorem mem_support_taggedThresholdScheme_keyGen {vk : Bool} {sk : Fin 3 → Bool}
-    (hkey : (vk, sk) ∈ (ProbComp.eval taggedThresholdScheme.keyGen).support) :
-    sk = fun _ => vk := by
+private theorem mem_support_taggedThresholdScheme_keyGen {vk pkc : Bool} {sk : Fin 3 → Bool}
+    (hkey : (vk, pkc, sk) ∈ (ProbComp.eval taggedThresholdScheme.keyGen).support) :
+    pkc = vk ∧ sk = fun _ => vk := by
   simp only [taggedThresholdScheme, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hkey
-  obtain ⟨_, _, rfl, hsk⟩ := hkey
-  exact hsk
+  obtain ⟨_, _, rfl, rfl, hsk⟩ := hkey
+  exact ⟨rfl, hsk⟩
 
 -- Executable `combine`: two valid shares combine to a verifying signature.
 example :
@@ -109,86 +124,83 @@ example :
   decide
 
 theorem taggedThresholdScheme_exactConsistent : taggedThresholdScheme.ExactConsistent := by
-  intro vk sk m shares sig _ hcard hcomb
+  intro vk pkc sk m shares sig hkey hcard hcomb
+  obtain ⟨hpkc, _⟩ := mem_support_taggedThresholdScheme_keyGen hkey
   dsimp only [taggedThresholdScheme] at hcomb
   split_ifs at hcomb with hbad hlen
-  have hsig : sig = xor vk m := CombineResult.signature.inj hcomb.symm
+  have hsig : sig = xor pkc m := CombineResult.signature.inj hcomb.symm
   subst hsig
-  simp [taggedThresholdScheme]
+  simp [taggedThresholdScheme, hpkc]
 
 theorem taggedThresholdScheme_accurateBlaming : taggedThresholdScheme.AccurateBlaming := by
-  intro vk sk corrupt m shares culprits hkey _ hcard hhon hblame
-  have hsk : sk = fun _ => vk := mem_support_taggedThresholdScheme_keyGen hkey
+  intro vk pkc sk m shares culprits hkey hcard hblame
+  obtain ⟨hpkc, hsk⟩ := mem_support_taggedThresholdScheme_keyGen hkey
   subst hsk
   dsimp only [taggedThresholdScheme] at hblame
   split_ifs at hblame with hbad hlen
   · have hculp : culprits =
-        (submittedParties shares).filter (fun i => shares i ≠ some (xor vk m)) :=
+        (submittedParties shares).filter (fun i => shares i ≠ some (xor pkc m)) :=
       CombineResult.blame.inj hblame.symm
     subst hculp
-    refine ⟨hbad, fun i hi => ?_⟩
+    refine ⟨hbad, Finset.filter_subset _ _, fun i hi δ hδ hsup => ?_⟩
     rw [Finset.mem_filter] at hi
-    refine Finset.mem_inter.mpr ⟨hi.left, ?_⟩
-    by_contra hnc
-    obtain ⟨δ, hδ, hEq⟩ := hhon i (Finset.mem_sdiff.mpr ⟨hi.left, hnc⟩)
-    simp only [taggedThresholdScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hδ
-    subst hδ
-    exact hi.right hEq
+    simp only [taggedThresholdScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsup
+    exact hi.right (hδ.trans (congrArg some (hsup.trans (congrArg (xor · m) hpkc.symm))))
   · exfalso
     exact hlen hcard
 
-theorem taggedThresholdScheme_robust : taggedThresholdScheme.Robust :=
-  Scheme.robust_of_accurateBlaming_of_exactConsistent
-    taggedThresholdScheme_accurateBlaming taggedThresholdScheme_exactConsistent
+theorem taggedThresholdScheme_robust :
+    Scheme.Robust (fun _ => taggedThresholdScheme) (fun _ => True) :=
+  Scheme.Robust.of_accurateBlaming_of_exactConsistent
+    (fun _ => taggedThresholdScheme_accurateBlaming)
+    (fun _ => taggedThresholdScheme_exactConsistent)
 
 theorem taggedThresholdScheme_correct : taggedThresholdScheme.Correct :=
   Scheme.correct_of_accurateBlaming_of_exactConsistent
-    (by decide) taggedThresholdScheme_accurateBlaming taggedThresholdScheme_exactConsistent
-
-theorem taggedThresholdScheme_consistent :
-    Scheme.Consistent (fun _ => taggedThresholdScheme) (fun _ => True) :=
-  Scheme.ExactConsistent.consistent fun _ => taggedThresholdScheme_exactConsistent
+    taggedThresholdScheme_accurateBlaming taggedThresholdScheme_exactConsistent
 
 /-- Zero-query forger exploiting `vk = sk _`: outputs `xor vk false` on message `false`. -/
-def leakForger : StaticForger (Fin 3) Bool Bool Bool Bool Bool Unit where
+def leakForger : StaticForger (Fin 3) Bool Bool Bool Bool Bool Bool Unit where
   choose := pure (∅, ())
-  forge _ vk _ := pure (false, xor vk false)
+  forge _ vk _ _ := pure (false, xor vk false)
 
 theorem eval_eufCmaExperiment_leakForger :
     ProbComp.eval (eufCmaExperiment taggedThresholdScheme leakForger) = PMF.pure true := by
-  change ProbComp.eval (do
-    let (corrupt, _) ← pure (∅, ())
-    let (vk, sk) ← taggedThresholdScheme.keyGen
-    let ((m, sig), log) ←
-      (pure (false, xor vk false) :
-        ProbOracleComp (fun _ : Fin 3 × Bool => Option Bool) _).runLogWith
-        (signingSharePolicy taggedThresholdScheme corrupt sk)
-    return decide (corrupt.card < taggedThresholdScheme.threshold) &&
-      decide (freshUnqueriedMsg log m) &&
-      taggedThresholdScheme.verify vk m sig) = PMF.pure true
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runLogWith,
-    ProbOracleComp.runState_pure, StateT.run_pure]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun vksk _ => ?_).trans
+  simp only [eufCmaExperiment, unforgeableExperimentOn, leakForger, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runLogWith, ProbOracleComp.runState_pure,
+    StateT.run_pure]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys _ => ?_).trans
     (by simp)
-  rcases vksk with ⟨vk, sk⟩
+  rcases keys with ⟨vk, pkc, sk⟩
   have hfresh : freshUnqueriedMsg ([] : List ((Fin 3 × Bool) × Option Bool)) false :=
     fun _ h => by cases h
   simp [taggedThresholdScheme, hfresh]
 
 theorem not_staticEUFCMA_taggedThresholdScheme :
     ¬ StaticEUFCMA (fun _ => taggedThresholdScheme) (fun {_} _ => True) := by
-  refine not_staticEUFCMA_of_succProbability_eq_const (fun _ => leakForger) trivial one_ne_zero
-    fun _ => ?_
-  rw [Experiment.succProbability, eval_eufCmaExperiment_leakForger]
-  simp [Game.succProbability]
+  intro hsec
+  have hnegl := hsec (fun _ => leakForger) trivial
+  simp only [Game.advantage_pure_false] at hnegl
+  have heq :
+      (fun (_ : ℕ) => Game.succProbability
+          (ProbComp.eval (eufCmaExperiment taggedThresholdScheme leakForger))) =
+        fun _ => 1 := by
+    funext _
+    simp [Game.succProbability, eval_eufCmaExperiment_leakForger]
+  rw [heq] at hnegl
+  exact not_negligible_const one_ne_zero hnegl
 
-/-! ### 2. Consistency and honest-consistency witnesses -/
+theorem not_thresholdStaticEUFCMA_taggedThresholdScheme :
+    ¬ ThresholdStaticEUFCMA (fun _ => taggedThresholdScheme) (fun {_} _ => True) :=
+  fun hth => not_staticEUFCMA_taggedThresholdScheme (StaticEUFCMA.of_thresholdGame hth)
+
+/-! ### 2. Consistency counterexample -/
 
 /-- Scheme whose combiner outputs `!m` on `≥ 2` shares while `verify` expects `m`, breaking
 `ExactConsistent`, `Consistent`, and `Robust`. -/
-def unverifiedCombineScheme : Scheme (Fin 2) Bool Bool Bool Bool Bool where
+def unverifiedCombineScheme : Scheme (Fin 2) Bool Bool Bool Bool Bool Bool where
   threshold := 2
-  keyGen := pure (true, fun _ => true)
+  keyGen := pure (true, true, fun _ => true)
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
   combine _ m _ := .signature (!m)
@@ -202,46 +214,40 @@ example :
 theorem not_exactConsistent_unverifiedCombineScheme :
     ¬ unverifiedCombineScheme.ExactConsistent := by
   intro hcon
-  have hver := hcon true (fun _ => true) true (honestShares Finset.univ (fun _ => true)) false
-    (by simp [unverifiedCombineScheme]) (by decide) (by decide)
+  have hver := hcon true true (fun _ => true) true (honestShares Finset.univ (fun _ => true))
+    false (by simp [unverifiedCombineScheme]) (by decide) (by decide)
   simp [unverifiedCombineScheme] at hver
 
 theorem not_consistent_unverifiedCombineScheme :
-    ¬ Scheme.Consistent (fun _ => unverifiedCombineScheme) (fun _ => True) :=
-  not_consistent_of_unverified_combine
-    (vk₀ := true) (sk₀ := fun _ => true) (m₀ := true)
-    (shares₀ := honestShares Finset.univ (fun _ => true)) (sig₀ := false)
-    (by simp [unverifiedCombineScheme]) (by decide) (by decide) (by decide)
+    ¬ Scheme.Consistent (fun _ => unverifiedCombineScheme) (fun _ => True) := by
+  intro hcon
+  let A : ConsistencyAdversary (Fin 2) Bool Bool Bool Bool Bool :=
+    fun _ _ _ => pure (true, honestShares Finset.univ (fun _ => true))
+  have hnegl := hcon (fun _ => A) trivial
+  simp only [Game.advantage_pure_false] at hnegl
+  have heval : ProbComp.eval (unverifiedCombineScheme.consistencyExperiment A) = PMF.pure true := by
+    simp only [Scheme.consistencyExperiment, unverifiedCombineScheme, A, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind]
+    exact congrArg PMF.pure (by decide)
+  have heq :
+      (fun (_ : ℕ) => Game.succProbability
+          (ProbComp.eval (unverifiedCombineScheme.consistencyExperiment A))) =
+        fun _ => 1 := by
+    funext _
+    simp [Game.succProbability, heval]
+  rw [heq] at hnegl
+  exact not_negligible_const one_ne_zero hnegl
 
-theorem not_robust_unverifiedCombineScheme : ¬ unverifiedCombineScheme.Robust :=
-  not_robust_of_unverified_combine
-    (vk := true) (sk := fun _ => true) (corrupt := ∅) (m := true)
-    (shares := honestShares Finset.univ (fun _ => true)) (sig := false)
-    (by simp [unverifiedCombineScheme]) (by decide) (by decide)
-    (fun i _ => ⟨true, by simp [unverifiedCombineScheme], by simp⟩)
-    (by decide) (by decide)
-
-/-- Honest consistency on `taggedThresholdScheme`: any deterministic honest-share adversary forces
-`consistencyExperiment` to `PMF.pure false`. -/
-example :
-    ProbComp.eval (taggedThresholdScheme.consistencyExperiment
-      fun vk _ => pure (true, honestShares ({0, 1} : Finset (Fin 3)) (fun _ => xor vk true))) =
-      PMF.pure false := by
-  refine eval_consistencyExperiment_of_honest taggedThresholdScheme_correct ?_
-  intro vk sk m shares hkey hmsh _ i hi
-  have hsk : sk = fun _ => vk := mem_support_taggedThresholdScheme_keyGen hkey
-  subst hsk
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmsh
-  rcases hmsh with ⟨rfl, rfl⟩
-  rw [submittedParties_honestShares] at hi
-  exact ⟨xor vk true, by simp [taggedThresholdScheme], honestShares_apply_mem hi⟩
+theorem not_robust_unverifiedCombineScheme :
+    ¬ Scheme.Robust (fun _ => unverifiedCombineScheme) (fun _ => True) :=
+  fun hrob => not_consistent_unverifiedCombineScheme hrob.right
 
 /-! ### 3. Blaming and robustness counterexamples -/
 
 /-- `(1, 2)` scheme whose combiner always returns `.blame ∅`. -/
-def emptyBlameScheme : Scheme (Fin 2) Unit Unit Bool Bool Bool where
+def emptyBlameScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 1
-  keyGen := pure ((), fun _ => ())
+  keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
   combine _ _ _ := .blame ∅
@@ -251,27 +257,22 @@ example :
       (honestShares Finset.univ (fun _ => true)) = .blame ∅ := by
   decide
 
-theorem not_accurateBlaming_emptyBlameScheme : ¬ emptyBlameScheme.AccurateBlaming :=
-  not_accurateBlaming_of_emptyBlame
-    (vk := ()) (sk := fun _ => ()) (corrupt := ∅) (m := true)
-    (shares := honestShares Finset.univ (fun _ => true))
+theorem not_accurateBlaming_emptyBlameScheme : ¬ emptyBlameScheme.AccurateBlaming := by
+  intro hacc
+  obtain ⟨hne, _⟩ := hacc () () (fun _ => ()) true
+    (honestShares Finset.univ (fun _ => true)) ∅
     (by simp [emptyBlameScheme]) (by decide) (by decide)
-    (fun i _ => ⟨true, by simp [emptyBlameScheme], by simp⟩)
-    (by decide)
+  simp at hne
 
-theorem not_robust_emptyBlameScheme : ¬ emptyBlameScheme.Robust :=
-  not_robust_of_emptyBlame
-    (vk := ()) (sk := fun _ => ()) (corrupt := ∅) (m := true)
-    (shares := honestShares Finset.univ (fun _ => true))
-    (by simp [emptyBlameScheme]) (by decide) (by decide)
-    (fun i _ => ⟨true, by simp [emptyBlameScheme], by simp⟩)
-    (by decide)
+theorem not_robust_emptyBlameScheme :
+    ¬ Scheme.Robust (fun _ => emptyBlameScheme) (fun _ => True) :=
+  fun hrob => not_accurateBlaming_emptyBlameScheme (hrob.left 0)
 
 /-- `(2, 3)` scheme whose combiner over-blames `{0, 1}` whenever party `0` submits `false`,
 falsely accusing honest party `1` and leaving only party `2` (`< 2` shares). -/
-def blameHonestScheme : Scheme (Fin 3) Unit Unit Unit Bool Unit where
+def blameHonestScheme : Scheme (Fin 3) Unit Unit Unit Unit Bool Unit where
   threshold := 2
-  keyGen := pure ((), fun _ => ())
+  keyGen := pure ((), (), fun _ => ())
   signShare _ _ := pure true
   verify _ _ _ := true
   combine _ _ shares :=
@@ -287,42 +288,28 @@ example :
       .blame ∅ := by
   decide
 
-theorem not_accurateBlaming_blameHonestScheme : ¬ blameHonestScheme.AccurateBlaming :=
-  not_accurateBlaming_of_blame_not_corrupt
-    (vk := ()) (sk := fun _ => ()) (corrupt := ({0} : Finset (Fin 3))) (m := ())
-    (shares :=
-      mergeShares ({0} : Finset (Fin 3)) Finset.univ (fun _ => some false) (fun _ => true))
-    (culprits := {0, 1}) (j := 1)
+theorem not_accurateBlaming_blameHonestScheme : ¬ blameHonestScheme.AccurateBlaming := by
+  intro hacc
+  let shares :=
+    mergeShares ({0} : Finset (Fin 3)) Finset.univ (fun _ => some false) (fun _ => true)
+  obtain ⟨_, _, hbad⟩ := hacc () () (fun _ => ()) () shares {0, 1}
     (by simp [blameHonestScheme]) (by decide) (by decide)
-    (fun i hi => ⟨true, by simp [blameHonestScheme], by
-      rw [Finset.mem_sdiff] at hi
-      exact mergeShares_apply_honest (Finset.mem_univ i) hi.right⟩)
-    (by decide) (by decide) (by decide)
+  have h1mem : (1 : Fin 3) ∈ ({0, 1} : Finset (Fin 3)) := by decide
+  have h1eq : shares 1 = some true :=
+    mergeShares_apply_honest (Finset.mem_univ (1 : Fin 3)) (by decide)
+  exact hbad 1 h1mem true h1eq (by simp [blameHonestScheme])
 
-theorem not_robust_blameHonestScheme : ¬ blameHonestScheme.Robust := by
-  intro hrob
-  obtain ⟨sig, hloop, _⟩ := hrob () (fun _ => ()) ({0} : Finset (Fin 3)) ()
-    (mergeShares ({0} : Finset (Fin 3)) Finset.univ (fun _ => some false) (fun _ => true))
-    (by simp [blameHonestScheme]) (by decide) (by decide)
-    (fun i hi => ⟨true, by simp [blameHonestScheme], by
-      rw [Finset.mem_sdiff] at hi
-      exact mergeShares_apply_honest (Finset.mem_univ i) hi.right⟩)
-  have hcalc : blameHonestScheme.robustCombine () ()
-      (mergeShares ({0} : Finset (Fin 3)) Finset.univ (fun _ => some false) (fun _ => true)) =
-      .blame ∅ := by
-    decide
-  rw [hcalc] at hloop
-  cases hloop
+theorem not_robust_blameHonestScheme :
+    ¬ Scheme.Robust (fun _ => blameHonestScheme) (fun _ => True) :=
+  fun hrob => not_accurateBlaming_blameHonestScheme (hrob.left 0)
 
-/-! ### 4. Honest-majority hypothesis boundary in `Robust` (`(2, 2)` withholding) -/
+/-! ### 4. Honest-pool cardinality boundary in `robustCombine` (`(2, 2)` withholding) -/
 
-/-- `(2, 2)` scheme requiring both shares: `corrupt = {1}` satisfies `corrupt.card < 2`, yet when
-party `1` withholds (`none`), only `1 < 2` honest party remains so `robustCombine` returns
-`.blame ∅`. This shows why `Robust` explicitly needs `threshold ≤ (Finset.univ \ corrupt).card`.
--/
-def twoOfTwoScheme : Scheme (Fin 2) Unit Unit Bool Bool Bool where
+/-- `(2, 2)` scheme requiring both shares: when party `1` withholds (`none`), only `1 < 2` valid
+share remains so `robustCombine` returns `.blame ∅`. -/
+def twoOfTwoScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 2
-  keyGen := pure ((), fun _ => ())
+  keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
   combine _ m shares :=
@@ -337,39 +324,30 @@ example :
       .blame ∅ := by
   decide
 
-/-! ### 5. Separation between unqueried-message and threshold-quota unforgeability -/
+/-! ### 5. Separation between unqueried-message and gap-secure threshold unforgeability -/
 
 /-- `(2, 2)` scheme where `verify` checks `sig = m` independently of `sk` (so a single honest share
 query suffices to pass `eufCmaExperiment = 0` vs `thresholdEufCmaExperiment = 1`). -/
-def singleShareBreakScheme : Scheme (Fin 2) Unit Unit Bool Bool Bool where
+def singleShareBreakScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 2
-  keyGen := pure ((), fun _ => ())
+  keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
   combine _ m shares :=
     if 2 ≤ (submittedParties shares).card then .signature m else .blame ∅
 
 /-- Forger corrupting `∅` (`0` parties) and querying honest party `0` once on message `true`. -/
-def queryOneForger : StaticForger (Fin 2) Unit Unit Bool Bool Bool Unit where
+def queryOneForger : StaticForger (Fin 2) Unit Unit Unit Bool Bool Bool Unit where
   choose := pure (∅, ())
-  forge _ _ _ := do
+  forge _ _ _ _ := do
     let _ ← ProbOracleComp.query ((0 : Fin 2), true)
     return (true, true)
 
 theorem eufCma_singleShareBreak_eq_false :
     ProbComp.eval (eufCmaExperiment singleShareBreakScheme queryOneForger) = PMF.pure false := by
-  change ProbComp.eval (do
-    let (corrupt, _) ← pure (∅, ())
-    let (vk, sk) ← singleShareBreakScheme.keyGen
-    let ((m, sig), log) ←
-      (queryOneForger.forge () vk (corruptKeys corrupt sk)).runLogWith
-        (signingSharePolicy singleShareBreakScheme corrupt sk)
-    return decide (corrupt.card < singleShareBreakScheme.threshold) &&
-      decide (freshUnqueriedMsg log m) &&
-      singleShareBreakScheme.verify vk m sig) = PMF.pure false
-  simp only [queryOneForger, ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-    StateT.run_pure, ProbOracleComp.logOracle_run, signingSharePolicy,
+  simp only [eufCmaExperiment, unforgeableExperimentOn, queryOneForger, ProbOracleComp.runLogWith,
+    ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+    StateT.run_bind, StateT.run_pure, ProbOracleComp.logOracle_run, signingSharePolicy,
     Finset.notMem_empty, not_false_eq_true, ↓reduceIte, singleShareBreakScheme,
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind]
   have hnotfresh : ¬ freshUnqueriedMsg [(((0 : Fin 2), true), some true)] true := by
@@ -380,20 +358,12 @@ theorem eufCma_singleShareBreak_eq_false :
 theorem thresholdEufCma_singleShareBreak_eq_true :
     ProbComp.eval (thresholdEufCmaExperiment singleShareBreakScheme queryOneForger) =
       PMF.pure true := by
-  change ProbComp.eval (do
-    let (corrupt, _) ← pure (∅, ())
-    let (vk, sk) ← singleShareBreakScheme.keyGen
-    let ((m, sig), log) ←
-      (queryOneForger.forge () vk (corruptKeys corrupt sk)).runLogWith
-        (signingSharePolicy singleShareBreakScheme corrupt sk)
-    return decide (corrupt.card < singleShareBreakScheme.threshold) &&
-      decide (freshThresholdMsg singleShareBreakScheme corrupt log m) &&
-      singleShareBreakScheme.verify vk m sig) = PMF.pure true
-  simp only [queryOneForger, ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-    StateT.run_pure, ProbOracleComp.logOracle_run, signingSharePolicy,
-    Finset.notMem_empty, not_false_eq_true, ↓reduceIte, singleShareBreakScheme,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind]
+  simp only [thresholdEufCmaExperiment, unforgeableExperimentOn, queryOneForger,
+    ProbOracleComp.runLogWith, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, ProbOracleComp.logOracle_run,
+    signingSharePolicy, Finset.notMem_empty, not_false_eq_true, ↓reduceIte,
+    singleShareBreakScheme, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
+    PMF.pure_bind]
   have hcard :
       (queriedHonestParties ∅ true [(((0 : Fin 2), true), some true)]).card ≤ 1 := by
     simp only [queriedHonestParties]
