@@ -98,7 +98,7 @@ private theorem computableInPolyTime_decodeCramerShoup_comp
     (had : ComputableInPolyTime ad encIn encBits) :
     ComputableInPolyTime
       (fun a => F.decodeCramerShoup H isElem (d a) (sk a) (ct a) (ad a))
-      encIn (encOption encBits) := by
+      encIn (encSilentOption encBits) := by
   change ComputableInPolyTime
     ((fun p => F.decodeCramerShoup H isElem p.1 p.2.1 p.2.2.1 p.2.2.2) ∘
       fun a => (d a, sk a, ct a, ad a)) _ _
@@ -292,7 +292,7 @@ def cramerShoupPhase2Reply (hasAD : Bool) (H : F.Desc × List Bool → List Bool
   if (q.1 == ct) && (q.2 == ad) then
     []
   else
-    encOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
+    encSilentOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
 
 /-- Phase 2 decryption oracle handler for Cramer–Shoup, rejecting the challenge `(ct, ad)`. -/
 def cramerShoupPhase2Oracle (hasAD : Bool) (H : F.Desc × List Bool → List Bool)
@@ -457,7 +457,7 @@ private theorem isPPTOn_run_cramerShoupCollisionPhase2Oracle
     (hstate : ComputableInPolyTime state encIn encBits)
     (hct : ComputableInPolyTime ct encIn encBits)
     (had : ComputableInPolyTime ad encIn encBits) :
-    IsPPTOn encIn (encProd encBool (encOption encBits))
+    IsPPTOn encIn (encProd encBool (encSilentOption encBits))
       (fun a => (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
           (F.cramerShoupCollisionPhase2Oracle hasAD H isElem (d a) (sk a) (ct a) (ad a)))
@@ -465,7 +465,7 @@ private theorem isPPTOn_run_cramerShoupCollisionPhase2Oracle
   have hp2 := ComputableInPolyTime.snd encIn encBits
   have hsplitP2 := (computableInPolyTime_splitCramerShoupQuery hasAD).comp hp2
   have hq1P2 := hsplitP2.fst'; have hq2P2 := hsplitP2.snd'
-  let ECall := encProd (encProd (encFinEnum Unit) encBits) (encOption encBits)
+  let ECall := encProd (encProd (encFinEnum Unit) encBits) (encSilentOption encBits)
   have hE2 := ComputableInPolyTime.snd encIn ECall
   have hsplitIn := (computableInPolyTime_splitCramerShoupQuery hasAD).comp hE2.fst'.snd'
   have hq1In := hsplitIn.fst'; have hq2In := hsplitIn.snd'
@@ -481,7 +481,7 @@ private theorem isPPTOn_run_cramerShoupCollisionPhase2Oracle
     (resources := fun a req =>
       let q := splitCramerShoupQuery hasAD req
       (F.cramerShoupCollisionPhase2Reply hasAD H isElem (d a) (sk a) (ct a) (ad a) req).length +
-      (encOption encBits (some (extractCramerShoupTuple q.1 q.2))).length)
+      (encSilentOption encBits (some (extractCramerShoupTuple q.1 q.2))).length)
     (by polytime) ?_
     (ComputableInPolyTime.const (none : Option (List Bool))) (fun _ _ => True)
     (fun _ => trivial) (by polytime)
@@ -695,8 +695,8 @@ theorem isPPTOn_cramerShoupMsgToCollisionFinder
   dsimp only [Function.comp_def] at hct
   refine (isPPTOn_run_cramerShoupCollisionPhase2Oracle F hasAD hH hisElem hA
     (by polytime) (by polytime) (by polytime) (by polytime) hct had).bind_with ?_
-  have hct' := hct.comp (.fst E3 (encProd encBool (encOption encBits)))
-  have had' := had.comp (.fst E3 (encProd encBool (encOption encBits)))
+  have hct' := hct.comp (.fst E3 (encProd encBool (encSilentOption encBits)))
+  have had' := had.comp (.fst E3 (encProd encBool (encSilentOption encBits)))
   dsimp only [Function.comp_def] at hct' had'
   ppt
 
@@ -1052,7 +1052,7 @@ theorem computableInPolyTime_cramerShoupADDecryptOpt
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime
       (fun ⟨n, skBits, ct, ad⟩ => F.cramerShoupADDecryptOpt H isElem d n skBits ct ad)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) (encOption encBits) := by
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) (encSilentOption encBits) := by
   have hp := ComputableInPolyTime.id'
     (encIn := encProd encUnary (encProd encBits (encProd encBits encBits)))
   exact computableInPolyTime_decodeCramerShoup_comp F.withKey hH
@@ -1072,7 +1072,7 @@ theorem computableInPolyTime_cramerShoupDecryptOpt
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime
       (fun ⟨n, skBits, ct⟩ => F.cramerShoupDecryptOpt H isElem d n skBits ct)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   have hp := ComputableInPolyTime.id' (encIn := encProd encUnary (encProd encBits encBits))
   convert (F.computableInPolyTime_cramerShoupADDecryptOpt hH hisElem hd).comp
     (hp.fst'.prod (hp.snd'.fst'.prod (hp.snd'.snd'.prod (.const [])))) using 1

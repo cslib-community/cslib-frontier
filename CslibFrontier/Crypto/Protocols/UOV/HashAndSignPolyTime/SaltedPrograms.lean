@@ -76,7 +76,7 @@ private noncomputable def saltedBadHandler (sys : WordTrapdoorPreimageSystem)
         (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
           (BitString (saltLen n) × Option (BoundedWord bound))
           (BitString (sys.targetLen n))) (Sum.inl m)
-      pure (encProd encBits (encOption encBits)
+      pure (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) rx.1, rx.2.map Subtype.val), badCache)
     | Sum.inr w =>
       match parseSaltedQuery? (saltLen n) w with
@@ -205,7 +205,7 @@ abbrev SaltedPSReplayOut.signed (r : SaltedPSReplayOut) : List (List Bool) := r.
     let rBits ← ProbOracleComp.sample (BitString.sampleList (saltLen caller.1))
     let yxWord ← List.take (psBound caller.1) <$> ProbOracleComp.query ((), [])
     let yx := decodeWordPSReplyList (targetLen caller.1) yxWord
-    return (encProd encBits (encOption encBits) (rBits, yx.2),
+    return (encProd encBits (encSilentOption encBits) (rBits, yx.2),
       ((encProd encBits encBits (req.2, rBits), yx.1) :: st.1, req.2 :: st.2))
 
 /-- Word-level salted `PS` distinguisher corresponding to `UOV.HashAndSign.saltedPSDistinguisher`
@@ -255,7 +255,7 @@ for a saved-coin word forger `machine`. -/
     else do
       let rBits ← BitString.sampleList (saltLen n)
       let yx ← sys.wordSampleSimPair n pk
-      return (encProd encBits (encOption encBits) (rBits, yx.2),
+      return (encProd encBits (encSilentOption encBits) (rBits, yx.2),
         ((encProd encBits encBits (req.2, rBits), yx.1) :: st.1, st.2))
 
 /-- Word-level salted `INV` reduction corresponding to `UOV.HashAndSign.saltedInverter` for a
@@ -318,7 +318,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
     (hsaltLen : ComputableInPolyTime saltLen encUnary encUnary)
     (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
     (machine : Turing.MultiTapePTM k Bool Control Bool) :
-    IsPPTOn encTrapdoorInput (encOption encBits)
+    IsPPTOn encTrapdoorInput (encSilentOption encBits)
       (fun p => saltedInverterWord sys saltLen keyC keyD c d k Control machine p.1 p.2) := by
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair

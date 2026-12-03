@@ -258,7 +258,7 @@ theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Boo
     (hT : ComputableInPolyTime T encUnary encUnary)
     (hR : ComputableInPolyTime R encUnary encUnary)
     (num den : ℕ) :
-    IsPPT (encOption (encKilianExtractedTable enc))
+    IsPPT (encSilentOption (encKilianExtractedTable enc))
       (fun n _ => kilianAmplifiedExtractor H V P T R num den n) := by
   have hf : ComputableInPolyTime (fun q : ℕ × List Bool => q.1)
       (encProd encUnary encBits) encUnary :=
@@ -278,7 +278,7 @@ theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Boo
   have hfind : ComputableInPolyTime
       (fun cands : List (KilianExtractedTable α) =>
         cands.find? (kilianTablePassesFrac V num den))
-      (encList (encKilianExtractedTable enc)) (encOption (encKilianExtractedTable enc)) :=
+      (encList (encKilianExtractedTable enc)) (encSilentOption (encKilianExtractedTable enc)) :=
     ComputableInPolyTime.findWithInput ComputableInPolyTime.id'
       ((computableInPolyTime_kilianTablePassesFrac hV hcoins num den).comp
         (ComputableInPolyTime.snd (encList (encKilianExtractedTable enc))
@@ -379,7 +379,7 @@ theorem HashFamily.kilianAmplifiedTableExtraction
     ∃ T R : ℕ → ℕ,
       ComputableInPolyTime T encUnary encUnary ∧
       ComputableInPolyTime R encUnary encUnary ∧
-      IsPPT (encOption (encKilianExtractedTable enc))
+      IsPPT (encSilentOption (encKilianExtractedTable enc))
         (fun n _ => kilianAmplifiedExtractor H V P T R num den n) ∧
       (∀ (n : ℕ) (ext : KilianExtractedTable α),
         some ext ∈ (ProbComp.eval (kilianAmplifiedExtractor H V P T R num den n)).support →
@@ -496,7 +496,7 @@ theorem HashFamily.kilianRawAmplifiedExtraction
     ∃ T R : ℕ → ℕ,
       ComputableInPolyTime T encUnary encUnary ∧
       ComputableInPolyTime R encUnary encUnary ∧
-      IsPPT (encOption (encKilianExtractedTable enc))
+      IsPPT (encSilentOption (encKilianExtractedTable enc))
         (fun n _ => kilianAmplifiedExtractor H V P.toKilianProver T R num den n) ∧
       (∀ (n : ℕ) (ext : KilianExtractedTable α),
         some ext ∈ (ProbComp.eval
@@ -593,7 +593,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
           ∃ T R_rep : ℕ → ℕ,
             ComputableInPolyTime T encUnary encUnary ∧
             ComputableInPolyTime R_rep encUnary encUnary ∧
-            IsPPT (encOption (encKilianExtractedTable enc))
+            IsPPT (encSilentOption (encKilianExtractedTable enc))
               (fun n _ => kilianAmplifiedExtractor H V P T R_rep 1 2 n) ∧
             (∀ (n : ℕ) (ext : KilianExtractedTable α),
               some ext ∈ (ProbComp.eval
@@ -613,7 +613,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
           ∃ T R_rep : ℕ → ℕ,
             ComputableInPolyTime T encUnary encUnary ∧
             ComputableInPolyTime R_rep encUnary encUnary ∧
-            IsPPT (encOption (encKilianExtractedTable enc))
+            IsPPT (encSilentOption (encKilianExtractedTable enc))
               (fun n _ => kilianAmplifiedExtractor H V P.toKilianProver T R_rep 1 2 n) ∧
             (∀ (n : ℕ) (ext : KilianExtractedTable α),
               some ext ∈ (ProbComp.eval

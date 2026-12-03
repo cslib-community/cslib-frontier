@@ -1367,7 +1367,7 @@ include hf in
   polytime
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
-  (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
+  (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
     encBool encσ B)
 
 @[local fun_prop] private theorem prvSimReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}

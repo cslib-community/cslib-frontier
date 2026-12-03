@@ -236,7 +236,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
     have hparams : IsOraclePPTOn encUnary (encProd encBits encBits) (onRaw (.inl ()) fl) := by
       apply mapTuple
       apply ComputableInPolyTime.prod _ (.const (encDhFlags fl))
-      exact ((ComputableInPolyTime.sumInl (encOption F.encDesc) duplexNetPort.reply).comp
+      exact ((ComputableInPolyTime.sumInl (encSilentOption F.encDesc) duplexNetPort.reply).comp
         ((ComputableInPolyTime.optionSome F.encDesc).comp (encDhTuple_desc_polyTime F .id')))
         |>.of_enc_eq fun _ => by simp [raw]
     have hbackdoor (b : DuplexBackdoor) : IsOraclePPTOn encUnary (encProd encBits encBits)
@@ -247,7 +247,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
         apply ComputableInPolyTime.prod _ (.const (encDhFlags fl))
         by_cases hs : fl.started i
         · simp only [hs, ↓reduceIte]
-          exact ((ComputableInPolyTime.sumInr (encOption F.encDesc) duplexNetPort.reply).comp
+          exact ((ComputableInPolyTime.sumInr (encSilentOption F.encDesc) duplexNetPort.reply).comp
             ((ComputableInPolyTime.sumInr duplexPartyPort.reply duplexBackdoorPort.reply).comp
               (((ComputableInPolyTime.optionSome encBits).comp
                 (computable_dhTupleShare F i)).of_enc_eq fun _ => duplexBackdoorPort_reply _)))
@@ -343,25 +343,26 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have hf := encDhTuple_desc_length_le F t
       change ((keGroupPartyPort F descDecoder).reply (some (.inl t.desc))).length ≤ _
-      simp only [keGroupPartyPort_reply, encOption_some, encSum_inl, List.length_cons]
+      simp only [keGroupPartyPort_reply, encSilentOption_some, encSum_inl, List.length_cons]
       omega
     | key =>
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have hf := encDhTuple_key_length_le F t
       change ((keGroupPartyPort F descDecoder).reply _).length ≤ _
       split_ifs
-      · simp only [keGroupPartyPort_reply, encOption_some, encSum_inr, List.length_cons,
+      · simp only [keGroupPartyPort_reply, encSilentOption_some, encSum_inr, List.length_cons,
           encBits_apply] at hf ⊢
         omega
-      · simp [keGroupPartyPort_reply, encOption]
+      · simp [keGroupPartyPort_reply, encSilentOption]
   · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
     have hf := encDhTuple_desc_length_le F t
     change ((dhRawNetPort F descDecoder).reply (.inl (some t.desc))).length ≤ _
-    simp only [dhRawNetPort_reply, encSum_inl, encOption_some, List.length_cons]
+    simp only [dhRawNetPort_reply, encSum_inl, encSilentOption_some, List.length_cons]
     omega
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-    simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum, encOption]
+    simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      encSilentOption]
   · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
     have hf : (t.share i).length ≤ (encDhTuple F t).length := by
@@ -373,11 +374,12 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
     change ((dhRawNetPort F descDecoder).reply _).length ≤ _
     split_ifs
     · simp only [dhRawNetPort_reply, WordPort.sum, encSum_inr, duplexBackdoorPort_reply,
-        encOption_some, encBits_apply, List.length_cons]
+        encSilentOption_some, encBits_apply, List.length_cons]
       omega
-    · simp [WordPort.sum, encOption]
+    · simp [WordPort.sum, encSilentOption]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-    simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum, encOption]
+    simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      encSilentOption]
 
 /-- **`dhSampledDistinguisher` is uniform strict PPT**: given strict-PPT `A`, `Z`, and
 auxiliary-input sampler `draw`, together with a reachable reply cap `AdversaryCap` for `A` at

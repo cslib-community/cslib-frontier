@@ -306,7 +306,7 @@ theorem computableInPolyTime_decrypt_nonceCTRCipher {family : List Bool → List
     ComputableInPolyTime
       (fun ((n, k, ct, nonce) : ℕ × List Bool × List Bool × List Bool) =>
         (nonceCTRCipher family n (nonceLen n)).decrypt k ct () nonce)
-      (encKeyedInput (encProd encBits encBits)) (encOption encBits) := by
+      (encKeyedInput (encProd encBits encBits)) (encSilentOption encBits) := by
   have henc := computableInPolyTime_encrypt_nonceCTRCipher hpoly hnonceLen
   exact (ComputableInPolyTime.optionSome encBits).comp henc
 

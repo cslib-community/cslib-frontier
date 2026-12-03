@@ -232,7 +232,7 @@ private theorem eval_cca2GameOn_at_eq_split (E : WordPKEScheme) (C : Finset (Fin
     (draw : ℕ → ProbComp (List Bool)) (clk : ℕ → List Bool → ℕ) (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
     (split κ : ℕ) (bit : Bool) :
     (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
       (pkeCCA2AdversaryAt E C draw clk decBound machine split) bit κ).eval =
@@ -341,7 +341,7 @@ private theorem encodeOracle_coreHybridOracle_eq_splitFull (E : WordPKEScheme) (
 
 private theorem eval_coreHybrid_eq_runSplit (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (split κ : ℕ) (keys : List Bool × List Bool)
-    (hdb : ∀ c, (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
+    (hdb : ∀ c, (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
     (t : OracleComp (fun _ : pkeExecWire.Channel × List Bool => List Bool) (List Bool))
     (bit : Bool) :
     ((OracleComp.interpret (pkeExecWire.encodeOracle
@@ -398,7 +398,7 @@ theorem succProbability_hybridWordGame_sub_eq {E : WordPKEScheme} (hLeak : E.Lea
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
     (split κ : ℕ) :
     (Game.succProbability (hybridWordGame E C draw clk machine split κ) : ℝ) -
       Game.succProbability (hybridWordGame E C draw clk machine (split + 1) κ) =

@@ -563,9 +563,9 @@ private theorem computableInPolyTime_combineColInt :
       (fun p : CombineColArg => (ratSolve ⟨p.sublattice.map (Int.cast : ℤ → ℚ),
         (List.range p.dim).map fun r =>
           Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0) (p.modulus : ℤ)⟩).solution)
-      CombineColArg.enc (encOption (encList encRat)) :=
+      CombineColArg.enc (encSilentOption (encList encRat)) :=
     (by fun_prop : ComputableInPolyTime LinearSolveResult.solution LinearSolveResult.enc
-      (encOption (encList encRat))).comp (ratSolve_computableInPolyTime.comp hsys)
+      (encSilentOption (encList encRat))).comp (ratSolve_computableInPolyTime.comp hsys)
   have hsol := optionGetDWithInput hopt (by fun_prop :
     ComputableInPolyTime (fun p : CombineColArg => List.replicate p.dim (0 : ℚ))
       CombineColArg.enc (encList encRat))

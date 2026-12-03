@@ -56,7 +56,7 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
 private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
     (st : CRSSimState) :
-    (encOption encCRSSimCommit (sanitizeSimState B q st).simCommit).length ≤
+    (encSilentOption encCRSSimCommit (sanitizeSimState B q st).simCommit).length ≤
       6 * B + (encNat q).length + 4 := by
   cases hc : st.simCommit with
   | none => simp [sanitizeSimState, hc]
@@ -64,7 +64,7 @@ private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B
     have h₁ := length_clampWord_le B sc.msg.c₁
     have h₂ := length_clampWord_le B sc.msg.c₂
     have hr := length_encNat_mono (Nat.mod_lt sc.rand hq).le
-    simp only [sanitizeSimState, hc, Option.map_some, encOption_some, List.length_cons,
+    simp only [sanitizeSimState, hc, Option.map_some, encSilentOption_some, List.length_cons,
       encCRSSimCommit_apply, encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
     omega
 
@@ -93,8 +93,8 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
   have h₄ : (sanitizeSimState B q st).wDelta.length ≤ B := length_clampWord_le B st.wDelta
   have hsc := length_encOption_simCommit_sanitize_le hq B st
   have hrec := length_encCRSSimRec_sanitize_le B q st
-  have hex : (encOption encBool (sanitizeSimState B q st).extracted).length ≤ 2 := by
-    change (encOption encBool st.extracted).length ≤ 2
+  have hex : (encSilentOption encBool (sanitizeSimState B q st).extracted).length ≤ 2 := by
+    change (encSilentOption encBool st.extracted).length ≤ 2
     cases st.extracted <;> simp
   simp only [encCRSSimState_apply, encCRSSimStateFields, length_encProd, encBits_apply]
   omega

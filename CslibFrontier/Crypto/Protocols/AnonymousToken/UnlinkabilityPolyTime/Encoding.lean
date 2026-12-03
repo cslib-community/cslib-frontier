@@ -862,9 +862,9 @@ def proofWordOracle (Com : WordOpeningCommitment)
   then
     let comp := if isReal then (sys.prover n).prove ck q.stmt q.wit
       else (sys.prover n).simulate ck q.stmt
-    (fun pi => encOption encBits (some pi)) <$> comp
+    (fun pi => encSilentOption encBits (some pi)) <$> comp
   else
-    pure (encOption encBits none)
+    pure (encSilentOption encBits none)
 
 /-- Word-level multi-instance ZK distinguishing game for VOLE-ACT issuance and spend proofs. -/
 noncomputable def multiProofZKWordGame (Com : WordOpeningCommitment)
@@ -1086,7 +1086,7 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
     (hck : ComputableInPolyTime ckFn encIn encBits)
     (hstmt : ComputableInPolyTime stmtFn encIn encProofStatement)
     (hwit : ComputableInPolyTime witFn encIn encProofWitness) :
-    IsOraclePPTOn encIn (encOption encBits)
+    IsOraclePPTOn encIn (encSilentOption encBits)
       (fun a => queryProofWord proofBound (nFn a) (ckFn a) (stmtFn a) (witFn a)) := by
   have hq : ComputableInPolyTime
       (fun a => encProofQuery ⟨stmtFn a, witFn a⟩) encIn encBits :=
@@ -1112,8 +1112,10 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
 
 private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
     (hlen : pi.length + 1 ≤ bound) :
-    (Decoder.option Decoder.bits).decode ((encOption encBits (some pi)).take bound) = some pi := by
-  have htake : (encOption encBits (some pi)).take bound = encOption encBits (some pi) := by
+    (Decoder.option Decoder.bits).decode ((encSilentOption encBits (some pi)).take bound) =
+      some pi := by
+  have htake : (encSilentOption encBits (some pi)).take bound =
+    encSilentOption encBits (some pi) := by
     exact List.take_of_length_le hlen
   rw [htake]
   exact (Decoder.option Decoder.bits).decode_enc (some pi)

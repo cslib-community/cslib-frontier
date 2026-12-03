@@ -176,7 +176,7 @@ def tokenDecode (tag : ℕ → List Bool → List Bool) (d Y : List Bool) :
 theorem tokenDecode_polyTime {tag : ℕ → List Bool → List Bool}
     (htag : ComputableInPolyTime (fun (k, tok) => tag k tok) (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (fun (d, Y) => tokenDecode tag d Y) (encProd encBits encBits)
-      (encOption encBits) := by
+      (encSilentOption encBits) := by
   have := tokenDecInfoDecoder.computable
   unfold tokenDecode tokenDecodeCheck
   option_match_to_elim

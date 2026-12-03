@@ -265,7 +265,7 @@ private theorem computableInPolyTime_blsBankLookupEntry {α : Type} {encIn : α 
     (htab : ComputableInPolyTime tab encIn (encList encBLSBankEntry))
     (hq : ComputableInPolyTime q encIn encBits) :
     ComputableInPolyTime (fun a => blsBankLookupEntry (tab a) (q a))
-      encIn (encOption encBLSBankEntry) :=
+      encIn (encSilentOption encBLSBankEntry) :=
   ComputableInPolyTime.findWith (test := fun x : List Bool × BLSBankEntry => x.1 == x.2.query)
     ((by fun_prop : ComputableInPolyTime (fun x : List Bool × BLSBankEntry => x.1)
       (encProd encBits encBLSBankEntry) encBits).beq (by fun_prop)) hq htab
@@ -282,7 +282,7 @@ private theorem computableInPolyTime_blsBankSelectSample {α : Type} {encIn : α
     ((by fun_prop : ComputableInPolyTime BLSBankState.table encBLSBankState _).comp hst) hq
   have hopt : ComputableInPolyTime
       (fun a => (blsBankLookupEntry (st a).table (q a)).map
-        fun e => (⟨e.coin, e.exponent⟩ : BLSBankSample)) encIn (encOption encBLSBankSample) :=
+        fun e => (⟨e.coin, e.exponent⟩ : BLSBankSample)) encIn (encSilentOption encBLSBankSample) :=
     ComputableInPolyTime.optionMapWithInput hfound
       ((encBLSBankSample_mk_polyTime
         (by fun_prop : ComputableInPolyTime (fun x : α × BLSBankEntry => x.2.coin)

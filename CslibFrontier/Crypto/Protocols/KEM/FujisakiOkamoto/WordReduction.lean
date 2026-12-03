@@ -43,12 +43,12 @@ is `IsOraclePPT encBool A`.
 **The simulator.** `WordPKE.simFilterWordHandler d` answers the adversary without the secret key.
 A request in the domain is answered by the typed keyless simulator `Scheme.simFilterHandler` of
 the bundle `WordPKE.scheme P keyLen n`, on the same state `SimState`; a decapsulation answer is
-encoded with `encOption encBits`. The domain is: messages of length `msgLen n` for `G`; for `H`,
-the canonical encodings `encHQuery (false, m, c)` of a message `m` of length `msgLen n` and a
+encoded with `encSilentOption encBits`. The domain is: messages of length `msgLen n` for `G`; for
+`H`, the canonical encodings `encHQuery (false, m, c)` of a message `m` of length `msgLen n` and a
 ciphertext `c` of length at most `ctLen n` (`WordPKE.isHQuery`); and ciphertexts of length at most
-`ctLen n` for decapsulation. Any other request gets the empty reply and leaves the state
-unchanged. The filter `d n pk gCache c` decides which decapsulation queries are answered. Every
-query is answered for `FO-notbot` (`WordPKE.romCpaReductionWord`). For `FO^⊥`
+`ctLen n` for decapsulation. Any other request gets the empty reply and leaves the state unchanged.
+The filter `d n pk gCache c` decides which decapsulation queries are answered. Every query is
+answered for `FO-notbot` (`WordPKE.romCpaReductionWord`). For `FO^⊥`
 (`WordPKE.romBotCpaReductionWord`) the filter is `Scheme.simBotCheck`, which answers a query only
 when a cached `G` query re-encrypts to it under `encDet n pk`.
 
@@ -174,8 +174,8 @@ private theorem prefix_eq_false_of_isHQuery {P : WordPKE} {n : ℕ} {w : List Bo
 /-- The native keyless simulator with decapsulation filter `d` at parameter `n`, for public key
 `pk` and challenge ciphertext `cStar`. A request in the domain is answered by the typed simulator
 `Scheme.simFilterHandler` of the bundle `scheme P keyLen n`, on the same state; a decapsulation
-answer is encoded with `encOption encBits`. A request outside the domain gets the empty reply and
-leaves the state unchanged: a `G` request that is not a message of length `msgLen n`, an `H`
+answer is encoded with `encSilentOption encBits`. A request outside the domain gets the empty reply
+and leaves the state unchanged: a `G` request that is not a message of length `msgLen n`, an `H`
 request that fails `isHQuery`, and a decapsulation request longer than `ctLen n`. -/
 noncomputable def simFilterWordHandler
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
@@ -191,7 +191,7 @@ noncomputable def simFilterWordHandler
     else pure ([], st)
   | (.decaps, c) =>
     if c.length ≤ P.ctLen n then
-      (fun (k, st') => (encOption encBits k, st')) <$>
+      (fun (k, st') => (encSilentOption encBits k, st')) <$>
         (P.scheme keyLen n).simFilterHandler (d n pk) pk cStar (.decaps c) st
     else pure ([], st)
 
@@ -348,12 +348,12 @@ private noncomputable def simCallExplicit (P : WordPKE) (keyLen : ℕ → ℕ)
     else pure ([], x.2.2)
   else
     if x.2.1.2.length ≤ P.ctLen x.1.1 then
-      if x.2.1.2 = x.1.2.2 then pure (encOption encBits none, x.2.2)
+      if x.2.1.2 = x.1.2.2 then pure (encSilentOption encBits none, x.2.2)
       else if d x.1.1 x.1.2.1 x.2.2.gCache x.2.1.2 then
-        (fun p => (encOption encBits (some p.1), p.2)) <$>
+        (fun p => (encSilentOption encBits (some p.1), p.2)) <$>
           simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen x.1.1))
             x.2.1.2 x.2.2
-      else pure (encOption encBits none, x.2.2)
+      else pure (encSilentOption encBits none, x.2.2)
     else pure ([], x.2.2)
 
 private theorem simFilterWordHandler_eq_explicit (P : WordPKE) (keyLen : ℕ → ℕ)
@@ -553,7 +553,7 @@ private theorem simCallExplicit_support (P : WordPKE) (keyLen : ℕ → ℕ)
       obtain ⟨r, hr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
       obtain ⟨h₁, h₂, h₃⟩ := stepHq w st hinv r hr
       refine ⟨h₁, ?_, by lia⟩
-      simp only [encOption_some, List.length_cons, encBits_apply]
+      simp only [encSilentOption_some, List.length_cons, encBits_apply]
       lia
     · exact hpure _ (by simp) hresult
     · exact hpure [] (by simp) hresult
@@ -661,7 +661,7 @@ private theorem IsEfficient.computableInPolyTime_simBotCheck {P : WordPKE}
   have hencDet := hP.encDet
   have hfind : ComputableInPolyTime (fun p : FilterInput × Entry => p.1.2.2.1.find? fun e =>
       decide (p.2.1 = e.1)) (encProd encFilterInput (encProd encBits encBits))
-      (encOption (encProd encBits encBits)) :=
+      (encSilentOption (encProd encBits encBits)) :=
     ComputableInPolyTime.findWithInput (by polytime) (by polytime)
   have htest := ComputableInPolyTime.optionElimWithInput (body := fun (p : FilterInput × Entry)
       (e : Entry) => decide (P.encDet p.1.1 p.1.2.1 p.2.1 e.2 = p.1.2.2.2)) hfind

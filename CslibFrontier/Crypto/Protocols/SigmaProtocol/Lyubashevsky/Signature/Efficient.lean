@@ -287,8 +287,8 @@ theorem isPPTOn_lyubashevskySignBoundedNative
   apply (hattempt.replicate (ComputableInPolyTime.snd _ _)).map
   have hfind : ComputableInPolyTime
       (fun attempts : List (Option (List Bool × List Bool)) => attempts.find? Option.isSome)
-      (encList (encOption (encProd encBits encBits)))
-      (encOption (encOption (encProd encBits encBits))) := by
+      (encList (encSilentOption (encProd encBits encBits)))
+      (encSilentOption (encSilentOption (encProd encBits encBits))) := by
     fun_prop
   exact hfind.optionGetDWithInput (ComputableInPolyTime.const none)
 

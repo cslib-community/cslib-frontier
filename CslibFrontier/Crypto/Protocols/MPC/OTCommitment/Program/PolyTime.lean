@@ -152,7 +152,7 @@ theorem receiverClosedProgram_isPPT {Later Output : Type}
     (hfinish : IsPPTOn
       (encProd (encList encReceiverReceipt)
         (encProd stateEncoding (encProd laterEncoding
-          (encProd (encFinite Phased.Observation) (encOption encOpeningPairs)))))
+          (encProd (encFinite Phased.Observation) (encSilentOption encOpeningPairs)))))
       outputEncoding (fun p => finish p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
     (chooseGrowth receiveGrowth : ℕ)
     (hchooseGrowth : ∀ k st j next, (j, next) ∈ (ProbComp.eval (choose k st)).support →

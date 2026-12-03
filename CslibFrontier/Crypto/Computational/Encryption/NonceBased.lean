@@ -58,8 +58,8 @@ an out-of-domain nonce, or a repeated nonce sets `ok := false` independently of 
 words (`List Bool`), adapting `IsOraclePPT encBool` distinguishers through the fixed canonical
 word codec `NonceCipher.unitCPACodec`, which encodes `(pair, (), nonce)` as
 `delimit pair.msg₀ ++ delimit pair.msg₁ ++ nonce` and encodes optional ciphertext replies via
-`encOption encBits`. Fixing the codec avoids free codec parameters whose padding could make runtime
-budgets vacuous.
+`encSilentOption encBits`. Fixing the codec avoids free codec parameters whose padding could make
+runtime budgets vacuous.
 
 This module provides definitions, the canonical word codec, and the `ProbOracleComp.runWith`
 evaluation equation for `cpaExperiment`. Nonce-based counter mode, Theorem 5.6, and the
@@ -199,7 +199,7 @@ theorem decodeFramed_eq_some_iff (v w u : List Bool) :
 encodes `(pair, (), nonce)` on the single word channel as
 `delimit pair.msg₀ ++ delimit pair.msg₁ ++ nonce`, decodes two framed message prefixes followed by
 the raw `nonce` suffix via `decodeFramed`, and encodes `Option (List Bool)` replies with
-`encOption encBits` (`none ↦ []`, `some ct ↦ true :: ct`). -/
+`encSilentOption encBits` (`none ↦ []`, `some ct ↦ true :: ct`). -/
 @[expose]
 def unitCPACodec :
     OracleCodec Unit (MessagePair (List Bool) × Unit × List Bool)
@@ -237,7 +237,7 @@ def unitCPACodec :
       have h₂ : decodeFramed (delimit m₁ ++ nonce) = some (m₁, nonce) := by
         rw [decodeFramed_eq_some_iff]
       simp [List.append_assoc, h₁, h₂]
-  encodeReply _ := encOption encBits
+  encodeReply _ := encSilentOption encBits
 
 /-- Adaptive chosen-plaintext security for a family of word-level nonce-based ciphers without
 associated data ([BonehShoup2023], Section 5.5, Attack Game 5.3 and Definition 5.3, printed p. 202),

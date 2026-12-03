@@ -66,7 +66,7 @@ typed `ROMExtractedAdversary` over `List Bool` tokens and `List Bool` RO queries
               (fun _ : List Bool => Digest))
             (.inr word)
         else
-          ⇑(encOption encBits) <$> ProbOracleComp.query
+          ⇑(encSilentOption encBits) <$> ProbOracleComp.query
             (spec := (fun _ : AnonymousToken.Conservation.Request (List Bool) (List Bool)
               (List Bool) (List Bool) (List Bool) => Option (List Bool)) ⊕ₒ
               (fun _ : List Bool => Digest))
@@ -267,9 +267,9 @@ direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c,
         let msg := AnonymousToken.Conservation.wordTag ir.commitment 0
         let sig ← List.take (sigBound n msg.length) <$>
           ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, msg)
-        return (encOption encBits (some sig), accepted ++ [.issue ir])
+        return (encSilentOption encBits (some sig), accepted ++ [.issue ir])
       else
-        return (encOption encBits none, accepted)
+        return (encSilentOption encBits none, accepted)
     | .spend sr =>
       if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
             sr.changeCommitment) &&
@@ -285,11 +285,11 @@ direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c,
           let m₂ := AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund
           let sig ← List.take (sigBound n m₂.length) <$>
             ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, m₂)
-          return (encOption encBits (some sig), accepted ++ [.spend sr])
+          return (encSilentOption encBits (some sig), accepted ++ [.spend sr])
         else
-          return (encOption encBits none, accepted)
+          return (encSilentOption encBits none, accepted)
       else
-        return (encOption encBits none, accepted)
+        return (encSilentOption encBits none, accepted)
 
 /-- Word-level target-forgery reduction corresponding to `romTargetForger`: executes `A` on
 `encWordPair (pk, ck)` under `romTargetForgerHandlerWord` and emits either the uncertified spend
@@ -610,10 +610,10 @@ private noncomputable def romForgerStep {SK Digest PairKey : Type}
           (scheme.signCoins sk msg).bind fun coins =>
             ((interpret (ROMSignature.oracle Digest)
               (scheme.sign sk msg coins)).run cache).bind fun (sig, cache') =>
-              PMF.pure (encOption encBits (some (sigOut msg sig)),
+              PMF.pure (encSilentOption encBits (some (sigOut msg sig)),
                 (acc ++ [.issue ir], (mkKey ir.commitment 0, sig) :: pairs, cache'))
         else
-          PMF.pure (encOption encBits none, (acc, pairs, cache))
+          PMF.pure (encSilentOption encBits none, (acc, pairs, cache))
       | .spend sr =>
         if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
               sr.changeCommitment) &&
@@ -628,13 +628,13 @@ private noncomputable def romForgerStep {SK Digest PairKey : Type}
               (scheme.signCoins sk m₂).bind fun coins =>
                 ((interpret (ROMSignature.oracle Digest)
                   (scheme.sign sk m₂ coins)).run cache₁).bind fun (sig, cache₂) =>
-                  PMF.pure (encOption encBits (some (sigOut m₂ sig)),
+                  PMF.pure (encSilentOption encBits (some (sigOut m₂ sig)),
                     (acc ++ [.spend sr], (mkKey sr.changeCommitment sr.refund, sig) :: pairs,
                       cache₂))
             else
-              PMF.pure (encOption encBits none, (acc, pairs, cache₁))
+              PMF.pure (encSilentOption encBits none, (acc, pairs, cache₁))
         else
-          PMF.pure (encOption encBits none, (acc, pairs, cache))
+          PMF.pure (encSilentOption encBits none, (acc, pairs, cache))
 
 private theorem eval_lhs_romTargetForger {SK Digest : Type}
     [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
@@ -675,7 +675,7 @@ private theorem eval_lhs_romTargetForger {SK Digest : Type}
                     (fun _ : List Bool => Digest)))
                   (Sum.inr word)
               else
-                ⇑(encOption encBits) <$> ProbOracleComp.query
+                ⇑(encSilentOption encBits) <$> ProbOracleComp.query
                   (spec := ((fun _ : WordConservationRequest => Option (List Bool)) ⊕ₒ
                     (fun _ : List Bool => Digest)))
                   (Sum.inl (AnonymousToken.Conservation.wordRequestDecoder.decode word)))

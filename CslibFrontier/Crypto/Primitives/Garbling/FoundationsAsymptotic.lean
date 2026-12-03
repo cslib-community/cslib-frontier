@@ -104,7 +104,7 @@ negligible in the security parameter. -/
 @[expose] def Scheme.PrvIndSecure [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) : Prop :=
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (A : ℕ → PrvIndAdversary Fn σ),
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encPrvView) encBool
       encσ A →
       Negligible fun k => prvIndAdvantage G Φ k (A k)
 
@@ -117,7 +117,7 @@ fixes one circuit with two inputs. -/
 @[expose] def Scheme.ObvIndSecure [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) : Prop :=
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (A : ℕ → ObvIndAdversary Fn σ),
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encObvView) encBool
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encObvView) encBool
       encσ A →
       Negligible fun k => obvIndAdvantage G Φ k (A k)
 
@@ -127,7 +127,7 @@ strict PPT on `(1^k, φ)`, whose `obv.sim` advantage against `B` is negligible. 
 @[expose] def Scheme.ObvSimSecure (G : Scheme Fn) (Φ : SideInfo Fn Λ) (encFn : Fn ↪ List Bool)
     (encΛ : Λ ↪ List Bool) : Prop :=
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → ObvSimAdversary Fn σ),
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B →
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool encσ B →
       ∃ S : ℕ → ObvSimulator Λ,
         IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
         Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
@@ -147,7 +147,7 @@ from `ObvIndSecure` (`Scheme.ObvIndSecure.obvSimSecureUniversal`). -/
   ∃ S : ℕ → ObvSimulator Λ,
     IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
       ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → ObvSimAdversary Fn σ),
-        TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B →
+        TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool encσ B →
           Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
 
 /-- One simulator for every adversary gives a simulator for each adversary:
@@ -237,9 +237,9 @@ private theorem isPPT_indToSim {V : Type} {encV : V ↪ List Bool} {encFn : Fn �
     (hvalid : ComputableInPolyTime (fun pair => decide (valid pair))
       (encMessagePair (encQuery Fn encFn)) encBool)
     {A : ℕ → TwoStage Unit (MessagePair (Query Fn)) (Option V) Bool σ}
-    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encV) encBool
+    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encV) encBool
       encσ A) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encV) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encV) encBool
       (encIndToSimState Fn σ encFn encσ) (fun k =>
         { choose := fun _ => do
             let (pair, st) ← (A k).choose ()
@@ -257,9 +257,9 @@ theorem isPPT_prvIndToSim [DecidableEq Λ] {G : Scheme Fn} {Φ : SideInfo Fn Λ}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {encσ : σ ↪ List Bool}
     {A : ℕ → PrvIndAdversary Fn σ}
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encPrvView)
+    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encPrvView)
       encBool encσ A) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encIndToSimState Fn σ encFn encσ) (fun k => prvIndToSim G Φ (A k)) :=
   isPPT_indToSim (prvIndValid G Φ) (prvIndValid_polyTime heff hphi) hA
 
@@ -269,9 +269,9 @@ theorem isPPT_obvIndToSim [DecidableEq Λ] {G : Scheme Fn} {Φ : SideInfo Fn Λ}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {encσ : σ ↪ List Bool}
     {A : ℕ → ObvIndAdversary Fn σ}
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encObvView)
+    (hA : TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encObvView)
       encBool encσ A) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool
       (encIndToSimState Fn σ encFn encσ) (fun k => obvIndToSim G Φ (A k)) :=
   isPPT_indToSim (obvIndValid G Φ) (obvIndValid_polyTime heff hphi) hA
 
@@ -296,8 +296,8 @@ theorem isPPT_prvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
     (hM : ComputableInPolyTime (fun p : Λ × List Bool => M p.1 p.2)
       (encProd encΛ encBits) (encQuery Fn encFn))
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encPrvView) encBool
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B) :
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encPrvView) encBool
       encσ (fun k => prvSimToInd G Φ M (B k)) where
   choose := by ppt [prvSimToInd]
   guess := hB.guess
@@ -319,8 +319,8 @@ theorem isPPT_obvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     {B : ℕ → ObvSimAdversary Fn σ}
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
     (hM : ComputableInPolyTime M encΛ encFn)
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B) :
-    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encObvView) encBool
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool encσ B) :
+    TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encObvView) encBool
       encσ (fun k => obvSimToInd G Φ M (B k)) where
   choose := by ppt [obvSimToInd, obvInverterQuery]
   guess := hB.guess

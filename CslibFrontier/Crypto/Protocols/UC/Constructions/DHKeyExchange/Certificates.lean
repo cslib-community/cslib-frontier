@@ -82,7 +82,7 @@ private theorem isOraclePPTOn_optQueryBackdoor (F : DecodablePrimeOrderGroupFami
     (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool}
     {lim : α → ℕ} {ob : α → Option KeBackdoor}
     (hlim : ComputableInPolyTime lim enc encUnary)
-    (hob : ComputableInPolyTime ob enc (encOption (keBackdoorPort F descDecoder).query)) :
+    (hob : ComputableInPolyTime ob enc (encSilentOption (keBackdoorPort F descDecoder).query)) :
     IsOraclePPTOn enc encUnit (fun a => optQueryBackdoor F descDecoder (lim a) (ob a)) := by
   have hword : ComputableInPolyTime
       (fun p : α × KeBackdoor => (dhIdealNetPort F descDecoder).query (.inr p.2))
@@ -116,7 +116,7 @@ private theorem computable_dhSimParamReply (F : DecodablePrimeOrderGroupFamily)
   have hsome : ComputableInPolyTime
       (fun st : KeGroupStatus F => (Sum.inl (some st.desc) : DhNetR F))
       (keBackdoorPort F descDecoder).reply (dhRawNetPort F descDecoder).reply :=
-    ((ComputableInPolyTime.sumInl (encOption F.encDesc) duplexNetPort.reply).comp
+    ((ComputableInPolyTime.sumInl (encSilentOption F.encDesc) duplexNetPort.reply).comp
       ((ComputableInPolyTime.optionSome F.encDesc).comp hdesc)).of_enc_eq fun st =>
       dhRawNetPort_reply F descDecoder (.inl (some st.desc))
   exact (ComputableInPolyTime.sumElim
@@ -142,8 +142,8 @@ private theorem computable_dhSimDuplexOut (F : DecodablePrimeOrderGroupFamily)
     unfold enc P; fun_prop
   have hraw : ComputableInPolyTime (fun p : P => (Sum.inr p.2.1 : DhNetR F))
       enc (dhRawNetPort F descDecoder).reply :=
-    ((ComputableInPolyTime.sumInr (encOption F.encDesc) duplexNetPort.reply).comp hr).of_enc_eq
-      fun p => dhRawNetPort_reply F descDecoder (.inr p.2.1)
+    ((ComputableInPolyTime.sumInr (encSilentOption F.encDesc) duplexNetPort.reply).comp
+      hr).of_enc_eq fun p => dhRawNetPort_reply F descDecoder (.inr p.2.1)
   have hrep := ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).reply
     (dhRawNetPort F descDecoder).reply).comp hraw).encoding_comp
   have hst := (encDhSimState_mk_polyTime ((ComputableInPolyTime.optionSome encDhExps).comp he)

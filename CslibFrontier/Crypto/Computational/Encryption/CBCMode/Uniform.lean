@@ -399,7 +399,7 @@ theorem BlockCipher.isPPTOn_cbcEncrypt (E : BlockCipher) :
 theorem BlockCipher.computableInPolyTime_cbcDecrypt (E : BlockCipher) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => E.cbcDecrypt n k ct)
-      (encKeyedInput encBits) (encOption encBits) := by
+      (encKeyedInput encBits) (encSilentOption encBits) := by
   let EIn := encKeyedInput encBits
   have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) EIn encUnary := by
     dsimp only [EIn, encKeyedInput]; fun_prop

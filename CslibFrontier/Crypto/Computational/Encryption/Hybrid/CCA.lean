@@ -19,8 +19,8 @@ The KEM experiments of [BonehShoup2023], Exercise 12.5, reuse the real and ideal
 continuations of `Hybrid`. After receiving `(pk, (shownKey, ct))`, the adversary may make adaptive
 decapsulation queries over a KEM ciphertext space `ctSpace : ℕ → List Bool → Bool`. Using
 `cca2Phase2Oracle`, both worlds reject the exact challenge word and every word outside `ctSpace`
-with `[]` (`encOption encBits none`) without invoking `decaps`, and encode every other `Option`
-reply, distinguishing rejection from an accepted empty key (`[true]`). When `ctSpace` is
+with `[]` (`encSilentOption encBits none`) without invoking `decaps`, and encode every other
+`Option` reply, distinguishing rejection from an accepted empty key (`[true]`). When `ctSpace` is
 efficiently recognizable, an adversary can simulate out-of-space rejections itself, matching
 Exercise 12.5's restriction of decapsulation queries to `C_kem` (printed p. 513). There is no
 prechallenge decapsulation phase or additional challenge encapsulation.
@@ -61,7 +61,7 @@ open Probability Turing.MultiTapeTM
 /-- Interpret a KEM distinguisher using `cca2Phase2Oracle` restricted to `ctSpace`.
 The adversary receives the encoded public key, shown key and challenge ciphertext; `sk` remains
 internal to the challenger. Queries equal to `ct` or failing `ctSpace n` return `[]`
-(`encOption encBits none`) without calling `decaps`, matching Exercise 12.5's restriction of
+(`encSilentOption encBits none`) without calling `decaps`, matching Exercise 12.5's restriction of
 queries to `C_kem \ {c_kem}` when `ctSpace` is efficiently recognizable; Exercise 12.5's printed
 KEM challenger sends only the key and the encapsulation, without `pk` (#5293). -/
 def kemCCAContinuation (ctSpace : ℕ → List Bool → Bool)

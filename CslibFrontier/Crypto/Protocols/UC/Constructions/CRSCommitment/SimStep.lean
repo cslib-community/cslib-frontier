@@ -98,11 +98,11 @@ private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg wher
   left_inv := by rintro (_ | _ | _) <;> rfl
   right_inv := by rintro ((_ | _) | _) <;> rfl
 
-/-- Binary encoding of a `CRSSimRec` via `encSum encBool (encOption encCRSCommitMsg)`:
+/-- Binary encoding of a `CRSSimRec` via `encSum encBool (encSilentOption encCRSCommitMsg)`:
 `waiting ↦ [false, false]`, `opened ↦ [false, true]`, `committed none ↦ [true]` and
 `committed (some c) ↦ true :: true :: encCRSCommitMsg c`. -/
 def encCRSSimRec : CRSSimRec ↪ List Bool :=
-  CRSSimRec.equivSum.toEmbedding.trans (encSum encBool (encOption encCRSCommitMsg))
+  CRSSimRec.equivSum.toEmbedding.trans (encSum encBool (encSilentOption encCRSCommitMsg))
 
 /-- The encoded length of a `CRSSimRec` constructor. -/
 theorem length_encCRSSimRec (r : CRSSimRec) :
@@ -119,12 +119,12 @@ private def crsSimRecDecoder : Decoder encCRSSimRec :=
 
 /-- Binary encoding of a `CRSSimState` in declaration field order: the exponents `x` and `s` in
 **binary** (`encNat`), the four words `wh`, `wu`, `wv`, `wDelta` raw, `simCommit` by
-`encOption encCRSSimCommit`, `recState` by `encCRSSimRec`, and `extracted` by `encOption encBool`;
-every field framed except the last. -/
+`encSilentOption encCRSSimCommit`, `recState` by `encCRSSimRec`, and `extracted` by
+`encSilentOption encBool`; every field framed except the last. -/
 enc_structure encCRSSimState : CRSSimState where
   x : encNat, s : encNat, wh : encBits, wu : encBits, wv : encBits, wDelta : encBits,
-  simCommit : (encOption encCRSSimCommit), recState : encCRSSimRec,
-  extracted : (encOption encBool)
+  simCommit : (encSilentOption encCRSSimCommit), recState : encCRSSimRec,
+  extracted : (encSilentOption encBool)
 
 /-- Total polynomial-time decoder for `encCRSSimState`. -/
 def crsSimStateDecoder : Decoder encCRSSimState :=
@@ -159,7 +159,7 @@ private abbrev idealI : WordInterface (netSpec IdealQ IdealR) :=
 /-- The reply encoding of `crsCommitRealNetPort`, written as a nested sum encoding. -/
 private abbrev realReplyEnc : RealR ↪ List Bool :=
   encSum fcomPartyPort.reply
-    (encSum crsCommitRawNetPort.reply (encSum (encOption encCRSTriple) encCRSTriple))
+    (encSum crsCommitRawNetPort.reply (encSum (encSilentOption encCRSTriple) encCRSTriple))
 
 /-- The typed program family `prog`, lowered to words with the reply limit `lim`, is strict
 oracle PPT. -/
@@ -228,7 +228,7 @@ attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
 @[local fun_prop] private theorem computableInPolyTime_committed {α : Type}
     {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
-    (hc : ComputableInPolyTime c enc (encOption encCRSCommitMsg)) :
+    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
     ComputableInPolyTime (fun a => CRSSimRec.committed (c a)) enc encCRSSimRec :=
   ((ComputableInPolyTime.sumInr encBool _).comp hc).of_enc_eq fun _ => rfl
 
@@ -251,7 +251,7 @@ private theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
 private theorem computableInPolyTime_equivSum {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => CRSSimRec.equivSum (r a)) enc
-      (encSum encBool (encOption encCRSCommitMsg)) :=
+      (encSum encBool (encSilentOption encCRSCommitMsg)) :=
   hr.of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computableInPolyTime_sanitizeRec {α : Type}
@@ -263,7 +263,7 @@ private theorem computableInPolyTime_equivSum {α : Type} {enc : α ↪ List Boo
       (fun a => (CRSSimRec.equivSum (r a)).elim (fun b => (Sum.inl b : Bool ⊕ Option CRSCommitMsg))
         fun o => Sum.inr (o.elim none fun c =>
           if c.c₁.length ≤ B a ∧ c.c₂.length ≤ B a then some c else none))
-      enc (encSum encBool (encOption encCRSCommitMsg)) := by
+      enc (encSum encBool (encSilentOption encCRSCommitMsg)) := by
     fun_prop
   exact h.of_enc_eq fun a => by
     rcases r a with _ | (_ | c) | _ <;> try rfl

@@ -262,7 +262,8 @@ private theorem bind_runWith_ccaDecCheck (E : SymmetricCipher) (n : ℕ) (k : Li
     PMF.pure (!queried.contains ctStar &&
       ((E.decrypt n k ctStar).isSome && !rs.contains ((E.decrypt n k ctStar).getD []))) := by
   have hdec :
-      (let reply := if queried.contains ctStar then [] else encOption encBits (E.decrypt n k ctStar)
+      (let reply := if queried.contains ctStar then [] else encSilentOption encBits
+        (E.decrypt n k ctStar)
        let dec := reply.take (n + 2)
        (dec.take 1 == [true]) && !rs.contains (dec.drop 1)) =
       (!queried.contains ctStar &&
@@ -272,9 +273,10 @@ private theorem bind_runWith_ccaDecCheck (E : SymmetricCipher) (n : ℕ) (k : Li
     · simp [hq]
     · simp only [hq, decide_false, Bool.not_false, Bool.true_and]
       cases hdec : E.decrypt n k ctStar with
-      | none => simp [encOption]
+      | none => simp [encSilentOption]
       | some pt =>
-        simp only [encOption, encBits_apply, Option.isSome_some, Option.getD_some, Bool.true_and]
+        simp only [encSilentOption, encBits_apply, Option.isSome_some, Option.getD_some,
+          Bool.true_and]
         have hc := contains_take_eq_of_forall_length hr pt
         simp only [List.contains_eq_mem, decide_eq_decide] at hc
         simp [List.take_succ_cons, List.drop_succ_cons, hc]

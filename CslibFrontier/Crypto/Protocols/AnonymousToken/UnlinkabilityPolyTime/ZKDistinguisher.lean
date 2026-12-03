@@ -202,7 +202,7 @@ private theorem isOraclePPTOn_chalStepAfterOpen
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn encWordChalCtx (encOption encWordZKChalState)
+    IsOraclePPTOn encWordChalCtx (encSilentOption encWordZKChalState)
       (chalStepAfterOpen tag S bound proofBound adv) := by
   unfold chalStepAfterOpen
   refine IsOraclePPTOn.bind_with
@@ -272,7 +272,7 @@ private theorem isOraclePPTOn_chalLoopStepBody
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn (encProd encParamInput encWordZKChalState) (encOption encWordZKChalState)
+    IsOraclePPTOn (encProd encParamInput encWordZKChalState) (encSilentOption encWordZKChalState)
       (fun p => chalLoopStepBody Com nfGen tag S bound proofBound adv p.1.1 p.1.2 p.2) := by
   have hafter := isOraclePPTOn_chalStepAfterOpen tag htag S bound hbound proofBound
     hproofBound adv hadv
@@ -294,8 +294,8 @@ private theorem isOraclePPTOn_chalLoopStepWord
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn (encProd encWordZKChalArgs (encOption encWordZKChalState))
-      (encOption encWordZKChalState)
+    IsOraclePPTOn (encProd encWordZKChalArgs (encSilentOption encWordZKChalState))
+      (encSilentOption encWordZKChalState)
       (fun p => chalLoopStepWord Com nfGen tag S bound proofBound adv p.1.n p.1.ck p.2) := by
   have hbody := isOraclePPTOn_chalLoopStepBody Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
@@ -810,7 +810,7 @@ private theorem isOraclePPTOn_runChalLoopWord
   have hcount : ComputableInPolyTime (fun a : WordZKChalArgs => challengeSpends a.n)
       encWordZKChalArgs encUnary := by fun_prop
   have hinit : ComputableInPolyTime (fun a : WordZKChalArgs => some a.init)
-      encWordZKChalArgs (encOption encWordZKChalState) := by fun_prop
+      encWordZKChalArgs (encSilentOption encWordZKChalState) := by fun_prop
   have hstep := isOraclePPTOn_chalLoopStepWord Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
   have hbase : ∀ a, inv a 0 (some a.init) := by
@@ -899,7 +899,7 @@ private theorem isOraclePPTOn_runChalLoopWord
     exact ComputableInPolyTime.polyBounded (input := encWordZKChalArgs)
       (by dsimp only [stateSize]; fun_prop)
   have hboundSt : ∀ a idx st?, idx ≤ challengeSpends a.n → inv a idx st? →
-      (encOption encWordZKChalState st?).length ≤ stateSize a := by
+      (encSilentOption encWordZKChalState st?).length ≤ stateSize a := by
     intro a idx st? hidx hs
     cases st? with
     | none => enc_len
@@ -916,7 +916,8 @@ private theorem isOraclePPTOn_runChalLoopWord
       change (encClientNote cs.noteAct).length ≤ (caps a).noteMax at hnote_le
       enc_len [encWordZKChalState_apply, stateSize, hpk, hctx]
   have hloop := (IsOraclePPTOn.iterateWith_spec hcount hinit hstep inv hbase hpres hsize hboundSt).1
-  have hbranch : IsOraclePPTOn (encProd encWordZKChalArgs (encOption encWordZKChalState)) encBool
+  have hbranch :
+    IsOraclePPTOn (encProd encWordZKChalArgs (encSilentOption encWordZKChalState)) encBool
       fun p => match p.2 with
         | none => return false
         | some cs => ProbOracleComp.sample (adv.guess p.1.n cs.st) :=
@@ -1236,7 +1237,7 @@ private theorem isOraclePPTOn_preStepAfterOpen
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn encWordPreCtx (encOption encWordZKPreState)
+    IsOraclePPTOn encWordPreCtx (encSilentOption encWordZKPreState)
       (preStepAfterOpen tag S bound proofBound adv) := by
   unfold preStepAfterOpen
   refine IsOraclePPTOn.bind_with
@@ -1308,7 +1309,7 @@ private theorem isOraclePPTOn_preLoopStepBody
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn (encProd encParamInput encWordZKPreState) (encOption encWordZKPreState)
+    IsOraclePPTOn (encProd encParamInput encWordZKPreState) (encSilentOption encWordZKPreState)
       (fun p => preLoopStepBody Com nfGen tag S bound proofBound adv p.1.1 p.1.2 p.2) := by
   have hafter := isOraclePPTOn_preStepAfterOpen tag htag S bound hbound proofBound
     hproofBound adv hadv
@@ -1330,8 +1331,8 @@ private theorem isOraclePPTOn_preLoopStepWord
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsOraclePPTOn (encProd encWordZKPreArgs (encOption encWordZKPreState))
-      (encOption encWordZKPreState)
+    IsOraclePPTOn (encProd encWordZKPreArgs (encSilentOption encWordZKPreState))
+      (encSilentOption encWordZKPreState)
       (fun p => preLoopStepWord Com nfGen tag S bound proofBound adv p.1.n p.1.ck p.2) := by
   have hbody := isOraclePPTOn_preLoopStepBody Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
@@ -1415,7 +1416,7 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
   have hcount : ComputableInPolyTime (fun a : WordZKPreArgs => preRounds a.n)
       encWordZKPreArgs encUnary := by fun_prop
   have hinit : ComputableInPolyTime (fun a : WordZKPreArgs => some a.init)
-      encWordZKPreArgs (encOption encWordZKPreState) := by fun_prop
+      encWordZKPreArgs (encSilentOption encWordZKPreState) := by fun_prop
   have hstep := isOraclePPTOn_preLoopStepWord Com nfGen hnfGen tag htag S bound hbound
     proofBound hproofBound adv hadv
   have hbase : ∀ a, inv a 0 (some a.init) := by
@@ -1522,7 +1523,7 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
     exact ComputableInPolyTime.polyBounded (input := encWordZKPreArgs)
       (by dsimp only [stateSize]; fun_prop)
   have hboundSt : ∀ a idx st?, idx ≤ preRounds a.n → inv a idx st? →
-      (encOption encWordZKPreState st?).length ≤ stateSize a := by
+      (encSilentOption encWordZKPreState st?).length ≤ stateSize a := by
     intro a idx st? hidx hs
     cases st? with
     | none => enc_len
@@ -1544,7 +1545,8 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
   have hchal := isOraclePPTOn_runChalLoopWord Com nfGen hnfGen tag htag S sigVerifyBound
     hsigVerifyPoly hsigVerifyBound bound hbound proofBound hproofBound challengeSpends
     hchallengeSpends adv hadv
-  have hbranch : IsOraclePPTOn (encProd encWordZKPreArgs (encOption encWordZKPreState)) encBool
+  have hbranch :
+    IsOraclePPTOn (encProd encWordZKPreArgs (encSilentOption encWordZKPreState)) encBool
       fun p => match p.2 with
         | none => return false
         | some ps =>

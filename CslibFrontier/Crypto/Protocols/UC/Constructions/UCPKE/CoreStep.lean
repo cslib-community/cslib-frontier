@@ -216,7 +216,7 @@ private abbrev encPKEInSum :
     Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit ↪ List Bool :=
   encSum encUnit (encSum (encProd encBits encBits) (encSum encBits encUnit))
 private abbrev encPKEOutSum : List Bool ⊕ List Bool ⊕ Option (List Bool) ↪ List Bool :=
-  encSum encBits (encSum encBits (encOption encBits))
+  encSum encBits (encSum encBits (encSilentOption encBits))
 
 private def pkeInToSum : PKEInput → Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit
   | .keyGen => .inl () | .encrypt pk m => .inr (.inl (pk, m))
@@ -269,7 +269,7 @@ theorem computable_insertTable {γ : Type} {enc : γ ↪ List Bool}
     (ht : ComputableInPolyTime tbl enc encPKETable)
     (hk : ComputableInPolyTime k enc encBits) (hv : ComputableInPolyTime v enc encBits) :
     ComputableInPolyTime (fun a => insertTableIfAbsent (tbl a) (k a) (v a)) enc encPKETable :=
-  have hlu : ComputableInPolyTime (fun a => (tbl a).lookup (k a)) enc (encOption encBits) :=
+  have hlu : ComputableInPolyTime (fun a => (tbl a).lookup (k a)) enc (encSilentOption encBits) :=
     (ComputableInPolyTime.listLookup encBits encBits).comp (hk.prod ht)
   by unfold insertTableIfAbsent; polytime
 
@@ -335,16 +335,16 @@ private theorem computable_isDeliverReq (b : Bool) :
 /-- `coreTriggerNoSplit` is computable in polynomial time under `encCoreTrigIn`. -/
 theorem computable_coreTriggerNoSplit :
     ComputableInPolyTime (fun p => coreTriggerNoSplit p.1 p.2.1 p.2.2)
-      encCoreTrigIn (encOption encBits) := by
+      encCoreTrigIn (encSilentOption encBits) := by
   have hbranch : ComputableInPolyTime
       (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState =>
         p.2.2.pending1.elim none fun pm =>
           if p.2.2.keyInstalled && (p.1 == pm.1) then some pm.2 else none)
-      encCoreTrigIn (encOption encBits) :=
+      encCoreTrigIn (encSilentOption encBits) :=
     ComputableInPolyTime.optionElimWithInput
       (by polytime : ComputableInPolyTime
         (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState => p.2.2.pending1)
-        encCoreTrigIn (encOption (encProd encBits encBits)))
+        encCoreTrigIn (encSilentOption (encProd encBits encBits)))
       (.const none) (by polytime)
   exact (ComputableInPolyTime.ite' (by polytime : ComputableInPolyTime
       (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState =>
@@ -367,7 +367,7 @@ private theorem computable_corePoll0 :
     (left := fun (x : (CorePKEState × PKEReady0) × (List Bool ⊕ Option (List Bool))) c =>
       some (pkeOutOfSum (.inr (.inr (x.1.1.table.lookup c)))))
     (right := fun _ m? => some (pkeOutOfSum (.inr (.inr m?))))
-    (.snd (encProd encCorePKEState encPKEReady0) (encSum encBits (encOption encBits)))
+    (.snd (encProd encCorePKEState encPKEReady0) (encSum encBits (encSilentOption encBits)))
     (by polytime) (by polytime)
   have hbody := ComputableInPolyTime.sumElimWithInput
     (left := fun (_ : CorePKEState × PKEReady0) pk => some (pkeOutOfSum (.inl pk)))
@@ -485,7 +485,7 @@ private theorem isOraclePPTOn_coreDeliver0 {decBound : ℕ → List Bool → ℕ
   let getC (c : CoreStepCall) := c.state.pending0.elim [] fun b =>
     Sum.elim (fun _ => []) id (pkePending0Equiv b)
   have hP0 : ComputableInPolyTime (fun c : CoreStepCall => c.state.pending0) encCoreStepCall
-      (encOption encPKEPending0) := by polytime
+      (encSilentOption encPKEPending0) := by polytime
   have hIsKG : ComputableInPolyTime isKG encCoreStepCall encBool :=
     .optionElimWithInput hP0 (.const false) ((ComputableInPolyTime.sumElim (.const true)
       (.const false) : ComputableInPolyTime _ (encSum encUnit encBits) encBool).comp (by polytime))

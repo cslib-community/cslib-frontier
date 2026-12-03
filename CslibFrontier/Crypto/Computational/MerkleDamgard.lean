@@ -360,7 +360,7 @@ private theorem computableInPolyTime_extractChainCollision_comp
   have hfind : ComputableInPolyTime
       (fun a => ((chainTrace h (k a) (iv a) (bs₁ a)).2.zip
         (chainTrace h (k a) (iv a) (bs₂ a)).2).find? (fun p => p.1 != p.2))
-      encIn (encOption (encProd encBits encBits)) :=
+      encIn (encSilentOption (encProd encBits encBits)) :=
     ComputableInPolyTime.findWithInput (test := fun _ p => p.1 != p.2) hzip
       (ComputableInPolyTime.bool_not.comp (hp.fst'.beq hp.snd'))
   exact ComputableInPolyTime.optionGetDWithInput hfind (.const ([], []))

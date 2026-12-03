@@ -199,9 +199,9 @@ def typedHQuery (n : ℕ) (w : List Bool) :
 /-- A request of a native adversary at parameter `n` as a query of the typed ROM IND-CCA
 interface of `finiteScheme n`, with the typed answer returned as a word: `G` on messages of length
 `msgLen n`, `H` on requests in the `H` domain, and decapsulation on words of length at most
-`ctLen n`, whose answer is encoded with `encOption encBits`. Every other request is answered with
-the empty word and makes no query. These are the answers of the word game `romIndCcaGameWord` and
-of the native simulator `simFilterWordHandler`. -/
+`ctLen n`, whose answer is encoded with `encSilentOption encBits`. Every other request is answered
+with the empty word and makes no query. These are the answers of the word game `romIndCcaGameWord`
+and of the native simulator `simFilterWordHandler`. -/
 noncomputable def typedQuery (n : ℕ) : CCAOp → List Bool →
     OracleComp (ROResp (M := BitString (P.msgLen n)) (CT := P.Ciphertext n)
       (BitString (P.coinLen n)) (BitString (keyLen n))) (List Bool)
@@ -219,7 +219,7 @@ noncomputable def typedQuery (n : ℕ) : CCAOp → List Bool →
     | none => pure []
   | .decaps, w =>
     if w.length ≤ P.ctLen n then
-      (fun k => encOption encBits (Option.map List.ofFn k)) <$>
+      (fun k => encSilentOption encBits (Option.map List.ofFn k)) <$>
         OracleComp.query (spec := ROResp (M := BitString (P.msgLen n))
           (CT := P.Ciphertext n) (BitString (P.coinLen n)) (BitString (keyLen n)))
           (ROQuery.decaps (P.toCiphertext n w))
@@ -630,15 +630,16 @@ private theorem represents_ccaWordOracle {n : ℕ}
       by_cases hc : w = cStar.val
       · have hc' : P.toCiphertext n w = cStar := Subtype.ext (by rw [toCiphertext_val hw, hc])
         simp only [hc', ↓reduceIte]
-        simp only [hc, ↓reduceIte, map_pure, Option.map_none, encOption_none]
+        simp only [hc, ↓reduceIte, map_pure, Option.map_none, encSilentOption_none]
         exact Represents.pure []
       · have hc' : P.toCiphertext n w ≠ cStar := fun h => hc (by rw [← h, toCiphertext_val hw])
         simp only [hc', hc, ↓reduceIte]
-        exact Represents.map_left (((hdecaps w hw).map_right (g := ⇑(encOption encBits))).congr_fun
+        exact Represents.map_left (((hdecaps w hw).map_right (g :=
+          ⇑(encSilentOption encBits))).congr_fun
           fun _ => rfl)
     · have hc : w ≠ cStar.val := fun h => hw (h ▸ cStar.property)
       simp only [hw, hc, ↓reduceIte, OracleComp.interpret_pure, hlong w hw, withRO, map_pure,
-        encOption_none]
+        encSilentOption_none]
       exact Represents.pure []
 
 /-! ### The native simulator, typed -/
@@ -712,7 +713,7 @@ private theorem simFilterWordHandler_decaps
     (pk cStar w : List Bool) :
     P.simFilterWordHandler keyLen d n pk cStar (.decaps, w) =
       if w.length ≤ P.ctLen n then
-        encOption encBits <$> (if w = cStar then pure none else
+        encSilentOption encBits <$> (if w = cStar then pure none else
           filterDecaps (simHashHq (M := List Bool) (R := List Bool)
             (BitString.sampleList (keyLen n))) (d n pk) w)
       else pure [] := by
@@ -720,7 +721,7 @@ private theorem simFilterWordHandler_decaps
   by_cases h : w.length ≤ P.ctLen n
   · simp only [simFilterWordHandler, h, ↓reduceIte, Scheme.simFilterHandler,
       Scheme.simFilterDispatch, ROQuery.dispatch]
-    exact (StateT.run_map (m := ProbComp) (encOption encBits) _ st).symm
+    exact (StateT.run_map (m := ProbComp) (encSilentOption encBits) _ st).symm
   · simp only [simFilterWordHandler, h, ↓reduceIte]
     rfl
 
@@ -811,7 +812,7 @@ private theorem represents_simFilterWordHandler {n : ℕ}
         have h := represents_filterDecaps (keyLen := keyLen) (d n pk) (d' pk) (P.toCiphertext n w)
           (fun st => hd st _)
         rw [toCiphertext_val hw] at h
-        exact Represents.map_left ((h.map_right (g := ⇑(encOption encBits))).congr_fun
+        exact Represents.map_left ((h.map_right (g := ⇑(encSilentOption encBits))).congr_fun
           fun _ => rfl)
     · simp only [hw, ↓reduceIte, OracleComp.interpret_pure]
       exact Represents.pure []

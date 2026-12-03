@@ -292,7 +292,7 @@ private theorem isPPTOn_simChalStepAfterOpen (preRounds : ℕ → ℕ)
     (S : WordSignatureScheme) (bound : ℕ → ℕ)
     (hbound : ComputableInPolyTime bound encUnary encNat)
     (sys : WordProverSystem) (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn encWordSimChalCtx (encOption encWordSimChalState)
+    IsPPTOn encWordSimChalCtx (encSilentOption encWordSimChalState)
       (simChalStepAfterOpen preRounds Com tag S bound sys adv) := by
   have := hadv.finalizeChallenge
   have := sys.simulate_ppt
@@ -327,7 +327,7 @@ private theorem isPPTOn_simChalLoopStepBody (preRounds : ℕ → ℕ)
     (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimChalArgs encWordSimChalState) (encOption encWordSimChalState)
+    IsPPTOn (encProd encWordSimChalArgs encWordSimChalState) (encSilentOption encWordSimChalState)
       (fun p => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
     sys adv hadv
@@ -356,8 +356,8 @@ private theorem isPPTOn_simChalLoopStepWord (preRounds : ℕ → ℕ)
     (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimChalArgs (encOption encWordSimChalState))
-      (encOption encWordSimChalState)
+    IsPPTOn (encProd encWordSimChalArgs (encSilentOption encWordSimChalState))
+      (encSilentOption encWordSimChalState)
       (fun p => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simChalLoopStepBody preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
@@ -550,7 +550,7 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
   have hcount : ComputableInPolyTime (fun a : WordSimChalArgs => a.rem)
       encWordSimChalArgs encUnary := by fun_prop
   have hinit : ComputableInPolyTime (fun a : WordSimChalArgs => some a.init)
-      encWordSimChalArgs (encOption encWordSimChalState) := by fun_prop
+      encWordSimChalArgs (encSilentOption encWordSimChalState) := by fun_prop
   have hstep := isPPTOn_simChalLoopStepWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
   have hbase : ∀ a, inv a 0 (some a.init) :=
@@ -591,14 +591,14 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
     dsimp only [stateSize, simChalStateSize, SimLoopBounds.noteSize, simNoteMax]
     fun_prop
   have hSizeInv : ∀ a idx st?, idx ≤ a.rem → inv a idx st? →
-      ((encOption encWordSimChalState) st?).length ≤ stateSize a := by
+      ((encSilentOption encWordSimChalState) st?).length ≤ stateSize a := by
     intro a idx st? hi hs
     cases st? with
     | none => enc_len [stateSize]
     | some cs =>
       exact Nat.add_le_add_right (simChalWithin_length hi hs) 1
   have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimChalArgs)
-    (stateEncoding := encOption encWordSimChalState) (step := fun a =>
+    (stateEncoding := encSilentOption encWordSimChalState) (step := fun a =>
       simChalLoopStepWord preRounds Com tag S bound sys nfGen adv a)
     hcount hinit hstep inv hbase hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
@@ -820,7 +820,7 @@ private theorem isPPTOn_simPreStepAfterOpen
     (S : WordSignatureScheme) (bound : ℕ → ℕ)
     (hbound : ComputableInPolyTime bound encUnary encNat)
     (sys : WordProverSystem) (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn encWordSimPreCtx (encOption encWordSimPreState)
+    IsPPTOn encWordSimPreCtx (encSilentOption encWordSimPreState)
       (simPreStepAfterOpen Com tag S bound sys adv) := by
   have := hadv.finalizePre
   have := sys.simulate_ppt
@@ -853,7 +853,7 @@ private theorem isPPTOn_simPreLoopStepBody
     (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimPreArgs encWordSimPreState) (encOption encWordSimPreState)
+    IsPPTOn (encProd encWordSimPreArgs encWordSimPreState) (encSilentOption encWordSimPreState)
       (fun p => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 p.2) := by
   have hafter := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
   have := hadv.choosePre
@@ -880,8 +880,8 @@ private theorem isPPTOn_simPreLoopStepWord
     (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimPreArgs (encOption encWordSimPreState))
-      (encOption encWordSimPreState)
+    IsPPTOn (encProd encWordSimPreArgs (encSilentOption encWordSimPreState))
+      (encSilentOption encWordSimPreState)
       (fun p => simPreLoopStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
   have hbody := isPPTOn_simPreLoopStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv
   unfold simPreLoopStepWord
@@ -1062,7 +1062,7 @@ private theorem isPPTOn_runSimPreLoopWord
   have hcount : ComputableInPolyTime (fun a : WordSimPreArgs => a.rem)
       encWordSimPreArgs encUnary := by fun_prop
   have hinit : ComputableInPolyTime (fun a : WordSimPreArgs => some a.init)
-      encWordSimPreArgs (encOption encWordSimPreState) := by fun_prop
+      encWordSimPreArgs (encSilentOption encWordSimPreState) := by fun_prop
   have hstep := isPPTOn_simPreLoopStepWord Com tag htag S bound hbound sys nfGen hnfGen adv hadv
   have hbase : ∀ a, inv a 0 (some a.init) :=
     fun a => (hcaps a).2.1
@@ -1100,14 +1100,14 @@ private theorem isPPTOn_runSimPreLoopWord
     dsimp only [stateSize, simPreStateSize, SimLoopBounds.noteSize, simNoteMax]
     fun_prop
   have hSizeInv : ∀ a idx st?, idx ≤ a.rem → inv a idx st? →
-      ((encOption encWordSimPreState) st?).length ≤ stateSize a := by
+      ((encSilentOption encWordSimPreState) st?).length ≤ stateSize a := by
     intro a idx st? hi hs
     cases st? with
     | none => enc_len [stateSize]
     | some ps =>
       exact Nat.add_le_add_right (simPreWithin_length hi hs) 1
   have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimPreArgs)
-    (stateEncoding := encOption encWordSimPreState) (step := fun a =>
+    (stateEncoding := encSilentOption encWordSimPreState) (step := fun a =>
       simPreLoopStepWord Com tag S bound sys nfGen adv a)
     hcount hinit hstep inv hbase hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1

@@ -96,7 +96,7 @@ private abbrev simStateEnc : CoinTossSimState ↪ List Bool := dec_enc% simState
 private theorem length_simStateEnc_le (s : CoinTossSimState) : (simStateEnc s).length ≤ 25 := by
   rcases s with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _ | _, _, _, _⟩ <;>
     simp only [simStateEnc, simStateEquiv, Equiv.coe_toEmbedding, Function.Embedding.trans_apply,
-      Equiv.coe_fn_mk, length_encProd, encOption_none, encOption_some, encBool_apply,
+      Equiv.coe_fn_mk, length_encProd, encSilentOption_none, encSilentOption_some, encBool_apply,
       List.length_cons, List.length_nil] <;>
     omega
 

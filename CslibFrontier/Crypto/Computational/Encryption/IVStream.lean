@@ -155,7 +155,7 @@ theorem computableInPolyTime_ivModeDecrypt
       (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ivModeDecrypt decBody n k ct)
-      (encKeyedInput encBits) (encOption encBits) := by
+      (encKeyedInput encBits) (encSilentOption encBits) := by
   let EIn := encKeyedInput encBits
   have hcond : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
@@ -219,7 +219,7 @@ theorem computableInPolyTime_ivStreamDecrypt
       (encProd encUnary (encProd encBits (encProd encBits encUnary))) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ivStreamDecrypt keystream n k ct)
-      (encKeyedInput encBits) (encOption encBits) :=
+      (encKeyedInput encBits) (encSilentOption encBits) :=
   computableInPolyTime_ivModeDecrypt
     (decBody := fun n k iv body => List.zipWith xor (keystream n k iv (body.length / n)) body)
     (ComputableInPolyTime.bitsZipWithInput xor

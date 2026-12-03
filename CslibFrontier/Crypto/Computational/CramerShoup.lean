@@ -581,7 +581,7 @@ private theorem advantage_cramerShoupGame2_game3_le_exactCollision
       · rw [hcoll, Bool.true_and] at hbad
         rw [F.decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false hasAD H isElem d sk _ _
           hq hbad]
-        simp only [Bool.or_true, ↓reduceIte, encOption_none, ite_self]
+        simp only [Bool.or_true, ↓reduceIte, encSilentOption_none, ite_self]
     · rw [Bool.and_eq_true, F.isCramerShoupCollision_eq_isCollisionFor H n d,
         isCollisionFor_eq_true_iff] at hbad
       exact (isCollisionFor_eq_true_iff ..).mpr ⟨hbad.2, htarget, hbad.1.2.2⟩

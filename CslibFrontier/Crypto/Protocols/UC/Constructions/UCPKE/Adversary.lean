@@ -108,7 +108,7 @@ enc_structure encPKESavedActive : PKESavedState where
 
 /-- Optional wire encoding of the saved reduction state (`none` when the trigger did not fire). -/
 abbrev encPKESavedState : Option PKESavedState ↪ List Bool :=
-  encOption encPKESavedActive
+  encSilentOption encPKESavedActive
 
 /-- Total polynomial-time decoder inverting `encPKESavedState`. -/
 def decPKESavedState : Decoder encPKESavedState :=
@@ -216,7 +216,7 @@ open UCPKEInternal
 /-! ### Strict oracle-PPT certificates -/
 
 private enc_structure encPKEP1State : SplitP1State CorePKEState (List Bool) where
-  challenge : (encOption encBits),
+  challenge : (encSilentOption encBits),
   revLog : (encList encBits),
   core : encCorePKEState
 
@@ -257,7 +257,7 @@ private theorem isOraclePPTOn_p1StepBody {E : WordPKEScheme} (hPPT : E.IsPPT)
   let eOut := encProd encBits encPKEP1State
   have hSt := (ComputableInPolyTime.snd encPKEReq encPKEP1State).comp (.snd encP1Caller _)
   have hTrig : ComputableInPolyTime (fun x : _ × (pkeExecWire.Channel × List Bool) × PKEP1State =>
-      coreTrigger x.1.1.2.1 x.1.1.2.2 x.2.1 x.2.2.core) eHC (encOption encBits) := by
+      coreTrigger x.1.1.2.1 x.1.1.2.2 x.2.1 x.2.2.core) eHC (encSilentOption encBits) := by
     unfold coreTrigger; dsimp only [eHC, encP1Caller]
     exact .ite' (by fun_prop) (computable_coreTriggerNoSplit.comp (by fun_prop :
       ComputableInPolyTime (fun x => (x.1.1.2.1, x.2.1, x.2.2.core)) eHC encCoreTrigIn))
@@ -299,7 +299,7 @@ private theorem p1StepBody_growth {E : WordPKEScheme} {C : Finset (Fin 2)}
     · rw [htr] at hres; cases OracleComp.eq_of_mem_supportWith_pure hres
       dsimp only [coreTrigger] at htr; split_ifs at htr
       have hmLe := (hinv.p1_len _ _ (pending1_of_coreTriggerNoSplit_eq_some htr).1).2
-      exact ⟨hinv, by simp only [encPKEP1State_apply, length_encProd, hch, encOption,
+      exact ⟨hinv, by simp only [encPKEP1State_apply, length_encProd, hch, encSilentOption,
         Function.Embedding.coeFn_mk, Option.elim_some, Option.elim_none, encBits_apply,
         List.length_nil, List.length_cons]; omega⟩
   · cases OracleComp.eq_of_mem_supportWith_pure hres; exact ⟨hinv, Nat.le_add_right _ _⟩
@@ -379,7 +379,7 @@ private theorem isOraclePPTOn_p2StepBody {E : WordPKEScheme} (hPPT : E.IsPPT)
   have hSt := (ComputableInPolyTime.snd encPKEReq encPKEP2State).comp (.snd encP2Caller _)
   have hRep := encPKEP2State_replay_polyTime hSt; have := encPKEP2State_core_polyTime hSt
   have hTrig : ComputableInPolyTime (fun x : X => coreTriggerNoSplit x.1.2.1.pk x.2.1 x.2.2.core)
-      eHC (encOption encBits) := by have := computable_coreTriggerNoSplit; polytime
+      eHC (encSilentOption encBits) := by have := computable_coreTriggerNoSplit; polytime
   have := ComputableInPolyTime.listHeadDWithInput hRep (.const [])
   have := ComputableInPolyTime.optionGetDWithInput hTrig (.const [])
   have hStep := ((isOraclePPTOn_coreExecStep hPPT hLeak C hdecB).preprocess (by polytime :

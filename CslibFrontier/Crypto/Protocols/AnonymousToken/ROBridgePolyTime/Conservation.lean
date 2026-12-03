@@ -329,7 +329,7 @@ private noncomputable def romConsWordToTypedHandler
   match q.1 with
   | .sign =>
     let r := wordROMConservationRequestDecoder.decode q.2
-    (encOption encBits) <$>
+    (encSilentOption encBits) <$>
       ProbOracleComp.query
         (Sum.inl (wordROMConservationRequestToTyped d (comLen n) (rowLen n) r))
   | .leaf =>
@@ -639,7 +639,7 @@ private noncomputable def consSignBranchWord (d : ℕ) (sdLen comLen rowLen chal
         ((), Conservation.encWordRequest extReq)
     pure (resp, vRes.2)
   else
-    pure (encOption encBits none, vRes.2)
+    pure (encSilentOption encBits none, vRes.2)
 
 private theorem isOraclePPTOn_consSignBranchWord
     (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
@@ -814,9 +814,9 @@ noncomputable def romUnextractedConservationHandlerWord
         let out ← romConsAcceptReal Prod.mk
           (Conservation.pairScheme S Conservation.wordTag n) keys
           (wordROMConservationRequestToTyped d (comLen n) (rowLen n) r) accepted
-        pure (encOption encBits out.1, (vRes.2, out.2))
+        pure (encSilentOption encBits out.1, (vRes.2, out.2))
       else
-        pure (encOption encBits none, (vRes.2, accepted))
+        pure (encSilentOption encBits none, (vRes.2, accepted))
   | ⟨.leaf, arg⟩, ⟨roSt, accepted⟩ => do
       let outSt ← memoizeLeafWord d sdLen comLen n
         ((wordLeafQueryDecoder d).decode arg) roSt.1
@@ -862,13 +862,13 @@ end
 
 private theorem list_take_succ_encOption {cap : ℕ} {opt : Option (List Bool)}
     (hopt : ∀ sig, opt = some sig → sig.length ≤ cap) :
-    List.take (cap + 1) (encOption encBits opt) = encOption encBits opt := by
+    List.take (cap + 1) (encSilentOption encBits opt) = encSilentOption encBits opt := by
   refine List.take_of_length_le ?_
   cases opt with
-  | none => simp [encOption]
+  | none => simp [encSilentOption]
   | some sig =>
       have hlen := hopt sig rfl
-      simp [encOption, encBits_apply]
+      simp [encSilentOption, encBits_apply]
       omega
 
 private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
@@ -1108,7 +1108,7 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
         (ProbOracleComp.runWith
           (fun r ext =>
             ProbOracleComp.runWith oracle
-              (⇑(encOption encBits) <$>
+              (⇑(encSilentOption encBits) <$>
                 ProbOracleComp.query (Conservation.wordRequestDecoder.decode r.2))
               ext)
           (romVOLEHandlerWord d sdLen comLen rowLen chalLen normConsStmt
@@ -1220,8 +1220,8 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
           rw [Conservation.wordRequestDecoder.decode_enc, hwit, hreqEq]
           refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
           have htake : List.take (sigBound n (Conservation.wordTag (wordConsTargetCom r.query)
-              (wordConsTargetRefund r.query)).length + 1) (encOption encBits p.1) =
-              encOption encBits p.1 := by
+              (wordConsTargetRefund r.query)).length + 1) (encSilentOption encBits p.1) =
+              encSilentOption encBits p.1 := by
             refine list_take_succ_encOption fun sig hsig => ?_
             rw [show p = (some sig, p.2) from Prod.ext hsig rfl] at hp
             have hle := horacle _ st sig p.2 hp

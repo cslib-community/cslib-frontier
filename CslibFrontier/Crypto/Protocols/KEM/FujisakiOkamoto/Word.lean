@@ -150,7 +150,7 @@ structure WordPKE.IsEfficient (P : WordPKE) : Prop where
   encDet : ComputableInPolyTime (fun (n, pk, m, r) => P.encDet n pk m r) encEncDetInput encBits
   /-- Decryption is polynomial-time on `(1ⁿ, sk, c)`. -/
   dec : ComputableInPolyTime (fun (n, sk, c) => P.dec n sk c) (encKeyedInput encBits)
-    (encOption encBits)
+    (encSilentOption encBits)
 
 namespace WordPKE
 
@@ -359,9 +359,9 @@ private theorem computableInPolyTime_toExplicitCoinDec (hP : P.IsEfficient)
     (hsk : ComputableInPolyTime sk input encBits)
     (hc : ComputableInPolyTime c input encBits) :
     ComputableInPolyTime (fun a => toExplicitCoinDec P (n a) (sk a) (c a))
-      input (encOption encBits) := by
+      input (encSilentOption encBits) := by
   have hbase : ComputableInPolyTime (fun (n, sk, c) => toExplicitCoinDec P n sk c)
-      (encKeyedInput encBits) (encOption encBits) := by
+      (encKeyedInput encBits) (encSilentOption encBits) := by
     simp only [toExplicitCoinDec_eq]
     have ⟨hmsgLen, _, _, _, _, hdec⟩ := hP
     exact ComputableInPolyTime.optionElimWithInput hdec (.const none) (by polytime)
@@ -391,7 +391,7 @@ private theorem isOraclePPTOn_wordDecTM (hP : P.IsEfficient)
     (hpk : ComputableInPolyTime pk input encBits)
     (hsk : ComputableInPolyTime sk input encBits)
     (hc : ComputableInPolyTime c input encBits) :
-    IsOraclePPTOn input (encOption encBits)
+    IsOraclePPTOn input (encSilentOption encBits)
       (fun a => wordDecTM P (n a) (pk a) (sk a) (c a)) := by
   simp only [wordDecTM_eq]
   have ⟨_, hcoinLen, _, _, hencDet, _⟩ := hP
@@ -401,7 +401,7 @@ private theorem isOraclePPTOn_wordDecTM (hP : P.IsEfficient)
 of external oracles `G` and `H`. -/
 theorem isOraclePPTOn_decapsNotBot (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsOraclePPTOn encDecapsNotBotInput (encOption encBits)
+    IsOraclePPTOn encDecapsNotBotInput (encSilentOption encBits)
       (fun (n, dk, c) => P.decapsNotBot keyLen n dk c) := by
   change IsOraclePPTOn encDecapsNotBotInput _ (fun x => P.decapsNotBot keyLen x.1 x.2.1 x.2.2)
   dsimp only [decapsNotBot, Scheme.decapsNotBotM, scheme]
@@ -414,7 +414,7 @@ theorem isOraclePPTOn_decapsNotBot (hP : P.IsEfficient)
 of external oracles `G` and `H`. -/
 theorem isOraclePPTOn_decapsBot (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsOraclePPTOn encDecapsBotInput (encOption encBits)
+    IsOraclePPTOn encDecapsBotInput (encSilentOption encBits)
       (fun (n, pk, sk, c) => P.decapsBot keyLen n pk sk c) := by
   change IsOraclePPTOn encDecapsBotInput _ (fun x => P.decapsBot keyLen x.1 x.2.1 x.2.2.1 x.2.2.2)
   dsimp only [decapsBot, Scheme.decapsBotM, scheme]

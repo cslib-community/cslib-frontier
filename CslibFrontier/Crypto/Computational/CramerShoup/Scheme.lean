@@ -930,7 +930,7 @@ theorem computableInPolyTime_decodeCramerShoup
     ComputableInPolyTime
       (fun ⟨d, sk, ct, ad⟩ => F.decodeCramerShoup H isElem d sk ct ad)
       (encProd F.encDesc (encProd encCramerShoupSK (encProd encBits encBits)))
-      (encOption encBits) :=
+      (encSilentOption encBits) :=
   let Erest := encProd encCramerShoupSK (encProd encBits encBits)
   let hd := ComputableInPolyTime.fst F.encDesc Erest
   let h1 := ComputableInPolyTime.snd F.encDesc Erest
@@ -991,7 +991,7 @@ def cramerShoupPhase1Reply
     (hasAD : Bool) (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (d : F.Desc) (sk : CramerShoupSK ℕ) (req : List Bool) : List Bool :=
   let q := splitCramerShoupQuery hasAD req
-  encOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
+  encSilentOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
 
 /-- Stateless Phase 2 decryption reply that rejects the challenge `(ct, ad)` and any query
 `(ct_q, ad_q)` colliding with `(ct, ad)` under `cramerShoupHashMod H d`. -/
@@ -1002,7 +1002,7 @@ def cramerShoupCollisionPhase2Reply
   if ((q.1 == ct) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 ct ad then
     []
   else
-    encOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
+    encSilentOption encBits (F.decodeCramerShoup H isElem d sk q.1 q.2)
 
 /-! ### Canonical secret-key conversion and hybrid Games 3–5 -/
 
@@ -1062,7 +1062,7 @@ def cramerShoupDHPhase1Reply
     (hasAD : Bool) (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (d : F.Desc) (α δ δ₁ δ₂ : ZMod (F.order d)) (req : List Bool) : List Bool :=
   let q := splitCramerShoupQuery hasAD req
-  encOption encBits (F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ q.1 q.2)
+  encSilentOption encBits (F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ q.1 q.2)
 
 /-- Stateless Phase 2 decryption reply for Game 4, rejecting `(ct, ad)`, `H'`-collisions with
 `(ct, ad)`, and non-DH queries. -/
@@ -1073,7 +1073,7 @@ def cramerShoupDHPhase2Reply
   if ((q.1 == ct) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 ct ad then
     []
   else
-    encOption encBits (F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ q.1 q.2)
+    encSilentOption encBits (F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ q.1 q.2)
 
 /-- Bad-event predicate for `cramerShoupGame3` $\to$ `cramerShoupGame4` (Games 4 $\to$ 5 of
 [BonehShoup2023], Section 12.5.3, equations (12.26)–(12.27), printed pp. 492–493):

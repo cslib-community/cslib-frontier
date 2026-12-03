@@ -591,13 +591,13 @@ theorem computableInPolyTime_hybridDecrypt {Msg : Type} {encMsg : Msg ↪ List B
       (encProd encUnary encBits) encBool)
     (hdecaps : ComputableInPolyTime
       (fun ⟨n, sk, ctKem⟩ => decaps n sk ctKem)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hdecryptSym : ComputableInPolyTime
       (fun ⟨n, k, ctDem⟩ => decryptSym n k ctDem)
-      (encKeyedInput encBits) (encOption encMsg)) :
+      (encKeyedInput encBits) (encSilentOption encMsg)) :
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => hybridDecrypt ctSpace decaps decryptSym n sk ct)
-      (encKeyedInput encBits) (encOption encMsg) := by
+      (encKeyedInput encBits) (encSilentOption encMsg) := by
   have hspace : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => ctSpace p.1 (undelimit p.2.2))
       (encKeyedInput encBits) encBool :=
@@ -608,7 +608,7 @@ theorem computableInPolyTime_hybridDecrypt {Msg : Type} {encMsg : Msg ↪ List B
       (fun p : ℕ × List Bool × List Bool =>
         (decaps p.1 p.2.1 (undelimit p.2.2)).elim none
           (fun k => decryptSym p.1 k (dropDelimited p.2.2)))
-      (encKeyedInput encBits) (encOption encMsg) :=
+      (encKeyedInput encBits) (encSilentOption encMsg) :=
     ComputableInPolyTime.optionElimWithInput (encB := encBits) (by polytime) (.const none)
       (by polytime)
   refine (ComputableInPolyTime.ite

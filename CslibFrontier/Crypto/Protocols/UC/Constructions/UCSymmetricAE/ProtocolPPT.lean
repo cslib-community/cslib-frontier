@@ -59,15 +59,15 @@ abbrev encAETable : List (List Bool × List Bool) ↪ List Bool :=
 combined encoded length by at most `4 * c.length + 1` bits. -/
 theorem length_move_pending_to_table (table : List (List Bool × List Bool))
     (c m : List Bool) (rLen : ℕ) :
-    (delimit (encOption encBits none)).length + (rLen + (encAETable
+    (delimit (encSilentOption encBits none)).length + (rLen + (encAETable
       (insertTableIfAbsent table c m)).length) ≤
-    (delimit (encOption encBits (some m))).length + (rLen + (encAETable table).length) +
+    (delimit (encSilentOption encBits (some m))).length + (rLen + (encAETable table).length) +
       (4 * c.length + 1) := by
   unfold insertTableIfAbsent
   split_ifs
-  · simp only [encAETable, encOption_none, encOption_some, encBits_apply, length_delimit,
-      List.length_nil, List.length_cons]; omega
-  · simp only [encAETable, encOption_none, encOption_some, encBits_apply, encList_cons,
+  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply,
+      length_delimit, List.length_nil, List.length_cons]; omega
+  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply, encList_cons,
       List.length_append, length_delimit, length_encProd, List.length_nil, List.length_cons]
     omega
 
@@ -95,7 +95,7 @@ theorem length_aeNetPort_deliverRecv (req c : List Bool)
 /-- Associative lookup on `encAETable` is computable in polynomial time. -/
 theorem computable_lookup_bits :
     ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encOption encBits) :=
+      (encProd encAETable encBits) (encSilentOption encBits) :=
   (ComputableInPolyTime.listLookup encBits encBits).comp
     ((snd encAETable encBits).prod (fst encAETable encBits))
 
@@ -157,7 +157,7 @@ private theorem length_aeBackPort_deliverRecv (req c : List Bool) (m? : Option (
     ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
       (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
 @[local fun_prop] private theorem fp_aeOutput_received :
-    ComputableInPolyTime AEOutput.received (encOption encBits) encAEOutput :=
+    ComputableInPolyTime AEOutput.received (encSilentOption encBits) encAEOutput :=
   ComputableInPolyTime.of_eq fun _ => rfl
 private theorem eq_of_mem_eval_pure_support {α : Type} {a b : α}
     (h : a ∈ (ProbComp.eval (pure b)).support) : a = b := by
@@ -167,9 +167,9 @@ private theorem fp_option_filter {α β : Type} {ea : α ↪ List Bool} {eb : β
     {p : α → β → Bool}
     (hp : ComputableInPolyTime (fun x : α × β => p x.1 x.2) (encProd ea eb) encBool) :
     ComputableInPolyTime (fun x : α × Option β => x.2.filter (p x.1))
-      (encProd ea (encOption eb)) (encOption eb) :=
+      (encProd ea (encSilentOption eb)) (encSilentOption eb) :=
   (optionElimWithInput (body := fun (x : α × Option β) b => if p x.1 b then some b else none)
-    (snd ea (encOption eb)) (const none)
+    (snd ea (encSilentOption eb)) (const none)
     (ComputableInPolyTime.ite (hp.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
       ((optionSome eb).comp (snd _ _)) (const none))).of_enc_eq fun ⟨_, o⟩ => by
     cases o <;> simp [Option.filter]
@@ -181,16 +181,16 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     {pend : S → Option (List Bool)} {rdy : S → Option R}
     {setPend : S → Option (List Bool) → S} {setRdy : S → Option R → S}
     {valid : Ctx → S → List Bool → Bool} {resolve : Ctx → S → R → Option (List Bool)}
-    (hpend : ComputableInPolyTime pend encS (encOption encBits))
-    (hrdy : ComputableInPolyTime rdy encS (encOption encR))
+    (hpend : ComputableInPolyTime pend encS (encSilentOption encBits))
+    (hrdy : ComputableInPolyTime rdy encS (encSilentOption encR))
     (hsetP : ComputableInPolyTime (fun p : S × Option (List Bool) => setPend p.1 p.2)
-      (encProd encS (encOption encBits)) encS)
+      (encProd encS (encSilentOption encBits)) encS)
     (hsetR : ComputableInPolyTime (fun p : S × Option R => setRdy p.1 p.2)
-      (encProd encS (encOption encR)) encS)
+      (encProd encS (encSilentOption encR)) encS)
     (hvalid : ComputableInPolyTime (fun p : (Ctx × S) × List Bool => valid p.1.1 p.1.2 p.2)
       (encProd (encProd encCtx encS) encBits) encBool)
     (hres : ComputableInPolyTime (fun p : (Ctx × S) × R => resolve p.1.1 p.1.2 p.2)
-      (encProd (encProd encCtx encS) encR) (encOption encBits)) :
+      (encProd (encProd encCtx encS) encR) (encSilentOption encBits)) :
     ComputableInPolyTime
       (fun x : (Ctx × S) × (Fin 2 × AEInput) =>
         if x.2.1 = 0 then match x.2.2 with
@@ -203,9 +203,9 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
             | some r => (some (.received (resolve x.1.1 x.1.2 r)), setRdy x.1.2 none)
           | .send _ => (none, x.1.2))
       (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) encAEInput))
-      (encProd (encOption encAEOutput) encS) := by
+      (encProd (encSilentOption encAEOutput) encS) := by
   let encCS := encProd encCtx encS
-  let encOut := encProd (encOption encAEOutput) encS
+  let encOut := encProd (encSilentOption encAEOutput) encS
   let fKeep (cs : Ctx × S) : Option AEOutput × S := (none, cs.2)
   let fSend (cs : Ctx × S) (m : List Bool) : Option AEOutput × S :=
     if (pend cs.2).isNone && valid cs.1 cs.2 m then (none, setPend cs.2 (some m)) else (none, cs.2)
@@ -284,19 +284,19 @@ private port_equiv aeReady1Equiv : AEReady1 ≃ List Bool ⊕ Option (List Bool)
   | .plaintext m? <=> .inr m?
 /-- Reducible wire encoding of `AEReady1` as `List Bool ⊕ Option (List Bool)`. -/
 private abbrev encAEReady1 : AEReady1 ↪ List Bool :=
-  aeReady1Equiv.toEmbedding.trans (encSum encBits (encOption encBits))
+  aeReady1Equiv.toEmbedding.trans (encSum encBits (encSilentOption encBits))
 private def aeReady1Decoder : Decoder encAEReady1 :=
   (Decoder.sum Decoder.bits (Decoder.option Decoder.bits)).mapEquiv aeReady1Equiv
 private theorem encAEReady1_tableRef (c : List Bool) :
-    encAEReady1 (.tableRef c) = encSum encBits (encOption encBits) (.inl c) := rfl
+    encAEReady1 (.tableRef c) = encSum encBits (encSilentOption encBits) (.inl c) := rfl
 private theorem encAEReady1_plaintext (m? : Option (List Bool)) :
-    encAEReady1 (.plaintext m?) = encSum encBits (encOption encBits) (.inr m?) := rfl
+    encAEReady1 (.plaintext m?) = encSum encBits (encSilentOption encBits) (.inr m?) := rfl
 @[local fun_prop] private theorem fp_aeReady1_tableRef :
     ComputableInPolyTime AEReady1.tableRef encBits encAEReady1 :=
-  (sumInl encBits (encOption encBits)).of_enc_eq fun _ => rfl
+  (sumInl encBits (encSilentOption encBits)).of_enc_eq fun _ => rfl
 @[local fun_prop] private theorem fp_aeReady1_plaintext :
-    ComputableInPolyTime AEReady1.plaintext (encOption encBits) encAEReady1 :=
-  (sumInr encBits (encOption encBits)).of_enc_eq fun _ => rfl
+    ComputableInPolyTime AEReady1.plaintext (encSilentOption encBits) encAEReady1 :=
+  (sumInr encBits (encSilentOption encBits)).of_enc_eq fun _ => rfl
 
 private dec_structure encAEState aeStateDecoder : AEState where
   secParam : Decoder.unary, anyCorrupt : Decoder.bool, pending0 : (Decoder.option Decoder.bits),
@@ -313,11 +313,11 @@ private theorem fae_onInput_poly (validMsg : ℕ → List Bool → Bool)
         (aePartyPort.reply r.1, aeStateCodec.enc r.2))
       (encProd encBits encBits) (encProd encBits encBits) := by
   have hres : ComputableInPolyTime (fun p : (Unit × AEState) × AEReady1 => p.2.resolve p.1.2.table)
-      (encProd (encProd encUnit encAEState) encAEReady1) (encOption encBits) :=
-    (sumElimWithInput (ed := encOption encBits)
+      (encProd (encProd encUnit encAEState) encAEReady1) (encSilentOption encBits) :=
+    (sumElimWithInput (ed := encSilentOption encBits)
       (left := fun p c => p.1.2.table.lookup c) (right := fun _ m? => m?)
       ((ComputableInPolyTime.of_eq (f := aeReady1Equiv) (encIn := encAEReady1)
-        (encOut := encSum encBits (encOption encBits)) fun _ => rfl).comp (snd _ _))
+        (encOut := encSum encBits (encSilentOption encBits)) fun _ => rfl).comp (snd _ _))
       (computable_lookup_bits.comp (by polytime : ComputableInPolyTime
         (fun p : ((Unit × AEState) × AEReady1) × List Bool => (p.1.1.2.table, p.2))
         (encProd (encProd (encProd encUnit encAEState) encAEReady1) encBits)
@@ -353,7 +353,7 @@ private theorem fae_onBackdoor_poly (validMsg : ℕ → List Bool → Bool)
         (aeBackPort.reply r.1, aeStateCodec.enc r.2))
       (encProd encBits encBits) (encProd encBits encBits) := by
   let encOut := encProd encAEBackR encAEState
-  let encRecv := encProd encAEState (encProd encBits (encOption encBits))
+  let encRecv := encProd encAEState (encProd encBits (encSilentOption encBits))
   let fRead (s : AEState) (_ : Unit) : AEBackR × AEState :=
     (AEBackR.pendingSend (s.pending0.map fun m =>
       if s.anyCorrupt then .plaintext m else .leakage m.length), s)
@@ -372,17 +372,17 @@ private theorem fae_onBackdoor_poly (validMsg : ℕ → List Bool → Bool)
       (f := fun (y : AEState × Unit) (m : List Bool) =>
         if y.1.anyCorrupt then AEBackPending.plaintext m else .leakage m.length)
       (by polytime : ComputableInPolyTime (fun y : AEState × Unit => y.1.pending0)
-        (encProd encAEState encUnit) (encOption encBits))
+        (encProd encAEState encUnit) (encSilentOption encBits))
       (ite (by polytime) (by polytime) (by polytime)))).prod (by polytime)
   have hsend : ComputableInPolyTime (fun y : AEState × List Bool => fSend y.1 y.2)
       (encProd encAEState encBits) encOut :=
     optionElimWithInput (by polytime) (by polytime) (by polytime)
   have hfilt : ComputableInPolyTime
       (fun y : AEState × (List Bool × Option (List Bool)) => y.2.2.filter (validMsg y.1.secParam))
-      encRecv (encOption encBits) :=
+      encRecv (encSilentOption encBits) :=
     (fp_option_filter hvalid).comp (by polytime : ComputableInPolyTime
       (fun y : AEState × (List Bool × Option (List Bool)) => (y.1.secParam, y.2.2))
-      encRecv (encProd encUnary (encOption encBits)))
+      encRecv (encProd encUnary (encSilentOption encBits)))
   have hrecv : ComputableInPolyTime (fun y => fRecv y.1 y.2) encRecv encOut :=
     (by polytime : ComputableInPolyTime
       (fun p : (AEState × (List Bool × Option (List Bool))) × AEReady1 =>
@@ -397,7 +397,7 @@ private theorem fae_onBackdoor_poly (validMsg : ℕ → List Bool → Bool)
         (sumElimSnd (left := fSend) (right := fRecv) hsend hrecv)).comp
       ((fst encAEState encAEBackQ).prod
         ((ComputableInPolyTime.of_eq (f := aeBackQEquiv) (encIn := encAEBackQ)
-          (encOut := encSum encUnit (encSum encBits (encProd encBits (encOption encBits))))
+          (encOut := encSum encUnit (encSum encBits (encProd encBits (encSilentOption encBits))))
           fun _ => rfl).comp (snd _ _)))).of_enc_eq
       fun ⟨s, q⟩ => by
         cases q with
@@ -424,7 +424,7 @@ private theorem fae_preserve_onBackdoor (validMsg : ℕ → List Bool → Bool)
     | some m =>
       have hc := length_aeBackPort_deliverSend req c hq
       have hmove := length_move_pending_to_table s.table c m
-        (delimit (encOption encAEReady1 s.ready1)).length
+        (delimit (encSilentOption encAEReady1 s.ready1)).length
       by_cases hcorr : s.anyCorrupt = true
       · simp only [hcorr, ↓reduceIte]; enc_len [encAEState_apply, hp]
       · simp only [hcorr, Bool.false_eq_true, ↓reduceIte]
@@ -515,7 +515,7 @@ private theorem fp_protoReq : ComputableInPolyTime (fun x : ProtoCall => x.2.1.2
 @[local fun_prop] private theorem fp_encRealAEState :
     ComputableInPolyTime encRealAEState encRealAEState encBits := id'.encoding_comp
 @[local fun_prop] private theorem fp_aeNetReply :
-    ComputableInPolyTime aeNetPort.reply (encOption encBits) encBits := id'.encoding_comp
+    ComputableInPolyTime aeNetPort.reply (encSilentOption encBits) encBits := id'.encoding_comp
 private def aeProtoPartyStep (E : SymmetricCipher) (x : ProtoCall) : List Bool × List Bool :=
   let q := aePartyPort.queryDecoder.decode x.2.1.2
   let r := RealAEState.partyStep E x.1.secParam q.1 q.2 (realAEStateCodec.decode x.2.2)
@@ -538,7 +538,7 @@ private theorem aeProtocol_party_poly (E : SymmetricCipher) :
       (encProd (encProd encUnary encRealAEState) encBits) encBool)
     (by polytime : ComputableInPolyTime
       (fun p : (ℕ × RealAEState) × List Bool => decryptChecked E p.1.1 p.1.2.key p.2)
-      (encProd (encProd encUnary encRealAEState) encBits) (encOption encBits))
+      (encProd (encProd encUnary encRealAEState) encBits) (encSilentOption encBits))
   have hrun := htyped.comp
     (((by polytime : ComputableInPolyTime (fun x : ProtoCall => x.1.secParam) encProtoCall
         encUnary).prod fp_protoState).prod
@@ -599,7 +599,7 @@ private theorem aeProtocol_net_ppt (E : SymmetricCipher) :
       (by polytime : ComputableInPolyTime
         (fun x : ProtoCall => (realAEStateDecoder.decode x.2.2).key) encProtoCall encBits)
       ((by polytime : ComputableInPolyTime (fun x : ProtoCall =>
-        (realAEStateDecoder.decode x.2.2).pending0) encProtoCall (encOption encBits))
+        (realAEStateDecoder.decode x.2.2).pending0) encProtoCall (encSilentOption encBits))
         |>.optionGetDWithInput (const []))
     exact IsPPTOn.cond (by polytime) (henc.map_with (by polytime))
       (by polytime : ComputableInPolyTime _ encProtoCall (encProd encBits encBits)).isPPTOn

@@ -222,7 +222,7 @@ open ComputableInPolyTime in
 width followed by a framed list of raw words, and the output is an option containing a raw word. -/
 theorem computableInPolyTime_freshBatchWordBlock :
     ComputableInPolyTime (fun p => freshBatchWordBlock p.1 p.2)
-      (encProd encUnary (encList encBits)) (encOption encBits) := by
+      (encProd encUnary (encList encBits)) (encSilentOption encBits) := by
   let input := encProd encUnary (encList encBits)
   have hw := fst encUnary (encList encBits)
   have hmessages := snd encUnary (encList encBits)

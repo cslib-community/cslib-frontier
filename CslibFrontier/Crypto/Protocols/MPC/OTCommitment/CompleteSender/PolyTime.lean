@@ -45,7 +45,7 @@ an optional framed pair of a bit and a bit word. The fixed table carrier and eve
 unbounded opening word are charged. -/
 enc_structure encSession : Session where
   tables : (encList (encFinEnum (Fin 4 → Bool))), sealed : encBool, stopped : encBool,
-  submission : (encOption (encProd encBool encBits))
+  submission : (encSilentOption (encProd encBool encBits))
 
 private theorem sessionAdvance_polyTime :
     ComputableInPolyTime
@@ -70,8 +70,8 @@ private theorem sessionAdvance_length (k : ℕ) (request : SenderOperation × Li
     | omega
     | (try split) <;>
         simp only [encSession_apply, length_encProd,
-          encBool_apply, List.length_cons, List.length_nil, encOption_none, encOption_some,
-          encBits_apply,
+          encBool_apply, List.length_cons, List.length_nil, encSilentOption_none,
+          encSilentOption_some, encBits_apply,
           encList_append, encList_cons, encList_nil, List.length_append, length_delimit]
   all_goals try omega
   rename_i values hlt
@@ -106,7 +106,7 @@ theorem sessionProgram_isPPT {Input Output : Type}
 private theorem sessionOpening_polyTime :
     ComputableInPolyTime (fun p : ℕ × Session => p.2.opening p.1)
       (encProd encUnary encSession)
-      (encOption (encProd encBool encOpeningPairs)) := by
+      (encSilentOption (encProd encBool encOpeningPairs)) := by
   realize_ppt [Session.opening]
 
 private theorem sessionExtracted_polyTime :

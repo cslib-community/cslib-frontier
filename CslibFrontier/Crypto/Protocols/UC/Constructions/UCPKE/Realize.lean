@@ -157,7 +157,7 @@ private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.Lea
       ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire
         (max (LR ⟨κ, 0, aux⟩) (LI ⟨κ, 0, aux⟩))).IsQueryBounded (hops κ))
     (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
     (κ : ℕ) :
     let adv := pkeCCA2Adversary E C draw clk decBound machine hops
     Game.advantage (Computational.sampled (exec (pkeProtocol E) A C Z) draw κ)
@@ -338,7 +338,7 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hEncrypt : IsPPTOn (encKeyedInput encBits) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hDecrypt : ComputableInPolyTime (fun ⟨n, sk, c⟩ => decrypt n sk c)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hCorr : ({ keyGen, encrypt, decrypt } : WordPKEScheme).Correct)
     (hCCA : Encryption.WordINDCCA2 keyGen encrypt decrypt)
     {Q R : Type} (control : WordPort Q R) :

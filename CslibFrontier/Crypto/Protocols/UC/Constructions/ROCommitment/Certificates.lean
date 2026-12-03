@@ -78,11 +78,11 @@ private noncomputable abbrev encP : PPTParam 2 ↪ List Bool := encPPTParam 2
 
 private abbrev encQ := encROCommitQuery
 
-private abbrev encN := encOption encNat
+private abbrev encN := encSilentOption encNat
 
-private abbrev encO := encOption encQ
+private abbrev encO := encSilentOption encQ
 
-private abbrev encB := encOption encBool
+private abbrev encB := encSilentOption encBool
 
 private abbrev encC := encMemoCache encQ encNat
 
@@ -187,7 +187,8 @@ private port_equiv simRecEquiv : ROCommitSimRec ≃ Option (Option ℕ) where
   | .opened <=> some none
   | .committed h <=> some (some h)
 
-private abbrev encR : ROCommitSimRec ↪ List Bool := simRecEquiv.toEmbedding.trans (encOption encN)
+private abbrev encR : ROCommitSimRec ↪ List Bool := simRecEquiv.toEmbedding.trans
+  (encSilentOption encN)
 
 private abbrev NoneRep := (Option ℕ × (ROCommitSimRec × Option Bool)) × List (ROCommitQuery × ℕ)
 
@@ -492,7 +493,7 @@ private theorem oppt_simDeliverCommit {sb ob : ℕ → ℕ} (hp : ROCommitParams
   · exact (oppt_pure ((const ackR).prod hs)).of_eq fun _ => by
       simp only [hStep, roCommitSim, StateT.run, h1, ↓reduceIte, ackR]; rfl
   have hrec : CPT (fun z : SimCtx × ℕ => simRecEquiv z.1.2.recState)
-      (encProd encCtx encNat) (encOption encN) :=
+      (encProd encCtx encNat) (encSilentOption encN) :=
     (ComputableInPolyTime.of_eq (fun _ => rfl) : CPT simRecEquiv encR _).comp (poly_simRec hs)
   exact (IsOraclePPTOn.optionElim (onSome := fun z _ => low z.1.1.replyBound (pure (ackR, z.1.2)))
     hrec (oppt_simDeliverCommit_wait hp h1)
@@ -827,7 +828,8 @@ private theorem simState_growth_delCommit (sb ob : ℕ → ℕ) (p : PPTParam 2)
   have hdsc : (encN sc').length ≤ (encN s.simCommit).length + (ob p.secParam + 1) :=
     hsc.elim (fun e => e ▸ Nat.le_add_right _ _) fun ⟨hs0, h, hlt, e⟩ => by
       have := length_encNat_le_of_lt_two_pow hlt
-      simp only [e, hs0, encN, encOption_none, encOption_some, List.length_nil, List.length_cons]
+      simp only [e, hs0, encN, encSilentOption_none, encSilentOption_some, List.length_nil,
+        List.length_cons]
       omega
   have hdrs : (encR rs').length ≤ (encR s.recState).length + ((encNat c).length + 2) :=
     hrs.elim (fun e => by rw [e, hwait]; exact Nat.le_add_right _ _) fun ⟨e, _⟩ => by
@@ -836,7 +838,7 @@ private theorem simState_growth_delCommit (sb ob : ℕ → ℕ) (p : PPTParam 2)
       simp only [List.length_cons]
       omega
   have hdex : (encB ex').length ≤ (encB s.extracted).length + 2 := by
-    cases ex' <;> simp only [encB, encOption_none, encOption_some, List.length_nil,
+    cases ex' <;> simp only [encB, encSilentOption_none, encSilentOption_some, List.length_nil,
       List.length_cons, encBool_apply] <;> omega
   have := len_sim_sameOpen (s := s) (s' := ⟨s.cache, sc', s.simOpen, rs', ex'⟩)
     (dca := 0) rfl hdsc hdrs hdex le_rfl
@@ -872,7 +874,8 @@ private theorem simState_growth_raw (sb ob : ℕ → ℕ) (p : PPTParam 2) (q : 
   · have := length_encNat_le_of_lt_two_pow hh
     have := len_sim_sameOpen (s := s) (s' := { s with simCommit := some h })
       (dc := ob p.secParam + 1) (dr := 0) (de := 0) (dca := 0) rfl
-      (by simp only [hsc, encN, encOption_none, encOption_some, List.length_nil, List.length_cons]
+      (by simp only [hsc, encN, encSilentOption_none, encSilentOption_some, List.length_nil,
+        List.length_cons]
           omega) le_rfl le_rfl le_rfl
     rw [hr, hs]
     change (true :: false :: true :: false :: true :: encNat h).length ≤ _ ∧ _

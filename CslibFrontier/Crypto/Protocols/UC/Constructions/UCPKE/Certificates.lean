@@ -74,7 +74,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-! ### Private encoding and support helpers -/
 
 private abbrev pkeSimStateCodec : WordCodec (Option (List Bool × List Bool)) :=
-  ⟨encOption (encProd encBits encBits),
+  ⟨encSilentOption (encProd encBits encBits),
     (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode,
     (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode_enc⟩
 
@@ -99,12 +99,13 @@ private theorem computable_pkeBackPending0Equiv :
 
 private theorem computable_pkeBackREquiv :
     ComputableInPolyTime (pkeBackREquiv : PKEBackR → _) pkeBackPort.reply
-      (encSum (encOption encPending0) (encSum (encOption (encProd encBits encBits)) encUnit)) :=
+      (encSum (encSilentOption encPending0)
+        (encSum (encSilentOption (encProd encBits encBits)) encUnit)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 private theorem computable_pkeBackQEquiv_symm :
     ComputableInPolyTime (pkeBackQEquiv.symm : _ → PKEBackQ)
-      (encSum encUnit (encSum encUnit (encSum encBits (encSum encBits (encOption encBits)))))
+      (encSum encUnit (encSum encUnit (encSum encBits (encSum encBits (encSilentOption encBits)))))
       pkeBackPort.query :=
   ComputableInPolyTime.of_eq fun a => by simp [pkeBackPort]
 
@@ -212,7 +213,7 @@ private theorem pkeSim_boundedState {E : WordPKEScheme} {cK dK : ℕ}
   · rw [hEq]
     have hklen : (encProd encBits encBits keys).length ≤ cK * (p.secParam + 1) ^ dK := by
       simpa [encUnary_apply, List.length_replicate] using hK p.secParam keys hkeys
-    exact le_trans (by simp only [encOption_some, List.length_cons]; omega)
+    exact le_trans (by simp only [encSilentOption_some, List.length_cons]; omega)
       (le_max_left _ _)
 
 /-! ### Reply-boundedness of `pkeSim` -/
@@ -264,7 +265,7 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
     omega
   · rw [hEq]
     simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkePartyPort, WordPort.party,
-      encSum_inl, encOption_none, List.length_cons, List.length_nil, bound]
+      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil, bound]
     omega
   · rw [hEq]
     simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkeNetPort, encSum_inr,
@@ -410,12 +411,12 @@ private theorem computable_pkeSimPartyReply :
 
 private theorem computable_pkeSimOut :
     ComputableInPolyTime pkeSimOut
-      (encProd pkeRealNetPort.reply (encOption (encProd encBits encBits)))
+      (encProd pkeRealNetPort.reply (encSilentOption (encProd encBits encBits)))
       (encProd encBits encBits) :=
   (ComputableInPolyTime.fst pkeRealNetPort.reply
-      (encOption (encProd encBits encBits))).encoding_comp.prod
+      (encSilentOption (encProd encBits encBits))).encoding_comp.prod
     (ComputableInPolyTime.snd pkeRealNetPort.reply
-      (encOption (encProd encBits encBits))).encoding_comp
+      (encSilentOption (encProd encBits encBits))).encoding_comp
 
 private theorem computable_pkeSimForward :
     ComputableInPolyTime pkeSimForward pkeRealNetPort.query pkeIdealNetPort.query :=
@@ -429,19 +430,20 @@ private theorem computable_pkeSimTag :
     ((ComputableInPolyTime.sumInr encUnit encBool).comp computable_pkeNetQEquiv)
 
 private theorem computable_pending0Report :
-    ComputableInPolyTime pending0Report pkeIdealNetPort.reply (encOption encPending0) :=
+    ComputableInPolyTime pending0Report pkeIdealNetPort.reply (encSilentOption encPending0) :=
   (ComputableInPolyTime.sumElim
-    (ComputableInPolyTime.const (encIn := pkePartyPort.reply) (encOut := encOption encPending0)
+    (ComputableInPolyTime.const (encIn := pkePartyPort.reply) (encOut :=
+      encSilentOption encPending0)
       none)
     ((ComputableInPolyTime.sumElim ComputableInPolyTime.id' (ComputableInPolyTime.const none)).comp
       computable_pkeBackREquiv)).of_enc_eq fun r => by rcases r with _ | (_ | _ | _) <;> rfl
 
 private theorem computable_pending1Report :
     ComputableInPolyTime pending1Report pkeIdealNetPort.reply
-      (encOption (encProd encBits encBits)) :=
+      (encSilentOption (encProd encBits encBits)) :=
   (ComputableInPolyTime.sumElim
     (ComputableInPolyTime.const (encIn := pkePartyPort.reply)
-      (encOut := encOption (encProd encBits encBits)) none)
+      (encOut := encSilentOption (encProd encBits encBits)) none)
     ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
       (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
         (ComputableInPolyTime.const none))).comp
@@ -466,8 +468,8 @@ private theorem computable_keyGenPending :
     fun r => by rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> rfl
 
 private theorem computable_pendingCipher :
-    ComputableInPolyTime pendingCipher pkeIdealNetPort.reply (encOption encBits) :=
-  (computable_ofPending0 (encC := encOption encBits) none
+    ComputableInPolyTime pendingCipher pkeIdealNetPort.reply (encSilentOption encBits) :=
+  (computable_ofPending0 (encC := encSilentOption encBits) none
     (.sumElim (.const none) (.sumElim (.optionSome encBits) (.const none)))).of_enc_eq
     fun r => by rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> rfl
 
@@ -490,7 +492,7 @@ private theorem computable_deliverEncrypt :
 private theorem computable_deliverDecrypt :
     ComputableInPolyTime
       (fun m : Option (List Bool) => (Sum.inr (PKEBackQ.deliverDecrypt m) : PKEIdealQ))
-      (encOption encBits) pkeIdealNetPort.query :=
+      (encSilentOption encBits) pkeIdealNetPort.query :=
   (ComputableInPolyTime.sumInr pkePartyPort.query pkeBackPort.query).comp
     (computable_pkeBackQEquiv_symm.comp
       ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
@@ -501,10 +503,10 @@ parameter, the state and the reply of `fpke`. -/
 private theorem computable_decryptAnswer {E : WordPKEScheme} (hE : E.IsPPT) {α : Type}
     {input : α ↪ List Bool} {sec : α → ℕ} {state : α → PKESimState} {reply : α → PKEIdealR}
     (hsec : ComputableInPolyTime sec input encUnary)
-    (hstate : ComputableInPolyTime state input (encOption (encProd encBits encBits)))
+    (hstate : ComputableInPolyTime state input (encSilentOption (encProd encBits encBits)))
     (hreply : ComputableInPolyTime reply input pkeIdealNetPort.reply) :
     ComputableInPolyTime (fun a => decryptAnswer E (sec a) (state a) (reply a)) input
-      (encOption encBits) :=
+      (encSilentOption encBits) :=
   ComputableInPolyTime.optionElimWithInput
     (body := fun a c => (state a).elim none fun keys => E.decrypt (sec a) keys.2 c)
     (computable_pendingCipher.comp hreply) (ComputableInPolyTime.const none)
@@ -536,8 +538,8 @@ private theorem isOraclePPTOn_pkeSimParty {α : Type} {input : α ↪ List Bool}
     {q : α → PKERealQ} {state : α → PKESimState}
     (hlimit : ComputableInPolyTime limit input encUnary)
     (hq : ComputableInPolyTime q input pkeRealNetPort.query)
-    (hstate : ComputableInPolyTime state input (encOption (encProd encBits encBits))) :
-    IsOraclePPTOn input (encProd pkeRealNetPort.reply (encOption (encProd encBits encBits)))
+    (hstate : ComputableInPolyTime state input (encSilentOption (encProd encBits encBits))) :
+    IsOraclePPTOn input (encProd pkeRealNetPort.reply (encSilentOption (encProd encBits encBits)))
       (fun a => (fun r => (pkeSimPartyReply r, state a)) <$>
         pkeSimCall (limit a) (pkeSimForward (q a))) :=
   (isOraclePPTOn_pkeSimCall (computable_pkeSimForward.comp hq) hlimit).map_with
@@ -552,7 +554,7 @@ private theorem isOraclePPTOn_pkeSimKeyGen {E : WordPKEScheme} (hE : E.IsPPT) {�
     {input : α ↪ List Bool} {sec limit : α → ℕ}
     (hsec : ComputableInPolyTime sec input encUnary)
     (hlimit : ComputableInPolyTime limit input encUnary) :
-    IsOraclePPTOn input (encOption (encProd encBits encBits))
+    IsOraclePPTOn input (encSilentOption (encProd encBits encBits))
       (fun a => pkeSimKeyGen E (sec a) (limit a)) :=
   IsOraclePPTOn.bind_with ((hE.keyGen.preprocess hsec).isOraclePPTOn (Operation := Unit))
     ((isOraclePPTOn_pkeSimCall
@@ -571,13 +573,13 @@ private theorem isOraclePPTOn_pkeSimDeliver0 {E : WordPKEScheme} (hE : E.IsPPT) 
     {input : α ↪ List Bool} {sec limit : α → ℕ} {state : α → PKESimState}
     (hsec : ComputableInPolyTime sec input encUnary)
     (hlimit : ComputableInPolyTime limit input encUnary)
-    (hstate : ComputableInPolyTime state input (encOption (encProd encBits encBits))) :
-    IsOraclePPTOn input (encOption (encProd encBits encBits))
+    (hstate : ComputableInPolyTime state input (encSilentOption (encProd encBits encBits))) :
+    IsOraclePPTOn input (encSilentOption (encProd encBits encBits))
       (fun a => pkeSimDeliver0 E (sec a) (limit a) (state a)) := by
   let rE := pkeIdealNetPort.reply
   have hfst := ComputableInPolyTime.fst input rE
   have hsnd := ComputableInPolyTime.snd input rE
-  have hdecrypt : IsOraclePPTOn (encProd input rE) (encOption (encProd encBits encBits))
+  have hdecrypt : IsOraclePPTOn (encProd input rE) (encSilentOption (encProd encBits encBits))
       (fun a : α × PKEIdealR => (fun _ => state a.1) <$> pkeSimCall (limit a.1)
         (Sum.inr (.deliverDecrypt (decryptAnswer E (sec a.1) (state a.1) a.2)))) :=
     (isOraclePPTOn_pkeSimCall
@@ -628,7 +630,7 @@ private theorem isOraclePPTOn_pkeSimWord {E : WordPKEScheme} (hE : E.IsPPT) {α 
     {input : α ↪ List Bool} {sec limit : α → ℕ} {state : α → PKESimState} {q : α → PKERealQ}
     (hsec : ComputableInPolyTime sec input encUnary)
     (hlimit : ComputableInPolyTime limit input encUnary)
-    (hstate : ComputableInPolyTime state input (encOption (encProd encBits encBits)))
+    (hstate : ComputableInPolyTime state input (encSilentOption (encProd encBits encBits)))
     (hq : ComputableInPolyTime q input pkeRealNetPort.query) :
     IsOraclePPTOn input (encProd encBits encBits)
       (fun a => pkeSimOut <$> pkeSimWord E (sec a) (limit a) (state a) (q a)) := by
@@ -659,7 +661,7 @@ private theorem isOraclePPTOn_pkeSimWord {E : WordPKEScheme} (hE : E.IsPPT) {α 
     rfl
   all_goals rfl
 
-private abbrev pkeSimDecS : Decoder (encOption (encProd encBits encBits)) :=
+private abbrev pkeSimDecS : Decoder (encSilentOption (encProd encBits encBits)) :=
   Decoder.option (Decoder.pair Decoder.bits Decoder.bits)
 
 /-- A word activation of `pkeSim E` under `pkeSimStateCodec` is its word-level program, with the
@@ -690,7 +692,7 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
   have hlimit : ComputableInPolyTime (fun x : T => x.1.replyBound) EIn encUnary := by
     unfold EIn T encHandlerCall; fun_prop
   have hstate : ComputableInPolyTime (fun x : T => pkeSimDecS.decode x.2.2) EIn
-      (encOption (encProd encBits encBits)) :=
+      (encSilentOption (encProd encBits encBits)) :=
     pkeSimDecS.computableInPolyTime.comp (by unfold EIn T encHandlerCall; fun_prop)
   have hq : ComputableInPolyTime (fun x : T => pkeRealNetPort.queryDecoder.decode x.2.1.2) EIn
       pkeRealNetPort.query :=
@@ -723,13 +725,13 @@ noncomputable def pkeSimCertificate {E : WordPKEScheme} (hE : E.IsPPT) :
     simp only [wordHandle] at hr
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     have hdec : (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode
-        (encOption (encProd encBits encBits) s) = s :=
+        (encSilentOption (encProd encBits encBits) s) = s :=
       (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode_enc s
     change y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort)
       p.replyBound (((pkeSim E p.secParam p.corrupted).handle
         (pkeRealNetPort.queryDecoder.decode req.2)).run
           ((Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode
-            (encOption (encProd encBits encBits) s)))) at hy
+            (encSilentOption (encProd encBits encBits) s)))) at hy
     rw [hdec] at hy
     have hbd := pkeSim_boundedState hE.keyGen.length_le.choose_spec.choose_spec p
       (pkeRealNetPort.queryDecoder.decode req.2) s y hy

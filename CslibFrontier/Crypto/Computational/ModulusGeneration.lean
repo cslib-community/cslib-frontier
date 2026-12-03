@@ -471,12 +471,13 @@ theorem isPPTOn_primeAttempt :
   rfl
 
 /-- **The generator is a strict PPT program** in `n`, given in unary. -/
-theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) randomPrime := by
+theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encSilentOption encNat)
+    randomPrime := by
   have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encOption (encProd encNat encBool)) (encOption encNat) := by
+      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) := by
     refine (show ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
         found.elim none fun a => some a.1)
-      (encOption (encProd encNat encBool)) (encOption encNat) by fun_prop).of_enc_eq
+      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) by fun_prop).of_enc_eq
       fun found => ?_
     cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
@@ -488,18 +489,18 @@ theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) ra
 private theorem computableInPolyTime_combine :
     ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encOption encNat) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) := by
+      (encProd (encSilentOption encNat) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) := by
   have htriple : ComputableInPolyTime (fun pq : ℕ × ℕ => some (pq.1 * pq.2, pq.1, pq.2))
-      (encProd encNat encNat) (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd encNat encNat) (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     (ComputableInPolyTime.optionSome _).comp
       ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
         (ComputableInPolyTime.snd encNat encNat)).prod
         ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.snd encNat encNat)))
   have hinner : ComputableInPolyTime
       (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
-      (encProd (encProd (encOption encNat) (encOption encNat)) encNat)
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat)
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.const none)
       (htriple.comp ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
@@ -507,25 +508,25 @@ private theorem computableInPolyTime_combine :
   have hcombine : ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ =>
         x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-      (encProd (encOption encNat) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encSilentOption encNat) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const none) hinner
   exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
-    Probability.IsPPTOn encUnary (encOption (encProd encNat (encProd encNat encNat)))
+    Probability.IsPPTOn encUnary (encSilentOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
   have hcombine : ComputableInPolyTime
       (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encProd encUnary (encOption encNat)) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encProd encUnary (encSilentOption encNat)) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     computableInPolyTime_combine.comp
       ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _))
-  have hsecond : Probability.IsPPTOn (encProd encUnary (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
+  have hsecond : Probability.IsPPTOn (encProd encUnary (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
         (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=
     (isPPTOn_randomPrime.preprocess (prepare := fun x : ℕ × Option ℕ => x.1)
       (by fun_prop)).map_with

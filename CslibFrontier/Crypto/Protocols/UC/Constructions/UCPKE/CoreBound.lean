@@ -48,9 +48,9 @@ structure CoreBound (inCap outCap : ℕ) (s : CorePKEState) : Prop where
   /-- Recorded plaintext values in `table` have bit length at most `inCap`. -/
   tbl_val : ∀ entry ∈ s.table, entry.2.length ≤ inCap
   /-- Encoded `ready0` slot has bit length at most `outCap`. -/
-  r0_len : (encOption encPKEReady0 s.ready0).length ≤ outCap
+  r0_len : (encSilentOption encPKEReady0 s.ready0).length ≤ outCap
   /-- Encoded `ready1` slot has bit length at most `outCap`. -/
-  r1_len : (encOption pkeInputPort.reply s.ready1).length ≤ outCap
+  r1_len : (encSilentOption pkeInputPort.reply s.ready1).length ≤ outCap
 
 /-- Monotonicity of `CoreBound` in both capacity bounds. -/
 theorem CoreBound.mono {in₁ out₁ in₂ out₂ : ℕ} {s : CorePKEState}
@@ -65,12 +65,12 @@ theorem coreBound_of_encCore (s : CorePKEState) :
     CoreBound (encCorePKEState s).length (encCorePKEState s).length s := by
   have hL := length_encCorePKEState s
   refine ⟨fun c hc => ?_, fun pk' m hp => ?_, fun e he => ?_, by omega, by omega⟩
-  · have : (encOption encPKEPending0 s.pending0).length = c.length + 2 := by
+  · have : (encSilentOption encPKEPending0 s.pending0).length = c.length + 2 := by
       rw [hc]; change (true :: true :: c).length = c.length + 2; simp
     omega
-  · have h1 : pk'.length ≤ (encOption (encProd encBits encBits) s.pending1).length := by
+  · have h1 : pk'.length ≤ (encSilentOption (encProd encBits encBits) s.pending1).length := by
       rw [hp]; enc_len
-    have h2 : m.length ≤ (encOption (encProd encBits encBits) s.pending1).length := by
+    have h2 : m.length ≤ (encSilentOption (encProd encBits encBits) s.pending1).length := by
       rw [hp]; enc_len
     omega
   · exact (length_snd_le_encPKETable he).trans (by omega)
@@ -82,35 +82,36 @@ private theorem length_encCore_growth {s s' : CorePKEState} {inCap outCap encCap
       (8 * inCap + 4 * outCap + encCap + 30) := by
   have h1 := length_encCorePKEState s; have h2 := length_encCorePKEState s'
   have hki : (encBool s'.keyInstalled).length = 1 := by cases s'.keyInstalled <;> rfl
-  have hp0 : (encOption encPKEPending0 s'.pending0).length ≤ inCap + 3 := by
+  have hp0 : (encSilentOption encPKEPending0 s'.pending0).length ≤ inCap + 3 := by
     rcases h : s'.pending0 with _ | (_ | c)
     · change ([] : List Bool).length ≤ _; simp
     · change [true, false].length ≤ _; simp
     · have hc := hs'.p0_dec c h
       change (true :: true :: c).length ≤ _; simp; omega
-  have hp1 : (encOption (encProd encBits encBits) s'.pending1).length ≤ 3 * inCap + 3 := by
+  have hp1 : (encSilentOption (encProd encBits encBits) s'.pending1).length ≤ 3 * inCap + 3 := by
     rcases h : s'.pending1 with _ | ⟨pk', m⟩
     · change ([] : List Bool).length ≤ _; simp
     · obtain ⟨hpk, hm⟩ := hs'.p1_len pk' m h
-      have : (encOption (encProd encBits encBits) (some (pk', m))).length =
+      have : (encSilentOption (encProd encBits encBits) (some (pk', m))).length =
           (encProd encBits encBits (pk', m)).length + 1 := rfl
       rw [this, length_encProd]; simp only [encBits_apply]; omega
   have hr0 := hs'.r0_len; have hr1 := hs'.r1_len; omega
 
 private theorem length_encOption_ready0_pk (w : List Bool) :
-    (encOption encPKEReady0 (some (.publicKey w))).length = w.length + 2 := by
+    (encSilentOption encPKEReady0 (some (.publicKey w))).length = w.length + 2 := by
   change (true :: false :: w).length = _; simp
 
 private theorem length_encOption_ready0_tab (w : List Bool) :
-    (encOption encPKEReady0 (some (.decryptTable w))).length = w.length + 3 := by
+    (encSilentOption encPKEReady0 (some (.decryptTable w))).length = w.length + 3 := by
   change (true :: true :: false :: w).length = _; simp
 
 private theorem length_encOption_ready0_pl (m? : Option (List Bool)) :
-    (encOption encPKEReady0 (some (.plaintext m?))).length = (encOption encBits m?).length + 3 := by
-  change (true :: true :: true :: encOption encBits m?).length = _; simp
+    (encSilentOption encPKEReady0 (some (.plaintext m?))).length =
+      (encSilentOption encBits m?).length + 3 := by
+  change (true :: true :: true :: encSilentOption encBits m?).length = _; simp
 
 private theorem length_encOption_reply_ct (c : List Bool) :
-    (encOption pkeInputPort.reply (some (.ciphertext c))).length = c.length + 3 := by
+    (encSilentOption pkeInputPort.reply (some (.ciphertext c))).length = c.length + 3 := by
   change (true :: true :: false :: c).length = _; simp
 
 private theorem length_encPKETable_insert (tbl : List (List Bool × List Bool))
@@ -124,7 +125,8 @@ private theorem length_encPKETable_insert (tbl : List (List Bool × List Bool))
     omega
 
 private theorem coreBound_setReady0 {inC outC : ℕ} {s : CorePKEState} (hs : CoreBound inC outC s)
-    (r0' : PKEReady0) (ki' : Bool) (hr0' : (encOption encPKEReady0 (some r0')).length ≤ outC) :
+    (r0' : PKEReady0) (ki' : Bool)
+    (hr0' : (encSilentOption encPKEReady0 (some r0')).length ≤ outC) :
     let s' : CorePKEState :=
       { s with keyInstalled := ki', pending0 := none, ready0 := some r0' }
     CoreBound inC outC s' ∧ pkeAckWord.length ≤ outC + inC + 20 ∧
@@ -184,8 +186,8 @@ private theorem corePartyStep_bound {inC outC : ℕ} {s : CorePKEState} (hs : Co
           exact ⟨hs, by dsimp only; rw [hlu]; omega, rfl, rfl⟩
       · have hr0 := hs.r0_len; rw [hr, length_encOption_ready0_pl] at hr0
         have hl : (pkePartyPort.reply (some (.plaintext m?))).length =
-            (encOption encBits m?).length + 3 := by
-          change (true :: true :: true :: encOption encBits m?).length = _; simp
+            (encSilentOption encBits m?).length + 3 := by
+          change (true :: true :: true :: encSilentOption encBits m?).length = _; simp
         exact ⟨hs, by dsimp only; omega, rfl, rfl⟩
   · cases x with
     | encrypt pk' m =>
@@ -209,7 +211,7 @@ private theorem coreDeliver0_bound {decBound : ℕ → List Bool → ℕ} {κ in
     {pk : List Bool} {s : CorePKEState} (hs : CoreBound inC outC s)
     (hpk : pk.length + 2 ≤ outC) (hct : inC + 3 ≤ outC) (hnone : 3 ≤ outC)
     (hdec : ∀ c, c.length ≤ inC → ∀ w : List Bool,
-      (encOption encBits ((Decoder.option Decoder.bits).decode
+      (encSilentOption encBits ((Decoder.option Decoder.bits).decode
         (List.take (decBound κ c) w))).length + 3 ≤ outC)
     {res : List Bool × CorePKEState}
     (hres : res ∈ OracleComp.support (coreDeliver0 decBound κ pk s)) :
@@ -411,8 +413,8 @@ theorem eval_coreExecStep (E : WordPKEScheme) (C : Finset (Fin 2))
     (hext : ∀ c, s.pending0 = some (.decrypt c) → (s.table.lookup c).isSome = false →
       s.keyInstalled = true →
       ProbComp.eval (ext ((), c) ()) =
-        PMF.pure (encOption encBits (E.decrypt κ keys.2 c), ()))
-    (hdb : ∀ c, (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
+        PMF.pure (encSilentOption encBits (E.decrypt κ keys.2 c), ()))
+    (hdb : ∀ c, (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) ext)
       (coreExecStep E C decBound κ keys.1 useDummy req s)).run ())).map Prod.fst =

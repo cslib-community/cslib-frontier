@@ -150,11 +150,11 @@ noncomputable def aeSim (E : SymmetricCipher) :
 /-- Length-checked decryption `decryptChecked E` is computable in polynomial time. -/
 theorem computable_decryptChecked (E : SymmetricCipher) :
     ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => decryptChecked E x.1 x.2.1 x.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   have hbody : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × List Bool =>
         if p.2.length == p.1.1 then some p.2 else none)
-      (encProd (encProd encUnary (encProd encBits encBits)) encBits) (encOption encBits) :=
+      (encProd (encProd encUnary (encProd encBits encBits)) encBits) (encSilentOption encBits) :=
     ComputableInPolyTime.ite (by polytime)
       ((ComputableInPolyTime.optionSome encBits).comp (by fun_prop))
       (ComputableInPolyTime.const none)

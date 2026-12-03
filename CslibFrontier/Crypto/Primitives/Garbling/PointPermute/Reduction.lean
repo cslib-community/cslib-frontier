@@ -766,7 +766,7 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   polytime
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
-  (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
+  (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
     encBool encσ B)
 
 /-- The state before the replies: the chosen state, the step, the garbler's coins and the filler

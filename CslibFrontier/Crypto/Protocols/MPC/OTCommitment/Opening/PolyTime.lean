@@ -35,8 +35,8 @@ theorem openPairs_polyTime :
       (fun input : List Bool × List Bool × Option (Bool × List (Bool × Bool)) =>
         openPairs input.1 input.2.1 input.2.2)
       (encProd encBits (encProd encBits
-        (encOption (encProd encBool (encList (encProd encBool encBool))))))
-      (encOption encBool) := by
+        (encSilentOption (encProd encBool (encList (encProd encBool encBool))))))
+      (encSilentOption encBool) := by
   realize_ppt [openPairs]
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment

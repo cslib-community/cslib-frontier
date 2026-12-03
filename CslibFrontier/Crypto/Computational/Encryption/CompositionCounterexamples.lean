@@ -663,7 +663,7 @@ theorem isOraclePPT_etmRedundantCCAAdversary {ctBound : ℕ → ℕ}
 
 /-- In `ccaOneTimeGame` against `encryptThenMAC E M.redundantTag hctLen` at challenge bit `bit`,
 `etmRedundantCCAAdversary ctBound` outputs `true` iff `some (List.replicate n bit)` encodes to
-`encOption encBits (some (List.replicate n true))`. -/
+`encSilentOption encBits (some (List.replicate n true))`. -/
 theorem eval_ccaOneTimeGame_encryptThenMAC_redundantTag_etmRedundantCCAAdversary
     (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
@@ -673,8 +673,8 @@ theorem eval_ccaOneTimeGame_encryptThenMAC_redundantTag_etmRedundantCCAAdversary
       ((encryptThenMAC E M.redundantTag hctLen).ccaOneTimeGame
         (etmRedundantCCAAdversary ctBound) bit n) =
       PMF.pure
-        (List.take (n + 1) (encOption encBits (some (List.replicate n bit))) ==
-          encOption encBits (some (List.replicate n true))) :=
+        (List.take (n + 1) (encSilentOption encBits (some (List.replicate n bit))) ==
+          encSilentOption encBits (some (List.replicate n true))) :=
   (encryptThenMAC E M.redundantTag hctLen).eval_ccaOneTimeGame_maulCCAAdversary
     (maul := fun _ => etmRedundantMaul) true bit ctBound n hctBound _ fun _ hk _ hct =>
       decrypt_encryptThenMAC_redundantTag_of_mem_support E M hctLen hk List.length_replicate hct
