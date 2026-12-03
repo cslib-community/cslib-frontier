@@ -25,8 +25,8 @@ declarations). The examples verify:
 4. semantic query-budget soundness (`Comp.isCostBounded_eval`) and result-size soundness
    (`Comp.fits_eval_at`) on a non-trivial `.nat`-returning sampler, an external query, pure vs.
    sampler prefixes, and an `iter` loop (`Comp.queriesAt` multiplied by iteration count);
-5. exact `PMF` distribution of a two-coin sampler of syntactic weight one via
-   `Comp.eval_sample_coinOnly`.
+5. exact `PMF` distribution of a two-coin sampler of syntactic weight one via `Comp.eval`,
+   `IfaceInterp.coinOnly`, and `ProbComp.interpret_unifFin`.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -143,8 +143,8 @@ example :
     (fun _ _ => by omega) hs (.cons 1 .nil)
   exact ⟨rfl, rfl, rfl, hPure, hSamp, hLoop, Comp.fits_eval_at hO hI afterSample 1 .nil trivial⟩
 
-/-- Under `IfaceInterp.coinOnly`, a two-coin sampler of syntactic weight `1` evaluates directly via
-`Comp.eval_sample_coinOnly` to a `1/4, 1/2, 1/4` distribution on `{0, 1, 2}`. -/
+/-- Under `IfaceInterp.coinOnly`, a two-coin sampler of syntactic weight `1` evaluates via
+`Comp.eval` and `ProbComp.interpret_unifFin` to a `1/4, 1/2, 1/4` distribution on `{0, 1, 2}`. -/
 example :
     let X : SampSig B :=
       { Samp := Unit, sDom := fun _ => .unit, sTy := fun _ => .nat, sCost := fun _ => 1 }
@@ -161,12 +161,9 @@ example :
   have hp (n : ℕ) : p n = (1 : ENNReal) / 2 *
         (1 / 2 * (if n = 0 then 1 else 0) + 1 / 2 * (if n = 1 then 1 else 0)) +
       1 / 2 * (1 / 2 * (if n = 1 then 1 else 0) + 1 / 2 * (if n = 2 then 1 else 0)) := by
-    have hEq := Comp.eval_sample_coinOnly OI SI (X := X) () .unit .nil
-    change ProbComp.eval ((Comp.sample (I := IfaceSig.coinOnly X) () .unit).eval OI
-      (IfaceInterp.coinOnly SI) .nil) n = _
-    rw [hEq]
-    change ProbComp.eval
-      (ProbComp.unifFin 1 >>= fun a => ProbComp.unifFin 1 >>= fun b => pure (a.val + b.val)) n = _
+    change ProbComp.eval (OracleComp.interpret ProbComp.unifFin
+      (ProbComp.unifFin 1 >>= fun a => ProbComp.unifFin 1 >>= fun b => pure (a.val + b.val))) n = _
+    rw [ProbComp.interpret_unifFin]
     simp only [ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure, PMF.bind_apply,
       tsum_fintype, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
       Fin.sum_univ_succ, Fin.sum_univ_zero, PMF.pure_apply]

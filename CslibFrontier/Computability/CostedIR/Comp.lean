@@ -50,8 +50,6 @@ by `W + c.costAt OI ρ` under size-honest interpretations.
 - `Comp.costAt_le_cost`: input-specialized program cost never exceeds `Comp.cost`.
 - `Comp.queriesAt_le_queries`: input-specialized query weight never exceeds `Comp.queries`.
 - `Comp.pureEval?_sound`: whenever `Comp.pureEval?` returns `some x`, `Comp.eval` equals `pure x`.
-- `Comp.eval_sample_coinOnly`: under `IfaceInterp.coinOnly SI`, a `.sample` node evaluates
-  directly to `SI.samp`.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
   are deterministic (`∃ v, c.eval OI II ρ = pure v`), even when they contain bounded loops.
@@ -429,28 +427,6 @@ theorem Comp.pureEval?_sound {B : Type} {S : SortInterp B} {O : OpSig B} {I : If
     · exact ihr (.cons b ρ) h
   | sample | query | iter | findM | anyM | mapM | consumeFirstM | foldM => cases h
 
-/-- Under the coin-only interpretation `IfaceInterp.coinOnly SI`, evaluating a `.sample` node
-returns the sampler's `ProbComp` directly without redundant coin-forwarding. -/
-theorem Comp.eval_sample_coinOnly {B : Type} {S : SortInterp B} {O : OpSig B} {X : SampSig B}
-    (OI : OpsInterp S O) (SI : SampInterp S X) {Γ : List (Ty B)} (s : X.Samp)
-    (e : Expr O Γ (X.sDom s)) (ρ : Env S Γ) :
-    (Comp.sample (I := IfaceSig.coinOnly X) s e).eval OI (IfaceInterp.coinOnly SI) ρ =
-      SI.samp s (e.eval OI ρ) :=
-  ProbComp.interpret_unifFin _
-
-private theorem isCostBounded_anyM {ι α : Type} {spec : OracleSpec.{0, 0} ι} {cost : ι → ℕ}
-    {p : α → OracleComp spec Bool} {n : ℕ} {xs : List α}
-    (h : ∀ a ∈ xs, OracleComp.IsCostBounded cost (p a) n) :
-    OracleComp.IsCostBounded cost (xs.anyM p) (xs.length * n) := by
-  induction xs with
-  | nil => rw [List.anyM_nil]; exact .pure false _
-  | cons a xs ih =>
-    rw [List.anyM_cons, List.length_cons, Nat.add_mul, one_mul, Nat.add_comm]
-    refine (h a List.mem_cons_self).bind fun b => ?_
-    cases b
-    · exact ih fun a' ha' => h a' (List.mem_cons_of_mem a ha')
-    · exact .pure true _
-
 private theorem isCostBounded_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
     {cost : ι → ℕ} {p : α → OracleComp spec Bool} {mark : α → α} {n : ℕ} {xs : List α}
     (h : ∀ a ∈ xs, OracleComp.IsCostBounded cost (p a) n) :
@@ -508,7 +484,7 @@ theorem Comp.isCostBounded_eval {B : Type} {S : SortInterp B} {O : OpSig B} {I :
       (fun a _ => (ih (.cons a ρ)).mono (p.queriesAt_le_queries OI w ws _))).mono
       (Nat.mul_le_mul_right _ (List.length_take_le K _))
   | anyM K l p ih =>
-    exact (isCostBounded_anyM
+    exact (OracleComp.IsCostBounded.anyM
       (fun a _ => (ih (.cons a ρ)).mono (p.queriesAt_le_queries OI w ws _))).mono
       (Nat.mul_le_mul_right _ (List.length_take_le K _))
   | mapM K l f ih =>
@@ -573,26 +549,6 @@ every decoded oracle response grows `Ty.Fits` by at most `I.qCost g`. -/
     ∀ g x W, (I.dom g).Fits S W x →
       ∀ r : T (II.enc g x), (I.cod g).Fits S (W + I.qCost g) (II.dec g x r)
 
-private theorem mem_support_findM?_some {ι α : Type} {spec : OracleSpec.{0, 0} ι}
-    {p : α → OracleComp spec Bool} {xs : List α} {a : α}
-    (h : some a ∈ (xs.findM? p).support) : a ∈ xs := by
-  rw [List.findM?_eq_findSomeM?] at h
-  induction xs with
-  | nil =>
-    rw [List.findSomeM?_nil] at h
-    cases OracleComp.eq_of_mem_supportWith_pure h
-  | cons x xs ih =>
-    rw [List.findSomeM?_cons, OracleComp.mem_supportWith_bind_iff] at h
-    obtain ⟨opt, hopt, hb⟩ := h
-    rw [OracleComp.mem_supportWith_bind_iff] at hopt
-    obtain ⟨b, -, hopt⟩ := hopt
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hopt
-    cases b with
-    | false => exact List.mem_cons_of_mem x (ih hb)
-    | true =>
-      have hax := Option.some.inj (OracleComp.eq_of_mem_supportWith_pure hb)
-      exact hax ▸ List.mem_cons_self
-
 private theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
     {p : α → OracleComp spec Bool} {mark : α → α} {xs : List α} {r : Bool × List α}
     (h : r ∈ (consumeFirstML p mark xs).support) :
@@ -621,122 +577,69 @@ private theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0,
       · exact Or.inr ⟨x, List.mem_cons_self, rfl⟩
       · exact Or.inl (List.mem_cons_of_mem x hy)
 
-private theorem mem_support_foldlM {ι α β : Type} {spec : OracleSpec.{0, 0} ι}
-    {f : β → α → OracleComp spec β} {P : ℕ → β → Prop} {xs : List α} {z : β}
-    (hz : P 0 z) (hstep : ∀ i b a, a ∈ xs → P i b → ∀ b' ∈ (f b a).support, P (i + 1) b') :
-    ∀ b ∈ (xs.foldlM f z).support, P xs.length b := by
-  induction xs generalizing z P with
-  | nil =>
-    intro b hb
-    exact (OracleComp.eq_of_mem_supportWith_pure hb) ▸ hz
-  | cons x xs ih =>
-    intro b hb
-    rw [List.foldlM_cons, OracleComp.mem_supportWith_bind_iff] at hb
-    obtain ⟨z', hz', hb⟩ := hb
-    exact ih (P := fun i y => P (i + 1) y) (hstep 0 z x List.mem_cons_self hz z' hz')
-      (fun i b a ha => hstep (i + 1) b a (List.mem_cons_of_mem x ha)) b hb
-
-private theorem mem_support_mapM {ι α β : Type} {spec : OracleSpec.{0, 0} ι}
-    {f : α → OracleComp spec β} {xs : List α} {ys : List β}
-    (h : ys ∈ (xs.mapM f).support) :
-    ys.length = xs.length ∧ ∀ y ∈ ys, ∃ x ∈ xs, y ∈ (f x).support := by
-  induction xs generalizing ys with
-  | nil =>
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
-    exact ⟨rfl, fun _ hy => nomatch hy⟩
-  | cons x xs ih =>
-    rw [List.mapM_cons, OracleComp.mem_supportWith_bind_iff] at h
-    obtain ⟨b, hb, hy⟩ := h
-    rw [OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨bs, hbs, hcons⟩ := hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hcons
-    obtain ⟨hlen, hmem⟩ := ih hbs
-    refine ⟨by simp [hlen], fun y hy => ?_⟩
-    rcases List.mem_cons.1 hy with rfl | hy
-    · exact ⟨x, List.mem_cons_self, hb⟩
-    · obtain ⟨a, ha, hab⟩ := hmem y hy
-      exact ⟨a, List.mem_cons_of_mem x ha, hab⟩
-
-private theorem fits_eval_mapM {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
-    {ι : Type} {T : OracleSpec ι} {OI : OpsInterp S O} {II : IfaceInterp S I T}
-    {Γ : List (Ty B)} {t u : Ty B} {K W Wl : ℕ} {xs : List (t.denote S)}
-    {f : Comp O I (t :: Γ) u} {ρ : Env S Γ} (hρ : Env.Fits S W ρ) (hWl : W ≤ Wl)
-    (hxs : (Ty.list t).Fits S Wl xs)
-    (ih : ∀ W' (ρ' : Env S (t :: Γ)), Env.Fits S W' ρ' →
-      ∀ y ∈ (f.eval OI II ρ').support, u.Fits S (W' + f.costAt OI ρ') y)
-    {ys : List (u.denote S)}
-    (hys : ys ∈ ((xs.take K).mapM fun x => f.eval OI II (.cons x ρ)).support) :
-    (Ty.list u).Fits S (Wl + K * (f.cost + 1) + 1) ys := by
-  obtain ⟨hlen, hmem⟩ := mem_support_mapM hys
+private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
+    {t u : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
+    {step : t.denote S → OracleComp T (u.denote S)}
+    (hxs : (Ty.list t).Fits S W xs)
+    (hstep : ∀ x, t.Fits S W x → ∀ y ∈ (step x).support, u.Fits S (W + D) y)
+    {ys : List (u.denote S)} (hys : ys ∈ ((xs.take K).mapM step).support) :
+    (Ty.list u).Fits S (W + K * (D + 1)) ys := by
+  have hrel := (OracleComp.mem_supportWith_mapM_iff (fun _ => Set.univ) step (xs.take K) ys).1 hys
   have htk := List.length_take_le K xs
-  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < f.cost + 1)
-  refine ⟨by omega, fun y hy => ?_⟩
-  obtain ⟨x, hx, hyx⟩ := hmem y hy
-  have hK : 1 ≤ K := by cases K with | zero => simp at hx | succ _ => omega
-  have hmul := Nat.le_mul_of_pos_left (f.cost + 1) hK
-  have hfc := f.costAt_le_cost OI (.cons x ρ)
-  exact Ty.fits_mono (by omega) _ _
-    (ih Wl (.cons x ρ) ⟨hxs.2 x (List.mem_of_mem_take hx), Env.fits_mono hWl ρ hρ⟩ y hyx)
+  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < D + 1)
+  refine ⟨by rw [← hrel.length_eq]; omega, fun y hy => ?_⟩
+  obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hy
+  have hi : i.val < (xs.take K).length := hrel.length_eq.symm ▸ i.isLt
+  have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
+  exact Ty.fits_mono (by omega) _ _ (hstep _
+    (hxs.2 _ (List.mem_of_mem_take (List.get_mem _ ⟨i.val, hi⟩))) _ (hrel.get hi i.isLt))
 
-private theorem fits_eval_consumeFirstM {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
-    {ι : Type} {T : OracleSpec ι} {OI : OpsInterp S O} {II : IfaceInterp S I T}
-    (hO : OI.SizeHonest) {Γ : List (Ty B)} {t : Ty B} {K W Wl : ℕ} {xs : List (t.denote S)}
-    {p : Comp O I (t :: Γ) .bool} {mk : Expr O (t :: Γ) t} {ρ : Env S Γ}
-    (hρ : Env.Fits S W ρ) (hWl : W ≤ Wl) (hxs : (Ty.list t).Fits S Wl xs)
-    {r : Bool × List (t.denote S)}
-    (hr : r ∈ (consumeFirstML (fun x => p.eval OI II (.cons x ρ))
-      (fun x => mk.eval OI (.cons x ρ)) (xs.take K)).support) :
-    (Ty.prod .bool (.list t)).Fits S (Wl + K * (p.cost + mk.cost + 1) + 1) r := by
+private theorem fits_consumeFirstML_take {B : Type} {S : SortInterp B} {ι : Type}
+    {T : OracleSpec.{0, 0} ι} {t : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
+    {p : t.denote S → OracleComp T Bool} {mark : t.denote S → t.denote S}
+    (hxs : (Ty.list t).Fits S W xs)
+    (hmark : ∀ x, t.Fits S W x → t.Fits S (W + D) (mark x))
+    {r : Bool × List (t.denote S)} (hr : r ∈ (consumeFirstML p mark (xs.take K)).support) :
+    (Ty.prod .bool (.list t)).Fits S (W + K * (D + 1)) r := by
   obtain ⟨hlen, hmem⟩ := mem_support_consumeFirstML hr
   have htk := List.length_take_le K xs
-  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < p.cost + mk.cost + 1)
+  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < D + 1)
   refine ⟨trivial, by omega, fun y hy => ?_⟩
   rcases hmem y hy with h1 | ⟨x, hx, rfl⟩
   · exact Ty.fits_mono (by omega) _ _ (hxs.2 y (List.mem_of_mem_take h1))
-  · have hK : 1 ≤ K := by cases K with | zero => simp at hx | succ _ => omega
-    have hmul := Nat.le_mul_of_pos_left (p.cost + mk.cost + 1) hK
-    have hmk := mk.costAt_le_cost OI (.cons x ρ)
-    exact Ty.fits_mono (by omega) _ _
-      (Expr.fits_eval_at hO mk Wl (.cons x ρ)
-        ⟨hxs.2 x (List.mem_of_mem_take hx), Env.fits_mono hWl ρ hρ⟩)
+  · have := List.length_pos_of_mem hx
+    have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
+    exact Ty.fits_mono (by omega) _ _ (hmark x (hxs.2 x (List.mem_of_mem_take hx)))
 
-private theorem fits_eval_foldM {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
-    {ι : Type} {T : OracleSpec ι} {OI : OpsInterp S O} {II : IfaceInterp S I T}
-    {Γ : List (Ty B)} {t u : Ty B} {K W W₀ : ℕ} {xs : List (t.denote S)} {z : u.denote S}
-    {f : Comp O I (t :: u :: Γ) u} {ρ : Env S Γ} (hρ : Env.Fits S W ρ) (hW₀ : W ≤ W₀)
-    (hxs : (Ty.list t).Fits S W₀ xs) (hz : u.Fits S W₀ z)
-    (ih : ∀ W' (ρ' : Env S (t :: u :: Γ)), Env.Fits S W' ρ' →
-      ∀ y ∈ (f.eval OI II ρ').support, u.Fits S (W' + f.costAt OI ρ') y)
-    {y : u.denote S}
-    (hy : y ∈ ((xs.take K).foldlM (fun acc x => f.eval OI II (.cons x (.cons acc ρ))) z).support) :
-    u.Fits S (W₀ + K * (f.cost + 1) + 1) y := by
-  have hres := mem_support_foldlM
-    (P := fun i b => u.Fits S (W₀ + i * (f.cost + 1)) b)
-    (Ty.fits_mono (by omega) _ _ hz) (fun i b a ha hb b' hb' => by
-      have hfc := f.costAt_le_cost OI (.cons a (.cons b ρ))
-      have haF := Ty.fits_mono (W' := W₀ + i * (f.cost + 1)) (by omega) _ _
+private theorem fits_foldlM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
+    {t u : Ty B} {W₁ W₂ D : ℕ} (K : ℕ) {xs : List (t.denote S)} {z : u.denote S}
+    {step : u.denote S → t.denote S → OracleComp T (u.denote S)}
+    (hxs : (Ty.list t).Fits S W₁ xs) (hz : u.Fits S W₂ z)
+    (hstep : ∀ x A b, max W₁ W₂ ≤ A → t.Fits S A x → u.Fits S A b →
+      ∀ b' ∈ (step b x).support, u.Fits S (A + D) b')
+    {y : u.denote S} (hy : y ∈ ((xs.take K).foldlM step z).support) :
+    u.Fits S (max W₁ W₂ + K * D) y := by
+  have hres := OracleComp.foldlM_invariant (possible := fun _ => Set.univ) (f := step)
+    (xs := xs.take K) (fun i b => u.Fits S (max W₁ W₂ + i * D) b)
+    (Ty.fits_mono (by omega) _ _ hz)
+    (fun i b a ha hb b' hb' => by
+      have haF := Ty.fits_mono (W' := max W₁ W₂ + i * D) (by omega) _ _
         (hxs.2 a (List.mem_of_mem_take ha))
       exact Ty.fits_mono (by rw [Nat.succ_mul]; omega) _ _
-        (ih _ (.cons a (.cons b ρ)) ⟨haF, hb, Env.fits_mono (by omega) ρ hρ⟩ b' hb')) y hy
-  have hmul := Nat.mul_le_mul_right (f.cost + 1) (List.length_take_le K xs)
+        (hstep a _ b (by omega) haF hb b' hb')) y hy
+  have := Nat.mul_le_mul_right D (List.length_take_le K xs)
   exact Ty.fits_mono (by omega) _ _ hres
 
-private theorem fits_eval_iter {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
-    {ι : Type} {T : OracleSpec ι} {OI : OpsInterp S O} {II : IfaceInterp S I T}
-    {Γ : List (Ty B)} {t : Ty B} {n W W₀ : ℕ} {init : t.denote S}
-    {body : Comp O I (t :: Γ) t} {ρ : Env S Γ} (hρ : Env.Fits S W ρ) (hW₀ : W ≤ W₀)
-    (hinit : t.Fits S W₀ init)
-    (ih : ∀ W' (ρ' : Env S (t :: Γ)), Env.Fits S W' ρ' →
-      ∀ y ∈ (body.eval OI II ρ').support, t.Fits S (W' + body.costAt OI ρ') y)
-    {y : t.denote S}
-    (hy : y ∈ (OracleComp.iterate n (fun a => body.eval OI II (.cons a ρ)) init).support) :
-    t.Fits S (W₀ + n * (body.cost + 1) + 1) y :=
-  Ty.fits_mono (by omega) _ _
-    (OracleComp.iterate_invariant (fun i s => t.Fits S (W₀ + i * (body.cost + 1)) s)
-      (by simpa using hinit) (fun i s _ hs s' hs' => by
-        have hb := body.costAt_le_cost OI (.cons s ρ)
-        exact Ty.fits_mono (by rw [Nat.succ_mul]; omega) _ _
-          (ih _ (.cons s ρ) ⟨hs, Env.fits_mono (by omega) ρ hρ⟩ s' hs')) y hy)
+private theorem fits_iterate {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
+    {t : Ty B} {W D : ℕ} (n : ℕ) {init : t.denote S}
+    {step : t.denote S → OracleComp T (t.denote S)}
+    (hinit : t.Fits S W init)
+    (hstep : ∀ A s, W ≤ A → t.Fits S A s → ∀ s' ∈ (step s).support, t.Fits S (A + D) s')
+    {y : t.denote S} (hy : y ∈ (OracleComp.iterate n step init).support) :
+    t.Fits S (W + n * D) y :=
+  OracleComp.iterate_invariant (fun i s => t.Fits S (W + i * D) s)
+    (by simpa using hinit) (fun i s _ hs s' hs' =>
+      Ty.fits_mono (by rw [Nat.succ_mul]; omega) _ _ (hstep _ s (by omega) hs s' hs')) y hy
 
 /-- **Result-size soundness for monadic programs.** Evaluating `c` in an environment that fits at
 `W`, under size-honest interpretations `OI` and `II`, produces only outputs in
@@ -754,13 +657,11 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
   | bind c k ihc ihk =>
     rcases hp : c.pureEval? OI ρ with _ | a <;> dsimp only
     · obtain ⟨a, ha, hy⟩ := OracleComp.mem_supportWith_bind_iff.1 hy
-      have := k.costAt_le_cost OI (.cons a ρ)
-      exact Ty.fits_mono (by omega) _ _
+      exact Ty.fits_mono (by have := k.costAt_le_cost OI (.cons a ρ); omega) _ _
         (ihk _ (.cons a ρ) ⟨ihc W ρ hρ a ha, Env.fits_mono (by omega) ρ hρ⟩ y hy)
-    · rw [c.pureEval?_sound OI II ρ hp, pure_bind] at hy
-      exact Ty.fits_mono (by omega) _ _ (ihk _ (.cons a ρ)
-        ⟨ihc W ρ hρ a (by rw [c.pureEval?_sound OI II ρ hp]; rfl), Env.fits_mono (by omega) ρ hρ⟩
-        y hy)
+    · have hc := c.pureEval?_sound OI II ρ hp; rw [hc, pure_bind] at hy
+      exact Ty.fits_mono (by omega) _ _
+        (ihk _ (.cons a ρ) ⟨ihc W ρ hρ a (by rw [hc]; rfl), Env.fits_mono (by omega) ρ hρ⟩ y hy)
   | ite b _ _ ihc ihd =>
     cases hb : b.eval OI ρ <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] at hy ⊢ <;>
       [exact Ty.fits_mono (by omega) _ _ (ihd W ρ hρ y hy);
@@ -771,35 +672,42 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
     · exact Ty.fits_mono (by omega) _ _
         (ihs _ (.cons a ρ) ⟨he ▸ Expr.fits_eval_at hO e W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩ y hy)
   | caseSum e _ _ ihl ihr =>
-    rcases he : e.eval OI ρ with a | b <;> simp only [he] at hy ⊢
-    · exact Ty.fits_mono (by omega) _ _
-        (ihl _ (.cons a ρ) ⟨he ▸ Expr.fits_eval_at hO e W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩ y hy)
-    · exact Ty.fits_mono (by omega) _ _
-        (ihr _ (.cons b ρ) ⟨he ▸ Expr.fits_eval_at hO e W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩ y hy)
+    have heF := Expr.fits_eval_at hO e W ρ hρ
+    have hE := Env.fits_mono (Nat.le_add_right W (e.costAt OI ρ)) ρ hρ
+    rcases he : e.eval OI ρ with a | b <;> simp only [he] at hy heF ⊢ <;>
+      [exact Ty.fits_mono (by omega) _ _ (ihl _ (.cons a ρ) ⟨heF, hE⟩ y hy);
+       exact Ty.fits_mono (by omega) _ _ (ihr _ (.cons b ρ) ⟨heF, hE⟩ y hy)]
   | sample s e =>
     rw [OracleComp.support, OracleComp.supportWith_interpret] at hy
-    have hsub := OracleComp.supportWith_mono (fun _ => Set.subset_univ _) _ hy
-    exact Ty.fits_mono (by omega) _ _ (hI.1 s _ _ (Expr.fits_eval_at hO e W ρ hρ) y hsub)
+    exact Ty.fits_mono (by omega) _ _ (hI.1 s _ _ (Expr.fits_eval_at hO e W ρ hρ) y
+      (OracleComp.supportWith_mono (fun _ => Set.subset_univ _) _ hy))
   | query g e =>
     obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.1 hy
     exact Ty.fits_mono (by omega) _ _ (hI.2 g _ _ (Expr.fits_eval_at hO e W ρ hρ) r)
-  | iter _ e _ ih =>
-    exact Ty.fits_mono (by omega) _ _
-      (fits_eval_iter hρ (Nat.le_add_right W _) (Expr.fits_eval_at hO e W ρ hρ) ih hy)
+  | iter n e body ih =>
+    exact Ty.fits_mono (by omega) _ _ (fits_iterate (D := body.cost + 1) n
+      (Expr.fits_eval_at hO e W ρ hρ) (fun A s hA hs s' hs' => Ty.fits_mono
+        (by have := body.costAt_le_cost OI (.cons s ρ); omega) _ _
+        (ih A (.cons s ρ) ⟨hs, Env.fits_mono (by omega) ρ hρ⟩ s' hs')) hy)
   | findM _ l _ _ =>
     exact Ty.fits_opt_iff.2 fun a ha => Ty.fits_mono (by omega) _ _ ((Expr.fits_eval_at hO l W ρ
-      hρ).2 a (List.mem_of_mem_take (mem_support_findM?_some (Option.mem_def.1 ha ▸ hy))))
+      hρ).2 a (List.mem_of_mem_take
+        (OracleComp.mem_of_some_mem_supportWith_findM? (Option.mem_def.1 ha ▸ hy))))
   | anyM _ _ _ _ => trivial
-  | mapM _ l _ ih =>
-    exact Ty.fits_mono (by omega) _ _
-      (fits_eval_mapM hρ (Nat.le_add_right W _) (Expr.fits_eval_at hO l W ρ hρ) ih hy)
-  | consumeFirstM _ l _ _ _ =>
-    exact Ty.fits_mono (by omega) _ _
-      (fits_eval_consumeFirstM hO hρ (Nat.le_add_right W _) (Expr.fits_eval_at hO l W ρ hρ) hy)
-  | foldM _ l z _ ih =>
-    exact Ty.fits_mono (by omega) _ _
-      (fits_eval_foldM (W₀ := W + l.costAt OI ρ + z.costAt OI ρ) hρ (by omega)
-        (Ty.fits_mono (by omega) _ _ (Expr.fits_eval_at hO l W ρ hρ))
-        (Ty.fits_mono (by omega) _ _ (Expr.fits_eval_at hO z W ρ hρ)) ih hy)
+  | mapM K l f ih =>
+    exact Ty.fits_mono (by omega) _ _ (fits_mapM_take (D := f.cost) K
+      (Expr.fits_eval_at hO l W ρ hρ) (fun x hx y' hy' => Ty.fits_mono
+        (by have := f.costAt_le_cost OI (.cons x ρ); omega) _ _
+        (ih _ (.cons x ρ) ⟨hx, Env.fits_mono (by omega) ρ hρ⟩ y' hy')) hy)
+  | consumeFirstM K l p mk _ =>
+    exact Ty.fits_mono (by omega) _ _ (fits_consumeFirstML_take (D := p.cost + mk.cost) K
+      (Expr.fits_eval_at hO l W ρ hρ) (fun x hx => Ty.fits_mono
+        (by have := mk.costAt_le_cost OI (.cons x ρ); omega) _ _
+        (Expr.fits_eval_at hO mk _ (.cons x ρ) ⟨hx, Env.fits_mono (by omega) ρ hρ⟩)) hy)
+  | foldM K l z f ih =>
+    exact Ty.fits_mono (by omega) _ _ (fits_foldlM_take (D := f.cost + 1) K
+      (Expr.fits_eval_at hO l W ρ hρ) (Expr.fits_eval_at hO z W ρ hρ) (fun x A b hA hx hb b' hb' =>
+        Ty.fits_mono (by have := f.costAt_le_cost OI (.cons x (.cons b ρ)); omega) _ _
+          (ih A (.cons x (.cons b ρ)) ⟨hx, hb, Env.fits_mono (by omega) ρ hρ⟩ b' hb')) hy)
 
 end Cslib.Computability.CostedIR
