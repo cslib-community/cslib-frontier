@@ -35,20 +35,16 @@ check two letters each.
 
 * The oracle is BFE itself, so that this is a self-reduction.
 * The circuits are nonuniform; the source's Dlogtime uniformity is not formalized.
-* The reduction is stated for `0 < ε < 1`, the range of Allender and Koucký. The local class for
-  `β ≥ 1` needs no reduction: one oracle gate reads the whole input. At `β = 1` this meets the
-  printed bounds. For `β > 1` the printed `O(n ^ (1 - β))` oracle gates are below one for large `n`
-  and the printed depth `O(1/β)` is below one for large `β`; both, and the adaptivity, are read as
-  at least one. Read literally, no oracle gate would be left, which would put this `NC¹`-complete
-  problem in constant depth with `O(n)` wires.
+* The bounds are stated for `0 < ε < 1`. For `ε > 1` the bound `O(n ^ (1 - ε))` on the number of
+  oracle gates is below one for large `n`, so that the statement would put this `NC¹`-complete
+  problem in constant depth with `O(n)` wires and no oracle gates.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.exists_pureReduction_balancedFormulaEvaluation`: Proposition 12 of
   Allender and Koucký, nonuniformly, with the number of oracle gates.
-* `Cslib.Circuits.Boolean.localPureClass_balancedFormulaEvaluation`,
-  `Cslib.Circuits.Boolean.localPureClass_balancedFormulaEvaluation_of_one_le`: BFE is in these local
-  classes, for `β` in `(0, 1)` and for `β ≥ 1`.
+* `Cslib.Circuits.Boolean.localPureClass_balancedFormulaEvaluation`: BFE is in these local
+  classes.
 
 ## References
 
@@ -368,8 +364,7 @@ is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `balance
 is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
 most `C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and
 oracle gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The
-proposition prints every `β > 0`; `localPureClass_balancedFormulaEvaluation_of_one_le` has
-`β ≥ 1`. -/
+proposition prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_balancedFormulaEvaluation :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -378,16 +373,5 @@ theorem localPureClass_balancedFormulaEvaluation :
         balancedFormulaEvaluation balancedFormulaEvaluationᶜ := by
   obtain ⟨A, hA⟩ := exists_pureReduction_balancedFormulaEvaluation
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
-
-/-- **Balanced formula evaluation for `β ≥ 1`**, the rest of the range `β > 0` printed in
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet].
-The language `balancedFormulaEvaluation` is in `[1, n ^ β, 1]` for pure oracle circuits of depth at
-most one with at most `n` wires, by one oracle gate on the whole input. At `β = 1` this meets the
-printed bounds. For `β > 1` the printed number of oracle gates `O(n ^ (1 - β))`, and for large `β`
-the printed depth and adaptivity `O(1/β)`, are below one and are read as at least one. -/
-theorem localPureClass_balancedFormulaEvaluation_of_one_le {β : ℝ} (hβ : 1 ≤ β) :
-    LocalPureClass 1 (fun _ => 1) (fun n => ⌊(n : ℝ) ^ β⌋₊) (fun _ => 1) (fun n => n)
-      balancedFormulaEvaluation balancedFormulaEvaluationᶜ :=
-  localPureClass_of_one_le _ hβ
 
 end Cslib.Circuits.Boolean

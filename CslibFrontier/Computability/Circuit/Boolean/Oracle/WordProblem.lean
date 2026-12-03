@@ -34,13 +34,9 @@ p. 52].
 * Letters are read from bit strings by a total map `val` with a section `code`. For the word problem
   over `S₅` the words that are not permutation matrices are read as the zero of `S₅` with zero.
 * The circuits are nonuniform; the source's Dlogtime uniformity is not formalized.
-* The reductions are stated for `0 < ε < 1`, the range of Allender and Koucký. The local classes for
-  `β ≥ 1` need no reduction: one oracle gate reads the whole input. At `β = 1` this meets the
-  printed bounds. For `β > 1` the printed `O(n ^ (1 - β))` oracle gates are below one for large `n`
-  and the printed depth `O(1/β)` is below one for large `β`; both, and the adaptivity, are read as
-  at least one. Read literally, no oracle gate would be left, which would put these `NC¹`-complete
-  problems in constant depth with `O(n)` wires. The circuit for the whole matrix product is stated
-  for `0 < ε < 1` only.
+* The bounds are stated for `0 < β < 1`. For `β > 1` the bound `O(n ^ (1 - β))` on the number of
+  oracle gates is below one for large `n`, so that the statement would put these `NC¹`-complete
+  problems in constant depth with `O(n)` wires and no oracle gates.
 
 ## Main definitions
 
@@ -55,9 +51,7 @@ p. 52].
   nonuniformly, with the number of oracle gates.
 * `Cslib.Circuits.Boolean.localPureClass_wordProblemS5`,
   `Cslib.Circuits.Boolean.localPureClass_w5STConn`: the word problem over `S₅` and `s`–`t`
-  connectivity in graphs of width five are in these local classes, for `β` in `(0, 1)`.
-* `Cslib.Circuits.Boolean.localPureClass_wordProblemS5_of_one_le`,
-  `Cslib.Circuits.Boolean.localPureClass_w5STConn_of_one_le`: the same for `β ≥ 1`.
+  connectivity in graphs of width five are in these local classes.
 * `Cslib.Circuits.Boolean.exists_pureReduction_w5STConnProduct`: Proposition 9 of Allender and
   Koucký, nonuniformly: the whole product of a sequence of `5 × 5` Boolean matrices, within the
   same bounds.
@@ -449,7 +443,7 @@ is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `wordPro
 is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
 most `C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and
 oracle gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The
-proposition prints every `β > 0`; `localPureClass_wordProblemS5_of_one_le` has `β ≥ 1`. -/
+proposition prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_wordProblemS5 :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -474,17 +468,6 @@ theorem localPureClass_wordProblemS5 :
         show Fin.append (x ∘ Fin.castAdd (k * (5 * 5))) (x ∘ Fin.natAdd (5 * 5)) = x from
           Fin.append_castAdd_natAdd]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
-
-/-- **The word problem over `S₅` for `β ≥ 1`**, the rest of the range `β > 0` printed in
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet].
-The language `wordProblemS5` is in `[1, n ^ β, 1]` for pure oracle circuits of depth at most one
-with at most `n` wires, by one oracle gate on the whole input. At `β = 1` this meets the printed
-bounds. For `β > 1` the printed number of oracle gates `O(n ^ (1 - β))`, and for large `β` the
-printed depth and adaptivity `O(1/β)`, are below one and are read as at least one. -/
-theorem localPureClass_wordProblemS5_of_one_le {β : ℝ} (hβ : 1 ≤ β) :
-    LocalPureClass 1 (fun _ => 1) (fun n => ⌊(n : ℝ) ^ β⌋₊) (fun _ => 1) (fun n => n)
-      wordProblemS5 wordProblemS5ᶜ :=
-  localPureClass_of_one_le _ hβ
 
 /-! ### Connectivity in graphs of width five -/
 
@@ -537,8 +520,8 @@ is an `A` such that for every `β` in `(0, 1)` there is a `C` such that `w5STCon
 is in `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at
 most `C n` wires, all bounds rounded down. The source's problem outputs the whole
 product; this is one language for each entry `(s, t)`, and `exists_pureReduction_w5STConnProduct`
-computes the whole product. The proposition prints every `β > 0`;
-`localPureClass_w5STConn_of_one_le` has `β ≥ 1`. -/
+computes the whole product. The proposition prints every `β > 0`; see the module docstring for the
+range. -/
 theorem localPureClass_w5STConn (s t : Fin 5) :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -557,17 +540,6 @@ theorem localPureClass_w5STConn (s t : Fin 5) :
       rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hx, ofFn_mem_w5STConn_iff, Fin.append_right]
       simp [layerLetter, matrixLetter]
   exact ⟨A, localPureClass_of_exists_circuit hA⟩
-
-/-- **Connectivity in graphs of width five for `β ≥ 1`**, the rest of the range `β > 0` printed in
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63, \[AK10\] bullet].
-Each language `w5STConn s t` is in `[1, n ^ β, 1]` for pure oracle circuits of depth at most one
-with at most `n` wires, by one oracle gate on the whole input. At `β = 1` this meets the printed
-bounds. For `β > 1` the printed number of oracle gates `O(n ^ (1 - β))`, and for large `β` the
-printed depth and adaptivity `O(1/β)`, are below one and are read as at least one. -/
-theorem localPureClass_w5STConn_of_one_le (s t : Fin 5) {β : ℝ} (hβ : 1 ≤ β) :
-    LocalPureClass 1 (fun _ => 1) (fun n => ⌊(n : ℝ) ^ β⌋₊) (fun _ => 1) (fun n => n)
-      (w5STConn s t) (w5STConn s t)ᶜ :=
-  localPureClass_of_one_le _ hβ
 
 /-- **The bits of the functional version of `W5-STCONN`**
 [AllenderKoucky2010, Section 2.2, pp. 7–8], as the oracle of its reduction: the product oracle for

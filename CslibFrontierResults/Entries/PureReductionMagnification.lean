@@ -31,9 +31,6 @@ register_result "chopr-allender-koucky-locality" where
     Cslib.Circuits.Boolean.exists_pureReduction_balancedFormulaEvaluation
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.localPureClass_balancedFormulaEvaluation_of_one_le,
-    Cslib.Circuits.Boolean.localPureClass_wordProblemS5_of_one_le,
-    Cslib.Circuits.Boolean.localPureClass_w5STConn_of_one_le,
     Cslib.Circuits.Boolean.localPureClass_wordProblemS5,
     Cslib.Circuits.Boolean.localPureClass_w5STConn,
     Cslib.Circuits.Boolean.exists_pureReduction_w5STConnProduct,
@@ -57,13 +54,9 @@ register_result "chopr-allender-koucky-locality" where
     exists_pureReduction_w5STConnProduct computes it by one circuit with 25 outputs within the \
     same bounds, under the oracle w5STConnBits, which answers one bit of a product; it is a \
     circuit statement, since the local classes are for languages. All languages are \
-    total: other bit strings are non-members. For β ≥ 1, the rest of the range β > 0 of \
-    Proposition 63, each of the three languages is in the class [1, n^β, 1] at depth one with at \
-    most n wires: one oracle gate reads the whole input and the oracle is the language itself. \
-    Deviations: for β > 1 the printed number of oracle gates O(n^(1−β)), and for large β the \
-    printed depth and adaptivity O(1/β), are below one and are read as at least one; the \
-    reductions with the bounds above, including the whole-product circuit, are for β in (0, 1), \
-    the range of Allender and Koucký; the BFE \
+    total: other bit strings are non-members. Deviations: the bounds are for 0 < β < 1, \
+    although Proposition 63 says every β > 0 (Allender and Koucký state 0 < ε < 1; for β > 1 \
+    the bound on the number of oracle gates would leave no oracle gates for large n); the BFE \
     reduction cuts the formula tree once into layers of depth about β log n instead of \
     iterating the source's reduction to size 4√n; the source's Dlogtime uniformity is not \
     formalized. The [LW13] bullet and the other open bullets of Proposition 63 are not covered."

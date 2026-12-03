@@ -58,8 +58,6 @@ and `h = 1`; in both cases `t = O(1/ε)`.
 * `Cslib.Circuits.Boolean.localPureClass_of_exists_circuit`: pure oracle circuits of depth
   `O(1/ε)` and `O(n)` wires with `O(n ^ (1 - ε))` oracle gates of fan-in `n ^ ε`, for every `ε`,
   put a language in the local classes.
-* `Cslib.Circuits.Boolean.localPureClass_of_one_le`: for `β ≥ 1` one oracle gate on the whole input
-  puts every language in `[1, n ^ β, 1]`.
 * `Cslib.Circuits.Boolean.exists_pureCircuit_const`, `exists_circuit_of_forall_notMem`: constant
   circuits meet all these bounds.
 
@@ -424,28 +422,6 @@ theorem localPureClass_of_exists_circuit {O L : Language Bool} {A : ℕ}
   · cases op <;> simp
   · exact (heval x).trans (Language.slice_eq_true_iff.2 hx)
   · exact (heval x).trans (Bool.eq_false_iff.2 fun hm => hx (Language.slice_eq_true_iff.1 hm))
-
-/-- **Queries as long as the input.** For `β ≥ 1` every language `L` is in `[1, n ^ β, 1]` for pure
-oracle circuits of depth at most one with at most `n` wires: the oracle is `L` itself, and one
-oracle gate reads the whole input. -/
-theorem localPureClass_of_one_le (L : Language Bool) {β : ℝ} (hβ : 1 ≤ β) :
-    LocalPureClass 1 (fun _ => 1) (fun n => ⌊(n : ℝ) ^ β⌋₊) (fun _ => 1) (fun n => n) L Lᶜ := by
-  refine ⟨L, fun n => ?_⟩
-  have hn : n ≤ ⌊(n : ℝ) ^ β⌋₊ := by
-    refine Nat.le_floor ?_
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · rw [Nat.cast_zero]
-      exact Real.rpow_nonneg le_rfl β
-    · exact Real.self_le_rpow_of_one_le (Nat.one_le_cast.2 hn) hβ
-  let c : Circuit oracleSignature n 1 := Circuit.oneGate (σ := oracleSignature) (.query n) id
-  have hcost (f : OracleOp → ℕ) : c.program.cost f = f (.query n) :=
-    Circuit.cost_program_oneGate _ _ _
-  have hd : c.depth ≤ 1 := (Circuit.depth_oneGate _ _).le
-  refine ⟨⟨c, hd⟩, (hcost OracleOp.arity).le, (hcost OracleOp.queryWeight).le, ?_,
-    (c.depthWith_le_depth fun op => by cases op <;> simp).trans hd,
-    fun x hx => Language.slice_eq_true_iff.2 hx,
-    fun x hx => Bool.eq_false_iff.2 fun hm => hx (Language.slice_eq_true_iff.1 hm)⟩
-  exact (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 ((hcost _).trans (ite_eq_left hn))
 
 end Boolean
 
