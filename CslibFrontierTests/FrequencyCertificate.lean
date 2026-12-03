@@ -86,6 +86,11 @@ example : rc.toSystem.transferFunction 0 = Matrix.of ![![(1 : ℂ)]] := by
   fin_cases i; fin_cases j
   simp [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
 
+/-- The single-input single-output form: `H 0 0 0 = 1`. -/
+example : rc.toSystem.transferFunction 0 0 0 = 1 := by
+  rw [rc.transferFunction_zero_eq_of_dcGain_eq (v := 1) rc_dc (by decide +kernel)]
+  norm_num
+
 /-! ### Sallen–Key low-pass -/
 
 /-- States `v_C1`, `v_C2`; output `v_C2`. -/

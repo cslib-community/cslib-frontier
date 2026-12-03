@@ -148,12 +148,6 @@ theorem cascadeBands_cover :
 /-- The cascade's DC gain, `g₀ = (412499999874/20600434717) (10128749993007/2031312473783)`. -/
 def g₀ : ℚ := 412499999874/20600434717 * (10128749993007/2031312473783)
 
-private theorem hzGain_zero_eq {n : ℕ} {G : RatLTI n 1 1} {v : ℚ}
-    (h : G.dcCheck = true ∧ G.dcGain = [[v]]) : hzGain G.toSystem 0 0 = (v : ℂ) := by
-  simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-  rw [G.transferFunction_zero_eq h.1, h.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-
 /-- **The DC gain of the cascade** is the product of the stages', `g₀ ≈ 99.845`. -/
 theorem cascade_dcGain : cascadeGain 0 = g₀ := by
   have hb₁ : stage1Bands[0]'(by decide) = ⟨0, some 100000, 3983/200, 5007/250⟩ := rfl
@@ -171,9 +165,9 @@ theorem cascade_dcGain : cascadeGain 0 = g₀ := by
     (f := 0) ⟨by norm_num, fun h hh => by rw [Option.mem_some_iff] at hh; subst hh; norm_num⟩
   have e := RatLTI.transferFunction_series_apply stage1LTI stage2LTI
     (stage1LTI.isUnit_of_gainGe h₁.1.2 hm₁) (stage2LTI.isUnit_of_gainGe h₂.1.2 hm₂) 0 0
-  have e₁ := hzGain_zero_eq stage1_dc_check
-  have e₂ := hzGain_zero_eq stage2_dc_check
-  simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul] at e e₁ e₂
+  have e₁ := stage1LTI.transferFunction_zero_eq_of_dcGain_eq stage1_dc_check.1 stage1_dc_check.2
+  have e₂ := stage2LTI.transferFunction_zero_eq_of_dcGain_eq stage2_dc_check.1 stage2_dc_check.2
+  simp only [mul_zero, Complex.ofReal_zero, zero_mul] at e
   simp only [cascadeGain, hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change ‖(stage1LTI.series stage2LTI).toSystem.transferFunction 0 0 0‖ = _
   rw [e, e₁, e₂, g₀, norm_mul]

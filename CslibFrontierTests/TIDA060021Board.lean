@@ -921,8 +921,8 @@ theorem board_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
     boardLTI.toSystem 0 0 0 = _
-  rw [boardLTI.transferFunction_zero_eq board_dc_check.1, board_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [boardLTI.transferFunction_zero_eq_of_dcGain_eq board_dc_check.1 board_dc_check.2]
+  norm_num
 
 /-- The DC gain as a rational number. -/
 theorem boardGain_zero : boardGain 0 = ((3136718746876250000661500/70386309429300261843147 : ℚ) :
@@ -1751,8 +1751,8 @@ theorem ideal_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
     idealLTI.toSystem 0 0 0 = _
-  rw [idealLTI.transferFunction_zero_eq ideal_dc_check.1, ideal_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [idealLTI.transferFunction_zero_eq_of_dcGain_eq ideal_dc_check.1 ideal_dc_check.2]
+  norm_num
 
 /-- The DC gain as a rational number. -/
 theorem idealGain_zero : idealGain 0 = ((3136718746876250000661500/62768880008968458271647 : ℚ) :

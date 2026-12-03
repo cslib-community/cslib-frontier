@@ -659,8 +659,8 @@ theorem stage1_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 5) (m := Fin 1) (p := Fin 1)
     stage1LTI.toSystem 0 0 0 = _
-  rw [stage1LTI.transferFunction_zero_eq stage1_dc_check.1, stage1_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [stage1LTI.transferFunction_zero_eq_of_dcGain_eq stage1_dc_check.1 stage1_dc_check.2]
+  norm_num
 
 /-- The gain bands of `stage1LTI`. -/
 @[expose] public def stage1Bands : List GainBand := [
@@ -944,8 +944,8 @@ theorem stage2_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 5) (m := Fin 1) (p := Fin 1)
     stage2LTI.toSystem 0 0 0 = _
-  rw [stage2LTI.transferFunction_zero_eq stage2_dc_check.1, stage2_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [stage2LTI.transferFunction_zero_eq_of_dcGain_eq stage2_dc_check.1 stage2_dc_check.2]
+  norm_num
 
 /-- The gain bands of `stage2LTI`. -/
 @[expose] public def stage2Bands : List GainBand := [
