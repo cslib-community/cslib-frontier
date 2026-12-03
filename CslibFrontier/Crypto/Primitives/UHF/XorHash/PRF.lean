@@ -38,9 +38,12 @@ Its ideal collision bound multiplies `1 / |Y|` by the number of unordered pairs.
 * `Cslib.Crypto.UHF.eval_realExperiment_xorHashCollisionReduction`: a keyed-table run gives
   the collision game's output distribution.
 * `Cslib.Crypto.UHF.eval_collisionExperiment_xorHash_le_prfAdvantage`: the finite bound of
-  the hybrid step. The uniform strict PPT reduction and asymptotic theorem are tracked in #5790.
+  the hybrid step (the strict PPT word wrapper, law equality, and asymptotic theorem live in
+  `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 * `Cslib.Crypto.UHF.eval_multiQueryExperiment_xorHash_le_prfAdvantage`: the finite multi-query
-  bound, with `Q.choose 2` in the ideal-table term.
+  bound, with `Q.choose 2` in the ideal-table term (its strict PPT word wrapper, law equality, and
+  asymptotic multi-query security live in
+  `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 
 ## References
 
@@ -162,7 +165,8 @@ variable {X Y K : Type} {ℓ : ℕ} [Fintype K] [Nonempty K] [Fintype X] [Decida
 
 /-- A finite-game step toward Theorem 7.6 ([BonehShoup2023], v0.6, §7.2.3, (7.12)).
 The explicit wrapper bounds collision success by its PRF advantage plus `1 / |Y|`.
-Its external queries are bounded by `2 * ℓ`. The uniform strict PPT result remains open. -/
+Its external queries are bounded by `2 * ℓ`. For the strict PPT word version and asymptotic
+theorem, see `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
 theorem eval_collisionExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ → Y)
     (A : ProbComp (CollisionGuess {xs : List X // xs.length ≤ ℓ})) :
     ProbComp.eval (collisionExperiment (fun k => xorHash (F k)) A) true ≤
@@ -181,7 +185,8 @@ theorem eval_collisionExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ
 
 /-- A finite-game step toward Exercise 7.28 ([BonehShoup2023], v0.6, p. 285). The explicit
 wrapper uses at most `Q * ℓ` queries. Its ideal-table loss is `Q.choose 2 / |Y|` because a
-collision uses one unordered pair. The asymptotic efficiency certificate remains open. -/
+collision uses one unordered pair. For the strict PPT word version and asymptotic theorem, see
+`CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
 theorem eval_multiQueryExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ → Y)
     (A : ProbComp (List {xs : List X // xs.length ≤ ℓ})) {Q : ℕ}
     (hQ : ∀ ms ∈ (ProbComp.eval A).support, ms.length ≤ Q) :

@@ -341,6 +341,46 @@ The public setup supplies the key and digest widths. -/
     (key : BitString (keyLen d)) (msg : List Bool) : BitString (inLen d) :=
   BitString.ofList (inLen d) (H n (List.ofFn key) msg)
 
+/-- For any hash width schedule matching `inLen n` on valid queries and any fixed oracle table
+`T : BitString (inLen n) → BitString (outLen n)`, running `hashThenPRFWordReduction` against
+`randomFunctionOracle (inLen n) T` has the exact law of the finite reduction `PRF.hashReduction` for
+`hashThenPRFWordHash keyLen inLen H n n` on the adapted distinguisher forwarding valid requests and
+returning `[]` on malformed ones. Both PRF games run `hashThenPRFWordReduction` against such a
+table: `prfIdealGame` draws `T` uniformly, while `prfRealGame` uses the `BitString.ofList`-encoded
+keyed family via `randomFunctionOracle_keyed` when the family has output width `outLen n`. -/
+theorem interpret_hashThenPRFWordReduction_eq_hashReduction {keyLen inLen outLen : ℕ → ℕ}
+    {valid : ℕ → List Bool → Bool} {H : ℕ → List Bool → List Bool → List Bool} (n : ℕ)
+    (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
+      (H n key msg).length = inLen n)
+    (T : BitString (inLen n) → BitString (outLen n)) (A : OracleDistinguisher) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun req : Unit × List Bool => PMF.pure (randomFunctionOracle (inLen n) T req.2)))
+        (hashThenPRFWordReduction keyLen outLen valid H A n []) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle fun y => PMF.pure (T y))
+        (hashReduction (hashThenPRFWordHash keyLen inLen H n n)
+          (ProbOracleComp.simulate (fun req : Unit × List Bool =>
+            if valid n req.2 then List.ofFn <$> ProbOracleComp.query req.2 else pure [])
+            (A n []))) := by
+  have heval {Query : Type} {spec : Query → Type} (p : ProbOracleComp spec Bool) (f : ∀ q, spec q) :
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) p =
+        ProbComp.eval (p.run fun q => pure (f q)) := by
+    rw [ProbOracleComp.eval_run]
+    simp only [ProbComp.eval_pure]
+  rw [heval, heval]
+  simp only [hashThenPRFWordReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_simulate, ProbComp.eval_bind, BitString.eval_sampleList,
+    BitString.uniformList, PMF.bind_map, Function.comp_def, eval_run_hashReduction]
+  refine congrArg ((PMF.uniformOfFintype (BitString (keyLen n))).bind ·) (funext fun key => ?_)
+  refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
+  by_cases hv : valid n req.2 = true
+  · have hlen := hH (List.ofFn key) req.2 List.length_ofFn hv
+    simp only [hashThenPRFWordHandler, hv, ite_true, ProbOracleComp.run_map,
+      ProbOracleComp.run_query, randomFunctionOracle, hlen, map_pure,
+      List.take_of_length_le List.length_ofFn.le, hashThenPRFWordHash]
+  · simp only [hashThenPRFWordHandler, hv, Bool.false_eq_true, ite_false, ProbOracleComp.run_pure]
+
 /-- The word-model ideal-game step (7.22) of [BonehShoup2023], v0.6, §7.3, printed p. 264.
 The advantage between a random function called on hashed valid words and a random function
 called on the valid words themselves is bounded by the certified collector's success in

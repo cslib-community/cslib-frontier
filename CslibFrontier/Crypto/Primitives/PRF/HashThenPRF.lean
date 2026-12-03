@@ -39,8 +39,10 @@ PRF advantage of any adaptive adversary `A` against `hashThenPRF H F` by the PRF
 These finite-type bounds give query-count and output-length guarantees through
 `Cslib.Crypto.PRF.isQueryBounded_hashReduction` and
 `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`. `IsUniversalHash` supplies a collision
-bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates and
-negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
+bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates,
+word-to-finite law equivalence
+(`Cslib.Crypto.PRF.interpret_hashThenPRFWordReduction_eq_hashReduction`),
+and negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
 `CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`.
 
 Conversely, `Cslib.Crypto.PRF.toOuterMeasure_collision_le_advantage_collisionDistinguisher`
@@ -59,6 +61,7 @@ advantage at least `δ - 1 / |Z|` against `hashThenPRF H F`.
 
 * `Cslib.Crypto.PRF.isQueryBounded_hashReduction`: `B_F` preserves query budgets.
 * `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`: `B'_H` outputs at most `Q` messages.
+* `Cslib.Crypto.PRF.eval_run_hashReduction`: run-level law of `B_F` for an arbitrary oracle.
 * `Cslib.Crypto.PRF.eval_realExperiment_hashThenPRF`: Game 0 is the real experiment of `B_F`, a
   step toward `(7.21)`.
 * `Cslib.Crypto.PRF.advantage_idealExperiment_hashReduction_le`: Game 1 to Game 2, `(7.22)`.
@@ -156,6 +159,16 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
   refine congrArg ((PMF.uniformOfFintype K₂).bind) (funext fun k₂ => ?_)
   simp only [interp_norm, pmf_norm, ProbComp.eval_uniform, ProbOracleComp.interpret_simulate,
     hashThenPRF]
+
+/-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
+hashed queries forwarded to the underlying oracle `O`. -/
+theorem eval_run_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y) (A : Adversary M Z)
+    (O : Y → ProbComp Z) :
+    ProbComp.eval ((hashReduction H A).run O) =
+      (PMF.uniformOfFintype K₁).bind fun k => ProbComp.eval (A.run fun m => O (H k m)) := by
+  simp only [hashReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_simulate, ProbOracleComp.run_query, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
 
 /-- The ideal experiment of `B_F` evaluated via `RandomOracle.answer` on the simulated program. -/
 private theorem eval_idealExperiment_hashReduction [Fintype K₁] [Nonempty K₁] [Fintype Y]
