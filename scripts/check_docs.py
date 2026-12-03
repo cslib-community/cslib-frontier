@@ -5,6 +5,7 @@ import argparse
 from contextlib import closing
 import gzip
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import posixpath
@@ -46,6 +47,7 @@ SHELL_DOC_PAGES = frozenset({
     "tactics.html",
 })
 SITE_SHELL_ASSETS = frozenset({
+    "site-search-textbooks.json",
     "site-search.json",
     "site-shell.css",
     "site-shell.js",
@@ -90,14 +92,16 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
     "noConfusionType",
 })
 HREF_RE = re.compile(r'href="([^"]*)"')
-TAG_HREF_RE = re.compile(r'<(?!base\b)[a-zA-Z][^>]*?\bhref="([^"]*)"', re.IGNORECASE)
+INLINE_FORM_ACTION_VALUE_RE = re.compile(
+    r'\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
+    re.IGNORECASE,
+)
+ASSET_SRC_TAGS = frozenset({"script", "img", "iframe", "source", "video", "audio"})
 REL_URL_ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
-BASE_HREF_RE = re.compile(r'<base\b[^>]*?\bhref="([^"]*)"', re.IGNORECASE)
 NON_MARKUP_RE = re.compile(
     r'<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>',
     re.IGNORECASE | re.DOTALL,
 )
-ID_ATTR_RE = re.compile(r'id="([^"]*)"')
 EMPTY_INSTANCES_FOR_RE = re.compile(
     r'<details id="instances-for-list-([^"]*)" class="instances-for-list">'
     r'<summary>Instances [Ff]or</summary><ul class="instances-for-enum"></ul></details>'
@@ -330,19 +334,68 @@ def checkpoint_cache():
         checkpoint_wal(db)
 
 
-def strip_non_markup(text):
-    return NON_MARKUP_RE.sub("", text)
+class _HTMLPageScanner(HTMLParser):
+    """Single-pass HTML attribute collector handling quoted `>` (e.g. SICI DOIs in `title`)."""
+
+    # Treat raw/RCDATA elements uniformly across Python 3.11–3.13 so tags inside them are ignored.
+    CDATA_CONTENT_ELEMENTS = (
+        "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+    )
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.anchors = set()
+        self.hrefs = []
+        self.srcs = []
+        self.actions = []
+        self.inline_actions = []
+        self.base_href = None
+        self._in_head = True
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "body":
+            self._in_head = False
+        for key, value in attrs:
+            if value is None:
+                continue
+            if (key == "id" and tag not in ("script", "style")) or (tag == "a" and key == "name"):
+                self.anchors.add(value)
+            elif key == "href":
+                if tag == "base":
+                    if self._in_head and self.base_href is None:
+                        self.base_href = value
+                else:
+                    self.hrefs.append(value)
+            elif key == "src" and tag in ASSET_SRC_TAGS:
+                self.srcs.append(value)
+            elif key == "action" and tag == "form":
+                self.actions.append(value)
+            elif key.startswith("on") and "form.action" in value:
+                for match in INLINE_FORM_ACTION_VALUE_RE.finditer(value):
+                    self.inline_actions.append(
+                        match.group(1) if match.group(1) is not None else match.group(2)
+                    )
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self._in_head = False
 
 
-def effective_page_dir(rel_page, markup):
-    """Return the directory against which browsers resolve relative links on `rel_page`."""
+def _scan_html_page(text):
+    scanner = _HTMLPageScanner()
+    scanner.feed(text)
+    scanner.close()
+    return scanner
+
+
+def _resolve_base_dir(rel_page, base_href):
     page_dir = posixpath.dirname(rel_page)
-    head_end = markup.lower().find("</head>")
-    head = markup[:head_end] if head_end != -1 else markup[:4096]
-    base_match = BASE_HREF_RE.search(head)
-    if base_match is None:
+    if base_href is None:
         return page_dir
-    split = urlsplit(html.unescape(base_match.group(1)))
+    split = urlsplit(base_href)
     if split.scheme or split.netloc or not split.path:
         return page_dir
     raw_base = unquote(split.path)
@@ -354,6 +407,19 @@ def effective_page_dir(rel_page, markup):
     else:
         norm = posixpath.normpath(posixpath.dirname(joined))
     return "" if norm == "." else norm
+
+
+def strip_non_markup(text):
+    return NON_MARKUP_RE.sub("", text)
+
+
+def effective_page_dir(rel_page, markup):
+    """Return the directory against which browsers resolve relative links on `rel_page`."""
+    head_end = markup.lower().find("</head>")
+    head = markup[:head_end] if head_end != -1 else markup[:4096]
+    if "<base" not in head.lower():
+        return posixpath.dirname(rel_page)
+    return _resolve_base_dir(rel_page, _scan_html_page(head).base_href)
 
 
 def resolve_relative_href(rel_page, href, base_dir=None):
@@ -423,10 +489,19 @@ def is_external_doc_relpath(norm):
     return top not in NON_EXTERNAL_ROOTS
 
 
+def is_local_doc_module_relpath(norm):
+    if not norm or not norm.endswith(".html"):
+        return False
+    top = norm.split("/", 1)[0]
+    if "/" not in norm:
+        top = top[:-len(".html")]
+    return top in LOCAL_DOC_ROOTS
+
+
 def page_anchors(page_path, cache=None):
     if cache is not None and page_path in cache:
         return cache[page_path]
-    anchors = {html.unescape(i) for i in ID_ATTR_RE.findall(page_path.read_text())}
+    anchors = _scan_html_page(page_path.read_text()).anchors
     if cache is not None:
         cache[page_path] = anchors
     return anchors
@@ -515,6 +590,12 @@ def load_external_targets(docs):
 
 
 def rewrite_external_dependency_links(docs, index, external_pages):
+    """Point links to dependency pages at the published Mathlib documentation.
+
+    The published site follows Mathlib `master`, so it can lack a page of the pinned Mathlib
+    (#9847). Such a page is kept when something links to it, with its own links rewritten in
+    turn. Returns the kept pages.
+    """
     manifest_path = docs.parent / EXTERNAL_TARGETS_FILE
     has_published_manifest = False
     legacy_local_pages = set()
@@ -592,19 +673,27 @@ def rewrite_external_dependency_links(docs, index, external_pages):
             )
         )
 
-    for page in sorted(docs.rglob("*.html")):
-        if not page.is_file():
-            continue
+    kept_pages = set()
+    pending_kept_pages = []
+
+    def rewrite_page(page):
         rel_page = page.relative_to(docs).as_posix()
-        if (
-            rel_page in ("navbar.html", "404.html")
-            or rel_page in external_pages
-            or is_subsite_relpath(rel_page)
-        ):
-            continue
         text = page.read_text()
         if 'data-site-shell="home"' in text:
-            continue
+            return
+
+        def keep_local_target(norm, query, fragment):
+            """Link to our own copy of a dependency page that the published site lacks."""
+            if norm not in kept_pages:
+                if norm not in external_pages or not (docs / norm).is_file():
+                    return None
+                kept_pages.add(norm)
+                pending_kept_pages.append(norm)
+            relative = posixpath.relpath(norm, posixpath.dirname(rel_page) or ".")
+            query_suffix = f"?{query}" if query is not None else ""
+            frag_suffix = f"#{fragment}" if fragment else ""
+            local = f"{quote(relative)}{query_suffix}{frag_suffix}"
+            return f'href="{html.escape(local, quote=True)}"'
 
         def resolve_published_target(norm, query, fragment, display_path):
             anchor = unquote(fragment) if fragment else None
@@ -623,11 +712,17 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 elif norm in published_targets["pages"]:
                     target_norm, target_fragment = norm, None
                 else:
-                    raise ValueError(f"Broken dependency link in {rel_page}: {display_path}")
-            else:
-                require(norm in published_targets["pages"],
-                        f"Broken dependency link in {rel_page}: {display_path}")
+                    kept = keep_local_target(norm, query, fragment)
+                    require(kept is not None,
+                            f"Broken dependency link in {rel_page}: {display_path}")
+                    return kept
+            elif norm in published_targets["pages"]:
                 target_norm, target_fragment = norm, None
+            else:
+                kept = keep_local_target(norm, query, None)
+                require(kept is not None,
+                        f"Broken dependency link in {rel_page}: {display_path}")
+                return kept
             query_suffix = f"?{query}" if query is not None else ""
             frag_suffix = f"#{target_fragment}" if target_fragment else ""
             rewritten = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}{frag_suffix}"
@@ -692,6 +787,22 @@ def rewrite_external_dependency_links(docs, index, external_pages):
         if updated != text:
             page.write_text(updated)
 
+    for page in sorted(docs.rglob("*.html")):
+        if not page.is_file():
+            continue
+        rel_page = page.relative_to(docs).as_posix()
+        if (
+            rel_page in ("navbar.html", "404.html")
+            or rel_page in external_pages
+            or is_subsite_relpath(rel_page)
+        ):
+            continue
+        rewrite_page(page)
+    while pending_kept_pages:
+        page = docs / pending_kept_pages.pop()
+        sanitize_dependency_code_links(docs, index.get("modules", ()), pages=(page,))
+        rewrite_page(page)
+
     if not has_published_manifest:
         manifest_path.write_text(json.dumps({
             "source": "published",
@@ -706,6 +817,7 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 for name, target in sorted(published_targets["declarations"].items())
             },
         }, ensure_ascii=False, separators=(",", ":")))
+    return kept_pages
 
 
 def remove_empty_parents(path, stop):
@@ -731,11 +843,11 @@ def trim_navbar(navbar_path, pruned_pages):
     navbar_path.write_text(text)
 
 
-def sanitize_dependency_code_links(docs, modules=(), pruned_pages=()):
+def sanitize_dependency_code_links(docs, modules=(), pruned_pages=(), pages=None):
     if not docs.is_dir():
         return
     page_to_module = {module.replace(".", "/") + ".html": module for module in modules}
-    for page in sorted(docs.rglob("*.html")):
+    for page in (sorted(docs.rglob("*.html")) if pages is None else pages):
         if not page.is_file():
             continue
         rel_page = page.relative_to(docs).as_posix()
@@ -980,9 +1092,12 @@ def trim_output():
     pruned_pages = {module.replace(".", "/") + ".html" for module in pruned_modules}
 
     sanitize_dependency_code_links(docs, modules, pruned_pages)
-    rewrite_external_dependency_links(docs, index, pruned_pages)
+    kept_pages = rewrite_external_dependency_links(docs, index, pruned_pages)
+    if kept_pages:
+        print(f"Kept {len(kept_pages)} dependency pages that the published Mathlib "
+              f"documentation lacks: {', '.join(sorted(kept_pages))}")
 
-    for rel_page in sorted(pruned_pages):
+    for rel_page in sorted(pruned_pages - kept_pages):
         page = docs / rel_page
         if page.is_file():
             page.unlink()
@@ -1053,44 +1168,109 @@ def verify_external_doc_target(raw_target, external_targets, *,
             )
 
 
+def resolve_site_target(rel_page, unescaped, base_dir, site_path_root, *, allow_fragment_only=False):
+    """Return `(norm, display, fragment)` for a local site reference, or `None` to skip."""
+    if not unescaped:
+        return None
+    if unescaped.startswith(API_DOCS_URL):
+        path_part, _, fragment = split_href_target(unescaped[len(API_DOCS_URL):])
+        rel_target = unquote(path_part) or "index.html"
+        return (normalize_doc_relpath(rel_target), rel_target, fragment)
+    if (
+        unescaped == site_path_root
+        or unescaped.startswith((API_DOCS_PATH, f"{site_path_root}#", f"{site_path_root}?"))
+    ):
+        suffix = (
+            unescaped[len(API_DOCS_PATH):]
+            if unescaped.startswith(API_DOCS_PATH)
+            else unescaped[len(site_path_root):]
+        )
+        path_part, _, fragment = split_href_target(suffix)
+        rel_target = unquote(path_part) or "index.html"
+        return (normalize_doc_relpath(rel_target), rel_target, fragment)
+    split = urlsplit(unescaped)
+    if split.scheme or split.netloc:
+        return None
+    _, _, fragment = split_href_target(unescaped)
+    if not split.path:
+        return (rel_page, rel_page, fragment) if (allow_fragment_only and fragment) else None
+    norm = resolve_relative_href(rel_page, unescaped, base_dir=base_dir)
+    if norm is None:
+        return None
+    return (norm, norm, fragment)
+
+
 def check_internal_links(docs):
+    docs_root = docs.resolve()
     pages = sorted(page for page in docs.rglob("*.html") if page.is_file())
     checked_targets = {}
+    anchor_cache = {}
     external_targets = load_external_targets(docs)
     site_path_root = API_DOCS_PATH.rstrip("/")
+
+    def lookup_target(norm):
+        if norm not in checked_targets:
+            target = resolve_doc_target(docs, norm)
+            checked_targets[norm] = target if (target is not None and target.is_file()) else None
+        return checked_targets[norm]
+
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
-        markup = strip_non_markup(page.read_text())
-        base_dir = effective_page_dir(rel_page, markup)
-        for raw in TAG_HREF_RE.findall(markup):
-            unescaped = html.unescape(raw)
-            if unescaped.startswith(MATHLIB_DOCS_URL):
+        page_resolved = page.resolve()
+        scanned = _scan_html_page(page.read_text())
+        anchor_cache[page_resolved] = scanned.anchors
+        base_dir = _resolve_base_dir(rel_page, scanned.base_href)
+
+        def check_target(value, label, *, check_fragment=False):
+            cleaned = value.strip()
+            resolved = resolve_site_target(
+                rel_page, cleaned, base_dir, site_path_root,
+                allow_fragment_only=check_fragment,
+            )
+            if resolved is None:
+                return
+            norm, display, fragment = resolved
+            if norm is None:
+                raise ValueError(f"Broken internal {label} in {rel_page}: {display}")
+            target = lookup_target(norm)
+            require(target is not None, f"Broken internal {label} in {rel_page}: {norm}")
+            if not check_fragment or not fragment or target.suffix.lower() != ".html":
+                return
+            anchor = unquote(fragment)
+            if (
+                "=" in fragment
+                or "=" in anchor
+                or (anchor.isascii() and anchor.lower() == "top")
+            ):
+                return
+            anchors = page_anchors(target, anchor_cache)
+            if anchor not in anchors and fragment not in anchors:
+                target_rel = target.relative_to(docs_root).as_posix()
+                parent, _, suffix = anchor.rpartition(".")
+                if not (
+                    is_local_doc_module_relpath(rel_page)
+                    and is_local_doc_module_relpath(target_rel)
+                    and suffix in GENERATED_RECURSOR_SUFFIXES
+                    and parent in anchors
+                ):
+                    raise ValueError(f"Broken internal anchor in {rel_page}: {norm}#{anchor}")
+
+        for href in scanned.hrefs:
+            cleaned = href.strip()
+            if cleaned.startswith(MATHLIB_DOCS_URL):
                 verify_external_doc_target(
-                    unescaped[len(MATHLIB_DOCS_URL):],
+                    cleaned[len(MATHLIB_DOCS_URL):],
                     external_targets, context_page=rel_page,
                 )
                 continue
-            if unescaped.startswith(API_DOCS_URL):
-                path_part, _, _ = split_href_target(unescaped[len(API_DOCS_URL):])
-                rel_target = unquote(path_part) or "index.html"
-                norm = normalize_doc_relpath(rel_target)
-            elif unescaped == site_path_root or unescaped.startswith(API_DOCS_PATH):
-                suffix = unescaped[len(API_DOCS_PATH):] if unescaped.startswith(API_DOCS_PATH) else ""
-                path_part, _, _ = split_href_target(suffix)
-                rel_target = unquote(path_part) or "index.html"
-                norm = normalize_doc_relpath(rel_target)
-            else:
-                norm = resolve_relative_href(rel_page, unescaped, base_dir=base_dir)
-                if norm is None:
-                    continue
-                rel_target = norm
-            if norm is None:
-                raise ValueError(f"Broken internal link in {rel_page}: {rel_target}")
-            exists = checked_targets.get(norm)
-            if exists is None:
-                exists = is_published_doc_file(docs, norm)
-                checked_targets[norm] = exists
-            require(exists, f"Broken internal link in {rel_page}: {norm}")
+            check_target(href, "link", check_fragment=True)
+
+        for action in scanned.actions:
+            check_target(action, "form action")
+        for action in scanned.inline_actions:
+            check_target(action, "form action")
+        for src in scanned.srcs:
+            check_target(src, "asset")
 
 
 def check_module_inventory(names, expected, label):
@@ -1165,17 +1345,16 @@ def check_guide_links():
     docs = ROOT / "docbuild/.lake/build/doc"
     pages = sorted((ROOT / "guide/.lake/build/site/html-multi").rglob("*.html"))
     require(pages, "Missing guide output")
-    local_link_re = re.compile(r'<[a-zA-Z][^>]*?\bhref="' + re.escape(API_DOCS_URL) + r'([^"]*)"')
-    external_link_re = re.compile(
-        r'<[a-zA-Z][^>]*?\bhref="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"'
-    )
     anchors = {}
     local_links = set()
     external_links = set()
     for page in pages:
-        markup = strip_non_markup(page.read_text())
-        local_links.update(html.unescape(target) for target in local_link_re.findall(markup))
-        external_links.update(html.unescape(target) for target in external_link_re.findall(markup))
+        for href in _scan_html_page(page.read_text()).hrefs:
+            cleaned = href.strip()
+            if cleaned.startswith(API_DOCS_URL):
+                local_links.add(cleaned[len(API_DOCS_URL):])
+            elif cleaned.startswith(MATHLIB_DOCS_URL):
+                external_links.add(cleaned[len(MATHLIB_DOCS_URL):])
     for target in sorted(local_links):
         path, _, fragment = split_href_target(target)
         rel_path = unquote(path) or "index.html"
@@ -1184,10 +1363,7 @@ def check_guide_links():
         require(file is not None and file.is_file(),
                 f"Guide links to a missing documentation page: {path}")
         if fragment:
-            if file not in anchors:
-                ids = re.findall(r'id="([^"]*)"', file.read_text())
-                anchors[file] = {html.unescape(i) for i in ids}
-            require(unquote(fragment) in anchors[file],
+            require(unquote(fragment) in page_anchors(file, anchors),
                     f"Guide links to a missing documentation anchor: {target}")
     external_targets = load_external_targets(docs)
     for target in sorted(external_links):

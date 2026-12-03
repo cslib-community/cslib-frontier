@@ -6,16 +6,18 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 import CslibFrontier.Algorithms.ShortestPaths.Power
+import CslibFrontier.Algorithms.ShortestPaths.Potential
 import Mathlib.Data.Fin.VecNotation
 
 /-!
-# All-pairs shortest paths and the (min,+) product
+# All-pairs shortest paths and certifying Bellman–Ford potential tests
 
-Kernel-checked runs of Floyd–Warshall, repeated squaring with schoolbook (min,+) products and the
-(min,+) product through APSP on the tripartite graph, over `MinTropical (WithTop ℤ)` with a
-negative edge and with the honest oracle; their exact query counts; negative-cycle detection on a
-graph with and without a negative cycle; and the general theorems instantiated, which shows that
-their hypotheses are satisfiable.
+Kernel-checked runs of:
+* Floyd–Warshall, repeated squaring, and the `(min, +)` tripartite reduction over
+  `MinTropical (WithTop ℤ)` with a negative edge and exact query counts;
+* Certifying Bellman–Ford (`ArcGraph.findNegCycleOrPotential`) on boundary multigraphs: a feasible
+  graph with a negative edge, a negative 2-cycle, parallel arcs between the same endpoints, and a
+  negative self-loop.
 -/
 
 namespace CslibFrontierTests.ShortestPaths
@@ -98,5 +100,62 @@ example (W : Matrix (Fin 9) (Fin 9) T) :
     (apspBySquaring (schoolbookMatMul 9 9 9) W).cost oracle (ArithQuery.weight 1 1) = 3 * 1377 := by
   rw [cost_apspBySquaring_schoolbook]
   decide
+
+/-! ### Certifying Bellman–Ford on multigraph boundaries (`ArcGraph`) -/
+
+private structure TestArc (V : Type) where
+  src : V
+  dst : V
+  weight : ℤ
+  deriving DecidableEq
+
+private def testGraph (V : Type) : ArcGraph V (TestArc V) ℤ where
+  src := TestArc.src
+  dst := TestArc.dst
+  weight := TestArc.weight
+
+/-- Weighted arc list with negative edge `1 → 2` (`-2`) and no negative cycles (`1 → 2 → 1` has
+weight `1`). -/
+private def potArcs : List (TestArc (Fin 3)) :=
+  [⟨0, 1, 4⟩, ⟨0, 2, 5⟩, ⟨1, 2, -2⟩, ⟨2, 1, 3⟩]
+
+/-- Changing `2 → 1` to weight `1` creates the negative 2-cycle `1 → 2 → 1` of weight `-1`. -/
+private def negArcs : List (TestArc (Fin 3)) :=
+  [⟨0, 1, 4⟩, ⟨0, 2, 5⟩, ⟨1, 2, -2⟩, ⟨2, 1, 1⟩]
+
+/-- Parallel arcs `0 → 1` of weights `5` and `-3` together with `1 → 0` of weight `2` create a
+negative 2-cycle of weight `-1` using the lighter parallel arc. -/
+private def parallelArcs : List (TestArc (Fin 2)) :=
+  [⟨0, 1, 5⟩, ⟨0, 1, -3⟩, ⟨1, 0, 2⟩]
+
+/-- On `potArcs`, certifying Bellman–Ford returns a feasible potential `π`. -/
+example :
+    ((testGraph (Fin 3)).findNegCycleOrPotential (List.finRange 3) potArcs).elim
+      (fun _ => false)
+      (fun π => potArcs.all fun e => decide (π e.dst ≤ π e.src + e.weight)) = true := by
+  decide +kernel
+
+/-- On `negArcs`, certifying Bellman–Ford extracts a simple negative-weight cycle of weight `-1`. -/
+example :
+    ((testGraph (Fin 3)).findNegCycleOrPotential (List.finRange 3) negArcs).elim
+      (fun cyc => decide ((testGraph (Fin 3)).IsSimpleCycle (· ∈ negArcs) cyc) &&
+        decide ((testGraph (Fin 3)).walkWeight cyc = -1))
+      (fun _ => false) = true := by
+  decide +kernel
+
+/-- On `parallelArcs`, certifying Bellman–Ford extracts the negative cycle through the lighter
+parallel arc. -/
+example :
+    ((testGraph (Fin 2)).findNegCycleOrPotential (List.finRange 2) parallelArcs).elim
+      (fun cyc => decide ((testGraph (Fin 2)).IsSimpleCycle (· ∈ parallelArcs) cyc) &&
+        decide ((testGraph (Fin 2)).walkWeight cyc = -1))
+      (fun _ => false) = true := by
+  decide +kernel
+
+/-- On a negative self-loop, certifying Bellman–Ford extracts `[⟨0, 0, -1⟩]`. -/
+example :
+    (testGraph (Fin 1)).findNegCycleOrPotential (List.finRange 1) [⟨0, 0, -1⟩] =
+      Sum.inl [⟨0, 0, -1⟩] := by
+  decide +kernel
 
 end CslibFrontierTests.ShortestPaths

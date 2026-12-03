@@ -166,17 +166,17 @@ private theorem ratTable_encoding_bounds (M : RatTable) :
       ∀ i : Fin M.numRows, ∀ j : Fin M.numCols,
         (M.toMatrix i j).num.natAbs ≤ 2 ^ L ∧ (M.toMatrix i j).den ≤ 2 ^ L := by
   intro L
-  have hL : (encPair encUnary (encPair encUnary (encList (encList encRat)))
+  have hL : (encProd encUnary (encProd encUnary (encList (encList encRat)))
       (M.numRows, M.numCols, M.rows)).length = L := by
     rw [← RatTable.enc_apply]
-  have hp2 : (encPair encUnary (encList (encList encRat)) (M.numCols, M.rows)).length ≤ L :=
-    (length_le_encPair_right encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
+  have hp2 : (encProd encUnary (encList (encList encRat)) (M.numCols, M.rows)).length ≤ L :=
+    (length_le_encProd_right encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
   have hrows : (encUnary M.numRows).length ≤ L :=
-    (length_le_encPair_left encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
+    (length_le_encProd_left encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
   have hcols : (encUnary M.numCols).length ≤ L :=
-    (length_le_encPair_left encUnary _ (M.numCols, M.rows)).trans hp2
+    (length_le_encProd_left encUnary _ (M.numCols, M.rows)).trans hp2
   have hmat : (encList (encList encRat) M.rows).length ≤ L :=
-    (length_le_encPair_right encUnary _ (M.numCols, M.rows)).trans hp2
+    (length_le_encProd_right encUnary _ (M.numCols, M.rows)).trans hp2
   refine ⟨by simpa only [encUnary_apply, List.length_replicate] using hrows,
     by simpa only [encUnary_apply, List.length_replicate] using hcols, fun i j => ?_⟩
   simp only [Cslib.RowTable.toMatrix_apply, Cslib.RowTable.entry]
@@ -202,11 +202,11 @@ private theorem linearSystemInput_encoding_bounds (sys : LinearSystemInput) :
   have hm : (RatTable.enc sys.matrix).length ≤ L := by
     dsimp only [L]
     rw [LinearSystemInput.enc_apply]
-    exact length_le_encPair_left RatTable.enc (encList encRat) (sys.matrix, sys.rhs)
+    exact length_le_encProd_left RatTable.enc (encList encRat) (sys.matrix, sys.rhs)
   have hr : (encList encRat sys.rhs).length ≤ L := by
     dsimp only [L]
     rw [LinearSystemInput.enc_apply]
-    exact length_le_encPair_right RatTable.enc (encList encRat) (sys.matrix, sys.rhs)
+    exact length_le_encProd_right RatTable.enc (encList encRat) (sys.matrix, sys.rhs)
   obtain ⟨hmr, hmc, hment⟩ := ratTable_encoding_bounds sys.matrix
   refine ⟨hmr.trans hm, hmc.trans hm, fun i j => ?_, fun i => list_getD_rat_bounds hr⟩
   have hij := hment i j
@@ -274,7 +274,7 @@ private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : 
   have htable_enc : (IntTable.enc st.table).length ≤
       2 * T.numRows + 1 +
         (2 * T.numCols + 1 + T.numRows * (2 * (T.numCols * (2 * (sS + 1) + 1)) + 1)) := by
-    rw [IntTable.enc_apply, length_encPair, length_encPair, encUnary_apply, List.length_replicate,
+    rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
       encUnary_apply, List.length_replicate]
     dsimp only
     rw [hinv.dims.1, hinv.dims.2]
@@ -293,7 +293,7 @@ private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : 
       (Nat.mul_le_mul_right _ (by rw [← hinv.len_eq]; exact hk_le))
     simp only [encUnary_apply, List.length_replicate]
     exact (hinv.col_dim c hc).le
-  rw [BareissState.enc_apply, length_encPair, length_encPair, length_encPair]
+  rw [BareissState.enc_apply, length_encProd, length_encProd, length_encProd]
   dsimp only [bareissStateSizeBound, sS] at *
   gcongr
 
@@ -314,7 +314,7 @@ private theorem ratTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => (M a).entry (i a) (j a)) encIn encRat := by
   have hbase : ComputableInPolyTime (fun p : (RatTable × ℕ) × ℕ => p.1.1.entry p.1.2 p.2)
-      (encPair (encPair RatTable.enc encUnary) encUnary) encRat := by
+      (encProd (encProd RatTable.enc encUnary) encUnary) encRat := by
     unfold Cslib.RowTable.entry
     fun_prop
   exact hbase.comp ((hM.prod hi).prod hj)
@@ -335,7 +335,7 @@ private theorem normalizedRatRow_poly {α : Type} {encIn : α ↪ List Bool}
     (hr : ComputableInPolyTime r encIn encUnary) :
     ComputableInPolyTime (fun a => normalizedRatRow (M a) (r a)) encIn (encList encRat) := by
   have hbase : ComputableInPolyTime (fun p : RatTable × ℕ => normalizedRatRow p.1 p.2)
-      (encPair RatTable.enc encUnary) (encList encRat) := by
+      (encProd RatTable.enc encUnary) (encList encRat) := by
     unfold normalizedRatRow
     exact mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
   exact hbase.comp (hM.prod hr)
@@ -362,7 +362,7 @@ theorem rowDenomProd_computableInPolyTime :
     have hlen : (encList encRat (consumed ++ [value])).length =
         (encList encRat consumed).length + (2 * (encRat value).length + 1) := by
       rw [encList_append, List.length_append, encList_cons, encList_nil,
-        List.append_nil, length_frame]
+        List.append_nil, length_delimit]
     rw [hlen]
     have hpow : 2 ^ ((encList encRat consumed).length + (encRat value).length) ≤
         2 ^ ((encList encRat consumed).length + (2 * (encRat value).length + 1)) :=
@@ -389,13 +389,13 @@ theorem clearRow_computableInPolyTime :
     ComputableInPolyTime clearRow (encList encRat) (encList encIntBin) := by
   unfold clearRow
   have hdiv : ComputableInPolyTime (fun p : List ℚ × ℚ => rowDenomProd p.1 / p.2.den)
-      (encPair (encList encRat) encRat) encNat :=
+      (encProd (encList encRat) encRat) encNat :=
     binary_div' (rowDenomProd_poly (fst (encList encRat) encRat))
       (rat_den.comp (snd _ _))
   have hcast : ComputableInPolyTime Int.ofNat encNat encIntBin := intBin_natCast
   have hmul : ComputableInPolyTime
       (fun p : List ℚ × ℚ => p.2.num * Int.ofNat (rowDenomProd p.1 / p.2.den))
-      (encPair (encList encRat) encRat) encIntBin :=
+      (encProd (encList encRat) encRat) encIntBin :=
     intBin_mul' (rat_num.comp (snd _ _)) (hcast.comp hdiv)
   exact mapWithInput (.id') hmul
 
@@ -420,7 +420,7 @@ private theorem clearDenoms_poly {α : Type} {encIn : α ↪ List Bool} {M : α 
 
 private theorem findPivotRow_base :
     ComputableInPolyTime (fun p : BareissState × ℕ => findPivotRow p.1 p.2)
-      (encPair BareissState.enc encUnary) (encOption encUnary) := by
+      (encProd BareissState.enc encUnary) (encOption encUnary) := by
   unfold findPivotRow
   exact findWithInput (unary_range' (by fun_prop)) (by fun_prop)
 
@@ -430,13 +430,13 @@ private theorem findPivotRow_poly {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun a => findPivotRow (st a) (c a)) encIn (encOption encUnary) :=
   @ComputableInPolyTime.comp α (BareissState × ℕ) (Option ℕ) encIn
-    (encPair BareissState.enc encUnary) (encOption encUnary)
+    (encProd BareissState.enc encUnary) (encOption encUnary)
     (fun p => findPivotRow p.1 p.2) (fun a => (st a, c a))
     findPivotRow_base (hst.prod hc)
 
 private theorem bareissStep_base :
     ComputableInPolyTime (fun p : BareissState × ℕ => bareissStep p.1 p.2)
-      (encPair BareissState.enc encUnary) BareissState.enc := by
+      (encProd BareissState.enc encUnary) BareissState.enc := by
   dsimp only [bareissStep, Cslib.RowTable.tabulate]
   option_match_to_elim
   exact ComputableInPolyTime.optionElimWithInput findPivotRow_base
@@ -448,7 +448,7 @@ private theorem bareissStep_poly {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun a => bareissStep (st a) (c a)) encIn BareissState.enc :=
   @ComputableInPolyTime.comp α (BareissState × ℕ) BareissState encIn
-    (encPair BareissState.enc encUnary) BareissState.enc
+    (encProd BareissState.enc encUnary) BareissState.enc
     (fun p => bareissStep p.1 p.2) (fun a => (st a, c a))
     bareissStep_base (hst.prod hc)
 
@@ -522,12 +522,12 @@ private theorem augmentRatTable_poly {α : Type} {encIn : α ↪ List Bool}
     (hb : ComputableInPolyTime b encIn (encList encRat)) :
     ComputableInPolyTime (fun a => augmentRatTable (A a) (b a)) encIn RatTable.enc := by
   have hbase : ComputableInPolyTime (fun p : RatTable × List ℚ => augmentRatTable p.1 p.2)
-      (encPair RatTable.enc (encList encRat)) RatTable.enc := by
+      (encProd RatTable.enc (encList encRat)) RatTable.enc := by
     unfold augmentRatTable
     have hrows : ComputableInPolyTime
         (fun p : RatTable × List ℚ =>
           (List.range p.1.numRows).map fun i => normalizedRatRow p.1 i ++ [p.2.getD i 0])
-        (encPair RatTable.enc (encList encRat)) (encList (encList encRat)) :=
+        (encProd RatTable.enc (encList encRat)) (encList (encList encRat)) :=
       mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
     fun_prop
   exact hbase.comp (hA.prod hb)
@@ -579,7 +579,7 @@ private theorem scaledIntRow_poly {α : Type} {encIn : α ↪ List Bool}
     (hr : ComputableInPolyTime r encIn encUnary) :
     ComputableInPolyTime (fun a => scaledIntRow (T a) (Δ a) (r a)) encIn (encList encRat) := by
   have hbase : ComputableInPolyTime (fun p : (IntTable × ℤ) × ℕ => scaledIntRow p.1.1 p.1.2 p.2)
-      (encPair (encPair IntTable.enc encIntBin) encUnary) (encList encRat) := by
+      (encProd (encProd IntTable.enc encIntBin) encUnary) (encList encRat) := by
     unfold scaledIntRow
     exact mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
   exact hbase.comp ((hT.prod hΔ).prod hr)
@@ -592,7 +592,7 @@ private theorem selectRatRows_poly {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime (fun a => selectRatRows (M a) (idxs a))
       encIn (encList (encList encRat)) := by
   have hbase : ComputableInPolyTime (fun p : RatTable × List ℕ => selectRatRows p.1 p.2)
-      (encPair RatTable.enc (encList encUnary)) (encList (encList encRat)) := by
+      (encProd RatTable.enc (encList encUnary)) (encList (encList encRat)) := by
     unfold selectRatRows
     exact mapWithInput (snd _ _) (by fun_prop)
   exact hbase.comp (hM.prod hidxs)
@@ -605,7 +605,7 @@ private theorem computeNonPivotCols_poly {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime (fun a => computeNonPivotCols (n a) (cols a))
       encIn (encList encUnary) := by
   have hbase : ComputableInPolyTime (fun p : ℕ × List ℕ => computeNonPivotCols p.1 p.2)
-      (encPair encUnary (encList encUnary)) (encList encUnary) := by
+      (encProd encUnary (encList encUnary)) (encList encUnary) := by
     unfold computeNonPivotCols
     exact filterWithInput (unary_range' (fst _ _)) (by fun_prop)
   exact hbase.comp (hn.prod hcols)
@@ -617,7 +617,7 @@ private theorem buildKernelVec_poly {α : Type} {encIn : α ↪ List Bool}
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => buildKernelVec (st a) (j a)) encIn (encList encRat) := by
   have hbase : ComputableInPolyTime (fun p : BareissState × ℕ => buildKernelVec p.1 p.2)
-      (encPair BareissState.enc encUnary) (encList encRat) := by
+      (encProd BareissState.enc encUnary) (encList encRat) := by
     unfold buildKernelVec
     option_match_to_elim
     refine mapWithInput (unary_range' (by fun_prop)) ?_

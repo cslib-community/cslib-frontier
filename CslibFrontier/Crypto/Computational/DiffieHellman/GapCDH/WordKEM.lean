@@ -505,7 +505,7 @@ private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
     {table : α → List DHKEMSimEntry}
     {select : α → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
     (htable : ComputableInPolyTime table input (encList encDHKEMSimEntry))
-    (hselect : IsOraclePPTOn (encPair input encDHKEMSimEntry) (encOption encBits)
+    (hselect : IsOraclePPTOn (encProd input encDHKEMSimEntry) (encOption encBits)
       (fun p => select p.1 p.2))
     (hval : ∀ a e v, some v ∈ OracleComp.support (select a e) →
       v.length ≤ e.elem.length + e.key.length) :
@@ -513,34 +513,34 @@ private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
       (fun a => (table a).findSomeM? (select a)) := by
   have hisEmpty : ComputableInPolyTime
       (fun p : α × SearchState => p.2.remaining.isEmpty)
-      (encPair input encSearchState) encBool :=
+      (encProd input encSearchState) encBool :=
     (ComputableInPolyTime.listIsEmpty' encDHKEMSimEntry).comp
       (by polytime)
   have hcond : ComputableInPolyTime
       (fun p : α × SearchState => p.2.found.isSome || p.2.remaining.isEmpty)
-      (encPair input encSearchState) encBool := by polytime
-  have hyes : IsOraclePPTOn (encPair input encSearchState) encSearchState
+      (encProd input encSearchState) encBool := by polytime
+  have hyes : IsOraclePPTOn (encProd input encSearchState) encSearchState
       (fun p => pure ⟨[], p.2.found⟩) :=
     ComputableInPolyTime.isOraclePPTOn (Operation := Unit) (by polytime)
   have hprep : ComputableInPolyTime
       (fun p : α × SearchState => (p.1, p.2.remaining.headD ⟨false, [], []⟩))
-      (encPair input encSearchState) (encPair input encDHKEMSimEntry) := by polytime
+      (encProd input encSearchState) (encProd input encDHKEMSimEntry) := by polytime
   have htail : ComputableInPolyTime
       (fun q : (α × SearchState) × Option (List Bool) => q.1.2.remaining.tail)
-      (encPair (encPair input encSearchState) (encOption encBits))
+      (encProd (encProd input encSearchState) (encOption encBits))
       (encList encDHKEMSimEntry) :=
     (ComputableInPolyTime.listTail encDHKEMSimEntry).comp
       (by polytime)
   have hpost : ComputableInPolyTime
       (fun q : (α × SearchState) × Option (List Bool) =>
         if q.2.isSome then SearchState.mk [] q.2 else ⟨q.1.2.remaining.tail, none⟩)
-      (encPair (encPair input encSearchState) (encOption encBits)) encSearchState := by polytime
-  have hno : IsOraclePPTOn (encPair input encSearchState) encSearchState
+      (encProd (encProd input encSearchState) (encOption encBits)) encSearchState := by polytime
+  have hno : IsOraclePPTOn (encProd input encSearchState) encSearchState
       (fun p =>
         (fun r => if r.isSome then SearchState.mk [] r else ⟨p.2.remaining.tail, none⟩) <$>
           select p.1 (p.2.remaining.headD ⟨false, [], []⟩)) :=
     (hselect.preprocess hprep).map_with hpost
-  have hstep : IsOraclePPTOn (encPair input encSearchState) encSearchState
+  have hstep : IsOraclePPTOn (encProd input encSearchState) encSearchState
       (fun p => searchStep select p.1 p.2) :=
     IsOraclePPTOn.cond hcond hyes hno
   have hloop : IsOraclePPTOn input encSearchState
@@ -616,28 +616,28 @@ private theorem isOraclePPTOn_simLookup {select : SimCall F.toPrimeOrderGroupFam
       DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (isDecaps : Bool)
-    (hselect : IsOraclePPTOn (encPair (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
+    (hselect : IsOraclePPTOn (encProd (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
       (encOption encBits) (fun p => select p.1 p.2))
     (hval : ∀ c e v, some v ∈ OracleComp.support (select c e) →
       v.length ≤ e.elem.length + e.key.length) :
     IsOraclePPTOn (encSimCall F.toPrimeOrderGroupFamily)
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun c => simLookupWord (keyLen c.caller.input.secParam) (select c) isDecaps c.word c.table)
     := by
   have hfind := isOraclePPTOn_findSomeM? (table := SimCall.table) (by polytime) hselect hval
   have hm : ComputableInPolyTime
       (fun p : SimCall F.toPrimeOrderGroupFamily × Option (List Bool) =>
         keyLen p.1.caller.input.secParam)
-      (encPair (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits)) encUnary :=
+      (encProd (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits)) encUnary :=
     hkeyLen.comp (by polytime)
   have hhit : IsOraclePPTOn
-      (encPair (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun p => pure (p.2.getD [], p.1.table)) :=
     ComputableInPolyTime.isOraclePPTOn (Operation := Unit) (by polytime)
   have hmiss : IsOraclePPTOn (Operation := Unit)
-      (encPair (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun p =>
         (fun key => (key, DHKEMSimEntry.mk isDecaps p.1.word key :: p.1.table)) <$>
           ProbOracleComp.sample (BitString.sampleList (keyLen p.1.caller.input.secParam))) :=
@@ -645,8 +645,8 @@ private theorem isOraclePPTOn_simLookup {select : SimCall F.toPrimeOrderGroupFam
       (f := fun p key => (key, DHKEMSimEntry.mk isDecaps p.1.word key :: p.1.table))
       (by polytime)
   have hcont : IsOraclePPTOn (Operation := Unit)
-      (encPair (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd (encSimCall F.toPrimeOrderGroupFamily) (encOption encBits))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun p => match p.2 with
         | some key => pure (key, p.1.table)
         | none => do
@@ -686,15 +686,15 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
     IsOraclePPTOn
       (encHandlerCall (encReductionCaller F.toPrimeOrderGroupFamily) (encFinEnum DHKEMOp)
         (encList encDHKEMSimEntry))
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun call => F.simWordHandler keyLen call.1.input.secParam
         call.1.input.groupParameters call.1.input.leftPublic call.2.1 call.2.2) := by
-  have hhashSel : IsOraclePPTOn (encPair (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
+  have hhashSel : IsOraclePPTOn (encProd (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
       (encOption encBits) (fun p => hashSelectWord p.1.word p.2) := by
     refine IsOraclePPTOn.cond (by polytime) ?_
       (ComputableInPolyTime.isOraclePPTOn (Operation := Unit) (by polytime))
     exact (isOraclePPTOn_queryDDHWord (by polytime) (by polytime)).map_with (by polytime)
-  have hdecSel : IsOraclePPTOn (encPair (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
+  have hdecSel : IsOraclePPTOn (encProd (encSimCall F.toPrimeOrderGroupFamily) encDHKEMSimEntry)
       (encOption encBits) (fun p => decapsSelectWord p.1.word p.2) := by
     refine IsOraclePPTOn.cond (by polytime)
       (ComputableInPolyTime.isOraclePPTOn (Operation := Unit) (by polytime)) ?_
@@ -709,7 +709,7 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
       (encSimCall F.toPrimeOrderGroupFamily) (encFinEnum DHKEMOp) :=
     encSimCall_op_polyTime F.toPrimeOrderGroupFamily ComputableInPolyTime.id'
   have hsimCall : IsOraclePPTOn (encSimCall F.toPrimeOrderGroupFamily)
-      (encPair encBits (encList encDHKEMSimEntry))
+      (encProd encBits (encList encDHKEMSimEntry))
       (fun c => F.simWordHandler keyLen c.caller.input.secParam c.caller.input.groupParameters
         c.caller.input.leftPublic (c.op, c.word) c.table) := by
     refine IsOraclePPTOn.finite_cases (Operation := Unit)
@@ -808,18 +808,18 @@ private theorem simWordHandler_preserve (keyLen : ℕ → ℕ)
 
 private theorem isOraclePPTOn_extractDHWord :
     IsOraclePPTOn
-      (encPair (encReductionCaller F.toPrimeOrderGroupFamily)
-        (encPair encBool (encList encDHKEMSimEntry)))
+      (encProd (encReductionCaller F.toPrimeOrderGroupFamily)
+        (encProd encBool (encList encDHKEMSimEntry)))
       encBits (fun p => F.extractDHWord p.1.input.groupParameters p.1.input.leftPublic p.2.2) := by
   have hextSel : IsOraclePPTOn
-      (encPair (encPair (encReductionCaller F.toPrimeOrderGroupFamily)
-        (encPair encBool (encList encDHKEMSimEntry))) encDHKEMSimEntry)
+      (encProd (encProd (encReductionCaller F.toPrimeOrderGroupFamily)
+        (encProd encBool (encList encDHKEMSimEntry))) encDHKEMSimEntry)
       (encOption encBits) (fun p => extractSelectWord p.1.1.input.leftPublic p.2) := by
     have hcs : ComputableInPolyTime
         (fun p : (ReductionCaller F.toPrimeOrderGroupFamily × Bool × List DHKEMSimEntry) ×
             DHKEMSimEntry => p.1.1.input.leftPublic)
-        (encPair (encPair (encReductionCaller F.toPrimeOrderGroupFamily)
-          (encPair encBool (encList encDHKEMSimEntry))) encDHKEMSimEntry) encBits := by polytime
+        (encProd (encProd (encReductionCaller F.toPrimeOrderGroupFamily)
+          (encProd encBool (encList encDHKEMSimEntry))) encDHKEMSimEntry) encBits := by polytime
     refine IsOraclePPTOn.cond (by polytime)
       (ComputableInPolyTime.isOraclePPTOn (Operation := Unit) (by polytime)) ?_
     exact (isOraclePPTOn_queryDDHWord hcs (by polytime)).map_with (by polytime)
@@ -837,8 +837,8 @@ private theorem isOraclePPTOn_extractDHWord :
   have hgrp : ComputableInPolyTime
       (fun q : (ReductionCaller F.toPrimeOrderGroupFamily × Bool × List DHKEMSimEntry) ×
           Option (List Bool) => F.encode q.1.1.input.groupParameters 0)
-      (encPair (encPair (encReductionCaller F.toPrimeOrderGroupFamily)
-        (encPair encBool (encList encDHKEMSimEntry))) (encOption encBits)) encBits :=
+      (encProd (encProd (encReductionCaller F.toPrimeOrderGroupFamily)
+        (encProd encBool (encList encDHKEMSimEntry))) (encOption encBits)) encBits :=
     PrimeOrderGroupFamily.computableInPolyTime_encode_zero (by polytime)
   exact hextFind.map_with (by polytime)
 
@@ -854,15 +854,15 @@ theorem isOraclePPTOn_dhKEMToGapCDHWord {keyLen : ℕ → ℕ}
       (fun c : ReductionCaller F.toPrimeOrderGroupFamily =>
         (c.input.secParam, encDHKEMChallenge F.toPrimeOrderGroupFamily
           ⟨c.input.groupParameters, c.input.rightPublic, c.input.leftPublic, c.key⟩))
-      (encReductionCaller F.toPrimeOrderGroupFamily) (encPair encUnary encBits) := by polytime
+      (encReductionCaller F.toPrimeOrderGroupFamily) (encProd encUnary encBits) := by polytime
   have hres : ComputableInPolyTime
       (fun p : ReductionCaller F.toPrimeOrderGroupFamily × List Bool =>
         4 * p.2.length + 2 * keyLen p.1.input.secParam + 16)
-      (encPair (encReductionCaller F.toPrimeOrderGroupFamily) encBits) encUnary := by
+      (encProd (encReductionCaller F.toPrimeOrderGroupFamily) encBits) encUnary := by
     have hk : ComputableInPolyTime
         (fun p : ReductionCaller F.toPrimeOrderGroupFamily × List Bool =>
           keyLen p.1.input.secParam)
-        (encPair (encReductionCaller F.toPrimeOrderGroupFamily) encBits) encUnary :=
+        (encProd (encReductionCaller F.toPrimeOrderGroupFamily) encBits) encUnary :=
       hkeyLen.comp (by polytime)
     polytime
   have hrun := hA.run_interpret_preprocess_open
@@ -892,7 +892,7 @@ theorem isOraclePPTOn_dhKEMToGapCDHWord {keyLen : ℕ → ℕ}
           ((_, finalTable) : Bool × List DHKEMSimEntry) =>
         F.extractDHWord c.input.groupParameters c.input.leftPublic finalTable)
       F.isOraclePPTOn_extractDHWord).preprocess
-      (input := encPair (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
+      (input := encProd (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
       (prepare := fun p : GapCDHInput F.toPrimeOrderGroupFamily × List Bool =>
         ReductionCaller.mk p.1 p.2) (by polytime)
     exact hsampleKey.bind_with hcaller
@@ -919,19 +919,19 @@ theorem isPPTOn_dhKEMKeyGenWordProb {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn encDHKEMKeyPair (fun a => F.dhKEMKeyGenWordProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encPair encIn encNat) encIn := .fst _ _
-  have hsnd : ComputableInPolyTime Prod.snd (encPair encIn encNat) encNat := .snd _ _
-  have hd1 : ComputableInPolyTime (fun p : γ × ℕ => d p.1) (encPair encIn encNat) F.encDesc :=
+  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
+  have hsnd : ComputableInPolyTime Prod.snd (encProd encIn encNat) encNat := .snd _ _
+  have hd1 : ComputableInPolyTime (fun p : γ × ℕ => d p.1) (encProd encIn encNat) F.encDesc :=
     hd.comp hfst
   have hpk : ComputableInPolyTime
       (fun p : γ × ℕ => F.smul (d p.1, p.2, F.encode (d p.1) (F.generator (d p.1))))
-      (encPair encIn encNat) encBits :=
+      (encProd encIn encNat) encBits :=
     PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd1 hsnd
       (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd1)
   have hpost : ComputableInPolyTime
       (fun p : γ × ℕ => DHKEMKeyPair.mk
         (F.smul (d p.1, p.2, F.encode (d p.1) (F.generator (d p.1)))) p.2)
-      (encPair encIn encNat) encDHKEMKeyPair :=
+      (encProd encIn encNat) encDHKEMKeyPair :=
     encDHKEMKeyPair_mk_polyTime hpk hsnd
   simpa only [dhKEMKeyGenWordProb, bind_pure_comp] using
     (F.toPrimeOrderGroupFamily.isPPTOn_sampleExp hn hd).map_with
@@ -951,38 +951,38 @@ theorem isOraclePPTOn_dhKEMEncapsWordProb {γ : Type} {encIn : γ ↪ List Bool}
   have hsample : IsOraclePPTOn (Operation := Unit) encIn encNat
       (fun a => ProbOracleComp.sample (F.toPrimeOrderGroupFamily.sampleExp (n a) (d a))) :=
     (F.toPrimeOrderGroupFamily.isPPTOn_sampleExp hn hd).isOraclePPTOn (Operation := Unit)
-  have hfst : ComputableInPolyTime Prod.fst (encPair encIn encNat) encIn := .fst _ _
-  have hsnd : ComputableInPolyTime Prod.snd (encPair encIn encNat) encNat := .snd _ _
+  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
+  have hsnd : ComputableInPolyTime Prod.snd (encProd encIn encNat) encNat := .snd _ _
   have hd1 := hd.comp hfst
   have hshared : ComputableInPolyTime
       (fun p : γ × ℕ => F.smul (d p.1, p.2, publicKey p.1))
-      (encPair encIn encNat) encBits :=
+      (encProd encIn encNat) encBits :=
     PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd1 hsnd (hpk.comp hfst)
   have hlen : ComputableInPolyTime (fun p : γ × ℕ => keyLen (n p.1))
-      (encPair encIn encNat) encUnary :=
+      (encProd encIn encNat) encUnary :=
     hkeyLen.comp (hn.comp hfst)
-  have hq : IsOraclePPTOn (Operation := Unit) (encPair encIn encNat) encBits
+  have hq : IsOraclePPTOn (Operation := Unit) (encProd encIn encNat) encBits
       (fun p => List.take (keyLen (n p.1)) <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), F.smul (d p.1, p.2, publicKey p.1))) :=
     IsOraclePPTOn.query_take () hshared hlen
-  have hp0 : ComputableInPolyTime Prod.fst (encPair (encPair encIn encNat) encBits)
-      (encPair encIn encNat) := .fst _ _
-  have hkey : ComputableInPolyTime Prod.snd (encPair (encPair encIn encNat) encBits) encBits :=
+  have hp0 : ComputableInPolyTime Prod.fst (encProd (encProd encIn encNat) encBits)
+      (encProd encIn encNat) := .fst _ _
+  have hkey : ComputableInPolyTime Prod.snd (encProd (encProd encIn encNat) encBits) encBits :=
     .snd _ _
   have hd2 := hd1.comp hp0
   have hct : ComputableInPolyTime
       (fun q : (γ × ℕ) × List Bool =>
         F.smul (d q.1.1, q.1.2, F.encode (d q.1.1) (F.generator (d q.1.1))))
-      (encPair (encPair encIn encNat) encBits) encBits :=
+      (encProd (encProd encIn encNat) encBits) encBits :=
     PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd2 (hsnd.comp hp0)
       (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd2)
   have hmk : ComputableInPolyTime
       (fun q : (γ × ℕ) × List Bool => DHKEMEncapsOutput.mk
         (F.smul (d q.1.1, q.1.2, F.encode (d q.1.1) (F.generator (d q.1.1)))) q.2)
-      (encPair (encPair encIn encNat) encBits) encDHKEMEncapsOutput :=
+      (encProd (encProd encIn encNat) encBits) encDHKEMEncapsOutput :=
     encDHKEMEncapsOutput_mk_polyTime hct hkey
-  have hcont : IsOraclePPTOn (Operation := Unit) (encPair encIn encNat) encDHKEMEncapsOutput
+  have hcont : IsOraclePPTOn (Operation := Unit) (encProd encIn encNat) encDHKEMEncapsOutput
       (fun p =>
         (fun key => DHKEMEncapsOutput.mk
           (F.smul (d p.1, p.2, F.encode (d p.1) (F.generator (d p.1)))) key) <$>

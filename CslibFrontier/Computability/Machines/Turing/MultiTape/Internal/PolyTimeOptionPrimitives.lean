@@ -53,7 +53,7 @@ theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
     (hvalue : ComputableInPolyTime value encA (encOption encB))
     (hfallback : ComputableInPolyTime fallback encA encC)
     (hbody : ComputableInPolyTime (fun p : α × β => body p.1 p.2)
-      (encPair encA encB) encC) :
+      (encProd encA encB) encC) :
     ComputableInPolyTime
       (fun a => (value a).elim (fallback a) (body a)) encA encC := by
   rcases isEmpty_or_nonempty β with h | h
@@ -85,10 +85,10 @@ theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
 @[fun_prop]
 theorem optionGetD (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : Option α × α => p.1.getD p.2)
-      (encPair (encOption enc) enc) enc := by
+      (encProd (encOption enc) enc) enc := by
   have h := optionElimWithInput (body := fun (_ : Option α × α) (a : α) => a)
     (fst (encOption enc) enc) (snd (encOption enc) enc)
-    (snd (encPair (encOption enc) enc) enc)
+    (snd (encProd (encOption enc) enc) enc)
   convert h using 1
   funext p
   cases p.1 <;> rfl
@@ -106,7 +106,7 @@ theorem optionGetDWithInput {value : α → Option β} {fallback : α → β}
 theorem optionMapWithInput {γ : Type} {encC : γ ↪ List Bool}
     {value : α → Option β} {f : α → β → γ}
     (hvalue : ComputableInPolyTime value encA (encOption encB))
-    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair encA encB) encC) :
+    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd encA encB) encC) :
     ComputableInPolyTime (fun a => (value a).map (f a)) encA (encOption encC) := by
   have h := hvalue.optionElimWithInput (body := fun a b => some (f a b))
     (ComputableInPolyTime.const none) ((optionSome encC).comp hf)

@@ -121,12 +121,12 @@ example (n : ℕ) (H : schnorrDecodableGroups.Carrier d23 → BitString n)
 
 -- Uniform strict-(oracle-)PPT certificates for the honest Construction 12.19 programs.
 example {F : DecodablePrimeOrderGroupFamily} :
-    IsPPTOn (encPair encUnary F.encDesc) DecodablePrimeOrderGroupFamily.encDHKEMKeyPair
+    IsPPTOn (encProd encUnary F.encDesc) DecodablePrimeOrderGroupFamily.encDHKEMKeyPair
       (fun p => F.dhKEMKeyGenWordProb p.1 p.2) ∧
-    IsOraclePPTOn (encPair encUnary (encPair F.encDesc encBits))
+    IsOraclePPTOn (encProd encUnary (encProd F.encDesc encBits))
       DecodablePrimeOrderGroupFamily.encDHKEMEncapsOutput
       (fun p => F.dhKEMEncapsWordProb id p.1 p.2.1 p.2.2) ∧
-    IsOraclePPTOn (encPair encUnary (encPair F.encDesc (encPair encNat encBits)))
+    IsOraclePPTOn (encProd encUnary (encProd F.encDesc (encProd encNat encBits)))
       (encOption encBits)
       (fun p => F.dhKEMDecapsWordOracle id p.1 p.2.1 p.2.2.1 p.2.2.2) :=
   ⟨F.isPPTOn_dhKEMKeyGenWordProb (by polytime) (by polytime),
@@ -145,10 +145,10 @@ def toyKEMAdversary (n : ℕ) (challenge : List Bool) : WordOracleComp DHKEMOp B
   return h == dec
 
 theorem isOraclePPT_toyKEMAdversary : IsOraclePPT encBool toyKEMAdversary := by
-  have hhash : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hhash : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun x : ℕ × List Bool => List.take x.1 <$> ProbOracleComp.query (DHKEMOp.hash, x.2)) :=
     IsOraclePPTOn.query_take DHKEMOp.hash (by polytime) (by polytime)
-  have hdec : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBool
+  have hdec : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p : (ℕ × List Bool) × List Bool =>
         (p.2 == ·) <$>
           (List.take (2 * p.1.1 + 4) <$> ProbOracleComp.query (DHKEMOp.decaps, p.1.2))) :=

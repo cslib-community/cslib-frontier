@@ -317,7 +317,7 @@ private theorem acceptanceCircuit_uniform :
   let D := radixExponent State c
   let gates := Circuit.encGate Unbounded.encOp
   have hw : ComputableInLogSpace (fun p : ℕ × ℕ => routedWire ntm D p.1 p.2)
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
     obtain ⟨t, b, h, _⟩ := routedWire_budget ntm D
       (unaryToBinary_inSpace (fst encUnary encUnary))
       (unaryToBinary_inSpace (snd encUnary encUnary))

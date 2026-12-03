@@ -103,7 +103,7 @@ open scoped ENNReal
 /-- The layout of public-key words: the residue rows of `A`, framed, then the residue lists of
 `b`. -/
 abbrev encPublicKeyResidues : List (List (List ℕ)) × List (List ℕ) ↪ List Bool :=
-  encPair encMatrixResidues encPolyVecResidues
+  encProd encMatrixResidues encPolyVecResidues
 
 /-- The word of a public key `(A, b)`: the residue rows of `A`, framed, then the residue lists of
 `b` (`encPublicKeyResidues`). -/
@@ -224,10 +224,10 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decWord {P : α → Param
 
 /-- The matrix sampler is uniform strict PPT in the parameters and the unary precision. -/
 theorem isPPTOn_sampleMatrixResidues :
-    IsPPTOn (encPair encParams encUnary) encMatrixResidues
+    IsPPTOn (encProd encParams encUnary) encMatrixResidues
       (fun x => sampleMatrixResidues x.1 x.2) := by
   unfold sampleMatrixResidues
-  let E := encPair encParams encUnary
+  let E := encProd encParams encUnary
   have hn : ComputableInPolyTime (fun x : Params × ℕ => x.1.n) E encUnary := by fun_prop
   have hq : ComputableInPolyTime (fun x : Params × ℕ => x.1.q) E encNat := by fun_prop
   have hk : ComputableInPolyTime (fun x : Params × ℕ => x.1.k) E encUnary := by fun_prop
@@ -243,7 +243,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Para
     (hs : ComputableInPolyTime sBits input encBits)
     (he : ComputableInPolyTime eBits input encBits) :
     ComputableInPolyTime (fun x => keyWords (P x) (A x) (sBits x) (eBits x)) input
-      (encPair encBits encBits) := by
+      (encProd encBits encBits) := by
   unfold Cslib.Crypto.MLKEM.keyWords
   have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
   have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
@@ -256,17 +256,17 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Para
 
 /-- Word key generation is uniform strict PPT in the parameters and the unary precision. -/
 theorem isPPTOn_keyGenWord :
-    IsPPTOn (encPair encParams encUnary) (encPair encBits encBits)
+    IsPPTOn (encProd encParams encUnary) (encProd encBits encBits)
       (fun x => keyGenWord x.1 x.2) := by
   unfold keyGenWord
-  let E := encPair encParams encUnary
+  let E := encProd encParams encUnary
   have hL : ComputableInPolyTime (fun x : Params × ℕ => x.1.k * (x.1.n * (2 * x.1.η₁))) E
       encUnary := by fun_prop
   have hs := isPPTOn_sampleList.preprocess
     (hL.comp (ComputableInPolyTime.fst E encMatrixResidues))
   have he := isPPTOn_sampleList.preprocess
     ((hL.comp (ComputableInPolyTime.fst E encMatrixResidues)).comp
-      (ComputableInPolyTime.fst (encPair E encMatrixResidues) encBits))
+      (ComputableInPolyTime.fst (encProd E encMatrixResidues) encBits))
   refine isPPTOn_sampleMatrixResidues.bind_with (hs.bind_with (he.bind_with ?_))
   exact ComputableInPolyTime.isPPTOn
     (ComputableInPolyTime.keyWords (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
@@ -424,7 +424,7 @@ theorem kpke_isEfficient {P : ℕ → Params} (hP : ComputableInPolyTime P encUn
     dsimp only [kpke, ctLength]
     fun_prop
   keyGen := by
-    change IsPPTOn encUnary (encPair encBits encBits) fun κ => keyGenWord (P κ) κ
+    change IsPPTOn encUnary (encProd encBits encBits) fun κ => keyGenWord (P κ) κ
     simpa only using isPPTOn_keyGenWord.preprocess (hP.prod .id')
   encDet := by
     change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool =>
@@ -464,7 +464,7 @@ private theorem length_addResidues_le (q : ℕ) (a b : List ℕ) :
 coin word. -/
 theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
     (encDetWord P pk m coins).length ≤ ctLength P := by
-  simp only [encDetWord, encCiphertextResidues, encPair_apply, List.length_append, length_frame,
+  simp only [encDetWord, encCiphertextResidues, encProd_apply, List.length_append, length_delimit,
     encryptResidues, ctLength]
   have hcomp {d : ℕ} {xs : List ℕ} (hxs : xs.length ≤ P.n) :
       (encList encNat (compressResidues P.q d xs)).length ≤ P.n * (2 * d + 1) :=

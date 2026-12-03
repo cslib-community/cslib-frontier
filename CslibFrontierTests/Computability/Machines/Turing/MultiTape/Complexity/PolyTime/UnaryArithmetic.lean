@@ -25,9 +25,9 @@ example : ComputableInPolyTime (fun n : ℕ => Nat.nthRoot 2 n) encUnary encUnar
 example : ComputableInPolyTime (fun n : ℕ => Nat.nthRoot 0 n) encUnary encUnary := by
   fun_prop
 
-/-- `fun_prop` certifies the two-argument unary `Nat.nthRoot` from `(encPair encUnary encUnary)`. -/
+/-- `fun_prop` certifies the two-argument unary `Nat.nthRoot` from `(encProd encUnary encUnary)`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   fun_prop
 
 /-- Composition with an abstract unary polynomial-time function. -/

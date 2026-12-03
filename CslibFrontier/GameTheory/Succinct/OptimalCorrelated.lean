@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Data.List.GetD
@@ -133,45 +134,24 @@ open Finset Function
 
 section SymmetricCompactLP
 
-variable {ι A : Type*} [Fintype ι] [Fintype A]
+variable {ι A : Type*}
 
-/-- Helper equivalence `s ↦ s ∘ π` on profiles `ι → A`. -/
-private def permProfileEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) where
-  toFun s := s ∘ π
-  invFun s := s ∘ π.symm
-  left_inv s := funext fun i => by simp
-  right_inv s := funext fun i => by simp
-
-/-- Permuting players in a joint profile distribution: `(permuteDist π σ).weights s = σ (s ∘ π)`. -/
-noncomputable def permuteDist [DecidableEq ι] (π : Equiv.Perm ι)
-    (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s => σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact σ.weights_nonneg (s ∘ π)
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm]
-    simpa [permProfileEquiv] using (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans
-      σ.total_of_fintype
+/-- Push the distribution forward along the permutation of player coordinates. -/
+noncomputable def permuteDist (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A)) :
+    Convexity.StdSimplex ℝ (ι → A) :=
+  Convexity.StdSimplex.map (π.arrowCongr (Equiv.refl A)) σ
 
 @[simp]
-theorem permuteDist_weights [DecidableEq ι] (π : Equiv.Perm ι)
-    (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
+theorem permuteDist_weights (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (permuteDist π σ).weights s = σ.weights (s ∘ π) := by
-  simp [permuteDist]
+  rw [permuteDist, Convexity.StdSimplex.weights_map, Finsupp.mapDomain_equiv_apply]
+  rfl
 
-theorem permuteDist_sum [DecidableEq ι] (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A))
+theorem permuteDist_sum (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A))
     (f : (ι → A) → ℝ) :
     (permuteDist π σ).weights.sum (fun s w => w * f s) =
-      σ.weights.sum (fun s w => w * f (s ∘ π.symm)) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-    Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-    ← Equiv.sum_comp (permProfileEquiv π.symm)]
-  refine sum_congr rfl fun s _ => ?_
-  have hcomp : (s ∘ π.symm) ∘ π = s := funext fun i => by simp
-  simp [permProfileEquiv, hcomp]
+      σ.weights.sum (fun s w => w * f (s ∘ π.symm)) :=
+  Finsupp.sum_mapDomain_index_inj (π.arrowCongr (Equiv.refl A)).injective
 
 /-- In a symmetric game, permuting players preserves correlated equilibria. -/
 theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (fun _ => A)}
@@ -197,33 +177,18 @@ theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (f
   rw [hL, hR]
   exact hσ (π.symm i) a b
 
+variable [Fintype ι]
+
 /-- Averaging a profile distribution uniformly over all player permutations `Equiv.Perm ι`. -/
 noncomputable def symmetrizeDist [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s =>
-    (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact mul_nonneg (inv_nonneg.2 (Nat.cast_nonneg _))
-      (sum_nonneg fun π _ => σ.weights_nonneg (s ∘ π))
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm, ← mul_sum]
-    rw [sum_comm]
-    have hperm : ∀ π : Equiv.Perm ι, ∑ s : ι → A, σ.weights (s ∘ π) = 1 := fun π => by
-      simpa [permProfileEquiv] using
-        (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans σ.total_of_fintype
-    simp_rw [hperm]
-    rw [sum_const, card_univ, nsmul_eq_mul, mul_one]
-    have hpos : (0 : ℝ) < Fintype.card (Equiv.Perm ι) := by
-      exact_mod_cast Fintype.card_pos_iff.2 ⟨Equiv.refl ι⟩
-    exact inv_mul_cancel₀ hpos.ne'
+    Convexity.StdSimplex ℝ (ι → A) :=
+  (Convexity.StdSimplex.barycenter (K := ℝ)).iConvexComb (fun π => permuteDist π σ)
 
 @[simp]
 theorem symmetrizeDist_weights [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (symmetrizeDist σ).weights s =
       (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π) := by
-  simp [symmetrizeDist]
+  simp [symmetrizeDist, Convexity.StdSimplex.weights_barycenter_iConvexComb]
 
 /-- `symmetrizeDist σ` is invariant under every player permutation. -/
 theorem symmetrizeDist_perm_invariant [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A))
@@ -238,17 +203,8 @@ theorem symmetrizeDist_perm_invariant [DecidableEq ι] (σ : Convexity.StdSimple
 theorem symmetrizeDist_sum [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) (f : (ι → A) → ℝ) :
     (symmetrizeDist σ).weights.sum (fun s w => w * f s) =
       (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ *
-        ∑ π : Equiv.Perm ι, (permuteDist π σ).weights.sum (fun s w => w * f s) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-  have hrhs : ∀ π : Equiv.Perm ι,
-      (permuteDist π σ).weights.sum (fun s w => w * f s) = ∑ s : ι → A, σ.weights (s ∘ π) * f s :=
-    fun π => by
-      rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-      exact sum_congr rfl fun s _ => by rw [permuteDist_weights]
-  simp_rw [hrhs, symmetrizeDist_weights, mul_assoc, ← mul_sum]
-  congr 1
-  simp_rw [sum_mul]
-  exact sum_comm
+        ∑ π : Equiv.Perm ι, (permuteDist π σ).weights.sum (fun s w => w * f s) :=
+  Convexity.StdSimplex.sum_barycenter_iConvexComb (fun π => permuteDist π σ) f
 
 /-- Symmetrizing preserves the expectation of any permutation-invariant objective (such as
 `G.socialCost` in a symmetric game). -/
@@ -279,10 +235,11 @@ theorem isCorrelatedEquilibrium_symmetrizeDist [DecidableEq ι] {G : CostGame ι
     (inv_nonneg.2 (Nat.cast_nonneg _))
   exact isCorrelatedEquilibrium_permuteDist hG hσ π i δ
 
-omit [Fintype A] in
 /-- The unordered action multiset `profileSym s : Sym A (Fintype.card ι)` of a pure profile `s`. -/
 def profileSym (s : ι → A) : Sym A (Fintype.card ι) :=
   ⟨Finset.univ.val.map s, by simp⟩
+
+variable [Fintype A]
 
 /-- **Stars-and-bars dimension** ([Papadimitriou2007], Section 2.5.2(ii), p. 40): the number of
 unordered action histograms of `n = Fintype.card ι` players with `k = Fintype.card A` actions is
@@ -517,9 +474,7 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       simp only [mul_one] at this
       exact this.trans hq_mix.sum_eq_one
     let σ : Convexity.StdSimplex ℝ (ι → A) :=
-      { weights := Finsupp.equivFunOnFinite.symm w
-        nonneg := fun s => by simpa using hw_nn s
-        total := by simpa [Finsupp.sum_fintype] using hw_total }
+      .ofFintype w hw_nn hw_total
     have hw_perm (π : Equiv.Perm ι) (s : ι → A) : w (s ∘ π) = w s := by
       have heq : profileSym (s ∘ π) = profileSym s :=
         (profileSym_eq_iff_exists_perm _ _).2 ⟨π.symm, funext fun i => by simp⟩
@@ -535,9 +490,10 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       have hR_eq (j : ι) : R j = R i := by
         let π := Equiv.swap i j
         dsimp only [R]
-        rw [← Equiv.sum_comp (permProfileEquiv π)]
+        rw [← Equiv.sum_comp (π.symm.arrowCongr (Equiv.refl A))]
         refine sum_congr rfl fun s _ => ?_
-        dsimp only [permProfileEquiv, Equiv.coe_fn_mk]
+        change w (s ∘ π) * (if (s ∘ π) j = a then
+          G.cost j (s ∘ π) - G.cost j (update (s ∘ π) j b) else 0) = _
         have h1 : G.cost j (s ∘ π) = G.cost (π j) s := hG π s j
         have h2 : G.cost j (update (s ∘ π) j b) = G.cost (π j) (update s (π j) b) := by
           rw [CostGame.update_comp_perm, hG π (update s (π j) b) j]
@@ -620,25 +576,6 @@ private theorem exists_ge_of_le_sum {X : Type*} [Finite X] (σ : Convexity.StdSi
   obtain ⟨s, hs⟩ := exists_le_of_sum_le σ (fun s => -f s) hle
   exact ⟨s, by linarith⟩
 
-/-- Indexing `G.distinctVertices` by `Fin n` (with `n = G.distinctVertices.length`) is injective
-and lands in `G.vertices`. -/
-private theorem distinctVertices_getD_inj {G : Graph} {n : ℕ} (hn : n = G.distinctVertices.length) :
-    Function.Injective fun i : Fin n => G.distinctVertices.getD i.val 0 := by
-  intro i₁ i₂ h
-  dsimp only at h
-  have h1 : i₁.val < G.distinctVertices.length := by have := i₁.isLt; omega
-  have h2 : i₂.val < G.distinctVertices.length := by have := i₂.isLt; omega
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2,
-    Option.getD_some, Option.getD_some] at h
-  exact Fin.ext ((List.Nodup.getElem_inj_iff G.nodup_distinctVertices).1 h)
-
-private theorem distinctVertices_getD_mem {G : Graph} {n : ℕ} (hn : n = G.distinctVertices.length)
-    (i : Fin n) : G.distinctVertices.getD i.val 0 ∈ G.vertices := by
-  have hi : i.val < G.distinctVertices.length := by have := i.isLt; omega
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  exact Graph.mem_distinctVertices.1 (List.getElem_mem hi)
-
 /-- Maximality of a maximum independent set: every vertex outside `S_max` has a neighbor in
 `S_max`. -/
 private theorem exists_adj_mem_of_isNIndepSet_indepNum {G : Graph}
@@ -660,6 +597,53 @@ private theorem exists_adj_mem_of_isNIndepSet_indepNum {G : Graph}
     ⟨insert u S_max, hins⟩
   have := Graph.le_indepNum_iff.2 hins_mem
   omega
+
+/-- At least `x.m` pairwise non-adjacent positions of `x.graph.distinctVertices` witness
+`x ∈ IndependentSet`. -/
+private theorem mem_IndependentSet_of_positions {x : IndependentSetInstance} {A : Finset ℕ}
+    (hA : ∀ a ∈ A, a < x.graph.distinctVertices.length) (hm : x.m ≤ A.card)
+    (hind : ∀ a ∈ A, ∀ b ∈ A, ¬x.graph.toSimpleGraph.Adj
+      (x.graph.distinctVertices.getD a 0) (x.graph.distinctVertices.getD b 0)) :
+    x ∈ IndependentSet := by
+  set vs := x.graph.distinctVertices
+  have hget {a} (ha : a ∈ A) : vs.getD a 0 = vs[a]'(hA a ha) := by
+    simp [List.getD_eq_getElem?_getD, hA a ha]
+  have hinj : Set.InjOn (vs.getD · 0) A := fun a ha b hb h => by
+    simp only [hget ha, hget hb] at h
+    exact (x.graph.nodup_distinctVertices.getElem_inj_iff).1 h
+  obtain ⟨T, hTS, hT⟩ := exists_subset_card_eq (hm.trans (card_image_of_injOn hinj).ge)
+  refine mem_IndependentSet_iff.2 ⟨T, fun v hv => ?_, ⟨fun u hu v hv _ => ?_, hT⟩⟩
+  · obtain ⟨a, ha, rfl⟩ := mem_image.1 (hTS hv)
+    rw [hget ha]
+    exact Graph.mem_distinctVertices.1 (List.getElem_mem _)
+  · obtain ⟨a, ha, rfl⟩ := mem_image.1 (hTS hu)
+    obtain ⟨b, hb, rfl⟩ := mem_image.1 (hTS hv)
+    exact hind a ha b hb
+
+/-- A maximum independent set of `G` as positions of `G.distinctVertices`: `G.indepNum` pairwise
+non-adjacent positions such that every other position is adjacent to one of them. -/
+private theorem exists_maximum_indep_positions (G : Graph) :
+    ∃ A : Finset ℕ, (∀ a ∈ A, a < G.distinctVertices.length) ∧ A.card = G.indepNum ∧
+      (∀ a ∈ A, ∀ b ∈ A, ¬G.toSimpleGraph.Adj
+        (G.distinctVertices.getD a 0) (G.distinctVertices.getD b 0)) ∧
+      ∀ a < G.distinctVertices.length, a ∉ A → ∃ b ∈ A,
+        G.toSimpleGraph.Adj (G.distinctVertices.getD a 0) (G.distinctVertices.getD b 0) := by
+  obtain ⟨S, hS⟩ := G.indepNum_mem_IndependentSet
+  let f : {v // v ∈ G.vertices} ↪ ℕ := G.vertexEquiv.symm.toEmbedding.trans Fin.valEmbedding
+  have hf (v) : G.distinctVertices.getD (f v) 0 = v := by
+    rw [show f v = G.vertexEquiv.symm v from rfl, ← Graph.vertexEquiv_apply, Equiv.apply_symm_apply]
+  refine ⟨S.map f, fun a ha => ?_, by rw [card_map, hS.card_eq], ?_, fun a ha haS => ?_⟩
+  · obtain ⟨v, -, rfl⟩ := mem_map.1 ha
+    exact (G.vertexEquiv.symm v).isLt
+  · simp only [mem_map]
+    rintro _ ⟨v, hv, rfl⟩ _ ⟨w, hw, rfl⟩ hadj
+    rw [hf, hf] at hadj
+    exact hS.isIndepSet hv hw (fun h => hadj.ne (by rw [h])) (Graph.induced_adj.2 hadj)
+  · have hu : G.vertexEquiv ⟨a, ha⟩ ∉ S := fun h => haS (mem_map.2 ⟨_, h, by simp [f]⟩)
+    obtain ⟨v, hv, hadj⟩ := exists_adj_mem_of_isNIndepSet_indepNum hS hu
+    refine ⟨f v, mem_map_of_mem f hv, ?_⟩
+    rw [hf, ← Graph.vertexEquiv_apply G ⟨a, ha⟩]
+    exact Graph.induced_adj.1 hadj
 
 end HardnessHelpers
 
@@ -709,77 +693,53 @@ private def indepEdgePairs (G : Graph) : List (ℕ × ℕ) :=
 private def congestionNoInstance : CongestionCorrelatedCostInstance :=
   ⟨⟨[[[0]]], [[1]]⟩, 0⟩
 
+/-- The congestion game of `indepSetToCongestionCE` on `G`: the vertex at position `i` is player
+`i`, and the private resource of player `i` is resource `|E| + i`. -/
+private def indepSetCode (G : Graph) : CongestionCode :=
+  let es := indepEdgePairs G
+  ⟨(List.range G.distinctVertices.length).map fun i =>
+      [ (List.range es.length).filter (fun e =>
+            let p := es.getD e (0, 0)
+            decide (p.1 = i) || decide (p.2 = i)),
+        [es.length + i] ],
+    List.replicate es.length [0, 2] ++ List.replicate G.distinctVertices.length [1]⟩
+
 /-- Reduction from `IndependentSet` to `CongestionHasCorrelatedCostLe`:
 each of the `n` distinct vertices is a player with strategy `0` ("in", taking all incident edge
 resources with latency `[0, 2]`) and strategy `1` ("out", taking its private opt-out resource with
 latency `[1]`), with target social cost `n - m`. -/
 def indepSetToCongestionCE (x : IndependentSetInstance) : CongestionCorrelatedCostInstance :=
-  let vs := x.graph.distinctVertices
-  let n := vs.length
-  if x.m ≤ n then
-    let es := indepEdgePairs x.graph
-    let eLen := es.length
-    let playerStrats : List (List (List ℕ)) :=
-      (List.range n).map fun i =>
-        [ (List.range eLen).filter (fun e =>
-              let p := es.getD e (0, 0)
-              decide (p.1 = i) || decide (p.2 = i)),
-          [eLen + i] ]
-    let costTabs : List (List ℕ) :=
-      List.replicate eLen [0, 2] ++ List.replicate n [1]
-    ⟨⟨playerStrats, costTabs⟩, n - x.m⟩
+  if x.m ≤ x.graph.distinctVertices.length then
+    ⟨indepSetCode x.graph, x.graph.distinctVertices.length - x.m⟩
   else
     congestionNoInstance
 
 private theorem congestionNoInstance_notMem :
     congestionNoInstance ∉ CongestionHasCorrelatedCostLe := by
-  rintro ⟨σ, -, hle⟩
-  have hpl : congestionNoInstance.game.players = 1 := by
-    simp [congestionNoInstance, CongestionCode.players_def]
-  have hres_n : congestionNoInstance.game.resources = 1 := by
-    simp [congestionNoInstance, CongestionCode.resources_def]
-  have hns : congestionNoInstance.game.numStrategies 0 = 1 := by
-    simp [congestionNoInstance, CongestionCode.numStrategies_def, CongestionCode.strategies_def]
-  have hcost_one : ∀ s : (∀ i : Fin congestionNoInstance.game.players,
-      Fin (congestionNoInstance.game.numStrategies i)),
-      congestionNoInstance.game.toGame.toCostGame.socialCost s = 1 := by
-    intro s
-    let i₀ : Fin congestionNoInstance.game.players := ⟨0, by omega⟩
-    let e₀ : Fin congestionNoInstance.game.resources := ⟨0, by omega⟩
-    have hi_uniq : ∀ i : Fin congestionNoInstance.game.players, i = i₀ := fun i =>
-      Fin.ext (by have := i.isLt; omega)
-    have he_uniq : ∀ e : Fin congestionNoInstance.game.resources, e = e₀ := fun e =>
-      Fin.ext (by have := e.isLt; omega)
-    have hs0 : (s i₀).val = 0 := by
-      have hlt := (s i₀).isLt
-      change (s i₀).val < congestionNoInstance.game.numStrategies 0 at hlt
+  set c := congestionNoInstance.game
+  have hp : c.players = 1 := by simp [c, congestionNoInstance, CongestionCode.players_def]
+  have hr : c.resources = 1 := by simp [c, congestionNoInstance, CongestionCode.resources_def]
+  -- The only player uses the only resource, whose latency at load `1` is `1`.
+  have hcost (s : ∀ i : Fin c.players, Fin (c.numStrategies i)) :
+      c.toGame.toCostGame.socialCost s = 1 := by
+    have hs (i : Fin c.players) : (s i).val = 0 := by
+      have := (s i).isLt
+      simp [c, congestionNoInstance, CongestionCode.numStrategies_def,
+        CongestionCode.strategies_def, show i.val = 0 by omega] at this
       omega
-    have hres_eq : congestionNoInstance.game.toGame.resources i₀ (s i₀) = {e₀} := by
-      ext e
-      rw [he_uniq e, CongestionCode.toGame_resources]
-      simp only [mem_filter, mem_univ, true_and, mem_singleton, iff_true]
-      rw [hs0]
-      change 0 ∈ congestionNoInstance.game.strategy 0 0
-      simp [congestionNoInstance, CongestionCode.strategy_def, CongestionCode.strategies_def]
-    have hload : congestionNoInstance.game.toGame.load s e₀ = 1 := by
-      unfold CongestionGame.load
-      have hfilt : (univ.filter fun i : Fin congestionNoInstance.game.players =>
-          e₀ ∈ congestionNoInstance.game.toGame.resources i (s i)) = {i₀} := by
-        ext i
-        rw [hi_uniq i]
-        simp only [mem_filter, mem_univ, true_and, mem_singleton, hres_eq]
-      rw [hfilt, card_singleton]
-    have hsum_i : ∑ i : Fin congestionNoInstance.game.players,
-        congestionNoInstance.game.toGame.toCostGame.cost i s =
-        congestionNoInstance.game.toGame.toCostGame.cost i₀ s := by
-      rw [Fintype.sum_eq_single i₀ fun i hi => absurd (hi_uniq i) hi]
-    rw [CostGame.socialCost, hsum_i, CongestionGame.toCostGame_cost, hres_eq, sum_singleton, hload]
-    rw [CongestionCode.toGame_latency]
-    change (((congestionNoInstance.game.costs 0).getD 0 0 : ℕ) : ℝ) = 1
-    simp [congestionNoInstance, CongestionCode.costs_def]
-  have hsum : σ.weights.sum (fun s w =>
-      w * congestionNoInstance.game.toGame.toCostGame.socialCost s) = 1 := by
-    simp_rw [hcost_one, mul_one]
+    have hload (e : Fin c.resources) : c.toGame.load s e = 1 := by
+      rw [CongestionGame.load, filter_true_of_mem fun i _ => ?_, card_univ, Fintype.card_fin, hp]
+      simp only [CongestionCode.toGame_resources, mem_filter, mem_univ, true_and, hs]
+      simp [c, congestionNoInstance,
+        CongestionCode.strategy_def, CongestionCode.strategies_def, show i.val = 0 by omega,
+        show e.val = 0 by omega]
+    rw [CongestionGame.socialCost_toCostGame,
+      Fintype.sum_eq_single ⟨0, by omega⟩ fun e he => (he (Fin.ext (by omega))).elim, hload,
+      CongestionCode.toGame_latency]
+    simp [c, congestionNoInstance, CongestionCode.costs_def]
+  rintro ⟨σ, -, hle⟩
+  have hsum : σ.weights.sum (fun s w => w * c.toGame.toCostGame.socialCost s) = 1 := by
+    simp_rw [hcost, mul_one]
     exact σ.total
   have hbound0 : (congestionNoInstance.costBound : ℝ) = 0 := by simp [congestionNoInstance]
   linarith
@@ -810,522 +770,310 @@ private theorem nodup_indepEdgePairs (G : Graph) : (indepEdgePairs G).Nodup := b
     simp only [List.getElem_range] at h1
     omega
 
+/-- The positions of the players that play their strategy `0` in a profile of `c.toGame`. -/
+private def inSet {c : CongestionCode} (s : ∀ i : Fin c.players, Fin (c.numStrategies i)) :
+    Finset ℕ :=
+  (univ.filter fun i => (s i).val = 0).map Fin.valEmbedding
+
+section InSet
+
+variable {c : CongestionCode} {s : ∀ i : Fin c.players, Fin (c.numStrategies i)}
+
+private theorem mem_inSet {k : ℕ} : k ∈ inSet s ↔ ∃ h : k < c.players, (s ⟨k, h⟩).val = 0 := by
+  simp only [inSet, mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply]
+  exact ⟨fun ⟨i, hi, hk⟩ => hk ▸ ⟨i.isLt, hi⟩, fun ⟨h, hk⟩ => ⟨⟨k, h⟩, hk, rfl⟩⟩
+
+private theorem val_mem_inSet (i : Fin c.players) : i.val ∈ inSet s ↔ (s i).val = 0 := by
+  simp [mem_inSet]
+
+private theorem lt_of_mem_inSet {k : ℕ} (hk : k ∈ inSet s) : k < c.players :=
+  (mem_inSet.1 hk).1
+
+private theorem mem_inSet_update {k : ℕ} {i : Fin c.players} (a : Fin (c.numStrategies i))
+    (hk : k ≠ i.val) : k ∈ inSet (update s i a) ↔ k ∈ inSet s := by
+  simp only [mem_inSet]
+  exact exists_congr fun h => by rw [update_of_ne (fun h' => hk (by rw [← h']))]
+
+end InSet
+
+/-- The edges of `G` (positions in `indepEdgePairs G`) whose both endpoints lie in `A`. -/
+private def badEdges (G : Graph) (A : Finset ℕ) : Finset ℕ :=
+  (range (indepEdgePairs G).length).filter fun k =>
+    ((indepEdgePairs G).getD k (0, 0)).1 ∈ A ∧ ((indepEdgePairs G).getD k (0, 0)).2 ∈ A
+
+section IndepSetCode
+
+variable {G : Graph}
+
+private theorem getD_mem_indepEdgePairs {k : ℕ} (hk : k < (indepEdgePairs G).length) :
+    (indepEdgePairs G).getD k (0, 0) ∈ indepEdgePairs G := by
+  rw [List.getD_eq_getElem _ _ hk]
+  exact List.getElem_mem hk
+
+private theorem mem_badEdges {A : Finset ℕ} {k : ℕ} :
+    k ∈ badEdges G A ↔ k < (indepEdgePairs G).length ∧
+      ((indepEdgePairs G).getD k (0, 0)).1 ∈ A ∧ ((indepEdgePairs G).getD k (0, 0)).2 ∈ A := by
+  simp [badEdges]
+
+/-- Two adjacent positions in `A` span an edge of `badEdges G A`. -/
+private theorem badEdges_nonempty {A : Finset ℕ} {a b : ℕ} (ha : a ∈ A) (hb : b ∈ A)
+    (han : a < G.distinctVertices.length) (hbn : b < G.distinctVertices.length)
+    (hadj : G.toSimpleGraph.Adj (G.distinctVertices.getD a 0) (G.distinctVertices.getD b 0)) :
+    (badEdges G A).Nonempty := by
+  wlog hab : a < b generalizing a b
+  · exact this hb ha hbn han hadj.symm
+      (lt_of_le_of_ne (not_lt.1 hab) fun h => hadj.ne (by rw [h]))
+  obtain ⟨k, hk, hkab⟩ :=
+    List.getElem_of_mem (mem_indepEdgePairs_iff (p := (a, b)).2 ⟨han, hbn, hab, hadj⟩)
+  exact ⟨k, mem_badEdges.2 ⟨hk, by rw [List.getD_eq_getElem _ _ hk, hkab]; exact ⟨ha, hb⟩⟩⟩
+
+@[simp]
+private theorem players_indepSetCode :
+    (indepSetCode G).players = G.distinctVertices.length := by
+  simp [indepSetCode, CongestionCode.players_def]
+
+private theorem resources_indepSetCode :
+    (indepSetCode G).resources = (indepEdgePairs G).length + G.distinctVertices.length := by
+  simp [indepSetCode, CongestionCode.resources_def]
+
+private theorem numStrategies_indepSetCode (i : Fin (indepSetCode G).players) :
+    (indepSetCode G).numStrategies i = 2 := by
+  have hi : i.val < G.distinctVertices.length := by simpa using i.isLt
+  simp [indepSetCode, CongestionCode.numStrategies_def, CongestionCode.strategies_def, hi]
+
+/-- Strategy `0` of player `i` uses the edges at `i`; strategy `1` uses its own resource
+`|E| + i`. -/
+private theorem mem_strategy_indepSetCode {i k e : ℕ} (hi : i < G.distinctVertices.length) :
+    e ∈ (indepSetCode G).strategy i k ↔
+      k = 0 ∧ e < (indepEdgePairs G).length ∧
+          (((indepEdgePairs G).getD e (0, 0)).1 = i ∨ ((indepEdgePairs G).getD e (0, 0)).2 = i) ∨
+        k = 1 ∧ e = (indepEdgePairs G).length + i := by
+  rcases k with _ | _ | k <;>
+    simp [indepSetCode, CongestionCode.strategy_def, CongestionCode.strategies_def, hi]
+
+private theorem costs_indepSetCode {e : ℕ} (he : e < (indepSetCode G).resources) :
+    (indepSetCode G).costs e = if e < (indepEdgePairs G).length then [0, 2] else [1] := by
+  rw [resources_indepSetCode] at he
+  simp only [indepSetCode, CongestionCode.costs_def, List.getD_eq_getElem?_getD]
+  split_ifs with h
+  · rw [List.getElem?_append_left (by simpa using h)]
+    simp [h]
+  · rw [List.getElem?_append_right (by simpa using h)]
+    simp [show e - (indepEdgePairs G).length < G.distinctVertices.length by omega]
+
+/-- The load of an edge resource is the number of its endpoints in `inSet s`; the load of the
+private resource `|E| + i` is `1` exactly when `i ∉ inSet s`. -/
+private theorem load_indepSetCode
+    (s : ∀ i : Fin (indepSetCode G).players, Fin ((indepSetCode G).numStrategies i))
+    (e : Fin (indepSetCode G).resources) :
+    (indepSetCode G).toGame.load s e =
+      if e.val < (indepEdgePairs G).length then
+        (if ((indepEdgePairs G).getD e (0, 0)).1 ∈ inSet s then 1 else 0) +
+          if ((indepEdgePairs G).getD e (0, 0)).2 ∈ inSet s then 1 else 0
+      else if e.val - (indepEdgePairs G).length ∈ inSet s then 0 else 1 := by
+  have he' := e.isLt.trans_eq resources_indepSetCode
+  generalize hq : (indepEdgePairs G).getD e (0, 0) = q
+  have hmem (i : Fin (indepSetCode G).players) : e ∈ (indepSetCode G).toGame.resources i (s i) ↔
+      (s i).val = 0 ∧ e.val < (indepEdgePairs G).length ∧ (q.1 = i ∨ q.2 = i) ∨
+        (s i).val = 1 ∧ e.val = (indepEdgePairs G).length + i := by
+    simp only [CongestionCode.toGame_resources, mem_filter, mem_univ, true_and,
+      mem_strategy_indepSetCode (i.isLt.trans_eq players_indepSetCode), hq]
+  have hs (i : Fin (indepSetCode G).players) : (s i).val < 2 :=
+    (s i).isLt.trans_eq (numStrategies_indepSetCode i)
+  rw [CongestionGame.load, card_filter]
+  by_cases he : e.val < (indepEdgePairs G).length
+  · obtain ⟨h1, h2, h12, -⟩ := hq ▸ mem_indepEdgePairs_iff.1 (getD_mem_indepEdgePairs he)
+    have hterm (i : Fin (indepSetCode G).players) :
+        (if e ∈ (indepSetCode G).toGame.resources i (s i) then 1 else 0) =
+          (if i.val = q.1 then if i.val ∈ inSet s then 1 else 0 else 0) +
+            if i.val = q.2 then if i.val ∈ inSet s then 1 else 0 else 0 := by
+      have := hs i
+      simp only [hmem, val_mem_inSet]
+      split_ifs <;> omega
+    rw [sum_congr rfl fun i _ => hterm i, ite_eq_left he]
+    refine (Fin.sum_univ_eq_sum_range (fun k => (if k = q.1 then if k ∈ inSet s then 1 else 0
+      else 0) + if k = q.2 then if k ∈ inSet s then 1 else 0 else 0) _).trans ?_
+    simp [sum_add_distrib, h1, h2]
+  · have hterm (i : Fin (indepSetCode G).players) :
+        (if e ∈ (indepSetCode G).toGame.resources i (s i) then 1 else 0) =
+          if i.val = e.val - (indepEdgePairs G).length then
+            if i.val ∈ inSet s then 0 else 1 else 0 := by
+      have := hs i
+      simp only [hmem, val_mem_inSet]
+      split_ifs <;> omega
+    rw [sum_congr rfl fun i _ => hterm i, ite_eq_right he]
+    refine (Fin.sum_univ_eq_sum_range (fun k => if k = e.val - (indepEdgePairs G).length then
+      if k ∈ inSet s then 0 else 1 else 0) _).trans ?_
+    simp [show e.val - (indepEdgePairs G).length < G.distinctVertices.length by omega]
+
+/-- A sum over the resources of a function of each resource's cost table and load: the edges
+contribute through their endpoints in `inSet s`, the private resources through the players outside
+`inSet s`. -/
+private theorem sum_costs_load_indepSetCode
+    (s : ∀ i : Fin (indepSetCode G).players, Fin ((indepSetCode G).numStrategies i))
+    (F : List ℕ → ℕ → ℝ) :
+    ∑ e : Fin (indepSetCode G).resources,
+        F ((indepSetCode G).costs e) ((indepSetCode G).toGame.load s e) =
+      ∑ k ∈ range (indepEdgePairs G).length, F [0, 2]
+          ((if ((indepEdgePairs G).getD k (0, 0)).1 ∈ inSet s then 1 else 0) +
+            if ((indepEdgePairs G).getD k (0, 0)).2 ∈ inSet s then 1 else 0) +
+        ∑ i ∈ range G.distinctVertices.length, F [1] (if i ∈ inSet s then 0 else 1) := by
+  set g : ℕ → ℝ := fun k => if k < (indepEdgePairs G).length then
+      F [0, 2] ((if ((indepEdgePairs G).getD k (0, 0)).1 ∈ inSet s then 1 else 0) +
+        if ((indepEdgePairs G).getD k (0, 0)).2 ∈ inSet s then 1 else 0)
+    else F [1] (if k - (indepEdgePairs G).length ∈ inSet s then 0 else 1) with hg
+  have h (e : Fin (indepSetCode G).resources) :
+      F ((indepSetCode G).costs e) ((indepSetCode G).toGame.load s e) = g e.val := by
+    rw [costs_indepSetCode e.isLt, load_indepSetCode]
+    by_cases he : e.val < (indepEdgePairs G).length <;> simp only [hg, he, ↓reduceIte]
+  rw [sum_congr rfl fun e _ => h e, Fin.sum_univ_eq_sum_range g, resources_indepSetCode,
+    sum_range_add]
+  congr 1
+  · exact sum_congr rfl fun k hk => ite_eq_left (mem_range.1 hk)
+  · exact sum_congr rfl fun i _ => by simp [hg]
+
+/-- Evaluation of `sum_costs_load_indepSetCode` when an edge contributes `w` exactly when both
+endpoints are in and a private resource contributes `1` exactly when its player is out. -/
+private theorem sum_costs_load_indepSetCode_eq
+    (s : ∀ i : Fin (indepSetCode G).players, Fin ((indepSetCode G).numStrategies i))
+    (F : List ℕ → ℕ → ℝ) (w : ℕ) (h0 : F [0, 2] 0 = 0) (h1 : F [0, 2] 1 = 0)
+    (h2 : F [0, 2] 2 = w) (h0' : F [1] 0 = 0) (h1' : F [1] 1 = 1) :
+    ∑ e : Fin (indepSetCode G).resources,
+        F ((indepSetCode G).costs e) ((indepSetCode G).toGame.load s e) =
+      ((G.distinctVertices.length - (inSet s).card + w * (badEdges G (inSet s)).card : ℕ) : ℝ) := by
+  have hsub : inSet s ⊆ range G.distinctVertices.length := fun k hk =>
+    mem_range.2 ((lt_of_mem_inSet hk).trans_eq players_indepSetCode)
+  have hout : ((range G.distinctVertices.length).filter (· ∉ inSet s)).card =
+      G.distinctVertices.length - (inSet s).card := by
+    rw [filter_not, filter_mem_eq_inter, inter_eq_right.2 hsub, card_sdiff_of_subset hsub,
+      card_range]
+  rw [sum_costs_load_indepSetCode]
+  have hedge (k : ℕ) : F [0, 2] ((if ((indepEdgePairs G).getD k (0, 0)).1 ∈ inSet s then 1 else 0) +
+      if ((indepEdgePairs G).getD k (0, 0)).2 ∈ inSet s then 1 else 0) =
+      if ((indepEdgePairs G).getD k (0, 0)).1 ∈ inSet s ∧
+        ((indepEdgePairs G).getD k (0, 0)).2 ∈ inSet s then (w : ℝ) else 0 := by
+    split_ifs <;> simp_all
+  have hpriv (i : ℕ) : F [1] (if i ∈ inSet s then 0 else 1) = if i ∉ inSet s then 1 else 0 := by
+    split_ifs <;> simp_all
+  simp only [hedge, hpriv]
+  rw [← sum_filter, ← sum_filter, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, hout]
+  change (((badEdges G (inSet s)).card : ℕ) : ℝ) * w + _ = _
+  push_cast
+  ring
+
+/-- **Social cost of the reduction**: `n - |I| + 4 · #(edges inside I)` for `I = inSet s`. -/
+private theorem socialCost_indepSetCode
+    (s : ∀ i : Fin (indepSetCode G).players, Fin ((indepSetCode G).numStrategies i)) :
+    (indepSetCode G).toGame.toCostGame.socialCost s =
+      ((G.distinctVertices.length - (inSet s).card + 4 * (badEdges G (inSet s)).card : ℕ) : ℝ) := by
+  rw [CongestionGame.socialCost_toCostGame]
+  simp only [CongestionCode.toGame_latency]
+  exact sum_costs_load_indepSetCode_eq s (fun t k => (k : ℝ) * (t.getD (k - 1) 0 : ℝ)) 4
+    (by simp) (by simp) (by norm_num) (by simp) (by simp)
+
+/-- **Rosenthal potential of the reduction**: `n - |I| + 2 · #(edges inside I)` for
+`I = inSet s`. -/
+private theorem rosenthalPotential_indepSetCode
+    (s : ∀ i : Fin (indepSetCode G).players, Fin ((indepSetCode G).numStrategies i)) :
+    (indepSetCode G).toGame.rosenthalPotential s =
+      ((G.distinctVertices.length - (inSet s).card + 2 * (badEdges G (inSet s)).card : ℕ) : ℝ) := by
+  rw [CongestionGame.rosenthalPotential_def]
+  simp only [CongestionCode.toGame_latency, Nat.add_sub_cancel]
+  exact sum_costs_load_indepSetCode_eq s (fun t k => ∑ j ∈ range k, (t.getD j 0 : ℝ)) 2
+    (by simp) (by simp) (by simp [sum_range_succ]) (by simp) (by simp)
+
+end IndepSetCode
+
 /-- Correctness of `indepSetToCongestionCE`: `x ∈ IndependentSet ↔ indepSetToCongestionCE x ∈
 CongestionHasCorrelatedCostLe`. -/
 theorem indepSetToCongestionCE_mem_iff (x : IndependentSetInstance) :
     indepSetToCongestionCE x ∈ CongestionHasCorrelatedCostLe ↔ x ∈ IndependentSet := by
+  rw [indepSetToCongestionCE]
   set G := x.graph
-  set vs := G.distinctVertices
-  set n := vs.length
-  by_cases hmn : x.m ≤ n
-  · set es := indepEdgePairs G
-    set eLen := es.length
-    set y := indepSetToCongestionCE x
-    have hy_eq : y = ⟨⟨
-        (List.range n).map fun i =>
-          [ (List.range eLen).filter (fun e =>
-                let p := es.getD e (0, 0)
-                decide (p.1 = i) || decide (p.2 = i)),
-            [eLen + i] ],
-        List.replicate eLen [0, 2] ++ List.replicate n [1]⟩, n - x.m⟩ := by
-      simp [y, indepSetToCongestionCE, hmn, vs, n, es, eLen, G]
-    have hplayers : y.game.players = n := by simp [hy_eq, CongestionCode.players_def]
-    have hres_count : y.game.resources = eLen + n := by simp [hy_eq, CongestionCode.resources_def]
-    have hnumStrat (i : Fin y.game.players) : y.game.numStrategies i = 2 := by
-      have hi : i.val < n := by have := i.isLt; omega
-      simp [hy_eq, CongestionCode.numStrategies_def, CongestionCode.strategies_def, hi]
-    have hstrat0 (i : Fin y.game.players) :
-        y.game.strategy i 0 =
-          (List.range eLen).filter (fun e =>
-            let p := es.getD e (0, 0)
-            decide (p.1 = i.val) || decide (p.2 = i.val)) := by
-      have hi : i.val < n := by have := i.isLt; omega
-      simp [hy_eq, CongestionCode.strategy_def, CongestionCode.strategies_def, hi]
-    have hstrat1 (i : Fin y.game.players) : y.game.strategy i 1 = [eLen + i.val] := by
-      have hi : i.val < n := by have := i.isLt; omega
-      simp [hy_eq, CongestionCode.strategy_def, CongestionCode.strategies_def, hi]
-    have hcost_tabs : y.game.costTables =
-        List.replicate eLen [0, 2] ++ List.replicate n [1] := by rw [hy_eq]
-    have hcost_edge (e : Fin y.game.resources) (he : e.val < eLen) :
-        y.game.costs e.val = [0, 2] := by
-      rw [CongestionCode.costs_def, hcost_tabs, List.getD_eq_getElem?_getD,
-        List.getElem?_append_left (by simp [he]), List.getElem?_replicate]
-      simp [he]
-    have hcost_opt (e : Fin y.game.resources) (he : eLen ≤ e.val) :
-        y.game.costs e.val = [1] := by
-      have hlt : e.val - eLen < n := by have := e.isLt; omega
-      rw [CongestionCode.costs_def, hcost_tabs, List.getD_eq_getElem?_getD,
-        List.getElem?_append_right (by simp [he]), List.length_replicate, List.getElem?_replicate]
-      simp [hlt]
-    -- Helper: for any profile `s`, classify player choices (`s i = 0` is "IN", `s i = 1` is "OUT").
-    have hchoice (s : ∀ i : Fin y.game.players, Fin (y.game.numStrategies i))
-        (i : Fin y.game.players) : (s i).val = 0 ∨ (s i).val = 1 := by
-      have h1 := (s i).isLt
-      have h2 := hnumStrat i
+  set n := G.distinctVertices.length
+  split_ifs with hmn
+  swap
+  · refine ⟨fun h => (congestionNoInstance_notMem h).elim, fun hx => (hmn ?_).elim⟩
+    have := Graph.le_card_of_mem_IndependentSet hx
+    rwa [← Graph.length_distinctVertices] at this
+  set c := indepSetCode G
+  have hlt (i : Fin c.players) : i.val < n := i.isLt.trans_eq players_indepSetCode
+  have hin (s : ∀ i : Fin c.players, Fin (c.numStrategies i)) {k} (hk : k ∈ inSet s) : k < n :=
+    (lt_of_mem_inSet hk).trans_eq players_indepSetCode
+  constructor
+  · -- Some profile `s` costs at most `n - m`. Dropping one endpoint of each edge inside
+    -- `inSet s` leaves at least `|inSet s| - #(edges inside) ≥ m` independent positions.
+    rintro ⟨σ, -, hle⟩
+    obtain ⟨s, hs⟩ := exists_le_of_sum_le σ (fun s => c.toGame.toCostGame.socialCost s)
+      (T := ((n - x.m : ℕ) : ℝ)) hle
+    have hcost : n - (inSet s).card + 4 * (badEdges G (inSet s)).card ≤ n - x.m := by
+      exact_mod_cast (socialCost_indepSetCode s).symm.trans_le hs
+    have hA : (inSet s).card ≤ n :=
+      (card_le_card fun k hk => mem_range.2 (hin s hk)).trans_eq (card_range n)
+    set first := (badEdges G (inSet s)).image fun k => ((indepEdgePairs G).getD k (0, 0)).1
+    refine mem_IndependentSet_of_positions (A := inSet s \ first)
+      (fun a ha => hin s (mem_sdiff.1 ha).1) ?_ fun a ha b hb hadj => ?_
+    · have := le_card_sdiff first (inSet s)
+      have : first.card ≤ (badEdges G (inSet s)).card := card_image_le
       omega
-    -- Load of an edge resource `e < eLen` with endpoints `(a, b) = es[e]`.
-    have hload_edge (s : ∀ i : Fin y.game.players, Fin (y.game.numStrategies i))
-        (e : Fin y.game.resources) (he : e.val < eLen) :
-        let p := es[e.val]'he
-        have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem he)
-        y.game.toGame.load s e =
-          (if (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 then 1 else 0) +
-          (if (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0 then 1 else 0) := by
-      intro p hp
-      set i₁ : Fin y.game.players := ⟨p.1, by rw [hplayers]; exact hp.1⟩
-      set i₂ : Fin y.game.players := ⟨p.2, by rw [hplayers]; exact hp.2.1⟩
-      have hne : i₁ ≠ i₂ := fun h => by
-        have hval : p.1 = p.2 := by simpa [i₁, i₂] using congrArg Fin.val h
-        exact absurd hval hp.2.2.1.ne
-      unfold CongestionGame.load
-      rw [Finset.card_filter]
-      have hmem (i : Fin y.game.players) :
-          (e ∈ y.game.toGame.resources i (s i)) ↔
-            (s i).val = 0 ∧ (i = i₁ ∨ i = i₂) := by
-        simp only [CongestionCode.toGame_resources, Finset.mem_filter, Finset.mem_univ, true_and]
-        rcases hchoice s i with hs0 | hs1
-        · rw [hs0, hstrat0 i]
-          simp only [List.mem_filter, List.mem_range, Bool.or_eq_true, decide_eq_true_eq, he,
-            true_and, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem he, Option.getD_some]
-          constructor
-          · rintro (h | h)
-            · exact Or.inl (Fin.ext h.symm)
-            · exact Or.inr (Fin.ext h.symm)
-          · rintro (rfl | rfl)
-            · exact Or.inl rfl
-            · exact Or.inr rfl
-        · rw [hs1, hstrat1 i]
-          simp only [List.mem_singleton, one_ne_zero, false_and, iff_false]
-          omega
-      have hsum_eq : (∑ i : Fin y.game.players,
-            if e ∈ y.game.toGame.resources i (s i) then 1 else 0) =
-          ∑ i : Fin y.game.players,
-            if i = i₁ ∨ i = i₂ then (if (s i).val = 0 then 1 else 0) else 0 :=
-        sum_congr rfl fun i _ => by
-          by_cases h : e ∈ y.game.toGame.resources i (s i)
-          · obtain ⟨hs0, hor⟩ := (hmem i).1 h
-            simp [h, hs0, hor]
-          · have h' := mt (hmem i).2 h
-            by_cases hor : i = i₁ ∨ i = i₂
-            · have hs0 : (s i).val ≠ 0 := fun hs => h' ⟨hs, hor⟩
-              simp [h, hor, hs0]
-            · simp [h, hor]
-      rw [hsum_eq, ← sum_filter]
-      have hfilt : (univ.filter fun i : Fin y.game.players => i = i₁ ∨ i = i₂) = {i₁, i₂} := by
-        ext i; simp
-      rw [hfilt, sum_pair hne]
-    -- Load of an opt-out resource `e = eLen + i`.
-    have hload_opt (s : ∀ i : Fin y.game.players, Fin (y.game.numStrategies i))
-        (i : Fin y.game.players) :
-        let e : Fin y.game.resources := ⟨eLen + i.val, by have := i.isLt; omega⟩
-        y.game.toGame.load s e = if (s i).val = 1 then 1 else 0 := by
-      intro e
-      unfold CongestionGame.load
-      rw [Finset.card_filter]
-      have hmem (j : Fin y.game.players) :
-          (e ∈ y.game.toGame.resources j (s j)) ↔ j = i ∧ (s i).val = 1 := by
-        simp only [CongestionCode.toGame_resources, Finset.mem_filter, Finset.mem_univ, true_and]
-        rcases hchoice s j with hs0 | hs1
-        · rw [hs0, hstrat0 j]
-          simp only [List.mem_filter, List.mem_range, e]
-          constructor
-          · rintro ⟨hlt, -⟩; omega
-          · rintro ⟨rfl, h1⟩; omega
-        · rw [hs1, hstrat1 j]
-          simp only [List.mem_singleton, e]
-          constructor
-          · intro h
-            have hji : j = i := Fin.ext (by omega)
-            exact ⟨hji, hji ▸ hs1⟩
-          · rintro ⟨rfl, -⟩; rfl
-      have hsum : (∑ j : Fin y.game.players,
-            if e ∈ y.game.toGame.resources j (s j) then 1 else 0) =
-          ∑ j : Fin y.game.players, if j = i then (if (s i).val = 1 then 1 else 0) else 0 :=
-        sum_congr rfl fun j _ => by
-          by_cases h : e ∈ y.game.toGame.resources j (s j)
-          · obtain ⟨rfl, hs1⟩ := (hmem j).1 h
-            simp [h, hs1]
-          · by_cases hji : j = i
-            · subst hji
-              have hs1 : (s j).val ≠ 1 := fun hs => h ((hmem j).2 ⟨rfl, hs⟩)
-              simp [h, hs1]
-            · simp [h, hji]
-      rw [hsum, sum_ite_eq']
-      simp
-    -- Exact social-cost formula for every profile `s`: `(n - |I|) + 4 * |bad|`.
-    have hsocial (s : ∀ i : Fin y.game.players, Fin (y.game.numStrategies i)) :
-        let I : Finset (Fin y.game.players) := univ.filter fun i => (s i).val = 0
-        let bad : Finset (Fin eLen) := univ.filter fun e =>
-          let p := es[e.val]'e.isLt
-          have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)
-          (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 ∧
-            (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0
-        y.game.toGame.toCostGame.socialCost s =
-          ((n - I.card : ℕ) : ℝ) + 4 * (bad.card : ℝ) := by
-      intro I bad
-      rw [CongestionGame.socialCost_toCostGame]
-      -- Split sum over `Fin y.game.resources` into edge (`< eLen`) and opt-out (`≥ eLen`).
-      let resEquiv : Fin eLen ⊕ Fin y.game.players ≃ Fin y.game.resources :=
-        (Equiv.sumCongr (Equiv.refl (Fin eLen)) (finCongr hplayers)).trans
-          (finSumFinEquiv.trans (finCongr hres_count.symm))
-      rw [← Equiv.sum_comp resEquiv, Fintype.sum_sum_type]
-      have hedge_sum : ∑ e : Fin eLen,
-            (y.game.toGame.load s (resEquiv (Sum.inl e)) : ℝ) *
-              y.game.toGame.latency (resEquiv (Sum.inl e))
-                (y.game.toGame.load s (resEquiv (Sum.inl e))) =
-          4 * (bad.card : ℝ) := by
-        have hterm (e : Fin eLen) :
-            (y.game.toGame.load s (resEquiv (Sum.inl e)) : ℝ) *
-              y.game.toGame.latency (resEquiv (Sum.inl e))
-                (y.game.toGame.load s (resEquiv (Sum.inl e))) =
-            if e ∈ bad then (4 : ℝ) else 0 := by
-          have hval : (resEquiv (Sum.inl e)).val = e.val := by simp [resEquiv]
-          have hlt : (resEquiv (Sum.inl e)).val < eLen := by omega
-          have hld_raw := hload_edge s (resEquiv (Sum.inl e)) hlt
-          set p := es[e.val]'e.isLt
-          have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)
-          have hld : y.game.toGame.load s (resEquiv (Sum.inl e)) =
-              (if (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 then 1 else 0) +
-              (if (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0 then 1 else 0) := by
-            have hpeq1 : (⟨(es[(resEquiv (Sum.inl e)).val]'hlt).1,
-                Nat.lt_of_lt_of_eq (mem_indepEdgePairs_iff.1 (List.getElem_mem hlt)).1
-                  hplayers.symm⟩ :
-                Fin y.game.players) = ⟨p.1, by rw [hplayers]; exact hp.1⟩ :=
-              Fin.ext (by simp [p, hval])
-            have hpeq2 : (⟨(es[(resEquiv (Sum.inl e)).val]'hlt).2,
-                Nat.lt_of_lt_of_eq (mem_indepEdgePairs_iff.1 (List.getElem_mem hlt)).2.1
-                  hplayers.symm⟩ :
-                Fin y.game.players) = ⟨p.2, by rw [hplayers]; exact hp.2.1⟩ :=
-              Fin.ext (by simp [p, hval])
-            dsimp only at hld_raw
-            have hs1 : (s ⟨(es[(resEquiv (Sum.inl e)).val]'hlt).1,
-                Nat.lt_of_lt_of_eq (mem_indepEdgePairs_iff.1 (List.getElem_mem hlt)).1
-                  hplayers.symm⟩).val = (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val :=
-              congrArg (fun i => (s i).val) hpeq1
-            have hs2 : (s ⟨(es[(resEquiv (Sum.inl e)).val]'hlt).2,
-                Nat.lt_of_lt_of_eq (mem_indepEdgePairs_iff.1 (List.getElem_mem hlt)).2.1
-                  hplayers.symm⟩).val = (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val :=
-              congrArg (fun i => (s i).val) hpeq2
-            rw [hs1, hs2] at hld_raw
-            exact hld_raw
-          have hlat (k : ℕ) :
-              y.game.toGame.latency (resEquiv (Sum.inl e)) k =
-                (([0, 2] : List ℕ).getD (k - 1) 0 : ℝ) := by
-            simp only [CongestionCode.toGame_latency, hcost_edge _ hlt]
-          rw [hlat, hld]
-          by_cases h1 : (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 <;>
-            by_cases h2 : (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0
-          · have hmem : e ∈ bad := mem_filter.2 ⟨mem_univ e, h1, h2⟩
-            simp only [h1, h2, ↓reduceIte, hmem]
-            norm_num
-          · have hmem : e ∉ bad := by simp [bad, p, h1, h2]
-            simp only [h1, h2, ↓reduceIte, hmem]
-            norm_num
-          · have hmem : e ∉ bad := by simp [bad, p, h1, h2]
-            simp only [h1, h2, ↓reduceIte, hmem]
-            norm_num
-          · have hmem : e ∉ bad := by simp [bad, p, h1, h2]
-            simp only [h1, h2, ↓reduceIte, hmem]
-            norm_num
-        simp_rw [hterm]
-        rw [← sum_filter, sum_const, nsmul_eq_mul]
-        have : (univ.filter fun e : Fin eLen => e ∈ bad) = bad := by ext e; simp
-        rw [this]; ring
-      have hopt_sum : ∑ i : Fin y.game.players,
-            (y.game.toGame.load s (resEquiv (Sum.inr i)) : ℝ) *
-              y.game.toGame.latency (resEquiv (Sum.inr i))
-                (y.game.toGame.load s (resEquiv (Sum.inr i))) =
-          ((n - I.card : ℕ) : ℝ) := by
-        have hterm (i : Fin y.game.players) :
-            (y.game.toGame.load s (resEquiv (Sum.inr i)) : ℝ) *
-              y.game.toGame.latency (resEquiv (Sum.inr i))
-                (y.game.toGame.load s (resEquiv (Sum.inr i))) =
-            if (s i).val = 1 then (1 : ℝ) else 0 := by
-          have heq : resEquiv (Sum.inr i) =
-              ⟨eLen + i.val,
-                by rw [hres_count, ← hplayers]; exact Nat.add_lt_add_left i.isLt eLen⟩ := by
-            ext; simp [resEquiv]
-          have hge : eLen ≤ (resEquiv (Sum.inr i)).val := by
-            rw [heq]; exact Nat.le_add_right eLen i.val
-          have hld := hload_opt s i
-          rw [← heq] at hld
-          have hlat (k : ℕ) :
-              y.game.toGame.latency (resEquiv (Sum.inr i)) k =
-                (([1] : List ℕ).getD (k - 1) 0 : ℝ) := by
-            simp only [CongestionCode.toGame_latency, hcost_opt _ hge]
-          rw [hlat, hld]
-          by_cases h1 : (s i).val = 1 <;> simp [h1]
-        simp_rw [hterm]
-        rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
-        have hcomp : (univ.filter fun i : Fin y.game.players => (s i).val = 1) = univ \ I := by
-          ext i
-          simp only [mem_filter, mem_univ, true_and, mem_sdiff, I]
-          rcases hchoice s i with h0' | h1' <;> simp [*]
-        have hcard_u : (univ : Finset (Fin y.game.players)).card = n := by
-          rw [card_univ, Fintype.card_fin, hplayers]
-        rw [hcomp, card_sdiff_of_subset (subset_univ I), hcard_u]
-      rw [hedge_sum, hopt_sum, add_comm]
-    -- Now prove both directions of `y ∈ CongestionHasCorrelatedCostLe ↔ x ∈ IndependentSet`.
-    constructor
-    · rintro ⟨σ, -, hle⟩
-      have hbound : σ.weights.sum (fun s w => w * y.game.toGame.toCostGame.socialCost s) ≤
-          ((n - x.m : ℕ) : ℝ) := by
-        simpa [hy_eq] using hle
-      -- By averaging, some pure profile `s` has `socialCost s ≤ n - x.m`.
-      obtain ⟨s, hs_le⟩ :=
-        exists_le_of_sum_le σ (fun s => y.game.toGame.toCostGame.socialCost s) hbound
-      let I : Finset (Fin y.game.players) := univ.filter fun i => (s i).val = 0
-      let bad : Finset (Fin eLen) := univ.filter fun e =>
-        let p := es[e.val]'e.isLt
-        have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)
-        (s ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 ∧
-          (s ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0
-      have hs_eq := hsocial s
-      dsimp only at hs_eq
-      rw [hs_eq] at hs_le
-      -- Delete first endpoint of each bad edge to obtain an independent set `I' ⊆ I`.
-      let badLeft : Finset (Fin y.game.players) := bad.image fun e =>
-        ⟨(es[e.val]'e.isLt).1, by
-          rw [hplayers]; exact (mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)).1⟩
-      let I' : Finset (Fin y.game.players) := I \ badLeft
-      have hI'_card : x.m ≤ I'.card := by
-        have hI_le : I.card ≤ n := by
-          have := I.card_le_univ
-          simpa [Fintype.card_fin, hplayers] using this
-        have hnat : (n - I.card) + 4 * bad.card ≤ n - x.m := by exact_mod_cast hs_le
-        have hbl : badLeft.card ≤ bad.card := card_image_le
-        have hsdiff : I.card - badLeft.card ≤ I'.card := le_card_sdiff badLeft I
+    · obtain ⟨k, hk⟩ := badEdges_nonempty ha hb (hin s (mem_sdiff.1 ha).1)
+        (hin s (mem_sdiff.1 hb).1) hadj
+      obtain ⟨hk, h1, h2⟩ := mem_badEdges.1 hk
+      exact (mem_sdiff.1 h1).2 (mem_image_of_mem _
+        (mem_badEdges.2 ⟨hk, (mem_sdiff.1 h1).1, (mem_sdiff.1 h2).1⟩))
+  · -- A maximum independent set `A`, played as strategy `0`, is a pure Nash equilibrium of social
+    -- cost `n - |A| ≤ n - m`: by maximality, a player joining `A` congests an edge.
+    intro hx
+    obtain ⟨A, hAn, hAcard, hind, hmax⟩ := exists_maximum_indep_positions G
+    have hbad : badEdges G A = ∅ := by
+      refine eq_empty_of_forall_notMem fun k hk => ?_
+      obtain ⟨hk, h1, h2⟩ := mem_badEdges.1 hk
+      exact hind _ h1 _ h2 (mem_indepEdgePairs_iff.1 (getD_mem_indepEdgePairs hk)).2.2.2
+    let s : ∀ i : Fin c.players, Fin (c.numStrategies i) := fun i =>
+      ⟨if i.val ∈ A then 0 else 1, by rw [numStrategies_indepSetCode]; split_ifs <;> omega⟩
+    have hsA : inSet s = A := by
+      ext k
+      refine ⟨fun hk => ?_, fun hk => mem_inSet.2 ⟨(hAn k hk).trans_eq players_indepSetCode.symm,
+        by simp [s, hk]⟩⟩
+      obtain ⟨h, h0⟩ := mem_inSet.1 hk
+      by_contra hkA
+      simp [s, hkA] at h0
+    have hpure : c.toGame.toCostGame.IsPureNash s := by
+      rw [c.toGame.isExactPotential_rosenthalPotential.isOrdinalPotential.isPureNash_iff]
+      intro i a
+      rw [rosenthalPotential_indepSetCode, rosenthalPotential_indepSetCode, Nat.cast_le, hsA, hbad,
+        card_empty]
+      set A' := inSet (update s i a)
+      have hA' (k) (hk : k ≠ i.val) : k ∈ A' ↔ k ∈ A := hsA ▸ mem_inSet_update a hk
+      by_cases hi : i.val ∈ A' ∧ i.val ∉ A
+      · obtain ⟨j, hj, hadj⟩ := hmax i (hlt i) hi.2
+        have hji : j ≠ i.val := fun h => hadj.ne (by rw [h])
+        have := (badEdges_nonempty hi.1 ((hA' j hji).2 hj) (hlt i) (hAn j hj) hadj).card_pos
+        have hsub : A' ⊆ insert i.val A := fun k hk => by
+          by_cases h : k = i.val
+          · exact h ▸ mem_insert_self _ _
+          · exact mem_insert_of_mem ((hA' k h).1 hk)
+        have := (card_le_card hsub).trans (card_insert_le _ _)
         omega
-      -- Map `I'` to declared vertices `V[i]` and verify independence.
-      let S_vert : Finset ℕ := I'.image fun i => vs.getD i.val 0
-      have hinj : Function.Injective fun i : Fin y.game.players => vs.getD i.val 0 :=
-        distinctVertices_getD_inj hplayers
-      have hS_sub : ∀ v ∈ S_vert, v ∈ G.vertices := fun v hv => by
-        obtain ⟨i, -, rfl⟩ := mem_image.1 hv
-        exact distinctVertices_getD_mem hplayers i
-      have hbad_of_lt : ∀ {a b : Fin y.game.players}, a ∈ I' → b ∈ I' → a.val < b.val →
-          G.toSimpleGraph.Adj (vs.getD a.val 0) (vs.getD b.val 0) → False := by
-        intro a b ha hb hlt hadj
-        have ha_lt : a.val < n := by rw [← hplayers]; exact a.isLt
-        have hb_lt : b.val < n := by rw [← hplayers]; exact b.isLt
-        have hmem : (a.val, b.val) ∈ es := mem_indepEdgePairs_iff.2 ⟨ha_lt, hb_lt, hlt, hadj⟩
-        obtain ⟨e, he, heq⟩ := List.getElem_of_mem hmem
-        have he_bad : (⟨e, he⟩ : Fin eLen) ∈ bad := by
-          refine mem_filter.2 ⟨mem_univ _, ?_, ?_⟩
-          · have hf1 : (⟨(es[e]'he).1, by
-                rw [hplayers]; exact (mem_indepEdgePairs_iff.1 (List.getElem_mem he)).1⟩ :
-                Fin y.game.players) = a := Fin.ext (by simp [heq])
-            rw [hf1]; exact (mem_filter.1 (mem_sdiff.1 ha).1).2
-          · have hf2 : (⟨(es[e]'he).2, by
-                rw [hplayers]; exact (mem_indepEdgePairs_iff.1 (List.getElem_mem he)).2.1⟩ :
-                Fin y.game.players) = b := Fin.ext (by simp [heq])
-            rw [hf2]; exact (mem_filter.1 (mem_sdiff.1 hb).1).2
-        exact (mem_sdiff.1 ha).2 (mem_image.2 ⟨⟨e, he⟩, he_bad, Fin.ext (by simp [heq])⟩)
-      have hS_indep : G.toSimpleGraph.IsIndepSet (S_vert : Set ℕ) := by
-        intro u hu v hv huv hadj
-        obtain ⟨i₁, hi₁, rfl⟩ := mem_image.1 hu
-        obtain ⟨i₂, hi₂, rfl⟩ := mem_image.1 hv
-        have hne : i₁ ≠ i₂ := fun h =>
-          huv (congrArg (fun i : Fin y.game.players => vs.getD i.val 0) h)
-        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hlt
-        · exact hbad_of_lt hi₁ hi₂ hlt hadj
-        · exact hbad_of_lt hi₂ hi₁ hlt hadj.symm
-      have hS_card : x.m ≤ S_vert.card := by
-        rwa [card_image_of_injective _ hinj]
-      obtain ⟨T, hTS, hTcard⟩ := Finset.exists_subset_card_eq hS_card
-      exact mem_IndependentSet_iff.2 ⟨T, fun v hv => hS_sub v (hTS hv),
-        ⟨hS_indep.mono (Finset.coe_subset.2 hTS), hTcard⟩⟩
-    · intro hx
-      -- Pick a maximum independent set of `G.induced` (maximal, size `G.indepNum ≥ x.m`).
-      have hm_le : x.m ≤ G.indepNum := Graph.le_indepNum_iff.2 hx
-      obtain ⟨S_max, hS_max⟩ := G.indepNum_mem_IndependentSet
-      -- Pull `S_max : Finset {v // v ∈ G.vertices}` back to `Fin y.game.players`.
-      let vOf (i : Fin y.game.players) : {v // v ∈ G.vertices} :=
-        G.vertexEquiv ⟨i.val, by change i.val < n; rw [← hplayers]; exact i.isLt⟩
-      let s_max : ∀ i : Fin y.game.players, Fin (y.game.numStrategies i) := fun i =>
-        if vOf i ∈ S_max then ⟨0, by rw [hnumStrat i]; decide⟩
-        else ⟨1, by rw [hnumStrat i]; decide⟩
-      have hI_card : (univ.filter fun i : Fin y.game.players => (s_max i).val = 0).card =
-          G.indepNum := by
-        let e_pl : Fin y.game.players ≃ {v // v ∈ G.vertices} :=
-          (finCongr hplayers).trans G.vertexEquiv
-        have hfilt : (univ.filter fun i : Fin y.game.players => (s_max i).val = 0) =
-            S_max.map e_pl.symm.toEmbedding := by
-          ext i
-          simp only [mem_filter, mem_univ, true_and, mem_map, Equiv.coe_toEmbedding]
-          have hv_eq : vOf i = e_pl i := rfl
-          by_cases hm : vOf i ∈ S_max
-          · simp only [s_max, hm, ↓reduceIte, true_iff]
-            exact ⟨e_pl i, hv_eq ▸ hm, e_pl.symm_apply_apply i⟩
-          · simp only [s_max, hm, ↓reduceIte, one_ne_zero, false_iff]
-            rintro ⟨v, hv, rfl⟩
-            exact hm (by simpa [hv_eq] using hv)
-        rw [hfilt, card_map, hS_max.card_eq]
-      have hbad_empty : ∀ e : Fin eLen,
-          let p := es[e.val]'e.isLt
-          have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)
-          ¬ ((s_max ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 ∧
-             (s_max ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0) := by
-        intro e p hp ⟨h1, h2⟩
-        have hm1 : vOf ⟨p.1, by rw [hplayers]; exact hp.1⟩ ∈ S_max := by
-          by_contra hn; simp [s_max, hn] at h1
-        have hm2 : vOf ⟨p.2, by rw [hplayers]; exact hp.2.1⟩ ∈ S_max := by
-          by_contra hn; simp [s_max, hn] at h2
-        have hadj : G.induced.Adj (vOf ⟨p.1, by rw [hplayers]; exact hp.1⟩)
-            (vOf ⟨p.2, by rw [hplayers]; exact hp.2.1⟩) := by
-          simpa only [Graph.induced_adj, vOf, Graph.vertexEquiv_apply] using hp.2.2.2
-        exact hS_max.isIndepSet hm1 hm2 hadj.ne hadj
-      -- Verify `s_max` is a pure Nash equilibrium of `y.game.toGame.toCostGame`.
-      have hpure : y.game.toGame.toCostGame.IsPureNash s_max := by
-        intro i a
-        rcases eq_or_ne a (s_max i) with rfl | hne
-        · rw [update_eq_self]
-        -- Helper: cost of strategy `1` ("OUT") is always `1`.
-        have hcost_out (s' : ∀ j : Fin y.game.players, Fin (y.game.numStrategies j))
-            (h1 : (s' i).val = 1) : y.game.toGame.toCostGame.cost i s' = 1 := by
-          simp only [CongestionGame.toCostGame_cost]
-          let e_opt : Fin y.game.resources := ⟨eLen + i.val, by have := i.isLt; omega⟩
-          have hres : y.game.toGame.resources i (s' i) = {e_opt} := by
-            ext e
-            simp only [CongestionCode.toGame_resources, mem_filter, mem_univ, true_and,
-              mem_singleton, h1, hstrat1 i, List.mem_singleton, Fin.ext_iff, e_opt]
-          rw [hres, sum_singleton]
-          have hld : y.game.toGame.load s' e_opt = 1 := by
-            have := hload_opt s' i
-            simpa [e_opt, h1] using this
-          have hge : eLen ≤ e_opt.val := by simp [e_opt]
-          rw [hld]
-          simp [CongestionCode.toGame_latency, hcost_opt e_opt hge]
-        by_cases hm : vOf i ∈ S_max
-        · -- `i ∈ S_max`: `s_max i = 0`, cost is `0`; deviating to `a = 1` costs `1`.
-          have hsi0 : (s_max i).val = 0 := by simp [s_max, hm]
-          have ha1 : a.val = 1 := by
-            rcases hchoice (update s_max i a) i with h0 | h1
-            · rw [update_self] at h0
-              exact absurd (Fin.ext (h0.trans hsi0.symm)) hne
-            · rwa [update_self] at h1
-          have hcost0 : y.game.toGame.toCostGame.cost i s_max = 0 := by
-            simp only [CongestionGame.toCostGame_cost]
-            refine sum_eq_zero fun e he => ?_
-            simp only [CongestionCode.toGame_resources, mem_filter, mem_univ, true_and, hsi0,
-              hstrat0 i, List.mem_filter, List.mem_range] at he
-            have hld := hload_edge s_max e he.1
-            have hnb := hbad_empty ⟨e.val, he.1⟩
-            have hld_le : y.game.toGame.load s_max e ≤ 1 := by
-              rw [hld]
-              dsimp only at hnb
-              split_ifs at * <;> omega
-            simp only [CongestionCode.toGame_latency, hcost_edge e he.1]
-            have : y.game.toGame.load s_max e - 1 = 0 := by omega
-            simp [this]
-          rw [hcost0, hcost_out (update s_max i a) (by simpa using ha1)]
-          norm_num
-        · -- `i ∉ S_max`: `s_max i = 1`, cost is `1`; by maximality of `S_max`, `i` has a neighbor
-          -- `j ∈ S_max`, so deviating to `a = 0` gives load `2` (cost `≥ 2`) on edge `{i, j}`.
-          have hsi1 : (s_max i).val = 1 := by simp [s_max, hm]
-          have ha0 : a.val = 0 := by
-            rcases hchoice (update s_max i a) i with h0 | h1
-            · rwa [update_self] at h0
-            · rw [update_self] at h1
-              exact absurd (Fin.ext (h1.trans hsi1.symm)) hne
-          have hex_nbr : ∃ j : Fin y.game.players, vOf j ∈ S_max ∧
-              G.induced.Adj (vOf i) (vOf j) := by
-            obtain ⟨v, hv_mem, hadj⟩ := exists_adj_mem_of_isNIndepSet_indepNum hS_max hm
-            let e_pl : Fin y.game.players ≃ {v // v ∈ G.vertices} :=
-              (finCongr hplayers).trans G.vertexEquiv
-            exact ⟨e_pl.symm v, by simpa [vOf, e_pl] using hv_mem, by simpa [vOf, e_pl] using hadj⟩
-          obtain ⟨j, hj_mem, hij_adj⟩ := hex_nbr
-          have hij_ne : i ≠ j := fun h => hij_adj.ne (congrArg vOf h)
-          have h1lt : i.val < n := by have := i.isLt; omega
-          have h2lt : j.val < n := by have := j.isLt; omega
-          have hadj_raw : G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) := by
-            simpa only [Graph.induced_adj, vOf, Graph.vertexEquiv_apply] using hij_adj
-          -- Find the edge resource `e_ij` joining `i` and `j`.
-          have hex_edge : ∃ e : Fin y.game.resources, e.val < eLen ∧
-              e ∈ y.game.toGame.resources i a ∧
-              y.game.toGame.load (update s_max i a) e = 2 := by
-            have hmem_pair : ∃ k : ℕ, ∃ hk : k < eLen,
-                (es[k]'hk = (i.val, j.val)) ∨ (es[k]'hk = (j.val, i.val)) := by
-              rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij_ne) with hlt | hlt
-              · have hmem : (i.val, j.val) ∈ es :=
-                  mem_indepEdgePairs_iff.2 ⟨h1lt, h2lt, hlt, hadj_raw⟩
-                obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hmem
-                exact ⟨k, hk, Or.inl heq⟩
-              · have hmem : (j.val, i.val) ∈ es :=
-                  mem_indepEdgePairs_iff.2 ⟨h2lt, h1lt, hlt, hadj_raw.symm⟩
-                obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hmem
-                exact ⟨k, hk, Or.inr heq⟩
-            obtain ⟨k, hk, hor⟩ := hmem_pair
-            let e : Fin y.game.resources := ⟨k, by omega⟩
-            have hsj0 : (s_max j).val = 0 := by simp [s_max, hj_mem]
-            have hup_i : (update s_max i a i).val = 0 := by rw [update_self, ha0]
-            have hup_j : (update s_max i a j).val = 0 := by rw [update_of_ne hij_ne.symm, hsj0]
-            have hld := hload_edge (update s_max i a) e hk
-            refine ⟨e, hk, ?_, ?_⟩
-            · rw [CongestionCode.toGame_resources]
-              simp only [mem_filter, mem_univ, true_and, ha0, hstrat0 i, List.mem_filter,
-                List.mem_range, e, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk,
-                Option.getD_some, Bool.or_eq_true, decide_eq_true_eq]
-              rcases hor with heq | heq
-              · exact ⟨hk, Or.inl (by simp [heq])⟩
-              · exact ⟨hk, Or.inr (by simp [heq])⟩
-            · have hp1 : (update s_max i a ⟨(es[k]'hk).1, by
-                  rw [hplayers]
-                  exact (mem_indepEdgePairs_iff.1 (List.getElem_mem hk)).1⟩).val = 0 := by
-                rcases hor with heq | heq
-                · exact (congrArg (fun q => (update s_max i a q).val)
-                    (Fin.ext (by simp [heq]) : _ = i)).trans hup_i
-                · exact (congrArg (fun q => (update s_max i a q).val)
-                    (Fin.ext (by simp [heq]) : _ = j)).trans hup_j
-              have hp2 : (update s_max i a ⟨(es[k]'hk).2, by
-                  rw [hplayers]
-                  exact (mem_indepEdgePairs_iff.1 (List.getElem_mem hk)).2.1⟩).val = 0 := by
-                rcases hor with heq | heq
-                · exact (congrArg (fun q => (update s_max i a q).val)
-                    (Fin.ext (by simp [heq]) : _ = j)).trans hup_j
-                · exact (congrArg (fun q => (update s_max i a q).val)
-                    (Fin.ext (by simp [heq]) : _ = i)).trans hup_i
-              simpa only [e, hp1, hp2, ↓reduceIte] using hld
-          obtain ⟨e_ij, he_lt, he_mem, he_load⟩ := hex_edge
-          rw [hcost_out s_max hsi1, CongestionGame.toCostGame_cost, update_self]
-          have hterm_ge : (2 : ℝ) ≤ y.game.toGame.latency e_ij
-              (y.game.toGame.load (update s_max i a) e_ij) := by
-            rw [he_load]
-            simp [CongestionCode.toGame_latency, hcost_edge e_ij he_lt]
-          have hnn_lat : ∀ e : Fin y.game.resources,
-              0 ≤ y.game.toGame.latency e (y.game.toGame.load (update s_max i a) e) := fun e => by
-            simp [CongestionCode.toGame_latency]
-          calc (1 : ℝ) ≤ 2 := by norm_num
-            _ ≤ y.game.toGame.latency e_ij (y.game.toGame.load (update s_max i a) e_ij) := hterm_ge
-            _ ≤ ∑ e ∈ y.game.toGame.resources i a,
-                  y.game.toGame.latency e (y.game.toGame.load (update s_max i a) e) :=
-                single_le_sum (fun e _ => hnn_lat e) he_mem
-      refine ⟨Convexity.StdSimplex.single s_max, hpure.isCorrelatedEquilibrium, ?_⟩
-      rw [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index (zero_mul _), one_mul]
-      have hs_eq := hsocial s_max
-      dsimp only at hs_eq
-      have hbad0 : (univ.filter fun e : Fin eLen =>
-          let p := es[e.val]'e.isLt
-          have hp := mem_indepEdgePairs_iff.1 (List.getElem_mem e.isLt)
-          (s_max ⟨p.1, by rw [hplayers]; exact hp.1⟩).val = 0 ∧
-            (s_max ⟨p.2, by rw [hplayers]; exact hp.2.1⟩).val = 0) = ∅ :=
-        Finset.filter_eq_empty_iff.2 fun e _ => hbad_empty e
-      rw [hs_eq, hI_card, hbad0, card_empty, Nat.cast_zero, mul_zero, add_zero]
-      have hsub : n - G.indepNum ≤ n - x.m := Nat.sub_le_sub_left hm_le n
-      simpa [hy_eq] using (Nat.cast_le (α := ℝ)).2 hsub
-  · -- `x.m > n`: `x ∉ IndependentSet` and output is `congestionNoInstance`.
-    have hy_no : indepSetToCongestionCE x = congestionNoInstance := by
-      simp [indepSetToCongestionCE, hmn, vs, n, G]
-    rw [hy_no]
-    refine ⟨fun h => (congestionNoInstance_notMem h).elim, fun hx => ?_⟩
-    have hle := Graph.le_card_of_mem_IndependentSet hx
-    rw [← Graph.length_distinctVertices] at hle
-    exact (hmn hle).elim
+      · have hsub : A' ⊆ A := fun k hk => by
+          by_cases h : k = i.val
+          · subst h
+            by_contra hkA
+            exact hi ⟨hk, hkA⟩
+          · exact (hA' k h).1 hk
+        have := card_le_card hsub
+        omega
+    refine ⟨.single s, hpure.isCorrelatedEquilibrium, ?_⟩
+    rw [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index (zero_mul _), one_mul]
+    change c.toGame.toCostGame.socialCost s ≤ ((n - x.m : ℕ) : ℝ)
+    rw [socialCost_indepSetCode, hsA, hbad, card_empty, Nat.cast_le]
+    have := hAcard ▸ Graph.le_indepNum_iff.2 hx
+    omega
 
 /-- `indepEdgePairs` is computable in polynomial time. -/
 @[fun_prop]
 private theorem computableInPolyTime_indepEdgePairs :
-    ComputableInPolyTime indepEdgePairs encGraph (encList (encPair encUnary encUnary)) := by
+    ComputableInPolyTime indepEdgePairs encGraph (encList (encProd encUnary encUnary)) := by
   unfold indepEdgePairs
   fun_prop
 
@@ -1335,8 +1083,6 @@ machine. -/
 theorem computableInPolyTime_indepSetToCongestionCE :
     ComputableInPolyTime indepSetToCongestionCE
       encIndependentSetInstance encCongestionCorrelatedCostInstance := by
-  have hvs : ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices)
-      encIndependentSetInstance (encList encNat) := by fun_prop
   have hnU :
       ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
         encIndependentSetInstance encUnary := by fun_prop
@@ -1355,52 +1101,14 @@ theorem computableInPolyTime_indepSetToCongestionCE :
   have hsub : ComputableInPolyTime
       (fun x : IndependentSetInstance => x.graph.distinctVertices.length - x.m)
       encIndependentSetInstance encNat := binary_sub' hnB hmB
-  have hes : ComputableInPolyTime (fun x : IndependentSetInstance => indepEdgePairs x.graph)
-      encIndependentSetInstance (encList (encPair encUnary encUnary)) := by fun_prop
-  have hstrats : ComputableInPolyTime
-      (fun x : IndependentSetInstance =>
-        let es := indepEdgePairs x.graph
-        (List.range x.graph.distinctVertices.length).map fun i =>
-          [ (List.range es.length).filter (fun e =>
-                let p := es.getD e (0, 0)
-                decide (p.1 = i) || decide (p.2 = i)),
-            [es.length + i] ])
-      encIndependentSetInstance (encList (encList (encList encUnary))) := by
+  have hgame : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
+      encIndependentSetInstance encCongestion := by
+    unfold indepSetCode
     fun_prop
-  have hcosts : ComputableInPolyTime
-      (fun x : IndependentSetInstance =>
-        List.replicate (indepEdgePairs x.graph).length [0, 2] ++
-          List.replicate x.graph.distinctVertices.length [1])
-      encIndependentSetInstance (encList (encList encNat)) := by
-    fun_prop
-  have hgame : ComputableInPolyTime
-      (fun x : IndependentSetInstance =>
-        (⟨let es := indepEdgePairs x.graph
-          (List.range x.graph.distinctVertices.length).map fun i =>
-            [ (List.range es.length).filter (fun e =>
-                  let p := es.getD e (0, 0)
-                  decide (p.1 = i) || decide (p.2 = i)),
-              [es.length + i] ],
-          List.replicate (indepEdgePairs x.graph).length [0, 2] ++
-            List.replicate x.graph.distinctVertices.length [1]⟩ : CongestionCode))
-      encIndependentSetInstance encCongestion :=
-    encCongestion_mk_polyTime hstrats hcosts
-  have hyes : ComputableInPolyTime
-      (fun x : IndependentSetInstance =>
-        (⟨⟨let es := indepEdgePairs x.graph
-          (List.range x.graph.distinctVertices.length).map fun i =>
-            [ (List.range es.length).filter (fun e =>
-                  let p := es.getD e (0, 0)
-                  decide (p.1 = i) || decide (p.2 = i)),
-              [es.length + i] ],
-          List.replicate (indepEdgePairs x.graph).length [0, 2] ++
-            List.replicate x.graph.distinctVertices.length [1]⟩,
-          x.graph.distinctVertices.length - x.m⟩ : CongestionCorrelatedCostInstance))
-      encIndependentSetInstance encCongestionCorrelatedCostInstance :=
-    encCongestionCorrelatedCostInstance_mk_polyTime hgame hsub
-  exact (ite' hcond hyes (const congestionNoInstance)).of_enc_eq fun x => by
-    dsimp only [indepSetToCongestionCE, Function.comp_apply]
-    by_cases h : x.m ≤ x.graph.distinctVertices.length <;> simp [h]
+  exact (ite' hcond (encCongestionCorrelatedCostInstance_mk_polyTime hgame hsub)
+    (const congestionNoInstance)).of_enc_eq fun x => by
+      rw [indepSetToCongestionCE]
+      by_cases h : x.m ≤ x.graph.distinctVertices.length <;> simp [h]
 
 /-- Polynomial-time many-one reduction `IndependentSet ≤ₚ CongestionHasCorrelatedCostLe`. -/
 theorem polyTimeReducible_IndependentSet_CongestionHasCorrelatedCostLe :
@@ -1876,87 +1584,61 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
         rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
       rw [hsum_W] at hs_ge
       have hW_card : inst.m ≤ W.card := by exact_mod_cast hs_ge
-      let S_vert : Finset ℕ := W.image fun i => vs.getD i.val 0
-      have hinj : Function.Injective fun i : Fin y.game.numPlayers => vs.getD i.val 0 :=
-        distinctVertices_getD_inj hplayers
-      have hS_sub : ∀ v ∈ S_vert, v ∈ G.vertices := fun v hv => by
-        obtain ⟨i, -, rfl⟩ := mem_image.1 hv
-        exact distinctVertices_getD_mem hplayers i
-      have hS_indep : G.toSimpleGraph.IsIndepSet (S_vert : Set ℕ) := by
-        intro u hu v hv _ hadj
-        obtain ⟨i₁, hi₁, rfl⟩ := mem_image.1 hu
-        obtain ⟨i₂, hi₂, rfl⟩ := mem_image.1 hv
+      refine mem_IndependentSet_of_positions (A := W.map Fin.valEmbedding)
+        (fun a ha => ?_) (by rwa [card_map]) ?_
+      · obtain ⟨i, -, rfl⟩ := mem_map.1 ha
+        exact i.isLt.trans_eq hplayers
+      · simp only [mem_map, Fin.valEmbedding_apply]
+        rintro _ ⟨i₁, hi₁, rfl⟩ _ ⟨i₂, hi₂, rfl⟩ hadj
         have h1 := (mem_filter.1 hi₁).2.2 i₂ hadj
         have h2 := (mem_filter.1 hi₂).2.1
         simp [h1] at h2
-      have hS_card : inst.m ≤ S_vert.card := by rwa [card_image_of_injective _ hinj]
-      obtain ⟨T, hTS, hTcard⟩ := Finset.exists_subset_card_eq hS_card
-      exact mem_IndependentSet_iff.2 ⟨T, fun v hv => hS_sub v (hTS hv),
-        ⟨hS_indep.mono (Finset.coe_subset.2 hTS), hTcard⟩⟩
     · -- Completeness: a maximum independent set yields a pure Nash equilibrium (hence CE) with
       -- welfare `G.indepNum ≥ inst.m`.
       intro hinst
       have hm_le : inst.m ≤ G.indepNum := Graph.le_indepNum_iff.2 hinst
-      obtain ⟨S_max, hS_max⟩ := G.indepNum_mem_IndependentSet
-      let e_pl : Fin y.game.numPlayers ≃ {v // v ∈ G.vertices} :=
-        (finCongr hplayers).trans G.vertexEquiv
-      have he_pl_val (k : Fin y.game.numPlayers) : (e_pl k : ℕ) = vs.getD k.val 0 := by
-        simpa [e_pl, vs] using Graph.vertexEquiv_apply G (Fin.cast hplayers k)
-      let s_max : Fin y.game.numPlayers → Bool := fun i => decide (e_pl i ∈ S_max)
+      obtain ⟨A, hAn, hAcard, hind, hmax⟩ := exists_maximum_indep_positions G
+      let s_max : Fin y.game.numPlayers → Bool := fun i => decide (i.val ∈ A)
       have hpay_smax (i : Fin y.game.numPlayers) :
-          y.game.toGraphicalGame.payoff i s_max = if e_pl i ∈ S_max then 1 else 0 := by
+          y.game.toGraphicalGame.payoff i s_max = if i.val ∈ A then 1 else 0 := by
         rw [hpayoff]
-        by_cases hm : e_pl i ∈ S_max
+        by_cases hm : i.val ∈ A
         · have hall : ∀ j : Fin y.game.numPlayers,
-              G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s_max j = false := by
-            intro j hadj
-            simp only [s_max, decide_eq_false_iff_not]
-            intro hj
-            have hadj' : G.induced.Adj (e_pl i) (e_pl j) := by
-              rwa [Graph.induced_adj, he_pl_val i, he_pl_val j]
-            exact hS_max.isIndepSet hm hj hadj'.ne hadj'
-          have hsi : s_max i = true := decide_eq_true hm
-          rw [ite_eq_left ⟨hsi, hall⟩, ite_eq_left hm]
-        · have hsi : s_max i ≠ true := by simp [s_max, hm]
-          rw [ite_eq_right (fun h => hsi h.1), ite_eq_right hm]
+              G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s_max j = false :=
+            fun j hadj => decide_eq_false fun hj => hind _ hm _ hj hadj
+          rw [ite_eq_left ⟨decide_eq_true hm, hall⟩, ite_eq_left hm]
+        · rw [ite_eq_right (fun h => hm (of_decide_eq_true h.1)), ite_eq_right hm]
       have hpure : y.game.toGraphicalGame.toCostGame.IsPureNash s_max := by
         intro i a
         simp only [GraphicalGame.toCostGame_cost, neg_le_neg_iff]
         rw [hpay_smax i, hpayoff]
-        by_cases hm : e_pl i ∈ S_max
+        by_cases hm : i.val ∈ A
         · simp only [hm, ↓reduceIte]
           split_ifs <;> norm_num
         · simp only [hm, ↓reduceIte]
-          -- By maximality of `S_max`, `e_pl i` has a neighbor `e_pl j ∈ S_max`, so deviating to
-          -- `true` still gives payoff `0`.
-          have hex_nbr : ∃ j : Fin y.game.numPlayers, e_pl j ∈ S_max ∧
-              G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) := by
-            obtain ⟨v, hv_mem, hadj⟩ := exists_adj_mem_of_isNIndepSet_indepNum hS_max hm
-            refine ⟨e_pl.symm v, by simpa using hv_mem, ?_⟩
-            have hv_eq : (e_pl (e_pl.symm v) : ℕ) = (v : ℕ) := by simp
-            rw [← he_pl_val i, ← he_pl_val (e_pl.symm v), hv_eq]
-            exact hadj
-          obtain ⟨j, hj_mem, hadj⟩ := hex_nbr
-          have hij_ne : j ≠ i := fun h => hadj.ne (by simp [h])
+          -- By maximality, `i` has a neighbor `j ∈ A`, so deviating to `true` still pays `0`.
+          obtain ⟨j, hj, hadj⟩ := hmax i (i.isLt.trans_eq hplayers) hm
+          let j' : Fin y.game.numPlayers := ⟨j, (hAn j hj).trans_eq hplayers.symm⟩
+          have hij_ne : j' ≠ i := fun h => hadj.ne (by rw [← h])
           have hnot_all : ¬ ∀ k : Fin y.game.numPlayers,
               G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD k.val 0) →
                 update s_max i a k = false := fun h => by
-            have := h j hadj
+            have := h j' hadj
             rw [update_of_ne hij_ne] at this
-            simp [s_max, hj_mem] at this
+            simp [s_max, j', hj] at this
           rw [ite_eq_right (fun h => hnot_all h.2)]
       refine ⟨Convexity.StdSimplex.single s_max, hpure.isCorrelatedEquilibrium, ?_⟩
       rw [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index (zero_mul _), one_mul,
         hbound_eq]
       simp_rw [hpay_smax]
-      rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
-      have hfilt : (univ.filter fun i : Fin y.game.numPlayers => e_pl i ∈ S_max) =
-          S_max.map e_pl.symm.toEmbedding := by
-        ext i
-        simp only [mem_filter, mem_univ, true_and, mem_map, Equiv.coe_toEmbedding]
-        exact ⟨fun h => ⟨e_pl i, h, e_pl.symm_apply_apply i⟩,
-          fun ⟨v, hv, heq⟩ => heq ▸ by simpa using hv⟩
-      rw [hfilt, card_map, hS_max.card_eq]
+      rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one, ← card_map Fin.valEmbedding]
+      have hfilt : (univ.filter fun i : Fin y.game.numPlayers => i.val ∈ A).map
+          Fin.valEmbedding = A := by
+        ext k
+        simp only [mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply]
+        exact ⟨fun ⟨i, hi, hk⟩ => hk ▸ hi,
+          fun hk => ⟨⟨k, (hAn k hk).trans_eq hplayers.symm⟩, hk, rfl⟩⟩
+      rw [hfilt, hAcard]
       exact_mod_cast hm_le
   · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
       simp [threeSATThreeToGraphicalCE, hguard]

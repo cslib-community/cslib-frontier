@@ -35,10 +35,9 @@ open Cslib.BitString
   let params := prepare k args
   let (gateParams, count) := params
   let maxParams := GateVector.setChunk gateParams count
-  let (context, _, _, _) := maxParams
   2 * GateVector.callerSpace params +
     16 * ((QueryGate.encParams Interpolation.encContext maxParams).length + 1) +
-      Interpolation.calleeSpace k s Q context + 5
+      Interpolation.calleeSpace k s Q maxParams.context + 5
 
 private theorem source_encoding_le {k s p r m : ℕ} {Q : Type} [Finite Q]
     (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit b : ℕ) [NeZero b]
@@ -55,7 +54,7 @@ private theorem source_encoding_le {k s p r m : ℕ} {Q : Type} [Finite Q]
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hvalue
       exact length_encNat_mono ((Fin.isLt _).trans_le hsp).le)
   simp only [List.length_ofFn] at hlist
-  simp only [encState, encSum_inl, List.length_cons, RawController.encReply, length_encPair]
+  simp only [encState, encSum_inl, List.length_cons, RawController.encReply, length_encProd]
   have hzero : (encNat 0).length = 0 := rfl
   omega
 
@@ -70,8 +69,8 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
     (hcapacity : r ≤ ((2 ^ m) ^ ((k * 3 + 1) * r)).size)
     (hb : Encoding.width k s b ≤ r * m) (hm : 0 < m) (hsp : 2 ^ m ≤ p)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p)) :
-    let params : GateVector.Params := (((⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
-      (p, 2 ^ m, (k * 3 + 1) * r), point, (2 ^ m) ^ ((k * 3 + 1) * r)), r)
+    let params : GateVector.Params := (⟨(⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
+      ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
       answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
@@ -84,18 +83,14 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
         allowance k s Q args := by
   classical
   dsimp only
-  let params : GateVector.Params := (((⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
-    (p, 2 ^ m, (k * 3 + 1) * r), point, (2 ^ m) ^ ((k * 3 + 1) * r)), r)
+  let params : GateVector.Params := (⟨(⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
+    ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
   let address : ImplicitPath.WalkArgs := (σ, q, path.map Fin.val)
   let index := ImplicitPath.walk k address
   have hprepare : prepare k (address, params) =
       (QueryGate.gateParams (s := 2 ^ m)
           (⟨w.length, b, σ, index - 1, m, 0, r * m⟩ : Interpolation.Context) x, r) := by
-    change (((⟨w.length, b, σ, index - 1, m, 0, r * m⟩ : Interpolation.Context),
-      (p, 2 ^ m, (k * 3 + 1) * r), NormalizePoint.normalize p point,
-      (2 ^ m) ^ ((k * 3 + 1) * r)), r) = _
-    rw [hpoint]
-    rfl
+    simp only [prepare, params, address, index, QueryGate.gateParams, hpoint]
   have hclass := ImplicitNode.classify_eq_nodeAt (q := q) M e w b σ path
   by_cases hdepth : path.length < q
   · have hnode := nodeAt_eq_gate M e w b σ path hdepth
@@ -180,8 +175,8 @@ theorem exists_runFrom_nodeAt_padded_bounded {k q s p r m : ℕ} {Q : Type}
     (hb : Encoding.width k s b ≤ r * m) (hm : 0 < m) (hsp : 2 ^ m ≤ p)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p)) :
     let point := List.ofFn (fun a : Fin ((k * 3 + 1) * r) => p + (blocksEquiv.symm x a).val)
-    let params : GateVector.Params := (((⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
-      (p, 2 ^ m, (k * 3 + 1) * r), point, (2 ^ m) ^ ((k * 3 + 1) * r)), r)
+    let params : GateVector.Params := (⟨(⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
+      ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
       answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
@@ -208,8 +203,8 @@ theorem exists_runFrom_nodeAt {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fact p.
     (hcapacity : r ≤ ((2 ^ m) ^ ((k * 3 + 1) * r)).size)
     (hb : Encoding.width k s b ≤ r * m) (hm : 0 < m) (hsp : 2 ^ m ≤ p)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p)) :
-    let params : GateVector.Params := (((⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
-      (p, 2 ^ m, (k * 3 + 1) * r), point, (2 ^ m) ^ ((k * 3 + 1) * r)), r)
+    let params : GateVector.Params := (⟨(⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
+      ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
       answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
@@ -231,8 +226,8 @@ theorem exists_runFrom_nodeAt_padded {k q s p r m : ℕ} {Q : Type} [Finite Q] [
     (hb : Encoding.width k s b ≤ r * m) (hm : 0 < m) (hsp : 2 ^ m ≤ p)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p)) :
     let point := List.ofFn (fun a : Fin ((k * 3 + 1) * r) => p + (blocksEquiv.symm x a).val)
-    let params : GateVector.Params := (((⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
-      (p, 2 ^ m, (k * 3 + 1) * r), point, (2 ^ m) ^ ((k * 3 + 1) * r)), r)
+    let params : GateVector.Params := (⟨(⟨w.length, b, 0, 0, m, 0, r * m⟩ : Interpolation.Context),
+      ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
       answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧

@@ -73,10 +73,10 @@ def schnorrRelatedNonceExtractWord :
 /-- `schnorrRelatedNonceExtractWord` is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrRelatedNonceExtractWord :
     ComputableInPolyTime F.schnorrRelatedNonceExtractWord
-      (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits (encPair encBits
-        (encPair encBits encBits)))))) encBits := by
-  let encIn := encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits
-    (encPair encBits (encPair encBits encBits)))))
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+        (encProd encBits encBits)))))) encBits := by
+  let encIn := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits
+    (encProd encBits (encProd encBits encBits)))))
   have hd : ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool =>
         p.1) encIn F.encDesc := by fun_prop

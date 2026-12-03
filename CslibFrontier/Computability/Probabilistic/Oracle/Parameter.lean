@@ -51,19 +51,19 @@ open Turing.MultiTapeTM
 @[fun_prop]
 def IsOraclePPT {Operation β : Type} [DecidableEq Operation] (output : β ↪ List Bool)
     (program : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
-  IsOraclePPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)
+  IsOraclePPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)
 
 variable {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
   {program program' : ℕ → List Bool → WordOracleComp Operation β}
 
 /-- Expose the existing encoded-input contract. -/
 theorem IsOraclePPT.on (h : IsOraclePPT output program) :
-    IsOraclePPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2) := h
+    IsOraclePPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2) := h
 
 /-- An encoded certificate for the unary parameter and word is uniform oracle PPT. -/
 @[fun_prop]
 theorem IsOraclePPTOn.isOraclePPT
-    (h : IsOraclePPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)) :
+    (h : IsOraclePPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)) :
     IsOraclePPT output program := h
 
 /-- Equality of the joint output/state semantics preserves the parameterized certificate. -/
@@ -81,7 +81,7 @@ theorem IsOraclePPT.query_bounds (h : IsOraclePPT output program) :
         request.2.length ≤ c * (n + input.length + 2) ^ d := by
   obtain ⟨c, d, hbound⟩ := h.on.query_bounds
   refine ⟨c * 2 ^ d, d, fun n input => ?_⟩
-  have hsize : (encPair encUnary encBits (n, input)).length + 1 ≤
+  have hsize : (encProd encUnary encBits (n, input)).length + 1 ≤
       2 * (n + input.length + 2) := by
     enc_len
   have hpoly := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d)
@@ -98,19 +98,19 @@ theorem IsOraclePPT.run_interpret_preprocess {Caller State : Type}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encPair encUnary encBits))
+    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
     (hhandler : IsPPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (handler a request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output stateEncoding) (fun a =>
+    IsPPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (handler a))
           (program (prepare a).1 (prepare a).2)).run (initial a)) :=
@@ -128,19 +128,19 @@ theorem IsOraclePPT.run_interpret_preprocess_open {External Caller State : Type}
       WordOracleComp External (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encPair encUnary encBits))
+    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ OracleComp.support (handler a request state),
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
@@ -158,19 +158,19 @@ theorem IsOraclePPT.run_interpret_preprocess_open_of_polyBounded {External Calle
       WordOracleComp External (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encPair encUnary encBits))
+    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
-    (hresources : PolyBounded (fun pair => (encPair input encBits pair).length)
+    (hresources : PolyBounded (fun pair => (encProd input encBits pair).length)
       (fun pair => resources pair.1 pair.2))
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ OracleComp.support (handler a request state),
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))

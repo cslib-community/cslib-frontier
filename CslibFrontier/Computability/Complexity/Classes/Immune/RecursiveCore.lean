@@ -185,12 +185,12 @@ def core (A : Set (List Bool)) : Set (List Bool) := A ∩ selected d
 
 private theorem computableInPolyTime_decAt :
     ComputableInPolyTime (fun p : ℕ × ℕ × Bool => decAt d p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encUnary encBool)) encBool := by
+      (encProd encUnary (encProd encUnary encBool)) encBool := by
   fun_prop [decAt]
 
 private theorem computableInPolyTime_memReq :
     ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encUnary encBits)) encBool := by
+      (encProd encUnary (encProd encUnary encBits)) encBool := by
   fun_prop [memReq]
 
 private theorem computableInPolyTime_coreCount :
@@ -200,7 +200,7 @@ private theorem computableInPolyTime_coreCount :
 
 private theorem computableInPolyTime_refuted :
     ComputableInPolyTime (fun p : ℕ × ℕ => refuted d p.1 p.2)
-      (encPair encUnary encUnary) encBool := by
+      (encProd encUnary encUnary) encBool := by
   have h₁ := computableInPolyTime_decAt d
   have h₂ := computableInPolyTime_memReq
   fun_prop [refuted]

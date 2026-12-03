@@ -56,14 +56,10 @@ theorem totalDegree_aeval_le_mul {g : τ → MvPolynomial σ R} {k : ℕ}
   rw [map_sum]
   refine totalDegree_finsetSum_le fun s hs => ?_
   rw [aeval_monomial, algebraMap_eq]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ i ∈ s.support, (g i ^ s i).totalDegree
-      ≤ ∑ i ∈ s.support, s i * k :=
-        Finset.sum_le_sum fun i _ => (totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hg i))
-    _ = (s.sum fun _ e => e) * k := by rw [Finsupp.sum, Finset.sum_mul]
-    _ ≤ P.totalDegree * k := Nat.mul_le_mul_right _ (le_totalDegree hs)
+  refine (totalDegree_C_mul_le ..).trans <|
+    (totalDegree_finsetProd_le fun i _ => totalDegree_pow_le (hg i)).trans ?_
+  rw [← Finset.sum_mul]
+  exact Nat.mul_le_mul_right k (le_totalDegree hs)
 
 /-- Substituting polynomials of total degree at most `1` for the variables does not raise the total
 degree. -/
@@ -147,6 +143,19 @@ theorem natDegree_aeval_le_of_support {A : Type*} [CommSemiring A] [Algebra R A]
   refine (Polynomial.natDegree_prod_le _ _).trans ?_
   exact (Finset.sum_le_sum fun i _ =>
     Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hg i))).trans (hP s hs)
+
+/-- Bound a univariate substitution by the sum of the individual degrees times the
+corresponding substitution weights. -/
+theorem natDegree_aeval_le_sum_degreeOf_mul [Fintype τ] {A : Type*} [CommSemiring A]
+    [Algebra R A] {g : τ → Polynomial A} {w : τ → ℕ} (hg : ∀ i, (g i).natDegree ≤ w i)
+    (P : MvPolynomial τ R) :
+    (aeval g P).natDegree ≤ ∑ i, P.degreeOf i * w i := by
+  classical
+  refine natDegree_aeval_le_of_support hg fun s hs => ?_
+  rw [Finsupp.sum]
+  exact (Finset.sum_le_sum fun i _ =>
+    Nat.mul_le_mul_right _ (le_degreeOf_of_mem_support i hs)).trans
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => Nat.zero_le _)
 
 /-- Substituting univariate polynomials of degree at most `k`, with coefficients in an
 `R`-algebra, for the variables gives a polynomial of degree at most `k` times the total

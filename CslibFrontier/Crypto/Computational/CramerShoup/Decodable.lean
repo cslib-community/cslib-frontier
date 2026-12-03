@@ -116,7 +116,7 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : DecodablePrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
@@ -143,7 +143,7 @@ theorem DDH.indcca2On_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
@@ -169,7 +169,7 @@ theorem DDH.indcca2MultiOn_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
@@ -195,7 +195,7 @@ theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))

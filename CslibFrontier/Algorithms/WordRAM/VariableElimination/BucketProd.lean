@@ -52,28 +52,21 @@ structure BucketProdArgs where
   /-- Field `bucketLen` of `BucketProdArgs`. -/
   bucketLen : ℕ
 
-/-- Product equivalence encoding `BucketProdArgs` as words. -/
-@[expose] def BucketProdArgs.equiv :
-    BucketProdArgs ≃ ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((((s.dom, s.x), s.a), s.outPtr), s.outLen), s.idx), s.bucketPtr), s.bucketLen)
-  invFun := fun (((((((dom, x), a), outPtr), outLen), idx), bucketPtr), bucketLen) =>
-    ⟨dom, x, a, outPtr, outLen, idx, bucketPtr, bucketLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `BucketProdArgs`. -/
+word_enc_structure encBucketProdArgs : BucketProdArgs where
+  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
+  idx : wordWords, bucketPtr : wordWords, bucketLen : wordWords
 
-instance : WordEncoding BucketProdArgs := .ofEquiv BucketProdArgs.equiv
+instance : WordEncoding BucketProdArgs := ⟨8, encBucketProdArgs⟩
 
 private structure BucketProdState where
   curDesc : ℕ
   prod : ℕ
 
-private def BucketProdState.equiv : BucketProdState ≃ ℕ × ℕ where
-  toFun s := (s.curDesc, s.prod)
-  invFun := fun (curDesc, prod) => ⟨curDesc, prod⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encBucketProdState : BucketProdState where
+  curDesc : wordWords, prod : wordWords
 
-private instance : WordEncoding BucketProdState := .ofEquiv BucketProdState.equiv
+private instance : WordEncoding BucketProdState := ⟨2, encBucketProdState⟩
 
 private def bucketProdStep (p : EvalScopeEnv × BucketProdState) : Memory.Prog BucketProdState :=
   Memory.read p.2.curDesc >>= fun scopePtr =>

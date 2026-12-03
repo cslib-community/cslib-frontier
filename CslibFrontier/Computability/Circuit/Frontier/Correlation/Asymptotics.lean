@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
 public import Mathlib.Analysis.Asymptotics.Defs
-import Mathlib.Analysis.SpecificLimits.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -115,18 +115,13 @@ theorem eventually_abs_correlation_quadForm_le_multiarySize {A c τ γ : ℝ} (h
   have hηθ : η * (21 * c + 15 + θ) ≤ δ / 2 :=
     hηK ▸ mul_le_mul_of_nonneg_left (by linarith [le_abs_self θ]) hη.le
   obtain ⟨C₀, hC₀⟩ := hlayout η hη
-  set R := (2 / δ) * (3 / 2 + A + 12 * η + |C₀|) with hRdef
-  have hlarge : ∀ᶠ n : ℕ in atTop, R ≤ (n : ℝ) :=
-    tendsto_natCast_atTop_atTop.eventually (eventually_ge_atTop R)
-  filter_upwards [hQ, hlarge] with n hQn hRn
+  filter_upwards [hQ, eventually_const_le_mul (3 / 2 + A + 12 * η + |C₀|) (half_pos hδ)] with
+    n hQn hRn'
   intro σ I Acc C hfan hsize
   obtain ⟨C', heval, hfan', hmult', hsize'⟩ := C.exists_eval_eq_multiarySize_size_le I
   have hfan2 : C'.FanInAtMost 2 := hfan' 2 hfan
   rw [← heval]
   have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  have hRn' : 3 / 2 + A + 12 * η + |C₀| ≤ δ / 2 * n := by
-    have : δ / 2 * R = 3 / 2 + A + 12 * η + |C₀| := by rw [hRdef]; field_simp
-    nlinarith
   have hC₀abs := le_abs_self C₀
   have hθn : θ * n ≤ 1 / 2 * n := mul_le_mul_of_nonneg_right hθhalf hn0
   apply abs_le_two_rpow_of_sq_le
@@ -140,9 +135,7 @@ theorem eventually_abs_correlation_quadForm_le_multiarySize {A c τ γ : ℝ} (h
     have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
       exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
     linarith
-  have hhalf : ((n / 2 : ℕ) : ℝ) ≤ n / 2 := by
-    rw [le_div_iff₀ (by norm_num)]
-    exact_mod_cast Nat.div_mul_le_self n 2
+  have hhalf : ((n / 2 : ℕ) : ℝ) ≤ n / 2 := Nat.cast_div_le
   by_cases hd : θ * n ≤ N.readᶜ.ncard
   · -- Many unread inputs.
     have H := sq_correlation_quadForm_le_of_unread I Acc C' (Q n) hQn
@@ -230,8 +223,8 @@ theorem eventually_abs_correlation_quadForm_le_of_isLittleO_multiarySize {A c γ
   have hτpos : 0 < τ := by rw [hτ]; linarith
   refine eventually_abs_correlation_quadForm_le_multiarySize hA hlayout hc (τ := τ)
     (by rw [hτ]; linarith) Q ?_
-  filter_upwards [hQ, he.bound hτpos] with n hQn hen U hU
-  linarith [hQn U hU, (le_abs_self (e n)).trans (by simpa [Real.norm_eq_abs] using hen)]
+  filter_upwards [hQ, he.eventually_le_mul hτpos] with n hQn hen U hU
+  linarith [hQn U hU]
 
 /-- **Exponentially small correlation, sublinear deficiency.** Under `LayoutBound 3 A`, if every
 set of `⌊n/2⌋` coordinates has cut rank at least `⌊n/2⌋ - o(n)` in `Q_n + Q_nᵀ`, then for every

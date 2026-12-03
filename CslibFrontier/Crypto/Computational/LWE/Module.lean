@@ -140,7 +140,7 @@ theorem ofCoeffs_comp_sample {m d n q : ℕ}
 and the framed list of natural residue coefficients of `b`. -/
 def encodeSample {m d n q : ℕ}
     (pair : Matrix (Fin m) (Fin d) (Fin n → ZMod q) × (Fin m → Fin n → ZMod q)) : List Bool :=
-  encPair encBits (encList encNat)
+  encProd encBits (encList encNat)
     (ModuleSIS.encodeMatrix pair.1,
       List.ofFn fun c : Fin (m * n) => (flattenPolyVec pair.2 c).val)
 
@@ -373,13 +373,13 @@ variable (m d n q) [∀ κ, NeZero (q κ)]
 the encoded pair `(A, b)` (`encInput_apply`). Its sample part is the word `realEnsemble` and
 `uniformEnsemble` sample. -/
 def encInput : Input m d n q ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : Input m d n q ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : Input m d n q ↪ _).trans (encProd encUnary encBits)
 
 /-- The decision Module-LWE input layout. -/
 theorem encInput_apply (x : Input m d n q) :
     encInput m d n q x =
-      frame (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
-  simp [encInput, Input.words, encPair, encBits]
+      delimit (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
+  simp [encInput, Input.words, encProd, encBits]
 
 /-- A decision Module-LWE distinguisher: given the security parameter `κ`, a module matrix `A`
 and a vector `b` of the shape, degree and modulus at `κ`, it outputs a bit.
@@ -504,7 +504,7 @@ theorem decisionModuleLWEWith_iff_encoded (m d n q : ℕ → ℕ) [∀ κ, NeZer
     simpa only [ModuleLWE.distinguishingGame_realEnsemble,
       ModuleLWE.distinguishingGame_uniformEnsemble] using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := ModuleLWE.Input.words) fun _ => rfl
     let W' : Distinguisher := fun κ word => W (κ, word)
     obtain rfl : D = ModuleLWE.Distinguisher.ofWords W' :=

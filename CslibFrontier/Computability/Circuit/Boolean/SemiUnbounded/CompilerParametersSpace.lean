@@ -53,6 +53,21 @@ theorem compiledRounds_le_budget {α : Type} {enc : α ↪ List Bool}
     simpa only [length_encNat_eq_size] using htree.length_le
   simpa only [compiledRounds_eq_width] using hsize.const_mul 6
 
+/-- Compute the standard logarithmic window and polynomial clock from the encoded input. -/
+theorem compileAuxPDA_window_clock_inSpace {α : Type} (enc : α ↪ List Bool)
+    (spaceFactor timeFactor timeDegree : ℕ) :
+    let budget (a : α) := (enc a).length.log2 + 1
+    ComputableInSpace (fun a => spaceFactor * budget a) enc encNat budget ∧
+      ComputableInSpace (fun a => timeFactor * ((enc a).length + 1) ^ timeDegree)
+        enc encNat budget := by
+  intro budget
+  have hn := inputLength_inSpace enc
+  have hwidth := budget_comp_linear natSize hn
+  have hlog := budget_natSucc (budget_natPred hwidth)
+  refine ⟨(budget_natMul (budget_const spaceFactor) hlog).of_enc_eq ?_, ?_⟩
+  · exact fun a => congrArg encNat (by simp only [budget, Nat.log2_eq_size_sub_one])
+  · exact budget_natMul (budget_const timeFactor) (budget_natPow (budget_natSucc hn) timeDegree)
+
 /-- Compute the circuit dimensions from the encoded input for the compiler's logarithmic window
 and polynomial clock, within logarithmic workspace. -/
 theorem compiledDimensions_inSpace {α : Type} (enc : α ↪ List Bool)
@@ -62,20 +77,12 @@ theorem compiledDimensions_inSpace {α : Type} (enc : α ↪ List Bool)
         let n := (enc x).length
         (compiledSurfaceCount stackSize stateCount tapes n (spaceFactor * (Nat.log2 n + 1)),
           compiledRounds (timeFactor * (n + 1) ^ timeDegree)))
-      enc (encPair encNat encNat) (fun x => Nat.log2 (enc x).length + 1) := by
-  have hn := inputLength_inSpace enc
-  have hwidth := budget_comp_linear natSize hn
-  have hlog := budget_natSucc (budget_natPred hwidth)
-  have hspace : ComputableInSpace (fun x => spaceFactor * (Nat.log2 (enc x).length + 1))
-      enc encNat (fun x => Nat.log2 (enc x).length + 1) :=
-    (budget_natMul (budget_const spaceFactor) hlog).of_enc_eq
-      fun x => congrArg encNat (by rw [Nat.log2_eq_size_sub_one])
+      enc (encProd encNat encNat) (fun x => Nat.log2 (enc x).length + 1) := by
+  obtain ⟨hspace, htime⟩ := compileAuxPDA_window_clock_inSpace enc spaceFactor timeFactor timeDegree
   have hRadius : (fun x => spaceFactor * (Nat.log2 (enc x).length + 1)) ≼
       (fun x => Nat.log2 (enc x).length + 1) := .of_le_linear spaceFactor 0 fun _ => by simp
-  have htime := budget_natMul (budget_const timeFactor)
-    (budget_natPow (budget_natSucc hn) timeDegree)
-  exact budget_prod (AuxPDA.boundedSurfaceCard_inSpace stackSize (stateCount + 1) tapes hn
-    hspace hRadius) (compiledRounds_inSpace htime)
+  exact budget_prod (AuxPDA.boundedSurfaceCard_inSpace stackSize (stateCount + 1) tapes
+    (inputLength_inSpace enc) hspace hRadius) (compiledRounds_inSpace htime)
 
 /-- The binary gate count of the indexed compiler fits in the workspace used for its parameters
 and bounded surfaces. -/
@@ -140,17 +147,17 @@ theorem compileAuxPDA_orChild_inSpace {α ρ : Type} {encA : α ↪ List Bool}
     {parent child : ∀ p : ρ × α,
       Fin (compiledGateCount mStack mState k (encA p.2).length (s p) (t p))}
     (hContext : CoversContext encR encA budget)
-    (hs : ComputableInSpace s (encPair encR encA) encNat budget) (hRadius : s ≼ budget)
-    (ht : ComputableInSpace t (encPair encR encA) encNat budget)
-    (hg : ComputableInSpace (fun p => (parent p).val) (encPair encR encA) encNat budget)
-    (hc : ComputableInSpace (fun p => (child p).val) (encPair encR encA) encNat budget) :
+    (hs : ComputableInSpace s (encProd encR encA) encNat budget) (hRadius : s ≼ budget)
+    (ht : ComputableInSpace t (encProd encR encA) encNat budget)
+    (hg : ComputableInSpace (fun p => (parent p).val) (encProd encR encA) encNat budget)
+    (hc : ComputableInSpace (fun p => (child p).val) (encProd encR encA) encNat budget) :
     ComputableInSpace (fun p : ρ × α =>
       let G := Fin (compiledGateCount mStack mState k (encA p.2).length (s p) (t p))
       let C : LayeredSemiUnboundedCircuit G :=
         compileAuxPDA (k := k) (mStack := mStack) (mState := mState) M eStack eState
           (encA p.2) (s p) (t p)
       @decide (@LayeredSemiUnboundedCircuit.orChild G C (parent p) (child p))
-        (Classical.propDecidable _)) (encPair encR encA) encBool budget := by
+        (Classical.propDecidable _)) (encProd encR encA) encBool budget := by
   let : Fintype StackSym := Fintype.ofEquiv _ eStack.symm
   let : Fintype State := Fintype.ofEquiv _ eState.symm
   let M' := M.withEmptyStackHalt
@@ -170,12 +177,12 @@ theorem compileAuxPDA_orChild_inSpace {α ρ : Type} {encA : α ↪ List Bool}
     boundedSurfaceInputSymbol_eq (eStack := eStack) (eState := drained) u
   have hn := budget_inputLength hContext
   have hread {i : ρ × α → ℕ}
-      (hi : ComputableInSpace i (encPair encR encA) encNat budget) :
-      ComputableInSpace (fun p => read p (i p)) (encPair encR encA)
+      (hi : ComputableInSpace i (encProd encR encA) encNat budget) :
+      ComputableInSpace (fun p => read p (i p)) (encProd encR encA)
         (encOption encBool) budget :=
     boundedSurfaceInputSymbol_inSpace mStack (mState + 1) k hContext hi hs hRadius
   refine (@balancedCircuitFin_orChild_inSpace (α := ρ × α)
-    (enc := encPair encR encA) (budget := budget)
+    (enc := encProd encR encA) (budget := budget)
     (S := fun p => boundedSurfaceCard mStack (mState + 1) k (encA p.2).length (s p))
     (R := fun p => compiledRounds (t p)) (parent := parent) (child := child)
     (start := fun p => e p (initBoundedSurface M' (encA p.2) (s p)))

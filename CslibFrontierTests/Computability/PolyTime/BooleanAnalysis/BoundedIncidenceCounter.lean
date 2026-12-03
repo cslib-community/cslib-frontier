@@ -43,7 +43,7 @@ example : ∃ N₀_br C_br d_br A_br : ℕ, ∀ n' : ℕ, ∀ sys' : List (List 
     branchMaxFactorIncidence n' sys' ≤ 4 * Nat.clog 2 n' ^ 2 →
     branchMaxFactorWidth n' sys' ≤ 4 * Nat.clog 2 n' ^ 2 →
     (boundedIncidenceBranchCertificate.time (prepareBranchEvalInput (n', sys')) : ℝ) ≤
-      (C_br : ℝ) * ((encPair encUnary (encList (encList (encList encNat))) (n', sys')).length +
+      (C_br : ℝ) * ((encProd encUnary (encList (encList (encList encNat))) (n', sys')).length +
         1 : ℝ) ^ d_br * (2 : ℝ) ^ ((A_br : ℝ) * interpolationScale n') :=
   exists_boundedIncidenceBranchCertificate_time_bound 16384 3 2 4
 
@@ -59,11 +59,11 @@ example : ∃ N₀_leaf N₀_top C_t d_t A_t : ℕ, 1 ≤ A_t ∧
     ∀ x : (Unit × ℕ) × Logic.PL.CNF ℕ, x.2.length ≤ leafOccBound 3 x.1.2 * x.1.2 + 1 →
       ((branchedSparseCNFDeclaredCertificate 3 N₀_leaf N₀_top 16384
           boundedIncidenceBranchCertificate branchBound16384).time x : ℝ) ≤
-        (C_t : ℝ) * ((encPair (encPair encUnit encUnary) encCNF x).length + 1 : ℝ) ^
+        (C_t : ℝ) * ((encProd (encProd encUnit encUnary) encCNF x).length + 1 : ℝ) ^
           d_t * (2 : ℝ) ^ ((A_t : ℝ) * interpolationScale x.1.2) ∧
       ((branchedSparseCNFLeafCertificate 3 N₀_leaf N₀_top 16384
           boundedIncidenceBranchCertificate branchBound16384).time x : ℝ) ≤
-        (C_t : ℝ) * ((encPair (encPair encUnit encUnary) encCNF x).length + 1 : ℝ) ^
+        (C_t : ℝ) * ((encProd (encProd encUnit encUnary) encCNF x).length + 1 : ℝ) ^
           d_t * (2 : ℝ) ^ ((A_t : ℝ) * interpolationScale x.1.2) :=
   exists_branchedSparseCNF_time_bound 3 16384 boundedIncidenceBranchCertificate branchBound16384
     polyBounded_boundedIncidenceBranchCertificate_space

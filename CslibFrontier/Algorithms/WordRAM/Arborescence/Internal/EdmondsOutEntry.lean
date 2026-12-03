@@ -145,6 +145,9 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
     (fun col hcol idxR sr ⟨hidxR, hfr_r, ha_r, hc_r, hdone_r⟩ => by
       subst idxR
       set colFin : Fin n := ⟨col, hcol⟩
+      have hlt_cu := List.mul_add_lt_sq colFin.isLt uFin.isLt
+      have hlt_uc := List.mul_add_lt_sq uFin.isLt colFin.isLt
+      dsimp only [colFin] at hlt_cu hlt_uc
       have ha_cu : sr.mem (3 + col * n + uFin.val) = if adj colFin uFin then 1 else 0 := by
         simpa [Nat.add_assoc] using ha_r colFin uFin
       have hc_cu : sr.mem (3 + n * n + col * n + uFin.val) = Signed.encode (cost colFin uFin) := by
@@ -153,17 +156,14 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold transposeRowStep
         dsimp only [ra]
-        exact validHistory_read_bind
-          (by dsimp only [wsSize] at hf hfr_r ⊢; nlinarith)
-          (validHistory_read_bind
-            (by dsimp only [wsSize] at hf hfr_r ⊢; nlinarith)
+        exact validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
+          (validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
             (validHistory_write_bind
-              (by dsimp only [wsSize, curAdjBase] at hf hfr_r ⊢; nlinarith)
+              (by dsimp only [wsSize, curAdjBase] at hf hfr_r ⊢; omega)
               (by rw [ha_cu]; split_ifs <;> first | exact h1 | exact fits_zero w)
               (validHistory_write_bind
-                (by dsimp only [wsSize, curCostBase] at hf hfr_r ⊢; nlinarith)
-                (hc_cu ▸ hfit_c colFin uFin)
-                (validHistory_pure w _ _))))
+                (by dsimp only [wsSize, curCostBase] at hf hfr_r ⊢; omega)
+                (hc_cu ▸ hfit_c colFin uFin) (validHistory_pure w _ _))))
       · unfold transposeRowStep
         dsimp only [ra]
         rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
@@ -179,28 +179,29 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         simp only [client_simps]
         refine ⟨trivial, hfr_r, ?_, ?_, ?_⟩
         · intro x y
-          have := x.isLt; have := y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; nlinarith),
-            Function.update_of_ne (by dsimp only [curAdjBase]; nlinarith)]
+          have := List.mul_add_lt_sq x.isLt y.isLt
+          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
+            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
           exact ha_r x y
         · intro x y
-          have := x.isLt; have := y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; nlinarith),
-            Function.update_of_ne (by dsimp only [curAdjBase]; nlinarith)]
+          have := List.mul_add_lt_sq x.isLt y.isLt
+          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
+            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
           exact hc_r x y
         · intro c0 hc0
           by_cases heq : c0.val = col
           · have hc0_eq : c0 = colFin := Fin.ext heq
             subst hc0_eq
             simp only [Function.update_self, colFin]
-            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; nlinarith),
+            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
               Function.update_self]
             simp only [ha_cu, hc_cu]
             exact ⟨rfl, rfl⟩
-          · rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; nlinarith),
+          · have := List.mul_add_lt_sq uFin.isLt c0.isLt
+            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
               Function.update_of_ne (by omega),
               Function.update_of_ne (by omega),
-              Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; nlinarith)]
+              Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega)]
             exact hdone_r c0 (by omega))
     0 s ⟨rfl, rfl, hadj_in, hcost_in, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, hdone_end⟩ := hrow
@@ -351,86 +352,41 @@ public theorem edmondsOutProg_spec {w M₀ : ℕ} (I : ArborescenceInput)
       memoryCost (edmondsOutProg d) s₀ ≤ 43 * I.n ^ 3 + 22 * I.n ^ 2 + 9 * I.n + 3 ∧
       outputList s'.mem outAddr = I.expectedOutParentList ∧
       Fits w (outAddr + I.expectedOutParentList.length) := by
-  rcases I with ⟨n, root, adj, cost⟩
-  let I : ArborescenceInput := ⟨n, root, adj, cost⟩
-  set s₀ := Memory.State.init I.encode
-  let ws := s₀.frontier
-  let outAddr := ws + wsSize n
-  have hws_eq : ws = 3 + 2 * (n * n) := by
-    change I.encode.length + 1 = _
-    simp [I, ArborescenceInput.encode]
-    omega
-  have hfit_top : Fits w (outAddr + (n + 1) + 8) :=
-    hwb.of_le (by
-      have hsq := sq_le_wordBound n M₀
-      dsimp only [outAddr, ws, wsSize] at hws_eq ⊢
-      rw [hws_eq]
-      nlinarith only [hsq])
-  have hws_fit : WsFits w ws n := hfit_top.of_le (by dsimp only [outAddr, ws]; omega)
-  obtain ⟨hfit_len1, hin_fits⟩ := inputFits_arb_encode I hM hwb
-  have hwf0 := Memory.wellFormed_init hin_fits hfit_len1
-  let s1 : Memory.State := ⟨s₀.mem, outAddr + (n + 1)⟩
-  have hfit_c : ∀ x y : Fin n, Fits w (Signed.encode (cost x y)) := fun x y => by
-    rw [← init_mem_encode_arb_cost I x y]
-    exact hwf0.mem_fits _
-  have htr := transposeProg_spec root.pos adj cost s1 hws_fit
-    (hfit_top.of_le (by dsimp only [outAddr, ws, wsSize] at hws_eq ⊢; rw [hws_eq]; nlinarith))
-    (by rw [hws_eq])
-    (by dsimp only [s1, outAddr, ws]; omega)
-    (fun x y => init_mem_encode_arb_adj I x y)
-    (fun x y => init_mem_encode_arb_cost I x y)
-    hfit_c
-  let s3 := (Memory.spec 0).clientState s1 (transposeProg (n, ws))
-  have hs3_fr : s3.frontier = outAddr + (n + 1) := htr.2.2.2.1
-  let a₀ := initAdjTable n fun u col => decide (I.digraph.Adj col u)
-  let c₀ := initCostTable n fun u col => cost col u
-  have ha3 : ∀ u col : Fin n,
-      s3.mem (curAdjBase ws n + u.val * n + col.val) = if a₀[u.val][col.val] then 1 else 0 := by
-    intro u col
-    dsimp only [a₀, initAdjTable, ArborescenceInput.digraph, I]
-    simp only [Vector.getElem_ofFn]
-    exact htr.2.2.2.2.1 u col
-  have hc3 : ∀ u col : Fin n,
-      s3.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c₀[u.val][col.val] := by
-    intro u col
-    dsimp only [c₀, initCostTable]
-    simp only [Vector.getElem_ofFn]
-    exact htr.2.2.2.2.2 u col
-  have hB₀ : ∀ u col : Fin n, (c₀[u.val][col.val]).natAbs ≤ M₀ := by
-    intro u col; simp [c₀, initCostTable, hM col u]
-  have hexp : match edmondsTableAux root n a₀ c₀ with
-      | some pTab => I.expectedOutParentList = (List.finRange n).map fun v => (pTab[v.val]).val
-      | none => I.expectedOutParentList = [] := by
-    have hmap_eq := edmondsOut_fin_map_eq I.digraph cost root
-    rw [show initAdjTable n _ = a₀ from rfl, show initCostTable n _ = c₀ from rfl] at hmap_eq
-    unfold ArborescenceInput.expectedOutParentList
-    dsimp only [I] at hmap_eq ⊢
-    revert hmap_eq
-    cases edmondsTableAux root n a₀ c₀ <;>
-      cases edmondsOut (ArborescenceInput.digraph ⟨n, root, adj, cost⟩) cost root <;> simp
-  have hfin := finishArbProg_spec root a₀ c₀ s3 I.expectedOutParentList hfit_top hs3_fr hwb
-    ha3 hc3 hB₀ hexp
+  have h := finishArbEntry_spec I hM hwb
+    (fun ws => transposeProg (I.n, ws))
+    (fun u col => decide (I.digraph.Adj col u)) (fun u col => I.cost col u)
+    I.expectedOutParentList 9 ((4 * I.n + 1) * I.n)
+    (fun s1 => iterationSafe transposeOuterStep TransposeOuterStepSafe w
+      (I.n, (Memory.State.init I.encode).frontier) I.n 0 s1)
+    (fun hws_eq hfit_top hmem_fits => by
+      dsimp only
+      set s₀ := Memory.State.init I.encode
+      let ws := s₀.frontier
+      let outAddr := ws + wsSize I.n
+      let s1 : Memory.State := ⟨s₀.mem, outAddr + (I.n + 1)⟩
+      have hws_fit : WsFits w ws I.n := hfit_top.of_le (by dsimp only [outAddr, ws]; omega)
+      have hfit_c : ∀ x y : Fin I.n, Fits w (Signed.encode (I.cost x y)) := fun x y => by
+        rw [← init_mem_encode_arb_cost I x y]
+        exact hmem_fits _
+      have htr := transposeProg_spec I.root.pos I.adj I.cost s1 hws_fit
+        (hfit_top.of_le (by dsimp only [outAddr, ws, wsSize] at hws_eq ⊢; rw [hws_eq]; nlinarith))
+        (by dsimp only [ws]; rw [hws_eq])
+        (by dsimp only [s1, outAddr, ws]; omega)
+        (fun x y => init_mem_encode_arb_adj I x y)
+        (fun x y => init_mem_encode_arb_cost I x y)
+        hfit_c
+      exact ⟨htr.1, htr.2.1, htr.2.2.1, htr.2.2.2.1, htr.2.2.2.2.1, htr.2.2.2.2.2⟩)
+    (fun u col => hM col u)
+    (by
+      have hmap_eq := edmondsOut_fin_map_eq I.digraph I.cost I.root
+      unfold ArborescenceInput.expectedOutParentList
+      revert hmap_eq
+      cases edmondsTableAux I.root I.n (initAdjTable I.n fun u col => decide (I.digraph.Adj col u))
+          (initCostTable I.n fun u col => I.cost col u) <;>
+        cases edmondsOut I.digraph I.cost I.root <;> simp)
+    (by ring)
   unfold edmondsOutProg
-  dsimp only [I]
-  refine ⟨⟨hfit_top, root.isLt, htr.1, hfin.1⟩, ?_, ?_, ?_, ?_⟩
-  · exact validHistory_allocDirty_bind
-      (hfit_top.of_le (by dsimp only [outAddr, ws]; omega))
-      (validHistory_allocDirty_bind
-        (hfit_top.of_le (by dsimp only [outAddr, ws]; omega))
-        (validHistory_bind_step htr.2.1 hfin.2.1))
-  · rw [memoryCost_bind', memoryCost_allocDirty]
-    simp only [client_simps]
-    have cTr := htr.2.2.1
-    have cFin := hfin.2.2.1
-    dsimp only [s3, s1, outAddr, ws, I] at cTr cFin ⊢
-    have hid : 1 + (1 + ((4 * n + 1) * n + (43 * n ^ 3 + 18 * n ^ 2 + 8 * n + 1))) =
-        43 * n ^ 3 + 22 * n ^ 2 + 9 * n + 3 := by ring
-    linarith only [cTr, cFin, hid]
-  · simp only [client_simps]
-    rw [hfin.2.2.2.1]
-    exact hfin.2.2.2.2.1
-  · simp only [client_simps]
-    rw [hfin.2.2.2.1]
-    exact hfin.2.2.2.2.2
+  obtain ⟨hfit_top, hSafe, hfin, hvh, hmc, hout, hfitOut⟩ := h
+  exact ⟨⟨hfit_top, I.root.isLt, hSafe, hfin⟩, hvh, hmc, hout, hfitOut⟩
 
 end Cslib.Algorithms.WordRAM.Arborescence.Internal

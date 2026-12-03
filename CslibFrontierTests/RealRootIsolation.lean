@@ -489,7 +489,7 @@ example :
 -- for `isolateRoots` and `isolateRootsTotal`.
 example (I : RootInterval) :
     Cslib.Complexity.RealAlgebraic.encRootInterval I =
-      Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encRat Turing.MultiTapeTM.encRat
+      Cslib.Encoding.encProd Turing.MultiTapeTM.encRat Turing.MultiTapeTM.encRat
         (I.lower, I.upper) :=
   rfl
 

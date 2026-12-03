@@ -91,12 +91,12 @@ example : (jucRealNetPort 2).replyDecoder.decode [] = .inl none ∧
 every state. -/
 example (s : SigState) :
     jucSigSimCodec.enc s =
-      encPair
-        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
-          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
-        (encPair encBool (encPair (encOption encBits)
-          (encPair (encList (encPair encBits encBits))
-            (encList (encPair encBool (encPair encBits (encPair encBits encBits)))))))
+      encProd
+        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
+          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
+        (encProd encBool (encProd (encOption encBits)
+          (encProd (encList (encProd encBits encBits))
+            (encList (encProd encBool (encProd encBits (encProd encBits encBits)))))))
         ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),
           (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable)) :=
   jucSigSimCodec_enc s
@@ -136,7 +136,7 @@ example
                init := ?_
                handle := ?_
                normalize := ComputableInPolyTime.const
-                 (encIn := encPair (encPPTParam 2) encBits) (encOut := encBits) []
+                 (encIn := encProd (encPPTParam 2) encBits) (encOut := encBits) []
                growth := fun _ _ => 0
                growth_poly := PolyBounded.const 0
                preserve := ?_ }, fun _ _ _ => le_rfl⟩, 5, 0, fun κ C q s => ?_⟩
@@ -155,7 +155,7 @@ example
         unfold encHandlerCall
         fun_prop
       have hpair := hcall.map (ComputableInPolyTime.const (encIn := encBits)
-        (encOut := encPair encBits encBits) (([], []) : List Bool × List Bool))
+        (encOut := encProd encBits encBits) (([], []) : List Bool × List Bool))
       refine hpair.congr fun x State oracle s => ?_
       simp only [wordHandle, punitWordCodec, StateT.run, StateT.lift, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, map_eq_bind_pure_comp,
@@ -352,11 +352,11 @@ example :
         (fun a : (EnvParam × Option SigOutput) × Option SigOutput =>
           decide ((a.1.2, a.2) =
             (some (SigOutput.verified false), some (SigOutput.verified true))))
-        (encPair (encPair encEnvParam (jucPartyPort 2).reply) (jucPartyPort 2).reply) encBool :=
+        (encProd (encProd encEnvParam (jucPartyPort 2).reply) (jucPartyPort 2).reply) encBool :=
       (((ComputableInPolyTime.snd encEnvParam (jucPartyPort 2).reply).comp
-        (ComputableInPolyTime.fst (encPair encEnvParam (jucPartyPort 2).reply)
+        (ComputableInPolyTime.fst (encProd encEnvParam (jucPartyPort 2).reply)
           (jucPartyPort 2).reply)).prod
-        (ComputableInPolyTime.snd (encPair encEnvParam (jucPartyPort 2).reply)
+        (ComputableInPolyTime.snd (encProd encEnvParam (jucPartyPort 2).reply)
           (jucPartyPort 2).reply)).decide_eq' (.const _)
     have hlast : IsOraclePPTOn encEnvParam encBool (fun e =>
         get (Sum.inl (1, ⟨0, SigInput.pollVerify⟩)) e >>= fun r₀ : Option SigOutput =>

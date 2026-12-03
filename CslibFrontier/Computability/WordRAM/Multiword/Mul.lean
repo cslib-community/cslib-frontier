@@ -107,7 +107,7 @@ theorem size_row (a : Fin (r + 4)) (bs ds : List (Fin (r + 4)))
     cases ds with
     | nil => simp_all
     | cons d ds => simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-                   simp only [row, Code.size, cell, ih ds hlen, List.length_cons]
+                   simp only [row, Program.Code.size, cell, ih ds hlen, List.length_cons]
                    omega
 
 /-- Execute an entire row, with exact reconstruction including its final carry.
@@ -199,7 +199,7 @@ theorem size_rows (as bs ds os : List (Fin (r + 4)))
     | nil => simp_all
     | cons d os =>
       have hos' : os.length = as.length := by simpa using hos
-      simp only [rows, Code.size, size_row a bs ds hlen,
+      simp only [rows, Program.Code.size, size_row a bs ds hlen,
         ih (zero :: bs) (ds ++ [d]) os (by simp [hlen]) hos',
         List.length_cons, rowCost]
       omega
@@ -320,7 +320,7 @@ def clear : List (Fin (r + 4)) → Code .standard (r + 4)
 theorem size_clear (ds : List (Fin (r + 4))) : (clear ds).size = ds.length + 1 := by
   induction ds with
   | nil => rfl
-  | cons d ds ih => simp only [clear, Code.size, ih, List.length_cons]; omega
+  | cons d ds ih => simp only [clear, Program.Code.size, ih, List.length_cons]; omega
 
 /-- Clearing distinct digit registers zeroes them in `ds.length + 1` instructions, changing only
 them and the carry workspace. -/
@@ -353,7 +353,7 @@ def program (as bs ds os : List (Fin (r + 4))) : Code .standard (r + 4) :=
 theorem size_program (as bs ds os : List (Fin (r + 4)))
     (hlen : bs.length = ds.length) (hos : os.length = as.length) :
     (program as bs ds os).size = 7 + bs.length + rowCost as.length bs.length := by
-  simp only [program, Code.size, setup, size_clear, size_rows as bs ds os hlen hos]
+  simp only [program, Program.Code.size, setup, size_clear, size_rows as bs ds os hlen hos]
   omega
 
 /-- Multiplication of two arbitrary fixed-length little-endian digit lists. All outputs

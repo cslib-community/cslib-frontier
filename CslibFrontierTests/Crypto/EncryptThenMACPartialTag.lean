@@ -34,7 +34,7 @@ def echoFamily (_ x : List Bool) : List Bool := x
 
 theorem echoFamily_polyTime :
     ComputableInPolyTime (fun pair : List Bool × List Bool => echoFamily pair.1 pair.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.snd encBits encBits
 
 theorem echoFamily_length (key query : List Bool) (hq : query.length = key.length) :
@@ -72,12 +72,12 @@ example : flipHeadBit [false, true, true, false] = [true, true, true, false] :=
 example :
     let ke := [true, false]
     let km : List Bool := []
-    let k := encPair encBits encBits (ke, km)
+    let k := encProd encBits encBits (ke, km)
     let cFull := [false, true, true, false]
     let tag := [true, false]
-    let honestCt := encPair encBits encBits (cFull, tag)
-    let flippedIvCt := encPair encBits encBits (flipHeadBit cFull, tag)
-    let tamperedBodyCt := encPair encBits encBits ([false, true, true, true], tag)
+    let honestCt := encProd encBits encBits (cFull, tag)
+    let flippedIvCt := encProd encBits encBits (flipHeadBit cFull, tag)
+    let tamperedBodyCt := encProd encBits encBits ([false, true, true, true], tag)
     flippedIvCt ≠ honestCt ∧
     echoPrfPartialTag.decrypt 2 k honestCt = some [true, true] ∧
     (echoPrfPartialTag.decrypt 2 k flippedIvCt).isSome = true ∧
@@ -97,7 +97,7 @@ private theorem echoPrfPartialTag_ctBound (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hk hct
   obtain ⟨ke, hke, km, _, rfl⟩ := hk
-  rw [undelimit_encPair_encBits] at hct
+  rw [undelimit_encProd_encBits] at hct
   obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length echoFamily echoFamily_polyTime echoFamily_length n ke hke
@@ -107,7 +107,7 @@ private theorem echoPrfPartialTag_ctBound (n : ℕ) :
   change tag ∈ (ProbComp.eval (pure (cFull.drop n))).support at htag
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
   subst htag
-  simp only [length_encPair, encBits_apply, List.length_drop, hcFullLen]
+  simp only [length_encProd, encBits_apply, List.length_drop, hcFullLen]
   omega
 
 -- At `n = 0` (`1 ≤ n` violated), `flipHeadBit [] = [true]`, so `partialTagCIAdversary`
@@ -130,7 +130,7 @@ example :
   refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
   rw [List.take_of_length_le (echoPrfPartialTag_ctBound 0 _ hk [] rfl ct hct)]
   simp only [echoPrfPartialTag, prfCipherPartialTag, encryptThenMAC, partialTagMAC,
-    undelimit_encPair_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
+    undelimit_encProd_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
   obtain ⟨cFull, hcFull, tag, _, rfl⟩ := hct
   have hcFullLen : cFull.length = 2 * 0 :=
@@ -138,10 +138,10 @@ example :
       [] rfl cFull hcFull
   have hNil : cFull = [] := List.eq_nil_of_length_eq_zero (by omega)
   subst hNil
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits,
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits,
     show flipHeadBit [] = [true] from rfl]
   simp only [echoPrfPartialTag, prfCipherPartialTag, encryptThenMAC, partialTagMAC,
-    undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   simp
 
 -- When `ctBound` violates `CiphertextLengthLE` (`ctBound _ = 0` at `n = 2`), the reply is cut to

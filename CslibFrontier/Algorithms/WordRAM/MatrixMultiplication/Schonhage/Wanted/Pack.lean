@@ -73,70 +73,30 @@ theorem exec_packBody {w L M R C : ℕ} (x : Data 16) (hx : PackProgress L M R C
   clear hc
   have hr := Nat.mod_lt (x.regs row) (by decide : 0 < 3)
   have hcol := Nat.mod_lt (x.regs col) (by decide : 0 < 3)
-  have hp : x.regs power ≤ 10 ^ L := by
-    rw [hx.power_eq]
-    exact Nat.pow_le_pow_right (by decide) hx.level_le
-  have hmfit : Fits w (x.regs mask / 2) := hfit.of_le
-    ((Nat.div_le_self _ _).trans (by have := hx.mask_le; omega))
-  have hbit : Fits w (x.regs mask % 2) := hfit.of_le (by
-    have := Nat.mod_lt (x.regs mask) (by decide : 0 < 2)
-    omega)
-  have hpfit : Fits w (x.regs power * 10) := hfit.of_le (by omega)
-  have hjfit : Fits w (x.regs level + 1) := hfit.of_le (by omega)
+  have hbit : x.regs mask % 2 < 2 := Nat.mod_lt _ (by decide)
+  have hdivM : x.regs mask / 2 ≤ M := (Nat.div_le_self _ _).trans hx.mask_le
+  have hdivR : x.regs row / 3 ≤ R := (Nat.div_le_self _ _).trans hx.row_le
+  have hdivC : x.regs col / 3 ≤ C := (Nat.div_le_self _ _).trans hx.col_le
+  have hp : x.regs power ≤ 10 ^ L := hx.power_eq ▸ Nat.pow_le_pow_right (by decide) hx.level_le
+  have hcode := hx.code_lt
+  have hdm : ((x.regs row % 3) * 3 + x.regs col % 3) * x.regs power ≤ 9 * 10 ^ L :=
+    Nat.mul_le_mul (by omega) hp
   have hrest : L - x.regs level = L - (x.regs level + 1) + 1 := by omega
-  let d := (x.regs row % 3) * 3 + x.regs col % 3
-  have hd : d < 9 := by dsimp [d]; omega
-  have hrd : Fits w (x.regs row % 3) := hfit.of_le (by omega)
-  have hr3 : Fits w (x.regs row % 3 * 3) := hfit.of_le (by omega)
-  have hcd : Fits w (x.regs col % 3) := hfit.of_le (by omega)
-  have hdf : Fits w d := hfit.of_le (by omega)
-  have hrq : Fits w (x.regs row / 3) := hfit.of_le
-    ((Nat.div_le_self _ _).trans (by have := hx.row_le; omega))
-  have hcq : Fits w (x.regs col / 3) := hfit.of_le
-    ((Nat.div_le_self _ _).trans (by have := hx.col_le; omega))
-  have hmul0 : Fits w (d * x.regs power) := hfit.of_le (by nlinarith)
-  have hadd0 : Fits w (x.regs code + d * x.regs power) := hfit.of_le (by
-    have := hx.code_lt; nlinarith)
-  have h9 : Fits w 9 := hfit.of_le (by omega)
-  have hmul9 : Fits w (9 * x.regs power) := hfit.of_le (by omega)
-  have hadd9 : Fits w (x.regs code + 9 * x.regs power) := hfit.of_le (by
-    have := hx.code_lt; omega)
-  dsimp only [d] at hdf hmul0 hadd0
   refine WP.exists_execWithin ?_
-  wram_exec [packBody, hx.fixed.one, hx.fixed.two, hx.fixed.three, hx.fixed.nine, hx.fixed.ten,
-    hmfit, hbit, hpfit, hjfit, hrd, hr3, hcd, hdf, hrq, hcq, hmul0, hadd0,
-    h9, hmul9, hadd9]
+  wram_exec [packBody, hx.fixed.one, hx.fixed.two, hx.fixed.three, hx.fixed.nine, hx.fixed.ten]
   · have hb : x.regs mask % 2 = 0 := Nat.lt_one_iff.mp hc
-    refine ⟨⟨by regs_frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl, ?_⟩
-    · wram_simp; omega
-    · wram_simp; exact (Nat.div_le_self _ _).trans hx.mask_le
-    · wram_simp; exact (Nat.div_le_self _ _).trans hx.row_le
-    · wram_simp; exact (Nat.div_le_self _ _).trans hx.col_le
-    · wram_simp [hx.power_eq, pow_succ]
-    · have := hx.code_lt
-      wram_simp
-      dsimp [d] at hd
-      nlinarith
-    · have hv := hx.value
-      rw [hrest, pack, ite_eq_left hb] at hv
-      wram_simp
-      nlinarith only [hv]
-    · wram_simp; omega
+    have hv := hx.value
+    rw [hrest, pack, ite_eq_left hb] at hv
+    refine ⟨⟨by regs_frame, by wram_simp; omega, by wram_simp; exact hdivM,
+      by wram_simp; exact hdivR, by wram_simp; exact hdivC, by wram_simp [hx.power_eq, pow_succ],
+      by wram_simp; nlinarith, by wram_simp; nlinarith only [hv]⟩, rfl, by wram_simp; omega⟩
   · have hb : x.regs mask % 2 ≠ 0 := fun h => hc (by omega)
-    refine ⟨⟨by regs_frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl, ?_⟩
-    · wram_simp; omega
-    · wram_simp; exact (Nat.div_le_self _ _).trans hx.mask_le
-    · wram_simp; exact hx.row_le
-    · wram_simp; exact hx.col_le
-    · wram_simp [hx.power_eq, pow_succ]
-    · have := hx.code_lt
-      wram_simp
-      omega
-    · have hv := hx.value
-      rw [hrest, pack, ite_eq_right hb] at hv
-      wram_simp
-      nlinarith only [hv]
-    · wram_simp; omega
+    have hv := hx.value
+    rw [hrest, pack, ite_eq_right hb] at hv
+    refine ⟨⟨by regs_frame, by wram_simp; omega, by wram_simp; exact hdivM,
+      by wram_simp; exact hx.row_le, by wram_simp; exact hx.col_le,
+      by wram_simp [hx.power_eq, pow_succ], by wram_simp; omega,
+      by wram_simp; nlinarith only [hv]⟩, rfl, by wram_simp; omega⟩
 
 /-- Execute the entire fixed packer from ordinary register inputs. Every branch, division,
 remainder, index update and loop control is charged; memory and the depth are preserved. -/
@@ -145,25 +105,19 @@ theorem exec_pack {w : ℕ} (L M R C : ℕ) (x : Data 16)
     (hC : x.regs col = C) (hfit : Fits w (M + R + C + L + 32 * 10 ^ L + 32)) :
     ∃ y, ExecWithin w packCode x y (15 * L + 10) ∧
       y.regs code = pack L M R C ∧ y.regs depth = L ∧ y.mem = x.mem := by
-  have hf (v : ℕ) (hv : v ≤ 10) : Fits w v := hfit.of_le (by omega)
   let I (z : Data 16) : Prop := PackProgress L M R C z ∧ z.mem = x.mem
   have hb (z : Data 16) (hz : I z) (hc : (Cond.lt level depth).Holds z) :
-      ∃ u, ExecWithin w packBody z u 13 ∧ I u ∧
-        L - u.regs level < L - z.regs level := by
+      ∃ u, ExecWithin w packBody z u 13 ∧ I u ∧ L - u.regs level < L - z.regs level := by
     obtain ⟨u, he, hu, hm, ht⟩ := exec_packBody z hz.1 hc hfit
     exact ⟨u, he, ⟨hu, hm.trans hz.2⟩, ht⟩
   refine WP.exists_execWithin ?_
-  wram_exec [packCode, packHead,
-    hf 1 (by decide), hf 2 (by decide), hf 3 (by decide), hf 9 (by decide),
-    hf 10 (by decide)]
+  wram_exec [packCode, packHead]
   wram_call (ExecWithin.loop_invariant I (fun z => L - z.regs level) hb
     ⟨⟨by constructor <;> wram_simp [hL], by wram_simp; omega, by wram_simp [hM]; exact le_rfl,
       by wram_simp [hR]; exact le_rfl, by wram_simp [hC]; exact le_rfl, by wram_simp [pow_zero],
       by wram_simp, by wram_simp [hM, hR, hC]; simp⟩, rfl⟩) with y ⟨hy, hc⟩
   have hend : y.regs level = L := by
-    simp only [Cond.holds_lt, hy.1.fixed.depth] at hc
-    have := hy.1.level_le
-    omega
+    simp only [Cond.holds_lt, hy.1.fixed.depth] at hc; have := hy.1.level_le; omega
   refine ⟨by wram_simp; omega, ?_, hy.1.fixed.depth, hy.2⟩
   simpa only [hend, Nat.sub_self, pack, Nat.mul_zero, Nat.add_zero] using hy.1.value
 

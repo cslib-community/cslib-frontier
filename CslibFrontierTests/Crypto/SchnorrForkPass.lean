@@ -53,31 +53,31 @@ private def step (request : Bool × List Bool) (state : SchnorrForkState) :
 -- The structure encodings keep the earlier tuple words.
 example (entry : SchnorrForkEntry) :
     encSchnorrForkEntry entry =
-      encPair encBits (encPair encBits encUnary) (entry.point, entry.challenge, entry.tag) := rfl
+      encProd encBits (encProd encBits encUnary) (entry.point, entry.challenge, entry.tag) := rfl
 
 example (state : SchnorrForkState) :
     encSchnorrForkState state =
-      encPair (encList encSchnorrForkEntry) (encPair (encList encBits) (encPair encUnary encUnary))
+      encProd (encList encSchnorrForkEntry) (encProd (encList encBits) (encProd encUnary encUnary))
         (state.table, state.log, state.count, state.used) := rfl
 
 example (input : SchnorrForkPassInput) :
     encSchnorrForkPassInput input =
-      encPair encUnary (encPair encBits (encPair encBits
-        (encPair (encList (encPair encBits (encPair encBits encBits))) (encList encBits))))
+      encProd encUnary (encProd encBits (encProd encBits
+        (encProd (encList (encProd encBits (encProd encBits encBits))) (encList encBits))))
         (input.secParam, input.publicKey, input.tape, input.banks.transcripts,
           input.banks.answers) := rfl
 
 -- A signing call returns `(t, z)`, programs `(msg, t)` with `c` (tag `0`) and logs `msg`.
 example : step (false, [true]) empty =
-    (encPair encBits encBits ([true], [true, true]),
-      [(encPair encBits encBits ([true], [true]), [false, true], 0)], [[true]], 0, 1) := by
+    (encProd encBits encBits ([true], [true, true]),
+      [(encProd encBits encBits ([true], [true]), [false, true], 0)], [[true]], 0, 1) := by
   decide
 
 -- Signing the same message again takes the next transcript and logs the message twice.
 example : step (false, [true]) (schnorrForkStep banks (false, [true]) empty).2 =
-    (encPair encBits encBits ([false], [false]),
-      [(encPair encBits encBits ([true], [false]), [true, true], 0),
-        (encPair encBits encBits ([true], [true]), [false, true], 0)], [[true], [true]], 0, 2) := by
+    (encProd encBits encBits ([false], [false]),
+      [(encProd encBits encBits ([true], [false]), [true, true], 0),
+        (encProd encBits encBits ([true], [true]), [false, true], 0)], [[true], [true]], 0, 2) := by
   decide
 
 -- A new hash point takes the next answer and becomes own query `0` (tag `1`).
@@ -103,7 +103,7 @@ example : step (true, [true]) ⟨[], [], 2, 5⟩ = ([], [], [], 2, 6) := by
 /-- A forgery whose commitment is the recovered commitment for challenge `c`. -/
 private def forgery (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
     List Bool × List Bool :=
-  (msg, encPair encBits encBits (F.schnorrRecoverCommitBits (d, pk, c, z), z))
+  (msg, encProd encBits encBits (F.schnorrRecoverCommitBits (d, pk, c, z), z))
 
 -- A fresh accepting forgery at a new point names that point as own query `0` (code `1`).
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
@@ -125,7 +125,7 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
     F.schnorrForkFinish d pk [c]
       (forgery F d pk msg c z,
-        ⟨[⟨encPair encBits encBits (msg, F.schnorrRecoverCommitBits (d, pk, c, z)), c, 0⟩],
+        ⟨[⟨encProd encBits encBits (msg, F.schnorrRecoverCommitBits (d, pk, c, z)), c, 0⟩],
           [], 0, 1⟩) = (0, c, z) := by
   have hdec := (Decoder.bits.pair Decoder.bits).decode_enc
     (F.schnorrRecoverCommitBits (d, pk, c, z), z)
@@ -134,7 +134,7 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
 
 -- `[true, true]` is not a pair encoding, but the total pair decoder reads it as `([true], [])`.
 example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) ∧
-    encPair encBits encBits ([true], []) ≠ [true, true] := by
+    encProd encBits encBits ([true], []) ≠ [true, true] := by
   decide
 
 -- The final check treats that malformed outer word exactly as the pair it decodes to, so it
@@ -142,7 +142,7 @@ example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) �
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg : List Bool)
     (answers : List (List Bool)) (state : SchnorrForkState) :
     F.schnorrForkFinish d pk answers ((msg, [true, true]), state) =
-      F.schnorrForkFinish d pk answers ((msg, encPair encBits encBits ([true], [])), state) := by
+      F.schnorrForkFinish d pk answers ((msg, encProd encBits encBits ([true], [])), state) := by
   have hmalformed : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) := by
     decide
   have hcanonical := (Decoder.bits.pair Decoder.bits).decode_enc ([true], [])
@@ -167,7 +167,7 @@ private def machine : MultiTapePTM 0 Bool Bool Bool where
     else .query bit true
 
 -- With the group fixed to `d23`, the pass of this machine is strict PPT in its pass input.
-example : IsPPTOn encSchnorrForkPassInput (encPair encUnary (encPair encBits encBits))
+example : IsPPTOn encSchnorrForkPassInput (encProd encUnary (encProd encBits encBits))
     (schnorrGroups.schnorrForkPass machine 2 0 0 0 d23) :=
   (schnorrGroups.isPPTOn_schnorrForkPass machine 2 0 0 0).preprocess
     (prepare := fun input => (d23, input)) (by fun_prop)

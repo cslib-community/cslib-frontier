@@ -121,7 +121,7 @@ example :
       (fun p : ListDecodeParams × List Bool =>
         wordListDecode (fun query => BitString.listDot p.2 query)
           p.1.dimension p.1.precision p.2)
-      (encPair encListDecodeParams encBits) (encList encBits) := by
+      (encProd encListDecodeParams encBits) (encList encBits) := by
   fun_prop
 
 example :
@@ -129,7 +129,7 @@ example :
       (fun p : ListDecodeParams × List Bool =>
         wordListDecodePruned (fun query => BitString.listDot p.2 query)
           p.1.dimension p.1.precision p.2 p.2)
-      (encPair encListDecodeParams encBits) (encList encBits) := by
+      (encProd encListDecodeParams encBits) (encList encBits) := by
   fun_prop
 
 -- Uniform strict oracle-PPT certificates and polynomial query bounds for `oracleListDecode` and

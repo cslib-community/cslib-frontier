@@ -27,7 +27,7 @@ open Turing Turing.MultiTapeTM
 
 /-- The record encoding of a claim input is the pair encoding of its two fields. -/
 example (J : ClaimInput) :
-    encClaimInput J = encPair encLoopInput encClaim (J.input, J.claim) := by
+    encClaimInput J = encProd encLoopInput encClaim (J.input, J.claim) := by
   rw [encClaimInput_apply]
 
 /-- The machine is the machine started at the claim of value `1` at the origin. -/

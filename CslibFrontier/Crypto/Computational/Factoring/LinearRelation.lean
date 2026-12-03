@@ -138,11 +138,11 @@ theorem computableInPolyTime_fermatFactorLinear {α : Type} {enc : α ↪ List B
     (hb : ComputableInPolyTime b enc encNat)
     (hn : ComputableInPolyTime n enc encNat) :
     ComputableInPolyTime (fun x => fermatFactorLinear (a x) (b x) (n x))
-      enc (encPair encNat encNat) := by
+      enc (encProd encNat encNat) := by
   unfold fermatFactorLinear
   have harg : ComputableInPolyTime (fun x => 4 * a x * b x * n x) enc encNat := by fun_prop
   have huv : ComputableInPolyTime (fun x => fermatFactor (4 * a x * b x * n x))
-      enc (encPair encNat encNat) :=
+      enc (encProd encNat encNat) :=
     computableInPolyTime_fermatFactor.comp harg
   exact (ComputableInPolyTime.binary_gcd' huv.fst' hn).prod
     (ComputableInPolyTime.binary_gcd' huv.snd' hn)
@@ -150,7 +150,7 @@ theorem computableInPolyTime_fermatFactorLinear {α : Type} {enc : α ↪ List B
 /-- `fermatFactorLinear` is computable in polynomial time on `((a, b), n)`. -/
 theorem computableInPolyTime_fermatFactorLinear_prod :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => fermatFactorLinear p.1.1 p.1.2 p.2)
-      (encPair (encPair encNat encNat) encNat) (encPair encNat encNat) :=
+      (encProd (encProd encNat encNat) encNat) (encProd encNat encNat) :=
   computableInPolyTime_fermatFactorLinear (by fun_prop) (by fun_prop) (by fun_prop)
 
 end Cslib.Crypto

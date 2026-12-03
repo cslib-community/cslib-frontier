@@ -17,7 +17,6 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -55,9 +54,10 @@ value `vᵢ ≥ 0`.
   expiring-items mechanism achieves competitive ratio `c < 2` for social welfare, even with `2`
   periods and `3` agents ([Parkes2007], Theorem 16.18, locator not verified against primary PDF).
 * `no_competitive_arbitrary_departure_expiring`: when late-departure misreports are allowed
-  (`IsDSICNoEarlyArrival`), no deterministic causal, truthful, IR, NPT, loser-zero expiring-items
+  (`IsDSICNoEarlyArrival`), no deterministic causal, truthful, IR, loser-zero expiring-items
   mechanism achieves *any* bounded competitive ratio ([Parkes2007], Theorem 16.19, locator not
-  verified against primary PDF).
+  verified against primary PDF; the source also assumes no positive transfers, which the proof
+  does not need).
 
 ## References
 
@@ -690,26 +690,45 @@ private theorem welfare_le_sum_value {ι : Type*} [Fintype ι] {T : ℕ}
     · exact h ▸ (θ j).realizedValue_le_value _
   linarith
 
-/-- Helper: single-agent allocation feasibility for bounding `optWelfare` from below. -/
+/-- Serving every agent `i ∈ S` at its own period `p i`, distinct across `S`, is unit-capacity
+feasible, so the total value of `S` bounds `optWelfare` from below. -/
+private theorem sum_value_le_optWelfare {ι : Type*} [Fintype ι] {T : ℕ}
+    (θ : ι → AgentType (Fin T)) (S : Finset ι) (p : ι → Fin T)
+    (hwin : ∀ i ∈ S, (θ i).InWindow (p i)) (hinj : Set.InjOn p S) :
+    ∑ i ∈ S, (θ i).value ≤ optWelfare (fun _ => 1) θ := by
+  classical
+  let f : ι → Option (Fin T) := fun i => if i ∈ S then some (p i) else none
+  have hf : IsExpiringAllocation (fun _ => 1) θ f := by
+    refine isExpiringAllocation_unit (fun i t h => ?_) fun i j t hi hj => ?_
+    · simp only [f, Option.ite_none_right_eq_some, Option.some.injEq] at h
+      exact h.2 ▸ hwin i h.1
+    · simp only [f, Option.ite_none_right_eq_some, Option.some.injEq] at hi hj
+      exact hinj hi.1 hj.1 (hi.2.trans hj.2.symm)
+  calc ∑ i ∈ S, (θ i).value = ∑ i ∈ S, (θ i).realizedValue (f i) :=
+        Finset.sum_congr rfl fun i hi => by
+          simp only [f, hi, ↓reduceIte, AgentType.realizedValue_some_of_inWindow (hwin i hi)]
+    _ ≤ welfare θ f := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+          fun i _ _ => (θ i).realizedValue_nonneg _
+    _ ≤ optWelfare (fun _ => 1) θ := welfare_le_optWelfare hf
+
+/-- Any single agent's value bounds `optWelfare` from below. -/
 private theorem value_le_optWelfare_of_single {ι : Type*} [Fintype ι] {T : ℕ}
     (θ : ι → AgentType (Fin T)) (i : ι) :
     (θ i).value ≤ optWelfare (fun _ => 1) θ := by
-  classical
-  let f : ι → Option (Fin T) := fun j => if j = i then some (θ i).arrival else none
-  have hwin : (θ i).InWindow (θ i).arrival := ⟨le_rfl, (θ i).arrival_le_departure⟩
-  have hf : IsExpiringAllocation (fun _ => 1) θ f := by
-    refine isExpiringAllocation_unit (fun j t h => ?_) fun x y t hx hy => ?_
-    · simp only [f, Option.ite_none_right_eq_some, Option.some.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact hwin
-    · simp only [f, Option.ite_none_right_eq_some] at hx hy
-      exact hx.1.trans hy.1.symm
-  have hwf : welfare θ f = (θ i).value := by
-    unfold welfare
-    rw [Fintype.sum_eq_single i fun j hne => by
-      simp only [f, hne, ↓reduceIte, AgentType.realizedValue_none]]
-    simp only [f, ↓reduceIte, AgentType.realizedValue_some_of_inWindow hwin]
-  exact hwf ▸ welfare_le_optWelfare hf
+  simpa using sum_value_le_optWelfare θ {i} (fun _ => (θ i).arrival)
+    (by simpa using ⟨le_rfl, (θ i).arrival_le_departure⟩) (by simp)
+
+/-- Under unit capacities, if `optWelfare θ ≤ c * welfare θ (π.alloc θ)` on every profile, then
+an agent `j` is allocated whenever its value exceeds `c` times the total value of a set `S` of
+agents and every agent outside `S` other than `j` has value `0`. -/
+private theorem alloc_ne_none_of_competitive {ι : Type*} [Fintype ι] {T : ℕ}
+    {π : Policy ι (Fin T)} {c : ℝ} (hc : 0 ≤ c)
+    (hcomp : ∀ θ, optWelfare (fun _ => 1) θ ≤ c * welfare θ (π.alloc θ))
+    (θ : ι → AgentType (Fin T)) (j : ι) (S : Finset ι) (hS : ∀ x ∉ S, x ≠ j → (θ x).value = 0)
+    (hlt : c * ∑ x ∈ S, (θ x).value < (θ j).value) : π.alloc θ j ≠ none := fun hj => by
+  have hw := welfare_le_sum_value S fun x hx =>
+    (eq_or_ne x j).elim (fun h => .inl (h ▸ hj)) fun h => .inr (hS x hx h)
+  linarith [hcomp θ, value_le_optWelfare_of_single θ j, mul_le_mul_of_nonneg_left hw hc]
 
 /-- Helper: two-agent allocation on distinct periods `t₀ ≠ t₁` gives a lower bound on
 `optWelfare`. -/
@@ -718,22 +737,9 @@ private theorem add_le_optWelfare_of_pair {ι : Type*} [Fintype ι] {T : ℕ}
     (hij : i ≠ j) (ht : t₀ ≠ t₁) (hi : (θ i).InWindow t₀) (hj : (θ j).InWindow t₁) :
     (θ i).value + (θ j).value ≤ optWelfare (fun _ => 1) θ := by
   classical
-  let f : ι → Option (Fin T) := fun x => if x = i then some t₀ else if x = j then some t₁ else none
-  have hf : IsExpiringAllocation (fun _ => 1) θ f := by
-    refine isExpiringAllocation_unit (fun x t h => ?_) fun x y t hx hy => ?_
-    · simp only [f] at h
-      split_ifs at h with hxi hxj
-      · subst hxi; exact (Option.some.inj h) ▸ hi
-      · subst hxj; exact (Option.some.inj h) ▸ hj
-    · simp only [f] at hx hy
-      split_ifs at hx hy <;> grind
-  have hwf : welfare θ f = (θ i).value + (θ j).value := by
-    unfold welfare
-    rw [Fintype.sum_eq_add i j hij fun x hx => by
-      simp only [f, hx.1, hx.2, ↓reduceIte, AgentType.realizedValue_none]]
-    simp only [f, ↓reduceIte, hij.symm, AgentType.realizedValue_some_of_inWindow hi,
-      AgentType.realizedValue_some_of_inWindow hj]
-  exact hwf ▸ welfare_le_optWelfare hf
+  simpa [Finset.sum_pair hij] using sum_value_le_optWelfare θ {i, j}
+    (fun x => if x = i then t₀ else t₁) (by simp [hij.symm, hi, hj])
+    (by simp [hij.symm, ht])
 
 /-- Lower bound for deterministic truthful expiring-items auctions: no deterministic, causal,
 DSIC, IR, loser-zero unit-capacity expiring-items mechanism achieves competitive ratio `c < 2` for
@@ -747,16 +753,18 @@ theorem no_lt_two_competitive_truthful_expiring
     {c : ℝ} (hc : c < 2) :
     ∃ θ : Fin 3 → AgentType (Fin 2),
       c * welfare θ (M.policy.alloc θ) < optWelfare (fun _ => 1) θ := by
+  by_contra! hcomp_not
+  set c' : ℝ := max c 0
+  have hc'0 : 0 ≤ c' := le_max_right c 0
+  have hc'2 : c' < 2 := max_lt hc two_pos
+  have hcomp : ∀ θ, optWelfare (fun _ => 1) θ ≤ c' * welfare θ (M.policy.alloc θ) := fun θ =>
+    (hcomp_not θ).trans (mul_le_mul_of_nonneg_right (le_max_left c 0) (welfare_nonneg _ _))
   have hmono : M.policy.IsMonotone := hdsic.isMonotone hir hlz
-  set δ : ℝ := (2 - c) / (4 * (|c| + 1))
-  have hδpos : 0 < δ := by positivity
-  have hδle : ∀ x ≤ |c| + 1, δ * x ≤ (2 - c) / 4 := fun x hx =>
-    (mul_le_mul_of_nonneg_left hx hδpos.le).trans_eq (by dsimp only [δ]; field_simp)
-  have hδc1 : c * (1 + 2 * δ) < 2 + 2 * δ := by
-    linarith [hδle (c - 1) (by linarith [le_abs_self c])]
-  have hδc2 : c * (1 + δ) < 2 + 2 * δ := by
-    linarith [hδle (c - 2) (by linarith [le_abs_self c])]
-  set B : ℝ := (|c| + 1) * (2 + 2 * δ) + 1
+  set δ : ℝ := (2 - c') / 4
+  have hδpos : 0 < δ := by dsimp only [δ]; linarith
+  have hδc1 : c' * (1 + 2 * δ) < 2 + 2 * δ := by dsimp only [δ]; nlinarith
+  have hδc2 : c' * (1 + δ) < 2 + 2 * δ := by dsimp only [δ]; nlinarith
+  set B : ℝ := 2 * (2 + 2 * δ)
   have hBpos : 0 < B := by positivity
   have h01 : (0 : Fin 2) ≤ (1 : Fin 2) := by decide
   set t0_1 : AgentType (Fin 2) := pointType 0 1 (by norm_num)
@@ -770,10 +778,8 @@ theorem no_lt_two_competitive_truthful_expiring
         ∀ (v_ext : ℝ) (hv_ext : 0 ≤ v_ext),
           (θA w).value < v_ext →
           v_ext + (θA o).value = 2 + 2 * δ →
-          c * v_ext < 2 + 2 * δ →
-          M.policy.alloc θA w = some 0 →
-          ∃ θ : Fin 3 → AgentType (Fin 2),
-            c * welfare θ (M.policy.alloc θ) < optWelfare (fun _ => 1) θ := by
+          c' * v_ext < 2 + 2 * δ →
+          M.policy.alloc θA w = some 0 → False := by
     intro w o hwo hw2 ho2 v_ext hv_ext hgt hsum_val hc_lt hwA
     have hcover : ∀ j : Fin 3, j ≠ w → j ≠ o → j = 2 := by
       intro j; fin_cases w <;> fin_cases o <;> fin_cases j <;> simp_all
@@ -830,28 +836,18 @@ theorem no_lt_two_competitive_truthful_expiring
           (by rw [hθDw]; exact ⟨h01, le_rfl⟩)
         rw [hθDo, hθDw] at h
         linarith
-      exact ⟨θD, by
-        rcases le_or_gt 0 c with hc0 | hc0
-        · linarith [mul_le_mul_of_nonneg_left hwD_le hc0]
-        · nlinarith [welfare_nonneg θD (M.policy.alloc θD)]⟩
+      linarith [hcomp θD, mul_le_mul_of_nonneg_left hwD_le hc'0]
     · -- `w` moves to period `1`, so the high-value agent `2` arriving at period `1` loses.
       have hθC2 : θC 2 = t1_B := by
         simp only [θC, θB, Function.update_of_ne hw2.symm, Function.update_self]
       have h2C_none : M.policy.alloc θC 2 = none :=
         alloc_eq_none_of_point_of_eq_some hfeas (by rw [hθC2]; exact le_rfl) (Fin.le_last _) htC
           hw2.symm
-      have hwC : welfare θC (M.policy.alloc θC) ≤ 2 + 2 * δ := by
-        refine (welfare_le_sum_value {w, o} fun j hj => .inl ?_).trans ?_
-        · simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hj
-          rw [hcover j hj.1 hj.2, h2C_none]
-        · rw [Finset.sum_pair hwo, hθCw, hθCo]
-          linarith
-      have hoptC : B ≤ optWelfare (fun _ => 1) θC := by
-        simpa only [hθC2, pointType] using value_le_optWelfare_of_single θC 2
-      have hcwC : c * welfare θC (M.policy.alloc θC) ≤ |c| * (2 + 2 * δ) :=
-        (mul_le_mul_of_nonneg_right (le_abs_self c) (welfare_nonneg _ _)).trans
-          (mul_le_mul_of_nonneg_left hwC (abs_nonneg c))
-      exact ⟨θC, by linarith⟩
+      refine alloc_ne_none_of_competitive hc'0 hcomp θC 2 {w, o} (fun j hj hj2 => ?_) ?_ h2C_none
+      · simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hj
+        exact absurd (hcover j hj.1 hj.2) hj2
+      · rw [Finset.sum_pair hwo, hθCw, hθCo, hθC2, hsum_val]
+        nlinarith
   by_cases h1A : M.policy.alloc θA 1 = some 0
   · exact hwin0_case 1 0 (by decide) (by decide) (by decide) (1 + 2 * δ) (by linarith)
       (by dsimp [θA, t0_1d]; linarith) (by dsimp [θA, t0_1]; ring) hδc1 h1A
@@ -867,332 +863,199 @@ theorem no_lt_two_competitive_truthful_expiring
     · exact .inl ((alloc_eq_none_or_eq_some_of_point M.policy le_rfl le_rfl).resolve_right h1A)
     · exact .inr rfl
   have hoptA : 1 + δ ≤ optWelfare (fun _ => 1) θA := value_le_optWelfare_of_single θA 1
-  exact ⟨θA, by rw [hwA, mul_zero]; linarith⟩
+  linarith [hwA ▸ hcomp θA]
 
 /-- Impossibility under arbitrary departure misreports: for every `c : ℝ`, there exist a finite
 horizon `T` and agent count `n` such that no deterministic, causal, unit-capacity expiring-items
 mechanism that is DSIC under no-early-arrival and arbitrary departure misreports
-(`IsDSICNoEarlyArrival`), IR, NPT, and loser-zero can be `c`-competitive for social welfare
-([Parkes2007], Theorem 16.19, locator not verified against primary PDF). -/
+(`IsDSICNoEarlyArrival`), IR, and loser-zero can be `c`-competitive for social welfare
+([Parkes2007], Theorem 16.19, locator not verified against primary PDF; the source also assumes
+no positive transfers, which this proof does not need). -/
 theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
     ∃ (n T : ℕ), ∀ (M : Mechanism (Fin n) (Fin T)),
       M.policy.IsExpiringFeasible (fun _ => 1) →
       M.policy.IsCausal →
-      M.IsDSICNoEarlyArrival → M.IsIR → M.IsNPT → M.IsLoserZero →
+      M.IsDSICNoEarlyArrival → M.IsIR → M.IsLoserZero →
       ∃ θ : Fin n → AgentType (Fin T),
         c * welfare θ (M.policy.alloc θ) < optWelfare (fun _ => 1) θ := by
   set c' : ℝ := max c 1
   have hc'_pos : 0 < c' := lt_of_lt_of_le zero_lt_one (le_max_right c 1)
-  have hc_le : c ≤ c' := le_max_left c 1
-  obtain ⟨m, hm⟩ := exists_nat_gt (2 * c' ^ 2)
-  refine ⟨2 * m + 1, m + 1, fun M hfeas hcausal hdsic_nea hir hnpt hlz => ?_⟩
-  by_contra hcomp_not
-  push Not at hcomp_not
-  -- `c'`-competitiveness as used below: no profile has welfare at most `w` and optimal welfare at
-  -- least `o` with `c' * w < o`.
-  have hcomp : ∀ (θ : Fin (2 * m + 1) → AgentType (Fin (m + 1))) {w o : ℝ},
-      welfare θ (M.policy.alloc θ) ≤ w → o ≤ optWelfare (fun _ => 1) θ → c' * w < o → False :=
-    fun θ _ _ hw ho hlt => by
-      linarith [hcomp_not θ, mul_le_mul_of_nonneg_right hc_le (welfare_nonneg θ (M.policy.alloc θ)),
-        mul_le_mul_of_nonneg_left hw hc'_pos.le]
+  -- A main agent's value `vlow` is half of a value `z` too small to beat the anchor's value `1`.
+  obtain ⟨z, hz0, hz⟩ := exists_pos_mul_lt one_pos c'
+  set vlow : NNReal := ⟨z / 2, by positivity⟩
+  have hvlow : (vlow : ℝ) = z / 2 := rfl
+  obtain ⟨m, hm⟩ := exists_nat_gt (c' / vlow)
+  refine ⟨2 * m + 1, m + 1, fun M hfeas hcausal hdsic_nea hir hlz => ?_⟩
+  by_contra! hcomp_not
+  have hcomp : ∀ θ, optWelfare (fun _ => 1) θ ≤ c' * welfare θ (M.policy.alloc θ) := fun θ =>
+    (hcomp_not θ).trans (mul_le_mul_of_nonneg_right (le_max_left c 1) (welfare_nonneg _ _))
+  have hforce := alloc_ne_none_of_competitive hc'_pos.le hcomp
   have hdsic : M.IsDSIC := hdsic_nea.isDSIC
   have hmono : M.policy.IsMonotone := hdsic.isMonotone hir hlz
-  have hpay_eq : ∀ θ i, M.payment θ i = M.policy.criticalPayment θ i :=
-    hdsic.payment_eq_criticalPayment hir hnpt hlz
-  -- Agent roles in Fin (2 * m + 1):
-  --   0 : anchor agent at period 0 with value 1
-  --   1 .. m : main agents k at period k with value 1 / (2 * c')
-  --   m + 1 .. 2 * m : blocker agents m + r at period r with value 0 (raised in proofs)
-  set vlow : ℝ := 1 / (2 * c')
-  have hvlow_pos : 0 < vlow := by positivity
-  let periodOf : Fin (2 * m + 1) → Fin (m + 1) := fun j =>
-    if h1 : j.val ≤ m then ⟨j.val, Nat.lt_succ_of_le h1⟩
-    else ⟨j.val - m, by omega⟩
-  have hperiod_pos : ∀ j : Fin (2 * m + 1), j ≠ 0 → 0 < (periodOf j).val := by
-    intro j hj
-    have hj0 : 0 < j.val := Nat.pos_of_ne_zero fun h => hj (Fin.ext h)
-    have hjlt : j.val < 2 * m + 1 := j.isLt
-    simp only [periodOf]
-    split_ifs <;> dsimp only <;> omega
-  let mainAgent : Fin m → Fin (2 * m + 1) := fun k => ⟨k.val + 1, by omega⟩
-  let blockerAgent : Fin m → Fin (2 * m + 1) := fun k => ⟨m + k.val + 1, by omega⟩
-  have hblocker_period : ∀ k : Fin m, periodOf (blockerAgent k) = ⟨k.val + 1, by omega⟩ :=
-    fun k => Fin.ext (by
-      dsimp only [periodOf, blockerAgent]
-      split_ifs <;> dsimp only <;> omega)
-  -- Main target profile θStar
-  let θStar : Fin (2 * m + 1) → AgentType (Fin (m + 1)) := fun j =>
-    if j.val = 0 then pointType 0 1 (by norm_num)
-    else if j.val ≤ m then pointType (periodOf j) vlow hvlow_pos.le
-    else pointType (periodOf j) 0 le_rfl
-  -- Zeroed-future profile template: agent 0 = (0,0,1), every j ≠ 0 has pointType (periodOf j) 0
-  let θBase : Fin (2 * m + 1) → AgentType (Fin (m + 1)) := fun j =>
-    if j.val = 0 then pointType 0 1 (by norm_num)
-    else pointType (periodOf j) 0 le_rfl
-  have hStar0 : θStar 0 = pointType 0 1 (by norm_num) := rfl
-  have hBase0 : θBase 0 = pointType 0 1 (by norm_num) := rfl
-  have hBase : ∀ x, x ≠ 0 → θBase x = pointType (periodOf x) 0 le_rfl := fun x hx => by
-    simp only [θBase, Fin.val_eq_zero_iff, hx, ↓reduceIte]
-  have hStar_arr : ∀ x, x ≠ 0 → (θStar x).arrival = periodOf x := fun x hx => by
-    simp only [θStar, Fin.val_eq_zero_iff, hx, ↓reduceIte]
-    split_ifs <;> rfl
-  have hStar_main : ∀ k : Fin m, θStar (mainAgent k) = pointType ⟨k.val + 1, by omega⟩ vlow
-      hvlow_pos.le := fun k => by
-    have hle : k.val + 1 ≤ m := k.isLt
-    simp only [θStar, mainAgent, Nat.add_one_ne_zero, hle, ↓reduceIte, periodOf, ↓reduceDIte]
-  -- Every mainAgent k loses in θStar!
-  have hmain_loses : ∀ k : Fin m, M.policy.alloc θStar (mainAgent k) = none := by
-    intro k
-    set i := mainAgent k
-    set tk : Fin (m + 1) := ⟨k.val + 1, by omega⟩
-    have hi0 : i ≠ 0 := Fin.ne_of_val_ne (by simp [i, mainAgent])
-    -- Agent `i` reporting the single period `t` can only win at `t`.
-    have hpoint : ∀ (θ : Fin (2 * m + 1) → AgentType (Fin (m + 1))) (t : Fin (m + 1)) (v : ℝ)
-        (hv : 0 ≤ v), M.policy.alloc (Function.update θ i (pointType t v hv)) i = none ∨
-          M.policy.alloc (Function.update θ i (pointType t v hv)) i = some t := fun θ t v hv =>
-      alloc_eq_none_or_eq_some_of_point M.policy (by rw [Function.update_self])
-        (by rw [Function.update_self])
-    -- Profiles giving agent `0` the same type and every other agent except `i` its positive
-    -- period as arrival agree, after a common report of `i`, on all agents arrived by period `0`.
-    have hagree0 : ∀ (θ θ' : Fin (2 * m + 1) → AgentType (Fin (m + 1)))
-        (τ : AgentType (Fin (m + 1))),
-        θ 0 = θ' 0 →
-        (∀ x, x ≠ 0 → x ≠ i → (θ x).arrival = periodOf x ∧ (θ' x).arrival = periodOf x) →
-        ∀ x, (Function.update θ i τ x).arrival ≤ 0 ∨ (Function.update θ' i τ x).arrival ≤ 0 →
-          Function.update θ i τ x = Function.update θ' i τ x := by
-      intro θ θ' τ h0 harr x hx
-      rcases eq_or_ne x i with rfl | hxi
-      · simp only [Function.update_self]
-      simp only [Function.update_of_ne hxi] at hx ⊢
-      rcases eq_or_ne x 0 with rfl | hx0
-      · exact h0
-      rw [(harr x hx0 hxi).1, (harr x hx0 hxi).2, or_self] at hx
-      exact absurd hx (not_le_of_gt (hperiod_pos x hx0))
-    have hagreeSB : ∀ τ x, (Function.update θStar i τ x).arrival ≤ 0 ∨
-        (Function.update θBase i τ x).arrival ≤ 0 →
-          Function.update θStar i τ x = Function.update θBase i τ x := fun τ =>
-      hagree0 θStar θBase τ (hStar0.trans hBase0.symm) fun x hx0 _ =>
-        ⟨hStar_arr x hx0, by rw [hBase x hx0]⟩
-    -- Step 1: criticalValue θStar i 0 0 ≥ ENNReal.ofReal (1 / c')
-    have hcv00_ge : ENNReal.ofReal (1 / c') ≤ M.policy.criticalValue θStar i 0 0 le_rfl := by
-      refine le_sInf fun w hw => ?_
-      obtain ⟨z, hz, rfl, hwin_z⟩ := hw
-      apply ENNReal.ofReal_le_ofReal
-      by_contra! hlt
-      have hwin0 := (hpoint θStar 0 z hz).resolve_left (Option.isSome_iff_ne_none.mp hwin_z)
-      set θz := Function.update θBase i (pointType 0 z hz)
-      have hwin_θz : M.policy.alloc θz i = some 0 := (hcausal 0 _ θz (hagreeSB _) i).mp hwin0
-      have hθz0 : θz 0 = pointType 0 1 (by norm_num) := by
-        simp only [θz, Function.update_of_ne hi0.symm, hBase0]
-      have h0_none : M.policy.alloc θz 0 = none :=
-        alloc_eq_none_of_point_of_eq_some hfeas (Fin.zero_le _) (by rw [hθz0]) hwin_θz hi0.symm
-      have hw_le : welfare θz (M.policy.alloc θz) ≤ z := by
-        refine (welfare_le_sum_value {i} fun j hj => ?_).trans_eq
-          (by simp only [θz, Finset.sum_singleton, Function.update_self, pointType])
-        rcases eq_or_ne j 0 with rfl | hj0
-        · exact .inl h0_none
-        · exact .inr (by simp only [θz, Function.update_of_ne (Finset.notMem_singleton.1 hj),
-            hBase j hj0, pointType])
-      have hopt1 : 1 ≤ optWelfare (fun _ => 1) θz := by
-        simpa only [hθz0, pointType] using value_le_optWelfare_of_single θz 0
-      exact hcomp θz hw_le hopt1 (by rwa [lt_div_iff₀ hc'_pos, mul_comm] at hlt)
-    -- Step 2: For Y := 2 * c' + 1, agent i wins at t = 0 under (0, 0, Y - 1) and (0, tk, Y)
+  -- Agent roles in `Fin (2 * m + 1)`, every agent `j` reporting the single period `per j`:
+  --   `0`: anchor at period `0` with value `1`;
+  --   `2t - 1` (`1 ≤ t ≤ m`): main agent at period `t` with value `vlow`;
+  --   `2t` (`1 ≤ t ≤ m`): blocker at period `t` with value `0` (raised in proofs).
+  let per : Fin (2 * m + 1) → Fin (m + 1) := fun j => ⟨(j.val + 1) / 2, by omega⟩
+  have hper0 : ∀ x, per x ≤ 0 → x = 0 := fun x hx =>
+    Fin.ext (by simp only [per, Fin.le_def, Fin.val_zero] at hx; simp only [Fin.val_zero]; omega)
+  -- Every profile below is `prof w`, with agent `j` reporting period `per j` and value `w j`,
+  -- possibly updated at one agent `i`. Agents arrived by `t` agree when `w` does on them.
+  let prof (w : Fin (2 * m + 1) → NNReal) : Fin (2 * m + 1) → AgentType (Fin (m + 1)) :=
+    fun j => pointType (per j) (w j) (w j).property
+  have hcaus : ∀ t w w' i τ, (∀ x, per x ≤ t → w x = w' x) →
+      (M.policy.alloc (Function.update (prof w) i τ) i = some t ↔
+        M.policy.alloc (Function.update (prof w') i τ) i = some t) := by
+    refine fun t w w' i τ h => hcausal t _ _ (fun x hx => ?_) i
+    rcases eq_or_ne x i with rfl | hxi
+    · simp only [Function.update_self]
+    · simp only [Function.update_of_ne hxi, prof, or_self] at hx ⊢
+      rw [h x hx]
+  let wBase : Fin (2 * m + 1) → NNReal := fun j => if j = 0 then 1 else 0
+  let wStar : Fin (2 * m + 1) → NNReal := fun j =>
+    if j.val % 2 = 1 then vlow else if j = 0 then 1 else 0
+  set θStar := prof wStar
+  -- Every main agent (an odd index) loses in `θStar`.
+  have hmain_loses : ∀ i : Fin (2 * m + 1), i.val % 2 = 1 → M.policy.alloc θStar i = none := by
+    intro i hi
+    set tk := per i
+    have hi0 : i ≠ 0 := by rintro rfl; simp at hi
+    have hθi : θStar i = pointType tk vlow vlow.property := by
+      simp only [θStar, prof, wStar, hi, ↓reduceIte]; rfl
+    -- Updated at `i`, `prof wBase` has the anchor with value `1` and every other agent value `0`.
+    have hanchor : ∀ τ, Function.update (prof wBase) i τ 0 = pointType 0 1 zero_le_one :=
+      fun τ => by simp [Function.update_of_ne hi0.symm, prof, per, wBase]
+    have hzero : ∀ τ x, x ≠ 0 → x ≠ i → (Function.update (prof wBase) i τ x).value = 0 :=
+      fun τ x hx0 hxi => by simp [Function.update_of_ne hxi, prof, wBase, hx0]
+    -- At period `0` only the anchor and `i` have arrived, so `prof w` behaves as `prof wBase`.
+    have hbase : ∀ w : Fin (2 * m + 1) → NNReal, w 0 = 1 → ∀ τ,
+        (M.policy.alloc (Function.update (prof w) i τ) i = some 0 ↔
+          M.policy.alloc (Function.update (prof wBase) i τ) i = some 0) :=
+      fun w hw τ => hcaus 0 w wBase i τ fun x hx => by simp [hper0 x hx, hw, wBase]
+    -- Reporting period `0`, agent `i` wins with any value above `c'`, but not with value `z`,
+    -- since the anchor would then lose.
+    have hwin0 : ∀ w : Fin (2 * m + 1) → NNReal, w 0 = 1 → ∀ v hv, c' < v →
+        M.policy.alloc (Function.update (prof w) i (pointType 0 v hv)) i = some 0 :=
+      fun w hw v hv hcv => (hbase w hw _).2 <|
+        (alloc_eq_none_or_eq_some_of_point M.policy (Fin.zero_le _) (by simp)).resolve_left <|
+        hforce _ i {0} (fun x hx hxi => hzero _ x (Finset.notMem_singleton.1 hx) hxi)
+          (by simpa [hanchor] using hcv)
+    have hlose0 : M.policy.alloc (Function.update θStar i (pointType 0 z hz0.le)) i ≠ some 0 :=
+      fun h => hforce _ 0 {i} (fun x hx hx0 => hzero _ x hx0 (Finset.notMem_singleton.1 hx))
+        (by simpa [hanchor] using hz) <|
+        alloc_eq_none_of_point_of_eq_some hfeas (Fin.zero_le _) (by rw [hanchor])
+          ((hbase wStar rfl _).1 h) hi0.symm
     set Y : ℝ := 2 * c' + 1
-    have hY1_nonneg : 0 ≤ Y - 1 := by dsimp [Y]; linarith
-    have hY_nonneg : 0 ≤ Y := by dsimp [Y]; linarith
+    have hY : 0 ≤ Y := by positivity
     have h0tk : (0 : Fin (m + 1)) ≤ tk := Fin.zero_le tk
-    have hwin_big0_base :
-        M.policy.alloc (Function.update θBase i (pointType 0 (Y - 1) hY1_nonneg)) i = some 0 := by
-      refine (hpoint θBase 0 (Y - 1) hY1_nonneg).resolve_left fun hi_none => ?_
-      set θbig := Function.update θBase i (pointType 0 (Y - 1) hY1_nonneg)
-      have hw_le : welfare θbig (M.policy.alloc θbig) ≤ 1 := by
-        refine (welfare_le_sum_value {0} fun j hj => ?_).trans_eq (by
-          simp only [θbig, Finset.sum_singleton, Function.update_of_ne hi0.symm, hBase0, pointType])
-        rcases eq_or_ne j i with rfl | hji
-        · exact .inl hi_none
-        · exact .inr (by simp only [θbig, Function.update_of_ne hji,
-            hBase j (Finset.notMem_singleton.1 hj), pointType])
-      have hoptY : Y - 1 ≤ optWelfare (fun _ => 1) θbig := by
-        simpa only [θbig, Function.update_self, pointType] using
-          value_le_optWelfare_of_single θbig i
-      exact hcomp θbig hw_le hoptY (by dsimp only [Y]; linarith)
-    -- Claim 2: Agent i MUST win at t = 0 in update θStar i (0, tk, Y)!
-    have hwin_tk_at_0 :
-        M.policy.alloc (Function.update θStar i (intervalType 0 tk h0tk Y hY_nonneg)) i =
-          some 0 := by
+    set I := intervalType 0 tk h0tk Y hY
+    -- Reporting `[0, tk]` with value `Y`, agent `i` wins period `0` in `θStar`.
+    have hwin_tk_at_0 : M.policy.alloc (Function.update θStar i I) i = some 0 := by
       by_contra hnot0
-      set θ0 := Function.update θBase i (intervalType 0 tk h0tk Y hY_nonneg)
-      have hθ0_not0 : M.policy.alloc θ0 i ≠ some 0 := fun h =>
-        hnot0 ((hcausal 0 _ θ0 (hagreeSB _) i).mpr h)
-      -- Inductively build profiles θ_j where agent i does not win at any period ≤ j
-      have hind :
-          ∀ j : ℕ, j ≤ tk.val →
-            ∃ θj : Fin (2 * m + 1) → AgentType (Fin (m + 1)),
-              θj 0 = pointType 0 1 (by norm_num) ∧
-              θj i = intervalType 0 tk h0tk Y hY_nonneg ∧
-              (∀ x, x ≠ 0 → x ≠ i → (θj x).arrival = periodOf x ∧ (θj x).departure = periodOf x) ∧
-              (∀ t : Fin (m + 1), t.val ≤ j → M.policy.alloc θj i ≠ some t) := by
+      -- Raising the blockers at periods `1, …, j` one at a time, each above `c'` times the total
+      -- value so far, keeps `i` from winning any period `≤ j`.
+      have hind : ∀ j ≤ tk.val, ∃ w : Fin (2 * m + 1) → NNReal, w 0 = 1 ∧
+          ∀ t : Fin (m + 1), t.val ≤ j → M.policy.alloc (Function.update (prof w) i I) i ≠ some t
+          := by
         intro j
         induction j with
         | zero =>
-          refine fun _ => ⟨θ0, ?_, Function.update_self i _ _, fun x hx0 hxi => ?_, fun t ht => ?_⟩
-          · simp only [θ0, Function.update_of_ne hi0.symm, hBase0]
-          · simp only [θ0, Function.update_of_ne hxi, hBase x hx0, pointType, and_self]
-          · exact (Fin.ext (Nat.le_zero.mp ht) : t = 0) ▸ hθ0_not0
+          refine fun _ => ⟨wBase, rfl, fun t ht h => hnot0 ((hbase wStar rfl I).2 ?_)⟩
+          rwa [← (Fin.ext (Nat.le_zero.mp ht) : t = 0)]
         | succ r ih =>
-          intro hr_le
-          obtain ⟨θr, hθr0, hθri, hθr_rest, hθr_no⟩ := ih (Nat.le_of_succ_le hr_le)
-          have hr_lt_m : r < m := Nat.lt_of_succ_le (hr_le.trans k.isLt)
-          set br : Fin (2 * m + 1) := blockerAgent ⟨r, hr_lt_m⟩
-          have hbr_ne0 : br ≠ 0 := Fin.ne_of_val_ne (by simp [br, blockerAgent])
-          have hbr_nei : br ≠ i :=
-            Fin.ne_of_val_ne (by simp [br, blockerAgent, i, mainAgent]; omega)
-          have hbr_per : periodOf br = ⟨r + 1, by omega⟩ := hblocker_period ⟨r, hr_lt_m⟩
-          set Sval : ℝ := ∑ x : Fin (2 * m + 1), (θr x).value
-          have hSval_nonneg : 0 ≤ Sval := Finset.sum_nonneg fun x _ => (θr x).value_nonneg
-          set Bnext : ℝ := c' * Sval + 1
-          have hBnext_nonneg : 0 ≤ Bnext := by positivity
-          set θnext := Function.update θr br (pointType ⟨r + 1, by omega⟩ Bnext hBnext_nonneg)
-          refine ⟨θnext, ?_, ?_, fun x hx0 hxi => ?_, fun t ht => ?_⟩
-          · simp only [θnext, Function.update_of_ne hbr_ne0.symm, hθr0]
-          · simp only [θnext, Function.update_of_ne hbr_nei.symm, hθri]
-          · rcases eq_or_ne x br with rfl | hxbr
-            · simp only [θnext, Function.update_self, pointType, hbr_per, and_self]
-            · simpa only [θnext, Function.update_of_ne hxbr] using hθr_rest x hx0 hxi
-          · rcases Nat.eq_or_lt_of_le ht with ht_eq | ht_lt
-            · -- At period t = r + 1: if agent i wins, blocker br loses, contradicting c'-comp!
-              intro hi_wins_t
-              obtain rfl : t = ⟨r + 1, Nat.succ_lt_succ hr_lt_m⟩ := Fin.ext ht_eq
-              have hbr_none : M.policy.alloc θnext br = none :=
-                alloc_eq_none_of_point_of_eq_some hfeas
-                  (by simp only [θnext, Function.update_self, pointType, le_refl])
-                  (by simp only [θnext, Function.update_self, pointType, le_refl]) hi_wins_t hbr_nei
-              have hw_le : welfare θnext (M.policy.alloc θnext) ≤ Sval := by
-                refine (welfare_le_sum_value (Finset.univ.erase br) fun j hj => .inl ?_).trans ?_
-                · simp only [Finset.mem_erase, Finset.mem_univ, and_true, not_not] at hj
-                  rwa [hj]
-                · calc ∑ x ∈ Finset.univ.erase br, (θnext x).value
-                      = ∑ x ∈ Finset.univ.erase br, (θr x).value :=
-                        Finset.sum_apply_update_of_notMem (Finset.notMem_erase br Finset.univ)
-                          (fun _ report => report.value) θr _
-                    _ ≤ Sval := Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _)
-                        fun x _ _ => (θr x).value_nonneg
-              have hopt_ge : Bnext ≤ optWelfare (fun _ => 1) θnext := by
-                simpa only [θnext, Function.update_self, pointType] using
-                  value_le_optWelfare_of_single θnext br
-              exact hcomp θnext hw_le hopt_ge (by dsimp only [Bnext]; linarith)
-            · -- At period t ≤ r: causality from θr!
-              have ht_le : t.val ≤ r := Nat.lt_succ_iff.mp ht_lt
-              have hagree : ∀ x, (θr x).arrival ≤ t ∨ (θnext x).arrival ≤ t → θr x = θnext x := by
-                intro x hx
-                rcases eq_or_ne x br with rfl | hxbr
-                · simp only [(hθr_rest br hbr_ne0 hbr_nei).1, hbr_per, θnext, Function.update_self,
-                    pointType, or_self, Fin.le_def] at hx
-                  omega
-                · simp only [θnext, Function.update_of_ne hxbr]
-              exact fun hwin => hθr_no t ht_le ((hcausal t θr θnext hagree i).mpr hwin)
-      obtain ⟨θk, hθk0, hθki, hθk_rest, hθk_no⟩ := hind tk.val le_rfl
-      -- Yet updating i in θk to (0, 0, Y - 1) agrees with θbig at t = 0, so i wins at t = 0!
-      have hsmall_wins :
-          M.policy.alloc (Function.update θk i (pointType 0 (Y - 1) hY1_nonneg)) i = some 0 :=
-        (hcausal 0 _ _ (hagree0 θBase θk _ (hBase0.trans hθk0.symm) fun x hx0 hxi =>
-          ⟨by rw [hBase x hx0], (hθk_rest x hx0 hxi).1⟩) i).mp hwin_big0_base
-      have hθk_some : (M.policy.alloc θk i).isSome := by
-        simpa only [← hθki, Function.update_eq_self] using
-          hmono i θk (pointType 0 (Y - 1) hY1_nonneg) (intervalType 0 tk h0tk Y hY_nonneg)
-            le_rfl h0tk (by linarith) (by simp only [hsmall_wins, Option.isSome_some])
-      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hθk_some
-      exact hθk_no t
-        (by simpa only [hθki, Fin.le_def] using (M.policy.alloc_in_window θk i t ht).2) ht
-    -- Step 3: Late-departure truthfulness gives `cv(0, 0) ≤ cv(0, tk) ≤ cv(tk, tk)`
-    have hwin_00_Y :
-        M.policy.alloc (Function.update θStar i (pointType 0 Y hY_nonneg)) i = some 0 := by
-      have hwin_00_small :
-          M.policy.alloc (Function.update θStar i (pointType 0 (Y - 1) hY1_nonneg)) i = some 0 :=
-        (hcausal 0 _ _ (fun x hx => (hagreeSB _ x hx.symm).symm) i).mp hwin_big0_base
-      exact (hpoint θStar 0 Y hY_nonneg).resolve_left (Option.isSome_iff_ne_none.mp
-        (hmono i θStar (pointType 0 (Y - 1) hY1_nonneg) (pointType 0 Y hY_nonneg) le_rfl le_rfl
-          (by dsimp [pointType]; linarith) (by rw [hwin_00_small]; rfl)))
-    have hcv00_le_0tk :
-        M.policy.criticalValue θStar i 0 0 le_rfl ≤ M.policy.criticalValue θStar i 0 tk h0tk := by
-      -- Utility of the true type `(0, 0, Y)` when `i` reports `τ` and wins at period `0`.
-      have hutil : ∀ τ : AgentType (Fin (m + 1)),
-          M.policy.alloc (Function.update θStar i τ) i = some 0 →
-          M.utility i (pointType 0 Y hY_nonneg) (Function.update θStar i τ) =
-            Y - (M.policy.criticalValue θStar i τ.arrival τ.departure
-              τ.arrival_le_departure).toReal := fun τ hτ => by
-        rw [Mechanism.utility, hτ, AgentType.realizedValue_some_of_inWindow ⟨le_rfl, le_rfl⟩,
-          hpay_eq]
-        simp only [Policy.criticalPayment, hτ, Option.isSome_some, ↓reduceIte, Function.update_self,
-          Policy.criticalValue_update]
-      have hds := hdsic_nea i (Function.update θStar i (intervalType 0 tk h0tk Y hY_nonneg))
-        (pointType 0 Y hY_nonneg) (by simp [AgentType.NoEarlyArrival])
-      rw [Function.update_idem, hutil _ hwin_tk_at_0, hutil _ hwin_00_Y] at hds
-      have hfin : ∀ {τ : AgentType (Fin (m + 1))},
-          M.policy.alloc (Function.update θStar i τ) i = some 0 →
-          M.policy.criticalValue θStar i τ.arrival τ.departure τ.arrival_le_departure ≠ ⊤ :=
-        fun {τ} h => ne_top_of_le_ne_top ENNReal.ofReal_ne_top
-          (M.policy.criticalValue_le_of_isSome τ.value_nonneg (by rw [h]; rfl))
-      exact (ENNReal.toReal_le_toReal (hfin hwin_00_Y) (hfin hwin_tk_at_0)).mp (by linarith)
-    have hcv0tk_le_tktk :
-        M.policy.criticalValue θStar i 0 tk h0tk ≤ M.policy.criticalValue θStar i tk tk le_rfl :=
-      M.policy.criticalValue_antitone hmono le_rfl h0tk h0tk le_rfl
-    have hlt : ENNReal.ofReal vlow < ENNReal.ofReal (1 / c') :=
-      (ENNReal.ofReal_lt_ofReal_iff_of_nonneg hvlow_pos.le).mpr
-        (by rw [div_lt_div_iff₀ (mul_pos two_pos hc'_pos) hc'_pos]; linarith)
+          intro hr
+          obtain ⟨w, hw0, hw⟩ := ih (by omega)
+          set tr : Fin (m + 1) := ⟨r + 1, by omega⟩
+          set br : Fin (2 * m + 1) := ⟨2 * (r + 1), by omega⟩
+          have hbr0 : br ≠ 0 := Fin.ne_of_val_ne (by simp only [br, Fin.val_zero]; omega)
+          have hbri : br ≠ i := Fin.ne_of_val_ne (by simp only [br]; omega)
+          have hbr_per : per br = tr := Fin.ext (by simp only [per, br, tr]; omega)
+          set θr := Function.update (prof w) i I with hθr
+          have hS : 0 ≤ ∑ x, (θr x).value := Finset.sum_nonneg fun x _ => (θr x).value_nonneg
+          set B : NNReal := ⟨c' * ∑ x, (θr x).value + 1, by positivity⟩
+          have hB : (B : ℝ) = c' * ∑ x, (θr x).value + 1 := rfl
+          set w' := Function.update w br B
+          refine ⟨w', by simp only [w', Function.update_of_ne hbr0.symm, hw0], fun t ht hwin => ?_⟩
+          rcases Nat.eq_or_lt_of_le ht with ht | ht
+          · -- At period `r + 1`, if agent `i` wins, the high-value blocker `br` loses.
+            obtain rfl : t = tr := Fin.ext ht
+            have hθ : Function.update (prof w') i I =
+                Function.update θr br (pointType tr B B.property) := by
+              rw [hθr, Function.update_comm hbri.symm]
+              congr 1
+              funext x
+              rcases eq_or_ne x br with rfl | hx
+              · simp [prof, w', hbr_per]
+              · simp [prof, w', hx]
+            rw [hθ] at hwin
+            refine hforce _ br (Finset.univ.erase br)
+              (fun x hx hxbr => absurd (Finset.mem_erase.2 ⟨hxbr, Finset.mem_univ _⟩) hx) ?_
+              (alloc_eq_none_of_point_of_eq_some hfeas (by simp) (by simp) hwin hbri)
+            rw [Function.update_self, Finset.sum_apply_update_of_notMem (Finset.notMem_erase br _)
+              (fun _ r => r.value) θr]
+            have := Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset br Finset.univ)
+              fun x _ _ => (θr x).value_nonneg
+            change _ < (B : ℝ)
+            linarith [mul_le_mul_of_nonneg_left this hc'_pos.le]
+          · -- At periods `t ≤ r`, causality transfers the loss from the previous profile.
+            refine hw t (by omega) ((hcaus t w' w i I fun x hx => ?_).1 hwin)
+            refine Function.update_of_ne (fun h => ?_) _ _
+            rw [h, hbr_per, Fin.le_def] at hx
+            simp only [tr] at hx
+            omega
+      obtain ⟨wk, hwk0, hwk⟩ := hind tk.val le_rfl
+      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp <|
+        hmono i (prof wk) (pointType 0 (Y - 1) (by linarith)) I le_rfl h0tk (by linarith)
+          (by rw [hwin0 wk hwk0 _ _ (by linarith)]; rfl)
+      have htk_le := (M.policy.alloc_in_window _ i t ht).2
+      rw [Function.update_self] at htk_le
+      exact hwk t htk_le ht
+    -- If `i` wins in `θStar`, truthfulness orders the payments
+    -- `p(0, 0, Y) ≤ p(0, tk, Y) ≤ p(θStar) ≤ vlow` (late departure, late arrival, IR), yet the
+    -- true type `(0, 0, z)` loses, so with `vlow < z` it would gain by reporting `(0, 0, Y)`.
+    have hwin_00_Y := hwin0 wStar rfl Y hY (by linarith)
+    have hu : ∀ θ (τ : AgentType (Fin (m + 1))) t, M.policy.alloc θ i = some t → τ.InWindow t →
+        M.utility i τ θ = τ.value - M.payment θ i := fun θ τ t h ht => by
+      rw [Mechanism.utility, h, AgentType.realizedValue_some_of_inWindow ht]
+    have h1 := hdsic_nea i (Function.update θStar i I) (pointType 0 Y hY) (Fin.zero_le _)
+    rw [Function.update_idem, hu _ _ _ hwin_tk_at_0 ⟨le_rfl, le_rfl⟩,
+      hu _ _ _ hwin_00_Y ⟨le_rfl, le_rfl⟩] at h1
     by_contra hne
-    have hle := M.policy.criticalValue_le_self (Option.isSome_iff_ne_none.mpr hne)
-    rw [hStar_main k] at hle
-    exact (((hlt.trans_le hcv00_ge).trans_le hcv00_le_0tk).trans_le hcv0tk_le_tktk).not_ge hle
-  -- Step 4: In θStar, welfare ≤ 1 while optWelfare ≥ 1 + m * vlow > c'!
-  have hwStar : welfare θStar (M.policy.alloc θStar) ≤ 1 := by
-    refine (welfare_le_sum_value {0} fun j hj => ?_).trans_eq (by rw [Finset.sum_singleton, hStar0])
-    have hj0v : j.val ≠ 0 := fun h => Finset.notMem_singleton.1 hj (Fin.ext h)
-    by_cases hjm : j.val ≤ m
-    · have hj_eq : j = mainAgent ⟨j.val - 1, by omega⟩ :=
-        Fin.ext (by simp [mainAgent]; omega)
-      exact Or.inl (hj_eq ▸ hmain_loses _)
-    · exact Or.inr (by simp only [θStar, hj0v, hjm, ↓reduceIte, pointType])
-  have hoptStar : 1 + (m : ℝ) * vlow ≤ optWelfare (fun _ => 1) θStar := by
-    let fStar : Fin (2 * m + 1) → Option (Fin (m + 1)) := fun j =>
-      if h : j.val ≤ m then some ⟨j.val, Nat.lt_succ_of_le h⟩ else none
-    have hfStar : IsExpiringAllocation (fun _ => 1) θStar fStar := by
-      refine isExpiringAllocation_unit (fun j t h => ?_) fun x y t hx hy => ?_
-      · simp only [fStar] at h
-        split_ifs at h with hjm
-        rw [← Option.some.inj h]
-        rcases eq_or_ne j 0 with rfl | hj0
-        · exact ⟨le_rfl, le_rfl⟩
-        · simp only [θStar, Fin.val_eq_zero_iff, hj0, hjm, ↓reduceIte, ↓reduceDIte, pointType,
-            periodOf, AgentType.InWindow, le_rfl, and_self]
-      · simp only [fStar] at hx hy
-        split_ifs at hx hy
-        exact Fin.ext ((congrArg Fin.val (Option.some.inj hx)).trans
-          (congrArg Fin.val (Option.some.inj hy)).symm)
-    have hrv : ∀ j : Fin (2 * m + 1), j.val ≤ m →
-        (θStar j).realizedValue (fStar j) = (θStar j).value := fun j hj => by
-      have h : fStar j = some ⟨j.val, Nat.lt_succ_of_le hj⟩ := by simp [fStar, hj]
-      rw [h, AgentType.realizedValue_some_of_inWindow (hfStar.1 j _ h)]
-    have hmain_inj : Function.Injective mainAgent := fun a b h => Fin.ext (by
-      have := congrArg Fin.val h; simp only [mainAgent] at this; omega)
-    have h0_notin : (0 : Fin (2 * m + 1)) ∉ Finset.univ.image mainAgent := by
-      simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-      exact fun k h => by simpa [mainAgent] using congrArg Fin.val h
-    -- The anchor and the main agents alone already realize `1 + m * vlow` under `fStar`.
-    calc 1 + (m : ℝ) * vlow
-        = ∑ j ∈ insert 0 (Finset.univ.image mainAgent), (θStar j).realizedValue (fStar j) := by
-          rw [Finset.sum_insert h0_notin, Finset.sum_image fun a _ b _ h => hmain_inj h,
-            hrv 0 (by simp), hStar0, Fintype.sum_congr _ _ fun k => hrv (mainAgent k) k.isLt]
-          simp only [hStar_main, pointType, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-            nsmul_eq_mul]
-      _ ≤ welfare θStar fStar := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          fun j _ _ => (θStar j).realizedValue_nonneg _
-      _ ≤ optWelfare (fun _ => 1) θStar := welfare_le_optWelfare hfStar
-  have hstrict : c' < (m : ℝ) * vlow := by
-    dsimp only [vlow]
-    rw [mul_one_div, lt_div_iff₀ (by positivity)]
+    obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.mp hne
+    have hwinStar := M.policy.alloc_in_window θStar i t ht
+    have h2 := hdsic i θStar I (by rw [hθi]; exact ⟨h0tk, le_rfl⟩)
+    rw [hθi] at hwinStar
+    rw [hu _ I _ ht ⟨Fin.zero_le _, hwinStar.2⟩, hu _ _ _ hwin_tk_at_0 ⟨le_rfl, h0tk⟩] at h2
+    have h3 := hir i θStar
+    rw [M.utility_of_alloc_some ht, hθi] at h3
+    have hnone :=
+      (alloc_eq_none_or_eq_some_of_point M.policy (Fin.zero_le _) (by simp)).resolve_right hlose0
+    have h4 := hdsic i (Function.update θStar i (pointType 0 Y hY)) (pointType 0 z hz0.le)
+      (by simp [AgentType.IsValidMisreport])
+    rw [Function.update_idem, hu _ _ _ hwin_00_Y ⟨le_rfl, le_rfl⟩, M.utility_of_alloc_none hnone,
+      hlz i _ hnone] at h4
+    simp only [I] at h1 h2
     linarith
-  exact hcomp θStar hwStar hoptStar (by linarith)
+  -- In `θStar`, welfare is at most `1` while `optWelfare ≥ m * vlow > c'`.
+  have hwStar : welfare θStar (M.policy.alloc θStar) ≤ 1 := by
+    refine (welfare_le_sum_value {0} fun j hj => ?_).trans_eq (by simp [θStar, prof, wStar])
+    by_cases hodd : j.val % 2 = 1
+    · exact .inl (hmain_loses j hodd)
+    · exact .inr (by simp [θStar, prof, wStar, hodd, Finset.notMem_singleton.1 hj])
+  have hoptStar : (m : ℝ) * vlow ≤ optWelfare (fun _ => 1) θStar := by
+    set S := Finset.univ.filter fun j : Fin (2 * m + 1) => j.val % 2 = 1
+    have hcard : m ≤ S.card := by
+      simpa using Finset.card_le_card_of_injOn (s := Finset.univ) (t := S)
+        (fun t : Fin m => (⟨2 * t.val + 1, by omega⟩ : Fin (2 * m + 1)))
+        (fun t _ => by simp [S]) fun a _ b _ h => by simpa [Fin.ext_iff] using h
+    have h := sum_value_le_optWelfare θStar S per (fun _ _ => ⟨le_rfl, le_rfl⟩)
+      fun a ha b hb h => Fin.ext (by simp [S, per, Fin.ext_iff] at ha hb h; omega)
+    have hSv : ∀ j ∈ S, (θStar j).value = vlow := fun j hj => by
+      simp [θStar, prof, wStar, (Finset.mem_filter.1 hj).2]
+    rw [Finset.sum_congr rfl hSv, Finset.sum_const, nsmul_eq_mul] at h
+    exact (mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) vlow.property).trans h
+  have hstrict : c' < (m : ℝ) * vlow := (div_lt_iff₀ (half_pos hz0)).1 hm
+  linarith [hcomp θStar, mul_le_mul_of_nonneg_left hwStar hc'_pos.le]
 
 end LowerBounds
 

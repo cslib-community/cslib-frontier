@@ -118,7 +118,7 @@ theorem plainCircuitScheme_outLen_polyTime :
 
 theorem plainCircuitScheme_ev_polyTime :
     ComputableInPolyTime (fun p : ValidCircuit × List Bool => plainCircuitScheme.ev p.1 p.2)
-      (encPair encValidCircuit encBits) encBits :=
+      (encProd encValidCircuit encBits) encBits :=
   plainCircuitScheme_isCircuitScheme.ev_polyTime
 
 theorem phiTopo_isPPTOn :
@@ -134,12 +134,12 @@ theorem phiCirc_isPPTOn :
   phiCirc_polyTime.isPPTOn
 
 theorem mTopo_isPPTOn :
-    IsPPTOn (encPair encValidTopo encBits) (encQuery ValidCircuit encValidCircuit)
+    IsPPTOn (encProd encValidTopo encBits) (encQuery ValidCircuit encValidCircuit)
       (fun p => pure (mTopo p.1 p.2)) :=
   mTopo_polyTime.isPPTOn
 
 theorem mSize_isPPTOn :
-    IsPPTOn (encPair encValidShape encBits) (encQuery ValidCircuit encValidCircuit)
+    IsPPTOn (encProd encValidShape encBits) (encQuery ValidCircuit encValidCircuit)
       (fun p => pure (mSize p.1 p.2)) :=
   mSize_polyTime.isPPTOn
 

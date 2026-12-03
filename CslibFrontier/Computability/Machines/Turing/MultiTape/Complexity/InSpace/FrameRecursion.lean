@@ -138,7 +138,7 @@ private structure Registers (φ β σ : Type) where
 /-- Registers as their fields. -/
 private enc_structure encRegisters (φ : Type) (β : Type) (σ : Type) (encF : φ ↪ List Bool)
     (encB : β ↪ List Bool) (encS : σ ↪ List Bool) : Registers φ β σ logspace where
-  control : (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS),
+  control : (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS),
   done : encBool
 
 /-- The registers after `r` is returned to the innermost waiting frame, if any. The frame `d` fills
@@ -162,31 +162,31 @@ variable {encA : α ↪ List Bool} {encF : φ ↪ List Bool} {encB : β ↪ List
 
 private theorem advance_inSpace (d : φ) :
     ComputableInSpace (fun p : (((φ × φ) ⊕ β) × σ) × List φ => advance d p.2 p.1)
-      (encPair (encPair (encSum (encPair encF encF) encB) encS) (encList encF))
+      (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF))
       (encRegisters φ β σ encF encB encS)
       fun p =>
-        (encPair (encPair (encSum (encPair encF encF) encB) encS) (encList encF) p).length := by
+        (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF) p).length := by
   have hcall : ComputableInSpace
       (fun p : (φ × φ) × σ × List φ =>
         (⟨(((p.1.2, none), p.1.1 :: p.2.2), p.2.1), false⟩ : Registers φ β σ))
-      (encPair (encPair encF encF) (encPair encS (encList encF)))
+      (encProd (encProd encF encF) (encProd encS (encList encF)))
       (encRegisters φ β σ encF encB encS)
-      fun p => (encPair (encPair encF encF) (encPair encS (encList encF)) p).length := by
-    have hc := fst (encPair encF encF) (encPair encS (encList encF))
-    have hs := snd (encPair encF encF) (encPair encS (encList encF))
+      fun p => (encProd (encProd encF encF) (encProd encS (encList encF)) p).length := by
+    have hc := fst (encProd encF encF) (encProd encS (encList encF))
+    have hs := snd (encProd encF encF) (encProd encS (encList encF))
     exact encRegisters_mk_budget φ β σ encF encB encS
       (budget_prod (budget_prod (budget_prod hc.snd' (budget_const none))
         (budget_cons hc.fst' hs.snd')) hs.fst') (budget_const false)
   have hret : ComputableInSpace (fun p : β × σ × List φ => deliver d p.2.2 (p.1, p.2.1))
-      (encPair encB (encPair encS (encList encF))) (encRegisters φ β σ encF encB encS)
-      fun p => (encPair encB (encPair encS (encList encF)) p).length := by
-    have hv := fst encB (encPair encS (encList encF))
-    have hs := snd encB (encPair encS (encList encF))
+      (encProd encB (encProd encS (encList encF))) (encRegisters φ β σ encF encB encS)
+      fun p => (encProd encB (encProd encS (encList encF)) p).length := by
+    have hv := fst encB (encProd encS (encList encF))
+    have hs := snd encB (encProd encS (encList encF))
     exact encRegisters_mk_budget φ β σ encF encB encS
       (budget_prod (budget_prod (budget_prod (budget_headD d hs.snd') (budget_optionSome hv))
         (budget_tail hs.snd')) hs.fst') (budget_isEmpty hs.snd')
-  have hp := fst (encPair (encSum (encPair encF encF) encB) encS) (encList encF)
-  have hl := snd (encPair (encSum (encPair encF encF) encB) encS) (encList encF)
+  have hp := fst (encProd (encSum (encProd encF encF) encB) encS) (encList encF)
+  have hl := snd (encProd (encSum (encProd encF encF) encB) encS) (encList encF)
   refine (budget_comp_linear (sumElimFst hcall hret)
     (budget_prod hp.fst' (budget_prod hp.snd' hl))).of_enc_eq fun p => ?_
   rcases p with ⟨⟨c | v, s⟩, l⟩ <;> rfl
@@ -195,31 +195,31 @@ private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
     {proj : ((φ × Option β) × List φ) × σ → χ} {body : χ × α → ((φ × φ) ⊕ β) × σ}
     {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
-      (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) encX)
-    (hbody : ComputableInSpace body (encPair encX encA)
-      (encPair (encSum (encPair encF encF) encB) encS) T) :
-    ComputableInSpace (step d proj body) (encPair (encRegisters φ β σ encF encB encS) encA)
+      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encX)
+    (hbody : ComputableInSpace body (encProd encX encA)
+      (encProd (encSum (encProd encF encF) encB) encS) T) :
+    ComputableInSpace (step d proj body) (encProd (encRegisters φ β σ encF encB encS) encA)
       (encOption (encRegisters φ β σ encF encB encS)) fun p =>
         (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length +
           if p.1.done then 0 else T (proj p.1.control, p.2) +
             (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length := by
   have hreg : ComputableInSpace (fun p : Registers φ β σ × α => p.1)
-      (encPair (encRegisters φ β σ encF encB encS) encA) (encRegisters φ β σ encF encB encS)
+      (encProd (encRegisters φ β σ encF encB encS) encA) (encRegisters φ β σ encF encB encS)
       fun p => (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length :=
     (ComputableInLogSpace.fst _ encA).inSpace_context (.of_le fun _ => Nat.le_add_right _ _)
   have hcontrol : ComputableInLogSpace (fun p : Registers φ β σ × α => p.1.control)
-      (encPair (encRegisters φ β σ encF encB encS) encA)
-      (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) := by
+      (encProd (encRegisters φ β σ encF encB encS) encA)
+      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) := by
     fun_prop
   have hbody' : ComputableInSpace
       (fun p : Registers φ β σ × α => body (proj p.1.control, p.2))
-      (encPair (encRegisters φ β σ encF encB encS) encA)
-      (encPair (encSum (encPair encF encF) encB) encS)
+      (encProd (encRegisters φ β σ encF encB encS) encA)
+      (encProd (encSum (encProd encF encF) encB) encS)
       fun p => T (proj p.1.control, p.2) + (encRegisters φ β σ encF encB encS p.1).length +
         Nat.log2 (encA p.2).length :=
     (hbody.comp_logSpace (f := fun p : Registers φ β σ × α => (proj p.1.control, p.2))
       (.pair (hproj.comp' hcontrol) (.snd _ encA))).weaken ⟨3, fun p => by
-      have := log2_length_encPair_le (encRegisters φ β σ encF encB encS) encA p
+      have := log2_length_encProd_le (encRegisters φ β σ encF encB encS) encA p
       dsimp only
       omega⟩
   have hl := (encRegisters_control_budget φ β σ encF encB encS hreg).fst'.snd'
@@ -252,26 +252,26 @@ private inductive Ends (K M : ℕ) (z : Registers φ β σ) : ℕ → Registers 
 
 /-- The loop runs a frame and goes on with its result, which is short. -/
 private theorem ends_of_runs {K M k : ℕ} {z : Registers φ β σ}
-    (hk : ∀ p, (encPair (encSum (encPair encF encF) encB) encS (body p)).length ≤ k * (T p + 1))
+    (hk : ∀ p, (encProd (encSum (encProd encF encF) encB) encS (body p)).length ≤ k * (T p + 1))
     (hM : k * (K + 1) ≤ M) {l : List φ} {c : (φ × Option β) × σ} {n : ℕ} {r : β × σ}
     (h : Runs body T encF a l c n r) (hK : cost encF l + n ≤ K) (hc : Short encF encB encS M c) :
     ((encB r.1).length ≤ M ∧ (encS r.2).length ≤ M) ∧
       ∀ m, Ends body T encF encB encS a d K M z m (deliver d l r) →
         ∃ m', Ends body T encF encB encS a d K M z m' ⟨((c.1, l), c.2), false⟩ := by
   have hout {p} (hp : T p ≤ K) :
-      (encPair (encSum (encPair encF encF) encB) encS (body p)).length ≤ M :=
+      (encProd (encSum (encProd encF encF) encB) encS (body p)).length ≤ M :=
     (hk p).trans ((Nat.mul_le_mul_left k (by omega)).trans hM)
   induction h with
   | @ret l c s s' v n hb hT =>
     have hl := hout (hT.trans (by omega))
-    rw [hb, length_encPair, encSum_inr, List.length_cons] at hl
+    rw [hb, length_encProd, encSum_inr, List.length_cons] at hl
     refine ⟨by dsimp only at hl ⊢; omega, fun m hr => ⟨m + 1, .step (hT.trans (by omega)) hc
       (by dsimp only; omega) ?_⟩⟩
     dsimp only
     rwa [hb]
   | @call l c s s' saved child n n₁ n₂ r₁ r₂ hb hT _ _ hn₁ hn₂ ih₁ ih₂ =>
     have hl := hout (hT.trans (by omega))
-    rw [hb, length_encPair, encSum_inl, List.length_cons, length_encPair] at hl
+    rw [hb, length_encProd, encSum_inl, List.length_cons, length_encProd] at hl
     dsimp only at hl
     obtain ⟨hr₁, h₁⟩ := ih₁ (by rw [cost_cons]; omega)
       ⟨by dsimp only; omega, by simp, by dsimp only; omega⟩
@@ -302,16 +302,16 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
     {proj : ((φ × Option β) × List φ) × σ → χ} {body : χ × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S B : α → ℕ} {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
-      (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) encX)
-    (hinit : ComputableInSpace init encA (encPair encF encS) S)
-    (hbody : ComputableInSpace body (encPair encX encA)
-      (encPair (encSum (encPair encF encF) encB) encS) T)
+      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encX)
+    (hinit : ComputableInSpace init encA (encProd encF encS) S)
+    (hbody : ComputableInSpace body (encProd encX encA)
+      (encProd (encSum (encProd encF encF) encB) encS) T)
     (h : ∀ a, Runs (fun p => body (proj p.1, p.2)) (fun p => T (proj p.1, p.2)) encF a []
       (((init a).1, none), (init a).2) (B a) (f a)) :
-    ComputableInSpace f encA (encPair encB encS)
+    ComputableInSpace f encA (encProd encB encS)
       fun a => S a + B a + Nat.log2 (encA a).length := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨a₀⟩⟩
-  · exact (hinit.of_enc_eq (encC := encPair encB encS) fun a => isEmptyElim a).mono_le
+  · exact (hinit.of_enc_eq (encC := encProd encB encS) fun a => isEmptyElim a).mono_le
       fun a => isEmptyElim a
   obtain ⟨c₀, hc₀⟩ := hinit.length_le
   obtain ⟨k, hk⟩ := hbody.length_le
@@ -330,7 +330,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
     (by dsimp only [M]; omega) (h a) (by simp)
     (by
       have := hc₀ a
-      simp only [length_encPair] at this
+      simp only [length_encProd] at this
       refine ⟨?_, by simp, ?_⟩ <;> dsimp only [M] <;> omega)
   have hloop := loopWith_of_invariant (f := fun a => deliver d [] (f a)) (B := W)
     (fun a m s => Ends (fun p => body (proj p.1, p.2)) (fun p => T (proj p.1, p.2)) encF encB encS
@@ -351,7 +351,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
       | stop =>
         have hr := (hends a).1
         simp only [List.isEmpty_nil, ↓reduceIte, deliver, encRegisters_apply, encRegistersFields,
-          length_encPair, encOption_some, List.length_cons, List.headD_nil, List.tail_nil,
+          length_encProd, encOption_some, List.length_cons, List.headD_nil, List.tail_nil,
           encList_nil, List.length_nil, encBool_apply]
         dsimp only [W]
         omega
@@ -360,7 +360,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
         dsimp only at hT
         have h₂ := CallStack.length_encList_le encF c.1.2
         simp only [Bool.false_eq_true, ↓reduceIte, encRegisters_apply, encRegistersFields,
-          length_encPair, encBool_apply, List.length_singleton]
+          length_encProd, encBool_apply, List.length_singleton]
         dsimp only [W] at hc₁ hc₂ hc₃ ⊢
         omega)
   have hcontrol := encRegisters_control_budget φ β σ encF encB encS hloop
@@ -387,12 +387,12 @@ of length `n`. The constant does not depend on the depth of the recursion. -/
 theorem recWithRuns {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S B : α → ℕ}
     {T : (((φ × Option β) × List φ) × σ) × α → ℕ}
-    (hinit : ComputableInSpace init encA (encPair encF encS) S)
+    (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body
-      (encPair (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) encA)
-      (encPair (encSum (encPair encF encF) encB) encS) T)
+      (encProd (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encA)
+      (encProd (encSum (encProd encF encF) encB) encS) T)
     (h : ∀ a, Runs body T encF a [] (((init a).1, none), (init a).2) (B a) (f a)) :
-    ComputableInSpace f encA (encPair encB encS)
+    ComputableInSpace f encA (encProd encB encS)
       fun a => S a + B a + Nat.log2 (encA a).length :=
   recWithRuns_proj (proj := id) (.of_eq fun _ => rfl) hinit hbody h
 

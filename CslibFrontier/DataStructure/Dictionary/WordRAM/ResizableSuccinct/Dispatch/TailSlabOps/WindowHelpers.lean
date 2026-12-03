@@ -167,7 +167,7 @@ private theorem physByBase_tail_denseOfCirc {N b_win n_win : ℕ} {td dt : ℕ �
   refine ⟨denseOfCirc_ge (maxTailItems N) b_win (td t), hw.dense_lt t ht, ?_⟩
   unfold physByBase
   rw [ite_eq_right hb_pos.ne', ite_eq_right (Nat.not_lt.mpr (denseOfCirc_ge _ _ _)),
-    denseOfCirc_mod (maxTailItems_pos_of_bucketBits_pos hb_pos) (hw.td_lt t ht), hw.dt_td t ht]
+    denseOfCirc_mod (hw.td_lt t ht), hw.dt_td t ht]
 
 private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
@@ -178,7 +178,6 @@ private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → 
     (∀ d₁ < b_win + n_win, ∀ d₂ < b_win + n_win,
       physByBase N b_win dt d₁ = physByBase N b_win dt d₂ → d₁ = d₂) := by
   have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
-  have hM_pos : 0 < maxTailItems N := maxTailItems_pos_of_bucketBits_pos hb_pos
   have hrng : ∀ d < b_win + n_win,
       (d < b_win ∧ physByBase N b_win dt d = d) ∨
       (b_win ≤ d ∧ N - n_win ≤ physByBase N b_win dt d ∧ physByBase N b_win dt d < N) := by
@@ -200,8 +199,8 @@ private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → 
   have hdt_eq : dt (d₁ % maxTailItems N) = dt (d₂ % maxTailItems N) := by omega
   have hmod_eq : d₁ % maxTailItems N = d₂ % maxTailItems N :=
     htd1.symm.trans ((congrArg td hdt_eq).trans htd2)
-  rw [← denseOfCirc_mod_self hM_pos h1 (hd₁.trans_le (Nat.add_le_add_left hM b_win)),
-    ← denseOfCirc_mod_self hM_pos h2 (hd₂.trans_le (Nat.add_le_add_left hM b_win)), hmod_eq]
+  rw [← denseOfCirc_mod_self h1 (hd₁.trans_le (Nat.add_le_add_left hM b_win)),
+    ← denseOfCirc_mod_self h2 (hd₂.trans_le (Nat.add_le_add_left hM b_win)), hmod_eq]
 
 /-- Writing `(q, v)` to dense slot `d < b_win + n_win` in `s` preserves `WindowCoupled` against
 updating `(quotAt, valAt)` at `g = physByBase N b_win dt d` in `s_fix`. -/

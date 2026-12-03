@@ -34,9 +34,9 @@ open Turing.MultiTapeTM
 sampled ones has a uniform deterministic polynomial-time realization. -/
 theorem computableInPolyTime_majoritySampleAccepts (k : ℕ) (δ : ℚ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (majoritySampleAccepts p.1 k δ p.2))
-      (encPair encNat encNat) encBool := by
+      (encProd encNat encNat) encBool := by
   have hn := ComputableInPolyTime.fst encNat encNat
-  have hhalf : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / 2) (encPair encNat encNat) encNat := by
+  have hhalf : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / 2) (encProd encNat encNat) encNat := by
     simpa only [Nat.shiftRight_eq_div_pow, Nat.pow_one] using hn.binary_shiftRight' (.const 1)
   have hM := ComputableInPolyTime.binary_two_pow.comp
     (ComputableInPolyTime.unary_succ.comp (ComputableInPolyTime.binary_log_two.comp hn))

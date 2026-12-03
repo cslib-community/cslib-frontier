@@ -11,8 +11,9 @@ public import CslibFrontier.GameTheory.Mechanism.Online.Basic
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fin.VecNotation
@@ -1216,38 +1217,34 @@ private theorem transition_of_strictMono {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k 
   have hge : k ≤ (arrivedBy θ τ).card := (Finset.mem_filter.mp (Finset.min'_mem _ ⟨a kIdx, hmem⟩)).2
   omega
 
+/-- In a random-order profile, a member of the learning set holding the best value position under
+`σ` is that set's top bidder. -/
+private theorem topVal_randomOrderProfile {N T : ℕ} {a d : Fin N → Fin T} {had : ∀ i, a i ≤ d i}
+    {v : Fin N → ℝ} (hv_mono : StrictMono v) {hv : ∀ j, 0 ≤ v j} {σ : Equiv.Perm (Fin N)}
+    {t : Fin T} {w : Fin N} (hS : (arrivedBy (randomOrderProfile a d had v hv σ) t).Nonempty)
+    (hw : w ∈ arrivedBy (randomOrderProfile a d had v hv σ) t)
+    (hmax : ∀ j ∈ arrivedBy (randomOrderProfile a d had v hv σ) t, σ j ≤ σ w) :
+    topVal (randomOrderProfile a d had v hv σ) hS = w :=
+  topVal_eq_of_beats _ hS hw fun j hj hne =>
+    Or.inl (hv_mono (lt_of_le_of_ne (hmax j hj) fun he => hne (σ.injective he)))
+
 /-- Number of permutations mapping a fixed domain element into a subset `P` of `Fin N` is
 `P.card * (N - 1)!`, via `Equiv.Perm.card_filter_forall_eq_of_injOn`. -/
 private theorem card_perm_symm_mem {N : ℕ} (x : Fin N) (P : Finset (Fin N)) :
     (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x ∈ P).card =
       P.card * Nat.factorial (N - 1) := by
   classical
-  have hpart :
-      (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x ∈ P).card =
-        ∑ p ∈ P, (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x).card := by
-    rw [← Finset.card_biUnion]
-    · congr 1; ext σ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion]
-      exact ⟨fun h => ⟨σ.symm x, h, σ.apply_symm_apply x⟩,
-        fun ⟨p, hp, hpx⟩ => (σ.symm_apply_eq.mpr hpx.symm) ▸ hp⟩
-    · intro p₁ _ p₂ _ hne
-      dsimp only [Function.onFun]
-      rw [Finset.disjoint_left]
-      intro σ h1 h2
-      exact hne (σ.injective ((Finset.mem_filter.mp h1).2.trans (Finset.mem_filter.mp h2).2.symm))
-  rw [hpart]
-  have hconst : ∀ p : Fin N,
-      (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x).card = Nat.factorial (N - 1) := by
-    intro p
-    have hset : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x) =
-        Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-          ∀ u ∈ ({p} : Finset (Fin N)), σ u = x := by
-      ext σ; simp
-    rw [hset]
-    simpa [Fintype.card_fin] using
-      Equiv.Perm.card_filter_forall_eq_of_injOn ({p} : Finset (Fin N)) (fun _ => x)
-        (by simp [Set.InjOn])
-  simp_rw [hconst, Finset.sum_const, smul_eq_mul]
+  rw [← Finset.sum_card_fiberwise_eq_card_filter, ← smul_eq_mul, ← Finset.sum_const]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  have h := Equiv.Perm.card_filter_forall_eq_of_injOn ({p} : Finset (Fin N)) (fun _ => x)
+    (by simp [Set.InjOn])
+  rw [Fintype.card_fin, Finset.card_singleton] at h
+  rw [← h]
+  congr 1
+  ext σ
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, forall_eq,
+    Equiv.symm_apply_eq]
+  exact eq_comm
 
 /-- Number of permutations mapping distinct `x₁ ≠ x₂` into disjoint sets `A` and `B` is
 `A.card * B.card * (N - 2)!`, via `Equiv.Perm.card_filter_forall_eq_of_injOn`. -/
@@ -1256,98 +1253,24 @@ private theorem card_perm_symm_pair {N : ℕ} {x₁ x₂ : Fin N} (hx : x₁ ≠
     (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x₁ ∈ A ∧ σ.symm x₂ ∈ B).card =
       A.card * B.card * Nat.factorial (N - 2) := by
   classical
-  have hsingle : ∀ a b : Fin N, a ≠ b →
-      (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂).card =
-        Nat.factorial (N - 2) := by
-    intro a b hab
-    let U : Finset (Fin N) := {a, b}
-    let f : Fin N → Fin N := fun u => if u = a then x₁ else x₂
-    have hf : Set.InjOn f U := by
-      intro u hu v hv huv
-      simp only [U, Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-        Set.mem_singleton_iff] at hu hv
-      rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
-      · rfl
-      · simp only [f, ↓reduceIte, hab.symm] at huv; exact absurd huv hx
-      · simp only [f, ↓reduceIte, hab.symm] at huv; exact absurd huv.symm hx
-      · rfl
-    have hset : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂) =
-        Finset.univ.filter fun σ : Equiv.Perm (Fin N) => ∀ u ∈ U, σ u = f u := by
-      ext σ; simp [U, f, hab.symm]
-    rw [hset]
-    have hres := Equiv.Perm.card_filter_forall_eq_of_injOn U f hf
-    rw [Fintype.card_fin, Finset.card_pair hab] at hres
-    convert hres
-  have hpart :
-      (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x₁ ∈ A ∧ σ.symm x₂ ∈ B).card =
-        ∑ p ∈ A ×ˢ B,
-          (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p.1 = x₁ ∧ σ p.2 = x₂).card := by
-    rw [← Finset.card_biUnion]
-    · congr 1; ext σ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-        Finset.mem_product]
-      exact ⟨fun ⟨h1, h2⟩ => ⟨(σ.symm x₁, σ.symm x₂), ⟨h1, h2⟩,
-          σ.apply_symm_apply x₁, σ.apply_symm_apply x₂⟩,
-        fun ⟨⟨a, b⟩, ⟨ha, hb⟩, h1, h2⟩ =>
-          ⟨(σ.symm_apply_eq.mpr h1.symm) ▸ ha, (σ.symm_apply_eq.mpr h2.symm) ▸ hb⟩⟩
-    · intro p₁ _ p₂ _ hne
-      dsimp only [Function.onFun]
-      rw [Finset.disjoint_left]
-      intro σ h1 h2
-      obtain ⟨h1a, h1b⟩ := (Finset.mem_filter.mp h1).2
-      obtain ⟨h2a, h2b⟩ := (Finset.mem_filter.mp h2).2
-      exact hne (Prod.ext (σ.injective (h1a.trans h2a.symm)) (σ.injective (h1b.trans h2b.symm)))
-  rw [hpart]
-  have hcongr : ∀ p ∈ A ×ˢ B,
-      (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p.1 = x₁ ∧ σ p.2 = x₂).card =
-        Nat.factorial (N - 2) := fun p hp =>
-    hsingle p.1 p.2 fun heq =>
-      Finset.disjoint_left.mp hdisj (Finset.mem_product.mp hp).1
-        (heq ▸ (Finset.mem_product.mp hp).2)
-  rw [Finset.sum_congr rfl hcongr, Finset.sum_const, Finset.card_product, smul_eq_mul]
-
-/-- Cyclic rotation of the first `k` indices of `Fin N` by `r : Fin k`, fixing indices `≥ k`. -/
-private def rotPrefix {k N : ℕ} (hkN : k ≤ N) (r : Fin k) : Equiv.Perm (Fin N) where
-  toFun j :=
-    if h : j.val < k then ⟨(j.val + r.val) % k, (Nat.mod_lt _ (by omega)).trans_le hkN⟩
-    else j
-  invFun j :=
-    if h : j.val < k then
-      ⟨(j.val + (k - r.val)) % k, (Nat.mod_lt _ (by omega)).trans_le hkN⟩
-    else j
-  left_inv j := by
-    by_cases h : j.val < k
-    · have hmod : (j.val + r.val) % k < k := Nat.mod_lt _ (by omega)
-      simp only [h, hmod, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [Nat.mod_add_mod, show j.val + r.val + (k - r.val) = j.val + k by omega,
-        Nat.add_mod_right, Nat.mod_eq_of_lt h]
-    · simp [h]
-  right_inv j := by
-    by_cases h : j.val < k
-    · have hmod : (j.val + (k - r.val)) % k < k := Nat.mod_lt _ (by omega)
-      simp only [h, hmod, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [Nat.mod_add_mod, show j.val + (k - r.val) + r.val = j.val + k by omega,
-        Nat.add_mod_right, Nat.mod_eq_of_lt h]
-    · simp [h]
-
-private theorem rotPrefix_lt_iff {k N : ℕ} (hkN : k ≤ N) (r : Fin k) (j : Fin N) :
-    (rotPrefix hkN r j).val < k ↔ j.val < k := by
-  simp only [rotPrefix, Equiv.coe_fn_mk]
-  split_ifs with h
-  · exact iff_of_true (Nat.mod_lt _ (by omega)) h
-  · exact iff_of_false h h
-
-private theorem rotPrefix_of_ge {k N : ℕ} (hkN : k ≤ N) (r : Fin k) {j : Fin N} (hj : k ≤ j.val) :
-    rotPrefix hkN r j = j := by
-  simp [rotPrefix, not_lt.mpr hj]
-
-private theorem rotPrefix_val_of_lt {k N : ℕ} (hkN : k ≤ N) (r : Fin k) {j : Fin N}
-    (hj : j.val < k) : (rotPrefix hkN r j).val = (j.val + r.val) % k := by
-  simp [rotPrefix, hj]
+  calc _ = ∑ p ∈ A ×ˢ B,
+        (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => (σ.symm x₁, σ.symm x₂) = p).card := by
+        rw [Finset.sum_card_fiberwise_eq_card_filter]
+        simp only [Finset.mem_product]
+    _ = ∑ _p ∈ A ×ˢ B, Nat.factorial (N - 2) := Finset.sum_congr rfl fun ⟨a, b⟩ hp => ?_
+    _ = _ := by rw [Finset.sum_const, Finset.card_product, smul_eq_mul]
+  obtain ⟨ha, hb⟩ := Finset.mem_product.mp hp
+  have hab : a ≠ b := fun h => Finset.disjoint_left.mp hdisj ha (h ▸ hb)
+  let f : Fin N → Fin N := fun u => if u = a then x₁ else x₂
+  have h := Equiv.Perm.card_filter_forall_eq_of_injOn {a, b} f
+    (by simp [f, hab.symm, hx])
+  rw [Fintype.card_fin, Finset.card_pair hab] at h
+  rw [← h]
+  congr 1
+  ext σ
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq, Finset.mem_insert,
+    Finset.mem_singleton, forall_eq_or_imp, forall_eq, f, ↓reduceIte, hab.symm, Equiv.symm_apply_eq]
+  exact and_congr eq_comm eq_comm
 
 /-- Characterization of `Secretary.Wins (cutoffRule (k + 1)) σ`: the global maximum lands at index
 `i* ≥ k` and every earlier post-cutoff index `k ≤ j < i*` is strictly dominated by some prefix
@@ -1435,26 +1358,51 @@ private theorem wins_cutoffRule_succ_iff {N k : ℕ} (σ : Equiv.Perm (Fin N)) :
     have hlj : l < ⟨j, hjN⟩ := Fin.mk_lt_mk.mpr (hlk.trans_le hkj)
     exact not_lt_of_ge ((relRank_eq_zero_iff σ ⟨j, hjN⟩).mp hrj0 l hlj).le hσjl
 
-/-- Prefix rotations preserve `Secretary.Wins (cutoffRule (k + 1))`. -/
-private theorem wins_cutoffRule_comp_rotPrefix {N k : ℕ} (hkN : k ≤ N) (r : Fin k)
-    (σ : Equiv.Perm (Fin N)) :
-    Wins (cutoffRule (k + 1)) ((rotPrefix hkN r).trans σ) ↔ Wins (cutoffRule (k + 1)) σ := by
-  rw [wins_cutoffRule_succ_iff, wins_cutoffRule_succ_iff]
-  constructor
-  · rintro ⟨i, hki, hmax, hdom⟩
-    refine ⟨i, hki, fun j => ?_, fun j hkj hji => ?_⟩
-    · have h := hmax ((rotPrefix hkN r).symm j)
-      simpa only [Equiv.trans_apply, Equiv.apply_symm_apply, rotPrefix_of_ge hkN r hki] using h
+/-- Rearranging the learning phase, i.e. precomposing the arrival order with a permutation that
+fixes every position `≥ k`, does not change whether `cutoffRule (k + 1)` wins. -/
+private theorem wins_cutoffRule_mul_of_fix {N k : ℕ} {π : Equiv.Perm (Fin N)}
+    (hπ : ∀ j : Fin N, k ≤ j.val → π j = j) (σ : Equiv.Perm (Fin N)) :
+    Wins (cutoffRule (k + 1)) (σ * π) ↔ Wins (cutoffRule (k + 1)) σ := by
+  have key : ∀ {π : Equiv.Perm (Fin N)}, (∀ j : Fin N, k ≤ j.val → π j = j) →
+      ∀ σ, Wins (cutoffRule (k + 1)) σ → Wins (cutoffRule (k + 1)) (σ * π) := by
+    intro π hπ σ h
+    obtain ⟨i, hki, hmax, hdom⟩ := (wins_cutoffRule_succ_iff σ).mp h
+    refine (wins_cutoffRule_succ_iff _).mpr ⟨i, hki, fun j => ?_, fun j hkj hji => ?_⟩
+    · simpa only [Equiv.Perm.mul_apply, hπ i hki] using hmax (π j)
     · obtain ⟨l, hlk, hlt⟩ := hdom j hkj hji
-      refine ⟨rotPrefix hkN r l, (rotPrefix_lt_iff hkN r l).mpr hlk, ?_⟩
-      simpa only [Equiv.trans_apply, rotPrefix_of_ge hkN r hkj] using hlt
-  · rintro ⟨i, hki, hmax, hdom⟩
-    refine ⟨i, hki, fun j => ?_, fun j hkj hji => ?_⟩
-    · simpa only [Equiv.trans_apply, rotPrefix_of_ge hkN r hki] using hmax (rotPrefix hkN r j)
-    · obtain ⟨l, hlk, hlt⟩ := hdom j hkj hji
-      refine ⟨(rotPrefix hkN r).symm l, ?_, ?_⟩
-      · rwa [← rotPrefix_lt_iff hkN r, Equiv.apply_symm_apply]
-      · simpa only [Equiv.trans_apply, Equiv.apply_symm_apply, rotPrefix_of_ge hkN r hkj] using hlt
+      refine ⟨π.symm l, ?_, by simpa only [Equiv.Perm.mul_apply, hπ j hkj,
+        Equiv.apply_symm_apply] using hlt⟩
+      by_contra hl
+      have := hπ _ (not_lt.mp hl)
+      rw [Equiv.apply_symm_apply] at this
+      exact hl (this ▸ hlk)
+  refine ⟨fun h => ?_, key hπ σ⟩
+  simpa only [mul_inv_cancel_right] using
+    key (fun j hj => Equiv.Perm.inv_eq_iff_eq.mpr (hπ j hj).symm) _ h
+
+open Classical in
+/-- The arrival orders on which `cutoffRule (k + 1)` hires the best candidate number
+`N! * cutoffValue N k`. -/
+private theorem card_wins_cutoffRule_succ (N k : ℕ) :
+    ((Finset.univ.filter fun σ : Equiv.Perm (Fin N) => Wins (cutoffRule (k + 1)) σ).card : ℝ) =
+      N.factorial * cutoffValue N k := by
+  have h := successProb_cutoffRule_succ k N
+  rw [successProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal,
+    Fintype.card_perm, Fintype.card_fin] at h
+  rw [← h, mul_div_cancel₀ _ (by positivity)]
+  rfl
+
+/-- Averaging over uniformly random arrival orders: if `f ≥ 0` and `f ≥ c` on the event `E`, the
+average of `f` is at least `(#E / N!) * c`. -/
+private theorem card_div_mul_le_avg {N : ℕ} (E : Finset (Equiv.Perm (Fin N)))
+    {f : Equiv.Perm (Fin N) → ℝ} {c : ℝ} (hf : ∀ σ, 0 ≤ f σ) (hE : ∀ σ ∈ E, c ≤ f σ) :
+    (E.card : ℝ) / (N.factorial : ℝ) * c ≤
+      (∑ σ, f σ) / (Fintype.card (Equiv.Perm (Fin N)) : ℝ) := by
+  rw [Fintype.card_perm, Fintype.card_fin, div_mul_eq_mul_div]
+  gcongr
+  classical
+  simpa using Finset.card_filter_mul_le_sum Finset.univ (· ∈ E) f (fun σ _ => hf σ)
+    fun σ _ => hE σ
 
 /-- Exact finite-`N` random-ordering efficiency bound for `Auction 3` with cutoff `1 ≤ k < N`
 ([Parkes2007], §16.3.3, Theorem 16.23): for any `N` distinct nonnegative values (`StrictMono v`)
@@ -1466,17 +1414,17 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
     min ((k : ℝ) / N) (cutoffValue N k) * v ⟨N - 1, by omega⟩ ≤
       expectedWelfare k a d had v hv := by
   classical
-  have hN1 : 1 ≤ N := by omega
-  set vmax : ℝ := v ⟨N - 1, by omega⟩
-  have hvmax_nonneg : 0 ≤ vmax := hv _
+  set top : Fin N := ⟨N - 1, by omega⟩
+  have hle_top : ∀ x : Fin N, x ≤ top := fun x => Fin.le_def.mpr (Nat.le_sub_one_of_lt x.isLt)
+  set vmax : ℝ := v top
+  have hvmax : 0 ≤ vmax := hv _
   set kIdx : Fin N := ⟨k - 1, by omega⟩
   set τ : Fin T := a kIdx
   set S : Finset (Fin N) := prefixFinset N k
   have hS_ne : S.Nonempty := Finset.card_pos.mp (by rw [card_prefixFinset hkN.le]; omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
-  have hPQ_card : P.card + Q.card = k := card_present_add_departed hkN.le d τ
-  -- Prefix argmax of `σ` on `S`.
+  -- `prefMax σ`: the learning-phase position holding the best value under `σ`.
   let prefMax (σ : Equiv.Perm (Fin N)) : Fin N :=
     Classical.choose (Finset.exists_max_image S (fun x => σ x) hS_ne)
   have hprefMax_mem : ∀ σ : Equiv.Perm (Fin N), prefMax σ ∈ S := fun σ =>
@@ -1486,22 +1434,24 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
   have hprefMax_eq : ∀ (σ : Equiv.Perm (Fin N)) (w : Fin N), w ∈ S →
       (∀ j ∈ S, σ j ≤ σ w) → prefMax σ = w :=
     fun σ w hw hle => σ.injective (le_antisymm (hle _ (hprefMax_mem σ)) (hprefMax_max σ w hw))
-  let EvA : Finset (Equiv.Perm (Fin N)) :=
-    Finset.univ.filter fun σ => σ.symm ⟨N - 1, by omega⟩ ∈ P
-  let EvB : Finset (Equiv.Perm (Fin N)) :=
-    Finset.univ.filter fun σ => Wins (cutoffRule (k + 1)) σ ∧ prefMax σ ∈ Q
-  have hdisj : Disjoint EvA EvB := by
-    rw [Finset.disjoint_left]
-    intro σ hA hB
-    have hiP : σ.symm ⟨N - 1, by omega⟩ ∈ P := (Finset.mem_filter.mp hA).2
-    have hiS : (σ.symm ⟨N - 1, by omega⟩).val < k :=
-      (Finset.mem_filter.mp (Finset.mem_filter.mp hiP).1).2
-    obtain ⟨i, hki, hmax, _⟩ := (wins_cutoffRule_succ_iff σ).mp (Finset.mem_filter.mp hB).2.1
-    have hi_eq : i = σ.symm ⟨N - 1, by omega⟩ := σ.injective (by
-      apply le_antisymm
-      · rw [Equiv.apply_symm_apply]
-        exact Fin.le_def.mpr (Nat.le_sub_one_of_lt (σ i).isLt)
-      · simpa only [Equiv.apply_symm_apply] using hmax (σ.symm ⟨N - 1, by omega⟩))
+  -- The auction allocates the best value when it arrives in the learning phase and is present at
+  -- the transition (`EvA`), or when the classical secretary rule wins (`EvW`) while the best
+  -- learning-phase bidder has departed (`EvB`).
+  let EvW : Finset (Equiv.Perm (Fin N)) :=
+    Finset.univ.filter fun σ => Wins (cutoffRule (k + 1)) σ
+  let EvA : Finset (Equiv.Perm (Fin N)) := Finset.univ.filter fun σ => σ.symm top ∈ P
+  let EvB : Finset (Equiv.Perm (Fin N)) := EvW.filter fun σ => prefMax σ ∈ Q
+  -- On `EvW` the best value arrives after the learning phase, and every earlier arrival is beaten
+  -- by some learning-phase value.
+  have hwins : ∀ σ ∈ EvW, k ≤ (σ.symm top).val ∧ ∀ j : Fin N, k ≤ j.val → j < σ.symm top →
+      ∃ l : Fin N, l.val < k ∧ σ j < σ l := fun σ hσ => by
+    obtain ⟨i, hki, hmax, hdom⟩ := (wins_cutoffRule_succ_iff σ).mp (Finset.mem_filter.mp hσ).2
+    obtain rfl : i = σ.symm top := σ.eq_symm_apply.mpr
+      (le_antisymm (hle_top _) (by simpa only [Equiv.apply_symm_apply] using hmax (σ.symm top)))
+    exact ⟨hki, hdom⟩
+  have hdisj : Disjoint EvA EvB := Finset.disjoint_left.mpr fun σ hA hB => by
+    have := (hwins σ (Finset.mem_filter.mp hB).1).1
+    have := (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2).1).2
     omega
   have hwin_ge : ∀ σ ∈ EvA ∪ EvB,
       vmax ≤ welfare (randomOrderProfile a d had v hv σ)
@@ -1510,46 +1460,37 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
     set θ := randomOrderProfile a d had v hv σ
     obtain ⟨htr, hτ_eq, hSeq⟩ := transition_of_strictMono hk1 hkN.le ha had hv σ
     have hSθ : (arrivedBy θ τ).Nonempty := hSeq.symm ▸ hS_ne
-    have htop_eq : topVal θ hSθ = prefMax σ := by
-      apply topVal_eq_of_beats θ hSθ (hSeq.symm ▸ hprefMax_mem σ)
-      intro j hj hne
-      have hjS : j ∈ S := by dsimp only [S]; rw [← hSeq]; exact hj
-      have hlt : σ j < σ (prefMax σ) :=
-        lt_of_le_of_ne (hprefMax_max σ j hjS) fun he => hne (σ.injective he)
-      exact Or.inl (hv_mono hlt)
-    rcases Finset.mem_union.mp hσ with hA | hB
-    · set iStar : Fin N := σ.symm ⟨N - 1, by omega⟩
-      have hiP : iStar ∈ P := (Finset.mem_filter.mp hA).2
-      have hiS : iStar ∈ S := (Finset.mem_filter.mp hiP).1
-      have hpm : prefMax σ = iStar := hprefMax_eq σ iStar hiS fun j _ => by
-        simpa only [iStar, Equiv.apply_symm_apply] using
-          Fin.le_def.mpr (Nat.le_sub_one_of_lt (σ j).isLt)
-      have hout := auction3Outcome_eq_some_transition hk1 htr hτ_eq hSθ (htop_eq.trans hpm)
-        (Finset.mem_filter.mp hiP).2
-      have halloc : (secretaryPolicy k).alloc θ iStar = some τ :=
-        secretaryPolicy_alloc_eq_some hout
-      have hrv : (θ iStar).realizedValue ((secretaryPolicy k).alloc θ iStar) = vmax := by
+    have htop_eq : topVal θ hSθ = prefMax σ :=
+      topVal_randomOrderProfile hv_mono hSθ (hSeq.symm ▸ hprefMax_mem σ) fun j hj =>
+        hprefMax_max σ j (by dsimp only [S]; rw [← hSeq]; exact hj)
+    -- Welfare is `vmax` once the best-valued agent `σ.symm top` is allocated.
+    have hwel : ∀ t, (secretaryPolicy k).alloc θ (σ.symm top) = some t →
+        vmax ≤ welfare θ ((secretaryPolicy k).alloc θ) := fun t halloc => by
+      have hrv : (θ (σ.symm top)).realizedValue ((secretaryPolicy k).alloc θ (σ.symm top)) =
+          vmax := by
         rw [halloc, AgentType.realizedValue_some_of_inWindow
-          ((secretaryPolicy k).alloc_in_window θ iStar τ halloc)]
-        simp [θ, randomOrderProfile, iStar, vmax]
+          ((secretaryPolicy k).alloc_in_window θ _ t halloc)]
+        simp [θ, randomOrderProfile, vmax]
       exact hrv ▸ Finset.single_le_sum (fun j _ => (θ j).realizedValue_nonneg _)
-        (Finset.mem_univ iStar)
-    · obtain ⟨hWins, hpmQ⟩ := (Finset.mem_filter.mp hB).2
-      obtain ⟨iStar, hki, hmax, hdom⟩ := (wins_cutoffRule_succ_iff σ).mp hWins
+        (Finset.mem_univ _)
+    rcases Finset.mem_union.mp hσ with hA | hB
+    · have hiP : σ.symm top ∈ P := (Finset.mem_filter.mp hA).2
+      have hpm : prefMax σ = σ.symm top := hprefMax_eq σ _ (Finset.mem_filter.mp hiP).1
+        fun j _ => by simpa only [Equiv.apply_symm_apply] using hle_top (σ j)
+      exact hwel _ (secretaryPolicy_alloc_eq_some (auction3Outcome_eq_some_transition hk1 htr
+        hτ_eq hSθ (htop_eq.trans hpm) (Finset.mem_filter.mp hiP).2))
+    · obtain ⟨hWins, hpmQ⟩ := Finset.mem_filter.mp hB
+      obtain ⟨hki, hdom⟩ := hwins σ hWins
       have habs : ¬ τ ≤ (θ (prefMax σ)).departure := (Finset.mem_filter.mp hpmQ).2
-      have hi_eq : σ iStar = ⟨N - 1, by omega⟩ :=
-        le_antisymm (Fin.le_def.mpr (Nat.le_sub_one_of_lt (σ iStar).isLt))
-          (by simpa only [Equiv.apply_symm_apply] using hmax (σ.symm ⟨N - 1, by omega⟩))
-      have hi_arr : τ < (θ iStar).arrival := ha (Fin.mk_lt_mk.mpr (by omega))
-      have hi_val : (θ (prefMax σ)).value ≤ (θ iStar).value := hv_mono.monotone (hmax _)
-      have hiQ_mem : iStar ∈ Finset.univ.filter fun j =>
+      have hiQ_mem : σ.symm top ∈ Finset.univ.filter fun j =>
           τ < (θ j).arrival ∧ (θ (prefMax σ)).value ≤ (θ j).value :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi_arr, hi_val⟩
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha (Fin.lt_def.mpr (by change k - 1 < _; omega)),
+          by simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using
+            hv_mono.monotone (hle_top (σ (prefMax σ)))⟩
       have hQ_ne : (Finset.univ.filter fun j =>
-          τ < (θ j).arrival ∧ (θ (prefMax σ)).value ≤ (θ j).value).Nonempty := ⟨iStar, hiQ_mem⟩
-      have hfa : firstArr θ hQ_ne = iStar := by
-        apply firstArr_eq_of_before θ hQ_ne hiQ_mem
-        intro j hj hne
+          τ < (θ j).arrival ∧ (θ (prefMax σ)).value ≤ (θ j).value).Nonempty := ⟨_, hiQ_mem⟩
+      have hfa : firstArr θ hQ_ne = σ.symm top := by
+        refine firstArr_eq_of_before θ hQ_ne hiQ_mem fun j hj hne => ?_
         obtain ⟨hj_arr, hj_val⟩ := (Finset.mem_filter.mp hj).2
         have hkj : k ≤ j.val := by
           have hklt : kIdx.val < j.val := ha.lt_iff_lt.mp hj_arr
@@ -1560,190 +1501,67 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
           have hle := hprefMax_max σ l (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlk⟩)
           exact absurd (hv_mono (hσjl.trans_le hle)) (not_lt_of_ge hj_val)
         · exact Or.inl (ha hij)
-      have hout := auction3Outcome_eq_some_accepting hk1 htr hτ_eq hSθ htop_eq habs hQ_ne hfa
-      have halloc : (secretaryPolicy k).alloc θ iStar = some (θ iStar).arrival :=
-        secretaryPolicy_alloc_eq_some hout
-      have hrv : (θ iStar).realizedValue ((secretaryPolicy k).alloc θ iStar) = vmax := by
-        rw [halloc, AgentType.realizedValue_some_of_inWindow
-          ((secretaryPolicy k).alloc_in_window θ iStar _ halloc)]
-        simp [θ, randomOrderProfile, hi_eq, vmax]
-      exact hrv ▸ Finset.single_le_sum (fun j _ => (θ j).realizedValue_nonneg _)
-        (Finset.mem_univ iStar)
-  have hsum_ge : ((EvA.card + EvB.card : ℕ) : ℝ) * vmax ≤
-      ∑ σ : Equiv.Perm (Fin N),
-        welfare (randomOrderProfile a d had v hv σ)
-          ((secretaryPolicy k).alloc (randomOrderProfile a d had v hv σ)) := by
-    rw [← Finset.card_union_of_disjoint hdisj, ← nsmul_eq_mul]
-    calc (EvA ∪ EvB).card • vmax
-        ≤ ∑ σ ∈ EvA ∪ EvB, welfare (randomOrderProfile a d had v hv σ)
-            ((secretaryPolicy k).alloc (randomOrderProfile a d had v hv σ)) :=
-          Finset.card_nsmul_le_sum _ _ _ hwin_ge
-      _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          fun σ _ _ => welfare_nonneg _ _
-  have hcardA : EvA.card = P.card * Nat.factorial (N - 1) :=
-    card_perm_symm_mem ⟨N - 1, by omega⟩ P
-  set EvW : Finset (Equiv.Perm (Fin N)) := Finset.univ.filter fun σ => Wins (cutoffRule (k + 1)) σ
+      exact hwel _ (secretaryPolicy_alloc_eq_some
+        (auction3Outcome_eq_some_accepting hk1 htr hτ_eq hSθ htop_eq habs hQ_ne hfa))
+  -- Swapping two learning-phase positions moves `prefMax` and preserves winning, so given `EvW`
+  -- the position `prefMax` is uniform on `S`.
+  have hF : ∀ q ∈ S, k * (EvW.filter fun σ => prefMax σ = q).card = EvW.card := by
+    intro q hq
+    have hswap : ∀ q' ∈ S, (EvW.filter fun σ => prefMax σ = q').card =
+        (EvW.filter fun σ => prefMax σ = q).card := fun q' hq' => by
+      have hS : ∀ j ∈ S, Equiv.swap q' q j ∈ S := fun j hj => by
+        rw [Equiv.swap_apply_def]; split_ifs <;> assumption
+      have hfix : ∀ j : Fin N, k ≤ j.val → Equiv.swap q' q j = j := fun j hj => by
+        have h1 := (Finset.mem_filter.mp hq').2
+        have h2 := (Finset.mem_filter.mp hq).2
+        exact Equiv.swap_apply_of_ne_of_ne (fun h => by subst h; omega)
+          (fun h => by subst h; omega)
+      have hpm : ∀ σ, prefMax (σ * Equiv.swap q' q) = Equiv.swap q' q (prefMax σ) := fun σ =>
+        hprefMax_eq _ _ (hS _ (hprefMax_mem σ)) fun j hj => by
+          simpa only [Equiv.Perm.mul_apply, Equiv.swap_apply_self] using
+            hprefMax_max σ _ (hS j hj)
+      refine Finset.card_equiv (Equiv.mulRight (Equiv.swap q' q)) fun σ => ?_
+      simp only [EvW, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulRight, hpm,
+        wins_cutoffRule_mul_of_fix hfix, Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
+    calc k * (EvW.filter fun σ => prefMax σ = q).card
+        = ∑ q' ∈ S, (EvW.filter fun σ => prefMax σ = q').card := by
+          rw [Finset.sum_congr rfl hswap, Finset.sum_const, card_prefixFinset hkN.le, smul_eq_mul]
+      _ = EvW.card := by
+          rw [Finset.sum_card_fiberwise_eq_card_filter,
+            Finset.filter_true_of_mem fun σ _ => hprefMax_mem σ]
   have hcardB : k * EvB.card = Q.card * EvW.card := by
-    have hlhs : ∑ r : Fin k,
-        (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-          Wins (cutoffRule (k + 1)) ((rotPrefix hkN.le r).trans σ) ∧
-          prefMax ((rotPrefix hkN.le r).trans σ) ∈ Q).card = k * EvB.card := by
-      have hconst : ∀ r : Fin k,
-          (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-            Wins (cutoffRule (k + 1)) ((rotPrefix hkN.le r).trans σ) ∧
-            prefMax ((rotPrefix hkN.le r).trans σ) ∈ Q).card = EvB.card := fun r => by
-        refine Finset.card_bij (fun σ _ => (rotPrefix hkN.le r).trans σ) ?_ ?_ ?_
-        · intro σ hσ; exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hσ).2⟩
-        · intro σ₁ _ σ₂ _ h
-          refine Equiv.ext fun x => ?_
-          have := congrArg (fun e : Equiv.Perm (Fin N) => e ((rotPrefix hkN.le r).symm x)) h
-          simpa only [Equiv.trans_apply, Equiv.apply_symm_apply] using this
-        · intro τ hτ
-          refine ⟨(rotPrefix hkN.le r).symm.trans τ, ?_, by ext x; simp⟩
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-          have hsimp : (rotPrefix hkN.le r).trans ((rotPrefix hkN.le r).symm.trans τ) = τ := by
-            ext x; simp
-          rw [hsimp]
-          exact (Finset.mem_filter.mp hτ).2
-      simp_rw [hconst, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    rw [← hlhs]
-    simp_rw [Finset.card_filter]
-    rw [Finset.sum_comm]
-    have hinner : ∀ σ : Equiv.Perm (Fin N),
-        (∑ r : Fin k, if Wins (cutoffRule (k + 1)) ((rotPrefix hkN.le r).trans σ) ∧
-            prefMax ((rotPrefix hkN.le r).trans σ) ∈ Q then 1 else 0) =
-          if σ ∈ EvW then Q.card else 0 := by
-      intro σ
-      by_cases hW : Wins (cutoffRule (k + 1)) σ
-      · have hWmem : σ ∈ EvW := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hW⟩
-        rw [ite_eq_left hWmem, ← Finset.card_filter]
-        refine Finset.card_bij (fun r _ => prefMax ((rotPrefix hkN.le r).trans σ)) ?_ ?_ ?_
-        · intro r hr; exact (Finset.mem_filter.mp hr).2.2
-        · intro r₁ _ r₂ _ hpm_eq
-          have hrot : ∀ r : Fin k,
-              prefMax ((rotPrefix hkN.le r).trans σ) = (rotPrefix hkN.le r).symm (prefMax σ) :=
-            fun r => by
-              apply hprefMax_eq
-              · have hm := (Finset.mem_filter.mp (hprefMax_mem σ)).2
-                refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-                rwa [← rotPrefix_lt_iff hkN.le r, Equiv.apply_symm_apply]
-              · intro j hj
-                simp only [Equiv.trans_apply, Equiv.apply_symm_apply]
-                exact hprefMax_max σ (rotPrefix hkN.le r j)
-                  (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-                    (rotPrefix_lt_iff hkN.le r j).mpr (Finset.mem_filter.mp hj).2⟩)
-          rw [hrot r₁, hrot r₂] at hpm_eq
-          have hval := congrArg Fin.val (congrArg (fun x => rotPrefix hkN.le r₁ x) hpm_eq)
-          simp only [Equiv.apply_symm_apply] at hval
-          have hm : (prefMax σ).val < k := (Finset.mem_filter.mp (hprefMax_mem σ)).2
-          have h1 : ((rotPrefix hkN.le r₂).symm (prefMax σ)).val =
-              ((prefMax σ).val + (k - r₂.val)) % k := by simp [rotPrefix, hm]
-          have h2 : ((rotPrefix hkN.le r₂).symm (prefMax σ)).val < k := by
-            rw [h1]; exact Nat.mod_lt _ (by omega)
-          rw [rotPrefix_val_of_lt hkN.le r₁ h2, h1, Nat.mod_add_mod] at hval
-          have hmod_eq : ((prefMax σ).val + (k - r₂.val) + r₁.val) % k = (prefMax σ).val % k :=
-            hval.symm.trans (Nat.mod_eq_of_lt hm).symm
-          have hr1 := r₁.isLt
-          have hr2 := r₂.isLt
-          have hdvd : k ∣ (k - r₂.val) + r₁.val := by
-            have hme : Nat.ModEq k (prefMax σ).val ((prefMax σ).val + ((k - r₂.val) + r₁.val)) := by
-              rw [Nat.ModEq, ← Nat.add_assoc]; exact hmod_eq.symm
-            simpa only [Nat.add_sub_cancel_left] using
-              (Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mp hme
-          obtain ⟨q, hq⟩ := hdvd
-          apply Fin.ext
-          rcases q with _ | _ | q
-          · simp at hq; omega
-          · simp at hq; omega
-          · have h2k : k * 2 ≤ k * (q + 1 + 1) := Nat.mul_le_mul_left k (by omega)
-            omega
-        · intro q hq
-          have hqS : q.val < k := (Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).2
-          have hm : (prefMax σ).val < k := (Finset.mem_filter.mp (hprefMax_mem σ)).2
-          let r : Fin k := ⟨((prefMax σ).val + (k - q.val)) % k, Nat.mod_lt _ (by omega)⟩
-          have hrot_q : rotPrefix hkN.le r q = prefMax σ := by
-            apply Fin.ext
-            rw [rotPrefix_val_of_lt hkN.le r hqS]
-            dsimp only [r]
-            rw [Nat.add_mod_mod, show q.val + ((prefMax σ).val + (k - q.val)) =
-              (prefMax σ).val + k by omega, Nat.add_mod_right, Nat.mod_eq_of_lt hm]
-          have hpm_r : prefMax ((rotPrefix hkN.le r).trans σ) = q := by
-            apply hprefMax_eq _ q (Finset.mem_filter.mp hq).1
-            intro j hj
-            simp only [Equiv.trans_apply, hrot_q]
-            exact hprefMax_max σ (rotPrefix hkN.le r j)
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-                (rotPrefix_lt_iff hkN.le r j).mpr (Finset.mem_filter.mp hj).2⟩)
-          exact ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            (wins_cutoffRule_comp_rotPrefix hkN.le r σ).mpr hW, hpm_r.symm ▸ hq⟩, hpm_r⟩
-      · have hWn : σ ∉ EvW := fun hm => hW (Finset.mem_filter.mp hm).2
-        rw [ite_eq_right hWn]
-        refine Finset.sum_eq_zero fun r _ => ?_
-        rw [ite_eq_right]
-        intro ⟨hWr, _⟩
-        exact hW ((wins_cutoffRule_comp_rotPrefix hkN.le r σ).mp hWr)
-    simp_rw [hinner]
-    rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, smul_eq_mul, mul_comm]
-  have hEvW_eq : (EvW.card : ℝ) / (Nat.factorial N : ℝ) = cutoffValue N k := by
-    rw [← successProb_cutoffRule_succ k N, successProb, PMF.toOuterMeasure_apply]
-    have htsum :
-        (∑' σ : Equiv.Perm (Fin N),
-            Set.indicator {σ | Wins (cutoffRule (k + 1)) σ}
-              (Cslib.Probability.PMF.uniformOfFintype (Equiv.Perm (Fin N))) σ) =
-          (EvW.card : ℝ≥0∞) / (Nat.factorial N : ℝ≥0∞) := by
-      rw [tsum_fintype]
-      simp only [Set.indicator_apply, Set.mem_ofPred_eq,
-        Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_perm, Fintype.card_fin,
-        ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-      rfl
-    rw [htsum, ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
-  have hfacN_pos : (0 : ℝ) < (Nat.factorial N : ℝ) := by positivity
-  have hk_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk1
-  have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN1
-  have hfac_rel : (Nat.factorial N : ℝ) = (N : ℝ) * (Nat.factorial (N - 1) : ℝ) := by
-    obtain ⟨m, rfl⟩ : ∃ m, N = m + 1 := ⟨N - 1, by omega⟩
-    rw [Nat.factorial_succ, Nat.add_sub_cancel]; push_cast; ring
-  have hA_div : (EvA.card : ℝ) / (Nat.factorial N : ℝ) = (P.card : ℝ) / (N : ℝ) := by
-    rw [hcardA, Nat.cast_mul, hfac_rel]
-    have hfac1 : (Nat.factorial (N - 1) : ℝ) ≠ 0 := by positivity
+    dsimp only [EvB]
+    rw [← Finset.sum_card_fiberwise_eq_card_filter, Finset.mul_sum,
+      Finset.sum_congr rfl fun q hq => hF q (Finset.mem_filter.mp hq).1, Finset.sum_const,
+      smul_eq_mul]
+  -- `P[EvA] = |P| / N` and `P[EvB] = (|Q| / k) * cutoffValue N k`, with `|P| + |Q| = k`.
+  have hk : (0 : ℝ) < k := by exact_mod_cast hk1
+  have hPQ : (P.card : ℝ) + Q.card = k := by exact_mod_cast card_present_add_departed hkN.le d τ
+  have hA : (EvA.card : ℝ) / N.factorial = P.card / N := by
+    have hcardA : (EvA.card : ℝ) = P.card * (N - 1).factorial := by
+      exact_mod_cast card_perm_symm_mem top P
+    have hfac : (N.factorial : ℝ) = N * (N - 1).factorial := by
+      exact_mod_cast (Nat.mul_factorial_pred (by omega)).symm
+    rw [hcardA, hfac]
     field_simp
-  have hB_div : (EvB.card : ℝ) / (Nat.factorial N : ℝ) =
-      ((Q.card : ℝ) / (k : ℝ)) * cutoffValue N k := by
-    have hkB : (k : ℝ) * (EvB.card : ℝ) = (Q.card : ℝ) * (EvW.card : ℝ) := by exact_mod_cast hcardB
-    rw [← hEvW_eq]
+  have hB : (EvB.card : ℝ) / N.factorial = Q.card / k * cutoffValue N k := by
+    have hkB : (k : ℝ) * EvB.card = Q.card * (N.factorial * cutoffValue N k) := by
+      rw [← card_wins_cutoffRule_succ]
+      exact_mod_cast hcardB
     field_simp
     linarith
-  have hcomb : min ((k : ℝ) / N) (cutoffValue N k) ≤
-      (EvA.card : ℝ) / (Nat.factorial N : ℝ) + (EvB.card : ℝ) / (Nat.factorial N : ℝ) := by
-    rw [hA_div, hB_div]
-    have hPQ_real : (P.card : ℝ) + (Q.card : ℝ) = (k : ℝ) := by exact_mod_cast hPQ_card
-    have h1 : (P.card : ℝ) / (k : ℝ) * min ((k : ℝ) / N) (cutoffValue N k) ≤
-        (P.card : ℝ) / (N : ℝ) := by
-      calc (P.card : ℝ) / (k : ℝ) * min ((k : ℝ) / N) (cutoffValue N k)
-          ≤ (P.card : ℝ) / (k : ℝ) * ((k : ℝ) / N) := by gcongr; exact min_le_left _ _
-        _ = (P.card : ℝ) / (N : ℝ) := by field_simp
-    have h2 : (Q.card : ℝ) / (k : ℝ) * min ((k : ℝ) / N) (cutoffValue N k) ≤
-        (Q.card : ℝ) / (k : ℝ) * cutoffValue N k := by
-      gcongr; exact min_le_right _ _
-    have hsum1 : (P.card : ℝ) / (k : ℝ) + (Q.card : ℝ) / (k : ℝ) = 1 := by
-      rw [← add_div, hPQ_real, div_self hk_pos.ne']
-    calc min ((k : ℝ) / N) (cutoffValue N k)
-        = ((P.card : ℝ) / (k : ℝ) + (Q.card : ℝ) / (k : ℝ)) *
-            min ((k : ℝ) / N) (cutoffValue N k) := by rw [hsum1, one_mul]
-      _ = (P.card : ℝ) / (k : ℝ) * min ((k : ℝ) / N) (cutoffValue N k) +
-            (Q.card : ℝ) / (k : ℝ) * min ((k : ℝ) / N) (cutoffValue N k) := add_mul _ _ _
-      _ ≤ (P.card : ℝ) / (N : ℝ) + (Q.card : ℝ) / (k : ℝ) * cutoffValue N k := add_le_add h1 h2
-  have hcard_perm : (Fintype.card (Equiv.Perm (Fin N)) : ℝ) = (Nat.factorial N : ℝ) := by
-    simp [Fintype.card_perm]
-  unfold expectedWelfare
-  rw [hcard_perm]
-  calc min ((k : ℝ) / N) (cutoffValue N k) * vmax
-      ≤ ((EvA.card : ℝ) / (Nat.factorial N : ℝ) +
-          (EvB.card : ℝ) / (Nat.factorial N : ℝ)) * vmax :=
-        mul_le_mul_of_nonneg_right hcomb hvmax_nonneg
-    _ = (((EvA.card + EvB.card : ℕ) : ℝ) * vmax) / (Nat.factorial N : ℝ) := by
-        push_cast; field_simp
-    _ ≤ _ := div_le_div_of_nonneg_right hsum_ge hfacN_pos.le
+  set m := min ((k : ℝ) / N) (cutoffValue N k)
+  calc m * vmax
+      = (P.card / k * m + Q.card / k * m) * vmax := by
+        rw [← add_mul, ← add_div, hPQ, div_self hk.ne', one_mul]
+    _ ≤ (P.card / k * (k / N) + Q.card / k * cutoffValue N k) * vmax := by
+        gcongr
+        exacts [min_le_left _ _, min_le_right _ _]
+    _ = ((EvA ∪ EvB).card : ℝ) / N.factorial * vmax := by
+        rw [Finset.card_union_of_disjoint hdisj, Nat.cast_add, add_div, hA, hB]
+        field_simp
+    _ ≤ expectedWelfare k a d had v hv :=
+        card_div_mul_le_avg _ (fun σ => welfare_nonneg _ _) hwin_ge
 
 /-- Piecewise finite-`N` random-ordering VCG revenue bound for `Auction 3` with `1 ≤ k ≤ N`
 and `N ≥ 2`. -/
@@ -1759,6 +1577,12 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
   set i1 : Fin N := ⟨N - 1, by omega⟩
   set i2 : Fin N := ⟨N - 2, by omega⟩
   have hi12 : i1 ≠ i2 := Fin.ne_of_val_ne (by dsimp [i1, i2]; omega)
+  have hle_i1 : ∀ x : Fin N, x ≤ i1 := fun x => Fin.le_def.mpr (Nat.le_sub_one_of_lt x.isLt)
+  have hle_i2 : ∀ x : Fin N, x ≠ i1 → x ≤ i2 := fun x hx => Fin.le_def.mpr (by
+    have := x.isLt
+    have : x.val ≠ N - 1 := fun h => hx (Fin.ext h)
+    dsimp only [i2]
+    omega)
   set v2 : ℝ := v i2
   have hv2_nonneg : 0 ≤ v2 := hv i2
   set kIdx : Fin N := ⟨k - 1, by omega⟩
@@ -1768,30 +1592,20 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
   have hS_ne : S.Nonempty := Finset.card_pos.mp (by omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
-  set Sc : Finset (Fin N) := Finset.univ.filter fun j : Fin N => k ≤ j.val
+  set Sc : Finset (Fin N) := Sᶜ
   have hP_pos : 1 ≤ P.card := Finset.one_le_card.mpr
     ⟨kIdx, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp [kIdx]; omega⟩,
       had kIdx⟩⟩
   have hPQ_card : P.card + Q.card = k := card_present_add_departed hkN d τ
-  have hSc_card : Sc.card = N - k := by
-    have hdisj : Disjoint S Sc := Finset.disjoint_filter.mpr fun _ _ h1 h2 => by omega
-    have hunion : S ∪ Sc = Finset.univ := by
-      ext j; simp only [S, Sc, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-        iff_true]
-      exact lt_or_ge j.val k
-    have htot := Finset.card_union_of_disjoint hdisj
-    rw [hunion, Finset.card_univ, Fintype.card_fin, hS_card] at htot
-    omega
+  have hSc_card : Sc.card = N - k := by rw [Finset.card_compl, Fintype.card_fin, hS_card]
+  have hSc_ge : ∀ j ∈ Sc, k ≤ j.val := fun j hj => by simpa [Sc, S] using hj
   let EvA : Finset (Equiv.Perm (Fin N)) :=
     Finset.univ.filter fun σ => σ.symm i1 ∈ P ∧ σ.symm i2 ∈ S
   let EvB : Finset (Equiv.Perm (Fin N)) :=
     Finset.univ.filter fun σ => σ.symm i1 ∈ Sc ∧ σ.symm i2 ∈ Q
-  have hdisjAB : Disjoint EvA EvB := by
-    rw [Finset.disjoint_left]
-    intro σ hA hB
-    have h1 := (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2.1).1).2
-    have h2 := (Finset.mem_filter.mp (Finset.mem_filter.mp hB).2.1).2
-    omega
+  have hdisjAB : Disjoint EvA EvB := Finset.disjoint_left.mpr fun σ hA hB =>
+    Finset.mem_compl.mp (Finset.mem_filter.mp hB).2.1
+      (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2.1).1
   have hrev_ge : ∀ σ ∈ EvA ∪ EvB,
       v2 ≤ revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) := by
     intro σ hσ
@@ -1802,13 +1616,8 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
     · obtain ⟨h1P, h2S⟩ := (Finset.mem_filter.mp hA).2
       have h1S : σ.symm i1 ∈ arrivedBy θ τ := hSeq.symm ▸ (Finset.mem_filter.mp h1P).1
       have h2S' : σ.symm i2 ∈ arrivedBy θ τ := hSeq.symm ▸ h2S
-      have htop : topVal θ hSθ = σ.symm i1 := by
-        apply topVal_eq_of_beats θ hSθ h1S
-        intro j _ hne
-        have hlt : σ j < i1 := lt_of_le_of_ne (Fin.le_def.mpr (Nat.le_sub_one_of_lt (σ j).isLt))
-          fun he => hne (σ.injective (he.trans (σ.apply_symm_apply i1).symm))
-        exact Or.inl (by
-          simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using hv_mono hlt)
+      have htop : topVal θ hSθ = σ.symm i1 := topVal_randomOrderProfile hv_mono hSθ h1S
+        fun j _ => by simpa only [Equiv.apply_symm_apply] using hle_i1 (σ j)
       have hpres : τ ≤ (θ (σ.symm i1)).departure := (Finset.mem_filter.mp h1P).2
       have hout := auction3Outcome_eq_some_transition hk1 htr hτ_eq hSθ htop hpres
       have hpay : (secretaryMechanism k).payment θ (σ.symm i1) =
@@ -1822,32 +1631,20 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
         (fun j _ => secretaryMechanism_isNPT k j θ) (Finset.mem_univ (σ.symm i1)))
     · obtain ⟨h1Sc, h2Q⟩ := (Finset.mem_filter.mp hB).2
       have h2S : σ.symm i2 ∈ arrivedBy θ τ := hSeq.symm ▸ (Finset.mem_filter.mp h2Q).1
-      have htop : topVal θ hSθ = σ.symm i2 := by
-        apply topVal_eq_of_beats θ hSθ h2S
-        intro j hj hne
-        have hjS : j.val < k :=
-          (Finset.mem_filter.mp (by dsimp only [S]; rw [← hSeq]; exact hj : j ∈ S)).2
-        have h1ge : k ≤ (σ.symm i1).val := (Finset.mem_filter.mp h1Sc).2
-        have hσj_ne1 : σ j ≠ i1 := fun he => by
-          have : j = σ.symm i1 := σ.injective (he.trans (σ.apply_symm_apply i1).symm)
-          omega
-        have hσj_ne2 : σ j ≠ i2 := fun he =>
-          hne (σ.injective (he.trans (σ.apply_symm_apply i2).symm))
-        have hlt : σ j < i2 := by
-          have h1 := (σ j).isLt
-          have h2 : (σ j).val ≠ N - 1 := fun h => hσj_ne1 (Fin.ext h)
-          have h3 : (σ j).val ≠ N - 2 := fun h => hσj_ne2 (Fin.ext h)
-          exact Fin.lt_def.mpr (by dsimp only [i2]; omega)
-        exact Or.inl (by
-          simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using hv_mono hlt)
+      -- The best value sits after the learning phase, so `i2` is the best learning-phase value.
+      have htop : topVal θ hSθ = σ.symm i2 := topVal_randomOrderProfile hv_mono hSθ h2S
+        fun j hj => by
+          have hjS : j ∈ S := by dsimp only [S]; rw [← hSeq]; exact hj
+          rw [Equiv.apply_symm_apply]
+          exact hle_i2 _ fun he => Finset.mem_compl.mp h1Sc (σ.eq_symm_apply.mpr he ▸ hjS)
       have habs : ¬ τ ≤ (θ (σ.symm i2)).departure := (Finset.mem_filter.mp h2Q).2
       have h1_arr : τ < (θ (σ.symm i1)).arrival :=
         ha (Fin.mk_lt_mk.mpr (by
-          have h1ge : k ≤ (σ.symm i1).val := (Finset.mem_filter.mp h1Sc).2
+          have h1ge : k ≤ (σ.symm i1).val := hSc_ge _ h1Sc
           change k - 1 < (σ.symm i1).val; omega))
       have h1_val : (θ (σ.symm i2)).value ≤ (θ (σ.symm i1)).value := by
-        simp only [θ, randomOrderProfile, Equiv.apply_symm_apply]
-        exact hv_mono.monotone (Fin.le_def.mpr (by dsimp [i1, i2]; omega))
+        simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using
+          hv_mono.monotone (hle_i1 i2)
       have hQ_ne : (Finset.univ.filter fun j =>
           τ < (θ j).arrival ∧ (θ (σ.symm i2)).value ≤ (θ j).value).Nonempty :=
         ⟨σ.symm i1, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1_arr, h1_val⟩⟩
@@ -1858,115 +1655,62 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
         simp [randomOrderProfile, v2]
       exact hpay ▸ Finset.single_le_sum (fun j _ => secretaryMechanism_isNPT k j θ)
         (Finset.mem_univ w)
+  -- Inclusion–exclusion: `σ.symm i1 ∈ P` splits by whether `σ.symm i2` lies in `S` or `Sc`.
   have hcardA : EvA.card = P.card * (k - 1) * Nat.factorial (N - 2) := by
-    have hsplit : EvA.card =
-        ∑ p ∈ P, (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-          σ.symm i1 ∈ ({p} : Finset (Fin N)) ∧ σ.symm i2 ∈ S.erase p).card := by
-      rw [← Finset.card_biUnion]
-      · congr 1; ext σ
-        simp only [EvA, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-          Finset.mem_singleton, Finset.mem_erase]
-        constructor
-        · rintro ⟨h1P, h2S⟩
-          exact ⟨σ.symm i1, h1P, rfl, fun heq => hi12 (σ.symm.injective heq).symm, h2S⟩
-        · rintro ⟨p, hpP, h1eq, _, h2S⟩
-          exact ⟨h1eq ▸ hpP, h2S⟩
-      · intro p₁ _ p₂ _ hne
-        dsimp only [Function.onFun]
-        rw [Finset.disjoint_left]
-        intro σ h1 h2
-        exact hne ((Finset.mem_singleton.mp (Finset.mem_filter.mp h1).2.1).symm.trans
-          (Finset.mem_singleton.mp (Finset.mem_filter.mp h2).2.1))
-    rw [hsplit]
-    have hterm : ∀ p ∈ P,
-        (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-          σ.symm i1 ∈ ({p} : Finset (Fin N)) ∧ σ.symm i2 ∈ S.erase p).card =
-          (k - 1) * Nat.factorial (N - 2) := fun p hp => by
-      have hdisj : Disjoint ({p} : Finset (Fin N)) (S.erase p) :=
-        Finset.disjoint_singleton_left.mpr (Finset.notMem_erase p S)
-      rw [card_perm_symm_pair hi12 {p} (S.erase p) hdisj, Finset.card_singleton, one_mul,
-        Finset.card_erase_of_mem (Finset.mem_filter.mp hp).1, hS_card]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, mul_assoc]
+    have hsplit := Finset.card_filter_add_card_filter_not
+      (s := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm i1 ∈ P)
+      fun σ => σ.symm i2 ∈ S
+    have hPSc : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
+        σ.symm i1 ∈ P ∧ ¬ σ.symm i2 ∈ S).card = P.card * (N - k) * Nat.factorial (N - 2) := by
+      rw [← hSc_card, ← card_perm_symm_pair hi12 P Sc
+        (disjoint_compl_right.mono_left (Finset.filter_subset _ _))]
+      simp only [Sc, Finset.mem_compl]
+    have hfac : Nat.factorial (N - 1) = (k - 1 + (N - k)) * Nat.factorial (N - 2) := by
+      rw [show k - 1 + (N - k) = N - 1 by omega, show N - 2 = N - 1 - 1 by omega,
+        Nat.mul_factorial_pred (by omega)]
+    rw [Finset.filter_filter, Finset.filter_filter, card_perm_symm_mem, hPSc, hfac] at hsplit
+    change EvA.card + _ = _ at hsplit
+    linarith
   have hcardB : EvB.card = (N - k) * Q.card * Nat.factorial (N - 2) := by
-    have hdisjScQ : Disjoint Sc Q := by
-      rw [Finset.disjoint_left]
-      intro j h1 h2
-      have hge := (Finset.mem_filter.mp h1).2
-      have hlt := (Finset.mem_filter.mp (Finset.mem_filter.mp h2).1).2
-      omega
+    have hdisjScQ : Disjoint Sc Q :=
+      disjoint_compl_left.mono_right (Finset.filter_subset _ _)
     rw [card_perm_symm_pair hi12 Sc Q hdisjScQ, hSc_card]
-  have hsum_ge : ((EvA.card + EvB.card : ℕ) : ℝ) * v2 ≤
-      ∑ σ : Equiv.Perm (Fin N),
-        revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) := by
-    rw [← Finset.card_union_of_disjoint hdisjAB, ← nsmul_eq_mul]
-    calc (EvA ∪ EvB).card • v2
-        ≤ ∑ σ ∈ EvA ∪ EvB, revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) :=
-          Finset.card_nsmul_le_sum _ _ _ hrev_ge
-      _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          fun σ _ _ => revenue_nonneg (secretaryMechanism_isNPT k) _
-  have hfacN_pos : (0 : ℝ) < (Nat.factorial N : ℝ) := by positivity
   have hfac_rel2 : (Nat.factorial N : ℝ) =
       (N : ℝ) * ((N - 1 : ℕ) : ℝ) * (Nat.factorial (N - 2) : ℝ) := by
     obtain ⟨m, rfl⟩ : ∃ m, N = m + 2 := ⟨N - 2, by omega⟩
     rw [Nat.factorial_succ, Nat.factorial_succ]
     simp only [show m + 2 - 1 = m + 1 by omega, show m + 2 - 2 = m by omega]
     push_cast; ring
-  have hratio_eq : ((EvA.card + EvB.card : ℕ) : ℝ) / (Nat.factorial N : ℝ) =
+  have hratio_eq : ((EvA ∪ EvB).card : ℝ) / (Nat.factorial N : ℝ) =
       ((P.card * (k - 1) + (N - k) * Q.card : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-    rw [hcardA, hcardB, ← Nat.add_mul, Nat.cast_mul, hfac_rel2]
-    have hfac2 : (Nat.factorial (N - 2) : ℝ) ≠ 0 := by positivity
+    rw [Finset.card_union_of_disjoint hdisjAB, hcardA, hcardB, ← Nat.add_mul, Nat.cast_mul,
+      hfac_rel2]
     field_simp
-  have hcard_perm : (Fintype.card (Equiv.Perm (Fin N)) : ℝ) = (Nat.factorial N : ℝ) := by
-    simp [Fintype.card_perm]
   have hcoeff_le :
       (if k < N then
           (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
             ((N : ℝ) * ((N - 1 : ℕ) : ℝ))
         else 1 / (N : ℝ)) ≤
-        ((EvA.card + EvB.card : ℕ) : ℝ) / (Nat.factorial N : ℝ) := by
+        ((EvA ∪ EvB).card : ℝ) / (Nat.factorial N : ℝ) := by
     rw [hratio_eq]
     split_ifs with hlt
     · refine div_le_div_of_nonneg_right ?_ (by positivity)
+      have hPQ : (P.card : ℤ) + Q.card = k := by exact_mod_cast hPQ_card
       rcases le_or_gt (k - 1) (N - k) with hle | hgt
-      · refine (min_le_left _ _).trans ?_
-        have hnat : k * (k - 1) ≤ P.card * (k - 1) + (N - k) * Q.card := by
-          have h1 : Q.card * (k - 1) ≤ Q.card * (N - k) := Nat.mul_le_mul_left _ hle
-          calc k * (k - 1) = (P.card + Q.card) * (k - 1) := by rw [hPQ_card]
-            _ = P.card * (k - 1) + Q.card * (k - 1) := Nat.add_mul _ _ _
-            _ ≤ P.card * (k - 1) + Q.card * (N - k) := Nat.add_le_add_left h1 _
-            _ = P.card * (k - 1) + (N - k) * Q.card := by rw [Nat.mul_comm Q.card]
-        exact_mod_cast hnat
-      · refine (min_le_right _ _).trans ?_
-        have hnat : (k - 1) * (N - k + 1) ≤ P.card * (k - 1) + (N - k) * Q.card := by
-          have h1 : (P.card - 1) * (N - k) ≤ (P.card - 1) * (k - 1) :=
-            Nat.mul_le_mul_left _ hgt.le
-          have hPsplit : P.card = 1 + (P.card - 1) := by omega
-          have hPQ1 : P.card - 1 + Q.card = k - 1 := by omega
-          calc (k - 1) * (N - k + 1)
-              = (k - 1) + (k - 1) * (N - k) := by ring
-            _ = 1 * (k - 1) + (P.card - 1 + Q.card) * (N - k) := by rw [one_mul, hPQ1]
-            _ = 1 * (k - 1) + (P.card - 1) * (N - k) + Q.card * (N - k) := by ring
-            _ ≤ 1 * (k - 1) + (P.card - 1) * (k - 1) + Q.card * (N - k) := by omega
-            _ = (1 + (P.card - 1)) * (k - 1) + (N - k) * Q.card := by ring
-            _ = P.card * (k - 1) + (N - k) * Q.card := by rw [← hPsplit]
-        exact_mod_cast hnat
-    · have hk_eq : k = N := by omega
-      have hN1_pos : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := by exact_mod_cast (show 0 < N - 1 by omega)
-      have hnum : ((N - 1 : ℕ) : ℝ) ≤ ((P.card * (k - 1) + (N - k) * Q.card : ℕ) : ℝ) := by
-        have : N - 1 ≤ P.card * (k - 1) + (N - k) * Q.card := by
-          rw [hk_eq]
-          calc N - 1 = 1 * (N - 1) := (one_mul _).symm
-            _ ≤ P.card * (N - 1) := Nat.mul_le_mul_right _ hP_pos
-            _ ≤ _ := Nat.le_add_right _ _
-        exact_mod_cast this
+      · refine (min_le_left _ _).trans (Nat.cast_le.mpr ?_)
+        zify [hk1, hkN] at hle ⊢
+        nlinarith
+      · refine (min_le_right _ _).trans (Nat.cast_le.mpr ?_)
+        zify [hk1, hkN] at hgt ⊢
+        nlinarith
+    · have hnum : N - 1 ≤ P.card * (k - 1) + (N - k) * Q.card := by
+        rw [show k = N by omega]
+        exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ hP_pos)
+      have hN1 : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := by exact_mod_cast (show 0 < N - 1 by omega)
       calc 1 / (N : ℝ) = ((N - 1 : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by field_simp
-        _ ≤ _ := div_le_div_of_nonneg_right hnum (by positivity)
-  unfold expectedRevenue
-  rw [hcard_perm]
-  calc _ ≤ (((EvA.card + EvB.card : ℕ) : ℝ) / (Nat.factorial N : ℝ)) * v2 :=
-        mul_le_mul_of_nonneg_right hcoeff_le hv2_nonneg
-    _ = (((EvA.card + EvB.card : ℕ) : ℝ) * v2) / (Nat.factorial N : ℝ) := by ring
-    _ ≤ _ := div_le_div_of_nonneg_right hsum_ge hfacN_pos.le
+        _ ≤ _ := div_le_div_of_nonneg_right (by exact_mod_cast hnum) (by positivity)
+  exact (mul_le_mul_of_nonneg_right hcoeff_le hv2_nonneg).trans
+    (card_div_mul_le_avg _ (fun σ => revenue_nonneg (secretaryMechanism_isNPT k) _) hrev_ge)
 
 /-- Exact finite-`N` random-ordering VCG revenue bound for `Auction 3` when `2 * k ≤ N + 1`
 (in particular for `k = ⌊N / e⌋`): expected revenue is at least

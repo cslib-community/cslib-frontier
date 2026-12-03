@@ -143,11 +143,11 @@ private theorem computableInPolyTimeWithOracle_run {O : Set (List Bool)}
     refine (((ComputableInPolyTime.of_eq fun _ => rfl :
         ComputableInPolyTime encA encA encBits).prod
       (ComputableInPolyTime.const (encOut :=
-        encPair (encFinite (Option (Fin m)))
-          (encPair encUnary (encPair (encPi (Index := Fin k) (encBiTape encBool)) encBits)))
+        encProd (encFinite (Option (Fin m)))
+          (encProd encUnary (encProd (encPi (Index := Fin k) (encBiTape encBool)) encBits)))
         (some machine.initial, 1, fun _ => Cslib.Turing.BiTape.nil, []))).prod
       (ComputableInPolyTime.const
-        (encOut := encPi (Index := Unit) (encPair encBits (encBiTape encBool)))
+        (encOut := encPi (Index := Unit) (encProd encBits (encBiTape encBool)))
         fun _ : Unit => ([], Cslib.Turing.BiTape.nil))).of_enc_eq fun a => ?_
     simp [Turing.MultiTapeMachine.FiniteConfig.init, Turing.FiniteCfg.init]
   have hbound : PolyBounded (fun a => (encA a).length)

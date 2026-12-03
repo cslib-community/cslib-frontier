@@ -20,10 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Pseudouniform Functions and Equivalence with Pseudorandom Generators
@@ -220,6 +217,29 @@ private theorem isPPT_truncDistinguisher2 {g : List Bool → List Bool} {A : Inv
   unfold truncDistinguisher2
   ppt
 
+/-- `uniformList n` gives each word of length `n` probability `2⁻ⁿ` and every other word `0`. -/
+private theorem uniformList_apply (n : ℕ) (word : List Bool) :
+    BitString.uniformList n word = if word.length = n then (2 ^ n)⁻¹ else 0 := by
+  split_ifs with h
+  · subst h
+    rw [BitString.uniformList, PMF.map_apply, tsum_eq_single word.get]
+    · simp [PMF.uniformOfFintype_apply]
+    · intro r hr
+      simp only [ite_eq_right_iff]
+      exact fun h => absurd (List.ofFn_injective (by rw [← h, List.ofFn_get])) hr
+  · exact PMF.apply_eq_zero_iff _ _ |>.2 fun hw =>
+      h (BitString.length_of_mem_support_uniformList hw)
+
+/-- A distinguisher that reads only the first `k ≤ length n` bits of its word plays the ideal game
+on a uniform `k`-bit word. -/
+private theorem eval_prgIdealGame_of_take {length : ℕ → ℕ} {adversary : Distinguisher}
+    {n k : ℕ} (hk : k ≤ length n) (hread : ∀ w, adversary n (w.take k) = adversary n w) :
+    ProbComp.eval (prgIdealGame length adversary n) =
+      (BitString.uniformList k).bind fun w => ProbComp.eval (adversary n w) := by
+  rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind,
+    ← BitString.uniformList_take hk, PMF.bind_map]
+  simp only [Function.comp_def, hread]
+
 /-- Exact probability bound linking `inversionGame (truncPRG g) A n` with the two distinguishers
 `truncDistinguisher1` and `truncDistinguisher2`: `invProb ≤ adv(D₁) + 2 · adv(D₂)`. -/
 private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
@@ -230,233 +250,83 @@ private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
         (ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n)) : ℝ) +
       2 * (Game.advantage (ProbComp.eval (prgRealGame g (truncDistinguisher2 g A) n))
         (ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n)) : ℝ) := by
-  set invP : ℝ := (Game.succProbability (ProbComp.eval (inversionGame (truncPRG g) A n)) : ℝ)
-  set r1 : ℝ :=
-    (Game.succProbability (ProbComp.eval (prgRealGame g (truncDistinguisher1 g A) n)) : ℝ)
-  set i1 : ℝ :=
-    (Game.succProbability (ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n)) : ℝ)
-  set r2 : ℝ :=
-    (Game.succProbability (ProbComp.eval (prgRealGame g (truncDistinguisher2 g A) n)) : ℝ)
-  set i2 : ℝ :=
-    (Game.succProbability (ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n)) : ℝ)
-  have hlen_n : n + 1 ≤ length n := hstretch n
-  have hr1_eq : r1 = invP := by
-    simp only [r1, invP, Game.coe_succProbability]
-    congr 2
+  -- On a real word `D₁` is exactly the inversion game.
+  have hr1 : ProbComp.eval (prgRealGame g (truncDistinguisher1 g A) n) =
+      ProbComp.eval (inversionGame (truncPRG g) A n) := by
     simp only [prgRealGame, inversionGame, inversionExperiment, truncDistinguisher1,
       ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
     refine PMF.bind_congr_on_support _ _ _ fun v hv => ?_
-    have hvl := BitString.length_of_mem_support_uniformList hv
-    have htake : (g v).take n = truncPRG g v := by simp [truncPRG, hvl]
-    rw [htake]
-  have hi1_eq : i1 =
-      (∑ y : BitString n,
-        (((ProbComp.eval (A n (List.ofFn y))).map
-          fun cand => truncPRG g cand == List.ofFn y) true).toReal) / (2 : ℝ) ^ n := by
-    simp only [i1, Game.coe_succProbability, prgIdealGame, truncDistinguisher1,
-      ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
-    have htake_dist :
-        (BitString.uniformList (length n)).bind (fun w =>
-          (ProbComp.eval (A n (w.take n))).bind fun cand =>
-            PMF.pure (truncPRG g cand == w.take n)) =
-        (BitString.uniformList n).bind fun y =>
-          (ProbComp.eval (A n y)).map fun cand => truncPRG g cand == y := by
-      have h1 := BitString.uniformList_take (Nat.le_of_lt (hstretch n))
-      rw [← h1, PMF.bind_map]
-      rfl
-    rw [htake_dist]
-    rw [BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _))]
-    simp_rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, BitString.card,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_pow, Nat.cast_ofNat]
-    rw [← Finset.mul_sum, inv_mul_eq_div]
-    rfl
-  have hi2_eq : i2 = i1 / 2 := by
-    have htake2 :
-        (BitString.uniformList (length n)).bind (fun w =>
-          (ProbComp.eval (A n (w.take n))).bind fun cand =>
-            PMF.pure (decide (cand.length = n) && ((g cand).take (n + 1) == w.take (n + 1)))) =
-        (BitString.uniformList (n + 1)).bind (fun w =>
-          (ProbComp.eval (A n (w.take n))).bind fun cand =>
-            PMF.pure (decide (cand.length = n) && ((g cand).take (n + 1) == w))) := by
-      rw [← BitString.uniformList_take hlen_n, PMF.bind_map]
-      refine PMF.bind_congr_on_support _ _ _ fun w _ => ?_
-      have ht : (w.take (n + 1)).take n = w.take n := by
-        rw [List.take_take, Nat.min_eq_left (Nat.le_succ n)]
-      simp only [Function.comp_def, ht]
-    have hsplit :
-        (BitString.uniformList (n + 1)).bind (fun w =>
-          (ProbComp.eval (A n (w.take n))).bind fun cand =>
-            PMF.pure (decide (cand.length = n) && ((g cand).take (n + 1) == w))) =
-        (BitString.uniformList n).bind fun y =>
-          (ProbComp.eval (A n y)).bind fun cand =>
-            (PMF.uniformOfFintype Bool).map fun b =>
-              decide (cand.length = n) && ((g cand).take (n + 1) == y ++ [b]) := by
-      rw [BitString.uniformList_snoc]
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-      have hyl := BitString.length_of_mem_support_uniformList hy
-      have htake_y : ∀ b : Bool, (y ++ [b]).take n = y := fun b => List.take_left' hyl
-      simp_rw [htake_y]
-      rw [PMF.bind_comm]
-      rfl
-    have hbit_prob : ∀ (y : List Bool), y.length = n → ∀ (cand : List Bool),
-        (((PMF.uniformOfFintype Bool).map fun b =>
-          decide (cand.length = n) && ((g cand).take (n + 1) == y ++ [b])) true).toReal =
-        (if truncPRG g cand = y then (1 : ℝ) else 0) / 2 := by
-      intro y hyl cand
-      rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool,
-        ENNReal.toReal_add (by split_ifs <;> simp) (by split_ifs <;> simp)]
-      by_cases hcl : cand.length = n
-      · have hglen : n + 1 ≤ (g cand).length := by
-          rw [hlen, hcl]; exact hstretch n
-        have hdecomp : (g cand).take (n + 1) = truncPRG g cand ++ [(g cand)[n]'(by omega)] := by
-          simp only [truncPRG, hcl]
-          rw [List.take_succ_eq_append_getElem (by omega)]
-        by_cases htr : truncPRG g cand = y
-        · simp only [htr, ↓reduceIte, hdecomp]
-          cases hgbit : (g cand)[n]'(by omega) <;>
-            simp [hcl, PMF.uniformOfFintype_apply]
-        · simp only [htr, ↓reduceIte, hdecomp]
-          simp [hcl, htr]
-      · have hne : truncPRG g cand ≠ y := by
-          intro heq
-          have := congrArg List.length heq
-          rw [truncPRG_length hlen hstretch, hyl] at this
-          exact hcl this
-        simp [hcl, hne]
-    simp only [i2, Game.coe_succProbability, prgIdealGame, truncDistinguisher2,
-      ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
-    rw [htake2, hsplit, hi1_eq]
-    rw [BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _))]
-    simp_rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, BitString.card,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_pow, Nat.cast_ofNat]
-    rw [← Finset.mul_sum, inv_mul_eq_div, div_div, mul_comm ((2 : ℝ) ^ n) 2, ← div_div]
-    congr 1
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    simp only [Function.comp_apply]
-    rw [PMF.bind_apply, PMF.map_apply]
-    have hterm : ∀ cand : List Bool,
-        (ProbComp.eval (A n (List.ofFn y)) cand *
-          ((PMF.uniformOfFintype Bool).map fun b =>
-            decide (cand.length = n) && ((g cand).take (n + 1) == List.ofFn y ++ [b])) true) =
-        (if true = (truncPRG g cand == List.ofFn y) then
-          ProbComp.eval (A n (List.ofFn y)) cand else 0) * (2 : ENNReal)⁻¹ := by
-      intro cand
-      have hreal := hbit_prob (List.ofFn y) (by simp) cand
-      have hne_top : ((PMF.uniformOfFintype Bool).map fun b =>
-          decide (cand.length = n) && ((g cand).take (n + 1) == List.ofFn y ++ [b])) true ≠ ⊤ :=
-        PMF.apply_ne_top _ _
-      have henn : ((PMF.uniformOfFintype Bool).map fun b =>
-          decide (cand.length = n) && ((g cand).take (n + 1) == List.ofFn y ++ [b])) true =
-          if truncPRG g cand = List.ofFn y then (2 : ENNReal)⁻¹ else 0 := by
-        apply (ENNReal.toReal_eq_toReal_iff' hne_top (by split_ifs <;> simp)).mp
-        rw [hreal]
-        split_ifs <;> simp
-      rw [henn]
-      by_cases htr : truncPRG g cand = List.ofFn y
-      · simp [htr]
-      · simp [htr]
-    simp_rw [hterm]
-    rw [ENNReal.tsum_mul_right, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
-      div_eq_mul_inv]
-    congr 2
-    refine tsum_congr fun cand => ?_
-    by_cases htr : truncPRG g cand = List.ofFn y <;> simp [htr]
-  have hi1_le_r2 : i1 ≤ r2 := by
-    rw [hi1_eq]
-    have hr2_eq : r2 =
-        (∑ v : BitString n,
-          (((ProbComp.eval (A n (truncPRG g (List.ofFn v)))).bind fun cand =>
-            PMF.pure (decide (cand.length = n) &&
-              ((g cand).take (n + 1) == (g (List.ofFn v)).take (n + 1)))) true).toReal) /
-          (2 : ℝ) ^ n := by
-      simp only [r2, Game.coe_succProbability, prgRealGame, truncDistinguisher2,
-        ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
-      rw [BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-        ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _))]
-      simp_rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, BitString.card,
-        ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_pow, Nat.cast_ofNat]
-      rw [← Finset.mul_sum, inv_mul_eq_div]
-      congr 1
-      refine Finset.sum_congr rfl fun v _ => ?_
-      have htake : (g (List.ofFn v)).take n = truncPRG g (List.ofFn v) := by
-        simp [truncPRG]
-      simp only [Function.comp_def, htake]
-    rw [hr2_eq]
-    refine div_le_div_of_nonneg_right ?_ (by positivity)
-    have hy_sum : ∀ y : BitString n,
-        (((ProbComp.eval (A n (List.ofFn y))).map
-          fun cand => truncPRG g cand == List.ofFn y) true).toReal =
-        ∑ v : BitString n, if truncPRG g (List.ofFn v) = List.ofFn y then
-          (ProbComp.eval (A n (List.ofFn y)) (List.ofFn v)).toReal else 0 := by
-      intro y
-      rw [PMF.map_apply]
-      have hsupp : ∀ cand : List Bool,
-          true = (truncPRG g cand == List.ofFn y) →
-          cand ∈ (Finset.univ.image (List.ofFn : BitString n → List Bool)) := by
-        intro cand htr'
-        have htr : truncPRG g cand = List.ofFn y := by simpa using htr'.symm
-        have hlen_c : cand.length = n := by
-          have := congrArg List.length htr
-          rw [truncPRG_length hlen hstretch, List.length_ofFn] at this
-          exact this
-        refine Finset.mem_image.mpr ⟨BitString.ofList n cand, Finset.mem_univ _, ?_⟩
-        exact BitString.ofFn_ofList hlen_c
-      rw [tsum_eq_sum (s := Finset.univ.image (List.ofFn : BitString n → List Bool))
-        (fun cand hnot => by
-          split_ifs with h
-          · exact absurd (hsupp cand h) hnot
-          · rfl)]
-      rw [Finset.sum_image (fun a _ b _ h => List.ofFn_injective h),
-        ENNReal.toReal_sum (fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top])]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      by_cases htr : truncPRG g (List.ofFn v) = List.ofFn y <;> simp [htr]
-    simp_rw [hy_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun v _ => ?_
-    let y₀ : BitString n := BitString.ofList n (truncPRG g (List.ofFn v))
-    have hy₀ : List.ofFn y₀ = truncPRG g (List.ofFn v) := by
-      apply BitString.ofFn_ofList
-      rw [truncPRG_length hlen hstretch, List.length_ofFn]
-    have hsingle :
-        (∑ y : BitString n, if truncPRG g (List.ofFn v) = List.ofFn y then
-          (ProbComp.eval (A n (List.ofFn y)) (List.ofFn v)).toReal else 0) =
-        (ProbComp.eval (A n (truncPRG g (List.ofFn v))) (List.ofFn v)).toReal := by
-      rw [Finset.sum_eq_single y₀]
-      · simp [hy₀]
-      · intro y _ hne
-        have hne' : truncPRG g (List.ofFn v) ≠ List.ofFn y := by
-          rw [← hy₀]
-          intro h
-          exact hne (List.ofFn_injective h).symm
-        simp [hne']
-      · intro h; exact absurd (Finset.mem_univ y₀) h
-    rw [hsingle]
-    have hle_enn : ProbComp.eval (A n (truncPRG g (List.ofFn v))) (List.ofFn v) ≤
-        ((ProbComp.eval (A n (truncPRG g (List.ofFn v)))).bind fun cand =>
-          PMF.pure (decide (cand.length = n) &&
-            ((g cand).take (n + 1) == (g (List.ofFn v)).take (n + 1)))) true := by
-      rw [PMF.bind_apply]
-      have hterm_eq : ProbComp.eval (A n (truncPRG g (List.ofFn v))) (List.ofFn v) =
-          ProbComp.eval (A n (truncPRG g (List.ofFn v))) (List.ofFn v) *
-            PMF.pure (decide ((List.ofFn v).length = n) &&
-              ((g (List.ofFn v)).take (n + 1) == (g (List.ofFn v)).take (n + 1))) true := by
-        simp
-      rw [hterm_eq]
-      exact le_tsum (f := fun cand => ProbComp.eval (A n (truncPRG g (List.ofFn v))) cand *
-        PMF.pure (decide (cand.length = n) &&
-          ((g cand).take (n + 1) == (g (List.ofFn v)).take (n + 1))) true) (List.ofFn v)
-    exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle_enn
+    simp [truncPRG, BitString.length_of_mem_support_uniformList hv]
+  -- On a uniform word `D₁` asks `A` to invert a uniform `n`-bit word.
+  have hi1 : ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n) =
+      (BitString.uniformList n).bind fun y =>
+        (ProbComp.eval (A n y)).map fun cand => truncPRG g cand == y := by
+    rw [eval_prgIdealGame_of_take (hstretch n).le fun w => by
+      simp [truncDistinguisher1, List.take_take]]
+    refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
+    simp [truncDistinguisher1, PMF.map,
+      List.take_of_length_le (BitString.length_of_mem_support_uniformList hy).le]
+  -- On a uniform word `D₂` additionally guesses the next output bit by a fair coin.
+  have hi2 : ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n) =
+      (ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n)).bind fun c =>
+        (PMF.uniformOfFintype Bool).map (c && ·) := by
+    rw [eval_prgIdealGame_of_take (hstretch n) fun w => by
+      simp [truncDistinguisher2, List.take_take], hi1, BitString.uniformList_snoc,
+      PMF.bind_bind, PMF.bind_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
+    have hy := BitString.length_of_mem_support_uniformList hy
+    simp only [truncDistinguisher2, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
+      Function.comp_def, List.take_left' hy,
+      List.take_of_length_le (show (y ++ [_]).length ≤ n + 1 by simp [hy])]
+    rw [PMF.bind_comm]
+    refine congrArg _ (funext fun cand => ?_)
+    -- `D₂` accepts iff `A` inverted `y` and the coin matches the next output bit of `cand`.
+    have hbit (b : Bool) : (decide (cand.length = n) && (List.take (n + 1) (g cand) == y ++ [b])) =
+        (truncPRG g cand == y && ((g cand).getD n false == b)) := by
+      by_cases hc : cand.length = n
+      · have hlt : n < (g cand).length := by rw [hlen, hc]; exact hstretch n
+        simp only [hc, decide_true, Bool.true_and, truncPRG, List.take_add_one,
+          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.toList_some,
+          Option.getD_some, List.concat_beq_concat]
+      · have hne : truncPRG g cand ≠ y := fun h =>
+          hc (by rw [← truncPRG_length hlen hstretch cand, h, hy])
+        simp [hc, hne]
+    simp only [hbit, ← PMF.bind_pure_comp]
+    exact PMF.uniformOfFintype_bind_bijective
+      (Function.Involutive.bijective fun b => by cases (g cand).getD n false <;> cases b <;> rfl)
+      fun b => rfl
+  -- `D₂` accepts a real word whenever `A` returns its seed, which happens at least as often as
+  -- `A` inverts a uniform word.
+  have hi1_le : ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n) true ≤
+      ProbComp.eval (prgRealGame g (truncDistinguisher2 g A) n) true := by
+    simp only [hi1, prgRealGame, truncDistinguisher2, ProbComp.eval_bind,
+      BitString.eval_sampleList, ProbComp.eval_pure]
+    calc ((BitString.uniformList n).bind fun y =>
+          (ProbComp.eval (A n y)).map fun cand => truncPRG g cand == y) true
+        = ∑' v, BitString.uniformList n v * ProbComp.eval (A n (truncPRG g v)) v := by
+          simp only [PMF.bind_apply, PMF.map_apply, ← ENNReal.tsum_mul_left]
+          rw [tsum_comm]
+          refine tsum_congr fun v => ?_
+          rw [tsum_eq_single (truncPRG g v) fun y hy => by simp [Ne.symm hy]]
+          simp [uniformList_apply, truncPRG_length hlen hstretch]
+      _ ≤ _ := by
+          rw [PMF.bind_apply]
+          refine tsum_le_tsum fun v => ?_
+          by_cases hv : v.length = n
+          · gcongr
+            rw [PMF.bind_apply]
+            refine le_trans ?_ (le_tsum _ v)
+            simp [truncPRG, hv]
+          · simp [uniformList_apply, hv]
+  have hhalf : ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n) true =
+      ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n) true / 2 := by
+    rw [hi2]
+    simp [PMF.bind_apply, PMF.uniformOfFintype_apply, div_eq_mul_inv]
   rw [Game.coe_advantage, Game.coe_advantage]
-  change invP ≤ |r1 - i1| + 2 * |r2 - i2|
-  have h1 : invP - i1 ≤ |r1 - i1| := by rw [← hr1_eq]; exact le_abs_self _
-  have h2 : i1 / 2 ≤ |r2 - i2| := by
-    have : i1 / 2 ≤ r2 - i2 := by linarith
-    exact this.trans (le_abs_self _)
-  linarith
+  simp only [Game.coe_succProbability, hr1, hhalf, ENNReal.toReal_div, ENNReal.toReal_ofNat]
+  refine le_trans ?_
+    (add_le_add (le_abs_self _) (mul_le_mul_of_nonneg_left (le_abs_self _) zero_le_two))
+  linarith [ENNReal.toReal_mono (PMF.apply_ne_top _ _) hi1_le]
 
 /-- If `g` is a pseudorandom generator with seed length `n` and output length `length n > n`, then
 its truncation `truncPRG g` to the first `n` output bits is both pseudouniform and one-way. -/
@@ -486,21 +356,13 @@ theorem truncation_pseudouniform_and_oneWay {g : List Bool → List Bool} {lengt
     rwa [hL, hR] at hmap
   have hOW : OneWay (truncPRG g) := by
     refine OneWay.of_inversion_negligible hpoly fun A hA => ?_
-    have hD1 : IsPPT encBool (truncDistinguisher1 g A) :=
-      isPPT_truncDistinguisher1 hPRG.polyTime hA
-    have hD2 : IsPPT encBool (truncDistinguisher2 g A) :=
-      isPPT_truncDistinguisher2 hPRG.polyTime hA
-    have hneg1 : Negligible fun n =>
-        Game.advantage (ProbComp.eval (prgRealGame g (truncDistinguisher1 g A) n))
-          (ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n)) := by
-      simpa only [eval_prgRealGame, eval_prgIdealGame] using
-        hPRG.indistinguishable (truncDistinguisher1 g A) hD1
-    have hneg2 : Negligible fun n =>
-        Game.advantage (ProbComp.eval (prgRealGame g (truncDistinguisher2 g A) n))
-          (ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n)) := by
-      simpa only [eval_prgRealGame, eval_prgIdealGame] using
-        hPRG.indistinguishable (truncDistinguisher2 g A) hD2
-    refine negligible_of_le (hneg1.add (hneg2.add hneg2)) fun n => ?_
+    have hneg (D : Distinguisher) (hD : IsPPT encBool D) : Negligible fun n =>
+        Game.advantage (ProbComp.eval (prgRealGame g D n))
+          (ProbComp.eval (prgIdealGame length D n)) := by
+      simpa only [eval_prgRealGame, eval_prgIdealGame] using hPRG.indistinguishable D hD
+    have hneg2 := hneg _ (isPPT_truncDistinguisher2 hPRG.polyTime hA)
+    refine negligible_of_le
+      ((hneg _ (isPPT_truncDistinguisher1 hPRG.polyTime hA)).add (hneg2.add hneg2)) fun n => ?_
     rw [← NNReal.coe_le_coe]
     have h := invProb_le_adv_truncDistinguishers hPRG.length_eq hPRG.stretch A n
     simp only [Pi.add_apply, NNReal.coe_add]

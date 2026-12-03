@@ -128,10 +128,10 @@ structure BlockCipher where
   decrypt : ℕ → List Bool → List Bool → List Bool
   /-- One deterministic machine computes encryption. -/
   encrypt_polyTime : ComputableInPolyTime (fun (n, key, block) => encrypt n key block)
-    (encPair encUnary (encPair encBits encBits)) encBits
+    (encProd encUnary (encProd encBits encBits)) encBits
   /-- One deterministic machine computes decryption. -/
   decrypt_polyTime : ComputableInPolyTime (fun (n, key, block) => decrypt n key block)
-    (encPair encUnary (encPair encBits encBits)) encBits
+    (encProd encUnary (encProd encBits encBits)) encBits
   /-- Encryption preserves the block length on valid inputs. -/
   length_encrypt : ∀ n key block, key.length = keyLen n → block.length = blockLen n →
     (encrypt n key block).length = blockLen n
@@ -312,7 +312,7 @@ private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operatio
     (hbound : ComputableInPolyTime bound encUnary encUnary)
     (body : ℕ → List Bool → Operation × List Bool → List Bool)
     (hbody : ComputableInPolyTime (fun (n, key, request) => body n key request)
-      (encPair encUnary (encPair encBits (encPair (encFinEnum Operation) encBits))) encBits)
+      (encProd encUnary (encProd encBits (encProd (encFinEnum Operation) encBits))) encBits)
     (hlength : ∀ n key request, key.length = keyLen n → request.2.length = bound n →
       (body n key request).length = bound n) :
     IsPPTOn encUnary encBool (fun n => do
@@ -324,17 +324,17 @@ private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operatio
   let oracle (n : ℕ) (key : List Bool) (request : Operation × List Bool) : List Bool :=
     if request.2.length = bound n then body n key request else []
   have horacle : ComputableInPolyTime (fun (n, key, request) => oracle n key request)
-      (encPair encUnary (encPair encBits (encPair (encFinEnum Operation) encBits))) encBits :=
+      (encProd encUnary (encProd encBits (encProd (encFinEnum Operation) encBits))) encBits :=
     ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_eq'
+      (ComputableInPolyTime.unary_decide_eq
         ((ComputableInPolyTime.snd _ _).snd'.snd'.trans ComputableInPolyTime.length_bits)
         ((ComputableInPolyTime.fst _ _).trans hbound))
       hbody (.const [])
-  let caller : (ℕ × List Bool) ↪ List Bool := encPair encUnary encBits
+  let caller : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
   have hfst := ComputableInPolyTime.fst caller
-    (encPair (encPair (encFinEnum Operation) encBits) (encFinEnum Unit))
+    (encProd (encProd (encFinEnum Operation) encBits) (encFinEnum Unit))
   have hsnd := ComputableInPolyTime.snd caller
-    (encPair (encPair (encFinEnum Operation) encBits) (encFinEnum Unit))
+    (encProd (encProd (encFinEnum Operation) encBits) (encFinEnum Unit))
   have hcall := hfst.fst'.prod (hfst.snd'.prod hsnd.fst')
   have hreply := ((horacle.comp hcall).bitsTakeWithInput (hbound.comp hfst.fst')).prod
     (ComputableInPolyTime.const (encOut := encFinEnum Unit) ())
@@ -431,11 +431,11 @@ theorem isOraclePPT_liftForwardDistinguisher {blockLen : ℕ → ℕ}
     (hblockLen : ComputableInPolyTime blockLen encUnary encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (liftForwardDistinguisher blockLen adversary) := by
-  let caller : (ℕ × List Bool) ↪ List Bool := encPair encUnary encBits
+  let caller : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
   have hfst := ComputableInPolyTime.fst caller
-    (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit))
+    (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit))
   have hsnd := ComputableInPolyTime.snd caller
-    (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit))
+    (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit))
   have hhandler :=
     (IsOraclePPTOn.query_take false hsnd.fst'.snd' (hfst.fst'.trans hblockLen)).map
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const (encOut := encFinEnum Unit) ()))

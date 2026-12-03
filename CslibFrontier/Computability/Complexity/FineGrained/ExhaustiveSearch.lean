@@ -73,7 +73,7 @@ namespace ExhaustiveSearch
 private abbrev State (α : Type) : Type := (α × ℕ) × Bool
 
 private def encState (encA : α ↪ List Bool) : State α ↪ List Bool :=
-  encPair (encPair encA encNat) encBool
+  encProd (encProd encA encNat) encBool
 
 private def init (a : α) : State α := ((a, 0), false)
 
@@ -114,24 +114,24 @@ private theorem computableInPolyTime_rounds {ν : α → ℕ}
 
 open ComputableInPolyTime in
 private theorem exists_computableInO_step {f : α × ℕ → β}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     {g : β → Bool} {t : β → ℕ}
     (hg : ComputableInO g encB encBool t t) :
     ∃ d, ComputableInO (step f g) (encState encA) (encState encA)
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1))
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1)) := by
   obtain ⟨dN, eN, hN⟩ := (show ComputableInPolyTime (fun s : State α => (s.1.1, s.1.2 + 1))
-    (encState encA) (encPair encA encNat) by unfold encState; fun_prop).exists_degree
+    (encState encA) (encProd encA encNat) by unfold encState; fun_prop).exists_degree
   obtain ⟨dB, eB, hB⟩ := (show ComputableInPolyTime (fun s : State α => s.2)
     (encState encA) encBool by unfold encState; fun_prop).exists_degree
   obtain ⟨dR, eR, hR⟩ := (hf.comp (show ComputableInPolyTime (fun s : State α => s.1)
-    (encState encA) (encPair encA encNat) by unfold encState; fun_prop)).exists_degree
+    (encState encA) (encProd encA encNat) by unfold encState; fun_prop)).exists_degree
   obtain ⟨dO, eO, hO⟩ := bool_or.exists_degree
   set D := dN + dB + dR
   have h := (hN.mono (d' := D) (e' := eN) (by omega) le_rfl).inO.prod
     (hO.inO.comp ((hB.mono (d' := D) (e' := eB) (by omega) le_rfl).inO.prod
       (hg.comp (hR.mono (d' := D) (e' := eR) (by omega) le_rfl).inO)))
-  have hlen4 (p : Bool × Bool) : (encPair encBool encBool p).length = 4 := by simp
+  have hlen4 (p : Bool × Bool) : (encProd encBool encBool p).length = 4 := by simp
   refine ⟨D, (h.mono (5 ^ dO + 4) (fun s => ?_) (fun s => ?_)).of_enc_eq fun _ => rfl⟩ <;>
   · simp only [Function.comp_apply, hlen4]
     have hF : 1 ≤ (4 + 1) ^ dO := Nat.one_le_pow _ _ (by norm_num)
@@ -142,7 +142,7 @@ private theorem exists_computableInO_step {f : α × ℕ → β}
 have length at most `st a`, and every subinstance `f (a, k)` it queries has length at most `nd a`;
 both bounds are polynomial in the length of the encoded instance. -/
 private theorem exists_search_length_bounds {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary) :
     ∃ st nd : α → ℕ,
       PolyBounded (fun a => (encA a).length) st ∧ PolyBounded (fun a => (encA a).length) nd ∧
@@ -152,7 +152,7 @@ private theorem exists_search_length_bounds {f : α × ℕ → β} {ν : α → 
       (∀ a k, k ≤ rounds ν a → (encB (f (a, k))).length ≤ nd a) := by
   -- `rounds ν a = 2 ^ ν a` has `ν a + 1` binary digits, which bounds every round counter.
   have hpair (a : α) {k : ℕ} (hk : k ≤ rounds ν a) :
-      (encPair encA encNat (a, k)).length ≤ 2 * (encA a).length + ν a + 2 := by
+      (encProd encA encNat (a, k)).length ≤ 2 * (encA a).length + ν a + 2 := by
     have : (encNat k).length ≤ ν a + 1 :=
       (length_encNat_mono hk).trans_eq (length_encNat_two_pow (ν a))
     enc_len
@@ -163,7 +163,7 @@ private theorem exists_search_length_bounds {f : α × ℕ → β} {ν : α → 
     fun a k hk => (hf_len (a, k)).trans
       (Nat.mul_le_mul_left cf (Nat.pow_le_pow_left (by have := hpair a hk; omega) df))⟩
   have := hpair a hk
-  rw [iterate_step_init, encState, length_encPair]
+  rw [iterate_step_init, encState, length_encProd]
   simp only [encBool_apply, List.length_singleton]; omega
 
 /-- Time bound for a leaf, with a common query exponent and length bound for each search input. -/
@@ -199,7 +199,7 @@ private theorem add_mul_add_le {A B R ℓ X Y P a r b b' : ℝ} (hA : A ≤ a * 
 
 /-- Certify the search once for arbitrary bounds on the branch and leaf exponents. -/
 private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary)
     (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B)
     {rate : β → ℝ} {branchExponent queryExponent : α → ℝ} {e : ℕ}
@@ -286,7 +286,7 @@ $\mu_B(f(a, r)) \le c \cdot \mu_A(a) + c$, and $\nu(a) \le \mu_A(a) / M + K$, th
 within time $2^{\delta \mu_B(b)} \cdot \mathrm{poly}(|b|)$ yields a decider for $A$ within time
 $2^{(1 / M + c \delta) \mu_A(a)} \cdot \mathrm{poly}(|a|)$. -/
 theorem DecidableInExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary)
     (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B) {c : ℕ}
     (hμ : ∀ a r, μB (f (a, r)) ≤ c * μA a + c) {M K : ℕ}
@@ -315,7 +315,7 @@ theorem DecidableInExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α �
 computing the number of branch bits take polynomial time. The binary search counters and all
 encoded queries have length polynomial in the encoded input length. -/
 theorem DecidableInPowerExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary)
     (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B) {C K : ℕ} {q b p : ℝ}
     (hbranch : ∀ a, (ν a : ℝ) ≤ C * (μA a + 1 : ℝ) ^ q)
@@ -359,7 +359,7 @@ $\mu_B(f(a, r)) \le c \cdot \mu_A(a) + c$, and for every $M \ge 1$ there is a co
 $\nu(a) \le \mu_A(a) / M + K$, then subexponential time for $B$ in $\mu_B$ gives subexponential time
 for $A$ in $\mu_A$. -/
 theorem DecidableInSubexpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encA encNat) encB)
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary)
     (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B) {c : ℕ}
     (hμ : ∀ a r, μB (f (a, r)) ≤ c * μA a + c)

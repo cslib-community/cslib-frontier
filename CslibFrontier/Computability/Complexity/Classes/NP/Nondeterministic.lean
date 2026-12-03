@@ -74,7 +74,7 @@ noncomputable def checkChoices (ntm : MultiTapeNTM k Bool State) (enc : α ↪ L
 table. -/
 @[fun_prop]
 theorem computableInPolyTime_checkChoices (ntm : MultiTapeNTM k Bool State) :
-    ComputableInPolyTime (ntm.checkChoices enc) (encPair enc encBits) encBool :=
+    ComputableInPolyTime (ntm.checkChoices enc) (encProd enc encBits) encBool :=
   MultiTapePTM.computableInPolyTime_decide_runClosedCoins ntm.choiceTable
 
 /-- **Accepting computations as certificates of any sufficient length.** If `ntm` decides `A`

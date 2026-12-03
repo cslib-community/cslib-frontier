@@ -22,15 +22,10 @@ import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Auxiliary-Input and Infinitely-Often Cryptographic Primitives
@@ -103,7 +98,7 @@ structure AuxInputFamily where
   polyTime_outputLen : ComputableInPolyTime outputLen encUnary encUnary
   /-- `eval` is jointly computable in polynomial time on `(z, x)`. -/
   polyTime_eval : ComputableInPolyTime (fun p : List Bool × List Bool => eval p.1 p.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Exact output length on inputs of length `inputLen |z|`. -/
   length_eq : ∀ z x, x.length = inputLen z.length → (eval z x).length = outputLen z.length
 
@@ -128,7 +123,7 @@ exact output-length schedule) via `IsIoOWF.exists_aiOWF`, hence by standard `One
 (`OneWay.isIoOWF`), and implies `IsDistAIOWF` (`IsAIOWF.isDistAIOWF`). -/
 @[expose] def IsAIOWF (f : AuxInputFamily) : Prop :=
   ∀ (d : ℕ) (A : List Bool → List Bool → ProbComp (List Bool)),
-    IsPPTOn (encPair encBits encBits) encBits (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.succProbability (ProbComp.eval (aiInversionGame f A z)) : ℝ) <
         ((z.length + 1 : ℝ) ^ d)⁻¹
@@ -159,7 +154,7 @@ distributional inversion cannot be efficiently verified to combine arbitrary adv
 implied by `IsAIOWF` (`IsAIOWF.isDistAIOWF`), hence by standard `OneWay` functions. -/
 @[expose] def IsDistAIOWF (f : AuxInputFamily) : Prop :=
   ∃ c : ℕ, ∀ (A : List Bool → List Bool → ProbComp (List Bool)),
-    IsPPTOn (encPair encBits encBits) encBits (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       ¬ CloseTo (aiDistInverterJoint f A z) (aiTrueJoint f z)
           (ENNReal.ofReal (((z.length + 1 : ℝ) ^ c)⁻¹))
@@ -188,7 +183,7 @@ than a single adversary-independent infinite index set `I ⊆ {0, 1}^*`. It is i
 @[expose] def IsAIPRG (G : AuxInputFamily) : Prop :=
   (∀ k, G.inputLen k < G.outputLen k) ∧
   ∀ (d : ℕ) (A : List Bool → List Bool → ProbComp Bool),
-    IsPPTOn (encPair encBits encBits) encBool (fun p => A p.1 p.2) →
+    IsPPTOn (encProd encBits encBits) encBool (fun p => A p.1 p.2) →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.advantage (ProbComp.eval (aiPrgRealGame G A z))
         (ProbComp.eval (aiPrgIdealGame G A z)) : ℝ) ≤
@@ -216,7 +211,7 @@ structure AuxInputPRFFamily where
   /-- `eval` is jointly computable in polynomial time on `(z, (u, x))`. -/
   polyTime_eval : ComputableInPolyTime
     (fun p : List Bool × (List Bool × List Bool) => eval p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool
+    (encProd encBits (encProd encBits encBits)) encBool
 
 /-- Real oracle game for an auxiliary-input PRF family `F` against oracle adversary `A`. -/
 @[expose] noncomputable def aiPrfRealGame (F : AuxInputPRFFamily)
@@ -292,7 +287,7 @@ It is weaker than standard uniform Boolean-output PRF security and yields an `Is
 (`IsIoPRF.exists_aiPRF`). -/
 @[expose] def IsIoPRF (f : List Bool → List Bool → Bool) : Prop :=
   ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
-    (encPair encBits encBits) encBool ∧
+    (encProd encBits encBits) encBool ∧
   ∀ (d : ℕ) (A : OracleDistinguisher), IsOraclePPT encBool A →
     ∀ N : ℕ, ∃ n : ℕ, N ≤ n ∧
       (Game.advantage (ProbComp.eval (prfRealGame id (fun u x => [f u x]) A n))
@@ -332,27 +327,17 @@ theorem IsAIOWF.isDistAIOWF {f : AuxInputFamily} (hf : IsAIOWF f) : IsDistAIOWF 
   obtain ⟨z, hNz, hlt⟩ := hf 1 A hA (max N 2)
   rw [Game.coe_succProbability] at hlt
   refine ⟨z, (le_max_left N 2).trans hNz, fun hclose => ?_⟩
-  let E : Set (List Bool × List Bool) :=
-    {p | p.1.length = f.inputLen z.length ∧ f.eval z p.1 = p.2}
-  have hbound := hclose.symm E
+  have hbound := hclose.symm {p | p.1.length = f.inputLen z.length ∧ f.eval z p.1 = p.2}
   rw [aiTrueJoint_preimage_event_eq_one, ← eval_aiInversionGame_eq_toOuterMeasure] at hbound
-  have hreal : (1 : ℝ) ≤ (ProbComp.eval (aiInversionGame f A z) true).toReal +
-      ((z.length + 1 : ℝ) ^ 1)⁻¹ := by
-    have hfin1 : ProbComp.eval (aiInversionGame f A z) true ≠ ⊤ := PMF.apply_ne_top _ _
-    have hfin2 : ENNReal.ofReal (((z.length + 1 : ℝ) ^ 1)⁻¹) ≠ ⊤ := ENNReal.ofReal_ne_top
-    have hmono := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hfin1, hfin2⟩) hbound
-    rw [ENNReal.toReal_one, ENNReal.toReal_add hfin1 hfin2,
-      ENNReal.toReal_ofReal (by positivity)] at hmono
-    exact hmono
-  have hinv_gt : (1 : ℝ) - ((z.length + 1 : ℝ) ^ 1)⁻¹ ≤
-      (ProbComp.eval (aiInversionGame f A z) true).toReal := by linarith
-  have hsmall : ((z.length + 1 : ℝ) ^ 1)⁻¹ ≤ (1 / 3 : ℝ) := by
-    have hz2 : (3 : ℝ) ≤ (z.length + 1 : ℝ) := by
-      have : 2 ≤ z.length := (le_max_right N 2).trans hNz
-      exact_mod_cast (show 3 ≤ z.length + 1 by omega)
-    rw [pow_one, show (1 / 3 : ℝ) = (3 : ℝ)⁻¹ by norm_num]
-    exact inv_anti₀ (by norm_num) hz2
-  linarith
+  -- The inverter wins with probability below `ε = (|z| + 1)⁻¹`, yet at least `1 - ε > ε`.
+  set ε : ℝ := ((z.length + 1 : ℝ) ^ 1)⁻¹ with hε
+  have hwin := (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by positivity)).2 hlt.le
+  have hlt_one : ENNReal.ofReal ε + ENNReal.ofReal ε < 1 := by
+    have : 2 ≤ z.length := (le_max_right N 2).trans hNz
+    rw [← ENNReal.ofReal_add (by positivity) (by positivity), ENNReal.ofReal_lt_one, hε, pow_one,
+      ← two_mul, ← div_eq_mul_inv, div_lt_one (by positivity)]
+    exact_mod_cast (by omega : 2 < z.length + 1)
+  exact not_lt_of_ge (hbound.trans (by gcongr)) hlt_one
 
 /-- Every auxiliary-input PRG with quadratic stretch `(G.inputLen k) ^ 2 < G.outputLen k` is an
 auxiliary-input one-way function. -/
@@ -361,233 +346,107 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
   intro c A hA N
   by_contra hnot
   push Not at hnot
+  -- The distinguisher accepts `y` when it finds a preimage of `y`: by enumerating the first
+  -- `Ncap z` words when they cover all seeds, and by running the inverter `A` otherwise.
+  let isPre : List Bool → List Bool → List Bool → Bool := fun z x y =>
+    x.length == G.inputLen z.length && G.eval z x == y
   let Ncap : List Bool → ℕ := fun z => 2 * (z.length + 1) ^ (c + 3)
-  let bruteCheck : List Bool → List Bool → Bool := fun z y =>
-    (List.range (Ncap z)).any fun j =>
-      (Ladner.word j).length == G.inputLen z.length && (G.eval z (Ladner.word j) == y)
   let useBrute : List Bool → Bool := fun z =>
     Ladner.capPow 2 (G.inputLen z.length + 1) (Ncap z + 1) <= Ncap z
   let D : List Bool → List Bool → ProbComp Bool := fun z y =>
-    if useBrute z then pure (bruteCheck z y)
+    if useBrute z then pure ((List.range (Ncap z)).any fun j => isPre z (Ladner.word j) y)
     else do
       let x' ← A z y
-      return (x'.length == G.inputLen z.length) && (G.eval z x' == y)
-  have hNcap_poly : ComputableInPolyTime Ncap encBits encUnary := by
+      return isPre z x' y
+  have hD_ppt : IsPPTOn (encProd encBits encBits) encBool (fun p => D p.1 p.2) := by
+    have hin := G.polyTime_inputLen
+    have heval := G.polyTime_eval
     have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
       ComputableInPolyTime.length_bits
-    dsimp only [Ncap]; fun_prop
-  have huseBrute_poly : ComputableInPolyTime useBrute encBits encBool := by
-    have hin : ComputableInPolyTime (fun z : List Bool => G.inputLen z.length) encBits encUnary :=
-      G.polyTime_inputLen.comp ComputableInPolyTime.length_bits
-    dsimp only [useBrute]; fun_prop
-  have hbrute_poly : ComputableInPolyTime (fun p : List Bool × List Bool => bruteCheck p.1 p.2)
-      (encPair encBits encBits) encBool := by
-    have h1 := G.polyTime_inputLen
-    have h2 := G.polyTime_eval
-    dsimp only [bruteCheck]; fun_prop
-  have hD_ppt : IsPPTOn (encPair encBits encBits) encBool (fun p => D p.1 p.2) := by
-    have h1 := G.polyTime_inputLen
-    have h2 := G.polyTime_eval
-    dsimp only [D]; ppt
+    have huse : ComputableInPolyTime useBrute encBits encBool := by
+      dsimp only [useBrute, Ncap]; fun_prop
+    have hbrute : ComputableInPolyTime (fun p : List Bool × List Bool =>
+        (List.range (Ncap p.1)).any fun j => isPre p.1 (Ladner.word j) p.2)
+        (encProd encBits encBits) encBool := by dsimp only [isPre, Ncap]; fun_prop
+    dsimp only [D, isPre]; ppt
   obtain ⟨z, hNz, hdist⟩ := hG.2 (c + 1) D hD_ppt (max N 2)
+  have hinv := hnot z ((le_max_left N 2).trans hNz)
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hdist
-  have hNz_orig : N ≤ z.length := (le_max_left N 2).trans hNz
-  have hz2 : 2 ≤ z.length := (le_max_right N 2).trans hNz
-  have hinv_ge : ((z.length + 1 : ℝ) ^ c)⁻¹ ≤
-      (ProbComp.eval (aiInversionGame G A z) true).toReal := by
-    simpa only [Game.coe_succProbability] using hnot z hNz_orig
-  have himg_prob : ((uniformList (G.outputLen z.length)).toOuterMeasure
-      {y : List Bool | ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y}).toReal ≤
-      (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length := by
-    have hsub : {y : List Bool | ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y}
-        ⊆ ↑((wordsOfLength (G.inputLen z.length)).image (G.eval z)) := by
-      rintro y ⟨x, hx, rfl⟩
-      exact Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨x, mem_wordsOfLength.mpr hx, rfl⟩)
-    have h1 : ((uniformList (G.outputLen z.length)).toOuterMeasure
-        {y : List Bool |
-          ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y}).toReal ≤
-        ((uniformList (G.outputLen z.length)).toOuterMeasure
-          ↑((wordsOfLength (G.inputLen z.length)).image (G.eval z))).toReal :=
-      Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub
-    have h2 := toOuterMeasure_uniformList_finset_le (G.outputLen z.length)
-      ((wordsOfLength (G.inputLen z.length)).image (G.eval z))
-    have hcard : (((wordsOfLength (G.inputLen z.length)).image (G.eval z)).card : ℝ) ≤
-        (2 : ℝ) ^ G.inputLen z.length := by
-      have hc := Finset.card_image_le (f := G.eval z) (s := wordsOfLength (G.inputLen z.length))
-      rw [card_wordsOfLength] at hc
-      exact_mod_cast hc
-    have h2real : ((uniformList (G.outputLen z.length)).toOuterMeasure
-        ↑((wordsOfLength (G.inputLen z.length)).image (G.eval z))).toReal ≤
-        (((wordsOfLength (G.inputLen z.length)).image (G.eval z)).card : ℝ) *
-          ((2 : ℝ) ^ G.outputLen z.length)⁻¹ := by
-      have hfin : ((((wordsOfLength (G.inputLen z.length)).image (G.eval z)).card : ℝ≥0∞) *
-          (1 / (2 : ℝ≥0∞) ^ G.outputLen z.length)) ≠ ⊤ := by
-        apply ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        rw [one_div]
-        exact ENNReal.inv_ne_top.mpr (by positivity)
-      have hm := ENNReal.toReal_mono hfin h2
-      rw [one_div, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-        ENNReal.toReal_pow, ENNReal.toReal_ofNat] at hm
-      exact hm
-    calc _ ≤ _ := h1.trans h2real
-      _ ≤ (2 : ℝ) ^ G.inputLen z.length * ((2 : ℝ) ^ G.outputLen z.length)⁻¹ := by gcongr
-      _ = (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length := by rw [div_eq_mul_inv]
+  rw [Game.coe_succProbability] at hinv
+  -- Write the bounds as powers of `s = (|z| + 1)⁻¹ ≤ 1 / 3`.
+  set s : ℝ := (z.length + 1 : ℝ)⁻¹ with hs_def
+  simp only [← inv_pow] at hinv hdist
+  have hs0 : 0 < s := by positivity
+  have hs : s ≤ 1 / 3 := by
+    have : 2 ≤ z.length := (le_max_right N 2).trans hNz
+    rw [one_div]; exact inv_anti₀ (by norm_num) (by exact_mod_cast (by omega : 3 ≤ z.length + 1))
+  set n := G.inputLen z.length
+  set m := G.outputLen z.length
+  -- `D` accepts only words in the image `T` of the length-`n` seeds, a `2 ^ n / 2 ^ m` fraction.
+  set T := (wordsOfLength n).image (G.eval z)
+  have hD_T : ∀ y ∉ T, ProbComp.eval (D z y) true = 0 := by
+    intro y hy
+    have hpre : ∀ x, isPre z x y = false := fun x => by
+      simpa [isPre] using fun hx hxy => hy (Finset.mem_image.2 ⟨x, mem_wordsOfLength.2 hx, hxy⟩)
+    by_cases hb : useBrute z <;> simp [D, hb, hpre]
+  have hideal : (ProbComp.eval (aiPrgIdealGame G D z) true).toReal ≤ 2 ^ n / 2 ^ m := by
+    refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+    calc ProbComp.eval (aiPrgIdealGame G D z) true ≤ (uniformList m).toOuterMeasure T := by
+          simp only [aiPrgIdealGame, ProbComp.eval_bind, BitString.eval_sampleList,
+            PMF.bind_apply, PMF.toOuterMeasure_apply]
+          refine tsum_le_tsum fun y => ?_
+          by_cases hy : y ∈ T
+          · simpa [Set.indicator_of_mem (Finset.mem_coe.2 hy)] using
+              mul_le_of_le_one_right' (PMF.coe_le_one _ _)
+          · simp [hy, hD_T y hy]
+      _ ≤ T.card * (1 / 2 ^ m) := toOuterMeasure_uniformList_finset_le m T
+      _ ≤ ENNReal.ofReal (2 ^ n / 2 ^ m) := by
+          rw [← mul_div_assoc, mul_one, ENNReal.ofReal_div_of_pos (by positivity)]
+          simp only [ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat]
+          gcongr
+          exact_mod_cast Finset.card_image_le.trans_eq (card_wordsOfLength n)
+  have hdist' := (le_abs_self _).trans hdist
   by_cases hbr : useBrute z = true
-  · have hcap : 2 ^ (G.inputLen z.length + 1) ≤ Ncap z := by
-      dsimp only [useBrute] at hbr
-      rw [decide_eq_true_eq, Ladner.capPow] at hbr
-      omega
-    have hbrute_iff : ∀ y, bruteCheck z y = true ↔
-        ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y := by
-      intro y
-      simp only [bruteCheck, List.any_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq]
-      refine ⟨fun ⟨j, _, h1, h2⟩ => ⟨Ladner.word j, h1, h2⟩, ?_⟩
-      rintro ⟨x, hx, rfl⟩
-      refine ⟨Ladner.index x, ?_, by simp [Ladner.word_index, hx], by simp [Ladner.word_index]⟩
-      have := Ladner.index_add_two_le x
-      rw [hx] at this; omega
-    have hreal_one : (ProbComp.eval (aiPrgRealGame G D z) true).toReal = 1 := by
-      have h1 : ProbComp.eval (aiPrgRealGame G D z) true = 1 := by
-        simp only [aiPrgRealGame, D, hbr, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          BitString.eval_sampleList, PMF.bind_apply]
-        rw [← (uniformList (G.inputLen z.length)).tsum_coe]
-        refine tsum_congr fun v => ?_
-        by_cases hv : v ∈ (uniformList (G.inputLen z.length)).support
-        · have hvlen := length_of_mem_support_uniformList hv
-          simp [(hbrute_iff _).mpr ⟨v, hvlen, rfl⟩]
-        · have hv0 : uniformList (G.inputLen z.length) v = 0 :=
-            not_not.mp ((PMF.mem_support_iff _ _).not.mp hv)
-          simp [hv0]
-      rw [h1, ENNReal.toReal_one]
-    have hideal_le : (ProbComp.eval (aiPrgIdealGame G D z) true).toReal ≤ 1 / 2 := by
-      have heq : ProbComp.eval (aiPrgIdealGame G D z) true =
-          (uniformList (G.outputLen z.length)).toOuterMeasure
-            {y : List Bool |
-              ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y} := by
-        simp only [aiPrgIdealGame, D, hbr, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          BitString.eval_sampleList, PMF.bind_apply, PMF.toOuterMeasure_apply]
-        refine tsum_congr fun u => ?_
-        by_cases hu : bruteCheck z u = true
-        · simp [hu, (hbrute_iff u).mp hu]
-        · have hnot' : ¬ ∃ x, x.length = G.inputLen z.length ∧ G.eval z x = u :=
-            fun h => hu ((hbrute_iff u).mpr h)
-          simp [hu, hnot']
-      rw [heq]
-      have hhalf : (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length ≤ 1 / 2 := by
-        have hlt := hG.1 z.length
-        have hpow : (2 : ℝ) ^ (G.inputLen z.length + 1) ≤ (2 : ℝ) ^ G.outputLen z.length := by
-          exact_mod_cast Nat.pow_le_pow_right (by norm_num) hlt
-        rw [div_le_iff₀ (by positivity)]
-        rw [pow_succ] at hpow
-        linarith
-      exact himg_prob.trans hhalf
-    have hstep : (1 / 2 : ℝ) ≤
-        |(ProbComp.eval (aiPrgRealGame G D z) true).toReal -
-          (ProbComp.eval (aiPrgIdealGame G D z) true).toReal| := by
-      rw [hreal_one]
-      exact (by linarith : (1 / 2 : ℝ) ≤
-        1 - (ProbComp.eval (aiPrgIdealGame G D z) true).toReal).trans (le_abs_self _)
-    have hgt : ((z.length + 1 : ℝ) ^ (c + 1))⁻¹ < 1 / 2 := by
-      have hstrict : (2 : ℝ) < (z.length + 1 : ℝ) ^ (c + 1) := by
-        have h3 : (3 : ℝ) ≤ (z.length + 1 : ℝ) := by
-          exact_mod_cast (show 3 ≤ z.length + 1 by omega)
-        calc (2 : ℝ) < (3 : ℝ) := by norm_num
-          _ = (3 : ℝ) ^ 1 := (pow_one _).symm
-          _ ≤ (z.length + 1 : ℝ) ^ 1 := by simpa using h3
-          _ ≤ (z.length + 1 : ℝ) ^ (c + 1) := pow_le_pow_right₀ (by linarith) (by omega)
-      rw [show (1 / 2 : ℝ) = (2 : ℝ)⁻¹ by norm_num]
-      exact inv_strictAnti₀ (by norm_num) hstrict
-    linarith
-  · have hbrf : useBrute z = false := Bool.eq_false_iff.mpr hbr
-    have hcap_lt : Ncap z < 2 ^ (G.inputLen z.length + 1) := by
-      dsimp only [useBrute] at hbr
-      rw [decide_eq_true_eq, Ladner.capPow] at hbr
-      omega
-    have hreal_eq : ProbComp.eval (aiPrgRealGame G D z) true =
+  · -- Brute force: `D` accepts every generated word, and at most half of the uniform words.
+    have hcap : 2 ^ (n + 1) ≤ Ncap z := by
+      simpa [useBrute, Ladner.capPow] using hbr
+    have hreal : ProbComp.eval (aiPrgRealGame G D z) true = 1 := by
+      refine le_antisymm (PMF.coe_le_one _ _) ?_
+      simp only [aiPrgRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+      refine PMF.le_bind_apply_on_support _ fun v hv => ?_
+      have hvlen := length_of_mem_support_uniformList hv
+      have : Ladner.index v + 2 ≤ 2 ^ (n + 1) := by simpa [hvlen] using Ladner.index_add_two_le v
+      have hany : ((List.range (Ncap z)).any fun j => isPre z (Ladner.word j) (G.eval z v)) :=
+        List.any_eq_true.2 ⟨Ladner.index v, List.mem_range.2 (by omega),
+          by simp [isPre, Ladner.word_index, hvlen]⟩
+      simp [D, hbr, hany]
+    have hhalf : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 2 := by
+      rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_succ]
+      exact pow_le_pow_right₀ one_le_two (hG.1 z.length)
+    rw [hreal, ENNReal.toReal_one] at hdist'
+    linarith [pow_le_of_le_one hs0.le (by linarith) (by omega : c + 1 ≠ 0)]
+  · -- Inversion: `D` wins the real game exactly when `A` inverts, and the image is tiny.
+    have hcap : (z.length + 1) ^ (c + 3) < 2 ^ n := by
+      have : Ncap z < 2 ^ (n + 1) := by simpa [useBrute, Ladner.capPow] using hbr
+      rw [pow_succ 2 n] at this; dsimp only [Ncap] at this; omega
+    have hreal : ProbComp.eval (aiPrgRealGame G D z) true =
         ProbComp.eval (aiInversionGame G A z) true := by
-      simp only [aiPrgRealGame, aiInversionGame, D, hbrf, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_apply]
-      refine tsum_congr fun a => ?_
-      congr 1
-      refine tsum_congr fun a₁ => ?_
-      congr 1
-      simp only [Bool.beq_eq_decide_eq, Bool.decide_and]
-    have hideal_le : (ProbComp.eval (aiPrgIdealGame G D z) true).toReal ≤
-        (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length := by
-      have hle : ProbComp.eval (aiPrgIdealGame G D z) true ≤
-          (uniformList (G.outputLen z.length)).toOuterMeasure
-            {y : List Bool |
-              ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = y} := by
-        simp only [aiPrgIdealGame, D, hbrf, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-          ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_apply, PMF.toOuterMeasure_apply]
-        refine tsum_le_tsum fun u => ?_
-        by_cases hu : ∃ x : List Bool, x.length = G.inputLen z.length ∧ G.eval z x = u
-        · rw [Set.indicator_of_mem (s := {y | ∃ x, x.length = G.inputLen z.length ∧
-              G.eval z x = y}) hu, ← PMF.bind_apply]
-          exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-        · rw [Set.indicator_of_notMem (s := {y | ∃ x, x.length = G.inputLen z.length ∧
-              G.eval z x = y}) hu, ← PMF.bind_apply]
-          have h0 : ((ProbComp.eval (A z u)).bind fun x' =>
-              PMF.pure ((x'.length == G.inputLen z.length) && (G.eval z x' == u))) true = 0 := by
-            simp only [PMF.bind_apply, PMF.pure_apply]
-            rw [tsum_eq_zero_iff]
-            intro x'
-            have hfalse : ¬ (x'.length = G.inputLen z.length ∧ G.eval z x' = u) :=
-              fun hx' => hu ⟨x', hx'⟩
-            simp [hfalse]
-          rw [h0, mul_zero]
-      exact (ENNReal.toReal_mono
-        (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) hle).trans himg_prob
-    have hn_ge2 : 2 ≤ G.inputLen z.length := by
-      have h1 : (z.length + 1) ^ (c + 3) < 2 ^ G.inputLen z.length := by
-        dsimp only [Ncap] at hcap_lt
-        rw [pow_succ' 2] at hcap_lt; omega
-      have h2 : 2 ^ 3 ≤ (z.length + 1) ^ (c + 3) := by
-        calc 2 ^ 3 ≤ (z.length + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-          _ ≤ (z.length + 1) ^ (c + 3) := Nat.pow_le_pow_right (by omega) (by omega)
-      have h3 : 2 ^ 1 < 2 ^ G.inputLen z.length := by omega
-      have h4 := (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).mp h3
-      omega
-    have hgap : G.inputLen z.length + G.inputLen z.length < G.outputLen z.length := by
-      have := hsq z.length; nlinarith
-    have hpow_le : (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length ≤
-        ((z.length + 1 : ℝ) ^ (c + 3))⁻¹ := by
-      have h1 : (z.length + 1) ^ (c + 3) < 2 ^ G.inputLen z.length := by
-        dsimp only [Ncap] at hcap_lt
-        rw [pow_succ' 2] at hcap_lt; omega
-      have h2 : (2 : ℝ) ^ (2 * G.inputLen z.length) ≤ (2 : ℝ) ^ G.outputLen z.length := by
-        exact_mod_cast Nat.pow_le_pow_right (by norm_num)
-          (by omega : 2 * G.inputLen z.length ≤ G.outputLen z.length)
-      have h3 : (2 : ℝ) ^ G.inputLen z.length / (2 : ℝ) ^ G.outputLen z.length ≤
-          ((2 : ℝ) ^ G.inputLen z.length)⁻¹ := by
-        rw [div_le_iff₀ (by positivity)]
-        rw [mul_comm, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-        have : (2 : ℝ) ^ G.inputLen z.length * (2 : ℝ) ^ G.inputLen z.length =
-            (2 : ℝ) ^ (2 * G.inputLen z.length) := by rw [two_mul, pow_add]
-        linarith
-      have h4 : ((2 : ℝ) ^ G.inputLen z.length)⁻¹ ≤ ((z.length + 1 : ℝ) ^ (c + 3))⁻¹ := by
-        apply inv_anti₀ (by positivity)
-        exact_mod_cast h1.le
-      exact h3.trans h4
-    have hdiff : ((z.length + 1 : ℝ) ^ (c + 1))⁻¹ <
-        ((z.length + 1 : ℝ) ^ c)⁻¹ - ((z.length + 1 : ℝ) ^ (c + 3))⁻¹ := by
-      have hbase : (2 : ℝ) ≤ (z.length + 1 : ℝ) := by
-        exact_mod_cast (show 2 ≤ z.length + 1 by omega)
-      have hpos : (0 : ℝ) < (z.length + 1 : ℝ) ^ c := by positivity
-      have hpos_inv : (0 : ℝ) < ((z.length + 1 : ℝ) ^ c)⁻¹ := inv_pos.mpr hpos
-      have h3 : ((z.length + 1 : ℝ) ^ (c + 3))⁻¹ ≤ ((z.length + 1 : ℝ) ^ c)⁻¹ / 8 := by
-        rw [pow_add, mul_inv, div_eq_mul_inv]; gcongr
-        calc (8 : ℝ) = (2 : ℝ) ^ 3 := by norm_num
-          _ ≤ (z.length + 1 : ℝ) ^ 3 := pow_le_pow_left₀ (by norm_num) hbase 3
-      have h1 : ((z.length + 1 : ℝ) ^ (c + 1))⁻¹ ≤ ((z.length + 1 : ℝ) ^ c)⁻¹ / 2 := by
-        rw [pow_add, pow_one, mul_inv, div_eq_mul_inv]; gcongr
-      linarith
-    have habs : (ProbComp.eval (aiInversionGame G A z) true).toReal -
-        (ProbComp.eval (aiPrgIdealGame G D z) true).toReal ≤
-        |(ProbComp.eval (aiPrgRealGame G D z) true).toReal -
-          (ProbComp.eval (aiPrgIdealGame G D z) true).toReal| := by
-      rw [hreal_eq]; exact le_abs_self _
-    linarith
+      simp only [aiPrgRealGame, aiInversionGame, D, isPre, hbr, Bool.false_eq_true, ↓reduceIte,
+        Bool.beq_eq_decide_eq, Bool.decide_and]
+    have htiny : (2 : ℝ) ^ n / 2 ^ m ≤ s ^ (c + 3) := by
+      rw [hs_def, inv_pow]
+      have hm : n + n ≤ m := by have := hsq z.length; nlinarith
+      rw [div_le_iff₀ (by positivity), ← div_eq_inv_mul,
+        le_div_iff₀ (by positivity)]
+      calc 2 ^ n * ((z.length + 1 : ℝ) ^ (c + 3)) ≤ 2 ^ n * 2 ^ n := by
+            gcongr; exact_mod_cast hcap.le
+        _ ≤ 2 ^ m := by rw [← pow_add]; exact pow_le_pow_right₀ one_le_two hm
+    -- `s ^ c ≤ real ≤ ideal + s ^ (c + 1) ≤ s ^ c (s ^ 3 + s)`
+    rw [hreal, pow_succ] at hdist'
+    rw [pow_add] at htiny
+    have hc := pow_pos hs0 c
+    linarith [mul_le_mul_of_nonneg_left hs hc.le,
+      mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hs0.le hs 3) hc.le]
 
 /-- Existence of polynomial-stretch auxiliary-input PRGs implies the existence of an
 auxiliary-input one-way function. -/
@@ -595,37 +454,29 @@ theorem ExistsAIPRG.exists_aiOWF (h : ExistsAIPRG) : ∃ f : AuxInputFamily, IsA
   obtain ⟨G, hG, hsq⟩ := h 2
   exact ⟨G, hG.isAIOWF_of_sq_lt hsq⟩
 
+/-- A negligible function drops strictly below `(n + 1)⁻ᵈ` at arbitrarily large `n`. -/
+private theorem Negligible.exists_ge_lt_inv_pow {ε : ℕ → ℝ≥0} (hε : Negligible ε) (d N : ℕ) :
+    ∃ n, N ≤ n ∧ (ε n : ℝ) < ((n + 1 : ℝ) ^ d)⁻¹ := by
+  obtain ⟨M, hM⟩ := Filter.eventually_atTop.1 (hε.eventually_le_inv_polynomial
+    (p := fun n => 2 * (n + 1) ^ d) (by fun_prop) fun n => by positivity)
+  refine ⟨max N M, le_max_left N M, (hM _ (le_max_right N M)).trans_lt ?_⟩
+  have : (0 : ℝ) < ((max N M : ℝ) + 1) ^ d := by positivity
+  push_cast
+  rw [one_div]
+  exact inv_strictAnti₀ this (by linarith)
+
 /-- Every standard uniform one-way function is infinitely-often one-way. -/
-theorem OneWay.isIoOWF {f : List Bool → List Bool} (hf : OneWay f) : IsIoOWF f := by
-  refine ⟨hf.polyTime, fun d A hA N => ?_⟩
-  have hneg := (hf.oneWayOn (valid := fun m x' => decide (x'.length = m))).negligible A hA
-  have hev := hneg.eventually_le_inv_polynomial
-    (p := fun n => 2 * (n + 1) ^ d) (by fun_prop) (fun n => by positivity)
-  rw [Filter.eventually_atTop] at hev
-  obtain ⟨M, hM⟩ := hev
-  refine ⟨max N M, le_max_left N M, ?_⟩
-  have hle := hM (max N M) (le_max_right N M)
-  have hlt : (1 : ℝ) / (2 * (max N M + 1 : ℕ) ^ d : ℕ) <
-      (((max N M : ℕ) + 1 : ℝ) ^ d)⁻¹ := by
-    rw [one_div]; push_cast
-    apply inv_strictAnti₀ (by positivity)
-    have hpos : (0 : ℝ) < ((max N M : ℝ) + 1) ^ d := by positivity
-    linarith
-  exact lt_of_le_of_lt hle hlt
+theorem OneWay.isIoOWF {f : List Bool → List Bool} (hf : OneWay f) : IsIoOWF f :=
+  ⟨hf.polyTime, fun d A hA =>
+    (hf.oneWayOn (valid := fun m x' => decide (x'.length = m)) |>.negligible A hA)
+      |>.exists_ge_lt_inv_pow d⟩
 
 /-- Every standard uniform pseudorandom generator is infinitely-often pseudorandom. -/
 theorem PseudorandomGenerator.isIoPRG {G : List Bool → List Bool} {len : ℕ → ℕ}
     (hG : PseudorandomGenerator G len) : IsIoPRG G len := by
   refine ⟨hG.polyTime, hG.length_eq, hG.stretch, fun d A hA N => ?_⟩
-  have hneg := hG.indistinguishable A hA
-  have hev := hneg.eventually_le_inv_polynomial
-    (p := fun n => (n + 1) ^ d) (by fun_prop) (fun n => by positivity)
-  rw [Filter.eventually_atTop] at hev
-  obtain ⟨M, hM⟩ := hev
-  refine ⟨max N M, le_max_left N M, ?_⟩
-  have hle := hM (max N M) (le_max_right N M)
-  simpa only [eval_prgRealGame, eval_prgIdealGame, one_div, Nat.cast_pow, Nat.cast_add,
-    Nat.cast_one] using hle
+  obtain ⟨n, hn, hlt⟩ := (hG.indistinguishable A hA).exists_ge_lt_inv_pow d N
+  exact ⟨n, hn, by simpa only [eval_prgRealGame, eval_prgIdealGame] using hlt.le⟩
 
 /-- Wrap a uniform polynomial-time bitstring function with an exact length schedule as an
 `AuxInputFamily` that ignores the auxiliary string `z` except for its length. -/
@@ -644,10 +495,10 @@ private def ofUniformFamily (f : List Bool → List Bool) (len : ℕ → ℕ)
 uniform PPT program parameterized by `n`. -/
 private theorem isPPT_replicateFalse {β : Type} {encOut : β ↪ List Bool}
     {A : List Bool → List Bool → ProbComp β}
-    (hA : IsPPTOn (encPair encBits encBits) encOut (fun p => A p.1 p.2)) :
+    (hA : IsPPTOn (encProd encBits encBits) encOut (fun p => A p.1 p.2)) :
     IsPPT encOut (fun n y => A (List.replicate n false) y) := by
   have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2))
-      (encPair encUnary encBits) (encPair encBits encBits) :=
+      (encProd encUnary encBits) (encProd encBits encBits) :=
     ((ComputableInPolyTime.bitsReplicate false).comp
       (ComputableInPolyTime.fst encUnary encBits)).prod
       (ComputableInPolyTime.snd encUnary encBits)
@@ -685,12 +536,12 @@ theorem IsIoPRF.exists_aiPRF {f : List Bool → List Bool → Bool} (hf : IsIoPR
     { inputLen := id
       eval := fun _ u x => f u x
       polyTime_inputLen := ComputableInPolyTime.id'
-      polyTime_eval := hpoly.comp (ComputableInPolyTime.snd encBits (encPair encBits encBits)) }
+      polyTime_eval := hpoly.comp (ComputableInPolyTime.snd encBits (encProd encBits encBits)) }
   refine ⟨F, fun d A hA N => ?_⟩
   let A_unif : OracleDistinguisher := fun n _ => A (List.replicate n false)
   have hA_unif : IsOraclePPT encBool A_unif := by
     have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits :=
+        (encProd encUnary encBits) encBits :=
       (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst encUnary encBits)
     exact hA.preprocess hrep
   obtain ⟨n, hNn, hlt⟩ := hsec d A_unif hA_unif N

@@ -72,15 +72,15 @@ example (constraint : Bool → Bool → Bool) (σ : Fin 2 → Bool)
 example : ComputableInPolyTime
     (fun p : (Bool → Bool → Bool) × (Fin 5 × Rand Bool) × Fin 6 =>
       Encoded.SelectedHadamardTester.query p.1 p.2.1 p.2.2)
-    (encPair (encPi (encPi encBool))
-      (encPair (encFinEnum (Fin 5 × Rand Bool)) (encFinEnum (Fin 6))))
+    (encProd (encPi (encPi encBool))
+      (encProd (encFinEnum (Fin 5 × Rand Bool)) (encFinEnum (Fin 6))))
     (encFinEnum (Pos Bool)) := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : (Bool → Bool → Bool) × (Fin 5 × Rand Bool) × (Fin 6 → Bool) =>
       Encoded.SelectedHadamardTester.accepts p.1 p.2.1 p.2.2)
-    (encPair (encPi (encPi encBool))
-      (encPair (encFinEnum (Fin 5 × Rand Bool)) (encPi encBool))) encBool := by polytime
+    (encProd (encPi (encPi encBool))
+      (encProd (encFinEnum (Fin 5 × Rand Bool)) (encPi encBool))) encBool := by polytime
 
 private def rejectingGraph : ConstraintGraph Unit Unit Bool where
   src _ := ()
