@@ -83,9 +83,9 @@ register_result "mash-third-order-odd-seed" where
     and any accumulator seeds below 2^n with the first one odd, the accumulators are back at \
     their seeds exactly at the multiples of 2^(n+1): the exact return period of the \
     accumulators is 2^(n+1), the maximal period MASH.period 3 (2^n). The table's minimum and \
-    maximum sequence lengths, both 2^(n₀+1), are read as this return period, as in the \
-    paper's own proofs, which define the period by e[n] = e[n + N] on the accumulator \
-    residues (Appendix I, Eq. 45, p. 2636). From cycle 3 on \
+    maximum sequence lengths, both 2^(n₀+1), are read as this return period, the \
+    notion of the paper's own period proofs (Appendices I–II, for its modified structure), \
+    which require e[n] = e[n + N] of the accumulator residues (Eq. 45, p. 2636). From cycle 3 on \
     the minimal period of the whole state divides 2^(n+1) (minimalPeriod_runState_dvd); the \
     minimal period of the output is not proved separately. The source proves orders 1 to 3 in \
     its reference [13]; the other rows of Table I are not covered."
