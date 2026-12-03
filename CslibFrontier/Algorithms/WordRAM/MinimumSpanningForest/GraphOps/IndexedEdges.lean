@@ -90,6 +90,13 @@ theorem HoldsIndexedEdges.congr {n : ℕ} {base : ℕ} {es : List (IndexedEdge n
   exact ⟨(heq _ (by omega) (by omega)).trans hu, (heq _ (by omega) (by omega)).trans hv,
     (heq _ (by omega) (by omega)).trans hw, (heq _ (by omega) (by omega)).trans hid⟩
 
+/-- Both endpoints of every edge stored in a stride-4 `HoldsIndexedEdges` array are `< n`. -/
+theorem HoldsIndexedEdges.endpoints_lt {n base : ℕ} {es : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (h : HoldsIndexedEdges base es mem) :
+    ∀ j < es.length, mem (base + 4 * j) < n ∧ mem (base + 4 * j + 1) < n := fun j hj => by
+  obtain ⟨hu, hv, _, _⟩ := h j hj
+  exact ⟨hu ▸ (es[j]'hj).u.isLt, hv ▸ (es[j]'hj).v.isLt⟩
+
 /-- Appends two contiguous stride-4 `HoldsIndexedEdges` regions. -/
 theorem holdsIndexedEdges_append {n : ℕ} {base : ℕ} {xs ys : List (IndexedEdge n)}
     {mem : ℕ → ℕ} (hx : HoldsIndexedEdges base xs mem)

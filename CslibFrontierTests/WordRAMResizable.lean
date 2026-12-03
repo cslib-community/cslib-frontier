@@ -44,6 +44,25 @@ namespace CslibFrontierTests.WordRAMResizable
 open scoped ENNReal
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 
+/-- The generic interpreter rejects loads and stores whose address equals the frontier. -/
+example (w L : ℕ) (x : WordRAM.Data 2) (ha : x.regs 0 = L) :
+    Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.load 1 0)) x =
+        none ∧
+      Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.store 0 1)) x =
+        none := by
+  simp [Cslib.Program.Code.eval, boundedInstructionSet, WordRAM.Op.BoundedAccess, ha]
+
+/-- A register-only until-loop can execute at frontier zero. Copying the second register into the
+first makes the loop exit on its next test, after four flat instructions. -/
+example (w : ℕ) (x : WordRAM.Data 2) (hne : x.regs 0 ≠ x.regs 1) :
+    ExecBoundedExact w 0 (.loopUntil (.eq 0 1) (.op (.copy 0 1)) : Code .standard 2)
+      x (x.set 0 (x.regs 1)) 4 := by
+  refine ExecBoundedExact.loopUntil_iter (y := x.set 0 (x.regs 1)) (m := 1) (n := 1) ?_ ?_ ?_
+  · exact hne
+  · exact .op trivial rfl
+  · apply ExecBoundedExact.loopUntil_exit
+    simp [Cond.holds_eq, WordRAM.Data.set_regs]
+
 /-! ## 1. `by realize` → `RealizesBounded` → `RDemonicExec` → `ExecRProgramDist` -/
 
 /-- Single-word encoding. -/
@@ -475,6 +494,18 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
   exact ⟨hnc, hQy.2⟩
 
 /-! ## 4. Soundness checks (`not_execRProgramDist_halt`) -/
+
+/-- The resizable embedding retains a zero-length prefix, a single exit branch, and the draw. -/
+example {r : ℕ} (pc : ℕ) (c : Cond r) (dst src : Fin r) :
+    (RCode.ofCode (B := .exact) (.seq .skip (.loopUntil c (.rand dst src)))).assemble pc =
+      [.branch c (pc + 3), .rand dst src, .jump pc] := rfl
+
+/-- A satisfied until guard reaches the halt in one step and preserves the frontier. -/
+example {r w : ℕ} (i : Fin r) (x : RData r) (body : RCode .exact r) :
+    ExecRProgramDist w ((RCode.loopUntil (.eq i i) body).program i) i x (PMF.pure x) (1 + 1)
+      x.frontier :=
+  (ExecRCodeDist.loopUntil_exit (body := body) le_rfl (show (Cond.eq i i).Holds x.toData from rfl))
+    |>.toExecRProgramDist i
 
 /-- A 1-instruction `[.halt out]` stub cannot satisfy `ExecRProgramDist` for a transition that grows
 `frontier` by `4` words. -/

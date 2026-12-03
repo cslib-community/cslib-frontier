@@ -36,7 +36,9 @@ the stateless relay in `Machine.IsPPTFamily.comp_of_replyBounded_subsingleton`.
 whose replies are bounded relative to its encoded state, when the caller's growth bound does
 not depend on the reply bound and its per-activation request cost (`WordInterface.requestCost`)
 is polynomially bounded; `PPTCertificate.exists_steady_of_subsingleton` supplies that steady
-growth bound for any caller with subsingleton state.
+growth bound for any caller with subsingleton state. `SteadyAdversaryAdmissible` packages those
+caller premises for a UC adversary over `WordPort`s, and `steadyAdversaryAdmissible_dummy`
+discharges them unconditionally for `dummyAdversary`.
 `Machine.IsReplyBounded.comp` transports global bounds on both machines' replies to
 the exported replies of the composite.
 These are original library constructions for strict PPT.
@@ -265,21 +267,26 @@ theorem WordInterface.mem_support_lowerWith_query (iJ : WordInterface J) (q : ι
     iJ.decodeReply_reply q r⟩
   simp [ProbOracleComp.query]
 
-/-- The projected caller result is supported at the internal prefix. Any measure of
-callee state that is nonincreasing on a single step is nonincreasing across the run. -/
-private theorem runFrom_bounds {α : Type} (m : Machine I J)
-    (iI : WordInterface I) (iJ : WordInterface J) (b L : ℕ) (size : m.State → ℕ)
-    (step : ∀ q s (y : J q × m.State),
+private theorem runFrom_support_bounds {α β : Type} {m : Machine I J}
+    {iI : WordInterface I} {iJ : WordInterface J} {b L : ℕ}
+    (Bud : β → ProbOracleComp J α → Prop) (Inv : β → m.State → Prop)
+    (Post : β → m.State → m.State → Prop)
+    (hpure : ∀ B s, Inv B s → Post B s s)
+    (hsample : ∀ B k (cont : probOracleSpec J (.inl k) → ProbOracleComp J α) u,
+      Bud B (.liftBind (.inl k) cont) → Bud B (cont u))
+    (hquery : ∀ B q (cont : probOracleSpec J (.inr q) → ProbOracleComp J α) s (y : J q × m.State),
+      Bud B (.liftBind (.inr q) cont) → Inv B s →
       y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
-      (iJ.reply q y.1).length ≤ L ∧ size y.2 ≤ size s)
-    (prog : ProbOracleComp J α) (s : m.State) (x : α × m.State)
+      ∃ B', (iJ.reply q y.1).length ≤ L ∧ Bud B' (cont y.1) ∧ Inv B' y.2 ∧
+        ∀ s', Post B' y.2 s' → Post B s s')
+    (prog : ProbOracleComp J α) (B : β) (hB : Bud B prog) (s : m.State) (hs : Inv B s)
+    (x : α × m.State)
     (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
-    x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L prog) ∧ size x.2 ≤ size s := by
-  induction prog generalizing s x with
+    x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L prog) ∧ Post B s x.2 := by
+  induction prog generalizing B s x with
   | pure a =>
-    change x ∈ OracleComp.support (pure (a, s) : WordOracleComp iI.Channel _) at hx
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-    exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], le_rfl⟩
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure (by exact hx)
+    exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], hpure B s hs⟩
   | liftBind op cont ih =>
     cases op with
     | inl k =>
@@ -289,27 +296,46 @@ private theorem runFrom_bounds {α : Type} (m : Machine I J)
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_sample] at hx
       obtain ⟨u, _, hu⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain ⟨hu', bound⟩ := ih u s x hu
-      refine ⟨?_, bound⟩
-      change x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont))
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample]
-      exact OracleComp.mem_supportWith_bind_iff.mpr ⟨u, by simp [PMF.uniformOfFintype_apply], hu'⟩
+      obtain ⟨hu', bound⟩ := ih u B (hsample B k cont u hB) s hs x hu
+      exact ⟨by
+        change x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont))
+        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_sample]
+        exact OracleComp.mem_supportWith_bind_iff.mpr
+          ⟨u, by simp [PMF.uniformOfFintype_apply], hu'⟩,
+        bound⟩
     | inr q =>
       change x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
         (m.runFrom (ProbOracleComp.query q >>= cont) s)) at hx
       rw [Machine.runFrom_bind, Machine.runFrom_query] at hx
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hx
       obtain ⟨y, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain ⟨hq, hs⟩ := step q s y hy
-      obtain ⟨hout, hend⟩ := ih y.1 y.2 x hx'
-      refine ⟨?_, hend.trans hs⟩
-      change x.1 ∈ OracleComp.support
-        (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q >>= cont))
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-      exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 L hq, hout⟩
+      obtain ⟨B', hq, hB', hs', hpost⟩ := hquery B q cont s y hB hs hy
+      obtain ⟨hout, hend⟩ := ih y.1 B' hB' y.2 hs' x hx'
+      exact ⟨by
+        change x.1 ∈ OracleComp.support
+          (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q >>= cont))
+        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+        exact OracleComp.mem_supportWith_bind_iff.mpr
+          ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 L hq, hout⟩,
+        hpost x.2 hend⟩
+
+/-- The projected caller result is supported at the internal prefix. Any measure of
+callee state that is nonincreasing on a single step is nonincreasing across the run. -/
+private theorem runFrom_bounds {α : Type} (m : Machine I J)
+    (iI : WordInterface I) (iJ : WordInterface J) (b L : ℕ) (size : m.State → ℕ)
+    (step : ∀ q s (y : J q × m.State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
+      (iJ.reply q y.1).length ≤ L ∧ size y.2 ≤ size s)
+    (prog : ProbOracleComp J α) (s : m.State) (x : α × m.State)
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
+    x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L prog) ∧ size x.2 ≤ size s :=
+  runFrom_support_bounds (fun _ _ => True) (fun _ _ => True) (fun _ s s' => size s' ≤ size s)
+    (fun _ _ _ => le_rfl) (fun _ _ _ _ _ => trivial)
+    (fun _ q _ s y _ _ hy =>
+      let ⟨hq, hs⟩ := step q s y hy; ⟨(), hq, trivial, trivial, fun _ h => h.trans hs⟩)
+    prog () trivial s trivial x hx
 
 section BoundedState
 
@@ -526,45 +552,19 @@ private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInte
     (s : m.State) (hs : size s + K * B ≤ M) (x : α × m.State)
     (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
     x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ M prog) ∧
-      size x.2 ≤ size s + K * B := by
-  induction prog generalizing B s x with
-  | pure a =>
-    change x ∈ OracleComp.support (pure (a, s) : WordOracleComp iI.Channel _) at hx
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-    exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], Nat.le_add_right _ _⟩
-  | liftBind op cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
-    cases op with
-    | inl k =>
-      change x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
-        (m.runFrom (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s)) at hx
-      rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hx
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample] at hx
-      obtain ⟨u, _, hu⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain ⟨hu', bound⟩ := ih u (B - 0) (hcont u) s (by rwa [Nat.sub_zero]) x hu
-      refine ⟨?_, by rwa [Nat.sub_zero] at bound⟩
-      change x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ M
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont))
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample]
-      exact OracleComp.mem_supportWith_bind_iff.mpr ⟨u, by simp [PMF.uniformOfFintype_apply], hu'⟩
-    | inr q =>
-      change x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
-        (m.runFrom (ProbOracleComp.query q >>= cont) s)) at hx
-      rw [Machine.runFrom_bind, Machine.runFrom_query] at hx
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hx
-      obtain ⟨y, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+      size x.2 ≤ size s + K * B :=
+  runFrom_support_bounds
+    (fun B p => OracleComp.IsCostBounded iJ.requestCost p B)
+    (fun B s => size s + K * B ≤ M) (fun B s s' => size s' ≤ size s + K * B)
+    (fun _ _ _ => Nat.le_add_right _ _)
+    (fun _ _ _ u hB => (OracleComp.IsCostBounded.liftBind_iff.mp hB).2 u)
+    (fun B q _ s y hB hs hy => by
+      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
       obtain ⟨hq, hsz⟩ := step q s y hy
       obtain ⟨hrep, hgrow⟩ := cost_step_bounds hle hs hsz
-      obtain ⟨hout, hend⟩ := ih y.1 (B - ((iJ.request q).length + 1)) (hcont y.1) y.2
-        (hgrow.trans hs) x hx'
-      refine ⟨?_, hend.trans hgrow⟩
-      change x.1 ∈ OracleComp.support
-        (ProbOracleComp.lowerWith iJ M (ProbOracleComp.query q >>= cont))
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-      exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 M (hq.trans hrep), hout⟩
+      exact ⟨B - ((iJ.request q).length + 1), hq.trans hrep, hcont y.1, hgrow.trans hs,
+        fun _ hend => hend.trans hgrow⟩)
+    prog B hB s hs x hx
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
@@ -668,6 +668,52 @@ theorem PPTCertificate.exists_steady_of_subsingleton {M : ℕ → Finset (Fin n)
   have := hM p.secParam p.corrupted
   rw [← hs', Subsingleton.elim s' s]
   exact Nat.le_add_right _ _
+
+/-- Structural admissibility predicate for a UC adversary `A` relative to imported network port
+`net` and exported control port `control`, packaging the caller premises of
+`PPTCertificate.isPPT_comp_of_steady` (#8377, #5293; migrating sibling construction-specific
+admissibility predicates is tracked in #5293).
+
+* `steady` (per-activation additive state growth independent of `PPTParam.replyBound`) excludes
+  stateful adversaries that retain replies across activations.
+* `sends` (`IsCostBounded requestCost` on the unlowered handler quantified over all states and
+  untruncated replies) excludes adversaries whose request lengths depend on untruncated replies.
+
+`dummyAdversary` satisfies both fields unconditionally (`steadyAdversaryAdmissible_dummy`).
+Removing this admissibility restriction for general strict-PPT adversaries is tracked in #5293. -/
+structure SteadyAdversaryAdmissible {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
+    (net : WordPort NetQ NetR) (control : WordPort AdvQ AdvR)
+    (A : Adversary n AdvQ AdvR NetQ NetR) : Prop where
+  /-- `A` admits a strict-PPT certificate whose additive growth ignores `PPTParam.replyBound`. -/
+  steady : ∃ cert : PPTCertificate A (WordInterface.net net) (WordInterface.net control),
+    ∀ (p : PPTParam n) (b : ℕ) (req : List Bool),
+      cert.growth ⟨p.secParam, b, p.corrupted⟩ req ≤ cert.growth p req
+  /-- Per-activation `WordInterface.requestCost` of `A` is bounded by a uniform polytime unary
+  function of `(p, req)`. -/
+  sends : ∃ budget : PPTParam n → List Bool → ℕ,
+    ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary ∧
+    ∀ (p : PPTParam n) (req : List Bool) (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded (WordInterface.net net).requestCost
+        (((A p.secParam p.corrupted).handle (control.queryDecoder.decode req)).run s)
+        (budget p req)
+
+/-- `dummyAdversary` satisfies `SteadyAdversaryAdmissible` unconditionally for any network port
+`net` (#8377, #5293). -/
+theorem steadyAdversaryAdmissible_dummy (n : ℕ) {NetQ NetR : Type} (net : WordPort NetQ NetR) :
+    SteadyAdversaryAdmissible net net (dummyAdversary n NetQ NetR) where
+  steady := by
+    obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary n net
+    exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
+  sends := ⟨fun _ req => (net.query (net.queryDecoder.decode req)).length + 1,
+    (ComputableInPolyTime.length_bits.comp
+      (net.queryDecoder.computableInPolyTime.encoding_comp.comp
+        (ComputableInPolyTime.snd (encPPTParam n) encBits))).unary_add'
+      (ComputableInPolyTime.const 1),
+    fun _ req _ => ((OracleComp.IsCostBounded.query
+      (cost := (WordInterface.net net).requestCost)
+      (Sum.inr (net.queryDecoder.decode req))).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by simp [WordInterface.net])⟩
 
 /-! ### Composition via a reflexive-transitive callee step relation -/
 

@@ -498,7 +498,7 @@ private theorem incOdomProg_digits_le (n L : ℕ) {s : Memory.State}
     ∀ j < L, ((Memory.spec 0).clientState s (incOdomProg (n, L))).mem (digitBase n + j) ≤ 2 := by
   unfold incOdomProg
   rw [clientState_bind_read, clientState_bind, clientState_pure]
-  refine (iterate_fst_inv incOdomStep n L 1
+  refine (iterate_fst_inv incOdomStep n L
     (fun _ _ st => ∀ i < L, st.mem (digitBase n + i) ≤ 2)
     (fun j _ carry st hle => by
       unfold incOdomStep; dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
@@ -517,7 +517,7 @@ private theorem incOdomProg_digits_le (n L : ℕ) {s : Memory.State}
         · subst hij; rw [Function.update_self]; decide
         · rw [Function.update_of_ne (by omega)]; exact hle i hi
       · rw [clientResult_pure, clientState_pure]; exact ⟨rfl, hle⟩)
-    hdig).2
+    1 s hdig).2
 
 /-- Soundness and completeness of the base-3 odometer compression search `compressProg`. -/
 theorem compressProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]

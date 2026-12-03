@@ -57,52 +57,17 @@ abbrev LoopAccArgs.idx (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.1
 /-- Current accumulator or carry encoded in a `(n, (idx, acc))` step-argument tuple. -/
 abbrev LoopAccArgs.acc (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.2
 
-/-- Forward-counting invariant induction for an `iterate` loop on `ℕ` whose step increments its
-counter (`0 .. m - 1`). -/
-theorem iterate_nat_inv {δ : Type} (body : δ × ℕ → Memory.Prog ℕ) (d : δ) (m : ℕ)
-    (Inv : ℕ → Memory.State → Prop)
-    (hstep : ∀ i < m, ∀ t, Inv i t →
-      (Memory.spec 0).clientResult t (body (d, i)) = i + 1 ∧
-        Inv (i + 1) ((Memory.spec 0).clientState t (body (d, i))))
-    {s : Memory.State} (h₀ : Inv 0 s) :
-    (Memory.spec 0).clientResult s (iterate body d m 0) = m ∧
-      Inv m ((Memory.spec 0).clientState s (iterate body d m 0)) := by
-  have h := iterate_invariant_of body d
-    (fun rem i t => i + rem = m ∧ Inv i t)
-    (fun rem i t ⟨hsum, hi⟩ => by
-      obtain ⟨hres, hinv⟩ := hstep i (by omega) t hi
-      exact ⟨by rw [hres]; omega, hres ▸ hinv⟩)
-    (n := m) (a := 0) (s := s) ⟨Nat.zero_add _, h₀⟩
-  have heq : (Memory.spec 0).clientResult s (iterate body d m 0) = m := by omega
-  exact ⟨heq, by rw [heq] at h; exact h.2⟩
-
-/-- Forward-counting invariant induction for an `iterate` loop on `ℕ × β` whose step increments
-its first coordinate (`0 .. m - 1`). -/
-theorem iterate_fst_inv {δ β : Type} (body : δ × (ℕ × β) → Memory.Prog (ℕ × β)) (d : δ)
-    (m : ℕ) (b₀ : β) (Inv : ℕ → β → Memory.State → Prop)
-    (hstep : ∀ i < m, ∀ b t, Inv i b t →
-      let r := (Memory.spec 0).clientResult t (body (d, (i, b)))
-      r.1 = i + 1 ∧ Inv (i + 1) r.2 ((Memory.spec 0).clientState t (body (d, (i, b)))))
-    {s : Memory.State} (h₀ : Inv 0 b₀ s) :
-    let r := (Memory.spec 0).clientResult s (iterate body d m (0, b₀))
-    r.1 = m ∧ Inv m r.2 ((Memory.spec 0).clientState s (iterate body d m (0, b₀))) := by
-  have h := iterate_invariant_of body d
-    (fun rem (ib : ℕ × β) t => ib.1 + rem = m ∧ Inv ib.1 ib.2 t)
-    (fun rem ib t ⟨hsum, hi⟩ => by
-      obtain ⟨hres, hinv⟩ := hstep ib.1 (by omega) ib.2 t hi
-      exact ⟨by rw [hres]; omega, hres ▸ hinv⟩)
-    (n := m) (a := (0, b₀)) (s := s) ⟨Nat.zero_add _, h₀⟩
-  have heq : ((Memory.spec 0).clientResult s (iterate body d m (0, b₀))).1 = m := by omega
-  exact ⟨heq, by rw [heq] at h; exact h.2⟩
-
 /-- Frame lemma along an indexed iteration preserving the first state coordinate. -/
 theorem preservesAt_iterate_fst {a : ℕ} {δ β : Type}
     {body : δ × (ℕ × β) → Memory.Prog (ℕ × β)} {d : δ}
     {m : ℕ} (b₀ : β) (hstep : ∀ i < m, ∀ b, PreservesAt a (body (d, (i, b))) ∧
       ∀ s, ((Memory.spec 0).clientResult s (body (d, (i, b)))).1 = i + 1) :
     PreservesAt a (iterate body d m (0, b₀)) := fun s =>
-  (iterate_fst_inv body d m b₀ (fun _ _ t => t.mem a = s.mem a)
-    (fun i hi b t hmem => ⟨(hstep i hi b).2 t, ((hstep i hi b).1 t).trans hmem⟩) rfl).2
+  (iterate_fst_inv body d m (fun _ _ t => t.mem a = s.mem a)
+    (fun i hi b t hmem =>
+      let ⟨hp, hr⟩ := hstep i hi b
+      ⟨hr t, (hp t).trans hmem⟩)
+    b₀ s rfl).2
 
 /-- Splitting a universal quantifier over `v : Fin n` with `v.val < k + 1`. -/
 theorem forall_fin_lt_succ {n k : ℕ} (hk : k < n) {P : Fin n → Prop} :
@@ -183,14 +148,6 @@ theorem copyRange_realizes :
 abbrev MemReady (w n : ℕ) (s : Memory.State) : Prop :=
   Memory.WellFormed w s ∧ octWorkspace n ≤ s.frontier
 
-theorem validHistory_bind_ready {α β : Type} {w n : ℕ} {s : Memory.State}
-    (hs : MemReady w n s) {p : Memory.Prog α} {q : α → Memory.Prog β}
-    (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hq : ∀ x t, MemReady w n t →
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (q x))) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) :=
-  validHistory_bind_step hp (hq _ _ (MonotoneMemInv.pres hs hp))
-
 theorem memReady_write {w n : ℕ} {s : Memory.State} (hs : MemReady w n s) (a v : ℕ)
     (hv : Fits w v) : MemReady w n ⟨Function.update s.mem a v, s.frontier⟩ := by
   refine ⟨⟨hs.1.frontier_fits, fun b => ?_⟩, hs.2⟩
@@ -226,15 +183,13 @@ theorem validHistory_copyRange {w n : ℕ} {d : (ℕ × ℕ) × ℕ} {s : Memory
   rcases d with ⟨⟨srcB, dstB⟩, len⟩
   change (Memory.spec w).ValidHistory s
     ((Memory.spec w).clientHistory s (do let _ ← iterate copyStep (srcB, dstB) len 0; pure ()))
-  refine validHistory_bind_step
-    (validHistory_iterate_nat (Inv := MemReady w n) len 0 (fun idx hidx t ht => ⟨?_, ?_⟩) hs)
-    (validHistory_pure _ _ _)
-  · unfold copyStep
-    dsimp only at hsrc hdst ⊢
-    exact validHistory_read_bind (by have := ht.2; omega)
-      (validHistory_write_bind (by have := ht.2; omega) (ht.1.mem_fits _)
-        (validHistory_pure _ _ _))
-  · unfold copyStep; simp only [client_simps]
+  refine validHistory_iterate_nat_bind hs (fun idx hidx t ht => ⟨?_, rfl⟩)
+    fun _ _ _ => validHistory_pure _ _ _
+  unfold copyStep
+  dsimp only at hsrc hdst ⊢
+  exact validHistory_read_bind (by have := ht.2; omega)
+    (validHistory_write_bind (by have := ht.2; omega) (ht.1.mem_fits _)
+      (validHistory_pure _ _ _))
 
 theorem memoryCost_copyRange_le (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (copyRange d) s ≤ 2 * d.2 := by
@@ -248,16 +203,12 @@ theorem memoryCost_copyRange_le (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
 
 theorem preservesAt_copyRange {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     (hout : let ((_, dst), len) := d; a < dst ∨ dst + len ≤ a) :
-    PreservesAt a (copyRange d) := fun s => by
+    PreservesAt a (copyRange d) := by
   rcases d with ⟨⟨src, dst⟩, len⟩
-  unfold copyRange
-  rw [StateTransitionSpec.clientState_bind]
-  change ((Memory.spec 0).clientState s (iterate copyStep (src, dst) len 0)).mem a = s.mem a
-  refine (iterate_nat_inv copyStep (src, dst) len (fun _ t => t.mem a = s.mem a)
-    (fun idx hidx t hmem => by
-      unfold copyStep
-      simp only [client_simps, true_and]
-      exact (Function.update_of_ne (by omega) _ t.mem).trans hmem) rfl).2
+  refine preservesAt_bind (preservesAt_iterate_nat fun idx hidx => ⟨?_, fun _ => rfl⟩)
+    fun _ => preservesAt_pure _ _
+  exact preservesAt_bind (preservesAt_read _ _) fun _ =>
+    preservesAt_bind (preservesAt_write _ (by omega)) fun _ => preservesAt_pure _ _
 
 theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))
@@ -278,7 +229,7 @@ theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : 
       by_cases h : i = idx
       · subst h; simpa using hsrc i hidx
       · exact (Function.update_of_ne (by omega) _ _).trans (hdst i (by omega)))
-    ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩).2.2
+    s ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩).2.2
 
 /-- Invariant asserting that row-major adjacency matrix of `G` resides at memory offset `3`. -/
 @[expose] def MatrixLoaded {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]

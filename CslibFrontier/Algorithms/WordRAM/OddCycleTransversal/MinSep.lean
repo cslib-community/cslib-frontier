@@ -464,7 +464,7 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
         simp only [client_simps]
         refine ⟨trivial, htb_flow, f, hf_tb, Or.inl ?_⟩
         rw [← f.resDist_lt_card_iff_resReachable, Fintype.card_fin, ← hd1_eq]; exact hd1)
-    ⟨fun a ha => hs1.2 a (Or.inl ha), Network.Flow.zero N, hf0, Or.inr (by simp)⟩
+    s1 ⟨fun a ha => hs1.2 a (Or.inl ha), Network.Flow.zero N, hf0, Or.inr (by simp)⟩
   set s2 := (Memory.spec 0).clientState s1 (iterate augRoundStep (n, m) n 0)
   have hno_aug : ¬ ∃ p, f_end.IsAugmentingPath p := by
     rw [f_end.exists_augmentingPath_iff_resReachable]
@@ -489,7 +489,7 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
       Fintype.card_fin]
   let X₀ : Finset (Fin n) := Finset.univ.filter fun v =>
     s.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C
-  obtain ⟨_, hpre_end, hsep_end, hcnt_end⟩ := iterate_fst_inv extractSepStep n n 0
+  obtain ⟨_, hpre_end, hsep_end, hcnt_end⟩ := iterate_fst_inv extractSepStep n n
     (fun k cnt st =>
       (∀ a < sepOutBase n, st.mem a = s3.mem a) ∧
       (∀ v : Fin n, v.val < k → st.mem (sepOutBase n + v.val) = if v ∈ X₀ then 1 else 0) ∧
@@ -535,7 +535,7 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
           (Function.update_of_ne (by omega) _ _).trans (hprev u hu),
           by simp [vFin]⟩,
         by rw [card_filter_val_lt_succ hk, hcnt]⟩)
-    ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
+    0 s3 ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), by simp⟩
   set s4 := (Memory.spec 0).clientState s3 (iterate extractSepStep n n (0, 0))
   set vc_end := (Memory.spec 0).clientResult s3 (iterate extractSepStep n n (0, 0))
   have hprog : res = vc_end.2 ∧ t = s4 := by

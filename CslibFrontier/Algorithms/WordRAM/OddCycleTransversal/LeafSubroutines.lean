@@ -141,7 +141,7 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
       · rw [h1, ite_eq_left (hmemW.mpr h1)]
       · rw [ite_eq_right (fun h => h1 (hmemW.mp h))]; omega
   obtain ⟨_, hlow_end, hcard_end, hlt_mem_end, hmono_end, hex_end⟩ :=
-    iterate_fst_inv buildWListStep n n 0
+    iterate_fst_inv buildWListStep n n
       (fun k len st =>
         (∀ a < wListBase n, st.mem a = s2.mem a) ∧
         len = (Wset.filter fun w => w.val < k).card ∧
@@ -181,7 +181,7 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
           exact ⟨rfl, hlow, by rw [card_filter_val_lt_succ hk, ite_eq_right hvW, add_zero, hcard],
             fun j hj => ⟨(hlt_mem j hj).1.trans (Nat.lt_succ_self k), (hlt_mem j hj).2⟩, hmono,
             (forall_fin_lt_succ hk).mpr ⟨hex, fun h => absurd h hvW⟩⟩)
-      ⟨fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
+      0 s2 ⟨fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
         fun _ _ _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
   dsimp only [L, t, buildWProg]
   rw [clientResult_bind, clientResult_bind_write, clientResult_bind, clientResult_pure,
@@ -265,7 +265,7 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
       · by_cases hv_eq : v.val = s.mem (wListBase n + j)
         · rw [hv_eq, Function.update_self]; exact hdig j hj
         · rw [Function.update_of_ne (by omega)]; exact hle2 v)
-    ⟨fun a ha => hs1.2 a (Or.inl ha), fun _ h => absurd h (Nat.not_lt_zero _),
+    s1 ⟨fun a ha => hs1.2 a (Or.inl ha), fun _ h => absurd h (Nat.not_lt_zero _),
       fun v _ => hs1.1 v.val v.isLt, fun v => by rw [hs1.1 v.val v.isLt]; decide⟩
   have ht_eq : t = (Memory.spec 0).clientState s1 (iterate unpackStep n L 0) := by
     change (Memory.spec 0).clientState s (unpackGuessProg (n, L)) = _
@@ -292,7 +292,7 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
       s.mem (digitBase n + i.val) = s.mem (digitBase n + j.val) ∧ (prefixGraph G m).Adj u v
   unfold checkProperProg
   rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  obtain ⟨_, _, hok_fin⟩ := iterate_fst_inv properOuterStep ((n, m), L) L 1
+  obtain ⟨_, _, hok_fin⟩ := iterate_fst_inv properOuterStep ((n, m), L) L
     (fun k ok st => st = s ∧
       ok = if ∀ i : Fin L, i.val < k → ∀ j : Fin L, ¬ BadPair i j then 1 else 0)
     (fun k hk ok st ⟨hst, hok_eq⟩ => by
@@ -308,7 +308,7 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
       · rw [ite_eq_left ⟨uFin.isLt, hdu⟩, clientResult_bind, clientResult_pure,
           clientState_bind, clientState_pure]
         obtain ⟨_, hst_in, hjok_end⟩ := iterate_fst_inv properInnerStep
-          (((n, m), s.mem (wListBase n + k)), s.mem (digitBase n + k)) L ok
+          (((n, m), s.mem (wListBase n + k)), s.mem (digitBase n + k)) L
           (fun l ok' st' => st' = s ∧
             ok' = if (∀ i : Fin L, i.val < k → ∀ j : Fin L, ¬ BadPair i j) ∧
               (∀ j : Fin L, j.val < l → ¬ BadPair iFin j) then 1 else 0)
@@ -349,7 +349,7 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
             refine ⟨rfl, rfl, ?_⟩
             simp only [forall_fin_lt_succ hl, hjok_eq]
             by_cases hbad : BadPair iFin jFin <;> simp [jFin, hbad])
-          ⟨rfl, by simp [hok_eq]⟩
+          ok s ⟨rfl, by simp [hok_eq]⟩
         refine ⟨rfl, hst_in, ?_⟩
         rw [hjok_end]
         simp only [forall_fin_lt_succ hk, iFin, show (∀ j : Fin L, j.val < L → ¬ BadPair iFin j) ↔
@@ -358,7 +358,7 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
         refine ⟨rfl, rfl, ?_⟩
         have hnb : ∀ j : Fin L, ¬ BadPair iFin j := fun _ hb => hdu hb.1
         simp only [hok_eq, forall_fin_lt_succ hk]; simp [iFin, hnb])
-    ⟨rfl, by simp⟩
+    1 s ⟨rfl, by simp⟩
   rw [hok_fin]
   congr 1
   apply propext
@@ -535,7 +535,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
             · rw [ite_eq_right hicond, clientResult_pure, clientState_pure]
               exact ⟨rfl, hi_low, hi_other, hnoop fun ⟨hp, ha⟩ =>
                 hicond ⟨uFin.isLt, hv, ha.2.1, ha.2.2, hp⟩⟩)
-          ⟨hst_low, fun _ _ _ => rfl, fun b => by
+          st ⟨hst_low, fun _ _ _ => rfl, fun b => by
             rw [hzero vFin le_rfl b]
             exact ⟨Nat.zero_le 1, by simp [HasNbr]⟩⟩
         refine ⟨rfl, hi_low_end, (forall_fin_lt_succ hv).mpr ⟨fun x hx b => ?_, fun b => ?_⟩,
@@ -551,7 +551,7 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         rw [hzero vFin le_rfl b]
         refine ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
           fun ⟨hnW, _, _, _, hadj, _⟩ => absurd ⟨hzv_W.mpr hnW, hadj.2.2⟩ hcond⟩⟩)
-    ⟨fun a ha => (hs2.2 a (Or.inl (by wram_omega))).trans (hs1.2 a (Or.inl ha)),
+    s2 ⟨fun a ha => (hs2.2 a (Or.inl (by wram_omega))).trans (hs1.2 a (Or.inl ha)),
       fun _ h => absurd h (Nat.not_lt_zero _), fun x _ => hterm_zero x⟩
   have ht_eq : t = (Memory.spec 0).clientState s2 (iterate termOuterStep ((n, m), L) n 0) := by
     change (Memory.spec 0).clientState s (buildTerminalsProg ((n, m), L)) = _
@@ -573,7 +573,7 @@ theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
   let D₀ : Finset (Fin L) := Finset.univ.filter fun j => s.mem (digitBase n + j.val) = 0
   unfold countDelProg
   rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  obtain ⟨_, _, hcnt_end⟩ := iterate_fst_inv countDelStep n L 0
+  obtain ⟨_, _, hcnt_end⟩ := iterate_fst_inv countDelStep n L
     (fun k cnt st => st = s ∧ cnt = (D₀.filter fun j => j.val < k).card)
     (fun k hk cnt st ⟨hst, hcnt⟩ => by
       subst st
@@ -586,7 +586,7 @@ theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
       · rw [ite_eq_right h0, clientResult_pure, clientState_pure]
         refine ⟨rfl, rfl, ?_⟩
         rw [card_filter_val_lt_succ hk, ite_eq_right (by simp [D₀, h0]), add_zero, hcnt])
-    ⟨rfl, by simp⟩
+    0 s ⟨rfl, by simp⟩
   rw [hcnt_end, Finset.filter_eq_self.mpr fun j _ => j.isLt]
   let fEmb : Fin L → Fin n := fun j => ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
   have himg : D₀.image fEmb = delSet Wset s := by
@@ -665,7 +665,7 @@ theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Stat
               ((Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans (hdone u hu).2)⟩,
           ⟨by simp [vFin, Function.update_of_ne (show sepBase n + v ≠ colBase n + v by wram_omega)],
            by simp [vFin]⟩⟩⟩)
-    ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    s ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   have ht_eq : t = (Memory.spec 0).clientState s (iterate commitStep n n 0) := by
     change (Memory.spec 0).clientState s (commitLeafProg n) = _
     unfold commitLeafProg; rw [clientState_bind_read, clientState_bind, clientState_pure]

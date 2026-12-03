@@ -374,6 +374,26 @@ abbrev encPrvChosen {Fn σ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ Li
     ((ℕ × List Bool) × (Query Fn × σ)) ↪ List Bool :=
   encProd (encProd encUnary encBits) (encProd (encQuery Fn encFn) encσ)
 
+/-- Library infrastructure (no cited result): a uniform strict PPT `prv.sim` adversary chooses
+functions whose words have length polynomial in the security parameter `k`. -/
+theorem exists_length_fn_le_of_isPPT {Fn σ : Type} {encFn : Fn ↪ List Bool}
+    {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Fn σ}
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
+    ∃ c d : ℕ, ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      (encFn query.fn).length ≤ c * (4 * (k + 1)) ^ d := by
+  obtain ⟨c, d, hlen⟩ := hB.choose.length_le
+  refine ⟨c, d, fun k query state hmem => ?_⟩
+  have h₁ := hlen (k, ()) (query, state) hmem
+  have h₂ : (encProd encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate,
+      show (encUnit ()).length = 0 from rfl]
+    omega
+  have h₃ : (encFn query.fn).length ≤
+      (encProd (encQuery Fn encFn) encσ (query, state)).length := by
+    simp only [length_encProd, encQuery_apply]
+    omega
+  exact h₃.trans (h₁.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h₂ d)))
+
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage
 `prv.sim` reduction that runs `B.choose ()`, branches on a polynomial-time guard `guard`, delegates
 to `cont` when `guard` holds, and runs `B.guess` on `⊥` otherwise. -/

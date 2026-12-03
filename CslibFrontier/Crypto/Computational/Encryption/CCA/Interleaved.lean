@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
@@ -1774,52 +1775,38 @@ theorem interleavedHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
           (interleavedToSingleAt valid encrypt decBound adversary split) false n] -
         Pr[cca2GameOn valid encOut keyGen encrypt decrypt
           (interleavedToSingleAt valid encrypt decBound adversary split) true n] := by
-  have hadd :
-      ProbComp.eval
-        (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (interleavedToSingleAt valid encrypt decBound adversary split) true n) true =
-      ProbComp.eval
-        (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary (split + 1) n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (interleavedToSingleAt valid encrypt decBound adversary split) false n) true := by
-    by_cases hlt : split < adversary.numRounds n
-    · have hH0 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
-        adversary split false n hlt
-      have hH1 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
-        adversary split true n hlt
-      simp only [Bool.false_eq_true, ↓reduceIte] at hH0 hH1
-      rw [hH0, hH1,
-        eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
-          adversary split true n hlt hdecBound,
-        eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
-          adversary split false n hlt hdecBound]
-      refine PMF.bind_apply_add_eq_on_support fun keys _ =>
-        PMF.bind_apply_add_eq_on_support fun stMid _ =>
-        PMF.bind_apply_add_eq_on_support fun stepOut _ => ?_
-      by_cases hcond :
-          (stepOut.1.1.isChallenge &&
-            valid n keys.1 stepOut.1.1.challengePair.1 stepOut.1.1.challengePair.2) = true
-      · simp only [hcond, ↓reduceIte, add_comm]
-      · simp only [Bool.not_eq_true] at hcond
-        rw [hcond, interleavedHybridAfterStep_eq_of_not_chalValid valid encOut encrypt decrypt
-          adversary split n keys.1 keys.2 stMid stepOut.1 hcond]
-    · have hle : adversary.numRounds n ≤ split := Nat.le_of_not_lt hlt
-      have hle1 : adversary.numRounds n ≤ split + 1 := Nat.le_add_right_of_le hle
-      rw [eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
-          split n hle,
-        eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
-          (split + 1) n hle1,
-        eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
-          adversary split true n hle,
-        eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
-          adversary split false n hle]
-  have hreal := congrArg ENNReal.toReal hadd
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
-  linarith
+  refine Game.succProbability_sub_eq_of_add_eq ?_
+  by_cases hlt : split < adversary.numRounds n
+  · have hH0 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
+      adversary split false n hlt
+    have hH1 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
+      adversary split true n hlt
+    simp only [Bool.false_eq_true, ↓reduceIte] at hH0 hH1
+    rw [hH0, hH1,
+      eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
+        adversary split true n hlt hdecBound,
+      eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
+        adversary split false n hlt hdecBound]
+    refine PMF.bind_apply_add_eq_on_support fun keys _ =>
+      PMF.bind_apply_add_eq_on_support fun stMid _ =>
+      PMF.bind_apply_add_eq_on_support fun stepOut _ => ?_
+    by_cases hcond :
+        (stepOut.1.1.isChallenge &&
+          valid n keys.1 stepOut.1.1.challengePair.1 stepOut.1.1.challengePair.2) = true
+    · simp only [hcond, ↓reduceIte, add_comm]
+    · simp only [Bool.not_eq_true] at hcond
+      rw [hcond, interleavedHybridAfterStep_eq_of_not_chalValid valid encOut encrypt decrypt
+        adversary split n keys.1 keys.2 stMid stepOut.1 hcond]
+  · have hle : adversary.numRounds n ≤ split := Nat.le_of_not_lt hlt
+    have hle1 : adversary.numRounds n ≤ split + 1 := Nat.le_add_right_of_le hle
+    rw [eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
+        split n hle,
+      eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
+        (split + 1) n hle1,
+      eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
+        adversary split true n hle,
+      eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
+        adversary split false n hle]
 
 /-- Running `interleavedToSingle` in `cca2GameOn` averages `interleavedToSingleAt` uniformly over
 `Fin (dyadicSize (Q n))`. -/
