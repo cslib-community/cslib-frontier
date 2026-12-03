@@ -476,35 +476,8 @@ private theorem cs_step {r w c S A B : ℝ} (hr : 0 ≤ r) (hw : 0 < w) (hc : 0 
   rw [e]
   nlinarith [mul_le_mul_of_nonneg_left h2 hr]
 
-/-- **Weighted Cauchy–Schwarz** over a list of triples `(r, w, c)` with `r ≥ 0`, `w > 0`,
-`c ≥ 0`: `(∑ r c)² ≤ (∑ r w) (∑ r c² / w)`. -/
-theorem sq_sum_le_mul (l : List (ℝ × ℝ × ℝ)) (h : ∀ x ∈ l, 0 ≤ x.1 ∧ 0 < x.2.1 ∧ 0 ≤ x.2.2) :
-    (l.map fun x => x.1 * x.2.2).sum ^ 2 ≤
-      (l.map fun x => x.1 * x.2.1).sum * (l.map fun x => x.1 * x.2.2 ^ 2 / x.2.1).sum := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    obtain ⟨hr, hw, hc⟩ := h x (by simp)
-    have h' : ∀ y ∈ l, 0 ≤ y.1 ∧ 0 < y.2.1 ∧ 0 ≤ y.2.2 := fun y hy => h y (by simp [hy])
-    have hS : 0 ≤ (l.map fun x => x.1 * x.2.2).sum :=
-      List.sum_nonneg fun y hy => by
-        obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-        obtain ⟨a, b, c⟩ := h' z hz
-        positivity
-    have hA : 0 ≤ (l.map fun x => x.1 * x.2.1).sum :=
-      List.sum_nonneg fun y hy => by
-        obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-        obtain ⟨a, b, c⟩ := h' z hz
-        positivity
-    have hB : 0 ≤ (l.map fun x => x.1 * x.2.2 ^ 2 / x.2.1).sum :=
-      List.sum_nonneg fun y hy => by
-        obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-        obtain ⟨a, b, c⟩ := h' z hz
-        positivity
-    simp only [List.map_cons, List.sum_cons]
-    exact cs_step hr hw hc hS hA hB (ih h')
-
-/-- The same over a `Finset`. -/
+/-- **Weighted Cauchy–Schwarz** over a `Finset`: `(∑ r c)² ≤ (∑ r w) (∑ r c² / w)` for `r ≥ 0`,
+`w > 0`, `c ≥ 0`. -/
 private theorem sq_finset_sum_le_mul {ι : Type*} (s : Finset ι) (r w c : ι → ℝ)
     (h : ∀ i ∈ s, 0 ≤ r i ∧ 0 < w i ∧ 0 ≤ c i) :
     (∑ i ∈ s, r i * c i) ^ 2 ≤ (∑ i ∈ s, r i * w i) * ∑ i ∈ s, r i * c i ^ 2 / w i := by
@@ -854,13 +827,13 @@ theorem taylor1s_getD (F : Frame) (P : ParPoly) {m i : ℕ} (hi : i < m) :
 
 /-- The Cauchy–Schwarz weight sum `∑ ρ w` of the coordinate `i`, for weights `w`. -/
 @[expose] def abA (i : ℕ) : List (List ℚ × List ℚ × List ℚ) → List ℚ → ℚ
-  | x :: l, wk :: ws => x.2.2.getD i 0 * wk + abA i l ws
+  | (_, _, r) :: l, wk :: ws => r.getD i 0 * wk + abA i l ws
   | _, _ => 0
 
 /-- The Cauchy–Schwarz polynomial `∑ (ρ / w) |c|²` of the coordinate `i`, for weights `w`. -/
 @[expose] def abB (i : ℕ) : List (List ℚ × List ℚ × List ℚ) → List ℚ → List ℚ
-  | x :: l, wk :: ws =>
-    CoeffList.add (CoeffList.smul (x.2.2.getD i 0 / wk) x.2.1) (abB i l ws)
+  | (_, q, r) :: l, wk :: ws =>
+    CoeffList.add (CoeffList.smul (r.getD i 0 / wk) q) (abB i l ws)
   | _, _ => []
 
 /-- The Cauchy–Schwarz pair `(∑ ρ w, ∑ (ρ / w) |c|²)` of the coordinate `i`, for weights `w`. -/
@@ -1051,8 +1024,116 @@ theorem ev_nonneg_of_nonnegOn {cs : List ℚ} {a : ℚ} {hi : Option ℚ}
     (pc.lam.getD i 0) (pc.mu.getD i 0)
     ((‖v1 F Y i ω‖ + vE F Y i ω) ^ 2 * bs / pc.beta.getD i 0) γ
 
-set_option maxHeartbeats 1000000 in
--- The proof unfolds the nested coefficient-list definitions of `coordPolys`.
+/-- The value of the polynomial bound `Ch i` of `coordPolys`. -/
+theorem ev_coordPolys_fst (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert) (bs : ℚ)
+    (i : ℕ) (u : ℝ) :
+    ev (coordPolys T γ wX wY pc bs i).1 u =
+      2 * ev (reConj (T.x1.getD i []) T.x0) u - (pc.lam.getD i 0 : ℝ) * ev (reConj T.x0 T.x0) u -
+        ((abSum i T.tx wX).1 / pc.lam.getD i 0 : ℚ) * ev (abSum i T.tx wX).2 u -
+        γ * (2 * ev (reConj (T.y1.getD i []) T.y0) u +
+          (pc.mu.getD i 0 : ℝ) * ev (reConj T.y0 T.y0) u +
+          ((abSum i T.ty wY).1 / pc.mu.getD i 0 : ℚ) * ev (abSum i T.ty wY).2 u +
+          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+            2 * (abSum i T.ty wY).1 * ev (abSum i T.ty wY).2 u)) := by
+  simp only [coordPolys, lsum, List.foldr_cons, List.foldr_nil, ev_add, ev_smul, ev_nil]
+  push_cast
+  ring
+
+/-- The value of the a-priori bound `M i` of `coordPolys`. -/
+theorem ev_coordPolys_snd (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert) (bs : ℚ)
+    (i : ℕ) (u : ℝ) :
+    ev (coordPolys T γ wX wY pc bs i).2 u =
+      (pc.kap.getD i 0 + pc.lam.getD i 0 : ℚ) * ev (reConj T.x0 T.x0) u +
+        (1 / pc.kap.getD i 0 : ℚ) * ev (reConj (T.x1.getD i []) (T.x1.getD i [])) u +
+        ((abSum i T.tx wX).1 / pc.lam.getD i 0 : ℚ) * ev (abSum i T.tx wX).2 u +
+        γ * ((pc.kapY.getD i 0 + pc.mu.getD i 0 : ℚ) * ev (reConj T.y0 T.y0) u +
+          (1 / pc.kapY.getD i 0 : ℚ) * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+          ((abSum i T.ty wY).1 / pc.mu.getD i 0 : ℚ) * ev (abSum i T.ty wY).2 u +
+          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+            2 * (abSum i T.ty wY).1 * ev (abSum i T.ty wY).2 u)) := by
+  simp only [coordPolys, lsum, List.foldr_cons, List.foldr_nil, ev_add, ev_smul, ev_nil]
+  push_cast
+  ring
+
+/-- The real-number core of the bounds of one coordinate. -/
+private theorem bounds_core {X0 Y0 X1 Y1 : ℂ} {EX EY Ax Bx Ay By lam mu be ka kaY bs γ : ℝ}
+    (hle : EX ^ 2 ≤ Ax * Bx) (hley : EY ^ 2 ≤ Ay * By) (hAx : 0 ≤ Ax) (hBx : 0 ≤ Bx)
+    (hAy : 0 ≤ Ay) (hBy : 0 ≤ By) (hl : 0 < lam) (hm : 0 < mu) (hb : 0 < be)
+    (hk : 0 < ka) (hkY : 0 < kaY) (hγ : 0 ≤ γ) (hbs : 0 ≤ bs) :
+    2 * (X1 * (starRingEnd ℂ) X0).re - lam * normSq X0 - Ax / lam * Bx -
+        γ * (2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + Ay / mu * By +
+          bs / be * (2 * normSq Y1 + 2 * Ay * By)) ≤
+      domCoeff X0 Y0 X1 Y1 EX EY lam mu ((‖Y1‖ + EY) ^ 2 * bs / be) γ ∧
+    -((ka + lam) * normSq X0 + 1 / ka * normSq X1 + Ax / lam * Bx +
+        γ * ((kaY + mu) * normSq Y0 + 1 / kaY * normSq Y1 + Ay / mu * By +
+          bs / be * (2 * normSq Y1 + 2 * Ay * By))) ≤
+      domCoeff X0 Y0 X1 Y1 EX EY lam mu ((‖Y1‖ + EY) ^ 2 * bs / be) γ ∧
+    0 ≤ (ka + lam) * normSq X0 + 1 / ka * normSq X1 + Ax / lam * Bx +
+        γ * ((kaY + mu) * normSq Y0 + 1 / kaY * normSq Y1 + Ay / mu * By +
+          bs / be * (2 * normSq Y1 + 2 * Ay * By)) := by
+  have hEX2 : EX ^ 2 / lam ≤ Ax / lam * Bx := by
+    rw [div_mul_eq_mul_div]; exact div_le_div_of_nonneg_right hle hl.le
+  have hEY2 : EY ^ 2 / mu ≤ Ay / mu * By := by
+    rw [div_mul_eq_mul_div]; exact div_le_div_of_nonneg_right hley hm.le
+  have hG : (‖Y1‖ + EY) ^ 2 ≤ 2 * normSq Y1 + 2 * Ay * By := by
+    rw [Complex.normSq_eq_norm_sq]
+    nlinarith [sq_nonneg (‖Y1‖ - EY)]
+  have hFq : (‖Y1‖ + EY) ^ 2 * bs / be ≤ bs / be * (2 * normSq Y1 + 2 * Ay * By) := by
+    rw [div_mul_eq_mul_div, mul_comm bs _]
+    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hG hbs) hb.le
+  have hreX : -(ka * normSq X0 + 1 / ka * normSq X1) ≤ 2 * (X1 * (starRingEnd ℂ) X0).re := by
+    have h1 := Complex.abs_re_le_norm (X1 * (starRingEnd ℂ) X0)
+    have h2 := two_mul_le_amgm (x := ‖X0‖) (y := ‖X1‖) hk
+    rw [norm_mul, Complex.norm_conj] at h1
+    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
+    have h3 := abs_le.1 h1
+    have e : ‖X1‖ * ‖X0‖ = ‖X0‖ * ‖X1‖ := mul_comm _ _
+    linarith [h3.1, h3.2]
+  have hreY : 2 * (Y1 * (starRingEnd ℂ) Y0).re ≤ kaY * normSq Y0 + 1 / kaY * normSq Y1 := by
+    have h1 := Complex.abs_re_le_norm (Y1 * (starRingEnd ℂ) Y0)
+    have h2 := two_mul_le_amgm (x := ‖Y0‖) (y := ‖Y1‖) hkY
+    rw [norm_mul, Complex.norm_conj] at h1
+    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
+    have h3 := abs_le.1 h1
+    have e : ‖Y1‖ * ‖Y0‖ = ‖Y0‖ * ‖Y1‖ := mul_comm _ _
+    linarith [h3.1, h3.2]
+  have hexq : 0 ≤ Ax / lam * Bx := mul_nonneg (div_nonneg hAx hl.le) hBx
+  have heyq : 0 ≤ Ay / mu * By := mul_nonneg (div_nonneg hAy hm.le) hBy
+  have hQ : 0 ≤ bs / be * (2 * normSq Y1 + 2 * Ay * By) :=
+    mul_nonneg (div_nonneg hbs hb.le) (by
+      have := normSq_nonneg Y1; have := mul_nonneg hAy hBy; nlinarith)
+  have hX0n := normSq_nonneg X0
+  have hY0n := normSq_nonneg Y0
+  have hX1n := normSq_nonneg X1
+  have hY1n := normSq_nonneg Y1
+  have hYM : 0 ≤ (kaY + mu) * normSq Y0 + 1 / kaY * normSq Y1 + Ay / mu * By +
+      bs / be * (2 * normSq Y1 + 2 * Ay * By) := by
+    have := mul_nonneg (add_pos hkY hm).le hY0n
+    have := mul_nonneg (one_div_nonneg.2 hkY.le) hY1n
+    linarith
+  have hXM : 0 ≤ (ka + lam) * normSq X0 + 1 / ka * normSq X1 + Ax / lam * Bx := by
+    have := mul_nonneg (add_pos hk hl).le hX0n
+    have := mul_nonneg (one_div_nonneg.2 hk.le) hX1n
+    linarith
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [domCoeff]
+    have hYb : 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu +
+        (‖Y1‖ + EY) ^ 2 * bs / be ≤ 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 +
+          Ay / mu * By + bs / be * (2 * normSq Y1 + 2 * Ay * By) := by linarith
+    have := mul_le_mul_of_nonneg_left hYb hγ
+    linarith
+  · simp only [domCoeff]
+    have hYb : 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu +
+        (‖Y1‖ + EY) ^ 2 * bs / be ≤ (kaY + mu) * normSq Y0 + 1 / kaY * normSq Y1 +
+          Ay / mu * By + bs / be * (2 * normSq Y1 + 2 * Ay * By) := by
+      have : (kaY + mu) * normSq Y0 = kaY * normSq Y0 + mu * normSq Y0 := by ring
+      linarith
+    have := mul_le_mul_of_nonneg_left hYb hγ
+    have : (ka + lam) * normSq X0 = ka * normSq X0 + lam * normSq X0 := by ring
+    linarith
+  · have := mul_nonneg hγ hYM
+    linarith
+
 /-- The bounds of one coordinate: the polynomial `Ch i` is below the dominance coefficient, which
 is above `-M i`, and `M i ≥ 0`. -/
 private theorem coordPolys_bounds {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ} (hγ : 0 ≤ γ)
@@ -1065,141 +1146,28 @@ private theorem coordPolys_bounds {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : �
     ev (coordPolys (cellTables F X Y m) γ wX wY pc bs i).1 (ω ^ 2) ≤ vC F X Y γ pc bs i ω ∧
       -ev (coordPolys (cellTables F X Y m) γ wX wY pc bs i).2 (ω ^ 2) ≤ vC F X Y γ pc bs i ω ∧
       0 ≤ ev (coordPolys (cellTables F X Y m) γ wX wY pc bs i).2 (ω ^ 2) := by
-  obtain ⟨hS, hA, hB, hle⟩ := sq_rem_le F X m hi wX hwX hwX' hXa ω
-  obtain ⟨hSy, hAy, hBy, hley⟩ := sq_rem_le F Y m hi wY hwY hwY' hYa ω
-  have hx1 : (taylor1s F X m).getD i [] = taylor1 F X i := taylor1s_getD F X hi
-  have hy1 : (taylor1s F Y m).getD i [] = taylor1 F Y i := taylor1s_getD F Y hi
-  -- names for the real quantities
-  obtain ⟨X0, hX0⟩ : ∃ v, v = v0 F X ω := ⟨_, rfl⟩
-  obtain ⟨Y0, hY0⟩ : ∃ v, v = v0 F Y ω := ⟨_, rfl⟩
-  obtain ⟨X1, hX1⟩ : ∃ v, v = v1 F X i ω := ⟨_, rfl⟩
-  obtain ⟨Y1, hY1⟩ : ∃ v, v = v1 F Y i ω := ⟨_, rfl⟩
-  obtain ⟨EX, hEX⟩ : ∃ v, v = vE F X i ω := ⟨_, rfl⟩
-  obtain ⟨EY, hEY⟩ : ∃ v, v = vE F Y i ω := ⟨_, rfl⟩
-  obtain ⟨Ax, hAx⟩ : ∃ v : ℝ, v = ((abSum i (termTable F X m) wX).1 : ℝ) := ⟨_, rfl⟩
-  obtain ⟨Bx, hBx⟩ : ∃ v, v = ev (abSum i (termTable F X m) wX).2 (ω ^ 2) := ⟨_, rfl⟩
-  obtain ⟨Ay, hAy'⟩ : ∃ v : ℝ, v = ((abSum i (termTable F Y m) wY).1 : ℝ) := ⟨_, rfl⟩
-  obtain ⟨By, hBy'⟩ : ∃ v, v = ev (abSum i (termTable F Y m) wY).2 (ω ^ 2) := ⟨_, rfl⟩
-  have hle' : EX ^ 2 ≤ Ax * Bx := by rw [hEX, hAx, hBx]; exact hle
-  have hley' : EY ^ 2 ≤ Ay * By := by rw [hEY, hAy', hBy']; exact hley
-  have hAx0 : 0 ≤ Ax := hAx ▸ hA
-  have hBx0 : 0 ≤ Bx := hBx ▸ hB
-  have hAy0 : 0 ≤ Ay := hAy' ▸ hAy
-  have hBy0 : 0 ≤ By := hBy' ▸ hBy
-  have hEY0 : 0 ≤ EY := hEY ▸ hSy
-  have hnX : ev (reConj (taylor0 F X) (taylor0 F X)) (ω ^ 2) = normSq X0 := by
-    rw [reConj_self, hX0]; exact (normSq_eq_ev _ ω).symm
-  have hnY : ev (reConj (taylor0 F Y) (taylor0 F Y)) (ω ^ 2) = normSq Y0 := by
-    rw [reConj_self, hY0]; exact (normSq_eq_ev _ ω).symm
-  have hsX : ev (reConj (taylor1 F X i) (taylor1 F X i)) (ω ^ 2) = normSq X1 := by
-    rw [reConj_self, hX1]; exact (normSq_eq_ev _ ω).symm
-  have hsY : ev (reConj (taylor1 F Y i) (taylor1 F Y i)) (ω ^ 2) = normSq Y1 := by
-    rw [reConj_self, hY1]; exact (normSq_eq_ev _ ω).symm
-  have hrX : ev (reConj (taylor1 F X i) (taylor0 F X)) (ω ^ 2) =
-      (X1 * (starRingEnd ℂ) X0).re := by
-    rw [reConj_eq, hX1, hX0]; exact (re_mul_conj_eq_ev _ _ ω).symm
-  have hrY : ev (reConj (taylor1 F Y i) (taylor0 F Y)) (ω ^ 2) =
-      (Y1 * (starRingEnd ℂ) Y0).re := by
-    rw [reConj_eq, hY1, hY0]; exact (re_mul_conj_eq_ev _ _ ω).symm
-  have hlR : (0 : ℝ) < pc.lam.getD i 0 := by exact_mod_cast hlam
-  have hmR : (0 : ℝ) < pc.mu.getD i 0 := by exact_mod_cast hmu
-  have hbR : (0 : ℝ) < pc.beta.getD i 0 := by exact_mod_cast hbeta
-  have hkR : (0 : ℝ) < pc.kap.getD i 0 := by exact_mod_cast hkap
-  have hkYR : (0 : ℝ) < pc.kapY.getD i 0 := by exact_mod_cast hkapY
-  set lam : ℝ := (pc.lam.getD i 0 : ℝ)
-  set mu : ℝ := (pc.mu.getD i 0 : ℝ)
-  set be : ℝ := (pc.beta.getD i 0 : ℝ)
-  set ka : ℝ := (pc.kap.getD i 0 : ℝ)
-  set kaY : ℝ := (pc.kapY.getD i 0 : ℝ)
-  have hγR : (0 : ℝ) ≤ γ := by exact_mod_cast hγ
-  have hbsR : (0 : ℝ) ≤ bs := by exact_mod_cast hbs
-  -- the pieces of the bounds
-  set exq : ℝ := Ax / lam * Bx
-  set eyq : ℝ := Ay / mu * By
-  set Q : ℝ := bs / be * (2 * normSq Y1 + 2 * Ay * By)
-  set Yb : ℝ := 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + eyq + Q
-  set YM : ℝ := kaY * normSq Y0 + mu * normSq Y0 + 1 / kaY * normSq Y1 + eyq + Q
-  set Xm : ℝ := ka * normSq X0 + lam * normSq X0 + 1 / ka * normSq X1 + exq
-  have e1 : ev (coordPolys (cellTables F X Y m) γ wX wY pc bs i).1 (ω ^ 2) =
-      2 * (X1 * (starRingEnd ℂ) X0).re - lam * normSq X0 - exq - γ * Yb := by
-    simp only [coordPolys, cellTables, hx1, hy1, lsum, List.foldr_cons, List.foldr_nil,
-      ev_add, ev_smul, ev_nil, hnX, hnY, hsY, hrX, hrY]
-    push_cast
-    rw [← hAx, ← hBx, ← hAy', ← hBy']
-    simp only [exq, eyq, Q, Yb, lam, mu, be]
-    ring
-  have e2 : ev (coordPolys (cellTables F X Y m) γ wX wY pc bs i).2 (ω ^ 2) = Xm + γ * YM := by
-    simp only [coordPolys, cellTables, hx1, hy1, lsum, List.foldr_cons, List.foldr_nil,
-      ev_add, ev_smul, ev_nil, hnX, hnY, hsX, hsY]
-    push_cast
-    rw [← hAx, ← hBx, ← hAy', ← hBy']
-    simp only [exq, eyq, Q, YM, Xm, lam, mu, be, ka, kaY]
-    ring
-  have hC : vC F X Y γ pc bs i ω = 2 * (X1 * (starRingEnd ℂ) X0).re - lam * normSq X0 -
-      EX ^ 2 / lam - γ * (2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu +
-        (‖Y1‖ + EY) ^ 2 * bs / be) := by
-    rw [vC, domCoeff, ← hX0, ← hY0, ← hX1, ← hY1, ← hEX, ← hEY]
-  have hEX2 : EX ^ 2 / lam ≤ exq := by
-    simp only [exq]; rw [div_mul_eq_mul_div]; exact div_le_div_of_nonneg_right hle' hlR.le
-  have hEY2 : EY ^ 2 / mu ≤ eyq := by
-    simp only [eyq]; rw [div_mul_eq_mul_div]; exact div_le_div_of_nonneg_right hley' hmR.le
-  have hG : (‖Y1‖ + EY) ^ 2 ≤ 2 * normSq Y1 + 2 * Ay * By := by
-    rw [Complex.normSq_eq_norm_sq]
-    nlinarith [sq_nonneg (‖Y1‖ - EY)]
-  have hFq : (‖Y1‖ + EY) ^ 2 * bs / be ≤ Q := by
-    simp only [Q]
-    rw [div_mul_eq_mul_div, mul_comm (bs : ℝ) _]
-    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hG hbsR) hbR.le
-  have hreX : -(ka * normSq X0 + 1 / ka * normSq X1) ≤ 2 * (X1 * (starRingEnd ℂ) X0).re := by
-    have h1 := Complex.abs_re_le_norm (X1 * (starRingEnd ℂ) X0)
-    have h2 := two_mul_le_amgm (x := ‖X0‖) (y := ‖X1‖) hkR
-    rw [norm_mul, Complex.norm_conj] at h1
-    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
-    have h3 := abs_le.1 h1
-    have e : ‖X1‖ * ‖X0‖ = ‖X0‖ * ‖X1‖ := mul_comm _ _
-    linarith [h3.1, h3.2]
-  have hreY : 2 * (Y1 * (starRingEnd ℂ) Y0).re ≤ kaY * normSq Y0 + 1 / kaY * normSq Y1 := by
-    have h1 := Complex.abs_re_le_norm (Y1 * (starRingEnd ℂ) Y0)
-    have h2 := two_mul_le_amgm (x := ‖Y0‖) (y := ‖Y1‖) hkYR
-    rw [norm_mul, Complex.norm_conj] at h1
-    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
-    have h3 := abs_le.1 h1
-    have e : ‖Y1‖ * ‖Y0‖ = ‖Y0‖ * ‖Y1‖ := mul_comm _ _
-    linarith [h3.1, h3.2]
-  have hexq : 0 ≤ exq := mul_nonneg (div_nonneg hAx0 hlR.le) hBx0
-  have heyq : 0 ≤ eyq := mul_nonneg (div_nonneg hAy0 hmR.le) hBy0
-  have hQ : 0 ≤ Q := mul_nonneg (div_nonneg hbsR hbR.le) (by
-    have := normSq_nonneg Y1; have := mul_nonneg hAy0 hBy0; nlinarith)
-  have hX0n := normSq_nonneg X0
-  have hY0n := normSq_nonneg Y0
-  have hX1n := normSq_nonneg X1
-  have hY1n := normSq_nonneg Y1
-  refine ⟨?_, ?_, ?_⟩
-  · rw [e1, hC]
-    have hYb : 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu +
-        (‖Y1‖ + EY) ^ 2 * bs / be ≤ Yb := by simp only [Yb]; linarith
-    have := mul_le_mul_of_nonneg_left hYb hγR
-    linarith
-  · rw [e2, hC]
-    have hYb : 2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu +
-        (‖Y1‖ + EY) ^ 2 * bs / be ≤ YM := by simp only [YM]; linarith
-    have := mul_le_mul_of_nonneg_left hYb hγR
-    have hXp : -Xm ≤ 2 * (X1 * (starRingEnd ℂ) X0).re - lam * normSq X0 - EX ^ 2 / lam := by
-      simp only [Xm]; linarith
-    linarith
-  · rw [e2]
-    have h1 : 0 ≤ Xm := by
-      simp only [Xm]
-      have := mul_nonneg hkR.le hX0n; have := mul_nonneg hlR.le hX0n
-      have := mul_nonneg (one_div_nonneg.2 hkR.le) hX1n
-      linarith
-    have h2 : 0 ≤ YM := by
-      simp only [YM]
-      have := mul_nonneg hkYR.le hY0n; have := mul_nonneg hmR.le hY0n
-      have := mul_nonneg (one_div_nonneg.2 hkYR.le) hY1n
-      linarith
-    have := mul_nonneg hγR h2
-    linarith
+  obtain ⟨-, hA, hB, hle⟩ := sq_rem_le F X m hi wX hwX hwX' hXa ω
+  obtain ⟨-, hAy, hBy, hley⟩ := sq_rem_le F Y m hi wY hwY hwY' hYa ω
+  have hx1 : (cellTables F X Y m).x1.getD i [] = taylor1 F X i := taylor1s_getD F X hi
+  have hy1 : (cellTables F X Y m).y1.getD i [] = taylor1 F Y i := taylor1s_getD F Y hi
+  have hn : ∀ f : List ℚ, ev (reConj f f) (ω ^ 2) = normSq (aeval ((ω : ℂ) * I) (ofCoeffList f)) :=
+    fun f => by rw [reConj_self]; exact (normSq_eq_ev f ω).symm
+  have hr : ∀ f g : List ℚ, ev (reConj f g) (ω ^ 2) =
+      (aeval ((ω : ℂ) * I) (ofCoeffList f) *
+        (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (ofCoeffList g))).re :=
+    fun f g => by rw [reConj_eq]; exact (re_mul_conj_eq_ev f g ω).symm
+  have core := bounds_core (X0 := v0 F X ω) (Y0 := v0 F Y ω) (X1 := v1 F X i ω)
+    (Y1 := v1 F Y i ω) (EX := vE F X i ω) (EY := vE F Y i ω) (bs := bs)
+    (lam := (pc.lam.getD i 0 : ℝ)) (mu := (pc.mu.getD i 0 : ℝ)) (be := (pc.beta.getD i 0 : ℝ))
+    (ka := (pc.kap.getD i 0 : ℝ)) (kaY := (pc.kapY.getD i 0 : ℝ)) (γ := (γ : ℝ))
+    hle hley hA hB hAy hBy
+    (by exact_mod_cast hlam) (by exact_mod_cast hmu) (by exact_mod_cast hbeta)
+    (by exact_mod_cast hkap) (by exact_mod_cast hkapY) (by exact_mod_cast hγ)
+    (by exact_mod_cast hbs)
+  rw [ev_coordPolys_fst, ev_coordPolys_snd, hx1, hy1]
+  simp only [hn, hr]
+  push_cast
+  exact core
 
 /-- **Soundness of the piece check.** On an accepted piece of a cell with frame `F`, for all cell
 coordinates `0 ≤ τ ≤ 1` and all `ω` with `ω²` in the piece, `γ |Y (i ω)|² < |X (i ω)|²`. -/
