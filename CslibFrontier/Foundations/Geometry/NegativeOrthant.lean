@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 public import Mathlib.Topology.Constructions
 import Mathlib.Analysis.LocallyConvex.Separation
+import Mathlib.LinearAlgebra.Pi
 
 /-!
 # Separation from the open negative orthant
@@ -75,9 +76,14 @@ theorem exists_weights_of_disjoint_negOrthant [Fintype E] {K : Set (E → ℝ)}
       split_ifs <;> norm_num
     simpa [w] using h
   have hf (x : E → ℝ) : f x = ∑ e, w e * x e := by
-    have hx : x = ∑ e, x e • Pi.single e (1 : ℝ) := funext fun j => by simp [Pi.single_apply]
-    conv_lhs => rw [hx]
-    simp only [map_sum, f.map_smul, smul_eq_mul, mul_comm, w]
+    change f.toLinearMap x = _
+    rw [LinearMap.pi_apply_eq_sum_univ]
+    refine sum_congr rfl fun e _ => ?_
+    have hb : (fun j : E => if e = j then (1 : ℝ) else 0) = Pi.single e 1 := by
+      funext j
+      simp only [Pi.single_apply, eq_comm]
+    rw [hb, smul_eq_mul, mul_comm]
+    rfl
   refine ⟨w, hw, ?_, fun x hx => hf x ▸ hge x hx⟩
   by_contra! h
   have hz (e : E) : w e = 0 := le_antisymm (h e) (hw e)

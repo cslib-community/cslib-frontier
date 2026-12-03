@@ -59,7 +59,7 @@ via a nonzero nonnegative price vector `p`:
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.negOrthant`: open negative orthant `{z : G → ℝ | ∀ g, z g < 0}`.
+* `Cslib.Geometry.negOrthant`: open negative orthant `{z : G → ℝ | ∀ g, z g < 0}`.
 * `Cslib.GameTheory.Market.HasConvexPreferences`: convexity of strictly preferred upper contour sets
   `{b | (∀ g, 0 ≤ b g) ∧ u x < u b}` on `ℝ_+^G`.
 * `Cslib.GameTheory.Market.IsQuasiDemand`: budget feasibility paired with expenditure lower bound
@@ -100,6 +100,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset
+open Cslib.Geometry (negOrthant mem_negOrthant)
 open scoped BigOperators
 
 /-! ### Negative-orthant hyperplane separation -/
@@ -107,8 +108,6 @@ open scoped BigOperators
 section Separation
 
 variable {G : Type*}
-
-export Cslib.Geometry (negOrthant mem_negOrthant convex_negOrthant isOpen_negOrthant)
 
 /-- Finite-dimensional separating price lemma: if `K ⊆ (G → ℝ)` is convex, nonempty, disjoint from
 `negOrthant G`, and contains arbitrarily small vectors in `ℓ_∞` norm (`0 ∈ closure K`), then there

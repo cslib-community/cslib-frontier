@@ -88,6 +88,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset
+open Cslib.Geometry (negOrthant mem_negOrthant)
 open scoped BigOperators
 
 namespace ExchangeMarket
