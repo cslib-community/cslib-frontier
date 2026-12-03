@@ -20,8 +20,9 @@ import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 For relatively prime bivariate polynomials, enough univariate specialization identities
 constrain the degrees of the denominator. The degree argument uses a padded Sylvester
-resultant and its vanishing multiplicities, as in [BenSassonCarmonIshaiKoppartySaraf2020],
-Lemma 4.4 (§4.2) and Appendix D of the JACM version.
+resultant and its vanishing multiplicities. Cancelling a common factor and counting its
+zero slices then gives global divisibility. This follows
+[BenSassonCarmonIshaiKoppartySaraf2020], Lemma 4.4 (§4.2) and Appendix D of the JACM version.
 -/
 
 public section
@@ -217,5 +218,105 @@ theorem isUnit_of_isRelPrime_of_slice_mul {f g : F[X][Y]} {a b : ℕ} (A B : Fin
   have hcg : CC c = g := (congrArg C hc).trans hp
   have hc0 : c ≠ 0 := fun h => hg (by rw [← hp, ← hc, h, C_0, C_0])
   exact hcg ▸ isUnit_C.2 (isUnit_C.2 (isUnit_iff_ne_zero.2 hc0))
+
+open Classical in
+/-- A nonzero bivariate polynomial vanishes identically on at most its inner degree many
+coefficient-wise specializations. A nonzero coefficient bounds the exceptional points. -/
+theorem card_sub_natDegree_swap_le_filter_map_ne_zero (A : Finset F) {p : F[X][Y]} (hp : p ≠ 0) :
+    A.card - (swap p).natDegree ≤ (A.filter fun x => p.map (evalRingHom x) ≠ 0).card := by
+  have hcoeff : p.coeff p.natDegree ≠ 0 := by
+    rw [coeff_natDegree]
+    exact leadingCoeff_ne_zero.2 hp
+  have hzero : (A.filter fun x => p.map (evalRingHom x) = 0).card ≤ (swap p).natDegree :=
+    (card_le_degree_of_subset_roots (p := p.coeff p.natDegree) fun x hx => by
+      rw [mem_roots hcoeff, IsRoot.def]
+      have hmap := (mem_filter.1 (show x ∈ A.filter (fun x => p.map (evalRingHom x) = 0)
+        from hx)).2
+      simpa only [coeff_map, coe_evalRingHom, coeff_zero] using
+        congrArg (fun q : F[X] => q.coeff p.natDegree) hmap).trans
+      (natDegree_coeff_le_natDegree_swap p _)
+  have hcount := card_filter_add_card_filter_not (s := A) (fun x => p.map (evalRingHom x) = 0)
+  change _ + (A.filter fun x => p.map (evalRingHom x) ≠ 0).card = A.card at hcount
+  omega
+
+private theorem grid_budget_after_cancellation {a b n m x y n' m' : ℕ}
+    (hsize : a * m + b * n < n * m) (hx : x ≤ a) (hy : y ≤ b)
+    (hn' : n - x ≤ n') (hm' : m - y ≤ m') :
+    (a - x) * m' + (b - y) * n' < n' * m' := by
+  have ha : a < n := by
+    by_contra! h
+    have := Nat.mul_le_mul_right m h
+    omega
+  have hb : b < m := by
+    by_contra! h
+    have := Nat.mul_le_mul_right n h
+    rw [Nat.mul_comm m n] at this
+    omega
+  have hxn : x ≤ n := hx.trans ha.le
+  have hym : y ≤ m := hy.trans hb.le
+  zify [hx, hy, hxn, hym] at hsize ha hb hn' hm' ⊢
+  have hxZ : (x : ℤ) ≤ a := by exact_mod_cast hx
+  have hnGain : 0 ≤ (n' : ℤ) - (n - x) := by omega
+  have hmGain : 0 ≤ (m' : ℤ) - (m - y) := by omega
+  nlinarith [mul_nonneg (sub_nonneg.mpr hxZ) (Int.natCast_nonneg y),
+    mul_nonneg (Int.natCast_nonneg b) (Int.natCast_nonneg x),
+    mul_nonneg (sub_nonneg.mpr ha.le) hmGain, mul_nonneg (sub_nonneg.mpr hb.le) hnGain,
+    mul_nonneg hnGain hmGain]
+
+/-- Bivariate divisibility from bounded-degree slice quotients in both directions.
+The numerator's two degree budgets, divided by their respective grid sizes, must sum to
+less than one. This is the divisibility conclusion of
+[BenSassonCarmonIshaiKoppartySaraf2020], Lemma 4.4. -/
+theorem dvd_of_slice_mul {f g : F[X][Y]} {a b : ℕ} (A B : Finset F) (hg : g ≠ 0)
+    (hfX : (swap f).natDegree ≤ a) (hfY : f.natDegree ≤ b)
+    (hsize : a * B.card + b * A.card < A.card * B.card)
+    (hX : ∀ x ∈ A, ∃ p : F[X], p.natDegree + g.natDegree ≤ b ∧
+      f.map (evalRingHom x) = g.map (evalRingHom x) * p)
+    (hY : ∀ y ∈ B, ∃ p : F[X], p.natDegree + (swap g).natDegree ≤ a ∧
+      f.eval (C y) = g.eval (C y) * p) : g ∣ f := by
+  classical
+  rcases eq_or_ne f 0 with rfl | hf
+  · exact dvd_zero _
+  let d := gcd f g
+  obtain ⟨f', hf'⟩ : d ∣ f := gcd_dvd_left f g
+  obtain ⟨g', hg'⟩ : d ∣ g := gcd_dvd_right f g
+  have hd : d ≠ 0 := fun h => hg (by rw [hg', h, zero_mul])
+  have hf'0 : f' ≠ 0 := fun h => hf (by rw [hf', h, mul_zero])
+  have hg'0 : g' ≠ 0 := fun h => hg (by rw [hg', h, mul_zero])
+  have hrel : IsRelPrime f' g' := by
+    apply gcd_isUnit_iff_isRelPrime.mp
+    have hdvd : d * gcd f' g' ∣ gcd f g := by
+      rw [hf', hg']
+      exact (gcd_mul_left' d f' g').dvd'
+    exact isUnit_iff_dvd_one.mpr ((mul_dvd_mul_iff_left hd).mp (by
+      simpa only [mul_one] using hdvd))
+  have hfdX := natDegree_swap_mul hd hf'0
+  have hfdY := natDegree_mul hd hf'0
+  have hgdX := natDegree_swap_mul hd hg'0
+  have hgdY := natDegree_mul hd hg'0
+  rw [← hf'] at hfdX hfdY
+  rw [← hg'] at hgdX hgdY
+  let A' := A.filter fun x => d.map (evalRingHom x) ≠ 0
+  let B' := B.filter fun y => d.eval (C y) ≠ 0
+  have hA' : A.card - (swap d).natDegree ≤ A'.card :=
+    card_sub_natDegree_swap_le_filter_map_ne_zero A hd
+  have hB' : B.card - d.natDegree ≤ B'.card := by
+    simpa only [swap_swap_apply, ← eval_C_eq_map_swap] using
+      card_sub_natDegree_swap_le_filter_map_ne_zero B ((map_ne_zero_iff swap swap.injective).2 hd)
+  have hsize' := grid_budget_after_cancellation hsize
+    (show (swap d).natDegree ≤ a by omega) (show d.natDegree ≤ b by omega) hA' hB'
+  have hunit := isUnit_of_isRelPrime_of_slice_mul A' B' hrel hg'0 (by omega) (by omega) hsize'
+    (fun x hx => by
+      obtain ⟨hxA, hdx⟩ := mem_filter.1 hx
+      obtain ⟨p, hp, heq⟩ := hX x hxA
+      rw [hf', hg', Polynomial.map_mul, Polynomial.map_mul, mul_assoc] at heq
+      exact ⟨p, by omega, mul_left_cancel₀ hdx heq⟩)
+    (fun y hy => by
+      obtain ⟨hyB, hdy⟩ := mem_filter.1 hy
+      obtain ⟨p, hp, heq⟩ := hY y hyB
+      rw [hf', hg', eval_mul, eval_mul, mul_assoc] at heq
+      exact ⟨p, by omega, mul_left_cancel₀ hdy heq⟩)
+  rw [hg', hf']
+  exact mul_dvd_mul_left d hunit.dvd
 
 end Polynomial.Bivariate

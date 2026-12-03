@@ -138,12 +138,6 @@ private lemma coeff_curveCoordPoly [DecidableEq F] {d : ℕ} (u : Fin (d + 1) �
     (j : Fin (d + 1)) : (curveCoordPoly u i).coeff (j : ℕ) = u j i :=
   ofFn_coeff_eq_val_of_lt _ j.isLt
 
-private lemma natDegree_swap_mul {p q : F[X][Y]} (hp : p ≠ 0) (hq : q ≠ 0) :
-    (Bivariate.swap (p * q)).natDegree =
-      (Bivariate.swap p).natDegree + (Bivariate.swap q).natDegree := by
-  rw [map_mul, natDegree_mul ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hp)
-    ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hq)]
-
 private lemma degree_coeff_swap_lt {p : F[X][Y]} {k : ℕ} (hp : p.degree < k) (d : ℕ) :
     ((Bivariate.swap p).coeff d).degree < k := by
   rw [degree_lt_iff_coeff_zero]
@@ -522,8 +516,10 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     (natDegree_primPart Braw).symm ▸ hBraw_deg, ?_, ?_, fun i => ?_⟩
   · by_cases hA0 : A = 0
     · simp only [hA0, map_zero, natDegree_zero, Nat.zero_le]
-    · have := natDegree_swap_mul (C_ne_zero.2 hh0) hA0; rw [← hAraw_eq] at this; omega
-  · have h1 := natDegree_swap_mul (C_ne_zero.2 hh0) Braw.isPrimitive_primPart.ne_zero
+    · have := Bivariate.natDegree_swap_mul (C_ne_zero.2 hh0) hA0
+      rw [← hAraw_eq] at this
+      omega
+  · have h1 := Bivariate.natDegree_swap_mul (C_ne_zero.2 hh0) Braw.isPrimitive_primPart.ne_zero
     rw [← hBraw_eq] at h1
     change (Bivariate.swap Braw).natDegree = (Bivariate.swap (C h)).natDegree +
       (Bivariate.swap B).natDegree at h1
@@ -620,7 +616,9 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
   have hbcX : B₀.natDegree + g.natDegree ≤ e := by
     have := natDegree_mul hg_ne hB₀_ne; rw [← hB_eq] at this; omega
   have haZ_raw : (Bivariate.swap A₀).natDegree ≤ d * (e + 1) := by
-    have := natDegree_swap_mul hg_ne hA₀_ne; rw [← hA_eq] at this; omega
+    have := Bivariate.natDegree_swap_mul hg_ne hA₀_ne
+    rw [← hA_eq] at this
+    omega
   have hslice₀ : ∀ z ∈ S, ∃ Pz : F[X], Pz.natDegree ≤ k - 1 ∧
       A₀.map (evalRingHom z) = B₀.map (evalRingHom z) * Pz := fun z hz => by
     obtain ⟨Pz, hPz_deg, hABz⟩ := hslice z hz
