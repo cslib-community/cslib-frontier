@@ -39,7 +39,8 @@ text of the file to the verdict.
   `R 50`), a leading `.` in a number, and the rejections (`Z` parameters, a second option line,
   `1.`, an incomplete point, decreasing frequencies, a missing option line).
 
-Kernel time: the whole file takes about `N s` (`lake env lean`, one thread).
+Time: the whole file takes about `33 s` (`lake env lean`, one thread), most of it in the
+`decide +kernel` checks.
 -/
 
 set_option linter.privateModule false
