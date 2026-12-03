@@ -307,27 +307,38 @@ theorem writeCompVal_outside {itemBase U V w N n d v addr : ℕ} (hw : 0 < w) (h
   have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
+/-- Copying the compacted item words preserves the quotient and value arrays at their new base. -/
+theorem compItemViews_eq_of_copy {src dst U V w N n : ℕ} (hw : 0 < w) {srcMem dstMem : ℕ → ℕ}
+    (hcopy : ∀ j < compactedItemWords U V w N n, dstMem (dst + j) = srcMem (src + j)) :
+    compQuotAt dst U V w N n dstMem = compQuotAt src U V w N n srcMem ∧
+    compValAt dst U V w N n dstMem = compValAt src U V w N n srcMem := by
+  have hread (off bit width : ℕ) (h : off + 1 < compactedItemWords U V w N n) :
+      readBitSlice dst off bit width w dstMem = readBitSlice src off bit width w srcMem := by
+    simp only [readBitSlice, Nat.add_assoc,
+      hcopy _ (Nat.lt_trans (Nat.lt_succ_self _) h), hcopy _ h]
+  constructor
+  · funext d
+    by_cases hd : d < n
+    · simpa only [compQuotAt, ite_eq_left hd] using
+        hread _ _ _ (wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd)
+    · simp [compQuotAt, hd]
+  · funext d
+    by_cases hd : d < n
+    · simpa only [compValAt, ite_eq_left hd] using
+        hread _ _ _ (wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd)
+    · simp [compValAt, hd]
+
 theorem compQuotAt_congr {itemBase U V w N n : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ addr, itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n →
       mem₁ addr = mem₂ addr) :
-    compQuotAt itemBase U V w N n mem₁ = compQuotAt itemBase U V w N n mem₂ := by
-  funext d; unfold compQuotAt readBitSlice
-  split_ifs with hd
-  · dsimp only
-    have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-    rw [heq _ ⟨by omega, by omega⟩, heq _ ⟨by omega, by omega⟩]
-  · rfl
+    compQuotAt itemBase U V w N n mem₁ = compQuotAt itemBase U V w N n mem₂ :=
+  (compItemViews_eq_of_copy hw (fun j hj => heq (itemBase + j) ⟨by omega, by omega⟩)).1
 
 theorem compValAt_congr {itemBase U V w N n : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ addr, itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n →
       mem₁ addr = mem₂ addr) :
-    compValAt itemBase U V w N n mem₁ = compValAt itemBase U V w N n mem₂ := by
-  funext d; unfold compValAt readBitSlice
-  split_ifs with hd
-  · dsimp only
-    have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-    rw [heq _ ⟨by omega, by omega⟩, heq _ ⟨by omega, by omega⟩]
-  · rfl
+    compValAt itemBase U V w N n mem₁ = compValAt itemBase U V w N n mem₂ :=
+  (compItemViews_eq_of_copy hw (fun j hj => heq (itemBase + j) ⟨by omega, by omega⟩)).2
 
 theorem compQuotAt_of_lt {itemBase U V w N n₁ n₂ d : ℕ} (mem : ℕ → ℕ)
     (hd₁ : d < n₁) (hd₂ : d < n₂) :
@@ -436,14 +447,17 @@ abbrev epochHashSpace (U w N : ℕ) : ℕ :=
 @[expose, wram_arith] def offCompItems (U w N : ℕ) : ℕ :=
   offDenseToTail U w N + packedWords (maxTailItems N) (globalPtrBits N) w
 
-/-- The compacted item stream starts after the fixed epoch header and scratch region. -/
-theorem le_offCompItems_225 (U w N : ℕ) : 225 ≤ offCompItems U w N :=
+/-- All local and global metadata precede the compacted item stream. -/
+theorem offCompLM_le_offCompItems (U w N : ℕ) : offCompLM U w N ≤ offCompItems U w N :=
   calc
-    225 ≤ offCompLM U w N := Nat.le_add_right _ _
-    _ ≤ offCompGM U w N := Nat.le_add_right _ _
+    offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
     _ ≤ offTailToDense U w N := Nat.le_add_right _ _
     _ ≤ offDenseToTail U w N := Nat.le_add_right _ _
     _ ≤ offCompItems U w N := Nat.le_add_right _ _
+
+/-- The compacted item stream starts after the fixed epoch header and scratch region. -/
+theorem le_offCompItems_225 (U w N : ℕ) : 225 ≤ offCompItems U w N :=
+  (Nat.le_add_right 225 _).trans (offCompLM_le_offCompItems U w N)
 
 /-- Total resting word footprint of a compacted epoch `(N, n)`:
 `8` words when `n = 0` (`rootHdrWords`), and `offCompItems U w N + compactedItemWords U V w N n`

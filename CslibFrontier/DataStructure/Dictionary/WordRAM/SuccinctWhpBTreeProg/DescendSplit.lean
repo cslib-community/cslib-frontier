@@ -292,11 +292,6 @@ private theorem CostBoundedStep.bind_budget {α β : Type} {w F C C₁ : ℕ}
     (hC : C₁ ≤ C := by omega) : CostBoundedStep w F s (f >>= g) s₂ y C :=
   (hf.bind hg).mono (by omega)
 
-private theorem costBoundedStep_wordInsertAt {w F W j v word : ℕ} {s : Memory.State} :
-    CostBoundedStep w F s (wordInsertAtGenProg (((W, j), v), word)) s (wordInsertAt W j v word) 0 :=
-  .of ⟨rfl, clientResult_wordInsertAtGenProg W j v word s, rfl,
-    validWhpProg_wordInsertAtGenProg _⟩
-
 /-- The frame of a descent run from `s` to `t`: the frontier, the other slices, the other
 `bktMeta` fields and the memory outside the B-tree segments are unchanged. -/
 private def SliceFrame (base c U V w n_max sIdx : ℕ) (s t : Memory.State) : Prop :=
@@ -490,10 +485,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
         simp only [d0, pure_bind, wp_large_wVal hth, wp_large_tMin hth]
         refine hrd_cur.bind_budget ?_
         simp only [hmod0, hcnt_div, ↓reduceIte]
-        refine (CostBoundedStep.of ⟨rfl, clientResult_swarRankGenProg hth _ _ _ s,
-          memoryCost_swarRankGenProg _ s, validWhpProg_swarRankGenProg _⟩).bind_budget ?_
-        refine (CostBoundedStep.of ⟨rfl, clientResult_laneGetGenProg _ _ _ s,
-          memoryCost_laneGetGenProg _ s, validWhpProg_laneGetGenProg _⟩).bind_budget ?_
+        simp only [swarRankGenProg_eq_pure hth, laneGetGenProg_eq_pure, pure_bind]
         rw [hval_r]
         exact (CostBoundedStep.of (readBTreeNodeGenProg_spec (u := childIdx) hth hw hsIdx
           hchild_lt hrep (s := s))).bind_budget h
@@ -569,8 +561,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
           refine (CostBoundedStep.of ⟨clientState_splitFullNodeGenProg _ s,
             clientResult_splitFullNodeGenProg hth _ s, memoryCost_splitFullNodeGenProg _ s,
             validWhpProg_splitFullNodeGenProg _⟩).bind_budget ?_
-          refine costBoundedStep_wordInsertAt.bind_budget ?_
-          refine costBoundedStep_wordInsertAt.bind_budget ?_
+          simp only [wordInsertAtGenProg_eq_pure, pure_bind]
           rw [writeSplitFourOpProg_eq, ← hmP_eq]
           refine CostBoundedStep.bind_budget ⟨rfl, rfl, hmc4.le, hvp4⟩ ?_
           simp only [nextCur, spPure]

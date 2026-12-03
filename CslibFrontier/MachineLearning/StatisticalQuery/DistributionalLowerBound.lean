@@ -11,6 +11,11 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Analysis.Real.Sqrt
 
+import CslibFrontier.Probability.Hellinger
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -950,89 +955,6 @@ private theorem DetOneMStatAlg.bhattacharyya_ge {X : Type*} {L : ℕ}
           Finset.sum_le_sum fun ℓ _ ↦ mul_le_mul_of_nonneg_left
             (DetOneMStatAlg.bhattacharyya_ge hK₁ hK₂ hc0 hstep (next ℓ)) (Real.sqrt_nonneg _)
 
-/-- Hellinger-to-TV bound on any finite type: for two probability vectors `P, Q : α → ℝ` and any
-event `E : α → Prop`, $|\Pr_P[E] - \Pr_Q[E]| \le \sqrt{2(1 - \sum_y \sqrt{P(y) Q(y)})}$. -/
-private theorem abs_event_sub_le_sqrt_hellinger {α : Type*} [Fintype α]
-    {P Q : α → ℝ} (hP0 : ∀ y, 0 ≤ P y) (hQ0 : ∀ y, 0 ≤ Q y)
-    (hP1 : ∑ y : α, P y = 1) (hQ1 : ∑ y : α, Q y = 1)
-    (E : α → Prop) [DecidablePred E] :
-    |(∑ y : α, if E y then P y else 0) - (∑ y : α, if E y then Q y else 0)| ≤
-      Real.sqrt (2 * (1 - ∑ y : α, Real.sqrt (P y * Q y))) := by
-  have hL1 : ∑ y : α, |P y - Q y| ≤ 2 * Real.sqrt (2 * (1 - ∑ y : α, Real.sqrt (P y * Q y))) := by
-    have hfactor (y : α) :
-        |P y - Q y| =
-          |Real.sqrt (P y) - Real.sqrt (Q y)| * (Real.sqrt (P y) + Real.sqrt (Q y)) := by
-      have hdiff : P y - Q y =
-          (Real.sqrt (P y) - Real.sqrt (Q y)) * (Real.sqrt (P y) + Real.sqrt (Q y)) := by
-        nlinarith [Real.sq_sqrt (hP0 y), Real.sq_sqrt (hQ0 y)]
-      rw [hdiff, abs_mul, abs_of_nonneg (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))]
-    have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset α)
-      (fun y ↦ |Real.sqrt (P y) - Real.sqrt (Q y)|)
-      (fun y ↦ Real.sqrt (P y) + Real.sqrt (Q y))
-    have hS1 : ∑ y : α, |Real.sqrt (P y) - Real.sqrt (Q y)| ^ 2 =
-        2 * (1 - ∑ y : α, Real.sqrt (P y * Q y)) := by
-      have ht (y : α) : |Real.sqrt (P y) - Real.sqrt (Q y)| ^ 2 =
-          P y + Q y - 2 * Real.sqrt (P y * Q y) := by
-        rw [sq_abs, sub_sq, Real.sq_sqrt (hP0 y), Real.sq_sqrt (hQ0 y), Real.sqrt_mul (hP0 y)]; ring
-      simp_rw [ht, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, hP1, hQ1]; ring
-    have hS2 : ∑ y : α, (Real.sqrt (P y) + Real.sqrt (Q y)) ^ 2 =
-        2 * (1 + ∑ y : α, Real.sqrt (P y * Q y)) := by
-      have ht (y : α) : (Real.sqrt (P y) + Real.sqrt (Q y)) ^ 2 =
-          P y + Q y + 2 * Real.sqrt (P y * Q y) := by
-        rw [add_sq, Real.sq_sqrt (hP0 y), Real.sq_sqrt (hQ0 y), Real.sqrt_mul (hP0 y)]; ring
-      simp_rw [ht, Finset.sum_add_distrib, ← Finset.mul_sum, hP1, hQ1]; ring
-    have hBC_le1 : ∑ y : α, Real.sqrt (P y * Q y) ≤ 1 := by
-      have hnn : 0 ≤ ∑ y : α, |Real.sqrt (P y) - Real.sqrt (Q y)| ^ 2 :=
-        Finset.sum_nonneg fun _ _ ↦ sq_nonneg _
-      linarith [hS1]
-    have hL1_sq : (∑ y : α, |P y - Q y|) ^ 2 ≤
-        4 * (2 * (1 - ∑ y : α, Real.sqrt (P y * Q y))) := by
-      simp_rw [hfactor]
-      rw [hS1, hS2] at hcs
-      have hS2_le : 2 * (1 + ∑ y : α, Real.sqrt (P y * Q y)) ≤ 4 := by linarith
-      have hS1_nn : 0 ≤ 2 * (1 - ∑ y : α, Real.sqrt (P y * Q y)) := by linarith
-      nlinarith
-    have hnn : 0 ≤ ∑ y : α, |P y - Q y| := Finset.sum_nonneg fun _ _ ↦ abs_nonneg _
-    have h4 : Real.sqrt (4 * (2 * (1 - ∑ y : α, Real.sqrt (P y * Q y)))) =
-        2 * Real.sqrt (2 * (1 - ∑ y : α, Real.sqrt (P y * Q y))) := by
-      have hsq4 : Real.sqrt (4 : ℝ) = 2 := by
-        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-      rw [Real.sqrt_mul (by norm_num), hsq4]
-    rw [← h4]
-    exact (Real.sqrt_sq hnn).symm.trans_le (Real.sqrt_le_sqrt hL1_sq)
-  have hhalf : |(∑ y : α, if E y then P y else 0) - (∑ y : α, if E y then Q y else 0)| ≤
-      (∑ y : α, |P y - Q y|) / 2 := by
-    have hsum0 : (∑ y : α, if E y then P y - Q y else 0) +
-        (∑ y : α, if ¬E y then P y - Q y else 0) = 0 := by
-      rw [← Finset.sum_add_distrib]
-      have hterm (y : α) : (if E y then P y - Q y else 0) + (if ¬E y then P y - Q y else 0) =
-          P y - Q y := by by_cases hy : E y <;> simp [hy]
-      simp_rw [hterm, Finset.sum_sub_distrib, hP1, hQ1, sub_self]
-    have heq1 : (∑ y : α, if E y then P y else 0) - (∑ y : α, if E y then Q y else 0) =
-        ∑ y : α, if E y then P y - Q y else 0 := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun y _ ↦ by split_ifs <;> ring
-    have heq2 : |(∑ y : α, if E y then P y - Q y else 0)| =
-        |(∑ y : α, if ¬E y then P y - Q y else 0)| := by
-      have : (∑ y : α, if E y then P y - Q y else 0) =
-          -(∑ y : α, if ¬E y then P y - Q y else 0) := by linarith
-      rw [this, abs_neg]
-    have hle1 : |∑ y : α, if E y then P y - Q y else 0| ≤
-        ∑ y : α, if E y then |P y - Q y| else 0 :=
-      (Finset.abs_sum_le_sum_abs _ _).trans_eq
-        (Finset.sum_congr rfl fun _ _ ↦ by split_ifs <;> simp)
-    have hle2 : |∑ y : α, if ¬E y then P y - Q y else 0| ≤
-        ∑ y : α, if ¬E y then |P y - Q y| else 0 :=
-      (Finset.abs_sum_le_sum_abs _ _).trans_eq
-        (Finset.sum_congr rfl fun _ _ ↦ by split_ifs <;> simp)
-    have hsum_abs : (∑ y : α, if E y then |P y - Q y| else 0) +
-        (∑ y : α, if ¬E y then |P y - Q y| else 0) = ∑ y : α, |P y - Q y| := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun y _ ↦ by by_cases hy : E y <;> simp [hy]
-    rw [heq1]
-    linarith
-  linarith
-
 /-- Single-step Bhattacharyya lower bound for the truncated kernel:
 $\sum_\ell \sqrt{\tilde{p}_\ell p_\ell} \ge 1 - \frac{1}{2} L \kappa^2$. -/
 private theorem single_step_bhattacharyya_ge {X : Type*} [Fintype X] [DecidableEq (PMF X)] {L : ℕ}
@@ -1263,163 +1185,63 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
     support_subset_of_discNorm_le_ofReal <|
       hsd 𝒟₀ Finset.Subset.rfl h𝒟₀ne (div_le_self (Nat.cast_nonneg _) (by exact_mod_cast hd1))
   have hD0pos : (0 : ℝ) < (𝒟₀.card : ℝ) := Nat.cast_pos.mpr h𝒟₀ne.card_pos
-  have hacc_bounds (P : PMF X) : 0 ≤ alg.acceptProb P ∧ alg.acceptProb P ≤ 1 := by
+  let transcriptLaw {K : (X → Fin L) → Fin L → ℝ}
+      (hK : ∀ h ℓ, 0 ≤ K h ℓ) (hKsum : ∀ h, ∑ ℓ, K h ℓ = 1) :=
+    ofRealWeights (w := alg.transcriptProb K)
+      ⟨alg.transcriptProb_nonneg hK, alg.sum_transcriptProb hKsum⟩
+  let law (P : PMF X) := transcriptLaw (fun h ℓ ↦ mvstatProb_nonneg L P h {ℓ})
+    (fun h ↦ sum_mvstatProb_singleton L P h)
+  let accept := {y | alg.eval y = true}
+  let bad (D' : PMF X) := {y | alg.hitsBad 𝒟₀ D D' κ y = true}
+  have haccept (P : PMF X) : alg.acceptProb P = ((law P).toOuterMeasure accept).toReal := by
     rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb]
-    constructor
-    · refine Finset.sum_nonneg fun y _ ↦ ?_
-      split_ifs
-      · exact DetOneMStatAlg.transcriptProb_nonneg
-          (fun h' ℓ' ↦ mvstatProb_nonneg L P h' {ℓ'}) alg y
-      · exact le_rfl
-    · calc ∑ y : Fin m → Fin L,
-            (if alg.eval y = true then
-              alg.transcriptProb (fun h ℓ ↦ mvstatProb L P h {ℓ}) y else 0)
-          ≤ ∑ y : Fin m → Fin L, alg.transcriptProb (fun h ℓ ↦ mvstatProb L P h {ℓ}) y :=
-            Finset.sum_le_sum fun y _ ↦ by
-              split_ifs
-              · exact le_rfl
-              · exact DetOneMStatAlg.transcriptProb_nonneg
-                  (fun h' ℓ' ↦ mvstatProb_nonneg L P h' {ℓ'}) alg y
-        _ = 1 := DetOneMStatAlg.sum_transcriptProb (fun h' ↦ sum_mvstatProb_singleton L P h') alg
+    simp only [law, transcriptLaw, accept, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
+      ofRealWeights_toReal]
   by_cases hm0 : m = 0
   · subst hm0; cases alg; simp [DetOneMStatAlg.acceptProb]
   by_cases hsmall : (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2 ≤ 1
   · have hD'_bound (D' : PMF X) (hD' : D' ∈ 𝒟₀) :
         |alg.acceptProb D' - alg.acceptProb D| ≤
-          (∑ y : Fin m → Fin L,
-            if alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb (fun h ℓ ↦ mvstatProb L D h {ℓ}) y
-            else 0) +
-          2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-      let K_D : (X → Fin L) → Fin L → ℝ := fun h ℓ ↦ mvstatProb L D h {ℓ}
-      let K_D' : (X → Fin L) → Fin L → ℝ := fun h ℓ ↦ mvstatProb L D' h {ℓ}
+          ((law D).toOuterMeasure (bad D')).toReal + 2 * Real.sqrt ((m : ℝ) * L * κ ^ 2) := by
       let K_t : (X → Fin L) → Fin L → ℝ := fun h ℓ ↦
         if D' ∈ queryBadSet 𝒟₀ D κ h then mvstatProb L D h {ℓ} else mvstatProb L D' h {ℓ}
-      have hKD_nn : ∀ h ℓ, 0 ≤ K_D h ℓ := fun h ℓ ↦ mvstatProb_nonneg L D h {ℓ}
-      have hKD'_nn : ∀ h ℓ, 0 ≤ K_D' h ℓ := fun h ℓ ↦ mvstatProb_nonneg L D' h {ℓ}
       have hKt_nn (h ℓ) : 0 ≤ K_t h ℓ := by dsimp only [K_t]; split_ifs <;> apply mvstatProb_nonneg
-      have hKD_sum : ∀ h, ∑ ℓ : Fin L, K_D h ℓ = 1 := fun h ↦ sum_mvstatProb_singleton L D h
-      have hKD'_sum : ∀ h, ∑ ℓ : Fin L, K_D' h ℓ = 1 := fun h ↦ sum_mvstatProb_singleton L D' h
       have hKt_sum (h) : ∑ ℓ : Fin L, K_t h ℓ = 1 := by
         dsimp only [K_t]; split_ifs <;> apply sum_mvstatProb_singleton
-      have hP_nn := DetOneMStatAlg.transcriptProb_nonneg hKt_nn alg
-      have hQ_nn := DetOneMStatAlg.transcriptProb_nonneg hKD_nn alg
-      have hR_nn := DetOneMStatAlg.transcriptProb_nonneg hKD'_nn alg
-      have hP1 := DetOneMStatAlg.sum_transcriptProb hKt_sum alg
-      have hQ1 := DetOneMStatAlg.sum_transcriptProb hKD_sum alg
-      have hR1 := DetOneMStatAlg.sum_transcriptProb hKD'_sum alg
-      have hBC := DetOneMStatAlg.bhattacharyya_ge hKt_nn hKD_nn (by linarith)
+      have hBC := DetOneMStatAlg.bhattacharyya_ge hKt_nn (fun h ℓ ↦ mvstatProb_nonneg L D h {ℓ})
+        (by linarith)
         (fun h ↦ single_step_bhattacharyya_ge hD' (hsupp D' hD') h) alg
       have hbern : 1 - (m : ℝ) * ((1 / 2 : ℝ) * (L : ℝ) * κ ^ 2) ≤
           (1 - (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2) ^ m := by
         have h := one_add_mul_le_pow (a := -((1 / 2 : ℝ) * (L : ℝ) * κ ^ 2)) (by linarith) m
         simpa [sub_eq_add_neg, mul_neg] using h
-      have hhel_le : Real.sqrt (2 * (1 - ∑ y : Fin m → Fin L,
-            Real.sqrt (alg.transcriptProb K_t y * alg.transcriptProb K_D y))) ≤
-          Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
+      let truncated := transcriptLaw hKt_nn hKt_sum
+      have htv : dist truncated (law D) ≤ Real.sqrt ((m : ℝ) * L * κ ^ 2) := by
+        refine (dist_le_sqrt_two_mul_hellingerDist truncated (law D)).trans ?_
+        rw [hellingerDist_eq_sqrt_one_sub_bhattacharyya,
+          ← Real.sqrt_mul (by norm_num : 0 ≤ (2 : ℝ)), bhattacharyya_eq_sum]
         apply Real.sqrt_le_sqrt
-        linarith
-      have htv_eval : |(∑ y : Fin m → Fin L, if alg.eval y = true then alg.transcriptProb K_t y
-              else 0) - alg.acceptProb D| ≤ Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-        rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb D alg]
-        exact (abs_event_sub_le_sqrt_hellinger hP_nn hQ_nn hP1 hQ1
-          (fun y ↦ alg.eval y = true)).trans hhel_le
-      have htv_bad : (∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb K_t y else 0) ≤
-          (∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb K_D y else 0) + Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-        have h := (abs_event_sub_le_sqrt_hellinger hP_nn hQ_nn hP1 hQ1
-          (fun y ↦ alg.hitsBad 𝒟₀ D D' κ y = true)).trans hhel_le
-        have hle := le_abs_self ((∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_t y else 0) -
-          (∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_D y else 0))
-        linarith
-      have hhit_eq : (∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_D' y else 0) =
-          (∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_t y else 0) := by
-        have hcompl_eq : (∑ y : Fin m → Fin L, if ¬alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb K_D' y else 0) =
-            (∑ y : Fin m → Fin L, if ¬alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb K_t y else 0) := by
-          refine Finset.sum_congr rfl fun y _ ↦ ?_
-          by_cases hb : alg.hitsBad 𝒟₀ D D' κ y = true
-          · simp [hb]
-          · simp only [hb]
-            exact DetOneMStatAlg.transcriptProb_eq_of_not_hitsBad 𝒟₀ D D' κ alg y hb
-        have hsplit (K : (X → Fin L) → Fin L → ℝ) (hsum : ∑ y, alg.transcriptProb K y = 1) :
-            (∑ y : Fin m → Fin L,
-              if alg.hitsBad 𝒟₀ D D' κ y = true then alg.transcriptProb K y else 0) +
-            (∑ y : Fin m → Fin L,
-              if ¬alg.hitsBad 𝒟₀ D D' κ y = true then alg.transcriptProb K y else 0) = 1 := by
-          rw [← Finset.sum_add_distrib]
-          have ht (y : Fin m → Fin L) :
-              (if alg.hitsBad 𝒟₀ D D' κ y = true then alg.transcriptProb K y else 0) +
-                (if ¬alg.hitsBad 𝒟₀ D D' κ y = true then alg.transcriptProb K y else 0) =
-                alg.transcriptProb K y := by
-            by_cases hy : alg.hitsBad 𝒟₀ D D' κ y = true <;> simp [hy]
-          simp_rw [ht]
-          exact hsum
-        linarith [hsplit K_D' hR1, hsplit K_t hP1, hcompl_eq]
-      have hcouple : |alg.acceptProb D' -
-            (∑ y : Fin m → Fin L, if alg.eval y = true then alg.transcriptProb K_t y else 0)| ≤
-          ∑ y : Fin m → Fin L, if alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_t y else 0 := by
-        rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb D' alg,
-          show (fun h ℓ ↦ mvstatProb L D' h {ℓ}) = K_D' from rfl, ← Finset.sum_sub_distrib]
-        have hsplit (y : Fin m → Fin L) :
-            (if alg.eval y = true then alg.transcriptProb K_D' y else 0) -
-              (if alg.eval y = true then alg.transcriptProb K_t y else 0) =
-            (if alg.eval y = true ∧ alg.hitsBad 𝒟₀ D D' κ y = true then
-              alg.transcriptProb K_D' y else 0) -
-              (if alg.eval y = true ∧ alg.hitsBad 𝒟₀ D D' κ y = true then
-                alg.transcriptProb K_t y else 0) := by
-          by_cases he : alg.eval y = true <;> by_cases hb : alg.hitsBad 𝒟₀ D D' κ y = true
-          · simp [he, hb]
-          · have hteq : alg.transcriptProb K_D' y = alg.transcriptProb K_t y :=
-              DetOneMStatAlg.transcriptProb_eq_of_not_hitsBad 𝒟₀ D D' κ alg y hb
-            simp [he, hb, hteq]
-          · simp [he]
-          · simp [he]
-        simp_rw [hsplit, Finset.sum_sub_distrib]
-        set A1 := ∑ y : Fin m → Fin L,
-          if alg.eval y = true ∧ alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_D' y else 0
-        set A2 := ∑ y : Fin m → Fin L,
-          if alg.eval y = true ∧ alg.hitsBad 𝒟₀ D D' κ y = true then
-            alg.transcriptProb K_t y else 0
-        set B := ∑ y : Fin m → Fin L,
-          if alg.hitsBad 𝒟₀ D D' κ y = true then alg.transcriptProb K_t y else 0
-        have hA1_nn : 0 ≤ A1 := Finset.sum_nonneg fun y _ ↦ by split_ifs <;> [exact hR_nn y; rfl]
-        have hA2_nn : 0 ≤ A2 := Finset.sum_nonneg fun y _ ↦ by split_ifs <;> [exact hP_nn y; rfl]
-        have hA1_le : A1 ≤ B := hhit_eq ▸ Finset.sum_le_sum fun y _ ↦ by
-          by_cases hb : alg.hitsBad 𝒟₀ D D' κ y = true <;>
-            by_cases he : alg.eval y = true <;> simp [he, hb, hR_nn y]
-        have hA2_le : A2 ≤ B := Finset.sum_le_sum fun y _ ↦ by
-          by_cases hb : alg.hitsBad 𝒟₀ D D' κ y = true <;>
-            by_cases he : alg.eval y = true <;> simp [he, hb, hP_nn y]
-        rw [abs_le]
-        constructor <;> linarith
-      have htri := abs_sub_le (alg.acceptProb D')
-        (∑ y : Fin m → Fin L, if alg.eval y = true then alg.transcriptProb K_t y else 0)
-        (alg.acceptProb D)
-      linarith
-    calc (∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|) / (𝒟₀.card : ℝ)
-        ≤ (∑ D' ∈ 𝒟₀, ((∑ y : Fin m → Fin L,
-              if alg.hitsBad 𝒟₀ D D' κ y = true then
-                alg.transcriptProb (fun h ℓ ↦ mvstatProb L D h {ℓ}) y
-              else 0) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2))) / (𝒟₀.card : ℝ) :=
-          div_le_div_of_nonneg_right (Finset.sum_le_sum hD'_bound) hD0pos.le
-      _ = (∑ D' ∈ 𝒟₀, ∑ y : Fin m → Fin L,
-              if alg.hitsBad 𝒟₀ D D' κ y = true then
-                alg.transcriptProb (fun h ℓ ↦ mvstatProb L D h {ℓ}) y
-              else 0) / (𝒟₀.card : ℝ) +
-            2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, add_div,
-            mul_div_cancel_left₀ _ hD0pos.ne']
-      _ ≤ (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
-          add_le_add (DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd alg) le_rfl
+        simp only [truncated, law, transcriptLaw, ofRealWeights_toReal]
+        linarith only [hBC, hbern]
+      have hclose : Cslib.Probability.CloseTo truncated (law D')
+          (truncated.toOuterMeasure (bad D')) := by
+        apply Cslib.Probability.CloseTo.of_le_off_event
+        intro y hy
+        simp only [truncated, law, transcriptLaw, ofRealWeights_apply]
+        rw [DetOneMStatAlg.transcriptProb_eq_of_not_hitsBad 𝒟₀ D D' κ alg y hy]
+      rw [← ENNReal.ofReal_toReal (toOuterMeasure_ne_top truncated (bad D'))] at hclose
+      rw [haccept D', haccept D]
+      refine (abs_sub_le _ (truncated.toOuterMeasure accept).toReal _).trans ?_
+      have hacc := (abs_toOuterMeasure_toReal_sub_le_dist truncated (law D) accept).trans htv
+      have hbad := (le_abs_self _).trans
+        ((abs_toOuterMeasure_toReal_sub_le_dist truncated (law D) (bad D')).trans htv)
+      linarith only [hacc, hbad, hclose.symm.abs_toReal_sub_le ENNReal.toReal_nonneg accept]
+    have havg := div_le_div_of_nonneg_right (Finset.sum_le_sum hD'_bound) hD0pos.le
+    rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, add_div,
+      mul_div_cancel_left₀ _ hD0pos.ne'] at havg
+    refine havg.trans (add_le_add ?_ le_rfl)
+    simpa only [law, bad, transcriptLaw, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
+      ofRealWeights_toReal] using DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd alg
   · -- When `(1 / 2) * L * κ² > 1` and `m ≥ 1`, `2 * √(m * L * κ²) > 2 > 1 ≥ |acc D' - acc D|`.
     have hm1 : (1 : ℝ) ≤ (m : ℝ) := by
       have : 1 ≤ m := Nat.pos_of_ne_zero hm0
@@ -1433,10 +1255,8 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
       rw [div_le_one hD0pos]
       calc ∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|
           ≤ ∑ _D' ∈ 𝒟₀, (1 : ℝ) := Finset.sum_le_sum fun D' _ ↦ by
-            have h1 := hacc_bounds D'
-            have h2 := hacc_bounds D
-            rw [abs_le]
-            constructor <;> linarith
+            rw [haccept, haccept]
+            exact (abs_toOuterMeasure_toReal_sub_le_dist _ _ _).trans (dist_le_one _ _)
         _ = (𝒟₀.card : ℝ) := by simp
     have hnn : 0 ≤ (m : ℝ) * (L : ℝ) / (d : ℝ) := by positivity
     linarith

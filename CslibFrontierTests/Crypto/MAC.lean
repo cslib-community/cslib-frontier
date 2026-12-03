@@ -55,6 +55,20 @@ example : echoPrfMAC.verify [true, false] [false, true] [true, true] = false := 
 example : echoPrfMAC.verify [true, false] [false] [false] = false := by
   rfl
 
+/-- A scheduled MAC with three-bit keys, two-bit messages and one-bit tags at level three. -/
+private noncomputable def scheduledMAC : MACScheme :=
+  prfMACOver (fun _ => 2) (by polytime)
+    (fun _ msg => msg.take 1) (by polytime)
+
+example : scheduledMAC.sign [true, false, true] [false, true] = pure [false] := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true] [false] = true := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true, false] [false] = false := by
+  rfl
+
 -- A wrong-length query to `echoPrfMAC.oneTimeSigningOracle 2` returns `[]` and leaves the log
 -- empty, so the single answer is still available to a 2-bit query.
 example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [true]) [] = pure ([], []) := by
@@ -83,7 +97,16 @@ example (n : ℕ) : trivialMACScheme.eufOneTimeGame
 -- verification query.
 example (n : ℕ) : macToPrfDistinguisher
       (fun _ _ => ProbOracleComp.sample (pure ([], []))) (n + 1) [] = pure false := by
-  simp [macToPrfDistinguisher]
+  simp [macToPrfDistinguisher, macToPrfOnDistinguisher]
+
+-- Sampling a coin costs no signing query. The wrapper can check the fresh candidate
+-- with one external PRF query.
+example : (macToPrfDistinguisher
+      (fun _ _ => ProbOracleComp.sample (do
+        let coin ← ProbComp.unifFin 2
+        pure ([false], [coin.val == 1]))) 1 []).IsQueryBounded 1 :=
+  isQueryBounded_macToPrfDistinguisher (Q := 0)
+    (ProbOracleComp.IsQueryBounded.sample _)
 
 /-- The trivial MAC scheme is not one-time EUF-CMA secure: a zero-query PPT forger that outputs
 `(0^n, [])` succeeds with probability `1`. -/

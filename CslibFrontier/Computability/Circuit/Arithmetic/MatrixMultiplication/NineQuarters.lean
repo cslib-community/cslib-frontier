@@ -9,29 +9,27 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Exponent
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Round
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
 # The matrix multiplication exponent is at most `9/4`
 
-Over every field of characteristic zero, for every `γ > 0`, `n × n` matrix multiplication has
-arithmetic circuits of size `O(n ^ (9/4 + γ))` (`admissibleExponent_nine_quarters`), and so the
-exponent of matrix multiplication is at most `9/4` (`omega_le_nine_quarters`). This is
-[Pass][Pass2026], Theorem 1.1, the constructive form of the bound `ω ≤ 9/4` of
-[OpenAI][OpenAI2026MatrixMultiplication]: the finite identity `Tensor.exists_rank_mm_lt_rpow`,
-an exact bilinear algorithm for some `v × v` multiplication with fewer than `v ^ τ`
-multiplications, is applied recursively to `v × v` arrays of blocks
-(`admissibleExponent_of_rank`).
+Over every field and for each `ε > 0`, square matrix multiplication has circuits of size
+`O(n ^ (9/4 + ε))`. The outputs are formal identities in the matrix entries. The original
+complex upper bound is due to [OpenAI][OpenAI2026MatrixMultiplication], Theorem 1.1.
+[Lü][Lu2026] gave a separation by interpolation in arbitrary characteristic, and
+[Amanov, van den Berg and Zuiddam][AmanovVanDenBergZuiddam2026], Theorem 1.1, proved
+the upper bound over every field. Their rank exponent equals the formal division-free circuit
+exponent used here by `omega_eq_rankExponent`.
 
-**Source and model.** [Pass][Pass2026], Theorem 1.1 (p. 1), states the bound for integer
-arithmetic operations; here the model is cslib's arithmetic circuits over a field `K` of
-characteristic zero with addition, multiplication and constant gates each of cost one, and the
-circuits compute the product as polynomials in the entries (`ComputesMatMul`). The proof follows
-the paper:
-the primal packing (Theorem 3.1), amplification (Lemma 3.2), separation of the left inputs
-(Lemma 3.4), the round (Lemma 4.2), the finite identity (Theorem 4.3, Corollary 4.4) and block
-recursion (§4.3), with Bini's conversion (Lemma 2.4) removing the formal parameter. The
-restriction to characteristic zero comes from the integer interpolation nodes; the paper works
-over `ℚ`.
+The proof uses the polynomial packings of [Pass][Pass2026], Theorem 1.1. In an algebraic closure,
+distinct field elements supply the interpolation grids for polynomial products, separation of the
+left inputs (Lemma 3.4), and Bini's conversion (Lemma 2.4). The round (Lemma 4.2) gives a finite
+rank identity below every exponent greater than `9/4` (Theorem 4.3 and Corollary 4.4).
+Block recursion and invariance of the exponent under field extension give the result over the
+base field. Addition, multiplication and constant gates each cost one. Pass's integer algorithm
+and its bit complexity use additional arguments in §4.3.
 
 ## Main results
 
@@ -42,6 +40,10 @@ over `ℚ`.
 
 * [R. Pass, *Matrix Multiplication from Polynomial Packings: A Constructive and Elementary
   Proof of ω ≤ 9/4*][Pass2026], Theorem 1.1
+* [A. Amanov, M. van den Berg and J. Zuiddam, *Multiplying matrices via polynomials*]
+  [AmanovVanDenBergZuiddam2026], Theorem 1.1
+* [H. Lü, *Polynomial Separation of a Shared Tensor Leg and Matrix Multiplication in Arbitrary
+  Characteristic*][Lu2026]
 * [OpenAI, *An Upper Bound of 9/4 for the Matrix Multiplication
   Exponent*][OpenAI2026MatrixMultiplication]
 -/
@@ -52,20 +54,19 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 
 open Cslib.Tensor
 
-variable (K : Type*) [Field K] [CharZero K]
+variable (K : Type*) [Field K]
 
-/-- **Matrix multiplication in `O(n ^ (9/4 + γ))` operations** ([Pass][Pass2026], Theorem 1.1):
-over a field of characteristic zero, every `τ > 9/4` is an admissible exponent. -/
-theorem admissibleExponent_nine_quarters {τ : ℝ} (hτ : 9 / 4 < τ) : AdmissibleExponent K τ := by
-  obtain ⟨v, r, hv, hr, hrank⟩ := exists_rank_mm_lt_rpow (K := K) hτ
-  exact admissibleExponent_of_rank hv hrank hr.le (by linarith)
-
-/-- **`ω ≤ 9/4`** ([Pass][Pass2026], Theorem 1.1; [OpenAI][OpenAI2026MatrixMultiplication]):
-the exponent of matrix multiplication over a field of characteristic zero is at most `9/4`. -/
+/-- **The matrix multiplication exponent is at most `9/4` over every field**
+([Amanov, van den Berg and Zuiddam][AmanovVanDenBergZuiddam2026], Theorem 1.1). -/
 theorem omega_le_nine_quarters : omega K ≤ 9 / 4 := by
-  refine le_of_forall_pos_lt_add fun γ hγ => ?_
-  exact (omega_le_of_admissibleExponent
-    (admissibleExponent_nine_quarters K (τ := 9 / 4 + γ / 2) (by linarith))).trans_lt
-    (by linarith)
+  rw [← omega_eq_of_algebra K (AlgebraicClosure K)]
+  by_contra! h
+  obtain ⟨n, r, hn, hs, hr⟩ := exists_rank_mm_lt_rpow (K := AlgebraicClosure K) h
+  exact lt_irrefl _ ((omega_lt_iff_exists_rank _).mpr ⟨n, r, hn, hr, hs⟩)
+
+/-- Over every field, for each `ε > 0` square matrix multiplication admits nonuniform circuits
+of size `O(n ^ (9/4 + ε))` computing the product as formal polynomials. -/
+theorem admissibleExponent_nine_quarters : AdmissibleExponent K (9 / 4) :=
+  admissibleExponent_iff_omega_le.mpr (omega_le_nine_quarters K)
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
