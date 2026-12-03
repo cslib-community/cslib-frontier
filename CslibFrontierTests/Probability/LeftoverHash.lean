@@ -20,9 +20,9 @@ set_option linter.privateModule false
 
 A source with min-entropy at least `k`, hashed by an independent public two-universal family into
 a set of size `2 ^ m`, is within statistical distance `Real.sqrt (2 ^ (m - k)) / 2` of the seed
-paired with an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the Toeplitz family
-over `ZMod 2` and for uniformly random Boolean matrices. The scalar affine family `x ↦ a x + b`
-over a finite field is two-universal. -/
+paired with an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the
+Toeplitz family over `ZMod 2` and for uniformly random Boolean matrices. The scalar affine family
+`x ↦ a x + b` over a finite field is two-universal. -/
 
 namespace CslibFrontierTests.Probability.LeftoverHash
 
