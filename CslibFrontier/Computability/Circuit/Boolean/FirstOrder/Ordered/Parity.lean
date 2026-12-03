@@ -12,10 +12,7 @@ public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Parity
 import CslibFrontier.Computability.Circuit.Boolean.AC0
-import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Languages.Slice
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 
 /-!
 # Parity is not definable in the canonical ordered vocabulary
@@ -52,10 +49,9 @@ public section
 namespace Cslib.Circuits.Boolean.ModelChecking.Ordered
 
 open FirstOrder FirstOrder.Language Finset
-open Cslib.Logic.FO (Atom atomsOf)
-open Cslib.Logic.FO.Ordered (language)
+open Cslib.Logic.FO (Atom)
 
-variable {L : Language} [L.IsRelational] [Finite (Σ l, L.Relations l)] {n : ℕ}
+variable {L : Language} [L.IsRelational] [Finite (Σ l, L.Relations l)]
 
 /-- **Parity is not definable in canonical ordered first-order logic.** In any finite relational
 input vocabulary with a unary relation `P`, no sentence using canonical `≤`, `BIT`, `0`, `1`, and

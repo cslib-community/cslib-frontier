@@ -120,8 +120,8 @@ end Expansion
 
 open Classical in
 /-- Substituting input wires for the unary relation `P` and constants for the other relations `N`
-into an atomic formula `G` deciding even cardinality of `P`, then negating, gives a formula
-computing `parity n`. -/
+into a formula `G` over atomic facts deciding even cardinality of `P`, then negating, gives a
+formula computing `parity n`. -/
 theorem exists_formula_computes_parity_of_atoms {N' d s : ℕ} (e : Atom L n ≃ Fin N')
     (P : L.Relations 1) (N : L.Structure (Fin n)) (G : Circuits.Formula Unbounded.signature N')
     (hd : G.depth ≤ d) (hs : G.size ≤ s * (n + 2) ^ s) (hl : G.leafSize ≤ (n + 2) ^ s)

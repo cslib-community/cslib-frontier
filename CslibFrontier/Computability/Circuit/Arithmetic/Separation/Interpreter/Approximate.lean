@@ -260,10 +260,12 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
       have e8 : (8 * J + 10) ≤ 9 * X := by omega
       refine ⟨?_, ?_, ?_⟩
       · refine (Nat.mul_le_mul_right _ e8).trans ?_
-        rw [Nat.mul_comm]; exact h9.1.trans h3
+        rw [Nat.mul_comm]
+        exact h9.1.trans h3
       · refine (Nat.mul_le_mul_right _ e8).trans ?_
-        rw [Nat.mul_comm]; exact h9.2.trans h3
-      · exact (mul_nds_expand_mul_le hu4 hK' (by omega) hJX hXu (c := 40) (by omega)).trans
+        rw [Nat.mul_comm]
+        exact h9.2.trans h3
+      · exact (mul_nds_expand_mul_le hK' (by omega) hJX hXu (c := 40) (by omega)).trans
           (pow_le_pow_right₀ hu1 (by omega))
     have m2 : u ^ f ≤ u ^ e' := pow_le_pow_right₀ hu1 (by omega)
     have m3 : MM (K'.ht + B' + J + 1) * ((u ^ (16 * h - 16) + 30) * u ^ g + 10) ≤ u ^ e' := by
@@ -275,7 +277,10 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
         _ ≤ u ^ e' := pow_le_pow_right₀ hu1 (by omega)
     have m4 : 80 ≤ u ^ e' := by
       obtain ⟨e'', he''⟩ : ∃ e'', e' = e'' + 1 := ⟨e' - 1, by omega⟩
-      have := pbig e''; have := ppos e''; rw [he'']; omega
+      have := pbig e''
+      have := ppos e''
+      rw [he'']
+      omega
     have := pbig e'
     rw [he']
     omega

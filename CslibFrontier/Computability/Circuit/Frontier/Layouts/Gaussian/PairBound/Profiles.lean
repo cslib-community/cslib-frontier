@@ -686,20 +686,18 @@ private theorem inner_rawEdgeVector_le_one (R : ℕ) (e1 e2 : E) :
     real_inner_le_norm (rawEdgeVector G rawRatio R e1) (rawEdgeVector G rawRatio R e2)
 
 omit [Fintype V] in
-private theorem pair_scale {k sc a b : ℝ} (hsc : 0 < sc)
-    (h : k * ((sc * a) ^ 2 + (sc * b) ^ 2) ≤ 2000000 * ((sc * a) * (sc * b))) :
-    k / 1000000 * (a ^ 2 + b ^ 2) ≤ 2 * (a * b) := by
-  have hid : sc ^ 2 * (k / 1000000 * (a ^ 2 + b ^ 2) - 2 * (a * b)) =
-      1 / 1000000 * (k * ((sc * a) ^ 2 + (sc * b) ^ 2) - 2000000 * ((sc * a) * (sc * b))) := by
-    ring
-  nlinarith [sq_pos_of_pos hsc]
-
-omit [Fintype V] in
 private theorem pair_scale_of_int {k a b : ℤ} {sc fa fb : ℝ} (hsc : 0 < sc)
     (h : k * (a ^ 2 + b ^ 2) ≤ 2000000 * (a * b)) (ha : (a : ℝ) = sc * fa)
     (hb : (b : ℝ) = sc * fb) :
-    (k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) ≤ 2 * (fa * fb) :=
-  pair_scale hsc (by rw [← ha, ← hb]; exact_mod_cast h)
+    (k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) ≤ 2 * (fa * fb) := by
+  have h' : (k : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2) ≤ 2000000 * ((sc * fa) * (sc * fb)) := by
+    rw [← ha, ← hb]
+    exact_mod_cast h
+  have hid : sc ^ 2 * ((k : ℝ) / 1000000 * (fa ^ 2 + fb ^ 2) - 2 * (fa * fb)) =
+      1 / 1000000 * ((k : ℝ) * ((sc * fa) ^ 2 + (sc * fb) ^ 2) -
+        2000000 * ((sc * fa) * (sc * fb))) := by
+    ring
+  nlinarith [sq_pos_of_pos hsc]
 
 private theorem le_inner_rawEdgeVector_of_intBall [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
