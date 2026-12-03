@@ -48,13 +48,13 @@ Non-uniform constant-depth, polynomial-size, polynomial-fan-in unweighted thresh
 (`Cslib.Circuits.Boolean.Threshold`) for iterated multiplication of `m` variable unsigned `L`-bit
 integers via the Chinese Remainder Theorem and discrete logarithms modulo small primes, following
 the CRT and discrete-logarithm pipeline of
-[Beame, Cook, and Hoover, Section 4 (Lemma 4.1, p. 996; Theorem 4.2, pp. 996–997) and Section 5
-(Lemma 5.1, Theorems 5.2–5.3, pp. 997–999)][BeameCookHoover1986], realized in constant-depth
-threshold circuits (`TC⁰`) as recorded in
+[Beame, Cook, and Hoover, Theorem 5.3 (p. 999) via Section 4 (Lemma 4.1, p. 996; Theorem 4.2,
+pp. 996–997) and Section 5 (Lemma 5.1, pp. 997–998)][BeameCookHoover1986], realized in
+constant-depth threshold circuits (`TC⁰`) as recorded in
 [Immerman and Landau, Section 2, Theorem 2.3 and Definition 2.5, preprint pp. 2–3]
 [ImmermanLandau1995] and
-[Hesse, Allender, and Barrington, Section 1 (p. 2), Section 2.1 (pp. 4–5), Section 3 (p. 7), and
-Corollary 6.3 (p. 16)][HesseAllenderBarrington2002].
+[Hesse, Allender, and Barrington, Section 1 (p. 2), Section 2 (`Imult`, p. 4), Section 2.1
+(non-uniform `TC⁰`, pp. 4–5), and Section 3 (p. 7)][HesseAllenderBarrington2002].
 
 Given `m` unsigned `L`-bit integers packed in row-major order on `m * L` input wires via
 `finProdFinEquiv : Fin m × Fin L ≃ Fin (m * L)` and interpreted least-significant-bit first by
@@ -74,18 +74,20 @@ expansion of their product in three constant-depth stages (`depth ≤ 28`):
 
 `Cslib.Circuits.Boolean.TC0` is **non-uniform** `TC⁰` (`ConstDepth Threshold.interpretation =
 ConstDepth (Unbounded.extInterpretation majority)`), without P-uniformity (`BeameCookHoover1986`,
-`ImmermanLandau1995`) or DLOGTIME-uniformity / `FOM` (`HesseAllenderBarrington2002`).
-`BeameCookHoover1986` states Theorem 5.3 for P-uniform `O(log n)`-depth fan-in-two circuits
-(`NC¹`), whereas Reif (cited in `ImmermanLandau1995` Theorem 2.3 and `HesseAllenderBarrington2002`
-§§1, 3) observed that the same CRT and discrete-logarithm algorithm runs in constant-depth
-threshold circuits. `iteratedProdCircuit` is a `noncomputable` non-uniform circuit family (using
-classical choices for `Fintype.equivFinOfCardEq`, primitive roots of `(ZMod p)ˣ`, discrete
-logarithms, and CRT orthogonal idempotents), paired with explicit polynomial `FanInAtMost` bounds
-strengthening bare gate-count `TC0`. `val_eval_iteratedProdCircuit` outputs all `m * L + 1` bits
-simultaneously for arbitrary `(m, L)`, while `iteratedProd_bit_mem_TC0` witnesses slice-language
-membership in non-uniform `TC0` for any input-partition schedule `m n * L n ≤ n` and fixed
-per-length output bit index `j : ℕ → ℕ` (whereas `ImmermanLandau1995` Definition 2.5 and
-`HesseAllenderBarrington2002` §2 pass the bit index as part of the input).
+`ImmermanLandau1995`) or DLOGTIME-uniformity / `FOM` and integer division
+(`HesseAllenderBarrington2002` Corollary 6.3, which remains open). `BeameCookHoover1986` states
+Theorem 5.3 for P-uniform `O(log n)`-depth fan-in-two circuits (`NC¹`), whereas Reif (cited in
+`ImmermanLandau1995` Theorem 2.3 and `HesseAllenderBarrington2002` §§1, 3, with the CRR and
+discrete-logarithm pipeline reviewed in §4) observed that the same CRT and discrete-logarithm
+algorithm runs in constant-depth threshold circuits. `iteratedProdCircuit` is a `noncomputable`
+non-uniform circuit family (using classical choices for `Fintype.equivFinOfCardEq`, primitive roots
+of `(ZMod p)ˣ`, discrete logarithms, and CRT orthogonal idempotents), paired with explicit
+polynomial `FanInAtMost` bounds strengthening bare gate-count `TC0`. `val_eval_iteratedProdCircuit`
+outputs all `m * L + 1` bits simultaneously for arbitrary `(m, L)`, while
+`iteratedProd_bit_mem_TC0` witnesses slice-language membership in non-uniform `TC0` for any
+input-partition schedule `m n * L n ≤ n` and fixed per-length output bit index `j : ℕ → ℕ`
+(whereas `ImmermanLandau1995` Definition 2.5 and `HesseAllenderBarrington2002` §2 pass the bit
+index as part of the input).
 
 ## Main definitions
 
@@ -107,13 +109,13 @@ per-length output bit index `j : ℕ → ℕ` (whereas `ImmermanLandau1995` Defi
 ## References
 
 * [P. W. Beame, S. A. Cook, H. J. Hoover, *Log Depth Circuits for Division and Related Problems*]
-  [BeameCookHoover1986], Section 4 (Lemma 4.1, p. 996; Theorem 4.2, pp. 996–997) and Section 5
-  (Lemma 5.1, Theorems 5.2–5.3, pp. 997–999).
+  [BeameCookHoover1986], Theorem 5.3 (p. 999) via Section 4 (Lemma 4.1, p. 996; Theorem 4.2,
+  pp. 996–997) and Section 5 (Lemma 5.1, pp. 997–998).
 * [N. Immerman, S. Landau, *The Complexity of Iterated Multiplication*][ImmermanLandau1995],
   Section 2, Definitions 2.1 & 2.5 and Theorem 2.3 (preprint pp. 2–3).
 * [W. Hesse, E. Allender, D. A. Mix Barrington, *Uniform Constant-Depth Threshold Circuits for
   Division and Iterated Multiplication*][HesseAllenderBarrington2002], Section 1 (p. 2),
-  Section 2.1 (pp. 4–5), Section 3 (p. 7), and Corollary 6.3 (p. 16).
+  Section 2 (`Imult`, p. 4), Section 2.1 (non-uniform `TC⁰`, pp. 4–5), and Section 3 (p. 7).
 * Background textbook exposition (internal locators not inspected directly):
   [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999].
 -/
@@ -1297,9 +1299,11 @@ theorem fanInAtMost_iteratedProdCircuit (m L : ℕ) :
   exact hF.mono (Nat.mul_le_mul_left 17 (Nat.pow_le_pow_left (crtScale_le m L) 4))
 
 /-- **Iterated multiplication lies in non-uniform `TC⁰`**
-[Beame, Cook, and Hoover, Sections 4–5, pp. 996–999][BeameCookHoover1986],
+[Beame, Cook, and Hoover, Theorem 5.3 via Section 4 (Lemma 4.1, Theorem 4.2) and Section 5
+(Lemma 5.1), pp. 996–999][BeameCookHoover1986],
 [Immerman and Landau, Section 2, Theorem 2.3, preprint p. 3][ImmermanLandau1995],
-[Hesse, Allender, and Barrington, Section 2.1, preprint pp. 4–5][HesseAllenderBarrington2002]: for
+[Hesse, Allender, and Barrington, Section 2 (`Imult`, p. 4) and Section 2.1 (non-uniform `TC⁰`,
+pp. 4–5)][HesseAllenderBarrington2002]: for
 any input-partition schedule `m, L : ℕ → ℕ` with `m n * L n ≤ n` and any fixed per-length output
 bit schedule `j : ℕ → ℕ`, the language extracting bit `j n` of the unsigned product of the `m n`
 `L n`-bit integers stored in the first `m n * L n` bits of `x` belongs to non-uniform

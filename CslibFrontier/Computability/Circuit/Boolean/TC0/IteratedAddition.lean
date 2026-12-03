@@ -46,7 +46,8 @@ Non-uniform constant-depth, polynomial-size, polynomial-fan-in unweighted thresh
 (`Cslib.Circuits.Boolean.Threshold`) for iterated addition of `m` unsigned `L`-bit integers
 encoded least-significant-bit first via `Cslib.BitString.equivFin`, following the `log n`-block
 even/odd split construction for iterated addition in `TC⁰`
-[Immerman, Chapter 5, Definition 5.17 (p. 105) and Exercise 5.29(1) (pp. 111–112)][Immerman1999],
+[Immerman, Chapter 5, Definition 5.17 (pp. 105–106) and Exercise 5.29(1) (pp. 111–112)]
+[Immerman1999],
 [Hesse, Allender, and Barrington, Section 2.1–2.2, preprint pp. 4–5][HesseAllenderBarrington2002].
 
 Each `L`-bit summand is split into blocks of width `b = max 1 ⌈log₂(m + 1)⌉`. Each block sum
@@ -92,8 +93,8 @@ input-partition schedule `m n * L n ≤ n` and fixed per-length output bit index
 
 ## References
 
-* [N. Immerman, *Descriptive Complexity*][Immerman1999], Chapter 5, Definition 5.17 (p. 105) and
-  Exercise 5.29(1) (pp. 111–112; author `ch5.pdf` pp. 17, 23–24).
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Chapter 5, Definition 5.17 (pp. 105–106)
+  and Exercise 5.29(1) (pp. 111–112; author `ch5.pdf` pp. 17–18, 23–24).
 * [W. Hesse, E. Allender, D. A. Mix Barrington, *Uniform Constant-Depth Threshold Circuits for
   Division and Iterated Multiplication*][HesseAllenderBarrington2002], Section 2.1–2.2 (preprint
   pp. 4–5).

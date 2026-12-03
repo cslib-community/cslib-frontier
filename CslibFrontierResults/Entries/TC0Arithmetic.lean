@@ -19,7 +19,8 @@ register_result "tc0-iterated-addition" where
   sources := [
     { paper := Immerman1999,
       theorem := "Exercise 5.29(1) (with Definition 5.17)",
-      locator := "Chapter 5, pp. 111–112 and p. 105 (author ch5.pdf PDF pp. 23–24 and 17)" },
+      locator := "Chapter 5, pp. 111–112 and pp. 105–106 \
+        (author ch5.pdf PDF pp. 23–24 and 17–18)" },
     { paper := HesseAllenderBarrington2002,
       theorem := "Section 2.1 (nonuniform TC⁰) and Section 2.2 (iterated addition in TC⁰)",
       locator := "J. Comput. Syst. Sci. 65(4), 2002, pp. 695–716; author division.pdf, \
@@ -54,16 +55,17 @@ register_result "tc0-iterated-multiplication" where
   topic := "circuit complexity"
   sources := [
     { paper := BeameCookHoover1986,
-      theorem := "Section 4 (Lemma 4.1, Theorem 4.2) and Section 5 (Lemma 5.1, Theorems 5.2–5.3)",
+      theorem := "Theorem 5.3 (using the CRT and discrete-log pipeline of Section 4 Lemma 4.1, \
+        Theorem 4.2 and Section 5 Lemma 5.1; nonuniform TC⁰ realization)",
       locator := "SIAM J. Comput. 15(4), 1986, pp. 996–999 (author division.pdf, PDF pp. 3–6)" },
     { paper := ImmermanLandau1995,
       theorem := "Theorem 2.3 (with Definitions 2.1 and 2.5)",
       locator := "Information and Computation 116(1), 1995, pp. 103–116; author mult.pdf, \
         Section 2, preprint pp. 2–3" },
     { paper := HesseAllenderBarrington2002,
-      theorem := "Section 1, Section 2.1 (nonuniform TC⁰ and Imult), Section 3, and Corollary 6.3",
+      theorem := "Section 1, Section 2 (Imult), Section 2.1 (nonuniform TC⁰), and Section 3",
       locator := "J. Comput. Syst. Sci. 65(4), 2002, pp. 695–716; author division.pdf, \
-        preprint pp. 2, 4–5, 7, 16" },
+        preprint pp. 2, 4–5, 7" },
     { paper := Vollmer1999, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -75,10 +77,12 @@ register_result "tc0-iterated-multiplication" where
   ]
   scope := "Cslib.Circuits.Boolean.TC0 is nonuniform TC⁰ (ConstDepth Threshold.interpretation), \
     without P-uniformity (BeameCookHoover1986 Theorem 5.3; ImmermanLandau1995 Theorem 2.3) or \
-    DLOGTIME-uniformity / FOM (HesseAllenderBarrington2002 Corollary 6.3). BeameCookHoover1986 \
-    states its CRT + discrete-logarithm + hardwired-primes construction for P-uniform NC¹; Reif \
-    (recorded in ImmermanLandau1995 Theorem 2.3 and HesseAllenderBarrington2002 §§1, 3) observed \
-    the same pipeline runs in constant-depth threshold circuits. iteratedProdCircuit m L is a \
+    DLOGTIME-uniformity / FOM and integer division (HesseAllenderBarrington2002 Corollary 6.3, \
+    which remains open). BeameCookHoover1986 states its CRT + discrete-logarithm + \
+    hardwired-primes construction (Theorem 5.3) for P-uniform NC¹; Reif (recorded in \
+    ImmermanLandau1995 Theorem 2.3 and HesseAllenderBarrington2002 §§1, 3, with the CRR and \
+    discrete-logarithm pipeline reviewed in §4) observed the same pipeline runs in \
+    constant-depth threshold circuits. iteratedProdCircuit m L is a \
     noncomputable nonuniform circuit family (classical choices for Fintype.equivFinOfCardEq, \
     primitive roots of (ZMod p)ˣ, discrete logs, and CRT orthogonal idempotents) of constant \
     depth ≤ 28 and explicit polynomial gate count and FanInAtMost bounds (strengthening bare \
