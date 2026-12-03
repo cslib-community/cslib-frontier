@@ -1272,10 +1272,6 @@ node, a solution of `Fᵀ w = row` by Gaussian elimination (`Cslib.LinearAlgebra
 private theorem getD_ofFn {k : ℕ} (e : Fin k → ℚ) (j : Fin k) : (List.ofFn e).getD j 0 = e j := by
   simp [List.getD_eq_getElem?_getD]
 
-private theorem branch_eq_get (c : Netlist) (l : Fin c.branches.length) :
-    c.branch l = c.branches.get l := by
-  simp [Netlist.branch, List.getD_eq_getElem?_getD]
-
 /-- The circulating current of a part at a local node, in terms of its terminal currents. -/
 private theorem sum_residualCoeff (c : Netlist) {m : ℕ} (ports : Fin m → Port) (x : ℕ)
     (i : Fin c.branches.length → ℝ) :
@@ -1284,7 +1280,7 @@ private theorem sum_residualCoeff (c : Netlist) {m : ℕ} (ports : Fin m → Por
         if (ports j).pos ≠ 0 then c.terminalCurrent i (ports j).pos
         else -c.terminalCurrent i (ports j).neg) x := by
   simp only [residualCoeff, readCoeff, List.sum_ofFn, Rat.cast_sub, Rat.cast_sum, Rat.cast_mul,
-    sub_mul, Finset.sum_sub_distrib, Netlist.terminalCurrent, Port.injection, branch_eq_get,
+    sub_mul, Finset.sum_sub_distrib, Netlist.terminalCurrent, Port.injection, Netlist.branch_eq,
     Finset.sum_mul]
   congr 1
   rw [Finset.sum_comm]
