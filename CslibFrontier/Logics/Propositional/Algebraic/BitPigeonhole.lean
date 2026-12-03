@@ -26,6 +26,11 @@ Theorem 3.7 of the ECCC preprint TR26-316
 large `n = 2 ^ ℓ` and every `m > n`. For `m ≤ n` the formula is satisfiable, so there is nothing to
 refute.
 
+The hypothesis `ℓ ≥ 5` stands for "sufficiently large". At `ℓ = 0` the conclusion would be false
+for `m ≥ 2`, since the formula then contains the empty clause and has a refutation of degree `0`.
+At `ℓ = 1, 2` it would only say `d ≠ 0`. At `ℓ = 3, 4` it would say `d ≥ 2` and `d ≥ 3`, which
+the argument below does not give.
+
 ## Proof
 
 The first step is the report's: a semantic refutation of degree `d` becomes a polynomial calculus

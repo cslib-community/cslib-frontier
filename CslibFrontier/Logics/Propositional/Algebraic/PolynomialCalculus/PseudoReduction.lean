@@ -28,10 +28,10 @@ degree lower bounds [Razborov1998], as formulated in Definition 4.1 of the ECCC 
   what is derivable (`Cslib.Logic.PL.PC.isPseudoReduction_mkQ`), Proposition 4.3.
 
 The report allows a set `F₀` of background axioms and works with functions on their common zeros;
-here there are none, so the domain consists of functions on the whole cube. Its operators are over
-a field and into a vector space; the statements here hold over every commutative ring and into
-every module. Axioms of degree greater than `k` lie outside the domain and are not constrained.
-Over a field, a nonzero image is a positive rank.
+here there are none, so the domain consists of functions on the whole cube, and the case of a
+nonempty `F₀` is not covered. The report works over `F₂`; the statements here hold over every
+commutative ring and into every module. Axioms of degree greater than `k` lie outside the domain
+and are not constrained. Over a field, a nonzero image is a positive rank.
 
 ## Main definitions
 
