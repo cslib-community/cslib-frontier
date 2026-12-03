@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
+import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 
 /-! A repeated word can occur at opposite ends of the input. Empty words are all equal,
 and distinctness of the empty batch costs zero even over a semiring with no subtraction. -/

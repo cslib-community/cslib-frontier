@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
-public import CslibFrontier.Computability.Circuit.Boolean.Sorting
 import CslibFrontier.Computability.Circuit.Boolean.Equality
+import CslibFrontier.Computability.Circuit.Boolean.Sorting
 import Mathlib.Data.List.FinRange
 import Mathlib.Order.Fin.Basic
 import Mathlib.Tactic.Linarith
