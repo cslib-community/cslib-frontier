@@ -106,7 +106,7 @@ theorem SpectralPoint.matrixRank_isAdditive : (matrixRank K).IsAdditive := by
        _ = _ := by rw [Matrix.rank_fromBlocks_zero_zero, Nat.cast_add]; rfl
 
 /-- On a two-party diagonal, matrix rank counts its labels, including dimension zero. -/
-@[simp] theorem SpectralPoint.matrixRank_unit (n : ℕ) :
+theorem SpectralPoint.matrixRank_unit (n : ℕ) :
     matrixRank K (unit K (Fin 2) n) = n := by
   have h : (unit K (Fin 2) n).toMatrix = (1 : Matrix (Fin n) (Fin n) K) := by
     ext x y
