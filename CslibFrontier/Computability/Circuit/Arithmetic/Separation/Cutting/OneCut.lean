@@ -63,7 +63,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Cutting
 
-open Cslib.BitString (lsbValue_eq_binaryValue_reverse)
+open Cslib.BitString (binaryValue_binaryWord length_binaryWord length_lowBits lsbValue_lowBits)
 
 open Finset Cut Interpreter Dealing GroupProgram TowerPlan
 
@@ -95,27 +95,27 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
   obtain ⟨Cp, v₁, hP⟩ := hP A Γ S Q mu cb hcb Fintype.card_pos
   -- the evaluator GROUP, for the roles of the relay and the laws
   set laws := ((univ : Finset FL.Kind).toList.map FL.law).map fun L => L.map (algebraMap A A)
-  obtain ⟨kinds, hkinds⟩ : ∃ kinds, kinds = lawRoles A laws := ⟨_, rfl⟩
-  obtain ⟨ml, hml⟩ : ∃ ml, ml = ((relayLaw A :: laws).map fun L =>
-      Fintype.card L.Role + Fintype.card L.Slot + Fintype.card L.Channel).sum := ⟨_, rfl⟩
+  generalize hkinds : lawRoles A laws = kinds
+  generalize hml : ((relayLaw A :: laws).map fun L =>
+      Fintype.card L.Role + Fintype.card L.Slot + Fintype.card L.Channel).sum = ml
   obtain ⟨GROUP, κ, hGR⟩ := exists_evaluatesGroups mu cb kinds (fun _ _ _ => hgen _)
     fun _ _ _ _ _ => hgen _
   -- the constants
-  obtain ⟨b₁, hb₁⟩ : ∃ b, b = 2 * (Cp + e) + 5 := ⟨_, rfl⟩
-  obtain ⟨C1, hC1⟩ : ∃ C, C = Cp + 10 := ⟨_, rfl⟩
-  obtain ⟨Z, hZ⟩ : ∃ Z, Z = 20000 + Cp + Fintype.card (Option Γ) + Fintype.card S +
+  generalize hb₁ : 2 * (Cp + e) + 5 = b₁
+  generalize hC1 : Cp + 10 = C1
+  generalize hZ : 20000 + Cp + Fintype.card (Option Γ) + Fintype.card S +
       Fintype.card Q + kinds.length + ml + κ + GROUP.code.size + dealBaseSize + 4 * (CU + 1) +
-      3 * b₁ := ⟨_, rfl⟩
+      3 * b₁ = Z
   obtain ⟨n1, hn1⟩ := poly_lg 1 C1
   refine ⟨a + e + 6 * b₁ + 400, 10 * C1, 2 ^ (Z + 1) + v₁ + n1,
     fun v hv τ s k hτ hlτ hsτ hk hkv => ?_⟩
   -- the logarithms
   have hZ2 : Z + 2 ≤ 2 ^ (Z + 1) := Nat.lt_two_pow_self
-  obtain ⟨l, hl⟩ : ∃ l, l = lg v := ⟨_, rfl⟩
+  generalize hl : lg v = l
   have hlZ : Z + 2 ≤ l := hl ▸ le_lg_of_two_pow_le (by omega)
-  obtain ⟨m, hm⟩ : ∃ m, m = l ^ C1 := ⟨_, rfl⟩
+  generalize hm : l ^ C1 = m
   have hlm {p : ℕ} (hp : p ≤ C1) : l ^ p ≤ m := hm ▸ Nat.pow_le_pow_right (by omega) hp
-  have hmv : m ≤ v := by simpa [← hl, ← hm] using hn1 v (by omega)
+  have hmv : m ≤ v := by simpa [hl, hm] using hn1 v (by omega)
   have vp {x y : ℕ} (hxy : x ≤ y) : v ^ x ≤ v ^ y := Nat.pow_le_pow_right (by omega) hxy
   -- the blocks
   obtain ⟨K, hKe, hKC, hP⟩ := hP v (by omega)
@@ -124,30 +124,30 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
     (pow_succ' v e).symm.le)
   have hkK : k ≤ K := hkv.trans ((vp (by omega)).trans hKe)
   -- the steps: `K` blocks of `T` steps run the universal automaton
-  obtain ⟨tU, htU⟩ : ∃ t, t = (CU + 1) * (2 * τ) * lg (2 * τ) ^ 2 := ⟨_, rfl⟩
-  obtain ⟨T, hT⟩ : ∃ T, T = tU / K + 1 := ⟨_, rfl⟩
+  generalize htU : (CU + 1) * (2 * τ) * lg (2 * τ) ^ 2 = tU
+  generalize hT : tU / K + 1 = T
   have hτ1 : 1 ≤ τ := (Nat.one_le_pow _ _ (by omega)).trans hτ
   have hKT : tU ≤ K * T := by
-    rw [hT, Nat.mul_add, Nat.mul_one]
-    exact (Nat.div_add_mod tU K).symm.le.trans (Nat.add_le_add_left (Nat.mod_lt tU hK0).le _)
+    simpa only [← hT, Nat.mul_comm K, Nat.add_mul, Nat.one_mul] using
+      (Nat.lt_div_mul_add (a := tU) hK0).le
   have hτtU : 2 * τ ≤ tU := by
-    rw [htU]
+    rw [← htU]
     exact (Nat.le_mul_of_pos_left _ (Nat.succ_pos CU)).trans
       (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos _)))
   have hKTm : K * T ≤ τ * m := by
     have hlg : lg (2 * τ) ≤ l ^ 2 := by
       have : Nat.log 2 (2 * τ) = Nat.log 2 τ + 1 := by
         rw [Nat.mul_comm, Nat.log_mul_base (by norm_num) (by omega)]
-      rw [← hl] at hlτ
+      rw [hl] at hlτ
       simp only [lg] at hlτ ⊢
       omega
     have h1 : tU ≤ τ * l ^ 5 :=
-      calc tU ≤ (CU + 1) * (2 * τ) * (l ^ 2) ^ 2 := by rw [htU]; gcongr
+      calc tU ≤ (CU + 1) * (2 * τ) * (l ^ 2) ^ 2 := by rw [← htU]; gcongr
         _ = τ * (2 * (CU + 1) * l ^ 4) := by ring
         _ ≤ τ * (l * l ^ 4) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by omega))
         _ = τ * l ^ 5 := by ring
     have h2 : K ≤ τ := hKv.trans ((vp (by omega)).trans hτ)
-    calc K * T = K * (tU / K) + K := by rw [hT]; ring
+    calc K * T = K * (tU / K) + K := by rw [← hT]; ring
       _ ≤ τ * l ^ 5 + τ * l ^ 5 := Nat.add_le_add ((Nat.mul_div_le _ _).trans h1)
           (h2.trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega))))
       _ = τ * l ^ 5 * 2 := by ring
@@ -162,24 +162,20 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
       (Nat.mul_le_mul_right T hKv))))
   obtain ⟨pc⟩ := hP T k hTa hk hkv
   -- the parts of the input
-  obtain ⟨ℓ, hℓ⟩ : ∃ ℓ, ℓ = s / K + 1 := ⟨_, rfl⟩
+  generalize hℓ : s / K + 1 = ℓ
   have hℓT : ℓ ≤ T := by
-    rw [hℓ, hT]
+    rw [← hℓ, ← hT]
     exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 1
   have hsK : s ≤ K * ℓ := by
-    rw [hℓ, Nat.mul_add, Nat.mul_one]
-    exact (Nat.div_add_mod s K).symm.le.trans (Nat.add_le_add_left (Nat.mod_lt s hK0).le _)
+    simpa only [← hℓ, Nat.mul_comm K, Nat.add_mul, Nat.one_mul] using
+      (Nat.lt_div_mul_add (a := s) hK0).le
   -- the numbers below `X`
-  obtain ⟨X, hX⟩ : ∃ X, X = v ^ b₁ := ⟨_, rfl⟩
+  generalize hX : v ^ b₁ = X
   have hvX {p : ℕ} (hp : p ≤ b₁) : v ^ p ≤ X := hX ▸ vp hp
   have hv1 : v ≤ X := (pow_one v).ge.trans (hvX (by omega))
-  have h3v (p : ℕ) : 3 * v ^ p ≤ v ^ (p + 1) := by
-    rw [pow_succ, Nat.mul_comm 3]
-    exact Nat.mul_le_mul_left _ (by omega)
-  have h1v (p : ℕ) : 1 ≤ v ^ p := Nat.one_le_pow _ _ (by omega)
-  have h2v (p : ℕ) {x y : ℕ} (hx : x ≤ v ^ p) (hy : y ≤ v ^ p) : x + y + 1 ≤ v ^ (p + 1) :=
-    (Nat.add_le_add (Nat.add_le_add hx hy) (h1v p)).trans
-      ((by ring : v ^ p + v ^ p + v ^ p = 3 * v ^ p).le.trans (h3v p))
+  have h2v (p : ℕ) {x y : ℕ} (hx : x ≤ v ^ p) (hy : y ≤ v ^ p) : x + y + 1 ≤ v ^ (p + 1) := by
+    calc x + y + 1 ≤ 3 * v ^ p := by have := Nat.one_le_pow p v (by omega); omega
+      _ ≤ _ := by rw [pow_succ']; exact Nat.mul_le_mul_right _ (by omega)
   have hsmall {x : ℕ} (hx : x ≤ v ^ Cp) : x + 1 ≤ X :=
     (h2v Cp hx (Nat.zero_le _)).trans (hvX (by omega))
   have hKv2 : K + K + 1 ≤ v ^ (e + 1 + 1) := h2v (e + 1) hKv hKv
@@ -209,7 +205,7 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
   have htg' (r : pc.moves.Role) : tg r < kinds.length := (List.getElem?_eq_some_iff.1 (htg r)).1
   have hDX : pc.D ≤ X := (Nat.le_succ _).trans (hsmall pc.D_le)
   -- the codes, of `Lc` bits
-  obtain ⟨Lc, hLc⟩ : ∃ L, L = lg (X ^ 3) + lg τ + l := ⟨_, rfl⟩
+  generalize hLc : lg (X ^ 3) + lg τ + l = Lc
   have hX3 : X ^ 3 < 2 ^ Lc :=
     (lt_two_pow_lg _).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
   have hTL : T < 2 ^ Lc :=
@@ -219,9 +215,9 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
       _ ≤ 2 ^ Lc := by rw [← pow_add]; exact Nat.pow_le_pow_right (by norm_num) (by omega)
   have hLcm : Lc < m := by
     have h1 : lg (X ^ 3) ≤ 3 * b₁ * l := by
-      rw [hX, ← pow_mul, hl, Nat.mul_comm b₁ 3]
+      rw [← hX, ← pow_mul, ← hl, Nat.mul_comm b₁ 3]
       exact lg_pow_le (by omega)
-    have h2 : 4 * lg τ ≤ l * l := by rw [← sq, hl]; exact hlτ
+    have h2 : 4 * lg τ ≤ l * l := by rw [← sq, ← hl]; exact hlτ
     have h3 := Nat.mul_le_mul_right l (show 3 * b₁ + 1 ≤ l by omega)
     rw [Nat.add_mul, one_mul] at h3
     have h4 := Nat.mul_le_mul_left (l * l) (show 3 ≤ l by omega)
@@ -269,15 +265,15 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
       fun q => (Fin.isLt _).le.trans (by omega), fun r => by have := htg' r; omega⟩
   -- the numbers of the cut
   have hLm : lg v ^ Cp ≤ m := hl ▸ hlm (by omega)
-  obtain ⟨ιb, hιb⟩ : ∃ x, x = Cp * K / k := ⟨_, rfl⟩
-  obtain ⟨bd, hbd⟩ : ∃ x, x = K * T * lg v ^ Cp / (pc.ub * v ^ 300) := ⟨_, rfl⟩
-  obtain ⟨ev, hev⟩ : ∃ x, x = K * T * lg v ^ Cp / (pc.ub * k) := ⟨_, rfl⟩
+  generalize hιb : Cp * K / k = ιb
+  generalize hbd : K * T * lg v ^ Cp / (pc.ub * v ^ 300) = bd
+  generalize hev : K * T * lg v ^ Cp / (pc.ub * k) = ev
   have hbits (d : ℕ) : K * T * lg v ^ Cp / (pc.ub * d) * (pc.ub * d) ≤ τ * m ^ 2 :=
     (Nat.div_mul_le_self _ _).trans ((Nat.mul_le_mul hKTm hLm).trans_eq (by ring))
   have hm2 : l * l ≤ m := (sq l).symm.le.trans (hlm (by omega))
   have hl4 : 4 * l ≤ l * l := Nat.mul_le_mul_right l (by omega)
   have hιbX : ιb ≤ X := by
-    rw [hιb]
+    rw [← hιb]
     refine (Nat.div_le_self _ _).trans ((Nat.mul_le_mul (show Cp ≤ v by omega)
       (show K ≤ v ^ (e + 1 + 1) by omega)).trans ?_)
     rw [← pow_succ']
@@ -285,53 +281,50 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
   have hsmallτ : X ^ 6 * m ^ 20 * v ^ 300 ≤ τ :=
     calc X ^ 6 * m ^ 20 * v ^ 300 ≤ X ^ 6 * v ^ 20 * v ^ 300 :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hmv 20))
-      _ = v ^ (b₁ * 6 + 20 + 300) := by rw [hX, ← pow_mul, ← pow_add, ← pow_add]
+      _ = v ^ (b₁ * 6 + 20 + 300) := by rw [← hX, ← pow_mul, ← pow_add, ← pow_add]
       _ ≤ τ := (vp (by omega)).trans hτ
   have hN : CutNumbers v K τ s k T ℓ pc.ub pc.load X Lc m (Fintype.card (Option Γ)) ιb bd ev
       pc.num :=
-    ⟨by omega, hmv, by omega, hkK, hKTm, hℓ, pc.ub_pos, pc.ub_le.trans (Nat.le_succ _),
+    ⟨by omega, hmv, by omega, hkK, hKTm, hℓ.symm, pc.ub_pos, pc.ub_le.trans (Nat.le_succ _),
       (pc.load_mul_ub_le.trans (Nat.mul_le_mul_left T hLm)).trans_eq (Nat.mul_comm _ _), hLcm,
       by omega, by omega,
       hιb ▸ (Nat.div_mul_le_self _ _).trans (Nat.mul_le_mul_right K (by omega)), hιbX,
-      by rw [hbd, Nat.mul_assoc]; exact hbits _, by rw [hev, Nat.mul_assoc]; exact hbits _,
+      by rw [← hbd, Nat.mul_assoc]; exact hbits _, by rw [← hev, Nat.mul_assoc]; exact hbits _,
       pc.num_le.trans (Nat.mul_le_mul_left k hLm), pc.num_le_D.trans hDX, hsmallτ⟩
-  -- the binary numbers of the steps of a block, the bits of a unit and the letters of a part
-  obtain ⟨wT, hwT, hwT'⟩ := exists_word hTL
-  obtain ⟨wub, hwub, hwub'⟩ := exists_word (pc.ub_le.trans_lt hTL)
-  obtain ⟨wl, hwl, hwl'⟩ := exists_word (hℓT.trans_lt hTL)
-  have hval (z : Tree) (hz : z.size ≤ s) : Tape.runVal mu i e' (K * T)
-      (fun _ => (tbits z).map bt) = _ :=
-    (pc.value i e' (fun _ => (tbits z).map bt) ℓ hℓT
-      (by rw [List.length_map, length_tbits]; exact hz.trans hsK)).trans
-    (sum_congr rfl fun q _ => ite_congr rfl (fun _ => sum_congr rfl fun ρ _ => ite_congr rfl
-      (fun _ => sum_congr rfl fun n _ => if_congr (pc.valid_iff n).symm rfl rfl) fun _ => rfl)
-      fun _ => rfl)
+  -- The group evaluator reads its time and unit bounds most-significant bit first.
+  -- Dealing reads the part length and the unit bound least-significant bit first.
+  have hub_fit := pc.ub_le.trans_lt hTL
+  have hℓ_fit := hℓT.trans_lt hTL
+  have msbValue := binaryValue_binaryWord Lc
+  have msbLength {n : ℕ} (hn : n < 2 ^ Lc) := (length_binaryWord hn).le
+  have lsbLength (n : ℕ) := (length_lowBits Lc n).le
   have hbase (n o) (hn : pc.program.Valid n) (hg : ∀ x, pc.plan.Good n o x) (g) :
       #{p : Fin (K + K) | pc.piece ⟨n, o⟩ (Fin.castAdd pc.A' p) = g} ≤ ιb := by
-    rw [hιb, Nat.le_div_iff_mul_le (by omega)]
+    rw [← hιb, Nat.le_div_iff_mul_le (by omega)]
     exact pc.card_base_le n o hn hg g
   have hv300 : 0 < pc.ub * v ^ 300 := Nat.mul_pos pc.ub_pos (pow_pos (by omega) 300)
   have hbd' (n o) (hn : pc.program.Valid n) (hg : ∀ x, pc.plan.Good n o x) (g) :
       #((pc.plan.cur n o pc.E).filter
         (OneIn (UnitId.holder pc.moves.channelParty) (pc.piece ⟨n, o⟩) g)) ≤ bd := by
-    rw [hbd, Nat.le_div_iff_mul_le hv300, ← Nat.mul_assoc]
+    rw [← hbd, Nat.le_div_iff_mul_le hv300, ← Nat.mul_assoc]
     exact pc.card_oneIn_le n o hn hg g
   have hcut := (isCut_dealProgram_of_evaluatesGroups (C := C) (θ := θ) (κ := κ) (bt := bt)
     (hD := pc.one_lt_D) (hmm := pc.num_le_D) (hU0 := pc.load_lt_D) (hU1 := pc.U1_le_D)
     (τ := τ) (s := s) (bd := bd) (ιb := ιb) pc.program hK0 H hC.injective hGR (fun r => htg r) pc.ok
-    ((lsbValue_eq_binaryValue_reverse wT).symm.trans hwT')
-    ((lsbValue_eq_binaryValue_reverse wub).symm.trans hwub') pc.ub_pos hwl' hwub' hℓT
-    (by simp [hwT]) (by simp [hwub]) hwl.le hwub.le
+    (msbValue T) (msbValue pc.ub) pc.ub_pos (lsbValue_lowBits hℓ_fit) (lsbValue_lowBits hub_fit) hℓT
+    (msbLength hTL) (msbLength hub_fit) (lsbLength ℓ) (lsbLength pc.ub)
     (fun z hz hpl => hU τ z (K * T) hpl (le_trans (by
-      rw [htU]
+      rw [← htU]
       exact Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega))
-        (Nat.pow_le_pow_left (lg_mono (by omega)) 2)) hKT)) hval
+        (Nat.pow_le_pow_left (lg_mono (by omega)) 2)) hKT))
+    (fun z hz => by
+      simpa only [← pc.valid_iff] using pc.value i e' (fun _ => (tbits z).map bt) ℓ hℓT
+        (by rw [List.length_map, length_tbits]; exact hz.trans hsK))
     hbd' hbase
     (fun n o hn hg y => (pc.program.fn_countGate y ⟨n, o⟩).symm.le.trans
       ((Fin.isLt _).le.trans hDX)) (by omega)
     fun q x ρ n o g b hx hn ho => groupTime_le_of_sizeBounds H
-      ((lsbValue_eq_binaryValue_reverse wT).symm.trans hwT')
-      ((lsbValue_eq_binaryValue_reverse wub).symm.trans hwub') (by simp [hwT]) (by simp [hwub])
+      (msbValue T) (msbValue pc.ub) (msbLength hTL) (msbLength hub_fit)
       pc.ok hx (hbase n o hn ho g)
       hN.ιb_le_X (fun p _ => (pc.valid_iff n).1 hn p)
       (hev ▸ (Nat.le_div_iff_mul_le (Nat.mul_pos pc.ub_pos (by omega))).2
@@ -339,14 +332,14 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
     (hN.time_le (by omega)) hN.size_le
     (hN.mm_le.trans (Nat.mul_le_mul_left k (Nat.le_self_pow (by norm_num : 10 ≠ 0) m)))
     hN.dealTime_le
-  refine ⟨_, ?_, by rwa [show lg v ^ (10 * C1) = m ^ 10 by rw [← hl, hm, ← pow_mul,
+  refine ⟨_, ?_, by rwa [show l ^ (10 * C1) = m ^ 10 by rw [← hm, ← pow_mul,
     Nat.mul_comm]]⟩
-  refine (size_dealProgram_le pc.program H (pc.num_le_D.trans hDX) (by omega) hwl.le hwub.le
-    (by simp [hwT]) (by simp [hwub]) pc.num_le_D (by omega) cb bt i e' pc.load_lt_D
-    pc.U1_le_D).trans ?_
+  refine (size_dealProgram_le pc.program H (pc.num_le_D.trans hDX) (by omega)
+    (lsbLength ℓ) (lsbLength pc.ub) (msbLength hTL) (msbLength hub_fit) pc.num_le_D (by omega)
+    cb bt i e' pc.load_lt_D pc.U1_le_D).trans ?_
   calc (dealBaseSize + 3000) * (X * Lc) ^ 4 ≤ v * (X * v) ^ 4 :=
         Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (Nat.mul_le_mul_left X (by omega)) 4)
-    _ = v ^ ((b₁ + 1) * 4 + 1) := by rw [hX, ← pow_succ, ← pow_mul, ← pow_succ']
+    _ = v ^ ((b₁ + 1) * 4 + 1) := by rw [← hX, ← pow_succ, ← pow_mul, ← pow_succ']
     _ ≤ v ^ (a + e + 6 * b₁ + 400) := vp (by omega)
 
 /-- **Cuts at all scales** (Theorem J.4 of [AnthropicVPVNP2026], pp. 54–55). For a ring `A` with a

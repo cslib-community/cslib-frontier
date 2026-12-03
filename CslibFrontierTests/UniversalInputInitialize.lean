@@ -10,8 +10,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCurs
 # Initial checkpoint on an arbitrary input suffix
 
 For an empty transition table the first logical input position is the fifth physical cell.
-A single native machine reaches it within the same constant workspace on every suffix, including
-an empty input or a first unary token of arbitrary size.
+A single native machine reaches it within the same step and space bounds on every suffix,
+including an empty input or a first unary token of arbitrary size.
 -/
 
 namespace CslibFrontierTests.UniversalInputInitialize
@@ -21,7 +21,7 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.MultiTapeTM.U
 private def emptyTable : Desc := ⟨0, 0, []⟩
 
 example : ∃ (K : ℕ) (V N : Fin K) (State : Type) (_ : Finite State)
-    (tm : MultiTapeTM K Bool State) (s : ℕ), V ≠ N ∧ ∀ x : List ℕ, ∃ t,
+    (tm : MultiTapeTM K Bool State) (t s : ℕ), V ≠ N ∧ ∀ x : List ℕ,
       TransformsWordsAt tm (eCursorInput (emptyTable, x)) 1 5 (fun _ => [])
         (Function.update (Function.update (fun _ => []) V (eStored (initCache emptyTable)))
           N [true]) [] t s := by
@@ -30,8 +30,9 @@ example : ∃ (K : ℕ) (V N : Fin K) (State : Type) (_ : Finite State)
   let N : Fin (k + 3) := ⟨1, by omega⟩
   let F : Fin (k + 3) := ⟨2, by omega⟩
   have hVN : V ≠ N := by simp [V, N]
-  obtain ⟨State, hfinite, tm, c, htm⟩ := h (k + 3) (by omega) V N F hVN
+  obtain ⟨State, hfinite, tm, time, c, htm⟩ := h (k + 3) (by omega) V N F hVN
     (by simp [V, F]) (by simp [N, F])
-  exact ⟨k + 3, V, N, State, hfinite, tm, c * (descLen emptyTable + 1), hVN, htm emptyTable⟩
+  exact ⟨k + 3, V, N, State, hfinite, tm, time emptyTable, c * (descLen emptyTable + 1), hVN,
+    htm emptyTable⟩
 
 end CslibFrontierTests.UniversalInputInitialize

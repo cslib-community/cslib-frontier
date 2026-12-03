@@ -50,7 +50,7 @@ example : verify hotAtom.equalDrop.body (List.ofFn Sum.inl) expected = true := b
 -- NAE(x,x,y) supplies disequality internally, with the original symbol and no auxiliaries.
 private def derivedN : PPGadget arity naeSem RelationMinor.disequality :=
   naeAtom.equalDrop.retarget (by
-    unfold RelationMinor.disequality RelationMinor.adjacent booleanRelation
+    unfold RelationMinor.disequality RelationMinor.adjacent booleanRelation relation
     decide +kernel)
 
 private noncomputable def derivedNBoundary : GadgetWitness derivedN := naeBoundary
@@ -64,7 +64,7 @@ example (a : Fin 2 → Bool) : a ∈ RelationMinor.disequality ↔
 -- OneHot(x,x,y) forces x=false,y=true; hide x to obtain the actual unary-one gadget.
 private def derivedOne : PPGadget arity hotSem (RelationMinor.pin true) :=
   (hotAtom.equalDrop.project 0).retarget (by
-    unfold RelationMinor.pin RelationMinor.project RelationMinor.adjacent booleanRelation
+    unfold RelationMinor.pin RelationMinor.project RelationMinor.adjacent booleanRelation relation
     decide +kernel)
 private noncomputable def derivedOneBoundary : GadgetWitness derivedOne := hotBoundary.projectHead
 
@@ -86,7 +86,7 @@ example (a : Fin 1 → Bool) : a ∈ RelationMinor.pin true ↔
 -- Hide the other coordinate: the existing arbitrary-coordinate projection gives unary zero.
 private def derivedZero : PPGadget arity hotSem (RelationMinor.pin false) :=
   (hotAtom.equalDrop.project (1 : Fin 2)).retarget (by
-    unfold RelationMinor.pin RelationMinor.project RelationMinor.adjacent booleanRelation
+    unfold RelationMinor.pin RelationMinor.project RelationMinor.adjacent booleanRelation relation
     decide +kernel)
 private noncomputable def derivedZeroBoundary : GadgetWitness derivedZero :=
   hotBoundary.project (1 : Fin 2)

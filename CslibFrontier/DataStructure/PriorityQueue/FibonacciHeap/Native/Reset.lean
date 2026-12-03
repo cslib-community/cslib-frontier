@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Read
-import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
 import CslibFrontier.Tactic.Realize
@@ -536,40 +536,46 @@ def resetProg (args : ResetArgs) : Memory.Prog Unit := do
   Memory.write (args.heapBase + 9 * args.capacity + 3) 0
   Memory.write (args.heapBase + 9 * args.capacity + 4) 0
 
-private theorem reset_iter_safe {w : ℕ} {args : ResetArgs} {s : Memory.State}
+/-- The sparse phase may write only membership cells named in the original touched list.
+Every named cell is zero at the end, including when several entries name the same handle. -/
+private theorem reset_iter_spec {w : ℕ} {args : ResetArgs} {s : Memory.State}
     (h : ResetSafe w args s) :
-    iterationSafe resetStep resetStepSafe w
-      ⟨args.capacity, args.heapBase, args.touchedBase⟩ args.touchedLen 0 s := by
-  let env : ResetEnv := ⟨args.capacity, args.heapBase, args.touchedBase⟩
-  let inv (j i : ℕ) (t : Memory.State) : Prop :=
-    i + j = args.touchedLen ∧
-    t.frontier = s.frontier ∧
-    (∀ idx, i ≤ idx → idx < args.touchedLen →
-      t.mem (args.touchedBase + idx) = s.mem (args.touchedBase + idx))
-  refine iterationSafe_of_stepInv resetStep resetStepSafe w env inv ?_
-    ⟨Nat.zero_add _, rfl, fun _ _ _ => rfl⟩
-  intro j i t ⟨hj, htfr, hmem_t⟩
-  have hlt : i < args.touchedLen := by omega
-  have hval_eq : t.mem (args.touchedBase + i) = s.mem (args.touchedBase + i) :=
-    hmem_t i le_rfl hlt
-  refine ⟨?_, ?_⟩
-  · refine ⟨h.heapFit, h.touchedFit.of_le (by omega), ?_, hval_eq ▸ h.touchedLt i hlt⟩
-    rw [htfr]
-    exact lt_of_lt_of_le (Nat.add_lt_add_left hlt args.touchedBase) h.touchedAllocated
-  · have hstep_res : (Memory.spec 0).clientResult t (resetStep (env, i)) = i + 1 := rfl
-    have hstep_st : (Memory.spec 0).clientState t (resetStep (env, i)) =
-        ⟨Function.update t.mem
-          (args.heapBase + 7 * args.capacity + t.mem (args.touchedBase + i)) 0,
-          t.frontier⟩ := rfl
-    refine ⟨by rw [hstep_res]; omega, by rw [hstep_st]; exact htfr, fun idx hi1 hi2 => ?_⟩
-    rw [hstep_st]
-    dsimp only
-    have hne : args.touchedBase + idx ≠
-        args.heapBase + 7 * args.capacity + t.mem (args.touchedBase + i) := by
-      have hlt_v : t.mem (args.touchedBase + i) < args.capacity := hval_eq ▸ h.touchedLt i hlt
-      rcases h.touchedDisjointInHeap idx hi2 with hd | hd <;> omega
-    rw [Function.update_of_ne hne]
-    exact hmem_t idx (by rw [hstep_res] at hi1; omega) hi2
+    let env : ResetEnv := ⟨args.capacity, args.heapBase, args.touchedBase⟩
+    let addr i := args.heapBase + 7 * args.capacity + s.mem (args.touchedBase + i)
+    iterationSafe resetStep resetStepSafe w env args.touchedLen 0 s ∧
+      Memory.FramedTriple w s (iterate resetStep env args.touchedLen 0) (2 * args.touchedLen)
+        {a | ∃ i < args.touchedLen, a = addr i}
+        fun _ t => t.frontier = s.frontier ∧ ∀ i < args.touchedLen, t.mem (addr i) = 0 := by
+  intro env addr
+  refine Memory.FramedTriple.iterate
+    (fun k i t => i = k ∧ t.frontier = s.frontier ∧ ∀ j < k, t.mem (addr j) = 0)
+    ⟨rfl, rfl, by simp⟩ ?_ (fun _ _ hr _ => hr.2)
+  intro k hk i t ⟨hi, hfr, hdone⟩ hframe
+  subst i
+  have halloc := lt_of_lt_of_le (Nat.add_lt_add_left hk args.touchedBase) h.touchedAllocated
+  have hval := h.touchedLt k hk
+  have hread : t.mem (args.touchedBase + k) = s.mem (args.touchedBase + k) := by
+    apply hframe.2 _ halloc
+    rintro ⟨j, hj, he⟩
+    have := h.touchedLt j hj
+    dsimp only [addr] at he
+    rcases h.touchedDisjointInHeap k hk with hd | hd <;> omega
+  have hheap := h.heapAllocated
+  refine ⟨⟨h.heapFit, h.touchedFit.of_le (by omega), hfr ▸ halloc,
+    by simpa only [env, hread] using hval⟩, ?_⟩
+  unfold resetStep
+  apply Memory.FramedTriple.read_bind (hfr ▸ halloc)
+  dsimp only [env]
+  rw [hread]
+  refine Memory.FramedTriple.write_bind_of_mem (by omega) (fits_zero w) ?_ ?_
+  · exact ⟨k, hk, rfl⟩
+  apply Memory.FramedTriple.pure
+  refine ⟨rfl, hfr, fun j hj => ?_⟩
+  change Function.update t.mem (addr k) 0 (addr j) = 0
+  by_cases he : addr j = addr k
+  · rw [he, Function.update_self]
+  · have hjk := ne_of_apply_ne addr he
+    rw [Function.update_of_ne he, hdone j (by omega)]
 
 /-- Uniform exact-basis realization of `resetProg` with zero extra local work. -/
 theorem realizes_resetProg : Realizes .exact
@@ -577,7 +583,7 @@ theorem realizes_resetProg : Realizes .exact
   realize [realizes_resetStep]
   all_goals
     first
-    | exact iterationSafe_imp (reset_iter_safe h) (fun _ => rfl) (fun _ _ hs => hs)
+    | exact iterationSafe_imp (reset_iter_spec h).1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact h.heapFit.of_le (by omega)
 
 /-- Specification of `resetProg`: clears all touched `inHeap` entries and zeroes the four
@@ -614,174 +620,71 @@ theorem resetProg_spec {w K : ℕ} (args : ResetArgs) {s : Memory.State}
   have hsafe : ResetSafe w args s :=
     ⟨hfh_fit, hfit_tl, ht_fr, hfh_fr, hvals, hdisj⟩
   let env : ResetEnv := ⟨args.capacity, args.heapBase, args.touchedBase⟩
-  let mod (x : ℕ) : Prop :=
-    args.heapBase + 7 * args.capacity ≤ x ∧ x < args.heapBase + 8 * args.capacity
-  let inv (k idx : ℕ) (t : Memory.State) : Prop :=
-    idx = k ∧ t.frontier = s.frontier ∧
-    (∀ x, ¬mod x → t.mem x = s.mem x) ∧
-    (∀ i < k, t.mem (args.heapBase + 7 * args.capacity + s.mem (args.touchedBase + i)) = 0) ∧
-    (∀ v : Fin args.capacity, (framed hn hK args.heapBase).abs s v = none →
-      t.mem (args.heapBase + 7 * args.capacity + v.val) = 0)
-  have hnone0 : ∀ v : Fin args.capacity, (framed hn hK args.heapBase).abs s v = none →
-      s.mem (args.heapBase + 7 * args.capacity + v.val) = 0 := by
-    intro v hv
-    obtain ⟨_, _, _, _, hin_h, _⟩ := hinv.2
-    by_contra hne
-    have hne' :
-        (view args.capacity ((layout args.capacity args.heapBase).abs s)).inHeap v ≠ 0 := by
-      simpa only [view, Record.Layout.abs, Cell.ok, v.isLt, ite_true, layout] using hne
-    have his : (abs args.capacity ((layout args.capacity args.heapBase).abs s) v).isSome :=
-      (hin_h v).1.mp hne'
-    change ((framed hn hK args.heapBase).abs s v).isSome at his
-    simp [hv] at his
-  have hiter := iterate_spec resetStep resetStepSafe w env 2 args.touchedLen inv mod
-    (fun k hk idx t ⟨hk_eq, htfr, htmem, htclr, htnone⟩ => by
-      subst hk_eq
-      have htb_not_mod : ¬mod (args.touchedBase + idx) := by
-        rcases hdisj idx hk with h1 | h2 <;> simp only [mod] <;> omega
-      have hval_eq : t.mem (args.touchedBase + idx) = s.mem (args.touchedBase + idx) :=
-        htmem _ htb_not_mod
-      have hlt_v : s.mem (args.touchedBase + idx) < args.capacity := hvals idx hk
-      have hhs : resetStepSafe w (env, idx) t := by
-        dsimp only [resetStepSafe, env]
-        exact ⟨hfh_fit, hfit_tl.of_le (by omega), by rw [htfr]; omega, hval_eq ▸ hlt_v⟩
-      have hv_step : (Memory.spec w).ValidHistory t
-          ((Memory.spec w).clientHistory t (resetStep (env, idx))) := by
-        dsimp only [resetStep, env]
-        exact validHistory_read_bind (by rw [htfr]; omega)
-          (validHistory_write_bind (by rw [htfr, hval_eq]; omega) (fits_zero w)
-            (validHistory_pure w _ _))
-      have hcost_step : memoryCost (resetStep (env, idx)) t ≤ 2 := by
-        simp only [resetStep, memoryCost_bind', memoryCost_read, memoryCost_write,
-          memoryCost_pure]
-        omega
-      have hst : (Memory.spec 0).clientState t (resetStep (env, idx)) =
-          ⟨Function.update t.mem (args.heapBase + 7 * args.capacity +
-            t.mem (args.touchedBase + idx)) 0, t.frontier⟩ := rfl
-      have hne_upd : ∀ {x}, ¬mod x →
-          x ≠ args.heapBase + 7 * args.capacity + t.mem (args.touchedBase + idx) :=
-        fun hx h => hx (by simp only [mod, hval_eq] at h ⊢; omega)
-      refine ⟨hhs, hv_step, hcost_step, by rw [hst], fun x hx => ?_,
-        rfl, by rw [hst]; exact htfr, fun x hx => ?_, fun i hi => ?_, fun v hv => ?_⟩
-      · simp only [hst, Function.update_of_ne (hne_upd hx)]
-      · simpa only [hst, Function.update_of_ne (hne_upd hx)] using htmem x hx
-      · rw [hst]
-        dsimp only
-        rw [hval_eq]
-        by_cases hik : i = idx
-        · subst hik; rw [Function.update_self]
-        · by_cases hsame : s.mem (args.touchedBase + i) = s.mem (args.touchedBase + idx)
-          · rw [hsame, Function.update_self]
-          · rw [Function.update_of_ne (by omega)]
-            exact htclr i (by omega)
-      · rw [hst]
-        dsimp only
-        by_cases hsame : v.val = t.mem (args.touchedBase + idx)
-        · rw [hsame, Function.update_self]
-        · rw [Function.update_of_ne (by omega)]
-          exact htnone v hv)
-    0 s ⟨rfl, rfl, fun _ _ => rfl, fun _ hi => by omega, hnone0⟩
-  rcases hiter with ⟨_, hv_iter, hc_iter, hfr_iter, hmod_iter, _, _, _, hclr_iter, hnone_iter⟩
-  set s₁ := (Memory.spec 0).clientState s (iterate resetStep env args.touchedLen 0)
-  have hcons_s₁ : ∀ d ≤ args.capacity, s₁.mem (args.heapBase + 8 * args.capacity + d) = 0 := by
-    intro d hd
-    have hnot : ¬mod (args.heapBase + 8 * args.capacity + d) := by simp only [mod]; omega
-    rw [hmod_iter _ hnot]
-    obtain ⟨_, _, _, _, _, _, _, _, _, hcons, _⟩ := hinv.2
-    have hcons' : (view args.capacity ((layout args.capacity args.heapBase).abs s)).cons d = 0 :=
-      hcons d hd
-    simpa only [view, Record.Layout.abs, Cell.ok, hd, ite_true, layout] using hcons'
-  have hin_s₁ : ∀ v : Fin args.capacity,
-      s₁.mem (args.heapBase + 7 * args.capacity + v.val) = 0 := by
+  let addr i := args.heapBase + 7 * args.capacity + s.mem (args.touchedBase + i)
+  let s₁ := (Memory.spec 0).clientState s (iterate resetStep env args.touchedLen 0)
+  let header := args.heapBase + 9 * args.capacity + 1
+  obtain ⟨_, hloop⟩ := reset_iter_spec hsafe
+  obtain ⟨_, _, hfr₁, hmod₁, hcleared⟩ := hloop.realization_of_frontier_eq
+  change s₁.frontier = s.frontier at hfr₁
+  have hprog : Memory.FramedTriple w s (resetProg args) (2 * args.touchedLen + 4)
+      (↑(footprint args.capacity args.heapBase) : Set ℕ)
+      fun _ t => t.frontier = s.frontier ∧ t.mem = clear s₁.mem header 4 := by
+    unfold resetProg
+    apply hloop.seq
+    · rintro _ ⟨i, hi, rfl⟩
+      have := hvals i hi
+      simp only [Finset.mem_coe, footprint, Finset.mem_Ico]
+      omega
+    · change Memory.FramedTriple w s₁ _ 4 _ _
+      rw [footprint, Finset.coe_Ico]
+      framed_triple
+      refine ⟨hfr₁, ?_⟩
+      change _ = clear s₁.mem header (0 + 1 + 1 + 1 + 1)
+      simp only [clear_succ, clear_zero]
+      rfl
+  obtain ⟨hvalid, hcost, hfr, hmod, hmem⟩ := hprog.realization_of_frontier_eq
+  let s' := (Memory.spec 0).clientState s (resetProg args)
+  have hheader {a : ℕ} (ha : header ≤ a ∧ a < header + 4) : s'.mem a = 0 := by
+    rw [show s'.mem = _ from hmem, clear_of_owns ha]
+  have hbefore {a : ℕ} (ha : a < header) : s'.mem a = s₁.mem a := by
+    rw [show s'.mem = _ from hmem, clear_of_not_owns (by simp only [Block.Owns]; omega)]
+  have hkeep {a : ℕ} (ha : ∀ i < args.touchedLen, a ≠ addr i) : s₁.mem a = s.mem a := by
+    by_contra he
+    obtain ⟨i, hi, heq⟩ := hmod₁ a he
+    exact ha i hi heq
+  have hzero : ∀ v : Fin args.capacity, s₁.mem (args.heapBase + 7 * args.capacity + v) = 0 := by
     intro v
-    cases habs_v : (framed hn hK args.heapBase).abs s v with
-    | none => exact hnone_iter v habs_v
-    | some _ =>
-      obtain ⟨i, hi, hvi⟩ := hcov v (by simp [habs_v])
-      simpa only [hvi] using hclr_iter i hi
-  have hv_all : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (resetProg args)) := by
-    dsimp only [resetProg]
-    refine validHistory_bind_step hv_iter ?_
-    change (Memory.spec w).ValidHistory s₁ _
-    exact validHistory_write_bind (by rw [hfr_iter]; omega) (fits_zero w)
-      (validHistory_write_bind (by rw [hfr_iter]; omega) (fits_zero w)
-        (validHistory_write_bind (by rw [hfr_iter]; omega) (fits_zero w)
-          (validHistory_write (by rw [hfr_iter]; omega) (fits_zero w))))
-  have hs'_eq : (Memory.spec 0).clientState s (resetProg args) =
-      ⟨Function.update (Function.update (Function.update (Function.update s₁.mem
-        (args.heapBase + 9 * args.capacity + 1) 0) (args.heapBase + 9 * args.capacity + 2) 0)
-        (args.heapBase + 9 * args.capacity + 3) 0) (args.heapBase + 9 * args.capacity + 4) 0,
-        s₁.frontier⟩ := by
-    dsimp only [resetProg]
-    rw [StateTransitionSpec.clientState_bind]
-    rfl
-  have hfr' : ((Memory.spec 0).clientState s (resetProg args)).frontier = s.frontier :=
-    (congrArg Memory.State.frontier hs'_eq).trans hfr_iter
-  have hmod' : Modifies (footprint args.capacity args.heapBase) s.mem
-      ((Memory.spec 0).clientState s (resetProg args)).mem := by
-    intro a hfp
-    simp only [footprint, Finset.mem_Ico] at hfp
-    rw [hs'_eq]
-    dsimp only
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hmod_iter a (fun ⟨h1, h2⟩ => hfp ⟨by omega, by omega⟩)
+    by_cases hv : ∃ i < args.touchedLen, s.mem (args.touchedBase + i) = v
+    · obtain ⟨i, hi, he⟩ := hv
+      simpa only [he] using hcleared i hi
+    · have habsent : ¬ ((framed hn hK args.heapBase).abs s v).isSome := fun hs => hv (hcov v hs)
+      have horig : s.mem (args.heapBase + 7 * args.capacity + v) = 0 := by
+        change ¬ (absRaw (view _ ((layout _ _).abs s)) v).isSome at habsent
+        simpa [absRaw, view, Record.Layout.abs, Cell.ok, layout, v.isLt] using habsent
+      rw [hkeep (fun i hi he => hv ⟨i, hi, (Nat.add_left_cancel he).symm⟩), horig]
   have hfib_raw : FibRawInv args.capacity K (IndexedMinPQ.empty args.capacity)
-      (view args.capacity ((layout args.capacity args.heapBase).abs
-        ((Memory.spec 0).clientState s (resetProg args)))) := by
+      (view args.capacity ((layout args.capacity args.heapBase).abs s')) := by
     refine FibRawInv.empty ?_ ?_ ?_ ?_ ?_ ?_
     · intro v
-      rw [hs'_eq]
       simp only [view, Record.Layout.abs, Cell.ok, v.isLt, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      exact hin_s₁ v
+      rw [hbefore (by dsimp only [header]; omega), hzero]
     · intro d hd
-      rw [hs'_eq]
       simp only [view, Record.Layout.abs, Cell.ok, hd, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      exact hcons_s₁ d hd
-    · rw [hs'_eq]
+      rw [hbefore (by dsimp only [header]; omega),
+        hkeep (fun i hi => by have := hvals i hi; dsimp only [addr]; omega)]
+      obtain ⟨_, _, _, _, _, _, _, _, _, hcons, _⟩ := hinv.2
+      have hc := hcons d hd
+      change (view _ ((layout _ _).abs s)).cons d = 0 at hc
+      simpa only [view, Record.Layout.abs, Cell.ok, hd, ite_true, layout] using hc
+    all_goals
       simp only [view, Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_self]
-    · rw [hs'_eq]
-      simp only [view, Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
-    · rw [hs'_eq]
-      simp only [view, Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_self]
-    · rw [hs'_eq]
-      simp only [view, Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_self]
+      exact hheader (by dsimp only [header]; omega)
   obtain ⟨hinv_rec, habs_rec⟩ := inv_of_fibRawInv hfib_raw
-  have hinv_lay : (layout args.capacity args.heapBase).Inv
-      ((Memory.spec 0).clientState s (resetProg args)) :=
-    fun i hi => hfr' ▸ hinv.1 i hi
-  have hpot' : potential args.capacity ((layout args.capacity args.heapBase).abs
-      ((Memory.spec 0).clientState s (resetProg args))) = 0 := by
-    refine potential_eq_zero_of_zero ?_ ?_
-    · rw [hs'_eq]
-      simp only [Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
-    · rw [hs'_eq]
-      simp only [Record.Layout.abs, Cell.ok, ite_true, layout]
-      rw [Function.update_of_ne (by omega), Function.update_self]
-  have hcost' : memoryCost (resetProg args) s ≤ 2 * args.touchedLen + 4 := by
-    dsimp only [resetProg]
-    rw [memoryCost_bind']
-    change memoryCost (iterate resetStep env args.touchedLen 0) s + memoryCost _ s₁ ≤ _
-    have h4 : memoryCost (do
-        Memory.write (args.heapBase + 9 * args.capacity + 1) 0
-        Memory.write (args.heapBase + 9 * args.capacity + 2) 0
-        Memory.write (args.heapBase + 9 * args.capacity + 3) 0
-        Memory.write (args.heapBase + 9 * args.capacity + 4) 0) s₁ ≤ 4 := by
-      simp only [memoryCost_bind', memoryCost_write]
-      omega
-    omega
-  exact ⟨hsafe, hv_all, hfr', wellFormed_clientState hwf hv_all, hmod', ⟨hinv_lay, hinv_rec⟩,
-    habs_rec, hpot', hcost'⟩
+  refine ⟨hsafe, hvalid, hfr, wellFormed_clientState hwf hvalid, fun a ha => ?_,
+    ⟨fun i hi => hfr ▸ hinv.1 i hi, hinv_rec⟩, habs_rec, ?_, hcost⟩
+  · by_contra he
+    exact ha (hmod a he)
+  · apply potential_eq_zero_of_zero <;>
+      exact hheader (by dsimp only [header, layout]; omega)
 
 end Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native

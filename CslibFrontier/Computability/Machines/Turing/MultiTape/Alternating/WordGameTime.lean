@@ -92,13 +92,10 @@ theorem exists_wordGame {α π : Type} {enc : α ↪ List Bool}
       R.runFrom (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N (encPos p)) [])
           (cF * (tF p + 1) + 3 * (encPos p).length + 7 * (F p).length + 23) =
         wordsCfg input none (Function.update (fun _ => []) N (F p)) [] := by
-    have hE := (transformsTapes_nop K Bool).imp
-      (P' := fun _ ws => ws = Function.update (fun _ => []) N (encPos p))
-      (Q' := fun _ ws ws' em => ws' = ws ∧ em = []) (fun _ _ _ => trivial)
-      (fun _ _ _ _ _ h => h) le_rfl le_rfl
     have hN := (hTF p).onWords_extendTapes true heFi heFo
     simp only [encBits_apply] at hN
-    have h := transformsTapes_frozenRound hNO hNM hOM hE hN
+    have h := transformsTapes_frozenRound hNO hNM hOM
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hN
     obtain ⟨ws, em, hrun, ⟨rfl, rfl⟩, _⟩ := transformsTapes_iff_runFrom.mp h input _ [] rfl
     have ht : 1 + (cF * (tF p + 1) + (F p).length + 6 +
         (3 * ((encPos p).length + 1) +

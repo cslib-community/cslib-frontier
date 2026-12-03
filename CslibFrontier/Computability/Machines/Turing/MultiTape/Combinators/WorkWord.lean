@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cur
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Tactic.FinCases
 
@@ -157,31 +158,14 @@ private theorem runsBetween_copyFrozenWorkWord {input : List Symbol}
   let idTapes := Function.Embedding.refl (Fin 3)
   let ws : Fin 3 → List Symbol := ![[], word, []]
   let updated := Function.update ws 0 word
-  let start := wordsCfgAt input c.inputPos (none : Option Unit) ws c.output
-  let finish := wordsCfgAt input c.inputPos (none : Option Unit) updated c.output
-  obtain ⟨pos', words', output', hr, ⟨hp', hw, ho⟩, hspace⟩ :=
-    (transformsTapes_copyWord idTapes mark word).freezeInput
-      input c.inputPos ws c.output ⟨rfl, rfl, rfl⟩
-  subst pos' words' output'
-  rw [List.append_nil] at hr
-  have hstart : viewCfg copy c = start.withState c.state :=
-    Cfg.ext rfl rfl (funext ht) (funext hp) rfl
-  have hrun : RunsBetween (copyWord idTapes mark).freezeInput (viewCfg copy c) finish
-      (3 * word.length + 10) (4 * word.length + 3 + 15) := by
-    rw [hstart]
-    exact ⟨hr, hspace⟩
-  have h := hrun.extendTapes copy
-  refine ⟨h.1.trans ?_, h.2⟩
-  refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
-    rcases hi : partialInv copy i with _ | j
-  · have hne : i ≠ copy 0 := fun he => by subst he; simp at hi
-    simp only [Cfg.withState, embed, hi, Function.update_of_ne hne]
-  · obtain rfl := partialInv_eq_some copy hi
-    fin_cases j <;> simp [Cfg.withState, embed, finish, wordsCfgAt, updated, ws,
-      copy.injective.eq_iff, ht]
-  · simp only [Cfg.withState, embed, hi]
-  · obtain rfl := partialInv_eq_some copy hi
-    simp [Cfg.withState, embed, finish, wordsCfgAt, hp]
+  have hcopy := (transformsTapes_copyWord idTapes mark word).words
+    (ws := ws) (ws' := updated) (e := []) (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ _ _ h => h)
+  obtain ⟨pos', hpos', hrun⟩ := (hcopy.freezeInput input c.inputPos.val).runsBetween_extendTapes
+    copy c rfl ht hp (tapes := Function.update c.workTapes (copy 0) (tapeOfList word))
+    (fun j => by fin_cases j <;> simp [updated, ws, copy.injective.eq_iff, ht])
+    (fun _ hj => Function.update_of_ne (fun h => hj ⟨0, h.symm⟩) _ _)
+  obtain rfl : pos' = c.inputPos := Fin.ext hpos'
+  simpa only [List.append_nil] using hrun
 
 /-- An in-place replacement at cell zero preserves the source, scratch, and all other
 tapes. The clock and the visited-cell bound are linear in the two word lengths

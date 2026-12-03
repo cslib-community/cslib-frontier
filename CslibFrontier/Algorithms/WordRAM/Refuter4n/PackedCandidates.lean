@@ -70,7 +70,8 @@ candidate point needs no value of an auxiliary variable or of any other name
 * `Cslib.Algorithms.WordRAM.Refuter4n.parityWord_row`: the value of an affine row at the bits of a
   word is a parity of the low `N + 1` bits of their conjunction.
 
-Supporting lemmas, not results: `rowEval_affRow` (the value of an affine row on a mask),
+Supporting lemmas, not results: `Rep.andOnPair_packed` (the Case 5a gate in packed form, also
+used by the family code), `rowEval_affRow` (the value of an affine row on a mask),
 `candidatePoint_eq_phi` and `Rep.pointWord_candidatePoint` (a candidate point depends on parameter
 values only, and its word is `pCandidateWord`), `freeStep_snd_lt` and `parityWord_le` (the bounds
 a program keeps).
@@ -538,6 +539,26 @@ namespace Rep
 
 variable {N E : ℕ} {P : PackedState} {S : State n} {f : BooleanFunction n}
 
+/-- **The Case 5a gate in packed form.** On a valid represented state, if `findAndOnPair` finds
+`(G, p)`, then `G` is a gate whose row passes the packed test `rowAndOnPair`, `p` is the argument
+that the packed test picks from that row, and the pair of `p` exists. -/
+theorem andOnPair_packed (h : Rep N E P S) (hS : S.Valid f) {G p : ℕ}
+    (hAOP : findAndOnPair S = some (G, p)) :
+    G ∈ S.gates ∧ rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G)) = true ∧
+      (if (pPairMasks N E P).1.testBit ((rowOf (S.gate G)).left - 2) = true then
+        (rowOf (S.gate G)).left - 2 else (rowOf (S.gate G)).right - 2) = p ∧
+      (findPair S p).isSome := by
+  obtain ⟨G', hG', hb⟩ := List.exists_of_findSome?_eq_some hAOP
+  have hbody := (h.andOnPair_body G').symm.trans hb
+  have hrow : rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G')) = true := by
+    by_contra hc
+    rw [ite_eq_right hc] at hbody
+    exact absurd hbody (by simp)
+  rw [ite_eq_left hrow] at hbody
+  obtain ⟨rfl, hp'⟩ := Prod.mk.inj (Option.some.inj hbody)
+  obtain ⟨-, -, ⟨pr₀, hpr₀, hc₀⟩, -⟩ := findAndOnPair_eq_some hAOP
+  exact ⟨(Finset.mem_sort _).1 hG', hrow, hp', findPair_isSome hS hpr₀ hc₀⟩
+
 /-- **The packed family.** On a valid terminal represented state, `candidateFamily` is defined,
 and every bit of the assignment word of `pFamilyWords` at an index `i < 2 ^ d` is the parameter
 value of `candidateFamily` at the assignment of index `i` of `allAssignments d`. -/
@@ -582,18 +603,9 @@ theorem candidateFamily_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseSte
       · simp [hl, argCode, show ¬ 2 ≤ b.toNat by have := Bool.toNat_le b; omega]
       · simp [hl, argCode]
     · obtain rfl : u = G := terminal_andOnPair hterm harg hup hAOP
-      obtain ⟨G', hG', hb⟩ := List.exists_of_findSome?_eq_some hAOP
-      have hbody := (h.andOnPair_body G').symm.trans hb
-      have hrow : rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G')) = true := by
-        by_contra hc
-        rw [ite_eq_right hc] at hbody
-        exact absurd hbody (by simp)
-      rw [ite_eq_left hrow] at hbody
-      obtain ⟨rfl, hp'⟩ := Prod.mk.inj (Option.some.inj hbody)
-      have hG : G' ∈ S.gates := (Finset.mem_sort _).1 hG'
-      obtain ⟨-, -, ⟨pr₀, hpr₀, hc₀⟩, -⟩ := findAndOnPair_eq_some hAOP
-      obtain ⟨pr, hpr⟩ := Option.isSome_iff_exists.1 (findPair_isSome hS hpr₀ hc₀)
-      simp only [hG, decide_true, h.gateRow G' hG, hrow, Bool.and_self, ↓reduceIte, hp',
+      obtain ⟨hG, hrow, hp', hsome⟩ := h.andOnPair_packed hS hAOP
+      obtain ⟨pr, hpr⟩ := Option.isSome_iff_exists.1 hsome
+      simp only [hG, decide_true, h.gateRow _ hG, hrow, Bool.and_self, ↓reduceIte, hp',
         h.pFindPair_eq, hpr, rowFixArg_rowOf]
       refine ⟨_, rfl, fun i hi y => ?_⟩
       rw [testBit_pinWord, testBit_pinWord, rowEval_affRow_zero, rowEval_affRow_zero,

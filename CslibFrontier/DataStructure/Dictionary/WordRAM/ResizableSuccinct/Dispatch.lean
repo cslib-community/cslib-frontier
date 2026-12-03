@@ -367,16 +367,16 @@ private theorem updateCountAndStore_exec {U V w N n n' n_init base L_peak : ℕ}
       (∀ addr < base, y.mem addr = x.mem addr) ∧
       inEpochPotential U w N base y =
         (98 * inEpochFactor) * slotPotential N (compGmAt base U w N x.mem) := by
+  obtain ⟨hex_o, hx₁b⟩ := RDemonicExec.const_bdd rOne 1 hx hL hfit1
   set x₁ := x.set rOne 1
   set x₂ := x₁.set rCnt n'
-  have hex_o := RDemonicExec.const (B := .exact) (d := rOne) (x := x) hL hfit1
   have hex_op := RDemonicExec.exactBin (f := f) (d := rCnt) (i := rCnt) (j := rOne)
     (w := w) (L_peak := L_peak) (x := x₁) hL (v := n')
     (by rw [show x₁.regs rCnt = n by simp [x₁, RData.set, hcnt],
       show x₁.regs rOne = 1 by simp [x₁, RData.set]]; exact heval) hfit_n'
   have h8 : 8 ≤ compactedEpochWords U V w N n' := eight_le_compactedEpochWords U V w N n'
   obtain ⟨hex_st, hyb⟩ := storeAtOffCode_exec (rAddr := rBase) (rSrc := rCnt) (rTmp := rCur)
-    (base := base) (val := n') (x := x₂) ((hx.set hfit1).set hfit_n') hL
+    (base := base) (val := n') (x := x₂) (hx₁b.set hfit_n') hL
     (eReg_ne (by decide)) (eReg_ne (by decide))
     (by simp [x₂, x₁, RData.set, hbase]) (by simp [x₂, RData.set]) hfit6
     (by simp only [x₂, x₁, RData.set_frontier, hfr]; omega)
@@ -464,10 +464,9 @@ private theorem countHead_exec {w L_peak base n : ℕ} {x : RData rEpoch}
   obtain ⟨hex_ld, hx₁b⟩ := loadAtOffCode_exec (rAddr := rBase) (rDst := rCnt) (rTmp := rCur) hx hL
     (eReg_ne (by decide)) hbase hfit6 hlt
   rw [hcnt] at hex_ld hx₁b
-  have hex_z := RDemonicExec.const (B := .exact) (d := rZero)
-    (x := (x.set rCur (base + 6)).set rCnt n) hL (fits_zero w)
+  obtain ⟨hex_z, hx₂b⟩ := RDemonicExec.const_bdd rZero 0 hx₁b hL (fits_zero w)
   have hc : (Cond.eq rCnt rZero).Holds x₂.toData ↔ n = 0 := by simp [x₂, RData.set]
-  exact ⟨hx₁b.set (fits_zero w),
+  exact ⟨hx₂b,
     fun hn h => (hex_ld.seq_eq (hex_z.seq_eq (.branch_pos (hc.mpr hn) h))).mono (by omega)
       fun _ h => h,
     fun hn h => (hex_ld.seq_eq (hex_z.seq_eq (.branch_neg (mt hc.mp hn) h))).mono (by omega)
@@ -599,14 +598,12 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
   set x₈ := x₇.set rFr (base + compactedEpochWords U V w N (n + 1))
   have hx₈_ff : x₈.frontier = base + compactedEpochWords U V w N (n + 1) := by
     change x₆.frontier + x₆.regs rK = _; rw [hx₆_k, hfr_plus_Δ]
-  have hex_add_fr := RDemonicExec.exactBin (f := .add) (d := rFr) (i := rFr) (j := rK)
-    (w := w) (L_peak := L_peak) (x := x₇) (hx₈_ff.le.trans hL_peak)
-    (v := base + compactedEpochWords U V w N (n + 1))
-    (by simp [BinOp.evalExact, x₇, growZeroPost, hr₆.fr, hx₆_k, hfr_plus_Δ]) hfit_peak
+  obtain ⟨hex_add_fr, hx₈b⟩ := RDemonicExec.add_bdd (x := x₇) rFr rFr rK
+    (base + compactedEpochWords U V w N (n + 1))
+    (growZeroPost_bounded hr₆.bdd hfit1 (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak))
+    (hx₈_ff.le.trans hL_peak) (by simp [x₇, growZeroPost, hr₆.fr, hx₆_k, hfr_plus_Δ]) hfit_peak
   have hr₈ : EpochRegs U V w N n base x₈ :=
-    hr₆.of_pres
-      ((growZeroPost_bounded hr₆.bdd hfit1 (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak)).set
-        hfit_peak)
+    hr₆.of_pres hx₈b
       (by simp only [x₈, RData.set_regs, Function.update_self]; exact hx₈_ff.symm)
       fun _ hreg => by
         simp only [x₈, x₇, growZeroPost, RData.set_regs,
@@ -942,18 +939,8 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
         clear_of_not_owns (by simp only [Block.Owns, hn'_eq] at *; dsimp only [Δ]; omega),
         hx₁₀m]⟩
   obtain ⟨hhdr11, hpar11, hhash11, _⟩ := hdr_params_hash_of_opFrame hhdr hpar hhash hfr_sh
-  have h1_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h2_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h3_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h4_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm11 := compLmAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have hgm11 := compGmAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have htd11 := compTDAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
-  have hdt11 := compDTAt_congr (metaBase := base) (U := U) (N := N) hw
-    fun a ha => hclr_below a (by rw [hce_n']; omega)
+  obtain ⟨hlm11, hgm11, htd11, hdt11⟩ := compMeta_congr (metaBase := base) (U := U) (N := N)
+    hw (fun a _ ha => hclr_below a (by rw [hce_n']; omega))
   have htot8 : epochTotalSlots N (compGmAt base U w N x.mem) = n' := by
     change totalSlots N (compGmAt base U w N x.mem) = n'
     rw [hcpl.gm_eq]; exact hinv'.htot.trans hcard'
@@ -963,16 +950,7 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
     (N := N) (n := n') hw fun a ha => hclr_below a (by rw [hce_n']; omega)
   have hcpl11 : FixedCoupled base (base + offCompItems U w N) U V w N s_fix'
       ⟨x₁₁.mem, x₁₁.frontier⟩ :=
-    ⟨hgm11.trans hcpl.gm_eq, hlm11.trans hcpl.lm_eq,
-      by rw [hgm11, htd11, hdt11]; exact hcpl.win_inv,
-      fun i => by rw [htd11]; exact hcpl.td_lt i,
-      fun i => by rw [hdt11]; exact hcpl.dt_lt i,
-      fun d hd => by
-        rw [hgm11, htot8, hq11, ← htot8, hdt11]
-        exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm11] using hd),
-      fun d hd => by
-        rw [hgm11, htot8, hv11, ← htot8, hdt11]
-        exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm11] using hd)⟩
+    hcpl.of_views_eq htot8 hlm11 hgm11 htd11 hdt11 hq11 hv11
   have hfit_n' : Fits w n' := by
     have hnN := (epochValid_iff_capacity_bounds.mp hev).1
     rw [hn'_eq]; exact ((Nat.sub_le n 1).trans (hnN.trans hNU)).trans_lt hltU
@@ -1173,10 +1151,10 @@ private theorem opDispatch_exec {U w L_peak base : ℕ} {o : Dynamic.Op U} {x : 
         RDemonicExec w L_peak (opCodeOf o) x₁ T P →
         RDemonicExec w L_peak inEpochOpCode x (T + 6) P := by
   intro x₁
-  have s_z0 := RDemonicExec.const (B := .exact) (d := rZero) (x := x) hL (fits_zero w)
-  have s_o1 := RDemonicExec.const (B := .exact) (d := rOne) (x := x.set rZero 0) hL hfit1
-  refine ⟨(hx.set (fits_zero w)).set hfit1, by simp [x₁, RData.set, hbase], ?_, ?_⟩
-  · cases o <;> simp_all [argMatch, x₁, RData.set]
+  obtain ⟨s_z0, hx₀b⟩ := RDemonicExec.const_bdd rZero 0 hx hL (fits_zero w)
+  obtain ⟨s_o1, hx₁b⟩ := RDemonicExec.const_bdd rOne 1 hx₀b hL hfit1
+  refine ⟨hx₁b, by simp [x₁, RData.set, hbase], ?_, ?_⟩
+  · cases o <;> simpa [argMatch, x₁, RData.set] using harg
   · intro T P hex
     cases o with
     | query u =>
@@ -1290,14 +1268,13 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
         hrep.card_eq, hrep.vals_lt, hrep.epoch_inv, fun h0 => (Nat.not_lt_zero 0 h0).elim⟩
     cases o with
     | query u =>
+      obtain ⟨s_ot, hx₄b⟩ := RDemonicExec.const_bdd rOutTag 0 hx₃b hL (fits_zero w)
+      obtain ⟨s_ov, hyb⟩ := RDemonicExec.const_bdd rOutVal 0 hx₄b hL (fits_zero w)
       set y := (x₃.set rOutTag 0).set rOutVal 0
-      have hex_out :=
-        (RDemonicExec.const (B := .exact) (d := rOutTag) (x := x₃) hL (fits_zero w)).seq_eq
-        (RDemonicExec.const (B := .exact) (d := rOutVal) (x := x₃.set rOutTag 0) hL (fits_zero w))
-      exact ⟨y, _, hdisp (hhead rfl hex_out),
+      exact ⟨y, _, hdisp (hhead rfl (s_ot.seq_eq s_ov)),
         by simp [decode, y, RData.set, hs_none u],
         by rw [show n' = 0 from hrep.card_eq]
-           exact mkEmptyRep ((hx₃b.set (fits_zero w)).set (fits_zero w)) rfl rfl,
+           exact mkEmptyRep hyb rfl rfl,
         by simp [y, x₃, RData.set, hbase], fun _ _ => rfl⟩
     | insert u v =>
       exfalso

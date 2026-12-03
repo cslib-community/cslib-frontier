@@ -38,9 +38,9 @@ protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, ind
 proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
 [Canetti2020]'s cumulative-import ITM runtime model (Definition 6) is claimed.
 
-No library theorem about `PKEReplyFit` or `pkeSourceProfile` is proved in this module yet. Both
-are defined here for the later stages of #8377, and the test module
-`CslibFrontierTests.Crypto.UCPKEHybrid` checks that a concrete environment is admitted by both.
+The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourceProfile` live in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`, while the test module
+`CslibFrontierTests.Crypto.UCPKEHybrid` checks concrete admission here.
 
 ## Main definitions
 

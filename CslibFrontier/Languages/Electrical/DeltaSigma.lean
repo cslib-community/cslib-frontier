@@ -41,7 +41,7 @@ the input sequence `x` from `s`, and `runOutput f x s n` its output in cycle `n`
   `i + 1` adds the *updated* residue of stage `i` (the structure of Banerjee's Fig. 21.5,
   p. 178). The output is formed by the usual cascade of differentiators: with `y'` the output of
   stages `2, …, k`, the output is `c₁ + y' − y'(n − 1)`, and the register of stage `1` holds
-  `y'(n − 1)`. Unrolled, `y = Σ_i (1 − z⁻¹)^(i−1) c_i`, which is the issue's and Banerjee's
+  `y'(n − 1)`. Unrolled, `y = Σ_i (1 − z⁻¹)^(i−1) c_i`, which is #10441's and Banerjee's
   (Appendix B, p. 182) definition. `MASH.reset k` is the state of order `k` with every
   accumulator and register zero.
 * `EFM1.step M` and `EFM2.step M` are the first- and second-order error-feedback modulators: the
@@ -112,8 +112,9 @@ this module; #10441 tracks them.
 
 * [Banerjee2017], Ch. 10, pp. 74–76 (Fig. 10.4, Eqs. 10.3–10.4, Tables 10.2–10.4); Ch. 21,
   pp. 170–182 (Table 21.2, Fig. 21.5, Eqs. 21.1–21.14, Table 21.7, Appendix B).
-* [MillerConley1991]: the cascaded fractional divider (Fig. 8 and Eq. 5, p. 580) and its
-  implementation with accumulators (Fig. 10, p. 581).
+* [MillerConley1991]: the three-modulator fractional divider (Fig. 8 and Eqs. 4–6, p. 580; its
+  divide ratio is Eq. 6, for three stages) and its implementation with accumulators (Fig. 10,
+  p. 581).
 * [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths of the
   conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3 are in their
   reference [13] (p. 2631).
@@ -378,8 +379,8 @@ private theorem mk_prev (u : ℕ → ℤ) :
 for every input sequence `x`, `M Y = X − (1 − z⁻¹)^(k+1) E` as formal power series over `ℤ`,
 where `E` has the residues of the last accumulator after each cycle. Coefficientwise,
 `M y n = x n − ((1 − z⁻¹)^(k+1) e) n` with zero history: the quantization error `−e / M` is
-shaped by exactly `(1 − z⁻¹)^(k+1)` ([Banerjee2017], Eq. 10.4, p. 75; [MillerConley1991], Eq. 5,
-p. 580). `MASH.lastAcc_runState_reset_lt` bounds `e` by `M`. -/
+shaped by exactly `(1 − z⁻¹)^(k+1)` ([Banerjee2017], Eq. 10.4, p. 75; [MillerConley1991],
+Eq. 6, p. 580, for three stages). `MASH.lastAcc_runState_reset_lt` bounds `e` by `M`. -/
 theorem noise_transfer (M : ℕ) (x : ℕ → ℕ) (k : ℕ) :
     mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 1)) n) =
       mk (fun n => (x n : ℤ)) - (1 - X) ^ (k + 1) *
@@ -553,8 +554,8 @@ private def accForm (M t : ℕ) : ℕ → (ℕ → ℕ) → List Stage → List 
   | L, f, u :: ss => (u.acc + ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1)) % M ::
       accForm M t (L + 1) (consF u.acc f) ss
 
-/-- **The closed form of the accumulators** (Banerjee, Eq. 21.4, p. 179, with seeds): from any
-seeds below `M`, the accumulators after `t` cycles are `accForm`. -/
+/-- **The closed form of the accumulators** (Banerjee's Eq. 21.4, p. 178, and Table 21.7,
+p. 179, with seeds): from any seeds below `M`, the accumulators after `t` cycles are `accForm`. -/
 private theorem map_acc_runState {M t : ℕ} : ∀ (s : List Stage) (L : ℕ) (f : ℕ → ℕ) (x : ℕ → ℕ),
     (∀ u ∈ s, u.acc < M) →
       (∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) →
@@ -906,7 +907,7 @@ private theorem gcd_pow_mod {L : ℕ} (k M m : ℕ) (hL : L ∣ m) :
   rw [Nat.gcd_rec L, Nat.gcd_rec L ((M % m) ^ k), Nat.pow_mod, Nat.pow_mod (M % m),
     Nat.mod_mod_of_dvd _ hL]
 
-/-- `MASH.period` for orders 1 to 4, as in Banerjee's Table 21.7 (p. 179) and the issue:
+/-- `MASH.period` for orders 1 to 4, as in Banerjee's Table 21.7 (p. 179) and #10441:
 `P₁ = M`, `P₂ = 2M` for even `M`, `P₃ = M · (2 if 2 ∣ M) · (3 if 3 ∣ M)` and
 `P₄ = M · (4 if 2 ∣ M) · (3 if 3 ∣ M)`. The extra factor `P / M` is the denominator of
 Banerjee's sub-fractional spurs (Table 21.2, p. 171). -/
