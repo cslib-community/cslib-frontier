@@ -26,7 +26,7 @@ cannot express by pointing at a theorem. A nearby theorem is not counted as full
 
 ## Coverage summary
 
-Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 6.14 and 16.24 since reclassified as
+Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 6.14, 16.24 and exercise 6 §3 since reclassified as
 Covered. Counts parsed across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
@@ -34,8 +34,8 @@ Covered. Counts parsed across `results/arora-barak-2007.md` and `results/arora-b
 | Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
 | Theorem | 154 | 154 | 77 | 12 | 42 | 5 | 17 | 0 | 57.8% | 0.0% |
 | Lemma | 97 | 97 | 48 | 3 | 33 | 5 | 8 | 0 | 52.6% | 0.0% |
-| Exercise | 265 | 226 | 118 | 0 | 24 | 41 | 43 | 39 | 52.2% | 14.7% |
-| **All** | **640** | **600** | **342** | **18** | **112** | **51** | **76** | **40** | **60.0%** | **6.2%** |
+| Exercise | 265 | 226 | 120 | 0 | 23 | 41 | 42 | 39 | 53.1% | 14.7% |
+| **All** | **640** | **600** | **344** | **18** | **111** | **51** | **75** | **40** | **60.3%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 

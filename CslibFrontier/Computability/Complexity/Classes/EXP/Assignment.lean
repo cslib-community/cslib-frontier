@@ -54,16 +54,8 @@ length as in the tableau reduction of
 for its satisfying assignment is the step used in
 [Williams, proof of Theorem 6.1, p. 20][Williams2010].
 
-## Main definitions
-
-* `Cslib.Complexity.ExpTableau.assignment`: the canonical assignment of an instance.
-* `Cslib.Complexity.ExpTableau.assignmentLanguage`: the language of the canonical assignments.
-
 ## Main results
 
-* `Cslib.Complexity.ExpTableau.eval_succinctCNF_assignment`: the canonical assignment of an
-  instance in `A` satisfies its succinct tableau formula.
-* `Cslib.Complexity.ExpTableau.assignmentLanguage_mem_EXP`: the assignment language is in `EXP`.
 * `Cslib.Complexity.ExpTableau.exists_polynomial_mem_iff_exists_circuit`: if `EXP ⊆ P/poly`, then
   `a ∈ A` exactly when the formula of a decoder circuit of `a` has a satisfying assignment computed
   by a circuit of size polynomial in `|a|`.
@@ -200,13 +192,13 @@ namespace ExpTableau
 /-- **The canonical assignment** of the succinct tableau formula of an instance `a`: each label
 takes the value of its wire (`Cslib.Circuits.Boolean.Tableau.wireOf`) in the tableau of `E.tm` on
 the canonical input `delimit (enc a) ++ 1 ^ (2 ^ E.f |enc a|)`. -/
-@[expose] noncomputable def assignment {α : Type} {enc : α ↪ List Bool} {A : Set α}
+private noncomputable def assignment {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (E : ExpTableau enc A) (a : α) (lab : ℕ) : Bool :=
   Tableau.val E.tm (E.T a) (delimit (enc a) ++ List.replicate (2 ^ E.f (enc a).length) true)
     (Tableau.wireOf (k := E.k) (State := E.State) (E.n a) (E.T a) lab)
 
 /-- **The canonical assignment satisfies the succinct tableau formula** of an instance in `A`. -/
-theorem eval_succinctCNF_assignment {α : Type} {enc : α ↪ List Bool} {A : Set α}
+private theorem eval_succinctCNF_assignment {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (E : ExpTableau enc A) {a : α} (ha : a ∈ A) :
     (Tableau.succinctCNF E.tm (delimit (enc a)) (E.n a) (E.T a)).eval (E.assignment a) = true :=
   Tableau.eval_succinctCNF_val E.tm (E.n_lt a)
@@ -219,13 +211,14 @@ variable {A : Set (List Bool)} (E : ExpTableau encBits A)
 such that the canonical assignment of `undelimit w` is true at the label that the bits of
 `dropDelimited w` read little-endian. Every word is read through these total functions; on a word
 `delimit a ++ v` the instance is `a` and the label is the value of `v`. -/
-@[expose] def assignmentLanguage : Language Bool :=
+private def assignmentLanguage : Language Bool :=
   {w | E.assignment (undelimit w) (ofBits (dropDelimited w)) = true}
 
 /-- **The assignment language is in `EXP`**: pull the problem of reading a wire of the tableau,
 which is in `P`, back along the exponential padding of an instance into the canonical input
 (`Cslib.Complexity.preimage_pad_prod_id_mem_EXP`). -/
-theorem assignmentLanguage_mem_EXP : (E.assignmentLanguage : Set (List Bool)) ∈ EXP encBits := by
+private theorem assignmentLanguage_mem_EXP :
+    (E.assignmentLanguage : Set (List Bool)) ∈ EXP encBits := by
   refine PolyTimeReducible.mem_EXP ⟨fun w => (undelimit w, dropDelimited w),
     ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited, fun w => ?_⟩
     (preimage_pad_prod_id_mem_EXP (enc := encBits) (setOf_val_wireOf_mem_P E.tm E.C E.d)
@@ -241,8 +234,8 @@ theorem assignmentLanguage_mem_EXP : (E.assignmentLanguage : Set (List Bool)) �
 `P/poly`, there is a polynomial `p` such that, for every instance `a` and every circuit `c`
 decoding the succinct tableau formula of `a` (as in `E.decoder a`), `a ∈ A` exactly when the
 formula `Cslib.Circuits.Boolean.SuccinctVerifier.toCNF c` is satisfied by the truth table of a
-circuit with at most `p |a|` gates. For `a ∈ A`, such a circuit is a circuit for
-`E.assignmentLanguage` with `delimit a` hardwired. -/
+circuit with at most `p |a|` gates. For `a ∈ A`, such a circuit is a circuit for the language of
+the canonical assignments with `delimit a` hardwired. -/
 theorem exists_polynomial_mem_iff_exists_circuit
     (h : ∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ PPoly) :
     ∃ p : Polynomial ℕ, ∀ (a : List Bool)
