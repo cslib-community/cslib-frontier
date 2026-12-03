@@ -40,8 +40,11 @@ the `n * q + 1` estimators bound its failure probability.
 This theorem and `reduceSearchToDecision` are finite steps toward Regev's polynomial-time
 search-to-decision reduction (#3673): the procedure samples exact uniform elements of `ZMod q`
 (which a fair-coin machine cannot sample exactly for odd primes `q`) and selects maximizing guesses
-via noncomputable `guessSecret`, so no `IsPPTOn` certificate or asymptotic `SearchLWE → DecisionLWE`
-implication is proved here.
+via noncomputable `guessSecret`. For the certified uniform strict-PPT word reduction
+`reduceSearchToDecisionWord` (using `ProbComp.sampleModNat` and computable `argmaxGuess`), concrete
+total-variation plus Hoeffding bound (`searchToDecisionWord`), and asymptotic reduction
+(`primeDecisionLWE_of_primeSearchLWE`), see
+`CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`.
 
 ## Main definitions
 
@@ -80,7 +83,10 @@ implication is proved here.
      `1 - (n * q + 1) * (2 * exp (-N * ε ^ 2 / 8))`;
   4. It leaves native `IsPPTOn` efficiency open because `reduceSearchToDecision` draws exact
      uniform residues in `ZMod q` (which fair-coin machines cannot sample exactly for odd primes
-     `q`) and selects maximizing guesses via noncomputable `guessSecret` (`Classical.choose`).
+     `q`) and selects maximizing guesses via noncomputable `guessSecret` (`Classical.choose`);
+     `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient` certifies the computable
+     word-level counterpart `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) and
+     proves the asymptotic implication `primeDecisionLWE_of_primeSearchLWE`.
 * [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016] (February 17, 2016 author PDF,
   `https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf`), Section 4.2 (p. 23).
 -/
@@ -96,7 +102,7 @@ open scoped _root_.Matrix
 
 /-- Shift the `j`-th coordinate of the public matrix by adding a vector `r` to the `j`-th
 column of `A`, and adding `g * r` to the `0`-th column `b`. -/
-def shiftCoordinate {n m q : ℕ} (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q))
+@[expose] def shiftCoordinate {n m q : ℕ} (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q))
     (j : Fin n) (g : ZMod q) (r : Fin m → ZMod q) :
     Matrix (Fin m) (Fin (n + 1)) (ZMod q) :=
   fun i => Fin.cons (P i 0 + g * r i) (fun c => if c = j then P i c.succ + r i else P i c.succ)
@@ -138,7 +144,7 @@ open Cslib Cslib.ProbComp
 
 /-- The self-reduction for decision LWE: shift coordinate `j` by the guess `g` with a uniform
 vector, then run the distinguisher. -/
-noncomputable def lweSelfReduceDistinguisher {n m q : ℕ} [Fact (Nat.Prime q)]
+@[expose] noncomputable def lweSelfReduceDistinguisher {n m q : ℕ} [Fact (Nat.Prime q)]
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
     (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) (j : Fin n) (g : ZMod q) : ProbComp Bool := do
   let r ← ProbComp.uniform (Fin m → ZMod q)
@@ -187,7 +193,7 @@ theorem lweSelfReduce_ideal {n m q : ℕ} [Fact (Nat.Prime q)]
 /-! ### Secret re-randomization and single trials -/
 
 /-- Move the secret of a sample `[b | A]` from `s` to `s + s'` by adding `A *ᵥ s'` to `b`. -/
-def rerandomizeSecret {n m q : ℕ} (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q))
+@[expose] def rerandomizeSecret {n m q : ℕ} (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q))
     (s' : Fin n → ZMod q) : Matrix (Fin m) (Fin (n + 1)) (ZMod q) :=
   fun i => Fin.cons (P i 0 + ((fun i c => P i c.succ) *ᵥ s') i) (fun c => P i c.succ)
 
@@ -204,7 +210,7 @@ theorem rerandomizeSecret_publicMatrix {n m q : ℕ} [Fact (Nat.Prime q)]
 
 /-- One trial for coordinate `j` and guess `g` on a fresh sample: re-randomize the secret by a
 uniform `s'`, then run the self-reduction with the guess `g + s' j`. -/
-noncomputable def coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)]
+@[expose] noncomputable def coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)]
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
     (j : Fin n) (g : ZMod q) (P : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) : ProbComp Bool := do
   let s' ← ProbComp.uniform (Fin n → ZMod q)
@@ -212,31 +218,31 @@ noncomputable def coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)]
 
 /-- The trial of an estimator on a sample. The estimator `none` runs the distinguisher on a fresh
 uniform matrix and ignores the sample; `some (j, g)` tests the guess `g` for coordinate `j`. -/
-noncomputable def estimatorTrial {n m q : ℕ} [Fact (Nat.Prime q)]
+@[expose] noncomputable def estimatorTrial {n m q : ℕ} [Fact (Nat.Prime q)]
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool) :
     Option (Fin n × ZMod q) → Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool
   | none, _ => ProbComp.uniform (Matrix (Fin m) (Fin (n + 1)) (ZMod q)) >>= distinguisher
   | some (j, g), P => coordinateTrial distinguisher j g P
 
 /-- The distinguisher's output law on real LWE samples. -/
-noncomputable def realLaw {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
+@[expose] noncomputable def realLaw {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool) : PMF Bool :=
   (publicMatrixLaw n m noise).bind fun P => eval (distinguisher P)
 
 /-- The distinguisher's output law on uniform matrices. -/
-noncomputable def uniformLaw {n m q : ℕ} [Fact (Nat.Prime q)]
+@[expose] noncomputable def uniformLaw {n m q : ℕ} [Fact (Nat.Prime q)]
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool) : PMF Bool :=
   (PMF.uniformOfFintype (Matrix (Fin m) (Fin (n + 1)) (ZMod q))).bind fun P =>
     eval (distinguisher P)
 
 /-- The law of an LWE sample with the fixed secret `s`. -/
-noncomputable def sampleLaw (n m q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
+@[expose] noncomputable def sampleLaw (n m q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
     (s : Fin n → ZMod q) : PMF (Matrix (Fin m) (Fin (n + 1)) (ZMod q)) :=
   (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
     (PMF.pi fun _ : Fin m => noise).bind fun e => PMF.pure (publicMatrix A s e)
 
 /-- The output law of an estimator's trial on a fresh sample with secret `s`. -/
-noncomputable def estimatorLaw {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
+@[expose] noncomputable def estimatorLaw {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
     (s : Fin n → ZMod q) : Option (Fin n × ZMod q) → PMF Bool
   | none => uniformLaw distinguisher
@@ -335,7 +341,7 @@ theorem sampleLaw_eq_pi (n m q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q)
 
 /-- Number of samples used by `reduceSearchToDecision`: `N` blocks of `m` samples for each of
 the `n * q + 1` estimators. -/
-def searchSamples (n q N m : ℕ) : ℕ := (n * q + 1) * N * m
+@[expose] def searchSamples (n q N m : ℕ) : ℕ := (n * q + 1) * N * m
 
 /-- Row `i` of block `t` of estimator `o` among the `searchSamples n q N m` samples. -/
 noncomputable def blockRow (n q N m : ℕ) [Fact (Nat.Prime q)] :
@@ -388,6 +394,7 @@ theorem sampleLaw_bind_runTrials {n m q N : ℕ} [Fact (Nat.Prime q)] (noise : P
 /-! ### Choosing the secret from the counts -/
 
 /-- The number of accepting trials. -/
+@[expose]
 def trueCount {N : ℕ} (x : Fin N → Bool) : ℕ := (Finset.univ.filter fun t => x t = true).card
 
 /-- For coordinate `j`, a guess `g` whose acceptance count is farthest from the count of the
@@ -431,7 +438,8 @@ theorem guessSecret_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
   have h2 := abs_sub_comm (N * pR) cR ▸ abs_sub_le (N * pR) cR (N * pU)
   linarith [abs_sub_le cR cU (N * pU)]
 
-private theorem pi_trueCount_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+/-- Finite-sample Hoeffding tail bound on `trueCount` under i.i.d. Boolean trials. -/
+theorem pi_trueCount_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
     ((PMF.pi fun _ : Fin N => μ).toOuterMeasure
       {x | ε ≤ |(trueCount x : ℝ) - N * (μ true).toReal|}).toReal ≤
         2 * Real.exp (-2 * ε ^ 2 / N) := by

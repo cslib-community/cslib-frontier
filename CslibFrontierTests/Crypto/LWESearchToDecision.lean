@@ -1,6 +1,9 @@
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
-/-! Tests for `CslibFrontier.Crypto.Computational.LWE.SearchToDecision`. -/
+/-! Tests for `CslibFrontier.Crypto.Computational.LWE.SearchToDecision` and
+`CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`. -/
 
 namespace CslibFrontierTests.Crypto.LWESearchToDecision
 
@@ -173,5 +176,81 @@ theorem searchToDecision_posGapDistinguisher (N : ℕ) :
         (reduceSearchToDecision (n := 1) (m := 1) (q := 2) N posGapDistinguisher)) := by
   have h := searchToDecision (n := 1) (m := 1) (q := 2) (noise := pure 0) posGapDistinguisher N
   rwa [posGapDistinguisher_advantage] at h
+
+/-! ### Tests for `SearchToDecision.Efficient` -/
+
+example : argmaxGuess 3 5 [2, 5, 1] = 2 := by decide
+
+example : argmaxGuess 2 0 [0, 4] = 1 := by decide
+
+example : unflattenRows 2 2 [1, 2, 3, 4] = [[1, 2], [3, 4]] := by decide
+
+example : shiftRerandomizeRows 1 1 3 0 0 [[1, 2]] [0] [1] = [[1, 0]] := by decide
+
+/-- Uniform strict PPT certificate for unary polynomial-time schedules and `posGapDistinguisher`. -/
+theorem isPPT_reduceSearchToDecisionWord_example
+    {adversary : Distinguisher} (hadversary : IsPPT Turing.MultiTapeTM.encBool adversary) :
+    IsPPT Turing.MultiTapeTM.encBits fun κ word =>
+      reduceSearchToDecisionWord κ (κ + 1) (κ + 2) 2 (κ + 1) (κ + 4) adversary word :=
+  isPPT_reduceSearchToDecisionWord
+    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
+      (Turing.MultiTapeTM.ComputableInPolyTime.id')
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1))
+    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
+      (Turing.MultiTapeTM.ComputableInPolyTime.id')
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 2))
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 2)
+    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
+      (Turing.MultiTapeTM.ComputableInPolyTime.id')
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1))
+    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
+      (Turing.MultiTapeTM.ComputableInPolyTime.id')
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 4))
+    hadversary
+
+/-- Concrete TV + Hoeffding bound specialized to `posGapDistinguisher`. -/
+theorem searchToDecisionWord_posGapDistinguisher (N width : ℕ) :
+    1 - (1 * 2 + 1) * (2 * Real.exp (-(N * (1 / 4 : ℝ) ^ 2) / 8)) -
+        ((N * (1 * (1 + 1) + 1 * 2 * (1 + 1)) : ℕ) : ℝ) * ((2 : ℝ) / 2 ^ width) ≤
+      Game.succProbability (searchGame 1 (searchSamples 1 2 N 1) 2 (pure 0)
+        (reduceSearchToDecisionWord 0 1 1 2 N width (fun _ => posGapDistinguisher))) := by
+  have h := searchToDecisionWord (n := 1) (m := 1) (q := 2) (noise := pure 0)
+    0 (fun _ => posGapDistinguisher) N width
+  rwa [posGapDistinguisher_advantage] at h
+
+/-- Asymptotic Search-to-Decision specialization. -/
+example (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (noise : (κ : ℕ) → PMF (ZMod (q κ)))
+    (hn : Turing.MultiTapeTM.ComputableInPolyTime n Turing.MultiTapeTM.encUnary
+      Turing.MultiTapeTM.encUnary)
+    (hm : Turing.MultiTapeTM.ComputableInPolyTime m Turing.MultiTapeTM.encUnary
+      Turing.MultiTapeTM.encUnary)
+    (hq : Turing.MultiTapeTM.ComputableInPolyTime q Turing.MultiTapeTM.encUnary
+      Turing.MultiTapeTM.encUnary)
+    (hsearch : ∀ M : ℕ → ℕ, Turing.MultiTapeTM.ComputableInPolyTime M
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary → PrimeSearchLWE n M q noise) :
+    PrimeDecisionLWE n m q noise :=
+  primeDecisionLWE_of_primeSearchLWE n m q noise hn hm hq hsearch
+
+/--
+info: 'Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms isPPT_reduceSearchToDecisionWord
+
+/--
+info: 'Cslib.Crypto.PrimeLWE.searchToDecisionWord' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs in
+#print axioms searchToDecisionWord
+
+/--
+info: 'Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms primeDecisionLWE_of_primeSearchLWE
 
 end CslibFrontierTests.Crypto.LWESearchToDecision
