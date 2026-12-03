@@ -49,7 +49,8 @@ open Turing.MultiTapeTM
 /-! ### Lengths of replies and queries -/
 
 private theorem length_realReply_party (m : ℕ) [NeZero m] (o : Option SigOutput) :
-    ((jucRealNetPort m).reply (Sum.inl o)).length = (encOption sigIOPort.reply o).length + 1 :=
+    ((jucRealNetPort m).reply (Sum.inl o)).length =
+      (encSilentOption sigIOPort.reply o).length + 1 :=
   rfl
 
 private theorem length_realReply_net (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput SigBackR) :
@@ -61,7 +62,9 @@ private theorem length_realQuery_net (m : ℕ) [NeZero m] (q : RoutedNetQ 2 SigI
       (sigIdealNetPort.query q).length + 2 := rfl
 
 private theorem length_idealReply_party (o : Option SigOutput) :
-    (sigIdealNetPort.reply (Sum.inl o)).length = (encOption sigIOPort.reply o).length + 1 := rfl
+    (sigIdealNetPort.reply (Sum.inl o)).length =
+      (encSilentOption sigIOPort.reply o).length + 1 :=
+  rfl
 
 private theorem length_idealReply_back (b : SigBackR) :
     (sigIdealNetPort.reply (Sum.inr b)).length = (sigBackPort.reply b).length + 1 := rfl
@@ -79,11 +82,13 @@ private theorem length_back_keyGenPending (b : Bool) :
     (sigBackPort.reply (SigBackR.keyGenPending b)).length = (encBool b).length + 1 := rfl
 
 private theorem length_back_signPending (o : Option (List Bool)) :
-    (sigBackPort.reply (SigBackR.signPending o)).length = (encOption encBits o).length + 2 := rfl
+    (sigBackPort.reply (SigBackR.signPending o)).length =
+      (encSilentOption encBits o).length + 2 :=
+  rfl
 
 private theorem length_back_verifyPending (o : Option (List Bool × List Bool × List Bool)) :
     (sigBackPort.reply (SigBackR.verifyPending o)).length =
-      (encOption encSigVerifyTriple o).length + 3 := rfl
+      (encSilentOption encSigVerifyTriple o).length + 3 := rfl
 
 private theorem length_back_ack : (sigBackPort.reply SigBackR.ack).length = 3 := rfl
 
@@ -137,12 +142,12 @@ private theorem inSize_reported_le (r : RoutedNetR SigOutput SigBackR) (x : SigI
   · simp [jucReported] at hx
   · simp [jucReported] at hx
   · obtain rfl : SigInput.sign msg = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_signPending, encOption_some]
+    rw [length_idealReply_back, length_back_signPending, encSilentOption_some]
     simp only [inSize, List.length_cons, hbits]
     omega
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
-    rw [length_idealReply_back, length_back_verifyPending, encOption_some, List.length_cons,
+    rw [length_idealReply_back, length_back_verifyPending, encSilentOption_some, List.length_cons,
       encSigVerifyTriple, length_encProd, length_encProd]
     simp only [inSize, hbits]
     omega
@@ -160,19 +165,20 @@ private theorem length_enc_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigSta
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner, inSize] <;>
       (try split_ifs) <;>
-      (try simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
+      (try simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
         hbits]) <;>
       omega
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier, inSize] <;>
       (try split_ifs) <;>
-      simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
+      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
         encSigVerifyTriple, length_encProd, hbits] <;>
       omega
 
 /-- The reply to a party input is not longer than the state word. -/
 private theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
-    (encOption sigIOPort.reply (fsigOnInput i x e).1).length ≤ (jucSigSimCodec.enc e).length := by
+    (encSilentOption sigIOPort.reply (fsigOnInput i x e).1).length ≤
+      (jucSigSimCodec.enc e).length := by
   have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   rw [length_jucSigSimCodec_enc]
@@ -180,13 +186,13 @@ private theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigS
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner] <;>
       cases e.vk <;> cases e.sigOut <;>
-      simp only [Option.map_some, Option.map_none, encOption_some, encOption_none,
+      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
         List.length_cons, List.length_nil, length_reply_key, length_reply_signature, hbits] <;>
       omega
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier] <;>
       cases e.verifyOut <;>
-      simp only [Option.map_some, Option.map_none, encOption_some, encOption_none,
+      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
         List.length_cons, List.length_nil, length_reply_verified, hb] <;>
       omega
 
@@ -223,7 +229,7 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     omega
   · rw [length_jucSigSimCodec_enc, length_jucSigSimCodec_enc]
     simp only [fsigOnBackdoor, backSize]
-    split_ifs <;> (try simp only [encOption_some, List.length_cons, hbits]) <;> omega
+    split_ifs <;> (try simp only [encSilentOption_some, List.length_cons, hbits]) <;> omega
   · change (jucSigSimCodec.enc e).length ≤ _
     omega
   · cases hp : e.pendingSign with
@@ -236,7 +242,7 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       rw [length_jucSigSimCodec_enc, length_jucSigSimCodec_enc]
       simp only [fsigOnBackdoor, hp, backSize]
       split_ifs <;>
-        simp only [hp, encOption_some, encOption_none, encList_cons, List.length_append,
+        simp only [hp, encSilentOption_some, encSilentOption_none, encList_cons, List.length_append,
           length_delimit, length_encProd, List.length_cons, List.length_nil, hbits] <;>
         omega
   · change (jucSigSimCodec.enc e).length ≤ _
@@ -252,8 +258,8 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       have hv := length_verdict_table_le e pk msg sig ok
       have hbv := hb (e.verdict pk msg sig ok).1
       rw [length_jucSigSimCodec_enc, length_jucSigSimCodec_enc]
-      simp only [fsigOnBackdoor, hp, backSize, encOption_some, encOption_none, List.length_cons,
-        List.length_nil, length_encProd, hbits]
+      simp only [fsigOnBackdoor, hp, backSize, encSilentOption_some, encSilentOption_none,
+        List.length_cons, List.length_nil, length_encProd, hbits]
       omega
 
 /-- The reply to a backdoor query is not longer than the state word. -/
@@ -289,7 +295,7 @@ private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigIn
         omega
     · refine ⟨?_, ?_⟩
       · change (sigIdealNetPort.reply (Sum.inl none)).length ≤ _
-        rw [length_idealReply_party, encOption_none]
+        rw [length_idealReply_party, encSilentOption_none]
         simp only [List.length_nil]
         omega
       · change (jucSigSimCodec.enc e).length ≤ _
@@ -319,8 +325,8 @@ theorem length_reply_jucParty_le (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput 
   · rw [length_realReply_party, length_idealReply_party]
     exact Nat.le_succ _
   · rw [length_realReply_party]
-    change (encOption sigIOPort.reply none).length + 1 ≤ _
-    rw [encOption_none]
+    change (encSilentOption sigIOPort.reply none).length + 1 ≤ _
+    rw [encSilentOption_none]
     simp only [List.length_nil]
     omega
 

@@ -46,7 +46,8 @@ private dec_structure encState decoder : SimState where
   firstEntry : (Decoder.option Decoder.bool), choice : (Decoder.option Decoder.bool)
 
 private theorem fits (s : SimState) : (encState s).length ≤ 7 := by
-  change (encProd (encOption encBool) (encOption encBool) (s.firstEntry, s.choice)).length ≤ 7
+  change (encProd (encSilentOption encBool) (encSilentOption encBool)
+    (s.firstEntry, s.choice)).length ≤ 7
   rcases s with ⟨_ | b, _ | c⟩ <;> simp
 
 private theorem lowerStep (ideal : WordPort IdealQ IdealR) (real : WordPort NetQ NetR)

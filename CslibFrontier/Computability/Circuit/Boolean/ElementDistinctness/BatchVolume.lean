@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
+public import Mathlib.Order.Filter.AtTopBot.Tendsto
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.FanIn
@@ -25,12 +26,19 @@ semiring, uniformly in the number of copies. This is the initial network in the 
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
 
-open Frontier Frontier.OpenBitNetwork BitonicSort
+open Filter Frontier Frontier.OpenBitNetwork BitonicSort
+
+/-- Number of exterior bits of one list: `2 ^ w` records of `2 * w` bits each. -/
+public abbrev listBits (w : ℕ) : ℕ := 2 ^ w * (2 * w)
+
+public theorem tendsto_listBits : Tendsto listBits atTop atTop :=
+  tendsto_atTop_mono (fun w => (show w ≤ 2 * w by lia).trans
+    (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos w))) tendsto_id
 
 /-- Minimum exact trivalent volume over all internal graphs realizing `t` lists of
 `2 ^ w` records of `2 * w` bits. The lists can share internal wires. -/
 @[expose] public noncomputable def batchVolume (K : Type) [CommSemiring K] (w t : ℕ) : ℕ :=
-  minTrivalentVolume (fun z : Fin t × Fin (2 ^ w * (2 * w)) → Bool =>
+  minTrivalentVolume (fun z : Fin t × Fin (listBits w) → Bool =>
     ∏ i : Fin t, if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then (1 : K) else 0)
 
 private theorem exists_sorting_network (K : Type) [CommSemiring K] (w t : ℕ) :
@@ -50,12 +58,12 @@ private theorem exists_sorting_network (K : Type) [CommSemiring K] (w t : ℕ) :
 /-- For every width and batch count, some trivalent network realizes the minimum joint volume. -/
 public theorem exists_network_eq_batchVolume (K : Type) [CommSemiring K] (w t : ℕ) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (M : OpenBitNetwork K (Fin t × Fin (2 ^ w * (2 * w))) V E), M.Trivalent ∧
+      (M : OpenBitNetwork K (Fin t × Fin (listBits w)) V E), M.Trivalent ∧
       (∀ z, M.contraction z = ∏ i : Fin t,
         if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then 1 else 0) ∧
       M.volume = batchVolume K w t := by
   obtain ⟨_, _, _, _, _, N, ht, hD, _⟩ := exists_sorting_network K w t
-  unfold batchVolume
+  unfold batchVolume listBits
   rw [← arity_eq_two_pow w]
   exact exists_volume_eq_minTrivalentVolume _ N ht hD
 
@@ -77,14 +85,14 @@ private theorem sorting_volume_le {w : ℕ} (hw : 0 < w) :
 
 /-- The sorting construction in the proof of [OpenAI2026MatrixExponentNineFourths,
 Proposition 2.3] gives volume at most `128 * t * n * w²` for `t` independent lists with
-`n = 2 ^ w * (2 * w)` exterior bits each. The bound holds for every batch count and every
-positive width over any commutative semiring. -/
+`n = listBits w = 2 ^ w * (2 * w)` exterior bits each. The bound holds for every batch count
+and every positive width over any commutative semiring. -/
 public theorem batchVolume_le_sorting (K : Type) [CommSemiring K] {w : ℕ} (hw : 0 < w) (t : ℕ) :
-    batchVolume K w t ≤ t * (128 * (2 ^ w * (2 * w)) * w ^ 2) := by
+    batchVolume K w t ≤ t * (128 * listBits w * w ^ 2) := by
   obtain ⟨_, _, _, _, _, N, ht, hD, hv⟩ := exists_sorting_network K w t
   have h := (minTrivalentVolume_le _ N ht hD).trans (hv.trans (Nat.mul_le_mul_left t
     (sorting_volume_le hw)))
-  unfold batchVolume
+  unfold batchVolume listBits
   conv_lhs => rw [← arity_eq_two_pow w]
   exact h
 

@@ -345,6 +345,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: |
           status=0
           python3 -B scripts/cache_handoff.py restore --ancestor || status=$?
@@ -355,6 +356,8 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The ancestor handoff's history fetch may still be running; rerun the job."
           exit 125
+      # The three handoff reads download the artifact with parallel range requests and fall back
+      # to `gh run download` (scripts/cache/README.md); HANDOFF_DOWNLOAD=gh skips the former.
       # PR, merge-group and `main`-push handoff reads precede the remote-cache top-up because a
       # handoff replaces `.lake/build` as a unit. A PR uses only its merge commit's main parent.
       - name: Restore PR base merge-group build outputs
@@ -369,6 +372,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
           RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}
         run: python3 -B scripts/cache_handoff.py restore --pr-base
@@ -387,6 +391,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: python3 -B scripts/cache_handoff.py restore
       # A job that tried its handoff first and got no build from it restores the build snapshot
       # now. It runs after the handoff steps, never over a build that one of them installed.
