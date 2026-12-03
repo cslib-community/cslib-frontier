@@ -12,7 +12,7 @@ public import CslibFrontier.Probability.Resilience.NOBF
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
@@ -266,9 +266,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
   obtain ⟨R', hR'_ent, hR'_close⟩ := hB a₀ (hS'_good a₀ ha₀S')
   let joint : PMF (Seed₂ × Y) := q.map fun y => (cond y a₀, y)
   let R : PMF Seed₂ := q.map fun y => cond y a₀
-  have hjoint_fst : joint.map Prod.fst = R := by
-    simp only [joint, R, PMF.map_comp]
-    rfl
+  have hjoint_fst : joint.map Prod.fst = R := map_fst_map_prodMk q _
   have hjoint_snd : joint.map Prod.snd = q := by
     dsimp only [joint]
     rw [PMF.map_comp]
@@ -282,13 +280,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
       funext fun a => (PMF.map_comp _ _ _).trans (PMF.map_id _)
     rwa [hid] at hsnd
   have hτ_cond {r : Seed₂} {y : Y} (hr : r ∈ R.support) (hy : y ∈ (τ r).support) :
-      cond y a₀ = r := by
-    have hmem : (r, y) ∈ joint.support :=
-      (mem_support_conditionalSnd_iff joint r (by rwa [hjoint_fst]) y).mp hy
-    obtain ⟨y', _, hy'⟩ := (PMF.mem_support_map_iff (fun a => (cond a a₀, a)) q (r, y)).mp hmem
-    obtain ⟨h1, h2⟩ := Prod.mk.inj hy'
-    rw [← h2]
-    exact h1
+      cond y a₀ = r := eq_of_mem_support_conditionalSnd_map q (fun y => cond y a₀) hr hy
   let evalCond (r : Seed₂) : ℝ :=
     if r ∈ R.support then
       ∑ x : X, (p x).toReal *
