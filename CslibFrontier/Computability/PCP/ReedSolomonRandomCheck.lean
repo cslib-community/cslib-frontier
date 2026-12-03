@@ -10,14 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Finset.Sort
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.Data.Nat.Log
@@ -45,23 +45,37 @@ namespace AdditiveReedSolomonPath
 /-- Draw one fair coefficient per basis vector and add the selected vectors. -/
 @[expose] noncomputable def uniformBasisBits {S : Submodule (ZMod 2) F} {n : ℕ}
     (basis : Basis (Fin n) (ZMod 2) S) : ProbComp S :=
-  PFunctor.FreeM.map
-    ((fun bits : BitString n => ∑ i, BitString.bitEquiv.symm (bits i) • basis i) ∘
-      BitString.ofList n) (BitString.sampleList n)
+  PFunctor.FreeM.map (BinaryField.fieldOfBits basis) (BitString.sampleList n)
 
 /-- Sampling fair bits and decoding them is exactly uniform on the label space. -/
 theorem eval_uniformBasisBits {S : Submodule (ZMod 2) F} [Fintype S] {n : ℕ}
     (basis : Basis (Fin n) (ZMod 2) S) :
     ProbComp.eval (uniformBasisBits basis) = Probability.PMF.uniformOfFintype S := by
   unfold uniformBasisBits
-  rw [ProbComp.eval_freeMMap, BitString.eval_sampleList, ← PMF.map_comp,
-    BitString.uniformList_ofList]
+  rw [ProbComp.eval_freeMMap, BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
   let decode := (BitString.toZModSpace (Fin n)).toEquiv.trans basis.equivFun.symm.toEquiv
-  have hdecode : (decode : BitString n → S) =
-      fun bits => ∑ i, BitString.bitEquiv.symm (bits i) • basis i :=
-    funext fun bits => basis.equivFun_symm_apply (BitString.toZModSpace (Fin n) bits)
+  have hdecode : (decode : BitString n → S) = BinaryField.fieldOfBits basis ∘ List.ofFn := by
+    funext bits
+    rw [Function.comp_apply, BinaryField.fieldOfBits, BinaryField.ofBits]
+    simp only [List.getD_ofFn]
+    exact basis.equivFun_symm_apply (BitString.toZModSpace (Fin n) bits)
   rw [← hdecode]
   exact Probability.PMF.uniformOfFintype_map_equiv decode
+
+/-- Basis of the selected coordinates of an independent family, ordered by parent index. -/
+@[expose] noncomputable def basisSpanIndices {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (indices : Finset (Fin k)) :
+    Basis (Fin indices.card) (ZMod 2) (Submodule.span (ZMod 2) (v '' (indices : Set (Fin k)))) :=
+  let restricted := Basis.span (hv.comp _ Subtype.val_injective)
+  let ordered := restricted.reindex (indices.orderIsoOfFin rfl).toEquiv.symm
+  ordered.map (LinearEquiv.ofEq _ _ (congrArg (Submodule.span (ZMod 2))
+    (Set.image_eq_range v (indices : Set (Fin k))).symm))
+
+/-- The basis vector at a label coordinate is the corresponding selected parent vector. -/
+theorem coe_basisSpanIndices_apply {k : ℕ} {v : Fin k → F}
+    (hv : LinearIndependent (ZMod 2) v) (indices : Finset (Fin k)) (i : Fin indices.card) :
+    (basisSpanIndices hv indices i : F) = v (indices.orderEmbOfFin rfl i) := by
+  simp [basisSpanIndices, Basis.reindex_apply]
 
 /-- At each internal node, sample a fair row-or-column choice, then a uniformly random
 label of that kind from the corresponding segment of the current ordered basis. -/
@@ -75,14 +89,8 @@ label of that kind from the corresponding segment of the current ordered basis. 
     let v : Fin k → F := Subtype.val ∘ bases L
     have hv : LinearIndependent (ZMod 2) v :=
       (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-    let spanBasis (indices : Finset (Fin k)) :
-        Basis (Fin indices.card) (ZMod 2)
-          (Submodule.span (ZMod 2) (v '' (indices : Set (Fin k)))) := by
-      rw [Set.image_eq_range]
-      exact (Basis.span (hv.comp _ Subtype.val_injective)).reindex
-        (indices.orderIsoOfFin rfl).toEquiv.symm
-    let rowBasis := spanBasis (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
-    let columnBasis := spanBasis (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k))
+    let rowBasis := basisSpanIndices hv (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
+    let columnBasis := basisSpanIndices hv (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k))
     PFunctor.FreeM.bind (ProbComp.uniform Bool) fun row =>
       if row then
         PFunctor.FreeM.bind (uniformBasisBits (S := split.rowLabels) rowBasis) fun label =>
