@@ -81,6 +81,10 @@ to the uniformly constructed succinct decoder for every `NEXP` language.
   polynomial-time under binary `(n, T)`.
 * `Cslib.Complexity.MIP.exists_succinctDecoder_of_mem_NEXP`: `NEXP` reduction bundled with its
   polynomial-time succinct decoder circuit.
+* `Cslib.Complexity.MIP.eval_toCNF_ofBits_of_eval_succinctCNF`,
+  `Cslib.Complexity.MIP.satisfiable_toCNF_iff_succinctCNF`: the formula of a decoder circuit is
+  satisfied by a satisfying assignment of the succinct tableau formula read on the bits of the
+  labels, and is satisfiable exactly when the succinct formula is.
 * `Cslib.Complexity.MIP.tableauConstraintPoly_degreeOf_le`: individual degree bound.
 * `Cslib.Complexity.MIP.satisfiable_toCNF_iff_forall_eval_base_eq_zero`,
   `Cslib.Complexity.MIP.satisfiable_succinctCNF_iff_forall_eval_base_eq_zero`: exact Boolean
@@ -1150,6 +1154,105 @@ theorem satisfiable_toCNF_iff_forall_eval_base_eq_zero {Q L : ℕ} {F : Type*} [
   · rintro ⟨A, _, hA⟩
     exact satisfiable_toCNF_of_forall_eval_base_eq_zero c A hA
 
+/-- Literal `r` of the clause that a circuit decoding `clauseAt tm x n T` writes at the address
+`idx`: its address bits read little-endian are the variable of literal `r` of
+`clauseAt tm x n T idx`, and its sign bit is the sign. -/
+private theorem ofBits_addressWire_and_signWire {k : ℕ} {State : Type} [Fintype State]
+    [DecidableEq State] (tm : MultiTapeTM k Bool State) {x : List Bool} {n T : ℕ} (hn : n < 2 * T)
+    (hx : x.length ≤ n)
+    (c : Circuit signature (Tableau.clauseBits k State T)
+      (3 * (Tableau.labelBits k State T + 1)))
+    (hc : ∀ idx < 2 ^ Tableau.clauseBits k State T,
+      List.ofFn (c.eval interpretation fun i => idx.testBit i) =
+        (Tableau.clauseAt tm x n T idx).flatMap
+          (Decoder.litBits (Tableau.labelBits k State T)))
+    (idx : ℕ) (hidx : idx < 2 ^ Tableau.clauseBits k State T) (r : Fin 3) :
+    (Nat.ofBits fun i : Fin (Tableau.labelBits k State T) =>
+        c.eval interpretation (fun i => idx.testBit i)
+          (SuccinctVerifier.addressWire (Tableau.labelBits k State T) r i)) =
+      ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 ∧
+    c.eval interpretation (fun i => idx.testBit i)
+        (SuccinctVerifier.signWire (Tableau.labelBits k State T) r) =
+      ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).2 := by
+  let L := Tableau.labelBits k State T
+  have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
+    simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
+    exact ⟨idx, hidx, rfl⟩
+  have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length :=
+    (Tableau.length_of_mem_succinctCNF tm hcl_mem).symm ▸ r.isLt
+  have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
+      (Tableau.clauseAt tm x n T idx)[r.val] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
+  have hmem : (Tableau.clauseAt tm x n T idx)[r.val] ∈ Tableau.clauseAt tm x n T idx :=
+    List.getElem_mem hr_lt
+  have hlt : (Tableau.clauseAt tm x n T idx)[r.val].1 < 2 ^ L :=
+    Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
+      (CNF.mem_vars.mpr ⟨_, hcl_mem, _, hmem⟩)
+  -- output `r * (L + 1) + j` of the circuit is bit `j` of literal `r`
+  have hbit (j : ℕ) (hj : j < L + 1) (h : r.val * (L + 1) + j < 3 * (L + 1)) :
+      some (c.eval interpretation (fun i => idx.testBit i) ⟨r.val * (L + 1) + j, h⟩) =
+        (Decoder.litBits L (Tableau.clauseAt tm x n T idx)[r.val])[j]? := by
+    rw [← List.getElem?_flatMap_mul_add _ _ (L + 1) (fun l _ => by simp [Decoder.litBits]) hr_lt hj,
+      ← hc idx hidx, List.getElem?_ofFn, dite_eq_left h]
+  have haddr (i : Fin L) :
+      c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.addressWire L r i) =
+        (Tableau.clauseAt tm x n T idx)[r.val].1.testBit i.val := by
+    refine Option.some.inj ((hbit i (Nat.lt_succ_of_lt i.isLt)
+      (SuccinctVerifier.addressWire L r i).isLt).trans ?_)
+    rw [Decoder.litBits, List.getElem?_append_left (by simp), List.getElem?_ofFn,
+      dite_eq_left i.isLt]
+  have hsign : c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.signWire L r) =
+      (Tableau.clauseAt tm x n T idx)[r.val].2 := by
+    refine Option.some.inj ((hbit L (Nat.lt_succ_self L)
+      (SuccinctVerifier.signWire L r).isLt).trans ?_)
+    rw [Decoder.litBits, List.getElem?_append_right (by simp)]
+    simp
+  rw [hget_lit]
+  refine ⟨?_, hsign⟩
+  rw [funext haddr, Nat.ofBits_testBit, Nat.mod_eq_of_lt hlt]
+
+/-- **A satisfying assignment of the succinct tableau formula satisfies the decoded formula**: for
+a circuit `c` decoding `clauseAt tm x n T`, if `σ` satisfies `Tableau.succinctCNF tm x n T`, then
+giving each variable of `SuccinctVerifier.toCNF c` the value of `σ` on the label that its bits read
+little-endian (`Nat.ofBits`) satisfies `toCNF c`. -/
+theorem eval_toCNF_ofBits_of_eval_succinctCNF {k : ℕ} {State : Type} [Fintype State]
+    [DecidableEq State] (tm : MultiTapeTM k Bool State) {x : List Bool} {n T : ℕ} (hn : n < 2 * T)
+    (hx : x.length ≤ n)
+    (c : Circuit signature (Tableau.clauseBits k State T)
+      (3 * (Tableau.labelBits k State T + 1)))
+    (hc : ∀ idx < 2 ^ Tableau.clauseBits k State T,
+      List.ofFn (c.eval interpretation fun i => idx.testBit i) =
+        (Tableau.clauseAt tm x n T idx).flatMap
+          (Decoder.litBits (Tableau.labelBits k State T)))
+    {σ : ℕ → Bool} (hσ : (Tableau.succinctCNF tm x n T).eval σ = true) :
+    (SuccinctVerifier.toCNF c).eval (fun b => σ (Nat.ofBits b)) = true := by
+  rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
+  intro xbits
+  let idx := Nat.ofBits xbits
+  have hidx : idx < 2 ^ Tableau.clauseBits k State T := Nat.ofBits_lt_two_pow xbits
+  have htest : (fun i : Fin (Tableau.clauseBits k State T) => idx.testBit i.val) = xbits :=
+    funext fun i => by
+      simp only [idx, Nat.testBit_ofBits,
+        show (i : ℕ) < Tableau.clauseBits k State T from i.isLt, ↓reduceDIte, Fin.eta]
+  have hcl_t : (Tableau.clauseAt tm x n T idx).eval σ = true := by
+    rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff] at hσ
+    exact hσ idx (List.mem_range.mpr hidx)
+  obtain ⟨l, hl, hlσ⟩ := (Clause.eval_eq_true_iff σ _).1 hcl_t
+  have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
+    Tableau.length_of_mem_succinctCNF tm (by
+      simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
+      exact ⟨idx, hidx, rfl⟩)
+  obtain ⟨r_nat, hr_lt, rfl⟩ := List.mem_iff_getElem.1 hl
+  let r : Fin 3 := ⟨r_nat, by omega⟩
+  obtain ⟨h1, h2⟩ := ofBits_addressWire_and_signWire tm hn hx c hc idx hidx r
+  rw [SuccinctVerifier.eval_clause_eq_true_iff]
+  refine ⟨r, ?_⟩
+  have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
+      (Tableau.clauseAt tm x n T idx)[r_nat]'hr_lt := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
+  rw [← htest, h1, h2, hget_lit]
+  exact hlσ
+
 /-- A circuit decoding `clauseAt tm x n T` produces a `SuccinctVerifier.toCNF c` equisatisfiable
 with `Tableau.succinctCNF tm x n T`. -/
 theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
@@ -1161,82 +1264,16 @@ theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype Stat
         (Tableau.clauseAt tm x n T idx).flatMap
           (Decoder.litBits (Tableau.labelBits k State T))) :
     (SuccinctVerifier.toCNF c).Satisfiable ↔ (Tableau.succinctCNF tm x n T).Satisfiable := by
-  let Q := Tableau.clauseBits k State T
-  let L := Tableau.labelBits k State T
-  have hdec (idx : ℕ) (hidx : idx < 2 ^ Q) (r : Fin 3) :
-      let clause := Tableau.clauseAt tm x n T idx
-      let lit := clause.getD r.val (0, false)
-      (Nat.ofBits fun i : Fin L =>
-          c.eval interpretation (fun i => idx.testBit i) (SuccinctVerifier.addressWire L r i)) =
-        lit.1 ∧
-      c.eval interpretation (fun i => idx.testBit i) (SuccinctVerifier.signWire L r) = lit.2 := by
-    have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
-      simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
-      exact ⟨idx, hidx, rfl⟩
-    have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
-      Tableau.length_of_mem_succinctCNF tm hcl_mem
-    have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length := by omega
-    have hvar_lt (l : Literal ℕ) (hl : l ∈ Tableau.clauseAt tm x n T idx) : l.1 < 2 ^ L := by
-      apply Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
-      exact CNF.mem_vars.mpr ⟨_, hcl_mem, l.2, hl⟩
-    have hof := hc idx hidx
-    have hlits_len : ∀ l ∈ Tableau.clauseAt tm x n T idx,
-        (Decoder.litBits L l).length = L + 1 := fun l _ => by simp [Decoder.litBits]
-    have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
-        (Tableau.clauseAt tm x n T idx)[r.val]'hr_lt := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
-    have haddr (i : Fin L) :
-        c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.addressWire L r i) =
-          ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val := by
-      have hpos : r.val * (L + 1) + i.val < 3 * (Tableau.labelBits k State T + 1) :=
-        (SuccinctVerifier.addressWire L r i).isLt
-      have hl := congrArg (fun l : List Bool => l[(SuccinctVerifier.addressWire L r i).val]?) hof
-      rw [List.getElem?_ofFn] at hl
-      dsimp only [SuccinctVerifier.addressWire] at hl
-      simp only [hpos, ↓reduceDIte] at hl
-      change some _ = ((Tableau.clauseAt tm x n T idx).flatMap (Decoder.litBits L))[
-          r.val * (L + 1) + i.val]? at hl
-      rw [List.getElem?_flatMap_mul_add _ _ _ hlits_len hr_lt (Nat.lt_succ_of_lt i.isLt)] at hl
-      rw [hget_lit]
-      simp only [Decoder.litBits] at hl
-      rw [List.getElem?_append_left (by simp)] at hl
-      simp only [List.getElem?_ofFn, i.isLt, ↓reduceDIte] at hl
-      exact Option.some.inj hl
-    have hsign :
-        c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.signWire L r) =
-          ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).2 := by
-      have hpos : r.val * (L + 1) + L < 3 * (Tableau.labelBits k State T + 1) :=
-        (SuccinctVerifier.signWire L r).isLt
-      have hl := congrArg (fun l : List Bool => l[(SuccinctVerifier.signWire L r).val]?) hof
-      rw [List.getElem?_ofFn] at hl
-      dsimp only [SuccinctVerifier.signWire] at hl
-      simp only [hpos, ↓reduceDIte] at hl
-      change some _ = ((Tableau.clauseAt tm x n T idx).flatMap (Decoder.litBits L))[
-          r.val * (L + 1) + L]? at hl
-      rw [List.getElem?_flatMap_mul_add _ _ _ hlits_len hr_lt (Nat.lt_succ_self L)] at hl
-      rw [hget_lit]
-      simp only [Decoder.litBits] at hl
-      rw [List.getElem?_append_right (by simp)] at hl
-      simp only [List.length_ofFn, Nat.sub_self, List.getElem?_cons_zero] at hl
-      exact Option.some.inj hl
-    have hlt : ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 < 2 ^ L :=
-      hvar_lt _ (by rw [hget_lit]; exact List.getElem_mem hr_lt)
-    refine ⟨?_, hsign⟩
-    have hfun : (fun i : Fin L => c.eval interpretation (fun j => idx.testBit j)
-        (SuccinctVerifier.addressWire L r i)) =
-        fun i : Fin L => ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val :=
-      funext haddr
-    rw [hfun, Nat.ofBits_testBit, Nat.mod_eq_of_lt hlt]
   constructor
   · rintro ⟨σ, hσ⟩
-    refine ⟨fun v => σ (fun i : Fin L => v.testBit i), ?_⟩
+    refine ⟨fun v => σ (fun i : Fin (Tableau.labelBits k State T) => v.testBit i), ?_⟩
     rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff]
     intro idx hidx
     rw [List.mem_range] at hidx
     have hcl_c : (SuccinctVerifier.clause c (fun i => idx.testBit i)).eval σ = true :=
       (SuccinctVerifier.eval_toCNF_eq_true_iff c σ).1 hσ _
     obtain ⟨r, hr⟩ := (SuccinctVerifier.eval_clause_eq_true_iff c σ _).1 hcl_c
-    obtain ⟨h1, h2⟩ := hdec idx hidx r
+    obtain ⟨h1, h2⟩ := ofBits_addressWire_and_signWire tm hn hx c hc idx hidx r
     have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
       simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
       exact ⟨idx, hidx, rfl⟩
@@ -1249,13 +1286,10 @@ theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype Stat
     rw [Clause.eval_eq_true_iff]
     refine ⟨(Tableau.clauseAt tm x n T idx).getD r.val (0, false),
       by rw [hget_lit]; exact List.getElem_mem hr_lt, ?_⟩
-    have hfun : (fun i : Fin L => c.eval interpretation (fun j => idx.testBit j)
-        (SuccinctVerifier.addressWire L r i)) = fun i : Fin L =>
+    have hfun : (fun i : Fin (Tableau.labelBits k State T) =>
+        c.eval interpretation (fun j => idx.testBit j)
+          (SuccinctVerifier.addressWire (Tableau.labelBits k State T) r i)) = fun i =>
           ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val := by
-      have hvar_lt : ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 < 2 ^ L := by
-        apply Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
-        rw [CNF.mem_vars]
-        exact ⟨_, hcl_mem, _, by rw [hget_lit]; exact List.getElem_mem hr_lt⟩
       funext i
       rw [← h1, Nat.testBit_ofBits]
       simp only [i.isLt, ↓reduceDIte]
@@ -1263,33 +1297,7 @@ theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype Stat
     congr 1
     exact hfun.symm
   · rintro ⟨σ, hσ⟩
-    refine ⟨fun b => σ (Nat.ofBits b), ?_⟩
-    rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
-    intro xbits
-    let idx := Nat.ofBits xbits
-    have hidx : idx < 2 ^ Q := Nat.ofBits_lt_two_pow xbits
-    have htest : (fun i : Fin Q => idx.testBit i.val) = xbits :=
-      funext fun i => by
-        simp only [idx, Nat.testBit_ofBits,
-          show (i : ℕ) < Tableau.clauseBits k State T from i.isLt, ↓reduceDIte, Fin.eta]
-    have hcl_t : (Tableau.clauseAt tm x n T idx).eval σ = true := by
-      rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff] at hσ
-      exact hσ idx (List.mem_range.mpr hidx)
-    obtain ⟨l, hl, hlσ⟩ := (Clause.eval_eq_true_iff σ _).1 hcl_t
-    have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
-      Tableau.length_of_mem_succinctCNF tm (by
-        simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
-        exact ⟨idx, hidx, rfl⟩)
-    obtain ⟨r_nat, hr_lt, rfl⟩ := List.mem_iff_getElem.1 hl
-    let r : Fin 3 := ⟨r_nat, by omega⟩
-    obtain ⟨h1, h2⟩ := hdec idx hidx r
-    rw [SuccinctVerifier.eval_clause_eq_true_iff]
-    refine ⟨r, ?_⟩
-    have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
-        (Tableau.clauseAt tm x n T idx)[r_nat]'hr_lt := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
-    rw [← htest, h1, h2, hget_lit]
-    exact hlσ
+    exact ⟨_, eval_toCNF_ofBits_of_eval_succinctCNF tm hn hx c hc hσ⟩
 
 /-- Exact algebraic equivalence for `Tableau.succinctCNF`: `succinctCNF tm x n T` is satisfiable
 iff some multilinear polynomial `A ∈ restrictDegree (Fin (labelBits k State T)) F 1` makes

@@ -55,7 +55,7 @@ theorem exists_unclocked_space_interpreter :
   have hVN : V ≠ N := by simp [V, N]
   have hVF : V ≠ F := by simp [V, F]
   have hNF : N ≠ F := by simp [N, F]
-  obtain ⟨SI, _, prep, a, hi⟩ := hI K (by dsimp [K]; omega) V N F hVN hVF hNF
+  obtain ⟨SI, _, prep, startupTime, a, hi⟩ := hI K (by dsimp [K]; omega) V N F hVN hVF hNF
   obtain ⟨SR, _, body, b, hb⟩ := hR K (by dsimp [K]; omega) V N F hVN hVF hNF
   let loop := whileCond (continueTest N) body
   let tm := prep.seq loop
@@ -63,9 +63,9 @@ theorem exists_unclocked_space_interpreter :
   let I := eCursorInput (d, x)
   let start := prep.initCfg I
   let mid := checkpoint V N d x 0 (none : Option SI)
-  obtain ⟨ti, hprep⟩ := hi d x
+  let ti := startupTime d
   obtain ⟨pi, _, _, hrun, ⟨_, hp, rfl, rfl⟩, hspace⟩ :=
-    hprep I (1 : Fin (I.length + 2)) (fun _ => []) [] ⟨rfl, rfl, rfl⟩
+    hi d x I (1 : Fin (I.length + 2)) (fun _ => []) [] ⟨rfl, rfl, rfl⟩
   obtain rfl : pi = checkpointPos d x 0 := Fin.ext hp
   have hstart : start = wordsCfgAt I 1 (some prep.q₀) (fun _ => []) [] := prep.initCfg_eq_wordsCfg _
   have hinit : prep.runFrom start ti = mid := hstart ▸ hrun

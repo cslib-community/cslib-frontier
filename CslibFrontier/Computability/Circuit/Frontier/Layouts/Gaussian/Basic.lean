@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Geometry.Euclidean.Angle.Unoriented.Basic
 public import Mathlib.Logic.Function.DependsOn
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Probability.Distributions.Gaussian.Real
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Foundations.Probability.SecondMoment
@@ -52,7 +52,7 @@ edge scores.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.Gaussian.closedBall`: the closed ball of a simple graph.
+* `SimpleGraph.closedBall`: the closed ball of a simple graph.
 * `Cslib.Circuits.Frontier.Gaussian.vertexOverlap`: the overlap bound of the balls.
 * `Cslib.Circuits.Frontier.Gaussian.deviation`: the event that a count of events deviates from
   its mean.
@@ -90,11 +90,9 @@ edge scores.
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
-namespace Cslib.Circuits.Frontier.Gaussian
+open SimpleGraph (closedBall)
 
-/-- The closed ball of radius `r` around `v` in a simple graph, for the extended distance. -/
-def closedBall {V : Type*} (H : SimpleGraph V) (v : V) (r : ℕ) : Set V :=
-  {z | H.edist v z ≤ r}
+namespace Cslib.Circuits.Frontier.Gaussian
 
 /-- The number of closed balls of radius `R + 1` that may meet a given one, around the vertices
 or around the sources of the edges of a multigraph of maximum degree `d`. -/
@@ -106,17 +104,6 @@ def vertexOverlap (d R : ℕ) : ℕ :=
 section Locality
 
 variable {V E : Type*} [Fintype V] {G : Multigraph V E}
-
-omit [Fintype V] in
-/-- Closed balls of radius `r` around `v` and `w` meet only when `w` is within `2 r` of `v`. -/
-private theorem edist_le_of_not_disjoint {v w : V} {r : ℕ}
-    (h : ¬Disjoint (closedBall G.toSimpleGraph v r) (closedBall G.toSimpleGraph w r)) :
-    G.toSimpleGraph.edist v w ≤ ((2 * r : ℕ) : ℕ∞) := by
-  obtain ⟨z, hvz, hwz⟩ := not_disjoint_iff.mp h
-  calc G.toSimpleGraph.edist v w ≤ G.toSimpleGraph.edist v z + G.toSimpleGraph.edist z w :=
-        SimpleGraph.edist_triangle
-    _ ≤ r + r := add_le_add hvz ((SimpleGraph.edist_comm (u := z) (v := w)).trans_le hwz)
-    _ = ((2 * r : ℕ) : ℕ∞) := by push_cast; ring
 
 omit [Fintype V] in
 /-- The closed ball of radius `r` around one end of an edge lies in the closed ball of radius
@@ -150,12 +137,10 @@ open Classical in
 theorem card_not_disjoint_closedBall_le (hdeg : G.MaxDegreeLE d) (hd : 1 ≤ d) (R : ℕ) (v : V) :
     (Finset.univ.filter fun w => ¬Disjoint (closedBall G.toSimpleGraph v (R + 1))
       (closedBall G.toSimpleGraph w (R + 1))).card ≤ vertexOverlap d R := by
-  refine (Finset.card_le_card fun w hw => ?_).trans
-    ((SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le v (2 * (R + 1))).trans ?_)
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ w,
-      edist_le_of_not_disjoint (Finset.mem_filter.mp hw).2⟩
-  · rw [vertexOverlap, show 2 * (R + 1) = 2 * R + 2 by ring]
-    exact Nat.le_mul_of_pos_left _ hd
+  classical
+  simpa only [id_eq, vertexOverlap, Nat.mul_add, Nat.mul_one] using
+    SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hdeg.degree_toSimpleGraph_le id
+      (fun _ => by simpa using hd) (R + 1) v
 
 open Classical in
 omit [Fintype V] in
@@ -166,17 +151,13 @@ theorem card_not_disjoint_closedBall_src_le [Finite V] [Fintype E] (hdeg : G.Max
     (R : ℕ) (e : E) :
     (Finset.univ.filter fun l => ¬Disjoint (closedBall G.toSimpleGraph (G.src e) (R + 1))
       (closedBall G.toSimpleGraph (G.src l) (R + 1))).card ≤ vertexOverlap d R := by
-  have := Fintype.ofFinite V
-  refine (Finset.card_le_mul_card_image_of_maps_to (f := G.src)
-    (t := Finset.univ.filter fun w =>
-      G.toSimpleGraph.edist (G.src e) w ≤ ((2 * (R + 1) : ℕ) : ℕ∞))
-    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      edist_le_of_not_disjoint (Finset.mem_filter.mp hl).2⟩) d fun w _ => ?_).trans ?_
-  · rw [← ncard_coe_finset]
-    exact (ncard_le_ncard fun l hl => Or.inl (Finset.mem_filter.mp hl).2).trans (hdeg w)
-  · rw [vertexOverlap, show 2 * R + 2 = 2 * (R + 1) by ring]
-    exact Nat.mul_le_mul_left d
-      (SimpleGraph.card_edist_le_le hdeg.degree_toSimpleGraph_le (G.src e) (2 * (R + 1)))
+  classical
+  let := Fintype.ofFinite V
+  have hf (w : V) : (G.src ⁻¹' {w}).ncard ≤ d :=
+    (ncard_le_ncard fun l hl => Or.inl hl).trans (hdeg w)
+  simpa only [vertexOverlap, Nat.mul_add, Nat.mul_one] using
+    SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hdeg.degree_toSimpleGraph_le G.src hf
+      (R + 1) (G.src e)
 
 end Locality
 
@@ -218,6 +199,14 @@ theorem ncard_lt_of_notMem_deviation {A : κ → Set (V → ℝ)} {c : ℝ} {ω 
     (h : ω ∉ deviation A c) :
     ({k | ω ∈ A k}.ncard : ℝ) < ∑ k, (Measure.pi fun _ : V => gaussianReal 0 1).real (A k) + c :=
   ncard_lt_of_not_le_abs h
+
+/-- Outside the deviation event, the number of events that occur is above its mean minus `c`. -/
+theorem lt_ncard_of_notMem_deviation {A : κ → Set (V → ℝ)} {c : ℝ} {ω : V → ℝ}
+    (h : ω ∉ deviation A c) :
+    ∑ k, (Measure.pi fun _ : V => gaussianReal 0 1).real (A k) - c < ({k | ω ∈ A k}.ncard : ℝ) := by
+  rw [ncard_eq_sum_indicator]
+  change ¬c ≤ |∑ k, (A k).indicator 1 ω - _| at h
+  linarith only [neg_lt_of_abs_lt (not_le.mp h)]
 
 open Classical in
 /-- **Concentration of local events.** Under the product of standard Gaussians, if each event
