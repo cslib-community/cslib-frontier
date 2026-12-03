@@ -100,8 +100,8 @@ and then no certificate is accepted for it.
 
 ## Main statements
 
-* `Cslib.Electrical.Text.words_line`, `Cslib.Electrical.Text.lines_flatMap`: printed lines and
-  their words are read back.
+* `Cslib.Electrical.Text.words_line`, `Cslib.Electrical.Text.lines_flatMap`,
+  `Cslib.Electrical.Text.lines_netlistText`: printed lines and their words are read back.
 
 ## References
 
@@ -428,9 +428,10 @@ def parse (s : String) : Except String ParsedNetlist :=
 /-! ### Printed lines
 
 The text operations above read back what `line` writes: the words of a line of words
-(`Cslib.Electrical.Text.words_line`) and the lines of a text of such lines
-(`Cslib.Electrical.Text.lines_flatMap`). They concern only words, names and lines, and the
-netlist printers share them. -/
+(`Cslib.Electrical.Text.words_line`), the lines of a text of such lines
+(`Cslib.Electrical.Text.lines_flatMap`), and in particular the lines of a netlist text made of a
+title line, a line per row of words and `.end` (`Cslib.Electrical.Text.lines_netlistText`).
+They concern only words, names and lines, and the netlist printers share them. -/
 
 /-- A line of words: the words separated by spaces and ended by a line break. -/
 def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
@@ -501,5 +502,31 @@ theorem lines_flatMap (rest : List Char) :
       List.splitOnP_append_cons_of_forall_mem (h l List.mem_cons_self) _ (by decide),
       ← splitBy_eq_splitOnP, ← lines,
       lines_flatMap rest fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
+
+/-- The lines of a netlist text: the title line, a line per row of words, `.end`, and the empty
+line after the last line break. -/
+theorem lines_netlistText {rows : List (List (List Char))}
+    (h : ∀ ws ∈ rows, ∀ w ∈ ws, IsWord w) :
+    lines (line [".title".toList, "netlist".toList] ++ rows.flatMap line ++
+        line [".end".toList]) =
+      [' '].intercalate [".title".toList, "netlist".toList] ::
+        (rows.map ([' '].intercalate ·) ++ [' '].intercalate [".end".toList] :: [[]]) := by
+  have e : line [".title".toList, "netlist".toList] ++ rows.flatMap line ++
+      line [".end".toList] = ([' '].intercalate [".title".toList, "netlist".toList] ::
+        (rows.map ([' '].intercalate ·) ++ [[' '].intercalate [".end".toList]])).flatMap
+          (· ++ ['\n']) ++ [] := by
+    have hl : line = fun ws => [' '].intercalate ws ++ ['\n'] := rfl
+    simp [hl, List.flatMap_append, List.flatMap_map]
+  rw [e, lines_flatMap]
+  · simp [lines, splitBy]
+  · intro l hl
+    simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | ⟨ws, hws, rfl⟩ | rfl
+    · exact newline_not_mem_line fun w hw => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl <;> exact isWord_lit (by simp) (by decide)
+    · exact newline_not_mem_line (h ws hws)
+    · exact newline_not_mem_line fun w hw => by
+        simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
 
 end Cslib.Electrical.Text

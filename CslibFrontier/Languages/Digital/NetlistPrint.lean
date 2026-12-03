@@ -49,7 +49,7 @@ public section
 namespace Cslib.Digital.Text
 
 open Cslib.Electrical.Text (lines words lower isName isBlank line IsWord words_line
-  newline_not_mem_line isWord_lit isWord_of_name lines_flatMap splitBy)
+  isWord_lit isWord_of_name lines_netlistText)
 
 /-! ### The printer -/
 
@@ -215,21 +215,9 @@ private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printab
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::
       ((cs.map fun c => [' '].intercalate (cardWords c)) ++
         [' '].intercalate [".end".toList] :: [[]]) := by
-  have h : printCards cs = ([' '].intercalate [".title".toList, "netlist".toList] ::
-      ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [[' '].intercalate [".end".toList]])).flatMap (· ++ ['\n']) ++ [] := by
-    simp [printCards, line, List.flatMap_append, List.flatMap_map]
-  rw [h, lines_flatMap]
-  · simp [lines, splitBy]
-  · intro l hl
-    simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | ⟨c, hc, rfl⟩ | rfl
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl <;> exact isWord_lit (by simp) (by decide)
-    · exact newline_not_mem_line (isWord_cardWords (hcs c hc))
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
+  simpa [printCards, List.flatMap_map, Function.comp_def] using
+    lines_netlistText (rows := cs.map cardWords)
+      (by simpa using fun c hc => isWord_cardWords (hcs c hc))
 
 /-- **The reader reads back the printed cards**, before resolving their names. -/
 private theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
