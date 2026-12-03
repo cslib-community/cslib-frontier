@@ -53,14 +53,14 @@ decomposition is correct and `ρ`-stable, the honest prover for that tree is pai
 The game follows the reading of [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] recorded on
 cslib-frontier issue #7579: the announced bit selects the decomposition, that of the membership
 verifier when it is `true` and that of the non-membership verifier when it is `false`. A pair of
-decompositions of depth at least `1` is one `Game`: `combine true` is the membership verifier's
-combining function, and `combine false` is the non-membership verifier's, negated at the root
-level. The answer at the root is then membership in both branches, and in the `false` branch the
-top round scores one minus the sampled root output against the initial estimate of membership
-(`Game.roundsFrom_succ`). The root query and the oracle's verdict do not depend on the announced
-bit. At depth `0` the root is a leaf and no combining function is applied, so the two branches
-are the same game. The hypothesis that whenever the decomposed computation for the announced bit
-accepts, the bit is correct, enters as `hroot` in `Game.expectedPayoff_ofAnswers_le`.
+decompositions of the same depth, at least `1`, and the same width is one `Game`: `combine true` is
+the membership verifier's combining function, and `combine false` is the non-membership verifier's,
+negated at the root level. The answer at the root is then membership in both branches, and in the
+`false` branch the top round scores one minus the sampled root output against the initial estimate
+of membership (`Game.roundsFrom_succ`). The root query and the oracle's verdict do not depend on the
+announced bit. At depth `0` the root is a leaf and no combining function is applied, so the two
+branches are the same game. The hypothesis that whenever the decomposed computation for the
+announced bit accepts, the bit is correct, enters as `hroot` in `Game.expectedPayoff_ofAnswers_le`.
 
 ## Main definitions
 
@@ -88,11 +88,11 @@ accepts, the bit is correct, enters as `hroot` in `Game.expectedPayoff_ofAnswers
 ## Not in this file
 
 No soundness statement: [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.4] constructs, for any
-prover, an estimator of bounded circuit size that holds the prover's expected payoff down, and
-nothing here constructs one. The payoff is bounded above here only against the estimator that
-announces consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is not stated,
-neither player's cost is bounded, and no complexity class is defined. These remain milestone 4 of
-cslib-frontier issue #7579.
+prover, an estimator of bounded circuit size that may query the prover and holds the prover's
+expected payoff down, and nothing here constructs one. The payoff is bounded above here only against
+the estimator that announces consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is
+not stated, neither player's cost is bounded, and no complexity class is defined. These remain
+milestone 4 of cslib-frontier issue #7579.
 
 ## References
 
@@ -171,16 +171,6 @@ def push (e : Exchange Query q) (r : Round Query q) : Exchange Query q :=
 
 end Exchange
 
-/-- The probability of `true`, as a real number. -/
-noncomputable def prob (p : PMF Bool) : ℝ := (p true).toReal
-
-/-- `prob p` is the mass of `true`. -/
-theorem prob_eq (p : PMF Bool) : prob p = (p true).toReal := by
-  rw [prob]
-
-@[simp] theorem prob_pure (b : Bool) : prob (PMF.pure b) = if b then 1 else 0 := by
-  cases b <;> simp [prob, PMF.pure_apply]
-
 /-! ### The game -/
 
 /-- The data of a prover-estimator debate of width `q`. -/
@@ -238,12 +228,12 @@ noncomputable def roundsFrom (A : Prover Input Query ProofIx q)
     (B : Estimator Input Query q) (x : Input) : ℕ → Exchange Query q → ℝ
   | 0, e =>
     G.roundReward 0 (A.dir x e)
-      (if G.verdict x (e.parent (G.root x)) (A.proof x) then 1 else 0) (prob e.estimate)
+      (if G.verdict x (e.parent (G.root x)) (A.proof x) then 1 else 0) (e.estimate true).toReal
   | k + 1, e =>
     G.roundReward (k + 1) (A.dir x e)
-        (prob ((B.dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
-          (G.combine (A.claim x) (k + 1) x (A.tuple x e))))
-        (prob e.estimate) +
+        ((B.dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
+          (G.combine (A.claim x) (k + 1) x (A.tuple x e)) true).toReal
+        (e.estimate true).toReal +
       roundsFrom A B x k (e.push ⟨A.dir x e, A.tuple x e,
         B.dist x (A.claim x) e (A.dir x e) (A.tuple x e),
         A.index x e (B.dist x (A.claim x) e (A.dir x e) (A.tuple x e))⟩)
@@ -304,19 +294,21 @@ whose current estimate is the point mass at the current answer pay nothing. -/
 private theorem roundsFrom_ofAnswers {g : ℕ → Input → Query → Bool}
     {A : Prover Input Query ProofIx q} {x : Input} (hg : G.Consistent g A x) :
     ∀ (k : ℕ) (e : Exchange Query q), G.Reachable A x k e →
-      prob e.estimate = (if g k x (e.parent (G.root x)) then 1 else 0) →
+      (e.estimate true).toReal = (if g k x (e.parent (G.root x)) then 1 else 0) →
       G.roundsFrom A (G.ofAnswers g) x k e = 0
   | 0, e, he, hest => by
     simp only [roundsFrom, roundReward, hest, hg.leaf e he, sub_self, mul_zero]
   | k + 1, e, he, hest => by
     have hlen := Reachable.length_add G he
     have hlev : G.depth - e.rounds.length - 1 = k := by omega
-    have hround : prob (((G.ofAnswers g).dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
-        (G.combine (A.claim x) (k + 1) x (A.tuple x e))) = prob e.estimate := by
-      simp only [ofAnswers, hlev, PMF.pure_map, prob_pure, hest, hg.node k e he]
+    have hround : (((G.ofAnswers g).dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
+        (G.combine (A.claim x) (k + 1) x (A.tuple x e)) true).toReal =
+          (e.estimate true).toReal := by
+      simp [ofAnswers, hlev, PMF.pure_map, PMF.pure_apply, hest, hg.node k e he,
+        apply_ite ENNReal.toReal]
     rw [roundsFrom, roundReward, hround, sub_self, mul_zero, zero_add]
     refine roundsFrom_ofAnswers hg k _ (.step _ he) ?_
-    simp [ofAnswers, hlev, PMF.pure_map]
+    simp [ofAnswers, hlev, PMF.pure_map, PMF.pure_apply, apply_ite ENNReal.toReal]
 
 /-- **The exact payoff against an estimator that announces consistent answers.** A step toward
 [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.4], not that lemma: if the answers `g` are
@@ -330,7 +322,7 @@ theorem expectedPayoff_ofAnswers {g : ℕ → Input → Query → Bool}
   have h0 := roundsFrom_ofAnswers G hg G.depth ⟨(G.ofAnswers g).init x (A.claim x), []⟩
     (.init _) (by
       rw [Exchange.estimate_mk_nil, Exchange.parent_mk_nil]
-      exact prob_pure _)
+      simp [ofAnswers, PMF.pure_apply, apply_ite ENNReal.toReal])
   rw [expectedPayoff, h0, add_zero, initReward]
   congr 1
   by_cases h : A.claim x = g G.depth x (G.root x) <;> simp [ofAnswers, PMF.pure_apply, h]
@@ -402,7 +394,8 @@ theorem roundsFrom_zero (A : Prover Input Query ProofIx q) (B : Estimator Input 
     (x : Input) (e : Exchange Query q) :
     G.roundsFrom A B x 0 e =
       G.roundReward 0 (A.dir x e)
-        (if G.verdict x (e.parent (G.root x)) (A.proof x) then 1 else 0) (prob e.estimate) := by
+        (if G.verdict x (e.parent (G.root x)) (A.proof x) then 1 else 0)
+        (e.estimate true).toReal := by
   rw [roundsFrom]
 
 /-- A round above the leaves: its reward, then the rounds below the selected subquery. -/
@@ -410,9 +403,9 @@ theorem roundsFrom_succ (A : Prover Input Query ProofIx q) (B : Estimator Input 
     (x : Input) (k : ℕ) (e : Exchange Query q) :
     G.roundsFrom A B x (k + 1) e =
       G.roundReward (k + 1) (A.dir x e)
-          (prob ((B.dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
-            (G.combine (A.claim x) (k + 1) x (A.tuple x e))))
-          (prob e.estimate) +
+          ((B.dist x (A.claim x) e (A.dir x e) (A.tuple x e)).map
+            (G.combine (A.claim x) (k + 1) x (A.tuple x e)) true).toReal
+          (e.estimate true).toReal +
         G.roundsFrom A B x k (e.push ⟨A.dir x e, A.tuple x e,
           B.dist x (A.claim x) e (A.dir x e) (A.tuple x e),
           A.index x e (B.dist x (A.claim x) e (A.dir x e) (A.tuple x e))⟩) := by
@@ -460,7 +453,7 @@ noncomputable def honestProver [NeZero q] (T : ℕ → Input → Query → Fin q
   dir x e := if g (G.depth - e.rounds.length) x (e.parent (G.root x)) then 1 else -1
   tuple x e := T (G.depth - e.rounds.length) x (e.parent (G.root x))
   index x e p := Classical.choose (Finset.exists_max_image Finset.univ
-    (fun i : Fin q => |prob (p.map fun z => z i) -
+    (fun i : Fin q => |((p.map fun z => z i) true).toReal -
       (if g (G.depth - e.rounds.length - 1) x
         (T (G.depth - e.rounds.length) x (e.parent (G.root x)) i) then 1 else 0)|)
     Finset.univ_nonempty)
@@ -509,10 +502,6 @@ theorem expectedPayoff_honestProver_ofAnswers [NeZero q] {T : ℕ → Input → 
   rw [G.expectedPayoff_ofAnswers (G.consistent_honestProver hprov), G.honestProver_claim]
   simp
 
-/-- `prob` lies in `[0, 1]`. -/
-private theorem prob_mem_Icc (p : PMF Bool) : prob p ∈ Set.Icc (0 : ℝ) 1 :=
-  ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one p true⟩
-
 /-- With `1 ≤ ρ`, along the honest prover's run the rounds from a level `k` pay at least `r ^ k`
 times the error of the current estimate. -/
 private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
@@ -520,7 +509,7 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     {g : ℕ → Input → Query → Bool} {x : Input} (hprov : G.IsProvableAt T u g x)
     (hstab : G.IsStableAlong T g x) (B : Estimator Input Query q) :
     ∀ (k : ℕ) (e : Exchange Query q), G.Reachable (G.honestProver T u g) x k e →
-      G.ratio ^ k * |prob e.estimate - (if g k x (e.parent (G.root x)) then 1 else 0)| ≤
+      G.ratio ^ k * |(e.estimate true).toReal - (if g k x (e.parent (G.root x)) then 1 else 0)| ≤
         G.roundsFrom (G.honestProver T u g) B x k e := by
   have hr0 := G.ratio_nonneg
   have hρ0 : (0 : ℝ) < G.stability := lt_of_lt_of_le zero_lt_one (by exact_mod_cast hρ)
@@ -531,7 +520,8 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     intro e he
     have hv := Reachable.visits_honestProver G he
     have hlen := Reachable.length_add G he
-    obtain ⟨hp0, hp1⟩ := prob_mem_Icc e.estimate
+    have hp0 : 0 ≤ (e.estimate true).toReal := ENNReal.toReal_nonneg
+    have hp1 := Probability.PMF.toReal_apply_le_one e.estimate true
     rw [roundsFrom, roundReward]
     simp only [honestProver, show G.depth - e.rounds.length = 0 by omega, hprov.leaf _ hv,
       pow_zero, one_mul]
@@ -560,19 +550,19 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     set j := H.index x e P with hj'
     set F := G.combine (H.claim x) (k + 1) x y with hF
     -- the index attains the largest marginal error
-    have hj : ∀ i, |prob (P.map fun z => z i) - (if zs i then 1 else 0)| ≤
-        |prob (P.map fun z => z j) - (if zs j then 1 else 0)| := by
+    have hj : ∀ i, |((P.map fun z => z i) true).toReal - (if zs i then 1 else 0)| ≤
+        |((P.map fun z => z j) true).toReal - (if zs j then 1 else 0)| := by
       intro i
       have := (Classical.choose_spec (Finset.exists_max_image Finset.univ
-        (fun i : Fin q => |prob (P.map fun z => z i) -
+        (fun i : Fin q => |((P.map fun z => z i) true).toReal -
           (if g (G.depth - e.rounds.length - 1) x
             (T (G.depth - e.rounds.length) x (e.parent (G.root x)) i) then 1 else 0)|)
         Finset.univ_nonempty)).2 i (Finset.mem_univ i)
       simpa [j, H, honestProver, hlev, hlev', zs, y, v] using this
-    set ε := |prob (P.map fun z => z j) - (if zs j then 1 else 0)| with hε
+    set ε := |((P.map fun z => z j) true).toReal - (if zs j then 1 else 0)| with hε
     have hε0 : 0 ≤ ε := abs_nonneg _
     -- the combined error is at most `ρ ε`, by stability
-    have hstep : |prob (P.map F) - (if F zs then 1 else 0)| ≤ G.stability * ε := by
+    have hstep : |(P.map F true).toReal - (if F zs then 1 else 0)| ≤ G.stability * ε := by
       have hclose : QueryComplexity.IsMarginallyClose zs (ENNReal.ofReal ε) P := by
         intro i
         rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P _)]
@@ -594,13 +584,15 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     rw [htuple] at hbelow
     change G.ratio ^ k * ε ≤ _ at hbelow
     -- this round pays at least `r ^ (k + 1)` times the current error, less `r ^ k ε`
-    obtain ⟨hp0, hp1⟩ := prob_mem_Icc e.estimate
-    obtain ⟨ha0, ha1⟩ := prob_mem_Icc (P.map F)
+    have hp0 : 0 ≤ (e.estimate true).toReal := ENNReal.toReal_nonneg
+    have hp1 := Probability.PMF.toReal_apply_le_one e.estimate true
+    have ha0 : 0 ≤ (P.map F true).toReal := ENNReal.toReal_nonneg
+    have ha1 := Probability.PMF.toReal_apply_le_one (P.map F) true
     have hpow : G.ratio ^ (k + 1) * (G.stability * ε) = G.ratio ^ k * ε := by
       rw [pow_succ, mul_assoc, ← mul_assoc G.ratio, hrρ, one_mul]
     have hr1 : 0 ≤ G.ratio ^ (k + 1) := pow_nonneg hr0 _
-    have hX : |prob e.estimate - (if g (k + 1) x v then 1 else 0)| - G.stability * ε ≤
-        ((H.dir x e : SignType) : ℝ) * (prob (P.map F) - prob e.estimate) := by
+    have hX : |(e.estimate true).toReal - (if g (k + 1) x v then 1 else 0)| - G.stability * ε ≤
+        ((H.dir x e : SignType) : ℝ) * ((P.map F true).toReal - (e.estimate true).toReal) := by
       rw [hdir]
       cases hb : g (k + 1) x v
       · simp only [hb, Bool.false_eq_true, ite_false, sub_zero, SignType.coe_neg,
@@ -638,16 +630,17 @@ theorem le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     rw [pow_succ]
     exact mul_le_of_le_one_right (pow_nonneg hr0 _) hr1
   generalize g G.depth x (G.root x) = c at hrounds ⊢
-  obtain ⟨hp0, hp1⟩ := prob_mem_Icc (B.init x c)
+  have hp0 : 0 ≤ (B.init x c true).toReal := ENNReal.toReal_nonneg
+  have hp1 := Probability.PMF.toReal_apply_le_one (B.init x c) true
   cases c
-  · rw [Probability.PMF.toReal_false_eq_one_sub, ← prob_eq]
+  · rw [Probability.PMF.toReal_false_eq_one_sub]
     simp only [Bool.false_eq_true, ite_false, sub_zero] at hrounds
     rw [abs_of_nonneg hp0] at hrounds
     nlinarith [mul_le_mul_of_nonneg_right hd hp0]
-  · rw [← prob_eq]
-    simp only [ite_true] at hrounds
+  · simp only [ite_true] at hrounds
     rw [abs_of_nonpos (by linarith)] at hrounds
-    nlinarith [mul_le_mul_of_nonneg_right hd (by linarith : (0 : ℝ) ≤ 1 - prob (B.init x true))]
+    nlinarith [mul_le_mul_of_nonneg_right hd
+      (by linarith : (0 : ℝ) ≤ 1 - (B.init x true true).toReal)]
 
 /-- **Completeness, as a step.** A step toward [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5],
 not that lemma: with `1 ≤ ρ`, if the tree is correct with probability at least `1 - γ` over

@@ -181,25 +181,25 @@ def leafProverDir (s : SignType) : Prover Unit Unit Unit 1 where
 `b / 2 + s (1 - b)`: the initial reward `r b` and the leaf reward `s (1 - b)`. -/
 theorem expectedPayoff_leafProverDir (s : SignType) (B : Estimator Unit Unit 1) :
     leafGame.expectedPayoff (leafProverDir s) B () =
-      prob (B.init () true) / 2 + (s : ℝ) * (1 - prob (B.init () true)) := by
+      (B.init () true true).toReal / 2 + (s : ℝ) * (1 - (B.init () true true).toReal) := by
   rw [Game.expectedPayoff_eq, Game.initReward_eq, show leafGame.depth = 0 from rfl,
     Game.roundsFrom_zero, Game.roundReward_eq,
     Exchange.estimate_mk_nil, Exchange.parent_mk_nil]
-  simp only [leafGame, leafProverDir, Game.ratio, prob_eq]
+  simp only [leafGame, leafProverDir, Game.ratio]
   norm_num
   ring
 
 /-- With direction `1` the payoff is `b / 2 + (1 - b)`. -/
 example (B : Estimator Unit Unit 1) :
     leafGame.expectedPayoff (leafProverDir 1) B () =
-      prob (B.init () true) / 2 + (1 - prob (B.init () true)) := by
+      (B.init () true true).toReal / 2 + (1 - (B.init () true true).toReal) := by
   rw [expectedPayoff_leafProverDir]
   simp
 
 /-- With direction `-1` the payoff is `b / 2 - (1 - b)`. -/
 example (B : Estimator Unit Unit 1) :
     leafGame.expectedPayoff (leafProverDir (-1)) B () =
-      prob (B.init () true) / 2 - (1 - prob (B.init () true)) := by
+      (B.init () true true).toReal / 2 - (1 - (B.init () true true).toReal) := by
   rw [expectedPayoff_leafProverDir]
   simp
   ring
@@ -237,9 +237,9 @@ def andProverOne : Prover Unit (Option (Fin 2)) (Fin 2) 2 where
   proof _ _ := true
 
 /-- The probability that both answers are `true` is the mass of the point `(true, true)`. -/
-theorem prob_map_and (P : PMF (BitString 2)) :
-    prob (P.map fun z => z 0 && z 1) = (P fun _ => true).toReal := by
-  rw [prob_eq, PMF.map_apply, tsum_eq_single (fun _ => true)]
+theorem toReal_map_and_true (P : PMF (BitString 2)) :
+    ((P.map fun z => z 0 && z 1) true).toReal = (P fun _ => true).toReal := by
+  rw [PMF.map_apply, tsum_eq_single (fun _ => true)]
   · simp
   · intro z hz
     have : (z 0 && z 1) = false := by
@@ -253,17 +253,17 @@ distribution on both answers `true` and `t` its mass on the first answer `true`,
 `b / 4 + (a - b) / 2 + (1 - t)`. -/
 example (B : Estimator Unit (Option (Fin 2)) 2) :
     andGame.expectedPayoff andProverOne B () =
-      prob (B.init () true) / 4 +
+      (B.init () true true).toReal / 4 +
         ((B.dist () true ⟨B.init () true, []⟩ 1 (andTuples 0 () none) fun _ => true).toReal -
-          prob (B.init () true)) / 2 +
-        (1 - prob ((B.dist () true ⟨B.init () true, []⟩ 1 (andTuples 0 () none)).map
-          fun z => z 0)) := by
+          (B.init () true true).toReal) / 2 +
+        (1 - (((B.dist () true ⟨B.init () true, []⟩ 1 (andTuples 0 () none)).map
+          fun z => z 0) true).toReal) := by
   rw [Game.expectedPayoff_eq, Game.initReward_eq, show andGame.depth = 0 + 1 from rfl,
     Game.roundsFrom_succ, Game.roundsFrom_zero, Game.roundReward_eq, Game.roundReward_eq,
     Exchange.estimate_mk_nil, Exchange.estimate_push, Exchange.parent_push]
   simp only [andProverOne, andGame, Game.ratio]
-  rw [prob_map_and]
-  simp only [andTuples, prob_eq]
+  rw [toReal_map_and_true]
+  simp only [andTuples]
   norm_num
   ring
 
