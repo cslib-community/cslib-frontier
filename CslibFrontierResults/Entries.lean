@@ -2495,18 +2495,20 @@ register_result "matrix-multiplication" where
   title := "Matrix multiplication: the exponent is at most 9/4"
   topic := "algebraic complexity"
   sources := [
-    { paper := Pass2026, theorem := unverified, locator := unverified },
-    { paper := OpenAI2026MatrixMultiplication, theorem := unverified, locator := unverified }
+    { paper := AmanovVanDenBergZuiddam2026, theorem := "Theorem 1.1", locator := "v1, §1, p. 2" },
+    { paper := Pass2026, theorem := "Theorem 1.1", locator := "v2, §1, p. 1 and §4.3, p. 19" },
+    { paper := OpenAI2026MatrixMultiplication, theorem := "Theorem 1.1",
+      locator := "October 2, 2026, §1, p. 1" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_nine_quarters
   ]
-  scope := "Over every field of characteristic zero, every τ > 9/4 is an admissible exponent: \
-    for every ε > 0, exact n × n matrix multiplication has nonuniform arithmetic circuits of \
-    at most c·n^(τ + ε) gates, addition, multiplication and constant gates each charged one, \
-    inputs and outputs free; hence ω ≤ 9/4. No uniform generation, explicit constants or \
-    integer bit complexity."
+  scope := "Over every field and for each ε > 0, exact n × n matrix multiplication has \
+    nonuniform formal polynomial circuits of size at most c·n^(9/4 + ε). The constant may \
+    depend on ε and the field. Addition, multiplication and constant gates each cost one, \
+    with free inputs and outputs. Pass supplies the polynomial packing for the proof. \
+    His explicit integer algorithm and its bit complexity are separate results."
 
 register_result "depth-five-imm" where
   title := "OpenAI: homogeneous depth-five circuits for iterated matrix multiplication"
@@ -5041,8 +5043,8 @@ register_result "goldreich-kolmogorov-universal" where
     encProd encBits encBits (eDesc (desc eS eBit M'), x) U halts with output o exactly when M' \
     halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
-    naturals, top without a description. Universality is a hypothesis: an unclocked native \
-    universal machine (Theorem 1.9) is not constructed. Outside-fleet source check: \
+    naturals, top without a description. A native machine satisfying the hypothesis exists by \
+    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9). Outside-fleet source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222"
 
 register_result "symmetry-of-information" where

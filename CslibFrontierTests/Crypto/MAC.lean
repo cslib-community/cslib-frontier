@@ -83,7 +83,16 @@ example (n : ℕ) : trivialMACScheme.eufOneTimeGame
 -- verification query.
 example (n : ℕ) : macToPrfDistinguisher
       (fun _ _ => ProbOracleComp.sample (pure ([], []))) (n + 1) [] = pure false := by
-  simp [macToPrfDistinguisher]
+  simp [macToPrfDistinguisher, macToPrfOnDistinguisher]
+
+-- Sampling a coin costs no signing query. The wrapper can check the fresh candidate
+-- with one external PRF query.
+example : (macToPrfDistinguisher
+      (fun _ _ => ProbOracleComp.sample (do
+        let coin ← ProbComp.unifFin 2
+        pure ([false], [coin.val == 1]))) 1 []).IsQueryBounded 1 :=
+  isQueryBounded_macToPrfDistinguisher (Q := 0)
+    (ProbOracleComp.IsQueryBounded.sample _)
 
 /-- The trivial MAC scheme is not one-time EUF-CMA secure: a zero-query PPT forger that outputs
 `(0^n, [])` succeeds with probability `1`. -/

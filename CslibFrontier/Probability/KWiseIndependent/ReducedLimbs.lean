@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent.Reduced
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -99,13 +100,12 @@ private theorem mul_and_lt_of_le_one {a b d : ℕ} (hd : d ≤ 1) :
     rcases Nat.mod_two_eq_zero_or_one a with h | h <;> simp [h, Nat.mod_lt b two_pos]
 
 theorem halfMulMod_lt (m α x' : ℕ) : halfMulMod m α x' < 2 ^ m :=
-  Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos m) one_pos)
+  Nat.and_two_pow_sub_one_lt _ m
 
 theorem oddMulModWord_lt {w₀ : ℕ} (hw₀ : 0 < w₀) (α x : ℕ) :
     oddMulModWord w₀ α x < 2 ^ w₀ := by
-  have hhigh := Nat.and_lt_two_pow
-    ((x >>> 1) + halfMulMod (w₀ - 1) α (x &&& (2 ^ (w₀ - 1) - 1)))
-    (Nat.sub_lt (Nat.two_pow_pos (w₀ - 1)) one_pos)
+  have hhigh := Nat.and_two_pow_sub_one_lt
+    ((x >>> 1) + halfMulMod (w₀ - 1) α (x &&& (2 ^ (w₀ - 1) - 1))) (w₀ - 1)
   have hpow : 2 ^ w₀ = 2 * 2 ^ (w₀ - 1) := by rw [← pow_succ', Nat.sub_add_cancel hw₀]
   dsimp only [oddMulModWord]
   rw [Nat.and_one_is_mod, Nat.shiftLeft_eq, pow_one]
@@ -144,8 +144,6 @@ theorem oddMulModWord_parts_lt {w₀ α_val u_val : ℕ} (hw₀ : 0 < w₀)
     ((((u_val >>> 1) + hm) &&& (2 ^ m - 1)) <<< 1) < 2 ^ w₀ ∧
     (u_val &&& 1) + ((((u_val >>> 1) + hm) &&& (2 ^ m - 1)) <<< 1) < 2 ^ w₀ := by
   intro m h x' α₀ α₁ x₀ x₁ p₀ p₁ p₂ p₃ s₁ s₂ hm
-  have mask_lt (a n : ℕ) : a &&& (2 ^ n - 1) < 2 ^ n :=
-    Nat.and_lt_two_pow a (Nat.sub_lt (Nat.two_pow_pos n) one_pos)
   have shr_lt {a n k : ℕ} (hk : k ≤ n) (ha : a < 2 ^ n) : a >>> k < 2 ^ (n - k) := by
     rw [Nat.shiftRight_eq_div_pow]
     exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, Nat.add_sub_of_le hk])
@@ -155,20 +153,22 @@ theorem oddMulModWord_parts_lt {w₀ α_val u_val : ℕ} (hw₀ : 0 < w₀)
   have hm_lt : 2 ^ m < 2 ^ w₀ := by have := Nat.two_pow_pos m; omega
   have h_le : h ≤ m := Nat.div_le_self m 2
   have h2_le : 2 * h ≤ m := Nat.mul_div_le m 2
-  have hp₀_raw : α₀ * x₀ < 2 ^ m := (Nat.mul_lt_mul'' (mask_lt _ h) (mask_lt _ h)).trans_le
-    (by rw [← pow_add, ← two_mul]; exact Nat.pow_le_pow_right two_pos h2_le)
-  have hp₁_raw : α₀ * x₁ < 2 ^ m := (Nat.mul_lt_mul'' (mask_lt _ h)
-    (shr_lt h_le (mask_lt _ m))).trans_eq (by rw [← pow_add, Nat.add_sub_of_le h_le])
+  have hp₀_raw : α₀ * x₀ < 2 ^ m :=
+    (Nat.mul_lt_mul'' (Nat.and_two_pow_sub_one_lt _ h) (Nat.and_two_pow_sub_one_lt _ h)).trans_le
+      (by rw [← pow_add, ← two_mul]; exact Nat.pow_le_pow_right two_pos h2_le)
+  have hp₁_raw : α₀ * x₁ < 2 ^ m := (Nat.mul_lt_mul'' (Nat.and_two_pow_sub_one_lt _ h)
+    (shr_lt h_le (Nat.and_two_pow_sub_one_lt _ m))).trans_eq
+      (by rw [← pow_add, Nat.add_sub_of_le h_le])
   have hp₂_raw : α₁ * x₀ < 2 ^ m := (Nat.mul_lt_mul'' (shr_lt h_le hα)
-    (mask_lt _ h)).trans_eq (by rw [← pow_add, Nat.sub_add_cancel h_le])
+    (Nat.and_two_pow_sub_one_lt _ h)).trans_eq (by rw [← pow_add, Nat.sub_add_cancel h_le])
   have hp₃_mul := mul_and_lt_of_le_one (a := α₁) (b := x₁) (d := m - 2 * h) (by omega)
-  have hp₁_lt : p₁ < 2 ^ m := shl_lt h_le (mask_lt _ _)
-  have hp₂_lt : p₂ < 2 ^ m := shl_lt h_le (mask_lt _ _)
+  have hp₁_lt : p₁ < 2 ^ m := shl_lt h_le (Nat.and_two_pow_sub_one_lt _ _)
+  have hp₂_lt : p₂ < 2 ^ m := shl_lt h_le (Nat.and_two_pow_sub_one_lt _ _)
   have hp₃_lt : p₃ < 2 ^ m := shl_lt h2_le hp₃_mul
-  have hp₀_lt : p₀ < 2 ^ m := mask_lt _ m
-  have hs₁_lt : s₁ < 2 ^ m := mask_lt _ m
-  have hs₂_lt : s₂ < 2 ^ m := mask_lt _ m
-  have hhm_lt : hm < 2 ^ m := mask_lt _ m
+  have hp₀_lt : p₀ < 2 ^ m := Nat.and_two_pow_sub_one_lt _ m
+  have hs₁_lt : s₁ < 2 ^ m := Nat.and_two_pow_sub_one_lt _ m
+  have hs₂_lt : s₂ < 2 ^ m := Nat.and_two_pow_sub_one_lt _ m
+  have hhm_lt : hm < 2 ^ m := Nat.and_two_pow_sub_one_lt _ m
   have hu_shr : u_val >>> 1 < 2 ^ m := shr_lt hw₀ hu
   have hodd : (u_val &&& 1) + ((((u_val >>> 1) + hm) &&& (2 ^ m - 1)) <<< 1) < 2 ^ w₀ :=
     oddMulModWord_lt hw₀ α_val u_val
@@ -378,7 +378,7 @@ theorem getLimb_eq_zero_of_lt {c a m : ℕ} (ha : a < 2 ^ (m * c)) :
   rw [getLimb, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt ha, Nat.zero_and]
 
 theorem getLimb_lt (c a m : ℕ) : getLimb c a m < 2 ^ c :=
-  Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos c) one_pos)
+  Nat.and_two_pow_sub_one_lt _ c
 
 theorem getLimb_zero (c m : ℕ) : getLimb c 0 m = 0 := by
   simp [getLimb]
@@ -402,7 +402,7 @@ theorem getLimb_and_low {c a m s : ℕ} (hm : m < s) :
 
 theorem getLimb_and_high (c a : ℕ) {s m : ℕ} (hm : s ≤ m) :
     getLimb c (a &&& (2 ^ (s * c) - 1)) m = 0 :=
-  getLimb_eq_zero_of_lt <| (Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos _) one_pos)).trans_le
+  getLimb_eq_zero_of_lt <| (Nat.and_two_pow_sub_one_lt _ _).trans_le
     (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right c hm))
 
 theorem getLimb_and_self (c a s : ℕ) :
@@ -465,15 +465,15 @@ theorem packLimbs_lt (c n : ℕ) (f : ℕ → ℕ) :
   | succ n ih =>
     refine Nat.xor_lt_two_pow (ih.trans_le (Nat.pow_le_pow_right two_pos
       (Nat.mul_le_mul_right c (Nat.le_succ n)))) ?_
-    exact (Nat.shiftLeft_lt (Nat.and_lt_two_pow _
-      (Nat.sub_lt (Nat.two_pow_pos c) one_pos))).trans_eq (by rw [Nat.add_comm c, ← Nat.succ_mul])
+    exact (Nat.shiftLeft_lt (Nat.and_two_pow_sub_one_lt _ c)).trans_eq
+      (by rw [Nat.add_comm c, ← Nat.succ_mul])
 
 theorem getLimb_packLimbs (c : ℕ) {n m : ℕ} (f : ℕ → ℕ) (hm : m < n) :
     getLimb c (packLimbs c n f) m = f m &&& (2 ^ c - 1) := by
   induction n with
   | zero => omega
   | succ n ih =>
-    have hand_lt := Nat.and_lt_two_pow (f n) (Nat.sub_lt (Nat.two_pow_pos c) one_pos)
+    have hand_lt := Nat.and_two_pow_sub_one_lt (f n) c
     rcases eq_or_ne m n with rfl | hne
     · exact getLimb_xor_shiftLeft_self (packLimbs_lt c m f) hand_lt
     · rw [packLimbs, getLimb_xor_shiftLeft_of_ne hand_lt hne]
@@ -539,7 +539,7 @@ theorem packLimbs_update_pair {c n i v : ℕ} (f : ℕ → ℕ)
       (Function.update (Function.update f i (f i ^^^ (v &&& (2 ^ c - 1))))
         (i + 1) (f (i + 1) ^^^ (v >>> c))) =
       packLimbs c n f ^^^ (v <<< (i * c)) := by
-  have hv_lo := Nat.and_lt_two_pow v (Nat.sub_lt (Nat.two_pow_pos c) one_pos)
+  have hv_lo := Nat.and_two_pow_sub_one_lt v c
   have hv_hi : v >>> c < 2 ^ c := by
     rw [Nat.shiftRight_eq_div_pow]; exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, ← two_mul])
   let g := Function.update f i (f i ^^^ (v &&& (2 ^ c - 1)))
@@ -654,8 +654,7 @@ theorem and_reducedOutMask_shiftLeft_lt (c b' m v : ℕ) :
     (v &&& reducedOutMask c b' m) <<< reducedOutShift c b' m < 2 ^ max b' 1 := by
   dsimp only [reducedOutMask, reducedOutShift]
   split_ifs with h
-  · exact (Nat.shiftLeft_lt (Nat.and_lt_two_pow v
-      (Nat.sub_lt (Nat.two_pow_pos _) one_pos))).trans_le
+  · exact (Nat.shiftLeft_lt (Nat.and_two_pow_sub_one_lt v _)).trans_le
       (Nat.pow_le_pow_right two_pos (by omega))
   · rw [Nat.sub_eq_zero_of_le (not_lt.mp h)]; simp
 

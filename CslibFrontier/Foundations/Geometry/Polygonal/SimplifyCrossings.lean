@@ -7,8 +7,8 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.Polygonal.ContactPreservation
 public import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
-public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
@@ -46,24 +46,6 @@ structure HasRegularSelfContacts (p : Route) : Prop where
     z ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ) →
     z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ) →
     z ∉ openSegment ℝ (p.point k.castSucc) (p.point k.succ)
-
-/-- Contact data preserved when replacing the source route `p` by `q` on a protected set. -/
-structure PreservesContactsOn (p q : Route) (K : Set ℂ) : Prop where
-  /-- The two continuous supports agree on the protected set. -/
-  support_eq : q.support ∩ K = p.support ∩ K
-  /-- Crossing parity with any observer route in the protected set is unchanged. -/
-  parity_eq : ∀ r : Route, r.support ⊆ K → q.intersectionParity r = p.intersectionParity r
-  /-- Each protected visit comes from a source visit with the same interior status. -/
-  visits : ∀ (i : Fin q.segments) {t : ℝ}, t ∈ Set.Icc 0 1 → q.eval i t ∈ K →
-    ∃ (j : Fin p.segments) (u : ℝ), u ∈ Set.Icc 0 1 ∧ p.eval j u = q.eval i t ∧
-      (t ∈ Set.Ioo 0 1 ↔ u ∈ Set.Ioo 0 1)
-  /-- Open segments through each protected point inject into the source open segments
-  there, retaining supporting lines. -/
-  open_segments : ∀ z ∈ K,
-    ∃ f : {i : Fin q.segments // z ∈ openSegment ℝ (q.point i.castSucc) (q.point i.succ)} ↪
-      {j : Fin p.segments // z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ)},
-      ∀ i, affineSpan ℝ ({q.point i.val.castSucc, q.point i.val.succ} : Set ℂ) =
-        affineSpan ℝ ({p.point (f i).val.castSucc, p.point (f i).val.succ} : Set ℂ)
 
 private abbrev crossings (p : Route) : Set ℂ := openSegmentCrossings
   (fun i : Fin p.segments => p.point i.castSucc) (fun i => p.point i.succ)
@@ -145,38 +127,32 @@ private theorem splice_smaller {p : Route} (h : p.HasRegularSelfContacts) {K : S
     exact h.no_open_triple i j k hij hki hkj z hi hj (mem_openSegment_of_ne_left_right
       (fun hk => h.points_avoid_open k.castSucc i (hk ▸ hi))
       (fun hk => h.points_avoid_open k.succ i (hk ▸ hi)) he)
-  obtain ⟨q, hs, hf, _, hout, hp, hg, hcross, _, _, _, hvisit, hinj, hpts, hspan, _⟩ :=
+  obtain ⟨q, splice⟩ :=
     p.exists_splice_of_isolated_crossing i j hlt hρ hi hj
       (segment_inter_subsingleton_of_affineSpan_ne (h.lines_ne i j hij z hi hj)) hends honly
   have exterior (w : ℂ) (a b : Fin q.segments) (hab : a ≠ b)
       (ha : w ∈ openSegment ℝ (q.point a.castSucc) (q.point a.succ))
       (hb : w ∈ openSegment ℝ (q.point b.castSucc) (q.point b.succ)) : w ∉ B :=
-    (hcross ⟨a, b, hab, ha, hb⟩).2
+    (splice.crossings_subset ⟨a, b, hab, ha, hb⟩).2
   have hreg : q.HasRegularSelfContacts := by
-    refine ⟨hinj h.points_injective, hpts h.points_avoid_open, ?_, ?_⟩
+    refine ⟨splice.points_injective h.points_injective,
+      splice.points_avoid_open h.points_avoid_open, ?_, ?_⟩
     · intro a b hab w ha hb
-      obtain ⟨f, hf⟩ := hspan w (exterior w a b hab ha hb)
+      obtain ⟨f, hf⟩ := splice.exterior.open_segments w (exterior w a b hab ha hb)
       rw [hf ⟨a, ha⟩, hf ⟨b, hb⟩]
       exact h.lines_ne _ _ (fun he => hab (congrArg Subtype.val (f.injective (Subtype.ext he))))
         w (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property
     · intro a b c hab hca hcb w ha hb hc
-      obtain ⟨f, _⟩ := hspan w (exterior w a b hab ha hb)
+      obtain ⟨f, _⟩ := splice.exterior.open_segments w (exterior w a b hab ha hb)
       have hne {a b : Fin q.segments} {ha hb} (hh : a ≠ b) :
           (f ⟨a, ha⟩).val ≠ (f ⟨b, hb⟩).val := fun he =>
         hh (congrArg Subtype.val (f.injective (Subtype.ext he)))
       exact h.no_open_triple _ _ _ (hne hab) (hne hca) (hne hcb) w
         (f ⟨a, ha⟩).property (f ⟨b, hb⟩).property (f ⟨c, hc⟩).property
-  refine ⟨q, hreg, Set.ssubset_iff_exists.mpr ⟨fun _ hw => (hcross hw).1, z,
-    ⟨i, j, hij, hi, hj⟩, fun hw => (hcross hw).2 (Metric.mem_closedBall_self hρ.le)⟩,
-    hs, hf, hg, ⟨?_, ?_, ?_, ?_⟩⟩
-  · ext w
-    have houtside (hw : w ∈ K) : w ∉ B := fun he => Set.disjoint_left.mp hBK he hw
-    exact ⟨fun ⟨hw, hKmem⟩ => ⟨((hout ▸ ⟨hw, houtside hKmem⟩ : w ∈ p.support \ B)).1,
-      hKmem⟩, fun ⟨hw, hKmem⟩ => ⟨((hout.symm ▸ ⟨hw, houtside hKmem⟩ :
-        w ∈ q.support \ B)).1, hKmem⟩⟩
-  · exact fun r hr => hp r (hBK.mono_right hr)
-  · exact fun i _ ht hz => hvisit i ht (fun he => Set.disjoint_left.mp hBK he hz)
-  · exact fun w hw => hspan w (fun he => Set.disjoint_left.mp hBK he hw)
+  refine ⟨q, hreg, Set.ssubset_iff_exists.mpr ⟨fun _ hw => (splice.crossings_subset hw).1, z,
+    ⟨i, j, hij, hi, hj⟩, fun hw =>
+      (splice.crossings_subset hw).2 (Metric.mem_closedBall_self hρ.le)⟩,
+    splice.start_eq, splice.finish_eq, splice.germs, splice.exterior.mono hBK.subset_compl_left⟩
 
 /-- A route with regular self-contacts has a simple replacement with the same ends and
 outgoing directions. A closed set disjoint from the original crossing points retains its

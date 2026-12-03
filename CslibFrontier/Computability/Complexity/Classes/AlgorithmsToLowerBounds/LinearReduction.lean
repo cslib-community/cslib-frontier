@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Computability.Language
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -26,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Succinct 3-CNF reductions with linear-size De Morgan decoders
@@ -341,29 +339,9 @@ theorem witnessLanguage_mem_ENP : (R.witnessLanguage : Set (List Bool)) ∈ ENP 
     funext w
     simp only [witnessQuery, expand, Nat.log_pow Nat.one_lt_two, min_self]
   rw [heq] at hpad
-  have hT (w : List Bool) :
-      C₀ * 2 ^ (D₀ * R.addressBits (undelimit w)) * ((encBits w).length + 1) ^ D₀ ≤
-        (C₀ * 2 ^ (D₀ * R.lin)) * (2 ^ (D₀ * (R.lin + 1) * (encBits w).length) + 1) := by
-    set n := (encBits w).length
-    have hu : (undelimit w).length ≤ n := length_undelimit_le w
-    have hq := R.addressBits_le (undelimit w)
-    have hqle : R.addressBits (undelimit w) ≤ R.lin * n + R.lin := by
-      have := Nat.mul_le_mul_left R.lin hu
-      omega
-    have h1 : 2 ^ (D₀ * R.addressBits (undelimit w)) ≤
-        2 ^ (D₀ * R.lin) * 2 ^ (D₀ * R.lin * n) := by
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have h2 : (n + 1) ^ D₀ ≤ 2 ^ (D₀ * n) := Nat.succ_pow_le_two_pow_mul n D₀
-    have h3 : 2 ^ (D₀ * R.lin * n) * 2 ^ (D₀ * n) = 2 ^ (D₀ * (R.lin + 1) * n) := by
-      rw [← pow_add]
-      congr 1
-      ring
-    calc C₀ * 2 ^ (D₀ * R.addressBits (undelimit w)) * (n + 1) ^ D₀
-        ≤ C₀ * (2 ^ (D₀ * R.lin) * 2 ^ (D₀ * R.lin * n)) * 2 ^ (D₀ * n) := by gcongr
-      _ = (C₀ * 2 ^ (D₀ * R.lin)) * 2 ^ (D₀ * (R.lin + 1) * n) := by rw [← h3]; ring
-      _ ≤ (C₀ * 2 ^ (D₀ * R.lin)) * (2 ^ (D₀ * (R.lin + 1) * n) + 1) := by gcongr; omega
-  exact preimage_witnessBit_mem_ENP (d := D₀ * (R.lin + 1)) (hpad.mono_time _ hT)
+  refine preimage_witnessBit_mem_ENP_of_computableInO_pad
+    (ν := fun w => R.addressBits (undelimit w)) (a := R.lin) (b := R.lin) (fun w => ?_) hpad
+  exact (R.addressBits_le _).trans (by gcongr; exact length_undelimit_le w)
 
 end LinearReduction
 

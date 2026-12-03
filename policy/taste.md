@@ -98,8 +98,9 @@ rule 4).
   only the exponent draw is native, the title does not say the scheme is.
 - A module docstring describes mathematics, not the process that produced it: no review notes,
   provenance of checks or status of other PRs.
-- A sentence about the source's theorem is not placed where it reads as a claim about the Lean
-  one.
+- Attribute the source's claim and state separately what the Lean conclusion gives its caller.
+  When a proof chooses a witness by maximizing entropy, describe maximization as a proof step
+  unless the conclusion also gives an optimality guarantee.
 - A locator names the line, page or section you looked at in the pinned source.
 
 ## A stated limitation is tracked
@@ -135,3 +136,8 @@ makes no claim about running time. Those are documented and need no issue.
 An arithmetic identity needed in a second file is a lemma in a shared module, not a second inline
 `have` (`((q - a % q : ℕ) : ZMod q) = -a` appeared in five files). A migration that makes helper
 lemmas into pass-throughs deletes them and tidies their call sites in the same change.
+The same rule applies to proof structure and construction families: when mirrored branches make
+the same argument and factoring makes the proof clearer, parameterize once over `Bool` or a
+direction (or use `wlog`) instead of copying them (leave branches that only look alike alone),
+and factor repeated wiring, induction or builder machinery into a shared module when a second
+module needs it.

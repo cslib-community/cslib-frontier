@@ -14,6 +14,8 @@ public import Mathlib.Basic.Real.ENatENNReal
 public import Mathlib.Combinatorics.SimpleGraph.Diam
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Star
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.FieldSimp
@@ -391,6 +393,19 @@ theorem playerECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {s : Prof
     playerECost α s u = ENNReal.ofReal (playerCost α s u) :=
   playerECost_eq_ofReal_of_forall_reachable hα (hc u)
 
+/-- When `u` reaches every vertex in the original profile, comparing extended costs reduces
+to comparing real costs whenever `u` still reaches every vertex in the alternative profile. -/
+theorem playerECost_le_iff_of_forall_reachable {α : ℝ} (hα : 0 ≤ α) {s t : Profile V} {u : V}
+    (hs : ∀ v, (formedGraph s).Reachable u v) :
+    playerECost α s u ≤ playerECost α t u ↔
+      ((∀ v, (formedGraph t).Reachable u v) → playerCost α s u ≤ playerCost α t u) := by
+  by_cases ht : ∀ v, (formedGraph t).Reachable u v
+  · rw [imp_iff_right ht, playerECost_eq_ofReal_of_forall_reachable hα hs,
+      playerECost_eq_ofReal_of_forall_reachable hα ht,
+      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα t u)]
+  · rw [(playerECost_eq_top_iff (α := α)).mpr (not_forall.mp ht)]
+    simp [ht]
+
 theorem socialECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {s : Profile V}
     (hc : (formedGraph s).Connected) :
     socialECost α s = ENNReal.ofReal (socialCost α s) := by
@@ -557,12 +572,9 @@ private theorem sum_dist_starGraph_of_ne {r u : V} (hur : u ≠ r) :
   have h2 : ∀ v ∈ (univ.erase u).erase r, (starGraph r).dist u v = 2 := by
     intro v hv
     obtain ⟨hvr, hvu⟩ := mem_erase.mp hv
-    have hed : (starGraph r).edist u v = 2 := edist_eq_two_iff.mpr
-      ⟨(mem_erase.mp hvu).1.symm, by simp [starGraph_adj, hur, hvr],
-        ⟨r, by
-          rw [mem_commonNeighbors]
-          exact ⟨starGraph_center_adj' hur.symm, starGraph_center_adj' hvr.symm⟩⟩⟩
-    rw [SimpleGraph.dist, hed]; rfl
+    exact le_antisymm (isUniversal_starGraph_self.dist_le_two u v)
+      ((connected_starGraph r).one_lt_dist_of_ne_of_not_adj (mem_erase.mp hvu).1.symm
+        (by simp [starGraph_adj, hur, hvr]))
   rw [sum_congr rfl h2, sum_const, card_erase_of_mem hrmem, card_erase_of_mem (mem_univ u),
     card_univ, smul_eq_mul]
   omega
@@ -583,8 +595,8 @@ theorem networkCost_starGraph (α : ℝ) (r : V) :
       α * (Fintype.card V - 1 : ℕ) + 2 * ((Fintype.card V - 1 : ℕ) : ℝ) ^ 2 := by
   classical
   have hedge : (starGraph r).edgeSet.ncard = Fintype.card V - 1 := by
-    have := (isTree_starGraph r).card_edgeFinset
-    rw [ncard_edgeSet_eq_card_edgeFinset]; omega
+    simpa only [Nat.card_eq_fintype_card] using
+      Nat.eq_sub_of_add_eq (isTree_starGraph r).ncard_edgeSet_add_one
   have hsum : (∑ u : V, ∑ v : V, (starGraph r).dist u v) = 2 * (Fintype.card V - 1) ^ 2 := by
     rw [← sum_erase_add _ _ (mem_univ r), sum_dist_starGraph_center r,
       sum_congr rfl (fun u hu => sum_dist_starGraph_of_ne (mem_erase.mp hu).1),
@@ -658,12 +670,6 @@ theorem le_networkCost_of_preconnected {α : ℝ} {G : SimpleGraph V} (hc : G.Pr
   push_cast at hnat
   rw [networkCost_def]; linarith
 
-private theorem card_sub_one_le_ncard_edgeSet {G : SimpleGraph V} (hc : G.Connected) :
-    ((Fintype.card V - 1 : ℕ) : ℝ) ≤ (G.edgeSet.ncard : ℝ) := by
-  have h1 := hc.card_vert_le_card_edgeSet_add_one
-  rw [Nat.card_eq_fintype_card, Nat.card_coe_set_eq] at h1
-  exact_mod_cast (show Fintype.card V - 1 ≤ G.edgeSet.ncard by omega)
-
 /-- **Optimal network for `α ≥ 2`** ([TardosWexler2007], Lemma 19.1, p. 490): for `α ≥ 2`, any star
 `starGraph r` minimizes `networkECost α` over all networks. -/
 theorem isOptimalNetwork_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V) :
@@ -677,7 +683,8 @@ theorem isOptimalNetwork_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V) :
       ENNReal.ofReal_le_ofReal_iff (networkCost_nonneg hα₀ G'), networkCost_starGraph]
     have hlow := le_networkCost_of_preconnected (α := α) hc.preconnected
     have hmul :=
-      mul_le_mul_of_nonneg_left (card_sub_one_le_ncard_edgeSet hc) (by linarith : 0 ≤ α - 2)
+      mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet)
+        (by linarith : 0 ≤ α - 2)
     have hcast : (Fintype.card V : ℝ) = ((Fintype.card V - 1 : ℕ) : ℝ) + 1 := by
       exact_mod_cast (Nat.sub_add_cancel (Fintype.card_pos (α := V))).symm
     nlinarith
@@ -742,7 +749,7 @@ theorem edge_add_dist_le_networkCost_of_connected {α : ℝ} (hα₀ : 0 ≤ α)
       _ ≤ ∑ u : V, ∑ v : V, G'.dist u v := sum_le_sum fun u _ => hu u
   have hdist_real : (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤
       ∑ u : V, ∑ v : V, (G'.dist u v : ℝ) := by exact_mod_cast hdist
-  have hmul := mul_le_mul_of_nonneg_left (card_sub_one_le_ncard_edgeSet hc) hα₀
+  have hmul := mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet) hα₀
   rw [networkCost_def]; linarith
 
 /-- Exact star-to-clique ratio `(4n² - 6n + 2) / (3n² - 3n)` at the threshold `α = 1`
@@ -981,18 +988,6 @@ theorem nat_le_sqrt_four_mul_add_one_of_half_mul_le {d : ℕ} {α : ℝ} (hα₀
     rw [← Real.sqrt_sq (Nat.cast_nonneg d)]
     exact Real.sqrt_le_sqrt hd_sq
 
-
-private theorem sum_ge_of_subset {α : Type*} [DecidableEq α] {S T : Finset α} (hT : T ⊆ S)
-    (f : α → ℕ) (c₁ c₂ : ℕ) (h₁ : ∀ x ∈ T, c₁ ≤ f x) (h₂ : ∀ x ∈ S \ T, c₂ ≤ f x) :
-    c₁ * #T + c₂ * (#S - #T) ≤ ∑ x ∈ S, f x := by
-  rw [← card_sdiff_of_subset hT]
-  conv_rhs => rw [← union_sdiff_of_subset hT]
-  rw [sum_union disjoint_sdiff_self_right]
-  have := sum_le_sum h₁
-  have := sum_le_sum h₂
-  simp only [sum_const, smul_eq_mul] at *
-  linarith
-
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- A strategy profile `s` is a **pure Nash equilibrium** for edge cost `α` if no player `u` can
@@ -1097,6 +1092,13 @@ theorem IsPureNash.preconnected {α : ℝ} {s : Profile V} (hs : IsPureNash α s
     (formedGraph s).Preconnected :=
   fun u v => (playerECost_ne_top_iff.mp (hs.playerECost_ne_top u)) v
 
+/-- Real-valued equilibrium inequality for deviations `a` that preserve reachability from `u`. -/
+theorem IsPureNash.playerCost_le {α : ℝ} (hα : 0 ≤ α) {s : Profile V} (hs : IsPureNash α s)
+    {u : V} {a : LinkSet V u}
+    (hr : ∀ v, (formedGraph (Function.update s u a)).Reachable u v) :
+    playerCost α s u ≤ playerCost α (Function.update s u a) u :=
+  (playerECost_le_iff_of_forall_reachable hα (hs.preconnected u)).mp (hs u a) hr
+
 /-- Every pure Nash equilibrium on a nonempty vertex set forms a connected network
 ([TardosWexler2007], Section 19.2.1, p. 490). -/
 theorem IsPureNash.connected [Nonempty V] {α : ℝ} {s : Profile V} (hs : IsPureNash α s) :
@@ -1166,13 +1168,10 @@ theorem IsPureNash.noDoubleEdges {α : ℝ} (hα : 0 < α) {s : Profile V} (hs :
       · subst hxv; simp [hu]
       · simp [hxv]
     · simp [formedGraph_adj, s', hxu, hyu]
-  have hle := hs u ((s u).erase v)
   have hr' : ∀ w, (formedGraph s').Reachable u w := by
     rw [hG]
     exact hs.preconnected u
-  rw [playerECost_eq_ofReal_of_forall_reachable hα.le (hs.preconnected u),
-    playerECost_eq_ofReal_of_forall_reachable hα.le hr',
-    ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα.le s' u)] at hle
+  have hle := hs.playerCost_le hα.le hr'
   rw [playerCost_def, playerCost_def, card_update_erase hv, hG] at hle
   linarith
 
@@ -1190,18 +1189,41 @@ theorem IsPureNash.socialCost_eq_networkCost {α : ℝ} (hα : 0 ≤ α) {s : Pr
   · simp only [socialCost_eq_add_sum_dist, networkCost_def, zero_mul]
   · exact (hs.noDoubleEdges hpos).socialCost_eq_networkCost α
 
-/-- Real-valued equilibrium inequality for deviations `a` that preserve reachability from `u`. -/
-theorem IsPureNash.playerCost_le {α : ℝ} (hα : 0 ≤ α) {s : Profile V} (hs : IsPureNash α s)
-    {u : V} {a : LinkSet V u}
-    (hr : ∀ v, (formedGraph (Function.update s u a)).Reachable u v) :
-    playerCost α s u ≤ playerCost α (Function.update s u a) u := by
-  have hle := hs u a
-  rw [playerECost_eq_ofReal_of_forall_reachable hα (hs.preconnected u),
-    playerECost_eq_ofReal_of_forall_reachable hα hr,
-    ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα _ u)] at hle
-  exact hle
-
 /-! ### Lemma 19.2: Star and complete-graph Nash equilibria -/
+
+/-- At unit price, each vertex contributes its distance plus one if the deviator pays for its
+edge. Within distance two this contribution cannot decrease under a connected deviation. -/
+private theorem playerCost_one_le_of_dist_le_two {s : Profile V} (hnd : NoDoubleEdges s)
+    (u : V) (a : LinkSet V u) (hr : ∀ v, (formedGraph (Function.update s u a)).Reachable u v)
+    (h₂ : ∀ v, (formedGraph s).dist u v ≤ 2) :
+    playerCost 1 s u ≤ playerCost 1 (Function.update s u a) u := by
+  let s' := Function.update s u a
+  have reach (v : V) : (formedGraph s').Reachable u v := hr v
+  have hpoint (v : V) : (formedGraph s).dist u v + (if v ∈ s u then 1 else 0) ≤
+      (formedGraph s').dist u v + (if v ∈ a then 1 else 0) := by
+    rcases eq_or_ne v u with rfl | hne
+    · simp [LinkSet.mem_iff, (s v).notMem_self, a.notMem_self]
+    have hpos := (reach v).pos_dist_of_ne hne.symm
+    -- An edge sponsored by v already costs u only one hop.
+    by_cases hin : u ∈ s v
+    · have hd := dist_eq_one_iff_adj.mpr (formedGraph_adj.mpr (Or.inr hin))
+      simp [hnd hin, hd]; omega
+    have hold : (formedGraph s).dist u v + (if v ∈ s u then 1 else 0) ≤ 2 := by
+      split <;> rename_i hv
+      · rw [dist_eq_one_iff_adj.mpr (formedGraph_adj.mpr (Or.inl hv))]
+      · simpa using h₂ v
+    refine hold.trans ?_
+    split <;> rename_i ha
+    · omega
+    · have hnot : ¬ (formedGraph s').Adj u v := by
+        simp [s', formedGraph_adj, Function.update_of_ne hne, ha, hin]
+      have := (reach v).one_lt_dist_of_ne_of_not_adj hne.symm hnot
+      omega
+  have hsum := sum_le_sum (s := univ) (fun v _ => hpoint v)
+  simp only [sum_add_distrib, LinkSet.mem_iff, sum_boole, filter_mem_eq_inter, univ_inter,
+    Nat.cast_id] at hsum
+  simp only [playerCost_def, Function.update_self, one_mul, add_comm _ (∑ _, _)]
+  exact_mod_cast hsum
 
 /-- **Star Nash equilibrium for `α ≥ 1`** ([TardosWexler2007], Lemma 19.2, p. 491): for `α ≥ 1`,
 every single-sponsor profile forming `starGraph r` (including both center-sponsored and
@@ -1209,184 +1231,25 @@ leaf-sponsored stars) is a pure Nash equilibrium. -/
 theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V)
     {s : Profile V} (hG : formedGraph s = starGraph r) (hnd : NoDoubleEdges s) :
     IsPureNash α s := by
-  have hα₀ : 0 ≤ α := by linarith
   intro u a
+  apply (playerECost_le_iff_of_forall_reachable (zero_le_one.trans hα)
+    (hG ▸ (connected_starGraph r) u)).mpr
+  intro hr
   let s' := Function.update s u a
-  by_cases htop : playerECost α s' u = ⊤
-  · rw [htop]; exact le_top
-  · have hr' : ∀ v, (formedGraph s').Reachable u v := playerECost_ne_top_iff.mp htop
-    rw [playerECost_eq_ofReal_of_connected hα₀ (hG ▸ connected_starGraph r) u,
-      playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' u)]
-    have hleaf_no_leaf : ∀ x y : V, x ≠ r → y ≠ r → y ∉ s x := fun x y hxr hyr hyx =>
-      (starGraph_adj.mp (hG ▸ formedGraph_adj.mpr (Or.inl hyx))).2.elim hxr hyr
-    by_cases hur : u = r
-    · subst hur
-      have hsub : (s u).neighbors ⊆ a.neighbors := fun v hv => by
-        obtain ⟨q⟩ := (hr' v).symm
-        cases q with
-        | nil => exact False.elim (LinkSet.ne_of_mem hv rfl)
-        | @cons _ w _ hadj _ =>
-          rw [formedGraph_adj] at hadj
-          by_cases hwu : w = u
-          · subst hwu
-            simp only [s', Function.update_of_ne (LinkSet.ne_of_mem hv),
-              Function.update_self] at hadj
-            exact hadj.resolve_left (hnd hv)
-          · simp only [s', Function.update_of_ne (LinkSet.ne_of_mem hv),
-              Function.update_of_ne hwu] at hadj
-            exact False.elim (hadj.elim (hleaf_no_leaf v w (LinkSet.ne_of_mem hv) hwu)
-              (hleaf_no_leaf w v hwu (LinkSet.ne_of_mem hv)))
-      have hcard_le : ((s u).neighbors.card : ℝ) ≤ ((s' u).neighbors.card : ℝ) := by
-        simp only [s', Function.update_self]
-        exact_mod_cast card_le_card hsub
-      have hdist_le : (∑ v : V, ((formedGraph s).dist u v : ℝ)) ≤
-          ∑ v : V, ((formedGraph s').dist u v : ℝ) := sum_le_sum fun v _ => by
-        rw [hG]
-        by_cases hvu : v = u
-        · subst hvu; simp only [SimpleGraph.dist_self, le_refl]
-        · rw [dist_eq_one_iff_adj.mpr (starGraph_adj_center_iff.mpr (Ne.symm hvu))]
-          exact_mod_cast (hr' v).pos_dist_of_ne (Ne.symm hvu)
-      rw [playerCost_def, playerCost_def]; nlinarith
-    · have hsu_sub : (s u).neighbors ⊆ {r} := fun v hv =>
-        mem_singleton.mpr (by by_contra hvr; exact hleaf_no_leaf u v hur hvr hv)
-      have hdist_s : (∑ v : V, ((formedGraph s).dist u v : ℝ)) =
-          1 + 2 * ((Fintype.card V - 2 : ℕ) : ℝ) := by
-        rw [hG]; exact_mod_cast sum_dist_starGraph_of_ne hur
-      have hrmem : r ∈ univ.erase u := mem_erase.mpr ⟨Ne.symm hur, mem_univ r⟩
-      let leaves := (univ.erase u).erase r
-      have hcard_leaves : #leaves = Fintype.card V - 2 := by
-        rw [card_erase_of_mem hrmem, card_erase_of_mem (mem_univ u), card_univ]; omega
-      have hsplit : ∀ f : V → ℝ, (∑ v : V, f v) = f u + f r + ∑ v ∈ leaves, f v := fun f => by
-        rw [← sum_erase_add _ _ (mem_univ u), ← sum_erase_add _ _ hrmem]; ring
-      have hnadj_of : ∀ v ∈ leaves, v ∉ a.neighbors → ¬ (formedGraph s').Adj u v := by
-        intro v hvl hvna
-        obtain ⟨hvr, hvu⟩ := mem_erase.mp hvl
-        rw [formedGraph_adj]
-        simp only [s', Function.update_self, Function.update_of_ne (mem_erase.mp hvu).1]
-        exact fun h => h.elim hvna (hleaf_no_leaf v u hvr hur)
-      by_cases hadj_ur : (formedGraph s').Adj u r
-      · have hcard_rel : (s u).neighbors.card + #(a.neighbors.erase r) ≤ a.neighbors.card := by
-          by_cases hru : r ∈ s u
-          · have hra : r ∈ a.neighbors := by
-              rw [formedGraph_adj] at hadj_ur
-              simp only [s', Function.update_self,
-                Function.update_of_ne (Ne.symm hur)] at hadj_ur
-              exact hadj_ur.resolve_right (hnd hru)
-            rw [Subset.antisymm hsu_sub (singleton_subset_iff.mpr hru), card_singleton, add_comm,
-              card_erase_add_one hra]
-          · have hsu_eq : (s u).neighbors = ∅ := eq_empty_iff_forall_notMem.mpr fun v hv =>
-              hru (mem_singleton.mp (hsu_sub hv) ▸ hv)
-            rw [hsu_eq, card_empty, zero_add]
-            exact card_erase_le
-        have ha_sub : a.neighbors.erase r ⊆ leaves := fun v hv =>
-          mem_erase.mpr ⟨(mem_erase.mp hv).1,
-            mem_erase.mpr ⟨LinkSet.ne_of_mem (mem_erase.mp hv).2, mem_univ v⟩⟩
-        have hleaf_dist := sum_ge_of_subset ha_sub (fun v => (formedGraph s').dist u v) 1 2
-          (fun v hv => (hr' v).pos_dist_of_ne (LinkSet.ne_of_mem (mem_of_mem_erase hv)).symm)
-          (fun v hv => by
-            obtain ⟨hvl, hvna⟩ := mem_sdiff.mp hv
-            exact (hr' v).one_lt_dist_of_ne_of_not_adj (mem_erase.mp (mem_erase.mp hvl).2).1.symm
-              (hnadj_of v hvl fun hva => hvna (mem_erase.mpr ⟨(mem_erase.mp hvl).1, hva⟩)))
-        have hl_real : (#(a.neighbors.erase r) : ℝ) +
-            2 * (((Fintype.card V - 2 : ℕ) : ℝ) - (#(a.neighbors.erase r) : ℝ)) ≤
-            ∑ v ∈ leaves, ((formedGraph s').dist u v : ℝ) := by
-          have hsub_le := card_le_card ha_sub
-          calc (#(a.neighbors.erase r) : ℝ) +
-                2 * (((Fintype.card V - 2 : ℕ) : ℝ) - (#(a.neighbors.erase r) : ℝ))
-              = ((1 * #(a.neighbors.erase r) +
-                  2 * (#leaves - #(a.neighbors.erase r)) : ℕ) : ℝ) := by
-                symm
-                rw [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_one, one_mul, Nat.cast_ofNat,
-                  Nat.cast_sub hsub_le, hcard_leaves]
-            _ ≤ ∑ v ∈ leaves, ((formedGraph s').dist u v : ℝ) := by exact_mod_cast hleaf_dist
-        have hdist_s' :
-            1 + 2 * ((Fintype.card V - 2 : ℕ) : ℝ) - (#(a.neighbors.erase r) : ℝ) ≤
-              ∑ v : V, ((formedGraph s').dist u v : ℝ) :=
-          calc 1 + 2 * ((Fintype.card V - 2 : ℕ) : ℝ) - (#(a.neighbors.erase r) : ℝ)
-              ≤ 0 + 1 + ((#(a.neighbors.erase r) : ℝ) +
-                  2 * (((Fintype.card V - 2 : ℕ) : ℝ) - (#(a.neighbors.erase r) : ℝ))) := by
-                linarith
-            _ ≤ ((formedGraph s').dist u u : ℝ) + ((formedGraph s').dist u r : ℝ) +
-                  ∑ v ∈ leaves, ((formedGraph s').dist u v : ℝ) := by
-                rw [SimpleGraph.dist_self, Nat.cast_zero, dist_eq_one_iff_adj.mpr hadj_ur,
-                  Nat.cast_one]
-                linarith
-            _ = ∑ v : V, ((formedGraph s').dist u v : ℝ) :=
-                (hsplit fun v => ((formedGraph s').dist u v : ℝ)).symm
-        have hcard_rel_real : ((s u).neighbors.card : ℝ) + (#(a.neighbors.erase r) : ℝ) ≤
-            ((s' u).neighbors.card : ℝ) := by
-          simp only [s', Function.update_self]; exact_mod_cast hcard_rel
-        rw [playerCost_def, playerCost_def, hdist_s]
-        nlinarith
-      · have hra_not : r ∉ a.neighbors := fun hra => hadj_ur <| by
-          rw [formedGraph_adj]; left
-          simpa only [s', Function.update_self, LinkSet.mem_iff] using hra
-        have hur_not : u ∉ s r := fun hur_s => hadj_ur <| by
-          rw [formedGraph_adj]; right
-          simpa only [s', Function.update_of_ne (Ne.symm hur)] using hur_s
-        have hru : r ∈ s u :=
-          (formedGraph_adj.mp (hG ▸ starGraph_center_adj' (Ne.symm hur))).resolve_right hur_not
-        have hsu_card : (s u).neighbors.card = 1 := by
-          rw [Subset.antisymm hsu_sub (singleton_subset_iff.mpr hru), card_singleton]
-        have ha_pos : 1 ≤ a.neighbors.card :=
-          card_pos.mpr <| ne_empty_iff_nonempty.mp fun hempty => by
-          obtain ⟨q⟩ := hr' r
-          cases q with
-          | nil => exact hur rfl
-          | @cons _ w _ hadj_uw _ =>
-            have hwu := hadj_uw.ne.symm
-            rw [formedGraph_adj] at hadj_uw
-            simp only [s', Function.update_self, Function.update_of_ne hwu] at hadj_uw
-            rcases hadj_uw with hwa | huw_s
-            · rw [LinkSet.mem_iff, hempty] at hwa; exact notMem_empty w hwa
-            · by_cases hwr : w = r
-              · subst hwr; exact hur_not huw_s
-              · exact hleaf_no_leaf w u hwr hur huw_s
-        have ha_sub : a.neighbors ⊆ leaves := fun v hv =>
-          mem_erase.mpr ⟨fun hvr => hra_not (hvr ▸ hv),
-            mem_erase.mpr ⟨LinkSet.ne_of_mem hv, mem_univ v⟩⟩
-        have hleaf_dist := sum_ge_of_subset ha_sub (fun v => (formedGraph s').dist u v) 1 3
-          (fun v hv => (hr' v).pos_dist_of_ne (LinkSet.ne_of_mem hv).symm)
-          (fun v hv => by
-            obtain ⟨hvl, hvna⟩ := mem_sdiff.mp hv
-            obtain ⟨hvr, hvu⟩ := mem_erase.mp hvl
-            have hcn : (formedGraph s').commonNeighbors u v = ∅ :=
-              Set.eq_empty_iff_forall_notMem.mpr fun z hz => by
-                rw [mem_commonNeighbors] at hz
-                obtain ⟨huz, hvz⟩ := hz
-                by_cases hzr : z = r
-                · exact hadj_ur (hzr ▸ huz)
-                · rw [formedGraph_adj] at hvz
-                  simp only [s', Function.update_of_ne (mem_erase.mp hvu).1,
-                    Function.update_of_ne huz.ne.symm] at hvz
-                  exact hvz.elim (hleaf_no_leaf v z hvr hzr) (hleaf_no_leaf z v hzr hvr)
-            have hed3 : (2 : ℕ∞) < ((formedGraph s').dist u v : ℕ∞) :=
-              calc (2 : ℕ∞) < (formedGraph s').edist u v :=
-                    two_lt_edist_iff.mpr ⟨(mem_erase.mp hvu).1.symm, hnadj_of v hvl hvna, hcn⟩
-                _ = ((formedGraph s').dist u v : ℕ∞) := (hr' v).coe_dist_eq_edist.symm
-            have : 2 < (formedGraph s').dist u v := by exact_mod_cast hed3
-            omega)
-        have hl_real : (a.neighbors.card : ℝ) + 3 *
-            (((Fintype.card V - 2 : ℕ) : ℝ) - (a.neighbors.card : ℝ)) ≤
-            ∑ v ∈ leaves, ((formedGraph s').dist u v : ℝ) := by
-          have hsub_le := card_le_card ha_sub
-          calc (a.neighbors.card : ℝ) +
-                3 * (((Fintype.card V - 2 : ℕ) : ℝ) - (a.neighbors.card : ℝ))
-              = ((1 * a.neighbors.card + 3 * (#leaves - a.neighbors.card) : ℕ) : ℝ) := by
-                symm
-                rw [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_one, one_mul, Nat.cast_ofNat,
-                  Nat.cast_sub hsub_le, hcard_leaves]
-            _ ≤ ∑ v ∈ leaves, ((formedGraph s').dist u v : ℝ) := by exact_mod_cast hleaf_dist
-        have hr2 : (2 : ℝ) ≤ ((formedGraph s').dist u r : ℝ) := by
-          exact_mod_cast (hr' r).one_lt_dist_of_ne_of_not_adj hur hadj_ur
-        have ha_pos_real : (1 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast ha_pos
-        have ha_le_real : (a.neighbors.card : ℝ) ≤ ((Fintype.card V - 2 : ℕ) : ℝ) := by
-          exact_mod_cast (hcard_leaves ▸ card_le_card ha_sub)
-        rw [playerCost_def, playerCost_def, hsu_card, Nat.cast_one, hdist_s, hsplit,
-          SimpleGraph.dist_self, Nat.cast_zero]
-        simp only [s', Function.update_self]
-        nlinarith
+  have hunit := playerCost_one_le_of_dist_le_two hnd u a hr
+    (fun v => hG ▸ (isUniversal_starGraph_self (r := r)).dist_le_two u v)
+  -- The star already pays for exactly as many edges as any connected graph needs.
+  have hsum : (∑ v, (s v).neighbors.card) ≤ ∑ v, (s' v).neighbors.card := by
+    rw [hnd.sum_card_neighbors_eq, hG,
+      Nat.eq_sub_of_add_eq (isTree_starGraph r).ncard_edgeSet_add_one, Nat.card_eq_fintype_card]
+    have hc := (formedGraph s').connected_iff_exists_forall_reachable.mpr ⟨u, hr⟩
+    exact hc.card_sub_one_le_ncard_edgeSet.trans (ncard_edgeSet_formedGraph_le s')
+  have hcard : ((s u).neighbors.card : ℝ) ≤ a.neighbors.card := Nat.cast_le.mpr (by
+    simp_rw [s', Function.apply_update (fun v (l : LinkSet V v) => l.neighbors.card)] at hsum
+    rwa [sum_update_of_mem (mem_univ u), sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ u),
+      Nat.add_le_add_iff_right] at hsum)
+  simp only [playerCost_def, Function.update_self, one_mul] at hunit ⊢
+  nlinarith [mul_nonneg (sub_nonneg.mpr hα) (sub_nonneg.mpr hcard)]
 
 theorem isPureNash_starCenterProfile {α : ℝ} (hα : 1 ≤ α) (r : V) :
     IsPureNash α (starCenterProfile r) :=
@@ -1409,49 +1272,18 @@ theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_top {α : ℝ} (hα₀ : 0 �
     {s : Profile V} (hG : formedGraph s = ⊤) (hnd : NoDoubleEdges s) :
     IsPureNash α s := by
   intro u a
-  let s' := Function.update s u a
-  by_cases htop : playerECost α s' u = ⊤
-  · rw [htop]; exact le_top
-  · have hr' : ∀ v, (formedGraph s').Reachable u v := playerECost_ne_top_iff.mp htop
-    rw [playerECost_eq_ofReal_of_forall_reachable hα₀ (hG ▸ preconnected_top u),
-      playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' u)]
-    let dropped := (s u).neighbors \ a.neighbors
-    have hdrop_sub : dropped ⊆ univ.erase u := fun v hv =>
-      mem_erase.mpr ⟨LinkSet.ne_of_mem (mem_sdiff.mp hv).1, mem_univ v⟩
-    have hdist_s' : (Fintype.card V - 1 : ℕ) + #dropped ≤ ∑ v : V, (formedGraph s').dist u v := by
-      have hge := sum_ge_of_subset hdrop_sub (fun v => (formedGraph s').dist u v) 2 1
-        (fun v hv => by
-          obtain ⟨hv_su, hv_na⟩ := mem_sdiff.mp hv
-          have hvu := LinkSet.ne_of_mem hv_su
-          have hnadj : ¬ (formedGraph s').Adj u v := by
-            rw [formedGraph_adj]
-            simp only [s', Function.update_self, Function.update_of_ne hvu]
-            exact fun h => h.elim hv_na (hnd hv_su)
-          exact (hr' v).one_lt_dist_of_ne_of_not_adj hvu.symm hnadj)
-        (fun v hv => (hr' v).pos_dist_of_ne (mem_erase.mp (mem_sdiff.mp hv).1).1.symm)
-      have hle_d := card_le_card hdrop_sub
-      simp only [card_erase_of_mem (mem_univ u), card_univ] at hge hle_d
-      calc (Fintype.card V - 1 : ℕ) + #dropped
-          ≤ 2 * #dropped + 1 * (Fintype.card V - 1 - #dropped) := by omega
-        _ ≤ ∑ v ∈ univ.erase u, (formedGraph s').dist u v := hge
-        _ = ∑ v : V, (formedGraph s').dist u v := by
-          rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, add_zero]
-    have hcard_a : (s u).neighbors.card ≤ a.neighbors.card + #dropped :=
-      calc (s u).neighbors.card
-          ≤ #(a.neighbors ∪ dropped) := card_le_card fun v hv => by
-            by_cases hva : v ∈ a.neighbors
-            · exact mem_union_left _ hva
-            · exact mem_union_right _ (mem_sdiff.mpr ⟨hv, hva⟩)
-        _ ≤ a.neighbors.card + #dropped := card_union_le _ _
-    have hdist_s'_real : ((Fintype.card V - 1 : ℕ) : ℝ) + (#dropped : ℝ) ≤
-        ∑ v : V, ((formedGraph s').dist u v : ℝ) := by exact_mod_cast hdist_s'
-    have hcard_a_real : ((s u).neighbors.card : ℝ) ≤
-        (a.neighbors.card : ℝ) + (#dropped : ℝ) := by exact_mod_cast hcard_a
-    have hdrop_nonneg : (0 : ℝ) ≤ (#dropped : ℝ) := Nat.cast_nonneg _
-    rw [playerCost_def, playerCost_def, hG, sum_dist_top_vertex]
-    simp only [s', Function.update_self]
-    nlinarith
+  apply (playerECost_le_iff_of_forall_reachable hα₀ (hG ▸ preconnected_top u)).mpr
+  intro hr
+  have hunit := playerCost_one_le_of_dist_le_two hnd u a hr (fun v => by
+    rw [hG, dist_top]; split <;> decide)
+  have hmin : (∑ v, ((formedGraph s).dist u v : ℝ)) ≤
+      ∑ v, ((formedGraph (Function.update s u a)).dist u v : ℝ) := by
+    rw [hG]
+    exact sum_le_sum fun v _ => Nat.cast_le.mpr ((hr v).dist_anti le_top)
+  simp only [playerCost_def, Function.update_self, one_mul] at hunit ⊢
+  -- The cost at α is α times the unit-price cost plus (1 - α) times distance.
+  nlinarith [mul_nonneg hα₀ (sub_nonneg.mpr hunit),
+    mul_nonneg (sub_nonneg.mpr hα) (sub_nonneg.mpr hmin)]
 
 theorem isPureNash_completeProfile {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1) :
     IsPureNash α (completeProfile : Profile V) :=

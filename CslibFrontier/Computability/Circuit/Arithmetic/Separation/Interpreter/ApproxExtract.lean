@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAdd
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.FullTrie
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Data.List.GetD
@@ -46,7 +47,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
-open Cslib.BitString (lsbValue)
+open Cslib.BitString (length_lowBits lowBits lsbValue lsbValue_lowBits)
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {E : Type} [CommRing E] [Algebra A E]
@@ -134,16 +135,16 @@ noncomputable def termExp (P : E[T;T⁻¹]) (k : ℕ) : ℤ := P.coeff.support.t
 noncomputable def termCoef (P : E[T;T⁻¹]) (k : ℕ) : E :=
   if k < P.coeff.support.toList.length then P.coeff (termExp P k) else 0
 
-/-- An exponent as `W` digits modulo 2 ^ W. -/
-noncomputable def expBits (W : ℕ) (e : ℤ) : List Bool :=
-    (exists_word (ZMod.val_lt (e : ZMod (2 ^ W)))).choose
+/-- The `W` least-significant bits of an exponent, least-significant bit first. -/
+def expBits (W : ℕ) (e : ℤ) : List Bool :=
+  lowBits W (e : ZMod (2 ^ W)).val
 
 theorem length_expBits (W : ℕ) (e : ℤ) : (expBits W e).length = W :=
-  (exists_word (ZMod.val_lt (e : ZMod (2 ^ W)))).choose_spec.1
+  length_lowBits _ _
 
 private theorem cast_val_expBits (W : ℕ) (e : ℤ) : ((lsbValue (expBits W e) : ℕ) : ZMod (2 ^ W)) =
     e := by
-  rw [expBits, (exists_word (ZMod.val_lt (e : ZMod (2 ^ W)))).choose_spec.2, ZMod.natCast_zmod_val]
+  rw [expBits, lsbValue_lowBits (ZMod.val_lt _), ZMod.natCast_zmod_val]
 
 /-- Exponents modulo 2 ^ W. -/
 noncomputable def wrap (A : Type) [CommRing A] {E : Type} [CommRing E] [Algebra A E] (W : ℕ) :

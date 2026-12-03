@@ -148,6 +148,20 @@ jobs:
       - name: "Projection chain report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_projection_chains.py --report
+      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
+      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
+      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
+      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
+      - name: "Dead code (changed files)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates

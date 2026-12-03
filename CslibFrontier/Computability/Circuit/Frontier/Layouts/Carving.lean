@@ -70,6 +70,8 @@ public section
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Carving
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
@@ -383,19 +385,6 @@ end GreedyFlips
 
 section Helpers
 
-/-- Under `Measure.pi (gaussianReal 0 1)`, a unit inner-product projection has law
-`gaussianReal 0 1`. -/
-private theorem pi_gaussianReal_map_inner_unit {ι : Type*} [Fintype ι] {u : EuclideanSpace ℝ ι}
-    (hu : ‖u‖ = 1) :
-    (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun ω => ⟪u, WithLp.toLp 2 ω⟫) =
-      gaussianReal 0 1 := by
-  have hcomp : (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫) =
-      (fun x : EuclideanSpace ℝ ι => ⟪u, x⟫) ∘ WithLp.toLp 2 := rfl
-  have hnn : ‖u‖₊ ^ 2 = 1 := by
-    ext; simp [hu]
-  rw [hcomp, ← Measure.map_map (by fun_prop) (by fun_prop),
-    (measurePreserving_toLp_pi_gaussianReal ι).map_eq, stdGaussian_map_inner, hnn]
-
 /-- Under `Measure.pi (gaussianReal 0 1)`, `{ω | ⟪u, ω⟫ < t}` has probability `Φ(t)`. -/
 private theorem measureReal_inner_lt_eq_cdf {ι : Type*} [Fintype ι] {u : EuclideanSpace ℝ ι}
     (hu : ‖u‖ = 1) (t : ℝ) :
@@ -404,8 +393,8 @@ private theorem measureReal_inner_lt_eq_cdf {ι : Type*} [Fintype ι] {u : Eucli
   have := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
   have hpre : {ω : ι → ℝ | ⟪u, WithLp.toLp 2 ω⟫ < t} =
       (fun ω => ⟪u, WithLp.toLp 2 ω⟫) ⁻¹' Iio t := rfl
-  rw [hpre, ← map_measureReal_apply (by fun_prop) measurableSet_Iio,
-    pi_gaussianReal_map_inner_unit hu, measureReal_congr Iio_ae_eq_Iic, ← cdf_eq_real]
+  rw [hpre, (measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one hu).measureReal_preimage
+    measurableSet_Iio.nullMeasurableSet, measureReal_congr Iio_ae_eq_Iic, ← cdf_eq_real]
 
 /-- At a degree-`3` vertex `v` of a loopless subcubic multigraph `G`, `v` belongs to
 `lowSide G (edgeScore G q R ·) 0` with probability `1 / 2`. -/

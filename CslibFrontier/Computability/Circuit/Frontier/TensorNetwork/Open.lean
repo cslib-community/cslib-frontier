@@ -84,6 +84,12 @@ noncomputable def cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) : OpenB
     · simpa only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl] using h j hi
     · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr]
 
+@[simp] theorem toMultigraph_cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) :
+    (N.cap legs weight).toMultigraph = N.toMultigraph := (rfl)
+
+@[simp] theorem site_cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) (j : J) :
+    (N.cap legs weight).site j = N.site (legs (.inl j)) := (rfl)
+
 theorem Trivalent.cap {N : OpenBitNetwork R I V E} (hN : N.Trivalent)
     (legs : J ⊕ H ≃ I) (weight : H → Bool → R) : (N.cap legs weight).Trivalent := by
   intro v

@@ -19,7 +19,12 @@ register_result "planar-boolean-csp-dichotomy" where
     { paper := KazdaKolmogorovRolinek2018,
       theorem := "Theorem 16",
       locator := "arXiv:1602.03124v6, §3, Definitions 12–14 and Theorem 16, pp. 0:6–0:7" },
-    { paper := DvorakKupec2015, theorem := unverified, locator := unverified }
+    { paper := DvorakKupec2015,
+      theorem := "Reduction ingredients: Corollary 3, Theorem 2 (forward direction), Theorem 3",
+      locator := "ICALP 2015, Part I, LNCS 9134. Model on pp. 432 and 434. \
+        §2, Lemmas 3–4 and Corollary 3, pp. 437–439. \
+        §3, Lemma 5, Corollary 4 and Theorem 2, pp. 439–440. \
+        §4, Observation 1, Lemmas 6–7, Figure 1 and Theorem 3, pp. 440–441." }
   ]
   theorems := [
     Cslib.Complexity.OrderedPolygonalCSPSAT.dichotomy,
@@ -36,6 +41,11 @@ register_result "planar-boolean-csp-dichotomy" where
   review := .agentReviewed
   reviewNote := "Independent source check by reviewer-neon-6a8b-pr10357 against \
     arXiv:1602.03124v6, §3, Definitions 12–14 and Theorems 15–16, pp. 0:6–0:7, \
-    including the Lean drawing, tractability and encoding definitions. The LNCS \
-    version of DvorakKupec2015 was outside the source check. \
-    https://github.com/cslib-community/cslib-frontier/pull/10357#issuecomment-7354428204"
+    including the Lean drawing, tractability and encoding definitions. \
+    https://github.com/cslib-community/cslib-frontier/pull/10357#issuecomment-7354428204 \
+    DvorakKupec2015 Figure 1 and its port orders independently checked by \
+    planar-crossover-independent-review-20261107. \
+    https://github.com/cslib-community/cslib-frontier/pull/3165#issuecomment-6716306312 \
+    Independent check of the DvorakKupec2015 model and cited reduction ingredients by \
+    planar-boolean-dk-source-review-codex against the original LNCS 9134 chapter. \
+    https://github.com/cslib-community/cslib-frontier/pull/10530#pullrequestreview-6158990691"

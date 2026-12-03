@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
-import Mathlib.Tactic.Linarith
 
 /-!
 # Deterministic Singleton Deletion and Empty-Epoch Collapse (`deleteLastOneCode`)
@@ -125,109 +124,44 @@ private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
     simp [hfr, compactedEpochWords, off, iw, Nat.add_assoc]
   have h225 : 225 ≤ off := le_offCompItems_225 U w N
   have hfit_fr : Fits w x.frontier := hx.frontier_fits
-  have hfit_off : Fits w (base + off) := hfit_fr.of_le (by rw [hfr_eq]; linarith only)
-  have hfit1 : Fits w 1 := hfit_off.of_le (by linarith only [h225])
-  obtain ⟨x₁, hex_hp, hx₁b, hx₁m, hx₁f, hx₁_hp, hx₁_r⟩ :=
-    loadBlockUpTo_exec mBase mCur (mReg_ne (by decide)) mOldHp mOldHp_inj
-      (fun i => mOldHp_ne_mReg i (Or.inl (by decide)))
-      (fun i => mOldHp_ne_mReg i (Or.inl (by decide)))
-      offHashParams 18 (by decide) hx le_rfl hbase
-      (by change base + 8 + 19 ≤ x.frontier; rw [hfr_eq]; omega)
-  have hx₁_base : x₁.regs mBase = base :=
-    (hx₁_r mBase (mReg_ne (by decide)) (fun i => mOldHp_ne_mReg i (Or.inl (by decide)))).trans hbase
-  obtain ⟨x₂, hex_cp, hx₂b, hx₂m, hx₂f, hx₂_cp, hx₂_r⟩ :=
-    loadBlockUpTo_exec mBase mCur (mReg_ne (by decide)) mOldCp mOldCp_inj
-      (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))
-      (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))
-      offCompParams 35 (by decide) hx₁b hx₁f.le hx₁_base
-      (by change base + 27 + 36 ≤ x₁.frontier; rw [hx₁f, hfr_eq]; omega)
-  have hx₂m_eq : x₂.mem = x.mem := hx₂m.trans hx₁m
-  have hx₂f_eq : x₂.frontier = x.frontier := hx₂f.trans hx₁f
-  have hx₂_hp_all : ∀ i : Fin 19, x₂.regs (mOldHp i) =
-      mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i := fun i => by
-    rw [hx₂_r (mOldHp i) (mOldHp_ne_mReg i (Or.inl (by decide)))
-      (fun j => by intro h; have hv := congrArg Fin.val h; simp at hv; omega),
-      hx₁_hp i (by omega)]
-    exact hsplit.params_stored.hp_eq i
-  have hx₂_cp_all : ∀ i : Fin 36, x₂.regs (mOldCp i) = mkCompParams U V w N i := fun i => by
-    rw [hx₂_cp i (by omega), hx₁m]; exact hsplit.params_stored.cp_eq i
+  have hfit_off : Fits w (base + off) := hfit_fr.of_le (by rw [hfr_eq]; omega)
+  have hfit1 : Fits w 1 := hfit_off.of_le (by omega)
+  obtain ⟨x₂, hcont_op, hx₂b, hx₂m, hx₂f, hx₂_hp, hx₂_cp, hf₂⟩ :=
+    loadOldParams_exec hx le_rfl hbase hsplit.params_stored (by rw [hfr_eq]; omega)
+  obtain ⟨hex_c1, hx₂ab⟩ := RDemonicExec.const_bdd mCnt 1 hx₂b hx₂f.le hfit1
+  obtain ⟨hex_zfr, hx₃b⟩ := RDemonicExec.const_bdd mFr 0 hx₂ab hx₂f.le (fits_zero w)
   set x₃ := (x₂.set mCnt 1).set mFr 0
-  have hex_c1 := RDemonicExec.const (B := .exact) (d := mCnt) (v := 1) (x := x₂) hx₂f_eq.le hfit1
-  have hex_zfr := RDemonicExec.const (B := .exact) (d := mFr) (v := 0) (x := x₂.set mCnt 1)
-    hx₂f_eq.le (fits_zero w)
-  have hx₃b : x₃.Bounded w := (hx₂b.set hfit1).set (fits_zero w)
-  have hin_iw : x₃.regs ∘ srcOldIw = WordEncoding.encode (mkCompParams U V w N, 1) := by
-    refine (regs_pairSrc (regs_cp_eq fun i => ?_) (regs_reg1_eq mCnt ?_)).eq
-    · dsimp only [x₃, RData.set]
-      rw [Function.update_of_ne (mOldCp_ne_mReg i (c := 1) (Or.inl (by decide))),
-        Function.update_of_ne (mOldCp_ne_mReg i (c := 13) (Or.inl (by decide)))]
-      exact hx₂_cp_all i
-    · simp [x₃, RData.set]
-  have hfit_iw4 : Fits w (4 + iw) := hfit_fr.of_le (by rw [hfr_eq]; linarith only [h225])
-  have hsafe_iw : CompItemWordsPre w (mkCompParams U V w N, 1) (memoryState mFr x₃.toData) :=
-    ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw hfit_iw4⟩
-  have hv_iw := validProg_compItemWordsGen (mkCompParams U V w N, 1)
-    (memoryState mFr x₃.toData) ⟨wellFormed_memoryState hx₃b.1, Nat.zero_le _⟩
-  obtain ⟨x₄, hex_iw, hx₄b, hx₄f, hm_iw, hout_iw, hframe_iw⟩ :=
-    execWitness wItemWords factor_mItemWords_le mFr srcOldIw tmpOldIw
-      tmpOldIw_inj srcOldIw_ne_tmp tmpOldIw_ne_mFr srcOldIw_ne_mFr
-      (mkCompParams U V w N, 1) hx₃b hx₂f_eq.le hin_iw hsafe_iw hv_iw
-      (by rw [clientState_compItemWordsGenProg]; change 0 ≤ x₃.frontier; omega)
-  rw [memoryCost_compItemWordsGenProg, zero_add, mul_one] at hex_iw
-  rw [clientState_compItemWordsGenProg] at hm_iw
-  have hx₄m : x₄.mem = x.mem := (congrArg Memory.State.mem hm_iw).trans hx₂m_eq
-  have hx₄f_eq : x₄.frontier = x.frontier := hx₄f.trans hx₂f_eq
-  have hx₄_iw : x₄.regs mIwOld = iw := by
-    have h0 := hout_iw 0; rwa [tmpOldIw_out, clientResult_compItemWordsGenProg hw] at h0
-  have hx₄_keep3 : ∀ reg, reg ≠ mFr → reg.val < 160 → reg ≠ mIwOld → x₄.regs reg = x₃.regs reg :=
-    fun reg h1 h160 hiw => hframe_iw reg h1
-      (mkTmp_ne_reg _ h160 (fun a => by fin_cases a; exact hiw.symm))
-  have hx₄_base : x₄.regs mBase = base :=
-    (hx₄_keep3 mBase (mReg_ne (by decide)) (mReg_lt_160 _) (mReg_ne (by decide))).trans <|
-    (by simp [x₃, RData.set] : x₃.regs mBase = x₂.regs mBase).trans <|
-    (hx₂_r mBase (mReg_ne (by decide)) (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))).trans
-      hx₁_base
-  have hx₄_cp34 : x₄.regs (mOldCp ⟨34, by decide⟩) = off :=
-    (hx₄_keep3 _ (by simp [Fin.ext_iff]) (mOldCp_lt_160 _)
-      (by simp [Fin.ext_iff])).trans <|
-    (by simp [x₃, RData.set, Fin.ext_iff] : x₃.regs _ = x₂.regs _).trans <|
-    (hx₂_cp_all _).trans (cpOffItems_mk U V w N)
+  have hf_2_3 : MigFrame _ x₂ x₃ := MigFrame.of_set.set_right
+  obtain ⟨x₄, hex_iw, hx₄b, hx₄m, hx₄f, -, hx₄_iw, hf₄⟩ :=
+    exec_wOldItemWords hx₃b hx₂f.le (by simp [x₃, RData.set]) hw hNU hU hV
+      (hfit_fr.of_le (by rw [hfr_eq]; change 4 + iw ≤ base + off + iw; omega))
+      (fun i => (hf_2_3.oldCp rfl i).trans (hx₂_cp i)) (by simp [x₃, RData.set])
+  have hf_2_4 := hf_2_3.trans hf₄
+  have hx₄_base : x₄.regs mBase = base := ((hf₂.trans hf_2_4) _ rfl).trans hbase
+  let idx34 : Fin 36 := ⟨34, by decide⟩
+  obtain ⟨hex_ib, hx₅b⟩ := RDemonicExec.add_bdd mItemBase mBase (mOldCp idx34) (base + off) hx₄b
+    (hx₄f.trans hx₂f).le
+    (by
+      rw [hx₄_base, (hf_2_4.oldCp rfl idx34).trans (hx₂_cp idx34)]
+      exact congrArg (base + ·) (cpOffItems_mk U V w N)) hfit_off
   set x₅ := x₄.set mItemBase (base + off)
-  have hex_ib := RDemonicExec.exactBin (f := .add) (d := mItemBase) (i := mBase)
-    (j := mOldCp ⟨34, by decide⟩) (w := w) (L_peak := x.frontier) (x := x₄) hx₄f_eq.le
-    (v := base + off)
-    (by change some (x₄.regs mBase + x₄.regs (mOldCp ⟨34, by decide⟩)) = some (base + off)
-        rw [hx₄_base, hx₄_cp34])
-    hfit_off
+  obtain ⟨hex_fr, hx₆b⟩ := RDemonicExec.add_bdd mFr mItemBase mIwOld x.frontier hx₅b
+    (hx₄f.trans hx₂f).le (by simp [x₅, RData.set, hx₄_iw, hfr_eq, iw]) hfit_fr
   set x₆ := x₅.set mFr x.frontier
-  have hex_fr := RDemonicExec.exactBin (f := .add) (d := mFr) (i := mItemBase) (j := mIwOld)
-    (w := w) (L_peak := x.frontier) (x := x₅) hx₄f_eq.le (v := x.frontier)
-    (by simp [BinOp.evalExact, x₅, RData.set, hx₄_iw, hfr_eq]) hfit_fr
+  obtain ⟨hex_z, hx₇b⟩ := RDemonicExec.const_bdd mZero 0 hx₆b (hx₄f.trans hx₂f).le (fits_zero w)
   set x₇ := x₆.set mZero 0
-  have hex_z := RDemonicExec.const (B := .exact) (d := mZero) (v := 0) (x := x₆) hx₄f_eq.le
-    (fits_zero w)
-  have hx₇b : x₇.Bounded w := ((hx₄b.set hfit_off).set hfit_fr).set (fits_zero w)
-  have hms₇ : memoryState mFr x₇.toData = ⟨x.mem, x.frontier⟩ :=
-    Memory.State.ext hx₄m (by simp [memoryState, x₇, x₆, RData.set, RData.toData])
+  have hf_2_7 : MigFrame _ x₂ x₇ := hf_2_4.set_right.set_right.set_right
+  have hx₇m_eq : x₇.mem = x.mem := hx₄m.trans hx₂m
   let d_ro := (((mkHashParams w (qBits U N) (hashB N) (totalMicroBits N) 3,
     mkCompParams U V w N), (base, base + off)), 0)
-  have hx₇_x₂ : ∀ reg, reg.val < 160 →
-      reg ∉ ([mZero, mFr, mItemBase, mIwOld, mCnt] : List (Fin rResize)) →
-      x₇.regs reg = x₂.regs reg := fun reg h160 h => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-    obtain ⟨hz, hfr', hib, hiw, hcnt⟩ := h
-    simp [x₇, x₆, x₅, x₃, RData.set, hz, hfr', hib, hx₄_keep3 reg hfr' h160 hiw, hcnt]
-  have hin_ro : x₇.regs ∘ srcReadOldKV = WordEncoding.encode d_ro := by
-    refine (regs_pairSrc
+  have hin_ro : x₇.regs ∘ srcReadOldKV = WordEncoding.encode d_ro :=
+    (regs_pairSrc
       (regs_pairSrc
-        (regs_pairSrc (regs_hp_eq fun i => ?_) (regs_cp_eq fun i => ?_))
-        (regs_pairSrc (regs_reg1_eq mBase (by simp [x₇, x₆, x₅, RData.set, hx₄_base]))
+        (regs_pairSrc (regs_hp_eq fun i => (hf_2_7.oldHp rfl i).trans (hx₂_hp i))
+          (regs_cp_eq fun i => (hf_2_7.oldCp rfl i).trans (hx₂_cp i)))
+        (regs_pairSrc (regs_reg1_eq mBase (((hf₂.trans hf_2_7) _ rfl).trans hbase))
           (regs_reg1_eq mItemBase (by simp [x₇, x₆, x₅, RData.set]))))
       (regs_reg1_eq mZero (by simp [x₇, RData.set]))).eq
-    · exact (hx₇_x₂ _ (mOldHp_lt_160 i) (by clear * -; simp [Fin.ext_iff]; omega)).trans
-        (hx₂_hp_all i)
-    · exact (hx₇_x₂ _ (mOldCp_lt_160 i) (by clear * -; simp [Fin.ext_iff]; omega)).trans
-        (hx₂_cp_all i)
   obtain ⟨s_fix, hinv, htot, hcpl⟩ := hsplit.coupled
   obtain ⟨L_b, hb_inv⟩ := hinv.hbucket
   have hslot : SlotStoreInv N (compGmAt base U w N x.mem) := hcpl.gm_eq ▸ hb_inv.hslot
@@ -237,44 +171,28 @@ private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
     readOldItemKeyValGenProg_spec (s₀ := ⟨x.mem, x.frontier⟩) hw h1N hNU hsplit.root_hdr.fits_U hV
       le_rfl (by change base + off + iw ≤ x.frontier; rw [hfr_eq]) hfit_off hsplit.hash_rep
       hslot hcpl.tailDenseInv htot zero_lt_one hu₀_lt
-  have hv_ro : (Memory.spec w).ValidHistory (memoryState mFr x₇.toData)
-      ((Memory.spec w).clientHistory (memoryState mFr x₇.toData)
-        (readOldItemKeyValGenProg d_ro)) :=
-    hms₇.symm ▸ hvp_ro ⟨hms₇ ▸ wellFormed_memoryState hx₇b.1, Nat.zero_le _⟩
-  obtain ⟨y, hex_ro, hyb, hyf, hm_ro, hout_reg_ro, hframe_ro⟩ :=
-    execWitness wReadOldKV factor_wReadOldKV_le mFr srcReadOldKV tmpReadOldKV
-      tmpReadOldKV_inj srcReadOldKV_ne_tmp tmpReadOldKV_ne_mFr srcReadOldKV_ne_mFr
-      d_ro hx₇b hx₄f_eq.le hin_ro (hms₇ ▸ hpre_ro) hv_ro
-      (by rw [hms₇, hfr_ro]; exact hx₄f_eq.symm.le)
-  rw [hms₇] at hm_ro hout_reg_ro hex_ro
-  rw [hres_ro] at hout_reg_ro
-  have hyf_eq : y.frontier = x.frontier := hyf.trans hx₄f_eq
-  have hy_fr_reg : y.regs mFr = x.frontier := (congrArg Memory.State.frontier hm_ro).trans hfr_ro
-  have hy_u0 : y.regs mU0 = u₀ := by
-    have h0 := hout_reg_ro 0; rwa [tmpReadOldKV_out_0] at h0
-  have hy_keep7 : ∀ reg, reg ≠ mFr → reg.val < 160 → reg ≠ mU0 → reg ≠ mV0 →
-      y.regs reg = x₇.regs reg := fun reg h1 h160 hu0 hv0 =>
-    hframe_ro reg h1
-      (mkTmp_ne_reg _ h160 (fun a => by fin_cases a <;> [exact hu0.symm; exact hv0.symm]))
-  have hy_argu : y.regs mArgU = x.regs mArgU :=
-    (hy_keep7 mArgU (mReg_ne (by decide)) (mReg_lt_160 _) (mReg_ne (by decide))
-      (mReg_ne (by decide))).trans <| (hx₇_x₂ mArgU (mReg_lt_160 _) (by simp)).trans <|
-    (hx₂_r mArgU (mReg_ne (by decide)) (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))).trans
-      (hx₁_r mArgU (mReg_ne (by decide)) (fun i => mOldHp_ne_mReg i (Or.inl (by decide))))
+  obtain ⟨y, hex_ro, hyb, hyf_eq, hy_fr_reg, hym_ro, -, hout_reg_ro, hf_ro⟩ :=
+    execWitness_mig wReadOldKV factor_wReadOldKV_le srcReadOldKV ![158, 159]
+      (fun i => by fin_cases i <;> rfl) tmpReadOldKV_inj srcReadOldKV_ne_tmp tmpReadOldKV_ne_mFr
+      srcReadOldKV_ne_mFr d_ro hx₇b le_rfl (hx₄f.trans hx₂f) (by simp [x₇, x₆, RData.set])
+      hin_ro (hx₇m_eq.symm ▸ hpre_ro)
+      (hx₇m_eq.symm ▸ hvp_ro ⟨⟨hx.frontier_fits, hx.mem_fits⟩, Nat.zero_le _⟩)
+      (hx₇m_eq.symm ▸ hfr_ro)
+  have hf_all := (hf₂.trans hf_2_7).trans hf_ro
   have hc_ro_mul :
-      migFactor * (memoryCost (readOldItemKeyValGenProg d_ro) ⟨x.mem, x.frontier⟩ + 1) ≤
+      migFactor * (memoryCost (readOldItemKeyValGenProg d_ro) ⟨x₇.mem, x.frontier⟩ + 1) ≤
         migFactor * 45181 :=
-    Nat.mul_le_mul_left migFactor (Nat.add_le_add_right hc_ro 1)
-  have hf1 := one_le_migFactor
+    hx₇m_eq.symm ▸ Nat.mul_le_mul_left migFactor (Nat.add_le_add_right hc_ro 1)
   have hex_all :=
-    hex_hp.seq_eq (hex_cp.seq_eq (hex_c1.seq_eq (hex_zfr.seq_eq (hex_iw.seq_eq
+    hcont_op (hex_c1.seq_eq (hex_zfr.seq_eq (hex_iw.seq_eq
       (hex_ib.seq_eq (hex_fr.seq_eq (hex_z.seq_eq
-        (hex_ro.mono hc_ro_mul (fun _ h => h)))))))))
-  refine ⟨y, _, hex_all, by linarith only [hf1], hyb, hyf_eq, hy_fr_reg,
-    (hy_keep7 mBase (mReg_ne (by decide)) (mReg_lt_160 _) (mReg_ne (by decide))
-      (mReg_ne (by decide))).trans (by simp [x₇, x₆, x₅, RData.set, hx₄_base]),
-    hy_argu, hy_u0,
-    fun a ha => (congrArg (fun s => s.mem a) hm_ro).trans (hout_ro a ha)⟩
+        (hex_ro.mono hc_ro_mul (fun _ h => h))))))))
+  refine ⟨y, _, hex_all,
+    by clear * -; have := one_le_migFactor; rw [Nat.mul_comm migFactor 45181]; omega,
+    hyb, hyf_eq, hy_fr_reg,
+    (hf_all _ rfl).trans hbase, hf_all _ rfl,
+    (hout_reg_ro 0).trans (by rw [hx₇m_eq, hres_ro]; rfl),
+    fun a ha => by rw [hym_ro, hx₇m_eq]; exact hout_ro a ha⟩
 
 private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RData rResize}
     (hev : EpochValid U 1 N)
@@ -292,7 +210,7 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
       z.regs mBase = base ∧
       (∀ addr < base, z.mem addr = x.mem addr) := by
   obtain ⟨hw, hU, hV⟩ := rootHeaderValid_bounds hyb
-    (rootHeaderValid_congr hhdr fun a ha => hy_mem a (fun h => by linarith only [ha.2, h.1]))
+    (rootHeaderValid_congr hhdr fun a ha => hy_mem a (fun h => by omega))
   obtain ⟨_, _, hN4, hNU⟩ := hev.resolve_left (by simp)
   set off := offCompItems U w N
   set iw := compactedItemWords U V w N 1
@@ -300,12 +218,10 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     simp [hfr, compactedEpochWords, off, iw, Nat.add_assoc]
   have h225 : 225 ≤ off := le_offCompItems_225 U w N
   have hfit_fr : Fits w x.frontier := hyf ▸ hyb.frontier_fits
-  have hfit8 : Fits w 8 := hfit_fr.of_le (by rw [hfr_eq]; linarith only [h225])
+  have hfit8 : Fits w 8 := hfit_fr.of_le (by rw [hfr_eq]; omega)
   have hfit1 : Fits w 1 := hfit8.of_le (by decide)
+  obtain ⟨hex_z0, hy₁b⟩ := RDemonicExec.const_bdd mZero 0 hyb hyf.le (fits_zero w)
   set y₁ := y.set mZero 0
-  have hex_z0 := RDemonicExec.const (B := .exact) (d := mZero) (v := 0) (x := y) hyf.le
-    (fits_zero w)
-  have hy₁b : y₁.Bounded w := hyb.set (fits_zero w)
   obtain ⟨hex_st5, hy₂b⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mZero) (rTmp := mCur)
     (base := base) (off := 5) (val := 0) hy₁b hyf.le (mReg_ne (by decide)) (mReg_ne (by decide))
     (by simp [y₁, RData.set, hy_base]) (by simp [y₁, RData.set]) (hfit8.of_le (by decide))
@@ -323,59 +239,50 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     (by simp [y₃, y₂, y₁, RData.set, RData.write])
     (hfit8.of_le (by decide)) (by change base + 7 < y.frontier; rw [hyf, hfr_eq]; omega)
   set y₄ := (y₃.set mCur (base + 7)).write (base + 7) 0
-  set y₅ := y₄.set mCur 8
-  have hex_c8 := RDemonicExec.const (B := .exact) (d := mCur) (v := 8) (x := y₄) hyf.le hfit8
   have hy₄_base : y₄.regs mBase = base := by
     simp [y₄, y₃, y₂, y₁, RData.set, RData.write, hy_base]
   have hy₄_fr : y₄.regs mFr = x.frontier := by
     simp [y₄, y₃, y₂, y₁, RData.set, RData.write, hy_fr_reg]
-  have hfit_b8 : Fits w (base + 8) := hfit_fr.of_le (by rw [hfr_eq]; linarith only [h225])
-  have hex_add := RDemonicExec.exactBin (f := .add) (d := mCur) (i := mBase) (j := mCur)
-    (w := w) (L_peak := x.frontier) (x := y₅) hyf.le (v := base + 8)
-    (by simp [BinOp.evalExact, y₅, RData.set, hy₄_base]) hfit_b8
-  have hy₆_eq : (y₅.set mCur (base + 8)) = y₄.set mCur (base + 8) := by
-    ext j <;> simp [y₅, RData.set]
-  have hb8_le : base + 8 ≤ x.frontier := by rw [hfr_eq]; linarith only [h225]
-  set y₇ := (y₄.set mCur (base + 8)).set mK (x.frontier - (base + 8))
-  have hex_sub := RDemonicExec.exactBin (f := .sub) (d := mK) (i := mFr) (j := mCur)
-    (w := w) (L_peak := x.frontier) (x := y₄.set mCur (base + 8)) hyf.le
-    (v := x.frontier - (base + 8))
-    (by simp [BinOp.evalExact, RData.set, hy₄_fr, hb8_le])
-    (hfit_fr.of_le (Nat.sub_le _ _))
-  rw [hy₆_eq] at hex_add
-  have hy₇b : y₇.Bounded w := (hy₄b.set hfit_b8).set (hfit_fr.of_le (Nat.sub_le _ _))
-  have hy₇_k : y₇.regs mK = x.frontier - (base + 8) := by simp [y₇, RData.set]
-  have hk_le_fr : y₇.regs mK ≤ y₇.frontier := hyf ▸ hy₇_k ▸ Nat.sub_le _ _
-  have hfr_sub : y₇.frontier - y₇.regs mK = base + 8 := by
-    change y.frontier - y₇.regs mK = base + 8
-    simpa only [hyf, hy₇_k] using Nat.sub_sub_self hb8_le
-  have hex_sh := shrinkCode_exec (w := w) (L_peak := x.frontier)
-    (count := mK) (idx := mIdx) (zero := mZero) (one := mOne)
-    hy₇b mShrink_nodup hfit1 hyf.le hk_le_fr
-  rw [hy₇_k] at hex_sh
+  obtain ⟨hex_c8, hy₅b⟩ := RDemonicExec.const_bdd mCur 8 hy₄b hyf.le hfit8
+  set y₅ := y₄.set mCur 8
+  have hfit_b8 : Fits w (base + 8) := hfit_fr.of_le (by rw [hfr_eq]; omega)
+  obtain ⟨hex_add, hy₆b⟩ := RDemonicExec.add_bdd mCur mBase mCur (base + 8) hy₅b hyf.le
+    (by simp [y₅, RData.set, hy₄_base]) hfit_b8
+  set y₆ := y₅.set mCur (base + 8)
+  have hb8_le : base + 8 ≤ x.frontier := by rw [hfr_eq]; omega
+  obtain ⟨hex_sub, hy₇b⟩ := RDemonicExec.sub_bdd mK mFr mCur (x.frontier - (base + 8)) hy₆b hyf.le
+    (by simpa [y₆, y₅, RData.set, hy₄_fr] using hb8_le)
+    (by simp [y₆, y₅, RData.set, hy₄_fr])
+  set y₇ := y₆.set mK (x.frontier - (base + 8))
+  obtain ⟨hex_sh, hzb, hfr_sub, hz_lt8, hf_sh⟩ :=
+    exec_shrink hy₇b hfit1 hyf le_rfl hb8_le (by simp [y₇, RData.set])
   set z := shrinkPost mK mIdx mZero mOne y₇
-  have hzb : z.Bounded w := shrinkPost_bounded hy₇b hfit1 hk_le_fr
-  have hz_lt8 : ∀ a < base + 8, z.mem a = y₄.mem a := fun a ha => by
-    change clear y₄.mem (y₇.frontier - y₇.regs mK) (y₇.regs mK) a = y₄.mem a
-    rw [hfr_sub]
-    exact clear_of_not_owns (by simp only [Block.Owns, not_and_or, not_le]; exact Or.inl ha)
   have hy₄_lt5 : ∀ a < base + 5, y₄.mem a = x.mem a := fun a ha => by
     dsimp only [y₄, y₃, y₂, y₁, RData.write, RData.set]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
-    exact hy_mem a (fun h => by linarith only [ha, h.1])
+    rw [Function.update_of_ne (by clear * - ha; omega),
+      Function.update_of_ne (by clear * - ha; omega),
+      Function.update_of_ne (by clear * - ha; omega)]
+    exact hy_mem a (fun h => by clear * - ha h; omega)
   have hhdr_z : RootHeaderValid U V w 0 0 0 base z.mem :=
     ⟨hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,
-      (hz_lt8 base (by omega)).trans ((hy₄_lt5 base (by omega)).trans hhdr.hdr_U),
-      (hz_lt8 (base + 1) (by omega)).trans ((hy₄_lt5 (base + 1) (by omega)).trans hhdr.hdr_V),
-      (hz_lt8 (base + 2) (by omega)).trans ((hy₄_lt5 (base + 2) (by omega)).trans hhdr.hdr_w),
-      (hz_lt8 (base + 3) (by omega)).trans ((hy₄_lt5 (base + 3) (by omega)).trans hhdr.hdr_keyBits),
-      (hz_lt8 (base + 4) (by omega)).trans ((hy₄_lt5 (base + 4) (by omega)).trans hhdr.hdr_valBits),
-      (hz_lt8 (base + 5) (by omega)).trans (by simp [y₄, y₃, y₂, RData.write, RData.set]),
-      (hz_lt8 (base + 6) (by omega)).trans (by simp [y₄, y₃, RData.write, RData.set]),
-      (hz_lt8 (base + 7) (by omega)).trans (by simp [y₄, RData.write, RData.set])⟩
+      (hz_lt8 base (by clear * -; omega)).trans
+        ((hy₄_lt5 base (by clear * -; omega)).trans hhdr.hdr_U),
+      (hz_lt8 (base + 1) (by clear * -; omega)).trans
+        ((hy₄_lt5 (base + 1) (by clear * -; omega)).trans hhdr.hdr_V),
+      (hz_lt8 (base + 2) (by clear * -; omega)).trans
+        ((hy₄_lt5 (base + 2) (by clear * -; omega)).trans hhdr.hdr_w),
+      (hz_lt8 (base + 3) (by clear * -; omega)).trans
+        ((hy₄_lt5 (base + 3) (by clear * -; omega)).trans hhdr.hdr_keyBits),
+      (hz_lt8 (base + 4) (by clear * -; omega)).trans
+        ((hy₄_lt5 (base + 4) (by clear * -; omega)).trans hhdr.hdr_valBits),
+      (hz_lt8 (base + 5) (by clear * -; omega)).trans
+        (by simp [y₇, y₆, y₅, y₄, y₃, y₂, RData.write, RData.set]),
+      (hz_lt8 (base + 6) (by clear * -; omega)).trans
+        (by simp [y₇, y₆, y₅, y₄, y₃, RData.write, RData.set]),
+      (hz_lt8 (base + 7) (by clear * -; omega)).trans
+        (by simp [y₇, y₆, y₅, y₄, RData.write, RData.set])⟩
   have hoff_lin : off ≤ 1447 :=
-    (offCompItems_le_linear hw hNU hhdr.fits_U).trans (by linarith only [hN4])
+    (offCompItems_le_linear hw hNU hhdr.fits_U).trans (by clear * - hN4; omega)
   have hiw_lin : iw ≤ 4 :=
     (compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N) (n := 1) hw hU.le hV).trans
       (by decide)
@@ -385,9 +292,10 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     hex_z0.seq_eq (hex_st5.seq_eq (hex_st6.seq_eq (hex_st7.seq_eq
       (hex_c8.seq_eq (hex_add.seq_eq (hex_sub.seq_eq
         (hex_sh.mono hc_sh (fun _ h => h))))))))
-  exact ⟨z, _, hex_tail, by linarith only, compactedRep_empty hzb hfr_sub hhdr_z,
-    by simp [z, shrinkPost, y₇, RData.set, hy₄_base],
-    fun addr haddr => (hz_lt8 addr (by omega)).trans (hy₄_lt5 addr (by omega))⟩
+  exact ⟨z, _, hex_tail, by clear * -; omega, compactedRep_empty hzb hfr_sub hhdr_z,
+    (hf_sh _ rfl).trans (by simp [y₇, y₆, y₅, RData.set, hy₄_base]),
+    fun addr haddr =>
+      (hz_lt8 addr (Nat.lt_add_right _ haddr)).trans (hy₄_lt5 addr (Nat.lt_add_right _ haddr))⟩
 
 /-- **Deterministic Singleton Delete (`deleteLastOneCode_demonicExec`):**
 From an active singleton epoch (`n = 1`, `EpochValid U 1 N`) at `base` with seed `θ`:
@@ -449,8 +357,7 @@ theorem deleteLastOneCode_demonicExec {U V w N n_init base : ℕ}
       hrep_z.bounded, hz_base, hbelow_z, ?_⟩
     rw [ite_eq_left hsome]
     refine ⟨hs_empty, hrep_z, ?_⟩
-    unfold deleteLastOneCharge
-    linarith only [hc_r, hc_h, hf1]
+    unfold deleteLastOneCharge; omega
   · have hnc_eq : ¬(Cond.eq mU0 mArgU).Holds y.toData := fun h =>
       hsome ((Fin.ext (hy_u0.symm.trans (h.trans (hy_argu.trans hu_reg))) :
         (⟨u₀, hu₀_lt⟩ : Fin U) = u) ▸ hs₀ ▸ rfl)
@@ -463,11 +370,10 @@ theorem deleteLastOneCode_demonicExec {U V w N n_init base : ℕ}
       fun a ha => hy_mem a (by unfold offScratch epochHdrWords at ha; omega)
     refine ⟨z, _, hex_r.seq_eq (RDemonicExec.branch_neg hnc_eq hex_nop),
       hyb.set (hyb.regs_fits mZero), by simp [z, RData.set, hy_base],
-      fun addr haddr => hy_mem addr (fun h => by linarith only [haddr, h.1]), ?_⟩
+      fun addr haddr => hy_mem addr (fun h => by omega), ?_⟩
     rw [ite_eq_right hsome]
     refine ⟨hs_same, hyf.trans hfr, compactedSplitRep_of_scratch_mod hw hsplit hyf hout_scr,
       by simp only [inEpochPotential, compGmAt_eq_of_scratch_mod hw hout_scr], ?_⟩
-    unfold deleteLastOneCharge
-    linarith only [hc_r, hf1]
+    unfold deleteLastOneCharge; omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

@@ -948,19 +948,6 @@ private theorem blsWordBankFinish_eq
         ← sub_eq_add_neg, P.decode₀_encode]
       rfl
 
-private theorem runWith_pure_interpret_rawWordSpec {Store α : Type}
-    (handler : (q : Bool × List Bool) → StateT Store Id (RawWordSpec q))
-    (prog : OracleComp RawWordSpec α) (st : Store) :
-    ProbOracleComp.runWith (fun req st => PMF.pure (handler req st))
-        (OracleComp.interpret (fun req => ProbOracleComp.query req) prog) st =
-      PMF.pure ((OracleComp.interpret handler prog).run st) := by
-  induction prog using OracleComp.induction generalizing st with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.pure_bind, StateT.run_bind]
-    exact ih _ _
-
 private theorem coCdhExperiment_blsBanked_det
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -1081,18 +1068,10 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_le
       List.ext_getElem
         (by simp only [List.length_map, List.length_zip, List.length_ofFn, min_self, budget, K])
         fun i _ _ => by simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
-    rw [hzip, ProbOracleComp.eval_runState, savedWordReplay_eq_interpret]
-    simp only [ProbComp.eval_pure, Prod.mk.eta]
-    have hrun := runWith_pure_interpret_rawWordSpec
-      (blsBankWordHandler P.toPairingGroupFamily
-        ⟨n, d, P.G₀.encode d (α • P.G₀.generator d), P.G₁.encode d (α • P.G₁.generator d),
-          P.G₀.encode d (β • P.G₀.generator d), s,
-          List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample)⟩)
-      (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-        c e keyC keyD (n, P.G₁.encode d (α • P.G₁.generator d), s))
-      ⟨[], false, List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample)⟩
-    dsimp only [blsBankWordHandler] at hrun
-    rw [hrun, PMF.pure_bind]
+    rw [hzip, ProbOracleComp.runState, interpret_sumHandler_savedWordReplay,
+      ← OracleComp.map_run_interpret (m := Id) (n := ProbComp)
+        (IsMonadHom.mk' (fun _ => rfl) (fun _ _ => (pure_bind _ _).symm)),
+      ProbComp.eval_pure, PMF.pure_bind]
     exact congrArg (fun z => PMF.pure (decide (z = (α * β) • P.G₀.generator d)))
       (P.coCdhExperiment_blsBanked_det d machine c e keyC keyD n α β s cs rhosN)
   have hRHS_eq :

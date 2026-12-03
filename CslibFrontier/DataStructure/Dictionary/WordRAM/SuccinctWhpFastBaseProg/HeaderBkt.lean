@@ -21,7 +21,7 @@ fast-mode control predicates on `FastMemRep`:
 
 1. Header word accessors (`readHdrProg`, `writeHdrProg`, `updateFastHdr`, `readOldEpProg`).
 2. Bucket scalar metadata accessors (`getBktField`, `setBktField`, `readBktFieldGenProg`,
-   `writeBktFieldGenProg`, `readLiveSaltIdxGenProg`, `fpOfSaltOpt_lt`).
+   `writeBktFieldGenProg`, `readLiveSaltIdxGenProg`).
 3. Dirty-bucket queue accessors (`readDirtyBucketGenProg`, `pushDirtyBucketGenProg`).
 4. Control predicates (`inLiveTreeProg`, `readRebActiveBGenProg`).
 
@@ -864,13 +864,6 @@ theorem readLiveSaltIdxGenProg_spec {c U V w n_max base b : ℕ}
   have hrole := ExactReadSpec.of
     (readBktFieldGenProg_spec henv hb (by decide : 2 < 10) hrep (s := s))
   exact ExactReadSpec.toAnd (hsalt.bind <| hrole.bind <| .pure _) rfl rfl
-
-theorem fpOfSaltOpt_lt (c U n_max salt kv : ℕ) (θ₂ : FpSeed c U n_max) :
-    (if hs : salt < sMaxWhp c n_max then
-      if hu : kv < U then fpHash c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
-     else 0) < 2 ^ fpBitsWhp n_max := by
-  split_ifs with hs hu
-  exacts [fpHash_lt c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩, Nat.two_pow_pos _, Nat.two_pow_pos _]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

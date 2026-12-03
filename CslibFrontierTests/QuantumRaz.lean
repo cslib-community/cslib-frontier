@@ -8,9 +8,11 @@ module
 
 import CslibFrontier.Foundations.Quantum.Bell
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
+import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Uniform
 
-/-! Finite positive-information witness for Quantum Raz's coordinate information bound. -/
+/-! Finite positive-information witnesses for Quantum Raz's coordinate and transcript-averaged
+information bounds. -/
 
 set_option linter.privateModule false
 
@@ -18,7 +20,9 @@ namespace CslibFrontierTests.QuantumRaz
 
 open Cslib.Quantum Matrix
 open scoped BigOperators ComplexOrder MatrixOrder
-open Cslib.Probability.PMF (pi uniformOfFintype uniformOfFintype_apply)
+open Cslib.Probability.PMF (bind_map_prodMk_apply coin coin_apply_toReal conditionalSnd
+  conditionalSnd_bind_pair map_fst_bind_pair mem_support_uniformOfFintype pi pi_apply
+  uniformOfFintype uniformOfFintype_apply)
 
 private noncomputable def maximallyMixedQubit : Matrix Bool Bool ℂ :=
   (1 / 2 : ℝ) • 1
@@ -124,5 +128,56 @@ example :
         ⟨fun _ h => h, fun z _ => supportLE_maximallyMixedQubit (pureState (ket (z 0)))⟩
     rw [relativeEntropy_of_supportLE hs]
     exact WithTop.coe_lt_top _
+
+private noncomputable def transcriptBitSource : PMF (Bool × (Fin 1 → Bool)) :=
+  (uniformOfFintype Bool).bind fun t => uniformBitTuple.map (t, ·)
+
+private noncomputable def transcriptBitReference (t : Bool) (_ : Fin 1) : PMF Bool :=
+  if t then coin ⟨1 / 4, by constructor <;> norm_num⟩ else uniformOfFintype Bool
+
+private theorem transcriptBitReference_support (t b : Bool) :
+    b ∈ (transcriptBitReference t 0).support := by
+  cases t
+  · exact mem_support_uniformOfFintype b
+  · rw [PMF.mem_support_iff]
+    intro hzero
+    have h := congrArg ENNReal.toReal hzero
+    change (coin ⟨1 / 4, _⟩ b).toReal = (0 : ENNReal).toReal at h
+    rw [coin_apply_toReal, ENNReal.toReal_zero] at h
+    cases b <;> norm_num at h
+
+/-- Both transcripts have positive source weight and encode a bit in orthogonal states.
+The reference changes its question law with the transcript and has finite divergence. -/
+example :
+    let ρ (z : Bool × (Fin 1 → Bool)) := pureState (ket (z.2 0))
+    let q := uniformOfFintype Bool
+    let I := ∑ t, (((transcriptBitSource.map Prod.fst) t).toReal : WithTop ℝ) *
+      mutualInformation (classicalQuantumMarginal (conditionalSnd transcriptBitSource t)
+        (fun y => ρ (t, y)) (fun y => y 0))
+    let D := relativeEntropy (classicalQuantumState transcriptBitSource ρ)
+      (classicalQuantumState (q.bind fun t => (pi (transcriptBitReference t)).map (t, ·))
+        (fun _ => maximallyMixedQubit))
+    0 < I ∧ I ≤ D ∧ D < ⊤ := by
+  dsimp only
+  have hρ (z : Bool × (Fin 1 → Bool)) := isDensityMatrix_pureState (norm_ket (z.2 0))
+  refine ⟨?_, ?_, ?_⟩
+  · have hcond (t : Bool) : conditionalSnd transcriptBitSource t = uniformBitTuple :=
+      conditionalSnd_bind_pair _ _ t (mem_support_uniformOfFintype t)
+    rw [show transcriptBitSource.map Prod.fst = uniformOfFintype Bool from
+      map_fst_bind_pair _ _, Fintype.sum_bool]
+    simp only [hcond, uniformBitTuple_marginal, uniformQubit_information, uniformBool_weight]
+    rw [← WithTop.coe_mul, ← WithTop.coe_add, WithTop.coe_pos]
+    have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
+    positivity
+  · simpa only [Fin.sum_univ_one, Function.comp_def] using
+      sum_weighted_coordinate_mutualInformation_le_relativeEntropy (fun _ : Fin 1 => Bool)
+        transcriptBitSource hρ (uniformOfFintype Bool) transcriptBitReference
+        (fun _ => maximallyMixedQubit_density)
+  · refine (relativeEntropy_of_supportLE ?_).trans_lt (WithTop.coe_lt_top _)
+    refine (supportLE_classicalQuantumState_iff _ _ hρ).mpr
+      ⟨?_, fun z _ => supportLE_maximallyMixedQubit (pureState (ket (z.2 0)))⟩
+    rintro ⟨t, z⟩ _
+    rw [PMF.mem_support_iff, bind_map_prodMk_apply, pi_apply, Fin.prod_univ_one]
+    exact mul_ne_zero (mem_support_uniformOfFintype t) (transcriptBitReference_support t (z 0))
 
 end CslibFrontierTests.QuantumRaz
