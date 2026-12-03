@@ -1,0 +1,491 @@
+"""Unit tests for scripts/check_dead_code.py."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import check_dead_code as cdc  # noqa: E402
+
+HEADER = "module\n-- upstream: candidate\n\npublic import CslibFrontier.Init\n\npublic section\n\n"
+
+
+class OrphanedPrivateDeclTests(unittest.TestCase):
+    def check(self, body: str, rel: str = "CslibFrontier/Demo.lean") -> list[cdc.Finding]:
+        return cdc.scan_text(HEADER + body, rel)
+
+    def test_detects_orphaned_theorem_lemma_def_abbrev(self) -> None:
+        body = (
+            "private theorem unused_thm : True := trivial\n"
+            "private lemma unused_lem : True := trivial\n"
+            "private def unused_def : Nat := 1\n"
+            "private noncomputable abbrev unused_abbrev := Nat\n"
+            "noncomputable private def unused_reordered : Nat := 2\n"
+            "theorem live : True := trivial\n"
+        )
+        found = self.check(body)
+        self.assertEqual(
+            [(f.kind, f.name) for f in found],
+            [
+                ("private", "unused_thm"),
+                ("private", "unused_lem"),
+                ("private", "unused_def"),
+                ("private", "unused_abbrev"),
+                ("private", "unused_reordered"),
+            ],
+        )
+
+    def test_used_private_decl_is_clean(self) -> None:
+        body = (
+            "private def helper (n : Nat) : Nat := n + 1\n"
+            "private theorem helper_pos (n : Nat) : 0 < helper n := Nat.succ_pos n\n"
+            "theorem main_thm (n : Nat) : 0 < helper n := helper_pos n\n"
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_self_recursive_uncalled_private_def_is_flagged(self) -> None:
+        body = (
+            "private def loop : Nat → Nat\n"
+            "  | 0 => 0\n"
+            "  | n + 1 => loop n\n"
+            "theorem other : True := trivial\n"
+        )
+        found = self.check(body)
+        self.assertEqual([(f.kind, f.name) for f in found], [("private", "loop")])
+
+    def test_mutual_recursion_between_two_private_defs_is_not_false_positive(self) -> None:
+        body = (
+            "mutual\n"
+            "private def isEven : Nat → Bool\n"
+            "  | 0 => true\n"
+            "  | n + 1 => isOdd n\n"
+            "private def isOdd : Nat → Bool\n"
+            "  | 0 => false\n"
+            "  | n + 1 => isEven n\n"
+            "end\n"
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_dotted_name_dot_notation_qualified_and_unqualified_calls(self) -> None:
+        body = (
+            "structure Box where\n"
+            "  val : Nat\n"
+            "private theorem Box.used_dot (b : Box) : b.val = b.val := rfl\n"
+            "private theorem Box.used_qual (b : Box) : b.val = b.val := rfl\n"
+            "private theorem Box.used_bare (b : Box) : b.val = b.val := rfl\n"
+            "private theorem Box.unused_dot (b : Box) : b.val = b.val := rfl\n"
+            "theorem caller (b : Box) : b.val = b.val := by\n"
+            "  have _ := b.used_dot\n"
+            "  have _ := Box.used_qual b\n"
+            "  exact used_bare b\n"
+        )
+        found = self.check(body)
+        self.assertEqual([(f.kind, f.name) for f in found], [("private", "Box.unused_dot")])
+
+    def test_guillemet_escaped_and_universe_polymorphic_names(self) -> None:
+        body = (
+            "private def «my helper» : Nat := 1\n"
+            "private def «unused helper» : Nat := 2\n"
+            "private def «plain» : Nat := 3\n"
+            "private theorem poly_used.{u} (α : Type u) : α → α := id\n"
+            "private theorem poly_dead.{u} (α : Type u) : α → α := id\n"
+            "def useAll : Nat := «my helper» + plain\n"
+            "theorem usePoly : Nat → Nat := poly_used Nat\n"
+        )
+        found = self.check(body)
+        self.assertEqual(
+            [(f.kind, f.name) for f in found],
+            [("private", "«unused helper»"), ("private", "poly_dead")],
+        )
+
+    def test_comments_and_docstrings_do_not_count_as_references(self) -> None:
+        body = (
+            "private theorem only_in_comment : True := trivial\n"
+            "-- Mentioning only_in_comment in a line comment\n"
+            "/- Nested /- only_in_comment -/ comment -/\n"
+            "/-- Docstring mentioning `only_in_comment`. -/\n"
+            "theorem other : True := trivial\n"
+        )
+        found = self.check(body)
+        self.assertEqual([(f.kind, f.name) for f in found], [("private", "only_in_comment")])
+
+    def test_string_interpolation_counts_as_reference(self) -> None:
+        body = (
+            'private def supported : String := "a, b"\n'
+            'def errMsg (w : String) : String := s!"unsupported {w} (supported: {supported})"\n'
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_substring_identifier_does_not_count_as_reference(self) -> None:
+        body = (
+            "private theorem foo : True := trivial\n"
+            "theorem foo_bar : True := trivial\n"
+            "theorem my_foo : True := foo_bar\n"
+            "theorem foo' : True := my_foo\n"
+        )
+        found = self.check(body)
+        self.assertEqual([(f.kind, f.name) for f in found], [("private", "foo")])
+
+    def test_attribute_registered_private_decls_are_ignored(self) -> None:
+        body = (
+            "@[simp] private theorem simp_helper : True := trivial\n"
+            "@[local simp]\n"
+            "private lemma local_simp_helper : True := trivial\n"
+            "@[fun_prop] private theorem fp_helper : True := trivial\n"
+            "@[ext] private theorem ext_helper : True := trivial\n"
+            "@[wram_arith] private theorem wram_helper : True := trivial\n"
+            "@[aesop safe] private theorem aesop_helper : True := trivial\n"
+            "set_option maxHeartbeats 400000 in\n"
+            "@[grind]\n"
+            "private theorem after_prefix_attr : True := trivial\n"
+            "private theorem later_attr : True := trivial\n"
+            "attribute [local simp] later_attr\n"
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_non_checked_private_kinds_are_ignored(self) -> None:
+        body = (
+            "private instance : Inhabited Unit := ⟨()⟩\n"
+            "private structure LocalRec where\n"
+            "  x : Nat\n"
+            "private inductive LocalInd | a | b\n"
+            "private class LocalClass (α : Type) where\n"
+            "  tag : Nat\n"
+            "private opaque LocalOpaque : Nat\n"
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_prefix_commands_report_exact_declaration_line(self) -> None:
+        body = (
+            "open Nat\n"
+            "  List in\n"
+            "set_option maxHeartbeats 200000 in\n"
+            "private theorem after_prefixes : True := trivial\n"
+        )
+        found = self.check(body)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].name, "after_prefixes")
+        # HEADER has 7 lines, `after_prefixes` is on line 11.
+        self.assertEqual(found[0].line, HEADER.count("\n") + 4)
+
+    def test_following_simproc_and_encoding_commands_start_new_commands(self) -> None:
+        body = (
+            "private meta def reduceHelper (e : Nat) : Nat := e\n"
+            "simproc [fo_realize] reduceThing (Nat.succ _) := reduceHelper\n"
+            "private def encHelper : Nat := 1\n"
+            "word_enc_structure encMyStruct : MyStruct where\n"
+            "  field := encHelper\n"
+            "private def indHelper : Nat := 2\n"
+            "enc_inductive encMyInd : MyInd where\n"
+            "  ctor := indHelper\n"
+        )
+        self.assertEqual(self.check(body), [])
+
+    def test_module_docstring_main_section_exempts_private_main_results(self) -> None:
+        text = (
+            "module\n-- upstream: candidate\n\n"
+            "public import CslibFrontier.Init\n\n"
+            "/-!\n# Internal equivalence\n\n"
+            "Also mentions `prose_only` outside Main sections.\n\n"
+            "## Main results\n\n"
+            "* `main_private_thm`: advertised module result.\n"
+            "-/\n\n"
+            "private theorem main_private_thm : True := trivial\n"
+            "private theorem prose_only : True := trivial\n"
+        )
+        found = cdc.scan_text(text, "CslibFrontier/InternalEquiv.lean")
+        self.assertEqual([(f.kind, f.name) for f in found], [("private", "prose_only")])
+
+    def test_namespace_scopes_qualify_finding_key(self) -> None:
+        body = (
+            "namespace Foo.Bar\n"
+            "private theorem orphan : True := trivial\n"
+            "end Foo.Bar\n"
+        )
+        found = self.check(body)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].name, "Foo.Bar.orphan")
+
+    def test_test_files_do_not_flag_private_declarations(self) -> None:
+        body = (
+            "private def witness : Nat := 42\n"
+            "private theorem test_case : 1 + 1 = 2 := rfl\n"
+        )
+        self.assertEqual(self.check(body, rel="CslibFrontierTests/Sample.lean"), [])
+        self.assertEqual(self.check(body, rel="CslibFrontierKiCadTests/Sample.lean"), [])
+
+
+class UnusedTacticImportTests(unittest.TestCase):
+    def check(self, text: str, rel: str = "CslibFrontier/Demo.lean") -> list[cdc.Finding]:
+        return cdc.scan_text(text, rel)
+
+    def test_flags_all_tracked_unused_tactic_imports(self) -> None:
+        imports = "\n".join(f"import {mod}" for mod in sorted(cdc.TACTIC_IMPORTS))
+        text = f"module\npublic import CslibFrontier.Init\n{imports}\n\ntheorem t : True := trivial\n"
+        found = self.check(text)
+        self.assertEqual([f.name for f in found], sorted(cdc.TACTIC_IMPORTS))
+        self.assertTrue(all(f.kind == "import" for f in found))
+
+    def test_tactic_variants_and_bang_forms_satisfy_imports(self) -> None:
+        cases = [
+            ("Mathlib.Tactic.Ring", "by ring"),
+            ("Mathlib.Tactic.Ring", "by ring_nf!"),
+            ("Mathlib.Tactic.Ring", "by ring1"),
+            ("Mathlib.Tactic.Ring.RingNF", "by ring_nf"),
+            ("Mathlib.Tactic.Linarith", "by linarith!"),
+            ("Mathlib.Tactic.Linarith", "by nlinarith only [h]"),
+            ("Mathlib.Tactic.NormNum", "by norm_num"),
+            ("Mathlib.Tactic.NormNum", "by norm_num1"),
+            ("Mathlib.Tactic.NormNum", "by norm_cast"),
+            ("Mathlib.Tactic.Positivity", "by positivity"),
+            ("Mathlib.Tactic.Positivity", "by gcongr"),
+            ("Mathlib.Tactic.Positivity", "by field_simp"),
+            ("Mathlib.Tactic.Positivity", "by nlinarith"),
+            ("Mathlib.Tactic.FieldSimp", "by field_simp"),
+            ("Mathlib.Tactic.FieldSimp", "by simp only [field, h]"),
+            ("Mathlib.Tactic.FinCases", "by fin_cases i"),
+            ("Mathlib.Tactic.IntervalCases", "by interval_cases n"),
+            ("Mathlib.Tactic.LinearCombination", "by linear_combination' h"),
+            ("Mathlib.Tactic.Abel", "by abel_nf!"),
+            ("Mathlib.Tactic.GCongr", "@[gcongr] theorem t : True := trivial"),
+            ("Mathlib.Tactic.GCongr", "by rel [h]"),
+            ("Mathlib.Tactic.NoncommRing", "by noncomm_ring"),
+            ("Mathlib.Tactic.Tauto", "by tauto"),
+            ("Mathlib.Tactic.SplitIfs", "by split_ifs"),
+            ("Mathlib.Tactic.Group", "by group"),
+            ("Mathlib.Tactic.Zify", "by zify"),
+        ]
+        for mod, snippet in cases:
+            with self.subTest(mod=mod, snippet=snippet):
+                body = snippet if snippet.startswith("@[") else f"theorem t : True := {snippet}"
+                text = f"module\nimport {mod}\n\n{body}\n"
+                self.assertEqual(self.check(text), [])
+
+    def test_comments_strings_and_substrings_do_not_satisfy_tactic_import(self) -> None:
+        text = (
+            "module\n"
+            "import Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Linarith\n\n"
+            "-- by ring; linarith\n"
+            'def ring_hom : String := "ring linarith"\n'
+            "theorem my_ring : True := trivial\n"
+        )
+        found = self.check(text)
+        self.assertEqual(
+            [(f.line, f.name) for f in found],
+            [(2, "Mathlib.Tactic.Ring"), (3, "Mathlib.Tactic.Linarith")],
+        )
+
+    def test_skips_public_meta_import_all_keep_all_and_hub_files(self) -> None:
+        cases = [
+            "module\npublic import Mathlib.Tactic.Ring\n\ntheorem t : True := trivial\n",
+            "module\npublic meta import Mathlib.Tactic.NormNum\n\ntheorem t : True := trivial\n",
+            "module\nmeta import Mathlib.Tactic.Linarith\n\ntheorem t : True := trivial\n",
+            "module\nimport all Mathlib.Tactic.Ring\n\ntheorem t : True := trivial\n",
+            "module -- shake: keep-all\nimport Mathlib.Tactic.Ring\n\ntheorem t : True := trivial\n",
+            "module\nimport Mathlib.Tactic.Ring\nimport CslibFrontier.Init\n",
+        ]
+        for text in cases:
+            with self.subTest(text=text):
+                self.assertEqual(self.check(text), [])
+
+    def test_checks_test_files_for_unused_tactic_imports(self) -> None:
+        text = "import Mathlib.Tactic.FieldSimp\n\nexample : 1 = 1 := rfl\n"
+        found = self.check(text, rel="CslibFrontierTests/Demo.lean")
+        self.assertEqual([(f.line, f.kind, f.name) for f in found], [(1, "import", "Mathlib.Tactic.FieldSimp")])
+
+
+class ImportAllTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_non_git_import_all_exemption_and_comment_safety(self) -> None:
+        self.write(
+            "CslibFrontier/Sub/Target.lean",
+            HEADER + "private theorem exposed_via_all : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Sub/CommentOnly.lean",
+            HEADER + "private theorem still_orphaned : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/Nested/Consumer.lean",
+            "module\nimport all CslibFrontier.Sub.Target\n"
+            "-- import all CslibFrontier.Sub.CommentOnly\n"
+            "/-! import all CslibFrontier.Sub.CommentOnly -/\n"
+            "example : True := trivial\n",
+        )
+        found = cdc.scan_tree(
+            self.root,
+            ["CslibFrontier/Sub/Target.lean", "CslibFrontier/Sub/CommentOnly.lean"],
+            parallel=False,
+        )
+        self.assertEqual(
+            [(f.path, f.name) for f in found],
+            [("CslibFrontier/Sub/CommentOnly.lean", "still_orphaned")],
+        )
+
+    def test_empty_candidates_skips_scan(self) -> None:
+        with mock.patch.object(cdc.ccf, "git", side_effect=AssertionError("should not scan")):
+            self.assertEqual(cdc.find_import_all_targets(self.root, set()), set())
+
+
+class ChangedFilesAndCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.write(
+            "CslibFrontier/Preexisting.lean",
+            "module\n"
+            "import Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Linarith\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "private theorem live_helper : True := trivial\n"
+            "theorem main_thm (n : Nat) : n = n := by\n"
+            "  have _ := live_helper\n"
+            "  linarith\n",
+        )
+        self.write(
+            "CslibFrontier/Exported.lean",
+            HEADER + "private theorem exported_priv : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def git(self, *args: str) -> str:
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        return subprocess.check_output(["git", *args], cwd=self.root, env=env, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cdc.main(list(argv), root=self.root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_clean_tree_passes(self) -> None:
+        code, out, err = self.run_main("--base", "origin/main")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("0 changed Lean file(s)", out)
+
+    def test_preexisting_findings_in_modified_file_do_not_block_even_when_lines_shift(self) -> None:
+        self.write(
+            "CslibFrontier/Preexisting.lean",
+            "module\n"
+            "-- inserted comment shifting line numbers\n"
+            "import Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Linarith\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "private theorem live_helper : True := trivial\n"
+            "theorem main_thm (n : Nat) : n = n := by\n"
+            "  have _ := live_helper\n"
+            "  linarith\n",
+        )
+        code, out, err = self.run_main("--base", "origin/main")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("pre-existing dead-code finding(s)", out)
+        self.assertIn("old_dead", out)
+        self.assertIn("Mathlib.Tactic.Ring", out)
+
+        # `--whole-file` enforces pre-existing findings in touched files too.
+        code_wf, _, err_wf = self.run_main("--base", "origin/main", "--whole-file")
+        self.assertEqual(code_wf, 1)
+        self.assertIn("old_dead", err_wf)
+        self.assertIn("Mathlib.Tactic.Ring", err_wf)
+
+    def test_refactor_orphaning_existing_helper_and_tactic_import_fails(self) -> None:
+        self.write(
+            "CslibFrontier/Preexisting.lean",
+            "module\n"
+            "import Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Linarith\n\n"
+            "private theorem old_dead : True := trivial\n"
+            "private theorem live_helper : True := trivial\n"
+            "theorem main_thm (n : Nat) : n = n := rfl\n",
+        )
+        code, out, err = self.run_main("--base", "origin/main")
+        self.assertEqual(code, 1)
+        # Pre-existing `old_dead` and `Ring` stay non-blocking notes; newly orphaned
+        # `live_helper` and `Linarith` fail on stderr.
+        self.assertIn("live_helper", err)
+        self.assertIn("Mathlib.Tactic.Linarith", err)
+        self.assertNotIn("old_dead", err)
+        self.assertNotIn("Mathlib.Tactic.Ring", err)
+        self.assertIn("old_dead", out)
+
+    def test_added_and_untracked_files_are_checked_and_untracked_import_all_exempts(self) -> None:
+        self.write(
+            "CslibFrontier/Added.lean",
+            "module\nimport Mathlib.Tactic.FinCases\n\n"
+            "private theorem fresh_dead : True := trivial\n",
+        )
+        code, _, err = self.run_main("--base", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("fresh_dead", err)
+        self.assertIn("Mathlib.Tactic.FinCases", err)
+
+        # Adding an untracked `import all` consumer exempts `Added.lean`'s private declaration
+        # while keeping its unused tactic import flagged.
+        self.write(
+            "CslibFrontierTests/Sub/UseAdded.lean",
+            "module\nimport all CslibFrontier.Added\nexample : True := trivial\n",
+        )
+        code2, _, err2 = self.run_main("--base", "origin/main")
+        self.assertEqual(code2, 1)
+        self.assertNotIn("fresh_dead", err2)
+        self.assertIn("Mathlib.Tactic.FinCases", err2)
+
+    def test_all_report_and_list_modes(self) -> None:
+        code_all, out_all, _ = self.run_main("--all")
+        self.assertEqual(code_all, 1)
+        self.assertIn("old_dead", out_all)
+        self.assertIn("exported_priv", out_all)
+
+        code_rep, out_rep, _ = self.run_main("--report")
+        self.assertEqual(code_rep, 0)
+        self.assertIn("2 orphaned private declaration(s), 1 unused tactic import(s)", out_rep)
+
+        code_list, out_list, _ = self.run_main("--list", "CslibFrontier/Exported.lean")
+        self.assertEqual(code_list, 0)
+        self.assertIn("exported_priv", out_list)
+        self.assertNotIn("old_dead", out_list)
+
+    def test_base_without_merge_base_compares_directly(self) -> None:
+        self.git("checkout", "-q", "--orphan", "unrelated")
+        self.write(
+            "CslibFrontier/OrphanBranch.lean",
+            "module\nimport Mathlib.Tactic.Abel\n\ntheorem ok : True := trivial\n",
+        )
+        self.git("add", "CslibFrontier/OrphanBranch.lean")
+        self.git("commit", "-qm", "orphan")
+        code, _, err = self.run_main("--base", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("Mathlib.Tactic.Abel", err)
+
+
+if __name__ == "__main__":
+    unittest.main()
