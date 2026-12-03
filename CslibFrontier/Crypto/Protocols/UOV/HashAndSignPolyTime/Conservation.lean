@@ -40,7 +40,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
