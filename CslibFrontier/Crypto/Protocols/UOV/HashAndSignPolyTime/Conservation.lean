@@ -40,6 +40,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -139,15 +140,8 @@ private theorem bind_congr_of_cache_projection {α Y Good Bad Out : Type}
     (hstep : ∀ a ∈ μ.support, (proj a).2.2 = bad →
       wordStep a = typedStep ((proj a).1, (proj a).2.1)) :
     μ.bind wordStep = ν.bind typedStep := by
-  have hgood := congrArg (PMF.map (fun b : Y × (Good × Bad) => (b.1, b.2.1))) h
-  simp only [PMF.map_comp, Function.comp_def, Prod.eta] at hgood
-  replace hgood := hgood.trans (PMF.map_id ν)
-  rw [← hgood, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun a ha => hstep a ha ?_
-  have hmem := (PMF.mem_support_map_iff proj μ (proj a)).2 ⟨a, ha, rfl⟩
-  rw [h, PMF.mem_support_map_iff] at hmem
-  obtain ⟨yg, _, he⟩ := hmem
-  exact congrArg (fun b => b.2.2) he.symm
+  apply PMF.bind_congr_of_map_eq_map h (fun p => (p.1, p.2.1)) (fun _ => rfl)
+  exact fun a ha he => hstep a ha (congrArg (fun p => p.2.2) he)
 
 private noncomputable def wordTypedStep {Sig Q State : Type} (tLen : ℕ)
     (parse : List Bool → Option Q) (sigToWord : Sig → List Bool)
@@ -577,11 +571,9 @@ private theorem eval_detCommitmentBindingReductionWord_eq
           refine ⟨?_, ?_⟩
           · have hRo1 := lookupOrSampleWord_map_ofList tLen parseWordTag? wordTagEmbed
               parseWordTag?_iff_wordTagEmbed roCache
-              (AnonymousToken.Conservation.wordTag
-                (com n ck sr.inputNote.nullifier sr.inputNote.context
-                  sr.inputNote.credit sr.oldOpening)
-                sr.inputNote.refund)
-            rw [parseWordTag?_wordTag] at hRo1
+              (AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
+                sr.inputNote sr.oldOpening)
+            simp only [AnonymousToken.Credit.target, parseWordTag?_wordTag] at hRo1
             refine bind_congr_of_cache_projection hRo1 fun ⟨y, ro⟩ hy hbad => ?_
             dsimp only at hbad
             have ⟨hyLen, hro⟩ := lookupOrSampleWord_support_eq hRoInv hy
@@ -887,11 +879,9 @@ private theorem romBindingExperiment_wordDetScheme_eq_toTyped
         PMF.pure_bind]
       have hRo1 := lookupOrSampleTarget_map_split tLen parseWordTag? wordTagEmbed
         parseWordTag?_iff_wordTagEmbed roCache
-        (AnonymousToken.Conservation.wordTag
-          (com n ck sr.inputNote.nullifier sr.inputNote.context
-            sr.inputNote.credit sr.oldOpening)
-          sr.inputNote.refund)
-      rw [parseWordTag?_wordTag] at hRo1
+        (AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
+          sr.inputNote sr.oldOpening)
+      simp only [AnonymousToken.Credit.target, parseWordTag?_wordTag] at hRo1
       refine bind_congr_of_cache_projection hRo1 fun ⟨y, ro⟩ _ hbad => ?_
       dsimp only at hbad
       have hcheck : (toBoundedTyped sys n bound).check pk y (wordToSig sr.signature) =

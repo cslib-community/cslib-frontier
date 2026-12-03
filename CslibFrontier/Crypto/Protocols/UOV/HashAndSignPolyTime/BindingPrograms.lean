@@ -395,13 +395,12 @@ private theorem computableInPolyTime_romFindBindingCollision
       else
         return (encOption encBits none, ((roCache, invCache), accepted))
     | .spend sr =>
-      let tgtCom := com n ck sr.inputNote.nullifier sr.inputNote.context
-        sr.inputNote.credit sr.oldOpening
       if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
           sr.changeCommitment) &&
           decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
           !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
-        let m₁ := AnonymousToken.Conservation.wordTag tgtCom sr.inputNote.refund
+        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
+          sr.inputNote sr.oldOpening
         let (y₁, roCache₁) ← lookupOrSampleWord (sys.targetLen n) m₁ roCache
         if sys.wordCheck n pk y₁ (decodePreimageWord sr.signature) then
           detBindingSignWord sys n sk roCache₁ invCache accepted (.spend sr)
@@ -564,8 +563,9 @@ private theorem isPPTOn_detBindingHandlerWord (sys : WordTrapdoorPreimageSystem)
   have hro := isPPTOn_lookupOrSampleWord
   have hinv := isPPTOn_lazyInvertWord sys
   dsimp only [detBindingHandlerWord, detBindingSignWord,
-    AnonymousToken.Conservation.Request.signedMessage, encHandlerCall, bindingCallerEnc,
-    AnonymousToken.encParamInput, AnonymousToken.Conservation.SpendRequest.inputNote]
+    AnonymousToken.Conservation.Request.signedMessage, AnonymousToken.Credit.target,
+    encHandlerCall, bindingCallerEnc, AnonymousToken.encParamInput,
+    AnonymousToken.Conservation.SpendRequest.inputNote]
   refine IsPPTOn.cond (by fun_prop) (by ppt) ?_
   refine isPPTOn_requestCases (by fun_prop) ?_ ?_
   · refine IsPPTOn.cond (by polytime) ?_ (by ppt)
@@ -730,7 +730,8 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
         rw [hreq] at hDec
         obtain ⟨hm1L, hm2L⟩ := bindingSpend_wordTag_len_le hL.1 hL.2.1 hDec hComB
         supp_cases hsupp [detBindingHandlerWord, detBindingSignWord,
-          AnonymousToken.Conservation.Request.signedMessage, hreq, apply_ite ProbComp.eval,
+          AnonymousToken.Conservation.Request.signedMessage, AnonymousToken.Credit.target, hreq,
+          apply_ite ProbComp.eval,
           Bool.false_eq_true, Prod.exists]
         · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩
           rcases lookupOrSampleWord_support hro₁Inv ‹_› with ⟨hy₂L, hro₂Inv, hro₂L⟩
@@ -791,14 +792,13 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
       else
         return (encOption encBits none, (roCache, accepted))
     | .spend sr =>
-      let tgtCom := com n ck sr.inputNote.nullifier sr.inputNote.context
-        sr.inputNote.credit sr.oldOpening
       if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
           sr.changeCommitment) &&
           decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
           !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
         let sigPair := parseSaltedSigWord (saltLen n) sr.signature
-        let m₁ := AnonymousToken.Conservation.wordTag tgtCom sr.inputNote.refund
+        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
+          sr.inputNote sr.oldOpening
         let (y₁, roCache₁) ←
           lookupOrSampleWord (sys.targetLen n) (encProd encBits encBits (m₁, sigPair.1)) roCache
         if sys.wordCheck n pk y₁ sigPair.2 then
@@ -842,8 +842,9 @@ private theorem isPPTOn_saltedBindingHandlerWord (sys : WordTrapdoorPreimageSyst
   have hcom' := computableInPolyTime_com_prod hcom
   have hro := isPPTOn_lookupOrSampleWord
   dsimp only [saltedBindingHandlerWord, saltedBindingSignWord,
-    AnonymousToken.Conservation.Request.signedMessage, encHandlerCall, bindingCallerEnc,
-    AnonymousToken.encParamInput, AnonymousToken.Conservation.SpendRequest.inputNote]
+    AnonymousToken.Conservation.Request.signedMessage, AnonymousToken.Credit.target,
+    encHandlerCall, bindingCallerEnc, AnonymousToken.encParamInput,
+    AnonymousToken.Conservation.SpendRequest.inputNote]
   refine IsPPTOn.cond (by fun_prop) (by ppt) ?_
   refine isPPTOn_requestCases (by fun_prop) ?_ ?_
   · refine IsPPTOn.cond (by polytime) ?_ (by ppt)
@@ -939,7 +940,8 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
         obtain ⟨hm1L, hm2L⟩ := bindingSpend_wordTag_len_le hL.1 hL.2.1 hDec hComB
         have hsp := parseSaltedSigWord_length (saltLen n) sr.signature
         supp_cases hsupp [saltedBindingHandlerWord, saltedBindingSignWord,
-          AnonymousToken.Conservation.Request.signedMessage, hreq, apply_ite ProbComp.eval,
+          AnonymousToken.Conservation.Request.signedMessage, AnonymousToken.Credit.target, hreq,
+          apply_ite ProbComp.eval,
           Bool.false_eq_true, Prod.exists, BitString.eval_sampleList,
           BitString.mem_support_uniformList_iff]
         · rcases lookupOrSampleWord_support hinv ‹_› with ⟨_, hro₁Inv, hro₁L⟩

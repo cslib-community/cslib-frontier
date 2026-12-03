@@ -30,6 +30,8 @@ from a good one (`toOuterMeasure_lift_eq_zero`).
 * `Cslib.Probability.PMF.map_eq_pure_iff`, `Cslib.Probability.PMF.ne_of_map_eq_pure`:
   deterministic pushforwards.
 * `Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support`: deterministic two-stage experiments.
+* `Cslib.Probability.PMF.bind_congr_of_map_eq_map`: compare mixtures through a common
+  representation with a left inverse.
 * `Cslib.Probability.PMF.forall_mem_support_bind`: support containment for a mixture.
 * `Cslib.Probability.PMF.snd_eq_of_mem_support_map_pair`,
   `Cslib.Probability.PMF.snd_eq_of_mem_support_lift`,
@@ -67,6 +69,24 @@ theorem ne_of_map_eq_pure {p q : PMF α} {f : α → β} {b c : β} (hp : p.map 
 theorem bind_eq_pure_of_forall_mem_support {p : PMF α} {f : α → PMF β} {b : β}
     (h : ∀ a ∈ p.support, f a = PMF.pure b) : p.bind f = PMF.pure b :=
   (bind_congr_on_support p f _ h).trans (PMF.bind_const p _)
+
+/-- Compare two mixtures when their sources agree after mapping into a common type. The second
+representation has a left inverse, and the continuations need to agree only on represented
+outcomes in the support of the first source. -/
+theorem bind_congr_of_map_eq_map {γ δ : Type*} {p : PMF α} {q : PMF β}
+    {f : α → γ} {g : β → γ} (h : p.map f = q.map g)
+    (recover : γ → β) (hleft : Function.LeftInverse recover g)
+    {k : α → PMF δ} {l : β → PMF δ}
+    (step : ∀ a ∈ p.support, f a = g (recover (f a)) → k a = l (recover (f a))) :
+    p.bind k = q.bind l := by
+  have hview := congrArg (PMF.map recover) h
+  rw [PMF.map_comp, PMF.map_comp, hleft.comp_eq_id, PMF.map_id] at hview
+  rw [← hview, PMF.bind_map]
+  refine bind_congr_on_support _ _ _ fun a ha => step a ha ?_
+  have hm := (PMF.mem_support_map_iff f p (f a)).2 ⟨a, ha, rfl⟩
+  rw [h, PMF.mem_support_map_iff] at hm
+  obtain ⟨b, _, hb⟩ := hm
+  rw [← hb, hleft]
 
 /-- A mixture stays in a set exactly when every continuation from a supported input stays in it. -/
 theorem forall_mem_support_bind {p : PMF α} {f : α → PMF β} {P : β → Prop} :
