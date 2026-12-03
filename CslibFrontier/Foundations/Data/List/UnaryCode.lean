@@ -27,7 +27,7 @@ with a prefix-free range. Concatenations of encoded words are uniquely decodable
 ## Main results
 
 * `List.isPrefixFree_range_unaryCode`: the range of the unary code is prefix-free.
-* `List.length_unaryCode`, `List.unaryCode_injective`: exact length and injectivity.
+* `List.unaryCode_injective`: the unary code is injective.
 * `List.flatMap_unaryCode_injective`: concatenated unary codes uniquely determine the sequence of
   numbers.
 * `List.primrec_unaryCode`: the unary encoding is primitive recursive.
@@ -46,23 +46,11 @@ sequences of numbers have distinct concatenated codes. -/
 @[simp] theorem length_unaryCode (n : ℕ) : (unaryCode n).length = n + 1 := by
   simp [unaryCode]
 
-private theorem unaryCode_succ (n : ℕ) : unaryCode (n + 1) = true :: unaryCode n := by
-  simp [unaryCode, List.replicate_succ]
-
 /-- The delimiter-terminated unary code has prefix-free range. -/
 theorem isPrefixFree_range_unaryCode : InformationTheory.IsPrefixFree (Set.range unaryCode) := by
-  rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ hp
-  induction a generalizing b with
-  | zero =>
-    cases b with
-    | zero => rfl
-    | succ b => simp [unaryCode, List.replicate_succ] at hp
-  | succ a ih =>
-    cases b with
-    | zero => simp [unaryCode, List.replicate_succ] at hp
-    | succ b =>
-      rw [unaryCode_succ, unaryCode_succ, List.cons_prefix_cons] at hp
-      rw [unaryCode_succ, unaryCode_succ, ih b hp.2]
+  rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hr⟩
+  simp only [unaryCode, List.append_assoc, List.singleton_append] at hr
+  exact congrArg unaryCode (List.replicate_true_append_false_inj hr).1
 
 theorem unaryCode_injective : Function.Injective unaryCode := by
   intro a b h

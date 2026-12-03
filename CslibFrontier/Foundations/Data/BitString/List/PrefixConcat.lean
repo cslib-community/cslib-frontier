@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
-public import Mathlib.Data.List.OfFn
+public import Mathlib.InformationTheory.Coding.PrefixFree
+import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import Mathlib.Data.List.OfFn
 
 /-!
 # Concatenations of prefix-free words
@@ -17,6 +18,7 @@ public import Mathlib.Data.List.OfFn
 Concatenating `n` words, each from a prefix-free set, gives a prefix-free set
 (`Cslib.BitString.isPrefixFree_flatten_ofFn`), and the concatenation determines the words
 (`Cslib.BitString.flatten_ofFn_injective`).
+
 ## Main definitions
 
 * `Cslib.BitString.concatSet`: concatenations of a fixed number of words from a set.
@@ -63,8 +65,6 @@ theorem flatten_ofFn_injective {S : Set (List ι)} (hS : IsPrefixFree S) {n : �
     obtain ⟨h0, htail⟩ := append_inj_of_isPrefixFree hS (hws 0) (hws' 0) h
     have ht := ih (ws := Fin.tail ws) (ws' := Fin.tail ws') (fun i => hws _) (fun i => hws' _)
       htail
-    funext i
-    refine Fin.cases h0 (fun j => ?_) i
-    exact congrFun ht j
+    exact funext (Fin.cases h0 (congrFun ht))
 
 end Cslib.BitString
