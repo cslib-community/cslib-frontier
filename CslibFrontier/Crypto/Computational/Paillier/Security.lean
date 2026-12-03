@@ -7,7 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Computational.Paillier
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -72,6 +75,10 @@ hypothesis `hsize` of `DCR.indcpaOn_paillier`: every modulus the generator outpu
   strict PPT.
 * `Cslib.Crypto.Paillier.DCR.indcpaOn_paillier`: DCR implies IND-CPA security of Paillier
   encryption ([KatzLindell2020], Theorem 15.13, with the hypothesis `hsize`).
+* `Cslib.Crypto.Paillier.advantage_publicKeyGameOn_dcrRealGame_le`,
+  `Cslib.Crypto.Paillier.advantage_gameOn_le_dcr_of_closeTo`,
+  `Cslib.Crypto.Paillier.DCR.indcpaOn_of_closeTo`: concrete and asymptotic DCR-to-IND-CPA
+  transfer for any key generator whose public-key marginal is `CloseTo` a `Desc` setup law.
 
 ## References
 
@@ -300,5 +307,111 @@ theorem DCR.indcpaOn_paillier {gen : ℕ → ProbComp Desc}
   exact negligible_of_le ((h5.add hmid).add h5) fun n =>
     Game.advantage_four_hop_le (advantage_gameOn_dcrRealGame_le hsize adversary false n)
       (advantage_gameOn_dcrRealGame_le hsize adversary true n)
+
+/-- For any balanced-modulus law `setup : ℕ → PMF Desc` whose primes at parameter `n` have at
+least `n` bits, the public-key IND-CPA experiment on `(setup n).map (fun d => encNat d.modulus)` is
+within `5 / 2 ^ n` of `dcrRealGame setup (dcrDistinguisher adversary bit) n`. -/
+theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF Desc} {n : ℕ}
+    (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : AdversaryOf ℕ) (bit : Bool) :
+    Game.advantage
+      (publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
+        encrypt adversary bit n)
+      (dcrRealGame setup (dcrDistinguisher adversary bit) n) ≤ 5 / 2 ^ n := by
+  simp only [publicKeyGameOn, encrypt, dcrRealGame, Game.withSetup, dcrRealExperiment,
+    dcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
+    PMF.bind_bind, PMF.pure_bind, apply_ite ProbComp.eval, ofBits_encNat,
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
+  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
+  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ)]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+  by_cases hv : validMessages n (encNat d.modulus) choice.fst.fst choice.fst.snd = true
+  · simp only [hv, ↓reduceIte]
+    exact advantage_encrypt_dcrReal_le d n (hsize d hd) adversary choice.snd _
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
+
+/-- **Concrete CPA-to-DCR bound via `CloseTo`**: if the public-key marginal of `keyGen n` is
+within `ε` statistical distance (`CloseTo`) of `(setup n).map (fun d => encNat d.modulus)`, where
+all `setup n` primes have at least `n` bits, then the IND-CPA advantage of `adversary` at `n` is
+at most the sum of the two DCR distinguishing advantages of `dcrDistinguisher` plus
+`2 * ε + 10 / 2 ^ n`. -/
+theorem advantage_gameOn_le_dcr_of_closeTo
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {setup : ℕ → PMF Desc} {n : ℕ} {ε : ℝ≥0}
+    (hclose : CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+      ((setup n).map fun d => encNat d.modulus) ε)
+    (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : AdversaryOf ℕ) :
+    Encryption.advantage (gameOn validMessages keyGen encrypt adversary) n ≤
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary false) n) +
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary true) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary true) n) +
+      (2 * ε + 10 / 2 ^ n) := by
+  have hhop (bit : Bool) :
+      Game.advantage (ProbComp.eval (gameOn validMessages keyGen encrypt adversary bit n))
+        (dcrRealGame setup (dcrDistinguisher adversary bit) n) ≤ ε + 5 / 2 ^ n := by
+    refine (Game.advantage_triangle _ (publicKeyGameOn validMessages
+      ((setup n).map fun d => encNat d.modulus) encrypt adversary bit n) _).trans ?_
+    have h1 : Game.advantage (ProbComp.eval (gameOn validMessages keyGen encrypt adversary bit n))
+        (publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
+          encrypt adversary bit n) ≤ ε := by
+      rw [eval_gameOn_eq_publicKeyGameOn]
+      simp only [publicKeyGameOn, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      exact Game.advantage_bind_le_of_closeTo hclose _
+    exact add_le_add h1 (advantage_publicKeyGameOn_dcrRealGame_le hsize adversary bit)
+  have hrand :
+      Game.advantage (dcrRandomGame setup (dcrDistinguisher adversary false) n)
+        (dcrRealGame setup (dcrDistinguisher adversary true) n) =
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary true) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary true) n) := by
+    rw [dcrRandomGame_dcrDistinguisher_false_eq_true, Game.advantage_comm]
+  have hmid :
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+        (dcrRealGame setup (dcrDistinguisher adversary true) n) ≤
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary false) n) +
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary true) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary true) n) :=
+    (Game.advantage_triangle _
+      (dcrRandomGame setup (dcrDistinguisher adversary false) n) _).trans
+      (add_le_add le_rfl hrand.le)
+  refine (Game.advantage_four_hop_le (hhop false) (hhop true)).trans ?_
+  calc (ε + 5 / 2 ^ n) +
+        Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+          (dcrRealGame setup (dcrDistinguisher adversary true) n) +
+        (ε + 5 / 2 ^ n)
+      ≤ (ε + 5 / 2 ^ n) +
+          (Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+            (dcrRandomGame setup (dcrDistinguisher adversary false) n) +
+           Game.advantage (dcrRealGame setup (dcrDistinguisher adversary true) n)
+            (dcrRandomGame setup (dcrDistinguisher adversary true) n)) +
+          (ε + 5 / 2 ^ n) := add_le_add (add_le_add le_rfl hmid) le_rfl
+    _ = Game.advantage (dcrRealGame setup (dcrDistinguisher adversary false) n)
+          (dcrRandomGame setup (dcrDistinguisher adversary false) n) +
+        Game.advantage (dcrRealGame setup (dcrDistinguisher adversary true) n)
+          (dcrRandomGame setup (dcrDistinguisher adversary true) n) +
+        (2 * ε + 10 / 2 ^ n) := by ring
+
+/-- **Asymptotic IND-CPA under `DCR` via `CloseTo`** ([KatzLindell2020], Theorem 15.13): if a
+key generator's public-key marginal is within negligible statistical distance (`CloseTo`) of a
+balanced-modulus law `setup` whose primes have at least `n` bits, and DCR is hard relative to
+`setup`, then `(keyGen, encrypt)` is `INDCPAOn validMessages encNat`. -/
+theorem DCR.indcpaOn_of_closeTo
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {setup : ℕ → PMF Desc} {ε : ℕ → ℝ≥0}
+    (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+      ((setup n).map fun d => encNat d.modulus) (ε n))
+    (hneg : Negligible ε)
+    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : DCR setup) :
+    INDCPAOn validMessages encNat keyGen encrypt := by
+  intro adversary hA
+  have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
+  have herr : Negligible (fun n => 2 * ε n + 10 / 2 ^ n) :=
+    (hneg.const_mul 2).add (negligible_const_div_two_pow 10)
+  exact negligible_of_le (((hD false).add (hD true)).add herr) fun n =>
+    advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
 
 end Cslib.Crypto.Paillier
