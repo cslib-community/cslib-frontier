@@ -9,9 +9,10 @@ import CslibFrontier.Computability.Kolmogorov.MKtP.Locality
 /-!
 # Tests: Gap-MKtP in a local Formula-XOR class
 
-The class form of the Gap-MKtP `[OPS19]` bullet at `s₁ N = (size N) ²` with a logarithmic gap,
-non-vacuity of its locality bound and of its no-instances, and the boundary conventions of
-Formula-XOR devices: constant leaves count towards the size, and the empty parity is `false`.
+The class form of the Gap-MKtP `[OPS19]` bullet at `s₁ N = (size N) ²` with a logarithmic gap and
+at the threshold `0`, non-vacuity of its locality bound and of its no-instances, a length with no
+yes-instances, and the boundary conventions of Formula-XOR devices: constant leaves count towards
+the size, and the empty parity is `false`.
 -/
 
 namespace CslibFrontierTests.GapMKtPLocality
@@ -26,6 +27,17 @@ example : LocalXorFormulaClass (fun N => N) (fun N => s N + 6 * Nat.size N + 6) 
     (fun N => N * (s N + 6 * Nat.size N + 6) + 1) (GapMKtP.yesSet s)
     (GapMKtP.noSet fun N => s N + Nat.size N) :=
   localXorFormulaClass_gapMKtP fun _ => Nat.le_add_right _ _
+
+/-- At the threshold `0` the locality bound is the constant `12`. -/
+example : LocalXorFormulaClass (fun N => N) (fun _ => 12) (fun _ => 1) (fun N => N * 12 + 1)
+    (GapMKtP.yesSet fun _ => 0) (GapMKtP.noSet fun _ => 0) :=
+  localXorFormulaClass_gapMKtP_linear (s₁ := fun _ => 0) (s₂ := fun _ => 0) fun _ => le_rfl
+
+/-- No word of length `100` has `Kt` at most `6`: printing it takes `100` steps. -/
+example (x : BitString 100) : ¬levinKt (List.ofFn x) ≤ (6 : ℕ) := fun h => by
+  have := (clog_two_length_le_levinKt (List.ofFn x)).trans h
+  rw [List.length_ofFn, show Nat.clog 2 100 = 7 by decide] at this
+  exact absurd (ENat.natCast_le_natCast.1 this) (by omega)
 
 /-- At `N = 2 ^ 20` each oracle gate reads fewer than `N` bits. -/
 example : s (2 ^ 20) + 6 * Nat.size (2 ^ 20) + 6 < 2 ^ 20 := by

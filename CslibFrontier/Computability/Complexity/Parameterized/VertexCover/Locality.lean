@@ -33,19 +33,21 @@ magnification theorem of [Oliveira and Santhanam, Theorem 33][OliveiraSanthanam2
 bits, is in `[1, (log n) ^ (4 C), 1]–AC⁰_d[m ^ (1 + ε_d)]` with `ε_d → 0`. Here one depth
 `d = 48 C + 21` serves every `ε`: the number of gates is at most `m ^ (1 + ε)` for all large `m`.
 
-At `n ≥ 8` the circuit computes Buss's kernel (`Cslib.Complexity.VertexCover.bussKernel`) with
+For `C ≥ 1` and `n ≥ 8` the circuit computes Buss's kernel
+(`Cslib.Complexity.VertexCover.bussKernel`) with
 target `κ = min ((log₂ n) ^ C) n`, in three layers: the vertices of degree greater than `κ`, the
 remaining non-isolated vertices, and for each such vertex its rank among them, all by
 `Cslib.Circuits.Boolean.Unbounded.smallThreshold`. It then rejects if there are more than `κ`
 vertices of high degree or more than `κ (κ + 1)` remaining ones, and otherwise asks a single oracle
 gate about the kernel on `κ (κ + 1)` vertices and the remaining target in unary. The oracle answers
 whether such a kernel has a vertex cover of the target size. Smaller graphs are decided by brute
-force without oracle gates, and lengths that are not of the form `n.choose 2` are rejected.
+force without oracle gates. At `C = 0`, where `k = 1` and the bullet's locality bound is one, the
+circuit has no oracle gate: it tests whether some vertex lies on every edge. Lengths that are not
+of the form `n.choose 2` are rejected.
 
-Compared with the source: `C ≥ 1`, since at `C = 0` the bullet's locality bound is one; the
-logarithm is `Nat.log 2`; the locality bound at length `m = n.choose 2` is `(log₂ n) ^ (4 C)`,
-where `n` is recovered from `m` as `√(2 m) + 1`; and the depth counts every gate, negations
-included. The size is the number of gates, the measure of
+Compared with the source: the logarithm is `Nat.log 2`; the locality bound at length
+`m = n.choose 2` is `(log₂ n) ^ (4 C)`, where `n` is recovered from `m` as `√(2 m) + 1`; and the
+depth counts every gate, negations included. The size is the number of gates, the measure of
 [Oliveira and Santhanam, Section 2][OliveiraSanthanam2018]; no bound on the number of wires is
 claimed, and the hash family used here is too large for a near-linear one. The circuits are
 nonuniform, and no complexity bound on the oracle is claimed.
@@ -994,6 +996,50 @@ private theorem depth_bruteF_le (n κ : ℕ) : (bruteF n κ).depth ≤ 3 :=
   depth_orOver_le (D := 2) fun _ _ => depth_andOver_le (D := 1) fun _ _ =>
     depth_not_le (D := 0) le_rfl
 
+/-- Whether some edge avoids the vertex `v`: one disjunction of input bits. -/
+private noncomputable def avoidF {n : ℕ} (v : Fin n) :
+    Formula Unbounded.signature (edgeCount n) :=
+  orOver univ fun q : {q : Fin n × Fin n // q.fst ≠ q.snd ∧ v ≠ q.fst ∧ v ≠ q.snd} =>
+    .input (edgeWire q.property.left)
+
+private theorem eval_avoidF_eq_false_iff {n : ℕ} (x : BitString (edgeCount n)) (v : Fin n) :
+    (avoidF v).eval Unbounded.interpretation x = false ↔
+      (BitString.Graph.graph x).IsVertexCover ({v} : Finset (Fin n)) := by
+  rw [Bool.eq_false_iff, Ne, avoidF, eval_orOver_eq_true_iff]
+  simp only [mem_univ, true_and, Formula.eval_input, coe_singleton]
+  refine ⟨fun h a b hab => ?_, fun h ⟨⟨⟨a, b⟩, hne, ha, hb⟩, hx⟩ => ?_⟩
+  · by_contra hn
+    rw [not_or] at hn
+    exact h ⟨⟨(a, b), hab.ne, Ne.symm hn.left, Ne.symm hn.right⟩,
+      (adj_iff_edgeWire x hab.ne).1 hab⟩
+  · exact (h ((adj_iff_edgeWire x hne).2 hx)).elim (fun e => ha e.symm) fun e => hb e.symm
+
+/-- Whether some vertex lies on every edge: the circuit at `C = 0`, where `k = 1`. -/
+private noncomputable def starF (n : ℕ) : Formula Unbounded.signature (edgeCount n) :=
+  orOver univ fun v : Fin n => .gate .not ![avoidF v]
+
+private theorem eval_starF {n : ℕ} (hn : n ≠ 0) (x : BitString (edgeCount n)) :
+    (starF n).eval Unbounded.interpretation x = true ↔
+      ∃ S : Finset (Fin n), S.card ≤ 1 ∧ (BitString.Graph.graph x).IsVertexCover S := by
+  simp only [starF, eval_orOver_eq_true_iff, mem_univ, true_and, Formula.eval_gate,
+    interpretation_not, Matrix.cons_val_zero, Bool.not_eq_true', eval_avoidF_eq_false_iff]
+  refine ⟨fun ⟨v, hv⟩ => ⟨{v}, (card_singleton v).le, hv⟩, fun ⟨S, hS, hc⟩ => ?_⟩
+  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.1 (Nat.pos_of_ne_zero hn)
+  obtain ⟨v, hv⟩ := card_le_one_iff_subset_singleton.1 hS
+  exact ⟨v, fun a b hab => (hc hab).imp (fun h => hv h) fun h => hv h⟩
+
+private theorem size_starF_le (n : ℕ) : (starF n).size ≤ (n + 1) ^ 2 := by
+  have h (v : Fin n) : (.gate .not ![avoidF v] :
+      Formula Unbounded.signature (edgeCount n)).size = 2 := by
+    simp [avoidF, size_orOver]
+  rw [starF, size_orOver, sum_congr rfl fun v _ => h v, sum_const, card_univ, Fintype.card_fin,
+    smul_eq_mul]
+  nlinarith
+
+private theorem depth_starF_le (n : ℕ) : (starF n).depth ≤ 3 :=
+  depth_orOver_le (D := 2) fun _ _ =>
+    depth_not_le (D := 1) (depth_orOver_le (D := 0) fun _ _ => le_rfl)
+
 /-- A formula over the unbounded fan-in basis as a circuit with no oracle gate. -/
 private theorem exists_device_of_formula {d m : ℕ} (F : Formula Unbounded.signature m)
     (hd : F.depth ≤ d) : ∃ E : (ac0Model d).Device m, (ac0Model d).size E = F.size ∧
@@ -1188,6 +1234,9 @@ private theorem eventually_sizeBound_le (C : ℕ) {ε : ℝ} (hε : 0 < ε) :
 
 /-! ### The bullet -/
 
+private theorem succ_sq_le_sizeBound (C n : ℕ) : (n + 1) ^ 2 ≤ sizeBound C n :=
+  Nat.le_mul_of_pos_left _ (by unfold polylogBound; positivity)
+
 /-- The number of vertices is recovered from the number of edge bits. -/
 private theorem sqrt_two_mul_edgeCount_add_one {n : ℕ} (hn : n ≠ 0) :
     Nat.sqrt (2 * edgeCount n) + 1 = n := by
@@ -1198,21 +1247,47 @@ private theorem sqrt_two_mul_edgeCount_add_one {n : ℕ} (hn : n ≠ 0) :
     ring
   rw [Nat.succ_eq_add_one, h, Nat.sqrt_add_eq j (Nat.le_add_right j j)]
 
+/-- The circuit on the graphs with `n ≠ 0` vertices: the test for a star at `C = 0`, and for `C ≥ 1`
+brute force below eight vertices and the kernelization from there on. -/
+private theorem exists_graphDevice (C n : ℕ) (hn0 : n ≠ 0) :
+    ∃ E : (ac0Model (48 * C + 21)).Device (edgeCount n),
+      (ac0Model (48 * C + 21)).size E ≤ sizeBound C n + 6401 ∧
+      (ac0Model (48 * C + 21)).queryCount E ≤ 1 ∧
+      (ac0Model (48 * C + 21)).QueryArityAtMost E (Nat.log 2 n ^ (4 * C)) ∧
+      (ac0Model (48 * C + 21)).adaptivity E ≤ 1 ∧
+      ∀ x, (ac0Model (48 * C + 21)).eval E kernelOracle x = true ↔
+        ∃ S : Finset (Fin n), S.card ≤ Nat.log 2 n ^ C ∧
+          (BitString.Graph.graph x).IsVertexCover S := by
+  rcases Nat.eq_zero_or_pos C with hC | hC
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21) (starF n)
+      ((depth_starF_le _).trans (by omega))
+    refine ⟨E, hs.trans_le ((size_starF_le n).trans
+      ((succ_sq_le_sizeBound C n).trans (Nat.le_add_right _ _))), by omega, hℓ _, by omega,
+      fun x => ?_⟩
+    rw [he, eval_starF hn0, show Nat.log 2 n ^ C = 1 by rw [hC, pow_zero]]
+  by_cases hn : n < 8
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21)
+      (bruteF n (Nat.log 2 n ^ C)) ((depth_bruteF_le _ _).trans (by omega))
+    exact ⟨E, hs.trans_le ((size_bruteF_le _ hn).trans (Nat.le_add_left _ _)), by omega, hℓ _,
+      by omega, fun x => by rw [he, eval_bruteF]⟩
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_kernelDevice C n hC (by omega)
+    exact ⟨E, hs.trans (Nat.le_add_right _ _), hq, hℓ, ha, he⟩
+
 /-- **The \[OS18\] `k`-Vertex-Cover bullet of [ChenHiraharaOliveiraPichRajgopalSanthanam2020,
 Proposition 63]** [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Appendix A.2, p. 52;
-Section 2.5, Definition 11, p. 13]. For `C ≥ 1` (at `C = 0`, where `k = 1`, the locality bound
-would be one), `(log₂ n) ^ C`-Vertex-Cover on edge words is in
+Section 2.5, Definition 11, p. 13]. For every `C`, `(log₂ n) ^ C`-Vertex-Cover on edge words is in
 the local AC⁰ class of depth `48 C + 21` with, at input length `m = n.choose 2`,
 - at most one oracle gate (quantity),
 - of fan-in at most `(log₂ n) ^ (4 C)`, where `n = √(2 m) + 1` (locality),
 - at most one oracle gate on any path (adaptivity),
 - at most `S m` gates, where `S m ≤ m ^ (1 + ε)` for every `ε > 0` and all large `m`.
 
-The circuit is Buss's kernelization followed by one query about the kernel
-[Oliveira and Santhanam, Theorem 33][OliveiraSanthanam2018]. The source's bound
-`m ^ (1 + ε_d)` with `ε_d → 0` in the depth `d` holds here with one depth for every `ε`.
-The circuits are nonuniform, and no complexity bound on the oracle is claimed. -/
-theorem localAC0Class_edgeWords {C : ℕ} (hC : 1 ≤ C) :
+For `C ≥ 1` the circuit is Buss's kernelization followed by one query about the kernel
+[Oliveira and Santhanam, Theorem 33][OliveiraSanthanam2018]. At `C = 0`, where `k = 1`, it has no
+oracle gate and tests whether some vertex lies on every edge. The source's bound `m ^ (1 + ε_d)`
+with `ε_d → 0` in the depth `d` holds here with one depth for every `ε`. The circuits are
+nonuniform, and no complexity bound on the oracle is claimed. -/
+theorem localAC0Class_edgeWords {C : ℕ} :
     ∃ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ m : ℕ in atTop, (S m : ℝ) ≤ (m : ℝ) ^ (1 + ε)) ∧
       LocalAC0Class (48 * C + 21) (fun _ => 1)
         (fun m => Nat.log 2 (Nat.sqrt (2 * m) + 1) ^ (4 * C)) (fun _ => 1) S
@@ -1252,25 +1327,15 @@ theorem localAC0Class_edgeWords {C : ℕ} (hC : 1 ≤ C) :
     by_contra hn
     exact hm (by rw [edgeCount_eq_choose, Nat.choose_eq_zero_of_lt (by omega)])
   have hsqrt := sqrt_two_mul_edgeCount_add_one (show n ≠ 0 by omega)
-  have hmem (x : BitString (edgeCount n)) : List.ofFn x ∈ edgeWords k ↔
-      ∃ S : Finset (Fin n), S.card ≤ k n ∧ (BitString.Graph.graph x).IsVertexCover S :=
-    ofFn_mem_edgeWords_iff k x
-  by_cases hn : n < 8
-  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21) (bruteF n (k n))
-      ((depth_bruteF_le _ _).trans (by omega))
-    refine ⟨E, hs.trans_le ((size_bruteF_le _ hn).trans (Nat.le_add_left _ _)), by omega, hℓ _,
-      by omega, fun x hx => ?_, fun x hx => ?_⟩
-    · rw [he, eval_bruteF]
-      exact (hmem x).1 hx
-    · rw [he, Bool.eq_false_iff, Ne, eval_bruteF]
-      exact fun h => hx ((hmem x).2 h)
-  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_kernelDevice C n hC (by omega)
-    refine ⟨E, ?_, hq, ?_, ha, fun x hx => (he x).2 ((hmem x).1 hx),
-      fun x hx => Bool.eq_false_iff.2 fun h => hx ((hmem x).2 ((he x).1 h))⟩
-    · dsimp only
-      rw [hsqrt]
-      exact hs.trans (Nat.le_add_right _ _)
-    · dsimp only
-      rwa [hsqrt]
+  obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_graphDevice C n (by omega)
+  have heval (x : BitString (edgeCount n)) :
+      (ac0Model (48 * C + 21)).eval E kernelOracle x = true ↔ List.ofFn x ∈ edgeWords k :=
+    (he x).trans (ofFn_mem_edgeWords_iff k x).symm
+  refine ⟨E, ?_, hq, ?_, ha, fun x hx => (heval x).2 hx,
+    fun x hx => Bool.eq_false_iff.2 fun h => hx ((heval x).1 h)⟩
+  · dsimp only
+    rwa [hsqrt]
+  · dsimp only
+    rwa [hsqrt]
 
 end Cslib.Complexity.VertexCover

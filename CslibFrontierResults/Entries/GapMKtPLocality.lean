@@ -20,12 +20,15 @@ register_result "gap-mktp-local-xor-formulas" where
       locator := "ECCC TR19-168, Appendix A.2, p. 52; Section 2.5, Definition 11, p. 13" }
   ]
   theorems := [
+    Cslib.Kolmogorov.localXorFormulaClass_gapMKtP_linear,
     Cslib.Kolmogorov.localXorFormulaClass_gapMKtP
   ]
   scope := "Unconditional, nonuniform. For all thresholds s₁ ≤ s₂ (functions of the input length \
     N, no gap needed), one fixed oracle and, at each length N, an oracle formula over parities of \
-    the input with at most N oracle gates, each of fan-in at most s₁(N) + 6·size(N) + 6 (size is \
-    the bit length), adaptivity 1 and at most N·(s₁(N) + 6·size(N) + 6) + 1 leaves, constants \
-    counted, separate Kt ≤ s₁ from Kt > s₂. The source assumes a constructive s ≤ 2^(βn) and \
-    writes poly(s); no complexity bound on the oracle is claimed, as Definition 11 allows, so this \
-    is not the EXP oracle used by the Oliveira–Pich–Santhanam magnification theorem."
+    the input with at most N oracle gates and adaptivity 1 separates Kt ≤ s₁ from Kt > s₂. Each \
+    oracle gate has fan-in at most 7·s₁(N) + 12, the source's poly(s), and there are at most \
+    N·(7·s₁(N) + 12) + 1 leaves, constants counted. The second theorem has fan-in at most \
+    s₁(N) + 6·size(N) + 6 (size is the bit length) and at most N·(s₁(N) + 6·size(N) + 6) + 1 \
+    leaves. The source assumes a constructive s ≤ 2^(βn), which is not needed here. No complexity \
+    bound on the oracle is claimed, as Definition 11 allows, so this is not the EXP oracle used by \
+    the Oliveira–Pich–Santhanam magnification theorem."

@@ -9,9 +9,9 @@ import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
 /-!
 # Tests: `k`-Vertex-Cover in a local AC⁰ class
 
-The class form of the `[OS18]` `k`-Vertex-Cover bullet at `k = (log₂ n) ²`, the locality bound read
-at an input length `n.choose 2` and its non-vacuity there, and the boundary of the language on the
-triangle: it has a vertex cover of two vertices and none of one.
+The class form of the `[OS18]` `k`-Vertex-Cover bullet at `k = (log₂ n) ²` and at `k = 1`, the
+locality bound read at an input length `n.choose 2` and its non-vacuity there, and the boundary of
+the language on the triangle: it has a vertex cover of two vertices and none of one.
 -/
 
 namespace CslibFrontierTests.VertexCoverLocality
@@ -22,7 +22,13 @@ open Filter Cslib Cslib.Complexity.VertexCover Cslib.Circuits.Boolean Cslib.BitS
 example : ∃ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ m : ℕ in atTop, (S m : ℝ) ≤ (m : ℝ) ^ (1 + ε)) ∧
     LocalAC0Class 117 (fun _ => 1) (fun m => Nat.log 2 (Nat.sqrt (2 * m) + 1) ^ 8) (fun _ => 1) S
       (edgeWords fun n => Nat.log 2 n ^ 2) (edgeWords fun n => Nat.log 2 n ^ 2)ᶜ :=
-  localAC0Class_edgeWords (C := 2) one_le_two
+  localAC0Class_edgeWords (C := 2)
+
+/-- The class form at `C = 0`, where `k = 1`: depth `21` and locality `1`. -/
+example : ∃ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ m : ℕ in atTop, (S m : ℝ) ≤ (m : ℝ) ^ (1 + ε)) ∧
+    LocalAC0Class 21 (fun _ => 1) (fun _ => 1) (fun _ => 1) S (edgeWords fun _ => 1)
+      (edgeWords fun _ => 1)ᶜ := by
+  simpa using localAC0Class_edgeWords (C := 0)
 
 /-- At the length of `1048576`-vertex graphs the locality bound is read at `n = 1048576`, and an
 oracle gate reads far fewer bits than the input has. -/
