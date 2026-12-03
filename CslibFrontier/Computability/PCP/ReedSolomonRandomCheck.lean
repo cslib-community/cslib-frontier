@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonProofTree
-
-public import Cslib.Probability.PMF
+public import CslibFrontier.Languages.Probabilistic.Basic
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -19,8 +18,8 @@ import Mathlib.FieldTheory.Finiteness
 The verifier selects a row or column with equal probability at each recursive
 step and then chooses its label uniformly. It checks the word at the selected
 leaf, following Definition 6.7 of [BenSassonSudan2008]. The honest proof trees
-give perfect completeness in this distribution semantics. The oracle program,
-resource bounds, and soundness are tracked in #8457.
+give perfect completeness in this distribution semantics. The encoded
+verifier, resource bounds, and soundness are tracked in #10719.
 -/
 
 public section
@@ -35,22 +34,22 @@ namespace AdditiveReedSolomonPath
 
 /-- At each internal node, sample a fair row-or-column choice, then a uniformly random
 label of that kind. The sampled path depends only on the bases and the input subspace. -/
-@[expose] noncomputable def sample (bases : ReedSolomonBases F)
-    (L : Submodule (ZMod 2) F) : PMF (AdditiveReedSolomonPath bases L) :=
+@[expose] noncomputable def sampler (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) : ProbComp (AdditiveReedSolomonPath bases L) :=
   open Classical in
-  if hsmall : finrank (ZMod 2) L ≤ 6 then PMF.pure (.leaf hsmall) else
+  if hsmall : finrank (ZMod 2) L ≤ 6 then pure (.leaf hsmall) else
     have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
     let split := reedSolomonSplitOfSubmodule bases L hlarge
     letI : Finite F := Module.finite_of_finite (ZMod 2)
     letI := Fintype.ofFinite split.rowLabels
     letI := Fintype.ofFinite split.columnLabels
-    (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+    PFunctor.FreeM.bind (ProbComp.uniform Bool) fun row =>
       if row then
-        (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
-          (sample bases (split.rowSpace label)).map (.row hlarge label)
+        PFunctor.FreeM.bind (ProbComp.uniform split.rowLabels) fun label =>
+          AdditiveReedSolomonPath.row hlarge label <$> sampler bases (split.rowSpace label)
       else
-        (Probability.PMF.uniformOfFintype split.columnLabels).bind fun x =>
-          (sample bases split.columnSpace).map (.column hlarge x)
+        PFunctor.FreeM.bind (ProbComp.uniform split.columnLabels) fun x =>
+          AdditiveReedSolomonPath.column hlarge x <$> sampler bases split.columnSpace
 termination_by finrank (ZMod 2) L
 decreasing_by
   all_goals
@@ -63,6 +62,11 @@ decreasing_by
     omega
   · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
     omega
+
+/-- The law of the recursive fair-branch and uniform-label sampler. -/
+@[expose] noncomputable def sample (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) : PMF (AdditiveReedSolomonPath bases L) :=
+  ProbComp.eval (sampler bases L)
 
 end AdditiveReedSolomonPath
 

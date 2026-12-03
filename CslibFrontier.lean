@@ -10714,6 +10714,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTre
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 public import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
+public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastSimulation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
