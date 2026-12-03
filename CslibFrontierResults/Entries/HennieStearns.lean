@@ -27,7 +27,8 @@ register_result "hennie-stearns-two-tape-simulation" where
     (both with Finite instances independent of t and x when Symbol and State are finite). \
     For each prefix of t source steps up to and including the first halt, the simulator takes \
     at most (80 * k + 2) * (t + 1) * (Nat.log 2 (t + 1) + 1) steps. This includes finite \
-    prefixes on infinite runs. The paper bounds n operations by a * n * log₂ n for n > 1. \
+    prefixes on infinite runs. Each live observation represents the source work tapes at their \
+    heads, input position and state. The paper bounds n steps by a * n * log₂ n for n > 1. \
     The Lean model shares one enlarged alphabet across all tapes, with inputs and outputs \
     mapped by Sum.inl, where Sections 2–3 of the paper set I/O aside and enlarge the storage \
     alphabet. This implementation additionally recovers the output and halt status while \

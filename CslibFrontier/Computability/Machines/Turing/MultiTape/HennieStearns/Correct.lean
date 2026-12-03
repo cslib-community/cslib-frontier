@@ -27,7 +27,9 @@ The machine represents each step of `tm` (`rep_step`) in time `1 + ∑ 80 · 2 ^
 a run of moves of a balanced track (`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the
 weights `2 ^ j` of these moves on each track is at most `t (log₂ (t + 1) + 1)`.
 
-The simulator’s finite control and alphabet depend on the source machine.
+At each live source observation, `Rep` identifies the simulator’s actual tape contents, input
+head, control state, and cumulative output. The simulator’s finite control and alphabet depend
+on the source machine. A fixed universal interpreter instead takes a description on its input.
 The source-space estimate in `hennieStearns_prefix` is an additional bound for this physical
 implementation. Each head returns home between rearrangements, and a triggered half-zone
 fits in the interval of cells the source head has already visited.
@@ -159,7 +161,9 @@ of `n` source transitions through the first halt takes at most
 `n > 1`. Here one alphabet serves all tapes, so input and output use `Sum.inl`; the paper
 enlarges the storage alphabet and sets I/O aside (Sections 2–3, pp. 534–535).
 
-For this implementation the same time witnesses exact output and halt status and at most
+At each live observation, the physical configuration represents every source tape relative to
+its head, the input position, and the state. At the first halt the observable result is its
+cumulative output and halt status. For this implementation the same time witnesses at most
 `320 s + 10` visited work cells, where `s` is the source's total visited work space. Observation
 times reach arbitrarily far along an infinite source run. -/
 theorem hennieStearns_prefix {n : ℕ}
@@ -169,6 +173,7 @@ theorem hennieStearns_prefix {n : ℕ}
     ∃ T ≥ n, T ≤ (80 * k + 2) * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
       ((hennieStearns tm).runFrom start T).state.isNone = source.state.isNone ∧
       ((hennieStearns tm).runFrom start T).output = source.output.map Sum.inl ∧
+      (source.state ≠ none → ∃ Z J, Rep source Z J ((hennieStearns tm).runFrom start T)) ∧
       (MultiTapeNTM.RunPath.ofDeterministic (hennieStearns tm) start T).space ≤
         320 * (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg x) n).space + 10 := by
   dsimp only
@@ -178,11 +183,13 @@ theorem hennieStearns_prefix {n : ℕ}
     have hm := live m (Nat.lt_succ_self _)
     obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x m hm (space_mono tm _ (Nat.le_succ m))
     obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp hm
+    have hterminal := hn
     rw [runFrom_succ] at hn
     obtain ⟨hh, hout⟩ := step_halt tm hr hq hn
     have hlast := hc.trans (ConfinedRun.of_time (a := 1) rfl (by
       intro l; rw [hr.workTapePos]; fin_cases l <;> simp [show |(1 : ℤ)| = 1 by decide]; omega))
-    refine ⟨T + 1, by omega, clock_le tm (x := x) (Nat.le_succ m) (by omega), ?_, ?_, ?_⟩
+    refine ⟨T + 1, by omega, clock_le tm (x := x) (Nat.le_succ m) (by omega), ?_, ?_,
+      fun h => (h hterminal).elim, ?_⟩
     · rw [runFrom_add, hh, runFrom_succ, hn]
       rfl
     · rw [runFrom_add, hout, runFrom_succ]
@@ -191,7 +198,7 @@ theorem hennieStearns_prefix {n : ℕ}
         omega)
   · obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x n hn le_rfl
     refine ⟨T, hlow, clock_le tm (x := x) (le_refl n) (by omega), ?_,
-      congrArg Cfg.output hr.eq, ?_⟩
+      congrArg Cfg.output hr.eq, fun _ => ⟨Z, J, hr⟩, ?_⟩
     · rw [congrArg Cfg.state hr.eq]
       simp [hcfg]
     · exact ((hennieStearns tm).space_le_of_visited_subset_Icc _ _ hc.confined).trans (by omega)

@@ -125,7 +125,7 @@ example (n : ℕ) :
     ∃ t ≥ n, t ≤ 2 * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
       (u.runFrom (u.initCfg []) t).output = List.replicate n (Sum.inl true) ∧
       (MultiTapeNTM.RunPath.ofDeterministic u (u.initCfg []) t).space ≤ 10 := by
-  obtain ⟨t, ht, htime, _, hout, hs⟩ := hennieStearns_prefix
+  obtain ⟨t, ht, htime, _, hout, _, hs⟩ := hennieStearns_prefix
     (x := []) printer (n := n) (fun i _ => by rw [(printer_run i).1]; decide)
   refine ⟨t, ht, by simpa using htime, ?_, by simpa [MultiTapeNTM.RunPath.space] using hs⟩
   rw [(printer_run n).2, List.map_replicate] at hout
@@ -155,6 +155,7 @@ private lemma pendulum_position (n : ℕ) :
 example (n : ℕ) :
     let u := hennieStearns pendulum
     ∃ t ≥ n, t ≤ 82 * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
+      (∃ Z J, Rep (pendulum.runFrom (pendulum.initCfg []) n) Z J (u.runFrom (u.initCfg []) t)) ∧
       (MultiTapeNTM.RunPath.ofDeterministic u (u.initCfg []) t).space ≤ 650 := by
   have hs := pendulum.spaceUsedByTape_le_card (pendulum.initCfg []) (t := n) (i := 0)
     (S := {(-1 : ℤ), 0}) (fun m _ => by
@@ -164,10 +165,11 @@ example (n : ℕ) :
   have hspace : (MultiTapeNTM.RunPath.ofDeterministic pendulum (pendulum.initCfg []) n).space ≤
       2 := by
     simpa [MultiTapeNTM.RunPath.space, Fin.sum_univ_one] using hs
-  obtain ⟨t, ht, htime, _, _, hu⟩ :=
-    hennieStearns_prefix (x := []) pendulum (n := n) (fun m _ => by
-      obtain ⟨q, hq, _⟩ := pendulum_position m
-      exact hq ▸ Option.some_ne_none _)
-  exact ⟨t, ht, htime, hu.trans (by omega)⟩
+  have live (m : ℕ) : (pendulum.runFrom (pendulum.initCfg []) m).state ≠ none := by
+    obtain ⟨q, hq, _⟩ := pendulum_position m
+    exact hq ▸ Option.some_ne_none _
+  obtain ⟨t, ht, htime, _, _, rep, hu⟩ :=
+    hennieStearns_prefix (x := []) pendulum (n := n) (fun m _ => live m)
+  exact ⟨t, ht, htime, rep (live n), hu.trans (by omega)⟩
 
 end CslibFrontierTests.HennieStearns
