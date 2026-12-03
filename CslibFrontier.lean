@@ -10286,6 +10286,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Defs
 public import CslibFrontier.DataStructure.Dictionary.KickTree.Facility
 public import CslibFrontier.Probability.MoserTardos.Lopsided
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 public import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Evaluator
