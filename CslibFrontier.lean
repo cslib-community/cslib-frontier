@@ -2736,6 +2736,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Frontier
 public import CslibFrontier.Foundations.Data.BitString.Convolution
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Lift
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Construction
+public import CslibFrontier.Foundations.Geometry.Polygonal.ContactPreservation
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 public import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
 public import CslibFrontier.MachineLearning.PACLearning.VCUniformConvergence
