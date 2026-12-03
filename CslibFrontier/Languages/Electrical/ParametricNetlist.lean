@@ -144,7 +144,7 @@ variable (c : ParamNetlist)
   | none => const a
   | some k =>
     let d := f (c.inst fun _ => 1) r j - a
-    if d = 0 then const a else const a ++ [([k + 1], d)]
+    if d = 0 then const a else const a ++ [⟨[k + 1], d⟩]
 
 /-- Entry `(r, j)` of the pencil `s E (p) - F (p)`, with `s` the variable `0`. -/
 @[expose] def pencilEntry (r j : ℕ) : SymPoly :=
@@ -408,23 +408,11 @@ end ParamCert
 
 namespace Text
 
-/-- The last element of a list and the rest (structural, so that the kernel evaluates it). -/
-@[expose] def splitLast {α : Type} : List α → Option (List α × α)
-  | [] => none
-  | [a] => some ([], a)
-  | a :: l => (splitLast l).map fun r => (a :: r.1, r.2)
-
-/-- The words of a line joined by single spaces. -/
-@[expose] def unwords : List (List Char) → List Char
-  | [] => []
-  | [w] => w
-  | w :: ws => w ++ ' ' :: unwords ws
-
 /-- The parameter of a value word `{name}`: the name, in lower case. -/
 @[expose] def paramName? : List Char → Option (List Char)
   | '{' :: rest =>
-    match splitLast rest with
-    | some (n, '}') => if isName n then some (lower n) else none
+    match rest.getLast? with
+    | some '}' => if isName rest.dropLast then some (lower rest.dropLast) else none
     | _ => none
   | _ => none
 
@@ -439,20 +427,16 @@ Every other line is returned unchanged. -/
 @[expose] def substLine (l : List Char) : List Char × Option (List Char × List Char) :=
   match words l with
   | w@(k :: _) :: ws =>
-    match splitLast ws with
-    | some (ws', v) =>
+    match ws.getLast? with
+    | some v =>
       match paramName? v with
       | some n =>
-        if isParamElement k.toLower then (unwords (w :: (ws' ++ [['1']])), some (w, n))
+        if isParamElement k.toLower then
+          ([' '].intercalate (w :: (ws.dropLast ++ [['1']])), some (w, n))
         else (l, none)
       | none => (l, none)
     | none => (l, none)
   | _ => (l, none)
-
-/-- The parameter recorded for the element `b`. -/
-@[expose] def paramOfName (b : List Char) : List (List Char × List Char) → Option (List Char)
-  | [] => none
-  | (e, n) :: l => if e = b then some n else paramOfName b l
 
 /-- A netlist text with symbolic values, read: the parsed netlist with every symbolic value set
 to `1`, the parameter names in order, and the parameter of each branch. -/
@@ -487,7 +471,7 @@ parameter of its branch. -/
     match resolve cs with
     | .error e => .error e
     | .ok P => .ok { parsed := P, paramNames := names
-                     params := P.branchNames.map fun b => (paramOfName b syms).map names.idxOf }
+                     params := P.branchNames.map fun b => (syms.lookup b).map names.idxOf }
 
 end Text
 

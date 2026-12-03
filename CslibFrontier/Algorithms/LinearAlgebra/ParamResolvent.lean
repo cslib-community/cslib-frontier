@@ -24,12 +24,13 @@ component values `p` are symbols: the variables are the Laplace variable `s` and
 
 ## Polynomials as term lists
 
-A `Cslib.LinearAlgebra.SymPoly` is a list of terms, each a monomial (a list of variable
-indices, with repetitions, kept sorted) and a rational coefficient. Its meaning is the
-polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at `v : ℕ → K` in any
-commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that polynomial. Products
-(`SymPoly.mul`) and sums (`++`) are computed term by term; `SymPoly.normalize` sorts the terms,
-merges equal monomials and drops zero coefficients, so the kernel decides `P = 0` as
+A `Cslib.LinearAlgebra.SymPoly` is a list of terms (`SymPoly.Term`), each a monomial `vars` (a
+list of variable indices, with repetitions, kept sorted) and a rational coefficient `coeff`. Its
+meaning is the polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at
+`v : ℕ → K` in any commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that
+polynomial. Products (`SymPoly.mul`, which multiplies monomials by inserting variables as
+`List.orderedInsert` does) and sums (`++`) are computed term by term; `SymPoly.normalize` sorts
+the terms, merges equal monomials and drops zero coefficients, so the kernel decides `P = 0` as
 `SymPoly.isZero P`: whether `normalize P` is empty. Only soundness is proved
 (`SymPoly.toMvPolynomial_eq_zero_of_isZero`): `isZero P` implies that `P` is the zero
 polynomial. A failed check proves nothing.
@@ -45,8 +46,8 @@ given by their rows, that every entry of `M Y - D I` is the zero polynomial. Acc
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.SymPoly`, `SymPoly.toMvPolynomial`, `SymPoly.eval`, `SymPoly.mul`,
-  `SymPoly.normalize`, `SymPoly.isZero`.
+* `Cslib.LinearAlgebra.SymPoly.Term`, `Cslib.LinearAlgebra.SymPoly`, `SymPoly.toMvPolynomial`,
+  `SymPoly.eval`, `SymPoly.mul`, `SymPoly.normalize`, `SymPoly.isZero`.
 * `Cslib.LinearAlgebra.SymPoly.evalRows`: the matrix of values of rows of term lists.
 * `Cslib.LinearAlgebra.adjCheck`.
 
@@ -63,16 +64,23 @@ open Matrix MvPolynomial Mathlib.Tactic.Matrix
 
 namespace Cslib.LinearAlgebra
 
-/-- A multivariate polynomial over `ℚ` in the variables `0, 1, 2, …`, as a list of terms: a
-monomial, written as the sorted list of its variables with repetitions (`[0, 2, 2]` is
-`x₀ x₂²`), and a coefficient. Equal monomials may occur more than once. -/
-abbrev SymPoly := List (List ℕ × ℚ)
+/-- A term of a `SymPoly`: a monomial and its coefficient. -/
+structure SymPoly.Term where
+  /-- The monomial, as the sorted list of its variables with repetitions (`[0, 2, 2]` is
+  `x₀ x₂²`). -/
+  vars : List ℕ
+  /-- The coefficient. -/
+  coeff : ℚ
+
+/-- A multivariate polynomial over `ℚ` in the variables `0, 1, 2, …`, as a list of terms
+(`SymPoly.Term`). Equal monomials may occur more than once. -/
+abbrev SymPoly := List SymPoly.Term
 
 namespace SymPoly
 
 /-- The polynomial of a term list. -/
 @[expose] noncomputable def toMvPolynomial (P : SymPoly) : MvPolynomial ℕ ℚ :=
-  (P.map fun t => C t.2 * (t.1.map X).prod).sum
+  (P.map fun t => C t.coeff * (t.vars.map X).prod).sum
 
 /-- The value of a term list at the point `v`, in a commutative `ℚ`-algebra. -/
 @[expose] noncomputable def eval {K : Type*} [CommRing K] [Algebra ℚ K] (v : ℕ → K)
@@ -80,25 +88,35 @@ namespace SymPoly
   aeval v P.toMvPolynomial
 
 /-- The constant `c` (the empty list for `0`). -/
-@[expose] def const (c : ℚ) : SymPoly := if c = 0 then [] else [([], c)]
+@[expose] def const (c : ℚ) : SymPoly := if c = 0 then [] else [⟨[], c⟩]
 
 /-- The variable `i`. -/
-@[expose] def var (i : ℕ) : SymPoly := [([i], 1)]
+@[expose] def var (i : ℕ) : SymPoly := [⟨[i], 1⟩]
 
 /-- The multiple `c P`. -/
-@[expose] def scale (c : ℚ) (P : SymPoly) : SymPoly := P.map fun t => (t.1, c * t.2)
+@[expose] def scale (c : ℚ) (P : SymPoly) : SymPoly :=
+  P.map fun t => { t with coeff := c * t.coeff }
 
-/-- Insert a variable into a sorted monomial (structural, so the kernel evaluates it). -/
+/-- Insert a variable into a sorted monomial: Mathlib's `List.orderedInsert (· ≤ ·)`
+(`insertVar_eq_orderedInsert`), defined here because the body of `List.orderedInsert` is not
+exposed to modules, so that the kernel can evaluate `adjCheck` in a module that imports this one.
+-/
 @[expose] def insertVar (x : ℕ) : List ℕ → List ℕ
   | [] => [x]
   | y :: l => if x ≤ y then x :: y :: l else y :: insertVar x l
 
-/-- The product of two sorted monomials, sorted. -/
+/-- `insertVar` is `List.orderedInsert (· ≤ ·)`, so Mathlib's lemmas about it apply. -/
+theorem insertVar_eq_orderedInsert (x : ℕ) :
+    ∀ l : List ℕ, insertVar x l = l.orderedInsert (· ≤ ·) x
+  | [] => by simp [insertVar]
+  | y :: l => by simp [insertVar, insertVar_eq_orderedInsert x l]
+
+/-- The product of two sorted monomials, sorted: the variables of `xs` inserted into `ys`. -/
 @[expose] def mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr insertVar ys
 
 /-- The product, term by term. -/
 @[expose] def mul (P Q : SymPoly) : SymPoly :=
-  P.flatMap fun t => Q.map fun u => (mergeVars t.1 u.1, t.2 * u.2)
+  P.flatMap fun t => Q.map fun u => ⟨mergeVars t.vars u.vars, t.coeff * u.coeff⟩
 
 /-- The lexicographic order of sorted monomials. -/
 @[expose] def monoLt : List ℕ → List ℕ → Bool
@@ -109,11 +127,12 @@ namespace SymPoly
 
 /-- Add a term to a term list, merging it with a term of the same monomial and dropping a zero
 coefficient. If the list is sorted by `monoLt` without repeated monomials, so is the result. -/
-@[expose] def addTerm (t : List ℕ × ℚ) : SymPoly → SymPoly
-  | [] => if t.2 = 0 then [] else [t]
+@[expose] def addTerm (t : Term) : SymPoly → SymPoly
+  | [] => if t.coeff = 0 then [] else [t]
   | u :: P =>
-    if t.1 = u.1 then (if t.2 + u.2 = 0 then P else (u.1, t.2 + u.2) :: P)
-    else if monoLt t.1 u.1 then (if t.2 = 0 then u :: P else t :: u :: P)
+    if t.vars = u.vars then
+      (if t.coeff + u.coeff = 0 then P else ⟨u.vars, t.coeff + u.coeff⟩ :: P)
+    else if monoLt t.vars u.vars then (if t.coeff = 0 then u :: P else t :: u :: P)
     else u :: addTerm t P
 
 /-- The normal form: sorted terms, equal monomials merged, zero coefficients dropped. -/
@@ -125,8 +144,8 @@ coefficient. If the list is sorted by `monoLt` without repeated monomials, so is
 
 @[simp] theorem toMvPolynomial_nil : toMvPolynomial [] = 0 := rfl
 
-theorem toMvPolynomial_cons (t : List ℕ × ℚ) (P : SymPoly) :
-    toMvPolynomial (t :: P) = C t.2 * (t.1.map X).prod + toMvPolynomial P := by
+theorem toMvPolynomial_cons (t : Term) (P : SymPoly) :
+    toMvPolynomial (t :: P) = C t.coeff * (t.vars.map X).prod + toMvPolynomial P := by
   simp [toMvPolynomial]
 
 @[simp] theorem toMvPolynomial_append (P Q : SymPoly) :
@@ -149,30 +168,22 @@ theorem toMvPolynomial_cons (t : List ℕ × ℚ) (P : SymPoly) :
     rw [toMvPolynomial_cons, toMvPolynomial_cons, ih, map_mul]
     ring
 
-private theorem insertVar_perm (x : ℕ) (l : List ℕ) : (insertVar x l).Perm (x :: l) := by
-  induction l with
-  | nil => simp [insertVar]
-  | cons y l ih =>
-    unfold insertVar
-    split_ifs
-    · exact List.Perm.refl _
-    · exact (ih.cons y).trans (List.Perm.swap x y l)
-
 private theorem mergeVars_perm (xs ys : List ℕ) : (mergeVars xs ys).Perm (xs ++ ys) := by
   induction xs with
   | nil => simp [mergeVars]
   | cons x xs ih =>
     simp only [mergeVars, List.foldr_cons] at ih ⊢
-    exact (insertVar_perm x _).trans (ih.cons x)
+    rw [insertVar_eq_orderedInsert]
+    exact (List.perm_orderedInsert _ x _).trans (ih.cons x)
 
-private theorem toMvPolynomial_map_mul (t : List ℕ × ℚ) (Q : SymPoly) :
-    toMvPolynomial (Q.map fun u => (mergeVars t.1 u.1, t.2 * u.2)) =
-      C t.2 * (t.1.map X).prod * toMvPolynomial Q := by
+private theorem toMvPolynomial_map_mul (t : Term) (Q : SymPoly) :
+    toMvPolynomial (Q.map fun u => ⟨mergeVars t.vars u.vars, t.coeff * u.coeff⟩) =
+      C t.coeff * (t.vars.map X).prod * toMvPolynomial Q := by
   induction Q with
   | nil => simp
   | cons u Q ih =>
     rw [List.map_cons, toMvPolynomial_cons, ih, toMvPolynomial_cons, mul_add,
-      ((mergeVars_perm t.1 u.1).map X).prod_eq, List.map_append, List.prod_append, map_mul]
+      ((mergeVars_perm t.vars u.vars).map X).prod_eq, List.map_append, List.prod_append, map_mul]
     ring
 
 /-- `mul` computes the product. -/
@@ -185,8 +196,8 @@ private theorem toMvPolynomial_map_mul (t : List ℕ × ℚ) (Q : SymPoly) :
     rw [ih, toMvPolynomial_cons, add_mul, toMvPolynomial_map_mul]
 
 /-- `addTerm` adds the term. -/
-theorem toMvPolynomial_addTerm (t : List ℕ × ℚ) (P : SymPoly) :
-    toMvPolynomial (addTerm t P) = C t.2 * (t.1.map X).prod + toMvPolynomial P := by
+theorem toMvPolynomial_addTerm (t : Term) (P : SymPoly) :
+    toMvPolynomial (addTerm t P) = C t.coeff * (t.vars.map X).prod + toMvPolynomial P := by
   induction P with
   | nil =>
     unfold addTerm
