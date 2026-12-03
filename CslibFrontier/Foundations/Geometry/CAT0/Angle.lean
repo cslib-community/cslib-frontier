@@ -59,12 +59,6 @@ variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 theorem cosRay_comm (o y z : Y) (r s : ℝ) : cosRay o y z r s = cosRay o z y s r := by
   rw [cosRay, cosRay, pairing_comm, mul_comm]
 
-theorem ray_dist (o z : Y) : ray o z (dist o z) = z := by
-  rcases (dist_nonneg (x := o) (y := z)).lt_or_eq with hpos | h0
-  · rw [ray, div_self hpos.ne', min_self, geod_one]
-  · rw [ray, ← h0, div_zero, min_eq_right zero_le_one, geod_zero]
-    exact (dist_eq_zero.1 h0.symm)
-
 /-- The distance of two rays through their comparison cosine. -/
 theorem dist_ray_ray_sq (o y z : Y) {r s : ℝ} (hr : 0 < r) (hry : r ≤ dist o y) (hs : 0 < s)
     (hsz : s ≤ dist o z) :
@@ -109,7 +103,7 @@ comparison cosines (`0` if `y` or `z` is `o`). -/
 @[expose] noncomputable def cos₀ (o y z : Y) : ℝ :=
   sSup (image2 (cosRay o y z) (Ioc 0 (dist o y)) (Ioc 0 (dist o z)))
 
-theorem bddAbove_cosRay (o y z : Y) :
+private theorem bddAbove_cosRay (o y z : Y) :
     BddAbove (image2 (cosRay o y z) (Ioc 0 (dist o y)) (Ioc 0 (dist o z))) := by
   refine ⟨1, ?_⟩
   rintro _ ⟨r, ⟨hr, hry⟩, s, ⟨hs, hsz⟩, rfl⟩
@@ -158,129 +152,104 @@ theorem tendsto_cosRay {α : Type*} {l : Filter α} {o y z : Y} (hy : y ≠ o) (
 
 /-! ### First variation -/
 
-/-- The comparison cosine of a ray and a point is at most the angle. -/
-theorem cosRay_dist_le_cos₀ (o y z : Y) {t : ℝ} (ht : 0 < t) (hty : t ≤ dist o y)
-    (hz : z ≠ o) : cosRay o y z t (dist o z) ≤ cos₀ o y z :=
-  cosRay_le_cos₀ o y z ht hty (dist_pos.2 hz.symm) le_rfl
+/-- The secant slope of the Euclidean comparison triangle, written without cancellation. -/
+private noncomputable def comparisonSlope (ε c : ℝ) : ℝ :=
+  (2 * c - ε) / (1 + √(1 - 2 * ε * c + ε ^ 2))
+
+private theorem continuous_comparisonSlope : Continuous fun p : ℝ × ℝ =>
+    comparisonSlope p.1 p.2 := by
+  unfold comparisonSlope
+  exact (by fun_prop : Continuous fun p : ℝ × ℝ => 2 * p.2 - p.1).div
+    (by fun_prop) fun p => (by positivity : 0 < 1 + √(1 - 2 * p.1 * p.2 + p.1 ^ 2)).ne'
+
+/-- The shortened side of the comparison triangle controls the distance to the fixed endpoint. -/
+private theorem comparisonSlope_le_dist {o y z : Y} {t s ε : ℝ} (ht : 0 < t)
+    (hty : t ≤ dist o y) (hs : 0 < s) (hsz : s ≤ dist o z) (hε : 0 < ε) (hts : t = ε * s) :
+    comparisonSlope ε (cosRay o y z t s) ≤ (dist o z - dist (ray o y t) z) / t := by
+  set D := dist (ray o y t) (ray o z s)
+  set c := cosRay o y z t s
+  set R := 1 - 2 * ε * c + ε ^ 2
+  have hR : 0 ≤ R := by
+    have hc := (abs_le.1 (abs_cosRay_le_one o y z ht hty hs hsz)).2
+    change 0 ≤ 1 - 2 * ε * c + ε ^ 2
+    nlinarith [mul_nonneg hε.le (sub_nonneg.mpr hc), sq_nonneg (ε - 1)]
+  have hD : D / s = √R := by
+    apply (pow_left_inj₀ (div_nonneg dist_nonneg hs.le) (Real.sqrt_nonneg R) two_ne_zero).1
+    rw [div_pow, Real.sq_sqrt hR, div_eq_iff (pow_ne_zero _ hs.ne')]
+    have h := dist_ray_ray_sq o y z ht hty hs hsz
+    change D ^ 2 = t ^ 2 + s ^ 2 - 2 * t * s * c at h
+    rw [hts] at h
+    dsimp only [R]
+    linear_combination h
+  have hz' : dist (ray o z s) z = dist o z - s := by
+    simpa only [ray_dist] using dist_ray_ray_self o z hs.le hsz le_rfl
+  calc comparisonSlope ε c = (1 - √R) / ε := by
+        rw [comparisonSlope, ← show R = _ from rfl, div_eq_div_iff (by positivity) hε.ne']
+        nlinarith [Real.sq_sqrt hR]
+    _ = (s - D) / t := by rw [← hD, hts]; field_simp
+    _ ≤ _ := by
+      refine div_le_div_of_nonneg_right ?_ ht.le
+      have h := dist_triangle (ray o y t) (ray o z s) z
+      rw [hz'] at h
+      linarith
 
 /-- **First variation**: the comparison cosine of the ray at distance `t` towards `y` and the
 point `z` tends to the angle as `t → 0`. -/
 theorem tendsto_cosRay_dist {o y z : Y} (hy : y ≠ o) (hz : z ≠ o) :
     Tendsto (fun t => cosRay o y z t (dist o z)) (𝓝[>] 0) (𝓝 (cos₀ o y z)) := by
   have hdy : 0 < dist o y := dist_pos.2 hy.symm
-  set b := dist o z with hb
+  let b := dist o z
+  let c := cos₀ o y z
   have hdz : 0 < b := dist_pos.2 hz.symm
-  have hty : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioo 0 (min (dist o y) b) :=
-    Ioo_mem_nhdsGT (lt_min hdy hdz)
+  have hty : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioo 0 (dist o y) := Ioo_mem_nhdsGT hdy
+  have ht₀ : Tendsto (fun t : ℝ => t) (𝓝[>] 0) (𝓝 0) :=
+    tendsto_id.mono_left nhdsWithin_le_nhds
   refine tendsto_order.2 ⟨fun a ha => ?_, fun a ha => ?_⟩
-  · -- The lower bound. Choose `a < a₁ < c' < cos₀`.
-    set c := cos₀ o y z
-    obtain ⟨a₁, haa₁, ha₁c⟩ := exists_between ha
-    obtain ⟨c', ha₁c', hc'c⟩ := exists_between ha₁c
-    have hc1 : c ≤ 1 := cos₀_le_one o y z
-    -- A small `ε` with `ε (1 - a₁²) < 2 (c' - a₁)`, `a₁ ε < 1` and `ε ≤ 1`.
-    obtain ⟨ε, hε0, hε1, hεa, hεb⟩ : ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ a₁ * ε < 1 ∧
-        ε * (1 + a₁ ^ 2) < 2 * (c' - a₁) := by
-      refine ⟨min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))), lt_min one_pos (by
-        have := abs_nonneg a₁; positivity), min_le_left _ _, ?_, ?_⟩
-      · have hm : min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) ≤
-            (c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)) := min_le_right _ _
-        have hpos : 0 < 2 * (1 + |a₁| + a₁ ^ 2) := by have := abs_nonneg a₁; positivity
-        have hca : c' - a₁ ≤ 1 + |a₁| := by linarith [neg_abs_le a₁]
-        have hle : (c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)) * |a₁| < 1 := by
-          rw [div_mul_eq_mul_div, div_lt_one hpos]
-          nlinarith [mul_le_mul_of_nonneg_right hca (abs_nonneg a₁), sq_abs a₁, abs_nonneg a₁]
-        have hm0 : 0 ≤ min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) :=
-          le_min zero_le_one (by positivity)
-        calc a₁ * min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)))
-            ≤ |a₁| * min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) :=
-              mul_le_mul_of_nonneg_right (le_abs_self _) hm0
-          _ ≤ |a₁| * ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) :=
-              mul_le_mul_of_nonneg_left hm (abs_nonneg _)
-          _ < 1 := by rw [mul_comm]; exact hle
-      · have hm : min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) ≤
-            (c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)) := min_le_right _ _
-        have hpos : 0 < 2 * (1 + |a₁| + a₁ ^ 2) := by have := abs_nonneg a₁; positivity
-        have h1 : (c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)) * (1 + a₁ ^ 2) < 2 * (c' - a₁) := by
-          rw [div_mul_eq_mul_div, div_lt_iff₀ hpos]
-          nlinarith [abs_nonneg a₁, sq_nonneg a₁]
-        calc min 1 ((c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2))) * (1 + a₁ ^ 2)
-            ≤ (c' - a₁) / (2 * (1 + |a₁| + a₁ ^ 2)) * (1 + a₁ ^ 2) :=
-              mul_le_mul_of_nonneg_right hm (by positivity)
-          _ < 2 * (c' - a₁) := h1
-    -- Along `s = t / ε`, the comparison cosine of `t` and `s` is eventually above `c'`.
-    have hst : Tendsto (fun t : ℝ => t / ε) (𝓝[>] 0) (𝓝[>] 0) := by
-      refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
-      · simpa using ((continuous_id.div_const ε).tendsto 0).mono_left nhdsWithin_le_nhds
-      · filter_upwards [self_mem_nhdsWithin] with t ht
-        exact div_pos ht hε0
-    have hcos := (tendsto_cosRay hy hz (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-      ((continuous_id.tendsto 0).mono_left nhdsWithin_le_nhds) self_mem_nhdsWithin) hst)
-    have hev : ∀ᶠ t in 𝓝[>] (0 : ℝ), c' < cosRay o y z t (t / ε) :=
-      hcos.eventually (lt_mem_nhds hc'c)
-    have hsmall : ∀ᶠ t in 𝓝[>] (0 : ℝ), t / ε < min (dist o y) b := by
-      have h1 : ∀ᶠ x in 𝓝[>] (0 : ℝ), x ∈ Ioo 0 (min (dist o y) b) :=
-        Ioo_mem_nhdsGT (lt_min hdy hdz)
-      exact (hst.eventually h1).mono fun t ht => ht.2
-    have htb : ∀ᶠ t in 𝓝[>] (0 : ℝ), t < b * (a₁ - a) / 2 := by
-      have hpos : 0 < b * (a₁ - a) / 2 := by have := sub_pos.2 haa₁; positivity
-      have h1 : ∀ᶠ x in 𝓝[>] (0 : ℝ), x ∈ Ioo 0 (b * (a₁ - a) / 2) := Ioo_mem_nhdsGT hpos
-      exact h1.mono fun t ht => ht.2
-    filter_upwards [hty, hev, hsmall, htb] with t ht hct hts htb
-    have ht0 : 0 < t := ht.1
-    set s := t / ε with hsdef
-    have hs0 : 0 < s := div_pos ht0 hε0
-    have hts' : t ≤ s := by rw [hsdef, le_div_iff₀ hε0]; nlinarith
-    have hsz : s ≤ b := (hts.trans_le (min_le_right _ _)).le
-    have hty' : t ≤ dist o y := ht.2.le.trans (min_le_left _ _)
-    have hsy : s ≤ dist o y := (hts.trans_le (min_le_left _ _)).le
-    -- `D = |ray y t, ray z s| < s (1 - a₁ ε)`.
-    set D := dist (ray o y t) (ray o z s)
-    have hD2 := dist_ray_ray_sq o y z ht0 hty' hs0 hsz
-    have hts_eq : t = ε * s := by rw [hsdef]; field_simp
-    have hD : D < s * (1 - a₁ * ε) := by
-      have hpos : 0 < s * (1 - a₁ * ε) := mul_pos hs0 (by linarith)
-      refine (pow_lt_pow_iff_left₀ dist_nonneg hpos.le two_ne_zero).1 ?_
-      rw [hD2, hts_eq]
-      have h1 : ε * (1 - a₁ ^ 2 * 1) < 2 * (c' - a₁) := by nlinarith [sq_nonneg a₁]
-      have key : ε ^ 2 - 2 * ε * c' < -2 * a₁ * ε + a₁ ^ 2 * ε ^ 2 := by nlinarith
-      have hcs : 2 * (ε * s) * s * c' < 2 * (ε * s) * s * cosRay o y z (ε * s) s := by
-        rw [← hts_eq]
-        have : 0 < 2 * t * s := by positivity
-        nlinarith
-      nlinarith [sq_nonneg s]
-    -- The triangle inequality through `ray z s`.
-    have htri : dist (ray o y t) z ≤ D + (b - s) := by
-      have h := dist_triangle (ray o y t) (ray o z s) z
-      have hzz : dist (ray o z s) z = b - s := by
-        have := dist_ray_ray_self o z hs0.le hsz le_rfl
-        rwa [ray_dist] at this
-      linarith
-    have hdt : dist o (ray o y t) = t := dist_ray o y ht0.le hty'
-    -- `g = (b - |ray y t, z|) / t > a₁`, and the cosine is within `t / b` of `g`.
-    have hg : a₁ * t < b - dist (ray o y t) z := by
-      have : a₁ * t = a₁ * ε * s := by rw [hts_eq]; ring
-      nlinarith
-    have hdist_le : dist (ray o y t) z ≤ b + t := by
-      have := dist_triangle (ray o y t) o z
-      rw [dist_comm (ray o y t) o, hdt] at this
-      linarith
-    have hdist_ge : b - t ≤ dist (ray o y t) z := by
-      have := dist_triangle o (ray o y t) z
-      rw [hdt] at this
-      linarith
-    rw [cosRay, ray_dist, pairing, hdt, lt_div_iff₀ (mul_pos ht0 hdz)]
-    set d := dist (ray o y t) z
-    -- `2 ⟨ray y t, z⟩ = t² + (b - d)(b + d) > t² + a₁ t (b + d) ≥ 2 a t b`.
-    have hbd : 0 ≤ b + d := by positivity
-    have h2 : a₁ * t * (b + d) ≤ (b - d) * (b + d) := mul_le_mul_of_nonneg_right hg.le hbd
-    rcases le_total 0 a₁ with ha₁0 | ha₁0
-    · nlinarith [mul_nonneg ha₁0 ht0.le]
-    · -- for negative `a₁`, use `d ≤ b + t`.
-      nlinarith [mul_nonneg (neg_nonneg.2 ha₁0) ht0.le]
-  · have hdz' : 0 < b := hdz
-    filter_upwards [hty] with t ht
-    exact (cosRay_dist_le_cos₀ o y z ht.1 (ht.2.le.trans (min_le_left _ _)) hz).trans_lt ha
+  · have hεlim : Tendsto (fun ε => comparisonSlope ε c) (𝓝[>] 0) (𝓝 c) := by
+      have h := (continuous_comparisonSlope.tendsto (0, c)).comp (ht₀.prodMk_nhds
+        (tendsto_const_nhds (x := c)))
+      have hc : comparisonSlope 0 c = c := by
+        unfold comparisonSlope
+        norm_num
+      change Tendsto (fun ε => comparisonSlope ε c) (𝓝[>] 0) (𝓝 (comparisonSlope 0 c)) at h
+      rwa [hc] at h
+    have heps : ∀ᶠ ε in 𝓝[>] (0 : ℝ), 0 < ε := self_mem_nhdsWithin
+    obtain ⟨ε, hε, haε⟩ := (heps.and (hεlim.eventually (lt_mem_nhds ha))).exists
+    have hst : Tendsto (fun t : ℝ => t / ε) (𝓝[>] 0) (𝓝[>] 0) :=
+      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+        (by simpa using ht₀.div_const ε)
+        (heps.mono fun _ ht => div_pos ht hε)
+    have hcos := tendsto_cosRay hy hz tendsto_id hst
+    have hSlope := (continuous_comparisonSlope.tendsto (ε, c)).comp
+      ((tendsto_const_nhds (x := ε)).prodMk_nhds hcos)
+    have hray : Tendsto (ray o y) (𝓝[>] 0) (𝓝 o) := by
+      apply tendsto_iff_dist_tendsto_zero.2
+      refine ht₀.congr' ?_
+      filter_upwards [hty] with t ht
+      rw [dist_comm (ray o y t) o, dist_ray o y ht.1.le ht.2.le]
+    let d t := dist (ray o y t) z
+    have hd : Tendsto d (𝓝[>] 0) (𝓝 b) := hray.dist tendsto_const_nhds
+    have hlim : Tendsto (fun t => t / (2 * b) + comparisonSlope ε (cosRay o y z t (t / ε)) *
+        ((b + d t) / (2 * b))) (𝓝[>] 0) (𝓝 (comparisonSlope ε c)) := by
+      have hb : (b + b) / (2 * b) = 1 := by field_simp; ring
+      simpa only [zero_div, zero_add, hb, mul_one, Function.comp_def, id_eq] using
+        (ht₀.div_const (2 * b)).add (hSlope.mul ((hd.const_add b).div_const (2 * b)))
+    have hbetween := hst (Ioo_mem_nhdsGT hdz)
+    filter_upwards [hty, hbetween, hlim.eventually (lt_mem_nhds haε)] with t ht hs hlt
+    refine hlt.trans_le ?_
+    have hgap := comparisonSlope_le_dist ht.1 ht.2.le hs.1 hs.2.le hε
+      (show t = ε * (t / ε) by field_simp)
+    have hcoef : 0 ≤ (b + d t) / (2 * b) := by positivity
+    calc
+      _ ≤ t / (2 * b) + (b - d t) / t * ((b + d t) / (2 * b)) :=
+        add_le_add le_rfl (mul_le_mul_of_nonneg_right hgap hcoef)
+      _ = cosRay o y z t b := by
+        rw [cosRay, ray_dist, pairing, dist_ray o y ht.1.le ht.2.le]
+        dsimp only [d, b]
+        field_simp [ht.1.ne', (dist_pos.2 hz.symm).ne']
+        ring
+  · filter_upwards [hty] with t ht
+    exact (cosRay_le_cos₀ o y z ht.1 ht.2.le hdz le_rfl).trans_lt ha
 
 end CAT0
 

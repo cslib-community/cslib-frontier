@@ -100,14 +100,14 @@ variable {ω : Ultrafilter ι} {o : ∀ k, X k}
 namespace Seq
 
 /-- The distances of two bounded sequences are bounded. -/
-theorem exists_bound (x y : Seq ω o) : ∃ C, ∀ k, |dist (x.val k) (y.val k)| ≤ C := by
+private theorem exists_bound (x y : Seq ω o) : ∃ C, ∀ k, |dist (x.val k) (y.val k)| ≤ C := by
   obtain ⟨Cx, hx⟩ := x.property
   obtain ⟨Cy, hy⟩ := y.property
   refine ⟨Cx + Cy, fun k => ?_⟩
   rw [abs_of_nonneg dist_nonneg]
   linarith [dist_triangle_left (x.val k) (y.val k) (o k), hx k, hy k]
 
-theorem tendsto_dist (x y : Seq ω o) :
+private theorem tendsto_dist (x y : Seq ω o) :
     Tendsto (fun k => dist (x.val k) (y.val k)) ω
       (𝓝 (ulim ω fun k => dist (x.val k) (y.val k))) :=
   tendsto_ulim ω (exists_bound x y).choose_spec
@@ -121,29 +121,25 @@ noncomputable instance : PseudoMetricSpace (Seq ω o) where
     exact tendsto_const_nhds
   dist_comm x y := by
     simp only [dist_comm (x.val _)]
-  dist_triangle x y z :=
-    le_of_tendsto_of_tendsto' (tendsto_dist x z) ((tendsto_dist x y).add (tendsto_dist y z))
+  dist_triangle x y z := by
+    exact le_of_tendsto_of_tendsto' (tendsto_dist x z) ((tendsto_dist x y).add (tendsto_dist y z))
       fun k => dist_triangle _ _ _
 
-theorem dist_def (x y : Seq ω o) : dist x y = ulim ω fun k => dist (x.val k) (y.val k) := rfl
-
-theorem tendsto_dist' (x y : Seq ω o) :
-    Tendsto (fun k => dist (x.val k) (y.val k)) ω (𝓝 (dist x y)) :=
-  tendsto_dist x y
-
 /-- A bound that holds `ω`-almost everywhere bounds the limit distance. -/
-theorem dist_le_of_eventually {x y : Seq ω o} {c : ℝ}
-    (h : ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) ≤ c) : dist x y ≤ c :=
-  le_of_tendsto (tendsto_dist' x y) h
+private theorem dist_le_of_eventually {x y : Seq ω o} {c : ℝ}
+    (h : ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) ≤ c) : dist x y ≤ c := by
+  change (ulim ω fun k => dist (x.val k) (y.val k)) ≤ c
+  exact le_of_tendsto (tendsto_dist x y) h
 
 /-- A distance below `c` in the limit is below `c` at `ω`-almost every index. -/
-theorem eventually_dist_lt {x y : Seq ω o} {c : ℝ} (h : dist x y < c) :
-    ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) < c :=
-  (tendsto_dist' x y).eventually (gt_mem_nhds h)
+private theorem eventually_dist_lt {x y : Seq ω o} {c : ℝ} (h : dist x y < c) :
+    ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) < c := by
+  change (ulim ω fun k => dist (x.val k) (y.val k)) < c at h
+  exact (tendsto_dist x y).eventually (gt_mem_nhds h)
 
 /-- **Completeness.** For a non-principal ultrafilter, the bounded sequences form a complete
 space: the diagonal argument. -/
-theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω : Ultrafilter ℕ}
+private theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω : Ultrafilter ℕ}
     {o : ∀ k, X k} (hω : (ω : Filter ℕ) ≤ atTop) : CompleteSpace (Seq ω o) := by
   classical
   refine Metric.complete_of_convergent_controlled_sequences (fun N => (1 / 2 : ℝ) ^ N)
@@ -230,7 +226,7 @@ theorem mk_surjective : Function.Surjective (mk : Seq ω o → Ultralimit ω o) 
 /-- **The distance in the ultralimit** is the limit of the distances. -/
 theorem dist_mk (x y : Seq ω o) :
     dist (mk x) (mk y) = ulim ω fun k => dist (x.val k) (y.val k) :=
-  SeparationQuotient.dist_mk x y
+  rfl
 
 theorem tendsto_dist_mk (x y : Seq ω o) :
     Tendsto (fun k => dist (x.val k) (y.val k)) ω (𝓝 (dist (mk x) (mk y))) := by

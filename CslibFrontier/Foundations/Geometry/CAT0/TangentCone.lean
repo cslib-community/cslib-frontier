@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Foundations.Geometry.CAT0.Ultralimit
 public import CslibFrontier.Foundations.Geometry.CAT0.Convexity
 public import Mathlib.Order.Filter.Ultrafilter.Basic
-public import Mathlib.Order.Filter.Cofinite
 public import Mathlib.Analysis.SpecificLimits.Basic
 public import Mathlib.Topology.UniformSpace.UniformEmbedding
 
@@ -35,6 +34,7 @@ The *logarithm* `log o y = pt o y |o y|` keeps the distance to `o` as the norm
 * `Cslib.CAT0.Tangent.Blow`: the blow-up of `Y` at `o`.
 * `Cslib.CAT0.Tangent.pt`: the point of a direction and a length.
 * `Cslib.CAT0.Tangent.log`: the logarithm map.
+* `Cslib.CAT0.Tangent.tangentCone`: the cone and its logarithm.
 
 ## References
 
@@ -54,12 +54,10 @@ namespace CAT0
 
 namespace Tangent
 
-instance fact_succ (k : ℕ) : Fact (0 < (k : ℝ) + 1) := ⟨by positivity⟩
+scoped instance fact_succ (k : ℕ) : Fact (0 < (k : ℝ) + 1) := ⟨by positivity⟩
 
 /-- The non-principal ultrafilter of the blow-ups. -/
 noncomputable abbrev ω : Ultrafilter ℕ := hyperfilter ℕ
-
-theorem ω_le : (ω : Filter ℕ) ≤ atTop := Nat.cofinite_eq_atTop ▸ hyperfilter_le_cofinite
 
 variable {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
 
@@ -73,18 +71,14 @@ abbrev Blow (o : Y) : Type := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of
 noncomputable abbrev tip (o : Y) : Blow o := Ultralimit.base ω fun _ => Rescaled.of o
 
 theorem completeCAT0Space_blow (o : Y) : CompleteCAT0Space (Blow o) :=
-  Ultralimit.completeCAT0Space ω_le
-
-omit [CompleteCAT0Space Y] in
-theorem dist_scaled (k : ℕ) (x y : Y) :
-    dist (Rescaled.of x : Scaled Y k) (Rescaled.of y) = ((k : ℝ) + 1) * dist x y := rfl
+  Ultralimit.completeCAT0Space Nat.hyperfilter_le_atTop
 
 /-- The sequence of the rays at distance `α / (k + 1)` towards `y` is bounded in the blow-up. -/
-theorem pt_bound (o y : Y) (α : ℝ) :
+private theorem pt_bound (o y : Y) (α : ℝ) :
     ∃ C, ∀ k, dist ((fun _ => Rescaled.of o : ∀ k, Scaled Y k) k)
       (Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1)))) ≤ C := by
   refine ⟨max α 0, fun k => ?_⟩
-  rw [dist_scaled]
+  rw [Rescaled.dist_of]
   have hk : (0 : ℝ) < (k : ℝ) + 1 := by positivity
   have h := dist_ray_le o y (div_nonneg (le_max_right α 0) hk.le)
   calc ((k : ℝ) + 1) * dist o (ray o y (max α 0 / ((k : ℝ) + 1)))
@@ -92,18 +86,12 @@ theorem pt_bound (o y : Y) (α : ℝ) :
     _ = max α 0 := mul_div_cancel₀ _ hk.ne'
 
 /-- The point of the blow-up of direction `y` and length `α`. -/
-@[expose] noncomputable def pt (o y : Y) (α : ℝ) : Blow o :=
+noncomputable def pt (o y : Y) (α : ℝ) : Blow o :=
   Ultralimit.mk ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
 
 open Classical in
 /-- The norm of `pt o y α`: `α`, or `0` in the direction of `o`. -/
 @[expose] noncomputable def nr (o y : Y) (α : ℝ) : ℝ := if y = o then 0 else α
-
-theorem ray_self (o : Y) (r : ℝ) : ray o o r = o := by
-  rw [ray, dist_self, div_zero, min_eq_right zero_le_one, geod_zero]
-
-theorem ray_zero (o y : Y) : ray o y 0 = o := by
-  rw [ray, zero_div, min_eq_right zero_le_one, geod_zero]
 
 theorem pt_eq_tip (o y : Y) {α : ℝ} (h : y = o ∨ α ≤ 0) : pt o y α = tip o := by
   unfold pt tip Ultralimit.base
@@ -114,7 +102,7 @@ theorem pt_eq_tip (o y : Y) {α : ℝ} (h : y = o ∨ α ≤ 0) : pt o y α = ti
   · rw [ray_self]
   · rw [max_eq_right h, zero_div, ray_zero]
 
-theorem tendsto_div_succ {α : ℝ} (hα : 0 < α) :
+private theorem tendsto_div_succ {α : ℝ} (hα : 0 < α) :
     Tendsto (fun k : ℕ => α / ((k : ℝ) + 1)) atTop (𝓝[>] 0) := by
   refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
     (Eventually.of_forall fun k => div_pos hα (by positivity))
@@ -124,7 +112,7 @@ theorem tendsto_div_succ {α : ℝ} (hα : 0 < α) :
   ring
 
 /-- Eventually, `α / (k + 1)` is at most `r > 0`. -/
-theorem eventually_div_succ_le {α r : ℝ} (hr : 0 < r) :
+private theorem eventually_div_succ_le {α r : ℝ} (hr : 0 < r) :
     ∀ᶠ k : ℕ in atTop, max α 0 / ((k : ℝ) + 1) ≤ r := by
   have h := (tendsto_one_div_add_atTop_nhds_zero_nat).const_mul (max α 0)
   simp only [mul_zero] at h
@@ -141,13 +129,13 @@ theorem dist_tip_pt (o y : Y) {α : ℝ} (hα : 0 ≤ α) : dist (tip o) (pt o y
   have hdy : 0 < dist o y := dist_pos.2 (Ne.symm hy)
   unfold pt tip Ultralimit.base
   refine tendsto_nhds_unique (Ultralimit.tendsto_dist_mk _ _) (tendsto_const_nhds.congr' ?_)
-  filter_upwards [ω_le (eventually_div_succ_le (α := α) hdy)] with k hk
+  filter_upwards [Nat.hyperfilter_le_atTop (eventually_div_succ_le (α := α) hdy)] with k hk
   change α = ((k : ℝ) + 1) * dist o (ray o y (max α 0 / ((k : ℝ) + 1)))
   rw [max_eq_left hα] at hk ⊢
   rw [dist_ray o y (div_nonneg hα (by positivity)) hk, mul_div_cancel₀ _ (by positivity)]
 
 /-- **The law of cosines in the blow-up**, in the generic case. -/
-theorem tendsto_dist_ray {o y z : Y} (hy : y ≠ o) (hz : z ≠ o) {α β : ℝ} (hα : 0 < α)
+private theorem tendsto_dist_ray {o y z : Y} (hy : y ≠ o) (hz : z ≠ o) {α β : ℝ} (hα : 0 < α)
     (hβ : 0 < β) :
     Tendsto (fun k : ℕ => ((k : ℝ) + 1) * dist (ray o y (α / ((k : ℝ) + 1)))
       (ray o z (β / ((k : ℝ) + 1)))) atTop
@@ -173,7 +161,7 @@ theorem tendsto_dist_ray {o y z : Y} (hy : y ≠ o) (hz : z ≠ o) {α β : ℝ}
   simp only [Function.comp_apply]
   rw [Real.sqrt_sq (by positivity)]
 
-theorem cos₀_bound {o y z : Y} {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) :
+private theorem cos₀_bound {o y z : Y} {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) :
     0 ≤ α ^ 2 + β ^ 2 - 2 * α * β * cos₀ o y z := by
   have h := cos₀_le_one o y z
   nlinarith [mul_nonneg hα hβ, sq_nonneg (α - β)]
@@ -203,7 +191,7 @@ theorem dist_pt_sq (o y z : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) :
   have hdist : dist (pt o y α) (pt o z β) = √(α ^ 2 + β ^ 2 - 2 * α * β * cos₀ o y z) := by
     unfold pt
     refine tendsto_nhds_unique (Ultralimit.tendsto_dist_mk _ _)
-      ((hlim.mono_left ω_le).congr fun k => ?_)
+      ((hlim.mono_left Nat.hyperfilter_le_atTop).congr fun k => ?_)
     change ((k : ℝ) + 1) * dist (ray o y (α / ((k : ℝ) + 1))) (ray o z (β / ((k : ℝ) + 1))) =
       ((k : ℝ) + 1) * dist (ray o y (max α 0 / ((k : ℝ) + 1)))
         (ray o z (max β 0 / ((k : ℝ) + 1)))
@@ -216,7 +204,7 @@ theorem dist_pt_sq (o y z : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) :
 @[expose] noncomputable def log (o y : Y) : Blow o := pt o y (dist o y)
 
 omit [CompleteCAT0Space Y] in
-theorem nr_dist (o y : Y) : nr o y (dist o y) = dist o y := by
+private theorem nr_dist (o y : Y) : nr o y (dist o y) = dist o y := by
   unfold nr
   split_ifs with h
   · rw [h, dist_self]
@@ -250,28 +238,22 @@ theorem dist_log_le (o y y' : Y) : dist (log o y) (log o y') ≤ dist y y' := by
 blow-up. -/
 abbrev Space (o : Y) : Type := closure (cone o)
 
-theorem pt_mem_cone (o y : Y) {α : ℝ} (hα : 0 ≤ α) : pt o y α ∈ cone o := ⟨y, α, hα, rfl⟩
+private theorem pt_mem_cone (o y : Y) {α : ℝ} (hα : 0 ≤ α) : pt o y α ∈ cone o := ⟨y, α, hα, rfl⟩
 
-theorem tip_mem_cone (o : Y) : tip o ∈ cone o := by
+private theorem tip_mem_cone (o : Y) : tip o ∈ cone o := by
   rw [← pt_eq_tip o o (Or.inl rfl) (α := 0)]
   exact pt_mem_cone o o le_rfl
 
 omit [MetricSpace Y] [CompleteCAT0Space Y] in
-theorem nr_nonneg (o y : Y) {α : ℝ} (hα : 0 ≤ α) : 0 ≤ nr o y α := by
+private theorem nr_nonneg (o y : Y) {α : ℝ} (hα : 0 ≤ α) : 0 ≤ nr o y α := by
   unfold nr; split_ifs <;> linarith
 
 omit [MetricSpace Y] [CompleteCAT0Space Y] in
-theorem nr_mul (o y : Y) {τ α : ℝ} : nr o y (τ * α) = τ * nr o y α := by
+private theorem nr_mul (o y : Y) {τ α : ℝ} : nr o y (τ * α) = τ * nr o y α := by
   unfold nr; split_ifs <;> ring
 
-/-- The pairing at the tip of two points of the cone. -/
-theorem pairing_pt (o y z : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) :
-    pairing (tip o) (pt o y α) (pt o z β) = nr o y α * nr o z β * cos₀ o y z := by
-  rw [pairing, dist_tip_pt o y hα, dist_tip_pt o z hβ, dist_pt_sq o y z hα hβ]
-  ring
-
 /-- **Dilations of the cone are homotheties**: `|pt y (τ α), pt z (τ β)| = τ |pt y α, pt z β|`. -/
-theorem dist_pt_mul (o y z : Y) {τ α β : ℝ} (hτ : 0 ≤ τ) (hα : 0 ≤ α) (hβ : 0 ≤ β) :
+private theorem dist_pt_mul (o y z : Y) {τ α β : ℝ} (hτ : 0 ≤ τ) (hα : 0 ≤ α) (hβ : 0 ≤ β) :
     dist (pt o y (τ * α)) (pt o z (τ * β)) = τ * dist (pt o y α) (pt o z β) := by
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
   rw [dist_pt_sq o y z (mul_nonneg hτ hα) (mul_nonneg hτ hβ), mul_pow,
@@ -279,28 +261,28 @@ theorem dist_pt_mul (o y z : Y) {τ α β : ℝ} (hτ : 0 ≤ τ) (hα : 0 ≤ �
   ring
 
 /-- A chosen direction of a point of the cone. -/
-@[expose] noncomputable def dirOf {o : Y} (w : cone o) : Y := w.property.choose
+private noncomputable def dirOf {o : Y} (w : cone o) : Y := w.property.choose
 
 /-- A chosen length of a point of the cone. -/
-@[expose] noncomputable def lenOf {o : Y} (w : cone o) : ℝ := w.property.choose_spec.choose
+private noncomputable def lenOf {o : Y} (w : cone o) : ℝ := w.property.choose_spec.choose
 
-theorem lenOf_nonneg {o : Y} (w : cone o) : 0 ≤ lenOf w :=
+private theorem lenOf_nonneg {o : Y} (w : cone o) : 0 ≤ lenOf w :=
   w.property.choose_spec.choose_spec.1
 
-theorem eq_pt_of {o : Y} (w : cone o) : (w : Blow o) = pt o (dirOf w) (lenOf w) :=
+private theorem eq_pt_of {o : Y} (w : cone o) : (w : Blow o) = pt o (dirOf w) (lenOf w) :=
   w.property.choose_spec.choose_spec.2
 
 /-- The dilation of a point of the cone by `τ ≥ 0` (by `0` for `τ < 0`). -/
-@[expose] noncomputable def dilCone {o : Y} (τ : ℝ) (w : cone o) : Space o :=
+private noncomputable def dilCone {o : Y} (τ : ℝ) (w : cone o) : Space o :=
   ⟨pt o (dirOf w) (max τ 0 * lenOf w),
     subset_closure (pt_mem_cone o _ (mul_nonneg (le_max_right τ 0) (lenOf_nonneg w)))⟩
 
-theorem dist_dilCone {o : Y} (τ : ℝ) (w w' : cone o) :
+private theorem dist_dilCone {o : Y} (τ : ℝ) (w w' : cone o) :
     dist (dilCone τ w) (dilCone τ w') = max τ 0 * dist w w' := by
   rw [Subtype.dist_eq, Subtype.dist_eq, eq_pt_of w, eq_pt_of w']
   exact dist_pt_mul o _ _ (le_max_right τ 0) (lenOf_nonneg w) (lenOf_nonneg w')
 
-theorem uniformContinuous_dilCone {o : Y} (τ : ℝ) :
+private theorem uniformContinuous_dilCone {o : Y} (τ : ℝ) :
     UniformContinuous (dilCone (o := o) τ) :=
   (LipschitzWith.of_dist_le_mul (K := ⟨max τ 0, le_max_right τ 0⟩) fun w w' =>
     (dist_dilCone τ w w').le).uniformContinuous
@@ -308,10 +290,10 @@ theorem uniformContinuous_dilCone {o : Y} (τ : ℝ) :
 /-- The points of the cone in the tangent cone. -/
 noncomputable abbrev incl (o : Y) : cone o → Space o := inclusion subset_closure
 
-theorem isUniformInducing_incl (o : Y) : IsUniformInducing (incl o) :=
+private theorem isUniformInducing_incl (o : Y) : IsUniformInducing (incl o) :=
   (isUniformEmbedding_set_inclusion subset_closure).isUniformInducing
 
-theorem denseRange_incl (o : Y) : DenseRange (incl o) :=
+private theorem denseRange_incl (o : Y) : DenseRange (incl o) :=
   (denseRange_inclusion_iff subset_closure).2 subset_rfl
 
 instance completeSpace_space (o : Y) : CompleteSpace (Space o) :=
@@ -319,27 +301,27 @@ instance completeSpace_space (o : Y) : CompleteSpace (Space o) :=
   isClosed_closure.completeSpace_coe
 
 /-- The dilation of the tangent cone, extended from the cone by continuity. -/
-@[expose] noncomputable def dilate {o : Y} (τ : ℝ) : Space o → Space o :=
+private noncomputable def dilate {o : Y} (τ : ℝ) : Space o → Space o :=
   ((isUniformInducing_incl o).isDenseInducing (denseRange_incl o)).extend (dilCone τ)
 
-theorem dilate_incl {o : Y} (τ : ℝ) (w : cone o) : dilate τ (incl o w) = dilCone τ w :=
+private theorem dilate_incl {o : Y} (τ : ℝ) (w : cone o) : dilate τ (incl o w) = dilCone τ w :=
   uniformly_extend_of_ind (isUniformInducing_incl o) (denseRange_incl o)
     (uniformContinuous_dilCone τ) w
 
-theorem continuous_dilate {o : Y} (τ : ℝ) : Continuous (dilate (o := o) τ) :=
+private theorem continuous_dilate {o : Y} (τ : ℝ) : Continuous (dilate (o := o) τ) :=
   (uniformContinuous_uniformly_extend (isUniformInducing_incl o) (denseRange_incl o)
     (uniformContinuous_dilCone τ)).continuous
 
 /-- The tip of the tangent cone. -/
-@[expose] noncomputable def tipS (o : Y) : Space o := ⟨tip o, subset_closure (tip_mem_cone o)⟩
+private noncomputable def tipS (o : Y) : Space o := ⟨tip o, subset_closure (tip_mem_cone o)⟩
 
-theorem continuous_pairing (o : Y) :
+private theorem continuous_pairing (o : Y) :
     Continuous fun q : Space o × Space o => pairing (tipS o) q.1 q.2 := by
   unfold pairing
   fun_prop
 
 /-- **The cone law** on the tangent cone. -/
-theorem dist_dilate_sq (o : Y) {τ : ℝ} (hτ : 0 ≤ τ) (x z : Space o) :
+private theorem dist_dilate_sq (o : Y) {τ : ℝ} (hτ : 0 ≤ τ) (x z : Space o) :
     dist x (dilate τ z) ^ 2 =
       dist (tipS o) x ^ 2 - 2 * τ * pairing (tipS o) x z + τ ^ 2 * dist (tipS o) z ^ 2 := by
   refine (denseRange_incl o).induction_on₂ (p := fun x z => dist x (dilate τ z) ^ 2 =
@@ -362,16 +344,16 @@ theorem dist_dilate_sq (o : Y) {τ : ℝ} (hτ : 0 ≤ τ) (x z : Space o) :
   ring
 
 /-- The tangent cone as a Euclidean cone. -/
-@[expose] noncomputable def euclideanCone (o : Y) : EuclideanCone (Space o) where
+noncomputable def euclideanCone (o : Y) : EuclideanCone (Space o) where
   tip := tipS o
   dilate := dilate
   dist_dilate_sq _ hτ x z := dist_dilate_sq o hτ x z
 
 /-- The logarithm into the tangent cone. -/
-@[expose] noncomputable def logS (o y : Y) : Space o :=
+noncomputable def logS (o y : Y) : Space o :=
   ⟨log o y, subset_closure (pt_mem_cone o y dist_nonneg)⟩
 
-theorem dist_tipS_logS (o y : Y) : dist (tipS o) (logS o y) = dist o y :=
+theorem dist_tipS_logS (o y : Y) : dist (euclideanCone o).tip (logS o y) = dist o y :=
   dist_tip_log o y
 
 theorem dist_logS_le (o y y' : Y) : dist (logS o y) (logS o y') ≤ dist y y' :=
@@ -380,7 +362,7 @@ theorem dist_logS_le (o y y' : Y) : dist (logS o y) (logS o y') ≤ dist y y' :=
 /-! ### Centered logarithms -/
 
 /-- The pairing at `o` of a ray and a point through their comparison cosine. -/
-theorem pairing_ray_eq (o y z : Y) {t : ℝ} (ht : 0 < t) :
+private theorem pairing_ray_eq (o y z : Y) {t : ℝ} (ht : 0 < t) :
     pairing o (ray o y t) z = t * dist o z * cosRay o y z t (dist o z) := by
   rcases (dist_nonneg (x := o) (y := z)).lt_or_eq with hpos | h0
   · rw [cosRay, ray_dist]
@@ -393,7 +375,7 @@ theorem pairing_ray_eq (o y z : Y) {t : ℝ} (ht : 0 < t) :
 /-- **First variation at a barycenter**: if `o` is the barycenter of the points `v i`, their
 distances to `o` weighted by the cosines of their angles with any direction `y` have a nonpositive
 sum. -/
-theorem sum_mul_cos₀_le {o y : Y} (hy : y ≠ o) {n : ℕ} (v : Fin n → Y)
+private theorem sum_mul_cos₀_le {o y : Y} (hy : y ≠ o) {n : ℕ} (v : Fin n → Y)
     (hb : IsBarycenter (fun _ => (1 : ℝ)) v o) :
     ∑ i, dist o (v i) * cos₀ o y (v i) ≤ 0 := by
   have hdy : 0 < dist o y := dist_pos.2 (Ne.symm hy)
@@ -460,32 +442,36 @@ theorem centered_logS (o : Y) {n : ℕ} (v : Fin n → Y) (hb : IsBarycenter (fu
   · exact mul_nonpos_of_nonneg_of_nonpos (nr_nonneg o _ (lenOf_nonneg w'))
       (sum_mul_cos₀_le hy v hb)
 
+/-- The tangent cone and logarithm of a complete CAT(0) space at `o`. -/
+@[expose] noncomputable def tangentCone (o : Y) : TangentCone Y o where
+  C := Space o
+  cone := euclideanCone o
+  log := logS o
+  dist_tip_log := dist_tipS_logS o
+  dist_log_le := dist_logS_le o
+  centered v hb := centered_logS o v hb
+
 /-! ### Convexity -/
 
-theorem ray_mul_dist (o w : Y) {l : ℝ} (hl0 : 0 ≤ l) (hl1 : l ≤ 1) :
+private theorem ray_mul_dist (o w : Y) {l : ℝ} (_hl0 : 0 ≤ l) (hl1 : l ≤ 1) :
     ray o w (l * dist o w) = geod o w l := by
   rcases (dist_nonneg (x := o) (y := w)).lt_or_eq with hpos | h0
   · rw [ray_eq_geod o w (mul_le_of_le_one_left hpos.le hl1), mul_div_cancel_right₀ _ hpos.ne']
   · have hw : w = o := (dist_eq_zero.1 h0.symm).symm
     subst hw
-    rw [ray_self]
-    have h := dist_geod_left w w hl0 hl1
-    rw [dist_self, mul_zero] at h
-    exact (dist_eq_zero.1 h)
+    rw [ray_self, geod_self]
 
-theorem ray_eq_geod_ray (o y : Y) {r l : ℝ} (hr : 0 ≤ r) (hc : y = o ∨ r ≤ dist o y)
+private theorem ray_eq_geod_ray (o y : Y) {r l : ℝ} (hr : 0 ≤ r) (hc : y = o ∨ r ≤ dist o y)
     (hl0 : 0 ≤ l) (hl1 : l ≤ 1) : ray o y (l * r) = geod o (ray o y r) l := by
   rcases hc with rfl | hc
-  · rw [ray_self, ray_self]
-    have h := dist_geod_left y y hl0 hl1
-    rw [dist_self, mul_zero] at h
-    exact (dist_eq_zero.1 h)
+  · rw [ray_self, ray_self, geod_self]
   · exact (geod_ray o y hr hc hl0 hl1).symm
 
 /-- The pointwise estimate behind the convexity of the tangent cone: with `λ = (K + 1)/(k + 1)`,
 the midpoint of the rays at step `k` is close to the contraction of the midpoint of the rays at
 step `K`. -/
-theorem sq_dist_mid_le (o y y' : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β) {K k : ℕ} (hKk : K ≤ k)
+private theorem sq_dist_mid_le (o y y' : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β)
+    {K k : ℕ} (hKk : K ≤ k)
     (hc : y = o ∨ α / ((K : ℝ) + 1) ≤ dist o y)
     (hc' : y' = o ∨ β / ((K : ℝ) + 1) ≤ dist o y') :
     (((k : ℝ) + 1) * dist (mid (ray o y (α / ((k : ℝ) + 1))) (ray o y' (β / ((k : ℝ) + 1))))
@@ -540,7 +526,7 @@ theorem sq_dist_mid_le (o y y' : Y) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ 
 
 omit [CompleteCAT0Space Y] in
 /-- Eventually the ray at distance `α / (K + 1)` towards `y` stays within `|o y|`. -/
-theorem eventually_cond (o y : Y) {α : ℝ} (hα : 0 ≤ α) :
+private theorem eventually_cond (o y : Y) {α : ℝ} (hα : 0 ≤ α) :
     ∀ᶠ K : ℕ in atTop, y = o ∨ α / ((K : ℝ) + 1) ≤ dist o y := by
   by_cases hy : y = o
   · exact Eventually.of_forall fun _ => Or.inl hy
@@ -549,7 +535,7 @@ theorem eventually_cond (o y : Y) {α : ℝ} (hα : 0 ≤ α) :
     exact Or.inr hK
 
 /-- **The midpoint of two points of the cone lies in the tangent cone.** -/
-theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
+private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
     (hx : x ∈ cone o) (hz : z ∈ cone o) : mid x z ∈ closure (cone o) := by
   obtain ⟨y, α, hα, rfl⟩ := hx
   obtain ⟨y', β, hβ, rfl⟩ := hz
@@ -573,7 +559,7 @@ theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
   have hgK : ∀ᶠ K in (ω : Filter ℕ), g K ^ 2 < L ^ 2 + 4 * ε ^ 2 :=
     (hg.pow 2).eventually (gt_mem_nhds (lt_add_of_pos_right _ (by positivity)))
   have hcondω : ∀ᶠ K : ℕ in (ω : Filter ℕ), (y = o ∨ α / ((K : ℝ) + 1) ≤ dist o y) ∧
-      (y' = o ∨ β / ((K : ℝ) + 1) ≤ dist o y') := ω_le hcondK
+      (y' = o ∨ β / ((K : ℝ) + 1) ≤ dist o y') := Nat.hyperfilter_le_atTop hcondK
   obtain ⟨K, ⟨hKy, hKy'⟩, hKg⟩ := (hcondω.and hgK).exists
   set w := mid (ray o y (α / ((K : ℝ) + 1))) (ray o y' (β / ((K : ℝ) + 1)))
   set r := ((K : ℝ) + 1) * dist o w
@@ -589,11 +575,11 @@ theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
       (pt o w r) ^ 2 ≤ (g K ^ 2 - L ^ 2) / 4 := by
     refine le_of_tendsto_of_tendsto ((Ultralimit.tendsto_dist_mk _ _).pow 2)
       (((tendsto_const_nhds (x := g K ^ 2)).sub (hg.pow 2)).div_const 4) ?_
-    filter_upwards [ω_le (eventually_ge_atTop K)] with k hk
+    filter_upwards [Nat.hyperfilter_le_atTop (eventually_ge_atTop K)] with k hk
     change (dist (mid (Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))) : Scaled Y k)
       (Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1)))))
       (Rescaled.of (ray o w (max r 0 / ((k : ℝ) + 1))))) ^ 2 ≤ (g K ^ 2 - g k ^ 2) / 4
-    rw [Rescaled.mid_of, dist_scaled, max_eq_left hα, max_eq_left hβ,
+    rw [Rescaled.mid_of, Rescaled.dist_of, max_eq_left hα, max_eq_left hβ,
       max_eq_left (by positivity : (0 : ℝ) ≤ r)]
     exact sq_dist_mid_le o y y' hα hβ hk hKy hKy'
   have hlt : dist (Ultralimit.mk (Ultralimit.midSeq

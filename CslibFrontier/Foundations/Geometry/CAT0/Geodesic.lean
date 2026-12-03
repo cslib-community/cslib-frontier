@@ -92,12 +92,12 @@ theorem geod_one (o y : Y) : geod o y 1 = y := by
   rw [sub_self, zero_mul] at h
   exact dist_eq_zero.1 h
 
-theorem geod_self (o : Y) (t : ℝ) : geod o o (max 0 (min t 1)) = o := by
+theorem geod_self (o : Y) (t : ℝ) : geod o o t = o := by
   have h0 : 0 ≤ max 0 (min t 1) := le_max_left _ _
   have h1 : max 0 (min t 1) ≤ 1 := max_le zero_le_one (min_le_right _ _)
-  have h := dist_geod_left o o h0 h1
-  rw [dist_self, mul_zero] at h
-  exact (dist_eq_zero.1 h).symm
+  have h : IsPointAt o o (max 0 (min t 1)) (geod o o t) :=
+    Classical.choose_spec (exists_isPointAt o o h0 h1)
+  exact dist_eq_zero.mp (by simpa using h.dist_right h0 h1)
 
 /-- **Convexity of the distance at a common point**: the points at fraction `t` of the geodesics
 from `o` to `y` and to `y'` are at distance at most `t |y y'|`. -/
@@ -145,6 +145,18 @@ theorem geod_geod (o y : Y) {s l : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (hl0 : 0
 /-- The point at distance `r ≥ 0` from `o` towards `y`, or `y` itself if `r ≥ |o y|`. -/
 @[expose] noncomputable def ray (o y : Y) (r : ℝ) : Y :=
   geod o y (min 1 (r / dist o y))
+
+theorem ray_self (o : Y) (r : ℝ) : ray o o r = o := by
+  exact geod_self _ _
+
+theorem ray_zero (o y : Y) : ray o y 0 = o := by
+  rw [ray, zero_div, min_eq_right zero_le_one, geod_zero]
+
+theorem ray_dist (o z : Y) : ray o z (dist o z) = z := by
+  rcases (dist_nonneg (x := o) (y := z)).lt_or_eq with hpos | h0
+  · rw [ray, div_self hpos.ne', min_self, geod_one]
+  · rw [ray, ← h0, div_zero, min_eq_right zero_le_one, geod_zero]
+    exact (dist_eq_zero.1 h0.symm)
 
 theorem dist_ray (o y : Y) {r : ℝ} (hr : 0 ≤ r) (hry : r ≤ dist o y) :
     dist o (ray o y r) = r := by
@@ -213,12 +225,7 @@ theorem geod_ray (o y : Y) {r l : ℝ} (hr : 0 ≤ r) (hry : r ≤ dist o y) (hl
       mul_div_assoc]
   · have hr0 : r = 0 := le_antisymm (h0 ▸ hry) hr
     subst hr0
-    have hray : ray o y 0 = o := by
-      rw [ray, zero_div, min_eq_right zero_le_one, geod_zero]
-    rw [mul_zero, hray]
-    have h := dist_geod_left o o hl0 hl1
-    rw [dist_self, mul_zero] at h
-    exact (dist_eq_zero.1 h).symm
+    rw [mul_zero, ray_zero, geod_self]
 
 /-! ### Monotone comparison angles -/
 

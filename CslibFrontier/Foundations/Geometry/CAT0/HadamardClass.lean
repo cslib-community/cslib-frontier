@@ -50,6 +50,8 @@ namespace Cslib
 
 namespace CAT0
 
+open scoped Tangent
+
 /-- A class of complete CAT(0) spaces closed under positive rescaling, closed convex subsets (closed
 subsets containing a midpoint of any two of their points) and pointed ultralimits along the
 hyperfilter of `ℕ`. -/
@@ -88,14 +90,9 @@ of a member has a tangent cone in the class, a Euclidean cone with a logarithm m
 distance to `o` to the norm, does not increase distances, and sends points with barycenter `o` to
 centered points. -/
 theorem exists_tangentCone {Y : Type} [MetricSpace Y] (hY : M.Mem Y) (o : Y) :
-    ∃ (C : Type) (_ : MetricSpace C) (K : EuclideanCone C) (log : Y → C), M.Mem C ∧
-      (∀ y, dist K.tip (log y) = dist o y) ∧ (∀ y y', dist (log y) (log y') ≤ dist y y') ∧
-      ∀ {n : ℕ} (v : Fin n → Y), IsBarycenter (fun _ => (1 : ℝ)) v o →
-        K.Centered (log ∘ v) := by
+    ∃ T : TangentCone Y o, M.Mem T.C := by
   have := M.cat0 Y hY
-  exact ⟨Tangent.Space o, inferInstance, Tangent.euclideanCone o, Tangent.logS o,
-    M.mem_space hY o, Tangent.dist_tipS_logS o, Tangent.dist_logS_le o,
-    fun v hb => Tangent.centered_logS o v hb⟩
+  exact ⟨Tangent.tangentCone o, M.mem_space hY o⟩
 
 end HadamardClass
 
