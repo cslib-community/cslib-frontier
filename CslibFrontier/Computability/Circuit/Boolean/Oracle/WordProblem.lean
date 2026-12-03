@@ -435,7 +435,8 @@ p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Propositio
 `A` such that for every `β` in `(0, 1)` there is a `C` such that `wordProblemS5` is in
 `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
 `C n` wires, all bounds rounded down. Pure circuits use AND and OR of fan-in two, NOT and oracle
-gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. -/
+gates; they are particular constant-depth threshold circuits, the source's `TC⁰`. The proposition
+prints every `β > 0`; see the module docstring for the range. -/
 theorem localPureClass_wordProblemS5 :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
@@ -521,7 +522,9 @@ private theorem ofFn_mem_w5STConn_iff (s t : Fin 5) {k : ℕ} (x : BitString (k 
 p. 52; Section 2.5, Definition 11, p. 13], after [AllenderKoucky2010, Proposition 9]. There is an
 `A` such that for every `β` in `(0, 1)` there is a `C` such that `w5STConn s t` is in
 `[C n ^ (1 - β), n ^ β, A / β]` for pure oracle circuits of depth at most `A / β` with at most
-`C n` wires, all bounds rounded down. -/
+`C n` wires, all bounds rounded down. The source's problem outputs the whole product; this is one
+language for each entry `(s, t)`. The proposition prints every `β > 0`; see the module docstring
+for the range. -/
 theorem localPureClass_w5STConn (s t : Fin 5) :
     ∃ A : ℕ, ∀ β : ℝ, 0 < β → β < 1 → ∃ C : ℝ,
       LocalPureClass ⌊(A : ℝ) / β⌋₊
