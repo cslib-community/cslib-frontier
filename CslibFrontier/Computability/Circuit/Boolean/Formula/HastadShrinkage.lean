@@ -36,7 +36,7 @@ size-tail and excess-size estimates in Lemmas 6.1 and 7.2–7.4.
 - All formula shrinkage inductions operate on the binary `DMFormula` representation (`const`,
   `lit`, `and`, `or`) introduced in `Simplification.lean`, and transfer back to `Formula` at
   the top level via `DMFormula.ofFormula` and `formulaSize_comp_fill_le_simplifyRestrict`.
-- In Lemma 7.3 (`rpProb_case3_le`), the case-split threshold is tightened to Håstad's exact
+- In Lemma 7.3 (`rpProb_case3_le`), the case split uses Håstad's
   constant `20` [Hastad1998, Lemma 7.3, author's PDF p. 11], yielding `41 = 2 * 20 + 1`
   in `E2_and_le_small_q_left`.
 - The small- and large-`q` branches use constants `60` and `600`, respectively, in place of
@@ -100,13 +100,13 @@ private theorem sizeGe_and_comm (φ₁ φ₂ : DMFormula n) (s : ℕ) :
     sizeGe (φ₁.and φ₂) s = sizeGe (φ₂.and φ₁) s := by
   ext ρ
   simp only [sizeGe, Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [(simplifyRestrict_and_comm_leafSize ρ φ₁ φ₂).1]
+  rw [simplifyRestrict_and_comm_leafSize ρ φ₁ φ₂]
 
 private theorem E2_and_comm (p : ℝ) (φ₁ φ₂ : DMFormula n) :
     E2 p (φ₁.and φ₂) = E2 p (φ₂.and φ₁) := by
   unfold E2 rpExpect excessSize
   refine Finset.sum_congr rfl fun ρ _ => ?_
-  rw [(simplifyRestrict_and_comm_leafSize ρ φ₁ φ₂).1]
+  rw [simplifyRestrict_and_comm_leafSize ρ φ₁ φ₂]
 
 private theorem excessSize_lit (i : Fin n) (neg : Bool) (ρ : PartialAssignment (Fin n)) :
     excessSize (.lit i neg) ρ = 0 := by
@@ -162,8 +162,8 @@ private theorem simplifyRestrict_single_neg_simplifyRestrict {ρ : PartialAssign
       simplifyRestrict ρ (simplifyRestrict (single i (!neg)) φ₂) := by
   have hfree : ρ i = none := eq_none_of_simplifyRestrict_eq_lit h1
   have hcomp : Compatible ρ (single i (!neg)) := (compatible_single_of_eq_none hfree).symm
-  rw [simplifyRestrict_simplifyRestrict hcomp φ₂,
-    simplifyRestrict_simplifyRestrict hcomp.symm φ₂, hcomp.union_comm]
+  rw [simplifyRestrict_simplifyRestrict φ₂,
+    simplifyRestrict_simplifyRestrict φ₂, hcomp.union_comm]
 
 private theorem one_le_logb_two {x : ℝ} (hx : 2 ≤ x) : 1 ≤ Real.logb 2 x := by
   rw [Real.le_logb_iff_rpow_le one_lt_two (by linarith)]
@@ -176,7 +176,7 @@ section Lemma61
 variable {n : ℕ}
 
 private theorem rpCondProb_sizeGe_one_le_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {φ : DMFormula n} (hφ : φ.NoConst)
+    {φ : DMFormula n}
     {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ)
     (hs2 : rpCondProb p (sizeGe φ 2) Δ ≤
       (qParam p) ^ 2 * (φ.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)))
@@ -193,7 +193,7 @@ private theorem rpCondProb_sizeGe_one_le_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p 
   have hunion := rpCondProb_union_le hp0 hp1.le (Cset φ Finset.univ) (sizeGe φ 2) Δ
   have hC : rpCondProb p (Cset φ Finset.univ) Δ ≤ qParam p * Real.sqrt (φ.leafSize : ℝ) / 2 := by
     rw [rpCondProb_Cset_univ]
-    exact rpCondProb_leafSize_eq_one_le_half hp0 hp1 hφ hΔ
+    exact rpCondProb_leafSize_eq_one_le_half hp0 hp1 hΔ
   have hs2_half :
       (qParam p) ^ 2 * (φ.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)) ≤
         qParam p * Real.sqrt (φ.leafSize : ℝ) / 2 := by
@@ -215,11 +215,13 @@ private theorem rpCondProb_sizeGe_one_le_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p 
     linarith
   linarith
 
-private theorem sqrt_log_step_bound_ge_two {L₁ L₂ : ℕ} (h1 : 2 ≤ L₁) (h2 : 2 ≤ L₂) (h12 : L₁ ≤ L₂) :
+private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 ≤ L₂) (h12 : L₁ ≤ L₂) :
     Real.sqrt (Real.logb 2 (L₁ : ℝ)) + 1 / (4 * Real.sqrt (Real.logb 2 (L₂ : ℝ))) ≤
-      Real.sqrt (Real.logb 2 ((L₁ : ℝ) + (L₂ : ℝ))) := by
+      Real.sqrt (Real.logb 2 ((L₁ + L₂ : ℕ) : ℝ)) := by
+  rw [Nat.cast_add]
   have hlog2 : 1 ≤ Real.logb 2 (L₂ : ℝ) := one_le_logb_two (by exact_mod_cast h2)
-  have h1_le_log1 : 1 ≤ Real.logb 2 (L₁ : ℝ) := one_le_logb_two (by exact_mod_cast h1)
+  have hlog1 : 0 ≤ Real.logb 2 (L₁ : ℝ) :=
+    Real.logb_nonneg one_lt_two (by exact_mod_cast h1)
   have hL1_pos : (0 : ℝ) < (L₁ : ℝ) := by positivity
   have hL2_pos : (0 : ℝ) < (L₂ : ℝ) := by positivity
   have h2L1_le : 2 * (L₁ : ℝ) ≤ (L₁ : ℝ) + (L₂ : ℝ) := by
@@ -260,60 +262,29 @@ private theorem sqrt_log_step_bound_ge_two {L₁ L₂ : ℕ} (h1 : 2 ≤ L₁) (
     one_div_le_one_div_of_le (by linarith) (by linarith)
   linarith
 
-private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 ≤ L₂) (h12 : L₁ ≤ L₂) :
-    Real.sqrt (Real.logb 2 (L₁ : ℝ)) + 1 / (4 * Real.sqrt (Real.logb 2 (L₂ : ℝ))) ≤
-      Real.sqrt (Real.logb 2 ((L₁ + L₂ : ℕ) : ℝ)) := by
-  have hLsum : (L₁ + L₂ : ℝ) = ((L₁ + L₂ : ℕ) : ℝ) := by norm_cast
-  rw [← hLsum]
-  rcases eq_or_lt_of_le h1 with rfl | h1lt
-  · simp only [Nat.cast_one, Real.logb_one, Real.sqrt_zero, zero_add]
-    have hlog2 : 1 ≤ Real.logb 2 (L₂ : ℝ) := one_le_logb_two (by exact_mod_cast h2)
-    have hge2 : (2 : ℝ) ≤ 1 + (L₂ : ℝ) := by
-      have : (2 : ℝ) ≤ (L₂ : ℝ) := by exact_mod_cast h2
-      linarith
-    have hlog_sum : 1 ≤ Real.sqrt (Real.logb 2 (1 + (L₂ : ℝ))) := by
-      simpa using Real.sqrt_le_sqrt (one_le_logb_two hge2)
-    have hfour : 1 / (4 * Real.sqrt (Real.logb 2 (L₂ : ℝ))) ≤ 1 := by
-      have hsqrt2 : 1 ≤ Real.sqrt (Real.logb 2 (L₂ : ℝ)) := by
-        simpa using Real.sqrt_le_sqrt hlog2
-      rw [div_le_one (by positivity)]
-      linarith
-    exact hfour.trans hlog_sum
-  · exact sqrt_log_step_bound_ge_two h1lt h2 h12
-
 private theorem qParam_sqrt_quad_le {q L₁ L₂ log₂ t : ℝ}
     (hL₁ : 0 ≤ L₁) (hL₂ : 0 ≤ L₂) (hlog : 0 < log₂) (ht : 0 ≤ t) :
     (1 - t) * (q ^ 2 * L₂ * Real.sqrt log₂) + q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt t ≤
       q ^ 2 * L₂ * Real.sqrt log₂ + q ^ 2 * L₁ / (4 * Real.sqrt log₂) := by
-  have hslog : 0 < Real.sqrt log₂ := Real.sqrt_pos.mpr hlog
-  have hquad : 0 ≤ (2 * Real.sqrt (L₂ * Real.sqrt log₂) * Real.sqrt t -
-      Real.sqrt L₁ / Real.sqrt (Real.sqrt log₂)) ^ 2 := sq_nonneg _
-  have hr1 : (2 * Real.sqrt (L₂ * Real.sqrt log₂) * Real.sqrt t) ^ 2 =
-      4 * (L₂ * Real.sqrt log₂) * t := by
-    rw [mul_pow, mul_pow, Real.sq_sqrt (mul_nonneg hL₂ hslog.le), Real.sq_sqrt ht]
-    norm_num
-  have hr2 : (Real.sqrt L₁ / Real.sqrt (Real.sqrt log₂)) ^ 2 = L₁ / Real.sqrt log₂ := by
-    rw [div_pow, Real.sq_sqrt hL₁, Real.sq_sqrt hslog.le]
-  have hr3 : 2 * (2 * Real.sqrt (L₂ * Real.sqrt log₂) * Real.sqrt t) *
-      (Real.sqrt L₁ / Real.sqrt (Real.sqrt log₂)) = 4 * Real.sqrt (L₁ * L₂) * Real.sqrt t := by
-    have hss : Real.sqrt (L₂ * Real.sqrt log₂) / Real.sqrt (Real.sqrt log₂) = Real.sqrt L₂ := by
-      rw [Real.sqrt_mul hL₂, mul_div_cancel_right₀ _ (Real.sqrt_pos.mpr hslog).ne']
-    calc
-      2 * (2 * Real.sqrt (L₂ * Real.sqrt log₂) * Real.sqrt t) *
-          (Real.sqrt L₁ / Real.sqrt (Real.sqrt log₂))
-          = 4 * (Real.sqrt L₁ * (Real.sqrt (L₂ * Real.sqrt log₂) /
-              Real.sqrt (Real.sqrt log₂))) * Real.sqrt t := by ring
-      _ = 4 * (Real.sqrt L₁ * Real.sqrt L₂) * Real.sqrt t := by rw [hss]
-      _ = 4 * Real.sqrt (L₁ * L₂) * Real.sqrt t := by rw [Real.sqrt_mul hL₁]
-  have h1 : 4 * (L₂ * Real.sqrt log₂) * t + L₁ / Real.sqrt log₂ -
-      4 * Real.sqrt (L₁ * L₂) * Real.sqrt t ≥ 0 := by linarith [hquad]
-  have h2 : - t * (L₂ * Real.sqrt log₂) + Real.sqrt (L₁ * L₂) * Real.sqrt t ≤
-      L₁ / (4 * Real.sqrt log₂) := by
-    have hdiv : L₁ / Real.sqrt log₂ = 4 * (L₁ / (4 * Real.sqrt log₂)) := by ring
-    linarith [h1, hdiv]
-  have hmul := mul_le_mul_of_nonneg_left h2 (sq_nonneg q)
-  have hrhs : q ^ 2 * (L₁ / (4 * Real.sqrt log₂)) = q ^ 2 * L₁ / (4 * Real.sqrt log₂) := by ring
-  linarith
+  let s := Real.sqrt log₂
+  let r := Real.sqrt L₂ * Real.sqrt t
+  have hs : 0 < s := Real.sqrt_pos.mpr hlog
+  have hr : r ^ 2 = L₂ * t := by dsimp [r]; rw [mul_pow, Real.sq_sqrt hL₂, Real.sq_sqrt ht]
+  have hquad : 0 ≤ 4 * s ^ 2 * (L₂ * t) - 4 * s * Real.sqrt L₁ * r + L₁ := by
+    have he : (2 * s * r - Real.sqrt L₁) ^ 2 =
+        4 * s ^ 2 * r ^ 2 - 4 * s * Real.sqrt L₁ * r + (Real.sqrt L₁) ^ 2 := by ring
+    rw [hr, Real.sq_sqrt hL₁] at he
+    rw [← he]
+    exact sq_nonneg _
+  have h : Real.sqrt L₁ * r - t * (L₂ * s) ≤ L₁ / (4 * s) := by
+    rw [le_div_iff₀ (by positivity)]
+    nlinarith only [hquad]
+  have hq := mul_le_mul_of_nonneg_left h (sq_nonneg q)
+  rw [Real.sqrt_mul hL₁]
+  change (1 - t) * (q ^ 2 * L₂ * s) + q ^ 2 * (Real.sqrt L₁ * Real.sqrt L₂) *
+      Real.sqrt t ≤ q ^ 2 * L₂ * s + q ^ 2 * L₁ / (4 * s)
+  dsimp only [r] at hq
+  linarith [show q ^ 2 * (L₁ / (4 * s)) = q ^ 2 * L₁ / (4 * s) by ring]
 
 private theorem cond_threshold_mono {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) {M N : ℕ}
     (h1 : 1 ≤ M) (hMN : M ≤ N)
@@ -378,7 +349,7 @@ private theorem rpCondProb_lit_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p 
       simplifyRestrict_update_of_not_mem_vars ρ hnotin x]
   have hcond_le : rpCondProb p (sizeGe χ 1) (Δ₀ ∩ isLitSet ψ₁ i neg) ≤
       qParam p * Real.sqrt (ψ₂.leafSize : ℝ) := by
-    rw [rpCondProb_eq_liftFilter hp0 hp1.le hSfree hEindep]
+    rw [rpCondProb_eq_liftFilter hp0 hSfree hEindep]
     rcases isConstOrNoConst_simplifyRestrict (single i (!neg)) ψ₂ with ⟨b, hb⟩ | hχnc
     · have h0 : sizeGe χ 1 = ∅ := by ext ρ; simp [sizeGe, χ, hb]
       rw [h0, rpCondProb_empty]
@@ -387,7 +358,7 @@ private theorem rpCondProb_lit_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p 
         leafSize_simplifyRestrict_le (single i (!neg)) ψ₂
       have hχq := cond_threshold_mono hp0.le hp1 hχnc.one_le_leafSize hχ_le hq2
       have hlift := isFilter_isLitSet_liftFilter hΔ₀ ψ₁ i neg
-      have hs1 := rpCondProb_sizeGe_one_le_mul hp0.le hp1 hχnc hlift
+      have hs1 := rpCondProb_sizeGe_one_le_mul hp0.le hp1 hlift
         (ih hχnc hχ_le hlift hχq) hχq
       exact hs1.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by exact_mod_cast hχ_le))
         (qParam_nonneg hp0.le hp1))
@@ -466,7 +437,7 @@ private theorem rpCondProb_cset_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p
   exact div_le_div_of_nonneg_right hprob_total (rpProb_nonneg hp0.le hp1.le _)
 
 private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
-    {ψ₁ ψ₂ : DMFormula n} (hψ₁ : ψ₁.NoConst) (hL1_1 : ψ₁.leafSize = 1) (hL2_1 : ψ₂.leafSize = 1)
+    {ψ₁ ψ₂ : DMFormula n} (hL1_1 : ψ₁.leafSize = 1) (hL2_1 : ψ₂.leafSize = 1)
     {Δ' : Finset (PartialAssignment (Fin n))} (hΔ' : IsFilter Δ')
     (hsplit_lit : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ))) :
@@ -487,7 +458,7 @@ private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 < p) (hp1 : 
   have hmono := rpCondProb_mono hp0.le hp1.le hsub2 Δ'
   have hC : rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤ qParam p / 2 := by
     rw [rpCondProb_Cset_univ]
-    simpa [hL1_1] using rpCondProb_leafSize_eq_one_le_half hp0.le hp1 hψ₁ hΔ'
+    simpa [hL1_1] using rpCondProb_leafSize_eq_one_le_half hp0.le hp1 (φ := ψ₁) hΔ'
   have hcomb : rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) ≤
       (qParam p) ^ 2 / 2 := by
     calc
@@ -504,7 +475,7 @@ private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 < p) (hp1 : 
   exact hmono.trans (hsplit_lit.trans (hcomb.trans hgoal_rhs))
 
 private theorem rpCondProb_Cset_le_qParam_sqrt_one_sub {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {ψ₁ : DMFormula n} (hψ₁ : ψ₁.NoConst)
+    {ψ₁ : DMFormula n}
     {Δ' : Finset (PartialAssignment (Fin n))} (hΔ' : IsFilter Δ') :
     rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤
       qParam p * Real.sqrt ((ψ₁.leafSize : ℝ) * (1 - rpCondProb p (Bset ψ₁ Finset.univ) Δ')) := by
@@ -512,7 +483,7 @@ private theorem rpCondProb_Cset_le_qParam_sqrt_one_sub {p : ℝ} (hp0 : 0 ≤ p)
       qParam p * Real.sqrt ((ψ₁.leafSize : ℝ) *
         rpCondProb p (Aset ψ₁ Finset.univ) Δ' * rpCondProb p (Bset ψ₁ Finset.univ) Δ') := by
     rw [rpCondProb_Cset_univ, rpCondProb_Aset_univ, rpCondProb_Bset_univ]
-    exact rpCondProb_leafSize_eq_one_le hp0 hp1 hψ₁ hΔ'
+    exact rpCondProb_leafSize_eq_one_le hp0 hp1 hΔ'
   have hb0 : 0 ≤ rpCondProb p (Bset ψ₁ Finset.univ) Δ' := rpCondProb_nonneg hp0 hp1.le _ _
   have hb1 : rpCondProb p (Bset ψ₁ Finset.univ) Δ' ≤ 1 := rpCondProb_le_one hp0 hp1.le _ _
   have ha_le : rpCondProb p (Aset ψ₁ Finset.univ) Δ' ≤
@@ -543,11 +514,20 @@ private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 < p) (hp1
     rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       (qParam p) ^ 2 * ((ψ₁.and ψ₂).leafSize : ℝ) *
         Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) := by
+  let A := sizeGe ψ₁ 2
+  let B := Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2
+  let C := Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2
+  let L₁ : ℝ := ψ₁.leafSize
+  let L₂ : ℝ := ψ₂.leafSize
+  let u := Real.sqrt (Real.logb 2 L₁)
+  let v := Real.sqrt (Real.logb 2 L₂)
+  let w := Real.sqrt (Real.logb 2 (L₁ + L₂))
+  let q := qParam p
+  let b := rpCondProb p (Bset ψ₁ Finset.univ) Δ'
   have hdecomp : sizeGe (ψ₁.and ψ₂) 2 ⊆
-      sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) ∪
-        (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) := by
+      A ∪ B ∪ C := by
     intro ρ hρ
-    simp only [Finset.mem_union, Finset.mem_inter, sizeGe, Bset, Cset, Finset.mem_filter,
+    simp only [A, B, C, Finset.mem_union, Finset.mem_inter, sizeGe, Bset, Cset, Finset.mem_filter,
       Finset.mem_univ, true_and] at hρ ⊢
     rcases lt_trichotomy (simplifyRestrict ρ ψ₁).leafSize 1 with h0 | h1 | hgt1
     · obtain ⟨b, hb⟩ := (isConstOrNoConst_simplifyRestrict ρ ψ₁).leafSize_eq_zero_iff.mp
@@ -557,74 +537,44 @@ private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 < p) (hp1
       · exact Or.inl (Or.inr ⟨hb, hρ⟩)
     · exact Or.inr ⟨h1, hρ⟩
     · exact Or.inl (Or.inl hgt1)
-  have hmono := rpCondProb_mono hp0.le hp1.le hdecomp Δ'
-  have hu1 := rpCondProb_union_le hp0.le hp1.le
-    (sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2))
-    (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ'
-  have hu2 := rpCondProb_union_le hp0.le hp1.le
-    (sizeGe ψ₁ 2) (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ'
-  set b := rpCondProb p (Bset ψ₁ Finset.univ) Δ'
-  have hb0 : 0 ≤ b := rpCondProb_nonneg hp0.le hp1.le _ _
-  have hb1 : b ≤ 1 := rpCondProb_le_one hp0.le hp1.le _ _
-  have h2_bound : rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' ≤
-      b * ((qParam p) ^ 2 * (ψ₂.leafSize : ℝ) * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ))) := by
+  have hm := rpCondProb_mono hp0.le hp1.le hdecomp Δ'
+  have hu₁ := rpCondProb_union_le hp0.le hp1.le (A ∪ B) C Δ'
+  have hu₂ := rpCondProb_union_le hp0.le hp1.le A B Δ'
+  have hB : rpCondProb p B Δ' ≤ b * (q ^ 2 * L₂ * v) := by
+    dsimp only [B, b, q, L₂, v]
     rw [Finset.inter_comm, rpCondProb_inter_eq_mul hp0.le hp1.le]
-    exact mul_le_mul_of_nonneg_left h2_ih hb0
-  have h3_bound : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
-      (qParam p) ^ 2 * Real.sqrt ((ψ₁.leafSize : ℝ) * (ψ₂.leafSize : ℝ)) *
-        Real.sqrt (1 - b) := by
-    have hC := rpCondProb_Cset_le_qParam_sqrt_one_sub hp0.le hp1 hψ₁ hΔ'
+    gcongr
+    exact rpCondProb_nonneg hp0.le hp1.le _ _
+  have hC : rpCondProb p C Δ' ≤ q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt (1 - b) := by
     calc
-      rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ'
-          ≤ rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) :=
-            hsplit_lit
-      _ ≤ (qParam p * Real.sqrt ((ψ₁.leafSize : ℝ) * (1 - b))) *
-              (qParam p * Real.sqrt (ψ₂.leafSize : ℝ)) :=
-            mul_le_mul_of_nonneg_right hC
-              (mul_nonneg (qParam_nonneg hp0.le hp1) (Real.sqrt_nonneg _))
-      _ = (qParam p) ^ 2 * Real.sqrt ((ψ₁.leafSize : ℝ) * (ψ₂.leafSize : ℝ)) *
-              Real.sqrt (1 - b) := by
-            rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_mul (Nat.cast_nonneg _)]; ring
-  have h23_quad := qParam_sqrt_quad_le (q := qParam p) (Nat.cast_nonneg ψ₁.leafSize)
-    (Nat.cast_nonneg ψ₂.leafSize)
-    (lt_of_lt_of_le zero_lt_one (one_le_logb_two
-      (show (2 : ℝ) ≤ ψ₂.leafSize by exact_mod_cast hL2_ge2)))
-    (show 0 ≤ 1 - b by linarith)
-  have h23_bound : rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' +
-      rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
-      (qParam p) ^ 2 * (ψ₂.leafSize : ℝ) * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ)) +
-        (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) / (4 * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ))) := by
-    have hsub_eq : 1 - (1 - b) = b := by ring
-    rw [hsub_eq] at h23_quad
-    linarith [h2_bound, h3_bound]
-  have hstep1 := sqrt_log_step_bound hψ₁.one_le_leafSize hL2_ge2 h12
-  have hL1_step : (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) * Real.sqrt (Real.logb 2 (ψ₁.leafSize : ℝ)) +
-      (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) / (4 * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ))) ≤
-      (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) *
-        Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) := by
-    have hmul := mul_le_mul_of_nonneg_left hstep1
-      (mul_nonneg (sq_nonneg (qParam p)) (Nat.cast_nonneg ψ₁.leafSize))
-    rw [← show (ψ₁.and ψ₂).leafSize = ψ₁.leafSize + ψ₂.leafSize from rfl, mul_add] at hmul
-    linarith [show (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) *
-      (1 / (4 * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ)))) =
-      (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) / (4 * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ)))
-      from by ring]
-  have hL2_step : (qParam p) ^ 2 * (ψ₂.leafSize : ℝ) * Real.sqrt (Real.logb 2 (ψ₂.leafSize : ℝ)) ≤
-      (qParam p) ^ 2 * (ψ₂.leafSize : ℝ) *
-        Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) := by
-    have hlog_le := Real.logb_le_logb_of_le one_lt_two
-      (show (0 : ℝ) < ψ₂.leafSize by exact_mod_cast hψ₂.one_le_leafSize)
-      (show (ψ₂.leafSize : ℝ) ≤ ((ψ₁.and ψ₂).leafSize : ℝ) by
-        exact_mod_cast (by simp [DMFormula.leafSize] : ψ₂.leafSize ≤ (ψ₁.and ψ₂).leafSize))
-    exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hlog_le)
-      (mul_nonneg (sq_nonneg (qParam p)) (Nat.cast_nonneg _))
-  have hsplit : (qParam p) ^ 2 * ((ψ₁.and ψ₂).leafSize : ℝ) *
-      Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) =
-      (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) * Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) +
-      (qParam p) ^ 2 * (ψ₂.leafSize : ℝ) *
-        Real.sqrt (Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) := by
-    simp [DMFormula.leafSize]; ring
-  linarith [hmono, hu1, hu2, h1_ih, h23_bound, hL1_step, hL2_step, hsplit]
+      _ ≤ rpCondProb p (Cset ψ₁ Finset.univ) Δ' * (q * Real.sqrt L₂) := hsplit_lit
+      _ ≤ (q * Real.sqrt (L₁ * (1 - b))) * (q * Real.sqrt L₂) :=
+        mul_le_mul_of_nonneg_right (rpCondProb_Cset_le_qParam_sqrt_one_sub hp0.le hp1 hΔ')
+          (mul_nonneg (qParam_nonneg hp0.le hp1) (Real.sqrt_nonneg _))
+      _ = _ := by
+        rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_mul (Nat.cast_nonneg _)]
+        ring
+  have hv : 0 < Real.logb 2 L₂ := lt_of_lt_of_le zero_lt_one
+    (one_le_logb_two (by dsimp only [L₂]; exact_mod_cast hL2_ge2))
+  have hquad := qParam_sqrt_quad_le (q := q) (Nat.cast_nonneg ψ₁.leafSize)
+    (Nat.cast_nonneg ψ₂.leafSize) hv
+    (sub_nonneg.mpr (rpCondProb_le_one hp0.le hp1.le (Bset ψ₁ Finset.univ) Δ'))
+  rw [show 1 - (1 - b) = b from by ring] at hquad
+  have hstep : u + 1 / (4 * v) ≤ w := by
+    simpa only [u, v, w, L₁, L₂, Nat.cast_add] using
+      sqrt_log_step_bound hψ₁.one_le_leafSize hL2_ge2 h12
+  have hvw : v ≤ w := Real.sqrt_le_sqrt (Real.logb_le_logb_of_le one_lt_two
+    (show (0 : ℝ) < L₂ by dsimp only [L₂]; exact_mod_cast hψ₂.one_le_leafSize)
+    (show L₂ ≤ L₁ + L₂ by linarith [show 0 ≤ L₁ by positivity]))
+  have hL₁ := mul_le_mul_of_nonneg_left hstep (show 0 ≤ q ^ 2 * L₁ by positivity)
+  have hL₂ := mul_le_mul_of_nonneg_left hvw (show 0 ≤ q ^ 2 * L₂ by positivity)
+  have hA : rpCondProb p A Δ' ≤ q ^ 2 * L₁ * u := h1_ih
+  rw [DMFormula.leafSize_and, Nat.cast_add]
+  change rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤ q ^ 2 * (L₁ + L₂) * w
+  change b * (q ^ 2 * L₂ * v) + q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt (1 - b) ≤
+    q ^ 2 * L₂ * v + q ^ 2 * L₁ / (4 * v) at hquad
+  simp only [div_eq_mul_inv, one_mul, mul_add] at hquad hL₁
+  linarith only [hm, hu₁, hu₂, hA, hB, hC, hquad, hL₁, hL₂]
 
 private theorem rpCondProb_sizeGe_two_le_and_ordered {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {N : ℕ} {ψ₁ ψ₂ : DMFormula n} (hψ₁ : ψ₁.NoConst) (hψ₂ : ψ₂.NoConst)
@@ -648,7 +598,7 @@ private theorem rpCondProb_sizeGe_two_le_and_ordered {p : ℝ} (hp0 : 0 < p) (hp
     (fun {χ} hχnc hle {Δ''} hΔ'' hχq =>
       ih χ.leafSize (lt_of_le_of_lt hle (by omega)) hχnc hΔ'' hχq rfl)
   by_cases hL2_1 : ψ₂.leafSize = 1
-  · exact rpCondProb_sizeGe_two_le_one_one hp0 hp1 hψ₁ (by omega) hL2_1 hΔ' hsplit
+  · exact rpCondProb_sizeGe_two_le_one_one hp0 hp1 (by omega) hL2_1 hΔ' hsplit
   · have h1_ih := ih ψ₁.leafSize (by omega) hψ₁ hΔ' hq1 rfl
     have hBfilt := isFilter_inter (isFilter_filter_simplifyRestrict_eq_const ψ₁ true) hΔ'
     have h2_ih := ih ψ₂.leafSize (by omega) hψ₂ hBfilt hq2 rfl
@@ -781,7 +731,6 @@ private theorem E2_and_le_add_two {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
 private theorem excessSize_le_of_single_match_lt {φ₁ φ₂ ψ : DMFormula n}
     {ρ : PartialAssignment (Fin n)} {i : Fin n} {neg : Bool}
     (hψ_ge : 2 ≤ (simplifyRestrict ρ ψ).leafSize)
-    (hψ_nc : (simplifyRestrict ρ ψ).NoConst)
     (hi : i ∈ (simplifyRestrict ρ ψ).vars)
     (wrap : DMFormula n → DMFormula n)
     (hwrap : ∀ r, (wrap r).leafSize ≤ r.leafSize + 1)
@@ -791,7 +740,7 @@ private theorem excessSize_le_of_single_match_lt {φ₁ φ₂ ψ : DMFormula n}
       | .const true => .lit i neg
       | res => wrap res) :
     excessSize (φ₁.and φ₂) ρ ≤ excessSize ψ ρ := by
-  have hlt := leafSize_simplifyRestrict_single_lt_of_mem_vars hψ_nc hi (!neg)
+  have hlt := leafSize_simplifyRestrict_single_lt_of_mem_vars hi (!neg)
   have hle_s : (simplifyRestrict ρ (φ₁.and φ₂)).leafSize ≤ (simplifyRestrict ρ ψ).leafSize := by
     rw [hand]
     cases hres : simplifyRestrict (single i (!neg)) (simplifyRestrict ρ ψ) with
@@ -884,7 +833,7 @@ private theorem excessSize_and_le_lit_left {φ₁ φ₂ : DMFormula n}
       rw [hb, DMFormula.leafSize] at h2ge2; omega
     by_cases hi : i ∈ (simplifyRestrict ρ φ₂).vars
     · have hnc2 := hc2.noConst_of_one_le_leafSize (by omega)
-      have hle := excessSize_le_of_single_match_lt h2ge2 hnc2 hi
+      have hle := excessSize_le_of_single_match_lt h2ge2 hi
         (fun r => (DMFormula.lit i neg).and r)
         (fun r => by simp [DMFormula.leafSize]; omega)
         (simplifyRestrict_and_lit_nonconst h1 hne2)
@@ -932,7 +881,7 @@ private theorem excessSize_and_le_ge2_left {φ₁ φ₂ : DMFormula n}
     have hl2 : excessSize φ₂ ρ = 0 := by simp [excessSize, h2]
     rw [hl2, add_zero]
     by_cases hj : j ∈ (simplifyRestrict ρ φ₁).vars
-    · have hle := excessSize_le_of_single_match_lt hs1 hnc1 hj
+    · have hle := excessSize_le_of_single_match_lt hs1 hj
         (fun r => r.and (DMFormula.lit j neg))
         (fun r => by simp [DMFormula.leafSize])
         (simplifyRestrict_and_nonconst_lit hne1 hnl1 h2)
@@ -1002,12 +951,11 @@ private theorem simplifyRestrict_update_of_free_not_mem_vars {ρ : PartialAssign
     {φ : DMFormula n} {i : Fin n} (hi_free : ρ i = none)
     (hnotin : i ∉ (simplifyRestrict ρ φ).vars) (b : Bool) :
     simplifyRestrict (update ρ i (some b)) φ = simplifyRestrict ρ φ := by
-  have hcomp := (compatible_single_of_eq_none (b := b) hi_free).symm
-  rw [← union_single_eq_update hi_free, ← simplifyRestrict_simplifyRestrict hcomp φ]
+  rw [← union_single_eq_update hi_free, ← simplifyRestrict_simplifyRestrict φ]
   exact simplifyRestrict_single_of_not_mem_vars b hnotin
 
 private theorem rpProb_lit_not_mem_vars_le_sum {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {φ₁ φ₂ : DMFormula n} (hφ₁ : φ₁.NoConst)
+    {φ₁ φ₂ : DMFormula n}
     (Q : PartialAssignment (Fin n) → Prop) [DecidablePred Q] :
     rpProb p (Finset.univ.filter fun ρ => ∃ i neg, simplifyRestrict ρ φ₁ = .lit i neg ∧
         Q ρ ∧ i ∉ (simplifyRestrict ρ φ₂).vars) ≤
@@ -1020,17 +968,11 @@ private theorem rpProb_lit_not_mem_vars_le_sum {p : ℝ} (hp0 : 0 ≤ p) (hp1 : 
     intro ρ hρ
     simp only [mem_filter, mem_univ, true_and] at hρ
     rcases hρ with ⟨i, neg, hlit, hQ, hnotin⟩
-    obtain ⟨j, hj⟩ := mem_Cset_exists_leaf hφ₁ (by simp [Cset, hlit] : ρ ∈ Cset φ₁ Finset.univ)
+    obtain ⟨j, hj⟩ := mem_Cset_exists_leaf (by simp [Cset, hlit] : ρ ∈ Cset φ₁ Finset.univ)
     have hjl : simplifyRestrict ρ φ₁ = .lit j.var j.neg := (mem_filter.mp hj).2.1
     have hji : j.var = i := (DMFormula.lit.inj (hlit.symm.trans hjl)).1.symm
     exact mem_biUnion.mpr ⟨j, mem_univ j, mem_filter.mpr ⟨hj, hQ, hji ▸ hnotin⟩⟩
   exact (rpProb_mono hp0 hp1 hcov).trans (rpProb_biUnion_le hp0 hp1 Finset.univ Sj)
-
-private theorem sum_filter_add_sum_filter_not {ι : Type*} [Fintype ι] (f : ι → ℝ)
-    (P : ι → Prop) [DecidablePred P] :
-    ∑ j : ι, f j = (∑ j ∈ Finset.univ.filter P, f j) +
-      ∑ j ∈ Finset.univ.filter (fun j => ¬ P j), f j := by
-  simpa using (Finset.sum_filter_add_sum_filter_not (s := Finset.univ) P f).symm
 
 private theorem sum_filter_le_mul_leafSize {φ : DMFormula n} (c : ℝ) (hc : 0 ≤ c)
     (P : φ.Leaf → Prop) [DecidablePred P] (f : φ.Leaf → ℝ)
@@ -1058,7 +1000,8 @@ private theorem rpProb_case4j_le_qParam_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p <
     rcases mem_filter.mp hCj with ⟨_, hlit, hL, _⟩
     have hfree : ρ j.var = none := eq_none_of_simplifyRestrict_eq_lit hlit
     have hsr1 : simplifyRestrict (update ρ j.var (some j.neg)) φ₁ = .const false := by
-      rw [simplifyRestrict_of_extends (update_extends_of_eq_none hfree (some j.neg)) φ₁,
+      rw [simplifyRestrict_of_extends ((PartialAssignment.Extends.refl _).update_some
+        (PartialAssignment.mem_free.mpr hfree) j.neg) φ₁,
         hlit, simplifyRestrict_lit, update_self]
       cases j.neg <;> rfl
     have hsr2 := simplifyRestrict_update_of_free_not_mem_vars hfree hnotin j.neg
@@ -1068,13 +1011,13 @@ private theorem rpProb_case4j_le_qParam_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p <
 
 /-- **Håstad (1998) Lemma 7.4:** `Pr[Case 4] ≤ q² L₁ + Pr[Case 6]`. -/
 private theorem rpProb_case4_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {φ₁ φ₂ : DMFormula n} (hφ₁ : φ₁.NoConst) :
+    {φ₁ φ₂ : DMFormula n} :
     rpProb p (case4 φ₁ φ₂) ≤ (qParam p) ^ 2 * (φ₁.leafSize : ℝ) + rpProb p (case6 φ₁ φ₂) := by
   let case4j : φ₁.Leaf → Finset (PartialAssignment (Fin n)) := fun j =>
     (Cj φ₁ Finset.univ j).filter fun ρ =>
       2 ≤ (simplifyRestrict ρ φ₂).leafSize ∧ j.var ∉ (simplifyRestrict ρ φ₂).vars
   have hsum_cov : rpProb p (case4 φ₁ φ₂) ≤ ∑ j : φ₁.Leaf, rpProb p (case4j j) := by
-    simpa [case4, case4j] using rpProb_lit_not_mem_vars_le_sum hp0 hp1.le hφ₁
+    simpa [case4, case4j] using rpProb_lit_not_mem_vars_le_sum hp0 hp1.le
       (fun ρ => 2 ≤ (simplifyRestrict ρ φ₂).leafSize)
   let smallP : φ₁.Leaf → Prop := fun j => rpProb p (Bj φ₁ Finset.univ j) ≤ qParam p
   let smallJ := (Finset.univ : Finset φ₁.Leaf).filter smallP
@@ -1118,52 +1061,40 @@ private theorem rpProb_case4_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
       _ ≤ rpProb p (case6 φ₁ φ₂) * 1 := mul_le_mul_of_nonneg_left
             (rpProb_le_one hp0 hp1.le _) (rpProb_nonneg hp0 hp1.le _)
       _ = rpProb p (case6 φ₁ φ₂) := mul_one _
-  have hsplit := sum_filter_add_sum_filter_not (fun j => rpProb p (case4j j)) smallP
+  have hsplit := (Finset.sum_filter_add_sum_filter_not (s := Finset.univ) smallP (fun j =>
+    rpProb p (case4j j))).symm
   linarith
 
 private theorem orderedPairs_card {n : ℕ} (S : Finset (Fin n)) :
     2 * (((S ×ˢ S).filter fun p => p.1 < p.2).card : ℝ) = (S.card : ℝ) * ((S.card : ℝ) - 1) := by
   let ltSet := (S ×ˢ S).filter fun p => p.1 < p.2
-  let eqSet := (S ×ˢ S).filter fun p => p.1 = p.2
   let gtSet := (S ×ˢ S).filter fun p => p.2 < p.1
-  have hgt_eq : gtSet.card = ltSet.card :=
+  have hgt : gtSet.card = ltSet.card :=
     Finset.card_bij (fun p _ => (p.2, p.1))
       (fun p hp => by
-        simp only [gtSet, ltSet, mem_filter, mem_product] at hp ⊢; exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩)
-      (fun p₁ _ p₂ _ heq => Prod.ext (congrArg Prod.snd heq) (congrArg Prod.fst heq))
-      (fun p hp => by
+        simp only [gtSet, ltSet, mem_filter, mem_product] at hp ⊢
+        exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩)
+      (fun _ _ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
+      (fun p hp => ⟨(p.2, p.1), by
         simp only [ltSet, gtSet, mem_filter, mem_product] at hp ⊢
-        exact ⟨(p.2, p.1), ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩, rfl⟩)
-  have heq_card : eqSet.card = S.card :=
-    Finset.card_bij (fun p _ => p.1)
-      (fun p hp => (mem_product.mp (mem_filter.mp hp).1).1)
-      (fun p₁ hp1 p₂ hp2 heq => by
-        simp only [eqSet, mem_filter] at hp1 hp2
-        exact Prod.ext heq (hp1.2.symm.trans (heq.trans hp2.2)))
-      (fun x hx => ⟨(x, x), by simp [eqSet, hx], rfl⟩)
-  have hunion : S ×ˢ S = ltSet ∪ eqSet ∪ gtSet := by
+        exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2⟩, rfl⟩)
+  have heq : S.offDiag = ltSet ∪ gtSet := by
     ext p
-    simp only [ltSet, eqSet, gtSet, mem_union, mem_filter, mem_product]
-    constructor
-    · intro hp
-      rcases lt_trichotomy p.1 p.2 with h | h | h
-      · exact Or.inl (Or.inl ⟨hp, h⟩)
-      · exact Or.inl (Or.inr ⟨hp, h⟩)
-      · exact Or.inr ⟨hp, h⟩
-    · rintro ((⟨hp, _⟩ | ⟨hp, _⟩) | ⟨hp, _⟩) <;> exact hp
-  have hd1 : Disjoint ltSet eqSet := by
-    rw [Finset.disjoint_left]; intro p h1 h2
-    simp only [ltSet, eqSet, mem_filter] at h1 h2; exact ne_of_lt h1.2 h2.2
-  have hd2 : Disjoint (ltSet ∪ eqSet) gtSet := by
-    rw [Finset.disjoint_left]; intro p h1 h2
-    simp only [ltSet, eqSet, gtSet, mem_union, mem_filter] at h1 h2
-    rcases h1 with h1 | h1 <;> [exact lt_asymm h1.2 h2.2; exact ne_of_gt h2.2 h1.2]
-  have hcard : S.card * S.card = 2 * ltSet.card + S.card := by
-    rw [← Finset.card_product, hunion, Finset.card_union_of_disjoint hd2,
-      Finset.card_union_of_disjoint hd1, hgt_eq, heq_card]
-    ring
-  have hcr : (S.card : ℝ) * (S.card : ℝ) = 2 * (ltSet.card : ℝ) + (S.card : ℝ) := by
-    exact_mod_cast hcard
+    simp only [ltSet, gtSet, Finset.mem_offDiag, mem_union, mem_filter, mem_product]
+    exact ⟨fun ⟨h₁, h₂, hne⟩ => (lt_or_gt_of_ne hne).imp
+      (fun h => ⟨⟨h₁, h₂⟩, h⟩) (fun h => ⟨⟨h₁, h₂⟩, h⟩),
+      fun h => h.elim (fun ⟨hm, hl⟩ => ⟨hm.1, hm.2, hl.ne⟩)
+        (fun ⟨hm, hl⟩ => ⟨hm.1, hm.2, hl.ne'⟩)⟩
+  have hd : Disjoint ltSet gtSet := Finset.disjoint_left.mpr fun _ hl hg =>
+    lt_asymm (mem_filter.mp hl).2 (mem_filter.mp hg).2
+  have hh := Finset.offDiag_card S
+  rw [heq, Finset.card_union_of_disjoint hd, hgt] at hh
+  have hle : S.card ≤ S.card * S.card := by
+    cases S.card <;> simp
+  have hNat : ltSet.card + ltSet.card + S.card = S.card * S.card := by omega
+  have hReal : (ltSet.card : ℝ) + (ltSet.card : ℝ) + (S.card : ℝ) =
+      (S.card : ℝ) * (S.card : ℝ) := by exact_mod_cast hNat
+  change 2 * (ltSet.card : ℝ) = _
   linarith
 
 private def case3j (φ₁ φ₂ : DMFormula n) (j : φ₁.Leaf) :
@@ -1218,16 +1149,16 @@ private theorem case3j_exists_neg2 {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
   · exact ⟨false, h⟩
   · exact ⟨true, by linarith⟩
 
-private theorem completeTrue_update_update_eq {ρ : PartialAssignment (Fin n)}
+private theorem fill_true_update_update_eq {ρ : PartialAssignment (Fin n)}
     {jvar k : Fin n} (hk_free : ρ k = none) (hkj : k ≠ jvar) (b : Bool) :
-    completeTrue (update (update ρ k (some true)) jvar (some b)) =
-      completeTrue (update ρ jvar (some b)) := by
+    PartialAssignment.fill (update (update ρ k (some true)) jvar (some b)) (fun _ => true) =
+      PartialAssignment.fill (update ρ jvar (some b)) (fun _ => true) := by
   funext r
   by_cases hrj : r = jvar
-  · simp [hrj, completeTrue]
+  · simp [hrj, PartialAssignment.fill]
   · by_cases hrk : r = k
-    · simp [hrk, completeTrue, hk_free, hkj]
-    · simp [hrj, hrk, completeTrue]
+    · simp [hrk, PartialAssignment.fill, hk_free, hkj]
+    · simp [hrj, hrk, PartialAssignment.fill]
 
 private theorem case3j_to_Uj_crit {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool}
     {ρ : PartialAssignment (Fin n)} (hρ : ρ ∈ EjSet φ₁ φ₂ j neg₂) :
@@ -1241,7 +1172,8 @@ private theorem case3j_to_Uj_crit {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {
   have hj_free : ρ j.var = none := eq_none_of_simplifyRestrict_eq_lit hlit1
   have hkj : k ≠ j.var := fun h => by subst h; rw [hk_lit] at hnotin; exact hnotin (by simp)
   let π := update ρ k (some true)
-  have hext_π := update_extends_of_eq_none hk_free (some true)
+  have hext_π := (PartialAssignment.Extends.refl _).update_some (PartialAssignment.mem_free.mpr
+    hk_free) true
   have hsr1 : simplifyRestrict π φ₁ = .lit j.var j.neg := by
     rw [simplifyRestrict_of_extends hext_π φ₁, hlit1, simplifyRestrict_lit]
     rw [update_of_ne hkj.symm, hj_free]
@@ -1250,8 +1182,8 @@ private theorem case3j_to_Uj_crit {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {
     rw [update_self]; cases neg₂ <;> rfl
   have hπ_Cj : π ∈ Cj φ₁ Finset.univ j := by
     refine mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, by simp [hsr1]⟩, hsr1, ?_, ?_⟩
-    · rwa [completeTrue_update_update_eq hk_free hkj]
-    · rwa [completeTrue_update_update_eq hk_free hkj]
+    · rwa [fill_true_update_update_eq hk_free hkj]
+    · rwa [fill_true_update_update_eq hk_free hkj]
   have hπ_un : update π k none = ρ := by
     funext r; by_cases hrk : r = k <;> simp [π, hrk, hk_free]
   refine ⟨k, hk_lit, mem_filter.mpr ⟨hπ_Cj, hsr2⟩,
@@ -1453,8 +1385,8 @@ private theorem makeSigma_update_fst {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf
   have hsr2_up : simplifyRestrict (update σ k₁ (some true)) φ₂ = .lit k₂ neg₂ := by
     rw [hup, simplifyRestrict_update_of_free_not_mem_vars hj_ρ2 hρ2_3.2.2 j.neg, hρ2_lit]
   have hsr1_false : simplifyRestrict (update ρ₂ j.var (some j.neg)) φ₁ = .const false := by
-    have hext := update_extends_of_eq_none
-      (eq_none_of_simplifyRestrict_eq_lit hρ2_C.2.1) (some j.neg)
+    have hext := (PartialAssignment.Extends.refl _).update_some
+      (PartialAssignment.mem_free.mpr (eq_none_of_simplifyRestrict_eq_lit hρ2_C.2.1)) j.neg
     rw [simplifyRestrict_of_extends hext φ₁, hρ2_C.2.1, simplifyRestrict_lit, update_self]
     cases j.neg <;> rfl
   refine ⟨hup, hsr2_up, ?_⟩
@@ -1466,9 +1398,8 @@ private theorem mem_vars_of_update_single_lit {φ₂ : DMFormula n}
     (hfree : σ k₁ = none)
     (hsr : simplifyRestrict (update σ k₁ (some true)) φ₂ = .lit k₂ neg₂) :
     k₂ ∈ (simplifyRestrict σ φ₂).vars := by
-  have hcomp := compatible_single_of_eq_none (b := true) hfree
   have hs := vars_simplifyRestrict_subset (single k₁ true) (simplifyRestrict σ φ₂)
-  rw [simplifyRestrict_simplifyRestrict hcomp.symm φ₂, union_single_eq_update hfree, hsr] at hs
+  rw [simplifyRestrict_simplifyRestrict φ₂, union_single_eq_update hfree, hsr] at hs
   exact hs (by simp)
 
 private theorem mem_vars_of_tau_branch {φ₂ : DMFormula n}
@@ -1491,8 +1422,7 @@ private theorem mem_vars_of_tau_branch {φ₂ : DMFormula n}
           ← update_of_ne hm1 (f := σ) (v := some true), hup_k1]
   have hr_free2 : (update ρ₂ jvar (some jneg)) r = none := by simp [update_of_ne hrj, hρ2_r]
   have hsr' : simplifyRestrict (single k₁ true) (simplifyRestrict τ φ₂) = .lit k₂ neg₂ := by
-    have hcomp := compatible_single_of_eq_none (b := true) hτ_free
-    rw [simplifyRestrict_simplifyRestrict hcomp.symm φ₂, union_single_eq_update hτ_free, hτ_up,
+    rw [simplifyRestrict_simplifyRestrict φ₂, union_single_eq_update hτ_free, hτ_up,
       simplifyRestrict_update_of_free_not_mem_vars hr_free2
         (by rw [hsr_inner]; simp [hrk₂]) true, hsr_inner]
   have hin := vars_simplifyRestrict_subset (single k₁ true) (simplifyRestrict τ φ₂)
@@ -1552,22 +1482,20 @@ private theorem mem_vars_of_update_eq_const_false {φ₁ : DMFormula n}
     (hfalse : simplifyRestrict (update σ k (some true)) φ₁ = .const false) :
     k ∈ (simplifyRestrict σ φ₁).vars := by
   by_contra hnotin
-  have hcomp := compatible_single_of_eq_none (b := true) hk_free
   have hsame : simplifyRestrict (update σ k (some true)) φ₁ = simplifyRestrict σ φ₁ := by
-    rw [← union_single_eq_update hk_free, ← simplifyRestrict_simplifyRestrict hcomp.symm φ₁,
+    rw [← union_single_eq_update hk_free, ← simplifyRestrict_simplifyRestrict φ₁,
       simplifyRestrict_single_of_not_mem_vars true hnotin]
   rw [hfalse] at hsame; rw [← hsame] at hσnc; exact hσnc
 
 private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
     {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool}
-    {t : Σ _ : PartialAssignment (Fin n), Fin n × Fin n}
-    (ht : t ∈ (UjSet φ₁ φ₂ j neg₂).sigma
+    {π : PartialAssignment (Fin n)} {k₁ k₂ : Fin n}
+    (ht : ⟨π, k₁, k₂⟩ ∈ (UjSet φ₁ φ₂ j neg₂).sigma
       (fun π' => (CritSet φ₁ φ₂ j neg₂ π' ×ˢ CritSet φ₁ φ₂ j neg₂ π').filter fun r => r.1 < r.2)) :
-    makeSigma j t.1 t.2.1 t.2.2 ∈ goodSigmas φ₁ φ₂ ∧
-      critVars2 φ₂ (makeSigma j t.1 t.2.1 t.2.2) = {t.2.1, t.2.2} ∧
-      update (makeSigma j t.1 t.2.1 t.2.2) t.2.1 (some true) ∈ Aj φ₁ Finset.univ j ∧
-      rpWeight p (makeSigma j t.1 t.2.1 t.2.2) = qParam p * rpWeight p t.1 := by
-  rcases t with ⟨π, k₁, k₂⟩
+    makeSigma j π k₁ k₂ ∈ goodSigmas φ₁ φ₂ ∧
+      critVars2 φ₂ (makeSigma j π k₁ k₂) = {k₁, k₂} ∧
+      update (makeSigma j π k₁ k₂) k₁ (some true) ∈ Aj φ₁ Finset.univ j ∧
+      rpWeight p (makeSigma j π k₁ k₂) = qParam p * rpWeight p π := by
   rcases mem_sigma.mp ht with ⟨hπU, hk12⟩
   dsimp only at hπU hk12 ⊢
   rcases mem_filter.mp hπU with ⟨hπC, _⟩
@@ -1599,7 +1527,8 @@ private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
   have hσ_case : σ ∈ case6 φ₁ φ₂ ∪ sizeGe φ₁ 2 := by
     rcases isConstOrNoConst_simplifyRestrict σ φ₁ with ⟨b, hb⟩ | hσnc
     · have hfalse' : simplifyRestrict (update σ k₁ (some true)) φ₁ = .const b := by
-        rw [simplifyRestrict_of_extends (update_extends_of_eq_none hσ_k1 (some true)) φ₁, hb,
+        rw [simplifyRestrict_of_extends ((PartialAssignment.Extends.refl _).update_some
+          (PartialAssignment.mem_free.mpr hσ_k1) true) φ₁, hb,
           simplifyRestrict_const]
       rw [hAj_f k₁ hp1_res.2.2] at hfalse'
       cases DMFormula.const.inj hfalse'
@@ -1633,56 +1562,57 @@ private theorem makeSigma_injOn {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
       ↑((UjSet φ₁ φ₂ j neg₂).sigma
         (fun π => (CritSet φ₁ φ₂ j neg₂ π ×ˢ CritSet φ₁ φ₂ j neg₂ π).filter
           fun r => r.1 < r.2)) := by
-  intro t₁ ht₁ t₂ ht₂ heq
+  rintro ⟨π₁, k₁, k₂⟩ ht₁ ⟨π₂, l₁, l₂⟩ ht₂ heq
   dsimp only at heq
-  have hp₁ := makeSigma_props hp1 hq_pos ht₁
-  have hp₂ := makeSigma_props hp1 hq_pos ht₂
-  have hcrit12 : ({t₁.2.1, t₁.2.2} : Finset (Fin n)) = {t₂.2.1, t₂.2.2} := by
-    rw [← hp₁.2.1, ← hp₂.2.1, heq]
-  have hlt1 : t₁.2.1 < t₁.2.2 := (mem_filter.mp (mem_sigma.mp ht₁).2).2
-  have hlt2 : t₂.2.1 < t₂.2.2 := (mem_filter.mp (mem_sigma.mp ht₂).2).2
-  have hk1_eq : t₁.2.1 = t₂.2.1 := by
-    have hm1 : t₁.2.1 ∈ ({t₂.2.1, t₂.2.2} : Finset (Fin n)) := hcrit12 ▸ by simp
-    have hm2 : t₂.2.1 ∈ ({t₁.2.1, t₁.2.2} : Finset (Fin n)) := hcrit12.symm ▸ by simp
+  obtain ⟨_, hcrit₁, _, _⟩ := makeSigma_props hp1 hq_pos ht₁
+  obtain ⟨_, hcrit₂, _, _⟩ := makeSigma_props hp1 hq_pos ht₂
+  have hcrit12 : ({k₁, k₂} : Finset (Fin n)) = {l₁, l₂} := by
+    rw [← hcrit₁, ← hcrit₂, heq]
+  have hlt1 : k₁ < k₂ := (mem_filter.mp (mem_sigma.mp ht₁).2).2
+  have hlt2 : l₁ < l₂ := (mem_filter.mp (mem_sigma.mp ht₂).2).2
+  have hk1_eq : k₁ = l₁ := by
+    have hm1 : k₁ ∈ ({l₁, l₂} : Finset (Fin n)) := hcrit12 ▸ by simp
+    have hm2 : l₁ ∈ ({k₁, k₂} : Finset (Fin n)) := hcrit12.symm ▸ by simp
     simp only [mem_insert, mem_singleton] at hm1 hm2
     rcases hm1 with h | h <;> rcases hm2 with h' | h' <;> omega
-  have hk2_eq : t₁.2.2 = t₂.2.2 := by
-    have hm1 : t₁.2.2 ∈ ({t₂.2.1, t₂.2.2} : Finset (Fin n)) := hcrit12 ▸ by simp
+  have hk2_eq : k₂ = l₂ := by
+    have hm1 : k₂ ∈ ({l₁, l₂} : Finset (Fin n)) := hcrit12 ▸ by simp
     simp only [mem_insert, mem_singleton] at hm1
     rcases hm1 with h | h
     · omega
     · exact h
-  have hπ_eq : t₁.1 = t₂.1 := by
+  have hπ_eq : π₁ = π₂ := by
     rcases mem_sigma.mp ht₁ with ⟨h1U, hk12_1⟩
     rcases mem_sigma.mp ht₂ with ⟨h2U, hk12_2⟩
-    have h1j := eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp (mem_filter.mp h1U).1).2.1
-    have h2j := eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp (mem_filter.mp h2U).1).2.1
-    have hk₁_t1 : t₁.1 t₁.2.1 = some true :=
+    have h1j : π₁ j.var = none := eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp
+      (mem_filter.mp h1U).1).2.1
+    have h2j : π₂ j.var = none := eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp
+      (mem_filter.mp h2U).1).2.1
+    have hk₁_t1 : π₁ k₁ = some true :=
       (mem_filter.mp (mem_product.mp (mem_filter.mp hk12_1).1).1).2.1
-    have hk₂_t1 : t₁.1 t₁.2.2 = some true :=
+    have hk₂_t1 : π₁ k₂ = some true :=
       (mem_filter.mp (mem_product.mp (mem_filter.mp hk12_1).1).2).2.1
-    have hk₁_t2 : t₂.1 t₂.2.1 = some true :=
+    have hk₁_t2 : π₂ l₁ = some true :=
       (mem_filter.mp (mem_product.mp (mem_filter.mp hk12_2).1).1).2.1
-    have hk₂_t2 : t₂.1 t₂.2.2 = some true :=
+    have hk₂_t2 : π₂ l₂ = some true :=
       (mem_filter.mp (mem_product.mp (mem_filter.mp hk12_2).1).2).2.1
     funext r
     by_cases hrj : r = j.var
     · subst hrj; rw [h1j, h2j]
-    · by_cases hr1 : r = t₁.2.1
+    · by_cases hr1 : r = k₁
       · subst hr1; rw [hk₁_t1, hk1_eq, hk₁_t2]
-      · by_cases hr2 : r = t₁.2.2
+      · by_cases hr2 : r = k₂
         · subst hr2; rw [hk₂_t1, hk2_eq, hk₂_t2]
         · have hcongr := congrFun heq r
           simpa [makeSigma, hrj, hr1, hr2, ← hk1_eq, ← hk2_eq] using hcongr
-  exact Sigma.ext hπ_eq (by simp [Prod.ext hk1_eq hk2_eq])
+  subst π₂; subst l₁; subst l₂; rfl
 
-private theorem rpProb_case3j_large_exists_S {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
+private theorem rpProb_case3j_large_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf}
     (hmb : 20 * qParam p * rpProb p (Cj φ₁ Finset.univ j) <
       rpProb p (case3j φ₁ φ₂ j) * rpProb p (Bj φ₁ Finset.univ j)) :
-    ∃ S : Finset (PartialAssignment (Fin n)), S ⊆ goodSigmas φ₁ φ₂ ∧
-      (∀ σ ∈ S, alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j) ∧
-      2 * rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (Bj φ₁ Finset.univ j) * rpProb p S := by
+    2 * rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (Bj φ₁ Finset.univ j) *
+      rpProb p ((goodSigmas φ₁ φ₂).filter fun σ => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j) := by
   have hb0 : 0 ≤ rpProb p (Bj φ₁ Finset.univ j) := rpProb_nonneg hp0.le hp1.le _
   have hm0 : 0 ≤ rpProb p (case3j φ₁ φ₂ j) := rpProb_nonneg hp0.le hp1.le _
   have hq_pos : 0 < qParam p := div_pos (by linarith) (by linarith)
@@ -1706,20 +1636,22 @@ private theorem rpProb_case3j_large_exists_S {p : ℝ} (hp0 : 0 < p) (hp1 : p < 
     (CritSet φ₁ φ₂ j neg₂ π ×ˢ CritSet φ₁ φ₂ j neg₂ π).filter fun r => r.1 < r.2
   let S := Triples.image fun t => makeSigma j t.1 t.2.1 t.2.2
   have hS_sub : S ⊆ goodSigmas φ₁ φ₂ := fun σ hσ => by
-    rcases mem_image.mp hσ with ⟨t, ht, rfl⟩; exact (makeSigma_props hp1 hq_pos ht).1
+    rcases mem_image.mp hσ with ⟨⟨π, k₁, k₂⟩, ht, rfl⟩
+    obtain ⟨hGood, _, _, _⟩ := makeSigma_props hp1 hq_pos ht
+    exact hGood
   have hS_Aj : ∀ σ ∈ S, alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j := by
     intro σ hσ
     rcases mem_image.mp hσ with ⟨⟨π, k₁, k₂⟩, ht, rfl⟩
-    have hp := makeSigma_props hp1 hq_pos ht
+    obtain ⟨_, hcrit, hAj, _⟩ := makeSigma_props hp1 hq_pos ht
     have hlt : k₁ < k₂ := (mem_filter.mp (mem_sigma.mp ht).2).2
     have hne_crit : (critVars2 φ₂ (makeSigma j π k₁ k₂)).Nonempty := by
-      rw [hp.2.1]; exact ⟨k₁, by simp⟩
+      rw [hcrit]; exact ⟨k₁, by simp⟩
     have hmin : (critVars2 φ₂ (makeSigma j π k₁ k₂)).min' hne_crit = k₁ := by
-      refine le_antisymm (Finset.min'_le _ _ (hp.2.1 ▸ by simp))
+      refine le_antisymm (Finset.min'_le _ _ (hcrit ▸ by simp))
         (Finset.le_min' _ _ _ fun y hy => ?_)
-      rw [hp.2.1] at hy; simp only [mem_insert, mem_singleton] at hy
+      rw [hcrit] at hy; simp only [mem_insert, mem_singleton] at hy
       rcases hy with rfl | rfl <;> [exact le_rfl; exact hlt.le]
-    dsimp only [alphaCrit]; simp only [hne_crit, ↓reduceDIte, hmin]; exact hp.2.2.1
+    dsimp only [alphaCrit]; simp only [hne_crit, ↓reduceDIte, hmin]; exact hAj
   have hS_prob : ∑ π ∈ UjSet φ₁ φ₂ j neg₂, qParam p * rpWeight p π *
       (((CritSet φ₁ φ₂ j neg₂ π ×ˢ CritSet φ₁ φ₂ j neg₂ π).filter
         fun r => r.1 < r.2).card : ℝ) = rpProb p S := by
@@ -1730,8 +1662,14 @@ private theorem rpProb_case3j_large_exists_S {p : ℝ} (hp0 : 0 < p) (hp1 : p < 
       refine Finset.sum_congr rfl fun π _ => ?_
       simp [Finset.sum_const, nsmul_eq_mul, mul_comm, mul_assoc]
     rw [hsum_tri]; unfold rpProb S; rw [Finset.sum_image (makeSigma_injOn hp1 hq_pos)]
-    exact Finset.sum_congr rfl fun t ht => (makeSigma_props hp1 hq_pos ht).2.2.2.symm
-  exact ⟨S, hS_sub, hS_Aj, by rwa [← hS_prob]⟩
+    refine Finset.sum_congr rfl ?_
+    rintro ⟨π, k₁, k₂⟩ ht
+    obtain ⟨_, _, _, hWeight⟩ := makeSigma_props hp1 hq_pos ht
+    exact hWeight.symm
+  rw [hS_prob] at hpairs_lb
+  refine hpairs_lb.trans ?_
+  gcongr
+  exact rpProb_mono hp0.le hp1.le (fun σ hσ => mem_filter.mpr ⟨hS_sub hσ, hS_Aj σ hσ⟩)
 
 private theorem two_mul_sum_large_case3j_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {φ₁ φ₂ : DMFormula n} (hφ₁ : φ₁.NoConst)
@@ -1741,66 +1679,22 @@ private theorem two_mul_sum_large_case3j_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1
       rpProb p (case3j φ₁ φ₂ j) * rpProb p (Bj φ₁ Finset.univ j)) :
     2 * ∑ j ∈ largeJ, rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (case6 φ₁ φ₂) +
       (qParam p) ^ 2 * (φ₁.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ₁.leafSize : ℝ)) := by
-  have hspec : ∀ j : φ₁.Leaf, j ∈ largeJ → ∃ S : Finset (PartialAssignment (Fin n)),
-      S ⊆ goodSigmas φ₁ φ₂ ∧ (∀ σ ∈ S, alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j) ∧
-      2 * rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (Bj φ₁ Finset.univ j) * rpProb p S :=
-    fun j hj => rpProb_case3j_large_exists_S hp0 hp1 (hlarge_mem j hj)
-  choose S_fn hS_spec using hspec
-  let S_set : φ₁.Leaf → Finset (PartialAssignment (Fin n)) := fun j =>
-    if h : j ∈ largeJ then S_fn j h else ∅
-  have h_each : ∀ j ∈ largeJ, 2 * rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (Bj φ₁ Finset.univ j) *
-      ∑ σ ∈ goodSigmas φ₁ φ₂, (if σ ∈ S_set j then rpWeight p σ else 0) := fun j hj => by
-    have heq : rpProb p (S_fn j hj) =
-        ∑ σ ∈ goodSigmas φ₁ φ₂, (if σ ∈ S_set j then rpWeight p σ else 0) := by
-      simp only [S_set, hj, ↓reduceDIte, rpProb, ← Finset.sum_filter]
-      refine Finset.sum_congr (by ext σ; simp [(hS_spec j hj).1]) (fun _ _ => rfl)
-    have hs := (hS_spec j hj).2.2
-    rwa [heq] at hs
-  have hsum_large : 2 * ∑ j ∈ largeJ, rpProb p (case3j φ₁ φ₂ j) ≤
-      rpProb p (goodSigmas φ₁ φ₂) := by
+  let T := goodSigmas φ₁ φ₂
+  let term (j : φ₁.Leaf) := rpProb p (Bj φ₁ Finset.univ j) *
+      rpProb p (T.filter fun σ => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j)
+  have hsum_large : 2 * ∑ j ∈ largeJ, rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p T := by
+    rw [Finset.mul_sum]
     calc
-      2 * ∑ j ∈ largeJ, rpProb p (case3j φ₁ φ₂ j)
-          = ∑ j ∈ largeJ, 2 * rpProb p (case3j φ₁ φ₂ j) := Finset.mul_sum _ _ _
-      _ ≤ ∑ j ∈ largeJ, rpProb p (Bj φ₁ Finset.univ j) *
-            ∑ σ ∈ goodSigmas φ₁ φ₂, (if σ ∈ S_set j then rpWeight p σ else 0) :=
-          Finset.sum_le_sum h_each
-      _ = ∑ σ ∈ goodSigmas φ₁ φ₂, rpWeight p σ *
-            ∑ j ∈ largeJ, (if σ ∈ S_set j then rpProb p (Bj φ₁ Finset.univ j) else 0) := by
-          simp_rw [Finset.mul_sum]; rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun σ _ => Finset.sum_congr rfl fun j _ => by
-            split_ifs <;> simp [mul_comm]
-      _ ≤ ∑ σ ∈ goodSigmas φ₁ φ₂, rpWeight p σ *
-            ∑ j ∈ (Finset.univ : Finset φ₁.Leaf).filter
-              (fun j => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j), rpProb p (Bj φ₁ Finset.univ j) := by
-          refine Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left ?_
-            (rpWeight_nonneg hp0.le hp1.le σ)
-          calc
-            ∑ j ∈ largeJ, (if σ ∈ S_set j then rpProb p (Bj φ₁ Finset.univ j) else 0)
-                ≤ ∑ j ∈ largeJ, (if alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j then
-                    rpProb p (Bj φ₁ Finset.univ j) else 0) := by
-                  refine Finset.sum_le_sum fun j hj => ?_
-                  have hS_eq : S_set j = S_fn j hj := by simp [S_set, hj]
-                  split_ifs with hs ha
-                  · exact le_rfl
-                  · exact absurd ((hS_spec j hj).2.1 σ (hS_eq ▸ hs)) ha
-                  · exact rpProb_nonneg hp0.le hp1.le _
-                  · exact le_rfl
-            _ = ∑ j ∈ largeJ.filter (fun j => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j),
-                  rpProb p (Bj φ₁ Finset.univ j) := by rw [← Finset.sum_filter]
-            _ ≤ ∑ j ∈ (Finset.univ : Finset φ₁.Leaf).filter
-                  (fun j => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j),
-                  rpProb p (Bj φ₁ Finset.univ j) :=
-                Finset.sum_le_sum_of_subset_of_nonneg
-                  (filter_subset_filter _ (subset_univ _))
-                  fun j _ _ => rpProb_nonneg hp0.le hp1.le _
-      _ ≤ ∑ σ ∈ goodSigmas φ₁ φ₂, rpWeight p σ * rpProb p (Bset φ₁ Finset.univ) :=
-          Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left
-            (sum_rpProb_Bj_le_Bset_of_mem hp0.le hp1.le φ₁ Finset.univ (alphaCrit φ₂ σ))
-            (rpWeight_nonneg hp0.le hp1.le σ)
-      _ ≤ ∑ σ ∈ goodSigmas φ₁ φ₂, rpWeight p σ * 1 :=
-          Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left
-            (rpProb_le_one hp0.le hp1.le _) (rpWeight_nonneg hp0.le hp1.le σ)
-      _ = rpProb p (goodSigmas φ₁ φ₂) := by unfold rpProb; simp
+      _ ≤ ∑ j ∈ largeJ, term j :=
+        Finset.sum_le_sum fun j hj => rpProb_case3j_large_le hp0 hp1 (hlarge_mem j hj)
+      _ ≤ ∑ j : φ₁.Leaf, term j :=
+        Finset.sum_le_sum_of_subset_of_nonneg (subset_univ _) fun j _ _ =>
+          mul_nonneg (rpProb_nonneg hp0.le hp1.le _) (rpProb_nonneg hp0.le hp1.le _)
+      _ ≤ rpProb p T * rpProb p (Bset φ₁ Finset.univ) := by
+        simp only [term, mul_comm (rpProb p (Bj φ₁ Finset.univ _))]
+        exact sum_rpProb_filter_Aj_mul_Bj_le hp0.le hp1.le φ₁ Finset.univ T (alphaCrit φ₂)
+      _ ≤ rpProb p T := mul_le_of_le_one_right (rpProb_nonneg hp0.le hp1.le _)
+        (rpProb_le_one hp0.le hp1.le _)
   have hgood_le : rpProb p (goodSigmas φ₁ φ₂) ≤
       rpProb p (case6 φ₁ φ₂) + rpProb p (sizeGe φ₁ 2) :=
     (rpProb_mono hp0.le hp1.le (filter_subset _ _)).trans (rpProb_union_le hp0.le hp1.le _ _)
@@ -1818,7 +1712,7 @@ private theorem rpProb_case3_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
       (1 / 2) * (qParam p) ^ 2 * (φ₁.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ₁.leafSize : ℝ)) +
       (1 / 2) * rpProb p (case6 φ₁ φ₂) := by
   have hsum_cov : rpProb p (case3 φ₁ φ₂) ≤ ∑ j : φ₁.Leaf, rpProb p (case3j φ₁ φ₂ j) := by
-    simpa [case3, case3j] using rpProb_lit_not_mem_vars_le_sum hp0.le hp1.le hφ₁
+    simpa [case3, case3j] using rpProb_lit_not_mem_vars_le_sum hp0.le hp1.le
       (fun ρ => (simplifyRestrict ρ φ₂).leafSize = 1)
   let q := qParam p
   let smallP : φ₁.Leaf → Prop := fun j =>
@@ -1848,7 +1742,8 @@ private theorem rpProb_case3_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
       (fun j => rpProb p (case3j φ₁ φ₂ j)) hsmall_j
   have hlarge_sum := two_mul_sum_large_case3j_le hp0 hp1 hφ₁ hq largeJ
     (fun j hj => not_le.mp (mem_filter.mp hj).2)
-  have hsplit := sum_filter_add_sum_filter_not (fun j => rpProb p (case3j φ₁ φ₂ j)) smallP
+  have hsplit := (Finset.sum_filter_add_sum_filter_not (s := Finset.univ) smallP (fun j =>
+    rpProb p (case3j φ₁ φ₂ j))).symm
   linarith
 
 end NineCaseAndBadCases
@@ -1878,7 +1773,7 @@ private theorem E2_and_le_small_q_left {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
       2 * (qParam p) ^ 2 * (φ₁.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ₁.leafSize : ℝ)) := by
   have h9 := E2_and_le_nine_cases hp0.le hp1.le φ₁ φ₂
   have h3 := rpProb_case3_le hp0 hp1 (φ₂ := φ₂) hφ₁ hq1
-  have h4 := rpProb_case4_le hp0.le hp1 (φ₂ := φ₂) hφ₁
+  have h4 := rpProb_case4_le hp0.le hp1 (φ₁ := φ₁) (φ₂ := φ₂)
   have h5 := rpProb_mono hp0.le hp1.le (case5_subset_sizeGe φ₁ φ₂)
   have h61 := rpCondProb_sizeGe_two_le hp0 hp1 hφ₁ isFilter_univ hq1
   rw [rpCondProb_univ] at h61
@@ -2239,77 +2134,90 @@ private theorem E2_le_of_le_one_fifth {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 
     linarith [hA, hm2, hm_nn]
   · exact le_trans (E2_le_large_q hp0 hp15 hφ (not_le.mp hq)) (by linarith)
 
-private theorem E2_le_general_small_L {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 5)
-    {φ : DMFormula n} (hφ : φ.NoConst) {L : ℕ} (hφL : φ.leafSize ≤ L) (hL_le : (L : ℝ) ≤ 1 / p) :
-    E2 p φ ≤ 12000 * p ^ 2 * (L : ℝ) * Real.logb 2 (max 2 (min (1 / p) (L : ℝ))) *
-      Real.sqrt (Real.logb 2 (max 2 (min (1 / p) (L : ℝ)))) := by
-  have hp1lt : p < 1 := by linarith
-  have hq_le : qParam p ≤ (5 / 2 : ℝ) * p := by
-    unfold qParam; rw [div_le_iff₀ (by linarith)]; nlinarith [hp0, hp15]
-  have hq_pos : 0 < qParam p := div_pos (by linarith) (by linarith)
-  let M_gen := Real.logb 2 (max 2 (min (1 / p) (L : ℝ)))
-  have hM_ge1 : 1 ≤ M_gen := one_le_logb_two (le_max_left 2 _)
-  have hsM_ge1 : 1 ≤ Real.sqrt M_gen := by simpa using Real.sqrt_le_sqrt hM_ge1
-  have hmax_eq : max 2 (min (1 / p) (L : ℝ)) = max 2 (L : ℝ) := by rw [min_eq_right hL_le]
-  have hL_le_r : (φ.leafSize : ℝ) ≤ (L : ℝ) := by exact_mod_cast hφL
-  have hq_sq_le : (qParam p) ^ 2 ≤ (25 / 4 : ℝ) * p ^ 2 := by nlinarith [hq_le, hq_pos, hp0]
-  have hlog_le_M : Real.logb 2 (φ.leafSize : ℝ) ≤ M_gen := by
-    refine Real.logb_le_logb_of_le one_lt_two (by exact_mod_cast hφ.one_le_leafSize) ?_
-    rw [hmax_eq]; exact hL_le_r.trans (le_max_right _ _)
-  by_cases hsm : 2 * qParam p * Real.sqrt ((φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ)) ≤ 1
-  · have hA := E2_le_small_q hp0 hp1lt hφ hsm
-    have hm1 : 60 * (qParam p) ^ 2 * (φ.leafSize : ℝ) ≤ 375 * p ^ 2 * (L : ℝ) := by
-      have := mul_le_mul hq_sq_le hL_le_r (Nat.cast_nonneg _) (by positivity); linarith
-    have hm2 := mul_le_mul hlog_le_M (Real.sqrt_le_sqrt hlog_le_M) (Real.sqrt_nonneg _)
-      (by linarith only [hM_ge1])
-    have hm := mul_le_mul hm1 hm2
-      (mul_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast hφ.one_le_leafSize))
-        (Real.sqrt_nonneg _))
-      (by positivity)
-    rw [← mul_assoc] at hm
-    have hmm : 0 ≤ p ^ 2 * (L : ℝ) * M_gen * Real.sqrt M_gen := by positivity
-    linarith [hA, hm, hmm]
-  · have hB := E2_le_large_q hp0 hp15 hφ (not_le.mp hsm)
-    have hphi_pos : (0 : ℝ) < (φ.leafSize : ℝ) := by exact_mod_cast hφ.one_le_leafSize
-    have hlog_self : Real.logb 2 (φ.leafSize : ℝ) ≤ (φ.leafSize : ℝ) := by
-      rw [Real.logb_le_iff_le_rpow one_lt_two hphi_pos]
-      simpa using (by exact_mod_cast Nat.le_of_lt Nat.lt_two_pow_self :
-        (φ.leafSize : ℝ) ≤ (2 : ℝ) ^ φ.leafSize)
-    have hq_sq : 1 < 4 * (qParam p) ^ 2 * ((φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ)) := by
-      have hm := mul_lt_mul' (le_refl (1 : ℝ)) (not_le.mp hsm) zero_le_one (by linarith)
-      have hsq_eq : (2 * qParam p * Real.sqrt ((φ.leafSize : ℝ) *
-          Real.logb 2 (φ.leafSize : ℝ))) ^ 2 =
-          4 * (qParam p) ^ 2 * ((φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ)) := by
-        rw [mul_pow, mul_pow, Real.sq_sqrt (mul_nonneg hphi_pos.le
-          (Real.logb_nonneg one_lt_two (by exact_mod_cast hφ.one_le_leafSize)))]
-        ring
-      nlinarith
-    have hinvq_sq : (1 / qParam p) ^ 2 < 4 * (φ.leafSize : ℝ) ^ 2 := by
-      rw [div_pow, one_pow, div_lt_iff₀ (sq_pos_of_pos hq_pos)]
-      have h1 : (φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ) ≤ (φ.leafSize : ℝ) ^ 2 := by
-        nlinarith [hphi_pos, hlog_self]
-      nlinarith [sq_nonneg (qParam p), hq_sq, h1]
-    have hinvq_lt : 1 / qParam p < 2 * (φ.leafSize : ℝ) := by nlinarith [hq_pos, hphi_pos, hinvq_sq]
-    have hlogq_le_2M : Real.logb 2 (1 / qParam p) ≤ 2 * M_gen := by
-      calc
-        Real.logb 2 (1 / qParam p) ≤ Real.logb 2 (2 * (φ.leafSize : ℝ)) :=
-              Real.logb_le_logb_of_le one_lt_two (by positivity) hinvq_lt.le
-        _ = 1 + Real.logb 2 (φ.leafSize : ℝ) := by
-              rw [Real.logb_mul two_ne_zero hphi_pos.ne', Real.logb_self_eq_one one_lt_two]
-        _ ≤ 2 * M_gen := by linarith [hM_ge1, hlog_le_M]
-    have hsqrtq_le : Real.sqrt (Real.logb 2 (1 / qParam p)) ≤ (3 / 2 : ℝ) * Real.sqrt M_gen := by
-      refine Real.sqrt_le_iff.mpr ⟨by linarith [hsM_ge1], ?_⟩
-      rw [mul_pow, Real.sq_sqrt (by linarith)]; linarith [hlogq_le_2M, hM_ge1]
-    have hm1 : 600 * (qParam p) ^ 2 * (φ.leafSize : ℝ) ≤ 3750 * p ^ 2 * (L : ℝ) := by
-      have := mul_le_mul hq_sq_le hL_le_r (Nat.cast_nonneg _) (by positivity); linarith
-    have hinv_ge2 : 2 ≤ 1 / qParam p := two_le_one_div_qParam hp0 hp15
-    have hm2 := mul_le_mul hlogq_le_2M hsqrtq_le (Real.sqrt_nonneg _) (by linarith)
-    have hm := mul_le_mul hm1 (by linarith : Real.logb 2 (1 / qParam p) *
-        Real.sqrt (Real.logb 2 (1 / qParam p)) ≤ 3 * M_gen * Real.sqrt M_gen)
-      (mul_nonneg (Real.logb_nonneg one_lt_two (by linarith)) (Real.sqrt_nonneg _)) (by positivity)
-    rw [← mul_assoc] at hm
-    have hmm : 0 ≤ p ^ 2 * (L : ℝ) * M_gen * Real.sqrt M_gen := by positivity
-    linarith [hB, hm, hmm]
+private theorem qParam_le_five_halves {p : ℝ} (hp : 0 < p) (h : p ≤ 1 / 5) :
+    qParam p ≤ (5 / 2 : ℝ) * p := by
+  unfold qParam
+  rw [div_le_iff₀ (by linarith)]
+  nlinarith
+
+private theorem log_three_halves_le_of_le_twice {a M : ℝ}
+    (hM : 1 ≤ M) (h : a ≤ 2 * M) :
+    a * Real.sqrt a ≤ 3 * M * Real.sqrt M := by
+  have hs : Real.sqrt a ≤ (3 / 2 : ℝ) * Real.sqrt M := by
+    apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, ?_⟩
+    rw [mul_pow, Real.sq_sqrt (by linarith)]
+    linarith
+  calc
+    _ ≤ (2 * M) * ((3 / 2 : ℝ) * Real.sqrt M) := by gcongr
+    _ = _ := by ring
+
+private theorem E2_le_general {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 5)
+    {φ : DMFormula n} (hφ : φ.NoConst) {L : ℕ} (hφL : φ.leafSize ≤ L) :
+    let M := Real.logb 2 (max 2 (min (1 / p) (L : ℝ)))
+    E2 p φ ≤ 12000 * p ^ 2 * (L : ℝ) * M * Real.sqrt M := by
+  intro M
+  have hp1 : p < 1 := by linarith
+  have hq0 : 0 < qParam p := div_pos (by linarith) (by linarith)
+  have hq := qParam_le_five_halves hp0 hp15
+  have hφr : (φ.leafSize : ℝ) ≤ L := by exact_mod_cast hφL
+  have hφpos : (0 : ℝ) < φ.leafSize := by exact_mod_cast hφ.one_le_leafSize
+  have hM : 1 ≤ M := one_le_logb_two (le_max_left 2 _)
+  have hcoeff : 600 * qParam p ^ 2 * (φ.leafSize : ℝ) ≤ 3750 * p ^ 2 * (L : ℝ) := by
+    calc
+      _ ≤ 600 * ((5 / 2 : ℝ) * p) ^ 2 * (L : ℝ) := by gcongr
+      _ = _ := by ring
+  suffices h : ∃ a ≤ 2 * M, E2 p φ ≤ 600 * qParam p ^ 2 * (φ.leafSize : ℝ) * (a * Real.sqrt a) by
+    obtain ⟨a, ha, he⟩ := h
+    calc
+      _ ≤ _ := he
+      _ ≤ 600 * qParam p ^ 2 * (φ.leafSize : ℝ) * (3 * M * Real.sqrt M) :=
+        mul_le_mul_of_nonneg_left (log_three_halves_le_of_le_twice hM ha) (by positivity)
+      _ ≤ 3750 * p ^ 2 * (L : ℝ) * (3 * M * Real.sqrt M) := by gcongr
+      _ ≤ _ := by nlinarith [show 0 ≤ p ^ 2 * (L : ℝ) * M * Real.sqrt M by positivity]
+  by_cases hL : (L : ℝ) ≤ 1 / p
+  · have hlog : Real.logb 2 (φ.leafSize : ℝ) ≤ M := by
+      exact Real.logb_le_logb_of_le one_lt_two hφpos
+        (hφr.trans (by simpa only [min_eq_right hL] using (le_max_right (2 : ℝ) (L : ℝ))))
+    by_cases hsmall : 2 * qParam p * Real.sqrt ((φ.leafSize : ℝ) *
+        Real.logb 2 (φ.leafSize : ℝ)) ≤ 1
+    · refine ⟨Real.logb 2 (φ.leafSize : ℝ), by linarith,
+        (E2_le_small_q hp0 hp1 hφ hsmall).trans ?_⟩
+      have hnn : 0 ≤ qParam p ^ 2 * (φ.leafSize : ℝ) *
+          Real.logb 2 (φ.leafSize : ℝ) * Real.sqrt (Real.logb 2 (φ.leafSize : ℝ)) := by
+        have := Real.logb_nonneg one_lt_two
+          (show (1 : ℝ) ≤ φ.leafSize by exact_mod_cast hφ.one_le_leafSize)
+        positivity
+      nlinarith only [hnn]
+    · have hlogSelf : Real.logb 2 (φ.leafSize : ℝ) ≤ (φ.leafSize : ℝ) := by
+        rw [Real.logb_le_iff_le_rpow one_lt_two hφpos, Real.rpow_natCast]
+        exact_mod_cast Nat.lt_two_pow_self.le
+      have hsqrt : Real.sqrt ((φ.leafSize : ℝ) * Real.logb 2 (φ.leafSize : ℝ)) ≤ φ.leafSize :=
+        (Real.sqrt_le_sqrt (by gcongr)).trans_eq (Real.sqrt_mul_self (Nat.cast_nonneg _))
+      have hqLarge : 1 / qParam p ≤ 2 * (φ.leafSize : ℝ) := by
+        rw [div_le_iff₀ hq0]
+        have := mul_le_mul_of_nonneg_left hsqrt (show 0 ≤ 2 * qParam p by positivity)
+        linarith [not_le.mp hsmall]
+      have hlogq : Real.logb 2 (1 / qParam p) ≤ 2 * M := by
+        calc
+          _ ≤ Real.logb 2 (2 * (φ.leafSize : ℝ)) :=
+            Real.logb_le_logb_of_le one_lt_two (by positivity) hqLarge
+          _ = 1 + Real.logb 2 (φ.leafSize : ℝ) := by
+            rw [Real.logb_mul two_ne_zero hφpos.ne', Real.logb_self_eq_one one_lt_two]
+          _ ≤ _ := by linarith
+      refine ⟨_, hlogq, (E2_le_large_q hp0 hp15 hφ (not_le.mp hsmall)).trans ?_⟩
+      rw [← mul_assoc]
+      exact sub_le_self _ (by norm_num)
+  · have hmax : max 2 (min (1 / p) (L : ℝ)) = 1 / p := by
+      have h5 : 5 ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
+      rw [min_eq_left (le_of_not_ge hL), max_eq_right (by linarith)]
+    have hlogq : Real.logb 2 (1 / qParam p) ≤ M := by
+      dsimp only [M]; rw [hmax]
+      exact Real.logb_le_logb_of_le one_lt_two (by positivity)
+        (one_div_le_one_div_of_le hp0 (by unfold qParam; rw [le_div_iff₀ (by linarith)]; nlinarith))
+    refine ⟨Real.logb 2 (1 / qParam p), by linarith, ?_⟩
+    rw [← mul_assoc]
+    exact E2_le_of_le_one_fifth hp0 hp15 hφ
 
 private theorem expected_formulaSize_restrict_le_small_p {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 5)
     (f : Formula signature n) :
@@ -2340,39 +2248,15 @@ private theorem expected_formulaSize_restrict_le_small_p {p : ℝ} (hp0 : 0 < p)
     have hrhs_nn : 0 ≤ 12000 * p ^ 2 * (f.leafSize : ℝ) * M_gen * Real.sqrt M_gen +
         2 * p * Real.sqrt (f.leafSize : ℝ) := by positivity
     linarith
-  · have hq_le : qParam p ≤ (5 / 2 : ℝ) * p := by
-      unfold qParam; rw [div_le_iff₀ (by linarith)]; nlinarith [hp0, hp15]
+  · have hq_le := qParam_le_five_halves hp0 hp15
     have hL_le_r : (φ.leafSize : ℝ) ≤ (f.leafSize : ℝ) := by exact_mod_cast hφ_le
     have hC : rpProb p (Cset φ Finset.univ) ≤ 2 * p * Real.sqrt (f.leafSize : ℝ) := by
-      have h1 := rpCondProb_leafSize_eq_one_le_half hp0.le (by linarith) hnc isFilter_univ
+      have h1 := rpCondProb_leafSize_eq_one_le_half hp0.le (by linarith) (φ := φ) isFilter_univ
       rw [rpCondProb_univ] at h1
       have hm := mul_le_mul hq_le (Real.sqrt_le_sqrt hL_le_r)
         (Real.sqrt_nonneg _) (by positivity)
       linarith [h1, hm, mul_nonneg hp0.le (Real.sqrt_nonneg (f.leafSize : ℝ))]
-    by_cases hLf : (f.leafSize : ℝ) ≤ 1 / p
-    · linarith [E2_le_general_small_L hp0 hp15 hnc hφ_le hLf]
-    · have hLf_gt : 1 / p < (f.leafSize : ℝ) := lt_of_not_ge hLf
-      have h1p_ge5 : 5 ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
-      have hmax_eq : max 2 (min (1 / p) (f.leafSize : ℝ)) = 1 / p := by
-        rw [min_eq_left hLf_gt.le, max_eq_right (by linarith)]
-      have hq_pos : 0 < qParam p := div_pos (by linarith) (by linarith)
-      have hlog_le : Real.logb 2 (1 / qParam p) ≤ M_gen := by
-        dsimp only [M_gen]; rw [hmax_eq]
-        exact Real.logb_le_logb_of_le one_lt_two (by positivity)
-          (one_div_le_one_div_of_le hp0
-            (by unfold qParam; rw [le_div_iff₀ (by linarith)]; nlinarith))
-      have hinv_q2 : 2 ≤ 1 / qParam p := two_le_one_div_qParam hp0 hp15
-      have hq_sq_le : (qParam p) ^ 2 ≤ (25 / 4 : ℝ) * p ^ 2 := by nlinarith [hq_le, hq_pos, hp0]
-      have hm1 : 600 * (qParam p) ^ 2 * (φ.leafSize : ℝ) ≤ 3750 * p ^ 2 * (f.leafSize : ℝ) := by
-        have := mul_le_mul hq_sq_le hL_le_r (Nat.cast_nonneg _) (by positivity)
-        linarith
-      have hm2 := mul_le_mul hlog_le (Real.sqrt_le_sqrt hlog_le) (Real.sqrt_nonneg _)
-        (Real.logb_nonneg one_lt_two (by linarith))
-      have hm := mul_le_mul hm1 hm2
-        (mul_nonneg (Real.logb_nonneg one_lt_two (by linarith)) (Real.sqrt_nonneg _))
-        (by positivity)
-      have hmm : 0 ≤ p ^ 2 * (f.leafSize : ℝ) * M_gen * Real.sqrt M_gen := by positivity
-      linarith [E2_le_of_le_one_fifth hp0 hp15 hnc, hm, hmm]
+    linarith [E2_le_general hp0 hp15 hnc hφ_le]
 
 private theorem expected_formulaSize_restrict_le_large_p {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
     (hp_gt : 1 / 5 < p) (f : Formula signature n) :

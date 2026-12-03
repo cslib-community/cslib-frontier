@@ -24,8 +24,8 @@ Separating `DMFormula` from `Formula Boolean.signature n` (whose `gate` children
 binary connectives during bottom-up simplification and syntactic De Morgan duality.
 
 We prove all structural invariants of `simplifyRestrict`: semantic correctness
-(`eval_simplifyRestrict`), leaf-size monotonicity (`leafSize_simplifyRestrict_le`), commutativity of
-compatible restrictions (`simplifyRestrict_simplifyRestrict`, [Hastad1998, Lemma 3.1]), duality
+(`eval_simplifyRestrict`), leaf-size monotonicity (`leafSize_simplifyRestrict_le`), composition
+by left-biased union (`simplifyRestrict_simplifyRestrict`), duality
 (`simplifyRestrict_dual`), and the bridge from native `Formula Boolean.signature n` to `DMFormula`
 (`formulaSize_comp_fill_le_simplifyRestrict`).
 
@@ -41,8 +41,8 @@ compatible restrictions (`simplifyRestrict_simplifyRestrict`, [Hastad1998, Lemma
 
 * `Cslib.Circuits.Formula.Hastad.eval_simplifyRestrict`: simplification preserves the restricted
   Boolean function.
-* `Cslib.Circuits.Formula.Hastad.simplifyRestrict_simplifyRestrict`: Håstad's commutativity lemma
-  for compatible restrictions [Hastad1998, Lemma 3.1].
+* `Cslib.Circuits.Formula.Hastad.simplifyRestrict_simplifyRestrict`: composition of simplifications.
+  Compatible restrictions commute since their left-biased unions coincide [Hastad1998, Lemma 3.1].
 * `Cslib.Circuits.Formula.Hastad.formulaSize_comp_fill_le_simplifyRestrict`: native formula size
   of `f ∘ ρ.fill` is at most `(simplifyRestrict ρ φ).leafSize`.
 
@@ -163,10 +163,10 @@ theorem NoConst.one_le_leafSize {φ : DMFormula n} (hφ : φ.NoConst) : 1 ≤ φ
   induction φ with
   | const _ => exact hφ.elim
   | lit _ _ => simp
-  | and _ _ ih₁ _ => simp; have := ih₁ hφ.1; omega
-  | or _ _ ih₁ _ => simp; have := ih₁ hφ.1; omega
+  | and _ _ ih₁ _ => exact Nat.le_add_right_of_le (ih₁ hφ.1)
+  | or _ _ ih₁ _ => exact Nat.le_add_right_of_le (ih₁ hφ.1)
 
-theorem NoConst.eq_lit_of_leafSize_eq_one {φ : DMFormula n} (hφ : φ.NoConst)
+private theorem NoConst.eq_lit_of_leafSize_eq_one {φ : DMFormula n} (hφ : φ.NoConst)
     (h1 : φ.leafSize = 1) : ∃ i neg, φ = lit i neg := by
   cases φ with
   | const _ => exact hφ.elim
@@ -180,7 +180,7 @@ theorem NoConst.eq_lit_of_leafSize_eq_one {φ : DMFormula n} (hφ : φ.NoConst)
     have := hφ.2.one_le_leafSize
     simp at h1; omega
 
-theorem NoConst.ne_const {φ : DMFormula n} (hφ : φ.NoConst) (b : Bool) : φ ≠ const b := by
+private theorem NoConst.ne_const {φ : DMFormula n} (hφ : φ.NoConst) (b : Bool) : φ ≠ const b := by
   intro h; subst h; exact hφ
 
 /-- A formula is either a constant or contains no constants. -/
@@ -208,7 +208,7 @@ theorem IsConstOrNoConst.noConst_of_one_le_leafSize {φ : DMFormula n} (hφ : φ
   · simp at h1
   · exact h
 
-theorem IsConstOrNoConst.noConst_of_ne_const {φ : DMFormula n} (hφ : φ.IsConstOrNoConst)
+private theorem IsConstOrNoConst.noConst_of_ne_const {φ : DMFormula n} (hφ : φ.IsConstOrNoConst)
     (hne : ∀ b, φ ≠ const b) : φ.NoConst := by
   rcases hφ with ⟨b, hb⟩ | h
   · exact absurd hb (hne b)
@@ -298,16 +298,7 @@ private theorem rank_lt_of_size_lt {ψ φ : DMFormula n}
 private theorem IsReduced.dual {φ : DMFormula n} (hφ : φ.IsReduced) : φ.dual.IsReduced := by
   induction φ with
   | const _ | lit _ _ => trivial
-  | and φ₁ φ₂ ih₁ ih₂ =>
-    rcases hφ with ⟨hc₁, hc₂, hr₁, hr₂, hl₁, hl₂⟩
-    refine ⟨noConst_dual.mpr hc₁, noConst_dual.mpr hc₂, ih₁ hr₁, ih₂ hr₂, ?_, ?_⟩
-    · intro i neg heq
-      have h1 : φ₁ = lit i (!neg) := by simpa using congrArg DMFormula.dual heq
-      simpa using hl₁ i (!neg) h1
-    · intro j neg heq
-      have h2 : φ₂ = lit j (!neg) := by simpa using congrArg DMFormula.dual heq
-      simpa using hl₂ j (!neg) h2
-  | or φ₁ φ₂ ih₁ ih₂ =>
+  | and φ₁ φ₂ ih₁ ih₂ | or φ₁ φ₂ ih₁ ih₂ =>
     rcases hφ with ⟨hc₁, hc₂, hr₁, hr₂, hl₁, hl₂⟩
     refine ⟨noConst_dual.mpr hc₁, noConst_dual.mpr hc₂, ih₁ hr₁, ih₂ hr₂, ?_, ?_⟩
     · intro i neg heq
@@ -581,23 +572,6 @@ theorem Compatible.union_comm {ρ₁ ρ₂ : PartialAssignment (Fin n)} (h : Com
     | none => rfl
     | some b₂ => simp [h i b₁ b₂ h₁ h₂]
 
-private theorem union_assoc (ρ₁ ρ₂ ρ₃ : PartialAssignment (Fin n)) :
-    union (union ρ₁ ρ₂) ρ₃ = union ρ₁ (union ρ₂ ρ₃) := by
-  funext i
-  simp only [union_apply]
-  cases ρ₁ i <;> cases ρ₂ i <;> cases ρ₃ i <;> rfl
-
-@[simp] private theorem union_self (ρ : PartialAssignment (Fin n)) : union ρ ρ = ρ := by
-  funext i; simp only [union_apply]; cases ρ i <;> rfl
-
-@[simp] private theorem empty_union (ρ : PartialAssignment (Fin n)) :
-    union PartialAssignment.empty ρ = ρ :=
-  rfl
-
-@[simp] private theorem union_empty (ρ : PartialAssignment (Fin n)) :
-    union ρ PartialAssignment.empty = ρ := by
-  funext i; simp only [union_apply]; cases ρ i <;> rfl
-
 private theorem union_single_of_eq_some {ρ : PartialAssignment (Fin n)} {i : Fin n} {b : Bool}
     (h : ρ i = some b) : union (single i b) ρ = ρ := by
   funext j
@@ -614,24 +588,8 @@ theorem union_single_eq_update {ρ : PartialAssignment (Fin n)} {i : Fin n} {b :
   · subst hji; simp [h]
   · simp [single, hji]
 
-private theorem Compatible.union_left {ρ₁ ρ₂ ρ₃ : PartialAssignment (Fin n)}
-    (h₁₃ : Compatible ρ₁ ρ₃) (h₂₃ : Compatible ρ₂ ρ₃) : Compatible (union ρ₁ ρ₂) ρ₃ := by
-  intro i b₁ b₃ h12 h3
-  simp only [union_apply] at h12
-  cases h1 : ρ₁ i with
-  | none =>
-    simp only [h1, Option.none_or] at h12
-    exact h₂₃ i b₁ b₃ h12 h3
-  | some c =>
-    simp only [h1, Option.some_or, Option.some.injEq] at h12
-    subst h12
-    exact h₁₃ i c b₃ h1 h3
-
-private theorem Compatible.union_right {ρ₁ ρ₂ ρ₃ : PartialAssignment (Fin n)}
-    (h₁₂ : Compatible ρ₁ ρ₂) (h₁₃ : Compatible ρ₁ ρ₃) : Compatible ρ₁ (union ρ₂ ρ₃) :=
-  (Compatible.union_left h₁₂.symm h₁₃.symm).symm
-
-theorem Compatible.fill_union (ρ₁ ρ₂ : PartialAssignment (Fin n))
+/-- Filling with a left-biased union is composition of the two fill maps. -/
+theorem fill_union (ρ₁ ρ₂ : PartialAssignment (Fin n))
     (x : BitString n) :
     (union ρ₁ ρ₂).fill x = ρ₁.fill (ρ₂.fill x) := by
   funext i
@@ -900,51 +858,6 @@ theorem simplifyRestrict_and (ρ : PartialAssignment (Fin n)) (φ₁ φ₂ : DMF
       | lit _ _ | and _ _ | or _ _ => rfl
     | and _ _ | or _ _ => rfl
 
-private theorem simplifyRestrict_or (ρ : PartialAssignment (Fin n)) (φ₁ φ₂ : DMFormula n) :
-    simplifyRestrict ρ (.or φ₁ φ₂) =
-      match simplifyRestrict ρ φ₁ with
-      | .const true => .const true
-      | .const false => simplifyRestrict ρ φ₂
-      | .lit i neg =>
-        match simplifyRestrict ρ φ₂ with
-        | .const true => .const true
-        | .const false => .lit i neg
-        | ψ₂ =>
-          match simplifyRestrict (single i neg) ψ₂ with
-          | .const true => .const true
-          | .const false => .lit i neg
-          | ψ₂' => .or (.lit i neg) ψ₂'
-      | ψ₁ =>
-        match simplifyRestrict ρ φ₂ with
-        | .const true => .const true
-        | .const false => ψ₁
-        | .lit j neg =>
-          match simplifyRestrict (single j neg) ψ₁ with
-          | .const true => .const true
-          | .const false => .lit j neg
-          | ψ₁' => .or ψ₁' (.lit j neg)
-        | ψ₂ => .or ψ₁ ψ₂ := by
-  have h := simplifyRestrict_op_eq true ρ φ₁ φ₂
-  simp only [↓reduceIte] at h
-  rw [h]
-  cases simplifyRestrict ρ φ₁ with
-  | const b₁ => cases b₁ <;> rfl
-  | lit i neg₁ => cases simplifyRestrict ρ φ₂ with
-    | const b₂ => cases b₂ <;> rfl
-    | lit _ _ | and _ _ | or _ _ =>
-      simp only [combineOp, ↓reduceIte]
-      cases simplifyRestrict (single i neg₁) _ with
-      | const c => cases c <;> rfl
-      | lit _ _ | and _ _ | or _ _ => rfl
-  | and _ _ | or _ _ => cases simplifyRestrict ρ φ₂ with
-    | const b₂ => cases b₂ <;> rfl
-    | lit j neg₂ =>
-      simp only [combineOp, ↓reduceIte]
-      cases simplifyRestrict (single j neg₂) _ with
-      | const c => cases c <;> rfl
-      | lit _ _ | and _ _ | or _ _ => rfl
-    | and _ _ | or _ _ => rfl
-
 theorem simplifyRestrict_and_of_right_eq_false {ρ : PartialAssignment (Fin n)}
     {φ₁ φ₂ : DMFormula n} (h2 : simplifyRestrict ρ φ₂ = .const false) :
     simplifyRestrict ρ (.and φ₁ φ₂) = .const false := by
@@ -1059,6 +972,45 @@ private theorem rank_simplifyRestrict_right_lt_and (ρ : PartialAssignment (Fin 
     have := φ₁.one_le_nodeSize
     simp only [DMFormula.leafSize_and, DMFormula.nodeSize_and]; omega)
 
+private theorem combineOp_dual {X Y : DMFormula n}
+    (hX : ∀ i b, simplifyRestrict (single i b) X.dual =
+      (simplifyRestrict (single i b) X).dual)
+    (hY : ∀ i b, simplifyRestrict (single i b) Y.dual =
+      (simplifyRestrict (single i b) Y).dual) :
+    combineOp true (fun σ θ => ⟨simplifyRestrict σ θ, leafSize_simplifyRestrict_le σ θ,
+      nodeSize_simplifyRestrict_le σ θ⟩) X.dual Y.dual =
+    (combineOp false (fun σ θ => ⟨simplifyRestrict σ θ, leafSize_simplifyRestrict_le σ θ,
+      nodeSize_simplifyRestrict_le σ θ⟩) X Y).dual := by
+  cases X with
+  | const b => cases b <;> simp [combineOp]
+  | lit i neg =>
+    cases Y with
+    | const b => cases b <;> simp [combineOp]
+    | lit _ _ | and _ _ | or _ _ =>
+      have he := hY i (!neg)
+      simp only [DMFormula.dual_lit, DMFormula.dual_and, DMFormula.dual_or] at he
+      simp only [DMFormula.dual_lit, DMFormula.dual_and, DMFormula.dual_or,
+        combineOp, Bool.false_eq_true, ↓reduceIte]
+      rw [he]
+      generalize simplifyRestrict (single i (!neg)) _ = θ
+      cases θ with
+      | const b => cases b <;> rfl
+      | lit _ _ | and _ _ | or _ _ => rfl
+  | and _ _ | or _ _ =>
+    cases Y with
+    | const b => cases b <;> simp [combineOp]
+    | lit j neg =>
+      have he := hX j (!neg)
+      simp only [DMFormula.dual_and, DMFormula.dual_or] at he
+      simp only [DMFormula.dual_lit, DMFormula.dual_and, DMFormula.dual_or,
+        combineOp, Bool.false_eq_true, ↓reduceIte]
+      rw [he]
+      generalize simplifyRestrict (single j (!neg)) _ = θ
+      cases θ with
+      | const b => cases b <;> rfl
+      | lit _ _ | and _ _ | or _ _ => rfl
+    | and _ _ | or _ _ => simp [combineOp]
+
 @[simp] theorem simplifyRestrict_dual (ρ : PartialAssignment (Fin n)) (φ : DMFormula n) :
     simplifyRestrict ρ φ.dual = (simplifyRestrict ρ φ).dual := by
   induction hN : φ.rank using Nat.strong_induction_on generalizing ρ φ with
@@ -1077,32 +1029,18 @@ private theorem rank_simplifyRestrict_right_lt_and (ρ : PartialAssignment (Fin 
     | and φ₁ φ₂ =>
       have ih₁ := ih _ (rank_left_lt_and φ₁ φ₂) ρ φ₁ rfl
       have ih₂ := ih _ (rank_right_lt_and φ₁ φ₂) ρ φ₂ rfl
-      rw [DMFormula.dual_and, simplifyRestrict_or, simplifyRestrict_and, ih₁, ih₂]
-      cases h1 : simplifyRestrict ρ φ₁ with
-      | const b₁ => cases b₁ <;> simp
-      | lit i neg₁ => cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ => cases b₂ <;> simp
-        | lit _ _ | and _ _ | or _ _ =>
-          have ih2' := ih _ (rank_simplifyRestrict_right_lt_and ρ φ₁ φ₂)
-            (single i (!neg₁)) (simplifyRestrict ρ φ₂) rfl
-          rw [h2] at ih2'
-          simp only [DMFormula.dual_lit, DMFormula.dual_and, DMFormula.dual_or] at ih2' ⊢
-          rw [ih2', ← h2]
-          cases simplifyRestrict (single i (!neg₁)) (simplifyRestrict ρ φ₂) with
-          | const c => cases c <;> simp
-          | lit _ _ | and _ _ | or _ _ => simp
-      | and _ _ | or _ _ => cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ => cases b₂ <;> simp
-        | lit j neg₂ =>
-          have ih1' := ih _ (rank_simplifyRestrict_left_lt_and ρ φ₁ φ₂)
-            (single j (!neg₂)) (simplifyRestrict ρ φ₁) rfl
-          rw [h1] at ih1'
-          simp only [DMFormula.dual_lit, DMFormula.dual_and, DMFormula.dual_or] at ih1' ⊢
-          rw [ih1', ← h1]
-          cases simplifyRestrict (single j (!neg₂)) (simplifyRestrict ρ φ₁) with
-          | const c => cases c <;> simp
-          | lit _ _ | and _ _ | or _ _ => simp
-        | and _ _ | or _ _ => simp
+      have hLeft (i : Fin n) (b : Bool) :=
+        ih _ (rank_simplifyRestrict_left_lt_and ρ φ₁ φ₂)
+          (single i b) (simplifyRestrict ρ φ₁) rfl
+      have hRight (i : Fin n) (b : Bool) :=
+        ih _ (rank_simplifyRestrict_right_lt_and ρ φ₁ φ₂)
+          (single i b) (simplifyRestrict ρ φ₂) rfl
+      have hOr := simplifyRestrict_op_eq true ρ φ₁.dual φ₂.dual
+      have hAnd := simplifyRestrict_op_eq false ρ φ₁ φ₂
+      simp only [↓reduceIte] at hOr
+      simp only [Bool.false_eq_true, ↓reduceIte] at hAnd
+      rw [DMFormula.dual_and, hOr, hAnd, ih₁, ih₂]
+      exact combineOp_dual hLeft hRight
 
 private theorem simplifyRestrict_or_eq_dual (ρ : PartialAssignment (Fin n)) (φ₁ φ₂ : DMFormula n) :
     simplifyRestrict ρ (.or φ₁ φ₂) = (simplifyRestrict ρ (.and φ₁.dual φ₂.dual)).dual := by
@@ -1228,104 +1166,72 @@ private theorem vars_wrapLit_subset (isLeft : Bool) (i : Fin n) (neg : Bool)
   | lit _ _ | and _ _ | or _ _ =>
     cases isLeft <;> simp_all [wrapLit, Finset.union_subset_iff, Finset.insert_subset_iff]
 
-theorem vars_simplifyRestrict_subset (ρ : PartialAssignment (Fin n)) (φ : DMFormula n) :
-    (simplifyRestrict ρ φ).vars ⊆ φ.vars := by
+/-- Simplification keeps only original variables that are free under the restriction. -/
+theorem vars_simplifyRestrict_subset_free (ρ : PartialAssignment (Fin n)) (φ : DMFormula n) :
+    (simplifyRestrict ρ φ).vars ⊆ φ.vars ∩ ρ.free := by
   induction hN : φ.rank using Nat.strong_induction_on generalizing ρ φ with
   | _ N ih =>
     subst hN
     cases φ with
     | const _ => simp
-    | lit i neg => cases hρ : ρ i <;> simp [hρ]
+    | lit i neg =>
+      cases hρ : ρ i <;> simp [hρ]
     | or φ₁ φ₂ =>
       rw [simplifyRestrict_or_eq_dual, DMFormula.vars_dual]
       simpa using ih _ (DMFormula.rank_and_dual_lt_or φ₁ φ₂) ρ (.and φ₁.dual φ₂.dual) rfl
     | and φ₁ φ₂ =>
-      have hψ₁ := ih _ (rank_left_lt_and φ₁ φ₂) ρ φ₁ rfl
-      have hψ₂ := ih _ (rank_right_lt_and φ₁ φ₂) ρ φ₂ rfl
       rw [DMFormula.vars_and]
-      cases h1 : simplifyRestrict ρ φ₁ with
-      | const b₁ =>
-        rw [simplifyRestrict_and, h1]
-        cases b₁ <;> [simp; exact hψ₂.trans subset_union_right]
-      | lit i neg₁ =>
-        have hi : i ∈ φ₁.vars ∪ φ₂.vars :=
-          subset_union_left (hψ₁ (by simp [h1] : i ∈ (simplifyRestrict ρ φ₁).vars))
-        cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ =>
-          rw [simplifyRestrict_and, h1, h2]
-          cases b₂ <;> [simp; exact fun k hk => subset_union_left (hψ₁ (h1 ▸ hk))]
+      have h₁ := ih _ (rank_left_lt_and φ₁ φ₂) ρ φ₁ rfl
+      have h₂ := ih _ (rank_right_lt_and φ₁ φ₂) ρ φ₂ rfl
+      have hl : (simplifyRestrict ρ φ₁).vars ⊆ (φ₁.vars ∪ φ₂.vars) ∩ ρ.free :=
+        h₁.trans (Finset.inter_subset_inter Finset.subset_union_left le_rfl)
+      have hr : (simplifyRestrict ρ φ₂).vars ⊆ (φ₁.vars ∪ φ₂.vars) ∩ ρ.free :=
+        h₂.trans (Finset.inter_subset_inter Finset.subset_union_right le_rfl)
+      cases hL : simplifyRestrict ρ φ₁ with
+      | const b =>
+        rw [simplifyRestrict_and, hL]
+        cases b <;> [simp; exact hr]
+      | lit i neg => cases hR : simplifyRestrict ρ φ₂ with
+        | const b =>
+          rw [simplifyRestrict_and, hL, hR]
+          cases b
+          · simp
+          · simpa only [hL] using hl
         | lit _ _ | and _ _ | or _ _ =>
-          have h2' := ih _ (rank_simplifyRestrict_right_lt_and ρ φ₁ φ₂)
-            (single i (!neg₁)) (simplifyRestrict ρ φ₂) rfl
-          rw [simplifyRestrict_and_lit_nonconst_wrap h1 (fun _ hb => by cases (h2.symm.trans hb))]
-          exact vars_wrapLit_subset true i neg₁ (h2'.trans (hψ₂.trans subset_union_right)) hi
-      | and _ _ | or _ _ => cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ =>
-          rw [simplifyRestrict_and, h1, h2]
-          cases b₂ <;> [simp; exact by dsimp only; exact (h1 ▸ hψ₁).trans subset_union_left]
-        | lit j neg₂ =>
-          have hj : j ∈ φ₁.vars ∪ φ₂.vars :=
-            subset_union_right (hψ₂ (by simp [h2] : j ∈ (simplifyRestrict ρ φ₂).vars))
-          have h1' := ih _ (rank_simplifyRestrict_left_lt_and ρ φ₁ φ₂)
-            (single j (!neg₂)) (simplifyRestrict ρ φ₁) rfl
+          have hi := hl (by simp [hL] : i ∈ (simplifyRestrict ρ φ₁).vars)
+          have hNext := ih _ (rank_simplifyRestrict_right_lt_and ρ φ₁ φ₂)
+            (single i (!neg)) (simplifyRestrict ρ φ₂) rfl
+          rw [simplifyRestrict_and_lit_nonconst_wrap hL (fun _ h => by cases hR.symm.trans h)]
+          exact vars_wrapLit_subset true i neg ((hNext.trans Finset.inter_subset_left).trans hr) hi
+      | and _ _ | or _ _ => cases hR : simplifyRestrict ρ φ₂ with
+        | const b =>
+          rw [simplifyRestrict_and, hL, hR]
+          cases b
+          · simp
+          · simpa only [hL] using hl
+        | lit j neg =>
+          have hj := hr (by simp [hR] : j ∈ (simplifyRestrict ρ φ₂).vars)
+          have hNext := ih _ (rank_simplifyRestrict_left_lt_and ρ φ₁ φ₂)
+            (single j (!neg)) (simplifyRestrict ρ φ₁) rfl
           rw [simplifyRestrict_and_nonconst_lit_wrap
-            (fun _ hb => by cases (h1.symm.trans hb))
-            (fun _ _ hb => by cases (h1.symm.trans hb)) h2]
-          exact vars_wrapLit_subset false j neg₂ (h1'.trans (hψ₁.trans subset_union_left)) hj
+            (fun _ h => by cases hL.symm.trans h) (fun _ _ h => by cases hL.symm.trans h) hR]
+          exact vars_wrapLit_subset false j neg ((hNext.trans Finset.inter_subset_left).trans hl) hj
         | and _ _ | or _ _ =>
-          rw [simplifyRestrict_and, h1, h2]
-          exact union_subset ((h1 ▸ hψ₁).trans subset_union_left)
-            ((h2 ▸ hψ₂).trans subset_union_right)
+          rw [simplifyRestrict_and, hL, hR]
+          exact union_subset (hL ▸ hl) (hR ▸ hr)
 
-private theorem not_mem_vars_wrapLit (isLeft : Bool) (k i : Fin n) (neg : Bool)
-    {ψ' : DMFormula n} (hk : i ∉ ({k} : Finset (Fin n))) (hψ' : i ∉ ψ'.vars) :
-    i ∉ (wrapLit isLeft k neg ψ').vars := by
-  cases ψ' with
-  | const b => cases b <;> simp [wrapLit, hk]
-  | lit _ _ | and _ _ | or _ _ =>
-    cases isLeft <;> simp_all [wrapLit]
+theorem vars_simplifyRestrict_subset (ρ : PartialAssignment (Fin n)) (φ : DMFormula n) :
+    (simplifyRestrict ρ φ).vars ⊆ φ.vars :=
+  (vars_simplifyRestrict_subset_free ρ φ).trans Finset.inter_subset_left
 
 theorem not_mem_vars_simplifyRestrict_of_eq_some
     {ρ : PartialAssignment (Fin n)} {i : Fin n} {b : Bool} (hρ : ρ i = some b)
-    (φ : DMFormula n) : i ∉ (simplifyRestrict ρ φ).vars := by
-  induction hN : φ.rank using Nat.strong_induction_on generalizing φ with
-  | _ N ih =>
-    subst hN
-    cases φ with
-    | const _ => simp
-    | lit k neg =>
-      by_cases hki : k = i
-      · subst hki; simp [hρ]
-      · cases hρk : ρ k <;> simp [hρk, Ne.symm hki]
-    | or φ₁ φ₂ =>
-      rw [simplifyRestrict_or_eq_dual, DMFormula.vars_dual]
-      exact ih _ (DMFormula.rank_and_dual_lt_or φ₁ φ₂) (.and φ₁.dual φ₂.dual) rfl
-    | and φ₁ φ₂ =>
-      have ih₁ := ih _ (rank_left_lt_and φ₁ φ₂) φ₁ rfl
-      have ih₂ := ih _ (rank_right_lt_and φ₁ φ₂) φ₂ rfl
-      cases h1 : simplifyRestrict ρ φ₁ with
-      | const b₁ => rw [simplifyRestrict_and, h1]; cases b₁ <;> [simp; exact ih₂]
-      | lit k neg₁ =>
-        have hk : i ∉ ({k} : Finset (Fin n)) := by simpa [h1] using ih₁
-        cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ => rw [simplifyRestrict_and, h1, h2]; cases b₂ <;> [simp; simpa [h1] using ih₁]
-        | lit _ _ | and _ _ | or _ _ =>
-          have hsub := vars_simplifyRestrict_subset (single k (!neg₁)) (simplifyRestrict ρ φ₂)
-          rw [simplifyRestrict_and_lit_nonconst_wrap h1 (fun _ hb => by cases (h2.symm.trans hb))]
-          exact not_mem_vars_wrapLit true k i neg₁ hk (fun hi => ih₂ (hsub hi))
-      | and _ _ | or _ _ => cases h2 : simplifyRestrict ρ φ₂ with
-        | const b₂ =>
-          rw [simplifyRestrict_and, h1, h2]
-          cases b₂ <;> [simp; exact by dsimp only; simpa [h1] using ih₁]
-        | lit j neg₂ =>
-          have hj : i ∉ ({j} : Finset (Fin n)) := by simpa [h2] using ih₂
-          have hsub := vars_simplifyRestrict_subset (single j (!neg₂)) (simplifyRestrict ρ φ₁)
-          rw [simplifyRestrict_and_nonconst_lit_wrap
-            (fun _ hb => by cases (h1.symm.trans hb))
-            (fun _ _ hb => by cases (h1.symm.trans hb)) h2]
-          exact not_mem_vars_wrapLit false j i neg₂ hj (fun hi => ih₁ (hsub hi))
-        | and _ _ | or _ _ =>
-          rw [simplifyRestrict_and, h1, h2]; rw [h1] at ih₁; rw [h2] at ih₂; simp_all
+    (φ : DMFormula n) : i ∉ (simplifyRestrict ρ φ).vars :=
+  fun hi => by
+    have h := PartialAssignment.mem_free.mp (Finset.mem_inter.mp
+      (vars_simplifyRestrict_subset_free ρ φ hi)).2
+    rw [hρ] at h
+    cases h
 
 private theorem isReduced_wrapLit (isLeft : Bool) {i : Fin n} (neg : Bool) {ψ' : DMFormula n}
     (hr' : ψ'.IsReduced) (hnc' : ψ'.IsConstOrNoConst) (hnotin : i ∉ ψ'.vars) :
@@ -1429,27 +1335,29 @@ private theorem DMFormula.IsReduced.simplifyRestrict_eq_self {φ : DMFormula n} 
   | const b => simp
   | lit i neg => simp [hdisj i (by simp)]
   | and φ₁ φ₂ ih₁ ih₂ =>
+    have ⟨_, _, hr₁, hr₂, _, _⟩ := hφ
     refine isReduced_and_simplifyRestrict_eq_self hφ
-      (ih₁ hφ.2.2.1 (fun i hi => hdisj i (by simp [hi])))
-      (ih₂ hφ.2.2.2.1 (fun i hi => hdisj i (by simp [hi])))
-      (fun i hi => ⟨ih₁ hφ.2.2.1 (fun k hk => single_of_ne (by rintro rfl; exact hi hk) true),
-        ih₁ hφ.2.2.1 (fun k hk => single_of_ne (by rintro rfl; exact hi hk) false)⟩)
-      (fun i hi => ⟨ih₂ hφ.2.2.2.1 (fun k hk => single_of_ne (by rintro rfl; exact hi hk) true),
-        ih₂ hφ.2.2.2.1 (fun k hk => single_of_ne (by rintro rfl; exact hi hk) false)⟩)
+      (ih₁ hr₁ (fun i hi => hdisj i (by simp [hi])))
+      (ih₂ hr₂ (fun i hi => hdisj i (by simp [hi])))
+      (fun i hi => ⟨ih₁ hr₁ (fun k hk => single_of_ne (by rintro rfl; exact hi hk) true),
+        ih₁ hr₁ (fun k hk => single_of_ne (by rintro rfl; exact hi hk) false)⟩)
+      (fun i hi => ⟨ih₂ hr₂ (fun k hk => single_of_ne (by rintro rfl; exact hi hk) true),
+        ih₂ hr₂ (fun k hk => single_of_ne (by rintro rfl; exact hi hk) false)⟩)
   | or φ₁ φ₂ ih₁ ih₂ =>
+    have ⟨_, _, hr₁, hr₂, _, _⟩ := hφ
     rw [simplifyRestrict_or_eq_dual]
     have e₁ : simplifyRestrict ρ φ₁.dual = φ₁.dual := by
-      rw [simplifyRestrict_dual, ih₁ hφ.2.2.1 (fun i hi => hdisj i (by simp [hi]))]
+      rw [simplifyRestrict_dual, ih₁ hr₁ (fun i hi => hdisj i (by simp [hi]))]
     have e₂ : simplifyRestrict ρ φ₂.dual = φ₂.dual := by
-      rw [simplifyRestrict_dual, ih₂ hφ.2.2.2.1 (fun i hi => hdisj i (by simp [hi]))]
+      rw [simplifyRestrict_dual, ih₂ hr₂ (fun i hi => hdisj i (by simp [hi]))]
     have heq := isReduced_and_simplifyRestrict_eq_self (by simpa using hφ.dual) e₁ e₂
       (fun i hi => by
         have hi' : i ∉ φ₁.vars := by simpa using hi
-        refine ⟨?_, ?_⟩ <;> rw [simplifyRestrict_dual, ih₁ hφ.2.2.1] <;>
+        refine ⟨?_, ?_⟩ <;> rw [simplifyRestrict_dual, ih₁ hr₁] <;>
           intro k hk <;> exact single_of_ne (by rintro rfl; exact hi' hk) _)
       (fun i hi => by
         have hi' : i ∉ φ₂.vars := by simpa using hi
-        refine ⟨?_, ?_⟩ <;> rw [simplifyRestrict_dual, ih₂ hφ.2.2.2.1] <;>
+        refine ⟨?_, ?_⟩ <;> rw [simplifyRestrict_dual, ih₂ hr₂] <;>
           intro k hk <;> exact single_of_ne (by rintro rfl; exact hi' hk) _)
     rw [heq]; simp
 
@@ -1459,11 +1367,9 @@ theorem simplifyRestrict_single_of_not_mem_vars {ρ : PartialAssignment (Fin n)}
   (isReduced_simplifyRestrict ρ φ).simplifyRestrict_eq_self fun k hk =>
     single_of_ne (by rintro rfl; exact hnotin hk) b
 
-/-- Commutativity of `leafSize` and constant collapse for `simplifyRestrict ρ (.and φ₁ φ₂)`. -/
+/-- Swapping the two conjuncts preserves the leaf count after simplification. -/
 theorem simplifyRestrict_and_comm_leafSize (ρ : PartialAssignment (Fin n)) (φ₁ φ₂ : DMFormula n) :
-    (simplifyRestrict ρ (.and φ₁ φ₂)).leafSize = (simplifyRestrict ρ (.and φ₂ φ₁)).leafSize ∧
-      ∀ b, (simplifyRestrict ρ (.and φ₁ φ₂) = .const b ↔
-        simplifyRestrict ρ (.and φ₂ φ₁) = .const b) := by
+    (simplifyRestrict ρ (.and φ₁ φ₂)).leafSize = (simplifyRestrict ρ (.and φ₂ φ₁)).leafSize := by
   rw [simplifyRestrict_and, simplifyRestrict_and]
   cases h1 : simplifyRestrict ρ φ₁ with
   | const b₁ => cases b₁ <;> cases simplifyRestrict ρ φ₂ with
@@ -1517,92 +1423,44 @@ private theorem simplifyRestrict_wrapLit_some (isLeft : Bool)
         exact simplifyRestrict_and_of_right_eq_true htrue
       · simp only [wrapLit, ↓reduceIte]; rw [simplifyRestrict_and, htrue]
 
-private theorem simplifyRestrict_wrapLit_none_const (isLeft : Bool)
-    {ρ₂ : PartialAssignment (Fin n)} {ψ θ : DMFormula n} {i : Fin n} {neg : Bool}
-    (hρ₂ : ρ₂ i = none) (c : Bool) (hXc : simplifyRestrict (single i (!neg)) ψ = .const c)
-    (heq : simplifyRestrict ρ₂ (simplifyRestrict (single i (!neg)) ψ) =
-      simplifyRestrict (single i (!neg)) θ) :
-    simplifyRestrict ρ₂ (wrapLit isLeft i neg (simplifyRestrict (single i (!neg)) ψ)) =
-      combineOp false (fun σ χ => ⟨simplifyRestrict σ χ, leafSize_simplifyRestrict_le σ χ,
-        nodeSize_simplifyRestrict_le σ χ⟩)
-        (if isLeft then .lit i neg else θ) (if isLeft then θ else .lit i neg) := by
-  rw [hXc, simplifyRestrict_const] at heq
-  rw [hXc]
-  cases c
-  · cases θ with
-    | const b => cases b <;> cases isLeft <;> simp [wrapLit, combineOp] at heq ⊢
-    | lit k negk =>
-      by_cases hki : k = i
-      · subst hki; cases negk <;> cases neg <;> cases isLeft <;>
-          simp [wrapLit, combineOp] at heq ⊢
-      · simp [hki] at heq
-    | and _ _ | or _ _ => cases isLeft <;> simp [wrapLit, combineOp, heq.symm]
-  · cases θ with
-    | const b => cases b <;> cases isLeft <;> simp [wrapLit, combineOp, hρ₂] at heq ⊢
-    | lit k negk =>
-      by_cases hki : k = i
-      · subst hki; cases negk <;> cases neg <;> cases isLeft <;>
-          simp [wrapLit, combineOp, hρ₂] at heq ⊢
-      · simp [hki] at heq
-    | and _ _ | or _ _ => cases isLeft <;> simp [wrapLit, combineOp, hρ₂, heq.symm]
+private theorem combine_and_lit (isLeft : Bool) (i : Fin n) (neg : Bool) (θ : DMFormula n) :
+    combineOp false (fun σ χ => ⟨simplifyRestrict σ χ, leafSize_simplifyRestrict_le σ χ,
+      nodeSize_simplifyRestrict_le σ χ⟩)
+      (if isLeft then .lit i neg else θ) (if isLeft then θ else .lit i neg) =
+        wrapLit isLeft i neg (simplifyRestrict (single i (!neg)) θ) := by
+  cases θ with
+  | const b => cases b <;> cases isLeft <;> simp [combineOp, wrapLit]
+  | lit j neg' =>
+    by_cases hj : j = i
+    · subst j; cases neg' <;> cases neg <;> cases isLeft <;> simp [combineOp, wrapLit]
+    · cases isLeft <;> simp [combineOp, wrapLit, single_of_ne hj, single_of_ne (Ne.symm hj)]
+  | and _ _ | or _ _ =>
+    cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte, combineOp] <;>
+      cases simplifyRestrict (single i (!neg)) _ with
+    | const b => cases b <;> rfl
+    | lit _ _ | and _ _ | or _ _ => rfl
 
-private theorem simplifyRestrict_wrapLit_none (isLeft : Bool)
-    {ρ₂ : PartialAssignment (Fin n)} {ψ θ : DMFormula n} {i : Fin n} {neg : Bool}
-    (hρ₂ : ρ₂ i = none)
-    (heq : simplifyRestrict ρ₂ (simplifyRestrict (single i (!neg)) ψ) =
-      simplifyRestrict (single i (!neg)) θ)
-    (hnotin : i ∉ (simplifyRestrict ρ₂ (simplifyRestrict (single i (!neg)) ψ)).vars) :
-    simplifyRestrict ρ₂ (wrapLit isLeft i neg (simplifyRestrict (single i (!neg)) ψ)) =
-      combineOp false (fun σ χ => ⟨simplifyRestrict σ χ, leafSize_simplifyRestrict_le σ χ,
-        nodeSize_simplifyRestrict_le σ χ⟩)
-        (if isLeft then .lit i neg else θ) (if isLeft then θ else .lit i neg) := by
-  cases hXc : simplifyRestrict (single i (!neg)) ψ with
-  | const c =>
-    have h0 := simplifyRestrict_wrapLit_none_const isLeft hρ₂ c hXc heq
-    rwa [hXc] at h0
+private theorem simplifyRestrict_wrapLit_free (isLeft : Bool) {ρ : PartialAssignment (Fin n)}
+    (X : DMFormula n) {i : Fin n} {neg : Bool} (hρ : ρ i = none)
+    (hnot : i ∉ (simplifyRestrict ρ X).vars) :
+    simplifyRestrict ρ (wrapLit isLeft i neg X) = wrapLit isLeft i neg (simplifyRestrict ρ X) := by
+  cases hX : X with
+  | const b => cases b <;> simp [wrapLit, hρ]
   | lit _ _ | and _ _ | or _ _ =>
-    set X := simplifyRestrict (single i (!neg)) ψ
-    rw [← hXc]
-    have hinv : simplifyRestrict (single i (!neg)) (simplifyRestrict ρ₂ X) =
-        simplifyRestrict ρ₂ X :=
-      simplifyRestrict_single_of_not_mem_vars (!neg) hnotin
     have hwrap : wrapLit isLeft i neg X =
         if isLeft then .and (.lit i neg) X else .and X (.lit i neg) := by
-      cases isLeft <;> simp [wrapLit, hXc]
-    rw [hwrap]
-    cases hξ : simplifyRestrict ρ₂ X with
-    | const b =>
-      rw [hξ] at heq
-      cases b <;> cases θ with
-      | const b₂ =>
-        cases b₂ <;> cases isLeft <;> simp [simplifyRestrict_and, combineOp, hρ₂, hξ] at heq ⊢
-      | lit k negk =>
-        by_cases hki : k = i
-        · subst hki; cases negk <;> cases neg <;> cases isLeft <;>
-            simp [simplifyRestrict_and, combineOp, hρ₂, hξ] at heq ⊢
-        · simp [hki] at heq
-      | and _ _ | or _ _ =>
-        cases isLeft <;> simp [simplifyRestrict_and, combineOp, hρ₂, hξ, heq.symm]
-    | lit j neg₂ =>
-      rw [hξ] at heq hnotin
-      have hji : j ≠ i := fun h => hnotin (h ▸ by simp)
-      cases θ with
-      | const b₂ => cases b₂ <;> simp at heq
-      | lit k negk =>
-        by_cases hki : k = i
-        · subst hki; cases negk <;> cases neg <;> simp at heq
-        · simp only [simplifyRestrict_lit, single_of_ne hki, DMFormula.lit.injEq] at heq
-          rcases heq with ⟨rfl, rfl⟩
-          cases isLeft <;> simp [simplifyRestrict_and, combineOp, hρ₂, hξ, hji, hji.symm]
-      | and _ _ | or _ _ =>
-        cases isLeft <;> simp [simplifyRestrict_and, combineOp, hρ₂, hξ, hji, hji.symm, heq.symm]
+      rw [hX]
+      cases isLeft <;> rfl
+    rw [← hX, hwrap]
+    have hinv := simplifyRestrict_single_of_not_mem_vars (!neg) hnot
+    cases hY : simplifyRestrict ρ X with
+    | const b => cases b <;> cases isLeft <;> simp [wrapLit, simplifyRestrict_and, hρ, hY]
+    | lit j neg' =>
+      have hj : j ≠ i := fun h => hnot (by rw [hY]; simp [h])
+      cases isLeft <;> simp [wrapLit, simplifyRestrict_and, hρ, hY, single, hj, Ne.symm hj]
     | and _ _ | or _ _ =>
-      rw [hξ] at hinv heq
-      cases θ with
-      | const b₂ => cases b₂ <;> simp at heq
-      | lit k negk => by_cases hki : k = i <;> simp [hki] at heq
-      | and _ _ | or _ _ =>
-        cases isLeft <;> simp [simplifyRestrict_and, combineOp, hρ₂, hξ, hinv, heq.symm]
+      rw [hY] at hinv
+      cases isLeft <;> simp [wrapLit, simplifyRestrict_and, hρ, hY, hinv]
 
 private theorem simplifyRestrict_simplifyRestrict_lit_branch (isLeft : Bool)
     {ρ₁ ρ₂ : PartialAssignment (Fin n)} {φ₁ φ₂ ψ : DMFormula n} {i : Fin n} {neg : Bool}
@@ -1616,9 +1474,9 @@ private theorem simplifyRestrict_simplifyRestrict_lit_branch (isLeft : Bool)
     (ihother : simplifyRestrict ρ₂
         (if isLeft then simplifyRestrict ρ₁ φ₁ else simplifyRestrict ρ₁ φ₂) =
       simplifyRestrict (union ρ₁ ρ₂) (if isLeft then φ₁ else φ₂))
-    (ihrec : ∀ σ, Compatible σ ρ₂ → simplifyRestrict ρ₂ (simplifyRestrict σ ψ) =
+    (ihrec : ∀ σ, simplifyRestrict ρ₂ (simplifyRestrict σ ψ) =
       simplifyRestrict (union σ ρ₂) ψ)
-    (ihrec' : ∀ σ, Compatible ρ₂ σ → simplifyRestrict σ (simplifyRestrict ρ₂ ψ) =
+    (ihrec' : ∀ σ, simplifyRestrict σ (simplifyRestrict ρ₂ ψ) =
       simplifyRestrict (union ρ₂ σ) ψ) :
     simplifyRestrict ρ₂ (simplifyRestrict ρ₁ (.and φ₁ φ₂)) =
       simplifyRestrict (union ρ₁ ρ₂) (.and φ₁ φ₂) := by
@@ -1649,7 +1507,7 @@ private theorem simplifyRestrict_simplifyRestrict_lit_branch (isLeft : Bool)
       simp only [hif, ↓reduceIte]
       have ht : simplifyRestrict (union ρ₁ ρ₂) (if isLeft then φ₁ else φ₂) = .const true := by
         rw [hlit, simplifyRestrict_lit, hρ₂i]; cases neg <;> rfl
-      rw [ihrec _ (compatible_single_of_eq_some hρ₂i), union_single_of_eq_some hρ₂i, hψ, ihs]
+      rw [ihrec (single i (!neg)), union_single_of_eq_some hρ₂i, hψ, ihs]
       cases isLeft
       · simp only [Bool.false_eq_true, ↓reduceIte] at ht ⊢
         exact (simplifyRestrict_and_of_right_eq_true ht).symm
@@ -1657,18 +1515,19 @@ private theorem simplifyRestrict_simplifyRestrict_lit_branch (isLeft : Bool)
         rw [simplifyRestrict_and, ht]
   | none =>
     have hc := compatible_single_of_eq_none (b := !neg) hρ₂i
-    have heq := ihrec _ hc
+    have heq := ihrec (single i (!neg))
     have heq' : simplifyRestrict ρ₂ (simplifyRestrict (single i (!neg)) ψ) =
         simplifyRestrict (single i (!neg))
           (simplifyRestrict (union ρ₁ ρ₂) (if isLeft then φ₂ else φ₁)) := by
-      rw [← ihs, ← hψ, ihrec' _ hc.symm, hc.symm.union_comm, ← heq]
+      rw [← ihs, ← hψ, ihrec' (single i (!neg)), hc.symm.union_comm, ← heq]
     have hnotin : i ∉ (simplifyRestrict ρ₂ (simplifyRestrict (single i (!neg)) ψ)).vars := by
       rw [heq]
       exact not_mem_vars_simplifyRestrict_of_eq_some
         (by simp [union, hρ₂i] : union (single i (!neg)) ρ₂ i = some (!neg)) _
     have hrop := simplifyRestrict_op_eq false (union ρ₁ ρ₂) φ₁ φ₂
     simp only [Bool.false_eq_true, ↓reduceIte] at hrop
-    rw [simplifyRestrict_wrapLit_none isLeft hρ₂i heq' hnotin, hrop]
+    rw [simplifyRestrict_wrapLit_free isLeft _ hρ₂i hnotin, heq', hrop]
+    rw [← combine_and_lit isLeft]
     have hlit : simplifyRestrict (union ρ₁ ρ₂) (if isLeft then φ₁ else φ₂) = .lit i neg := by
       rw [← ihother]
       cases isLeft
@@ -1692,10 +1551,9 @@ private theorem simplifyRestrict_simplifyRestrict_const_right
   · rw [simplifyRestrict_and_of_right_eq_true hψ₂, ih₁]
     exact (simplifyRestrict_and_of_right_eq_true (by rw [← ih₂, hψ₂]; simp)).symm
 
-/-- Håstad's commutativity lemma for `simplifyRestrict` under compatible restrictions
-[Hastad1998, Lemma 3.1]. -/
+/-- Sequential simplification composes using the left-biased union of the restrictions. -/
 theorem simplifyRestrict_simplifyRestrict {ρ₁ ρ₂ : PartialAssignment (Fin n)}
-    (hcomp : Compatible ρ₁ ρ₂) (φ : DMFormula n) :
+    (φ : DMFormula n) :
     simplifyRestrict ρ₂ (simplifyRestrict ρ₁ φ) = simplifyRestrict (union ρ₁ ρ₂) φ := by
   induction hN : φ.rank using Nat.strong_induction_on generalizing ρ₁ ρ₂ φ with
   | _ N ih =>
@@ -1707,13 +1565,14 @@ theorem simplifyRestrict_simplifyRestrict {ρ₁ ρ₂ : PartialAssignment (Fin 
       | none => cases h2 : ρ₂ i <;> simp [h1, h2]
       | some b₁ => cases h2 : ρ₂ i with
         | none => simp [h1, h2]
-        | some b₂ => obtain rfl := hcomp i b₁ b₂ h1 h2; simp [h1]
+        | some _ => simp [h1]
     | or φ₁ φ₂ =>
-      have hand := ih _ (DMFormula.rank_and_dual_lt_or φ₁ φ₂) hcomp (.and φ₁.dual φ₂.dual) rfl
+      have hand := ih _ (DMFormula.rank_and_dual_lt_or φ₁ φ₂)
+        (ρ₁ := ρ₁) (ρ₂ := ρ₂) (.and φ₁.dual φ₂.dual) rfl
       rw [simplifyRestrict_or_eq_dual, simplifyRestrict_dual, hand, simplifyRestrict_or_eq_dual]
     | and φ₁ φ₂ =>
-      have ih₁ := ih _ (rank_left_lt_and φ₁ φ₂) hcomp φ₁ rfl
-      have ih₂ := ih _ (rank_right_lt_and φ₁ φ₂) hcomp φ₂ rfl
+      have ih₁ := ih _ (rank_left_lt_and φ₁ φ₂) (ρ₁ := ρ₁) (ρ₂ := ρ₂) φ₁ rfl
+      have ih₂ := ih _ (rank_right_lt_and φ₁ φ₂) (ρ₁ := ρ₁) (ρ₂ := ρ₂) φ₂ rfl
       cases hψ₁ : simplifyRestrict ρ₁ φ₁ with
       | const b₁ =>
         cases b₁
@@ -1731,8 +1590,8 @@ theorem simplifyRestrict_simplifyRestrict {ρ₁ ρ₂ : PartialAssignment (Fin 
           exact simplifyRestrict_simplifyRestrict_lit_branch true
             (by simp only [↓reduceIte]; exact ⟨hψ₁, hne₂⟩)
             rfl ih₂ ih₁
-            (fun σ hc => ih _ (rank_simplifyRestrict_right_lt_and ρ₁ φ₁ φ₂) hc _ rfl)
-            (fun σ hc => ih _ (rank_simplifyRestrict_right_lt_and ρ₁ φ₁ φ₂) hc _ rfl)
+            (fun σ => ih _ (rank_simplifyRestrict_right_lt_and ρ₁ φ₁ φ₂) (ρ₁ := σ) (ρ₂ := ρ₂) _ rfl)
+            (fun σ => ih _ (rank_simplifyRestrict_right_lt_and ρ₁ φ₁ φ₂) (ρ₁ := ρ₂) (ρ₂ := σ) _ rfl)
       | and _ _ | or _ _ => cases hψ₂ : simplifyRestrict ρ₁ φ₂ with
         | const _ => exact simplifyRestrict_simplifyRestrict_const_right hψ₂ ih₁ ih₂
         | lit j neg₂ =>
@@ -1743,8 +1602,8 @@ theorem simplifyRestrict_simplifyRestrict {ρ₁ ρ₂ : PartialAssignment (Fin 
           exact simplifyRestrict_simplifyRestrict_lit_branch false
             (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨hne₁, hnl₁, hψ₂⟩)
             rfl ih₁ ih₂
-            (fun σ hc => ih _ (rank_simplifyRestrict_left_lt_and ρ₁ φ₁ φ₂) hc _ rfl)
-            (fun σ hc => ih _ (rank_simplifyRestrict_left_lt_and ρ₁ φ₁ φ₂) hc _ rfl)
+            (fun σ => ih _ (rank_simplifyRestrict_left_lt_and ρ₁ φ₁ φ₂) (ρ₁ := σ) (ρ₂ := ρ₂) _ rfl)
+            (fun σ => ih _ (rank_simplifyRestrict_left_lt_and ρ₁ φ₁ φ₂) (ρ₁ := ρ₂) (ρ₂ := σ) _ rfl)
         | and _ _ | or _ _ =>
           rw [simplifyRestrict_and, hψ₁, hψ₂]; rw [simplifyRestrict_and]
           conv_rhs => rw [simplifyRestrict_and, ← ih₁, ← ih₂, hψ₁, hψ₂]
@@ -1795,13 +1654,13 @@ theorem formulaSize_comp_fill_le_simplifyRestrict {f : BooleanFunction n} {φ : 
     simp [DMFormula.eval_toFormula, eval_simplifyRestrict, hφ]
   simpa [DMFormula.leafSize_toFormula] using formulaSize_le hcomp
 
-/-- Restricting a constant-free formula on one of its occurring variables strictly decreases its
+/-- Restricting a formula on one of its occurring variables strictly decreases its
 leaf size. -/
-theorem leafSize_simplifyRestrict_single_lt_of_mem_vars {φ : DMFormula n} (hφ : φ.NoConst)
+theorem leafSize_simplifyRestrict_single_lt_of_mem_vars {φ : DMFormula n}
     {i : Fin n} (hi : i ∈ φ.vars) (b : Bool) :
     (simplifyRestrict (single i b) φ).leafSize < φ.leafSize := by
   induction φ with
-  | const _ => exact hφ.elim
+  | const _ => simp at hi
   | lit k neg =>
     have hki : k = i := by simpa [eq_comm] using hi
     subst hki; simp
@@ -1810,15 +1669,15 @@ theorem leafSize_simplifyRestrict_single_lt_of_mem_vars {φ : DMFormula n} (hφ 
     have hle₂ := leafSize_simplifyRestrict_le (single i b) φ₂
     have hsub := leafSize_simplifyRestrict_and_le (single i b) φ₁ φ₂
     rcases mem_union.mp (by simpa using hi) with hi₁ | hi₂
-    · have := ih₁ hφ.1 hi₁; simp only [DMFormula.leafSize_and]; omega
-    · have := ih₂ hφ.2 hi₂; simp only [DMFormula.leafSize_and]; omega
+    · have := ih₁ hi₁; simp only [DMFormula.leafSize_and]; omega
+    · have := ih₂ hi₂; simp only [DMFormula.leafSize_and]; omega
   | or φ₁ φ₂ ih₁ ih₂ =>
     have hle₁ := leafSize_simplifyRestrict_le (single i b) φ₁
     have hle₂ := leafSize_simplifyRestrict_le (single i b) φ₂
     have hsub := leafSize_simplifyRestrict_or_le (single i b) φ₁ φ₂
     rcases mem_union.mp (by simpa using hi) with hi₁ | hi₂
-    · have := ih₁ hφ.1 hi₁; simp only [DMFormula.leafSize_or]; omega
-    · have := ih₂ hφ.2 hi₂; simp only [DMFormula.leafSize_or]; omega
+    · have := ih₁ hi₁; simp only [DMFormula.leafSize_or]; omega
+    · have := ih₂ hi₂; simp only [DMFormula.leafSize_or]; omega
 
 private theorem simplifyRestrict_eq_of_vars_eq {ρ₁ ρ₂ : PartialAssignment (Fin n)} {φ : DMFormula n}
     (h : ∀ i ∈ φ.vars, ρ₁ i = ρ₂ i) :
@@ -1833,7 +1692,10 @@ private theorem simplifyRestrict_eq_of_vars_eq {ρ₁ ρ₂ : PartialAssignment 
   | or φ₁ φ₂ ih₁ ih₂ =>
     have e₁ := ih₁ (fun i hi => h i (by simp [hi]))
     have e₂ := ih₂ (fun i hi => h i (by simp [hi]))
-    simp only [simplifyRestrict_or, e₁, e₂]
+    have h₁ := simplifyRestrict_op_eq true ρ₁ φ₁ φ₂
+    have h₂ := simplifyRestrict_op_eq true ρ₂ φ₁ φ₂
+    simp only [↓reduceIte] at h₁ h₂
+    rw [h₁, h₂, e₁, e₂]
 
 /-- Updating a coordinate outside `φ.vars` does not change `simplifyRestrict ρ φ`. -/
 theorem simplifyRestrict_update_of_not_mem_vars (ρ : PartialAssignment (Fin n))

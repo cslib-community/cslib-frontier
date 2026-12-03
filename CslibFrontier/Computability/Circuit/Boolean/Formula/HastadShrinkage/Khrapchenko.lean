@@ -377,25 +377,12 @@ theorem isFilter_inter {Δ₁ Δ₂ : Finset (PartialAssignment (Fin n))}
   rcases Finset.mem_inter.mp hρ with ⟨hρ₁, hρ₂⟩
   exact Finset.mem_inter.mpr ⟨h₁ hρ₁ hext, h₂ hρ₂ hext⟩
 
-private theorem compatible_of_extends {ρ σ : PartialAssignment (Fin n)} (h : σ.Extends ρ) :
-    Compatible ρ σ := by
-  intro i b₁ b₂ h₁ h₂
-  have h₁' := h i b₁ h₁
-  rw [h₁'] at h₂
-  exact Option.some.inj h₂
-
 private theorem union_of_extends {ρ σ : PartialAssignment (Fin n)} (h : σ.Extends ρ) :
     union ρ σ = σ := by
   funext i
   cases hρ : ρ i with
   | none => simp [union, hρ]
   | some b => simp [union, hρ, h i b hρ]
-
-theorem update_extends_of_eq_none {ρ : PartialAssignment (Fin n)} {i : Fin n}
-    (hi : ρ i = none) (x : Option Bool) : PartialAssignment.Extends (update ρ i x) ρ := by
-  intro k b hk
-  have hki : k ≠ i := fun h => by subst h; rw [hi] at hk; cases hk
-  simp [hki, hk]
 
 private theorem update_none_extends {ρ σ : PartialAssignment (Fin n)} (h : σ.Extends ρ)
     (i : Fin n) :
@@ -409,7 +396,7 @@ private theorem update_none_extends {ρ σ : PartialAssignment (Fin n)} (h : σ.
 theorem simplifyRestrict_of_extends {ρ σ : PartialAssignment (Fin n)}
     (h : σ.Extends ρ) (φ : DMFormula n) :
     simplifyRestrict σ φ = simplifyRestrict σ (simplifyRestrict ρ φ) := by
-  rw [simplifyRestrict_simplifyRestrict (compatible_of_extends h) φ, union_of_extends h]
+  rw [simplifyRestrict_simplifyRestrict φ, union_of_extends h]
 
 theorem isFilter_filter_simplifyRestrict_eq_const (φ : DMFormula n) (b : Bool) :
     IsFilter (Finset.univ.filter fun ρ => simplifyRestrict ρ φ = .const b) := by
@@ -488,7 +475,7 @@ private theorem rpProb_eq_mul_liftFilter (p : ℝ) {i : Fin n}
 
 /-- Conditioning on `S` (all having `ρ i = none`) gives the exact same conditional probability for a
 coordinate-`i`-independent event `E` as conditioning on `liftFilter S i` whenever `0 < p`. -/
-theorem rpCondProb_eq_liftFilter {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
+theorem rpCondProb_eq_liftFilter {p : ℝ} (hp0 : 0 < p)
     {E S : Finset (PartialAssignment (Fin n))} {i : Fin n}
     (hS : ∀ ρ ∈ S, ρ i = none)
     (hE : ∀ ρ x, update ρ i x ∈ E ↔ ρ ∈ E) :
@@ -504,8 +491,6 @@ theorem rpCondProb_eq_liftFilter {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
   have hp0' : p ≠ 0 := ne_of_gt hp0
   by_cases hL : rpProb p (liftFilter S i) = 0
   · have hS0 : rpProb p S = 0 := by rw [hS_mass, hL, mul_zero]
-    have _ : rpProb p (E ∩ liftFilter S i) = 0 :=
-      rpProb_inter_eq_zero_of_rpProb_eq_zero hp0.le hp1 E (liftFilter S i) hL
     simp [hL, hS0]
   · have hS0 : rpProb p S ≠ 0 := by rw [hS_mass]; exact mul_ne_zero hp0' hL
     split_ifs <;> first | contradiction | (rw [hES_mass, hS_mass]; field_simp [hp0'])
@@ -516,20 +501,12 @@ section ExtendedKW
 
 variable {n : ℕ}
 
-/-- Completion of `ρ` that sets every free variable to `true`. -/
-@[expose] def completeTrue (ρ : PartialAssignment (Fin n)) : BitString n :=
-  fun i => (ρ i).getD true
-
-private theorem completeTrue_eq_fill (ρ : PartialAssignment (Fin n)) :
-    completeTrue ρ = ρ.fill (fun _ => true) :=
-  rfl
-
-private theorem eval_completeTrue_eq_of_simplifyRestrict_eq_const
+private theorem eval_fill_true_eq_of_simplifyRestrict_eq_const
     {ρ : PartialAssignment (Fin n)} {φ : DMFormula n} {b : Bool}
     (h : simplifyRestrict ρ φ = .const b) :
-    φ.eval (completeTrue ρ) = b := by
+    φ.eval (ρ.fill (fun _ => true)) = b := by
   have hev := eval_simplifyRestrict ρ φ (fun _ => true)
-  rw [h, DMFormula.eval_const, ← completeTrue_eq_fill] at hev
+  rw [h, DMFormula.eval_const] at hev
   exact hev.symm
 
 /-- Indexing type of leaves of a De Morgan formula `φ`. -/
@@ -655,33 +632,33 @@ private theorem inRight_sound {φ : DMFormula n} : ∀ {j : φ.Leaf} {y : BitStr
     | inl _ => have ⟨h1, h2⟩ := ih₁ h; exact ⟨by simp [h1], h2⟩
     | inr _ => have ⟨h1, h2⟩ := ih₂ h.2; exact ⟨by simp [h.1, h1], h2⟩
 
-private theorem kw_covering : ∀ {φ : DMFormula n}, φ.NoConst → ∀ {x y : BitString n},
+private theorem kw_covering : ∀ {φ : DMFormula n}, ∀ {x y : BitString n},
     φ.eval x = false → φ.eval y = true → ∃ j : φ.Leaf, inLeft φ j x ∧ inRight φ j y
-  | .const _, hnc, _, _, _, _ => hnc.elim
-  | .lit _ _, _, x, y, hx, hy => ⟨(), hx, hy⟩
-  | .and φ₁ φ₂, hnc, x, y, hx, hy => by
+  | .const _, _, _, hx, hy => by rw [DMFormula.eval_const] at hx hy; rw [hx] at hy; cases hy
+  | .lit _ _, x, y, hx, hy => ⟨(), hx, hy⟩
+  | .and φ₁ φ₂, x, y, hx, hy => by
     simp only [DMFormula.eval_and, Bool.and_eq_false_iff, Bool.and_eq_true] at hx hy
     rcases hx with hx₁ | hx₂
-    · obtain ⟨j₁, hl, hr⟩ := kw_covering hnc.1 hx₁ hy.1
+    · obtain ⟨j₁, hl, hr⟩ := kw_covering hx₁ hy.1
       exact ⟨.inl j₁, hl, hr, hy.2⟩
     · cases hx₁' : φ₁.eval x with
       | false =>
-        obtain ⟨j₁, hl, hr⟩ := kw_covering hnc.1 hx₁' hy.1
+        obtain ⟨j₁, hl, hr⟩ := kw_covering hx₁' hy.1
         exact ⟨.inl j₁, hl, hr, hy.2⟩
       | true =>
-        obtain ⟨j₂, hl, hr⟩ := kw_covering hnc.2 hx₂ hy.2
+        obtain ⟨j₂, hl, hr⟩ := kw_covering hx₂ hy.2
         exact ⟨.inr j₂, ⟨hx₁', hl⟩, ⟨hy.1, hr⟩⟩
-  | .or φ₁ φ₂, hnc, x, y, hx, hy => by
+  | .or φ₁ φ₂, x, y, hx, hy => by
     simp only [DMFormula.eval_or, Bool.or_eq_false_iff, Bool.or_eq_true] at hx hy
     rcases hy with hy₁ | hy₂
-    · obtain ⟨j₁, hl, hr⟩ := kw_covering hnc.1 hx.1 hy₁
+    · obtain ⟨j₁, hl, hr⟩ := kw_covering hx.1 hy₁
       exact ⟨.inl j₁, ⟨hl, hx.2⟩, hr⟩
     · cases hy₁' : φ₁.eval y with
       | true =>
-        obtain ⟨j₁, hl, hr⟩ := kw_covering hnc.1 hx.1 hy₁'
+        obtain ⟨j₁, hl, hr⟩ := kw_covering hx.1 hy₁'
         exact ⟨.inl j₁, ⟨hl, hx.2⟩, hr⟩
       | false =>
-        obtain ⟨j₂, hl, hr⟩ := kw_covering hnc.2 hx.2 hy₂
+        obtain ⟨j₂, hl, hr⟩ := kw_covering hx.2 hy₂
         exact ⟨.inr j₂, ⟨hx.1, hl⟩, ⟨hy₁', hr⟩⟩
 
 private theorem kw_disjoint {φ : DMFormula n} :
@@ -723,12 +700,12 @@ private theorem kw_disjoint {φ : DMFormula n} :
 /-- Sub-rectangle of `Aset φ Δ` routed to leaf `j`. -/
 @[expose] def Aj (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) (j : φ.Leaf) :
     Finset (PartialAssignment (Fin n)) :=
-  (Aset φ Δ).filter fun σ => inLeft φ j (completeTrue σ)
+  (Aset φ Δ).filter fun σ => inLeft φ j (σ.fill (fun _ => true))
 
 /-- Sub-rectangle of `Bset φ Δ` routed to leaf `j`. -/
 @[expose] def Bj (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) (j : φ.Leaf) :
     Finset (PartialAssignment (Fin n)) :=
-  (Bset φ Δ).filter fun τ => inRight φ j (completeTrue τ)
+  (Bset φ Δ).filter fun τ => inRight φ j (τ.fill (fun _ => true))
 
 /-- Restrictions in `Cset φ Δ` whose KW witness pair `(ρ|_{x_j=neg}, ρ|_{x_j=!neg})` reaches
 leaf `j`. -/
@@ -736,27 +713,27 @@ leaf `j`. -/
     Finset (PartialAssignment (Fin n)) :=
   (Cset φ Δ).filter fun ρ =>
     simplifyRestrict ρ φ = .lit j.var j.neg ∧
-    inLeft φ j (completeTrue (update ρ j.var (some j.neg))) ∧
-    inRight φ j (completeTrue (update ρ j.var (some (!j.neg))))
+    inLeft φ j (PartialAssignment.fill (update ρ j.var (some j.neg)) (fun _ => true)) ∧
+    inRight φ j (PartialAssignment.fill (update ρ j.var (some (!j.neg))) (fun _ => true))
 
-theorem Aset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
+private theorem Aset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
     Aset φ Δ ⊆ Δ := Finset.filter_subset _ _
 
-theorem Bset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
+private theorem Bset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
     Bset φ Δ ⊆ Δ := Finset.filter_subset _ _
 
-theorem Cset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
+private theorem Cset_subset {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} :
     Cset φ Δ ⊆ Δ := Finset.filter_subset _ _
 
-theorem Aset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
+private theorem Aset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
     Aset φ Finset.univ ∩ Δ = Aset φ Δ := by
   ext ρ; simp [Aset, and_comm]
 
-theorem Bset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
+private theorem Bset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
     Bset φ Finset.univ ∩ Δ = Bset φ Δ := by
   ext ρ; simp [Bset, and_comm]
 
-theorem Cset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
+private theorem Cset_univ_inter (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
     Cset φ Finset.univ ∩ Δ = Cset φ Δ := by
   ext ρ; simp [Cset, and_comm]
 
@@ -816,37 +793,43 @@ theorem sum_rpProb_Bj_le_Bset_of_mem {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
   rcases hτ with ⟨j, _, hj⟩
   exact Bj_subset_Bset hj
 
-theorem sum_rpProb_Aj_inter_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (φ : DMFormula n) (Δ T : Finset (PartialAssignment (Fin n))) :
-    ∑ j : φ.Leaf, rpProb p (Aj φ Δ j ∩ T) * rpProb p (Bj φ Δ j) ≤
+theorem sum_rpProb_filter_Aj_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (φ : DMFormula n) (Δ T : Finset (PartialAssignment (Fin n)))
+    (α : PartialAssignment (Fin n) → PartialAssignment (Fin n)) :
+    ∑ j : φ.Leaf, rpProb p (T.filter (fun σ => α σ ∈ Aj φ Δ j)) * rpProb p (Bj φ Δ j) ≤
       rpProb p T * rpProb p (Bset φ Δ) := by
-  have hswap : ∑ j : φ.Leaf, rpProb p (Aj φ Δ j ∩ T) * rpProb p (Bj φ Δ j) =
+  have hswap : ∑ j : φ.Leaf, rpProb p (T.filter (fun σ => α σ ∈ Aj φ Δ j)) * rpProb p (Bj φ Δ j) =
       ∑ σ ∈ T, rpWeight p σ *
-        ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => σ ∈ Aj φ Δ j),
+        ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => α σ ∈ Aj φ Δ j),
           rpProb p (Bj φ Δ j) := by
     simp_rw [rpProb, Finset.sum_mul]
     calc
-      ∑ j : φ.Leaf, ∑ σ ∈ Aj φ Δ j ∩ T, rpWeight p σ * rpProb p (Bj φ Δ j)
+      ∑ j : φ.Leaf, ∑ σ ∈ T.filter (fun σ => α σ ∈ Aj φ Δ j), rpWeight p σ * rpProb p (Bj φ Δ j)
           = ∑ j : φ.Leaf, ∑ σ ∈ T,
-              if σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 :=
-            Finset.sum_congr rfl fun j _ => by
-              rw [← Finset.sum_filter]
-              exact Finset.sum_congr (by ext σ; simp [Finset.mem_inter, and_comm]) (fun _ _ => rfl)
+              if α σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 :=
+            Finset.sum_congr rfl fun j _ => by rw [Finset.sum_filter]
       _ = ∑ σ ∈ T, ∑ j : φ.Leaf,
-            if σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 := Finset.sum_comm
+            if α σ ∈ Aj φ Δ j then rpWeight p σ * rpProb p (Bj φ Δ j) else 0 := Finset.sum_comm
       _ = ∑ σ ∈ T, rpWeight p σ *
-            ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => σ ∈ Aj φ Δ j),
+            ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => α σ ∈ Aj φ Δ j),
               rpProb p (Bj φ Δ j) :=
             Finset.sum_congr rfl fun σ _ => by rw [Finset.mul_sum, ← Finset.sum_filter]
   rw [hswap]
   calc
     ∑ σ ∈ T, rpWeight p σ *
-        ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => σ ∈ Aj φ Δ j),
+        ∑ j ∈ (Finset.univ : Finset φ.Leaf).filter (fun j => α σ ∈ Aj φ Δ j),
           rpProb p (Bj φ Δ j)
         ≤ ∑ σ ∈ T, rpWeight p σ * rpProb p (Bset φ Δ) :=
           Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left
-            (sum_rpProb_Bj_le_Bset_of_mem hp0 hp1 φ Δ σ) (rpWeight_nonneg hp0 hp1 σ)
+            (sum_rpProb_Bj_le_Bset_of_mem hp0 hp1 φ Δ (α σ)) (rpWeight_nonneg hp0 hp1 σ)
     _ = rpProb p T * rpProb p (Bset φ Δ) := by unfold rpProb; rw [← Finset.sum_mul]
+
+theorem sum_rpProb_Aj_inter_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (φ : DMFormula n) (Δ T : Finset (PartialAssignment (Fin n))) :
+    ∑ j : φ.Leaf, rpProb p (Aj φ Δ j ∩ T) * rpProb p (Bj φ Δ j) ≤
+      rpProb p T * rpProb p (Bset φ Δ) := by
+  simpa only [id_eq, Finset.filter_mem_eq_inter, Finset.inter_comm] using
+    sum_rpProb_filter_Aj_mul_Bj_le hp0 hp1 φ Δ T id
 
 private theorem sum_rpProb_Aj_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (φ : DMFormula n) (Δ : Finset (PartialAssignment (Fin n))) :
@@ -857,35 +840,37 @@ private theorem sum_rpProb_Aj_mul_Bj_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1
     Finset.inter_eq_left.mpr (Finset.filter_subset _ _)
   simpa [heq] using h
 
-theorem mem_Cset_exists_leaf {φ : DMFormula n} (hφ : φ.NoConst)
+theorem mem_Cset_exists_leaf {φ : DMFormula n}
     {Δ : Finset (PartialAssignment (Fin n))} {ρ : PartialAssignment (Fin n)}
     (hρ : ρ ∈ Cset φ Δ) :
     ∃ j : φ.Leaf, ρ ∈ Cj φ Δ j := by
   have hl1 : (simplifyRestrict ρ φ).leafSize = 1 := (Finset.mem_filter.mp hρ).2
   obtain ⟨i, neg, hlit⟩ := (isConstOrNoConst_simplifyRestrict ρ φ).eq_lit_of_leafSize_eq_one hl1
   have hfree : ρ i = none := eq_none_of_simplifyRestrict_eq_lit hlit
-  set ρ₀ := update ρ i (some neg)
-  set ρ₁ := update ρ i (some (!neg))
+  set ρ₀ : PartialAssignment (Fin n) := update ρ i (some neg)
+  set ρ₁ : PartialAssignment (Fin n) := update ρ i (some (!neg))
   have hsr₀ : simplifyRestrict ρ₀ φ = .const false := by
-    rw [simplifyRestrict_of_extends (update_extends_of_eq_none hfree (some neg)) φ, hlit,
+    rw [simplifyRestrict_of_extends ((PartialAssignment.Extends.refl _).update_some
+      (PartialAssignment.mem_free.mpr hfree) neg) φ, hlit,
       simplifyRestrict_lit]
     simp
   have hsr₁ : simplifyRestrict ρ₁ φ = .const true := by
-    rw [simplifyRestrict_of_extends (update_extends_of_eq_none hfree (some (!neg))) φ, hlit,
+    rw [simplifyRestrict_of_extends ((PartialAssignment.Extends.refl _).update_some
+      (PartialAssignment.mem_free.mpr hfree) (!neg)) φ, hlit,
       simplifyRestrict_lit]
     simp
-  obtain ⟨j, hL, hR⟩ := kw_covering hφ
-    (eval_completeTrue_eq_of_simplifyRestrict_eq_const hsr₀)
-    (eval_completeTrue_eq_of_simplifyRestrict_eq_const hsr₁)
+  obtain ⟨j, hL, hR⟩ := kw_covering
+    (eval_fill_true_eq_of_simplifyRestrict_eq_const hsr₀)
+    (eval_fill_true_eq_of_simplifyRestrict_eq_const hsr₁)
   have ⟨_, hjL⟩ := inLeft_sound hL
   have ⟨_, hjR⟩ := inRight_sound hR
   have hji : j.var = i := by
     by_contra hne
-    have hagree : completeTrue ρ₀ j.var = completeTrue ρ₁ j.var := by
-      simp [ρ₀, ρ₁, completeTrue, hne]
+    have hagree : ρ₀.fill (fun _ => true) j.var = ρ₁.fill (fun _ => true) j.var := by
+      simp [ρ₀, ρ₁, PartialAssignment.fill, hne]
     rw [← hagree, hjL] at hjR; cases hjR
   have hjneg : j.neg = neg := by
-    have h0 : completeTrue ρ₀ j.var = neg := by simp [ρ₀, hji, completeTrue]
+    have h0 : ρ₀.fill (fun _ => true) j.var = neg := by simp [ρ₀, hji, PartialAssignment.fill]
     rw [h0] at hjL
     cases neg <;> cases hjn : j.neg <;> simp_all
   refine ⟨j, Finset.mem_filter.mpr ⟨hρ, ?_⟩⟩
@@ -893,12 +878,12 @@ theorem mem_Cset_exists_leaf {φ : DMFormula n} (hφ : φ.NoConst)
     assumption
 
 private theorem rpProb_Cset_le_sum_Cj {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {φ : DMFormula n} (hφ : φ.NoConst)
+    {φ : DMFormula n}
     (Δ : Finset (PartialAssignment (Fin n))) :
     rpProb p (Cset φ Δ) ≤ ∑ j : φ.Leaf, rpProb p (Cj φ Δ j) := by
   have hsub : Cset φ Δ ⊆ (Finset.univ : Finset φ.Leaf).biUnion (fun j => Cj φ Δ j) :=
     fun ρ hρ => by
-      obtain ⟨j, hj⟩ := mem_Cset_exists_leaf hφ hρ
+      obtain ⟨j, hj⟩ := mem_Cset_exists_leaf hρ
       exact Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, hj⟩
   exact (rpProb_mono hp0 hp1 hsub).trans (rpProb_biUnion_le hp0 hp1 Finset.univ _)
 
@@ -939,7 +924,8 @@ private theorem rpProb_Cj_le_qParam_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     (fun ρ hρ => ?_)
   rcases Finset.mem_filter.mp hρ with ⟨hC, hlit, hL, hR⟩
   have hfree := eq_none_of_simplifyRestrict_eq_lit hlit
-  have hext := update_extends_of_eq_none hfree (some (if isRight then !j.neg else j.neg))
+  have hext := (PartialAssignment.Extends.refl _).update_some (PartialAssignment.mem_free.mpr hfree)
+    (if isRight then !j.neg else j.neg)
   have hsr : simplifyRestrict (update ρ j.var (some (if isRight then !j.neg else j.neg))) φ =
       .const isRight := by
     rw [simplifyRestrict_of_extends hext φ, hlit, simplifyRestrict_lit, update_self]
@@ -959,7 +945,7 @@ theorem rpProb_Cj_le_qParam_mul_Bj {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
   rpProb_Cj_le_qParam_mul hp0 hp1 hΔ j true
 
 private theorem rpProb_Cset_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {φ : DMFormula n} (hφ : φ.NoConst)
+    {φ : DMFormula n}
     {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ) :
     rpProb p (Cset φ Δ) ≤
       qParam p * Real.sqrt ((φ.leafSize : ℝ) * rpProb p (Aset φ Δ) * rpProb p (Bset φ Δ)) := by
@@ -989,7 +975,7 @@ private theorem rpProb_Cset_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     calc
       (rpProb p (Cset φ Δ)) ^ 2
           ≤ (∑ j : φ.Leaf, rpProb p (Cj φ Δ j)) ^ 2 :=
-            pow_le_pow_left₀ (rpProb_nonneg hp0 hp1.le _) (rpProb_Cset_le_sum_Cj hp0 hp1.le hφ Δ) 2
+            pow_le_pow_left₀ (rpProb_nonneg hp0 hp1.le _) (rpProb_Cset_le_sum_Cj hp0 hp1.le Δ) 2
       _ ≤ (φ.leafSize : ℝ) * ∑ j : φ.Leaf, (rpProb p (Cj φ Δ j)) ^ 2 := hcs
       _ ≤ (φ.leafSize : ℝ) * ((qParam p) ^ 2 * (rpProb p (Aset φ Δ) * rpProb p (Bset φ Δ))) :=
             mul_le_mul_of_nonneg_left hsq_le (Nat.cast_nonneg _)
@@ -1007,16 +993,15 @@ private theorem rpProb_Cset_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
 /-- **Håstad (1998) Lemma 4.1:** Extended Khrapchenko / Karchmer–Wigderson bound for `Pr[L(φ|_ρ) =
 1 | Δ]`. -/
 theorem rpCondProb_leafSize_eq_one_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {φ : DMFormula n} (hφ : φ.NoConst)
+    {φ : DMFormula n}
     {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ) :
     rpCondProb p (Cset φ Δ) Δ ≤
       qParam p * Real.sqrt ((φ.leafSize : ℝ) * rpCondProb p (Aset φ Δ) Δ *
         rpCondProb p (Bset φ Δ) Δ) := by
-  have hq : 0 ≤ qParam p := qParam_nonneg hp0 hp1
   by_cases hΔ0 : rpProb p Δ = 0
   · simp [rpCondProb, hΔ0]
   · have hD : 0 < rpProb p Δ := lt_of_le_of_ne (rpProb_nonneg hp0 hp1.le Δ) (Ne.symm hΔ0)
-    have hprob := rpProb_Cset_le hp0 hp1 hφ hΔ
+    have hprob := rpProb_Cset_le hp0 hp1 (φ := φ) hΔ
     unfold rpCondProb
     split_ifs
     rw [Finset.inter_eq_left.mpr Cset_subset, Finset.inter_eq_left.mpr Aset_subset,
@@ -1040,10 +1025,10 @@ theorem rpCondProb_leafSize_eq_one_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
             rw [← hD_sqrt]; ring
 
 theorem rpCondProb_leafSize_eq_one_le_half {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
-    {φ : DMFormula n} (hφ : φ.NoConst)
+    {φ : DMFormula n}
     {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ) :
     rpCondProb p (Cset φ Δ) Δ ≤ qParam p * Real.sqrt (φ.leafSize : ℝ) / 2 := by
-  have h1 := rpCondProb_leafSize_eq_one_le hp0 hp1 hφ hΔ
+  have h1 := rpCondProb_leafSize_eq_one_le hp0 hp1 (φ := φ) hΔ
   have hsum : rpCondProb p (Aset φ Δ) Δ + rpCondProb p (Bset φ Δ) Δ ≤ 1 :=
     rpCondProb_disjoint_add_le_one hp0 hp1.le (Aset_disjoint_Bset φ Δ) Δ
   have ha0 : 0 ≤ rpCondProb p (Aset φ Δ) Δ := rpCondProb_nonneg hp0 hp1.le _ _

@@ -7,12 +7,12 @@ Authors: Uladzislau Artsemyeu
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevCubic
+import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 
 /-!
-# Proposed Håstad shrinkage and Andreev formula lower bound entries
+# Håstad shrinkage and Andreev formula lower bounds
 
-The locators use the [author's PDF](https://johanhastad.se/shrinkgeneral.pdf). The source mappings
-are proposed for independent review.
+The locators use the [author's PDF](https://johanhastad.se/shrinkgeneral.pdf).
 -/
 
 register_result "hastad-quadratic-formula-shrinkage" where
@@ -33,18 +33,24 @@ register_result "hastad-quadratic-formula-shrinkage" where
     inside the logarithmic factor up to absolute constants. The source counts literal \
     leaves in a De Morgan tree. Lean converts from the native Boolean signature via its \
     De Morgan representation without increasing leaf size and bounds the optimum by the \
-    size of the resulting simplification. Independent source review is pending."
+    size of the resulting simplification."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check of the author’s PDF, §2 and Theorem 7.1, in \
+    cslib-frontier PR #10464, review comment 7360553330."
 
 register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
   title := "Andreev's almost cubic De Morgan formula lower bound via Håstad shrinkage"
   topic := "circuit complexity"
   sources := [
-    { paper := Hastad1998, theorem := "Theorem 8.1",
+    { paper := Hastad1998,
+      theorem := "Theorem 8.1 (almost-cubic consequence with a weaker polylogarithmic factor)",
       locator := "§8, author's PDF pp. 15–16 (function definition and theorem)" }
   ]
   theorems := [
-    Cslib.Circuits.Boolean.pow_three_le_formulaSize_andreev_cubic,
     Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.pow_three_le_formulaSize_andreev_cubic
   ]
   scope := "For the native Andreev function with b parity blocks of length m = floor(2^b/b) \
     and a 2^b-bit lookup table, the total input count is N = 2^b + b*m. For every ε > 0, \
@@ -53,5 +59,8 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
     The source uses a sharper hard-table size estimate and obtains denominator \
     (log N)^(7/2) (log log N)^3. Lean's native formula model permits constants and \
     negations and counts input leaves. The result registers the shared almost cubic \
-    consequence with the explicit polylogarithmic deviation. Independent source review \
-    is pending."
+    consequence with the explicit polylogarithmic deviation. The sharper factor belongs to \
+    the Andreev lower-bound milestone in cslib-frontier issue #798."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check of §1 and Theorem 8.1, including the \
+    polylogarithmic deviation, in cslib-frontier PR #10464, review comment 7360553330."
