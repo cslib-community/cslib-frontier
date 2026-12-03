@@ -8283,6 +8283,7 @@ public import CslibFrontier.GameTheory.Strategic.Universality.DattaBinary
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.BitPolynomial
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Failure
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Triple
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Analytic
