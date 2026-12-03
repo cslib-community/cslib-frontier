@@ -159,9 +159,11 @@ documentation progress.
    ownership, that direction controls for that session. Whoever takes over preserves the earlier work and its
    credit, builds on it where it is sound, and says what was carried over. A returning owner
    rebases onto the result and raises anything it lost.
-4. Implement, self-review and validate. Explain the change in the docstring's mapping from
-   statement to source and in the PR description, not in the manual's reference chapters. Update
-   a procedure page or registry when the change alters what it says
+4. Implement, self-review
+   ([Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)) and
+   validate. Explain the change in the docstring's mapping from statement to source and in the PR
+   description, not in the manual's reference chapters. Update a procedure page or registry when
+   the change alters what it says
    ([Maintaining the manuals](../CONTRIBUTING.md#maintaining-the-manuals)).
 5. Open a PR with validation and limitations; link its issue when there is one and request
    coordinator review. Record the handoff once. Awaiting review is not abandoned work. Keep
@@ -307,6 +309,19 @@ Keep the evidence proportional. A small improvement needs a short explanation an
 client; broader API changes need representative affected clients and an in-repository migration
 plan. Investigate elaboration time and other performance costs when material, without requiring
 a benchmark campaign or separate design study for every small improvement.
+
+### Authoring and compressing long proofs
+
+Before writing a coordinate-heavy proof or multi-branch construction, check whether `wlog`, direct
+induction or an existing Mathlib/CSLib API avoids explicit indexing or packing. Before requesting
+review, inspect every added or lengthened proof over `60` lines
+([Library quality standard](../CONTRIBUTING.md#library-quality-standard),
+[Review record](review.md#review-record), which requires explicit route/facts/tactics answers
+over `100` lines). When `python3 -B scripts/proof_lengths.py --base origin/main` flags a proof
+over `200` lines, run a focused post-green cleanup pass—factoring mirrored branches, dropping dead
+`have`s and unused hypotheses, and closing routine steps with Mathlib lemmas or `omega`, `ring`,
+`positivity`, `gcongr` or `grind`—while leaving essential arguments intact and staging new `.lean`
+files first (`--base` ignores untracked files).
 
 ### Targeting long proofs
 

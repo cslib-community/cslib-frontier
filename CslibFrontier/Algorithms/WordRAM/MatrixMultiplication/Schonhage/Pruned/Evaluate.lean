@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Recursive
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Root
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Report
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Complete native root evaluation and ordered reporting
@@ -71,33 +71,24 @@ theorem exec_evaluate {w L f a0 b0 q0 o0 Q E A B : ℕ}
       exact ⟨qs ⟨i, hi⟩, ⟨⟨i, hi⟩, rfl⟩, by simpa only [codes, dite_eq_left hi] using he⟩
     · rintro ⟨v, ⟨i, rfl⟩, rfl⟩
       exact ⟨i.val, i.isLt, by simp only [codes, dite_eq_left i.isLt]⟩
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_right _ hpow
+  obtain ⟨hpow, hL, _⟩ := depth_span_bounds (d := 0) (Nat.zero_le L)
   have hcodes (i : ℕ) (hi : i < Q) : codes i < 10 ^ L := by
     simpa only [codes, dite_eq_left hi] using (queryIndex (qs ⟨i, hi⟩)).isLt
-  obtain ⟨u, hroot, hul, hum, hua, hue, hur, huc, hup, hus, hut, _, hrootFrame, _⟩ :=
-    exec_rootList (N := Q) (capacity := 10 ^ L) x codes hQ
+  refine WP.exists_execWithin ?_
+  wram_call (exec_rootList (N := Q) (capacity := 10 ^ L) x codes hQ
       (fun i hi => by simpa only [hq0, codes, dite_eq_left hi] using hinput ⟨i, hi⟩) hcodes
-      (by
-        rw [hregs.lists_eq, hregs.stamps_eq]
-        have : 10 ^ L ≤ 2 * (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
-        omega)
-      (by rw [hq0, hregs.lists_eq]; omega)
-      (by rw [hregs.frames_eq, hregs.lists_eq]; omega)
-      (by rw [hq0, hregs.frames_eq]; omega)
-      (by simpa only [hregs.stamps_eq, hE] using hmarks)
+      (by rw [hregs.lists_eq, hregs.stamps_eq]; nlinarith only [hpow])
+      (by rw [hq0, hregs.lists_eq]; omega) (by rw [hregs.frames_eq, hregs.lists_eq]; omega)
+      (by rw [hq0, hregs.frames_eq]; omega) (by simpa only [hregs.stamps_eq, hE] using hmarks)
       hregs.nil_eq hregs.one_eq hregs.ten_eq hregs.nine_eq
       (hfit.of_le (by
         rw [hq0, hregs.lists_eq, hregs.stamps_eq, hE, hregs.frames_eq]
-        unfold evaluationBudget nodeBudget
-        rw [Nat.mul_assoc 2, Nat.mul_assoc 64]
-        omega))
-  have huregs : KernelRegs L f a0 b0 u := by regs_frame
+        unfold evaluationBudget nodeBudget; rw [Nat.mul_assoc 2, Nat.mul_assoc 64]; omega)))
+    with u ⟨hul, hum, hua, hue, hur, huc, hup, hus, hut, _, hrootFrame, _⟩
   have hu : NodeReady L f a0 b0 L 0 0 (E + 1) S u := by
-    refine ⟨huregs, by omega, by simp, hul, hum, hua, by simpa only [hE] using hue, ?_,
+    refine ⟨by regs_frame, by omega, by simp, hul, hum, hua, hE ▸ hue, fun j => ?_,
       by simpa only [hregs.lists_eq, hregs.stamps_eq, hE, himage, Nat.zero_mul, Nat.add_zero]
         using hur⟩
-    intro j
     change u.mem (f + 4 * 0 + j.val) = ![S.card, 0, 10 ^ 0, 0] j
     fin_cases j
     · change u.mem f = S.card
@@ -106,16 +97,15 @@ theorem exec_evaluate {w L f a0 b0 q0 o0 Q E A B : ℕ}
     · change u.mem (f + 2) = 1; simpa only [hregs.frames_eq] using hus
     · change u.mem (f + 3) = 0; simpa only [hregs.frames_eq] using hut
   have hrootBefore (c : ℕ) (hc : c < f) : u.mem c = x.mem c := by
-    apply hrootFrame c
-    all_goals simp only [hregs.lists_eq, hregs.stamps_eq, hregs.frames_eq, Block.Owns]
-    all_goals omega
+    apply hrootFrame c <;>
+      simp only [hregs.lists_eq, hregs.stamps_eq, hregs.frames_eq, Block.Owns] <;> omega
   obtain ⟨v, hv, hcontroller⟩ := exec_ready L S a b u hu
     (fun q => by
-      simp only [Nat.add_zero, pow_zero, Nat.one_mul]
-      exact (hrootBefore _ (by have := (Encoding.leafIndex q).isLt; omega)).trans (hleft q))
+      simpa only [Nat.add_zero, pow_zero, Nat.one_mul] using
+        (hrootBefore _ (by have := (Encoding.leafIndex q).isLt; omega)).trans (hleft q))
     (fun q => by
-      simp only [Nat.add_zero, pow_zero, Nat.one_mul]
-      exact (hrootBefore _ (by have := (Encoding.leafIndex q).isLt; omega)).trans (hright q))
+      simpa only [Nat.add_zero, pow_zero, Nat.one_mul] using
+        (hrootBefore _ (by have := (Encoding.leafIndex q).isLt; omega)).trans (hright q))
     hbeforeA hbeforeB ha hb hw hmag (hfit.of_le (by unfold evaluationBudget; omega))
   have hloop := hcontroller v 2 (ExecWithin.loop_exit
     (by simp only [Cond.holds_lt, hv.regs.nil_eq, hv.active_eq]; decide))
@@ -124,38 +114,31 @@ theorem exec_evaluate {w L f a0 b0 q0 o0 Q E A B : ℕ}
   have hquery (i : ℕ) (hi : i < Q) : v.mem (v.regs queries + i) = codes i := by
     rw [hqv, hv.frame _ (notMem_nodeWrites_before (by omega)), hrootBefore _ (by omega)]
     simpa only [codes, dite_eq_left hi] using hinput ⟨i, hi⟩
-  obtain ⟨y, hreport, _, hvalues, hreportFrame, _⟩ := exec_report (N := Q)
-    (capacity := 10 ^ L) v codes hQv hquery hcodes (Or.inl (by rw [hqv, hov]; omega))
-    (Or.inr (by rw [hov, hv.regs.values_eq]; omega)) hv.regs.one_eq
-    (hfit.of_le (by
-      rw [hqv, hov, hv.regs.values_eq]
-      unfold evaluationBudget nodeBudget
-      rw [Nat.mul_assoc 64]
-      omega))
-  have he : ExecWithin (w + 2) (ram[ ⟪rootList⟫; ⟪controller⟫; ⟪report⟫ ]) x y
-      (29 * Q + traceWeight S + 24) := (hroot.seq (hloop.seq hreport)).mono (by omega)
-  have hyep : y.regs epoch = v.regs epoch := hreport.regs_eq (by decide)
-  have hyo : y.regs output = o0 := (hreport.regs_eq (by decide)).trans hov
-  refine ⟨y, he, ?_, ?_, hyo, hyep ▸ hv.epoch_le, hyep ▸ hv.epoch_upper, ?_⟩
-  · intro i
-    have hr := hvalues i.val i.isLt
+  refine WP.seq (WP.of_execWithin hloop ?_)
+  wram_call (exec_report (N := Q) (capacity := 10 ^ L) v codes hQv hquery hcodes
+      (Or.inl (by rw [hqv, hov]; omega)) (Or.inr (by rw [hov, hv.regs.values_eq]; omega))
+      hv.regs.one_eq (hfit.of_le (by
+        rw [hqv, hov, hv.regs.values_eq]; unfold evaluationBudget nodeBudget
+        rw [Nat.mul_assoc 64]; omega)))
+    with y ⟨_, hvalues, hreportFrame, _⟩
+  have hyep : y.regs epoch = v.regs epoch := by regs_frame
+  refine ⟨by dsimp only [S]; omega, fun i => ?_, fun c hout hscratch => ?_, by regs_frame,
+    hyep ▸ hv.epoch_le, hyep ▸ hv.epoch_upper, fun q hq => ?_⟩
+  · have hr := hvalues i.val i.isLt
     rw [hov, hv.regs.values_eq, show codes i.val = (queryIndex (qs i)).val by
       simp only [codes, dite_eq_left i.isLt]] at hr
-    have hval := hv.values (qs i) (Finset.mem_image.mpr ⟨i, Finset.mem_univ _, rfl⟩)
-    simp only [Nat.zero_mul, Nat.add_zero] at hval
-    exact hr.trans hval
-  · intro c hout hscratch
-    have htwo : 2 * (L + 1) * 10 ^ L = (L + 1) * 10 ^ L + (L + 1) * 10 ^ L := by ring
+    refine hr.trans ?_
+    simpa only [Nat.zero_mul, Nat.add_zero] using
+      hv.values (qs i) (Finset.mem_image.mpr ⟨i, Finset.mem_univ _, rfl⟩)
+  · have htwo : 2 * (L + 1) * 10 ^ L = (L + 1) * 10 ^ L + (L + 1) * 10 ^ L := by ring
     have hcap : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
     rw [hreportFrame c (by simpa only [hov, Block.mem_footprint, Block.Owns] using hout),
       hv.frame c (by
         rw [mem_nodeWrites_iff (Nat.zero_le _)]
         simp only [Nat.zero_mul, Nat.add_zero, htwo] at hscratch ⊢; omega)]
-    apply hrootFrame c
-    all_goals simp only [hregs.lists_eq, hregs.stamps_eq, hregs.frames_eq, Block.Owns, htwo] at *
-    all_goals omega
-  · intro q hq
-    rw [hreportFrame _ (by simp only [Block.mem_footprint, hov, Block.Owns]; omega), hyep]
+    apply hrootFrame c <;>
+      simp only [hregs.lists_eq, hregs.stamps_eq, hregs.frames_eq, Block.Owns, htwo] at * <;> omega
+  · rw [hreportFrame _ (by simp only [Block.mem_footprint, hov, Block.Owns]; omega), hyep]
     exact hv.timestamps q hq
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

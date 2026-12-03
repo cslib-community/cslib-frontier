@@ -198,8 +198,10 @@ private theorem exists_pad : ∃ pad : ℕ, 2 * entryCap HP ≤ 16 ^ pad := by
 
 open Classical in
 /-- **The errors before the gate and of the auxiliary scores**, for all kinds, with one constant. -/
-private theorem exists_all_errors : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧
-    2 * entryCap HP ≤ 16 ^ pad ∧ 0 ≤ C ∧
+private theorem exists_all_errors : ∃ (pad ζBits ηBits : ℕ) (C : ℝ),
+    let ζ : ℝ := (2 ^ ζBits)⁻¹
+    let η : ℝ := (2 ^ ηBits)⁻¹
+    0 < ζ ∧ 2 * entryCap HP ≤ 16 ^ pad ∧ 0 ≤ C ∧
     ∀ {P : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P}
       {p : EstimatorParams} {Cb : ℝ} {M : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP},
       StepHyp pad ζ η p B e₀ Hz Cb M E → τ.Ready p B Hz M →
@@ -231,15 +233,23 @@ private theorem exists_all_errors : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧
   have hs₆ : scale ≤ max (entryCap HP) 16 / 10000 := hs₄.trans (by
     have : (16 : ℝ) ≤ max (entryCap HP) 16 := le_max_right _ _
     linarith)
-  set ζ : ℝ := scale / 2
+  -- Choose the scales before the error constants so the evaluator can use their exact digits.
+  have hbase : (2 : ℝ)⁻¹ < 1 := by norm_num
+  obtain ⟨ζBits, hζBits⟩ := exists_pow_lt_of_lt_one (half_pos hs) hbase
+  set ζ : ℝ := (2 ^ ζBits)⁻¹
   have hζ : 0 < ζ := by positivity
-  have hζs : |ζ| ≤ scale / 2 := by rw [abs_of_pos hζ]
-  set η : ℝ := min scale (min 1 (2048 * HP.θ))
+  have hζs : |ζ| ≤ scale / 2 := by
+    simpa only [abs_of_pos hζ, inv_pow, ζ] using hζBits.le
+  set ηMax : ℝ := min scale (min 1 (2048 * HP.θ))
+  have hηMax : 0 < ηMax := by positivity
+  obtain ⟨ηBits, hηBits⟩ := exists_pow_lt_of_lt_one hηMax hbase
+  set η : ℝ := (2 ^ ηBits)⁻¹
   have hη0 : 0 < η := by positivity
-  have hηs : η ≤ scale := min_le_left _ _
-  have hη1 : η ≤ 1 := (min_le_right _ _).trans (min_le_left _ _)
+  have hηle : η ≤ ηMax := by simpa only [inv_pow] using hηBits.le
+  have hηs : η ≤ scale := hηle.trans (min_le_left _ _)
+  have hη1 : η ≤ 1 := hηle.trans ((min_le_right _ _).trans (min_le_left _ _))
   have hηθ : η ≤ 4096 * (HP.θ / 2) :=
-    ((min_le_right _ _).trans (min_le_right _ _)).trans (by linarith)
+    (hηle.trans ((min_le_right _ _).trans (min_le_right _ _))).trans (by linarith)
   obtain ⟨L₁, hL₁⟩ := exists_prep_rowFunction HP
   obtain ⟨L₂, hL₂⟩ := exists_score_rowFunction HP
   obtain ⟨L₃, hL₃⟩ := exists_rowFunction HP hζ
@@ -256,9 +266,10 @@ private theorem exists_all_errors : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧
     (R₀ := 2 * (1 + max (entryCap HP) 16)) (L := L₄) hs hs₁ hζs hs₆ hη0 hηs hη1 hηθ pad hd
   obtain ⟨C₅, hC₅, h₅⟩ := exists_taskTable_error HP (e := HP.θ / 8) (g := HP.θ / 50) (R₀ := 1)
     (L := L₆) hs hs₂ hζs hs₃ hη0 hηs hη1 hηθ pad hd
-  refine ⟨pad, ζ, η, C₁ + C₂ + C₃ + C₄ + C₅, hζ, hd, by positivity, ?_⟩
+  refine ⟨pad, ζBits, ηBits, C₁ + C₂ + C₃ + C₄ + C₅, hζ, hd, by positivity, ?_⟩
   intro P _ B e₀ Hz p Cb M E τ hyp hready
   have hpζ := hyp.ζ_eq
+  change p.ζ = ζ at hpζ
   have hu4 : 0 ≤ payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4 := by positivity
   have hle {C : ℝ} {x : ℝ} (hx : x ≤ C * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4)
       (hC : C ≤ C₁ + C₂ + C₃ + C₄ + C₅) :
@@ -395,7 +406,10 @@ private theorem mult_error {Lγ : NNReal} (hγ : LipschitzWith Lγ fun t => HP.�
 
 open Classical in
 /-- **The induction step for tables.** -/
-theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryCap HP ≤ 16 ^ pad ∧ 0 ≤ C ∧
+theorem exists_row_step : ∃ (pad ζBits ηBits : ℕ) (C : ℝ),
+    let ζ : ℝ := (2 ^ ζBits)⁻¹
+    let η : ℝ := (2 ^ ηBits)⁻¹
+    0 < ζ ∧ 2 * entryCap HP ≤ 16 ^ pad ∧ 0 ≤ C ∧
     ∀ {P : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P}
       {p : EstimatorParams} {Cb : ℝ} {M : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP},
       StepHyp pad ζ η p B e₀ Hz Cb M E → HP.K * tableCap HP * 16 ≤ Cb ^ 4 →
@@ -403,7 +417,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
       rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))
         (τ.frame.Y (copyBase P HP) τ.frame.a) (τ.truth B) (rowEst p B E M τ) ≤
           (Cb * allowance p.A M τ.rank τ.frame.a τ.frame.u) ^ 4 := by
-  obtain ⟨pad, ζ, η, C, hζ, hd, hC, herr⟩ := exists_all_errors HP
+  obtain ⟨pad, ζBits, ηBits, C, hζ, hd, hC, herr⟩ := exists_all_errors HP
   obtain ⟨⟨Lγ, hγ⟩, -⟩ := HP.cutoff_roots HP.γ (by simp)
   obtain ⟨Li, hi⟩ := HP.incomingCutoff_root
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
@@ -415,7 +429,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
       positivity
     dsimp only [D]
     linarith
-  refine ⟨pad, ζ, η, D, hζ, hd, hC.trans hD, ?_⟩
+  refine ⟨pad, ζBits, ηBits, D, hζ, hd, hC.trans hD, ?_⟩
   intro P _ B e₀ Hz p Cb M E τ hyp hCb4 hA hready
   have hg := hready.geo
   have hCb0 := hyp.nonneg

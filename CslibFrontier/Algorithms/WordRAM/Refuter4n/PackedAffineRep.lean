@@ -61,8 +61,9 @@ is below `N`, so the extra columns are zero and the answer is the same
   pairing.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.applyStep_swapAuxIn`: the packed `.swapAuxIn` step.
 
-Supporting lemma, not a result: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
-set is empty).
+Supporting lemmas, not results: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
+set is empty) and `maskOf_or_rhs` (the mask of a set with a constant bit at `N` is the packed dense
+row of the equation).
 -/
 
 public section
@@ -83,7 +84,7 @@ variable {n : ℕ}
 
 /-- The packed dense row of `∑ T = c`, for a set `T` of names below `N`, is the mask of `T` with
 `c` at bit `N`. -/
-private theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
+theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
     maskOf T ||| (if c then 2 ^ N else 0) = rowWord (toDenseRow N T c) := by
   apply Nat.eq_of_testBit_eq
   intro i

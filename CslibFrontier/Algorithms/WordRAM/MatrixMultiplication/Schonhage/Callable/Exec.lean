@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Core
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Return
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Complete native callable queried-product execution
@@ -38,17 +38,11 @@ private theorem spans_le_budget (L m N Q : ℕ) :
     QueriedProduct.inputEnd m N Q ≤ QueriedProduct.outputBase L m N Q ∧
       QueriedProduct.inputEnd m N Q + QueriedProduct.outputBase L m N Q + Q + 2 ≤
         QueriedProduct.wordBudget L m N Q := by
-  have hsep : QueriedProduct.inputEnd m N Q ≤ QueriedProduct.outputBase L m N Q := by
-    unfold QueriedProduct.outputBase QueriedProduct.groupedBase QueriedProduct.originalBase
-      QueriedProduct.codeBase QueriedProduct.offsetBase QueriedProduct.snapshotBase
-    omega
-  have hend : QueriedProduct.outputBase L m N Q + Q ≤ QueriedProduct.memoryEnd L m N Q := by
-    unfold QueriedProduct.memoryEnd QueriedProduct.stampBase QueriedProduct.scratchBase
-    have := Nat.zero_le (2 * (L + 1) * 10 ^ L)
-    have := Nat.zero_le (10 ^ L)
-    omega
-  refine ⟨hsep, ?_⟩
-  unfold QueriedProduct.wordBudget
+  have := Nat.zero_le (2 * (L + 1) * 10 ^ L); have := Nat.zero_le (10 ^ L)
+  unfold QueriedProduct.wordBudget QueriedProduct.memoryEnd QueriedProduct.stampBase
+    QueriedProduct.scratchBase QueriedProduct.outputBase QueriedProduct.groupedBase
+    QueriedProduct.originalBase QueriedProduct.codeBase QueriedProduct.offsetBase
+    QueriedProduct.snapshotBase
   omega
 
 /-- Caller-safe actual native product execution, for zero/one matrices with `D m ^ 18 ≤ N`, at
@@ -73,30 +67,12 @@ theorem exec {W b m N : ℕ}
       (∀ a, a < QueriedProduct.inputEnd m N qs.length → y.mem (b + a) = x.mem (b + a)) ∧
       (∀ a, a < b ∨ b + windowSize N qs.length ≤ a → y.mem a = x.mem a) := by
   obtain ⟨hsep, hspan⟩ := spans_le_budget (19 * m) m N qs.length
-  have hbound : QueriedProduct.inputEnd m N qs.length +
-      QueriedProduct.outputBase (19 * m) m N qs.length + qs.length + 2 <
-        windowSize N qs.length := hspan.trans_lt (source_admission (Q := qs.length) hN).2.2
-  have hM : 0 < windowSize N qs.length := Nat.two_pow_pos _
-  obtain ⟨c, hc, cb, cM, cI, cQ, cO, cv, ci, cf⟩ := exec_core X Y qs x hb hinput hX hY hN hfit
-  obtain ⟨s, hs, sm, sr⟩ := exec_restoreInput c cb cI cM hM (hfit.of_le (by omega))
-  have sb : s.regs Reg.base = b := by regs_frame
-  have sM : s.regs Reg.modulus = windowSize N qs.length := by regs_frame
-  have sQ : s.regs Reg.queryCount = qs.length := by regs_frame
-  have sO : s.regs Reg.output = QueriedProduct.outputBase (19 * m) m N qs.length := by regs_frame
-  obtain ⟨y, hy, ym, yr, yf⟩ := exec_returnOutput s sb sO sQ sM hM (hfit.of_le (by omega))
-  refine ⟨y, (hc.seq (hs.seq hy)).mono (by dsimp only [timeBound]; omega), yr, ?_, ?_,
-    fun i => ?_, fun a ha => ?_, fun a ha => ?_⟩
-  · regs_frame
-  · regs_frame
-  · rw [ym, ← Nat.add_assoc,
-      ArrayNormalize.normalizePrefix_read _ _ _ _ _ i.isLt, sm,
-      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
-    simpa only [Nat.add_assoc] using cv i
-  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
-      ArrayNormalize.normalizePrefix_read _ _ _ _ _ ha]
-    exact ci a ha
-  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
-      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
-    exact cf a ha
+  have hbound := hspan.trans_lt (source_admission (Q := qs.length) hN).2.2
+  refine WP.exists_execWithin ?_
+  unfold program
+  wram_call (exec_core X Y qs x hb hinput hX hY hN hfit) with c ⟨cb, cM, cI, cQ, cO, cv, ci, cf⟩
+  wram_call (exec_finalize c (Nat.two_pow_pos _) hsep hbound cb cM cI cQ cO hfit cv ci cf)
+    with y ⟨yr, yb, yM, yv, yi, yf⟩
+  exact ⟨by dsimp only [timeBound]; omega, yr, yb, yM, yv, yi, yf⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableProduct

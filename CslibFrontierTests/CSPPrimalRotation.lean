@@ -6,8 +6,8 @@ Authors: Erik Demaine
 
 -- upstream: candidate
 
+import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.ContinuousFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Logics.Propositional.CSP.Boolean
@@ -147,22 +147,30 @@ example : polygonGraph emptyBody = ⟨[], []⟩ := by decide
 
 private abbrev nullaryBody : CSP Unit ℕ := [⟨(), []⟩]
 
--- A nullary row has an empty drawing on an empty declaration.
+-- The native characterization permits the empty drawing and still evaluates the nullary row.
 example : ∃ w : DeclaredContinuousScopeFaceDrawing nullaryBody ∅,
-    w.graph.vertices = [] ∧ w.graph.edges = [] := by
+    w.graph.vertices = [] ∧ w.graph.edges = [] ∧
+    nullaryBody ∈ OrderedPolygonalCSPSAT (fun _ => 0) (fun _ _ => true) ∧
+    nullaryBody ∉ OrderedPolygonalCSPSAT (fun _ => 0) (fun _ _ => false) := by
   have hp : AdmitsScopeFaceDrawing nullaryBody :=
     (admitsScopeFaceDrawing_iff_connected_or_noVars _).mpr (.inl (by decide))
+  have hv : nullaryBody.vars.toFinset = ∅ := by simp [CSP.vars]
   have hcover : ∀ v ∈ nullaryBody.vars, v ∈ (∅ : Finset ℕ) := by simp [CSP.vars]
   obtain ⟨w⟩ := (admitsContinuousScopeFaceDrawing_iff_declared nullaryBody hcover).mp
     ((admitsContinuousScopeFaceDrawing_iff nullaryBody).mpr hp)
   have hvertices : w.graph.vertices = [] :=
     (List.toFinset_eq_empty_iff _).mp (Finset.card_eq_zero.mp
       (by simpa using (Fintype.card_congr w.names).symm))
-  refine ⟨w, hvertices, ?_⟩
-  by_contra he
-  let d : w.graph.Dart := (⟨0, List.length_pos_iff.mpr he⟩, false)
-  have hd := Graph.RotationSystem.vertex_mem w.endpoints_declared d
-  simp only [hvertices, List.not_mem_nil] at hd
+  refine ⟨w, hvertices, ?_, ?_, ?_⟩
+  · by_contra he
+    let d : w.graph.Dart := (⟨0, List.length_pos_iff.mpr he⟩, false)
+    have hd := Graph.RotationSystem.vertex_mem w.endpoints_declared d
+    simp only [hvertices, List.not_mem_nil] at hd
+  · apply (OrderedPolygonalCSPSAT.mem_iff_continuousScopeFaceDrawing _ _ _).mpr
+    exact ⟨hv.symm ▸ ⟨w⟩, by decide, fun _ => false, by decide⟩
+  · intro h
+    obtain ⟨_, _, σ, hσ⟩ := (OrderedPolygonalCSPSAT.mem_iff_continuousScopeFaceDrawing _ _ _).mp h
+    simp [CSP.eval, Constraint.eval] at hσ
 
 -- A singleton declaration also works when even its only variable has no occurrences.
 example : ∃ w : DeclaredContinuousScopeFaceDrawing emptyBody {7}, w.graph.induced.Connected := by
@@ -251,8 +259,7 @@ private def auxiliaryWalks : ScopeFaceWalks facialBody auxiliaryRotation where
 
 -- The binary scope walks both sides of one bridge. The auxiliary edge and the
 -- nullary scope have no designated darts. Variable labels differ from the graph labels.
-example : ∃ r : Graph.RotationSystem (incidenceGraph facialBody),
-    r.NumericalGenusZero ∧ RespectsArgumentOrder r := by
+example : facialBody ∈ OrderedPolygonalCSPSAT (fun b => if b then 2 else 0) (fun _ _ => true) := by
   have hG : ∀ v ∈ auxiliaryGraph.incidenceVertices, v ∈ auxiliaryGraph.vertices := by decide
   have hverify := verifyRotation_ofRotation auxiliaryRotation hG
   have hz : auxiliaryRotation.NumericalGenusZero :=
@@ -261,7 +268,8 @@ example : ∃ r : Graph.RotationSystem (incidenceGraph facialBody),
   obtain ⟨D, hD, hR⟩ := auxiliaryRotation.exists_polygonalDrawing hG hz
   have he : hD.rotation = auxiliaryRotation :=
     Graph.RotationSystem.ext_rotate (Equiv.ext (hD.realizes_rotation.rotate_eq hR))
-  exact (admitsScopeFaceDrawing_iff_ordered_incidence facialBody).mp
-    ⟨auxiliaryGraph, D, hD, hG, ⟨he.symm ▸ auxiliaryWalks⟩⟩
+  exact (OrderedPolygonalCSPSAT.mem_iff_scopeFaceDrawing _ _ _).mpr
+    ⟨⟨auxiliaryGraph, D, hD, hG, ⟨he.symm ▸ auxiliaryWalks⟩⟩,
+      by decide, fun _ => false, by decide⟩
 
 end CSPPrimalRotationTests
