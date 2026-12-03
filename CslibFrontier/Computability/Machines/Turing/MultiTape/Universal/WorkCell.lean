@@ -41,7 +41,7 @@ theorem read_run (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)
   simpa only [transferred, hdst, hsrc, hp, readBlock hw T p hfit (c.workTapes 1) hout] using h
 
 /-- Write a scratch symbol into one logical cell, restoring the three heads and preserving the
-scratch word for reuse. -/
+scratch word for reuse. A subsequent read recovers the whole word whenever it fits in the width. -/
 theorem write_run (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ) (v : Option ℕ)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
     (hsrc : c.workTapes 0 = tapeOfList (eSym v)) (hs : c.workTapePos 0 = 0)

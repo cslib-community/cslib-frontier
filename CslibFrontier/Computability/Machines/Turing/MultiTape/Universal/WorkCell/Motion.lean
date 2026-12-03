@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import Mathlib.Tactic.FinCases
 
 /-!

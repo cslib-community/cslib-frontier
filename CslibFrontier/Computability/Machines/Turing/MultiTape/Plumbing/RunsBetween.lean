@@ -43,6 +43,7 @@ specifications at any shift, and accumulate along the loop `Turing.MultiTapeTM.w
 ## Main results
 
 * `Turing.MultiTapeTM.runFrom_shift`, `Turing.MultiTapeTM.space_shift`: translation invariance.
+* `Turing.MultiTapeTM.HaltsAt.seq`: exact halting times add under sequential composition.
 * `Turing.MultiTapeTM.RunsBetween.seq`, `.extendTapes`, `.of_transformsTapes`: composition.
 * `Turing.MultiTapeTM.runsBetween_whileCond`: loops, with the costs of the rounds adding up.
 -/
@@ -160,6 +161,24 @@ states of `c` and `c'` are ignored. -/
     Prop :=
   tm.runFrom (c.withState (some tm.q₀)) t = c'.withState none ∧
     (MultiTapeNTM.RunPath.ofDeterministic tm (c.withState (some tm.q₀)) t).space ≤ s
+
+/-- The first halting time of sequential composition is the sum of the two first halting times. -/
+theorem HaltsAt.seq {State₀ State₁ : Type*} {tm₀ : MultiTapeTM k Symbol State₀}
+    {tm₁ : MultiTapeTM k Symbol State₁} {cfg : Cfg k Symbol State₀ input} {u v : ℕ}
+    (h₀ : tm₀.HaltsAt cfg u)
+    (h₁ : tm₁.HaltsAt ((tm₀.runFrom cfg u).withState (some tm₁.q₀)) v) :
+    (tm₀.seq tm₁).HaltsAt (cfg.mapState (handOver tm₁.q₀)) (u + v) := by
+  constructor
+  · rw [h₀.runFrom_seq]
+    exact congrArg (Option.map _) h₁.halted
+  · intro j hj
+    by_cases hju : j < u
+    · rw [h₀.runFrom_combine_left (handOver_some _) hju.le]
+      change handOver tm₁.q₀ _ ≠ none
+      cases (tm₀.runFrom cfg j).state <;> exact Option.some_ne_none _
+    · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_gt hju)
+      rw [h₀.runFrom_seq]
+      exact fun h => h₁.not_halted (by omega : d < v) (Option.map_eq_none_iff.mp h)
 
 namespace RunsBetween
 

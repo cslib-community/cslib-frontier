@@ -92,23 +92,6 @@ lemma HaltsAt.runFrom_seq {cfg : Cfg k Symbol State₀ input} {u : ℕ} (h : tm�
   rw [runFrom_add, h.runFrom_combine_left (handOver_some _) le_rfl,
     mapState_handOver_of_halted h.halted, runFrom_combine_right]
 
-/-- The first halting time of sequential composition is the sum of the two first halting times. -/
-theorem HaltsAt.seq {cfg : Cfg k Symbol State₀ input} {u v : ℕ}
-    (h₀ : tm₀.HaltsAt cfg u)
-    (h₁ : tm₁.HaltsAt ((tm₀.runFrom cfg u).withState (some tm₁.q₀)) v) :
-    (tm₀.seq tm₁).HaltsAt (cfg.mapState (handOver tm₁.q₀)) (u + v) := by
-  constructor
-  · rw [h₀.runFrom_seq]
-    exact congrArg (Option.map _) h₁.halted
-  · intro j hj
-    by_cases hju : j < u
-    · rw [h₀.runFrom_combine_left (handOver_some _) hju.le]
-      change handOver tm₁.q₀ _ ≠ none
-      cases (tm₀.runFrom cfg j).state <;> exact Option.some_ne_none _
-    · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_gt hju)
-      rw [h₀.runFrom_seq]
-      exact fun h => h₁.not_halted (by omega : d < v) (Option.map_eq_none_iff.mp h)
-
 /-- **Sequential composition of runs.** If `tm₀` has halted in `mid` by step `t₀`, and `tm₁`,
 started where `tm₀` halted, has halted in `fin` by step `t₁`, then the composed machine has halted
 in `fin` by step `t₀ + t₁`. Each machine may halt earlier than its bound; in particular `tm₀` need
