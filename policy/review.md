@@ -16,15 +16,15 @@ Read the actual definitions, statements and proof arguments, and inspect represe
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
 For a refactor or proof edit, check declaration preservation (inspecting public signatures in the
-diff and building affected clients), verify every `private` helper in changed files still has a
-caller and no imports for removed tactics or lemmas remain, and check a client using the intended
-API; for a long-proof refactor ([Targeting long proofs](workflow.md#targeting-long-proofs)), also
-run `python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from
+diff and building affected clients), helper and import cleanup made necessary by the change
+([Review record](#review-record), *Removals*), and a client using the intended API; for a
+long-proof refactor ([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
+`python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from
 another checkout) to verify that total proof-body lines across touched and added files actually
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
-elaboration cost does not regress, and confirm that any proof remaining over 100 lines carries a
-brief rationale in the PR description.
+elaboration cost does not regress, and confirm that every refactored proof remaining over 100
+lines carries a brief rationale in the PR description.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
@@ -91,11 +91,11 @@ whether the library is better with it ([taste.md](taste.md)). Is it used by a ca
 a stated next step or by a reader applying the cited result?
 Is it a one-line restatement of another declaration (a `.not_superset` or negated-containment
 companion, a re-export, a specialization a caller obtains with `simpa`)? Does it parallel a
-neighbouring API? In changed files whose proofs were shrunk or edited, also verify that every
-`private` helper still has a caller and no imports for removed tactics or lemmas remain. In the
-review, name what you asked the author to delete, merge or make private, or say that you looked and
-found nothing to remove. A review without an answer to this question is incomplete. Do not use a
-zero reference count alone to remove expected mathematical API
+neighbouring API? For helper and import cleanup made necessary by the change, see
+[Review record](#review-record) (*Removals*). In the review, name what you asked the author to
+delete, merge, move or make private, or say that you looked and found nothing to remove. A review
+without an answer to this question is incomplete. Do not use a zero reference count alone to remove
+expected mathematical API
 ([Check the API through its callers](workflow.md#check-the-api-through-its-callers)).
 
 **Automation must pay for itself.** When a change to a tactic, `simp` set, `fun_prop` rule or
@@ -231,9 +231,9 @@ for the whole PR and in a few lines each, with declaration names:
    each hypothesis is used. Disclosing a gap does not close it.
 4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
    notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
-   proof if there is none (or, for a refactor with none listed, the longest rewritten proof plus
-   every refactored proof remaining over 100 lines). Give its idea in one sentence and what you
-   looked for to shorten it:
+   proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Also
+   name every refactored proof remaining over 100 lines, even when other proofs are listed. For
+   each, give its idea in one sentence and what you looked for to shorten it:
    - *Route:* another argument, representation, coordinate system, invariant or statement;
      parallel cases merged; a higher layer (see the causes in
      [Targeting long proofs](workflow.md#targeting-long-proofs)).
@@ -254,13 +254,15 @@ for the whole PR and in a few lines each, with declaration names:
    the distinct remaining cause or out-of-scope API gap left for later
    ([Targeting long proofs](workflow.md#targeting-long-proofs)). Cutting a proof into
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
-5. **Removals.** What should not exist: the declarations, orphaned `private` helpers, unused
-   imports (left behind by removed tactics or lemmas after editing or shrinking proofs), files and
-   tests asked to be deleted, merged, moved or made private, or that none were found. Verify every
-   `private` helper in changed files still has a caller. Ask to delete a test that no rule requires
-   and that would still pass if the declaration it covers were removed or wrong, that only restates
-   or instantiates a statement, or that repeats what a library client or another test already
-   exercises.
+5. **Removals.** What should not exist: the declarations, files, imports and tests asked to be
+   deleted, merged, moved or made private, or that none were found. Check helper and import cleanup
+   made necessary by the change: remove any `private` helper or import (such as an import for a
+   removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
+   pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
+   `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
+   even when it has no direct call. Ask to delete a test that no rule requires and that would still
+   pass if the declaration it covers were removed or wrong, that only restates or instantiates a
+   statement, or that repeats what a library client or another test already exercises.
 
 The verdict gives its scope and each answer on labelled lines, which may continue below the label:
 

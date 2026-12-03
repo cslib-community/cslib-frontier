@@ -120,8 +120,9 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    saves nothing.
 6. **Placement.** No duplicates (check `scripts/parallel_defs.py --theorems` and neighbouring topic
    modules even for `private` helpers); put general helpers in small shared topic modules rather
-   than application leaves; remove orphaned `private` helpers and unused imports
-   ([Placement and reuse](policy/workflow.md#placement-and-reuse)).
+   than application leaves ([Placement and reuse](policy/workflow.md#placement-and-reuse)); remove
+   `private` helpers and imports left unused by the change
+   ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
 8. **Tests.** Tests that another rule requires stay required, such as
