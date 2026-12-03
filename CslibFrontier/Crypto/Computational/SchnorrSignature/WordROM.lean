@@ -21,8 +21,13 @@ modulo the group order, including noncanonical scalar representations.
 
 The Fiat–Shamir instance retains the entire word hash domain. Only signer/verifier hash points use
 `encProd encBits encBits`; other words remain ordinary keys in the same random oracle. The finite
-bound uses ideal uniform scalar sampling. Native forger composition, efficient forking and the
-actual key-generation/signing approximation hops are separate obligations.
+bound uses ideal uniform scalar sampling (`PMF.uniformOfFintype (ZMod (F.order d))`), which no
+bounded-clock fair-coin machine realizes identically on odd prime orders; accordingly
+`schnorrWordROMSchemeReduction` is used only for concrete finite bounds, while
+`DiscreteLog.eufCma_schnorrNativeROMScheme` in `Security` goes directly
+through `FiatShamir.reduction` with the strict-PPT sampled simulator `schnorrSampledSimulate`.
+Native forger composition, efficient forking and actual key-generation/signing approximation hops
+live in `EncodedROM`, `StatisticalROM`, `ForkPass`, and `Security`.
 
 ## Main definitions
 
@@ -189,9 +194,12 @@ theorem schnorrWordROMScheme_correct : (F.schnorrWordROMScheme d hm).Correct :=
   fiatShamir_correct (encProd encBits encBits) (F.schnorrWordSigma_complete d hm)
     fun _ h => mem_support_schnorrKeyGen h
 
-/-- The existing generic forking reduction instantiated with arbitrary word transcripts and hash
-queries, returning zero on a failed fork. This is a distribution-level reduction, without a
-native efficiency certificate. -/
+/-- Concrete generic forking reduction instantiated with arbitrary word transcripts, hash queries,
+and ideal uniform scalar simulation (`schnorrWordSimulate`), returning zero on a failed fork. Used
+only in concrete finite-query bounds (`succProbability_eufCmaGame_schnorrWordROMScheme_le`); no
+strict-PPT program matches exact uniform sampling on odd prime orders, so
+`DiscreteLog.eufCma_schnorrNativeROMScheme` goes directly through `FiatShamir.reduction` with
+`schnorrSampledSimulate` instead. -/
 noncomputable def schnorrWordROMSchemeReduction
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
     (Qs Qro : ℕ) : F.Carrier d → PMF (ZMod (F.order d)) :=

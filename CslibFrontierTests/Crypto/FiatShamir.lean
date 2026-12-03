@@ -233,4 +233,67 @@ example :
   have hprob := congrArg (fun law : PMF ℕ => law 2) h
   norm_num [PMF.pure_apply] at hprob
 
+private noncomputable def perturbedSimulate (y c : ZMod 11) : PMF (ZMod 11 × ZMod 11) :=
+  if c = 0 then PMF.pure (0, 0) else
+    linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι y c
+
+-- Perturbing one challenge's simulator shifts `simulateConversation` by at most `1 / 11` and yields
+-- the concrete `succProbability_eufCmaGame_le_of_closeTo` bound with a nonzero `δsim` term.
+example :
+    (Game.succProbability (eufCmaGame scheme knower) : ℝ) ≤
+      0 * (0 + 1) * (11 : ℝ≥0)⁻¹ + (0 + 1) * (1 / 11 : ℝ≥0) +
+        (1 + 1) / Fintype.card (ZMod 11) +
+        √((1 + 1) * Game.succProbability (oneWayGame (schnorrKeyGen (2 : ZMod 11))
+          (fun α u => α • (2 : ZMod 11) = u)
+          (FiatShamir.reduction (Function.Embedding.refl _) (schnorr ι (2 : ZMod 11))
+            perturbedSimulate (linearExtract ι) 0 knower 0 1))) := by
+  have hcommit : ∀ key ∈ (schnorrKeyGen (2 : ZMod 11)).support, ∀ t,
+      ((schnorr ι (2 : ZMod 11)).commit key.1 key.2).map Prod.fst t ≤ (11 : ℝ≥0)⁻¹ := by
+    intro key _ t
+    rw [ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
+    exact schnorr_commit_map_fst_le (ι := ι) (by decide : (2 : ZMod 11) ≠ 0) key.1 key.2 t
+  have hclose : ∀ key : ZMod 11 × ZMod 11, key ∈ (schnorrKeyGen (2 : ZMod 11)).support →
+      CloseTo (simulateConversation (linearSimulate
+          (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι) key.2)
+        (simulateConversation perturbedSimulate key.2) ((1 / 11 : ℝ≥0) : ENNReal) := by
+    intro key _ E
+    rw [simulateConversation, simulateConversation, PMF.monad_bind_eq_bind,
+      PMF.monad_bind_eq_bind, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply,
+      tsum_fintype, tsum_fintype]
+    have hterm : ∀ c : ZMod 11,
+        (PMF.uniformOfFintype (ZMod 11)) c *
+          ((linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι
+            key.2 c).bind fun tz => pure (tz.1, c, tz.2)).toOuterMeasure E ≤
+        (PMF.uniformOfFintype (ZMod 11)) c *
+          ((perturbedSimulate key.2 c).bind fun tz => pure (tz.1, c, tz.2)).toOuterMeasure E +
+          if c = 0 then ((1 / 11 : ℝ≥0) : ENNReal) else 0 := by
+      intro c
+      by_cases hc : c = 0
+      · subst hc
+        have h1 : ((linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2)
+            id ι key.2 0).bind fun tz => pure (tz.1, (0 : ZMod 11), tz.2)).toOuterMeasure E ≤
+            1 :=
+          PMF.toOuterMeasure_le_one _ E
+        have hmass : (PMF.uniformOfFintype (ZMod 11)) 0 = ((1 / 11 : ℝ≥0) : ENNReal) := by
+          simp [PMF.uniformOfFintype_apply, ZMod.card]
+        calc
+          _ ≤ (PMF.uniformOfFintype (ZMod 11)) 0 * 1 := mul_le_mul_right h1 _
+          _ = ((1 / 11 : ℝ≥0) : ENNReal) := by rw [mul_one, hmass]
+          _ ≤ _ := le_add_self
+      · simp [perturbedSimulate, hc]
+    calc
+      ∑ c : ZMod 11, _ ≤ ∑ c : ZMod 11,
+          ((PMF.uniformOfFintype (ZMod 11)) c *
+            ((perturbedSimulate key.2 c).bind fun tz => pure (tz.1, c, tz.2)).toOuterMeasure E +
+            if c = 0 then ((1 / 11 : ℝ≥0) : ENNReal) else 0) :=
+        Finset.sum_le_sum fun c _ => hterm c
+      _ = _ := by
+        simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true,
+          PMF.monad_bind_eq_bind]
+  simpa only [Nat.cast_zero, Nat.cast_one] using
+    succProbability_eufCmaGame_le_of_closeTo (Function.Embedding.refl _)
+      (fun _ h => mem_support_schnorrKeyGen h)
+      (schnorr_specialSoundness.specialSoundOn (schnorrKeyGen 2)) schnorr_specialHVZK
+      hclose hcommit 0 knower knower_callBounded
+
 end CslibFrontierTests.Crypto.FiatShamir
