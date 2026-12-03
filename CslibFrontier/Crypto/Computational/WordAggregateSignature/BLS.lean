@@ -683,7 +683,7 @@ private theorem foldl_blsAggregate_and_verify (P : BiDecodablePairingGroupFamily
           exact hpairEq
         have hdrop : ((Decoder.bits.pair Decoder.bits).decode pk).snd = dec.snd := by
           conv_lhs => rw [hpkCanon]
-          simp only [Decoder.pair, encProd_apply, dropFrame_frame_append, Decoder.bits]
+          simp only [Decoder.pair, encProd_apply, dropDelimited_delimit_append, Decoder.bits]
           rfl
         have hstepSig :
             blsAggregateStep P d n (some (P.G₀.encode (d n) accSig)) s =
@@ -742,7 +742,7 @@ theorem aggregateVerify_aggregate_naiveBLS (P : BiDecodablePairingGroupFamily)
   simp only [naiveBLS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hparam
   subst hparam
   have hidx : blsParamIdx (encProd encUnary P.G₀.encDesc (n, d n)) = n := by
-    simp only [blsParamIdx, Decoder.pair, encProd_apply, unframe_frame_append, Decoder.unary,
+    simp only [blsParamIdx, Decoder.pair, encProd_apply, undelimit_delimit_append, Decoder.unary,
       encUnary_apply, List.length_replicate]
   obtain ⟨totalSig, hfoldSig, hfoldGT⟩ := foldl_blsAggregate_and_verify P d H n pks ms sigs
     hlen₁ hlen₂ hpks hver 0 0 (by simp only [map_zero, LinearMap.zero_apply])
@@ -876,19 +876,19 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
         P.G₀.encode (d n) ((skAdv : ZMod q) • H (d n) msg) :=
       P.G₀.smul_encode (d n) skAdv (H (d n) msg)
     have hidx : blsParamIdx (encProd encUnary P.G₀.encDesc (n, d n)) = n := by
-      simp only [blsParamIdx, Decoder.pair, encProd_apply, unframe_frame_append, Decoder.unary,
-        encUnary_apply, List.length_replicate]
+      simp only [blsParamIdx, Decoder.pair, encProd_apply, undelimit_delimit_append,
+        Decoder.unary, encUnary_apply, List.length_replicate]
     have hdrop₁ :
         ((Decoder.bits.pair Decoder.bits).decode
             (encProd encUnary encBits (n, P.G₁.encode (d n) u))).snd =
           P.G₁.encode (d n) u := by
-      simp only [Decoder.pair, encProd_apply, dropFrame_frame_append, Decoder.bits]
+      simp only [Decoder.pair, encProd_apply, dropDelimited_delimit_append, Decoder.bits]
       rfl
     have hdrop₂ :
         ((Decoder.bits.pair Decoder.bits).decode
           (encProd encUnary encBits (n, P.G₁.encode (d n) ((skAdv : ZMod q) • g₁ + (-u))))).snd =
           P.G₁.encode (d n) ((skAdv : ZMod q) • g₁ + (-u)) := by
-      simp only [Decoder.pair, encProd_apply, dropFrame_frame_append, Decoder.bits]
+      simp only [Decoder.pair, encProd_apply, dropDelimited_delimit_append, Decoder.bits]
       rfl
     have hfold :
         ([encProd encUnary encBits (n, P.G₁.encode (d n) u),
@@ -929,7 +929,7 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
   have hdropFun : ∀ w : List Bool,
       ((Decoder.bits.pair Decoder.bits).decode (encProd encUnary encBits (n, w))).snd = w :=
     fun w => by
-      simp only [Decoder.pair, encProd_apply, dropFrame_frame_append, Decoder.bits]
+      simp only [Decoder.pair, encProd_apply, dropDelimited_delimit_append, Decoder.bits]
       rfl
   have heval :
       ProbComp.eval ((naiveBLS P d hd H hH).asigGame (rogueKeyForger P d H skAdv msg) n) =

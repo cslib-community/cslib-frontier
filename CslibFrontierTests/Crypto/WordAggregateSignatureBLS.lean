@@ -193,7 +193,7 @@ private theorem verifyStep_prime7 (a : ZMod d7.val) (pkW : List Bool)
       some (primeFields.encode d7 (a + pVal)) := by
   have hdrop : ((Decoder.bits.pair Decoder.bits).decode
       (encProd encUnary encBits (1, pkW))).snd = pkW := by
-    simp only [Decoder.pair, encProd_apply, dropFrame_frame_append, Decoder.bits]
+    simp only [Decoder.pair, encProd_apply, dropDelimited_delimit_append, Decoder.bits]
     rfl
   have his : decodablePrimePairing.G₁Dec.isElem (d7, pkW) = true := by
     have hsome : (primeZModDecode d7 pkW).isSome = true := by
