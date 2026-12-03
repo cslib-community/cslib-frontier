@@ -16,10 +16,9 @@ register_result "charge-pump-pll-gardner-stability-limit" where
   title := "Gardner's stability limit of the sampled second-order charge-pump PLL"
   topic := "circuit theory"
   sources := [
-    { paper := Gardner1980, theorem := "Eq. 14",
-      locator := "Eqs. 9–10, p. 1851; Eqs. 13–14, p. 1852" },
-    { paper := Gardner1980, theorem := "Eqs. A14–A15",
-      locator := "Appendix, Eqs. A6 and A13–A15, p. 1857" }
+    { paper := Gardner1980, theorem := "Eq. 14, with Eqs. A14–A15",
+      locator := "Eqs. 9–10, p. 1851; Eqs. 13–14, p. 1852; Appendix, Eqs. A6 and A13–A15, \
+        p. 1857" }
   ]
   theorems := [
     Cslib.Electrical.ChargePump.isSchurStable_gardnerMap_iff,
