@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Run
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ConfinedRun
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RepeatUntilBlank
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
@@ -72,8 +72,8 @@ def movedFrom (mv : Fin k → SignType) (i₀ : ℕ) (Z : Fin k → ZTrack Symbo
 def opsTime (mv : Fin k → SignType) (i₀ : ℕ) (Z : Fin k → ZTrack Symbol) (J : ℕ) : ℕ :=
   ∑ i : Fin k, if i₀ ≤ i.val ∧ mv i ≠ 0 then 80 * 2 ^ (Z i).trig J (srcSide mv i) else 0
 
-/-- **The moves of the moving tracks.** -/
-theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length + 2))
+/-- Simulating the moving tracks stays within a common radius for all their rearrangements. -/
+theorem runFrom_ops_confined (q : State) (mv : Fin k → SignType) (p : Fin (input.length + 2))
     (out : List (HSym k Symbol)) (i₀ : ℕ) (Z : Fin k → ZTrack Symbol) (J : ℕ)
     (hV : ∀ i, (Z i).Valid J) {B : ℕ}
     (hB : ∀ i : Fin k, i₀ ≤ i.val → mv i ≠ 0 → 2 ^ (Z i).trig J (srcSide mv i) ≤ B) :
@@ -112,7 +112,7 @@ theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length
       have hne : i' ≠ i := fun e => by subst i'; omega
       simpa only [Z₁, Function.update_of_ne hne, ZTrack.trig_mono (hV i') hJ₁] using
         hB i' (by omega) hm
-    obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops q mv p out (i.val + 1) Z₁ J₁ hV₁ hB₁
+    obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops_confined q mv p out (i.val + 1) Z₁ J₁ hV₁ hB₁
     have hZ : movedFrom mv (i.val + 1) Z₁ J₁ = movedFrom mv i₀ Z J := funext fun i' => by
       simp only [movedFrom, Z₁]
       by_cases h : i' = i
@@ -151,5 +151,17 @@ theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length
         fin_cases l <;> simp [hcfg, show |(1 : ℤ)| = 1 by decide] <;> omega
 termination_by k - i₀
 decreasing_by omega
+
+/-- **The moves of the moving tracks.** -/
+theorem runFrom_ops (q : State) (mv : Fin k → SignType) (p : Fin (input.length + 2))
+    (out : List (HSym k Symbol)) (i₀ : ℕ) (Z : Fin k → ZTrack Symbol) (J : ℕ)
+    (hV : ∀ i, (Z i).Valid J) :
+    ∃ T J', T ≤ opsTime mv i₀ Z J ∧ J ≤ J' ∧ (∀ i, (movedFrom mv i₀ Z J i).Valid J') ∧
+      (hennieStearns tm).runFrom (hcfg (some (startOp q mv i₀)) p (encA Z J none) (encB [] [])
+        0 1 out) T =
+      hcfg (some (.apply q)) p (encA (movedFrom mv i₀ Z J) J' none) (encB [] []) 0 1 out := by
+  obtain ⟨T, J', ht, hj, hv, run⟩ := runFrom_ops_confined tm q mv p out i₀ Z J hV
+    (B := 2 ^ J) (fun i _ _ => Nat.pow_le_pow_right (by decide) (ZTrack.trig_le (hV i) _))
+  exact ⟨T, J', ht, hj, hv, run.reaches⟩
 
 end Turing.MultiTapeTM.HennieStearns

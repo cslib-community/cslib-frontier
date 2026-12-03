@@ -7,20 +7,29 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 
-/-! # Directions taken by a source work head -/
+/-!
+# A work head's move history and visited space
 
-@[expose] public section
+Removing stationary steps leaves the signed displacement of the head unchanged. The positions
+of the remaining walk are visited source cells, which bound the size of each triggered zone.
+-/
+
+public section
 
 namespace Turing.MultiTapeTM.HennieStearns
 
 variable {k : ℕ} {Symbol State : Type}
 
+/-- Append the direction of a transition to a head's history when the head moves. -/
+@[expose] def recordMove (p : List Side) (m : SignType) : List Side :=
+  if m ≠ 0 then p ++ [Side.ofSign m] else p
+
 /-- The chronological nonstationary moves of work head `i` in the first `n` source steps.
 The halting transition contributes its movement. Later steps leave the history fixed. -/
-noncomputable def moveHistory (tm : MultiTapeTM k Symbol State) (x : List Symbol) :
+@[expose] noncomputable def moveHistory (tm : MultiTapeTM k Symbol State) (x : List Symbol) :
     ℕ → Fin k → List Side
   | 0, _ => []
   | n + 1, i =>
@@ -30,7 +39,7 @@ noncomputable def moveHistory (tm : MultiTapeTM k Symbol State) (x : List Symbol
     | none => prev
     | some q =>
       let m := ((tm.tr q c.inputSymbol c.workTapeSymbols).workTapes i).2
-      if m ≠ 0 then prev ++ [Side.ofSign m] else prev
+      recordMove prev m
 
 theorem moveHistory_prefix_succ (tm : MultiTapeTM k Symbol State) (x : List Symbol)
     (n : ℕ) (i : Fin k) : moveHistory tm x n i <+: moveHistory tm x (n + 1) i := by
@@ -38,7 +47,8 @@ theorem moveHistory_prefix_succ (tm : MultiTapeTM k Symbol State) (x : List Symb
   dsimp only
   split
   · exact List.prefix_refl _
-  · split <;> first | exact List.prefix_append _ _ | exact List.prefix_refl _
+  · unfold recordMove
+    split <;> first | exact List.prefix_append _ _ | exact List.prefix_refl _
 
 theorem length_moveHistory_le (tm : MultiTapeTM k Symbol State) (x : List Symbol)
     (n : ℕ) (i : Fin k) : (moveHistory tm x n i).length ≤ n := by
@@ -49,8 +59,73 @@ theorem length_moveHistory_le (tm : MultiTapeTM k Symbol State) (x : List Symbol
     dsimp only
     split
     · omega
-    · split
+    · unfold recordMove
+      split
       · simp only [List.length_append, List.length_singleton]; omega
       · omega
+
+variable (tm : MultiTapeTM k Symbol State) (x : List Symbol)
+
+/-- Discarding stationary steps preserves the position of each work head. -/
+theorem displacement_moveHistory (n : ℕ) (i : Fin k) :
+    Side.displacement (moveHistory tm x n i) = (tm.runFrom (tm.initCfg x) n).workTapePos i := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [moveHistory, runFrom_succ]
+    dsimp only
+    split
+    · rename_i h
+      simpa only [step_of_halt h] using ih
+    · rename_i q h
+      rw [step_of_state h]
+      change Side.displacement _ = (tm.runFrom (tm.initCfg x) n).workTapePos i + _
+      unfold recordMove
+      split
+      · rename_i hm
+        rw [Side.displacement_concat, ih]
+        congr 1
+        generalize he : ((tm.tr q _ _).workTapes i).2 = m at hm ⊢
+        cases m <;> first | rfl | contradiction
+      · rename_i hm
+        rw [ih]
+        rw [not_ne_iff.mp hm, SignType.coe_zero, add_zero]
+
+private theorem exists_history_of_prefix {p : List Side} (n : ℕ) (i : Fin k)
+    (hp : p <+: moveHistory tm x n i) : ∃ j ≤ n, p = moveHistory tm x j i := by
+  induction n with
+  | zero => exact ⟨0, le_rfl, List.eq_nil_of_prefix_nil hp⟩
+  | succ n ih =>
+    by_cases h : p.length ≤ (moveHistory tm x n i).length
+    · obtain ⟨j, hj, e⟩ := ih (List.prefix_of_prefix_length_le hp (moveHistory_prefix_succ ..) h)
+      exact ⟨j, Nat.le_succ_of_le hj, e⟩
+    · refine ⟨n + 1, le_rfl, hp.eq_of_length_le ?_⟩
+      suffices (moveHistory tm x (n + 1) i).length ≤ (moveHistory tm x n i).length + 1 by omega
+      rw [moveHistory]
+      dsimp only
+      split
+      · omega
+      · unfold recordMove
+        split <;> simp
+
+/-- Every rearrangement needed by a work head fits in a radius bounded by that head's actual
+number of visited source cells, even if time is arbitrarily large compared with space. -/
+theorem two_pow_trig_le_spaceUsedByTape {Y : ZTrack Symbol} {J : ℕ}
+    (hV : Y.Valid J) (hB : Y.Balanced) {n : ℕ} {i : Fin k} {p : List Side}
+    (hp : p <+: moveHistory tm x n i) (s : Side) :
+    2 ^ ((Y.run J p).trig (J + p.length) s) ≤
+      (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg x) n).spaceUsedByTape i := by
+  obtain ⟨L, H, hI⟩ := exists_visitedByTapeHead_eq_Icc (tm := tm) (tm.initCfg x) n i
+  have hspan (q : List Side) (hq : q <+: p) :
+      L ≤ Side.displacement q ∧ Side.displacement q ≤ H := by
+    obtain ⟨j, hj, rfl⟩ := exists_history_of_prefix tm x n i (hq.trans hp)
+    apply Finset.mem_Icc.mp
+    rw [← hI, MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic]
+    exact ⟨j, hj, (displacement_moveHistory tm x j i).symm⟩
+  have hnonempty := hspan p List.prefix_rfl
+  have h := ZTrack.two_pow_trig_le_span hV hB p s hspan
+  unfold MultiTapeNTM.RunPath.spaceUsedByTape
+  rw [hI, Int.card_Icc]
+  omega
 
 end Turing.MultiTapeTM.HennieStearns

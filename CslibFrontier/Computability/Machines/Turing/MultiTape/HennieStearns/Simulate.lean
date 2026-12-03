@@ -164,8 +164,8 @@ private lemma actOf_rep {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol}
   funext i
   exact (hR.agree i).1
 
-/-- **A represented step.** -/
-theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}
+/-- A represented step takes positive time and confines every work head during that step. -/
+theorem rep_step_confined {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}
     {h : Cfg 2 (HSym k Symbol) (HState k State) (x.map Sum.inl)} (hR : Rep c Z J h) {q : State}
     (hq : c.state = some q) (hq' : (tm.step c).state ≠ none) {B : ℕ}
     (hB : let a := tm.tr q c.inputSymbol c.workTapeSymbols
@@ -184,7 +184,7 @@ theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : �
   have haq : a.state = some q' := by rw [← hq', hstep]; rfl
   have hact := actOf_rep tm hR q
   have hVW : ∀ i, (W i).Valid J := fun i => (hR.valid i).withCenter _
-  obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops tm q' mv
+  obtain ⟨T, J', hT, hJ', hV', hrun⟩ := runFrom_ops_confined tm q' mv
     (moveInputPos h.inputPos a.inputTape) ((c.output.map Sum.inl) ++ (a.output.map Sum.inl).toList)
     0 W J hVW (fun i _ => hB i)
   have hfirst : (hennieStearns tm).runFrom h 1 =
@@ -194,7 +194,9 @@ theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : �
     conv_lhs => rw [hR.eq]
     rw [hq, Option.map_some, step_apply, hact, haq, Option.map_some]
   have hfull := (ConfinedRun.of_time (r := 80 * B + 2) hfirst (by
-    intro l; rw [hR.workTapePos]; fin_cases l <;> simp [show |(1 : ℤ)| = 1 by decide] <;> omega)).trans hrun
+    intro l
+    rw [hR.workTapePos]
+    fin_cases l <;> simp [show |(1 : ℤ)| = 1 by decide] <;> omega)).trans hrun
   have hfinal := hfull.reaches
   refine ⟨1 + T, J', by omega, by omega, ⟨hV', fun i => ?_, ?_, ?_⟩, hfinal ▸ hfull⟩
   · -- the work tapes
@@ -221,6 +223,19 @@ theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : �
     congr 1
     simp only [Action.apply, List.map_append]
     rcases a.output <;> rfl
+
+/-- **A represented step.** -/
+theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}
+    {h : Cfg 2 (HSym k Symbol) (HState k State) (x.map Sum.inl)} (hR : Rep c Z J h) {q : State}
+    (hq : c.state = some q) (hq' : (tm.step c).state ≠ none) :
+    ∃ T J', T ≤ 1 + opsTime (moves (tm.tr q c.inputSymbol c.workTapeSymbols)) 0
+        (written (tm.tr q c.inputSymbol c.workTapeSymbols) Z) J ∧
+      Rep (tm.step c) (movedFrom (moves (tm.tr q c.inputSymbol c.workTapeSymbols)) 0
+        (written (tm.tr q c.inputSymbol c.workTapeSymbols) Z) J) J'
+        ((hennieStearns tm).runFrom h T) := by
+  obtain ⟨T, J', _, ht, hr, _⟩ := rep_step_confined tm hR hq hq' (B := 2 ^ J)
+    (fun i _ => Nat.pow_le_pow_right (by decide) (ZTrack.trig_le ((hR.valid i).withCenter _) _))
+  exact ⟨T, J', ht, hr⟩
 
 /-- **The halting step.** -/
 theorem step_halt {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}

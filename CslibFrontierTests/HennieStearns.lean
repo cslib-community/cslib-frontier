@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Tests for the Hennie–Stearns simulation
@@ -100,5 +101,72 @@ example (x : List Bool) :
   have ⟨hh, ho⟩ := roundTripMover_run x
   obtain ⟨T, hT, hhalt, hout⟩ := hennieStearns_spec roundTripMover hh
   exact ⟨T, hT.trans (by decide), hhalt, by rw [hout, ho]; rfl⟩
+
+/-- A source with no work tapes prints one symbol per transition forever. -/
+private noncomputable def printer : MultiTapeTM 0 Bool Unit :=
+  ofTr () fun _ _ _ => ⟨0, Fin.elim0, some true, some ()⟩
+
+private lemma printer_run (n : ℕ) :
+    (printer.runFrom (printer.initCfg []) n).state = some () ∧
+      (printer.runFrom (printer.initCfg []) n).output = List.replicate n true := by
+  induction n with
+  | zero => exact ⟨rfl, rfl⟩
+  | succ n ih =>
+    rw [runFrom_succ, step_of_state ih.1]
+    simp only [printer, tr_ofTr]
+    refine ⟨rfl, ?_⟩
+    change (printer.runFrom (printer.initCfg []) n).output ++ [true] = _
+    rw [ih.2, List.replicate_succ']
+
+/-- The same physical time carries the growing output, time bound and constant visited space. -/
+example (n : ℕ) :
+    let u := hennieStearns printer
+    ∃ t ≥ n, t ≤ 2 * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
+      (u.runFrom (u.initCfg []) t).output = List.replicate n (Sum.inl true) ∧
+      (MultiTapeNTM.RunPath.ofDeterministic u (u.initCfg []) t).space ≤ 10 := by
+  obtain ⟨t, ht, htime, _, hout, hs⟩ := hennieStearns_prefix
+    (x := []) printer (n := n) (fun i _ => by rw [(printer_run i).1]; decide)
+  refine ⟨t, ht, by simpa using htime, ?_, by simpa [MultiTapeNTM.RunPath.space] using hs⟩
+  rw [(printer_run n).2, List.map_replicate] at hout
+  exact hout
+
+/-- A head crossing the origin forever visits just two cells. -/
+private noncomputable def pendulum : MultiTapeTM 1 Bool Bool :=
+  ofTr false fun q _ _ => ⟨0, fun _ => (none, if q then 1 else -1), none, some (!q)⟩
+
+private lemma pendulum_position (n : ℕ) :
+    let c := pendulum.runFrom (pendulum.initCfg []) n
+    ∃ q : Bool, c.state = some q ∧ c.workTapePos 0 = if q then -1 else 0 := by
+  induction n with
+  | zero => exact ⟨false, rfl, rfl⟩
+  | succ n ih =>
+    obtain ⟨q, hq, hp⟩ := ih
+    dsimp only
+    rw [runFrom_succ, step_of_state hq]
+    simp only [pendulum, tr_ofTr]
+    refine ⟨!q, rfl, ?_⟩
+    change (pendulum.runFrom (pendulum.initCfg []) n).workTapePos 0 + _ = _
+    rw [hp]
+    cases q <;> decide
+
+/-- On an arbitrarily long run crossing between cells 0 and −1, the simulator visits at most
+650 work cells up to the very observation that certifies its amortized clock. -/
+example (n : ℕ) :
+    let u := hennieStearns pendulum
+    ∃ t ≥ n, t ≤ 82 * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
+      (MultiTapeNTM.RunPath.ofDeterministic u (u.initCfg []) t).space ≤ 650 := by
+  have hs := pendulum.spaceUsedByTape_le_card (pendulum.initCfg []) (t := n) (i := 0)
+    (S := {(-1 : ℤ), 0}) (fun m _ => by
+      obtain ⟨q, _, hp⟩ := pendulum_position m
+      rw [hp]
+      cases q <;> decide)
+  have hspace : (MultiTapeNTM.RunPath.ofDeterministic pendulum (pendulum.initCfg []) n).space ≤
+      2 := by
+    simpa [MultiTapeNTM.RunPath.space, Fin.sum_univ_one] using hs
+  obtain ⟨t, ht, htime, _, _, hu⟩ :=
+    hennieStearns_prefix (x := []) pendulum (n := n) (fun m _ => by
+      obtain ⟨q, hq, _⟩ := pendulum_position m
+      exact hq ▸ Option.some_ne_none _)
+  exact ⟨t, ht, htime, hu.trans (by omega)⟩
 
 end CslibFrontierTests.HennieStearns

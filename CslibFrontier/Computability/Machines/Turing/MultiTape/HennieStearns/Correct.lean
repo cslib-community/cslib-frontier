@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -24,10 +24,18 @@ A `k`-work-tape machine running in time `t` is simulated by the two-work-tape ma
 
 The machine represents each step of `tm` (`rep_step`) in time `1 + ∑ 80 · 2 ^ j` over the levels
 `j` of the moves of the moving tracks. Along the run, the moves of each track have the levels of
-a run of moves of a balanced track (`ZTrack.SameLen`), so by `ZTrack.cost_le` the levels of the
-at most `t` moves of each track sum to at most `t (log₂ (t + 1) + 1)`.
+a run of moves of a balanced track (`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the
+weights `2 ^ j` of these moves on each track is at most `t (log₂ (t + 1) + 1)`.
+
+The simulator’s finite control and alphabet depend on the source machine.
+The source-space estimate in `hennieStearns_prefix` is an additional bound for this physical
+implementation. Each head returns home between rearrangements, and a triggered half-zone
+fits in the interval of cells the source head has already visited.
 
 ## Main results
+
+* `Turing.MultiTapeTM.hennieStearns_prefix`: the same observation time certifies the clock,
+  the output, the halt status and the linear visited-space bound.
 
 * `Turing.MultiTapeTM.hennieStearns_spec`: the simulation in time `O(t log t)`
   ([HennieStearns1966], Theorem 1, p. 541).
@@ -49,24 +57,11 @@ variable {k : ℕ} {Symbol State : Type} (tm : MultiTapeTM k Symbol State)
 
 namespace HennieStearns
 
-/-- The histories of the tracks after one more step. -/
-private def extend (mv : Fin k → SignType) (hist : Fin k → List Side) (i : Fin k) : List Side :=
-  if mv i ≠ 0 then hist i ++ [Side.ofSign (mv i)] else hist i
-
-/-- Each move whose source prefix ends within the recorded history triggers a block of size at
-most `B`. The trigger is read from the blank track advanced by the preceding moves. -/
-def TriggersWithin (x : List Symbol) (n B : ℕ) : Prop :=
-  ∀ (i : Fin k) (pre : List Side) (s : Side), pre ++ [s] <+: moveHistory tm x n i →
-    2 ^ ((blankTrack (Symbol := Symbol)).run 0 pre).trig pre.length s ≤ B
-
-private theorem TriggersWithin.prev {x : List Symbol} {n B : ℕ} (h : TriggersWithin tm x (n + 1) B) :
-    TriggersWithin tm x n B :=
-  fun i pre s hp => h i pre s (hp.trans (moveHistory_prefix_succ tm x n i))
-
 /-- Reach the represented `n`-th live source configuration with the same physical run
 witnessing the amortized clock and the common confinement interval. -/
 private theorem reach (x : List Symbol) (n : ℕ) {B : ℕ}
-    (hn : (tm.runFrom (tm.initCfg x) n).state ≠ none) (hB : TriggersWithin tm x n B) :
+    (hn : (tm.runFrom (tm.initCfg x) n).state ≠ none)
+    (hB : (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg x) n).space ≤ B) :
     let start := (hennieStearns tm).initCfg (x.map Sum.inl)
     ∃ T Z J, n ≤ T ∧ Rep (tm.runFrom (tm.initCfg x) n) Z J ((hennieStearns tm).runFrom start T) ∧
       (∀ i, ZTrack.SameLen (Z i) ((blankTrack (Symbol := Symbol)).run 0 (moveHistory tm x n i))) ∧
@@ -85,7 +80,8 @@ private theorem reach (x : List Symbol) (n : ℕ) {B : ℕ}
       intro h
       apply hn
       rw [runFrom_succ, step_of_halt h, h]
-    obtain ⟨T, Z, J, hlow, hR, hsame, hT, hwindow⟩ := ih hn' (hB.prev tm)
+    obtain ⟨T, Z, J, hlow, hR, hsame, hT, hwindow⟩ :=
+      ih hn' ((space_mono tm _ (Nat.le_succ n)).trans hB)
     obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.1 hn'
     rw [runFrom_succ] at hn ⊢
     set c := tm.runFrom (tm.initCfg x) n
@@ -93,7 +89,7 @@ private theorem reach (x : List Symbol) (n : ℕ) {B : ℕ}
     set mv := moves a
     set W := written a Z
     let hist := moveHistory tm x n
-    have hext : moveHistory tm x (n + 1) = extend mv hist := by
+    have hext : moveHistory tm x (n + 1) = fun i => recordMove (hist i) (mv i) := by
       funext i
       simp only [moveHistory, show (tm.runFrom (tm.initCfg x) n).state = some q from hq]
       rfl
@@ -105,24 +101,25 @@ private theorem reach (x : List Symbol) (n : ℕ) {B : ℕ}
           (Side.ofSign (mv i)) := fun i => by
       rw [zero_add]
       exact ZTrack.trig_eq_of_sameLen (hVW i) (hVY i) (hsame i) _
-    have hb (i : Fin k) (hm : mv i ≠ 0) : 2 ^ (W i).trig J (srcSide mv i) ≤ B := by
-      rw [htrig, zero_add]
-      apply hB i
-      rw [hext]
-      simp [extend, hm]
-    obtain ⟨T', J', hpos, hT', hR', hwindow'⟩ := rep_step tm hR hq hn hb
+    have hb (i : Fin k) (_ : mv i ≠ 0) : 2 ^ (W i).trig J (srcSide mv i) ≤ B := by
+      rw [htrig]
+      have hr := two_pow_trig_le_spaceUsedByTape tm x (Y := blankTrack) blankTrack_valid
+        blankTrack_balanced (List.prefix_rfl (l := moveHistory tm x n i)) (Side.ofSign (mv i))
+      exact hr.trans ((Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans
+        ((space_mono tm _ (Nat.le_succ n)).trans hB))
+    obtain ⟨T', J', hpos, hT', hR', hwindow'⟩ := rep_step_confined tm hR hq hn hb
     rw [← runFrom_add] at hR'
     rw [hext]
     refine ⟨T + T', movedFrom mv 0 W J, J', by omega, hR', fun i => ?_, ?_, ?_⟩
-    · simp only [movedFrom, extend, zero_le, true_and]
+    · simp only [movedFrom, recordMove, zero_le, true_and]
       split_ifs with hm
       · rw [ZTrack.run_append, zero_add]
         exact ZTrack.sameLen_move (hVW i) (hVY i) (hsame i) _
       · exact hsame i
-    · have hcost : ∀ i, (blankTrack (Symbol := Symbol)).cost 0 (extend mv hist i) =
+    · have hcost : ∀ i, (blankTrack (Symbol := Symbol)).cost 0 (recordMove (hist i) (mv i)) =
           (blankTrack (Symbol := Symbol)).cost 0 (hist i) +
             (if mv i ≠ 0 then 2 ^ (W i).trig J (srcSide mv i) else 0) := fun i => by
-        simp only [extend]
+        simp only [recordMove]
         split_ifs
         · rw [ZTrack.cost_append, htrig]
         · rfl
@@ -138,12 +135,12 @@ private theorem reach (x : List Symbol) (n : ℕ) {B : ℕ}
       omega
     · simpa only [← runFrom_add] using hwindow.trans hwindow'
 
-
 private theorem clock_le {m n T : ℕ} (hm : m ≤ n)
     (hT : T ≤ 2 + m + ∑ i, 80 * (blankTrack (Symbol := Symbol)).cost 0 (moveHistory tm x m i)) :
     T ≤ (80 * k + 2) * (n + 1) * (Nat.log 2 (n + 1) + 1) := by
   let L := Nat.log 2 (n + 1) + 1
-  have hcost (i : Fin k) : (blankTrack (Symbol := Symbol)).cost 0 (moveHistory tm x m i) ≤ n * L := by
+  have hcost (i : Fin k) :
+      (blankTrack (Symbol := Symbol)).cost 0 (moveHistory tm x m i) ≤ n * L := by
     have hl := (length_moveHistory_le tm x m i).trans hm
     exact (ZTrack.cost_le _ blankTrack_valid blankTrack_balanced).trans
       (Nat.mul_le_mul hl (Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1))
@@ -159,25 +156,24 @@ end HennieStearns
 
 /-- At every source prefix through the first halt, the two-tape Hennie–Stearns machine realizes
 the source output and halt status on its ordinary mapped input. The same native prefix meets the
-amortized time bound and visits at most `4 * (80 * B + 2) + 2` work cells when every move so far
-has trigger weight at most `B`. The lower bound on physical time also witnesses progress for an
-infinite source run. -/
-theorem hennieStearns_prefix_of_triggersWithin {n B : ℕ}
-    (live : ∀ m < n, (tm.runFrom (tm.initCfg x) m).state ≠ none)
-    (hB : TriggersWithin tm x n B) :
+amortized time bound and visits at most `320 s + 10` work cells, where `s` counts the cells
+visited by the source through this prefix. The lower bound on physical time also witnesses
+progress along an infinite source run. -/
+theorem hennieStearns_prefix {n : ℕ}
+    (live : ∀ m < n, (tm.runFrom (tm.initCfg x) m).state ≠ none) :
     let start := (hennieStearns tm).initCfg (x.map Sum.inl)
     let source := tm.runFrom (tm.initCfg x) n
     ∃ T ≥ n, T ≤ (80 * k + 2) * (n + 1) * (Nat.log 2 (n + 1) + 1) ∧
       ((hennieStearns tm).runFrom start T).state.isNone = source.state.isNone ∧
       ((hennieStearns tm).runFrom start T).output = source.output.map Sum.inl ∧
       (MultiTapeNTM.RunPath.ofDeterministic (hennieStearns tm) start T).space ≤
-        4 * (80 * B + 2) + 2 := by
+        320 * (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg x) n).space + 10 := by
   dsimp only
   by_cases hn : (tm.runFrom (tm.initCfg x) n).state = none
   · obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show n ≠ 0 from fun h =>
       Option.some_ne_none _ (h ▸ hn))
     have hm := live m (Nat.lt_succ_self _)
-    obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x m hm (hB.prev tm)
+    obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x m hm (space_mono tm _ (Nat.le_succ m))
     obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp hm
     rw [runFrom_succ] at hn
     obtain ⟨hh, hout⟩ := step_halt tm hr hq hn
@@ -187,12 +183,15 @@ theorem hennieStearns_prefix_of_triggersWithin {n B : ℕ}
     · rw [runFrom_add, hh, runFrom_succ, hn]
       rfl
     · rw [runFrom_add, hout, runFrom_succ]
-    · exact (hennieStearns tm).space_le_of_visited_subset_Icc _ _ hlast.confined
-  · obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x n hn hB
+    · exact ((hennieStearns tm).space_le_of_visited_subset_Icc _ _ hlast.confined).trans (by
+        dsimp only
+        omega)
+  · obtain ⟨T, Z, J, hlow, hr, _, hT, hc⟩ := reach tm x n hn le_rfl
     refine ⟨T, hlow, clock_le tm (x := x) (le_refl n) (by omega), ?_,
-      congrArg Cfg.output hr.eq, (hennieStearns tm).space_le_of_visited_subset_Icc _ _ hc.confined⟩
-    rw [congrArg Cfg.state hr.eq]
-    simp [hcfg]
+      congrArg Cfg.output hr.eq, ?_⟩
+    · rw [congrArg Cfg.state hr.eq]
+      simp [hcfg]
+    · exact ((hennieStearns tm).space_le_of_visited_subset_Icc _ _ hc.confined).trans (by omega)
 
 /-- **The Hennie–Stearns theorem** ([HennieStearns1966], Theorem 1, p. 541). If the `k`-work-tape
 machine `tm` halts on `x` within `t` steps, then the two-work-tape machine `hennieStearns tm`
@@ -211,17 +210,9 @@ theorem hennieStearns_spec {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg x) t).Halt
       ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T).output =
         (tm.runFrom (tm.initCfg x) t).output.map Sum.inl := by
   obtain ⟨n, hle, hn⟩ := exists_haltsAt hhalt
-  have hb : TriggersWithin tm x n (2 ^ n) := by
-    intro i pre s hp
-    have hV : ((blankTrack (Symbol := Symbol)).run 0 pre).Valid pre.length := by
-      simpa using blankTrack_valid.run pre
-    have hl := hp.length_le.trans (length_moveHistory_le tm x n i)
-    simp only [List.length_append, List.length_singleton] at hl
-    exact Nat.pow_le_pow_right (by decide) ((ZTrack.trig_le hV s).trans (by omega))
-  obtain ⟨T, _, hT, hh, hout, _⟩ := hennieStearns_prefix_of_triggersWithin tm
-    (fun m hm => hn.not_halted hm) hb
-  refine ⟨T, hT.trans ?_, Option.isNone_iff_eq_none.mp (hh.trans (congrArg Option.isNone hn.halted)),
-    ?_⟩
+  obtain ⟨T, _, hT, hh, hout, _⟩ := hennieStearns_prefix tm (fun m hm => hn.not_halted hm)
+  refine ⟨T, hT.trans ?_,
+    Option.isNone_iff_eq_none.mp (hh.trans (congrArg Option.isNone hn.halted)), ?_⟩
   · gcongr
   · rw [hn.runFrom_eq hle]
     exact hout
