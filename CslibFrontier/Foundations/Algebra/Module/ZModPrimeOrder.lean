@@ -24,10 +24,17 @@ injection between finite types of the same size is a bijection.
 Written additively, this is the statement that every nonidentity element of a group of prime
 order `q` is a generator, with `c • g` in place of `g ^ c`.
 
+Restricted to the units of `ZMod q`, the bijection matches the nonzero scalars with the nonzero
+elements: the unit multiples of `g` are exactly the nonzero elements of the module.
+
 ## Main results
 
 * `ZMod.smul_left_bijective_of_card_eq`: if `Fintype.card G = q` and `g ≠ 0`, then `c ↦ c • g`
   is a bijection `ZMod q → G`.
+* `ZMod.units_smul_left_bijective_of_card_eq`: under the same hypotheses, `u ↦ u • g` is a
+  bijection from `(ZMod q)ˣ` to the nonzero elements of `G`.
+* `ZMod.exists_units_smul_eq_iff_ne_zero`: under the same hypotheses, `y` is a unit multiple of
+  `g` if and only if `y ≠ 0`.
 -/
 
 public section
@@ -42,5 +49,26 @@ theorem smul_left_bijective_of_card_eq (hcard : Fintype.card G = q) {g : G} (hg 
     Function.Bijective fun c : ZMod q => c • g :=
   (Fintype.bijective_iff_injective_and_card _).mpr
     ⟨smul_left_injective (ZMod q) hg, by rw [ZMod.card, hcard]⟩
+
+/-- In a `ZMod q`-module `G` with `q` elements, `q` prime, the unit multiples of a nonzero `g`
+are exactly the nonzero elements: `u ↦ u • g` is a bijection from `(ZMod q)ˣ` to
+`{x : G // x ≠ 0}`. -/
+theorem units_smul_left_bijective_of_card_eq (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) :
+    Function.Bijective fun u : (ZMod q)ˣ =>
+      (⟨u • g, (smul_ne_zero_iff_ne u).mpr hg⟩ : {x : G // x ≠ 0}) := by
+  have hbij := smul_left_bijective_of_card_eq hcard hg
+  refine ⟨fun u v h => Units.ext (hbij.injective (congrArg Subtype.val h)), fun ⟨y, hy⟩ => ?_⟩
+  obtain ⟨c, rfl⟩ := hbij.surjective y
+  exact ⟨Units.mk0 c (by rintro rfl; exact hy (zero_smul _ g)), rfl⟩
+
+/-- In a `ZMod q`-module `G` with `q` elements, `q` prime, and for `g ≠ 0`, an element `y` is a
+unit multiple of `g` if and only if `y ≠ 0`. -/
+theorem exists_units_smul_eq_iff_ne_zero (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0)
+    {y : G} : (∃ u : (ZMod q)ˣ, u • g = y) ↔ y ≠ 0 := by
+  refine ⟨?_, fun hy => ?_⟩
+  · rintro ⟨u, rfl⟩
+    exact (smul_ne_zero_iff_ne u).mpr hg
+  · obtain ⟨u, hu⟩ := (units_smul_left_bijective_of_card_eq hcard hg).surjective ⟨y, hy⟩
+    exact ⟨u, congrArg Subtype.val hu⟩
 
 end ZMod

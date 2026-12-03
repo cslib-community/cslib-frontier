@@ -386,19 +386,10 @@ nonzero elements `GT \ {0}` (`Finset.univ.erase 0`). -/
 theorem nonzeroTargetSpan_eq_erase_zero [Fintype GT] [DecidableEq GT]
     (hq : Fintype.card GT = q) (hz : P.target ≠ 0) :
     P.nonzeroTargetSpan = (Finset.univ : Finset GT).erase 0 := by
-  have hbij := ZMod.smul_left_bijective_of_card_eq hq hz
   ext y
-  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase]
-  constructor
-  · rintro ⟨u, rfl⟩
-    rw [Units.smul_def]
-    exact ⟨smul_ne_zero u.ne_zero hz, trivial⟩
-  · rintro ⟨hy0, -⟩
-    obtain ⟨c, rfl⟩ := hbij.surjective y
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      exact hy0 (zero_smul _ _)
-    exact ⟨Units.mk0 c hc0, rfl⟩
+  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase,
+    and_true]
+  exact ZMod.exists_units_smul_eq_iff_ne_zero hq hz
 
 end Params
 

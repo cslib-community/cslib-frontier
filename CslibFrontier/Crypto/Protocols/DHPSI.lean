@@ -392,18 +392,11 @@ theorem map_units_smul_eq_uniformOfFinset (hq : Fintype.card G = q) {h : G} (hh 
       PMF.uniformOfFinset ((Finset.univ : Finset G).erase 0)
         ⟨h, Finset.mem_erase.mpr ⟨hh, Finset.mem_univ h⟩⟩ := by
   let _ : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
-  have hbij := ZMod.smul_left_bijective_of_card_eq hq hh
   let S : Finset G := (Finset.univ : Finset G).erase 0
-  let _ : Nonempty S := ⟨⟨h, Finset.mem_erase.mpr ⟨hh, Finset.mem_univ h⟩⟩⟩
-  let mapUnit : (ZMod q)ˣ → S := fun α =>
-    ⟨α • h, Finset.mem_erase.mpr
-      ⟨by rw [Units.smul_def]; exact smul_ne_zero α.ne_zero hh, Finset.mem_univ _⟩⟩
-  have hbijU : Function.Bijective mapUnit := by
-    refine ⟨fun α₁ α₂ heq => Units.ext (hbij.injective (congrArg Subtype.val heq)),
-      fun ⟨y, hy⟩ => ?_⟩
-    obtain ⟨c, rfl⟩ := hbij.surjective y
-    exact ⟨Units.mk0 c (by rintro rfl; simp [S] at hy), rfl⟩
-  let e : (ZMod q)ˣ ≃ S := Equiv.ofBijective mapUnit hbijU
+  let e : (ZMod q)ˣ ≃ S :=
+    (Equiv.ofBijective _ (ZMod.units_smul_left_bijective_of_card_eq hq hh)).trans
+      (Equiv.subtypeEquivRight fun x => by simp [S])
+  let _ : Nonempty S := ⟨e 1⟩
   calc ((PMF.uniformOfFintype (ZMod q)ˣ).map fun α => α • h)
       = ((PMF.uniformOfFintype (ZMod q)ˣ).map e).map Subtype.val := by rw [PMF.map_comp]; rfl
     _ = (PMF.uniformOfFintype S).map Subtype.val := by rw [PMF.uniformOfFintype_map_equiv e]
