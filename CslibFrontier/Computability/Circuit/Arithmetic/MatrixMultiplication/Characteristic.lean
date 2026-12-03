@@ -25,8 +25,13 @@ division-free formal circuit exponent and any real threshold. The finite-field l
 
 For any field extension `L/K` the two exponents agree. A rank saving descends to a finite
 extension, and taking tensor powers there absorbs the fixed cost of restriction of scalars.
-This is the field-extension argument from the formal release accompanying
-[OpenAI][OpenAI2026MatrixExponentNineFourths], adapted to division-free formal circuits.
+The formal release of [OpenAI][OpenAI2026MatrixExponentNineFourths] proves `omega_extension`
+in `OAI.LinearAlgebra.MatrixExponent.FieldExtension` (commit `3344da5999`, line 126).
+Its circuits start with free field constants and may divide by nonzero rational functions.
+Here additions, multiplications and constant gates each cost one, and the output must agree
+with matrix multiplication as a polynomial identity. Both exponent proofs use the strict
+rank criterion. The two-input expansion is `descendWeighted` in the release's `Descent` module.
+
 Consequently fields of the same characteristic have the same exponent, and a strict saving over
 any nontrivial commutative ring occurs over some prime field of positive characteristic.
 
