@@ -11,14 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.NumberTheory.Chebyshev
 public import Mathlib.RingTheory.PowerSeries.Basic
-import Mathlib.Data.Nat.Choose.Lucas
+import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Delta-sigma modulators for fractional-N synthesis
@@ -64,10 +63,12 @@ convention.
 * `MASH.sum_output_sub` and `MASH.abs_sum_output_sub_le`: the accumulated deviation of the divide
   ratio, `Σ_{m ≤ n} (M y m − x m)`, is `−((1 − z⁻¹)^(k−1) e) n`, and for order `k + 2` its absolute
   value is at most `2^k (M − 1)`; that is, the divider phase error stays below `2^k` VCO cycles.
+  `MASH.lastAcc_runState_reset_lt` gives `e < M`, the range of the quantization error.
 * `MASH.output_mem_Icc`: for order `k + 1`, any inputs `x n ≤ M`, any accumulator seeds below `M`
   and cleared registers, every output lies in `[1 − 2^k, 2^k]`. The bound is attained (test file).
-  `MASH.output_mem_Icc_of_le` drops the condition on the registers from cycle `k + 1` on, through
-  `MASH.runOutput_eq_of_map_acc`: from cycle `k` on, the output depends only on the accumulators.
+  `MASH.output_mem_Icc_of_le` drops the condition on the registers from cycle `k + 1` on: by
+  `MASH.runOutput_eq_of_map_acc`, from that cycle on the output of the order-`(k + 1)` machine
+  depends only on its accumulators.
 * `MASH.minimalPeriod_reset`: for every order `k ≥ 1`, a constant input `F` and `0 < M`, the
   minimal period of the reset state under the next-state map is `MASH.period k (M / gcd F M)`,
   where `MASH.period k M = M · gcd(lcm(1, …, k), M^k)`, that is, `M` times `p^⌊log_p k⌋` for each
@@ -76,7 +77,8 @@ convention.
   order and with the exact gcd conditions. `MASH.period_eq` spells the formula out for orders 1
   to 4, and `MASH.output_add_period` gives the periodicity of the output. The proof reduces the
   return of the state to `M ∣ C(t, j)` for `1 ≤ j ≤ k` (Vandermonde), and that to one prime power
-  at a time, where Lucas's theorem gives the exact `p`-adic valuation of `C(t, p^m)`.
+  at a time, where Kummer's theorem (`Nat.factorization_choose`) gives the exact `p`-adic
+  valuation of `C(t, p^m)`.
 * Seeded states: `MASH.map_acc_runState_period` (from any seeds the accumulators return after
   `MASH.period k M`) and `MASH.minimalPeriod_runState_dvd` (from cycle `k` on the whole state is
   periodic, with minimal period dividing `MASH.period k M`).
@@ -107,16 +109,13 @@ this module; #10441 tracks them.
 
 ## References
 
-* D. Banerjee, *PLL Performance, Simulation, and Design*, 5th ed., Texas Instruments SNAA106C,
-  May 2017: Ch. 10, pp. 74–76 (Fig. 10.4, Eqs. 10.3–10.4, Tables 10.2–10.4); Ch. 21,
+* [Banerjee2017], Ch. 10, pp. 74–76 (Fig. 10.4, Eqs. 10.3–10.4, Tables 10.2–10.4); Ch. 21,
   pp. 170–182 (Table 21.2, Fig. 21.5, Eqs. 21.1–21.14, Table 21.7, Appendix B).
-* B. Miller, R. J. Conley, "A multiple modulator fractional divider", *IEEE Trans. Instrum.
-  Meas.* 40(3), 1991, pp. 578–583: the cascaded fractional divider (Fig. 8 and Eq. 5, p. 580)
-  and its implementation with accumulators (Fig. 10, p. 581).
-* K. Hosseini, M. P. Kennedy, "Maximum sequence length MASH digital delta-sigma modulators",
-  *IEEE Trans. Circuits Syst. I* 54(12), 2007, pp. 2628–2638: Table I and the text below it
-  (p. 2629), sequence lengths of the conventional MASH with an odd first-stage seed; the proofs
-  for orders 1 to 3 are in their reference [13] (p. 2631).
+* [MillerConley1991]: the cascaded fractional divider (Fig. 8 and Eq. 5, p. 580) and its
+  implementation with accumulators (Fig. 10, p. 581).
+* [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths of the
+  conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3 are in their
+  reference [13] (p. 2631).
 -/
 
 public section
@@ -248,7 +247,7 @@ modulator of one order less on that updated residue, with output `y'`; the outpu
 
 /-- The residue held by the last accumulator of a state (`0` for order `0`). After cycle `n` it
 is `−M` times the quantization error of that cycle. -/
-def lastAcc (s : List Stage) : ℕ := (s.getLast?.map Stage.acc).getD 0
+@[expose] def lastAcc (s : List Stage) : ℕ := (s.getLast?.map Stage.acc).getD 0
 
 private theorem reset_succ (k : ℕ) : reset (k + 1) = ⟨0, 0⟩ :: reset k := rfl
 
@@ -271,7 +270,8 @@ private theorem length_runState (M : ℕ) (x : ℕ → ℕ) (s : List Stage) (n 
   | zero => rfl
   | succ n ih => rw [runState_succ, length_step, ih]
 
-private theorem step_acc_lt {M : ℕ} (hM : 0 < M) (x : ℕ) (ss : List Stage) :
+/-- After a cycle, every accumulator holds a residue below `M`. -/
+theorem step_acc_lt {M : ℕ} (hM : 0 < M) (x : ℕ) (ss : List Stage) :
     ∀ t ∈ (step M x ss).2, t.acc < M := by
   induction ss generalizing x with
   | nil => simp [step]
@@ -279,7 +279,8 @@ private theorem step_acc_lt {M : ℕ} (hM : 0 < M) (x : ℕ) (ss : List Stage) :
     simp only [step, List.mem_cons, forall_eq_or_imp]
     exact ⟨Nat.mod_lt _ hM, ih _⟩
 
-private theorem runState_acc_lt {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) {s : List Stage}
+/-- From accumulators below `M`, the accumulators stay below `M`. -/
+theorem runState_acc_lt {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) {s : List Stage}
     (hs : ∀ t ∈ s, t.acc < M) (n : ℕ) : ∀ t ∈ runState (step M) x s n, t.acc < M := by
   cases n with
   | zero => exact hs
@@ -314,14 +315,17 @@ private theorem runOutput_cons (M : ℕ) (x : ℕ → ℕ) (s : Stage) (ss : Lis
         prev s.reg (runOutput (step M) (fun m => accum M s.acc x (m + 1)) ss) n := by
   rw [runOutput, runState_cons]; rfl
 
-private theorem lastAcc_cons (t : Stage) {ss : List Stage} (h : ss ≠ []) :
+/-- The last accumulator of a state of order at least 2 is that of its later stages. -/
+theorem lastAcc_cons (t : Stage) {ss : List Stage} (h : ss ≠ []) :
     lastAcc (t :: ss) = lastAcc ss := by
   obtain ⟨b, l, rfl⟩ := List.exists_cons_of_ne_nil h
   simp [lastAcc, List.getLast?_cons_cons]
 
-private theorem lastAcc_singleton (t : Stage) : lastAcc [t] = t.acc := rfl
+/-- The last accumulator of a state of order 1 is its accumulator. -/
+@[simp] theorem lastAcc_singleton (t : Stage) : lastAcc [t] = t.acc := rfl
 
-private theorem lastAcc_lt {M : ℕ} (hM : 0 < M) {s : List Stage} (hs : ∀ t ∈ s, t.acc < M) :
+/-- The last accumulator of a state with accumulators below `M > 0` is below `M`. -/
+theorem lastAcc_lt {M : ℕ} (hM : 0 < M) {s : List Stage} (hs : ∀ t ∈ s, t.acc < M) :
     lastAcc s < M := by
   unfold lastAcc
   cases h : s.getLast? with
@@ -333,6 +337,13 @@ private theorem lastAcc_eq_zero {s : List Stage} (hs : ∀ t ∈ s, t.acc = 0) :
   cases h : s.getLast? with
   | none => rfl
   | some a => simpa using hs a (List.mem_of_getLast? h)
+
+/-- **The quantization error lies in `(−1, 0]`.** For `0 < M`, from the reset state and for every
+input, the last accumulator is below `M` in every cycle; so in `MASH.noise_transfer` the
+quantization error `−e / M` lies in `(−1, 0]`. -/
+theorem lastAcc_runState_reset_lt {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n : ℕ) :
+    lastAcc (runState (step M) x (reset k) n) < M :=
+  lastAcc_lt hM (runState_acc_lt hM x (by simp [reset, hM]) n)
 
 /-- One stage with zero seed: `M c = x − (1 − z⁻¹) a`, where `c` is its carry and `a` its residue
 after each cycle. -/
@@ -366,7 +377,8 @@ private theorem mk_prev (u : ℕ → ℤ) :
 for every input sequence `x`, `M Y = X − (1 − z⁻¹)^(k+1) E` as formal power series over `ℤ`,
 where `E` has the residues of the last accumulator after each cycle. Coefficientwise,
 `M y n = x n − ((1 − z⁻¹)^(k+1) e) n` with zero history: the quantization error `−e / M` is
-shaped by exactly `(1 − z⁻¹)^(k+1)` (Banerjee, Eq. 10.4, p. 75). -/
+shaped by exactly `(1 − z⁻¹)^(k+1)` ([Banerjee2017], Eq. 10.4, p. 75; [MillerConley1991], Eq. 5,
+p. 580). `MASH.lastAcc_runState_reset_lt` bounds `e` by `M`. -/
 theorem noise_transfer (M : ℕ) (x : ℕ → ℕ) (k : ℕ) :
     mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 1)) n) =
       mk (fun n => (x n : ℤ)) - (1 - X) ^ (k + 1) *
@@ -436,8 +448,7 @@ theorem abs_sum_output_sub_le {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n : �
   rw [sum_output_sub, abs_neg]
   refine abs_coeff_one_sub_X_pow_mul_le (fun m => ?_) k n
   rw [coeff_mk]
-  have hlt := lastAcc_lt hM (runState_acc_lt hM x (s := reset (k + 1 + 1))
-    (by simp [reset, hM]) (m + 1))
+  have hlt := lastAcc_runState_reset_lt hM x (k + 1 + 1) (m + 1)
   omega
 
 /-- The carry of a stage with residues below `M` and inputs at most `M` is `0` or `1`. -/
@@ -483,46 +494,110 @@ theorem output_mem_Icc {M : ℕ} {x : ℕ → ℕ} (hx : ∀ n, x n ≤ M) {k : 
 
 /-! ### Period for a constant input -/
 
-/-- The accumulator after `n` cycles from seed `0` holds the sum of the inputs modulo `M`. -/
-private theorem accum_zero_eq (M : ℕ) (x : ℕ → ℕ) (n : ℕ) :
-    accum M 0 x n = (∑ m ∈ Finset.range n, x m) % M := by
-  induction n with
-  | zero => simp [accum]
-  | succ n ih => rw [accum, ih, Finset.sum_range_succ, Nat.mod_add_mod]
-
 private theorem sum_range_add_choose' (t j : ℕ) :
     ∑ m ∈ Finset.range t, (m + j).choose j = (t + j).choose (j + 1) := by
   cases t with
   | zero => simp
   | succ t => rw [Nat.sum_range_add_choose, Nat.add_right_comm]
 
-/-- The closed form of the accumulators (Banerjee, Eq. 21.4 and Table 21.7, p. 179): from the
-reset state, if the input in cycle `m` is `F · C(m + j, j)` modulo `M`, then stage `i` (from `0`)
-holds `F · C(t + j + i, j + i + 1) mod M` after `t` cycles. -/
-private theorem map_acc_runState_reset (M F : ℕ) (k : ℕ) : ∀ (j : ℕ) (x : ℕ → ℕ),
-    (∀ m, x m % M = F * (m + j).choose j % M) → ∀ t,
-    (runState (step M) x (reset k) t).map Stage.acc =
-      (List.range k).map fun i => F * (t + j + i).choose (j + i + 1) % M := by
-  induction k with
-  | zero => intro j x _ t; rw [reset, List.replicate_zero, runState_nil]; rfl
-  | succ k ih =>
-    intro j x hx t
-    have hA : ∀ t, accum M 0 x t = F * (t + j).choose (j + 1) % M := by
-      intro t
-      rw [accum_zero_eq, Finset.sum_nat_mod, Finset.sum_congr rfl (fun m _ => hx m),
-        ← Finset.sum_nat_mod, ← Finset.mul_sum, sum_range_add_choose']
-    have hx' : ∀ m, accum M 0 x (m + 1) % M = F * (m + (j + 1)).choose (j + 1) % M := by
-      intro m
-      rw [hA, Nat.mod_mod, show m + 1 + j = m + (j + 1) by omega]
-    rw [reset_succ, runState_cons, List.map_cons, ih (j + 1) _ hx' t, List.range_succ_eq_map,
-      List.map_cons, List.map_map, hA]
-    simp only [Nat.add_zero]
-    congr 1
-    apply List.map_congr_left
-    intro i _
-    simp only [Function.comp_apply]
-    rw [show t + (j + 1) + i = t + j + (i + 1) by omega,
-      show j + 1 + i + 1 = j + (i + 1) + 1 by omega]
+/-- An accumulator with seed `σ < M` holds `σ` plus the sum of its inputs, modulo `M`. -/
+private theorem accum_eq {M σ : ℕ} (hσ : σ < M) (x : ℕ → ℕ) (n : ℕ) :
+    accum M σ x n = (σ + ∑ m ∈ Finset.range n, x m) % M := by
+  induction n with
+  | zero => simp [accum, Nat.mod_eq_of_lt hσ]
+  | succ n ih => rw [accum, ih, Finset.sum_range_succ, Nat.mod_add_mod, add_assoc]
+
+/-- A stage fed `x m ≡ Σ_{j<L} f j · C(m + j, j)` holds `σ + Σ_{j<L} f j · C(t + j, j + 1)`
+after `t` cycles, modulo `M`. -/
+private theorem accum_binom {M σ L : ℕ} (hσ : σ < M) (f : ℕ → ℕ) {x : ℕ → ℕ}
+    (hx : ∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) (t : ℕ) :
+    accum M σ x t = (σ + ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1)) % M := by
+  rw [accum_eq hσ]
+  refine Nat.ModEq.add_left σ ?_
+  calc ∑ m ∈ Finset.range t, x m
+      ≡ ∑ m ∈ Finset.range t, ∑ j ∈ Finset.range L, f j * (m + j).choose j [MOD M] := by
+        unfold Nat.ModEq
+        rw [Finset.sum_nat_mod, Finset.sum_congr rfl (fun m _ => hx m), ← Finset.sum_nat_mod]
+    _ = ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1) := by
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [← Finset.mul_sum, sum_range_add_choose']
+
+/-- Prepending a seed to the coefficients of an input in the binomial basis. -/
+private def consF (σ : ℕ) (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => σ
+  | j + 1 => f j
+
+/-- The input of the next stage: if a stage with seed `σ` is fed `x m ≡ Σ_{j<L} f j C(m + j, j)`,
+its residue after cycle `m` is `Σ_{j<L+1} (consF σ f) j C(m + j, j)` modulo `M`. -/
+private theorem accum_succ_binom {M σ L : ℕ} (hσ : σ < M) (f : ℕ → ℕ) {x : ℕ → ℕ}
+    (hx : ∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) (m : ℕ) :
+    accum M σ x (m + 1) % M =
+      (∑ j ∈ Finset.range (L + 1), consF σ f j * (m + j).choose j) % M := by
+  rw [accum_binom hσ f hx, Nat.mod_mod, Finset.sum_range_succ']
+  simp only [consF, Nat.add_zero, Nat.choose_zero_right, mul_one]
+  rw [add_comm]
+  congr 2
+  exact Finset.sum_congr rfl fun j _ => by rw [show m + 1 + j = m + (j + 1) by omega]
+
+/-- The closed form of the accumulators after `t` cycles: a stage with seed `σ` fed
+`Σ_{j<L} f j · C(m + j, j)` in cycle `m` holds `σ + Σ_{j<L} f j · C(t + j, j + 1)` modulo `M`, and
+feeds the next stage the coefficients `consF σ f`. -/
+private def accForm (M t : ℕ) : ℕ → (ℕ → ℕ) → List Stage → List ℕ
+  | _, _, [] => []
+  | L, f, u :: ss => (u.acc + ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1)) % M ::
+      accForm M t (L + 1) (consF u.acc f) ss
+
+/-- **The closed form of the accumulators** (Banerjee, Eq. 21.4, p. 179, with seeds): from any
+seeds below `M`, the accumulators after `t` cycles are `accForm`. -/
+private theorem map_acc_runState {M t : ℕ} : ∀ (s : List Stage) (L : ℕ) (f : ℕ → ℕ) (x : ℕ → ℕ),
+    (∀ u ∈ s, u.acc < M) →
+      (∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) →
+      (runState (step M) x s t).map Stage.acc = accForm M t L f s
+  | [], _, _, _, _, _ => by rw [runState_nil]; rfl
+  | u :: ss, L, f, x, hs, hx => by
+    simp only [List.mem_cons, forall_eq_or_imp] at hs
+    rw [runState_cons, List.map_cons, accForm,
+      map_acc_runState ss (L + 1) _ _ hs.2 (accum_succ_binom hs.1 f hx)]
+    exact congrArg (· :: _) (accum_binom hs.1 f hx t)
+
+/-- From the reset state, stage `i` (from `0`) holds `F · C(t + a + i, a + i + 1) mod M` when the
+coefficients of its input vanish below `a` and are `F` at `a`. -/
+private theorem accForm_reset (M t F : ℕ) : ∀ (k a : ℕ) (f : ℕ → ℕ), (∀ j < a, f j = 0) →
+    f a = F → accForm M t (a + 1) f (reset k) =
+      (List.range k).map fun i => F * (t + a + i).choose (a + i + 1) % M
+  | 0, _, _, _, _ => rfl
+  | k + 1, a, f, hf, hfa => by
+    rw [reset_succ, accForm, accForm_reset M t F k (a + 1) (consF 0 f) (fun j hj => ?_) hfa,
+      List.range_succ_eq_map, List.map_cons, List.map_map, Finset.sum_range_succ,
+      Finset.sum_eq_zero fun j hj => by rw [hf j (Finset.mem_range.1 hj), zero_mul], hfa]
+    · simp only [zero_add, Nat.add_zero, Function.comp_def]
+      congr 2
+      funext i
+      rw [show t + (a + 1) + i = t + a + (i + 1) by omega,
+        show a + 1 + i + 1 = a + (i + 1) + 1 by omega]
+    · cases j with
+      | zero => rfl
+      | succ j => exact hf j (by omega)
+
+/-- The closed form is back at the seeds at a time `t` where every `C(t + j, j + 1)` that enters
+it is divisible by `M`. -/
+private theorem accForm_eq_self {M t : ℕ} : ∀ {s : List Stage} {L : ℕ} {f : ℕ → ℕ},
+    (∀ u ∈ s, u.acc < M) → (∀ j, j + 1 < L + s.length → M ∣ (t + j).choose (j + 1)) →
+      accForm M t L f s = s.map Stage.acc
+  | [], _, _, _, _ => rfl
+  | u :: ss, L, f, hs, ht => by
+    simp only [List.mem_cons, forall_eq_or_imp, List.length_cons] at hs ht
+    rw [accForm, List.map_cons, accForm_eq_self hs.2 fun j hj => ht j (by omega)]
+    obtain ⟨c, hc⟩ : M ∣ ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1) :=
+      Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (ht j (by simp at hj; omega)) _
+    rw [hc, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hs.1]
+
+/-- A seed below `M` comes back after adding `X` iff `M ∣ X`. -/
+private theorem dvd_of_add_mod_eq {M σ X : ℕ} (hσ : σ < M) (h : (σ + X) % M = σ) : M ∣ X := by
+  have : σ + X ≡ σ + 0 [MOD M] := by
+    unfold Nat.ModEq; rw [add_zero, Nat.mod_eq_of_lt hσ]; exact h
+  exact Nat.modEq_zero_iff_dvd.1 (Nat.ModEq.add_left_cancel' σ this)
 
 /-- With input `0`, a stage keeps its residue; so if a cycle with input `0` ends with every
 accumulator at zero, every accumulator was zero before it. -/
@@ -655,96 +730,60 @@ private theorem dvd_choose_add_iff {M k t : ℕ} :
       exact dvd_zero _
     · exact Dvd.dvd.mul_right (h ab.1 hpos (by omega)) _
 
-/-- Lucas: `C(p^m s − 1, p^m − 1) ≡ 1 (mod p)` for `s ≥ 1`. -/
-private theorem choose_pow_mul_sub_one_modEq {p : ℕ} [hp : Fact p.Prime] (m : ℕ) :
-    ∀ s, 1 ≤ s → (p ^ m * s - 1).choose (p ^ m - 1) ≡ 1 [MOD p] := by
-  have hp0 : 0 < p := hp.out.pos
-  have hmod : ∀ X, (p * X + (p - 1)) % p = p - 1 := fun X => by
-    rw [Nat.mul_add_mod]; exact Nat.mod_eq_of_lt (by omega)
-  have hdiv : ∀ X, (p * X + (p - 1)) / p = X := fun X => by
-    rw [Nat.mul_add_div hp0, Nat.div_eq_of_lt (by omega), add_zero]
-  have hsplit : ∀ X, 1 ≤ X → p * X - 1 = p * (X - 1) + (p - 1) := fun X hX => by
-    obtain ⟨Y, rfl⟩ : ∃ Y, X = Y + 1 := ⟨X - 1, by omega⟩
-    rw [Nat.mul_succ, Nat.add_sub_cancel, Nat.add_sub_assoc (by omega)]
-  induction m with
-  | zero => intro s _; simp [Nat.ModEq]
-  | succ m ih =>
-    intro s hs
-    have hX : 1 ≤ p ^ m * s := Nat.mul_pos (pow_pos hp0 m) hs
-    rw [pow_succ', mul_assoc, hsplit _ hX, hsplit _ (pow_pos hp0 m)]
-    have h1 := Choose.choose_modEq_choose_mod_mul_choose_div_nat (p := p)
-      (n := p * (p ^ m * s - 1) + (p - 1)) (k := p * (p ^ m - 1) + (p - 1))
-    rw [hmod, hmod, hdiv, hdiv, Nat.choose_self, one_mul] at h1
-    exact h1.trans (ih s hs)
-
 /-- The prime-power core of the period theorem: for a prime `p`, `b ≥ 1` and `k ≥ 1`, `p^b`
 divides `C(t, j)` for every `1 ≤ j ≤ k` iff `p^(b + ⌊log_p k⌋)` divides `t`. -/
 private theorem prime_pow_dvd_choose_iff {p b k t : ℕ} (hp : p.Prime) (hb : 1 ≤ b)
     (hk : 1 ≤ k) :
     (∀ j, 1 ≤ j → j ≤ k → p ^ b ∣ t.choose j) ↔ p ^ (b + Nat.log p k) ∣ t := by
-  have hp1 := hp.one_lt
-  have hcop : ∀ c x, ¬ p ∣ x → Nat.Coprime (p ^ c) x := fun c x hx =>
-    Nat.Coprime.pow_left c ((Nat.Prime.coprime_iff_not_dvd hp).2 hx)
-  have hsucc : ∀ t j, 1 ≤ t → 1 ≤ j → t * (t - 1).choose (j - 1) = t.choose j * j := by
-    intro t j ht hj
-    obtain ⟨t, rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
-    obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
-    simpa using Nat.add_one_mul_choose_eq t j
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · exact iff_of_true (fun j hj _ => by rw [Nat.choose_eq_zero_of_lt hj]; exact dvd_zero _)
+      (dvd_zero _)
+  rw [hp.pow_dvd_iff_le_factorization ht.ne']
   constructor
-  · intro h
-    rcases Nat.eq_zero_or_pos t with rfl | ht
-    · exact dvd_zero _
-    obtain ⟨w, a0, ha0, rfl⟩ := Nat.exists_eq_pow_mul_and_not_dvd ht.ne' p hp.ne_one
-    by_contra hcon
-    have hw : w < b + Nat.log p k := by
-      by_contra hw'
-      exact hcon (Dvd.dvd.mul_right (Nat.pow_dvd_pow p (by omega)) _)
-    set m := min w (Nat.log p k) with hm
-    have hpm : p ^ m ≤ k := (Nat.pow_le_pow_right hp.pos (min_le_right _ _)).trans
-      (Nat.pow_log_le_self p (by omega))
-    have hpm1 : 1 ≤ p ^ m := Nat.one_le_pow _ _ hp.pos
-    have ha0pos : 0 < a0 := Nat.pos_of_ne_zero (by rintro rfl; exact ha0 (dvd_zero p))
-    have hts : p ^ w * a0 = p ^ m * (p ^ (w - m) * a0) := by
-      rw [← mul_assoc, ← pow_add, Nat.add_sub_cancel' (min_le_left _ _)]
-    have hs1 : 1 ≤ p ^ (w - m) * a0 := Nat.mul_pos (pow_pos hp.pos _) ha0pos
-    set C' := (p ^ m * (p ^ (w - m) * a0) - 1).choose (p ^ m - 1) with hC'
-    have hC'p : ¬ p ∣ C' := by
-      intro hd
-      have h01 := (Nat.modEq_zero_iff_dvd.2 hd).symm.trans
-        (choose_pow_mul_sub_one_modEq (hp := ⟨hp⟩) m _ hs1)
-      exact hp.one_lt.ne' (Nat.eq_one_of_dvd_one ((Nat.modEq_zero_iff_dvd.1 h01.symm)))
-    have hid := hsucc (p ^ m * (p ^ (w - m) * a0)) (p ^ m) (Nat.mul_pos hpm1 hs1) hpm1
-    have hCeq : (p ^ m * (p ^ (w - m) * a0)).choose (p ^ m) = p ^ (w - m) * a0 * C' := by
-      apply Nat.eq_of_mul_eq_mul_left (pow_pos hp.pos m)
-      calc p ^ m * (p ^ m * (p ^ (w - m) * a0)).choose (p ^ m)
-          = (p ^ m * (p ^ (w - m) * a0)).choose (p ^ m) * p ^ m := mul_comm _ _
-        _ = p ^ m * (p ^ (w - m) * a0) * C' := hid.symm
-        _ = p ^ m * (p ^ (w - m) * a0 * C') := by rw [mul_assoc]
-    have hC := h (p ^ m) hpm1 hpm
-    rw [hts, hCeq, mul_assoc] at hC
-    have h2 : p ^ (w - m + 1) ∣ p ^ (w - m) * (a0 * C') :=
-      (Nat.pow_dvd_pow p (by omega)).trans hC
-    rw [pow_succ, Nat.mul_dvd_mul_iff_left (pow_pos hp.pos _)] at h2
-    rcases (Nat.Prime.dvd_mul hp).1 h2 with h3 | h3
-    · exact ha0 h3
-    · exact hC'p h3
-  · intro h j hj1 hjk
-    rcases Nat.eq_zero_or_pos t with rfl | ht
-    · rw [Nat.choose_eq_zero_of_lt (by omega)]
-      exact dvd_zero _
-    obtain ⟨c, j', hj', rfl⟩ := Nat.exists_eq_pow_mul_and_not_dvd (by omega : j ≠ 0) p hp.ne_one
-    have hj'pos : 0 < j' := Nat.pos_of_ne_zero (by rintro rfl; simp at hj1)
-    have hc : c ≤ Nat.log p k :=
-      Nat.le_log_of_pow_le hp1 ((Nat.le_mul_of_pos_right _ hj'pos).trans hjk)
-    have hid := hsucc t (p ^ c * j') ht hj1
-    have h2 : p ^ b * p ^ c ∣ t.choose (p ^ c * j') * j' * p ^ c := by
-      have h3 : p ^ (b + c) ∣ t * (t - 1).choose (p ^ c * j' - 1) :=
-        (Nat.pow_dvd_pow p (by omega)).trans (h.trans (Dvd.intro _ rfl))
-      rw [hid, pow_add] at h3
-      rwa [show t.choose (p ^ c * j') * (p ^ c * j') = t.choose (p ^ c * j') * j' * p ^ c by
-        ring] at h3
-    rw [Nat.mul_dvd_mul_iff_right (pow_pos hp.pos c)] at h2
-    exact (hcop b j' hj').dvd_of_dvd_mul_right h2
+  · -- test `j = p^m` with `m = min (v_p t) ⌊log_p k⌋`: `v_p C(t, p^m) = v_p t - m`
+    intro h
+    set m := min (t.factorization p) (Nat.log p k) with hm
+    have hpm : p ^ m ∣ t := (Nat.pow_dvd_pow p (min_le_left _ _)).trans (Nat.ordProj_dvd t p)
+    have hm0 : 0 < p ^ m := pow_pos hp.pos m
+    have hmt : p ^ m ≤ t := Nat.le_of_dvd ht hpm
+    -- Kummer: adding `p^m - 1` and the multiple `t - p^m` of `p^m` has no carries
+    have h0 : ((t - 1).choose (p ^ m - 1)).factorization p = 0 := by
+      rw [Nat.factorization_choose hp (by omega) (Nat.lt_succ_self _), Finset.card_eq_zero,
+        Finset.filter_eq_empty_iff]
+      intro i _
+      have hd : p ^ m ∣ t - 1 - (p ^ m - 1) := by
+        rw [show t - 1 - (p ^ m - 1) = t - p ^ m by omega]; exact Nat.dvd_sub hpm dvd_rfl
+      have hlt := Nat.mod_lt (p ^ m - 1) (pow_pos hp.pos i)
+      rcases le_or_gt i m with him | hmi
+      · rw [Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow p him).trans hd)]
+        omega
+      · obtain ⟨c, hc⟩ := (Nat.dvd_mod_iff (Nat.pow_dvd_pow p hmi.le)).2 hd
+        obtain ⟨d, hd'⟩ := Nat.pow_dvd_pow p hmi.le
+        have hr := Nat.mod_lt (t - 1 - (p ^ m - 1)) (pow_pos hp.pos i)
+        rw [hc, hd'] at hr
+        have hcd : p ^ m * c + p ^ m ≤ p ^ m * d := by
+          rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ (Nat.lt_of_mul_lt_mul_left hr)
+        rw [Nat.mod_eq_of_lt (by have := Nat.pow_lt_pow_right hp.one_lt hmi; omega), hc, hd']
+        omega
+    have key := Nat.add_one_mul_choose_eq (t - 1) (p ^ m - 1)
+    rw [Nat.sub_add_cancel ht, Nat.sub_add_cancel hm0] at key
+    have hC : t.choose (p ^ m) ≠ 0 := (Nat.choose_pos hmt).ne'
+    have hv := congrArg (fun n => n.factorization p) key
+    rw [Nat.factorization_mul ht.ne' (Nat.choose_pos (by omega)).ne',
+      Nat.factorization_mul hC hm0.ne', Finsupp.add_apply, Finsupp.add_apply, h0,
+      Nat.factorization_pow_self hp] at hv
+    have hb' := (hp.pow_dvd_iff_le_factorization hC).1 (h _ hm0 ((Nat.pow_le_pow_right hp.pos
+      (min_le_right _ _)).trans (Nat.pow_log_le_self p (by omega))))
+    omega
+  · -- `v_p t ≤ v_p C(t, j) + v_p j` and `v_p j ≤ ⌊log_p k⌋`
+    intro h j hj1 hjk
+    rcases lt_or_ge t j with htj | hjt
+    · rw [Nat.choose_eq_zero_of_lt htj]; exact dvd_zero _
+    rw [hp.pow_dvd_iff_le_factorization (Nat.choose_pos hjt).ne']
+    have h1 := Nat.factorization_le_factorization_choose_add (p := p) hjt (by omega)
+    have h2 : j.factorization p ≤ Nat.log p k :=
+      Nat.le_log_of_pow_le hp.one_lt ((Nat.ordProj_le p (by omega)).trans hjk)
+    omega
 
 /-- The prime-power form of `MASH.period k M ∣ t`. -/
 private theorem period_dvd_iff {k M t : ℕ} (hM : 0 < M) (hk : 1 ≤ k) :
@@ -830,7 +869,8 @@ theorem minimalPeriod_reset {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 �
     intro t
     rw [Function.IsPeriodicPt, Function.IsFixedPt, ← runState_const,
       ← dvd_choose_iff hM' hk]
-    have hmap := map_acc_runState_reset M F k 0 (fun _ => F) (fun m => by simp) t
+    have hmap := (map_acc_runState (t := t) (reset k) 1 (fun _ => F) (fun _ => F)
+      (by simp [reset, hM]) (fun m => by simp)).trans (accForm_reset M t F k 0 _ (by simp) rfl)
     have hacc : (∀ u ∈ runState (step M) (fun _ => F) (reset k) t, u.acc = 0) ↔
         ∀ i < k, M / Nat.gcd F M ∣ (t + i).choose (i + 1) := by
       rw [← List.forall_mem_map (f := Stage.acc) (P := (· = 0)), hmap]
@@ -879,57 +919,6 @@ theorem period_eq {k : ℕ} (hk1 : 1 ≤ k) (hk4 : k ≤ 4) (M : ℕ) :
 
 /-! ### Seeded states -/
 
-/-- An accumulator with seed `σ < M` holds `σ` plus the sum of its inputs, modulo `M`. -/
-private theorem accum_eq {M σ : ℕ} (hσ : σ < M) (x : ℕ → ℕ) (n : ℕ) :
-    accum M σ x n = (σ + ∑ m ∈ Finset.range n, x m) % M := by
-  induction n with
-  | zero => simp [accum, Nat.mod_eq_of_lt hσ]
-  | succ n ih => rw [accum, ih, Finset.sum_range_succ, Nat.mod_add_mod, add_assoc]
-
-/-- A stage fed `x m ≡ Σ_{j<L} f j · C(m + j, j)` holds `σ + Σ_{j<L} f j · C(t + j, j + 1)`
-after `t` cycles, modulo `M`. -/
-private theorem accum_binom {M σ L : ℕ} (hσ : σ < M) (f : ℕ → ℕ) {x : ℕ → ℕ}
-    (hx : ∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) (t : ℕ) :
-    accum M σ x t = (σ + ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1)) % M := by
-  rw [accum_eq hσ]
-  refine Nat.ModEq.add_left σ ?_
-  calc ∑ m ∈ Finset.range t, x m
-      ≡ ∑ m ∈ Finset.range t, ∑ j ∈ Finset.range L, f j * (m + j).choose j [MOD M] := by
-        unfold Nat.ModEq
-        rw [Finset.sum_nat_mod, Finset.sum_congr rfl (fun m _ => hx m), ← Finset.sum_nat_mod]
-    _ = ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1) := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [← Finset.mul_sum, sum_range_add_choose']
-
-/-- From any seeds, the accumulators are back at their seeds at a time `t` where every
-`C(t + j, j + 1)` that enters the closed form is divisible by `M`. -/
-private theorem map_acc_runState_eq {M t : ℕ} :
-    ∀ (s : List Stage) (L : ℕ) (f : ℕ → ℕ) (x : ℕ → ℕ), (∀ u ∈ s, u.acc < M) →
-      (∀ m, x m % M = (∑ j ∈ Finset.range L, f j * (m + j).choose j) % M) →
-      (∀ j, j + 1 < L + s.length → M ∣ (t + j).choose (j + 1)) →
-      (runState (step M) x s t).map Stage.acc = s.map Stage.acc
-  | [], _, _, _, _, _, _ => by rw [runState_nil]
-  | u :: ss, L, f, x, hs, hx, ht => by
-    simp only [List.mem_cons, forall_eq_or_imp] at hs
-    rw [runState_cons, List.map_cons, List.map_cons]
-    congr 1
-    · have h0 : M ∣ ∑ j ∈ Finset.range L, f j * (t + j).choose (j + 1) :=
-        Finset.dvd_sum fun j hj => Dvd.dvd.mul_left
-          (ht j (by simp only [Finset.mem_range, List.length_cons] at hj ⊢; omega)) _
-      obtain ⟨c, hc⟩ := h0
-      change accum M u.acc x t = u.acc
-      rw [accum_binom hs.1 f hx, hc, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hs.1]
-    · refine map_acc_runState_eq ss (L + 1) (fun j => if j = 0 then u.acc else f (j - 1)) _
-        hs.2 (fun m => ?_) (fun j hj => ht j (by simp only [List.length_cons]; omega))
-      rw [accum_binom hs.1 f hx, Nat.mod_mod, Finset.sum_range_succ']
-      simp only [Nat.add_zero, Nat.choose_zero_right, mul_one, Nat.add_one_ne_zero,
-        ↓reduceIte, Nat.add_sub_cancel]
-      rw [add_comm]
-      congr 2
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [show m + 1 + j = m + (j + 1) by omega]
-
 /-- **From any seeds, the accumulators return after `MASH.period`.** For `0 < M`, a constant input
 `F` and any state of order `k` whose accumulators are below `M` (registers arbitrary), the
 accumulators are back at their seeds after every multiple of `MASH.period k M` cycles. -/
@@ -939,7 +928,8 @@ theorem map_acc_runState_period {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage
       s.map Stage.acc := by
   rcases Nat.eq_zero_or_pos s.length with h0 | hk
   · rw [List.length_eq_zero_iff.1 h0, runState_nil]
-  refine map_acc_runState_eq s 1 (fun _ => F) _ hs (fun m => by simp) fun j hj => ?_
+  refine (map_acc_runState s 1 (fun _ => F) _ hs (fun m => by simp)).trans
+    (accForm_eq_self hs fun j hj => ?_)
   exact (dvd_choose_iff hM hk _).2 (dvd_mul_left _ q) j (by omega)
 
 /-- **From cycle `k` on, the output depends only on the accumulators.** Two states of order `k`
@@ -1035,52 +1025,36 @@ private theorem two_pow_dvd_of_odd {n F σ₁ σ₂ t : ℕ} (hn : 1 ≤ n) (hod
   have ha : a ≤ n := by
     by_contra ha
     exact hcon (Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (by omega)) _)
-  have hcop : ∀ c, Nat.Coprime (2 ^ c) u := fun c =>
-    Nat.Coprime.pow_left c ((Nat.Prime.coprime_iff_not_dvd Nat.prime_two).2 hu)
-  have e2 : (2 ^ a * u + 1).choose 2 * 2 = (2 ^ a * u + 1) * (2 ^ a * u) := by
-    have := Nat.add_one_mul_choose_eq (2 ^ a * u) 1
-    simp only [Nat.choose_one_right] at this
-    linarith
+  -- `u` is odd, so `2^(n - a) ∣ F`
+  have hF : 2 ^ (n - a) ∣ F := by
+    refine (Nat.Coprime.pow_left _ ((Nat.Prime.coprime_iff_not_dvd Nat.prime_two).2 hu)
+      ).dvd_of_dvd_mul_right (Nat.dvd_of_mul_dvd_mul_right (pow_pos two_pos a) ?_)
+    rw [← pow_add, Nat.sub_add_cancel ha]
+    convert h1 using 1
+    ring
   rcases Nat.eq_zero_or_pos a with rfl | hapos
   · -- `t` odd: `2^n ∣ F`, so `2^n ∣ σ₁ t`, impossible.
-    simp only [pow_zero, one_mul] at h1 h2
-    have hF : 2 ^ n ∣ F := (hcop n).dvd_of_dvd_mul_right h1
-    have h4 : 2 ^ n ∣ σ₁ * u := (Nat.dvd_add_left (Dvd.dvd.mul_right hF _)).1 h2
-    have h5 : 2 ∣ σ₁ * u := (dvd_pow_self 2 (by omega)).trans h4
-    exact (Nat.not_even_iff_odd.2 (hodd.mul huodd)) (even_iff_two_dvd.2 h5)
-  · obtain ⟨b, rfl⟩ : ∃ b, a = b + 1 := ⟨a - 1, by omega⟩
-    have hF : 2 ^ (n - (b + 1)) ∣ F := by
-      have h1' : 2 ^ (n - (b + 1)) * 2 ^ (b + 1) ∣ F * u * 2 ^ (b + 1) := by
-        rw [← pow_add, Nat.sub_add_cancel ha]
-        rwa [show F * u * 2 ^ (b + 1) = F * (2 ^ (b + 1) * u) by ring]
-      rw [Nat.mul_dvd_mul_iff_right (pow_pos (by norm_num) _)] at h1'
-      exact (hcop _).dvd_of_dvd_mul_right h1'
-    -- `C(t + 1, 2) = (t + 1) 2^b u` and `2^(b+1) ∣ C(t + 2, 3)`.
+    simp only [pow_zero, one_mul, Nat.sub_zero] at h2 hF
+    have h4 : 2 ∣ σ₁ * u := (dvd_pow_self 2 (by omega)).trans
+      ((Nat.dvd_add_left (Dvd.dvd.mul_right hF _)).1 h2)
+    exact (Nat.not_even_iff_odd.2 (hodd.mul huodd)) (even_iff_two_dvd.2 h4)
+  · -- `C(t + 1, 2) = (t + 1) 2^b u` and `2^(b+1) ∣ C(t + 2, 3)`, so `2^(b+1) ∣ σ₁ C(t + 1, 2)`.
+    obtain ⟨b, rfl⟩ : ∃ b, a = b + 1 := ⟨a - 1, by omega⟩
     have hC2 : (2 ^ (b + 1) * u + 1).choose 2 = (2 ^ (b + 1) * u + 1) * (2 ^ b * u) := by
-      apply Nat.eq_of_mul_eq_mul_right (by norm_num : 0 < 2)
-      rw [e2, pow_succ]
-      ring
-    have e3 : (2 ^ (b + 1) * u + 2).choose 3 * 3 =
-        (2 ^ (b + 1) * u + 2) * (2 ^ (b + 1) * u + 1).choose 2 := by
-      have := Nat.add_one_mul_choose_eq (2 ^ (b + 1) * u + 1) 2
-      linarith
+      rw [Nat.choose_two_right, Nat.add_sub_cancel, show (2 ^ (b + 1) * u + 1) * (2 ^ (b + 1) * u)
+        = 2 * ((2 ^ (b + 1) * u + 1) * (2 ^ b * u)) by ring, Nat.mul_div_cancel_left _ two_pos]
     have hC3 : 2 ^ (b + 1) ∣ (2 ^ (b + 1) * u + 2).choose 3 := by
-      have h6 : 2 ^ (b + 1) ∣ (2 ^ (b + 1) * u + 2).choose 3 * 3 := by
-        rw [e3, hC2]
-        exact Dvd.intro ((2 ^ b * u + 1) * (2 ^ (b + 1) * u + 1) * u) (by rw [pow_succ]; ring)
-      exact (Nat.Coprime.pow_left _ (by norm_num : Nat.Coprime 2 3)).dvd_of_dvd_mul_right h6
-    have hFC : 2 ^ n ∣ F * (2 ^ (b + 1) * u + 2).choose 3 := by
-      rw [show n = n - (b + 1) + (b + 1) by omega, pow_add]
-      exact Nat.mul_dvd_mul hF hC3
-    have h7 : 2 ^ n ∣ σ₂ * (2 ^ (b + 1) * u) + σ₁ * (2 ^ (b + 1) * u + 1).choose 2 :=
-      (Nat.dvd_add_left hFC).1 h3
-    have h8 : 2 ^ (b + 1) ∣ σ₁ * (2 ^ (b + 1) * u + 1).choose 2 :=
-      (Nat.dvd_add_right (Dvd.dvd.mul_left (Dvd.intro u rfl) σ₂)).1
-        ((Nat.pow_dvd_pow 2 ha).trans h7)
+      refine (Nat.Coprime.pow_left _ (by norm_num : Nat.Coprime 2 3)).dvd_of_dvd_mul_right ?_
+      rw [← Nat.add_one_mul_choose_eq, hC2]
+      exact Dvd.intro ((2 ^ b * u + 1) * (2 ^ (b + 1) * u + 1) * u) (by ring)
+    have h7 : 2 ^ (b + 1) ∣ σ₂ * (2 ^ (b + 1) * u) + σ₁ * (2 ^ (b + 1) * u + 1).choose 2 :=
+      (Nat.pow_dvd_pow 2 ha).trans ((Nat.dvd_add_left (by
+        rw [show n = n - (b + 1) + (b + 1) by omega, pow_add]; exact Nat.mul_dvd_mul hF hC3)).1 h3)
+    have h8 := (Nat.dvd_add_right (Dvd.dvd.mul_left (Dvd.intro u rfl) σ₂)).1 h7
     rw [hC2, show σ₁ * ((2 ^ (b + 1) * u + 1) * (2 ^ b * u)) =
       2 ^ b * (σ₁ * (2 ^ (b + 1) * u + 1) * u) by ring, pow_succ,
-      Nat.mul_dvd_mul_iff_left (pow_pos (by norm_num) _)] at h8
-    have hodd2 : Odd (2 ^ (b + 1) * u + 1) := ⟨2 ^ b * u, by rw [pow_succ]; ring⟩
+      Nat.mul_dvd_mul_iff_left (pow_pos two_pos _)] at h8
+    have hodd2 : Odd (2 ^ (b + 1) * u + 1) := ⟨2 ^ b * u, by ring⟩
     exact (Nat.not_even_iff_odd.2 ((hodd.mul hodd2).mul huodd)) (even_iff_two_dvd.2 h8)
 
 /-- **An odd seed in the first stage forces the maximal period** (Hosseini and Kennedy, Table I
@@ -1102,64 +1076,11 @@ theorem map_acc_runState_eq_iff_of_odd {n : ℕ} (F : ℕ) {u₁ u₂ u₃ : Sta
   have hs : ∀ u ∈ [u₁, u₂, u₃], u.acc < 2 ^ n := by simp [h₁, h₂, h₃]
   constructor
   · intro h
-    rw [runState_cons, runState_cons, runState_cons, runState_nil] at h
-    simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at h
-    obtain ⟨hA, hB, hC⟩ := h
-    -- the closed forms of the three accumulators
-    have x1 : ∀ m, (fun _ => F) m % 2 ^ n =
-        (∑ j ∈ Finset.range 1, (fun _ => F) j * (m + j).choose j) % 2 ^ n := by simp
-    have x2 : ∀ m, accum (2 ^ n) u₁.acc (fun _ => F) (m + 1) % 2 ^ n =
-        (∑ j ∈ Finset.range 2,
-          (fun j => match j with | 0 => u₁.acc | _ => F) j * (m + j).choose j) % 2 ^ n := by
-      intro m
-      rw [accum_binom h₁ _ x1, Nat.mod_mod]
-      congr 1
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, add_zero,
-        Nat.choose_zero_right, Nat.choose_one_right, mul_one]
-    have x3 : ∀ m, accum (2 ^ n) u₂.acc
-        (fun m => accum (2 ^ n) u₁.acc (fun _ => F) (m + 1)) (m + 1) % 2 ^ n =
-        (∑ j ∈ Finset.range 3,
-          (fun j => match j with | 0 => u₂.acc | 1 => u₁.acc | _ => F) j *
-            (m + j).choose j) % 2 ^ n := by
-      intro m
-      rw [accum_binom h₂ _ x2, Nat.mod_mod]
-      congr 1
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, add_zero,
-        Nat.choose_zero_right, Nat.choose_one_right, mul_one]
-      ring_nf
-    have hA' : u₁.acc = (u₁.acc + F * t) % 2 ^ n := by
-      have e := accum_binom h₁ _ x1 t
-      rw [hA] at e
-      refine e.trans ?_
-      congr 1
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, add_zero,
-        Nat.choose_one_right]
-    have hB' : u₂.acc = (u₂.acc + (u₁.acc * t + F * (t + 1).choose 2)) % 2 ^ n := by
-      have e := accum_binom h₂ _ x2 t
-      rw [hB] at e
-      refine e.trans ?_
-      congr 1
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, add_zero,
-        Nat.choose_one_right]
-    have hC' : u₃.acc = (u₃.acc + (u₂.acc * t + u₁.acc * (t + 1).choose 2 +
-        F * (t + 2).choose 3)) % 2 ^ n := by
-      have e := accum_binom h₃ _ x3 t
-      rw [hC] at e
-      refine e.trans ?_
-      congr 1
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, add_zero,
-        Nat.choose_one_right]
-    have cancel : ∀ {σ X : ℕ}, σ < 2 ^ n → σ = (σ + X) % 2 ^ n → 2 ^ n ∣ X := by
-      intro σ X hσ hX
-      have : σ + X ≡ σ + 0 [MOD 2 ^ n] := by
-        unfold Nat.ModEq
-        rw [add_zero, Nat.mod_eq_of_lt hσ]
-        exact hX.symm
-      exact Nat.modEq_zero_iff_dvd.1 (Nat.ModEq.add_left_cancel' σ this)
-    have d1 := cancel h₁ hA'
-    have d2 := cancel h₂ hB'
-    have d3 := cancel h₃ hC'
-    exact two_pow_dvd_of_odd hn hodd d1 d2 d3
+    rw [map_acc_runState _ 1 (fun _ => F) _ hs (fun m => by simp)] at h
+    simp only [accForm, consF, Finset.sum_range_succ, Finset.sum_range_zero, List.cons.injEq,
+      zero_add, Nat.add_zero, Nat.choose_one_right, and_true] at h
+    exact two_pow_dvd_of_odd hn hodd (dvd_of_add_mod_eq h₁ h.1) (dvd_of_add_mod_eq h₂ h.2.1)
+      (dvd_of_add_mod_eq h₃ h.2.2)
   · rintro ⟨q, rfl⟩
     have := map_acc_runState_period (M := 2 ^ n) (by positivity) F hs q
     rw [show [u₁, u₂, u₃].length = 3 from rfl, period_three_two_pow hn] at this
