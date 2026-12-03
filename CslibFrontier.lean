@@ -373,6 +373,7 @@ public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Crypto.Protocols.PIR.Interactive
 public import CslibFrontier.Foundations.Data.List.ListsUpTo
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Layout
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ShortRegisters
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Layout
 public import CslibFrontier.Algorithms.Lean.CDCL.CertificateSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
@@ -12522,6 +12523,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothInteractive
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DecisionSpace
 public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ModularCoinTape
 public import CslibFrontier.Logics.BooleanClone.Affine
