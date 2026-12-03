@@ -156,38 +156,17 @@ theorem card_needInputs_ge_of_sparse {f : BooleanFunction n} {B : ℕ}
     (hSparse : (acceptingTables f).card ≤ 2 ^ B)
     (b : Bool) (hb : f (fun _ => b) = true) :
     n ≤ (needInputs c.program (c.outputs 0) b).card + B := by
-  classical
-  let fixed := needInputs c.program (c.outputs 0) b
-  let free := (Finset.univ : Finset (Fin n)) \ fixed
-  let center : BitString n := fun _ => b
-  have hRoot : cornerValue c.program b (c.outputs 0) = true := by
-    change c.eval interpretation center 0 = true
-    exact (congrFun (hc center) 0).trans hb
-  let embed (u : free → Bool) (i : Fin n) : Bool :=
-    if hi : i ∈ free then u ⟨i, hi⟩ else b
-  have hAcc (u : free → Bool) : embed u ∈ acceptingTables f := by
-    rw [mem_acceptingTables]
-    have hTrace := agrees_on_needCorner c.program (c.outputs 0) b hRoot (embed u) fun i hi => by
-      have hNot : i ∉ free := fun h => (Finset.mem_sdiff.mp h).2 hi
-      simp [embed, hNot]
-    change c.eval interpretation (embed u) 0 = true at hTrace
-    rw [hc] at hTrace
-    exact hTrace
-  let into (u : free → Bool) : acceptingTables f := ⟨embed u, hAcc u⟩
-  have hInj : Function.Injective into := by
-    intro u v huv
-    funext i
-    simpa [into, embed, i.property] using congrFun (congrArg Subtype.val huv) i.val
-  have hCard : Fintype.card (free → Bool) ≤ (acceptingTables f).card := by
-    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective into hInj
-  have hCard' : Fintype.card (free → Bool) ≤ 2 ^ B := hCard.trans hSparse
-  simp only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] at hCard'
-  have hFree : free.card ≤ B := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hCard'
-  have hSplit := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ fixed)
-  simp only [Finset.card_univ, Fintype.card_fin] at hSplit
-  change free.card + fixed.card = n at hSplit
-  change n ≤ fixed.card + B
+  have hRoot : cornerValue c.program b (c.outputs 0) = true :=
+    (congrFun (hc (fun _ => b)) 0).trans hb
+  have hFree := card_univ_sdiff_le_of_accepts_agreeing hSparse
+    (fun _ => b) (needInputs c.program (c.outputs 0) b) (fun x hx => by
+      have hTrace := agrees_on_needCorner c.program (c.outputs 0) b hRoot x hx
+      change c.eval interpretation x 0 = true at hTrace
+      rwa [hc] at hTrace)
+  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
+    Fintype.card_fin] at hFree
   omega
+
 private theorem card_req_le (p : Program signature n g) (root : Wire n g) (k : Fin g) :
     (req p root k).card ≤ (valSet p root k).card + 1 := by
   classical
