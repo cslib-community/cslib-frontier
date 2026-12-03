@@ -221,19 +221,13 @@ private theorem exists_seedBits_le :
   set N := (dropDelimited w).length with hN
   set b := Nat.clog 2 (V.witnessLen (undelimit w))
   have hb : b ≤ B * ((undelimit w).length + 1) := hB _
-  have hx1 : (undelimit w).length + 1 ≤ N := by
-    rw [hz]
-    exact Nat.le_self_pow (by norm_num) _
   have hmono : ∀ e, e ≤ A → (N + 1) ^ e ≤ (N + 1) ^ A :=
     fun e he => Nat.pow_le_pow_right (by omega) he
   have hb2 : b ^ 2 ≤ A * (N + 1) :=
     calc b ^ 2 ≤ (B * ((undelimit w).length + 1)) ^ 2 := Nat.pow_le_pow_left hb 2
       _ = B ^ 2 * N := by rw [mul_pow, hz]
       _ ≤ A * (N + 1) := Nat.mul_le_mul (by omega) (Nat.le_succ N)
-  have hb1 : b ≤ A * (N + 1) ^ A :=
-    hb.trans (Nat.mul_le_mul (by omega) ((hx1.trans (Nat.le_succ N)).trans
-      (Nat.le_self_pow (by omega) _)))
-  have hseed := hk0 b (S.eval N) (p.eval N) N hb2 hb1
+  have hseed := hk0 b (S.eval N) (p.eval N) N hb2
     ((hS N).trans (Nat.mul_le_mul (by omega) (hmono dS (by omega))))
     ((hp N).trans (Nat.mul_le_mul (by omega) (hmono dp (by omega))))
   refine hseed.trans (Nat.mul_le_mul_left _ ?_)
@@ -303,10 +297,7 @@ private theorem exists_time_le (hU : ComputableInPolyTime U encWordCert encBool)
     · simp only [hok, Bool.false_eq_true, ↓reduceIte] at hT'
       calc T (w, c) ≤ C * X ^ d + 0 := hT'
         _ ≤ (C + Cc + CV + Cs) * P := by rw [add_mul, add_mul, add_mul]; omega
-  have hPE : P = 2 ^ E * 2 ^ (E * n) := by
-    change 2 ^ (E * (n + 1)) = _
-    rw [← pow_add, mul_add_one, add_comm]
-  rw [mul_assoc, ← hPE]
+  rw [mul_assoc, ← pow_add, add_comm E, ← mul_add_one]
   exact hmain
 
 /-- **The exponential-time derandomizing language is in `NE`.** -/

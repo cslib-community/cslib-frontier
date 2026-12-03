@@ -39,48 +39,11 @@ public section
 
 namespace Cslib.Complexity.EasyWitness
 
-/-- The size bound of `exists_complexity_test_le` for an instance of length `n`. -/
-private theorem complexity_test_le_aux {q p : Polynomial ℕ} {V : List Bool × List Bool → Bool}
-    {L : Language Bool} (hVL : ∀ a, V a = true ↔ encProd encBits encBits a ∈ L) {c : ℕ}
-    (hc : L ∈ SIZE fun n => c * (n + 1) ^ c) (n : ℕ) (z : List Bool) (hzn : z.length = n)
-    (y : Fin (q.eval n) → Bool) :
-    complexity interpretation
-      (single fun ρ : BitString (p.eval n) => V (z, List.ofFn y ++ List.ofFn ρ)) ≤
-      c * (2 * n + 2 + q.eval n + p.eval n) ^ c + 6 := by
-  have hz : encBits z = List.ofFn (BitString.ofList n z) := by
-    rw [BitString.ofFn_ofList hzn]
-    rfl
-  have h1 : (fun ρ : BitString (p.eval n) => V (z, List.ofFn y ++ List.ofFn ρ)) =
-      fun ρ => framedSlice L n (q.eval n + p.eval n)
-        (substitute (prependInputs (BitString.ofList n z))
-          (substitute (prependInputs y) ρ)) := by
-    funext ρ
-    rw [substitute_prependInputs, substitute_prependInputs, Bool.eq_iff_iff]
-    exact verifier_eq_true_iff hVL hz _ (Fin.append y ρ) (List.ofFn_fin_append y ρ).symm
-  have hF : complexity interpretation (single (framedSlice L n (q.eval n + p.eval n))) ≤
-      c * (2 * n + 2 + q.eval n + p.eval n) ^ c + 2 := by
-    have h2 := complexity_substitute_le (frameWiring n (q.eval n + p.eval n))
-      (L.slice (2 * n + 1 + (q.eval n + p.eval n)))
-    have h3 : complexity interpretation (single (L.slice (2 * n + 1 + (q.eval n + p.eval n)))) ≤
-        c * (2 * n + 1 + (q.eval n + p.eval n) + 1) ^ c := hc _
-    have h4 : 2 * n + 1 + (q.eval n + p.eval n) + 1 = 2 * n + 2 + q.eval n + p.eval n := by
-      omega
-    rw [h4] at h3
-    exact h2.trans (Nat.add_le_add_right h3 2)
-  rw [h1]
-  have h5 := complexity_substitute_le (prependInputs y : Fin (q.eval n + p.eval n) → _)
-    (fun x => framedSlice L n (q.eval n + p.eval n)
-      (substitute (prependInputs (BitString.ofList n z)) x))
-  have h6 := complexity_substitute_le
-    (prependInputs (BitString.ofList n z) : Fin (n + (q.eval n + p.eval n)) → _)
-    (framedSlice L n (q.eval n + p.eval n))
-  exact h5.trans ((Nat.add_le_add_right h6 2).trans (by omega))
-
 /-- **Arthur's tests are small.** For a polynomial-time verifier there is a polynomial `S` such
 that, for every instance `z` and every proof `y`, the Boolean function of the random string
 `ρ ↦ V (z, y ++ ρ)` has circuit complexity at most `S (|z|)`: the circuit for the verifier on
 inputs of the given length has polynomial size, and fixing the instance and the proof as constants
-costs two gates each. -/
+costs two gates. -/
 theorem exists_complexity_test_le {q p : Polynomial ℕ} {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     ∃ S : Polynomial ℕ, ∀ (z : List Bool) (y : Fin (q.eval z.length) → Bool),
@@ -89,9 +52,20 @@ theorem exists_complexity_test_le {q p : Polynomial ℕ} {V : List Bool × List 
         S.eval z.length := by
   obtain ⟨L, hL, hVL⟩ := PPoly.exists_of_polyTime hV
   obtain ⟨c, hc⟩ := mem_PPoly_iff_exists_mem_SIZE.mp hL
-  refine ⟨Polynomial.C c * (2 * Polynomial.X + 2 + q + p) ^ c + 6, fun z y => ?_⟩
-  have := complexity_test_le_aux (p := p) hVL hc z.length z rfl y
-  simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
-    Polynomial.eval_X, Polynomial.eval_ofNat] using this
+  refine ⟨Polynomial.C c * (2 * Polynomial.X + 2 + q + p) ^ c + 2, fun z y => ?_⟩
+  refine (complexity_le_of_append_take L (delimit z ++ List.ofFn y) (le_refl (p.eval z.length))
+    fun r => ?_).trans ?_
+  · rw [hVL, List.take_of_length_le (by simp), List.append_assoc, encProd_apply, encBits_apply,
+      encBits_apply]
+  · have h : complexity interpretation
+        (single (L.slice ((delimit z ++ List.ofFn y).length + p.eval z.length))) ≤
+        c * ((delimit z ++ List.ofFn y).length + p.eval z.length + 1) ^ c := hc _
+    have e : (delimit z ++ List.ofFn y).length + p.eval z.length + 1 =
+        2 * z.length + 2 + q.eval z.length + p.eval z.length := by
+      simp only [List.length_append, length_delimit, List.length_ofFn]
+      omega
+    rw [e] at h
+    simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
+      Polynomial.eval_X, Polynomial.eval_ofNat] using Nat.add_le_add_right h 2
 
 end Cslib.Complexity.EasyWitness

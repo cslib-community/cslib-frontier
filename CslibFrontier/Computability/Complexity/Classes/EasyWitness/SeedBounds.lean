@@ -64,15 +64,22 @@ private theorem exists_log_sq_le (A e : ℕ) :
     _ ≤ (a + 1 + e) ^ 2 * (4 * (N + 1)) := Nat.mul_le_mul_left _ (by omega)
     _ = 4 * (a + 1 + e) ^ 2 * (N + 1) := by ring
 
-/-- **The seed length is linear.** If `n ^ 2 ≤ A (N + 1)` and `n`, `S`, `m` are at most
+/-- **The seed length is linear.** If `n ^ 2 ≤ A (N + 1)` and `S`, `m` are at most
 `A (N + 1) ^ A`, the seed length of the generator of a table on `n` bits, for tests of size `S`
 on `m` bits, is at most `k (N + 1)`, for a constant `k` depending on `A` only. -/
 theorem exists_tableSeedLength_le (A : ℕ) :
-    ∃ k : ℕ, ∀ n S m N : ℕ, n ^ 2 ≤ A * (N + 1) → n ≤ A * (N + 1) ^ A →
-      S ≤ A * (N + 1) ^ A → m ≤ A * (N + 1) ^ A → tableSeedLength n S m ≤ k * (N + 1) := by
+    ∃ k : ℕ, ∀ n S m N : ℕ, n ^ 2 ≤ A * (N + 1) → S ≤ A * (N + 1) ^ A → m ≤ A * (N + 1) ^ A →
+      tableSeedLength n S m ≤ k * (N + 1) := by
   obtain ⟨c, hc⟩ := tableSeedLength_le
   obtain ⟨E, hE⟩ := exists_log_sq_le (3 * A + 1) A
-  refine ⟨2 * c * (A + E), fun n S m N hn2 hn hS hm => ?_⟩
+  refine ⟨2 * c * (A + E), fun n S m N hn2 hS hm => ?_⟩
+  have hn : n ≤ A * (N + 1) ^ A :=
+    calc n ≤ n ^ 2 := Nat.le_self_pow two_ne_zero n
+      _ ≤ A * (N + 1) := hn2
+      _ ≤ A * (N + 1) ^ A := by
+        rcases eq_or_ne A 0 with rfl | h
+        · simp
+        · exact Nat.mul_le_mul_left _ (Nat.le_self_pow h _)
   have hX : n + S + m + 1 ≤ (3 * A + 1) * (N + 1) ^ A := by
     have := Nat.one_le_pow A (N + 1) (by omega)
     nlinarith

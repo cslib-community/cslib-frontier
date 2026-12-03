@@ -35,10 +35,11 @@ such that, for a strict majority of the seeds `σ` of `seedBits w` bits, Arthur'
 the output of the generator of `T` on `σ` (`Cslib.Complexity.seedDecider`). The verifier first
 checks the table, then enumerates the seeds.
 
-There are two instances: `Cslib.Complexity.EasyWitness.derandomizer` checks the table with the
-verifier of a language in `NE` and runs an exponential-time Merlin–Arthur verifier;
-`Cslib.Complexity.EasyWitness.QuasiPoly.derandomizer` checks it with the verifier of a language in
-`NQuasiP` and runs a quasi-polynomial protocol with advice.
+The instance `Cslib.Complexity.EasyWitness.derandomizer` checks the table with the verifier of a
+language in `NE` and runs a polynomial-time Merlin–Arthur verifier against all seeds, in
+exponential time. The quasi-polynomial regime of [Murray and Williams, 2018][MurrayWilliams2018],
+with the verifier of a language in `NQuasiP` and a protocol with advice, is a second instance of
+the same data (open under #889).
 
 This file defines the language, shows that its pieces are computable in polynomial time and
 bounds the running time of its verifier.
@@ -141,6 +142,19 @@ theorem length_table {w c : List Bool} (hok : A.domain w = true)
 
 /-! ### Polynomial time -/
 
+/-- A prefix of a computed word, of a length computed in binary, is computable in polynomial
+time. -/
+private theorem computableInPolyTime_take {α : Type} {input : α ↪ List Bool} {l : α → List Bool}
+    {m : α → ℕ} (hl : ComputableInPolyTime l input encBits)
+    (hm : ComputableInPolyTime m input encNat) :
+    ComputableInPolyTime (fun a => (l a).take (m a)) input encBits := by
+  have heq : (fun a => (l a).take (m a)) = fun a => (l a).take (min (l a).length (m a)) := by
+    funext a
+    rw [List.take_eq_take_min, min_comm]
+  rw [heq]
+  exact ComputableInPolyTime.bitsTakeWithInput hl
+    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hl) hm)
+
 /-- The length of a certificate is computable in polynomial time, in binary, when the domain is,
 the proof length is (in binary) and the number of table bits is (in unary). -/
 theorem computableInPolyTime_certLength (hok : ComputableInPolyTime A.domain encBits encBool)
@@ -182,16 +196,8 @@ theorem computableInPolyTime_arthurOnCert (hp : ComputableInPolyTime A.proofLen 
   have hc : ComputableInPolyTime (fun a : (List Bool × List Bool) × List Bool => a.1.2)
       (encProd encWordCert encBits) encBits :=
     (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  have htake := ComputableInPolyTime.bitsTakeWithInput hc
-    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hc)
-      (hp.comp hw))
-  have h := htest.comp (hw.prod (htake.prod (ComputableInPolyTime.snd _ _)))
-  have heq : (fun a : (List Bool × List Bool) × List Bool => A.arthurOnCert a.1.1 a.1.2 a.2) =
-      fun a => A.test a.1.1 (a.1.2.take (min a.1.2.length (A.proofLen a.1.1))) a.2 := by
-    funext a
-    rw [arthurOnCert, List.take_eq_take_min, min_comm]
-  rw [heq]
-  exact h
+  exact htest.comp (hw.prod ((computableInPolyTime_take hc (hp.comp hw)).prod
+    (ComputableInPolyTime.snd _ _)))
 
 /-- **The check against a verifier.** If the check of a table is a verifier `V` on the instance
 `undelimit w` and the first `ℓ (undelimit w)` bits of the table, with `ℓ` computable in polynomial
@@ -210,18 +216,7 @@ theorem exists_computableInO_check {ℓ : List Bool → ℕ} {V : List Bool × L
       ∀ a, TG a ≤ C * ((encWordCert a).length + 1) ^ d := by
   have hx : ComputableInPolyTime (fun a : List Bool × List Bool => undelimit a.1) encWordCert
       encBits := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
-  have htab := A.computableInPolyTime_table hp
-  have htake := ComputableInPolyTime.bitsTakeWithInput htab
-    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp htab)
-      (hℓ.comp hx))
-  have htake' : ComputableInPolyTime (fun a : List Bool × List Bool =>
-      (A.table a.1 a.2).take (ℓ (undelimit a.1))) encWordCert encBits := by
-    have heq : (fun a : List Bool × List Bool => (A.table a.1 a.2).take (ℓ (undelimit a.1))) =
-        fun a => (A.table a.1 a.2).take (min (A.table a.1 a.2).length (ℓ (undelimit a.1))) := by
-      funext a
-      rw [List.take_eq_take_min, min_comm]
-    rw [heq]
-    exact htake
+  have htake' := computableInPolyTime_take (A.computableInPolyTime_table hp) (hℓ.comp hx)
   obtain ⟨TG, SG, hTG, -, hGO⟩ := (hx.prod htake').exists_computableInO
   obtain ⟨C, d, hTGle⟩ := hTG.exists_le
   have hfun : (fun a : List Bool × List Bool => A.check a.1 (A.table a.1 a.2)) =

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -54,7 +55,7 @@ All names are in `Cslib.Complexity.CookLevin.Quasilinear`.
   tables.
 * `PolySuccinctReduction.exists_circuit_of_tableVerifier`: an accepted truth table gives a circuit
   witness.
-* `PolySuccinctReduction.exists_degree_tableBits`: the tables have polynomially many input bits.
+* `PolySuccinctReduction.tableBits_le_mul`: the tables have linearly many input bits.
 
 ## References
 
@@ -91,46 +92,24 @@ private theorem computableInPolyTime_tableBits :
     ComputableInPolyTime R.tableBits encBits encUnary :=
   ComputableInPolyTime.unary_max' R.variableBits_polyTime R.addressBits_polyTime
 
-/-- Evaluating a clause at the assignment `v ↦ T v` is polynomial-time in `T` and the clause. -/
-private theorem computableInPolyTime_clauseEval :
-    ComputableInPolyTime (fun a : List Bool × Clause ℕ => a.2.eval fun v => a.1.getD v false)
-      (encProd encBits (encList (encProd encNat encBool))) encBool := by
-  have hT : ComputableInPolyTime (fun a : List Bool × Clause ℕ => a.1)
-      (encProd encBits (encList (encProd encNat encBool))) encBits := ComputableInPolyTime.fst _ _
-  have hc : ComputableInPolyTime (fun a : List Bool × Clause ℕ => a.2)
-      (encProd encBits (encList (encProd encNat encBool))) (encList (encProd encNat encBool)) :=
-    ComputableInPolyTime.snd _ _
-  have htest : ComputableInPolyTime
-      (fun b : List Bool × (ℕ × Bool) => b.1.getD b.2.1 false == b.2.2)
-      (encProd encBits (encProd encNat encBool)) encBool := by
-    have hT' : ComputableInPolyTime (fun b : List Bool × (ℕ × Bool) => b.1)
-        (encProd encBits (encProd encNat encBool)) encBits := ComputableInPolyTime.fst _ _
-    have hl : ComputableInPolyTime (fun b : List Bool × (ℕ × Bool) => b.2)
-        (encProd encBits (encProd encNat encBool)) (encProd encNat encBool) :=
-      ComputableInPolyTime.snd _ _
-    have hi : ComputableInPolyTime (fun b : List Bool × (ℕ × Bool) => b.2.1)
-        (encProd encBits (encProd encNat encBool)) encNat :=
-      (ComputableInPolyTime.fst _ _).comp hl
-    have hp : ComputableInPolyTime (fun b : List Bool × (ℕ × Bool) => b.2.2)
-        (encProd encBits (encProd encNat encBool)) encBool :=
-      (ComputableInPolyTime.snd _ _).comp hl
-    have hget : ComputableInPolyTime
-        (fun b : List Bool × (ℕ × Bool) => b.1.getD (min b.1.length b.2.1) false)
-        (encProd encBits (encProd encNat encBool)) encBool :=
-      ComputableInPolyTime.bitsGetDWithInput hT'
-        (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hT') hi)
-        false
-    have heq : (fun b : List Bool × (ℕ × Bool) => b.1.getD b.2.1 false == b.2.2) =
-        fun b => b.1.getD (min b.1.length b.2.1) false == b.2.2 := by
-      funext b
-      rcases lt_or_ge b.2.1 b.1.length with h | h
-      · rw [Nat.min_eq_right h.le]
-      · rw [Nat.min_eq_left h, List.getD_eq_default _ _ (le_refl _),
-          List.getD_eq_default _ _ h]
-    rw [heq]
-    exact hget.beq hp
-  exact ComputableInPolyTime.anyWith (par := fun a : List Bool × Clause ℕ => a.1)
-    (list := fun a => a.2) htest hT hc
+/-- Looking up the bit of a word at an index given in binary, `false` past its end, is
+polynomial-time. -/
+private theorem computableInPolyTime_getD :
+    ComputableInPolyTime (fun b : List Bool × ℕ => b.1.getD b.2 false) (encProd encBits encNat)
+      encBool := by
+  have hT : ComputableInPolyTime (fun b : List Bool × ℕ => b.1) (encProd encBits encNat)
+      encBits := ComputableInPolyTime.fst _ _
+  have hi : ComputableInPolyTime (fun b : List Bool × ℕ => b.2) (encProd encBits encNat)
+      encNat := ComputableInPolyTime.snd _ _
+  have heq : (fun b : List Bool × ℕ => b.1.getD b.2 false) =
+      fun b => b.1.getD (min b.1.length b.2) false := by
+    funext b
+    rcases lt_or_ge b.2 b.1.length with h | h
+    · rw [Nat.min_eq_right h.le]
+    · rw [Nat.min_eq_left h, List.getD_eq_default _ _ le_rfl, List.getD_eq_default _ _ h]
+  rw [heq]
+  exact ComputableInPolyTime.bitsGetDWithInput hT
+    (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hT) hi) false
 
 /-- **The table check is polynomial-time.** -/
 private theorem computableInPolyTime_satCheck :
@@ -165,7 +144,9 @@ private theorem computableInPolyTime_satCheck :
   have hcl : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
       (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
       (encProd (encProd encBits encBits) encUnary) encBool :=
-    computableInPolyTime_clauseEval.comp (hTu.prod hclause)
+    Clause.computableInPolyTime_eval (encV := encNat) hclause
+      (computableInPolyTime_getD.comp
+        ((hTu.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
   have htest := ComputableInPolyTime.bool_or' (ComputableInPolyTime.bool_not.comp hlt) hcl
   exact ComputableInPolyTime.allWith (test := fun u : (List Bool × List Bool) × ℕ =>
     !decide (u.2 < 2 ^ R.addressBits u.1.1) ||
@@ -248,18 +229,12 @@ private theorem exists_circuit_of_table {x : List Bool} {n : ℕ} (hn : R.variab
     binaryValue_binaryWord]
   rw [Nat.min_eq_right (hv'.le.trans (Nat.pow_le_pow_right (by norm_num) hn))]
 
-/-- **The tables have polynomially many input bits**: `tableBits x ≤ A (|x| + 1) ^ D`. -/
-theorem exists_degree_tableBits :
-    ∃ D A : ℕ, ∀ x : List Bool, R.tableBits x ≤ A * (x.length + 1) ^ D := by
-  obtain ⟨c1, d1, h1⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
-  obtain ⟨c2, d2, h2⟩ := R.addressBits_polyTime.polyBounded_length.exists_le
-  refine ⟨max d1 d2, c1 + c2, fun x => ?_⟩
-  have hv : R.variableBits x ≤ c1 * (x.length + 1) ^ d1 := by simpa using h1 x
-  have ha : R.addressBits x ≤ c2 * (x.length + 1) ^ d2 := by simpa using h2 x
-  have hX : 1 ≤ x.length + 1 := by omega
-  have e1 := Nat.mul_le_mul_left c1 (Nat.pow_le_pow_right hX (le_max_left d1 d2))
-  have e2 := Nat.mul_le_mul_left c2 (Nat.pow_le_pow_right hX (le_max_right d1 d2))
-  unfold tableBits
+/-- **The tables have linearly many input bits**: `tableBits x ≤ (6 + slack) (|x| + 1)`. -/
+theorem tableBits_le_mul (x : List Bool) : R.tableBits x ≤ (6 + R.slack) * (x.length + 1) := by
+  have h : R.tableBits x ≤ x.length + 5 * Nat.log 2 (x.length + 2) + R.slack :=
+    max_le (R.variableBits_le x) (R.addressBits_le x)
+  have hl : Nat.log 2 (x.length + 2) < x.length + 2 := Nat.log_lt_self 2 (by omega)
+  have hs : R.slack ≤ R.slack * (x.length + 1) := Nat.le_mul_of_pos_right _ (by omega)
   rw [add_mul]
   omega
 
@@ -273,7 +248,9 @@ variable (ok : List Bool → Bool)
   if ok w then 2 ^ R.tableBits (undelimit w) else 0
 
 /-- **The formula of a succinct reduction as a verifier** on padded words: the word `w` passes
-the test `ok` and the table `T` satisfies the formula of `x = undelimit w`. -/
+the test `ok` and the table `T` satisfies the formula of `x = undelimit w`. This reading is for
+tables of the witness length `tableLen R ok w`: a shorter table need not satisfy the formula, and
+the empty table is accepted whenever `ok w` holds. -/
 def tableVerifier (a : List Bool × List Bool) : Bool :=
   ok a.1 && R.satCheck a.1 a.2
 

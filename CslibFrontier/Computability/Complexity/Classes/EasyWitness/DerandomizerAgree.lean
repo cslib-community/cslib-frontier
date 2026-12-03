@@ -54,12 +54,9 @@ private theorem count_seeds_div {n sl : ℕ} (hle : sl ≤ n) (P : List Bool →
   have h1 : #{σ : Fin n → Bool | P (List.ofFn σ)} =
       #{σ : Fin n → Bool | P ((List.ofFn σ).take sl)} :=
     congrArg Finset.card (Finset.filter_congr fun σ _ => hP _)
-  rw [h1, card_filter_take hle P]
-  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hle
-  rw [Nat.add_sub_cancel_left]
+  rw [h1, card_filter_take hle P, ← pow_sub_mul_pow 2 hle]
   push_cast
-  have h3 : (2 : ℝ) ^ j ≠ 0 := by positivity
-  rw [pow_add, mul_comm ((2 : ℝ) ^ sl) ((2 : ℝ) ^ j), mul_div_mul_left _ _ h3]
+  exact mul_div_mul_left _ _ (pow_ne_zero _ two_ne_zero)
 
 /-- **The vote of the seeds is Arthur's vote.** If the table in the certificate `c` has a hard
 function, then the strict majority of Arthur's answers on the generated strings is `b` whenever
