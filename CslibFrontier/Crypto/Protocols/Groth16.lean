@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF.Uniform
+public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Fin.Tuple.Basic
@@ -20,9 +22,10 @@ import Mathlib.Data.Fin.Tuple.Basic
 /-!
 # R1CS-to-QAP Compilation and Groth16 Pairing Verification
 
-This module formalizes the algebraic and exact-`PMF` core of the Groth16 pairing-based zk-SNARK
-(Groth, EUROCRYPT 2016) over additive `ZMod q`-modules `G₁`, `G₂`, `GT` equipped with a bilinear
-pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
+This module formalizes the R1CS-to-QAP algebraic core, completeness, rerandomization, and exact
+finite-`PMF` perfect zero-knowledge simulation of Groth16 (Groth, EUROCRYPT 2016) over additive
+`ZMod q`-modules `G₁`, `G₂`, `GT` equipped with a bilinear pairing
+`pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
 
 ## Overview
 
@@ -34,12 +37,13 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
      polynomial `target : Polynomial (ZMod q)`, with `QAP.evalLin`, `QAP.residual`, and divisibility
      predicate `QAP.Satisfies`.
    - Given `m` distinct roots `roots : Fin m → ZMod q` (`Function.Injective roots`) over a prime
-     field `ZMod q`, `vanishingPoly roots = ∏ j, (X - C (roots j))` (Mathlib's
-     `Lagrange.nodal Finset.univ roots`) and `R1CS.toQAP` builds the
+     field `ZMod q`, `R1CS.toQAP` sets the target polynomial to Mathlib's nodal vanishing
+     polynomial `Lagrange.nodal Finset.univ roots = ∏ j, (X - C (roots j))` and builds the
      Lagrange-interpolated wire polynomials via Mathlib's `Lagrange.interpolate`.
    - `R1CS.toQAP_satisfies_iff` proves `(inst.toQAP roots).Satisfies pub priv ↔
-     inst.Satisfies pub priv`, and `R1CS.toQAP_quotient_coeff_eq_zero` establishes the quotient
-     degree bound `∀ k, m ≤ k → h.coeff k = 0`.
+     inst.Satisfies pub priv` via `Lagrange.nodal_dvd_iff_eval_eq_zero`, and
+     `R1CS.toQAP_quotient_coeff_eq_zero` establishes the quotient degree bound
+     `∀ k, m ≤ k → h.coeff k = 0`.
 
 2. **Groth16 SRS, Prover, Verifier, and Completeness:**
    - Named structures `Trapdoor`, `ProvingKey`, `VerifyingKey`, and `Proof` (with handwritten
@@ -59,9 +63,6 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
    - `proveDist_eq_simDist` proves exact `PMF` equality between `proveDist` (uniform blinding
      `(r, s)`) and `simDist` (uniform `(aRand, bRand)`) whenever `td.delta ≠ 0`, yielding
      `proveDist_witnessIndistinguishable` as an immediate corollary.
-   - `prove_elemA_elemB_of_delta_zero` and `verify_elemC_irrelevant_of_delta_zero` record the
-     `δ = 0` degeneracy where `elemA`/`elemB` lose all blinding and `elemC` is unconstrained by
-     `verify`.
 
 ## Main definitions
 
@@ -71,8 +72,7 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
   `Cslib.Crypto.Protocols.Groth16.QAP.residual`, `Cslib.Crypto.Protocols.Groth16.QAP.Satisfies`:
   quadratic arithmetic program, linear wire combination, residual polynomial, and divisibility
   satisfaction.
-* `Cslib.Crypto.Protocols.Groth16.vanishingPoly`, `Cslib.Crypto.Protocols.Groth16.R1CS.toQAP`:
-  vanishing polynomial and Lagrange-interpolated R1CS-to-QAP compilation.
+* `Cslib.Crypto.Protocols.Groth16.R1CS.toQAP`: Lagrange-interpolated R1CS-to-QAP compilation.
 * `Cslib.Crypto.Protocols.Groth16.Trapdoor`, `Cslib.Crypto.Protocols.Groth16.Trapdoor.Valid`,
   `Cslib.Crypto.Protocols.Groth16.ProvingKey`, `Cslib.Crypto.Protocols.Groth16.VerifyingKey`,
   `Cslib.Crypto.Protocols.Groth16.Proof`: Groth16 trapdoor, structured reference string, and proof.
@@ -85,30 +85,27 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Groth16.vanishingPoly_dvd_iff`: multi-root divisibility equivalence for
-  the vanishing polynomial.
 * `Cslib.Crypto.Protocols.Groth16.R1CS.toQAP_satisfies_iff`,
   `Cslib.Crypto.Protocols.Groth16.R1CS.toQAP_quotient_coeff_eq_zero`: R1CS ↔ QAP equivalence and
   quotient degree bound `d = m`.
 * `Cslib.Crypto.Protocols.Groth16.verify_simProof`,
   `Cslib.Crypto.Protocols.Groth16.prove_setupPK_eq_simProof`,
   `Cslib.Crypto.Protocols.Groth16.verify_prove`,
-  `Cslib.Crypto.Protocols.Groth16.exists_proof_of_r1cs_satisfies`: simulator soundness, exact
+  `Cslib.Crypto.Protocols.Groth16.exists_proof_of_r1cs_satisfies`: simulator validity, exact
   prover-to-simulator scalar correspondence, Groth16 completeness, and end-to-end R1CS completeness.
 * `Cslib.Crypto.Protocols.Groth16.verify_rerand`: proof rerandomization preserves verification.
 * `Cslib.Crypto.Protocols.Groth16.proveDist_eq_simDist`,
   `Cslib.Crypto.Protocols.Groth16.proveDist_witnessIndistinguishable`: exact `PMF` perfect
   zero-knowledge simulation and witness indistinguishability.
-* `Cslib.Crypto.Protocols.Groth16.prove_elemA_elemB_of_delta_zero`,
-  `Cslib.Crypto.Protocols.Groth16.verify_elemC_irrelevant_of_delta_zero`: degenerate `δ = 0`
-  behavior showing `td.delta ≠ 0` is essential.
 
 ## Scope
 
-This module covers the algebraic R1CS-to-QAP reduction, Groth16 setup/prover/verifier equations,
-completeness, rerandomization, and exact finite-`PMF` perfect zero-knowledge simulation. Generic
-group model (GGM) and algebraic group model (AGM) knowledge soundness, trusted-setup multiparty
-ceremonies, elliptic-curve encodings, and polynomial-time complexity bounds are out of scope.
+This module is a standalone algebraic and exact-`PMF` core covering the R1CS-to-QAP reduction,
+Groth16 setup/prover/verifier equations, completeness, rerandomization, and exact finite-`PMF`
+perfect zero-knowledge simulation. Generic group model (GGM) and algebraic group model (AGM)
+knowledge soundness, trusted-setup multiparty ceremonies, elliptic-curve encodings, and
+polynomial-time complexity bounds are out of scope. No primary-source section/theorem locators
+or `CslibFrontierResults/` registration entries are claimed.
 
 Perfect zero knowledge (`proveDist_eq_simDist`) needs only `td.delta ≠ 0`: it imposes no condition
 on `γ`, on the pairing, or on the group order, because every real proof equals a simulated proof
@@ -190,27 +187,11 @@ private theorem eval_evalLin {q k : ℕ} (polys : Fin k → Polynomial (ZMod q))
   rw [QAP.evalLin, ← coe_evalRingHom, map_sum]
   exact Finset.sum_congr rfl fun i _ => by simp only [coe_evalRingHom, eval_mul, eval_C]
 
-/-! ### Vanishing polynomial and R1CS-to-QAP compilation -/
+/-! ### R1CS-to-QAP compilation -/
 
 section R1CSToQAP
 
 variable {q m ℓ n : ℕ}
-
-/-- Monic vanishing polynomial `∏ j, (X - C (roots j))` over `ZMod q`, i.e. Mathlib's
-`Lagrange.nodal Finset.univ roots`. -/
-@[expose] noncomputable def vanishingPoly (roots : Fin m → ZMod q) : Polynomial (ZMod q) :=
-  Lagrange.nodal Finset.univ roots
-
-/-- Over a prime field `ZMod q`, `vanishingPoly roots` divides `p` iff `p` vanishes at every
-distinct root `roots j`. -/
-theorem vanishingPoly_dvd_iff [Fact q.Prime] {roots : Fin m → ZMod q}
-    (hinj : Function.Injective roots) (p : Polynomial (ZMod q)) :
-    vanishingPoly roots ∣ p ↔ ∀ j : Fin m, p.eval (roots j) = 0 :=
-  ⟨fun hd j => dvd_iff_isRoot.mp ((Lagrange.X_sub_C_dvd_nodal roots (Finset.mem_univ j)).trans hd),
-    fun h => by
-      rw [vanishingPoly, Lagrange.nodal]
-      exact Finset.prod_dvd_of_coprime ((pairwise_coprime_X_sub_C hinj).set_pairwise _)
-        fun j _ => dvd_iff_isRoot.mpr (h j)⟩
 
 /-- Lagrange-interpolated `QAP` compiled from an `R1CS` on `m` constraint roots `roots`. -/
 @[expose] noncomputable def R1CS.toQAP [Fact q.Prime] (inst : R1CS q m ℓ n)
@@ -218,7 +199,7 @@ theorem vanishingPoly_dvd_iff [Fact q.Prime] {roots : Fin m → ZMod q}
   u i := Lagrange.interpolate Finset.univ roots (fun j => inst.matA j i)
   v i := Lagrange.interpolate Finset.univ roots (fun j => inst.matB j i)
   w i := Lagrange.interpolate Finset.univ roots (fun j => inst.matC j i)
-  target := vanishingPoly roots
+  target := Lagrange.nodal Finset.univ roots
 
 /-- Evaluation of a Lagrange-interpolated linear combination at node `roots j`. -/
 private theorem eval_evalLin_interpolate [Fact q.Prime] {k : ℕ} {roots : Fin m → ZMod q}
@@ -236,17 +217,13 @@ theorem R1CS.toQAP_satisfies_iff [Fact q.Prime] (inst : R1CS q m ℓ n)
     {roots : Fin m → ZMod q} (hinj : Function.Injective roots)
     (pub : Fin ℓ → ZMod q) (priv : Fin n → ZMod q) :
     (inst.toQAP roots).Satisfies pub priv ↔ inst.Satisfies pub priv := by
-  rw [QAP.Satisfies, R1CS.toQAP, vanishingPoly_dvd_iff hinj, R1CS.Satisfies]
+  have hvs : ((Finset.univ : Finset (Fin m)) : Set (Fin m)).Pairwise
+      fun i j => IsUnit (roots i - roots j) :=
+    fun _ _ _ _ hij => (sub_ne_zero.mpr (hinj.ne hij)).isUnit
+  rw [QAP.Satisfies, R1CS.toQAP, Lagrange.nodal_dvd_iff_eval_eq_zero hvs, R1CS.Satisfies]
+  simp only [Finset.mem_univ, forall_true_left]
   refine forall_congr' fun j => ?_
   simp only [QAP.residual, eval_sub, eval_mul, eval_evalLin_interpolate hinj, sub_eq_zero]
-
-/-- Multiplying a polynomial by a constant does not increase its degree. -/
-private theorem degree_const_mul_le [Fact q.Prime] (c : ZMod q) (p : Polynomial (ZMod q)) :
-    (C c * p).degree ≤ p.degree := by
-  by_cases hc : c = 0
-  · rw [hc, map_zero, zero_mul, degree_zero]
-    exact bot_le
-  · rw [degree_mul, degree_C hc, zero_add]
 
 /-- Degree bound `degree < m` for any linear combination of `m`-node Lagrange interpolants. -/
 private theorem degree_evalLin_interpolate_lt [Fact q.Prime] {k : ℕ} {roots : Fin m → ZMod q}
@@ -254,15 +231,12 @@ private theorem degree_evalLin_interpolate_lt [Fact q.Prime] {k : ℕ} {roots : 
     (assignment : Fin k → ZMod q) :
     (QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
       assignment).degree < (m : WithBot ℕ) := by
-  refine (degree_sum_le Finset.univ _).trans_lt ?_
-  have hbot : (⊥ : WithBot ℕ) < (m : WithBot ℕ) := WithBot.bot_lt_coe m
-  exact (Finset.sup_lt_iff hbot).mpr fun i _ => by
-    have hlt : (Lagrange.interpolate Finset.univ roots (fun r => mat r i)).degree <
-        (m : WithBot ℕ) := by
-      simpa only [Finset.card_univ, Fintype.card_fin] using
-        Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots)
-          hinj.injOn
-    exact (degree_const_mul_le (assignment i) _).trans_lt hlt
+  rw [QAP.evalLin, ← mem_degreeLT]
+  refine Submodule.sum_mem _ fun i _ => ?_
+  rw [← smul_eq_C_mul]
+  refine Submodule.smul_mem _ _ (mem_degreeLT.mpr ?_)
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
 
 /-- `natDegree` bound `< m' + 1` for a linear combination of `(m' + 1)`-node Lagrange
 interpolants. -/
@@ -278,13 +252,13 @@ private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
   · exact (natDegree_lt_iff_degree_lt hp).mpr (degree_evalLin_interpolate_lt hinj mat assignment)
 
 /-- **Quotient degree bound**: for any quotient `h` witnessing
-`(inst.toQAP roots).residual pub priv = vanishingPoly roots * h` on distinct roots `roots`, every
-coefficient of `h` at index `k ≥ m` is `0` (so an SRS of size `d = m` suffices for every `m`,
-including `m = 0`). -/
+`(inst.toQAP roots).residual pub priv = Lagrange.nodal Finset.univ roots * h` on distinct roots
+`roots`, every coefficient of `h` at index `k ≥ m` is `0` (so an SRS of size `d = m` suffices for
+every `m`, including `m = 0`). -/
 theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
     {roots : Fin m → ZMod q} (hinj : Function.Injective roots)
     (pub : Fin ℓ → ZMod q) (priv : Fin n → ZMod q) {h : Polynomial (ZMod q)}
-    (hres : (inst.toQAP roots).residual pub priv = vanishingPoly roots * h) :
+    (hres : (inst.toQAP roots).residual pub priv = Lagrange.nodal Finset.univ roots * h) :
     ∀ k : ℕ, m ≤ k → h.coeff k = 0 := by
   intro k hk
   by_cases hh : h = 0
@@ -294,8 +268,8 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
       have hz : (inst.toQAP roots).residual pub priv = 0 := by
         simp only [QAP.residual, QAP.evalLin, R1CS.toQAP, Lagrange.interpolate_apply,
           Finset.univ_eq_empty, Finset.sum_empty, mul_zero, Finset.sum_const_zero, sub_self]
-      have h1 : vanishingPoly roots = 1 := by
-        simp only [vanishingPoly, Lagrange.nodal, Finset.univ_eq_empty, Finset.prod_empty]
+      have h1 : Lagrange.nodal Finset.univ roots = 1 := by
+        simp only [Finset.univ_eq_empty, Lagrange.nodal_empty]
       rw [hz, h1, one_mul] at hres
       exact (hh hres.symm).elim
     | succ m' =>
@@ -310,8 +284,9 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
         (natDegree_mul_le).trans_lt (by omega)
       have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) :=
         (natDegree_sub_le _ _).trans_lt (max_lt hmul (by omega))
-      have hprodDeg : (vanishingPoly roots * h).natDegree = m' + 1 + h.natDegree := by
-        rw [vanishingPoly, Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,
+      have hprodDeg :
+          (Lagrange.nodal Finset.univ roots * h).natDegree = m' + 1 + h.natDegree := by
+        rw [Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,
           Finset.card_univ, Fintype.card_fin]
       rw [hres, hprodDeg] at hresDeg
       exact coeff_eq_zero_of_natDegree_lt (by omega)
@@ -486,26 +461,6 @@ without access to any private witness or quotient polynomial. -/
     ((aRand * bRand - td.alpha * td.beta -
       ∑ i : Fin ℓ, pub i * wireCombo qap td (Fin.castAdd n i)) * td.delta⁻¹) • g₁
 
-/-- **Degeneracy at `δ = 0` (`elemA`/`elemB` unblinded)**: when `td.delta = 0`, the `elemA` and
-`elemB` proof components do not depend on the blinding scalars `r, s`. -/
-theorem prove_elemA_elemB_of_delta_zero (qap : QAP q ℓ n) (g₁ : G₁) (g₂ : G₂) (td : Trapdoor q)
-    (hδ : td.delta = 0) (pub : Fin ℓ → ZMod q) (priv : Fin n → ZMod q) (hCoeff : Fin d → ZMod q)
-    (r s : ZMod q) :
-    (prove (setupPK qap d g₁ g₂ td) pub priv hCoeff r s).elemA =
-      (prove (setupPK qap d g₁ g₂ td) pub priv hCoeff 0 0).elemA ∧
-    (prove (setupPK qap d g₁ g₂ td) pub priv hCoeff r s).elemB =
-      (prove (setupPK qap d g₁ g₂ td) pub priv hCoeff 0 0).elemB := by
-  simp only [prove, setupPK, hδ, zero_smul, smul_zero, add_zero, and_self]
-
-/-- **Degeneracy at `δ = 0` (`elemC` unconstrained)**: when `vk.deltaG2 = 0` (in particular for
-`setupVK` with `td.delta = 0`), replacing `prf.elemC` by an arbitrary `c' : G₁` preserves `verify`.
--/
-theorem verify_elemC_irrelevant_of_delta_zero (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
-    (vk : VerifyingKey ℓ G₁ G₂ GT) (hδ : vk.deltaG2 = 0) (pub : Fin ℓ → ZMod q)
-    (prf : Proof G₁ G₂) (c' : G₁) :
-    verify pair vk pub ⟨prf.elemA, prf.elemB, c'⟩ ↔ verify pair vk pub prf := by
-  simp only [verify, hδ, map_zero, add_zero]
-
 end CoreOps
 
 /-! ### Completeness and exact `PMF` perfect zero-knowledge simulation -/
@@ -549,7 +504,7 @@ private theorem sum_coeff_hG1_eq {qap : QAP q ℓ n} {pub : Fin ℓ → ZMod q} 
         ring
     _ = _ := by rw [← hev]
 
-/-- **Simulator soundness**: for every valid trapdoor (`γ ≠ 0 ∧ δ ≠ 0`), every public input `pub`,
+/-- **Simulator validity**: for every valid trapdoor (`γ ≠ 0 ∧ δ ≠ 0`), every public input `pub`,
 and all scalars `aRand, bRand : ZMod q`, `simProof` passes `verify`. -/
 theorem verify_simProof (qap : QAP q ℓ n) (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (g₁ : G₁) (g₂ : G₂) {td : Trapdoor q} (htd : td.Valid) (pub : Fin ℓ → ZMod q)
@@ -684,31 +639,11 @@ theorem proveDist_eq_simDist (qap : QAP q ℓ n) (d : ℕ) (g₁ : G₁) (g₂ :
     (Equiv.mulRight₀ td.delta hδ).trans
       (Equiv.addLeft (td.beta +
         ∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.v i).eval td.tau))
-  have hpoint : ∀ r s : ZMod q,
-      prove (setupPK qap d g₁ g₂ td) pub priv (fun k => h.coeff k.val) r s =
-        simProof qap g₁ g₂ td pub (eA r) (eB s) := fun r s =>
-    prove_setupPK_eq_simProof qap g₁ g₂ hδ pub priv hres hdeg r s
-  rw [proveDist, simDist]
-  have hstep : ∀ r : ZMod q,
-      ((PMF.uniformOfFintype (ZMod q)).map fun s =>
-          prove (setupPK qap d g₁ g₂ td) pub priv (fun k => h.coeff k.val) r s) =
-        ((PMF.uniformOfFintype (ZMod q)).map fun bRand =>
-          simProof qap g₁ g₂ td pub (eA r) bRand) := fun r => by
-    conv_rhs => rw [← PMF.uniformOfFintype_map_equiv eB, PMF.map_comp]
-    exact congrArg (fun f => (PMF.uniformOfFintype (ZMod q)).map f) (funext fun s => hpoint r s)
-  calc ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          (PMF.uniformOfFintype (ZMod q)).map fun s =>
-            prove (setupPK qap d g₁ g₂ td) pub priv (fun k => h.coeff k.val) r s)
-      = ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          (PMF.uniformOfFintype (ZMod q)).map fun bRand =>
-            simProof qap g₁ g₂ td pub (eA r) bRand) :=
-        congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext hstep)
-    _ = (((PMF.uniformOfFintype (ZMod q)).map eA).bind fun aRand =>
-          (PMF.uniformOfFintype (ZMod q)).map fun bRand =>
-            simProof qap g₁ g₂ td pub aRand bRand) := by
-        rw [PMF.bind_map]
-        rfl
-    _ = _ := by rw [PMF.uniformOfFintype_map_equiv eA]
+  rw [proveDist, simDist, PMF.uniformOfFintype_bind_map, PMF.uniformOfFintype_bind_map]
+  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (eA.prodCongr eB), PMF.map_comp]
+  exact congrArg (fun f => (PMF.uniformOfFintype (ZMod q × ZMod q)).map f)
+    (_root_.funext fun p =>
+      prove_setupPK_eq_simProof qap g₁ g₂ hδ pub priv hres hdeg p.fst p.snd)
 
 /-- **Perfect witness indistinguishability**: for any two valid witnesses `(priv₁, h₁)` and
 `(priv₂, h₂)` of the same public instance `pub` (with `td.delta ≠ 0`), `proveDist` produces the

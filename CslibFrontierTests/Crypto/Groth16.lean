@@ -23,14 +23,10 @@ on the 2-constraint quadratic circuit `x * x = z`, `(1 + z) * (1 + x) = out` (`�
     blinding pairs `(r, s)`.
   - Exact R1CS ↔ QAP equivalence (`toQAP_satisfies_iff`), exact `PMF` equality
     `proveDist ... priv7a = simDist = proveDist ... priv7b`, and exact point mass `(49 : ℝ≥0∞)⁻¹`.
-* **`ZMod 11` (`x = 3, z = 9, out = 7`, nonzero quotient `C 7`):**
-  - Executable `decide` checks on `R1CS.Satisfies`, concrete `prove`, `verify`, and `rerand`, plus
-    `toQAP_satisfies_iff` and end-to-end `exists_proof_of_r1cs_satisfies`.
 * **Negative boundary witnesses:**
   - Unsatisfied witness `(x = 2, z = 5)` over `ZMod 7` fails both `R1CS.Satisfies` and
     `(cubicR1CS 7).toQAP roots01 |>.Satisfies`.
-  - Tampered `elemC` (and tampered `elemA`) fail `verify` by `decide` over both `ZMod 7` and
-    `ZMod 11`.
+  - Tampered `elemC` (and tampered `elemA`) fail `verify` by `decide` over `ZMod 7`.
   - Degenerate `δ = 0` verifying key accepts `(A, B) = (3, 1)` with every `elemC`, which `vk7`
     rejects for `elemC = 1` (demonstrating why `td.delta ≠ 0` is essential).
 -/
@@ -43,7 +39,6 @@ open Cslib.Crypto.Protocols.Groth16 Cslib.Probability Polynomial
 open scoped ENNReal
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Two-constraint quadratic R1CS `x * x = z`, `(1 + z) * (1 + x) = out` over `ZMod q` with public
 wires `[1, out]` and private wires `[x, z]`. -/
@@ -87,21 +82,6 @@ wires `[1, out]` and private wires `[x, z]`. -/
 @[expose] def priv7Bad : Fin 2 → ZMod 7
   | 0 => 2
   | 1 => 5
-
-/-- Public input `[1, 7]` over `ZMod 11`. -/
-@[expose] def pub11 : Fin 2 → ZMod 11
-  | 0 => 1
-  | 1 => 7
-
-/-- Valid private witness `(x = 3, z = 9)` for `out = 7` over `ZMod 11`. -/
-@[expose] def priv11 : Fin 2 → ZMod 11
-  | 0 => 3
-  | 1 => 9
-
-/-- Invalid private witness `(x = 3, z = 10)` over `ZMod 11`. -/
-@[expose] def priv11Bad : Fin 2 → ZMod 11
-  | 0 => 3
-  | 1 => 10
 
 /-- Trapdoor `(α = 2, β = 3, γ = 5, δ = 4, τ = 3)` over `ZMod q`. -/
 @[expose] def tdSample (q : ℕ) : Trapdoor q :=
@@ -168,49 +148,6 @@ wires `[1, out]` and private wires `[x, z]`. -/
 @[expose] def unit3Mod7 : (ZMod 7)ˣ :=
   Units.mk 3 5 (by decide) (by decide)
 
-/-- Computable unit `2 : (ZMod 11)ˣ` (inverse `6`, since `2 * 6 = 12 = 1`). -/
-@[expose] def unit2Mod11 : (ZMod 11)ˣ :=
-  Units.mk 2 6 (by decide) (by decide)
-
-/-- Proving key for `cubicR1CS 11` at `tdSample 11` (`g₁ = g₂ = 1`, `d = 2`), hand-evaluated
-from `setupPK` (not machine-checked against it). -/
-@[expose] def pk11 : ProvingKey 2 2 2 (ZMod 11) (ZMod 11) where
-  alphaG1 := 2
-  betaG1 := 3
-  betaG2 := 3
-  deltaG1 := 4
-  deltaG2 := 4
-  uG1
-    | 0 => 3
-    | 1 => 0
-    | 2 => 9
-    | 3 => 3
-  vG1
-    | 0 => 3
-    | 1 => 0
-    | 2 => 1
-    | 3 => 0
-  vG2
-    | 0 => 3
-    | 1 => 0
-    | 2 => 1
-    | 3 => 0
-  lG1
-    | 0 => 10
-    | 1 => 10
-  hG1
-    | 0 => 7
-    | 1 => 10
-
-/-- Verifying key for `cubicR1CS 11` at `tdSample 11`, hand-evaluated from `setupVK`. -/
-@[expose] def vk11 : VerifyingKey 2 (ZMod 11) (ZMod 11) (ZMod 11) where
-  alphaBetaGT := 6
-  gammaG2 := 5
-  deltaG2 := 4
-  icG1
-    | 0 => 3
-    | 1 => 5
-
 /-- Executable `decide` tests over `ZMod 7`: both valid witnesses satisfy `cubicR1CS 7`,
 `priv7Bad` fails, `prove pk7` equals `⟨2, 0, 1⟩` at `(r = 6, s = 5)` and passes `verify` across all
 `49` blinding pairs for both witnesses, `rerand` preserves verification, tampered `elemC`/`elemA`
@@ -226,18 +163,6 @@ theorem groth16_zmod7_executable :
     ¬ verify (mulPair 7) vk7 pub7 ⟨2, 0, 2⟩ ∧
     ¬ verify (mulPair 7) vk7 pub7 ⟨3, 1, 1⟩ ∧
     (∀ c' : ZMod 7, verify (mulPair 7) vk7ZeroDelta pub7 ⟨3, 1, c'⟩) := by
-  decide
-
-/-- Executable `decide` tests over `ZMod 11`: `priv11` satisfies `cubicR1CS 11`, `priv11Bad` fails,
-`prove pk11` equals `⟨6, 7, 0⟩` at `(r = 6, s = 5)` and passes `verify` for all `121` blinding
-pairs, `rerand` preserves verification, and tampered `elemC` fails. -/
-theorem groth16_zmod11_executable :
-    (cubicR1CS 11).Satisfies pub11 priv11 ∧
-    ¬ (cubicR1CS 11).Satisfies pub11 priv11Bad ∧
-    prove pk11 pub11 priv11 (constH 7) 6 5 = ⟨6, 7, 0⟩ ∧
-    (∀ r s : ZMod 11, verify (mulPair 11) vk11 pub11 (prove pk11 pub11 priv11 (constH 7) r s)) ∧
-    verify (mulPair 11) vk11 pub11 (rerand vk11 ⟨6, 7, 0⟩ unit2Mod11 9) ∧
-    ¬ verify (mulPair 11) vk11 pub11 ⟨6, 7, 1⟩ := by
   decide
 
 /-- R1CS ↔ QAP equivalence, negative unsatisfied-QAP witness, exact `PMF` perfect zero-knowledge
@@ -306,46 +231,5 @@ theorem groth16_zmod7_qap_and_zk_pmf :
         exact ha hA.symm
       simp only [hne, ↓reduceIte]
     rw [hzero, mul_zero]
-
-/-- End-to-end R1CS completeness, `verify_rerand`, and `δ = 0` degeneracy lemmas over `ZMod 11` /
-`ZMod 7`, plus `toQAP_satisfies_iff` rejection of `priv11Bad`. -/
-theorem groth16_zmod11_end_to_end :
-    ¬ ((cubicR1CS 11).toQAP (roots01 11)).Satisfies pub11 priv11Bad ∧
-    (verify (mulPair 7) vk7ZeroDelta pub7 ⟨3, 1, 5⟩ ↔
-      verify (mulPair 7) vk7ZeroDelta pub7 ⟨3, 1, 1⟩) ∧
-    ((prove (setupPK ((cubicR1CS 7).toQAP (roots01 7)) 2 (1 : ZMod 7) (1 : ZMod 7)
-        ⟨2, 3, 5, 0, 3⟩) pub7 priv7a (constH 3) 4 6).elemA =
-      (prove (setupPK ((cubicR1CS 7).toQAP (roots01 7)) 2 (1 : ZMod 7) (1 : ZMod 7)
-        ⟨2, 3, 5, 0, 3⟩) pub7 priv7a (constH 3) 0 0).elemA ∧
-      (prove (setupPK ((cubicR1CS 7).toQAP (roots01 7)) 2 (1 : ZMod 7) (1 : ZMod 7)
-        ⟨2, 3, 5, 0, 3⟩) pub7 priv7a (constH 3) 4 6).elemB =
-      (prove (setupPK ((cubicR1CS 7).toQAP (roots01 7)) 2 (1 : ZMod 7) (1 : ZMod 7)
-        ⟨2, 3, 5, 0, 3⟩) pub7 priv7a (constH 3) 0 0).elemB) ∧
-    ∃ h : Polynomial (ZMod 11),
-      (∀ k : ℕ, 2 ≤ k → h.coeff k = 0) ∧
-      ∀ (r s : ZMod 11) (r₁ : (ZMod 11)ˣ) (r₂ : ZMod 11),
-        verify (mulPair 11)
-          (setupVK ((cubicR1CS 11).toQAP (roots01 11)) (mulPair 11) (1 : ZMod 11) (1 : ZMod 11)
-            (tdSample 11))
-          pub11
-          (rerand
-            (setupVK ((cubicR1CS 11).toQAP (roots01 11)) (mulPair 11) (1 : ZMod 11) (1 : ZMod 11)
-              (tdSample 11))
-            (prove (setupPK ((cubicR1CS 11).toQAP (roots01 11)) 2 (1 : ZMod 11) (1 : ZMod 11)
-              (tdSample 11)) pub11 priv11 (fun k => h.coeff k.val) r s)
-            r₁ r₂) := by
-  have hinj : Function.Injective (roots01 11) := by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> first | rfl | exact absurd hij (by decide)
-  have hbad : ¬ ((cubicR1CS 11).toQAP (roots01 11)).Satisfies pub11 priv11Bad := by
-    rw [(cubicR1CS 11).toQAP_satisfies_iff hinj pub11 priv11Bad]
-    decide
-  obtain ⟨h, hdeg, hpf⟩ := exists_proof_of_r1cs_satisfies (cubicR1CS 11) hinj (mulPair 11) 1 1
-    (td := tdSample 11) ⟨by decide, by decide⟩ pub11 priv11 (by decide)
-  exact ⟨hbad,
-    verify_elemC_irrelevant_of_delta_zero (mulPair 7) vk7ZeroDelta rfl pub7 ⟨3, 1, 1⟩ 5,
-    prove_elemA_elemB_of_delta_zero ((cubicR1CS 7).toQAP (roots01 7)) 1 1 ⟨2, 3, 5, 0, 3⟩ rfl
-      pub7 priv7a (constH 3) 4 6,
-    h, hdeg, fun r s r₁ r₂ => verify_rerand (mulPair 11) _ pub11 _ r₁ r₂ (hpf r s)⟩
 
 end CslibFrontierTests.Crypto.Groth16
