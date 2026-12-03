@@ -95,6 +95,13 @@ and then no certificate is accepted for it.
 * `Cslib.Electrical.Text.ParsedNetlist`: a netlist with its probes and the names of its nodes
   and elements.
 * `Cslib.Electrical.Text.parse`: the reader.
+* `Cslib.Electrical.Text.line`, `Cslib.Electrical.Text.IsWord`: a printed line of words, shared
+  by the netlist printers.
+
+## Main statements
+
+* `Cslib.Electrical.Text.words_line`, `Cslib.Electrical.Text.lines_flatMap`: printed lines and
+  their words are read back.
 
 ## References
 
@@ -417,5 +424,82 @@ def parse (s : String) : Except String ParsedNetlist :=
   match cards (lines s.toList).tail with
   | .ok cs => resolve cs
   | .error e => .error e
+
+/-! ### Printed lines
+
+The text operations above read back what `line` writes: the words of a line of words
+(`Cslib.Electrical.Text.words_line`) and the lines of a text of such lines
+(`Cslib.Electrical.Text.lines_flatMap`). They concern only words, names and lines, and the
+netlist printers share them. -/
+
+/-- A line of words: the words separated by spaces and ended by a line break. -/
+def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
+
+/-- A word that a line can be printed from: nonempty, without blanks or line breaks. -/
+def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
+
+private theorem splitOnP_intercalate :
+    ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
+      ([' '].intercalate ws).splitOnP isBlank = ws
+  | [], h, _ => absurd rfl h
+  | [w], _, hw => by simpa using List.splitOnP_eq_singleton (hw w List.mem_cons_self)
+  | w :: w' :: ws, _, hw => by
+    rw [List.intercalate_cons_cons, List.append_assoc, List.singleton_append,
+      List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
+      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
+
+/-- The words of a printed line are the words it was printed from. -/
+theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
+    words ([' '].intercalate ws) = ws := by
+  rcases ws with _ | ⟨w, ws⟩
+  · rfl
+  · rw [words, splitBy_eq_splitOnP,
+      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
+    exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
+
+/-- A printed line contains no line break. -/
+theorem newline_not_mem_line :
+    ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
+      ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
+  | [], _, c, hc => by simp at hc
+  | [w], hw, c, hc => by
+    simpa using ((hw w List.mem_cons_self).2 c (by simpa using hc)).2
+  | w :: w' :: ws, hw, c, hc => by
+    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
+    rcases hc with (hc | hc) | hc
+    · simpa using ((hw w List.mem_cons_self).2 c hc).2
+    · simp only [List.mem_singleton] at hc; subst hc; decide
+    · exact newline_not_mem_line (fun v hv => hw v (List.mem_cons_of_mem _ hv)) c hc
+
+/-- A literal word without blanks or line breaks is a word. -/
+theorem isWord_lit {w : List Char} (hne : w ≠ [])
+    (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
+  ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
+
+private theorem not_blank_of_isNameChar {c : Char} (h : isNameChar c = true) :
+    isBlank c = false ∧ c ≠ '\n' := by
+  refine ⟨?_, ?_⟩
+  · cases hb : isBlank c
+    · rfl
+    · simp only [isBlank, Bool.or_eq_true, beq_iff_eq] at hb
+      rcases hb with (rfl | rfl) | rfl <;> exact absurd h (by decide)
+  · rintro rfl; exact absurd h (by decide)
+
+/-- A well-formed name is a word. -/
+theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
+  simp only [isName, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
+  exact ⟨h.1.1, fun c hc => not_blank_of_isNameChar (List.all_eq_true.1 h.1.2 c hc)⟩
+
+/-- The lines of printed lines, each ended by a line break, followed by `rest`. -/
+theorem lines_flatMap (rest : List Char) :
+    ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
+      lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
+  | [], _ => rfl
+  | l :: ls, h => by
+    rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.singleton_append, lines,
+      splitBy_eq_splitOnP,
+      List.splitOnP_append_cons_of_forall_mem (h l List.mem_cons_self) _ (by decide),
+      ← splitBy_eq_splitOnP, ← lines,
+      lines_flatMap rest fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
 
 end Cslib.Electrical.Text

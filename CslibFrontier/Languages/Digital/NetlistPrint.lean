@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.NetlistText
-public import CslibFrontier.Languages.Electrical.NetlistPrint
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Blocks
 
@@ -18,9 +17,13 @@ import CslibFrontier.Foundations.Data.List.Blocks
 A printer `Cslib.Digital.Text.print` for the netlists read by `Cslib.Digital.Text.parse`, and
 the theorem that the reader reads back what the printer writes: `parse (print P) = .ok P` for
 every `P` in the printable normal form (`Cslib.Digital.Text.parse_print`). As for the analog
-printer (`Cslib.Electrical.Text.parse_print`), this is one direction: it is not proved here that
-every netlist that `parse` returns is in the normal form, which is decidable and checked for
-the netlists of the tests.
+netlist printer, this is one direction: it is not proved here that every netlist that `parse`
+returns is in the normal form, which is decidable and checked for the netlists of the tests.
+The lines and words of the text are those of the analog netlist text
+(`Cslib.Electrical.Text.line`, `Cslib.Electrical.Text.words_line`).
+
+Only the normal form is exposed to importing modules, so that the kernel can decide it; the
+cards that `print` writes are private to this module.
 
 **The text.** `print P` writes the title line `.title netlist`, a line `.input net` per input,
 a line `inst dff q d` per flip-flop, a line `inst type y a [b]` per gate (in the order of
@@ -41,7 +44,7 @@ formed and distinct; and the instance names are well formed, distinct and do not
 * `Cslib.Digital.Text.parse_print`: the round trip.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Digital.Text
 
@@ -51,7 +54,7 @@ open Cslib.Electrical.Text (lines words lower isName isBlank line IsWord words_l
 /-! ### The printer -/
 
 /-- The type of a gate, as written. -/
-def keyword : Op → List Char
+private def keyword : Op → List Char
   | .not => "not".toList
   | .and => "and".toList
   | .or => "or".toList
@@ -59,30 +62,30 @@ def keyword : Op → List Char
   | .xnor => "xnor".toList
 
 /-- The words of a card. -/
-def cardWords : Card → List (List Char)
+private def cardWords : Card → List (List Char)
   | .input n => [".input".toList, n]
   | .dff c => [c.inst, "dff".toList, c.q, c.d]
   | .gate c => c.inst :: keyword c.op :: c.out :: c.args
 
 /-- The name of net `k`. -/
-def netName (names : List (List Char)) (k : ℕ) : List Char := names.getD k []
+private def netName (names : List (List Char)) (k : ℕ) : List Char := names.getD k []
 
 /-- The card of flip-flop `i`. -/
-def flipFlopCard (P : ParsedNetlist) (i : ℕ) : FlipFlopCard :=
+private def flipFlopCard (P : ParsedNetlist) (i : ℕ) : FlipFlopCard :=
   ⟨P.regInsts.getD i [], P.regNames.getD i [], netName P.netNames (P.netlist.next.getD i 0)⟩
 
 /-- The card of gate `j`. -/
-def gateCard (P : ParsedNetlist) (j : ℕ) : GateCard :=
+private def gateCard (P : ParsedNetlist) (j : ℕ) : GateCard :=
   ⟨P.gateInsts.getD j [], P.gateNames.getD j [], (P.netlist.gates.getD j (.not, [])).1,
     (P.netlist.gates.getD j (.not, [])).2.map (netName P.netNames)⟩
 
 /-- The cards of a netlist: its inputs, its flip-flops, then its gates. -/
-def toCards (P : ParsedNetlist) : List Card :=
+private def toCards (P : ParsedNetlist) : List Card :=
   P.inputNames.map .input ++ (List.range P.netlist.regs).map (.dff ∘ flipFlopCard P) ++
     (List.range P.netlist.gates.length).map (.gate ∘ gateCard P)
 
 /-- The text of a list of cards: a title line, a line per card, and `.end`. -/
-def printCards (cs : List Card) : List Char :=
+private def printCards (cs : List Card) : List Char :=
   line [".title".toList, "netlist".toList] ++ cs.flatMap (fun c => line (cardWords c)) ++
     line [".end".toList]
 
@@ -92,10 +95,10 @@ def print (P : ParsedNetlist) : String := String.ofList (printCards (toCards P))
 /-! ### The normal form -/
 
 /-- Whether an instance name is printable: well formed and not starting with `.`. -/
-def isInstName (w : List Char) : Bool := isName w && w.head? != some '.'
+@[expose] def isInstName (w : List Char) : Bool := isName w && w.head? != some '.'
 
 /-- **The printable normal form**; see the module documentation. -/
-def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
+@[expose] def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
   P.netlist.WellFormed && P.inputNames.length == P.netlist.inputs &&
     P.regNames.length == P.netlist.regs && P.regInsts.length == P.netlist.regs &&
     P.gateNames.length == P.netlist.gates.length &&
