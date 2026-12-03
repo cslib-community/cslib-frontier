@@ -9995,6 +9995,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
+public import CslibFrontier.Foundations.Geometry.NegativeOrthant
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 public import CslibFrontier.Foundations.Data.Nat.Log
 public import CslibFrontier.Computability.BlumComplexity.Cancellation

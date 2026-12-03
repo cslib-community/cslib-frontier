@@ -384,8 +384,7 @@ theorem exists_priceQuasiEquilibrium_of_forall_replica_isInCore [Nonempty I] [No
     rw [abs_of_nonneg (le_max_right _ _)]
     exact max_lt (hy_le.trans_lt (half_lt_self hε)) hε
   obtain ⟨p, hp_nn, hp_pos, hsep⟩ :=
-    exists_price_of_convex_disjoint_negOrthant hK_conv
-      (let ⟨z, hz, _⟩ := hzero 1 one_pos; ⟨z, hz⟩) hdisj hzero
+    exists_price_of_convex_disjoint_negOrthant hK_conv hdisj hzero
   -- Weight `Pi.single i 1` gives `E.income p i ≤ expenditure p b` whenever `u_i(x_i) < u_i(b)`.
   obtain ⟨b₀, hb₀_nn, hb₀_gt, -⟩ :=
     hx_feas.exists_forall_utility_lt_sum_sub_totalSupply_le hlns one_pos
