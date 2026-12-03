@@ -20,30 +20,65 @@ framework of [Canetti2020], Section 4). The functionality adapts $\mathcal{F}_{\
 [BonehShoup2023] (v0.6, §23.5.3, printed pp. 1043–1044; with $\mathcal{F}_{\mathrm{ot}}$ in §23.5.7,
 printed p. 1056, as its two-party special case) to `UC.IdealFunctionality`.
 
-## Model and scope
+## Functionality box (textbook style)
 
-* **Parties and inputs:** Each party `i : Fin n` submits its input `x i : In` once via
-  `SFEInput.input (x i)` (write-once immutable) and polls for its output via `SFEInput.query`.
-* **Delayed output and explicit selective abort:** Outputs wait until all `n` parties have
-  submitted inputs (`SFEState.allSubmitted = true`) and the adversary issues `SFEBackdoor.deliver i`
-  (provided no abort has occurred yet), after which party `i` observes `some (.output (f x i))`.
-  Issuing `SFEBackdoor.abort` sets `aborted := true`: any party whose output was already delivered
-  retains `some (.output (f x i))`, while undelivered parties observe `some .aborted` and
-  subsequent `deliver` calls have no effect.
-* **Deliberate model choices relative to [BonehShoup2023]:** In [BonehShoup2023] (v0.6, §23.5.3,
-  printed pp. 1043–1044), $\mathcal{F}_{\mathrm{sfe}}$ is defined with per-wire recipient lists and
-  **silent abort via withheld output delivery** (`none`, with no `.abort` backdoor command or
-  `.aborted` token). Here we make two deliberate simplifications/conventions:
-  1. explicit `SFEBackdoor.abort` commands yielding `some .aborted` for undelivered parties (the
-     synchronous SFE-with-abort convention needed for #1212), and
-  2. homogeneous per-party input/output types `f : (Fin n → In) → (Fin n → Out)` rather than
-     per-wire recipient lists.
-* **Minimal status leakage:** Polling `SFEBackdoor.query` returns `SFEBackdoorReply.status st` where
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fsfe (f : (Fin n -> In) -> (Fin n -> Out))                 |
+| Parties: i : Fin n. Static C routed externally via corruptRouter C.            |
+| State:   inputs : Fin n -> Option In := (fun _ => none),                       |
+|          delivered : Fin n -> Bool := (fun _ => false), aborted := false.      |
++--------------------------------------------------------------------------------+
+| Party i -- SFEInput.input val / query:                                         |
+|   input val: if (inputs i) = none, set inputs i := some val; else no-op.       |
+|              Return none.  (Write-once per party.)                             |
+|   query:     if delivered i, return (eval? f).map (fun y => .output (y i));    |
+|              else if aborted, return some .aborted; else return none.          |
+|              (Non-consuming poll; delivered outputs persist after abort.)      |
+| Backdoor -- SFEBackdoor.query / deliver i / abort:                             |
+|   query:     return .status { submitted, delivered, aborted } (no inputs).     |
+|   deliver i: if allSubmitted && !aborted, set delivered i := true.             |
+|              Return .ack.  (Per-party selective release.)                      |
+|   abort:     unconditionally set aborted := true; return .ack.                 |
+|              (Already-delivered parties keep output; future deliver is no-op.) |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Queried backdoor and non-consuming polling.* Each party `i : Fin n` submits `SFEInput.input val`
+  once (write-once immutable) and polls non-consumingly via `SFEInput.query`; the adversary pulls
+  status flags via `SFEBackdoor.query` and selectively delivers or aborts.
+* *Static corruption via `corruptRouter`.* `fsfe` ignores `C` at `init`; corrupted parties' inputs
+  flow through `corruptRouter C`.
+* *Selective abort and persistent delivered outputs.* Outputs await `SFEState.allSubmitted = true`
+  and per-party `SFEBackdoor.deliver i` (provided `!aborted`). Crucially, `SFEBackdoor.abort` sets
+  `aborted := true` unconditionally even if some parties already received `deliver i`, and
+  `SFEState.partyOutput` checks `s.delivered i` *before* `s.aborted`: already-delivered parties keep
+  `some (.output (f x i))`, undelivered parties read `some .aborted`, and future `deliver` calls are
+  no-ops. (This contrasts with `fot`, where `deliver` and `abort` are mutually exclusive.)
+* *Deliberate model choices relative to [BonehShoup2023].* In [BonehShoup2023] (v0.6, §23.5.3,
+  printed pp. 1043–1044), $\mathcal{F}_{\mathrm{sfe}}$ uses per-wire recipient lists and **silent
+  abort via withheld delivery** (`none`). Here we instead use:
+  1. explicit `SFEBackdoor.abort` yielding `some .aborted` for undelivered parties (the synchronous
+     SFE-with-abort convention needed for #1212), and
+  2. homogeneous per-party types `f : (Fin n → In) → (Fin n → Out)` rather than per-wire recipient
+     lists.
+* *Minimal status leakage.* Polling `SFEBackdoor.query` returns `SFEBackdoorReply.status st` where
   `st : SFEStatus n` exposes only arrival, delivery, and abort Boolean flags, never honest inputs
   or other parties' outputs.
-* **Call-bounded pull model:** As throughout `CslibFrontier/Crypto/Protocols/UC/Execution.lean`,
-  activations are pull-based and `PolyBounded` / `IsBounded` count oracle calls and private coins
-  only, not PPT interactive Turing machine running time.
+* *No built-in liveness & call-bounded pull model.* Delivery is adversary-scheduled, and
+  `PolyBounded` / `IsBounded` count oracle calls and private coins only, not PPT ITM running time.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fsfe` depends on `SFEInput`, `SFEOutput`, `SFEStatus`, `SFEBackdoor`,
+`SFEBackdoorReply`, `SFEState`, `SFEState.eval?`, `SFEState.partyOutput`, and `fsfe` below (and
+`otEvalFn`, `otSFE`, `otInSFEHybrid` for the 2-party OT instantiation), together with any realizing
+theorem's `Profile` and companion completeness guarantee.
 
 ## Main definitions
 

@@ -62,6 +62,87 @@ delivery:
   `some ⟨2 * sid + 1, r⟩` for client-only `pollSpend`. Because `old.id` is removed from
   `ACTState.notes`, any concurrent spend targeting the same `noteId` is rejected.
 
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fact (n : N) (maxCredit ctxBound : N -> N)                 |
+| Parties: 0 (Issuer), i != 0 : Fin (n + 1) (Clients). Static C captured at init |
+|          to pool corrupt client notes under owner := none (honest -> some i).  |
+| State:   secParam := kappa, corrupt := C, totalGranted := 0, totalSpent := 0,  |
+|          issueReqs := [], spendReqs := [], notes := [].                        |
++--------------------------------------------------------------------------------+
+| Issuer 0 -- ACTInput.pollPendingIssue / issueDecide / pollPendingSpend /       |
+|             spendRefund:                                                       |
+|   pollPendingIssue:       return some (.pendingIssue reqId client ctx amt) for |
+|     first .pending entry; none if none.  (Non-consuming until decided.)        |
+|   issueDecide reqId acc:  if issueReqs[reqId]? is .pending, move to .decided.  |
+|   pollPendingSpend:       return some (.pendingSpend sid ctx debit) for first  |
+|     .pending spend (client/noteId/balance stripped); none if none.             |
+|   spendRefund sid r?:     if r? is none or some r < maxCredit k and            |
+|     spendReqs[sid]? is .pending, move to .decided; else no-op.                 |
+|     (issueDecide and spendRefund return none.)                                 |
++--------------------------------------------------------------------------------+
+| Client i != 0 -- ACTInput.issueReq / pollIssue / spendReq / pollSpend:         |
+|   issueReq ctx amt:       if |ctx| <= ctxBound k && 1 <= amt < maxCredit k,    |
+|     append .pending at reqId, return some (.issueId reqId); else none.         |
+|   pollIssue reqId:        if issueReqs[reqId]? = .finalized nid? with          |
+|     client == i, return some (.issueResult nid?); else none.  (Non-consuming.) |
+|   spendReq nid ctx debit: if |ctx| <= ctxBound k, noteOf i nid ctx = some note |
+|     and note.canSpend (maxCredit k) debit, append .pending at sid, return      |
+|     some (.spendId sid); else none.                                            |
+|   pollSpend sid:          if spendReqs[sid]? = .finalized res? with            |
+|     client == i, return some (.spendResult res?); else none.  (Non-consuming.) |
++--------------------------------------------------------------------------------+
+| Backdoor -- ACTBackQ.poll / deliverIssue reqId / deliverSpend sid:             |
+|   poll:               return .snapshot openIssueViews openSpendViews           |
+|     (openSpendViews exposes only sid, ctx, debit, decision).                   |
+|   deliverIssue reqId: if issueReqs[reqId]? is .decided, call settleIssue       |
+|     (if accept && 1 <= amt < maxCredit k: mint id := 2 * reqId,                |
+|      credit := amt, refund := 0; else finalize to none).                       |
+|   deliverSpend sid:   if spendReqs[sid]? is .decided, call settleSpend         |
+|     (if some r, old live at (owner, ctx), canSpend, r < maxCredit k: replace   |
+|      note with id := 2 * sid + 1, credit := old.balance - debit, refund := r;  |
+|      else finalize to none).  Both deliver commands return .ack.               |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Pull handles, two-stage settlement, and non-consuming polling.* Clients synchronously receive
+  handles (`issueId reqId`, `spendId sid`) and poll `pollIssue` / `pollSpend` (owner-gated,
+  non-consuming). Issuer `0` pulls one undecided request at a time (`pollPendingIssue`,
+  `pollPendingSpend`) and decides (`issueDecide`, `spendRefund`), separating issuer approval from
+  adversary-scheduled settlement (`deliverIssue`, `deliverSpend`) so the adversary can reorder or
+  trigger concurrent-spend races (with the second spend settled to `none`).
+* *Immediate spend anonymity vs. named issuance.* `ACTIssueView` and `.pendingIssue` reveal
+  `(reqId, client, ctx, amt)`, whereas `ACTSpendView` and `.pendingSpend` strip `client`, `noteId`,
+  and `(credit, refund)` (`factOnBackdoor_poll_mapSpendPrivate`,
+  `factOnInput_zero_pollPendingSpend_mapSpendPrivate`,
+  `factOnInput_spendReq_swap_views`). Handle counts/ordering remain backdoor-visible.
+* *Static corruption pooling (`actOwnerOf`).* `fact` captures `corrupt := C` at `init` so honest
+  client `i ∉ C` has `owner := some i` while all corrupt clients share `owner := none`, directly
+  modeling credential pooling among corrupted clients.
+* *Out-of-range issuer refund & conservation.* On `ACTInput.spendRefund sid (some r)` with
+  `r ≥ maxCredit s.secParam`, `factOnInput` is a no-op (leaving the request `.pending`). Accepted
+  `settleIssue` and `settleSpend` updates preserve `totalSpent + totalOutstanding = totalGranted`
+  and all `(V4)` bounds (`ACTState.Inv`).
+* *Call-bounded & no built-in liveness.* `fact` uses zero oracle calls (`fact_polyBounded`; local
+  runtime and `WordPort` strict-PPT bounds live in `PPT.lean`), and delivery is adversary-scheduled.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fact` depends on `ACTSpendResult`, `ACTInput`, `ACTOutput`, `ACTIssueView`,
+`ACTSpendView`, `ACTBackQ`, `ACTBackR`, `ACTNote`, `ACTState`, `actOwnerOf`, `ACTNote.canSpend`,
+`ACTState.noteOf`, `ACTState.settleIssue`, `ACTState.settleSpend`, `factOnInput`,
+`factOnBackdoor`, and `fact` below (plus
+`CslibFrontier/Crypto/Protocols/UC/Functionality/AnonymousCreditToken/PPT.lean` for word ports and
+strict-PPT bounds), together with any realizing theorem's `Profile` and companion completeness
+guarantee.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.ACTSpendResult`, `Cslib.Crypto.Protocols.UC.ACTInput`,
