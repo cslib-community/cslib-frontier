@@ -36,9 +36,9 @@ register_result "viola-pointer-chasing-fixed-set-round-elimination" where
     no_alternatingProtocol_pointerChasingFrom). Covers Theorem 1 with both unfixed-density \
     hypotheses |A| / n^(n - |F_A|) ≥ 2^(2s - n/4 + |F_A|) and |B| / n^(n - |F_B|) ≥ \
     2^(2s - n/4 + |F_B|) under NonEmptyRounds and strict liveness Pr_{a ∈ A}[a[0] = v] < 2 / n, \
-    generalized via IsBalancedBit f (2 * |f⁻¹(c)| ≤ n, instantiated by firstBit for even n). \
-    Deduces the real-valued n / 8 < P.comm lower bound for any k with nonempty rounds, the \
-    n / 4 < P.comm + k tradeoff allowing zero-bit rounds, and the unrestricted-rounds \
+    generalized via Cslib.BitString.IsBalanced f (2 * weight f = n, instantiated by firstBit for \
+    even n). Deduces the real-valued n / 8 < P.comm lower bound for any k with nonempty rounds, \
+    the n / 4 < P.comm + k tradeoff allowing zero-bit rounds, and the unrestricted-rounds \
     Protocol.ecomplexityFun lower bound strictly exceeding ⌊n / 8⌋ at chase length k = ⌊n / 8⌋ \
     via AlternatingProtocol.exists_ofProtocol."
 

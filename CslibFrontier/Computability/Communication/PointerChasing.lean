@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Protocol.AlternatingRounds
+public import CslibFrontier.Foundations.Data.BitString.Balanced
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
@@ -53,10 +54,10 @@ two-party communication complexity of `k`-pointer chasing [Viola2025, Theorem 1,
   `2 ^ (|F'| - |F|)`.
 * **Balanced output bit vs. first bit**: where [Viola2025] fixes (say) the first bit of the final
   pointer and uses the base-case union bound `< (2 / n) · (n / 2) = 1`, we parameterize
-  `pointerChasing f hn k a b` by any predicate `f : Fin n → Bool` satisfying `IsBalancedBit f`
-  (`∀ c : Bool, 2 * |{v : Fin n | f v = c}| ≤ n`), which is the exact property needed for the base
-  case (`exists_ne_of_isAlive_of_isBalancedBit`). For even `n`, the least-significant bit
-  `firstBit` satisfies `isBalancedBit_firstBit`, giving the concrete corollary
+  `pointerChasing f hn k a b` by any balanced predicate `f : Fin n → Bool` satisfying
+  `Cslib.BitString.IsBalanced f` (`2 * weight f = n`), giving `2 * |{v : Fin n | f v = c}| = n`
+  for both `c : Bool` in the base case (`exists_ne_of_isAlive_of_isBalanced`). For even `n`, the
+  least-significant bit `firstBit` satisfies `isBalanced_firstBit`, giving the concrete corollary
   `div_eight_lt_ecomplexityFun_pointerChasing_firstBit`.
 * **Real `n / 8` vs. unrestricted `⌊n / 8⌋` bounds**: setting `A = B = univ` and `F_A = F_B = ∅`
   yields the real-valued lower bound `(n : ℝ) / 8 < (P.comm : ℝ)` for any `k` and any `k`-round
@@ -102,17 +103,13 @@ def chase {n : ℕ} (hn : 0 < n) (k : ℕ) (a b : Fin n → Fin n) : Fin n :=
 theorem chase_zero {n : ℕ} (hn : 0 < n) (a b : Fin n → Fin n) :
     chase hn 0 a b = a ⟨0, hn⟩ := rfl
 
-/-- A Boolean predicate `f : Fin n → Bool` is balanced if each fiber `f⁻¹(c)` has size at most
-`n / 2`, written `2 * |{v | f v = c}| ≤ n`. -/
-def IsBalancedBit {n : ℕ} (f : Fin n → Bool) : Prop :=
-  ∀ c : Bool, 2 * (Finset.univ.filter fun v : Fin n ↦ f v = c).card ≤ n
-
 /-- Least-significant bit `Nat.testBit v.val 0` of a pointer `v : Fin n`. -/
 def firstBit {n : ℕ} (v : Fin n) : Bool :=
   Nat.testBit v.val 0
 
 /-- For every even `n`, the least-significant bit `firstBit` is balanced on `Fin n`. -/
-theorem isBalancedBit_firstBit {n : ℕ} (heven : Even n) : IsBalancedBit (firstBit (n := n)) := by
+theorem isBalanced_firstBit {n : ℕ} (heven : Even n) :
+    Cslib.BitString.IsBalanced (firstBit (n := n)) := by
   obtain ⟨m, rfl⟩ := heven
   let τ (v : Fin (m + m)) : Fin (m + m) :=
     ⟨if v.val % 2 = 0 then v.val + 1 else v.val - 1, by split_ifs <;> omega⟩
@@ -126,24 +123,15 @@ theorem isBalancedBit_firstBit {n : ℕ} (heven : Even n) : IsBalancedBit (first
     · have h1 : v.val % 2 = 1 := by omega
       have h2 : (v.val - 1) % 2 = 0 := by omega
       simp [h1, h2]
-  intro c
-  have hcard : (Finset.univ.filter fun v : Fin (m + m) ↦ firstBit v = c).card =
-      (Finset.univ.filter fun v : Fin (m + m) ↦ firstBit v = !c).card :=
+  exact Cslib.BitString.isBalanced_iff_card_filter.mpr <|
     Finset.card_bij (fun v _ ↦ τ v)
       (fun v hv ↦ by
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
-        rw [hflip, hv])
+        simp [hflip, hv])
       (fun _ _ _ _ h ↦ hinv.injective h)
       (fun w hw ↦ ⟨τ w, by
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
-        rw [hflip, hw, Bool.not_not], hinv w⟩)
-  have hsum : (Finset.univ.filter fun v : Fin (m + m) ↦ firstBit v = c).card +
-      (Finset.univ.filter fun v : Fin (m + m) ↦ firstBit v = !c).card = m + m := by
-    have hcomp : (Finset.univ.filter fun v : Fin (m + m) ↦ firstBit v = !c) =
-        Finset.univ.filter fun v : Fin (m + m) ↦ ¬(firstBit v = c) := by
-      ext v; cases firstBit v <;> cases c <;> simp
-    rw [hcomp, Finset.card_filter_add_card_filter_not, Finset.card_fin]
-  omega
+        simp [hflip, hw], hinv w⟩)
 
 /-- The `k`-pointer-chasing function starting at `a p₀` with output predicate `f`. -/
 def pointerChasingFrom {n : ℕ} (f : Fin n → Bool) (p₀ : Fin n) (k : ℕ)
@@ -385,15 +373,21 @@ private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
 /-- Base-case union bound [Viola2025, p. 1]: if `A[p₀]` is alive (`Pr[a[p₀] = v] < 2 / n`) and `f`
 is balanced (`|{v | f v = c}| ≤ n / 2`), then no constant Boolean guess `c` agrees with `f (a p₀)`
 across all `a ∈ A`. -/
-private theorem exists_ne_of_isAlive_of_isBalancedBit {n : ℕ} (hn : 0 < n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f)
+private theorem exists_ne_of_isAlive_of_isBalanced {n : ℕ} (hn : 0 < n)
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f)
     {A : Finset (Fin n → Fin n)} {p₀ : Fin n} (halive : IsAlive A p₀) (c : Bool) :
     ∃ a ∈ A, f (a p₀) ≠ c := by
   by_contra! hall
   have hApos : (0 : ℝ) < A.card := Nat.cast_pos.mpr halive.left.card_pos
   have hnpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   let Sc := Finset.univ.filter fun v : Fin n ↦ f v = c
-  have hSc_le : 2 * (Sc.card : ℝ) ≤ n := by exact_mod_cast hbal c
+  have hSc_eq : 2 * Sc.card = n := by
+    have hw : 2 * (Finset.univ.filter fun v : Fin n ↦ f v = true).card = n := by
+      simpa [Cslib.BitString.isBalanced_iff, Cslib.BitString.weight] using hbal
+    cases c
+    · simpa only [Sc, Cslib.BitString.isBalanced_iff_card_filter.mp hbal] using hw
+    · exact hw
+  have hSc_le : 2 * (Sc.card : ℝ) ≤ n := by exact_mod_cast hSc_eq.le
   have hSc_ne : Sc.Nonempty :=
     let ⟨a, ha⟩ := halive.left
     ⟨a p₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hall a ha⟩⟩
@@ -521,7 +515,7 @@ Bob holds `a ∈ A`, no `k`-round `AlternatingProtocol` computes `pointerChasing
 at least `2 ^ (P.secondNeed - n / 4 + |F_A|)` and `2 ^ (P.firstNeed - n / 4 + |F_B|)`, and `A[p₀]`
 is alive. -/
 theorem no_alternatingProtocol_pointerChasingFrom {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f) {k : ℕ}
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f) {k : ℕ}
     (P : AlternatingProtocol (Fin n → Fin n) (Fin n → Fin n) Bool k)
     (p₀ : Fin n) (A B : Finset (Fin n → Fin n)) (F_A F_B : Finset (Fin n))
     (hcomp : ∀ a ∈ A, ∀ b ∈ B, P.run b a = pointerChasingFrom f p₀ k a b)
@@ -535,7 +529,7 @@ theorem no_alternatingProtocol_pointerChasingFrom {n : ℕ} (hn : 2 ≤ n)
   | zero =>
     obtain ⟨b, hb⟩ := nonempty_of_unfixedDensity_pos
       (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hdensB)
-    obtain ⟨a, ha, hne⟩ := exists_ne_of_isAlive_of_isBalancedBit hn0 hbal haliveA (P b)
+    obtain ⟨a, ha, hne⟩ := exists_ne_of_isAlive_of_isBalanced hn0 hbal haliveA (P b)
     exact hne (by simpa only [AlternatingProtocol.run_zero, pointerChasingFrom_zero] using
       (hcomp a ha b hb).symm)
   | succ k ih =>
@@ -549,7 +543,7 @@ theorem no_alternatingProtocol_pointerChasingFrom {n : ℕ} (hn : 2 ≤ n)
       obtain ⟨a, ha⟩ := Finset.card_pos.mp
         (Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hcardA') : 0 < A'.card)
       obtain ⟨b, hb, hne⟩ :=
-        exists_ne_of_isAlive_of_isBalancedBit hn0 hbal (hB'_alive i hi_not) (q a)
+        exists_ne_of_isAlive_of_isBalanced hn0 hbal (hB'_alive i hi_not) (q a)
       obtain ⟨haA, hap₀⟩ := Finset.mem_filter.mp ha
       have hEq := hcomp a haA b (hB'_sub hb)
       rw [AlternatingProtocol.run_succ, heval b hb, AlternatingProtocol.run_zero,
@@ -571,7 +565,7 @@ least one bit) with total communication at most `s` computes `k`-pointer chasing
 unfixed densities at least `2 ^ (2 * s - n / 4 + |F_A|)` and `2 ^ (2 * s - n / 4 + |F_B|)`, and
 `A[0]` is alive (`Pr_{a ∈ A}[a[0] = v] < 2 / n` for all `v`). -/
 theorem no_alternatingProtocol_pointerChasing {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f) {k s : ℕ}
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f) {k s : ℕ}
     (P : AlternatingProtocol (Fin n → Fin n) (Fin n → Fin n) Bool k)
     (hne : P.NonEmptyRounds) (hcomm : P.comm ≤ s)
     (A B : Finset (Fin n → Fin n)) (F_A F_B : Finset (Fin n))
@@ -594,7 +588,7 @@ theorem no_alternatingProtocol_pointerChasing {n : ℕ} (hn : 2 ≤ n)
 speaking first on `b` and starting pointer `a 0`) communicates strictly more than `(n : ℝ) / 8`
 bits. -/
 theorem comm_gt_div_eight_of_computes {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f) {k : ℕ}
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f) {k : ℕ}
     (P : AlternatingProtocol (Fin n → Fin n) (Fin n → Fin n) Bool k)
     (hne : P.NonEmptyRounds)
     (hcomp : ∀ a b : Fin n → Fin n, P.run b a = pointerChasing f (by omega) k a b) :
@@ -609,7 +603,7 @@ theorem comm_gt_div_eight_of_computes {n : ℕ} (hn : 2 ≤ n)
 /-- **Communication-plus-rounds lower bound allowing zero-bit rounds**: every `k`-round alternating
 protocol computing `k`-pointer chasing on all inputs satisfies `(n : ℝ) / 4 < P.comm + k`. -/
 theorem comm_add_rounds_gt_div_four_of_computes {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f) {k : ℕ}
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f) {k : ℕ}
     (P : AlternatingProtocol (Fin n → Fin n) (Fin n → Fin n) Bool k)
     (hcomp : ∀ a b : Fin n → Fin n, P.run b a = pointerChasing f (by omega) k a b) :
     (n : ℝ) / 4 < (P.comm : ℝ) + k := by
@@ -628,7 +622,7 @@ theorem comm_add_rounds_gt_div_four_of_computes {n : ℕ} (hn : 2 ≤ n)
 bit protocol `p : Protocol` (with arbitrary speaker order and any number of rounds) computing
 `⌊n / 8⌋`-pointer chasing (`k = n / 8`) has worst-case bit depth strictly greater than `⌊n / 8⌋`. -/
 theorem depth_gt_div_eight_of_run_eq_pointerChasing {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f)
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f)
     {p : Protocol (Fin n → Fin n) (Fin n → Fin n) Bool}
     (hp : ∀ a b : Fin n → Fin n, p.run b a = pointerChasing f (by omega) (n / 8) a b) :
     n / 8 < p.depth := by
@@ -644,7 +638,7 @@ theorem depth_gt_div_eight_of_run_eq_pointerChasing {n : ℕ} (hn : 2 ≤ n)
 deterministic communication complexity of `⌊n / 8⌋`-pointer chasing (`k = n / 8`) is strictly
 greater than `⌊n / 8⌋`. -/
 theorem div_eight_lt_ecomplexityFun_pointerChasing {n : ℕ} (hn : 2 ≤ n)
-    {f : Fin n → Bool} (hbal : IsBalancedBit f) :
+    {f : Fin n → Bool} (hbal : Cslib.BitString.IsBalanced f) :
     ((n / 8 : ℕ) : ℕ∞) <
       Protocol.ecomplexityFun fun b a : Fin n → Fin n ↦
         pointerChasing f (by omega) (n / 8) a b := by
@@ -665,6 +659,6 @@ theorem div_eight_lt_ecomplexityFun_pointerChasing_firstBit {n : ℕ} (hn : 2 �
     ((n / 8 : ℕ) : ℕ∞) <
       Protocol.ecomplexityFun fun b a : Fin n → Fin n ↦
         pointerChasing firstBit (by omega) (n / 8) a b :=
-  div_eight_lt_ecomplexityFun_pointerChasing hn (isBalancedBit_firstBit heven)
+  div_eight_lt_ecomplexityFun_pointerChasing hn (isBalanced_firstBit heven)
 
 end Cslib.Communication
