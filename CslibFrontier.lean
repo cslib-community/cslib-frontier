@@ -3026,6 +3026,7 @@ public import CslibFrontier.DataStructure.Dictionary.Minimap
 public import CslibFrontier.Computability.Automata.MPDA.Underapprox
 public import CslibFrontier.Computability.Streaming.DistinctElements
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation
+public import CslibFrontier.Computability.Circuit.STConnectivity
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Separator
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK
@@ -11247,6 +11248,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Finish
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Trace
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Amplify
+public import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.Helpers
