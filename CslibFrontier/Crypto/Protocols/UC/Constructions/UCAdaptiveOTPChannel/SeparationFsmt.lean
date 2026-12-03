@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -30,9 +31,9 @@ Internal helper module for `UCAdaptiveOTPChannel.Separation`. It provides two co
 * `Cslib.Crypto.Protocols.UC.FsmtWOView`, `Cslib.Crypto.Protocols.UC.FsmtWOState`,
   `Cslib.Crypto.Protocols.UC.FsmtWORouterState`: view, state, and router state for
   `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`.
-* `Cslib.Crypto.Protocols.UC.fsmtWODead`, `Cslib.Crypto.Protocols.UC.fsmtWOExecDead`,
-  `Cslib.Crypto.Protocols.UC.FsmtWORel`, `Cslib.Crypto.Protocols.UC.SafeSepPartyQ`:
-  post-corruption indicators, pre-corruption state relation, and safe party-query predicate.
+* `Cslib.Crypto.Protocols.UC.fsmtWODead`, `Cslib.Crypto.Protocols.UC.FsmtWORel`,
+  `Cslib.Crypto.Protocols.UC.SafeSepPartyQ`: post-corruption indicator, pre-corruption state
+  relation, and safe party-query predicate.
 * `Cslib.Crypto.Protocols.UC.BHWOView`, `Cslib.Crypto.Protocols.UC.BHWOState`,
   `Cslib.Crypto.Protocols.UC.BHWriteOnceSpec`: view, state, and execution port signature for
   `(bhOTPChannel F d).withWriteOnce .nonErasing`.
@@ -43,7 +44,7 @@ Internal helper module for `UCAdaptiveOTPChannel.Separation`. It provides two co
   `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`.
 * `Cslib.Crypto.Protocols.UC.fsmtWOExec_couple`: pre-corruption relational coupling on
   `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`.
-* `Cslib.Crypto.Protocols.UC.recordCoins_bhUnifExp`,
+* `Cslib.Crypto.Protocols.UC.recordCoins_map_unifFinVal`,
   `Cslib.Crypto.Protocols.UC.bhWriteOnce_step_party`,
   `Cslib.Crypto.Protocols.UC.bhWriteOnce_step_net`,
   `Cslib.Crypto.Protocols.UC.bhWriteOnce_step_status`,
@@ -72,9 +73,6 @@ abbrev FsmtWORouterState : Type := AdaptiveRouterState FsmtWOState FsmtWOView 2
 /-- Boolean indicator that at least one party has been corrupted in a write-once `fsmt` router
 state. -/
 @[expose] def fsmtWODead (rs : FsmtWORouterState) : Bool := decide (rs.corrupted ≠ ∅)
-
-/-- Post-corruption indicator lifted to an adaptive execution state `(sS, rs)`. -/
-abbrev fsmtWOExecDead {σ : Type} (st : σ × FsmtWORouterState) : Bool := fsmtWODead st.2
 
 /-- Pre-corruption relational invariant equating two write-once `fsmtGroupAdaptive` router states
 that agree on all `SmtState` flags while holding valid messages `w₁` and `w₂`, optionally
@@ -132,14 +130,13 @@ theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFam
     (d : ℕ → F.Desc)
     (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus FsmtWOView NetQ NetR)
     (κ : ℕ) (q : AdaptivePartyQ 2 SmtInput ⊕ NetQ)
-    (st : (S.machine κ).State × FsmtWORouterState) (hd : fsmtWOExecDead st = true)
-    (x : adaptiveExecSpec 2 SmtInput (List Bool) NetQ NetR q ×
-      ((S.machine κ).State × FsmtWORouterState))
-    (hx : x ∈ (closeEval (((adaptiveExecMachine .adaptive
-      ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ).handle q).run st)).support) :
-    fsmtWOExecDead x.2 = true := by
+    (sS : (S.machine κ).State) (rs : FsmtWORouterState) (hd : fsmtWODead rs = true)
+    {out : adaptiveExecSpec 2 SmtInput (List Bool) NetQ NetR q}
+    {sS' : (S.machine κ).State} {rs' : FsmtWORouterState}
+    (hx : (out, sS', rs') ∈ (closeEval (((adaptiveExecMachine .adaptive
+      ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ).handle q).run (sS, rs))).support) :
+    fsmtWODead rs' = true := by
   let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
-  rcases st with ⟨sS, rs⟩
   rcases q with (⟨i, u⟩ | _) | nq
   · have h := adaptiveExecMachine_handle_inl_party .adaptive Fwo S κ i u sS rs
     have hx' := congrArg (fun p => (closeEval p).support) h ▸ hx
@@ -147,15 +144,17 @@ theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFam
       simp only [hi, ↓reduceIte, Fwo, AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive,
         IdealFunctionality.toAdaptive, fsmt, StateT.run, ProbOracleComp.sample_pure,
         recordCoins, recordCoinsFrom] at hx' <;>
-      exact (mem_support_closeEval_pure.mp hx') ▸ hd
+      exact congrArg (fun x => fsmtWODead x.2.2) (mem_support_closeEval_pure.mp hx') ▸ hd
   · have h := adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ sS rs
-    exact (mem_support_closeEval_pure.mp (congrArg (fun p => (closeEval p).support) h ▸ hx)) ▸ hd
+    have heq := mem_support_closeEval_pure.mp (congrArg (fun p => (closeEval p).support) h ▸ hx)
+    exact congrArg (fun x => fsmtWODead x.2.2) heq ▸ hd
   · have hm : closeEval (((adaptiveExecMachine .adaptive Fwo S κ).handle (.inr nq)).run (sS, rs)) =
         (closeEval ((adaptiveRouter .adaptive Fwo κ (S.initial κ)).runFrom
           (liftAdaptiveNet (((S.machine κ).handle nq).run sS)) rs)).map
           (Equiv.prodAssoc _ _ _) := closeEval_map _ _
-    obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (congrArg PMF.support hm ▸ hx)
-    exact Machine.mem_support_closeEval_runFrom_absorbing
+    obtain ⟨p, hp, hpeq⟩ := (PMF.mem_support_map_iff _ _ _).mp (congrArg PMF.support hm ▸ hx)
+    have hdeq : rs' = p.2 := (Prod.mk.inj (Prod.mk.inj hpeq).2).2.symm
+    exact hdeq ▸ Machine.mem_support_closeEval_runFrom_absorbing
       (adaptiveRouter .adaptive Fwo κ (S.initial κ)) (fun r => fsmtWODead r = true)
       (fsmtWORouter_dead_keep F d κ (S.initial κ)) _ rs hd (x := p) hp
 
@@ -319,7 +318,8 @@ theorem fsmtWOExec_couple {NetQ NetR α δ : Type} (F : DecodablePrimeOrderGroup
     (by simp [fsmtWODead, hR.cor1]) (by simp [fsmtWODead, hR.cor2]) f₁ f₂
     (fun ⟨a, sA, r⟩ hr => hf₁ a sA r hr) (fun ⟨a, sA, r⟩ hr => hf₂ a sA r hr)
     (fun a ⟨sA, t₁⟩ ⟨sB, t₂⟩ _ _ ⟨hs, ht⟩ => by subst hs; exact heq a sA t₁ t₂ ht)
-    (fsmtWOExec_dead_keep F d S κ) (fsmtWOExec_dead_keep F d S κ) ?_
+    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx)
+    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx) ?_
   intro q ⟨sA, t₁⟩ ⟨sB, t₂⟩ hqp ⟨hs, ht⟩ _ _ k₁ k₂ hk₁ hk₂ hkeq
   subst hs
   rcases q with (⟨i, u⟩ | _) | nq
@@ -379,13 +379,14 @@ abbrev BHWOState : Type := WriteOnceState BHState SmtInput (List Bool) BHView 2
 abbrev BHWriteOnceSpec :=
   adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR BHWOView
 
-/-- `recordCoins` on `bhUnifExp q >>= k` records the single `unifFin (q - 1)` draw. -/
-theorem recordCoins_bhUnifExp {α : Type} (q : ℕ)
+/-- `recordCoins` on `Fin.val <$> ProbComp.unifFin (q - 1) >>= k` records the single
+`ProbComp.unifFin (q - 1)` draw. -/
+theorem recordCoins_map_unifFinVal {α : Type} (q : ℕ)
     (k : ℕ → ProbOracleComp OracleSpec.empty α) :
-    recordCoins (ProbOracleComp.sample (bhUnifExp q) >>= k) =
+    recordCoins (ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (q - 1)) >>= k) =
       ProbOracleComp.sample (ProbComp.unifFin (q - 1)) >>= fun r =>
         recordCoinsFrom [⟨q - 1, r⟩] (k r.val) := by
-  dsimp only [recordCoins, bhUnifExp]
+  dsimp only [recordCoins]
   rw [ProbOracleComp.sample_map, bind_map_left, recordCoinsFrom_bind,
     recordCoinsFrom_sample_unifFin, bind_map_left]; rfl
 

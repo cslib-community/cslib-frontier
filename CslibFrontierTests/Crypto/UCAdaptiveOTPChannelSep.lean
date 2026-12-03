@@ -127,12 +127,12 @@ private theorem bhSepCheck_honestStateC_exclusivity (F : DecodablePrimeOrderGrou
   have hne : (b : ZMod (F.order desc)) • ((a : ZMod (F.order desc)) • F.generator desc) ≠
       F.generator desc + (a : ZMod (F.order desc)) • ((b : ZMod (F.order desc)) •
         F.generator desc) := fun h => by
-    rw [bhDHComm F desc a b] at h
+    rw [smul_smul, smul_smul, mul_comm] at h
     exact F.generator_ne_zero desc (add_right_cancel (h.symm.trans (zero_add _).symm))
   simp only [bhSepCheck, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC, Option.getD_some,
     r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add, decide_eq_true_eq,
     decide_eq_false_iff_not, not_and]
-  exact ⟨⟨trivial, by rw [bhDHComm]⟩, fun _ => hne⟩
+  exact ⟨⟨trivial, by rw [smul_smul, smul_smul, mul_comm]⟩, fun _ => hne⟩
 
 example :
     let st := bhHonestStateC schnorrDecodableGroups d23 g23 2 3

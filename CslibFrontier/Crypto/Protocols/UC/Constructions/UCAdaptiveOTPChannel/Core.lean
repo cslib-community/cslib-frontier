@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
-public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 
@@ -31,16 +30,16 @@ Over a `DecodablePrimeOrderGroupFamily` `F` with description schedule `d : ℕ �
 `ZMod q`-module):
 
 1. **Sender initiation (`.inl (0, .send w)`):** on the first valid message `w` (`F.isElem`), party
-   `0` draws `a ← bhUnifExp q` inside its own party handler (so `AdaptiveProtocol.withWriteOnce`
-   logs `a` on `tapes 0`), publishes `A = a • g` on its authenticated `0 → 1` slot `pubA`, and
-   stores `senderExp := some a` and `pendingMsg := some w`.
+   `0` draws `a ← Fin.val <$> ProbComp.unifFin (q - 1)` inside its own party handler (so
+   `AdaptiveProtocol.withWriteOnce` logs `a` on `tapes 0`), publishes `A = a • g` on its
+   authenticated `0 → 1` slot `pubA`, and stores `senderExp := some a` and `pendingMsg := some w`.
 2. **Receiver response with atomic erasure of `b`:** once `A` is delivered to `1` (`deliveredA`),
    on party `1`'s activation (`.inl (1, _)`, or on `deliverA` if `1` was already activated before
-   `A` arrived, mirroring `fsmt`'s single `receiverActive` flag), `1` draws `b ← bhUnifExp q`,
-   computes `B = b • g` and `K = b • A`, immediately erases `b` (`b` is never stored in `BHState`
-   or exposed in `BHView`), publishes `B` on `pubB`, and stores `recvKey := some K`. When `A` is
-   delivered before `1`'s first activation, `b` is sampled inside `.inl (1, _)` so `withWriteOnce`
-   records `b` on `tapes 1`.
+   `A` arrived, mirroring `fsmt`'s single `receiverActive` flag), `1` draws
+   `b ← Fin.val <$> ProbComp.unifFin (q - 1)`, computes `B = b • g` and `K = b • A`, immediately
+   erases `b` (`b` is never stored in `BHState` or exposed in `BHView`), publishes `B` on `pubB`,
+   and stores `recvKey := some K`. When `A` is delivered before `1`'s first activation, `b` is
+   sampled inside `.inl (1, _)` so `withWriteOnce` records `b` on `tapes 1`.
 3. **Sender key derivation and encryption with atomic erasure of `a`, `K`, `m`:** once `B` is
    delivered to `0` (`deliveredB`), on party `0`'s activation (`bhFinishSender`), `0` computes
    `K = a • B` (erasing `a`), computes `c = m + K` (erasing `K` and `m`), publishes `c` on `pubC`,
@@ -62,7 +61,6 @@ while honest cannot overwrite `fsmt`'s immutable first submission.
 
 * `Cslib.Crypto.Protocols.UC.fsmtGroupReveal`, `Cslib.Crypto.Protocols.UC.fsmtGroupAdaptive`:
   group-domain adaptive wrapper around `fsmt`.
-* `Cslib.Crypto.Protocols.UC.bhUnifExp`: exact uniform exponent sampler via `ProbComp.unifFin`.
 * `Cslib.Crypto.Protocols.UC.BHNetQ`, `Cslib.Crypto.Protocols.UC.BHNetR`,
   `Cslib.Crypto.Protocols.UC.BHView`, `Cslib.Crypto.Protocols.UC.BHState`: typed ports, views, and
   protocol state for `bhOTPChannel`.
@@ -107,13 +105,6 @@ def fsmtGroupReveal (_κ : ℕ) (s : SmtState) (i : Fin 2) : Option (List Bool) 
 def fsmtGroupAdaptive (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     AdaptiveProtocol 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool)) :=
   (fsmt (fun κ w => F.isElem (d κ, w))).toAdaptive fsmtGroupReveal
-
-/-! ### Exact uniform exponent sampler -/
-
-/-- Uniform exponent sampler on `{0, ..., q - 1}` using one `ProbComp.unifFin (q - 1)` draw so
-that `AdaptiveProtocol.withWriteOnce` logs the raw `Fin` exponent draw directly. -/
-def bhUnifExp (q : ℕ) : ProbComp ℕ :=
-  Fin.val <$> ProbComp.unifFin (q - 1)
 
 /-! ### Typed network ports, party views, and state -/
 
@@ -196,13 +187,14 @@ def bhFinishSender (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (s : BHS
   else s
 
 /-- Sender `0`'s party activation (`.inl (0, x)`): on the first valid `.send w`, sample `a` via
-`bhUnifExp`, publish `A = a • g`, store `a` and `w`, and immediately run `bhFinishSender`. -/
+`ProbComp.unifFin (F.order desc - 1)`, publish `A = a • g`, store `a` and `w`, and immediately run
+`bhFinishSender`. -/
 def bhSenderStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (x : SmtInput)
     (s : BHState) : ProbOracleComp OracleSpec.empty (Option (List Bool) × BHState) :=
   match x with
   | .send w =>
     if s.pendingMsg.isNone && !s.senderSent && F.isElem (desc, w) then do
-      let a ← ProbOracleComp.sample (bhUnifExp (F.order desc))
+      let a ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
       let wA := F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)
       let s₁ : BHState :=
         { s with
@@ -216,11 +208,11 @@ def bhSenderStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (x : SmtIn
   | .recv =>
     pure (none, bhFinishSender F desc s)
 
-/-- Receiver `1`'s key-agreement response helper: draw `b ← bhUnifExp`, compute `B = b • g` and
-`K = b • A`, and immediately discard `b`. -/
+/-- Receiver `1`'s key-agreement response helper: draw `b ← Fin.val <$> ProbComp.unifFin (q - 1)`,
+compute `B = b • g` and `K = b • A`, and immediately discard `b`. -/
 def bhRecvDerive (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (aElem : F.Carrier desc)
     (s : BHState) : ProbOracleComp OracleSpec.empty BHState := do
-  let b ← ProbOracleComp.sample (bhUnifExp (F.order desc))
+  let b ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
   let wB := F.encode desc ((b : ZMod (F.order desc)) • F.generator desc)
   let wK := F.encode desc ((b : ZMod (F.order desc)) • aElem)
   pure { s with pubB := some wB, recvKey := some wK }
@@ -325,24 +317,7 @@ theorem applyInitialCorruptions_bhOTPChannel (F : DecodablePrimeOrderGroupFamily
     (refine BHState.ext rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_;
      ext i; fin_cases i <;> simp [h0, h1])
 
-/-! ### Router-independent honest trace and DH algebraic helpers -/
-
-/-- Diffie–Hellman shared-key commutativity for natural-number exponents in a prime-order group. -/
-theorem bhDHComm (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (a b : ℕ) :
-    let q := F.order desc
-    let g := F.generator desc
-    (a : ZMod q) • ((b : ZMod q) • g) = (b : ZMod q) • ((a : ZMod q) • g) := by
-  intro q g
-  rw [smul_smul, smul_smul, mul_comm]
-
-/-- Diffie–Hellman one-time-pad cancellation: `(m + a • (b • g)) - b • (a • g) = m`. -/
-theorem bhDHCancel (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (m : F.Carrier desc) (a b : ℕ) :
-    let q := F.order desc
-    let g := F.generator desc
-    m + (a : ZMod q) • ((b : ZMod q) • g) - (b : ZMod q) • ((a : ZMod q) • g) = m := by
-  intro q g
-  rw [bhDHComm F desc a b, add_sub_cancel_right]
+/-! ### Router-independent honest trace helpers -/
 
 /-- Honest `BHState` immediately after sender `0` submits `m` with exponent `a`. -/
 def bhHonestStateA (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -392,12 +367,11 @@ def bhHonestStateC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     senderSent := true, honestSubmitted := true, recvActive := true
     recvKey := some (F.encode desc ((b : ZMod q) • ((a : ZMod q) • g))) }
 
-/-- Honest step 1: sender `0` on a fresh state samples `a ← bhUnifExp` and enters `bhHonestStateA`.
--/
+/-- Honest step 1: sender `0` on a fresh state samples `a` and enters `bhHonestStateA`. -/
 theorem bhSenderStep_honest_fresh (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (m : F.Carrier desc) :
     bhSenderStep F desc (.send (F.encode desc m)) {} =
-      ProbOracleComp.sample (bhUnifExp (F.order desc)) >>= fun a =>
+      ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1)) >>= fun a =>
         pure (none, bhHonestStateA F desc m a) := by
   simp only [bhSenderStep, bhFinishSender, bhHonestStateA, F.isElem_encode, Finset.notMem_empty,
     Option.isNone_none, Bool.true_and, Bool.not_false, Bool.false_or, ↓reduceIte]
@@ -413,12 +387,11 @@ theorem bhDeliverA_honest_fresh (F : DecodablePrimeOrderGroupFamily) (desc : F.D
   simp only [bhDeliverA, bhHonestStateA, bhHonestStateADel, F.decode_encode, Option.isNone_none,
     decide_true, Bool.true_or, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-/-- Honest step 3: receiver `1` on `bhHonestStateADel` samples `b ← bhUnifExp` and enters
-`bhHonestStateB`. -/
+/-- Honest step 3: receiver `1` on `bhHonestStateADel` samples `b` and enters `bhHonestStateB`. -/
 theorem bhRecvStep_honest_afterA (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (m : F.Carrier desc) (a : ℕ) :
     bhRecvStep F desc (bhHonestStateADel F desc m a) =
-      ProbOracleComp.sample (bhUnifExp (F.order desc)) >>= fun b =>
+      ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1)) >>= fun b =>
         pure (none, bhHonestStateB F desc m a b) := by
   simp only [bhRecvStep, bhRecvDerive, bhHonestStateADel, bhHonestStateB,
     F.decode_encode, Option.isNone_none, Option.bind_some, ↓reduceIte, bind_assoc, pure_bind]
@@ -441,8 +414,7 @@ theorem bhSenderStep_honest_finish (F : DecodablePrimeOrderGroupFamily) (desc : 
   simp only [bhSenderStep, bhFinishSender, bhHonestStateBDel, bhHonestStateC,
     F.decode_encode, Bool.not_false, ↓reduceIte]
 
-/-- Honest step 6: `deliverC` on `bhHonestStateC` decrypts `m` and erases `recvKey`. -/
-theorem bhDeliverC_honest_afterC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+private theorem bhDeliverC_honest_afterC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (m : F.Carrier desc) (a b : ℕ) :
     let q := F.order desc
     let g := F.generator desc
@@ -451,37 +423,8 @@ theorem bhDeliverC_honest_afterC (F : DecodablePrimeOrderGroupFamily) (desc : F.
       { bhHonestStateC F desc m a b with
         recvKey := none, delivered := some (F.encode desc m) } := by
   simp only [bhDeliverC, bhHonestStateC, F.decode_encode, Option.isNone_none, Option.bind_some,
-    decide_true, Bool.true_or, Bool.true_and, ↓reduceIte, bhDHCancel]
-
-/-- One step of `adaptiveRouter .adaptive P κ ∅` when the router handler runs `step` and maps each
-outcome `a` to `(wrap a).1` with updated inner state `(wrap a).2` via `recordSnapshot`. -/
-theorem adaptiveRouter_empty_step_map {n : ℕ} {In Out NetQ NetR View α β : Type}
-    (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ)
-    (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ)
-    (k : adaptiveProtocolSpec n In Out NetQ NetR View q →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View) β)
-    (s : (P.machine κ).State) (tr : Fin n → List View)
-    (step : ProbOracleComp OracleSpec.empty α)
-    (wrap : α → adaptiveProtocolSpec n In Out NetQ NetR View q × (P.machine κ).State)
-    (hhandle : ((adaptiveRouter .adaptive P κ ∅).handle q).run (AdaptiveRouterState.mk s ∅ tr) =
-      step >>= fun a => pure ((wrap a).1,
-        AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2]))) :
-    let R := adaptiveRouter .adaptive P κ ∅
-    (closeEval (R.runFrom (ProbOracleComp.query q >>= k) (AdaptiveRouterState.mk s ∅ tr))).map
-        Prod.fst =
-      (closeEval step).bind fun a =>
-        (closeEval (R.runFrom (k (wrap a).1)
-          (AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])))).map
-          Prod.fst := by
-  intro R
-  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom_query_bind R q k _)).trans ?_
-  have hb : closeEval ((R.handle q).run (AdaptiveRouterState.mk s ∅ tr)) =
-      (closeEval step).bind fun a => PMF.pure ((wrap a).1,
-        AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])) :=
-    (congrArg closeEval hhandle).trans
-      ((closeEval_bind _ _).trans (PMF.bind_congr_on_support _ _ _ fun _ _ => closeEval_pure _))
-  exact (PMF.map_bind _ _ _).trans ((congrArg (fun μ => PMF.bind μ _) hb).trans
-    ((PMF.bind_bind _ _ _).trans (PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.pure_bind _ _)))
+    decide_true, Bool.true_or, Bool.true_and, ↓reduceIte, smul_smul, mul_comm,
+    add_sub_cancel_right]
 
 /-! ### Honest-run completeness -/
 

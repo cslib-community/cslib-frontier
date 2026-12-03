@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.SeparationFsmt
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -255,11 +256,8 @@ private theorem bhSepPhase2_real_pure (F : DecodablePrimeOrderGroupFamily) (d : 
   have hne : (1 : Fin 2) ≠ 0 := by decide
   have hpubC : (bhHonestStateC F (d κ) m a b).pubC =
       some (F.encode (d κ) (m + (a : ZMod q) • ((b : ZMod q) • g))) := rfl
-  have hreassoc {p₁ p₂ : ProbOracleComp BHWriteOnceSpec Bool} {s : R.State} (h : p₁ = p₂) :
-      (closeEval (R.runFrom p₁ s)).map Prod.fst = (closeEval (R.runFrom p₂ s)).map Prod.fst :=
-    congrArg (fun p => (closeEval (R.runFrom p s)).map Prod.fst) h
   dsimp only [bhSepPhase2, bhSepPhase2Body]
-  refine (hreassoc (by simp only [bind_assoc]; rfl)).trans ?_
+  simp only [bind_assoc]
   refine (bhWriteOnce_step_party F d κ 0 .recv _ _ tr).trans ?_
   simp only [↓reduceIte, bhSenderStep_honest_finish, recordCoins, recordCoinsFrom_pure,
     closeEval_pure, PMF.pure_bind]
@@ -268,13 +266,12 @@ private theorem bhSepPhase2_real_pure (F : DecodablePrimeOrderGroupFamily) (d : 
   clear hT
   refine (bhWriteOnce_step_net F d κ .leakC _ _ _).trans ?_
   rw [bhNetStep, closeEval_pure, PMF.pure_bind]
-  refine (hreassoc (by simp only [hpubC, bhLeakWord, pure_bind, bind_assoc]; rfl)).trans ?_
+  simp only [hpubC, bhLeakWord, pure_bind, bind_assoc]
   refine (bhWriteOnce_step_status F d κ _ _ _).trans ?_
-  refine (hreassoc (by
-    simp only [isEmptyCorrupt, decide_true, ↓reduceIte, bhSepTailCheck]; rfl)).trans ?_
+  simp only [isEmptyCorrupt, decide_true, ↓reduceIte, bhSepTailCheck]
   refine (bhWriteOnce_step_corrupt1 F d κ _ _ _).trans ?_
-  simp only [bhCorruptReport, bhSepCheck, ht1', wA, wB, m, q, g, F.decode_encode, bhDHComm,
-    and_self, decide_true]
+  simp only [bhCorruptReport, bhSepCheck, ht1', wA, wB, m, q, g, F.decode_encode, smul_smul,
+    mul_comm, and_self, decide_true]
   exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans (PMF.pure_bind _ _)
 
 private theorem bhSepBitProg_real_pure (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -288,13 +285,10 @@ private theorem bhSepBitProg_real_pure (F : DecodablePrimeOrderGroupFamily) (d :
       some (F.encode (d κ) ((a : ZMod (F.order (d κ))) • F.generator (d κ))) := rfl
   have hpubB (x : F.Carrier (d κ)) (a b : ℕ) : (bhHonestStateB F (d κ) x a b).pubB =
       some (F.encode (d κ) ((b : ZMod (F.order (d κ))) • F.generator (d κ))) := rfl
-  have hreassoc {p₁ p₂ : ProbOracleComp BHWriteOnceSpec Bool} {s : R.State} (h : p₁ = p₂) :
-      (closeEval (R.runFrom p₁ s)).map Prod.fst = (closeEval (R.runFrom p₂ s)).map Prod.fst :=
-    congrArg (fun p => (closeEval (R.runFrom p s)).map Prod.fst) h
   dsimp only [bhSepBitProg, bhSepPrefix, bhSepPhase1]
-  refine (hreassoc (by simp only [bind_assoc]; rfl)).trans ?_
+  simp only [bind_assoc]
   refine (bhWriteOnce_step_party F d κ 0 (.send _) _ _ _).trans ?_
-  simp only [↓reduceIte, bhSenderStep_honest_fresh, recordCoins_bhUnifExp, closeEval_bind,
+  simp only [↓reduceIte, bhSenderStep_honest_fresh, recordCoins_map_unifFinVal, closeEval_bind,
     closeEval_sample, PMF.bind_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun aFin _ => ?_).trans (PMF.bind_const _ _)
   rw [recordCoinsFrom_pure, closeEval_pure, PMF.pure_bind]; dsimp only
@@ -303,11 +297,11 @@ private theorem bhSepBitProg_real_pure (F : DecodablePrimeOrderGroupFamily) (d :
   clear hT₁
   refine (bhWriteOnce_step_net F d κ .leakA _ _ _).trans ?_
   rw [bhNetStep, closeEval_pure, PMF.pure_bind]
-  refine (hreassoc (by simp only [hpubA, bhLeakWord, bind_assoc]; rfl)).trans ?_
+  simp only [hpubA, bhLeakWord, bind_assoc]
   refine (bhWriteOnce_step_net F d κ (.deliverA _) _ _ _).trans ?_
   rw [bhNetStep, bhDeliverA_honest_fresh, closeEval_pure, PMF.pure_bind]; dsimp only
   refine (bhWriteOnce_step_party F d κ 1 .recv _ _ _).trans ?_
-  simp only [hne, ↓reduceIte, bhRecvStep_honest_afterA, recordCoins_bhUnifExp, closeEval_bind,
+  simp only [hne, ↓reduceIte, bhRecvStep_honest_afterA, recordCoins_map_unifFinVal, closeEval_bind,
     closeEval_sample, PMF.bind_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun bFin _ => ?_).trans (PMF.bind_const _ _)
   rw [recordCoinsFrom_pure, closeEval_pure, PMF.pure_bind]; dsimp only
@@ -317,10 +311,10 @@ private theorem bhSepBitProg_real_pure (F : DecodablePrimeOrderGroupFamily) (d :
   clear hT₂
   refine (bhWriteOnce_step_net F d κ .leakB _ _ _).trans ?_
   rw [bhNetStep, closeEval_pure, PMF.pure_bind]
-  refine (hreassoc (by simp only [hpubB, bind_assoc]; rfl)).trans ?_
+  simp only [hpubB, bind_assoc]
   refine (bhWriteOnce_step_net F d κ (.deliverB _) _ _ _).trans ?_
   rw [bhNetStep, bhDeliverB_honest_afterB, closeEval_pure, PMF.pure_bind]
-  refine (hreassoc (by simp only [pure_bind]; rfl)).trans ?_
+  simp only [pure_bind]
   exact bhSepPhase2_real_pure F d κ bit aFin.val bFin.val tapes₂ ht1' _
 
 /-- In the real execution on `(bhOTPChannel F d).withWriteOnce .nonErasing` against the adaptive
@@ -467,7 +461,8 @@ private theorem bhSepPhase2_dead_none (F : DecodablePrimeOrderGroupFamily) (d : 
   intro M
   refine (PMF.bind_congr_on_support _ _ _ fun y hy => ?_).trans (PMF.bind_const _ _)
   have hdy := Machine.mem_support_closeEval_runFrom_absorbing M (fun s => fsmtWODead s.2 = true)
-    (fsmtWOExec_dead_keep F d S κ) (bhSepPhase2 ab) st hd hy
+    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx)
+    (bhSepPhase2 ab) st hd hy
   simp [bhSepPhase2_out_none hy hdy]
 
 private theorem bhSepPrefix_dead_none (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -480,12 +475,13 @@ private theorem bhSepPrefix_dead_none (F : DecodablePrimeOrderGroupFamily) (d : 
   refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom_query_bind M _ _ st)).trans
     ((PMF.map_bind _ _ _).trans ?_)
   refine (PMF.bind_congr_on_support _ _ _ fun x1 hx1 => ?_).trans (PMF.bind_const _ _)
-  have hd1 := fsmtWOExec_dead_keep F d S κ _ st hd x1 hx1
+  have hd1 := fsmtWOExec_dead_keep F d S κ _ st.1 st.2 hd hx1
   refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom_bind M _ _ x1.2)).trans
     ((PMF.map_bind _ _ _).trans ?_)
   refine (PMF.bind_congr_on_support _ _ _ fun x2 hx2 => ?_).trans (PMF.bind_const _ _)
   have hd2 := Machine.mem_support_closeEval_runFrom_absorbing M (fun s => fsmtWODead s.2 = true)
-    (fsmtWOExec_dead_keep F d S κ) bhSepPhase1 x1.2 hd1 hx2
+    (fun q ⟨sA, r⟩ hd ⟨_, _, _⟩ hx => fsmtWOExec_dead_keep F d S κ q sA r hd hx)
+    bhSepPhase1 x1.2 hd1 hx2
   cases x2.1 with
   | none => exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans (PMF.pure_bind _ _)
   | some ab => exact bhSepPhase2_dead_none F d S κ ab x2.2 hd2
