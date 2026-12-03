@@ -1597,7 +1597,7 @@ private noncomputable def prfRealLogHandlerOn (valid : ℕ → List Bool → Boo
     (ProbOracleComp.runWith
       (fun request (u : Unit) =>
         (PMF.pure (prfOracleOn (valid n) tagFamily sk request.2)).map (·, u))
-      ((macLogHandlerOn valid n q).run s.1) s.2).map (fun r => (r.1.1, r.1.2, r.2))
+      ((macLogHandlerOn valid id n q).run s.1) s.2).map (fun r => (r.1.1, r.1.2, r.2))
 
 private theorem run_macLogHandlerOn_eq_macSigningOracleOn
     {valid : ℕ → List Bool → Bool} {tagFamily : List Bool → List Bool → List Bool}
@@ -1611,7 +1611,7 @@ private theorem run_macLogHandlerOn_eq_macSigningOracleOn
       ((OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (macLogHandlerOn valid n))
+          (macLogHandlerOn valid id n))
         prog).run [])) =
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -1621,7 +1621,7 @@ private theorem run_macLogHandlerOn_eq_macSigningOracleOn
     ((OracleComp.interpret
       (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandlerOn valid n))
+        (macLogHandlerOn valid id n))
       prog).run []) ())
   rw [PMF.map_comp] at hfst
   erw [PMF.map_id] at hfst
@@ -1636,7 +1636,7 @@ private theorem run_macLogHandlerOn_eq_macSigningOracleOn
       dsimp only [prfRealLogHandlerOn]
       rw [ProbOracleComp.runWith_eq_run_interpret]
       unfold macLogHandlerOn macSigningOracleOn
-      dsimp only [prfOracleOn, StateT.run]
+      dsimp only [prfOracleOn, StateT.run, id]
       by_cases hv : valid n msg = true
       · have hlenEq : (tagFamily sk msg).length = n := hsk ▸ hlen sk msg (hsk.symm ▸ hv)
         simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
@@ -1651,16 +1651,16 @@ private theorem run_macLogHandlerOn_eq_macSigningOracleOn
   unfold prfRealLogHandlerOn at hsim
   simpa only [PMF.map_comp, Function.comp_def] using hsim
 
-/-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid adversary` has the exact
-output law of `macEufCmaGameOn valid tagFamily adversary` (and `macSufCmaGameOn`). -/
+/-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid id adversary`
+has the exact output law of `macEufCmaGameOn valid tagFamily adversary` (and `macSufCmaGameOn`). -/
 theorem eval_prfRealGameOn_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
     {tagFamily : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, valid key.length query = true →
       (tagFamily key query).length = key.length)
     (adversary : Forger) (n : ℕ) :
-    ProbComp.eval (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid adversary) n) =
+    ProbComp.eval (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid id adversary) n) =
       ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n) := by
-  simp only [prfRealGameOn, ProbOracleComp.run, macEufCmaGameOn, macToPrfOnDistinguisher,
+  simp only [prfRealGameOn, ProbOracleComp.run, macEufCmaGameOn, macToPrfOnDistinguisher, id_eq,
     OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
   have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
@@ -1683,7 +1683,7 @@ private noncomputable def prfIdealLogOracleOn (valid : ℕ → List Bool → Boo
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (fun request s => (cachedRandomFunctionOracle (valid n) n request.2 s).eval))
-      ((macLogHandlerOn valid n q).run state.1)).run state.2).map
+      ((macLogHandlerOn valid id n q).run state.1)).run state.2).map
         (fun result => (result.1.1, result.1.2, result.2))
 
 private theorem prfIdealLogOracleOn_inv (valid : ℕ → List Bool → Bool) (adversary : Forger)
@@ -1732,12 +1732,12 @@ private theorem lookup_eq_none_of_forall_fst_not_mem {K V : Type} [BEq K] [Lawfu
 
 /-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): in
-`prfIdealGameOn valid id`, `macToPrfOnDistinguisher valid adversary` succeeds with probability at
+`prfIdealGameOn valid id`, `macToPrfOnDistinguisher valid id adversary` succeeds with probability at
 most `1 / 2 ^ n`. -/
 theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
     (valid : ℕ → List Bool → Bool) (adversary : Forger) (n : ℕ) :
     Game.succProbability
-        (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid adversary) n)) ≤
+        (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n)) ≤
       (1 : ℝ≥0) / 2 ^ n := by
   let post : (List Bool × List Bool) × List (List Bool) × List (List Bool × List Bool) →
       PMF Bool := fun ⟨(msg, tag), queried, cache⟩ =>
@@ -1749,13 +1749,13 @@ theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
     else
       PMF.pure false
   have heval : ProbComp.eval
-        (prfIdealGameOn valid id (macToPrfOnDistinguisher valid adversary) n) =
+        (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n) =
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
           (prfIdealLogOracleOn valid n))
         (adversary n [])).run ([], [])).bind post := by
     rw [prfIdealGameOn, id_eq, ProbComp.eval_map, ProbOracleComp.eval_run_interpret]
-    dsimp only [macToPrfOnDistinguisher, prfIdealLogOracleOn]
+    dsimp only [macToPrfOnDistinguisher, prfIdealLogOracleOn, id]
     simp only [OracleComp.interpret_bind, StateT.run_bind,
       ProbOracleComp.run_interpret_run_interpret, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried, cache⟩ _ => ?_
@@ -1800,7 +1800,7 @@ theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): for every
 adaptive MAC forger `adversary` on `valid`, the strong `SUFCMA` forgery probability against
 `tagFamily` is at most the `prfRealGameOn`/`prfIdealGameOn` advantage of
-`macToPrfOnDistinguisher valid adversary` plus `1 / 2 ^ n`. -/
+`macToPrfOnDistinguisher valid id adversary` plus `1 / 2 ^ n`. -/
 theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
     {tagFamily : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, valid key.length query = true →
@@ -1809,8 +1809,8 @@ theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
     Game.succProbability (ProbComp.eval (macSufCmaGameOn valid tagFamily adversary n)) ≤
       Game.advantage
         (ProbComp.eval
-          (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid adversary) n))
-        (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid adversary) n)) +
+          (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid id adversary) n))
+        (ProbComp.eval (prfIdealGameOn valid id (macToPrfOnDistinguisher valid id adversary) n)) +
       (1 : ℝ≥0) / 2 ^ n := by
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn,
     ← eval_prfRealGameOn_macToPrfOnDistinguisher hlen adversary n, ← Game.advantage_pure_false]
@@ -1830,8 +1830,8 @@ theorem PseudorandomFunctionOn.macSufCmaOn {valid : ℕ → List Bool → Bool}
     MACSUFCMAOn valid tagFamily := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
-  have hadv := hprf.secure (macToPrfOnDistinguisher valid adversary)
-    (isOraclePPT_macToPrfOnDistinguisher hvalid hadversary)
+  have hadv := hprf.secure (macToPrfOnDistinguisher valid id adversary)
+    (isOraclePPT_macToPrfOnDistinguisher hvalid ComputableInPolyTime.id' hadversary)
   negligible using fun n => succProbability_macSufCmaGameOn_le hprf.length_eq adversary n
 
 /-- Certified reduction from an adaptive variable-length MAC forger against length-prepended
@@ -1840,7 +1840,7 @@ CBC-MAC (`lpBlockValid L`) to a length-preserving PRF distinguisher ([BonehShoup
 `lengthPrependedToPrfDistinguisher L`. -/
 def lengthPrependedMacToPrfDistinguisher (L : ℕ → ℕ) (adversary : Forger) :
     OracleDistinguisher :=
-  lengthPrependedToPrfDistinguisher L (macToPrfOnDistinguisher (lpBlockValid L) adversary)
+  lengthPrependedToPrfDistinguisher L (macToPrfOnDistinguisher (lpBlockValid L) id adversary)
 
 /-- `lengthPrependedMacToPrfDistinguisher L adversary` is uniform strict oracle PPT whenever `L` is
 unary polynomial-time and `adversary` is uniform strict oracle PPT. -/
@@ -1849,7 +1849,8 @@ theorem isOraclePPT_lengthPrependedMacToPrfDistinguisher {L : ℕ → ℕ}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (lengthPrependedMacToPrfDistinguisher L adversary) :=
   isOraclePPT_lengthPrependedToPrfDistinguisher hL
-    (isOraclePPT_macToPrfOnDistinguisher (computableInPolyTime_lpBlockValid hL) hadversary)
+    (isOraclePPT_macToPrfOnDistinguisher (computableInPolyTime_lpBlockValid hL)
+      ComputableInPolyTime.id' hadversary)
 
 /-- **Concrete adaptive `SUFCMA` forgery bound for variable-length length-prepended CBC-MAC**
 ([BonehShoup2023], Section 6.3 Theorem 6.2, Section 6.4.1 Theorem 6.3, and Section 6.6.1 Method 1
@@ -1876,8 +1877,8 @@ theorem succProbability_macSufCmaGameOn_lengthPrependedCbcMac_le
   have hmac := succProbability_macSufCmaGameOn_le (valid := lpBlockValid L)
     (fun key query _ => length_lengthPrependedCbcMacFamily hlen key query) adversary n
   have hprf := advantage_lengthPrependedCbcMac_le hlen L
-    (macToPrfOnDistinguisher (lpBlockValid L) adversary) hL
-    (isQueryBounded_macToPrfOnDistinguisher (lpBlockValid L) adversary hQ)
+    (macToPrfOnDistinguisher (lpBlockValid L) id adversary) hL
+    (isQueryBounded_macToPrfOnDistinguisher (lpBlockValid L) id adversary hQ)
   rw [Nat.cast_add, Nat.cast_one] at hprf
   exact hmac.trans (add_le_add hprf le_rfl)
 
@@ -2090,7 +2091,7 @@ PRF distinguisher ([BonehShoup2023], Section 6.3 Theorem 6.2 and Section 6.4.1 T
 def cbcFixedBlockMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : Forger) : OracleDistinguisher :=
   cbcMacToPrfDistinguisher ℓ
     (restrictLengthDistinguisher (fun n => ℓ n * n)
-      (macToPrfOnDistinguisher (fun n msg => msg.length == ℓ n * n) adversary))
+      (macToPrfOnDistinguisher (fun n msg => msg.length == ℓ n * n) id adversary))
 
 /-- `cbcFixedBlockMacToPrfDistinguisher ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is
 unary polynomial-time and `adversary` is uniform strict oracle PPT. -/
@@ -2100,7 +2101,7 @@ theorem isOraclePPT_cbcFixedBlockMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     IsOraclePPT encBool (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) :=
   isOraclePPT_cbcMacToPrfDistinguisher hℓ
     (isOraclePPT_restrictLengthDistinguisher (by polytime)
-      (isOraclePPT_macToPrfOnDistinguisher (by polytime) hadversary))
+      (isOraclePPT_macToPrfOnDistinguisher (by polytime) ComputableInPolyTime.id' hadversary))
 
 private theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
@@ -2142,7 +2143,7 @@ theorem succProbability_sufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
     (fun key query _ => length_cbcMacFamily hlen key query) adversary n
   have hsub (w : List Bool) (hw : w.length = ℓ n * n) : cbcBlockValid ℓ n w = true := by
     simp [cbcBlockValid, hw, hpos, hn, Nat.mul_mod_left]
-  let M := macToPrfOnDistinguisher (fun m msg => msg.length == ℓ m * m) adversary
+  let M := macToPrfOnDistinguisher (fun m msg => msg.length == ℓ m * m) id adversary
   rw [eval_prfRealGameOn_length_eq,
     ← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
       (fun key _ _ => length_cbcMacFamily hlen key _) hsub M,
@@ -2150,7 +2151,7 @@ theorem succProbability_sufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
     ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub M] at hmac
   have hMRestQ : (restrictLengthDistinguisher (fun m => ℓ m * m) M n []).IsQueryBounded (Q + 1) :=
     isQueryBounded_restrictLengthDistinguisher _ M
-      (isQueryBounded_macToPrfOnDistinguisher _ adversary hQ)
+      (isQueryBounded_macToPrfOnDistinguisher _ id adversary hQ)
   have hprf := advantage_cbcMac_le hlen ℓ
     (restrictLengthDistinguisher (fun m => ℓ m * m) M) hMRestQ
     (isPrefixFreeOn_restrictLengthDistinguisher _ M n)
@@ -2226,9 +2227,9 @@ theorem PseudorandomFunction.sufCma_lengthPrependedBlockMAC
     (lengthPrependedBlockMAC k hk family hF.polyTime).SUFCMA := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
-  let M := macToPrfOnDistinguisher (fun m msg => msg.length == k m * m) adversary
+  let M := macToPrfOnDistinguisher (fun m msg => msg.length == k m * m) id adversary
   have hprf := (hF.prfOver_lengthPrependedCbcMac hk).secure M
-    (isOraclePPT_macToPrfOnDistinguisher (by polytime) hadversary)
+    (isOraclePPT_macToPrfOnDistinguisher (by polytime) ComputableInPolyTime.id' hadversary)
   simp only [← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq] at hprf
   have hdet (n : ℕ) :
       ProbComp.eval ((lengthPrependedBlockMAC k hk family hF.polyTime).sufCmaGame adversary n) =
