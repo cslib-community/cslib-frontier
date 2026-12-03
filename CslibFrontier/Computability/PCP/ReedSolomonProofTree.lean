@@ -171,6 +171,43 @@ read from the combined table on just the selected row or column. -/
 
 variable [FiniteDimensional (ZMod 2) F]
 
+/-- If every leaf accepts for an arbitrary proof tree, the input is a codeword.
+This is the zero-rejection case of [BenSassonSudan2008], Lemma 6.11. -/
+theorem mem_reedSolomon_of_allLeavesAccept {L : Submodule (ZMod 2) F}
+    (tree : AdditiveReedSolomonProofTree bases L) {word : L → F} (h : tree.AllLeavesAccept word) :
+    word ∈ reedSolomon Subtype.val (Nat.card L / 8) := by
+  induction tree with
+  | leaf hsmall => exact h (.leaf hsmall)
+  | @node L hlarge values rows columns ihRows ihColumns =>
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
+    have hv : LinearIndependent (ZMod 2) v :=
+      (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    have hrows (label : split.rowLabels) :
+        (fun x : split.rowSpace label => split.combinedTable word values x
+          (split.vertical.eval label)) ∈ reedSolomon Subtype.val
+          (Nat.card (split.rowSpace label) / 8) :=
+      ihRows label (fun path => h (.row hlarge label path))
+    have hcolumns (x : split.columnLabels) :
+        (fun y : split.columnSpace => split.combinedTable word values x y) ∈
+          reedSolomon Subtype.val (Nat.card split.columnSpace / 8) :=
+      ihColumns x (fun path => h (.column hlarge x path))
+    have hgraph := mem_reedSolomon_additiveGraph_of_rows_columns v hv (by omega)
+      (split.combinedTable word values) hrows hcolumns
+    obtain ⟨p, hp, heval⟩ := mem_reedSolomon.mp hgraph
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+    refine mem_reedSolomon.mpr ⟨p, hp, ?_⟩
+    classical
+    funext z
+    have hz : (z : F) ∈ Submodule.span (ZMod 2) (Set.range v) :=
+      (span_basis_val (bases L)).symm ▸ z.property
+    have hevalZ : p.eval (z : F) = split.combinedTable word values z (split.vertical.eval z) :=
+      congrFun heval ⟨z, hz⟩
+    rw [hevalZ]
+    unfold ReedSolomonSplit.combinedTable ReedSolomonSplit.tableSource
+    rw [dite_eq_left (show (z : F) ∈ L ∧ _ from ⟨z.property, rfl⟩)]
+    rfl
+
 /-- Every additive Reed–Solomon codeword has a proof tree whose leaves all accept. The tree
 stores the honest table's restriction to the proof addresses. -/
 theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
