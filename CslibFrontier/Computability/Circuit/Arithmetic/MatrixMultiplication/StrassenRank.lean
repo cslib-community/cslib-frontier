@@ -511,6 +511,28 @@ theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : �
       ⟨n, r, hn, hr, (Real.rpow_logb (zero_lt_one.trans hn₁) hn₁.ne' hr₀).ge⟩).trans_lt ?_
     exact (Real.logb_lt_iff_lt_rpow hn₁ hr₀).mpr hτ
 
+/-- A rational lower bound on the exponent is equivalent to an integer inequality for every
+square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound
+in [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.4, Corollary 1.2. -/
+theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b : ℕ) (hb : 0 < b) :
+    (a : ℝ) / b ≤ omega K ↔
+      ∀ n r : ℕ, 2 ≤ n → Rank r (mm n n n : Tensor K _ _ _) → n ^ a ≤ r ^ b := by
+  have threshold (n r : ℕ) : (r : ℝ) < (n : ℝ) ^ ((a : ℝ) / b) ↔ r ^ b < n ^ a := by
+    have heq : ((n : ℝ) ^ ((a : ℝ) / b)) ^ b = (n : ℝ) ^ a := by
+      rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n),
+        div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hb.ne'), Real.rpow_natCast]
+    rw [← pow_lt_pow_iff_left₀ (Nat.cast_nonneg (α := ℝ) r)
+      (Real.rpow_nonneg (Nat.cast_nonneg n) _) hb.ne', heq]
+    norm_cast
+  constructor
+  · intro h n r hn hr
+    by_contra! hs
+    exact ((omega_lt_iff_exists_rank K).mpr ⟨n, r, hn, hr, (threshold n r).mpr hs⟩).not_ge h
+  · intro h
+    by_contra! hs
+    obtain ⟨n, r, hn, hr, hsave⟩ := (omega_lt_iff_exists_rank K).mp hs
+    exact ((threshold n r).mp hsave).not_ge (h n r hn hr)
+
 /-- If every rank decomposition of `⟨v, v, v⟩` over `L` gives one with as many terms over `K`,
 then the rank exponent of `K` is at most that of `L`. -/
 theorem rankExponent_le_of_rank {K L : Type*} [CommRing K] [Nontrivial K] [CommSemiring L]
