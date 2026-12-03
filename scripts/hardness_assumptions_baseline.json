@@ -5,6 +5,7 @@
  "locators": {
   "Cslib.Crypto.DCR": "#5578: Katz–Lindell locators are not checked at the source (manual/sources.md says the same).",
   "Cslib.Crypto.FactoringHard": "#5578: Katz–Lindell locators are not checked at the source (manual/sources.md says the same).",
+  "Cslib.Crypto.Garbling.Scheme.Prv1SimSecure": "#5293: [BellareHoangRogaway2012b] ePrint 2012/564 returned HTTP 403 and the primary PDF was not inspected at source (manual/sources.md#bhr12b).",
   "Cslib.Crypto.MACScheme.BlockwiseEUFCMA": "#5578: Katz–Lindell locators are not checked at the source (manual/sources.md says the same).",
   "Cslib.Crypto.ModulusFactoringHard": "#5593: Katz–Lindell section titles were checked against the 3rd-edition table of contents, but the numbered locator is not checked at the source (manual/sources.md says the same).",
   "Cslib.Crypto.QuadraticResiduosityHard": "#5578: Katz–Lindell locators are not checked at the source (manual/sources.md says the same).",

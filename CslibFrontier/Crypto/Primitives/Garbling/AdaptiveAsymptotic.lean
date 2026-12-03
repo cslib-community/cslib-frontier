@@ -31,12 +31,12 @@ This module supplies the asymptotic uniform strict-PPT layer on top of
   stage-2 state `PrvSimToPrv1State` of `prvSimToPrv1`;
 * Uniform strict-PPT predicates `Prv1Adversary.IsPPT` (three-stage adaptive adversary) and
   `Prv1Simulator.IsPPT` (two-stage stateful simulator);
-* `Scheme.Prv1SimSecure` (`∀ A ∃ S`, [BellareHoangRogaway2012b], §3.1, Fig. 2) and
-  `Scheme.Prv1SimSecureUniversal` (`∃ S ∀ A`, novel to this library);
+* `Scheme.Prv1SimSecure` (`∀ A ∃ S`, [BellareHoangRogaway2012b], §3.1, Fig. 2);
 * Strict-PPT certification of the selective-to-adaptive reduction (`isPPT_prvSimToPrv1`) and of the
-  sequentialized selective simulator (`isPPT_prv1SimulatorToPrv`), yielding asymptotic implications
-  `Scheme.Prv1SimSecure.prvSimSecure` and `Scheme.Prv1SimSecureUniversal.prvSimSecureUniversal`
-  (with `prvIndAdvantage_eq_two_mul_prv1Advantage` linking to selective `prv.ind`).
+  sequentialized selective simulator (`isPPT_prv1SimulatorToPrv`), yielding the asymptotic
+  implication `Scheme.Prv1SimSecure.prvSimSecure` (which composes with
+  `Scheme.PrvSimSecure.prvIndSecure` in
+  `CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic` to reach selective `prv.ind`).
 
 ## Main definitions
 
@@ -45,7 +45,6 @@ This module supplies the asymptotic uniform strict-PPT layer on top of
 * `Cslib.Crypto.Garbling.Prv1Adversary.IsPPT`, `Cslib.Crypto.Garbling.Prv1Simulator.IsPPT`:
   uniform strict-PPT predicates for `Prv1` adversaries and stateful simulators.
 * `Cslib.Crypto.Garbling.Scheme.Prv1SimSecure`: asymptotic adaptive simulation privacy (`prv1`).
-* `Cslib.Crypto.Garbling.Scheme.Prv1SimSecureUniversal`: universal-simulator `prv1` security.
 
 ## Main results
 
@@ -53,9 +52,8 @@ This module supplies the asymptotic uniform strict-PPT layer on top of
   `prvSimToPrv1` preserves uniform strict PPT.
 * `Cslib.Crypto.Garbling.isPPT_prv1SimulatorToPrv`: the collapsed selective simulator
   `prv1SimulatorToPrv` preserves uniform strict PPT.
-* `Cslib.Crypto.Garbling.Scheme.Prv1SimSecure.prvSimSecure`,
-  `Cslib.Crypto.Garbling.Scheme.Prv1SimSecureUniversal.prvSimSecureUniversal`: adaptive `prv1`
-  security implies selective `prv.sim` security.
+* `Cslib.Crypto.Garbling.Scheme.Prv1SimSecure.prvSimSecure`: adaptive `prv1` simulation privacy
+  implies selective `prv.sim` simulation privacy.
 
 ## References
 
@@ -90,12 +88,12 @@ a polynomial in the complete encoded stage input (including saved state). -/
 structure Prv1Adversary.IsPPT {Fn σ τ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ List Bool)
     (encτ : τ ↪ List Bool) (A : ℕ → Prv1Adversary Fn σ τ) : Prop where
   /-- Stage 1 (`Garble`) is uniform strict PPT on the unary security parameter. -/
-  chooseFn : IsPPTOn encUnary (encPair encFn encσ) fun k => (A k).chooseFn
+  chooseFn : IsPPTOn encUnary (encProd encFn encσ) fun k => (A k).chooseFn
   /-- Stage 2 (`Input`) is uniform strict PPT on `(1^k, st, (F, d))`. -/
-  chooseInput : IsPPTOn (encPair encUnary (encPair encσ encGarbledFn)) (encPair encBits encτ)
+  chooseInput : IsPPTOn (encProd encUnary (encProd encσ encGarbledFn)) (encProd encBits encτ)
     fun ⟨k, st, garbled⟩ => (A k).chooseInput st garbled
   /-- Stage 3 (guessing) is uniform strict PPT on `(1^k, st', X?)`. -/
-  guess : IsPPTOn (encPair encUnary (encPair encτ (encOption encBits))) encBool
+  guess : IsPPTOn (encProd encUnary (encProd encτ (encOption encBits))) encBool
     fun ⟨k, st', X⟩ => (A k).guess st' X
 
 /-- A family of two-stage stateful `Prv1` simulators is uniform strict PPT: `garble` runs in
@@ -104,10 +102,10 @@ uniform strict PPT on `(1^k, φ)` and outputs `(F, d)` together with an encoded 
 structure Prv1Simulator.IsPPT {Λ ρ : Type} (encΛ : Λ ↪ List Bool) (encρ : ρ ↪ List Bool)
     (S : ℕ → Prv1Simulator Λ ρ) : Prop where
   /-- Stage 1 (`S(1^k, φ, 0)`) is uniform strict PPT on `(1^k, φ)`. -/
-  garble : IsPPTOn (encPair encUnary encΛ) (encPair encGarbledFn encρ)
+  garble : IsPPTOn (encProd encUnary encΛ) (encProd encGarbledFn encρ)
     fun ⟨k, φ⟩ => (S k).garble φ
   /-- Stage 2 (`S(1^k, st, y, 1)`) is uniform strict PPT on `(1^k, st, y)`. -/
-  input : IsPPTOn (encPair encUnary (encPair encρ encBits)) encBits
+  input : IsPPTOn (encProd encUnary (encProd encρ encBits)) encBits
     fun ⟨k, st, y⟩ => (S k).input st y
 
 /-! ## Asymptotic adaptive `prv1` notions -/
@@ -130,49 +128,21 @@ Differs from the source only through the library's formal setting (matching `Sch
         Prv1Simulator.IsPPT encΛ encρ S ∧
         Negligible fun k => prv1Advantage G Φ k (S k) (A k)
 
-/-- **Universal-simulator coarse-grained adaptive simulation privacy** with side information `Φ`:
-one uniform strict PPT stateful simulator `S` whose `prv1` advantage against every uniform strict
-PPT three-stage adversary is negligible in `prv1Experiment`.
-
-With this quantifier order (`∃ S ∀ A`) and arbitrary side information `Φ`, this notion is novel to
-this library, matching `Scheme.PrvSimSecureUniversal` in the adaptive setting of
-[BellareHoangRogaway2012b], §3.1 (Figure 2), which defines `prv1` with `∀ A ∃ S`. It implies both
-`Scheme.Prv1SimSecure` (`Scheme.Prv1SimSecureUniversal.prv1SimSecure`) and
-`Scheme.PrvSimSecureUniversal` (`Scheme.Prv1SimSecureUniversal.prvSimSecureUniversal`). -/
-@[expose] def Scheme.Prv1SimSecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
-    (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
-  ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
-    Prv1Simulator.IsPPT encΛ encρ S ∧
-      ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
-          (A : ℕ → Prv1Adversary Fn σ τ),
-        Prv1Adversary.IsPPT encFn encσ encτ A →
-          Negligible fun k => prv1Advantage G Φ k (S k) (A k)
-
-/-- One stateful simulator for every adaptive adversary gives a simulator for each adaptive
-adversary: `Scheme.Prv1SimSecureUniversal` (`∃ S ∀ A`) implies `Scheme.Prv1SimSecure`
-(`∀ A ∃ S`). -/
-theorem Scheme.Prv1SimSecureUniversal.prv1SimSecure {G : Scheme Fn} {Φ : SideInfo Fn Λ}
-    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
-    (h : G.Prv1SimSecureUniversal Φ encFn encΛ) :
-    G.Prv1SimSecure Φ encFn encΛ :=
-  let ⟨ρ, encρ, S, hS, hneg⟩ := h
-  fun σ τ encσ encτ A hA => ⟨ρ, encρ, S, hS, hneg σ τ encσ encτ A hA⟩
-
 /-! ## Strict-PPT reductions and asymptotic implications -/
 
 /-- The selective-to-adaptive adversary reduction `prvSimToPrv1` preserves uniform strict PPT. -/
 theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary Fn σ}
     (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
-    Prv1Adversary.IsPPT encFn (encPair encBits encσ) (encPrvSimToPrv1State σ encσ)
+    Prv1Adversary.IsPPT encFn (encProd encBits encσ) (encPrvSimToPrv1State σ encσ)
       fun k => prvSimToPrv1 (B k) where
   chooseFn := by
-    have hchoose : IsPPTOn encUnary (encPair (encQuery Fn encFn) encσ)
+    have hchoose : IsPPTOn encUnary (encProd (encQuery Fn encFn) encσ)
         (fun k => (B k).choose ()) :=
-      hB.choose.preprocess (middle := encPair encUnary encUnit) (prepare := fun k => (k, ()))
+      hB.choose.preprocess (middle := encProd encUnary encUnit) (prepare := fun k => (k, ()))
         (by polytime)
     have hmap : ComputableInPolyTime (fun p : Query Fn × σ => (p.fst.fn, (p.fst.input, p.snd)))
-        (encPair (encQuery Fn encFn) encσ) (encPair encFn (encPair encBits encσ)) := by
+        (encProd (encQuery Fn encFn) encσ) (encProd encFn (encProd encBits encσ)) := by
       polytime
     exact (hchoose.map hmap).congr fun k => by
       simp only [prvSimToPrv1, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
@@ -181,15 +151,15 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
     have hdet : ComputableInPolyTime
         (fun p : ℕ × (List Bool × σ) × GarbledFn => (p.snd.fst.fst, (⟨p.snd.fst.snd, p.snd.snd⟩ :
           PrvSimToPrv1State σ)))
-        (encPair encUnary (encPair (encPair encBits encσ) encGarbledFn))
-        (encPair encBits (encPrvSimToPrv1State σ encσ)) := by
+        (encProd encUnary (encProd (encProd encBits encσ) encGarbledFn))
+        (encProd encBits (encPrvSimToPrv1State σ encσ)) := by
       polytime
     exact hdet.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
   guess := by
     have hlift : ComputableInPolyTime
         (fun p : (ℕ × PrvSimToPrv1State σ × Option (List Bool)) × List Bool =>
           (⟨p.fst.snd.fst.garbled.fn, p.snd, p.fst.snd.fst.garbled.decInfo⟩ : PrvView))
-        (encPair (encPair encUnary (encPair (encPrvSimToPrv1State σ encσ) (encOption encBits)))
+        (encProd (encProd encUnary (encProd (encPrvSimToPrv1State σ encσ) (encOption encBits)))
           encBits)
         encPrvView := by
       polytime
@@ -197,8 +167,8 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
         (fun p : ℕ × PrvSimToPrv1State σ × Option (List Bool) =>
           (p.fst, p.snd.fst.state, p.snd.snd.map fun X =>
             (⟨p.snd.fst.garbled.fn, X, p.snd.fst.garbled.decInfo⟩ : PrvView)))
-        (encPair encUnary (encPair (encPrvSimToPrv1State σ encσ) (encOption encBits)))
-        (encPair encUnary (encPair encσ (encOption encPrvView))) := by
+        (encProd encUnary (encProd (encPrvSimToPrv1State σ encσ) (encOption encBits)))
+        (encProd encUnary (encProd encσ (encOption encPrvView))) := by
       refine .prod (by polytime) (.prod (by polytime) ?_)
       exact ComputableInPolyTime.optionMapWithInput (by polytime) hlift
     exact hB.guess.preprocess hprep
@@ -207,31 +177,31 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
 strict PPT stateful `Prv1` simulator in sequence is uniform strict PPT. -/
 theorem isPPT_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {encρ : ρ ↪ List Bool}
     {S : ℕ → Prv1Simulator Λ ρ} (hS : Prv1Simulator.IsPPT encΛ encρ S) :
-    IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+    IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       fun (k, y, φ) => prv1SimulatorToPrv (S k) y φ := by
-  let encStage1 := encPair (encPair encUnary (encPair encBits encΛ)) (encPair encGarbledFn encρ)
-  have h1 : IsPPTOn (encPair encUnary (encPair encBits encΛ)) (encPair encGarbledFn encρ)
+  let encStage1 := encProd (encProd encUnary (encProd encBits encΛ)) (encProd encGarbledFn encρ)
+  have h1 : IsPPTOn (encProd encUnary (encProd encBits encΛ)) (encProd encGarbledFn encρ)
       (fun p : ℕ × List Bool × Λ => (S p.fst).garble p.snd.snd) :=
-    hS.garble.preprocess (middle := encPair encUnary encΛ)
+    hS.garble.preprocess (middle := encProd encUnary encΛ)
       (prepare := fun p : ℕ × List Bool × Λ => (p.fst, p.snd.snd)) (by polytime)
   have h2 : IsPPTOn encStage1 encBits
       (fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
         (S p.fst.fst).input p.snd.snd p.fst.snd.fst) :=
-    hS.input.preprocess (middle := encPair encUnary (encPair encρ encBits))
+    hS.input.preprocess (middle := encProd encUnary (encProd encρ encBits))
       (prepare := fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
         (p.fst.fst, p.snd.snd, p.fst.snd.fst))
       (by polytime)
   have hpost : ComputableInPolyTime
       (fun q : ((ℕ × List Bool × Λ) × (GarbledFn × ρ)) × List Bool =>
         (⟨q.fst.snd.fst.fn, q.snd, q.fst.snd.fst.decInfo⟩ : PrvView))
-      (encPair encStage1 encBits) encPrvView := by
+      (encProd encStage1 encBits) encPrvView := by
     polytime
   have h3 : IsPPTOn encStage1 encPrvView
       (fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
         (fun X => (⟨p.snd.fst.fn, X, p.snd.fst.decInfo⟩ : PrvView)) <$>
           (S p.fst.fst).input p.snd.snd p.fst.snd.fst) :=
     h2.map_with hpost
-  have hcomb : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+  have hcomb : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun p : ℕ × List Bool × Λ => do
         let g ← (S p.fst).garble p.snd.snd
         (fun X => (⟨g.fst.fn, X, g.fst.decInfo⟩ : PrvView)) <$> (S p.fst).input g.snd p.snd.fst) :=
@@ -240,30 +210,17 @@ theorem isPPT_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {enc�
   exact hcomb.congr fun ⟨k, y, φ⟩ => by
     simp only [prv1SimulatorToPrv, ProbComp.eval_bind, bind_pure_comp, Functor.map]
 
-/-- Adaptive `prv1` simulation privacy implies selective `prv.sim` simulation privacy
-([BellareHoangRogaway2012b], §3.1). -/
+/-- Library infrastructure (immediate definition-level implication, not a cited numbered
+proposition): adaptive `prv1` simulation privacy implies selective `prv.sim` simulation privacy
+via `prvSimToPrv1` and `prv1SimulatorToPrv`. -/
 theorem Scheme.Prv1SimSecure.prvSimSecure {G : Scheme Fn} {Φ : SideInfo Fn Λ}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} (h : G.Prv1SimSecure Φ encFn encΛ) :
     G.PrvSimSecure Φ encFn encΛ := by
   intro σ encσ B hB
   obtain ⟨ρ, encρ, S, hS, hneg⟩ :=
-    h (List Bool × σ) (PrvSimToPrv1State σ) (encPair encBits encσ)
+    h (List Bool × σ) (PrvSimToPrv1State σ) (encProd encBits encσ)
       (encPrvSimToPrv1State σ encσ) (fun k => prvSimToPrv1 (B k)) (isPPT_prvSimToPrv1 hB)
   refine ⟨fun k => prv1SimulatorToPrv (S k), isPPT_prv1SimulatorToPrv hS, ?_⟩
   simpa only [prvSimAdvantage_prv1SimulatorToPrv_eq] using hneg
-
-/-- Adaptive `prv1` simulation privacy with one stateful simulator implies selective `prv.sim`
-security with one simulator: `Scheme.Prv1SimSecureUniversal` implies
-`Scheme.PrvSimSecureUniversal`. -/
-theorem Scheme.Prv1SimSecureUniversal.prvSimSecureUniversal {G : Scheme Fn} {Φ : SideInfo Fn Λ}
-    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
-    (h : G.Prv1SimSecureUniversal Φ encFn encΛ) :
-    G.PrvSimSecureUniversal Φ encFn encΛ := by
-  obtain ⟨ρ, encρ, S, hS, hneg⟩ := h
-  refine ⟨fun k => prv1SimulatorToPrv (S k), isPPT_prv1SimulatorToPrv hS, ?_⟩
-  intro σ encσ B hB
-  have hneg' := hneg (List Bool × σ) (PrvSimToPrv1State σ) (encPair encBits encσ)
-    (encPrvSimToPrv1State σ encσ) (fun k => prvSimToPrv1 (B k)) (isPPT_prvSimToPrv1 hB)
-  simpa only [prvSimAdvantage_prv1SimulatorToPrv_eq] using hneg'
 
 end Cslib.Crypto.Garbling
