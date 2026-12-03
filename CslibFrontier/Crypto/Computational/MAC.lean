@@ -1398,40 +1398,24 @@ theorem isOraclePPT_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
   have hrun := isOraclePPTOn_run_macLogHandlerOn hvalid hadversary
   ppt [macToPrfOnDistinguisher]
 
-private theorem isQueryBounded_run_macLogHandlerOn {α : Type} (valid : ℕ → List Bool → Bool)
-    (n : ℕ) {prog : WordOracleComp Unit α} {q : ℕ}
-    (hq : prog.IsQueryBounded q) (queried : List (List Bool)) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandlerOn valid n))
-      prog).run queried).IsQueryBounded q := by
-  refine OracleComp.IsCostBounded.run_interpret (fun op s => ?_) hq queried
-  cases op with
-  | inl k =>
-    simp only [OracleComp.sumHandler, StateT.run_lift]
-    simpa using (ProbOracleComp.isCostBounded_sample (fun _ => 1) (ProbComp.unifFin k)).bind
-      fun a => OracleComp.IsCostBounded.pure (a, s) 0
-  | inr req =>
-    dsimp only [OracleComp.sumHandler, macLogHandlerOn, StateT.run, Sum.elim_inr]
-    split_ifs
-    · simp only [OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.isCostBounded_query _ _
-    · exact OracleComp.IsCostBounded.pure ([], s) 1
-
 /-- A forger making at most `Q` signing queries yields a PRF distinguisher making at most `Q + 1`
 queries (`Q` signing queries plus one verification query). -/
 theorem isQueryBounded_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Forger)
     {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
     (macToPrfOnDistinguisher valid adversary n []).IsQueryBounded (Q + 1) := by
   unfold macToPrfOnDistinguisher
-  refine (isQueryBounded_run_macLogHandlerOn valid n hQ []).bind fun out => ?_
-  rcases out with ⟨⟨msg, tag⟩, queried⟩
-  dsimp only
-  split_ifs
-  · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.isCostBounded_query _ _
-  · exact OracleComp.IsCostBounded.pure false 1
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req queried => ?_) hQ []).bind
+    fun ⟨⟨msg, tag⟩, queried⟩ => ?_
+  · dsimp only [macLogHandlerOn, StateT.run]
+    split_ifs
+    · simp only [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    · exact OracleComp.IsCostBounded.pure ([], queried) 1
+  · dsimp only
+    split_ifs
+    · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    · exact OracleComp.IsCostBounded.pure false 1
 
 /-- PRF distinguisher obtained from a MAC forger on `n`-bit messages by specializing
 `macToPrfOnDistinguisher` to the domain of `prfMAC`. -/
