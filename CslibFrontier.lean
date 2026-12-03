@@ -1392,6 +1392,7 @@ public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.TemplateCost
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Multiplication
 public import CslibFrontier.Computability.Circuit.Quantum.Code
+public import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 public import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
 public import CslibFrontier.Algorithms.Lean.Euler.Handshake
 public import CslibFrontier.Foundations.Probability.Gaussian.HermiteExpansion
