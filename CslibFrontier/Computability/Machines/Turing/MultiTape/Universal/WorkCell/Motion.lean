@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import Mathlib.Tactic.FinCases
 
@@ -157,6 +158,26 @@ private theorem compose {S₀ S₁ : Type} {a : MultiTapeTM 3 Bool S₀} {b : Mu
     rw [hstart]
     exact withState_runFrom_seq (P := fun cfg => cfg.workTapePos i ∈ cells i) ha rfl
       (fun j _ => hs j i) (fun j => ht j i) n
+
+/-- A head stays in its certified interval even after the machine halts. -/
+theorem BlockRun.workTapePos_mem {S : Type} {tm : MultiTapeTM 3 Bool S}
+    {c f : Cfg 3 Bool Unit input} {time : ℕ} {cells : Fin 3 → Finset ℤ}
+    (h : BlockRun tm c f time cells) (n : ℕ) (i : Fin 3) :
+    (tm.runFrom (c.withState (some tm.q₀)) n).workTapePos i ∈ cells i := by
+  apply h.confined i
+  apply MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic.mpr
+  rcases le_total n time with hn | hn
+  · exact ⟨n, hn, rfl⟩
+  · exact ⟨time, le_rfl, congrArg (·.workTapePos i) (h.haltsAt.runFrom_eq hn).symm⟩
+
+/-- Sequential block runs add their exact times and visit only the union of their intervals. -/
+theorem BlockRun.seq {S₀ S₁ : Type} {a : MultiTapeTM 3 Bool S₀} {b : MultiTapeTM 3 Bool S₁}
+    {c m f : Cfg 3 Bool Unit input} {u v : ℕ} {cells₀ cells₁ : Fin 3 → Finset ℤ}
+    (ha : BlockRun a c m u cells₀) (hb : BlockRun b m f v cells₁) :
+    BlockRun (a.seq b) c f (u + v) (fun i => cells₀ i ∪ cells₁ i) :=
+  compose ha.reaches ha.haltsAt hb.reaches hb.haltsAt
+    (fun n i => Finset.mem_union_left _ (ha.workTapePos_mem n i))
+    (fun n i => Finset.mem_union_right _ (hb.workTapePos_mem n i))
 
 /-- A transfer scans the block on each data tape and both boundaries on the width tape. -/
 @[expose] def transferCells (c : Cfg 3 Bool Unit input) (w : ℕ) (i : Fin 3) : Finset ℤ :=

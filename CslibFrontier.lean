@@ -4897,6 +4897,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 public import CslibFrontier.Computability.Circuit.Boolean.Combinators
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.LinearTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell.Action
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.ScanReadback
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Admission
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
