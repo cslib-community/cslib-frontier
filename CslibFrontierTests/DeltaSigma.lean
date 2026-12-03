@@ -23,12 +23,13 @@ Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
   book (p. 171).
 * **Periods**: the state periods `10, 20, 20, 40` for `1/10` and `20` for `3/10` at third order
   (pp. 76 and 170), from `MASH.minimalPeriod_reset`; the outputs have no smaller period. Orders
-  5, 6 and 8, where the general theorem goes beyond Banerjee's table. The sequence lengths of
-  Hosseini and Kennedy's Fig. 3 (p. 2629), from zero seeds and from an odd first seed, and a
-  seed that lengthens the period of a zero numerator (Banerjee, p. 171).
-* **Odd seeds** at orders 2, 4 and 5, against the rows of Hosseini and Kennedy's Table I
-  (p. 2629), and at order 1, which is not a row of the table; the period of the second-order
-  error-feedback modulator.
+  5, 6 and 8, where the general theorem goes beyond Banerjee's table. For Hosseini and Kennedy's
+  Fig. 3 (p. 2629), the state period from zero seeds and the accumulator return period from an
+  odd first seed, which equal its output sequence lengths (the output periods themselves are
+  not proved), and a seed that lengthens the period of a zero numerator (Banerjee, p. 171).
+* **Odd seeds** at orders 2, 4 and 5, accumulator return periods against the rows of Hosseini
+  and Kennedy's Table I (p. 2629), and at order 1, which is not a row of the table; the period of
+  the second-order error-feedback modulator.
 * **Ranges**: the bound `[1 − 2^k, 2^k]` of `MASH.output_mem_Icc` is attained at orders 2 to 4
   from seeded states (`M = 10`); from the reset state with `M = 10` the outputs of orders 3 and 4
   stay in `[−2, 3]` and `[−5, 5]` for every numerator.
@@ -124,9 +125,11 @@ example : (List.range' 5 4).map (fun k => MASH.period k 10) = [200, 200, 200, 40
   decide +kernel
 
 /-- Hosseini and Kennedy, Fig. 3 (p. 2629): a 14-bit MASH 1-1-1 (`M = 2^14`) with input `8` has
-sequence length 4096 from zero seeds and 32768 with the first seed at `1`. The first is
-`MASH.minimalPeriod_reset`; the second is `MASH.map_acc_runState_eq_iff_of_odd`, whose return
-times are exactly the multiples of `2^15`. -/
+output sequence length 4096 from zero seeds and 32768 with the first seed at `1`. Here the
+minimal period of the state from zero seeds is 4096 (`MASH.minimalPeriod_reset`), and with the
+first seed at `1` the accumulators return exactly at the multiples of `2^15 = 32768`
+(`MASH.map_acc_runState_eq_iff_of_odd`). These are the state and accumulator periods; the
+minimal periods of the outputs are not proved. -/
 example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.reset 3) = 4096 ∧
     ∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
         MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t := by
@@ -268,7 +271,7 @@ example : (List.range 20).map (runOutput (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩)
     (runState (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩ 20).e2 = 0 := by
   decide +kernel
 
-/-! ### Odd seeds, against Hosseini and Kennedy's Table I (p. 2629) -/
+/-! ### Odd seeds: accumulator return periods against Hosseini and Kennedy's Table I (p. 2629) -/
 
 /-- Order 1 (not a row of the table): the period is `M / gcd F M` whatever the seed; with
 `M = 8` and input `2` the odd seed 1 first returns after 4 cycles. -/

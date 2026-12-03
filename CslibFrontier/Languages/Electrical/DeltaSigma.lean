@@ -83,20 +83,22 @@ convention.
 * Seeded states: `MASH.map_acc_runState_period` (from any seeds the accumulators return after
   `MASH.period k M`) and `MASH.minimalPeriod_runState_dvd` (from cycle `k` on the whole state is
   periodic, with minimal period dividing `MASH.period k M`).
-* Odd first-stage seeds with modulus `2^n`. Order 1 is not a row of Hosseini and Kennedy's
-  Table I (p. 2629); there the period is `M / gcd F M` whatever the seed
+* Odd first-stage seeds with modulus `2^n`: the exact return periods of the accumulators.
+  Hosseini and Kennedy's Table I (p. 2629) motivates them; its sequence lengths are periods of
+  the output, and the minimal output periods are not determined here. Order 1 is not a row of
+  the table; there the period is `M / gcd F M` whatever the seed
   (`MASH.map_acc_runState_eq_iff_order_one`; the paper's p. 2630 says the first-order period
   depends on the input). Then row by row of Table I:
-  * order 2: the period is a multiple of `2^(n-1)` and divides `2^(n+1)`; the upper end is
-    attained for `n ≥ 1` and the lower end for `n ≥ 2`
+  * order 2: the return period is a multiple of `2^(n-1)` and divides `2^(n+1)`; the upper end
+    is attained for `n ≥ 1` and the lower end for `n ≥ 2`
     (`MASH.two_pow_dvd_of_map_acc_runState_order_two`,
     `MASH.map_acc_runState_eq_iff_order_two_two`, `MASH.map_acc_runState_eq_iff_order_two_odd`),
     so an odd seed alone does not force the maximal period;
   * order 3: the accumulators return exactly at the multiples of `2^(n+1)`, for every input and
     every other seed (`MASH.map_acc_runState_eq_iff_of_odd`);
-  * order `≥ 3`: the period is a multiple of `2^(n+1)` (`MASH.two_pow_succ_dvd_of_odd`); at
-    order 4 it also divides `2^(n+2)`, so it lies between the two ends of the table's row. That
-    both ends are attained is checked only at `n = 3` (test file), not proved for every `n`;
+  * order `≥ 3`: the return period is a multiple of `2^(n+1)` (`MASH.two_pow_succ_dvd_of_odd`);
+    at order 4 it also divides `2^(n+2)`, so it lies between the two ends of the table's row.
+    That both ends are attained is checked only at `n = 3` (test file), not proved for every `n`;
   * order 5: exactly the multiples of `2^(n+2)` (`MASH.map_acc_runState_eq_iff_of_odd_five`).
 * `EFM1.runOutput_eq`: the first-order error-feedback modulator is the first-order MASH.
 * `EFM2.noise_transfer` and `EFM2.output_mem_Icc`: `M · Y = X + (1 − z⁻¹)² · E`, and the output
@@ -117,9 +119,9 @@ this module; #10441 tracks them.
 * [MillerConley1991]: the three-modulator fractional divider (Fig. 8 and Eqs. 4–6, p. 580; its
   divide ratio is Eq. 6, for three stages) and its implementation with accumulators (Fig. 10,
   p. 581).
-* [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths of the
-  conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3 are in their
-  reference [13] (p. 2631).
+* [HosseiniKennedy2007]: Table I and the text below it (p. 2629), sequence lengths (output
+  periods) of the conventional MASH with an odd first-stage seed; the proofs for orders 1 to 3
+  are in their reference [13] (p. 2631).
 -/
 
 public section
@@ -1071,12 +1073,13 @@ private theorem two_pow_dvd_of_odd {n F σ₁ σ₂ t : ℕ} (hn : 1 ≤ n) (hod
     have hodd2 : Odd (2 ^ (b + 1) * u + 1) := ⟨2 ^ b * u, by ring⟩
     exact (Nat.not_even_iff_odd.2 ((hodd.mul hodd2).mul huodd)) (even_iff_two_dvd.2 h8)
 
-/-- **An odd seed in the first stage forces the maximal period** (Hosseini and Kennedy, Table I
-and the text below it, p. 2629, for the conventional MASH 1-1-1 with modulus `2^n`; proved in
-their reference [13], p. 2631). For the third-order MASH with modulus `2^n`, any constant input
-`F`, any seeds below `2^n` with the first one odd, and any registers, the accumulators are back at
-their seeds exactly at the multiples of `2^(n+1)`, the largest possible period
-(`MASH.period 3 (2^n) = 2^(n+1)`), whatever the input. -/
+/-- **An odd seed in the first stage gives the exact accumulator return period `2^(n+1)`.** For
+the third-order MASH with modulus `2^n`, any constant input `F`, any seeds below `2^n` with the
+first one odd, and any registers, the accumulators are back at their seeds exactly at the
+multiples of `2^(n+1)`, the largest possible period (`MASH.period 3 (2^n) = 2^(n+1)`), whatever
+the input. Motivated by Hosseini and Kennedy, Table I and the text below it, p. 2629, for the
+conventional MASH 1-1-1 (proved in their reference [13], p. 2631); their sequence length is the
+period of the output, whose minimal value is not determined here. -/
 theorem map_acc_runState_eq_iff_of_odd {n : ℕ} (F : ℕ) {u₁ u₂ u₃ : Stage}
     (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (h₃ : u₃.acc < 2 ^ n) (hodd : Odd u₁.acc)
     (t : ℕ) :
@@ -1170,14 +1173,15 @@ private theorem acc_two {M F : ℕ} {u₁ u₂ : Stage} (h₁ : u₁.acc < M) (h
   rw [map_acc_runState _ 1 (fun _ => F) _ (by simp [h₁, h₂]) (fun m => by simp)]
   simp [accForm, consF, Finset.sum_range_succ]
 
-/-- **Order 2: an odd seed does not force the maximal period.** For the second-order MASH with
-modulus `2^n`, an odd first seed only guarantees a period of at least `2^(n-1)`: every return of
-the accumulators to their seeds is at a multiple of `2^(n-1)`, and they return at every multiple
-of `2^(n+1)` (`MASH.map_acc_runState_period`). The upper bound is attained for every `n ≥ 1`
-(`MASH.map_acc_runState_eq_iff_order_two_odd`) and the lower bound for every `n ≥ 2`
-(`MASH.map_acc_runState_eq_iff_order_two_two`), as in the order-2 row of Hosseini and Kennedy's
-Table I (p. 2629). For `n = 1` the shortest return is after 2 cycles, not the table's
-`2^(n-1) = 1`. -/
+/-- **Order 2: an odd seed does not force the maximal accumulator return period.** For the
+second-order MASH with modulus `2^n`, an odd first seed only guarantees a return period of at
+least `2^(n-1)`: every return of the accumulators to their seeds is at a multiple of `2^(n-1)`,
+and they return at every multiple of `2^(n+1)` (`MASH.map_acc_runState_period`). The upper
+bound is attained for every `n ≥ 1` (`MASH.map_acc_runState_eq_iff_order_two_odd`) and the lower
+bound for every `n ≥ 2` (`MASH.map_acc_runState_eq_iff_order_two_two`), matching the order-2
+row of Hosseini and Kennedy's Table I (p. 2629), whose sequence lengths are output periods; the
+minimal output periods are not determined here. For `n = 1` the shortest return is after 2
+cycles, not the table's `2^(n-1) = 1`. -/
 theorem two_pow_dvd_of_map_acc_runState_order_two {n : ℕ} (F : ℕ) {u₁ u₂ : Stage}
     (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (hodd : Odd u₁.acc) {t : ℕ}
     (h : (runState (step (2 ^ n)) (fun _ => F) [u₁, u₂] t).map Stage.acc = [u₁.acc, u₂.acc]) :
@@ -1186,9 +1190,9 @@ theorem two_pow_dvd_of_map_acc_runState_order_two {n : ℕ} (F : ℕ) {u₁ u₂
   simp only [List.cons.injEq, and_true] at h
   exact two_pow_dvd_of_odd_two hodd (dvd_of_add_mod_eq h₁ h.1) (dvd_of_add_mod_eq h₂ h.2)
 
-/-- The minimum of the order-2 row is attained: with input `2` and seeds `(1, 0)`, the
-accumulators of the second-order MASH with modulus `2^n` (`n ≥ 2`) return exactly at the
-multiples of `2^(n-1)`, a quarter of the maximal period `2^(n+1)`. -/
+/-- The minimum of the order-2 row is attained as a return period: with input `2` and seeds
+`(1, 0)`, the accumulators of the second-order MASH with modulus `2^n` (`n ≥ 2`) return exactly
+at the multiples of `2^(n-1)`, a quarter of the maximal period `2^(n+1)`. -/
 theorem map_acc_runState_eq_iff_order_two_two {n : ℕ} (hn : 2 ≤ n) (t : ℕ) :
     (runState (step (2 ^ n)) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] t).map Stage.acc = [1, 0] ↔
       2 ^ (n - 1) ∣ t := by
@@ -1207,8 +1211,9 @@ theorem map_acc_runState_eq_iff_order_two_two {n : ℕ} (hn : 2 ≤ n) (t : ℕ)
       rw [mul_comm 2, e2]; ring
     rw [k1, k2, Nat.add_mul_mod_self_left, zero_add, Nat.mul_mod_right, Nat.mod_eq_of_lt h1]
 
-/-- The maximum of the order-2 row: with an odd input, the second-order MASH with modulus `2^n`
-has the maximal period `2^(n+1)` from every seed. -/
+/-- The maximum of the order-2 row as a return period: with an odd input, the accumulators of the
+second-order MASH with modulus `2^n` return exactly at the multiples of the maximal period
+`2^(n+1)`, from every seed. -/
 theorem map_acc_runState_eq_iff_order_two_odd {n F : ℕ} (hn : 1 ≤ n) (hF : Odd F)
     {u₁ u₂ : Stage} (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (t : ℕ) :
     (runState (step (2 ^ n)) (fun _ => F) [u₁, u₂] t).map Stage.acc = [u₁.acc, u₂.acc] ↔
@@ -1326,11 +1331,13 @@ private theorem two_pow_dvd_of_odd_five {n F σ₁ σ₂ σ₃ σ₄ t : ℕ} (h
   exact (Nat.not_even_iff_odd.2 (hodd.mul hWodd)) (even_iff_two_dvd.2 h8)
 
 
-/-- **Order 5: an odd first seed forces the maximal period.** For the fifth-order MASH with
+/-- **Order 5: an odd first seed gives the exact accumulator return period `2^(n+2)`.** For the
+fifth-order MASH with
 modulus `2^n`, any constant input `F`, any seeds below `2^n` with the first one odd, and any
 registers, the accumulators are back at their seeds exactly at the multiples of `2^(n+2)`, the
-largest possible period (`MASH.period 5 (2^n)`). This is the order-5 row of Hosseini and
-Kennedy's Table I (p. 2629), where minimum and maximum are both `2^(n₀+2)`. -/
+largest possible period (`MASH.period 5 (2^n)`). It matches the order-5 row of Hosseini and
+Kennedy's Table I (p. 2629), where minimum and maximum sequence length are both `2^(n₀+2)`; their
+sequence length is the period of the output, whose minimal value is not determined here. -/
 theorem map_acc_runState_eq_iff_of_odd_five {n : ℕ} (F : ℕ) {u₁ u₂ u₃ u₄ u₅ : Stage}
     (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (h₃ : u₃.acc < 2 ^ n) (h₄ : u₄.acc < 2 ^ n)
     (h₅ : u₅.acc < 2 ^ n) (hodd : Odd u₁.acc) (t : ℕ) :

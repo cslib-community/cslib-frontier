@@ -845,7 +845,7 @@ theorem computableInPolyTime_bcsFindConflict {r d : ℕ} {Stmt Wit Sym Chal γ :
     ComputableInPolyTime
       (fun a => bcsFindConflict iop encSym hFS (x a) (oracles a) (prf a))
       encIn
-      (encOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
+      (encSilentOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
   ComputableInPolyTime.findWithInput
     ((ComputableInPolyTime.zip (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)).comp
       ((hqueries.comp (hx.prod (computableInPolyTime_bcsChallenge hhFS hx
