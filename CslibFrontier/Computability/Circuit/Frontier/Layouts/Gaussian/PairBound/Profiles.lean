@@ -723,10 +723,8 @@ private theorem le_inner_rawEdgeVector_of_intBall [Finite E] (hloop : G.Loopless
       (rawSum_nonneg rawRatio_pos.le R e2 z)
   have hn1 := one_le_norm_rawSum (G := G) rawRatio_pos.le R e1
   have hn2 := one_le_norm_rawSum (G := G) rawRatio_pos.le R e2
-  have hamgm : 2 * (‖rawSum G rawRatio R e1‖ * ‖rawSum G rawRatio R e2‖) ≤
-      ‖rawSum G rawRatio R e1‖ ^ 2 + ‖rawSum G rawRatio R e2‖ ^ 2 := by
-    nlinarith [sq_nonneg (‖rawSum G rawRatio R e1‖ - ‖rawSum G rawRatio R e2‖)]
-  have hscaled := mul_le_mul_of_nonneg_left hamgm hc
+  have hscaled := mul_le_mul_of_nonneg_left
+    (two_mul_le_add_sq ‖rawSum G rawRatio R e1‖ ‖rawSum G rawRatio R e2‖) hc
   rw [norm_rawSum_sq_split R w e1, norm_rawSum_sq_split R w e2] at hscaled
   have htail := mul_le_mul_of_nonneg_left (add_le_add (hext e1 hu he1) (hext e2 hv he2)) hc
   have hp := one_le_mul_of_one_le_of_one_le hn1 hn2
