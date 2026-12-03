@@ -45,9 +45,10 @@ linear threshold units reading all inputs and internal gates):
    Boolean combinations of `t` two-party halfspaces (`IsHalfspaceComb`).
 2. **Existence of small-bias targets** (`exists_halfspaceCombBias`,
    `exists_halfspaceCombBias_family`). A union bound applies Hoeffding's inequality to rectangles
-   of side sizes `k₁, k₂ ≥ K` and their realizable truth tables. If `2 (t + 1) (n + 1) ≤ b^2 K` and
-   `2^t + 3 n + 2 ≤ 2 K`, some set `S ⊆ Bool^n` has bias at most `b` against every `t`-halfspace
-   combination on these rectangles (`HalfspaceCombBias`). For instance, one can take
+   of side sizes `k₁, k₂ ≥ K` and their realizable truth tables. For `0 < b`, if
+   `2 (t + 1) (n + 1) ≤ b^2 K` and `2^t + 3 n + 2 ≤ 2 K`, some set `S ⊆ Bool^n` has bias at most
+   `b` against every `t`-halfspace combination on these rectangles (`HalfspaceCombBias`).
+   For instance, one can take
    `K_n = 2 (t + 1) (n + 1)^3 + 2^t` and `b_n = 1 / (n + 1) → 0`.
 3. **Realized-edge peeling on the unconstrained live network**
    (`eventually_agreement_thresholdTop_le_of_layoutBound`,
