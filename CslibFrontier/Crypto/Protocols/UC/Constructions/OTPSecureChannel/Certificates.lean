@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -496,14 +497,14 @@ private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (Li
   let eSt := encProd encSimCtx smtBack.reply; let eGot := encProd eSt encOB
   have hpG := (fst encP _).comp ((fst encSimCtx smtBack.reply).comp (fst eSt encOB))
   let fDraw (w : (SimCtx × SmtStatus) × Option (List Bool)) : WordOracleComp Unit (List Bool) :=
-    ProbOracleComp.lowerWith smtIf w.1.1.1.replyBound
-      (ProbOracleComp.sample (if (w.1.1.2.2.observe w.1.1.1.corrupted w.1.2).needsCt
-        w.1.1.1.corrupted w.1.2 && decide ((1 : Fin 2) ∉ w.1.1.1.corrupted) then
-          gen w.1.1.1.secParam else pure []))
+    ProbOracleComp.sample (if (w.1.1.2.2.observe w.1.1.1.corrupted w.1.2).needsCt
+      w.1.1.1.corrupted w.1.2 && decide ((1 : Fin 2) ∉ w.1.1.1.corrupted) then
+        gen w.1.1.1.secParam else pure [])
   have hdraw : OPPT eGot encBits fDraw :=
-    smtIf.isOraclePPTOn_lowerWith_sample (IsPPTOn.cond (bool_and' (poly_needsCt.comp (fst eSt
+    (IsPPTOn.cond (bool_and' (poly_needsCt.comp (fst eSt
       encOB)) (poly_fin (fun C : F2 => decide ((1 : Fin 2) ∉ C)) (poly_corrupted.comp hpG)))
-      (h.gen_ppt.preprocess (poly_secParam.comp hpG)) (const (encOut := _) []).isPPTOn)
+      (h.gen_ppt.preprocess (poly_secParam.comp hpG))
+      (const (encOut := _) []).isPPTOn).isOraclePPTOn
   have hf := (fst eSt encOB).comp (fst eGot encBits); have hc := (fst _ _).comp hf
   have hp := (fst encP _).comp hc; have ha := (fst padSubPort.query _).comp ((snd _ _).comp hc)
   have hs₂ := (poly_materialise P h).comp ((hp.prod ((poly_needsCt.comp hf).prod (((snd eSt
@@ -557,7 +558,7 @@ private theorem isOraclePPTOn_cleanHandle (P : PadScheme) {gen : ℕ → ProbCom
       ((snd (encFinite Unit) encBits).comp ((fst _ _).comp hrest))
   have hs := (poly_clean P h).comp
     (hp.prod (decPadSimState.computableInPolyTime.comp ((snd _ _).comp hrest)))
-  refine (IsOraclePPTOn.sumElim (0, .recv) (.inl (.inr .leak)) hq
+  refine (IsOraclePPTOn.sumElim hq
     (((const (encOut := encBits) (padRealPort.reply (.inl none))).prod
       (hs.encoding_comp.comp (fst eX smtParty.query))).isOraclePPTOn (Operation := Unit))
     ((isOraclePPTOn_simNet P h).preprocess ((hp.comp (fst eX padSubPort.query)).prod

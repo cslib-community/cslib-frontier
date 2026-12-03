@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 
 /-!
@@ -201,25 +202,25 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
       ((sumInr sigPartyPort.query sigBackPort.query).comp
         (encSigBackQ_deliverKeyGen_polyTime hkeys.fst')) hlim).map_discard
       (const (encOut := encUnit) ())).map_discard hout
-  have hpoll (poll : SigIdealQ) {β : Type} {eb : β ↪ List Bool} (d : β)
+  have hpoll (poll : SigIdealQ) {β : Type} {eb : β ↪ List Bool}
       {ext : SigIdealR → Option β} (hext : ComputableInPolyTime ext rE (encOption eb))
-      {yes : T × β → WordOracleComp Unit Unit}
-      (hyes : IsOraclePPTOn (encProd E eb) encUnit yes) :
+      {yes : T → β → WordOracleComp Unit Unit}
+      (hyes : IsOraclePPTOn (encProd E eb) encUnit (fun p => yes p.1 p.2)) :
       IsOraclePPTOn E (encProd encBits encBits)
         (fun x : T => (fun _ => out x (Sum.inr ())) <$> (simCall (lim x) poll >>= fun r =>
-          (ext r).elim (pure ()) fun b => yes (x, b))) :=
+          (ext r).elim (pure ()) (yes x))) :=
     ((sigIdealNetPort.isOraclePPTOn_netCall (const poll) hlim).bind_with
-      (second := fun x r => (ext r).elim (pure ()) fun b => yes (x, b))
-      (IsOraclePPTOn.optionElim d (hext.comp (snd E rE))
+      (second := fun x r => (ext r).elim (pure ()) (yes x))
+      (IsOraclePPTOn.optionElim (hext.comp (snd E rE))
         (const (encOut := encUnit) ()).isOraclePPTOn
         (hyes.preprocess (((fst E rE).comp (fst (encProd E rE) eb)).prod
           (snd (encProd E rE) eb))))).map_discard hout
   have hsign : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickSign) :=
-    hpoll (Sum.inr SigBackQ.pollSign) [] computable_signRequest
-      (yes := fun p => ProbOracleComp.sample (S.sign (keys p.1).2 p.2) >>= fun sig =>
-        (fun _ => ()) <$> simCall (lim p.1) (Sum.inr (SigBackQ.deliverSign sig)))
+    hpoll (Sum.inr SigBackQ.pollSign) computable_signRequest
+      (yes := fun x msg => ProbOracleComp.sample (S.sign (keys x).2 msg) >>= fun sig =>
+        (fun _ => ()) <$> simCall (lim x) (Sum.inr (SigBackQ.deliverSign sig)))
       ((S.isPPTOn_sign_comp (hkeys.comp (fst E encBits)).snd'
         (snd E encBits)).isOraclePPTOn.bind_with
         (second := fun p sig =>
@@ -235,9 +236,9 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickVerify) := by
     have ht := snd E encSigVerifyTriple
-    exact hpoll (Sum.inr SigBackQ.pollVerify) ([], [], []) computable_verifyRequest
-      (yes := fun p => (fun _ => ()) <$> simCall (lim p.1)
-        (Sum.inr (SigBackQ.deliverVerify (S.verify p.2.1 p.2.2.1 p.2.2.2))))
+    exact hpoll (Sum.inr SigBackQ.pollVerify) computable_verifyRequest
+      (yes := fun x req => (fun _ => ()) <$> simCall (lim x)
+        (Sum.inr (SigBackQ.deliverVerify (S.verify req.1 req.2.1 req.2.2))))
       ((sigIdealNetPort.isOraclePPTOn_netCall
         (q := fun p : T × (List Bool × List Bool × List Bool) =>
           (Sum.inr (SigBackQ.deliverVerify (S.verify p.2.1 p.2.2.1 p.2.2.2)) : SigIdealQ))
@@ -257,8 +258,7 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
         · exact hkeyGen.preprocess (fst E sigTickPort.query)
         · exact hsign.preprocess (fst E sigTickPort.query)
         · exact hverify.preprocess (fst E sigTickPort.query)
-  refine (IsOraclePPTOn.sumElim ((0 : Fin 2), SigInput.keyGen) SigNetQ.tickKeyGen hreq
-    hparty htick).of_eq fun x => ?_
+  refine (IsOraclePPTOn.sumElim hreq hparty htick).of_eq fun x => ?_
   change (req x).elim _ _ = (fun r => out x r) <$> simWord S (lim x) (keys x) (req x)
   rcases req x with p | t
   · exact (Functor.map_map simPartyReply (fun r => out x r) _).symm

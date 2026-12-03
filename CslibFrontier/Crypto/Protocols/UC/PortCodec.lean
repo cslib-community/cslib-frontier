@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public meta import Lean.Elab.Command
 
 /-!
@@ -45,13 +42,6 @@ or projection chains, together with shared codec and lowered-call certificate he
   normalization `enc ∘ decode` for `WordCodec.ofDecoder` (for `PPTCertificate.normalize`).
 * `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_netCall`: uniform strict oracle PPT for a
   lowered `queryNet` call on `WordInterface.net port`.
-* `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_pure`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_sample`,
-  `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_bind_with`: uniform strict
-  oracle PPT closure for lowered pure values, private sampling, and monadic bind.
-* `Cslib.Probability.IsOraclePPTOn.of_eq`, `.seq`, `.map_discard`, `.optionElim`, `.sumElimSnd`,
-  `.sumElim`: pointwise-equality, sequencing, result-discarding, and `Option`/`Sum`-dispatch
-  combinators for uniform strict oracle PPT programs.
 -/
 
 public section
@@ -92,127 +82,6 @@ theorem WordPort.isOraclePPTOn_netCall {Q R α : Type} (port : WordPort Q R)
     port.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => by
       simp only [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
         WordInterface.lowerQuery, WordInterface.net]
-
-end Cslib.Crypto.Protocols.UC
-
-namespace Cslib.Probability
-
-open Turing.MultiTapeTM
-
-/-- Pointwise program equality preserves uniform strict oracle PPT. -/
-theorem IsOraclePPTOn.of_eq {Op α β : Type} [DecidableEq Op]
-    {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {f g : α → WordOracleComp Op β}
-    (hf : IsOraclePPTOn input output f) (h : ∀ a, f a = g a) :
-    IsOraclePPTOn input output g :=
-  hf.congr fun a _ o t => congrArg (fun p => ProbOracleComp.runWith o p t) (h a)
-
-/-- Sequence two uniform strict oracle PPT programs, discarding the first result. -/
-theorem IsOraclePPTOn.seq {Op α β γ : Type} [DecidableEq Op]
-    {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
-    {first : α → WordOracleComp Op β} {second : α → WordOracleComp Op γ}
-    (hfirst : IsOraclePPTOn input mid first) (hsecond : IsOraclePPTOn input output second) :
-    IsOraclePPTOn input output (fun a => first a >>= fun _ => second a) :=
-  hfirst.bind_with (second := fun a _ => second a)
-    (hsecond.preprocess (ComputableInPolyTime.fst input mid))
-
-/-- Discard the result of a strict oracle PPT program and return a polynomial-time function of
-the input. -/
-theorem IsOraclePPTOn.map_discard {Op α β γ : Type} [DecidableEq Op]
-    {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
-    {program : α → WordOracleComp Op β} {f : α → γ}
-    (hprogram : IsOraclePPTOn input mid program)
-    (hf : ComputableInPolyTime f input output) :
-    IsOraclePPTOn input output (fun a => (fun _ => f a) <$> program a) :=
-  hprogram.map_with (f := fun a _ => f a) (hf.comp (ComputableInPolyTime.fst input mid))
-
-/-- Dispatch a uniform strict oracle PPT program on a polynomial-time `Option` value, supplying
-the unwrapped payload to the `some` branch (`default` pads the unused branch and is never
-returned). -/
-theorem IsOraclePPTOn.optionElim {Op α β γ : Type} [DecidableEq Op]
-    {input : α ↪ List Bool} {payload : β ↪ List Bool} {output : γ ↪ List Bool}
-    (default : β) {opt : α → Option β} (hopt : ComputableInPolyTime opt input (encOption payload))
-    {onNone : α → WordOracleComp Op γ} {onSome : α × β → WordOracleComp Op γ}
-    (hNone : IsOraclePPTOn input output onNone)
-    (hSome : IsOraclePPTOn (encProd input payload) output onSome) :
-    IsOraclePPTOn input output (fun a => (opt a).elim (onNone a) fun b => onSome (a, b)) :=
-  (IsOraclePPTOn.cond hopt.optionIsSome
-    (hSome.preprocess (ComputableInPolyTime.id'.prod
-      ((ComputableInPolyTime.optionGetD payload).comp
-        (hopt.prod (ComputableInPolyTime.const default)))))
-    hNone).of_eq fun a => by dsimp only [Function.comp_apply]; cases opt a <;> rfl
-
-/-- Dispatch a uniform strict oracle PPT program on the `Sum` second component of its input pair
-(`db`, `dc` pad the unused branches and are never returned). -/
-theorem IsOraclePPTOn.sumElimSnd {Op α β γ δ : Type} [DecidableEq Op]
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    (db : β) (dc : γ) {onLeft : α × β → WordOracleComp Op δ}
-    {onRight : α × γ → WordOracleComp Op δ}
-    (hL : IsOraclePPTOn (encProd ea eb) ed onLeft)
-    (hR : IsOraclePPTOn (encProd ea ec) ed onRight) :
-    IsOraclePPTOn (encProd ea (encSum eb ec)) ed
-      (fun z => z.2.elim (fun b => onLeft (z.1, b)) fun c => onRight (z.1, c)) :=
-  (IsOraclePPTOn.cond
-    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.const false)).comp (ComputableInPolyTime.snd ea (encSum eb ec)))
-    (hL.preprocess ((ComputableInPolyTime.fst ea _).prod
-      ((ComputableInPolyTime.sumElim ComputableInPolyTime.id'
-        (ComputableInPolyTime.const db)).comp (ComputableInPolyTime.snd ea _))))
-    (hR.preprocess ((ComputableInPolyTime.fst ea _).prod
-      ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const dc)
-        ComputableInPolyTime.id').comp (ComputableInPolyTime.snd ea _))))).of_eq
-    fun ⟨_, v⟩ => by cases v <;> rfl
-
-/-- Dispatch a uniform strict oracle PPT program on a polynomial-time `Sum` value, supplying the
-unwrapped payload to the selected branch (`dL`, `dR` pad the unused branches and are never
-returned). -/
-theorem IsOraclePPTOn.sumElim {Op α β γ δ : Type} [DecidableEq Op]
-    {input : α ↪ List Bool} {encL : β ↪ List Bool} {encR : γ ↪ List Bool} {output : δ ↪ List Bool}
-    (dL : β) (dR : γ) {s : α → β ⊕ γ} (hs : ComputableInPolyTime s input (encSum encL encR))
-    {onLeft : α × β → WordOracleComp Op δ} {onRight : α × γ → WordOracleComp Op δ}
-    (hL : IsOraclePPTOn (encProd input encL) output onLeft)
-    (hR : IsOraclePPTOn (encProd input encR) output onRight) :
-    IsOraclePPTOn input output
-      (fun a => (s a).elim (fun b => onLeft (a, b)) fun c => onRight (a, c)) :=
-  (IsOraclePPTOn.sumElimSnd dL dR hL hR).preprocess (ComputableInPolyTime.id'.prod hs)
-
-end Cslib.Probability
-
-namespace Cslib.Crypto.Protocols.UC
-open Turing.MultiTapeTM Cslib.Probability
-
-/-- A lowered `pure` value is uniform strict oracle PPT when computed in polynomial time. -/
-theorem WordInterface.isOraclePPTOn_lowerWith_pure {ι α β : Type} {E : ι → Type}
-    (I : WordInterface E) {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {limit : α → ℕ} {f : α → β} (hf : ComputableInPolyTime f input output) :
-    IsOraclePPTOn (Operation := I.Channel) input output
-      (fun a => ProbOracleComp.lowerWith I (limit a) (pure (f a))) :=
-  hf.isOraclePPTOn
-
-/-- A lowered private `ProbOracleComp.sample` is uniform strict oracle PPT when the sampled
-closed program is uniform strict PPT. -/
-theorem WordInterface.isOraclePPTOn_lowerWith_sample {ι α β : Type} {E : ι → Type}
-    (I : WordInterface E) {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {limit : α → ℕ} {program : α → ProbComp β}
-    (h : IsPPTOn input output program) :
-    IsOraclePPTOn (Operation := I.Channel) input output
-      (fun a => ProbOracleComp.lowerWith I (limit a) (ProbOracleComp.sample (program a))) :=
-  h.isOraclePPTOn.of_eq fun _ => by
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample]
-
-/-- Monadic bind of lowered typed oracle programs preserves uniform strict oracle PPT. -/
-theorem WordInterface.isOraclePPTOn_lowerWith_bind_with {ι α β γ : Type} {E : ι → Type}
-    (I : WordInterface E) {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
-    {limit : α → ℕ} {first : α → ProbOracleComp E β} {second : α → β → ProbOracleComp E γ}
-    (hfirst : IsOraclePPTOn (Operation := I.Channel) input mid
-      (fun a => ProbOracleComp.lowerWith I (limit a) (first a)))
-    (hsecond : IsOraclePPTOn (Operation := I.Channel) (encProd input mid) output
-      (fun p => ProbOracleComp.lowerWith I (limit p.1) (second p.1 p.2))) :
-    IsOraclePPTOn (Operation := I.Channel) input output
-      (fun a => ProbOracleComp.lowerWith I (limit a) (first a >>= second a)) :=
-  (hfirst.bind_with (second := fun a b => ProbOracleComp.lowerWith I (limit a) (second a b))
-    hsecond).of_eq fun _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
 
 end Cslib.Crypto.Protocols.UC
 

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PPT
 
@@ -370,9 +371,6 @@ private theorem isOraclePPTOn_simKey (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (
   have hdel := ((jucIdealNetPort m).isOraclePPTOn_netCall hq
     (computable_callLimit'.comp (ComputableInPolyTime.fst E' encBits))).map_discard
     (hstay.comp (ComputableInPolyTime.fst E' encBits))
-  have hsecond := IsOraclePPTOn.cond computable_reportsKeyGen'
-    (IsOraclePPTOn.optionElim [] (computable_keyOf' C) hstay.isOraclePPTOn hdel)
-    ((ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod computable_callState').isOraclePPTOn
   simp only [simWord]
   exact ((jucIdealNetPort m).isOraclePPTOn_netCall
     (ComputableInPolyTime.const (Sum.inr ⟨j, .pollKeyGen⟩ : JucIdealQ m))
@@ -383,7 +381,11 @@ private theorem isOraclePPTOn_simKey (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (
           (pure ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState x)))
           fun pk => (fun _ => ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState x))) <$>
             idealCall m x.1.replyBound (Sum.inr ⟨j, .deliverKeyGen pk⟩)
-      else pure ((Sum.inr (Sum.inl ()) : JucRoutedR), callState x)) hsecond
+      else pure ((Sum.inr (Sum.inl ()) : JucRoutedR), callState x))
+    (IsOraclePPTOn.cond computable_reportsKeyGen'
+      (IsOraclePPTOn.optionElim (computable_keyOf' C) hstay.isOraclePPTOn hdel)
+      ((ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod
+        computable_callState').isOraclePPTOn)
 
 /-- Polling the functionality of session `j` for the unanswered request of party `i`. -/
 private theorem isOraclePPTOn_submitPoll (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (i : Fin 2)
@@ -447,8 +449,7 @@ private theorem isOraclePPTOn_simNet (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
       (ComputableInPolyTime.fst E' (jucBackPort m).query)))).map_discard
     (hout.comp (ComputableInPolyTime.fst E' (jucBackPort m).query))
   simp only [simWord]
-  exact IsOraclePPTOn.optionElim (⟨0, .pollKeyGen⟩ : SubSessionBackdoor (Fin m) SigBackQ) hfw
-    hout.isOraclePPTOn hcall
+  exact IsOraclePPTOn.optionElim hfw hout.isOraclePPTOn hcall
 
 private theorem isOraclePPTOn_simWord_of (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     IsOraclePPTOn encCall (encSimOut m)
@@ -475,10 +476,8 @@ private theorem isOraclePPTOn_simWord_of (m : ℕ) [NeZero m] (C : Finset (Fin 2
   have hreq : ComputableInPolyTime (callReq m) encCall
       (encSum (jucPartyPort m).query (encSum (jucTickPort m).query sigIdealNetPort.query)) :=
     computable_callReq m
-  exact (IsOraclePPTOn.sumElim ((0 : Fin 2), ⟨0, .keyGen⟩) (.inl (.key 0)) hreq
-    (isOraclePPTOn_simParty m C)
-    (IsOraclePPTOn.sumElimSnd (.key 0) (.inr .pollKeyGen) htick
-      (isOraclePPTOn_simNet m C))).of_eq fun x => by
+  exact (IsOraclePPTOn.sumElim hreq (isOraclePPTOn_simParty m C)
+    (IsOraclePPTOn.sumElimSnd htick (isOraclePPTOn_simNet m C))).of_eq fun x => by
     rcases callReq m x with _ | (_ | _) <;> rfl
 
 /-- The word-level activation of `jucSigSim m`, with the reply and the state re-encoded, is strict

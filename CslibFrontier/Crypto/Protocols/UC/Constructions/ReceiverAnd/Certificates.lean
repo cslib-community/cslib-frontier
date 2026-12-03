@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import Mathlib.Tactic.DeriveFintype
 
@@ -56,17 +57,15 @@ private theorem lowerStep (ideal : WordPort IdealQ IdealR) (real : WordPort NetQ
   let out := encProd real.reply encState
   have hpure (r : NetR × SimState) : IsOraclePPTOn (Operation := Unit) encUnary out
       (fun limit => ProbOracleComp.lowerWith (WordInterface.net ideal) limit (pure r)) :=
-    (WordInterface.net ideal).isOraclePPTOn_lowerWith_pure
-      (ComputableInPolyTime.const (encIn := encUnary) (encOut := out) r)
+    (ComputableInPolyTime.const (encIn := encUnary) (encOut := out) r).isOraclePPTOn
   have hcall (cmd : IdealQ) (f : IdealR → NetR × SimState) :
       IsOraclePPTOn (Operation := Unit) encUnary out (fun limit =>
         ProbOracleComp.lowerWith (WordInterface.net ideal) limit
           (do return f (← queryNet cmd))) :=
-    (WordInterface.net ideal).isOraclePPTOn_lowerWith_bind_with
-      (ideal.isOraclePPTOn_netCall (ComputableInPolyTime.const cmd) ComputableInPolyTime.id')
-      ((WordInterface.net ideal).isOraclePPTOn_lowerWith_pure
-        ((ComputableInPolyTime.of_finite (encIn := ideal.reply) (encOut := out) f).comp
-          (ComputableInPolyTime.snd encUnary ideal.reply)))
+    ((ideal.isOraclePPTOn_netCall (ComputableInPolyTime.const cmd) ComputableInPolyTime.id').map
+      (ComputableInPolyTime.of_finite (encIn := ideal.reply) (encOut := out) f)).of_eq fun _ => by
+        simp only [ProbOracleComp.lowerWith, WordInterface.net, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
   rcases q with ⟨i, x⟩ | ⟨⟨⟩ | ⟨⟨i, x⟩ | cmd⟩⟩
   · exact hpure _
   · exact hpure _
