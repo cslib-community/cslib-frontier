@@ -327,7 +327,6 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
   · -- Neither `u` nor `v` is `r`; adding `(u, v)` reduces `u`'s distance only to `v` (from `2` to
     -- `1`), saving `1 ≤ α` so `u` cannot strictly improve.
     have hur : u ≠ r := fun h => hnadj (h ▸ starGraph_adj_center_iff.mpr huv)
-    have hvr : v ≠ r := fun h => hnadj (h ▸ starGraph_center_adj' huv.symm)
     let G' := addEdge (starGraph r) u v
     have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
     have hpos : 0 < playerCost α (starGraph r) u := by
@@ -359,13 +358,8 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
             · exact hwr rfl
             · exact hwv rfl
             · exact huv rfl
-          have h2 : (starGraph r).dist u w ≤ 2 := by
-            have htri := hc.dist_triangle (u := u) (v := r) (w := w)
-            rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm),
-              dist_eq_one_iff_adj.mpr (starGraph_adj_center_iff.mpr hwr.symm)] at htri
-            omega
-          have hge2 := hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot
-          omega
+          exact (isUniversal_starGraph_self.dist_le_two u w).trans
+            (hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot)
     have hsum_le : (∑ w : V, ((starGraph r).dist u w : ℝ)) ≤
         (∑ w : V, (G'.dist u w : ℝ)) + 1 := by
       classical
@@ -373,14 +367,10 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
       have hrest : ∑ w ∈ univ.erase v, ((starGraph r).dist u w : ℝ) ≤
           ∑ w ∈ univ.erase v, (G'.dist u w : ℝ) :=
         sum_le_sum fun w hw => Nat.cast_le.mpr (hdist_ge w (ne_of_mem_erase hw))
-      have huv2 : (starGraph r).dist u v ≤ 2 := by
-        have htri := hc.dist_triangle (u := u) (v := r) (w := v)
-        rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm),
-          dist_eq_one_iff_adj.mpr (starGraph_adj_center_iff.mpr hvr.symm)] at htri
-        omega
       have huv1 : G'.dist u v = 1 := dist_eq_one_iff_adj.mpr (adj_addEdge huv)
       have hcast : ((starGraph r).dist u v : ℝ) ≤ (G'.dist u v : ℝ) + 1 := by
-        rw [huv1]; exact_mod_cast (show (starGraph r).dist u v ≤ 1 + 1 by omega)
+        rw [huv1]
+        exact_mod_cast (isUniversal_starGraph_self (r := r)).dist_le_two u v
       linarith
     rw [playerCost_def, playerCost_def, hdeg, Nat.cast_add, Nat.cast_one] at hlt
     linarith
