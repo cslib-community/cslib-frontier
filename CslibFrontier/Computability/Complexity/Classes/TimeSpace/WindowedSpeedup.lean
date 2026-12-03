@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
@@ -383,7 +384,7 @@ private lemma chain_complete {d : Desc} {y : List Bool} {T S C τn : ℕ}
   have hs := honest_sizes (b := b) (r := r) (E := E) (fun J => ⟨(hcfg J).1.trans hE.ge, (hcfg J).2⟩)
     hsm (by omega)
   have hrW : r + 1 ≤ KR * W := by
-    have h₁ := length_encNat_le y.length
+    have h₁ := length_encNat_le_self y.length
     have h₂ : E ≤ (12 * descLen d + 40) * (2 * W) := by
       rw [hE]; exact Nat.mul_le_mul_left _ (by omega)
     rw [hKR]
