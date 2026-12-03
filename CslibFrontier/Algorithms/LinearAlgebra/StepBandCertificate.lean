@@ -953,7 +953,8 @@ abbrev realOfZ (n : ℕ) (l : List ℤ) : Fin n → ℝ := fun i => ((ofList n l
 abbrev realOfZRows (n : ℕ) (L : List (List ℤ)) : Matrix (Fin n) (Fin n) ℝ :=
   (ofLists n n L).map ((↑) : ℤ → ℝ)
 
-private theorem realOfZ_zMulVec (n : ℕ) (A : List (List ℤ)) (v : List ℤ) :
+/-- `zMulVec` computes the real matrix-vector product. -/
+theorem realOfZ_zMulVec (n : ℕ) (A : List (List ℤ)) (v : List ℤ) :
     realOfZ n (zMulVec n A v) = realOfZRows n A *ᵥ realOfZ n v := by
   funext i
   simp only [realOfZ, ofList_zMulVec]
@@ -964,13 +965,15 @@ private theorem realOfZ_map_mul (n : ℕ) (a : ℤ) (v : List ℤ) :
   funext i
   simp only [realOfZ, ofList_apply, getD_map_mul, Int.cast_mul, Pi.smul_apply, smul_eq_mul]
 
-private theorem realOfZ_zLin (n : ℕ) (a b : ℤ) (v w : List ℤ) :
+/-- `zLin` computes `a • v + b • w` over `ℝ`. -/
+theorem realOfZ_zLin (n : ℕ) (a b : ℤ) (v w : List ℤ) :
     realOfZ n (zLin a b v w) = (a : ℝ) • realOfZ n v + (b : ℝ) • realOfZ n w := by
   funext i
   simp only [realOfZ, ofList_apply, getD_zLin, Int.cast_add, Int.cast_mul, Pi.add_apply,
     Pi.smul_apply, smul_eq_mul]
 
-private theorem cast_zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) :
+/-- `zQuad` computes the real quadratic form. -/
+theorem cast_zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) :
     (zQuad n P x : ℝ) = realOfZ n x ⬝ᵥ realOfZRows n P *ᵥ realOfZ n x := by
   have h : (Int.castRingHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
       realOfZRows n P *ᵥ realOfZ n x :=
@@ -984,7 +987,9 @@ private theorem cast_zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) :
 /-- Rational rows over the denominator `a`. -/
 @[expose] def ratRowsOfZ (a : ℕ) (L : List (List ℤ)) : List (List ℚ) := L.map (ratOfZ a)
 
-private theorem realOfList_ratOfZ (n D : ℕ) (l : List ℤ) :
+/-- A list of integers over the denominator `D`, read as a real vector, is `D⁻¹` times the
+integer vector. -/
+theorem realOfList_ratOfZ (n D : ℕ) (l : List ℤ) :
     realOfList n (ratOfZ D l) = ((D : ℝ)⁻¹) • realOfZ n l := by
   funext i
   simp only [realOfList, realOfZ, ofList_apply, Pi.smul_apply, smul_eq_mul, ratOfZ]
@@ -992,7 +997,9 @@ private theorem realOfList_ratOfZ (n D : ℕ) (l : List ℤ) :
   push_cast
   ring
 
-private theorem realOfRows_ratRowsOfZ (n a : ℕ) (L : List (List ℤ)) :
+/-- Integer rows over the denominator `a`, read as a real matrix, are `a⁻¹` times the integer
+matrix. -/
+theorem realOfRows_ratRowsOfZ (n a : ℕ) (L : List (List ℤ)) :
     realOfRows n n (ratRowsOfZ a L) = ((a : ℝ)⁻¹) • realOfZRows n L := by
   ext i j
   simp only [realOfRows, realOfZRows, ratRowsOfZ, Matrix.map_apply, ofLists_apply,
