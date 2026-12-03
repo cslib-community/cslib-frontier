@@ -129,21 +129,18 @@ theorem ListRep.frame {α : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ} {R R
 
 /-- If `R` is functional on words, a `ListRep` pointer in `mem` uniquely determines its list. -/
 theorem ListRep.unique {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → ℕ → Prop}
-    (hR : ∀ {a₁ a₂ p}, R a₁ p → R a₂ p → a₁ = a₂)
-    {xs₁ xs₂ : List α} {ptr : ℕ}
-    (h₁ : ListRep w hp mem R xs₁ ptr) (h₂ : ListRep w hp mem R xs₂ ptr) : xs₁ = xs₂ := by
-  induction h₁ generalizing xs₂ with
-  | nil =>
-    cases h₂ with
-    | nil => rfl
-    | cons hpos _ _ _ _ _ _ => omega
-  | cons (hdW := hdW₁) (tlPtr := tlP₁) _ _ _ _ hcell₁ hhd₁ _ ih =>
-    cases h₂ with
-    | nil => omega
-    | cons (hdW := hdW₂) (tlPtr := tlP₂) _ _ _ _ hcell₂ hhd₂ htl₂ =>
-      have hhdW : hdW₁ = hdW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
-      have htlP : tlP₁ = tlP₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
-      rw [hR hhd₁ (hhdW ▸ hhd₂), ih (htlP ▸ htl₂)]
+    (hR : ∀ a₁ a₂ p, R a₁ p → R a₂ p → a₁ = a₂) :
+    ∀ {xs₁ xs₂ : List α} {ptr : ℕ},
+      ListRep w hp mem R xs₁ ptr → ListRep w hp mem R xs₂ ptr → xs₁ = xs₂
+  | _, _, _, .nil, .nil => rfl
+  | _, _, _, .nil, .cons hpos .. => by omega
+  | _, _, _, .cons hpos .., .nil => by omega
+  | _, _, _, .cons (hdW := hdW₁) (tlPtr := tlP₁) _ _ _ _ hcell₁ hhd₁ htl₁,
+      .cons (hdW := hdW₂) (tlPtr := tlP₂) _ _ _ _ hcell₂ hhd₂ htl₂ => by
+    have hhdW : hdW₁ = hdW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+    have htlP : tlP₁ = tlP₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+    subst hhdW; subst htlP
+    rw [hR _ _ _ hhd₁ hhd₂, ListRep.unique hR htl₁ htl₂]
 
 /-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
 arena cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The
@@ -197,31 +194,28 @@ theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ
 determines both its in-order entry list and its cached height. -/
 theorem MapTreeRep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
-    (hRk : ∀ {a₁ a₂ p}, Rk a₁ p → Rk a₂ p → a₁ = a₂)
-    (hRv : ∀ {b₁ b₂ p}, Rv b₁ p → Rv b₂ p → b₁ = b₂)
-    {l₁ l₂ : List (α × β)} {h₁ h₂ ptr : ℕ}
-    (hm₁ : MapTreeRep w hp mem Rk Rv l₁ h₁ ptr)
-    (hm₂ : MapTreeRep w hp mem Rk Rv l₂ h₂ ptr) : l₁ = l₂ ∧ h₁ = h₂ := by
-  induction hm₁ generalizing l₂ h₂ with
-  | nil =>
-    cases hm₂ with
-    | nil => exact ⟨rfl, rfl⟩
-    | node hpos _ _ _ _ _ _ _ _ _ => omega
-  | node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁) _ _ _ _ _ hcell₁ hk₁ hv₁ _ _
-      ihl ihr =>
-    cases hm₂ with
-    | nil => omega
-    | node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂) _ _ _ _ _ hcell₂ hk₂ hv₂
-        hl₂ hr₂ =>
-      have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
-      have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
-      have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
-      have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
-      obtain rfl := hRk hk₁ (hkW ▸ hk₂)
-      obtain rfl := hRv hv₁ (hvW ▸ hv₂)
-      obtain ⟨rfl, rfl⟩ := ihl (hlP ▸ hl₂)
-      obtain ⟨rfl, rfl⟩ := ihr (hrP ▸ hr₂)
-      exact ⟨rfl, rfl⟩
+    (hRk : ∀ a₁ a₂ p, Rk a₁ p → Rk a₂ p → a₁ = a₂)
+    (hRv : ∀ b₁ b₂ p, Rv b₁ p → Rv b₂ p → b₁ = b₂) :
+    ∀ {l₁ l₂ : List (α × β)} {h₁ h₂ ptr : ℕ},
+      MapTreeRep w hp mem Rk Rv l₁ h₁ ptr → MapTreeRep w hp mem Rk Rv l₂ h₂ ptr →
+      l₁ = l₂ ∧ h₁ = h₂
+  | _, _, _, _, _, .nil, .nil => ⟨rfl, rfl⟩
+  | _, _, _, _, _, .nil, .node hpos .. => by omega
+  | _, _, _, _, _, .node hpos .., .nil => by omega
+  | _, _, _, _, _, .node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁)
+        _ _ _ _ _ hcell₁ hk₁ hv₁ hl₁ hr₁,
+      .node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂)
+        _ _ _ _ _ hcell₂ hk₂ hv₂ hl₂ hr₂ => by
+    have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+    have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+    have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
+    have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
+    subst hkW; subst hvW; subst hlP; subst hrP
+    obtain rfl := hRk _ _ _ hk₁ hk₂
+    obtain rfl := hRv _ _ _ hv₁ hv₂
+    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hl₁ hl₂
+    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hr₁ hr₂
+    exact ⟨rfl, rfl⟩
 
 /-- Single-word arena representation of a typed `CostedIR` value at frontier `hp` in `mem`. -/
 @[expose] def ValRep {B : Type} {S : SortInterp B} {w : ℕ} (BRep : BaseRepr S w)
@@ -302,29 +296,36 @@ theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S
   | .base _, _, _, _, h₁, h₂ => hB h₁ h₂
   | .unit, (), (), _, _, _ => rfl
   | .bool, b₁, b₂, _, h₁, h₂ => by
-    cases b₁ <;> cases b₂ <;> simp_all
+    cases b₁ <;> cases b₂ <;> simp_all [ValRep]
   | .nat, _, _, _, ⟨h₁, _⟩, ⟨h₂, _⟩ => h₁.symm.trans h₂
   | .opt _, none, none, _, _, _ => rfl
   | .opt _, none, some _, _, rfl, ⟨hpos, _⟩ => by omega
   | .opt _, some _, none, _, ⟨hpos, _⟩, rfl => by omega
-  | .opt _, some _, some _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ =>
-    congrArg some (ValRep.unique hB ha₁ (((hc₁ 0).symm.trans (hc₂ 0) : aW₁ = aW₂) ▸ ha₂))
+  | .opt _, some _, some _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ => by
+    have haW : aW₁ = aW₂ := (hc₁ 0).symm.trans (hc₂ 0)
+    subst haW; exact congrArg some (ValRep.unique hB ha₁ ha₂)
   | .prod _ _, (_, _), (_, _), _,
-      ⟨_, _, _, aW₁, bW₁, hc₁, ha₁, hb₁⟩, ⟨_, _, _, aW₂, bW₂, hc₂, ha₂, hb₂⟩ =>
-    Prod.ext
-      (ValRep.unique hB ha₁ (((hc₁ 0).symm.trans (hc₂ 0) : aW₁ = aW₂) ▸ ha₂))
-      (ValRep.unique hB hb₁ (((hc₁ 1).symm.trans (hc₂ 1) : bW₁ = bW₂) ▸ hb₂))
-  | .sum _ _, .inl _, .inl _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ =>
-    congrArg Sum.inl (ValRep.unique hB ha₁ (((hc₁ 1).symm.trans (hc₂ 1) : aW₁ = aW₂) ▸ ha₂))
+      ⟨_, _, _, aW₁, bW₁, hc₁, ha₁, hb₁⟩, ⟨_, _, _, aW₂, bW₂, hc₂, ha₂, hb₂⟩ => by
+    have haW : aW₁ = aW₂ := (hc₁ 0).symm.trans (hc₂ 0)
+    have hbW : bW₁ = bW₂ := (hc₁ 1).symm.trans (hc₂ 1)
+    subst haW; subst hbW; exact Prod.ext (ValRep.unique hB ha₁ ha₂) (ValRep.unique hB hb₁ hb₂)
+  | .sum _ _, .inl _, .inl _, _, ⟨_, _, _, aW₁, hc₁, ha₁⟩, ⟨_, _, _, aW₂, hc₂, ha₂⟩ => by
+    have haW : aW₁ = aW₂ := (hc₁ 1).symm.trans (hc₂ 1)
+    subst haW; exact congrArg Sum.inl (ValRep.unique hB ha₁ ha₂)
   | .sum _ _, .inl _, .inr _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
     have : (0 : ℕ) = 1 := (hc₁ 0).symm.trans (hc₂ 0); omega
   | .sum _ _, .inr _, .inl _, _, ⟨_, _, _, _, hc₁, _⟩, ⟨_, _, _, _, hc₂, _⟩ => by
     have : (1 : ℕ) = 0 := (hc₁ 0).symm.trans (hc₂ 0); omega
-  | .sum _ _, .inr _, .inr _, _, ⟨_, _, _, bW₁, hc₁, hb₁⟩, ⟨_, _, _, bW₂, hc₂, hb₂⟩ =>
-    congrArg Sum.inr (ValRep.unique hB hb₁ (((hc₁ 1).symm.trans (hc₂ 1) : bW₁ = bW₂) ▸ hb₂))
-  | .list _, _, _, _, h₁, h₂ => ListRep.unique (ValRep.unique hB) h₁ h₂
+  | .sum _ _, .inr _, .inr _, _, ⟨_, _, _, bW₁, hc₁, hb₁⟩, ⟨_, _, _, bW₂, hc₂, hb₂⟩ => by
+    have hbW : bW₁ = bW₂ := (hc₁ 1).symm.trans (hc₂ 1)
+    subst hbW; exact congrArg Sum.inr (ValRep.unique hB hb₁ hb₂)
+  | .list _, _, _, _, h₁, h₂ =>
+    ListRep.unique (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
+      h₁ h₂
   | .map _ _ _, _, _, _, ⟨_, _, _, hm₁⟩, ⟨_, _, _, hm₂⟩ =>
-    (MapTreeRep.unique (ValRep.unique hB) (ValRep.unique hB) hm₁ hm₂).1
+    (MapTreeRep.unique
+      (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
+      (fun _ _ p h₁ h₂ => ValRep.unique hB (hp := hp) (mem := mem) (ptr := p) h₁ h₂) hm₁ hm₂).1
 
 /-! ## 3. Certified `O(1)` Constructors and Destructors -/
 

@@ -291,10 +291,10 @@ example :
     fun h => by have := ValRep.unique (fun {b} => b.elim) hval h; simp at this
   have hnegDup : ∀ ptr, ¬ValRep BRep 13 y₂.mem (.map 2 .nat .nat) [(7, 10), (7, 20)] ptr :=
     fun _ ⟨_, hnd, _⟩ => by simp at hnd
-  have hnegNil : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200)] 0 := by
-    rintro ⟨-, -, _, hm⟩
-    cases hm with
-    | node hpos _ _ _ _ _ _ _ _ _ => omega
+  have hnegNil : ¬ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [(20, 200)] 0 := fun h => by
+    have h0 : ValRep BRep 13 y₂.mem (.map 4 .nat .nat) [] 0 := ⟨by decide, by decide, 0, .nil⟩
+    have := ValRep.unique (fun {b} => b.elim) h0 h
+    simp at this
   have hnegCap : ¬ValRep BRep 13 y₂.mem (.map 1 .nat .nat) [(10, 100), (20, 200)] (y₂.regs dst) :=
     fun ⟨hcap, _⟩ => by simp at hcap
   obtain ⟨y₃, hy₃, hy₃h, -, -⟩ :=
