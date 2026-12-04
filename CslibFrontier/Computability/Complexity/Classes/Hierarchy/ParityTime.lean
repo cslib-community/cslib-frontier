@@ -102,9 +102,9 @@ public theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg : 
   obtain ⟨scratch, C, prepTime, P, hP, prep, hprep, hprepares⟩ :=
     exists_parityPrepared timed reserve hg hover
   let mount := parityVerifierTapes K scratch
-  let reader : MultiTapeCTM ((K + 6) + scratch) Bool _ := check.inputFromTape.extendTapes mount
+  let reader : MultiTapeCTM ((K + 5) + scratch) Bool _ := check.inputFromTape.extendTapes mount
   have hreader := hcheck.inputFromTape.extendTapes mount
-  let both : MultiTapeCTM ((K + 6) + scratch) Bool _ := prep.seq reader
+  let both : MultiTapeCTM ((K + 5) + scratch) Bool _ := prep.seq reader
   have runReader (x v : List Bool) :
       let c := parityPreparedCfg scratch timed reserve g overhead x v
       let start := c.withState (some reader.initial)
@@ -155,7 +155,7 @@ public theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg : 
   change branchCount (prep.seq reader) verdict (prepTime x + ticks x)
     (Sequential.left reader (prep.initialConfig x)).tapes = _
   rw [branchCount_seq prep reader _ (prepTime x) (ticks x) hp hnext verdict]
-  let count (result : Cfg ((K + 6) + scratch) Bool P x) :=
+  let count (result : Cfg ((K + 5) + scratch) Bool P x) :=
     branchCount reader verdict (ticks x) (result.withState (some reader.initial))
   have hsum := List.Perm.sum_eq (perm.map count)
   change ((prep.runList (prepTime x) (prep.initialConfig x).tapes).map count).sum = _
