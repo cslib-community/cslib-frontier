@@ -21,7 +21,8 @@ import CslibFrontier.Probability.PMF.Event
 
 This module formalizes **Nayak's theorem** and **Nayak's bound for quantum random access codes**
 from [Watrous][Watrous2018], Chapter 5, Section 5.3.3 (*Encoding classical information into
-quantum states*), Theorem 5.53 and Corollary 5.55 (printed pp. 302–304).
+quantum states*, printed p. 302), Theorem 5.53 (printed pp. 303–304, eqs. (5.290)–(5.299)) and
+Corollary 5.55 (printed pp. 305–306, eqs. (5.306)–(5.312)).
 
 * **Theorem 5.53 (`Cslib.Quantum.sum_mutualInfo_measureDensity_le_holevoInformation`,
   `Cslib.Quantum.sum_mutualInfo_measureDensity_le_logb_card`):** given finite coordinate alphabets
@@ -71,8 +72,9 @@ The Corollary 5.55 bounds are stated under the per-coordinate uniform-average su
 
 ## References
 
-* [J. Watrous, *The Theory of Quantum Information*][Watrous2018], Chapter 5, Section 5.3.3,
-  Theorem 5.53 and Corollary 5.55 (printed pp. 302–304).
+* [J. Watrous, *The Theory of Quantum Information*][Watrous2018], Chapter 5, Section 5.3.3
+  (printed p. 302), Theorem 5.53 (printed pp. 303–304, eqs. (5.290)–(5.299); dimension form
+  using eq. (5.277)), and Corollary 5.55 (printed pp. 305–306, eqs. (5.306)–(5.312)).
 -/
 
 public section
@@ -187,10 +189,11 @@ private theorem sum_holevoInformation_coordMarginal_le {X : Fin n → Type*}
   exact le_of_mul_le_mul_left hraz (Real.log_pos one_lt_two)
 
 /-- **Nayak's theorem (Holevo information form)** ([Watrous][Watrous2018], Chapter 5,
-Section 5.3.3, Theorem 5.53, printed pp. 302–303): if `n` independent classical symbols are
-drawn from a product distribution `pi q`, encoded into a density-matrix ensemble `ρ`, and
-coordinate `i : Fin n` is decoded by a POVM `M i`, then the sum of the coordinatewise mutual
-informations between `x i` and the measurement outcome is at most `holevoInformation (pi q) ρ`. -/
+Section 5.3.3, Theorem 5.53, printed pp. 303–304, eqs. (5.290)–(5.299)): if `n` independent
+classical symbols are drawn from a product distribution `pi q`, encoded into a density-matrix
+ensemble `ρ`, and coordinate `i : Fin n` is decoded by a POVM `M i`, then the sum of the
+coordinatewise mutual informations between `x i` and the measurement outcome is at most
+`holevoInformation (pi q) ρ`. -/
 theorem sum_mutualInfo_measureDensity_le_holevoInformation {X Y : Fin n → Type*}
     [∀ i, Fintype (X i)] [∀ i, Fintype (Y i)]
     (q : ∀ i, PMF (X i)) {ρ : (∀ i, X i) → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
@@ -216,9 +219,9 @@ theorem sum_mutualInfo_measureDensity_le_holevoInformation {X Y : Fin n → Type
         sum_holevoInformation_coordMarginal_le q hρ
 
 /-- **Nayak's theorem (dimension form)** ([Watrous][Watrous2018], Chapter 5, Section 5.3.3,
-Theorem 5.53, printed pp. 302–303): under an independent product prior `pi q` and per-coordinate
-decoding POVMs `M i` on `ℂ^ι`, the sum of the coordinatewise mutual informations is at most
-`log₂ |ι|`. -/
+Theorem 5.53, printed pp. 303–304, eqs. (5.290)–(5.299), with Holevo dimension bound eq. (5.277)):
+under an independent product prior `pi q` and per-coordinate decoding POVMs `M i` on `ℂ^ι`, the sum
+of the coordinatewise mutual informations is at most `log₂ |ι|`. -/
 theorem sum_mutualInfo_measureDensity_le_logb_card {X Y : Fin n → Type*}
     [∀ i, Finite (X i)] [∀ i, Fintype (Y i)]
     (q : ∀ i, PMF (X i)) {ρ : (∀ i, X i) → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
@@ -414,9 +417,10 @@ private theorem mutualInfo_coord_ge_one_sub_binEntropy (C : QuantumRandomAccessC
   linarith [hfano, hswap, hdiv]
 
 /-- **Nayak's bound** ([Watrous][Watrous2018], Chapter 5, Section 5.3.3, Corollary 5.55,
-printed p. 304): any quantum random access code encoding `n` bits into a quantum register `ℂ^ι`
-with uniform-average per-coordinate recovery probability at least `p ≥ 1 / 2` satisfies
-`n · (1 - h₂(p)) ≤ log₂ |ι|`, where `h₂(p) = Real.binEntropy p / Real.log 2`. Derived from
+printed pp. 305–306, eqs. (5.306)–(5.312)): any quantum random access code encoding `n` bits into
+a quantum register `ℂ^ι` with uniform-average per-coordinate recovery probability at least
+`p ≥ 1 / 2` satisfies `n · (1 - h₂(p)) ≤ log₂ |ι|`, where
+`h₂(p) = Real.binEntropy p / Real.log 2`. Derived from
 `Cslib.Quantum.sum_mutualInfo_measureDensity_le_logb_card` (Theorem 5.53) and Fano's
 inequality. -/
 theorem nayak_bound (C : QuantumRandomAccessCode n ι) {p : ℝ} (hp12 : 1 / 2 ≤ p)
@@ -434,9 +438,9 @@ theorem nayak_bound (C : QuantumRandomAccessCode n ι) {p : ℝ} (hp12 : 1 / 2 �
           C.isDensityMatrix C.decode
 
 /-- **Nayak's bound for `m` qubits** ([Watrous][Watrous2018], Chapter 5, Section 5.3.3,
-Corollary 5.55, printed p. 304): any quantum random access code encoding `n` bits into an
-`m`-qubit register (`|ι| ≤ 2 ^ m`) with uniform-average per-coordinate recovery probability at
-least `p ≥ 1 / 2` satisfies `n · (1 - h₂(p)) ≤ m`. -/
+Corollary 5.55, printed pp. 305–306, eqs. (5.306)–(5.312)): any quantum random access code encoding
+`n` bits into an `m`-qubit register (`|ι| ≤ 2 ^ m`) with uniform-average per-coordinate recovery
+probability at least `p ≥ 1 / 2` satisfies `n · (1 - h₂(p)) ≤ m`. -/
 theorem nayak_qubits_bound (C : QuantumRandomAccessCode n ι) {m : ℕ}
     (hdim : Fintype.card ι ≤ 2 ^ m) {p : ℝ} (hp12 : 1 / 2 ≤ p)
     (hp : ∀ i : Fin n, p ≤ C.avgCoordSuccessProb i) :
@@ -456,9 +460,9 @@ theorem nayak_qubits_bound (C : QuantumRandomAccessCode n ι) {m : ℕ}
   exact (nayak_bound C hp12 hp).trans hlog
 
 /-- **Exact quantum random access codes cannot compress** ([Watrous][Watrous2018], Chapter 5,
-Section 5.3.3, Corollary 5.55, printed p. 304): if an `n`-bit quantum random access code into
-`m` qubits (`|ι| ≤ 2 ^ m`) recovers every coordinate with probability `1` on average, then
-`n ≤ m`. -/
+Section 5.3.3, Corollary 5.55, printed pp. 305–306, eqs. (5.306)–(5.312)): if an `n`-bit quantum
+random access code into `m` qubits (`|ι| ≤ 2 ^ m`) recovers every coordinate with probability `1`
+on average, then `n ≤ m`. -/
 theorem nayak_exact_qubits_bound (C : QuantumRandomAccessCode n ι) {m : ℕ}
     (hdim : Fintype.card ι ≤ 2 ^ m) (hp : ∀ i : Fin n, 1 ≤ C.avgCoordSuccessProb i) :
     n ≤ m := by
