@@ -809,10 +809,10 @@ def ProverCodec.IsPolyTime {M : Type} (encM : M ↪ List Bool) (c : ProverCodec 
   ComputableInPolyTime (fun w => (c.decode w).isSome) encBits encBool ∧
     ComputableInPolyTime c.decodeOrDefault encBits encM
 
-/-- A prover codec whose partial `decode` is polynomial-time with respect to `encOption encM` is
-polynomial-time. -/
+/-- A prover codec whose partial `decode` is polynomial-time with respect to `encSilentOption encM`
+is polynomial-time. -/
 theorem ProverCodec.IsPolyTime.of_decode {M : Type} {encM : M ↪ List Bool} {c : ProverCodec M}
-    (hdec : ComputableInPolyTime c.decode encBits (encOption encM)) :
+    (hdec : ComputableInPolyTime c.decode encBits (encSilentOption encM)) :
     c.IsPolyTime encM := by
   exact ⟨hdec.optionIsSome, hdec.optionGetDWithInput (.const c.default)⟩
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 
@@ -306,9 +307,7 @@ theorem map_groupKey_update_uniform {q n : ℕ} [Fact q.Prime] {G : Type*}
     {g : G} (hg : g ≠ 0) [NeZero n] (hn : 1 < n) (r : ZMod n → ZMod q) (h : ZMod n)
     (hr : r (h - 1) + r (h + 1) ≠ 0) :
     groupKeyUpdateDist g r h = PMF.uniformOfFintype G := by
-  have hbij : Function.Bijective fun t : ZMod q => t • g :=
-    (Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨smul_left_injective (ZMod q) hg, by rw [ZMod.card, hcard]⟩
+  have hbij := ZMod.smul_left_bijective_of_card_eq hcard hg
   have heq : (fun s => groupKey g (Function.update r h s)) =
       ((Equiv.mulLeft₀ (r (h - 1) + r (h + 1)) hr).trans
         ((Equiv.addRight (∑ k ∈ Finset.univ \ {h, h - 1}, r k * r (k + 1))).trans
