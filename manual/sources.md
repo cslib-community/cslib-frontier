@@ -5395,6 +5395,10 @@ The exchange bound keeps the paper's root-mean-square form, giving second moment
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
 [Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
+[Basic.lean](../CslibFrontier/Foundations/LinearAlgebra/SubspaceExpr/Basic.lean) defines positive primitive expressions by labelled inputs, scalar output rows and homogeneous constraints.
+It proves the evaluation rules for scalar images, intersections with scalar kernels and direct sums.
+The dimension-calculus interface packages the laws of Proposition 9.2 for use in the threshold-rank construction.
+[Pinned source, Section 9.2, the subspace-expression model and Proposition 9.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L146-L188).
 
 <a id="openaieth26"></a>
 ## openaieth26
