@@ -26,12 +26,7 @@ namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow
 
 open WorkCell
 
-private def clockMotion (d : SignType) (i : Fin 3) : SignType := if i = 2 then d else 0
-
-private def rewindStride (i : Fin 3) : SignType := if i = 1 then 0 else -1
-
-private def rewindWidth : MultiTapeTM 3 Bool Bool :=
-  countedMotion 2 (clockMotion (-1)) rewindStride (clockMotion 1)
+private def readRewindStride (i : Fin 3) : SignType := if i = 0 then -1 else 0
 
 /-- The finite control inherited from comparison, rewind, and the selected work-cell action. -/
 public abbrev ReplayActionState :=
@@ -41,40 +36,13 @@ public abbrev ReplayActionState :=
 the action selected by the entry mode. A write takes its symbol from that next field. -/
 public noncomputable def replayAction (write : Bool) (d : SignType) :
     MultiTapeTM 3 Bool ReplayActionState :=
-  (compareBlock.seq rewindWidth).seq (applyAction write d)
+  (compareBlock.seq (backward readRewindStride)).seq (applyAction write d)
 
 variable {input : List Bool}
 
-private theorem rewindWidth_run (c : Cfg 3 Bool Unit input) {w : ℕ}
-    (hw : WidthAt (c.workTapes 2) (c.workTapePos 2 - w) w) :
-    rewindWidth.runFrom (c.withState (some rewindWidth.q₀)) (w + 2) =
-      ({ c with workTapePos := fun i =>
-          if i = 1 then c.workTapePos i else c.workTapePos i - w }
-      ).withState (none : Option Bool) ∧
-    rewindWidth.HaltsAt (c.withState (some rewindWidth.q₀)) (w + 2) := by
-  let enter := clockMotion (-1)
-  let leave := clockMotion 1
-  have hp (j : ℕ) :
-      CountedMotion.position enter rewindStride c 2 j = c.workTapePos 2 - 1 - j := by
-    simp [CountedMotion.position, enter, clockMotion, rewindStride, sub_eq_add_neg]
-  have hi j (hj : j < w) :
-      c.workTapes 2 (CountedMotion.position enter rewindStride c 2 j) ≠ none := by
-    rw [hp, show c.workTapePos 2 - 1 - j = c.workTapePos 2 - w + (w - 1 - j : ℕ) by omega]
-    exact hw.inside _ (by omega)
-  have he : c.workTapes 2 (CountedMotion.position enter rewindStride c 2 w) = none := by
-    rw [hp, show c.workTapePos 2 - 1 - w = c.workTapePos 2 - w - 1 by omega]
-    exact hw.before
-  obtain ⟨hr, hh⟩ := CountedMotion.run 2 enter rewindStride leave c w hi he
-  refine ⟨hr.trans ?_, hh⟩
-  refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
-  fin_cases i <;>
-    simp [CountedMotion.finish, CountedMotion.position, enter, leave, clockMotion, rewindStride,
-      sub_eq_add_neg]
-  omega
-
 private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
     (hw : WidthAt (c.workTapes 2) (c.workTapePos 2) w) :
-    let tm := compareBlock.seq rewindWidth
+    let tm := compareBlock.seq (backward readRewindStride)
     tm.runFrom (c.withState (some tm.q₀)) ((w + 1) + (w + 2)) =
       ({ c with workTapePos := Function.update c.workTapePos 1 (c.workTapePos 1 + w)
                 output := c.output ++ [decide (BlocksAgree c w)] }).withState
@@ -86,16 +54,17 @@ private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
   obtain ⟨hc, hhc⟩ := compareBlock_run c hw
   change _ = m.withState none at hc
   have hm : WidthAt (m.workTapes 2) (m.workTapePos 2 - w) w := by simp [m, hw]
-  obtain ⟨hr, hhr⟩ := rewindWidth_run m hm
-  have hseq := hhc.runFrom_seq (tm₁ := rewindWidth) (w + 2)
-  have hhseq := hhc.seq (tm₁ := rewindWidth) (v := w + 2)
+  obtain ⟨hr, hhr⟩ := backward_run readRewindStride m w hm
+  have hseq := hhc.runFrom_seq (tm₁ := backward readRewindStride) (w + 2)
+  have hhseq := hhc.seq (tm₁ := backward readRewindStride) (v := w + 2)
   rw [hc] at hseq hhseq
   refine ⟨hseq.trans ?_, hhseq hhr⟩
-  change (rewindWidth.runFrom (m.withState (some rewindWidth.q₀)) (w + 2)).mapState
+  change ((backward readRewindStride).runFrom
+    (m.withState (some (backward readRewindStride).q₀)) (w + 2)).mapState
     (Option.map Sum.inr) = _
   rw [hr]
   refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
-  fin_cases i <;> simp [m, Cfg.mapState, Cfg.withState, Function.update]
+  fin_cases i <;> simp [m, readRewindStride, Cfg.mapState, Cfg.withState, Function.update]
 
 /-- Replay reports whether the symbol claim is correct and applies the selected action. The
 transcript head advances by one block to the replacement field and the width head returns

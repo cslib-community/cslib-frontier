@@ -117,6 +117,11 @@ public lemma cellAt_move (t : Tape) (m : SignType) (z : ℤ) :
 public lemma head_move (t : Tape) (m : SignType) : (t.move m).head = t.head + m := by
   rcases m with _ | _ | _ <;> simp [move, SignType.cast, sub_eq_add_neg]
 
+/-- The head displacement of a tape action is its move, independently of its write. -/
+public lemma head_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
+    (t.apply a).head = t.head + a.2 := by
+  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, Tape.head_move, Tape.write]
+
 end Tape
 
 variable {x : List ℕ}
@@ -224,8 +229,7 @@ public theorem toCfg_step {tm : MultiTapeTM k ℕ ℕ} {d : Desc} {s : SCfg} {ou
       cases (a.workTapes i).1 <;>
         simp [Tape.cellAt_write, Function.update_apply, c, SCfg.toCfg]
     · simp only [SCfg.toCfg, Act.apply, Act.ofAction, applyTapes_ofFn, List.getD_ofFn,
-        Tape.apply, Tape.head_move, c]
-      cases (a.workTapes i).1 <;> simp [Tape.write]
+        Tape.head_apply, Action.apply_workTapePos, c]
     · simp [SCfg.toCfg, Act.ofAction, c]
 
 -- vendored: added for the descriptions of nondeterministic machines

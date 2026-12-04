@@ -193,11 +193,6 @@ private theorem cellAt_apply (t : Tape) (a : TapeAct) :
   rcases a with ⟨write, d⟩
   cases write <;> simp [Tape.apply, Tape.cellAt_move, Tape.cellAt_write, Function.update_apply]
 
-private theorem head_apply (t : Tape) (a : TapeAct) :
-    (t.apply a).head = t.head + a.2 := by
-  rcases a with ⟨write, d⟩
-  cases write <;> simp [Tape.apply, Tape.head_move, Tape.write]
-
 private def Fits (w : ℕ) (t : Tape) : Prop := ∀ z, (eSym (t.cellAt z)).length ≤ w
 
 private theorem Fits.apply {w : ℕ} {t : Tape} (ht : Fits w t) (a : TapeAct)
@@ -306,7 +301,8 @@ public theorem replayTape_run (c : Cfg 4 Bool Unit input) {w gap : ℕ} (hw : 0 
         | last => rfl
         | cast j =>
           simp only [Fin.lastCases_castSucc]
-          fin_cases j <;> simp [view, viewCfg, m, cfg, hstep, record, head_apply, Function.update]
+          fin_cases j <;>
+            simp [view, viewCfg, m, cfg, hstep, record, Tape.head_apply, Function.update]
       · simp [view, viewCfg, m, cfg, hstep, record, Tape.read_eq]
     have hskip := RunsBetween.of_runFrom (shift_extendTapes_run gapTapes m gap 1
       (by simpa [gapTapes, m, cfg] using hgap))

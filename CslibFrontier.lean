@@ -1316,6 +1316,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
+public import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import CslibFrontier.Foundations.Data.List.CollisionReplace
@@ -1392,6 +1393,7 @@ public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.TemplateCost
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Multiplication
 public import CslibFrontier.Computability.Circuit.Quantum.Code
+public import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 public import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
 public import CslibFrontier.Algorithms.Lean.Euler.Handshake
 public import CslibFrontier.Foundations.Probability.Gaussian.HermiteExpansion

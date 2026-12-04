@@ -35,8 +35,8 @@ theorem tape_at {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p j : ℤ)
     ⟨add_comm _ _, hj, hjw⟩
   simp only [tape, hd, hm]
 
-/-- The block starting at `start` contains the symbol's unary word padded by blanks to
-width `w`. Data outside the block is arbitrary. -/
+/-- The block at `start` contains the first `w` cells of the symbol's unary word, with blanks
+after a shorter word. Longer words are truncated and cells outside the block are arbitrary. -/
 @[expose] def SymbolAt (w : ℕ) (cells : ℤ → Option Bool) (start : ℤ) (v : Option ℕ) : Prop :=
   ∀ j : ℤ, 0 ≤ j → j < w → cells (start + j) = tapeOfList (eSym v) j
 

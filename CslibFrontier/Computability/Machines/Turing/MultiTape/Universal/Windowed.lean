@@ -193,10 +193,6 @@ private lemma cellAt_move (t : Tape) (m : SignType) (i : ℤ) :
     · obtain ⟨hi₀, hi₁, hn⟩ : 0 ≤ i ∧ 0 ≤ i + 1 ∧ (i + 1).toNat = i.toNat + 1 := by omega
       rw [cellAt_of_nonneg _ hi₀, cellAt_of_nonneg _ hi₁, Tape.move, getD_tail', hn]
 
-private lemma head_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
-    (t.apply a).head = t.head + a.2 := by
-  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, Tape.head_move, Tape.write]
-
 private lemma cellAt_apply (t : Tape) (a : Option (Option ℕ) × SignType) (h z : ℤ) :
     cellAt (t.apply a) (z - (h + a.2)) =
       if z = h then a.1.getD (cellAt t (z - h)) else cellAt t (z - h) := by
@@ -377,7 +373,7 @@ private def absApply (F : ATape) (a : Option (Option ℕ) × SignType) : ATape :
 
 private lemma realView_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
     realView (t.apply a) = absApply (realView t) a := by
-  simp only [realView, absApply, head_apply]
+  simp only [realView, absApply, Tape.head_apply]
   congr 1 with z : 1
   exact cellAt_apply t a t.head z
 
