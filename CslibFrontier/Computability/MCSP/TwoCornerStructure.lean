@@ -760,20 +760,21 @@ private theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Boo
   rw [cornerValue_gate] at hVal
   simpa only [hReq, cornerArguments] using
     op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
-private theorem needCorner_child_of_mem_reqCorner {p : Program signature n g} {root : Wire n g}
+/-- Every requested wire and value belongs to the corresponding corner demand. -/
+theorem needCorner_child_of_reqCorner {p : Program signature n g} {root : Wire n g}
     {b : Bool} {k : Fin g} {w : Wire n g} {v : Bool}
     (hMem : (w, v) ∈ reqCorner p root b k) : NeedCorner p root b (w, v) := by
   obtain ⟨hg, ha⟩ := mem_reqCorner_iff.mp hMem
   exact NeedCorner.argument hg ha
-private theorem needCorner_parent_of_ne {p : Program signature n g} {root : Wire n g} {b : Bool}
+/-- A demand other than the output demand comes from a gate requesting that state. -/
+theorem needCorner_parent_of_ne {p : Program signature n g} {root : Wire n g} {b : Bool}
     {key : Wire n g × Bool} (h : NeedCorner p root b key) (hNe : key ≠ (root, true)) :
-    ∃ p' : Fin g, key ∈ reqCorner p root b p' := by
+    ∃ k : Fin g, NeedCorner p root b (.gate k, cornerValue p b (.gate k)) ∧
+      key ∈ reqCorner p root b k := by
   cases h with
   | output => exact (hNe rfl).elim
-  | @argument p' hp' _ ha' =>
-    refine ⟨p', ?_⟩
-    simp only [reqCorner, hp', ite_true]
-    exact ha'
+  | argument hg ha =>
+    exact ⟨_, hg, (mem_reqCorner_iff).mpr ⟨hg, ha⟩⟩
 private noncomputable def flipS (p : Program signature n g) (root : Wire n g) (b : Bool) :
     Finset (Fin g) :=
   open scoped Classical in Finset.univ.filter fun k => NeedCorner p root b (.gate k, !b)
@@ -824,7 +825,7 @@ private theorem flip_many_req (p : Program signature n g) (root : Wire n g) {b :
     cases b <;> [exact Finset.mem_union_left _ hKey; exact Finset.mem_union_right _ hKey]
   refine Finset.mem_inter.mpr ⟨hReqMem, ?_⟩
   obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp (mem_reqCorner_iff.mp hKey).2
-  have hChild := needCorner_child_of_mem_reqCorner (hMem a)
+  have hChild := needCorner_child_of_reqCorner (hMem a)
   obtain ⟨j, hj⟩ := gate_of_needCorner_ne hb hChild
   rw [hj]
   refine Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj ▸ hChild⟩, ?_⟩
@@ -850,7 +851,7 @@ private theorem flip_one_req (p : Program signature n g) (root : Wire n g) {b : 
   obtain ⟨_, _, a, hEq⟩ := flipOne_spec hb hk
   have hMem : ((p.lines k).wires a, !b) ∈ reqCorner p root b k := by
     rw [hEq]; exact Finset.mem_singleton_self _
-  have hChild := needCorner_child_of_mem_reqCorner hMem
+  have hChild := needCorner_child_of_reqCorner hMem
   obtain ⟨j, hj⟩ := gate_of_needCorner_ne hb hChild
   refine Finset.card_pos.mpr ⟨(.gate j, !b), Finset.mem_inter.mpr ⟨hj ▸ hMem, ?_⟩⟩
   exact Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj ▸ hChild⟩, rfl⟩
@@ -1028,7 +1029,7 @@ theorem pureAND1_children {p : Program signature n g} {root : Wire n g}
       ((p.lines k).wires a, true) ∈ reqCorner p root true k ∧
       NeedCorner p root true ((p.lines k).wires a, true) := by
   obtain ⟨hMem, _⟩ := op_eval_all_req_both (v := true) h1 hnb hPure.1 hPure.2.2
-  exact fun a => ⟨hMem a, needCorner_child_of_mem_reqCorner (hMem a)⟩
+  exact fun a => ⟨hMem a, needCorner_child_of_reqCorner (hMem a)⟩
 /-- Corner values and requested arguments of a `IsPureOR0` gate. -/
 theorem pureOR0_children {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) {k : Fin g} (hnb : k ∉ badGates p root)
@@ -1037,7 +1038,7 @@ theorem pureOR0_children {p : Program signature n g} {root : Wire n g}
       ((p.lines k).wires a, false) ∈ reqCorner p root false k ∧
       NeedCorner p root false ((p.lines k).wires a, false) := by
   obtain ⟨hMem, _⟩ := op_eval_all_req_both (v := false) h0 hnb hPure.1 hPure.2.1
-  exact fun a => ⟨hMem a, needCorner_child_of_mem_reqCorner (hMem a)⟩
+  exact fun a => ⟨hMem a, needCorner_child_of_reqCorner (hMem a)⟩
 /-- The `dualChild` of a dual gate is one of its two input wires. -/
 private theorem dualChild_is_wire {p : Program signature n g} {k : Fin g}
     (hOp : (p.lines k).op = .and ∨ (p.lines k).op = .or) :
@@ -1091,9 +1092,9 @@ private theorem dual_children_aux {p : Program signature n g} {root : Wire n g} 
     exact op_dual_singleton hOp' (.gate k) (p.lines k).wires hVal
   have hMemD : (dualChild p k, !v) ∈ reqCorner p root (!v) k := by
     rw [hEqDV]; exact Finset.mem_singleton_self _
-  have hnD := needCorner_child_of_mem_reqCorner hMemD
-  have hnDV := needCorner_child_of_mem_reqCorner hMemDV
-  have hnSV := needCorner_child_of_mem_reqCorner hMemSV
+  have hnD := needCorner_child_of_reqCorner hMemD
+  have hnDV := needCorner_child_of_reqCorner hMemDV
+  have hnSV := needCorner_child_of_reqCorner hMemSV
   have hUnionMem : ∀ {w : Wire n g} {c : Bool} {b : Bool},
       (w, c) ∈ reqCorner p root b k → (w, c) ∈ req p root k := fun {w c b} hm => by
     cases b <;> [exact Finset.mem_union_left _ hm; exact Finset.mem_union_right _ hm]
@@ -1177,8 +1178,9 @@ private theorem gateState_injective (v : Bool) :
   cases he
   rfl
 
-private theorem reqCorner_subset_req (p : Program signature n g) (root : Wire n g)
-    (b : Bool) (k : Fin g) : reqCorner p root b k ⊆ req p root k := by
+/-- Requests from either corner are included in the union of both corners' requests. -/
+theorem reqCorner_subset_req {p : Program signature n g} {root : Wire n g}
+    {b : Bool} {k : Fin g} : reqCorner p root b k ⊆ req p root k := by
   cases b
   · exact Finset.subset_union_left
   · exact Finset.subset_union_right
@@ -1228,12 +1230,12 @@ private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wir
     obtain ⟨_, hq⟩ := Finset.mem_sigma.mp hq
     obtain ⟨hq, hS⟩ := Finset.mem_inter.mp hq
     exact Finset.mem_sigma.mpr ⟨Finset.mem_univ _,
-      Finset.mem_inter.mpr ⟨reqCorner_subset_req p root b k hq, hS⟩⟩
+      Finset.mem_inter.mpr ⟨reqCorner_subset_req hq, hS⟩⟩
   have hE' : E' ⊆ all := by
     intro q hq
     obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hq
     refine Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_inter.mpr ⟨?_, ?_⟩⟩
-    · exact reqCorner_subset_req p root (!b) _ (hp j.val j.property)
+    · exact reqCorner_subset_req (hp j.val j.property)
     · exact (hU j.val j.property).1
   have hdis : Disjoint E E' := by
     rw [Finset.disjoint_left]
@@ -1273,7 +1275,7 @@ private theorem card_flip_charge (p : Program signature n g) (root : Wire n g)
     obtain ⟨hjT, hjNotRoot⟩ := Finset.mem_sdiff.mp hjR
     have hne : stamp j ≠ (root, true) := fun he =>
       hjNotRoot (Finset.mem_filter.mpr ⟨hjT, he⟩)
-    obtain ⟨k, hk⟩ := needCorner_parent_of_ne (hTNeed j hjT) hne
+    obtain ⟨k, _, hk⟩ := needCorner_parent_of_ne (hTNeed j hjT) hne
     refine ⟨Finset.mem_image.mpr ⟨j, hTS hjT, rfl⟩, k, hk, ?_⟩
     intro hkV
     rw [hPart] at hkV
@@ -1495,7 +1497,7 @@ private theorem side_z_diff_req (p : Program signature n g) (root : Wire n g) {b
     cases hw : (p.lines k).wires a with
     | input i => rw [hw, cornerValue_input] at hVba; cases b <;> cases hVba
     | gate j =>
-      have hChild := needCorner_child_of_mem_reqCorner (hMem a)
+      have hChild := needCorner_child_of_reqCorner (hMem a)
       rw [hw] at hChild hVba
       exact Finset.mem_image.mpr
         ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hChild, by simpa using hVba⟩, rfl⟩
@@ -1516,7 +1518,7 @@ private theorem side_bad_req (p : Program signature n g) (root : Wire n g) {b : 
     cases b
     · exact Finset.mem_union_right _ (ha ▸ hMem a)
     · exact Finset.mem_union_left _ (ha ▸ hMem a)
-  have hNeedS := needCorner_child_of_mem_reqCorner (ha ▸ hMem a)
+  have hNeedS := needCorner_child_of_reqCorner (ha ▸ hMem a)
   cases hs : sideChild p k with
   | input i => rw [hs, cornerValue_input] at hVs; cases b <;> cases hVs
   | gate j =>
@@ -1883,4 +1885,35 @@ theorem goodDual_sideChild_val {p : Program signature n g} {root : Wire n g}
       exact hno (Finset.mem_union_right _
         (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hAND, hnbF, Bool.eq_true_of_not_eq_false hNot⟩))
     exact ⟨hF, hT⟩
+
+/-- A clean dual gate requests its selected dual child at each corner. -/
+theorem dualChild_req_at {p : Program signature n g} {root : Wire n g} {b : Bool}
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
+    {k : Fin g} (hk : k ∈ goodDual p root) : (dualChild p k, b) ∈ reqCorner p root b k := by
+  have hBoth : (dualChild p k, false) ∈ reqCorner p root false k ∧
+      (dualChild p k, true) ∈ reqCorner p root true k := by
+    have hnb := (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp hk).2)).1
+    rcases (goodDual_iff.mp hk).1 with hDA | hDO
+    · have hC := dualAND_children h0 h1 hnb hDA
+      have hM0 : (dualChild p k, false) ∈ reqCorner p root false k := by
+        rw [hC.2.1]; exact Finset.mem_singleton_self _
+      have hM1 : (dualChild p k, true) ∈ reqCorner p root true k := by
+        rcases Finset.mem_union.mp hC.2.2.2.1 with hF | hT
+        · rw [hC.2.1, Finset.mem_singleton] at hF
+          exact False.elim (by cases congrArg Prod.snd hF)
+        · exact hT
+      exact ⟨hM0, hM1⟩
+    · have hC := dualOR_children h0 h1 hnb hDO
+      have hM1 : (dualChild p k, true) ∈ reqCorner p root true k := by
+        rw [hC.2.1]; exact Finset.mem_singleton_self _
+      have hM0 : (dualChild p k, false) ∈ reqCorner p root false k := by
+        rcases Finset.mem_union.mp hC.2.2.2.1 with hF | hT
+        · exact hF
+        · rw [hC.2.1, Finset.mem_singleton] at hT
+          exact False.elim (by cases congrArg Prod.snd hT)
+      exact ⟨hM0, hM1⟩
+  cases b
+  · exact hBoth.1
+  · exact hBoth.2
+
 end Cslib.MCSP.TwoCornerStructure

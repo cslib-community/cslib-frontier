@@ -140,8 +140,11 @@ private theorem IsForestMask.trace_eq {n g : ℕ} {p : Program signature n g} {r
     rcases hMask with ⟨i, hi, hiP, hxi⟩ | hsub
     · exact Or.inl ⟨i, hi, (hy i hiP).trans hxi, (hz i hiP).trans hxi⟩
     · exact Or.inr fun i hi => (hz i (hsub hi)).trans (hy i (hsub hi)).symm
-  exact stopReaders_perturbation_invariant h0 h1 y z hStop
-    (fun r hr => hFixed (h.1 r hr)) (fun r hr => hFixed (h.2 r hr))
+  apply stopReaders_perturbation_invariant h0 h1 y z hStop
+  intro b r hr
+  cases b
+  · exact hFixed (h.1 r hr)
+  · exact hFixed (h.2 r hr)
 
 
 /-- Coordinatewise XOR on `BitString m`. -/
