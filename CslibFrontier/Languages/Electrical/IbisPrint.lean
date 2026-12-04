@@ -31,7 +31,9 @@ model_name R_pin L_pin C_pin` with a row per pin; for each model the line `[Mode
 `[Pullup]`, `[GND Clamp]`, `[POWER Clamp]` and `[Ramp]`, in this order, and its waveforms; and
 `[End]`. Rows are indented by a space, words are separated by single spaces, and values are
 written by `Cslib.Electrical.Text.printValue` (an integer, then `e-k`), without scaling factors;
-`NA` stands for a missing value.
+`NA` stands for a missing value. Ignored keywords are not printed; in particular the `[Copyright]`
+text, which IBIS 8.0 §4 (p. 33) requires to be kept verbatim in derivative models, is not written,
+so a printed file is not a derivative model in that sense.
 
 **The printable form** (`Cslib.Electrical.Ibis.IbisFile.isPrintable`): the version is one of
 `Cslib.Electrical.Ibis.versions`; names are words of printable ASCII characters other than `|`

@@ -15,15 +15,21 @@ public import CslibFrontier.Languages.Electrical.NetlistText
 A reader (`Cslib.Electrical.Ibis.parse`) for `.ibs` files of the I/O Buffer Information
 Specification (IBIS), version 8.0 [IBIS2025], restricted to the keywords that describe the
 static and switching behaviour of a buffer: its current-voltage tables, die capacitance, package
-parasitics and ramp and waveform data. Section numbers below refer to that version. The reader is
+parasitics and ramp and waveform data. Section and page numbers below refer to that version
+(<https://ibis.org/ver8.0/ver8_0.pdf>). The rules used here are the same in version 7.2
+(<https://ibis.org/ver7.2/ver7_2.pdf>), except for the range of `[IBIS Ver]` and the limit on the
+first column of `[Pin]` (5 characters in 7.2, 20 in 8.0; not checked here), and except that the
+keyword hierarchy is §3.3 in 7.2 and §3.4 in 8.0. The reader is
 a plain function, so that a reading `parse s = .ok r` of a given text is proved by the kernel
 (`decide_parse`, `CslibFrontier.Tactic.DecideParse`). Every value is read as an exact rational.
 
 ## Lines, comments and keywords
 
 * The text is ASCII: every character is a printable ASCII character (`0x20`-`0x7E`), a tab, a
-  carriage return or a line feed (§3.2 item 14). Lines end with a line feed or a carriage return
-  and line feed (§3.2 item 4); the limit of 1024 characters per line is not checked.
+  carriage return or a line feed (§3.2 item 14, pp. 19-20). Lines end with a line feed or a
+  carriage return and line feed (§3.2 item 4, p. 19); by item 4 a carriage return belongs only
+  before a line feed, but this reader, by its own choice, also treats a lone carriage return as
+  a blank. The limit of 1024 characters per line is not checked.
 * Everything from the comment character to the end of a line is a comment (§3.2 item 5). The
   comment character is `|` until a line `[Comment Char] c_char` sets it to `c` (§4); `c` must be
   one of the characters §4 allows, and the line may only be followed by a comment. A
@@ -37,8 +43,9 @@ a plain function, so that a reading `parse s = .ok r` of a given text is proved 
   reserved word `NA` (§3.2 item 2) in any case. A subparameter may be followed by a word `=`
   (as in `R_fixture = 50`, §6.1), which is skipped.
 * The first keyword is `[IBIS Ver]`, with one of the versions `1.1, 2.0, 2.1, 3.0, 3.1, 3.2, 4.0,
-  4.1, 4.2, 5.0, 5.1, 6.0, 6.1, 7.0, 7.1, 7.2, 8.0` (§4), and the last is `[End]` (§4), after which
-  only blank and comment lines may follow.
+  4.1, 4.2, 5.0, 5.1, 6.0, 6.1, 7.0, 7.1, 7.2, 8.0`: §4 (p. 32) allows "1.1... 8.0", and the versions
+  in that range are those of §2 (pp. 11-16). The last keyword is `[End]` (§4, p. 34). By this
+  reader's own choice, not the specification's, only blank and comment lines may follow it.
 
 ## Values
 
@@ -77,9 +84,10 @@ are `R_fixture`, `V_fixture`, `V_fixture_min`, `V_fixture_max`, `C_fixture`, `L_
 kept in the order written. A pin row has three columns, or six when the `[Pin]` line names the
 columns `R_pin`, `L_pin` and `C_pin` (in any order) after `signal_name model_name` (§5).
 
-`[Voltage Range]` is not in the list of #10799 milestone 1, but it is read: by §6.1 it gives the
-rail to which the `[Pullup]` and `[POWER Clamp]` tables are referenced ("Vtable = Vcc -
-Voutput"), so these tables mean nothing without it.
+`[Voltage Range]` is not in the list of #10799 milestone 1, but it is read: by §6.1 (p. 80) it
+gives the rail to which the `[Pullup]` and `[POWER Clamp]` tables are referenced, so these tables
+mean nothing without it. (The convention "Vtable = Vcc - Voutput" for those tables is stated
+under `[Pulldown]`, `[Pullup]`, `[GND Clamp]`, `[POWER Clamp]`, §6.1, p. 91.)
 
 **Model types.** `Model_type` is one of the single-ended types of §6.1 that the keywords above
 describe: `Input`, `Output`, `I/O`, `3-state`, `Open_drain`, `I/O_open_drain`, `Open_sink`,
@@ -93,7 +101,9 @@ A reading (`Reading`) is the file together with a list of notes, one for each ke
 subparameter that was ignored. Ignored are:
 
 * the text keywords `[File Name]`, `[File Rev]`, `[Date]`, `[Source]`, `[Notes]`, `[Disclaimer]`,
-  `[Copyright]` (§4) and `[Manufacturer]` (§5), with their text, anywhere;
+  `[Copyright]` (§4) and `[Manufacturer]` (§5), with their text, anywhere. By §4 (p. 33) the
+  `[Copyright]` text "must be included, verbatim, in any derivative models"; the reading does not
+  keep it, and the printer of `CslibFrontier.Languages.Electrical.IbisPrint` does not write it;
 * in a `[Model]`: `[Temperature Range]` (the conditions under which the data were taken),
   `[Model Spec]` and `[Receiver Thresholds]` (input thresholds and test conditions, not the
   buffer's current-voltage behaviour), `[ISSO PU]` and `[ISSO PD]` (by §6.1, without them "the
@@ -113,8 +123,10 @@ Reference]`, ...), `[C Comp Corner]`, `[Model Selector]`, `[Submodel]`, `[Driver
 package models, the series, terminator and external-model keywords, a keyword out of place (a
 `[Pin]` outside a `[Component]`, a table outside a `[Model]`), a table keyword repeated within a
 `[Model]` and a missing `[Package]`, `[Pin]`, `Model_type` or `C_comp`. Not checked are the
-spec's limits on lengths and numbers of rows, that a pin's model is defined, and the
-monotonicity of the tables.
+specification's limits on lengths and numbers of rows, that a pin's model is defined, the
+monotonicity of the tables, the numeric typical values at the first and last points of a
+current-voltage table (§6.1, p. 91), and, in waveform tables, increasing times, numeric first and
+last entries, and the limits of 1000 rows and 100 tables per model (§6.1, p. 107).
 
 ## Main definitions
 
@@ -126,7 +138,8 @@ monotonicity of the tables.
 ## References
 
 * [IBIS2025]: IBIS Open Forum, *IBIS (I/O Buffer Information Specification) Version 8.0*,
-  ratified December 5, 2025; the sections cited above were read in that version.
+  ratified December 5, 2025, <https://ibis.org/ver8.0/ver8_0.pdf>; the sections cited above were
+  read in that version.
 -/
 
 @[expose] public section
@@ -878,7 +891,7 @@ def readSection (s : Block × List Block) : Except String (Section × List Strin
   | .model => (fun (m, n) => (.model m, n)) <$> readModel s.1.args s.1.rows s.2
   | _ => .error "not a section"
 
-/-- The IBIS versions (§4; the versions listed by the IBIS Open Forum, 1.1 to 8.0). -/
+/-- The IBIS versions: §4 allows "1.1... 8.0"; the versions in that range are those of §2. -/
 def versions : List (List Char) :=
   ["1.1", "2.0", "2.1", "3.0", "3.1", "3.2", "4.0", "4.1", "4.2", "5.0", "5.1", "6.0", "6.1",
     "7.0", "7.1", "7.2", "8.0"].map String.toList
