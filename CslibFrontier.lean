@@ -7252,6 +7252,7 @@ public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Query
+public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Foundations.Quantum.LocalOrthogonalization
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 public import CslibFrontier.Probability.BilinearFingerprint
@@ -11194,6 +11195,7 @@ public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Collision
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
+public import CslibFrontier.Crypto.Computational.NaccacheStern.Security
 public import CslibFrontier.Foundations.Geometry.CAT0.Geodesic
 public import CslibFrontier.Crypto.Computational.OneWay.Iterate
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Polynomial
