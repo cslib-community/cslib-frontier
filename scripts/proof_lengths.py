@@ -11,9 +11,12 @@ with the same body is not listed. Reviewers name these in the review record (pol
 "Review record"). Proofs over `--warn-over` (default `200`, `0` disables) that the change adds,
 pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
 highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
-untracked working-tree files (`include_untracked=False`). The list is advisory: it always exits 0.
-With `--github` it also writes the job summary and emits up to `--limit` (default `10`) `::warning`
-annotations to stdout.
+untracked working-tree files (`include_untracked=False`). When any changed file adds more than
+`LARGE_FILE_DELTA` net proof-body lines or introduces at least `SINGLE_USE_PRIVATE_THRESHOLD`
+newly added single-use `private theorem`/`private lemma` helpers, it also appends an advisory
+per-file proof-body summary table for the files crossing those thresholds. The list is advisory: it
+always exits 0. With `--github` it also writes the job summary and emits up to `--limit` (default
+`10`) `::warning` annotations to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -52,6 +55,9 @@ LONG_PROOF = 60  # policy/review.md, "Review record", item 4
 LONG_GROWTH = 10
 COMPRESSION_PASS_PROOF = 200  # policy/workflow.md, "Authoring and compressing long proofs"
 DEFAULT_WARNING_LIMIT = 10
+FILE_SUMMARY_LIMIT = 15
+LARGE_FILE_DELTA = 100
+SINGLE_USE_PRIVATE_THRESHOLD = 5
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -59,6 +65,8 @@ MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec
 DECL = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
 )
+_ATTR_PREFIX = re.compile(r"@\[[^\]\n]*\]")
+_PRIVATE_MOD = re.compile(r"\bprivate\b")
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS
     + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
@@ -423,6 +431,67 @@ def escape_github(text: str, prop: bool = False) -> str:
     return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
+def _has_private_modifier(prefix: str) -> bool:
+    """Whether a declaration header prefix (attributes and modifiers) has `private`."""
+    return bool(_PRIVATE_MOD.search(_ATTR_PREFIX.sub(" ", prefix)))
+
+
+def _private_theorem_names(text: str) -> set[str]:
+    """Full names of all `private theorem`/`private lemma` declarations in `text`."""
+    _, syntax = masks(text)
+    prefixes = scope_prefixes(syntax)
+    names: set[str] = set()
+    for match in DECL.finditer(syntax):
+        if not _has_private_modifier(syntax[match.start():match.start(1)]):
+            continue
+        prefix = prefixes[bisect.bisect_right(prefixes, match.start(), key=lambda item: item[0]) - 1][1]
+        name = match[2]
+        full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+        names.add(full_name)
+    return names
+
+
+def single_use_private_helpers(old: dict[str, str], new: dict[str, str]) -> dict[str, list[dict]]:
+    """Newly added `private theorem`/`private lemma` declarations referenced exactly once outside
+    their own definition in their file."""
+    out: dict[str, list[dict]] = {}
+    for path, new_text in sorted(new.items()):
+        _, syntax = masks(new_text)
+        old_priv = _private_theorem_names(old[path]) if path in old else set()
+        boundaries = command_starts(syntax) + [len(syntax)]
+        prefixes = scope_prefixes(syntax)
+        hits: list[dict] = []
+        for match in DECL.finditer(syntax):
+            start = match.start()
+            if not _has_private_modifier(syntax[start:match.start(1)]):
+                continue
+            prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+            name = match[2]
+            full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+            if full_name in old_priv:
+                continue
+            end = boundaries[bisect.bisect_right(boundaries, match.end())]
+            outside = syntax[:start] + "\n" + syntax[end:]
+            if name.endswith("»") and "«" in name:
+                leaf = name[name.rfind("«"):]
+            else:
+                leaf = name.rsplit(".", 1)[-1]
+            if leaf.startswith("«") and leaf.endswith("»"):
+                ref_pat = re.compile(re.escape(leaf))
+            else:
+                ref_pat = re.compile(rf"(?<![\w'!?]){re.escape(leaf)}(?![\w'!?])")
+            if len(ref_pat.findall(outside)) == 1:
+                hits.append({
+                    "full_name": full_name,
+                    "name": name,
+                    "kind": match[1],
+                    "line": new_text.count("\n", 0, start) + 1,
+                })
+        if hits:
+            out[path] = hits
+    return out
+
+
 def report_changes(
     ref: str,
     github: bool,
@@ -435,9 +504,10 @@ def report_changes(
     deltas = _proof_deltas(old, new)
     rows = _select_long_proofs(deltas, LONG_PROOF)
     severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
+    per_file, _ = file_totals(old, new)
     blocks: list[str] = []
     if severe:
-        delta_by_file = {item["file"]: item for item in file_totals(old, new)[0]}
+        delta_by_file = {item["file"]: item for item in per_file}
         warn_lines = [
             f"### Compression-pass target (> {warn_over} lines, advisory)\n\n"
             f"{len(severe)} added or lengthened proofs over {warn_over} lines; run a post-green "
@@ -458,6 +528,60 @@ def report_changes(
     lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
               for row in rows]
     blocks.append("\n".join(lines))
+
+    single_use = single_use_private_helpers(old, new)
+    large_delta_files = [item for item in per_file if item["delta"] > LARGE_FILE_DELTA]
+    high_single_use_files = [
+        item for item in per_file
+        if len(single_use.get(item["file"], ())) >= SINGLE_USE_PRIVATE_THRESHOLD
+    ]
+    flagged_files = sorted(
+        (
+            item for item in per_file
+            if item["delta"] > LARGE_FILE_DELTA
+            or len(single_use.get(item["file"], ())) >= SINGLE_USE_PRIVATE_THRESHOLD
+        ),
+        key=lambda item: (-item["delta"], -len(single_use.get(item["file"], ())), item["file"]),
+    )
+    if flagged_files:
+        total_before = sum(item["before_lines"] for item in per_file)
+        total_after = sum(item["after_lines"] for item in per_file)
+        total_delta = total_after - total_before
+        total_single_use = sum(len(items) for items in single_use.values())
+        summary_lines = [
+            "### Per-file proof-body summary (advisory)\n",
+            f"Net proof-body lines across {len(per_file)} changed file(s): "
+            f"{total_before} -> {total_after} ({total_delta:+d}); "
+            f"{len(large_delta_files)} file(s) adding > {LARGE_FILE_DELTA} lines; "
+            f"{len(high_single_use_files)} file(s) with >= {SINGLE_USE_PRIVATE_THRESHOLD} "
+            "newly added single-use `private theorem`/`private lemma` helpers "
+            f"({total_single_use} total across changed files).",
+        ]
+        if large_delta_files and not rows:
+            summary_lines.append(
+                f"Note: {len(large_delta_files)} file(s) add > {LARGE_FILE_DELTA} net proof-body "
+                f"lines despite 0 individual proofs > {LONG_PROOF} lines."
+            )
+        shown = flagged_files[:FILE_SUMMARY_LIMIT]
+        summary_lines.append("")
+        summary_lines.append(
+            "| File | Proof lines (before -> after) | Delta | Single-use private helpers |"
+        )
+        summary_lines.append("|---|---|---|---|")
+        for item in shown:
+            su_count = len(single_use.get(item["file"], ()))
+            summary_lines.append(
+                f"| `{item['file']}` | {item['before_lines']} -> {item['after_lines']} "
+                f"| {item['delta']:+d} | {su_count} |"
+            )
+        if len(flagged_files) > FILE_SUMMARY_LIMIT:
+            summary_lines.append(
+                f"\nShowing top {FILE_SUMMARY_LIMIT} of {len(flagged_files)} files exceeding "
+                f"summary thresholds (> {LARGE_FILE_DELTA} net lines or "
+                f">= {SINGLE_USE_PRIVATE_THRESHOLD} single-use private helpers)."
+            )
+        blocks.append("\n".join(summary_lines))
+
     report = "\n\n".join(blocks) + "\n"
     print(report, end="")
     if github and os.environ.get("GITHUB_STEP_SUMMARY"):

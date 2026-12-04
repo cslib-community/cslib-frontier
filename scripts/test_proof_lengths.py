@@ -595,6 +595,264 @@ class ProofLengthsTests(unittest.TestCase):
             finally:
                 pl.ROOT = old_root
 
+    def test_single_use_private_helpers_filters_scopes_and_noise(self) -> None:
+        old = {
+            "CslibFrontier/Helpers.lean": (
+                "namespace N\n"
+                "private lemma pre_existing : True := by\n  trivial\n"
+                "theorem main : True := by\n  exact pre_existing\n"
+                "end N\n"
+            )
+        }
+        new = {
+            "CslibFrontier/Helpers.lean": (
+                "namespace N\n"
+                "private lemma pre_existing : True := by\n  trivial\n"
+                "private lemma once_used : True := by\n  trivial\n"
+                "private theorem «dotted.name» : True := by\n  trivial\n"
+                "private lemma reused : True := by\n  trivial\n"
+                "private lemma unused_commented : True := by\n  trivial\n"
+                "@[tag private]\n"
+                "theorem public_with_attr : True := by\n  trivial\n"
+                "theorem main : True := by\n"
+                "  -- unused_commented\n"
+                "  have _ := \"unused_commented\"\n"
+                "  have _ := pre_existing\n"
+                "  have _ := once_used\n"
+                "  have _ := «dotted.name»\n"
+                "  have _ := reused\n"
+                "  have _ := public_with_attr\n"
+                "  exact reused\n"
+                "end N\n"
+            )
+        }
+        hits = pl.single_use_private_helpers(old, new)
+        self.assertEqual(
+            [row["full_name"] for row in hits["CslibFrontier/Helpers.lean"]],
+            ["N.once_used", "N.«dotted.name»"],
+        )
+
+    def test_report_changes_per_file_summary_silent_for_small_pr_and_tactic_defs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            small = repo / "CslibFrontier" / "Small.lean"
+            small.write_text("theorem base : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Small +4 proof-line change with 0 single-use helpers, plus long `def`/`instance := by`
+            # bodies (which proof_lengths.py does not track, matching policy/review.md).
+            small.write_text(
+                "theorem base : True := by\n  trivial\n"
+                "theorem tiny_add : True := by\n" + "  trivial\n" * 4
+                + "def long_tactic_def : Nat := by\n" + "  have _ : True := trivial\n" * 35 + "  exact 0\n"
+                + "instance long_tactic_inst : Nonempty Nat := by\n"
+                + "  have _ : True := trivial\n" * 35 + "  exact ⟨0⟩\n",
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "small-plus-tactic-defs")
+            c2 = git("rev-parse", "HEAD")
+
+            # Exactly at LARGE_FILE_DELTA (+100 net lines) and 4 single-use helpers (< 5): still silent.
+            helpers_4 = "".join(
+                f"private lemma h_{i} : True := by\n" + "  trivial\n" * 10 for i in range(1, 5)
+            )
+            small.write_text(
+                "theorem base : True := by\n  trivial\n"
+                + helpers_4
+                + "theorem block_a : True := by\n" + "  trivial\n" * 30
+                + "theorem block_b : True := by\n" + "  trivial\n" * 26
+                + "theorem call_four : True := by\n"
+                "  have _ := h_1\n  have _ := h_2\n  have _ := h_3\n  exact h_4\n",
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "at-boundary")
+            c3 = git("rev-parse", "HEAD")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                for rev in (c2, c3):
+                    summary_path.write_text("", encoding="utf-8")
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        pl.main(["--base", c1, "--ref", rev, "--github"])
+                    out = buf.getvalue()
+                    self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                    self.assertNotIn("### Per-file proof-body summary (advisory)", out)
+                    self.assertNotIn("long_tactic_def", out)
+                    self.assertNotIn("long_tactic_inst", out)
+                    self.assertNotIn("### Per-file proof-body summary (advisory)",
+                                     summary_path.read_text(encoding="utf-8"))
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_report_changes_per_file_summary_triggers_on_large_delta_without_long_proofs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            big = repo / "CslibFrontier" / "ManyShort.lean"
+            tiny = repo / "CslibFrontier" / "Tiny.lean"
+            big.write_text("theorem old_t : True := by\n  trivial\n", encoding="utf-8")
+            tiny.write_text("theorem keep : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Add +120 net proof lines spread across six 20-line public theorems (0 single-use helpers,
+            # 0 proofs > 60 lines), plus an unrelated +4-line change in Tiny.lean.
+            short_thms = "".join(
+                f"theorem short_{i} : True := by\n" + "  trivial\n" * 20 for i in range(1, 7)
+            )
+            big.write_text("theorem old_t : True := by\n  trivial\n" + short_thms, encoding="utf-8")
+            tiny.write_text(
+                "theorem keep : True := by\n  trivial\n"
+                "theorem tiny : True := by\n" + "  trivial\n" * 4,
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "large-delta-short-theorems")
+            c2 = git("rev-parse", "HEAD")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                self.assertIn("### Per-file proof-body summary (advisory)", out)
+                self.assertIn("Net proof-body lines across 2 changed file(s): 2 -> 126 (+124);", out)
+                self.assertIn(
+                    "Note: 1 file(s) add > 100 net proof-body lines despite 0 individual proofs > 60 lines.",
+                    out,
+                )
+                self.assertIn("| `CslibFrontier/ManyShort.lean` | 1 -> 121 | +120 | 0 |", out)
+                # Non-flagged file is omitted from the table.
+                self.assertNotIn("`CslibFrontier/Tiny.lean`", out)
+                self.assertIn("### Per-file proof-body summary (advisory)",
+                              summary_path.read_text(encoding="utf-8"))
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_report_changes_per_file_summary_triggers_on_single_use_private_helpers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            split = repo / "CslibFrontier" / "Split.lean"
+            split.write_text(
+                "private lemma old_helper : True := by\n  trivial\n"
+                "theorem main_thm : True := by\n" + "  trivial\n" * 49 + "  exact old_helper\n",
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Refactor shrinks the file (51 -> 44, -7) while introducing 5 newly added single-use
+            # private helpers and 1 reused private helper: must still trigger via helper threshold.
+            helpers = "".join(
+                f"private lemma step_{idx} : True := by\n" + "  trivial\n" * 5 for idx in range(1, 6)
+            )
+            helpers += "private lemma reused_helper : True := by\n" + "  trivial\n" * 10
+            split.write_text(
+                "private lemma old_helper : True := by\n  trivial\n"
+                + helpers
+                + "theorem main_thm : True := by\n"
+                "  have _ := old_helper\n"
+                "  have _ := step_1\n"
+                "  have _ := step_2\n"
+                "  have _ := step_3\n"
+                "  have _ := step_4\n"
+                "  have _ := step_5\n"
+                "  have _ := reused_helper\n"
+                "  exact reused_helper\n",
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "split-into-five-helpers")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2])
+                out = buf.getvalue()
+                self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                self.assertIn("### Per-file proof-body summary (advisory)", out)
+                self.assertIn(
+                    "0 file(s) adding > 100 lines; 1 file(s) with >= 5 newly added single-use "
+                    "`private theorem`/`private lemma` helpers (5 total across changed files).",
+                    out,
+                )
+                self.assertIn("| `CslibFrontier/Split.lean` | 51 -> 44 | -7 | 5 |", out)
+                self.assertNotIn("despite 0 individual proofs > 60 lines", out)
+            finally:
+                pl.ROOT = old_root
+
+    def test_report_changes_per_file_summary_caps_at_top_15_flagged_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            keep = repo / "CslibFrontier" / "Keep.lean"
+            keep.write_text("theorem k : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            keep.write_text(
+                "theorem k : True := by\n  trivial\n"
+                "theorem k2 : True := by\n  trivial\n",
+                encoding="utf-8",
+            )
+            for idx in range(1, 19):
+                f = repo / "CslibFrontier" / f"Big{idx:02d}.lean"
+                # 100 + idx lines spread across three short theorems (<= 40 lines each).
+                a = 35
+                b = 35
+                c = 30 + idx
+                f.write_text(
+                    f"theorem t1_{idx} : True := by\n" + "  trivial\n" * a
+                    + f"theorem t2_{idx} : True := by\n" + "  trivial\n" * b
+                    + f"theorem t3_{idx} : True := by\n" + "  trivial\n" * c,
+                    encoding="utf-8",
+                )
+            git("add", ".")
+            git("commit", "-q", "-m", "big18")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2])
+                out = buf.getvalue()
+                self.assertIn("Showing top 15 of 18 files exceeding summary thresholds", out)
+                self.assertIn("`CslibFrontier/Big18.lean`", out)
+                self.assertIn("`CslibFrontier/Big04.lean`", out)
+                self.assertNotIn("`CslibFrontier/Big03.lean`", out)
+                self.assertNotIn("`CslibFrontier/Keep.lean`", out)
+            finally:
+                pl.ROOT = old_root
+
 
 if __name__ == "__main__":
     unittest.main()
