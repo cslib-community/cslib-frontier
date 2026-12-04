@@ -52,7 +52,8 @@ theorem bhMidFinish_flags_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.De
     simp only [bhMidFinishSender, h] at hy
     obtain rfl := mem_support_closeEval_pure.mp hy
     exact ⟨rfl, id, rfl, Or.inl⟩
-  | some (_, _, _) =>
+  | some p =>
+    rcases p with ⟨_, _, _⟩
     simp only [bhMidFinishSender, h] at hy
     by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
     · have he0 : s.inner.corrupted = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
@@ -155,7 +156,7 @@ private theorem bhMidFinish_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) 
       fin_cases j <;> [exact h0; exact h1])
   cases h : bhFinishArgs F desc s.inner with
   | none => simp only [bhMidFinishSender, h]
-  | some (_, _, _) => simp only [bhMidFinishSender, h, hnot, ↓reduceIte]
+  | some p => rcases p with ⟨_, _, _⟩; simp only [bhMidFinishSender, h, hnot, ↓reduceIte]
 
 private theorem bhMidHandle_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (u₁ u₂ : Bool) (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ)
@@ -235,7 +236,8 @@ private theorem bhMidFinish_dead_le (F : DecodablePrimeOrderGroupFamily) (desc :
     rw [pure_bind, pure_bind]; exact hcont t
   cases h : bhFinishArgs F desc s.inner with
   | none => simp only [bhMidFinishSender, h]; exact ple s
-  | some (_, _, _) =>
+  | some p =>
+    rcases p with ⟨_, _, _⟩
     simp only [bhMidFinishSender, h]
     by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
     · simp only [hc, and_self, not_false_eq_true, ↓reduceIte]

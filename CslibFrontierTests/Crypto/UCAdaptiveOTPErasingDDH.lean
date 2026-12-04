@@ -173,7 +173,8 @@ private theorem zeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (des
     Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal, PMF.bind_map,
     PMF.bind_bind, Function.comp_apply]
   refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-  simp only [bhMidFinishSender, Bool.not_false, ↓reduceIte, Machine.closeEval_pure, PMF.pure_bind]
+  simp only [bhMidFinishSender, bhFinishArgs, Bool.not_false, ↓reduceIte, Machine.closeEval_pure,
+    PMF.pure_bind]
   refine (mid_step_map F desc useRand (.inr (.net .leakA)) _ _).trans ?_
   simp only [bhMidHandle, bhNetStep, Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind]
   refine (mid_step_map F desc useRand (.inr (.net (.deliverA _))) _ _).trans ?_
@@ -215,7 +216,7 @@ private theorem zeroPadEnv_mid_false_eval (F : DecodablePrimeOrderGroupFamily) (
   refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
   dsimp only [zeroPadTail]
   refine (mid_step_map F desc false (.inl (.party 0 .recv)) _ _).trans ?_
-  simp only [bhMidHandle, bhMidFinishSender, bhHonestStateBDel, Finset.notMem_empty,
+  simp only [bhMidHandle, bhMidFinishSender, bhFinishArgs, bhHonestStateBDel, Finset.notMem_empty,
     F.decode_encode, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true,
     Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind]
   refine (mid_step_map F desc false (.inr (.net .leakC)) _ _).trans ?_
@@ -236,7 +237,7 @@ private theorem zeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) (d
     (PMF.bind_const _ _)
   dsimp only [zeroPadTail]
   refine (mid_step_map F desc true (.inl (.party 0 .recv)) _ _).trans ?_
-  simp only [bhMidHandle, bhMidFinishSender, bhHonestStateBDel, Finset.notMem_empty,
+  simp only [bhMidHandle, bhMidFinishSender, bhFinishArgs, bhHonestStateBDel, Finset.notMem_empty,
     F.decode_encode, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte,
     Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal, PMF.bind_map,
     PMF.bind_bind, Function.comp_apply]

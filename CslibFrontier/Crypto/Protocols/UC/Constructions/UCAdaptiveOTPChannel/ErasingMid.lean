@@ -87,7 +87,7 @@ theorem bhFinishArgs_some_props (F : DecodablePrimeOrderGroupFamily) (desc : F.D
             | some b' =>
               simp only [h1, h2, h3, h4, h5, Option.some.injEq, Prod.mk.injEq] at h
               rcases h with ⟨rfl, rfl, rfl⟩
-              exact ⟨rfl, wM, wB, h1, h2, h3, h4, h5⟩
+              exact ⟨rfl, wM, wB, rfl, rfl, rfl, h4, h5⟩
   · simp [hs] at h
 
 /-- When `bhFinishArgs F desc s = none`, `bhFinishSender F desc s = s`. -/
@@ -113,14 +113,17 @@ theorem bhFinishSender_eq_none (F : DecodablePrimeOrderGroupFamily) (desc : F.De
             cases h5 : F.decode desc wB with
             | none => simp [h4, h5]
             | some bElem => simp [h1, h2, h3, h4, h5] at h
-  · simp [hs]
+  · simp
 
 /-- When `bhFinishArgs F desc s = some (a, m, bElem)`, `bhFinishSender` emits `m + a • bElem`. -/
 theorem bhFinishSender_eq_some (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     {s : BHState} {a : ℕ} {m bElem : F.Carrier desc}
     (h : bhFinishArgs F desc s = some (a, m, bElem)) :
     bhFinishSender F desc s =
-      { s with senderExp := none, pendingMsg := none, senderSent := true,
+      { s with
+        senderExp := none
+        pendingMsg := none
+        senderSent := true
         pubC := some (F.encode desc (m + (a : ZMod (F.order desc)) • bElem)) } := by
   obtain ⟨hs, wM, wB, hE, hM, hB, hdm, hdb⟩ := bhFinishArgs_some_props F desc h
   simp [bhFinishSender, hs, hE, hM, hB, hdm, hdb]
@@ -223,7 +226,8 @@ private theorem bhMidFinishSender_false_eq (F : DecodablePrimeOrderGroupFamily) 
   | none =>
     simp only [bhMidFinishSender, h, bhFinishSender_eq_none F desc h]
     exact ⟨st.bothHonestAtSend, rfl⟩
-  | some (_, _, _) =>
+  | some p =>
+    rcases p with ⟨_, _, _⟩
     by_cases hc : (0 : Fin 2) ∉ st.inner.corrupted ∧ (1 : Fin 2) ∉ st.inner.corrupted
     · exact ⟨true, by simp [bhMidFinishSender, h, hc, bhFinishSender_eq_some F desc h]⟩
     · exact ⟨st.bothHonestAtSend, by simp [bhMidFinishSender, h, hc]⟩

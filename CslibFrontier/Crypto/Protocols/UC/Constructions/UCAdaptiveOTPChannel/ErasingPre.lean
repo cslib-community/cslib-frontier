@@ -211,7 +211,7 @@ private theorem bhMidInv_finish_sent {st : BHMidState} {wM wB : List Bool}
     {wC : List Bool} {rk : Option (List Bool)} :
     BHMidInv { st with
       inner := { st.inner with
-        deliveredB := some wB, senderExp := none, pendingMsg := none,
+        senderExp := none, pendingMsg := none,
         senderSent := true, pubC := some wC, recvKey := rk }
       bothHonestAtSend := true } := by
   intro _
@@ -235,7 +235,8 @@ private theorem bhMidInv_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.D
   | none =>
     simp only [bhMidFinishSender, h] at hy
     obtain rfl := mem_support_closeEval_pure.mp hy; exact hI hest
-  | some (_, _, _) =>
+  | some p =>
+    rcases p with ⟨_, _, _⟩
     obtain ⟨hss, _, _, _, hM, hB, _, _⟩ := bhFinishArgs_some_props F desc h
     simp only [bhMidFinishSender, h] at hy
     by_cases hc : (0 : Fin 2) ∉ st.inner.corrupted ∧ (1 : Fin 2) ∉ st.inner.corrupted
@@ -405,7 +406,8 @@ private theorem μPre_finish_step (F : DecodablePrimeOrderGroupFamily) (desc : F
   cases h : bhFinishArgs F desc st.inner with
   | none =>
     exact same (fun _ _ _ => by simp [bhPreFinish, h]) (by simp [bhMidFinishSender, h])
-  | some (_, _, _) =>
+  | some p =>
+    rcases p with ⟨_, _, _⟩
     obtain ⟨hss, _, _, _, hM, hB, _, _⟩ := bhFinishArgs_some_props F desc h
     have hAn : st.inner.pubA.isNone = false := by
       cases hp : st.inner.pubA <;> [exact absurd (hA0 (by simp [hp])).1 (by simp [hM]); rfl]

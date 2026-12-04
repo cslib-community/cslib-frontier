@@ -208,7 +208,7 @@ private theorem relDDH_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.Des
     RelDDH F desc a₀ b₀ z₀ useRand (bhPreFinish F desc useRand ps)
       (bhDDHFinish F desc (if useRand then z₀ • F.generator desc else (a₀ * b₀) • F.generator desc)
         ds) := by
-  dsimp only [bhPreFinish, bhDDHFinish]
+  dsimp only [bhPreFinish, bhFinishArgs, bhDDHFinish]
   cases hsent : ds.senderSent with
   | true => simp only [hR.hss, hsent, Bool.not_true, Bool.false_eq_true, ↓reduceIte]; exact hR
   | false =>
