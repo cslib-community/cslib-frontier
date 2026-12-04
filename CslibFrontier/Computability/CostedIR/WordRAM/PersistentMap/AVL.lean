@@ -8,23 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
-import CslibFrontier.Foundations.Data.Nat.Fib
+public import CslibFrontier.DataStructure.AVLTree.Basic
 
 /-!
 # Persistent AVL map model, arena invariants, and comparator realizations for `CostedIR`
 
-Defines the pure key-value AVL tree model `MapAVL`, its strict-order and height-balanced
-invariants (`Ordered`, `HeightConsistent`, `Balanced`, `Valid`), its logarithmic height bound, its
-6-word arena layout `MapAVL.Rep` (which projects to `MapTreeRep` in
+Defines the persistent key-value AVL model `MapAVL α β := AVLTree (α × β)` reusing the
+order-independent cached-height, balance, and Fibonacci height-bound theory of
+`CslibFrontier/DataStructure/AVLTree/Basic.lean` (`AVLTree.HeightConsistent`, `AVLTree.Balanced`,
+`AVLTree.fib_height_le_numNodes_add_one`), layered with `CostedIR`-specific `(eqE, ltE)` ordering
+(`MapAVL.Ordered`, `MapAVL.Valid`), pure BST lookup (`MapAVL.get`), the 6-word arena layout
+`MapAVL.Rep` (projecting to `MapTreeRep` in
 `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`), and the compiled comparator contract
 `OrdRealization`. Follow-up balanced path-copying `mSet` and `Expr` compilation are tracked under
 #2205.
 
 ## Main definitions
 
-- `MapAVL`, `MapAVL.toList`, `MapAVL.height`, `MapAVL.size`: pure height-cached key-value trees.
-- `MapAVL.HeightConsistent`, `MapAVL.Balanced`, `MapAVL.Ordered`, `MapAVL.Valid`: BST ordering
-  with respect to `ltE`, cached height consistency, `±1` height balance, and combined validity.
+- `MapAVL`, `MapAVL.toList`: abbreviation for `AVLTree (α × β)` and exact in-order traversal.
+- `MapAVL.Ordered`, `MapAVL.Valid`: BST ordering with respect to `ltE`, and combined validity with
+  `AVLTree.HeightConsistent` and `AVLTree.Balanced`.
 - `MapAVL.get`: pure BST lookup on `MapAVL` using `(eqE, ltE)`.
 - `MapAVL.Rep`: 6-word tree representation `[keyW, valW, lPtr, rPtr, height, size]` in the bump
   arena.
@@ -33,7 +36,8 @@ invariants (`Ordered`, `HeightConsistent`, `Balanced`, `Valid`), its logarithmic
 ## Main results
 
 - `MapAVL.height_le_two_mul_bitLength`: logarithmic AVL height bound
-  `t.height ≤ 2 * RAM.bitLength cap` for `t.size ≤ cap`.
+  `t.cachedHeight ≤ 2 * RAM.bitLength cap` for `t.numNodes ≤ cap`, derived from
+  `AVLTree.fib_height_le_numNodes_add_one`.
 - `MapAVL.Ordered.mapWellFormed`, `MapAVL.Ordered.get_eq_mapLookup`: `MapWellFormed` and lookup
   agreement with `mapLookup` under `LawfulMapOrd`.
 - `MapAVL.Rep.to_valRep`: lifting `MapAVL.Rep` and `Ordered` to `ValRep (.map cap k v)`.
@@ -44,15 +48,13 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.WordRAM
+open Cslib.DataStructure (AVLTree)
 
 /-! ## 1. Pure Key-Value AVL Trees (`MapAVL`) and Height Bounds -/
 
-/-- Height-cached key-value binary tree matching `MapTreeRep`'s 6-word layout. -/
-inductive MapAVL (α β : Type) where
-  /-- Empty tree of height `0`. -/
-  | nil : MapAVL α β
-  /-- Internal node caching subtree height `height`. -/
-  | node (key : α) (val : β) (height : ℕ) (left right : MapAVL α β) : MapAVL α β
+/-- Height-cached key-value binary tree matching `MapTreeRep`'s 6-word layout, reusing
+`Cslib.DataStructure.AVLTree`. -/
+abbrev MapAVL (α β : Type) : Type := AVLTree (α × β)
 
 namespace MapAVL
 
@@ -63,71 +65,33 @@ variable {α β : Type}
 /-- Exact in-order traversal of `t` matching `MapTreeRep`. -/
 @[expose] def toList : MapAVL α β → List (α × β)
   | .nil => []
-  | .node k v _ l r => l.toList ++ (k, v) :: r.toList
+  | .node (k, v) _ l r => toList l ++ (k, v) :: toList r
 
-/-- Cached subtree height (`0` for `.nil`). -/
-@[expose] def height : MapAVL α β → ℕ
-  | .nil => 0
-  | .node _ _ h _ _ => h
-
-/-- Number of internal nodes in `t`. -/
-@[expose] def size : MapAVL α β → ℕ
-  | .nil => 0
-  | .node _ _ _ l r => l.size + 1 + r.size
-
-@[simp] theorem toList_nil : (nil : MapAVL α β).toList = [] := rfl
+@[simp] theorem toList_nil : toList (.nil : MapAVL α β) = [] := rfl
 @[simp] theorem toList_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
-    (node k v h l r).toList = l.toList ++ (k, v) :: r.toList := rfl
-@[simp] theorem height_nil : (nil : MapAVL α β).height = 0 := rfl
-@[simp] theorem height_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
-    (node k v h l r).height = h := rfl
-@[simp] theorem size_nil : (nil : MapAVL α β).size = 0 := rfl
-@[simp] theorem size_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
-    (node k v h l r).size = l.size + 1 + r.size := rfl
+    toList (.node (k, v) h l r) = toList l ++ (k, v) :: toList r := rfl
 
-private theorem size_eq_length_toList (t : MapAVL α β) : t.size = t.toList.length := by
+private theorem numNodes_eq_length_toList (t : MapAVL α β) :
+    t.numNodes = (toList t).length := by
   induction t with
   | nil => rfl
-  | node _ _ _ l r ihl ihr =>
-    simp only [size_node, toList_node, List.length_append, List.length_cons, ihl, ihr]
-    omega
-
-/-- Every node caches `max left.height right.height + 1`. -/
-@[expose] def HeightConsistent : MapAVL α β → Prop
-  | .nil => True
-  | .node _ _ h l r =>
-      h = max l.height r.height + 1 ∧ HeightConsistent l ∧ HeightConsistent r
-
-/-- Every node's sibling heights differ by at most `1`. -/
-@[expose] def Balanced : MapAVL α β → Prop
-  | .nil => True
-  | .node _ _ _ l r =>
-      l.height ≤ r.height + 1 ∧ r.height ≤ l.height + 1 ∧ Balanced l ∧ Balanced r
-
-private theorem fib_height_le_size_add_one {t : MapAVL α β}
-    (hc : HeightConsistent t) (hb : Balanced t) :
-    Nat.fib (t.height + 2) ≤ t.size + 1 := by
-  induction t with
-  | nil => simp
-  | node _ _ h l r ihl ihr =>
-    obtain ⟨rfl, hcl, hcr⟩ := hc
-    obtain ⟨hlr, hrl, hbl, hbr⟩ := hb
-    have := (Nat.fib_max_add_three_le hlr hrl).trans (Nat.add_le_add (ihl hcl hbl) (ihr hcr hbr))
-    rw [size_node, height_node,
-      show max l.height r.height + 1 + 2 = max l.height r.height + 3 by omega]
+  | node kv _ l r ihl ihr =>
+    rcases kv with ⟨k, v⟩
+    simp only [AVLTree.numNodes_node, toList_node, List.length_append, List.length_cons, ihl, ihr]
     omega
 
 private theorem height_le_two_mul_log {t : MapAVL α β}
-    (hc : HeightConsistent t) (hb : Balanced t) :
-    t.height ≤ 2 * Nat.log 2 (t.size + 1) :=
-  Nat.le_two_mul_log_of_fib_le (fib_height_le_size_add_one hc hb)
+    (hc : t.HeightConsistent) (hb : t.Balanced) :
+    t.cachedHeight ≤ 2 * Nat.log 2 (t.numNodes + 1) :=
+  Nat.le_two_mul_log_of_fib_le (AVLTree.fib_height_le_numNodes_add_one hc hb)
 
-/-- Capacity-indexed height bound: `t.size ≤ cap` implies `t.height ≤ 2 * RAM.bitLength cap`. -/
+/-- Capacity-indexed height bound: `t.numNodes ≤ cap` implies
+`t.cachedHeight ≤ 2 * RAM.bitLength cap`. -/
 theorem height_le_two_mul_bitLength {t : MapAVL α β}
-    (hc : HeightConsistent t) (hb : Balanced t) {cap : ℕ} (hcap : t.size ≤ cap) :
-    t.height ≤ 2 * RAM.bitLength cap := by
-  have hlog : Nat.log 2 (t.size + 1) ≤ RAM.bitLength cap := by
-    have h1 : t.size + 1 ≤ 2 ^ RAM.bitLength cap :=
+    (hc : t.HeightConsistent) (hb : t.Balanced) {cap : ℕ} (hcap : t.numNodes ≤ cap) :
+    t.cachedHeight ≤ 2 * RAM.bitLength cap := by
+  have hlog : Nat.log 2 (t.numNodes + 1) ≤ RAM.bitLength cap := by
+    have h1 : t.numNodes + 1 ≤ 2 ^ RAM.bitLength cap :=
       (Nat.add_le_add_right hcap 1).trans (RAM.lt_two_pow_bitLength cap)
     exact (Nat.log_mono_right h1).trans_eq (Nat.log_pow (by decide : 1 < 2) _)
   exact (height_le_two_mul_log hc hb).trans (Nat.mul_le_mul_left 2 hlog)
@@ -145,10 +109,10 @@ variable {B : Type} {S : SortInterp B} {O : OpSig B} {k v : Ty B}
 @[expose] def Ordered (OI : OpsInterp S O) (ltE : Expr O [k, k] .bool) :
     MapAVL (k.denote S) (v.denote S) → Prop
   | .nil => True
-  | .node k₀ _ _ l r =>
+  | .node (k₀, _) _ l r =>
       Ordered OI ltE l ∧ Ordered OI ltE r ∧
-      (∀ p ∈ l.toList, ltE.eval OI (.cons p.1 (.cons k₀ .nil)) = true) ∧
-      (∀ p ∈ r.toList, ltE.eval OI (.cons k₀ (.cons p.1 .nil)) = true)
+      (∀ p ∈ toList l, ltE.eval OI (.cons p.1 (.cons k₀ .nil)) = true) ∧
+      (∀ p ∈ toList r, ltE.eval OI (.cons k₀ (.cons p.1 .nil)) = true)
 
 /-- Combined BST-ordering, cached-height, and AVL-balance validity invariant. -/
 @[expose] def Valid (OI : OpsInterp S O) (ltE : Expr O [k, k] .bool)
@@ -166,9 +130,9 @@ private theorem lt_not_eq (hord : LawfulMapOrd OI eqE ltE) {x y : k.denote S}
 
 private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
     ∀ {t : MapAVL (k.denote S) (v.denote S)}, Ordered OI ltE t →
-      t.toList.Pairwise fun a b => ltE.eval OI (.cons a.1 (.cons b.1 .nil)) = true
+      (toList t).Pairwise fun a b => ltE.eval OI (.cons a.1 (.cons b.1 .nil)) = true
   | .nil, _ => .nil
-  | .node _ _ _ l r, ⟨hol, hor, hl, hr⟩ => by
+  | .node _ _ l r, ⟨hol, hor, hl, hr⟩ => by
     rw [toList_node, List.pairwise_append]
     refine ⟨Ordered.pairwise_lt hord hol, List.pairwise_cons.2 ⟨hr, Ordered.pairwise_lt hord hor⟩,
       fun a ha b hb => ?_⟩
@@ -178,26 +142,26 @@ private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
 
 private theorem Ordered.pairwise_eq_false (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) :
-    t.toList.Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false :=
+    (toList t).Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false :=
   (ht.pairwise_lt hord).imp (lt_not_eq hord)
 
 private theorem Ordered.pairwise_ne (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) :
-    t.toList.Pairwise fun a b => a.1 ≠ b.1 :=
+    (toList t).Pairwise fun a b => a.1 ≠ b.1 :=
   (ht.pairwise_eq_false hord).imp fun {a _} h heq => by
     have := hord.eq_refl a.1; rw [← heq] at h; exact Bool.false_ne_true (h.symm.trans this)
 
 /-- Every `Ordered` tree within capacity satisfies `MapWellFormed` under `LawfulMapOrd`. -/
 theorem Ordered.mapWellFormed (hord : LawfulMapOrd OI eqE ltE) {cap : ℕ}
-    {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) (hcap : t.size ≤ cap) :
-    MapWellFormed OI cap eqE t.toList :=
-  ⟨t.size_eq_length_toList ▸ hcap, ht.pairwise_eq_false hord⟩
+    {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) (hcap : t.numNodes ≤ cap) :
+    MapWellFormed OI cap eqE (toList t) :=
+  ⟨numNodes_eq_length_toList t ▸ hcap, ht.pairwise_eq_false hord⟩
 
 /-- Pure BST lookup on `MapAVL` using `(eqE, ltE)`. -/
 @[expose] def get (OI : OpsInterp S O) (eqE ltE : Expr O [k, k] .bool) (key : k.denote S) :
     MapAVL (k.denote S) (v.denote S) → Option (v.denote S)
   | .nil => none
-  | .node k₀ v₀ _ l r =>
+  | .node (k₀, v₀) _ l r =>
     if eqE.eval OI (.cons k₀ (.cons key .nil)) then some v₀
     else if ltE.eval OI (.cons key (.cons k₀ .nil)) then get OI eqE ltE key l
     else get OI eqE ltE key r
@@ -229,9 +193,9 @@ private theorem mapLookup_eq_none_of_gt (hord : LawfulMapOrd OI eqE ltE)
 list. -/
 theorem Ordered.get_eq_mapLookup (hord : LawfulMapOrd OI eqE ltE) (key : k.denote S) :
     ∀ {t : MapAVL (k.denote S) (v.denote S)}, Ordered OI ltE t →
-      t.get OI eqE ltE key = mapLookup OI eqE t.toList key
+      get OI eqE ltE key t = mapLookup OI eqE (toList t) key
   | .nil, _ => rfl
-  | .node k₀ v₀ _ l r, ⟨hol, hor, hl, hr⟩ => by
+  | .node (k₀, v₀) _ l r, ⟨hol, hor, hl, hr⟩ => by
     rw [get, toList_node, mapLookup_append, mapLookup_cons]
     by_cases heq : eqE.eval OI (.cons k₀ (.cons key .nil)) = true
     · have hl0 := mapLookup_eq_none_of_lt hord fun p hp => by
@@ -264,12 +228,13 @@ inductive Rep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
   /-- Internal 6-word cell `[keyW, valW, lPtr, rPtr, height, size]`. -/
   | node {k : α} {v : β} {h : ℕ} {l r : MapAVL α β} {ptr kW vW lPtr rPtr : ℕ}
       (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
-      (hfitH : Fits w h) (hfitSz : Fits w (l.size + 1 + r.size))
-      (hh : h = max l.height r.height + 1)
-      (hcell : (Block.mk ptr 6).Realizes mem ![kW, vW, lPtr, rPtr, h, l.size + 1 + r.size])
+      (hfitH : Fits w h) (hfitSz : Fits w (l.numNodes + 1 + r.numNodes))
+      (hh : h = max l.cachedHeight r.cachedHeight + 1)
+      (hcell : (Block.mk ptr 6).Realizes mem
+        ![kW, vW, lPtr, rPtr, h, l.numNodes + 1 + r.numNodes])
       (hk : Rk k kW) (hv : Rv v vW)
       (hl : Rep w hp mem Rk Rv l lPtr) (hr : Rep w hp mem Rk Rv r rPtr) :
-      Rep w hp mem Rk Rv (.node k v h l r) ptr
+      Rep w hp mem Rk Rv (.node (k, v) h l r) ptr
 
 /-- `MapAVL.Rep` is preserved across append-only prefix frames. -/
 theorem Rep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
@@ -287,24 +252,24 @@ theorem Rep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
 private theorem Rep.to_mapTreeRep {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
     (hm : Rep w hp mem Rk Rv t ptr) :
-    MapTreeRep w hp mem Rk Rv t.toList t.height ptr := by
+    MapTreeRep w hp mem Rk Rv (toList t) t.cachedHeight ptr := by
   induction hm with
   | nil => exact .nil
   | node hpos hbound hfitPtr hfitH hfitSz hh hcell hk hv _ _ ihl ihr =>
-    rw [toList_node, height_node, hh]
-    rw [size_eq_length_toList, size_eq_length_toList] at hfitSz hcell
+    rw [toList_node, AVLTree.cachedHeight_node, hh]
+    rw [numNodes_eq_length_toList, numNodes_eq_length_toList] at hfitSz hcell
     exact .node hpos hbound hfitPtr (hh ▸ hfitH) hfitSz (hh ▸ hcell) hk hv ihl ihr
 
-/-- Every represented `Ordered` tree within capacity (`t.size ≤ cap`) satisfies
+/-- Every represented `Ordered` tree within capacity (`t.numNodes ≤ cap`) satisfies
 `ValRep (.map cap k v)`. -/
 theorem Rep.to_valRep {B : Type} {S : SortInterp B} {O : OpSig B} {w hp cap : ℕ}
     {mem : ℕ → ℕ} {BRep : BaseRepr S w} {OI : OpsInterp S O} {k v : Ty B}
     {eqE ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} {ptr : ℕ}
-    (ht : Ordered OI ltE t) (hcap : t.size ≤ cap)
+    (ht : Ordered OI ltE t) (hcap : t.numNodes ≤ cap)
     (hm : Rep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) t ptr) :
-    ValRep BRep hp mem (.map cap k v) t.toList ptr :=
-  ⟨t.size_eq_length_toList ▸ hcap, ht.pairwise_ne hord, t.height, hm.to_mapTreeRep⟩
+    ValRep BRep hp mem (.map cap k v) (toList t) ptr :=
+  ⟨numNodes_eq_length_toList t ▸ hcap, ht.pairwise_ne hord, t.cachedHeight, hm.to_mapTreeRep⟩
 
 end ArenaRep
 

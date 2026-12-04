@@ -25,7 +25,7 @@ declarations). The examples verify:
    `OrdRealization`, exercising `mGet_execWithin` for both hit and miss.
 -/
 
-open Cslib Cslib.Computability.CostedIR Cslib.WordRAM
+open Cslib Cslib.Computability.CostedIR Cslib.DataStructure Cslib.WordRAM
 
 set_option linter.privateModule false
 
@@ -85,12 +85,12 @@ example :
     let OI₀ : OpsInterp S₀ O₀ := { eval := fun o => o.elim }
     let eqE := (MapKeyOrd.nat O₀).eqE
     let ltE := (MapKeyOrd.nat O₀).ltE
-    let leaf (k v : ℕ) : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node k v 1 .nil .nil
+    let leaf (k v : ℕ) : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (k, v) 1 .nil .nil
     let t : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) :=
-      .node 15 150 3 (.node 10 100 2 (leaf 5 50) (leaf 12 120))
-        (.node 20 200 2 .nil (leaf 30 300))
+      .node (15, 150) 3 (.node (10, 100) 2 (leaf 5 50) (leaf 12 120))
+        (.node (20, 200) 2 .nil (leaf 30 300))
     let tBad : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) :=
-      .node 10 100 2 (leaf 20 200) .nil
+      .node (10, 100) 2 (leaf 20 200) .nil
     t.get OI₀ eqE ltE 12 = some 120 ∧
       t.get OI₀ eqE ltE 99 = none ∧
       ¬tBad.Ordered OI₀ ltE ∧
@@ -136,9 +136,9 @@ example :
   let eqE := (MapKeyOrd.nat O₀).eqE
   let ltE := (MapKeyOrd.nat O₀).ltE
   let hord : LawfulMapOrd OI₀ eqE ltE := LawfulMapOrd.nat OI₀
-  let tL : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node 5 50 1 .nil .nil
-  let tR : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node 20 200 1 .nil .nil
-  let t₃ : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node 10 100 2 tL tR
+  let tL : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (5, 50) 1 .nil .nil
+  let tR : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (20, 200) 1 .nil .nil
+  let t₃ : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (10, 100) 2 tL tR
   have htL : MapAVL.Rep 16 28 mem₀ (ValRep BRep 28 mem₀ .nat) (ValRep BRep 28 mem₀ .nat) tL 10 :=
     .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
       (by intro j; fin_cases j <;> decide) ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ .nil .nil
@@ -151,7 +151,7 @@ example :
       (by intro j; fin_cases j <;> decide) ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ htL htR
   have ht₃V : t₃.Valid OI₀ ltE := ⟨by
     simp [t₃, tL, tR, MapAVL.Ordered, ltE, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get],
-    by simp [t₃, tL, tR, MapAVL.HeightConsistent], by simp [t₃, tL, tR, MapAVL.Balanced]⟩
+    by simp [t₃, tL, tR, AVLTree.HeightConsistent], by simp [t₃, tL, tR, AVLTree.Balanced]⟩
   have ht₃List : t₃.toList = [(5, 50), (10, 100), (20, 200)] := rfl
   have hval : ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(5, 50), (10, 100), (20, 200)] 22 :=
     ht₃List ▸ ht₃Rep.to_valRep hord ht₃V.1 (by decide)
@@ -336,14 +336,14 @@ example :
             le_rfl, by simp [ltE, OI₀, Expr.eval, Expr.v0, Expr.v1, Env.get]⟩ }
   let mem₀ : ℕ → ℕ := fun a => match a with
     | 10 => 1 | 11 => 42 | 14 => 1 | 15 => 1 | _ => 0
-  let t₁ : MapAVL ((Ty.base ()).denote S₀) (Ty.nat.denote S₀) := .node true 42 1 .nil .nil
+  let t₁ : MapAVL ((Ty.base ()).denote S₀) (Ty.nat.denote S₀) := .node (true, 42) 1 .nil .nil
   have ht₁Rep : MapAVL.Rep 16 20 mem₀ (ValRep BRep 20 mem₀ (.base ()))
       (ValRep BRep 20 mem₀ .nat) t₁ 10 :=
     .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
       (by intro j; fin_cases j <;> decide) rfl ⟨rfl, by decide⟩ .nil .nil
   have ht₁V : t₁.Valid OI₀ ltE := ⟨by
-    simp [t₁, MapAVL.Ordered], by simp [t₁, MapAVL.HeightConsistent],
-    by simp [t₁, MapAVL.Balanced]⟩
+    simp [t₁, MapAVL.Ordered], by simp [t₁, AVLTree.HeightConsistent],
+    by simp [t₁, AVLTree.Balanced]⟩
   have hSp : Fits 16 (20 + mGetSpaceBudget 2 R.eqSpace R.ltSpace) := by
     simp only [mGetSpaceBudget, R]; decide
   obtain ⟨gHit, hgHit, -, -, hOptHit⟩ := mGet_execWithin (cap := 2) (W := 1) (v := .nat) R hord

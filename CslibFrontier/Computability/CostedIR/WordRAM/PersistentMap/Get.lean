@@ -44,6 +44,7 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.WordRAM
+open Cslib.DataStructure (AVLTree)
 
 /-! ## 1. Framing Helpers -/
 
@@ -348,7 +349,7 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     (x₂ : Data (11 + rOrd)) (hpos : 1 ≤ x₂.regs 0) (hzero : x₂.regs 4 = 0)
     (hone : x₂.regs 5 = 1) (hSpace : Fits w (x₂.regs 0 + 1))
     (hcur₂ : MapAVL.Rep w (x₂.regs 0) x₂.mem (ValRep BRep (x₂.regs 0) x₂.mem k)
-      (ValRep BRep (x₂.regs 0) x₂.mem v) (.node k₀ v₀ h l r) (x₂.regs 7)) :
+      (ValRep BRep (x₂.regs 0) x₂.mem v) (.node (k₀, v₀) h l r) (x₂.regs 7)) :
     let hp := mGetHpReg rOrd; let res := mGetResReg rOrd; let zero := mGetZeroReg rOrd
     let one := mGetOneReg rOrd; let cur := mGetCur rOrd; let curPtr := mGetCurPtr rOrd
     let nodeV := mGetNodeV rOrd
@@ -433,7 +434,7 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     (hkeyRep : ValRep BRep (x₂.regs 0) x₂.mem k key (x₂.regs 3))
     (hk0Rep : ValRep BRep (x₂.regs 0) x₂.mem k k₀ (x₂.regs 8))
     (hcur₂ : MapAVL.Rep w (x₂.regs 0) x₂.mem (ValRep BRep (x₂.regs 0) x₂.mem k)
-      (ValRep BRep (x₂.regs 0) x₂.mem v) (.node k₀ v₀ h l r) (x₂.regs 7)) :
+      (ValRep BRep (x₂.regs 0) x₂.mem v) (.node (k₀, v₀) h l r) (x₂.regs 7)) :
     let hp := mGetHpReg rOrd; let keyR := mGetKeyReg rOrd; let one := mGetOneReg rOrd
     let cur := mGetCur rOrd; let curPtr := mGetCurPtr rOrd; let nodeK := mGetNodeK rOrd
     let cmp := mGetCmp rOrd; let fOrd : Fin rOrd → Fin (11 + rOrd) := Fin.natAdd 11
@@ -518,7 +519,7 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
     (hSpace : Fits w (x.regs 0 + R.eqSpace + R.ltSpace + 1))
     (hkeyRep : ValRep BRep (x.regs 0) x.mem k key (x.regs 3))
     (hcur : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
-      (ValRep BRep (x.regs 0) x.mem v) (.node k₀ v₀ h l r) (x.regs 7)) :
+      (ValRep BRep (x.regs 0) x.mem v) (.node (k₀, v₀) h l r) (x.regs 7)) :
     let hp := mGetHpReg rOrd; let keyR := mGetKeyReg rOrd; let one := mGetOneReg rOrd
     let curPtr := mGetCurPtr rOrd; let nodeK := mGetNodeK rOrd; let cmp := mGetCmp rOrd
     let fOrd : Fin rOrd → Fin (11 + rOrd) := Fin.natAdd 11
@@ -534,7 +535,7 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
       x₂.regs 10 = (if eqE.eval OI (.cons k₀ (.cons key .nil)) then 1 else 0) ∧
       ValRep BRep (x₂.regs 0) x₂.mem k k₀ (x₂.regs 8) ∧
       MapAVL.Rep w (x₂.regs 0) x₂.mem (ValRep BRep (x₂.regs 0) x₂.mem k)
-        (ValRep BRep (x₂.regs 0) x₂.mem v) (.node k₀ v₀ h l r) (x₂.regs 7) ∧
+        (ValRep BRep (x₂.regs 0) x₂.mem v) (.node (k₀, v₀) h l r) (x₂.regs 7) ∧
       ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 8 → j ≠ 10 → x₂.regs j = x.regs j := by
   have hg0 : mGetHpReg rOrd = 0 := by fin_get
   have hg3 : mGetKeyReg rOrd = 3 := by fin_get
@@ -592,7 +593,7 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     (hSpace : Fits w (x.regs 0 + R.eqSpace + R.ltSpace + 1))
     (hkeyRep : ValRep BRep (x.regs 0) x.mem k key (x.regs 3))
     (hcur : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
-      (ValRep BRep (x.regs 0) x.mem v) (.node k₀ v₀ h l r) (x.regs 7)) :
+      (ValRep BRep (x.regs 0) x.mem v) (.node (k₀, v₀) h l r) (x.regs 7)) :
     (eqE.eval OI (.cons k₀ (.cons key .nil)) = true →
       ∃ y, ExecWithin w (mGetLoopBody R) x y (R.eqTime + 18) ∧
         PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
@@ -657,28 +658,28 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     ∀ (x : Data (11 + rOrd)),
       1 ≤ x.regs 0 → x.regs 1 = 0 → x.regs 4 = 0 → x.regs 5 = 1 →
       W + max eqE.cost ltE.cost ≤ w → k.Fits S W key →
-      (∀ p ∈ cur.toList, k.Fits S W p.1) →
+      (∀ p ∈ MapAVL.toList cur, k.Fits S W p.1) →
       cur.HeightConsistent →
-      Fits w (x.regs 0 + cur.height * (R.eqSpace + R.ltSpace) + 1) →
+      Fits w (x.regs 0 + cur.cachedHeight * (R.eqSpace + R.ltSpace) + 1) →
       ValRep BRep (x.regs 0) x.mem k key (x.regs 3) →
       MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
         (ValRep BRep (x.regs 0) x.mem v) cur (x.regs 7) →
       ∃ y, ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R)) x y
-          (cur.height * (R.eqTime + R.ltTime + 22) + 2) ∧
+          (cur.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) ∧
         PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
-        y.regs 0 ≤ x.regs 0 + cur.height * (R.eqSpace + R.ltSpace) + 1 ∧
-        ValRep BRep (y.regs 0) y.mem (.opt v) (cur.get OI eqE ltE key) (y.regs 1) := by
-  have hg4 : mGetZeroReg rOrd = 4 := by fin_get
-  have hg7 : mGetCurPtr rOrd = 7 := by fin_get
+        y.regs 0 ≤ x.regs 0 + cur.cachedHeight * (R.eqSpace + R.ltSpace) + 1 ∧
+        ValRep BRep (y.regs 0) y.mem (.opt v) (MapAVL.get OI eqE ltE key cur) (y.regs 1) := by
+  have ⟨hg4, hg7⟩ : mGetZeroReg rOrd = 4 ∧ mGetCurPtr rOrd = 7 := ⟨by fin_get, by fin_get⟩
   induction cur with
   | nil =>
     intro x _ hres hzero _ _ _ _ _ _ _ hcur
     have hx7 : x.regs 7 = 0 := by cases h7 : x.regs 7 <;> [rfl; (rw [h7] at hcur; cases hcur)]
     exact ⟨x, (ExecWithin.loop_exit (by simp [Cond.Holds, hg4, hg7, hzero, hx7])).mono
       (by omega), PrefixFrame.refl le_rfl, by omega, hres⟩
-  | node k₀ v₀ h l r ihl ihr =>
+  | node kv h l r ihl ihr =>
+    rcases kv with ⟨k₀, v₀⟩
     intro x hpos hres hzero hone hW hkFits hkeys ⟨hh, hcl, hcr⟩ hSpace hkeyRep hcur
-    simp only [MapAVL.height_node, hh, Nat.succ_mul] at hSpace ⊢
+    simp only [AVLTree.cachedHeight_node, hh, Nat.add_comm 1, Nat.succ_mul] at hSpace ⊢
     have h1 : 1 ≤ x.regs 7 := by
       generalize hp7 : x.regs 7 = ptr at hcur; cases hcur with | node h1 => exact hp7 ▸ h1
     have hcond : Cond.Holds (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) x := by
@@ -688,26 +689,26 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
       (hkeys (k₀, v₀) (by simp)) hSpace1 hkeyRep hcur
     by_cases heq : eqE.eval OI (.cons k₀ (.cons key .nil)) = true
     · obtain ⟨y, hy, hext, hsp, hopt, hy7, hykeep⟩ := hStepEq heq
-      have hy4 := (hykeep 4 (Or.inr (Or.inr (Or.inl rfl)))).trans hzero
       have hdone : ¬Cond.Holds (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) y := by
-        simp [Cond.Holds, hg4, hg7, hy4, hy7]
+        simp [Cond.Holds, hg4, hg7, (hykeep 4 (Or.inr (Or.inr (Or.inl rfl)))).trans hzero, hy7]
       exact ⟨y, (ExecWithin.loop_once hcond hy hdone).mono (by omega), hext, by omega,
         by simpa [MapAVL.get, heq] using hopt⟩
     · have heqf : eqE.eval OI (.cons k₀ (.cons key .nil)) = false := Bool.eq_false_iff.2 heq
       obtain ⟨y₁, hy₁, hext₁, hsp₁, hy1, hchild, hykeep⟩ := hStepNe heqf
       have hkRep₁ := ValRep.frame_eq hext₁ (hykeep 3 (Or.inr (Or.inl rfl))) hkeyRep
-      have hSpMax : Fits w (y₁.regs 0 + max l.height r.height * (R.eqSpace + R.ltSpace) + 1) :=
+      have hSpMax : Fits w
+          (y₁.regs 0 + max l.cachedHeight r.cachedHeight * (R.eqSpace + R.ltSpace) + 1) :=
         hSpace.of_le (by omega)
       have hnext : ∃ y₂,
           ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R))
-            y₁ y₂ (max l.height r.height * (R.eqTime + R.ltTime + 22) + 2) ∧
+            y₁ y₂ (max l.cachedHeight r.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) ∧
           PrefixFrame (y₁.regs 0) (y₁.regs 0) (y₂.regs 0) y₁.mem y₂.mem ∧
-          y₂.regs 0 ≤ y₁.regs 0 + max l.height r.height * (R.eqSpace + R.ltSpace) + 1 ∧
+          y₂.regs 0 ≤ y₁.regs 0 + max l.cachedHeight r.cachedHeight * (R.eqSpace + R.ltSpace) + 1 ∧
           ValRep BRep (y₂.regs 0) y₂.mem (.opt v)
-            ((MapAVL.node k₀ v₀ h l r).get OI eqE ltE key) (y₂.regs 1) := by
+            (MapAVL.get OI eqE ltE key (.node (k₀, v₀) h l r)) (y₂.regs 1) := by
         cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
           simp only [hlt, Bool.false_eq_true, ↓reduceIte] at hchild
-        · have hmr := le_max_right l.height r.height
+        · have hmr := le_max_right l.cachedHeight r.cachedHeight
           have htm := Nat.mul_le_mul_right (R.eqTime + R.ltTime + 22) hmr
           have hsm := Nat.mul_le_mul_right (R.eqSpace + R.ltSpace) hmr
           obtain ⟨y₂, hy₂, hext₂, hsp₂, hopt⟩ := ihr y₁ (hext₁.le.trans' hpos) (hy1.trans hres)
@@ -716,7 +717,7 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
             (fun p hp => hkeys p (by simp [hp])) hcr (hSpMax.of_le (by omega)) hkRep₁ hchild
           exact ⟨y₂, hy₂.mono (by omega), hext₂, by omega,
             by simpa [MapAVL.get, heqf, hlt] using hopt⟩
-        · have hml := le_max_left l.height r.height
+        · have hml := le_max_left l.cachedHeight r.cachedHeight
           have htm := Nat.mul_le_mul_right (R.eqTime + R.ltTime + 22) hml
           have hsm := Nat.mul_le_mul_right (R.eqSpace + R.ltSpace) hml
           obtain ⟨y₂, hy₂, hext₂, hsp₂, hopt⟩ := ihl y₁ (hext₁.le.trans' hpos) (hy1.trans hres)
@@ -731,16 +732,16 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
 
 /-- Execute `mGetCode R` within `mGetTimeBudget cap R.eqTime R.ltTime` instructions and
 `mGetSpaceBudget cap R.eqSpace R.ltSpace` arena words, returning `ValRep (.opt v)` for
-`mapLookup OI eqE t.toList key`. -/
+`mapLookup OI eqE (MapAVL.toList t) key`. -/
 theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {w rOrd cap W : ℕ} {BRep : BaseRepr S w} {k v : Ty B}
     {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd)
     (hord : LawfulMapOrd OI eqE ltE) (key : k.denote S)
-    {t : MapAVL (k.denote S) (v.denote S)} (ht : t.Valid OI ltE) (hcap : t.size ≤ cap)
+    {t : MapAVL (k.denote S) (v.denote S)} (ht : MapAVL.Valid OI ltE t) (hcap : t.numNodes ≤ cap)
     (x : Data (11 + rOrd))
     (hpos : 1 ≤ x.regs (mGetHpReg rOrd)) (hzero : x.regs (mGetZeroReg rOrd) = 0)
     (hone : x.regs (mGetOneReg rOrd) = 1) (hW : W + max eqE.cost ltE.cost ≤ w)
-    (hkFits : k.Fits S W key) (hkeys : ∀ p ∈ t.toList, k.Fits S W p.1)
+    (hkFits : k.Fits S W key) (hkeys : ∀ p ∈ MapAVL.toList t, k.Fits S W p.1)
     (hSpace : Fits w (x.regs (mGetHpReg rOrd) + mGetSpaceBudget cap R.eqSpace R.ltSpace))
     (hkeyRep : ValRep BRep (x.regs (mGetHpReg rOrd)) x.mem k key (x.regs (mGetKeyReg rOrd)))
     (htRep : MapAVL.Rep w (x.regs (mGetHpReg rOrd)) x.mem
@@ -751,7 +752,7 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
         x.mem y.mem ∧
       y.regs (mGetHpReg rOrd) ≤ x.regs (mGetHpReg rOrd) + mGetSpaceBudget cap R.eqSpace R.ltSpace ∧
       ValRep BRep (y.regs (mGetHpReg rOrd)) y.mem (.opt v)
-        (mapLookup OI eqE t.toList key) (y.regs (mGetResReg rOrd)) := by
+        (mapLookup OI eqE (MapAVL.toList t) key) (y.regs (mGetResReg rOrd)) := by
   have hg0 : mGetHpReg rOrd = 0 := by fin_get
   have hg1 : mGetResReg rOrd = 1 := by fin_get
   have hg2 : mGetRootReg rOrd = 2 := by fin_get
@@ -764,7 +765,7 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
   rw [hg5] at hone
   rw [hg3] at hkeyRep
   rw [hg2] at htRep
-  have hhBd : t.height ≤ 2 * RAM.bitLength cap :=
+  have hhBd : t.cachedHeight ≤ 2 * RAM.bitLength cap :=
     MapAVL.height_le_two_mul_bitLength ht.2.1 ht.2.2 hcap
   set x₁ := x.set (mGetResReg rOrd) (x.regs (mGetZeroReg rOrd))
   set x₂ := x₁.set (mGetCurPtr rOrd) (x₁.regs (mGetRootReg rOrd))
@@ -789,7 +790,7 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
   have hx₂7 : x₂.regs 7 = x.regs 2 := by
     simp [x₂, x₁, hg7, hg2,
       Function.update_of_ne (by fin_get : (2 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
-  have hSp' : Fits w (x₂.regs 0 + t.height * (R.eqSpace + R.ltSpace) + 1) :=
+  have hSp' : Fits w (x₂.regs 0 + t.cachedHeight * (R.eqSpace + R.ltSpace) + 1) :=
     hSpace.of_le (by rw [hx₂0]; simp only [mGetSpaceBudget]; nlinarith)
   obtain ⟨y, hy, hext, hsp, hopt⟩ := mGetLoop_execWithin R key t x₂ (hx₂0 ▸ hpos) hx₂1 hx₂4 hx₂5
     hW hkFits hkeys ht.2.1 hSp' (by simpa [hx₂0, hx₂3, hx₂m] using hkeyRep)
