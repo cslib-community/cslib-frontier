@@ -6,13 +6,15 @@ Authors: Matthew Doty, Alexandre Rademaker
 
 module
 
--- `import all`: the bounded search behind deciding membership (`assignments`, `infixes`,
--- `MatchesWith`) is private; these examples check its indexing on concrete patterns.
+-- `import all`: the bounded search behind deciding membership (`MatchesWith`) is private; these
+-- examples check its indexing on concrete patterns.
 import all CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
 
 /-! Checks for the bounded search that decides membership in pattern languages over `ℕ`. The
-variables of the canonical renaming are numbered from `0`, so an assignment lists their values in
-order of first occurrence; the search ranges over assignments of `|p|` substrings of the string. -/
+canonical renaming labels each variable by the position of its first occurrence in `p.vars`, the
+variables listed with repetitions, so labels lie below `|p|` and may have gaps: `x₇ x₇ x₈` becomes
+`x₀ x₀ x₂`. An assignment gives the value of label `v` at position `v`; the search ranges over the
+sections of `|p|` copies of the sublists of the string. -/
 
 namespace CslibFrontierTests.InductiveInference.PatternsEffective
 
@@ -25,8 +27,24 @@ example : MatchesWith ([.inr 7, .inr 7] : Pattern ℕ) [0, 1, 0, 1] [[0, 1], [0]
   unfold MatchesWith
   decide
 
-/-- The same assignment lies in the search space: two substrings of `0 1 0 1`. -/
-example : [[0, 1], [0]] ∈ assignments (infixes [0, 1, 0, 1]) 2 := by
+/-- The same assignment lies in the search space: two sublists of `0 1 0 1`. -/
+example : [[0, 1], [0]] ∈ (List.replicate 2 [0, 1, 0, 1].sublists).sections := by
+  decide
+
+/-- Canonical labels can have gaps: `x₇ x₇ x₈` becomes `x₀ x₀ x₂`, since `x₈` first occurs at
+position `2` of the variable list `[7, 7, 8]`. -/
+example : canonical ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) = [.inr 0, .inr 0, .inr 2] := by
+  decide
+
+/-- With a gap, the value of `x₈` sits at position `2` of the assignment, and position `1` is
+unused: `0 0 1` matches `x₇ x₇ x₈` under `[[0], [5], [1]]`. -/
+example : MatchesWith ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) [0, 0, 1] [[0], [5], [1]] := by
+  unfold MatchesWith
+  decide
+
+/-- Putting the value of `x₈` at position `1` instead does not match. -/
+example : ¬MatchesWith ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) [0, 0, 1] [[0], [1], [5]] := by
+  unfold MatchesWith
   decide
 
 /-- An assignment with an empty entry does not match, even when the entry is unused. -/

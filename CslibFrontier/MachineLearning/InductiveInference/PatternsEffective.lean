@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.MachineLearning.InductiveInference.Patterns
 import CslibFrontier.Foundations.Computability.ComputablePred
+import CslibFrontier.Foundations.Data.List.Primrec
+import CslibFrontier.Foundations.Data.List.Sections
 
 /-!
 # Effective identification of pattern languages
@@ -20,9 +22,13 @@ total computable learner. This is a step towards Angluin's theorem that the patt
 identifiable from text [Angluin1980Patterns], milestone 5 of #8452. The proof goes through finite
 thickness, not through Angluin's algorithm, and the source was not checked.
 
-Membership is decided by a bounded search. A string `w` lies in the language of `p` exactly when
-some list of `|p|` nonempty substrings of `w`, used as the values of the variables `0, …, |p| - 1`
-of the canonical renaming of `p`, turns it into `w`.
+Membership is decided by a bounded search. The canonical renaming of `p` labels each variable by
+the position of its first occurrence in `p.vars`, the variables of `p` listed with repetitions, so
+its labels lie below `|p|` but may have gaps: `x₇ x₇ x₈` becomes `x₀ x₀ x₂`. A string `w` lies in
+the language of `p` exactly when some list of `|p|` nonempty sublists of `w`, the entry at position
+`v` used as the value of the label `v`, turns the canonical renaming into `w`. Entries at unused
+positions are only required to be nonempty. The candidate lists are the sections of `|p|` copies
+of `w.sublists`.
 
 ## Main definitions
 
@@ -48,52 +54,15 @@ variable {α : Type*}
 
 /-! ### The bounded search -/
 
-/-- The lists of length `n` with entries from `C`. -/
-private def assignments {β : Type*} (C : List β) (n : ℕ) : List (List β) :=
-  (fun acc ↦ C.flatMap fun u ↦ acc.map (u :: ·))^[n] [[]]
-
-private theorem assignments_succ {β : Type*} (C : List β) (n : ℕ) :
-    assignments C (n + 1) = C.flatMap fun u ↦ (assignments C n).map (u :: ·) :=
-  Function.iterate_succ_apply' _ _ _
-
-private theorem mem_assignments {β : Type*} {C : List β} {n : ℕ} {g : List β} :
-    g ∈ assignments C n ↔ g.length = n ∧ ∀ u ∈ g, u ∈ C := by
-  induction n generalizing g with
-  | zero => cases g <;> simp [assignments]
-  | succ n ih =>
-    rw [assignments_succ]
-    simp only [List.mem_flatMap, List.mem_map]
-    constructor
-    · rintro ⟨u, hu, g', hg', rfl⟩
-      obtain ⟨hl, hm⟩ := ih.mp hg'
-      exact ⟨by simp [hl], List.forall_mem_cons.mpr ⟨hu, hm⟩⟩
-    · rintro ⟨hl, hm⟩
-      cases g with
-      | nil => simp at hl
-      | cons u g' =>
-        exact ⟨u, hm u List.mem_cons_self, g',
-          ih.mpr ⟨by simpa using hl, fun x hx ↦ hm x (List.mem_cons_of_mem _ hx)⟩, rfl⟩
-
-/-- The substrings (infixes) of `w`, with repetitions. -/
-private def infixes (w : List α) : List (List α) :=
-  (List.range (w.length + 1)).flatMap fun i ↦
-    (List.range (w.length + 1)).map fun j ↦ (w.drop i).take j
-
-private theorem mem_infixes_of_isInfix {u w : List α} (h : u <:+: w) : u ∈ infixes w := by
-  obtain ⟨s, t, rfl⟩ := h
-  simp only [infixes, List.mem_flatMap, List.mem_range, List.mem_map]
-  refine ⟨s.length, by simp; omega, u.length, by simp; omega, ?_⟩
-  rw [List.append_assoc, List.drop_left, List.take_left]
-
 /-- An assignment `g` of strings to the variables `0, …, |g| - 1` **matches** `w` against `p`:
 its strings are nonempty, and substituting them into the canonical renaming of `p` gives `w`. -/
 private def MatchesWith (p : Pattern α) (w : List α) (g : List (List α)) : Prop :=
   (∀ u ∈ g, u ≠ []) ∧ p.canonical.subst (fun v ↦ g.getD v []) = w
 
 /-- The bounded search for membership: `w` lies in the language of `p` exactly when an assignment
-of `|p|` substrings of `w` matches it against `p`. -/
+of `|p|` sublists of `w` matches it against `p`. -/
 private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
-    w ∈ p.language ↔ ∃ g ∈ assignments (infixes w) p.length, MatchesWith p w g := by
+    w ∈ p.language ↔ ∃ g ∈ (List.replicate p.length w.sublists).sections, MatchesWith p w g := by
   constructor
   · intro hw
     have hlen := length_le_of_mem_language hw
@@ -105,12 +74,13 @@ private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
     have hg : ∀ v < p.length, g.getD v [] =
         if (.inr v : α ⊕ ℕ) ∈ p.canonical then f v else p.canonical.subst f := fun v hv ↦ by
       simp [g, List.getD_eq_getElem?_getD, hv]
-    refine ⟨g, mem_assignments.mpr ⟨by simp [g], fun u hu ↦ ?_⟩, fun u hu ↦ ?_, ?_⟩
+    refine ⟨g, List.mem_sections_replicate.mpr ⟨by simp [g], fun u hu ↦ ?_⟩, fun u hu ↦ ?_, ?_⟩
     · obtain ⟨v, -, rfl⟩ := List.mem_map.mp hu
+      rw [List.mem_sublists]
       split_ifs with hv
-      · refine mem_infixes_of_isInfix (List.infix_of_mem_flatten ?_)
+      · refine (List.infix_of_mem_flatten ?_).sublist
         exact List.mem_map.mpr ⟨.inr v, hv, rfl⟩
-      · exact mem_infixes_of_isInfix (List.infix_refl _)
+      · exact List.Sublist.refl _
     · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hu
       split_ifs with hvar
       · exact hf v hvar
@@ -119,7 +89,7 @@ private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
     · exact subst_congr fun v hv ↦ by
         simp only [hg v (lt_length_of_mem_canonical hv), hv, ↓reduceIte]
   · rintro ⟨g, hg, hne, rfl⟩
-    obtain ⟨hl, -⟩ := mem_assignments.mp hg
+    obtain ⟨hl, -⟩ := List.mem_sections_replicate.mp hg
     rw [← language_canonical]
     refine ⟨_, fun v hv ↦ ?_, rfl⟩
     have hvg : v < g.length := hl ▸ lt_length_of_mem_canonical hv
@@ -129,23 +99,6 @@ private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
 /-! ### Computability -/
 
 variable [Primcodable α]
-
-private theorem primrec_assignments {β : Type*} [Primcodable β] :
-    Primrec₂ (assignments : List β → ℕ → List (List β)) :=
-  (Primrec.nat_iterate (h := fun (q : List β × ℕ) acc ↦ q.1.flatMap fun u ↦ acc.map (u :: ·))
-    Primrec.snd (Primrec.const [[]])
-    (Primrec.list_flatMap (Primrec.fst.comp Primrec.fst)
-      (Primrec.list_map (Primrec.snd.comp Primrec.fst)
-        (Primrec.list_cons.comp (Primrec.snd.comp Primrec.fst) Primrec.snd).to₂).to₂).to₂).of_eq
-    fun _ ↦ rfl
-
-private theorem primrec_infixes : Primrec (infixes : List α → List (List α)) :=
-  Primrec.list_flatMap (Primrec.list_range.comp (Primrec.succ.comp Primrec.list_length))
-    (Primrec.list_map (Primrec.list_range.comp (Primrec.succ.comp
-      (Primrec.list_length.comp Primrec.fst)))
-      (Primrec.list_take.comp Primrec.snd
-        (Primrec.list_drop.comp (Primrec.snd.comp Primrec.fst)
-          (Primrec.fst.comp Primrec.fst))).to₂).to₂
 
 private theorem primrec_subst :
     Primrec₂ fun (g : List (List α)) (p : Pattern α) ↦ p.subst fun v ↦ g.getD v [] := by
@@ -189,8 +142,9 @@ theorem computablePred_mem_language :
       (primrec_canonical.comp (Primrec.fst.comp Primrec.fst))).to_comp
       (Primrec.snd.comp Primrec.fst).to_comp
   refine (ComputablePred.exists_mem_list (p := fun q g ↦ MatchesWith q.1 q.2 g)
-    (hne.and heq) (primrec_assignments.comp (primrec_infixes.comp Primrec.snd)
-      (Primrec.list_length.comp Primrec.fst)).to_comp).of_eq fun q ↦ ?_
+    (hne.and heq) (Primrec.list_sections.comp (Primrec.list_replicate.comp
+      (Primrec.list_length.comp Primrec.fst)
+      (Primrec.list_sublists.comp Primrec.snd))).to_comp).of_eq fun q ↦ ?_
   exact mem_language_iff_exists.symm
 
 /-! ### The indexed family -/
