@@ -68,13 +68,16 @@ assumptions (#9897, #9896); nothing here is about the sampled loop.
 * **R5 at the nominal gain** (`pll2_R5`): after a step of the requested output frequency by
   `|Δ| ≤ 10 MHz` from lock, `|f_VCO (t) - Δ| ≤ 1 kHz` for `t ≥ 500 µs`, for every trajectory of
   the circuit, from a certified decay envelope of the realization (`pllDecay`) at the rate
-  `40 000 s⁻¹`. Numerically (untrusted) the response is within `1 kHz` after `190 µs`.
+  `40 000 s⁻¹`. Numerically (untrusted) the response is within `1 kHz` after `190 µs`. A step
+  band on the same realization certifies `200 µs` (`CslibFrontierTests.PLLStepBand`).
 
 ## Not certified here
 
 R4, R6 and R5 for every `κ` of the box (#9894 milestone 2; numerically the worst cases are
-`3.37 dB`, `-16.45 dB` and `465 µs`), step bands (#9372), the requirement rows of #9678, and
-anything about acquisition or the sampled loop.
+`3.37 dB`, `-16.45 dB` and `465 µs`; R4 and R6 over the box are `CslibFrontierTests.PLLGainBox`,
+for the rational closed loop), the requirement rows of #9678, and anything about acquisition or
+the sampled loop. Step bands (#9372) for the nominal loop and the ends of the box are
+`CslibFrontierTests.PLLStepBand`.
 -/
 
 set_option linter.privateModule false
