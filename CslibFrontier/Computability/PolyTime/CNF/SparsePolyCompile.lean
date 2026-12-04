@@ -1229,11 +1229,11 @@ theorem computableInPolyTime_varDegree :
   unfold varDegree; fun_prop
 
 /-- Finding the first heavy variable `v < n` with `varDegree v sys > b₀` (`n` in unary, `b₀` in
-binary, result in `encOption encNat`) is polynomial-time. -/
+binary, result in `encSilentOption encNat`) is polynomial-time. -/
 theorem computableInPolyTime_findHeavyVar :
     ComputableInPolyTime
       (fun (((n, b), sys) : (ℕ × ℕ) × List (List (List ℕ))) => findHeavyVar n b sys)
-      (encProd (encProd encUnary encNat) encSparseSystem) (encOption encNat) := by
+      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encNat) := by
   let eSys := encList (encList (encList encNat))
   have hdeg := computableInPolyTime_varDegree
   have hrange : ComputableInPolyTime
@@ -1246,7 +1246,7 @@ theorem computableInPolyTime_findHeavyVar :
     binary_lt' ((fst _ _).fst'.snd')
       (unary_to_binary.comp (hdeg.comp ((snd _ _).prod ((fst _ _).snd'))))
   have hfind := findWithInput (test := fun x v => decide (x.1.2 < varDegree v x.2)) hrange hpred
-  refine hfind.of_enc_eq fun ⟨⟨_, _⟩, _⟩ => congrArg (encOption encNat) ?_
+  refine hfind.of_enc_eq fun ⟨⟨_, _⟩, _⟩ => congrArg (encSilentOption encNat) ?_
   rw [List.map_id']; rfl
 
 @[fun_prop]
@@ -1255,7 +1255,8 @@ theorem computableInPolyTime_findHeavyVar_apply {α : Type} {encIn : α ↪ List
     (hn : ComputableInPolyTime fn encIn encUnary)
     (hb : ComputableInPolyTime fb encIn encNat)
     (hsys : ComputableInPolyTime fsys encIn encSparseSystem) :
-    ComputableInPolyTime (fun x => findHeavyVar (fn x) (fb x) (fsys x)) encIn (encOption encNat) :=
+    ComputableInPolyTime (fun x => findHeavyVar (fn x) (fb x) (fsys x)) encIn
+      (encSilentOption encNat) :=
   by exact computableInPolyTime_findHeavyVar.comp ((hn.prod hb).prod hsys)
 
 /-- Substituting `x_v = val` into a sparse `𝔽₂` equation (`restrictEquation`) is polynomial-time. -/
