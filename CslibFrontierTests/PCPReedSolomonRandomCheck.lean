@@ -37,17 +37,38 @@ private theorem interpret_uniformBool (tape : List Bool) :
     tape.drop 1) = _
   rw [Equiv.symm_apply_apply]
 
+private theorem interpret_sampleList_append (mask suffix : List Bool) :
+    (OracleComp.interpret tapeOracle (BitString.sampleList mask.length)).run (mask ++ suffix) =
+      (mask, suffix) := by
+  induction mask with
+  | nil => rfl
+  | cons bit mask ih =>
+    simp only [List.length_cons, List.cons_append, BitString.sampleList,
+      OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+      interpret_uniformBool, List.headD_cons, List.drop_succ_cons, List.drop_zero]
+    dsimp only [Bind.bind, Pure.pure, Id.instMonad]
+    rw [ih]
+
 private theorem interpret_sampleList (tape : List Bool) :
     (OracleComp.interpret tapeOracle (BitString.sampleList tape.length)).run tape =
       (tape, []) := by
-  induction tape with
-  | nil => rfl
-  | cons bit tape ih =>
-    simp only [List.length_cons, BitString.sampleList, OracleComp.interpret_bind,
-      OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, interpret_uniformBool,
-      List.headD_cons, List.drop_succ_cons, List.drop_zero]
-    dsimp only [Bind.bind, Pure.pure, Id.instMonad]
-    rw [ih]
+  simpa only [List.append_nil] using interpret_sampleList_append tape []
+
+private theorem interpret_sampleReedSolomonPathStep
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool))
+    (row : Bool) (mask suffix : List Bool)
+    (hmask : mask.length = reedSolomonMaskLength parent.length row) :
+    (OracleComp.interpret tapeOracle (sampleReedSolomonPathStep width table parent)).run
+        (row :: (mask ++ suffix)) =
+      (reedSolomonPathStep width table parent row mask, suffix) := by
+  simp only [sampleReedSolomonPathStep, OracleComp.interpret_bind, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, interpret_uniformBool, List.headD_cons, List.drop_succ_cons,
+    List.drop_zero]
+  change (fun result : List Bool × List Bool =>
+    (reedSolomonPathStep width table parent row result.1, result.2))
+      ((OracleComp.interpret tapeOracle
+        (BitString.sampleList (reedSolomonMaskLength parent.length row))).run (mask ++ suffix)) = _
+  rw [← hmask, interpret_sampleList_append]
 
 private def firstRowLabel {F : Type} [Field F] [Algebra (ZMod 2) F]
     {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F} :
@@ -205,6 +226,21 @@ example :
     row.frame.choice = word 6 ∧ row.child = parent.take 5 ++ [word 6] ∧
       col.frame.choice = [true, false, false] ∧
       col.child = [[false, true, true], [false, true, false]] := by
+  decide +kernel
+
+-- At dimension seven the row reads four coefficients and the column reads five.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    let suffix := [true, false]
+    let step := OracleComp.interpret tapeOracle (sampleReedSolomonPathStep 7 [] parent)
+    let row := step.run (true :: ([false, false, false, true] ++ suffix))
+    let column := step.run (false :: ([false, false, false, false, true] ++ suffix))
+    row.1.frame.choice = word 6 ∧ row.2 = suffix ∧
+      column.1.frame.choice = word 4 ∧ column.2 = suffix := by
+  dsimp only
+  rw [interpret_sampleReedSolomonPathStep _ _ _ true _ _ (by decide),
+    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
   decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
