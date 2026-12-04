@@ -173,7 +173,7 @@ private theorem computableInPolyTime_encodedFromTable {γ : Type} {encIn : γ �
       encIn (encList encUnary) := by
     refine filterWithInput hrange ?_
     have hget : ComputableInPolyTime (fun p : γ × ℕ => (ans p.1)[p.2]?)
-        (encProd encIn encUnary) (encOption encBool) :=
+        (encProd encIn encUnary) (encSilentOption encBool) :=
       bitsGetElem? (hans.comp (fst encIn encUnary)) (snd encIn encUnary)
     exact (optionGetDWithInput hget (const false)).of_enc_eq fun p => by
       simp [List.getD_eq_getElem?_getD]

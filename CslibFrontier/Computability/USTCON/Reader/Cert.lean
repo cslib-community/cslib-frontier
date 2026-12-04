@@ -210,11 +210,12 @@ private theorem atRootT_inSpace : ComputableInSpace
 
 /-- The address on tuples. -/
 private theorem addrT_inSpace :
-    ComputableInSpace (fun x : Tuple ↦ addr (State.ofTuple x)) encTuple (encOption encNat)
+    ComputableInSpace (fun x : Tuple ↦ addr (State.ofTuple x)) encTuple (encSilentOption encNat)
       fun x => stepBudget (x, false) := by
   have hc (k : Ctl) := hCtlFinite (encB := encBool) fun k' ↦ decide (k' = k)
   have hbase := atRootT_inSpace
-  have none' := budget_const (encB := encOption encNat) (encIn := encStepIn) (Bs := stepBudget)
+  have none' := budget_const (encB := encSilentOption encNat) (encIn := encStepIn)
+    (Bs := stepBudget)
     none
   have hhdr := budget_natAdd (budget_natAdd (budget_natAdd hN hS) hT) (budget_const 3)
   have h := budget_ite (hc .hdrN) (budget_optionSome hCnt) (budget_ite (hc .hdrS)
@@ -423,7 +424,7 @@ theorem halt_inSpace : ComputableInSpace machine.halt encState encBool stateBudg
   (haltT_inSpace.of_encIn_eq State.toTuple fun _ ↦ rfl).of_enc_eq fun _ ↦ rfl
 
 /-- The address of `machine` is computable within the space budget of the state. -/
-theorem addr_inSpace : ComputableInSpace machine.addr encState (encOption encNat)
+theorem addr_inSpace : ComputableInSpace machine.addr encState (encSilentOption encNat)
     stateBudget :=
   (addrT_inSpace.of_encIn_eq State.toTuple fun _ ↦ rfl).of_enc_eq fun _ ↦ rfl
 

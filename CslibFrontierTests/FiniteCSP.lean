@@ -106,7 +106,7 @@ example : (triangleCSP.toBoolean 3 3).numVars ≤ 3 * CSP.bitWidth 3 :=
 example :
     ComputableInPolyTime (fun x : DeclaredCSP Unit => x.formula.toBoolean 3 x.numVars)
       (encDeclaredCSP encUnit)
-      (encCSP (encOption encUnit) encNat) :=
+      (encCSP (encSilentOption encUnit) encNat) :=
   CSP.computableInPolyTime_toBoolean encUnit 3
 
 example :
@@ -115,14 +115,14 @@ example :
         { numVars := x.numVars * CSP.bitWidth 3
           formula := x.formula.toBoolean 3 x.numVars : DeclaredCSP (Option Unit) })
       (encDeclaredCSP encUnit)
-      (encDeclaredCSP (encOption encUnit)) :=
+      (encDeclaredCSP (encSilentOption encUnit)) :=
   CSP.computableInPolyTime_toBooleanDeclared encUnit 3
 
 example :
     PolyBounded
       (fun x : DeclaredCSP Unit => (encDeclaredCSP encUnit x).length)
       (fun x : DeclaredCSP Unit =>
-        (encDeclaredCSP (encOption encUnit)
+        (encDeclaredCSP (encSilentOption encUnit)
           { numVars := x.numVars * CSP.bitWidth 3
             formula := x.formula.toBoolean 3 x.numVars }).length) :=
   CSP.polyBounded_length_toBooleanDeclared encUnit 3
