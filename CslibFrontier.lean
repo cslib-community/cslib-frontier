@@ -5966,6 +5966,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 public import CslibFrontier.Crypto.Computational.UnitSampling
@@ -6081,6 +6082,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Height
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CoinReplay
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
 public import CslibFrontier.Foundations.BooleanAnalysis.Variance
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.RoutingValues
