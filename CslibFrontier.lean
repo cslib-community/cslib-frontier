@@ -3573,6 +3573,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Computability.Complexity.Problems.TMSAT
+public import CslibFrontier.Crypto.Computational.SIS.MR07Asymptotic
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Computability.PCP.Encoded.SelectedComposition
 public import CslibFrontier.Foundations.BooleanAnalysis.Majority
