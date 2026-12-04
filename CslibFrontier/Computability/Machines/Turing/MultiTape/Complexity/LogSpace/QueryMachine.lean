@@ -95,7 +95,7 @@ open MultiTapeTM in
 `none` past the end of the input. The state is framed and the optional bit takes at most two
 bits, so the encoded length is `2 * (encS s).length + 1` plus at most `2`. -/
 abbrev encStateRead {τ : Type} (encS : τ ↪ List Bool) : τ × Option Bool ↪ List Bool :=
-  encProd encS (encOption encBool)
+  encProd encS (encSilentOption encBool)
 
 variable {σ : Type*} (M : QueryMachine σ) (w : List Bool)
 
@@ -264,7 +264,7 @@ open MultiTapeTM ComputableInSpace
 
 /-- The encoding of the states of a pass. -/
 abbrev encPass {τ : Type} (encS : τ ↪ List Bool) : PassState τ ↪ List Bool :=
-  encProd encS (encProd encNat (encOption encBool))
+  encProd encS (encProd encNat (encSilentOption encBool))
 
 variable {σ' : Type} {M' : QueryMachine σ'} {encS' : σ' ↪ List Bool}
 
@@ -326,7 +326,7 @@ open MultiTapeTM
 theorem length_encPass_le {τ : Type} (encS : τ ↪ List Bool) (q : PassState τ) :
     (encPass encS q).length ≤ 2 * (encS q.1).length + 2 * (encNat q.2.1).length + 4 := by
   obtain ⟨s, j, fd⟩ := q
-  have : (encOption encBool fd).length ≤ 2 := by cases fd <;> simp
+  have : (encSilentOption encBool fd).length ≤ 2 := by cases fd <;> simp
   enc_len
 
 end Simulation
@@ -369,7 +369,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       exact hS a _ le_rfl
   -- the parts of the simulation
   have hrest : ComputableInSpace (fun _ : α => ((0, none) : ℕ × Option Bool)) enc
-      (encProd encNat (encOption encBool)) S :=
+      (encProd encNat (encSilentOption encBool)) S :=
     ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     ComputableInSpace.budget_prod hinit hrest

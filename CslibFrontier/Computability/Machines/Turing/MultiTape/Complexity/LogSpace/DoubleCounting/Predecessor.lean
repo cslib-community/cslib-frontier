@@ -86,7 +86,7 @@ enc_structure encState : State where
   context : encContext, cursor : encNat, count : encNat, memberPhase : encBool, rejected : encBool
 
 /-- A framed caller followed by an optional Boolean return value. -/
-abbrev encAdvance := encProd encState (encOption encBool)
+abbrev encAdvance := encProd encState (encSilentOption encBool)
 
 /-- Start before the first adjacency query. -/
 @[expose] def initial (ctx : Context) : State := ⟨ctx, 0, 0, false, false⟩
@@ -269,13 +269,13 @@ theorem halted_inSpace : ComputableInSpace halted encState encBool
 
 private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : State → τ)
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length)) :
-    ComputableInSpace (request start) encState (encOption encT)
+    ComputableInSpace (request start) encState (encSilentOption encT)
       (fun q => (encState q).length) := by
   have := halted_inSpace
   space [request]
 
 private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : τ → Option Bool)
-    (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length)) :
+    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length)) :
     ComputableInSpace (fun p : State × τ => resume answer p.1 p.2)
       (encProd encState encT) encState (fun p => (encProd encState encT p).length) := by
   have := advance_inSpace
@@ -289,11 +289,11 @@ theorem machine_next_inSpace {τ : Type} (encT : τ ↪ List Bool)
       (fun p => (QueryMachine.encStateRead encT p).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length))
-    (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length)) :
+    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length)) :
     ComputableInSpace (machine ctx N start answer).next
       (QueryMachine.encStateRead (encMachineState encT)) (encMachineState encT)
       (fun p => (QueryMachine.encStateRead (encMachineState encT) p).length) :=
-  QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (fst encState (encOption encBool)) hn hh
+  QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (fst encState (encSilentOption encBool)) hn hh
     (request_inSpace encT start hs) (resume_inSpace encT answer ha)
 
 /-- The active callee reads the original input; request construction has its own certificate. -/

@@ -49,7 +49,7 @@ variable [Finite Q]
 /-- Parsing, validation and replay initialization all use native space linear in the actual
 encoded arguments. The certificate is uniform in all numeric metadata and label contents. -/
 theorem load_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (load (k := k) e) encArgs (encOption (encConfig (k := k) (Q := Q)))
+    ComputableInSpace (load (k := k) e) encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
       (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
@@ -65,9 +65,9 @@ theorem load_inSpace (e : Q ≃ Fin s) :
   have hload := budget_comp_linear (QueryReplay.Load.load_inSpace (k := k) (Q := Q)) hargs
   have hsome := budget_comp_linear
     (of_inO (ComputableInDegree.optionSome (enc₁ := (encConfig (k := k) (Q := Q)))
-      (enc := encOption (encConfig (k := k) (Q := Q)))).inO_one) hload
+      (enc := encSilentOption (encConfig (k := k) (Q := Q)))).inO_one) hload
   refine (budget_ite (budget_optionIsSome hp) hsome
-    (budget_const (encB := encOption (encConfig (k := k) (Q := Q))) none)).of_enc_eq ?_
+    (budget_const (encB := encSilentOption (encConfig (k := k) (Q := Q))) none)).of_enc_eq ?_
   intro a
   rcases a with ⟨N, b, origins, word⟩
   cases h : Encoding.NativeChecked.parse (k := k) e (b, word) <;>

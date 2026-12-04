@@ -145,7 +145,7 @@ theorem bitsGetElem? {α : Type} {input : α ↪ List Bool}
     {list : α → List Bool} {index : α → ℕ}
     (hlist : ComputableInPolyTime list input encBits)
     (hindex : ComputableInPolyTime index input encUnary) :
-    ComputableInPolyTime (fun x => (list x)[index x]?) input (encOption encBool) :=
+    ComputableInPolyTime (fun x => (list x)[index x]?) input (encSilentOption encBool) :=
   getElem? hlist hindex
 
 /-- Repeat a fixed bit a unary number of times. -/

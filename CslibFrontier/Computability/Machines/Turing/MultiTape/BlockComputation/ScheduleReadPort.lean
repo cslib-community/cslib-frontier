@@ -62,7 +62,7 @@ theorem port_inSpace (k c : ℕ) :
 /-- Native optional provider ports include the predecessor search and use only actual binary
 argument storage. A missing predecessor remains absent. -/
 theorem providerPort_inSpace (k c : ℕ) :
-    ComputableInSpace (providerPort k c) encSearchArgs (encOption (encFinite (Fin 3)))
+    ComputableInSpace (providerPort k c) encSearchArgs (encSilentOption (encFinite (Fin 3)))
       (fun a => (encSearchArgs a).length) := by
   have hs := fst encNat (encProd encNat encNat)
   have ht := snd encNat (encProd encNat encNat)
@@ -72,10 +72,10 @@ theorem providerPort_inSpace (k c : ℕ) :
   have hj := budget_optionGetD 0 hsearch
   have hp := budget_comp_linear (port_inSpace k c)
     (budget_prod hs (budget_prod hi (budget_prod hd hj)))
-  have hsome := budget_finite (encC := encOption (encFinite (Fin 3))) some hp
+  have hsome := budget_finite (encC := encSilentOption (encFinite (Fin 3))) some hp
   have hnone :=
     budget_const (encIn := encSearchArgs) (Bs := fun a => (encSearchArgs a).length)
-      (encB := encOption (encFinite (Fin 3))) none
+      (encB := encSilentOption (encFinite (Fin 3))) none
   refine (budget_ite (budget_optionIsSome hsearch) hsome hnone).of_enc_eq ?_
   rintro ⟨σ, i, δ⟩
   cases ht : search k c (σ, i, δ) <;> simp [providerPort, ht]

@@ -130,17 +130,17 @@ theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p
 /-- All components of the accessor have native certificates in the small stored state. -/
 theorem components_inSpace (d : Data) :
     ComputableInSpace (machine d).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine d).next (encProd encState (encOption encBool)) encState
-      (fun p => (encProd encState (encOption encBool) p).length) ∧
-    ComputableInSpace (machine d).emit (encProd encState (encOption encBool)) encBits
-      (fun p => (encProd encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine d).next (encProd encState (encSilentOption encBool)) encState
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
+    ComputableInSpace (machine d).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine d).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine d).finish encState encBits (fun s => (encState s).length) := by
   have hid := budget_id (enc := encState) (.refl _)
-  have hstate := fst encState (encOption encBool)
+  have hstate := fst encState (encSilentOption encBool)
   have hdata := encState_data_budget hstate
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encOption encBool))
+    (snd encState (encSilentOption encBool))
   have ha := budget_comp_linear answer_inSpace (budget_prod hdata hb)
   exact ⟨encData_address_budget (encState_data_budget hid),
     encState_mk_budget hdata (budget_const true),
