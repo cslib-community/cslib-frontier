@@ -422,6 +422,13 @@ private def zkLoopCaps (k : ZKLoopConsts)
   let noteMax := zkNoteMax nfCap balCap openCap comCap refCap sigCap
   ⟨nfCap, openCap, comCap, sigCap, balCap, refCap, roundMax, qMax, piMax, stepMax, stMax, noteMax⟩
 
+private abbrev ZKLoopCapsPoly {γ : Type} (eg : γ ↪ List Bool) (caps : γ → ZKLoopCaps) : Prop :=
+  ComputableInPolyTime (fun x => (caps x).balCap) eg encUnary ∧
+  ComputableInPolyTime (fun x => (caps x).refCap) eg encUnary ∧
+  ComputableInPolyTime (fun x => (caps x).roundMax) eg encUnary ∧
+  ComputableInPolyTime (fun x => (caps x).stMax) eg encUnary ∧
+  ComputableInPolyTime (fun x => (caps x).noteMax) eg encUnary
+
 private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopConsts)
     {n ckLen pkLen ctxLen initStLen initRound nf0 open0 com0 sig0 bal0 ref0 : γ → ℕ}
     (hn : ComputableInPolyTime n eg encUnary)
@@ -436,13 +443,8 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
     (hsig0 : ComputableInPolyTime sig0 eg encUnary)
     (hbal0 : ComputableInPolyTime bal0 eg encUnary)
     (href0 : ComputableInPolyTime ref0 eg encUnary) :
-    let caps := fun x => zkLoopCaps k (n x) (ckLen x) (pkLen x) (ctxLen x) (initStLen x)
-      (initRound x) (nf0 x) (open0 x) (com0 x) (sig0 x) (bal0 x) (ref0 x)
-    ComputableInPolyTime (fun x => (caps x).balCap) eg encUnary ∧
-    ComputableInPolyTime (fun x => (caps x).refCap) eg encUnary ∧
-    ComputableInPolyTime (fun x => (caps x).roundMax) eg encUnary ∧
-    ComputableInPolyTime (fun x => (caps x).stMax) eg encUnary ∧
-    ComputableInPolyTime (fun x => (caps x).noteMax) eg encUnary := by
+    ZKLoopCapsPoly eg fun x => zkLoopCaps k (n x) (ckLen x) (pkLen x) (ctxLen x) (initStLen x)
+      (initRound x) (nf0 x) (open0 x) (com0 x) (sig0 x) (bal0 x) (ref0 x) := by
   let nfCap x := max (nf0 x) (k.nfL (n x))
   let openCap x := max (open0 x) (k.openL (n x))
   let comCap x := max (com0 x) (k.comL (n x) (ckLen x) (ctxLen x))
@@ -480,6 +482,17 @@ private theorem zkLoopCaps_poly {γ : Type} {eg : γ ↪ List Bool} (k : ZKLoopC
       (fun x => zkNoteMax (nfCap x) (balCap x) (openCap x) (comCap x) (refCap x) (sigCap x))
       eg encUnary := by dsimp only [zkNoteMax]; fun_prop
   exact ⟨hbalCap, hrefCap, hroundMax, hstMax, hnoteMax⟩
+
+private theorem zkLoop_st_le_stMax
+    {k : ZKLoopConsts} {n ckLen pkLen ctxLen initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      rounds idx stLen : ℕ}
+    (hrounds : rounds ≤ k.cr * (n + 1) ^ k.dr) (hidx : idx ≤ rounds)
+    (hst : stLen ≤ initStLen + idx * (zkLoopCaps k n ckLen pkLen ctxLen initStLen initRound
+      nf0 open0 com0 sig0 bal0 ref0).stepMax) :
+    stLen ≤ (zkLoopCaps k n ckLen pkLen ctxLen initStLen initRound
+      nf0 open0 com0 sig0 bal0 ref0).stMax := by
+  dsimp only [zkLoopCaps]
+  exact hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (hidx.trans hrounds)) _)
 
 private structure ZKSpendPolyWitness
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
@@ -575,33 +588,29 @@ private theorem zkSpend_step_noteOk_and_st_bounds
     (hsigVerifyBound : ∀ n pk msg sig, S.verify pk msg sig = true →
       sig.length ≤ sigVerifyBound n (pk.length + msg.length))
     {cr dr n pkInitLen ctxInitLen initStLen initRound nf0 open0 com0 sig0 bal0 ref0
-      roundIdx idx bal ref refund tPrime debit : ℕ}
-    {ck pk ctx nf r noteSig nfPrime rPrime pi st choiceSt respSt sig : List Bool}
+      rounds roundIdx idx bal ref refund tPrime debit : ℕ}
+    {ck pk ctx nf r com noteSig nfPrime rPrime pi st choiceSt respSt sig : List Bool}
     (hpk : pk.length = pkInitLen) (hctx : ctx.length = ctxInitLen)
-    (hnf : nf.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-      initRound nf0 open0 com0 sig0 bal0 ref0).nfCap)
-    (hbal : (encNat bal).length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).balCap)
-    (hopen : r.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-      initRound nf0 open0 com0 sig0 bal0 ref0).openCap)
-    (href : (encNat ref).length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).refCap)
-    (hnoteSig : noteSig.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).sigCap)
+    (hnote :
+      let caps := zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
+        initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      zkNoteOk caps.nfCap caps.balCap caps.openCap caps.comCap caps.refCap caps.sigCap
+        ⟨nf, bal, r, com, ref, noteSig⟩)
     (hnfP : nfPrime ∈ (ProbComp.eval (nfGen n)).support)
     (hrP : rPrime ∈ (ProbComp.eval (Com.openSample n)).support)
     (htP_lt : tPrime < bound n) (hdeb_lt : debit < bound n) (href_lt : refund < bound n)
     (hver : S.verify pk (tag n
       (Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime) refund) sig = true)
-    (hround : roundIdx ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-      initRound nf0 open0 com0 sig0 bal0 ref0).roundMax)
+    (hrounds : rounds ≤ cr * (n + 1) ^ dr) (hidx : idx < rounds)
+    (hroundEq : roundIdx = initRound + idx)
     (hqpi : some pi ∈ (queryProofWord proofBound n ck
       (.spend ⟨pk, ctx, nf, debit,
         Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime⟩)
       (.spend ⟨bal, r, ref, noteSig, nfPrime, tPrime, rPrime⟩)).support)
-    (hst : st.length ≤ initStLen + idx *
-      (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-        initRound nf0 open0 com0 sig0 bal0 ref0).stepMax)
+    (hst :
+      let caps := zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
+        initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      st.length ≤ initStLen + idx * caps.stepMax)
     (hchg : choiceSt.length ≤ st.length + W.cg * (n + roundIdx + 1) ^ W.dg)
     (hfin : respSt.length ≤ choiceSt.length +
       W.cg * (n + roundIdx + nf.length + (encNat debit).length +
@@ -619,13 +628,13 @@ private theorem zkSpend_step_noteOk_and_st_bounds
     nf0 open0 com0 sig0 bal0 ref0
   let cPrime := Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime
   let tagWord := tag n cPrime refund
-  have hnf_c : nf.length ≤ caps.nfCap := hnf
-  have hbal_c : (encNat bal).length ≤ caps.balCap := hbal
-  have hopen_c : r.length ≤ caps.openCap := hopen
-  have href_c : (encNat ref).length ≤ caps.refCap := href
-  have hnoteSig_c : noteSig.length ≤ caps.sigCap := hnoteSig
-  have hround_c : roundIdx ≤ caps.roundMax := hround
-  have hst_c : st.length ≤ initStLen + idx * caps.stepMax := hst
+  change zkNoteOk caps.nfCap caps.balCap caps.openCap caps.comCap caps.refCap caps.sigCap
+    ⟨nf, bal, r, com, ref, noteSig⟩ at hnote
+  change st.length ≤ initStLen + idx * caps.stepMax at hst
+  obtain ⟨hnf_c, hbal_c, hopen_c, _, href_c, hnoteSig_c⟩ := hnote
+  dsimp only at hnf_c hbal_c hopen_c href_c hnoteSig_c
+  have hround_c : roundIdx ≤ caps.roundMax := by
+    dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]; omega
   have hnfP_raw := W.hnfLen n nfPrime hnfP
   have hrP_raw := W.hopenLen n rPrime hrP
   have hbnd_raw := W.hbLen n
@@ -637,50 +646,37 @@ private theorem zkSpend_step_noteOk_and_st_bounds
   have hrefB : (encNat refund).length ≤ W.cb * (n + 1) ^ W.db :=
     (length_encNat_mono href_lt.le).trans hbnd_raw
   have hcP : cPrime.length ≤ k.comL n ck.length ctxInitLen := by
-    have hevalBound := W.hevalLen (n, ck, encCommitMsg ⟨nfPrime, ctx, tPrime⟩, rPrime)
-    simp only [encBits_apply, encUnary_apply, List.length_replicate, length_encProd] at hevalBound
+    have h := W.hevalLen (n, ck, encCommitMsg ⟨nfPrime, ctx, tPrime⟩, rPrime)
+    simp only [encBits_apply, encUnary_apply, List.length_replicate, length_encProd] at h
     have hm := length_encCommitMsg_le nfPrime ctx tPrime
     dsimp only [k, ZKLoopConsts.comL, zkComL, ZKLoopConsts.nfL, ZKLoopConsts.openL,
       ZKLoopConsts.bndBitsL, ZKSpendPolyWitness.toConsts]
-    have harg : 2 * n + 1 + (2 * ck.length + 1 +
-        (2 * (encCommitMsg ⟨nfPrime, ctx, tPrime⟩).length + 1 + rPrime.length)) + 1 ≤
-        2 * n + 2 * ck.length + 4 * (W.cnf * (n + 1) ^ W.dnf) + 4 * ctxInitLen +
-          2 * (W.cb * (n + 1) ^ W.db) + (W.copen * (n + 1) ^ W.dopen) + 10 := by
-      omega
-    exact hevalBound.trans (Nat.mul_le_mul_left W.ceval (Nat.pow_le_pow_left harg W.deval))
+    exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
   have hcomCap : cPrime.length ≤ caps.comCap := hcP.trans (le_max_right _ _)
   have hcP_c : (Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime).length ≤
       caps.comCap := hcomCap
   have htagL : tagWord.length ≤ k.tagL n caps.comCap := by
-    have htagBound := W.htagLen (n, cPrime, refund)
-    simp only [encBits_apply, encUnary_apply, List.length_replicate, length_encProd] at htagBound
+    have h := W.htagLen (n, cPrime, refund)
+    simp only [encBits_apply, encUnary_apply, List.length_replicate, length_encProd] at h
     dsimp only [k, ZKLoopConsts.tagL, zkTagL, ZKLoopConsts.bndBitsL, ZKSpendPolyWitness.toConsts]
-    have harg : 2 * n + 1 + (2 * cPrime.length + 1 + (encNat refund).length) + 1 ≤
-        2 * n + 2 * caps.comCap + W.cb * (n + 1) ^ W.db + 4 := by
-      omega
-    exact htagBound.trans (Nat.mul_le_mul_left W.ctag (Nat.pow_le_pow_left harg W.dtag))
+    exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
   have hsigL : sig.length ≤ k.sigL n pkInitLen caps.comCap := by
-    have hsigBound := (hsigVerifyBound n pk tagWord sig hver).trans
+    have h := (hsigVerifyBound n pk tagWord sig hver).trans
       (by simpa only [encNatPair, encUnary_apply, List.length_replicate] using
         W.hsigLen (n, pk.length + tagWord.length))
-    simp only [encUnary_apply, List.length_replicate, length_encProd] at hsigBound
-    have harg : 2 * n + 1 + (pk.length + tagWord.length) + 1 ≤
-        2 * n + pkInitLen + k.tagL n caps.comCap + 2 := by
-      omega
-    exact hsigBound.trans (Nat.mul_le_mul_left W.csig (Nat.pow_le_pow_left harg W.dsig))
-  have hsigCap : sig.length ≤ caps.sigCap := hsigL.trans (le_max_right _ _)
-  have hnfL_le : W.cnf * (n + 1) ^ W.dnf ≤ caps.nfCap := le_max_right _ _
-  have hopenL_le : W.copen * (n + 1) ^ W.dopen ≤ caps.openCap := le_max_right _ _
+    simp only [encUnary_apply, List.length_replicate, length_encProd] at h
+    exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
   let q : ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
     ⟨.spend ⟨pk, ctx, nf, debit, cPrime⟩,
       .spend ⟨bal, r, ref, noteSig, nfPrime, tPrime, rPrime⟩⟩
   have hq : (encProofQuery q).length ≤ caps.qMax := by
     have hq0 := length_encProofQuery_le pk ctx nf debit cPrime bal r ref noteSig
       nfPrime tPrime rPrime
-    have hq_def : caps.qMax = zkQMax pkInitLen ctxInitLen caps.nfCap
+    have hnfL_le : W.cnf * (n + 1) ^ W.dnf ≤ caps.nfCap := le_max_right _ _
+    have hopenL_le : W.copen * (n + 1) ^ W.dopen ≤ caps.openCap := le_max_right _ _
+    rw [show caps.qMax = zkQMax pkInitLen ctxInitLen caps.nfCap
         (W.cb * (n + 1) ^ W.db) caps.comCap caps.balCap caps.openCap caps.refCap caps.sigCap
-        (W.cnf * (n + 1) ^ W.dnf) (W.copen * (n + 1) ^ W.dopen) := rfl
-    rw [hq_def]
+        (W.cnf * (n + 1) ^ W.dnf) (W.copen * (n + 1) ^ W.dopen) from rfl]
     dsimp only [q, zkQMax]
     omega
   have hpiL : pi.length ≤ caps.piMax := by
@@ -694,6 +690,9 @@ private theorem zkSpend_step_noteOk_and_st_bounds
       omega
     exact hpiBound.trans (Nat.add_le_add_left
       (Nat.mul_le_mul_left W.cp (Nat.pow_le_pow_left harg W.dp)) 1)
+  refine ⟨⟨hnfP_raw.trans (le_max_right _ _), htP.trans (le_max_right _ _),
+    hrP_raw.trans (le_max_right _ _), hcomCap, hrefB.trans (le_max_right _ _),
+    hsigL.trans (le_max_right _ _)⟩, ?_⟩
   have hgrow1 : choiceSt.length ≤ st.length + W.cg * (n + caps.roundMax + 1) ^ W.dg :=
     hchg.trans (Nat.add_le_add_left
       (Nat.mul_le_mul_left W.cg (Nat.pow_le_pow_left (by omega) W.dg)) _)
@@ -702,9 +701,6 @@ private theorem zkSpend_step_noteOk_and_st_bounds
         caps.piMax + 1) ^ W.dg :=
     hfin.trans (Nat.add_le_add_left
       (Nat.mul_le_mul_left W.cg (Nat.pow_le_pow_left (by omega) W.dg)) _)
-  refine ⟨⟨hnfP_raw.trans (le_max_right _ _), htP.trans (le_max_right _ _),
-    hrP_raw.trans (le_max_right _ _), hcomCap, hrefB.trans (le_max_right _ _),
-    hsigCap⟩, ?_⟩
   have hstep_def : caps.stepMax = spendStepMax W.cg W.dg n caps.roundMax caps.nfCap
       (W.cb * (n + 1) ^ W.db) caps.comCap caps.piMax := rfl
   calc respSt.length
@@ -712,56 +708,125 @@ private theorem zkSpend_step_noteOk_and_st_bounds
         rw [hstep_def]
         dsimp only [spendStepMax]
         omega
-    _ ≤ (initStLen + idx * caps.stepMax) + caps.stepMax := Nat.add_le_add_right hst_c _
+    _ ≤ (initStLen + idx * caps.stepMax) + caps.stepMax := Nat.add_le_add_right hst _
     _ = initStLen + (idx + 1) * caps.stepMax := by ring
 
-private theorem mem_support_zkSpendAfterOpen_some {State : Type}
-    (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (proofBound : ℕ → ℕ → ℕ) (n : ℕ) (ck pk cPrime : List Bool)
-    (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
-    (wit : ProofWitness (List Bool) (List Bool) (List Bool))
-    (finComp : List Bool → ProbComp (List Bool))
-    (mkNext : SpendResp (List Bool) (List Bool) → State)
+private theorem zkSpend_body_step_ok
+    {Com : WordOpeningCommitment} {nfGen : ℕ → ProbComp (List Bool)}
+    {tag : ℕ → List Bool → ℕ → List Bool} {S : WordSignatureScheme}
+    {sigVerifyBound : ℕ → ℕ → ℕ} {bound : ℕ → ℕ} {proofBound : ℕ → ℕ → ℕ}
+    {adv : WordUnlinkAdversary}
+    (W : ZKSpendPolyWitness Com nfGen tag sigVerifyBound bound proofBound adv)
+    (hsigVerifyBound : ∀ n pk msg sig, S.verify pk msg sig = true →
+      sig.length ≤ sigVerifyBound n (pk.length + msg.length))
+    {State : Type}
+    {cr dr n pkInitLen ctxInitLen initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      rounds roundIdx idx : ℕ}
+    {ck pk ctx st : List Bool}
+    {choose : ProbComp (List Bool)}
+    {adm : List Bool → Bool}
+    {noteSel : List Bool → ClientNote (List Bool) (List Bool) (List Bool) (List Bool)}
+    {debit : List Bool → ℕ}
+    {choiceSt : List Bool → List Bool}
+    {finComp : List Bool → List Bool → List Bool → ProbComp (List Bool)}
+    {mkNext : List Bool → List Bool → List Bool → ℕ → List Bool →
+      SpendResp (List Bool) (List Bool) → State}
     {next : Option State}
-    (hstep : next ∈ (do
-      let pi? ← queryProofWord proofBound n ck stmt wit
-      match pi? with
-      | none => return none
-      | some pi =>
-        let rawResp ← ProbOracleComp.sample (finComp pi)
-        let resp := spendRespDecoder.decode rawResp
-        if !(resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig) then
-          return none
-        else
-          return some (mkNext resp)).support) :
-    next = none ∨ ∃ pi rawResp,
+    (hpk : pk.length = pkInitLen) (hctx : ctx.length = ctxInitLen)
+    (hrounds : rounds ≤ cr * (n + 1) ^ dr) (hidx : idx < rounds)
+    (hroundEq : roundIdx = initRound + idx)
+    (hst :
+      let caps := zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
+        initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      st.length ≤ initStLen + idx * caps.stepMax)
+    (hnoteSel :
+      let caps := zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
+        initStLen initRound nf0 open0 com0 sig0 bal0 ref0
+      ∀ rawChoice, adm rawChoice = true →
+        zkNoteOk caps.nfCap caps.balCap caps.openCap caps.comCap caps.refCap caps.sigCap
+          (noteSel rawChoice))
+    (hadmBounds : ∀ rawChoice, adm rawChoice = true →
+      debit rawChoice < bound n ∧
+        (noteSel rawChoice).bal + (noteSel rawChoice).ref - debit rawChoice < bound n)
+    (hchg : ∀ rawChoice, rawChoice ∈ (ProbComp.eval choose).support →
+      (choiceSt rawChoice).length ≤ st.length + W.cg * (n + roundIdx + 1) ^ W.dg)
+    (hfin : ∀ rawChoice cPrime pi rawResp,
+      rawResp ∈ (ProbComp.eval (finComp rawChoice cPrime pi)).support →
+        (spendRespDecoder.decode rawResp).st.length ≤
+          (choiceSt rawChoice).length + W.cg *
+            (n + roundIdx + (noteSel rawChoice).nf.length + (encNat (debit rawChoice)).length +
+              cPrime.length + pi.length + 1) ^ W.dg)
+    (hnext : next ∈ (do
+      let rawChoice ← ProbOracleComp.sample choose
+      if !(adm rawChoice) then
+        return none
+      else
+        let nfPrime ← ProbOracleComp.sample (nfGen n)
+        let rPrime ← ProbOracleComp.sample (Com.openSample n)
+        let note := noteSel rawChoice
+        let d := debit rawChoice
+        let tPrime := note.bal + note.ref - d
+        let cPrime := Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime
+        let pi? ← queryProofWord proofBound n ck
+          (.spend ⟨pk, ctx, note.nf, d, cPrime⟩)
+          (.spend ⟨note.bal, note.r, note.ref, note.sig, nfPrime, tPrime, rPrime⟩)
+        match pi? with
+        | none => return none
+        | some pi =>
+          let rawResp ← ProbOracleComp.sample (finComp rawChoice cPrime pi)
+          let resp := spendRespDecoder.decode rawResp
+          if !(resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig) then
+            return none
+          else
+            return some (mkNext rawChoice nfPrime rPrime tPrime cPrime resp)).support) :
+    let caps := zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
+      initRound nf0 open0 com0 sig0 bal0 ref0
+    next = none ∨ ∃ rawChoice nfPrime rPrime resp,
+      let note := noteSel rawChoice
+      let tPrime := note.bal + note.ref - debit rawChoice
+      let cPrime := Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime
+      adm rawChoice = true ∧
+      zkNoteOk caps.nfCap caps.balCap caps.openCap caps.comCap caps.refCap caps.sigCap
+        ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩ ∧
+      resp.st.length ≤ initStLen + (idx + 1) * caps.stepMax ∧
+      next = some (mkNext rawChoice nfPrime rPrime tPrime cPrime resp) := by
+  simp only [OracleComp.supportWith_bind, ProbOracleComp.support_sample, Set.mem_iUnion,
+    exists_prop] at hnext
+  rcases hnext with ⟨rawChoice, hrawChoice, hrest⟩
+  by_cases hadm : adm rawChoice
+  · simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.supportWith_bind,
+      ProbOracleComp.support_sample, Set.mem_iUnion, exists_prop] at hrest
+    rcases hrest with ⟨nfPrime, hnfP, rPrime, hrP, pi?, hpi?, hfinStep⟩
+    cases pi? with
+    | none =>
+      simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hfinStep
+      exact Or.inl hfinStep
+    | some pi =>
+      simp only [OracleComp.supportWith_bind, ProbOracleComp.support_sample, Set.mem_iUnion,
+        exists_prop] at hfinStep
+      rcases hfinStep with ⟨rawResp, hrawResp, hout⟩
       let resp := spendRespDecoder.decode rawResp
-      some pi ∈ (queryProofWord proofBound n ck stmt wit).support ∧
-      rawResp ∈ (ProbComp.eval (finComp pi)).support ∧
-      resp.refund < bound n ∧
-      S.verify pk (tag n cPrime resp.refund) resp.sig = true ∧
-      next = some (mkNext resp) := by
-  simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop] at hstep
-  rcases hstep with ⟨pi?, hpi?, hfin⟩
-  cases pi? with
-  | none =>
-    simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hfin
-    exact Or.inl hfin
-  | some pi =>
-    simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop] at hfin
-    rcases hfin with ⟨rawResp, hrawResp, hout⟩
-    let resp := spendRespDecoder.decode rawResp
-    by_cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig
-    · dsimp only [resp] at hok hout
-      simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout
-      have hok' := (Bool.and_eq_true _ _).mp hok
-      exact Or.inr ⟨pi, rawResp, hpi?, by simpa using hrawResp,
-        of_decide_eq_true hok'.1, hok'.2, hout⟩
-    · dsimp only [resp] at hok hout
-      simp only [hok, Bool.not_false, ↓reduceIte, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hout
-      exact Or.inl hout
+      let note := noteSel rawChoice
+      let tPrime := note.bal + note.ref - debit rawChoice
+      let cPrime := Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime
+      by_cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig
+      · dsimp only [resp, cPrime, tPrime, note] at hok hout
+        simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout
+        have hok' := (Bool.and_eq_true _ _).mp hok
+        obtain ⟨hdeb_lt, htP_lt⟩ := hadmBounds rawChoice hadm
+        obtain ⟨hnoteNext, hst'⟩ := zkSpend_step_noteOk_and_st_bounds W hsigVerifyBound hpk hctx
+          (hnoteSel rawChoice hadm) hnfP hrP htP_lt hdeb_lt (of_decide_eq_true hok'.1) hok'.2
+          hrounds hidx hroundEq hpi? hst (hchg rawChoice hrawChoice)
+          (hfin rawChoice cPrime pi rawResp hrawResp)
+        exact Or.inr ⟨rawChoice, nfPrime, rPrime, resp, hadm, hnoteNext, hst', hout⟩
+      · dsimp only [resp, cPrime, tPrime, note] at hok hout
+        simp only [hok, Bool.not_false, ↓reduceIte,
+          OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout
+        exact Or.inl hout
+  · simp only [hadm, Bool.not_false, ↓reduceIte,
+      OracleComp.supportWith_pure, Set.mem_singleton_iff] at hrest
+    exact Or.inl hrest
 
 private theorem isOraclePPTOn_runChalLoopWord
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
@@ -807,94 +872,67 @@ private theorem isOraclePPTOn_runChalLoopWord
         (encNat cs.balOther).length ≤ (caps a).balCap ∧
         (encNat cs.refOther).length ≤ (caps a).refCap ∧
         cs.st.length ≤ a.init.st.length + idx * (caps a).stepMax
-  have hcount : ComputableInPolyTime (fun a : WordZKChalArgs => challengeSpends a.n)
-      encWordZKChalArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordZKChalArgs => some a.init)
-      encWordZKChalArgs (encSilentOption encWordZKChalState) := by fun_prop
-  have hstep := isOraclePPTOn_chalLoopStepWord Com nfGen hnfGen tag htag S bound hbound
-    proofBound hproofBound adv hadv
-  have hbase : ∀ a, inv a 0 (some a.init) := by
-    intro a
-    refine ⟨rfl, rfl, (Nat.add_zero _).symm,
+  have hchal_le : ∀ a : WordZKChalArgs, challengeSpends a.n ≤ cc * (a.n + 1) ^ dc := fun a => by
+    simpa only [encUnary_apply, List.length_replicate] using hcLen a.n
+  have hbase : ∀ a, inv a 0 (some a.init) := fun a =>
+    ⟨rfl, rfl, (Nat.add_zero _).symm,
       ⟨le_max_left _ _, (le_max_left _ _).trans (le_max_left _ _), le_max_left _ _,
         le_max_left _ _, (le_max_left _ _).trans (le_max_left _ _), le_max_left _ _⟩,
       (le_max_right _ _).trans (le_max_left _ _),
       (le_max_right _ _).trans (le_max_left _ _), by simp⟩
-  have hpres : ∀ a idx st? (hi : idx < challengeSpends a.n) (hs : inv a idx st?) next,
-      next ∈ (chalLoopStepWord Com nfGen tag S bound proofBound adv a.n a.ck st?).support →
-      inv a (idx + 1) next := by
+  have hpres : ∀ a idx st?, idx < challengeSpends a.n → inv a idx st? →
+      ∀ next ∈ (chalLoopStepWord Com nfGen tag S bound proofBound adv a.n a.ck st?).support,
+        inv a (idx + 1) next := by
     intro a idx st? hi hs next hnext
     cases st? with
     | none =>
       simp only [chalLoopStepWord, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hnext
-      subst hnext
-      trivial
+      subst hnext; trivial
     | some cs =>
-      obtain ⟨hpk, hctx, hj, hnote, hbalO, hrefO, hst⟩ := hs
-      simp only [chalLoopStepWord, chalLoopStepBody, OracleComp.supportWith_bind,
-        Set.mem_iUnion, exists_prop] at hnext
-      rcases hnext with ⟨rawChoice, hrawChoice, hrest⟩
-      let choice := challengeChoiceDecoder.decode rawChoice
-      by_cases hadm :
-          spendAdmissible (bound a.n) cs.noteAct.bal cs.noteAct.ref choice.debit &&
-            spendAdmissible (bound a.n) cs.balOther cs.refOther choice.debit
-      · simp only [hadm, choice, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop] at hrest
-        rcases hrest with ⟨nfPrime, hnfP, rPrime, hrP, hstep⟩
-        dsimp only [chalStepAfterOpen] at hstep
-        let tPrime := cs.noteAct.bal + cs.noteAct.ref -
-          (challengeChoiceDecoder.decode rawChoice).debit
-        let cPrime := Com.eval a.n a.ck (encCommitMsg ⟨nfPrime, cs.ctx, tPrime⟩) rPrime
-        rcases mem_support_zkSpendAfterOpen_some (State := WordZKChalState) tag S bound proofBound
-            a.n a.ck cs.pk cPrime
-            (.spend ⟨cs.pk, cs.ctx, cs.noteAct.nf,
-              (challengeChoiceDecoder.decode rawChoice).debit, cPrime⟩)
-            (.spend ⟨cs.noteAct.bal, cs.noteAct.r, cs.noteAct.ref, cs.noteAct.sig, nfPrime,
-              tPrime, rPrime⟩)
-            (fun pi => adv.finalizeChallenge a.n cs.j
-              (challengeChoiceDecoder.decode rawChoice).st cs.noteAct.nf
-              (challengeChoiceDecoder.decode rawChoice).debit cPrime pi)
-            (fun resp => ⟨cs.pk, cs.ctx,
-              ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩,
+      obtain ⟨hpk, hctx, hj, hnote, _, _, hst⟩ := hs
+      dsimp only [chalLoopStepWord, chalLoopStepBody, chalStepAfterOpen] at hnext
+      rcases zkSpend_body_step_ok
+          (State := WordZKChalState)
+          (choose := adv.chooseChallenge a.n cs.j cs.st)
+          (adm := fun rawChoice =>
+            spendAdmissible (bound a.n) cs.noteAct.bal cs.noteAct.ref
+                (challengeChoiceDecoder.decode rawChoice).debit &&
+              spendAdmissible (bound a.n) cs.balOther cs.refOther
+                (challengeChoiceDecoder.decode rawChoice).debit)
+          (noteSel := fun _ => cs.noteAct)
+          (debit := fun rawChoice => (challengeChoiceDecoder.decode rawChoice).debit)
+          (choiceSt := fun rawChoice => (challengeChoiceDecoder.decode rawChoice).st)
+          (finComp := fun rawChoice cPrime pi =>
+            adv.finalizeChallenge a.n cs.j (challengeChoiceDecoder.decode rawChoice).st
+              cs.noteAct.nf (challengeChoiceDecoder.decode rawChoice).debit cPrime pi)
+          (mkNext := fun rawChoice nfPrime rPrime tPrime cPrime resp =>
+            ⟨cs.pk, cs.ctx, ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩,
               cs.balOther + cs.refOther - (challengeChoiceDecoder.decode rawChoice).debit,
               resp.refund, resp.st, cs.j + 1⟩)
-            hstep with
-          rfl | ⟨pi, rawResp, hpi?, hrawR, href_lt, hver, rfl⟩
-        · trivial
-        · have hadmAct := (Bool.and_eq_true _ _).mp hadm
-          have hdeb_lt : (challengeChoiceDecoder.decode rawChoice).debit < bound a.n :=
-            (of_decide_eq_true hadmAct.1).1
-          have htP_lt : tPrime < bound a.n := (of_decide_eq_true hadmAct.1).2.2
-          have hbnd_balO : (encNat (cs.balOther + cs.refOther -
-              (challengeChoiceDecoder.decode rawChoice).debit)).length ≤ k.bndBitsL a.n := by
-            have h1 := length_encNat_mono (of_decide_eq_true hadmAct.2).2.2.le
-            have h2 := W.hbLen a.n
-            simpa only [k, ZKLoopConsts.bndBitsL, ZKSpendPolyWitness.toConsts, choice,
-              encUnary_apply, List.length_replicate] using h1.trans h2
-          have hchal_le : challengeSpends a.n ≤ cc * (a.n + 1) ^ dc := by
-            simpa [encUnary_apply] using hcLen a.n
-          have hj_le : cs.j ≤ (caps a).roundMax := by
-            dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]; omega
-          obtain ⟨hnoteNext, hst'⟩ := zkSpend_step_noteOk_and_st_bounds W hsigVerifyBound
-            (congrArg List.length hpk) (congrArg List.length hctx)
-            hnote.1 hnote.2.1 hnote.2.2.1 hnote.2.2.2.2.1 hnote.2.2.2.2.2
-            (by simpa using hnfP) (by simpa using hrP) htP_lt hdeb_lt href_lt hver hj_le hpi? hst
-            (W.hchgGrow a.n cs.j cs.st rawChoice (by simpa using hrawChoice))
-            (W.hfinChgGrow a.n cs.j (challengeChoiceDecoder.decode rawChoice).st cs.noteAct.nf
-              (challengeChoiceDecoder.decode rawChoice).debit _ pi rawResp hrawR)
-          refine ⟨hpk, hctx, by dsimp only; omega, hnoteNext,
-            hbnd_balO.trans (le_max_right _ _), hnoteNext.2.2.2.2.1, hst'⟩
-      · simp only [hadm, choice, Bool.not_false, ↓reduceIte, OracleComp.supportWith_pure,
-          Set.mem_singleton_iff] at hrest
-        subst hrest
-        trivial
+          (n := a.n) (ck := a.ck) (pk := cs.pk) (ctx := cs.ctx) (st := cs.st) (next := next)
+          W hsigVerifyBound (congrArg List.length hpk)
+          (congrArg List.length hctx) (hchal_le a) hi hj hst (fun _ _ => hnote)
+          (fun _ hadm => let h := (Bool.and_eq_true _ _).mp hadm
+            ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2.2⟩)
+          (fun rawChoice => W.hchgGrow a.n cs.j cs.st rawChoice)
+          (fun rawChoice cPrime pi rawResp =>
+            W.hfinChgGrow a.n cs.j (challengeChoiceDecoder.decode rawChoice).st
+              cs.noteAct.nf (challengeChoiceDecoder.decode rawChoice).debit cPrime pi rawResp)
+          hnext with
+        rfl | ⟨rawChoice, nfPrime, rPrime, resp, hadm, hnoteNext, hst', rfl⟩
+      · trivial
+      · have hbnd_balO : (encNat (cs.balOther + cs.refOther -
+            (challengeChoiceDecoder.decode rawChoice).debit)).length ≤ k.bndBitsL a.n := by
+          have h1 := length_encNat_mono
+            (of_decide_eq_true ((Bool.and_eq_true _ _).mp hadm).2).2.2.le
+          have h2 := W.hbLen a.n
+          simpa only [k, ZKLoopConsts.bndBitsL, ZKSpendPolyWitness.toConsts,
+            encUnary_apply, List.length_replicate] using h1.trans h2
+        exact ⟨hpk, hctx, by dsimp only; omega, hnoteNext,
+          hbnd_balO.trans (le_max_right _ _), hnoteNext.2.2.2.2.1, hst'⟩
   have hsize : PolyBounded (fun a : WordZKChalArgs => (encWordZKChalArgs a).length) stateSize := by
-    have ⟨hbalCap, hrefCap, hroundMax, hstMax, hnoteMax⟩ :
-        ComputableInPolyTime (fun a => (caps a).balCap) encWordZKChalArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).refCap) encWordZKChalArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).roundMax) encWordZKChalArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).stMax) encWordZKChalArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).noteMax) encWordZKChalArgs encUnary := by
+    obtain ⟨hbalCap, hrefCap, hroundMax, hstMax, hnoteMax⟩ :
+        ZKLoopCapsPoly encWordZKChalArgs caps := by
       refine zkLoopCaps_poly k ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> fun_prop
     exact ComputableInPolyTime.polyBounded (input := encWordZKChalArgs)
       (by dsimp only [stateSize]; fun_prop)
@@ -905,20 +943,23 @@ private theorem isOraclePPTOn_runChalLoopWord
     | none => enc_len
     | some cs =>
       obtain ⟨hpk, hctx, hj, hnote, hbalO, hrefO, hst⟩ := hs
-      have hchal_le : challengeSpends a.n ≤ cc * (a.n + 1) ^ dc := by
-        simpa [encUnary_apply] using hcLen a.n
+      have hst_le : cs.st.length ≤ (caps a).stMax :=
+        zkLoop_st_le_stMax (hchal_le a) hidx hst
       have hj_le : cs.j ≤ (caps a).roundMax := by
-        dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]; omega
-      have hst_le : cs.st.length ≤ (caps a).stMax := by
-        dsimp only [caps, zkLoopCaps]
-        exact hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (hidx.trans hchal_le)) _)
+        dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]
+        exact hj ▸ Nat.add_le_add_left (hidx.trans (hchal_le a)) _
       have hnote_le := length_encClientNote_le_of_zkNoteOk hnote
       change (encClientNote cs.noteAct).length ≤ (caps a).noteMax at hnote_le
       enc_len [encWordZKChalState_apply, stateSize, hpk, hctx]
-  have hloop := (IsOraclePPTOn.iterateWith_spec hcount hinit hstep inv hbase hpres hsize hboundSt).1
-  have hbranch :
-    IsOraclePPTOn (encProd encWordZKChalArgs (encSilentOption encWordZKChalState)) encBool
-      fun p => match p.2 with
+  have hloop := (IsOraclePPTOn.iterateWith_spec
+    (stateEncoding := encSilentOption encWordZKChalState)
+    (initial := fun a => some a.init)
+    (by fun_prop) (by fun_prop)
+    (isOraclePPTOn_chalLoopStepWord Com nfGen hnfGen tag htag S bound hbound
+      proofBound hproofBound adv hadv)
+    inv hbase hpres hsize hboundSt).1
+  have hbranch : IsOraclePPTOn (encProd encWordZKChalArgs (encSilentOption encWordZKChalState))
+      encBool fun p => match p.2 with
         | none => return false
         | some cs => ProbOracleComp.sample (adv.guess p.1.n cs.st) :=
     (IsOraclePPTOn.optionElim (Op := Unit)
@@ -928,27 +969,6 @@ private theorem isOraclePPTOn_runChalLoopWord
       (by fun_prop) (by fun_prop) (by have := hadv.guess; fun_prop)).of_eq
         fun p => by cases p.2 <;> rfl
   exact IsOraclePPTOn.bind_pair hloop hbranch
-
-private theorem run_chalLoopIterate_none
-    (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
-    (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
-    (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (n : ℕ) (ck : List Bool) (rem : ℕ)
-    (oracle : Unit × List Bool → ProbComp (List Bool)) :
-    ProbComp.eval
-      (ProbOracleComp.run
-        (do
-          let res? ← OracleComp.iterate rem
-            (chalLoopStepWord Com nfGen tag S bound proofBound adv n ck) none
-          match res? with
-          | none => return false
-          | some cs => ProbOracleComp.sample (adv.guess n cs.st))
-        oracle) = PMF.pure false := by
-  have hnone : OracleComp.iterate rem
-      (chalLoopStepWord Com nfGen tag S bound proofBound adv n ck) none = pure none :=
-    OracleComp.iterate_eq_pure _ _ _ rfl
-  rw [hnone]
-  simp [ProbOracleComp.run_pure, ProbComp.eval_pure]
 
 private theorem bind_queryProofWord_spend_congr {State : Type}
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -1159,13 +1179,17 @@ private theorem run_chalLoopIterate_eq
           rw [hsub]
           exact ih (by omega) ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, rPrime, cPrime,
             resp.refund, resp.sig⟩ (balOther + refOther - choice.debit) resp.refund resp.st)
-        (run_chalLoopIterate_none Com nfGen tag S bound proofBound adv n ck rem' _)).trans ?_
-      congr 1; funext pi?; cases pi? <;> rfl
+        ?_).trans ?_
+      · rw [OracleComp.iterate_eq_pure rem' (chalLoopStepWord _ _ _ _ _ _ _ _ _) none rfl,
+          pure_bind]
+        simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
+      · congr 1; funext pi?; cases pi? <;> rfl
     · dsimp only [choice] at hadm ⊢
       simp only [hadm, Bool.not_false, ↓reduceIte,
         ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
-      rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-      exact run_chalLoopIterate_none Com nfGen tag S bound proofBound adv n ck rem' _
+      rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind,
+        OracleComp.iterate_eq_pure rem' (chalLoopStepWord _ _ _ _ _ _ _ _ _) none rfl, pure_bind]
+      simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
 
 /-- Post-opening context for one step of `preLoopStepBody`. -/
 structure WordPreCtx where
@@ -1346,6 +1370,12 @@ private theorem isOraclePPTOn_preLoopStepWord
         ((p.1.1.n, p.1.1.ck), p.2))
       (by fun_prop))).of_eq fun p => by cases p.2 <;> rfl
 
+private def wordZKChalInit (b : Bool) (ps : WordZKPreState) : WordZKChalState :=
+  if b then
+    ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
+  else
+    ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
+
 /-- Standalone PPT pre-challenge and challenge-spend loop of `zkDistinguisherWord`. -/
 noncomputable def runPreAndChalLoopWord
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
@@ -1413,15 +1443,10 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
         zkNoteOk (caps a).nfCap (caps a).balCap (caps a).openCap (caps a).comCap
           (caps a).refCap (caps a).sigCap ps.note1 ∧
         ps.st.length ≤ a.init.st.length + idx * (caps a).stepMax
-  have hcount : ComputableInPolyTime (fun a : WordZKPreArgs => preRounds a.n)
-      encWordZKPreArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordZKPreArgs => some a.init)
-      encWordZKPreArgs (encSilentOption encWordZKPreState) := by fun_prop
-  have hstep := isOraclePPTOn_preLoopStepWord Com nfGen hnfGen tag htag S bound hbound
-    proofBound hproofBound adv hadv
-  have hbase : ∀ a, inv a 0 (some a.init) := by
-    intro a
-    refine ⟨rfl, rfl, (Nat.add_zero _).symm,
+  have hpre_le : ∀ a : WordZKPreArgs, preRounds a.n ≤ cr * (a.n + 1) ^ dr := fun a => by
+    simpa only [encUnary_apply, List.length_replicate] using hrLen a.n
+  have hbase : ∀ a, inv a 0 (some a.init) := fun a =>
+    ⟨rfl, rfl, (Nat.add_zero _).symm,
       ⟨(le_max_left _ _).trans (le_max_left _ _), (le_max_left _ _).trans (le_max_left _ _),
         (le_max_left _ _).trans (le_max_left _ _), (le_max_left _ _).trans (le_max_left _ _),
         (le_max_left _ _).trans (le_max_left _ _), (le_max_left _ _).trans (le_max_left _ _)⟩,
@@ -1429,96 +1454,66 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
         (le_max_right _ _).trans (le_max_left _ _), (le_max_right _ _).trans (le_max_left _ _),
         (le_max_right _ _).trans (le_max_left _ _), (le_max_right _ _).trans (le_max_left _ _)⟩,
       by simp⟩
-  have hpres : ∀ a idx st? (hi : idx < preRounds a.n) (hs : inv a idx st?) next,
-      next ∈ (preLoopStepWord Com nfGen tag S bound proofBound adv a.n a.ck st?).support →
-      inv a (idx + 1) next := by
+  have hpres : ∀ a idx st?, idx < preRounds a.n → inv a idx st? →
+      ∀ next ∈ (preLoopStepWord Com nfGen tag S bound proofBound adv a.n a.ck st?).support,
+        inv a (idx + 1) next := by
     intro a idx st? hi hs next hnext
     cases st? with
     | none =>
       simp only [preLoopStepWord, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hnext
-      subst hnext
-      trivial
+      subst hnext; trivial
     | some ps =>
       obtain ⟨hpk, hctx, hiEq, hnote0, hnote1, hst⟩ := hs
-      simp only [preLoopStepWord, preLoopStepBody, OracleComp.supportWith_bind,
-        Set.mem_iUnion, exists_prop] at hnext
-      rcases hnext with ⟨rawChoice, hrawChoice, hrest⟩
-      let choice := preSpendChoiceDecoder.decode rawChoice
-      let noteSel := if choice.client then ps.note1 else ps.note0
-      have hnoteSel : zkNoteOk (caps a).nfCap (caps a).balCap (caps a).openCap (caps a).comCap
-          (caps a).refCap (caps a).sigCap noteSel := by
-        dsimp only [noteSel]
-        cases choice.client <;> simp [hnote0, hnote1]
-      by_cases hadm : spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit
-      · dsimp only [choice, noteSel] at hadm hrest
-        simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop] at hrest
-        rcases hrest with ⟨nfPrime, hnfP, rPrime, hrP, hstep⟩
-        dsimp only [preStepAfterOpen] at hstep
-        let tPrime := (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else
-          ps.note0).bal +
-          (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).ref -
-          (preSpendChoiceDecoder.decode rawChoice).debit
-        let cPrime := Com.eval a.n a.ck (encCommitMsg ⟨nfPrime, ps.ctx, tPrime⟩) rPrime
-        rcases mem_support_zkSpendAfterOpen_some (State := WordZKPreState) tag S bound proofBound
-            a.n a.ck ps.pk cPrime
-            (.spend ⟨ps.pk, ps.ctx,
-              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).nf,
-              (preSpendChoiceDecoder.decode rawChoice).debit, cPrime⟩)
-            (.spend ⟨
-              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else
-                ps.note0).bal,
-              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).r,
-              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else
-                ps.note0).ref,
-              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else
-                ps.note0).sig,
-              nfPrime, tPrime, rPrime⟩)
-            (fun pi => adv.finalizePre a.n ps.i (preSpendChoiceDecoder.decode rawChoice).st
+      dsimp only [preLoopStepWord, preLoopStepBody, preStepAfterOpen] at hnext
+      rcases zkSpend_body_step_ok
+          (State := WordZKPreState)
+          (choose := adv.choosePre a.n ps.i ps.st)
+          (adm := fun rawChoice =>
+            spendAdmissible (bound a.n)
+              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).bal
+              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).ref
+              (preSpendChoiceDecoder.decode rawChoice).debit)
+          (noteSel := fun rawChoice =>
+            if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0)
+          (debit := fun rawChoice => (preSpendChoiceDecoder.decode rawChoice).debit)
+          (choiceSt := fun rawChoice => (preSpendChoiceDecoder.decode rawChoice).st)
+          (finComp := fun rawChoice cPrime pi =>
+            adv.finalizePre a.n ps.i (preSpendChoiceDecoder.decode rawChoice).st
               (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).nf
               (preSpendChoiceDecoder.decode rawChoice).debit cPrime pi)
-            (fun resp =>
-              let noteUpdated : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
-                ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩
-              ⟨ps.pk, ps.ctx,
-                if (preSpendChoiceDecoder.decode rawChoice).client then ps.note0 else noteUpdated,
-                if (preSpendChoiceDecoder.decode rawChoice).client then noteUpdated else ps.note1,
-                resp.st, ps.i + 1⟩)
-            hstep with
-          rfl | ⟨pi, rawResp, hpi?, hrawR, href_lt, hver, rfl⟩
-        · trivial
-        · have hdeb_lt : choice.debit < bound a.n := (of_decide_eq_true hadm).1
-          have htP_lt : tPrime < bound a.n := (of_decide_eq_true hadm).2.2
-          have hpre_le : preRounds a.n ≤ cr * (a.n + 1) ^ dr := by
-            simpa [encUnary_apply] using hrLen a.n
-          have hi_le : ps.i ≤ (caps a).roundMax := by
-            dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]; omega
-          obtain ⟨hnoteU, hst'⟩ := zkSpend_step_noteOk_and_st_bounds W hsigVerifyBound
-            (congrArg List.length hpk) (congrArg List.length hctx)
-            hnoteSel.1 hnoteSel.2.1 hnoteSel.2.2.1 hnoteSel.2.2.2.2.1 hnoteSel.2.2.2.2.2
-            (by simpa using hnfP) (by simpa using hrP) htP_lt hdeb_lt href_lt hver hi_le hpi? hst
-            (W.hpreGrow a.n ps.i ps.st rawChoice (by simpa using hrawChoice))
-            (W.hfinPreGrow a.n ps.i choice.st noteSel.nf choice.debit _ pi rawResp hrawR)
-          refine ⟨hpk, hctx, by dsimp only; omega, ?_, ?_, hst'⟩
-          · cases hcl : choice.client with
-            | false =>
-              simpa only [noteSel, choice, hcl, Bool.false_eq_true, ↓reduceIte] using hnoteU
-            | true => exact hnote0
-          · cases hcl : choice.client with
-            | false => exact hnote1
-            | true => simpa only [noteSel, choice, hcl, ↓reduceIte] using hnoteU
-      · dsimp only [choice, noteSel] at hadm hrest
-        simp only [hadm, Bool.not_false, ↓reduceIte, OracleComp.supportWith_pure,
-          Set.mem_singleton_iff] at hrest
-        subst hrest
-        trivial
+          (mkNext := fun rawChoice nfPrime rPrime tPrime cPrime resp =>
+            let noteU : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
+              ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩
+            ⟨ps.pk, ps.ctx,
+              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note0 else noteU),
+              (if (preSpendChoiceDecoder.decode rawChoice).client then noteU else ps.note1),
+              resp.st, ps.i + 1⟩)
+          (n := a.n) (ck := a.ck) (pk := ps.pk) (ctx := ps.ctx) (st := ps.st) (next := next)
+          W hsigVerifyBound (congrArg List.length hpk)
+          (congrArg List.length hctx) (hpre_le a) hi hiEq hst
+          (fun rawChoice _ => by
+            cases hcl : (preSpendChoiceDecoder.decode rawChoice).client with
+            | false => simpa only [hcl, Bool.false_eq_true, ↓reduceIte] using hnote0
+            | true => simpa only [hcl, ↓reduceIte] using hnote1)
+          (fun _ hadm => ⟨(of_decide_eq_true hadm).1, (of_decide_eq_true hadm).2.2⟩)
+          (fun rawChoice => W.hpreGrow a.n ps.i ps.st rawChoice)
+          (fun rawChoice cPrime pi rawResp =>
+            W.hfinPreGrow a.n ps.i (preSpendChoiceDecoder.decode rawChoice).st
+              (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else
+                ps.note0).nf (preSpendChoiceDecoder.decode rawChoice).debit cPrime pi rawResp)
+          hnext with
+        rfl | ⟨rawChoice, nfPrime, rPrime, resp, _, hnoteU, hst', rfl⟩
+      · trivial
+      · refine ⟨hpk, hctx, by dsimp only; omega, ?_, ?_, hst'⟩
+        · cases hcl : (preSpendChoiceDecoder.decode rawChoice).client with
+          | false => simpa only [hcl, Bool.false_eq_true, ↓reduceIte] using hnoteU
+          | true => exact hnote0
+        · cases hcl : (preSpendChoiceDecoder.decode rawChoice).client with
+          | false => exact hnote1
+          | true => simpa only [hcl, ↓reduceIte] using hnoteU
   have hsize : PolyBounded (fun a : WordZKPreArgs => (encWordZKPreArgs a).length) stateSize := by
-    have ⟨_, _, hroundMax, hstMax, hnoteMax⟩ :
-        ComputableInPolyTime (fun a => (caps a).balCap) encWordZKPreArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).refCap) encWordZKPreArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).roundMax) encWordZKPreArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).stMax) encWordZKPreArgs encUnary ∧
-        ComputableInPolyTime (fun a => (caps a).noteMax) encWordZKPreArgs encUnary := by
+    obtain ⟨_, _, hroundMax, hstMax, hnoteMax⟩ :
+        ZKLoopCapsPoly encWordZKPreArgs caps := by
       refine zkLoopCaps_poly k ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> fun_prop
     exact ComputableInPolyTime.polyBounded (input := encWordZKPreArgs)
       (by dsimp only [stateSize]; fun_prop)
@@ -1529,76 +1524,40 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
     | none => enc_len
     | some ps =>
       obtain ⟨hpk, hctx, hiEq, hnote0, hnote1, hst⟩ := hs
-      have hpre_le : preRounds a.n ≤ cr * (a.n + 1) ^ dr := by
-        simpa [encUnary_apply] using hrLen a.n
+      have hst_le : ps.st.length ≤ (caps a).stMax :=
+        zkLoop_st_le_stMax (hpre_le a) hidx hst
       have hi_le : ps.i ≤ (caps a).roundMax := by
-        dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]; omega
-      have hst_le : ps.st.length ≤ (caps a).stMax := by
-        dsimp only [caps, zkLoopCaps]
-        exact hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (hidx.trans hpre_le)) _)
+        dsimp only [caps, zkLoopCaps, k, ZKSpendPolyWitness.toConsts]
+        exact hiEq ▸ Nat.add_le_add_left (hidx.trans (hpre_le a)) _
       have hnote0_le := length_encClientNote_le_of_zkNoteOk hnote0
       have hnote1_le := length_encClientNote_le_of_zkNoteOk hnote1
       change (encClientNote ps.note0).length ≤ (caps a).noteMax at hnote0_le
       change (encClientNote ps.note1).length ≤ (caps a).noteMax at hnote1_le
       enc_len [encWordZKPreState_apply, stateSize, hpk, hctx]
-  have hloop := (IsOraclePPTOn.iterateWith_spec hcount hinit hstep inv hbase hpres hsize hboundSt).1
+  have hloop := (IsOraclePPTOn.iterateWith_spec
+    (stateEncoding := encSilentOption encWordZKPreState)
+    (initial := fun a => some a.init)
+    (by fun_prop) (by fun_prop)
+    (isOraclePPTOn_preLoopStepWord Com nfGen hnfGen tag htag S bound hbound
+      proofBound hproofBound adv hadv)
+    inv hbase hpres hsize hboundSt).1
   have hchal := isOraclePPTOn_runChalLoopWord Com nfGen hnfGen tag htag S sigVerifyBound
     hsigVerifyPoly hsigVerifyBound bound hbound proofBound hproofBound challengeSpends
     hchallengeSpends adv hadv
-  have hbranch :
-    IsOraclePPTOn (encProd encWordZKPreArgs (encSilentOption encWordZKPreState)) encBool
-      fun p => match p.2 with
+  have hbranch : IsOraclePPTOn (encProd encWordZKPreArgs (encSilentOption encWordZKPreState))
+      encBool fun p => match p.2 with
         | none => return false
-        | some ps =>
-          let chalInit : WordZKChalState :=
-            if p.1.b then
-              ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-            else
-              ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
-          runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
-            ⟨p.1.n, p.1.ck, chalInit⟩ :=
-    (IsOraclePPTOn.optionElim
+        | some ps => runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
+            ⟨p.1.n, p.1.ck, wordZKChalInit p.1.b ps⟩ :=
+    (IsOraclePPTOn.optionElim (Op := Unit)
       (opt := fun p : WordZKPreArgs × Option WordZKPreState => p.2)
       (onNone := fun _ => pure false)
-      (onSome := fun p ps =>
-        let chalInit : WordZKChalState :=
-          if p.1.b then
-            ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-          else
-            ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
-        runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
-          ⟨p.1.n, p.1.ck, chalInit⟩)
-      (by fun_prop) (by fun_prop) (hchal.preprocess (by fun_prop))).of_eq
+      (onSome := fun p ps => runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
+        ⟨p.1.n, p.1.ck, wordZKChalInit p.1.b ps⟩)
+      (by fun_prop) (by fun_prop)
+      (hchal.preprocess (by dsimp only [wordZKChalInit]; fun_prop))).of_eq
         fun p => by cases p.2 <;> rfl
   exact IsOraclePPTOn.bind_pair hloop hbranch
-
-private theorem run_preLoopIterate_none
-    (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
-    (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
-    (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (ck : List Bool) (b : Bool) (rem : ℕ)
-    (oracle : Unit × List Bool → ProbComp (List Bool)) :
-    ProbComp.eval
-      (ProbOracleComp.run
-        (do
-          let res? ← OracleComp.iterate rem
-            (preLoopStepWord Com nfGen tag S bound proofBound adv n ck) none
-          match res? with
-          | none => return false
-          | some ps =>
-            let chalInit : WordZKChalState :=
-              if b then
-                ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-              else
-                ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
-            runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
-              ⟨n, ck, chalInit⟩)
-        oracle) = PMF.pure false := by
-  have hnone : OracleComp.iterate rem
-      (preLoopStepWord Com nfGen tag S bound proofBound adv n ck) none = pure none :=
-    OracleComp.iterate_eq_pure _ _ _ rfl
-  rw [hnone]
-  simp [ProbOracleComp.run_pure, ProbComp.eval_pure]
 
 private theorem run_preLoopIterate_eq
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
@@ -1625,13 +1584,8 @@ private theorem run_preLoopIterate_eq
           match res? with
           | none => return false
           | some ps =>
-            let chalInit : WordZKChalState :=
-              if b then
-                ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-              else
-                ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
             runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
-              ⟨n, ck, chalInit⟩)
+              ⟨n, ck, wordZKChalInit b ps⟩)
         (proofWordOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval
         ((preLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
@@ -1647,7 +1601,8 @@ private theorem run_preLoopIterate_eq
   | zero =>
     simp only [OracleComp.iterate_zero, pure_bind, preLoopOracle]
     cases b <;>
-      simpa only [Bool.false_eq_true, ↓reduceIte, Nat.sub_self, runChalLoopWord] using
+      simpa only [wordZKChalInit, Bool.false_eq_true, ↓reduceIte, Nat.sub_self,
+        runChalLoopWord] using
         run_chalLoopIterate_eq Com nfGen tag S bound sys proofBound hproofBoundP hproofBoundS
           hproofMono preRounds challengeSpends adv isReal n ck pk ctx (challengeSpends n)
           (le_refl _) _ _ _ st
@@ -1705,11 +1660,8 @@ private theorem run_preLoopIterate_eq
         (preLoopStepWord Com nfGen tag S bound proofBound adv n ck)
         (fun res? => match res? with
           | none => return false
-          | some ps =>
-            let chalInit : WordZKChalState :=
-              if b then ⟨ps.pk, ps.ctx, ps.note1, ps.note0.bal, ps.note0.ref, ps.st, 0⟩
-              else ⟨ps.pk, ps.ctx, ps.note0, ps.note1.bal, ps.note1.ref, ps.st, 0⟩
-            runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv ⟨n, ck, chalInit⟩)
+          | some ps => runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
+              ⟨n, ck, wordZKChalInit b ps⟩)
         rem'
         (fun resp =>
           let noteUpdated : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
@@ -1729,15 +1681,17 @@ private theorem run_preLoopIterate_eq
           rw [hsub]
           exact ih (by omega) (if choice.client then note0 else noteUpdated)
             (if choice.client then noteUpdated else note1) resp.st)
-        (run_preLoopIterate_none Com nfGen tag S bound proofBound challengeSpends adv
-          n ck b rem' _)).trans ?_
-      congr 1; funext pi?; cases pi? <;> rfl
+        ?_).trans ?_
+      · rw [OracleComp.iterate_eq_pure rem' (preLoopStepWord _ _ _ _ _ _ _ _ _) none rfl,
+          pure_bind]
+        simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
+      · congr 1; funext pi?; cases pi? <;> rfl
     · dsimp only [choice, noteSel] at hadm ⊢
       simp only [hadm, Bool.not_false, ↓reduceIte,
         ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
-      rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-      exact run_preLoopIterate_none Com nfGen tag S bound proofBound challengeSpends adv
-        n ck b rem' _
+      rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind,
+        OracleComp.iterate_eq_pure rem' (preLoopStepWord _ _ _ _ _ _ _ _ _) none rfl, pure_bind]
+      simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
 
 /-- Context carried after both initial issuance proofs in `zkDistinguisherWord`. -/
 structure WordZKPi1Ctx where
@@ -2175,7 +2129,7 @@ theorem eval_multiProofZKWordGame_eq
               ⟨nf0, initOut.t0, r0, c0, 0, issResp.s0⟩
               ⟨nf1, initOut.t1, r1, c1, 0, issResp.s1⟩ issResp.st
             rw [Nat.sub_self] at hloop
-            dsimp only [initOut, issResp, c0, c1, WordUnlinkAdversary.toTyped,
+            dsimp only [initOut, issResp, c0, c1, wordZKChalInit, WordUnlinkAdversary.toTyped,
               WordOpeningCommitment.openingCommitment] at hloop
             simpa only [ProbOracleComp.run_bind, ProbComp.eval_bind, PMF.bind_bind] using
               congrArg (PMF.bind · (fun g => PMF.pure (decide (g = b)))) hloop
