@@ -167,17 +167,17 @@ noncomputable def runFull [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux :
   runFrom S fuel (SchedulerState.initial aux) st₀
 
 /-- Run `S` for `fuel` steps and project the internal activation trace and optional decision bit. -/
-noncomputable def runTrace [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List Bool)
-    (fuel : ℕ) : ProbComp (List (Option Node) × Option Bool) :=
+@[expose] noncomputable def runTrace [FinEnum Node] (S : TypedSystem envSig nodeSig)
+    (aux : List Bool) (fuel : ℕ) : ProbComp (List (Option Node) × Option Bool) :=
   (fun x => (x.1.trace, x.1.output)) <$> runFull S aux fuel
 
 /-- Run `S` for `fuel` steps and return the environment's optional decision bit. -/
-noncomputable def run [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List Bool)
+@[expose] noncomputable def run [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List Bool)
     (fuel : ℕ) : ProbComp (Option Bool) :=
   (fun x => x.1.output) <$> runFull S aux fuel
 
 /-- Run `S` for `fuel` steps and return the Boolean decision bit (`none` read as `false`). -/
-noncomputable def exec [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List Bool)
+@[expose] noncomputable def exec [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List Bool)
     (fuel : ℕ) : ProbComp Bool :=
   (fun r => r.getD false) <$> run S aux fuel
 

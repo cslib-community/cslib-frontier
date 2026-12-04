@@ -428,10 +428,12 @@ private theorem adv_zero_budget_and_zero_fuel (aux : List Bool) (fuel : ℕ) :
   have hEnv : advSystem.env.IsBounded 0 := EnvComponent.isBounded_ofPure _ _ _
   have hFifo : ∀ i : Role, (fifoSystem.comp i).IsBounded 0 := fun i => by
     cases i <;> exact PushComponent.isBounded_ofPure _ _ _
-  have hAdv : ∀ i : Role, (advSystem.comp i).IsBounded 0 :=
-    (Function.forall_update_iff fifoSystem.comp .net (netComp .adversarySelects)
-      fun _ c => c.IsBounded 0).mpr
-      ⟨PushComponent.isBounded_ofPure _ _ _, fun i _ => hFifo i⟩
+  have hAdv : ∀ i : Role, (advSystem.comp i).IsBounded 0 := fun i => by
+    by_cases h : i = .net
+    · subst h
+      rw [advSystem, TypedSystem.replaceNode_self]
+      exact PushComponent.isBounded_ofPure _ _ _
+    · rw [advSystem, TypedSystem.replaceNode_ne _ h]; exact hFifo i
   exact ⟨by simpa using isQueryBounded_run advSystem aux fuel hEnv hAdv,
     eval_run_zero advSystem aux,
     eval_run_some_mono advSystem aux (Nat.zero_le 11) true,
