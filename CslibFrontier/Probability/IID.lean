@@ -248,9 +248,9 @@ theorem iid_bind_update (μ : PMF α) {k : ℕ} (j : Fin k) :
   rw [tsum_prod', tsum_eq_single w (fun v hv => by simp [hv])]
   simp only [↓reduceIte, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one, iid_apply]
 
-/-- On a finite type, independent draws form the product distribution `pi`. -/
-theorem piFin_eq_pi [Finite α] : ∀ {k : ℕ} (μ : Fin k → PMF α), piFin μ = pi μ := by
-  intro k μ
+/-- On a finite type, independent draws from a family `μ` form the product distribution
+`pi μ`. -/
+theorem piFin_eq_pi [Finite α] {k : ℕ} (μ : Fin k → PMF α) : piFin μ = pi μ := by
   ext x
   simp [piFin_apply, pi_apply]
 

@@ -258,7 +258,8 @@ theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} {α : Type*} [Fintype α]
   have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) (PMF.uniformOfFintype α) s hs hγ
   rwa [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul] at h
 
-/-- Two-sided finite Hoeffding bound on the `true` count under `N` i.i.d. Boolean trials. -/
+/-- Two-sided finite Hoeffding bound on the `true` count under `N` i.i.d. Boolean trials,
+stated directly with `PMF.pi (fun _ : Fin N => μ)` (so this module does not import `PMF.iid`). -/
 theorem iid_bool_count_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi fun _ : Fin N => μ).toOuterMeasure
       {x | ε ≤

@@ -98,10 +98,12 @@ uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate
      worst-case solver; here `PrimeDecisionLWE` and `PrimeSearchLWE` both use a uniform secret
      `s ← Fin (n κ) → ZMod (q κ)`, and Hoeffding amplification turns any non-negligible
      distinguishing advantage (`¬ Negligible`) directly into `> 1 / 4` search success.
-  2. **Negligible vs. overwhelming search hardness:** `PrimeSearchLWE` requires every uniform
-     strict PPT solver to have `Negligible` success instead of failing to reach probability
-     exponentially close to `1`, making `PrimeSearchLWE` stronger than Regev's §2 definition and
-     novel to this library.
+  2. **Negligible vs. overwhelming search hardness and sample schedule:** `PrimeSearchLWE` fixes one
+     sample count `m κ` and requires every uniform strict PPT `m κ`-sample solver to have
+     `Negligible` success instead of failing to reach probability exponentially close to `1` over
+     arbitrary polynomial sample counts, making `PrimeSearchLWE` novel to this library (stronger
+     than Regev's uniform-PPT §2 definition only when quantified over all unary polynomial-time
+     sample schedules `M` in a nondegenerate regime).
   3. **Sample blow-up and parameter regime:** `searchSamples (n κ) (q κ) (N κ) (m κ)` uses
      `(n κ * q κ + 1) * N κ * m κ` samples per run, under unary polynomial-time `n, m, q` with
      `Fact (Nat.Prime (q κ))` (without restricting `q ≤ poly(n)`), assuming `PrimeSearchLWE` over
@@ -136,13 +138,23 @@ Deviations from Regev's definition:
    over every `s ∈ ℤ_p^n`;
 2. Requires every solver's success probability to be `Negligible` rather than ruling out algorithms
    succeeding with probability exponentially close to `1`;
-3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ`, arbitrary noise law
-   `noise κ`, and uniform classical strict PPT solvers (`IsPPT encBits`).
+3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ` (so a single-schedule
+   instance only constrains solvers receiving `m κ` samples, whereas Regev's solver draws
+   polynomially many samples as needed), arbitrary noise law `noise κ`, and uniform classical
+   strict PPT solvers (`IsPPT encBits`).
 
-As a hardness assumption it is stronger than Regev's §2 definition (it implies no efficient solver
-solves `LWE_{p,χ}` for all secrets with overwhelming probability; the converse via random
-self-reducibility and amplification is standard in lattice cryptography but not proved in this
-library). -/
+Relation and plausibility: at a single schedule `m`, `PrimeSearchLWE n m q noise` only rules out
+uniform strict PPT solvers using `m κ` samples (with negligible success on a uniform secret), and is
+meaningful only when `m κ`, `n κ`, `q κ`, and `noise κ` make secret recovery nondegenerate (for
+example, `m κ = 0` holds whenever `n κ` grows even for zero noise, since without samples a uniform
+secret is guessed with probability `q κ ^ (-n κ)` while zero-noise `LWE_{p,χ}` is broken by
+Gaussian elimination). Quantified over all unary polynomial-time sample schedules `M` (as assumed by
+`primeDecisionLWE_of_primeSearchLWE`), the family is stronger than Regev's uniform-PPT §2 definition
+for well-posed parameter and noise regimes: it rules out every uniform strict PPT solver using
+polynomially many samples with non-negligible success, while random self-reducibility over `s` and
+success amplification for the converse are standard in lattice cryptography and not proved in this
+library; it is plausible for standard nondegenerate prime-modulus LWE regimes (such as discrete
+Gaussian noise with prime `2 ≤ q ≤ poly(n)` `[Regev2009]`). -/
 @[expose]
 def PrimeSearchLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
@@ -624,6 +636,19 @@ theorem isPPT_reduceSearchToDecisionWord {n m q N width : ℕ → ℕ}
 private noncomputable def uniformModNat (q : ℕ) [NeZero q] : ProbComp ℕ :=
   ZMod.val <$> ProbComp.uniform (ZMod q)
 
+private theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
+    CloseTo (ProbComp.eval (uniformModNat q)) (ProbComp.eval (ProbComp.sampleModNat width q))
+      ((q : ℝ≥0∞) / 2 ^ width) := by
+  have h := (closeTo_uniform_sampleModNat width q).map ZMod.val
+  have hleft : (PMF.uniformOfFintype (ZMod q)).map ZMod.val = ProbComp.eval (uniformModNat q) := by
+    simp [uniformModNat, ProbComp.eval_map, ProbComp.eval_uniform]
+  have hright : ((ProbComp.eval (ProbComp.sampleModNat width q)).map (Nat.cast : ℕ → ZMod q)).map
+      ZMod.val = ProbComp.eval (ProbComp.sampleModNat width q) := by
+    rw [PMF.map_comp, ProbComp.eval_sampleModNat]
+    simp only [PMF.map_comp, Function.comp_def, ZMod.val_natCast,
+      Nat.mod_eq_of_lt (Nat.mod_lt _ (NeZero.pos q))]
+  simpa only [hleft, hright] using h
+
 /-- Exact-uniform twin of `uniformTrialWord`. -/
 private noncomputable def uniformTrialExact (κ m n q : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) : ProbComp Bool := do
@@ -654,19 +679,6 @@ private noncomputable def reduceSearchToDecisionExactRows (κ n m q N : ℕ) [Ne
 private noncomputable def reduceSearchToDecisionExact (κ n m q N : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) :=
   reduceSearchToDecisionExactRows κ n m q N adversary (decodeZModRows q word)
-
-private theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
-    CloseTo (ProbComp.eval (uniformModNat q)) (ProbComp.eval (ProbComp.sampleModNat width q))
-      ((q : ℝ≥0∞) / 2 ^ width) := by
-  have h := (closeTo_uniform_sampleModNat width q).map ZMod.val
-  have hleft : (PMF.uniformOfFintype (ZMod q)).map ZMod.val = ProbComp.eval (uniformModNat q) := by
-    simp [uniformModNat, ProbComp.eval_map, ProbComp.eval_uniform]
-  have hright : ((ProbComp.eval (ProbComp.sampleModNat width q)).map (Nat.cast : ℕ → ZMod q)).map
-      ZMod.val = ProbComp.eval (ProbComp.sampleModNat width q) := by
-    rw [PMF.map_comp, ProbComp.eval_sampleModNat]
-    simp only [PMF.map_comp, Function.comp_def, ZMod.val_natCast,
-      Nat.mod_eq_of_lt (Nat.mod_lt _ (NeZero.pos q))]
-  simpa only [hleft, hright] using h
 
 private theorem closeTo_uniformTrialExact_word (κ m n q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) :
