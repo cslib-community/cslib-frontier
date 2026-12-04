@@ -34,7 +34,7 @@ public abbrev ReplayActionState :=
 
 /-- Compare the reported read, advance the transcript head to the next field, then apply
 the action selected by the entry mode. A write takes its symbol from that next field. -/
-public noncomputable def replayAction (write : Bool) (d : SignType) :
+private noncomputable def replayAction (write : Bool) (d : SignType) :
     MultiTapeTM 3 Bool ReplayActionState :=
   (compareBlock.seq (backward readRewindStride)).seq (applyAction write d)
 
@@ -69,7 +69,7 @@ private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
 /-- Replay reports whether the symbol claim is correct and applies the selected action. The
 transcript head advances by one block to the replacement field and the width head returns
 to its start. The exact runtime is at most `6 * w + 10`, independent of the head positions. -/
-public theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
+private theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (report : Option ℕ) (a : TapeAct)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
     (hlogical : c.workTapes 0 = tape w T) (hp : c.workTapePos 0 = w * p)
@@ -99,7 +99,7 @@ public theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < 
   have hr := applyAction_run m hw T p a hwidth' hlogical hp' hwrite'
   have hactual : SymbolAt w (c.workTapes 0) (c.workTapePos 0) (T p) := by
     rw [hlogical, hp]
-    exact symbolAt_tape hw T p
+    exact tape_at hw T p
   have heq := blocksAgree_iff c hactual hread hfit hreport
   have hseq := hhc.runFrom_seq (tm₁ := applyAction a.1.isSome a.2)
     ((if a.1.isSome then 2 * w + 3 else 0) + (2 * w + 4))
@@ -134,7 +134,7 @@ private def decodeDirection : Option Bool → SignType
 
 /-- Dispatch to the replay action selected by the transcript's two-cell header. A blank
 write-flag cell ends the pass. The direction uses the optional first bit of `encSign`. -/
-public noncomputable def replayEntry : MultiTapeTM 3 Bool ReplayEntryState :=
+private noncomputable def replayEntry : MultiTapeTM 3 Bool ReplayEntryState :=
   ofTr .start fun q inp work =>
     match q with
     | .start => match work 1 with
@@ -186,7 +186,7 @@ private theorem entry_runFrom_header (c : Cfg 3 Bool Unit input) (write : Bool) 
 
 /-- Starting at a well-formed two-cell header, replay enters the selected mode in two
 transitions. The remainder is the native run of that mode on the following fields. -/
-public theorem replayEntry_runFrom_add (c : Cfg 3 Bool Unit input) (write : Bool)
+private theorem replayEntry_runFrom_add (c : Cfg 3 Bool Unit input) (write : Bool)
     (d : SignType) (hflag : c.workTapes 1 (c.workTapePos 1) = some write)
     (hdir : c.workTapes 1 (c.workTapePos 1 + 1) = (encSign d).head?) (n : ℕ) :
     let tm := replayAction write d

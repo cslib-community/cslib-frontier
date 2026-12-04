@@ -40,11 +40,6 @@ after a shorter word. Longer words are truncated and cells outside the block are
 @[expose] def SymbolAt (w : ℕ) (cells : ℤ → Option Bool) (start : ℤ) (v : Option ℕ) : Prop :=
   ∀ j : ℤ, 0 ≤ j → j < w → cells (start + j) = tapeOfList (eSym v) j
 
-/-- Each slot of the work tape contains its logical symbol. -/
-theorem symbolAt_tape {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ) :
-    SymbolAt w (tape w T) (w * p) (T p) :=
-  tape_at hw T p
-
 /-- Transferring the block to a scratch tape that is blank outside the block gives the complete
 symbol at its origin. -/
 theorem readBlock {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)

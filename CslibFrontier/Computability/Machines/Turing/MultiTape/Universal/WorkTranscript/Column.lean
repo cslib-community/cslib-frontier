@@ -184,19 +184,13 @@ private noncomputable def replayAndSkip :=
 The last tape holds the unary number of cells to skip after reading each entry. -/
 public noncomputable def replayTape := whileCond (fun _ work => (work 1).isSome) replayAndSkip
 
-private theorem cellAt_apply (t : Tape) (a : TapeAct) :
-    (t.apply a).cellAt = a.1.elim t.cellAt (Function.update t.cellAt t.head) := by
-  funext z
-  rcases a with ⟨write, d⟩
-  cases write <;> simp [Tape.apply, Tape.cellAt_move, Tape.cellAt_write, Function.update_apply]
-
 private def Fits (w : ℕ) (t : Tape) : Prop := ∀ z, (eSym (t.cellAt z)).length ≤ w
 
 private theorem Fits.apply {w : ℕ} {t : Tape} (ht : Fits w t) (a : TapeAct)
     (ha : ∀ v, a.1 = some v → (eSym v).length ≤ w) :
     Fits w (t.apply a) := by
   intro z
-  rw [cellAt_apply]
+  rw [Tape.cellAt_apply]
   cases hw : a.1 with
   | none => exact ht z
   | some v =>
@@ -293,7 +287,7 @@ public theorem replayTape_run (c : Cfg 4 Bool Unit input) {w gap : ℕ} (hw : 0 
         | last => rfl
         | cast j =>
           simp only [Fin.lastCases_castSucc]
-          fin_cases j <;> simp [view, viewCfg, m, cfg, hstep, record, cellAt_apply, Function.update]
+          fin_cases j <;> simp [view, viewCfg, m, cfg, hstep, record, Tape.cellAt_apply, Function.update]
       · induction j using Fin.lastCases with
         | last => rfl
         | cast j =>
