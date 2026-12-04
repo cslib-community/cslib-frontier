@@ -7524,6 +7524,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.UpperBoun
 public import CslibFrontier.Crypto.Protocols.FRI.BatchProtocol
 public import CslibFrontier.Computability.LogSpaceDerandomization.SourceRelease
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedMatrix
+public import CslibFrontier.Foundations.Geometry.CAT0.Tables
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Crypto.Protocols.DHPSI
