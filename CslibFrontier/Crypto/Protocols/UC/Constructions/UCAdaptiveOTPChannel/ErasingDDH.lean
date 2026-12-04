@@ -21,9 +21,8 @@ import CslibFrontier.Probability.PMF.Uniform
 Original result in this library's model (not a cited theorem): constructs the explicit early-abort
 DDH distinguisher `bhDDHDistinguisher` (injecting `(A, B, K)` and aborting with `false` on
 `C₀ κ ≠ ∅` or any corruption prior to both-honest ciphertext emission) and proves the concrete
-zero-slack DDH hybrid bounds `advantage_bhMid_false_true_le_ddh` and
-`advantage_bhReal_bhMid_true_le_ddh` via the `earlyCorrupt` split, combining
-`bhMid_early_true_eq`, `μPre_step`, `Machine.closeEval_runFrom_le_intertwine`, and
+zero-slack DDH hybrid bound `advantage_bhReal_bhMid_true_le_ddh` via the `earlyCorrupt` split,
+combining `bhMid_early_true_eq`, `μPre_step`, `Machine.closeEval_runFrom_le_intertwine`, and
 `Machine.closeEval_runFrom_kernel`.
 
 ## Main definitions
@@ -32,8 +31,6 @@ zero-slack DDH hybrid bounds `advantage_bhMid_false_true_le_ddh` and
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.advantage_bhMid_false_true_le_ddh`: exact zero-slack DDH bound
-  between `bhMidMachine false` and `bhMidMachine true`.
 * `Cslib.Crypto.Protocols.UC.advantage_bhReal_bhMid_true_le_ddh`: exact zero-slack DDH bound
   between the real erasing execution of `bhOTPChannel` (with `adaptiveDummyAdversary`) and
   `bhMidMachine true`.
@@ -796,11 +793,10 @@ private theorem mid_abort_eq_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       PMF.bind_congr_on_support _ _ _ fun c _ => ?_
     exact (pre_not_early_eq_ddh F desc a b c true (Z κ z)).trans (hddh a b c).symm
 
-/-- Original result in this library's model: concrete zero-slack DDH hop showing that the
-distinguishing advantage between `bhMidMachine false` and `bhMidMachine true` is at most the DDH
-advantage of `bhDDHDistinguisher`. -/
-theorem advantage_bhMid_false_true_le_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (C₀ : ℕ → Finset (Fin 2))
+/-- Concrete zero-slack DDH hop showing that the distinguishing advantage between
+`bhMidMachine false` and `bhMidMachine true` is at most `bhDDHDistinguisher`. -/
+private theorem advantage_bhMid_false_true_le_ddh (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
     (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
     (κ : ℕ) (z : List Bool) :

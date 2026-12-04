@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: real/mid hybrid machine
 
 Internal helper module for `UCAdaptiveOTPChannel.ErasingDDH`.
-Defines `BHDummySpec`, `BHMidState`, and the parameterized closed hybrid machine `bhMidMachine`
+Defines `bhFinishArgs`, `BHMidState`, and the parameterized closed hybrid machine `bhMidMachine`
 (`useRand = false` tracks the real execution with ghost flags `earlyCorrupt` and
 `bothHonestAtSend`; `useRand = true` replaces the shared key by an independent uniform `z • g` iff
 both parties remain honest at sender encryption), and proves `eval_bhReal_eq_bhMid_false` with zero
@@ -23,8 +22,8 @@ statistical slack via `Machine.runFrom_intertwine`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.BHDummySpec`: execution port signature for `bhOTPChannel` with the
-  adaptive dummy adversary.
+* `Cslib.Crypto.Protocols.UC.bhFinishArgs`: shared sender-finalization guard returning `(a, m, B)`
+  once `!senderSent`, `senderExp`, `pendingMsg`, `deliveredB`, and decodings are available.
 * `Cslib.Crypto.Protocols.UC.BHMidState`, `Cslib.Crypto.Protocols.UC.bhMidInit`,
   `Cslib.Crypto.Protocols.UC.bhMidFinishSender`, `Cslib.Crypto.Protocols.UC.bhMidHandle`,
   `Cslib.Crypto.Protocols.UC.bhMidMachine`: real/mid hybrid machine with ghost flags.
@@ -35,8 +34,6 @@ statistical slack via `Machine.runFrom_intertwine`.
   `corrupted`.
 * `Cslib.Crypto.Protocols.UC.eval_bhReal_eq_bhMid_false`: exact equivalence between the real
   execution and `bhMidMachine false`.
-* `Cslib.Crypto.Protocols.UC.eval_map_unifFinVal`: law of `Fin.val <$> ProbComp.unifFin (q - 1)`
-  as `(PMF.uniformOfFintype (ZMod q)).map ZMod.val`.
 * `Cslib.Crypto.Protocols.UC.mem_support_bhMidHandle_inl_p0`,
   `Cslib.Crypto.Protocols.UC.bhMidHandle_inl_p0_bind`: support and program-level bind equations for
   honest sender activations of `bhMidHandle`.
@@ -50,9 +47,83 @@ open Cslib.Crypto Probability
 open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample
   mem_support_closeEval_pure)
 
-/-- Execution port signature for `bhOTPChannel` with the adaptive dummy adversary. -/
-abbrev BHDummySpec :=
-  adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR BHView
+/-- Extracted `(a, m, B)` tuple when sender `0` is unfinalized (`!s.senderSent`), holds
+`senderExp = some a`, `pendingMsg = some wM`, and `deliveredB = some wB`, and both words decode.
+-/
+@[expose] def bhFinishArgs (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (s : BHState) :
+    Option (ℕ × F.Carrier desc × F.Carrier desc) :=
+  if !s.senderSent then
+    match s.senderExp, s.pendingMsg, s.deliveredB with
+    | some a, some wM, some wB =>
+      match F.decode desc wM, F.decode desc wB with
+      | some m, some bElem => some (a, m, bElem)
+      | _, _ => none
+    | _, _, _ => none
+  else none
+
+/-- When `bhFinishArgs F desc s = some (a, m, bElem)`, record the underlying guard components. -/
+theorem bhFinishArgs_some_props (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    {s : BHState} {a : ℕ} {m bElem : F.Carrier desc}
+    (h : bhFinishArgs F desc s = some (a, m, bElem)) :
+    s.senderSent = false ∧ ∃ wM wB, s.senderExp = some a ∧ s.pendingMsg = some wM ∧
+      s.deliveredB = some wB ∧ F.decode desc wM = some m ∧ F.decode desc wB = some bElem := by
+  dsimp only [bhFinishArgs] at h
+  cases hs : s.senderSent
+  · simp only [hs, Bool.not_false, ↓reduceIte] at h
+    cases h1 : s.senderExp with
+    | none => simp [h1] at h
+    | some a' =>
+      cases h2 : s.pendingMsg with
+      | none => simp [h1, h2] at h
+      | some wM =>
+        cases h3 : s.deliveredB with
+        | none => simp [h1, h2, h3] at h
+        | some wB =>
+          cases h4 : F.decode desc wM with
+          | none => simp [h1, h2, h3, h4] at h
+          | some m' =>
+            cases h5 : F.decode desc wB with
+            | none => simp [h1, h2, h3, h4, h5] at h
+            | some b' =>
+              simp only [h1, h2, h3, h4, h5, Option.some.injEq, Prod.mk.injEq] at h
+              rcases h with ⟨rfl, rfl, rfl⟩
+              exact ⟨rfl, wM, wB, h1, h2, h3, h4, h5⟩
+  · simp [hs] at h
+
+/-- When `bhFinishArgs F desc s = none`, `bhFinishSender F desc s = s`. -/
+theorem bhFinishSender_eq_none (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    {s : BHState} (h : bhFinishArgs F desc s = none) :
+    bhFinishSender F desc s = s := by
+  dsimp only [bhFinishArgs] at h
+  dsimp only [bhFinishSender]
+  cases hs : s.senderSent
+  · simp only [hs, Bool.not_false, ↓reduceIte] at h ⊢
+    cases h1 : s.senderExp with
+    | none => rfl
+    | some a =>
+      cases h2 : s.pendingMsg with
+      | none => rfl
+      | some wM =>
+        cases h3 : s.deliveredB with
+        | none => rfl
+        | some wB =>
+          cases h4 : F.decode desc wM with
+          | none => simp [h4]
+          | some m =>
+            cases h5 : F.decode desc wB with
+            | none => simp [h4, h5]
+            | some bElem => simp [h1, h2, h3, h4, h5] at h
+  · simp [hs]
+
+/-- When `bhFinishArgs F desc s = some (a, m, bElem)`, `bhFinishSender` emits `m + a • bElem`. -/
+theorem bhFinishSender_eq_some (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    {s : BHState} {a : ℕ} {m bElem : F.Carrier desc}
+    (h : bhFinishArgs F desc s = some (a, m, bElem)) :
+    bhFinishSender F desc s =
+      { s with senderExp := none, pendingMsg := none, senderSent := true,
+        pubC := some (F.encode desc (m + (a : ZMod (F.order desc)) • bElem)) } := by
+  obtain ⟨hs, wM, wB, hE, hM, hB, hdm, hdb⟩ := bhFinishArgs_some_props F desc h
+  simp [bhFinishSender, hs, hE, hM, hB, hdm, hdb]
 
 /-- State of `bhMidMachine`: `BHState` plus ghost flags `earlyCorrupt` and `bothHonestAtSend`. -/
 structure BHMidState : Type where
@@ -74,30 +145,25 @@ and overwrites `recvKey`. -/
 @[expose] def bhMidFinishSender (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (useRand : Bool) (st : BHMidState) : ProbOracleComp OracleSpec.empty BHMidState :=
   let s := st.inner
-  if !s.senderSent then
-    match s.senderExp, s.pendingMsg, s.deliveredB with
-    | some a, some wM, some wB =>
-      match F.decode desc wM, F.decode desc wB with
-      | some m, some bElem =>
-        if (0 : Fin 2) ∉ s.corrupted ∧ (1 : Fin 2) ∉ s.corrupted then
-          if useRand then do
-            let z ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
-            let kElem : F.Carrier desc := (z : ZMod (F.order desc)) • F.generator desc
-            pure { st with
-              inner := { s with senderExp := none, pendingMsg := none,
-                                senderSent := true, pubC := some (F.encode desc (m + kElem)),
-                                recvKey := some (F.encode desc kElem) }
-              bothHonestAtSend := true }
-          else
-            let kElem : F.Carrier desc := (a : ZMod (F.order desc)) • bElem
-            pure { st with
-              inner := { s with senderExp := none, pendingMsg := none,
-                                senderSent := true, pubC := some (F.encode desc (m + kElem)) }
-              bothHonestAtSend := true }
-        else pure { st with inner := bhFinishSender F desc s }
-      | _, _ => pure st
-    | _, _, _ => pure st
-  else pure st
+  match bhFinishArgs F desc s with
+  | none => pure st
+  | some (a, m, bElem) =>
+    if (0 : Fin 2) ∉ s.corrupted ∧ (1 : Fin 2) ∉ s.corrupted then
+      if useRand then do
+        let z ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
+        let kElem : F.Carrier desc := (z : ZMod (F.order desc)) • F.generator desc
+        pure { st with
+          inner := { s with senderExp := none, pendingMsg := none,
+                            senderSent := true, pubC := some (F.encode desc (m + kElem)),
+                            recvKey := some (F.encode desc kElem) }
+          bothHonestAtSend := true }
+      else
+        let kElem : F.Carrier desc := (a : ZMod (F.order desc)) • bElem
+        pure { st with
+          inner := { s with senderExp := none, pendingMsg := none,
+                            senderSent := true, pubC := some (F.encode desc (m + kElem)) }
+          bothHonestAtSend := true }
+    else pure { st with inner := bhFinishSender F desc s }
 
 /-- One activation of `bhMidMachine`. -/
 @[expose] def bhMidHandle (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (useRand : Bool) :
@@ -153,43 +219,20 @@ private theorem bhMidFinishSender_false_eq (F : DecodablePrimeOrderGroupFamily) 
     (st : BHMidState) :
     ∃ b', bhMidFinishSender F desc false st =
       pure { st with inner := bhFinishSender F desc st.inner, bothHonestAtSend := b' } := by
-  dsimp only [bhMidFinishSender, bhFinishSender]
-  by_cases hs : (!st.inner.senderSent) = true
-  · simp only [hs, ↓reduceIte]
-    cases h1 : st.inner.senderExp with
-    | none => exact ⟨st.bothHonestAtSend, by simp⟩
-    | some a =>
-      cases h2 : st.inner.pendingMsg with
-      | none => exact ⟨st.bothHonestAtSend, by simp⟩
-      | some wM =>
-        cases h3 : st.inner.deliveredB with
-        | none => exact ⟨st.bothHonestAtSend, by simp⟩
-        | some wB =>
-          cases h4 : F.decode desc wM with
-          | none => exact ⟨st.bothHonestAtSend, by simp [h4]⟩
-          | some m =>
-            cases h5 : F.decode desc wB with
-            | none => exact ⟨st.bothHonestAtSend, by simp [h4, h5]⟩
-            | some bElem =>
-              by_cases hc : (0 : Fin 2) ∉ st.inner.corrupted ∧ (1 : Fin 2) ∉ st.inner.corrupted
-              · exact ⟨true, by simp [h4, h5, hc]⟩
-              · exact ⟨st.bothHonestAtSend, by simp [h4, h5, hc]⟩
-  · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact ⟨st.bothHonestAtSend, rfl⟩
+  cases h : bhFinishArgs F desc st.inner with
+  | none =>
+    simp only [bhMidFinishSender, h, bhFinishSender_eq_none F desc h]
+    exact ⟨st.bothHonestAtSend, rfl⟩
+  | some (_, _, _) =>
+    by_cases hc : (0 : Fin 2) ∉ st.inner.corrupted ∧ (1 : Fin 2) ∉ st.inner.corrupted
+    · exact ⟨true, by simp [bhMidFinishSender, h, hc, bhFinishSender_eq_some F desc h]⟩
+    · exact ⟨st.bothHonestAtSend, by simp [bhMidFinishSender, h, hc]⟩
 
 private theorem bhFinishSender_corrupted (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (s : BHState) : (bhFinishSender F desc s).corrupted = s.corrupted := by
-  dsimp only [bhFinishSender]
-  by_cases hs : (!s.senderSent) = true
-  · simp only [hs, ↓reduceIte]
-    cases s.senderExp <;> try rfl
-    cases s.pendingMsg with
-    | none => rfl
-    | some wM =>
-      cases s.deliveredB with
-      | none => rfl
-      | some wB =>
-        cases hdm : F.decode desc wM <;> cases hdb : F.decode desc wB <;> simp [hdm, hdb]
-  · simp only [hs, Bool.false_eq_true, ↓reduceIte]
+  cases h : bhFinishArgs F desc s with
+  | none => simp only [bhFinishSender_eq_none F desc h]
+  | some _ => simp only [bhFinishSender_eq_some F desc h]
 
 private theorem bhRecvDerive_bind_corrupted {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (a : F.Carrier desc) (s : BHState)
@@ -541,22 +584,6 @@ theorem eval_bhReal_eq_bhMid_false (F : DecodablePrimeOrderGroupFamily) (d : ℕ
   exact (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).trans
     ((congrArg closeEval hprog).trans
       (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).symm)
-
-/-- For `q ≠ 0`, `Fin.val <$> ProbComp.unifFin (q - 1)` has the exact law of `ZMod.val` applied to
-a uniform element of `ZMod q`. -/
-theorem eval_map_unifFinVal (q : ℕ) [NeZero q] :
-    ((Fin.val <$> ProbComp.unifFin (q - 1)) : ProbComp ℕ).eval =
-      (PMF.uniformOfFintype (ZMod q)).map ZMod.val := by
-  have hq : q - 1 + 1 = q := Nat.sub_add_cancel (NeZero.pos q)
-  let e : Fin (q - 1 + 1) ≃ ZMod q := (finCongr hq).trans (ZMod.finEquiv q).toEquiv
-  have hmap : (PMF.uniformOfFintype (Fin (q - 1 + 1))).map e = PMF.uniformOfFintype (ZMod q) :=
-    PMF.uniformOfFintype_map_equiv e
-  have hfun : (ZMod.val ∘ e : Fin (q - 1 + 1) → ℕ) = Fin.val := by
-    funext x
-    cases q with
-    | zero => exact absurd rfl (NeZero.ne 0)
-    | succ m => rfl
-  rw [ProbComp.eval_map, ProbComp.eval_unifFin, ← hmap, PMF.map_comp, hfun]
 
 /-- Support characterization of `bhMidHandle` for an honest sender activation `.inl (.party 0 u)`.
 -/

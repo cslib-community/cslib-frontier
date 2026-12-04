@@ -47,54 +47,30 @@ theorem bhMidFinish_flags_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.De
     y.inner.corrupted = s.inner.corrupted ∧
     (y.bothHonestAtSend = true → s.bothHonestAtSend = true ∨ s.inner.corrupted = ∅) := by
   have hpc := (bhStep_preserves_corrupted F desc).1
-  dsimp only [bhMidFinishSender] at hy
-  by_cases hs : (!s.inner.senderSent) = true
-  · simp only [hs, ↓reduceIte] at hy
-    cases h1 : s.inner.senderExp with
-    | none =>
-      simp only [h1] at hy; obtain rfl := mem_support_closeEval_pure.mp hy
-      exact ⟨rfl, id, rfl, Or.inl⟩
-    | some _ =>
-      cases h2 : s.inner.pendingMsg with
-      | none =>
-        simp only [h1, h2] at hy
-        obtain rfl := mem_support_closeEval_pure.mp hy; exact ⟨rfl, id, rfl, Or.inl⟩
-      | some wM =>
-        cases h3 : s.inner.deliveredB with
-        | none =>
-          simp only [h1, h2, h3] at hy
-          obtain rfl := mem_support_closeEval_pure.mp hy; exact ⟨rfl, id, rfl, Or.inl⟩
-        | some wB =>
-          cases h4 : F.decode desc wM with
-          | none =>
-            simp only [h1, h2, h3, h4] at hy
-            obtain rfl := mem_support_closeEval_pure.mp hy; exact ⟨rfl, id, rfl, Or.inl⟩
-          | some _ =>
-            cases h5 : F.decode desc wB with
-            | none =>
-              simp only [h1, h2, h3, h4, h5] at hy
-              obtain rfl := mem_support_closeEval_pure.mp hy; exact ⟨rfl, id, rfl, Or.inl⟩
-            | some _ =>
-              simp only [h1, h2, h3, h4, h5] at hy
-              by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
-              · have he0 : s.inner.corrupted = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
-                  fun j => by fin_cases j <;> [exact hc.1; exact hc.2]
-                cases useRand with
-                | true =>
-                  simp only [hc, and_self, not_false_eq_true, ↓reduceIte, closeEval_bind,
-                    PMF.mem_support_bind_iff] at hy
-                  obtain ⟨_, _, hy'⟩ := hy; obtain rfl := mem_support_closeEval_pure.mp hy'
-                  exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
-                | false =>
-                  simp only [hc, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true] at hy
-                  obtain rfl := mem_support_closeEval_pure.mp hy
-                  exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
-              · simp only [hc, ↓reduceIte] at hy
-                obtain rfl := mem_support_closeEval_pure.mp hy
-                exact ⟨rfl, id, hpc .recv s.inner (none, bhFinishSender F desc s.inner)
-                  (by simp [bhSenderStep]), Or.inl⟩
-  · simp only [hs, Bool.false_eq_true, ↓reduceIte] at hy
-    obtain rfl := mem_support_closeEval_pure.mp hy; exact ⟨rfl, id, rfl, Or.inl⟩
+  cases h : bhFinishArgs F desc s.inner with
+  | none =>
+    simp only [bhMidFinishSender, h] at hy
+    obtain rfl := mem_support_closeEval_pure.mp hy
+    exact ⟨rfl, id, rfl, Or.inl⟩
+  | some (_, _, _) =>
+    simp only [bhMidFinishSender, h] at hy
+    by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
+    · have he0 : s.inner.corrupted = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
+        fun j => by fin_cases j <;> [exact hc.1; exact hc.2]
+      cases useRand with
+      | true =>
+        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, closeEval_bind,
+          PMF.mem_support_bind_iff] at hy
+        obtain ⟨_, _, hy'⟩ := hy; obtain rfl := mem_support_closeEval_pure.mp hy'
+        exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
+      | false =>
+        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true] at hy
+        obtain rfl := mem_support_closeEval_pure.mp hy
+        exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
+    · simp only [hc, ↓reduceIte] at hy
+      obtain rfl := mem_support_closeEval_pure.mp hy
+      exact ⟨rfl, id, hpc .recv s.inner (none, bhFinishSender F desc s.inner)
+        (by simp [bhSenderStep]), Or.inl⟩
 
 private theorem flags_from_finish {s y : BHMidState}
     (h : y.earlyCorrupt = s.earlyCorrupt ∧ (s.bothHonestAtSend = true → y.bothHonestAtSend = true) ∧
@@ -174,28 +150,12 @@ theorem bhMid_flags_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
 private theorem bhMidFinish_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (s : BHMidState) (hs : s.inner.corrupted ≠ ∅) :
     bhMidFinishSender F desc false s = bhMidFinishSender F desc true s := by
-  dsimp only [bhMidFinishSender]
   have hnot : ¬((0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted) :=
     fun ⟨h0, h1⟩ => hs (Finset.eq_empty_iff_forall_notMem.mpr fun j => by
       fin_cases j <;> [exact h0; exact h1])
-  by_cases hss : (!s.inner.senderSent) = true
-  · simp only [hss, ↓reduceIte]
-    cases hE : s.inner.senderExp with
-    | none => rfl
-    | some _ =>
-      cases hM : s.inner.pendingMsg with
-      | none => rfl
-      | some wM =>
-        cases hB : s.inner.deliveredB with
-        | none => rfl
-        | some wB =>
-          cases hdm : F.decode desc wM with
-          | none => simp only [hdm]
-          | some _ =>
-            cases hdb : F.decode desc wB with
-            | none => simp only [hdm, hdb]
-            | some _ => simp only [hdm, hdb, hnot, ↓reduceIte]
-  · simp only [hss, Bool.false_eq_true, ↓reduceIte]
+  cases h : bhFinishArgs F desc s.inner with
+  | none => simp only [bhMidFinishSender, h]
+  | some (_, _, _) => simp only [bhMidFinishSender, h, hnot, ↓reduceIte]
 
 private theorem bhMidHandle_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (u₁ u₂ : Bool) (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ)
@@ -273,38 +233,22 @@ private theorem bhMidFinish_dead_le (F : DecodablePrimeOrderGroupFamily) (desc :
   have ple (t : BHMidState) :
       closeEval (pure t >>= k₁) true ≤ closeEval (pure t >>= k₂) true := by
     rw [pure_bind, pure_bind]; exact hcont t
-  dsimp only [bhMidFinishSender]
-  by_cases hss : (!s.inner.senderSent) = true
-  · simp only [hss, ↓reduceIte]
-    cases hE : s.inner.senderExp with
-    | none => exact ple s
-    | some _ =>
-      cases hM : s.inner.pendingMsg with
-      | none => exact ple s
-      | some wM =>
-        cases hB : s.inner.deliveredB with
-        | none => exact ple s
-        | some wB =>
-          cases hdm : F.decode desc wM with
-          | none => simp only [hdm]; exact ple s
-          | some _ =>
-            cases hdb : F.decode desc wB with
-            | none => simp only [hdm, hdb]; exact ple s
-            | some _ =>
-              simp only [hdm, hdb]
-              by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
-              · simp only [hc, and_self, not_false_eq_true, ↓reduceIte]
-                cases u₁ with
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
-                  exact (htrap _ rfl).le.trans zero_le
-                | true =>
-                  simp only [↓reduceIte, bind_assoc, pure_bind, closeEval_bind, PMF.bind_apply]
-                  exact (tsum_eq_zero_iff.mpr fun _ =>
-                    mul_eq_zero_of_right _ (htrap _ rfl)).le.trans zero_le
-              · simp only [hc, ↓reduceIte]
-                exact ple { s with inner := bhFinishSender F desc s.inner }
-  · simp only [hss, Bool.false_eq_true, ↓reduceIte]; exact ple s
+  cases h : bhFinishArgs F desc s.inner with
+  | none => simp only [bhMidFinishSender, h]; exact ple s
+  | some (_, _, _) =>
+    simp only [bhMidFinishSender, h]
+    by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
+    · simp only [hc, and_self, not_false_eq_true, ↓reduceIte]
+      cases u₁ with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
+        exact (htrap _ rfl).le.trans zero_le
+      | true =>
+        simp only [↓reduceIte, bind_assoc, pure_bind, closeEval_bind, PMF.bind_apply]
+        exact (tsum_eq_zero_iff.mpr fun _ =>
+          mul_eq_zero_of_right _ (htrap _ rfl)).le.trans zero_le
+    · simp only [hc, ↓reduceIte]
+      exact ple { s with inner := bhFinishSender F desc s.inner }
 
 private theorem bhMid_early_step_p0 (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (u₁ u₂ : Bool) (u : SmtInput) (s : BHMidState) (hi : (0 : Fin 2) ∉ s.inner.corrupted)

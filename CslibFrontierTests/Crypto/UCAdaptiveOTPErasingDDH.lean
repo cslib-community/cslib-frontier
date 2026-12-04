@@ -12,15 +12,16 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Eras
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
+import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Concrete tests for `UCAdaptiveOTPChannel` DDH hybrid hop (`p = 23, q = 11`)
 
-Reachable trace regressions and API checks for `ErasingMid`, `ErasingFlags`, `ErasingPre`, and
-`ErasingDDH` on the concrete prime-order Schnorr group `(p = 23, q = 11, g = 2)` via
-`schnorrDecodableGroups`:
+Reachable trace regressions and non-triviality checks for `ErasingMid`, `ErasingFlags`,
+`ErasingPre`, and `ErasingDDH` on the concrete prime-order Schnorr group `(p = 23, q = 11, g = 2)`
+via `schnorrDecodableGroups`:
 
 * Ghost-flag initialization (`bhMidInit`), fresh pre-emission corruption (`bhMidHandle`), and
   early-corruption delegation (`bhPreHandle`).
@@ -31,8 +32,6 @@ Reachable trace regressions and API checks for `ErasingMid`, `ErasingFlags`, `Er
   acceptance `21 / 121` (`bhOTPChannel`), exact random-hybrid acceptance `11 / 121` (`bhMidMachine
   ... true`), exact advantage `10 / 121`, and concrete lower bound `10 / 121` on the DDH advantage
   of `bhDDHDistinguisher` via `advantage_bhReal_bhMid_true_le_ddh`.
-* API satisfiability checks on `eval_map_unifFinVal`, `eval_bhReal_eq_bhMid_false`,
-  `bhMid_nonempty_eq`, `bhMid_early_true_eq`, and `advantage_bhMid_false_true_le_ddh`.
 -/
 
 set_option linter.privateModule false
@@ -95,7 +94,7 @@ private theorem reachable_postEmission_views (F : DecodablePrimeOrderGroupFamily
   intro q g stBDel stC wK wC stDel
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [bhMidFinishSender, stBDel, stC, bhHonestStateBDel, bhHonestStateC,
+  · simp only [bhMidFinishSender, bhFinishArgs, stBDel, stC, bhHonestStateBDel, bhHonestStateC,
       F.decode_encode, Finset.notMem_empty, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte,
       Bool.false_eq_true]
   · simp only [bhMidHandle, stC, bhHonestStateC, bhViewOf, Finset.notMem_empty,
@@ -107,34 +106,6 @@ private theorem reachable_postEmission_views (F : DecodablePrimeOrderGroupFamily
       Bool.true_and, ↓reduceIte, smul_smul, mul_comm, add_sub_cancel_right, pure_bind]
   · simp only [bhMidHandle, stDel, stC, bhHonestStateC, bhViewOf, Finset.notMem_empty,
       Finset.insert_empty, Bool.not_true, Bool.false_or, h10, ↓reduceIte]
-
-example :
-    let q := schnorrDecodableGroups.order d23; let g := schnorrDecodableGroups.generator d23
-    let stBDel : BHMidState :=
-      { inner := bhHonestStateBDel schnorrDecodableGroups d23 0 2 3,
-        earlyCorrupt := false, bothHonestAtSend := false }
-    let stC : BHMidState :=
-      { inner := bhHonestStateC schnorrDecodableGroups d23 0 2 3,
-        earlyCorrupt := false, bothHonestAtSend := true }
-    let wK := schnorrDecodableGroups.encode d23 ((3 : ZMod q) • ((2 : ZMod q) • g))
-    let wC := schnorrDecodableGroups.encode d23 (0 + (2 : ZMod q) • ((3 : ZMod q) • g))
-    let stDel : BHMidState :=
-      { stC with inner := { stC.inner with
-        recvKey := none, delivered := some (schnorrDecodableGroups.encode d23 0) } }
-    bhMidFinishSender schnorrDecodableGroups d23 false stBDel = pure stC ∧
-    bhMidHandle schnorrDecodableGroups d23 false (.inr (.corrupt 0)) stC =
-      pure (.corrupt (some { current := .sender none none true, history := none }),
-        { stC with inner := { stC.inner with corrupted := {0} } }) ∧
-    bhMidHandle schnorrDecodableGroups d23 false (.inr (.corrupt 1)) stC =
-      pure (.corrupt (some { current := .receiver (some wK) none, history := none }),
-        { stC with inner := { stC.inner with corrupted := {1} } }) ∧
-    bhMidHandle schnorrDecodableGroups d23 false (.inr (.net (.deliverC wC))) stC =
-      pure (.net .ack, stDel) ∧
-    bhMidHandle schnorrDecodableGroups d23 false (.inr (.corrupt 1)) stDel =
-      pure (.corrupt (some { current := .receiver none (some (schnorrDecodableGroups.encode d23 0)),
-                               history := none }),
-        { stDel with inner := { stDel.inner with corrupted := {1} } }) :=
-  reachable_postEmission_views schnorrDecodableGroups d23 2 3
 
 /-! ### Exact `21 / 121` vs `11 / 121` (advantage `10 / 121`) trace on `d23` -/
 
@@ -199,7 +170,7 @@ private theorem zeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (des
   refine (mid_step_map F desc useRand (.inl (.party 0 (.send (F.encode desc 0)))) _ _).trans ?_
   simp only [bhMidHandle, bhMidInit, ne_self_iff_false, decide_false, Finset.notMem_empty,
     ↓reduceIte, Option.isNone_none, Bool.not_false, Bool.and_self, F.isElem_encode,
-    Machine.closeEval_bind, Machine.closeEval_sample, eval_map_unifFinVal, PMF.bind_map,
+    Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal, PMF.bind_map,
     PMF.bind_bind, Function.comp_apply]
   refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
   simp only [bhMidFinishSender, Bool.not_false, ↓reduceIte, Machine.closeEval_pure, PMF.pure_bind]
@@ -218,7 +189,7 @@ private theorem zeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (des
   refine (mid_step_map F desc useRand (.inl (.party 1 .recv)) _ _).trans ?_
   simp only [bhMidHandle, show (bhHonestStateADel F desc 0 a.val).corrupted = ∅ from rfl,
     Finset.notMem_empty, h10, ↓reduceIte, bhRecvStep_honest_afterA, Machine.closeEval_bind,
-    Machine.closeEval_sample, eval_map_unifFinVal, PMF.bind_map, PMF.bind_bind,
+    Machine.closeEval_sample, ProbComp.eval_map_unifFinVal, PMF.bind_map, PMF.bind_bind,
     Function.comp_apply]
   refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
   simp only [Machine.closeEval_pure, PMF.pure_bind]
@@ -267,7 +238,7 @@ private theorem zeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) (d
   refine (mid_step_map F desc true (.inl (.party 0 .recv)) _ _).trans ?_
   simp only [bhMidHandle, bhMidFinishSender, bhHonestStateBDel, Finset.notMem_empty,
     F.decode_encode, Bool.not_false, and_self, not_false_eq_true, ↓reduceIte,
-    Machine.closeEval_bind, Machine.closeEval_sample, eval_map_unifFinVal, PMF.bind_map,
+    Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map_unifFinVal, PMF.bind_map,
     PMF.bind_bind, Function.comp_apply]
   refine PMF.bind_congr_on_support _ _ _ fun z _ => ?_
   simp only [Machine.closeEval_pure, PMF.pure_bind]
@@ -358,38 +329,5 @@ example :
   refine ⟨hrealR, hrandR, hadv, hadv ▸ ?_⟩
   exact advantage_bhReal_bhMid_true_le_ddh schnorrDecodableGroups constD23 (fun _ => ∅)
     (zeroPadEnv schnorrDecodableGroups constD23) 0 []
-
-/-! ### API satisfiability checks on `d23` -/
-
-example :
-    ((Fin.val <$> ProbComp.unifFin (schnorrDecodableGroups.order d23 - 1)) : ProbComp ℕ).eval =
-      (PMF.uniformOfFintype (ZMod (schnorrDecodableGroups.order d23))).map ZMod.val :=
-  eval_map_unifFinVal (schnorrDecodableGroups.order d23)
-
-example (prog : ProbOracleComp BHDummySpec Bool) :
-    ((bhMidMachine schnorrDecodableGroups d23 {0} false).run prog).eval =
-      ((bhMidMachine schnorrDecodableGroups d23 {0} true).run prog).eval :=
-  bhMid_nonempty_eq schnorrDecodableGroups d23 {0} (Finset.singleton_nonempty 0).ne_empty prog
-
-example (prog : ProbOracleComp BHDummySpec Bool) :
-    ((Machine.closeEval ((bhMidMachine schnorrDecodableGroups d23 ∅ false).runFrom prog
-      (bhMidInit ∅))).map fun x => (x.1, x.2.earlyCorrupt)) (true, true) =
-    ((Machine.closeEval ((bhMidMachine schnorrDecodableGroups d23 ∅ true).runFrom prog
-      (bhMidInit ∅))).map fun x => (x.1, x.2.earlyCorrupt)) (true, true) :=
-  bhMid_early_true_eq schnorrDecodableGroups d23 prog
-
-example (C₀ : ℕ → Finset (Fin 2))
-    (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
-      (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
-    (κ : ℕ) (z : List Bool) :
-    Game.advantage
-      ((bhMidMachine schnorrDecodableGroups (constD23 κ) (C₀ κ) false).run (Z κ z)).eval
-      ((bhMidMachine schnorrDecodableGroups (constD23 κ) (C₀ κ) true).run (Z κ z)).eval ≤
-      Game.advantage
-        (schnorrDecodableGroups.ddhRealGame (fun n => PMF.pure (constD23 n))
-          (bhDDHDistinguisher schnorrDecodableGroups C₀ Z z) κ)
-        (schnorrDecodableGroups.ddhRandomGame (fun n => PMF.pure (constD23 n))
-          (bhDDHDistinguisher schnorrDecodableGroups C₀ Z z) κ) :=
-  advantage_bhMid_false_true_le_ddh schnorrDecodableGroups constD23 C₀ Z κ z
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
