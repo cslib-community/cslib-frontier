@@ -12,11 +12,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Computational
-import CslibFrontier.Crypto.Protocols.UC.PPT.HybridSim
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Tests for `UC.PPT.HybridSim`
+# Tests for `hybridSim` Strict-PPT and Reply-Bound Closure
 
 Strict private `module` client (0 public declarations) exercising
 `Cslib.Crypto.Protocols.UC.PPTCertificate.hybridSim`, `Adversary.IsPPT.hybridSim`, and

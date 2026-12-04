@@ -67,8 +67,10 @@ the specified caller reaches only replies covered by an efficiently computable c
   truncated replies and for the forwarding machine `Machine.id`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.liftRight`,
-  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrap`: structural transfer lemmas for
-  static-corruption routing, right-side interface lifting, and hybrid protocol wrapping.
+  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrap`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridSim`: structural transfer lemmas for
+  static-corruption routing, right-side interface lifting, hybrid protocol wrapping, and hybrid
+  simulator lifting.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link`: linking a strict-PPT
   environment with any reply-bounded strict-PPT machine family yields a uniform strict oracle-PPT
   program over the machine's lowered imported interface.
@@ -243,6 +245,103 @@ theorem Machine.IsReplyBounded.hybridWrap
     have h1 : (nq.reply _).length ≤ bN p := hleN p qs w
     simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
       encSum_inr, List.length_cons] at h1 ⊢
+    omega
+
+private theorem hybridSim_pass_reply_le
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
+    (sub : WordPort (Fin n × SubIn) (Option SubOut))
+    (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂)
+    {bOut : PPTParam n → ℕ}
+    (hleOut : ∀ (p : PPTParam n) (q : Unit) (w : List Bool),
+      ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).reply
+        ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).replyDecoder.decode
+          (List.take p.replyBound w))).length ≤ bOut p)
+    {p : PPTParam n} {σ : Type} {s : σ}
+    {q₂ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂)}
+    {y : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × σ}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))))
+      p.replyBound ((fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet q₂))) :
+    ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))).reply y.1).length ≤
+      bOut p + ((party.reply none).length + 1) := by
+  let net₁ := WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))
+  let net₂ := WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query] at hy
+  dsimp only [WordInterface.lowerQuery, WordInterface.net] at hy
+  obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+  obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+  have hle := hleOut p () w
+  cases hdec : net₂.replyDecoder.decode (List.take p.replyBound w) with
+  | inl o =>
+    rw [hdec] at hle
+    exact (show (net₁.reply (outerReply (.inl o))).length = (net₂.reply (.inl o)).length from
+      rfl) ▸ hle.trans (Nat.le_add_right _ _)
+  | inr rm =>
+    cases rm with
+    | inl rm' =>
+      rw [hdec] at hle
+      exact (show (net₁.reply (outerReply (.inr (.inl rm')))).length =
+        (net₂.reply (.inr (.inl rm'))).length from rfl) ▸ hle.trans (Nat.le_add_right _ _)
+    | inr rs =>
+      exact Nat.le_add_left _ _
+
+/-- Library infrastructure (no cited result), toward #6043: `hybridSim` preserves
+`Machine.IsReplyBounded`; forwarded outer replies are re-encoded from the `replyBound`-truncated
+reply word, and subroutine replies add 2 sum-tag bits. -/
+theorem Machine.IsReplyBounded.hybridSim
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
+    {sub : WordPort (Fin n × SubIn) (Option SubOut)}
+    {subNet₁ : WordPort NQ₁ NR₁} {subNet₂ : WordPort NQ₂ NR₂}
+    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    (hS : Machine.IsReplyBounded S (WordInterface.net (WordPort.sum sub subNet₂))
+      (WordInterface.net (WordPort.sum sub subNet₁))) :
+    Machine.IsReplyBounded (UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S)
+      (WordInterface.net (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))))
+      (WordInterface.net (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁)))) := by
+  let subPort₁ := WordPort.sum sub subNet₁
+  let subPort₂ := WordPort.sum sub subNet₂
+  let c₀ := (subPort₂.reply (.inl none)).length
+  obtain ⟨bS, hbS, hleS⟩ := hS
+  obtain ⟨bOut, hbOut, hleOut⟩ := WordInterface.exists_polyBounded_reply_take (n := n)
+    (WordInterface.net (WordPort.sum party (WordPort.sum raw subPort₂)))
+  have hshift : ComputableInPolyTime
+      (fun p : PPTParam n => (⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ : PPTParam n))
+      (encPPTParam n) (encPPTParam n) := by fun_prop
+  refine ⟨fun p => bS ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ + 2 +
+      (bOut p + ((party.reply none).length + 1)),
+    ((hbS.comp hshift.polyBounded_length).add (PolyBounded.const 2)).add
+      (hbOut.add (PolyBounded.const _)),
+    fun p q s y hy => ?_⟩
+  rcases q with qp | qm | qs
+  · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+        S p.secParam p.corrupted).handle (.inl qp)).run s =
+        (fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet (.inl qp) from
+      (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
+    exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
+      (Nat.le_add_left _ _)
+  · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+        S p.secParam p.corrupted).handle (.inr (.inl qm))).run s =
+        (fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet (.inr (.inl qm)) from
+      (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
+    exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
+      (Nat.le_add_left _ _)
+  · dsimp only [UC.hybridSim, hybridSimMachine, StateT.run, Functor.map, StateT.map] at hy
+    rw [liftSubNet, OracleComp.interpret_bind] at hy
+    simp only [OracleComp.interpret_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_pure] at hy
+    obtain ⟨z, hz, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    have hz' : z ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net subPort₂)
+        (p.replyBound + c₀) (((S p.secParam p.corrupted).handle qs).run s)) :=
+      support_lowerWith_liftSubNet party raw sub subNet₂ p.replyBound _ hz
+    have hlen := hleS ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ qs s z hz'
+    dsimp only [WordInterface.net] at hlen
+    change (true :: true :: subPort₁.reply z.1).length ≤ _
+    simp only [List.length_cons] at hlen ⊢
     omega
 
 /-! ### Linking -/
