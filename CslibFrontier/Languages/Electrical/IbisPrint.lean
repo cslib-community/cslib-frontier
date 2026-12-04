@@ -617,8 +617,7 @@ private theorem pins_print {ps : List Pin} (h : ∀ p ∈ ps, pinOk p = true) :
     pins ⟨.pin, pinHeader, ps.map pinWords⟩ = .ok ps := by
   have hm := mapM_comp_eq_ok (h := fun p => p) (f := pinRow ["R_pin".toList, "L_pin".toList,
     "C_pin".toList]) (g := pinWords) fun p hp => pinRow_pinWords (h p hp)
-  simp +decide [pins, pinHeader]
-  simpa using hm
+  simpa +decide [pins, pinHeader] using hm
 
 private theorem intercalate_nameWords (n : List Char) : [' '].intercalate (nameWords n) = n := by
   rw [nameWords, splitBy_eq_splitOnP, ← List.splitOn_eq_splitOnP]
