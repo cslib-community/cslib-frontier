@@ -30,33 +30,6 @@ open Cslib.MCSP.TwoCornerStructure
 variable {n g : ℕ}
 
 /-! ### Segment leaf bounds -/
-private theorem selectedPins_false_child_true (op : Op)
-    (v : Fin (signature.Arity op) → Bool) (a : Fin (signature.Arity op))
-    (ha : a ∈ selectedPins op v) (hEval : interpretation op v = false) (hVa : v a = true) :
-    op = .not := by
-  cases op with
-  | const _ => simp [selectedPins] at ha
-  | not => rfl
-  | and =>
-    fin_cases a <;>
-      cases hv0 : v 0 <;> cases hv1 : v 1 <;> simp_all [selectedPins, interpretation]
-  | or =>
-    fin_cases a <;>
-      cases hv0 : v 0 <;> cases hv1 : v 1 <;> simp_all [selectedPins, interpretation]
-private theorem selectedPins_true_child_false (op : Op)
-    (v : Fin (signature.Arity op) → Bool) (a : Fin (signature.Arity op))
-    (ha : a ∈ selectedPins op v) (hEval : interpretation op v = true) (hVa : v a = false) :
-    op = .not := by
-  cases op with
-  | const _ => simp [selectedPins] at ha
-  | not => rfl
-  | and =>
-    fin_cases a <;>
-      cases hv0 : v 0 <;> cases hv1 : v 1 <;> simp_all [selectedPins, interpretation]
-  | or =>
-    fin_cases a <;>
-      cases hv0 : v 0 <;> cases hv1 : v 1 <;> simp_all [selectedPins, interpretation]
-open scoped Classical in
 /-- Monotone forest operation for a corner demand. -/
 abbrev branchOp (b : Bool) : Op := segmentOp (!b)
 
@@ -164,30 +137,36 @@ private theorem alt_gate_op_of_not_needed {p : Program signature n g} {root : Wi
     {k : Fin g} (hk : AltNeed p root (bypassStarts p root b) b (.gate k))
     (hNot : ¬ NeedCorner p root b (.gate k, cornerValue p b (.gate k))) :
     (p.lines k).op = segmentOp b := by
-  cases b
-  · have hCut : k ∉ CutGate p root := fun h => altNeed_disjoint_cut h0 hk hNot (ReachesCut.hit h)
-    rcases four_way_of_not_badFlip h0 h1 (not_badFlip_of_not_cutGate hCut) with hDA | hDO | hPA
-      | hPO
-    · exact (hNot ((needCorner_eq_cornerValue h0 hDA.2.1).symm ▸ hDA.2.1)).elim
-    · exact (hNot ((needCorner_eq_cornerValue h0 hDO.2.1).symm ▸ hDO.2.1)).elim
+  have hb : cornerValue p b root = true := by cases b <;> assumption
+  have hCut : k ∉ CutGate p root := fun h =>
+    altNeed_disjoint_cut hb hk hNot (ReachesCut.hit h)
+  have contradicts (h : NeedCorner p root b (.gate k, b)) : False :=
+    hNot ((needCorner_eq_cornerValue hb h).symm ▸ h)
+  rcases four_way_of_not_badFlip h0 h1 (not_badFlip_of_not_cutGate hCut) with hDA | hDO | hPA | hPO
+  · apply (contradicts ?_).elim
+    cases b
+    · exact hDA.2.1
+    · exact hDA.2.2
+  · apply (contradicts ?_).elim
+    cases b
+    · exact hDO.2.1
+    · exact hDO.2.2
+  · cases b
     · exact hPA.1
-    · exact (hNot ((needCorner_eq_cornerValue h0 hPO.2.1).symm ▸ hPO.2.1)).elim
-  · have hCut : k ∉ CutGate p root := fun h => altNeed_disjoint_cut h1 hk hNot (ReachesCut.hit h)
-    rcases four_way_of_not_badFlip h0 h1 (not_badFlip_of_not_cutGate hCut) with hDA | hDO | hPA
-      | hPO
-    · exact (hNot ((needCorner_eq_cornerValue h1 hDA.2.2).symm ▸ hDA.2.2)).elim
-    · exact (hNot ((needCorner_eq_cornerValue h1 hDO.2.2).symm ▸ hDO.2.2)).elim
-    · exact (hNot ((needCorner_eq_cornerValue h1 hPA.2.2).symm ▸ hPA.2.2)).elim
+    · exact (contradicts hPA.2.2).elim
+  · cases b
+    · exact (contradicts hPO.2.1).elim
     · exact hPO.1
 
 private theorem selected_pin_mismatch (op : Op) (v : Fin (signature.Arity op) → Bool)
     (a : Fin (signature.Arity op)) (ha : a ∈ selectedPins op v)
     (h : v a ≠ interpretation op v) : op = .not := by
-  cases hv : v a <;> cases he : interpretation op v
-  · exact (h (hv.trans he.symm)).elim
-  · exact selectedPins_true_child_false op v a ha he hv
-  · exact selectedPins_false_child_true op v a ha he hv
-  · exact (h (hv.trans he.symm)).elim
+  cases op with
+  | const _ => simp [selectedPins] at ha
+  | not => rfl
+  | and | or =>
+    fin_cases a <;>
+      cases hv0 : v 0 <;> cases hv1 : v 1 <;> simp_all [selectedPins, interpretation]
 
 private theorem selected_wire_mismatch {p : Program signature n g} {b : Bool}
     {k : Fin g} {a : Fin (signature.Arity (p.lines k).op)}
