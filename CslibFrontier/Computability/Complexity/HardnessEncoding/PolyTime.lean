@@ -156,6 +156,31 @@ theorem computableInPolyTime_lagrangeVal' {α : Type} {input : α ↪ List Bool}
   unfold lagrangeVal
   fun_prop
 
+/-- Interpolation at one point is polynomial-time in the supplied multiplication table,
+unary coordinate width, sample pairs and evaluation point. -/
+@[fun_prop]
+theorem computableInPolyTime_interpolateVal {α : Type} {input : α ↪ List Bool}
+    {tab : α → List (List (List Bool))} {w : α → ℕ}
+    {samples : α → List (List Bool × List Bool)} {t : α → List Bool}
+    (htab : ComputableInPolyTime tab input encTable) (hw : ComputableInPolyTime w input encUnary)
+    (hs : ComputableInPolyTime samples input (encList (encProd encBits encBits)))
+    (ht : ComputableInPolyTime t input encBits) :
+    ComputableInPolyTime (fun x => interpolateVal (tab x) (w x) (samples x) (t x))
+      input encBits := by
+  let encSample := encProd encBits encBits
+  have hnodes : ComputableInPolyTime (fun x => (samples x).map Prod.fst)
+      input (encList encBits) :=
+    mapWith (f := fun q : α × (List Bool × List Bool) => q.2.1)
+      ((fst encBits encBits).comp (snd input encSample)) id' hs
+  have hparam := fst input encSample
+  have hnode := (fst encBits encBits).comp (snd input encSample)
+  have hvalue := (snd encBits encBits).comp (snd input encSample)
+  have hterm := computableInPolyTime_fieldMul' (htab.comp hparam)
+    (computableInPolyTime_lagrangeVal' (htab.comp hparam) (hw.comp hparam) (hnodes.comp hparam)
+      hnode (ht.comp hparam)) hvalue
+  unfold interpolateVal
+  exact bitsXorWithInput hw (mapWith hterm id' hs)
+
 /-- The input of a term: the table, the width, the block length and the number of blocks; the
 nodes and the coordinates of the point; and the accepted input. -/
 private abbrev encTermIn : ((((List (List (List Bool)) × ℕ) × ℕ) × ℕ) ×

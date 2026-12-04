@@ -40,7 +40,7 @@ UC model.
 * `Cslib.Crypto.Protocols.UC.aeExecWire`: combined execution word interface for the absorbed real
   symmetric AE environment.
 * `Cslib.Crypto.Protocols.UC.decodeFixedLenOpt`: length-checked decoder for truncated
-  `encOption encBits` decryption-oracle replies.
+  `encSilentOption encBits` decryption-oracle replies.
 * `Cslib.Crypto.Protocols.UC.AERedState`, `Cslib.Crypto.Protocols.UC.aeReplyCap`,
   `Cslib.Crypto.Protocols.UC.aeReductionHandler`, `Cslib.Crypto.Protocols.UC.ucToAEAdversary`:
   direct `1:1` reduction to `SymmetricCipher.RealIdealAE`.
@@ -67,7 +67,7 @@ abbrev aeExecWire :
       (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR)) :=
   WordInterface.exec aePartyPort aeRealNetPort
 
-/-- Decode a truncated `encOption encBits` reply word `w`, accepting only `some m` with
+/-- Decode a truncated `encSilentOption encBits` reply word `w`, accepting only `some m` with
 `m.length = κ`. With `List.take (κ + 2)`, any overlong plaintext yields `rest.length = κ + 1 ≠ κ`
 and is rejected rather than silently truncated. -/
 @[expose] def decodeFixedLenOpt (κ : ℕ) (w : List Bool) : Option (List Bool) :=
@@ -75,15 +75,15 @@ and is rejected rather than silently truncated. -/
   | true :: rest => if rest.length == κ then some rest else none
   | _ => none
 
-/-- Truncating `encOption encBits o` to `κ + 2` bits and applying `decodeFixedLenOpt κ` recovers
-`o.filter (·.length == κ)` identically. -/
+/-- Truncating `encSilentOption encBits o` to `κ + 2` bits and applying `decodeFixedLenOpt κ`
+recovers `o.filter (·.length == κ)` identically. -/
 theorem decodeFixedLenOpt_take_encOption (κ : ℕ) (o : Option (List Bool)) :
-    decodeFixedLenOpt κ (List.take (κ + 2) (encOption encBits o)) =
+    decodeFixedLenOpt κ (List.take (κ + 2) (encSilentOption encBits o)) =
       o.filter (fun m => m.length == κ) := by
   cases o with
   | none => rfl
   | some m =>
-    simp only [encOption_some, encBits_apply, List.take_succ_cons, decodeFixedLenOpt,
+    simp only [encSilentOption_some, encBits_apply, List.take_succ_cons, decodeFixedLenOpt,
       Option.filter_some, List.length_take]
     by_cases h : m.length = κ
     · simp [h, List.take_of_length_le (by omega : m.length ≤ κ + 1)]
@@ -164,11 +164,11 @@ structure AERedState : Type where
 attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
 
 private enc_structure encAERedState : AERedState where
-  pending0 : (encOption encBits), ready1 : (encOption encBits), table : encAETable
+  pending0 : (encSilentOption encBits), ready1 : (encSilentOption encBits), table : encAETable
 
 @[local fun_prop] private theorem fp_decodeFixedLenOpt :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeFixedLenOpt p.1 p.2)
-      (encProd encUnary encBits) (encOption encBits) := by
+      (encProd encUnary encBits) (encSilentOption encBits) := by
   have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD false)
       (encProd encUnary encBits) encBool :=
     (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp (by fun_prop)
@@ -184,8 +184,8 @@ private enc_structure encAERedState : AERedState where
 
 @[local fun_prop] private theorem fp_aeRecRep :
     ComputableInPolyTime (fun m? : Option (List Bool) => aePartyPort.reply (some (.received m?)))
-      (encOption encBits) encBits :=
-  (ComputableInPolyTime.optionSome (encOption encBits)).of_enc_eq fun _ => rfl
+      (encSilentOption encBits) encBits :=
+  (ComputableInPolyTime.optionSome (encSilentOption encBits)).of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem fp_party_is0 :
     ComputableInPolyTime (fun w => decide ((aePartyPort.queryDecoder.decode w).1 = 0))
@@ -256,7 +256,7 @@ private theorem red_poll_isPPT :
   have hNoop : ComputableInPolyTime (fun x : RedCall => (aePartyPort.reply none, x.2.2))
       encRedCall encRes := by polytime
   have hLookup : ComputableInPolyTime (fun p : RedCall × List Bool => p.1.2.2.table.lookup p.2)
-      (encProd encRedCall encBits) (encOption encBits) :=
+      (encProd encRedCall encBits) (encSilentOption encBits) :=
     computable_lookup_bits.comp (by polytime : ComputableInPolyTime
       (fun p : RedCall × List Bool => (p.1.2.2.table, p.2))
       (encProd encRedCall encBits) (encProd encAETable encBits))
@@ -268,14 +268,14 @@ private theorem red_poll_isPPT :
       (encProd (encProd encRedCall encBits) encBits) encRes :=
     (fp_aeRecRep.comp (by polytime : ComputableInPolyTime
       (fun z : (RedCall × List Bool) × List Bool => decodeFixedLenOpt z.1.1.1.1 z.2)
-      (encProd (encProd encRedCall encBits) encBits) (encOption encBits))).prod
+      (encProd (encProd encRedCall encBits) encBits) (encSilentOption encBits))).prod
       (by polytime)
   have hHit : ComputableInPolyTime (fun z : (RedCall × List Bool) × List Bool =>
       (aePartyPort.reply (some (.received (some z.2))), { z.1.1.2.2 with ready1 := none }))
       (encProd (encProd encRedCall encBits) encBits) encRes :=
     (fp_aeRecRep.comp (by polytime : ComputableInPolyTime
       (fun z : (RedCall × List Bool) × List Bool => some z.2)
-      (encProd (encProd encRedCall encBits) encBits) (encOption encBits))).prod
+      (encProd (encProd encRedCall encBits) encBits) (encSilentOption encBits))).prod
       (by polytime)
   exact IsOraclePPTOn.optionElim (by polytime) hNoop.isOraclePPTOn
     (IsOraclePPTOn.optionElim hLookup
@@ -342,7 +342,7 @@ private theorem red_deliverSend_isPPT (ctBound : ℕ → ℕ)
   have hReplySome : ComputableInPolyTime
       (fun z : (RedCall × List Bool) × List Bool => aeRealNetPort.reply (.inr (some z.2)))
       (encProd (encProd encRedCall encBits) encBits) encBits :=
-    (((ComputableInPolyTime.sumInr (encOption encAEOutput) (encOption encBits)).comp
+    (((ComputableInPolyTime.sumInr (encSilentOption encAEOutput) (encSilentOption encBits)).comp
       (ComputableInPolyTime.optionSome encBits)).comp (ComputableInPolyTime.snd _ _)).of_enc_eq
       fun _ => rfl
   have hPost : ComputableInPolyTime (fun z : (RedCall × List Bool) × List Bool =>
@@ -486,7 +486,7 @@ private theorem red_preserve_net (n ctB : ℕ) (req : List Bool) (s : AERedState
           obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpure)
           have hctle : (List.take ctB w).length ≤ ctB := List.length_take_le _ _
           have hmove := length_move_pending_to_table s.table (List.take ctB w) m
-            (delimit (encOption encBits s.ready1)).length
+            (delimit (encSilentOption encBits s.ready1)).length
           enc_len [encAERedState_apply, hp] at hmove ⊢
         · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hs')
           enc_len [encAERedState_apply, hp]
