@@ -1534,11 +1534,11 @@ theorem isOraclePPTOn_recoverProgram :
       congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
   have hget : ComputableInPolyTime
       (fun o : Option (Literal ℕ) => match o with | some l => l.2 | none => false)
-      (encOption (encProd encNat encBool)) encBool :=
+      (encSilentOption (encProd encNat encBool)) encBool :=
     (ite' (by fun_prop : ComputableInPolyTime Option.isSome
-        (encOption (encProd encNat encBool)) encBool)
+        (encSilentOption (encProd encNat encBool)) encBool)
       (by fun_prop : ComputableInPolyTime (fun o : Option (Literal ℕ) => (o.getD (0, false)).2)
-        (encOption (encProd encNat encBool)) encBool)
+        (encSilentOption (encProd encNat encBool)) encBool)
       (const false)).of_enc_eq fun o => by cases o <;> rfl
   have hlookup := hget.comp (findWithInput
     (test := fun (x : (MaxSATQuery × List (Literal ℕ)) × ℕ) (l : Literal ℕ) => l.1 == x.2)

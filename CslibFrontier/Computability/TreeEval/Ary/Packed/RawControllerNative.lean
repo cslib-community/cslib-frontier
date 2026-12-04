@@ -134,7 +134,7 @@ theorem validBank_inSpace :
 
 private theorem needCore_inSpace :
     ComputableInSpace (fun q : Params × State => needCore q.1.2.1 q.1.2.2 q.2)
-      encFullState (encOption encNeed) (fun q => (encFullState q).length) := by
+      encFullState (encSilentOption encNeed) (fun q => (encFullState q).length) := by
   have hpar := fst encParams encState
   have hd := fst' (snd' hpar)
   have hr := snd' (snd' hpar)
@@ -160,7 +160,7 @@ private theorem needCore_inSpace :
     (budget_const (encB := encNat) 1) (budget_prod hparent (budget_prod hpoint hz)))
   have hnone :=
     budget_const (Bs := fun a => (encFullState a).length) (encIn := encFullState)
-      (encB := encOption encNeed) none
+      (encB := encSilentOption encNeed) none
   have hskip := budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 || q.2)
     (budget_prod hundo (budget_natLt (budget_natSucc hchild) hd))
   refine (budget_ite (budget_optionIsSome hmode) hnode
@@ -170,7 +170,7 @@ private theorem needCore_inSpace :
 /-- Requests have a native certificate linear in the actual encoded runtime state. -/
 theorem need_inSpace :
     ComputableInSpace (fun q : Params × State => need q.1.1 q.1.2.1 q.1.2.2 q.2)
-      encFullState (encOption encNeed) (fun q => (encFullState q).length) :=
+      encFullState (encSilentOption encNeed) (fun q => (encFullState q).length) :=
   (budget_ite validBank_inSpace needCore_inSpace
     (budget_const none)).of_enc_eq fun _ => rfl
 
@@ -194,7 +194,7 @@ private theorem state_budget {α : Type} {encIn : α ↪ List Bool} {S : α → 
     {bank : α → List ℕ} {stack : α → List Frame} {mode : α → Option (ℕ × ℕ)}
     (hb : ComputableInSpace bank encIn (encList encNat) S)
     (hs : ComputableInSpace stack encIn (encList encFrame) S)
-    (hm : ComputableInSpace mode encIn (encOption (encProd encNat encNat)) S) :
+    (hm : ComputableInSpace mode encIn (encSilentOption (encProd encNat encNat)) S) :
     ComputableInSpace (fun a => (bank a, stack a, mode a)) encIn encState S :=
   budget_prod hb (budget_prod hs hm)
 
@@ -272,7 +272,7 @@ private theorem call_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
   have hone := budget_const (encIn := encIn) (Bs := S) (encB := encNat) 1
   have htwo := budget_const (encIn := encIn) (Bs := S) (encB := encNat) 2
   have hnone :=
-    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encProd encNat encNat)) none
+    budget_const (encIn := encIn) (Bs := S) (encB := encSilentOption (encProd encNat encNat)) none
   have hreturn := state_budget hb hs hnone
   have hleaf := state_budget (add_budget hp hr ht hc hv hb) hs hnone
   have hbegin := beginRound_budget hp hd hr hz hc ht hb hs
@@ -328,7 +328,7 @@ private theorem return_budget {α : Type} {encIn : α ↪ List Bool} {S : α →
   have htrue := budget_const (encIn := encIn) (Bs := S) (encB := encBool) true
   have hfalse := budget_const (encIn := encIn) (Bs := S) (encB := encBool) false
   have hnone :=
-    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encProd encNat encNat)) none
+    budget_const (encIn := encIn) (Bs := S) (encB := encSilentOption (encProd encNat encNat)) none
   have hnext := budget_natSucc hchild
   have hreg := reg_budget hd ht hchild
   have hregNext := reg_budget hd ht hnext

@@ -484,7 +484,7 @@ def encQuery : Query ↪ List Bool :=
 
 /-- The explicit request, including the finite-phase and final-scan selection. -/
 theorem query_budget (hs : ComputableInSpace s enc encState S) :
-    ComputableInSpace (fun a => query (s a)) enc (encOption encQuery) S := by
+    ComputableInSpace (fun a => query (s a)) enc (encSilentOption encQuery) S := by
   have hedge {u v : α → ℕ} (hu : ComputableInSpace u enc encNat S)
       (hv : ComputableInSpace v enc encNat S) :
       ComputableInSpace (fun a => Query.edge (u a) (v a)) enc encQuery S :=
@@ -493,11 +493,11 @@ theorem query_budget (hs : ComputableInSpace s enc encState S) :
     (budget_prod (candidate_budget hs) (budget_const (encB := encNat) 0))).of_enc_eq
     (g := fun a => Query.bad (s a).candidate) (encC := encQuery) (fun _ => rfl)
   have hsome {q : α → Query} (hq : ComputableInSpace q enc encQuery S) :
-      ComputableInSpace (fun a => some (q a)) enc (encOption encQuery) S :=
+      ComputableInSpace (fun a => some (q a)) enc (encSilentOption encQuery) S :=
     budget_comp_linear
       (of_inO (ComputableInDegree.optionSome (enc₁ := encQuery)).inO_one) hq
   have hbranches (p : Phase) : ComputableInSpace
-      (fun a => query { s a with phase := p }) enc (encOption encQuery) S := by
+      (fun a => query { s a with phase := p }) enc (encSilentOption encQuery) S := by
     cases p <;> dsimp only [query] <;> try exact budget_const none
     · exact hsome (hedge (current_budget hs) (guess_budget hs))
     · exact hsome (budget_ite (finalScan_budget hs) hbad

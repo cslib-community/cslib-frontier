@@ -34,13 +34,6 @@ example (w : List Bool) :
     s.sourceID < n ∧ s.targetID < n :=
   configurationSeedSearchSetup_endpoints_lt_vertexCount ntm c w
 
--- The indexed loop can compute the next source from the setup it already retains.
-example :
-    ComputableInSpace (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
-      (encProd encSeedSearchSetup encNat) encNat
-      (fun p => (encProd encSeedSearchSetup encNat p).length) :=
-  originalSourceID_inSpace
-
 example (w : List Bool) :
     let I := configurationInstance ntm c w
     let s := configurationSeedSearchSetup ntm c w

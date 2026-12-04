@@ -87,7 +87,7 @@ abbrev State (τ : Type) := Registers ⊕ ((Registers × τ) ⊕ Option Bool)
 
 /-- Encode the phase and retain the complete suspended registers and callee state. -/
 def encState {τ : Type} (encT : τ ↪ List Bool) : State τ ↪ List Bool :=
-  encSum encRegisters (encSum (encProd encRegisters encT) (encOption encBool))
+  encSum encRegisters (encSum (encProd encRegisters encT) (encSilentOption encBool))
 
 /-- Enter a query at the first candidate with an empty tally. -/
 @[expose] def initial {τ : Type} (ctx : Context) : State τ :=
@@ -188,7 +188,7 @@ theorem halted_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
 
 /-- Decode the optional terminal membership bit in linear workspace. -/
 theorem reply_inSpace {τ : Type} (encT : τ ↪ List Bool) :
-    ComputableInSpace reply (encState encT) (encOption encBool)
+    ComputableInSpace reply (encState encT) (encSilentOption encBool)
       (fun s => (encState encT s).length) :=
   (sumElim (budget_const none) (sumElim (budget_const none) (budget_id (.refl _)))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
@@ -210,7 +210,7 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
     (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
       (fun p => (encProd encT encReadChoice p).length))
     (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
-    (hr : ComputableInSpace result encT (encOption encNat) (fun t => (encT t).length)) :
+    (hr : ComputableInSpace result encT (encSilentOption encNat) (fun t => (encT t).length)) :
     let encStep := encProd (encState encT) (encProd encParam encReadChoice)
     ComputableInSpace
       (fun p : State τ × π × Option Bool × Bool =>
@@ -269,7 +269,7 @@ theorem next_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
       (fun p => (encProd encT encReadChoice p).length))
     (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
-    (hr : ComputableInSpace result encT (encOption encNat) (fun t => (encT t).length)) :
+    (hr : ComputableInSpace result encT (encSilentOption encNat) (fun t => (encT t).length)) :
     ComputableInSpace (machine ctx walk enter result).next
       (encProd (encState encT) encReadChoice) (encState encT)
       (fun p => (encProd (encState encT) encReadChoice p).length) := by
@@ -711,7 +711,7 @@ theorem length_replay_le {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     have ht := hwalk r hr h hlive bits
     simp only [encState, encSum_inr, encSum_inl, List.length_cons, length_encProd]
     omega
-  · cases b <;> simp [encState, encSum_inr, encOption, encBool_apply]
+  · cases b <;> simp [encState, encSum_inr, encSilentOption, encBool_apply]
 
 /-- A common walk clock gives a stopping clock for every branch of the tally, including
 branches with rejected walks and incorrect final tallies. -/

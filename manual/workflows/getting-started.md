@@ -109,7 +109,7 @@ is inside `namespace PlainDriverTests`, after the opaque routine and its named c
 ```lean
 -- `fun_prop` cannot discharge the contract; named lookup must expose and solve it through Aesop.
 example (B : Cslib.WordRAM.Basis) (c : ℕ) :
-    ComputableInPolyTime (checkedNamedConstant B c c) encUnary (encOption encNat) := by
+    ComputableInPolyTime (checkedNamedConstant B c c) encUnary (encSilentOption encNat) := by
   fail_if_success fun_prop
   polytime
 ```
