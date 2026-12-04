@@ -215,7 +215,8 @@ public structure EntryAt (w : ℕ) (cells : ℤ → Option Bool) (start : ℤ)
   /-- A writing entry's second block holds the replacement symbol. -/
   writeBlock : ∀ v, a.1 = some v → SymbolAt w cells (start + 2 + w) v
 
-/-- The two headers and the padded read and replacement slots of one transcript entry.
+/-- The two headers and the fixed-width read and replacement slots of one transcript entry.
+Short encodings are padded with blanks, and oversized encodings are truncated.
 A preserving action has an all-blank replacement slot. -/
 @[expose] public def entryCells (w : ℕ) (report : Option ℕ) (a : TapeAct) : List (Option Bool) :=
   some a.1.isSome :: (encSign a.2).head? ::
@@ -261,14 +262,14 @@ public theorem entryAt_of_entryCells (w : ℕ) (report : Option ℕ) (a : TapeAc
       List.getElem_cons_succ, List.getElem_append_right he, List.getElem_ofFn]
     rw [hidx]
 
-/-- Replay a physical entry and advance the transcript head to the next header. -/
+/-- Replay a physical entry and advance the transcript head just past that entry. -/
 public noncomputable def replayRow :
     MultiTapeTM 3 Bool (ReplayEntryState ⊕ (Bool ⊕ Bool)) :=
   replayEntry.seq advanceSlot
 
 /-- The selected action and read comparison are correct for a well-formed physical entry.
-The native replay reaches the next header within `8 * w + 16` transitions and leaves the
-width template at its original position. -/
+The native replay reaches the cell just past the entry within `8 * w + 16` transitions
+and leaves the width template at its original position. -/
 public theorem replayRow_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (report : Option ℕ) (a : TapeAct)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)

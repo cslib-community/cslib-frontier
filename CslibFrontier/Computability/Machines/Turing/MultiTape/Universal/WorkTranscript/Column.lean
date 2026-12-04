@@ -126,9 +126,8 @@ public theorem RowsAt.writeRow {w : ℕ} {cells : ℤ → Option Bool} {start : 
       (((rows ++ [row])[j.val]'j.isLt).action i)
     by_cases hj : j.val < rows.length
     · have hlt : j.val * k + i.val + 1 ≤ rows.length * k := by
-        calc
-          j.val * k + i.val + 1 ≤ (j.val + 1) * k := by rw [Nat.add_mul, one_mul]; omega
-          _ ≤ rows.length * k := Nat.mul_le_mul_right _ (by omega)
+        simpa only [Nat.mul_comm] using
+          Nat.succ_le_of_lt (Nat.mul_add_lt_mul_of_lt_of_lt hj i.isLt)
       rw [List.getElem_append_left hj]
       refine entryAt_congr (h.entry ⟨j, hj⟩ i) fun z _ hz => ?_
       apply CopyBlock.writeBlock_apply_of_outside
@@ -157,9 +156,7 @@ public theorem RowsAt.writeRow {w : ℕ} {cells : ℤ → Option Bool} {start : 
       have hindex : i.val * width + n < word.length := by
         rw [hw]
         change i.val * width + n < k * width
-        calc
-          i.val * width + n < (i.val + 1) * width := by rw [Nat.add_mul, one_mul]; omega
-          _ ≤ k * width := Nat.mul_le_mul_right _ i.isLt
+        simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt i.isLt hn'
       have hpos : (next + i.val * (width : ℤ)) + n = next + (i.val * width + n : ℕ) := by
         push_cast
         ring
