@@ -17,12 +17,15 @@ public import CslibFrontier.Foundations.Geometry.CAT0.HadamardClass
 realizes it by an `A`-indexed tuple, whose points may coincide (`Cslib.CAT0.HadamardClass.Allowed`).
 Allowed tables are closed under restriction and repetition of labels
 (`Cslib.CAT0.HadamardClass.Allowed.comp`), positive rescaling
-(`Cslib.CAT0.HadamardClass.Allowed.smul`) and coordinatewise limits, by closure of the class under
+(`Cslib.CAT0.HadamardClass.Allowed.smul`) and coordinatewise sequential limits, by closure under
 pointed ultralimits (`Cslib.CAT0.HadamardClass.allowed_of_tendsto`).
 
-A table is *power-realizable* if for every `s ≥ 1` the table on `A^s` with squared distances
-`∑ᵢ d(aᵢ, bᵢ)²` is allowed (`Cslib.CAT0.HadamardClass.PowerRealizable`); these tables have the same
-closure properties.
+A nonnegative table is *power-realizable* if for every `s ≥ 1` the table on `A^s` with squared
+distances `∑ᵢ d(aᵢ, bᵢ)²` is allowed (`Cslib.CAT0.HadamardClass.PowerRealizable`); these tables have
+the same closure properties.
+
+The manuscript considers finite configurations. Here the labels may have any type, and the limit
+theorems use the hyperfilter on `ℕ` to realize the limit of a sequence.
 
 ## Main definitions
 
@@ -59,9 +62,12 @@ variable (M : HadamardClass)
 @[expose] def Allowed {A : Type*} (d : A → A → ℝ) : Prop :=
   ∃ (Y : Type) (_ : MetricSpace Y) (x : A → Y), M.Mem Y ∧ ∀ a b, dist (x a) (x b) = d a b
 
-/-- A table is *power-realizable* if all its powers are allowed. -/
-@[expose] def PowerRealizable {A : Type*} (d : A → A → ℝ) : Prop :=
-  ∀ s, 1 ≤ s → M.Allowed (powTable d s)
+/-- A nonnegative table is *power-realizable* if all its positive powers are allowed. -/
+structure PowerRealizable {A : Type*} (d : A → A → ℝ) : Prop where
+  /-- The original distances are nonnegative. -/
+  nonneg : ∀ a b, 0 ≤ d a b
+  /-- Every positive power is realized by a tuple in a member of the class. -/
+  allowed_pow : ∀ s, 1 ≤ s → M.Allowed (powTable d s)
 
 variable {M}
 
@@ -89,8 +95,8 @@ theorem Allowed.nonneg {A : Type*} {d : A → A → ℝ} (h : M.Allowed d) (a b 
   rw [← hx]
   exact dist_nonneg
 
-/-- **Allowed tables are closed under coordinatewise limits**, by closure of the class under pointed
-ultralimits. -/
+/-- **Allowed tables are closed under coordinatewise sequential limits**, by closure of the class
+under pointed ultralimits. -/
 theorem allowed_of_tendsto {A : Type*} {d : ℕ → A → A → ℝ} {d₀ : A → A → ℝ}
     (h : ∀ k, M.Allowed (d k)) (hlim : ∀ a b, Tendsto (fun k => d k a b) atTop (𝓝 (d₀ a b))) :
     M.Allowed d₀ := by
@@ -111,42 +117,40 @@ theorem allowed_of_tendsto {A : Type*} {d : ℕ → A → A → ℝ} {d₀ : A �
   simp only [hx]
   exact hlim a b
 
-/-- The first power of a table is its absolute value. -/
-theorem powTable_one {A : Type*} (d : A → A → ℝ) (u v : Fin 1 → A) :
+private theorem powTable_one {A : Type*} (d : A → A → ℝ) (u v : Fin 1 → A) :
     powTable d 1 u v = |d (u 0) (v 0)| := by
   simp [powTable, Real.sqrt_sq_eq_abs]
 
-theorem powTable_comp {A B : Type*} (d : A → A → ℝ) (f : B → A) (s : ℕ) (u v : Fin s → B) :
-    powTable (fun a b => d (f a) (f b)) s u v = powTable d s (f ∘ u) (f ∘ v) := rfl
-
-theorem powTable_smul {A : Type*} (d : A → A → ℝ) {c : ℝ} (hc : 0 ≤ c) (s : ℕ)
+private theorem powTable_smul {A : Type*} (d : A → A → ℝ) {c : ℝ} (hc : 0 ≤ c) (s : ℕ)
     (u v : Fin s → A) : powTable (fun a b => c * d a b) s u v = c * powTable d s u v := by
   simp only [powTable, mul_pow, ← Finset.mul_sum]
   rw [Real.sqrt_mul (sq_nonneg c), Real.sqrt_sq hc]
 
-/-- A power-realizable table with nonnegative entries is allowed. -/
-theorem PowerRealizable.allowed {A : Type*} {d : A → A → ℝ} (h : M.PowerRealizable d)
-    (hd : ∀ a b, 0 ≤ d a b) : M.Allowed d := by
-  have h1 := (h 1 le_rfl).comp (fun a : A => fun _ : Fin 1 => a)
-  simp only [powTable_one, abs_of_nonneg (hd _ _)] at h1
+/-- Taking the first power shows that the original table is allowed. -/
+theorem PowerRealizable.allowed {A : Type*} {d : A → A → ℝ} (h : M.PowerRealizable d) :
+    M.Allowed d := by
+  have h1 := (h.allowed_pow 1 le_rfl).comp (fun a : A => fun _ : Fin 1 => a)
+  simp only [powTable_one, abs_of_nonneg (h.nonneg _ _)] at h1
   exact h1
 
 theorem PowerRealizable.comp {A B : Type*} {d : A → A → ℝ} (h : M.PowerRealizable d)
-    (f : B → A) : M.PowerRealizable fun a b => d (f a) (f b) := fun s hs =>
-  (h s hs).comp (fun u => f ∘ u)
+    (f : B → A) : M.PowerRealizable fun a b => d (f a) (f b) :=
+  ⟨fun a b => h.nonneg (f a) (f b), fun s hs => (h.allowed_pow s hs).comp (fun u => f ∘ u)⟩
 
 theorem PowerRealizable.smul {A : Type*} {d : A → A → ℝ} (h : M.PowerRealizable d) {c : ℝ}
-    (hc : 0 < c) : M.PowerRealizable fun a b => c * d a b := fun s hs => by
-  have := (h s hs).smul hc
+    (hc : 0 < c) : M.PowerRealizable fun a b => c * d a b := by
+  refine ⟨fun a b => mul_nonneg hc.le (h.nonneg a b), fun s hs => ?_⟩
+  have := (h.allowed_pow s hs).smul hc
   simp only [← powTable_smul d hc.le] at this
   exact this
 
-/-- **Power-realizable tables are closed under coordinatewise limits.** -/
+/-- **Power-realizable tables are closed under coordinatewise sequential limits.** -/
 theorem powerRealizable_of_tendsto {A : Type*} {d : ℕ → A → A → ℝ} {d₀ : A → A → ℝ}
     (h : ∀ k, M.PowerRealizable (d k))
     (hlim : ∀ a b, Tendsto (fun k => d k a b) atTop (𝓝 (d₀ a b))) :
-    M.PowerRealizable d₀ := fun s hs =>
-  allowed_of_tendsto (fun k => h k s hs) fun u v =>
+    M.PowerRealizable d₀ where
+  nonneg a b := ge_of_tendsto' (hlim a b) fun k => (h k).nonneg a b
+  allowed_pow s hs := allowed_of_tendsto (fun k => (h k).allowed_pow s hs) fun u v =>
     (tendsto_finsetSum Finset.univ fun i _ => (hlim (u i) (v i)).pow 2).sqrt
 
 end HadamardClass
