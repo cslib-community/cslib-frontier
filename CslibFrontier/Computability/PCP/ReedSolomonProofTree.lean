@@ -71,6 +71,16 @@ theorem reedSolomon_row_column_domains_of_submodule [FiniteDimensional (ZMod 2) 
   exact ⟨hinj, fun z => hgraph z ((span_basis_val (bases L)).symm ▸ z.property),
     hrow, hcol, hrowDim, hcolDim⟩
 
+/-- Both kinds of recursive slice have strictly smaller dimension than the parent subspace. -/
+theorem finrank_children_lt_of_reedSolomonSplitOfSubmodule [FiniteDimensional (ZMod 2) F]
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    (∀ label, finrank (ZMod 2) (split.rowSpace label) < finrank (ZMod 2) L) ∧
+      finrank (ZMod 2) split.columnSpace < finrank (ZMod 2) L := by
+  obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
+    reedSolomon_row_column_domains_of_submodule bases L hlarge
+  exact ⟨fun label => (hrows label).trans_lt (by omega), hcolumns.trans_lt (by omega)⟩
+
 /-- Point counts for the full table, column labels, and recursive slices of a submodule split. -/
 theorem natCard_reedSolomonSplitOfSubmodule [FiniteDimensional (ZMod 2) F]
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) :
@@ -484,7 +494,7 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
     · exact (natDegree_lt_iff_degree_lt hp0).2 hp
   obtain ⟨table, hagree, hrow, hcol⟩ :=
     exists_additive_reedSolomon_recursive_table v hv (by omega) p hp'
-  obtain ⟨_, _, _, hcolumnAddresses, hrows, hcolumns⟩ :=
+  obtain ⟨_, _, _, hcolumnAddresses, _, _⟩ :=
     reedSolomon_row_column_domains_of_submodule bases L hlarge
   have htable {x y : F} (hxy : (x, y) ∈ split.tableAddresses) :
       split.combinedTable (fun z : L => p.eval z) (fun a => table a.val.1 a.val.2) x y =
@@ -516,10 +526,8 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
     exact htable ((Set.ext_iff.mp (hcolumnAddresses x x.property) y).mpr y.property)
 termination_by finrank (ZMod 2) L
 decreasing_by
-  · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
-    omega
-  · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
 
 end AdditiveReedSolomonProofTree
 

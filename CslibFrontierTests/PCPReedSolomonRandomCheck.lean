@@ -107,4 +107,12 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
       (true, false :: false :: (List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.1 i)) ++
         List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.2 i)))) := rfl
 
+-- The proof channel returns a stored row in bit order and the empty reply for a missing address.
+example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
+    (bases : ReedSolomonBases F) {L : Submodule (ZMod 2) F} (word : L → F) :
+    let oracle := reedSolomonWordProofOracle B (bases := bases) word
+      (cells := {[]}) (fun _ => ![true, false])
+    oracle (true, []) = pure [true, false] ∧ oracle (true, [false]) = pure [] := by
+  simp [reedSolomonWordProofOracle, List.ofFn_succ]
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck

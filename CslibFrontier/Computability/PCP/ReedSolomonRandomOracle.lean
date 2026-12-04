@@ -53,19 +53,33 @@ theorem isQueryBounded_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun path => ?_
   exact path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
 
+/-- Charge private sampling requests by index and give external queries zero cost. -/
+theorem isCostBounded_reedSolomonRandomOracleCheck_coins (cost : ℕ → ℕ)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
+    IsCostBounded (Sum.elim cost (fun _ => 0)) (reedSolomonRandomOracleCheck bases L)
+      ((finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * cost 1) := by
+  unfold reedSolomonRandomOracleCheck
+  rw [ProbOracleComp.sample_eq_liftLeft]
+  change IsCostBounded _ _ (_ + 0)
+  refine IsCostBounded.bind ?_ ?_
+  · exact (AdditiveReedSolomonPath.isCostBounded_sampler cost bases L).liftLeft fun _ => le_rfl
+  · intro path
+    exact IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) path.queryPlan.oracleCheck
+
 /-- The verifier's private sampling requests are binary. External field-value queries
 are unrestricted by this predicate. -/
 theorem queriesSatisfy_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) (reedSolomonRandomOracleCheck bases L) := by
   classical
-  unfold reedSolomonRandomOracleCheck QueriesSatisfy
-  rw [ProbOracleComp.sample_eq_liftLeft]
-  change IsCostBounded _ _ (0 + 0)
-  refine ((AdditiveReedSolomonPath.queriesSatisfy_sampler bases L).liftLeft
-    (fun q => by by_cases h : q = 1 <;> simp [h])).bind fun path => ?_
-  exact IsCostBounded.liftRight_of_cost_inr_eq_zero
-    (fun _ => by rw [Sum.elim_inr, ite_eq_left True.intro]) path.queryPlan.oracleCheck
+  let cost (q : ℕ) := if q = 1 then 0 else 1
+  have hzero : cost 1 = 0 := by simp [cost]
+  have h := isCostBounded_reedSolomonRandomOracleCheck_coins cost bases L
+  rw [hzero, Nat.mul_zero] at h
+  refine h.of_le fun q => ?_
+  cases q with
+  | inl q => by_cases hq : q = 1 <;> simp [cost, hq]
+  | inr q => simp
 
 /-- The total number of fair-bit draws and external field-value queries is bounded
 on every execution. -/
