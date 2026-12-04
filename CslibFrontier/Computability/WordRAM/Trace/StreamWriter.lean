@@ -21,6 +21,12 @@ pending length header. The open routine chooses the chunk from the largest permi
 record. The close routine writes from the end backward to reproduce the public
 most-significant-bit-first record encoding.
 
+Appending stores the supplied word verbatim. The caller supplies a binary payload and checks
+record length and chunk capacity before each append. The closing header represents the length
+modulo `2 ^ width`, and represents the actual length when `len < 2 ^ width`. Rejecting malformed
+job sequences and zero-padding unused chunk space are duties of the surrounding dispatcher
+in #8623.
+
 * `beginCode_exec`: a record starts in the current or the next chunk in eight ticks.
 * `appendCode_exec`: one payload bit is written in three ticks.
 * `closeCode_exec` and `closeData_mem`: the length header takes six ticks per bit plus
@@ -133,8 +139,9 @@ def appendData (x : Data 12) : Data 12 :=
   let stored := x.write (x.regs cursor) (x.regs payload)
   (stored.set cursor (x.regs cursor + 1)).set len (x.regs len + 1)
 
-/-- An appended bit takes three native instructions and changes only its destination cell
-and the two counters. -/
+/-- An append takes three native instructions and changes only its destination cell and the
+two counters. The word is copied verbatim. The caller checks that it is binary and fits the
+record and chunk budgets. -/
 theorem appendCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
     (hcursor : Fits w (x.regs cursor + 1)) (hlen : Fits w (x.regs len + 1)) :
     Exec w appendCode x (appendData x) 3 := by
@@ -265,13 +272,20 @@ private theorem writeLength_mem (k : ℕ) (x : Data 12)
     have ha : x.regs ptr - 1 = x.regs header + k := by omega
     wram_simp [digitData, ha]
 
-/-- The record's length cells now hold the exact most-significant-bit-first chunk encoding.
-Every other memory cell retains its previous value. -/
+/-- The record's length cells hold the most-significant-bit-first encoding of the length
+modulo `2 ^ width`. Every other memory cell retains its previous value. -/
 theorem closeData_mem (x : Data 12) :
     (closeData x).mem = putBits (x.regs header) (bitsOfNat (x.regs width) (x.regs len)) x.mem := by
   unfold closeData
   rw [writeLength_mem _ _ (by wram_simp [closeSetupData])]
   wram_simp [closeSetupData]
+
+/-- If the length fits the header width, the written bits decode to the original length. -/
+theorem closeData_header_of_lt (x : Data 12) (h : x.regs len < 2 ^ x.regs width) :
+    ∃ bits : List Bool, bits.length = x.regs width ∧ natOfBits bits = x.regs len ∧
+      (closeData x).mem = putBits (x.regs header) bits x.mem :=
+  ⟨bitsOfNat (x.regs width) (x.regs len), length_bitsOfNat _ _, natOfBits_bitsOfNat h,
+    closeData_mem x⟩
 
 /-- Opening a record writes its one bit, advances the payload address past the header and
 clears the length register. -/
