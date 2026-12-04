@@ -167,6 +167,43 @@ example : andGame.expectedPayoff (andProver false)
   simp [Game.treeValue, andGame, andProver, andTuples]
 
 
+/-! ### The announced bit selects the decomposition -/
+
+/-- The conjunction game with the reading of Figure 2 at the root: in the `false` branch the root
+combines its answers into the complement of their conjunction. Elsewhere it is `andGame`. -/
+noncomputable def notAndGame : Game Unit (Option (Fin 2)) (Fin 2) 2 :=
+  { andGame with
+    combine := fun c k _ _ z => if !c && k = 1 then !(z 0 && z 1) else z 0 && z 1 }
+
+/-- An estimator with fixed declarations: the initial estimate is `false`, and every round's
+distribution is the point mass at all answers `true`. -/
+noncomputable def fixedEstimator : Estimator Unit (Option (Fin 2)) 2 where
+  init _ _ := PMF.pure false
+  dist _ _ _ _ _ := PMF.pure fun _ => true
+
+/-- Announcing `false` in `notAndGame` against `fixedEstimator`: the initial reward is `r ^ 2`, the
+root round compares the complement `false` of the conjunction of the two `true` answers with the
+initial estimate `0`, and the leaf round compares the proof bit `true` with the estimate `1`. The
+payoff is `r ^ 2 = 1 / 4`. -/
+example : notAndGame.expectedPayoff (andProver false) fixedEstimator () = 1 / 4 := by
+  rw [Game.expectedPayoff_eq, Game.initReward_eq, show notAndGame.depth = 0 + 1 from rfl,
+    Game.roundsFrom_succ, Game.roundsFrom_zero, Game.roundReward_eq, Game.roundReward_eq,
+    Exchange.estimate_mk_nil, Exchange.estimate_push, Exchange.parent_push]
+  simp only [fixedEstimator, PMF.pure_map]
+  simp [notAndGame, andGame, andProver, andTuples, Game.ratio, PMF.pure_apply]
+  norm_num
+
+/-- The same prover and estimator in `andGame`, which ignores the announced bit as a game that
+always selected the `true` branch would: the root round now pays `r (1 - 0)`, and the payoff is
+`r ^ 2 + r = 3 / 4`. So the payoff above depends on the branch the announced bit selects. -/
+example : andGame.expectedPayoff (andProver false) fixedEstimator () = 3 / 4 := by
+  rw [Game.expectedPayoff_eq, Game.initReward_eq, show andGame.depth = 0 + 1 from rfl,
+    Game.roundsFrom_succ, Game.roundsFrom_zero, Game.roundReward_eq, Game.roundReward_eq,
+    Exchange.estimate_mk_nil, Exchange.estimate_push, Exchange.parent_push]
+  simp only [fixedEstimator, PMF.pure_map]
+  simp [andGame, andProver, andTuples, Game.ratio, PMF.pure_apply]
+  norm_num
+
 /-! ### The payoff against any estimator, and completeness -/
 
 /-- A prover that announces `true`, gives the direction `s`, and whose proof bit is `true`. -/
