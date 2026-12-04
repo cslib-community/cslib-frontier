@@ -372,7 +372,7 @@ private theorem extend_reachCube {S : Set G} {m : ℕ} (C : ReachCube S m)
       · exact absurd (ha.trans hb.symm) hlast
 
 /-- **Babai–Szemerédi reachability theorem** ([BabaiSzemeredi1984]; [Fleischer2022], Section 4.2,
-Lemma 4.5, p. 10): for any finite group `G`, any generating subset `S : Set G`, and any element
+Lemma 4.5, p. 10): for any finite group `G`, any subset `S : Set G`, and any element
 `g ∈ Subgroup.closure S`, there exists a group straight-line program
 `c : Circuit (groupSignature S) 0 1` of size at most `(1 + Nat.log 2 (Nat.card G)) ^ 2` evaluating
 to `g`. -/

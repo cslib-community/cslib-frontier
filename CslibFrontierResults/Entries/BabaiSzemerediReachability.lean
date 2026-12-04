@@ -22,7 +22,16 @@ register_result "babai-szemeredi-reachability" where
       locator := "Theory of Computing, Vol. 18 (8), 2022, Section 4.2, p. 10" }
   ]
   theorems := [Cslib.Group.StraightLineProgram.babai_szemeredi_reachability]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 against \
+    Fleischer, The Cayley Semigroup Membership Problem, Theory of Computing 18(8), 2022, \
+    publisher PDF, Section 4.2, p. 10, Lemma 4.5 (Reachability Lemma) and the preceding \
+    straight-line program definition, opening groupSignature, groupInterpretation and the pinned \
+    Circuit definition, in \
+    https://github.com/cslib-community/cslib-frontier/pull/9383#pullrequestreview-6162617191. \
+    In-fleet agent source check of the same passages by source-check-jetski-38f7-9383 in \
+    https://github.com/cslib-community/cslib-frontier/pull/9383#issuecomment-7413759093. \
+    BabaiSzemeredi1984 was not read by either check and remains unverified."
   scope := "For every finite group G, subset S : Set G, and g ∈ Subgroup.closure S, there exists \
     a group straight-line circuit c : Circuit (groupSignature S) 0 1 of size at most \
     (1 + Nat.log 2 (Nat.card G)) ^ 2 evaluating to g via \
