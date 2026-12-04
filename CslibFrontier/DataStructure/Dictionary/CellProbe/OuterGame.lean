@@ -379,23 +379,17 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     dsimp only [piOf]; rw [hseg_b]; exact embSetPermEquiv_perm_trans (δ i) _
   have hcard_pi_fiber (s : HardKeyValSeed U V n) (π₀ : H) :
       (Finset.univ.filter fun γ : G => piOf (act γ s) = π₀).card = M_nat := by
-    have hconst (π₁ π₂ : H) :
-        (Finset.univ.filter fun γ : G => piOf (act γ s) = π₁).card =
-          (Finset.univ.filter fun γ : G => piOf (act γ s) = π₂).card := by
-      let δ : H := fun i => (π₂ i).trans (π₁ i).symm
-      refine Finset.card_equiv (Equiv.mulRight (blockPerm δ)) fun γ => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulRight]
-      rw [show γ * blockPerm δ = (blockPerm δ).trans γ from rfl, hpi_block]
-      refine ⟨fun h => h ▸ funext fun i => Equiv.ext fun r => by simp [δ],
-        fun h => funext fun i => Equiv.ext fun r => by
-          simpa [δ] using congrArg (fun e => e ((π₂ i).symm (π₁ i r))) (congrFun h i)⟩
-    have hpart : ∑ π' : H, (Finset.univ.filter fun γ : G => piOf (act γ s) = π').card =
-        Fintype.card G :=
-      (Finset.card_eq_sum_card_fiberwise (f := fun γ : G => piOf (act γ s))
-        (s := Finset.univ) (t := Finset.univ) fun _ _ => Finset.mem_univ _).symm
-    simp_rw [fun π' => hconst π' π₀, Finset.sum_const, Finset.card_univ, smul_eq_mul] at hpart
+    have hpart := PMF.card_mul_card_filter_eq_of_equiv Finset.univ (fun γ : G => piOf (act γ s))
+      Finset.univ (fun _ _ => Finset.mem_univ _) π₀ fun π₁ _ => by
+        let δ : H := fun i => (π₀ i).trans (π₁ i).symm
+        refine ⟨Equiv.mulRight (blockPerm δ), fun _ => by simp, fun γ => ?_⟩
+        change piOf (act ((blockPerm δ).trans γ) s) = π₀ ↔ _
+        rw [hpi_block]
+        refine ⟨fun h => funext fun i => Equiv.ext fun r => by
+          simpa [δ] using congrArg (fun e => e ((π₀ i).symm (π₁ i r))) (congrFun h i),
+          fun h => h ▸ funext fun i => Equiv.ext fun r => by simp [δ]⟩
     dsimp only [H, G] at hpart
-    simp only [Fintype.card_fun, Fintype.card_perm, Fintype.card_fin] at hpart
+    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_perm, Fintype.card_fin] at hpart
     rw [← Nat.prod_choose_partition_mul_pow_factorial F m, mul_comm M_nat] at hpart
     exact Nat.eq_of_mul_eq_mul_left (pow_pos (Nat.factorial_pos m) F) hpart
   refine PMF.toReal_map_pair_le_div_of_orbit_bound μ obs tgt o P act hM_pos

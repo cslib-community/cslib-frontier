@@ -25,7 +25,7 @@ noncomputable def realCone : EuclideanCone ℝ where
     ring
 
 -- The real line has a tangent cone at every point.
-noncomputable example (o : ℝ) : TangentCone ℝ o where
+noncomputable example (o : ℝ) : Cslib.CAT0.TangentCone ℝ o where
   C := ℝ
   cone := realCone
   log y := y - o

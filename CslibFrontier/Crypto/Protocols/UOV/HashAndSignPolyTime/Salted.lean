@@ -53,6 +53,31 @@ namespace Cslib.Crypto.UOV.HashAndSign
 open Probability OracleComp Protocols Turing.MultiTapeTM Cslib.Crypto.AnonymousToken
 open scoped ENNReal NNReal
 
+private theorem runWith_run_interpret_post_map
+    {Q₁ Q₂ State B α β : Type} {S₁ : Q₁ → Type} {S₂ : Q₂ → Type}
+    (mid : (q : Q₂) → StateT State PMF (S₂ q))
+    (adapt : (q : Q₁) → StateT B (ProbOracleComp S₂) (S₁ q))
+    (prog : OracleComp S₁ α) (f : α → β) (s0 : State) (b0 : B) :
+    ProbOracleComp.runWith mid
+        ((OracleComp.interpret adapt prog).run b0 >>= fun res => pure (f res.1)) s0 =
+      (OracleComp.runWith
+        (fun q st => (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map
+          fun ((a, b), c) => (a, c, b))
+        prog (s0, b0)).map fun (res, st, _) => (f res, st) := by
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_eq_run_interpret,
+    OracleComp.run_interpret_run_interpret]
+  have hswap := OracleComp.run_interpret_map_state
+    (fun q (st : B × State) =>
+      (ProbOracleComp.runWith mid ((adapt q).run st.1) st.2).map fun x => (x.1.1, x.1.2, x.2))
+    (fun q (st : State × B) =>
+      (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map fun x => (x.1.1, x.2, x.1.2))
+    Prod.swap (fun q ⟨b, st⟩ => by simp only [Prod.swap, PMF.map_comp]; rfl) prog (b0, s0)
+  dsimp only [Prod.swap] at hswap
+  simp only [← ProbOracleComp.runWith_eq_run_interpret, PMF.monad_map_eq_map,
+    ProbOracleComp.runWith_pure, OracleComp.runWith_eq_run_interpret]
+  rw [← hswap, PMF.bind_map, PMF.map_comp, ← PMF.bind_pure_comp]
+  rfl
+
 private noncomputable def saltedQueryEnc (sLen : ℕ) : List Bool × BitString sLen ↪ List Bool where
   toFun mr := encProd encBits encBits (mr.1, encBitString sLen mr.2)
   inj' a b h := by
@@ -202,7 +227,7 @@ private theorem runWith_saltedBad_wordQuery_false
         (ROMSignature.wordQuery (encBitString (sys.targetLen n)) false m)).run badCache)
       st).map (fun ((a, b), c) => (a, c, b)) =
     (midR (.inl m) st).map fun (rx, st') =>
-      (encProd encBits (encOption encBits)
+      (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) rx.1, rx.2.map Subtype.val), (st', badCache)) := by
   simp only [ROMSignature.wordQuery, OracleComp.interpret_query, saltedBadHandler, StateT.run,
     runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
@@ -435,7 +460,7 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
       refine PMF.bind_congr_on_support _ _ _ fun fT _ => ?_
       dsimp only [Function.comp_def]
       have hor := congrArg (PMF.map fun (y, sp) =>
-          let sigW := encProd encBits (encOption encBits)
+          let sigW := encProd encBits (encSilentOption encBits)
             (encBitString (saltLen n) r, (fT y).map Subtype.val)
           (sigW, (((m, (r, fT y)) :: (repState (pairsW, cW)).1.1, sp.1), sp.2)))
         (run_oracle_splitSaltedCache_good (saltLen n) (sys.targetLen n) cW m r)
@@ -480,16 +505,14 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
             Function.comp_def, repState] using hor
   have hrun := oracleRunWith_map_state_of_invariant innerL innerR repState (fun _ => True)
     (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) (A.forge pk coins) ([], []) trivial
-  have hR_eq :
-      ProbOracleComp.runWith midR
-          ((OracleComp.interpret badHandler (A.forge pk coins)).run [] >>= fun res =>
-            pure (wordSaltedDecodeSig (saltLen n) bound res.1)) ([], []) =
-        (OracleComp.runWith innerR (A.forge pk coins) (([], []), [])).map
-          fun (res, st, _) => (wordSaltedDecodeSig (saltLen n) bound res, st) :=
-    runWith_run_interpret_post_map midR badHandler (A.forge pk coins)
-      (wordSaltedDecodeSig (saltLen n) bound) ([], []) []
   have hrep0 : repState ([], []) = (([], []), []) := rfl
-  rw [oracleRunWith_liftOracleForger, hR_eq, ← hrep0, ← hrun, PMF.bind_map, PMF.bind_map]
+  have hinnerR : innerR = fun q st =>
+      (ProbOracleComp.runWith midR ((badHandler q).run st.2) st.1).map
+        fun ((a, b), c) => (a, c, b) := rfl
+  rw [hinnerR] at hrun
+  rw [oracleRunWith_liftOracleForger,
+    runWith_run_interpret_post_map (mid := midR) (adapt := badHandler),
+    ← hrep0, ← hrun, PMF.bind_map, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨msig, pairsW, cW⟩ hsup => ?_
   have hclip := clipPreimageWord_map_val_eq bound
     (hforgeBound ⟨pk, sk⟩ coins _ innerL ([], []) (pairsW, cW) msig hkeys hcoinsSup hsup)
@@ -528,7 +551,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encProd encBits (encOption encBits)
+        (fun yx => encProd encBits (encSilentOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine n pk).run
@@ -607,7 +630,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       rw [PMF.mem_support_bind_iff] at ha
       obtain ⟨rBits, _, ha⟩ := ha
       rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
-        PMF.pure (encProd encBits (encOption encBits) (rBits, yx.2),
+        PMF.pure (encProd encBits (encSilentOption encBits) (rBits, yx.2),
           ((encProd encBits encBits (q.2, rBits), yx.1) :: cacheW, q.2 :: signedW)))] at ha
       supp_cases ha
       intro e he
@@ -629,7 +652,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       refine bind_sampleList_congr _ _ fun r => ?_
       simp only [← encBitString_apply]
       rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
-        PMF.pure (encProd encBits (encOption encBits) (encBitString (saltLen n) r, yx.2),
+        PMF.pure (encProd encBits (encSilentOption encBits) (encBitString (saltLen n) r, yx.2),
           repPS ((encProd encBits encBits (q.2, encBitString (saltLen n) r), yx.1) :: cacheW,
             q.2 :: signedW)))]
       refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
@@ -667,14 +690,12 @@ private theorem eval_saltedPSDistinguisher_of_oracle
               BitString.ofList_ofFn])
   have hrun := oracleRunWith_map_state_of_invariant stepL stepR repPS InvPS hinvL hstep
     (progW coins) ([], []) (by simp [InvPS])
-  have hL_prog := eval_run_run_interpret_savedWordReplay machine c d keyC keyD n pk coins
-    (fun req st => wordSaltedPSHandler sys.targetLen saltLen psBound (n, pk) req st)
-    (fun _ => O_w) ([], [])
-  have hR_prog := runWith_run_interpret_savedWordReplay_post_map midR
-    (saltedBadHandler sys saltLen n bound) machine c d keyC keyD n pk coins
-    (wordSaltedDecodeSig (saltLen n) bound) ([], []) []
   have hrep0 : repPS ([], []) = (([], []), []) := rfl
-  rw [ProbOracleComp.run_bind, ProbComp.eval_bind, hL_prog, hR_prog, ← hrep0, ← hrun,
+  rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbOracleComp.eval_run_eq_evalWith,
+    ProbOracleComp.evalWith_run_interpret, ROMSignature.runWith_savedWordReplay]
+  simp only [← ProbOracleComp.eval_run_eq_evalWith]
+  rw [ROMSignature.savedWordReplay_eq_interpret (query := ROMSignature.wordQuery _),
+    OracleComp.interpret_interpret, runWith_run_interpret_post_map, ← hrep0, ← hrun,
     PMF.map_comp, PMF.bind_map]
   dsimp only [Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, cacheW, signedW⟩ hsup => ?_
@@ -875,14 +896,11 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
               simp [encBitString_apply, BitString.ofList_ofFn])
   have hrun := oracleRunWith_map_state_of_invariant stepL stepR repInv InvInv hinvL hstep
     (progW pk coins) ([], 0) (by simp [InvInv])
-  have hL_prog := eval_run_interpret_savedWordReplay machine c d keyC keyD n pk coins
-    (fun req st => wordSaltedInvHandler sys saltLen
-      ((n, pk), encBitString (sys.targetLen n) yStar, jStar.val) req st) ([], 0)
-  have hR_prog := runWith_run_interpret_savedWordReplay_post_map midR
-    (saltedBadHandler sys saltLen n bound) machine c d keyC keyD n pk coins
-    (wordSaltedDecodeSig (saltLen n) bound) ([], 0) []
   have hrep0 : repInv ([], 0) = (([], 0), []) := rfl
-  rw [hL_prog, hR_prog, ← hrep0, ← hrun, PMF.map_comp, PMF.bind_map]
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ROMSignature.runWith_savedWordReplay,
+    ROMSignature.savedWordReplay_eq_interpret (query := ROMSignature.wordQuery _),
+    OracleComp.interpret_interpret, runWith_run_interpret_post_map, ← hrep0, ← hrun,
+    PMF.map_comp, PMF.bind_map]
   dsimp only [Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, st⟩ hsup => ?_
   have hclip := clipPreimageWord_map_val_eq bound

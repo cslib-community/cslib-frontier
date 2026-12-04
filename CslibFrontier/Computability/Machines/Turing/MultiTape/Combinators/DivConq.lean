@@ -266,7 +266,7 @@ private lemma sums_le {A B R : ℕ → ℕ} {m X : ℕ} (h : ∀ i < m, A i + B 
   omega
 
 private lemma length_encList_toList_le {δ : Type} (enc : δ ↪ List Bool) (o : Option δ) :
-    (encList enc o.toList).length ≤ 2 * (encOption enc o).length := by
+    (encList enc o.toList).length ≤ 2 * (encSilentOption enc o).length := by
   cases o <;> simp [length_delimit]
 
 variable (D : DivConq α β γ) {Tt St Tb Sb Tl Sl : α → ℕ} {Tm Sm : α × β → ℕ}
@@ -282,16 +282,16 @@ private lemma swap_inO {σ τ : Type} {encS : σ ↪ List Bool} {encT : τ ↪ L
 private lemma roundCall_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
     (hbase : ComputableInO D.base encA encB Tb Sb)
     (hleft : ComputableInO D.left encA encA Tl Sl) :
-    ComputableInO D.roundCall (encProd (encOption (encFrame encA encG)) encA)
+    ComputableInO D.roundCall (encProd (encSilentOption (encFrame encA encG)) encA)
       (encProd (encList (encFrame encA encG)) (encVal encA encB))
-      (fun p => (encProd (encOption (encFrame encA encG)) encA p).length + Tt p.2 + St p.2 +
+      (fun p => (encProd (encSilentOption (encFrame encA encG)) encA p).length + Tt p.2 + St p.2 +
         if D.isBase p.2 then Tb p.2 + Sb p.2 + (encB (D.base p.2)).length
         else Tl p.2 + Sl p.2 + (encA (D.left p.2)).length)
-      (fun p => (encProd (encOption (encFrame encA encG)) encA p).length + Tt p.2 + St p.2 +
+      (fun p => (encProd (encSilentOption (encFrame encA encG)) encA p).length + Tt p.2 + St p.2 +
         if D.isBase p.2 then Tb p.2 + Sb p.2 + (encB (D.base p.2)).length
         else Tl p.2 + Sl p.2 + (encA (D.left p.2)).length) := by
-  have hfst := fst (encOption (encFrame encA encG)) encA
-  have hsnd := snd (encOption (encFrame encA encG)) encA
+  have hfst := fst (encSilentOption (encFrame encA encG)) encA
+  have hsnd := snd (encSilentOption (encFrame encA encG)) encA
   have hc := hisBase.comp hsnd
   have hl := (ComputableInO.optionToList (enc := encFrame encA encG)).comp hfst
   have hb := (ComputableInO.inr encA (encSum encB encB)).comp
@@ -325,13 +325,13 @@ private lemma retSwap_inO
         (([] : List (Frame α γ)), (.inr (.inr q.1) : Val α β))
         (fun x => x.elim (fun a => ([.inr (D.mid (a, q.1)).2], .inl (D.mid (a, q.1)).1))
           (fun g => ([], .inr (.inl (D.join (g, q.1)))))))
-      (encProd encB (encOption (encFrame encA encG)))
+      (encProd encB (encSilentOption (encFrame encA encG)))
       (encProd (encList (encFrame encA encG)) (encVal encA encB))
-      (fun q => (encProd encB (encOption (encFrame encA encG)) q).length + q.2.elim 0
+      (fun q => (encProd encB (encSilentOption (encFrame encA encG)) q).length + q.2.elim 0
         (fun x => x.elim
           (fun a => Tm (a, q.1) + Sm (a, q.1) + (encProd encA encG (D.mid (a, q.1))).length)
           (fun g => Tj (g, q.1) + Sj (g, q.1) + (encB (D.join (g, q.1))).length)))
-      (fun q => (encProd encB (encOption (encFrame encA encG)) q).length + q.2.elim 0
+      (fun q => (encProd encB (encSilentOption (encFrame encA encG)) q).length + q.2.elim 0
         (fun x => x.elim
           (fun a => Tm (a, q.1) + Sm (a, q.1) + (encProd encA encG (D.mid (a, q.1))).length)
           (fun g => Tj (g, q.1) + Sj (g, q.1) + (encB (D.join (g, q.1))).length))) := by
@@ -353,7 +353,7 @@ private lemma retSwap_inO
   all_goals
     obtain ⟨b, _ | _ | _⟩ := q <;>
     simp only [Function.comp_apply, length_encProd, encSum_inl, encSum_inr, List.length_cons,
-      Option.elim_none, Option.elim_some, Sum.elim_inl, Sum.elim_inr, encOption_some,
+      Option.elim_none, Option.elim_some, Sum.elim_inl, Sum.elim_inr, encSilentOption_some,
       encList_nil, List.length_nil] at * <;>
     nlinarith
 
@@ -364,15 +364,17 @@ private lemma round_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
     (hmid : ComputableInO D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
     (hjoin : ComputableInO D.join (encProd encG encB) encB Tj Sj) :
     ComputableInO D.loop.round
-      (encProd (encOption (encFrame encA encG)) (encVal encA encB))
+      (encProd (encSilentOption (encFrame encA encG)) (encVal encA encB))
       (encProd (encList (encFrame encA encG)) (encVal encA encB))
-      (fun p => (encProd (encOption (encFrame encA encG)) (encVal encA encB) p).length + p.2.elim
+      (fun p => (encProd (encSilentOption (encFrame encA encG)) (encVal encA encB) p).length +
+        p.2.elim
         (fun a => Tt a + St a + if D.isBase a then Tb a + Sb a + (encB (D.base a)).length
           else Tl a + Sl a + (encA (D.left a)).length)
         (fun s => s.elim (fun b => p.1.elim 0 (fun x => x.elim
           (fun a => Tm (a, b) + Sm (a, b) + (encProd encA encG (D.mid (a, b))).length)
           (fun g => Tj (g, b) + Sj (g, b) + (encB (D.join (g, b))).length))) (fun _ => 0)))
-      (fun p => (encProd (encOption (encFrame encA encG)) (encVal encA encB) p).length + p.2.elim
+      (fun p => (encProd (encSilentOption (encFrame encA encG)) (encVal encA encB) p).length +
+        p.2.elim
         (fun a => Tt a + St a + if D.isBase a then Tb a + Sb a + (encB (D.base a)).length
           else Tl a + Sl a + (encA (D.left a)).length)
         (fun s => s.elim (fun b => p.1.elim 0 (fun x => x.elim
@@ -380,11 +382,11 @@ private lemma round_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
           (fun g => Tj (g, b) + Sj (g, b) + (encB (D.join (g, b))).length))) (fun _ => 0))) := by
   have hCall := D.roundCall_inO (encG := encG) hisBase hbase hleft
   have hRet := (D.retSwap_inO hmid hjoin).comp
-    (swap_inO (encS := encOption (encFrame encA encG)) (encT := encB))
+    (swap_inO (encS := encSilentOption (encFrame encA encG)) (encT := encB))
   have hFin := ((ComputableInO.optionToList (enc := encFrame encA encG)).comp
-    (fst (encOption (encFrame encA encG)) encB)).prod
+    (fst (encSilentOption (encFrame encA encG)) encB)).prod
     ((ComputableInO.inr encA (encSum encB encB)).comp
-      ((ComputableInO.inr encB encB).comp (snd (encOption (encFrame encA encG)) encB)))
+      ((ComputableInO.inr encB encB).comp (snd (encSilentOption (encFrame encA encG)) encB)))
   have hS := ComputableInO.sumElimSnd hRet hFin
   have hR := ComputableInO.sumElimSnd hCall hS
   refine (hR.of_enc_eq fun p => ?_).mono 8 (fun p => ?_) (fun p => ?_)
@@ -457,7 +459,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
   set encV := DivConq.encVal encA encB with hencV
   -- the cost of a round
   let RB : Option (DivConq.Frame α γ) × DivConq.Val α β → ℕ := fun p =>
-    (encProd (encOption encF) encV p).length + p.2.elim
+    (encProd (encSilentOption encF) encV p).length + p.2.elim
       (fun a => Tt a + St a + if D.isBase a then Tb a + Sb a + (encB (D.base a)).length
         else Tl a + Sl a + (encA (D.left a)).length)
       (fun s => s.elim (fun b => p.1.elim 0 (fun x => x.elim
@@ -465,9 +467,9 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
         (fun g => Tj (g, b) + Sj (g, b) + (encB (D.join (g, b))).length))) (fun _ => 0))
   let R : Option (DivConq.Frame α γ) × DivConq.Val α β → ℕ := fun p =>
     (encV p.2).length + (encV p.2).length + (encV p.2).length + (RB p + RB p +
-      (encProd (encOption encF) encV p).length +
+      (encProd (encSilentOption encF) encV p).length +
       (encProd (encList encF) encV (D.loop.round p)).length)
-  let fsize : Option (DivConq.Frame α γ) → ℕ := fun o => (encOption encF o).length
+  let fsize : Option (DivConq.Frame α γ) → ℕ := fun o => (encSilentOption encF o).length
   -- the bounds of the rounds of base problems and nodes
   have hb' : ∀ o a, D.isBase a = true →
       R (o, .inl a) ≤ 64 * (fsize o + 1) + 64 * (6 * cb a) := by
@@ -492,7 +494,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     have h₁ := hcn a b₁ b₂ ha
     simp only [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
       Option.elim_some, length_encProd, hencV, hencF, encSum_inl, encSum_inr, List.length_cons,
-      encOption_some, encList_cons, encList_nil, List.append_nil, length_delimit]
+      encSilentOption_some, encList_cons, encList_nil, List.append_nil, length_delimit]
     omega
   have hj' : ∀ a b₁ b₂, D.isBase a = false →
       R (some (.inr (D.mid (a, b₁)).2), .inr (.inl b₂)) ≤ 64 * (6 * cn a b₁ b₂) := by
@@ -500,7 +502,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     have h₁ := hcn a b₁ b₂ ha
     simp only [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
       Option.elim_some, length_encProd, hencV, hencF, encSum_inl, encSum_inr, List.length_cons,
-      encOption_some, encList_nil, List.length_nil]
+      encSilentOption_some, encList_nil, List.length_nil]
     omega
   have hf' : ∀ a b₁ b₂, D.isBase a = false →
       fsize (some (.inl a)) + fsize (some (.inr (D.mid (a, b₁)).2)) + 2 ≤ 6 * cn a b₁ b₂ := by
@@ -554,7 +556,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     have hround : D.loop.round (none, .inr (.inl (F x))) = ([], .inr (.inr (F x))) := rfl
     simp only [hm x, hfinal x, StackLoop.roundInput, List.head?_nil, hround] at hsx ⊢
     simp only [hencV, hencF, Option.elim_none, Sum.elim_inr, Sum.elim_inl, length_encProd,
-      encSum_inr, encSum_inl, List.length_cons, encOption_none, encList_nil, List.length_nil,
+      encSum_inr, encSum_inl, List.length_cons, encSilentOption_none, encList_nil, List.length_nil,
       fsize] at hsx ⊢
     omega
 

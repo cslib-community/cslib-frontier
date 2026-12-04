@@ -740,7 +740,7 @@ theorem numPassing_greedyParityRows_fin {n P : ℕ} (φ : CNF (Fin n))
 /-- Binary encoding of the live streaming accumulator `((m, P), (rows, bestOpt))`. -/
 def encSelectBestAcc : SelectBestAcc ↪ List Bool :=
   encProd (encProd encUnary encUnary)
-    (encProd (encList encBits) (encOption (encProd encBits encNat)))
+    (encProd (encList encBits) (encSilentOption (encProd encBits encNat)))
 
 /-- Input encoding for `selectBestTestRow` (and outer-loop state): unary `(m, P)` and `rows`. -/
 def encSelectBestIn : (ℕ × ℕ × List (List Bool)) ↪ List Bool :=
@@ -770,7 +770,7 @@ open Finset Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 theorem computableInPolyTime_candRowOfState :
     ComputableInPolyTime candRowOfState (encProd encNat encSelectBestAcc) encBits := by
   unfold candRowOfState encSelectBestAcc
-  let encRest := encProd (encList encBits) (encOption (encProd encBits encNat))
+  let encRest := encProd (encList encBits) (encSilentOption (encProd encBits encNat))
   let encAcc := encProd (encProd encUnary encUnary) encRest
   have hj := ComputableInPolyTime.fst encNat encAcc
   have hmP := (ComputableInPolyTime.snd encNat encAcc).fst'
@@ -787,7 +787,7 @@ theorem computableInPolyTime_augCandidateRows :
   unfold augCandidateRows
   have hcand := computableInPolyTime_candRowOfState
   unfold encSelectBestAcc at hcand ⊢
-  let encRest := encProd (encList encBits) (encOption (encProd encBits encNat))
+  let encRest := encProd (encList encBits) (encSilentOption (encProd encBits encNat))
   have hrows := (ComputableInPolyTime.fst (encList encBits) _).comp'
     ((ComputableInPolyTime.snd (encProd encUnary encUnary) encRest).comp'
       (ComputableInPolyTime.snd encNat (encProd (encProd encUnary encUnary) encRest)))
@@ -808,7 +808,8 @@ theorem computableInPolyTime_finishSelectBestStep :
   unfold finishSelectBestStep
   have hcand0 := computableInPolyTime_candRowOfState
   unfold encSelectBestAcc at hcand0 ⊢
-  let eBest := encProd encBits encNat; let encRest := encProd (encList encBits) (encOption eBest)
+  let eBest := encProd encBits encNat; let encRest := encProd (encList encBits)
+    (encSilentOption eBest)
   let encAcc := encProd (encProd encUnary encUnary) encRest
   let encIn := encProd (encProd encNat encAcc) encNat
   have hs := ComputableInPolyTime.fst (encProd encNat encAcc) encNat
@@ -867,7 +868,8 @@ private def extractSelectBestRow (r : ℕ × SelectBestAcc) : List Bool :=
 private theorem computableInPolyTime_extractSelectBestRow :
     ComputableInPolyTime extractSelectBestRow (encProd encNat encSelectBestAcc) encBits := by
   unfold extractSelectBestRow encSelectBestAcc
-  let eBest := encProd encBits encNat; let encRest := encProd (encList encBits) (encOption eBest)
+  let eBest := encProd encBits encNat; let encRest := encProd (encList encBits)
+    (encSilentOption eBest)
   let encAcc := encProd (encProd encUnary encUnary) encRest
   have hacc := ComputableInPolyTime.snd encNat encAcc
   have hrep := (ComputableInPolyTime.bitsReplicate false).comp' hacc.fst'.fst'

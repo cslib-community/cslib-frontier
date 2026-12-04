@@ -102,7 +102,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
    pass to separate substantial incidental length from essential or API-blocked length, and
    refactor only those long for bad reasons
-   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)). Do not copy a proof block into another proof. When a proof you add or change needs an
+   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)); after a batch of
+   improvement PRs lands, review recurring findings and repeated helpers to upstream shared
+   combinators and harden front-door checks
+   ([closing the loop](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)).
+   Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)
@@ -114,7 +118,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    fragile `simpa` or a similar opaque step. A shared lemma pays when each call site can supply
    its hypotheses directly; one whose hypotheses restate most of what the copied block derives
    saves nothing.
-6. **Placement.** No duplicates; small topic modules; clients import what they use.
+6. **Placement.** No duplicates (check `scripts/parallel_defs.py --theorems` and neighbouring topic
+   modules even for `private` helpers); put general helpers in small shared topic modules rather
+   than application leaves ([Placement and reuse](policy/workflow.md#placement-and-reuse)); remove
+   `private` helpers and imports left unused by the change
+   ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
 8. **Tests.** Tests that another rule requires stay required, such as

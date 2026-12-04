@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.SelfReductio
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Linarith
 
 /-!
 # Witness bits in `E ^ NP`
@@ -42,6 +45,8 @@ Any witness that is canonical and computable with an `NP` oracle serves that arg
 * `Cslib.Complexity.SAT.eval_witnessBit`: the witness bits satisfy every satisfiable formula.
 * `Cslib.Complexity.preimage_witnessBit_mem_ENP`: witness bits of exponentially prepared formulas
   form a problem in `E ^ NP`.
+* `Cslib.Complexity.preimage_witnessBit_mem_ENP_of_computableInO_pad`: the same for formulas
+  prepared on exponentially padded inputs.
 
 ## References
 
@@ -98,5 +103,36 @@ theorem preimage_witnessBit_mem_ENP {α : Type} {enc : α ↪ List Bool} {prepar
     preimage_mem_EWithOracle (M := {p | SAT.witnessBit p = true})
       ⟨SAT.witnessBit, SAT.computableInPolyTimeWithOracle_witnessBit, fun _ => Iff.rfl⟩
       hprepare⟩
+
+/-- **Witness bits of formulas prepared on padded inputs are in `E ^ NP`.** Suppose `prepare`
+computes a formula and a variable from an instance `x` of length `n` within time
+`C * 2 ^ (D * ν x) * (n + 1) ^ D`, where `ν x ≤ a * n + b`. This is the time bound that
+`Turing.MultiTapeTM.ComputableInPolyTime.exists_computableInO_pad` gives for a polynomial-time
+computation on inputs padded by `2 ^ ν x`. Then the instances whose prepared variable has witness
+bit `true` form a problem in `E ^ NP`. -/
+theorem preimage_witnessBit_mem_ENP_of_computableInO_pad {α : Type} {enc : α ↪ List Bool}
+    {prepare : α → CNF ℕ × ℕ} {ν S : α → ℕ} {a b C D : ℕ}
+    (hν : ∀ x, ν x ≤ a * (enc x).length + b)
+    (hpad : ComputableInO prepare enc (encProd encCNF encNat)
+      (fun x => C * 2 ^ (D * ν x) * ((enc x).length + 1) ^ D) S) :
+    {x | SAT.witnessBit (prepare x) = true} ∈ ENP enc := by
+  have hT (x : α) : C * 2 ^ (D * ν x) * ((enc x).length + 1) ^ D ≤
+      C * 2 ^ (D * b) * (2 ^ (D * (a + 1) * (enc x).length) + 1) := by
+    set n := (enc x).length
+    have h1 : 2 ^ (D * ν x) ≤ 2 ^ (D * b) * 2 ^ (D * a * n) := by
+      rw [← pow_add]
+      refine Nat.pow_le_pow_right (by norm_num) ?_
+      have := Nat.mul_le_mul_left D (hν x)
+      linarith
+    have h2 : 2 ^ (D * a * n) * 2 ^ (D * n) = 2 ^ (D * (a + 1) * n) := by
+      rw [← pow_add]
+      congr 1
+      ring
+    calc C * 2 ^ (D * ν x) * (n + 1) ^ D
+        ≤ C * (2 ^ (D * b) * 2 ^ (D * a * n)) * 2 ^ (D * n) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left _ h1) (Nat.succ_pow_le_two_pow_mul n D)
+      _ = C * 2 ^ (D * b) * 2 ^ (D * (a + 1) * n) := by rw [← h2]; ring
+      _ ≤ C * 2 ^ (D * b) * (2 ^ (D * (a + 1) * n) + 1) := by gcongr; omega
+  exact preimage_witnessBit_mem_ENP (d := D * (a + 1)) (hpad.mono_time _ hT)
 
 end Cslib.Complexity

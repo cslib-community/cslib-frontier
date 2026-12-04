@@ -130,6 +130,27 @@ theorem hgRed_nat_eq {n W : ℕ} {C : Fin n × Fin n → ℕ} {y z : Vector ℤ 
   dsimp only at hfeas ⊢
   omega
 
+/-- Reading the cost and its two potentials from the unchanged prefix of the Hungarian layout
+computes the nonnegative reduced cost. The addition is bounded by `2 * W` and the subtraction
+does not underflow. -/
+theorem OuterMem.hgRed_nat_eq {n bC W : ℕ} {C : Fin n × Fin n → ℕ} {y z : Vector ℤ n}
+    {mate : Vector (Option (Fin n)) n} {m₀ m : ℕ → ℕ} (hOM : OuterMem bC y z mate m₀)
+    (hC : CostMem bC C m₀) (hread : ∀ a, bC ≤ a → a < bC + n * n + 2 * n → m a = m₀ a)
+    (i j : Fin n) (hCW : C (i, j) ≤ W) (hy : 0 ≤ vget y i ∧ vget y i ≤ W)
+    (hz : -(W : ℤ) ≤ vget z j ∧ vget z j ≤ 0) (hfeas : 0 ≤ hgRed (fun p => (C p : ℤ)) y z i j) :
+    let cVal := m (bC + (i.val * n + j.val))
+    let nzVal := m (bC + n * n + n + j.val)
+    let yVal := m (bC + n * n + i.val)
+    yVal ≤ cVal + nzVal ∧ cVal + nzVal ≤ 2 * W ∧
+      cVal + nzVal - yVal = (hgRed (fun p => (C p : ℤ)) y z i j).toNat := by
+  have hij : i.val * n + j.val < n * n := Cslib.Matrix.pairIndex_lt (i, j)
+  have hi := i.isLt
+  have hj := j.isLt
+  dsimp only
+  rw [hread _ (by omega) (by omega), hread _ (by omega) (by omega), hread _ (by omega) (by omega),
+    hC i j, hOM.hnz, hOM.hy]
+  exact Hungarian.hgRed_nat_eq hCW hy hz hfeas
+
 theorem exec_forLoop {w N T : ℕ} {idxReg limReg : Fin 28}
     {body : Code .standard 28} (P : ℕ → Data 28 → Prop)
     (hlim : ∀ y, P (y.regs idxReg) y → y.regs limReg = N)

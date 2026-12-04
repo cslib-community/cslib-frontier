@@ -132,7 +132,7 @@ indices. Its fixed finite dispatch table is charged by the existing finite-domai
 theorem computableInPolyTime_indexStep [Finite State]
     (machine : MultiTapeCTM k Bool State) :
     ComputableInPolyTime (fun p : Storage k State × ℕ => indexStep machine p.1 p.2)
-      (encProd encFiniteConfig encUnary) (encOption encFiniteConfig) := by
+      (encProd encFiniteConfig encUnary) (encSilentOption encFiniteConfig) := by
   classical
   let encIn := encProd (encFiniteConfig (k := k) (State := State) (Oracle := Empty)) encUnary
   have hcfg : ComputableInPolyTime (fun p : Storage k State × ℕ => p.1)
@@ -193,7 +193,7 @@ abbrev Runtime (k : ℕ) (State : Type) := List Bool × Option (Storage k State)
 /-- The checker runtime encoded as its framed unconsumed certificate bits followed by the replay
 option: the empty word for a permanent failure, `true` then `encFiniteConfig` for live storage. -/
 noncomputable abbrev encRuntime [Finite State] : Runtime k State ↪ List Bool :=
-  encProd encBits (encOption encFiniteConfig)
+  encProd encBits (encSilentOption encFiniteConfig)
 
 /-- Consume one fixed-width block and replay its occurrence index. The saturation cap is fixed;
 for a full block it equals ordinary binary decoding. -/
@@ -254,18 +254,18 @@ theorem computableInPolyTime_runBinary [Finite State]
     simp only [encBits_apply] at hinput hword
     cases hs : r.2 with
     | none =>
-      simp only [length_encProd, encBits_apply, hs, encOption_none, List.length_nil]
+      simp only [length_encProd, encBits_apply, hs, encSilentOption_none, List.length_nil]
       nlinarith
     | some finite =>
       have hfinite := hstorage p.1.length i 0 finite (hbound finite hs)
-      simp only [length_encProd, encBits_apply, hs, encOption_some, List.length_cons]
+      simp only [length_encProd, encBits_apply, hs, encSilentOption_some, List.length_cons]
       nlinarith
 
 /-- Read the final output only after an actual simulated halt. -/
 @[fun_prop]
 theorem computableInPolyTime_finish [Finite State] :
     ComputableInPolyTime (finish (k := k) (State := State))
-      encFiniteConfig (encOption encBits) := by
+      encFiniteConfig (encSilentOption encBits) := by
   have hstate := ComputableInPolyTime.finiteCfg_state.comp
     (ComputableInPolyTime.finiteConfig_tapes (k := k) (State := State) (Oracle := Empty))
   have hhalt := (ComputableInPolyTime.of_finite
@@ -321,7 +321,7 @@ theorem finishRuntime_runBinary (machine : MultiTapeCTM k Bool State)
 @[fun_prop]
 theorem computableInPolyTime_finishRuntime [Finite State] :
     ComputableInPolyTime (finishRuntime (k := k) (State := State))
-      encRuntime (encOption encBits) := by
+      encRuntime (encSilentOption encBits) := by
   unfold finishRuntime
   option_match_to_elim
   fun_prop

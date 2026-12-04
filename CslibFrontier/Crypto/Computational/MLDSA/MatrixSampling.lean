@@ -107,7 +107,7 @@ theorem isPPTOn_matrixTapeFair {α : Type} {input : α ↪ List Bool} (s : Level
   let spec := uniformFinRejectionSpec 8380417
   have hval := bitsBinaryValue.comp (snd input encBits)
   have htry : ComputableInPolyTime (fun p : α × List Bool => spec.attempt p.2)
-      (encProd input encBits) (encOption enc) := by
+      (encProd input encBits) (encSilentOption enc) := by
     refine (ite' (binary_lt' hval (const 8380417))
       (hval.trans (optionSome encNat)) (const none)).of_enc_eq fun p => ?_
     by_cases h : BitString.binaryValue p.2 < 8380417 <;>

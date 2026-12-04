@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 WORKFLOWS = ['README.md', 'workflows/index.md', 'workflows/getting-started.md',
              'workflows/choosing-models.md', 'workflows/deterministic-workflows.md',
-             'workflows/probabilistic-workflows.md', 'workflows/finding-results.md',
-             'workflows/troubleshooting.md', 'workflows/contributing.md', 'COMMANDS.md']
+             'workflows/probabilistic-workflows.md', 'workflows/uc-tcb-audit.md',
+             'workflows/finding-results.md', 'workflows/troubleshooting.md',
+             'workflows/contributing.md', 'COMMANDS.md']
 REFERENCE = [f'{s}/{n}.md' for s, names in base.ORDER[:-1] for n in names]
 HISTORY = [f'history/{n}.md' for n in base.ORDER[-1][1]]
 APPENDICES = ['model-map.md', 'MAINTAINING.md', 'BUILD.md', 'workflows/agent-operations.md', 'index.md']

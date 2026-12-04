@@ -323,27 +323,24 @@ example :
     (fun _ _ => Nat.zero_le _) rfl hedge1'
     (by rw [hL_es]; exact isSimple_esK3) (by simp) (by simp) (by simp) (by simp)
     (by rw [hic0, hrem0, hm3])
-  rcases hrun with ⟨_, hvh_r, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh_r, hmc_diff, _,
-    r, emIdx, corrIdx, treeIdx, _, _, htr_len, _, _, _,
-    hnd_em, _, _, _, hcr_len, _, _, hcg_eq, _, _,
-    _, _, _, _, _, hu_in, hcard_nv, _, _, _, _, hcomp_simp,
-    _, _, _, _, _, _, hemit_iff, _,
-    _, _, _, _, _, hcross, _, _, _⟩
-  have hcorr_nil : corrIdx = [] := List.eq_nil_of_length_eq_zero (by
-    have hsh_ic := hsh_r.ic_max
-    have h1 := hmc_diff
-    rw [hsh_eq'] at h1
+  obtain ⟨roundRun⟩ := hrun
+  let r := roundRun.round
+  have hcorr_nil : roundRun.corrupt = [] := List.eq_nil_of_length_eq_zero (by
+    have hsh_ic := roundRun.heap.ic_max
+    have h1 := roundRun.corruptCharge
+    dsimp only [st0] at h1
+    rw [hic0] at h1
     rw [hm3] at hsh_ic
-    have h2 := hcr_len
-    dsimp only [st0] at h1 h2; omega)
+    have h2 := roundRun.corrupt_length
+    dsimp only [st0] at h1 h2 hsh_ic; omega)
   have hcard_le3 : r.verts.card ≤ 3 := by simpa [Fintype.card_fin] using Finset.card_le_univ r.verts
   have hno_cross : ∀ eIdx : Fin L.es.length,
       ¬((L.es[eIdx.val]'eIdx.isLt).u ∈ r.verts ↔ (L.es[eIdx.val]'eIdx.isLt).v ∉ r.verts) := by
-    rcases hcross with hmax | ⟨x, hx⟩ | hnc
-    · rw [hL_max] at hmax; omega
+    rcases roundRun.stop with hmax | ⟨x, hx⟩ | hnc
+    · change _ ≤ r.verts.card at hmax; rw [hL_max] at hmax; omega
     · simp at hx
     · exact fun eIdx => hnc eIdx rfl
-  have h0 : (⟨0, by decide⟩ : Fin 3) ∈ r.verts := hu_in
+  have h0 : (⟨0, by decide⟩ : Fin 3) ∈ r.verts := roundRun.vertex_mem
   have h1 : (⟨1, by decide⟩ : Fin 3) ∈ r.verts := by
     have hc := hno_cross ⟨0, by rw [hm3]; decide⟩
     simp only [hL_es, esK3, List.getElem_cons_zero] at hc
@@ -355,18 +352,18 @@ example :
   have huniv : r.verts = Finset.univ := by
     ext x; refine ⟨fun _ => Finset.mem_univ _, fun _ => ?_⟩
     fin_cases x <;> assumption
-  have hnv3 : r.numVerts = 3 := by rw [← hcard_nv, huniv, Finset.card_fin]
+  have hnv3 : r.numVerts = 3 := by rw [← roundRun.stored.card_verts, huniv, Finset.card_fin]
   have hsteps2 : r.tree.numSteps = 2 := by
     have hdc := djpVerts_card r.tree r.tree.numSteps le_rfl
     change r.verts.card = r.tree.numSteps + 1 at hdc
     rw [huniv, Finset.card_fin] at hdc; omega
-  have hem_all : ∀ i : Fin L.es.length, i ∈ emIdx := fun i =>
-    (hemit_iff i).mpr ⟨rfl, huniv ▸ Finset.mem_univ _, huniv ▸ Finset.mem_univ _⟩
-  have hperm_fin : emIdx.Perm (List.finRange L.es.length) :=
-    (List.perm_ext_iff_of_nodup hnd_em (List.nodup_finRange _)).mpr fun i =>
+  have hem_all : ∀ i : Fin L.es.length, i ∈ roundRun.emitted := fun i =>
+    (roundRun.mem_emitted_iff i).mpr ⟨rfl, huniv ▸ Finset.mem_univ _, huniv ▸ Finset.mem_univ _⟩
+  have hperm_fin : roundRun.emitted.Perm (List.finRange L.es.length) :=
+    (List.perm_ext_iff_of_nodup roundRun.emitted_nodup (List.nodup_finRange _)).mpr fun i =>
       ⟨fun _ => List.mem_finRange i, fun _ => hem_all i⟩
   have hcg_perm : r.compGlobal.Perm esK3 := by
-    rw [hcg_eq]
+    rw [roundRun.compGlobal_eq]
     have hm := hperm_fin.map fun eIdx : Fin L.es.length => L.es[eIdx.val]'eIdx.isLt
     have hmap_es : (List.finRange L.es.length).map (fun eIdx : Fin L.es.length =>
         L.es[eIdx.val]'eIdx.isLt) = L.es := by
@@ -387,8 +384,8 @@ example :
     fun i => ⟨hmeta_p.lift_injective i, hmeta_p.compGlobal_verts i,
       hmeta_p.inter_prev_card_le_one i⟩
   have hL_env' : L.toEnv = setup.env := by simpa [setup, s0, esK3] using hL_env
-  refine ⟨by dsimp only [prog]; rw [← hL_env']; exact hvh_r,
-    ⟨r, corrIdx.map (Fin.cast hm3), hnv3, huniv, by simp [hcorr_nil], hcg_perm, hsteps2⟩,
+  refine ⟨by dsimp only [prog]; rw [← hL_env']; exact roundRun.validHistory,
+    ⟨r, roundRun.corrupt.map (Fin.cast hm3), hnv3, huniv, by simp [hcorr_nil], hcg_perm, hsteps2⟩,
     by simpa [s0, esK3] using hsafe_p, by simpa [s0, esK3] using hvh_p,
     hmc0, h1_le, by simpa [rProg, execWordRAM, s0, esK3] using hnc_le, rounds, hopt⟩
 
@@ -468,81 +465,32 @@ example :
     (by rw [hic0, hrem0, hm3])
   let res1 := (Memory.spec 0).clientResult s1 (partRunRound (L.toEnv, st0))
   let s2 := (Memory.spec 0).clientState s1 (partRunRound (L.toEnv, st0))
-  rcases hrun0 with ⟨_, _, _, _, hce0_le, hmc0_le, hs2_fr, _, hmod0,
-    hib1, hnb1, hfr1, hrt1, hic1_ge, hnc1_le, hsh2, hmc0_diff, hclaim0,
-    r0, em0, corr0, treeIdx0, hcl0_eq, htl0_eq, htr0_len, htr0_w, htr0_src, _,
-    hnd_em0, hnd_cr0, hdisj0, hcp0_len, hcr0_len, hcr0_eq, _, hcg0_eq, _, _,
-    _, _, _, _, hroot0, hu0_in, hcard0_eq, hnv0_pos, hnv0_max, _, hinj0, hcp0_simp,
-    hcg0_verts, htr0_sub, hdead0_fn, hincur0_in, hincur0_out, hest0_fn, hemit0_iff, hcr0_es,
-    htlen0_dead, hcl0_dead, hnc0_dead, hcap0_rem, _, hcross0, huncorr0, hprev0, _⟩
-  have hres1_mc : corr0.length = res1.mcLen := by simpa [res1, st0] using hcr0_len
+  obtain ⟨first⟩ : Nonempty (PartitionRoundExecution L s1 _ _ _ _ st0 res1 s2) := hrun0
+  let r0 := first.round
+  have hres1_mc : first.corrupt.length = res1.mcLen := by
+    simpa [res1, st0] using first.corrupt_length
   have hmc0_le' : 16 * res1.mcLen ≤ res1.sh.itemCount := by
-    simpa [res1, st0, hic0] using hmc0_diff
-  have hs2_fr' : s2.frontier = s1.frontier := by simpa [s2, st0] using hs2_fr
-  have hib1' : res1.sh.itemBase = L.itemBase := by simpa [res1, st0] using hib1
-  have hnb1' : res1.sh.nodeBase = L.nodeBase := by simpa [res1, st0] using hnb1
-  have hfr1' : res1.sh.firstRoot = 0 := by simpa [res1, st0] using hfr1
-  have hrt1' : res1.sh.rankThreshold = partRankThreshold := by simpa [res1, st0] using hrt1
-  have hnc1_le' : res1.sh.nodeCount ≤ 2 * res1.sh.itemCount := by simpa [res1, st0] using hnc1_le
-  have hsh2' : SHInv 16 res1.sh.itemCount res1.sh.nodeCount (2 * L.es.length) (4 * L.es.length)
-      res1.sh [] (fun _ => 0) s2 := by simpa [res1, s2, st0] using hsh2
-  have hclaim0' : res1.cEdgeLen + res1.mcLen ≤
-      (Finset.univ.filter fun i : Fin L.es.length =>
-        s2.mem (L.bufBase + 14 * 3 + i.val) ≠ 0).card := by
-    simpa [res1, s2, st0] using hclaim0
-  have htlen0_dead' : res1.tLen ≤
-      (Finset.univ.filter fun x : Fin 3 => s2.mem (L.bufBase + x.val) ≠ 0).card := by
-    simpa [res1, s2, st0] using htlen0_dead
-  have hcl0_dead' : res1.cLiftLen ≤
-      (Finset.univ.filter fun x : Fin 3 => s2.mem (L.bufBase + x.val) ≠ 0).card + 1 := by
-    simpa [res1, s2, st0] using hcl0_dead
-  have hcap0_rem' : res1.sh.itemCount + remDeg 3 L.offBase s2.mem
-      (Finset.univ.filter fun x : Fin 3 => s2.mem (L.bufBase + x.val) ≠ 0) ≤ 2 * L.es.length := by
-    simpa [res1, s2, st0] using hcap0_rem
-  have hdead0_fn' : ∀ x : Fin 3, s2.mem (L.bufBase + x.val) = if x ∈ r0.verts then 1 else 0 := by
-    simpa [s2, st0] using hdead0_fn
-  have hincur0_in' : ∀ x : Fin 3, x ∈ r0.verts → s2.mem (L.bufBase + 3 + x.val) = 1 := by
-    simpa [s2, st0] using hincur0_in
-  have hincur0_out' : ∀ x : Fin 3, x ∉ r0.verts → s2.mem (L.bufBase + 3 + x.val) = 0 := by
-    intro x hx; simpa [s2, st0] using hincur0_out x hx
-  have hest0_fn' : ∀ i < L.es.length, s2.mem (L.bufBase + 14 * 3 + i) =
-      if ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ em0 then 1
-      else if ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ corr0 then 2
-      else 0 := by
-    simpa [s2, st0] using hest0_fn
-  have hmod0' : ∀ x, s2.mem x ≠ s1.mem x →
-      InSHPool 0 0 (2 * L.es.length) (4 * L.es.length)
-        ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ x ∨
-      (L.bufBase ≤ x ∧ x < L.bufBase + 4 * 3) ∨
-      (L.bufBase + 4 * 3 + 0 ≤ x ∧ x < L.bufBase + 4 * 3 + res1.cLiftLen) ∨
-      (L.bufBase + 6 * 3 + 3 * 0 ≤ x ∧ x < L.bufBase + 6 * 3 + 3 * 1) ∨
-      x = L.bufBase + 9 * 3 + 0 ∨
-      (L.bufBase + 10 * 3 + 4 * 0 ≤ x ∧ x < L.bufBase + 10 * 3 + 4 * res1.tLen) ∨
-      (L.bufBase + 14 * 3 ≤ x ∧ x < L.bufBase + 14 * 3 + 2 * L.es.length) ∨
-      (L.bufBase + 14 * 3 + 2 * L.es.length + 4 * 0 ≤ x ∧
-        x < L.bufBase + 14 * 3 + 2 * L.es.length + 4 * res1.cEdgeLen) ∨
-      (L.bufBase + 14 * 3 + 6 * L.es.length + 4 * 0 ≤ x ∧
-        x < L.bufBase + 14 * 3 + 6 * L.es.length + 4 * res1.mcLen) := by
-    simpa [res1, s2, st0] using hmod0
-  have hm_eq0 : L.es.length = 3 := hm3
-  have hr0_card_le2 : r0.verts.card ≤ 2 := by rw [hcard0_eq]; exact hL_max ▸ hnv0_max
-  have hcorr0_nil : corr0 = [] := List.eq_nil_of_length_eq_zero (by
-    have hic_max := hsh2'.ic_max
+    simpa [res1, st0, hic0] using first.corruptCharge
+  have hr0_card_le2 : r0.verts.card ≤ 2 := by
+    rw [first.stored.card_verts]; exact hL_max ▸ first.stored.numVerts_le
+  have hcorr0_nil : first.corrupt = [] := List.eq_nil_of_length_eq_zero (by
+    have hic_max := first.heap.ic_max
     rw [hm3] at hic_max
     omega)
   have hr0_card_eq2 : r0.verts.card = 2 := by
-    rcases hcross0 with hge2 | ⟨x, hx⟩ | hnc
-    · rw [hL_max] at hge2; omega
+    rcases first.stop with hge2 | ⟨x, hx⟩ | hnc
+    · change _ ≤ r0.verts.card at hge2; rw [hL_max] at hge2; omega
     · simp at hx
     · have hcard_lt : r0.verts.card < 2 → False := fun hlt => by
         have h1 : r0.verts.card = 1 := by
-          have : 1 ≤ r0.verts.card := Finset.card_pos.mpr ⟨_, hu0_in⟩; omega
+          have : 1 ≤ r0.verts.card := Finset.card_pos.mpr ⟨_, first.vertex_mem⟩; omega
         have heq0 : r0.verts = {⟨0, by decide⟩} :=
-          (Finset.eq_singleton_iff_unique_mem.mpr ⟨hu0_in, fun y hy => by
+          (Finset.eq_singleton_iff_unique_mem.mpr ⟨first.vertex_mem, fun y hy => by
             by_contra hne
             have h2c : ({⟨0, by decide⟩, y} : Finset (Fin 3)).card ≤ r0.verts.card :=
               Finset.card_le_card
-                (Finset.insert_subset_iff.mpr ⟨hu0_in, Finset.singleton_subset_iff.mpr hy⟩)
+                (Finset.insert_subset_iff.mpr
+                  ⟨first.vertex_mem, Finset.singleton_subset_iff.mpr hy⟩)
             rw [Finset.card_pair (Ne.symm hne)] at h2c; omega⟩)
         have hce := hnc ⟨0, by rw [hm3]; decide⟩ rfl
         rw [heq0] at hce
@@ -556,55 +504,53 @@ example :
   have hu1_not : u1 ∉ r0.verts := (Finset.mem_sdiff.mp hu1_ex.choose_spec).2
   have hs2_below : ∀ x < L.itemBase, s2.mem x = s1.mem x := fun x hx => by
     by_contra hne
-    rcases hmod0' x hne with hp | h | h | h | h | h | h | h | h
+    rcases first.modified x hne with hp | h | h | h | h | h | h | h | h
     · exact absurd (L.inSHPool_lt_bufBase rfl rfl hp).1 (not_le_of_gt hx)
     all_goals (have := L.hit_nd; have := L.hnd_buf; omega)
   have hin2 := (L.congr_below_itemBase hs2_below).1 hin1'
   have hcsr2 := (L.congr_below_itemBase hs2_below).2 hcsr1'
   have hdeadSet1 : (Finset.univ.filter fun x : Fin 3 => s2.mem (L.bufBase + x.val) ≠ 0) =
       r0.verts := by
-    ext x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, hdead0_fn' x]
-    by_cases hx : x ∈ r0.verts <;> simp [hx]
+    ext x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, first.dead_update x]
+    by_cases hx : x ∈ first.round.verts <;> simp [r0, hx]
   -- Round 1 from vertex u1
   have hrun1 := partRunRound_spec L s2 (fun x => s2.mem (L.bufBase + x))
     (fun x => s2.mem (L.bufBase + 3 + x)) (fun i => s2.mem (L.bufBase + 14 * 3 + i))
     1 res1.cEdgeLen res1.cLiftLen res1.mcLen res1.tLen u1 res1.sh
-    (by rw [hs2_fr', hs1_fr', hm3]) hib1' hnb1' hrt1' hnc1_le' hsh2' hcsr2 hin2
+    (by rw [first.frontier_eq, hs1_fr', hm3]) first.itemBase_eq first.nodeBase_eq
+    first.rankThreshold_eq first.nodeCount_le first.heap hcsr2 hin2
     (fun _ _ => rfl) (fun _ _ => rfl)
     (fun x hx => by
       by_cases hxr : (⟨x, hx⟩ : Fin 3) ∈ r0.verts
-      · simp [hincur0_in' ⟨x, hx⟩ hxr]
-      · rw [hincur0_out' ⟨x, hx⟩ hxr]; exact Nat.zero_le 1)
-    (by simp [hdead0_fn' u1, hu1_not])
+      · simp [first.inCur_of_mem ⟨x, hx⟩ hxr, st0]
+      · rw [first.inCur_of_notMem ⟨x, hx⟩ hxr]; exact Nat.zero_le 1)
+    (by rw [first.dead_update u1, ite_eq_right hu1_not])
     (fun _ _ => rfl) (by rw [hL_es]; exact isSimple_esK3)
     (by rw [hdeadSet1, hr0_card_eq2]; decide)
-    (by simpa [hm3, ← hdeadSet1] using htlen0_dead')
-    (by simpa [hm3, ← hdeadSet1] using hcl0_dead')
-    (by simpa [hm3] using hclaim0')
-    (by simpa [hm3, ← hdeadSet1] using hcap0_rem')
+    (by simpa [hm3, ← hdeadSet1] using first.treeLen_le_dead)
+    (by simpa [hm3, ← hdeadSet1] using first.liftLen_le)
+    (by simpa [hm3] using first.claimedCount)
+    (by simpa [hm3, ← hdeadSet1] using first.remainingCapacity)
   let st1_r1 : PartOuterState :=
     ⟨u1.val, 1, res1.cEdgeLen, res1.cLiftLen, res1.mcLen, res1.tLen, res1.sh⟩
   let res2 := (Memory.spec 0).clientResult s2 (partRunRound (L.toEnv, st1_r1))
-  rcases hrun1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hic1_ge_2, _, hsh3, hmc1_diff, _,
-    r1, em1, corr1, treeIdx1, _, _, htr1_len, htr1_w, htr1_src, _,
-    hnd_em1, _, _, hcp1_len, hcr1_len, hcr1_eq, _, hcg1_eq, _, _,
-    _, _, _, _, _, hu1_in, hcard1_eq, _, hnv1_max, _, hinj1, hcp1_simp,
-    hcg1_verts, htr1_sub, _, _, _, _, hemit1_iff, _,
-    _, _, _, _, hdead_inter1, hcross1, huncorr1, hprev1, _⟩
-  have hcorr1_nil : corr1 = [] := List.eq_nil_of_length_eq_zero (by
+  obtain ⟨second⟩ := hrun1
+  let r1 := second.round
+  have hcorr1_nil : second.corrupt = [] := List.eq_nil_of_length_eq_zero (by
     have hic_max : res2.sh.itemCount ≤ 2 * L.es.length := by
-      simpa [res2, st1_r1] using hsh3.ic_max
+      simpa [res2, st1_r1] using second.heap.ic_max
     have hmc_diff1 : 16 * (res2.mcLen - res1.mcLen) ≤ res2.sh.itemCount - res1.sh.itemCount := by
-      simpa [res2, st1_r1] using hmc1_diff
-    have hcr1_len' : corr1.length = res2.mcLen - res1.mcLen := by
-      simpa [res2, st1_r1] using hcr1_len
+      simpa [res2, st1_r1] using second.corruptCharge
+    have hcr1_len' : second.corrupt.length = res2.mcLen - res1.mcLen := by
+      simpa [res2, st1_r1] using second.corrupt_length
     have hmc0_eq : res1.mcLen = 0 := by rw [← hres1_mc, hcorr0_nil]; rfl
     rw [hm3] at hic_max
     omega)
+  have hr1_le : r1.verts.card ≤ 2 := by
+    rw [second.stored.card_verts]; exact hL_max ▸ second.stored.numVerts_le
   have hinter1_ne : (r1.verts ∩ r0.verts).Nonempty := by
-    rcases hcross1 with hge2 | ⟨x, hx⟩ | hnc
-    · have hle2 : r1.verts.card ≤ 2 := by rw [hcard1_eq]; exact hL_max ▸ hnv1_max
-      have hcard_eq : r1.verts.card = 2 := le_antisymm hle2 (hL_max ▸ hge2)
+    rcases second.stop with hge2 | ⟨x, hx⟩ | hnc
+    · have hcard_eq : r1.verts.card = 2 := le_antisymm hr1_le (hL_max ▸ hge2)
       by_contra hempty
       rw [Finset.not_nonempty_iff_eq_empty] at hempty
       have hdisj : Disjoint r1.verts r0.verts := Finset.disjoint_iff_inter_eq_empty.mpr hempty
@@ -626,72 +572,63 @@ example :
           (fun h1 h2 => by simp [hL_es] : ∀ h1 h2, L.es[e0.val]'h1 = esK3[e0.val]'h2) _ _
         rw [hL0]; exact he0
       obtain ⟨eIdx, huv⟩ := he_ex
-      have hnot_em0 : eIdx ∉ em0 := by
+      have hnot_em0 : eIdx ∉ first.emitted := by
         intro hin
-        have hmem := ((hemit0_iff eIdx).mp hin).2
+        have hmem := ((first.mem_emitted_iff eIdx).mp hin).2
         rcases huv with ⟨hu, hv⟩ | ⟨hu, hv⟩
         · exact hu1_not (hu ▸ hmem.1)
         · exact hu1_not (hv ▸ hmem.2)
-      have hnot_cr0 : eIdx ∉ corr0 := by simp [hcorr0_nil]
+      have hnot_cr0 : eIdx ∉ first.corrupt := by simp [hcorr0_nil]
       have hes1 : s2.mem (L.bufBase + 14 * 3 + eIdx.val) = 0 := by
-        rw [hest0_fn' eIdx.val eIdx.isLt]
-        have hnot1 : ¬∃ hlt : eIdx.val < L.es.length, (⟨eIdx.val, hlt⟩ : Fin L.es.length) ∈ em0 :=
-          fun ⟨_, hm⟩ => hnot_em0 hm
-        have hnot2 : ¬∃ hlt : eIdx.val < L.es.length,
-            (⟨eIdx.val, hlt⟩ : Fin L.es.length) ∈ corr0 :=
-          fun ⟨_, hm⟩ => hnot_cr0 hm
-        simp only [hnot1, hnot2, ↓reduceIte]
+        simp [first.edgeState_update eIdx, hnot_em0, hnot_cr0]
       have hcross_e := hnc eIdx hes1
       have hdisj : Disjoint r1.verts r0.verts := Finset.disjoint_iff_inter_eq_empty.mpr
         (Finset.not_nonempty_iff_eq_empty.mp hempty)
       have hz_not1 : z ∉ r1.verts := Finset.disjoint_right.mp hdisj hz
       rcases huv with ⟨hu, hv⟩ | ⟨hu, hv⟩
-      · exact hcross_e (iff_of_true (hu ▸ hu1_in) (hv ▸ hz_not1))
-      · exact hcross_e (iff_of_false (hu ▸ hz_not1) (not_not.mpr (hv ▸ hu1_in)))
+      · exact hcross_e (iff_of_true (by simpa only [hu] using second.vertex_mem) (hv ▸ hz_not1))
+      · exact hcross_e (iff_of_false (hu ▸ hz_not1)
+          (not_not.mpr (by simpa only [hv] using second.vertex_mem)))
   have hstop_some1 : ∃ x ∈ r1.verts ∩ r0.verts, ∃ hpos : 0 < r1.tree.numSteps,
       x = r1.tree.vOut ⟨r1.tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩ := by
     obtain ⟨x, hx⟩ := hinter1_ne
-    exact ⟨x, hx, hprev1 x (Finset.mem_inter.mp hx).1 (by
+    exact ⟨x, hx, second.stored.last_of_dead x (Finset.mem_inter.mp hx).1 (by
       simpa [hdeadSet1] using (Finset.mem_inter.mp hx).2)⟩
   have hr1_card_eq2 : r1.verts.card = 2 := by
-    have hle2 : r1.verts.card ≤ 2 := by rw [hcard1_eq]; exact hL_max ▸ hnv1_max
     obtain ⟨x, hx⟩ := hinter1_ne
     rw [Finset.mem_inter] at hx
     have hne_xu : x ≠ u1 := fun h => hu1_not (h ▸ hx.2)
     have hge2 : 2 ≤ r1.verts.card := by
       have h2 := Finset.card_le_card
-        (Finset.insert_subset_iff.mpr ⟨hx.1, Finset.singleton_subset_iff.mpr hu1_in⟩)
+        (Finset.insert_subset_iff.mpr ⟨hx.1, Finset.singleton_subset_iff.mpr second.vertex_mem⟩)
       rwa [Finset.card_pair hne_xu] at h2
-    exact le_antisymm hle2 hge2
+    exact le_antisymm hr1_le hge2
   -- Build Bridges arguments for [r0, r1]
   let rounds : List (PartitionRoundWitness 3) := [r0, r1]
   have heq_rounds : rounds = [r0, r1] := rfl
-  let em0' : List (Fin 3) := em0.map (Fin.cast hm3)
-  let em1' : List (Fin 3) := em1.map (Fin.cast hm3)
+  let em0' : List (Fin 3) := first.emitted.map (Fin.cast hm3)
+  let em1' : List (Fin 3) := second.emitted.map (Fin.cast hm3)
   let remIdx : List (Fin 3) := (List.finRange 3).filter fun i => decide (i ∉ em0' ∧ i ∉ em1')
   let H_rem : List (IndexedEdge 3) := remIdx.map fun i => esK3[i.val]'i.isLt
   have hcast_es : ∀ (i : ℕ) (hi1 : i < L.es.length) (hi2 : i < esK3.length),
       L.es[i]'hi1 = esK3[i]'hi2 := fun i hi1 hi2 => by simp [hL_es]
   have hm_esK3 : L.es.length = esK3.length := congrArg List.length hL_es
   have hem0_eq : r0.compGlobal = em0'.map fun i => esK3[i.val]'i.isLt := by
-    rw [hcg0_eq]; dsimp only [em0']; rw [List.map_map]
+    rw [first.compGlobal_eq]; dsimp only [em0']; rw [List.map_map]
     exact List.map_congr_left fun a _ => hcast_es a.val a.isLt (hm_esK3 ▸ a.isLt)
   have hem1_eq : r1.compGlobal = em1'.map fun i => esK3[i.val]'i.isLt := by
-    rw [hcg1_eq]; dsimp only [em1']; rw [List.map_map]
+    rw [second.compGlobal_eq]; dsimp only [em1']; rw [List.map_map]
     exact List.map_congr_left fun a _ => hcast_es a.val a.isLt (hm_esK3 ▸ a.isLt)
   have hnd_em0' : em0'.Nodup :=
-    hnd_em0.map fun {a b} hab => Fin.ext (congrArg (Fin.val : Fin 3 → ℕ) hab)
+    first.emitted_nodup.map fun {a b} hab => Fin.ext (congrArg (Fin.val : Fin 3 → ℕ) hab)
   have hnd_em1' : em1'.Nodup :=
-    hnd_em1.map fun {a b} hab => Fin.ext (congrArg (Fin.val : Fin 3 → ℕ) hab)
+    second.emitted_nodup.map fun {a b} hab => Fin.ext (congrArg (Fin.val : Fin 3 → ℕ) hab)
   have hdisj_em01 : ∀ i ∈ em0', i ∉ em1' := fun i hi0 hi1 => by
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hi0
     obtain ⟨b, hb, hab⟩ := List.mem_map.mp hi1
     have hval : a.val = b.val := (congrArg Fin.val hab).symm
-    have hes1 := ((hemit1_iff b).mp hb).1
-    rw [← hval, hest0_fn' a.val a.isLt] at hes1
-    have hex : ∃ hlt : a.val < L.es.length, (⟨a.val, hlt⟩ : Fin L.es.length) ∈ em0 :=
-      ⟨a.isLt, ha⟩
-    simp only [hex, ↓reduceIte] at hes1; omega
+    have hes1 := ((second.mem_emitted_iff b).mp hb).1
+    simp [← hval, first.edgeState_update a, ha] at hes1
   have hnd_all : (em0' ++ em1' ++ remIdx).Nodup := by
     rw [List.nodup_append, List.nodup_append]
     refine ⟨⟨hnd_em0', hnd_em1', fun i hi0 j hj1 hij => hdisj_em01 i hi0 (hij ▸ hj1)⟩,
@@ -711,10 +648,10 @@ example :
         · exact List.mem_append_left _ (List.mem_append_right _ h1)
         · exact List.mem_append_right _
             (List.mem_filter.mpr ⟨List.mem_finRange i, by simp [h0, h1]⟩)
+  have hcr_nil : rounds.flatMap PartitionRoundWitness.corrEdges = [] := by
+    simp [rounds, r0, r1, first.corrEdges_eq, second.corrEdges_eq, hcorr0_nil, hcorr1_nil]
   have hperm_r : ((rounds.flatMap PartitionRoundWitness.compGlobal) ++ H_rem ++
       (rounds.flatMap PartitionRoundWitness.corrEdges)).Perm esK3 := by
-    have hcr_nil : rounds.flatMap PartitionRoundWitness.corrEdges = [] := by
-      simp [rounds, hcr0_eq, hcr1_eq, hcorr0_nil, hcorr1_nil]
     rw [hcr_nil, List.append_nil, List.flatMap_cons, List.flatMap_cons, List.flatMap_nil,
       List.append_nil, hem0_eq, hem1_eq]
     have hmap_all : (em0'.map (fun i => esK3[i.val]'i.isLt)) ++
@@ -736,7 +673,7 @@ example :
         have hu_sd : u1 ∈ Finset.univ \ r0.verts :=
           Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu1_not⟩
         exact Finset.card_le_one.mp hcard_sdiff.le x hx_sd u1 hu_sd
-      exact ⟨r1, by simp [rounds], hx_eq ▸ hu1_in⟩
+      exact ⟨r1, by simp [rounds], hx_eq ▸ second.vertex_mem⟩
   let conglomFn : Fin 3 → Fin 1 := fun _ => 0
   have hrel_conglom : ∀ x y : Fin 3, conglomFn x = conglomFn y ↔
       (edgePartition (rounds.flatMap fun q => q.tree.treeEdges)).rel x y = true := by
@@ -771,8 +708,8 @@ example :
   have hopt_d := partition_optDepth_sum_le isSimple_esK3 (subperm_compGlobal_of_perm hperm_r)
     fun i => by
       fin_cases i
-      · exact ⟨hinj0, hcg0_verts, by simp [heq_rounds]⟩
-      · refine ⟨hinj1, hcg1_verts, ?_⟩
+      · exact ⟨first.stored.lift_injective, first.stored.compGlobal_verts, by simp [heq_rounds]⟩
+      · refine ⟨second.stored.lift_injective, second.stored.compGlobal_verts, ?_⟩
         dsimp only [rounds] at *; simp only [List.length_cons, List.length_nil, Nat.zero_add] at *
         have heq : (Finset.univ.filter fun j : Fin 2 => j.val < 1).biUnion
             (fun j => (([r0, r1] : List (PartitionRoundWitness 3))[j.val]'j.isLt).verts) =
@@ -783,7 +720,7 @@ example :
           match j with
           | 0 => exact hz
           | 1 => simp at hj
-        rw [heq]; simpa [hdeadSet1] using hdead_inter1
+        rw [heq]; simpa [hdeadSet1] using second.stored.inter_dead_card_le_one
   have hact_d := partition_conglom_active_verts_le (n_a := 1) (lift_a := fun _ => (0 : Fin 1))
     hcov_r hrel_conglom (fun i => by
       fin_cases i
@@ -794,15 +731,15 @@ example :
       have hlen0 : r0.compGlobal.length ≤ 1 := by
         have hlen_map : r0.compGlobal.length = r0.compLocal.length := by
           simp [PartitionRoundWitness.compGlobal]
-        exact hlen_map ▸ card_simple_fin2_le_one (by rw [← hcard0_eq, hr0_card_eq2]) hcp0_simp
+        exact hlen_map ▸ card_simple_fin2_le_one
+          (by rw [← first.stored.card_verts, hr0_card_eq2]) first.stored.isSimple
       have hlen1 : r1.compGlobal.length ≤ 1 := by
         have hlen_map : r1.compGlobal.length = r1.compLocal.length := by
           simp [PartitionRoundWitness.compGlobal]
-        exact hlen_map ▸ card_simple_fin2_le_one (by rw [← hcard1_eq, hr1_card_eq2]) hcp1_simp
+        exact hlen_map ▸ card_simple_fin2_le_one
+          (by rw [← second.stored.card_verts, hr1_card_eq2]) second.stored.isSimple
       have hrem_pos : 0 < H_rem.length := by
         have hpl := hperm_r.length_eq
-        have hcr_nil : rounds.flatMap PartitionRoundWitness.corrEdges = [] := by
-          simp [rounds, hcr0_eq, hcr1_eq, hcorr0_nil, hcorr1_nil]
         rw [List.length_append, List.length_append, hcr_nil, List.length_nil,
           List.flatMap_cons, List.flatMap_cons, List.flatMap_nil, List.append_nil,
           List.length_append] at hpl
@@ -818,9 +755,9 @@ example :
     (hperm_r.map IndexedEdge.toWeighted) hcov_r hrel_conglom
     (fun i => by
       fin_cases i
-      · refine ⟨htr0_sub, fun x hx hxprev => ?_⟩
+      · refine ⟨first.stored.tree_subperm, fun x hx hxprev => ?_⟩
         simp at hxprev
-      · refine ⟨htr1_sub, fun x hx hxprev => ?_⟩
+      · refine ⟨second.stored.tree_subperm, fun x hx hxprev => ?_⟩
         have hx0 : x ∈ r0.verts := by
           simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and] at hxprev
           obtain ⟨j, hj, hzj⟩ := hxprev
@@ -829,7 +766,7 @@ example :
           match j with
           | 0 => exact hzj
           | 1 => simp at hj
-        exact hprev1 x hx (by rwa [hdeadSet1]))
+        exact second.stored.last_of_dead x hx (by rwa [hdeadSet1]))
     (fun i e he => by
       obtain ⟨eIdx, he_f, rfl⟩ := List.mem_map.mp he
       have hf := (List.mem_filter.mp he_f).2
@@ -837,27 +774,23 @@ example :
       let eL : Fin L.es.length := ⟨eIdx.val, hm_esK3 ▸ eIdx.isLt⟩
       have heL_eq : L.es[eL.val]'eL.isLt = esK3[eIdx.val]'eIdx.isLt :=
         hcast_es eIdx.val eL.isLt eIdx.isLt
-      have heIdxL : eL ∉ em0 := fun hm =>
+      have heIdxL : eL ∉ first.emitted := fun hm =>
         hf.1 (List.mem_map.mpr ⟨_, hm, by ext; rfl⟩)
-      have heIdxL1 : eL ∉ em1 := fun hm =>
+      have heIdxL1 : eL ∉ second.emitted := fun hm =>
         hf.2 (List.mem_map.mpr ⟨_, hm, by ext; rfl⟩)
-      have hcr0' : eL ∉ corr0 := by simp [hcorr0_nil]
-      have hcr1' : eL ∉ corr1 := by simp [hcorr1_nil]
+      have hcr0' : eL ∉ first.corrupt := by simp [hcorr0_nil]
+      have hcr1' : eL ∉ second.corrupt := by simp [hcorr1_nil]
       fin_cases i
       · dsimp only [rounds]
         rw [← heL_eq]
-        exact ⟨fun ⟨hu, hv⟩ => heIdxL ((hemit0_iff eL).mpr ⟨rfl, hu, hv⟩),
-          fun s_st hcr => huncorr0 eL rfl heIdxL hcr0' s_st hcr⟩
+        exact ⟨fun ⟨hu, hv⟩ => heIdxL ((first.mem_emitted_iff eL).mpr ⟨rfl, hu, hv⟩),
+          fun s_st hcr => first.uncorrupted_weight eL rfl heIdxL hcr0' s_st hcr⟩
       · have hes1 : s2.mem (L.bufBase + 14 * 3 + eIdx.val) = 0 := by
-          rw [hest0_fn' eIdx.val eL.isLt]
-          have hnot0 : ¬∃ hlt, (⟨eIdx.val, hlt⟩ : Fin L.es.length) ∈ em0 := fun ⟨_, hm⟩ => heIdxL hm
-          have hnot1 : ¬∃ hlt, (⟨eIdx.val, hlt⟩ : Fin L.es.length) ∈ corr0 :=
-            fun ⟨_, hm⟩ => hcr0' hm
-          simp [hnot0, hnot1]
+          simpa only [ite_eq_right heIdxL, ite_eq_right hcr0'] using first.edgeState_update eL
         dsimp only [rounds]
         rw [← heL_eq]
-        exact ⟨fun ⟨hu, hv⟩ => heIdxL1 ((hemit1_iff eL).mpr ⟨hes1, hu, hv⟩),
-          fun s_st hcr => huncorr1 eL hes1 heIdxL1 hcr1' s_st hcr⟩)
+        exact ⟨fun ⟨hu, hv⟩ => heIdxL1 ((second.mem_emitted_iff eL).mpr ⟨hes1, hu, hv⟩),
+          fun s_st hcr => second.uncorrupted_weight eL hes1 heIdxL1 hcr1' s_st hcr⟩)
     (fun i j hij e he => by
       have hi_lt : i.val < 2 := by simpa [heq_rounds] using i.isLt
       have hj_lt : j.val < 2 := by simpa [heq_rounds] using j.isLt
@@ -866,18 +799,13 @@ example :
       have hi_eq : i = ⟨0, by simp [heq_rounds]⟩ := Fin.ext hi0
       have hj_eq : j = ⟨1, by simp [heq_rounds]⟩ := Fin.ext hj1
       subst hi_eq hj_eq
-      have htr1_w' : treeIdx1.map IndexedEdge.toWeighted = r1.tree.treeEdges := by
-        simpa [rounds] using htr1_w
       have he' : e ∈ r1.tree.treeEdges := by simpa [rounds] using he
-      rw [← htr1_w', List.mem_map] at he'
-      obtain ⟨ei, hei, rfl⟩ := he'
-      obtain ⟨eIdx, rfl, hes1⟩ := htr1_src ei hei
-      have heIdx_not_em0 : eIdx ∉ em0 := fun hm => by
-        rw [hest0_fn' eIdx.val eIdx.isLt] at hes1
-        simp [hm] at hes1
-      have hcr0' : eIdx ∉ corr0 := by simp [hcorr0_nil]
+      obtain ⟨eIdx, rfl, hes1⟩ := second.treeEdge_source he'
+      have heIdx_not_em0 : eIdx ∉ first.emitted := fun hm => by
+        simp [first.edgeState_update eIdx, hm] at hes1
+      have hcr0' : eIdx ∉ first.corrupt := by simp [hcorr0_nil]
       dsimp only [rounds]
-      exact fun s_st hcr => huncorr0 eIdx rfl heIdx_not_em0 hcr0' s_st hcr)
+      exact fun s_st hcr => first.uncorrupted_weight eIdx rfl heIdx_not_em0 hcr0' s_st hcr)
     (by simp [F_comps, heq_rounds])
     (fun i => by fin_cases i <;> exact kruskalEdges_isMinSpanningForest _)
     List.nil_subperm (by simpa [contractEdgeList] using isMinSpanningForest_fin1_loops)

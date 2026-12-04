@@ -39,6 +39,11 @@ public noncomputable def loadWord (Symbol : Type*) (i : Fin k) :
     MultiTapeTM k Symbol ((Unit ⊕ RewindState) ⊕ RewindWorkState) :=
   ((tidyCopy Symbol).outputToWord).extendTapes (tapeEmb i)
 
+/-- The three tapes `V`, `N`, `F` of `copyWord`: target, source and flag. -/
+@[expose] public def threeTapes {K : ℕ} (V N F : Fin K) (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F) :
+    Fin (0 + 1 + 2) ↪ Fin K :=
+  ⟨![V, N, F], by intro a b h; fin_cases a <;> fin_cases b <;> simp_all [eq_comm]⟩
+
 /-- Copies the word on tape `e 1` to tape `e 0`, using tape `e 2` to flag the left end of the word
 with `mark`. -/
 public noncomputable def copyWord (e : Fin (0 + 1 + 2) ↪ Fin k) (mark : Symbol) :

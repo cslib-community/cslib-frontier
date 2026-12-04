@@ -296,12 +296,10 @@ private theorem step_contradiction_of_supply_demand {A η C_lay w_r c_edge ε₀
 
 /-- Common asymptotic helper: `4 * (2 * ⌊√n⌋ + 1) + 6 = o(n)`. -/
 private theorem isLittleO_sqrt_defic :
-    (fun n : ℕ => ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) :=
-  ((isLittleO_sqrt_natCast.const_mul_left 8).add
-    (isLittleO_const_id_atTop 10).natCast_atTop).of_eventually_le
-    (Eventually.of_forall fun _ => Nat.cast_nonneg _)
-    (Eventually.of_forall fun n => by
-      push_cast; linarith [Real.nat_sqrt_le_real_sqrt (a := n)])
+    (fun n : ℕ => ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) := by
+  have hs := isLittleO_nat_sqrt_of_eventually_le (Eventually.of_forall le_refl)
+  exact ((hs.const_mul_left 8).add (isLittleO_const_id_atTop 10).natCast_atTop).congr_left
+    fun n ↦ by push_cast; ring
 
 /-- Shared asymptotic contradiction driver over `CompiledQuantumNet`: selects layout slack `η`,
 bounds sublinear deficiency `4 * (2 * ⌊√n⌋ + 1) + 6 = o(n)`, extracts a componentwise layout, and

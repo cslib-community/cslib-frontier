@@ -85,7 +85,7 @@ private theorem eq_of_delimit_prefix {w X : List Bool}
 /-! ### Counting leading `true`s -/
 
 /-- The number of leading `true`s of a word. -/
-private def leadingTrues : List Bool → ℕ
+def leadingTrues : List Bool → ℕ
   | true :: v => leadingTrues v + 1
   | _ => 0
 
@@ -111,12 +111,14 @@ private theorem leadingTruesT_run (v : List Bool) :
     · simpa [Transducer.run_cons, leadingTruesT, leadingTrues] using leadingTruesT_run_false v
     · simpa [Transducer.run_cons, leadingTruesT, leadingTrues, List.replicate_succ] using ih
 
-private theorem leadingTrues_inO :
+/-- **The leading `true`s of a word**, counted in linear time. -/
+theorem leadingTrues_inO :
     ComputableInO leadingTrues encBits encUnary (fun v => (encBits v).length)
       (fun v => (encBits v).length) :=
   (ComputableInDegree.of_transducer leadingTruesT fun v => (leadingTruesT_run v).symm).inO_one
 
-private theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
+/-- A run of `i` `true`s followed by `false` has `i` leading `true`s. -/
+theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
     leadingTrues (List.replicate i true ++ false :: v) = i := by
   induction i with
   | zero => rfl
