@@ -4770,6 +4770,16 @@ Theorem 3.1(1), p. 6 bounds the probability that a probabilistic polynomial-time
 Claim 3.1 counts seed pairs to bound binding failure by `2⁻ⁿ`.
 Theorem 3.1(2) states the strict inequality.
 
+<a id="naorshamir94"></a>
+## naorshamir94
+
+Moni Naor and Adi Shamir.
+"Visual Cryptography."
+EUROCRYPT 1994 / LNCS 950, 1995 (bibliography key `NaorShamir1994`).
+The LNCS 950 printing and pagination were not inspected directly.
+Author's 14-page copy at https://www.wisdom.weizmann.ac.il/~naor/PAPERS/vis.pdf was inspected during the non-author agent review of [PR #10092](https://github.com/cslib-community/cslib-frontier/pull/10092#issuecomment-7405536481) on 2026-12-04 UTC for Definition 2.1 (`h = d`, `l = d - αm`), §3 (`(2, n)` construction), and §4.2 Construction 2 and Lemma 4.2 (`(k, k)` construction with `m = 2^(k-1)`, `α = 1/2^(k-1)`).
+Cited (`NaorShamir1994`) in [VisualCrypto.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/VisualCrypto.lean) for the unregistered intermediate steps `twoNScheme_isThreshold` and `kkScheme_isThreshold`.
+
 <a id="naoryung89"></a>
 ## naoryung89
 
