@@ -4439,7 +4439,7 @@ The manual credits it with the linear-time algorithm for all maximal palindromic
 Mark S. Manasse, Lyle A. McGeoch, Daniel D. Sleator.
 "Competitive Algorithms for Server Problems."
 *Journal of Algorithms* 11(2), 208–230, 1990. https://doi.org/10.1016/0196-6774(90)90003-W ; author PDF https://www.cs.cmu.edu/~sleator/papers/server-problems.pdf . Theorem 6 (lower bound `k/(k-h+1)` against `h`-server offline algorithms on a graph with at least `k + 1` nodes, proved with a lazy online algorithm, its nemesis sequence and an ensemble of offline algorithms) and Corollary 7 (no `c`-competitive algorithm for `c < k`) were checked against the author PDF on 2026-11-08.
-The local lower bound is the case `h = k`.
+Theorem 6 is formalized in full `1 ≤ h ≤ k` generality in [LowerBound.lean](../CslibFrontier/DataStructure/KServer/LowerBound.lean) (`exists_ratio_violation_kh`, `not_competitive_kh_of_lt`, `not_isCompetitiveAnyInit_kh_of_lt`), with `exists_ratio_violation` specializing `h = k`.
 
 <a id="manbermyers93"></a>
 ## manbermyers93
@@ -5284,10 +5284,17 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 For `m = log₂ n` and `L` layouts, the score lower bound is `c n / (4 √m)` and the radius upper bound is `C √(2m + log₂ L)`.
 The separation hypothesis for the paper's classes without ports remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Tangent scores, minimax and symmetrization](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L380-L436).
+[LampChart/Typical.lean](../CslibFrontier/Probability/LampChart/Typical.lean) proves the report-concentration step of Lemma 7.2 for a balanced layout and the entropy-based read prefix.
+The expected report information is within one bit of half the batch length, and a finite Hoeffding bound controls the atypical fraction for a tolerance that the manuscript takes to be `δ r_a / 4`.
+The remaining parameter choice and full barycentric separation argument are tracked in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Typical reports and their concentration](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L110-L119).
 [BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
 [HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
 [HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
 [HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
+[LampChart/Lengths.lean](../CslibFrontier/Probability/LampChart/Lengths.lean) floors the lengths after each contraction by `1 - κ` and keeps the batches before the first length strictly below `δ r₀`.
+It proves bounds on the final retained length, the number of batches, the total length and the sum of the square roots, with `κ = (1/2 + δ)/m` in the manuscript.
+[Rounded batch lengths in Section 7.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L92-L108).
 [LampChart/ChainLaw.lean](../CslibFrontier/Probability/LampChart/ChainLaw.lean) applies this law to tests bounded by `B` of the earlier chart reports and the current batch.
 Replacing the hash-chain batches by independent uniform batches incurs an additive upper error of `B` times the sum of earlier one-step `L¹` errors.
 This supplies the bounded-test hypothesis of `LampChart.separation_le`.
@@ -6708,7 +6715,7 @@ Robert A. Wagner and Michael J. Fischer.
 *Journal of the ACM* 21(1), 168–173, 1974. https://doi.org/10.1145/321796.321811 . Checked the [published paper](https://computingbiology.github.io/docs/wagner1974.pdf) on 2026-11-28.
 Section 2, p. 169, defines single-letter edits at arbitrary positions in successive words and gives the metric criterion.
 Section 3, properties (P1) and (P2), pp. 169–170, and Theorem 1, p. 171, identify the minimum sequence cost with the minimum trace cost under the paper’s letter-cost conditions.
-The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches.
+The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches, and `isLeast_editDist_editSeq` in [TraceEquivalence.lean](../CslibFrontier/Algorithms/Lean/EditDistance/TraceEquivalence.lean) proves the general-cost Theorem 1 under `Costs.IsMetric` (for `ℕ`-valued costs).
 Section 4, Theorem 2, p. 171, gives the dynamic programming recurrence.
 
 <a id="wang81"></a>

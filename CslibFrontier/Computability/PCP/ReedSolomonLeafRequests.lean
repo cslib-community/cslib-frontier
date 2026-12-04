@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
+public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -35,8 +36,9 @@ the requested prefix of each reply and fills missing bits with zeros. Its strict
 PPT certificate covers reading the plan and assembling the leaf word. The plan compiler
 deduplicates the requests from supplied point/source rows and resolves their reply indices.
 Reading the plan built from a typed plan reproduces the same leaf word. Generating
-the evaluation points from an encoded terminal basis has a deterministic polynomial-time
-certificate. Following a sampled path to obtain that basis and the sources is a separate phase.
+the leaf plan from encoded path frames and a terminal basis also has a deterministic
+polynomial-time certificate. The compiler enumerates the terminal points and routes each
+request to the root.
 -/
 
 public section
@@ -92,15 +94,7 @@ theorem reedSolomonLeafPointWords_of_basis {M : Type*} [AddCommGroup M] [Module 
     min_eq_left hk, htake, BitString.enumList_eq_map_ofFn, List.map_map]
   apply List.map_congr_left
   intro mask _
-  rw [Function.comp_apply, BitString.listXorSelected_eq_ofFn_sum,
-    BinaryField.basisEquivBits_symm_apply, BinaryField.ofBits]
-  congr 1
-  change (∑ i, if mask i then BinaryField.basisEquivBits B (b i).val else 0) =
-    BinaryField.basisEquivBits B (L.subtype (∑ i, BitString.bitEquiv.symm (mask i) • b i))
-  rw [map_sum, map_sum]
-  apply Finset.sum_congr rfl
-  intro i _
-  cases mask i <;> simp [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true]
+  exact BinaryField.listXorSelected_basisEquivBits B b mask
 
 /-- Route one oracle reply to a point of the Reed–Solomon leaf. -/
 structure ReedSolomonLeafRoutingRow where
@@ -288,6 +282,43 @@ theorem run_read_ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRo
       List.mem_eraseDupsBy_eq.mpr (List.mem_filterMap.mpr ⟨row, hrow, h⟩)
     simp [h, List.getD_eq_getElem?_getD, List.getElem?_idxOf ha]
 
+/-- Compile the terminal points and root requests from a supplied encoded path and terminal
+basis. Frames are in root-to-leaf order, and the points are in terminal mask order. -/
+def ofPathFrames (width : ℕ) (table : List (List (List Bool))) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) : ReedSolomonLeafRequestPlan :=
+  ofSourceRows width ((reedSolomonLeafPointWords width terminal).map fun point =>
+    ⟨point, some (reedSolomonPathRequest table frames point)⟩)
+
+/-- The compiled path requests at most 64 oracle values, including for arbitrary frame words. -/
+theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List Bool)))
+    (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
+    (ofPathFrames width table frames terminal).requests.length ≤ 64 := by
+  unfold ofPathFrames ofSourceRows sourceRequests
+  exact (List.eraseDupsBy_sublist _).length_le.trans
+    ((List.length_filterMap_le _ _).trans
+      ((List.length_map ..).trans_le (length_reedSolomonLeafPointWords_le width terminal)))
+
+open ComputableInPolyTime in
+/-- Compiling the encoded query plan is polynomial time in the unary width, multiplication
+table, framed path and terminal basis. -/
+theorem computableInPolyTime_ofPathFrames {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {frames : γ → List ReedSolomonPathFrame}
+    {terminal : γ → List (List Bool)}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hframes : ComputableInPolyTime frames input (encList ReedSolomonPathFrame.enc))
+    (hterminal : ComputableInPolyTime terminal input (encList encBits)) :
+    ComputableInPolyTime (fun x => ofPathFrames (width x) (table x) (frames x) (terminal x))
+      input enc := by
+  have hbase := fst input encBits
+  have hpoint := snd input encBits
+  have hreq := computableInPolyTime_reedSolomonPathRequest
+    (htable.comp hbase) (hframes.comp hbase) hpoint
+  have hrow := ReedSolomonLeafSourceRow.enc_mk_polyTime hpoint
+    ((optionSome (encProd encBool encBits)).comp hreq)
+  exact computableInPolyTime_ofSourceRows hwidth
+    (mapWith hrow id' (computableInPolyTime_reedSolomonLeafPointWords hwidth hterminal))
+
 section TypedPlan
 
 variable {F Addr : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
@@ -357,6 +388,29 @@ theorem run_read_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
   | some a => simp [ReedSolomonQueryPlan.word, h, hbits]
 
 end TypedPlan
+
+/-- For a typed path, the executable compiler yields the same leaf plan as the typed
+source specification, in the order of the terminal basis masks. -/
+theorem ofPathFrames_eq_ofQueryPlan {F : Type} [Field F] [Algebra (ZMod 2) F]
+    [FiniteDimensional (ZMod 2) F] {n : ℕ} {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (B : Module.Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    (path : AdditiveReedSolomonPath bases L)
+    (terminal : Module.Basis (Fin (Module.finrank (ZMod 2) path.queryPlan.domain))
+      (ZMod 2) path.queryPlan.domain) :
+    let points := (BitString.enum _).map (BinaryField.basisEquivBits terminal).symm
+    ofPathFrames n table (path.requestFrames B)
+      (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (terminal i).val)) =
+      ofQueryPlan B path.queryPlan (reedSolomonOracleCodec B bases L).encodeQuery points := by
+  dsimp only
+  unfold ofPathFrames ofQueryPlan typedSourceRows
+  rw [reedSolomonLeafPointWords_of_basis B terminal path.queryPlan.small]
+  simp only [List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro mask _
+  simp only [Function.comp_apply]
+  rw [reedSolomonPathRequest_eq_encodeQuery B htable]
 
 end ReedSolomonLeafRequestPlan
 

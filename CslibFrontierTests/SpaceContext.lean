@@ -48,11 +48,11 @@ example : step (([true, false], [true, true]), [false, true]) = none := by decid
 example : step (([true, true], [false, false]), []) = none := by decide
 
 theorem step_inSpace :
-    ComputableInSpace step (encProd encReg encBits) (encOption encReg) budget := by
+    ComputableInSpace step (encProd encReg encBits) (encSilentOption encReg) budget := by
   have hreg := budget_registers (encR := encReg) (encA := encBits) (Bs := budget) (.refl _)
   have hbit : ComputableInSpace
       (fun p : (List Bool × List Bool) × List Bool => p.2[ofBits p.1.1]?)
-      (encProd encReg encBits) (encOption encBool) budget :=
+      (encProd encReg encBits) (encSilentOption encBool) budget :=
     budget_inputBit (budget_ofBits hreg.fst') (.refl _)
   space [step]
 
