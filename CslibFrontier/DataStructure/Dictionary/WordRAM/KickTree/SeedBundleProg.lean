@@ -55,18 +55,21 @@ with `ExecRandLaw` and `LoopSegmentLaw`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SeedPrefixRep.congr_mem`: memory-frame
-  invariance of `SeedPrefixRep` on `[base + headerWords, base + headerWords + k * seedSpace)`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.not_readsWidth_resampleWindowCode`,
-  `size_resampleWindowCode`: width independence (`¬ReadsWidth`) and constant structured size
-  (`25` instructions, independent of `c`, `U`, `w`, `n_max`, and `k`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.resampleWindowCode_execRand`: `ExecRandLaw`
   certificate establishing exact `PMF.uniformOfFintype (KickSeedPrefix c U n_max k)` uniformity,
   `SeedPrefixRep`, `reg 0 = base`, and strict memory framing outside
   `[base + headerWords, base + headerWords + k * seedSpace c w n_max)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.resampleWindow_cost_le`: worst-case
-  `5 * (n_max / w) + 43 * k + 9` instruction and `n_max / w + 7 * k` `rand`-query bounds for any
-  `k ≤ numHashSeeds c` above `kickThreshold c`.
+  `5 * (n_max / w) + 43 * k + 9` instruction bound for any `k ≤ numHashSeeds c` above
+  `kickThreshold c` (paired with `mul_seedSpace_le` for the `rand`-query count).
+
+## Interface lemmas
+
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SeedPrefixRep.congr_mem`: memory-frame
+  invariance of `SeedPrefixRep` on `[base + headerWords, base + headerWords + k * seedSpace)`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.not_readsWidth_resampleWindowCode`,
+  `size_resampleWindowCode`: width independence (`¬ReadsWidth`) and constant structured size
+  (`25` instructions, independent of `c`, `U`, `w`, `n_max`, and `k`).
 
 ## References
 
@@ -211,7 +214,7 @@ private theorem width_and_bChar_of_fit_seedSpace {c w n_max : ℕ}
   set b := SuccinctWhp.bCharWhp n_max
   have hd_pos : 1 ≤ (cTabKick c + 1) * dTabKick c := by
     refine Nat.mul_pos (Nat.succ_pos _) ?_
-    unfold dTabKick
+    unfold dTabKick qTabKick SuccinctWhp.qTabWhp
     exact Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) (Nat.succ_pos _)
   have hte : 2 ^ b ≤ BitPackedDoubleTabulation.topEntries (cTabKick c) (dTabKick c) b := by
     unfold BitPackedDoubleTabulation.topEntries
@@ -584,14 +587,13 @@ theorem resampleWindowCode_execRand {c U w n_max base k : ℕ}
     unfold resampleWindowSteps resampleLoopStepSteps
     omega) le_rfl
 
-/-- Above `kickThreshold c`, resampling any prefix of `k ≤ numHashSeeds c` seeds takes at most
-`5 * (n_max / w) + 43 * k + 9` instructions and `n_max / w + 7 * k` `rand` queries. -/
+/-- Above `kickThreshold c`, resampling any prefix of `k ≤ numHashSeeds c` seeds executes at most
+`5 * (n_max / w) + 43 * k + 9` instructions (the corresponding `k * seedSpace c w n_max` `rand`
+query bound is given directly by `mul_seedSpace_le`). -/
 theorem resampleWindow_cost_le {c w n_max k : ℕ} (hth : kickThreshold c ≤ n_max)
     (hk : k ≤ numHashSeeds c) :
-    resampleWindowSteps c w n_max k ≤ 5 * (n_max / w) + 43 * k + 9 ∧
-      k * seedSpace c w n_max ≤ n_max / w + 7 * k := by
+    resampleWindowSteps c w n_max k ≤ 5 * (n_max / w) + 43 * k + 9 := by
   have hk_sp : k * seedSpace c w n_max ≤ n_max / w + 7 * k := mul_seedSpace_le hth hk
-  refine ⟨?_, hk_sp⟩
   have hstep_eq : resampleLoopStepSteps c w n_max = 5 * seedSpace c w n_max + 8 := by
     unfold resampleLoopStepSteps seedSpace BitPackedDoubleTabulation.resampleSteps
       BitPackedDoubleTabulation.space

@@ -18,12 +18,14 @@ import Mathlib.Tactic.Ring
 # Capacity Threshold, Hash-Budget Parameters, and Unified Space Accounting for `k`-Kick Trees
 
 This module defines the capacity threshold `kickThreshold`, double-tabulation seed-budget
-parameters, large-regime `KickTreeParams` configuration (`largeParams`), two-regime dispatch
-(`activeParams`), and unified word-space accounting (`totalSpace_largeParams_le_kickTreeWords`,
+parameters (`cTabKick`, `qTabKick`, `dTabKick`, `numHashSeeds`), large-regime `KickTreeParams`
+configuration (`largeParams`), two-regime dispatch (`activeParams`), Thorup's `k`-uniqueness
+threshold bound (`two_mul_doubleTabCodeBound_kick_le`), and unified word-space accounting
+(`mul_seedSpace_le`, `totalSpace_largeParams_le_kickTreeWords`,
 `totalSpace_activeParams_le_kickTreeWords`) for the Word-RAM `k`-kick tree dynamic dictionary
 toward Sections 2.4, 3.1, and 5.1 (printed pp. 7–12, 27 / PDF pp. 8–13, 28) of Bender,
 Farach-Colton, J. Kuszmaul, W. Kuszmaul, and Liu ([BenderFarachColtonKuszmaulKuszmaulLiu2022],
-`arXiv:2111.00602v2`).
+`arXiv:2111.00602v2`) and [Thorup2013].
 
 The two-regime `KickTreeParams` dispatch and explicit bit-packed multi-seed header budgeting in
 this file are **original** formalization adaptations for seeded Word-RAM execution across all
@@ -33,11 +35,13 @@ word widths `w` and key universes `U`:
   (`quotiented = false`).
 * At or above `kickThreshold c ≤ n_max`, `activeParams` selects `largeParams c U V w k n_max`
   (`quotiented = true`, reserving `headerWords + hashTotalWords c w n_max + auxTotalWords w n_max`
-  header words and `metaMult * n_max` sparse metadata entries), yielding the `c`-independent
-  multiplicative iterated-log factor `metaMult + 8 + numAuxRegions` in
-  `totalSpace_largeParams_le_kickTreeWords`.
+  header words and `metaMult * n_max` sparse metadata entries).
+* `totalSpace_largeParams_le_kickTreeWords` achieves the `c`-independent multiplicative
+  iterated-log factor `metaMult + 8 + numAuxRegions` in the large regime, whereas the unified
+  two-regime bound `totalSpace_activeParams_le_kickTreeWords` uses the small regime's
+  `spaceFactor c = bMinKick c + 7` (`Θ(c⁶)`).
 
-### Relation to `SuccinctWhpParams` and `KickTree/RoundSeed`
+### Relation to `SuccinctWhpParams` and `KickTree/RoundSeed`, and provisional scope
 
 * `CslibFrontier/DataStructure/Dictionary/SuccinctWhpParams.lean` defines threshold and space
   parameters for the SOSA 2024 partition hash table targeting `Dynamic.succinctWords`
@@ -45,12 +49,22 @@ word widths `w` and key universes `U`:
   asymmetric `BitPackedDoubleTabulation` seeds (`bWhp` and `fpBitsWhp`), 32 header words, SWAR
   B+-tree slices, and two `BufTrie`s.
   `CslibFrontier/DataStructure/Dictionary/WordRAM/KickTree/Params.lean` reuses
-  `SuccinctWhp.bCharWhp` directly while configuring
+  `SuccinctWhp.cEff`, `SuccinctWhp.cTabWhp`, `SuccinctWhp.qTabWhp`, `SuccinctWhp.bCharWhp`, and
+  `SuccinctWhp.mul_logLogFactor_le_bCharWhp` directly while configuring
   `CslibFrontier/DataStructure/Dictionary/WordRAM/KickTree/Layout.lean`'s `KickTreeParams` record
   (`totalSpace_le_kickTreeWords`, `kickTreeWords` with `Nat.iterLog (k + 1) n_max` overhead for
-  arbitrary `k : ℕ`), reusing `smallParams`, and scaling through an amplified internal failure
-  exponent so `numHashSeeds c` (`≥ 64`) uniform-output (`SuccinctWhp.bCharWhp n_max`) seeds fit
-  in `n_max / w + 7 * numHashSeeds c` words (`mul_seedSpace_le`).
+  arbitrary `k : ℕ`) and reusing `smallParams`.
+  The hash parameters evaluate the `SuccinctWhp` tabulation family at the amplified internal
+  exponent `8 * (SuccinctWhp.cEff c + 6)` (`≥ 56`) to serve the Stage A5 `k`-kick double-tabulation
+  threshold (`two_mul_doubleTabCodeBound_kick_le`) and concentration union bounds:
+  `cTabKick c = SuccinctWhp.cTabWhp (8 * (SuccinctWhp.cEff c + 6) + 1)` adds `+ 1` over
+  `qTabKick c = SuccinctWhp.qTabWhp (8 * (SuccinctWhp.cEff c + 6))` for `8 * bCharWhp n_max` extra
+  reduced-key bits against multi-seed Stage-1 collisions, while `bMinKick c` scales via
+  `640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c` (vs `SuccinctWhp`'s
+  `320 + 16 * (cTabWhp c + 1) ^ 2 * qTabWhp c`) to cover up to `cTabKick c + 4` routing/salt
+  characters in `two_mul_doubleTabCodeBound_kick_le` and a 4× margin for `⌊log₂ n_max⌋ / 64`
+  Four-Russians slabs. Above `kickThreshold c`, `mul_seedSpace_le` shows that the resulting
+  `numHashSeeds c` tables still fit in `n_max / w + 7 * k` words for every `k ≤ numHashSeeds c`.
 * `CslibFrontier/DataStructure/Dictionary/KickTree/RoundSeed.lean` (`quotientPermChars`,
   `quotientPermRep`, `quotientPermInter`, `nrRounds`, `quotientPermCharBits`,
   `quotientPermThreshold`) sizes an abstract single-table `QuotientPerm` bijection at exponent `c`
@@ -60,33 +74,49 @@ word widths `w` and key universes `U`:
   output width `SuccinctWhp.bCharWhp n_max`) whose combined Stage-2 `T₁` and `T₂` lookup-table
   payload bits fit in `n_max` bits above `kickThreshold c`; each full instance additionally stores
   a `w`-bit Stage-1 multiplier `α` and up to `6` words of `BitPackedArray` alignment padding, so
-  any `k ≤ numHashSeeds c` instances satisfy the word-space bound
-  `k * seedSpace c w n_max ≤ n_max / w + 7 * k` (`mul_seedSpace_le`).
+  any `k ≤ numHashSeeds c` instances satisfy `k * seedSpace c w n_max ≤ n_max / w + 7 * k`
+  (`mul_seedSpace_le`).
+* **Provisional constants tracked under #5186**: while `two_mul_doubleTabCodeBound_kick_le` proves
+  Thorup's `k`-uniqueness threshold for `(cTabKick c, dTabKick c, qTabKick c)` here, the full
+  `k`-kick concentration union bound, seed-count sufficiency (`numHashSeeds`), and Stage A4 layout
+  sufficiency of the fixed reservations (`headerWords = 64`, `numAuxRegions = 32`,
+  `metaMult = 65536`) are not proved in this module and remain tracked under `#5186`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cTabKick`, `dTabKick`, `numHashSeeds`,
-  `bMinKick`, `kickThreshold`: `c`-only tabulation, seed-count, and capacity-threshold parameters.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cTabKick`, `qTabKick`, `dTabKick`,
+  `numHashSeeds`, `bMinKick`, `kickThreshold`: `c`-only tabulation, seed-count, and
+  capacity-threshold parameters.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.headerWords`, `seedSpace`, `hashTotalWords`,
   `numAuxRegions`, `auxTotalWords`, `metaMult`, `largeParams`, `activeParams`, `spaceFactor`,
   `spaceConst`: layout configurations and word-space constants.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sixtyFour_le_numHashSeeds`: lower bound
-  `64 ≤ numHashSeeds c` ensuring both active and backup 32-seed windows fit in the seed array.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.two_mul_doubleTabCodeBound_kick_le`: Thorup's
+  `k`-uniqueness threshold `2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
+  ((FeistelQuotient.slabScale n_max) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above
+  `kickThreshold c`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.mul_seedSpace_le`: word-space bound
   `k * seedSpace c w n_max ≤ n_max / w + 7 * k` for any `k ≤ numHashSeeds c` above
   `kickThreshold c`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.totalSpace_largeParams_le_kickTreeWords`,
   `Cslib.DataStructure.Dictionary.WordRAM.KickTree.totalSpace_activeParams_le_kickTreeWords`:
-  large-regime and unified two-regime `kickTreeWords` space bounds.
+  large-regime (`c`-independent factor `metaMult + 8 + numAuxRegions`) and unified two-regime
+  (`spaceFactor c = bMinKick c + 7`) `kickTreeWords` space bounds.
+
+## Interface lemmas
+
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sixtyFour_le_numHashSeeds`: lower bound
+  `64 ≤ numHashSeeds c` ensuring both active and backup 32-seed windows fit in the seed array.
 
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul, and M. Liu,
   *On the Optimal Time/Space Tradeoff for Hash Tables*][BenderFarachColtonKuszmaulKuszmaulLiu2022],
   STOC 2022, pp. 1284–1297 (`arXiv:2111.00602v2`).
+* [M. Thorup, *Simple Tabulation, Fast Expanders, Double Tabulation,
+  and High Independence*][Thorup2013]
 -/
 
 public section
@@ -96,63 +126,58 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.KickTree
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
-
-private def cQp (c : ℕ) : ℕ :=
-  8 * (max c 1 + 6)
-
-private theorem le_cQp (c : ℕ) : 56 ≤ cQp c := by
-  unfold cQp
-  have : 1 ≤ max c 1 := le_max_right c 1
-  omega
+open Cslib.Probability
 
 /-- Number of base-`2 ^ SuccinctWhp.bCharWhp` reduced-key characters
-`8 * (8 * (max c 1 + 6) + 6)` (`≥ 496`). -/
+`SuccinctWhp.cTabWhp (8 * (SuccinctWhp.cEff c + 6) + 1) = 8 * (8 * (max c 1 + 6) + 6)` (`≥ 496`).
+The `+ 1` offset over `qTabKick`'s exponent `8 * (cEff c + 6)` supplies `8 * bCharWhp n_max` extra
+Stage-1 reduced-key bits to absorb multi-seed collision union bounds in Stage A5 (`#5186`). -/
 @[expose] def cTabKick (c : ℕ) : ℕ :=
-  8 * (8 * (max c 1 + 6) + 6)
+  SuccinctWhp.cTabWhp (8 * (SuccinctWhp.cEff c + 6) + 1)
 
-private theorem cTabKick_eq (c : ℕ) : cTabKick c = 8 * (cQp c + 6) :=
-  rfl
-
-private def qTabKick (c : ℕ) : ℕ :=
-  4 * (cQp c + 6) + 2
-
-private theorem le_qTabKick (c : ℕ) : 250 ≤ qTabKick c := by
-  unfold qTabKick
-  have := le_cQp c
+private theorem le_cTabKick (c : ℕ) : 496 ≤ cTabKick c := by
+  unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
   omega
 
-/-- Double-tabulation intermediate tuple length `2 * (4 * (8 * (max c 1 + 6) + 6) + 2) *
-(cTabKick c + 1)`. -/
+/-- Double-tabulation expansion parameter
+`SuccinctWhp.qTabWhp (8 * (SuccinctWhp.cEff c + 6)) = 4 * (8 * (max c 1 + 6) + 6) + 2` (`≥ 250`),
+chosen for Thorup's `k`-uniqueness failure rate at the amplified exponent `8 * (cEff c + 6)` in
+Stage A5 (`#5186`). -/
+@[expose] def qTabKick (c : ℕ) : ℕ :=
+  SuccinctWhp.qTabWhp (8 * (SuccinctWhp.cEff c + 6))
+
+private theorem le_qTabKick (c : ℕ) : 250 ≤ qTabKick c := by
+  unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
+  omega
+
+/-- Double-tabulation intermediate tuple length `2 * qTabKick c * (cTabKick c + 1)`, matching the
+`d = 2 * q * (c_tab + 1)` hypothesis of `BitPackedDoubleTabulation.toOuterMeasure_not_goodTop_le`.
+-/
 @[expose] def dTabKick (c : ℕ) : ℕ :=
-  2 * (4 * (8 * (max c 1 + 6) + 6) + 2) * (cTabKick c + 1)
+  2 * qTabKick c * (cTabKick c + 1)
 
-private theorem dTabKick_eq (c : ℕ) : dTabKick c = 2 * qTabKick c * (cTabKick c + 1) :=
-  rfl
-
-private def tNrKick (c : ℕ) : ℕ :=
-  18 * (cQp c + 4)
-
-/-- Total number `3 * (18 * (8 * (max c 1 + 6) + 4)) + 4` (`≥ 64`) of independent
-`BitPackedDoubleTabulation` seed slots: `Seeds 0..31` hold the active window, `Seeds 32..63` hold
-the rehash backup window, and `Seeds 64..` reserve scratch space. -/
+/-- Provisional total number `3 * (18 * (8 * (SuccinctWhp.cEff c + 6) + 4)) + 4` (`≥ 64`) of
+independent `BitPackedDoubleTabulation` seed slots, sizing `18 * (8 * (cEff c + 6) + 4)` 3-round
+Feistel Naor–Reingold blocks plus `4` base hashes (`Seeds 0..31` active window, `Seeds 32..63`
+rehash backup window, and `Seeds 64..` ultra-wide fallback snapshot scratch); sufficiency for the
+planned Stage A4–A5 dictionary is tracked under `#5186`. -/
 @[expose] def numHashSeeds (c : ℕ) : ℕ :=
-  3 * (18 * (8 * (max c 1 + 6) + 4)) + 4
-
-private theorem numHashSeeds_eq (c : ℕ) : numHashSeeds c = 3 * tNrKick c + 4 :=
-  rfl
+  3 * (18 * (8 * (SuccinctWhp.cEff c + 6) + 4)) + 4
 
 /-- Every parameter index `c` reserves at least `64` independent hash seed slots. -/
 theorem sixtyFour_le_numHashSeeds (c : ℕ) : 64 ≤ numHashSeeds c := by
-  rw [numHashSeeds_eq]
-  unfold tNrKick
-  have := le_cQp c
+  unfold numHashSeeds SuccinctWhp.cEff
   omega
 
 private def codeExpKick (c : ℕ) : ℕ :=
   640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c
 
-/-- Minimum `⌊log₂ n_max⌋` capacity-threshold exponent (scaling as `Θ(c⁶)`). Kept non-exposed so
-kernel reduction never unrolls `2 ^ bMinKick c`. -/
+/-- Minimum `⌊log₂ n_max⌋` capacity-threshold exponent `64 * A ^ 2 + 16 * A` (`Θ(c⁶)`), where
+`A = 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c`. Compared to `SuccinctWhp.codeExpWhp`
+(`320 + 16 * (cTabWhp c + 1) ^ 2 * qTabWhp c`), `(cTabKick c + 4) ^ 2` covers up to `3` extra
+routing/salt characters in `two_mul_doubleTabCodeBound_kick_le`, and `640` reserves a 4× margin
+for `⌊log₂ n_max⌋ / 64` Four-Russians slabs in Stage A4 (`#5186`). Kept non-exposed so kernel
+reduction never unrolls `2 ^ bMinKick c`. -/
 def bMinKick (c : ℕ) : ℕ :=
   64 * (codeExpKick c) ^ 2 + 16 * codeExpKick c
 
@@ -161,7 +186,9 @@ def bMinKick (c : ℕ) : ℕ :=
 @[expose] def kickThreshold (c : ℕ) : ℕ :=
   2 ^ bMinKick c
 
-/-- Fixed scalar header word count `[base, base + 64)` in `largeParams`. -/
+/-- Provisional fixed scalar header word count `[base, base + 64)` in `largeParams`, reserved for
+mode, epoch, rehash-state, and allocator control words in Stage A4 (`#5186`; sufficiency is not
+proved in this module). -/
 @[expose] def headerWords : ℕ := 64
 
 /-- Word footprint of a single `BitPackedDoubleTabulation` instance with uniform output width
@@ -175,7 +202,10 @@ def bMinKick (c : ℕ) : ℕ :=
 @[expose] def hashTotalWords (c w n_max : ℕ) : ℕ :=
   numHashSeeds c * seedSpace c w n_max
 
-/-- Number of word-aligned `n_max`-bit auxiliary metadata regions reserved in `largeParams`. -/
+/-- Provisional count `32` of word-aligned `n_max`-bit auxiliary metadata regions reserved in
+`largeParams` for Four-Russians lookup tables, per-slot 2-bit `g_delta` tags, cubby headers,
+Zone-2 directory tables, and Elias–Fano fallback bitmaps in Stage A4 (`#5186`; sufficiency is not
+proved in this module). -/
 @[expose] def numAuxRegions : ℕ := 32
 
 /-- Total word footprint `numAuxRegions * (n_max / w + 4)` of auxiliary metadata regions in
@@ -183,8 +213,9 @@ def bMinKick (c : ℕ) : ℕ :=
 @[expose] def auxTotalWords (w n_max : ℕ) : ℕ :=
   numAuxRegions * (n_max / w + 4)
 
-/-- Fixed metadata-array multiplicity `65536` in `largeParams` (`65536 * n_max` entries of width
-`metaBits`). -/
+/-- Provisional metadata-array multiplicity `65536` in `largeParams` (`65536 * n_max` entries of
+width `metaBits`), reserved for three `VarBitArray` page slices plus word-aligned frozen rehash
+snapshot scratch in Stage A4 (`#5186`; sufficiency is not proved in this module). -/
 @[expose] def metaMult : ℕ := 65536
 
 /-- Quotiented `KickTreeParams` configuration for `kickThreshold c ≤ n_max`. -/
@@ -198,27 +229,109 @@ def bMinKick (c : ℕ) : ℕ :=
   if n_max < kickThreshold c then smallParams U V w k n_max
   else largeParams c U V w k n_max
 
-/-- Multiplicative iterated-log space constant
-`max (bMinKick c + 7) (metaMult + 8 + numAuxRegions)`. -/
+/-- Unified multiplicative iterated-log space constant `bMinKick c + 7` (`Θ(c⁶)`, determined by the
+small regime; `totalSpace_largeParams_le_kickTreeWords` achieves the `c`-independent factor
+`metaMult + 8 + numAuxRegions` in the large regime). -/
 def spaceFactor (c : ℕ) : ℕ :=
-  max (bMinKick c + 7) (metaMult + 8 + numAuxRegions)
+  bMinKick c + 7
 
 /-- Additive word-space constant `headerWords + 7 * numHashSeeds c + 4 * numAuxRegions + 14`. -/
 def spaceConst (c : ℕ) : ℕ :=
   headerWords + 7 * numHashSeeds c + 4 * numAuxRegions + 14
+
+private theorem dTabKick_le_two_pow (c : ℕ) :
+    dTabKick c ≤ 2 ^ (3 * (cTabKick c + 4)) := by
+  have hqc : qTabKick c ≤ cTabKick c + 4 := by
+    unfold qTabKick cTabKick SuccinctWhp.qTabWhp SuccinctWhp.cTabWhp SuccinctWhp.cEff
+    omega
+  have ha : 2 * qTabKick c ≤ 2 ^ (2 * (cTabKick c + 4)) :=
+    (by omega : 2 * qTabKick c ≤ 2 * (cTabKick c + 4)).trans (@Nat.lt_two_pow_self _).le
+  have hb : cTabKick c + 1 ≤ 2 ^ (cTabKick c + 4) :=
+    (by omega : cTabKick c + 1 ≤ cTabKick c + 4).trans (@Nat.lt_two_pow_self _).le
+  calc dTabKick c = (2 * qTabKick c) * (cTabKick c + 1) := rfl
+    _ ≤ 2 ^ (2 * (cTabKick c + 4)) * 2 ^ (cTabKick c + 4) := Nat.mul_le_mul ha hb
+    _ = 2 ^ (3 * (cTabKick c + 4)) := by
+        rw [← Nat.pow_add]
+        ring_nf
+
+/-- **Thorup's `k`-uniqueness threshold for `(cTabKick c, dTabKick c, qTabKick c)`**: whenever
+`kickThreshold c ≤ n_max`, `2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
+((FeistelQuotient.slabScale n_max) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n_max`, covering both
+`BitPackedDoubleTabulation` (`cTabKick c + 1 ≤ cTabKick c + 4`) and up to 3 extra routing/salt
+characters at independence degree `(FeistelQuotient.slabScale n_max) ^ 28`. -/
+theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
+        ((FeistelQuotient.slabScale n_max) ^ 28) ≤
+      2 ^ SuccinctWhp.bCharWhp n_max := by
+  have hexp : codeExpKick c * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max :=
+    SuccinctWhp.mul_logLogFactor_le_bCharWhp (by unfold codeExpKick; omega) hth
+  have hell1 := Dynamic.one_le_logLogFactor n_max
+  set C1 := cTabKick c + 4
+  set Q := qTabKick c
+  set ell := Dynamic.logLogFactor n_max
+  set k := (FeistelQuotient.slabScale n_max) ^ 28
+  have hC1_ge : 500 ≤ C1 := Nat.add_le_add_right (le_cTabKick c) 4
+  have hQ_ge : 250 ≤ Q := le_qTabKick c
+  have hk_pow : k = 2 ^ (28 * ell) := by
+    dsimp only [k, ell]
+    unfold FeistelQuotient.slabScale
+    rw [← Nat.pow_mul, Nat.mul_comm]
+  have hprod : C1 * k ≤ 2 ^ ((C1 + 28) * ell) := by
+    rw [hk_pow]
+    have hC1_ell : 2 ^ C1 ≤ 2 ^ (C1 * ell) :=
+      Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right C1 hell1)
+    calc C1 * 2 ^ (28 * ell)
+        ≤ 2 ^ C1 * 2 ^ (28 * ell) := Nat.mul_le_mul_right _ (@Nat.lt_two_pow_self C1).le
+      _ ≤ 2 ^ (C1 * ell) * 2 ^ (28 * ell) := Nat.mul_le_mul_right _ hC1_ell
+      _ = 2 ^ ((C1 + 28) * ell) := by
+          rw [← Nat.pow_add]
+          ring_nf
+  have hd_ell : dTabKick c ≤ 2 ^ (3 * C1 * ell) :=
+    (dTabKick_le_two_pow c).trans
+      (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (3 * C1) hell1))
+  have hbase : (C1 * k) ^ (2 * C1) * dTabKick c ≤
+      2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell) := by
+    calc (C1 * k) ^ (2 * C1) * dTabKick c
+        ≤ (2 ^ ((C1 + 28) * ell)) ^ (2 * C1) * 2 ^ (3 * C1 * ell) :=
+          Nat.mul_le_mul (Nat.pow_le_pow_left hprod _) hd_ell
+      _ = 2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell) := by
+          rw [← Nat.pow_mul, ← Nat.pow_add]
+          congr 1
+          ring
+  have h2C1 : 2 * C1 ≤ 2 ^ (2 * C1 * ell) :=
+    (@Nat.lt_two_pow_self (2 * C1)).le.trans
+      (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (2 * C1) hell1))
+  have hexp_bound : 2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ codeExpKick c := by
+    have hq1 : 2 * C1 ≤ C1 ^ 2 * Q :=
+      (by nlinarith : 2 * C1 ≤ C1 ^ 2).trans (Nat.le_mul_of_pos_right _ (by omega))
+    have hmul : (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ 3 * (C1 ^ 2 * Q) := by
+      simpa only [mul_assoc] using Nat.mul_le_mul_right Q (by nlinarith : _ ≤ 3 * C1 ^ 2)
+    change 2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ 640 + 16 * C1 ^ 2 * Q
+    rw [mul_assoc 16]
+    omega
+  calc 2 * doubleTabCodeBound C1 (dTabKick c) Q k
+      = (2 * C1) * ((C1 * k) ^ (2 * C1) * dTabKick c) ^ Q := by
+        unfold doubleTabCodeBound
+        ring
+    _ ≤ 2 ^ (2 * C1 * ell) * (2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell)) ^ Q :=
+        Nat.mul_le_mul h2C1 (Nat.pow_le_pow_left hbase Q)
+    _ = 2 ^ ((2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q) * ell) := by
+        rw [← Nat.pow_mul, ← Nat.pow_add]
+        congr 1
+        ring
+    _ ≤ 2 ^ (codeExpKick c * ell) :=
+        Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right ell hexp_bound)
+    _ ≤ 2 ^ SuccinctWhp.bCharWhp n_max := Nat.pow_le_pow_right (by decide) hexp
 
 private theorem seedFactor_le_codeExpKick_sq (c : ℕ) :
     numHashSeeds c * (cTabKick c + 2) * dTabKick c ≤ codeExpKick c ^ 2 := by
   set C1 := cTabKick c + 4
   set Q := qTabKick c
   have hseeds_le : numHashSeeds c ≤ 8 * cTabKick c := by
-    rw [numHashSeeds_eq, cTabKick_eq]
-    unfold tNrKick
-    have := le_cQp c
+    unfold numHashSeeds cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
     omega
-  have hd_le : dTabKick c ≤ 2 * Q * C1 := by
-    rw [dTabKick_eq]
-    exact Nat.mul_le_mul_left (2 * Q) (by omega : cTabKick c + 1 ≤ C1)
+  have hd_le : dTabKick c ≤ 2 * Q * C1 :=
+    Nat.mul_le_mul_left (2 * Q) (by omega : cTabKick c + 1 ≤ C1)
   have h1 : numHashSeeds c * (cTabKick c + 2) ≤ 8 * C1 ^ 2 := by
     have hc1 : cTabKick c ≤ C1 := by omega
     have hc2 : cTabKick c + 2 ≤ C1 := by omega
@@ -378,10 +491,16 @@ theorem totalSpace_activeParams_le_kickTreeWords (c U V w k n_max : ℕ) :
   unfold activeParams
   split_ifs with hlt
   · refine (totalSpace_smallParams_le_kickTreeWords hlt).trans
-      (kickTreeWords_mono_consts (le_max_left _ _) ?_)
+      (kickTreeWords_mono_consts le_rfl ?_)
     unfold spaceConst headerWords
     omega
-  · exact (totalSpace_largeParams_le_kickTreeWords (Nat.le_of_not_lt hlt)).trans
-      (kickTreeWords_mono_consts (le_max_right _ _) le_rfl)
+  · refine (totalSpace_largeParams_le_kickTreeWords (Nat.le_of_not_lt hlt)).trans
+      (kickTreeWords_mono_consts ?_ le_rfl)
+    have h640 : 640 ≤ codeExpKick c := by
+      unfold codeExpKick
+      omega
+    have hsq : 640 ^ 2 ≤ codeExpKick c ^ 2 := Nat.pow_le_pow_left h640 2
+    unfold spaceFactor bMinKick metaMult numAuxRegions
+    omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

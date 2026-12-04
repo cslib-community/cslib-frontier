@@ -18,9 +18,9 @@ Exercises:
    large-regime non-vacuity witness at `c = 0`, `n_max = U = kickThreshold 0`, `V = 64`, `k = 1`,
    `w = bMinKick 0 + spaceConst 0 + 64`, `base = 10` proving
    `Fits w (base + totalSpace (largeParams ...))`,
-   `Fits w (base + headerWords + hashTotalWords ...)`, and instantiating
-   `resampleWindowCode_execRand` and `resampleWindow_cost_le` at both `k = numHashSeeds 0` and
-   `k = 32`.
+   `Fits w (base + headerWords + hashTotalWords ...)`, `two_mul_doubleTabCodeBound_kick_le`, and
+   instantiating `resampleWindowCode_execRand`, `resampleWindow_cost_le`, and `mul_seedSpace_le` at
+   both `k = numHashSeeds 0` and `k = 32`.
 2. Plain-import width-independence (`¬ReadsWidth`, `¬(code.program out).ReadsWidth`), constant
    positive structured size (`size = 25`), and non-`[.halt]` compilation checks for
    `resampleWindowCode` at `k = numHashSeeds 0`, `k = 32`, and an independent parameter tuple.
@@ -216,6 +216,8 @@ theorem test_activeParams_threshold_and_large_fits :
         kickTreeWords (spaceFactor 0) (spaceConst 0) n 64 w 1 (n - 1) ∧
       totalSpace (activeParams 0 n 64 w 1 n) ≤
         kickTreeWords (spaceFactor 0) (spaceConst 0) n 64 w 1 n ∧
+      2 * doubleTabCodeBound (cTabKick 0 + 4) (dTabKick 0) (qTabKick 0)
+          ((FeistelQuotient.slabScale n) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n ∧
       Fits w (10 + totalSpace (largeParams 0 n 64 w 1 n)) ∧
       Fits w (10 + headerWords + hashTotalWords 0 w n) ∧
       ExecRandLaw w (resampleWindowCode 0 n w n (numHashSeeds 0)) xL
@@ -279,11 +281,16 @@ theorem test_activeParams_threshold_and_large_fits :
     split_ifs
     · exact h10
     · exact Nat.two_pow_pos w
-  obtain ⟨hsAll, hrAll⟩ := resampleWindow_cost_le (c := 0) (w := w) le_rfl le_rfl
-  obtain ⟨hs32, hr32⟩ := resampleWindow_cost_le (c := 0) (w := w) le_rfl h32_le
+  have hsAll := resampleWindow_cost_le (c := 0) (w := w) le_rfl le_rfl
+  have hrAll : hashTotalWords 0 w n ≤ n / w + 7 * numHashSeeds 0 :=
+    mul_seedSpace_le (c := 0) (w := w) le_rfl le_rfl
+  have hs32 := resampleWindow_cost_le (c := 0) (w := w) le_rfl h32_le
+  have hr32 : 32 * seedSpace 0 w n ≤ n / w + 7 * 32 :=
+    mul_seedSpace_le (c := 0) (w := w) le_rfl h32_le
   refine ⟨heq_sm, ?_, heq_lg, ?_,
     totalSpace_activeParams_le_kickTreeWords 0 n 64 w 1 (n - 1),
     totalSpace_activeParams_le_kickTreeWords 0 n 64 w 1 n,
+    two_mul_doubleTabCodeBound_kick_le le_rfl,
     hfit_tot, hfit_hash,
     resampleWindowCode_execRand hn_lt_pow.le h1_le hfit_hash hxL_bdd rfl,
     resampleWindowCode_execRand hn_lt_pow.le (by decide) hfit_32 hxL_bdd rfl,
