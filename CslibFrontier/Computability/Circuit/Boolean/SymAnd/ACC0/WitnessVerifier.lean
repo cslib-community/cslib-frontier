@@ -552,7 +552,7 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
     ComputableInPolyTime
       (fun a : α => (decodeExtWitness d (r a) (w a)).map
         fun W => (⟨r a, W⟩ : Σ n, Circuit Unbounded.extSignature n 1))
-      enc (encOption (Unbounded.encExtCircuit 1)) := by
+      enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
   let encC := Circuit.encCode Unbounded.encExtOp
   let encRaw := encProd encUnary encC
   let dec (a : α) := decExtCode.decode (undelimit (w a))
@@ -585,7 +585,7 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
     if Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a) then
       (Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1 (dec a)).map fun W => ⟨r a, W⟩
     else none
-  have hrawOpt : ComputableInPolyTime rawOpt enc (encOption (Unbounded.encExtCircuit 1)) := by
+  have hrawOpt : ComputableInPolyTime rawOpt enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
     refine (hvalid.ite ((ComputableInPolyTime.optionSome encRaw).comp (hrP.prod hcode))
       (.const none)).of_enc_eq fun a => ?_
     dsimp only [rawOpt, Function.comp_apply]
@@ -601,15 +601,15 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
       · simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply,
           Circuit.code_of_ofCode_eq_some hof, encRaw, encC, dec]
     · simp only [hcanp, ↓reduceIte, decide_false, Bool.false_and, Bool.false_eq_true,
-        encOption_none]
+        encSilentOption_none]
   let witnessOpt : α → Option (Σ n, Circuit Unbounded.extSignature n 1) :=
     fun a => (decodeExtWitness d (r a) (w a)).map fun W => ⟨r a, W⟩
   have hwitnessOpt : ComputableInPolyTime witnessOpt enc
-      (encOption (Unbounded.encExtCircuit 1)) := by
+      (encSilentOption (Unbounded.encExtCircuit 1)) := by
     have hbody : ComputableInPolyTime
         (fun q : α × (Σ n, Circuit Unbounded.extSignature n 1) =>
           if decide (q.2.2.depth ≤ d) then some q.2 else none)
-        (encProd enc (Unbounded.encExtCircuit 1)) (encOption (Unbounded.encExtCircuit 1)) :=
+        (encProd enc (Unbounded.encExtCircuit 1)) (encSilentOption (Unbounded.encExtCircuit 1)) :=
       (ComputableInPolyTime.unary_le'
           (computableInPolyTime_extCircuit_depth.comp (ComputableInPolyTime.snd _ _))
           (ComputableInPolyTime.const d)).ite
@@ -618,7 +618,7 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
     have helim := hrawOpt.optionElimWithInput
       (body := fun _ c => if decide (c.2.depth ≤ d) then some c else none)
       (ComputableInPolyTime.const none) hbody
-    refine helim.of_enc_eq fun a => congrArg (encOption (Unbounded.encExtCircuit 1)) ?_
+    refine helim.of_enc_eq fun a => congrArg (encSilentOption (Unbounded.encExtCircuit 1)) ?_
     dsimp only [witnessOpt, rawOpt, decodeExtWitness, dec]
     split_ifs with hcanp
     · cases hof : Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1
@@ -684,7 +684,7 @@ private theorem computableInPolyTime_certificateCircuitExt_of {α : Type} {enc :
   let witnessOpt : α → Option (Σ n, Circuit Unbounded.extSignature n 1) :=
     fun a => (decodeExtWitness d (r a) (w a)).map fun W => ⟨r a, W⟩
   have hwitnessOpt : ComputableInPolyTime witnessOpt enc
-      (encOption (Unbounded.encExtCircuit 1)) :=
+      (encSilentOption (Unbounded.encExtCircuit 1)) :=
     computableInPolyTime_decodeExtWitness hr hw d
   have hconstCode := computableInPolyTime_constTrue_raw hq
   have hbadBody := computableInPolyTime_badClauseExt_raw D hq hr hD

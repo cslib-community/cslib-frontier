@@ -63,7 +63,7 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
     (Reach : α → (φ × Option β) × σ → Prop)
     (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body
-      (encProd (encProd (encProd encF (encOption encB)) encS) encA)
+      (encProd (encProd (encProd encF (encSilentOption encB)) encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
     (hstart : ∀ a, Reach a (((init a).1, none), (init a).2))
     (hcall : ∀ a c saved child s, Reach a c → body (c, a) = (.inl (saved, child), s) →

@@ -493,9 +493,8 @@ theorem fits_of_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) {x : ℕ} (hx
   exact (hx.trans hnU).trans_lt hU
 
 theorem numBuckets_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) :
-    numBucketsWhp n_max ≤ n_max := by
-  have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-  exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le h.2.2.2.1)
+    numBucketsWhp n_max ≤ n_max :=
+  numBucketsWhp_le ((whpThreshold_pos c).trans_le h.2.2.2.1)
 
 theorem fits_const (h : WhpLargeEnv c U V w₀ n_max w base) {K : ℕ} (hK : K ≤ 1024) :
     Fits w K := by

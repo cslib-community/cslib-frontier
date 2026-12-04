@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontierTests.TIDA060021
@@ -237,8 +237,8 @@ abbrev slowBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `slowBoardText`. -/
-theorem slowBoardText_parse : parse slowBoardText = .ok slowBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowBoardText_parse : parse slowBoardText = .ok slowBoardParsed := by
+  decide_parse
 
 /-- **`slowBoardText` lies in the BOM box**: it is `boardText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -893,8 +893,8 @@ public abbrev fastBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `fastBoardText`. -/
-theorem fastBoardText_parse : parse fastBoardText = .ok fastBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastBoardText_parse : parse fastBoardText = .ok fastBoardParsed := by
+  decide_parse
 
 /-- **`fastBoardText` lies in the BOM box**: it is `boardText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -1539,8 +1539,8 @@ abbrev slowIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `slowIdealText`. -/
-theorem slowIdealText_parse : parse slowIdealText = .ok slowIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowIdealText_parse : parse slowIdealText = .ok slowIdealParsed := by
+  decide_parse
 
 /-- **`slowIdealText` lies in the BOM box**: it is `idealText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -2189,8 +2189,8 @@ abbrev fastIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `fastIdealText`. -/
-theorem fastIdealText_parse : parse fastIdealText = .ok fastIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastIdealText_parse : parse fastIdealText = .ok fastIdealParsed := by
+  decide_parse
 
 /-- **`fastIdealText` lies in the BOM box**: it is `idealText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -2833,8 +2833,8 @@ abbrev slowOpBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `slowOpBoardText`. -/
-theorem slowOpBoardText_parse : parse slowOpBoardText = .ok slowOpBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowOpBoardText_parse : parse slowOpBoardText = .ok slowOpBoardParsed := by
+  decide_parse
 
 /-- **`slowOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -3499,8 +3499,8 @@ abbrev fastOpBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `fastOpBoardText`. -/
-theorem fastOpBoardText_parse : parse fastOpBoardText = .ok fastOpBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastOpBoardText_parse : parse fastOpBoardText = .ok fastOpBoardParsed := by
+  decide_parse
 
 /-- **`fastOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -4156,8 +4156,8 @@ abbrev slowOpIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `slowOpIdealText`. -/
-theorem slowOpIdealText_parse : parse slowOpIdealText = .ok slowOpIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowOpIdealText_parse : parse slowOpIdealText = .ok slowOpIdealParsed := by
+  decide_parse
 
 /-- **`slowOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -4814,8 +4814,8 @@ abbrev fastOpIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `fastOpIdealText`. -/
-theorem fastOpIdealText_parse : parse fastOpIdealText = .ok fastOpIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastOpIdealText_parse : parse fastOpIdealText = .ok fastOpIdealParsed := by
+  decide_parse
 
 /-- **`fastOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
