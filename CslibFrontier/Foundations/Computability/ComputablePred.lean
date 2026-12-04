@@ -36,7 +36,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 
 * `ComputablePred.and`, `ComputablePred.or`, `ComputablePred.imp`: Boolean closure.
 * `ComputablePred.comp`: substitution of a computable function.
-* `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable functions.
+* `ComputablePred.eq`, `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable
+  functions.
 * `ComputablePred.forall_lt`, `ComputablePred.exists_lt`: bounded quantification.
 * `ComputablePred.exists_mem_option`: existential quantification over a computable `Option`.
 * `ComputablePred.exists_mem_list`: existential quantification over a computable list.
@@ -51,6 +52,7 @@ agrees with `p` on a domain `D`, and find the point in `D`.
   sound for a non-r.e. predicate is incomplete.
 * `rePred_iff_exists_code`: r.e. predicates are the domains of codes.
 * `REPred.exists_computablePred`: an r.e. predicate is the projection of a computable relation.
+* `Partrec.rePred_mem`: the graph of a partial computable function is r.e.
 -/
 
 public section
@@ -86,6 +88,12 @@ protected theorem comp {p : β → Prop} {f : α → β} (hp : ComputablePred p)
     ComputablePred fun a => p (f a) :=
   let ⟨_, hp⟩ := hp
   (hp.comp hf).computablePred
+
+/-- Equality of two computable functions is computable. -/
+protected theorem eq {σ : Type*} [Primcodable σ] {f g : α → σ} (hf : Computable f)
+    (hg : Computable g) : ComputablePred fun a => f a = g a := by
+  classical
+  exact (Primrec.eq.decide.to_comp.comp hf hg).computablePred
 
 /-- Comparing two computable natural-number functions with `≤` is computable. -/
 theorem nat_le {f g : α → ℕ} (hf : Computable f) (hg : Computable g) :
@@ -263,3 +271,20 @@ theorem REPred.exists_computablePred {α : Type*} [Primcodable α] {p : α → P
   · rw [hc, Part.dom_iff_mem]
     simp only [Nat.Partrec.Code.evaln_complete, Option.isSome_iff_exists]
     exact ⟨fun ⟨x, k, h⟩ => ⟨k, x, h⟩, fun ⟨k, x, h⟩ => ⟨x, k, h⟩⟩
+
+/-- The graph of a partial computable function is r.e.: `b ∈ f a` is semidecided by evaluating
+`f a` and comparing the result with `b`. -/
+theorem Partrec.rePred_mem {α σ : Type*} [Primcodable α] [Primcodable σ] {f : α →. σ}
+    (hf : Partrec f) : REPred fun q : α × σ => q.2 ∈ f q.1 := by
+  classical
+  have h : Partrec fun q : α × σ =>
+      (f q.1).bind fun w => bif decide (w = q.2) then Part.some () else Part.none :=
+    (hf.comp Computable.fst).bind (Partrec.cond (Primrec.eq.decide.to_comp.comp Computable.snd
+      (Computable.snd.comp Computable.fst)) (Partrec.const' (Part.some ())) Partrec.none)
+  refine h.dom_re.of_eq fun q => ⟨fun ⟨hd, hc⟩ => ?_, fun hq => ⟨Part.dom_iff_mem.mpr ⟨_, hq⟩, ?_⟩⟩
+  · have hdec : decide ((f q.1).get hd = q.2) = true := by
+      by_contra hne
+      simp only [Bool.not_eq_true] at hne
+      simp [hne] at hc
+    exact of_decide_eq_true hdec ▸ Part.get_mem hd
+  · simp [Part.get_eq_of_mem hq]

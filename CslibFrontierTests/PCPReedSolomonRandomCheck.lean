@@ -6,9 +6,11 @@ Authors: Erik Demaine
 
 module
 
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import all CslibFrontier.Languages.Probabilistic.Basic
 import Mathlib.Data.Finset.Sort
 
@@ -144,6 +146,107 @@ example :
         ⟨[false, true], some (false, [true])⟩, ⟨[true, true], some (true, [true])⟩]
     plan.requests = [(true, [true]), (false, [true])] ∧
       plan.rows.map (·.replyIndex) = [1, 0, 2, 1] := by
+  decide +kernel
+
+-- The low selector bit chooses the first basis vector, and both selected vectors XOR.
+example :
+    reedSolomonLeafPointWords 3 [[true, false, true], [false, true, true]] =
+      [[false, false, false], [true, false, true], [false, true, true], [true, true, false]] := by
+  decide +kernel
+
+-- Both parent-span membership and the vertical-coordinate test matter for the channel.
+example :
+    let pivots : Cslib.Complexity.ZModLinAlg.PivotBasis := [⟨0, [1, 0, 1]⟩]
+    let x := [true, false, true]
+    let graphY := [false, true, false]
+    let outside := [false, false, true]
+    reedSolomonTableRequest pivots x graphY graphY = (false, x) ∧
+      reedSolomonTableRequest pivots outside graphY graphY =
+        (true, [false, false] ++ outside ++ graphY) ∧
+      reedSolomonTableRequest pivots x outside graphY =
+        (true, [false, false] ++ x ++ outside) := by
+  decide +kernel
+
+-- In GF(8), the span of 1 and the basis generator contains those two points
+-- but excludes the third basis vector. Evaluation preserves the point order.
+example :
+    let one := [true, false, false]
+    let generator := [false, true, false]
+    let outside := [false, false, true]
+    let values := BinaryField.subspaceEvalWords (BinaryField.fieldTable 3)
+      [one, generator] [one, outside, generator]
+    values.length = 3 ∧ values.getD 0 [] = [false, false, false] ∧
+      (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
+  decide +kernel
+
+-- The odd-length parent keeps both suffix vectors in order after the vertical map.
+example :
+    let table := BinaryField.fieldTable 3
+    let parent := [[true, false, false], [false, true, false], [false, false, true]]
+    reedSolomonColumnBasisWords table parent = [[false, true, true], [false, true, false]] := by
+  decide +kernel
+
+-- A label in the common prefix takes the fallback, while an outside label is kept.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    reedSolomonRowBasisWords parent (word 4) = parent.take 5 ++ [word 5] ∧
+      reedSolomonRowBasisWords parent (word 6) = parent.take 5 ++ [word 6] := by
+  decide +kernel
+
+-- With a three-vector basis, the router uses only the first vector for the vertical map.
+-- At the second basis vector, the vertical coordinate is nonzero.
+example :
+    let table := BinaryField.fieldTable 3
+    let x := [false, true, false]
+    let parent := [[true, false, false], x, [false, false, true]]
+    let graphY := [false, true, true]
+    let otherY := [false, false, false]
+    reedSolomonTableRequestOfBasis table parent x graphY = (false, x) ∧
+      reedSolomonTableRequestOfBasis table parent x otherY =
+        (true, [false, false] ++ x ++ otherY) := by
+  decide +kernel
+
+-- Pull back a row input to an off-graph cell, a column input to the graph,
+-- and existing proof payloads through both branch tags.
+example :
+    let table := BinaryField.fieldTable 3
+    let one := [true, false, false]
+    let choice := [false, true, false]
+    let parent := [one, choice, [false, false, true]]
+    let height := [false, true, true]
+    let proof := [false, false] ++ one ++ height
+    reedSolomonPullbackRequest table parent true choice (false, one) = (true, proof) ∧
+      reedSolomonPullbackRequest table parent false choice (false, height) = (false, choice) ∧
+      reedSolomonPullbackRequest table parent true choice (true, proof) =
+        (true, [false, true] ++ choice ++ proof) ∧
+      reedSolomonPullbackRequest table parent false choice (true, proof) =
+        (true, [true, false] ++ choice ++ proof) := by
+  decide +kernel
+
+-- The inner column produces an off-graph proof-cell address. The outer row prefixes it.
+example :
+    let table := BinaryField.fieldTable 3
+    let rootLabel := [true, false, false]
+    let childColumn := [false, true, false]
+    let parent := [rootLabel, childColumn, [false, false, true]]
+    let point := [false, false, false]
+    let frames : List ReedSolomonPathFrame :=
+      [⟨parent, true, rootLabel⟩, ⟨parent, false, childColumn⟩]
+    reedSolomonPathRequest table frames point =
+      (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
+  decide +kernel
+
+-- Enumerating the two column points gives an off-graph proof request, then a graph request.
+example :
+    let table := BinaryField.fieldTable 3
+    let column := [false, true, false]
+    let parent := [[true, false, false], column, [false, false, true]]
+    let zero := [false, false, false]
+    let height := [false, true, true]
+    let plan := ReedSolomonLeafRequestPlan.ofPathFrames 3 table [⟨parent, false, column⟩] [height]
+    plan.requests = [(true, [false, false] ++ column ++ zero), (false, column)] ∧
+      plan.rows.map (·.point) = [zero, height] ∧ plan.rows.map (·.replyIndex) = [1, 2] := by
   decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck
