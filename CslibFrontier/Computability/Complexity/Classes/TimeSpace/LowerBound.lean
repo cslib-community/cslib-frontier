@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Rat.Approximation
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -340,28 +341,16 @@ theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
       ¬ NTIME encBits id ⊆
         TISP encBits (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
   have h1sqrt : (1 : ℝ) < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
-  obtain ⟨q₀, hq₀_lo, hq₀_hi⟩ := exists_rat_btwn (max_lt h1sqrt hc)
-  have h1q₀ : (1 : ℝ) < q₀ := (le_max_left 1 c).trans_lt hq₀_lo
-  have hnum_pos : (0 : ℤ) < q₀.num :=
-    Rat.num_pos.mpr (by exact_mod_cast (zero_lt_one.trans h1q₀))
-  let p := q₀.num.toNat
-  let q := q₀.den
-  have hq : 0 < q := q₀.den_pos
-  have hpq_eq : (p : ℝ) / q = q₀ := by
-    rw [Rat.cast_def]
-    have hnum : (p : ℝ) = (q₀.num : ℝ) := by
-      exact_mod_cast Int.toNat_of_nonneg hnum_pos.le
-    rw [hnum]
+  obtain ⟨p, q, hq, hlo, hhi⟩ :=
+    exists_nat_div_nat_btwn ((zero_le_one : (0 : ℝ) ≤ 1).trans (le_max_left 1 c))
+      (max_lt h1sqrt hc)
   have hqp : q ≤ p := by
-    have : (q : ℝ) < p := by
-      rwa [← hpq_eq, one_lt_div (Nat.cast_pos.mpr hq)] at h1q₀
-    exact_mod_cast this.le
+    exact_mod_cast (one_le_div (Nat.cast_pos.mpr hq)).mp ((le_max_left 1 c).trans hlo.le)
   have hsq : p ^ 2 < 2 * q ^ 2 := by
     have h1 : ((p : ℝ) / q) ^ 2 < 2 := by
-      have hlt : (p : ℝ) / q < Real.sqrt 2 := hpq_eq.symm ▸ hq₀_hi
       calc
         ((p : ℝ) / q) ^ 2 < (Real.sqrt 2) ^ 2 :=
-          pow_lt_pow_left₀ hlt (by positivity) (by decide)
+          pow_lt_pow_left₀ hhi (by positivity) (by decide)
         _ = 2 := Real.sq_sqrt (by norm_num)
     have hq2 : (0 : ℝ) < (q : ℝ) ^ 2 := by positivity
     rw [div_pow, div_lt_iff₀ hq2] at h1
@@ -380,8 +369,8 @@ theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
       dsimp [P, Q]
       push_cast
       exact mul_div_mul_right (p : ℝ) (q : ℝ) (by positivity)
-    rw [hdiv, hpq_eq]
-    exact (le_max_right 1 c).trans hq₀_lo.le
+    rw [hdiv]
+    exact (le_max_right 1 c).trans hlo.le
   refine ⟨(1 : ℝ) / Q, by positivity,
     not_NTIME_linear_subset_TISP (p := P) (q := Q) (r := 1) (Ct := 1) (Cs := 1)
       hQ hQP hgap ?_ ?_⟩

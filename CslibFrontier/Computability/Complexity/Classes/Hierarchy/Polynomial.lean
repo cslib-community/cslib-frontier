@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.LogRpow
-import Mathlib.Algebra.Order.Ring.Rat
+import CslibFrontier.Foundations.Data.Rat.Approximation
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -107,17 +107,10 @@ private theorem eventually_polylog_nthRoot_le_floor_rpow {p q : ℕ} (hq : 0 < q
 
 /-- Distinct real polynomial exponents starting at one yield distinct time classes.
 This version uses the floor of `(n + 1) ^ a` as its clock. -/
-public theorem DTIME_succ_rpow_ssubset_DTIME_succ_rpow {a b : ℝ} (ha : 1 ≤ a) (hab : a < b) :
+private theorem DTIME_succ_rpow_ssubset_DTIME_succ_rpow {a b : ℝ} (ha : 1 ≤ a) (hab : a < b) :
     DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ a⌋₊) ⊂
       DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ b⌋₊) := by
-  obtain ⟨r, har, hrb⟩ := exists_rat_btwn hab
-  let p := r.num.toNat
-  let q := r.den
-  have hq : 0 < q := r.den_pos
-  have hr0 : (0 : ℚ) ≤ r := by exact_mod_cast (zero_le_one.trans (ha.trans har.le))
-  have hr : (r : ℝ) = (p : ℝ) / q := by
-    rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.mpr hr0), Int.cast_natCast]
-  rw [hr] at har hrb
+  obtain ⟨p, q, hq, har, hrb⟩ := exists_nat_div_nat_btwn (zero_le_one.trans ha) hab
   have hpq : q ≤ p := by
     exact_mod_cast (one_le_div (Nat.cast_pos.mpr hq)).mp (ha.trans har.le)
   obtain ⟨k, hk⟩ := exists_DTIME_ssubset_DTIME_polylog
