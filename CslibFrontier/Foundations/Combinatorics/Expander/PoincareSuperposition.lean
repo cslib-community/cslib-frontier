@@ -69,46 +69,61 @@ theorem hasPoincareBound_euclidean (G : RotationMap V D) {γ : ℝ} (hγ : 0 < �
 private noncomputable def arcMean {I : Type*} [Fintype I] (T : RotationMap V I) (F : V → V → ℝ) :=
   𝔼 i, 𝔼 k, F i (T.neighbor i k)
 
-omit [Nonempty V] in
-/-- A comparison on either constituent of a superposition gives a comparison on the union.
-The combined degree is a common upper bound for either ratio of degrees. -/
-theorem hasPoincareBound_union [Fintype E] [Nonempty E] (G : RotationMap V D)
-    (H : RotationMap V E) {X : Type*} [PseudoMetricSpace X] {b : ℝ} (hb : 0 ≤ b)
-    (h : G.HasPoincareBound X b ∨ H.HasPoincareBound X b) :
-    (G.union H).HasPoincareBound X (b * (Fintype.card D + Fintype.card E)) := by
-  intro f
-  let F (i j : V) := dist (f i) (f j) ^ 2
-  have hsplit (i : V) :
+omit [Nonempty V] [Nonempty D] in
+private theorem arcMean_union [Fintype E] (G : RotationMap V D) (H : RotationMap V E)
+    (F : V → V → ℝ) :
+    (Fintype.card D + Fintype.card E : ℝ) * arcMean (G.union H) F =
+      Fintype.card D * arcMean G F + Fintype.card E * arcMean H F := by
+  have splitAt (i : V) :
       (Fintype.card D + Fintype.card E : ℝ) * (𝔼 k, F i ((G.union H).neighbor i k)) =
         Fintype.card D * (𝔼 k, F i (G.neighbor i k)) +
           Fintype.card E * (𝔼 k, F i (H.neighbor i k)) := by
     rw [← Nat.cast_add, ← Fintype.card_sum, Fintype.card_mul_expect, Fintype.sum_sum_type,
       Fintype.card_mul_expect, Fintype.card_mul_expect]
     rfl
-  have split : (Fintype.card D + Fintype.card E : ℝ) * arcMean (G.union H) F =
-      Fintype.card D * arcMean G F + Fintype.card E * arcMean H F := by
-    simp only [arcMean, mul_expect, hsplit, expect_add_distrib]
-  have hg0 : 0 ≤ arcMean G F :=
-    expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _
-  have hh0 : 0 ≤ arcMean H F :=
-    expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _
-  have hd : (1 : ℝ) ≤ Fintype.card D := by exact_mod_cast Fintype.card_pos
-  have he : (1 : ℝ) ≤ Fintype.card E := by exact_mod_cast Fintype.card_pos
+  simp only [arcMean, mul_expect, splitAt, expect_add_distrib]
+
+omit [Nonempty V] [Nonempty D] in
+private theorem hasPoincareBound_of_weightedArcMean_le [Fintype E]
+    (G : RotationMap V D) (U : RotationMap V E) {X : Type*} [PseudoMetricSpace X]
+    {b d total : ℝ} (hb : 0 ≤ b) (hd : 0 < d) (hG : G.HasPoincareBound X b)
+    (hweighted : ∀ f : V → X,
+      d * arcMean G (fun i j => dist (f i) (f j) ^ 2) ≤
+        total * arcMean U (fun i j => dist (f i) (f j) ^ 2)) :
+    U.HasPoincareBound X (b * (total / d)) := by
+  intro f
+  let F (i j : V) := dist (f i) (f j) ^ 2
+  have h := hG f
+  rw [Fintype.expect_prod_type] at h
   rw [Fintype.expect_prod_type, mul_assoc]
-  change _ ≤ b * ((Fintype.card D + Fintype.card E : ℝ) * arcMean (G.union H) F)
-  rw [split]
-  rcases h with left | right
-  · have hleft := left f
-    rw [Fintype.expect_prod_type] at hleft
-    refine hleft.trans (mul_le_mul_of_nonneg_left ?_ hb)
-    change arcMean G F ≤ _
-    nlinarith [mul_nonneg (sub_nonneg.mpr hd) hg0,
-      mul_nonneg (le_trans zero_le_one he) hh0]
-  · have hright := right f
-    rw [Fintype.expect_prod_type] at hright
-    refine hright.trans (mul_le_mul_of_nonneg_left ?_ hb)
-    change arcMean H F ≤ _
-    nlinarith [mul_nonneg (sub_nonneg.mpr he) hh0,
-      mul_nonneg (le_trans zero_le_one hd) hg0]
+  refine h.trans (mul_le_mul_of_nonneg_left ?_ hb)
+  change arcMean G F ≤ total / d * arcMean U F
+  rw [div_mul_eq_mul_div, le_div_iff₀ hd, mul_comm (arcMean G F)]
+  exact hweighted f
+
+omit [Nonempty V] in
+/-- A squared-distance comparison on either constituent gives a comparison on the union.
+The factor is the combined degree divided by that constituent's degree. -/
+theorem hasPoincareBound_union [Fintype E] [Nonempty E] (G : RotationMap V D)
+    (H : RotationMap V E) {X : Type*} [PseudoMetricSpace X] {b : ℝ} (hb : 0 ≤ b) :
+    (G.HasPoincareBound X b →
+      (G.union H).HasPoincareBound X
+        (b * ((Fintype.card D + Fintype.card E) / Fintype.card D))) ∧
+    (H.HasPoincareBound X b →
+      (G.union H).HasPoincareBound X
+        (b * ((Fintype.card D + Fintype.card E) / Fintype.card E))) := by
+  have hd : 0 < (Fintype.card D : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  have he : 0 < (Fintype.card E : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  constructor
+  · intro hG
+    refine hasPoincareBound_of_weightedArcMean_le G (G.union H) hb hd hG fun f => ?_
+    rw [arcMean_union]
+    exact le_add_of_nonneg_right (mul_nonneg he.le
+      (expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _))
+  · intro hH
+    refine hasPoincareBound_of_weightedArcMean_le H (G.union H) hb he hH fun f => ?_
+    rw [arcMean_union]
+    exact le_add_of_nonneg_left (mul_nonneg hd.le
+      (expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _))
 
 end Cslib.RotationMap
