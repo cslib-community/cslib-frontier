@@ -116,8 +116,8 @@ theorem EffectivelyIdentifiable.identifiable {L : ℕ → Set α} (h : Effective
 
 /-- The check made by Angluin's learner on `σ` for the index `i`, with the computable relation
 `R` enumerating the telltales: every string with code below `σ.length` enumerated into the
-telltale of `i` within `σ.length` steps has been presented, and every presented string lies in
-`L i`. -/
+telltale of `i` at an enumeration stage below `σ.length` has been presented, and every presented
+string lies in `L i`. -/
 private def AngluinCheck (L : ℕ → Set α) (R : ℕ × α → ℕ → Prop) (σ : List (Option α)) (i : ℕ) :
     Prop :=
   (∀ x : α, encode x < σ.length → (∃ k < σ.length, R (i, x) k) → some x ∈ σ) ∧
