@@ -5331,6 +5331,11 @@ The cone is the closure of the directions in the ultralimit of the rescalings of
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Coordinate exchange](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L327-L341).
 [Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
+[QuotientPoincare.lean](../CslibFrontier/Foundations/Combinatorics/Expander/QuotientPoincare.lean) collapses a regular graph along a surjection whose fibers embed in bounded slots.
+It keeps dart multiplicities and fills unused slots with loops.
+For a slot set `Q`, the squared-distance comparison constant increases by at most `|Q|²`.
+The manuscript uses a sharper comparison for balanced fibers.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L467-L486).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
 [BarycenterCoupling.lean](../CslibFrontier/Foundations/Geometry/CAT0/BarycenterCoupling.lean) proves the squared-distance bound for finite couplings used in the proof of Lemma 7.2 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
 Sturm's Theorem 6.3, equation (6.1) (bibliography key `Sturm2003`), bounds the mean distance.
