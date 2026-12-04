@@ -74,6 +74,15 @@ Outside these domains, use zero. -/
     (word : L → F) (proofValues : split.proofAddresses L → F) (x y : F) : F :=
   ((split.tableSource L x y).map (Sum.elim word proofValues)).getD 0
 
+/-- The combined table reads the input word at a graph address. -/
+theorem combinedTable_on_graph (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
+    (word : L → F) (proofValues : split.proofAddresses L → F) (z : L) :
+    split.combinedTable word proofValues z (split.vertical.eval z) = word z := by
+  classical
+  unfold combinedTable tableSource
+  rw [dite_eq_left (show (z : F) ∈ L ∧ _ from ⟨z.property, rfl⟩)]
+  rfl
+
 private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Submodule (ZMod 2) F}
     {word : L → F} {table : F → F → F}
     (agree : ∀ z : L, table z (split.vertical.eval z) = word z)
@@ -403,10 +412,7 @@ theorem mem_reedSolomon_of_allLeavesAccept {L : Submodule (ZMod 2) F}
       (span_basis_val (bases L)).symm ▸ z.property
     have hevalZ : p.eval (z : F) = split.combinedTable word values z (split.vertical.eval z) :=
       congrFun heval ⟨z, hz⟩
-    rw [hevalZ]
-    unfold ReedSolomonSplit.combinedTable ReedSolomonSplit.tableSource
-    rw [dite_eq_left (show (z : F) ∈ L ∧ _ from ⟨z.property, rfl⟩)]
-    rfl
+    exact hevalZ.trans (split.combinedTable_on_graph word values z)
 
 /-- Every additive Reed–Solomon codeword has a proof tree whose leaves all accept. The tree
 stores the honest table's restriction to the proof addresses. -/
