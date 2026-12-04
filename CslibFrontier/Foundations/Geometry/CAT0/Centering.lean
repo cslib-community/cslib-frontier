@@ -19,10 +19,12 @@ are centered: `∑ᵢ ⟨v, u_i⟩ ≤ 0` for every `v` (`Cslib.CAT0.EuclideanCo
 Compare the sum at the dilation `a v` with the sum at the tip: the cone law gives
 `2 a ∑ᵢ ⟨u_i, v⟩ ≤ N a² |v|²`, and `a ↓ 0`.
 
-In a complete CAT(0) space, a minimizer within a nonempty closed convex set containing the points
-is a minimizer in the whole space (`Cslib.CAT0.forall_sum_dist_sq_le_of_mem`): the nearest-point
-projection onto the set decreases every distance to the points. This is the centering of the site
-flags in [OpenAI2026HamiltonianPermanent, Section 10.2, Equation (10.2)].
+In a complete CAT(0) space, a minimizer within a nonempty closed midpoint-convex set containing
+the points is a minimizer in the whole space (`Cslib.CAT0.forall_sum_dist_sq_le_of_mem`).
+Nearest-point projection onto the set decreases every distance to the points. These lemmas give the
+projection
+and cone steps of [OpenAI2026HamiltonianPermanent, Section 10.2, Equation (10.2)]. The site-flag
+client supplies its map into the cone and proves that its image is closed and midpoint-convex.
 
 ## References
 
@@ -39,13 +41,13 @@ namespace Cslib.CAT0
 variable {Y : Type*} [MetricSpace Y] {ι : Type*} [Fintype ι]
 
 /-- **Projection extends a minimizer.** If `b ∈ F` minimizes `q ↦ ∑ᵢ |q u_i|²` over a nonempty
-closed convex set `F` containing the points `u_i`, it minimizes it over the whole space. -/
+closed midpoint-convex set `F` containing the points `u_i`, it minimizes it over the whole space. -/
 theorem forall_sum_dist_sq_le_of_mem [CompleteCAT0Space Y] (F : Set Y) (hF : IsClosed F)
-    (hconv : ∀ x ∈ F, ∀ v ∈ F, ∀ m, dist x m = dist x v / 2 → dist m v = dist x v / 2 → m ∈ F)
+    (hconv : MidConvex F)
     (u : ι → Y) (hu : ∀ i, u i ∈ F) {b : Y} (hb : b ∈ F)
     (hmin : ∀ q ∈ F, ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2) (q : Y) :
     ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2 := by
-  obtain ⟨P, hP, -, hproj⟩ := exists_proj F hF ⟨b, hb⟩ (midConvex_iff_dist.mpr hconv) q
+  obtain ⟨P, hP, -, hproj⟩ := exists_proj F hF ⟨b, hb⟩ hconv q
   refine (hmin P hP).trans (sum_le_sum fun i _ => ?_)
   linarith [hproj (u i) (hu i), sq_nonneg (dist q P)]
 
