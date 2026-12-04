@@ -8963,6 +8963,7 @@ public import CslibFrontier.Computability.ExternalMemory.BTree
 public import CslibFrontier.Foundations.Data.Finset.PowersetCardSum
 public import CslibFrontier.Algorithms.ExactTriangle.CountPrime.Extraction
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandEncode
+public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.WithOracle
 public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Width
@@ -10390,6 +10391,7 @@ public import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Assembly
+public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ConvolutionSizes
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
