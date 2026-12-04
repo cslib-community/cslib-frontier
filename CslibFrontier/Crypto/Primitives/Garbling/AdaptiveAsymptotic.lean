@@ -18,12 +18,12 @@ import CslibFrontier.Tactic.Negligible
 This module defines asymptotic uniform strict probabilistic polynomial-time (`IsPPTOn`) adaptive
 privacy notions `Scheme.Prv1Secure` and `Scheme.Prv1SecureUniversal` around the three-stage
 adversary `Prv1Adversary` and two-stage stateful simulator `Prv1Simulator` of `Adaptive`
-([BellareHoangRogaway2012b], Section 3.1, Figure 2), certifies the fixed-parameter reductions
-`prvSimToPrv1` and `prv1SimulatorToPrv` (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`), and
-lifts the concrete steps of `Adaptive.lean` to asymptotic `Scheme.PrvSimSecure` and
-`Scheme.PrvSimSecureUniversal` implications (`Scheme.Prv1Secure.prvSimSecure`,
-`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`; `Scheme.PrvSimSecure.prvIndSecure` then yields
-`Scheme.PrvIndSecure`).
+([BellareHoangRogaway2012b], Section 3.1, Figure 2, and Appendix A.1–A.2), certifies the
+fixed-parameter reductions `prvSimToPrv1` and `prv1SimulatorToPrv` (`isPPT_prvSimToPrv1`,
+`isPPTOn_prv1SimulatorToPrv`), and lifts the concrete steps of `Adaptive.lean` to asymptotic
+`Scheme.PrvSimSecure` and `Scheme.PrvSimSecureUniversal` implications
+(`Scheme.Prv1Secure.prvSimSecure`, `Scheme.Prv1SecureUniversal.prvSimSecureUniversal`;
+`Scheme.PrvSimSecure.prvIndSecure` then yields `Scheme.PrvIndSecure`).
 
 ## Main definitions
 
@@ -33,8 +33,8 @@ lifts the concrete steps of `Adaptive.lean` to asymptotic `Scheme.PrvSimSecure` 
   `Prv1Adversary` families.
 * `Cslib.Crypto.Garbling.Prv1Simulator.IsPPT`: uniform strict-PPT predicate for two-stage stateful
   `Prv1Simulator` families.
-* `Cslib.Crypto.Garbling.Scheme.Prv1Secure`: asymptotic adaptive privacy (`∀ A ∃ S`), novel to
-  this library.
+* `Cslib.Crypto.Garbling.Scheme.Prv1Secure`: asymptotic adaptive privacy `prv1` (`∀ A ∃ S`,
+  [BellareHoangRogaway2012b], Section 3.1, Figure 2).
 * `Cslib.Crypto.Garbling.Scheme.Prv1SecureUniversal`: universal-simulator asymptotic adaptive
   privacy (`∃ S ∀ A`), novel to this library.
 
@@ -137,19 +137,23 @@ theorem isPPTOn_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {en
 
 /-! ## Asymptotic adaptive `prv1` notions and `prv1 → prv.sim` steps -/
 
-/-- Asymptotic coarse-grained adaptive privacy (`prv1`), with one stateful simulator per
-adversary (`∀ A ∃ S`), novel to this library as a uniform strict-PPT asymptotic notion.
+/-- Asymptotic coarse-grained adaptive privacy (`prv1`) of [BellareHoangRogaway2012b] (ePrint
+2012/564, Section 3.1 and Figure 2, pp. 6–7; Appendix A.1–A.2, pp. 24–25). Section 3.1 already
+requires a polynomial-time stateful simulator for each polynomial-time adversary (`∀ A ∃ S`),
+matching the quantifier order here, and Figure 2 matches `prv1Experiment`: the adversary
+receives the garbled function and decoding information `(F, d)` before choosing one input `x`,
+and an invalid input receives `⊥` (`none`). The simulator starts with the security parameter and
+side information `(1^k, φ)`, then receives the function output `y = ev(f, x)`.
 
-Closely follows the fixed-parameter `Prv1` game of `Adaptive` (after
-[BellareHoangRogaway2012b], Section 3.1, Figure 2; the primary source was not read directly here,
-so the asymptotic quantifier order and simulator efficiency requirement relative to that paper are
-not claimed):
-* Adversaries are uniform strict-PPT three-stage programs (`Prv1Adversary.IsPPT`), with stage 3
-  reading `some X` or `⊥` through `encSilentOption encBits`.
-* Simulators are uniform strict-PPT two-stage stateful programs (`Prv1Simulator.IsPPT`) whose
-  `garble` stage reads `(1^k, φ)` and `input` stage reads `(1^k, stSim, y)`.
-* Advantages are two-world `prv1Advantage` (`Experiment.advantage` in place of
-  `|2 Pr[Prv1] - 1|`), and function/side-information types carry encodings `encFn` and `encΛ`.
+The Lean definition additionally exposes the state encodings and uses stagewise strict PPT over
+those encodings and an absolute two-world difference:
+* Explicit encodings `encFn`, `encΛ`, adversary state encodings `encσ`, `encτ`, and simulator
+  state encoding `encρ`.
+* Stagewise uniform strict PPT over those encodings (`Prv1Adversary.IsPPT`, with silent-`none`
+  option `encSilentOption encBits` in stage 3, and `Prv1Simulator.IsPPT` whose `garble` stage
+  reads `(1^k, φ)` and `input` stage reads `(1^k, stSim, y)`).
+* Absolute two-world difference `prv1Advantage` (`Experiment.advantage` in place of
+  `|2 Pr[Prv1] - 1|`, equal to twice `guessingAdvantage`).
 
 Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus to
 `Scheme.PrvIndSecure` via `Scheme.PrvSimSecure.prvIndSecure`). -/
@@ -165,12 +169,13 @@ Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus 
 /-- Asymptotic coarse-grained adaptive privacy (`prv1`) with one universal stateful simulator for
 every adversary (`∃ S ∀ A`), novel to this library.
 
-Strengthens `Scheme.Prv1Secure` (`Scheme.Prv1SecureUniversal.prv1Secure`) by requiring a single
-uniform strict-PPT two-stage stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible
-`prv1Advantage` against every `Prv1Adversary.IsPPT` adversary, in the same formal setting as
-`Scheme.Prv1Secure` (via `Adaptive.lean` after [BellareHoangRogaway2012b], Section 3.1, Figure 2;
-primary source not read directly here). Induces a universal selective simulator proving
-`Scheme.PrvSimSecureUniversal` (`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`). -/
+Strengthens `Scheme.Prv1Secure` (`Scheme.Prv1SecureUniversal.prv1Secure`) and thus
+[BellareHoangRogaway2012b] (ePrint 2012/564, §3.1 and Fig. 2, pp. 6–7; Appendix A.1–A.2,
+pp. 24–25), whose §3.1 quantifies `∀ A ∃ S`, by requiring a single uniform strict-PPT two-stage
+stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible `prv1Advantage` against every
+`Prv1Adversary.IsPPT` adversary, in the same exposed-encoding, stagewise strict-PPT,
+two-world-difference model as `Scheme.Prv1Secure`. Induces a universal selective simulator
+proving `Scheme.PrvSimSecureUniversal` (`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`). -/
 @[expose] def Scheme.Prv1SecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
   ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
