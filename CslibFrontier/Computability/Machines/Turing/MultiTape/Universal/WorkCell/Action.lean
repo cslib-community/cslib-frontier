@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTape
 # Native write-and-move actions on fixed-width work cells
 
 A transition controller selects a write flag and a direction from one `TapeAct` in
-`Act.workTapes`. For a write it places the unary symbol word on scratch tape `1` at zero.
+`Act.workTapes`. For a write, tape `1` holds the unary replacement symbol at its current head.
 The empty word erases the cell. The write flag distinguishes that case from preserving the cell,
 which skips the transfer and permits any scratch contents. The entry mode records the direction
 and starting phase. The width and replacement word are stored on the work tapes.
@@ -45,7 +45,7 @@ private theorem partialInv_swapData (i : Fin 3) :
 private theorem writeFirst_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (v : Option ℕ)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
-    (hsrc : c.workTapes 1 = tapeOfList (eSym v)) (hs : c.workTapePos 1 = 0)
+    (hsrc : SymbolAt w (c.workTapes 1) (c.workTapePos 1) v)
     (hdst : c.workTapes 0 = tape w T) (hp : c.workTapePos 0 = w * p) :
     BlockRun (transfer.extendTapes swapData.toEmbedding) c
       { c with workTapes := Function.update c.workTapes 0 (tape w (Function.update T p v)) }
@@ -53,7 +53,7 @@ private theorem writeFirst_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w
   let view := viewCfg swapData.toEmbedding c
   have h : BlockRun transfer view
       { view with workTapes := Function.update view.workTapes 1 (tape w (Function.update T p v)) }
-      (2 * w + 3) (transferCells view w) := write_run view hw T p v hwidth hsrc hs hdst hp
+      (2 * w + 3) (transferCells view w) := write_run view hw T p v hwidth hsrc hdst hp
   have hrun (n : ℕ) : (transfer.extendTapes swapData.toEmbedding).runFrom
       (c.withState (some (transfer.extendTapes swapData.toEmbedding).q₀)) n =
       embed swapData.toEmbedding (transfer.runFrom (view.withState (some transfer.q₀)) n)
@@ -150,7 +150,7 @@ theorem applyAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (a : TapeAct)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
     (hlogical : c.workTapes 0 = tape w T) (hp : c.workTapePos 0 = w * p)
-    (hscratch : ∀ v, a.1 = some v → c.workTapePos 1 = 0 ∧ c.workTapes 1 = tapeOfList (eSym v)) :
+    (hscratch : ∀ v, a.1 = some v → SymbolAt w (c.workTapes 1) (c.workTapePos 1) v) :
     BlockRun (applyAction a.1.isSome a.2) c
       { c with
         workTapes := Function.update c.workTapes 0
@@ -168,8 +168,7 @@ theorem applyAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
       simpa only [Option.isSome_none, Option.elim_none, Bool.false_eq_true, ite_false, zero_add,
         ← hlogical, Function.update_eq_self, actionCells] using hmove
     | some v =>
-      obtain ⟨hs, hsrc⟩ := hscratch v rfl
-      have hwrite := writeFirst_run c hw T p v hwidth hsrc hs hlogical hp
+      have hwrite := writeFirst_run c hw T p v hwidth (hscratch v rfl) hlogical hp
       let m := { c with
         workTapes := Function.update c.workTapes 0 (tape w (Function.update T p v)) }
       have hwidth' : WidthAt (m.workTapes 2) (m.workTapePos 2) w := by

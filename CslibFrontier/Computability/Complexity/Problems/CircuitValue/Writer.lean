@@ -58,7 +58,7 @@ def writerAddr (s : ℕ × ℕ × ℕ) : Option ℕ :=
 def wBudget (s : ℕ × ℕ × ℕ) : ℕ := (encNat3 s).length + 1
 
 private theorem writerAddr_inSpace :
-    ComputableInSpace writerAddr encNat3 (encOption encNat) wBudget := by
+    ComputableInSpace writerAddr encNat3 (encSilentOption encNat) wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
   space [writerAddr]

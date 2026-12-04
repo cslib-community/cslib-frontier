@@ -11,7 +11,12 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alternative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -43,6 +48,8 @@ is distinct from a count of freely padded fair-coin strings.
 * `Cslib.Complexity.exists_choiceTable_of_mem_SharpTIME`: a count-preserving binary replay.
 * `Cslib.Complexity.exists_verifier_of_mem_SharpTIME`: a linear-time verifier at every sufficient
   certificate length.
+* `Cslib.Complexity.SharpTIME.add`, `Cslib.Complexity.SharpTIME.one_mem`: counts add and
+  the constant one has a fixed clock.
 * `Cslib.Complexity.SharpTIME_pow_mono`: polynomial slices are monotone in the degree.
 * `Cslib.Complexity.SharpTIME.subset_SharpP`: every polynomial-time slice belongs to `SharpP`.
 * `Cslib.Complexity.mem_SharpP_iff_exists_mem_SharpTIME`: their union is exactly `SharpP`.
@@ -112,6 +119,58 @@ theorem SharpTIME_pow_mono {d D : ℕ} (h : d ≤ D) :
       · simp
       · simp [Nat.zero_pow hd]
     · simpa only [one_mul] using (Nat.pow_le_pow_right hn h).trans (Nat.le_succ _)
+
+/-- The constant one is a time-bounded count even at the zero clock, since the additive
+constant can cover a machine that writes `[true]` and halts. -/
+theorem SharpTIME.one_mem : (fun _ : α => 1) ∈ SharpTIME enc t := by
+  obtain ⟨clock, k, State, hfinite, machine, hm⟩ :=
+    computableInTimeAndSpace_of_const (encIn := enc) (encOut := encBool) true
+  let counter := MultiTapeCTM.ofDeterministic machine
+  refine ⟨0, clock, k, State, hfinite, counter,
+    MultiTapeCTM.nonblocking_ofDeterministic machine, fun a => ?_⟩
+  have hr := (hm a).runFrom_of_le (le_refl clock)
+  change (machine.runFrom (Cfg.init machine.q₀ (enc a)) clock).Halted ∧
+    (machine.runFrom (Cfg.init machine.q₀ (enc a)) clock).output = [true] at hr
+  simp only [Nat.zero_mul, Nat.zero_add]
+  refine ⟨(MultiTapeCTM.haltsWithin_ofDeterministic_iff machine _ _).mpr hr.1, ?_⟩
+  change counter.branchCount (· == [true]) clock (Cfg.init machine.q₀ (enc a)) = 1
+  rw [MultiTapeCTM.branchCount_ofDeterministic machine _ _ _ hr.1, hr.2]
+  rfl
+
+/-- Adding a selector instruction and running either component adds their accepting terminal
+counts at the same asymptotic time bound. -/
+theorem SharpTIME.add {g : α → ℕ} (hf : f ∈ SharpTIME enc t) (hg : g ∈ SharpTIME enc t) :
+    (fun a => f a + g a) ∈ SharpTIME enc t := by
+  obtain ⟨c₁, c₂, k₁, Q₁, hf₁, m₁, hnon₁, h₁⟩ := hf
+  obtain ⟨d₁, d₂, k₂, Q₂, hf₂, m₂, hnon₂, h₂⟩ := hg
+  let left : MultiTapeCTM (k₁ + k₂) Bool Q₁ := m₁.extendTapes (Fin.castAddEmb k₂)
+  let right : MultiTapeCTM (k₁ + k₂) Bool Q₂ := m₂.extendTapes (Fin.natAddEmb k₁)
+  have hnleft : left.Nonblocking := hnon₁.extendTapes _
+  have hnright : right.Nonblocking := hnon₂.extendTapes _
+  refine ⟨c₁ + d₁, c₂ + d₂ + 1, k₁ + k₂, _, inferInstance,
+    MultiTapeCTM.alternative left right, hnleft.alternative hnright, fun a => ?_⟩
+  let fuel := (c₁ + d₁) * t (enc a).length + (c₂ + d₂)
+  have hc : (c₁ + d₁) * t (enc a).length + (c₂ + d₂ + 1) = fuel + 1 := by
+    simp only [fuel, Nat.add_assoc]
+  have hle₁ : c₁ * t (enc a).length + c₂ ≤ fuel := by
+    simp only [fuel, Nat.add_mul]
+    omega
+  have hle₂ : d₁ * t (enc a).length + d₂ ≤ fuel := by
+    simp only [fuel, Nat.add_mul]
+    omega
+  obtain ⟨hh₁, hc₁⟩ := h₁ a
+  obtain ⟨hh₂, hc₂⟩ := h₂ a
+  rw [hc]
+  refine ⟨MultiTapeCTM.HaltsWithin.alternative hnleft hnright _ (enc a)
+    (MultiTapeCTM.HaltsWithin.extendTapes hnon₁ _ _ _ (hh₁.mono hle₁))
+    (MultiTapeCTM.HaltsWithin.extendTapes hnon₂ _ _ _ (hh₂.mono hle₂)), ?_⟩
+  change (MultiTapeCTM.alternative left right).branchCount (· == [true]) _ _ = _
+  rw [MultiTapeCTM.branchCount_alternative]
+  refine congrArg₂ (· + ·) ?_ ?_
+  · exact (MultiTapeCTM.branchCount_extendTapes m₁ (Fin.castAddEmb k₂) (enc a) fuel
+      (· == [true])).trans ((hh₁.branchCount_eq hle₁ _).trans hc₁)
+  · exact (MultiTapeCTM.branchCount_extendTapes m₂ (Fin.natAddEmb k₁) (enc a) fuel
+      (· == [true])).trans ((hh₂.branchCount_eq hle₂ _).trans hc₂)
 
 /-- At every sufficiently large binary horizon, one fixed choice table has exactly the native
 terminal count. The table keeps transition occurrences distinct and forces a unique continuation

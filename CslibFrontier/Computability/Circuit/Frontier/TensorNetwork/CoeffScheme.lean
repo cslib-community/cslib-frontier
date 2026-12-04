@@ -332,7 +332,7 @@ structure PolyTime (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) : Prop wh
   prec : ComputableInPolyTime S.prec encC (encProd encUnary (encList encNat))
   modes : ComputableInPolyTime S.modes encC (encList encNat)
   term : ComputableInPolyTime (fun z : C × Rw × Option ℕ => S.term z.1 z.2.1 z.2.2)
-    (encProd encC (encProd encRw (encOption encNat))) (encList encNat)
+    (encProd encC (encProd encRw (encSilentOption encNat))) (encList encNat)
 
 variable {S} (hS : S.PolyTime encC encRw)
 include hS
@@ -382,7 +382,7 @@ theorem contrib_polyTime {r : α → Rw} {γ : α → List ℕ} {c : α → ℕ}
     ComputableInPolyTime (fun a => S.contrib (x a) (r a) (γ a) (c a) (y a)) encIn
       (encList encNat) := by
   have := hS.prec
-  have hterm {o : α → Option ℕ} (ho : ComputableInPolyTime o encIn (encOption encNat)) :
+  have hterm {o : α → Option ℕ} (ho : ComputableInPolyTime o encIn (encSilentOption encNat)) :
       ComputableInPolyTime (fun a => S.term (x a) (r a) (o a)) encIn (encList encNat) :=
     hS.term.comp (g := fun a => (x a, r a, o a)) (by fun_prop)
   have hget : ComputableInPolyTime (fun a => (γ a).getD (S.modeOf (x a) (c a)) 0) encIn encNat :=
@@ -450,7 +450,7 @@ noncomputable def leafCertificate :
 run of the scheme from the node itself. -/
 noncomputable def runCertificate :
     NativeCertificate (S.scheme.run S.fuel id) (encNode encC encRw)
-      (encOption (encList encNat)) :=
+      (encSilentOption (encList encNat)) :=
   Scheme.certificate (scheme_polyTime hS) (leafCertificate hS)
     (NativeCertificate.ofPolyTime (fuel_polyTime hS))
     (NativeCertificate.ofPolyTime ComputableInPolyTime.id')
@@ -469,7 +469,7 @@ noncomputable def valueCertificate :
     NativeCertificate (fun x : Node C Rw => S.value x.1 x.2.1 x.2.2) (encNode encC encRw)
       (encList encNat) :=
   (NativeCertificate.post (runCertificate hS)
-    (ComputableInDegree.getD (enc₁ := encList encNat) (enc := encOption (encList encNat))
+    (ComputableInDegree.getD (enc₁ := encList encNat) (enc := encSilentOption (encList encNat))
       []).inO_one).congr fun x => by simp [run_scheme]
 
 @[simp] theorem valueCertificate_time :
