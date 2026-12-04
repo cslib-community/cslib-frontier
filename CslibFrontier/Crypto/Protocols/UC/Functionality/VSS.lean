@@ -659,7 +659,7 @@ private theorem vssDealEquiv_onBackdoor {n : ℕ} {S L : Type} {C : Finset (Fin 
     dsimp only [VSSState.onBackdoor]
     rw [h.corrupt₁, h.corrupt₂, houtN]
     split_ifs
-    · exact ⟨rfl, ⟨h.corrupt₁, h.corrupt₂, h.honestOpen₁, h.honestOpen₂,
+    · exact ⟨rfl, ⟨rfl, rfl, h.honestOpen₁, h.honestOpen₂,
         h.submitted_leak, rfl, h.openReqs_eq, h.dealtDelivered_eq,
         h.openDelivered₁, h.openDelivered₂⟩⟩
     · exact ⟨rfl, h⟩
