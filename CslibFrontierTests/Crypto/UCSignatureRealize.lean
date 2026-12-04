@@ -94,6 +94,7 @@ example (S : WordSignatureScheme)
       simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
         (Machine.isReplyBounded_id (n := 2) (WordInterface.exec sigPartyPort sigRealNetPort))
     · -- The replies of the routed protocol to the environment fit the cap `4`.
+      dsimp only [Computational.ProtocolCap]
       rw [absorbAdversary_dummy]
       refine ⟨fun _ => 4, ComputableInPolyTime.const 4, fun e State oracle sO s0 _ => ?_⟩
       -- An activation that returns `r` without sampling replies with the encoding of `r`.

@@ -54,8 +54,10 @@ corruption set, which lets a second replacement use the simulator chosen by the 
   the replies of the routed functionality stay under a polynomial-time computable cap, excluding
   simulators that grow replies exponentially by self-echo. This hardening is opt-in: `Witness` and
   `EmulatesOn` are unchanged, existing realization theorems whose target profiles carry no cap do
-  not yet exclude such simulators (tracked in #10521), and adopting a capped target on an echoing
-  functionality typically also needs a source-side cap and a cap-carry lemma for the simulator.
+  not yet exclude such simulators (tracked in
+  [#10521](https://github.com/cslib-community/cslib-frontier/issues/10521#issuecomment-7416774574)),
+  and adopting a capped target on an echoing functionality typically also needs a source-side cap
+  and a cap-carry lemma for the simulator.
 
 These are original rules for Frontier's typed, fixed-party, static-corruption execution (#6043).
 `Close` quantifies over *uniform* strict-PPT auxiliary-input samplers (`IsPPTOn encUnary encBits`),
@@ -479,7 +481,8 @@ must match the ports and functionality of the enclosing `Witness` or `EmulatesOn
 
 /-- Canonical execution-capped profile for `F` on routed network port `WordPort.sum party net`
 (used on either source protocols such as `sigSource` or opt-in hardened ideal targets, tracked in
-#10521): adversaries satisfy strict PPT and every admitted interaction carries `ExecCap`. When `F`
+[#10521](https://github.com/cslib-community/cslib-frontier/issues/10521#issuecomment-7416774574)):
+adversaries satisfy strict PPT and every admitted interaction carries `ExecCap`. When `F`
 is strict PPT and `party` exposes the party index in polynomial time, `Witness.isPPT_ideal_exec`
 certifies that the output law of untruncated `exec F S C Z` is realized by one strict-PPT machine;
 `party`, `net`, `control`, and `F` must match the enclosing `Witness` or `EmulatesOn` statement. -/
@@ -543,7 +546,7 @@ theorem Witness.isPPT_ideal_exec {party : WordPort (Fin n × I) (Option O)}
     IsPPT encBool (fun κ z => exec F S C Z κ z) := by
   have hS : S.IsPPT (WordPort.sum party net₂) control := htnet ▸ w.eligible.1
   have hT := w.carry C Z hz
-  exact isPPT_exec_of_reachable hparty hF hS hT.1 (htcap C Z hT).1 (htcap C Z hT).2
+  exact isPPT_exec_of_reachable hparty hF hS hT.1 C (htcap C Z hT).1 (htcap C Z hT).2
 
 /-- Upgrade any designated witness to carry `ExecCap` on the ideal target profile when the
 simulator satisfies `ExecCap` against `F` on every admitted test. -/

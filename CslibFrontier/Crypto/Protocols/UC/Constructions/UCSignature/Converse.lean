@@ -769,6 +769,7 @@ theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
   have htests : (sigSource S sigRealNetPort).Tests sigPartyPort sigRealNetPort
       (dummyAdversary 2 _ _) ∅ (sigForgerEnv forger) := by
     refine ⟨isPPT_sigForgerEnv hforger, hdummyCap, ?_⟩
+    dsimp only [Computational.ProtocolCap]
     rw [absorbAdversary_dummy]
     exact sigReplyFit_sigForgerEnv S hforger
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
