@@ -74,7 +74,7 @@ width `ivLen n` and `q.label` to width `lam n` via `BitString.listRow`, padding 
 
 * `bitsToZMod`, `zmodToBits`: fixed-width conversion between `List Bool` and `Fin k → ZMod 2`.
 * `WordCRTToken`, `WordCRTInput`, `WordH5Query`, `WordH5Cache`, `WordBadH5HidingState`, their
-  `enc_structure` encodings (`encWordH5Query` with unary `gate`), and total decoders
+  generated structure encodings (`encWordH5Query` with unary `gate`), and total decoders
   (`wordH5QueryDecoder`, `wordBadH5HidingStateDecoder`).
 * `WordCRTAdversary`, `WordCRTAdversary.toTyped`, `WordG85Setup`, `WordG85Setup.toTyped`,
   `openingCommitmentZMod`.
