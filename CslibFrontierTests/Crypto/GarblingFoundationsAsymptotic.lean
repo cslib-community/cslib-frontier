@@ -41,7 +41,7 @@ open scoped NNReal
 /-- A valid, efficient scheme on `ℕ`-length bit strings whose semantics is constant `[false]`,
 whose garbled view `(F, X, d)` is empty, and whose decoder accepts only the empty garbled output
 `[]`. -/
-def constFalseScheme : Scheme ℕ where
+@[expose] def constFalseScheme : Scheme ℕ where
   inLen := id
   outLen _ := 1
   size := id

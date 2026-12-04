@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.Negligible
 This module defines asymptotic uniform strict probabilistic polynomial-time (`IsPPTOn`) adaptive
 privacy notions `Scheme.Prv1Secure` and `Scheme.Prv1SecureUniversal` around the three-stage
 adversary `Prv1Adversary` and two-stage stateful simulator `Prv1Simulator` of `Adaptive`
-([BellareHoangRogaway2012b], Section 3.1, Figure 2, and Appendix A.1–A.2), certifies the
+([BellareHoangRogaway2012b], Sections 2–3.1, Figure 2, and Appendix A.1–A.2), certifies the
 fixed-parameter reductions `prvSimToPrv1` and `prv1SimulatorToPrv` (`isPPT_prvSimToPrv1`,
 `isPPTOn_prv1SimulatorToPrv`), and lifts the concrete steps of `Adaptive.lean` to asymptotic
 `Scheme.PrvSimSecure` and `Scheme.PrvSimSecureUniversal` implications
@@ -138,22 +138,26 @@ theorem isPPTOn_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {en
 /-! ## Asymptotic adaptive `prv1` notions and `prv1 → prv.sim` steps -/
 
 /-- Asymptotic coarse-grained adaptive privacy (`prv1`) of [BellareHoangRogaway2012b] (ePrint
-2012/564, Section 3.1 and Figure 2, pp. 6–7; Appendix A.1–A.2, pp. 24–25). Section 3.1 already
-requires a polynomial-time stateful simulator for each polynomial-time adversary (`∀ A ∃ S`),
-matching the quantifier order here, and Figure 2 matches `prv1Experiment`: the adversary
-receives the garbled function and decoding information `(F, d)` before choosing one input `x`,
-and an invalid input receives `⊥` (`none`). The simulator starts with the security parameter and
-side information `(1^k, φ)`, then receives the function output `y = ev(f, x)`.
+2012/564, Section 2, pp. 5–6; Section 3.1 and Figure 2, pp. 6–7; Appendix A.1–A.2, pp. 24–25).
+Section 3.1 already requires a polynomial-time stateful simulator for each polynomial-time
+adversary (`∀ A ∃ S`), matching the quantifier order here, and Figure 2 matches `prv1Experiment`:
+the adversary receives the garbled function and decoding information `(F, d)` before choosing one
+input `x`, and an invalid input receives `⊥` (`none`). The simulator starts with the security
+parameter and side information `(1^k, φ)`, then receives the function output `y = ev(f, x)`.
 
-The Lean definition additionally exposes the state encodings and uses stagewise strict PPT over
-those encodings and an absolute two-world difference:
+The Lean definition differs from [BellareHoangRogaway2012b] in the following model choices:
+* Arbitrary side information: Section 2 (pp. 5–6) requires the input length, output length, and
+  description length to be recoverable from `Φ(f)`, whereas `Scheme.Prv1Secure` ranges over any
+  `Φ : SideInfo Fn Λ` (`prv1Experiment` uses only its `phi`, and the readers need not satisfy
+  `Φ.Compatible G`).
 * Explicit encodings `encFn`, `encΛ`, adversary state encodings `encσ`, `encτ`, and simulator
   state encoding `encρ`.
 * Stagewise uniform strict PPT over those encodings (`Prv1Adversary.IsPPT`, with silent-`none`
   option `encSilentOption encBits` in stage 3, and `Prv1Simulator.IsPPT` whose `garble` stage
   reads `(1^k, φ)` and `input` stage reads `(1^k, stSim, y)`).
-* Absolute two-world difference `prv1Advantage` (`Experiment.advantage` in place of
-  `|2 Pr[Prv1] - 1|`, equal to twice `guessingAdvantage`).
+* Absolute two-world difference `prv1Advantage` (`Experiment.advantage`), which equals twice
+  `Game.guessingAdvantage` of `Experiment.guessBit` (`prv1Advantage_eq_two_mul_guessingAdvantage`),
+  the absolute value of the source's signed guessing expression `2 Pr[Prv1] - 1` in Section 3.1.
 
 Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus to
 `Scheme.PrvIndSecure` via `Scheme.PrvSimSecure.prvIndSecure`). -/
@@ -170,12 +174,13 @@ Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus 
 every adversary (`∃ S ∀ A`), novel to this library.
 
 Strengthens `Scheme.Prv1Secure` (`Scheme.Prv1SecureUniversal.prv1Secure`) and thus
-[BellareHoangRogaway2012b] (ePrint 2012/564, §3.1 and Fig. 2, pp. 6–7; Appendix A.1–A.2,
+[BellareHoangRogaway2012b] (ePrint 2012/564, §§2–3.1 and Fig. 2, pp. 5–7; Appendix A.1–A.2,
 pp. 24–25), whose §3.1 quantifies `∀ A ∃ S`, by requiring a single uniform strict-PPT two-stage
 stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible `prv1Advantage` against every
-`Prv1Adversary.IsPPT` adversary, in the same exposed-encoding, stagewise strict-PPT,
-two-world-difference model as `Scheme.Prv1Secure`. Induces a universal selective simulator
-proving `Scheme.PrvSimSecureUniversal` (`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`). -/
+`Prv1Adversary.IsPPT` adversary, in the same arbitrary-side-information, exposed-encoding,
+stagewise strict-PPT, two-world-difference model as `Scheme.Prv1Secure`. Induces a universal
+selective simulator proving `Scheme.PrvSimSecureUniversal`
+(`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`). -/
 @[expose] def Scheme.Prv1SecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
   ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
