@@ -26,17 +26,17 @@ corruption set, which lets a second replacement use the simulator chosen by the 
   eligible adversary before the corruption set, tester and auxiliary-input distribution are chosen.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness` records that simulator's eligibility,
   transport of admitted testers, and negligible distinguishing advantage.
-* `Cslib.Crypto.Protocols.UC.Computational.Profile.all`, `.andAdversary`, `.andTester`,
-  `.withAdversaryCap`, `.withExecCap`, `.execCut`: composable profile cut combinators for building
-  and refining source and target profiles.
+* `Cslib.Crypto.Protocols.UC.Computational.Profile.all`, `.andTester`, `.withAdversaryCap`,
+  `.withExecCap`, `.execCut`: composable profile cut combinators for building and refining source
+  and target profiles.
 * `Cslib.Crypto.Protocols.UC.Computational.ProtocolCap` and
   `Cslib.Crypto.Protocols.UC.Computational.ExecCap`: reachable reply caps on the routed protocol
-  and combined adversary/protocol execution boundaries.
+  and combined adversary/protocol execution boundaries (both source-side and ideal-side).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans`, `.mono`, `.trans_mono`:
-  transitivity, profile monotonicity, and asymmetric-middle composition of `EmulatesOn`.
+* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans` and `.mono`:
+  transitivity and profile monotonicity of `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.of_dummy` and
   `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.of_dummy_witness`: lift a designated
   dummy-adversary witness to any control port via black-box `compSim` composition; eligibility of
@@ -47,15 +47,15 @@ corruption set, which lets a second replacement use the simulator chosen by the 
   from child emulation when these premises hold for every simulator witnessing the dummy case.
 * `Cslib.Crypto.Protocols.UC.Computational.innerTester_ppt_of_cuts` proves strict PPT of the
   child tester from reachable reply bounds at the adversary and parent.
-* `Cslib.Crypto.Protocols.UC.Computational.isPPT_exec_of_cuts`, `.Witness.isPPT_ideal_exec`, and
-  `.Witness.withIdealExecCap`: under `ExecCap`, the output law of untruncated `UC.exec` is realized
-  by one strict-PPT machine (given polynomial-time party-index extraction). A target profile built
-  with `Profile.execCut` (or `withExecCap`) admits a simulator only on tests where the replies of
-  the routed functionality stay under a polynomial-time computable cap, excluding simulators that
-  grow replies exponentially by self-echo. This hardening is opt-in: `Witness` and `EmulatesOn` are
-  unchanged, existing realization theorems whose target profiles carry no cap do not yet exclude
-  such simulators, and adopting a capped target on an echoing functionality typically also needs a
-  source-side cap and a cap-carry lemma for the simulator.
+* `Cslib.Crypto.Protocols.UC.Computational.Witness.isPPT_ideal_exec` and
+  `.Witness.withIdealExecCap`: under `ExecCap`, the output law of untruncated `UC.exec` is
+  realized by one strict-PPT machine (given polynomial-time party-index extraction). A target
+  profile built with `Profile.execCut` (or `withExecCap`) admits a simulator only on tests where
+  the replies of the routed functionality stay under a polynomial-time computable cap, excluding
+  simulators that grow replies exponentially by self-echo. This hardening is opt-in: `Witness` and
+  `EmulatesOn` are unchanged, existing realization theorems whose target profiles carry no cap do
+  not yet exclude such simulators (tracked in #10521), and adopting a capped target on an echoing
+  functionality typically also needs a source-side cap and a cap-carry lemma for the simulator.
 
 These are original rules for Frontier's typed, fixed-party, static-corruption execution (#6043).
 `Close` quantifies over *uniform* strict-PPT auxiliary-input samplers (`IsPPTOn encUnary encBits`),
@@ -125,11 +125,6 @@ variable {n : ℕ} {I O NQ NR Q R : Type}
   adversary _ := True
   tester _ _ _ := True
 
-/-- Strengthen a profile by conjoining an additional admission predicate on adversaries. -/
-@[expose] def andAdversary (p : Profile n I O NQ NR Q R)
-    (P : ExecAdversary n I O NQ NR Q R → Prop) : Profile n I O NQ NR Q R :=
-  { p with adversary := fun A => p.adversary A ∧ P A }
-
 /-- Strengthen a profile by conjoining an additional admission predicate on testers. -/
 @[expose] def andTester (p : Profile n I O NQ NR Q R)
     (T : ExecAdversary n I O NQ NR Q R → Finset (Fin n) → Environment n I O Q R → Prop) :
@@ -148,20 +143,6 @@ variable {n : ℕ} {I O NQ NR Q R : Type}
     (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n)) (Z : Environment n I O Q R) :
     (all (Q := Q) (R := R) network).Tests party control A C Z ↔ Z.IsPPT party control := by
   simp [all, Tests]
-
-/-- Eligibility under `p.andAdversary P` decomposes into `p.Eligible` and `P`. -/
-@[simp] theorem eligible_andAdversary_iff (p : Profile n I O NQ NR Q R)
-    (P : ExecAdversary n I O NQ NR Q R → Prop)
-    (control : WordPort Q R) (A : ExecAdversary n I O NQ NR Q R) :
-    (p.andAdversary P).Eligible control A ↔ p.Eligible control A ∧ P A := by
-  simp [andAdversary, Eligible, and_assoc]
-
-/-- `andAdversary` leaves test admission unchanged. -/
-@[simp] theorem tests_andAdversary_iff (p : Profile n I O NQ NR Q R)
-    (P : ExecAdversary n I O NQ NR Q R → Prop)
-    (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
-    (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n)) (Z : Environment n I O Q R) :
-    (p.andAdversary P).Tests party control A C Z ↔ p.Tests party control A C Z := Iff.rfl
 
 /-- `andTester` leaves adversary eligibility unchanged. -/
 @[simp] theorem eligible_andTester_iff (p : Profile n I O NQ NR Q R)
@@ -256,19 +237,10 @@ theorem EmulatesOn.mono
   obtain ⟨S, w⟩ := h A (hpE A ha)
   exact ⟨S, w.mono (htE S) (hpT A ha) (htT A S ha w.eligible)⟩
 
-/-- Chain two `EmulatesOn` realizations across asymmetric middle profiles `t₁` and `t₂` whenever
-every `t₁`-eligible simulator and its carried `t₁`-tests satisfy `t₂`. -/
-theorem EmulatesOn.trans_mono {t₁ t₂ : Profile n I O N₂ R₂ Q R}
-    (first : EmulatesOn party control p t₁ X F) (second : EmulatesOn party control t₂ u F G)
-    (htE : ∀ S, t₁.Eligible control S → t₂.Eligible control S)
-    (htT : ∀ A S, p.Eligible control A → t₁.Eligible control S → ∀ C Z,
-      p.Tests party control A C Z →
-      t₁.Tests party control S C Z → t₂.Tests party control S C Z) :
-    EmulatesOn party control p u X G :=
-  (first.mono (fun _ ha => ha) htE (fun _ _ _ _ hz => hz) htT).trans second
-
 /-- Lift a designated dummy-adversary witness to any control port and profile pair `(p, t)` via
-black-box simulator composition `compSim D A`. -/
+black-box simulator composition `compSim D A`. The three premises (`hsim`, `habsorb`, `hcarry`)
+are caller-supplied certificates for eligibility of `compSim D A` and both tester transports
+(mirroring `oneChildWitness`). -/
 theorem Witness.of_dummy
     {net₁ : WordPort (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
     {pDum : Profile n I O N₁ R₁ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
@@ -457,17 +429,18 @@ section ExecHardening
 variable {n : ℕ} {I O N₁ R₁ N₂ R₂ NQ NR Q R : Type}
 
 /-- Reachable replies of the statically routed protocol `F` when interacting with the tester
-after absorbing adversary `A`. Together with `AdversaryCap`, this closes the untruncated
-protocol–adversary–tester feedback loop (`isPPT_exec_of_cuts`). -/
+after absorbing adversary `A` (at either a source real protocol or an ideal functionality). Together
+with `AdversaryCap`, this closes the untruncated protocol–adversary–tester feedback loop
+(`isPPT_exec_of_reachable`). -/
 abbrev ProtocolCap (party : WordPort (Fin n × I) (Option O)) (net : WordPort NQ NR)
     (F : Protocol n I O NQ NR) (A : ExecAdversary n I O NQ NR Q R)
     (C : Finset (Fin n)) (Z : Environment n I O Q R) : Prop :=
   ReplyCap (fun k set => corruptRouter set (F k set)) WordInterface.empty party
     (WordPort.sum party net) C (absorbAdversary C A Z)
 
-/-- Combined reachable reply caps on both interaction boundaries of `exec F A C Z`:
-the adversary–tester link (`AdversaryCap`) and the routed protocol–absorbed-tester link
-(`ProtocolCap`). -/
+/-- Combined reachable reply caps on both interaction boundaries of `exec F A C Z` (source-side
+or ideal-side): the adversary–tester link (`AdversaryCap`) and the routed
+protocol–absorbed-tester link (`ProtocolCap`). -/
 abbrev ExecCap (party : WordPort (Fin n × I) (Option O)) (net : WordPort NQ NR)
     (control : WordPort Q R) (F : Protocol n I O NQ NR) (A : ExecAdversary n I O NQ NR Q R)
     (C : Finset (Fin n)) (Z : Environment n I O Q R) : Prop :=
@@ -485,19 +458,6 @@ theorem ExecCap.of_global {party : WordPort (Fin n × I) (Option O)} {net : Word
     ExecCap party net control F A C Z :=
   ⟨ReplyCap.of_global Z C (hAR.liftRight (iL := WordInterface.net party)),
    ReplyCap.of_global (absorbAdversary C A Z) C hFR.routeCorrupt⟩
-
-/-- The output law of untruncated UC execution `exec F A C Z` is realized by one strict-PPT
-machine in `(1^κ, z)` whenever `F`, `A`, and `Z` are strict PPT, `party` exposes the party index
-in polynomial time, and both interaction boundaries carry reachable reply caps (`ExecCap`). -/
-theorem isPPT_exec_of_cuts {party : WordPort (Fin n × I) (Option O)} {net : WordPort NQ NR}
-    {control : WordPort Q R} {F : Protocol n I O NQ NR} {A : ExecAdversary n I O NQ NR Q R}
-    {C : Finset (Fin n)} {Z : Environment n I O Q R}
-    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (hF : F.IsPPT party net) (hA : A.IsPPT (WordPort.sum party net) control)
-    (hZ : Z.IsPPT party control) (hcap : ExecCap party net control F A C Z) :
-    IsPPT encBool (fun κ z => exec F A C Z κ z) :=
-  isPPT_exec_of_reachable hparty hF hA hZ C hcap.1 hcap.2
 
 namespace Profile
 
@@ -517,15 +477,25 @@ must match the ports and functionality of the enclosing `Witness` or `EmulatesOn
     (F : Protocol n I O NQ NR) : Profile n I O NQ NR Q R :=
   p.andTester (fun A C Z => ExecCap party net control F A C Z)
 
-/-- Canonical opt-in execution-hardened profile for `F` on routed network port
-`WordPort.sum party net`: adversaries satisfy strict PPT and every admitted interaction carries
-`ExecCap`. When `F` is strict PPT and `party` exposes the party index in polynomial time,
-`Witness.isPPT_ideal_exec_of_execCut` certifies that the output law of untruncated `exec F S C Z`
-is realized by one strict-PPT machine; `party`, `net`, `control`, and `F` must match the
-enclosing `Witness` or `EmulatesOn` statement. -/
+/-- Canonical execution-capped profile for `F` on routed network port `WordPort.sum party net`
+(used on either source protocols such as `sigSource` or opt-in hardened ideal targets, tracked in
+#10521): adversaries satisfy strict PPT and every admitted interaction carries `ExecCap`. When `F`
+is strict PPT and `party` exposes the party index in polynomial time, `Witness.isPPT_ideal_exec`
+certifies that the output law of untruncated `exec F S C Z` is realized by one strict-PPT machine;
+`party`, `net`, `control`, and `F` must match the enclosing `Witness` or `EmulatesOn` statement. -/
 @[expose] def execCut (party : WordPort (Fin n × I) (Option O)) (net : WordPort NQ NR)
-    (control : WordPort Q R) (F : Protocol n I O NQ NR) : Profile n I O NQ NR Q R :=
-  (all (WordPort.sum party net)).withExecCap party net control F
+    (control : WordPort Q R) (F : Protocol n I O NQ NR) : Profile n I O NQ NR Q R where
+  network := WordPort.sum party net
+  adversary _ := True
+  tester A C Z := ExecCap party net control F A C Z
+
+/-- Test admission under `p.withAdversaryCap` decomposes into `p.Tests` and `AdversaryCap`. -/
+@[simp] theorem tests_withAdversaryCap_iff (p : Profile n I O NQ NR Q R)
+    (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
+    (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n)) (Z : Environment n I O Q R) :
+    (p.withAdversaryCap party control).Tests party control A C Z ↔
+      p.Tests party control A C Z ∧ AdversaryCap party p.network control A C Z :=
+  tests_andTester_iff p _ party control A C Z
 
 /-- Test admission under `p.withExecCap` decomposes into `p.Tests` and `ExecCap`. -/
 @[simp] theorem tests_withExecCap_iff (p : Profile n I O NQ NR Q R)
@@ -540,8 +510,9 @@ enclosing `Witness` or `EmulatesOn` statement. -/
 @[simp] theorem eligible_execCut_iff (party : WordPort (Fin n × I) (Option O))
     (net : WordPort NQ NR) (control : WordPort Q R) (F : Protocol n I O NQ NR)
     (A : ExecAdversary n I O NQ NR Q R) :
-    (execCut party net control F).Eligible control A ↔ A.IsPPT (WordPort.sum party net) control :=
-  eligible_all_iff (WordPort.sum party net) control A
+    (execCut party net control F).Eligible control A ↔
+      A.IsPPT (WordPort.sum party net) control := by
+  simp [execCut, Eligible]
 
 /-- Test admission under `Profile.execCut` is strict PPT of `Z` together with `ExecCap`. -/
 @[simp] theorem tests_execCut_iff (party : WordPort (Fin n × I) (Option O))
@@ -549,20 +520,21 @@ enclosing `Witness` or `EmulatesOn` statement. -/
     (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n)) (Z : Environment n I O Q R) :
     (execCut party net control F).Tests party control A C Z ↔
       Z.IsPPT party control ∧ ExecCap party net control F A C Z := by
-  simp [execCut]
+  simp [execCut, Tests]
 
 end Profile
 
-/-- A witness targeting a `withExecCap`-hardened ideal profile guarantees that for every admitted
-test, the output law of untruncated ideal execution `exec F S C Z` is realized by one strict-PPT
-machine in `(1^κ, z)` (given `F.IsPPT` and polynomial-time party-index extraction). -/
+/-- A witness whose target profile enforces `ExecCap` guarantees that for every admitted test,
+the output law of untruncated ideal execution `exec F S C Z` is realized by one strict-PPT machine
+in `(1^κ, z)` (given `F.IsPPT` and polynomial-time party-index extraction). -/
 theorem Witness.isPPT_ideal_exec {party : WordPort (Fin n × I) (Option O)}
     {net₂ : WordPort N₂ R₂} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
     {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
     {A : ExecAdversary n I O N₁ R₁ Q R} {S : ExecAdversary n I O N₂ R₂ Q R}
-    (w : Witness party control p (t.withExecCap party net₂ control F) X F A S)
+    (w : Witness party control p t X F A S)
     (htnet : t.network = WordPort.sum party net₂)
+    (htcap : ∀ C Z, t.Tests party control S C Z → ExecCap party net₂ control F S C Z)
     (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
       encBits (encFinite (Fin n)))
     (hF : F.IsPPT party net₂)
@@ -570,25 +542,8 @@ theorem Witness.isPPT_ideal_exec {party : WordPort (Fin n × I) (Option O)}
     (hz : p.Tests party control A C Z) :
     IsPPT encBool (fun κ z => exec F S C Z κ z) := by
   have hS : S.IsPPT (WordPort.sum party net₂) control := htnet ▸ w.eligible.1
-  have hT := (Profile.tests_withExecCap_iff t party net₂ control F S C Z).mp (w.carry C Z hz)
-  exact isPPT_exec_of_cuts hparty hF hS hT.1.1 hT.2
-
-/-- A witness targeting `Profile.execCut party net₂ control F` certifies that for every admitted
-test, the output law of untruncated ideal execution `exec F S C Z` is realized by one strict-PPT
-machine in `(1^κ, z)` (given `F.IsPPT` and polynomial-time party-index extraction). -/
-theorem Witness.isPPT_ideal_exec_of_execCut {party : WordPort (Fin n × I) (Option O)}
-    {net₂ : WordPort N₂ R₂} {control : WordPort Q R}
-    {p : Profile n I O N₁ R₁ Q R}
-    {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
-    {A : ExecAdversary n I O N₁ R₁ Q R} {S : ExecAdversary n I O N₂ R₂ Q R}
-    (w : Witness party control p (Profile.execCut party net₂ control F) X F A S)
-    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (hF : F.IsPPT party net₂)
-    {C : Finset (Fin n)} {Z : Environment n I O Q R}
-    (hz : p.Tests party control A C Z) :
-    IsPPT encBool (fun κ z => exec F S C Z κ z) :=
-  w.isPPT_ideal_exec rfl hparty hF hz
+  have hT := w.carry C Z hz
+  exact isPPT_exec_of_reachable hparty hF hS hT.1 (htcap C Z hT).1 (htcap C Z hT).2
 
 /-- Upgrade any designated witness to carry `ExecCap` on the ideal target profile when the
 simulator satisfies `ExecCap` against `F` on every admitted test. -/
@@ -603,20 +558,6 @@ theorem Witness.withIdealExecCap {party : WordPort (Fin n × I) (Option O)}
   w.mono (fun hs => hs) (fun _ _ hz => hz)
     (fun C Z hz ht => (Profile.tests_withExecCap_iff t party net₂ control F S C Z).mpr
       ⟨ht, hcap C Z hz⟩)
-
-/-- Upgrade any designated witness whose ideal functionality `F` and simulator `S` are globally
-reply-bounded to carry `ExecCap` unconditionally on the ideal target profile. -/
-theorem Witness.withGlobalIdealExecCap {party : WordPort (Fin n × I) (Option O)}
-    {net₂ : WordPort N₂ R₂} {control : WordPort Q R}
-    {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
-    {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
-    {A : ExecAdversary n I O N₁ R₁ Q R} {S : ExecAdversary n I O N₂ R₂ Q R}
-    (w : Witness party control p t X F A S)
-    (hFR : Machine.IsReplyBounded F WordInterface.empty (WordInterface.protocol party net₂))
-    (hSR : Machine.IsReplyBounded S (WordInterface.net (WordPort.sum party net₂))
-      (WordInterface.net control)) :
-    Witness party control p (t.withExecCap party net₂ control F) X F A S :=
-  w.withIdealExecCap fun C Z _ => ExecCap.of_global hFR hSR C Z
 
 end ExecHardening
 end Cslib.Crypto.Protocols.UC.Computational

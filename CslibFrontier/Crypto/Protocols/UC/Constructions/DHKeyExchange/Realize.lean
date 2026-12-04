@@ -563,10 +563,8 @@ predicates beyond strict PPT. -/
 @[expose] def dhTarget (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     (AdvQ AdvR : Type) :
     Computational.Profile 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
-      AdvQ AdvR where
-  network := dhIdealNetPort F descDecoder
-  adversary _ := True
-  tester _ _ _ := True
+      AdvQ AdvR :=
+  Computational.Profile.all (dhIdealNetPort F descDecoder)
 
 /-- The dummy adversary is unconditionally eligible under `dhSource`. -/
 theorem dhSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)

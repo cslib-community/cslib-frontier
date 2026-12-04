@@ -32,17 +32,16 @@ Strict private `module` client (0 public declarations) exercising:
    because its `κ + 1` doubling loop reaches reply length `2 ^ (κ + 1) + 1`. By contrast, the
    benign `constPingSim` satisfies `ExecCap`, upgrading via `Witness.withIdealExecCap` and
    certifying that the output law of untruncated `exec echoIdeal constPingSim ∅ singlePingEnv` is
-   realized by one strict-PPT machine via `Witness.isPPT_ideal_exec_of_execCut`.
-2. **Non-degenerate relaying witness (`ExecCap.of_global` & `Witness.withGlobalIdealExecCap`):**
+   realized by one strict-PPT machine via `Witness.isPPT_ideal_exec`.
+2. **Non-degenerate relaying witness (`ExecCap.of_global` & `Witness.withIdealExecCap`):**
    against globally reply-bounded `bitEchoProto` and non-constant environment `auxBitEnv` (which
    relays `z.headD false` through the adversary to party `0`, producing `[true] ↦ true` and
    `[false] ↦ false`), distinct simulator `loggingBoolSim ≠ idBoolAdv` upgrades unconditionally
-   into `Profile.execCut` via `Witness.withGlobalIdealExecCap` and certifies `IsPPT encBool` via
-   `Witness.isPPT_ideal_exec_of_execCut`.
+   via `Witness.withIdealExecCap` + `ExecCap.of_global` and certifies `IsPPT encBool` via
+   `Witness.isPPT_ideal_exec`.
 3. **Profile monotonicity, asymmetric transitivity, and dummy lifting:** exercises `Profile.all`,
-   `.andAdversary`, `.andTester`, `.withAdversaryCap`, `.execCut`, `EmulatesOn.trans_mono`
-   (invoking `EmulatesOn.mono` / `Witness.mono`), and `EmulatesOn.of_dummy_witness` (invoking
-   `Witness.of_dummy`).
+   `.andTester`, `.withAdversaryCap`, `.withExecCap`, `.execCut`, `EmulatesOn.mono` /
+   `Witness.mono`, and `EmulatesOn.of_dummy_witness` (invoking `Witness.of_dummy`).
 -/
 
 set_option linter.privateModule false
@@ -465,7 +464,7 @@ private theorem constPingSim_execCap :
   change (true :: ([] : List Bool)).length ≤ 1
   simp only [List.length_cons, List.length_nil, le_refl]
 
-/-- Positive `ExecCap` upgrade + `Witness.isPPT_ideal_exec_of_execCut`: upgrading a witness for
+/-- Positive `ExecCap` upgrade + `Witness.isPPT_ideal_exec`: upgrading a witness for
 `constPingSim` with `Witness.withIdealExecCap` certifies that the output law of untruncated
 `exec echoIdeal constPingSim ∅ singlePingEnv` is realized by one strict-PPT machine. -/
 example :
@@ -478,15 +477,16 @@ example :
        hz.1,
      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
   have hw1 : Witness echoPartyPort unitPort p
-      (Profile.execCut echoPartyPort msgPort unitPort echoIdeal)
+      ((Profile.all echoNetPort).withExecCap echoPartyPort msgPort unitPort echoIdeal)
       echoIdeal echoIdeal constPingSim constPingSim :=
     hw0.withIdealExecCap fun C Z hz => by
       obtain ⟨rfl, rfl⟩ := hz.2.2
       exact constPingSim_execCap
-  exact hw1.isPPT_ideal_exec_of_execCut (WordPort.computable_partyIndex msgPort) echoIdeal_isPPT
+  exact hw1.isPPT_ideal_exec rfl (fun _ _ hT => hT.2.2)
+    (WordPort.computable_partyIndex msgPort) echoIdeal_isPPT
     ⟨singlePingEnv_isPPT, trivial, rfl, rfl⟩
 
-/-! ### 2. Non-degenerate relaying witness (`withGlobalIdealExecCap` & `ExecCap.of_global`) -/
+/-! ### 2. Non-degenerate relaying witness (`Witness.withIdealExecCap` & `ExecCap.of_global`) -/
 
 /-- Globally reply-bounded protocol echoing one bit per party input. -/
 private def bitEchoProto : Protocol 2 Bool Bool Unit Unit := fun _ _ =>
@@ -673,9 +673,9 @@ private theorem auxBitEnv_isPPT : auxBitEnv.IsPPT bitPartyPort boolPort := by
     exact (Functor.map_map (f := WordOracleComp (Unit ⊕ Unit)) _ _ _).trans
       (map_eq_bind_pure_comp (m := WordOracleComp (Unit ⊕ Unit)) _ _))
 
-/-- Non-degenerate global-cap upgrade (`Witness.withGlobalIdealExecCap` + `ExecCap.of_global` +
-`Witness.isPPT_ideal_exec_of_execCut`): distinct `loggingBoolSim ≠ idBoolAdv` reproduces the
-non-constant output `z.headD false` on `auxBitEnv` across all `C` and certifies `IsPPT encBool`. -/
+/-- Non-degenerate global-cap upgrade (`Witness.withIdealExecCap` + `ExecCap.of_global` +
+`Witness.isPPT_ideal_exec`): distinct `loggingBoolSim ≠ idBoolAdv` reproduces the non-constant
+output `z.headD false` on `auxBitEnv` across all `C` and certifies `IsPPT encBool`. -/
 example :
     loggingBoolSim ≠ idBoolAdv ∧
     (exec bitEchoProto loggingBoolSim ∅ auxBitEnv 0 [true]).eval true = 1 ∧
@@ -721,47 +721,53 @@ example :
          exact congrArg (fun E => (exec bitEchoProto (dummyAdversary 2 _ _) C E κ z).eval)
            (funext fun κ' => funext fun z' => (habs_id C κ' z').trans (habs_log C κ' z').symm)⟩
   have hw1 : Witness bitPartyPort boolPort p
-      (Profile.execCut bitPartyPort unitPort boolPort bitEchoProto)
+      ((Profile.all bitNetPort).withExecCap bitPartyPort unitPort boolPort bitEchoProto)
       bitEchoProto bitEchoProto idBoolAdv loggingBoolSim :=
-    hw0.withGlobalIdealExecCap bitEchoProto_isReplyBounded loggingBoolSim_isReplyBounded
+    hw0.withIdealExecCap fun C Z _ =>
+      ExecCap.of_global bitEchoProto_isReplyBounded loggingBoolSim_isReplyBounded C Z
   exact ⟨loggingBoolSim_ne_idBoolAdv,
     by rw [heval_log]; simp [ProbComp.eval_pure],
     by rw [heval_log]; simp [ProbComp.eval_pure],
-    hw1.isPPT_ideal_exec_of_execCut (WordPort.computable_partyIndex boolPort) bitEchoProto_isPPT
-      ⟨auxBitEnv_isPPT, trivial, rfl⟩⟩
+    hw1.isPPT_ideal_exec rfl (fun _ _ hT => hT.2.2) (WordPort.computable_partyIndex boolPort)
+      bitEchoProto_isPPT ⟨auxBitEnv_isPPT, trivial, rfl⟩⟩
 
-/-! ### 3. Profile monotonicity (`EmulatesOn.mono`, `trans_mono`) and dummy lifting -/
+/-! ### 3. Profile monotonicity (`EmulatesOn.mono`) and dummy lifting -/
 
-/-- Asymmetric intermediate profiles `t₁` (carrying `ExecCap`) and `t₂` (`Profile.all`) chain
-cleanly through `EmulatesOn.trans_mono`. -/
+/-- Asymmetric intermediate profiles `t₁` (carrying `Profile.execCut`) and `t₂` (`Profile.all`)
+chain cleanly through `EmulatesOn.mono` and `EmulatesOn.trans`. -/
 example :
-    let p := ((Profile.all echoNetPort).andAdversary (fun A => A = constPingSim)).andTester
-      (fun _ C Z => C = ∅ ∧ Z = singlePingEnv)
+    let p : Profile 2 (List Bool) (List Bool) (List Bool) (List Bool) Unit Unit :=
+      { network := echoNetPort
+        adversary := fun A => A = constPingSim
+        tester := fun _ C Z => C = ∅ ∧ Z = singlePingEnv }
     let t₂ := Profile.all echoNetPort
     EmulatesOn echoPartyPort unitPort p t₂ echoIdeal echoIdeal := by
   intro p t₂
   let t₁ := Profile.execCut echoPartyPort msgPort unitPort echoIdeal
   have h1 : EmulatesOn echoPartyPort unitPort p t₁ echoIdeal echoIdeal := by
     intro A hA
-    obtain ⟨_, rfl⟩ := hA.2
+    obtain ⟨_, rfl⟩ := hA
     exact ⟨constPingSim,
       ⟨(Profile.eligible_execCut_iff echoPartyPort msgPort unitPort echoIdeal constPingSim).mpr
           constPingSim_isPPT,
        fun C Z hz => by
-         obtain ⟨rfl, rfl⟩ := hz.2.2
+         obtain ⟨rfl, rfl⟩ := hz.2
          exact (Profile.tests_execCut_iff echoPartyPort msgPort unitPort echoIdeal constPingSim
            ∅ singlePingEnv).mpr ⟨singlePingEnv_isPPT, constPingSim_execCap⟩,
        fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩⟩
   have h2 : EmulatesOn echoPartyPort unitPort t₂ t₂ echoIdeal echoIdeal :=
     fun A hA => ⟨A, hA, fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
-  exact h1.trans_mono h2
+  exact (h1.mono (fun _ ha => ha)
     (fun S hS => (Profile.eligible_all_iff echoNetPort unitPort S).mpr hS.1)
+    (fun _ _ _ _ hz => hz)
     (fun _ S _ _ C Z _ ht => (Profile.tests_all_iff echoNetPort echoPartyPort unitPort S C Z).mpr
-      ht.1)
+      ht.1)).trans h2
 
 /-- `EmulatesOn.of_dummy_witness` lifts the dummy witness for `echoIdeal` across `constPingSim`. -/
 example :
-    let p := (Profile.all echoNetPort).andAdversary (fun A => A = constPingSim)
+    let p : Profile 2 (List Bool) (List Bool) (List Bool) (List Bool) Unit Unit :=
+      { network := echoNetPort, adversary := fun A => A = constPingSim,
+        tester := fun _ _ _ => True }
     EmulatesOn echoPartyPort unitPort p (Profile.all echoNetPort) echoIdeal echoIdeal := by
   intro p
   let pDum : Profile 2 (List Bool) (List Bool) (List Bool) (List Bool)
@@ -775,14 +781,14 @@ example :
      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
   exact EmulatesOn.of_dummy_witness hDum
     (fun A hA => by
-      obtain ⟨_, rfl⟩ := (Profile.eligible_andAdversary_iff _ _ _ _).mp hA
+      obtain ⟨_, rfl⟩ := hA
       exact (Profile.eligible_all_iff echoNetPort unitPort _).mpr
         (constPingSim_isPPT.comp_of_replyBounded_subsingleton
           (Adversary.isPPT_dummyAdversary 2 echoNetPort)
           (Machine.isReplyBounded_id (WordInterface.net echoNetPort))
           (fun _ _ => inferInstanceAs (Subsingleton PUnit))))
     (fun A hA C Z hz => by
-      obtain ⟨_, rfl⟩ := (Profile.eligible_andAdversary_iff _ _ _ _).mp hA
+      obtain ⟨_, rfl⟩ := hA
       refine ⟨hz.1.absorbAdversary constPingSim_isPPT
         ⟨fun _ => (unitPort.reply ()).length, PolyBounded.const _, fun _ _ _ _ _ => le_rfl⟩ C,
         trivial, trivial⟩)

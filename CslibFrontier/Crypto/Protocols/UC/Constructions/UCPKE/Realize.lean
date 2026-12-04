@@ -118,10 +118,8 @@ open scoped NNReal
 /-- Library construction (no cited definition): ideal-world computational UC profile for `fpke`,
 unconstrained beyond strict PPT of the simulator and environment. -/
 @[expose] def pkeTargetProfile (Q R : Type) :
-    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R where
-  network := pkeIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R :=
+  Computational.Profile.all pkeIdealNetPort
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 

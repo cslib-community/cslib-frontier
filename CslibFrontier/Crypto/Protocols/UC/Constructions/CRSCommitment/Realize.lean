@@ -825,19 +825,15 @@ testers that satisfy `Computational.AdversaryCap` (the reply cap that lets the a
 absorbed into the DDH distinguisher `fixedCRSRun`). -/
 @[expose] def crsCommitSource {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR where
-  network := crsCommitRealNetPort
-  adversary _ := True
-  tester A C Z := Computational.AdversaryCap fcomPartyPort crsCommitRealNetPort control A C Z
+      AdvQ AdvR :=
+  (Computational.Profile.all crsCommitRealNetPort).withAdversaryCap fcomPartyPort control
 
 /-- Ideal-world computational UC profile for `fcom.toProtocol` over arbitrary control port types
 (#8377, #5293). It uses `fcomIdealNetPort` and imposes no condition other than strict PPT. -/
 @[expose] def crsCommitTarget (AdvQ AdvR : Type) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR where
-  network := fcomIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+      (Option CommitmentOutput) AdvQ AdvR :=
+  Computational.Profile.all fcomIdealNetPort
 
 /-- The dummy adversary is eligible under `crsCommitSource`. -/
 theorem crsCommitSource_eligible_dummy :
@@ -869,7 +865,7 @@ theorem crsCommitSource_tests_dummy (C : Finset (Fin 2))
     (crsCommitSource crsCommitRealNetPort).Tests fcomPartyPort crsCommitRealNetPort
       (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
         (RoutedNetR CommitmentOutput CRSCommitFullNetR)) C Z :=
-  ⟨hZ, crsCommitSource_adversaryCap_dummy C Z⟩
+  ⟨hZ, trivial, crsCommitSource_adversaryCap_dummy C Z⟩
 
 /-! ### Closeness for every corruption set and the designated witnesses -/
 
@@ -922,7 +918,7 @@ private theorem crsCommit_close_compSim (F : PrimeOrderGroupFamily) (d : ℕ →
       exec fcom.toProtocol (crsCommitSim F d) C (absorbAdversary C A Z) :=
     funext fun κ => funext fun z => exec_compSim fcom.toProtocol (crsCommitSim F d) A C Z κ z
   rw [hreal, hideal]
-  obtain ⟨capA, hcapPoly, hcapReach⟩ := hZ.2
+  obtain ⟨capA, hcapPoly, hcapReach⟩ := hZ.2.2
   have hAZ : (absorbAdversary C A Z).IsPPT fcomPartyPort crsCommitRealNetPort :=
     hZ.1.link_of_reachable (hA.1.liftAdversary (party := fcomPartyPort)) C capA hcapPoly hcapReach
   exact crsCommit_close_dummy F d hddh C (absorbAdversary C A Z) fun _ hdraw =>
