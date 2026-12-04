@@ -11,9 +11,11 @@ with the same body is not listed. Reviewers name these in the review record (pol
 "Review record"). Proofs over `--warn-over` (default `200`, `0` disables) that the change adds,
 pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
 highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
-untracked working-tree files (`include_untracked=False`). The list is advisory: it always exits 0.
-With `--github` it also writes the job summary and emits up to `--limit` (default `10`) `::warning`
-annotations to stdout.
+untracked working-tree files (`include_untracked=False`). When any changed file adds more than
+`LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary
+table for the files crossing that threshold. The list is advisory: it
+always exits 0. With `--github` it also writes the job summary and emits up to `--limit` (default
+`10`) `::warning` annotations to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -52,6 +54,8 @@ LONG_PROOF = 60  # policy/review.md, "Review record", item 4
 LONG_GROWTH = 10
 COMPRESSION_PASS_PROOF = 200  # policy/workflow.md, "Authoring and compressing long proofs"
 DEFAULT_WARNING_LIMIT = 10
+FILE_SUMMARY_LIMIT = 15
+LARGE_FILE_DELTA = 100
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -435,9 +439,10 @@ def report_changes(
     deltas = _proof_deltas(old, new)
     rows = _select_long_proofs(deltas, LONG_PROOF)
     severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
+    per_file, _ = file_totals(old, new)
     blocks: list[str] = []
     if severe:
-        delta_by_file = {item["file"]: item for item in file_totals(old, new)[0]}
+        delta_by_file = {item["file"]: item for item in per_file}
         warn_lines = [
             f"### Compression-pass target (> {warn_over} lines, advisory)\n\n"
             f"{len(severe)} added or lengthened proofs over {warn_over} lines; run a post-green "
@@ -458,6 +463,42 @@ def report_changes(
     lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
               for row in rows]
     blocks.append("\n".join(lines))
+
+    large_delta_files = sorted(
+        (item for item in per_file if item["delta"] > LARGE_FILE_DELTA),
+        key=lambda item: (-item["delta"], item["file"]),
+    )
+    if large_delta_files:
+        total_before = sum(item["before_lines"] for item in per_file)
+        total_after = sum(item["after_lines"] for item in per_file)
+        total_delta = total_after - total_before
+        summary_lines = [
+            "### Per-file proof-body summary (advisory)\n",
+            f"Net proof-body lines across {len(per_file)} changed file(s): "
+            f"{total_before} -> {total_after} ({total_delta:+d}); "
+            f"{len(large_delta_files)} file(s) adding > {LARGE_FILE_DELTA} lines.",
+        ]
+        if not rows:
+            summary_lines.append(
+                f"Note: {len(large_delta_files)} file(s) add > {LARGE_FILE_DELTA} net proof-body "
+                f"lines despite 0 added or lengthened proofs > {LONG_PROOF} lines."
+            )
+        shown = large_delta_files[:FILE_SUMMARY_LIMIT]
+        summary_lines.append("")
+        summary_lines.append("| File | Proof lines (before -> after) | Delta |")
+        summary_lines.append("|---|---|---|")
+        for item in shown:
+            summary_lines.append(
+                f"| `{item['file']}` | {item['before_lines']} -> {item['after_lines']} "
+                f"| {item['delta']:+d} |"
+            )
+        if len(large_delta_files) > FILE_SUMMARY_LIMIT:
+            summary_lines.append(
+                f"\nShowing top {FILE_SUMMARY_LIMIT} of {len(large_delta_files)} files adding "
+                f"> {LARGE_FILE_DELTA} net proof-body lines."
+            )
+        blocks.append("\n".join(summary_lines))
+
     report = "\n\n".join(blocks) + "\n"
     print(report, end="")
     if github and os.environ.get("GITHUB_STEP_SUMMARY"):
