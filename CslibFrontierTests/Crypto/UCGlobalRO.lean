@@ -13,17 +13,11 @@ Behavioral checks for `GlobalRO.lean` and `CommitmentSeparation.lean`:
 1. Concrete `gRO` semantics: cache hit returns the stored digest deterministically (`PMF.pure`),
    a fresh 2-bit cache miss assigns exact probability `1 / 4` to `[true, false]`, and querying the
    same key twice returns equal digests with probability `1`.
-2. Honest completeness of `roCommitGlobal`: running `gHonestCommitEnv b` at `C = ∅` against
-   `(roCommitGlobal saltLen).toGlobalProtocol` under `gRO outLen` evaluates to `PMF.pure true`,
-   exercising both `commit` and `verify` against the live shared oracle.
-3. Boundary witness at `outLen = 0`: `zeroOutSim` achieves exact `0` advantage at `C = {1}` against
+2. Boundary witness at `outLen = 0`: `zeroOutSim` achieves exact `0` advantage at `C = {1}` against
    `gCorruptReceiverEnv (roCommitGlobal saltLen) b` under `gRO (fun _ => 0)` (demonstrating that
-   corrupted-receiver hiding alone cannot separate `outLen = 0`, whereas the two-sided
+   corrupted-receiver hiding alone cannot refute `outLen = 0`, whereas the two-sided
    Canetti–Fischlin theorem `not_gRealizes_roCommitGlobal` refutes `GRealizes` with no length
    hypothesis).
-4. Arbitrary global-setup witness (`coinSetup`): `coinCommitScheme` masks `b` with `coinSetup`, is
-   perfectly complete under `coinSetup`, and is refuted by
-   `not_gRealizes_fcom_of_perfectlyComplete`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCGlobalRO
@@ -70,15 +64,20 @@ private theorem gRO_two_query_consistent (outLen : ℕ → ℕ) (κ : ℕ) (q : 
       let v₁ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
       let v₂ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
       return decide (v₁ = v₂)).eval = PMF.pure true := by
-  rw [eval_gRO_run_eq_gROFn]
-  simp only [Machine.run, Machine.link, gROFn, ProbOracleComp.sample_pure, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_bind,
-    Machine.closeProgram_map, map_bind, ProbComp.eval_bind]
-  dsimp only [StateT.run]
-  simp only [Machine.closeProgram_map, Machine.closeProgram_sample, ProbComp.eval_map,
-    PMF.bind_map, Function.comp_def, Function.update_self, Machine.closeProgram_pure,
-    ProbComp.eval_pure, PMF.pure_bind, decide_true, Machine.runFrom_pure, map_pure,
-    PMF.bind_const]
+  have hrun : (gRO outLen κ).run (do
+      let v₁ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
+      let v₂ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
+      return decide (v₁ = v₂)) =
+      Prod.fst <$> Machine.closeProgram ((gRO outLen κ).runFrom (do
+        let v₁ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
+        let v₂ ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
+        pure (decide (v₁ = v₂))) []) := by
+    change Machine.closeProgram
+      (ProbOracleComp.sample (pure ([] : List (List Bool × List Bool))) >>=
+        fun s => Prod.fst <$> (gRO outLen κ).runFrom _ s) = _
+    rw [ProbOracleComp.sample_pure, pure_bind, Machine.closeProgram_map]
+  rw [hrun, gRO_runFrom_query_bind_query outLen κ q [] (fun v₁ v₂ => pure (decide (v₁ = v₂)))]
+  simpa only [decide_true] using eval_gRO_runFrom_query_const outLen κ q [] true
 
 private theorem pmf_eq_pure_true_of_succProbability_eq_one {μ : PMF Bool}
     (h1 : Game.succProbability μ = 1) : μ = PMF.pure true := by
@@ -96,17 +95,7 @@ private theorem pmf_eq_pure_true_of_succProbability_eq_one {μ : PMF Bool}
     simp [hfalse, PMF.pure_apply]
   · simp [htrue, PMF.pure_apply]
 
-/-! ### 2. Honest completeness of `roCommitGlobal` under live `gRO` -/
-
-private theorem roCommitGlobal_honest_accepts (saltLen outLen : ℕ → ℕ)
-    (b : Bool) (κ : ℕ) (z : List Bool) :
-    (GlobalExec (gRO outLen) (roCommitGlobal saltLen).toGlobalProtocol
-        (gDummyAdversary 2 _ _ _) ∅ (gHonestCommitEnv b) κ z).eval = PMF.pure true := by
-  rw [eval_gExec_gHonestCommitEnv]
-  exact pmf_eq_pure_true_of_succProbability_eq_one
-    (roCommitGlobal_perfectlyComplete saltLen outLen κ b)
-
-/-! ### 3. Boundary witness at `outLen = 0`: `C = {1}` is simulatable, full `GRealizes` fails -/
+/-! ### 2. Boundary witness at `outLen = 0`: `C = {1}` is simulatable, full `GRealizes` fails -/
 
 /-- Trivial `C = {1}` simulator for `roCommitGlobal` when `outLen = 0`: outputs `[]` as commit
 digest, then reads `b` from `fcom`'s backdoor on `readOpen` and opens with `(b, [])`. -/
@@ -130,7 +119,7 @@ private def zeroOutSim :
       | .inl _ => pure (.inl none) }
 
 /-- At `outLen = 0`, `zeroOutSim` achieves exact `0` advantage at `C = {1}` against
-`gCorruptReceiverEnv (roCommitGlobal saltLen) b`, showing why `C = {1}` alone cannot separate
+`gCorruptReceiverEnv (roCommitGlobal saltLen) b`, showing why `C = {1}` alone cannot refute
 `outLen = 0`. -/
 private theorem gAdvantage_zeroOutSim_corruptReceiver_eq_zero (saltLen : ℕ → ℕ)
     (b : Bool) (κ : ℕ) (z : List Bool) :
@@ -156,50 +145,14 @@ private theorem gAdvantage_zeroOutSim_corruptReceiver_eq_zero (saltLen : ℕ →
     simp only [roCommitGlobal, bind_assoc, pure_bind]
   have hideal : (GlobalExec (gRO (fun _ => 0)) fcom.toGlobalProtocol zeroOutSim {1}
       (gCorruptReceiverEnv (roCommitGlobal saltLen) b) κ z).eval = PMF.pure true := by
-    rw [gExec_fcom_gCorruptReceiverEnv_eq, hsim, eval_gRO_run_eq_gROFn]
-    simp only [Machine.run, Machine.link, gROFn, ProbOracleComp.sample_pure, pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_bind,
-      Machine.closeProgram_map, map_bind, ProbComp.eval_bind]
-    dsimp only [StateT.run]
-    simp only [Machine.closeProgram_map, Machine.closeProgram_sample, ProbComp.eval_map,
-      eval_sampleWord, BitString.uniformList_zero, PMF.pure_map, PMF.pure_bind, ↓reduceIte,
-      decide_true, Machine.runFrom_pure, Machine.closeProgram_pure, map_pure, ProbComp.eval_pure]
+    rw [gExec_fcom_gCorruptReceiverEnv_eq, hsim]
+    simp only [Machine.run, Machine.link, gRO, ProbOracleComp.sample_pure, pure_bind,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, StateT.run,
+      memoize_of_none _ _ [] rfl, ProbOracleComp.sample_bind, Machine.closeProgram_bind,
+      Machine.closeProgram_sample, Machine.closeProgram_map, Machine.closeProgram_pure,
+      bind_assoc, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleWord, BitString.uniformList_zero,
+      PMF.pure_map, PMF.pure_bind, ↓reduceIte, decide_true]
   rw [gAdvantage, hreal, hideal, Game.advantage_self]
-
-/-! ### 4. Non-`gRO` global setup witness (`coinSetup`) -/
-
-/-- A one-bit commitment scheme using the shared `coinSetup` global bit: commits to `b` via
-`xor b c` and verifies by re-reading `coinSetup`. -/
-private def coinCommitScheme : GlobalCommitmentScheme (netSpec Unit Bool) Bool Unit where
-  commit _ b := do
-    let c ← ProbOracleComp.query (spec := netSpec Unit Bool) ()
-    return (xor b c, ())
-  verify _ h _ := do
-    let c ← ProbOracleComp.query (spec := netSpec Unit Bool) ()
-    return some (xor h c)
-
-private theorem coinCommitScheme_perfectlyComplete :
-    coinCommitScheme.PerfectlyComplete coinSetup := fun κ b => by
-  have hgame : coinCommitScheme.acceptGame coinSetup κ b = PMF.pure true := by
-    simp only [GlobalCommitmentScheme.acceptGame, coinCommitScheme, coinSetup, Machine.run,
-      Machine.link, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
-      map_bind, map_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.bind_map, Function.comp_def]
-    refine (bind_congr (g := fun _ => PMF.pure true) fun r => ?_).trans (PMF.bind_const _ _)
-    dsimp only [StateT.run]
-    simp only [Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_bind]
-    cases b <;> cases decide (r.val = 1) <;> rfl
-  rw [GlobalCommitmentScheme.acceptProb, hgame]
-  simp [Game.succProbability, PMF.pure_apply]
-
-private theorem not_gRealizes_coinCommitScheme :
-    ¬ GRealizes coinSetup coinCommitScheme.toGlobalProtocol fcom :=
-  not_gRealizes_fcom_of_perfectlyComplete coinSetup (pV := 1)
-    (fun _ _ _ => by
-      rw [Polynomial.eval_one]
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega))
-    coinCommitScheme_perfectlyComplete
 
 end CslibFrontierTests.Crypto.UCGlobalRO

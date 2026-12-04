@@ -806,7 +806,9 @@ theorem gAdvantage_gCompSim_dummy (G : GlobalSetup GSpec)
 
 /-! #### Budgets for dummy adversary, black-box simulator, and absorbed environment -/
 
-private theorem isQueryBounded_liftNetWithG
+/-- Lifting a network+`GSpec` program into the protocol+`GSpec` interface preserves its call
+budget. -/
+theorem isQueryBounded_liftNetWithG
     {program : ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) α} {m : ℕ}
     (h : program.IsQueryBounded m) :
     (liftNetWithG (n := n) (In := In) (Out := Out) program).IsQueryBounded m := by
@@ -842,7 +844,8 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inl e => h.2 e s
     | .inr i => isQueryBounded_stateT_lift_query (Sum.inr i) s (Nat.le_add_left 1 t)⟩
 
-private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+/-- Forwarding a right interface `I` through `shareRight` adds at most `1` call per activation. -/
+theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s

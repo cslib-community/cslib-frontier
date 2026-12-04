@@ -13,36 +13,43 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF
 
 /-!
-# Impossibility of UC Bit Commitment with Shared Global Setup
+# Impossibility of UC Bit Commitment with Caller-Oblivious Shared Global Setup
 
 This module lifts the plain-model Canetti–Fischlin impossibility of UC bit commitment
 (`CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment`, adapting [CanettiFischlin2001],
-Theorem 6) to the shared global-setup execution model (`GlobalSetup`, `GRealizes`, `GRealizesWithin`
-of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`), and specializes the result unconditionally to
-the standard hash-based commitment protocol `roCommitGlobal` in the shared global random oracle
-model (`gRO`).
+Theorem 6) to the caller-oblivious shared global-setup execution model (`GlobalSetup`, `GRealizes`,
+`GRealizesWithin` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`), and specializes the result
+unconditionally to the hash-based commitment protocol `roCommitGlobal` in the shared global
+random oracle model (`gRO`).
 
 ## Scope and classification
 
-* **Adaptation and special case of known impossibilities:** In the plain model,
+* **Adaptation, special case, and caller-oblivious model boundary:** In the plain model,
   [CanettiFischlin2001] (Theorem 6, ePrint 2001/055) proves that no bilateral terminating protocol
   UC-realizes $\mathcal{F}_{\mathrm{com}}$ (`fcom`). In the global-setup setting introduced by
-  [CanettiDPW2007] (primary text not inspected; no theorem number is claimed from it), a shared
-  global setup `G` whose interface the environment and simulator query on equal footing gives the
-  simulator no interposition advantage over the environment, so the same equivocation-by-simulation
-  argument carries over verbatim for every `G : GlobalSetup GSpec`.
+  [CanettiDPW2007] (primary text not inspected; no theorem number is claimed from it), this module
+  works in the **caller-oblivious** `GlobalSetup` model of `GlobalSetup.lean`, where the protocol,
+  simulator, and environment all access one shared `GSpec` port with no caller identity
+  (identity-bound setups such as an augmented CRS are outside this model). Under any such
+  caller-oblivious `G : GlobalSetup GSpec`, the simulator has no interposition or caller-identity
+  advantage over the environment, so the same equivocation-by-simulation argument carries over
+  verbatim for every `G : GlobalSetup GSpec`.
 * **Library scope:** Like `CslibFrontier/Crypto/Protocols/UC/Impossibility/Commitment.lean`, this
   module treats two-party one-commit, one-open schemes
   (`GlobalCommitmentScheme GSpec CommitMsg OpenMsg`) in this library's statistical, call-bounded,
   fixed-party, static-corruption port model (`GlobalSetup.lean`), with a single simulator family
   chosen before the environment and a constant asymptotic completeness gap
-  `1 + c ≤ acceptProb G κ false + acceptProb G κ true`. General bilateral interactive protocols and
-  polynomial-time ITM security remain outside scope.
-* **Relation to existing global-setup separations:** `GlobalSetup.lean` already establishes the
-  local-vs-global separation `not_gRealizes_coinSetup` for a single-party coin-reading protocol.
-  This module establishes the two-party commitment impossibility for arbitrary global setups `G`
+  `1 + c ≤ acceptProb G κ false + acceptProb G κ true`. General bilateral interactive protocols,
+  identity-bound global setups, and polynomial-time ITM security remain outside scope.
+* **Relation to existing global-setup and local-`fro` results:** `GlobalSetup.lean` already
+  establishes `not_gRealizes_coinSetup` for a single-party coin-reading protocol. This module
+  establishes the two-party commitment impossibility for every caller-oblivious global setup `G`
   (including `gRO outLen` for every `outLen : ℕ → ℕ`, with no length hypothesis) by lifting the
-  two-sided `C = {1}` / `C = {0}` equivocation argument.
+  two-sided `C = {1}` / `C = {0}` equivocation argument. In contrast, the local-`fro` counterpart
+  `realizes_roCommit` (`CslibFrontier/Crypto/Protocols/UC/Constructions/ROCommitment.lean`) realizes
+  `fcom` positively when salt and output lengths grow (`κ ≤ saltBits κ` and `κ ≤ outBits κ`
+  eventually), using `ℕ`-valued `froDyadic` / `dyadicSample` rather than the `List Bool`-valued
+  `gRO` / `BitString.sampleWord` setup formalized here.
 
   The proof lifts `fcomCommittedView` and `fcomLocked` from
   `CslibFrontier/Crypto/Protocols/UC/Impossibility/Commitment.lean` via `liftEmptyMachine GSpec`:
@@ -52,12 +59,12 @@ model (`gRO`).
     against the same shared `GSpec` port.
   - Before running `G κ`, real `C = {0}` and ideal `C = {1}` reduce to the identical
     `ProbOracleComp GSpec Bool` program (`gSimulatedTranscriptGame`), giving literal `ProbComp`
-    equality for **every** global setup `G`.
+    equality for **every** caller-oblivious global setup `G`.
   - In ideal `C = {0}`, post-prefix states are either `.idle` or locked via `fcomLocked`, so ideal
     acceptance on `false` and `true` sums to at most `1`.
   - Specializing to `roCommitGlobal` (whose `PerfectlyComplete (gRO outLen)` holds for every
-    `saltLen`, `outLen`, including `outLen = 0`) yields `not_gRealizesWithin_roCommitGlobal` and
-    `not_gRealizes_roCommitGlobal` with no length assumption.
+    `saltLen`, `outLen`, including `outLen = 0`) yields `not_gRealizes_roCommitGlobal` with no
+    length assumption.
 
 ## Main definitions
 
@@ -82,22 +89,25 @@ model (`gRO`).
   exact program equality reducing ideal `C = {1}` simulation and real `C = {0}` equivocation to
   `gSimulatedTranscriptGame` for every global setup `G`.
 * `Cslib.Crypto.Protocols.UC.gAcceptProb_add_le_one_add_gAdvantage`: quantitative Canetti–Fischlin
-  trade-off for arbitrary global setup `G`.
+  trade-off for arbitrary caller-oblivious global setup `G`.
 * `Cslib.Crypto.Protocols.UC.not_gEmulatesDummyWithin_fcom`,
   `Cslib.Crypto.Protocols.UC.not_gRealizesWithin_fcom`,
   `Cslib.Crypto.Protocols.UC.not_gRealizes_fcom`,
   `Cslib.Crypto.Protocols.UC.not_gRealizes_fcom_of_perfectlyComplete`: concrete and asymptotic
-  impossibility of UC bit commitment with any shared non-programmable global setup `G`.
-* `Cslib.Crypto.Protocols.UC.roCommitGlobal_perfectlyComplete`,
-  `Cslib.Crypto.Protocols.UC.not_gRealizesWithin_roCommitGlobal`,
+  impossibility of UC bit commitment with any caller-oblivious shared global setup `G` (where
+  protocol, simulator, and environment share one `GSpec` port with no caller identity;
+  identity-bound setups are outside this model).
+* `Cslib.Crypto.Protocols.UC.roCommitGlobal_verify_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.roCommitGlobal_perfectlyComplete`,
   `Cslib.Crypto.Protocols.UC.not_gRealizes_roCommitGlobal`: unconditional impossibility for
-  `roCommitGlobal` under `gRO outLen` for arbitrary `saltLen` and `outLen`.
+  `roCommitGlobal` under `gRO outLen` for arbitrary `saltLen` and `outLen` (contrasting with the
+  positive local-`fro` realization `realizes_roCommit` under salt/output growth).
 
 ## References
 
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: Figure 2
   ($\mathcal{F}_{\mathrm{com}}$) and Theorem 6 (impossibility in the plain model, ePrint 2001/055),
-  lifted here to shared non-programmable global setups.
+  lifted here to caller-oblivious shared non-programmable global setups.
 * [R. Canetti, Y. Dodis, R. Pass, S. Walfish, *Universally Composable Security with Global
   Setup*][CanettiDPW2007]: setting of sessions sharing a global functionality queried directly by
   the environment (primary text not inspected; no theorem number claimed).
@@ -130,16 +140,6 @@ private theorem handle_routeCorrupt_ideal_global {n : ℕ} {In Out BackQ BackR �
     rintro _ rfl _
     exact handle_routeCorrupt_liftEmptyMachine GSpec C (F.toProtocol κ C) q s
   exact h _ (liftEmptyMachine_ideal_toProtocol GSpec F κ C) rfl
-
-/-- `runFrom_shareRight_liftRightProgram` specialized to `execSpec` (definitionally
-`protocolSpec`). -/
-private theorem runFrom_shareRight_liftRightProgram_exec {n : ℕ} {In Out NetQ NetR ιG : Type}
-    {GSpec : ιG → Type} {α : Type}
-    (M : Machine GSpec (protocolSpec n In Out NetQ NetR)) (prog : ProbOracleComp GSpec α)
-    (s : (shareRight M).State) :
-    (shareRight M).runFrom (Machine.liftRightProgram (execSpec n In Out NetQ NetR) prog) s =
-      (fun a => (a, s)) <$> prog :=
-  runFrom_shareRight_liftRightProgram M prog s
 
 /-- Pure party-port activation lifts through `(gLiftAdversary A).comp (shareRight P)`. -/
 private theorem handle_gLift_comp_party {n : ℕ} {In Out NetQ NetR AdvQ AdvR ιG : Type}
@@ -184,17 +184,6 @@ private theorem handle_gExec_party_of_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR
   rw [hinner, Machine.runFrom_pure, map_pure]
   rfl
 
-/-- Sharing `GSpec` on a zero-call machine gives call budget `1`. -/
-private theorem isBounded_shareRight_zero {ιG ιE : Type} {GSpec : ιG → Type} {E : ιE → Type}
-    {M : Machine GSpec E} (h : M.IsBounded 0) : (shareRight M).IsBounded 1 := by
-  refine ⟨h.1.mono (by omega), fun q s => ?_⟩
-  cases q with
-  | inl e => exact (h.2 e s).mono (by omega)
-  | inr g =>
-    dsimp only [shareRight] at s ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-
 /-! ### Global-setup commitment schemes and protocol compilation -/
 
 /-- A two-party one-commit, one-open bit-commitment scheme with oracle access to a shared global
@@ -218,14 +207,6 @@ namespace GlobalCommitmentScheme
 
 variable {ιG : Type} {GSpec : ιG → Type} {CommitMsg OpenMsg : Type}
   [DecidableEq CommitMsg] [DecidableEq OpenMsg]
-
-/-- Polynomial call budgets `pC` and `pV` for `scheme.commit` and `scheme.verify`. -/
-structure IsPolyBounded (scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg)
-    (pC pV : Polynomial ℕ) : Prop where
-  /-- Every commitment to `b` at security parameter `κ` makes at most `pC.eval κ` calls. -/
-  commit : ∀ κ b, OracleComp.IsQueryBounded (scheme.commit κ b) (pC.eval κ)
-  /-- Every verification at security parameter `κ` makes at most `pV.eval κ` calls. -/
-  verify : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ)
 
 /-- The standalone completeness experiment for `scheme` under global setup `G` and bit `b`: run
 `commit` and `verify` sequentially against the same live `G κ` instance. -/
@@ -304,40 +285,6 @@ def toGlobalProtocol (scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg) :
               else pure (.ack, s)
             | _ => pure (.ack, s)
         | _ => pure (.ack, s) }
-
-/-- If `scheme` has polynomial call budgets `pC` and `pV`, then `scheme.toGlobalProtocol` has
-polynomial call budget `pC + pV`. -/
-theorem toGlobalProtocol_polyBounded {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg}
-    {pC pV : Polynomial ℕ} (h : scheme.IsPolyBounded pC pV) :
-    scheme.toGlobalProtocol.PolyBounded (pC + pV) := fun κ C => by
-  rw [Polynomial.eval_add]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q ⟨s₁, s₂⟩ => ?_⟩
-  have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
-  have hverify (c : CommitMsg) (o : OpenMsg) :
-      OracleComp.IsQueryBounded
-        ((fun res => (PlainNetR.ack (CommitMsg := CommitMsg) (OpenMsg := OpenMsg),
-          (s₁, ReceiverState.finished (CommitMsg := CommitMsg) res))) <$>
-          scheme.verify κ c o)
-        (pC.eval κ + pV.eval κ) :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr ((h.verify κ c o).mono (by omega))
-  rcases q with ⟨i, x⟩ | netQ
-  · fin_cases i
-    · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> cases s₁] <;>
-        simp only [toGlobalProtocol, StateT.run, h0, ↓reduceIte] <;>
-        first
-        | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((h.commit κ _).mono (by omega))
-        | exact OracleComp.IsCostBounded.pure _ _
-    · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; rcases s₂ with _ | c | (_ | b) <;> cases x] <;>
-        simp only [toGlobalProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
-        exact OracleComp.IsCostBounded.pure _ _
-  · cases netQ with
-    | readCommit | readOpen => cases s₁ <;> exact OracleComp.IsCostBounded.pure _ _
-    | deliverCommit c =>
-      cases s₂ <;> cases s₁ <;> simp only [toGlobalProtocol, StateT.run] <;>
-        (try split_ifs) <;> exact OracleComp.IsCostBounded.pure _ _
-    | deliverOpen o =>
-      cases s₂ <;> cases s₁ <;> simp only [toGlobalProtocol, StateT.run] <;>
-        (try split_ifs) <;> (first | exact hverify _ _ | exact OracleComp.IsCostBounded.pure _ _)
 
 end GlobalCommitmentScheme
 
@@ -583,7 +530,8 @@ private theorem isQueryBounded_gSimCommit {S₁ : GlobalCommitmentSim GSpec Comm
     {κ t : ℕ} (hS : (S₁ κ {1}).IsBounded t) :
     OracleComp.IsQueryBounded (gSimCommit S₁ κ) (3 * t) := by
   have hsr : (shareRight (liftEmptyMachine GSpec fcomCommittedView)).IsBounded 1 :=
-    isBounded_shareRight_zero (isBounded_liftEmptyMachine GSpec fcomCommittedView_isBounded)
+    isBounded_shareRight ((isBounded_liftEmptyMachine GSpec fcomCommittedView_isBounded).mono
+      (by omega))
   exact ((Machine.isQueryBounded_sample hS.1).bind fun st₀ =>
     Machine.isQueryBounded_runFrom hsr (hS.2 (.inr .readCommit) st₀) false).mono (by omega)
 
@@ -597,15 +545,11 @@ private theorem isQueryBounded_gSimOpen {S₁ : GlobalCommitmentSim GSpec Commit
     exact isBounded_liftEmptyMachine GSpec (corruptRouter_fcom_isBounded κ {1})
   have hsr : (shareRight (routeCorrupt ({1} : Finset (Fin 2))
       (fcom.toGlobalProtocol (GSpec := GSpec) κ {1}))).IsBounded 1 :=
-    isBounded_shareRight_zero hf
-  have hlift : OracleComp.IsQueryBounded
-      (liftNetWithG (n := 2) (In := CommitmentInput) (Out := CommitmentOutput)
-        (((S₁ κ {1}).handle (.inr .readOpen)).run st₁)) t := by
-    dsimp only [liftNetWithG]
-    refine OracleComp.IsCostBounded.interpret (fun q => ?_) (hS.2 (.inr .readOpen) st₁)
-    rcases q with _ | (_ | _) <;> exact OracleComp.IsCostBounded.query _
+    isBounded_shareRight (hf.mono (Nat.zero_le 1))
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((Machine.isQueryBounded_runFrom hsr hlift (.opened b recDel₁)).mono (by omega))
+    ((Machine.isQueryBounded_runFrom hsr
+      (isQueryBounded_liftNetWithG (hS.2 (.inr .readOpen) st₁)) (.opened b recDel₁)).mono
+      (by omega))
 
 /-- First phase of the global-setup corrupted-committer environment (`C = {0}`), independent of `b`:
 runs `gSimCommit S₁ κ` directly against `GSpec`, delivers `c` to honest receiver `1`, and returns
@@ -936,8 +880,17 @@ theorem eval_gExec_real_gCorruptReceiverEnv
   simp only [Machine.runFrom_bind, Machine.runFrom_query, map_bind]
   rw [hopen, pure_bind, hro, pure_bind]
   dsimp only
-  rw [bind_pure_comp, bind_pure_comp, Machine.runFrom_map, runFrom_shareRight_liftRightProgram_exec,
-    Functor.map_map, Functor.map_map]
+  rw [bind_pure_comp, bind_pure_comp, Machine.runFrom_map]
+  have hrun : (shareRight (routeCorrupt {1} (scheme.toGlobalProtocol κ {1}))).runFrom
+      (Machine.liftRightProgram (execSpec 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput (PlainNetQ CommitMsg OpenMsg))
+        (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)))
+        (scheme.verify κ co.1 co.2))
+      (gProtoState scheme κ {1} (.opened co.1 co.2) .waiting) =
+      (fun a => (a, gProtoState scheme κ {1} (.opened co.1 co.2) .waiting)) <$>
+        scheme.verify κ co.1 co.2 :=
+    runFrom_shareRight_liftRightProgram _ _ _
+  rw [hrun, Functor.map_map, Functor.map_map]
   rfl
 
 /-- In the real world (`C = {0}`, `gDummyAdversary`), linking `gCorruptCommitterEnv S₁ b` against
@@ -951,7 +904,16 @@ private theorem link_real_gCorruptCommitterEnv_eq
   simp only [Machine.link, init_gProto, gCorruptCommitterEnv, gCorruptCommitterPrefix,
     gSimulatedTranscriptGame, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind,
     map_bind]
-  rw [runFrom_shareRight_liftRightProgram_exec, bind_map_left, bind_assoc]
+  have hrun₁ : (shareRight (routeCorrupt ({0} : Finset (Fin 2))
+      (scheme.toGlobalProtocol κ {0}))).runFrom
+      (Machine.liftRightProgram (execSpec 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput (PlainNetQ CommitMsg OpenMsg))
+        (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)))
+        (gSimCommit S₁ κ))
+      (gProtoState scheme κ {0} .idle .waiting) =
+      (fun a => (a, gProtoState scheme κ {0} .idle .waiting)) <$> gSimCommit S₁ κ :=
+    runFrom_shareRight_liftRightProgram _ _ _
+  rw [hrun₁, bind_map_left, bind_assoc]
   refine bind_congr fun x => ?_
   rcases x with ⟨⟨r₁, st₁⟩, recDel₁⟩
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try rfl
@@ -966,7 +928,17 @@ private theorem link_real_gCorruptCommitterEnv_eq
   simp only [Prod.map_apply, _root_.id_eq]
   rw [Machine.runFrom_bind, Machine.runFrom_query, hq, pure_bind]
   simp only [↓reduceIte, Machine.runFrom_bind, map_bind]
-  rw [runFrom_shareRight_liftRightProgram_exec, bind_map_left]
+  have hrun₂ : (shareRight (routeCorrupt ({0} : Finset (Fin 2))
+      (scheme.toGlobalProtocol κ {0}))).runFrom
+      (Machine.liftRightProgram (execSpec 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput (PlainNetQ CommitMsg OpenMsg))
+        (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)))
+        (gSimOpen S₁ b κ st₁ recDel₁))
+      (gProtoState scheme κ {0} .idle (.committed c)) =
+      (fun a => (a, gProtoState scheme κ {0} .idle (.committed c))) <$>
+        gSimOpen S₁ b κ st₁ recDel₁ :=
+    runFrom_shareRight_liftRightProgram _ _ _
+  rw [hrun₂, bind_map_left]
   refine bind_congr fun r₂ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
   simp only [Machine.runFrom_bind, Machine.runFrom_query, map_bind]
@@ -1171,7 +1143,9 @@ theorem gAcceptProb_add_le_one_add_gAdvantage
   linarith [hbit false, hbit true]
 
 /-- **Concrete Impossibility against the Dummy Adversary (`GEmulatesDummyWithin`):** holds for
-every shared non-programmable global setup `G`. -/
+every `GlobalSetup` of this caller-oblivious model (where protocol, simulator, and environment
+reach one shared `GSpec` port with no caller identity; identity-bound setups such as an augmented
+CRS are outside this model). -/
 theorem not_gEmulatesDummyWithin_fcom {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg}
     (G : GlobalSetup GSpec) {pV : Polynomial ℕ}
     (hV : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ))
@@ -1188,7 +1162,9 @@ theorem not_gEmulatesDummyWithin_fcom {scheme : GlobalCommitmentScheme GSpec Com
     hadv {0} _ _ (gCorruptCommitterEnv_polyBounded (fun κ' => hS_poly κ' {1}) true) κ []]
   exact le_of_eq (by ring)
 
-/-- **Concrete Impossibility of UC Bit Commitment with Global Setup (`GRealizesWithin`).** -/
+/-- **Concrete Impossibility of UC Bit Commitment with Caller-Oblivious Global Setup
+(`GRealizesWithin`):** holds for every `GlobalSetup` of this caller-oblivious model (identity-bound
+setups are outside this model). -/
 theorem not_gRealizesWithin_fcom {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg}
     (G : GlobalSetup GSpec) {pV : Polynomial ℕ}
     (hV : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ))
@@ -1200,11 +1176,12 @@ theorem not_gRealizesWithin_fcom {scheme : GlobalCommitmentScheme GSpec CommitMs
   fun h => h.gEmulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
     not_gEmulatesDummyWithin_fcom G hV pD (ε 1) κ (hgap pD hg) hd
 
-/-- **Asymptotic Impossibility of UC Bit Commitment with Global Setup (`GRealizes`):** adaptation
-and special case of [CanettiFischlin2001], Theorem 6, lifted to an arbitrary shared non-programmable
-global setup `G` (the global-setup setting of [CanettiDPW2007]). No one-commit, one-open commitment
-scheme with polynomial-call-bounded verification and eventual completeness gap `1 + c` realizes
-`fcom` under `G`. -/
+/-- **Asymptotic Impossibility of UC Bit Commitment with Caller-Oblivious Global Setup
+(`GRealizes`):** adaptation and special case of [CanettiFischlin2001], Theorem 6, lifted to this
+caller-oblivious `GlobalSetup` model (where protocol, simulator, and environment share one `GSpec`
+port with no caller identity; identity-bound setups such as an augmented CRS are outside this
+model). No one-commit, one-open commitment scheme with polynomial-call-bounded verification and
+eventual completeness gap `1 + c` realizes `fcom` under `G`. -/
 theorem not_gRealizes_fcom {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg}
     (G : GlobalSetup GSpec) {pV : Polynomial ℕ}
     (hV : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ))
@@ -1229,9 +1206,9 @@ theorem not_gRealizes_fcom {scheme : GlobalCommitmentScheme GSpec CommitMsg Open
       (fun κ' => hS_poly κ' {1}) true) κ []]
   exact le_of_eq (by ring)
 
-/-- **Global-Setup Impossibility for Perfectly Complete Schemes:** no perfectly complete one-commit,
-one-open scheme with polynomial-call-bounded verification realizes `fcom` under any global setup
-`G`. -/
+/-- **Caller-Oblivious Global-Setup Impossibility for Perfectly Complete Schemes:** no perfectly
+complete one-commit, one-open scheme with polynomial-call-bounded verification realizes `fcom` under
+any `GlobalSetup` of this caller-oblivious model. -/
 theorem not_gRealizes_fcom_of_perfectlyComplete
     {scheme : GlobalCommitmentScheme GSpec CommitMsg OpenMsg} (G : GlobalSetup GSpec)
     {pV : Polynomial ℕ} (hV : ∀ κ c o, OracleComp.IsQueryBounded (scheme.verify κ c o) (pV.eval κ))
@@ -1244,7 +1221,7 @@ end Impossibility
 
 end GlobalEnvironments
 
-/-! ### Unconditional separation for hash-based commitment under `gRO` -/
+/-! ### Unconditional impossibility for hash-based commitment under `gRO` -/
 
 /-- Hash-based two-party bit-commitment scheme in the shared non-programmable global random oracle
 model (`gRO`): committer `0` draws a uniform `saltLen κ`-bit salt `r`, queries `h ← gRO (b :: r)`,
@@ -1253,25 +1230,21 @@ and opens with `(b, r)`; receiver `1` queries `h' ← gRO (b :: r)` and accepts 
 def roCommitGlobal (saltLen : ℕ → ℕ) :
     GlobalCommitmentScheme (netSpec (List Bool) (List Bool)) (List Bool) (Bool × List Bool) where
   commit κ b := do
-    let r ← ProbOracleComp.sample (sampleWord (saltLen κ))
+    let r ← ProbOracleComp.sample (BitString.sampleWord (saltLen κ))
     let h ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) (b :: r)
     return (h, (b, r))
   verify _ h o := do
     let h' ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) (o.1 :: o.2)
     return if h' = h then some o.1 else none
 
-/-- `roCommitGlobal saltLen` has constant polynomial call budgets `commit ≤ 2` and `verify ≤ 1`. -/
-theorem roCommitGlobal_isPolyBounded (saltLen : ℕ → ℕ) :
-    (roCommitGlobal saltLen).IsPolyBounded 2 1 where
-  commit κ b := by
-    rw [Polynomial.eval_ofNat]
-    refine ((Machine.isQueryBounded_sample (sampleWord_isQueryBounded (saltLen κ))).bind
-      fun _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  verify κ h o := by
-    rw [Polynomial.eval_one]
-    exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+/-- `roCommitGlobal saltLen` makes at most `1` global-oracle query during `verify`. -/
+theorem roCommitGlobal_verify_isQueryBounded (saltLen : ℕ → ℕ) (κ : ℕ) (h : List Bool)
+    (o : Bool × List Bool) :
+    OracleComp.IsQueryBounded ((roCommitGlobal saltLen).verify κ h o)
+      ((1 : Polynomial ℕ).eval κ) := by
+  rw [Polynomial.eval_one]
+  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 /-- By memoization consistency of `gRO outLen`, `roCommitGlobal saltLen` is perfectly complete for
 every salt-length schedule `saltLen` and every output-length schedule `outLen` (including
@@ -1279,42 +1252,34 @@ every salt-length schedule `saltLen` and every output-length schedule `outLen` (
 theorem roCommitGlobal_perfectlyComplete (saltLen outLen : ℕ → ℕ) :
     (roCommitGlobal saltLen).PerfectlyComplete (gRO outLen) := fun κ b => by
   have hgame : (roCommitGlobal saltLen).acceptGame (gRO outLen) κ b = PMF.pure true := by
-    rw [GlobalCommitmentScheme.acceptGame, eval_gRO_run_eq_gROFn]
-    simp only [Machine.run, Machine.link, roCommitGlobal, gROFn, ProbOracleComp.sample_pure,
-      pure_bind, bind_assoc, Machine.runFrom_bind, Machine.runFrom_sample, Machine.runFrom_query,
-      Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
-      bind_map_left, map_bind, ProbComp.eval_bind]
+    simp only [GlobalCommitmentScheme.acceptGame, Machine.run, Machine.link, roCommitGlobal, gRO,
+      ProbOracleComp.sample_pure, pure_bind, bind_assoc]
+    rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, Machine.closeProgram_map,
+      Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind, ProbComp.eval_bind]
     refine (bind_congr (g := fun _ => PMF.pure true) fun r => ?_).trans (PMF.bind_const _ _)
-    dsimp only [StateT.run]
-    simp only [Machine.closeProgram_map, Machine.closeProgram_sample, ProbComp.eval_map,
-      PMF.bind_map, Function.comp_def, Function.update_self, Machine.closeProgram_pure,
-      ProbComp.eval_pure, PMF.pure_bind, ↓reduceIte, decide_true, Machine.runFrom_pure,
-      map_pure, PMF.bind_const]
+    change (Prod.fst <$> Machine.closeProgram ((gRO outLen κ).runFrom
+      (do let h ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) (b :: r)
+          let h' ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) (b :: r)
+          pure (decide ((if h' = h then some b else none) = some b))) [])).eval = PMF.pure true
+    rw [gRO_runFrom_query_bind_query outLen κ (b :: r) [] (fun h h' =>
+      pure (decide ((if h' = h then some b else none) = some b)))]
+    simpa only [↓reduceIte, decide_true] using
+      eval_gRO_runFrom_query_const outLen κ (b :: r) [] true
   rw [GlobalCommitmentScheme.acceptProb, hgame]
   simp [Game.succProbability, PMF.pure_apply]
 
-/-- **Concrete Unconditional Separation for `roCommitGlobal` under `gRO`:** for every `saltLen` and
-every `outLen` (including `outLen = 0`), `roCommitGlobal saltLen` does not realize `fcom` under
-`gRO outLen` within any concrete error satisfying `2 * ε 1 5 κ + 2 * ε 1 (5 * pD + 4) κ < 1`. -/
-theorem not_gRealizesWithin_roCommitGlobal (saltLen outLen : ℕ → ℕ)
-    (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : ∀ pD, SimPolyBound g 1 pD →
-      1 + 2 * ε 1 5 κ + 2 * ε 1 (5 * pD + 4) κ < 2) :
-    ¬ GRealizesWithin (gRO outLen) (roCommitGlobal saltLen).toGlobalProtocol fcom g ε := by
-  refine not_gRealizesWithin_fcom (gRO outLen) (roCommitGlobal_isPolyBounded saltLen).verify g ε κ
-    fun pD hpD => ?_
-  rw [roCommitGlobal_perfectlyComplete saltLen outLen κ false,
-    roCommitGlobal_perfectlyComplete saltLen outLen κ true]
-  simpa only [show (1 : Polynomial ℕ) + 4 = 5 by norm_num, one_add_one_eq_two] using hgap pD hpD
-
-/-- **Asymptotic Unconditional Separation for `roCommitGlobal` under `gRO`:** for every salt-length
+/-- **Unconditional Impossibility for `roCommitGlobal` under `gRO`:** for every salt-length
 schedule `saltLen` and every output-length schedule `outLen` (with no length or computational
-assumption), `roCommitGlobal saltLen` does not realize `fcom` under the shared non-programmable
-global random oracle `gRO outLen`. -/
+assumption), `roCommitGlobal saltLen` does not realize `fcom` under the shared caller-oblivious
+global random oracle `gRO outLen`. Contrasts with the positive local-`fro` counterpart
+`realizes_roCommit` (`CslibFrontier/Crypto/Protocols/UC/Constructions/ROCommitment.lean`) when salt
+and output lengths grow (`κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually), noting that the local
+protocol uses `ℕ`-valued `froDyadic` / `dyadicSample` whereas `roCommitGlobal` uses
+`List Bool`-valued `gRO` / `BitString.sampleWord`. -/
 theorem not_gRealizes_roCommitGlobal (saltLen outLen : ℕ → ℕ) :
     ¬ GRealizes (gRO outLen) (roCommitGlobal saltLen).toGlobalProtocol fcom :=
   not_gRealizes_fcom_of_perfectlyComplete (gRO outLen)
-    (roCommitGlobal_isPolyBounded saltLen).verify
+    (roCommitGlobal_verify_isQueryBounded saltLen)
     (roCommitGlobal_perfectlyComplete saltLen outLen)
 
 end Cslib.Crypto.Protocols.UC
