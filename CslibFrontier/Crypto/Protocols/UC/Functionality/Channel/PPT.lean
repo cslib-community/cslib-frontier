@@ -247,45 +247,41 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
       (encProd encUnary (encFinite (Finset (Fin 2)))) encAuthState := by polytime
   have hin : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
-        (fun r : Option (List Bool) × AuthState =>
-          (authPartyPort.reply r.1, encAuthState r.2))
+        (fun r : Option (List Bool) × AuthState => (authPartyPort.reply r.1, encAuthState r.2))
           (AuthState.input dom (authPartyPort.queryDecoder.decode p.1).1
             (authPartyPort.queryDecoder.decode p.1).2 (authStateDecoder.decode p.2)))
       (encProd encBits encBits) (encProd encBits encBits) :=
     ((computable_authState_input hdom).comp
-      ((authPartyPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst encBits encBits)).prod
-        (hdec.comp (ComputableInPolyTime.snd encBits encBits)))).of_enc_eq fun _ => rfl
+      ((authPartyPort.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
+        (hdec.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
   have hback : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
-        (fun r : Option (List Bool) × AuthState =>
-          (authBack.reply r.1, encAuthState r.2))
+        (fun r : Option (List Bool) × AuthState => (authBack.reply r.1, encAuthState r.2))
           (AuthState.backdoor (authBack.queryDecoder.decode p.1) (authStateDecoder.decode p.2)))
       (encProd encBits encBits) (encProd encBits encBits) :=
     (computable_authState_backdoor.comp
-      ((authBack.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst encBits encBits)).prod
-        (hdec.comp (ComputableInPolyTime.snd encBits encBits)))).of_enc_eq fun _ => rfl
+      ((authBack.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
+        (hdec.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
   refine ⟨{
     stateCodec := WordCodec.ofDecoder authStateDecoder
     init := isPPTOn_iff_encoded.mp hinit.isPPTOn
     onInput := hin.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, WordCodec.ofDecoder, fauth, StateT.run,
-        map_pure]; rfl
+      simp only [IdealFunctionality.wordStep, fauth, StateT.run, map_pure]; rfl
     onBackdoor := hback.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, WordCodec.ofDecoder, fauth, StateT.run, map_pure]; rfl
+      simp only [IdealFunctionality.wordStep, fauth, StateT.run, map_pure]; rfl
     normalize := hdec.encoding_comp
     growth := fun req =>
       2 * ((authPartyPort.query (authPartyPort.queryDecoder.decode req)).length + 1)
     growth_poly := (PolyBounded.const 2).mul
-      (authPartyPort.queryDecoder.computableInPolyTime.polyBounded_length.add
-        (PolyBounded.const 1))
+      (authPartyPort.queryDecoder.computableInPolyTime.polyBounded_length.add (.const 1))
     preserve_onInput := fun req (s : AuthState) result hres => by
-      change result ∈ (PMF.pure (AuthState.input dom _ _ s)).support at hres
-      rw [PMF.mem_support_pure_iff] at hres; subst hres
+      simp only [fauth, StateT.run, ProbComp.eval_pure] at hres
+      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
+      change (encAuthState _).length ≤ (encAuthState s).length +
+        2 * ((authPartyPort.query (authPartyPort.queryDecoder.decode req)).length + 1)
       refine (length_encAuthState_input_le dom _ _ s).trans ?_
       cases hq : (authPartyPort.queryDecoder.decode req).2 with
-      | recv => simp only [WordCodec.ofDecoder]; omega
+      | recv => dsimp only; omega
       | send w =>
         have hlen : w.length + 2 ≤
             (authPartyPort.query (authPartyPort.queryDecoder.decode req)).length := by
@@ -293,10 +289,10 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
             (authPartyPort.queryDecoder.decode req)).length
           have hw : (authIn.query (.send w)).length = w.length + 1 := rfl
           simp only [length_encProd, hq, hw]; omega
-        simp only [WordCodec.ofDecoder]; omega
+        dsimp only; omega
     preserve_onBackdoor := fun req (s : AuthState) result hres => by
-      change result ∈ (PMF.pure (AuthState.backdoor _ s)).support at hres
-      rw [PMF.mem_support_pure_iff] at hres; subst hres
+      simp only [fauth, StateT.run, ProbComp.eval_pure] at hres
+      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       exact (length_encAuthState_backdoor _ s).le.trans (Nat.le_add_right _ _) }⟩
 
 end Cslib.Crypto.Protocols.UC

@@ -242,9 +242,9 @@ private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
 private theorem computable_submitSlot :
     ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.submit (fun _ => true) p.2)
       (encProd encAuthSlot encBits) encAuthSlot :=
-  (computable_authSlot_submit (ComputableInPolyTime.const (encOut := encBool) true)).comp
-    (((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.snd encAuthSlot encBits)).prod
-      (ComputableInPolyTime.fst encAuthSlot encBits))
+  (computable_authSlot_submit (dom := fun _ _ => true) (ComputableInPolyTime.const true)).comp
+    (((ComputableInPolyTime.const 0).prod (.snd encAuthSlot encBits)).prod
+      (.fst encAuthSlot encBits))
 
 /-- `dhSyncAuth` is computable in polynomial time. -/
 theorem computable_dhSyncAuth (F : DecodablePrimeOrderGroupFamily)
