@@ -1,0 +1,1020 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PPT
+
+/-!
+# Efficiency of the composed simulators of Yao's protocol in the plain model
+
+This module is a step towards the plain-model statement of Theorem 7 of Lindell and Pinkas
+[LindellPinkas2009] (#6045, criterion 2), not that theorem. It certifies that the composed
+simulator family `Yao.kdfDDHProbSim` of the plain-model family `Yao.kdfDDHProbFamily Gs F H c`
+is uniform strict PPT for the machine encoding `Yao.kdfDDHProbEncoding Gs F H c` at both
+single-party coalitions, under the uniform circuit-family convention of
+`CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/Asymptotic.lean`:
+
+* `Yao.isPPT_kdfDDHProbSim_garbler` (corrupted garbler `{0}`): when `c` is computed in polynomial
+  time from `1ⁿ` and `Gs` computes its input length and coin count in polynomial time, the
+  composed simulator draws `Gs.coins n (c n).fn` coins for the garbler and repeats the
+  per-transfer sender simulation `(c n).evaluatorLen` times (`IsPPTOn.replicate` and
+  `PrimeOrderGroupFamily.isPPTOn_sampleExpBits`).
+* `Yao.isPPT_kdfDDHProbSim_evaluator` (corrupted evaluator `{1}`): when `c` is computed in
+  polynomial time from `1ⁿ`, `Gs` reads input lengths in polynomial time, `Φ` is computed in
+  polynomial time, the garbling simulator `S` is PPT, the key derivation `H` is computed in
+  polynomial time and `msgLen` is computed in polynomial time in unary, the composed simulator
+  runs `S`, splits its simulated garbled input into tokens (`BitString.listRows`) and traverses
+  the `(c n).evaluatorLen` transfers (`IsPPTOn.mapMWith`) with the per-transfer masked-DDH-OT
+  receiver simulation.
+
+No reduction is certified here and no hardness assumption is applied;
+`ProtocolFamily.SemiHonestSecure` for the corrupted garbler is assembled in
+`CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/Asymptotic.lean`, while the corrupted evaluator
+remains open (#6045).
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbSim_garbler`: the composed simulator for a
+  corrupted garbler is uniform strict PPT for `Yao.kdfDDHProbEncoding`.
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbSim_evaluator`: the composed simulator for a
+  corrupted evaluator is uniform strict PPT for `Yao.kdfDDHProbEncoding`.
+
+## References
+
+* [Y. Lindell and B. Pinkas, *A Proof of Security of Yao's Protocol for Two-Party
+  Computation*][LindellPinkas2009]
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.MPC.Yao
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Garbling Turing.MultiTapeTM
+open _root_.Cslib.Crypto.Protocols.MPC.Composition
+
+/-! ### Words of a single corrupted party across sequential transfers -/
+
+section Engine
+
+variable {M : Type} {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
+
+/-- Filtering the two-party slot range for equality with `i` along the identity embedding yields
+`[f i rfl]`. -/
+private theorem finRange_two_filterMap_eq {α : Type} (i : Fin 2)
+    (f : (s : Fin 2) → Function.Embedding.refl (Fin 2) s = i → α) :
+    (List.finRange 2).filterMap
+        (fun s => if h : Function.Embedding.refl (Fin 2) s = i then some (f s h) else none) =
+      [f i rfl] := by
+  fin_cases i <;> rfl
+
+/-- In the restricted push of a transcript along the identity embedding, party `i` receives the
+words of slot `i`. -/
+private theorem receivedWords_pushRestrict_refl {spec : MultiOracleSpec} (I : Finset (Fin 2))
+    (i : I) :
+    (sc : Schedule 2 spec) → (e : sc.MessageEncodings) →
+      (recv : (s : subCoalition (Function.Embedding.refl (Fin 2)) I) → sc.Received s.val) →
+      Schedule.receivedWords (i := i.val) (sc.map (Round.embed (Function.Embedding.refl (Fin 2))))
+          (Schedule.MessageEncodings.embed _ sc e)
+          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I sc recv i) =
+        Schedule.receivedWords sc e (recv ⟨i.val, mem_subCoalition.2 i.property⟩)
+  | [], _, _ => rfl
+  | .message _ receiver _ :: rest, e, recv => by
+    have ih := receivedWords_pushRestrict_refl I i rest e.2 fun s => (recv s).2
+    by_cases hi : i.val = receiver
+    · obtain ⟨i, hi'⟩ := i
+      subst hi
+      refine (dite_eq_left rfl).trans ?_
+      simp only [Schedule.receivedWords, dite_true]
+      exact congrArg _ ih
+    · refine (dite_eq_right hi).trans ?_
+      simp only [Schedule.receivedWords, hi, dite_false]
+      exact ih
+  | .oracle _ _ :: _, e, _ => Empty.elim e
+
+variable (inner : (J : Finset (Fin 2)) → CoalitionSimulator sc₂ (OTIn M) Coins₂ (OTOut M) J)
+  (e : sc₂.MessageEncodings) (ec : (s : Fin 2) → Coins₂ s ↪ List Bool)
+
+/-- The words of party `i`'s view in one transfer: the word of its coins and the words of the
+messages it receives. -/
+private def transferWords (i : Fin 2) (v : PartyView (OTIn M) Coins₂ sc₂ i) :
+    List Bool × List (List Bool) :=
+  (ec i v.coins, Schedule.receivedWords sc₂ e v.received)
+
+/-- Expanding `seqOTSteps` with `inner` yields the per-transfer coin and received-message words
+traversed over `List.finRange k` by any distributionally equal per-transfer word sampler `step`,
+collected into a list of coin words and a flattened list of received words. -/
+private theorem eval_words_expandSimSteps_seqOTSteps {Out : Fin 2 → Type} (I : Finset (Fin 2))
+    (i : I) : (k : ℕ) → {State : Fin 2 → Type} →
+    (query : Fin k → (s : Fin 2) → State s → OTIn M s) →
+    (output : (s : Fin 2) → State s → (Fin k → OTOut M s) → Out s) →
+    (stI : (j : I) → State j.val) → (ans : (j : I) → Fin k → OTOut M j.val) →
+    (step : Fin k → ProbComp (List Bool × List (List Bool))) →
+    (∀ t, ProbComp.eval ((fun v => transferWords e ec i.val
+          (v ⟨i.val, mem_subCoalition.2 i.property⟩)) <$>
+        inner (subCoalition (Function.Embedding.refl (Fin 2)) I)
+          (fun s => query t s.val (stI ⟨s.val, mem_subCoalition.1 s.property⟩))
+          (fun s => ans ⟨s.val, mem_subCoalition.1 s.property⟩ t)) =
+      ProbComp.eval (step t)) →
+    ProbComp.eval ((fun sub => (Schedule.subCoinsWords (fun _ => ec) (seqBatchOTSchedule k M)
+          (sub i).1, Schedule.receivedWords _ (seqBatchOTMessageEncodings e k) (sub i).2)) <$>
+        expandSimSteps (fun _ => inner) I (seqOTSteps k query output) stI
+          (fun j => seqOTReceived k j.val (ans j))) =
+      ProbComp.eval ((fun ws => (ws.map Prod.fst, (ws.map Prod.snd).flatten)) <$>
+        (List.finRange k).mapM step)
+  | 0, _, _, _, _, _, _, _ => rfl
+  | k + 1, State, query, output, stI, ans, step, hstep => by
+    have ih := eval_words_expandSimSteps_seqOTSteps I i k
+      (State := fun s => State s ×
+        (Round.oracle (spec := otSpec M) () (Function.Embedding.refl (Fin 2))).Received s)
+      (fun t s st => query t.succ s st.1)
+      (fun s st ans => output s st.1 (Fin.cons (st.2 s rfl) ans))
+      (fun j => (stI j, (seqOTReceived (k + 1) j.val (ans j)).1)) (fun j t => ans j t.succ)
+      (fun t => step t.succ) (fun t => hstep t.succ)
+    simp only [seqOTSteps, expandSimSteps, List.finRange_succ, List.mapM_cons, List.mapM_map,
+      map_bind, ProbComp.eval_bind, bind_pure_comp]
+    have h0 := hstep 0
+    simp only [ProbComp.eval_map] at h0
+    rw [← h0, PMF.bind_map]
+    refine congrArg _ (funext fun v => ?_)
+    have h := congrArg (PMF.map fun p : List (List Bool) × List (List Bool) =>
+      (ec i.val (v ⟨i.val, mem_subCoalition.2 i.property⟩).coins :: p.1,
+        Schedule.receivedWords sc₂ e (v ⟨i.val, mem_subCoalition.2 i.property⟩).received ++ p.2)) ih
+    simp only [ProbComp.eval_map, PMF.map_comp] at h ⊢
+    refine (Eq.trans ?_ h).trans rfl
+    refine congrArg (PMF.map · _) (funext fun rest => Prod.ext ?_ ?_)
+    · change _ ++ _ = _
+      rw [finRange_two_filterMap_eq i.val]
+      rfl
+    · exact (Schedule.receivedWords_append _ _ _ _ _).trans
+        (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))
+
+end Engine
+
+/-! ### Shared single-transfer encodings and outer protocol expansion -/
+
+/-- The message encodings of the three rounds of `ddhOTSchedule` at group parameters `d`. -/
+private noncomputable abbrev ddhOTMsgEnc (F : PrimeOrderGroupFamily) (d : F.Desc) :
+    (ddhOTSchedule (F.Carrier d)).MessageEncodings :=
+  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
+  (g, encProd g g, encProd (encProd g g) (encProd g g), ())
+
+/-- The message encodings of one masked-DDH transfer at group parameters `d`. -/
+private noncomputable abbrev otMsgEnc (F : PrimeOrderGroupFamily) (d : F.Desc) :
+    (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool))).MessageEncodings :=
+  Schedule.MessageEncodings.append _
+    (Schedule.MessageEncodings.embed (Function.Embedding.refl (Fin 2))
+      (ddhOTSchedule (F.Carrier d)) (ddhOTMsgEnc F d))
+    (encProd encBits encBits, ())
+
+/-- The coin encoding of party `s` in one masked-DDH transfer at group parameters `d`. -/
+private noncomputable abbrev otCoinsEnc (F : PrimeOrderGroupFamily) (d : F.Desc) (s : Fin 2) :
+    Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)) s ↪ List Bool :=
+  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
+  Schedule.encComposedCoins (Coins₁ := MaskedOTCoins (F.Carrier d))
+    (Fin.cases (motive := fun s => MaskedOTCoins (F.Carrier d) s ↪ List Bool) (encProd g g)
+      (fun _ => encUnit) s)
+    fun _ (s : Fin 2) => Fin.cases
+      (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
+      encDDHOTSenderBitCoins (fun _ => encBits) s
+
+/-- Evaluating a simulator family at a coalition equal to `I₀` replaces it by its known value. -/
+private theorem eval_sim_of_eq {spec : MultiOracleSpec} {sc : Schedule 2 spec}
+    {In Coins Out : Fin 2 → Type}
+    (S : (J : Finset (Fin 2)) → CoalitionSimulator sc In Coins Out J)
+    {I₀ J : Finset (Fin 2)} (hJ : J = I₀)
+    {S₀ : CoalitionSimulator sc In Coins Out I₀} (hS : S I₀ = S₀)
+    {qJ : (s : J) → In s.val} {aJ : (s : J) → Out s.val} {α : Type}
+    (f : ((s : J) → PartyView In Coins sc s.val) → PMF α) :
+    (ProbComp.eval (S J qJ aJ)).bind f =
+      (ProbComp.eval (S₀ (fun s => qJ ⟨s.val, hJ.symm ▸ s.property⟩)
+        (fun s => aJ ⟨s.val, hJ.symm ▸ s.property⟩))).bind
+          fun v => f (fun s => v ⟨s.val, hJ ▸ s.property⟩) := by
+  subst hJ
+  rw [hS]
+
+/-- Expanding `Yao.kdfDDHProbSim` at a singleton coalition `{i}` binds the outer simulator
+`T₁ n {i}` and formats the resulting encoded view table from the outer view `v₁` and a per-transfer
+word sampler `step`. -/
+private theorem eval_kdfDDHProbSim_singleton {Fn : Type} {Gs : Scheme Fn}
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
+    (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
+      CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (n : ℕ) (d : F.Desc) (i : Fin 2)
+    (xs : (j : ({i} : Finset (Fin 2))) → Input (c n) j.val)
+    (ys : (j : ({i} : Finset (Fin 2))) → List Bool)
+    (step : ((j : ({i} : Finset (Fin 2))) → PartyView (Input (c n)) Coins (schedule (c n)) j.val) →
+      Fin (c n).evaluatorLen → ProbComp (List Bool × List (List Bool)))
+    (hstep : ∀ v₁ t, ProbComp.eval ((fun v => transferWords (otMsgEnc F d) (otCoinsEnc F d) i
+          (v ⟨i, mem_subCoalition.2 (mem_subCoalition.2 (Finset.mem_singleton_self i))⟩)) <$>
+        composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
+          (Sm n d (subCoalition (Function.Embedding.refl (Fin 2))
+            (subCoalition (Function.Embedding.refl (Fin 2)) {i})))
+          (fun _ => S₂ n d)
+          (fun s => batchOTQueryAt t s.val (transferQuery Gs n (c n) s.val
+            ((xs ⟨s.val, mem_subCoalition.1 (mem_subCoalition.1 s.property)⟩,
+              (v₁ ⟨s.val, mem_subCoalition.1 (mem_subCoalition.1 s.property)⟩).coins),
+              (v₁ ⟨s.val, mem_subCoalition.1 (mem_subCoalition.1 s.property)⟩).received.1)))
+          (fun s => batchOTRoundAnswers s.val
+            ((v₁ ⟨s.val, mem_subCoalition.1
+              (mem_subCoalition.1 s.property)⟩).received.2.1 s.val rfl)
+            t)) =
+      ProbComp.eval (step v₁ t)) :
+    ProbComp.eval ((fun v => (encDPi fun j : ({i} : Finset (Fin 2)) =>
+          (kdfDDHProbEncoding Gs F H c).view.enc j.val)
+        (fun j => (kdfDDHProbEncoding Gs F H c).view.rep n d j.val (v j))) <$>
+        kdfDDHProbSim F H c T₁ Sm S₂ {i} n d xs ys) =
+      (ProbComp.eval (T₁ n {i} xs ys)).bind fun v₁ =>
+        ProbComp.eval ((fun ws => encPi encBits fun _ : ({i} : Finset (Fin 2)) =>
+            encPlainViewWords
+              ⟨(inputEncoding Gs).rep n (c n) i (xs ⟨i, Finset.mem_singleton_self i⟩),
+                encProd encBits (encList encBits)
+                  (Fin.cases (motive := fun j => Coins j ↪ List Bool) encBits (fun _ => encUnit) i
+                      (v₁ ⟨i, Finset.mem_singleton_self i⟩).coins,
+                    [encProd encBits (encList encBits) ([], ws.map Prod.fst)]),
+                (if h : i = 1 then [encMessage ((v₁ ⟨i, Finset.mem_singleton_self i⟩).received.1 h)]
+                  else []) ++ (ws.map Prod.snd).flatten ++
+                  (if h : i = 0 then [(v₁ ⟨i, Finset.mem_singleton_self i⟩).received.2.2.1 h]
+                    else [])⟩) <$>
+          (List.finRange (c n).evaluatorLen).mapM (step v₁)) := by
+  let inner := fun (K : Finset (Fin 2)) =>
+    composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (Sm n d K)
+      (fun _ => S₂ n d)
+  change ProbComp.eval ((fun v => (encDPi fun j : ({i} : Finset (Fin 2)) =>
+        (kdfDDHProbEncoding Gs F H c).view.enc j.val)
+      (fun j => (kdfDDHProbEncoding Gs F H c).view.rep n d j.val (v j))) <$>
+      composeSim (protocol Gs n (c n)) (T₁ n {i})
+        (fun _ J => composeSim (seqBatchOT (c n).evaluatorLen (List Bool))
+          (seqBatchOTSim (c n).evaluatorLen (List Bool) J) (fun _ => inner)) xs ys) = _
+  rw [composeSim, map_bind, ProbComp.eval_bind]
+  refine congrArg _ (funext fun v₁ => ?_)
+  have hseq := eval_words_expandSimSteps_seqOTSteps inner (otMsgEnc F d) (otCoinsEnc F d)
+    (subCoalition (Function.Embedding.refl (Fin 2)) ({i} : Finset (Fin 2)))
+    ⟨i, mem_subCoalition.2 (Finset.mem_singleton_self i)⟩ (c n).evaluatorLen
+    (State := fun s => (batchOTSpec (c n).evaluatorLen (List Bool)).Query () s × Unit)
+    (fun j s st => batchOTQueryAt j s st.1) (fun s _ ans => batchOTAnswerOfRounds s ans)
+    (fun s => (transferQuery Gs n (c n) s.val
+      ((xs ⟨s.val, mem_subCoalition.1 s.property⟩,
+        (v₁ ⟨s.val, mem_subCoalition.1 s.property⟩).coins),
+        (v₁ ⟨s.val, mem_subCoalition.1 s.property⟩).received.1), ()))
+    (fun s => batchOTRoundAnswers s.val
+      ((v₁ ⟨s.val, mem_subCoalition.1 s.property⟩).received.2.1 s.val rfl))
+    (step v₁) (hstep v₁)
+  have houter := congrArg (PMF.map fun p : List (List Bool) × List (List Bool) =>
+      encPi encBits fun _ : ({i} : Finset (Fin 2)) =>
+        encPlainViewWords
+          ⟨(inputEncoding Gs).rep n (c n) i (xs ⟨i, Finset.mem_singleton_self i⟩),
+            encProd encBits (encList encBits)
+              (Fin.cases (motive := fun j => Coins j ↪ List Bool) encBits (fun _ => encUnit) i
+                  (v₁ ⟨i, Finset.mem_singleton_self i⟩).coins,
+                [encProd encBits (encList encBits) ([], p.1)]),
+            (if h : i = 1 then [encMessage ((v₁ ⟨i, Finset.mem_singleton_self i⟩).received.1 h)]
+              else []) ++ p.2 ++
+              (if h : i = 0 then [(v₁ ⟨i, Finset.mem_singleton_self i⟩).received.2.2.1 h]
+                else [])⟩) hseq
+  simp only [bind_pure_comp, Functor.map_map, protocol, expandSimSteps, composeSim, seqBatchOTSim,
+    seqBatchOT, pmf_norm] at houter ⊢
+  refine Eq.trans (congrArg (PMF.map · _) (funext fun sub => ?_)) houter
+  simp only [encDPi_apply]
+  refine congrArg (encPi encBits) (funext fun ⟨j, hj⟩ => ?_)
+  obtain rfl := Finset.mem_singleton.mp hj
+  refine congrArg encPlainViewWords (PlainViewWords.mk.injEq .. |>.mpr ⟨rfl, ?_, ?_⟩)
+  · change encProd encBits (encList encBits) (_, _ ++ []) = _
+    rw [finRange_two_filterMap_eq j]; rfl
+  · fin_cases j
+    · simp only [Fin.zero_eta, show (0 : Fin 2) ≠ 1 by decide, dite_false, dite_true,
+        List.nil_append]
+      exact (Schedule.receivedWords_append
+        (sc₁ := (Schedule.compose _ (seqBatchOTSchedule (c n).evaluatorLen (List Bool))).map _)
+        (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans
+        (congrArg (· ++ _) (receivedWords_pushRestrict_refl {0}
+          ⟨0, Finset.mem_singleton_self 0⟩ _ _ _))
+    · simp only [Fin.mk_one, show (1 : Fin 2) ≠ 0 by decide, dite_false, dite_true,
+        List.singleton_append, List.append_nil]
+      exact congrArg (encMessage _ :: ·) (((Schedule.receivedWords_append
+        (sc₁ := (Schedule.compose _ (seqBatchOTSchedule (c n).evaluatorLen (List Bool))).map _)
+        (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans
+        (congrArg (· ++ _) (receivedWords_pushRestrict_refl {1}
+          ⟨1, Finset.mem_singleton_self 1⟩ _ _ _))).trans (List.append_nil _))
+
+/-! ### Corrupted garbler (`{0}`) -/
+
+section Garbler
+
+/-- Party `0` in the singleton coalition `{0}`. -/
+private abbrev garblerMem : ({0} : Finset (Fin 2)) := ⟨0, Finset.mem_singleton_self 0⟩
+
+/-- Deterministic word assembly for one simulated sender transfer from eight raw exponent bit
+strings: two pad exponents, five DDH sender bit strings and one receiver exponent. -/
+private def garblerTransferWordsDet (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (bs : List (List Bool)) : List Bool × List Bool :=
+  let q := F.order d
+  let g := F.generator d
+  let pad₀ := (BitString.binaryValue (bs.getD 0 []) : ZMod q) • g
+  let pad₁ := (BitString.binaryValue (bs.getD 1 []) : ZMod q) • g
+  let u := (BitString.binaryValue (bs.getD 2 []) : ZMod q) • g
+  let v := (BitString.binaryValue (bs.getD 7 []) : ZMod q) • g
+  (encProd encBits (encList encBits)
+      (encProd encBits encBits (F.encode d pad₀, F.encode d pad₁),
+        [encDDHOTSenderBitCoins ⟨bs.getD 2 [], bs.getD 3 [], bs.getD 4 [], bs.getD 5 [],
+          bs.getD 6 []⟩]),
+    encProd encBits encBits (F.encode d v, F.encode d (u - v)))
+
+/-- Single-transfer word sampler for a corrupted garbler: draws eight raw exponent bit strings via
+`F.sampleExpBits n d` and formats the sender's coin word and received message word. -/
+private noncomputable def garblerTransferWords (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    ProbComp (List Bool × List Bool) :=
+  garblerTransferWordsDet F d <$> OracleComp.replicate 8 (F.sampleExpBits n d)
+
+/-- `garblerTransferWordsDet` of computed arguments is computed in polynomial time. -/
+private theorem garblerTransferWordsDet_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    (F : PrimeOrderGroupFamily) {d : γ → F.Desc} {bs : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hbs : ComputableInPolyTime bs enc (encList encBits)) :
+    ComputableInPolyTime (fun a => garblerTransferWordsDet F (d a) (bs a)) enc
+      (encProd encBits encBits) := by
+  have hget (k : ℕ) : ComputableInPolyTime (fun a => (bs a).getD k []) enc encBits := by polytime
+  have hddh : ComputableInPolyTime (fun a => encDDHOTSenderBitCoins
+      ⟨(bs a).getD 2 [], (bs a).getD 3 [], (bs a).getD 4 [], (bs a).getD 5 [],
+        (bs a).getD 6 []⟩) enc encBits :=
+    (encDDHOTSenderBitCoins_mk_polyTime (hget 2) (hget 3) (hget 4) (hget 5) (hget 6)).encoding_comp
+  have hpads : ComputableInPolyTime (fun a => encProd encBits encBits
+      (F.encode (d a) ((BitString.binaryValue ((bs a).getD 0 []) : ZMod (F.order (d a))) •
+          F.generator (d a)),
+        F.encode (d a) ((BitString.binaryValue ((bs a).getD 1 []) : ZMod (F.order (d a))) •
+          F.generator (d a)))) enc encBits :=
+    ((by fun_prop : ComputableInPolyTime _ enc encBits).prod (by fun_prop)).encoding_comp
+  have hcoins : ComputableInPolyTime (fun a => encProd encBits (encList encBits)
+      (encProd encBits encBits
+          (F.encode (d a) ((BitString.binaryValue ((bs a).getD 0 []) : ZMod (F.order (d a))) •
+              F.generator (d a)),
+            F.encode (d a) ((BitString.binaryValue ((bs a).getD 1 []) : ZMod (F.order (d a))) •
+              F.generator (d a))),
+        [encDDHOTSenderBitCoins ⟨(bs a).getD 2 [], (bs a).getD 3 [], (bs a).getD 4 [],
+          (bs a).getD 5 [], (bs a).getD 6 []⟩])) enc encBits :=
+    (hpads.prod (hddh.cons' (.const []))).encoding_comp
+  have hrecv : ComputableInPolyTime (fun a => encProd encBits encBits
+      (F.encode (d a) ((BitString.binaryValue ((bs a).getD 7 []) : ZMod (F.order (d a))) •
+          F.generator (d a)),
+        F.encode (d a)
+          ((BitString.binaryValue ((bs a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) -
+            (BitString.binaryValue ((bs a).getD 7 []) : ZMod (F.order (d a))) •
+              F.generator (d a)))) enc encBits :=
+    ((by fun_prop : ComputableInPolyTime _ enc encBits).prod (by fun_prop)).encoding_comp
+  exact hcoins.prod hrecv
+
+/-- `garblerTransferWords` is uniform strict PPT on `(1ⁿ, d)`. -/
+private theorem isPPTOn_garblerTransferWords (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
+      (fun p => garblerTransferWords F p.1 p.2) :=
+  ((F.isPPTOn_sampleExpBits (.fst _ _) (.snd _ _)).replicate (.const 8)).map_with
+    (garblerTransferWordsDet_polyTime F ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _))
+
+/-- In one masked-DDH transfer for a corrupted sender, the composed simulator's view words have
+the same distribution as `garblerTransferWords F n d`. -/
+private theorem eval_transferWords_maskedOT_garbler (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (n : ℕ) (d : F.Desc)
+    (Sm : (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
+      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (OTOut (F.Carrier d)) J)
+    (hSm : Sm {0} = maskedOTSenderSim (F.kdfPadsProb n d))
+    (hS₂ : S₂ {0} = F.ddhOTSenderSimProb n d) {J : Finset (Fin 2)} (hJ : J = {0})
+    (qJ : (s : J) → OTIn (List Bool) s.val) (aJ : (s : J) → OTOut (List Bool) s.val) :
+    ProbComp.eval ((fun v => transferWords (otMsgEnc F d) (otCoinsEnc F d) 0
+          (v ⟨0, hJ.symm ▸ Finset.mem_singleton_self 0⟩)) <$>
+        composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
+          (Sm J) (fun _ => S₂) qJ aJ) =
+      ProbComp.eval ((fun p => (p.1, [p.2])) <$> garblerTransferWords F n d) := by
+  subst hJ
+  simp only [composeSim, hSm, maskedOTSenderSim, maskedOT, expandSimSteps,
+    PrimeOrderGroupFamily.kdfPadsProb, garblerTransferWords, garblerTransferWordsDet,
+    OracleComp.replicate_succ, OracleComp.replicate_zero, pmf_norm]
+  refine congrArg _ (funext fun p₀ => congrArg _ (funext fun p₁ => ?_))
+  rw [eval_sim_of_eq S₂ (subCoalition_refl {0}) hS₂]
+  simp only [PrimeOrderGroupFamily.ddhOTSenderSimProb,
+    PrimeOrderGroupFamily.sampleDDHOTSenderBitCoins, ddhOTSenderSimWithCoinsOf,
+    DDHOTSenderBitCoins.toSenderCoins, pmf_norm]
+  refine congrArg _ (funext fun a => congrArg _ (funext fun r₀ => congrArg _ (funext fun s₀ =>
+    congrArg _ (funext fun r₁ => congrArg _ (funext fun s₁ => congrArg _ (funext fun b =>
+      congrArg PMF.pure ?_))))))
+  refine Prod.ext ?_ rfl
+  change encProd encBits (encList encBits) (_, _ ++ []) = _
+  rw [finRange_two_filterMap_eq 0]
+  rfl
+
+/-- Assemble a corrupted garbler's `PlainViewWords` from its input word, output word, garbling
+coins and per-transfer `(coinsWord, recvWord)` pairs. -/
+private def garblerPlainViewWords (x₀ y₀ coins : List Bool) (ts : List (List Bool × List Bool)) :
+    PlainViewWords :=
+  ⟨x₀,
+    encProd encBits (encList encBits)
+      (coins, [encProd encBits (encList encBits) ([], ts.map Prod.fst)]),
+    ts.map Prod.snd ++ [y₀]⟩
+
+/-- The one-entry encoded view table of `garblerPlainViewWords` is computed in polynomial time. -/
+private theorem garblerSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {x₀ y₀ coins : γ → List Bool} {ts : γ → List (List Bool × List Bool)}
+    (hx₀ : ComputableInPolyTime x₀ enc encBits) (hy₀ : ComputableInPolyTime y₀ enc encBits)
+    (hcoins : ComputableInPolyTime coins enc encBits)
+    (hts : ComputableInPolyTime ts enc (encList (encProd encBits encBits))) :
+    ComputableInPolyTime
+      (fun a => encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
+        encPlainViewWords (garblerPlainViewWords (x₀ a) (y₀ a) (coins a) (ts a))) enc encBits := by
+  have hfst : ComputableInPolyTime (fun a => (ts a).map Prod.fst) enc (encList encBits) := by
+    polytime
+  have hsnd : ComputableInPolyTime (fun a => (ts a).map Prod.snd) enc (encList encBits) := by
+    polytime
+  have hbatch : ComputableInPolyTime
+      (fun a => encProd encBits (encList encBits) ([], (ts a).map Prod.fst)) enc encBits :=
+    ((ComputableInPolyTime.const []).prod hfst).encoding_comp
+  have hcoinsWord : ComputableInPolyTime
+      (fun a => encProd encBits (encList encBits)
+        (coins a, [encProd encBits (encList encBits) ([], (ts a).map Prod.fst)])) enc encBits :=
+    (hcoins.prod (hbatch.cons' (.const []))).encoding_comp
+  have hrecv : ComputableInPolyTime (fun a => (ts a).map Prod.snd ++ [y₀ a]) enc
+      (encList encBits) :=
+    hsnd.listAppend' (hy₀.cons' (.const []))
+  exact (ComputableInPolyTime.pi fun _ =>
+    (encPlainViewWords_mk_polyTime hx₀ hcoinsWord hrecv).encoding_comp).encoding_comp
+
+/-- The encoded view word of the composed garbler simulator equals sampling `Gs.coins n (c n).fn`
+coins, replicating `garblerTransferWords` `(c n).evaluatorLen` times and formatting
+`garblerPlainViewWords`. -/
+private theorem eval_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn}
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
+    (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
+      CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hT₁ : ∀ n, T₁ n {0} = garblerSim Gs n (c n))
+    (hSm : ∀ n d, Sm n d {0} = maskedOTSenderSim (F.kdfPadsProb n d))
+    (hS₂ : ∀ n d, S₂ n d {0} = F.ddhOTSenderSimProb n d)
+    (x : SimInput (kdfDDHProbFamily Gs F H c) {0}) :
+    ProbComp.eval ((fun v => (encDPi fun i : ({0} : Finset (Fin 2)) =>
+          (kdfDDHProbEncoding Gs F H c).view.enc i.val)
+        (fun i => (kdfDDHProbEncoding Gs F H c).view.rep x.secParam x.desc i.val (v i))) <$>
+        kdfDDHProbSim F H c T₁ Sm S₂ {0} x.secParam x.desc x.inputs x.outputs) =
+      ProbComp.eval (BitString.sampleList (Gs.coins x.secParam (c x.secParam).fn) >>= fun coins =>
+        (fun ts => encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
+          encPlainViewWords (garblerPlainViewWords
+            ((kdfDDHProbEncoding Gs F H c).input.rep x.secParam x.desc 0 (x.inputs garblerMem))
+            ((kdfDDHProbEncoding Gs F H c).output.rep x.secParam x.desc 0 (x.outputs garblerMem))
+            coins ts)) <$>
+          OracleComp.replicate (c x.secParam).evaluatorLen
+            (garblerTransferWords F x.secParam x.desc)) := by
+  obtain ⟨n, d, xs, ys⟩ := x
+  rw [eval_kdfDDHProbSim_singleton F H c T₁ Sm S₂ n d 0 xs ys
+    (fun _ _ => (fun p => (p.1, [p.2])) <$> garblerTransferWords F n d)
+    (fun _ _ => eval_transferWords_maskedOT_garbler F H n d (Sm n d) (S₂ n d) (hSm n d) (hS₂ n d)
+      ((subCoalition_refl _).trans (subCoalition_refl {0})) _ _),
+    hT₁ n]
+  simp only [garblerSim, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg _ (funext fun coins => ?_)
+  have hrep : ∀ k : ℕ,
+      ProbComp.eval ((List.finRange k).mapM fun _ =>
+          (fun p => (p.1, [p.2])) <$> garblerTransferWords F n d) =
+        ProbComp.eval ((fun ts => ts.map fun p => (p.1, [p.2])) <$>
+          OracleComp.replicate k (garblerTransferWords F n d)) := by
+    intro k
+    rw [← OracleComp.replicate_map]
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      simp only [List.finRange_succ, List.mapM_cons, List.mapM_map, OracleComp.replicate_succ,
+        ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ← PMF.bind_pure_comp,
+        Function.comp_def, ih]
+  simp only [ProbComp.eval_map, hrep, PMF.map_comp]
+  refine congrArg (PMF.map · _) (funext fun ts => ?_)
+  have hflat : (ts.map fun p : List Bool × List Bool => [p.2]).flatten = ts.map Prod.snd := by
+    induction ts with
+    | nil => rfl
+    | cons a l ih => simp only [List.map_cons, List.flatten_cons, List.singleton_append, ih]
+  simp only [Function.comp_def, List.map_map, hflat, show (0 : Fin 2) ≠ 1 by decide, dite_false,
+    dite_true, List.nil_append, garblerPlainViewWords]
+  rfl
+
+/-- **The composed simulator for a corrupted garbler is uniform strict PPT** for
+`Yao.kdfDDHProbEncoding Gs F H c` when `c` is computed in polynomial time from `1ⁿ` and `Gs`
+computes its input length and coin count in polynomial time. -/
+theorem isPPT_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn} {encFn : Fn ↪ List Bool}
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
+    (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
+      CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f) (encProd encUnary encFn) encUnary)
+    (hT₁ : ∀ n, T₁ n {0} = garblerSim Gs n (c n))
+    (hSm : ∀ n d, Sm n d {0} = maskedOTSenderSim (F.kdfPadsProb n d))
+    (hS₂ : ∀ n d, S₂ n d {0} = F.ddhOTSenderSimProb n d) :
+    (kdfDDHProbSim F H c T₁ Sm S₂ {0}).IsPPT (kdfDDHProbEncoding Gs F H c) := by
+  let E := kdfDDHProbEncoding Gs F H c
+  let S₀ := SimInput (kdfDDHProbFamily Gs F H c) {0}
+  have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id') garblerMem
+  have hy₀ := E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') garblerMem
+  have hcountCoins : ComputableInPolyTime (fun x : S₀ => Gs.coins x.secParam (c x.secParam).fn)
+      (encSimInput E) encUnary :=
+    hcoins.comp ((encSimInput_secParam_polyTime E .id').prod
+      (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E .id'))))
+  have hcountOT : ComputableInPolyTime (fun p : S₀ × List Bool => (c p.1.secParam).evaluatorLen)
+      (encProd (encSimInput E) encBits) encUnary :=
+    encParams_evaluatorLen_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _))) hinLen
+  have hrep : IsPPTOn (encProd (encSimInput E) encBits) (encList (encProd encBits encBits))
+      (fun p : S₀ × List Bool =>
+        OracleComp.replicate (c p.1.secParam).evaluatorLen
+          (garblerTransferWords F p.1.secParam p.1.desc)) :=
+    ((isPPTOn_garblerTransferWords F).preprocess
+      ((encSimInput_secParam_polyTime E (.fst _ _)).prod
+        (encSimInput_desc_polyTime E (.fst _ _)))).replicate hcountOT
+  have hprog : IsPPTOn (encSimInput E) encBits
+      (fun x => BitString.sampleList (Gs.coins x.secParam (c x.secParam).fn) >>= fun coins =>
+        (fun ts => encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
+          encPlainViewWords (garblerPlainViewWords
+            (E.input.rep x.secParam x.desc 0 (x.inputs garblerMem))
+            (E.output.rep x.secParam x.desc 0 (x.outputs garblerMem))
+            coins ts)) <$>
+          OracleComp.replicate (c x.secParam).evaluatorLen
+            (garblerTransferWords F x.secParam x.desc)) :=
+    hcountCoins.sampleList.bind_with (hrep.map_with (garblerSimWord_polyTime
+      (hx₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
+      (hy₀.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
+      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)))
+  refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
+  rw [← eval_kdfDDHProbSim_garbler F H c T₁ Sm S₂ hT₁ hSm hS₂ x]
+  simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+
+end Garbler
+
+/-! ### Corrupted evaluator (`{1}`) -/
+
+section Evaluator
+
+/-- Party `1` in the singleton coalition `{1}`. -/
+private abbrev evaluatorMem : ({1} : Finset (Fin 2)) := ⟨1, Finset.mem_singleton_self 1⟩
+
+/-- The encoded third DDH-OT message (two ciphertext pairs) in one simulated receiver transfer. -/
+private def evaluatorTransferCT (F : PrimeOrderGroupFamily) (d : F.Desc) (σ : Bool)
+    (padBits : List Bool) (ddh : List (List Bool)) : List Bool :=
+  let q := F.order d
+  let g := F.generator d
+  let pad := (BitString.binaryValue padBits : ZMod q) • g
+  let e := (BitString.binaryValue (ddh.getD 2 []) : ZMod q) • g +
+    (BitString.binaryValue (ddh.getD 3 []) : ZMod q) •
+      (BitString.binaryValue (ddh.getD 0 []) : ZMod q) • g
+  let chosen₁ := F.encode d e
+  let chosen₂ := F.encode d ((BitString.binaryValue (ddh.getD 1 []) : ZMod q) • e + pad)
+  let other₁ := F.encode d ((BitString.binaryValue (ddh.getD 4 []) : ZMod q) • g)
+  let other₂ := F.encode d ((BitString.binaryValue (ddh.getD 5 []) : ZMod q) • g)
+  encProd (encProd encBits encBits) (encProd encBits encBits)
+    ((if σ then other₁ else chosen₁, if σ then other₂ else chosen₂),
+      (if σ then chosen₁ else other₁, if σ then chosen₂ else other₂))
+
+/-- `evaluatorTransferCT` of computed arguments is computed in polynomial time. -/
+private theorem evaluatorTransferCT_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    (F : PrimeOrderGroupFamily) {d : γ → F.Desc} {σ : γ → Bool} {padBits : γ → List Bool}
+    {ddh : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hσ : ComputableInPolyTime σ enc encBool)
+    (hpadBits : ComputableInPolyTime padBits enc encBits)
+    (hddh : ComputableInPolyTime ddh enc (encList encBits)) :
+    ComputableInPolyTime (fun a => evaluatorTransferCT F (d a) (σ a) (padBits a) (ddh a))
+      enc encBits := by
+  have hdget (k : ℕ) : ComputableInPolyTime (fun a => (ddh a).getD k []) enc encBits := by
+    polytime
+  have hpad : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue (padBits a) : ZMod (F.order (d a))) • F.generator (d a)))
+      enc encBits := by fun_prop
+  have hc₁ : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue ((ddh a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) +
+        (BitString.binaryValue ((ddh a).getD 3 []) : ZMod (F.order (d a))) •
+          (BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
+            F.generator (d a))) enc encBits := by fun_prop
+  have hc₂ : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue ((ddh a).getD 1 []) : ZMod (F.order (d a))) •
+        ((BitString.binaryValue ((ddh a).getD 2 []) : ZMod (F.order (d a))) • F.generator (d a) +
+          (BitString.binaryValue ((ddh a).getD 3 []) : ZMod (F.order (d a))) •
+            (BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
+              F.generator (d a)) +
+        (BitString.binaryValue (padBits a) : ZMod (F.order (d a))) • F.generator (d a)))
+      enc encBits :=
+    PrimeOrderGroupFamily.computableInPolyTime_encode_add hd (by fun_prop) hpad
+  have ho₁ : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue ((ddh a).getD 4 []) : ZMod (F.order (d a))) •
+        F.generator (d a))) enc encBits := by fun_prop
+  have ho₂ : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue ((ddh a).getD 5 []) : ZMod (F.order (d a))) •
+        F.generator (d a))) enc encBits := by fun_prop
+  exact (((hσ.ite' ho₁ hc₁).prod (hσ.ite' ho₂ hc₂)).prod
+    ((hσ.ite' hc₁ ho₁).prod (hσ.ite' hc₂ ho₂))).encoding_comp
+
+/-- Deterministic word assembly for one simulated receiver transfer from the choice bit `σ`, the
+received token `y`, two pad-exponent bit strings `pads`, a fresh uniform mask `u` and six DDH
+exponent bit strings `ddh`. -/
+private def evaluatorTransferWordsDet (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (d : F.Desc) (σ : Bool) (y : List Bool)
+    (pads : List (List Bool)) (u : List Bool) (ddh : List (List Bool)) :
+    List Bool × List (List Bool) :=
+  let padBits := if σ then pads.getD 1 [] else pads.getD 0 []
+  let pad := (BitString.binaryValue padBits : ZMod (F.order d)) • F.generator d
+  let key := H (d, F.encode d pad)
+  let masked := BitString.listXor key.length [key, y]
+  let maskMsg := encProd encBits encBits (if σ then (u, masked) else (masked, u))
+  (encProd encBits (encList encBits) ([], [ddh.getD 1 []]),
+    [F.encode d ((BitString.binaryValue (ddh.getD 0 []) : ZMod (F.order d)) • F.generator d),
+      evaluatorTransferCT F d σ padBits ddh, maskMsg])
+
+/-- Single-transfer word sampler for a corrupted evaluator: draws two pad-exponent bit strings, a
+fresh `msgLen n`-bit mask and six DDH exponent bit strings, and formats the receiver's coin word
+and three received message words. -/
+private noncomputable def evaluatorTransferWords (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (item : Bool × List Bool) : ProbComp (List Bool × List (List Bool)) := do
+  let pads ← OracleComp.replicate 2 (F.sampleExpBits n d)
+  let u ← BitString.sampleList (msgLen n)
+  let ddh ← OracleComp.replicate 6 (F.sampleExpBits n d)
+  pure (evaluatorTransferWordsDet F H d item.1 item.2 pads u ddh)
+
+/-- `evaluatorTransferWordsDet` of computed arguments is computed in polynomial time when `H` is. -/
+private theorem evaluatorTransferWordsDet_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    (F : PrimeOrderGroupFamily) {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {d : γ → F.Desc} {σ : γ → Bool} {y : γ → List Bool}
+    {pads : γ → List (List Bool)} {u : γ → List Bool} {ddh : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hσ : ComputableInPolyTime σ enc encBool)
+    (hy : ComputableInPolyTime y enc encBits)
+    (hpads : ComputableInPolyTime pads enc (encList encBits))
+    (hu : ComputableInPolyTime u enc encBits)
+    (hddh : ComputableInPolyTime ddh enc (encList encBits)) :
+    ComputableInPolyTime (fun a => evaluatorTransferWordsDet F H (d a) (σ a) (y a)
+      (pads a) (u a) (ddh a)) enc (encProd encBits (encList encBits)) := by
+  have hpget (k : ℕ) : ComputableInPolyTime (fun a => (pads a).getD k []) enc encBits := by
+    polytime
+  have hdget (k : ℕ) : ComputableInPolyTime (fun a => (ddh a).getD k []) enc encBits := by
+    polytime
+  have hpadBits : ComputableInPolyTime
+      (fun a => if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) enc encBits :=
+    hσ.ite' (hpget 1) (hpget 0)
+  have hpad : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
+        ZMod (F.order (d a))) • F.generator (d a))) enc encBits := by fun_prop
+  have hkey : ComputableInPolyTime (fun a => H (d a, F.encode (d a)
+      ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
+        ZMod (F.order (d a))) • F.generator (d a)))) enc encBits :=
+    hH.comp (hd.prod hpad)
+  have hmasked : ComputableInPolyTime (fun a =>
+      let key := H (d a, F.encode (d a)
+        ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
+          ZMod (F.order (d a))) • F.generator (d a)))
+      BitString.listXor key.length [key, y a]) enc encBits :=
+    ComputableInPolyTime.bitsXorWithInput (ComputableInPolyTime.length_bits.comp hkey)
+      (hkey.cons' (hy.cons' (.const [])))
+  have hct := evaluatorTransferCT_polyTime F hd hσ hpadBits hddh
+  have hmaskMsg : ComputableInPolyTime (fun a =>
+      let key := H (d a, F.encode (d a)
+        ((BitString.binaryValue (if σ a then (pads a).getD 1 [] else (pads a).getD 0 []) :
+          ZMod (F.order (d a))) • F.generator (d a)))
+      let masked := BitString.listXor key.length [key, y a]
+      encProd encBits encBits (if σ a then (u a, masked) else (masked, u a))) enc encBits :=
+    (hσ.ite' (hu.prod hmasked) (hmasked.prod hu)).encoding_comp
+  have hcoins : ComputableInPolyTime (fun a =>
+      encProd encBits (encList encBits) ([], [(ddh a).getD 1 []])) enc encBits :=
+    ((ComputableInPolyTime.const []).prod ((hdget 1).cons' (.const []))).encoding_comp
+  have huMsg : ComputableInPolyTime (fun a => F.encode (d a)
+      ((BitString.binaryValue ((ddh a).getD 0 []) : ZMod (F.order (d a))) •
+        F.generator (d a))) enc encBits := by fun_prop
+  exact hcoins.prod (huMsg.cons' (hct.cons' (hmaskMsg.cons' (.const []))))
+
+/-- `evaluatorTransferWords` is uniform strict PPT on `((1ⁿ, d), (σ, y))`. -/
+private theorem isPPTOn_evaluatorTransferWords (F : PrimeOrderGroupFamily)
+    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
+    IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBool encBits))
+      (encProd encBits (encList encBits))
+      (fun ((n, d), item) => evaluatorTransferWords F H msgLen n d item) := by
+  let E₀ := encProd (encProd encUnary F.encDesc) (encProd encBool encBits)
+  have hbase : IsPPTOn E₀ (encList encBits)
+      (fun ((n, d), _) => OracleComp.replicate 2 (F.sampleExpBits n d)) :=
+    (F.isPPTOn_sampleExpBits ((ComputableInPolyTime.fst _ _).comp (.fst _ _))
+      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))).replicate (.const 2)
+  have hu : IsPPTOn (encProd E₀ (encList encBits)) encBits
+      (fun (((n, _), _), _) => BitString.sampleList (msgLen n)) :=
+    (hmsgLen.comp (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).comp (.fst _ _))).sampleList
+  have hddh : IsPPTOn (encProd (encProd E₀ (encList encBits)) encBits) (encList encBits)
+      (fun ((((n, d), _), _), _) => OracleComp.replicate 6 (F.sampleExpBits n d)) :=
+    (F.isPPTOn_sampleExpBits
+      ((((ComputableInPolyTime.fst _ _).comp (.fst _ _)).comp (.fst _ _)).comp (.fst _ _))
+      ((((ComputableInPolyTime.snd _ _).comp (.fst _ _)).comp (.fst _ _)).comp (.fst _ _)))
+      |>.replicate (.const 6)
+  have hprog : IsPPTOn E₀ (encProd encBits (encList encBits))
+      (fun ((n, d), (σ, y)) => OracleComp.replicate 2 (F.sampleExpBits n d) >>= fun pads =>
+        BitString.sampleList (msgLen n) >>= fun u =>
+          (fun ddh => evaluatorTransferWordsDet F H d σ y pads u ddh) <$>
+            OracleComp.replicate 6 (F.sampleExpBits n d)) :=
+    hbase.bind_with (hu.bind_with (hddh.map_with (evaluatorTransferWordsDet_polyTime F hH
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))))
+  exact hprog.congr fun ((n, d), (σ, y)) => by
+    simp only [evaluatorTransferWords, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      ← PMF.bind_pure_comp, Function.comp_def]
+
+/-- In one masked-DDH transfer for a corrupted receiver, the composed simulator's view words have
+the same distribution as `evaluatorTransferWords F H msgLen n d`. -/
+private theorem eval_transferWords_maskedOT_evaluator (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (Sm : (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
+      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (OTOut (F.Carrier d)) J)
+    (hSm : Sm {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+      (BitString.sampleList (msgLen n)))
+    (hS₂ : S₂ {1} = F.ddhOTReceiverSimProb n d) {J : Finset (Fin 2)} (hJ : J = {1})
+    (qJ : (s : J) → OTIn (List Bool) s.val) (aJ : (s : J) → OTOut (List Bool) s.val) :
+    ProbComp.eval ((fun v => transferWords (otMsgEnc F d) (otCoinsEnc F d) 1
+          (v ⟨1, hJ.symm ▸ Finset.mem_singleton_self 1⟩)) <$>
+        composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
+          (Sm J) (fun _ => S₂) qJ aJ) =
+      ProbComp.eval (evaluatorTransferWords F H msgLen n d
+        (qJ ⟨1, hJ.symm ▸ Finset.mem_singleton_self 1⟩,
+          aJ ⟨1, hJ.symm ▸ Finset.mem_singleton_self 1⟩)) := by
+  subst hJ
+  obtain ⟨σ, hσ⟩ : ∃ σ : Bool, qJ evaluatorMem = σ := ⟨_, rfl⟩
+  obtain ⟨y, hy⟩ : ∃ y : List Bool, aJ evaluatorMem = y := ⟨_, rfl⟩
+  have hq : qJ = fun s => (Finset.mem_singleton.mp s.property).symm ▸ σ := by
+    funext ⟨j, hj⟩; obtain rfl := Finset.mem_singleton.mp hj; exact hσ
+  have ha : aJ = fun s => (Finset.mem_singleton.mp s.property).symm ▸ y := by
+    funext ⟨j, hj⟩; obtain rfl := Finset.mem_singleton.mp hj; exact hy
+  clear hσ hy; subst hq; subst ha
+  simp only [composeSim, hSm, maskedOTReceiverSim, maskedOT, expandSimSteps,
+    PrimeOrderGroupFamily.kdfPadsProb, evaluatorTransferWords, evaluatorTransferWordsDet,
+    evaluatorTransferCT, PrimeOrderGroupFamily.kdfMask, OracleComp.replicate_succ,
+    OracleComp.replicate_zero, pmf_norm]
+  refine congrArg _ (funext fun p₀ => congrArg _ (funext fun p₁ => congrArg _ (funext fun u => ?_)))
+  rw [eval_sim_of_eq S₂ (subCoalition_refl {1}) hS₂]
+  simp only [PrimeOrderGroupFamily.ddhOTReceiverSimProb, ddhOTReceiverSimWithCoinsOf, pmf_norm]
+  refine congrArg _ (funext fun a => congrArg _ (funext fun b => congrArg _ (funext fun r =>
+    congrArg _ (funext fun s => congrArg _ (funext fun k => congrArg _ (funext fun c =>
+      congrArg PMF.pure ?_))))))
+  refine Prod.ext ?_ (by cases σ <;> rfl)
+  change encProd encBits (encList encBits) ([], _ ++ []) = _
+  rw [finRange_two_filterMap_eq 1]
+  rfl
+
+/-- The `(choiceBit, token)` inputs for the `N - g` evaluator transfers read from `x₁` and `V`. -/
+private def evaluatorTransferItems (N g : ℕ) (x₁ : List Bool) (V : PrvView) :
+    List (Bool × List Bool) :=
+  let tokens := BitString.listRows N (V.input.length / N) V.input
+  (List.range (N - g)).map fun t => (x₁.getD t false, tokens.getD (g + t) [])
+
+/-- `evaluatorTransferItems` of computed arguments is computed in polynomial time. -/
+private theorem evaluatorTransferItems_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {N g : γ → ℕ} {x₁ : γ → List Bool} {V : γ → PrvView}
+    (hN : ComputableInPolyTime N enc encUnary) (hg : ComputableInPolyTime g enc encUnary)
+    (hx₁ : ComputableInPolyTime x₁ enc encBits) (hV : ComputableInPolyTime V enc encPrvView) :
+    ComputableInPolyTime (fun a => evaluatorTransferItems (N a) (g a) (x₁ a) (V a)) enc
+      (encList (encProd encBool encBits)) := by
+  have hxList : ComputableInPolyTime x₁ enc (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp hx₁
+  polytime [evaluatorTransferItems]
+
+/-- Assemble a corrupted evaluator's `PlainViewWords` from `(N, g, x₁, V)` and the per-transfer
+`(coinsWord, recvWords)` pairs. -/
+private def evaluatorPlainViewWords (N g : ℕ) (x₁ : List Bool) (V : PrvView)
+    (ts : List (List Bool × List (List Bool))) : PlainViewWords :=
+  let tokens := BitString.listRows N (V.input.length / N) V.input
+  ⟨x₁,
+    encProd encBits (encList encBits)
+      ([], [encProd encBits (encList encBits) ([], ts.map Prod.fst)]),
+    encMessage ⟨V.fn, tokens.take g, V.decInfo⟩ :: (ts.map Prod.snd).flatten⟩
+
+/-- The one-entry encoded view table of `evaluatorPlainViewWords` is computed in polynomial time. -/
+private theorem evaluatorSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {N g : γ → ℕ} {x₁ : γ → List Bool} {V : γ → PrvView}
+    {ts : γ → List (List Bool × List (List Bool))}
+    (hN : ComputableInPolyTime N enc encUnary) (hg : ComputableInPolyTime g enc encUnary)
+    (hx₁ : ComputableInPolyTime x₁ enc encBits) (hV : ComputableInPolyTime V enc encPrvView)
+    (hts : ComputableInPolyTime ts enc (encList (encProd encBits (encList encBits)))) :
+    ComputableInPolyTime
+      (fun a => encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
+        encPlainViewWords (evaluatorPlainViewWords (N a) (g a) (x₁ a) (V a) (ts a)))
+      enc encBits := by
+  have hfst : ComputableInPolyTime (fun a => (ts a).map Prod.fst) enc (encList encBits) := by
+    polytime
+  have hflat : ComputableInPolyTime (fun a => ((ts a).map Prod.snd).flatten) enc
+      (encList encBits) :=
+    (ComputableInPolyTime.flatten encBits).comp (by polytime)
+  have hbatch : ComputableInPolyTime
+      (fun a => encProd encBits (encList encBits) ([], (ts a).map Prod.fst)) enc encBits :=
+    ((ComputableInPolyTime.const []).prod hfst).encoding_comp
+  have hcoins : ComputableInPolyTime
+      (fun a => encProd encBits (encList encBits)
+        ([], [encProd encBits (encList encBits) ([], (ts a).map Prod.fst)])) enc encBits :=
+    ((ComputableInPolyTime.const []).prod (hbatch.cons' (.const []))).encoding_comp
+  have hmsg : ComputableInPolyTime (fun a =>
+      let tokens := BitString.listRows (N a) ((V a).input.length / N a) (V a).input
+      encMessage ⟨(V a).fn, tokens.take (g a), (V a).decInfo⟩) enc encBits :=
+    (encMessage_mk_polyTime (by polytime) (by polytime) (by polytime)).encoding_comp
+  have hrecv : ComputableInPolyTime (fun a =>
+      let tokens := BitString.listRows (N a) ((V a).input.length / N a) (V a).input
+      encMessage ⟨(V a).fn, tokens.take (g a), (V a).decInfo⟩ ::
+        ((ts a).map Prod.snd).flatten) enc (encList encBits) :=
+    hmsg.cons' hflat
+  exact (ComputableInPolyTime.pi fun _ =>
+    (encPlainViewWords_mk_polyTime hx₁ hcoins hrecv).encoding_comp).encoding_comp
+
+/-- The encoded view word of the composed evaluator simulator equals running `S`, mapping
+`evaluatorTransferWords` over `evaluatorTransferItems` and formatting `evaluatorPlainViewWords`. -/
+private theorem eval_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
+    (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
+      CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hT₁ : ∀ n, T₁ n {1} = evaluatorSim Gs Φ S n (c n))
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+      (BitString.sampleList (msgLen n)))
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+    (x : SimInput (kdfDDHProbFamily Gs F H c) {1}) :
+    ProbComp.eval ((fun v => (encDPi fun i : ({1} : Finset (Fin 2)) =>
+          (kdfDDHProbEncoding Gs F H c).view.enc i.val)
+        (fun i => (kdfDDHProbEncoding Gs F H c).view.rep x.secParam x.desc i.val (v i))) <$>
+        kdfDDHProbSim F H c T₁ Sm S₂ {1} x.secParam x.desc x.inputs x.outputs) =
+      ProbComp.eval (S x.secParam
+          ((kdfDDHProbEncoding Gs F H c).output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
+          (Φ.phi (c x.secParam).fn) >>= fun V =>
+        (fun ts => encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
+          encPlainViewWords (evaluatorPlainViewWords (Gs.inLen (c x.secParam).fn)
+            (c x.secParam).garblerLen
+            ((kdfDDHProbEncoding Gs F H c).input.rep x.secParam x.desc 1 (x.inputs evaluatorMem))
+            V ts)) <$>
+          (evaluatorTransferItems (Gs.inLen (c x.secParam).fn) (c x.secParam).garblerLen
+            ((kdfDDHProbEncoding Gs F H c).input.rep x.secParam x.desc 1 (x.inputs evaluatorMem))
+            V).mapM (evaluatorTransferWords F H msgLen x.secParam x.desc)) := by
+  obtain ⟨n, d, xs, ys⟩ := x
+  rw [eval_kdfDDHProbSim_singleton F H c T₁ Sm S₂ n d 1 xs ys
+    (fun v₁ t => evaluatorTransferWords F H msgLen n d
+      (xs evaluatorMem t, (v₁ evaluatorMem).received.2.1 1 rfl t))
+    (fun _ _ => eval_transferWords_maskedOT_evaluator F H msgLen n d (Sm n d) (S₂ n d)
+      (hSm n d) (hS₂ n d) ((subCoalition_refl _).trans (subCoalition_refl {1})) _ _),
+    hT₁ n]
+  simp only [evaluatorSim, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg _ (funext fun V => ?_)
+  let tokens := BitString.listRows (Gs.inLen (c n).fn) (V.input.length / Gs.inLen (c n).fn) V.input
+  let x₁ : BitString (c n).evaluatorLen := xs evaluatorMem
+  have hitemsList :
+      (List.finRange (c n).evaluatorLen).map
+          (fun t : Fin (c n).evaluatorLen =>
+            (x₁ t, tokens.getD ((c n).garblerLen + t) [])) =
+        evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen (List.ofFn x₁) V := by
+    refine List.ext_getElem (by simp [evaluatorTransferItems, Params.evaluatorLen]) fun j h₁ _ => ?_
+    have hj : j < (List.ofFn x₁).length := by simpa using h₁
+    simp only [evaluatorTransferItems, List.getElem_map, List.getElem_finRange, List.getElem_range,
+      Fin.cast_mk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, List.getElem_ofFn,
+      Option.getD_some, tokens]
+  have hitems :
+      (List.finRange (c n).evaluatorLen).mapM
+          (fun t : Fin (c n).evaluatorLen =>
+            evaluatorTransferWords F H msgLen n d
+              (x₁ t, tokens.getD ((c n).garblerLen + t) [])) =
+        (evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen (List.ofFn x₁) V).mapM
+          (evaluatorTransferWords F H msgLen n d) := by
+    rw [← hitemsList, List.mapM_map]
+    rfl
+  change ProbComp.eval (_ <$> (List.finRange (c n).evaluatorLen).mapM fun t =>
+      evaluatorTransferWords F H msgLen n d
+        (xs evaluatorMem t, tokens.getD ((c n).garblerLen + t) [])) = _
+  rw [hitems]
+  simp only [ProbComp.eval_map]
+  refine congrArg (PMF.map · _) (funext fun ts => ?_)
+  simp only [show (1 : Fin 2) ≠ 0 by decide, dite_false, dite_true, List.singleton_append,
+    List.append_nil, evaluatorPlainViewWords]
+  rfl
+
+/-- **The composed simulator for a corrupted evaluator is uniform strict PPT** for
+`Yao.kdfDDHProbEncoding Gs F H c` when `c` is computed in polynomial time from `1ⁿ`, `Gs` reads
+input lengths in polynomial time, `Φ` is computed in polynomial time, the garbling simulator `S`
+is PPT, `H` is computed in polynomial time and `msgLen` is computed in polynomial time in unary. -/
+theorem isPPT_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
+    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
+    (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
+      CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
+    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
+      (fun (k, y, φ) => S k y φ))
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hT₁ : ∀ n, T₁ n {1} = evaluatorSim Gs Φ S n (c n))
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+      (BitString.sampleList (msgLen n)))
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
+    (kdfDDHProbSim F H c T₁ Sm S₂ {1}).IsPPT (kdfDDHProbEncoding Gs F H c) := by
+  let E := kdfDDHProbEncoding Gs F H c
+  let S₁ := SimInput (kdfDDHProbFamily Gs F H c) {1}
+  have hx₁ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id') evaluatorMem
+  have hy₁ :=
+    E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') evaluatorMem
+  have hS' : IsPPTOn (encSimInput E) encPrvView (fun x : S₁ =>
+      S x.secParam (E.output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
+        (Φ.phi (c x.secParam).fn)) :=
+    hS.preprocess ((encSimInput_secParam_polyTime E .id').prod (hy₁.prod
+      (hΦ.comp (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E .id'))))))
+  have hitems : ComputableInPolyTime
+      (fun p : S₁ × PrvView =>
+        evaluatorTransferItems (Gs.inLen (c p.1.secParam).fn) (c p.1.secParam).garblerLen
+          (E.input.rep p.1.secParam p.1.desc 1 (p.1.inputs evaluatorMem)) p.2)
+      (encProd (encSimInput E) encPrvView) (encList (encProd encBool encBits)) :=
+    evaluatorTransferItems_polyTime
+      (hinLen.comp (encParams_fn_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _)))))
+      (encParams_garblerLen_polyTime (hc.comp (encSimInput_secParam_polyTime E (.fst _ _))))
+      (hx₁.comp (.fst _ _)) (.snd _ _)
+  have hstep : IsPPTOn (encProd (encProd (encSimInput E) encPrvView) (encProd encBool encBits))
+      (encProd encBits (encList encBits))
+      (fun p : (S₁ × PrvView) × (Bool × List Bool) =>
+        evaluatorTransferWords F H msgLen p.1.1.secParam p.1.1.desc p.2) :=
+    (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
+      (prepare := fun p : (S₁ × PrvView) × (Bool × List Bool) =>
+        ((p.1.1.secParam, p.1.1.desc), p.2))
+      ((((encSimInput_secParam_polyTime E ((ComputableInPolyTime.fst _ _).comp (.fst _ _))).prod
+        (encSimInput_desc_polyTime E ((ComputableInPolyTime.fst _ _).comp (.fst _ _))))).prod
+        (.snd _ _))
+  have hmapM : IsPPTOn (encProd (encSimInput E) encPrvView)
+      (encList (encProd encBits (encList encBits)))
+      (fun p : S₁ × PrvView =>
+        (evaluatorTransferItems (Gs.inLen (c p.1.secParam).fn) (c p.1.secParam).garblerLen
+          (E.input.rep p.1.secParam p.1.desc 1 (p.1.inputs evaluatorMem)) p.2).mapM
+          (evaluatorTransferWords F H msgLen p.1.secParam p.1.desc)) :=
+    hstep.mapMWith hitems
+  have hprog : IsPPTOn (encSimInput E) encBits
+      (fun x => S x.secParam (E.output.rep x.secParam x.desc 1 (x.outputs evaluatorMem))
+        (Φ.phi (c x.secParam).fn) >>= fun V =>
+        (fun ts => encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
+          encPlainViewWords (evaluatorPlainViewWords (Gs.inLen (c x.secParam).fn)
+            (c x.secParam).garblerLen (E.input.rep x.secParam x.desc 1 (x.inputs evaluatorMem))
+            V ts)) <$>
+          (evaluatorTransferItems (Gs.inLen (c x.secParam).fn) (c x.secParam).garblerLen
+            (E.input.rep x.secParam x.desc 1 (x.inputs evaluatorMem)) V).mapM
+            (evaluatorTransferWords F H msgLen x.secParam x.desc)) :=
+    hS'.bind_with (hmapM.map_with (evaluatorSimWord_polyTime
+      (hinLen.comp (encParams_fn_polyTime
+        (hc.comp (encSimInput_secParam_polyTime E
+          ((ComputableInPolyTime.fst _ _).comp (.fst _ _))))))
+      (encParams_garblerLen_polyTime
+        (hc.comp (encSimInput_secParam_polyTime E
+          ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))))
+      (hx₁.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _)))
+      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)))
+  refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
+  rw [← eval_kdfDDHProbSim_evaluator F H msgLen c Φ S T₁ Sm S₂ hT₁ hSm hS₂ x]
+  simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+
+end Evaluator
+
+end Cslib.Crypto.Protocols.MPC.Yao
