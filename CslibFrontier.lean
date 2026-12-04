@@ -5570,6 +5570,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Invertible
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfiles
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Column
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
@@ -11736,6 +11737,7 @@ public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Rows
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkInit
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Push
+public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.FixedCoordinates
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixRank
 public import CslibFrontier.Crypto.Protocols.ElGamalMixnet
@@ -12575,6 +12577,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
+public import CslibFrontier.MachineLearning.InductiveInference.Effective
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothInteractive

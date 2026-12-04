@@ -64,6 +64,30 @@ variable {bases : ReedSolomonBases F}
   | _, .leaf hsmall, .row h _ _ => False.elim (by omega)
   | _, .leaf hsmall, .column h _ _ => False.elim (by omega)
 
+/-- Fill a recursive proof tree with replies to its typed addresses. -/
+noncomputable def AdditiveReedSolomonProofTree.ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F) :
+    AdditiveReedSolomonProofTree bases L :=
+  if hsmall : finrank (ZMod 2) L ≤ 6 then .leaf hsmall else
+    have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
+    .node hlarge (fun a => reply (.value hlarge a))
+      (fun label => ofReplies (fun a => reply (.row hlarge label a)))
+      (fun x => ofReplies (fun a => reply (.column hlarge x a)))
+termination_by finrank (ZMod 2) L
+decreasing_by
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
+
+/-- Reading the tree filled by a reply function recovers that function at every address. -/
+theorem AdditiveReedSolomonProofTree.read_ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F)
+    (a : AdditiveReedSolomonProofAddress bases L) : (ofReplies reply).read a = reply a := by
+  induction a
+  case value h a => rw [ofReplies, dite_eq_right (by omega), read]
+  case row h label a ih | column h label a ih =>
+    rw [ofReplies, dite_eq_right (by omega), read]
+    exact ih _
+
 /-- Addresses sufficient to reconstruct a single leaf word. A missing source means that
 the combined table gives zero at that coordinate. -/
 structure ReedSolomonQueryPlan (F : Type*) [Field F] [Algebra (ZMod 2) F] (Addr : Type*) where

@@ -214,14 +214,61 @@ public structure EntryAt (w : ℕ) (cells : ℤ → Option Bool) (start : ℤ)
   /-- A writing entry's second block holds the replacement symbol. -/
   writeBlock : ∀ v, a.1 = some v → SymbolAt w cells (start + 2 + w) v
 
-/-- Replay a physical entry and advance the transcript head to the next header. -/
+/-- The two headers and the fixed-width read and replacement slots of one transcript entry.
+Short encodings are padded with blanks, and oversized encodings are truncated.
+A preserving action has an all-blank replacement slot. -/
+@[expose] public def entryCells (w : ℕ) (report : Option ℕ) (a : TapeAct) : List (Option Bool) :=
+  some a.1.isSome :: (encSign a.2).head? ::
+    (List.ofFn (fun j : Fin w => (eSym report)[j.val]?) ++
+      List.ofFn (fun j : Fin w => (eSym (a.1.getD none))[j.val]?))
+
+@[simp]
+public theorem length_entryCells (w : ℕ) (report : Option ℕ) (a : TapeAct) :
+    (entryCells w report a).length = 2 + 2 * w := by
+  simp only [entryCells, List.length_cons, List.length_append, List.length_ofFn]
+  omega
+
+/-- The canonical entry cells establish the replay layout whenever they are stored at the
+specified offset. -/
+public theorem entryAt_of_entryCells (w : ℕ) (report : Option ℕ) (a : TapeAct)
+    (cells : ℤ → Option Bool) (start : ℤ)
+    (get : ∀ j (hj : j < (entryCells w report a).length),
+      cells (start + j) = (entryCells w report a)[j]) :
+    EntryAt w cells start report a := by
+  let word := entryCells w report a
+  have hw : word.length = 2 + 2 * w := length_entryCells ..
+  have block (n : ℕ) (v : Option ℕ)
+      (hn : ∀ j < w, n + j < word.length) (hcell : ∀ j (hj : j < w),
+        word[n + j]'(hn j hj) = (eSym v)[j]?) :
+      SymbolAt w cells (start + n) v := by
+    intro j hj hjw
+    obtain ⟨j, rfl⟩ := Int.eq_ofNat_of_zero_le hj
+    have hj' : j < w := by exact_mod_cast hjw
+    rw [add_assoc, ← Nat.cast_add, get (n + j) (hn j hj'), hcell _ hj', tapeOfList_ofNat]
+  constructor
+  · exact (add_zero start ▸ get 0 (by change 0 < word.length; omega))
+  · exact get 1 (by change 1 < word.length; omega)
+  · refine block 2 report (fun _ _ => by omega) (fun j hj => ?_)
+    have he : j < (List.ofFn (fun i : Fin w => (eSym report)[i.val]?)).length := by simpa
+    simp only [word, entryCells, Nat.add_comm 2 j, List.getElem_cons_succ,
+      List.getElem_append_left he, List.getElem_ofFn]
+  · intro v hv
+    rw [show (start + 2 + w : ℤ) = start + (2 + w : ℕ) by push_cast; ring]
+    refine block (2 + w) v (fun _ _ => by omega) (fun j hj => ?_)
+    have he : (List.ofFn (fun i : Fin w => (eSym report)[i.val]?)).length ≤ w + j := by simp
+    have hidx : w + j - (List.ofFn (fun i : Fin w => (eSym report)[i.val]?)).length = j := by simp
+    simp only [word, entryCells, hv, Option.getD_some, show 2 + w + j = w + j + 2 by omega,
+      List.getElem_cons_succ, List.getElem_append_right he, List.getElem_ofFn]
+    rw [hidx]
+
+/-- Replay a physical entry and advance the transcript head just past that entry. -/
 public noncomputable def replayRow :
     MultiTapeTM 3 Bool (ReplayEntryState ⊕ (Bool ⊕ Bool)) :=
   replayEntry.seq advanceSlot
 
 /-- The selected action and read comparison are correct for a well-formed physical entry.
-The native replay reaches the next header within `8 * w + 16` transitions and leaves the
-width template at its original position. -/
+The native replay reaches the cell just past the entry within `8 * w + 16` transitions
+and leaves the width template at its original position. -/
 public theorem replayRow_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (report : Option ℕ) (a : TapeAct)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)

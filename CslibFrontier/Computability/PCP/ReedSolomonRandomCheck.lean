@@ -103,13 +103,8 @@ label of that kind from the corresponding segment of the current ordered basis. 
           AdditiveReedSolomonPath.column hlarge x <$> sampler bases split.columnSpace
 termination_by finrank (ZMod 2) L
 decreasing_by
-  all_goals
-    obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_submodule bases L hlarge
-  · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
-    omega
-  · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
 
 private theorem uniform_basis_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     (cost : ℕ → ℕ) {S : Submodule (ZMod 2) G} {n : ℕ} (basis : Basis (Fin n) (ZMod 2) S) :
@@ -175,10 +170,8 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
       exact Nat.mul_le_mul_right _ (by omega)
 termination_by finrank (ZMod 2) L
 decreasing_by
-  · rw [hcolumns']
-    omega
-  · rw [hrows' label]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).2
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).1 label
 
 /-- The sampler makes only binary requests, each of which draws one fair bit. -/
 theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
