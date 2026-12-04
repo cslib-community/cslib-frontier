@@ -15,11 +15,10 @@ import Mathlib.Tactic.FinCases
 /-!
 # Native replay of one work-tape transcript entry
 
-The transcript head starts at the reported read. The width template lets the machine
-compare that field to the simulated cell, restore the simulated head, and leave the
-transcript head at the next field. If the selected action writes, that field supplies
-the replacement. The machine emits the read comparison and applies the selected
-write-and-move action. Each stage scans a bounded number of local blocks.
+Replay reads the write flag and direction at the current header, then uses a width template
+to compare the reported read with the simulated cell. A write takes its replacement
+from the following field. The machine emits the comparison, applies the write and move,
+and advances the transcript head to the next header without moving the width template.
 -/
 
 namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow

@@ -287,7 +287,8 @@ public theorem replayTape_run (c : Cfg 4 Bool Unit input) {w gap : ℕ} (hw : 0 
         | last => rfl
         | cast j =>
           simp only [Fin.lastCases_castSucc]
-          fin_cases j <;> simp [view, viewCfg, m, cfg, hstep, record, Tape.cellAt_apply, Function.update]
+          fin_cases j <;>
+            simp [view, viewCfg, m, cfg, hstep, record, Tape.cellAt_apply, Function.update]
       · induction j using Fin.lastCases with
         | last => rfl
         | cast j =>
