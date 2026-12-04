@@ -2753,7 +2753,7 @@ private theorem runWith_honestSpendPhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
         .spend ⟨pk, ctx, nf, debit, actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'⟩))
       (encProofWitness (.spend ⟨amt, r, 0, σ, nf', amt - debit, r'⟩)) = true := by
     rw [actNIZKRel_spend_iff]
-    dsimp only
+    dsimp only [VOLEACTConfig.toRelConfig]
     have := hadm.amt_pos; have := hadm.amt_lt; have := hadm.debit_le
     exact ⟨hver0, rfl, by omega, by omega, hadm.amt_lt, by omega, by omega, hdeb⟩
   simp only [evalFnizkProg_query, fnizkOnInput, hNsec, hbd.1, hbd.2.1, hrel, decide_true,
