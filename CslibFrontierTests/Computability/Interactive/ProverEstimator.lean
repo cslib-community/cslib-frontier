@@ -184,7 +184,9 @@ noncomputable def fixedEstimator : Estimator Unit (Option (Fin 2)) 2 where
 /-- Announcing `false` in `notAndGame` against `fixedEstimator`: the initial reward is `r ^ 2`, the
 root round compares the complement `false` of the conjunction of the two `true` answers with the
 initial estimate `0`, and the leaf round compares the proof bit `true` with the estimate `1`. The
-payoff is `r ^ 2 = 1 / 4`. -/
+payoff is `r ^ 2 = 1 / 4`. Since the `false` branch complements only at level `1`, this also checks
+the level the root is handed: at any other level the root combines into the plain conjunction, and
+the payoff is `3 / 4`. -/
 example : notAndGame.expectedPayoff (andProver false) fixedEstimator () = 1 / 4 := by
   rw [Game.expectedPayoff_eq, Game.initReward_eq, show notAndGame.depth = 0 + 1 from rfl,
     Game.roundsFrom_succ, Game.roundsFrom_zero, Game.roundReward_eq, Game.roundReward_eq,
