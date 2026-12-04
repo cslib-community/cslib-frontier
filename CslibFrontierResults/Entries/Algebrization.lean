@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Olivia Daniels
+Authors: Olivia Daniels
 -/
 
 -- upstream: local-only (result registry collection)
@@ -30,6 +30,8 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     Some set B of at most t points of the cube is such that every Boolean function agreeing with \
     f on B has, for each index, an extension of degree at most two in each variable that agrees \
     with the given polynomial on its query points."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
+    the listed pages of the authors' copy, not the journal version."
 
 register_result "aaronson-wigderson-algebrization-p-eq-np" where
   title := "Aaronson–Wigderson: some oracle and an extension of it of degree at most two in each \
@@ -57,3 +59,5 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     only polynomial clocks are diagonalized against. Not claimed: Theorem 5.1, and the remarks \
     after the proof of Theorem 5.3 separating RP and ZPP with the oracle from P with the \
     extension."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
+    the listed pages of the authors' copy, not the journal version."
