@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
@@ -18,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 # Word oracle interface for the additive Reed–Solomon verifier
 
 Private sampling uses only fair bits, with a bound in the input dimension.
+A finite table of proof replies suffices to reproduce the recursive outcome law.
 
 An ambient binary basis gives fixed-width field words for replies and address coordinates.
 Input coordinates and proof addresses use separate channels. A proof address records the
@@ -203,5 +205,72 @@ theorem isCostBounded_reedSolomonWordOracleCheck_randomBits (B : Basis (Fin n) (
   apply (reedSolomonOracleCodec B bases L).isCostBounded_toWord _ _ (fun _ => le_rfl)
   simpa only [Nat.mul_one] using
     isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L
+
+/-- Answer input queries through the codec and proof queries from a fixed-width bit table.
+Proof addresses outside the table receive the empty word. -/
+noncomputable def reedSolomonWordProofOracle (B : Basis (Fin n) (ZMod 2) F) (word : L → F)
+    {cells : Finset (List Bool)} (table : cells → BitString n) :
+    Bool × List Bool → ProbComp (List Bool)
+  | (false, payload) => (reedSolomonOracleCodec B bases L).wordOracle
+      (fun q => pure (Sum.elim word (fun _ => 0) q)) (false, payload)
+  | (true, payload) => pure (if h : payload ∈ cells then List.ofFn (table ⟨payload, h⟩) else [])
+
+/-- The word verifier accesses a finite set of proof addresses fixed by the bases and the
+input subspace. Its proof contents require at most `64 * 2 ^ (k + 4 * clog₂(k - 5)) * n` bits
+at input dimension `k`. Each tree supplies a table on those addresses that preserves the
+outcome law for every input word. -/
+theorem exists_proofTable_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
+    ∃ cells : Finset (List Bool),
+      cells.card * n ≤ 64 * 2 ^ (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * n ∧
+      (reedSolomonWordOracleCheck B bases L).QueriesSatisfy (fun q => q.1 = true → q.2 ∈ cells) ∧
+      ∀ tree : AdditiveReedSolomonProofTree bases L, ∃ table : cells → BitString n,
+        ∀ word : L → F, ProbComp.eval
+          ((reedSolomonWordOracleCheck B bases L).run (reedSolomonWordProofOracle B (bases := bases)
+            word table)) = tree.randomCheck word := by
+  classical
+  obtain ⟨typedCells, hcard, htyped⟩ := exists_proofAddresses_reedSolomonRandomOracleCheck bases L
+  let codec := reedSolomonOracleCodec B bases L
+  let encodeCell (a : AdditiveReedSolomonProofAddress bases L) := (codec.encodeQuery (.inr a)).2
+  let cells := typedCells.image encodeCell
+  let allowed : Bool × List Bool → Prop
+    | (false, payload) => ∃ x : L, (codec.encodeQuery (.inl x)).2 = payload
+    | (true, payload) => payload ∈ cells
+  have hallowed : (reedSolomonWordOracleCheck B bases L).QueriesSatisfy allowed := by
+    refine codec.queriesSatisfy_toWord _ _ ?_ htyped
+    intro q hq
+    cases q with
+    | inl x => exact ⟨x, rfl⟩
+    | inr a => exact Finset.mem_image_of_mem encodeCell hq
+  refine ⟨cells, Nat.mul_le_mul_right n (Finset.card_image_le.trans hcard),
+    hallowed.mono ?_, ?_⟩
+  · rintro ⟨b, payload⟩ hb hh
+    cases hh
+    exact hb
+  · intro tree
+    let table (p : cells) : BitString n :=
+      BinaryField.basisEquivBits B
+        (((codec.decodeQuery (true, p.val)).map (Sum.elim (fun _ => 0) tree.read)).getD 0)
+    refine ⟨table, fun word => ?_⟩
+    rw [← eval_run_reedSolomonWordOracleCheck B tree word]
+    refine ProbOracleComp.QueriesSatisfy.eval_run_congr hallowed ?_
+    rintro ⟨b, payload⟩ hq
+    cases b
+    · obtain ⟨x, hx⟩ := hq
+      have hd := (codec.decodeQuery_eq_some_iff (false, payload) (.inl x)).mpr
+        (Prod.ext rfl hx)
+      change ProbComp.eval (codec.wordOracle _ (false, payload)) =
+        ProbComp.eval (codec.wordOracle _ (false, payload))
+      simp [OracleCodec.wordOracle, hd]
+    · change payload ∈ cells at hq
+      obtain ⟨a, _, ha⟩ := Finset.mem_image.mp hq
+      have hd := (codec.decodeQuery_eq_some_iff (true, payload) (.inr a)).mpr
+        (Prod.ext rfl ha)
+      change ProbComp.eval (pure (if h : payload ∈ cells then
+        List.ofFn (table ⟨payload, h⟩) else [])) =
+        ProbComp.eval (codec.wordOracle _ (true, payload))
+      simp only [dite_eq_left hq, table, OracleCodec.wordOracle, hd, Option.map_some,
+        Option.getD_some, Sum.elim_inr, map_pure]
+      rfl
 
 end Cslib.PCP
