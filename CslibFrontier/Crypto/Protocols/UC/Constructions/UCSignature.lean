@@ -807,8 +807,8 @@ adversary between the signature protocol and `fsig` with the black-box simulator
 probability that `ucForger` wins the chosen-message forgery experiment of `S`. Under
 `SigReplyFit`, `eval_eufCmaGame_sigCutForger` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ForgerComparison.lean` equates that
-probability with the strict oracle PPT forger `sigCutForger` (`isOraclePPT_sigCutForger`),
-yielding `sig_close` and `sig_emulatesOn` in
+probability with that of the strict oracle PPT forger `sigCutForger`
+(`isOraclePPT_sigCutForger`), yielding `sig_close` and `sig_emulatesOn` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean`. -/
 theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}

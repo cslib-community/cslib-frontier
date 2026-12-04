@@ -16,8 +16,8 @@ accepts. The test below exhibits an accepted test in which the signature protoco
 parties are honest, the adversary is the dummy adversary, and the environment has the verifier
 check a signature and outputs the verdict that the protocol returns. The conditions of an
 accepted test hold for every signature scheme. For an unforgeable scheme the test then applies
-`sig_close`, `sig_dummy_witness`, `sig_witness` and the simulator that `sig_emulatesOn` gives
-for the dummy adversary. The environment and the adversary are concrete; the scheme is arbitrary.
+`sig_dummy_witness`, `sig_witness` and the simulator that `sig_emulatesOn` gives for the dummy
+adversary. The environment and the adversary are concrete; the scheme is arbitrary.
 -/
 
 public section
@@ -39,10 +39,9 @@ encoded reply to the input has `0` bits, the one to the scheduling query has `1`
 one to the poll has `0` bits (no verdict) or `4` bits (a verdict).
 
 For an unforgeable scheme, the execution of the signature protocol is therefore close to the
-execution of `fsig` with `compSim (sigSim S) (dummyAdversary 2 _ _)` (`sig_close` and
-`sig_witness`), with the simulator `sigSim S` directly (`sig_dummy_witness`), and with the
-simulator that `sig_emulatesOn` gives for the dummy adversary, which is eligible for the profile of
-`fsig`. -/
+execution of `fsig` with the simulator `sigSim S` (`sig_dummy_witness`), with that simulator
+composed with the dummy adversary (`sig_witness`), and with the simulator that `sig_emulatesOn`
+gives for the dummy adversary, which is eligible for the profile of `fsig`. -/
 example (S : WordSignatureScheme)
     (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit))
@@ -54,8 +53,6 @@ example (S : WordSignatureScheme)
     (sigSource S sigRealNetPort).Tests sigPartyPort sigRealNetPort (dummyAdversary 2 _ _) ∅ Z ∧
       (S.EUFCMA →
         Computational.Close (exec (sigProtocol S) (dummyAdversary 2 _ _) ∅ Z)
-            (exec fsig.toProtocol (compSim (sigSim S) (dummyAdversary 2 _ _)) ∅ Z) ∧
-          Computational.Close (exec (sigProtocol S) (dummyAdversary 2 _ _) ∅ Z)
             (exec fsig.toProtocol (sigSim S) ∅ Z) ∧
           Computational.Close (exec (sigProtocol S) (dummyAdversary 2 _ _) ∅ Z)
             (exec fsig.toProtocol (compSim (sigSim S) (dummyAdversary 2 _ _)) ∅ Z) ∧
@@ -137,10 +134,7 @@ example (S : WordSignatureScheme)
         · exact ⟨some (.verified b), _,
             by rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _)]; rfl,
             (Nat.le_refl 4 : 4 ≤ 4)⟩
-  refine ⟨htest, fun hS => ⟨sig_close S hS (dummyAdversary 2 _ _) ∅ Z
-      (by simpa only [absorbAdversary_dummy] using htest.1)
-      (by simpa only [absorbAdversary_dummy] using htest.2.2),
-    (sig_dummy_witness S hS).close ∅ Z htest,
+  refine ⟨htest, fun hS => ⟨(sig_dummy_witness S hS).close ∅ Z htest,
     (sig_witness S hS sigRealNetPort _
       ⟨Adversary.isPPT_dummyAdversary 2 sigRealNetPort, trivial⟩).close ∅ Z htest, ?_⟩⟩
   obtain ⟨Sim, w⟩ := sig_emulatesOn S hS sigRealNetPort (dummyAdversary 2 _ _)
