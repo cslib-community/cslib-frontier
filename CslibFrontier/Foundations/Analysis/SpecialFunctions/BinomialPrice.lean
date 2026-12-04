@@ -15,11 +15,20 @@ import Mathlib.Data.Finset.Max
 /-!
 # The price of complementary binomial sectors
 
-Two complementary exterior degrees in `n` copies form a perfect pairing of dimension
-`n.choose p`. If the price of that pairing is the distance times its log dimension,
-the supremum of the biased prices per copy is the logistic transport cost.
-The binomial theorem gives an explicit finite-copy error, including the endpoint degrees
-[OpenAI2026HamiltonianPermanent, Sections 8 and 10.2].
+`Cslib.Logistic.binomialPrice r t n` is `max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n`. For `r > 0`
+it lies within `r log (n + 1) / n` of the logistic transport cost
+`Real.transportCost r t = r log (1 + e^{t / r})`
+(`Cslib.Logistic.binomialPrice_bounds`), so it converges to that cost
+(`Cslib.Logistic.tendsto_binomialPrice`), which is its supremum over positive `n`
+(`Cslib.Logistic.iSup_binomialPrice`). The binomial theorem gives the finite-`n` error, endpoint
+degrees included.
+
+This is the limit in [OpenAI2026HamiltonianPermanent, Section 10.2] ("Site flags and the
+barycenter"). There, complementary exterior degrees `p` and `n - p` in `n` copies give a perfect
+pairing of dimension `C(n, p)`, priced at the distance `r` times its log dimension. Taking the
+entropy limit and maximizing over `p / n` gives the value of two suppliers, with the exterior value
+of Section 8. That reading is the intended application. This file proves only the real-valued
+optimization, and states nothing about pairings, prices or exterior values.
 
 ## References
 
@@ -33,7 +42,9 @@ open Finset Filter Topology
 
 namespace Cslib.Logistic
 
-/-- Largest biased degree price per copy among the `n+1` complementary degree sectors. -/
+/-- The largest biased degree price per copy among the `n + 1` complementary degree sectors,
+`max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n`. At `n = 0` the division by zero makes it `0`, a
+junk value; the theorems below assume `0 < n`. -/
 @[expose] noncomputable def binomialPrice (r t : ℝ) (n : ℕ) : ℝ :=
   (range (n + 1)).sup' (nonempty_range_add_one) (fun p => r * Real.log (n.choose p) + t * p) / n
 
@@ -68,7 +79,7 @@ theorem binomialPrice_bounds {r : ℝ} (hr : 0 < r) (t : ℝ) {n : ℕ} (hn : 0 
   change _ ≤ S.sup' hS v / n ∧ S.sup' hS v / n ≤ _
   rw [he, ← hv hk]
   have hsum : ∑ p ∈ S, w p ≤ (n + 1 : ℝ) * w k := by
-    simpa [S] using (sum_le_sum fun p hp => hmax p hp)
+    simpa [S, nsmul_eq_mul] using sum_le_card_nsmul S w (w k) hmax
   have hsumpos : 0 < ∑ p ∈ S, w p := by rw [htotal]; positivity
   have hu := Real.log_le_log hsumpos hsum
   rw [Real.log_mul (by positivity) (hw hk).ne'] at hu
@@ -84,7 +95,8 @@ theorem binomialPrice_bounds {r : ℝ} (hr : 0 < r) (t : ℝ) {n : ℕ} (hn : 0 
     rw [hlogsum] at h
     linarith
 
-/-- Optimizing over the degree at each copy count converges to the two-line price. -/
+/-- As the number of copies grows, `binomialPrice r t n` converges to the transport cost
+`r log (1 + e^{t / r})`. -/
 theorem tendsto_binomialPrice {r : ℝ} (hr : 0 < r) (t : ℝ) :
     Tendsto (binomialPrice r t) atTop (𝓝 (Real.transportCost r t)) := by
   have hinf : Tendsto (fun n : ℕ => (n : ℝ) + 1) atTop atTop :=
@@ -97,8 +109,10 @@ theorem tendsto_binomialPrice {r : ℝ} (hr : 0 < r) (t : ℝ) :
     ((eventually_gt_atTop 0).mono fun n hn => (binomialPrice_bounds hr t hn).2)
   simpa using herr.const_sub (Real.transportCost r t)
 
-/-- The supremum in the exterior value over positive copy counts is exactly the
-transport cost when the sector prices are the prices of complementary perfect pairings. -/
+/-- The supremum of `binomialPrice r t n` over positive copy counts `n` is the transport cost
+`r log (1 + e^{t / r})`. In [OpenAI2026HamiltonianPermanent, Section 10.2] this supremum is the
+exterior value of two suppliers whose sector prices are those of complementary perfect pairings;
+that reading is not formalized here. -/
 theorem iSup_binomialPrice {r : ℝ} (hr : 0 < r) (t : ℝ) :
     ⨆ n : ℕ, binomialPrice r t (n + 1) = Real.transportCost r t := by
   have hu (n : ℕ) := (binomialPrice_bounds hr t (Nat.succ_pos n)).2
