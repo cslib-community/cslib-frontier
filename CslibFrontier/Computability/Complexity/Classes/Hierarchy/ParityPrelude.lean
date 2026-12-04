@@ -291,23 +291,14 @@ public theorem parityVerifierCfg_ready {input : List Bool} (p : Fin (input.lengt
     simp only [fixedWord, g0, key0, key1, sample, width, ite_false,
       dite_eq_right (haver i hi)]
   have hb : reset.BlankScratch c := fun i hi hn => ⟨empty i hi hn, rfl⟩
-  have hnotRetained {i : Fin K} (hi : i ∈ layout.read.registers)
-      (h0 : i ≠ layout.read.guess 0) (h1 : i ≠ layout.read.guess 1)
-      (hc : i ∉ l.carryRegisters) : i ∉ RoundRefreshTapes.retained timed := by
-    have hpack : i ≠ layout.advance.pack 0 := fun h =>
-      layout.advanceSeparate _ (Or.inl (Or.inr ⟨0, rfl⟩))
-        (layout.advance.pack.injective.ne (by decide)) (h ▸ hi)
-    simpa only [RoundRefreshTapes.retained, List.mem_append, List.cons_append, List.nil_append,
-      List.mem_cons, List.not_mem_nil, or_false, not_or] using
-        And.intro h0 (And.intro h1 (And.intro hc
-          ⟨hpack, hclock hi 0, hclock hi 1, hclock hi 2⟩))
   have hbLookup (i : Fin K) (hi : i ∈ l.blankRegisters) : c.workTapes i = tapeOfList [] := by
     have happ : i ∈ l.registers := by
       rcases hi with ⟨j, _, _, rfl⟩ | ⟨j, _, rfl⟩ | ⟨j, _, rfl⟩ | ⟨j, rfl⟩ |
         ⟨j, rfl⟩ | ⟨j, rfl⟩ <;> simp [LookupAppendTapes.registers]
-    exact empty i (Or.inl (Or.inl (Or.inr happ))) (hnotRetained (Or.inr happ)
-      (fun h => layout.read.guess_not_mem_append 0 (h ▸ happ)) (lookupMem i happ)
-      (layout.repeatSeparate.blank _ hi))
+    exact empty i (Or.inl (Or.inl (Or.inr happ)))
+      (RoundRefreshTapes.read_not_mem_retained timed i (Or.inr happ)
+        (fun h => layout.read.guess_not_mem_append 0 (h ▸ happ)) (lookupMem i happ)
+        (layout.repeatSeparate.blank _ hi))
   have carried := layout.repeatSeparate.carryNodup
   change [l.key 0, l.key 1, l.sample 1, l.request 0, l.writer 1].Nodup at carried
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
@@ -354,14 +345,16 @@ public theorem parityVerifierCfg_ready {input : List Bool} (p : Fin (input.lengt
       · rw [hj, layout.read.decoderSource]
         exact layout.read.guess.injective.ne hne.symm
       · exact fun h => layout.read.decoderGuessFrame j hj ⟨b, h.symm⟩
-    exact empty _ (Or.inl (Or.inl hdj)) (hnotRetained hdj (hg _ (by decide)) (hg _ (by decide))
-      (fun h => layout.read.decoderAppendFrame j (l.carryRegisters_subset_registers h)))
+    exact empty _ (Or.inl (Or.inl hdj))
+      (RoundRefreshTapes.read_not_mem_retained timed _ hdj (hg _ (by decide)) (hg _ (by decide))
+        (fun h => layout.read.decoderAppendFrame j (l.carryRegisters_subset_registers h)))
   · refine ⟨fun j => ?_, fun _ => rfl⟩
     have hdj : layout.read.decoded j ∈ layout.read.registers := Or.inl (Or.inr ⟨j, rfl⟩)
-    exact empty _ (Or.inl (Or.inl hdj)) (hnotRetained hdj
-      (fun h => layout.read.splitterGuessFrame j ⟨0, h.symm⟩)
-      (fun h => layout.read.splitterGuessFrame j ⟨1, h.symm⟩)
-      (fun h => (layout.read.readFrame _ (l.readFrame_of_mem_carry h)).2 ⟨j, rfl⟩))
+    exact empty _ (Or.inl (Or.inl hdj))
+      (RoundRefreshTapes.read_not_mem_retained timed _ hdj
+        (fun h => layout.read.splitterGuessFrame j ⟨0, h.symm⟩)
+        (fun h => layout.read.splitterGuessFrame j ⟨1, h.symm⟩)
+        (fun h => (layout.read.readFrame _ (l.readFrame_of_mem_carry h)).2 ⟨j, rfl⟩))
   · have ha : layout.advance.pack 0 ∈ layout.advance.registers := Or.inl (Or.inr ⟨0, rfl⟩)
     have hnr := layout.advanceSeparate _ ha (layout.advance.pack.injective.ne (by decide))
     have hg (j : Fin 3) : layout.advance.pack 0 ≠ layout.read.guess j :=
@@ -386,7 +379,8 @@ public theorem parityVerifierCfg_ready {input : List Bool} (p : Fin (input.lengt
         ite_eq_right (hfuel (hport 0)), ite_eq_right (hlive (hport 0)),
         fixedWord, ite_eq_left rfl, hd]
     have hw2 := empty (layout.read.guess 2) (Or.inl (Or.inl (hport 2)))
-      (hnotRetained (hport 2) (layout.read.guess.injective.ne (by decide))
+      (RoundRefreshTapes.read_not_mem_retained timed _ (hport 2)
+        (layout.read.guess.injective.ne (by decide))
         (layout.read.guess.injective.ne (by decide))
         (fun h => layout.read.guess_not_mem_append 2 (l.carryRegisters_subset_registers h)))
     have he : viewCfg layout.read.guess c = guessReadCfg p (2 * d.tapes) none 0 [] := by
