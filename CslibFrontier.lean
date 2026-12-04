@@ -2091,6 +2091,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Gat
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftUp
 public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.GameTheory.SocialChoice.May
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndex
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Flexible
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBlock
