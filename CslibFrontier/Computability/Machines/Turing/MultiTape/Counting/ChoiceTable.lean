@@ -86,13 +86,13 @@ private def scan {width : ℕ} (hw : 0 < width) (machine : MultiTapeCTM k Bool S
     (s : ScanState width State) (symbol : Option Bool) (work : Fin k → Option Bool)
     (bit : Bool) : Turing.Action k Bool (ScanState width State) :=
   match s.original with
-  | none => if bit then reject else idle (some s)
+  | none => if bit then reject else Action.idle (some s)
   | some state =>
     if s.cursor.val + 1 = width then
       match (machine.localActions state symbol work)[2 * s.value.val + bit.toNat]? with
       | none => reject
       | some action => perform hw s.track action
-    else idle (some (advance hw s bit))
+    else Action.idle (some (advance hw s bit))
 
 /-- The binary table preserves each list occurrence and rejects noncanonical terminal padding. -/
 def table {width : ℕ} (hw : 0 < width) (machine : MultiTapeCTM k Bool State) :
@@ -147,7 +147,7 @@ private theorem step_buffer_before_end {width : ℕ} (hw : 0 < width)
         ⟨2 * value.val + bit.toNat, hvalue⟩ := by
   rw [step_table hw machine rfl]
   simp only [scan, bufferCfg, ite_eq_right (by omega : cursor.val + 1 ≠ width),
-    MultiTapeNTM.ChoiceTable.apply_idle, advance, Cfg.mk.injEq, Option.some.injEq,
+    Action.apply_idle, Cfg.withState, advance, Cfg.mk.injEq, Option.some.injEq,
     ScanState.mk.injEq, and_true, true_and]
   constructor <;> fin_index
 
@@ -249,7 +249,7 @@ private theorem stepCoins_padding {width : ℕ} (hw : 0 < width)
     cases bit with
     | false =>
       simp only [scan, simCfg, startState, hs, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-      rw [apply_idle, ih]
+      rw [Action.apply_idle, Cfg.withState, ih]
       simp only [List.length_cons, List.replicate_succ, List.cons.injEq, true_and]
     | true =>
       have hreject := reject_continuation hw machine (simCfg hw cfg) bits
