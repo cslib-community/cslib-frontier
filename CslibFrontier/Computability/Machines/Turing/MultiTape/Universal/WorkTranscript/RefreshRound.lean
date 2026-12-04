@@ -960,7 +960,7 @@ public theorem exists_refreshingTimedTranscriptRound :
     fun_prop
   intro input c d q saved start rows prior consumed fuel hread hdecoder hfields hrows hpos
     hready hword hhead hbounded hpark hmarkState hmarkOut n before decoded
-  obtain ⟨staged, hhalt, hperm, hfuel, hinvalid, hcanon⟩ :=
+  obtain ⟨staged, hhalt, hperm, hfuel, _, htimedFrame, hinvalid, hcanon⟩ :=
     hround c d q saved start rows prior consumed fuel hread hdecoder hfields hrows hpos
       hready hword hhead
   let endpoint (bits : List Bool) :=
@@ -1020,32 +1020,6 @@ public theorem exists_refreshingTimedTranscriptRound :
       · exact ⟨rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
     · rw [idle _ (hinvalid bits hb hv).2.1]
       exact ⟨rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
-  have stagedSpec (bits : List Bool) (hb : bits ∈ BitString.enumList n) :
-      (staged bits).output = [] ∧ ∀ tape, layout.Preserves tape →
-        (staged bits).workTapes tape = c.workTapes tape ∧
-          (staged bits).workTapePos tape = c.workTapePos tape := by
-    by_cases hv : (encodeReadWord bits).getLast? = some true
-    · obtain ⟨reads, rfl⟩ :=
-        (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hb)).mp hv
-      let bits := tagCells (List.ofFn reads)
-      let work := fun i : Fin d.tapes => (reads i).map eBit
-      let response := lookupAction (d, ⟨q, (inputSymbolAt input c.inputPos).map eBit,
-        List.ofFn work⟩)
-      let appended := (lookupAppendCfg layout.read.append (decoded bits) d q work start
-        rows).withState (none : Option Unit)
-      rw [(hcanon reads).1]
-      constructor
-      · split <;> simp only [advanceControlCfg, Cfg.withState, lookupAppendCfg, rowWriteCfg] <;>
-          split <;> rfl
-      · intro tape hp
-        obtain ⟨hw, hh⟩ := appendPreserves (layout := layout) c d q bits work start rows tape hp.1
-        split
-        · obtain ⟨ha, hp'⟩ :=
-            advanceControlCfg_frame layout.advance appended response prior tape hp.2
-          exact ⟨ha.trans hw, hp'.trans hh⟩
-        · exact ⟨hw, hh⟩
-    · rw [(hinvalid bits hb hv).1]
-      exact ⟨rfl, fun tape hp => decodedReadCfg_frame _ _ _ _ _ _ hp.1.1 hp.1.2.1⟩
   let source := Config.emptyOracleEquiv.symm (before.withState (some round.initial))
   let post (p : Cfg K Bool Q input) := (run (p.withState (none : Option Unit))).withState
     (none : Option Unit)
@@ -1064,16 +1038,13 @@ public theorem exists_refreshingTimedTranscriptRound :
     exact ((finishSpec bits hb).2.2 _ (fun h => (reset.protects _ h).2.2.1 rfl)).2.trans
       (hfuel bits hb)
   · intro bits hb
-    exact (finishSpec bits hb).2.1.trans
-      ((finishRoundClockOn_io timed.clock _).2.trans (stagedSpec bits hb).1)
+    exact (finishSpec bits hb).2.1.trans (htimedFrame bits hb).1
   · intro bits hb tape hpreserve hlocal hclock
     have hne (j : Fin 5) : tape ≠ timed.clock j := fun h => hclock ⟨j, h.symm⟩
     obtain ⟨hw, hp⟩ := (finishSpec bits hb).2.2 tape hlocal
     rw [hw, hp]
-    obtain ⟨hw, hp⟩ := (stagedSpec bits hb).2 tape hpreserve
-    have hframe := clockPreserves timed c ((staged bits).withState (none : Option Unit)) tape
-      (hne 3) (hne 4) hw hp
-    exact ⟨hframe.1, hframe.2 (hne 2)⟩
+    obtain ⟨hw', hp'⟩ := (htimedFrame bits hb).2 tape hpreserve
+    exact ⟨hw' (hne 3) (hne 4), hp' (hne 2)⟩
   · intro bits hb hv
     obtain ⟨hs, hg, hd⟩ := hinvalid bits hb hv
     have hfinish : finish bits = endpoint bits := by
