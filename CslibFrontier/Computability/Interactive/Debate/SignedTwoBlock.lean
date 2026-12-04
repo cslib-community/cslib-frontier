@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -214,9 +215,7 @@ private theorem map_transcript_block1 (O : SignedQuery → PMF Bool) :
         (fun bits => (bits.getD (j + 1) false, bits.headD false))
         (fun p => (O (j + 2, .inr (.inl p.2))).map fun u => (p.1, u)),
       map_transcript_block1 O j (by omega)]
-    · simp only [blockLaw, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
-        show 1 + j + 1 = j + 2 by omega]
-      rfl
+    · simp only [blockLaw, pmf_norm, show 1 + j + 1 = j + 2 by omega]
     · intro bits hbits
       rw [stepLaw_signedMachine_copy O (by omega) (by omega) (by omega) (by omega), hbits]
       rfl
@@ -234,8 +233,7 @@ private theorem map_transcript_block2 (O : SignedQuery → PMF Bool) :
         (fun bits => (bits.getD (m + 1) false, bits.headD false))
         (fun p => (O (m + 2, .inl ())).map fun v => (p.1, p.2, v)),
       map_transcript_block1 O m le_rfl]
-    · simp only [blockLaw, PMF.bind_bind, PMF.bind_map]
-      rfl
+    · simp only [blockLaw, pmf_norm]
     · intro bits hbits
       rw [stepLaw_signedMachine_start O (Or.inr hbits), hbits]
       congr 1
@@ -249,9 +247,7 @@ private theorem map_transcript_block2 (O : SignedQuery → PMF Bool) :
         (fun bits => (bits.getD (m + 2 + j) false, bits.getD (j + 1) false, bits.headD false))
         (fun p => (O (m + 3 + j, .inr (.inl p.2.2))).map fun v => (p.1, p.2.1, v)),
       map_transcript_block2 O j (by omega)]
-    · simp only [blockLaw, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
-        show m + 2 + j + 1 = m + 3 + j by omega]
-      rfl
+    · simp only [blockLaw, pmf_norm, show m + 2 + j + 1 = m + 3 + j by omega]
     · intro bits hbits
       rw [stepLaw_signedMachine_copy O (by omega) (by omega) (by omega) (by omega), hbits]
       rfl
@@ -268,8 +264,7 @@ private theorem evalWith_run_signedMachine_eq_bind (m : ℕ) (O : SignedQuery �
       (fun bits => (bits.getD (m + 2 + m) false, bits.getD (m + 1) false, bits.headD false))
       (fun p => O (2 * m + 3, .inr (.inr p))),
     map_transcript_block2 O m le_rfl]
-  · simp only [PMF.bind_bind, PMF.bind_map]
-    rfl
+  · simp only [pmf_norm]
   · intro bits hbits
     rw [stepLaw_signedMachine_final O (by omega), show 2 * m + 2 = m + 2 + m by omega]
     exact PMF.map_id _
