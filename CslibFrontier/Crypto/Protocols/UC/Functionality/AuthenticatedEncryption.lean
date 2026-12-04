@@ -276,11 +276,11 @@ dec_inductive encAEInput decAEInput aeInputEquiv : AEInput where
   | send : Decoder.bits
   | poll
 
-/-- Wire encoding of `AEOutput` via `encOption encBits`: `[]` for `received none`, and tag bit
+/-- Wire encoding of `AEOutput` via `encSilentOption encBits`: `[]` for `received none`, and tag bit
 `true` followed by raw bits `m` for `received (some m)`. -/
 abbrev encAEOutput : AEOutput ↪ List Bool :=
-  ⟨fun | .received m? => encOption encBits m?, fun a b h => by
-    cases a; cases b; exact congrArg AEOutput.received ((encOption encBits).injective h)⟩
+  ⟨fun | .received m? => encSilentOption encBits m?, fun a b h => by
+    cases a; cases b; exact congrArg AEOutput.received ((encSilentOption encBits).injective h)⟩
 
 /-- Wire encoding of `AENetQ` via right-nested `encSum`: `[false]` for `deliverSend`, tag bits
 `true :: false` followed by raw bits `c` for `deliverRecv c`, and `[true, true]` for `getKey`. -/
@@ -298,16 +298,16 @@ dec_inductive encAEBackPending decAEBackPending aeBackPendingEquiv : AEBackPendi
 
 /-- Wire encoding of `AEBackQ` via right-nested `encSum`: `[false]` for `readPendingSend`,
 `true :: false :: c` for `deliverSend c`, and `true :: true` followed by
-`encProd encBits (encOption encBits) (c, m?)` (framing `c` before unframed `m?`) for
+`encProd encBits (encSilentOption encBits) (c, m?)` (framing `c` before unframed `m?`) for
 `deliverRecv c m?`. -/
 dec_inductive encAEBackQ decAEBackQ aeBackQEquiv : AEBackQ where
   | readPendingSend
   | deliverSend : Decoder.bits
   | deliverRecv : Decoder.bits, (Decoder.option Decoder.bits)
 
-/-- Wire encoding of `AEBackR` via `encSum (encOption encAEBackPending) encUnit`: tag bit `false`
-followed by `encOption encAEBackPending p` (`[]` for `none`, `true :: encAEBackPending x` for
-`some x`) for `pendingSend p`, and `[true]` for `ack`. -/
+/-- Wire encoding of `AEBackR` via `encSum (encSilentOption encAEBackPending) encUnit`: tag bit
+`false` followed by `encSilentOption encAEBackPending p` (`[]` for `none`,
+`true :: encAEBackPending x` for `some x`) for `pendingSend p`, and `[true]` for `ack`. -/
 dec_inductive encAEBackR decAEBackR aeBackREquiv : AEBackR where
   | pendingSend : (Decoder.option decAEBackPending)
   | ack

@@ -166,7 +166,7 @@ theorem neg_not_coprime_q_sub_one_collapses_91 :
     decryptRaw (mkUnit 91 2) 3 24 (encrypt (mkUnit 91 2) 3 1 (mkUnit 91 3)) = some 0 ∧
     decryptRaw (mkUnit 91 2) 3 24 (encrypt (mkUnit 91 2) 3 2 (mkUnit 91 3)) = some 0 := by
   refine ⟨by decide, fun c =>
-    pow_totient_div_eq_one_of_dvd_q_sub_one (p := 7) (q := 13) (r := 3)
+    ZMod.units_pow_div_eq_one_of_dvd_sub_one (p := 7) (q := 13) (d := 3)
       (by decide) (by decide) (by decide) (by decide) (by decide) c,
     by decide, by decide, by decide⟩
 
@@ -207,7 +207,7 @@ theorem r_eq_two_boundary_15 :
     exact hall u.val hv
   refine ⟨h4, (isRthResidue_two_iff 15 _).mp h4, h2,
     fun h => h2 ((isRthResidue_two_iff 15 _).mpr h),
-    fun c => pow_totient_div_eq_one_of_dvd_q_sub_one (p := 5) (q := 3) (r := 2)
+    fun c => ZMod.units_pow_div_eq_one_of_dvd_sub_one (p := 5) (q := 3) (d := 2)
       (by decide) (by decide) (by decide) (by decide) (by decide) c⟩
 
 end CslibFrontierTests.Crypto.Benaloh

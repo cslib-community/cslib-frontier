@@ -712,7 +712,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
     IsPPTOn
       (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd (encList encBits)
         (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d))))))
-      (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
+      (encProd (encSilentOption (encWordRows d)) (encWordLeafTrace d))
       (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
         p.2.2.2.2.1 k hk p.2.2.2.2.2) := by
   induction k with
@@ -849,7 +849,7 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
             (convertExpandedRowsWord d (rowLen y.2.1.1) rows).2
             (normWordBits (rowLen y.2.1.1) y.2.2.2.1.dCorr)
             y.2.2.2.1.preMsg y.2.2.2.2)
-      (encProd (encOption (encWordRows d))
+      (encProd (encSilentOption (encWordRows d))
         (encProd encParamInput (encProd encBits (encProd encWordVOLEITHProof encBits))))
       encBool :=
     ComputableInPolyTime.optionElimWithInput (by fun_prop) (by fun_prop) (by polytime)

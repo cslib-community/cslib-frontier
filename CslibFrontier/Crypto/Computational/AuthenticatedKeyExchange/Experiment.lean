@@ -215,7 +215,7 @@ structure DeliverReply where
 
 /-- Encoding of `DeliverReply` via `enc_structure`. -/
 enc_structure encDeliverReply : DeliverReply where
-  message : encBits, phase : (encFinEnum Phase), partner : encBits, key : (encOption encBits)
+  message : encBits, phase : (encFinEnum Phase), partner : encBits, key : (encSilentOption encBits)
 
 /-- Oracle query tags exposed to an active AKE adversary ([BonehShoup2023], §21.9, pp. 886–887). -/
 inductive Op where

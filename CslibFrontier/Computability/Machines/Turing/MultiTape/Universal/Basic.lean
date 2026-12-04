@@ -190,6 +190,11 @@ emits: the step without the input. -/
     | none => ({ c with state := none }, none)
     | some e => (e.2.apply x c, e.2.output)
 
+/-- A halted simulated configuration is a fixed point of `step`, emitting no output. -/
+public theorem step_of_state_eq_none (d : Desc) (x : List ℕ) {c : SCfg} (h : c.state = none) :
+    step d x c = (c, none) := by
+  simp [step, h]
+
 /-- A step reads the input only at the input head. -/
 public lemma step_eq_stepWith (d : Desc) (x : List ℕ) (c : SCfg) :
     step d x c = stepWith d c (inputSymbol x c.inputPos) := by
@@ -202,6 +207,11 @@ work tapes. -/
 /-- A step that collects the emitted symbol. -/
 @[expose] public def stepOut (d : Desc) (x : List ℕ) (c : SCfg × List ℕ) : SCfg × List ℕ :=
   ((step d x c.1).1, c.2 ++ (step d x c.1).2.toList)
+
+/-- A halted configuration is fixed by `stepOut`. -/
+public theorem stepOut_of_state_eq_none {d : Desc} {x : List ℕ} {c : SCfg} (h : c.state = none)
+    (out : List ℕ) : stepOut d x (c, out) = (c, out) := by
+  simp only [stepOut, step_of_state_eq_none d x h, Option.toList_none, List.append_nil]
 
 /-- The output of the machine described by `d` on the input `x` after `t` steps, and whether it has
 halted by then. -/

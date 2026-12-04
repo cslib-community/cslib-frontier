@@ -87,7 +87,7 @@ private theorem computable_reportsKeyGen_aux :
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 private theorem computable_partyReply_aux :
-    ComputableInPolyTime partyReply sigIdealNetPort.reply (encOption sigIOPort.reply) :=
+    ComputableInPolyTime partyReply sigIdealNetPort.reply (encSilentOption sigIOPort.reply) :=
   ComputableInPolyTime.of_enc_eq
     (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
       (ComputableInPolyTime.const (encIn := sigBackPort.reply) none))
@@ -102,13 +102,14 @@ private theorem computable_reportsKeyGen {r : α → RoutedNetR SigOutput SigBac
 @[local fun_prop]
 private theorem computable_signRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => signRequest (r a)) encIn (encOption encBits) :=
+    ComputableInPolyTime (fun a => signRequest (r a)) encIn (encSilentOption encBits) :=
   computable_signRequest.comp hr
 
 @[local fun_prop]
 private theorem computable_verifyRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn (encOption encSigVerifyTriple) :=
+    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn
+      (encSilentOption encSigVerifyTriple) :=
   computable_verifyRequest.comp hr
 
 /-! ### Inputs and queries as words -/
@@ -128,7 +129,7 @@ private theorem computable_routedCall (C : Finset (Fin 2)) (i : Fin 2) {x : α �
     {e : α → SigState} (hx : ComputableInPolyTime x encIn encSigInput)
     (he : ComputableInPolyTime e encIn jucSigSimCodec.enc) :
     ComputableInPolyTime (fun a => sigRoutedCall C i (x a) (e a)) encIn
-      (encProd (encOption sigIOPort.reply) jucSigSimCodec.enc) :=
+      (encProd (encSilentOption sigIOPort.reply) jucSigSimCodec.enc) :=
   (computable_sigRoutedCall C i).comp (he.prod hx)
 
 private theorem computable_idealBack {m : ℕ} [NeZero m] (j : Fin m) {b : α → SigBackQ}
@@ -158,7 +159,7 @@ private theorem computable_keyState (C : Finset (Fin 2)) :
   exact h
 
 private theorem computable_keyOf (C : Finset (Fin 2)) :
-    ComputableInPolyTime (keyOf C) jucSigSimCodec.enc (encOption encBits) :=
+    ComputableInPolyTime (keyOf C) jucSigSimCodec.enc (encSilentOption encBits) :=
   computable_jucSimKey C
 
 /-- The state of the simulator after the poll for the request of party `i` in session `j`
@@ -323,7 +324,7 @@ private theorem computable_keyState' (C : Finset (Fin 2)) :
 private theorem computable_keyOf' (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyOf C (callState a.1))
-      (encProd encCall sigIdealNetPort.reply) (encOption encBits) :=
+      (encProd encCall sigIdealNetPort.reply) (encSilentOption encBits) :=
   (computable_keyOf C).comp computable_callState'
 
 private theorem isOraclePPTOn_simParty (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
@@ -431,7 +432,7 @@ private theorem isOraclePPTOn_simNet (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
   have hres := (computable_sigRoutedNet C).comp (hst.prod hnq)
   have hfw : ComputableInPolyTime
       (fun z : CallArg × RoutedNetQ 2 SigInput SigBackQ =>
-        jucForward (m := m) C (callState z.1) z.2) E' (encOption (jucBackPort m).query) :=
+        jucForward (m := m) C (callState z.1) z.2) E' (encSilentOption (jucBackPort m).query) :=
     (computable_jucForward m C).comp (hst.prod hnq)
   have hout : ComputableInPolyTime
       (fun z : CallArg × RoutedNetQ 2 SigInput SigBackQ =>
