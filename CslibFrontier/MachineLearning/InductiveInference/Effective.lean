@@ -22,10 +22,10 @@ segment and its conjectures are eventually one index `j` with `L j = L i`.
 
 Angluin's condition asks for *uniformly computably enumerable telltales*: finite sets `T i ⊆ L i`
 such that no `L j` with `T i ⊆ L j` is a proper subset of `L i`, with `x ∈ T i` r.e. in `(i, x)`.
-The enumeration need not reveal when `T i` is complete. This file proves that the condition is
-sufficient. A family has *finite thickness* when each string lies in only finitely many of its
-languages, and a uniformly decidable family of finite thickness satisfies the condition, so it is
-identifiable.
+The enumeration need not reveal when `T i` is complete. This file proves, after [Angluin1980],
+that the condition yields a total computable learner. A family has *finite thickness* when each
+string lies in only finitely many of its languages; a uniformly decidable family of finite
+thickness satisfies the condition, so it has such a learner.
 
 ## Main definitions
 
@@ -42,27 +42,27 @@ identifiable.
 
 * `Cslib.MachineLearning.InductiveInference.EffectivelyIdentifiable.identifiable`: effective
   identification of a family implies (ineffective) identification of its range.
-* `Cslib.MachineLearning.InductiveInference.effectivelyIdentifiable_of_isTelltale`: a uniformly
-  decidable family with uniformly r.e. telltales is effectively identifiable (the sufficiency
-  direction of Angluin's characterization).
-* `Cslib.MachineLearning.InductiveInference.exists_rePred_isTelltale_of_finiteThickness`: a
-  uniformly decidable family of finite thickness has uniformly r.e. telltales.
-* `Cslib.MachineLearning.InductiveInference.effectivelyIdentifiable_of_finiteThickness`: a
-  uniformly decidable family of finite thickness is effectively identifiable.
+* `Cslib.MachineLearning.InductiveInference.exists_computable_identifiesIndex_of_isTelltale`: a
+  uniformly decidable family with uniformly r.e. telltales is identified by a total computable
+  learner (a step towards Angluin's characterization).
+* `Cslib.MachineLearning.InductiveInference.exists_computable_identifiesIndex_of_finiteThickness`:
+  so is a uniformly decidable family of finite thickness.
 
 ## Implementation notes
 
 Strings form a `Primcodable` type, so that words over a finite alphabet and natural numbers are
 both instances. Conjectures are indices into the family itself (class-preserving
-identification). The learner of `effectivelyIdentifiable_of_isTelltale` is total; the definition
-admits partial learners, as long as they are defined on every initial segment of a text for a
-language they identify. Telltales are stated with `IsTelltale (Set.range L)`, the notion of the
-ineffective characterization `identifiable_iff`, so the effective condition adds exactly the
-uniform enumerability of the telltales.
+identification). `EffectivelyIdentifiable` admits partial learners, as long as they are defined on
+every initial segment of a text for a language they identify; the sufficiency results produce
+total ones, so they hold under either convention. Telltales are stated with
+`IsTelltale (Set.range L)`, the notion of the ineffective characterization `identifiable_iff`, so
+the effective condition adds exactly the uniform enumerability of the telltales.
 
-The converse direction (an effectively identifiable family has uniformly r.e. telltales) and
-Angluin's example separating the effective from the ineffective condition are tracked in #8452.
-The theorem and condition numbers of [Angluin1980] have not been checked at the source.
+The results here are not presented as verified formalizations of [Angluin1980]: its theorem and
+condition numbers, its learner and convergence conventions and its definition of finite thickness
+have not been checked at the source. That check, the converse direction (an effectively
+identifiable family has uniformly r.e. telltales) and Angluin's example separating the effective
+from the ineffective condition are tracked in #8452.
 
 ## References
 
@@ -155,16 +155,20 @@ private theorem computablePred_angluinCheck {L : ℕ → Set α} (hL : Uniformly
         simp only [Option.mem_def, not_exists, not_and, not_not]
   exact (h₁.and h₂).of_eq fun _ => Iff.rfl
 
-/-- **Angluin's condition is sufficient** [Angluin1980]: a uniformly decidable family whose
-languages have uniformly r.e. telltales is effectively identifiable. The learner, which is total,
+/-- A step towards Angluin's characterization, not presented as a verified formalization of
+[Angluin1980] (primary source not checked, tracked in #8452): a uniformly decidable family whose
+languages have uniformly r.e. telltales is identified by a total computable learner, so it is
+`EffectivelyIdentifiable` under either learner convention. The learner, after [Angluin1980],
 conjectures on `σ` the least index `i < σ.length` whose telltale, as enumerated so far, has been
 presented and whose language contains the data; it falls back on `σ.length`. On a text for `L z`,
 with `z` the least index of that language, every smaller index is eventually rejected, either
 because the data leave `L i` or because `L z ⊂ L i` and the telltale of `i` contains a string
 outside `L z`; and `z` is eventually accepted because its telltale is finite. -/
-theorem effectivelyIdentifiable_of_isTelltale {L : ℕ → Set α} (hL : UniformlyDecidable L)
-    {T : ℕ → Set α} (hT : REPred fun p : ℕ × α => p.2 ∈ T p.1)
-    (htell : ∀ i, IsTelltale (range L) (L i) (T i)) : EffectivelyIdentifiable L := by
+theorem exists_computable_identifiesIndex_of_isTelltale {L : ℕ → Set α}
+    (hL : UniformlyDecidable L) {T : ℕ → Set α} (hT : REPred fun p : ℕ × α => p.2 ∈ T p.1)
+    (htell : ∀ i, IsTelltale (range L) (L i) (T i)) :
+    ∃ M : List (Option α) → ℕ, Computable M ∧
+      ∀ i, IdentifiesIndex L (fun σ ↦ Part.some (M σ)) (L i) := by
   classical
   obtain ⟨R, hR, hRT⟩ := hT.exists_computablePred
   have hex : ∀ σ : List (Option α), ∃ i, AngluinCheck L R σ i ∨ i = σ.length :=
@@ -174,7 +178,7 @@ theorem effectivelyIdentifiable_of_isTelltale {L : ℕ → Set α} (hL : Uniform
       (Computable.list_length.comp Computable.fst) Computable.snd).and (ComputablePred.nat_le
       Computable.snd (Computable.list_length.comp Computable.fst))) |>.of_eq fun _ ↦ by
         rw [le_antisymm_iff, and_comm]) hex
-  refine ⟨fun σ ↦ Part.some (Nat.find (hex σ)), hcomp.partrec, ?_⟩
+  refine ⟨fun σ ↦ Nat.find (hex σ), hcomp, ?_⟩
   intro z' t ht
   refine ⟨fun _ ↦ trivial, ?_⟩
   have hz : ∃ z, L z = L z' := ⟨z', rfl⟩
@@ -238,12 +242,13 @@ private theorem computablePred_isLeastCode {β : Type*} [Primcodable β] {S : β
     (hS.not.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd))
     (Computable.encode.comp Computable.snd))
 
-/-- **Finite thickness implies Angluin's condition** [Angluin1980]: if each string lies in
+/-- Finite thickness gives Angluin's condition (after [Angluin1980]): if each string lies in
 finitely many languages of a uniformly decidable family, each `L i` has a uniformly r.e.
 telltale. It consists of the string `w` of `L i` with the least code and, for each `L j`
 containing `w` and not containing `L i`, the string of `L i \ L j` with the least code; finite
 thickness leaves finitely many such `L j`. -/
-theorem exists_rePred_isTelltale_of_finiteThickness {L : ℕ → Set α} (hL : UniformlyDecidable L)
+private theorem exists_rePred_isTelltale_of_finiteThickness {L : ℕ → Set α}
+    (hL : UniformlyDecidable L)
     (hthick : FiniteThickness (range L)) :
     ∃ T : ℕ → Set α, (REPred fun p : ℕ × α => p.2 ∈ T p.1) ∧
       ∀ i, IsTelltale (range L) (L i) (T i) := by
@@ -289,11 +294,14 @@ theorem exists_rePred_isTelltale_of_finiteThickness {L : ℕ → Set α} (hL : U
     obtain ⟨w, hw⟩ := exists_isLeastCode ((nonempty_of_ssubset hss).mono sdiff_subset)
     exact hx.1.2 (hTj ⟨(w, j), hw, .inr ⟨hTj ⟨(w, j), hw, .inl rfl⟩, hx⟩⟩)
 
-/-- A uniformly decidable family of **finite thickness** is effectively identifiable
-[Angluin1980]. -/
-theorem effectivelyIdentifiable_of_finiteThickness {L : ℕ → Set α} (hL : UniformlyDecidable L)
-    (hthick : FiniteThickness (range L)) : EffectivelyIdentifiable L :=
+/-- A step towards Angluin's corollaries, not presented as a verified formalization of
+[Angluin1980] (primary source not checked, tracked in #8452): a uniformly decidable family of
+**finite thickness** is identified by a total computable learner. -/
+theorem exists_computable_identifiesIndex_of_finiteThickness {L : ℕ → Set α}
+    (hL : UniformlyDecidable L) (hthick : FiniteThickness (range L)) :
+    ∃ M : List (Option α) → ℕ, Computable M ∧
+      ∀ i, IdentifiesIndex L (fun σ ↦ Part.some (M σ)) (L i) :=
   let ⟨_, hT, htell⟩ := exists_rePred_isTelltale_of_finiteThickness hL hthick
-  effectivelyIdentifiable_of_isTelltale hL hT htell
+  exists_computable_identifiesIndex_of_isTelltale hL hT htell
 
 end Cslib.MachineLearning.InductiveInference

@@ -21,10 +21,11 @@ open Set Cslib.MachineLearning.InductiveInference
 
 /-- The final segments of `ℕ` are effectively identifiable, by finite thickness. -/
 example : EffectivelyIdentifiable fun i : ℕ ↦ {n : ℕ | i ≤ n} :=
-  effectivelyIdentifiable_of_finiteThickness
+  let ⟨_, hM, h⟩ := exists_computable_identifiesIndex_of_finiteThickness
     ((ComputablePred.nat_le Computable.fst Computable.snd).of_eq fun _ ↦ Iff.rfl)
     fun x ↦ ((finite_Iic x).image fun i : ℕ ↦ {n : ℕ | i ≤ n}).subset fun _ ⟨⟨i, hi⟩, hx⟩ ↦
       ⟨i, by rw [← hi] at hx; exact hx, hi⟩
+  ⟨_, hM.partrec, h⟩
 
 /-- `ℕ` together with its initial segments is uniformly decidable ... -/
 example : UniformlyDecidable fun i : ℕ ↦ {n : ℕ | i = 0 ∨ n + 1 < i} :=
