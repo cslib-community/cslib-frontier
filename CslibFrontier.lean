@@ -4428,6 +4428,7 @@ public import CslibFrontier.Algorithms.Lean.SteinerTree.KMB
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
+public import CslibFrontier.Crypto.Computational.UndeniableSig
 public import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 public import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
 public import CslibFrontier.Computability.Streaming.Distinctness
