@@ -253,7 +253,7 @@ private theorem isTelltale_lower {e s : ℕ} (hs : Resp e s) :
     · have hm : (e, 2 * s + 2) ∈ lower e s' := ⟨rfl, by omega, fun ⟨h, _⟩ ↦ by omega⟩
       exact (hss.1 hm).2.1 rfl
 
-/-- Every language of `diagonalFamily` has a telltale, of at most one point. -/
+/-- Every language of `diagonalFamily` has a finite telltale. -/
 theorem exists_isTelltale_diagonalFamily (n : ℕ) :
     ∃ T, IsTelltale (range diagonalFamily) (diagonalFamily n) T := by
   rcases diagonalFamily_cases n with hn | ⟨s, hs, hn⟩
@@ -292,10 +292,6 @@ private theorem primrec_curr : Primrec₂ curr :=
 
 variable {β : Type*} [Primcodable β]
 
-private theorem computablePred_nat_eq {f g : β → ℕ} (hf : Computable f) (hg : Computable g) :
-    ComputablePred fun q ↦ f q = g q :=
-  (Primrec.eq.decide.to_comp.comp hf hg).computablePred
-
 private theorem computablePred_resp {f g : β → ℕ} (hf : Computable f) (hg : Computable g) :
     ComputablePred fun q ↦ Resp (f q) (g q) :=
   (ComputablePred.nat_le hg (primrec_curr.to_comp.comp hf hg)).of_eq fun _ ↦
@@ -304,7 +300,7 @@ private theorem computablePred_resp {f g : β → ℕ} (hf : Computable f) (hg :
 private theorem computablePred_removed {f g h : β → ℕ} (hf : Computable f) (hg : Computable g)
     (hh : Computable h) : ComputablePred fun q ↦ Removed (f q) (g q) (h q) :=
   have hdiv : Computable fun q ↦ h q / 2 := Primrec.nat_div.to_comp.comp hh (Computable.const 2)
-  ((computablePred_nat_eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2))
+  ((ComputablePred.eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2))
     (Computable.const 1)).and <| (ComputablePred.nat_lt (Computable.const 0) hdiv).and <|
       (ComputablePred.nat_le hdiv hg).and (computablePred_resp hf hdiv)).of_eq fun _ ↦ Iff.rfl
 
@@ -321,8 +317,8 @@ theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily :=
     (ComputablePred.nat_lt (Computable.const 0)
       (Computable.snd.comp (Computable.unpair.comp Computable.fst))).and
       (computablePred_resp he hk)
-  refine ((computablePred_nat_eq (Computable.fst.comp Computable.snd) he).and <|
-    (hc.imp <| (computablePred_nat_eq hx (Primrec.nat_add.to_comp.comp
+  refine ((ComputablePred.eq (Computable.fst.comp Computable.snd) he).and <|
+    (hc.imp <| (ComputablePred.eq hx (Primrec.nat_add.to_comp.comp
       (Primrec.nat_mul.to_comp.comp (Computable.const 2) hk) (Computable.const 2))).not.and
       (computablePred_removed he hk hx).not).and
     (hc.not.imp (computablePred_removed he hx hx).not)).of_eq fun p ↦ ?_

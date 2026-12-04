@@ -36,7 +36,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 
 * `ComputablePred.and`, `ComputablePred.or`, `ComputablePred.imp`: Boolean closure.
 * `ComputablePred.comp`: substitution of a computable function.
-* `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable functions.
+* `ComputablePred.eq`, `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable
+  functions.
 * `ComputablePred.forall_lt`, `ComputablePred.exists_lt`: bounded quantification.
 * `ComputablePred.exists_mem_option`: existential quantification over a computable `Option`.
 * `ComputablePred.exists_mem_list`: existential quantification over a computable list.
@@ -86,6 +87,12 @@ protected theorem comp {p : β → Prop} {f : α → β} (hp : ComputablePred p)
     ComputablePred fun a => p (f a) :=
   let ⟨_, hp⟩ := hp
   (hp.comp hf).computablePred
+
+/-- Equality of two computable functions is computable. -/
+protected theorem eq {σ : Type*} [Primcodable σ] {f g : α → σ} (hf : Computable f)
+    (hg : Computable g) : ComputablePred fun a => f a = g a := by
+  classical
+  exact (Primrec.eq.decide.to_comp.comp hf hg).computablePred
 
 /-- Comparing two computable natural-number functions with `≤` is computable. -/
 theorem nat_le {f g : α → ℕ} (hf : Computable f) (hg : Computable g) :
