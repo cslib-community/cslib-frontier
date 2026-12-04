@@ -21,6 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
 # A time–space lower bound for nondeterministic linear time
@@ -321,20 +323,11 @@ private theorem natFloor_rpow_pow_le {c : ℝ} {p q : ℕ} (hq : 0 < q) (hc : c 
     have hf : ⌊((0 : ℕ) : ℝ) ^ c⌋₊ ≤ 1 :=
       Nat.floor_le_of_le (by simpa only [Nat.cast_zero, Nat.cast_one] using h0)
     simpa only [Nat.zero_add, one_pow] using Nat.pow_le_pow_left hf q
-  · have hle : (⌊(n : ℝ) ^ c⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q) :=
-      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) c)).trans <|
-        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans <|
-          Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity)
-    have hpow : ((⌊(n : ℝ) ^ c⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_pow]
-      calc
-        (⌊(n : ℝ) ^ c⌋₊ : ℝ) ^ q ≤ (((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q)) ^ q :=
-          pow_le_pow_left₀ (Nat.cast_nonneg _) hle q
-        _ = ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q * (q : ℝ)) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
-        _ = ((n + 1 : ℕ) : ℝ) ^ p := by
-          rw [div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hq.ne'), Real.rpow_natCast]
-    exact_mod_cast hpow
+  · apply (Nat.le_nthRoot_iff hq.ne').mp
+    rw [← Nat.floor_rpow_div_natCast_eq_nthRoot_pow p q (n + 1) hq.ne']
+    apply Nat.floor_mono
+    exact (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans
+      (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity))
 
 /-- **Sub-`√2` time–space lower bound for nondeterministic linear time.** For every real exponent
 `c < √2`, there is a positive real exponent `d > 0` such that deterministic multitape machines
