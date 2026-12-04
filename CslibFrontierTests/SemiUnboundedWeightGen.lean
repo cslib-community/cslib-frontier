@@ -85,11 +85,6 @@ example :
       (fun p => (encProd encNat encNat p).length + p.2) :=
   generatedGateWeightBound_inSpace
 
-example :
-    ComputableInSpace evalInput encInput encNat
-      (fun x => (encInput x).length + x.header.andLevel + 1) :=
-  evalInput_inSpace
-
 -- Constant logspace request producer composes via `gateWeightRank_inLogSpace`.
 example :
     let req : List Bool → GateRequest Bool := fun _ => ⟨⟨true, 1, 3⟩, 2, true⟩

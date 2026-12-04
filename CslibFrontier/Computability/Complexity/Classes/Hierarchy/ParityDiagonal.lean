@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
 public import Mathlib.Analysis.Asymptotics.Defs
 import Mathlib.Analysis.Asymptotics.Basic
 import Mathlib.Tactic.Ring
@@ -28,17 +29,20 @@ diagonal requires the count-preserving verifier simulator.
 namespace Cslib.Complexity.Diagonal
 
 open Filter _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
+open WorkTranscriptRow (AcceptsBinaryTranscript acceptsBinaryTranscript_desc_iff)
 open Encoding (delimit undelimit undelimit_delimit_append length_delimit)
 
 /-- Count accepted certificates on the input itself. The first framed word is the
 description envelope, which starts with a framed machine code and may contain padding.
-A failed short-description test contributes zero certificates. -/
-@[expose] public def parityDiagonalCount (certificate budget : ℕ → ℕ → ℕ)
+A failed short-description test contributes zero certificates. A certificate counts
+when its verifier has a complete accepting transcript with binary work-tape reads. -/
+@[expose] public noncomputable def parityDiagonalCount (certificate budget : ℕ → ℕ → ℕ)
     (x : List Bool) : ℕ :=
   let envelope := undelimit x
   if shortDesc envelope then
     (BitString.enumList (certificate envelope.length x.length)).countP
-      (lazyAccepts (fun y _ => budget envelope.length y.length) (undelimit envelope) x)
+      (fun v => @decide (AcceptsBinaryTranscript (decodeDesc (undelimit envelope))
+        (delimit x ++ v) (budget envelope.length x.length)) (Classical.propDecidable _))
   else 0
 
 /-- Complement the parity of the verifier count on the same input. -/
@@ -55,6 +59,7 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
     (hbudget : ∀ C, ∀ᶠ envelopeLength in atTop, ∀ᶠ n in atTop,
       C * (2 * n + certificate envelopeLength n + 2) ≤ budget envelopeLength n) :
     parityDiagonal certificate budget ∉ ParityTIME encBits f := by
+  classical
   rintro ⟨count, hcount, hparity⟩
   obtain ⟨V, c, hV, hcounts⟩ := exists_verifier_of_mem_SharpTIME hcount
   obtain ⟨C, ⟨k, State, hfinite, tm, htm⟩, _⟩ := hV
@@ -85,7 +90,8 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
   have hc : c * f (encBits x).length + c ≤ L := by
     simpa only [encBits_apply, hlen] using hcert
   have hsim (v : List Bool) (hv : v ∈ BitString.enumList L) :
-      lazyAccepts (fun y _ => budget envelope.length y.length) code x v = V (x, v) := by
+      @decide (AcceptsBinaryTranscript (decodeDesc code) (delimit x ++ v) J)
+        (Classical.propDecidable _) = V (x, v) := by
     have hl := BitString.length_of_mem_enumList hv
     have hlength : (encProd encBits encBits (x, v)).length + 1 = 2 * n + L + 2 := by
       simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hlen, hl]
@@ -95,9 +101,18 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
       exact hticks
     obtain ⟨hhalt, hout⟩ := (htm (x, v)).runFrom_of_le htime
     simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
-    apply lazyAccepts_desc eS tm _ x v (V (x, v))
-    · rwa [hlen]
-    · rwa [hlen]
+    have acceptIff : AcceptsBinaryTranscript (decodeDesc code) (delimit x ++ v) J ↔
+        (tm.runFrom (tm.initCfg (delimit x ++ v)) J).Halted ∧
+        (tm.runFrom (tm.initCfg (delimit x ++ v)) J).output = [true] := by
+      rw [show decodeDesc code = desc eS eBit tm from decodeDesc_eDesc _]
+      exact acceptsBinaryTranscript_desc_iff eS tm (delimit x ++ v) J
+    cases hval : V (x, v)
+    · apply decide_eq_false
+      intro haccept
+      have h := (acceptIff.mp haccept).2
+      rw [hout, hval] at h
+      cases h
+    · exact decide_eq_true (acceptIff.mpr ⟨hhalt, hout.trans (by rw [hval])⟩)
   have he : parityDiagonalCount certificate budget x = count x := by
     simp only [parityDiagonalCount, hx, hshort, ↓reduceIte, henv, hlen]
     change (BitString.enumList L).countP _ = count x
@@ -105,7 +120,7 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
     calc
       (BitString.enumList L).countP _ =
           (BitString.enumList L).countP (fun v => V (x, v)) :=
-        List.countP_congr (fun v hv => by rw [hsim v hv])
+        List.countP_congr (fun v hv => by rw [← hsim v hv])
       _ = acceptCount V x L := BitString.countP_enumList L _
   have contradiction : ¬Odd (count x) ↔ Odd (count x) := by
     simpa only [parityDiagonal, Set.mem_ofPred_eq, he] using hparity x
