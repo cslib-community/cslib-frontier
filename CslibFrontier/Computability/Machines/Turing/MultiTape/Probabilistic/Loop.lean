@@ -119,20 +119,6 @@ theorem run_interpret_runOracleConfigFrom_add (cfg : Config k Bool State Operati
       rw [show fuel + 1 = 1 + fuel by lia, runOracleConfigFrom_add, ProbOracleComp.runWith_bind]
       exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨(next, s'), hnext, hr⟩
 
-/-- An instruction that writes nothing and moves no head changes only the control state of a word
-configuration. -/
-theorem apply_idle_wordsCfg {S : Type} (q q' : Option S) (ws : Fin k → List Bool)
-    (out : List Bool) :
-    (Turing.Action.idle q).apply (wordsCfg x q' ws out) = wordsCfg x q ws out :=
-  (Turing.Action.apply_idle q _).trans rfl
-
-omit [DecidableEq Operation] in
-/-- Such an instruction also leaves every oracle channel unchanged. -/
-theorem step_idle_channels {S : Type} (cfg : Config k Bool S Operation x) (q : Option S) :
-    (cfg.step (Turing.Action.idle q) (fun _ => none) (fun _ => 0)).channels = cfg.channels := by
-  funext op
-  simp [Config.step]
-
 end RepeatUntilBlank
 
 open RepeatUntilBlank
@@ -152,8 +138,8 @@ theorem RunsWords.fromCheck_nil (i : Fin k) (body : MultiTapePTM k Bool State Op
         Option.map_none]
       rfl)
   have hstep : cfg.step (Turing.Action.idle none) (fun _ => none) (fun _ => 0) =
-      { tapes := wordsCfg x none ws out₀, channels := cfg.channels } :=
-    Config.ext (by rw [Config.step, htapes, apply_idle_wordsCfg]) (step_idle_channels cfg none)
+      { tapes := wordsCfg x none ws out₀, channels := cfg.channels } := by
+    simp only [Config.step_idle, htapes, withState_wordsCfg]
   dsimp only
   rw [hrun, hstep]
   simpa only [runOracleConfigFrom, MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom_zero,
@@ -180,8 +166,9 @@ theorem RunsWords.fromCheck_ne_nil (i : Fin k) {body : MultiTapePTM k Bool State
           checkAction, hsym, Option.map_some]
         rfl),
     runOracleConfigFrom_fromCheck]
-  exact h OracleState oracle s _ (by rw [Config.step, htapes, apply_idle_wordsCfg]; rfl)
-    fun op => by simpa [step_idle_channels] using hbuf op
+  exact h OracleState oracle s _
+    (by rw [Config.step_idle, htapes, withState_wordsCfg]; rfl)
+    (by simpa only [Config.step_idle] using hbuf)
 
 /-- One round of `body`, followed by the loop started at its blank test. The round's final tape
 words and emitted output must determine its program value. -/

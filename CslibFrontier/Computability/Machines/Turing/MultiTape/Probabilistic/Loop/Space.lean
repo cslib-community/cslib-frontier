@@ -207,8 +207,8 @@ theorem step_withCoin_repeatUntilBlank_check_nil (i : Fin k)
   have hpure {A : Type} (a : A) : (pure a : ReaderT Bool Id A) bit = a := rfl
   simp only [MultiTapeMachine.step, withCoin, MultiTapeMachine.repeatUntilBlank,
     hpure, (hc ▸ rfl : c.tapes.state = some (.inr ())),
-    checkAction, hsym, Option.map_none, Config.step]
-  rw [hc, RepeatUntilBlank.apply_idle_wordsCfg]
+    checkAction, hsym, Option.map_none, Config.step_idle]
+  rw [hc, withState_wordsCfg]
 
 /-- With a fixed coin, the blank test on a non-empty word restarts the body. -/
 theorem step_withCoin_repeatUntilBlank_check_ne_nil (i : Fin k)
@@ -225,8 +225,8 @@ theorem step_withCoin_repeatUntilBlank_check_ne_nil (i : Fin k)
   have hpure {A : Type} (a : A) : (pure a : ReaderT Bool Id A) bit = a := rfl
   simp only [MultiTapeMachine.step, withCoin, MultiTapeMachine.repeatUntilBlank,
     hpure, (hc ▸ rfl : c.tapes.state = some (.inr ())),
-    checkAction, hsym, Option.map_some, Config.step, runConfig]
-  rw [hc, RepeatUntilBlank.apply_idle_wordsCfg]
+    checkAction, hsym, Option.map_some, Config.step_idle, runConfig]
+  rw [hc, withState_wordsCfg]
   simp only [mapState_wordsCfg, handOver, Option.elim_some]
 
 private theorem repeatUntilBlank_round_mem_window (i : Fin k) {body : MultiTapePTM k Bool State}
