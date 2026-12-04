@@ -58,17 +58,20 @@ private def writerCfg : Cfg 2 Bool Unit [false] :=
     tapeOfList [true, true, true, true]], ![5, 2], [false]⟩
 
 example :
-    let final := writeTaggedCells.runFrom (writerCfg.withState (some writeTaggedCells.q₀)) 7
+    let start := writerCfg.withState (some writeTaggedCells.q₀)
+    let final := writeTaggedCells.runFrom start 7
+    writeTaggedCells.HaltsAt start 7 ∧
     final.workTapes 1 1 = some true ∧ final.workTapes 1 2 = none ∧
       final.workTapes 1 3 = some false ∧ final.workTapes 1 4 = some true ∧
       final.workTapePos 1 = 5 ∧ final.output = [false] := by
-  have h := WriteTaggedCells.run writerCfg emittedCells (by
-    intro i
+  have hsrc (i : ℕ) :
+      writerCfg.workTapes 0 (writerCfg.workTapePos 0 + i) = (tagCells emittedCells)[i]? := by
     change (if (5 : ℤ) + i < 5 then some false else
       tapeOfList (tagCells emittedCells) (5 + i - 5)) = _
     rw [ite_eq_right (by omega), show (5 : ℤ) + i - 5 = i by omega]
-    rfl)
-  dsimp only
+    rfl
+  refine ⟨WriteTaggedCells.haltsAt writerCfg emittedCells hsrc, ?_⟩
+  have h := WriteTaggedCells.run writerCfg emittedCells hsrc
   erw [h]
   decide
 

@@ -18,6 +18,8 @@ import Mathlib.Tactic.FinCases
 A source work word uses two stored bits per tape cell, the presence bit followed by its
 value. The native writer reads the source once and writes each decoded cell at the current
 destination head, including physical blanks. The first blank source tag stops the writer.
+The correctness and timing specifications assume the canonical encoding. The writer does
+not validate the pairs.
 The previously written prefix is left in place, so repeated writes charge only the
 new words.
 -/
@@ -25,7 +27,8 @@ new words.
 namespace Turing.MultiTapeTM
 
 /-- Write one optional cell per pair of source bits. Tape zero is the source and tape one
-is the destination. The input head and emitted output are unchanged. -/
+is the destination. The input head and emitted output are unchanged. The writer expects
+canonical pairs and does not check their validity. -/
 @[expose] public def writeTaggedCells : MultiTapeTM 2 Bool (Option Bool) :=
   ofTr none fun phase _ work =>
     match phase with
@@ -107,6 +110,17 @@ private theorem pair (c : Cfg 2 Bool Unit input) (cells : List (Option Bool)) (i
   · fin_cases j <;> simp [Action.apply, mid, progress, Nat.cast_succ]
     all_goals omega
 
+private theorem run_prefix (c : Cfg 2 Bool Unit input) (cells : List (Option Bool))
+    (hsrc : wordAt (c.workTapes 0) (c.workTapePos 0) (tagCells cells)) (i : ℕ)
+    (hi : i ≤ cells.length) :
+    writeTaggedCells.runFrom (c.withState (some writeTaggedCells.q₀)) (2 * i) =
+      progress c cells i := by
+  induction i with
+  | zero => exact (prefix_zero c cells).symm
+  | succ i ih =>
+    rw [Nat.mul_succ, runFrom_add, ih (Nat.le_of_succ_le hi)]
+    exact pair c cells i hi hsrc
+
 /-- A tagged word is written in exactly two transitions per cell plus a terminal step. The
 source head passes the tagged word and the destination head passes the new cells. Only the
 destination interval is written, independent of the length or contents of earlier rows. -/
@@ -118,21 +132,28 @@ public theorem run (c : Cfg 2 Bool Unit input) (cells : List (Option Bool))
           (c.workTapes 1) (c.workTapePos 1) (fun z => cells[z.toNat]?.getD none) cells.length)
         workTapePos := ![c.workTapePos 0 + 2 * cells.length, c.workTapePos 1 + cells.length]
       }).withState none := by
-  have hprefix (i : ℕ) (hi : i ≤ cells.length) :
-      writeTaggedCells.runFrom (c.withState (some writeTaggedCells.q₀)) (2 * i) =
-        progress c cells i := by
-    induction i with
-    | zero => exact (prefix_zero c cells).symm
-    | succ i ih =>
-      rw [Nat.mul_succ, runFrom_add, ih (Nat.le_of_succ_le hi)]
-      exact pair c cells i hi hsrc
   have hstop : (progress c cells cells.length).workTapeSymbols 0 = none := by
     have h := hsrc (2 * cells.length)
     rw [← length_tagCells] at h
     simpa [length_tagCells, progress, Cfg.workTapeSymbols, Nat.cast_mul] using h
-  rw [runFrom_succ, hprefix cells.length le_rfl, step_of_state (q := none) rfl]
+  rw [runFrom_succ, run_prefix c cells hsrc cells.length le_rfl, step_of_state (q := none) rfl]
   simp only [writeTaggedCells, tr_ofTr, hstop]
   simp [Action.apply, progress, Cfg.withState]
+
+/-- The canonical tagged word first halts after the final blank-tag check. -/
+public theorem haltsAt (c : Cfg 2 Bool Unit input) (cells : List (Option Bool))
+    (hsrc : ∀ i : ℕ, c.workTapes 0 (c.workTapePos 0 + i) = (tagCells cells)[i]?) :
+    writeTaggedCells.HaltsAt (c.withState (some writeTaggedCells.q₀))
+      (2 * cells.length + 1) := by
+  constructor
+  · rw [run c cells hsrc]
+    rfl
+  · intro j hj hhalt
+    have hlast : (writeTaggedCells.runFrom (c.withState (some writeTaggedCells.q₀))
+        (2 * cells.length)).Halted := by
+      rwa [runFrom_eq_of_halt _ _ (Nat.lt_succ_iff.mp hj) hhalt]
+    rw [run_prefix c cells hsrc cells.length le_rfl] at hlast
+    simp [Cfg.Halted, progress] at hlast
 
 end WriteTaggedCells
 
