@@ -136,10 +136,11 @@ example :
     let payload := bitNetPort.reply (.inl (some true))
     let outerWord := outerPort.reply (.inr (.inr (.inl (some true))))
     pm.replyMap () (List.take 1 outerWord) = bitNetPort.reply (.inl none) ∧
-    (WordInterface.net bitNetPort).decodeReply () (pm.replyMap () (List.take 1 outerWord)) =
+    (WordInterface.net bitNetPort).decodeReply (.inr ())
+        (pm.replyMap () (List.take 1 outerWord)) =
       .inl none ∧
     pm.replyMap () (List.take outerWord.length outerWord) = payload ∧
-    (WordInterface.net bitNetPort).decodeReply ()
+    (WordInterface.net bitNetPort).decodeReply (.inr ())
         (pm.replyMap () (List.take outerWord.length outerWord)) =
       .inl (some true) := by
   intro outerPort pm payload outerWord
