@@ -2308,6 +2308,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Complexity.Classes.CeqP
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Approximator
 public import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Steps
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
@@ -6968,6 +6969,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
 public import CslibFrontier.Probability.Isolation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 public import CslibFrontier.Computability.WordRAM.WordStack
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveValidation
