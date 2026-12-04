@@ -18,7 +18,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 # Tests for procedures
 
 The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
-complete binary tree of `nand` gates, as a system of one procedure and a leaf.
+complete binary tree of `nand` gates, as a system of one procedure and a leaf. A raw procedure
+repeats a request until its reply is true.
 -/
 
 public section
@@ -116,7 +117,7 @@ noncomputable def residue : Proc encB encB encNat encNat :=
   κ := Unit
   finite := inferInstance
   kind q := if q.1 then some () else none
-  proc _ := residue
+  proc _ := residue.raw
   leaf := fun (((q, _), s), _) => (q.2 % 2, s)
   par := fun ((q, _), _) => q
   kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
@@ -167,7 +168,7 @@ theorem calls_residues (n : ℕ) : Calls residues.body residues.encFrame encUnit
     (4 * (encNat n).length + 40) [] ((((true, n), none), none), ()) (4 * (encNat n).length + 41)
       ((residue.script (true, n)).run (fun q s => (q.2 % 2, s)) ()) := by
   refine residues.calls_proc (q := (true, n)) (k := ()) (p := (true, n)) (Inv := fun _ => True)
-    rfl rfl ((length_residues none (m := 0) (by simp)).trans (by omega))
+    rfl rfl (p₀ := residue) rfl ((length_residues none (m := 0) (by simp)).trans (by omega))
     (fun z q' hz => ?_) (fun _ _ => Nat.zero_le _) (fun z q' s hz _ => ⟨trivial, 0, ?_, ?_⟩) trivial
   · exact (length_residues (some ⟨(), z⟩) (m := 2 * (encNat n).length + 20) (by
       rintro u z' ⟨⟩
@@ -224,7 +225,7 @@ abbrev encReq : Req ↪ List Bool := encProd encNat encNat
   κ := Unit
   finite := inferInstance
   kind q := if q.1 = 0 then none else some ()
-  proc _ := gate
+  proc _ := gate.raw
   leaf := fun (((q, _), s), _) => (decide (q.2 % 2 = 1), s)
   par := fun ((q, _), _) => q
   kind_space := by
@@ -296,7 +297,7 @@ theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D �
       rw [← pow_succ]; congr 1; omega
     rw [← run_gate]
     refine gates.calls_proc (q := (n + 1, i)) (k := ()) (p := (n + 1, i)) (Inv := fun _ => True)
-      (oracle := fun q s => (tree q.1 q.2, s)) rfl rfl
+      (oracle := fun q s => (tree q.1 q.2, s)) rfl rfl (p₀ := gate) rfl
       (length_frame hn hD none) (fun z _ _ => length_frame hn hD (some ⟨(), z⟩))
       (fun _ _ => Nat.zero_le _) ?_ trivial
     intro z q' s hz _
@@ -321,5 +322,21 @@ theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encPr
   exact gates.computableInSpace (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)
     (B := fun n => n * (6 * n + 31)) (b := 1) hinit (fun v => by cases v <;> rfl)
     fun n => calls_tree n n 0 [] le_rfl (by positivity)
+
+private noncomputable def awaitTrue : RawProc encUnit encUnit encBool encBool where
+  Z := Unit
+  enc := encUnit
+  start _ := ()
+  view x := if x.2.2.getD false then .inr true else .inl ((), ())
+  Saves _ _ _ := True
+  start_space := budget_const ()
+  view_space := of_finite _
+
+-- The first reply can be false, so the procedure makes a second request.
+example : awaitTrue.RunsTo () (fun _ (n : ℕ) => (decide (0 < n), n + 1))
+    ((), none) 0 (true, 2) := by
+  refine .ask (z := ()) (q := ()) rfl trivial ?_
+  refine .ask (z := ()) (q := ()) rfl trivial ?_
+  exact .ret rfl
 
 end CslibFrontierTests.Procedures

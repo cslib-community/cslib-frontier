@@ -2767,6 +2767,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Logics.Propositional.CSP.AffineTemplate
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Frontier
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.RawProc
 public import CslibFrontier.Foundations.Data.BitString.Convolution
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Lift
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Construction
