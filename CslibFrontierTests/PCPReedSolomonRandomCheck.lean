@@ -186,6 +186,14 @@ example :
     reedSolomonColumnBasisWords table parent = [[false, true, true], [false, true, false]] := by
   decide +kernel
 
+-- A label in the common prefix takes the fallback, while an outside label is kept.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    reedSolomonRowBasisWords parent (word 4) = parent.take 5 ++ [word 5] ∧
+      reedSolomonRowBasisWords parent (word 6) = parent.take 5 ++ [word 6] := by
+  decide +kernel
+
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
 example :

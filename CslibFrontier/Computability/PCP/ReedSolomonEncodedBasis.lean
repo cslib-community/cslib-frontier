@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Fin.Tuple.Take
 
 /-!
@@ -20,6 +22,10 @@ import Mathlib.Data.Fin.Tuple.Take
 A column child has the image of the parent basis suffix under the vertical map.
 The coordinate computation evaluates the subspace polynomial of the first half
 of the parent basis at the remaining basis vectors, in order.
+
+A row child keeps the prefix that spans the column labels and appends one direction.
+The direction is the row label when it is outside that span, and the next parent
+basis vector otherwise.
 -/
 
 public section
@@ -110,5 +116,100 @@ theorem reedSolomonColumnBasisWords_of_basis {F : Type*} [Field F] [Algebra (ZMo
   funext i
   change encode ((subspacePoly lower).eval (suffix i)) = encode (basis i).val
   simp [basis, φ, IsLinearized.toLinearMap_apply]
+
+open Cslib.Complexity.ZModLinAlg
+
+/-- Compute the ordered row-child basis words. Append the row label to the common prefix,
+or append the next parent vector if the label is already in that prefix's span. -/
+def reedSolomonRowBasisWords (parent : List (List Bool)) (label : List Bool) :
+    List (List Bool) :=
+  let cut := parent.length / 2 + 2
+  let common := parent.take cut
+  let direction := if inSpanBool 2 (BinaryField.pivotBasisOfWords common)
+      (label.map Bool.toNat) then parent.getD cut [] else label
+  common ++ [direction]
+
+open ComputableInPolyTime in
+/-- Computing the row basis is polynomial time in the framed parent basis and the row label. -/
+theorem computableInPolyTime_reedSolomonRowBasisWords {γ : Type} {input : γ ↪ List Bool}
+    {parent : γ → List (List Bool)} {label : γ → List Bool}
+    (hparent : ComputableInPolyTime parent input (encList encBits))
+    (hlabel : ComputableInPolyTime label input encBits) :
+    ComputableInPolyTime (fun x => reedSolomonRowBasisWords (parent x) (label x))
+      input (encList encBits) := by
+  have hhalf := unary_div' ((length_list encBits).comp hparent) (const 2)
+  have hcut := unary_add.comp (hhalf.prod (const 2))
+  have hprefix := listTakeWithInput hparent hcut
+  have hpivots := BinaryField.computableInPolyTime_pivotBasisOfWords.comp hprefix
+  have hv := BinaryField.computableInPolyTime_boolToNatVector.comp hlabel
+  have hinside := computableInPolyTime_inSpanBool.comp (((const 2).prod hpivots).prod hv)
+  have hdirection := ite hinside (listGetDWithInput hparent hcut []) hlabel
+  exact listAppend' hprefix (cons' hdirection (const []))
+
+/-- With an independent parent family, the computed words encode an ordered basis of the
+selected row. The prefix order is inherited from the parent. -/
+theorem reedSolomonRowBasisWords_of_basis {F : Type*} [Field F] [Algebra (ZMod 2) F]
+    {n k : ℕ} (B : Basis (Fin n) (ZMod 2) F)
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) (label : F) :
+    let split := reedSolomonSplitOfBasis v hk
+    let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
+    ∃ basis : Basis (Fin (k / 2 + 3)) (ZMod 2) (split.rowSpace label),
+      reedSolomonRowBasisWords (List.ofFn (encode ∘ v)) (encode label) =
+        List.ofFn fun i => encode (basis i).val := by
+  classical
+  let split := reedSolomonSplitOfBasis v hk
+  let cut := k / 2 + 2
+  let extra : Fin k := ⟨cut, by dsimp [cut]; omega⟩
+  have hcut : cut ≤ k := extra.isLt.le
+  let common := v ∘ Fin.castLE hcut
+  let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
+  let parent := List.ofFn (encode ∘ v)
+  have hspan : Submodule.span (ZMod 2) (Set.range common) = split.columnLabels := by
+    change Submodule.span (ZMod 2) (Set.range common) =
+      Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+    rw [Set.range_comp, Fin.range_castLE, Finset.coe_Iio]
+    rfl
+  have hprefix := hv.comp (Fin.castLE hcut) (Fin.castLE_injective hcut)
+  have hfallback : v extra ∉ split.columnLabels := by
+    change v extra ∉ Submodule.span (ZMod 2) (v '' (Finset.Iio extra : Set (Fin k)))
+    rw [Finset.coe_Iio]
+    exact hv.notMem_span_image Set.self_notMem_Iio
+  let direction := if label ∈ split.columnLabels then v extra else label
+  have hdirection : direction ∉ Submodule.span (ZMod 2) (Set.range common) := by
+    rw [hspan]
+    unfold direction
+    split_ifs with h
+    · exact hfallback
+    · exact h
+  let row : Fin (cut + 1) → F := Fin.snoc common direction
+  have hrowSpan : Submodule.span (ZMod 2) (Set.range row) = split.rowSpace label := by
+    change Submodule.span (ZMod 2) (Set.range row) =
+      split.columnLabels ⊔ Submodule.span (ZMod 2) {direction}
+    simp only [row, Fin.range_snoc, Submodule.span_insert, hspan, sup_comm]
+  let rowBasis := (Basis.span (hprefix.finSnoc hdirection)).map (LinearEquiv.ofEq _ _ hrowSpan)
+  refine ⟨rowBasis, ?_⟩
+  have hprefixWords : parent.take cut = List.ofFn (encode ∘ common) :=
+    (Fin.ofFn_take_eq_take_ofFn hcut (encode ∘ v)).symm
+  let prefixBasis := (Basis.span hprefix).map (LinearEquiv.ofEq _ _ hspan)
+  obtain ⟨hpivots, hpivotSpan⟩ := BinaryField.pivotBasisOfWords_of_basis B prefixBasis
+  have hmem : inSpanBool 2 (BinaryField.pivotBasisOfWords (parent.take cut))
+      ((encode label).map Bool.toNat) = true ↔ label ∈ split.columnLabels := by
+    rw [hprefixWords]
+    simpa only [prefixBasis, Basis.map_apply, LinearEquiv.coe_ofEq_apply, Basis.coe_span_apply,
+      common, encode, Function.comp_def] using
+      BinaryField.inSpanBool_basisEquivBits_iff B hpivots hpivotSpan label
+  have hext : parent.getD cut [] = encode (v extra) := List.getD_ofFn (encode ∘ v) extra []
+  have hwords : List.ofFn (fun i => encode (rowBasis i).val) = List.ofFn (encode ∘ row) := by
+    simp [rowBasis, row, common]
+  change reedSolomonRowBasisWords parent (encode label) = _
+  rw [hwords, List.ofFn_succ', List.concat_eq_append]
+  simp only [reedSolomonRowBasisWords, show parent.length = k from List.length_ofFn]
+  change parent.take cut ++
+      [if inSpanBool 2 (BinaryField.pivotBasisOfWords (parent.take cut))
+        ((encode label).map Bool.toNat) then parent.getD cut [] else encode label] = _
+  simp only [hmem]
+  rw [hext, hprefixWords]
+  simp only [Function.comp_apply, row, Fin.snoc_castSucc, Fin.snoc_last]
+  simp only [direction, apply_ite, Function.comp_def]
 
 end Cslib.PCP

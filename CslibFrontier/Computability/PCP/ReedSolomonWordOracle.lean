@@ -153,13 +153,8 @@ theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
         (List.ofFn (BinaryField.basisEquivBits B y))
         (List.ofFn (BinaryField.basisEquivBits B (split.vertical.eval x)))) := by
   classical
-  have hlen : ((fieldBits B x).map Bool.toNat).length = n := by
-    simp only [List.length_map, length_fieldBits]
-  have hvec : toZModVec 2 n ((fieldBits B x).map Bool.toNat) = B.equivFun x :=
-    BinaryField.toZModVec_basisEquivBits B x
-  have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L := by
-    rw [inSpanBool_eq_true_iff (by decide) hpivots hlen, hvec, hspan,
-      Submodule.mem_map_equiv, LinearEquiv.symm_apply_apply]
+  have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L :=
+    BinaryField.inSpanBool_basisEquivBits_iff B hpivots hspan x
   dsimp only
   change _ = some (reedSolomonTableRequest pivots (fieldBits B x) (fieldBits B y)
     (fieldBits B ((reedSolomonSplitOfSubmodule bases L h).vertical.eval x)))
