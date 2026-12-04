@@ -45,12 +45,6 @@ open scoped ENNReal
 
 variable {ιE : Type} {E : ιE → Type} {α β : Type}
 
-private theorem runFrom_query_inl' (M : Machine OracleSpec.empty E) (k : ℕ) (s : M.State) :
-    M.runFrom (OracleComp.query (.inl k)) s =
-      (fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-  (OracleComp.run_interpret_query M.handler (.inl k) s).trans
-    ((StateT.run_lift _ s).trans (bind_pure_comp _ _))
-
 /-- **Statistical closeness of runs.** Let `R` relate the states of two closed machines and let
 `budget` bound, at each state of `M₁`, how far the rest of a run may move the two machines apart.
 Suppose every activation from related states keeps the runs `budget`-close whenever the rest of
@@ -78,14 +72,14 @@ theorem closeTo_closeEval_runFrom_bind (M₁ M₂ : Machine OracleSpec.empty E)
     rw [runFrom_bind M₁, runFrom_bind M₂, closeEval_bind, closeEval_bind, PMF.bind_bind,
       PMF.bind_bind]
     rcases q with k | q
-    · rw [runFrom_query_inl' M₁, runFrom_query_inl' M₂, closeEval_map, closeEval_map,
+    · rw [runFrom_query_inl M₁, runFrom_query_inl M₂, closeEval_map, closeEval_map,
         PMF.bind_map, PMF.bind_map]
       exact CloseTo.bind_right _ fun a _ => ih a s₁ s₂ hR
     · erw [runFrom_query, runFrom_query]
       exact hstep q s₁ s₂ _ _ hR fun r s₁'' s₂'' hR' => ih r s₁'' s₂'' hR'
 
 /-- The law of `M.run prog`: sample the initial state, run `prog`, and keep its result. -/
-theorem eval_run (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
+private theorem eval_run (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
     (M.run prog).eval =
       M.init.eval.bind fun s => (closeEval (M.runFrom prog s)).bind fun x => PMF.pure x.fst := by
   simp only [run, link, closeProgram_bind, closeProgram_sample, ProbComp.eval_bind,
