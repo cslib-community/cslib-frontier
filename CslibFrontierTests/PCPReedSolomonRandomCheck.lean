@@ -178,4 +178,17 @@ example :
       (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
   decide +kernel
 
+-- With a three-vector basis, the router uses only the first vector for the vertical map.
+-- At the second basis vector, the vertical coordinate is nonzero.
+example :
+    let table := BinaryField.fieldTable 3
+    let x := [false, true, false]
+    let parent := [[true, false, false], x, [false, false, true]]
+    let graphY := [false, true, true]
+    let otherY := [false, false, false]
+    reedSolomonTableRequestOfBasis table parent x graphY = (false, x) ∧
+      reedSolomonTableRequestOfBasis table parent x otherY =
+        (true, [false, false] ++ x ++ otherY) := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck
