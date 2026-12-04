@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the run of the packed `4n - 9d` refuter
@@ -38,59 +40,17 @@ namespace CslibFrontierTests.Refuter4nRunCode
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.WordRAM
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n
+open CslibFrontierTests.Refuter4nCircuits (projCircuit constCircuit xor3Circuit and3Circuit
+  degCircuit swapCircuit pairAndCircuit mixCircuit)
 
 /-- The states of the refuter. -/
 abbrev RState := Cslib.Circuits.Boolean.AffineDisperser4n.State
 
 /-! ### Circuits -/
 
-/-- No line on `2` bits: the output is `x₀`. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
 /-- No line on `100` bits: the output is `x₀`. -/
 def proj100Circuit : Circuit (fullSignature 2 Bool) 100 1 :=
   ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
-/-- No inputs and one constant line `g₀ = true`. -/
-def constCircuit : Circuit (fullSignature 2 Bool) 0 1 :=
-  ⟨(Program.empty : Program (fullSignature 2 Bool) 0 0).gate ⟨FullOp.con true, fun i => i.elim0⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- One XOR line on `3` bits (gate name `3`). -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- Three lines on `2` bits: `g₀ = ¬x₀`, `g₁ = g₀ ∧ x₁` and the constant `g₂ = true`; the output
-is `g₁`. -/
-def mixCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  let p1 := (Program.empty : Program (fullSignature 2 Bool) 2 0).gate
-    ⟨FullOp.fn fun xs => !xs 0, fun _ => Wire.input ⟨0, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.con true, fun i => i.elim0⟩
-  ⟨p3, fun _ => Wire.gate ⟨1, by decide⟩⟩
-
-/-- Three AND lines on `4` bits: `g₀ = x₀ ∧ x₂`, `g₁ = x₁ ∧ x₃`, `g₂ = g₀ ∧ g₁`; the output is
-`g₂`. -/
-def and3Circuit : Circuit (fullSignature 2 Bool) 4 1 :=
-  let p0 : Program (fullSignature 2 Bool) 4 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.input ⟨3, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.gate ⟨1, by decide⟩⟩
-  ⟨p3, fun _ => Wire.gate ⟨2, by decide⟩⟩
-
-/-- One degenerate line on `2` bits: `g₀ = x₀ ∧ x₀`; the output is `g₀`. -/
-def degCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 && xs 1, fun _ => Wire.input ⟨0, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
 
 /-- Three lines on `3` bits (six names): `g₀ = x₀ ⊕ x₁`, `g₁ = x₁ ⊕ x₂`, `g₂ = g₀ ∧ g₁`;
 the output is `g₂`. -/
@@ -115,34 +75,6 @@ def deadCircuit : Circuit (fullSignature 2 Bool) 4 1 :=
   let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
     fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input ⟨0, by decide⟩⟩
   ⟨p3, fun _ => Wire.gate ⟨2, by decide⟩⟩
-
-/-- Four lines on `3` bits: `g₀ = x₂ ⊕ x₀`, `g₁ = x₂ ∧ g₀`, `g₂ = x₀ ∨ x₂`, `g₃ = g₂ ∨ g₁`;
-the output is `g₃`. -/
-def swapCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  let p0 : Program (fullSignature 2 Bool) 3 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨2, by decide⟩ else Wire.input ⟨0, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨2, by decide⟩ else Wire.gate ⟨0, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p4 := p3.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨2, by decide⟩ else Wire.gate ⟨1, by decide⟩⟩
-  ⟨p4, fun _ => Wire.gate ⟨3, by decide⟩⟩
-
-/-- Four lines on `4` bits: `g₀ = x₀ ∨ x₂`, `g₁ = x₁ ∧ x₀`, `g₂ = g₁ ⊕ x₂`, `g₃ = g₀ ∧ g₂`;
-the output is `g₃`. -/
-def pairAndCircuit : Circuit (fullSignature 2 Bool) 4 1 :=
-  let p0 : Program (fullSignature 2 Bool) 4 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.input ⟨0, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨1, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p4 := p3.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.gate ⟨2, by decide⟩⟩
-  ⟨p4, fun _ => Wire.gate ⟨3, by decide⟩⟩
 
 /-- Four lines on `4` bits: `g₀ = x₂ ⊕ x₀`, `g₁ = g₀ ⊕ g₀`, `g₂ = x₀ ∨ x₂`, `g₃ = g₂ ∧ g₀`;
 the output is `g₃`. -/

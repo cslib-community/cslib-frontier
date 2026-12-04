@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # Polynomial-space simulation and configuration-count clocks
@@ -88,11 +89,6 @@ theorem step_fst_iterate_run (j m : ℕ) :
   simpa only [run, Nat.add_comm j m, Function.iterate_add_apply] using
     (h.iterate_right m ((stepOut d x)^[j] (init d, []))).symm
 
-/-- A halted simulated configuration is a fixed point of `step`, emitting no output. -/
-theorem step_of_state_eq_none {c : SCfg} (h : c.state = none) :
-    step d x c = (c, none) := by
-  simp [step, h]
-
 /-- Once `run d x t` has halted, `stepOut d x` is a fixed point at all later steps `T ≥ t`. -/
 theorem stepOut_iterate_eq_of_state_eq_none {t T : ℕ}
     (hhalt : (run d x t).state = none) (hT : t ≤ T) :
@@ -102,7 +98,7 @@ theorem stepOut_iterate_eq_of_state_eq_none {t T : ℕ}
   refine Function.iterate_fixed ?_ k
   rcases hp : ((stepOut d x)^[t] (init d, [])) with ⟨c, out⟩
   have hc : c.state = none := by simpa only [run, hp] using hhalt
-  simp only [stepOut, step_of_state_eq_none d x hc, Option.toList_none, List.append_nil]
+  exact stepOut_of_state_eq_none hc _
 
 /-- Once `run d x t` has halted, `run d x T = run d x t` for all `T ≥ t`. -/
 theorem run_eq_of_state_eq_none {t T : ℕ}
@@ -528,7 +524,7 @@ theorem spaceLoopStep_iterate (t s k : ℕ) :
       rw [Function.iterate_succ_apply', ih_le hk]
       have hb : boundsSpace (boundsAt d x (k + 1)) ≤ s := (boundsSpace_boundsAt d x _).trans_le hle
       simp only [spaceLoopStep, ↓reduceIte, decide_eq_true_eq, stepOut_iterate_succ,
-        take_two_append_take_two, ← run_succ, ← boundsAt_succ, hb]
+        List.take_two_append_take_two, ← run_succ, ← boundsAt_succ, hb]
     · by_cases hk : simSpace d x k ≤ s
       · refine ⟨k, Nat.le_succ k, Or.inr hk, ?_⟩
         rw [Function.iterate_succ_apply', ih_le hk]

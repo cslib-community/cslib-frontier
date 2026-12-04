@@ -141,8 +141,8 @@ lemma zipFold_applyOne (ts : List Tape) (as : List TapeAct) :
   | cons t ts ih => cases as <;> simp [zipFold, applyOne, applyTapes, ih, applyTapes_nil_right]
 
 lemma applyOne_deg : ComputableInDegree (fun q : Unit × Tape × Option TapeAct =>
-    applyOne q.1 q.2.1 q.2.2) (encProd encUnit (encProd eTape (encOption eTA)))
-    (encOption eTape) 1 1 := by
+    applyOne q.1 q.2.1 q.2.2) (encProd encUnit (encProd eTape (encSilentOption eTA)))
+    (encSilentOption eTape) 1 1 := by
   degree [applyOne]
 
 end Tape
@@ -169,7 +169,7 @@ lemma length_eTape_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
   have := length_encIntUnary_sub_one_le h
   rcases w with _ | o <;> rcases m with _ | _ | _ <;>
     simp only [Tape.apply, Tape.move, Tape.write, Tape.read, Option.elim, eTape_apply,
-      length_encProd, encList_cons, List.length_append, length_delimit, encOption_some,
+      length_encProd, encList_cons, List.length_append, length_delimit, encSilentOption_some,
       List.length_cons, List.headD_cons, List.tail_cons] <;> omega
 
 /-- An integer's unary encoding is nonempty. Its natural home is the `Primitives` module, next to
@@ -367,7 +367,7 @@ length times the combined length of the entry and the key. -/
 public lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)}
     (hk : ComputableInO k encIn eKey T₁ S₁)
     (ht : ComputableInO t encIn (encList (encProd eKey eAct)) T₂ S₂) :
-    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encOption (encProd eKey eAct))
+    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encSilentOption (encProd eKey eAct))
       (fun x => (encIn x).length + T₁ x + T₂ x + ((t x).length + 1) *
         ((encList (encProd eKey eAct) (t x)).length + 1) *
           ((encList (encProd eKey eAct) (t x)).length + (eKey (k x)).length + 1))

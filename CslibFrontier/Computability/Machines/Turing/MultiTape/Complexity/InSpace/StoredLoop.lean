@@ -130,8 +130,8 @@ theorem next_inSpace (d : Desc) :
     ComputableInSpace (next d) (QueryMachine.encStateRead encState) encState
       fun p => (QueryMachine.encStateRead encState p).length := by
   obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hp := fst encState (encOption encBool)
-  have hb := snd encState (encOption encBool)
+  have hp := fst encState (encSilentOption encBool)
+  have hb := snd encState (encSilentOption encBool)
   have hreg := encState_reg_budget hp
   have hpre := encState_pre_budget hp
   have hacc := encState_acc_budget hp
@@ -139,7 +139,7 @@ theorem next_inSpace (d : Desc) :
   have hvpos := budget_natPred (eCfg_inputPos_budget hcfg)
   have hlt := budget_natLt hvpos (budget_comp_linear bitsLength_inSpace hpre)
   have hsym : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
-      (QueryMachine.encStateRead encState) (encOption encBool)
+      (QueryMachine.encStateRead encState) (encSilentOption encBool)
       fun p => (QueryMachine.encStateRead encState p).length :=
     (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
       (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
@@ -384,7 +384,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init : α → ρ} {S B : α → ℕ}
     {T : ρ × α → ℕ} (r : α → ℕ → ρ) (n : α → ℕ)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encProd encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, r a 0 = init a)
     (hsucc : ∀ a, ∀ j < n a, step (r a j, a) = some (r a (j + 1)))
     (hstop : ∀ a, step (r a (n a), a) = none)
@@ -403,7 +403,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     · rw [h0]
       exact (hc₀ a).trans (Nat.le_add_right _ _)
     · have h := hout (r a j, a)
-      rw [hsucc a j (by omega), encOption_some, List.length_cons] at h
+      rw [hsucc a j (by omega), encSilentOption_some, List.length_cons] at h
       have : c * (T (r a j, a) + 1) ≤ c * (B a + 1) :=
         Nat.mul_le_mul_left c (Nat.succ_le_succ (hT a j (by omega)))
       omega
@@ -421,7 +421,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       (Option.isNone_iff_eq_none.mpr (hτ a j).halted)
   have hfinal (a : α) (j : ℕ) :
       (VirtualWord.Native.machine (desc eS eBit tm)).output (vinput (encR (r a j)) (encA a))
-        (τ a j) = encOption encR (step (r a j, a)) := by
+        (τ a j) = encSilentOption encR (step (r a j, a)) := by
     rw [VirtualWord.Native.output_native]
     exact output_haltsAt (htm (r a j, a)).1 (hτ a j)
   obtain ⟨C, hC⟩ := VirtualWord.Native.budget_le eS tm
@@ -443,8 +443,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       have h := inv_start (desc eS eBit tm) (encA a) (n a) (fun j => encR (r a j)) (τ a)
       rwa [h0 a] at h)
     (fun a m s h hs => inv_round (fun j _ t ht => hrun a j t ht) (fun j _ => hhalt a j)
-      (fun j hj => by rw [hfinal, hsucc a j hj, encOption_some])
-      (by rw [hfinal, hstop a, encOption_none]) h hs)
+      (fun j hj => by rw [hfinal, hsucc a j hj, encSilentOption_some])
+      (by rw [hfinal, hstop a, encSilentOption_none]) h hs)
     (fun a m s h hs => eq_stopped_of_inv h hs)
     ⟨7 + 6 * (c₀ + c) + 2 * c + 2 * (C * (c + 2 * (c₀ + c) + 3)), fun a m s h => ?_⟩
   · exact (encState_reg_budget hloop).of_enc_eq fun _ => rfl
@@ -494,7 +494,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ
     {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
     {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encProd encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, ∃ m, Inv a m (init a))
     (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
     (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)

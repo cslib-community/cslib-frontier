@@ -52,7 +52,8 @@ by a formula.
 * `Cslib.Circuits.Boolean.OracleFormula.queryCount_mapOp_toOracle` and its companions: a De Morgan
   formula has no oracle gates.
 * `Cslib.Circuits.Boolean.OracleFormula.eval_query_eq_true_iff`, `OracleFormula.eval_all`: the
-  semantics of oracle gates on De Morgan formulas and of conjunctions, with the measures of both.
+  semantics of oracle gates on De Morgan formulas and of conjunctions, with the measures of both,
+  including their costs under any weights (`OracleFormula.cost_query`, `OracleFormula.cost_all`).
 
 ## References
 
@@ -172,6 +173,13 @@ theorem leafSize_query_le {fs : List (Formula signature n)} (hfs : ∀ F ∈ fs,
     (query fs).leafSize ≤ fs.length := by
   circuit_bound [leafSize_query]
 
+/-- The cost of an oracle gate on `fs` is that of its arguments and of the gate itself. -/
+theorem cost_query (weight : OracleOp → ℕ) (fs : List (Formula signature n)) :
+    (query fs).cost weight =
+      (fs.map fun F => (F.mapOp toOracle).cost weight).sum + weight (.query fs.length) := by
+  rw [query, Formula.cost_gate, ← Fin.sum_univ_fun_getElem fs]
+  rfl
+
 /-! ### Conjunctions -/
 
 /-- The constant true. -/
@@ -243,6 +251,18 @@ def all : List (OracleFormula n) → OracleFormula n
   induction Fs with
   | nil => simp [all]
   | cons F Fs ih => simp [all, ih]
+
+/-- The cost of a conjunction is that of its formulas, of one conjunction gate for each and of the
+constant true. -/
+theorem cost_all (weight : OracleOp → ℕ) (Fs : List (OracleFormula n)) :
+    (all Fs).cost weight = (Fs.map fun F => F.cost weight).sum + Fs.length * weight (.base .and) +
+      weight (.base (.const true)) := by
+  induction Fs with
+  | nil => simp [all, tt]
+  | cons F Fs ih =>
+    rw [all, and, Formula.cost_gate₂, ih, List.map_cons, List.sum_cons, List.length_cons,
+      add_one_mul]
+    omega
 
 /-- A conjunction adds no oracle gate to any path. -/
 theorem adaptivity_all_le {a : ℕ} {Fs : List (OracleFormula n)} (h : ∀ F ∈ Fs, adaptivity F ≤ a) :

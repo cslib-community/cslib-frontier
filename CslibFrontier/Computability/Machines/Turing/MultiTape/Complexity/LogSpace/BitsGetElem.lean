@@ -96,7 +96,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
     (hB : 2 * w.length + 1 + i.bits.length + 1 ≤ B) :
     ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
       bitsGetElemProgram.init s ∧
-      bitsGetElemProgram.instr s.1 = .halt (encOption encBool w[i]?) ∧
+      bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
       ∀ r ∈ s.2, r ≤ B := by
   have scan : ∀ j ≤ w.length,
       bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
@@ -117,7 +117,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       valBits (i.bits.take j) ≤ 2 * w.length →
       ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
         (3, [w.length, j, 2 ^ j, valBits (i.bits.take j)]) s ∧
-        bitsGetElemProgram.instr s.1 = .halt (encOption encBool w[i]?) ∧
+        bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
         ∀ r ∈ s.2, r ≤ B := by
     intro j hj
     induction h : i.bits.length - j generalizing j with
@@ -192,7 +192,8 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
 
 /-- Looking up an optional bit of `w` at a binary index `i` is computable in logarithmic space. -/
 theorem computableInLogSpace_bitsGetElem? :
-    ComputableInLogSpace (fun (w, i) => w[i]?) (encProd encBits encNat) (encOption encBool) := by
+    ComputableInLogSpace (fun (w, i) => w[i]?) (encProd encBits encNat)
+      (encSilentOption encBool) := by
   refine bitsGetElemProgram.computableInLogSpace_of_reaches 1 fun ⟨w, i⟩ => ?_
   rw [pow_one, encProd_apply, encBits_apply, encNat_apply]
   refine bitsGetElem_run w i ?_
