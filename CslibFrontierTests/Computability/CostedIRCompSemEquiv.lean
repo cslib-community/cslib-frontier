@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.CostedIR.CompSemEquiv
 import CslibFrontier.Languages.Probabilistic.Rational
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Tests of `CostedIR.CompSemEquiv` through its public interface
@@ -362,13 +363,6 @@ private theorem evalRat_progTwoCoin_m1 :
     simp [ProbComp.evalRat_pure]
   exact ⟨by rw [hEval]; norm_num, by rw [hEval]; norm_num, by rw [hEval]; norm_num⟩
 
-private theorem eval_bind_eq_true (p : ProbComp ℕ) (k : ℕ) :
-    ProbComp.eval (p >>= fun n => pure (decide (n = k))) true = ProbComp.eval p k := by
-  rw [ProbComp.eval_bind]
-  simp only [ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero]
-  rw [tsum_eq_single k (fun b hb => by simp [hb])]
-  simp only [decide_true, ↓reduceIte]
-
 private theorem eval_transfer_eq (p : Comp testOpSig testIface [.map 4 (.base .tag) .nat] .nat)
     (hp : p.UsesKeyOrd testKeyOrd) (k : ℕ) :
     ProbComp.eval (p.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil)) k =
@@ -384,7 +378,8 @@ private theorem eval_transfer_eq (p : Comp testOpSig testIface [.map 4 (.base .t
   have hpmf := bool_pmf_eq_of_toSemQuot (Comp.eval_congr_envEquiv test_ord_lawful test_compat
     test_smpCompat q hq hw₁ hw₂ heq)
   have htrue := congrArg (fun f : PMF Bool => f true) hpmf
-  simpa only [q, ρ₁, ρ₂, Comp.eval, Expr.eval, Expr.v0, Env.get, eval_bind_eq_true] using
+  simpa only [q, ρ₁, ρ₂, Comp.eval, Expr.eval, Expr.v0, Env.get, ProbComp.eval_bind,
+    ProbComp.eval_pure, Cslib.Probability.PMF.bind_pure_decide_eq_apply_true'] using
     htrue.symm
 
 /-- Exact `1/2` (`progOneCoin`) and `1/4` (`progTwoCoin`) probabilities computed on `m₁` and
