@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Crypto.Computational.Signature
+public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -74,50 +75,6 @@ signatures in `P.G₀.Carrier d` and public keys in `P.G₁.Carrier d`. -/
   g₂ := P.G₁.generator d
   pair := P.pair d
 
-/-- A pairing family is nondegenerate at the generator `P.G₁.generator d` in its first
-argument. -/
-theorem toPSParams_nondegenerate (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ∀ u : P.G₀.Carrier d, P.pair d u (P.G₁.generator d) = 0 → u = 0 := by
-  intro u hu
-  apply P.pair_right_generator_injective d
-  simpa using hu
-
-/-- Nonzero modular representative: maps `a` with `a % q = 0` to `1`, preserving all nonzero
-residues modulo prime `q`. -/
-@[expose] def nonzeroModOrOne (q a : ℕ) : ℕ :=
-  if a % q == 0 then 1 else a % q
-
-@[fun_prop] theorem computableInPolyTime_nonzeroModOrOne {α : Type} {enc : α ↪ List Bool}
-    {q a : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (ha : ComputableInPolyTime a enc encNat) :
-    ComputableInPolyTime (fun x => nonzeroModOrOne (q x) (a x)) enc encNat := by
-  unfold nonzeroModOrOne
-  have hmod := ComputableInPolyTime.binary_mod' ha hq
-  exact ComputableInPolyTime.ite_decide (hmod.beq (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const 1) hmod
-
-theorem nonzeroModOrOne_ne_zero (q a : ℕ) [hq : Fact q.Prime] :
-    ((nonzeroModOrOne q a : ℕ) : ZMod q) ≠ 0 := by
-  have hlt : 1 < q := hq.elim.one_lt
-  unfold nonzeroModOrOne
-  split_ifs with h
-  · intro hzero
-    have := Nat.le_of_dvd Nat.one_pos ((ZMod.natCast_eq_zero_iff 1 q).mp hzero)
-    omega
-  · intro hzero
-    have hq0 : q ≠ 0 := hq.elim.ne_zero
-    have hdvd : q ∣ a % q := (ZMod.natCast_eq_zero_iff (a % q) q).mp hzero
-    have ha0 : a % q = 0 := Nat.eq_zero_of_dvd_of_lt hdvd (Nat.mod_lt a (Nat.pos_of_ne_zero hq0))
-    exact h (beq_iff_eq.mpr ha0)
-
-/-- Nonzero cast in `(ZMod q)ˣ` corresponding to `nonzeroModOrOne q a`. -/
-@[expose] noncomputable def nonzeroUnitOrOne (q : ℕ) [Fact q.Prime] (a : ℕ) : (ZMod q)ˣ :=
-  Units.mk0 ((nonzeroModOrOne q a : ℕ) : ZMod q) (nonzeroModOrOne_ne_zero q a)
-
-@[simp] theorem nonzeroUnitOrOne_coe (q : ℕ) [Fact q.Prime] (a : ℕ) :
-    ((nonzeroUnitOrOne q a : (ZMod q)ˣ) : ZMod q) = ((nonzeroModOrOne q a : ℕ) : ZMod q) :=
-  rfl
-
 /-! ### Canonical word encodings and partial decoders -/
 
 /-- Canonical strict partial decoder for pairs of raw bit strings (`encProd encBits encBits`). -/
@@ -161,15 +118,6 @@ theorem scalarModDecoder_encNat {q : ℕ} [Fact q.Prime] (s : ZMod q) :
   have hs : s.val < q := ZMod.val_lt s
   simp only [scalarModDecoder, ofBits_encNat, Nat.mod_eq_of_lt hs, beq_self_eq_true, ↓reduceIte,
     ZMod.natCast_zmod_val]
-
-theorem encNat_val_of_scalarModDecoder_eq_some {q : ℕ} {w : List Bool} {s : ZMod q}
-    (h : scalarModDecoder q w = some s) : w = encNat s.val := by
-  simp only [scalarModDecoder] at h
-  split_ifs at h with heq
-  · rw [Option.some.injEq] at h
-    have hw := beq_iff_eq.mp heq
-    have hs : s.val = ofBits w % q := by rw [← h, ZMod.val_natCast]
-    simpa only [hs] using hw
 
 /-- Encode a block of `r` field scalars `m : Fin r → ZMod q` canonically as `encList encNat`. -/
 @[expose] def encodeMsgVector {q r : ℕ} (m : Fin r → ZMod q) : List Bool :=
@@ -264,11 +212,6 @@ theorem encodeMsgVector_eq_of_decode_eq_some {q r : ℕ} {w : List Bool}
       unfold encodeMsgVector
       rw [← hxs]
       exact ((natListDecoder.decode_eq_some_iff w xs).mp hdec).symm
-
-theorem isMsgVector_encode {q r : ℕ} [Fact q.Prime] (m : Fin r → ZMod q) :
-    isMsgVector q r (encodeMsgVector m) = true := by
-  rw [isMsgVector_eq_isSome_decodeMsgVector, decodeMsgVector_encode]
-  rfl
 
 /-! ### Bounded list arithmetic helpers -/
 
@@ -541,7 +484,7 @@ malformed keys or malformed message vectors. -/
     let q := P.G₀.order d
     if yNats.length == r && mNats.length == r && mNats.all (· < q) then do
       let u ← P.G₀.sampleExp n d
-      let unz := nonzeroModOrOne q u
+      let unz := unitOrOne q u
       let exp := addScaledNat q r (xNat % q) mNats yNats
       let hWord := P.G₀.smul (d, unz, P.G₀.encode d (P.G₀.generator d))
       let s2Word := P.G₀.smul (d, exp, hWord)
@@ -575,13 +518,30 @@ private enc_structure encSignParsed (P : PairingGroupFamily) : SignParsed P wher
   yNats : (encList encNat),
   mNats : (encList encNat)
 
+private theorem computableInPolyTime_msgBounds {α β : Type} {enc : α ↪ List Bool}
+    {encB : β ↪ List Bool} (r : ℕ) {q : α → ℕ} {ys : α → List β} {ms : α → List ℕ}
+    (hq : ComputableInPolyTime q enc encNat)
+    (hy : ComputableInPolyTime ys enc (encList encB))
+    (hm : ComputableInPolyTime ms enc (encList encNat)) :
+    ComputableInPolyTime
+      (fun a => (ys a).length == r && (ms a).length == r && (ms a).all (· < q a))
+      enc encBool := by
+  have hyl := (ComputableInPolyTime.length_list' hy).beq (ComputableInPolyTime.const r)
+  have hml := (ComputableInPolyTime.length_list' hm).beq (ComputableInPolyTime.const r)
+  have hlt : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 < q p.1))
+      (encProd enc encNat) encBool :=
+    ComputableInPolyTime.binary_lt' (by fun_prop) (hq.comp (ComputableInPolyTime.fst _ _))
+  have hall : ComputableInPolyTime (fun a => (ms a).all (· < q a)) enc encBool :=
+    ComputableInPolyTime.allWith hlt (ComputableInPolyTime.id') hm
+  exact (hyl.bool_and' hml).bool_and' hall
+
 private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r : ℕ) :
     IsPPTOn (encSignParsed P.toPairingGroupFamily) encBits
       fun s : SignParsed P.toPairingGroupFamily =>
         if s.yNats.length == r && s.mNats.length == r &&
             s.mNats.all (· < P.G₀.order s.desc) then do
           let u ← P.G₀.sampleExp s.secParam s.desc
-          let unz := nonzeroModOrOne (P.G₀.order s.desc) u
+          let unz := unitOrOne (P.G₀.order s.desc) u
           let exp := addScaledNat (P.G₀.order s.desc) r
             (s.xNat % P.G₀.order s.desc) s.mNats s.yNats
           let hWord := P.G₀.smul (s.desc, unz, P.G₀.encode s.desc (P.G₀.generator s.desc))
@@ -596,16 +556,7 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
       (encSignParsed P.toPairingGroupFamily) (encList encNat) := by fun_prop
   have hy : ComputableInPolyTime (fun s : SignParsed P.toPairingGroupFamily => s.yNats)
       (encSignParsed P.toPairingGroupFamily) (encList encNat) := by fun_prop
-  have hyl := (ComputableInPolyTime.length_list' hy).beq (ComputableInPolyTime.const r)
-  have hml := (ComputableInPolyTime.length_list' hm).beq (ComputableInPolyTime.const r)
-  have hlt : ComputableInPolyTime
-      (fun p : SignParsed P.toPairingGroupFamily × ℕ => decide (p.2 < P.G₀.order p.1.desc))
-      (encProd (encSignParsed P.toPairingGroupFamily) encNat) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop) (hq.comp (ComputableInPolyTime.fst _ _))
-  have hall : ComputableInPolyTime
-      (fun s : SignParsed P.toPairingGroupFamily => s.mNats.all (· < P.G₀.order s.desc))
-      (encSignParsed P.toPairingGroupFamily) encBool :=
-    ComputableInPolyTime.allWith hlt (ComputableInPolyTime.id') hm
+  have hguard := computableInPolyTime_msgBounds r hq hy hm
   have hsamp : IsPPTOn (encSignParsed P.toPairingGroupFamily) encNat
       fun s : SignParsed P.toPairingGroupFamily => P.G₀.sampleExp s.secParam s.desc :=
     P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
@@ -613,7 +564,7 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
       (fun pair : SignParsed P.toPairingGroupFamily × ℕ =>
         let s := pair.1
         let q := P.G₀.order s.desc
-        let unz := nonzeroModOrOne q pair.2
+        let unz := unitOrOne q pair.2
         let exp := addScaledNat q r (s.xNat % q) s.mNats s.yNats
         let hWord := P.G₀.smul (s.desc, unz, P.G₀.encode s.desc (P.G₀.generator s.desc))
         let s2Word := P.G₀.smul (s.desc, exp, hWord)
@@ -643,14 +594,14 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
         (fun s : SignParsed P.toPairingGroupFamily => s.yNats)
         (encSignParsed P.toPairingGroupFamily) (encList encNat)).comp hs
     have hq := P.G₀.computableInPolyTime_order.comp hd
-    have hunz := computableInPolyTime_nonzeroModOrOne hq
+    have hunz := computableInPolyTime_unitOrOne hq
       (ComputableInPolyTime.snd (encSignParsed P.toPairingGroupFamily) encNat)
     have hexp := computableInPolyTime_addScaledNat r hq
       (ComputableInPolyTime.binary_mod' hxNat hq) hmNats hyNats
     have hg₀ := P.G₀.computableInPolyTime_encode_generator hd
     have hhWord : ComputableInPolyTime
         (fun pair : SignParsed P.toPairingGroupFamily × ℕ =>
-          P.G₀.smul (pair.1.desc, nonzeroModOrOne (P.G₀.order pair.1.desc) pair.2,
+          P.G₀.smul (pair.1.desc, unitOrOne (P.G₀.order pair.1.desc) pair.2,
             P.G₀.encode pair.1.desc (P.G₀.generator pair.1.desc)))
         EP encBits :=
       (P.G₀.computableInPolyTime_smul.comp (hd.prod (hunz.prod hg₀))).of_enc_eq fun _ => rfl
@@ -659,12 +610,12 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
           P.G₀.smul (pair.1.desc,
             addScaledNat (P.G₀.order pair.1.desc) r
               (pair.1.xNat % P.G₀.order pair.1.desc) pair.1.mNats pair.1.yNats,
-            P.G₀.smul (pair.1.desc, nonzeroModOrOne (P.G₀.order pair.1.desc) pair.2,
+            P.G₀.smul (pair.1.desc, unitOrOne (P.G₀.order pair.1.desc) pair.2,
               P.G₀.encode pair.1.desc (P.G₀.generator pair.1.desc))))
         EP encBits :=
       (P.G₀.computableInPolyTime_smul.comp (hd.prod (hexp.prod hhWord))).of_enc_eq fun _ => rfl
     exact (hhWord.prod hs2Word).encoding_comp
-  exact IsPPTOn.cond ((hyl.bool_and' hml).bool_and' hall) (hsamp.bind_with hpost.isPPTOn)
+  exact IsPPTOn.cond hguard (hsamp.bind_with hpost.isPPTOn)
     (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
 
 @[program_certificate] theorem isPPTOn_psVectorSign (P : DecodablePairingGroupFamily) (r : ℕ) :
@@ -766,21 +717,12 @@ private theorem computableInPolyTime_psVectorVerify_parsed (P : DecodablePairing
       (encVerifyParsed P.toPairingGroupFamily) encBits := by fun_prop
   have hs2 : ComputableInPolyTime (fun v : VerifyParsed P.toPairingGroupFamily => v.s2Word)
       (encVerifyParsed P.toPairingGroupFamily) encBits := by fun_prop
-  have hyl := (ComputableInPolyTime.length_list' hy).beq (ComputableInPolyTime.const r)
-  have hml := (ComputableInPolyTime.length_list' hm).beq (ComputableInPolyTime.const r)
-  have hlt : ComputableInPolyTime
-      (fun p : VerifyParsed P.toPairingGroupFamily × ℕ => decide (p.2 < P.G₀.order p.1.desc))
-      (encProd (encVerifyParsed P.toPairingGroupFamily) encNat) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop) (hq.comp (ComputableInPolyTime.fst _ _))
-  have hall : ComputableInPolyTime
-      (fun v : VerifyParsed P.toPairingGroupFamily => v.mNats.all (· < P.G₀.order v.desc))
-      (encVerifyParsed P.toPairingGroupFamily) encBool :=
-    ComputableInPolyTime.allWith hlt (ComputableInPolyTime.id') hm
+  have hguard := computableInPolyTime_msgBounds r hq hy hm
   have he1 := P.computableInPolyTime_isElem₀_app hd hs1
   have he2 := P.computableInPolyTime_isElem₀_app hd hs2
   have hz0 := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
   have hnz := ComputableInPolyTime.bool_not.comp (hs1.beq hz0)
-  have hcond := ((((hyl.bool_and' hml).bool_and' hall).bool_and' he1).bool_and' he2).bool_and' hnz
+  have hcond := ((hguard.bool_and' he1).bool_and' he2).bool_and' hnz
   have hxWord : ComputableInPolyTime (fun v : VerifyParsed P.toPairingGroupFamily => v.xWord)
       (encVerifyParsed P.toPairingGroupFamily) encBits := by fun_prop
   have hagg := computableInPolyTime_addScaledList P.toPairingGroupFamily r hd hxWord hm hy
@@ -832,14 +774,14 @@ private theorem computableInPolyTime_psVectorVerify_parsed (P : DecodablePairing
     simp [psVectorVerify, hpk, hm, hsig]
 
 /-- Word-level signature rerandomization: scales both `G₀` signature components by a random
-nonzero scalar sampled via `nonzeroModOrOne`. -/
+nonzero scalar sampled via `unitOrOne`. -/
 @[expose] noncomputable def psVectorRerand (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (sigWord : List Bool) : ProbComp (List Bool) :=
   match bitsPairDecoder.decode sigWord with
   | none => pure []
   | some (s1Word, s2Word) => do
     let t ← P.G₀.sampleExp n d
-    let tnz := nonzeroModOrOne (P.G₀.order d) t
+    let tnz := unitOrOne (P.G₀.order d) t
     return encProd encBits encBits (P.G₀.smul (d, tnz, s1Word), P.G₀.smul (d, tnz, s2Word))
 
 @[program_certificate] theorem isPPTOn_psVectorRerand (P : DecodablePairingGroupFamily) :
@@ -855,7 +797,7 @@ nonzero scalar sampled via `nonzeroModOrOne`. -/
   have hpost : ComputableInPolyTime
       (fun pair : ((ℕ × P.G₀.Desc × List Bool) × (List Bool × List Bool)) × ℕ =>
         let d := pair.1.1.2.1
-        let tnz := nonzeroModOrOne (P.G₀.order d) pair.2
+        let tnz := unitOrOne (P.G₀.order d) pair.2
         encProd encBits encBits
           (P.G₀.smul (d, tnz, pair.1.2.1), P.G₀.smul (d, tnz, pair.1.2.2)))
       (encProd (encProd EIn (encProd encBits encBits)) encNat) encBits := by
@@ -865,7 +807,7 @@ nonzero scalar sampled via `nonzeroModOrOne`. -/
     have hs1_in := hpost_id.fst'.snd'.fst'
     have hs2_in := hpost_id.fst'.snd'.snd'
     have hq := P.G₀.computableInPolyTime_order.comp hd
-    have htnz := computableInPolyTime_nonzeroModOrOne hq hpost_id.snd'
+    have htnz := computableInPolyTime_unitOrOne hq hpost_id.snd'
     have hs1 := (P.G₀.computableInPolyTime_smul.comp (hd.prod (htnz.prod hs1_in))).of_enc_eq
       fun _ => rfl
     have hs2 := (P.G₀.computableInPolyTime_smul.comp (hd.prod (htnz.prod hs2_in))).of_enc_eq
@@ -879,7 +821,7 @@ nonzero scalar sampled via `nonzeroModOrOne`. -/
   have hbranch := (hsamp.map_with
     (f := fun (pair : (ℕ × P.G₀.Desc × List Bool) × (List Bool × List Bool)) (t : ℕ) =>
       let d := pair.1.2.1
-      let tnz := nonzeroModOrOne (P.G₀.order d) t
+      let tnz := unitOrOne (P.G₀.order d) t
       encProd encBits encBits (P.G₀.smul (d, tnz, pair.2.1), P.G₀.smul (d, tnz, pair.2.2)))
     hpost).preprocess hget
   refine (IsPPTOn.cond hsigDec.optionIsSome hbranch
@@ -969,12 +911,13 @@ theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G
     Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
   obtain ⟨u, _, rfl⟩ := hsig
-  let unz : ZMod (P.G₀.order d) := nonzeroUnitOrOne (P.G₀.order d) u
-  have hunz_ne : unz ≠ 0 := nonzeroModOrOne_ne_zero (P.G₀.order d) u
-  have hhWord : P.G₀.smul (d, nonzeroModOrOne (P.G₀.order d) u,
+  let unz : ZMod (P.G₀.order d) := unitOrOne (P.G₀.order d) u
+  have hunz_ne : unz ≠ 0 := by
+    have : Nontrivial (ZMod (P.G₀.order d)) := ZMod.nontrivial_iff.mpr hprime.elim.ne_one
+    exact ((ZMod.isUnit_iff_coprime _ _).mpr (coprime_unitOrOne (P.G₀.order d) u)).ne_zero
+  have hhWord : P.G₀.smul (d, unitOrOne (P.G₀.order d) u,
       P.G₀.encode d (P.G₀.generator d)) = P.G₀.encode d (unz • P.G₀.generator d) := by
     rw [P.G₀.smul_encode]
-    rfl
   have hs2Word : P.G₀.smul (d,
       addScaledNat (P.G₀.order d) r (x % P.G₀.order d % P.G₀.order d)
         (List.ofFn fun i => (m i).val) (List.ofFn fun i => ys i % P.G₀.order d),
@@ -1035,12 +978,14 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
     simp only [psVectorRerand, hsig, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrerand
     obtain ⟨t, _, rfl⟩ := hrerand
-    let tnz : ZMod (P.G₀.order d) := nonzeroUnitOrOne (P.G₀.order d) t
-    have htnz : tnz ≠ 0 := nonzeroModOrOne_ne_zero (P.G₀.order d) t
-    have h1 : P.G₀.smul (d, nonzeroModOrOne (P.G₀.order d) t, P.G₀.encode d σ₁) =
-        P.G₀.encode d (tnz • σ₁) := by rw [P.G₀.smul_encode]; rfl
-    have h2 : P.G₀.smul (d, nonzeroModOrOne (P.G₀.order d) t, P.G₀.encode d σ₂) =
-        P.G₀.encode d (tnz • σ₂) := by rw [P.G₀.smul_encode]; rfl
+    let tnz : ZMod (P.G₀.order d) := unitOrOne (P.G₀.order d) t
+    have htnz : tnz ≠ 0 := by
+      have : Nontrivial (ZMod (P.G₀.order d)) := ZMod.nontrivial_iff.mpr hprime.elim.ne_one
+      exact ((ZMod.isUnit_iff_coprime _ _).mpr (coprime_unitOrOne (P.G₀.order d) t)).ne_zero
+    have h1 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₁) =
+        P.G₀.encode d (tnz • σ₁) := by rw [P.G₀.smul_encode]
+    have h2 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₂) =
+        P.G₀.encode d (tnz • σ₂) := by rw [P.G₀.smul_encode]
     rw [h1, h2]
     refine (psVectorVerify_encode_iff P d r pk m (rerand tnz ⟨σ₁, σ₂⟩)).mpr
       ⟨smul_ne_zero htnz hV.1, ?_⟩

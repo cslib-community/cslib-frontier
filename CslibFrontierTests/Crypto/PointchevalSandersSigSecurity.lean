@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
 /-!
 # Pointcheval–Sanders word signatures and EUF-CMA security: checked instances
 
-Checks concrete word-level message codecs, inner-product accumulation (`addScaledNat`), invalid and
-non-canonical message rejection (`isMsgVector` / `decodeMsgVector`), word-level signing and
-re-randomization correctness (`psVectorVerify_sign`, `psVectorVerify_rerand`), constant-group
-nonvacuity of `PSAssumptionHard` (`not_psAssumptionHard_const`), and instantiation of
-`psVectorEufCma_of_psAssumptionHard`.
+Checks concrete word-level unit replacement (`unitOrOne`), inner-product accumulation
+(`addScaledNat`), invalid and non-canonical message rejection (`isMsgVector` / `decodeMsgVector`),
+and constant-group nonvacuity of `PSAssumptionHard` (`not_psAssumptionHard_const`).
 -/
 
 set_option linter.privateModule false
@@ -34,8 +34,8 @@ local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-! ### Concrete word-codec and arithmetic checks -/
 
-/-- `nonzeroUnitOrOne` maps `0` to `1` and keeps positive residues modulo `7`. -/
-example : (nonzeroUnitOrOne 7 0 : ZMod 7) = 1 ∧ (nonzeroUnitOrOne 7 4 : ZMod 7) = 4 := by
+/-- `unitOrOne` maps `0` to `1` and keeps positive residues modulo `7`. -/
+example : (unitOrOne 7 0 : ZMod 7) = 1 ∧ (unitOrOne 7 4 : ZMod 7) = 4 := by
   decide
 
 /-- Word-level exponent accumulation matches the scalar key-exponent `2 + 5 * 3 + 4 * 6 ≡ 6 (mod 7)`
@@ -66,73 +66,81 @@ example :
     rw [isMsgVector_eq_isSome_decodeMsgVector, Option.isSome_eq_false_iff] at his
     exact Option.isNone_iff_eq_none.mp his
 
-/-! ### Word-level signing, verification, and re-randomization correctness -/
+/-! ### Nonvacuity of `PSAssumptionHard` -/
 
-/-- On a 2-message vector `(0, 1)`, every supported word keypair and signature verifies under
-`psVectorVerify`. -/
-theorem wordSign_verify (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {pkWord skWord sigWord : List Bool}
-    (hkeys : (pkWord, skWord) ∈ (ProbComp.eval (psVectorKeyGen P d 2 n)).support)
-    (hsig : sigWord ∈ (ProbComp.eval
-      (psVectorSign P n d 2 skWord (encodeMsgVector (q := P.G₀.order d) ![0, 1]))).support) :
-    psVectorVerify P d 2 pkWord (encodeMsgVector (q := P.G₀.order d) ![0, 1]) sigWord = true :=
-  psVectorVerify_sign P n d 2 hkeys ![0, 1] hsig
+private noncomputable def breakZeroPSAdversary (P : PairingGroupFamily) : PSAdversary P :=
+  fun _ input =>
+    let d := input.1
+    pure (encNat 0, encProd encBits encBits (P.G₀.encode d (P.G₀.generator d), P.G₀.encode d 0))
 
-/-- On a 2-message vector `(0, 1)`, every supported re-randomization of an accepted signature still
-verifies under `psVectorVerify`. -/
-theorem wordRerand_verify (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (pk : PublicKey (P.G₁.Carrier d) 2) {sigWord rerandWord : List Bool}
-    (hver : psVectorVerify P d 2
-      (encPKPayload (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
-      (encodeMsgVector (q := P.G₀.order d) ![0, 1]) sigWord = true)
-    (hrerand : rerandWord ∈ (ProbComp.eval (psVectorRerand P n d sigWord)).support) :
-    psVectorVerify P d 2
-      (encPKPayload (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
-      (encodeMsgVector (q := P.G₀.order d) ![0, 1]) rerandWord = true :=
-  psVectorVerify_rerand P n d 2 pk ![0, 1] hver hrerand
+private theorem isPPT_breakZeroPSAdversary (P : PairingGroupFamily) :
+    PSAdversary.IsPPT P (breakZeroPSAdversary P) := by
+  have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.2.1)
+      (encPSInput P) P.G₀.encDesc := by fun_prop
+  have hg₀ := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
+  have hz₀ := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
+  have hsig := (hg₀.prod hz₀).encoding_comp
+  have hzero : ComputableInPolyTime (fun _ : ℕ × P.G₀.Desc × List Bool × List Bool => encNat 0)
+      (encPSInput P) encBits :=
+    ComputableInPolyTime.const _
+  exact (hzero.prod hsig).isOraclePPTOn (Operation := Unit)
 
-/-! ### Nonvacuity and adaptive EUF-CMA instantiation -/
-
-/-- `PSAssumptionHard` fails on every fixed group setup `fun _ => PMF.pure d`. -/
+/-- `PSAssumptionHard` fails for every fixed pairing group description `d`: outputting `s* = 0`
+and `(g₀, 0)` with zero queries succeeds whenever `x = 0`, which happens with probability
+`1 / q`. -/
 theorem not_psAssumptionHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
-    ¬ PSAssumptionHard P fun _ => PMF.pure d :=
-  Cslib.Crypto.PointchevalSandersSig.not_psAssumptionHard_const P d
-
-/-- Trivial constant word forger returning empty message and signature words. -/
-noncomputable def constEmptyForger : Forger :=
-  fun _ _ => pure ([], [])
-
-/-- `constEmptyForger` is uniform oracle-PPT. -/
-theorem isOraclePPT_constEmptyForger :
-    IsOraclePPT (encProd encBits encBits) constEmptyForger :=
-  (ComputableInPolyTime.const (([] : List Bool), ([] : List Bool))).isOraclePPTOn.isOraclePPT
-
-/-- Instantiation of `psVectorEufCma_of_psAssumptionHard` for `r = 2` on an arbitrary setup with
-polynomially bounded descriptions and inverse-negligible orders. -/
-theorem psVectorEufCma_constEmptyForger (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc)
-    (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
-      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
-    (horder : ∃ lower : ℕ → ℕ, (∀ n, 0 < lower n) ∧
-      Negligible (fun n => (1 : ℝ≥0) / lower n) ∧
-      ∀ n, ∀ d ∈ (setup n).support, lower n ≤ P.G₀.order d)
-    (hHard : PSAssumptionHard P setup) :
-    Negligible fun n => Game.succProbability (psVectorEufCmaGame P setup 2 constEmptyForger n) :=
-  psVectorEufCma_of_psAssumptionHard P setup 2 hdescBound horder hHard constEmptyForger
-    isOraclePPT_constEmptyForger
-
-/-- Any uniform oracle-PPT forger enjoys negligible advantage in `psVectorEufCmaGame` under
-`PSAssumptionHard`. -/
-theorem psVectorEufCma_client (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
-    (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
-      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
-    (horder : ∃ lower : ℕ → ℕ, (∀ n, 0 < lower n) ∧
-      Negligible (fun n => (1 : ℝ≥0) / lower n) ∧
-      ∀ n, ∀ d ∈ (setup n).support, lower n ≤ P.G₀.order d)
-    (hHard : PSAssumptionHard P setup)
-    (adversary : Forger) (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
-    Negligible fun n => Game.succProbability (psVectorEufCmaGame P setup r adversary n) :=
-  psVectorEufCma_of_psAssumptionHard P setup r hdescBound horder hHard adversary hadv
+    ¬ PSAssumptionHard P fun _ => PMF.pure d := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro hPS
+  have hneg := hPS (breakZeroPSAdversary P.toPairingGroupFamily)
+    (isPPT_breakZeroPSAdversary P.toPairingGroupFamily)
+  have hsucc : ∀ n, Game.succProbability
+      (psAssumptionGame P (fun _ => PMF.pure d) (breakZeroPSAdversary P.toPairingGroupFamily) n) =
+      (P.G₀.order d : ℝ≥0)⁻¹ := by
+    intro n
+    have hdec0 : scalarModDecoder (P.G₀.order d) (encNat 0) = some (0 : ZMod (P.G₀.order d)) := by
+      simpa using scalarModDecoder_encNat (0 : ZMod (P.G₀.order d))
+    have hsigDec := bitsPairDecoder.decode_enc
+      (P.G₀.encode d (P.G₀.generator d), P.G₀.encode d 0)
+    have hwin : ∀ x y : ZMod (P.G₀.order d),
+        psAssumptionWin P d x y (encNat 0)
+          (encProd encBits encBits (P.G₀.encode d (P.G₀.generator d), P.G₀.encode d 0)) [] =
+          decide (0 = x) := by
+      intro x y
+      simp only [psAssumptionWin, hdec0, hsigDec, P.decode₀_encode, List.not_mem_nil,
+        not_false_eq_true, true_and, zero_smul, add_zero, map_zero, LinearMap.zero_apply,
+        decide_eq_decide]
+      constructor
+      · rintro ⟨_, hpair⟩
+        have hinj : P.pair d (P.G₀.generator d) (x • P.G₁.generator d) = 0 → 0 = x := by
+          intro hp
+          rw [map_smul, P.pair_generator] at hp
+          exact (P.GT.toFamily.smul_generator_injective d (by simpa using hp)).symm
+        exact hinj hpair
+      · intro hx
+        subst hx
+        exact ⟨P.G₀.generator_ne_zero d, by simp⟩
+    have hmap_pure : ∀ x y : ZMod (P.G₀.order d),
+        ((PMF.pure ((encNat 0, encProd encBits encBits
+          (P.G₀.encode d (P.G₀.generator d), P.G₀.encode d 0)),
+          ([] : List (ZMod (P.G₀.order d))))).map
+          (fun out => psAssumptionWin P d x y out.1.1 out.1.2 out.2)) =
+          PMF.pure (decide (0 = x)) := by
+      intro x y
+      rw [← PMF.bind_pure_comp, PMF.pure_bind]
+      exact congrArg PMF.pure (hwin x y)
+    have hgame : psAssumptionGame P (fun _ => PMF.pure d)
+        (breakZeroPSAdversary P.toPairingGroupFamily) n =
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>
+          PMF.pure (decide (0 = x)) := by
+      simp only [psAssumptionGame, PMF.pure_bind, breakZeroPSAdversary,
+        ProbOracleComp.runWith_pure, hmap_pure, PMF.bind_const]
+    have hp := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+    rw [ZMod.card] at hp
+    rw [hgame, Game.succProbability, hp, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_natCast]
+  simp only [hsucc] at hneg
+  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
+    hneg
 
 end CslibFrontierTests.Crypto.PointchevalSandersSigSecurity
