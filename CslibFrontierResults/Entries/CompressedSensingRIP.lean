@@ -17,7 +17,7 @@ register_result "compressed-sensing-rip-l0-recovery" where
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014, theorem := "Theorem 23.6",
-      locator := "§23.2, p. 331" }
+      locator := "§23.3, p. 331" }
   ]
   theorems := [
     Cslib.MachineLearning.CompressedSensing.eq_of_isRIP_l0
@@ -32,7 +32,7 @@ register_result "compressed-sensing-rip-disjoint-orthogonality" where
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014, theorem := "Lemma 23.10",
-      locator := "§23.2, p. 333" }
+      locator := "§23.3.1, p. 333" }
   ]
   theorems := [
     Cslib.MachineLearning.CompressedSensing.abs_inner_le_of_isRIP_disjoint
@@ -44,20 +44,23 @@ register_result "compressed-sensing-rip-disjoint-orthogonality" where
   review := .recorded
 
 register_result "compressed-sensing-rip-l1-stable-recovery" where
-  title := "Stable `ℓ₁` sparse recovery under RIP"
+  title := "Stable `ℓ₁` sparse recovery in `ℓ₁` and `ℓ₂` under RIP"
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014, theorem := "Theorem 23.8",
-      locator := "§23.2, p. 332" }
+      locator := "§23.3, p. 332" }
   ]
   theorems := [
-    Cslib.MachineLearning.CompressedSensing.l2Norm_sub_le_of_isRIP_l1
+    Cslib.MachineLearning.CompressedSensing.l2Norm_sub_le_of_isRIP_l1,
+    Cslib.MachineLearning.CompressedSensing.l1Norm_sub_le_of_isRIP_l1
   ]
   scope := "Finite-dimensional real vector spaces (`ι → ℝ`, `κ → ℝ` with \
-    `[Fintype ι] [Fintype κ]`). Proves `l2Norm (x' - x) ≤ (2 * (1 + (Real.sqrt 2 - 1) * ε) / \
-    (1 - (1 + Real.sqrt 2) * ε)) * (l1Norm (x - z) / Real.sqrt s)` whenever `0 < s`, \
+    `[Fintype ι] [Fintype κ]`). Proves both `l1Norm (x' - x) ≤ C(ε) * l1Norm (x - z)` and (for \
+    `0 < s`) `l2Norm (x' - x) ≤ C(ε) * (l1Norm (x - z) / Real.sqrt s)` with \
+    `C(ε) = 2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)` whenever \
     `0 ≤ ε < 1 / (1 + Real.sqrt 2)`, `W` is `(ε, 2 * s)`-RIP, `W *ᵥ x' = W *ᵥ x`, \
-    `l1Norm x' ≤ l1Norm x`, and `supportCard z ≤ s`."
+    `l1Norm x' ≤ l1Norm x`, and `supportCard z ≤ s` (strictly generalizing the best `s`-sparse \
+    approximation `x_s ∈ argmin` in the source)."
   review := .recorded
 
 register_result "compressed-sensing-rip-l1-exact-recovery" where
@@ -65,7 +68,7 @@ register_result "compressed-sensing-rip-l1-exact-recovery" where
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014, theorem := "Theorem 23.7",
-      locator := "§23.2, p. 332" }
+      locator := "§23.3, p. 332" }
   ]
   theorems := [
     Cslib.MachineLearning.CompressedSensing.eq_of_isRIP_l1

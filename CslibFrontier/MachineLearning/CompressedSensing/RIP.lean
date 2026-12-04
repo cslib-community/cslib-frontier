@@ -21,8 +21,8 @@ import Mathlib.Tactic.Ring
 # Restricted Isometry Property and Sparse Recovery
 
 This module formalizes the Restricted Isometry Property (RIP) and the core sparse-recovery
-guarantees of compressed sensing from [ShalevShwartzBenDavid2014], Chapter 23, Section 23.2
-(pp. 331–334):
+guarantees of compressed sensing from [ShalevShwartzBenDavid2014], Chapter 23, Section 23.3
+(pp. 330–337):
 
 * **Definition 23.5 (`IsRIP`):** a sensing matrix `W : Matrix ι κ ℝ` satisfies `(ε, s)`-RIP when
   `(1 - ε) * l2NormSq u ≤ l2NormSq (W *ᵥ u) ≤ (1 + ε) * l2NormSq u` for every `s`-sparse
@@ -30,14 +30,15 @@ guarantees of compressed sensing from [ShalevShwartzBenDavid2014], Chapter 23, S
 * **Theorem 23.6 (`eq_of_isRIP_l0`):** every `(ε, 2 * s)`-RIP matrix with `ε < 1` recovers any
   `s`-sparse vector uniquely via `ℓ₀` sparsity (`supportCard x' ≤ s` and `W *ᵥ x' = W *ᵥ x`
   implies `x' = x`).
-* **Lemma 23.10 (`abs_inner_le_of_isRIP_disjoint`):** under `(ε, 2 * s)`-RIP, disjoint
-  `s`-sparse supports remain nearly orthogonal under `W`:
+* **Lemma 23.10 (`abs_inner_le_of_isRIP_disjoint`, §23.3.1, p. 333):** under `(ε, 2 * s)`-RIP,
+  disjoint `s`-sparse supports remain nearly orthogonal under `W`:
   `|(W *ᵥ restrict I u) ⬝ᵥ (W *ᵥ restrict J v)| ≤`
   `ε * l2Norm (restrict I u) * l2Norm (restrict J v)`.
-* **Theorem 23.8 (`l2Norm_sub_le_of_isRIP_l1`):** under `(ε, 2 * s)`-RIP with `0 < s`, `0 ≤ ε`,
-  and `ε < 1 / (1 + Real.sqrt 2)`, any vector `x'` matching `W *ᵥ x' = W *ᵥ x` with
-  `l1Norm x' ≤ l1Norm x` satisfies the Candès-style `ℓ₂ / ℓ₁` stability bound
-  `l2Norm (x' - x) ≤ C(ε) * l1Norm (x - z) / Real.sqrt s` with
+* **Theorem 23.8 (`l2Norm_sub_le_of_isRIP_l1`, `l1Norm_sub_le_of_isRIP_l1`):** under
+  `(ε, 2 * s)`-RIP with `0 ≤ ε < 1 / (1 + Real.sqrt 2)`, any vector `x'` matching
+  `W *ᵥ x' = W *ᵥ x` with `l1Norm x' ≤ l1Norm x` satisfies the Candès-style stability bounds
+  `l1Norm (x' - x) ≤ C(ε) * l1Norm (x - z)` and (when `0 < s`)
+  `l2Norm (x' - x) ≤ C(ε) * (l1Norm (x - z) / Real.sqrt s)` with
   `C(ε) = 2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)`
   for every `s`-sparse approximation `z`.
 * **Theorem 23.7 (`eq_of_isRIP_l1`):** exact `ℓ₁` (basis pursuit) recovery of every `s`-sparse
@@ -59,12 +60,14 @@ guarantees of compressed sensing from [ShalevShwartzBenDavid2014], Chapter 23, S
 * `Cslib.MachineLearning.CompressedSensing.eq_of_isRIP_l0`
 * `Cslib.MachineLearning.CompressedSensing.abs_inner_le_of_isRIP_disjoint`
 * `Cslib.MachineLearning.CompressedSensing.l2Norm_sub_le_of_isRIP_l1`
+* `Cslib.MachineLearning.CompressedSensing.l1Norm_sub_le_of_isRIP_l1`
 * `Cslib.MachineLearning.CompressedSensing.eq_of_isRIP_l1`
 
 ## References
 
 * [S. Shalev-Shwartz, S. Ben-David, *Understanding Machine Learning: From Theory to
-  Algorithms*][ShalevShwartzBenDavid2014], Chapter 23, Section 23.2, pp. 331–334.
+  Algorithms*][ShalevShwartzBenDavid2014], Chapter 23, Section 23.3, pp. 330–337 (Theorem 23.6 p.
+  331; Theorems 23.7 and 23.8 p. 332; Lemma 23.10 §23.3.1, p. 333).
 -/
 
 public section
@@ -99,26 +102,33 @@ variable {κ : Type*} [Fintype κ]
 @[expose] def restrict [DecidableEq κ] (S : Finset κ) (v : κ → ℝ) : κ → ℝ :=
   fun j => if j ∈ S then v j else 0
 
+/-- Nonnegativity of the `ℓ₁` norm. -/
 theorem l1Norm_nonneg (v : κ → ℝ) : 0 ≤ l1Norm v :=
   Finset.sum_nonneg fun _ _ => abs_nonneg _
 
+/-- A vector has zero `ℓ₁` norm iff it is identically zero. -/
 theorem l1Norm_eq_zero {v : κ → ℝ} : l1Norm v = 0 ↔ v = 0 := by
   simp only [l1Norm, Finset.sum_eq_zero_iff_of_nonneg (fun j _ => abs_nonneg (v j)),
     Finset.mem_univ, true_implies, abs_eq_zero, funext_iff, Pi.zero_apply]
 
+/-- Nonnegativity of the squared `ℓ₂` norm. -/
 theorem l2NormSq_nonneg (v : κ → ℝ) : 0 ≤ l2NormSq v :=
   Finset.sum_nonneg fun _ _ => sq_nonneg _
 
+/-- A vector has zero squared `ℓ₂` norm iff it is identically zero. -/
 theorem l2NormSq_eq_zero {v : κ → ℝ} : l2NormSq v = 0 ↔ v = 0 := by
   simp only [l2NormSq, Finset.sum_eq_zero_iff_of_nonneg (fun j _ => sq_nonneg (v j)),
     Finset.mem_univ, true_implies, sq_eq_zero_iff, funext_iff, Pi.zero_apply]
 
+/-- Nonnegativity of the Euclidean `ℓ₂` norm. -/
 theorem l2Norm_nonneg (v : κ → ℝ) : 0 ≤ l2Norm v :=
   Real.sqrt_nonneg _
 
+/-- Squaring `l2Norm v` recovers `l2NormSq v`. -/
 theorem l2Norm_sq (v : κ → ℝ) : l2Norm v ^ 2 = l2NormSq v :=
   Real.sq_sqrt (l2NormSq_nonneg v)
 
+/-- A vector has zero `ℓ₂` norm iff it is identically zero. -/
 theorem l2Norm_eq_zero {v : κ → ℝ} : l2Norm v = 0 ↔ v = 0 := by
   rw [l2Norm, Real.sqrt_eq_zero (l2NormSq_nonneg v), l2NormSq_eq_zero]
 
@@ -353,8 +363,8 @@ private theorem inner_le_of_isRIP_disjoint {W : Matrix ι κ ℝ} {ε : ℝ} {s 
   rw [hscaled]
   nlinarith [mul_pos hu_pos hv_pos]
 
-/-- **Near-orthogonality of disjoint supports** ([ShalevShwartzBenDavid2014, Lemma 23.10, p. 333]):
-if `W` is `(ε, 2 * s)`-RIP and `I, J : Finset κ` are disjoint with `I.card ≤ s` and
+/-- **Near-orthogonality of disjoint supports** ([ShalevShwartzBenDavid2014, Lemma 23.10, §23.3.1,
+p. 333]): if `W` is `(ε, 2 * s)`-RIP and `I, J : Finset κ` are disjoint with `I.card ≤ s` and
 `J.card ≤ s`, then
 `|(W *ᵥ restrict I u) ⬝ᵥ (W *ᵥ restrict J v)|` is at most
 `ε * l2Norm (restrict I u) * l2Norm (restrict J v)`. -/
@@ -806,15 +816,19 @@ private theorem one_sub_rip_pos {ε : ℝ} (hε : ε < 1 / (1 + Real.sqrt 2)) :
   have := (lt_div_iff₀ hpos1).mp hε
   linarith
 
-private theorem rip_cone_algebra {ε A Bsum T : ℝ} (hε0 : 0 ≤ ε)
+private theorem rip_cone_top_le {ε A Bsum T : ℝ} (hε0 : 0 ≤ ε)
+    (hA : (1 - ε) * A ≤ Real.sqrt 2 * ε * Bsum) (hB : Bsum ≤ A + 2 * T) :
+    (1 - (1 + Real.sqrt 2) * ε) * A ≤ 2 * Real.sqrt 2 * ε * T := by
+  have hstep1 : (1 - ε) * A ≤ Real.sqrt 2 * ε * (A + 2 * T) :=
+    hA.trans (mul_le_mul_of_nonneg_left hB (mul_nonneg (Real.sqrt_nonneg 2) hε0))
+  linarith
+
+private theorem rip_cone_l2 {ε A Bsum T : ℝ} (hε0 : 0 ≤ ε)
     (hε : ε < 1 / (1 + Real.sqrt 2))
     (hA : (1 - ε) * A ≤ Real.sqrt 2 * ε * Bsum) (hB : Bsum ≤ A + 2 * T) :
     A + Bsum ≤ (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) * T := by
   have hden_pos : 0 < 1 - (1 + Real.sqrt 2) * ε := one_sub_rip_pos hε
-  have hA_bound : (1 - (1 + Real.sqrt 2) * ε) * A ≤ 2 * Real.sqrt 2 * ε * T := by
-    have hstep1 : (1 - ε) * A ≤ Real.sqrt 2 * ε * (A + 2 * T) :=
-      hA.trans (mul_le_mul_of_nonneg_left hB (mul_nonneg (Real.sqrt_nonneg 2) hε0))
-    linarith
+  have hA_bound := rip_cone_top_le hε0 hA hB
   have htotal : (1 - (1 + Real.sqrt 2) * ε) * (A + Bsum) ≤
       2 * (1 + (Real.sqrt 2 - 1) * ε) * T := by
     have hAB : (1 - (1 + Real.sqrt 2) * ε) * (A + Bsum) ≤
@@ -824,13 +838,47 @@ private theorem rip_cone_algebra {ε A Bsum T : ℝ} (hε0 : 0 ≤ ε)
   rw [div_mul_eq_mul_div, le_div_iff₀ hden_pos]
   linarith
 
-private theorem l2Norm_sub_le_of_isRIP_l1_restrict {ι κ : Type*} [Fintype ι] [Fintype κ]
-    [DecidableEq κ] {W : Matrix ι κ ℝ} {ε : ℝ} {s : ℕ} (hs : 0 < s) (hrip : IsRIP W ε (2 * s))
-    (hε0 : 0 ≤ ε) (hε : ε < 1 / (1 + Real.sqrt 2)) (I₀ : Finset κ) (hI₀ : I₀.card ≤ s)
-    {x x' : κ → ℝ} (hW : W *ᵥ x' = W *ᵥ x) (hl1 : l1Norm x' ≤ l1Norm x) :
+private theorem rip_cone_l1 {ε A T L s_sqrt : ℝ} (hε : ε < 1 / (1 + Real.sqrt 2))
+    (hs_sqrt : 0 ≤ s_sqrt)
+    (hA_bound : (1 - (1 + Real.sqrt 2) * ε) * A ≤ 2 * Real.sqrt 2 * ε * T)
+    (hL : L ≤ 2 * s_sqrt * (A + T)) :
+    L ≤ (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) * (s_sqrt * T) := by
+  have hden_pos : 0 < 1 - (1 + Real.sqrt 2) * ε := one_sub_rip_pos hε
+  have hmul : (1 - (1 + Real.sqrt 2) * ε) * L ≤
+      2 * s_sqrt * ((1 - (1 + Real.sqrt 2) * ε) * A + (1 - (1 + Real.sqrt 2) * ε) * T) := by
+    have h1 := mul_le_mul_of_nonneg_left hL hden_pos.le
+    exact h1.trans_eq (by ring)
+  have h2 : 2 * s_sqrt * ((1 - (1 + Real.sqrt 2) * ε) * A + (1 - (1 + Real.sqrt 2) * ε) * T) ≤
+      2 * (1 + (Real.sqrt 2 - 1) * ε) * (s_sqrt * T) := by
+    have hsum : (1 - (1 + Real.sqrt 2) * ε) * A + (1 - (1 + Real.sqrt 2) * ε) * T ≤
+        2 * Real.sqrt 2 * ε * T + (1 - (1 + Real.sqrt 2) * ε) * T := by
+      gcongr
+    calc 2 * s_sqrt * ((1 - (1 + Real.sqrt 2) * ε) * A + (1 - (1 + Real.sqrt 2) * ε) * T)
+        ≤ 2 * s_sqrt * (2 * Real.sqrt 2 * ε * T + (1 - (1 + Real.sqrt 2) * ε) * T) :=
+            mul_le_mul_of_nonneg_left hsum (by linarith)
+      _ = 2 * (1 + (Real.sqrt 2 - 1) * ε) * (s_sqrt * T) := by ring
+  have htotal := hmul.trans h2
+  rw [div_mul_eq_mul_div, le_div_iff₀ hden_pos]
+  linarith
+
+private theorem l1Norm_split_compl {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (I₀ : Finset κ) (u : κ → ℝ) :
+    l1Norm u = l1Norm (restrict I₀ u) + l1Norm (restrict (Finset.univ \ I₀) u) := by
+  simp only [l1Norm, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  by_cases hj : j ∈ I₀ <;> simp [restrict, hj]
+
+private theorem l2Norm_and_l1Norm_sub_le_of_isRIP_l1_restrict {ι κ : Type*} [Fintype ι]
+    [Fintype κ] [DecidableEq κ] {W : Matrix ι κ ℝ} {ε : ℝ} {s : ℕ} (hs : 0 < s)
+    (hrip : IsRIP W ε (2 * s)) (hε0 : 0 ≤ ε) (hε : ε < 1 / (1 + Real.sqrt 2))
+    (I₀ : Finset κ) (hI₀ : I₀.card ≤ s) {x x' : κ → ℝ} (hW : W *ᵥ x' = W *ᵥ x)
+    (hl1 : l1Norm x' ≤ l1Norm x) :
     l2Norm (x' - x) ≤
-      (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) *
-        (l1Norm (x - restrict I₀ x) / Real.sqrt s) := by
+        (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) *
+          (l1Norm (x - restrict I₀ x) / Real.sqrt s) ∧
+      l1Norm (x' - x) ≤
+        (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) *
+          l1Norm (x - restrict I₀ x) := by
   have huW : W *ᵥ (x' - x) = 0 := by rw [Matrix.mulVec_sub, hW, sub_self]
   have hdisj₀ : Disjoint I₀ (shellBlock s (x' - x) I₀ 0) :=
     shellBlocks_disjoint_I₀ hs (x' - x) I₀ (Finset.mem_range.mpr (Nat.succ_pos _))
@@ -886,14 +934,48 @@ private theorem l2Norm_sub_le_of_isRIP_l1_restrict {ι κ : Type*} [Fintype ι] 
             gcongr
             exact l2Norm_sum_le (Finset.Ico 1 (shellCount s (x' - x) I₀))
               fun m => restrict (shellBlock s (x' - x) I₀ m) (x' - x)
-  exact hu_le.trans (rip_cone_algebra hε0 hε htop_le hBsum_le)
+  refine ⟨hu_le.trans (rip_cone_l2 hε0 hε htop_le hBsum_le), ?_⟩
+  have hl1_u_le : l1Norm (x' - x) ≤
+      2 * Real.sqrt s *
+        (l2Norm (restrict (I₀ ∪ shellBlock s (x' - x) I₀ 0) (x' - x)) +
+          l1Norm (x - restrict I₀ x) / Real.sqrt s) := by
+    have hsplit_eq := l1Norm_split_compl I₀ (x' - x)
+    have htail_id : Real.sqrt s * (l1Norm (x - restrict I₀ x) / Real.sqrt s) =
+        l1Norm (x - restrict I₀ x) := mul_div_cancel₀ _ hsqrt_pos.ne'
+    linarith
+  have hA_bound := rip_cone_top_le hε0 htop_le hBsum_le
+  have hl1_bound := rip_cone_l1 hε hsqrt_pos.le hA_bound hl1_u_le
+  simpa only [mul_div_cancel₀ _ hsqrt_pos.ne'] using hl1_bound
 
-/-- **Stable `ℓ₁` recovery** ([ShalevShwartzBenDavid2014, Theorem 23.8, p. 332]): if `W` is
-`(ε, 2 * s)`-RIP with `0 < s`, `0 ≤ ε`, and `ε < 1 / (1 + Real.sqrt 2)`, then any vector `x'`
-matching `W *ᵥ x' = W *ᵥ x` with `l1Norm x' ≤ l1Norm x` satisfies
+private theorem rip_coeff_nonneg {ε : ℝ} (hε0 : 0 ≤ ε) (hε : ε < 1 / (1 + Real.sqrt 2)) :
+    0 ≤ 2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε) := by
+  have hden_pos : 0 < 1 - (1 + Real.sqrt 2) * ε := one_sub_rip_pos hε
+  have hnum_nn : 0 ≤ 2 * (1 + (Real.sqrt 2 - 1) * ε) := by
+    have hsqrt2 : (1 : ℝ) ≤ Real.sqrt 2 := by
+      rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt (by norm_num)
+    have : 0 ≤ (Real.sqrt 2 - 1) * ε := mul_nonneg (by linarith) hε0
+    linarith
+  exact div_nonneg hnum_nn hden_pos.le
+
+private theorem l1Norm_sub_restrict_filter_le {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (x z : κ → ℝ) :
+    l1Norm (x - restrict (Finset.univ.filter fun j => z j ≠ 0) x) ≤ l1Norm (x - z) := by
+  simp only [l1Norm, Pi.sub_apply, restrict]
+  refine Finset.sum_le_sum fun j _ => ?_
+  by_cases hj : j ∈ Finset.univ.filter fun j => z j ≠ 0
+  · simp [hj, abs_nonneg]
+  · have hzj : z j = 0 := by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hj
+      exact hj
+    simp [hj, hzj]
+
+/-- **Stable `ℓ₁` recovery in `ℓ₂`** ([ShalevShwartzBenDavid2014, Theorem 23.8, §23.3, p. 332]):
+if `W` is `(ε, 2 * s)`-RIP with `0 < s`, `0 ≤ ε`, and `ε < 1 / (1 + Real.sqrt 2)`, then any vector
+`x'` matching `W *ᵥ x' = W *ᵥ x` with `l1Norm x' ≤ l1Norm x` satisfies
 `l2Norm (x' - x) ≤ C(ε) * (l1Norm (x - z) / Real.sqrt s)` with
 `C(ε) = 2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)`
-for every `s`-sparse approximation `z` (`supportCard z ≤ s`). -/
+for every `s`-sparse approximation `z` (`supportCard z ≤ s`). Quantifying over all `s`-sparse `z`
+strictly generalizes the best `s`-sparse approximation in the source. -/
 theorem l2Norm_sub_le_of_isRIP_l1 {ι κ : Type*} [Fintype ι] [Fintype κ]
     {W : Matrix ι κ ℝ} {ε : ℝ} {s : ℕ} (hs : 0 < s) (hrip : IsRIP W ε (2 * s)) (hε0 : 0 ≤ ε)
     (hε : ε < 1 / (1 + Real.sqrt 2)) {x x' : κ → ℝ}
@@ -904,26 +986,53 @@ theorem l2Norm_sub_le_of_isRIP_l1 {ι κ : Type*} [Fintype ι] [Fintype κ]
         (l1Norm (x - z) / Real.sqrt s) := by
   classical
   let I₀ : Finset κ := Finset.univ.filter fun j => z j ≠ 0
-  have hI₀ : I₀.card ≤ s := hz
-  have htail : l1Norm (x - restrict I₀ x) ≤ l1Norm (x - z) := by
-    simp only [l1Norm, Pi.sub_apply, restrict]
-    refine Finset.sum_le_sum fun j _ => ?_
-    by_cases hj : j ∈ I₀
-    · simp [hj, abs_nonneg]
-    · have hzj : z j = 0 := by
-        simp only [I₀, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hj
-        exact hj
-      simp [hj, hzj]
-  have hden_pos : 0 < 1 - (1 + Real.sqrt 2) * ε := one_sub_rip_pos hε
-  have hnum_nn : 0 ≤ 2 * (1 + (Real.sqrt 2 - 1) * ε) := by
+  have htail := l1Norm_sub_restrict_filter_le x z
+  have hcoeff_nn := rip_coeff_nonneg hε0 hε
+  refine ((l2Norm_and_l1Norm_sub_le_of_isRIP_l1_restrict hs hrip hε0 hε I₀ hz hW hl1).1).trans ?_
+  gcongr
+
+/-- **Stable `ℓ₁` recovery in `ℓ₁`** ([ShalevShwartzBenDavid2014, Theorem 23.8, §23.3, p. 332]):
+if `W` is `(ε, 2 * s)`-RIP with `0 ≤ ε` and `ε < 1 / (1 + Real.sqrt 2)`, then any vector `x'`
+matching `W *ᵥ x' = W *ᵥ x` with `l1Norm x' ≤ l1Norm x` satisfies
+`l1Norm (x' - x) ≤ (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) * l1Norm (x - z)`
+for every `s`-sparse approximation `z` (`supportCard z ≤ s`). Quantifying over all `s`-sparse `z`
+strictly generalizes the best `s`-sparse approximation in the source. -/
+theorem l1Norm_sub_le_of_isRIP_l1 {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {W : Matrix ι κ ℝ} {ε : ℝ} {s : ℕ} (hrip : IsRIP W ε (2 * s)) (hε0 : 0 ≤ ε)
+    (hε : ε < 1 / (1 + Real.sqrt 2)) {x x' : κ → ℝ}
+    (hW : W *ᵥ x' = W *ᵥ x) (hl1 : l1Norm x' ≤ l1Norm x)
+    {z : κ → ℝ} (hz : supportCard z ≤ s) :
+    l1Norm (x' - x) ≤
+      (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) * l1Norm (x - z) := by
+  classical
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · have hz0 : z = 0 := by
+      ext j
+      by_contra hj
+      have : 1 ≤ supportCard z :=
+        Finset.card_pos.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩⟩
+      omega
+    have hl1_sub : l1Norm (x' - x) ≤ 2 * l1Norm x := by
+      have htri : l1Norm (x' - x) ≤ l1Norm x' + l1Norm x := by
+        simp only [l1Norm, ← Finset.sum_add_distrib]
+        exact Finset.sum_le_sum fun j _ => abs_sub (x' j) (x j)
+      linarith
+    have hden_pos : 0 < 1 - (1 + Real.sqrt 2) * ε := one_sub_rip_pos hε
     have hsqrt2 : (1 : ℝ) ≤ Real.sqrt 2 := by
       rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt (by norm_num)
-    have : 0 ≤ (Real.sqrt 2 - 1) * ε := mul_nonneg (by linarith) hε0
-    linarith
-  have hcoeff_nn : 0 ≤ 2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε) :=
-    div_nonneg hnum_nn hden_pos.le
-  refine (l2Norm_sub_le_of_isRIP_l1_restrict hs hrip hε0 hε I₀ hI₀ hW hl1).trans ?_
-  gcongr
+    have htwo_le : (2 : ℝ) ≤
+        2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε) := by
+      rw [le_div_iff₀ hden_pos]
+      nlinarith
+    rw [hz0, sub_zero]
+    calc l1Norm (x' - x) ≤ 2 * l1Norm x := hl1_sub
+      _ ≤ (2 * (1 + (Real.sqrt 2 - 1) * ε) / (1 - (1 + Real.sqrt 2) * ε)) * l1Norm x :=
+          mul_le_mul_of_nonneg_right htwo_le (l1Norm_nonneg x)
+  · let I₀ : Finset κ := Finset.univ.filter fun j => z j ≠ 0
+    have htail := l1Norm_sub_restrict_filter_le x z
+    have hcoeff_nn := rip_coeff_nonneg hε0 hε
+    refine ((l2Norm_and_l1Norm_sub_le_of_isRIP_l1_restrict hs hrip hε0 hε I₀ hz hW hl1).2).trans ?_
+    exact mul_le_mul_of_nonneg_left htail hcoeff_nn
 
 /-- **Exact `ℓ₁` recovery (basis pursuit)** ([ShalevShwartzBenDavid2014, Theorem 23.7, p. 332]):
 if `W` is `(ε, 2 * s)`-RIP with `ε < 1 / (1 + Real.sqrt 2)`, then any vector `x'` matching
