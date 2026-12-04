@@ -6333,6 +6333,7 @@ public import CslibFrontier.DataStructure.CountMin.WordRAM.Program
 public import CslibFrontier.Foundations.Data.List.ModifyLast
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
+public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal
 public import CslibFrontier.Computability.Machines.AuxPDA.Sequential
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CutIntervalGenus
