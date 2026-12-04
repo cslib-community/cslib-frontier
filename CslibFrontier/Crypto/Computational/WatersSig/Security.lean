@@ -3280,8 +3280,9 @@ if `P.G₀.CDH (fun n => PMF.pure (description n))` holds for a symmetric pairin
 assumptions; cf. `CDH.eufCma_watersWordScheme`, which additionally uses `hH : HashFamily H`).
 
 * **Literature correspondence (Waters, EUROCRYPT 2005, §7.1 and §7.2, Theorem 2 + following
-  paragraph, p. 125):** §7.1 gives the fixed-length construction and §7.2 proves security; the
-  published Theorem 2 statement prints a concrete decisional-BDH bound, while the immediately
+  paragraph, p. 125):** §7.1 gives the fixed-length construction and §7.2 states the security
+  result and sketches how the reduction differs from IBE; the published Theorem 2 statement prints
+  a concrete decisional-BDH bound, while the immediately
   following paragraph notes that an existential forgery solves CDH directly and that no artificial
   abort step is needed. This theorem formalizes that CDH claim via an abort-free counting reduction
   as an unregistered theorem/step rather than Theorem 2's literal decisional-BDH bound.
