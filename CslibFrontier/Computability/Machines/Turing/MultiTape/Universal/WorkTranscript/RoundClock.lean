@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 /-!
 # Finishing a timed transcript round
 
-Consume a cell of the unary budget. From the row-validity flag and the tagged next state,
-set separate continuation and completion flags. A rejected row and an exhausted budget
-with a live next state both leave the completion flag blank.
+Advance the fuel head by one cell, then set the continuation and completion flags from
+the new fuel cell, the row-validity flag and the tagged next state. A rejected row and
+an exhausted budget with a live next state both leave the completion flag blank.
 -/
 
 namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow
@@ -49,7 +49,7 @@ variable {input : List Bool}
 private def incrementClockHead (c : Cfg 5 Bool Unit input) : Cfg 5 Bool Unit input :=
   { c with workTapePos := Function.update c.workTapePos 2 (c.workTapePos 2 + 1) }
 
-/-- The two flag writes after consuming one fuel cell. All other tape cells are preserved. -/
+/-- The two flag writes after advancing the fuel head. All other tape cells are preserved. -/
 public def finishRoundClockCfg (c : Cfg 5 Bool Unit input) : Cfg 5 Bool Unit input :=
   let mid := incrementClockHead c
   let go := clockCell (c.workTapeSymbols 0) (c.workTapeSymbols 1) (mid.workTapeSymbols 2)
@@ -59,7 +59,7 @@ public def finishRoundClockCfg (c : Cfg 5 Bool Unit input) : Cfg 5 Bool Unit inp
       (Function.update (c.workTapes 3) (c.workTapePos 3) go)) 4
       (Function.update (c.workTapes 4) (c.workTapePos 4) done) }
 
-/-- Finishing the round takes exactly two native steps. -/
+/-- The clock reaches its specified endpoint after two native steps. -/
 public theorem runsBetween_finishRoundClock (c : Cfg 5 Bool Unit input) :
     RunsBetween finishRoundClock c (finishRoundClockCfg c) 2 15 := by
   apply RunsBetween.of_runFrom
