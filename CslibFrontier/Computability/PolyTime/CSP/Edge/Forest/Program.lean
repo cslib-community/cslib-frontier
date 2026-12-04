@@ -45,7 +45,7 @@ abbrev encWorkLog := encList encWorkExpansion
 abbrev ScanState := List Record × Option Record
 
 /-- The child list is framed, followed by an option tag and a positional meeting record. -/
-abbrev encScanState := encProd (encList encRecord) (encOption encRecord)
+abbrev encScanState := encProd (encList encRecord) (encSilentOption encRecord)
 
 /-- Small terminal data: current input, current children, and meeting output. -/
 abbrev Event := Record × List Record × Record
@@ -59,7 +59,7 @@ abbrev State := WorkLog × List Record × Option (Option Event)
 /-- Log and remaining list stay in fixed framed fields. The two option tags distinguish running,
 exhausted and meeting; event data never duplicate or reframe the completed log. -/
 abbrev encState := encProd encWorkLog
-  (encProd (encList encRecord) (encOption (encOption encEvent)))
+  (encProd (encList encRecord) (encSilentOption (encSilentOption encEvent)))
 
 /-- Original roots, retaining first positional occurrence order. -/
 @[expose] def roots (input : Input) : List ℕ :=

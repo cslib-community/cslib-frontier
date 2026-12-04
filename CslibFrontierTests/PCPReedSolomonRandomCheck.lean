@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
@@ -192,6 +193,18 @@ example :
     let parent := List.ofFn word
     reedSolomonRowBasisWords parent (word 4) = parent.take 5 ++ [word 5] ∧
       reedSolomonRowBasisWords parent (word 6) = parent.take 5 ++ [word 6] := by
+  decide +kernel
+
+-- A row mask starts at the split. A column mask starts at the first parent vector.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    let row := reedSolomonPathStep 7 [] parent true [false, false, false, true]
+    let colParent := [[true, false, false], [false, true, false], [false, false, true]]
+    let col := reedSolomonPathStep 3 (BinaryField.fieldTable 3) colParent false [true, false, false]
+    row.frame.choice = word 6 ∧ row.child = parent.take 5 ++ [word 6] ∧
+      col.frame.choice = [true, false, false] ∧
+      col.child = [[false, true, true], [false, true, false]] := by
   decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.

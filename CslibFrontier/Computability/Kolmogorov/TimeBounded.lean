@@ -209,7 +209,7 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_universalTMRunFor :
     ComputableInPolyTime (fun pt : List Bool × ℕ => universalTMRunFor pt.1 pt.2)
-      (encProd encBits encUnary) (encOption encBits) := by
+      (encProd encBits encUnary) (encSilentOption encBits) := by
   open ComputableInPolyTime in
   have hp := fst encBits encUnary
   have ht := snd encBits encUnary
@@ -221,7 +221,7 @@ theorem computableInPolyTime_universalTMRunFor :
   have hs : ComputableInPolyTime (fun r : List ℕ × Bool => r.2) eOut encBool :=
     snd (encList encUnary) encBool
   have hout := (optionSome encBits).comp (computableInPolyTime_map_ne_zero.comp (hf.comp hsim))
-  convert ite' (hs.comp hsim) hout (const (encOut := encOption encBits) none) using 1
+  convert ite' (hs.comp hsim) hout (const (encOut := encSilentOption encBits) none) using 1
   funext ⟨p, t⟩
   exact universalTMRunFor_eq_ite p t
 
