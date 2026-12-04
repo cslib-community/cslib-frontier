@@ -5283,6 +5283,9 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [CAT0/LampCertificate.lean](../CslibFrontier/Foundations/Geometry/CAT0/LampCertificate.lean) assumes Lemma 7.2 with constants `c, C` and proves the certificate by minimax, weighted products and cyclic symmetrization in a Hadamard class closed under finite products.
 For `m = log₂ n` and `L` layouts, the score lower bound is `c n / (4 √m)` and the radius upper bound is `C √(2m + log₂ L)`.
 The separation hypothesis for the paper's classes without ports remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[LogisticTail.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/LogisticTail.lean) computes the finite-interval integral of the logistic threshold tail.
+The integral from zero tends to `log (1 + exp θ)`, and both sides of the distribution have explicit exponential tail bounds.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L77-L90).
 [Tangent scores, minimax and symmetrization](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L380-L436).
 [LampChart/Typical.lean](../CslibFrontier/Probability/LampChart/Typical.lean) proves the report-concentration step of Lemma 7.2 for a balanced layout and the entropy-based read prefix.
 The expected report information is within one bit of half the batch length, and a finite Hoeffding bound controls the atypical fraction for a tolerance that the manuscript takes to be `δ r_a / 4`.
