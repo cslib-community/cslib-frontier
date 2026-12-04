@@ -8726,6 +8726,7 @@ public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.DataStructure.StateTransition.Randomized
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 public import CslibFrontier.Computability.Probabilistic.LinearHash
+public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
@@ -12366,6 +12367,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerContraction
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Hierarchy
+public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Scheme
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CCA
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Decode
 public import CslibFrontier.Foundations.Data.BitString.HalfSplit
