@@ -64,6 +64,30 @@ variable {bases : ReedSolomonBases F}
   | _, .leaf hsmall, .row h _ _ => False.elim (by omega)
   | _, .leaf hsmall, .column h _ _ => False.elim (by omega)
 
+/-- Fill a recursive proof tree with replies to its typed addresses. -/
+noncomputable def AdditiveReedSolomonProofTree.ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F) :
+    AdditiveReedSolomonProofTree bases L :=
+  if hsmall : finrank (ZMod 2) L ≤ 6 then .leaf hsmall else
+    have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
+    .node hlarge (fun a => reply (.value hlarge a))
+      (fun label => ofReplies (fun a => reply (.row hlarge label a)))
+      (fun x => ofReplies (fun a => reply (.column hlarge x a)))
+termination_by finrank (ZMod 2) L
+decreasing_by
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
+
+/-- Reading the tree filled by a reply function recovers that function at every address. -/
+theorem AdditiveReedSolomonProofTree.read_ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F)
+    (a : AdditiveReedSolomonProofAddress bases L) : (ofReplies reply).read a = reply a := by
+  induction a
+  case value h a => rw [ofReplies, dite_eq_right (by omega), read]
+  case row h label a ih | column h label a ih =>
+    rw [ofReplies, dite_eq_right (by omega), read]
+    exact ih _
+
 /-- Addresses sufficient to reconstruct a single leaf word. A missing source means that
 the combined table gives zero at that coordinate. -/
 structure ReedSolomonQueryPlan (F : Type*) [Field F] [Algebra (ZMod 2) F] (Addr : Type*) where
@@ -103,6 +127,15 @@ variable [FiniteDimensional (ZMod 2) F]
   letI := Fintype.ofFinite plan.domain
   Finset.univ.biUnion fun z => (plan.source z).toFinset
 
+/-- A source address of any leaf point belongs to the plan's query set. -/
+theorem mem_addresses_of_source_eq_some (plan : ReedSolomonQueryPlan F Addr)
+    {z : plan.domain} {a : Addr} (h : plan.source z = some a) : a ∈ plan.addresses := by
+  classical
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite plan.domain
+  unfold addresses
+  exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [h]⟩
+
 /-- At most one source per leaf coordinate and at most 64 coordinates. -/
 theorem card_addresses_le (plan : ReedSolomonQueryPlan F Addr) : plan.addresses.card ≤ 64 := by
   classical
@@ -127,12 +160,8 @@ theorem word_eq_of_eqOn_addresses (plan : ReedSolomonQueryPlan F Addr) {a b : Ad
   cases hz : plan.source z with
   | none => rfl
   | some addr =>
-    have ha : addr ∈ plan.addresses := by
-      let : Finite F := Module.finite_of_finite (ZMod 2)
-      let := Fintype.ofFinite plan.domain
-      unfold addresses
-      exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [hz]⟩
-    simpa only [hz, Option.map_some, Option.getD_some] using h ha
+    simpa only [hz, Option.map_some, Option.getD_some] using
+      h (plan.mem_addresses_of_source_eq_some hz)
 
 end ReedSolomonQueryPlan
 

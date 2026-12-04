@@ -160,6 +160,17 @@ theorem finrank_reedSolomonSplitOfBasis_labels {k : ℕ}
       (v '' (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
     rw [finrank_span_basis_indices hv, Fin.card_Iio]
 
+/-- The common column set contains four times as many points as the lower basis span. -/
+theorem card_toFinset_reedSolomonSplitOfBasis_columnLabels [Finite F] {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    (Set.toFinite ((reedSolomonSplitOfBasis v hk).columnLabels : Set F)).toFinset.card =
+      4 * 2 ^ (k / 2) := by
+  rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+  change Nat.card (reedSolomonSplitOfBasis v hk).columnLabels = _
+  rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
+    (finrank_reedSolomonSplitOfBasis_labels v hv hk).2, pow_add, Nat.mul_comm]
+  rfl
+
 /-- Instantiate the additive Reed–Solomon domains from an ordered basis of the input
 evaluation space. Each row has dimension `k / 2 + 3` and the common columns have dimension
 `k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations

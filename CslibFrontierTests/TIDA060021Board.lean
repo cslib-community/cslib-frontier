@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontierTests.TIDA060021
@@ -344,8 +344,8 @@ public abbrev boardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- **The reading of `boardText`.** -/
-theorem boardText_parse : parse boardText = .ok boardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem boardText_parse : parse boardText = .ok boardParsed := by
+  decide_parse
 
 /-- The certificate of `boardText`. -/
 def boardCert : NetlistCert where
@@ -1175,8 +1175,8 @@ public abbrev idealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- **The reading of `idealText`.** -/
-theorem idealText_parse : parse idealText = .ok idealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem idealText_parse : parse idealText = .ok idealParsed := by
+  decide_parse
 
 /-- The certificate of `idealText`. -/
 def idealCert : NetlistCert where

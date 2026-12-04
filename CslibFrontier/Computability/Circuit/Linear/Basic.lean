@@ -42,6 +42,8 @@ implementations.
 
 ## Main results
 
+* `Cslib.Circuits.Linear.boolMul_assoc`, `one_boolMul`, `boolMul_one`: the Boolean matrix
+  product is associative, with the Boolean identity matrix as its identity.
 * `Cslib.Circuits.Linear.LinearCircuit.evalOR_eq`, `evalSUM_eq`, `evalXOR_eq`:
   gate evaluation equals the path-count linear transformation.
 * `Cslib.Circuits.Linear.LinearCircuit.computes_or_iff_rectifier`:
@@ -82,6 +84,31 @@ theorem boolMul_apply {α β γ : Type*} [Fintype γ] (B : Matrix α γ Bool) (A
     (i : α) (j : β) :
     boolMul B A i j = true ↔ ∃ k : γ, B i k = true ∧ A k j = true := by
   simp only [boolMul, Matrix.of_apply, decide_eq_true_eq]
+
+/-- The Boolean matrix product is associative. -/
+theorem boolMul_assoc {α β γ δ : Type*} [Fintype β] [Fintype γ] (C : Matrix α β Bool)
+    (B : Matrix β γ Bool) (A : Matrix γ δ Bool) :
+    boolMul (boolMul C B) A = boolMul C (boolMul B A) := by
+  ext i j
+  rw [Bool.eq_iff_iff]
+  simp only [boolMul_apply]
+  exact ⟨fun ⟨k, ⟨l, h₁, h₂⟩, h₃⟩ => ⟨l, h₁, k, h₂, h₃⟩,
+    fun ⟨l, h₁, k, h₂, h₃⟩ => ⟨k, ⟨l, h₁, h₂⟩, h₃⟩⟩
+
+/-- The Boolean identity matrix, with entry `(i, j)` set when `i = j`, is a left identity for the
+Boolean matrix product. -/
+theorem one_boolMul {α β : Type*} [Fintype α] [DecidableEq α] (A : Matrix α β Bool) :
+    boolMul (Matrix.of fun i j => decide (i = j)) A = A := by
+  ext i j
+  rw [Bool.eq_iff_iff, boolMul_apply]
+  simp
+
+/-- The Boolean identity matrix is a right identity for the Boolean matrix product. -/
+theorem boolMul_one {α β : Type*} [Fintype β] [DecidableEq β] (A : Matrix α β Bool) :
+    boolMul A (Matrix.of fun i j => decide (i = j)) = A := by
+  ext i j
+  rw [Bool.eq_iff_iff, boolMul_apply]
+  simp
 
 /-- Convert a Boolean matrix to a `ZMod 2` matrix. -/
 def toZMod2 {α β : Type*} (A : Matrix α β Bool) : Matrix α β (ZMod 2) :=

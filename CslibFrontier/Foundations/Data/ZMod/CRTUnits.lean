@@ -31,6 +31,10 @@ Section 15.4).
 
 * `ZMod.coe_unitsChineseRemainder_fst`, `ZMod.coe_unitsChineseRemainder_snd`: the components are
   the images under the Chinese remainder isomorphism.
+* `ZMod.units_pow_eq_one_of_sub_one_dvd`: a unit modulo a product `p * q` of distinct primes is
+  killed by every common multiple of `p - 1` and `q - 1`.
+* `ZMod.units_pow_div_eq_one_of_dvd_sub_one`: in particular, if `d` divides both `p - 1` and
+  `q - 1`, such a unit is killed by `(p - 1) * (q - 1) / d`.
 * `ZMod.isSquare_iff_unitsChineseRemainder`: a unit modulo `p * q` is a square iff both
   components are.
 * `ZMod.two_mul_card_squares_units`, `ZMod.card_nonsquares_units`: an odd prime `p` has as many
@@ -85,6 +89,30 @@ theorem natCast_val_eq_unitsChineseRemainder_snd {p q : ℕ} [Fact p.Prime] [Fac
   have hcast := congrArg Prod.snd (map_natCast (chineseRemainder h) u.val.val)
   rw [ZMod.natCast_zmod_val, Prod.snd_natCast] at hcast
   exact hcast.symm
+
+/-- A unit modulo a product `p * q` of distinct primes is killed by every common multiple `e` of
+`p - 1` and `q - 1`: both Chinese remainder components of `u ^ e` are `1` by Fermat's little
+theorem. -/
+theorem units_pow_eq_one_of_sub_one_dvd {p q e : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
+    (hpe : p - 1 ∣ e) (hqe : q - 1 ∣ e) (u : (ZMod (p * q))ˣ) : u ^ e = 1 := by
+  have : Fact p.Prime := ⟨hp⟩
+  have : Fact q.Prime := ⟨hq⟩
+  obtain ⟨a, rfl⟩ := hpe
+  obtain ⟨b, hb⟩ := hqe
+  apply (unitsChineseRemainder ((Nat.coprime_primes hp hq).mpr hpq)).injective
+  rw [map_pow, map_one]
+  refine Prod.ext ?_ ?_
+  · rw [Prod.pow_fst, Prod.fst_one, pow_mul, units_pow_card_sub_one_eq_one, one_pow]
+  · rw [Prod.pow_snd, Prod.snd_one, hb, pow_mul, units_pow_card_sub_one_eq_one, one_pow]
+
+/-- If `d` divides both `p - 1` and `q - 1` for distinct primes `p` and `q`, then every unit
+modulo `p * q` is killed by `(p - 1) * (q - 1) / d`: the unit group has order
+`(p - 1) * (q - 1)`, and a common divisor of the two factors can be removed from the exponent. -/
+theorem units_pow_div_eq_one_of_dvd_sub_one {p q d : ℕ} (hp : p.Prime) (hq : q.Prime)
+    (hpq : p ≠ q) (hdp : d ∣ p - 1) (hdq : d ∣ q - 1) (u : (ZMod (p * q))ˣ) :
+    u ^ ((p - 1) * (q - 1) / d) = 1 :=
+  units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨(q - 1) / d, Nat.mul_div_assoc _ hdq⟩
+    ⟨(p - 1) / d, by rw [← Nat.div_mul_right_comm hdp, mul_comm]⟩ u
 
 /-- A unit modulo `p * q` is a square iff both of its Chinese remainder components are. -/
 theorem isSquare_iff_unitsChineseRemainder {p q : ℕ} (h : p.Coprime q) (u : (ZMod (p * q))ˣ) :
