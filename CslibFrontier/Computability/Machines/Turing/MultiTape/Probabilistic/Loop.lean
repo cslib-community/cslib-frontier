@@ -61,7 +61,7 @@ namespace RepeatUntilBlank
 variable (i : Fin k) (body : MultiTapePTM k Bool State Operation)
 
 /-- Starting at the test changes only the initial state, not the clocked program. -/
-theorem runOracleConfigFrom_fromCheck (fuel : ℕ)
+private theorem runOracleConfigFrom_fromCheck (fuel : ℕ)
     (cfg : Config k Bool (State ⊕ Unit) Operation x) :
     runOracleConfigFrom (startAtCheck i body) fuel cfg =
       runOracleConfigFrom (repeatUntilBlank i body) fuel cfg :=
@@ -69,7 +69,7 @@ theorem runOracleConfigFrom_fromCheck (fuel : ℕ)
     (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool)) _ fuel cfg
 
 /-- While the repeated machine is live, one loop instruction mirrors its complete program. -/
-theorem runOracleConfigFrom_one_runConfig (cfg : Config k Bool State Operation x)
+private theorem runOracleConfigFrom_one_runConfig (cfg : Config k Bool State Operation x)
     (h : cfg.tapes.state ≠ none) :
     runOracleConfigFrom (repeatUntilBlank i body) 1 (runConfig cfg) =
       runConfig <$> body.runOracleConfigFrom 1 cfg :=
