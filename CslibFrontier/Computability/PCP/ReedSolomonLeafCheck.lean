@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
+public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -23,14 +25,15 @@ test in the base case of [BenSassonSudan2008], Definition 6.7, which checks the 
 the domain has at most 64 points. For a leaf size divisible by eight, the strict cutoff
 `size / 8` corresponds to the paper's inclusive degree `size / 8 - 1`.
 A multiplication table and the coordinate width are inputs to the machine.
-Computing the recursive query plan and assembling the leaf word remain separate steps in #10719.
+For a supplied encoded query plan the reader assembles the leaf word before running the
+membership test. Computing the plan from the recursive verifier remains open in #10719.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open BinaryField HardnessEncoding Turing.MultiTapeTM
+open BinaryField HardnessEncoding Probability Turing.MultiTapeTM
 open Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Check a list of point-value pairs against the interpolant of its first eighth.
@@ -127,5 +130,57 @@ theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ Li
   have hinterp := computableInPolyTime_interpolateVal
     (htab.comp hin) (hw.comp hin) (hsamples.comp hin) hpoint
   exact allWith (decide_eq' hinterp hvalue) id' hword
+
+/-- Read the supplied plan's oracle replies and check the assembled Reed–Solomon leaf word. -/
+def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
+  reedSolomonLeafCheck tab plan.width <$> plan.read
+
+/-- Leaf membership uses only the queries issued by the supplied plan's reader. -/
+theorem isQueryBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) :
+    (reedSolomonLeafOracleCheck tab plan).IsQueryBounded plan.requests.length := by
+  simpa only [reedSolomonLeafOracleCheck, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff] using plan.isQueryBounded_read
+
+/-- Reading a computed encoded plan and checking the assembled word is strict oracle PPT.
+The runtime charges for the encoded plan, the supplied multiplication table, the reply prefixes
+and the deterministic leaf test. -/
+theorem isOraclePPTOn_reedSolomonLeafOracleCheck {γ : Type} {input : γ ↪ List Bool}
+    {tab : γ → List (List (List Bool))} {plan : γ → ReedSolomonLeafRequestPlan}
+    (htab : ComputableInPolyTime tab input encTable)
+    (hplan : ComputableInPolyTime plan input ReedSolomonLeafRequestPlan.enc) :
+    IsOraclePPTOn input encBool (fun x => reedSolomonLeafOracleCheck (tab x) (plan x)) := by
+  have hwidth := ReedSolomonLeafRequestPlan.enc_width_polyTime hplan
+  exact (ReedSolomonLeafRequestPlan.isOraclePPTOn_read.preprocess hplan).map_with
+    (computableInPolyTime_reedSolomonLeafCheck
+      (htab.comp (.fst _ _)) (hwidth.comp (.fst _ _)) (.snd _ _))
+
+/-- With fixed word replies and each leaf point listed once, the encoded reader and checker
+return the same decision as the typed query plan over the decoded replies. -/
+theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)
+    (plan : ReedSolomonQueryPlan (BinaryField w) Addr) (encode : Addr → Bool × List Bool)
+    (points : List plan.domain) (hn : points.Nodup) (hall : ∀ i, i ∈ points)
+    (reply : Bool × List Bool → List Bool) :
+    let B := basis (by omega : w ≠ 0)
+    let encoded := ReedSolomonLeafRequestPlan.ofQueryPlan B plan encode points
+    (reedSolomonLeafOracleCheck tab encoded).run (fun a => pure (reply a)) =
+      pure (OracleComp.evalPure (fun a => fieldOfBits B (reply (encode a))) plan.oracleCheck) := by
+  classical
+  dsimp only
+  rw [reedSolomonLeafOracleCheck, ProbOracleComp.run_map,
+    ReedSolomonLeafRequestPlan.run_read_ofQueryPlan, map_pure]
+  apply congrArg pure
+  apply Bool.eq_iff_iff.mpr
+  have hcard : Nat.card plan.domain = points.length := by
+    let := Fintype.ofFinite plan.domain
+    rw [Nat.card_eq_fintype_card, ← Finset.card_univ, ← List.toFinset_card_of_nodup hn]
+    congr 1
+    ext i
+    simp [hall i]
+  rw [plan.evalPure_oracleCheck, hcard, ReedSolomonLeafRequestPlan.width_ofQueryPlan]
+  exact reedSolomonLeafCheck_eq_true hw htab
+    (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall
 
 end Cslib.PCP
