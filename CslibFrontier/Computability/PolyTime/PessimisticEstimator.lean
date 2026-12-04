@@ -337,7 +337,7 @@ theorem computableInPolyTime_run
     ComputableInPolyTime G.run encI encS := by
   let encRound := encProd (encProd encI encS) encR
   let encAM := encProd encA encM
-  let encOpt := encOption encAM
+  let encOpt := encSilentOption encAM
   let encScanIn := encProd (encProd encRound encOpt) encA
   have hlist_p : ComputableInPolyTime (fun p : (I × S) × R => G.choices p.1.1 p.2)
       encRound encLA := by
@@ -399,7 +399,7 @@ theorem computableInPolyTime_run
           cV * (2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length + 1) ^ dV :=
         (hV (p, a)).trans
           (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpa_len 1) dV))
-      simp only [encOpt, encAM, encOption_some, List.length_cons, length_encProd, B_opt]
+      simp only [encOpt, encAM, encSilentOption_some, List.length_cons, length_encProd, B_opt]
       omega
   have hstep_round : ComputableInPolyTime
       (fun p : (I × S) × R => G.stepRound p.1.1 p.1.2 p.2) encRound encS :=

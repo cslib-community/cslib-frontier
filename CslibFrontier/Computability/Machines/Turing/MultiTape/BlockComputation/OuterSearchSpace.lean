@@ -55,8 +55,8 @@ theorem candidate_space_le (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (P : Para
 theorem caller_encoding_le (N G guess : ℕ) (result : Option Bool) (hguess : guess ≤ G) :
     (encCaller (N, guess, result)).length ≤ callerSpace N G := by
   have hg := length_encNat_mono hguess
-  have hr : (encOption encBool result).length ≤ 2 := by
-    cases result <;> simp only [encOption_none, encOption_some, List.length_nil,
+  have hr : (encSilentOption encBool result).length ≤ 2 := by
+    cases result <;> simp only [encSilentOption_none, encSilentOption_some, List.length_nil,
       List.length_cons, encBool_apply] <;> omega
   simp only [encCaller, length_encProd, callerSpace]
   omega

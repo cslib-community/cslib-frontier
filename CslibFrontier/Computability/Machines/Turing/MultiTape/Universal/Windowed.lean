@@ -135,10 +135,6 @@ symbol, after the left end, and blank work tapes. -/
 @[expose] def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
   if 0 ≤ i then t.right.getD i.toNat none else t.left.getD (-i - 1).toNat none
 
-private lemma getD_tail' (l : List (Option ℕ)) (m : ℕ) :
-    l.tail.getD m none = l.getD (m + 1) none := by
-  cases l <;> simp
-
 private lemma getD_drop' (l : List (Option ℕ)) (k m : ℕ) :
     (l.drop k).getD m none = l.getD (k + m) none := by
   rcases Nat.lt_or_ge (k + m) l.length with h | h
@@ -162,46 +158,21 @@ lemma cellAt_of_neg (t : Tape) {i : ℤ} (h : i < 0) :
 private lemma cellAt_zero (t : Tape) : cellAt t 0 = t.read := by
   obtain ⟨_, _, _ | _⟩ := t <;> rfl
 
-private lemma cellAt_write (t : Tape) (o : Option ℕ) (i : ℤ) :
-    cellAt (t.write o) i = if i = 0 then o else cellAt t i := by
-  rcases lt_trichotomy i 0 with hi | rfl | hi
-  · simp only [cellAt_of_neg _ hi, ite_eq_right (ne_of_lt hi), Tape.write]
-  · simp [cellAt, Tape.write]
-  · have hn : i.toNat = (i - 1).toNat + 1 := by omega
-    rw [cellAt_of_nonneg _ hi.le, cellAt_of_nonneg _ hi.le, ite_eq_right hi.ne', Tape.write, hn,
-      List.getD_cons_succ, getD_tail']
-
-private lemma cellAt_move (t : Tape) (m : SignType) (i : ℤ) :
-    cellAt (t.move m) i = cellAt t (i + m) := by
-  rcases m with _ | _ | _
-  · simp [Tape.move, SignType.zero_eq_zero]
-  · change cellAt (t.move .neg) i = cellAt t (i + -1)
-    rcases lt_trichotomy i 0 with hi | rfl | hi
-    · obtain ⟨hi', hn⟩ : i + -1 < 0 ∧ (-i - 1).toNat + 1 = (-(i + -1) - 1).toNat := by omega
-      rw [cellAt_of_neg _ hi, cellAt_of_neg _ hi', Tape.move, getD_tail', hn]
-    · simp only [cellAt, Tape.move]
-      cases t.left <;> rfl
-    · obtain ⟨hi', hn⟩ : 0 ≤ i + -1 ∧ i.toNat = (i + -1).toNat + 1 := by omega
-      rw [cellAt_of_nonneg _ hi.le, cellAt_of_nonneg _ hi', Tape.move, hn, List.getD_cons_succ]
-  · change cellAt (t.move .pos) i = cellAt t (i + 1)
-    rcases lt_trichotomy i (-1) with hi | rfl | hi
-    · obtain ⟨hi₀, hi₁, hn⟩ : i < 0 ∧ i + 1 < 0 ∧ (-i - 1).toNat = (-(i + 1) - 1).toNat + 1 := by
-        omega
-      rw [cellAt_of_neg _ hi₀, cellAt_of_neg _ hi₁, Tape.move, hn, List.getD_cons_succ]
-    · simp only [cellAt, Tape.move, Tape.read]
-      cases t.right <;> rfl
-    · obtain ⟨hi₀, hi₁, hn⟩ : 0 ≤ i ∧ 0 ≤ i + 1 ∧ (i + 1).toNat = i.toNat + 1 := by omega
-      rw [cellAt_of_nonneg _ hi₀, cellAt_of_nonneg _ hi₁, Tape.move, getD_tail', hn]
-
-private lemma head_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
-    (t.apply a).head = t.head + a.2 := by
-  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, Tape.head_move, Tape.write]
+private lemma cellAt_recenter (t : Tape) (h z : ℤ) :
+    cellAt t (z - h) = ({ t with head := h } : Tape).cellAt z := by
+  by_cases hz : h ≤ z
+  · simp [cellAt, Tape.cellAt, hz]
+  · simp [cellAt, Tape.cellAt, hz, neg_sub]
 
 private lemma cellAt_apply (t : Tape) (a : Option (Option ℕ) × SignType) (h z : ℤ) :
     cellAt (t.apply a) (z - (h + a.2)) =
       if z = h then a.1.getD (cellAt t (z - h)) else cellAt t (z - h) := by
-  have hz : z - (h + a.2) + a.2 = z - h := by ring
-  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, cellAt_move, hz, cellAt_write, sub_eq_zero]
+  have hh : ({ t with head := h } : Tape).apply a =
+      { t.apply a with head := h + a.2 } := by
+    obtain ⟨_ | _, _ | _ | _⟩ := a <;>
+      simp [Tape.apply, Tape.move, Tape.write, Tape.read, SignType.cast, sub_eq_add_neg]
+  rw [cellAt_recenter, ← hh, Tape.cellAt_apply, cellAt_recenter]
+  obtain ⟨_ | _, _⟩ := a <;> simp [Function.update_apply]
 
 private lemma length_left_apply (t : Tape) (a : Option (Option ℕ) × SignType)
     (h : 1 ≤ t.left.length) : ((t.apply a).left.length : ℤ) = t.left.length + a.2 := by
@@ -377,7 +348,7 @@ private def absApply (F : ATape) (a : Option (Option ℕ) × SignType) : ATape :
 
 private lemma realView_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
     realView (t.apply a) = absApply (realView t) a := by
-  simp only [realView, absApply, head_apply]
+  simp only [realView, absApply, Tape.head_apply]
   congr 1 with z : 1
   exact cellAt_apply t a t.head z
 
