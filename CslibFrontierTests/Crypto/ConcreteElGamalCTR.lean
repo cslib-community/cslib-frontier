@@ -27,7 +27,7 @@ non-vacuity witnesses for `PrimeOrderGroupFamily.DDHWithin` and `PRFWithin`.
 * `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_scalar_bound_128`,
   `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_concrete_to_indcpa`: concrete `(t, ε)`
   instantiation and concrete-to-asymptotic `INDCPA` recovery for ElGamal.
-* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrBlock_concrete_128`,
+* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrBlock_randomFunction_128`,
   `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_withinTimeAndQueries_128`,
   `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_concrete_to_indcpa`: concrete `(K, ε)` and
   `(t, q, ε)` instantiations plus concrete-to-asymptotic `SymmetricINDCPAOn` recovery for CTR
@@ -297,25 +297,8 @@ theorem elGamal_concrete_to_indcpa {F : PrimeOrderGroupFamily} (d : ℕ → F.De
 
 /-! ### Section 3: Concrete CTR Mode `(K, ε)` and `(t, q, ε)` Instantiations -/
 
-/-- Instantiates block-mode CTR (`ctrCpaGame_ctrModCounter_indistinguishableWithin`) at
-`n = 128`, `ℓ = 16`, `K = 1024`, checking the concrete birthday bound `2 * (1024^2 / 2^128)`. -/
-theorem ctrBlock_concrete_128 {Key : Type} [Fintype Key] [Nonempty Key]
-    (F : Key → BitString 128 → BitString 128)
-    {ε : ℕ → ℕ → NNReal}
-    (hprf :
-      Game.IndistinguishableWithin
-        (fun (D : ℕ → List Bool → PRF.Adversary (BitString 128) (BitString 128)) k =>
-          (PRF.realExperiment F (D k [])).eval)
-        (fun D k => (PRF.idealExperiment (D k [])).eval)
-        Game.WithinQueries ε)
-    (adversary : BlockModeAdversary 128)
-    (hcost : OracleComp.IsCostBounded (blockModeCost 16) adversary 1024) :
-    (ctrCpaGame ctrModCounter F 16 false adversary).advantage
-      (ctrCpaGame ctrModCounter F 16 true adversary) ≤
-      2 * ε 128 1024 + 2 * ((1024 : NNReal) ^ 2 / 2 ^ 128) :=
-  ctrCpaGame_ctrModCounter_indistinguishableWithin F (by norm_num) hprf 128 1024 adversary hcost
-
-/-- Concrete random-function and zero-query boundary instantiations for block-mode CTR. -/
+/-- Information-theoretic concrete birthday instantiation for block-mode CTR at `n = 128`,
+`ℓ = 16`, `K = 1024`. -/
 theorem ctrBlock_randomFunction_128 (adversary : BlockModeAdversary 128)
     (hcost : OracleComp.IsCostBounded (blockModeCost 16) adversary 1024) :
     (ctrCpaGame (@ctrModCounter 128) (fun f => f) 16 false adversary).advantage

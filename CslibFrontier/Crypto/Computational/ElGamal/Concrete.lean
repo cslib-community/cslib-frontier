@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp

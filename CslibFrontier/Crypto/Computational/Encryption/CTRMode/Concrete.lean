@@ -23,29 +23,33 @@ import CslibFrontier.Tactic.ENNRealToReal
 
 This file establishes concrete security bounds and concrete-to-asymptotic recovery for Counter
 (CTR) mode over pseudorandom functions ([BonehShoup2023], Attack Game 4.2, Definition 4.2, and
-Theorem 5.3; [KatzLindell2020], Theorem 3.33), reusing `CTRMode.lean` and `CTRMode/Uniform.lean`
-without modification.
+Theorem 5.3; [KatzLindell2020], Theorem 3.33), reusing
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode.lean` and
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` without modification.
 
-Because `CTRMode.lean` and `CTRMode/Uniform.lean` expose two complementary formalizations of CTR
-mode, this module provides concrete bounds at both levels:
+Because `CslibFrontier/Crypto/Computational/Encryption/CTRMode.lean` and
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` expose two complementary
+formalizations of CTR mode, this module provides concrete bounds at both levels:
 1. **Concrete PRF assumption (`Cslib.Crypto.PRFWithin`):** Replaces asymptotic `IsOraclePPT`
    security in `PseudorandomFunctionOver` with `Game.IndistinguishableWithin`, recovering
    `PseudorandomFunctionOver` and `PseudorandomFunction` via
    `Game.IndistinguishableWithin.indistinguishable` and
    `Game.Indistinguishable.of_timeAndQueryBounded`
    for `Game.WithinTimeAndQueries Encoding.encBool`.
-2. **Fixed-width block-mode CTR (`CTRMode.lean`):** Reusing `ctrCpaGame`, `ctrReduction`, and
-   `isQueryBounded_ctrReduction`, proves unconditional `Game.IndistinguishableWithin` reductions to
-   query-bounded finite-type PRF security (`Game.WithinQueries`) and uniform random functions, with
-   explicit birthday term `2 * (K ^ 2 / 2 ^ n)`.
-3. **Word-level CTR (`CTRMode/Uniform.lean`):** Given `Game.WithinTimeAndQueries Encoding.encBool`
-   at `(t, q)`, `ComputesOracleInTimeOn.queriesSatisfy_length_le` bounds every CPA query payload
-   length by `t`, removing the external `L ≤ 2 ^ n` hypothesis from `advantage_ctrWordCPAGame_le`
+2. **Fixed-width block-mode CTR (`CslibFrontier/Crypto/Computational/Encryption/CTRMode.lean`):**
+   Reusing `ctrCpaGame` and `advantage_ctrCpaGame_randomFunction_le`, proves unconditional
+   information-theoretic `Game.IndistinguishableWithin` bounds against uniform random functions
+   with explicit birthday term `2 * (K ^ 2 / 2 ^ n)` (while computational PRF reductions go
+   exclusively through the certified word-level program `ctrToPrfDistinguisher` in Section 3).
+3. **Word-level CTR (`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`):**
+   Given `Game.WithinTimeAndQueries Encoding.encBool` at `(t, q)`,
+   `ComputesOracleInTimeOn.queriesSatisfy_length_le` bounds every CPA query payload length by `t`,
+   removing the external `L ≤ 2 ^ n` hypothesis from `advantage_ctrWordCPAGame_le`
    (`2 * (q * t) ^ 2 / 2 ^ n`). Because `ctrToPrfDistinguisher` relies on the private handler and
    asymptotic `IsOraclePPT` simulation theorem `isOraclePPT_ctrToPrfDistinguisher` in
-   `IVStream/Reduction.lean`, the reduction's own PRF advantage is connected to `PRFWithin` via
-   existential polynomially bounded `(T_prf, Q_prf)` schedules, while recovering full asymptotic
-   `SymmetricINDCPAOn` for `ctrWordEncrypt`.
+   `CslibFrontier/Crypto/Computational/Encryption/IVStream/Reduction.lean`, the reduction's own PRF
+   advantage is connected to `PRFWithin` via existential polynomially bounded `(T_prf, Q_prf)`
+   schedules, while recovering full asymptotic `SymmetricINDCPAOn` for `ctrWordEncrypt`.
 
 ## Main definitions
 
@@ -58,11 +62,10 @@ mode, this module provides concrete bounds at both levels:
   `Cslib.Crypto.PRFWithin.pseudorandomFunctionOver_of_timeAndQueryBounded`,
   `Cslib.Crypto.PRFWithin.pseudorandomFunction_of_timeAndQueryBounded`: concrete-to-asymptotic
   recovery of `PseudorandomFunctionOver` and `PseudorandomFunction`.
-* `Cslib.Crypto.ctrCpaGame_indistinguishableWithin`,
-  `Cslib.Crypto.ctrCpaGame_ctrModCounter_indistinguishableWithin`,
-  `Cslib.Crypto.ctrCpaGame_randomFunction_indistinguishableWithin`,
+* `Cslib.Crypto.ctrCpaGame_randomFunction_indistinguishableWithin`,
   `Cslib.Crypto.ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin`: concrete `(K, ε)`
-  `Game.IndistinguishableWithin` bounds for block-mode `ctrCpaGame`.
+  information-theoretic `Game.IndistinguishableWithin` bounds for block-mode `ctrCpaGame` over
+  uniform random functions.
 * `Cslib.Crypto.ctrWordCPAGame_advantage_le_of_withinTimeAndQueries`: concrete `(t, q)` reduction
   bound `2 * (q * t) ^ 2 / 2 ^ n` for `ctrWordEncrypt` under `Game.WithinTimeAndQueries`.
 * `Cslib.Crypto.PRFWithin.ctrWordCPAGame_advantage_le_of_isOraclePPT`: word-level concrete `(t, q)`
@@ -155,87 +158,11 @@ theorem PRFWithin.pseudorandomFunction_of_timeAndQueryBounded
     PseudorandomFunction family :=
   h.pseudorandomFunctionOver_of_timeAndQueryBounded hneg
 
-/-! ### Section 2: Concrete `(K, ε)` Bounds for Block-Mode CTR (`CTRMode.lean`) -/
+/-!
+### Section 2: Information-Theoretic `(K, ε)` Bounds for Block-Mode CTR
 
-private theorem ctrCpaGame_advantage_nnreal_le {n ℓ : ℕ} {Key : Type} [Fintype Key] [Nonempty Key]
-    (counter : BitString n → ℕ → BitString n) (F : Key → BitString n → BitString n)
-    {ε : ℕ → ℕ → NNReal}
-    (hprf :
-      Game.IndistinguishableWithin
-        (fun (D : ℕ → List Bool → PRF.Adversary (BitString n) (BitString n)) k =>
-          (PRF.realExperiment F (D k [])).eval)
-        (fun D k => (PRF.idealExperiment (D k [])).eval)
-        Game.WithinQueries ε)
-    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
-    (hiv : ∀ i < ℓ, Function.Injective fun iv => counter iv i)
-    (k K : ℕ) (adversary : BlockModeAdversary n)
-    (hcost : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
-    (ctrCpaGame counter F ℓ false adversary).advantage
-      (ctrCpaGame counter F ℓ true adversary) ≤ 2 * ε k K + 2 * ((K : NNReal) ^ 2 / 2 ^ n) := by
-  have hadv := advantage_ctrCpaGame_le counter F ℓ hcost hintra hiv
-  have hfalse :
-      PRF.advantage F (ctrReduction counter ℓ false adversary) ≤ ε k K := by
-    simpa [PRF.advantage, Game.WithinQueries] using
-      hprf k K (fun _ _ => ctrReduction counter ℓ false adversary)
-        (isQueryBounded_ctrReduction counter ℓ false hcost)
-  have htrue :
-      PRF.advantage F (ctrReduction counter ℓ true adversary) ≤ ε k K := by
-    simpa [PRF.advantage, Game.WithinQueries] using
-      hprf k K (fun _ _ => ctrReduction counter ℓ true adversary)
-        (isQueryBounded_ctrReduction counter ℓ true hcost)
-  refine NNReal.coe_le_coe.mp ?_
-  have hrhs :
-      ((2 * ε k K + 2 * ((K : NNReal) ^ 2 / 2 ^ n) : NNReal) : ℝ) =
-        2 * (ε k K : ℝ) + 2 * ((K : ℝ) ^ 2 / 2 ^ n) := by
-    push_cast
-    ring
-  rw [hrhs]
-  have hfalseR : (PRF.advantage F (ctrReduction counter ℓ false adversary) : ℝ) ≤ ε k K :=
-    mod_cast hfalse
-  have htrueR : (PRF.advantage F (ctrReduction counter ℓ true adversary) : ℝ) ≤ ε k K :=
-    mod_cast htrue
-  linarith [hadv, hfalseR, htrueR]
-
-/-- Concrete `(K, ε)` left-or-right CPA security for block-mode CTR (`ctrCpaGame`) over any
-counter schedule satisfying within-query distinctness and per-offset IV injectivity, reducing
-via `Game.WithinQueries` on `ctrReduction` with birthday error `2 * (K ^ 2 / 2 ^ n)`. -/
-theorem ctrCpaGame_indistinguishableWithin {n ℓ : ℕ} {Key : Type} [Fintype Key] [Nonempty Key]
-    (counter : BitString n → ℕ → BitString n) (F : Key → BitString n → BitString n)
-    {ε : ℕ → ℕ → NNReal}
-    (hprf :
-      Game.IndistinguishableWithin
-        (fun (D : ℕ → List Bool → PRF.Adversary (BitString n) (BitString n)) k =>
-          (PRF.realExperiment F (D k [])).eval)
-        (fun D k => (PRF.idealExperiment (D k [])).eval)
-        Game.WithinQueries ε)
-    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
-    (hiv : ∀ i < ℓ, Function.Injective fun iv => counter iv i) :
-    Game.IndistinguishableWithin
-      (fun adversary _ => ctrCpaGame counter F ℓ false adversary)
-      (fun adversary _ => ctrCpaGame counter F ℓ true adversary)
-      (fun _ K adversary => OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
-      (fun k K => 2 * ε k K + 2 * ((K : NNReal) ^ 2 / 2 ^ n)) :=
-  fun k K adversary hcost =>
-    ctrCpaGame_advantage_nnreal_le counter F hprf hintra hiv k K adversary hcost
-
-/-- Concrete `(K, ε)` left-or-right CPA security for block-mode CTR specialized to the canonical
-modular counter `ctrModCounter` whenever `ℓ ≤ 2 ^ n`. -/
-theorem ctrCpaGame_ctrModCounter_indistinguishableWithin {n ℓ : ℕ} {Key : Type}
-    [Fintype Key] [Nonempty Key] (F : Key → BitString n → BitString n)
-    {ε : ℕ → ℕ → NNReal} (hℓ : ℓ ≤ 2 ^ n)
-    (hprf :
-      Game.IndistinguishableWithin
-        (fun (D : ℕ → List Bool → PRF.Adversary (BitString n) (BitString n)) k =>
-          (PRF.realExperiment F (D k [])).eval)
-        (fun D k => (PRF.idealExperiment (D k [])).eval)
-        Game.WithinQueries ε) :
-    Game.IndistinguishableWithin
-      (fun adversary _ => ctrCpaGame ctrModCounter F ℓ false adversary)
-      (fun adversary _ => ctrCpaGame ctrModCounter F ℓ true adversary)
-      (fun _ K adversary => OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
-      (fun k K => 2 * ε k K + 2 * ((K : NNReal) ^ 2 / 2 ^ n)) :=
-  ctrCpaGame_indistinguishableWithin ctrModCounter F hprf
-    (ctrModCounter_injOn hℓ) (fun i _ => ctrModCounter_injective_left i)
+Block-mode CTR bounds from `CslibFrontier/Crypto/Computational/Encryption/CTRMode.lean`.
+-/
 
 /-- Information-theoretic concrete `Game.IndistinguishableWithin` bound `2 * (K ^ 2 / 2 ^ n)` for
 block-mode CTR instantiated with a uniform random function. -/
@@ -267,7 +194,11 @@ theorem ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin {n ℓ :
   ctrCpaGame_randomFunction_indistinguishableWithin ctrModCounter
     (ctrModCounter_injOn hℓ) (fun i _ => ctrModCounter_injective_left i)
 
-/-! ### Section 3: Concrete `(t, q, ε)` Bounds for Word-Level CTR (`CTRMode/Uniform.lean`) -/
+/-!
+### Section 3: Concrete `(t, q, ε)` Bounds for Word-Level CTR
+
+Word-level CTR bounds from `CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`.
+-/
 
 private theorem queriesSatisfy_of_isQueryBounded_zero_aux {Query α : Type} {spec : Query → Type}
     {P : Query → Prop} {p : ProbOracleComp spec α} {m : ℕ}
