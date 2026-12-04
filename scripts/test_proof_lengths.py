@@ -604,14 +604,15 @@ class ProofLengthsTests(unittest.TestCase):
             git("commit", "-q", "-m", "base")
             c1 = git("rev-parse", "HEAD")
 
-            # Small +4 proof-line change plus long `def`/`instance := by` bodies (which
-            # proof_lengths.py does not track, matching policy/review.md).
+            # Small +4 proof-line change plus long `def`/`instance := by` bodies (>100 lines each,
+            # exceeding both LONG_PROOF=60 and LARGE_FILE_DELTA=100; proof_lengths.py ignores them,
+            # matching policy/review.md).
             small.write_text(
                 "theorem base : True := by\n  trivial\n"
                 "theorem tiny_add : True := by\n" + "  trivial\n" * 4
-                + "def long_tactic_def : Nat := by\n" + "  have _ : True := trivial\n" * 35 + "  exact 0\n"
+                + "def long_tactic_def : Nat := by\n" + "  have _ : True := trivial\n" * 105 + "  exact 0\n"
                 + "instance long_tactic_inst : Nonempty Nat := by\n"
-                + "  have _ : True := trivial\n" * 35 + "  exact ⟨0⟩\n",
+                + "  have _ : True := trivial\n" * 105 + "  exact ⟨0⟩\n",
                 encoding="utf-8",
             )
             git("add", ".")
