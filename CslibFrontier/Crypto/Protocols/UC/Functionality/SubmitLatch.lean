@@ -23,7 +23,10 @@ predicate `honest : S → Prop`, a write-once `submitted : S → Option M` field
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel`: reflexive, transitive per-activation relation for an
   honest-submitter write-once latch.
 
-## Main results
+## Interface
+
+This module provides only the `SubmitLatchRel` definition and its step-preservation interface (no
+standalone main results):
 
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.refl`, `Cslib.Crypto.Protocols.UC.SubmitLatchRel.trans`:
   reflexivity and transitivity of `SubmitLatchRel`.

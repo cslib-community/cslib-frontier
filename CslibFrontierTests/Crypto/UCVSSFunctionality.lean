@@ -190,7 +190,7 @@ private theorem fvss_parity_deal_privacy (κ : ℕ) :
       (Prod.fst <$> (corruptRouter ({2} : Finset (Fin 3))
         ((fvss 3 (0 : Fin 3) ℕ ℕ (· % 2)).toProtocol κ {2})).runFrom parityDealProg
         (({ corrupt := ({2} : Finset (Fin 3)) } : VSSState 3 ℕ).onInput 0 0 (.deal 4)).2) := by
-  refine fvss_deal_privacy (0 : Fin 3) (· % 2) κ {2} (by decide) (by decide) parityDealProg ?_
+  refine fvss_deal_privacy (0 : Fin 3) (· % 2) κ {2} (by decide) parityDealProg ?_
   dsimp only [parityDealProg]
   refine (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ => ?_
   refine (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ => ?_

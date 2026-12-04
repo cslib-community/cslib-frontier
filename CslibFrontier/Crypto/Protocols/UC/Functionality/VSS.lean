@@ -133,9 +133,9 @@ Because `CslibFrontier/Crypto/Protocols/UC/Execution.lean` is pull-based and sta
 * `Cslib.Crypto.Protocols.UC.fvss_validity_of_init`, `Cslib.Crypto.Protocols.UC.fvss_validity`:
   when `dealer ∉ C`, no party ever receives `.aborted` and every `.reconstructed` output equals
   the dealer's submitted secret.
-* `Cslib.Crypto.Protocols.UC.fvss_deal_privacy`: when `dealer ∉ C` and `leak s₁ = leak s₂`, any
-  program without honest `.openReq` queries has the exact same output computation under secrets
-  `s₁` and `s₂`.
+* `Cslib.Crypto.Protocols.UC.fvss_deal_privacy`: for every static corruption set `C` (including
+  `dealer ∈ C`), whenever `leak s₁ = leak s₂`, any program without honest `.openReq` queries has
+  the exact same output computation under secrets `s₁` and `s₂`.
 
 ## References
 
@@ -629,7 +629,7 @@ private theorem vssDealEquiv_onInput {n : ℕ} {S L : Type} {C : Finset (Fin n)}
   | poll => exact ⟨vssDealEquiv_partyView h i, h⟩
 
 private theorem vssDealEquiv_onBackdoor {n : ℕ} {S L : Type} {C : Finset (Fin n)} {leak : S → L}
-    {s₁ s₂ : VSSState n S} (h : VSSDealEquiv C leak s₁ s₂) {dealer : Fin n} (hd : dealer ∉ C)
+    {s₁ s₂ : VSSState n S} (h : VSSDealEquiv C leak s₁ s₂) (dealer : Fin n)
     (q : VSSBackQ n S) :
     (s₁.onBackdoor dealer leak q).1 = (s₂.onBackdoor dealer leak q).1 ∧
       VSSDealEquiv C leak (s₁.onBackdoor dealer leak q).2 (s₂.onBackdoor dealer leak q).2 := by
@@ -655,12 +655,14 @@ private theorem vssDealEquiv_onBackdoor {n : ℕ} {S L : Type} {C : Finset (Fin 
           h.openReqs_eq, h.dealtDelivered_eq, h.openDelivered₁, h.openDelivered₂⟩⟩
       · exact ⟨rfl, h⟩
   | corruptDeal v =>
-    refine ⟨?_, ?_⟩
-    · dsimp only [VSSState.onBackdoor]
-      simp only [h.corrupt₁, h.corrupt₂, hd, false_and, ↓reduceIte]
-    · dsimp only [VSSState.onBackdoor]
-      simp only [h.corrupt₁, h.corrupt₂, hd, false_and, ↓reduceIte]
-      exact h
+    have houtN := vssDealEquiv_outcome_isNone h
+    dsimp only [VSSState.onBackdoor]
+    rw [h.corrupt₁, h.corrupt₂, houtN]
+    split_ifs
+    · exact ⟨rfl, ⟨h.corrupt₁, h.corrupt₂, h.honestOpen₁, h.honestOpen₂,
+        h.submitted_leak, rfl, h.openReqs_eq, h.dealtDelivered_eq,
+        h.openDelivered₁, h.openDelivered₂⟩⟩
+    · exact ⟨rfl, h⟩
   | deliverDeal i =>
     have hoSome : s₁.dealOutcome.isSome = s₂.dealOutcome.isSome := by
       simpa only [Option.isSome_map] using congrArg Option.isSome h.dealOutcome_shape
@@ -720,13 +722,13 @@ private theorem handle_corruptRouter_fvss_inr_inr {n : ℕ} {S L : Type} (dealer
     ProbOracleComp.sample (pure (st.onBackdoor dealer leak bq)) = _
   rw [ProbOracleComp.sample_pure, map_pure]; rfl
 
-/-- Deal-phase privacy (leakage invariance) of `fvss`: when `dealer ∉ C` and two secrets `s₁, s₂`
-have the same deal-phase leakage `leak s₁ = leak s₂`, any program `prog` making no honest
-`.openReq` queries produces the exact same output computation whether `dealer` submitted `s₁` or
-`s₂` (including arbitrary adversary backdoor queries, corrupt-party `.openReq`/`.poll` calls, and
-honest deal-phase polling). -/
+/-- Deal-phase privacy (leakage invariance) of `fvss`: for every static corruption set `C`
+(including `dealer ∈ C`), when two secrets `s₁, s₂` have the same deal-phase leakage
+`leak s₁ = leak s₂`, any program `prog` making no honest `.openReq` queries produces the exact same
+output computation whether `dealer` submitted `s₁` or `s₂` (including arbitrary adversary backdoor
+queries, corrupt-party `.openReq`/`.poll` calls, and honest deal-phase polling). -/
 theorem fvss_deal_privacy {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L)
-    (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C) {s₁ s₂ : S} (hleak : leak s₁ = leak s₂)
+    (κ : ℕ) (C : Finset (Fin n)) {s₁ s₂ : S} (hleak : leak s₁ = leak s₂)
     (prog : VSSProg n S L α) (hnoOpen : ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) prog) :
     (Prod.fst <$> (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).runFrom prog
         (({ corrupt := C } : VSSState n S).onInput dealer dealer (.deal s₁)).2) =
@@ -762,7 +764,7 @@ theorem fvss_deal_privacy {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S �
         (by simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl)
         (by simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl)
         (hcont (.inl none) st₁ st₂ hR)
-  · exact intertwine_det_step Sum.inr (vssDealEquiv_onBackdoor hR hd bq)
+  · exact intertwine_det_step Sum.inr (vssDealEquiv_onBackdoor hR dealer bq)
       (handle_corruptRouter_fvss_inr_inr dealer leak κ C bq st₁)
       (handle_corruptRouter_fvss_inr_inr dealer leak κ C bq st₂) hcont
 
