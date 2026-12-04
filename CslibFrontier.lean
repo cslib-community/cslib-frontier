@@ -4489,6 +4489,7 @@ public import CslibFrontier.Foundations.Data.Nat.Morton
 public import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.Symmetric
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
+public import CslibFrontier.Foundations.LinearAlgebra.GramVectors
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Accounts
 public import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
