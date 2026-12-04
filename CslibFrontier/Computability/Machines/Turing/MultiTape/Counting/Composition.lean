@@ -131,18 +131,17 @@ theorem runList_continuation (machine : MultiTapeCTM k₁ Symbol State₁)
     runFrom_prepare mark k₁ cfg
   have hprep : prep.runFrom initial.tapes prepareTime = (ready mark k₁ cfg).tapes := by
     rw [prep.runFrom_eq_of_halt initial.tapes hprepare (by rw [hdet]; rfl), hdet]
-  have hstate : (ofDeterministic prep).runList prepareTime initial.tapes =
-      [(ready mark k₁ cfg).tapes] := by rw [runList_ofDeterministic, hprep]
   have hstart : (ready mark k₁ cfg).tapes.withState (some (consumer machine k₀).initial) = _ :=
     congrArg Config.tapes (start_ready machine mark cfg)
+  have hc : MultiTapeCTM.HaltsWithin (consumer machine k₀) runTime
+      ((ready mark k₁ cfg).tapes.withState (some (consumer machine k₀).initial)) := by
+    rw [hstart]
+    exact haltsWithin_consumer hnon mark cfg _ runTime hrun
   change runList ((ofDeterministic prep).seq (consumer machine k₀)) _
     (Sequential.left (consumer machine k₀) initial).tapes = _
-  rw [runList_seq _ _ _ prepareTime runTime (by rw [haltsWithin_ofDeterministic_iff, hprep]; rfl)
-    (fun result hr => by
-      have hr' : result = (ready mark k₁ cfg).tapes := by simpa [hstate] using hr
-      rw [hr', hstart]
-      exact haltsWithin_consumer hnon mark cfg _ runTime hrun),
-    hstate, List.flatMap_singleton, hstart, runList_consumer, List.map_map]
+  rw [(haltsWithin_runList_ofDeterministic_seq prep (consumer machine k₀) initial
+    (nonblocking_consumer hnon k₀) hprep rfl hc).2,
+    hstart, runList_consumer, List.map_map]
   rfl
 
 /-- The singleton handoff and consumer halt natively within the charged combined bound. -/
