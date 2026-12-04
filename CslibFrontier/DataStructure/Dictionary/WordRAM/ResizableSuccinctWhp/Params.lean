@@ -14,13 +14,22 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Epoch Parameters and Single-Epoch Space Bounds
+# Epoch Budget Parameters and Single-Epoch Space Bounds
 
-Single-epoch capacity safe-band invariants (`EpochCapSafe`), per-epoch metadata word counts
-(`epochMetaWordsWhp`), and dense item-slot bit-widths (`epochItemBitsWhp`) for the resizable
-succinct high-probability dynamic dictionary tracked by `#3167` and `#5356`. All definitions and
-theorems in this module are **original**, motivated by [Bender, Farach-Colton, J. Kuszmaul, and
-W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
+Single-epoch capacity safe-band invariants (`EpochCapSafe`), per-epoch metadata word-budget
+parameters (`maxSlabsPerBktWhp`, `maxTailWhp`, `pageSizeWhp`, `epochMetaWordsWhp`), and dense
+item-slot bit-widths (`epochItemBitsWhp`) for the resizable succinct high-probability dynamic
+dictionary tracked by `#3167` and `#5356`. All definitions and theorems in this module are
+**original**, motivated by [Bender, Farach-Colton, J. Kuszmaul, and W. Kuszmaul, SOSA
+2024][BenderFarachColtonKuszmaulKuszmaul2024].
+
+The definitions `maxSlabsPerBktWhp`, `maxTailWhp`, `pageSizeWhp`, and `epochMetaWordsWhp` are
+arithmetic budget parameters; this module proves only their `O(N log log N / w + 1)` space bounds,
+while layout adequacy for a concrete dual-epoch Word-RAM structure is to be proved by the
+Milestone 6c consumer tracked in `#5356`. The slab and tail budget parameters parallel
+`SuccinctBucket.dirSlabsPerBucket`, `SuccinctBucket.maxFullSlabs`, and
+`SuccinctBucket.maxTailItems`, which are not drop-in reuses because they scale with
+`FeistelQuotient.numBuckets` rather than `SuccinctWhp.numBucketsWhp`.
 
 ## Main definitions
 
@@ -28,16 +37,17 @@ W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
   capacity safe-band predicate across the small (`N = 0`) and large hashed (`threshold ≤ N`)
   regimes.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.maxSlabsPerBktWhp`,
-  `maxTailWhp`, `pageSizeWhp`: dynamic slab, tail, and page-size parameters.
+  `maxTailWhp`, `pageSizeWhp`: slab-directory, tail-pool, and paged-arena budget parameters for
+  Milestone 6c (`#5356`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.epochMetaWordsWhp`,
-  `epochItemBitsWhp`: per-epoch metadata word count and dense item-slot bit-width.
+  `epochItemBitsWhp`: per-epoch metadata word-budget expression and dense item-slot bit-width.
 
 ## Main results
 
-* `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on `epochMetaWordsWhp c w N` across all
-  `N : ℕ` and `w : ℕ`.
-* `epochMetaWordsWhp_le_of_le_four_mul`: whenever `N ≤ 4 * n_t`, metadata words of epoch `N` are
-  bounded by `(960000 * n_t * Dynamic.logLogFactor n_t + w - 1) / w + 120`.
+* `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on the `epochMetaWordsWhp c w N` budget
+  across all `N : ℕ` and `w : ℕ`.
+* `epochMetaWordsWhp_le_of_le_four_mul`: whenever `N ≤ 4 * n_t`, the metadata word budget of epoch
+  `N` is at most `(960000 * n_t * Dynamic.logLogFactor n_t + w - 1) / w + 120`.
 * `epochSafe_itemBits_le_optBits`: under `EpochCapSafe (whpThreshold c) U N n_t`, `n_t` item slots
   of width `epochItemBitsWhp c U V N` use at most
   `Dynamic.optBits U V n_t + (bMinWhp c + 48) * n_t * Dynamic.logLogFactor n_t` bits.
@@ -72,22 +82,40 @@ deletion can break the `4×` capacity ratio). -/
   else
     threshold ≤ N ∧ ResizableSuccinct.EpochValid U n_t N ∧ N < 4 * n_t
 
-/-- Maximum full slabs owned by a single bucket `4 * (slabScale N) ^ 10` (`capMaxWhp N / L^2`). -/
+/-- Budget parameter `4 * (slabScale N) ^ 10` (`= capMaxWhp N / slabSize N` when `0 < bucketBits N`)
+for per-bucket full-slab directory entries in the planned Milestone 6c layout (`#5356`), where
+adequacy is proved. Parallels `SuccinctBucket.dirSlabsPerBucket` under `SuccinctWhp.numBucketsWhp`
+rather than `FeistelQuotient.numBuckets`. -/
 @[expose] def maxSlabsPerBktWhp (N : ℕ) : ℕ :=
   4 * (slabScale N) ^ 10
 
-/-- Maximum total partial-tail items across all `M` buckets (`M * slabSize N + 4`). -/
+/-- Budget parameter `numBucketsWhp N * slabSize N + 4` for the global partial-tail pool across
+`numBucketsWhp N` buckets in the planned Milestone 6c layout (`#5356`), where `+ 4` reserves
+boundary/sentinel slots and layout adequacy is proved. Parallels `SuccinctBucket.maxTailItems`,
+which is not drop-in reused because it uses `FeistelQuotient.numBuckets` instead of
+`SuccinctWhp.numBucketsWhp`. -/
 @[expose] def maxTailWhp (N : ℕ) : ℕ :=
   numBucketsWhp N * slabSize N + 4
 
-/-- Shared arena page size `max 32 (Nat.clog 2 (N + 2))` for the paged pair arena. -/
+/-- Budget parameter `max 32 (Nat.clog 2 (N + 2))` for the paged pair-arena page size in the
+planned Milestone 6c layout (`#5356`), floored at `32` so the page count `N / pgB` stays below
+`N / 32` for word-fit and `pgB ^ 2 ≤ N` accounting. Adequacy is proved in Milestone 6c (`#5356`). -/
 @[expose] def pageSizeWhp (N : ℕ) : ℕ :=
   max 32 (Nat.clog 2 (N + 2))
 
-/-- Total metadata words `M(N)` of an epoch of capacity `N` (`0` in the small regime
-`N < whpThreshold c`; salted bucket and fingerprint double-tabulation tables, dynamic `L^2`
-slab and circular-tail directories, 3-role SWAR B+-tree slices, dual `BufTrie`s, and paged-arena
-directory when `whpThreshold c ≤ N`). -/
+/-- Per-epoch metadata word-budget expression `M(N)` for capacity `N` (`0` in the small regime
+`N < whpThreshold c`). In the large regime (`whpThreshold c ≤ N`), sums the planned Milestone 6c
+segment budgets (`#5356`, where layout adequacy is proved): a `32`-word epoch header, bucket and
+fingerprint double-tabulation tables, `16 * M` per-bucket scalar fields (`16` scalars/bucket),
+`M * maxSlabsPerBktWhp N` per-bucket slab-directory pointers, `8 * M * slabSize N` per-bucket tail
+ring entries (`8` fields/slot), `4 * (N / slabSize N + 4)` global slab-owner entries (`4`
+fields/slab plus `4` boundary slots, paralleling `SuccinctBucket.maxFullSlabs` without its
+`bucketBits = 0` branch), `16 * maxTailWhp N` global tail-owner entries (`16` fields/slot),
+3-role SWAR B+-tree arrays, dual (`2 *`) `BufTrie` arrays, `4 * (N / pgB + 4)` paged-arena page
+directory entries (`4` fields/page plus `4` slack pages), and `16 * pgB` page-tail entries (`16`
+fields/entry). Only the upper bound `epochMetaWordsWhp_le_bits` is proved here, where the `+ 120`
+overhead covers the `32`-word header, `13` hash-table rounding words, `48` packed-block rounding
+words, and ceiling-addition slack. -/
 @[expose] def epochMetaWordsWhp (c w N : ℕ) : ℕ :=
   if N < whpThreshold c then
     0
