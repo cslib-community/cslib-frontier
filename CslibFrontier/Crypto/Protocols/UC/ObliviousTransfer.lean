@@ -21,24 +21,66 @@ framework of [Canetti2020], Section 4). The functionality adapts $\mathcal{F}_{\
 [BonehShoup2023] (v0.6, §23.5.7, printed p. 1056, defined there as the two-party special case of
 $\mathcal{F}_{\mathrm{sfe}}$ in §23.5.3, printed pp. 1043–1044) to `UC.IdealFunctionality`.
 
-## Model and scope
+## Functionality box (textbook style)
 
-* **Parties and inputs:** Sender `0 : Fin 2` submits a pair `msgs : OTMessages M` (`m₀`, `m₁`) via
-  `OTInput.send msgs`, and receiver `1 : Fin 2` submits a choice bit `b : Bool` via
-  `OTInput.choose b` and polls for output via `OTInput.query`. Both inputs are write-once immutable.
-* **Delayed output and explicit abort:** Receiver `1` sees `none` on `OTInput.query` until the
-  adversary either releases the output via `OTBackdoor.deliver` (after both inputs are recorded and
-  no abort has occurred), yielding `some (.delivered (msgs.select b))`, or aborts via
-  `OTBackdoor.abort` (before delivery), yielding `some .aborted`. This is a deliberate model choice
-  relative to [BonehShoup2023] (v0.6, §23.5.3, pp. 1043–1044, and §23.5.7, p. 1056), where abort is
-  silent via withheld output delivery (`none`, with no `.abort` backdoor command or `.aborted`
-  token); explicit abort tokens follow the synchronous SFE-with-abort convention needed for #1212.
-* **Minimal status leakage:** Polling `OTBackdoor.query` returns `OTBackdoorReply.status st` where
-  `st : OTStatus` exposes only four Boolean readiness/completion flags (`senderReady`,
-  `receiverReady`, `delivered`, `aborted`) and never leaks `m₀`, `m₁`, or `b`.
-* **Call-bounded pull model:** As throughout `CslibFrontier/Crypto/Protocols/UC/Execution.lean`,
-  activations are pull-based and `PolyBounded` / `IsBounded` count oracle calls and private coins
-  only, not PPT interactive Turing machine running time.
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fot (M : Type)                                             |
+| Parties: 0 (sender), 1 (receiver). Static C routed externally (corruptRouter). |
+| State:   senderMsgs := none, receiverChoice := none,                           |
+|          delivered := false, aborted := false.                                 |
++--------------------------------------------------------------------------------+
+| Party 0 -- OTInput.send msgs / choose _ / query:                               |
+|   send msgs: if senderMsgs = none, set senderMsgs := some msgs; else no-op.    |
+|   All inputs at party 0 return none.                                           |
+| Party 1 -- OTInput.choose b / query / send _:                                  |
+|   choose b: if receiverChoice = none, set receiverChoice := some b.            |
+|             Return none.                                                       |
+|   query:    if aborted, return some .aborted;                                  |
+|             else if delivered and senderMsgs = some msgs and                   |
+|                  receiverChoice = some b, return some (.delivered              |
+|                  (msgs.select b)); else return none.  (Non-consuming poll.)    |
+|   send _:   no-op returning none.                                              |
+| Backdoor -- OTBackdoor.query / deliver / abort:                                |
+|   query:    return .status { senderReady, receiverReady, delivered, aborted }. |
+|   deliver:  if senderMsgs.isSome && receiverChoice.isSome && !aborted,         |
+|             set delivered := true; return .ack.                                |
+|   abort:    if !delivered, set aborted := true; return .ack.  (May precede     |
+|             inputs; from initial state, delivered/aborted never both hold.)    |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Queried backdoor and non-consuming polling.* Activations are pull-based: sender `0` submits
+  `OTInput.send msgs` once, receiver `1` submits `OTInput.choose b` once and polls non-consumingly
+  via `OTInput.query`, and the adversary polls `OTBackdoor.query` instead of receiving push alerts.
+* *Static corruption via `corruptRouter`.* `fot` ignores `C` at `init`; a corrupted party's input
+  is submitted directly by the adversary through `corruptRouter C`.
+* *Minimal status leakage.* Polling `OTBackdoor.query` returns `OTBackdoorReply.status st` where
+  `st : OTStatus` exposes only four Boolean flags (`senderReady`, `receiverReady`, `delivered`,
+  `aborted`) and never leaks `m₀`, `m₁`, or `b`.
+* *Explicit abort vs. textbook silent abort.* Receiver `1` sees `none` on `OTInput.query` until the
+  adversary either releases output via `OTBackdoor.deliver` (requiring both inputs present and
+  `!aborted`, yielding `some (.delivered (msgs.select b))`) or aborts via `OTBackdoor.abort`
+  (requiring `!delivered`, which may happen even before either input is submitted, yielding
+  `some .aborted`). In `OTState.receiverOutput`, `aborted` is checked before `delivered`, though
+  from the initial state `delivered` and `aborted` cannot both become `true`. This departs from
+  [BonehShoup2023] (v0.6, §23.5.3, pp. 1043–1044, and §23.5.7, p. 1056), where abort is silent via
+  withheld output delivery (`none`, with no `.abort` backdoor command or `.aborted` token); explicit
+  abort tokens follow the synchronous SFE-with-abort convention needed for #1212.
+* *No built-in liveness & call-bounded model.* Delivery is adversary-scheduled, and `PolyBounded` /
+  `IsBounded` count oracle calls and private coins only, not PPT ITM running time. Look for a
+  companion completeness witness alongside any realization theorem.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fot` depends on `OTMessages`, `OTMessages.select`, `OTInput`, `OTOutput`,
+`OTStatus`, `OTBackdoor`, `OTBackdoorReply`, `OTState`, `OTState.receiverOutput`, and `fot` below,
+together with any realizing theorem's `Profile` and companion completeness guarantee.
 
 ## Main definitions
 

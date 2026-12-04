@@ -514,7 +514,8 @@ On pull requests CI also runs a third advisory notice, `python3 scripts/proof_co
 reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
 modifies, that repeat a block of another proof, or of the same proof, across the library
 (`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
-local names and at most two renamed constants
+local names and at most two renamed constants across directories, or up to six within the same file
+or directory (`--local-max-renamed 0` disables this local twin pass)
 ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
 same argument and a lemma would make both proofs clearer, prove it once and use it in both;
 otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not
