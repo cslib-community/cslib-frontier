@@ -49,9 +49,15 @@ Rational instances are in `CslibFrontierTests.Mismatch`.
 
 ## References
 
-The mismatch factor, its bounds and the input-reflection formula are standard in microwave
-engineering (for example D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, Chapters 2
-and 11; cited from memory, locators not checked). The proofs here do not follow a source.
+The definitions follow D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, Chapters 2
+and 12 (§12.1 for the two-port gains). The reflection coefficient is his (2.35) (p. 57) and
+(12.1) (p. 559). The mismatch ratio is his transducer gain (12.13) (p. 561) for a through
+connection (`S₁₁ = S₂₂ = 0`, `S₁₂ = S₂₁ = 1`); its equality case is conjugate matching, his
+(2.80) (p. 78). His powers are `Re (V conj I) / 2`, half of the quantity used here. The
+input-reflection formula is his (12.3a) (p. 560) and Example 4.7 (p. 197). Pozar does not state
+the mismatch-uncertainty interval or the input-reflection disk, which are proved here; his bound
+(12.45) (p. 576) on the unilateral approximation has the same `1 / (1 ± x)²` form. The proofs
+here do not follow a source.
 -/
 
 public section

@@ -94,10 +94,11 @@ because of measurement error.
 
 ## References
 
-Passivity of a scattering matrix as `1 - Sᴴ S ⪰ 0`, and reciprocity as `S = Sᵀ`, are standard
-(for example D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, Chapter 4; cited from
-memory, locators not checked). The proofs and the witness construction here do not follow a
-source.
+Reciprocity as `S = Sᵀ` is D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, (4.48)
+(p. 182), and losslessness `Sᴴ S = 1` is his (4.51) (p. 182, written `Sᵗ S* = 1`), both for equal
+port impedances normalized to `1`. Pozar does not state passivity as `1 - Sᴴ S ⪰ 0`; it is proved
+here from the power balance identity, which is his (4.49) (p. 182), and (4.59) (p. 185) for one
+port. The proofs and the witness construction here do not follow a source.
 -/
 
 @[expose] public section

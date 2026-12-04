@@ -39,8 +39,8 @@ The number of ports `n ≥ 1` is an argument of the reader, as it is given by th
   specification says it is ignored, p. 6).
 * **Network data** follow: for each frequency, the frequency and `n²` pairs of numbers. The
   pairs are in the order `N11 N21 N12 N22` for `n = 2` and in row-major order otherwise
-  (pp. 13–15). The reader reads the numbers as one sequence and ignores where the lines break:
-  it accepts every file with the layout of version 1.0 (one line per point for `n ≤ 2`, a new
+  (pp. 13, 15–17). The reader reads the numbers as one sequence and ignores where the lines
+  break: it accepts every file with the layout of version 1.0 (one line per point for `n ≤ 2`, a new
   line for each matrix row and at most four pairs per line otherwise; p. 13, rule 1; p. 15;
   p. 17), and also files whose lines break elsewhere, which the specification does not allow in
   version 1.0 but does in version 2.0 (p. 13).
@@ -48,9 +48,9 @@ The number of ports `n ≥ 1` is an argument of the reader, as it is given by th
   increasing order).
 * **Numbers** are decimals with an optional sign, an optional fractional part and an optional
   exponent: `[sign] digits [. digits] [e [sign] digits]` or `[sign] . digits [e …]`, in either
-  case for `e` (p. 4, rule 6). They are read as exact rationals, with the value reader
-  `Cslib.Electrical.Text.value?` of the netlist text. `1.` (a dot without digits after it) is
-  rejected.
+  case for `e` (p. 4, rule 6, allows scientific notation; the grammar is this reader's). They
+  are read as exact rationals, with the value reader `Cslib.Electrical.Text.value?` of the
+  netlist text. `1.` (a dot without digits after it) is rejected.
 * **Rejected**: version 2.0 keywords (`[Version]`, …), noise data, any other text. Nothing is
   silently skipped except comments and blank lines.
 
