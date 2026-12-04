@@ -24,7 +24,7 @@ arbitrary pins. The witness construction is original to this development.
 
 ## Main results
 
-* \`exists_yes_agree_on_pins_and_pair_32\`: any pair setting has a YES completion after at
+* `exists_yes_agree_on_pins_and_pair_32`: any pair setting has a YES completion after at
   most 159 arbitrary pins at arity 32. The completions can differ outside the selected pair.
 * `liveCollisionRepairs_le`: the sparsity bound pays for every step with a disjoint second
   copy of the surviving YES tables.
