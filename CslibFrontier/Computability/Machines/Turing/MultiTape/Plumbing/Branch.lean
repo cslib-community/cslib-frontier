@@ -8,7 +8,7 @@ module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- vendored: `spaceUsed` is `space` since cslib #1133
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equivalence
 
 /-!
@@ -109,22 +109,26 @@ lemma runFrom_mapState {S : Type*} {tm : MultiTapeTM k Symbol S} {f : S → Opti
   | none => rw [step_of_halt hq, step_of_halt (by simp [hq])]
   | some q => rw [step_of_state hq, step_of_state (q := f q) (by simp [hq]), htr]; rfl
 
+/-- Branch selection changes only the state, even when the heads are away from the origins. -/
+lemma step_check_cfg (c : Cfg k Symbol Unit input) :
+    (branch i tm₁ tm₂).step (c.withState (some none)) =
+      if c.workTapeSymbols i = none then c.withState (some (some (.inr tm₂.q₀)))
+      else c.withState (some (some (.inl tm₁.q₀))) := by
+  have hsym : (c.withState (some (none : Option (S₁ ⊕ S₂)))).workTapeSymbols i =
+      c.workTapeSymbols i := rfl
+  rw [step_of_state rfl]
+  simp only [branch, tr_ofTr, hsym]
+  cases c.workTapeSymbols i <;> simp [Action.apply, Cfg.withState]
+
 /-- The first step reads tape `i` and starts `tm₁` or `tm₂`. -/
 lemma step_check (ws : Fin k → List Symbol) (out : List Symbol) :
     (branch i tm₁ tm₂).step (wordsCfg input (some none) ws out) =
       if ws i = [] then (wordsCfg input (some tm₂.q₀) ws out).mapState (Option.map (some ∘ .inr))
       else (wordsCfg input (some tm₁.q₀) ws out).mapState (Option.map (some ∘ .inl)) := by
-  have hsym : (wordsCfg input (some (none : Option (S₁ ⊕ S₂))) ws out).workTapeSymbols i =
-      (ws i).head? := by
-    simp [Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero]
-  rw [step_of_state rfl]
-  simp only [branch, tr_ofTr, hsym]
-  split_ifs with h
-  · rw [h]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> simp [Action.apply, Cfg.mapState, wordsCfg]
-  · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil h
-    rw [hl]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> simp [Action.apply, Cfg.mapState, wordsCfg]
+  have h := step_check_cfg (i := i) (tm₁ := tm₁) (tm₂ := tm₂)
+    (wordsCfg input (none : Option Unit) ws out)
+  simpa only [Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, List.head?_eq_none_iff,
+    Cfg.withState, Cfg.mapState, Option.map_some, Function.comp_apply] using h
 
 /-- If the first step starts `tm`, with its states mapped by `f`, then a specification of `tm`
 gives one of `branch i tm₁ tm₂`, with one more step and at most `k` more cells. -/
@@ -156,6 +160,71 @@ lemma transformsTapes_of_step {S : Type*} {tm : MultiTapeTM k Symbol S}
     exact hsp
 
 end Branch
+
+open Branch in
+/-- After one step to read the selected work cell, `branch` follows the corresponding
+machine for the remaining steps. -/
+public theorem runFrom_branch (i : Fin k) (tm₁ : MultiTapeTM k Symbol S₁)
+    (tm₂ : MultiTapeTM k Symbol S₂) (c : Cfg k Symbol Unit input) (t : ℕ) :
+    (branch i tm₁ tm₂).runFrom (c.withState (some (branch i tm₁ tm₂).q₀)) (1 + t) =
+      if c.workTapeSymbols i = none then
+        (tm₂.runFrom (c.withState (some tm₂.q₀)) t).mapState (Option.map (some ∘ .inr))
+      else (tm₁.runFrom (c.withState (some tm₁.q₀)) t).mapState (Option.map (some ∘ .inl)) := by
+  rw [runFrom_add, runFrom_one]
+  change (branch i tm₁ tm₂).runFrom ((branch i tm₁ tm₂).step (c.withState (some none))) t = _
+  rw [step_check_cfg]
+  split_ifs
+  · exact runFrom_mapState (i := i) (tm₁ := tm₁) (tm₂ := tm₂) (tm := tm₂)
+      (f := some ∘ .inr) (fun _ _ _ => by simp [branch]) (c.withState (some tm₂.q₀)) t
+  · exact runFrom_mapState (i := i) (tm₁ := tm₁) (tm₂ := tm₂) (tm := tm₁)
+      (f := some ∘ .inl) (fun _ _ _ => by simp [branch]) (c.withState (some tm₁.q₀)) t
+
+/-- When the guard tape is blank, a no-op fallback leaves all data and heads in place
+and halts within the branch's two steps. -/
+public theorem runFrom_branch_nop (i : Fin k) (tm : MultiTapeTM k Symbol S₁)
+    (c : Cfg k Symbol Unit input) {t : ℕ} (ht : 1 ≤ t)
+    (hblank : c.workTapeSymbols i = none) :
+    let guard := branch i tm (nop k Symbol)
+    guard.runFrom (c.withState (some guard.q₀)) (1 + t) = c.withState none := by
+  have hnop := (RunsBetween.of_runFrom (runFrom_nop_withState c)).mono ht le_rfl
+  dsimp only
+  rw [runFrom_branch, ite_eq_left hblank, hnop.1]
+  rfl
+
+open Branch in
+/-- Branch on the selected cell and run the chosen continuation from the same configuration. -/
+public theorem RunsBetween.branch (i : Fin k) {first : MultiTapeTM k Symbol S₁}
+    {second : MultiTapeTM k Symbol S₂} {c c' : Cfg k Symbol Unit input} {t s₁ s₂ : ℕ}
+    (hfirst : c.workTapeSymbols i ≠ none → RunsBetween first c c' t s₁)
+    (hsecond : c.workTapeSymbols i = none → RunsBetween second c c' t s₂) :
+    RunsBetween (MultiTapeTM.branch i first second) c c' (1 + t) (k + max s₁ s₂) := by
+  let tm := MultiTapeTM.branch i first second
+  let start := c.withState (some tm.q₀)
+  constructor
+  · rw [runFrom_branch]
+    split_ifs with h
+    · rw [(hsecond h).1]
+      rfl
+    · rw [(hfirst h).1]
+      rfl
+  · refine (space_add_le start 1 t).trans (Nat.add_le_add ?_ ?_)
+    · refine space_le_of_workTapePos_const _ _ fun n hn => ?_
+      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hn with rfl | rfl
+      · rfl
+      · change (tm.step (c.withState (some none))).workTapePos = c.workTapePos
+        rw [step_check_cfg]
+        split_ifs <;> rfl
+    · by_cases h : c.workTapeSymbols i = none
+      · rw [space_eq_of_workTapePos (tm' := second) _ (c.withState (some second.q₀)) t]
+        · exact (hsecond h).2.trans (le_max_right _ _)
+        · intro n _
+          rw [← runFrom_add, runFrom_branch, ite_eq_left h]
+          rfl
+      · rw [space_eq_of_workTapePos (tm' := first) _ (c.withState (some first.q₀)) t]
+        · exact (hfirst h).2.trans (le_max_left _ _)
+        · intro n _
+          rw [← runFrom_add, runFrom_branch, ite_eq_right h]
+          rfl
 
 open Branch in
 /-- If `tm₁` performs the transformation `Q` within `t₁` steps and `s₁` cells whenever the word on

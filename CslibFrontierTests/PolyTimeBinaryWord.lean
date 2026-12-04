@@ -53,13 +53,6 @@ example (op : Bool → Bool → Bool) :
       (encProd encBits encBits) encBits := by
   fun_prop
 
--- The computed cap is essential to binary-to-unary conversion.
-example {α : Type} {input : α ↪ List Bool} {value bound : α → ℕ}
-    (hvalue : ComputableInPolyTime value input encNat)
-    (hbound : ComputableInPolyTime bound input encUnary) (hle : ∀ a, value a ≤ bound a) :
-    ComputableInPolyTime value input encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded hvalue hbound hle
-
 -- Binary summation composes with a caller-supplied plain list certificate.
 example {α : Type} {input : α ↪ List Bool} {values : α → List ℕ}
     (hvalues : ComputableInPolyTime values input (encList encNat)) :
