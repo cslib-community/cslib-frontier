@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import Mathlib.Tactic.FinCases
 
