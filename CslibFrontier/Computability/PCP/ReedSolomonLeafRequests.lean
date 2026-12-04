@@ -38,14 +38,29 @@ namespace Cslib.PCP
 
 open Probability Turing.MultiTapeTM
 
+/-- Route one oracle reply to a point of the Reed–Solomon leaf. -/
+structure ReedSolomonLeafRoutingRow where
+  /-- The evaluation point as a raw field coordinate word. -/
+  point : List Bool
+  /-- One-based index into the list of replies. Zero or an out-of-range index gives zero. -/
+  replyIndex : ℕ
+
+namespace ReedSolomonLeafRoutingRow
+
+/-- The framed raw point word followed by the unary reply index. -/
+enc_structure enc : ReedSolomonLeafRoutingRow where
+  point : encBits, replyIndex : encUnary
+
+end ReedSolomonLeafRoutingRow
+
 /-- The word requests and reply routing for one Reed–Solomon leaf. -/
 structure ReedSolomonLeafRequestPlan where
   /-- Number of bits of each field-value word. -/
   width : ℕ
   /-- Requests in call order, with `false` selecting input and `true` selecting proof. -/
   requests : List (Bool × List Bool)
-  /-- Point words paired with one-based reply indices. Zero or a missing reply gives zero. -/
-  rows : List (List Bool × ℕ)
+  /-- Reply routing in evaluation-point order. -/
+  rows : List ReedSolomonLeafRoutingRow
 
 namespace ReedSolomonLeafRequestPlan
 
@@ -53,12 +68,13 @@ namespace ReedSolomonLeafRequestPlan
 frames the channel bit before the raw payload. Each row frames the point before the unary index. -/
 enc_structure enc : ReedSolomonLeafRequestPlan where
   width : encUnary, requests : (encList (encProd encBool encBits)),
-  rows : (encList (encProd encBits encUnary))
+  rows : (encList ReedSolomonLeafRoutingRow.enc)
 
 private def assemble (p : ReedSolomonLeafRequestPlan) (replies : List (List Bool)) :
     List (List Bool × List Bool) :=
-  p.rows.map fun (point, index) =>
-    (point, ((([] :: replies).getD index []) ++ List.replicate p.width false).take p.width)
+  p.rows.map fun row =>
+    (row.point,
+      ((([] :: replies).getD row.replyIndex []) ++ List.replicate p.width false).take p.width)
 
 /-- Issue each listed request once and return the point/value pairs in row order, using at most
 the first `width` bits of each reply. Short replies are padded with zeros. An index of zero
@@ -81,9 +97,9 @@ theorem isQueryBounded_read (p : ReedSolomonLeafRequestPlan) :
 /-- With fixed replies, reading selects the indexed word and interprets it at the field width. -/
 theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
     p.read.run (fun request => pure (reply request)) =
-      pure (p.rows.map fun (point, index) =>
-        (point, List.ofFn (BitString.ofList p.width
-          (([] :: p.requests.map reply).getD index [])))) := by
+      pure (p.rows.map fun row =>
+        (row.point, List.ofFn (BitString.ofList p.width
+          (([] :: p.requests.map reply).getD row.replyIndex [])))) := by
   simp only [read, ProbOracleComp.run_map, ProbOracleComp.run_mapM, ProbOracleComp.run_query,
     map_pure, List.mapM_pure, assemble, ← BitString.ofFn_ofList_eq_take]
   congr 1
@@ -99,21 +115,22 @@ private theorem polyTime_assemble :
     ComputableInPolyTime (Function.uncurry assemble)
       (encProd enc (encList encBits)) (encList (encProd encBits encBits)) := by
   let input := encProd enc (encList encBits)
-  let row := encProd encBits encUnary
+  let row := ReedSolomonLeafRoutingRow.enc
   have hwidth : ComputableInPolyTime
-      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × (List Bool × ℕ) =>
+      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
         x.1.1.width) (encProd input row) encUnary := by
     dsimp [input, row]
     fun_prop
   have hstep : ComputableInPolyTime
-      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × (List Bool × ℕ) =>
-        (x.2.1, ((([] :: x.1.2).getD x.2.2 []) ++ List.replicate x.1.1.width false).take
-          x.1.1.width)) (encProd input row) (encProd encBits encBits) := by
+      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
+        (x.2.point, ((([] :: x.1.2).getD x.2.replyIndex []) ++
+          List.replicate x.1.1.width false).take x.1.1.width))
+      (encProd input row) (encProd encBits encBits) := by
+    have hrow := ComputableInPolyTime.snd input row
     have hget := ComputableInPolyTime.listGetDWithInput
       (encIn := encProd input row) (encA := encBits) (list := fun x => [] :: x.1.2)
-      (index := fun x => x.2.2) (by dsimp [input, row]; fun_prop)
-      ((ComputableInPolyTime.snd encBits encUnary).comp (.snd input row)) []
-    exact ((ComputableInPolyTime.fst encBits encUnary).comp (.snd input row)).prod
+      (by dsimp [input, row]; fun_prop) (ReedSolomonLeafRoutingRow.enc_replyIndex_polyTime hrow) []
+    exact (ReedSolomonLeafRoutingRow.enc_point_polyTime hrow).prod
       (ComputableInPolyTime.bitsTakeWithInput
         (ComputableInPolyTime.bitsAppend hget
           ((ComputableInPolyTime.bitsReplicate false).comp hwidth)) hwidth)
@@ -151,8 +168,8 @@ noncomputable def ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
   let : FiniteDimensional (ZMod 2) F := B.finiteDimensional_of_finite
   let addresses := plan.addresses.toList
   exact ⟨n, addresses.map encode, points.map fun z =>
-    (List.ofFn (BinaryField.basisEquivBits B z.val),
-      ((plan.source z).map fun a => addresses.idxOf a + 1).getD 0)⟩
+    ⟨List.ofFn (BinaryField.basisEquivBits B z.val),
+      ((plan.source z).map fun a => addresses.idxOf a + 1).getD 0⟩⟩
 
 /-- A represented typed plan uses at most 64 requests. -/
 theorem length_requests_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)

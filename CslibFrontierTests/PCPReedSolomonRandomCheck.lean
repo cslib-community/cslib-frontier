@@ -116,12 +116,18 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
     oracle (true, []) = pure [true, false] ∧ oracle (true, [false]) = pure [] := by
   simp [reedSolomonWordProofOracle, List.ofFn_succ]
 
+open Turing.MultiTapeTM in
+-- The named routing row retains the point-then-index layout.
+example (point : List Bool) (replyIndex : ℕ) :
+    ReedSolomonLeafRoutingRow.enc ⟨point, replyIndex⟩ =
+      encProd encBits encUnary (point, replyIndex) := rfl
+
 -- The row order can differ from the request order. A reply can supply multiple points.
 example :
     let plan : ReedSolomonLeafRequestPlan :=
       ⟨3, [(false, [true]), (true, [false])],
-        [([true, false, false], 2), ([false, true, false], 1), ([false, false, true], 2),
-          ([false, true, true], 0), ([true, true, false], 3)]⟩
+        [⟨[true, false, false], 2⟩, ⟨[false, true, false], 1⟩, ⟨[false, false, true], 2⟩,
+          ⟨[false, true, true], 0⟩, ⟨[true, true, false], 3⟩]⟩
     plan.read.run (fun request =>
       pure (if request.1 then [false, true, true, true] else [true])) =
       pure [([true, false, false], [false, true, true]),
