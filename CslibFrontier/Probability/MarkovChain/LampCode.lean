@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MarkovChain.LampHistory
 public import Mathlib.InformationTheory.Coding.PrefixFree
 import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.UnaryCode
 
 /-!
@@ -78,7 +79,10 @@ private def stepBlock {t : ℕ} (ω : Fin t → Option (Move r m)) (τ : Fin t) 
   | some j => lampBlock j (inc ω τ)
   | none => [false]
 
-/-- The code of a schedule. -/
+/-- Encode the fixed-horizon schedule with unary move counts and one tag per step.
+A hold or cell move writes `0`. A lamp addition writes `1`, its fixed-width
+`⌈log₂ m⌉`-bit address, and the unary move count of each cell since the previous addition.
+There are no trailing counts. -/
 def schedCode {t : ℕ} (ω : Fin t → Option (Move r m)) : List Bool :=
   (List.ofFn (stepBlock ω)).flatten
 
@@ -195,26 +199,11 @@ private theorem prevLampEnd_succ (k : ℕ) (hk : k < t) :
     rw [h2, Finset.sup_empty, max_eq_left bot_le]
     rfl
 
-/-- Extending the prefix by one step adds that step's weight if it satisfies `p`. -/
-private theorem sum_prefix_succ (p : Fin t → Prop) [DecidablePred p] (weight : Fin t → ℕ)
-    {k : ℕ} (hk : k < t) :
-    (∑ σ : Fin t, if σ.val < k + 1 ∧ p σ then weight σ else 0) =
-      (∑ σ : Fin t, if σ.val < k ∧ p σ then weight σ else 0) +
-        if p ⟨k, hk⟩ then weight ⟨k, hk⟩ else 0 := by
-  rw [← sum_erase_add _ _ (mem_univ (⟨k, hk⟩ : Fin t)),
-    ← sum_erase_add (s := univ) (f := fun σ : Fin t => if σ.val < k ∧ p σ then weight σ else 0)
-      (mem_univ (⟨k, hk⟩ : Fin t))]
-  simp only [lt_add_one, true_and, lt_irrefl, false_and, ite_false, add_zero]
-  congr 1
-  refine sum_congr rfl fun σ hσ => ?_
-  have hne : σ.val ≠ k := fun h => (ne_of_mem_erase hσ) (Fin.ext h)
-  have hlt : σ.val < k + 1 ↔ σ.val < k := by omega
-  simp only [hlt]
-
 private theorem nMovesBefore_succ (c : Fin r) (k : ℕ) (hk : k < t) :
     nMovesBefore ω c (k + 1) =
-      nMovesBefore ω c k + if moveOf (ω ⟨k, hk⟩) = some c then 1 else 0 :=
-  sum_prefix_succ (fun σ => moveOf (ω σ) = some c) (fun _ => 1) hk
+      nMovesBefore ω c k + if moveOf (ω ⟨k, hk⟩) = some c then 1 else 0 := by
+  simpa only [Finset.sum_filter, nMovesBefore] using
+    Fin.sum_filter_val_lt_succ hk (fun σ => moveOf (ω σ) = some c) (fun _ => 1)
 
 /-- **The increments telescope**: up to step `k`, the increments of the lamp additions sum to the
 move count at the end of the last lamp addition. -/
@@ -226,7 +215,10 @@ private theorem sum_inc_eq (c : Fin r) {k : ℕ} (hk : k ≤ t) :
   | zero => simp [prevLampEnd_zero, nMovesBefore]
   | succ k ih =>
     have hk' : k < t := hk
-    rw [sum_prefix_succ (fun σ => (isLamp (ω σ)).isSome) (fun σ => inc ω σ c) hk',
+    have hsplit := Fin.sum_filter_val_lt_succ hk' (fun σ => (isLamp (ω σ)).isSome)
+      (fun σ => inc ω σ c)
+    simp only [Finset.sum_filter] at hsplit
+    rw [hsplit,
       ih (Nat.le_of_succ_le hk), prevLampEnd_succ ω k hk']
     split_ifs with hl
     · rw [nMovesBefore_succ ω c k hk', moveOf_eq_none_of_isLamp hl]
