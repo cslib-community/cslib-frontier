@@ -387,8 +387,7 @@ Incidental causes worth fixing:
   `FramedTriple`, `FramedLoop` ([Algorithms are programs](../CONTRIBUTING.md#algorithms-are-programs)),
   `wram_fold`, `wram_call … framed`, `Block.HoldsList` or `CostBoundedStep` apply; hand-rolled
   inductions, combinatorics, graph or algebra arguments that Mathlib, CSLib, this library's lemmas
-  or its [tactics](../manual/tactics-registry.md) (with background examples in
-  [automation.md](../manual/design-and-assurance/automation.md)) already
+  or its [tactics](../manual/design-and-assurance/automation.md#find-the-tactic-for-a-goal) already
   cover. In read-only triage, check the tactic's rule set or a working client and mark automation
   wins as source-checked; a worker assigned one may still stop and report the missing rule or API
   gap if Lean elaboration reveals a real blocker.

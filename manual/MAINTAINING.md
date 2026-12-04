@@ -19,7 +19,6 @@ groups.
 
 - Registries are kept current: the
   [assumptions inventory](programs-crypto-and-probability/assumptions.md), the
-  [tactics registry](tactics-registry.md) (checked by `scripts/check_tactic_registry.py`), the
   [bibliography](sources.md) (companion reading and provenance notes cross-indexed against the
   canonical citation database [references.bib](../references.bib) by
   `scripts/check_bib_sources.py`) and the [results inventory](../results/README.md). A change to a

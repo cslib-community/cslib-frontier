@@ -30,12 +30,12 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
 
 2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
    `CslibFrontierKiCadTests/`).
-   Flags plain private `import Mathlib.Tactic.<X>` and pure single-tactic
+   Flags plain private `import Mathlib.Tactic.<X>` and leaf pure-tactic
    `import CslibFrontier.Tactic.<X>` lines when none of the tactics, attributes, simp sets, helper
-   lemmas, or implicit dischargers provided by `<X>` appears in uncommented, non-string code
-   outside the import header. Skips `public import`, `meta import`, `import all`, import lines
-   carrying `-- shake: keep`, files carrying `-- shake: keep-all`, and import-only re-export hub
-   files.
+   lemmas, or implicit dischargers provided or publicly re-exported by `<X>` appears in
+   uncommented, non-string code outside the import header. Skips `public import`, `meta import`,
+   `import all`, import lines carrying `-- shake: keep`, files carrying `-- shake: keep-all`,
+   and import-only re-export hub files.
 
 In the default `--base REF` mode (default `origin/main`), the check compares the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
@@ -221,227 +221,172 @@ def _tactic_pat(*tokens: str, extra: str | None = None) -> re.Pattern[str]:
     return re.compile(pat)
 
 
-# Single-tactic Mathlib modules mapped to (display_hint, usage_regex).
-# Each regex covers the module's tactic names (including `!`/`?` variants via boundary), attributes,
-# simp sets, implicit discharger callers (e.g. `positivity`/`field_simp`/`bound` calling `NormNum`
-# extensions, or `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?`
-# where registered, and the module's meta/tactic namespace for metaprogramming code.
-TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
-    "Mathlib.Tactic.Ring": (
+def _tactic_spec(
+    hint: str, *tokens: str, extra: str | None = None
+) -> tuple[str, tuple[str, ...], str | None]:
+    """Bundle a display hint, deduplicated usage tokens, and optional extra regex."""
+    return (hint, tuple(dict.fromkeys(tokens)), extra)
+
+
+_LINARITH_TOKENS: tuple[str, ...] = (
+    "linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith",
+)
+_WRAM_OMEGA_INIT_TOKENS: tuple[str, ...] = (
+    "wram_arith", "wramArith", "wramArithExt", "isPowerOfTwo",
+    "WramOmega", "Tactic.WramOmega",
+)
+_STRIDE_OMEGA_TOKENS: tuple[str, ...] = (
+    "stride_omega", "strideOmega", "runOnGoal", "prove?",
+    "mul_add_le_of_lt", "mul_trichotomy",
+    "two_mul_pow_le_of_lt", "two_pow_trichotomy",
+    "StrideOmega", "Tactic.StrideOmega",
+    *_WRAM_OMEGA_INIT_TOKENS,
+)
+
+# Single-tactic Mathlib modules and leaf pure-tactic `CslibFrontier.Tactic.*` modules mapped to
+# `(display_hint, tokens, optional_extra_regex)`.
+# Each entry covers the module's tactic names (including `!`/`?` variants via boundary),
+# attributes, simp sets, exported helper lemmas/simprocs, implicit discharger callers (e.g.
+# `positivity`/`field_simp`/`bound` calling `NormNum` extensions, or
+# `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?` where
+# registered, the module's meta/tactic namespace for metaprogramming code, and every token of any
+# tracked module it publicly re-exports.
+_TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
+    "Mathlib.Tactic.Ring": _tactic_spec(
         "`ring` / `ring_nf`",
-        _tactic_pat(
-            "ring", "ring1", "ring_nf", "ring1_nf", "ring2",
-            "linear_combination", "linear_combination'", "polyrith",
-            "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring", "Tactic.RingNF",
-        ),
+        "ring", "ring1", "ring_nf", "ring1_nf", "ring2",
+        "linear_combination", "linear_combination'", "polyrith",
+        "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring", "Tactic.RingNF",
     ),
-    "Mathlib.Tactic.Ring.RingNF": (
+    "Mathlib.Tactic.Ring.RingNF": _tactic_spec(
         "`ring_nf` / `ring`",
-        _tactic_pat("ring_nf", "ring1_nf", "ring", "ring1", "hint", "Tactic.Ring", "Tactic.RingNF"),
+        "ring_nf", "ring1_nf", "ring", "ring1", "hint", "Tactic.Ring", "Tactic.RingNF",
     ),
-    "Mathlib.Tactic.Linarith": (
+    "Mathlib.Tactic.Linarith": _tactic_spec(
         "`linarith` / `nlinarith`",
-        _tactic_pat("linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith"),
+        *_LINARITH_TOKENS,
     ),
-    "Mathlib.Tactic.NormNum": (
+    "Mathlib.Tactic.NormNum": _tactic_spec(
         "`norm_num` (or an implicit caller such as `positivity`/`field_simp`/`bound`/`gcongr`)",
-        _tactic_pat(
-            "norm_num", "norm_num1", "norm_cast", "push_cast",
-            "positivity", "field_simp", "field", "bound",
-            "gcongr", "gconvert", "gcongr_discharger", "grw",
-            "finiteness", "cancel_denoms", "linear_combination", "linear_combination'",
-            "hint", "try?", "Tactic.NormNum", "Meta.NormNum",
-        ),
+        "norm_num", "norm_num1", "norm_cast", "push_cast",
+        "positivity", "field_simp", "field", "bound",
+        "gcongr", "gconvert", "gcongr_discharger", "grw",
+        "finiteness", "cancel_denoms", "linear_combination", "linear_combination'",
+        "hint", "try?", "Tactic.NormNum", "Meta.NormNum",
     ),
-    "Mathlib.Tactic.Positivity": (
+    "Mathlib.Tactic.Positivity": _tactic_spec(
         "`positivity` (or a discharger caller such as `gcongr`/`field_simp`/`linarith`)",
-        _tactic_pat(
-            "positivity", "gcongr", "gconvert", "gcongr_discharger", "grw",
-            "field_simp", "field", "finiteness", "bound",
-            "linear_combination", "linear_combination'",
-            "nlinarith", "linarith", "aesop", "hint", "try?",
-            "Tactic.Positivity", "Meta.Positivity",
-        ),
+        "positivity", "gcongr", "gconvert", "gcongr_discharger", "grw",
+        "field_simp", "field", "finiteness", "bound",
+        "linear_combination", "linear_combination'",
+        "nlinarith", "linarith", "aesop", "hint", "try?",
+        "Tactic.Positivity", "Meta.Positivity",
     ),
-    "Mathlib.Tactic.FieldSimp": (
+    "Mathlib.Tactic.FieldSimp": _tactic_spec(
         "`field_simp`",
-        _tactic_pat(
-            "field_simp", "field_simp_discharge", "field_simps",
-            "fieldEq", "fieldLe", "fieldLt", "hint", "try?", "Tactic.FieldSimp",
-            extra=(
-                r"(?<![A-Za-z0-9_'])(?:d?simp(?:_all)?|simpa)[!?]?"
-                r"(?:\s+(?:[+-][A-Za-z0-9_]+|only|\((?:[^()\n]|\([^()\n]*\))*\)))*"
-                r"\s*\[[^\]]*\bfield\b"
-                r"|(?:(?<![A-Za-z0-9_'])(?:attribute|(?:builtin_)?d?simproc)\s*|@)\[[^\]]*\bfield\b"
-            ),
+        "field_simp", "field_simp_discharge", "field_simps",
+        "fieldEq", "fieldLe", "fieldLt", "hint", "try?", "Tactic.FieldSimp",
+        extra=(
+            r"(?<![A-Za-z0-9_'])(?:d?simp(?:_all)?|simpa)[!?]?"
+            r"(?:\s+(?:[+-][A-Za-z0-9_]+|only|\((?:[^()\n]|\([^()\n]*\))*\)))*"
+            r"\s*\[[^\]]*\bfield\b"
+            r"|(?:(?<![A-Za-z0-9_'])(?:attribute|(?:builtin_)?d?simproc)\s*|@)\[[^\]]*\bfield\b"
         ),
     ),
-    "Mathlib.Tactic.FinCases": (
+    "Mathlib.Tactic.FinCases": _tactic_spec(
         "`fin_cases`",
-        _tactic_pat("fin_cases", "Tactic.FinCases"),
+        "fin_cases", "Tactic.FinCases",
     ),
-    "Mathlib.Tactic.IntervalCases": (
+    "Mathlib.Tactic.IntervalCases": _tactic_spec(
         "`interval_cases`",
-        _tactic_pat("interval_cases", "Tactic.IntervalCases"),
+        "interval_cases", "Tactic.IntervalCases",
     ),
-    "Mathlib.Tactic.LinearCombination": (
+    "Mathlib.Tactic.LinearCombination": _tactic_spec(
         "`linear_combination`",
-        _tactic_pat("linear_combination", "linear_combination'", "Tactic.LinearCombination"),
+        "linear_combination", "linear_combination'", "Tactic.LinearCombination",
     ),
-    "Mathlib.Tactic.Abel": (
+    "Mathlib.Tactic.Abel": _tactic_spec(
         "`abel` / `abel_nf`",
-        _tactic_pat("abel", "abel1", "abel_nf", "hint", "Tactic.Abel"),
+        "abel", "abel1", "abel_nf", "hint", "Tactic.Abel",
     ),
-    "Mathlib.Tactic.GCongr": (
+    "Mathlib.Tactic.GCongr": _tactic_spec(
         "`gcongr` / `gconvert` / `rel`",
-        _tactic_pat(
-            "gcongr", "gconvert", "gcongr_discharger", "gcongr_forward",
-            "rel", "hint", "Tactic.GCongr",
-            extra=r"(?<![A-Za-z0-9_'])gcongrHole%",
-        ),
+        "gcongr", "gconvert", "gcongr_discharger", "gcongr_forward",
+        "rel", "hint", "Tactic.GCongr",
+        extra=r"(?<![A-Za-z0-9_'])gcongrHole%",
     ),
-    "Mathlib.Tactic.NoncommRing": (
+    "Mathlib.Tactic.NoncommRing": _tactic_spec(
         "`noncomm_ring`",
-        _tactic_pat("noncomm_ring", "hint", "try?", "Tactic.NoncommRing"),
+        "noncomm_ring", "hint", "try?", "Tactic.NoncommRing",
     ),
-    "Mathlib.Tactic.Tauto": (
+    "Mathlib.Tactic.Tauto": _tactic_spec(
         "`tauto`",
-        _tactic_pat("tauto", "hint", "Tactic.Tauto"),
+        "tauto", "hint", "Tactic.Tauto",
     ),
-    "Mathlib.Tactic.SplitIfs": (
+    "Mathlib.Tactic.SplitIfs": _tactic_spec(
         "`split_ifs`",
-        _tactic_pat("split_ifs", "Tactic.SplitIfs"),
+        "split_ifs", "Tactic.SplitIfs",
     ),
-    "Mathlib.Tactic.Group": (
+    "Mathlib.Tactic.Group": _tactic_spec(
         "`group`",
-        _tactic_pat("group", "hint", "Tactic.Group"),
+        "group", "hint", "Tactic.Group",
     ),
-    "Mathlib.Tactic.Zify": (
+    "Mathlib.Tactic.Zify": _tactic_spec(
         "`zify`",
-        _tactic_pat("zify", "zify_simps", "qify", "Tactic.Zify"),
+        "zify", "zify_simps", "qify", "Tactic.Zify",
     ),
-    # Pure/self-contained `CslibFrontier.Tactic.*` modules whose syntax, simp sets, and exported
-    # helper lemmas can be checked syntactically without false positives.
-    # Intentionally omitted `CslibFrontier.Tactic.*` modules:
-    # - Internal helper libraries (not user-facing tactics): `BindChain`, `CertificatePreparation`,
-    #   `FailureNote`.
-    # - Modules that register global/scoped `fun_prop`, Aesop, `simp`, or `positivity` extensions
-    #   or re-export domain rule libraries used without naming the tactic: `Degree`, `FOOperator`,
-    #   `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`,
-    #   `RealizePPT`, `Space`, `ValidProg`.
-    "CslibFrontier.Tactic.CircuitBound": (
-        "`circuit_bound` / `circuit_simps`",
-        _tactic_pat(
-            "circuit_bound", "circuit_simps",
-            "dite_le_max", "forall_mem_ofFn", "sum_map_le_length_mul",
-            "Tactic.CircuitBound",
-        ),
+    # Leaf pure-tactic `CslibFrontier.Tactic.*` modules whose transitive `public import`s are
+    # strictly `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init` (whose own `public import`s are
+    # likewise safe), or another module already tracked here (whose tokens are unioned into the
+    # re-exporting module's tuple), and that register no global `simp`, `fun_prop`, Aesop, or
+    # `positivity` extensions.
+    #
+    # Modules that `public import` library or Mathlib data/algebra modules—such as `GameHop`,
+    # `EncLen`, `LRATTauto`, `Fits`, `FinIndex`, `FinsetCard`, `CircuitBound`, `CommuteLeft`,
+    # `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`, `UniformRelabel`, and
+    # `DecideParse`—are intentionally excluded because clients may legitimately import them for
+    # re-exported declarations without naming the tactic. Internal helpers (`BindChain`,
+    # `CertificatePreparation`, `FailureNote`) and global extension/rule-bundle modules (`Degree`,
+    # `FOOperator`, `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`,
+    # `RealizePPT`, `Space`, `ValidProg`) are likewise excluded.
+    "CslibFrontier.Tactic.LinarithCast": _tactic_spec(
+        "`cast_linarith` / `cast_nlinarith` / `linarith`",
+        "cast_linarith", "cast_nlinarith", "castLinarith", "castNlinarith",
+        "castToField", "LinarithCast", "Tactic.LinarithCast",
+        *_LINARITH_TOKENS,
     ),
-    "CslibFrontier.Tactic.CommuteLeft": (
-        "`commute_left`",
-        _tactic_pat("commute_left", "Tactic.CommuteLeft"),
-    ),
-    "CslibFrontier.Tactic.ENNRealToReal": (
-        "`ennreal_to_real` / `ennreal_toReal`",
-        _tactic_pat(
-            "ennreal_to_real", "ennreal_to_real_side", "ennreal_toReal",
-            "toReal_ite", "Tactic.ENNRealToReal",
-        ),
-    ),
-    "CslibFrontier.Tactic.EncLen": (
-        "`enc_len`",
-        _tactic_pat("enc_len", "Tactic.EncLen"),
-    ),
-    "CslibFrontier.Tactic.FinIndex": (
-        "`fin_index` / `fin_index_simps`",
-        _tactic_pat("fin_index", "fin_index_simps", "Tactic.FinIndex"),
-    ),
-    "CslibFrontier.Tactic.FinsetCard": (
-        "`finset_card`",
-        _tactic_pat("finset_card", "Tactic.FinsetCard"),
-    ),
-    "CslibFrontier.Tactic.Fits": (
-        "`fits`",
-        _tactic_pat("fits", "wram_arith", "Tactic.Fits"),
-    ),
-    "CslibFrontier.Tactic.GameHop": (
-        "`game_trans` / `peel_binds`",
-        _tactic_pat(
-            "game_trans", "peel_binds",
-            "coe_advantage_triangle_add",
-            "succProbability_le_of_advantage_pure_false_le",
-            "coe_succProbability_le_of_advantage_pure_false_le",
-            "coe_advantage_bind_le_of_support",
-            "coe_advantage_runStatelessOracle_le_of_support",
-            "closeTo_runStatelessOracle",
-            "runStatelessOracle_congr_on_support",
-            "runStatelessOracle_comm",
-            "Tactic.GameHop",
-        ),
-    ),
-    "CslibFrontier.Tactic.LRATTauto": (
-        "`lrat_tauto`",
-        _tactic_pat("lrat_tauto", "Tactic.LRATTauto"),
-    ),
-    "CslibFrontier.Tactic.LinarithCast": (
-        "`cast_linarith` / `cast_nlinarith`",
-        _tactic_pat("cast_linarith", "cast_nlinarith", "castToField", "Tactic.LinarithCast"),
-    ),
-    "CslibFrontier.Tactic.OptionMatch": (
+    "CslibFrontier.Tactic.OptionMatch": _tactic_spec(
         "`option_match_to_elim`",
-        _tactic_pat("option_match_to_elim", "Tactic.OptionMatch"),
+        "option_match_to_elim", "optionMatchToElim", "OptionMatch", "Tactic.OptionMatch",
     ),
-    "CslibFrontier.Tactic.PMFSwap": (
-        "`pmf_swap` / `pmf_hoist`",
-        _tactic_pat("pmf_swap", "pmf_hoist", "Tactic.PMFSwap"),
+    "CslibFrontier.Tactic.StrideOmega": _tactic_spec(
+        "`stride_omega` / `wram_arith`",
+        *_STRIDE_OMEGA_TOKENS,
     ),
-    "CslibFrontier.Tactic.Realize": (
-        "`realize`",
-        _tactic_pat("realize", "realizeDict", "realizeDictWith", "elabRealize", "Tactic.Realize"),
+    "CslibFrontier.Tactic.UpdateSimp": _tactic_spec(
+        "`update_simp` / `stride_omega` / `wram_arith`",
+        "update_simp", "updateSimp", "reduceUpdate", "reduceUpdateStep",
+        "ite_update_of_ne", "ite_update_else_same_of_ne",
+        "ite_update_then_of_ne", "ite_update_else_of_ne",
+        "ite_update_then_of_eq", "ite_update_else_of_eq",
+        "UpdateSimp", "Tactic.UpdateSimp",
+        *_STRIDE_OMEGA_TOKENS,
     ),
-    "CslibFrontier.Tactic.StrideOmega": (
-        "`stride_omega`",
-        _tactic_pat(
-            "stride_omega", "wram_arith",
-            "mul_add_le_of_lt", "mul_trichotomy",
-            "two_mul_pow_le_of_lt", "two_pow_trichotomy",
-            "Tactic.StrideOmega",
-        ),
-    ),
-    "CslibFrontier.Tactic.SuppCases": (
-        "`supp_cases` / `supp_norm`",
-        _tactic_pat(
-            "supp_cases", "supp_norm",
-            "mem_support_ite_iff", "mem_support_dite_iff", "mem_supportWith_ite_iff",
-            "Tactic.SuppCases",
-        ),
-    ),
-    "CslibFrontier.Tactic.Synthesis": (
-        "`synthesis_available` / `synthesis_step`",
-        _tactic_pat("synthesis_available", "synthesis_step", "Tactic.Synthesis"),
-    ),
-    "CslibFrontier.Tactic.UniformRelabel": (
-        "`relabel_uniform` / `drop_uniform`",
-        _tactic_pat(
-            "relabel_uniform", "drop_uniform",
-            "uniformOfFintype_map_bijective", "bind_const_of_eq",
-            "Tactic.UniformRelabel",
-        ),
-    ),
-    "CslibFrontier.Tactic.UpdateSimp": (
-        "`update_simp`",
-        _tactic_pat(
-            "update_simp", "reduceUpdateStep",
-            "ite_update_of_ne", "ite_update_else_same_of_ne",
-            "ite_update_then_of_ne", "ite_update_else_of_ne",
-            "ite_update_then_of_eq", "ite_update_else_of_eq",
-            "Tactic.UpdateSimp",
-        ),
-    ),
-    "CslibFrontier.Tactic.WramOmega": (
+    "CslibFrontier.Tactic.WramOmega": _tactic_spec(
         "`wram_omega` / `wram_arith`",
-        _tactic_pat("wram_omega", "wram_omega_silent", "wram_arith", "Tactic.WramOmega"),
+        "wram_omega", "wram_omega_silent", "wramOmega", "wramOmegaSilent",
+        "unnecessaryWramOmega", "tryProve", "proveOmega?",
+        *_WRAM_OMEGA_INIT_TOKENS,
     ),
+}
+
+TACTIC_IMPORT_TOKENS: dict[str, tuple[str, ...]] = {
+    mod: tokens for mod, (_, tokens, _) in _TACTIC_IMPORT_SPECS.items()
+}
+
+TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
+    mod: (hint, _tactic_pat(*tokens, extra=extra))
+    for mod, (hint, tokens, extra) in _TACTIC_IMPORT_SPECS.items()
 }
 
 _TACTIC_IMPORT_PREFIXES = ("Mathlib.Tactic.", "CslibFrontier.Tactic.")
