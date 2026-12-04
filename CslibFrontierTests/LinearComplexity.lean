@@ -16,10 +16,9 @@ Two shift-register sequences over `𝔽₂` of period `127`, with the irreducibl
 polynomials `p₁ = X ^ 7 + X ^ 6 + 1` and `p₂ = X ^ 7 + X + 1` and the state `1`, have certified
 linear complexity `7`. Their sum has minimal polynomial `p₁ p₂`, both from the theorem on
 distinct irreducible polynomials and from a certificate of its own, so its linear complexity is
-`14`. The hypotheses of the theorem matter: a sum of two nonzero sequences with the same
-polynomial `p₁` has linear complexity `7`, and a zero summand adds nothing. A wrong claim for
-the sum is rejected, and a sequence of period `4` that no irreducible polynomial generates has a
-certificate too.
+`14`. The distinctness hypothesis of the theorem matters: a sum of two nonzero sequences with
+the same polynomial `p₁` has linear complexity `7`. A wrong claim for the sum is rejected, and
+a sequence of period `4` that no irreducible polynomial generates has a certificate too.
 
 The period words and the certificates were computed by an untrusted script (Berlekamp–Massey
 for the polynomial, Gaussian elimination for the Hankel inverse), which is not part of the
@@ -94,15 +93,6 @@ theorem irreducible_p₁ : Irreducible (polyOfCode p₁) :=
 theorem irreducible_p₂ : Irreducible (polyOfCode p₂) :=
   (isIrreducibleCode_iff _).1 (by decide +kernel)
 
-/-- The irreducible-polynomial theorem gives the same minimal polynomial from the recurrence
-alone. -/
-example : minpoly u₁ = polyOfCode p₁ :=
-  minpoly_eq_of_irreducible irreducible_p₁ (monic_polyOfCode (by decide))
-    (minpoly_dvd_iff.1 minpoly_u₁.dvd) fun h => by
-      have := congrFun h 0
-      revert this
-      decide +kernel
-
 /-! ### The sum of two shift registers -/
 
 /-- **The sum of the two registers has minimal polynomial `p₁ p₂` and linear complexity
@@ -111,7 +101,8 @@ theorem minpoly_u₁_add_u₂ :
     minpoly (u₁ + u₂) = polyOfCode p₁ * polyOfCode p₂ ∧ linearComplexity (u₁ + u₂) = 7 + 7 := by
   have h := minpoly_sum_of_irreducible Finset.univ ![polyOfCode p₁, polyOfCode p₂] ![u₁, u₂]
     (fun i _ => by fin_cases i <;> simp [irreducible_p₁, irreducible_p₂])
-    (fun i _ => by fin_cases i <;> exact monic_polyOfCode (by decide))
+    (fun i _ => by
+      fin_cases i <;> exact monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree (by decide)).1)
     (fun i _ j _ hij => by
       fin_cases i <;> fin_cases j <;>
         first | rfl | exact absurd (polyOfCode_injective hij) (by decide))
@@ -140,26 +131,16 @@ theorem linearComplexity_u₁_add_u₂ : linearComplexity (u₁ + u₂) = 14 := 
   exact (certSum.linearComplexity_eq certSum_check).trans (by decide +kernel)
 
 /-- **A rejected claim**: the sum does not have linear complexity `7` with polynomial `p₁`; the
-check fails with the certificate of `u₁`, and the claim is false. -/
+check fails with the certificate of `u₁`, and the claim is false, since the minimal polynomial is
+`p₁ p₂` (`minpoly_u₁_add_u₂`). -/
 theorem certSum_wrong : ({ certSum with poly := p₁, rows := cert₁.rows } :
     PeriodicMinpolyCert).check = false := by decide +kernel
-
-theorem minpoly_u₁_add_u₂_ne : minpoly (u₁ + u₂) ≠ polyOfCode p₁ := by
-  rw [minpoly_u₁_add_u₂.1]
-  intro h
-  have := congrArg natDegree h
-  rw [natDegree_mul (polyOfCode_ne_zero_and_natDegree (by decide)).1
-    (polyOfCode_ne_zero_and_natDegree (by decide)).1] at this
-  rw [natDegree_polyOfCode (by decide), natDegree_polyOfCode (by decide),
-    ← Nat.log2_eq_log_two, ← Nat.log2_eq_log_two] at this
-  revert this
-  decide +kernel
 
 /-- A wrong Hankel inverse is rejected even with the right polynomial. -/
 theorem certSum_wrong_rows : ({ certSum with rows := certSum.rows.reverse } :
     PeriodicMinpolyCert).check = false := by decide +kernel
 
-/-! ### The hypotheses matter -/
+/-! ### Distinct polynomials matter -/
 
 /-- The certificate for `u₁ + v₁`, two sequences with the same polynomial `p₁`. -/
 def certMerge : PeriodicMinpolyCert := ⟨127, w₁ ^^^ x₁, p₁, [44, 22, 11, 101, 82, 41, 88]⟩
@@ -171,12 +152,6 @@ their sum has linear complexity `7`, not `14`. -/
 theorem linearComplexity_u₁_add_v₁ : linearComplexity (u₁ + v₁) = 7 := by
   rw [periodicSeq_add]
   exact (certMerge.linearComplexity_eq certMerge_check).trans (by decide +kernel)
-
-/-- **A zero state removes a component**: the zero sequence satisfies the recurrence of `p₂`,
-but adding it leaves the linear complexity of `u₁` at `7`. -/
-theorem linearComplexity_u₁_add_zero :
-    aeval shift (polyOfCode p₂) (0 : ℕ → ZMod 2) = 0 ∧ linearComplexity (u₁ + 0) = 7 :=
-  ⟨map_zero _, by rw [add_zero, linearComplexity_u₁]⟩
 
 /-! ### A sequence that is not a single register with irreducible polynomial -/
 

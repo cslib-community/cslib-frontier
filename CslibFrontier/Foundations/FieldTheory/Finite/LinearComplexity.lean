@@ -104,11 +104,6 @@ private theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 
       Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
     simp [show N ≤ i by omega]
 
-/-- A nonzero binary polynomial code is monic. -/
-theorem monic_polyOfCode {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).Monic :=
-  (by decide : ∀ a : ZMod 2, a ≠ 0 → a = 1) _
-    (leadingCoeff_ne_zero.2 (polyOfCode_ne_zero_and_natDegree hm).1)
-
 /-- **A minimal-polynomial certificate** for a periodic binary sequence. -/
 structure PeriodicMinpolyCert where
   /-- The period `N`. -/
@@ -159,7 +154,8 @@ theorem minpoly_eq {c : PeriodicMinpolyCert} (h : c.check = true) :
     refine (Finset.sum_congr rfl fun j hj => ?_).trans this
     rw [Finset.mem_range] at hj
     rw [coeff_polyOfCode, hwin n j (by omega)]
-  refine minpoly_eq_of_hankel (monic_polyOfCode hp) hmu
+  refine minpoly_eq_of_hankel
+    (monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hp).1) hmu
     (G := Matrix.of fun i j => bitEquiv.symm ((c.rows.getD i 0).testBit j)) ?_
   ext i k
   have hi : (i : ℕ) < c.poly.log2 := hdeg ▸ i.isLt
