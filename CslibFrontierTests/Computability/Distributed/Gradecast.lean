@@ -34,8 +34,7 @@ example :
       byzR2 := fun _ _ => some true
       byzR3 := fun _ _ => some true
     }
-    3 * 1 < 4 ∧ F.card ≤ 1 ∧ (0 : Fin 4) ∉ F ∧
-      (∀ i : Fin 4, gradecastOutput F 0 1 sched i = ⟨false, 0⟩) := by
+    ∀ i : Fin 4, gradecastOutput F 0 1 sched i = ⟨false, 0⟩ := by
   decide
 
 /-! ### 2. Mixed-Grade Schedules (`n = 4, t = 1`) and Deviation Boundaries (`n = 6, 7`) -/

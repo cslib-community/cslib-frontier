@@ -318,9 +318,7 @@ theorem uniqueAboveOn_eq_some_iff_of_lt_two_mul {P V : Type*} [DecidableEq V] {d
   rw [uniqueAboveOn_eq_some_iff (by omega)]
   exact ⟨And.left, fun hv => ⟨hv, fun w hw => by finset_card⟩⟩
 
-/-- If `m` agrees with `g` outside `F`, every value occurring at least some count under `g` on
-`univ \ F` occurs at least that many times under `m` on `univ`. -/
-theorem card_filter_le_of_eqOn_sdiff {P V : Type*} [Fintype P] [DecidableEq P]
+private theorem card_filter_le_of_eqOn_sdiff {P V : Type*} [Fintype P] [DecidableEq P]
     [DecidableEq V] {F : Finset P} {m g : P → V} (h : ∀ j ∉ F, m j = g j) (v : V) :
     ((univ \ F).filter fun j => g j = v).card ≤ (univ.filter fun j => m j = v).card :=
   Finset.card_le_card fun j hj => by

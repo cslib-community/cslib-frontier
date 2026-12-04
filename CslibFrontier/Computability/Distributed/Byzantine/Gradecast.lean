@@ -9,18 +9,21 @@ module
 
 public import CslibFrontier.Computability.Distributed.Byzantine.PhaseKing
 public import CslibFrontier.Init
+import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Feldman–Micali 3-Round Synchronous Gradecast (`n > 3 * t`)
 
-This module formalizes Protocol Gradecast (`gradecastOutput`) and intermediate graded-broadcast
-correctness steps toward `#7210` (`#3261`) after [Feldman and Micali][FeldmanMicali1997] (§5.2)
-for `n` parties tolerating a corrupted set `F : Finset (Fin n)` with `F.card ≤ t` and
-`3 * t < n`. Primary-source verification of `[FeldmanMicali1997]` §5.2 locators and the
-graded-broadcast definition wording, Theorem 1's polynomial-time efficiency claims,
-registration, and expected-constant-round Byzantine agreement for `n > 3 * t` remain open under
-`#7210`.
+This module formalizes Protocol Gradecast (`gradecastOutput`) and the three graded-broadcast
+correctness properties as intermediate steps toward `#11037`, after
+[Feldman and Micali][FeldmanMicali1997] (§5.2, p. 893 for Protocol Gradecast and Theorem 1;
+pp. 893–894 for the proof and Claim T1-1), for `n` parties tolerating a corrupted set
+`F : Finset (Fin n)` with `F.card ≤ t` and `3 * t < n`. The message-length bound `k`, Theorem 1's
+polynomial-time complexity claim, results registration, and the downstream expected-constant-round
+Byzantine agreement consumer are tracked in `#11037`; page 892 of
+[Feldman and Micali][FeldmanMicali1997], which states the graded-broadcast definition, is missing
+from the public MIT CSAIL scan and remains unread (`#11037`).
 
 ## Source-to-Lean mapping
 
@@ -58,6 +61,11 @@ registration, and expected-constant-round Byzantine agreement for `n > 3 * t` re
    and `F.card ≤ t`, at most one value can appear `n - t` times and at most one value can appear
    `t + 1` times in any party's round-3 inbox, so ties never occur in protocol runs; on arbitrary
    inboxes passed directly to `decideOutput`, ties fall through to `⟨default, 0⟩`.
+7. **No message-length bound `k`:** In [Feldman and Micali][FeldmanMicali1997] (§5.2, pp. 893–894),
+   Protocol Gradecast takes a message-length bound `k` used by Claim T1-1 (no good player sends a
+   message longer than `k`) and the polynomial-time half of Theorem 1; as remarked on p. 894,
+   omitting the bound leaves properties 1–3 intact while losing the polynomial-time guarantee.
+   This formalization omits `k` and accepts arbitrary values in `Val` (tracked under `#11037`).
 
 ## Model choice and sibling placement
 
@@ -70,8 +78,8 @@ registration, and expected-constant-round Byzantine agreement for `n > 3 * t` re
   synchronous dealer-broadcast primitive with an asymmetric `Option Val` dealer, per-round
   Byzantine schedules, and a graded output `GradecastOutput Val` (`val : Val`, `grade : Fin 3`).
   Placing it under `Cslib.Distributed.Byzantine` alongside `PhaseKing` keeps `gradecastOutput`
-  directly `decide`-computable while reusing `uniqueAboveOn` and `card_filter_le_*` from
-  `PhaseKing`.
+  directly `decide`-computable while reusing `uniqueAboveOn` and `card_filter_le_sdiff_add` from
+  `PhaseKing` and `Cslib.Distributed.PartialSynchrony.prevoteQuorum_unique`.
 
 ## Main definitions
 
@@ -88,12 +96,14 @@ registration, and expected-constant-round Byzantine agreement for `n > 3 * t` re
 
 ## Main results
 
-* `Cslib.Distributed.Byzantine.Gradecast.validity`: honest-dealer validity step toward `#7210`.
-* `Cslib.Distributed.Byzantine.Gradecast.agreement_of_pos_grade`: positive-grade agreement step
-  toward `#7210`.
-* `Cslib.Distributed.Byzantine.Gradecast.grade_gap_le_one`: graded-consistency step toward `#7210`
-  (`grade i ≤ grade j + 1`, equivalent on `Fin 3` to grade `2` at `i` forcing grade `≥ 1` at `j`;
-  one theorem kept for both forms pending p. 892 verification under `#7210`).
+* `Cslib.Distributed.Byzantine.Gradecast.validity`: honest-dealer validity (property 3 in the proof
+  of Theorem 1, [FeldmanMicali1997] §5.2, pp. 893–894; step toward `#11037`).
+* `Cslib.Distributed.Byzantine.Gradecast.agreement_of_pos_grade`: positive-grade agreement
+  (property 1 in the proof of Theorem 1, [FeldmanMicali1997] §5.2, pp. 893–894; step toward
+  `#11037`).
+* `Cslib.Distributed.Byzantine.Gradecast.grade_gap_le_one`: graded consistency (property 2 in the
+  proof of Theorem 1, [FeldmanMicali1997] §5.2, pp. 893–894; step toward `#11037`):
+  `grade i ≤ grade j + 1`, equivalent on `Fin 3` to grade `2` at `i` forcing grade `≥ 1` at `j`.
 
 ## References
 
@@ -273,23 +283,7 @@ private theorem decideOutput_eq_two_of_count {n t : ℕ} {Val : Type*} [Decidabl
   · exact absurd hv (hno v)
   · exact absurd hv (hno v)
 
-/-! ### 3. Core Gradecast Correctness Steps (`#7210`) -/
-
-private theorem round2_unique_value {n t : ℕ} {Val : Type*} [DecidableEq Val]
-    (h3t : 3 * t < n) {F : Finset (Fin n)} (hF : F.card ≤ t) (dealer : Fin n)
-    (sched : GradecastSchedule n Val) {i₁ i₂ : Fin n} {v₁ v₂ : Val}
-    (h₁ : n - t ≤ countSome (round2Inbox F dealer sched i₁) v₁)
-    (h₂ : n - t ≤ countSome (round2Inbox F dealer sched i₂) v₂) :
-    v₁ = v₂ := by
-  have hs : ∃ s ∈ (Finset.univ.filter fun s => round2Inbox F dealer sched i₁ s = some v₁) ∩
-      (Finset.univ.filter fun s => round2Inbox F dealer sched i₂ s = some v₂), s ∉ F := by
-    finset_card [countSome]
-  obtain ⟨s, hsInter, hsHonest⟩ := hs
-  obtain ⟨hs₁, hs₂⟩ := Finset.mem_inter.mp hsInter
-  have hm₁ := (Finset.mem_filter.mp hs₁).2
-  have hm₂ := (Finset.mem_filter.mp hs₂).2
-  simp only [round2Inbox, hsHonest, ↓reduceIte] at hm₁ hm₂
-  exact Option.some.inj (hm₁.symm.trans hm₂)
+/-! ### 3. Core Gradecast Correctness Steps (`#11037`) -/
 
 /-- Interface lemma for `round3HonestVote`: when `3 * t < n` and `F.card ≤ t`, no two parties
 accumulate `n - t` round-2 echoes for distinct values, so no two honest parties send distinct
@@ -300,9 +294,19 @@ theorem unique_round3_vote {n t : ℕ} {Val : Type*} [DecidableEq Val]
     (h₁ : round3HonestVote F dealer t sched i₁ = some v₁)
     (h₂ : round3HonestVote F dealer t sched i₂ = some v₂) :
     v₁ = v₂ :=
-  round2_unique_value h3t hF dealer sched
-    ((uniqueAboveJoin_gradeTwo_eq_some_iff h3t).mp h₁)
-    ((uniqueAboveJoin_gradeTwo_eq_some_iff h3t).mp h₂)
+  Cslib.Distributed.PartialSynchrony.prevoteQuorum_unique
+    (honestEcho := round1Inbox F dealer sched)
+    (m₁ := round2Inbox F dealer sched i₁)
+    (m₂ := round2Inbox F dealer sched i₂)
+    (by simp only [Fintype.card_fin]; exact h3t) hF
+    (fun s hs _ hw => by simp only [round2Inbox, hs, ↓reduceIte] at hw; exact hw)
+    (fun s hs _ hw => by simp only [round2Inbox, hs, ↓reduceIte] at hw; exact hw)
+    (by
+      simp only [Fintype.card_fin]
+      exact (uniqueAboveJoin_gradeTwo_eq_some_iff h3t).mp h₁)
+    (by
+      simp only [Fintype.card_fin]
+      exact (uniqueAboveJoin_gradeTwo_eq_some_iff h3t).mp h₂)
 
 private theorem round3_pos_count_unique {n t : ℕ} {Val : Type*} [DecidableEq Val]
     (h3t : 3 * t < n) {F : Finset (Fin n)} (hF : F.card ≤ t) (dealer : Fin n)
@@ -323,10 +327,10 @@ private theorem round3_pos_count_unique {n t : ℕ} {Val : Type*} [DecidableEq V
   simp only [round3Inbox, hs₁Honest, hs₂Honest, ↓reduceIte] at hm₁ hm₂
   exact unique_round3_vote h3t hF dealer sched hm₁ hm₂
 
-/-- Honest-dealer validity step toward `#7210` (after [Feldman and Micali][FeldmanMicali1997],
-§5.2; primary-source verification, Theorem 1 efficiency, and registration remain open under
-`#7210`): when `3 * t < n`, `F.card ≤ t`, and an honest dealer `dealer ∉ F` distributes `some v`,
-every party `i` outputs `⟨v, 2⟩`. -/
+/-- Honest-dealer validity (property 3 in the proof of Theorem 1,
+[Feldman and Micali][FeldmanMicali1997], §5.2, pp. 893–894; step toward `#11037`): when
+`3 * t < n`, `F.card ≤ t`, and an honest dealer `dealer ∉ F` distributes `some v`, every party
+`i` outputs `⟨v, 2⟩`. -/
 theorem validity {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inhabited Val]
     (h3t : 3 * t < n) {F : Finset (Fin n)} (hF : F.card ≤ t) {dealer : Fin n}
     (hd : dealer ∉ F) (sched : GradecastSchedule n Val) {v : Val}
@@ -356,10 +360,10 @@ private theorem grade_pos_le_count {n t : ℕ} {Val : Type*} [DecidableEq Val] [
   · exact hv
   · simp at hpos
 
-/-- Positive-grade agreement step toward `#7210` (after [Feldman and Micali][FeldmanMicali1997],
-§5.2; primary-source verification, Theorem 1 efficiency, and registration remain open under
-`#7210`): when `3 * t < n` and `F.card ≤ t`, any two parties `i, j` outputting grades `≥ 1` agree
-on their output value. -/
+/-- Positive-grade agreement (property 1 in the proof of Theorem 1,
+[Feldman and Micali][FeldmanMicali1997], §5.2, pp. 893–894; step toward `#11037`): when
+`3 * t < n` and `F.card ≤ t`, any two parties `i, j` outputting grades `≥ 1` agree on their
+output value. -/
 theorem agreement_of_pos_grade {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inhabited Val]
     (h3t : 3 * t < n) {F : Finset (Fin n)} (hF : F.card ≤ t) (dealer : Fin n)
     (sched : GradecastSchedule n Val) {i j : Fin n}
@@ -385,17 +389,17 @@ private theorem gradeOne_le_of_gradeTwo {n t : ℕ} {Val : Type*} [DecidableEq V
   have hHonest : ∀ s ∉ F, round3Inbox F dealer t sched i s = round3Inbox F dealer t sched j s :=
     fun s hs => by simp only [round3Inbox, hs, ↓reduceIte]
   have hi := card_filter_le_sdiff_add (F := F) hHonest (some v)
-  have hj := card_filter_le_of_eqOn_sdiff (F := F)
-    (m := round3Inbox F dealer t sched j) (g := round3Inbox F dealer t sched j)
-    (fun _ _ => rfl) (some v)
-  simp only [countSome] at h₂ ⊢
+  have hj : ((Finset.univ \ F).filter fun s => round3Inbox F dealer t sched j s = some v).card ≤
+      countSome (round3Inbox F dealer t sched j) v :=
+    Finset.card_le_card (Finset.filter_subset_filter _ Finset.sdiff_subset)
+  simp only [countSome] at h₂ hj ⊢
   omega
 
-/-- Graded-consistency step toward `#7210` (after [Feldman and Micali][FeldmanMicali1997], §5.2;
-primary-source verification of the graded-broadcast definition wording, Theorem 1 efficiency, and
-registration remain open under `#7210`): when `3 * t < n` and `F.card ≤ t`, output grades of any
-two parties `i, j` satisfy `grade i ≤ grade j + 1` (equivalently on `Fin 3`, grade `2` at `i`
-forces grade `≥ 1` at `j` and `|grade i - grade j| ≤ 1`). -/
+/-- Graded consistency (property 2 in the proof of Theorem 1,
+[Feldman and Micali][FeldmanMicali1997], §5.2, pp. 893–894; step toward `#11037`): when
+`3 * t < n` and `F.card ≤ t`, output grades of any two parties `i, j` satisfy
+`grade i ≤ grade j + 1` (equivalently on `Fin 3`, grade `2` at `i` forces grade `≥ 1` at `j` and
+`|grade i - grade j| ≤ 1`). -/
 theorem grade_gap_le_one {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inhabited Val]
     (h3t : 3 * t < n) {F : Finset (Fin n)} (hF : F.card ≤ t) (dealer : Fin n)
     (sched : GradecastSchedule n Val) (i j : Fin n) :
