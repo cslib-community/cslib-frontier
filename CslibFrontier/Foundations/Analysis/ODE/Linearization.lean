@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, beside `CslibFrontier/Foundations/Analysis/ODE/StateSpace.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
+import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.Calculus.Deriv.Add
 
 /-!
@@ -32,14 +33,14 @@ The hypotheses are:
 
 All norms on `m → ℝ` and `p → ℝ` are sup norms.
 
-The proof is a first-exit-time argument (`ContinuousOn.lt_of_firstExit`): suppose
+The proof is a first-exit-time argument (`ContinuousOn.lt_of_firstExit`, in
+`CslibFrontier.Foundations.Topology.FirstContact`): suppose
 `‖C x - C x_lin‖` first reaches `δ` at `T`. Up to `T` the controlling variable stays within
 `ρ₀ + δ` of `v₀`, so the remainder is at most `K`, and the deviation `x - x_lin`, which is the
 zero-state response to the disturbance `d + R(C x)`, has `‖C (x - x_lin) T‖ ≤ G (U + K) < δ`.
 
 ## Main results
 
-* `ContinuousOn.lt_of_firstExit`: the first-exit-time (continuity) argument on `[0, ∞)`.
 * `LTISystem.norm_mulVec_sub_lt_of_firstExit`: the general form, with a uniform remainder bound
   `K` on the enlarged range.
 * `LTISystem.firstExit_quadratic_lt`, `LTISystem.firstExit_quadratic`: the remainder bound
@@ -60,36 +61,6 @@ The circle-criterion form of the sector case (#9015) is not part of this file.
 public section
 
 open Set Matrix Filter Topology Metric
-
-/-- **The first-exit-time argument.** Let `f` be continuous on `[0, ∞)` with `f 0 < δ`. If, for
-every `T ≥ 0`, `f ≤ δ` on `[0, T]` implies `f T < δ`, then `f t < δ` for every `t ≥ 0`.
-
-Otherwise the first time `τ` with `δ ≤ f τ` has `f ≤ δ` on `[0, τ]` by continuity, and the
-hypothesis gives `f τ < δ`. -/
-theorem ContinuousOn.lt_of_firstExit {f : ℝ → ℝ} {δ : ℝ} (hf : ContinuousOn f (Ici 0))
-    (h0 : f 0 < δ) (hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, f s ≤ δ) → f T < δ) {t : ℝ}
-    (ht : 0 ≤ t) : f t < δ := by
-  by_contra! hft
-  have hK : IsClosed (Icc 0 t ∩ f ⁻¹' Ici δ) :=
-    (hf.mono Icc_subset_Ici_self).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
-  have hbdd : BddBelow (Icc 0 t ∩ f ⁻¹' Ici δ) := ⟨0, fun s hs => hs.1.1⟩
-  have hτ := hK.csInf_mem ⟨t, ⟨ht, le_rfl⟩, hft⟩ hbdd
-  set τ := sInf (Icc 0 t ∩ f ⁻¹' Ici δ)
-  have hbelow : ∀ s ∈ Icc 0 τ, s < τ → f s < δ := fun s hs hsτ => by
-    by_contra! h
-    exact (csInf_le hbdd ⟨⟨hs.1, hs.2.trans hτ.1.2⟩, h⟩).not_gt hsτ
-  have hτδ : f τ ≤ δ := by
-    rcases hτ.1.1.eq_or_lt with h | h
-    · exact h ▸ h0.le
-    · have hc : Tendsto f (𝓝[<] τ) (𝓝 (f τ)) :=
-        ((hf τ hτ.1.1).mono_of_mem_nhdsWithin
-          (mem_nhdsWithin_of_mem_nhds (Ici_mem_nhds h))).tendsto
-      refine le_of_tendsto hc ?_
-      filter_upwards [Ioo_mem_nhdsLT h] with s hs using (hbelow s ⟨hs.1.le, hs.2.le⟩ hs.2).le
-  refine (hstep τ hτ.1.1 fun s hs => ?_).not_ge hτ.2
-  rcases hs.2.eq_or_lt with h | h
-  · exact h ▸ hτδ
-  · exact (hbelow s hs h).le
 
 namespace LTISystem
 
@@ -163,7 +134,7 @@ theorem norm_mulVec_sub_lt_of_firstExit (hG : S.PeakGainLE G)
   have hCxl := continuousOn_mulVec (S := S) hxl
   have hδ0 : 0 < δ := lt_of_le_of_lt
     (mul_nonneg hG.nonneg (add_nonneg ((norm_nonneg _).trans (hdU 0 le_rfl)) hK)) hδ
-  refine ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hδ0)
+  refine ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hδ0.le)
     (fun T hT hle => ?_) ht
   have hball : MapsTo (fun s => S.C *ᵥ x s) (Icc 0 T) (closedBall v₀ (ρ₀ + δ)) :=
     fun s hs => mem_closedBall_iff_norm.2 (norm_sub_le_of_le (hle s hs) (hlin s hs.1))
@@ -239,9 +210,8 @@ theorem firstExit_quadratic {M δ₀ δ₁ : ℝ} (hG : S.PeakGainLE G)
     have hc : 0 ≤ G * (M / 2) * ((δ - δ₀) * (δ₁ - δ) * (δ₁ - δ₀)) :=
       mul_nonneg (mul_nonneg hG0 (div_nonneg hM zero_le_two))
         (mul_nonneg (mul_nonneg (by linarith) (by linarith)) (by linarith))
-    have hgδ : g δ < 0 := by
-      by_contra! hg
-      nlinarith [mul_nonneg (sub_nonneg.2 h01.le) hg]
+    have hgδ : g δ < 0 :=
+      neg_of_mul_neg_right (by rw [hid]; linarith) (sub_nonneg.2 h01.le)
     simp only [g] at hgδ
     linarith
   have h2 := norm_sub_le_norm_sub_add_norm_sub (S.C *ᵥ x t) (S.C *ᵥ xl t) v₀
@@ -277,7 +247,7 @@ theorem firstExit_piecewiseLinear
   have hCx := continuousOn_mulVec (S := S) hx
   have hCxl := continuousOn_mulVec (S := S) hxl
   have hlt : ∀ t, 0 ≤ t → ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ < ρ - ρ₀ := fun t ht =>
-    ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hρ)
+    ContinuousOn.lt_of_firstExit (hCx.sub hCxl).norm (by simpa [hx₀] using hρ.le)
       (fun T hT hle => by simpa [hstep T hT hle] using hρ) ht
   exact hstep t ht fun s hs => (hlt s hs.1).le
 

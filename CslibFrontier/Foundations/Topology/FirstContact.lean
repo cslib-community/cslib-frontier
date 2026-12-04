@@ -23,6 +23,10 @@ higher ending value.
 
 A path starting in a closed ball and ending outside it can stop at the
 sphere while staying inside the closed ball.
+
+A continuous real function on `[0, ∞)` that starts at or below a level, and is strictly below it
+at every time `T` up to which it has stayed at or below it, stays strictly below it
+(`ContinuousOn.lt_of_firstExit`, the first-exit-time argument).
 -/
 
 public section
@@ -154,3 +158,34 @@ theorem Continuous.exists_joinedIn_near_end {X : Type*} [TopologicalSpace X]
     ((convex_Ico a b).isPathConnected ⟨a, le_rfl, hab⟩).image hf
   have hj := hp.joinedIn (f a) ⟨a, ⟨le_rfl, hab⟩, rfl⟩ (f t) ⟨t, htab, rfl⟩
   exact ⟨f t, ht, hj.mono (by rintro _ ⟨u, hu, rfl⟩; exact hprefix u hu)⟩
+
+open Set Filter Topology in
+/-- **The first-exit-time argument.** Let `f` be continuous on `[0, ∞)` with `f 0 ≤ δ`. If, for
+every `T ≥ 0`, `f ≤ δ` on `[0, T]` implies `f T < δ`, then `f t < δ` for every `t ≥ 0`.
+
+Otherwise the first time `τ` with `δ ≤ f τ` has `f ≤ δ` on `[0, τ]` by continuity, and the
+hypothesis gives `f τ < δ`. -/
+theorem ContinuousOn.lt_of_firstExit {f : ℝ → ℝ} {δ : ℝ} (hf : ContinuousOn f (Ici 0))
+    (h0 : f 0 ≤ δ) (hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, f s ≤ δ) → f T < δ) {t : ℝ}
+    (ht : 0 ≤ t) : f t < δ := by
+  by_contra! hft
+  have hK : IsClosed (Icc 0 t ∩ f ⁻¹' Ici δ) :=
+    (hf.mono Icc_subset_Ici_self).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
+  have hbdd : BddBelow (Icc 0 t ∩ f ⁻¹' Ici δ) := ⟨0, fun s hs => hs.1.1⟩
+  have hτ := hK.csInf_mem ⟨t, ⟨ht, le_rfl⟩, hft⟩ hbdd
+  set τ := sInf (Icc 0 t ∩ f ⁻¹' Ici δ)
+  have hbelow : ∀ s ∈ Icc 0 τ, s < τ → f s < δ := fun s hs hsτ => by
+    by_contra! h
+    exact (csInf_le hbdd ⟨⟨hs.1, hs.2.trans hτ.1.2⟩, h⟩).not_gt hsτ
+  have hτδ : f τ ≤ δ := by
+    rcases hτ.1.1.eq_or_lt with h | h
+    · exact h ▸ h0
+    · have hc : Tendsto f (𝓝[<] τ) (𝓝 (f τ)) :=
+        ((hf τ hτ.1.1).mono_of_mem_nhdsWithin
+          (mem_nhdsWithin_of_mem_nhds (Ici_mem_nhds h))).tendsto
+      refine le_of_tendsto hc ?_
+      filter_upwards [Ioo_mem_nhdsLT h] with s hs using (hbelow s ⟨hs.1.le, hs.2.le⟩ hs.2).le
+  refine (hstep τ hτ.1.1 fun s hs => ?_).not_ge hτ.2
+  rcases hs.2.eq_or_lt with h | h
+  · exact h ▸ hτδ
+  · exact (hbelow s hs h).le
