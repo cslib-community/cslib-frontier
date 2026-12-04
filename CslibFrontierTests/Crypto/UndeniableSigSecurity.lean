@@ -115,12 +115,12 @@ example :
   decide
 
 -- Honest disavowal on canonical forgery `[true]` (`= encode d23 0 ≠ encode d23 (sign 3 g)`) on
--- `d23` succeeds with probability at least `1 - 2 / 11 - 2 / 2 ^ n`.
+-- `d23` fails with probability at most `2 / 11 + 2 / 2 ^ n`.
 example (n : ℕ) :
-    1 ≤ (Game.succProbability
+    Game.failProbability
         (schnorrDecodableGroups.undeniableDisavowHonestGame n d23
-          (schnorrDecodableGroups.generator d23) 3 [true]) : ℝ) +
-      2 * (schnorrDecodableGroups.order d23 : ℝ)⁻¹ + 2 / 2 ^ n := by
+          (schnorrDecodableGroups.generator d23) 3 [true]) ≤
+      2 * (schnorrDecodableGroups.order d23 : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
   refine schnorrDecodableGroups.undeniableDisavowHonest_forgery_fail_le n d23
     (schnorrDecodableGroups.generator d23) 3
     (by simp only [schnorrDecodableGroups_isElem]; decide) ?_

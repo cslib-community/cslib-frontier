@@ -3466,6 +3466,7 @@ public import CslibFrontier.GameTheory.Mechanism.Ironing
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Foundations.Data.BitString.List.Single
+public import CslibFrontier.Crypto.Game.Repeat
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Algorithms.ExactTriangle.Lopsided
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration

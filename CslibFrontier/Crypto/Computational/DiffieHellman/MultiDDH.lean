@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
@@ -606,68 +607,6 @@ theorem isPPT_singleSecretMultiDDHToDDHDistinguisher {count : ℕ → ℕ}
   unfold singleSecretMultiDDHToDDHDistinguisher
   simp [OracleComp.replicate_map, bind_map_left, hfun]
 
-/-- Sequential replication of an approximate sampler `prog` against `μ` scales a uniform
-post-processing advantage bound linearly in `count`. -/
-theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
-    (prog : ProbComp α) (μ : PMF α) {c : ℝ≥0}
-    (hc : ∀ k : α → Game, Game.advantage ((ProbComp.eval prog).bind k) (μ.bind k) ≤ c)
-    (k : List α → Game) :
-    Game.advantage
-      ((ProbComp.eval (OracleComp.replicate count prog)).bind k)
-      ((PMF.iid μ count).bind fun tuple => k (List.ofFn tuple)) ≤
-      (count : ℝ≥0) * c := by
-  induction count generalizing k with
-  | zero =>
-      simp [OracleComp.replicate_zero, PMF.iid, List.ofFn_zero]
-  | succ m ih =>
-      simp only [OracleComp.replicate_succ, PMF.iid, ProbComp.eval_bind, ProbComp.eval_map,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def, List.ofFn_succ]
-      refine (Game.advantage_triangle _
-        (μ.bind fun x =>
-          (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)) _).trans ?_
-      have hhead := hc fun x =>
-        (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)
-      have htail := Game.advantage_bind_le_nnreal μ _ _ fun x => ih (fun xs => k (x :: xs))
-      calc
-        _ ≤ c + (m : ℝ≥0) * c := add_le_add hhead htail
-        _ = ((m + 1 : ℕ) : ℝ≥0) * c := by push_cast; ring
-
-/-- Replicating an approximate uniform sampler `prog` against `PMF.uniformOfFintype α` scales
-pointwise advantage linearly in `count`. -/
-theorem advantage_replicate_uniform_le {α : Type} [Fintype α] [Nonempty α] (count : ℕ)
-    (prog : ProbComp α) {c : ℝ≥0}
-    (hc : ∀ k : α → Game,
-      Game.advantage ((ProbComp.eval prog).bind k) ((PMF.uniformOfFintype α).bind k) ≤ c)
-    (k : List α → Game) :
-    Game.advantage
-      ((ProbComp.eval (OracleComp.replicate count prog)).bind k)
-      ((PMF.uniformOfFintype (Fin count → α)).bind fun tuple => k (List.ofFn tuple)) ≤
-      (count : ℝ≥0) * c := by
-  have hofFn :
-      (PMF.uniformOfFintype (Fin count → α)).map List.ofFn =
-        (PMF.iid (PMF.uniformOfFintype α) count).map List.ofFn := by
-    induction count with
-    | zero =>
-        ext l
-        simp [PMF.iid, PMF.map_apply, List.ofFn_zero]
-    | succ m ih =>
-        rw [← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_fin_succ,
-          Probability.PMF.pi_uniformOfFintype, PMF.map_bind]
-        simp only [PMF.map_comp, Function.comp_def, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-        have hcongr :
-            (fun x : α => (PMF.uniformOfFintype (Fin m → α)).map
-              (fun rest => x :: List.ofFn rest)) =
-            fun x : α => ((PMF.uniformOfFintype (Fin m → α)).map List.ofFn).map (x :: ·) := by
-          funext x
-          exact (PMF.map_comp _ _ _).symm
-        rw [hcongr, ih]
-        simp [PMF.iid, PMF.map_bind, PMF.map_comp, Function.comp_def, List.ofFn_succ]
-  have hmap (μ : PMF (Fin count → α)) :
-      (μ.bind fun tuple => k (List.ofFn tuple)) = (μ.map List.ofFn).bind k :=
-    (PMF.bind_map _ _ _).symm
-  rw [hmap, hofFn, ← hmap]
-  exact advantage_replicate_iid_le count prog (PMF.uniformOfFintype α) hc k
-
 private theorem multiDDHRerandomizeLaw_fin_zero_map_ofFn (d : F.Desc) (u v w : F.Carrier d) :
     (F.multiDDHRerandomizeLaw d (Fin 0) u v w).map List.ofFn = PMF.pure [] := by
   simp [multiDDHRerandomizeLaw, Function.comp_def, List.ofFn_zero, PMF.map, PMF.bind_const]
@@ -716,7 +655,7 @@ theorem advantage_replicate_ddhFixedURerandomizeComp_le (count n : ℕ) (d : F.D
       (μ.bind fun tuple => k (List.ofFn tuple)) = (μ.map List.ofFn).bind k :=
     (PMF.bind_map _ _ _).symm
   rw [hmap, multiDDHRerandomizeLaw_fin_map_ofFn, ← hmap]
-  refine (advantage_replicate_iid_le count (F.ddhFixedURerandomizeComp n d u v w)
+  refine (Game.advantage_replicate_iid_le count (F.ddhFixedURerandomizeComp n d u v w)
     (F.ddhFixedURerandomizeLaw d u v w)
     (F.advantage_bind_ddhFixedURerandomizeComp_le n d u v w) k).trans_eq ?_
   ring
@@ -1265,7 +1204,7 @@ theorem advantage_replicate_ddhShiftAndRerandomizeComp_le (secretCount pairCount
       ((PMF.iid (F.ddhShiftAndRerandomizeLaw d pairCount u v w) secretCount).bind fun blocks =>
         k (List.ofFn blocks)) ≤
       (secretCount * (1 + 2 * pairCount) : ℝ≥0) / 2 ^ n := by
-  refine (advantage_replicate_iid_le secretCount
+  refine (Game.advantage_replicate_iid_le secretCount
     (F.ddhShiftAndRerandomizeComp pairCount n d u v w)
     (F.ddhShiftAndRerandomizeLaw d pairCount u v w)
     (F.advantage_bind_ddhShiftAndRerandomizeComp_le pairCount n d u v w) k).trans_eq ?_
