@@ -106,9 +106,14 @@ load `Z_L`: with `I = V_s / (Z_s + Z_L)` and `V = Z_L I`, the power `Re (V conj 
 available power `|V_s|² / (4 Re Z_s)` times the mismatch ratio of their reflection coefficients
 for any real reference `z0 > 0`. -/
 theorem re_mul_conj_eq_mismatchRatio {z0 : ℝ} (hz0 : 0 < z0) {Vs Zs ZL : ℂ} (hRs : 0 < Zs.re)
-    (hsl : Zs + ZL ≠ 0) (hs : Zs + z0 ≠ 0) (hl : ZL + z0 ≠ 0) :
+    (hsl : Zs + ZL ≠ 0) (hl : ZL + z0 ≠ 0) :
     (ZL * (Vs / (Zs + ZL)) * conj (Vs / (Zs + ZL))).re =
       ‖Vs‖ ^ 2 / (4 * Zs.re) * mismatchRatio (reflection z0 Zs) (reflection z0 ZL) := by
+  have hs : Zs + z0 ≠ 0 := by
+    intro h
+    have := congrArg Complex.re h
+    rw [add_re, ofReal_re, zero_re] at this
+    linarith
   have hsl' : ‖Zs + ZL‖ ≠ 0 := norm_ne_zero_iff.2 hsl
   have hs' : ‖Zs + z0‖ ≠ 0 := norm_ne_zero_iff.2 hs
   have hl' : ‖ZL + z0‖ ≠ 0 := norm_ne_zero_iff.2 hl
@@ -193,13 +198,17 @@ theorem isLeast_mismatchFactor {ρs ρL : ℝ} (hs : 0 ≤ ρs) (hl : 0 ≤ ρL)
   · rintro _ ⟨Γs, ΓL, h1, h2, rfl⟩
     exact (mismatchFactor_mem_Icc hρ h1 h2).1
 
+/-- The mismatch ratios of all reflection coefficients in the disks `‖Γ_s‖ ≤ ρ_s`,
+`‖Γ_L‖ ≤ ρ_L`. -/
+@[expose] def mismatchRatios (ρs ρL : ℝ) : Set ℝ :=
+  {r | ∃ Γs ΓL : ℂ, ‖Γs‖ ≤ ρs ∧ ‖ΓL‖ ≤ ρL ∧ r = mismatchRatio Γs ΓL}
+
 /-- **The smallest mismatch ratio** for `|Γ_s| ≤ ρ_s ≤ 1`, `|Γ_L| ≤ ρ_L ≤ 1` (with
 `ρ_s ρ_L < 1`) is `(1 - ρ_s²)(1 - ρ_L²) / (1 + ρ_s ρ_L)²`, at `Γ_s = ρ_s`, `Γ_L = -ρ_L`: the
 worst-case mismatch loss. -/
 theorem isLeast_mismatchRatio {ρs ρL : ℝ} (hs : 0 ≤ ρs) (hl : 0 ≤ ρL) (hs1 : ρs ≤ 1)
     (hl1 : ρL ≤ 1) (hρ : ρs * ρL < 1) :
-    IsLeast {r | ∃ Γs ΓL : ℂ, ‖Γs‖ ≤ ρs ∧ ‖ΓL‖ ≤ ρL ∧ r = mismatchRatio Γs ΓL}
-      ((1 - ρs ^ 2) * (1 - ρL ^ 2) * ((1 + ρs * ρL) ^ 2)⁻¹) := by
+    IsLeast (mismatchRatios ρs ρL) ((1 - ρs ^ 2) * (1 - ρL ^ 2) * ((1 + ρs * ρL) ^ 2)⁻¹) := by
   refine ⟨⟨ρs, -ρL, by simp [abs_of_nonneg hs], by simp [abs_of_nonneg hl], ?_⟩, ?_⟩
   · rw [mismatchRatio, mismatchFactor, mul_neg, sub_neg_eq_add, ← ofReal_mul, ← ofReal_one,
       ← ofReal_add, Complex.norm_real, Real.norm_eq_abs, sq_abs, norm_neg, Complex.norm_real,

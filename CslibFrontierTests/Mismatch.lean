@@ -38,7 +38,7 @@ theorem factor_range :
   exact ⟨h1, h2⟩
 
 theorem ratio_least :
-    IsLeast {r | ∃ Γs ΓL : ℂ, ‖Γs‖ ≤ 1 / 5 ∧ ‖ΓL‖ ≤ 1 / 3 ∧ r = mismatchRatio Γs ΓL} (3 / 4) := by
+    IsLeast (mismatchRatios (1 / 5) (1 / 3)) (3 / 4) := by
   have h := isLeast_mismatchRatio (ρs := 1 / 5) (ρL := 1 / 3) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)
   norm_num at h ⊢

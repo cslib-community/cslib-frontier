@@ -5671,6 +5671,7 @@ public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
+public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
 public import CslibFrontier.Languages.SQL.Simplify

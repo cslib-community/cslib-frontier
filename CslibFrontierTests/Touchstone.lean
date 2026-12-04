@@ -26,13 +26,16 @@ text of the file to the verdict.
   (untrusted floating-point estimates); the kernel finds a vector `v` with `‖v‖ < ‖S v‖` at each
   (`bpf_not_passive`). At `410 MHz`, `S₁₂` and `S₂₁` differ by about `0.0045`: reciprocity holds
   within `0.01` at every point and fails within `0.003` exactly at that point, for the pair
-  `(0, 1)`.
+  `(0, 1)`. Since that point is asymmetric, it also pins the two-port entry order
+  `N11 N21 N12 N22` (`bpf_entry_order`).
 * **A resistive three-way splitter** (`splitText`, three ports, `S = [[0, 1/2, 1/2], …]`): its
   printed text shows the row layout of three-port files. It is passive with `‖S‖ = 1`, a
   singular boundary case that the elimination still settles (pivots `1/2`, `3/8`, `0`); its gain
   lies in `[1/2, 1]` (`‖S v‖² ≥ ‖v‖² / 4`). The tolerance check `‖S v‖² ≤ 0.99 ‖v‖²` fails with a
   computed witness; `‖S v‖² ≥ ‖v‖² / 2` is left `undecided` by the elimination (a zero pivot above
   a nonzero column) and refuted by a supplied witness.
+* **An asymmetric three-port** (`asymText`, every entry distinct), read through `parse`: its
+  lines are the rows of `S` (`asym_entry_order`).
 * **A lossless two-port** `[[0.6, 0.8 i], [0.8 i, 0.6]]`: `Sᴴ S = 1` exactly, and lossless within
   `1 %` by the two gain checks.
 * **The format**: comments, case, an option word attached to `#`, the defaults (`GHz`, `MA`,
@@ -161,6 +164,13 @@ theorem bpf_reciprocity :
       nonReciprocalPairs (3 / 1000) (bpfFile.riMatrix 4) = [(⟨0, by decide⟩, ⟨1, by decide⟩)] := by
   decide +kernel
 
+/-- **The two-port entry order** `N11 N21 N12 N22`: at `410 MHz` the line lists
+`S₂₁ = -0.30 + 0.45 i` before `S₁₂ = -0.304 + 0.452 i`, and the reader puts them in that order.
+With the order swapped this would fail, while the symmetric checks above would not notice. -/
+theorem bpf_entry_order :
+    bpfFile.riMatrix 4 1 0 = ⟨-0.30, 0.45⟩ ∧ bpfFile.riMatrix 4 0 1 = ⟨-0.304, 0.452⟩ := by
+  decide +kernel
+
 /-! ### A three-port -/
 
 /-- The resistive three-way splitter at one frequency. -/
@@ -207,6 +217,31 @@ theorem split_gain_ge (v : Fin 3 → ℂ) :
     (1 / 4 : ℚ) * ‖WithLp.toLp 2 v‖ ^ 2 ≤ ‖WithLp.toLp 2 (splitFile.sParam 0 *ᵥ v)‖ ^ 2 := by
   rw [← File.map_riMatrix rfl]
   exact le_sq_norm_mulVec_of_gainGeVerdict split_verdicts.2.1 v
+
+/-- An asymmetric three-port at one frequency, every entry distinct: the real part of `S i j`
+is `0.ij` (ports numbered from `1`). -/
+def asymText : String := "# Hz S RI R 50
+1000 0.11 0 0.12 0 0.13 0
+0.21 0 0.22 0 0.23 0
+0.31 0 0.32 0 0.33 -0.01
+"
+
+/-- The asymmetric three-port, as read. -/
+def asymFile : File :=
+  ⟨3, .hz, .ri, 50, [⟨1000, [0.11, 0, 0.12, 0, 0.13, 0, 0.21, 0, 0.22, 0, 0.23, 0,
+    0.31, 0, 0.32, 0, 0.33, -0.01]⟩]⟩
+
+theorem asymText_parse : parse 3 asymText = .ok asymFile :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- **Row-major order for `n ≥ 3`**: the `k`-th line of a point is row `k` of `S`, so
+`S₁₂ = 0.12`, `S₂₁ = 0.21`, `S₂₃ = 0.23`, `S₃₂ = 0.32`, `S₁₃ = 0.13`, `S₃₁ = 0.31`. -/
+theorem asym_entry_order :
+    asymFile.riMatrix 0 0 1 = ⟨0.12, 0⟩ ∧ asymFile.riMatrix 0 1 0 = ⟨0.21, 0⟩ ∧
+      asymFile.riMatrix 0 1 2 = ⟨0.23, 0⟩ ∧ asymFile.riMatrix 0 2 1 = ⟨0.32, 0⟩ ∧
+      asymFile.riMatrix 0 0 2 = ⟨0.13, 0⟩ ∧ asymFile.riMatrix 0 2 0 = ⟨0.31, 0⟩ ∧
+      asymFile.riMatrix 0 2 2 = ⟨0.33, -0.01⟩ := by
+  decide +kernel
 
 /-! ### A lossless two-port -/
 
