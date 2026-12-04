@@ -2,8 +2,8 @@
 """Advisory notice: proof blocks that repeat a block of another proof nearly verbatim.
 
 Usage: python3 scripts/proof_copies.py [--base REF | --all] [--scope {repo,dir}]
-           [--min-lines N] [--min-weight N] [--max-renamed N] [--max-copies N]
-           [--limit N] [--github] [--root DIR]
+           [--min-lines N] [--min-weight N] [--max-renamed N] [--local-max-renamed N]
+           [--max-copies N] [--limit N] [--github] [--root DIR]
 
 A second proof that needs an argument another proof already makes should use a shared lemma
 rather than a copy of the argument (#3725). This tool points authors and reviewers at candidates:
@@ -32,7 +32,11 @@ proofs, extended across one line that differs. It is reported when
 
 1. its alike lines differ in at most `--max-renamed` (default 2) pairs of names or numerals, such
    as `size` and `wireCount`, `Sum.inl` and `Sum.inr`, or `2` and `1`; two local names, or
-   projections of them (`hp.pos` and `hq.pos`), are not such a pair;
+   projections of them (`hp.pos` and `hq.pos`), are not such a pair. For pairs of proofs in the
+   same file or same directory (including mirrored blocks within one proof), a local symmetry/twin
+   pass allows up to `--local-max-renamed` (default 6, disabled with `0`; never below
+   `--max-renamed`) renamed pairs so mirrored branches (`OrderDual`, `min`/`max`, `xLo`/`xHi`,
+   `Smooth*`/`Binary*`, `P`/`Q`) are surfaced without loosening cross-directory matching;
 2. at least 3 of them are substantive: they contain at least 3 names other than local ones and
    do not start with `simp`, `simpa`, `dsimp`, `norm_num` or a similar normalization tactic
    (`SIMP_LIKE`). The substantive lines carry at least `--min-weight` (default 15) such names in
@@ -120,6 +124,7 @@ INTRODUCING = frozenset({"intro", "intros", "rintro", "rename_i", "next", "ext",
 MIN_SUBSTANTIVE = 3
 MAX_GAP = 1
 MIN_DISTINCT = 3
+DEFAULT_LOCAL_MAX_RENAMED = 6
 
 ADVICE = ("These are candidates, not findings. If both blocks make the same argument and a "
           "lemma would make both proofs clearer, prove it once (private if it is plumbing) and "
@@ -641,17 +646,30 @@ def directory_proofs(root: Path, directory: str) -> list[Proof]:
     return proofs
 
 
+def _dir_of(path: str) -> str:
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+def _same_dir(a: Proof, b: Proof) -> bool:
+    return a.path == b.path or _dir_of(a.path) == _dir_of(b.path)
+
+
 def select(proofs: list[Proof], examined: set[str],
            changed: dict[str, list[tuple[int, int]] | None] | None, min_lines: int = 4,
            min_weight: int = 15, max_renamed: int = 2, max_copies: int = 12,
-           allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
-           ) -> list[Copy]:
+           allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None,
+           local_max_renamed: int = DEFAULT_LOCAL_MAX_RENAMED) -> list[Copy]:
     """The reportable copies among `proofs` with a block in an `examined` file; with `changed`,
     that block must contain a changed line. That block comes first. Each pair of proofs appears
-    once, with its largest copy; the others are in its `others`."""
+    once, with its largest copy; the others are in its `others`. When `local_max_renamed` is
+    positive and exceeds `max_renamed`, pairs in the same file or same directory are allowed up to
+    `local_max_renamed` renamed pairs (`0` disables this local pass)."""
+    local_limit = max(max_renamed, local_max_renamed) if local_max_renamed > 0 else max_renamed
     pairs: dict[tuple[int, int], list[Copy]] = defaultdict(list)
     for copy in copies(proofs, min_lines, max_copies, allowed=allowed):
-        if reportable(copy, min_lines, min_weight, max_renamed):
+        limit = (local_limit if local_limit > max_renamed and _same_dir(copy.a, copy.b)
+                 else max_renamed)
+        if reportable(copy, min_lines, min_weight, limit):
             pairs[(id(copy.a), id(copy.b))].append(copy)
     found = []
     for blocks in pairs.values():
@@ -686,7 +704,8 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
     """The copies with a block in one of `paths` (on a changed line, with `changed`), largest
     first, and the number of proofs in `paths`. With `scope="repo"` (default), each file is
     compared against every `CslibFrontier/**/*.lean` file; with `scope="dir"`, only against
-    files in the same directory."""
+    files in the same directory. Same-file and same-directory pairs allow up to
+    `local_max_renamed` (default `6`, disabled with `0`) renamed pairs."""
     if scope not in ("repo", "dir"):
         raise ValueError(f"invalid scope {scope!r}")
     found: list[Copy] = []
@@ -694,14 +713,14 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
     if scope == "dir":
         directories: dict[str, set[str]] = defaultdict(set)
         for rel in paths:
-            directories[rel.rsplit("/", 1)[0]].add(rel)
+            directories[_dir_of(rel)].add(rel)
         dir_files = {d: sorted(str(p.relative_to(root)) for p in (root / d).glob("*.lean"))
                      for d in sorted(directories)}
         all_files = [rel for rels in dir_files.values() for rel in rels]
         if len(all_files) >= 256:
             by_dir: dict[str, list[Proof]] = defaultdict(list)
             for proof in _scan_files(root, all_files):
-                by_dir[proof.path.rsplit("/", 1)[0]].append(proof)
+                by_dir[_dir_of(proof.path)].append(proof)
             for directory, files in sorted(directories.items()):
                 proofs = by_dir.get(directory, [])
                 examined += sum(p.path in files for p in proofs)
@@ -799,7 +818,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
     found, examined = find(root, paths, changed, scope=args.scope, min_lines=args.min_lines,
                            min_weight=args.min_weight, max_renamed=args.max_renamed,
-                           max_copies=args.max_copies)
+                           local_max_renamed=args.local_max_renamed, max_copies=args.max_copies)
     report = markdown(found, examined, args.limit)
     print(report, end="")
     if args.github:
@@ -827,7 +846,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="the fewest names, other than local ones, in the substantive lines "
                         "of a block (default 15)")
     parser.add_argument("--max-renamed", type=int, default=2,
-                        help="the most pairs of differing names or numerals (default 2)")
+                        help="the most pairs of differing names or numerals repo-wide (default 2)")
+    parser.add_argument("--local-max-renamed", type=int, default=DEFAULT_LOCAL_MAX_RENAMED,
+                        help="the most pairs of differing names or numerals for proofs in the same "
+                        f"file or directory (0 disables; default {DEFAULT_LOCAL_MAX_RENAMED})")
     parser.add_argument("--max-copies", type=int, default=12,
                         help="ignore line windows found in more places of the comparison scope "
                         "(default 12)")
