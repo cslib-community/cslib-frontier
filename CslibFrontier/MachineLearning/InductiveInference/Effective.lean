@@ -73,8 +73,10 @@ condition numbers, its learner and convergence conventions and its definition of
 have not been checked at the source. The forward direction uses pauses, so its hypothesis is a
 learner that succeeds on texts with pauses. For families of nonempty languages, a learner for
 pause-free texts could be made pause-tolerant by repeating the last string; this conversion is not
-formalized. That check, the conversion and Angluin's example separating the effective from the
-ineffective condition are tracked in #8452.
+formalized. That check and the conversion are tracked in #8452. An original family separating the
+effective from the ineffective condition is in
+`CslibFrontier.MachineLearning.InductiveInference.Diagonal`; Angluin's own example was not
+checked.
 
 ## References
 

@@ -16,7 +16,9 @@ import CslibFrontier.Foundations.Computability.ComputablePred
 A uniformly decidable family on `ℕ × ℕ`. Each of its languages has a finite telltale, but no
 uniformly r.e. family of telltales exists. The telltale condition of `identifiable_iff` thus
 holds without the effectivity Angluin's condition adds [Angluin1980]. The family is identifiable
-in the limit, but its telltales cannot be enumerated uniformly in the index.
+in the limit, but its telltales cannot be enumerated uniformly in the index. By
+`effectivelyIdentifiable_iff`, no partial computable learner identifies it by indices, on the
+texts with pauses of this library's model.
 
 The family is an original diagonal construction, not the example of [Angluin1980], which was not
 consulted. Column `e`, the strings `(e, x)`, defeats the `e`-th r.e. relation `W` on
@@ -51,6 +53,8 @@ every language has a telltale of at most one point.
   identifiable in the limit, by a possibly noncomputable learner.
 * `Cslib.MachineLearning.InductiveInference.not_exists_rePred_isTelltale_diagonalFamily`: it has
   no uniformly r.e. family of telltales.
+* `Cslib.MachineLearning.InductiveInference.not_effectivelyIdentifiable_diagonalFamily`: no
+  partial computable learner identifies it by indices.
 
 ## References
 
@@ -385,5 +389,15 @@ theorem not_exists_rePred_isTelltale_diagonalFamily :
     have := resp_succ_iff.1 (hm ▸ hv.2)
     rw [hcurr] at this
     exact henum _ _ this
+
+/-- No partial computable learner identifies `diagonalFamily` by indices: by
+`effectivelyIdentifiable_iff`, it would have uniformly r.e. telltales. Its range is still
+identifiable by a noncomputable learner (`identifiable_range_diagonalFamily`).
+
+Texts here may contain pauses, so this rules out learners that succeed on such texts. A learner
+required to succeed only on pause-free texts is not covered (#8452). -/
+theorem not_effectivelyIdentifiable_diagonalFamily : ¬EffectivelyIdentifiable diagonalFamily :=
+  fun h ↦ not_exists_rePred_isTelltale_diagonalFamily <|
+    (effectivelyIdentifiable_iff uniformlyDecidable_diagonalFamily).mp h
 
 end Cslib.MachineLearning.InductiveInference
