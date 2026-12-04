@@ -46,8 +46,9 @@ series and shunt matrices,
 | `C` | `[-0.0400, -0.0004]`, `[-0.04, -0.0004]` | `[0.00200, 0.0299]`, `[0.00299, 0.021]` |
 | `D` | `[0, 0.990]`, `[0, 0.99]` | `[0.300, 3]`, `[0.3, 3]` |
 
-  For two sections the composed and direct boxes agree: there each real and imaginary part is a
-  monotone function of `ω` on the band.
+  For two sections the composed and direct boxes agree up to rounding (by an untrusted exact
+  computation, not a theorem here): there each real and imaginary part is a monotone function of
+  `ω` on the band.
 * **Gain bound** (`three_gain`): with port 2 open, `V₁ = A V₂`, and the composed box of `A` keeps
   `‖A‖² ≥ 4 / 25` (`three_normSqLo`), so `‖V₂‖ ≤ (5 / 2) ‖V₁‖` on the band.
 
