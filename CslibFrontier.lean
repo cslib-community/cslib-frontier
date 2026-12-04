@@ -3502,6 +3502,7 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 public import CslibFrontier.Computability.Complexity.FineGrained.GeneralCNFBranchSchedule
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
+public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
@@ -3942,6 +3943,7 @@ public import CslibFrontier.GameTheory.Mechanism.Online.DynamicVCG
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GateEncoding
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.PointerPrepare
 public import CslibFrontier.GameTheory.Bimatrix.RationalVertex
+public import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathLookup
@@ -10164,6 +10166,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
+public import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.Layout
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.DerivativeClosed
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun
@@ -11655,6 +11658,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Interpretation
 public import CslibFrontier.Computability.BusyBeaver.Partrec
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
+public import CslibFrontier.Crypto.Protocols.McEliece.Samplers
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
