@@ -367,10 +367,8 @@ private theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
 
 /-- Against the random-function oracle of any table `f`, `ofbToPrfDistinguisher adversary bit` has
 the law of `ofbReduction ℓ bit (blockModeWordAdversary adversary n)` run against `f`, when requests
-have at most `ℓ` bits. This single identity covers both the ideal PRF game (uniform `f`) and the
-real PRF game of any length-preserving family (`prfOracle family n (List.ofFn k)` agrees with
-`randomFunctionOracle n` of `fun x => BitString.ofList n (family (List.ofFn k) (List.ofFn x))`).
--/
+have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`) and
+`prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
 private theorem eval_run_ofbToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
     {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
     (f : BitString n → BitString n) :

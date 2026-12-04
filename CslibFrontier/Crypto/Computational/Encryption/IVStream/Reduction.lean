@@ -70,12 +70,12 @@ The stream case `ivStreamToPrfDistinguisher keystreamQueries` takes a program
 * `Cslib.Crypto.eval_prfRealGame_ivModeToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_ivStreamToPrfDistinguisher`: the real PRF game of the reduction
   is the CPA game.
-* `Cslib.Crypto.eval_prfIdealGame_ivModeToPrfDistinguisher`,
-  `Cslib.Crypto.eval_prfIdealGame_ivStreamToPrfDistinguisher`: the ideal PRF game of the reduction
-  is a typed block-mode reduction against a random function.
 * `Cslib.Crypto.eval_run_ivModeToPrfDistinguisher`,
   `Cslib.Crypto.eval_run_ivStreamToPrfDistinguisher`: table-level comparison against any fixed
   random-function table `f`.
+* `Cslib.Crypto.eval_prfIdealGame_ivModeToPrfDistinguisher`,
+  `Cslib.Crypto.eval_prfIdealGame_ivStreamToPrfDistinguisher`: the ideal PRF game of the reduction
+  is a typed block-mode reduction against a random function, specialized from the table-level laws.
 
 ## References
 
