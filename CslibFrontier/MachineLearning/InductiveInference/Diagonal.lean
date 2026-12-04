@@ -20,21 +20,21 @@ in the limit, but its telltales cannot be enumerated uniformly in the index.
 
 The family is an original diagonal construction, not the example of [Angluin1980], which was not
 consulted. Column `e`, the strings `(e, x)`, defeats the `e`-th r.e. relation `W` on
-`ℕ × (ℕ × ℕ)` at the index `pair e 0`. Its *top* language contains every `(e, x)` except the
+`ℕ × (ℕ × ℕ)` at the index `Nat.pair e 0`. Its *top* language contains every `(e, x)` except the
 markers `(e, 2s + 1)` of the reaction stages `s > 0`. Stage `0` is a reaction stage, and a later
 stage `s + 1` is one when `W` has enumerated, within fuel `s + 1`, the point `(e, 2r + 2)` for
-the last reaction stage `r ≤ s`. Each reaction stage `s` contributes a language `B s`: the top
-language below stage `s`, minus the point `(e, 2s + 2)`.
+the last reaction stage `r ≤ s`. Each reaction stage `s` contributes a *lower* language: every
+`(e, x)` except the markers of the reaction stages up to `s` and the point `(e, 2s + 2)`.
 
-* If there are finitely many reactions, the last one `S` gives `B S`, which is properly inside
-  the top language. The section of `W` misses `(e, 2S + 2)`, otherwise `W` would react again. So
-  it lies inside `B S` and is not a telltale of the top language.
+* If there are finitely many reactions, the lower language of the last one `S` is properly
+  inside the top language. The section of `W` misses `(e, 2S + 2)`, otherwise `W` would react
+  again. So it lies inside that lower language and is not a telltale of the top language.
 * If there are infinitely many reactions, the section contains every `(e, 2s + 2)`, so it is
   infinite.
 
-Every `B s` keeps a marker `(e, 2u + 1)` of a later reaction `u`, so only the last `B s` lies
-inside the top language. The `B s` are pairwise incomparable, so every language has a telltale
-of at most one point.
+Every lower language but the last keeps the marker `(e, 2u + 1)` of a later reaction `u`, so only
+the last one lies inside the top language. The lower languages are pairwise incomparable, so
+every language has a telltale of at most one point.
 
 ## Main definitions
 
@@ -44,6 +44,7 @@ of at most one point.
 
 * `Cslib.MachineLearning.InductiveInference.uniformlyDecidable_diagonalFamily`: it is uniformly
   decidable.
+* `Cslib.MachineLearning.InductiveInference.diagonalFamily_nonempty`: its languages are nonempty.
 * `Cslib.MachineLearning.InductiveInference.exists_isTelltale_diagonalFamily`: each language has a
   telltale.
 * `Cslib.MachineLearning.InductiveInference.identifiable_range_diagonalFamily`: its range is
@@ -87,8 +88,8 @@ private def lower (e s : ℕ) : Set (ℕ × ℕ) := {a | a.1 = e ∧ a.2 ≠ 2 *
 
 private instance (e s : ℕ) : Decidable (Resp e s) := inferInstanceAs (Decidable (_ = _))
 
-/-- The diagonal family. Index `pair e 0` is the top language of column `e`, and index
-`pair e (s + 1)` is the language of `s` when `s` is a reaction stage, and the top language
+/-- The diagonal family. Index `Nat.pair e 0` is the top language of column `e`, and index
+`Nat.pair e (s + 1)` is the lower language of `s` when `s` is a reaction stage, and the top language
 otherwise. -/
 noncomputable def diagonalFamily (n : ℕ) : Set (ℕ × ℕ) :=
   if 0 < n.unpair.2 ∧ Resp n.unpair.1 (n.unpair.2 - 1) then lower n.unpair.1 (n.unpair.2 - 1)
@@ -293,8 +294,7 @@ variable {β : Type*} [Primcodable β]
 
 private theorem computablePred_nat_eq {f g : β → ℕ} (hf : Computable f) (hg : Computable g) :
     ComputablePred fun q ↦ f q = g q :=
-  ((ComputablePred.nat_le hf hg).and (ComputablePred.nat_le hg hf)).of_eq fun _ ↦
-    le_antisymm_iff.symm
+  (Primrec.eq.decide.to_comp.comp hf hg).computablePred
 
 private theorem computablePred_resp {f g : β → ℕ} (hf : Computable f) (hg : Computable g) :
     ComputablePred fun q ↦ Resp (f q) (g q) :=
@@ -332,7 +332,7 @@ theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily :=
 /-! ### No uniformly r.e. telltales -/
 
 /-- `diagonalFamily` has no uniformly r.e. family of telltales: column `e` defeats the `e`-th
-candidate at the index `pair e 0`. -/
+candidate at the index `Nat.pair e 0`. -/
 theorem not_exists_rePred_isTelltale_diagonalFamily :
     ¬∃ T : ℕ → Set (ℕ × ℕ), (REPred fun p : ℕ × (ℕ × ℕ) => p.2 ∈ T p.1) ∧
       ∀ n, IsTelltale (range diagonalFamily) (diagonalFamily n) (T n) := by
