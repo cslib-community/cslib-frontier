@@ -505,6 +505,48 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("Mathlib.Tactic.Group", "by group"),
             ("Mathlib.Tactic.Zify", "by zify"),
             ("Mathlib.Tactic.Zify", "by qify"),
+            ("CslibFrontier.Tactic.CircuitBound", "by circuit_bound"),
+            ("CslibFrontier.Tactic.CircuitBound", "by simp only [circuit_simps]"),
+            ("CslibFrontier.Tactic.CircuitBound", "@[circuit_bound] theorem t : True := trivial"),
+            ("CslibFrontier.Tactic.CircuitBound", "by exact sum_map_le_length_mul"),
+            ("CslibFrontier.Tactic.CommuteLeft", "by commute_left [h]"),
+            ("CslibFrontier.Tactic.ENNRealToReal", "by ennreal_to_real"),
+            ("CslibFrontier.Tactic.ENNRealToReal", "by simp only [ennreal_toReal]"),
+            ("CslibFrontier.Tactic.ENNRealToReal", "by rw [toReal_ite]"),
+            ("CslibFrontier.Tactic.EncLen", "by enc_len"),
+            ("CslibFrontier.Tactic.FinIndex", "by fin_index"),
+            ("CslibFrontier.Tactic.FinIndex", "by simp only [fin_index_simps]"),
+            ("CslibFrontier.Tactic.FinsetCard", "by finset_card"),
+            ("CslibFrontier.Tactic.Fits", "by fits"),
+            ("CslibFrontier.Tactic.Fits", "@[wram_arith] def x : Nat := 1"),
+            ("CslibFrontier.Tactic.GameHop", "by game_trans [g]"),
+            ("CslibFrontier.Tactic.GameHop", "by peel_binds x"),
+            ("CslibFrontier.Tactic.GameHop", "by exact coe_advantage_triangle_add"),
+            ("CslibFrontier.Tactic.LRATTauto", "by lrat_tauto"),
+            ("CslibFrontier.Tactic.LRATTauto", "by lrat_tauto?"),
+            ("CslibFrontier.Tactic.LinarithCast", "by cast_linarith!"),
+            ("CslibFrontier.Tactic.LinarithCast", "by cast_nlinarith"),
+            ("CslibFrontier.Tactic.OptionMatch", "by option_match_to_elim"),
+            ("CslibFrontier.Tactic.PMFSwap", "by pmf_swap"),
+            ("CslibFrontier.Tactic.PMFSwap", "by pmf_hoist q"),
+            ("CslibFrontier.Tactic.Realize", "by realize"),
+            ("CslibFrontier.Tactic.Realize", "by realizeDict"),
+            ("CslibFrontier.Tactic.Realize", "by realizeDictWith [h]"),
+            ("CslibFrontier.Tactic.StrideOmega", "by stride_omega"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact mul_add_le_of_lt"),
+            ("CslibFrontier.Tactic.SuppCases", "by supp_cases h"),
+            ("CslibFrontier.Tactic.SuppCases", "by simp only [supp_norm]"),
+            ("CslibFrontier.Tactic.SuppCases", "by rw [mem_support_ite_iff]"),
+            ("CslibFrontier.Tactic.Synthesis", "by synthesis_available"),
+            ("CslibFrontier.Tactic.Synthesis", "by synthesis_step b using r"),
+            ("CslibFrontier.Tactic.UniformRelabel", "by relabel_uniform e"),
+            ("CslibFrontier.Tactic.UniformRelabel", "by drop_uniform with x"),
+            ("CslibFrontier.Tactic.UniformRelabel", "by exact bind_const_of_eq"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by update_simp"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by rw [ite_update_of_ne]"),
+            ("CslibFrontier.Tactic.WramOmega", "by wram_omega"),
+            ("CslibFrontier.Tactic.WramOmega", "by wram_omega_silent"),
+            ("CslibFrontier.Tactic.WramOmega", "@[wram_arith] def base : Nat := 0"),
         ]
         for mod, snippet in cases:
             with self.subTest(mod=mod, snippet=snippet):
@@ -515,6 +557,26 @@ class UnusedTacticImportTests(unittest.TestCase):
                 )
                 text = f"module\nimport {mod}\n\n{body}\n"
                 self.assertEqual(self.check(text), [])
+
+    def test_cslib_tactic_imports_flagged_without_mathlib_tactic_imports(self) -> None:
+        text = (
+            "module\n"
+            "import CslibFrontier.Tactic.EncLen\n"
+            "import CslibFrontier.Tactic.CommuteLeft\n"
+            "import CslibFrontier.Tactic.PolyTime\n"
+            "import CslibFrontier.Tactic.PPT\n"
+            "import CslibFrontier.Tactic.PositivityLemma\n\n"
+            "-- by enc_len; commute_left [h]\n"
+            "theorem t : True := trivial\n"
+        )
+        found = self.check(text)
+        self.assertEqual(
+            [(f.line, f.kind, f.name) for f in found],
+            [
+                (2, "import", "CslibFrontier.Tactic.EncLen"),
+                (3, "import", "CslibFrontier.Tactic.CommuteLeft"),
+            ],
+        )
 
     def test_field_simp_does_not_match_unrelated_simp_before_list_literal(self) -> None:
         text = (

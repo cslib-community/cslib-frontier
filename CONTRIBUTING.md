@@ -593,7 +593,8 @@ The manuals' pages fall into three groups.
 - **Registries** are kept current: the
   [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md), checked by
   `scripts/check_hardness_assumptions.py`; the
-  [bibliography and pinned revisions](manual/sources.md); and the
+  [tactics registry](manual/tactics-registry.md), checked by `scripts/check_tactic_registry.py`;
+  the [bibliography and pinned revisions](manual/sources.md); and the
   [results inventory](results/README.md). A PR that changes a fact a registry records updates
   the registry in the same change.
 - **Procedure pages** are updated only when a procedure or role changes: `manual/workflows/` and

@@ -240,7 +240,8 @@ for the whole PR and in a few lines each, with declaration names:
    - *Facts:* steps that the library, CSLib, Mathlib or another proof already has. Name the searches.
    - *Tactics:* the same route and the same steps in fewer lines. Try one `simp`, `grind`, `omega`,
      `fun_prop` or similar call for a run of `have`, `rw`, `exact` and `simp only` steps; the library's
-     [own tactics](../manual/design-and-assurance/automation.md#find-the-tactic-for-a-goal); `<;>` or
+     [own tactics](../manual/tactics-registry.md) (with background examples in
+     [automation.md](../manual/design-and-assurance/automation.md)); `<;>` or
      `all_goals` for cases closed alike; `rintro` and `obtain` patterns; inlining a `have` used once;
      tagging a lemma that is rewritten with again and again. Plumbing that is needed can still be
      short.

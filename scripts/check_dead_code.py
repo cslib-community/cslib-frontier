@@ -30,11 +30,12 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
 
 2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
    `CslibFrontierKiCadTests/`).
-   Flags plain private `import Mathlib.Tactic.<X>` lines for single-tactic modules when none of
-   the tactics, attributes, simp sets, or implicit dischargers provided by `<X>` appears in
-   uncommented, non-string code outside the import header. Skips `public import`, `meta import`,
-   `import all`, import lines carrying `-- shake: keep`, files carrying `-- shake: keep-all`,
-   and import-only re-export hub files.
+   Flags plain private `import Mathlib.Tactic.<X>` and pure single-tactic
+   `import CslibFrontier.Tactic.<X>` lines when none of the tactics, attributes, simp sets, helper
+   lemmas, or implicit dischargers provided by `<X>` appears in uncommented, non-string code
+   outside the import header. Skips `public import`, `meta import`, `import all`, import lines
+   carrying `-- shake: keep`, files carrying `-- shake: keep-all`, and import-only re-export hub
+   files.
 
 In the default `--base REF` mode (default `origin/main`), the check compares the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
@@ -319,7 +320,135 @@ TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
         "`zify`",
         _tactic_pat("zify", "zify_simps", "qify", "Tactic.Zify"),
     ),
+    # Pure/self-contained `CslibFrontier.Tactic.*` modules whose syntax, simp sets, and exported
+    # helper lemmas can be checked syntactically without false positives.
+    # Intentionally omitted `CslibFrontier.Tactic.*` modules:
+    # - Internal helper libraries (not user-facing tactics): `BindChain`, `CertificatePreparation`,
+    #   `FailureNote`.
+    # - Modules that register global/scoped `fun_prop`, Aesop, `simp`, or `positivity` extensions
+    #   or re-export domain rule libraries used without naming the tactic: `Degree`, `FOOperator`,
+    #   `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`,
+    #   `RealizePPT`, `Space`, `ValidProg`.
+    "CslibFrontier.Tactic.CircuitBound": (
+        "`circuit_bound` / `circuit_simps`",
+        _tactic_pat(
+            "circuit_bound", "circuit_simps",
+            "dite_le_max", "forall_mem_ofFn", "sum_map_le_length_mul",
+            "Tactic.CircuitBound",
+        ),
+    ),
+    "CslibFrontier.Tactic.CommuteLeft": (
+        "`commute_left`",
+        _tactic_pat("commute_left", "Tactic.CommuteLeft"),
+    ),
+    "CslibFrontier.Tactic.ENNRealToReal": (
+        "`ennreal_to_real` / `ennreal_toReal`",
+        _tactic_pat(
+            "ennreal_to_real", "ennreal_to_real_side", "ennreal_toReal",
+            "toReal_ite", "Tactic.ENNRealToReal",
+        ),
+    ),
+    "CslibFrontier.Tactic.EncLen": (
+        "`enc_len`",
+        _tactic_pat("enc_len", "Tactic.EncLen"),
+    ),
+    "CslibFrontier.Tactic.FinIndex": (
+        "`fin_index` / `fin_index_simps`",
+        _tactic_pat("fin_index", "fin_index_simps", "Tactic.FinIndex"),
+    ),
+    "CslibFrontier.Tactic.FinsetCard": (
+        "`finset_card`",
+        _tactic_pat("finset_card", "Tactic.FinsetCard"),
+    ),
+    "CslibFrontier.Tactic.Fits": (
+        "`fits`",
+        _tactic_pat("fits", "wram_arith", "Tactic.Fits"),
+    ),
+    "CslibFrontier.Tactic.GameHop": (
+        "`game_trans` / `peel_binds`",
+        _tactic_pat(
+            "game_trans", "peel_binds",
+            "coe_advantage_triangle_add",
+            "succProbability_le_of_advantage_pure_false_le",
+            "coe_succProbability_le_of_advantage_pure_false_le",
+            "coe_advantage_bind_le_of_support",
+            "coe_advantage_runStatelessOracle_le_of_support",
+            "closeTo_runStatelessOracle",
+            "runStatelessOracle_congr_on_support",
+            "runStatelessOracle_comm",
+            "Tactic.GameHop",
+        ),
+    ),
+    "CslibFrontier.Tactic.LRATTauto": (
+        "`lrat_tauto`",
+        _tactic_pat("lrat_tauto", "Tactic.LRATTauto"),
+    ),
+    "CslibFrontier.Tactic.LinarithCast": (
+        "`cast_linarith` / `cast_nlinarith`",
+        _tactic_pat("cast_linarith", "cast_nlinarith", "castToField", "Tactic.LinarithCast"),
+    ),
+    "CslibFrontier.Tactic.OptionMatch": (
+        "`option_match_to_elim`",
+        _tactic_pat("option_match_to_elim", "Tactic.OptionMatch"),
+    ),
+    "CslibFrontier.Tactic.PMFSwap": (
+        "`pmf_swap` / `pmf_hoist`",
+        _tactic_pat("pmf_swap", "pmf_hoist", "Tactic.PMFSwap"),
+    ),
+    "CslibFrontier.Tactic.Realize": (
+        "`realize`",
+        _tactic_pat("realize", "realizeDict", "realizeDictWith", "elabRealize", "Tactic.Realize"),
+    ),
+    "CslibFrontier.Tactic.StrideOmega": (
+        "`stride_omega`",
+        _tactic_pat(
+            "stride_omega", "wram_arith",
+            "mul_add_le_of_lt", "mul_trichotomy",
+            "two_mul_pow_le_of_lt", "two_pow_trichotomy",
+            "Tactic.StrideOmega",
+        ),
+    ),
+    "CslibFrontier.Tactic.SuppCases": (
+        "`supp_cases` / `supp_norm`",
+        _tactic_pat(
+            "supp_cases", "supp_norm",
+            "mem_support_ite_iff", "mem_support_dite_iff", "mem_supportWith_ite_iff",
+            "Tactic.SuppCases",
+        ),
+    ),
+    "CslibFrontier.Tactic.Synthesis": (
+        "`synthesis_available` / `synthesis_step`",
+        _tactic_pat("synthesis_available", "synthesis_step", "Tactic.Synthesis"),
+    ),
+    "CslibFrontier.Tactic.UniformRelabel": (
+        "`relabel_uniform` / `drop_uniform`",
+        _tactic_pat(
+            "relabel_uniform", "drop_uniform",
+            "uniformOfFintype_map_bijective", "bind_const_of_eq",
+            "Tactic.UniformRelabel",
+        ),
+    ),
+    "CslibFrontier.Tactic.UpdateSimp": (
+        "`update_simp`",
+        _tactic_pat(
+            "update_simp", "reduceUpdateStep",
+            "ite_update_of_ne", "ite_update_else_same_of_ne",
+            "ite_update_then_of_ne", "ite_update_else_of_ne",
+            "ite_update_then_of_eq", "ite_update_else_of_eq",
+            "Tactic.UpdateSimp",
+        ),
+    ),
+    "CslibFrontier.Tactic.WramOmega": (
+        "`wram_omega` / `wram_arith`",
+        _tactic_pat("wram_omega", "wram_omega_silent", "wram_arith", "Tactic.WramOmega"),
+    ),
 }
+
+_TACTIC_IMPORT_PREFIXES = ("Mathlib.Tactic.", "CslibFrontier.Tactic.")
+
+
+def _has_tracked_tactic_prefix(text: str) -> bool:
+    return any(prefix in text for prefix in _TACTIC_IMPORT_PREFIXES)
 
 
 @dataclass(frozen=True)
@@ -567,8 +696,8 @@ def unused_tactic_imports(
     *,
     syntax: str | None = None,
 ) -> list[Finding]:
-    """Return clearly unused single-tactic `import Mathlib.Tactic.*` lines in a source file."""
-    if "Mathlib.Tactic." not in text:
+    """Return clearly unused single-tactic imports (`Mathlib.Tactic.*` / `CslibFrontier.Tactic.*`)."""
+    if not _has_tracked_tactic_prefix(text):
         return []
     if _SHAKE_KEEP_ALL_RE.search(text):
         return []
@@ -709,7 +838,7 @@ def scan_text(
     need_imports = (
         check_imports
         and rel.startswith(CHECKED_ROOTS)
-        and "Mathlib.Tactic." in text
+        and _has_tracked_tactic_prefix(text)
         and not _SHAKE_KEEP_ALL_RE.search(text)
     )
     if not need_private and not need_imports:

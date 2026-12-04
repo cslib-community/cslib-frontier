@@ -27,6 +27,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |
+| Look up a library tactic, command, or proof combinator | [Tactics, commands, and proof combinators](tactics-registry.md) |
 | Look up a command or term | [Commands and vocabulary](COMMANDS.md) |
 | Coordinate implementation and review | [Participant and reviewer procedures](workflows/agent-operations.md) |
 | Direct agents as their human operator | [Agent Operator's Manual](AGENT_OPERATORS.md) |
@@ -51,7 +52,7 @@ how the modules depend on each other and how the library has grown.
 | `Logics/` | [Proof complexity](circuits-logic-and-other-models/proof-systems.md) and [finite-model logic](circuits-logic-and-other-models/finite-model-logic.md), with [fixed-point and transitive-closure examples](../CslibFrontierTests/FOOperators.lean) and [Immerman–Vardi](../CslibFrontier/Computability/Complexity/ImmermanVardi.lean). |
 | `MachineLearning/` | [Learning and property testing](circuits-logic-and-other-models/learning-and-testing.md). |
 | `GameTheory/` | [Strategic games](algorithms-and-memory/strategic-games.md) and [mechanism design](algorithms-and-memory/mechanism-design.md). |
-| `Tactic/` | [Proof automation](design-and-assurance/automation.md). |
+| `Tactic/` | [Tactics registry](tactics-registry.md) (maintained) and [proof automation](design-and-assurance/automation.md) (background examples). |
 | `Foundations/` | [General mathematics](../CslibFrontier/Foundations/) used by the other areas, including combinatorics, Boolean analysis and number theory. |
 
 The deterministic polynomial-time examples build on Christian Reitwiessner's tidy machine
