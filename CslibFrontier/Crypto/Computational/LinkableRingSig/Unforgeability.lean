@@ -74,7 +74,12 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 4. **EUF-CMA & Linkability**: EUF-CMA freshness forbids `Sign`-programmed verification queries,
    forcing `ring[t] ∈ pkList`. In linkability, `sigs.length > corruptKeys.length +
    signedHonestKeys.dedup.length` guarantees an unaccounted key image `I ∉ KnownKeyImages`, which
-   similarly rules out `Sign` queries and corrupted keys, forcing `ring[t] ∈ pkList`.
+5. **Model scope vs. Liu–Wei–Wong (2004):** Unlike full ad-hoc ring EUF-CMA with an adaptive
+   `Corrupt` oracle, `lsagEufCmaAccept` restricts forged rings to honest setup keys
+   (`fg.ring.all (fun pk => pkList.contains pk)` from `lsagKeysGen`, with no `Corrupt` oracle),
+   and `lsagLinkabilityAccept` models static witnessed corruptions via `lsagValidCorruptPairs`
+   (`pk = sk • g`) over `pkList ∪ corruptPks`. Moreover, the linkability tag base `h` is sampled
+   once at setup (`lsagTagBaseGen`) rather than hashed per ring as `H₂(ring)`.
 
 ## Main definitions
 
@@ -323,7 +328,8 @@ theorem lsagRestrictedWordROHandler_false (n : ℕ) (d : F.Desc) (m : ℕ) (hWor
   funext ⟨b, _⟩ st
   cases b <;> simp [lsagRestrictedWordROHandler]
 
-/-- EUF-CMA acceptance check on decoded forgery `fg` and final oracle state `st`. -/
+/-- EUF-CMA acceptance check on decoded forgery `fg` and final oracle state `st`, restricting
+forged rings to honest setup keys (`pkList`) with no unqueried honest `(ring, msg)` reuse. -/
 @[expose] def lsagEufCmaAccept (pkList : List (List Bool)) (fg : WordLSAGForge)
     (st : LSAGOracleState) (verifyOk : Bool) : Bool :=
   verifyOk && fg.ring.all (fun pk => pkList.contains pk) &&
@@ -346,7 +352,9 @@ theorem lsagRestrictedWordROHandler_false (n : ℕ) (d : F.Desc) (m : ℕ) (hWor
     (F.lsagVerifyWord d (chalBits n) hWord res.1.ring res.1.msg res.1.sig) res.2.table
   return lsagEufCmaAccept pkList res.1 res.2 ver.1
 
-/-- Asymptotic word-level LSAG EUF-CMA unforgeability against uniform oracle-PPT adversaries. -/
+/-- Asymptotic word-level LSAG honest-ring EUF-CMA unforgeability against uniform oracle-PPT
+adversaries (with adaptive `Hash` and `Sign` queries on honest `pkList`, no `Corrupt` oracle, and
+forged rings restricted to setup keys `pkList`). -/
 @[expose] def LSAGEufCmaSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGForge,
@@ -397,7 +405,8 @@ theorem lsagRestrictedWordROHandler_false (n : ℕ) (d : F.Desc) (m : ℕ) (hWor
     res.2.table
   return F.lsagLinkabilityAccept d pkList res.1 res.2 ver.1
 
-/-- Asymptotic word-level LSAG `t`-linkability against uniform oracle-PPT adversaries. -/
+/-- Asymptotic word-level LSAG `t`-linkability under static witnessed corruptions against uniform
+oracle-PPT adversaries (`lsagValidCorruptPairs` over `pkList ∪ corruptPks`). -/
 @[expose] def LSAGLinkableSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGLinkOut,
@@ -3265,55 +3274,58 @@ private theorem computableInPolyTime_lsagInsertForkTable :
         2 * kv.1.length + 2 * kv.2.length + 2 := by enc_len [encWordLSAGForkEntry_apply]
     enc_len [encBits_apply] at hkvL
 
-private abbrev LSAGEntriesIn (F : DecodablePrimeOrderGroupFamily) :=
-  F.Desc × List Bool × List Bool × List (List Bool) × List Bool ×
-    List (List Bool) × List (List Bool)
+@[ext]
+private structure LSAGEntriesIn (F : DecodablePrimeOrderGroupFamily) where
+  desc : F.Desc
+  tagBase : List Bool
+  keyImage : List Bool
+  ring : List (List Bool)
+  msg : List Bool
+  sWords : List (List Bool)
+  cWords : List (List Bool)
 
-private abbrev encLSAGEntriesIn (F : DecodablePrimeOrderGroupFamily) :
-    LSAGEntriesIn F ↪ List Bool :=
-  encProd F.encDesc (encProd encBits (encProd encBits (encProd (encList encBits)
-    (encProd encBits (encProd (encList encBits) (encList encBits))))))
+private enc_structure encLSAGEntriesIn (F : DecodablePrimeOrderGroupFamily) :
+    LSAGEntriesIn F where
+  desc : F.encDesc, tagBase : encBits, keyImage : encBits, ring : (encList encBits),
+  msg : encBits, sWords : (encList encBits), cWords : (encList encBits)
 
 private theorem computableInPolyTime_lsagIdealEntries (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun x : LSAGEntriesIn F =>
-        F.lsagIdealEntries x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
-          x.2.2.2.2.2.1 x.2.2.2.2.2.2)
+        F.lsagIdealEntries x.desc x.tagBase x.keyImage x.ring x.msg x.sWords x.cWords)
       (encLSAGEntriesIn F) (encList (encProd encBits encBits)) := by
   unfold lsagIdealEntries
-  have hrange : ComputableInPolyTime (fun x : LSAGEntriesIn F => List.range x.2.2.2.1.length)
+  have hrange : ComputableInPolyTime (fun x : LSAGEntriesIn F => List.range x.ring.length)
       (encLSAGEntriesIn F) (encList encUnary) := by fun_prop
   refine ComputableInPolyTime.mapWithInput hrange ?_
   have hpk : ComputableInPolyTime
-      (fun p : LSAGEntriesIn F × ℕ => p.1.2.2.2.1.getD p.2 [])
+      (fun p : LSAGEntriesIn F × ℕ => p.1.ring.getD p.2 [])
       (encProd (encLSAGEntriesIn F) encUnary) encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []
   have hs : ComputableInPolyTime
-      (fun p : LSAGEntriesIn F × ℕ => p.1.2.2.2.2.2.1.getD p.2 [])
+      (fun p : LSAGEntriesIn F × ℕ => p.1.sWords.getD p.2 [])
       (encProd (encLSAGEntriesIn F) encUnary) encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []
   have hc : ComputableInPolyTime
-      (fun p : LSAGEntriesIn F × ℕ => p.1.2.2.2.2.2.2.getD p.2 [])
+      (fun p : LSAGEntriesIn F × ℕ => p.1.cWords.getD p.2 [])
       (encProd (encLSAGEntriesIn F) encUnary) encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []
   have hstepIn : ComputableInPolyTime
       (fun p : LSAGEntriesIn F × ℕ =>
-        (⟨p.1.1, p.1.2.1, p.1.2.2.1, p.1.2.2.2.1.getD p.2 [],
-          p.1.2.2.2.2.2.1.getD p.2 [], p.1.2.2.2.2.2.2.getD p.2 []⟩ :
-          WordLSAGStepInput F))
+        (⟨p.1.desc, p.1.tagBase, p.1.keyImage, p.1.ring.getD p.2 [],
+          p.1.sWords.getD p.2 [], p.1.cWords.getD p.2 []⟩ : WordLSAGStepInput F))
       (encProd (encLSAGEntriesIn F) encUnary) (encWordLSAGStepInput F) := by fun_prop
   have hcommit := F.computableInPolyTime_lsagStepCommitWord.comp hstepIn
   have hans : ComputableInPolyTime
       (fun p : LSAGEntriesIn F × ℕ =>
-        p.1.2.2.2.2.2.2.getD ((p.2 + 1) % p.1.2.2.2.1.length) [])
+        p.1.cWords.getD ((p.2 + 1) % p.1.ring.length) [])
       (encProd (encLSAGEntriesIn F) encUnary) encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []
   have hptIn : ComputableInPolyTime
       (fun p : LSAGEntriesIn F × ℕ =>
-        let commit := F.lsagStepCommitWord p.1.1 p.1.2.1 p.1.2.2.1
-          (p.1.2.2.2.1.getD p.2 []) (p.1.2.2.2.2.2.1.getD p.2 [])
-          (p.1.2.2.2.2.2.2.getD p.2 [])
-        (⟨p.1.2.2.2.1, p.1.2.2.1, p.1.2.2.2.2.1, commit.1, commit.2⟩ : WordLSAGHashQuery))
+        let commit := F.lsagStepCommitWord p.1.desc p.1.tagBase p.1.keyImage
+          (p.1.ring.getD p.2 []) (p.1.sWords.getD p.2 []) (p.1.cWords.getD p.2 [])
+        (⟨p.1.ring, p.1.keyImage, p.1.msg, commit.1, commit.2⟩ : WordLSAGHashQuery))
       (encProd (encLSAGEntriesIn F) encUnary) encWordLSAGHashQuery := by fun_prop
   have hx := computableInPolyTime_lsagHashPointWord.comp hptIn
   exact hx.prod hans
@@ -3437,8 +3449,9 @@ private theorem computableInPolyTime_lsagForkSignDo (F : DecodablePrimeOrderGrou
       (fun p : LSAGForkStepInput F × WordLSAGSignBank =>
         let req := decoderWordLSAGSignReq.decode p.1.2.2.1.2
         let pk := req.ring.getD req.signerIdx []
-        (p.1.1.desc, p.1.1.tagBase, F.smul (p.1.1.desc, p.1.1.beta, pk),
-          req.ring, req.msg, p.2.sWords, p.2.cWords)) E (encLSAGEntriesIn F) by fun_prop)
+        (⟨p.1.1.desc, p.1.1.tagBase, F.smul (p.1.1.desc, p.1.1.beta, pk),
+          req.ring, req.msg, p.2.sWords, p.2.cWords⟩ : LSAGEntriesIn F)) E (encLSAGEntriesIn F) by
+    fun_prop)
   have htbl := computableInPolyTime_lsagInsertForkTable.comp
     (hent.prod (show ComputableInPolyTime
       (fun p : LSAGForkStepInput F × WordLSAGSignBank => p.1.2.2.2.table)
@@ -3582,13 +3595,14 @@ private theorem computableInPolyTime_lsagIdealEntries_parts (F : DecodablePrimeO
         WordLSAGSig)) (encLSAGPolyBoundIn F) encWordLSAGSig := by fun_prop
   have hent := (F.computableInPolyTime_lsagIdealEntries).comp (show ComputableInPolyTime
     (fun x : LSAGPolyBoundIn F =>
-      (x.1.desc, x.1.tagBase,
+      (⟨x.1.desc, x.1.tagBase,
         F.smul (x.1.desc, x.1.beta,
           (decoderWordLSAGSignReq.decode x.2.2.1).ring.getD
             (decoderWordLSAGSignReq.decode x.2.2.1).signerIdx []),
         (decoderWordLSAGSignReq.decode x.2.2.1).ring,
         (decoderWordLSAGSignReq.decode x.2.2.1).msg,
-        x.2.2.2.sWords, x.2.2.2.cWords)) (encLSAGPolyBoundIn F) (encLSAGEntriesIn F) by
+        x.2.2.2.sWords, x.2.2.2.cWords⟩ : LSAGEntriesIn F))
+    (encLSAGPolyBoundIn F) (encLSAGEntriesIn F) by
     fun_prop)
   have hmap : ComputableInPolyTime (fun x : LSAGPolyBoundIn F =>
       (F.lsagIdealEntries x.1.desc x.1.tagBase
@@ -7820,89 +7834,101 @@ noncomputable def lsagSampleIdealSign (F : DecodablePrimeOrderGroupFamily)
   let bank ← F.lsagSampleBank n d m ring.length
   return F.lsagSignIdealWithCoins d hWord keyImage ring msg bank.sWords bank.cWords table
 
-/-- Ideal signing parameters `(n, d, m, hWord, keyImage, ring, msg)`. -/
-abbrev LSAGSampleIdealSignParams (F : DecodablePrimeOrderGroupFamily) :=
-  ℕ × F.Desc × ℕ × List Bool × List Bool × List (List Bool) × List Bool
+/-- Ideal signing parameters `(secParam, desc, chalBits, tagBase, keyImage, ring, msg)`. -/
+@[ext]
+structure LSAGSampleIdealSignParams (F : DecodablePrimeOrderGroupFamily) where
+  /-- Security parameter. -/
+  secParam : ℕ
+  /-- Group family description. -/
+  desc : F.Desc
+  /-- Challenge bit-length. -/
+  chalBits : ℕ
+  /-- Linkability tag base word `h`. -/
+  tagBase : List Bool
+  /-- Key-image word `I`. -/
+  keyImage : List Bool
+  /-- Ring public-key list. -/
+  ring : List (List Bool)
+  /-- Message bit word. -/
+  msg : List Bool
 
 /-- Framed encoding of `LSAGSampleIdealSignParams`. -/
-abbrev encLSAGSampleIdealSignParams (F : DecodablePrimeOrderGroupFamily) :
-    LSAGSampleIdealSignParams F ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits
-    (encProd (encList encBits) encBits)))))
+enc_structure encLSAGSampleIdealSignParams (F : DecodablePrimeOrderGroupFamily) :
+    LSAGSampleIdealSignParams F where
+  secParam : encUnary, desc : F.encDesc, chalBits : encUnary, tagBase : encBits,
+  keyImage : encBits, ring : (encList encBits), msg : encBits
 
 /-- Input `(params, table)` for `lsagSampleIdealSign`. -/
-abbrev LSAGSampleIdealSignIn (F : DecodablePrimeOrderGroupFamily) :=
-  LSAGSampleIdealSignParams F × List (List Bool × List Bool)
+@[ext]
+structure LSAGSampleIdealSignIn (F : DecodablePrimeOrderGroupFamily) where
+  /-- Ideal signing parameters. -/
+  params : LSAGSampleIdealSignParams F
+  /-- Current random-oracle table. -/
+  table : List (List Bool × List Bool)
 
 /-- Framed encoding of `LSAGSampleIdealSignIn`. -/
-abbrev encLSAGSampleIdealSignIn (F : DecodablePrimeOrderGroupFamily) :
-    LSAGSampleIdealSignIn F ↪ List Bool :=
-  encProd (encLSAGSampleIdealSignParams F) encLSAGROTable
+enc_structure encLSAGSampleIdealSignIn (F : DecodablePrimeOrderGroupFamily) :
+    LSAGSampleIdealSignIn F where
+  params : (encLSAGSampleIdealSignParams F), table : encLSAGROTable
 
 /-- `lsagSampleIdealSign` is uniform strict PPT on encoded parameters and table. -/
 theorem isPPTOn_lsagSampleIdealSign (F : DecodablePrimeOrderGroupFamily) :
     IsPPTOn (encLSAGSampleIdealSignIn F) (encProd encWordLSAGSig encLSAGROTable)
-      (fun x => F.lsagSampleIdealSign x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2.1 x.1.2.2.2.2.1
-        x.1.2.2.2.2.2.1 x.1.2.2.2.2.2.2 x.2) := by
+      (fun x => F.lsagSampleIdealSign x.params.secParam x.params.desc x.params.chalBits
+        x.params.tagBase x.params.keyImage x.params.ring x.params.msg x.table) := by
   let E := encLSAGSampleIdealSignIn F
   have hbankArg : ComputableInPolyTime (fun x : LSAGSampleIdealSignIn F =>
-      (x.1.1, x.1.2.1, x.1.2.2.1, x.1.2.2.2.2.2.1.length))
+      (x.params.secParam, x.params.desc, x.params.chalBits, x.params.ring.length))
       E (encProd encUnary (encProd F.encDesc (encProd encUnary encUnary))) := by fun_prop
   have hbank := F.isPPTOn_lsagSampleBank.preprocess hbankArg
   let E1 := encProd E encWordLSAGSignBank
   have hc0 : ComputableInPolyTime
-      (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank => p.2.cWords.getD 0 [])
-      E1 encBits :=
+      (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank => p.2.cWords.getD 0 []) E1 encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) []
-  have htake : ComputableInPolyTime
-      (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-        p.2.sWords.take p.1.1.2.2.2.2.2.1.length)
-      E1 (encList encBits) :=
+  have htake : ComputableInPolyTime (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
+      p.2.sWords.take p.1.params.ring.length) E1 (encList encBits) :=
     ComputableInPolyTime.listTakeWithInput (by fun_prop) (by fun_prop)
-  have hsig : ComputableInPolyTime
-      (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-        (⟨p.1.1.2.2.2.2.1, p.2.cWords.getD 0 [],
-          p.2.sWords.take p.1.1.2.2.2.2.2.1.length⟩ : WordLSAGSig))
-      E1 encWordLSAGSig := by fun_prop
+  have hsig : ComputableInPolyTime (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
+      (⟨p.1.params.keyImage, p.2.cWords.getD 0 [], p.2.sWords.take p.1.params.ring.length⟩ :
+        WordLSAGSig)) E1 encWordLSAGSig := by fun_prop
   have hent := F.computableInPolyTime_lsagIdealEntries.comp (show ComputableInPolyTime
     (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-      (p.1.1.2.1, p.1.1.2.2.2.1, p.1.1.2.2.2.2.1, p.1.1.2.2.2.2.2.1,
-        p.1.1.2.2.2.2.2.2, p.2.sWords, p.2.cWords)) E1 (encLSAGEntriesIn F) by fun_prop)
+      (⟨p.1.params.desc, p.1.params.tagBase, p.1.params.keyImage, p.1.params.ring,
+        p.1.params.msg, p.2.sWords, p.2.cWords⟩ : LSAGEntriesIn F))
+    E1 (encLSAGEntriesIn F) by fun_prop)
   have hforkTbl := computableInPolyTime_lsagInsertForkTable.comp (hent.prod
     (show ComputableInPolyTime (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-      p.1.2.map fun kv => (⟨kv.1, kv.2, 0⟩ : WordLSAGForkEntry))
+      p.1.table.map fun kv => (⟨kv.1, kv.2, 0⟩ : WordLSAGForkEntry))
       E1 (encList encWordLSAGForkEntry) by fun_prop))
-  have htbl : ComputableInPolyTime
-      (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-        lsagInsertFreshTable (F.lsagIdealEntries p.1.1.2.1 p.1.1.2.2.2.1 p.1.1.2.2.2.2.1
-          p.1.1.2.2.2.2.2.1 p.1.1.2.2.2.2.2.2 p.2.sWords p.2.cWords) p.1.2)
+  have htbl : ComputableInPolyTime (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
+      lsagInsertFreshTable (F.lsagIdealEntries p.1.params.desc p.1.params.tagBase
+        p.1.params.keyImage p.1.params.ring p.1.params.msg p.2.sWords p.2.cWords) p.1.table)
       E1 (encList (encProd encBits encBits)) := by
     refine ComputableInPolyTime.of_enc_eq (by fun_prop : ComputableInPolyTime
       (fun p : LSAGSampleIdealSignIn F × WordLSAGSignBank =>
-        (lsagInsertForkTable (F.lsagIdealEntries p.1.1.2.1 p.1.1.2.2.2.1 p.1.1.2.2.2.2.1
-          p.1.1.2.2.2.2.2.1 p.1.1.2.2.2.2.2.2 p.2.sWords p.2.cWords)
-          (p.1.2.map fun kv => ⟨kv.1, kv.2, 0⟩)).map fun e => (e.point, e.ans))
+        (lsagInsertForkTable (F.lsagIdealEntries p.1.params.desc p.1.params.tagBase
+          p.1.params.keyImage p.1.params.ring p.1.params.msg p.2.sWords p.2.cWords)
+          (p.1.table.map fun kv => ⟨kv.1, kv.2, 0⟩)).map fun e => (e.point, e.ans))
       E1 (encList (encProd encBits encBits))) ?_
     intro p
-    have h := lsagInsertForkTable_eraseTags
-      (F.lsagIdealEntries p.1.1.2.1 p.1.1.2.2.2.1 p.1.1.2.2.2.2.1 p.1.1.2.2.2.2.2.1
-        p.1.1.2.2.2.2.2.2 p.2.sWords p.2.cWords)
-      (p.1.2.map fun kv => ⟨kv.1, kv.2, 0⟩)
-    have hmap : ((p.1.2.map fun kv : List Bool × List Bool => (⟨kv.1, kv.2, 0⟩ :
-        WordLSAGForkEntry)).map fun e => (e.point, e.ans)) = p.1.2 := by
+    have h := lsagInsertForkTable_eraseTags (F.lsagIdealEntries p.1.params.desc
+      p.1.params.tagBase p.1.params.keyImage p.1.params.ring p.1.params.msg
+      p.2.sWords p.2.cWords) (p.1.table.map fun kv => ⟨kv.1, kv.2, 0⟩)
+    have hmap : ((p.1.table.map fun kv : List Bool × List Bool => (⟨kv.1, kv.2, 0⟩ :
+        WordLSAGForkEntry)).map fun e => (e.point, e.ans)) = p.1.table := by
       simp [List.map_map, Function.comp_def]
     rw [hmap] at h
     exact congrArg (encList (encProd encBits encBits)) h.symm
   have hcomb : IsPPTOn E (encProd encWordLSAGSig (encList (encProd encBits encBits)))
       (fun x => (fun b =>
-        ((⟨x.1.2.2.2.2.1, b.cWords.getD 0 [], b.sWords.take x.1.2.2.2.2.2.1.length⟩ :
+        ((⟨x.params.keyImage, b.cWords.getD 0 [], b.sWords.take x.params.ring.length⟩ :
             WordLSAGSig),
-          lsagInsertFreshTable (F.lsagIdealEntries x.1.2.1 x.1.2.2.2.1 x.1.2.2.2.2.1
-            x.1.2.2.2.2.2.1 x.1.2.2.2.2.2.2 b.sWords b.cWords) x.2)) <$>
-        F.lsagSampleBank x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2.2.2.1.length) :=
+          lsagInsertFreshTable (F.lsagIdealEntries x.params.desc x.params.tagBase
+            x.params.keyImage x.params.ring x.params.msg b.sWords b.cWords) x.table)) <$>
+        F.lsagSampleBank x.params.secParam x.params.desc x.params.chalBits
+          x.params.ring.length) :=
     hbank.map_with (hsig.prod htbl)
-  exact hcomb.congr fun x => by
-    simp [lsagSampleIdealSign, lsagSignIdealWithCoins]
+  exact hcomb.congr fun x => by simp [lsagSampleIdealSign, lsagSignIdealWithCoins]
 
 /-- Statistical closeness of `lsagSampleIdealSign` to ideal signing `lsagSignIdeal` for nonempty
 rings (`ring.length / 2 ^ n`). -/
@@ -7994,7 +8020,7 @@ theorem length_lsagSampleIdealSign_table_le (F : DecodablePrimeOrderGroupFamily)
         (encLSAGROTable tbl').length ≤
           (encLSAGROTable table).length +
             C * ((encLSAGSampleIdealSignParams F
-              (n, d, m, hWord, keyImage, ring, msg)).length + 1) ^ D := by
+              ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) ^ D := by
   obtain ⟨cb, db, hbankL⟩ := F.isPPTOn_lsagSampleBank.length_le
   obtain ⟨ce, de, hentL⟩ := F.computableInPolyTime_lsagIdealEntries.polyBounded_length.exists_le
   refine ⟨ce * (20 * (cb + 1) * 12 ^ db) ^ de, de * max 1 db,
@@ -8006,26 +8032,26 @@ theorem length_lsagSampleIdealSign_table_le (F : DecodablePrimeOrderGroupFamily)
   have hbIn : (encProd encUnary (encProd F.encDesc (encProd encUnary encUnary))
       (n, d, m, ring.length)).length + 1 ≤
       12 * ((encLSAGSampleIdealSignParams F
-        (n, d, m, hWord, keyImage, ring, msg)).length + 1) := by
+        ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) := by
     have hrl : ring.length ≤ (encList encBits ring).length := length_le_length_encList encBits ring
-    enc_len [encUnary_apply, encLSAGSampleIdealSignParams]
+    enc_len [encUnary_apply, encLSAGSampleIdealSignParams_apply]
   have hbl : (encWordLSAGSignBank bank).length ≤
       cb * (12 * ((encLSAGSampleIdealSignParams F
-        (n, d, m, hWord, keyImage, ring, msg)).length + 1)) ^ db :=
+        ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1)) ^ db :=
     (hbankL (n, d, m, ring.length) bank hbank).trans
       (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left hbIn db))
   have hel : (encLSAGEntriesIn F
-      (d, hWord, keyImage, ring, msg, bank.sWords, bank.cWords)).length + 1 ≤
+      ⟨d, hWord, keyImage, ring, msg, bank.sWords, bank.cWords⟩).length + 1 ≤
       10 * ((encLSAGSampleIdealSignParams F
-        (n, d, m, hWord, keyImage, ring, msg)).length + 1) +
+        ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) +
         10 * (encWordLSAGSignBank bank).length := by
-    enc_len [encWordLSAGSignBank_apply, encLSAGSampleIdealSignParams]
+    enc_len [encWordLSAGSignBank_apply, encLSAGSampleIdealSignParams_apply, encLSAGEntriesIn_apply]
   have heLen : (encList (encProd encBits encBits)
       (F.lsagIdealEntries d hWord keyImage ring msg bank.sWords bank.cWords)).length ≤
       ce * (20 * (cb + 1) * 12 ^ db) ^ de *
         ((encLSAGSampleIdealSignParams F
-          (n, d, m, hWord, keyImage, ring, msg)).length + 1) ^ (de * max 1 db) :=
-    (hentL (d, hWord, keyImage, ring, msg, bank.sWords, bank.cWords)).trans
+          ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) ^ (de * max 1 db) :=
+    (hentL ⟨d, hWord, keyImage, ring, msg, bank.sWords, bank.cWords⟩).trans
       (lsagSampleIdealSign_nat_bound (by omega) hbl hel)
   exact (lsagInsertFreshTable_len_le _ table).trans (Nat.add_le_add_left heLen _)
 
@@ -8037,7 +8063,7 @@ theorem length_lsagSampleIdealSign_sig_le (F : DecodablePrimeOrderGroupFamily) :
         (ProbComp.eval (F.lsagSampleIdealSign n d m hWord keyImage ring msg table)).support →
         (encWordLSAGSig sig).length ≤
           C * ((encLSAGSampleIdealSignParams F
-            (n, d, m, hWord, keyImage, ring, msg)).length + 1) ^ D := by
+            ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) ^ D := by
   obtain ⟨cs, ds, hsOut⟩ := F.isPPTOn_lsagSampleIdealSign.length_le
   refine ⟨cs * 4 ^ ds, ds, fun n d m hWord keyImage ring msg table sig tbl' hmem => ?_⟩
   simp only [lsagSampleIdealSign, lsagSignIdealWithCoins, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -8050,17 +8076,17 @@ theorem length_lsagSampleIdealSign_sig_le (F : DecodablePrimeOrderGroupFamily) :
     simp only [lsagSampleIdealSign, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff]
     exact ⟨bank, hbank, rfl⟩
-  have h1 := hsOut ((n, d, m, hWord, keyImage, ring, msg), []) res0 hmem0
+  have h1 := hsOut ⟨⟨n, d, m, hWord, keyImage, ring, msg⟩, []⟩ res0 hmem0
   have h2 : (encWordLSAGSig sig).length ≤
       (encProd encWordLSAGSig (encList (encProd encBits encBits)) res0).length := by
     have hr0 : sig = res0.1 := by
       simpa only [res0, lsagSignIdealWithCoins] using hsig
     rw [hr0]
     enc_len
-  have h3 : (encLSAGSampleIdealSignIn F ((n, d, m, hWord, keyImage, ring, msg), [])).length + 1 ≤
+  have h3 : (encLSAGSampleIdealSignIn F ⟨⟨n, d, m, hWord, keyImage, ring, msg⟩, []⟩).length + 1 ≤
       4 * ((encLSAGSampleIdealSignParams F
-        (n, d, m, hWord, keyImage, ring, msg)).length + 1) := by
-    enc_len [encLSAGSampleIdealSignIn, encList_nil]
+        ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) := by
+    enc_len [encLSAGSampleIdealSignIn_apply, encList_nil]
   have h4 := h2.trans (h1.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left h3 ds)))
   simpa only [mul_pow, ← mul_assoc] using h4
 
@@ -10801,9 +10827,10 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Word-level LSAG signatures are EUF-CMA secure in the random-oracle model under `DiscreteLog`**
-(toward Liu–Wei–Wong, ACISP 2004). Any uniform oracle-PPT forger making adaptive `Hash` and
-`Sign` queries against `lsagKeysGen` and `lsagTagBaseGen` succeeds with negligible probability. -/
+/-- **Word-level LSAG signatures are honest-ring EUF-CMA secure in the random-oracle model under
+`DiscreteLog`** (toward Liu–Wei–Wong, ACISP 2004). Any uniform oracle-PPT forger making adaptive
+`Hash` and `Sign` queries against `lsagKeysGen` and `lsagTagBaseGen` (without a `Corrupt` oracle)
+produces a fresh forgery over a ring of setup keys `pkList` with negligible probability. -/
 theorem DiscreteLog.lsagEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}
@@ -10828,10 +10855,11 @@ theorem DiscreteLog.lsagEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     lsagTotalVerifyLen_le_encForge setup hDL hring hchal hchal_ord hchal_neg hdesc hprog
   simpa only [F.lsagEufCmaGame_eq_genericReal setup ringSize chalBits program] using hgen
 
-/-- **Word-level LSAG signatures are computationally `t`-linkable in the random-oracle model under
-`DiscreteLog`** (toward Liu–Wei–Wong, ACISP 2004). Any uniform oracle-PPT adversary returning
-valid corrupted `(pk, sk)` pairs and strictly more valid pairwise-unlinked signatures than
-`#corrupt + #signedHonest` succeeds with negligible probability. -/
+/-- **Word-level LSAG signatures are computationally `t`-linkable under static witnessed
+corruptions in the random-oracle model under `DiscreteLog`** (toward Liu–Wei–Wong, ACISP 2004).
+Any uniform oracle-PPT adversary returning valid witnessed `(pk, sk)` pairs
+(`lsagValidCorruptPairs`) and strictly more valid pairwise-unlinked signatures over `pkList ∪
+corruptPks` than `#corrupt + #signedHonest` succeeds with negligible probability. -/
 theorem DiscreteLog.lsagLinkableSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}

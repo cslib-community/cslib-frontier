@@ -438,8 +438,8 @@ private theorem lsagAnonSimHandler_signCall_isPPT :
       (fun p : LSAGAnonSimCtx F × (Bool × List Bool) × LSAGOracleState =>
         let req := decoderWordLSAGSignReq.decode p.2.1.2
         let opt := p.1.pkKeyImgs.find? fun kv => kv.1 == req.ring.getD req.signerIdx []
-        (⟨(p.1.secParam, p.1.desc, p.1.chalBits, p.1.tagBase, (opt.getD ([], [])).2,
-          req.ring, req.msg), p.2.2.table⟩ : F.LSAGSampleIdealSignIn))
+        (⟨⟨p.1.secParam, p.1.desc, p.1.chalBits, p.1.tagBase, (opt.getD ([], [])).2,
+          req.ring, req.msg⟩, p.2.2.table⟩ : F.LSAGSampleIdealSignIn))
       (encHandlerCall (encLSAGAnonSimCtx F) encBool encLSAGOracleState)
       F.encLSAGSampleIdealSignIn := by
     unfold encHandlerCall at hopt ⊢
@@ -513,7 +513,7 @@ private theorem lsagAnonSimHandler_growth {Cs Ds : ℕ}
       (sig, tbl') ∈ (F.lsagSampleIdealSign n d m hWord keyImage ring msg table).eval.support →
       (encList (encProd encBits encBits) tbl').length ≤
         (encList (encProd encBits encBits) table).length + Cs *
-          ((encLSAGSampleIdealSignParams F (n, d, m, hWord, keyImage, ring, msg)).length + 1) ^
+          ((encLSAGSampleIdealSignParams F ⟨n, d, m, hWord, keyImage, ring, msg⟩).length + 1) ^
             Ds)
     (ctx : LSAGAnonSimCtx F) (req : Bool × List Bool) (st : LSAGOracleState)
     {outWord : List Bool} {st' : LSAGOracleState}
@@ -522,12 +522,12 @@ private theorem lsagAnonSimHandler_growth {Cs Ds : ℕ}
       (fun k => ctx.forbidKeys.contains k) req st)).support) :
     (encLSAGOracleState st').length ≤ (encLSAGOracleState st).length +
       (10 * (req.2.length + 1) + 8 * ctx.chalBits +
-        2 * Cs * ((encLSAGSampleIdealSignParams F (ctx.secParam, ctx.desc, ctx.chalBits,
+        2 * Cs * ((encLSAGSampleIdealSignParams F ⟨ctx.secParam, ctx.desc, ctx.chalBits,
           ctx.tagBase, ((ctx.pkKeyImgs.find? fun p =>
             p.1 == (decoderWordLSAGSignReq.decode req.2).ring.getD
               (decoderWordLSAGSignReq.decode req.2).signerIdx []).getD ([], [])).2,
           (decoderWordLSAGSignReq.decode req.2).ring,
-          (decoderWordLSAGSignReq.decode req.2).msg)).length + 1) ^ Ds +
+          (decoderWordLSAGSignReq.decode req.2).msg⟩).length + 1) ^ Ds +
         8 * (encProd (encList encBits) encBits ((decoderWordLSAGSignReq.decode req.2).ring,
           (decoderWordLSAGSignReq.decode req.2).msg)).length +
         8 * ((decoderWordLSAGSignReq.decode req.2).ring.getD
@@ -543,12 +543,12 @@ private theorem lsagAnonSimHandler_growth {Cs Ds : ℕ}
       rw [hst]
       have htbl := hsTable _ _ _ _ _ _ _ _ _ _ hsign
       rw [Nat.mul_assoc 2 Cs]
-      generalize Cs * ((encLSAGSampleIdealSignParams F (ctx.secParam, ctx.desc, ctx.chalBits,
+      generalize Cs * ((encLSAGSampleIdealSignParams F ⟨ctx.secParam, ctx.desc, ctx.chalBits,
         ctx.tagBase, ((ctx.pkKeyImgs.find? fun p =>
           p.1 == (decoderWordLSAGSignReq.decode word).ring.getD
             (decoderWordLSAGSignReq.decode word).signerIdx []).getD ([], [])).2,
         (decoderWordLSAGSignReq.decode word).ring,
-        (decoderWordLSAGSignReq.decode word).msg)).length + 1) ^ Ds = Q at htbl ⊢
+        (decoderWordLSAGSignReq.decode word).msg⟩).length + 1) ^ Ds = Q at htbl ⊢
       enc_len [encLSAGOracleState_apply, encLSAGROTable]
     · rw [ProbComp.eval_pure, PMF.support_pure] at hmem
       obtain ⟨_, hst⟩ := Prod.mk.inj hmem
@@ -583,7 +583,7 @@ private theorem isPPTOn_runAnonSim {Caller α β : Type} {encC : Caller ↪ List
   let paramsOf : LSAGAnonSimCtx F × List Bool → LSAGSampleIdealSignParams F := fun (ctx, w) =>
     let req := decoderWordLSAGSignReq.decode w
     let opt := ctx.pkKeyImgs.find? fun p => p.1 == req.ring.getD req.signerIdx []
-    (ctx.secParam, ctx.desc, ctx.chalBits, ctx.tagBase, (opt.getD ([], [])).2, req.ring, req.msg)
+    ⟨ctx.secParam, ctx.desc, ctx.chalBits, ctx.tagBase, (opt.getD ([], [])).2, req.ring, req.msg⟩
   let growth : Caller → List Bool → ℕ := fun c w =>
     let ctx := mkCtx c
     let req := decoderWordLSAGSignReq.decode w
@@ -765,10 +765,10 @@ private theorem isPPTOn_lsagAnonTailSign {chalBits : ℕ → ℕ}
     hchal.comp (by fun_prop)
   exact F.isPPTOn_lsagSampleIdealSign.preprocess (show ComputableInPolyTime
     (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-      (⟨(q.1.1.1, q.1.1.2.1, chalBits q.1.1.1, q.1.1.2.2.2.1,
+      (⟨⟨q.1.1.1, q.1.1.2.1, chalBits q.1.1.1, q.1.1.2.2.2.1,
         ((q.1.2.find? fun p =>
           p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) []).getD
-          ([], [])).2, q.2.1.1.ring, q.2.1.1.msg), q.2.2.table⟩ : F.LSAGSampleIdealSignIn))
+          ([], [])).2, q.2.1.1.ring, q.2.1.1.msg⟩, q.2.2.table⟩ : F.LSAGSampleIdealSignIn))
     (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
         (encList (encProd encBits encBits)))
       (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
@@ -783,27 +783,6 @@ private theorem isPPTOn_lsagAnonTail {chalBits : ℕ → ℕ}
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState)) encBool
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
         F.lsagAnonToDDHTail chalBits adv bit q.1 q.2) := by
-  have hddh : ComputableInPolyTime
-      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => q.1.1)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
-        (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
-      (encWordDDHIn F.toPrimeOrderGroupFamily) := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => q.2)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
-        (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
-      (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState) := by fun_prop
-  have hfind : ComputableInPolyTime
-      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-        q.1.2.find? fun p =>
-          p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) [])
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
-        (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
-      (encSilentOption (encProd encBits encBits)) :=
-    ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)
   have hsig := F.isPPTOn_lsagAnonTailSign hchal bit
   have hp2Map : IsPPTOn
       (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
@@ -1957,13 +1936,13 @@ private theorem exists_lsagAnonDDHGuessBounds (setup : ℕ → PMF F.Desc) {chal
   obtain ⟨_, hrl, hml, _, _, hstl⟩ := lsagAnonChallenge_lens hc
   have hlen0 := hsOut n d (chalBits n) (F.encode d v) (F.encode d ki) chal.ring chal.msg
     tbl sigRes.1 sigRes.2 hmem
-  have hin : (encLSAGSampleIdealSignParams F (n, d, chalBits n, F.encode d v, F.encode d ki,
-      chal.ring, chal.msg)).length ≤ signInB n := by
+  have hin : (encLSAGSampleIdealSignParams F ⟨n, d, chalBits n, F.encode d v, F.encode d ki,
+      chal.ring, chal.msg⟩).length ≤ signInB n := by
     have hd_le := hd n d hdn
     have hv_le := helem n d hdn v
     have hki_le := helem n d hdn ki
     dsimp [signInB]
-    enc_len [encLSAGSampleIdealSignParams, encWordLSAGAnonChallenge_apply]
+    enc_len [encLSAGSampleIdealSignParams_apply, encWordLSAGAnonChallenge_apply]
   have hsig_le : (encWordLSAGSig sigRes.1).length ≤ sigLenB n :=
     hlen0.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) _))
   exact hGuess n stWord sigRes.1 hstl hsig_le
