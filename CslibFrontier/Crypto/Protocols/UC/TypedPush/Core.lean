@@ -35,7 +35,9 @@ Retirement of the legacy `UC.Push` definitions and migration of their downstream
 (`ucPushSystem` and `eval_pushExec_ucPushSystem*` in `PushProperties.lean`, together with
 `CslibFrontierTests.Crypto.UCPushExecution`, `CslibFrontierTests.Crypto.UCPushBridgeFuel`, and
 `CslibFrontierTests.Crypto.UCPushProperties`) onto `TypedSystem` is tracked in `#8377`
-(alongside `#10521`, owner `@karnseth`; follow-up phases port `ucPushSystem` onto `TypedSystem`
+(deferral record:
+https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7416720452,
+alongside `#10521`, owner `@karnseth`; follow-up phases port `ucPushSystem` onto `TypedSystem`
 before deleting `UC.Push`).
 
 ```

@@ -31,8 +31,10 @@ per-component state re-encoding (`StateSim`).
 `PushProperties.lean`) rather than compiling into `PushSystem` (which forces `κ`-indexed
 `Machine` / `closeProgram` wrapping, `Fin m` global addressing with runtime `Msg` casts, and
 `ControlFunction` bounce-to-`Z` fallback). Retirement of `UC.Push` and migration of its clients
-(`ucPushSystem`, `eval_pushExec_ucPushSystem*`) onto `TypedSystem` is tracked in `#8377` /
-`#10521` (owner `@karnseth`).
+(`ucPushSystem`, `eval_pushExec_ucPushSystem*`) onto `TypedSystem` is tracked in `#8377`
+(deferral record:
+https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7416720452,
+alongside `#10521`, owner `@karnseth`).
 
 ```
 +-----------------------------------------------------------------------------+
