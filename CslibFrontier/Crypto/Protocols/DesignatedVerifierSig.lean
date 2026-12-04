@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.FieldTheory.Finite.Basic
@@ -376,15 +377,8 @@ variable {q : ℕ} [Fact q.Prime] {G : Type*} [AddCommGroup G] [Module (ZMod q) 
 private theorem extract_branch {g pk : G} {c c' s s' : ZMod q}
     (hR : s • g - c • pk = s' • g - c' • pk) (hc : c ≠ c') :
     ((s - s') * (c - c')⁻¹) • g = pk := by
-  have hlin : (s - s') • g = (c - c') • pk := by
-    rw [sub_smul, sub_smul]
-    exact sub_eq_sub_iff_sub_eq_sub.mp hR
-  have hne : c - c' ≠ 0 := sub_ne_zero.mpr hc
-  calc
-    ((s - s') * (c - c')⁻¹) • g = (c - c')⁻¹ • (s - s') • g := by rw [mul_comm, mul_smul]
-    _ = (c - c')⁻¹ • (c - c') • pk := by rw [hlin]
-    _ = ((c - c')⁻¹ * (c - c')) • pk := by rw [← mul_smul]
-    _ = pk := by rw [inv_mul_cancel₀ hne, one_smul]
+  rw [mul_comm]
+  exact inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq (sub_eq_sub_iff_add_eq_add.mp hR).symm hc
 
 /-- **Two-fork witness extraction**: given two signatures `sig` and `sig'` recovering the same
 commitment pair `commitOfSig g pkS pkV` with distinct total challenges

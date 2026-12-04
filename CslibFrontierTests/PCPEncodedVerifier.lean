@@ -110,29 +110,29 @@ example (proof : List Bool) :
 -- Ordinary expressions preserve the raw and framed random-word encodings.
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
-    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encSilentOption (Edge.encoding encBool)) := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => let graph := p.1; graph.sampleEdge p.2)
-    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encSilentOption (Edge.encoding encBool)) := by
   polytime
 
 -- Cross both direct/let spellings with both supported automation tactics.
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
-    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encSilentOption (Edge.encoding encBool)) := by
   polytime
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => let graph := p.1; graph.sampleEdge p.2)
-    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encSilentOption (Edge.encoding encBool)) := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
     (encProd (Graph.encoding encBool) (encList encBool))
-      (encOption (Edge.encoding encBool)) :=
+      (encSilentOption (Edge.encoding encBool)) :=
   Graph.isPolyTime_sampleEdge (by fun_prop)
     (ComputableInPolyTime.listToBits.comp (by fun_prop))
 
@@ -150,7 +150,7 @@ example {C : Type} (enc : C ↪ List Bool) (graph : ℕ → Graph C)
     (hgraph : ComputableInPolyTime graph encUnary (Graph.encoding enc)) :
     ComputableInPolyTime
       (fun n => (graph (n + 1)).sampleEdge (List.replicate n true))
-      encUnary (encOption (Edge.encoding enc)) := by
+      encUnary (encSilentOption (Edge.encoding enc)) := by
   fail_if_success solve | clear hgraph; fun_prop
   polytime
 

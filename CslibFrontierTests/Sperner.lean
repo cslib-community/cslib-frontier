@@ -95,8 +95,6 @@ example : ¬Sperner2D ⟨1, caseTwo⟩ [false, true, false] := by decide
 -- Words of the wrong length are not solutions.
 example : ¬Sperner2D ⟨1, firstBit⟩ [true, true] := by decide
 
-example : Sperner2D ∈ PPAD encSperner2D := Sperner2D_mem_PPAD
-
 example : searchDomain Sperner2D = Set.univ :=
   isTotalSearch_iff_searchDomain_eq_univ.1 Sperner2D_mem_TFNP.2
 

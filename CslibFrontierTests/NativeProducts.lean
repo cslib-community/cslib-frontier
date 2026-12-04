@@ -72,7 +72,7 @@ example (empty : Empty ↪ List Bool) {f : ℕ → Fin 2 → ℕ} {T S : Fin 2 �
     convert h2 using 1 <;> funext n <;> simp only [Fin.sum_univ_two] <;> omega
 
 /-- Option input with an independent number retained by both handlers. -/
-def inputEncoding : ℕ × Option ℕ ↪ List Bool := encProd encUnary (encOption encUnary)
+def inputEncoding : ℕ × Option ℕ ↪ List Bool := encProd encUnary (encSilentOption encUnary)
 
 /-- The `some` handler combines the retained input and payload; `none` copies the retained input. -/
 def retained (q : ℕ × Option ℕ) : ℕ × ℕ := q.2.elim (q.1, q.1) (fun n => (q.1, n))
@@ -85,12 +85,12 @@ def retainedCost (q : ℕ × Option ℕ) : ℕ :=
 /-- A nonvacuous native certificate, with input retention and payload extraction charged. -/
 theorem retained_inO : ComputableInO retained inputEncoding (encProd encUnary encUnary)
     retainedCost retainedCost := by
-  have hvalue := ComputableInO.snd encUnary (encOption encUnary)
-  have hfst := ComputableInO.fst encUnary (encOption encUnary)
+  have hvalue := ComputableInO.snd encUnary (encSilentOption encUnary)
+  have hfst := ComputableInO.fst encUnary (encSilentOption encUnary)
   have hbody : ComputableInDegree
       (fun p : (ℕ × Option ℕ) × ℕ => (p.1.1, p.2))
       (encProd inputEncoding encUnary) (encProd encUnary encUnary) 1 1 := by
-    exact ((ComputableInDegree.fst encUnary (encOption encUnary)).comp
+    exact ((ComputableInDegree.fst encUnary (encSilentOption encUnary)).comp
       (ComputableInDegree.fst inputEncoding encUnary)).prod
       (ComputableInDegree.snd inputEncoding encUnary)
   have h := ComputableInO.optionElimWithInput
@@ -112,7 +112,7 @@ example (empty : Empty ↪ List Bool) :
       (fun p => (encProd encUnary empty p).length) :=
     (ComputableInDegree.of_finite _).inO_one
   have h := ComputableInO.optionElimWithInput (body := fun _ e => Empty.elim e)
-    (ComputableInO.const (encIn := encUnary) (encMid := encOption empty) none)
+    (ComputableInO.const (encIn := encUnary) (encMid := encSilentOption empty) none)
     (ComputableInDegree.id' (enc := encUnary)).inO_one hb
   convert h using 1 <;> funext n <;> simp only [Option.elim_none] <;> omega
 

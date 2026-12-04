@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
@@ -546,22 +547,6 @@ variable {G M : Type*} {q : ℕ} [Fact q.Prime] [AddCommGroup G] [Module (ZMod q
 @[expose] def extractDlog (r₁ c₁ r₂ c₂ : ZMod q) : ZMod q :=
   (c₁ - c₂)⁻¹ * (r₂ - r₁)
 
-private theorem extractDlog_smul_eq {g y : G} {r₁ c₁ r₂ c₂ : ZMod q}
-    (heq : r₁ • g + c₁ • y = r₂ • g + c₂ • y) (hne : c₁ ≠ c₂) :
-    extractDlog r₁ c₁ r₂ c₂ • g = y := by
-  have hdiff : (c₁ - c₂) • y = (r₂ - r₁) • g := by
-    rw [sub_smul, sub_smul]
-    have h := congrArg (fun v => v - r₁ • g - c₂ • y) heq
-    rw [show r₁ • g + c₁ • y - r₁ • g - c₂ • y = c₁ • y - c₂ • y by abel,
-      show r₂ • g + c₂ • y - r₁ • g - c₂ • y = r₂ • g - r₁ • g by abel] at h
-    exact h
-  have hinv : c₁ - c₂ ≠ 0 := sub_ne_zero.mpr hne
-  calc extractDlog r₁ c₁ r₂ c₂ • g
-      = (c₁ - c₂)⁻¹ • ((r₂ - r₁) • g) := by rw [extractDlog, mul_smul]
-    _ = (c₁ - c₂)⁻¹ • ((c₁ - c₂) • y) := by rw [hdiff]
-    _ = ((c₁ - c₂)⁻¹ * (c₁ - c₂)) • y := by rw [smul_smul]
-    _ = y := by rw [inv_mul_cancel₀ hinv, one_smul]
-
 /-- **Parallel OR-branch special soundness:** two signatures sharing the same reconstructed
 commitments `(a', b')` under `(g, pk, z)` with distinct total challenges
 `sig₁.omega + sig₁.delta ≠ sig₂.omega + sig₂.delta` yield an explicit discrete logarithm of either
@@ -576,9 +561,9 @@ theorem extract_witness_of_fork {g pk z : G} {sig₁ sig₂ : Signature q}
   by_cases hω : sig₁.omega = sig₂.omega
   · right
     have hδ : sig₁.delta ≠ sig₂.delta := fun h => hchal (by rw [hω, h])
-    exact ⟨hδ, extractDlog_smul_eq (congrArg CommitPair.b hrecon) hδ⟩
+    exact ⟨hδ, inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq (congrArg CommitPair.b hrecon) hδ⟩
   · left
-    exact ⟨hω, extractDlog_smul_eq (congrArg CommitPair.a hrecon) hω⟩
+    exact ⟨hω, inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq (congrArg CommitPair.a hrecon) hω⟩
 
 /-- Reprogrammed-oracle form of `extract_witness_of_fork` for two accepting signatures under
 oracles `H₁, H₂` with distinct hash outputs at the shared reconstructed commitment pair. -/

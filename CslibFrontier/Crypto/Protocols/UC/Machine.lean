@@ -252,7 +252,8 @@ private theorem closeEval_bind_eq_zero {p : ProbOracleComp OracleSpec.empty α}
   · rw [PMF.mem_support_iff, not_not] at ha
     exact mul_eq_zero_of_left ha _
 
-private theorem runFrom_query_inl (M : Machine I E) (k : ℕ) (s : M.State) :
+/-- A private uniform-choice query samples uniformly and leaves the machine's state unchanged. -/
+theorem runFrom_query_inl (M : Machine I E) (k : ℕ) (s : M.State) :
     M.runFrom (OracleComp.query (.inl k)) s =
       (fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
   (OracleComp.run_interpret_query M.handler (.inl k) s).trans
