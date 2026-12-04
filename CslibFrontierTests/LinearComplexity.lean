@@ -171,7 +171,6 @@ theorem certPeriod4_check : certPeriod4.check = true := by decide +kernel
 theorem linearComplexity_period4 : linearComplexity (periodicSeq 4 1) = 4 :=
   (certPeriod4.linearComplexity_eq certPeriod4_check).trans (by decide +kernel)
 
-
 theorem minpoly_period4 : minpoly (periodicSeq 4 1) = polyOfCode 0b10001 :=
   certPeriod4.minpoly_eq certPeriod4_check
 
@@ -185,10 +184,6 @@ theorem period4_complete :
     (by decide) (by decide)
   rw [minpoly_period4, polyOfCode_injective.eq_iff] at hpoly
   exact ⟨rows, hpoly ▸ h⟩
-
-/-- `certPeriod4` is a certificate of the promised form. -/
-example : ∃ rows, (⟨4, 1, 0b10001, rows⟩ : PeriodicMinpolyCert).check = true :=
-  ⟨certPeriod4.rows, certPeriod4_check⟩
 
 /-! ### Finite prefixes of the sum -/
 
