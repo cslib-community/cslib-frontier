@@ -42,7 +42,7 @@ Its ideal collision bound multiplies `1 / |Y|` by the number of unordered pairs.
   `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 * `Cslib.Crypto.UHF.eval_multiQueryExperiment_xorHash_le_prfAdvantage`: the finite multi-query
   bound, with `Q.choose 2` in the ideal-table term (its strict PPT word wrapper, law equality, and
-  asymptotic multi-query security live in
+  concrete Exercise 7.28 bound live in
   `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 
 ## References
@@ -185,8 +185,8 @@ theorem eval_collisionExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ
 
 /-- A finite-game step toward Exercise 7.28 ([BonehShoup2023], v0.6, p. 285). The explicit
 wrapper uses at most `Q * ℓ` queries. Its ideal-table loss is `Q.choose 2 / |Y|` because a
-collision uses one unordered pair. For the strict PPT word version and asymptotic theorem, see
-`CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
+collision uses one unordered pair. For the strict PPT word version and concrete Exercise 7.28 bound,
+see `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
 theorem eval_multiQueryExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ → Y)
     (A : ProbComp (List {xs : List X // xs.length ≤ ℓ})) {Q : ℕ}
     (hQ : ∀ ms ∈ (ProbComp.eval A).support, ms.length ≤ Q) :

@@ -56,8 +56,6 @@ For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, 
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordMultiQueryReduction`: its `Q * ℓ` query budget.
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the direct
   multi-query advantage bound with an unordered-pair ideal term (Boneh–Shoup Exercise 7.28).
-* `Cslib.Crypto.UHF.isMultiQueryUHF_xorHashWordFamily`: unregistered asymptotic multi-query
-  corollary proved directly via `xorHashWordMultiQueryReduction`.
 -/
 
 public section
@@ -669,45 +667,5 @@ theorem isComputationalUHF_xorHashWordFamily {ℓ blockWidth width : ℕ → ℕ
     ((hPRF.secure _ (isOraclePPT_xorHashWordCollisionReduction hℓ hb
       (hPRF.outLen_polyTime hinput) hA)).add hout)
     (succProbability_xorHashWordFamily_le family hPRF.length_eq A)
-
-/-- Unregistered asymptotic multi-query security corollary proved directly through
-`xorHashWordMultiQueryReduction`. Its conclusion equals
-`(isComputationalUHF_xorHashWordFamily hPRF hℓ hb hout).isMultiQueryUHF`
-`ComputableInPolyTime.id'.isPPTOn` (Theorem 7.6 and `IsComputationalUHF.isMultiQueryUHF`),
-and the direct proof route goes through the Exercise 7.28 bound
-`succProbability_multiQueryGame_xorHashWordFamily_le` and certified
-`xorHashWordMultiQueryReduction` (the tighter reduction step without `Q² / 2` overhead) as
-the asymptotic consumer witnessing `xorHashMultiQueryReduction`. -/
-theorem isMultiQueryUHF_xorHashWordFamily {ℓ blockWidth width : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hPRF : PseudorandomFunctionOver (fun n => ℓ n + blockWidth n) width family)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hb : ComputableInPolyTime blockWidth encUnary encUnary)
-    (hout : Negligible (fun n => ((2 : ℝ≥0) ^ width n)⁻¹)) :
-    IsMultiQueryUHF encUnary (encList encBits) (fun n => pure n)
-      (fun _ n => xorHashWordValid (ℓ n) (blockWidth n))
-      (fun _ => xorHashWordFamily ℓ blockWidth width family) := by
-  refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
-  obtain ⟨ca, da, ha⟩ := hA.length_le
-  let Q (n : ℕ) := ca * (2 * n + 1 + n + 1) ^ da
-  have hQ : ComputableInPolyTime Q encUnary encUnary := by
-    dsimp only [Q]
-    fun_prop
-  have hpoly : PolynomiallyBounded (fun n => Q n ^ 2) := by
-    dsimp only [Q]
-    fun_prop
-  have hinput : ComputableInPolyTime (fun n => ℓ n + blockWidth n) encUnary encUnary := by fun_prop
-  have hB := isOraclePPT_xorHashWordMultiQueryReduction hℓ hb (hPRF.outLen_polyTime hinput) hQ hA
-  have hid := hout.polynomiallyBounded_mul hpoly
-  refine negligible_of_le ((hPRF.secure _ hB).add hid) fun n => ?_
-  have hlen (ms : List (List (List Bool))) (hms : ms ∈ (ProbComp.eval (A (n, n))).support) :
-      ms.length ≤ Q n := by
-    have houtputLen := ha (n, n) ms hms
-    simp only [length_encProd, encUnary_apply, List.length_replicate] at houtputLen
-    exact (length_le_length_encList (encList encBits) ms).trans houtputLen
-  refine (succProbability_multiQueryGame_xorHashWordFamily_le family hPRF.length_eq A n hlen).trans
-    (add_le_add le_rfl (mul_le_mul_of_nonneg_right ?_ zero_le))
-  simpa only [Nat.cast_pow] using div_le_self (by positivity : (0 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2)
-    (by norm_num)
 
 end Cslib.Crypto.UHF
