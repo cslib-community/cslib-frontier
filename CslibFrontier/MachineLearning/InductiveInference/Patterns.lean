@@ -19,11 +19,12 @@ same variable by the same string. Pattern languages are the class whose identifi
 is milestone 5 of #8452, after [Angluin1980Patterns] (source not checked).
 
 This module proves that the pattern languages have **finite thickness**: a string lies in only
-finitely many pattern languages. Infinitely many patterns name each language, since renaming
-variables injectively does not change it, so the count is of languages, as `FiniteThickness`
-requires. A pattern whose language contains `w` is no longer than `w`, and its constants occur in
-`w`. Renaming its variables in order of first occurrence gives a pattern naming the same language
-whose variables are below the length of `w`, so finitely many patterns name all such languages.
+finitely many pattern languages. Renaming variables injectively does not change a language, so
+each pattern with a variable names its language together with infinitely many other patterns, and
+the count is of languages, as `FiniteThickness` requires. A pattern whose language contains `w`
+is no longer than `w`, and its constants occur in `w`. Renaming its variables in order of first
+occurrence gives a pattern naming the same language whose variables are below the length of `w`,
+so finitely many patterns name all such languages.
 
 ## Main definitions
 
@@ -46,7 +47,7 @@ languages of `x`, `x x`, `x x x`, …, which are distinct, since the shortest no
 the language of `x` repeated `k` times have length `k`. The empty pattern is allowed; its language
 is `{[]}`. A substitution only needs to be nonempty on the variables that occur in the pattern, so
 the language does not depend on what it does elsewhere. Over an empty alphabet no variable can be
-replaced, so a pattern with a variable has the empty language.
+replaced and there are no constants, so only the empty pattern has a nonempty language.
 
 These definitions were not compared with [Angluin1980Patterns]. The source may differ in ways
 that do not affect finite thickness: it may exclude the empty pattern, fix a finite alphabet, or
@@ -166,7 +167,8 @@ theorem mem_vars {p : Pattern α} {v : ℕ} : v ∈ p.vars ↔ (.inr v : α ⊕ 
 /-- `p` with each variable renamed to the position of its first occurrence among the variables
 of `p`. -/
 @[expose] def canonical (p : Pattern α) : Pattern α :=
-  p.rename fun v ↦ p.vars.idxOf v
+  let vs := p.vars
+  p.rename fun v ↦ vs.idxOf v
 
 theorem language_canonical (p : Pattern α) : p.canonical.language = p.language :=
   language_rename fun _ hu _ _ h ↦

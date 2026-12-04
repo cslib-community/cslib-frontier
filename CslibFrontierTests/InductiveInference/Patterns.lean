@@ -32,12 +32,14 @@ example : [0, 1] ∉ language ([.inr 0, .inr 0] : Pattern ℕ) := by
   rcases h : f 0 with _ | ⟨a, _ | ⟨b, l⟩⟩ <;> simp only [h] at hf <;> simp at hf
   omega
 
-/-- The empty pattern names the language of the empty string. -/
-example : language ([] : Pattern ℕ) = {[]} := by
+/-- The empty pattern names the language of the empty string over every alphabet, including the
+empty one, where no variable could be replaced. -/
+example (β : Type) : language ([] : Pattern β) = {[]} := by
   ext w
   simp [language, eq_comm]
 
-/-- Over an empty alphabet a variable cannot be replaced, so `x` has the empty language. -/
+/-- Over an empty alphabet a variable cannot be replaced, so `x` has the empty language, while the
+empty pattern (previous example) still names `{[]}`. -/
 example : language ([.inr 0] : Pattern Empty) = ∅ := by
   refine Set.eq_empty_of_forall_notMem fun w ⟨f, hf, _⟩ ↦ hf 0 List.mem_cons_self ?_
   cases h : f 0 with
