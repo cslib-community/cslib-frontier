@@ -7719,6 +7719,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cycle
+public import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
 public import CslibFrontier.Foundations.Data.Set.SymmDiff
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.ResolveSlot
