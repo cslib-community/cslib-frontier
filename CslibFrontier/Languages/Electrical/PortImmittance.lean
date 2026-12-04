@@ -85,8 +85,9 @@ modulus obeys the triangle inequality. `ImmittanceBounds.inv` composes bounds of
 (`Immittance.sameAs`, equality of the cross products `num₁ den₂ = num₂ den₁`). This is how the
 bounds of a ladder's sections give bounds on the input impedance of the ladder's netlist.
 
-The two-port forms (Brune's condition for series and parallel two-ports, and the interval product
-of `ABCD` enclosures) are not treated here (#9014 milestone 2).
+The interval product of `ABCD` enclosures of two-ports is
+`CslibFrontier.Languages.Electrical.TwoPortBounds`; Brune's condition for series and parallel
+two-ports on bands is not treated here (#9014 milestone 2).
 
 ## Main definitions
 
@@ -130,7 +131,7 @@ structure Immittance where
 namespace Immittance
 
 /-- The value `num (s) / den (s)`; it is the junk value `0` where `den (s) = 0`. -/
-noncomputable def eval (F : Immittance) (s : ℂ) : ℂ :=
+@[expose] noncomputable def eval (F : Immittance) (s : ℂ) : ℂ :=
   aeval s (ofCoeffList F.num) / aeval s (ofCoeffList F.den)
 
 /-- The sum, for series impedances or parallel admittances:
