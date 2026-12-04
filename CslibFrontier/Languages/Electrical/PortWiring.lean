@@ -41,7 +41,9 @@ are **paired** when the part's terminal currents are those that some port curren
 inject: whatever enters a port at one terminal leaves it at the other, and no current circulates
 between the parts outside their ports. `Decomposition.Paired` states this for every DC operating
 point of `N` with its ports driven, that is on the joined netlist's terminal currents. This is the
-condition usually attributed to Brune for series and parallel connections of two-ports.
+condition usually attributed to Brune for series and parallel connections of two-ports. Stated on
+the joined netlist, it is the fallback when no test on the parts alone is available (Brune's
+tests and Sommariva's exact part-level conditions are not formalized here).
 
 * `Decomposition.exists_isPortOperatingPoint_of_parts`: part operating points with potentials
   taken from global potentials, whose port currents balance at every node, always join into an
@@ -131,7 +133,9 @@ namespace Cslib.Electrical
 namespace Port
 
 /-- `1` at the terminal where the port current enters, `-1` at the terminal where it leaves, `0`
-elsewhere (and at both if the two terminals coincide). -/
+elsewhere (and at both if the two terminals coincide). This is `Branch.incidence` of any branch
+from `p.pos` to `p.neg`; `Part.sum_injection_rename` uses that to apply `Part.incidence_rename`
+to ports. -/
 @[expose] def incidence (p : Port) (x : ℕ) : ℚ :=
   (if p.pos = x then 1 else 0) - (if p.neg = x then 1 else 0)
 
@@ -993,57 +997,6 @@ theorem dcPortBehavior_eq_cascade (h : D.check N = true) (hpq : p ≠ q)
         Matrix.cons_val_one, Matrix.cons_val_fin_one, p₁, p₃, potential_zero, sub_zero]
 
 
-/-- **The parallel connection of two netlists referenced to a common ground.** Two parts whose
-ports are referenced to the ground, wired terminal to terminal at nodes `x₁` and `x₂`: the joined
-netlist, with its ports at the same nodes, has the DC port behaviour of the parallel connection
-of the parts' behaviours. Brune's condition holds by `paired_of_groundReferenced`. -/
-theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
-    (hall : ∀ r, r = p ∨ r = q) {ports : Fin D.parts.length → Fin 2 → Port}
-    (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {x₁ x₂ : ℕ}
-    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₁₂ : x₁ ≠ x₂)
-    (hA : (fun j => (ports p j).rename (D.part p).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
-    (hB : (fun j => (ports q j).rename (D.part q).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
-    (u : Fin N.netlist.inputs → ℝ) :
-    N.netlist.DCPortBehavior ![⟨x₁, 0⟩, ⟨x₂, 0⟩] u =
-      parallelConn
-        ((D.part p).netlist.DCPortBehavior (ports p) ((D.part p).inputSignal (fun _ => u) 0))
-        ((D.part q).netlist.DCPortBehavior (ports q) ((D.part q).inputSignal (fun _ => u) 0)) := by
-  have hx₁ : x₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 0).1
-  have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
-  funext V I
-  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
-    ![.inl 0, .inl 1] ![.inl 0, .inl 1]
-    (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
-    (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)) V I).trans ?_
-  constructor
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    have k₁ := hkcl ⟨x₁ - 1, by omega⟩
-    have k₂ := hkcl ⟨x₂ - 1, by omega⟩
-    simp only [show x₁ - 1 + 1 = x₁ by omega, show x₂ - 1 + 1 = x₂ by omega,
-      injection_two] at k₁ k₂
-    simp only [Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, cons_val_zero, ↓reduceIte,
-      Ne.symm h₁, sub_zero, one_mul, cons_val_one, cons_val_fin_one, Ne.symm h₁₂, sub_self,
-      zero_mul, add_zero, h₁₂, Ne.symm h₂, zero_add] at k₁ k₂
-    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
-        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
-      ext j; fin_cases j <;> simp [hV, potential_zero]
-    refine ⟨JA, JB, hV' ▸ hJA, hV' ▸ hJB, ?_⟩
-    ext j; fin_cases j <;> simp <;> linarith
-  · rintro ⟨I₁, I₂, hP, hQ, rfl⟩
-    let Φ : Fin N.netlist.nodes → ℝ := fun g =>
-      if (g : ℕ) + 1 = x₁ then V 0 else if (g : ℕ) + 1 = x₂ then V 1 else 0
-    have p₁ : potential Φ x₁ = V 0 := by
-      rw [potential_of Φ h₁ hx₁]; simp [Φ, show x₁ - 1 + 1 = x₁ by omega]
-    have p₂ : potential Φ x₂ = V 1 := by
-      rw [potential_of Φ h₂ hx₂]; simp [Φ, show x₂ - 1 + 1 = x₂ by omega, Ne.symm h₁₂]
-    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
-        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
-      ext j; fin_cases j <;> simp [p₁, p₂, potential_zero]
-    refine ⟨Φ, I₁, I₂, hV' ▸ hP, hV' ▸ hQ, fun g => ?_, fun j => ?_⟩
-    · simp only [injection_two, Pi.add_apply]
-      ring
-    · rw [← hV']
-
 /-- **The series connection of two netlists, the second turned upside down.** The first part's
 ports are referenced to the ground at their negative terminals (positive terminals `x₁`, `x₂`),
 the second part's at their positive terminals (negative terminals `y₁`, `y₂`); the common
@@ -1114,7 +1067,7 @@ theorem dcPortBehavior_eq_seriesConn (h : D.check N = true) (hpq : p ≠ q)
       ring_nf
     · fin_cases j <;> simp [p₁, p₂, p₃, p₄]
 
-/-- **Brune's series theorem for netlists.** Two parts wired in series: the first part's port `j`
+/-- **Series wiring under Brune's condition.** Two parts wired in series: the first part's port `j`
 from `x j` to `z j`, the second's from `z j` to `y j`, the joined netlist's port `j` from `x j`
 to `y j` (the `y j` may coincide, or be the ground). If the wiring keeps the port currents paired
 (`Paired`), the DC port behaviour of the joined netlist is contained in the series connection of
@@ -1178,7 +1131,7 @@ theorem dcPortBehavior_le_seriesConn_of_paired (h : D.check N = true) (hpq : p �
   ext j
   simp [hV]
 
-/-- **Brune's parallel theorem for netlists.** Two parts wired in parallel at the same ports, port
+/-- **Parallel wiring under Brune's condition.** Two parts wired in parallel at the same ports, port
 `j` from `x j` to `z j` (the `z j` may be shared, or the ground). If the wiring keeps the port
 currents paired (`Paired`), the DC port behaviour of the joined netlist is contained in the
 parallel connection of the parts' behaviours. -/
@@ -1225,6 +1178,56 @@ theorem dcPortBehavior_le_parallelConn_of_paired (h : D.check N = true) (hpq : p
   simp only [hA'] at hP
   simp only [hB'] at hQ
   exact ⟨J p, J q, hV' ▸ hP, hV' ▸ hQ, funext fun j => (kx j).symm⟩
+
+/-- **The parallel connection of two netlists referenced to a common ground.** Two parts whose
+ports are referenced to the ground, wired terminal to terminal at nodes `x₁` and `x₂`: the joined
+netlist, with its ports at the same nodes, has the DC port behaviour of the parallel connection
+of the parts' behaviours. Brune's condition holds by `paired_of_groundReferenced`, so one
+inclusion is `dcPortBehavior_le_parallelConn_of_paired`; the gluing of the parts' potentials gives
+the other. -/
+theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
+    (hall : ∀ r, r = p ∨ r = q) {ports : Fin D.parts.length → Fin 2 → Port}
+    (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {x₁ x₂ : ℕ}
+    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₁₂ : x₁ ≠ x₂)
+    (hA : (fun j => (ports p j).rename (D.part p).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    (hB : (fun j => (ports q j).rename (D.part q).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    (u : Fin N.netlist.inputs → ℝ) :
+    N.netlist.DCPortBehavior ![⟨x₁, 0⟩, ⟨x₂, 0⟩] u =
+      parallelConn
+        ((D.part p).netlist.DCPortBehavior (ports p) ((D.part p).inputSignal (fun _ => u) 0))
+        ((D.part q).netlist.DCPortBehavior (ports q) ((D.part q).inputSignal (fun _ => u) 0)) := by
+  have hx₁ : x₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 0).1
+  have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
+  have hGt := endpoints_of_sources (A := ![⟨x₁, 0⟩, ⟨x₂, 0⟩]) (B := ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    (G := ![⟨x₁, 0⟩, ⟨x₂, 0⟩]) ![.inl 0, .inl 1] ![.inl 0, .inl 1]
+    (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
+    (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)
+  have hxz : (fun j => (⟨![x₁, x₂] j, ![0, 0] j⟩ : Port)) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩] := by
+    funext j; fin_cases j <;> rfl
+  have hpaired : Paired (m := fun _ => 2) N D ports (fun j => ⟨![x₁, x₂] j, ![0, 0] j⟩) u :=
+    hxz ▸ paired_of_groundReferenced h hgr fun j x hx hx0 => (hGt j x hx hx0).elim
+      (fun h' => ⟨p, exists_terminal _ (hgr p) hA hx0 h'⟩)
+      (fun h' => ⟨q, exists_terminal _ (hgr q) hB hx0 h'⟩)
+  funext V I
+  refine propext ⟨fun hVI => dcPortBehavior_le_parallelConn_of_paired h hpq hall
+    (fun r => check_of_groundReferenced h (hgr r)) (x := ![x₁, x₂]) (z := ![0, 0]) h₁₂
+    (Fin.forall_fin_two.2 ⟨h₁, h₂⟩)
+    (by simp [Fin.forall_fin_two, h₁, h₂]) (hA.trans hxz.symm) (hB.trans hxz.symm) hpaired V I
+    (hxz ▸ hVI), fun hVI => (dcPortBehavior_iff_two h hpq hall hgr hA hB hGt V I).2 ?_⟩
+  obtain ⟨I₁, I₂, hP, hQ, rfl⟩ := hVI
+  let Φ : Fin N.netlist.nodes → ℝ := fun g =>
+    if (g : ℕ) + 1 = x₁ then V 0 else if (g : ℕ) + 1 = x₂ then V 1 else 0
+  have p₁ : potential Φ x₁ = V 0 := by
+    rw [potential_of Φ h₁ hx₁]; simp [Φ, show x₁ - 1 + 1 = x₁ by omega]
+  have p₂ : potential Φ x₂ = V 1 := by
+    rw [potential_of Φ h₂ hx₂]; simp [Φ, show x₂ - 1 + 1 = x₂ by omega, Ne.symm h₁₂]
+  have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+      potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
+    ext j; fin_cases j <;> simp [p₁, p₂, potential_zero]
+  refine ⟨Φ, I₁, I₂, hV' ▸ hP, hV' ▸ hQ, fun g => ?_, fun j => ?_⟩
+  · simp only [injection_two, Pi.add_apply]
+    ring
+  · rw [← hV']
 
 end TwoParts
 

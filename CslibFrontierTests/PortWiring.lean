@@ -27,16 +27,21 @@ Values are in ohms, siemens, volts and amperes.
 * **Series wiring, invalid** (`seriesBad_not_paired`): `seriesBad` with the junctions as
   zero-volt jumpers, so that it splits into the upper section with its jumpers (`teeJ`, a
   four-terminal part) and the lower section. The wiring is a series wiring, and its impedance
-  matrix is not `Z₁ + Z₂`, so by Brune's series theorem a current circulates.
+  matrix is not `Z₁ + Z₂`, so by the series inclusion
+  (`Decomposition.dcPortBehavior_le_seriesConn_of_paired`) a current circulates.
 * **Horrocks and Nightingale's pair** (1976, Fig. 3, p. 84; `hnI`, `hnII`, with their reference
   terminal 4 as the ground): the parallel connection has `Y = Y_I + Y_II`
   (`hnPair_admittance`), the matrices of the paper, but a current circulates through `N_I` at
-  the operating point with port voltages `(0, 2)` (`hn_not_paired`), and the direct check rejects
-  the generated certificate (`hn_checkPaired_false`).
+  the operating point with port voltages `(0, 2)` (`hn_not_paired`), so no certificate passes the
+  direct check.
 * **The direct check** (`hnScaled_checkPaired`): `N_I` in parallel with a copy with every
   conductance and the transconductance doubled. The check accepts the generated multipliers, so
   the port currents stay paired, and any admittance matrix of the connection is `Y_I + Y_2I`
-  (`hnScaled_admittance`), found without solving the connection.
+  (`hnScaled_admittance`), found without solving the connection. The generator
+  `Decomposition.pairedCert` reproduces the certificate (`hnScaled_pairedCert`).
+* **Parallel wiring** (`stageParallel_eq_parallelConn`): two copies of the stage of `cascade2`
+  wired terminal to terminal, referenced to the ground: the port behaviour is the parallel
+  connection of the stages'.
 -/
 
 set_option linter.privateModule false
@@ -100,6 +105,37 @@ theorem cascade2_abcd (V I : Fin 2 → ℝ) :
   have hs : stage.DCPortBehavior stagePorts 0 = SatisfiesABCD !![2, 1000; 1 / 1000, 1] := by
     funext V I; exact propext (stage_abcd V I)
   rw [cascade2_eq_cascade, hs, satisfiesABCD_mul_iff]
+
+/-! ### Two dividers in parallel -/
+
+/-- Two copies of `stage`, wired terminal to terminal. -/
+def stageParallel : Netlist :=
+  { nodes := 2, inputs := 0, branches := stage.branches ++ stage.branches }
+
+/-- `stageParallel` as a parsed netlist. -/
+def stageParallelN : ParsedNetlist := ⟨stageParallel, [], names 2, names 4⟩
+
+/-- `stageParallel` split into its two copies of `stage`. -/
+def stageParallelDec : Decomposition where
+  parts := [⟨⟨stage, [1, 2], [1, 2], []⟩, [0, 1]⟩, ⟨⟨stage, [1, 2], [1, 2], []⟩, [2, 3]⟩]
+  probes := []
+
+theorem stageParallelDec_check : stageParallelDec.check stageParallelN = true := by
+  decide +kernel
+
+/-- **Two dividers in parallel, from the wiring**: the port behaviour is the parallel connection
+of the stages' (`Decomposition.dcPortBehavior_eq_parallelConn`). -/
+theorem stageParallel_eq_parallelConn :
+    stageParallel.DCPortBehavior stagePorts 0 =
+      parallelConn (stage.DCPortBehavior stagePorts 0) (stage.DCPortBehavior stagePorts 0) := by
+  have := Decomposition.dcPortBehavior_eq_parallelConn (N := stageParallelN)
+    (D := stageParallelDec) stageParallelDec_check (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩)
+    (by decide) (by decide) (ports := fun _ => stagePorts) (by decide +kernel)
+    (x₁ := 1) (x₂ := 2) (by decide) (by decide) (by decide)
+    (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl) 0
+  rw [show stageParallel.DCPortBehavior stagePorts 0 =
+    stageParallelN.netlist.DCPortBehavior ![⟨1, 0⟩, ⟨2, 0⟩] 0 from rfl, this]
+  congr 1
 
 /-! ### Two T sections in series, Brune's condition holding -/
 
@@ -386,20 +422,18 @@ theorem hnScaled_checkPaired :
       hnScaledCert = true := by
   decide +kernel
 
-/-- **The direct check fails for Horrocks and Nightingale's pair**: the generator's multipliers are
-rejected (as they must be, by `hn_not_paired`). -/
-theorem hn_checkPaired_false :
-    Decomposition.checkPaired hnN hnDec (m := fun _ => 2) (fun _ => hnPorts) hnPorts
-      (Decomposition.pairedCert hnN hnDec (m := fun _ => 2) (fun _ => hnPorts) hnPorts) =
-        false := by
+/-- The generator `Decomposition.pairedCert` reproduces `hnScaledCert`. -/
+theorem hnScaled_pairedCert :
+    Decomposition.pairedCert hnScaledN hnScaledDec (m := fun _ => 2) (fun _ => hnPorts) hnPorts =
+      hnScaledCert := by
   decide +kernel
 
 theorem hn2I_portForm :
     hn2I.portForm? hnPorts (fun _ => false) = some ⟨[0, 0], [[1, 0], [-1, 2]]⟩ := by
   decide +kernel
 
-/-- **Admittances add, from the direct check**: Brune's parallel theorem with the certified
-pairing gives `Y = Y_I + Y_2I` for any admittance matrix `Y` of the connection, without solving
+/-- **Admittances add, from the direct check**: the parallel inclusion
+(`Decomposition.dcPortBehavior_le_parallelConn_of_paired`) with the certified pairing gives `Y = Y_I + Y_2I` for any admittance matrix `Y` of the connection, without solving
 the connection. -/
 theorem hnScaled_admittance {Y : Matrix (Fin 2) (Fin 2) ℝ}
     (hY : ∀ V I, hnScaled.DCPortBehavior hnPorts 0 V I ↔ SatisfiesAdmittance Y V I) :
