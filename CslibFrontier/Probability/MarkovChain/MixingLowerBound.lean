@@ -41,11 +41,11 @@ This module proves lower bounds on total-variation distance and Markov-chain mix
    `(1 - dist μ ν) (E_μ[f] - E_ν[f])² ≤ 2 (Var_μ(f) + Var_ν(f)) · dist μ ν`
    (`Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le`), implying both
    `1 - 4 / (4 + r²) ≤ dist μ ν` (`Cslib.Probability.PMF.one_sub_four_div_four_add_sq_le_dist`,
-   Proposition 7.12) and `1 - 8 / r² ≤ dist μ ν`
-   (`Cslib.Probability.PMF.one_sub_eight_div_sq_le_dist`, Proposition 7.9). Combining Proposition
-   7.12 with `Cslib.Probability.PMF.dist_map_le` ([LevinPeres2017], Lemma 7.10, printed p. 93 /
-   PDF p. 109) gives a projected distinguishing-statistic lower bound on `distToStationary`
-   (Remark 7.11, `one_sub_four_div_four_add_sq_le_distToStationary_of_map`).
+   Proposition 7.12, assuming `(Var_μ(f) + Var_ν(f)) / 2 ≤ σ²`) and `1 - 8 / r² ≤ dist μ ν`
+   (`Cslib.Probability.PMF.one_sub_eight_div_sq_le_dist`, Proposition 7.9, under the same
+   average-variance hypothesis). For Remark 7.11, combine Proposition 7.12 with
+   `Cslib.Probability.PMF.dist_map_le` ([LevinPeres2017], Lemma 7.10, printed p. 93 / PDF p. 109)
+   and `Cslib.Probability.MarkovChain.dist_le_distToStationary`.
 
 ## Main results
 
@@ -57,7 +57,6 @@ This module proves lower bounds on total-variation distance and Markov-chain mix
 * `Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le`
 * `Cslib.Probability.PMF.one_sub_four_div_four_add_sq_le_dist`
 * `Cslib.Probability.PMF.one_sub_eight_div_sq_le_dist`
-* `Cslib.Probability.MarkovChain.one_sub_four_div_four_add_sq_le_distToStationary_of_map`
 
 ## References
 
@@ -171,15 +170,15 @@ theorem one_sub_four_div_four_add_sq_le_dist {α : Type*} [Fintype α] (μ ν : 
   linarith
 
 /-- **Distinguishing-statistic total-variation lower bound** ([LevinPeres2017], Section 7.3.1,
-Proposition 7.9, printed p. 93 / PDF p. 109): if `Var_μ(f), Var_ν(f) ≤ σ²` (`0 < σ`) and
-`|E_μ[f] - E_ν[f]| ≥ r σ` (`0 < r`), then `‖μ - ν‖_TV ≥ 1 - 8 / r²`. -/
+Proposition 7.9, printed p. 93 / PDF p. 109): if `(Var_μ(f) + Var_ν(f)) / 2 ≤ σ²` (`0 < σ`)
+and `|E_μ[f] - E_ν[f]| ≥ r σ` (`0 < r`), then `‖μ - ν‖_TV ≥ 1 - 8 / r²`. -/
 theorem one_sub_eight_div_sq_le_dist {α : Type*} [Fintype α] (μ ν : PMF α) (f : α → ℝ)
     {σ r : ℝ} (hσ : 0 < σ) (hr : 0 < r)
-    (hvarμ : ∑ a, (μ a).toReal * (f a - ∑ b, (μ b).toReal * f b) ^ 2 ≤ σ ^ 2)
-    (hvarν : ∑ a, (ν a).toReal * (f a - ∑ b, (ν b).toReal * f b) ^ 2 ≤ σ ^ 2)
+    (hvar : (∑ a, (μ a).toReal * (f a - ∑ b, (μ b).toReal * f b) ^ 2 +
+        ∑ a, (ν a).toReal * (f a - ∑ b, (ν b).toReal * f b) ^ 2) / 2 ≤ σ ^ 2)
     (hsep : r * σ ≤ |(∑ a, (μ a).toReal * f a) - ∑ a, (ν a).toReal * f a|) :
     1 - 8 / r ^ 2 ≤ dist μ ν := by
-  have h712 := one_sub_four_div_four_add_sq_le_dist μ ν f hσ hr.le (by linarith) hsep
+  have h712 := one_sub_four_div_four_add_sq_le_dist μ ν f hσ hr.le hvar hsep
   have hr2 : 0 < r ^ 2 := sq_pos_of_pos hr
   have h4r : 0 < 4 + r ^ 2 := by positivity
   have hcomp : 4 / (4 + r ^ 2) ≤ 8 / r ^ 2 := by
@@ -362,22 +361,5 @@ theorem IsStationary.mixingTime_eq_top_of_conductance_eq_zero [DecidableEq S]
   have h := hπ.half_sub_mul_conductance_le_distToStationary hsupp t
   rw [hΦ, mul_zero, sub_zero] at h
   linarith
-
-/-- **Projected distinguishing-statistic mixing lower bound** ([LevinPeres2017], Section 7.3.1,
-Lemma 7.10, Remark 7.11, and Proposition 7.12, printed pp. 93–94 / PDF pp. 109–110): combining
-the data-processing inequality `Cslib.Probability.PMF.dist_map_le` with Proposition 7.12
-lower-bounds `d(t)` from the mean and variance of a statistic `f` on a projection `g`. -/
-theorem one_sub_four_div_four_add_sq_le_distToStationary_of_map
-    {β : Type*} [Fintype β] (P : MarkovChain S) (π : PMF S) (t : ℕ) (x : S)
-    (g : S → β) (f : β → ℝ) {σ r : ℝ} (hσ : 0 < σ) (hr : 0 ≤ r)
-    (hvar : (∑ b, (((P ^ t) x).map g b).toReal *
-          (f b - ∑ c, (((P ^ t) x).map g c).toReal * f c) ^ 2 +
-        ∑ b, (π.map g b).toReal *
-          (f b - ∑ c, (π.map g c).toReal * f c) ^ 2) / 2 ≤ σ ^ 2)
-    (hsep : r * σ ≤ |(∑ b, (((P ^ t) x).map g b).toReal * f b) -
-        ∑ b, (π.map g b).toReal * f b|) :
-    1 - 4 / (4 + r ^ 2) ≤ P.distToStationary π t :=
-  (PMF.one_sub_four_div_four_add_sq_le_dist (((P ^ t) x).map g) (π.map g) f hσ hr hvar hsep).trans
-    ((PMF.dist_map_le ((P ^ t) x) π g).trans (P.dist_le_distToStationary π t x))
 
 end Cslib.Probability.MarkovChain

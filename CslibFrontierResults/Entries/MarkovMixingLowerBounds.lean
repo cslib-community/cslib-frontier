@@ -43,15 +43,13 @@ register_result "distinguishing-statistic-sharpened-tv-bound" where
   topic := "probability"
   sources := [
     { paper := LevinPeres2017, theorem := "Proposition 7.12",
-      locator := "2nd ed., Section 7.3.1, Proposition 7.12 (printed p. 94 / PDF p. 110); \
-        Lemma 7.10 and Remark 7.11 (printed p. 93 / PDF p. 109)" }
+      locator := "2nd ed., Section 7.3.1, printed p. 94 / PDF p. 110" }
   ]
   theorems := [
     Cslib.Probability.PMF.one_sub_four_div_four_add_sq_le_dist
   ]
   corollaries := [
-    Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le,
-    Cslib.Probability.MarkovChain.one_sub_four_div_four_add_sq_le_distToStationary_of_map
+    Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le
   ]
   review := .recorded
   scope := "Any two distributions μ ν : PMF α on a finite type α, any real statistic f : α → ℝ, \
@@ -60,12 +58,13 @@ register_result "distinguishing-statistic-sharpened-tv-bound" where
     textbook statement; the explicit σ > 0 side condition avoids the degenerate σ = 0, E_μ = E_ν \
     case while the unconditional division-free corollary one_sub_dist_mul_sq_sub_expect_le holds \
     for all μ, ν, f). Concludes 1 - 4 / (4 + r²) ≤ dist μ ν in cslib's total-variation metric \
-    (max_A |μ(A) - ν(A)|). Reuses Cslib.Probability.PMF.dist_map_le (Lemma 7.10) to lower-bound \
-    MarkovChain.distToStationary under arbitrary projections g : S → β. Non-algorithmic (standard \
-    Lean axioms only)."
+    (max_A |μ(A) - ν(A)|). Callers projecting a Markov chain combine this theorem with \
+    Cslib.Probability.PMF.dist_map_le ([LevinPeres2017], Lemma 7.10, p. 93 / PDF p. 109) and \
+    Cslib.Probability.MarkovChain.dist_le_distToStationary (Remark 7.11). Non-algorithmic \
+    (standard Lean axioms only)."
 
 register_result "distinguishing-statistic-tv-bound" where
-  title := "Distinguishing-statistic total-variation lower bound via variance max"
+  title := "Distinguishing-statistic total-variation lower bound"
   topic := "probability"
   sources := [
     { paper := LevinPeres2017, theorem := "Proposition 7.9",
@@ -76,8 +75,9 @@ register_result "distinguishing-statistic-tv-bound" where
   ]
   review := .recorded
   scope := "Any two distributions μ ν : PMF α on a finite type α, real statistic f : α → ℝ, and \
-    parameters σ > 0, r > 0 satisfying Var_μ(f) ≤ σ², Var_ν(f) ≤ σ² (capturing max {Var_μ, Var_ν} \
-    and common upper bounds), and |E_μ[f] - E_ν[f]| ≥ r σ. Concludes 1 - 8 / r² ≤ dist μ ν, \
-    derived from Proposition 7.12 since 1 - 8 / r² ≤ 1 - 4 / (4 + r²) for r > 0. The explicit \
-    r > 0 and σ > 0 hypotheses prevent degenerate zero-division and σ = 0, E_μ = E_ν cases. \
-    Non-algorithmic (standard Lean axioms only)."
+    parameters σ > 0, r > 0 satisfying (Var_μ(f) + Var_ν(f)) / 2 ≤ σ² and \
+    |E_μ[f] - E_ν[f]| ≥ r σ (matching Levin–Peres σ² = (Var_μ(f) + Var_ν(f)) / 2, with ≤ σ² \
+    strictly generalizing equality). Concludes 1 - 8 / r² ≤ dist μ ν, derived from Proposition \
+    7.12 since 1 - 8 / r² ≤ 1 - 4 / (4 + r²) for r > 0. The explicit r > 0 and σ > 0 hypotheses \
+    prevent degenerate zero-division and σ = 0, E_μ = E_ν cases. Non-algorithmic (standard Lean \
+    axioms only)."

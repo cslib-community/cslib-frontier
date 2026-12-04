@@ -24,20 +24,25 @@ Concrete witnesses and boundary checks for `CslibFrontier.Probability.MarkovChai
 1. **Positive 2-state lazy chain (`p = 1 / 8`)**:
    symmetric 2-state chain on `Fin 2` moving to the opposite state with probability `1 / 8` and
    holding with probability `7 / 8`. Stationary law is uniform `(1 / 2, 1 / 2)`, conductance is
-   `Φ_* = 1 / 8`, exact `mixingTime` at `ε = 1 / 4` is `3` (since `d(2) = 9 / 32 > 1 / 4` and
-   `d(3) = 27 / 128 ≤ 1 / 4`), and Theorem 7.4 (`one_div_four_mul_conductance_le_mixingTime`)
-   non-vacuously certifies `2 = 1 / (4 Φ_*) ≤ 3`.
+   `Φ_* = 1 / 8`, Theorem 7.4 (`one_div_four_mul_conductance_le_mixingTime`) universally certifies
+   `2 = 1 / (4 Φ_*) ≤ t` whenever `mixingTime ≤ t`, and exact `mixingTime = 3` (since
+   `d(2) = 9 / 32 > 1 / 4` and `d(3) = 27 / 128 ≤ 1 / 4`) witnesses non-vacuity.
 2. **Disconnected `Φ_* = 0` chain boundary**:
    the identity chain `1 : MarkovChain (Fin 2)` with uniform stationary law `uniformOfFintype`
    has `Φ_* = 0` and nontrivial support, so `mixingTime_eq_top_of_conductance_eq_zero` certifies
    `t_mix(1 / 4) = ⊤`.
-3. **Distinguishing-statistic tightness and separation at `r = 2`**:
+3. **Distinguishing-statistic tightness, unequal variances, and separation (`r = 2`, `r = 4`)**:
    on `Fin 3`, comparing `(1 / 2, 1 / 2, 0)` and `(0, 1 / 2, 1 / 2)` via `f(i) = i` gives
    `σ = 1 / 2`, `r = 2`, exact equality `dist μ ν = 1 / 2 = 1 - 4 / (4 + r²)` in Proposition
-   7.12, strictly sharper than Proposition 7.9's `1 - 8 / r² = -1`.
+   7.12, strictly sharper than Proposition 7.9's `1 - 8 / r² = -1`; additionally, on `Fin 2`
+   comparing point mass `PMF.pure 0` (`Var = 0`) against `(1 / 9, 8 / 9)` (`Var = 8`) via
+   `f(x) = 9 x` (`σ = 2`, `r = 4`, so `Var_ν > σ²` while average variance equals `σ²`)
+   witnesses average-variance Propositions 7.9 and 7.12 (`1 / 2 ≤ 4 / 5 ≤ dist = 8 / 9`).
 4. **Projected `distToStationary` lower bound via Lemma 7.10**:
-   lumping a `Fin 2 × Fin 2` chain onto `Prod.fst` applies
-   `one_sub_four_div_four_add_sq_le_distToStationary_of_map` to give `9 / 73 ≤ d(1)`.
+   lumping a `Fin 2 × Fin 2` chain onto `Prod.fst` composes
+   `PMF.one_sub_four_div_four_add_sq_le_dist`, `PMF.dist_map_le`, and `dist_le_distToStationary`
+   directly on the simplified pushforward laws `bias2Chain 0` and `uniformOfFintype (Fin 2)` to
+   give `9 / 73 ≤ d(1)`.
 -/
 
 set_option linter.privateModule false
@@ -139,16 +144,21 @@ private theorem bias2Chain_distToStationary (t : ℕ) :
     (bias2Chain.distToStationary_le bias2Stat (fun x => (hpoint x).le) (by positivity)) ?_
   simpa only [hpoint 0] using bias2Chain.dist_le_distToStationary bias2Stat t 0
 
-example : 2 ≤ (3 : ℝ) ∧ bias2Chain.mixingTime bias2Stat (1 / 4) = 3 := by
+example :
+    (∀ t : ℕ, bias2Chain.mixingTime bias2Stat (1 / 4) ≤ t → (2 : ℝ) ≤ t) ∧
+      bias2Chain.mixingTime bias2Stat (1 / 4) = 3 := by
+  have hΦ : 0 < bias2Chain.conductance bias2Stat := by
+    rw [bias2Chain_conductance]
+    norm_num
+  have hbound : ∀ t : ℕ, bias2Chain.mixingTime bias2Stat (1 / 4) ≤ t → (2 : ℝ) ≤ t := by
+    intro t ht
+    have h74 := bias2Chain_isStationary.one_div_four_mul_conductance_le_mixingTime hΦ ht
+    rw [bias2Chain_conductance] at h74
+    linarith
   have hmix_le : bias2Chain.mixingTime bias2Stat (1 / 4) ≤ 3 := by
     apply bias2Chain.mixingTime_le_of_distToStationary_le
     rw [bias2Chain_distToStationary]
     norm_num
-  have hΦ : 0 < bias2Chain.conductance bias2Stat := by
-    rw [bias2Chain_conductance]
-    norm_num
-  have h74 := bias2Chain_isStationary.one_div_four_mul_conductance_le_mixingTime hΦ hmix_le
-  rw [bias2Chain_conductance] at h74
   have h2_gt : (1 / 4 : ℝ) < bias2Chain.distToStationary bias2Stat 2 := by
     rw [bias2Chain_distToStationary]
     norm_num
@@ -164,7 +174,7 @@ example : 2 ≤ (3 : ℝ) ∧ bias2Chain.mixingTime bias2Stat (1 / 4) = 3 := by
     have ht_eq : t = 3 := by omega
     rw [← ht, ht_eq]
     rfl
-  exact ⟨by linarith, hmix_eq⟩
+  exact ⟨hbound, hmix_eq⟩
 
 /-! ### 2. Disconnected `Φ_* = 0` boundary witness -/
 
@@ -213,25 +223,64 @@ example :
     simp [Fin.sum_univ_three, f, hμ0, hμ1, hμ2]
   have hmν : ∑ a, (distRight3 a).toReal * f a = 3 / 2 := by
     simp [Fin.sum_univ_three, f, hν0, hν1, hν2]; norm_num
-  have hvμ : ∑ a, (distLeft3 a).toReal * (f a - ∑ b, (distLeft3 b).toReal * f b) ^ 2 ≤
+  have hvar : (∑ a, (distLeft3 a).toReal * (f a - ∑ b, (distLeft3 b).toReal * f b) ^ 2 +
+      ∑ a, (distRight3 a).toReal * (f a - ∑ b, (distRight3 b).toReal * f b) ^ 2) / 2 ≤
       (1 / 2 : ℝ) ^ 2 := by
-    rw [hmμ, Fin.sum_univ_three]
-    simp [f, hμ0, hμ1, hμ2]; norm_num
-  have hvν : ∑ a, (distRight3 a).toReal * (f a - ∑ b, (distRight3 b).toReal * f b) ^ 2 ≤
-      (1 / 2 : ℝ) ^ 2 := by
-    rw [hmν, Fin.sum_univ_three]
-    simp [f, hν0, hν1, hν2]; norm_num
+    rw [hmμ, hmν, Fin.sum_univ_three, Fin.sum_univ_three]
+    simp [f, hμ0, hμ1, hμ2, hν0, hν1, hν2]
+    norm_num
   have hsep : (2 : ℝ) * (1 / 2) ≤
       |(∑ a, (distLeft3 a).toReal * f a) - ∑ a, (distRight3 a).toReal * f a| := by
     rw [hmμ, hmν]; norm_num
   have h79 := PMF.one_sub_eight_div_sq_le_dist distLeft3 distRight3 f
-    (σ := 1 / 2) (r := 2) (by norm_num) (by norm_num) hvμ hvν hsep
+    (σ := 1 / 2) (r := 2) (by norm_num) (by norm_num) hvar hsep
   have h712 := PMF.one_sub_four_div_four_add_sq_le_dist distLeft3 distRight3 f
-    (σ := 1 / 2) (r := 2) (by norm_num) (by norm_num) (by linarith) hsep
+    (σ := 1 / 2) (r := 2) (by norm_num) (by norm_num) hvar hsep
   have hdist : dist distLeft3 distRight3 = 1 / 2 := by
     rw [PMF.dist_eq, Fin.sum_univ_three, hμ0, hμ1, hμ2, hν0, hν1, hν2]
     norm_num
   exact ⟨by norm_num, h79, h712, hdist⟩
+
+private noncomputable def skew2 : PMF (Fin 2) :=
+  PMF.ofFintype (fun x => ENNReal.ofReal (if x = 0 then 1 / 9 else 8 / 9)) (by
+    rw [Fin.sum_univ_two]
+    norm_num [← ENNReal.ofReal_add])
+
+example :
+    (2 : ℝ) ^ 2 <
+        ∑ a, (skew2 a).toReal * (9 * (a : ℝ) - ∑ b, (skew2 b).toReal * (9 * (b : ℝ))) ^ 2 ∧
+      (1 - 8 / (4 : ℝ) ^ 2 : ℝ) ≤ dist (PMF.pure (0 : Fin 2)) skew2 ∧
+      (1 - 4 / (4 + (4 : ℝ) ^ 2) : ℝ) ≤ dist (PMF.pure (0 : Fin 2)) skew2 ∧
+      dist (PMF.pure (0 : Fin 2)) skew2 = 8 / 9 := by
+  let f : Fin 2 → ℝ := fun x => 9 * (x : ℝ)
+  have hμ0 : (PMF.pure (0 : Fin 2) 0).toReal = 1 := by simp
+  have hμ1 : (PMF.pure (0 : Fin 2) 1).toReal = 0 := by simp
+  have hν0 : (skew2 0).toReal = 1 / 9 := by simp [skew2]
+  have hν1 : (skew2 1).toReal = 8 / 9 := by simp [skew2]; norm_num
+  have hmμ : ∑ a, (PMF.pure (0 : Fin 2) a).toReal * f a = 0 := by
+    simp [Fin.sum_univ_two, f]
+  have hmν : ∑ a, (skew2 a).toReal * f a = 8 := by
+    simp [Fin.sum_univ_two, f, hν0, hν1]
+  have hvar_lt :
+      (2 : ℝ) ^ 2 < ∑ a, (skew2 a).toReal * (f a - ∑ b, (skew2 b).toReal * f b) ^ 2 := by
+    rw [hmν, Fin.sum_univ_two]
+    simp [f, hν0, hν1]; norm_num
+  have hvar : (∑ a, (PMF.pure (0 : Fin 2) a).toReal *
+          (f a - ∑ b, (PMF.pure (0 : Fin 2) b).toReal * f b) ^ 2 +
+        ∑ a, (skew2 a).toReal * (f a - ∑ b, (skew2 b).toReal * f b) ^ 2) / 2 ≤ (2 : ℝ) ^ 2 := by
+    rw [hmμ, hmν, Fin.sum_univ_two, Fin.sum_univ_two]
+    simp [f, hν0, hν1]; norm_num
+  have hsep : (4 : ℝ) * 2 ≤
+      |(∑ a, (PMF.pure (0 : Fin 2) a).toReal * f a) - ∑ a, (skew2 a).toReal * f a| := by
+    rw [hmμ, hmν]; norm_num
+  have h79 := PMF.one_sub_eight_div_sq_le_dist (PMF.pure (0 : Fin 2)) skew2 f
+    (σ := 2) (r := 4) (by norm_num) (by norm_num) hvar hsep
+  have h712 := PMF.one_sub_four_div_four_add_sq_le_dist (PMF.pure (0 : Fin 2)) skew2 f
+    (σ := 2) (r := 4) (by norm_num) (by norm_num) hvar hsep
+  have hdist : dist (PMF.pure (0 : Fin 2)) skew2 = 8 / 9 := by
+    rw [PMF.dist_eq, Fin.sum_univ_two, hμ0, hμ1, hν0, hν1]
+    norm_num
+  exact ⟨hvar_lt, h79, h712, hdist⟩
 
 /-! ### 4. Projected `distToStationary` lower bound via Lemma 7.10 (`Prod.fst`) -/
 
@@ -267,20 +316,25 @@ example :
   have hm2 : ∑ b, (PMF.uniformOfFintype (Fin 2) b).toReal * f b = 1 / 2 := by
     simp [Fin.sum_univ_two, f]
   have hvar :
-      (∑ b, (((liftedBiasChain ^ 1) (0, 0)).map Prod.fst b).toReal *
-            (f b - ∑ c, (((liftedBiasChain ^ 1) (0, 0)).map Prod.fst c).toReal * f c) ^ 2 +
-          ∑ b, (π.map Prod.fst b).toReal *
-            (f b - ∑ c, (π.map Prod.fst c).toReal * f c) ^ 2) / 2 ≤ (1 / 2 : ℝ) ^ 2 := by
-    rw [hstep_map, hπ_map, hm1, hm2, Fin.sum_univ_two, Fin.sum_univ_two]
+      (∑ b, (bias2Chain 0 b).toReal * (f b - ∑ c, (bias2Chain 0 c).toReal * f c) ^ 2 +
+        ∑ b, (PMF.uniformOfFintype (Fin 2) b).toReal *
+          (f b - ∑ c, (PMF.uniformOfFintype (Fin 2) c).toReal * f c) ^ 2) / 2 ≤
+      (1 / 2 : ℝ) ^ 2 := by
+    rw [hm1, hm2, Fin.sum_univ_two, Fin.sum_univ_two]
     simp [f, h00, h01]
     norm_num
   have hsep : (3 / 4 : ℝ) * (1 / 2) ≤
-      |(∑ b, (((liftedBiasChain ^ 1) (0, 0)).map Prod.fst b).toReal * f b) -
-        ∑ b, (π.map Prod.fst b).toReal * f b| := by
-    rw [hstep_map, hπ_map, hm1, hm2]
+      |(∑ b, (bias2Chain 0 b).toReal * f b) -
+        ∑ b, (PMF.uniformOfFintype (Fin 2) b).toReal * f b| := by
+    rw [hm1, hm2]
     norm_num
-  have h := one_sub_four_div_four_add_sq_le_distToStationary_of_map liftedBiasChain π 1 (0, 0)
-    Prod.fst f (σ := 1 / 2) (r := 3 / 4) (by norm_num) (by norm_num) hvar hsep
+  have hmap : dist (bias2Chain 0) (PMF.uniformOfFintype (Fin 2)) ≤
+      dist ((liftedBiasChain ^ 1) (0, 0)) π := by
+    rw [← hstep_map, ← hπ_map]
+    exact PMF.dist_map_le ((liftedBiasChain ^ 1) (0, 0)) π Prod.fst
+  have h := (PMF.one_sub_four_div_four_add_sq_le_dist (bias2Chain 0) (PMF.uniformOfFintype (Fin 2))
+    f (σ := 1 / 2) (r := 3 / 4) (by norm_num) (by norm_num) hvar hsep).trans
+    (hmap.trans (liftedBiasChain.dist_le_distToStationary π 1 (0, 0)))
   linarith
 
 end CslibFrontierTests.MarkovChainMixingLowerBound
