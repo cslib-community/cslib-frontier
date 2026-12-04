@@ -10166,6 +10166,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 public import CslibFrontier.Foundations.Data.List.Countdown
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRoot
+public import CslibFrontier.Computability.CostedIR.CompSemEquiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Interaction
