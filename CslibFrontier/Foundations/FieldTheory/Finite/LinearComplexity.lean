@@ -107,7 +107,7 @@ theorem bitEquiv_symm_dotCode (d a b : ℕ) :
     cases x <;> cases y <;> cases z <;> rfl
 
 /-- Bits below `2N` of a word `w < 2 ^ N` followed by a copy of itself. -/
-theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
+private theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
     (w ||| w <<< N).testBit i = w.testBit (i % N) := by
   rw [Nat.testBit_or, Nat.testBit_shiftLeft]
   by_cases h : i < N
@@ -225,16 +225,15 @@ namespace PeriodicMinpolyCert
 /-- The sequence that the certificate is about. -/
 abbrev seq (c : PeriodicMinpolyCert) : ℕ → ZMod 2 := periodicSeq c.period c.word
 
-/-- The first `2N` terms of the sequence, as the bits of a code. -/
-abbrev twoPeriods (c : PeriodicMinpolyCert) : ℕ := c.word ||| c.word <<< c.period
-
 /-- **The check**: the period is positive, the word fits in it, the polynomial is nonzero of
 degree `d ≤ N`, it annihilates the windows at `0, …, N - 1`, and the rows are a left inverse of
-the `d × d` Hankel matrix. -/
+the `d × d` Hankel matrix. Both tests read the first `2N` terms of the sequence from the bits
+of the doubled word `w₂ = w ||| w <<< N`. -/
 def check (c : PeriodicMinpolyCert) : Bool :=
+  let w₂ := c.word ||| c.word <<< c.period
   decide (0 < c.period) && decide (c.word < 2 ^ c.period) && decide (c.poly ≠ 0) &&
-    decide (c.poly.log2 ≤ c.period) && windowsCheck c.poly c.twoPeriods c.period &&
-    hankelCheck c.poly.log2 c.rows c.twoPeriods
+    decide (c.poly.log2 ≤ c.period) && windowsCheck c.poly w₂ c.period &&
+    hankelCheck c.poly.log2 c.rows w₂
 
 /-- On a period `N ≥ d`, the windows and the `d × d` Hankel matrix of the sequence are those of
 the bits of two periods. -/

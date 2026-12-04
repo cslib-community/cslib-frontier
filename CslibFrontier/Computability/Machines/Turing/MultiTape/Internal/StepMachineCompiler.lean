@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -71,20 +72,6 @@ public lemma linear_stepFlagWord :
 
 /-! ### Converting to and from `encPeek` -/
 
-/-- Drops the first two symbols. -/
-@[simps q₀ step final]
-def dropTwoT : Transducer Bool (Fin 3) where
-  q₀ := 0
-  step q b := if q = 2 then (2, [b]) else (q + 1, [])
-  final _ := []
-  length_step_le q b := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-lemma dropTwoT_run_two (w : List Bool) : dropTwoT.run 2 w = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simp [ih]
-
 /-- Reads the symbol recorded in the first two cells. -/
 @[simps q₀ step final]
 def peekSymT : Transducer Bool (Fin 4) where
@@ -124,8 +111,9 @@ variable {τ : Type} {enc : τ ↪ List Bool}
 /-- The value behind the recorded symbol. -/
 public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
-  of_linear (ComputableInDegree.of_transducer dropTwoT fun p => by
-    obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, dropTwoT_run_two])
+  of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
+    rw [Transducer.run_dropPrefix]
+    obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
 public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)

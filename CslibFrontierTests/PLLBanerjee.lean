@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.ReturnRatio
 public import CslibFrontier.Algorithms.LinearAlgebra.PolytopeLyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # A charge-pump PLL around lock, from netlist text, over a loop-gain box
@@ -125,8 +125,8 @@ abbrev pll2Parsed : ParsedNetlist where
     "C2".toList, "EVCO".toList]
 
 /-- **The reading of the PLL text.** -/
-theorem pll2Text_parse : parse pll2Text = .ok pll2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem pll2Text_parse : parse pll2Text = .ok pll2Parsed := by
+  decide_parse
 
 /-- The loop certificate of `GVCO` in `pll2Text`. -/
 def pll2Loop : LoopCert where

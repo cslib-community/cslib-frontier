@@ -212,17 +212,37 @@ theorem run_wordOracle_toWord (oracle : Q → ProbComp R)
     OracleComp.evalWith_eq_interpret] using congrArg (PMF.map Prod.fst) hrun
 
 /-- `toWord` preserves cost budgets whenever each encoded word request costs at most the typed
-query's cost. -/
-theorem isCostBounded_toWord {cost : Q → ℕ} {wordCost : Op × List Bool → ℕ}
+query's cost. It charges the same sampling costs in both programs. -/
+theorem isCostBounded_toWord {coinCost : ℕ → ℕ} {cost : Q → ℕ} {wordCost : Op × List Bool → ℕ}
     (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
     (hcost : ∀ q, wordCost (c.encodeQuery q) ≤ cost q)
     {program : ProbOracleComp (fun _ : Q => R) α} {n : ℕ}
-    (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) program n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCost)
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost wordCost)
       (c.toWord replyCap decodeReply program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) h
   simp only [queryWord, OracleComp.isCostBounded_map_iff]
-  exact (ProbOracleComp.isCostBounded_query wordCost (c.encodeQuery q)).mono (hcost q)
+  exact (OracleComp.IsCostBounded.query (cost := Sum.elim coinCost wordCost)
+    (.inr (c.encodeQuery q))).mono (hcost q)
+
+/-- `toWord` preserves predicates on private samples and transports predicates on
+external queries along the request encoding. -/
+theorem queriesSatisfy_toWord {coin : ℕ → Prop} {p : Q → Prop} {pw : Op × List Bool → Prop}
+    (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (hp : ∀ q, p q → pw (c.encodeQuery q))
+    {program : ProbOracleComp (fun _ : Q => R) α}
+    (h : OracleComp.QueriesSatisfy (Sum.elim coin p) program) :
+    OracleComp.QueriesSatisfy (Sum.elim coin pw) (c.toWord replyCap decodeReply program) := by
+  classical
+  have htyped : OracleComp.IsCostBounded
+      (Sum.elim (fun k => if coin k then 0 else 1) (fun q => if p q then 0 else 1)) program 0 :=
+    OracleComp.IsCostBounded.of_le h fun q => by cases q <;> rfl
+  have hword := c.isCostBounded_toWord (wordCost := fun q => if pw q then 0 else 1)
+    replyCap decodeReply (fun q => by
+      by_cases hq : p q
+      · simp [hq, hp q hq]
+      · rw [ite_eq_right hq]
+        split <;> decide) htyped
+  exact hword.of_le fun q => by cases q <;> rfl
 
 /-- `toWord` preserves external query budgets (`IsQueryBounded`). -/
 theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)

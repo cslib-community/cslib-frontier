@@ -51,13 +51,16 @@ sequences.
 
 The linear complexity `L` measures how much of a sequence determines the rest: the sequence is
 the output of a linear feedback shift register of length `L` started from its first `L` terms, so
-`L` consecutive terms and the minimal polynomial determine every later term. Under a degree bound
-`k ≥ L`, the first `2k` terms determine the whole sequence
-(`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`) and hence its minimal polynomial, which the
-Berlekamp–Massey algorithm computes from them
-[Lidl and Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997]. This file does not
-formalize that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed
-minimal polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
+the first `L` terms and the minimal polynomial determine every later term. If the minimal
+polynomial is nonzero and of degree at most `k`, then the first `2k` terms determine the whole
+sequence (`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`) and hence the minimal polynomial
+itself, which the Berlekamp–Massey algorithm computes from them [Lidl and
+Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997]. Both statements are about the
+first terms of the sequence, not any window of consecutive terms: the sequence `(1, 0, 0, ...)`
+over `𝔽₂` has minimal polynomial `X` and the zero sequence has minimal polynomial `1`, both of
+degree at most `1`, yet their terms at indices `1` and `2` agree. This file does not formalize
+that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
+polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
 `CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
 
 ## Main definitions
