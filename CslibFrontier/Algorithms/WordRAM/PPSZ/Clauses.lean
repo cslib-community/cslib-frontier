@@ -251,7 +251,7 @@ theorem addrTest_eq {mem : ℕ → ℕ} {C Tb : ℕ} {φ : CNF (Fin n)} {τ : Fi
     have hmap : (D.map fun p => List.range' (p + 1) (mem p)).map (List.map mem) =
         (D.map (clauseOf C φ)).map (List.map litCode) := by
       simpa only [List.map_map, Function.comp_def] using List.map_congr_left fun p hp =>
-        map_range'_clauseOf hφ ((mem_sections_replicate.mp hD).2 p hp)
+        map_range'_clauseOf hφ ((List.mem_sections_replicate.mp hD).2 p hp)
     have h1 := congrArg
       (fun L => (List.sections L).any (compatCodes (fun v => mem (Tb + v)) x b.toNat)) hmap
     simp only [sections_map_map, List.any_map, Function.comp_def] at h1

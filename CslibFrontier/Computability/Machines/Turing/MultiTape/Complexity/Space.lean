@@ -286,7 +286,7 @@ variable {α : Type} {encA : α ↪ List Bool}
 theorem computableInPolyTime_decodeView {code : α → List Bool}
     (hcode : ComputableInPolyTime code encA encBits) :
     ComputableInPolyTime (fun a => decodeView (k := k) (State := State) (code a)) encA
-      (encOption encFiniteCfg) := by
+      (encSilentOption encFiniteCfg) := by
   simp only [decodeView_eq]
   exact ComputableInPolyTime.ite' ((ComputableInPolyTime.headD (encA := encBool) true).comp hcode)
     (.const none)

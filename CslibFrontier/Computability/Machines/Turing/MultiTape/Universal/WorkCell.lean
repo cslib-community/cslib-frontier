@@ -40,17 +40,24 @@ theorem read_run (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)
   have h := transfer_run c w hwidth
   simpa only [transferred, hdst, hsrc, hp, readBlock hw T p hfit (c.workTapes 1) hout] using h
 
-/-- Write a scratch symbol into one logical cell, restoring the three heads and preserving the
-scratch word for reuse. A subsequent read recovers the whole word whenever it fits in the width. -/
+/-- Write a symbol block into one logical cell, restoring the three heads. The source may
+be a field of a larger word. A subsequent read recovers the whole symbol when it fits. -/
 theorem write_run (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ) (v : Option ℕ)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
-    (hsrc : c.workTapes 0 = tapeOfList (eSym v)) (hs : c.workTapePos 0 = 0)
+    (hsrc : SymbolAt w (c.workTapes 0) (c.workTapePos 0) v)
     (hdst : c.workTapes 1 = tape w T) (hp : c.workTapePos 1 = w * p) :
     BlockRun transfer c
       { c with workTapes := Function.update c.workTapes 1 (tape w (Function.update T p v)) }
       (2 * w + 3) (transferCells c w) := by
   have h := transfer_run c w hwidth
-  simpa only [transferred, hs, zero_add, hsrc, hdst, hp, writeBlock hw T p v] using h
+  have hblock : CopyBlock.writeBlock (tape w T) (w * p)
+      (fun j => c.workTapes 0 (c.workTapePos 0 + j)) w = tape w (Function.update T p v) := by
+    rw [← writeBlock hw T p v]
+    funext z
+    by_cases hz : (w : ℤ) * p ≤ z ∧ z < w * p + w
+    · simpa [CopyBlock.writeBlock, hz] using hsrc (z - w * p) (by omega) (by omega)
+    · simp [CopyBlock.writeBlock, hz]
+  simpa only [transferred, hdst, hp, hblock] using h
 
 /-- A single logical head motion, with no tape writes. The endpoint holds on both sides of zero. -/
 theorem move_run (p : ℤ) (d : SignType) (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
