@@ -299,6 +299,13 @@ class WorkflowParityTests(unittest.TestCase):
                                  "${{ !cancelled() && steps.build.outcome == 'success' }}")
                 self.assertGreater(names.index(name), names.index("lake lint"))
                 self.assertLess(names.index(name), names.index(report["name"]))
+        staleness_name = "Headline meaning-hash staleness report"
+        self.assertEqual(steps[staleness_name]["run"],
+                         "python3 -B scripts/audit_packet.py --check-stale")
+        self.assertEqual(steps[staleness_name]["continue-on-error"], "true")
+        self.assertEqual(steps[staleness_name]["if"], "${{ !cancelled() }}")
+        self.assertGreater(names.index(staleness_name), names.index("lake lint"))
+        self.assertLess(names.index(staleness_name), names.index(report["name"]))
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
