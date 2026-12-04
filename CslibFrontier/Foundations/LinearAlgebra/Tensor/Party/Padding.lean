@@ -80,7 +80,7 @@ variable {K : Type} [CommSemiring K] {I U : Type} [Fintype I] [DecidableEq I] [F
 /-- The *closure* of a tensor `A` over `I ⊕ U` by covectors `v u` on the legs of the new parties
 `u : U`: the tensor over `I` with the legs of `A` at `I` whose entry at `x` is the sum, over the
 index tuples `y` of the new parties, of `∏ u, v u (y u)` times the entry of `A` at `x` and `y`. -/
-@[expose] def close (A : PartyTensor K (I ⊕ U)) (v : ∀ u, A.Index (.inr u) → K) :
+def close (A : PartyTensor K (I ⊕ U)) (v : ∀ u, A.Index (.inr u) → K) :
     PartyTensor K I where
   Index i := A.Index (.inl i)
   entry x := ∑ y : ∀ u, A.Index (.inr u),
@@ -132,8 +132,8 @@ private theorem antisymmRel_pad (t : PartyTensor K I) :
     AntisymmRel (· ≤ ·) (pad U t) (push Sum.inl t) := by
   constructor
   · refine le_of_entry_eq (fun q => match q with
-      | .inl _ => fun a j => (Sum.inl_injective j.2).symm ▸ a
-      | .inr _ => fun _ j => (Sum.inl_ne_inr j.2).elim) fun x => ?_
+      | .inl _ => fun a j => (Sum.inl_injective j.property).symm ▸ a
+      | .inr _ => fun _ j => (Sum.inl_ne_inr j.property).elim) fun x => ?_
     rfl
   · refine le_of_entry_eq (fun q => match q with
       | .inl i => fun b => b ⟨i, rfl⟩
@@ -160,11 +160,6 @@ theorem push_inl_le_iff {s : PartyTensor K I} {A : PartyTensor K (I ⊕ U)} :
     push Sum.inl s ≤ A ↔ ∃ v, s ≤ A.close v := by
   rw [← pad_le_iff]
   exact ⟨(antisymmRel_pad s).1.trans, (antisymmRel_pad s).2.trans⟩
-
-/-- A closure of `A` is a restriction of `A` with trivial new legs. -/
-theorem push_inl_close_le (A : PartyTensor K (I ⊕ U)) (v : ∀ u, A.Index (.inr u) → K) :
-    push Sum.inl (A.close v) ≤ A :=
-  push_inl_le_iff.2 ⟨v, le_rfl⟩
 
 omit [Fintype I] [DecidableEq I] in
 private theorem close_pad_entry (t : PartyTensor K I) (v : ∀ u, (pad U t).Index (.inr u) → K)
@@ -248,7 +243,7 @@ private theorem close_pad_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕
 
 /-- `push Sum.inl` on classes of tensors under mutual restriction: the class of a tensor over
 `I` among the classes over `I ⊕ U`. -/
-@[expose] def pushInl (U : Type) [Fintype U] [DecidableEq U] :
+def pushInl (U : Type) [Fintype U] [DecidableEq U] :
     Antisymmetrization (PartyTensor K I) (· ≤ ·) →
       Antisymmetrization (PartyTensor K (I ⊕ U)) (· ≤ ·) :=
   Quotient.map (push Sum.inl) fun _ _ h => ⟨push_le_push _ h.1, push_le_push _ h.2⟩
@@ -320,9 +315,9 @@ theorem padding_pushInl : SemiringSpectrum.Padding (pushInl (K := K) (I := I) U)
     · rw [← toAntisymmetrization_mul]
       exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (hv.trans (close_pad_mul_le _ _ _))
 
-/-! ### Extending additive spectral points -/
-
 end Closure
+
+/-! ### Extending additive spectral points -/
 
 namespace AdditiveSpectralPoint
 

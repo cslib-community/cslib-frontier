@@ -51,7 +51,21 @@ example (z : ℚ) (b : ∀ _ : Fin 2 ⊕ Unit, Fin 2) :
     (evalFamily (fun _ => Fin 2) (fun _ => Polynomial.X + 1) z).entry b = z + 1 := by
   simp [evalFamily]
 
--- The shared-price property is stated over the algebraic closure of a finite field.
-example (k : Type) [Field k] [Finite k] : Prop := SharedPrice (AlgebraicClosure k)
+-- Synchronization unfolds outside its module: it applies directly to independent parameters.
+example (K : Type) [Field K] (h : Synchronization K) {I ι : Type} [Fintype I] [DecidableEq I]
+    [Nonempty I] (F : AdditiveSpectralPoint K I) (B : Finset K) (X : ι → I ⊕ Unit → Type)
+    [∀ i q, Fintype (X i q)] [∀ i q, DecidableEq (X i q)] (P : ∀ i, (∀ q, X i q) → Polynomial K)
+    (n : ℕ) (w : Fin n → ι) (z : Fin n → K) (hz : ∀ k, z k ∉ B) (r : ℝ≥0)
+    (hr : ∀ y ∉ B, F.assisted (prod fun k => evalFamily (X (w k)) (P (w k)) y) ≤ r) :
+    F.assisted (prod fun k => evalFamily (X (w k)) (P (w k)) (z k)) ≤ r :=
+  h I ι F B X P n w z hz r hr
+
+-- Shared prices unfold outside their module as well; over the algebraic closure of a finite
+-- field, where the consumers use them, synchronization provides them.
+example (k : Type) [Field k] [Finite k] (h : Synchronization (AlgebraicClosure k)) :
+    SharedPrice (AlgebraicClosure k) := by
+  unfold SharedPrice
+  intro I ι _ _ _ F B X _ _ P p ht
+  exact h.sharedPrice I ι F B X P p ht
 
 end CslibFrontierTests.SharedPrice

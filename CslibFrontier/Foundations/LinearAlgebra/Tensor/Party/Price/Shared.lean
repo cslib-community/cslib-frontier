@@ -79,7 +79,7 @@ polynomial families of tensors over `I ⊕ Unit` with bounds `p i`. If for every
 bounds pass the product tests of `Cslib.PartyTensor.AdditiveSpectralPoint.exists_extension_iff` (so
 that some extension of `F` attains them at `z`), then a single extension `G` of `F` has
 `G (evalFamily (X i) (P i) z) ≤ p i` for every `i` and every `z ∉ B`. -/
-def SharedPrice (K : Type) [Field K] : Prop :=
+@[expose] def SharedPrice (K : Type) [Field K] : Prop :=
   ∀ (I ι : Type) [Fintype I] [DecidableEq I] [Nonempty I] (F : AdditiveSpectralPoint K I)
     (B : Finset K) (X : ι → I ⊕ Unit → Type) [∀ i q, Fintype (X i q)]
     [∀ i q, DecidableEq (X i q)] (P : ∀ i, (∀ q, X i q) → Polynomial K) (p : ι → ℝ≥0),
@@ -114,7 +114,7 @@ point over parties `I`, let `B` be a finite set of exceptional parameters, and l
 polynomial families of tensors over `I ⊕ Unit`. If the assisted cost of a product
 `∏ k, evalFamily (X (w k)) (P (w k)) y` is at most `r` for every common parameter `y ∉ B`, then so
 is the assisted cost of the product with independent parameters `z k ∉ B`. -/
-def Synchronization (K : Type) [Field K] : Prop :=
+@[expose] def Synchronization (K : Type) [Field K] : Prop :=
   ∀ (I ι : Type) [Fintype I] [DecidableEq I] [Nonempty I] (F : AdditiveSpectralPoint K I)
     (B : Finset K) (X : ι → I ⊕ Unit → Type) [∀ i q, Fintype (X i q)]
     [∀ i q, DecidableEq (X i q)] (P : ∀ i, (∀ q, X i q) → Polynomial K) (n : ℕ) (w : Fin n → ι)
@@ -134,7 +134,7 @@ theorem Synchronization.sharedPrice {K : Type} [Field K] (h : Synchronization K)
       ((F.exists_extension_iff (fun i => evalFamily (X i) (P i) y) p).2 (ht y hy)) n w
   obtain ⟨G, he, hb⟩ := (F.exists_extension_iff_assisted
     (fun j : ι × {y // y ∉ B} => evalFamily (X j.1) (P j.1) j.2) fun j => p j.1).2
-    fun n w => h I ι F B X P n (fun k => (w k).1) (fun k => (w k).2) (fun k => (w k).2.2) _
+    fun n w => h I ι F B X P n (fun k => (w k).1) (fun k => (w k).2) (fun k => (w k).2.property) _
       fun y hy => hz y hy n fun k => (w k).1
   exact ⟨G, he, fun i z hz => hb (i, ⟨z, hz⟩)⟩
 
