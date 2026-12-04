@@ -22,7 +22,7 @@ Two facts about placing finitely many items into bins.
 
 * **Bins up to one item each.** Items `i` of sizes `size i ≤ B` can be placed whole into bins `d`
   of capacities `cap d`, some items left out, so that the placed size falls short of the smaller
-  of the total size and the total capacity by at most `B` per nonempty bin
+  of the total size and the total capacity by at most `B` per bin of positive capacity
   (`Cslib.Packing.exists_assignment_to_bins`). An assignment of maximal placed size works: if
   some item of positive size is left out, it fits into no bin, so every bin is filled to within
   `B` of its capacity.
