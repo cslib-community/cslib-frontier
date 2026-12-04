@@ -425,12 +425,6 @@ public theorem decodedReadCfg_frame {K : ℕ} {input : List Bool} (guess : Fin 3
     Function.update_of_ne (show i ≠ fields 2 from fun h => hFields ⟨2, h.symm⟩),
     embed, partialInv_eq_none guess hGuess, and_self]
 
-/-- A tagged read encodes only blank, zero, or one. -/
-public theorem getD_map_eBit_le (b : Option Bool) : (b.map eBit).getD 0 ≤ 1 := by
-  rcases b with _ | b
-  · exact Nat.zero_le _
-  · cases b <;> decide
-
 /-- The decoded read flag is nonblank exactly on canonical encodings. -/
 public theorem decodedReadCfg_flag {K : ℕ} {input : List Bool} (guess : Fin 3 ↪ Fin K)
     (fields : Fin 4 ↪ Fin K) (c : Cfg K Bool Unit input) (n : ℕ) (bits : List Bool)

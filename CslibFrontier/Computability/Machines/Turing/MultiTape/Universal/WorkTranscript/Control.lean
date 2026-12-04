@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
@@ -127,10 +126,8 @@ public theorem sampleLookupBit_run (x : List Bool) (p : Fin (x.length + 2))
     funext i
     fin_cases i <;> rfl
   rw [hmid] at hproject
-  have hsize : (eSym (symbol.map eBit)).length ≤ 2 := by
-    cases symbol with
-    | none => decide
-    | some a => cases a <;> decide
+  have hsize : (eSym (symbol.map eBit)).length ≤ 2 :=
+    length_eSym_le (getD_map_eBit_le symbol)
   have hlen : (peekWord symbol).length = 2 := rfl
   exact (hpeek'.seq hproject).mono (by omega) (by omega)
 
@@ -148,7 +145,7 @@ encoded description, state, input symbol, and read vector. The last two are blan
 The first three fields are framed, and the encoded read vector ends the word. -/
 public noncomputable def prepareLookupRequest :=
   (appendRequestFrame 0).seq ((appendRequestFrame 1).seq
-    ((appendRequestFrame 2).seq (appendWorkWord (tidyCopy Bool) true (requestTapes 3))))
+    ((appendRequestFrame 2).seq (appendWorkField false (requestTapes 3))))
 
 /-- Separate local fields of a lookup request, a blank marker tape, and the packed prefix. -/
 @[expose] public def requestWords (r : Desc × Key) (packed : List Bool) : Fin 6 → List Bool :=
@@ -199,11 +196,10 @@ public theorem prepareLookupRequest_run (r : Desc × Key) (x : List Bool) (p : �
   have h₀ := appendRequestFrame_run r x [] p 0
   have h₁ := appendRequestFrame_run r x v₀ p 1
   have h₂ := appendRequestFrame_run r x v₁ p 2
-  have h₃ := (computesTidily_tidyCopy work).appendWorkWord true (requestTapes 3) x p
-    (requestWords r v₂) rfl rfl
+  have h₃ := appendWorkField_run false (requestTapes 3) x p (requestWords r v₂) rfl
   change TransformsWordsAt _ _ _ _ _ (Function.update (requestWords r v₂) 5 (v₂ ++ work)) _
-    (2 * work.length + 4 + 2 * v₂.length + work.length + 7)
-    (0 + 2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19) at h₃
+    (4 * work.length + 2 * v₂.length + work.length + 15)
+    (2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19) at h₃
   rw [requestWords_update, hp] at h₃
   have hlen := congrArg List.length hp
   change (v₂ ++ work).length = (eLookupRequest r).length at hlen
@@ -212,13 +208,13 @@ public theorem prepareLookupRequest_run (r : Desc × Key) (x : List Bool) (p : �
   · change (6 * desc.length + 2 * ([] : List Bool).length + 16) +
       ((6 * state.length + 2 * v₀.length + 16) +
         ((6 * input.length + 2 * v₁.length + 16) +
-          (2 * work.length + 4 + 2 * v₂.length + work.length + 7))) ≤ _
+          (4 * work.length + 2 * v₂.length + work.length + 15))) ≤ _
     simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
     omega
   · change (6 * desc.length + 3 * ([] : List Bool).length + 27) +
       ((6 * state.length + 3 * v₀.length + 27) +
         ((6 * input.length + 3 * v₁.length + 27) +
-          (0 + 2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19))) ≤ _
+          (2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19))) ≤ _
     simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
     omega
 
@@ -404,13 +400,7 @@ public theorem exists_lookupAtCursor :
       rw [← hsource]
       exact hmid 0
     · exact (hf (fields i) (hdisj i hi)).trans (hfields i hi)
-  have hbound : (symbol.map eBit).getD 0 ≤ descLen d + 1 := by
-    cases symbol with
-    | none => exact Nat.zero_le _
-    | some bit =>
-      cases bit
-      · exact Nat.zero_le _
-      · exact Nat.le_add_left _ _
+  have hbound := (getD_map_eBit_le symbol).trans (Nat.le_add_left 1 (descLen d))
   have hl := hlookup d q (symbol.map eBit) work mid hq hbound hn hw hwords hheads
     (fun i => (hf (registers i) (hscratch i)).trans (hblank i)) hregs
   have hspace : K - 3 ≤ K := Nat.sub_le _ _
@@ -608,8 +598,10 @@ private theorem prepareResponsePrefix_run (prior : List ℕ) (response : Option 
     simp only [heq, List.length_append, length_delimit, List.length_nil] <;> omega
 
 open Cslib in
-/-- Pack the previous output prefix and the lookup response, then write the first two symbols
-of the updated output to a fresh register. The input cursor and other work tapes are preserved. -/
+/-- Pack the previous output prefix and lookup response into the shared input register.
+Append any symbol emitted by the response, retain the first two symbols, and write their encoded
+list to the destination register. The input cursor, work heads and all other tapes are preserved.
+The time and space bounds are polynomial in a common bound on the packed input and result. -/
 public theorem exists_advanceOutputPrefix :
     ∃ scratch, ∀ {K : ℕ} (pack : Fin 4 ↪ Fin K) (registers : Fin (scratch + 3) ↪ Fin K),
       registers (Fin.natAdd (scratch + 1) (0 : Fin 2)) = pack 3 →

@@ -347,16 +347,7 @@ public theorem exists_countedLookupAndAppend :
     have hsmall : ∀ o ∈ List.ofFn work, o.getD 0 ≤ descLen d + 1 := by
       intro o ho
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ho
-      cases hj : reads j with
-      | none =>
-        rw [show work j = none from congrArg (Option.map eBit) hj]
-        exact Nat.zero_le _
-      | some b =>
-        cases b
-        · rw [show work j = some 0 from congrArg (Option.map eBit) hj]
-          exact Nat.zero_le _
-        · rw [show work j = some 1 from congrArg (Option.map eBit) hj]
-          exact Nat.le_add_left 1 (descLen d)
+      exact (getD_map_eBit_le (reads j)).trans (Nat.le_add_left 1 (descLen d))
     have hframe := layout.readFrame (layout.append.writer 1)
       (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
     have hpreserve := decodedReadCfg_frame layout.guess layout.decoded c n bits _ hframe.1 hframe.2
@@ -372,77 +363,58 @@ public theorem exists_countedLookupAndAppend :
     dsimp only [execute, guarded]
     rw [runFrom_branch, ite_eq_right hb, hp.1]
     rfl
-  have hhalt (bits : List Bool) (hb : bits ∈ BitString.enumList n) :
-      (execute (decoded bits)).state = none := by
+  have hendpoint (bits : List Bool) (hb : bits ∈ BitString.enumList n) :
+      (execute (decoded bits)).state = none ∧ (finish bits).inputPos = c.inputPos ∧
+        ∀ i, layout.Preserves i →
+          (finish bits).workTapes i = c.workTapes i ∧
+            (finish bits).workTapePos i = c.workTapePos i := by
+    dsimp only [finish]
     by_cases hv : (encodeReadWord bits).getLast? = some true
-    · obtain ⟨reads, he⟩ :=
+    · obtain ⟨reads, rfl⟩ :=
         (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hb)).mp hv
-      rw [he, (hcanonical reads).1]
-      rfl
+      rw [(hcanonical reads).1]
+      refine ⟨rfl, lookupAppendCfg_inputPos _ _ _ _ _ _ _, fun i hi => ?_⟩
+      have hfirst := decodedReadCfg_frame layout.guess layout.decoded c n
+        (tagCells (List.ofFn reads)) i hi.1 hi.2.1
+      have hsecond := lookupAppendCfg_frame layout.append (decoded (tagCells (List.ofFn reads)))
+        d q (fun j => (reads j).map eBit) start rows i hi.2.2
+      exact ⟨hsecond.1.trans hfirst.1, hsecond.2.trans hfirst.2⟩
     · rw [hinvalid bits hv]
-      rfl
-  let post (a : Cfg K Bool G input) := (execute (a.withState (none : Option Unit))).withState
-    (none : Option Unit)
+      exact ⟨rfl, rfl, fun i hi =>
+        decodedReadCfg_frame layout.guess layout.decoded c n bits i hi.1 hi.2.1⟩
+  let post (a : Cfg K Bool G input) :=
+    (execute (a.withState (none : Option Unit))).withState (none : Option Unit)
   have hpost (a : Cfg K Bool G input) (ha : a ∈ runList guess (scan n)
       (before.withState (some guess.initial))) :
       guarded.runFrom (a.withState (some guarded.q₀)) (1 + cap d) = (post a).withState none := by
     obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hreadRun.2.mem_iff.mp ha)
     change execute (decoded bits) = (execute (decoded bits)).withState none
-    exact Cfg.ext (hhalt bits hb) rfl rfl rfl rfl
+    exact Cfg.ext (hendpoint bits hb).1 rfl rfl rfl rfl
   let source := Config.emptyOracleEquiv.symm (before.withState (some guess.initial))
   have hseq := haltsWithin_runList_seq_ofDeterministic guarded source hnon hreadRun.1 post hpost
   refine ⟨finish, hseq.1, ?_, ?_, ?_, ?_⟩
   · change (runList _ _ (Sequential.left (ofDeterministic guarded) source).tapes).Perm _
     rw [hseq.2]
     exact (hreadRun.2.map _).trans (by rw [List.map_map]; rfl)
-  · intro bits hb
-    by_cases hv : (encodeReadWord bits).getLast? = some true
-    · obtain ⟨reads, rfl⟩ :=
-        (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hb)).mp hv
-      let bits := tagCells (List.ofFn reads)
-      let work := fun i => (reads i).map eBit
-      have he : finish bits =
-          (lookupAppendCfg layout.append (decoded bits) d q work start rows).withState none := by
-        change (execute (decoded bits)).withState none = _
-        rw [(hcanonical reads).1]
-        rfl
-      change (finish bits).inputPos = c.inputPos ∧ _
-      rw [he]
-      refine ⟨lookupAppendCfg_inputPos _ _ _ _ _ _ _, fun i hi => ?_⟩
-      have hfirst := decodedReadCfg_frame layout.guess layout.decoded c n bits i hi.1 hi.2.1
-      have hsecond :=
-        lookupAppendCfg_frame layout.append (decoded bits) d q work start rows i hi.2.2
-      exact ⟨hsecond.1.trans hfirst.1, hsecond.2.trans hfirst.2⟩
-    · change ((execute (decoded bits)).withState (none : Option Unit)).inputPos = c.inputPos ∧ _
-      have he : finish bits = decoded bits := by
-        change (execute (decoded bits)).withState none = _
-        rw [hinvalid bits hv]
-        rfl
-      change (finish bits).inputPos = c.inputPos ∧ _
-      rw [he]
-      exact ⟨rfl, fun i hi =>
-        decodedReadCfg_frame layout.guess layout.decoded c n bits i hi.1 hi.2.1⟩
+  · exact fun bits hb => (hendpoint bits hb).2
   · intro bits hv
-    have same : finish bits = decoded bits := by
-      change (execute (decoded bits)).withState none = _
-      rw [hinvalid bits hv]
-      rfl
+    have same : finish bits = decoded bits :=
+      congrArg (fun cfg => cfg.withState (none : Option Unit)) (hinvalid bits hv)
     refine ⟨same, ?_⟩
     rw [same]
     have hr := (lookupReady_decoded layout c d q saved bits ready).flag
     rw [Cfg.workTapeSymbols, hr.2, hr.1]
     rfl
   · intro reads bits work symbol response
+    have spec := hcanonical reads
     have same : finish bits =
-        (lookupAppendCfg layout.append (decoded bits) d q work start rows).withState none := by
-      change (execute (decoded bits)).withState none = _
-      rw [(hcanonical reads).1]
-      rfl
+        (lookupAppendCfg layout.append (decoded bits) d q work start rows).withState none :=
+      congrArg (fun cfg => cfg.withState (none : Option Unit)) spec.1
     refine ⟨same, ?_⟩
     rw [same]
     have hready := lookupReady_decoded layout c d q saved bits ready
     obtain ⟨htape, hhead, hflag⟩ := lookupAppendCfg_response layout.append (decoded bits)
       d q work start rows (hready.flag.2 _)
-    exact ⟨htape, hhead.trans (hready.requestHeads 2), hflag, (hcanonical reads).2⟩
+    exact ⟨htape, hhead.trans (hready.requestHeads 2), hflag, spec.2⟩
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

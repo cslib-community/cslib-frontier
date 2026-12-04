@@ -41,7 +41,9 @@ public structure RowRequest where
   /-- The response from the transition lookup. -/
   response : Option Act
 
-/-- The unary width, unary optional reads, and optional lookup response. -/
+/-- The delimited unary width and delimited list of optional unary read symbols, followed by
+the undelimited lookup response. The response is empty for no action and begins
+with a `true` tag followed by the action encoding otherwise. -/
 enc_structure eRowRequest : RowRequest where
   width : encUnary, reads : (encList eSym), response : (encSilentOption eAct)
 
@@ -385,28 +387,30 @@ public theorem exists_encodeAndWriteRow :
     rw [Function.update_of_ne hdestFlag, Function.update_of_ne hdest]
   let budget := rowCost + 4 * word.length + 7
   let rowSpace := rowCost + 2 * encoded.length + 8 * word.length + 3 * s + 22 + 2 * K
-  have hfinish : RunsBetween guarded checkedCfg after (1 + budget) (K + rowSpace) := by
-    have hchoose (h₁ : checkedCfg.workTapeSymbols signal ≠ none →
-        RunsBetween emit checkedCfg after budget rowSpace)
-        (h₂ : checkedCfg.workTapeSymbols signal = none →
-          RunsBetween (nop K Bool) checkedCfg after budget (2 * K)) :
-        RunsBetween guarded checkedCfg after (1 + budget) (K + rowSpace) :=
-      (RunsBetween.branch signal h₁ h₂).mono le_rfl
-        (by rw [max_eq_left (show 2 * K ≤ rowSpace by dsimp only [rowSpace]; omega)])
+  have hchoose (h₁ : checkedCfg.workTapeSymbols signal ≠ none →
+      RunsBetween emit checkedCfg after budget rowSpace)
+      (h₂ : checkedCfg.workTapeSymbols signal = none →
+        RunsBetween (nop K Bool) checkedCfg after budget rowSpace) :
+      RunsBetween guarded checkedCfg after (1 + budget) (K + rowSpace) := by
+    simpa only [max_self] using RunsBetween.branch signal h₁ h₂
+  have hfinish : RunsBetween guarded checkedCfg after (1 + budget) (K + rowSpace) ∧
+      RowsAt w (after.workTapes (writer 1)) start (rows ++ next.toList) := by
     cases hnext : next with
     | none =>
       have hblank : checkedCfg.workTapeSymbols signal = none := by
         rw [hflagSym, hflagWord, hnext]
         rfl
-      refine hchoose (fun h => (h hblank).elim) fun _ => ?_
-      simp only [after, rowWriteCfg, hnext, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-      exact (RunsBetween.of_runFrom (runFrom_nop_withState checkedCfg)).mono
-        (show 1 ≤ budget by dsimp only [budget]; omega) (by omega)
+      constructor
+      · refine hchoose (fun h => (h hblank).elim) fun _ => ?_
+        simp only [after, rowWriteCfg, hnext, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        exact (RunsBetween.of_runFrom (runFrom_nop_withState checkedCfg)).mono
+          (by dsimp only [budget]; omega) (by dsimp only [rowSpace]; omega)
+      · simpa only [after, rowWriteCfg, hnext, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          Option.toList_none, List.append_nil, ← hchecked] using hrows
     | some row =>
       have hnonempty : checkedCfg.workTapeSymbols signal ≠ none := by
         rw [hflagSym, hflagWord, hnext]
         exact Option.some_ne_none _
-      refine hchoose (fun _ => ?_) (fun h => (hnonempty h).elim)
       obtain ⟨action, hresp, hr, ha⟩ := rowFromResponse_some hnext
       have hword : word = rowCells w row := by simp only [word, hnext, Option.elim_some]
       let tagged := tagCells word
@@ -441,15 +445,8 @@ public theorem exists_encodeAndWriteRow :
         simp only [entryPos, Nat.cast_zero, add_zero, Nat.cast_mul, Nat.cast_add, Nat.cast_one,
           Nat.cast_ofNat]
         ring
+      rw [hkeep, hzero, zero_add, hhead] at hwrite
       have hrun := hr.seq hwrite
-      change RunsBetween emit checkedCfg { mid with
-        workTapes := Function.update mid.workTapes (writer 1) (CopyBlock.writeBlock
-          (mid.workTapes (writer 1)) (c.workTapePos (writer 1)) (fun z => word[z.toNat]?.getD none)
-          word.length)
-        workTapePos := Function.update (Function.update c.workTapePos (writer 0)
-          (c.workTapePos (writer 0) + 2 * word.length)) (writer 1)
-          (c.workTapePos (writer 1) + word.length) } _ _ at hrun
-      rw [hkeep, hzero, zero_add, hhead] at hrun
       have htag : tagged.length = 2 * word.length := length_tagCells _
       have htime : rowCost + tagged.length + 6 + (2 * word.length + 1) = budget := by
         dsimp only [budget]
@@ -461,31 +458,23 @@ public theorem exists_encodeAndWriteRow :
           (K - (s + 3))) + (4 * word.length + 4 + (K - 2)) ≤ rowSpace
         dsimp only [rowSpace]
         omega)
-      simpa only [after, rowWriteCfg, mid, checkedCfg, checked, packed, tagged, word, request,
-        hnext, Option.elim_some, Option.toList_some, Option.isSome_some, ↓reduceIte] using hemit
-  constructor
-  · refine (hprefix.seq hfinish).mono ?_ ?_
-    · change 100 * (encoded.length + 1) + (flagCost + (rowActionFlag request).length + 6) +
-        (1 + budget) ≤ time
-      dsimp only [budget, time]
-      omega
-    · have hp : K - 5 ≤ K := Nat.sub_le _ _
-      have hf : K - (f + 3) ≤ K := Nat.sub_le _ _
-      change (100 * (encoded.length + 1) + (K - 5)) +
-        (flagCost + 2 * encoded.length + 2 * (rowActionFlag request).length + 3 * f + 18 +
-          (K - (f + 3))) + (K + rowSpace) ≤ space
-      dsimp only [rowSpace, space]
-      omega
-  · cases hnext : next with
-    | none =>
-      simp only [after, rowWriteCfg, hnext, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        Option.toList_none, List.append_nil]
-      change RowsAt w (checked (writer 1)) start rows
-      rw [hchecked]
-      exact hrows
-    | some row =>
-      simp only [after, rowWriteCfg, hnext, Option.isSome_some, ↓reduceIte, Option.toList_some,
-        Function.update_self, Option.elim_some, hpos]
-      exact hrows.writeRow row
+      constructor
+      · refine hchoose (fun _ => ?_) (fun h => (hnonempty h).elim)
+        simpa only [after, rowWriteCfg, mid, checkedCfg, checked, packed, tagged, word, request,
+          hnext, Option.elim_some, Option.toList_some, Option.isSome_some, ↓reduceIte] using hemit
+      · simpa only [after, rowWriteCfg, hnext, Option.isSome_some, ↓reduceIte, Option.toList_some,
+          Function.update_self, Option.elim_some, hpos] using hrows.writeRow row
+  refine ⟨(hprefix.seq hfinish.1).mono ?_ ?_, hfinish.2⟩
+  · change 100 * (encoded.length + 1) + (flagCost + (rowActionFlag request).length + 6) +
+      (1 + budget) ≤ time
+    dsimp only [budget, time]
+    omega
+  · have hp : K - 5 ≤ K := Nat.sub_le _ _
+    have hf : K - (f + 3) ≤ K := Nat.sub_le _ _
+    change (100 * (encoded.length + 1) + (K - 5)) +
+      (flagCost + 2 * encoded.length + 2 * (rowActionFlag request).length + 3 * f + 18 +
+        (K - (f + 3))) + (K + rowSpace) ≤ space
+    dsimp only [rowSpace, space]
+    omega
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow
