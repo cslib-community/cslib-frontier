@@ -43,14 +43,14 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := Hastad1998,
-      theorem := "Theorem 8.1 (with a weaker polylogarithmic factor)",
-      locator := "§8, author's PDF pp. 15–16 (function definition and theorem)" }
+      theorem := "N^(3-o(1)) corollary (abstract and §1)",
+      locator := "author's PDF p. 1 (abstract), p. 2 (§1), and pp. 15–16 (§8, Theorem 8.1)" }
   ]
   theorems := [
-    Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound
+    Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev
+    Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound
   ]
   scope := "For the native Andreev function with b parity blocks of length m = floor(2^b/b) \
     and a 2^b-bit lookup table, the total input count is N = 2^b + b*m. For every ε > 0, \
@@ -61,5 +61,5 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
     negations and counts input leaves. The sharper factor is tracked in \
     cslib-frontier issue #10773."
   review := .agentReviewed
-  reviewNote := "Independent agent source check of §1 and Theorem 8.1, including the \
-    polylogarithmic deviation, in cslib-frontier PR #10464, review comment 7360553330."
+  reviewNote := "Independent agent source check of the abstract, §1, and §8 in \
+    cslib-frontier PR #10464, review comment 7414215289."
