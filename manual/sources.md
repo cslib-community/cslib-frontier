@@ -5393,7 +5393,7 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Completion.lean](../CslibFrontier/Foundations/Geometry/CAT0/Completion.lean) shows that a pseudometric space with CN midpoints has a complete CAT(0) metric completion.
-It also extends a Euclidean cone structure to the completion using the Lipschitz dilations.
+It also extends a Euclidean cone structure to the completion, using the distance scaling implied by the cone law.
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L377).
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).

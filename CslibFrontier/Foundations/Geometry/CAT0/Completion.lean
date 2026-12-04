@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import Mathlib.Topology.MetricSpace.Completion
-public import Mathlib.Topology.MetricSpace.Lipschitz
+import Mathlib.Topology.MetricSpace.Lipschitz
 
 /-!
 # Completions of CN spaces and of Euclidean cones
@@ -19,11 +19,11 @@ public import Mathlib.Topology.MetricSpace.Lipschitz
 Let `X` be a pseudometric space in which any two points have a midpoint with the CN inequality of
 Bruhat and Tits. Its metric completion is a complete CAT(0) space in the sense of
 `Cslib.CompleteCAT0Space` (`Cslib.CompleteCAT0Space.completion`). Midpoints depend continuously
-on the endpoints (`Cslib.CAT0.dist_sq_le_of_isPointAt_half`), so midpoints of approximating pairs
+on the endpoints, so midpoints of approximating pairs
 form a Cauchy sequence, and the CN inequality passes to the limit.
 
-Similarly, a tip and dilations of `X` satisfying the cone law, with the dilation by `τ` scaling
-distances by `τ`, extend to a Euclidean cone on the completion
+Similarly, a tip and dilations of `X` satisfying the cone law extend to a Euclidean cone on the
+completion. The cone law implies the distance scaling used to extend the dilations
 (`Cslib.CAT0.EuclideanCone.completion`).
 
 These are the facts used to treat the metric completion of the space of finite flags as a
@@ -45,7 +45,7 @@ namespace CAT0
 
 /-- **Midpoints depend continuously on the endpoints:**
 `|mm'|² ≤ 2 (|xv| + |xx'| + |vv'|) (|xx'| + |vv'|)`. -/
-theorem dist_sq_le_of_isPointAt_half {X : Type*} [MetricSpace X] {x v m x' v' m' : X}
+private theorem dist_sq_le_of_isPointAt_half {X : Type*} [MetricSpace X] {x v m x' v' m' : X}
     (h : IsPointAt x v (1 / 2) m) (h' : IsPointAt x' v' (1 / 2) m') :
     dist m m' ^ 2 ≤ 2 * (dist x v + dist x x' + dist v v') * (dist x x' + dist v v') := by
   have hcn := h' m
@@ -99,43 +99,22 @@ theorem CompleteCAT0Space.completion
     have he : Tendsto e atTop (𝓝 0) := by
       simpa using (tendsto_iff_dist_tendsto_zero.1 hx).add (tendsto_iff_dist_tendsto_zero.1 hv)
     have hcauchy : CauchySeq m := by
-      rw [Metric.cauchySeq_iff']
-      intro ε hε
-      set R := dist p.1 p.2
-      have hR : 0 ≤ R := dist_nonneg
-      set δ := min 1 (ε ^ 2 / (8 * (R + 3)))
-      have hδ : 0 < δ := lt_min one_pos (by positivity)
-      obtain ⟨N, hN⟩ := (he.eventually (gt_mem_nhds hδ)).exists_forall_of_atTop
-      refine ⟨N, fun n hn => ?_⟩
-      have hb := dist_sq_le_of_isPointAt_half (hm n) (hm N)
-      have hen := hN n hn
-      have heN := hN N le_rfl
-      have hen0 : 0 ≤ e n := by positivity
-      have heN0 : 0 ≤ e N := by positivity
-      have hab : dist (u n).1 (u N).1 + dist (u n).2 (u N).2 ≤ e n + e N := by
-        have := dist_triangle (u n).1 p.1 (u N).1
-        have := dist_triangle (u n).2 p.2 (u N).2
-        simp only [e, dist_comm p.1, dist_comm p.2] at *
-        linarith
-      have hDn : dist (u n).1 (u n).2 ≤ R + e n := by
-        have := dist_triangle (u n).1 p.1 (u n).2
-        have := dist_triangle p.1 p.2 (u n).2
-        simp only [e, R, dist_comm p.2] at *
-        linarith
-      have hδ1 : δ ≤ 1 := min_le_left _ _
-      have hδ2 : δ ≤ ε ^ 2 / (8 * (R + 3)) := min_le_right _ _
-      have hab0 : 0 ≤ dist (u n).1 (u N).1 + dist (u n).2 (u N).2 := by positivity
-      have hk : 2 * (dist (u n).1 (u n).2 + dist (u n).1 (u N).1 + dist (u n).2 (u N).2) *
-          (dist (u n).1 (u N).1 + dist (u n).2 (u N).2) ≤ 2 * (R + 3) * (2 * δ) := by
-        have h1 : dist (u n).1 (u n).2 + dist (u n).1 (u N).1 + dist (u n).2 (u N).2 ≤ R + 3 := by
-          linarith
-        have h2 : dist (u n).1 (u N).1 + dist (u n).2 (u N).2 ≤ 2 * δ := by linarith
-        exact mul_le_mul (by linarith) h2 hab0 (by positivity)
-      have hk2 : 2 * (R + 3) * (2 * δ) < ε ^ 2 := by
-        have := mul_le_mul_of_nonneg_left hδ2 (show (0 : ℝ) ≤ 4 * (R + 3) by positivity)
-        rw [show 4 * (R + 3) * (ε ^ 2 / (8 * (R + 3))) = ε ^ 2 / 2 by field_simp; ring] at this
-        nlinarith [sq_pos_of_pos hε]
-      exact (pow_lt_pow_iff_left₀ dist_nonneg hε.le two_ne_zero).1 (by linarith)
+      rw [cauchySeq_iff_tendsto_dist_atTop_0, ← prod_atTop_atTop_eq]
+      have hx₁ := hx.comp (tendsto_fst (f := atTop) (g := atTop (α := ℕ)))
+      have hx₂ := hx.comp (tendsto_snd (f := atTop (α := ℕ)) (g := atTop))
+      have hv₁ := hv.comp (tendsto_fst (f := atTop) (g := atTop (α := ℕ)))
+      have hv₂ := hv.comp (tendsto_snd (f := atTop (α := ℕ)) (g := atTop))
+      let e (q : ℕ × ℕ) := dist (u q.1).1 (u q.2).1 + dist (u q.1).2 (u q.2).2
+      have he : Tendsto e (atTop ×ˢ atTop) (𝓝 0) := by
+        simpa only [e, dist_self, add_zero, Function.comp_apply] using
+          (hx₁.dist hx₂).add (hv₁.dist hv₂)
+      have hbound : Tendsto (fun q : ℕ × ℕ => √(2 * (dist (u q.1).1 (u q.1).2 + e q) * e q))
+          (atTop ×ˢ atTop) (𝓝 0) := by
+        simpa only [mul_zero, Real.sqrt_zero, Function.comp_apply] using
+          ((((hx₁.dist hv₁).add he).const_mul 2).mul he).sqrt
+      refine tendsto_const_nhds.squeeze hbound (fun _ => dist_nonneg) fun q => ?_
+      exact (Real.le_sqrt dist_nonneg (by positivity)).2
+        (by simpa only [e, add_assoc] using dist_sq_le_of_isPointAt_half (hm q.1) (hm q.2))
     obtain ⟨M, hM⟩ := cauchySeq_tendsto_of_complete hcauchy
     refine ⟨M, fun z => le_of_tendsto_of_tendsto' ((tendsto_const_nhds.dist hM).pow 2) ?_
       fun n => hm n z⟩
@@ -152,19 +131,20 @@ namespace EuclideanCone
 
 variable (tip : X) (dilate : ℝ → X → X)
 
-/-- **The completion of a Euclidean cone.** A tip and dilations of `X` with the cone law, the
-dilation by `τ ≥ 0` scaling distances by `τ`, give a Euclidean cone on the completion. -/
+/-- **The completion of a Euclidean cone.** The cone law makes every nonnegative dilation
+Lipschitz, so the dilations extend to the metric completion. -/
 @[expose] noncomputable def completion
     (hlaw : ∀ τ, 0 ≤ τ → ∀ x z, dist x (dilate τ z) ^ 2 =
-      dist tip x ^ 2 - 2 * τ * pairing tip x z + τ ^ 2 * dist tip z ^ 2)
-    (hdil : ∀ τ, 0 ≤ τ → ∀ x y, dist (dilate τ x) (dilate τ y) = τ * dist x y) :
+      dist tip x ^ 2 - 2 * τ * pairing tip x z + τ ^ 2 * dist tip z ^ 2) :
     EuclideanCone (Completion X) where
   tip := tip
   dilate τ := Completion.map (dilate τ)
   dist_dilate_sq τ hτ x z := by
+    let C : EuclideanCone X := ⟨tip, dilate, hlaw⟩
     have huc : UniformContinuous (dilate τ) :=
       (LipschitzWith.of_dist_le_mul (K := Real.toNNReal τ) fun a b => by
-        rw [Real.coe_toNNReal _ hτ, hdil τ hτ]).uniformContinuous
+        rw [Real.coe_toNNReal _ hτ]
+        exact (C.dist_dilate_dilate hτ a b).le).uniformContinuous
     induction x, z using Completion.induction_on₂ with
     | hp =>
       refine isClosed_eq (by fun_prop) ?_

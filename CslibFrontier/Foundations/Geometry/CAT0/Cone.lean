@@ -103,7 +103,7 @@ end Pairing
 /-- A *Euclidean cone*: a tip and dilations `z ↦ τ z` for `τ ≥ 0` with the cone law
 `|x, τ z|² = |x|² - 2 τ ⟨x, z⟩ + τ² |z|²`, where `|x|` is the distance to the tip and the pairing
 is at the tip. -/
-structure EuclideanCone (Y : Type*) [MetricSpace Y] where
+structure EuclideanCone (Y : Type*) [PseudoMetricSpace Y] where
   /-- The tip. -/
   tip : Y
   /-- The dilation by `τ`. -/
@@ -114,7 +114,9 @@ structure EuclideanCone (Y : Type*) [MetricSpace Y] where
 
 namespace EuclideanCone
 
-variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
+section PseudoMetric
+
+variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
 
 /-- A dilation by `τ` multiplies the distance to the tip by `τ`. -/
 theorem dist_tip_dilate {τ : ℝ} (hτ : 0 ≤ τ) (z : Y) :
@@ -149,6 +151,10 @@ theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
   rw [h, mul_pow, mul_pow, hp]
   ring
+
+end PseudoMetric
+
+variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
 
 /-- Points are *centered* if their pairings with every point have a nonpositive sum. -/
 @[expose] def Centered {ι : Type*} [Fintype ι] (u : ι → Y) : Prop :=
