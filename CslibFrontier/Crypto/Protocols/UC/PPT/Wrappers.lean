@@ -584,17 +584,23 @@ private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
     obtain ⟨x, hx, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     have hsub := support_lowerWith_portMap_subset m (b := p.replyBound)
       (b' := (paramShift p).replyBound) (fun c u => hfit p c u) _ hx
-    have hwh : ∀ (κ₁ κ₂ : ℕ) (C₁ C₂ : Finset (Fin n)), κ₁ = κ₂ → C₁ = C₂ →
-        ∀ rb c req (st : (M κ₂ C₂).State),
-          (iE.reply (iE.decodeQuery c req) x.1, (cert.codec κ₂ C₂).enc x.2) ∈
-            OracleComp.support (wordHandle M iJ iE cert.codec ⟨κ₁, rb, C₁⟩ (c, req)
-              ((cert.codec κ₂ C₂).enc st)) := by
-      rintro κ₁ κ₂ C₁ C₂ rfl rfl rb c req st
-      rw [wordHandle, OracleComp.mem_supportWith_map_iff]
-      exact ⟨x, hsub, rfl⟩
-    have hmem := hwh (paramShift p).secParam p.secParam (paramShift p).corrupted p.corrupted
-      (hsec p) (hcor p) (paramShift p).replyBound cE (reqMap w) s
-    exact (cert.preserve (paramShift p) (cE, reqMap w) s _ hmem).trans
+    have hstep : ∀ (κ₁ κ₂ : ℕ) (C₁ C₂ : Finset (Fin n)), κ₁ = κ₂ → C₁ = C₂ →
+        ∀ (rb : ℕ) (st : (M κ₂ C₂).State)
+          (y : E (iE.decodeQuery cE (reqMap w)) × (M κ₂ C₂).State),
+          y ∈ OracleComp.support (ProbOracleComp.lowerWith iJ rb
+            (((M κ₂ C₂).handle (iE.decodeQuery cE (reqMap w))).run
+              ((cert.codec κ₂ C₂).decode ((cert.codec κ₂ C₂).enc st)))) →
+          ((cert.codec κ₂ C₂).enc y.2).length ≤
+            ((cert.codec κ₂ C₂).enc st).length + cert.growth ⟨κ₁, rb, C₁⟩ (reqMap w) := by
+      rintro κ₁ κ₂ C₁ C₂ rfl rfl rb st y hy
+      have hmem : (iE.reply (iE.decodeQuery cE (reqMap w)) y.1, (cert.codec κ₁ C₁).enc y.2) ∈
+          OracleComp.support (wordHandle M iJ iE cert.codec ⟨κ₁, rb, C₁⟩ (cE, reqMap w)
+            ((cert.codec κ₁ C₁).enc st)) := by
+        rw [wordHandle, OracleComp.mem_supportWith_map_iff]
+        exact ⟨y, hy, rfl⟩
+      exact cert.preserve ⟨κ₁, rb, C₁⟩ (cE, reqMap w) st _ hmem
+    exact (hstep (paramShift p).secParam p.secParam (paramShift p).corrupted p.corrupted
+      (hsec p) (hcor p) (paramShift p).replyBound s x hsub).trans
       (Nat.add_le_add_left (hgrow p w) _)
 
 private theorem CertifiedStep.forward (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
@@ -984,13 +990,14 @@ private theorem hybridSim_pass_congr
     (cert : PPTCertificate S (WordInterface.net (WordPort.sum sub subNet₂))
       (WordInterface.net (WordPort.sum sub subNet₁)))
     (p : PPTParam n) (w' state : List Bool)
+    {q₁ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁)}
     {q₂ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂)}
     (hqd : (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))).queryDecoder.decode
-      w' = q₂)
+      w' = q₁)
     (hqw : (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).query q₂ =
       passQueryWord party raw w')
     (hh : ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        S p.secParam p.corrupted).handle q₂).run
+        S p.secParam p.corrupted).handle q₁).run
           ((cert.codec p.secParam p.corrupted).decode state) =
       (fun r => (outerReply r, (cert.codec p.secParam p.corrupted).decode state)) <$>
         queryNet q₂) :
@@ -1013,12 +1020,14 @@ private theorem hybridSim_pass_congr
   have hq₂ : (WordInterface.net net₂).decodeQuery () (passQueryWord party raw w') = q₂ := by
     dsimp only [WordInterface.net]; rw [← hqw, net₂.queryDecoder.decode_enc]
   rw [hq₂]
-  dsimp only [ProbOracleComp.lowerWith, WordInterface.net]
-  rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Functor.map_map,
-    Functor.map_map, Functor.map_map, Functor.map_map]
-  refine congrArg (fun f => f <$> _) (funext fun u => ?_)
-  dsimp only [WordInterface.decodeReply, WordInterface.reply, Function.comp_def]
+  dsimp only [ProbOracleComp.lowerWith, queryNet]
+  erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Functor.map_map]
+  rw [Functor.map_map, Functor.map_map]
+  refine congrArg (fun f => f <$> (WordInterface.net net₂).lowerQuery p.replyBound q₂)
+    (funext fun u => ?_)
+  dsimp only [WordInterface.net]
   rw [outerReplyWord_eq party raw sub subNet₁ subNet₂, net₂.replyDecoder.decode_enc]
+  rfl
 
 private theorem certifiedStep_hybridSim
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -1046,8 +1055,9 @@ private theorem certifiedStep_hybridSim
   have hshift : ComputableInPolyTime paramShift (encPPTParam n) (encPPTParam n) := by
     dsimp only [paramShift]; fun_prop
   let passStep :=
-    (CertifiedStep.forward cert (WordInterface.net net₂) () (passQueryWord party raw)
-      (computable_passQueryWord party raw)).mapReply
+    (CertifiedStep.forward cert (WordInterface.net net₂) (chOut := Unit)
+      (g := fun p w => cert.growth (paramShift p) w.tail.tail) ()
+      (passQueryWord party raw) (computable_passQueryWord party raw)).mapReply
       (outerReplyWord party raw) (computable_outerReplyWord party raw)
   let subStep :=
     ((CertifiedStep.adapt cert pm paramShift hshift (fun _ => rfl) (fun _ => rfl)
@@ -1055,7 +1065,7 @@ private theorem certifiedStep_hybridSim
           dsimp only [pm, subNetPortMap, c₀, paramShift]; split_ifs
           · have := List.length_take_le p.replyBound w; simp only [List.length_tail]; omega
           · exact Nat.le_add_left _ _)
-        () (fun w => w.tail.tail)
+        (chOut := Unit) () (fun w => w.tail.tail)
         (ComputableInPolyTime.bitsTail.comp ComputableInPolyTime.bitsTail)
         (fun _ _ => le_rfl)).tagReply true).tagReply true
   refine (CertifiedStep.condHead
@@ -1066,7 +1076,7 @@ private theorem certifiedStep_hybridSim
     passStep).congr fun p _ w state => ?_
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩
   case cons.true.cons.true =>
-    simp only [List.headD, List.tail, Bool.true_and, ↓reduceIte]
+    simp only [List.headD, List.tail, ↓reduceIte]
     dsimp only [subStep, wordHandle]
     have hqdec : (WordInterface.net net₁).decodeQuery () (true :: true :: u) =
         .inr (.inr (subPort₁.queryDecoder.decode u)) := rfl
@@ -1086,11 +1096,11 @@ private theorem certifiedStep_hybridSim
               id) _).symm.trans (congrArg _ (OracleComp.substitute_eq_interpret _ _).symm)))
     rw [hqdec, hqsub, hhandle]
     dsimp only [ProbOracleComp.lowerWith]
-    rw [ProbOracleComp.simulate_map, Functor.map_map, Functor.map_map, Functor.map_map]
+    erw [ProbOracleComp.simulate_map, Functor.map_map]
+    rw [Functor.map_map, Functor.map_map]
     rfl
   all_goals
-    simp only [List.headD, List.tail, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-      ↓reduceIte]
+    simp only [List.headD, List.tail, Bool.false_eq_true, ↓reduceIte]
     exact hybridSim_pass_congr party raw sub subNet₁ subNet₂ cert p _ state rfl rfl
       ((StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _)))
 

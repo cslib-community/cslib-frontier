@@ -253,7 +253,8 @@ private theorem hybridSim_pass_reply_le
     (sub : WordPort (Fin n × SubIn) (Option SubOut))
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂)
     {bOut : PPTParam n → ℕ}
-    (hleOut : ∀ (p : PPTParam n) (q : Unit) (w : List Bool),
+    (hleOut : ∀ (p : PPTParam n) (_ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+      (w : List Bool),
       ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).reply
         ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).replyDecoder.decode
           (List.take p.replyBound w))).length ≤ bOut p)
@@ -272,18 +273,20 @@ private theorem hybridSim_pass_reply_le
   obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
   obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
   obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-  have hle := hleOut p () w
+  have hle := hleOut p q₂ w
   cases hdec : net₂.replyDecoder.decode (List.take p.replyBound w) with
   | inl o =>
     rw [hdec] at hle
-    exact (show (net₁.reply (outerReply (.inl o))).length = (net₂.reply (.inl o)).length from
-      rfl) ▸ hle.trans (Nat.le_add_right _ _)
+    exact (show (net₁.reply (outerReply (NR₁ := NR₁) (NR₂ := NR₂) (.inl o))).length =
+      (net₂.reply (.inl (β := NetR ⊕ RoutedNetR SubOut NR₂) o)).length from rfl) ▸
+      hle.trans (Nat.le_add_right _ _)
   | inr rm =>
     cases rm with
     | inl rm' =>
       rw [hdec] at hle
-      exact (show (net₁.reply (outerReply (.inr (.inl rm')))).length =
-        (net₂.reply (.inr (.inl rm'))).length from rfl) ▸ hle.trans (Nat.le_add_right _ _)
+      exact (show (net₁.reply (outerReply (NR₁ := NR₁) (NR₂ := NR₂) (.inr (.inl rm')))).length =
+        (net₂.reply (.inr (.inl (β := RoutedNetR SubOut NR₂) rm'))).length from rfl) ▸
+        hle.trans (Nat.le_add_right _ _)
     | inr rs =>
       exact Nat.le_add_left _ _
 
@@ -339,8 +342,8 @@ theorem Machine.IsReplyBounded.hybridSim
         (p.replyBound + c₀) (((S p.secParam p.corrupted).handle qs).run s)) :=
       support_lowerWith_liftSubNet party raw sub subNet₂ p.replyBound _ hz
     have hlen := hleS ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ qs s z hz'
-    dsimp only [WordInterface.net] at hlen
-    change (true :: true :: subPort₁.reply z.1).length ≤ _
+    dsimp only [WordInterface.net, subPort₁] at hlen
+    change (true :: true :: (WordPort.sum sub subNet₁).reply z.1).length ≤ _
     simp only [List.length_cons] at hlen ⊢
     omega
 
