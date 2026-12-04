@@ -43,9 +43,10 @@ a plain function, so that a reading `parse s = .ok r` of a given text is proved 
   reserved word `NA` (§3.2 item 2) in any case. A subparameter may be followed by a word `=`
   (as in `R_fixture = 50`, §6.1), which is skipped.
 * The first keyword is `[IBIS Ver]`, with one of the versions `1.1, 2.0, 2.1, 3.0, 3.1, 3.2, 4.0,
-  4.1, 4.2, 5.0, 5.1, 6.0, 6.1, 7.0, 7.1, 7.2, 8.0`: §4 (p. 32) allows "1.1... 8.0", and the versions
-  in that range are those of §2 (pp. 11-16). The last keyword is `[End]` (§4, p. 34). By this
-  reader's own choice, not the specification's, only blank and comment lines may follow it.
+  4.1, 4.2, 5.0, 5.1, 6.0, 6.1, 7.0, 7.1, 7.2, 8.0`: §4 (p. 32) allows "1.1... 8.0", and the
+  versions in that range are those of §2 (pp. 11-16). The last keyword is `[End]` (§4, p. 34).
+  By this reader's own choice, not the specification's, only blank and comment lines may follow
+  it.
 
 ## Values
 
