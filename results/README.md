@@ -179,9 +179,10 @@ macros are not resolved in source-only mode.
 
 There is no committed meaning-hash baseline file. By default, `--check-stale` (exiting `0` unless
 `--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
-against its recorded audit commit—an explicit commit SHA in `reviewNote` if present and valid in
-git history, or the commit that last modified the entry's review metadata in `CslibFrontierResults/`
-—and reports `recorded` entries as `unaudited`. Pass `--since REF` to compare all headlines
+against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
+ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
+`review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
+`unaudited`. Pass `--since REF` to compare all headlines
 against any git commit, or `--hashes-file PATH` to compare against an external snapshot emitted by
 `--write-hashes PATH`. `--queue` preserves its reach/risk priority order and shows staleness only
 as an informational column when `--since` or `--hashes-file` is passed.

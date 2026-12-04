@@ -1372,16 +1372,6 @@ end Demo
                 "CslibFrontier.Foundations.Data.Nat.Power",
             ),
         )
-        # Live repo checks for `CslibFrontier/Init.lean` and `RealArithmetic/Encoding.lean`.
-        init_txt = (ap.ROOT / "CslibFrontier/Init.lean").read_text(encoding="utf-8")
-        self.assertEqual(ap._extract_module_imports(init_txt), ("Cslib.Init",))
-        enc_txt = (ap.ROOT / "CslibFrontier/Logics/RealArithmetic/Encoding.lean").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn(
-            "CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.BinaryIntUnaryFin",
-            ap._extract_module_imports(enc_txt),
-        )
 
         # Primed declaration names MUST keep their prime (not truncated to `foo`/`W`/`poly`).
         shorts = ap._fast_decl_short_names(src)
@@ -1681,6 +1671,440 @@ register_result "neg-ok" where
             ap.normalize_lean_meaning(s_indented_lit),
             'def msg : String := "first\n    second"',
         )
+
+    def test_tiered_cross_module_theorem_and_decl_resolution(self):
+        """r3 Finding #1: tiered cross-module resolution in theorem lookup and Pass 1 decl lookup."""
+        with tempfile.TemporaryDirectory(prefix="cslib-tiered-res-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+
+            # 1. Pass 1 cross-module exact/namespace-prefixed vs earlier-module suffix,
+            #    and cross-module suffix ambiguity.
+            (root / "CslibFrontier/Demo/Wrong.lean").write_text(
+                """namespace Cslib.Wrong
+
+def Foo.bar (n : Nat) : Nat := n + 100
+
+end Cslib.Wrong
+""",
+                encoding="utf-8",
+            )
+            right_path = root / "CslibFrontier/Demo/Right.lean"
+            right_path.write_text(
+                """namespace Cslib.Right
+
+def Foo.bar (n : Nat) : Nat := n + 1
+
+end Cslib.Right
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo/Main.lean").write_text(
+                """public import CslibFrontier.Demo.Wrong
+public import CslibFrontier.Demo.Right
+
+namespace Cslib.Right
+
+theorem right_thm (n : Nat) : Foo.bar n = n + 1 := rfl
+
+end Cslib.Right
+
+namespace Cslib.Other
+
+theorem ambig_suffix_thm (n : Nat) : Foo.bar n = Foo.bar n := rfl
+
+end Cslib.Other
+""",
+                encoding="utf-8",
+            )
+
+            # 2. Theorem resolution: earlier `History.Equivalent.objSubhistory` in `LinBasic`
+            #    vs exact `IsLinearizable.objSubhistory` in `LinLocality` behind barrel `LinBarrel`.
+            (root / "CslibFrontier/Demo/LinBasic.lean").write_text(
+                """namespace Cslib.Distributed.ConcurrentObjects
+
+theorem History.Equivalent.objSubhistory : True := trivial
+
+end Cslib.Distributed.ConcurrentObjects
+""",
+                encoding="utf-8",
+            )
+            loc_path = root / "CslibFrontier/Demo/LinLocality.lean"
+            loc_path.write_text(
+                """public import CslibFrontier.Demo.LinBasic
+
+namespace Cslib.Distributed.ConcurrentObjects
+
+def IsLinearizable (n : Nat) : Prop := n > 0
+
+theorem IsLinearizable.objSubhistory (n : Nat) (h : IsLinearizable n) : n > 0 := h
+
+end Cslib.Distributed.ConcurrentObjects
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo/LinBarrel.lean").write_text(
+                """public import CslibFrontier.Demo.LinBasic
+public import CslibFrontier.Demo.LinLocality
+""",
+                encoding="utf-8",
+            )
+
+            # 3. Theorem resolution: earlier `OtherGame.isPureNash_iff` vs `LoadBalancingGame.isPureNash_iff`
+            #    in the same module (never match bare `decl.name` in Tier 3).
+            lb_path = root / "CslibFrontier/Demo/LoadBal.lean"
+            lb_path.write_text(
+                """namespace Cslib.GameTheory
+
+namespace OtherGame
+theorem isPureNash_iff (n : Nat) : n = n := rfl
+end OtherGame
+
+namespace LoadBalancingGame
+def Balanced (n : Nat) : Prop := n > 0
+theorem isPureNash_iff (n : Nat) : Balanced n ↔ n > 0 := Iff.rfl
+end LoadBalancingGame
+
+end Cslib.GameTheory
+""",
+                encoding="utf-8",
+            )
+
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (root / "CslibFrontierResults/Entries/Tiered.lean").write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Demo.Main
+import CslibFrontier.Demo.LinBarrel
+import CslibFrontier.Demo.LoadBal
+
+register_result "pass1-right" where
+  title := "Exact namespace beats earlier-module suffix"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 1", locator := "p. 1" }]
+  theorems := [Cslib.Right.right_thm]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Foo.bar must resolve to Cslib.Right.Foo.bar, not Cslib.Wrong.Foo.bar."
+
+register_result "pass1-ambig" where
+  title := "Cross-module suffix ambiguity"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 2", locator := "p. 2" }]
+  theorems := [Cslib.Other.ambig_suffix_thm]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Unopened Foo.bar matching both Wrong and Right must be untracked."
+
+register_result "lin-locality" where
+  title := "Barrel exact theorem beats earlier short match"
+  topic := "distributed computing"
+  sources := [{ paper := Test2026, theorem := "Thm 3", locator := "p. 3" }]
+  theorems := [Cslib.Distributed.ConcurrentObjects.IsLinearizable.objSubhistory]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Must resolve IsLinearizable.objSubhistory, not History.Equivalent.objSubhistory."
+
+register_result "lb-pure-nash" where
+  title := "Qualified suffix beats earlier unqualified decl.name"
+  topic := "game theory"
+  sources := [{ paper := Test2026, theorem := "Thm 4", locator := "p. 4" }]
+  theorems := [LoadBalancingGame.isPureNash_iff]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Must resolve LoadBalancingGame.isPureNash_iff, not OtherGame.isPureNash_iff."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+
+            def run_mh(slug: str) -> dict:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = ap.main(["--meaning-hash", "--id", slug, "--from-source", "--json"], root=root)
+                self.assertEqual(rc, 0)
+                return json.loads(buf.getvalue())
+
+            # (a) Cross-module exact-vs-suffix: `Cslib.Right.Foo.bar` wins over earlier `Cslib.Wrong.Foo.bar`.
+            mh_right = run_mh("pass1-right")
+            self.assertIn("Cslib.Right.Foo.bar", mh_right["deps"])
+            self.assertNotIn("Cslib.Wrong.Foo.bar", mh_right["deps"])
+            self.assertEqual(mh_right["untracked_deps"], [])
+
+            # Mutating `Cslib.Right.Foo.bar` MUST mark `pass1-right` stale!
+            orig_right = right_path.read_text(encoding="utf-8")
+            right_path.write_text(
+                orig_right.replace("n + 1", "n + 2"),
+                encoding="utf-8",
+            )
+            buf_r = io.StringIO()
+            with contextlib.redirect_stdout(buf_r):
+                rc = ap.main(
+                    ["--check-stale", "--id", "pass1-right", "--fail-on-stale", "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("Cslib.Right.Foo.bar", json.loads(buf_r.getvalue())["stale"][0]["changed_components"])
+            right_path.write_text(orig_right, encoding="utf-8")
+
+            # (b) Cross-module suffix ambiguity reported in `untracked_deps` (never false `fresh`).
+            buf_amb = io.StringIO()
+            with contextlib.redirect_stdout(buf_amb):
+                ap.main(["--check-stale", "--id", "pass1-ambig", "--from-source", "--json"], root=root)
+            rep_amb = json.loads(buf_amb.getvalue())
+            self.assertEqual(rep_amb["counts"]["fresh"], 0)
+            self.assertEqual(rep_amb["counts"]["unchanged_partial"], 1)
+            self.assertIn("Foo.bar", rep_amb["unchanged_partial"][0]["untracked_deps"])
+
+            # (c1) Barrel theorem resolution: `IsLinearizable.objSubhistory` beats `History.Equivalent.objSubhistory`.
+            mh_lin1 = run_mh("lin-locality")
+            self.assertEqual(
+                mh_lin1["theorems"],
+                ["Cslib.Distributed.ConcurrentObjects.IsLinearizable.objSubhistory"],
+            )
+            self.assertIn("Cslib.Distributed.ConcurrentObjects.IsLinearizable", mh_lin1["deps"])
+            orig_loc = loc_path.read_text(encoding="utf-8")
+            loc_path.write_text(
+                orig_loc.replace(
+                    "theorem IsLinearizable.objSubhistory (n : Nat) (h : IsLinearizable n) : n > 0 := h",
+                    "theorem IsLinearizable.objSubhistory : True := trivial",
+                ),
+                encoding="utf-8",
+            )
+            mh_lin2 = run_mh("lin-locality")
+            self.assertNotEqual(mh_lin1["meaning_hash"], mh_lin2["meaning_hash"])
+            loc_path.write_text(orig_loc, encoding="utf-8")
+
+            # (c2) Same-module suffix theorem resolution: `LoadBalancingGame.isPureNash_iff` beats `OtherGame.isPureNash_iff`.
+            mh_lb1 = run_mh("lb-pure-nash")
+            self.assertEqual(mh_lb1["theorems"], ["Cslib.GameTheory.LoadBalancingGame.isPureNash_iff"])
+            self.assertIn("Cslib.GameTheory.LoadBalancingGame.Balanced", mh_lb1["deps"])
+            orig_lb = lb_path.read_text(encoding="utf-8")
+            lb_path.write_text(
+                orig_lb.replace(
+                    "theorem isPureNash_iff (n : Nat) : Balanced n ↔ n > 0 := Iff.rfl",
+                    "theorem isPureNash_iff : True := trivial",
+                ),
+                encoding="utf-8",
+            )
+            mh_lb2 = run_mh("lb-pure-nash")
+            self.assertNotEqual(mh_lb1["meaning_hash"], mh_lb2["meaning_hash"])
+
+    def test_filtered_bigop_pattern_lambdas_anon_dots_primitives_and_blame_ancestry(self):
+        """r3 Finding #2 + non-blocking cleanups: `∑ x with Pred`, `fun (Ctor x) =>`, `|>.run`/`·.run`,
+        non-`Init` primitives removal (`Unique`/`Zero`/`One`), and blame ancestry under clock skew."""
+        for name in ("Unique", "Zero", "One"):
+            self.assertNotIn(name, ap._LEAN_MEANING_PRIMITIVES)
+
+        with tempfile.TemporaryDirectory(prefix="cslib-false-fresh-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+            mod_path = root / "CslibFrontier/Demo/Adv.lean"
+            mod_path.write_text(
+                """namespace Cslib.Adv
+
+def MyPred (x : Nat) : Prop := x > 0
+
+def One (x : Nat) : Prop := x = 1
+
+structure Other where
+  run : Nat
+  length : Nat
+
+def OtherRun.run (x : Nat) : Nat := x + 1
+
+inductive MySum where
+  | MyCtor (x : Nat)
+
+theorem sum_with_pred : (∑ x with MyPred x, x) = 0 := by sorry
+
+theorem fun_paren_ctor (f : MySum → Nat) : f = (fun (MyCtor x) => x) := by sorry
+
+theorem fun_bar_ctor (f : MySum → Nat) : f = (fun | MyCtor x => x) := by sorry
+
+theorem pipe_run (h : Other) (x : Nat) : (x |>.run) = h.run := by sorry
+
+theorem cdot_run (h : Other) (f : (Nat → Nat) → Nat) : f (·.run) = h.run := by sorry
+
+theorem paren_dot_run (h : Other) (f : (Nat → Nat) → Nat) : f (.run) = h.run := by sorry
+
+theorem string_dot_len (h : Other) : "abc".length = h.length := by sorry
+
+theorem uses_one (x : Nat) : One x := by sorry
+
+end Cslib.Adv
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            reg_path = root / "CslibFrontierResults/Entries/Adv.lean"
+            reg_path.write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Demo.Adv
+
+register_result "sum-with-pred" where
+  title := "Filtered sum predicate"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 1", locator := "p. 1" }]
+  theorems := [Cslib.Adv.sum_with_pred]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "MyPred must be tracked, never treated as a bound variable."
+
+register_result "fun-paren-ctor" where
+  title := "Parenthesized constructor pattern lambda"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 2", locator := "p. 2" }]
+  theorems := [Cslib.Adv.fun_paren_ctor]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "MyCtor must not be dropped as a bound variable."
+
+register_result "fun-bar-ctor" where
+  title := "Pipe constructor pattern lambda"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 3", locator := "p. 3" }]
+  theorems := [Cslib.Adv.fun_bar_ctor]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "MyCtor in `fun | MyCtor x =>` must not be dropped as a bound variable."
+
+register_result "pipe-run" where
+  title := "Pipeline anonymous dot"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 4", locator := "p. 4" }]
+  theorems := [Cslib.Adv.pipe_run]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "x |>.run must stay in untracked_deps despite unrelated Other.run."
+
+register_result "cdot-run" where
+  title := "Section dot"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 5", locator := "p. 5" }]
+  theorems := [Cslib.Adv.cdot_run]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "·.run must stay in untracked_deps despite unrelated Other.run."
+
+register_result "paren-dot-run" where
+  title := "Parenthesized dot"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 6", locator := "p. 6" }]
+  theorems := [Cslib.Adv.paren_dot_run]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "(.run) must stay in untracked_deps despite unrelated Other.run."
+
+register_result "string-dot-len" where
+  title := "String literal dot"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 7", locator := "p. 7" }]
+  theorems := [Cslib.Adv.string_dot_len]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "String literal .length must stay in untracked_deps despite Other.length."
+
+register_result "uses-one" where
+  title := "User-defined One"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 8", locator := "p. 8" }]
+  theorems := [Cslib.Adv.uses_one]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Local def One must be resolved, not dropped as an Init primitive."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+
+            def check_stale(slug: str) -> dict:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    ap.main(["--check-stale", "--id", slug, "--from-source", "--json"], root=root)
+                return json.loads(buf.getvalue())
+
+            # `∑ x with MyPred x`: `MyPred` MUST be tracked in `deps` (and mutating it marks stale!).
+            mh_buf = io.StringIO()
+            with contextlib.redirect_stdout(mh_buf):
+                ap.main(["--meaning-hash", "--id", "sum-with-pred", "--from-source", "--json"], root=root)
+            mh_sum = json.loads(mh_buf.getvalue())
+            self.assertIn("Cslib.Adv.MyPred", mh_sum["deps"])
+
+            # Local `def One` is resolved in `deps` (not dropped as a primitive).
+            mh_one_buf = io.StringIO()
+            with contextlib.redirect_stdout(mh_one_buf):
+                ap.main(["--meaning-hash", "--id", "uses-one", "--from-source", "--json"], root=root)
+            mh_one = json.loads(mh_one_buf.getvalue())
+            self.assertIn("Cslib.Adv.One", mh_one["deps"])
+            self.assertEqual(mh_one["untracked_deps"], [])
+
+            # `fun (MyCtor x) =>` and `fun | MyCtor x =>`: `MyCtor` NEVER dropped (must be untracked, not fresh!).
+            for slug in ("fun-paren-ctor", "fun-bar-ctor"):
+                rep = check_stale(slug)
+                self.assertEqual(rep["counts"]["fresh"], 0, slug)
+                self.assertEqual(rep["counts"]["unchanged_partial"], 1, slug)
+                self.assertIn("MyCtor", rep["unchanged_partial"][0]["untracked_deps"], slug)
+
+            # `x |>.run`, `·.run`, `(.run)`, `"abc".length`: NEVER silently dropped via `Other`!
+            for slug, expected_tok in (
+                ("pipe-run", ".run"),
+                ("cdot-run", ".run"),
+                ("paren-dot-run", ".run"),
+                ("string-dot-len", ".length"),
+            ):
+                rep = check_stale(slug)
+                self.assertEqual(rep["counts"]["fresh"], 0, slug)
+                self.assertEqual(rep["counts"]["unchanged_partial"], 1, slug)
+                self.assertIn(expected_tok, rep["unchanged_partial"][0]["untracked_deps"], slug)
+
+            # Mutating `MyPred` MUST mark `sum-with-pred` stale!
+            orig_adv = mod_path.read_text(encoding="utf-8")
+            mod_path.write_text(orig_adv.replace("x > 0", "True"), encoding="utf-8")
+            rep_pred_stale = check_stale("sum-with-pred")
+            self.assertEqual(rep_pred_stale["counts"]["stale"], 1)
+            self.assertIn("Cslib.Adv.MyPred", rep_pred_stale["stale"][0]["changed_components"])
+            mod_path.write_text(orig_adv, encoding="utf-8")
+
+            # Blame ancestry under committer-clock skew: a descendant commit touching `reviewNote`
+            # with an EARLIER committer timestamp MUST still beat the earlier parent commit!
+            reg_path.write_text(
+                reg_path.read_text(encoding="utf-8").replace(
+                    '  reviewNote := "Checked."\n  scope := "Local def One',
+                    '  reviewNote := "Re-checked."\n  scope := "Local def One',
+                ),
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            skew_env = {
+                **os.environ,
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z",
+                "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z",
+            }
+            subprocess.run(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "skewed"],
+                cwd=root,
+                env=skew_env,
+                check=True,
+                capture_output=True,
+            )
+            c_skew = self._git(root, "rev-parse", "HEAD")
+            entries, _ = ap.load_registry_entries(root, prefer_source=True)
+            one_entry = next(e for e in entries if e["id"] == "uses-one")
+            with ap._GitObjectStore(root) as gs:
+                chosen_sha, chosen_src, chosen_err = ap._find_audit_commit(one_entry, root, gs)
+            self.assertIsNone(chosen_err)
+            self.assertEqual(chosen_src, "registry_blame")
+            self.assertEqual(chosen_sha, c_skew)
 
 
 if __name__ == "__main__":

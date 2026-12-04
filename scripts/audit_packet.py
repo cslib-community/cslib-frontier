@@ -1863,10 +1863,10 @@ _LEAN_MEANING_PRIMITIVES = frozenset({
     "PProd", "Sigma", "PSigma", "PLift", "ULift", "Subtype", "List", "Array", "ByteArray",
     "Fin", "BitVec", "Id", "StateM", "Except", "IO", "Classical", "Function",
     "Decidable", "DecidableEq", "DecidablePred", "DecidableRel",
-    "Inhabited", "Nonempty", "Subsingleton", "Unique", "BEq", "Hashable", "Ord", "Repr",
+    "Inhabited", "Nonempty", "Subsingleton", "BEq", "Hashable", "Ord", "Repr",
     "ToString", "LE", "LT", "GE", "GT", "Add", "Sub", "Mul", "Div", "Mod", "HPow", "HAdd",
     "HSub", "HMul", "HDiv", "HMod", "HAppend", "GetElem", "Membership", "Functor", "Applicative",
-    "Monad", "Pure", "Bind", "OfNat", "Zero", "One",
+    "Monad", "Pure", "Bind", "OfNat",
 })
 
 # Core `Init` structure projections allowed without tracking ONLY when the receiver's declared
@@ -2956,29 +2956,56 @@ def _extract_bound_vars(
             vtype = vb["type"] if vb["has_type"] else None
             for name in vb["names"]:
                 record(name, vtype)
-    for pat in (_QUANT_BINDER_RE, _FUN_BINDER_RE):
+    for is_fun, pat in ((False, _QUANT_BINDER_RE), (True, _FUN_BINDER_RE)):
         for qm in pat.finditer(scan):
             head = qm.group(1).strip()
+            if is_fun and head.startswith("|"):
+                # Pattern-matching lambda (`fun | MyCtor x => ...`): do not treat pattern tokens
+                # as bound variables so constructors are never silently dropped.
+                continue
             qbinders, leftover = _parse_top_level_binders(head)
             for qb in qbinders:
-                qtype = qb["type"] if qb["has_type"] else None
-                for name in qb["names"]:
-                    record(name, qtype)
-                if not qb["has_type"] and qb["kind"] in {"explicit", "implicit"}:
+                if qb["has_type"]:
+                    qtype = qb["type"]
+                    # In `fun (MyCtor x : T) => ...`, a multi-token binder led by a capitalized
+                    # identifier is a constructor pattern rather than typed variable binders.
+                    if is_fun and len(qb["names"]) > 1 and qb["names"][0][:1].isupper():
+                        continue
+                    for name in qb["names"]:
+                        record(name, qtype)
+                elif qb["kind"] in {"explicit", "implicit"}:
                     inner = qb["binder"][1:-1].strip()
                     if _looks_like_binder_names(inner):
-                        bound.update(inner.split())
+                        toks = inner.split()
+                        # Never treat multi-token untyped `(MyCtor x)` in `fun` or capitalized
+                        # identifiers in untyped binder positions as local bound variables.
+                        if is_fun and len(toks) > 1:
+                            continue
+                        for tok in toks:
+                            if not tok[:1].isupper():
+                                bound.add(tok)
             if leftover:
-                lhs, sep, rhs = leftover.partition(":")
+                if is_fun and leftover.lstrip().startswith("|"):
+                    continue
+                # Stop scanning binder names at `with`, `∣`, `|`, or relational bounds before `:`.
+                pre_rel = re.split(r"[≤<≥>∈∉⊆⊂≠=∣|]|\bwith\b", leftover, maxsplit=1)[0]
+                lhs, sep, _ = pre_rel.partition(":")
                 if sep:
                     cand_part = lhs
-                    ltype = rhs.strip()
+                    raw_rhs = leftover.split(":", 1)[1]
+                    ltype = re.split(r"\bwith\b", raw_rhs, maxsplit=1)[0].strip()
                 else:
-                    cand_part = re.split(r"[≤<≥>∈∉⊆⊂≠=]", leftover, maxsplit=1)[0]
+                    cand_part = pre_rel
                     ltype = None
-                for tok in cand_part.split():
-                    if _looks_like_binder_names(tok):
-                        record(tok, ltype)
+                cand_toks = cand_part.split()
+                for tok in cand_toks:
+                    if not _looks_like_binder_names(tok):
+                        continue
+                    if ltype is None and tok[:1].isupper():
+                        continue
+                    if is_fun and ltype is not None and len(cand_toks) > 1 and tok[:1].isupper():
+                        continue
+                    record(tok, ltype)
     for m in _SUBTYPE_BINDER_RE.finditer(scan):
         record(m.group(1), m.group(2))
     for m in _LET_HAVE_RE.finditer(scan):
@@ -3009,12 +3036,11 @@ def _resolve_meaning_decl_hits(
 ) -> tuple[list[LeanDecl], bool]:
     """Resolve `token` across `search_mods`, returning `(unique_hits, is_ambiguous)`."""
     short = token.rsplit(".", 1)[-1]
-    prefixes: list[str] = [""]
+    enclosing_prefixes: list[str] = []
     if ctx_decl.namespace:
         segs = ctx_decl.namespace.split(".")
         for k in range(len(segs), 0, -1):
-            prefixes.append(".".join(segs[:k]))
-    prefixes.extend(ctx_decl.open_namespaces)
+            enclosing_prefixes.append(".".join(segs[:k]))
 
     def _dot_owner_ok(decl: LeanDecl) -> bool:
         if dot_owner_atoms is None:
@@ -3024,27 +3050,90 @@ def _resolve_meaning_decl_hits(
         owner = decl.full_name.rsplit(".", 2)[-2]
         return owner in dot_owner_atoms
 
-    # Pass 1: exact, namespace-qualified, or dotted suffix match across the full closure.
+    def _visible_openable(mod: str, decl: LeanDecl | None) -> bool:
+        return (
+            decl is not None
+            and decl.kind in _OPEN_KINDS
+            and (not decl.is_private or mod == ctx_decl.module)
+        )
+
+    candidate_pms: list[tuple[str, ParsedModule]] = []
+    for mod in search_mods:
+        if short not in sc.get_decl_shorts(mod):
+            continue
+        pm = sc.get_module(mod)
+        if pm is not None:
+            candidate_pms.append((mod, pm))
+
+    # Pass 1: tiered across ALL `candidate_pms` so a lower-tier suffix match in an earlier module
+    # never shadows an exact or namespace-prefixed match in a later module, and cross-module
+    # suffix ambiguity is reported instead of silently returning the first hit.
     if dot_owner_atoms is None:
-        for mod in search_mods:
-            if short not in sc.get_decl_shorts(mod):
-                continue
-            pm = sc.get_module(mod)
-            if not pm:
-                continue
-            for pfx in prefixes:
-                cand = f"{pfx}.{token}" if pfx else token
-                decl = pm.by_full.get(cand)
-                if decl and decl.kind in _OPEN_KINDS and (not decl.is_private or mod == ctx_decl.module):
-                    return [decl], False
-            if "." in token:
-                suffix = "." + token
-                for full, decl in pm.by_full.items():
-                    if decl.kind in _OPEN_KINDS and full.endswith(suffix):
-                        if not decl.is_private or mod == ctx_decl.module:
-                            return [decl], False
-        # Never strip an explicit qualifier `A.b` to guess an unrelated `*.b` via unowned Pass 2.
+        def _collect_exact(cand_names: Sequence[str]) -> list[LeanDecl]:
+            hits: list[LeanDecl] = []
+            seen: set[tuple[str, str]] = set()
+            for mod, pm in candidate_pms:
+                for cand in cand_names:
+                    decl = pm.by_full.get(cand)
+                    if _visible_openable(mod, decl):
+                        assert decl is not None
+                        key = (decl.module, decl.full_name)
+                        if key not in seen:
+                            seen.add(key)
+                            hits.append(decl)
+            return hits
+
+        # Tier 1a: exact `full_name == token` across all modules.
+        exact_hits = _collect_exact((token,))
+        if exact_hits:
+            same = [d for d in exact_hits if d.module == ctx_decl.module]
+            if len(same) == 1:
+                return same, False
+            if len(exact_hits) == 1:
+                return exact_hits, False
+            return [], True
+
+        # Tier 1b-i: enclosing namespace prefixes (innermost to outermost) across all modules.
+        for pfx in enclosing_prefixes:
+            ns_hits = _collect_exact((f"{pfx}.{token}",))
+            if ns_hits:
+                same = [d for d in ns_hits if d.module == ctx_decl.module]
+                if len(same) == 1:
+                    return same, False
+                if len(ns_hits) == 1:
+                    return ns_hits, False
+                return [], True
+
+        # Tier 1b-ii: `open` namespaces (direct or relative to enclosing namespace) across all modules.
+        if ctx_decl.open_namespaces:
+            open_cands: list[str] = []
+            for op in dict.fromkeys(ctx_decl.open_namespaces):
+                open_cands.append(f"{op}.{token}")
+                for ep in enclosing_prefixes:
+                    open_cands.append(f"{ep}.{op}.{token}")
+            open_hits = _collect_exact(list(dict.fromkeys(open_cands)))
+            if open_hits:
+                if len(open_hits) == 1:
+                    return open_hits, False
+                return [], True
+
+        # Tier 1c: dotted suffix match `full_name.endswith("." + token)` across ALL modules.
         if "." in token:
+            suffix = "." + token
+            suffix_hits: list[LeanDecl] = []
+            seen_s: set[tuple[str, str]] = set()
+            for mod, pm in candidate_pms:
+                for full, decl in pm.by_full.items():
+                    if full.endswith(suffix) and _visible_openable(mod, decl):
+                        key = (decl.module, decl.full_name)
+                        if key not in seen_s:
+                            seen_s.add(key)
+                            suffix_hits.append(decl)
+            if len(suffix_hits) == 1:
+                return suffix_hits, False
+            if len(suffix_hits) > 1:
+                return [], True
+            # Never strip an explicit qualifier `A.b` to guess an unrelated `*.b` via unowned Pass 2.
             return [], False
 
     # Pass 2: short-name match across the full closure (same-module wins; else unambiguous only).
@@ -3054,16 +3143,9 @@ def _resolve_meaning_decl_hits(
     same_mod_hits: list[LeanDecl] = []
     all_hits: list[LeanDecl] = []
     seen_keys: set[tuple[str, str]] = set()
-    for mod in search_mods:
-        if short not in sc.get_decl_shorts(mod):
-            continue
-        pm = sc.get_module(mod)
-        if not pm:
-            continue
+    for mod, pm in candidate_pms:
         for decl in pm.by_short.get(short, ()):
-            if decl.kind not in _OPEN_KINDS:
-                continue
-            if decl.is_private and mod != ctx_decl.module:
+            if not _visible_openable(mod, decl):
                 continue
             if not _dot_owner_ok(decl):
                 continue
@@ -3105,42 +3187,98 @@ def _resolve_meaning_theorem_decl(
     candidate_modules: Sequence[str],
     sc: SourceCache,
 ) -> LeanDecl | None:
-    """Resolve a headline theorem in direct candidate modules or their transitive closure."""
+    """Resolve a headline theorem by match-quality tier across direct and transitive modules.
+
+    Searches by tier across all candidate modules so a lower-tier match in an earlier module can
+    never shadow a higher-tier match in a later module:
+      1. Exact `decl.full_name == thm_name` (direct/primary modules first, then transitive).
+      2. Unambiguous `decl.full_name.endswith("." + thm_name)` across all modules.
+      3. Unambiguous `thm_name.endswith("." + decl.full_name)` across all modules (matched ONLY
+         against `decl.full_name`, never bare unqualified `decl.name`).
+      4. Unique bare short-name match across all modules only when no higher tier matched.
+    """
     direct = [m for m in dict.fromkeys([primary_mod, *candidate_modules]) if m]
     short = thm_name.rsplit(".", 1)[-1]
 
-    def search_in(mods: Sequence[str]) -> LeanDecl | None:
-        for mod in mods:
-            if short not in sc.get_decl_shorts(mod):
-                continue
-            pm = sc.get_module(mod)
-            if not pm:
-                continue
-            if thm_name in pm.by_full:
-                return pm.by_full[thm_name]
-            for full, decl in pm.by_full.items():
-                if full.endswith("." + thm_name) or thm_name.endswith("." + decl.name):
-                    if decl.kind in {"theorem", "lemma"}:
-                        return decl
-            for decl in pm.by_short.get(short, ()):
-                if decl.kind in {"theorem", "lemma"}:
-                    return decl
+    def _pick_tier(hits: Sequence[LeanDecl], *, allow_primary: bool = True) -> LeanDecl | None:
+        unique: list[LeanDecl] = []
+        seen_keys: set[tuple[str, str]] = set()
+        for decl in hits:
+            key = (decl.module, decl.full_name)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                unique.append(decl)
+        if len(unique) == 1:
+            return unique[0]
+        if len(unique) > 1 and allow_primary and primary_mod:
+            prim = [d for d in unique if d.module == primary_mod]
+            if len(prim) == 1:
+                return prim[0]
         return None
 
-    hit = search_in(direct)
-    if hit is not None:
-        return hit
+    # Tier 1 fast path: exact `full_name == thm_name` in direct modules (primary module first).
+    direct_pms: list[ParsedModule] = []
+    for mod in direct:
+        if short not in sc.get_decl_shorts(mod):
+            continue
+        pm = sc.get_module(mod)
+        if pm is None:
+            continue
+        if thm_name in pm.by_full:
+            return pm.by_full[thm_name]
+        direct_pms.append(pm)
 
     # Barrel/re-export modules (e.g. `Linearizability.lean`) re-export theorems from imported
-    # submodules; follow the full transitive `CslibFrontier` closure when direct modules miss.
+    # submodules; check Tier 1 across the full transitive `CslibFrontier` closure before any
+    # lower-tier match in direct modules can shadow an exact match in a transitive module.
     seen = set(direct)
-    transitive: list[str] = []
+    trans_pms: list[ParsedModule] = []
     for mod in direct:
         for imp in sc.transitive_import_modules(mod):
             if imp not in seen and imp.startswith("CslibFrontier."):
                 seen.add(imp)
-                transitive.append(imp)
-    return search_in(transitive)
+                if short not in sc.get_decl_shorts(imp):
+                    continue
+                pm = sc.get_module(imp)
+                if pm is None:
+                    continue
+                if thm_name in pm.by_full:
+                    return pm.by_full[thm_name]
+                trans_pms.append(pm)
+
+    all_pms = direct_pms + trans_pms
+
+    # Tier 2: `decl.full_name.endswith("." + thm_name)` across all modules.
+    t2 = [
+        decl
+        for pm in all_pms
+        for full, decl in pm.by_full.items()
+        if full.endswith("." + thm_name) and decl.kind in {"theorem", "lemma"}
+    ]
+    if t2:
+        return _pick_tier(t2)
+
+    # Tier 3: `thm_name.endswith("." + decl.full_name)` across all modules (ONLY `full_name`,
+    # never bare unqualified `decl.name`).
+    t3 = [
+        decl
+        for pm in all_pms
+        for full, decl in pm.by_full.items()
+        if thm_name.endswith("." + full) and decl.kind in {"theorem", "lemma"}
+    ]
+    if t3:
+        return _pick_tier(t3)
+
+    # Tier 4: unique bare short-name match across all modules when no higher tier matched.
+    t4 = [
+        decl
+        for pm in all_pms
+        for decl in pm.by_short.get(short, ())
+        if decl.kind in {"theorem", "lemma"}
+    ]
+    if t4:
+        return _pick_tier(t4, allow_primary=False)
+    return None
 
 
 def open_meaning_definitions(
@@ -3249,7 +3387,6 @@ def open_meaning_definitions(
         queue.append((0, sd, seed_text, av))
 
     deferred_field_assigns: list[str] = []
-    deferred_anon_dots: list[str] = []
 
     def enqueue(cur_d: int, targets: Sequence[LeanDecl]) -> None:
         for target in targets:
@@ -3316,17 +3453,14 @@ def open_meaning_definitions(
                 tok = tok.removeprefix("_root_.")
             if not tok or tok.startswith("_"):
                 continue
+            # Leading-dot expressions (`(expr).det`, `x |>.run`, `·.run`, `"s".length`, `(.run)`,
+            # or anonymous dot constructors `.step`): receiver type is unknown in source-only mode,
+            # so record directly in `untracked_deps` rather than dropping via global `known_members`.
+            if match.start() > 0 and scan_text[match.start() - 1] == ".":
+                untracked.add(f".{tok}")
+                continue
             parts = tok.split(".")
             if len(parts) == 1:
-                # Preceded by `.` (e.g. `(expr).det` or anonymous dot constructor `.step`):
-                # never resolve via unowned Pass 2 or drop via primitives.
-                if match.start() > 0 and scan_text[match.start() - 1] == ".":
-                    before_dot = scan_text[match.start() - 2] if match.start() >= 2 else ""
-                    if before_dot in ")]}⟩⦄":
-                        untracked.add(f".{tok}")
-                    else:
-                        deferred_anon_dots.append(tok)
-                    continue
                 if (
                     tok in _LEAN_MEANING_PRIMITIVES
                     or tok in bound_vars
@@ -3471,9 +3605,16 @@ def open_meaning_definitions(
                         cur_carriers = None
                     continue
 
-                targets = _resolve_meaning_decl(tok, ctx_decl, search_mods, sc) if can_open else []
+                targets, is_amb = (
+                    _resolve_meaning_decl_hits(tok, ctx_decl, search_mods, sc)
+                    if can_open
+                    else ([], False)
+                )
                 if targets:
                     enqueue(cur_depth, targets)
+                    continue
+                if is_amb:
+                    untracked.add(tok)
                     continue
                 if can_open and len(parts) == 2:
                     _, parent_owners, _ = expand_owners({head}, ctx_decl, search_mods)
@@ -3491,9 +3632,6 @@ def open_meaning_definitions(
     for seg in deferred_field_assigns:
         if seg not in known_members:
             untracked.add(seg)
-    for seg in deferred_anon_dots:
-        if seg not in known_members:
-            untracked.add(f".{seg}")
 
     discovered.sort(key=lambda item: (item[0], item[1].full_name, item[1].file, item[1].start_line))
     return discovered, sorted(untracked)
@@ -3534,12 +3672,14 @@ def compute_entry_meaning_hash(
         if not primary_mod and resolved_decls:
             primary_mod = resolved_decls[0].module
     else:
+        resolved_primary = primary_mod
         for thm in entry.get("theorems") or ():
-            decl = _resolve_meaning_theorem_decl(thm, primary_mod, cand_modules, sc)
+            decl = _resolve_meaning_theorem_decl(thm, resolved_primary, cand_modules, sc)
             if decl is not None:
                 resolved_decls.append(decl)
                 if not primary_mod:
                     primary_mod = decl.module
+                resolved_primary = decl.module
             else:
                 unresolved_theorems.append(thm)
 
@@ -3784,9 +3924,7 @@ def _find_audit_commit(
     if any(sha == "0" * 40 for sha, _, _ in hits):
         return None, "uncommitted", f"uncommitted review record in {reg_file}"
 
-    max_time = max(ctime for _, ctime, _ in hits)
-    latest_shas = [sha for sha, ctime, _ in hits if ctime == max_time]
-    chosen = git_store.newest_commit(latest_shas)
+    chosen = git_store.newest_commit([sha for sha, _, _ in hits])
     chosen_boundary = any(boundary for sha, _, boundary in hits if sha == chosen)
     if chosen_boundary and git_store.is_shallow():
         return (
