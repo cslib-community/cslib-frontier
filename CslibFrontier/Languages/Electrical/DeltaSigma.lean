@@ -878,9 +878,9 @@ theorem minimalPeriod_reset {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 �
 
 /-- **The output is periodic** with the period of the state (its minimal period may be
 smaller). -/
-theorem output_add_period {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
-    runOutput (step M) (fun _ => F) (reset k) (n + period k (M / Nat.gcd F M)) =
-      runOutput (step M) (fun _ => F) (reset k) n := by
+theorem output_add_period {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 ≤ k) :
+    Function.Periodic (runOutput (step M) (fun _ => F) (reset k))
+      (period k (M / Nat.gcd F M)) := fun n => by
   simp only [runOutput, runState_const]
   rw [← minimalPeriod_reset hM F hk, Function.iterate_add_minimalPeriod_eq]
 
