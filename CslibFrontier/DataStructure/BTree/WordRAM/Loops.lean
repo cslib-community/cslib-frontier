@@ -26,9 +26,9 @@ Internal infrastructure shared privately across the B-tree lookup, split, and in
   `nodeAddr_add_le_of_lt`, `outside_node_of_not_mem_arena`, `mem_and_modifies`) and slot-count
   order helpers (`slotCount_le`, `keyAt_gt_of_slotCount_not_hit`).
 * Bounded array-copy wrapper `copyArrayCode` (`copyArrayCode_preserves`, `copyArrayCode_spec`),
-  backward-shift loop `shiftLoop` (`shiftLoop_spec`), within-node key scan `slotScanLoop`
-  (`slotScanLoop_spec`), and combined node-header + key-scan routine `loadAndScan`
-  (`loadAndScan_spec`).
+  backward-shift loop `shiftLoop` (`shiftLoop_spec`), `advanceSrc` for moving between node arrays,
+  within-node key scan `slotScanLoop` (`slotScanLoop_spec`), and combined node-header + key-scan
+  routine `loadAndScan` (`loadAndScan_spec`).
 -/
 
 public section
@@ -197,6 +197,12 @@ private def shiftBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rTmp1;
   *rTmp1 ← rTmp2;
   rIdx ← rIdx + rOne ]
+
+/-- Advance `rSrc` by `2 * rDeg - 1` words to the next array in a node. -/
+@[expose] def advanceSrc : Code .standard 20 := ram[
+  rSrc ← rSrc + rDeg;
+  rSrc ← rSrc + rDeg;
+  rSrc ← rSrc - rOne ]
 
 /-- Backward-shift `rLim` elements inside the array at `rSrc` from upper index `rDst`. -/
 def shiftLoop : Code .standard 20 := ram[

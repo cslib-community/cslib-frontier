@@ -148,43 +148,23 @@ theorem btreeLocateHitGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
       rwa [this]
     have hDescend := bind_of_readOnly hdl_st hdl_res hdl_vp
     have hNode := bind_of_readOnly hnd_st hnd_res hnd_vp
-    let rankInput := (mkWhpCoreParams c U V w n_max,
-      (((sl.nodes leafIdx).metaWord / 2, q), (sl.nodes leafIdx).keysWord))
-    have hRankResult : (Memory.spec 0).clientResult s (swarRankGenProg rankInput) = r := by
-      dsimp only [rankInput]
-      rw [clientResult_swarRankGenProg hth, hcnt_div, hr_def]
-    have hRank := bind_of_readOnly (clientState_swarRankGenProg rankInput s) hRankResult
-      (validWhpProg_swarRankGenProg (w := w) (F := base + largeSpaceWhp c U V w n_max) rankInput)
     simp only [(hDescend _ _).1, (hDescend _ _).2.1, (hDescend _ _).2.2.1,
       (hDescend _ _).2.2.2, (hNode _ _).1, (hNode _ _).2.1, (hNode _ _).2.2.1,
       (hNode _ _).2.2.2]
-    rw [(hRank _ _).1, (hRank _ _).2.1, (hRank _ _).2.2.1, (hRank _ _).2.2.2]
     rw [hdl_mc]
-    simp only [hnd_mc, memoryCost_swarRankGenProg, hMaxBTree_eq, Nat.zero_add, hcnt_div]
+    simp only [hnd_mc, hMaxBTree_eq, swarRankGenProg_eq_pure hth,
+      laneGetGenProg_eq_pure, pure_bind, hcnt_div, hr_def]
     refine ⟨?_, ?_, ?_, ?_⟩
-    · split_ifs with hrc
-      · rw [clientState_bind, clientState_laneGetGenProg]
-        split_ifs <;> rfl
-      · rfl
-    · split_ifs with hrc
-      · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, clientState_laneGetGenProg,
-          memoryCost_laneGetGenProg]
-        split_ifs <;> simp [memoryCost_pure]
-      · simp [memoryCost_pure]
-    · split_ifs with hrc
-      · refine validProg_bind (validWhpProg_laneGetGenProg _) ?_
-        rw [clientState_laneGetGenProg]
-        split_ifs <;> exact validProg_pure _
-      · exact validProg_pure _
+    · split_ifs <;> rfl
+    · split_ifs <;> simp [memoryCost_pure]
+    · split_ifs <;> exact validProg_pure _
     by_cases hhit : r < cnt ∧ laneGet (fpBitsWhp n_max + 2) (sl.nodes leafIdx).keysWord r = q
     · obtain ⟨hrc, hkeq⟩ := hhit
       right
       refine ⟨leafIdx, r, ?_, hleaf_lt, hrc, hcnt_le, hm_lt, hk_lt, hkw_cnt, hvw_cnt, ?_,
         by simp [btreeDelete, ha_ne, leafIdx, cnt, r, hrc, hkeq],
         fun _ => by simp [btreeUpdate, ha_ne, leafIdx, cnt, r, hrc, hkeq]⟩
-      · simp only [hrc, ↓reduceIte]
-        rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
-        simp [keyLaneBitsWhp, hkeq, StateTransitionSpec.clientResult_pure]
+      · simp [hrc, keyLaneBitsWhp, hkeq, StateTransitionSpec.clientResult_pure]
       · simp [← hlk_eq, btreeLookup, ha_ne, leafIdx, cnt, r, hrc, hkeq]
     · left
       have hne : r < cnt → laneGet (fpBitsWhp n_max + 2) (sl.nodes leafIdx).keysWord r ≠ q :=
@@ -192,11 +172,8 @@ theorem btreeLocateHitGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
       refine ⟨?_, by simp +contextual [← hlk_eq, btreeLookup, ha_ne, leafIdx, cnt, r, hne],
         by simp +contextual [btreeDelete, ha_ne, leafIdx, cnt, r, hne],
         fun _ => by simp +contextual [btreeUpdate, ha_ne, leafIdx, cnt, r, hne]⟩
-      by_cases hrc : r < cnt
-      · simp only [hrc, ↓reduceIte]
-        rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
-        simp [keyLaneBitsWhp, hne hrc, StateTransitionSpec.clientResult_pure]
-      · simp [hrc, StateTransitionSpec.clientResult_pure]
+      by_cases hrc : r < cnt <;>
+        simp [hrc, keyLaneBitsWhp, hne, StateTransitionSpec.clientResult_pure]
 
 theorem realizes_btreeLocateHitGen :
     Realizes .exact btreeLocateHitGenProg

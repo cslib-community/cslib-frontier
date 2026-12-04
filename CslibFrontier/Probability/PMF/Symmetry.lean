@@ -14,11 +14,17 @@ import CslibFrontier.Probability.PMF.Map
 /-!
 # Symmetry and Orbit-Averaging Bounds for Finite Discrete Distributions
 
-Symmetry invariance, constant-mass inversion, and orbit-averaging fiber bounds for real-valued
-point masses of finite `PMF`s.
+Symmetry invariance, equal-fiber counting, pushforward uniformity, constant-mass inversion, and
+orbit-averaging fiber bounds for finite `PMF`s.
 
 ## Main results
 
+* `Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv`: equal-fiber counting
+  `#t * #{ω ∈ s | f ω = y} = #s` when bijections preserving `s` carry every `z`-fiber (`z ∈ t`)
+  to the `y`-fiber.
+* `Cslib.Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv`: pushforward uniformity
+  `(uniformOfFintype Ω).map f = uniformOfFinset t ht` from bijections linking every pair of fibers
+  in `t`.
 * `Cslib.Probability.PMF.toReal_map_apply_equiv`: pushforward point masses are invariant under an
   equivariant bijection preserving real point masses of the source distribution.
 * `Cslib.Probability.PMF.toReal_eq_inv_card_of_const`: a finite `PMF` with constant real point
@@ -31,7 +37,54 @@ public section
 
 namespace Cslib.Probability.PMF
 
-open scoped BigOperators
+open scoped BigOperators ENNReal
+
+/-- Equal-fiber symmetry counting: if `f` maps a finite set `s` into a finite set `t` and every
+value `z ∈ t` is carried to `y` by a bijection `e : Ω ≃ Ω` preserving `s` and transporting the
+`z`-fiber of `f` to the `y`-fiber, then `#t * #{ω ∈ s | f ω = y} = #s`. -/
+theorem card_mul_card_filter_eq_of_equiv {Ω β : Type*} [DecidableEq β]
+    (s : Finset Ω) (f : Ω → β) (t : Finset β)
+    (hf : ∀ ω ∈ s, f ω ∈ t) (y : β)
+    (hsym : ∀ z ∈ t, ∃ e : Ω ≃ Ω,
+      (∀ ω, e ω ∈ s ↔ ω ∈ s) ∧ (∀ ω, f (e ω) = y ↔ f ω = z)) :
+    t.card * (s.filter fun ω => f ω = y).card = s.card := by
+  have hfib (z : β) (hz : z ∈ t) :
+      (s.filter fun ω => f ω = z).card = (s.filter fun ω => f ω = y).card := by
+    obtain ⟨e, hes, hef⟩ := hsym z hz
+    refine Finset.card_equiv e fun ω => ?_
+    simp only [Finset.mem_filter, hes, hef]
+  rw [Finset.card_eq_sum_card_fiberwise (f := f) (s := s) (t := t) hf,
+    Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul]
+
+/-- Pushforward uniformity onto a finite set by symmetry: if `f : Ω → β` maps `Ω` into a nonempty
+finset `t` and every pair `y₁, y₂ ∈ t` is linked by a bijection `e : Ω ≃ Ω` carrying the
+`y₁`-fiber of `f` to the `y₂`-fiber, then `(uniformOfFintype Ω).map f = uniformOfFinset t ht`. -/
+theorem uniformOfFintype_map_eq_uniformOfFinset_of_equiv {Ω β : Type*}
+    [Fintype Ω] [Nonempty Ω]
+    (f : Ω → β) (t : Finset β) (ht : t.Nonempty)
+    (hf : ∀ ω, f ω ∈ t)
+    (hsym : ∀ y₁ ∈ t, ∀ y₂ ∈ t, ∃ e : Ω ≃ Ω, ∀ ω, f (e ω) = y₂ ↔ f ω = y₁) :
+    (uniformOfFintype Ω).map f = uniformOfFinset t ht := by
+  classical
+  ext y
+  rw [PMF.map_apply, tsum_fintype, uniformOfFinset_apply]
+  simp only [uniformOfFintype_apply, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+  split_ifs with hy
+  · have hpart := card_mul_card_filter_eq_of_equiv Finset.univ f t (fun ω _ => hf ω) y
+      fun z hz => let ⟨e, he⟩ := hsym z hz y hy; ⟨e, fun _ => by simp, he⟩
+    have hfilt : (Finset.univ.filter fun ω => y = f ω) = Finset.univ.filter fun ω => f ω = y :=
+      Finset.filter_congr fun _ _ => eq_comm
+    have hcardΩ : (Fintype.card Ω : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have hcardt : (t.card : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr ht.card_pos.ne'
+    rw [Finset.card_univ] at hpart
+    rw [hfilt]
+    have hpartE : (t.card : ℝ≥0∞) * ((Finset.univ.filter fun ω => f ω = y).card : ℝ≥0∞) =
+        (Fintype.card Ω : ℝ≥0∞) := by exact_mod_cast hpart
+    rw [← ENNReal.mul_right_inj hcardt (ENNReal.natCast_ne_top _),
+      ENNReal.mul_inv_cancel hcardt (ENNReal.natCast_ne_top _), ← mul_assoc, hpartE,
+      ENNReal.mul_inv_cancel hcardΩ (ENNReal.natCast_ne_top _)]
+  · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun ω _ (h : y = f ω) =>
+      hy (h ▸ hf ω)), Nat.cast_zero, zero_mul]
 
 /-- Pushforward invariance under an equivariant bijection preserving real point masses of `μ`. -/
 theorem toReal_map_apply_equiv {Ω β : Type*} [Finite Ω]

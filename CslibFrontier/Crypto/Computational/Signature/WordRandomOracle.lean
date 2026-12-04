@@ -66,6 +66,9 @@ certify their native realization or the complete forking reduction.
   full guarded, truncated and decoded replay input.
 * `Cslib.Crypto.Protocols.ROMSignature.savedWordReplay_eq_interpret`: every guarded replay is the
   raw-call replay, interpreted by its channel calls.
+* `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_savedWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.runWith_savedWordReplay`: interpreting or running a native
+  guarded replay drops the unused private-sampling branch and runs the raw-call replay directly.
 * `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.callBounded_savedCoinForger`: every key and tape obey the
   parameter-only call budget, and the signing and hash budgets.
@@ -343,6 +346,39 @@ theorem savedWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : Or
   rcases input with ⟨n, pk, tape⟩
   simp only [savedWordReplay]
   split <;> simp [interpret_map, interpret_runCoins]
+
+/-- Interpreting a native guarded replay through a sum handler drops the unused private-sampling
+branch and interprets the raw-call replay directly through the external handler. -/
+theorem interpret_sumHandler_savedWordReplay {k : ℕ} {Control : Type}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (machine : MultiTapePTM k Bool Control Bool)
+    (left : (n : ℕ) → m (Fin (n + 1)))
+    (right : (q : Bool × List Bool) → m (List Bool))
+    (c d keyC keyD : ℕ) (input : ℕ × List Bool × List Bool) :
+    interpret (sumHandler left right)
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c d keyC keyD input) =
+      interpret right
+        (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) := by
+  rw [savedWordReplay_eq_interpret, interpret_interpret]
+  congr 1 with q
+  exact ProbOracleComp.interpret_query left right (q.1, q.2)
+
+/-- Running a native guarded replay against a stateful PMF oracle drops the unused private-sampling
+branch and runs the raw-call replay directly under `OracleComp.runWith`. -/
+theorem runWith_savedWordReplay {k : ℕ} {Control Store : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ)
+    (input : ℕ × List Bool × List Bool)
+    (oracle : (q : Bool × List Bool) → StateT Store PMF (List Bool)) (s : Store) :
+    ProbOracleComp.runWith oracle
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c d keyC keyD input) s =
+      OracleComp.runWith oracle
+        (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) s := by
+  rw [ProbOracleComp.runWith_eq_run_interpret, interpret_sumHandler_savedWordReplay,
+    OracleComp.runWith_eq_run_interpret]
 
 /-- A guarded replay whose channel calls each make at most one call makes at most
 `savedCoinBudget` calls, for every public key and every saved tape. -/

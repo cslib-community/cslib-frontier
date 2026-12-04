@@ -285,6 +285,16 @@ theorem ncard_readAt_le (v : Vertex c) : ((network c I Acc).readAt v).ncard ≤ 
   obtain ⟨_, h⟩ := site_eq_some hi'
   exact Wire.input.inj (congrArg Subtype.val (Vertex.signal.inj h))
 
+/-- For fan-in at most `r ≥ 2`, a layout step needs at most `r + 2` edge values and input
+values beyond the first frontier: at most `r + 1` incident edges and one input. -/
+theorem ncard_frontier_union_add_ncard_readAt_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
+    (π : Layout (Vertex c)) {t : ℕ} (ht : t < Nat.card (Vertex c)) :
+    ((graph c).frontier π t ∪ (graph c).frontier π (t + 1)).ncard +
+        ((network c I Acc).readAt (π.symm ⟨t, ht⟩)).ncard ≤
+      ((graph c).frontier π t).ncard + (r + 2) :=
+  (Nat.add_le_add ((graph c).ncard_frontier_union_succ_le π ht (maxDegreeLE hr hfan _))
+    (ncard_readAt_le I Acc _)).trans_eq (Nat.add_assoc _ (r + 1) 1)
+
 /-- The inputs read in a set of vertices are the reachable inputs whose vertex lies in it. -/
 private theorem readIn_network (W : Set (Vertex c)) :
     (network c I Acc).readIn W = {i | ∃ hi : Reach c (.input i), .signal ⟨.input i, hi⟩ ∈ W} := by

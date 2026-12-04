@@ -84,26 +84,22 @@ private theorem fillConstProg_effect (base val count : ℕ) (s : Memory.State) :
       t.frontier = s.frontier := by
   unfold fillConstProg
   rw [clientState_bind, clientState_pure]
-  have hi := iterate_invariant_of fillConstStep (base, val)
-    (fun rem (idx : ℕ) t => idx + rem = count ∧
-      (∀ i < idx, t.mem (base + i) = val) ∧
+  exact (iterate_nat_inv fillConstStep (base, val) count
+    (fun idx t => (∀ i < idx, t.mem (base + i) = val) ∧
       (∀ a, a < base ∨ base + count ≤ a → t.mem a = s.mem a) ∧ t.frontier = s.frontier)
-    (fun rem idx t ⟨hsum, hprev, hframe, hfrontier⟩ => by
+    (fun idx hidx t ⟨hprev, hframe, hfrontier⟩ => by
       dsimp only [fillConstStep]
       rw [clientResult_bind_write, clientState_bind_write,
         StateTransitionSpec.clientResult_pure, clientState_pure]
       dsimp only
-      refine ⟨by omega, fun i hi => ?_, fun a ha => ?_, hfrontier⟩
+      refine ⟨rfl, fun i hi => ?_, fun a ha => ?_, hfrontier⟩
       · rcases eq_or_ne i idx with rfl | hne
         · exact Function.update_self ..
         · rw [Function.update_of_ne (by omega)]
           exact hprev i (by omega)
       · rw [Function.update_of_ne (by rcases ha with h | h <;> omega)]
         exact hframe a ha)
-    (n := count) (a := 0) (s := s)
-    ⟨Nat.zero_add _, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl, rfl⟩
-  have hdone := hi.1
-  exact ⟨fun i hi' => hi.2.1 i (by omega), hi.2.2⟩
+    s ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl, rfl⟩).2
 
 /-- In the total memory interpreter, the selected range is filled and all other cells are
 preserved. -/
@@ -132,15 +128,11 @@ theorem validHistory_fillConstProg {w base val count : ℕ} {s : Memory.State}
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (fillConstProg base val count)) := by
   unfold fillConstProg
-  refine validHistory_bind_step
-    (validHistory_iterate_nat (Inv := fun t => Memory.WellFormed w t ∧ base + count ≤ t.frontier)
-      count 0 (fun idx hidx t ht => ⟨?_, ?_⟩) ⟨hwf, hend⟩)
-    (validHistory_pure _ _ _)
-  · unfold fillConstStep
-    exact validHistory_write_bind (by have := ht.2; omega) hval
-      (validHistory_pure _ _ _)
-  · unfold fillConstStep
-    simp only [client_simps]
+  refine validHistory_iterate_nat_bind
+    (Inv := fun t => Memory.WellFormed w t ∧ base + count ≤ t.frontier) ⟨hwf, hend⟩
+    (fun idx hidx t ht => ⟨?_, rfl⟩) fun _ _ _ => validHistory_pure _ _ _
+  unfold fillConstStep
+  exact validHistory_write_bind (by have := ht.2; omega) hval (validHistory_pure _ _ _)
 
 /-- Framed specification for `fillConstProg`: fills `[base, base + count)` with `val`, preserves
 frontier and all cells outside `[base, base + count)`, costs at most `count`, and preserves

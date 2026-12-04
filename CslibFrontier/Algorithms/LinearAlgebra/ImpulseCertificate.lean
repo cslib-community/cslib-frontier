@@ -85,7 +85,8 @@ settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
 * `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_le_integral`,
   `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_integral_mem_Icc`.
 * `Cslib.LinearAlgebra.DecayCert.decayInequalities`, and for `DecayInequalities`:
-  `DecayInequalities.isExponentiallyStable`, `DecayInequalities.dotProduct_self_le`,
+  `DecayInequalities.isExponentiallyStable`, `DecayInequalities.norm_le`,
+  `DecayInequalities.norm_le_of_le_sq`, `DecayInequalities.dotProduct_self_le`,
   `DecayInequalities.output_dotProduct_le`,
   `DecayInequalities.integral_Ioi_frobeniusSq_le_of_tailBelow`,
   `DecayInequalities.responseKernel_mulVec_sq_le`,
@@ -367,25 +368,48 @@ theorem dotProduct_self_le (h : DecayInequalities S P k τ) {x : ℝ → Fin n �
     (ht : 0 ≤ t) : x t ⬝ᵥ x t ≤ k.hi / k.lo * Real.exp (-(2 * k.α) * t) * (x 0 ⬝ᵥ x 0) :=
   dotProduct_self_le_exp_neg_mul hx h.decay (by exact_mod_cast h.lo_pos) h.lo_le h.le_hi ht
 
-/-- **Decay inequalities prove internal stability.** `ẋ = A x` is exponentially stable in the
-Euclidean norm, with constants `√(hi / lo)` and `α`. -/
-theorem isExponentiallyStable (h : DecayInequalities S P k τ) :
-    (toEuclideanCLM (𝕜 := ℝ) S.A).IsExponentiallyStable := by
+/-- **Certified decay in the Euclidean norm.** Every trajectory of `ẋ = A x` on `[0, ∞)` has
+`‖x t‖ ≤ √(hi / lo) exp (-α t) ‖x 0‖`, with the rational constants `hi / lo` and `α` of the
+certificate. This is the stage hypothesis of the cascade bounds (`LTISystem.norm_le_series`,
+`Matrix.norm_le_of_sigma_stages`). -/
+theorem norm_le (h : DecayInequalities S P k τ) :
+    ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) S.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ √((k.hi / k.lo : ℚ) : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
   have hq : ∀ y : EuclideanSpace ℝ (Fin n), ‖y‖ ^ 2 = y.ofLp ⬝ᵥ y.ofLp := fun y => by
     rw [EuclideanSpace.norm_sq_eq]
     simp [dotProduct, sq]
-  refine ⟨Real.sqrt (k.hi / k.lo), k.α, by exact_mod_cast h.α_pos, fun x hx t ht => ?_⟩
+  intro x hx t ht
   have hx' := (isTrajectoryOn_toEuclideanCLM_iff (A := S.A)
     (x := fun t => (x t).ofLp) (s := Ici 0)).1 (by simpa using hx)
   have hb := h.dotProduct_self_le hx' ht
   rw [← hq, ← hq] at hb
-  have hhl : (0 : ℝ) ≤ k.hi / k.lo := by
+  have hhl : (0 : ℝ) ≤ ((k.hi / k.lo : ℚ) : ℝ) := by
     exact_mod_cast div_nonneg (h.lo_pos.le.trans h.lo_le_hi) h.lo_pos.le
-  have hr : 0 ≤ Real.sqrt (k.hi / k.lo) * Real.exp (-(k.α * t)) * ‖x 0‖ := by positivity
+  have hr : 0 ≤ √((k.hi / k.lo : ℚ) : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
+    positivity
   refine pow_le_pow_iff_left₀ (norm_nonneg _) hr two_ne_zero |>.1 ?_
   rw [mul_pow, mul_pow, Real.sq_sqrt hhl, ← Real.exp_natCast_mul]
   convert hb using 3
-  push_cast; ring_nf
+  · push_cast; ring
+  · push_cast; ring_nf
+
+/-- **Certified decay with a rational constant.** If `hi / lo ≤ M ^ 2` with `M ≥ 0` rational,
+every trajectory of `ẋ = A x` on `[0, ∞)` has `‖x t‖ ≤ M exp (-α t) ‖x 0‖`. -/
+theorem norm_le_of_le_sq (h : DecayInequalities S P k τ) {M : ℚ} (hM : 0 ≤ M)
+    (hhl : k.hi / k.lo ≤ M ^ 2) :
+    ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) S.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ (M : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
+  intro x hx t ht
+  refine (h.norm_le x hx t ht).trans ?_
+  have : √((k.hi / k.lo : ℚ) : ℝ) ≤ M := Real.sqrt_le_iff.2
+    ⟨by exact_mod_cast hM, by exact_mod_cast hhl⟩
+  gcongr
+
+/-- **Decay inequalities prove internal stability.** `ẋ = A x` is exponentially stable in the
+Euclidean norm, with constants `√(hi / lo)` and `α` (`DecayInequalities.norm_le`). -/
+theorem isExponentiallyStable (h : DecayInequalities S P k τ) :
+    (toEuclideanCLM (𝕜 := ℝ) S.A).IsExponentiallyStable :=
+  ⟨_, _, by exact_mod_cast h.α_pos, h.norm_le⟩
 
 /-- **Certified output decay from an initial state.** Every solution of `x' = A *ᵥ x` on
 `[0, ∞)` has `‖C x t‖₂² ≤ γ hi exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`. The bound is normalized by

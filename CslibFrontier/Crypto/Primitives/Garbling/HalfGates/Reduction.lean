@@ -963,7 +963,8 @@ private theorem reductionView_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k
   exact encPrvView_mk_polyTime hF hX (by simpa only [Function.comp_def] using hrange.comp hdecArgs)
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary XorAndCircuit σ}
-  (hB : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit) (encOption encPrvView)
+  (hB : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit)
+    (encSilentOption encPrvView)
     encBool encσ B)
 
 include hf hB in

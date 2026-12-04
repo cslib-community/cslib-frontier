@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -262,30 +263,26 @@ private theorem pair_length_log {α β γ : Type}
         Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left 2 (hCf a)) hL) (hCg a)
     _ = (2 * Cf + Cg + 1) * L := by ring
 
-private theorem length_encOption_bool_le (o : Option Bool) :
-    (encOption encBool o).length ≤ 2 := by
-  cases o <;> simp
-
 private theorem optionBool_length_log {α : Type} {encA : α ↪ List Bool} {f : α → Option Bool}
-    (_ : ComputableInLogSpace f encA (encOption encBool)) :
-    ∃ C, ∀ a, (encOption encBool (f a)).length ≤ C * (Nat.log2 (encA a).length + 1) :=
-  ⟨2, fun a => (length_encOption_bool_le (f a)).trans
+    (_ : ComputableInLogSpace f encA (encSilentOption encBool)) :
+    ∃ C, ∀ a, (encSilentOption encBool (f a)).length ≤ C * (Nat.log2 (encA a).length + 1) :=
+  ⟨2, fun a => (length_encOption_encBool_le (f a)).trans
     (Nat.le_mul_of_pos_right 2 (Nat.succ_pos _))⟩
 
 private theorem length_encList_optionBool_le :
-    ∀ l : List (Option Bool), (encList (encOption encBool) l).length ≤ 5 * l.length
+    ∀ l : List (Option Bool), (encList (encSilentOption encBool) l).length ≤ 5 * l.length
   | [] => by simp
   | o :: os => by
-    have ho := length_encOption_bool_le o
+    have ho := length_encOption_encBool_le o
     have ih := length_encList_optionBool_le os
     rw [encList_cons, List.length_append, length_delimit, List.length_cons]
     omega
 
 private theorem optionBoolList_length_log {α : Type} {encA : α ↪ List Bool}
     {g : α → List (Option Bool)} (m : ℕ)
-    (_ : ComputableInLogSpace g encA (encList (encOption encBool)))
+    (_ : ComputableInLogSpace g encA (encList (encSilentOption encBool)))
     (hm : ∀ a, (g a).length = m) :
-    ∃ C, ∀ a, (encList (encOption encBool) (g a)).length ≤
+    ∃ C, ∀ a, (encList (encSilentOption encBool) (g a)).length ≤
       C * (Nat.log2 (encA a).length + 1) :=
   ⟨5 * m, fun a => by
     have h1 := length_encList_optionBool_le (g a)
@@ -426,7 +423,7 @@ private theorem computableInLogSpace_queryAt {k D d P : ℕ} {β : Type} {encB :
     (hlen : ∃ C, ∀ s, (encB (f s)).length ≤ C * (Nat.log2 (encGuardedSub k D d P s).length + 1))
     (hidx : ComputableInSpace idx encB encNat fun b => (encB b).length) :
     ComputableInLogSpace (fun s => (wordSub s)[idx (f s)]?)
-      (encGuardedSub k D d P) (encOption encBool) := by
+      (encGuardedSub k D d P) (encSilentOption encBool) := by
   have hidx_log := comp_logSpace_of_length_log hf hlen hidx
   exact computableInLogSpace_bitsGetElem?.comp
     (ComputableInLogSpace.pair (computableInLogSpace_wordSub k D d P) hidx_log)
@@ -442,7 +439,7 @@ private theorem computableInLogSpace_recipeSymbols (D : ℕ) {k' d P : ℕ}
           recs.map fun rec =>
             (wordSub s)[queryIndex (k := k') (radix D (lenSub s))
               (evalPredRecipe rec (radix D (lenSub s)) (vFun s))]?)
-        (encGuardedSub k' D d P) (encList (encOption encBool))
+        (encGuardedSub k' D d P) (encList (encSilentOption encBool))
   | [] => ComputableInLogSpace.const []
   | rec :: recs => by
     have hnv_log := ComputableInLogSpace.pair (computableInLogSpace_lenSub k' D d P) hv_log
@@ -460,8 +457,8 @@ private theorem computableInLogSpace_recipeSymbols (D : ℕ) {k' d P : ℕ}
 
 private theorem budget_listGetDOptionBool {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} :
     ∀ (idx : ℕ) {l : α → List (Option Bool)},
-      ComputableInSpace l enc (encList (encOption encBool)) S →
-      ComputableInSpace (fun x => (l x).getD idx none) enc (encOption encBool) S
+      ComputableInSpace l enc (encList (encSilentOption encBool)) S →
+      ComputableInSpace (fun x => (l x).getD idx none) enc (encSilentOption encBool) S
   | 0, l, hl => (budget_headD none hl).of_enc_eq fun x => by cases l x <;> rfl
   | idx + 1, l, hl =>
     (budget_listGetDOptionBool idx (budget_tail hl)).of_enc_eq fun x => by cases l x <;> rfl
@@ -505,7 +502,7 @@ private theorem nap_fields_inSpace {α : Type} {enc : α ↪ List Bool} {S : α 
     (budget_comp_linear (snd encNat encNat) hrest).of_enc_eq fun _ => rfl⟩
 
 private abbrev encOutQueryPack : NAP × Option Bool ↪ List Bool :=
-  encProd encNAP (encOption encBool)
+  encProd encNAP (encSilentOption encBool)
 
 private noncomputable def outQueryPack {k D d : ℕ} (s : GuardedSub k D d 2) :
     NAP × Option Bool :=
@@ -543,8 +540,8 @@ theorem computableInLogSpace_clockedOutCount (machine : MultiTapePTM k Bool Stat
       (fun z : NAP × Option Bool =>
         clockedOutCountWithSymbol machine D d (napLen z.1) (napId z.1) (napPort z.1) z.2)
       encOutQueryPack encNat fun z => (encOutQueryPack z).length := by
-    obtain ⟨hn, ha, hp⟩ := nap_fields_inSpace (fst encNAP (encOption encBool))
-    have hsym := snd encNAP (encOption encBool)
+    obtain ⟨hn, ha, hp⟩ := nap_fields_inSpace (fst encNAP (encSilentOption encBool))
+    have hsym := snd encNAP (encSilentOption encBool)
     exact clockedOutCountWithSymbol_budget machine D d hn ha hp hsym
   let f : Triple → ℕ := fun (w, a, p) => clockedOutCount machine D d w a p
   have htrue : ComputableInLogSpace (f ∘ Subtype.val) (encGuardedSub k D d 2) encNat :=
@@ -557,15 +554,15 @@ logarithmic space. -/
 theorem computableInLogSpace_clockedOutPort (machine : MultiTapePTM k Bool State) (D d : ℕ) :
     ComputableInLogSpace
       (fun (w, a, p) => clockedOutPort machine D d w a p)
-      encPortQuery (encOption (encProd encNat encNat)) := by
+      encPortQuery (encSilentOption (encProd encNat encNat)) := by
   obtain ⟨hpack1_log, hpack1_len⟩ := outQueryPack_log k D d
   have hvVal_space : ComputableInSpace
       (fun z : NAP × Option Bool =>
         ((coinOutTargetsWithSymbol machine (radix D (napLen z.1)) (napLen z.1)
           (napId z.1 % vertexBound (k := k) (radix D (napLen z.1))) z.2)[napPort z.1]?).getD 0)
       encOutQueryPack encNat fun z => (encOutQueryPack z).length := by
-    obtain ⟨hn, ha, hp⟩ := nap_fields_inSpace (fst encNAP (encOption encBool))
-    have hsym := snd encNAP (encOption encBool)
+    obtain ⟨hn, ha, hp⟩ := nap_fields_inSpace (fst encNAP (encSilentOption encBool))
+    have hsym := snd encNAP (encSilentOption encBool)
     have hB := radix_budget D hn
     have hN := vertexBound_budget (k := k) hB
     have houtList := coinOutTargetsWithSymbol_budget machine hB hn (budget_natMod ha hN) hsym
@@ -577,16 +574,16 @@ theorem computableInLogSpace_clockedOutPort (machine : MultiTapePTM k Bool State
   have hpack2_log := ComputableInLogSpace.pair hpack1_log hinSyms_log
   have hpack2_len := pair_length_log hpack1_len
     (optionBoolList_length_log (inPortBound machine) hinSyms_log fun _ => List.length_map _)
-  have hp1 := fst encOutQueryPack (encList (encOption encBool))
+  have hp1 := fst encOutQueryPack (encList (encSilentOption encBool))
   obtain ⟨hn, ha, hp⟩ := nap_fields_inSpace
-    (budget_comp_linear (fst encNAP (encOption encBool)) hp1)
-  have hsymOut := budget_comp_linear (snd encNAP (encOption encBool)) hp1
-  have hinSyms := snd encOutQueryPack (encList (encOption encBool))
+    (budget_comp_linear (fst encNAP (encSilentOption encBool)) hp1)
+  have hsymOut := budget_comp_linear (snd encNAP (encSilentOption encBool)) hp1
+  have hinSyms := snd encOutQueryPack (encList (encSilentOption encBool))
   have hout_space := clockedOutPortWithSymbols_budget machine D d _
     hn ha hp hsymOut (fun i => budget_listGetDOptionBool i.val hinSyms)
   let f : Triple → Option (ℕ × ℕ) := fun (w, a, p) => clockedOutPort machine D d w a p
   have htrue : ComputableInLogSpace (f ∘ Subtype.val) (encGuardedSub k D d 2)
-      (encOption (encProd encNat encNat)) := by
+      (encSilentOption (encProd encNat encNat)) := by
     refine (comp_logSpace_of_length_log hpack2_log hpack2_len hout_space).congr_fun
       fun ⟨⟨w, a, p⟩, _⟩ => ?_
     dsimp only [Function.comp_apply, f, outQueryPack, napOfSub, napLen, napId, napPort, wordSub,
@@ -616,7 +613,7 @@ logarithmic space. -/
 theorem computableInLogSpace_clockedInPort (machine : MultiTapePTM k Bool State) (D d : ℕ) :
     ComputableInLogSpace
       (fun (w, b, q) => clockedInPort machine D d w b q)
-      encPortQuery (encOption (encProd encNat encNat)) := by
+      encPortQuery (encSilentOption (encProd encNat encNat)) := by
   let P := inPortBound machine
   have hnap_log := computableInLogSpace_napOfSub k D d P
   have hnap_len := length_napOfSub_log k D d P
@@ -632,7 +629,7 @@ theorem computableInLogSpace_clockedInPort (machine : MultiTapePTM k Bool State)
   have hpack1_log := ComputableInLogSpace.pair hnap_log hinSyms_log
   have hpack1_len := pair_length_log hnap_len
     (optionBoolList_length_log P hinSyms_log fun _ => List.length_map _)
-  let encPack1 := encProd encNAP (encList (encOption encBool))
+  let encPack1 := encProd encNAP (encList (encSilentOption encBool))
   have hidxPred_space : ComputableInSpace
       (fun z : NAP × List (Option Bool) =>
         queryIndex (k := k) (radix D (napLen z.1))
@@ -640,8 +637,8 @@ theorem computableInLogSpace_clockedInPort (machine : MultiTapePTM k Bool State)
             (napId z.1 % vertexBound (k := k) (radix D (napLen z.1)))
             (List.ofFn fun i : Fin P => z.2.getD i.val none))[napPort z.1]?).getD 0))
       encPack1 encNat fun z => (encPack1 z).length := by
-    obtain ⟨hn, hb, hq⟩ := nap_fields_inSpace (fst encNAP (encList (encOption encBool)))
-    have hinSyms := snd encNAP (encList (encOption encBool))
+    obtain ⟨hn, hb, hq⟩ := nap_fields_inSpace (fst encNAP (encList (encSilentOption encBool)))
+    have hinSyms := snd encNAP (encList (encSilentOption encBool))
     have hB := radix_budget D hn
     have hN := vertexBound_budget (k := k) hB
     have hinList := coinInSourcesWithSymbols_ofFn_budget machine
@@ -654,16 +651,16 @@ theorem computableInLogSpace_clockedInPort (machine : MultiTapePTM k Bool State)
   have hsymPred_log := computableInLogSpace_queryAt hpack1_log hpack1_len hidxPred_space
   have hpack2_log := ComputableInLogSpace.pair hpack1_log hsymPred_log
   have hpack2_len := pair_length_log hpack1_len (optionBool_length_log hsymPred_log)
-  have hp1 := fst encPack1 (encOption encBool)
+  have hp1 := fst encPack1 (encSilentOption encBool)
   obtain ⟨hn, hb, hq⟩ := nap_fields_inSpace
-    (budget_comp_linear (fst encNAP (encList (encOption encBool))) hp1)
-  have hinSyms := budget_comp_linear (snd encNAP (encList (encOption encBool))) hp1
-  have hsymPred := snd encPack1 (encOption encBool)
+    (budget_comp_linear (fst encNAP (encList (encSilentOption encBool))) hp1)
+  have hinSyms := budget_comp_linear (snd encNAP (encList (encSilentOption encBool))) hp1
+  have hsymPred := snd encPack1 (encSilentOption encBool)
   have hin_space := clockedInPortWithSymbols_budget machine D d _
     hn hb hq (fun i => budget_listGetDOptionBool i.val hinSyms) hsymPred
   let f : Triple → Option (ℕ × ℕ) := fun (w, b, q) => clockedInPort machine D d w b q
   have htrue : ComputableInLogSpace (f ∘ Subtype.val) (encGuardedSub k D d P)
-      (encOption (encProd encNat encNat)) := by
+      (encSilentOption (encProd encNat encNat)) := by
     refine (comp_logSpace_of_length_log hpack2_log hpack2_len hin_space).congr_fun
       fun ⟨⟨w, b, q⟩, _⟩ => ?_
     dsimp only [Function.comp_apply, f, napOfSub, napLen, napId, napPort, wordSub, lenSub, idSub,

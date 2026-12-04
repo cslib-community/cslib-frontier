@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Data.Nat.Log
 import Batteries.Data.Nat.Lemmas
 
@@ -37,14 +38,6 @@ private theorem sixteen_mul_le_pow {h : ℕ} (hh : 8 ≤ h) : 16 * h ≤ 2 ^ h :
   | base => decide
   | succ h hh ih => rw [Nat.pow_succ]; omega
 
-private theorem sq_le_pow {d : ℕ} (hd : 4 ≤ d) : d * d ≤ 2 ^ d := by
-  induction d, hd using Nat.le_induction with
-  | base => decide
-  | succ d hd ih =>
-    have h4d : 4 * d ≤ d * d := Nat.mul_le_mul_right d hd
-    rw [Nat.pow_succ, Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
-    omega
-
 /-- Powers of two give a block size and terminal column whose packed carries fit in a fixed
 number of words. The first pair characterizes the actual highest bit of `n-1`. -/
 theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
@@ -63,7 +56,9 @@ theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
   have hpowlo : 2 ^ (d - 1) ≤ h := Nat.log2_self_le (by omega)
   have hpowhi : h < 2 ^ d := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hpow : 2 ^ d = 2 ^ (d - 1) * 2 := Nat.pow_succ 2 h.log2
-  have hd2 : d * d ≤ 2 * h := by have := sq_le_pow hd4; omega
+  have hd2 : d * d ≤ 2 * h := by
+    have := (Nat.pow_two d).symm.trans_le (Nat.sq_le_two_pow hd4)
+    omega
   let e := d.log2 + 1
   have hds : d < 2 ^ e := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hsd : 2 ^ e ≤ 2 * d := by

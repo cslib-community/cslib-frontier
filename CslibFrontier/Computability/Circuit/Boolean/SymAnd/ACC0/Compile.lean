@@ -42,6 +42,9 @@ import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
@@ -986,20 +989,18 @@ private def evalOneSubParityAmpMod (k M y : ℕ) : ℕ :=
     ((k - 1 + j).choose j % M) * powMod M y j % M).sum % M
   (M + 1 - fac * kern % M) % M
 
-private theorem one_sub_modEq_of_pos {M : ℕ} (hM : 0 < M) (a : ℕ) :
-    (((M + 1 - a % M) % M : ℕ) : ℤ) ≡ 1 - (a : ℤ) [ZMOD (M : ℤ)] := by
-  have hlt : a % M < M := Nat.mod_lt a hM
-  rw [Int.natCast_mod, Int.natCast_sub (by omega : a % M ≤ M + 1)]
-  push_cast
-  have hmod : (a : ℤ) % (M : ℤ) ≡ (a : ℤ) [ZMOD (M : ℤ)] := Int.mod_modEq _ _
-  have h1 : (M : ℤ) + 1 - (a : ℤ) % (M : ℤ) ≡ 0 + 1 - (a : ℤ) [ZMOD (M : ℤ)] :=
-    (Int.ModEq.add_right 1 (Int.modEq_zero_iff_dvd.2 dvd_rfl)).sub hmod
-  simpa only [zero_add] using (Int.mod_modEq _ _).trans h1
+private theorem sub_modEq_of_pos {M : ℕ} (hM : 0 < M) (b a : ℕ) :
+    (((M + b - a % M) % M : ℕ) : ℤ) ≡ (b : ℤ) - (a : ℤ) [ZMOD (M : ℤ)] := by
+  have hlt := Nat.mod_lt a hM
+  rw [Int.natCast_mod, Int.natCast_sub (by omega : a % M ≤ M + b), Nat.cast_add, Int.natCast_mod]
+  have hzero : (M : ℤ) ≡ 0 [ZMOD (M : ℤ)] := Int.modEq_zero_iff_dvd.2 dvd_rfl
+  simpa only [zero_add] using
+    (Int.mod_modEq _ _).trans ((hzero.add_right (b : ℤ)).sub (Int.mod_modEq a M))
 
 private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
     ((evalOneSubParityAmpMod k M y : ℕ) : ℤ) ≡
       1 - (parityAmplifier k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-  have hsub := one_sub_modEq_of_pos hM
+  have hsub := sub_modEq_of_pos hM 1
   have hpow : ∀ (a e : ℕ), ((powMod M a e : ℕ) : ℤ) ≡ (a : ℤ) ^ e [ZMOD (M : ℤ)] := fun a e => by
     rw [powMod_of_ne_zero hM.ne', Int.natCast_mod, Int.natCast_pow]
     exact Int.mod_modEq _ _
@@ -2019,27 +2020,31 @@ private theorem mem_decodeIdxSet {S : List ℕ} {t : Seed ℓ × Slot n g m} :
     t ∈ decodeIdxSet n g m ℓ S ↔ slotToNat t ∈ S := by
   simp [decodeIdxSet]
 
+private theorem image_slotToNat_decodeIdxSet {S : List ℕ}
+    (hlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
+    (decodeIdxSet n g m ℓ S).image slotToNat = S.toFinset := by
+  ext a
+  rw [Finset.mem_image, List.mem_toFinset]
+  constructor
+  · rintro ⟨t, ht, rfl⟩
+    exact mem_decodeIdxSet.1 ht
+  · intro ha
+    have hval := slotToNat_slotEquiv_symm (hlt a ha)
+    exact ⟨(slotEquiv n g m ℓ).symm ⟨a, hlt a ha⟩, mem_decodeIdxSet.2 (hval.symm ▸ ha), hval⟩
+
 private theorem card_decodeIdxSet {S : List ℕ} (hnd : S.Nodup)
     (hlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
     #(decodeIdxSet n g m ℓ S) = S.length := by
-  have hbij : Finset.card (decodeIdxSet n g m ℓ S) = S.toFinset.card := by
-    refine Finset.card_bij (fun t _ => slotToNat t)
-      (fun t ht => List.mem_toFinset.2 (mem_decodeIdxSet.1 ht))
-      (fun a _ b _ h => slotToNat_injective h) fun a ha => ?_
-    have haS := List.mem_toFinset.1 ha
-    have hval := slotToNat_slotEquiv_symm (hlt a haS)
-    exact ⟨(slotEquiv n g m ℓ).symm ⟨a, hlt a haS⟩, mem_decodeIdxSet.2 (hval.symm ▸ haS), hval⟩
-  rw [hbij, List.toFinset_card_of_nodup hnd]
+  rw [← List.toFinset_card_of_nodup hnd, ← image_slotToNat_decodeIdxSet hlt,
+    Finset.card_image_of_injective _ slotToNat_injective]
 
 /-- Index lists below the slot count that decode to the same set have the same elements. -/
 private theorem mem_iff_of_decodeIdxSet_eq {u₁ u₂ : List ℕ}
     (h₁ : ∀ a ∈ u₁, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
     (h₂ : ∀ a ∈ u₂, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
     (heq : decodeIdxSet n g m ℓ u₁ = decodeIdxSet n g m ℓ u₂) (a : ℕ) : a ∈ u₁ ↔ a ∈ u₂ := by
-  by_cases ha : a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))
-  · simpa only [mem_decodeIdxSet, slotToNat_slotEquiv_symm] using
-      Finset.ext_iff.1 heq ((slotEquiv n g m ℓ).symm ⟨a, ha⟩)
-  · exact iff_of_false (fun h => ha (h₁ a h)) (fun h => ha (h₂ a h))
+  rw [← List.mem_toFinset, ← image_slotToNat_decodeIdxSet h₁, heq,
+    image_slotToNat_decodeIdxSet h₂, List.mem_toFinset]
 
 /-- Decode a weighted gate list `W` into a `Multiset (Finset (Seed ℓ × Slot n g m))`. -/
 private noncomputable def decodeWList (n g m ℓ : ℕ) (W : List WGate) :
@@ -2348,7 +2353,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
     refine Prod.ext rfl (List.ext_getElem (by simp [P]) fun a ha1 ha2 => ?_)
     simp only [List.getElem_ofFn]
     exact Nat.min_eq_left (Wire.toNat_lt _).le
-  have hsub_mod := one_sub_modEq_of_pos hM
+  have hsub_mod := sub_modEq_of_pos hM 1
   cases layer with
   | none =>
     simp only [evalLayerQMod, hctx_n, hctx_g, hctx_nSlot, hctx_w, hdiv, hmod, SLayer.lift]
@@ -2423,42 +2428,11 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           simp only [hrepr, mem_decodeIdxSet, hwire_idx wire, hmem_iff]
           cases (sp.getD wire.toNat []).getD j.val false <;>
             cases xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub)) <;> simp [bitVal]
-        -- Relate `foldl` over `List.range w` to `∏ j : Fin w`
-        have hfold_prod : ∀ q ≤ w,
-            (((List.range q).foldl (fun acc j =>
-              let cnt := wsD.countP fun wire =>
-                ((sp.getD wire []).getD j false) &&
-                  xor neg (uSub.any fun x => decide (x = rIdx * nSlot + wire))
-              acc * ((M + 1 - cnt % M) % M) % M) (1 % M) : ℕ) : ℤ) ≡
-            ∏ j ∈ (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q),
-              (1 - ∑ wire ∈ Finset.univ.image ws,
-                (((seedBasis (Nat.log 2 (c.1 + c.2.size) + 1)).repr (r ^ widx wire) j).val : ℤ) *
-                  bitVal ℤ (xor neg (decide ((r, Sum.inl wire) ∈ decodeIdxSet c.1 c.2.size m
-                    (Nat.log 2 (c.1 + c.2.size) + 1) uSub)))) [ZMOD (M : ℤ)] := by
-          intro q hq
-          induction q with
-          | zero =>
-            simp only [List.range_zero, List.foldl_nil, Nat.not_lt_zero, Finset.filter_false,
-              Finset.prod_empty, Int.natCast_mod, Nat.cast_one]
-            exact Int.mod_modEq 1 M
-          | succ q ih =>
-            rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-            have hset : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q + 1) =
-                insert ⟨q, hq⟩ ((Finset.univ : Finset (Fin w)).filter (fun j => j.val < q)) := by
-              ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-                Fin.ext_iff]; omega
-            rw [hset, Finset.prod_insert (by simp), Int.natCast_mod, Nat.cast_mul]
-            refine (Int.mod_modEq _ _).trans ?_
-            rw [mul_comm (1 - _)]
-            refine (ih (Nat.le_of_succ_le hq)).mul ?_
-            have hc := hcnt_eq ⟨q, hq⟩
-            exact (hsub_mod _).trans (by rw [hc])
-        have hfull := hfold_prod w le_rfl
-        have hfilt : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < w) = Finset.univ :=
-          Finset.filter_true_of_mem fun j _ => j.isLt
-        rw [hfilt] at hfull
         unfold orTestProdMod
-        simpa only [posMod_eq_of_pos hM] using hfull
+        simp only [posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod,
+          List.prod_map_range, Nat.cast_prod]
+        refine (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ => ?_)
+        exact (hsub_mod _).trans (by rw [hcnt_eq j, Nat.cast_one])
       -- Case split on gate op
       cases hop : P.lines k with
       | mk op ws =>
@@ -2503,29 +2477,8 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
             · rintro ⟨⟨p, i⟩, ⟨hprime, hdvd⟩, hmem⟩
               exact ⟨(p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hprime, hdvd⟩, by
                 simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩
-          have hprod : (1 - ∏ pi ∈ rel m,
-              (1 - bitVal ℤ (decide ((r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)))) =
-              bitVal ℤ (decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub)) := by
-            by_cases hex : ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub
-            · obtain ⟨pi, hpi, hmem⟩ := hex
-              rw [Finset.prod_eq_zero hpi (by simp [hmem, bitVal]), decide_eq_true ⟨pi, hpi, hmem⟩]
-              simp [bitVal]
-            · push Not at hex
-              rw [Finset.prod_eq_one fun pi hpi => by simp [hex pi hpi, bitVal],
-                decide_eq_false fun ⟨pi, hpi, hmem⟩ => hex pi hpi hmem]
-              simp [bitVal]
-          rw [hprod]
-          have hbeq : ((relList m).any fun pi =>
-              uSub.any fun x =>
-                decide (x = rIdx * nSlot + (c.1 + c.2.size) +
-                  (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) =
-              decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
-                decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub) :=
-            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)
-          rw [hbeq]
+          rw [← bitVal_decide_exists_mem,
+            Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
           exact hbitMod _
     · have hnotlt1 :
           ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 := by
@@ -2639,34 +2592,12 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
         pacc * evalOneSubParityAmpMod k M qPow % M) (1 % M) : ℕ) : ℤ) ≡
       ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ S,
         (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1))) [ZMOD (M : ℤ)] := by
-    intro S
-    induction S using List.reverseRecOn with
-    | nil =>
-      intro _ _
-      simp only [List.foldl_nil, Int.natCast_mod, Nat.cast_one]
-      have hmt : decodeIdxSet c.1 c.2.size m ℓ [] = ∅ := by ext t; simp [mem_decodeIdxSet]
-      rw [hmt, Finset.prod_empty]
-      exact Int.mod_modEq 1 M
-    | append_singleton S a ih =>
-      intro hnd hlt
-      rw [List.nodup_append] at hnd
-      have haS : a ∉ S := fun h => hnd.2.2 a h a List.mem_cons_self rfl
-      have haLt := hlt a (List.mem_append_right _ List.mem_cons_self)
-      set ta := (slotEquiv c.1 c.2.size m ℓ).symm ⟨a, haLt⟩
-      have hta_val : slotToNat ta = a := slotToNat_slotEquiv_symm haLt
-      have hset : decodeIdxSet c.1 c.2.size m ℓ (S ++ [a]) =
-          insert ta (decodeIdxSet c.1 c.2.size m ℓ S) := by
-        ext t
-        simp only [mem_decodeIdxSet, List.mem_append, List.mem_singleton, Finset.mem_insert]
-        rw [← hta_val, slotToNat_injective.eq_iff, or_comm]
-      have hta_not : ta ∉ decodeIdxSet c.1 c.2.size m ℓ S := by
-        rw [mem_decodeIdxSet, hta_val]; exact haS
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, hset, Finset.prod_insert hta_not,
-        mul_comm, Int.natCast_mod, Nat.cast_mul]
-      refine (Int.mod_modEq _ _).trans
-        ((ih hnd.1 fun x hx => hlt x (List.mem_append_left _ hx)).mul ?_)
-      rw [← hta_val]
-      exact hslot_mod ta
+    intro S hnd hlt
+    simp only [Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod, Nat.cast_list_prod, List.map_map]
+    refine (Int.mod_modEq _ _).trans ?_
+    rw [← List.prod_toFinset _ hnd, ← image_slotToNat_decodeIdxSet hlt,
+      Finset.prod_image slotToNat_injective.injOn]
+    exact Int.ModEq.prod fun t _ => hslot_mod t
   -- Express `SymAnd.amplifiedCount C` as a list sum over `W`
   have hsum_eq : SymAnd.amplifiedCount C L.lift k v =
       (W.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1,
@@ -2676,31 +2607,17 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
     rfl
   dsimp only
   rw [hsum_eq, amplifiedCountMod]
-  simp only [ampGateProdMod, posMod_eq_of_pos hM]
-  have hfold_sum : ∀ (Ws : List WGate),
-      (∀ e ∈ Ws, e.1.Nodup ∧
-        ∀ a ∈ e.1, a < 2 ^ (2 * ℓ + 2) * (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1)))) →
-      ((Ws.foldl (fun acc entry =>
-        let prod := entry.1.foldl (fun pacc t =>
-          let qMod := evalLayerQMod m layer (buildCtx m c) M uSub t
-          let qPow := powMod M qMod (layer.getD 2 - 1)
-          pacc * evalOneSubParityAmpMod k M qPow % M) (1 % M)
-        (acc + entry.2 % M * prod % M) % M) 0 : ℕ) : ℤ) ≡
-      (Ws.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1,
-        (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1)))).sum [ZMOD (M : ℤ)] := by
-    intro Ws
-    induction Ws using List.reverseRecOn with
-    | nil => intro _; simp
-    | append_singleton Ws e ih =>
-      intro hWs
-      have he := hWs e (List.mem_append_right _ List.mem_cons_self)
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_append, List.map_singleton,
-        List.sum_append, List.sum_singleton, Int.natCast_mod, Nat.cast_add, Int.natCast_mod,
-        Nat.cast_mul, Int.natCast_mod]
-      refine (Int.mod_modEq _ _).trans
-        ((ih fun x hx => hWs x (List.mem_append_left _ hx)).add ?_)
-      exact (Int.mod_modEq _ _).trans ((Int.mod_modEq _ _).mul (hprod_mod e.1 he.1 he.2))
-  exact hfold_sum W fun e he => ⟨(hW.2 e he).1, (hW.2 e he).2.1⟩
+  simp only [posMod_eq_of_pos hM]
+  let weight (e : WGate) := e.2 % M * ampGateProdMod m layer (buildCtx m c) k M uSub e.1 % M
+  have hsum := Nat.foldl_add_mod weight M W 0
+  simp only [Nat.zero_mod, Nat.zero_add] at hsum
+  change ((W.foldl (fun acc e => (acc + weight e) % M) 0 : ℕ) : ℤ) ≡ _ [ZMOD (M : ℤ)]
+  rw [hsum, Int.natCast_mod, Nat.cast_list_sum, List.map_map]
+  refine (Int.mod_modEq _ _).trans (Int.ModEq.listSum_map fun e he => ?_)
+  dsimp only [weight, Function.comp_apply, ampGateProdMod]
+  rw [posMod_eq_of_pos hM, Int.natCast_mod, Nat.cast_mul, Int.natCast_mod]
+  exact (Int.mod_modEq _ _).trans
+    ((Int.mod_modEq _ _).mul (hprod_mod e.1 (hW.2 e he).1 (hW.2 e he).2.1))
 
 private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
     (c : Σ n', Circuit Unbounded.extSignature n' 1)
@@ -2745,72 +2662,37 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
     have hSnd : S.Nodup := hSp.nodup
     have h2S : 2 ^ S.length ≤ U := (Nat.pow_le_pow_right (by decide) hSl).trans hPow_U
     obtain ⟨hsubs_nd, hsubs_sub, hsubs_bij⟩ := allSubsetsCapped_uncapped hSnd h2S
-    -- Show the fold equals `subsetMobius` modulo `M`, and is `< M`
-    have hfold_lt : mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S < M := by
-      have haux : ∀ (l : List (List ℕ)) (init : ℕ), init < M →
-          l.foldl (fun acc uSub =>
-            let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-            let term := if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
-            (acc + term) % M) init < M := by
-        intro l; induction l with
-        | nil => intro init hi; exact hi
-        | cons _ ls ih => intro init _; exact ih _ (Nat.mod_lt _ hM)
-      unfold mobiusCoeffMod
-      simpa only [posMod_eq_of_pos hM] using haux _ 0 hM
-    have hfold_mod : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) ≡
+    let term (uSub : List ℕ) :=
+      let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
+      if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
+    have hresidue : mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S =
+        ((allSubsetsCapped S U).map term).sum % M := by
+      simpa only [mobiusCoeffMod, posMod_eq_of_pos hM, Nat.zero_mod, Nat.zero_add] using
+        Nat.foldl_add_mod term M (allSubsetsCapped S U) 0
+    have hsum : (((allSubsetsCapped S U).map term).sum : ℤ) ≡
         subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift (B + 1)
           fun t => decide (t ∈ U')) (decodeIdxSet c.1 c.2.size m ℓ S) [ZMOD (M : ℤ)] := by
-      unfold mobiusCoeffMod
-      simp only [posMod_eq_of_pos hM]
-      have hfold_sum : ∀ (l : List (List ℕ)),
-          ((l.foldl (fun acc uSub =>
-            let val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-            let term := if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
-            (acc + term) % M) 0 : ℕ) : ℤ) ≡
-          (l.map fun uSub =>
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ)).sum
-            [ZMOD (M : ℤ)] := by
-        intro l
-        induction l using List.reverseRecOn with
-        | nil => simp
-        | append_singleton l uSub ih =>
-          rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_append,
-            List.map_singleton, List.sum_append, List.sum_singleton, Int.natCast_mod, Nat.cast_add]
-          refine (Int.mod_modEq _ _).trans (ih.add ?_)
-          set val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
-          by_cases hpar : (S.length - uSub.length) % 2 = 0
-          · rw [ite_eq_left hpar, Int.natCast_mod]
-            have hev : Even (S.length - uSub.length) := Nat.even_iff.2 hpar
-            rw [hev.neg_one_pow, one_mul]
-            exact Int.mod_modEq _ _
-          · rw [ite_eq_right hpar, Int.natCast_mod]
-            have hodd : Odd (S.length - uSub.length) := Nat.odd_iff.2 (by omega)
-            rw [hodd.neg_one_pow, neg_one_mul]
-            have hlt : val % M < M := Nat.mod_lt val hM
-            rw [Int.natCast_sub hlt.le, Int.natCast_mod]
-            have h1 : (M : ℤ) - (val : ℤ) % (M : ℤ) ≡ 0 - (val : ℤ) [ZMOD (M : ℤ)] :=
-              (Int.modEq_zero_iff_dvd.2 dvd_rfl).sub (Int.mod_modEq _ _)
-            simpa only [zero_sub] using (Int.mod_modEq _ _).trans h1
-      refine (hfold_sum _).trans ?_
-      -- Convert list sum over `allSubsetsCapped S U` to Finset sum over `(decodeIdxSet S).powerset`
+      rw [Nat.cast_list_sum, List.map_map]
+      have hterm (uSub : List ℕ) : (term uSub : ℤ) ≡
+          (-1 : ℤ) ^ (S.length - uSub.length) *
+            (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ) [ZMOD (M : ℤ)] := by
+        dsimp only [term]
+        set val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
+        by_cases hpar : (S.length - uSub.length) % 2 = 0
+        · rw [ite_eq_left hpar, Int.natCast_mod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
+          exact Int.mod_modEq _ _
+        · have hodd : Odd (S.length - uSub.length) := Nat.odd_iff.2 (by omega)
+          rw [ite_eq_right hpar, hodd.neg_one_pow, neg_one_mul]
+          simpa only [Nat.add_zero, Nat.cast_zero, zero_sub] using sub_modEq_of_pos hM 0 val
+      refine (Int.ModEq.listSum_map fun u _ => hterm u).trans ?_
       rw [subsetMobius, ← List.sum_toFinset _ hsubs_nd]
-      have hsum_bij :
-          (∑ uSub ∈ (allSubsetsCapped S U).toFinset,
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ)) ≡
-          ∑ U' ∈ (decodeIdxSet c.1 c.2.size m ℓ S).powerset,
-            (-1 : ℤ) ^ (#(decodeIdxSet c.1 c.2.size m ℓ S) - #U') *
-              SymAnd.amplifiedCount C L.lift (B + 1) (fun t => decide (t ∈ U')) [ZMOD (M : ℤ)] := by
-        have hbij_eq :
-            (∑ U' ∈ (decodeIdxSet c.1 c.2.size m ℓ S).powerset,
-              (-1 : ℤ) ^ (#(decodeIdxSet c.1 c.2.size m ℓ S) - #U') *
-                SymAnd.amplifiedCount C L.lift (B + 1) (fun t => decide (t ∈ U'))) =
-            ∑ uSub ∈ (allSubsetsCapped S U).toFinset,
-              (-1 : ℤ) ^ (S.length - uSub.length) *
-                SymAnd.amplifiedCount C L.lift (B + 1)
-                  (fun t => decide (t ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) := by
-          symm
+      simp only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
+      calc _ ≡ ∑ uSub ∈ (allSubsetsCapped S U).toFinset,
+            (-1 : ℤ) ^ (S.length - uSub.length) * SymAnd.amplifiedCount C L.lift (B + 1)
+              (fun t => decide (t ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] :=
+            Int.ModEq.sum fun uSub _ => Int.ModEq.mul_left _
+              (amplifiedCountMod_modEq hm hM c layer W C hW uSub)
+        _ = _ := by
           refine Finset.sum_bij (fun uSub _ => decodeIdxSet c.1 c.2.size m ℓ uSub) ?_ ?_ ?_ ?_
           · intro uSub hu
             rw [Finset.mem_powerset]
@@ -2829,9 +2711,8 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
               (huniq u₂ ⟨List.mem_toFinset.1 hu₂, hset.symm⟩).symm
           · intro U' hU'
             have hsubT : U'.image slotToNat ⊆ S.toFinset := by
-              intro a ha
-              obtain ⟨t, ht, rfl⟩ := Finset.mem_image.1 ha
-              exact List.mem_toFinset.2 (mem_decodeIdxSet.1 (Finset.mem_powerset.1 hU' ht))
+              rw [← image_slotToNat_decodeIdxSet hSlt]
+              exact Finset.image_mono slotToNat (Finset.mem_powerset.1 hU')
             obtain ⟨uSub, ⟨huMem, huEq⟩, _⟩ := hsubs_bij (U'.image slotToNat) hsubT
             refine ⟨uSub, List.mem_toFinset.2 huMem, ?_⟩
             ext t
@@ -2840,17 +2721,10 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
             have hsub := hsubs_sub uSub (List.mem_toFinset.1 hu)
             rw [card_decodeIdxSet hSnd hSlt,
               card_decodeIdxSet hsub.1 fun a ha => hSlt a (hsub.2 ha)]
-        rw [hbij_eq]
-        refine Int.ModEq.sum fun uSub _ => Int.ModEq.mul_left _ ?_
-        exact amplifiedCountMod_modEq (k := B + 1) hm hM c layer W C hW uSub
-      simpa only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one] using hsum_bij
-    have hmod_eq : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) =
-        subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift (B + 1)
-          fun t => decide (t ∈ U')) (decodeIdxSet c.1 c.2.size m ℓ S) % (M : ℤ) := by
-      have h1 : ((mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S : ℕ) : ℤ) % (M : ℤ) = _ :=
-        hfold_mod
-      rwa [Int.emod_eq_of_lt (Nat.cast_nonneg _) (by exact_mod_cast hfold_lt)] at h1
-    rw [← hmod_eq, Int.toNat_natCast]
+    rw [hresidue]
+    refine (Int.toNat_natCast _).symm.trans (congrArg Int.toNat ?_)
+    rw [Int.natCast_mod]
+    exact hsum
   -- Now prove `WListRep`
   refine ⟨?_, ?_⟩
   · -- Multiset equality with `(SymAnd.collapseStep C L.lift (B + 1) B).gates`

@@ -363,8 +363,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     simp only [u.isLt, ↓reduceDIte] at hfp_res
     change _ = fpOfSalt c U n_max θ.2 fs.rebCandSalt u at hfp_res
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-    have hfp_lt : fpOfSalt c U n_max θ.2 fs.rebCandSalt u < 2 ^ fpBitsWhp n_max := by
-      simpa only [fpOfSalt, u.isLt, ↓reduceDIte] using fpOfSaltOpt_lt c U n_max _ u.val θ.2
+    have hfp_lt := fpOfSalt_lt θ.2 fs.rebCandSalt u
     obtain ⟨hbd_mc, hbd_vp, hbd_step⟩ :=
       btreeDeleteGenProg_fastStep henv hrIdx hins_r hseed hrep hv_r hfp_lt (s := s)
     have hact : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s

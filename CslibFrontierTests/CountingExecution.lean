@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Sequential
 import Mathlib.Tactic.FinCases
 
@@ -138,5 +139,26 @@ example :
       | halt hh => cases hh
       | step hnonempty _ => exact hnonempty rfl,
     rfl, rfl⟩
+
+private def eraseBody : MultiTapeCTM 1 Bool Unit where
+  initial := ()
+  tr _ _ _ _ := List.replicate 2
+    (.step
+      { inputTape := 0
+        workTapes := fun _ => (some none, 0)
+        output := some true
+        state := none } Empty.elim Empty.elim)
+
+private def eraseLoop : MultiTapeCTM 1 Bool (Unit ⊕ Unit) :=
+  MultiTapeMachine.RepeatUntilBlank.startAtCheck 0 eraseBody
+
+-- The blank test creates no extra occurrences on either exit, even with spare clock ticks.
+example :
+    let c := wordsCfg [] (some eraseLoop.initial) (fun _ => [true]) []
+    (eraseLoop.runList 5 c).map Cfg.output = [[true], [true]] := by decide
+
+example :
+    let c := Cfg.init eraseLoop.initial ([] : List Bool)
+    (eraseLoop.runList 5 c).map Cfg.output = [[]] := by decide
 
 end CslibFrontierTests.CountingExecution

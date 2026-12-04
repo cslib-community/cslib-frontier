@@ -313,24 +313,18 @@ private theorem isQueryBounded_guardedReductionWith (seed : ℕ → ProbComp (Li
   refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := Q) fun key => ?_).mono (by simp)
   apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
   unfold guardedOracleRun
-  refine OracleComp.IsCostBounded.run_interpret (fun op cache => ?_) hQ []
-  cases op with
-  | inl k =>
-    change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run cache).IsQueryBounded 0
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
-  | inr request =>
-    change (guardedOracleStep (valid n) (encode n key) (outLen n) request.2 cache).IsQueryBounded 1
-    unfold guardedOracleStep memoize
-    split
-    · split
-      · exact .pure _ 1
-      · unfold guardedOracleReply
-        split
-        · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (by decide)
-        · simp only [bind_pure_comp, OracleComp.isCostBounded_map_iff]
-          exact ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)
+  refine ProbOracleComp.IsCostBounded.run_interpret (fun request cache => ?_) hQ []
+  change (guardedOracleStep (valid n) (encode n key) (outLen n) request.2 cache).IsQueryBounded 1
+  unfold guardedOracleStep memoize
+  split
+  · split
     · exact .pure _ 1
+    · unfold guardedOracleReply
+      split
+      · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (by decide)
+      · simp only [bind_pure_comp, OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)
+  · exact .pure _ 1
 
 private noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)

@@ -97,23 +97,8 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
       have hC_NP : C ∈ NP (encProd enc encBits) := by
         refine mem_NP.mpr ⟨p, fun x => V ((x.1.1, x.2.take (p.eval (enc x.1.1).length)), x.1.2),
           ?_, fun ar => ?_⟩
-        · have hpLen : ComputableInPolyTime
-              (fun x : (α × List Bool) × List Bool => p.eval (enc x.1.1).length)
-              (encProd (encProd enc encBits) encBits) encUnary :=
-            ((ComputableInPolyTime.unary_eval p).comp
-              (ComputableInPolyTime.encoding_length enc)).comp
-              ((ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _))
-          have hw : ComputableInPolyTime
-              (fun x : (α × List Bool) × List Bool => x.2.take (p.eval (enc x.1.1).length))
-              (encProd (encProd enc encBits) encBits) encBits :=
-            ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd _ _) hpLen
-          have ha : ComputableInPolyTime (fun x : (α × List Bool) × List Bool => x.1.1)
-              (encProd (encProd enc encBits) encBits) enc :=
-            (ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _)
-          have hr : ComputableInPolyTime (fun x : (α × List Bool) × List Bool => x.1.2)
-              (encProd (encProd enc encBits) encBits) encBits :=
-            (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
-          exact hV.comp ((ha.prod hw).prod hr)
+        · apply hV.comp
+          fun_prop
         · exact (List.exists_length_eq_take_iff
             (p.monotone_eval (length_le_encProd_left enc encBits ar))).symm
       have hC_BPP : C ∈ BPP (encProd enc encBits) :=
@@ -126,14 +111,9 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
         U ((x.1, x.2.take (R1Poly.eval (enc x.1).length)),
           x.2.drop (R1Poly.eval (enc x.1).length))
       have hF : ComputableInPolyTime F (encProd enc encBits) encBool := by
-        have hR1 : ComputableInPolyTime
-            (fun x : α × List Bool => R1Poly.eval (enc x.1).length)
-            (encProd enc encBits) encUnary :=
-          ((ComputableInPolyTime.unary_eval R1Poly).comp
-            (ComputableInPolyTime.encoding_length enc)).comp (ComputableInPolyTime.fst _ _)
-        exact hU.comp (((ComputableInPolyTime.fst _ _).prod
-          (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd _ _) hR1)).prod
-          (ComputableInPolyTime.bitsDropWithInput (ComputableInPolyTime.snd _ _) hR1))
+        unfold F
+        apply hU.comp
+        fun_prop
       refine mem_BPP.mpr ⟨R1Poly + R2Poly, F, hF, fun a => ?_⟩
       classical
       set n := (enc a).length
@@ -164,29 +144,23 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
         intro b hG1
         let G1 : Finset (Fin R1 → Bool) := Finset.univ.filter fun r : Fin R1 → Bool =>
           (a, List.ofFn r) ∈ (if b then C else Cᶜ)
-        have hG2 : ∀ r ∈ G1, 15 * 2 ^ R2 ≤
-            16 * (Finset.univ.filter fun r' : Fin R2 → Bool =>
-              U ((a, List.ofFn r), List.ofFn r') = b).card := by
-          intro r hr
+        let successes (r : Fin R1 → Bool) := (Finset.univ.filter fun r' : Fin R2 → Bool =>
+          U ((a, List.ofFn r), List.ofFn r') = b).card
+        have hG2 (r) (hr : r ∈ G1) : 15 * 2 ^ R2 ≤ 16 * successes r := by
           have hmem := (Finset.mem_filter.mp hr).2
-          cases b
-          · have herr :=
-              errorExponentAt_false_iff.mp ((hUC (a, List.ofFn r)).2 (by simpa using hmem))
-            rw [Polynomial.eval_ofNat, hr2_eq (List.ofFn r) (by simp)] at herr
-            have htot :=
-              acceptCount_add_card_filter_eq_false (V := U) (a := (a, List.ofFn r)) (n := R2)
-            norm_num at herr
-            omega
-          · have herr :=
-              errorExponentAt_true_iff.mp ((hUC (a, List.ofFn r)).1 (by simpa using hmem))
-            rw [Polynomial.eval_ofNat, hr2_eq (List.ofFn r) (by simp)] at herr
-            have hle : acceptCount U (a, List.ofFn r) R2 ≤ 2 ^ R2 := by
-              have :=
-                acceptCount_add_card_filter_eq_false (V := U) (a := (a, List.ofFn r)) (n := R2)
-              omega
-            change 15 * 2 ^ R2 ≤ 16 * acceptCount U (a, List.ofFn r) R2
-            norm_num at herr
-            omega
+          have herr : ErrorExponentAt (encProd enc encBits) 4 r2 U (a, List.ofFn r) b := by
+            cases b
+            · exact (hUC _).2 (by simpa using hmem)
+            · exact (hUC _).1 (by simpa using hmem)
+          unfold ErrorExponentAt at herr
+          rw [hr2_eq (List.ofFn r) (by simp), Polynomial.eval_ofNat] at herr
+          have htotal : successes r + (Finset.univ.filter fun r' : Fin R2 → Bool =>
+              U ((a, List.ofFn r), List.ofFn r') = !b).card = 2 ^ R2 := by
+            simpa only [successes, Bool.eq_not_iff, Finset.card_univ, Fintype.card_fun,
+              Fintype.card_bool, Fintype.card_fin] using Finset.card_filter_add_card_filter_not
+              (s := (Finset.univ : Finset (Fin R2 → Bool)))
+              (fun r' => U ((a, List.ofFn r), List.ofFn r') = b)
+          omega
         unfold BoundedErrorAt
         change 2 * 2 ^ (R1Poly + R2Poly).eval n ≤
           3 * (Finset.univ.filter fun z : Fin ((R1Poly + R2Poly).eval n) → Bool =>
@@ -194,35 +168,21 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
         rw [hR1R2]
         have hsum_eq : (Finset.univ.filter fun z : Fin (R1 + R2) → Bool =>
             F (a, List.ofFn z) = b).card =
-            ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-              U ((a, List.ofFn r), List.ofFn r') = b).card := by
-          simpa only [F, R1, n] using
+            ∑ r, successes r := by
+          simpa only [F, R1, n, successes] using
             Cslib.BitString.card_filter_ofFn_add R1 R2 (fun u v => U ((a, u), v) = b)
-        rw [hsum_eq]
-        have hstep1 : G1.card * (15 * 2 ^ R2) ≤
-            16 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-              U ((a, List.ofFn r), List.ofFn r') = b).card := by
-          calc G1.card * (15 * 2 ^ R2)
-              = ∑ _r ∈ G1, (15 * 2 ^ R2) := by simp
-            _ ≤ ∑ r ∈ G1, 16 * (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                  U ((a, List.ofFn r), List.ofFn r') = b).card :=
-                Finset.sum_le_sum fun r hr => hG2 r hr
-            _ = 16 * ∑ r ∈ G1, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                  U ((a, List.ofFn r), List.ofFn r') = b).card := (Finset.mul_sum _ _ _).symm
-            _ ≤ 16 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                  U ((a, List.ofFn r), List.ofFn r') = b).card :=
-                Nat.mul_le_mul_left 16 (Finset.sum_le_sum_of_subset (Finset.subset_univ G1))
-        have hstep2 : 45 * 2 ^ (R1 + R2) ≤
-            64 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-              U ((a, List.ofFn r), List.ofFn r') = b).card := by
-          rw [pow_add]
-          calc 45 * (2 ^ R1 * 2 ^ R2)
-              = (3 * 2 ^ R1) * (15 * 2 ^ R2) := by ring
-            _ ≤ (4 * G1.card) * (15 * 2 ^ R2) := Nat.mul_le_mul_right _ hG1
-            _ = 4 * (G1.card * (15 * 2 ^ R2)) := by ring
-            _ ≤ 4 * (16 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                  U ((a, List.ofFn r), List.ofFn r') = b).card) := Nat.mul_le_mul_left 4 hstep1
-            _ = _ := by ring
+        rw [hsum_eq, pow_add]
+        have hsum : G1.card * (15 * 2 ^ R2) ≤ 16 * ∑ r, successes r := calc
+          G1.card * (15 * 2 ^ R2) = ∑ _ ∈ G1, (15 * 2 ^ R2) := by simp
+          _ ≤ ∑ r ∈ G1, 16 * successes r := Finset.sum_le_sum hG2
+          _ = 16 * ∑ r ∈ G1, successes r := (Finset.mul_sum _ _ _).symm
+          _ ≤ _ := Nat.mul_le_mul_left 16 (Finset.sum_le_sum_of_subset (Finset.subset_univ G1))
+        change 3 * 2 ^ R1 ≤ 4 * G1.card at hG1
+        have hjoint : (3 * 2 ^ R1) * (15 * 2 ^ R2) ≤ 4 * (16 * ∑ r, successes r) :=
+          (Nat.mul_le_mul_right _ hG1).trans (by
+            rw [Nat.mul_assoc]
+            exact Nat.mul_le_mul_left 4 hsum)
+        rw [Nat.mul_mul_mul_comm 3 _ 15 _, ← Nat.mul_assoc 4 16 _] at hjoint
         omega
       constructor
       · rintro ⟨w₀, hw₀, hB₀⟩
@@ -232,7 +192,7 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
         have hq_ge : 4 ≤ 2 ^ ((Polynomial.X + 2).eval L) := by
           have h2 : 2 ≤ (Polynomial.X + 2).eval L := by simp
           simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) h2
-        have htot := acceptCount_add_card_filter_eq_false (V := V) (a := (a, w₀)) (n := R1)
+        have htot := acceptCount_le_two_pow (V := V) (a := (a, w₀)) (n := R1)
         have herr4 : 4 * (2 ^ R1 - acceptCount V (a, w₀) R1) ≤ 2 ^ R1 :=
           (Nat.mul_le_mul_right _ hq_ge).trans herr
         have hsub : (Finset.univ.filter fun r : Fin R1 → Bool =>
@@ -267,11 +227,7 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, C]
           constructor
           · rintro ⟨w, hw, hVw⟩
-            have hw' : w.length = m := hw
-            refine ⟨fun i => w[i.val]'(by omega), ?_⟩
-            have heq : List.ofFn (fun i : Fin m => w[i.val]'(by omega)) = w :=
-              List.ext_getElem (by simp [hw']) fun i _ _ => by simp
-            rwa [heq]
+            exact ⟨ofList m w, by rwa [ofFn_ofList hw]⟩
           · rintro ⟨w, hVw⟩
             exact ⟨List.ofFn w, by simp [m, n], hVw⟩
         have hBad_card : 4 * (Finset.univ.filter fun r : Fin R1 → Bool =>

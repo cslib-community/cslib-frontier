@@ -462,9 +462,9 @@ private theorem computableInPolyTime_simStep {k : ℕ} {Control : Type} [Finite 
       (fun q : (List Bool × (FiniteConfig k Bool Control Unit × Option (List Bool))) × Bool =>
         simStep machine q.1.1 q.1.2 q.2)
       (encProd
-        (encProd encBits (encProd encFiniteConfig (encOption encBits)))
+        (encProd encBits (encProd encFiniteConfig (encSilentOption encBits)))
         encBool)
-      (encProd encFiniteConfig (encOption encBits)) := by
+      (encProd encFiniteConfig (encSilentOption encBits)) := by
   unfold simStep
   refine (computableInPolyTime_finiteConfig_cases machine (by fun_prop) (by fun_prop)
     (by fun_prop) (fun _ _ _ => by fun_prop) (fun _ => ?_)).of_enc_eq fun _ => rfl
@@ -477,7 +477,7 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => simRun machine p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits))
-      (encProd encBits (encOption encBits)) := by
+      (encProd encBits (encSilentOption encBits)) := by
   obtain ⟨cCfg, hcCfg⟩ :=
     length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   let inv (p : List Bool × List Bool × List Bool) (consumed : List Bool)
@@ -487,7 +487,7 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
   have hfold := (ComputableInPolyTime.foldlWith_spec
     (encIn := encProd encBits (encProd encBits encBits))
     (encP := encBits) (encA := encBool) (encL := encBits)
-    (encB := encProd encFiniteConfig (encOption encBits))
+    (encB := encProd encFiniteConfig (encSilentOption encBits))
     (par := fun p => p.2.1) (list := fun p => p.2.2)
     (init := fun p => (FiniteConfig.init machine.initial p.1, none))
     (step := simStep machine)
@@ -538,8 +538,8 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
   have hout : ComputableInPolyTime
       (fun acc : FiniteConfig k Bool Control Unit × Option (List Bool) =>
         (acc.1.tapes.output, acc.2))
-      (encProd encFiniteConfig (encOption encBits))
-      (encProd encBits (encOption encBits)) := by fun_prop
+      (encProd encFiniteConfig (encSilentOption encBits))
+      (encProd encBits (encSilentOption encBits)) := by fun_prop
   exact (hfold.trans hout).of_enc_eq fun _ => rfl
 
 /-- `simRun` is computable in plain polynomial time for every finite-control `MultiTapePTM`. -/
@@ -551,7 +551,7 @@ theorem computableInPolyTime_simRun_comp {k : ℕ} {Control α : Type} [Finite C
     (hreply : ComputableInPolyTime reply input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun a => simRun machine (word a) (reply a) (coins a))
-      input (encProd encBits (encOption encBits)) :=
+      input (encProd encBits (encSilentOption encBits)) :=
   ((hword.prod (hreply.prod hcoins)).trans
     (computableInPolyTime_simRun_raw machine)).of_enc_eq fun _ => rfl
 

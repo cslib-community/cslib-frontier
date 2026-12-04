@@ -6,7 +6,6 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
@@ -15,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 import CslibFrontier.Foundations.Data.Fin.Embedding
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -58,6 +56,36 @@ and then applies `passEnd`. -/
 /-- The continuation flag has a direct linear certificate and constant output length. -/
 public theorem linear_flagWord : ComputableInDegree flagWord encBool encBits 1 0 :=
   ComputableInDegree.of_finite flagWord
+
+/-- Frame the output of a tidily computable function with linear overhead in the output length. -/
+private theorem tidy_delimit_out {α σ : Type*} {f : α → σ}
+    {encX : α ↪ List Bool} {encS : σ ↪ List Bool} {t s : α → ℕ}
+    (h : ComputableTidilyInTimeAndSpace f encX encS t s) :
+    ∃ c, ComputableTidilyInTimeAndSpace f encX (encDelimited encS)
+      (fun a => t a + c * ((encS (f a)).length + 1))
+      (fun a => s a + c * ((encS (f a)).length + 1)) := by
+  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
+    ComputableInDegree.of_delimit (f := id) (encIn := encS)
+      (encMid := encDelimited encS) fun _ => rfl
+  obtain ⟨c, hc⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr h
+  refine ⟨cfr + c, hc.mono (fun a => ?_) (fun a => ?_)⟩ <;>
+    simp only [Nat.add_mul, Nat.add_assoc, le_rfl]
+
+/-- Accept a framed input for a tidily computable function with linear overhead in its unframed
+length. -/
+private theorem tidy_undelimit_in {σ β : Type*} {f : σ → β}
+    {encS : σ ↪ List Bool} {encY : β ↪ List Bool} {t s : σ → ℕ}
+    (h : ComputableTidilyInTimeAndSpace f encS encY t s) :
+    ∃ c, ComputableTidilyInTimeAndSpace f (encDelimited encS) encY
+      (fun a => t a + c * ((encS a).length + 1))
+      (fun a => s a + c * ((encS a).length + 1)) := by
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <|
+    ComputableInDegree.of_undelimit (f := id) (encIn := encDelimited encS)
+      (encMid := encS) fun s => by simp
+  obtain ⟨c, hc⟩ := h.comp_linear huf
+  refine ⟨2 * cuf + c, hc.mono (fun a => le_of_eq ?_) (fun a => le_of_eq ?_)⟩ <;>
+  · simp only [id_eq, encDelimited_apply, length_delimit]
+    ring
 
 section
 
@@ -131,38 +159,24 @@ private theorem multiPassFold_normalized :
         (passes x + 1) * ((encIn x).length + ((elems x).length + 1) * (tMax x + lMax x + 1))))
       (fun x => c * (sI x + sF (passState (init x) next passEnd (elems x) (passes x + 1)) +
         sMax x + lMax x + 1)) := by
-  -- the parts, on framed states
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_delimit (f := id) (encIn := encS)
-    (encMid := encDelimited encS) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
-    (encIn := encDelimited encS) (encMid := encS) fun s => by simp
+  -- adapt the callbacks to framed states and unpack their realizing machines
+  obtain ⟨cI, kI, SI, _, tmI, htmI⟩ := tidy_delimit_out hinitClean
+  obtain ⟨cN, kN, SN, _, tmN, htmN⟩ := tidy_delimit_out hnextClean
+  obtain ⟨cF, kF, SF, _, tmF, htmF⟩ := tidy_undelimit_in hfinishClean
+  obtain ⟨cPE, kPE, SPE, _, tmPE, htmPE⟩ := tidy_undelimit_in hpassEmitClean
+  obtain ⟨cPN₁, hPN₁⟩ := tidy_undelimit_in hpassEndClean
+  obtain ⟨cPN₂, kPN, SPN, _, tmPN, htmPN⟩ := tidy_delimit_out hPN₁
+  obtain ⟨cC₁, hC₁⟩ := tidy_undelimit_in hcontClean
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
-  -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
-  obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinitClean
-  obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnextClean
-  obtain ⟨cF, hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfinishClean huf
-  obtain ⟨cPE, hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEmitClean huf
-  obtain ⟨cPN₁, hPN₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEndClean huf
-  obtain ⟨cPN, hPN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hPN₁
-  obtain ⟨cC₁, hC₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hcontClean huf
-  obtain ⟨cC, hC'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfl hC₁
-  obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
+  obtain ⟨cC₂, kC, SC, _, tmC, htmC⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfl hC₁
   obtain ⟨kE, SE, _, tmE, htmE⟩ := hemitClean
-  obtain ⟨kN, SN, _, tmN, htmN⟩ := hN'
-  obtain ⟨kF, SF, _, tmF, htmF⟩ := hF'
-  obtain ⟨kPE, SPE, _, tmPE, htmPE⟩ := hPE'
-  obtain ⟨kPN, SPN, _, tmPN, htmPN⟩ := hPN'
-  obtain ⟨kC, SC, _, tmC, htmC⟩ := hC'
-  -- the tapes: those of the machines, then the state `V`, the next state `N`, a flag `F` for
-  -- copying and the flag `C` for another pass
+  -- the tapes: those of the machines, then state `V`, next state `N`, copy flag `F`, pass flag `C`
   obtain ⟨M, hM⟩ : ∃ M, M = kI + kE + kN + kF + kPE + kPN + kC + 8 := ⟨_, rfl⟩
   let V : Fin (M + 4) := ⟨M, by omega⟩
   let N : Fin (M + 4) := ⟨M + 1, by omega⟩
   let F : Fin (M + 4) := ⟨M + 2, by omega⟩
   let C : Fin (M + 4) := ⟨M + 3, by omega⟩
-  have ⟨hVN, hVF, hNF, hVC⟩ : V ≠ N ∧ V ≠ F ∧ N ≠ F ∧ V ≠ C := by
-    simp [V, N, F, C, Fin.ext_iff]
+  have ⟨hVN, hVF, hNF, hVC⟩ : V ≠ N ∧ V ≠ F ∧ N ≠ F ∧ V ≠ C := by simp [V, N, F, C, Fin.ext_iff]
   obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (K := M + 4) (by omega) (Fin.last kI) V
   obtain ⟨eE, hE⟩ := TransformsTapes.exists_extendTapes_self (K := M + 4)
     (tmE.inputFromWord true) (by omega) V fun a => (htmE a).inputFromWord true
@@ -176,245 +190,143 @@ private theorem multiPassFold_normalized :
     (tmPN.onWords true) (by simp [Fin.ext_iff]) (by omega) hVN fun a => (htmPN a).onWords true
   obtain ⟨eC, hC⟩ := TransformsTapes.exists_extendTapes_pair (K := M + 4)
     (tmC.onWords true) (by simp [Fin.ext_iff]) (by omega) hVC fun a => (htmC a).onWords true
-  -- the machines on the common tapes
   have hI := fun a => (htmI a).outputToWord_onTape heI
-  set D := cfr + cuf + cfl + cI + cN + cF + cPE + cPN₁ + cPN + cC₁ + cC + M + 100 with hD
+  let pass := passTM r ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
+    ((tmPE.inputFromWord true).extendTapes ePE) ((tmPN.onWords true).extendTapes ePN)
+    ((tmC.onWords true).extendTapes eC) V N F C hVN hVF hNF
+  obtain ⟨D, hD⟩ : ∃ D, D = cI + cN + cF + cPE + cPN₁ + cPN₂ + cC₁ + cfl + cC₂ + M + 100 :=
+    ⟨_, rfl⟩
   -- the state type nests the states of eight machines, beyond the default instance size limit
-  refine ⟨2000 * (D * D * D), _, _, by set_option synthInstance.maxSize 1024 in infer_instance,
-    multiPassTM (tmI.outputToWord.extendTapes eI)
-      (passTM r ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-        ((tmPE.inputFromWord true).extendTapes ePE) ((tmPN.onWords true).extendTapes ePN)
-        ((tmC.onWords true).extendTapes eC) V N F C hVN hVF hNF)
-      ((tmF.inputFromWord true).extendTapes eF) V C, fun x => ?_⟩
-  set l := elems x with hl
+  refine ⟨200 * (D * D * D), _, _, by set_option synthInstance.maxSize 1024 in infer_instance,
+    multiPassTM (tmI.outputToWord.extendTapes eI) pass ((tmF.inputFromWord true).extendTapes eF)
+      V C, fun x => ?_⟩
+  dsimp only
+  have hLx := hL x
+  have hpx := hpasses x
+  have htM := htMax x
+  have hsM := hsMax x
+  have htE := htEnd x
+  have hsE := hsEnd x
+  have hSx := hS x
+  have hAx := hA x
+  set l := elems x
   set n := l.length with hn
-  set ps : ℕ → σ := passState (init x) next passEnd l with hps
-  let ms (i j : ℕ) : σ := streamState (ps i) next l j
-  -- uniform bounds on the parts
-  set L := lMax x with hLdef
-  set T := tMax x with hTdef
-  set Sm := sMax x with hSdef
-  have hKD : M + 4 ≤ D := by omega
+  set ps : ℕ → σ := passState (init x) next passEnd l
+  set L := lMax x
+  set T := tMax x
+  set Sm := sMax x
+  obtain ⟨W, hW⟩ : ∃ W, W = (encIn x).length + (n + 1) * (T + L + 1) := ⟨_, rfl⟩
+  obtain ⟨Y, hY⟩ : ∃ Y, Y = Sm + L + 1 := ⟨_, rfl⟩
+  have hD1 : 1 ≤ D := by omega
   have hLD : 100 * (L + 1) ≤ D * (L + 1) := Nat.mul_le_mul_right _ (by omega)
-  have hc2 : ∀ c ≤ D, ∀ a ≤ 1, c * (a + 1) ≤ 2 * (D * (L + 1)) := fun c hc a ha =>
-    (Nat.mul_le_mul hc (show a + 1 ≤ 2 * (L + 1) by omega)).trans_eq (by ring)
-  have hmul : ∀ c ≤ D, ∀ a ≤ L, c * (a + 1) ≤ D * (L + 1) :=
-    fun c hc a ha => Nat.mul_le_mul hc (by omega)
-  have hmul₂ : ∀ c ≤ D, ∀ a ≤ L, c * (2 * a + 1 + 1) ≤ 2 * (D * (L + 1)) :=
-    fun c hc a ha => (Nat.mul_le_mul hc (show 2 * a + 1 + 1 ≤ 2 * (L + 1) by omega)).trans_eq
-      (by ring)
-  have hmsS (i : ℕ) (hi : i ≤ passes x) (j : ℕ) (hj : j ≤ n) : (encS (ms i j)).length ≤ L :=
-    hS x i hi j hj
-  have hpsS (i : ℕ) (hi : i ≤ passes x + 1) : (encS (ps i)).length ≤ L := by
-    rcases Nat.lt_or_eq_of_le hi with hi | rfl
-    · exact hmsS i (by omega) 0 (Nat.zero_le _)
-    · exact hSlast x
-  have hendS (i : ℕ) : passEnd (ms i n) = ps (i + 1) := rfl
-  -- the passes
-  let cs (i : ℕ) : List Bool := if i = 0 then [] else flagWord (cont (ps i))
-  let R := 3 * T + 60 * (D * (L + 1))
-  let tP := 2 * (encIn x).length + (n + 1) * R + 100
-  let sR := 2 * Sm + 6 * (D * (L + 1)) + 30 * L + 20 * (M + 4) + 100
-  let sP := 2 * (M + 4) * sR + 3 * Sm + 60 * (D * (L + 1)) + 20 * (M + 4) + 100
-  have hpass : ∀ i ≤ passes x, TransformsTapes (passTM r ((tmE.inputFromWord true).extendTapes eE)
-      ((tmN.onWords true).extendTapes eN) ((tmPE.inputFromWord true).extendTapes ePE)
-      ((tmPN.onWords true).extendTapes ePN) ((tmC.onWords true).extendTapes eC) V N F C hVN hVF hNF)
+  have hDL : D ≤ D * (L + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hDY : D * Y = D * Sm + D * (L + 1) := by rw [hY]; ring
+  have hSmD : Sm ≤ D * Sm := Nat.le_mul_of_pos_left _ hD1
+  have hmul : ∀ {c a}, c ≤ D → a ≤ L → c * (a + 1) ≤ D * (L + 1) :=
+    fun hc ha => Nat.mul_le_mul hc (Nat.add_le_add_right ha 1)
+  have hpsS (i : ℕ) (hi : i ≤ passes x + 1) : (encS (ps i)).length ≤ L :=
+    (Nat.lt_or_eq_of_le hi).elim (fun h => hSx i (by omega) 0 (Nat.zero_le _)) (· ▸ hSlast x)
+  let cs : ℕ → List Bool
+    | 0 => []
+    | i + 1 => flagWord (cont (ps (i + 1)))
+  have hfl_len (b : Bool) : (flagWord b).length ≤ 1 := by cases b <;> simp [flagWord]
+  have hcs_len (i : ℕ) : (cs i).length ≤ 1 := by cases i <;> simp [cs, hfl_len]
+  -- each pass runs the streaming loop, end-of-pass callbacks, flag computation and input rewind
+  have hpass : ∀ i ≤ passes x, TransformsTapes pass
       (fun inp ws => inp = encIn x ∧ ws = passTapes V C (delimit (encS (ps i))) (cs i))
       (fun _ _ ws' em => ws' = passTapes V C (delimit (encS (ps (i + 1)))) (cs (i + 1)) ∧
-        em = streamEmit next (fun p => encE (emit p)) (ps i) l ++ encE' (passEmit (ms i n)))
-      tP sP := by
+        em = streamEmit next (fun p => encE (emit p)) (ps i) l ++
+          encE' (passEmit (streamState (ps i) next l n)))
+      (8 * (D * W)) (60 * (D * D * Y)) := by
     intro i hi
-    have hT (j : ℕ) (hj : j < n) : tN (ms i j, l[j]) + tE (ms i j, l[j]) ≤ T := htMax x i hi j hj
-    have hSm (j : ℕ) (hj : j < n) : sN (ms i j, l[j]) + sE (ms i j, l[j]) ≤ Sm :=
-      hsMax x i hi j hj
-    have hTe : tPE (ms i n) + tPN (ms i n) + tC (ps (i + 1)) ≤ T := htEnd x i hi
-    have hSe : sPE (ms i n) + sPN (ms i n) + sC (ps (i + 1)) ≤ Sm := hsEnd x i hi
-    have hAj (j : ℕ) (hj : j < n) : (encA l[j]).length ≤ L := hA x j hj
     have hloop := transformsTapesAt_streamLoop_encoded r tok htok hread hVN hVF hNF (ps i) l
       next (fun p => encE (emit p)) hE hN
-      (roundCost := fun _ => 2 * T + 4 * (D * (L + 1)))
-      (sMax := Sm + 3 * (D * (L + 1)) + 16 * L + 7 * (M + 4) + 40) (lMax := L)
-      (by
-        intro j hj
-        have ht := hT j hj
-        have h₀ := hmsS i hi j hj.le
-        have h₁ := hmsS i hi (j + 1) hj
-        have ha := hAj j hj
-        have hm₁ := hmul cfr (by omega) _ h₁
-        have hm₂ := hmul cN (by omega) _ h₁
-        dsimp only [ms] at h₀ h₁ ht hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          ← streamState_succ (ps i) next l hj]
-        omega)
-      (by
-        intro j hj
-        have hs := hSm j hj
-        have h₀ := hmsS i hi j hj.le
-        have h₁ := hmsS i hi (j + 1) hj
-        have ha := hAj j hj
-        have hm₁ := hmul cfr (by omega) _ h₁
-        have hm₂ := hmul cN (by omega) _ h₁
-        dsimp only [ms] at h₀ h₁ hs hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          ← streamState_succ (ps i) next l hj, encProd_apply, List.length_append]
-        omega) (hmsS i hi) hAj
-    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul] at hloop
-    rw [← hL x, ← hn] at hloop
-    have hpeak : Sm + 3 * (D * (L + 1)) + 16 * L + 7 * (M + 4) + 40 +
-        16 * L + 4 * (M + 4) + 26 ≤ sR := by omega
-    have hloop' := hloop.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl
-      (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * (M + 4)) hpeak) _)
-    have hn₀ := hmsS i hi n le_rfl
-    have hn₁ := hpsS (i + 1) (by omega)
-    have hEe : TransformsTapes ((tmPE.inputFromWord true).extendTapes ePE)
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ms i n))))
-        (fun _ ws ws' em => ws' = ws ∧ em = encE' (passEmit (ms i n)))
-        (T + 3 * (D * (L + 1)) + 4) (Sm + 3 * (D * (L + 1)) + 4 * L + 3 * (M + 4) + 12) := by
-      refine (hPE (ms i n)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
-      · have := hmul₂ cuf (by omega) _ hn₀
-        have := hmul cPE (by omega) _ hn₀
-        simp only [id_eq, encDelimited_apply, length_delimit]
+      (roundCost := fun _ => T + 2 * (D * (L + 1)))
+      (sMax := Sm + 8 * (D * (L + 1))) (lMax := L) ?_ ?_ (hSx i hi) hAx
+    · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul] at hloop
+      rw [← hLx, ← hn] at hloop
+      have hn₀ := hSx i hi n le_rfl
+      have hn₁ := hpsS (i + 1) (by omega)
+      have := htE i hi
+      have := hsE i hi
+      have hpe : passEnd (streamState (ps i) next l n) = ps (i + 1) := rfl
+      have := hmul (show cPE ≤ D by omega) hn₀
+      have := hmul (show cPN₁ ≤ D by omega) hn₀
+      have := hmul (show cPN₂ ≤ D by omega) hn₁
+      have := hmul (show cC₁ ≤ D by omega) hn₁
+      have := hcs_len i
+      have := hfl_len (cont (ps (i + 1)))
+      refine (transformsTapes_passTM (r := r) hVN hVF hNF hVC _ _ _ _ _ _ _ _
+        hloop (hPE _) (hPN _) (hC _)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
+        simp only [Function.comp_apply, encDelimited_apply, length_delimit, encBool_apply,
+          List.length_singleton, encBits_apply, hpe]
+      · have hT_le : T ≤ D * T := Nat.le_mul_of_pos_left T hD1
+        have hIn_le : (encIn x).length ≤ D * (encIn x).length := Nat.le_mul_of_pos_left _ hD1
+        have hn_le : n * (T + 2 * (D * (L + 1))) ≤ n * (8 * (D * T) + 8 * (D * (L + 1))) :=
+          Nat.mul_le_mul_left n (by omega)
+        have hW_eq : 8 * (D * W) = 8 * (D * (encIn x).length) +
+            n * (8 * (D * T) + 8 * (D * (L + 1))) + 8 * (D * T) + 8 * (D * (L + 1)) := by
+          rw [hW]; ring
         omega
-    have hNe : TransformsTapes ((tmPN.onWords true).extendTapes ePN)
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ms i n))))
-        (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (ps (i + 1)))) ∧ em = [])
-        (T + 10 * (D * (L + 1)) + 7) (Sm + 20 * (D * (L + 1)) + 4 * (M + 4) + 20) := by
-      refine (hPN (ms i n)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
-      · have := hmul₂ cuf (by omega) _ hn₀
-        have := hmul cPN₁ (by omega) _ hn₀
-        have := hmul cfr (by omega) _ hn₁
-        have := hmul cPN (by omega) _ hn₁
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hendS]
+      · have hloop_s : 2 * (M + 4) * (Sm + 8 * (D * (L + 1)) + 16 * L + 4 * (M + 4) + 26) ≤
+            28 * (D * D * Y) :=
+          (Nat.mul_le_mul (show 2 * (M + 4) ≤ 2 * D by omega)
+            (show _ ≤ 14 * (D * Y) by omega)).trans_eq (by ring)
+        have hDY_le : D * Y ≤ D * D * Y :=
+          (Nat.mul_le_mul_right Y (Nat.le_mul_of_pos_left D hD1)).trans_eq (by ring)
         omega
-    have hCm : TransformsTapes ((tmC.onWords true).extendTapes eC)
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ps (i + 1)))))
-        (fun _ ws ws' em => ws' = Function.update ws C (cs (i + 1)) ∧ em = [])
-        (T + 10 * (D * (L + 1)) + 7) (Sm + 20 * (D * (L + 1)) + 4 * (M + 4) + 20) := by
-      have hfl1 : (flagWord (cont (ps (i + 1)))).length ≤ 1 := by
-        unfold flagWord; split_ifs <;> simp
-      refine (hC (ps (i + 1))).imp (fun _ _ h => h)
-        (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; simp [cs], he⟩) ?_ ?_ <;>
-      · have := hmul₂ cuf (by omega) _ hn₁
-        have := hmul cC₁ (by omega) _ hn₁
-        have := hc2 cfl (by omega) 1 le_rfl
-        have := hc2 cC (by omega) 1 le_rfl
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, encBool_apply,
-          List.length_singleton, encBits_apply]
-        omega
-    have hcs (i : ℕ) : (cs i).length ≤ 1 := by
-      simp only [cs, flagWord]
-      split_ifs <;> simp
-    refine (transformsTapes_passTM (r := r) hVN hVF hNF hVC (encIn x)
-      (delimit (encS (ps i))) (delimit (encS (ms i n)))
-      (streamEmit next (fun p => encE (emit p)) (ps i) l) (encE' (passEmit (ms i n)))
-      (delimit (encS (ps (i + 1)))) (cs i) (cs (i + 1)) hloop' hEe hNe hCm).imp
-      (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_
-    · have := hcs i
-      have hnR : n * (2 * T + 4 * (D * (L + 1))) ≤ n * R := Nat.mul_le_mul_left _ (by omega)
-      have hR : (n + 1) * R = n * R + R := by ring
-      simp only [length_delimit, tP, hR]
+    all_goals
+      intro j hj
+      have := hSx i hi j hj.le
+      have h₁ := hSx i hi (j + 1) hj
+      have := hAx j hj
+      have := hmul (show cN ≤ D by omega) h₁
+      simp only [encDelimited_apply, length_delimit, ← streamState_succ (ps i) next l hj]
+    · have := htM i hi j hj
       omega
-    · have := hcs i
-      simp only [length_delimit, sP]
+    · have := hsM i hi j hj
+      simp only [encProd_apply, List.length_append, length_delimit]
       omega
-  -- the initial state and the final emission
+  -- assemble initialization, passes and finalization
+  have hcs : ∀ i < passes x, cs (i + 1) ≠ [] := fun i hi => by
+    simp [cs, hpx i hi.le, hi, flagWord]
+  have hlast : cs (passes x + 1) = [] := by
+    simp [cs, hpx _ le_rfl, flagWord]
+  have h := computesTidily_multiPassTM hVC (encIn x) (passes x) _ _ _ _
+    (hI x) hpass rfl hcs hlast (hF (ps (passes x + 1)))
+  rw [hg x]
   have hP0 : (encS (init x)).length ≤ L := hpsS 0 (Nat.zero_le _)
   have hPl := hpsS (passes x + 1) le_rfl
-  have hI₀ : TransformsTapes (tmI.outputToWord.extendTapes eI)
-      (fun inp ws => inp = encIn x ∧ ws = fun _ => [])
-      (fun _ _ ws' em => ws' = Function.update (fun _ => []) V (delimit (encS (ps 0))) ∧ em = [])
-      (tI x + 4 * (D * (L + 1))) (sI x + 4 * (D * (L + 1)) + 2 * (M + 4)) := by
-    refine (hI x).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
-    · have := hmul cfr (by omega) _ hP0
-      have := hmul cI (by omega) _ hP0
-      simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit]
-      omega
-  have hF₀ : TransformsTapes ((tmF.inputFromWord true).extendTapes eF)
-      (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ps (passes x + 1)))))
-      (fun _ ws ws' em => ws' = ws ∧ em = encF (finish (ps (passes x + 1))))
-      (tF (ps (passes x + 1)) + 4 * (D * (L + 1)))
-      (sF (ps (passes x + 1)) + 4 * (D * (L + 1)) + 3 * (M + 4) + 10) := by
-    refine (hF (ps (passes x + 1))).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
-    · have := hmul₂ cuf (by omega) _ hPl
-      have := hmul cF (by omega) _ hPl
-      simp only [id_eq, encDelimited_apply, length_delimit]
-      omega
-  have hcs : ∀ i < passes x, cs (i + 1) ≠ [] := fun i hi => by
-    have : cont (ps (i + 1)) = decide (i < passes x) := hpasses x i hi.le
-    simp [cs, this, hi, flagWord]
-  have hlast : cs (passes x + 1) = [] := by
-    have : cont (ps (passes x + 1)) = decide (passes x < passes x) := hpasses x _ le_rfl
-    simp [cs, this, flagWord]
-  have h := computesTidily_multiPassTM hVC (encIn x) (passes x) (fun i => delimit (encS (ps i))) cs
-    (fun i => streamEmit next (fun p => encE (emit p)) (ps i) l ++ encE' (passEmit (ms i n)))
-    (encF (finish (ps (passes x + 1)))) hI₀ hpass rfl hcs hlast hF₀
-  rw [hg x]
-  have htPdef : tP = 2 * (encIn x).length + (n + 1) * R + 100 := rfl
-  have hRdef : R = 3 * T + 60 * (D * (L + 1)) := rfl
-  have hsRdef : sR = 2 * Sm + 6 * (D * (L + 1)) + 30 * L + 20 * (M + 4) + 100 := rfl
-  have hsPdef : sP = 2 * (M + 4) * sR + 3 * Sm + 60 * (D * (L + 1)) + 20 * (M + 4) + 100 := rfl
-  clear_value tP R sP sR D L T Sm
-  have hD1 : 1 ≤ D := by omega
+  have := hmul (show cI ≤ D by omega) hP0
+  have := hmul (show cF ≤ D by omega) hPl
   have hDE : D ≤ D * D * D := Nat.le_mul_of_pos_left _ (Nat.mul_pos hD1 hD1)
   have hE1 : 1 ≤ D * D * D := hD1.trans hDE
-  have hPl' : (delimit (encS (ps (passes x + 1)))).length ≤ 2 * L + 1 := by
-    rw [length_delimit]; omega
-  refine (h.mono ?_ ?_).computesInTimeAndSpace
-  · beta_reduce
-    rw [← hTdef, ← hLdef]
-    change _ ≤ 2000 * (D * D * D) * (tI x + tF (ps (passes x + 1)) +
-      (passes x + 1) * ((encIn x).length + (n + 1) * (T + L + 1)))
-    set P := passes x + 1
-    set E := D * D * D
-    set Nn := (encIn x).length
-    set W := P * (Nn + (n + 1) * (T + L + 1))
-    have htP : tP + 1 ≤ 200 * D * (Nn + (n + 1) * (T + L + 1)) := by
-      have ha : (n + 1) * T ≤ D * ((n + 1) * T) := Nat.le_mul_of_pos_left _ hD1
-      have hb : 1 ≤ (n + 1) * (L + 1) := Nat.mul_pos (by omega) (by omega)
-      have hb' : (n + 1) * (L + 1) ≤ D * ((n + 1) * (L + 1)) := Nat.le_mul_of_pos_left _ hD1
-      have hN : Nn ≤ D * Nn := Nat.le_mul_of_pos_left _ hD1
-      calc tP + 1 = 2 * Nn + (3 * ((n + 1) * T) + 60 * (D * ((n + 1) * (L + 1)))) + 101 := by
-            rw [htPdef, hRdef]; ring
-        _ ≤ 200 * (D * Nn) + 200 * (D * ((n + 1) * T)) + 200 * (D * ((n + 1) * (L + 1))) := by
-            omega
-        _ = 200 * D * (Nn + (n + 1) * (T + L + 1)) := by ring
-    have hW : L + 1 ≤ W :=
-      calc L + 1 ≤ T + L + 1 := by omega
-        _ ≤ (n + 1) * (T + L + 1) := Nat.le_mul_of_pos_left _ (by omega)
-        _ ≤ Nn + (n + 1) * (T + L + 1) := by omega
-        _ ≤ W := Nat.le_mul_of_pos_left _ (by omega)
-    have h₁ : P * (tP + 1) ≤ 200 * (D * W) :=
-      (Nat.mul_le_mul_left P htP).trans_eq (by simp only [W]; ring)
-    have h₆ : 2000 * E * (tI x + tF (ps P) + W) = 2000 * (E * tI x) + 2000 * (E * tF (ps P)) +
-        2000 * (E * W) := by ring
-    rw [h₆]
-    have := Nat.mul_le_mul_left D hW
-    have := Nat.mul_le_mul_right W hDE
+  refine (h.mono ?_ ?_).computesInTimeAndSpace <;>
+    simp only [encDelimited_apply, length_delimit]
+  · have hW1 : L + 1 ≤ W := by
+      rw [hW]
+      exact (show L + 1 ≤ T + L + 1 by omega).trans
+        ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_left _ _))
+    have hPW : L + 1 ≤ (passes x + 1) * W := hW1.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+    have hDW1 : 1 ≤ D * W := Nat.mul_pos hD1 (by omega)
+    have hpt : (passes x + 1) * (8 * (D * W) + 1) ≤ 9 * (D * ((passes x + 1) * W)) :=
+      (Nat.mul_le_mul_left _ (show 8 * (D * W) + 1 ≤ 9 * (D * W) by omega)).trans_eq (by ring)
+    have := Nat.mul_le_mul_left D hPW
+    have := Nat.mul_le_mul_right ((passes x + 1) * W) hDE
     have := Nat.le_mul_of_pos_left (tI x) hE1
-    have := Nat.le_mul_of_pos_left (tF (ps P)) hE1
+    have := Nat.le_mul_of_pos_left (tF (ps (passes x + 1))) hE1
+    conv_rhs =>
+      rw [← hW, Nat.mul_add, Nat.mul_add, Nat.mul_assoc 200, Nat.mul_assoc 200, Nat.mul_assoc 200]
     omega
-  · beta_reduce
-    rw [← hSdef, ← hLdef]
-    change _ ≤ 2000 * (D * D * D) * (sI x + sF (ps (passes x + 1)) + Sm + L + 1)
-    set E := D * D * D
-    set Y := Sm + L + 1
-    have hY : D * Y = D * Sm + D * (L + 1) := by simp only [Y]; ring
-    have hSm : Sm ≤ D * Sm := Nat.le_mul_of_pos_left _ hD1
-    have hDL : D ≤ D * (L + 1) := Nat.le_mul_of_pos_right _ (by omega)
-    have hsR : sR ≤ 200 * (D * Y) := by omega
-    have hsP : (M + 4) * sP ≤ 600 * (E * Y) := by
-      have hKs : (M + 4) * sR ≤ 200 * (D * (D * Y)) :=
-        (Nat.mul_le_mul hKD hsR).trans_eq (by ring)
-      have := Nat.le_mul_of_pos_left (D * Y) hD1
-      have : sP ≤ 600 * (D * (D * Y)) := by rw [hsPdef, Nat.mul_assoc]; omega
-      exact (Nat.mul_le_mul hKD this).trans_eq (by simp only [E]; ring)
-    have h₆ : 2000 * E * (sI x + sF (ps (passes x + 1)) + Sm + L + 1) =
-        2000 * (E * sI x) + 2000 * (E * sF (ps (passes x + 1))) + 2000 * (E * Y) := by
-      simp only [Y]; ring
-    rw [h₆, show 2 * (M + 4) * sP = 2 * ((M + 4) * sP) by ring]
+  · have hsp : 2 * (M + 4) * (60 * (D * D * Y)) ≤ 120 * (D * D * D * Y) :=
+      (Nat.mul_le_mul_right _ (show 2 * (M + 4) ≤ 2 * D by omega)).trans_eq (by ring)
     have := Nat.mul_le_mul_right Y hDE
     have := Nat.le_mul_of_pos_left (sI x) hE1
     have := Nat.le_mul_of_pos_left (sF (ps (passes x + 1))) hE1
+    conv_rhs =>
+      rw [show sI x + sF (ps (passes x + 1)) + Sm + L + 1 =
+          sI x + sF (ps (passes x + 1)) + Y by omega,
+        Nat.mul_add, Nat.mul_add, Nat.mul_assoc 200, Nat.mul_assoc 200, Nat.mul_assoc 200]
     omega
 
 private theorem normalized_sum_le {a b c u v w bound K : ℕ}
@@ -437,7 +349,9 @@ private theorem foldBudget_le {a b u v K cost cost' : ℕ} (ha : a ≤ K) (hb : 
   have hK : K ≤ K * cost := Nat.le_mul_of_pos_right _ hpos
   calc
     _ ≤ K * (u + 1) + K * (v + 1) + K * cost := by gcongr
-    _ ≤ 3 * K * (u + v + cost) := by nlinarith
+    _ ≤ 3 * K * (u + v + cost) := by
+      simp only [Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
+      omega
 
 include hinit hnext hemit hpassEmit hpassEnd hcont hfinish
   htok hread hL hpasses hg htMax hsMax htEnd hsEnd hS hSlast hA in
@@ -464,34 +378,30 @@ public theorem ComputableInTimeAndSpace.multiPassFold :
   obtain ⟨aC, _, hcontClean⟩ := Internal.NormalForm.exactBounds hcont
   obtain ⟨aF, _, hfinishClean⟩ := Internal.NormalForm.exactBounds hfinish
   let K := aI + aN + aE + aPE + aPN + aC + aF + 1
-  have hK : 0 < K := by simp [K]
+  have hK : 0 < K := by omega
   obtain ⟨c, h⟩ := multiPassFold_normalized r tok htok hread elems hL
     hinitClean hnextClean hemitClean hpassEmitClean hpassEndClean hcontClean hfinishClean
     hpasses hg (tMax := fun x => K * (tMax x + 3)) (sMax := fun x => K * (sMax x + 3))
-    (fun x i hi j hj => normalized_round_le (by dsimp [K]; omega) (by dsimp [K]; omega)
-      (htMax x i hi j hj))
-    (fun x i hi j hj => normalized_round_le (by dsimp [K]; omega) (by dsimp [K]; omega)
-      (hsMax x i hi j hj))
-    (fun x i hi => normalized_sum_le (by dsimp [K]; omega) (by dsimp [K]; omega)
-      (by dsimp [K]; omega) (htEnd x i hi))
-    (fun x i hi => normalized_sum_le (by dsimp [K]; omega) (by dsimp [K]; omega)
-      (by dsimp [K]; omega) (hsEnd x i hi))
+    (fun x i hi j hj => normalized_round_le (by omega) (by omega) (htMax x i hi j hj))
+    (fun x i hi j hj => normalized_round_le (by omega) (by omega) (hsMax x i hi j hj))
+    (fun x i hi => normalized_sum_le (by omega) (by omega) (by omega) (htEnd x i hi))
+    (fun x i hi => normalized_sum_le (by omega) (by omega) (by omega) (hsEnd x i hi))
     hS hSlast hA
   -- A positive charge for every pass absorbs the additive costs of normalizing its callbacks.
   have hpeak (s l : ℕ) : K * (s + 3) + l + 1 ≤ (4 * K) * (s + l + 1) := by
     have := Nat.le_mul_of_pos_left l hK
-    nlinarith
+    simp only [Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
+    omega
   refine ⟨c * (3 * (4 * K)), h.mono (fun x => ?_) (fun x => ?_)⟩ <;>
     rw [Nat.mul_assoc] <;> apply Nat.mul_le_mul_left
-  · apply foldBudget_le (K := 4 * K) (by dsimp [K]; omega) (by dsimp [K]; omega) _ (by positivity)
+  · apply foldBudget_le (K := 4 * K) (by omega) (by omega) _ (by positivity)
     rw [Nat.mul_left_comm]
     gcongr
     rw [Nat.mul_add (4 * K), Nat.mul_left_comm (4 * K)]
     exact Nat.add_le_add (Nat.le_mul_of_pos_left _ (by omega)) (Nat.mul_le_mul_left _ (hpeak _ _))
   · rw [Nat.add_assoc (aI * _ + aF * _) _ _]
     simpa only [Nat.add_assoc] using foldBudget_le (a := aI) (b := aF) (K := 4 * K)
-      (u := sI x) (v := sF _) (by dsimp [K]; omega) (by dsimp [K]; omega)
-      (hpeak (sMax x) (lMax x)) (by positivity)
+      (u := sI x) (v := sF _) (by omega) (by omega) (hpeak (sMax x) (lMax x)) (by positivity)
 
 end
 

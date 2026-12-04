@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import Mathlib.Algebra.Order.Floor.Div
-import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Ring
 import Mathlib.Data.Fintype.BigOperators
@@ -34,29 +34,6 @@ section Group
 
 variable {R I V W E : Type*} [Finite I] [Fintype V] [Finite W] [Finite E] [CommSemiring R]
   (N : OpenBitNetwork R I V E) (g : V → W)
-
-open scoped Classical in
-/-- Multiply the old vertex tables in each fiber of `g`, keeping the old internal wires. Wires
-whose endpoints now belong to the same group become loops. -/
-noncomputable def group : OpenBitNetwork R I W E where
-  src := g ∘ N.src
-  tgt := g ∘ N.tgt
-  site := g ∘ N.site
-  tensor w α x := ∏ v : {v // g v = w}, N.tensor v.val α x
-  tensor_congr w α β h := by
-    funext x
-    refine Finset.prod_congr rfl fun v _ => congrFun (N.tensor_congr v.val _ _ ?_) x
-    exact fun e he => h e (he.imp (fun hs => (congrArg g hs).trans v.prop)
-      (fun ht => (congrArg g ht).trans v.prop))
-  exterior_congr w α x y h := Finset.prod_congr rfl fun v _ => N.exterior_congr v.val _ _ _
-    fun i hi => h i ((congrArg g hi).trans v.prop)
-
-/-- Grouping old vertices preserves the contraction. -/
-theorem contraction_group [Fintype W] [Fintype E] [DecidableEq E] (x : I → Bool) :
-    (N.group g).contraction x = N.contraction x := by
-  classical
-  simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply, group]
-  exact Finset.sum_congr rfl fun α _ => Fintype.prod_fiberwise g (fun v => N.tensor v α x)
 
 private theorem atPort_group (p : (E ⊕ E) ⊕ I) : (N.group g).atPort p = g (N.atPort p) := by
   rcases p with (e | e) | i <;> rfl

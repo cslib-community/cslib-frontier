@@ -58,8 +58,8 @@ counting folds a counter directly instead of constructing the matching sublist.
   plain certificates for fixed-list templates, without encoding the fixed parameters.
 * `Turing.MultiTapeTM.ComputableInPolyTime.filterWith`, `.findWith`: filtering or searching
   a polynomial-time list with a parameterized test.
-* `Turing.MultiTapeTM.ComputableInPolyTime.length`, `.range`, `.replicate`: unary lengths,
-  ranges and lists of a computed length, charging each repeated value.
+* `Turing.MultiTapeTM.ComputableInPolyTime.length`, `.length_list'`, `.range`, `.replicate`:
+  unary lengths, ranges and lists of a computed length, charging each repeated value.
 * `Turing.MultiTapeTM.ComputableInPolyTime.zipIdx`: number list entries with unary indices.
 * `Turing.MultiTapeTM.ComputableInPolyTime.zip`: pair entries of framed lists.
 * `Turing.MultiTapeTM.ComputableInPolyTime.anyWith`, `.allWith`: Boolean scans with a
@@ -112,12 +112,6 @@ by
   obtain ⟨d₂, e₂, hright⟩ := hright.exists_degree
   exact (hleft.append hright fun _ => rfl).computableInPolyTime
 
-/-- Read the head of any list encoding with a fixed fallback. -/
-@[fun_prop]
-theorem headD {encL : List α ↪ List Bool} [ListEncoding encA encL] (fallback : α) :
-    ComputableInPolyTime (fun list => list.headD fallback) encL encA :=
-  (ListEncoding.headD (enc₁ := encA) (enc := encL) fallback).computableInPolyTime
-
 /-- Read the head of a computed framed list with a computed fallback, inferring the element
 encoding from the list before checking the fallback or composing with an outer projection. -/
 @[fun_prop, program_certificate hlist]
@@ -168,7 +162,7 @@ theorem findWith {test : π × α → Bool} {par : γ → π} {list : γ → Lis
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn (encList encA)) :
     ComputableInPolyTime (fun x => (list x).find? fun a => test (par x, a))
-      encIn (encOption encA) := by
+      encIn (encSilentOption encA) := by
   obtain ⟨d, e, htest⟩ := htest.exists_degree
   exact (ComputableInDegree.findWith htest
     (ComputableInDegree.fst encP (encList encA))
@@ -181,7 +175,7 @@ theorem findWithInput {test : γ → α → Bool} {list : γ → List α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
       (encProd encIn encA) encBool) :
-    ComputableInPolyTime (fun x => (list x).find? (test x)) encIn (encOption encA) :=
+    ComputableInPolyTime (fun x => (list x).find? (test x)) encIn (encSilentOption encA) :=
   findWith htest id' hlist
 
 /-- Keep the elements passing a polynomial-time test with a fixed parameter.
@@ -325,6 +319,12 @@ theorem length (enc : α ↪ List Bool) {encL : List α ↪ List Bool} [ListEnco
 @[fun_prop]
 theorem length_list (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun l : List α => l.length) (encList enc) encUnary := length enc
+
+/-- Length of a computed framed list in unary, fixing the intermediate list encoding. -/
+theorem length_list' {list : γ → List α}
+    (hlist : ComputableInPolyTime list encIn (encList encA)) :
+    ComputableInPolyTime (fun x => (list x).length) encIn encUnary :=
+  (length_list encA).comp hlist
 
 /-- Length of a raw bit string. -/
 @[fun_prop]

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.Filter
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -402,15 +403,6 @@ private theorem sum_map_eq_univ_sum {α : Type*} [Fintype α] {l : List α}
   have hfin : l.toFinset = Finset.univ := Finset.ext fun x => by simp [hmem x]
   rw [← hfin, List.sum_toFinset _ hnd]
 
-/-- Counting elements satisfying `p` equals summing the `0/1` indicator along the list. -/
-private theorem countP_eq_sum_map {α : Type*} (l : List α) (p : α → Bool) :
-    l.countP p = (l.map fun x => if p x then 1 else 0).sum := by
-  induction l with
-  | nil => rfl
-  | cons a ls ih =>
-    simp only [List.countP_cons, List.map_cons, List.sum_cons, ih]
-    cases p a <;> simp [Nat.add_comm]
-
 /-- Summing a mapped list equals summing over its `Fin` indices. -/
 private theorem list_sum_map_eq_fin_sum {α : Type*} (l : List α) (F : α → ℕ) :
     (l.map F).sum = ∑ i : Fin l.length, F (l.get i) := by
@@ -489,8 +481,8 @@ private theorem length_edgeEquations_add_dropped {m : ℕ} {T : Tables β γ m} 
         fun _ => T.leftQueries.length).sum =
       (∑ r : β → Fin m, if f ∘ d.constraint ≠ noiseMask r then 1 else 0) *
         Fintype.card (β → Bool) := by
-    rw [List.map_const', List.sum_replicate, smul_eq_mul, hleft, ← List.countP_eq_length_filter,
-      countP_eq_sum_map, sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits]
+    rw [List.map_const', List.sum_replicate, smul_eq_mul, hleft,
+      List.length_filter_eq_sum, sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits]
     simp only [decide_eq_true_eq]
   have hlen : (edgeEquations T d).length =
       ∑ f : γ → Bool,
@@ -577,7 +569,7 @@ private theorem countSat_edgeEquations_bounds {m : ℕ} {T : Tables β γ m} (hT
               leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g' + noiseMask r))]⟩ :
             Constraint Bool ℕ)).countP (Constraint.eval CSP.paritySem σ) =
         ∑ g' : β → Bool, if P f r g' then (1 : ℕ) else 0 := by
-      rw [List.countP_map, countP_eq_sum_map,
+      rw [List.countP_map, List.countP_eq_length_filter, List.length_filter_eq_sum,
         sum_map_eq_univ_sum hT.leftQueries_nodup hT.mem_leftQueries]
       refine Finset.sum_congr rfl fun g' _ => ?_
       simp only [Function.comp_apply, eval_emitted_eq, decide_eq_true_eq, P]

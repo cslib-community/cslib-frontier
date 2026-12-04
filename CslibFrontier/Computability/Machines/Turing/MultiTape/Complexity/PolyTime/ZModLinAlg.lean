@@ -884,11 +884,11 @@ theorem computableInPolyTime_reduceVec :
 /-- Finding the first nonzero coordinate of a binary-entry vector is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_firstNonzero :
-    ComputableInPolyTime firstNonzero encZModVec (encOption encUnary) := by
+    ComputableInPolyTime firstNonzero encZModVec (encSilentOption encUnary) := by
   unfold firstNonzero
   have hfind : ComputableInPolyTime
       (fun v : List ℕ => v.zipIdx.find? fun x => x.1 != 0)
-      encZModVec (encOption (encProd encNat encUnary)) := by
+      encZModVec (encSilentOption (encProd encNat encUnary)) := by
     refine findWithInput (zipIdx encNat) ?_
     have hval : ComputableInPolyTime
         (fun q : List ℕ × (ℕ × ℕ) => q.2.1)
@@ -924,7 +924,7 @@ theorem computableInPolyTime_insertBasis :
   simp_rw [heq]
   have hfn : ComputableInPolyTime
       (fun x : (ℕ × PivotBasis) × List ℕ => firstNonzero (reduceVec x.1.1 x.1.2 x.2))
-      encPivotBasisVec (encOption encUnary) :=
+      encPivotBasisVec (encSilentOption encUnary) :=
     computableInPolyTime_firstNonzero.comp computableInPolyTime_reduceVec
   refine optionElimWithInput hfn (fst _ _).snd' ?_
   have hp : ComputableInPolyTime
