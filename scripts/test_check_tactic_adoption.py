@@ -142,9 +142,80 @@ class RuleTests(unittest.TestCase):
             "  have h2 : (0 : ℝ) < 1 := by linarith\n"
             "  exact hab\n"
         )
-        for src in (int_only, inline_arg, neq_field_simp, calc_step, cast_down):
+        # Closed deeper subproof `push_cast; rfl` before outer `linarith` (PolynomialWitness:1482).
+        nested_push_rfl = (
+            "theorem t (n : ℕ) (hdiv_eq : (n : ℝ) ≤ 10) : (n : ℝ) ≤ 20 := by\n"
+            "  have h2 : (n : ℝ) = (n : ℝ) := by\n"
+            "    simp only [n]; push_cast; rfl\n"
+            "  linarith [hdiv_eq]\n"
+        )
+        # Closed `have ... := by push_cast; ring` before outer `nlinarith` (SAT:1486).
+        closed_push_ring = (
+            "theorem t (a b : ℕ) (h : (a : ℝ) + b ≤ 5) : ((a + b : ℕ) : ℝ) ≤ 5 := by\n"
+            "  have hsum : ((a + b : ℕ) : ℝ) = (a : ℝ) + b := by push_cast; ring\n"
+            "  nlinarith [hsum, h]\n"
+        )
+        # Deeper inline `(by exact_mod_cast ...)` inside `rw [...]` before outer `linarith` (OuterGame:218).
+        inline_emc_rw = (
+            "theorem t (V n : ℕ) (hV : 0 < V) (hce : (0 : ℝ) ≤ 1) : (0 : ℝ) ≤ 2 := by\n"
+            "  have hkv : (1 : ℝ) = 1 := by\n"
+            "    rw [Real.logb_mul (by exact_mod_cast hV.ne')\n"
+            "      (pow_pos (by exact_mod_cast hV) n).ne']\n"
+            "    rfl\n"
+            "  exact hce.trans (by rw [hkv]; linarith)\n"
+        )
+        # `hname` consumed before an inline `(by ...; linarith)` (VisitCount:225-226).
+        hname_used_before_inline_lin = (
+            "theorem t (d : ℕ) (ρ : ℝ) (hd0 : d ≤ 1) (hρ : 1 < 32 * ρ) : (d : ℝ) < (32 * ρ) ^ 2 := by\n"
+            "  · have hd : (d : ℝ) ≤ 1 := by\n"
+            "      exact_mod_cast hd0\n"
+            "    exact hd.trans_lt (Real.one_lt_rpow (by change 1 < 32 * ρ; linarith) (by positivity))\n"
+        )
+        # Deeper nested closed `have ... := by exact_mod_cast` before outer `linarith`.
+        deeper_closed_have_emc = (
+            "theorem t (a b : ℕ) (h : a ≤ b) : (0 : ℝ) ≤ 1 := by\n"
+            "  have houter : (0 : ℝ) ≤ 1 := by\n"
+            "    have hinner : (a : ℝ) ≤ b := by\n"
+            "      exact_mod_cast h\n"
+            "    exact zero_le_one\n"
+            "  linarith\n"
+        )
+        for src in (
+            int_only,
+            inline_arg,
+            neq_field_simp,
+            calc_step,
+            cast_down,
+            nested_push_rfl,
+            closed_push_ring,
+            inline_emc_rw,
+            hname_used_before_inline_lin,
+            deeper_closed_have_emc,
+        ):
             with self.subTest(src=src.splitlines()[1]):
                 self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
+
+        # Leading bullet `· push_cast` matching effective proof indent still triggers.
+        bullet_push = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  · push_cast\n"
+            "    linarith\n"
+        )
+        # Multi-line `have` wrapping across lines before `exact_mod_cast` still triggers.
+        multiline_have_emc = (
+            "theorem t (a b : ℕ) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
+            "  have hab :\n"
+            "      (a : ℝ) ≤ b := by\n"
+            "    exact_mod_cast h\n"
+            "  linarith\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + bullet_push), ["cast-linarith-bypass"]
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + multiline_have_emc),
+            ["cast-linarith-bypass"],
+        )
 
         # Same-line `push_cast; linarith` followed by another `linarith` does not double-report.
         two_goals = (
@@ -313,7 +384,7 @@ class RuleTests(unittest.TestCase):
         hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + code)
         self.assertEqual([(h.rule, "badDef" in h.message) for h in hits], [("tactic-mode-def", True)])
 
-    def test_added_import_all_requires_adjacent_reason(self) -> None:
+    def test_added_import_all_requires_reason_comment_or_module_doc(self) -> None:
         undocumented = (
             "module\n"
             "-- upstream: candidate\n"
@@ -330,6 +401,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([h.rule for h in hits], ["added-import-all"] * 4)
         self.assertIn("CslibFrontier.Foo.AfterUpstream", hits[0].message)
         self.assertIn("CONTRIBUTING.md", hits[0].message)
+        self.assertIn("module docstring", hits[0].message)
+        self.assertIn("check_dead_code.py", hits[0].message)
+        self.assertIn("@[expose]", hits[0].message)
         self.assertNotIn("widens Lake rebuilds", hits[0].message)
 
         documented = (
@@ -345,6 +419,93 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", documented), [])
 
+        # Documented in `/-! ... -/` module docstring (internal multi-import & external core).
+        doc_multi = (
+            "module\n"
+            "-- upstream: candidate\n"
+            "import all CslibFrontier.Foo.Setup\n"
+            "import all CslibFrontier.Foo.Loop\n"
+            "import all Init.Data.List.Control\n\n"
+            "/-!\n"
+            "# Companion module\n\n"
+            "The stage contracts of `Setup` and `Loop` are private to those companions; this\n"
+            "module reads them through `import all`. Core defines `List.filterM` without\n"
+            "exposing its body, so this module imports `Init.Data.List.Control` with\n"
+            "`import all`.\n"
+            "-/\n\n"
+            "public section\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", doc_multi), [])
+
+        # Generic module-docstring reason without naming the module leaf (e.g. `PacketEntry`).
+        doc_generic = (
+            "module\n"
+            "import all CslibFrontier.Foo.CauchyModes\n\n"
+            "/-!\n"
+            "# Entries\n\n"
+            "This file supplies field lemmas of `cauchyModeSplitting` through `import all`,\n"
+            "since the definition is not exposed.\n"
+            "-/\n\n"
+            "public section\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", doc_generic), [])
+
+        # Module docstring naming only downstream consumers does NOT suppress this file's `import all`.
+        doc_downstream = (
+            "module\n"
+            "import all CslibFrontier.Foo.Bar\n\n"
+            "/-!\n"
+            "# Private helpers\n\n"
+            "Private `hyperScore` definition imported via `import all` by `Layout.lean`.\n"
+            "-/\n\n"
+            "public section\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", doc_downstream), ["added-import-all"])
+
+        doc_downstream_used = (
+            "module\n"
+            "import all CslibFrontier.Foo.CSR\n\n"
+            "/-!\n"
+            "# DFS visit\n\n"
+            "Proves private `visitRootCode_spec` used by the forward DFS pass through\n"
+            "`import all`.\n"
+            "-/\n\n"
+            "public section\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", doc_downstream_used), ["added-import-all"]
+        )
+
+        # Partial module-docstring explanation: naming only `Foo.Bar` still flags `Foo.Baz`.
+        doc_partial = (
+            "module\n"
+            "import all CslibFrontier.Foo.Bar\n"
+            "import all CslibFrontier.Foo.Baz\n\n"
+            "/-!\n"
+            "# Partial\n\n"
+            "This module reads private helpers of `Foo.Bar` through `import all`.\n"
+            "-/\n\n"
+            "public section\n"
+        )
+        partial_hits = cta.scan_file("CslibFrontier/Area/A.lean", doc_partial)
+        self.assertEqual(len(partial_hits), 1)
+        self.assertIn("CslibFrontier.Foo.Baz", partial_hits[0].message)
+
+        # External undocumented `import all` uses external message without `@[expose]` / dead-code note.
+        ext_undoc = (
+            "module\n"
+            "-- upstream: candidate\n"
+            "import all Mathlib.Data.Foo\n\n"
+            "public section\n"
+        )
+        ext_hits = cta.scan_file("CslibFrontier/Area/A.lean", ext_undoc)
+        self.assertEqual([h.rule for h in ext_hits], ["added-import-all"])
+        self.assertIn("Mathlib.Data.Foo", ext_hits[0].message)
+        self.assertIn("CONTRIBUTING.md", ext_hits[0].message)
+        self.assertIn("module docstring", ext_hits[0].message)
+        self.assertNotIn("check_dead_code.py", ext_hits[0].message)
+        self.assertNotIn("@[expose]", ext_hits[0].message)
+
     def test_foundations_mono_type(self) -> None:
         code = (
             "theorem mono_parens (X : Type) : True := trivial\n"
@@ -358,6 +519,7 @@ class RuleTests(unittest.TestCase):
         hits = cta.scan_file("CslibFrontier/Foundations/FieldTheory/A.lean", HEADER + code)
         self.assertEqual([h.rule for h in hits], ["foundations-mono-type", "foundations-mono-type"])
         self.assertIn("mono_parens", hits[0].message)
+        self.assertIn("unless fixed to `Type` by an existing definition", hits[0].message)
         self.assertIn("mono_braces", hits[1].message)
 
         # Outside Foundations/ -> never triggers.
@@ -412,11 +574,11 @@ class DiffParsingTests(unittest.TestCase):
             "+theorem t : True := trivial\n"
         )
         self.assertEqual(
-            cta._parse_diff_added_ranges(diff_text),
+            cta._parse_diff(diff_text).ranges_by_file,
             {"CslibFrontier/Égal.lean": [(2, 3)]},
         )
 
-        # Full diff headers with quotes, backslashes, and unquoted space path with trailing tab.
+        # Full diff headers with quotes, backslashes, unquoted space+tab, and quoted space+tab.
         diff_full = (
             'diff --git "a/CslibFrontier/a\\"b\\\\c.lean" "b/CslibFrontier/a\\"b\\\\c.lean"\n'
             '--- "a/CslibFrontier/a\\"b\\\\c.lean"\n'
@@ -428,14 +590,50 @@ class DiffParsingTests(unittest.TestCase):
             "+++ b/CslibFrontier/Has Space.lean\t\n"
             "@@ -1,0 +2 @@\n"
             "+import all CslibFrontier.Bar\n"
+            'diff --git "a/CslibFrontier/Has \\"Quote\\" and Space.lean" '
+            '"b/CslibFrontier/Has \\"Quote\\" and Space.lean"\n'
+            '--- "a/CslibFrontier/Has \\"Quote\\" and Space.lean"\t\n'
+            '+++ "b/CslibFrontier/Has \\"Quote\\" and Space.lean"\t\n'
+            "@@ -3,0 +4,2 @@\n"
+            "+def q : Nat := by\n"
+            "+  exact 0\n"
         )
         self.assertEqual(
-            cta._parse_diff_added_ranges(diff_full),
+            cta._parse_diff(diff_full).ranges_by_file,
             {
                 'CslibFrontier/a"b\\c.lean': [(6, 6)],
                 "CslibFrontier/Has Space.lean": [(2, 2)],
+                'CslibFrontier/Has "Quote" and Space.lean': [(4, 5)],
             },
         )
+
+    def test_unquote_git_path_strips_trailing_tab_and_timestamp(self) -> None:
+        self.assertEqual(
+            cta._unquote_git_path('"b/CslibFrontier/Has \\"Quote\\" and Space.lean"\t'),
+            'b/CslibFrontier/Has "Quote" and Space.lean',
+        )
+        self.assertEqual(
+            cta._unquote_git_path('"b/CslibFrontier/\\303\\211 gal.lean"\t2026-12-04 00:00:00'),
+            "b/CslibFrontier/É gal.lean",
+        )
+
+    def test_added_column_zero_plus_plus_does_not_drop_later_hunks(self) -> None:
+        diff_text = (
+            "diff --git a/CslibFrontier/A.lean b/CslibFrontier/A.lean\n"
+            "--- a/CslibFrontier/A.lean\n"
+            "+++ b/CslibFrontier/A.lean\n"
+            "@@ -2,0 +3,1 @@\n"
+            '+++ "b"\n'
+            "@@ -12,0 +14,2 @@\n"
+            "+def bad : Nat := by\n"
+            "+  exact 0\n"
+        )
+        parsed = cta._parse_diff(diff_text)
+        self.assertEqual(
+            parsed.ranges_by_file,
+            {"CslibFrontier/A.lean": [(3, 3), (14, 15)]},
+        )
+        self.assertEqual(parsed.hunk_files, frozenset({"CslibFrontier/A.lean"}))
 
 
 class GitAndCLITests(unittest.TestCase):
@@ -627,6 +825,62 @@ class GitAndCLITests(unittest.TestCase):
             self.assertIn("Incomplete coverage", out_hunk)
             self.assertIn("no interpretable patch hunks were parsed", out_hunk)
             self.assertNotIn("No `CslibFrontier/` file added or modified", out_hunk)
+
+    def test_mnemonic_prefix_quoted_space_col0_plus_plus_and_missing_space_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_repo(tmp)
+            # Enable diff.mnemonicPrefix to verify `--src-prefix=a/ --dst-prefix=b/` overrides it.
+            git("config", "diff.mnemonicPrefix", "true")
+
+            col0_file = repo / "CslibFrontier" / "ColZero.lean"
+            base_lines = [HEADER + 'def s : String := "a"\n'] + [
+                f"theorem pad{i} : True := trivial\n" for i in range(12)
+            ]
+            col0_file.write_text("".join(base_lines), encoding="utf-8")
+
+            quoted_space = repo / "CslibFrontier" / 'Has "Quote" and Space.lean'
+            quoted_space.write_text(HEADER + "theorem base : True := trivial\n", encoding="utf-8")
+
+            plain_space = repo / "CslibFrontier" / "Has Space.lean"
+            plain_space.write_text(HEADER + "theorem plain : True := trivial\n", encoding="utf-8")
+
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Hunk 1 adds column-0 `++ "b"` (diff emits `+++ "b"`); hunk 2 adds `def bad := by`.
+            updated_lines = (
+                [HEADER + 'def s : String := "a"\n++ "b"\n']
+                + [f"theorem pad{i} : True := trivial\n" for i in range(12)]
+                + ["def bad : Nat := by\n  exact 0\n"]
+            )
+            col0_file.write_text("".join(updated_lines), encoding="utf-8")
+
+            # Modify C-quoted space path so Git emits `+++ "b/..."\t`.
+            quoted_space.write_text(
+                HEADER + "theorem base : True := trivial\ndef badQ : Nat := by\n  exact 0\n",
+                encoding="utf-8",
+            )
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cta.main(["--base", c1, "--root", str(repo)])
+            self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertNotIn("Incomplete coverage", out)
+            self.assertIn("CslibFrontier/ColZero.lean", out)
+            self.assertIn("bad", out)
+            self.assertIn('CslibFrontier/Has "Quote" and Space.lean', out)
+            self.assertIn("badQ", out)
+
+            # `_batch_read_commit_files` must not crash when a missing path contains spaces.
+            batch = cta._batch_read_commit_files(
+                repo,
+                c1,
+                ["CslibFrontier/Has Space.lean", "CslibFrontier/Missing Path With Spaces.lean"],
+            )
+            self.assertIn("CslibFrontier/Has Space.lean", batch)
+            self.assertNotIn("CslibFrontier/Missing Path With Spaces.lean", batch)
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
