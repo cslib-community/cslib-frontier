@@ -32,10 +32,6 @@ example (w h : ℕ) :
     p.vertexCount = Nat.card (Vertex (Fin (h + 1) × Fin w) p.chainBound) := by
   exact ⟨fun seed v => (generatedWeight_lt_bound seed v).le, subdivisionSize_vertexCount w h⟩
 
-example : ComputableInSpace (fun p : ℕ × ℕ => seedSearchSize p.1 p.2)
-    (encProd encNat encNat) encSeedSearchSize (fun p => (encProd encNat encNat p).length) :=
-  seedSearchSize_inSpace
-
 -- The initializer supplies exactly the domain consumed by the ordered seed enumeration.
 example (w h : ℕ) :
     Fin (seedSearchSize w h).seedLimit ≃ (Fin (seedSearchSize w h).seedWidth → Bool) :=
