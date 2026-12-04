@@ -1300,6 +1300,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Logics.Propositional.Parity.DepthThree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
 public import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
@@ -11508,6 +11509,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Inequality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick
+public import CslibFrontier.Crypto.Protocols.DHPSI.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DiscreteLog
 public import CslibFrontier.Computability.MCSP.PartialHardness.Soundness
