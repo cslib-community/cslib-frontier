@@ -29,6 +29,7 @@ and order finding ([Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 
 ## Main results
 
 * `exists_nat_div_nat_btwn`: a fraction of naturals between two distinct nonnegative values.
+* `Nat.mul_add_mul_le_mul_iff_div_mul_le_sub`: a natural comparison for a rational threshold.
 * `Rat.one_div_mul_den_le_abs_sub`: two distinct rationals `q ≠ r` satisfy
   `1 / (q.den * r.den) ≤ |q - r|`.
 * `Rat.one_div_sq_le_abs_sub_of_den_le`, `Rat.one_div_sq_lt_abs_sub_of_den_le_of_den_lt`: separation
@@ -58,6 +59,15 @@ theorem exists_nat_div_nat_btwn {K : Type*} [Field K] [LinearOrder K]
     conv_lhs => rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.mpr hr), Int.cast_natCast]
   rw [he] at har hrb
   exact ⟨r.num.toNat, r.den, r.den_pos, har, hrb⟩
+
+/-- A threshold comparison with a positive natural denominator can be decided on naturals
+by clearing the denominator and moving the subtracted term to the left. -/
+theorem Nat.mul_add_mul_le_mul_iff_div_mul_le_sub {K : Type*} [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] {a b n u : ℕ} (hb : 0 < b) :
+    a * n + b * u ≤ b * n ↔ (a : K) / b * n ≤ (n : K) - u := by
+  rw [← Nat.cast_le (α := K), Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_mul,
+    div_mul_eq_mul_div, div_le_iff₀ (Nat.cast_pos.mpr hb), sub_mul, le_sub_iff_add_le]
+  simp only [mul_comm (n : K) (b : K), mul_comm (u : K) (b : K)]
 
 namespace Rat
 

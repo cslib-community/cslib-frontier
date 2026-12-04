@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import Mathlib.Data.Finset.Sort
 
 /-!
@@ -22,13 +25,15 @@ Given a branch bit and coefficient mask, the transition computes the selected
 label, records the parent frame for later query routing, and returns the ordered
 basis of the child. The row coefficients range over the parent suffix, and the
 column coefficients range over the prefix ending just before the fallback vector.
+The sampled transition draws the branch bit and then exactly one bit per label
+coordinate.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open Module Turing.MultiTapeTM
+open Module Probability Turing.MultiTapeTM
 
 /-- The frame for routing back to the parent and the basis for proceeding to the child. -/
 structure ReedSolomonPathStep where
@@ -55,6 +60,29 @@ def reedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
   ⟨⟨parent, row, label⟩,
     if row then reedSolomonRowBasisWords parent label else reedSolomonColumnBasisWords table parent⟩
 
+/-- The raw transition records its parent, bounds the choice word by the requested width,
+and shrinks a nonterminal basis. Every child word fits within a shared bound on the inputs.
+These bounds require neither an independent basis nor a valid field table. -/
+theorem reedSolomonPathStep_bounds (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (row : Bool) (mask : List Bool) {wordBound : ℕ}
+    (hparent : ∀ word ∈ parent, word.length ≤ wordBound)
+    (hwidth : width ≤ wordBound) (htable : table.length ≤ wordBound) :
+    let step := reedSolomonPathStep width table parent row mask
+    step.frame.parent = parent ∧ step.frame.choice.length ≤ width ∧
+      step.child.length ≤ parent.length / 2 + 3 ∧
+      ∀ word ∈ step.child, word.length ≤ wordBound := by
+  refine ⟨rfl, BitString.length_listXorSelected_le _ _ _, ?_⟩
+  dsimp only [reedSolomonPathStep]
+  split
+  · rw [length_reedSolomonRowBasisWords]
+    refine ⟨Nat.add_le_add_right (Nat.min_le_left _ _) 1, fun _ hword => ?_⟩
+    exact length_le_of_mem_reedSolomonRowBasisWords parent _ hparent
+      ((BitString.length_listXorSelected_le _ _ _).trans hwidth) hword
+  · rw [length_reedSolomonColumnBasisWords]
+    refine ⟨by omega, fun _ hword => ?_⟩
+    exact (length_le_of_mem_reedSolomonColumnBasisWords table parent hparent hword).trans
+      (max_le htable le_rfl)
+
 open ComputableInPolyTime in
 /-- The encoded transition is polynomial time in the supplied unary width, multiplication
 table, framed parent basis, branch bit and mask. -/
@@ -77,6 +105,69 @@ theorem computableInPolyTime_reedSolomonPathStep {γ : Type} {input : γ ↪ Lis
     (ReedSolomonPathFrame.enc_mk_polyTime hparent hrow hlabel)
     (ite hrow (computableInPolyTime_reedSolomonRowBasisWords hparent hlabel)
       (computableInPolyTime_reedSolomonColumnBasisWords htable hparent))
+
+private def reedSolomonMaskLength (parentSize : ℕ) (row : Bool) : ℕ :=
+  if row then parentSize - parentSize / 2 else min (parentSize / 2 + 2) parentSize
+
+/-- Draw the branch and all its label coefficients using fair bits, then run one encoded
+descent step. The caller decides whether the current basis is already terminal. -/
+noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) : ProbComp ReedSolomonPathStep := do
+  let row ← ProbComp.uniform Bool
+  (reedSolomonPathStep width table parent row) <$>
+    BitString.sampleList (reedSolomonMaskLength parent.length row)
+
+/-- Every supported sample is a deterministic transition for some branch and mask. -/
+theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List (List Bool))}
+    {parent : List (List Bool)} {step : ReedSolomonPathStep}
+    (h : step ∈ (ProbComp.eval (sampleReedSolomonPathStep width table parent)).support) :
+    ∃ (row : Bool) (mask : List Bool), step = reedSolomonPathStep width table parent row mask := by
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+  obtain ⟨row, _, mask, _, hstep⟩ := h
+  exact ⟨row, mask, hstep.symm⟩
+
+open ComputableInPolyTime in
+/-- Sampling a transition is strict PPT in the supplied unary width, multiplication table
+and framed parent basis. -/
+theorem isPPTOn_sampleReedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hparent : ComputableInPolyTime parent input (encList encBits)) :
+    IsPPTOn input ReedSolomonPathStep.enc
+      (fun x => sampleReedSolomonPathStep (width x) (table x) (parent x)) := by
+  unfold sampleReedSolomonPathStep
+  apply (isPPTOn_uniform_bool input).bind_with
+  let encBranch := encProd input encBool
+  have hsize := ((length_list encBits).comp hparent).comp (fst input encBool)
+  have hhalf := (unary_div_const 2).comp hsize
+  have hcount : ComputableInPolyTime
+      (fun p : γ × Bool => reedSolomonMaskLength (parent p.1).length p.2) encBranch encUnary :=
+    ite (snd input encBool) (unary_sub' hsize hhalf)
+      (unary_min.comp ((unary_add.comp (hhalf.prod (const 2))).prod hsize))
+  have hargs := fst encBranch encBits
+  have hroot := (fst input encBool).comp hargs
+  exact IsPPTOn.of_seeded hcount
+    (computableInPolyTime_reedSolomonPathStep (hwidth.comp hroot) (htable.comp hroot)
+      (hparent.comp hroot) ((snd input encBool).comp hargs) (snd encBranch encBits))
+
+/-- The transition uses one branch bit and at most the larger of the two mask lengths.
+Each draw is charged at the cost of a binary request. -/
+theorem isCostBounded_sampleReedSolomonPathStep (cost : ℕ → ℕ) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) :
+    OracleComp.IsCostBounded cost (sampleReedSolomonPathStep width table parent)
+      ((1 + max (parent.length - parent.length / 2) (min (parent.length / 2 + 2) parent.length)) *
+        cost 1) := by
+  have hcoin : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query 1)
+  unfold sampleReedSolomonPathStep
+  rw [Nat.add_mul, Nat.one_mul]
+  refine hcoin.bind fun row => (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+  refine (BitString.isCostBounded_sampleList cost _).mono (Nat.mul_le_mul_right _ ?_)
+  cases row
+  · exact Nat.le_max_right _ _
+  · exact Nat.le_max_left _ _
 
 private theorem ofFn_orderEmbOfFin_Ici {α : Type*} {k : ℕ} (cut : Fin k) (values : Fin k → α) :
     List.ofFn (values ∘ (Finset.Ici cut).orderEmbOfFin rfl) = (List.ofFn values).drop cut := by
@@ -151,6 +242,61 @@ theorem reedSolomonPathStep_column_of_basis [FiniteDimensional (ZMod 2) F]
   simp only [Function.comp_def, ← AdditiveReedSolomonPath.coe_basisSpanIndices_apply hv]
   rw [BinaryField.listXorSelected_basisEquivBits]
   exact ⟨rfl, reedSolomonColumnBasisWords_of_basis B htable v hv hk⟩
+
+/-- The encoded sampler has the same joint law of branch and label as the typed sampler
+at an internal node. The label is represented in the ambient bit basis. -/
+theorem eval_sampleReedSolomonPathStep_choice [FiniteDimensional (ZMod 2) F]
+    (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
+    (hk : 7 ≤ k) :
+    let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
+    let parent := List.ofFn (encode ∘ v)
+    let rowBasis := AdditiveReedSolomonPath.basisSpanIndices hv
+      (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
+    let columnBasis := AdditiveReedSolomonPath.basisSpanIndices hv
+      (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k))
+    (ProbComp.eval (sampleReedSolomonPathStep n table parent)).map
+        (fun step => (step.frame.row, step.frame.choice)) =
+      (ProbComp.eval (ProbComp.uniform Bool)).bind fun row =>
+        if row then (ProbComp.eval (AdditiveReedSolomonPath.uniformBasisBits rowBasis)).map
+          (fun label => (true, encode label.val))
+        else (ProbComp.eval (AdditiveReedSolomonPath.uniformBasisBits columnBasis)).map
+          (fun label => (false, encode label.val)) := by
+  let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
+  let parent := List.ofFn (encode ∘ v)
+  let project := fun step : ReedSolomonPathStep => (step.frame.row, step.frame.choice)
+  have branch {d : ℕ} {S : Submodule (ZMod 2) F} (basis : Basis (Fin d) (ZMod 2) S)
+      (row : Bool) (hcount : reedSolomonMaskLength parent.length row = d)
+      (hlabel : ∀ mask : BitString d,
+        (reedSolomonPathStep n table parent row (List.ofFn mask)).frame.choice =
+          encode ((BinaryField.basisEquivBits basis).symm mask).val) :
+      (ProbComp.eval (BitString.sampleList (reedSolomonMaskLength parent.length row))).map
+          (project ∘ reedSolomonPathStep n table parent row) =
+        (ProbComp.eval (AdditiveReedSolomonPath.uniformBasisBits basis)).map
+          (fun label => (row, encode label.val)) := by
+    simp only [hcount, AdditiveReedSolomonPath.uniformBasisBits, ProbComp.eval_freeMMap,
+      BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
+    congr 1
+    funext mask
+    change (row, (reedSolomonPathStep n table parent row (List.ofFn mask)).frame.choice) =
+      (row, encode (BinaryField.fieldOfBits basis (List.ofFn mask)).val)
+    rw [hlabel, BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm]
+  dsimp only
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.map_bind, PMF.map_comp]
+  congr 1
+  funext row
+  cases row
+  · have hcount : reedSolomonMaskLength parent.length false =
+        (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k)).card := by
+      simp [parent, reedSolomonMaskLength, Fin.card_Iio, min_eq_left (by omega : k / 2 + 2 ≤ k)]
+    exact branch _ false hcount fun mask =>
+      (reedSolomonPathStep_column_of_basis B htable v hv (by omega) mask).1
+  · have hcount : reedSolomonMaskLength parent.length true =
+        (Finset.Ici (⟨k / 2, by omega⟩ : Fin k)).card := by
+      simp [parent, reedSolomonMaskLength, Fin.card_Ici]
+    exact branch _ true hcount fun mask =>
+      (reedSolomonPathStep_row_of_basis B table v hv (by omega) mask).1
 
 end Typed
 
