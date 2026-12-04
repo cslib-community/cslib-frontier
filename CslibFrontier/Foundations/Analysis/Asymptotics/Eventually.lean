@@ -15,15 +15,18 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Eventual inequalities from little-o bounds on `ℕ`
+# Eventual inequalities from little-o bounds
 
 Small zero-meta combinators for extracting eventual real inequalities from `=o[atTop]` hypotheses on
 `ℕ → ℝ` without repeating `Real.norm_eq_abs`, `Nat.abs_cast`, `le_abs_self`, and ceiling-threshold
-arithmetic across asymptotic lower-bound proofs.
+arithmetic across asymptotic lower-bound proofs. For natural-valued functions over an arbitrary
+filter, the floor-quotient bound handles both scaling and casting.
 
 ## Main results
 
 * `Asymptotics.IsLittleO.eventually_le_mul`: `f =o[atTop] (n : ℝ)` yields `∀ᶠ n, f n ≤ ε * n`.
+* `Asymptotics.IsLittleO.eventually_nat_mul_le_div`: a fixed positive divisor preserves
+  eventual natural-number domination.
 * `Asymptotics.IsLittleO.logb`: changing from `Real.log` to `Real.logb b` preserves `=o`.
 * `Asymptotics.IsLittleO.of_eventually_le`: a nonnegative sequence eventually dominated by a `=o`
   sequence is `=o`.
