@@ -7,10 +7,10 @@ name: Daily lint
 # A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
 # branch it is started on and opens no issue.
 #
-# The run also prints the whole-library security-premise, reduction-witness and named-assumption
-# reports, which no run of lean_action_ci.yml prints: pull requests check the modules they change,
-# and what the reports list has already passed the pull request and its merge group. The reports
-# never fail the run and never open the issue.
+# The run also prints the whole-library security-premise, reduction-witness, named-assumption and
+# headline meaning-hash staleness reports, which no run of lean_action_ci.yml prints: pull requests
+# check the modules they change, and what the reports list has already passed the pull request and
+# its merge group. The reports never fail the run and never open the issue.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -95,6 +95,12 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
         run: python3 -B scripts/check_hardness_assumptions.py --report
+      # Pure-source report: needs no Lean build, runs even if build/lint failed, and never fails
+      # the job.
+      - name: "Headline meaning-hash staleness report"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 -B scripts/audit_packet.py --check-stale
       # One open issue at a time: later failures comment on it until someone closes it.
       - name: Open or update the failure issue
         if: failure() && github.event_name == 'schedule'

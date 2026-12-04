@@ -145,9 +145,13 @@ python3 scripts/audit_packet.py --id subexponential-sat      # packet by registr
 python3 scripts/audit_packet.py --theorem GapIndependentSet_npHard --depth 2
 python3 scripts/audit_packet.py --module CslibFrontier.Computability.PCP.Approximation.IndependentSet
 python3 scripts/audit_packet.py --id accepted-certificate-measure --compiled  # include .olean types
+python3 scripts/audit_packet.py --check-stale                # report drifted headline meaning hashes
+python3 scripts/audit_packet.py --update-hashes              # refresh results/meaning_hashes.json
+python3 scripts/audit_packet.py --update-hashes --id subexponential-sat  # refresh one audited slug
 ```
 
-Each packet combines (1) explicit human-versus-agent review status, module/registry `#L` links,
+Each packet combines (1) explicit human-versus-agent review status, deterministic meaning-hash
+freshness status, module/registry `#L` links,
 and downstream library reach; (2) verbatim `references.bib` entries with DOI/arXiv/ePrint links,
 edition-pinning notes, matching [sources.md](../manual/sources.md) entries and textbook-audit rows;
 (3) theorem docstrings, signatures, active `variable` binders and a hypothesis table for
@@ -158,6 +162,14 @@ hits, nearby `CslibFrontierTests/` witnesses and `scope`; and (6) a pasteable ch
 the six-point correspondence check of [policy/statements.md](../policy/statements.md). It falls
 back to reading `CslibFrontierResults/` from source when `--from-source` is passed or build outputs
 are absent.
+
+[meaning_hashes.json](meaning_hashes.json) records a deterministic SHA-256 meaning-hash snapshot for
+each registered headline over its normalized theorem signature(s), active `variable` binders, and
+transitive opened definitions up to `--depth` (default `2`), stripping comments, docstrings,
+formatting whitespace, and theorem proof bodies. `--check-stale` (exiting `0` by default, or `1`
+with `--fail-on-stale`) compares live source against this baseline and names the exact changed
+signature or upstream definitions; `--queue` boosts stale headlines to the top of the audit queue,
+and `--update-hashes [--id SLUG ...]` refreshes the snapshot after delta source checks.
 
 The generated Markdown contains declaration links into the API documentation, scope notes,
 recorded source theorem names or numbers, additional locators and bibliography links. Links

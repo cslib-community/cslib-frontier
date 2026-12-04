@@ -556,6 +556,345 @@ Dan Boneh and Victor Shoup. https://crypto.example.org/book_0_6.pdf . Checked Th
         self.assertEqual(pkt["theorems"][0]["name"], "Cslib.Crypto.widget_client_cor")
         self.assertEqual(pkt["location"]["module"], "CslibFrontier.Crypto.Client")
 
+    def test_normalize_lean_meaning_strips_comments_docstrings_whitespace_and_preserves_tokens(self):
+        raw = """/-! Module header doc -/
+/-- Declaration docstring
+    with /- nested block comment -/ inside -/
+theorem   foo  (x' : ℕ)  -- trailing line comment
+    /- outer /- inner -/ still outer -/
+    (s : String := "keep  -- not a comment /- also not -/")
+    (r : String := r#"raw -- kept"#)
+    (c : Char := '"') :
+    x'  +  1  >  0"""
+        expected = (
+            'theorem foo (x\' : ℕ) (s : String := "keep  -- not a comment /- also not -/") '
+            '(r : String := r#"raw -- kept"#) (c : Char := \'"\') : x\' + 1 > 0'
+        )
+        self.assertEqual(ap.normalize_lean_meaning(raw), expected)
+        # Adjacent tokens separated by a comment do not fuse.
+        self.assertEqual(ap.normalize_lean_meaning("foo/- c -/bar"), "foo bar")
+        self.assertEqual(ap.normalize_lean_meaning("foo-- c\nbar"), "foo bar")
+        # Semantic token changes are preserved.
+        self.assertNotEqual(
+            ap.normalize_lean_meaning("def WidgetHard (n : ℕ) : Prop := n > 0"),
+            ap.normalize_lean_meaning("def WidgetHard (n : ℕ) : Prop := n > 1"),
+        )
+
+    def test_compute_meaning_hash_pure_stability_and_sensitivity(self):
+        sig_v1 = """/-- Old doc -/
+theorem demo (n : ℕ) :
+    let m := n + 1
+    m > 0 := by
+  omega"""
+        sig_v2 = """/-- Completely rewritten docstring with [SomeCitation2026] -/
+theorem   demo   (n : ℕ)  -- inline note
+  : let m := n + 1
+    m > 0 := by
+  -- completely different proof body
+  simpa using Nat.succ_pos n"""
+        sig_where_v1 = "theorem demo2 : MyProp where\n  witness := 0"
+        sig_where_v2 = "theorem demo2 : MyProp where\n  witness := 42  -- different proof witness"
+        defs_a = [
+            ("Cslib.Demo.A", "def A (x : ℕ) := x + 1  -- comment"),
+            ("Cslib.Demo.B", "/-- doc -/\nstructure B where\n  /-- field doc -/\n  k : ℕ"),
+        ]
+        defs_b = [
+            ("Cslib.Demo.B", "structure  B  where\n  k : ℕ  /- reworded -/"),
+            ("Cslib.Demo.A", "def A (x : ℕ) :=\n  x + 1"),
+        ]
+
+        h1 = ap.compute_meaning_hash(sig_v1, ["(κ : ℕ)"], defs_a)
+        h2 = ap.compute_meaning_hash(sig_v2, ["  (κ : ℕ)  -- sec comment"], defs_b)
+        self.assertEqual(h1["meaning_hash"], h2["meaning_hash"])
+        self.assertEqual(h1["sig_hash"], h2["sig_hash"])
+        self.assertEqual(h1["deps"], h2["deps"])
+        self.assertEqual(len(h1["meaning_hash"]), 64)
+        self.assertEqual(h1["short_hash"], h1["meaning_hash"][:16])
+        self.assertEqual(len(h1["sig_hash"]), 16)
+        self.assertEqual(list(h1["deps"].keys()), ["Cslib.Demo.A", "Cslib.Demo.B"])
+
+        # Proof after `where` is excluded.
+        self.assertEqual(
+            ap.compute_meaning_hash(sig_where_v1, [], {})["meaning_hash"],
+            ap.compute_meaning_hash(sig_where_v2, [], {})["meaning_hash"],
+        )
+
+        # Changing `let m := n + 1` inside the statement (before proof `:=`) invalidates the hash.
+        sig_let_changed = sig_v1.replace("let m := n + 1", "let m := n + 2")
+        h_let = ap.compute_meaning_hash(sig_let_changed, ["(κ : ℕ)"], defs_a)
+        self.assertNotEqual(h_let["meaning_hash"], h1["meaning_hash"])
+        self.assertNotEqual(h_let["sig_hash"], h1["sig_hash"])
+
+        # Changing active section variable invalidates sig_hash and meaning_hash.
+        h_var = ap.compute_meaning_hash(sig_v1, ["(κ : ℤ)"], defs_a)
+        self.assertNotEqual(h_var["meaning_hash"], h1["meaning_hash"])
+        self.assertNotEqual(h_var["sig_hash"], h1["sig_hash"])
+
+        # Changing one opened def changes meaning_hash and only that dep's hash.
+        defs_mut = dict(defs_a)
+        defs_mut["Cslib.Demo.A"] = "def A (x : ℕ) := x + 2"
+        h_dep = ap.compute_meaning_hash(sig_v1, ["(κ : ℕ)"], defs_mut)
+        self.assertNotEqual(h_dep["meaning_hash"], h1["meaning_hash"])
+        self.assertEqual(h_dep["sig_hash"], h1["sig_hash"])
+        self.assertNotEqual(h_dep["deps"]["Cslib.Demo.A"], h1["deps"]["Cslib.Demo.A"])
+        self.assertEqual(h_dep["deps"]["Cslib.Demo.B"], h1["deps"]["Cslib.Demo.B"])
+
+    def _run_cli(self, argv: list[str]) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = ap.main(argv, root=self.root)
+        return rc, buf.getvalue()
+
+    def test_meaning_hash_staleness_lifecycle_and_exact_dependency_reporting(self):
+        # 1. Before baseline exists: packet header shows `unrecorded`; `--check-stale` reports unrecorded.
+        rc, md_unrec = self._run_cli(["--id", "widget-security", "--from-source"])
+        self.assertEqual(rc, 0)
+        self.assertIn("- **Meaning hash:** `", md_unrec)
+        self.assertIn("(unrecorded)", md_unrec)
+
+        rc, raw_unrec = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
+        self.assertEqual(rc, 0)  # no stale entries, only unrecorded
+        rep0 = json.loads(raw_unrec)
+        self.assertFalse(rep0["hashes_file_exists"])
+        self.assertEqual(rep0["stale"], [])
+        self.assertEqual(
+            [u["id"] for u in rep0["unrecorded"]], ["widget-original-note", "widget-security"]
+        )
+
+        # 2. Generate baseline snapshot with `--update-hashes`.
+        rc, upd_out = self._run_cli(["--update-hashes"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Wrote 2 meaning hashes", upd_out)
+        hashes_path = self.root / "results/meaning_hashes.json"
+        self.assertTrue(hashes_path.is_file())
+        snapshot = json.loads(hashes_path.read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["schema_version"], 1)
+        self.assertEqual(snapshot["depth"], 2)
+        self.assertEqual(list(snapshot["entries"].keys()), ["widget-original-note", "widget-security"])
+        ws_snap = snapshot["entries"]["widget-security"]
+        self.assertEqual(ws_snap["theorem"], "Cslib.Crypto.widget_secure")
+        self.assertEqual(ws_snap["module"], "CslibFrontier.Crypto.Widget")
+        self.assertEqual(len(ws_snap["meaning_hash"]), 64)
+        self.assertEqual(len(ws_snap["sig_hash"]), 16)
+        self.assertIn("Cslib.Crypto.WidgetSeed", ws_snap["deps"])
+
+        # Fresh check passes with 0 stale / 0 unrecorded / 0 removed.
+        rc, raw_fresh = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
+        self.assertEqual(rc, 0)
+        rep_fresh = json.loads(raw_fresh)
+        self.assertEqual(rep_fresh["fresh"], 2)
+        self.assertEqual(rep_fresh["stale"], [])
+        self.assertEqual(rep_fresh["unrecorded"], [])
+        self.assertEqual(rep_fresh["removed"], [])
+
+        # Packet header shows `fresh` at depth 2 and flags depth mismatch at depth 1.
+        rc, md_fresh = self._run_cli(["--id", "widget-security", "--from-source"])
+        self.assertEqual(rc, 0)
+        self.assertIn(f"- **Meaning hash:** `{ws_snap['meaning_hash'][:16]}` (fresh)", md_fresh)
+
+        rc, raw_d1 = self._run_cli(["--id", "widget-security", "--depth", "1", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(raw_d1)["meaning_hash"]["status"], "depth_mismatch")
+
+        # 3. Proof-body, docstring, comment, and whitespace edits keep hash IDENTICAL.
+        widget_path = self.root / "CslibFrontier/Crypto/Widget.lean"
+        base_path = self.root / "CslibFrontier/Crypto/Base.lean"
+        orig_widget = widget_path.read_text(encoding="utf-8")
+        orig_base = base_path.read_text(encoding="utf-8")
+
+        widget_path.write_text(
+            orig_widget.replace(
+                "/-- **Widget security** ([Alice2026, Theorem 4.2]). -/",
+                "/-- Rewritten docstring with /- nested comment -/ and details. -/",
+            ).replace(
+                "  intro _\n  exact ⟨⟨⟨[]⟩, false⟩, rfl⟩",
+                "  -- refactored proof body\n  intro hAdv\n  have _ := hAdv\n  refine ⟨⟨⟨[]⟩, false⟩, ?_⟩\n  rfl",
+            ).replace(
+                "/-- Hardness of breaking a widget family. -/",
+                "/-- Clarified hardness docstring. -/",
+            ),
+            encoding="utf-8",
+        )
+        base_path.write_text(
+            orig_base.replace(
+                "  bits : List Bool",
+                "  /-- Field docstring edit should not invalidate hash. -/\n  bits   :   List Bool  -- trailing",
+            ),
+            encoding="utf-8",
+        )
+        rc, raw_still_fresh = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(raw_still_fresh)["fresh"], 2)
+        self.assertEqual(json.loads(raw_still_fresh)["stale"], [])
+
+        # 4a. Theorem signature change invalidates `widget-security` and reports `theorem signature`.
+        widget_path.write_text(
+            orig_widget.replace(
+                "theorem widget_secure (A : WidgetInput → Bool) (hHard : WidgetHard κ) :",
+                "theorem widget_secure (A : WidgetInput → Bool) (hHard : WidgetHard κ) (hPos : κ > 0) :",
+            ),
+            encoding="utf-8",
+        )
+        rc, raw_sig_stale = self._run_cli(["--check-stale", "--json"])
+        self.assertEqual(rc, 0)  # advisory default exit 0
+        rep_sig = json.loads(raw_sig_stale)
+        self.assertEqual([s["id"] for s in rep_sig["stale"]], ["widget-security"])
+        self.assertTrue(rep_sig["stale"][0]["signature_changed"])
+        self.assertIn("theorem signature", rep_sig["stale"][0]["changed"])
+
+        rc_fail, _ = self._run_cli(["--check-stale", "--fail-on-stale"])
+        self.assertEqual(rc_fail, 1)
+
+        rc, md_stale_sig = self._run_cli(["--id", "widget-security", "--from-source"])
+        self.assertEqual(rc, 0)
+        self.assertIn("(STALE — changed: theorem signature)", md_stale_sig)
+        rc, json_stale_sig = self._run_cli(["--id", "widget-security", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        pkt_stale = json.loads(json_stale_sig)
+        self.assertEqual(pkt_stale["meaning_hash"]["status"], "stale")
+        self.assertIn(
+            "meaning_hash_stale", {f["code"] for f in pkt_stale["assurance"]["risk_flags"]}
+        )
+
+        # 4b. Depth-1 opened definition change (`WidgetHard`) invalidates both entries & names it.
+        widget_path.write_text(
+            orig_widget.replace("def WidgetHard (n : ℕ) : Prop := n > 0", "def WidgetHard (n : ℕ) : Prop := n > 1"),
+            encoding="utf-8",
+        )
+        rc, raw_d1_stale = self._run_cli(["--check-stale", "--json"])
+        self.assertEqual(rc, 0)
+        rep_d1 = json.loads(raw_d1_stale)
+        stale_by_id = {s["id"]: s for s in rep_d1["stale"]}
+        self.assertEqual(set(stale_by_id.keys()), {"widget-security", "widget-original-note"})
+        self.assertFalse(stale_by_id["widget-security"]["signature_changed"])
+        self.assertEqual(stale_by_id["widget-security"]["changed_deps"], ["Cslib.Crypto.WidgetHard"])
+        self.assertEqual(stale_by_id["widget-original-note"]["changed_deps"], ["Cslib.Crypto.WidgetHard"])
+
+        # Partial refresh (`--update-hashes --id widget-original-note`) updates ONLY that slug.
+        rc, _ = self._run_cli(["--update-hashes", "--id", "widget-original-note"])
+        self.assertEqual(rc, 0)
+        rc, raw_partial = self._run_cli(["--check-stale", "--json"])
+        self.assertEqual(rc, 0)
+        rep_partial = json.loads(raw_partial)
+        self.assertEqual(rep_partial["fresh"], 1)
+        self.assertEqual([s["id"] for s in rep_partial["stale"]], ["widget-security"])
+
+        # Restore Widget.lean and refresh full baseline before depth-2 check.
+        widget_path.write_text(orig_widget, encoding="utf-8")
+        base_path.write_text(orig_base, encoding="utf-8")
+        rc, _ = self._run_cli(["--update-hashes"])
+        self.assertEqual(rc, 0)
+
+        # 4c. Depth-2 transitive definition change (`WidgetSeed` in `Base.lean`) invalidates ONLY
+        # `widget-security` and names `Cslib.Crypto.WidgetSeed`.
+        base_path.write_text(
+            orig_base.replace(
+                "  bits : List Bool",
+                "  bits : List Bool\n  nonce : Nat",
+            ),
+            encoding="utf-8",
+        )
+        rc, raw_d2_stale = self._run_cli(["--check-stale", "--json"])
+        self.assertEqual(rc, 0)
+        rep_d2 = json.loads(raw_d2_stale)
+        self.assertEqual([s["id"] for s in rep_d2["stale"]], ["widget-security"])
+        self.assertEqual(rep_d2["stale"][0]["changed_deps"], ["Cslib.Crypto.WidgetSeed"])
+        self.assertFalse(rep_d2["stale"][0]["signature_changed"])
+
+        rc, md_d2 = self._run_cli(["--id", "widget-security", "--from-source"])
+        self.assertEqual(rc, 0)
+        self.assertIn("(STALE — changed: Cslib.Crypto.WidgetSeed)", md_d2)
+
+        # 5. Custom `--hashes-file` reports unrecorded and removed entries cleanly.
+        custom_hashes = self.root / "custom_hashes.json"
+        custom_payload = {
+            "schema_version": 1,
+            "depth": 2,
+            "entries": {
+                "widget-security": snapshot["entries"]["widget-security"],
+                "deleted-headline": {
+                    "theorem": "Cslib.Crypto.deleted_thm",
+                    "module": "CslibFrontier.Crypto.Deleted",
+                    "meaning_hash": "0" * 64,
+                    "sig_hash": "0" * 16,
+                    "deps": {},
+                },
+            },
+        }
+        custom_hashes.write_text(json.dumps(custom_payload, indent=2), encoding="utf-8")
+        rc, raw_custom = self._run_cli(
+            ["--check-stale", "--hashes-file", str(custom_hashes), "--json"]
+        )
+        self.assertEqual(rc, 0)
+        rep_custom = json.loads(raw_custom)
+        self.assertEqual([s["id"] for s in rep_custom["stale"]], ["widget-security"])
+        self.assertEqual([u["id"] for u in rep_custom["unrecorded"]], ["widget-original-note"])
+        self.assertEqual([r["id"] for r in rep_custom["removed"]], ["deleted-headline"])
+
+    def test_queue_surfaces_stale_headlines_at_top_including_human_reviewed(self):
+        # Establish baseline where `widget-security` ranks #1 and `widget-original-note` ranks #2.
+        rc, _ = self._run_cli(["--update-hashes"])
+        self.assertEqual(rc, 0)
+        rc, q_before_raw = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        q_before = json.loads(q_before_raw)
+        self.assertEqual([r["id"] for r in q_before["queue"]], ["widget-security", "widget-original-note"])
+        self.assertEqual(q_before["stale_in_queue"], 0)
+
+        # Make ONLY the lower-ranked `widget-original-note` stale by changing its theorem signature.
+        client_path = self.root / "CslibFrontier/Crypto/Client.lean"
+        orig_client = client_path.read_text(encoding="utf-8")
+        client_path.write_text(
+            orig_client.replace(
+                "theorem widget_client_cor : Cslib.Crypto.WidgetHard 1 := by decide",
+                "theorem widget_client_cor : Cslib.Crypto.WidgetHard 2 := by decide",
+            ),
+            encoding="utf-8",
+        )
+        rc, q_after_raw = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        q_after = json.loads(q_after_raw)
+        self.assertEqual(q_after["stale_in_queue"], 1)
+        self.assertEqual(q_after["queue"][0]["id"], "widget-original-note")
+        self.assertTrue(q_after["queue"][0]["stale"])
+        self.assertEqual(q_after["queue"][0]["meaning_hash_status"], "stale")
+        self.assertIn("theorem signature", q_after["queue"][0]["stale_changed"])
+
+        rc, q_md = self._run_cli(["--queue", "--top", "5", "--from-source"])
+        self.assertEqual(rc, 0)
+        self.assertIn("| Stale |", q_md)
+        self.assertIn("**STALE**", q_md)
+        self.assertIn("STALE meaning hash", q_md)
+
+        # A `human_reviewed` entry stays out of `--queue` while fresh, but re-enters when stale.
+        reg_path = self.root / "CslibFrontierResults/Entries/Widget.lean"
+        client_path.write_text(orig_client, encoding="utf-8")
+        reg_path.write_text(
+            reg_path.read_text(encoding="utf-8").replace(
+                '  scope := "Original concrete non-vacuity observation."',
+                '  review := .humanReviewed\n'
+                '  reviewNote := "Jane Doe, 2026-12-01, verified directly."\n'
+                '  scope := "Original concrete non-vacuity observation."',
+            ),
+            encoding="utf-8",
+        )
+        rc, _ = self._run_cli(["--update-hashes"])
+        self.assertEqual(rc, 0)
+        rc, q_human_fresh = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual([r["id"] for r in json.loads(q_human_fresh)["queue"]], ["widget-security"])
+
+        client_path.write_text(
+            orig_client.replace("WidgetHard 1", "WidgetHard 3"),
+            encoding="utf-8",
+        )
+        rc, q_human_stale = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
+        self.assertEqual(rc, 0)
+        q_hs = json.loads(q_human_stale)["queue"]
+        self.assertEqual(q_hs[0]["id"], "widget-original-note")
+        self.assertTrue(q_hs[0]["stale"])
+        self.assertEqual(q_hs[0]["review_status"], "human_reviewed")
+
     def test_real_repository_packet_smoke(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -573,6 +912,19 @@ Dan Boneh and Victor Shoup. https://crypto.example.org/book_0_6.pdf . Checked Th
         self.assertEqual(len(pkt["theorems"]), 2)
         self.assertTrue(all(t["start_line"] is not None for t in pkt["theorems"]))
         self.assertGreaterEqual(len(pkt["sources"]), 2)
+        self.assertEqual(len(pkt["meaning_hash"]["hash"]), 64)
+        self.assertEqual(pkt["meaning_hash"]["status"], "depth_mismatch")
+
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            rc2 = ap.main(
+                ["--id", "goldreich-fglss-constant-factor-hardness", "--from-source", "--json"],
+                root=ap.ROOT,
+            )
+        self.assertEqual(rc2, 0)
+        pkt2 = json.loads(buf2.getvalue())
+        self.assertEqual(pkt2["meaning_hash"]["status"], "fresh")
+        self.assertEqual(pkt2["meaning_hash"]["depth"], 2)
 
 
 if __name__ == "__main__":
