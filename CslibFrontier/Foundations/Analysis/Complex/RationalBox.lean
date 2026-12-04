@@ -253,9 +253,10 @@ private theorem le_roundUp (c q : ℚ) : q ≤ roundUp c q := by
   · rw [le_div_iff₀ hc]; exact Int.le_ceil _
   · exact le_rfl
 
-/-- The scale `2^(p - e)` for a bound `q`, where `e = log₂ |num q| - log₂ (den q)` (rounded
-down) is within one of `log₂ |q|`: rounding at this scale keeps about `p` significant bits of
-`q`. The choice affects only the width of the rounded box, never its soundness. -/
+/-- The scale `2^(p - e)` for a bound `q`, with `e = ⌊log₂ |num q|⌋ - ⌊log₂ (den q)⌋`. For a
+nonzero bound, `e` is within one of `log₂ |q|`, so rounding at this scale keeps about `p`
+significant bits of `q`; either rounding leaves `0` fixed, at every scale. The choice affects only
+the width of the rounded box, never its soundness. -/
 @[expose] def scale (p : ℕ) (q : ℚ) : ℚ :=
   let k : ℤ := (p : ℤ) - ((Nat.log2 q.num.natAbs : ℤ) - Nat.log2 q.den)
   if 0 ≤ k then ((2 ^ k.toNat : ℕ) : ℚ) else 1 / ((2 ^ (-k).toNat : ℕ) : ℚ)
