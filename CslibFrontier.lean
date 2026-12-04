@@ -11680,6 +11680,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryModulus
 public import CslibFrontier.Foundations.Data.List.OrderStatistic
 public import CslibFrontier.Crypto.Primitives.HQC.ByteField
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lookup
 public import CslibFrontier.Logics.Propositional.CNF.Restrict
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.CountStep
 public import CslibFrontier.GameTheory.UtilityGame.CompetitiveFacilityLocation
