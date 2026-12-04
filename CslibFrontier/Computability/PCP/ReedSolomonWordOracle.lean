@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import Mathlib.Data.List.GetD
 
 /-!
 # Word oracle interface for the additive Reed–Solomon verifier
@@ -124,8 +124,7 @@ theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪
     (hgraphY : ComputableInPolyTime graphY input encBits) :
     ComputableInPolyTime (fun a => reedSolomonTableRequest (pivots a) (x a) (y a) (graphY a))
       input (encProd encBool encBits) := by
-  have hvec := (map (of_finite (encIn := encBool) (encOut := encNat) Bool.toNat)).comp
-    ((bits_encList_polyTime encBool).1.comp hx)
+  have hvec := BinaryField.computableInPolyTime_boolToNatVector.comp hx
   have hspan := computableInPolyTime_inSpanBool.comp (((const 2).prod hpivots).prod hvec)
   have hcondition := bool_and.comp (hspan.prod (decide_eq' hy hgraphY))
   unfold reedSolomonTableRequest
@@ -148,13 +147,8 @@ theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
   classical
   have hlen : ((fieldBits B x).map Bool.toNat).length = n := by
     simp only [List.length_map, length_fieldBits]
-  have hvec : toZModVec 2 n ((fieldBits B x).map Bool.toNat) = B.equivFun x := by
-    funext i
-    rw [toZModVec_apply, List.getD_eq_getElem _ _ (hlen.symm ▸ i.isLt), List.getElem_map]
-    change (((List.ofFn (BinaryField.basisEquivBits B x))[i.val]'(by simp)).toNat : ZMod 2) = _
-    rw [List.getElem_ofFn]
-    change ((BitString.bitEquiv (B.equivFun x i)).toNat : ZMod 2) = _
-    exact BitString.bitEquiv.symm_apply_apply _
+  have hvec : toZModVec 2 n ((fieldBits B x).map Bool.toNat) = B.equivFun x :=
+    BinaryField.toZModVec_basisEquivBits B x
   have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L := by
     rw [inSpanBool_eq_true_iff (by decide) hpivots hlen, hvec, hspan,
       Submodule.mem_map_equiv, LinearEquiv.symm_apply_apply]
