@@ -8210,6 +8210,7 @@ public import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 public import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Conservation
 public import CslibFrontier.Crypto.Computational.Commitment.PublicOperations
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowSign
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Improve
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Rate

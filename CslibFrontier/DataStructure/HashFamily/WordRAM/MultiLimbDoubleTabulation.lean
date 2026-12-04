@@ -12,6 +12,8 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabu
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Tactic.Realize
 
@@ -74,7 +76,6 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open scoped Cslib.WordRAM
 open Cslib.DataStructure
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 open Finset
@@ -91,7 +92,7 @@ def evalMultiLimb (U w₀ R c_tab d b_char sStart L sOut : ℕ)
         (BitPackedDoubleTabulation.evalSalted U w₀ R c_tab d b_char b_char (2 ^ b_char) θ
           (⟨sStart + i, (Nat.add_lt_add_left h sStart).trans_le hs⟩, u)).val
       else 0) &&& (2 ^ sOut - 1),
-    Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos sOut) one_pos)⟩
+    Nat.and_two_pow_sub_one_lt _ sOut⟩
 
 /-- For `0 < b_char` and `k < sOut`, bit `k` of `evalMultiLimb` equals bit `k % b_char` of the
 `(sStart + k / b_char)`-th salted evaluation when `k / b_char < L`, and `false` otherwise. -/
@@ -232,23 +233,13 @@ private def evalMultiLimbStep (p : MultiLimbEnv × MultiLimbState) :
   let sVal ← pure (env.sStart + st.idx)
   let limb ← BitPackedDoubleTabulation.evalGenProg (env.hp, ((env.sBase, sVal), env.uVal))
   let bChar ← pure (BitPackedDoubleTabulation.hpBChar env.hp)
+  let maskB ← pure (BitPackedDoubleTabulation.hpMaskB env.hp)
   let sh ← pure (st.idx * bChar)
   let idxNext ← pure (st.idx + 1)
-  if sh < env.sOut then
-    let rem ← pure (env.sOut - sh)
-    if rem < bChar then
-      let oneV ← pure 1
-      let twoRem ← pure (oneV <<< rem)
-      let mask ← pure (twoRem - oneV)
-      let masked ← pure (limb &&& mask)
-      let shifted ← pure (masked <<< sh)
-      pure ⟨idxNext, st.acc ^^^ shifted⟩
-    else
-      let masked ← pure (limb &&& BitPackedDoubleTabulation.hpMaskB env.hp)
-      let shifted ← pure (masked <<< sh)
-      pure ⟨idxNext, st.acc ^^^ shifted⟩
-  else
-    pure ⟨idxNext, st.acc⟩
+  let zeroV ← pure 0
+  let rem ← if sh < env.sOut then pure (env.sOut - sh) else pure zeroV
+  let accNext ← MaskedLimbInsert.insertMaskedLimbProg ⟨bChar, maskB, rem, sh, st.acc, limb⟩
+  pure ⟨idxNext, accNext⟩
 
 private structure MultiLimbStepPre (w : ℕ) (p : MultiLimbEnv × MultiLimbState)
     (s : Memory.State) : Prop where
@@ -257,7 +248,6 @@ private structure MultiLimbStepPre (w : ℕ) (p : MultiLimbEnv × MultiLimbState
   sOutLt : p.1.sOut < w
   shiftFit : Fits w (p.2.idx * BitPackedDoubleTabulation.hpBChar p.1.hp)
   idxNextFit : Fits w (p.2.idx + 1)
-  accLt : p.2.acc < 2 ^ p.1.sOut
 
 private theorem memoryCost_evalMultiLimbStep (p : MultiLimbEnv × MultiLimbState)
     (s : Memory.State) :
@@ -266,7 +256,9 @@ private theorem memoryCost_evalMultiLimbStep (p : MultiLimbEnv × MultiLimbState
         (BitPackedDoubleTabulation.hpCTab p.1.hp + 2) := by
   unfold evalMultiLimbStep
   simp only [pure_bind, memoryCost_bind', BitPackedDoubleTabulation.memoryCost_evalGenProg]
-  split_ifs <;> simp only [memoryCost_pure, Nat.add_zero]
+  split_ifs <;>
+    simp only [memoryCost_bind', memoryCost_pure,
+      MaskedLimbInsert.memoryCost_insertMaskedLimbProg, Nat.add_zero]
 
 private theorem memoryCost_evalMultiLimbStep_pos (p : MultiLimbEnv × MultiLimbState)
     (s : Memory.State) :
@@ -279,34 +271,25 @@ private theorem realizes_evalMultiLimbStep :
       (appendWords encMultiLimbEnv encMultiLimbState) encMultiLimbState
       MultiLimbStepPre (fun _ _ => 0) := by
   unfold evalMultiLimbStep
-  realize [BitPackedDoubleTabulation.realizes_evalGen]
+  realize [BitPackedDoubleTabulation.realizes_evalGen,
+    MaskedLimbInsert.realizesBounded_insertMaskedLimb.toRealizes]
   all_goals
     rcases d with ⟨⟨hp, sBase, uVal, sStart, sOut⟩, ⟨idx, acc⟩⟩
-    obtain ⟨hevalPre, hsOutLt, hshFit, hidxNext, haccLt⟩ := h
+    obtain ⟨hevalPre, hsOutLt, hshFit, hidxNext⟩ := h
     obtain ⟨henv, hαLe, hsLt, huLe⟩ := hevalPre
     obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, hw, hw₀, hw₀Le, hbLt, hMLe, htopLt, hbotLt,
       hc1, hdLt, hfitSp, rfl⟩ := henv
     simp only [BitPackedDoubleTabulation.hpBChar_mk, BitPackedDoubleTabulation.hpPowB_mk,
-      BitPackedDoubleTabulation.hpMaskB_mk, Nat.one_shiftLeft] at *
-    have haccW : acc < 2 ^ w :=
-      haccLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two hsOutLt)
-    have hshiftMask : ∀ x take, idx * b_char + take ≤ sOut →
-        ((x &&& (2 ^ take - 1)) <<< (idx * b_char)) < 2 ^ w := fun x take hle =>
-      shiftLeft_lt_two_pow_of_lt
-        (Nat.and_lt_two_pow x (Nat.sub_lt (Nat.two_pow_pos take) one_pos)) (by omega)
+      BitPackedDoubleTabulation.hpMaskB_mk] at *
     first
     | exact hsLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two hbLt)
     | exact ⟨⟨w₀, R, c_tab, d_par, b_char, M_out, hw, hw₀, hw₀Le, hbLt, hMLe, htopLt, hbotLt,
         hc1, hdLt, hfitSp, rfl⟩, hαLe, hsLt, huLe⟩
     | exact hshFit
     | exact hidxNext
-    | exact Nat.one_lt_two_pow hw.ne'
-    | exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    | exact Nat.one_le_two_pow
-    | exact hshiftMask _ (sOut - idx * b_char) (by omega)
-    | exact Nat.xor_lt_two_pow haccW (hshiftMask _ (sOut - idx * b_char) (by omega))
-    | exact hshiftMask _ b_char (by omega)
-    | exact Nat.xor_lt_two_pow haccW (hshiftMask _ b_char (by omega))
+    | exact ⟨rfl, hbLt.le, fun hpos => by
+        dsimp only at hpos ⊢
+        omega⟩
     | omega
 
 private def rawLimb (env : MultiLimbEnv) (s : Memory.State) (i : ℕ) : ℕ :=
@@ -326,17 +309,23 @@ private theorem evalMultiLimbStep_eval {bChar : ℕ} (env : MultiLimbEnv)
   simp only [pure_bind]
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
     BitPackedDoubleTabulation.clientState_evalGenProg, hbEq, hmaskEq]
-  by_cases hsh : st.idx * bChar < env.sOut
-  · simp only [hsh, ↓reduceIte, reducedOutMask, reducedOutShift]
-    by_cases hrem : env.sOut - st.idx * bChar < bChar
-    · simp only [hrem, ↓reduceIte, Nat.min_eq_right hrem.le, Nat.one_shiftLeft]
-      exact ⟨rfl, rfl⟩
-    · simp only [hrem, ↓reduceIte, Nat.min_eq_left (Nat.le_of_not_lt hrem)]
-      exact ⟨rfl, rfl⟩
-  · have hzero : env.sOut - st.idx * bChar = 0 := Nat.sub_eq_zero_of_le (not_lt.mp hsh)
-    simp only [hsh, ↓reduceIte, reducedOutMask, reducedOutShift, hzero, Nat.min_zero,
-      pow_zero, Nat.sub_self, Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero]
-    exact ⟨rfl, rfl⟩
+  split_ifs with hsh
+  · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
+      MaskedLimbInsert.clientState_insertMaskedLimbProg,
+      MaskedLimbInsert.clientResult_insertMaskedLimbProg, StateTransitionSpec.clientState_pure,
+      StateTransitionSpec.clientResult_pure]
+    exact ⟨rfl, congrArg (MultiLimbState.mk (st.idx + 1))
+      (MaskedLimbInsert.insertMaskedLimb_eq_xor_reducedOut fun _ => rfl)⟩
+  · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
+      MaskedLimbInsert.clientState_insertMaskedLimbProg,
+      MaskedLimbInsert.clientResult_insertMaskedLimbProg, StateTransitionSpec.clientState_pure,
+      StateTransitionSpec.clientResult_pure]
+    refine ⟨rfl, congrArg (MultiLimbState.mk (st.idx + 1)) ?_⟩
+    have hzero : env.sOut - st.idx * bChar = 0 := Nat.sub_eq_zero_of_le (not_lt.mp hsh)
+    simpa only [hzero, rawLimb] using
+      MaskedLimbInsert.insertMaskedLimb_eq_xor_reducedOut (c := bChar) (b' := env.sOut)
+        (m := st.idx) (sh := st.idx * bChar) (acc := st.acc) (limb := rawLimb env s st.idx)
+        fun _ => rfl
 
 private theorem multiLimbLoop_safe {w : ℕ} {d : MultiLimbInput} {s : Memory.State}
     (hpre : MultiLimbPre w d s) :
@@ -354,8 +343,6 @@ private theorem multiLimbLoop_safe {w : ℕ} {d : MultiLimbInput} {s : Memory.St
     (fun rem st t ⟨hsum, haccEq, ht⟩ => ?_)
     ⟨Nat.zero_add _, by simp [packLimbs], rfl⟩
   subst t
-  have hacc : st.acc < 2 ^ d.sOut :=
-    haccEq ▸ Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos d.sOut) one_pos)
   have hsLt : d.sStart + st.idx < BitPackedDoubleTabulation.hpPowB d.hp := by
     have := hpre.saltsLe
     omega
@@ -367,7 +354,7 @@ private theorem multiLimbLoop_safe {w : ℕ} {d : MultiLimbInput} {s : Memory.St
     exact (by omega : st.idx + 1 ≤ 2 ^ b_char).trans_lt
       (Nat.pow_lt_pow_right Nat.one_lt_two hbLt)
   obtain ⟨hst, hres⟩ := evalMultiLimbStep_eval env hbEq hmaskEq st s
-  refine ⟨⟨⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩, hpre.sOutLt, hshFit, hidxFit, hacc⟩,
+  refine ⟨⟨⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩, hpre.sOutLt, hshFit, hidxFit⟩,
     ?_, ?_, hst⟩
   · rw [hres]
     dsimp only
@@ -457,7 +444,12 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         rw [validHistory_bind']
         refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg
           ⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩ hfr, ?_⟩
-        split_ifs <;> trivial
+        rw [BitPackedDoubleTabulation.clientState_evalGenProg]
+        split_ifs
+        · rw [validHistory_bind']
+          exact ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, trivial⟩
+        · rw [validHistory_bind']
+          exact ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, trivial⟩
       obtain ⟨hstStep, hresStep⟩ := evalMultiLimbStep_eval env rfl hmaskEq
         ⟨k, packLimbs bChar k (rawLimb env s) &&& (2 ^ d.sOut - 1)⟩ s
       refine ⟨trivial, Memory.FramedTriple.of_readOnly hvh hstStep ?_
