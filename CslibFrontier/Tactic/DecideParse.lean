@@ -39,12 +39,12 @@ namespace Cslib.Tactic.DecideParse
 open Lean Meta Elab Tactic
 
 /-- The kernel's weak head normal form of `e`. Diagnostics only: nothing is proved with it. -/
-def kernelWhnf (e : Expr) : MetaM Expr := do
+private def kernelWhnf (e : Expr) : MetaM Expr := do
   ofExceptKernelException (Kernel.whnf (← getEnv) (← getLCtx) e)
 
 /-- The characters of the closed term `l : List Char`, reduced by the kernel; `none` if it does
 not reduce to a list of at most `fuel` character literals. -/
-partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char)) := do
+private partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char)) := do
   let l ← kernelWhnf l
   match_expr l with
   | List.nil _ => return some []
@@ -56,13 +56,13 @@ partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char)) := do
 
 /-- The value of the closed term `s : String`, reduced by the kernel, if it has at most `fuel`
 characters. -/
-def stringOf (fuel : ℕ) (s : Expr) : MetaM (Option String) := do
+private def stringOf (fuel : ℕ) (s : Expr) : MetaM (Option String) := do
   if let .lit (.strVal v) := s then return some v
   return (← charsOf fuel (mkApp (mkConst ``String.toList) s)).map String.ofList
 
 /-- The error `e : ε` of a reader, as a message: the string itself if `ε` is `String` and the
 kernel reduces it to at most 10000 characters, and the term otherwise. -/
-def describeError (ε e : Expr) : MetaM MessageData := do
+private def describeError (ε e : Expr) : MetaM MessageData := do
   if (← whnfR ε).isConstOf ``String then
     if let some v ← stringOf 10000 e then return m!"{repr v}"
   return m!"{e}"
@@ -70,7 +70,7 @@ def describeError (ε e : Expr) : MetaM MessageData := do
 /-- Explain why `lhs = rhs` failed for `lhs rhs : Except ε α`: the kernel reduces `lhs` to an
 `Except.error` or to an `Except.ok`, and the message says which and compares it with `rhs`.
 `none` if `lhs` does not reduce to a constructor. -/
-def explain (ε lhs rhs : Expr) : MetaM (Option MessageData) := do
+private def explain (ε lhs rhs : Expr) : MetaM (Option MessageData) := do
   let lhs ← kernelWhnf lhs
   let rhs ← whnfR rhs
   match_expr lhs with
