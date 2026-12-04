@@ -292,9 +292,7 @@ public theorem parityVerifierCfg_ready {input : List Bool} (p : Fin (input.lengt
       dite_eq_right (haver i hi)]
   have hb : reset.BlankScratch c := fun i hi hn => ⟨empty i hi hn, rfl⟩
   have hbLookup (i : Fin K) (hi : i ∈ l.blankRegisters) : c.workTapes i = tapeOfList [] := by
-    have happ : i ∈ l.registers := by
-      rcases hi with ⟨j, _, _, rfl⟩ | ⟨j, _, rfl⟩ | ⟨j, _, rfl⟩ | ⟨j, rfl⟩ |
-        ⟨j, rfl⟩ | ⟨j, rfl⟩ <;> simp [LookupAppendTapes.registers]
+    have happ := l.blankRegisters_subset_registers hi
     exact empty i (Or.inl (Or.inl (Or.inr happ)))
       (RoundRefreshTapes.read_not_mem_retained timed i (Or.inr happ)
         (fun h => layout.read.guess_not_mem_append 0 (h ▸ happ)) (lookupMem i happ)
@@ -340,21 +338,10 @@ public theorem parityVerifierCfg_ready {input : List Bool} (p : Fin (input.lengt
   refine ⟨⟨hb, hready, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩, ?_, ?_, ?_⟩
   · refine ⟨fun j => ?_, fun _ => rfl⟩
     have hdj : layout.read.decoder j ∈ layout.read.registers := Or.inl (Or.inl (Or.inr ⟨j, rfl⟩))
-    have hg (b : Fin 3) (hne : b ≠ 2) : layout.read.decoder j ≠ layout.read.guess b := by
-      by_cases hj : j = Fin.natAdd (g + 1) (0 : Fin 2)
-      · rw [hj, layout.read.decoderSource]
-        exact layout.read.guess.injective.ne hne.symm
-      · exact fun h => layout.read.decoderGuessFrame j hj ⟨b, h.symm⟩
-    exact empty _ (Or.inl (Or.inl hdj))
-      (RoundRefreshTapes.read_not_mem_retained timed _ hdj (hg _ (by decide)) (hg _ (by decide))
-        (fun h => layout.read.decoderAppendFrame j (l.carryRegisters_subset_registers h)))
+    exact empty _ (Or.inl (Or.inl hdj)) (RoundRefreshTapes.decoder_not_mem_retained timed j)
   · refine ⟨fun j => ?_, fun _ => rfl⟩
     have hdj : layout.read.decoded j ∈ layout.read.registers := Or.inl (Or.inr ⟨j, rfl⟩)
-    exact empty _ (Or.inl (Or.inl hdj))
-      (RoundRefreshTapes.read_not_mem_retained timed _ hdj
-        (fun h => layout.read.splitterGuessFrame j ⟨0, h.symm⟩)
-        (fun h => layout.read.splitterGuessFrame j ⟨1, h.symm⟩)
-        (fun h => (layout.read.readFrame _ (l.readFrame_of_mem_carry h)).2 ⟨j, rfl⟩))
+    exact empty _ (Or.inl (Or.inl hdj)) (RoundRefreshTapes.decoded_not_mem_retained timed j)
   · have ha : layout.advance.pack 0 ∈ layout.advance.registers := Or.inl (Or.inr ⟨0, rfl⟩)
     have hnr := layout.advanceSeparate _ ha (layout.advance.pack.injective.ne (by decide))
     have hg (j : Fin 3) : layout.advance.pack 0 ≠ layout.read.guess j :=

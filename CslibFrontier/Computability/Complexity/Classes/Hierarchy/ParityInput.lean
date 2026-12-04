@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityPrelude
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
@@ -48,7 +48,7 @@ private theorem runFrom_markAt {K : ℕ} {S : Type} (i : Fin K) (c : Cfg K Bool 
   simp
 
 /-- The state of the certificate scanner, including its initial left marker write. -/
-public abbrev ParityCertificateState := MarkWorkState ⊕ (Unit ⊕ Bool)
+private abbrev ParityCertificateState := MarkWorkState ⊕ (Unit ⊕ Bool)
 
 private noncomputable def certificateScanner : MultiTapeCTM 3 Bool ParityCertificateState :=
   (ofDeterministic (markAt 1)).seq guessReadWords
@@ -98,16 +98,16 @@ private theorem certificateScanner_runs (p : Fin (input.length + 2)) (n : ℕ) :
 
 /-- Place the left marker and generate one occurrence of every word of the unary length on
 three selected work tapes. The selected words are length, initially blank marker, and guess. -/
-public noncomputable def parityCertificateScanner {K : ℕ} (e : Fin 3 ↪ Fin K) :
+private noncomputable def parityCertificateScanner {K : ℕ} (e : Fin 3 ↪ Fin K) :
     MultiTapeCTM K Bool ParityCertificateState := certificateScanner.extendTapes e
 
 /-- The buffered certificate scanner has a transition at every live configuration. -/
-public theorem parityCertificateScanner_nonblocking {K : ℕ} (e : Fin 3 ↪ Fin K) :
+private theorem parityCertificateScanner_nonblocking {K : ℕ} (e : Fin 3 ↪ Fin K) :
     (parityCertificateScanner e).Nonblocking := certificateScanner_nonblocking.extendTapes e
 
 /-- Reindexing the scanner onto the diagonal's work tapes preserves its all-branches clock
 and the exact certificate multiplicities. -/
-public theorem parityCertificateScanner_runs {K : ℕ} (e : Fin 3 ↪ Fin K)
+private theorem parityCertificateScanner_runs {K : ℕ} (e : Fin 3 ↪ Fin K)
     (c : Cfg K Bool Unit input) (n : ℕ)
     (hword : ∀ j : Fin 3, c.workTapes (e j) = tapeOfList (![encUnary n, [], []] j))
     (hhead : ∀ j, c.workTapePos (e j) = 0) (hout : c.output = []) :
@@ -137,7 +137,7 @@ public theorem parityCertificateScanner_runs {K : ℕ} (e : Fin 3 ↪ Fin K)
 
 /-- The configuration after appending the certificate and placing the virtual input
 and controller markers to the left of their parked heads. -/
-@[expose] public def parityAttachedCfg {K : ℕ} (ports : Fin 3 ↪ Fin K) (readMarker : Fin K)
+private def parityAttachedCfg {K : ℕ} (ports : Fin 3 ↪ Fin K) (readMarker : Fin K)
     (c : Cfg K Bool Unit input) (v : List Bool) : Cfg K Bool Unit input :=
   let packed := Function.update c.workTapes (ports 2) (tapeOfList (delimit input ++ v))
   let virtualMarked := Function.update packed (ports 1)
@@ -149,14 +149,14 @@ and controller markers to the left of their parked heads. -/
 /-- Append the guessed certificate to the framed input. The embedding selects the guess,
 marker scratch and framed input in that order. After the append, the scratch tape becomes
 the virtual input marker, and the controller's read scanner receives its own marker. -/
-public noncomputable def parityAttachCertificate {K : ℕ} (ports : Fin 3 ↪ Fin K)
+private noncomputable def parityAttachCertificate {K : ℕ} (ports : Fin 3 ↪ Fin K)
     (readMarker : Fin K) :=
   (((appendWorkField false (Function.Embedding.refl (Fin 3))).extendTapes ports).seq
     (markAt (ports 1))).seq (markAt readMarker)
 
 /-- Attaching a certificate keeps all other cells and heads. Its native clock is linear in
 the lengths of the original input and the certificate. -/
-public theorem parityAttachCertificate_run {K : ℕ} (ports : Fin 3 ↪ Fin K)
+private theorem parityAttachCertificate_run {K : ℕ} (ports : Fin 3 ↪ Fin K)
     (readMarker : Fin K) (c : Cfg K Bool Unit input) (v : List Bool)
     (hword : ∀ j : Fin 3, c.workTapes (ports j) = tapeOfList (![v, [], delimit input] j))
     (hhead : ∀ j, c.workTapePos (ports j) = 0) :
@@ -220,6 +220,16 @@ private noncomputable def scannedCfg (scratch : ℕ) (timed : TimedRoundTapes la
     (n : ℕ) (v : List Bool) : Cfg ((K + 6) + scratch) Bool Unit x :=
   let c := loadedCfg scratch timed reserve bound overhead x
   embed (certificateTapes K scratch) (guessReadReady c.inputPos n v) c.workTapes c.workTapePos
+
+private theorem scannedCfg_workTape (scratch : ℕ) (timed : TimedRoundTapes layout)
+    (reserve : Fin 10 ↪ Fin K) (bound overhead : ℕ → ℕ) (x : List Bool) (n : ℕ) (v : List Bool)
+    (i : Fin (K + 6)) (hi : i.castAdd scratch ∉ Set.range (certificateTapes K scratch)) :
+    (scannedCfg scratch timed reserve bound overhead x n v).workTapes (i.castAdd scratch) =
+      tapeOfList (parityWorkWords timed reserve bound overhead x i) := by
+  simp only [scannedCfg, embed, partialInv_eq_none _ hi]
+  change tapeOfList (Fin.append (parityWorkWords timed reserve bound overhead x)
+    (fun _ => []) (i.castAdd scratch)) = _
+  rw [Fin.append_left]
 
 /-- The diagonal input and one generated certificate on the verifier's work tapes.
 Both virtual input cursors start at the origin of their corresponding data words. -/
@@ -334,10 +344,7 @@ public theorem exists_parityPrepared (timed : TimedRoundTapes layout)
         have h := congrArg (fun z : Fin ((K + 6) + scratch) => z.val) hj
         change K + j.val = K + i.val at h
         omega
-      simp only [b, scannedCfg, embed, partialInv_eq_none _ hn]
-      change tapeOfList (Fin.append (parityWorkWords timed reserve bound overhead x) (fun _ => [])
-        ((Fin.natAdd K i).castAdd scratch)) = _
-      rw [Fin.append_left]
+      exact scannedCfg_workTape scratch timed reserve bound overhead x (n x) v _ hn
     have hw (j : Fin 3) : b.workTapes (attachmentTapes K scratch j) =
         tapeOfList (![v, [], delimit x] j) := by
       fin_cases j
@@ -426,14 +433,6 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
   have hspos (i : Fin ((K + 6) + scratch)) : c.workTapePos i = 0 := by
     simp only [c, scannedCfg, embed]
     split <;> rfl
-  have loadTape (i : Fin (K + 6))
-      (hi : i.castAdd scratch ∉ Set.range (certificateTapes K scratch)) :
-      c.workTapes (i.castAdd scratch) =
-        tapeOfList (parityWorkWords timed reserve bound overhead x i) := by
-    simp only [c, scannedCfg, embed, partialInv_eq_none _ hi]
-    change tapeOfList (Fin.append (parityWorkWords timed reserve bound overhead x)
-      (fun _ => []) (i.castAdd scratch)) = _
-    rw [Fin.append_left]
   have disjoint (j : Fin K) (i : Fin 6) : controllerTape scratch j ≠ auxTapes K scratch i := by
     intro eq
     have he := congrArg (fun z : Fin ((K + 6) + scratch) => z.val) eq
@@ -441,7 +440,7 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
     omega
   have hbase (j : Fin K) : c.workTapes (controllerTape scratch j) =
       tapeOfList (parityWorkWords timed reserve bound overhead x (j.castAdd 6)) := by
-    apply loadTape
+    apply scannedCfg_workTape
     rintro ⟨i, hi⟩
     exact disjoint j (i.castAdd 3) hi.symm
   have hm : c.workTapes (auxTapes K scratch 4) = tapeOfList [] := by
@@ -452,7 +451,7 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
       change K + j.val = K + 4 at he
       omega
     change c.workTapes ((Fin.natAdd K (4 : Fin 6)).castAdd scratch) = _
-    rw [loadTape _ hn, parityWorkWords_aux]
+    rw [scannedCfg_workTape scratch timed reserve bound overhead x n v _ hn, parityWorkWords_aux]
     rfl
   have hblank := parityWorkWords_scanMarker timed reserve hreserve bound overhead x
   refine Cfg.ext rfl rfl ?_ ?_ rfl
