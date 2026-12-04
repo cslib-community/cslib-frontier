@@ -50,6 +50,17 @@ There the paper's fermionic correlators (section *Fermionic sphere tensors*, sub
 kernel and its coefficients*) are this Pfaffian of the matrix of contractions. The first-row sum
 `wick_cons_eq_sum` and the permutation sign `wick_ofFn_comp_perm` are added here.
 
+## Porting from the source
+
+Renamed laws: `wick_odd` is `wick_eq_zero_of_odd`, `wick_eq_on` is `wick_congr`, `wick_hom` is
+`map_wick`, `wick_scale_rows` is `wick_mul_mul`, `wick_scale_kernel` is `wick_const_mul`,
+`wick_repeat` is `wick_eq_zero_of_not_nodup`, `contract_scale` is `contract_const_mul`,
+`contract_vanish` is `contract_eq_zero`, and `contract_sublist_congr` is part of
+`contract_congr`. The source's `wick_reverse` (stated with `wick (-k)`) follows from this
+`wick_reverse` and `wick_const_mul k (-1)`. The source's `contract_sub`, `contract_anticomm`,
+`contract_square`, `partialWick_vanish`, `partialWick_linear`, `partialWick_contract` and
+`partialWick_append` are private helpers here, and `partialWick_congr` is not ported.
+
 ## Main definitions
 
 * `Cslib.Pfaffian.contract`: the signed sum over deletions of one entry.
@@ -493,11 +504,6 @@ theorem wick_reverse (skew : ∀ x y, k y x = -k x y) (xs : List α) :
         show n / 2 = zs.length / 2 + 1 by omega, pow_succ]
       rw [e, wick_swap skew]
       ring
-
-/-- Negating the kernel multiplies the value by `(-1) ^ (n / 2)`. -/
-theorem wick_neg (k : α → α → R) (xs : List α) :
-    wick (fun x y => -k x y) xs = (-1) ^ (xs.length / 2) * wick k xs := by
-  simpa using wick_const_mul k (-1) xs
 
 private theorem contract_repeat (f : α → R) (P : List α → R) (x : α) (p s : List α)
     (h : ∀ q : List α, q.length ≤ p.length → ∀ t, P (q ++ x :: x :: t) = 0) :
