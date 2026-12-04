@@ -78,8 +78,11 @@ the finite hybrid/predictor theorem
   `Cslib.Crypto.advantage_nextBitDistinguisher_eq`,
   `Cslib.Crypto.guessingAdvantage_nextBitExperiment_wordNextBitTwoStage`,
   `Cslib.Crypto.guessingAdvantage_nextBitExperiment_eq`: exact concrete advantage relations.
-* `Cslib.Crypto.computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex`,
-  `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex`,
+* `Cslib.Crypto.computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex`: one-way,
+  random-position implication showing that a deterministic polynomial-time generator of positive
+  fixed output length (`0 < length n`, not necessarily stretching) that is next-bit unpredictable
+  at a challenger-chosen uniform position is computationally indistinguishable from uniform words.
+* `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex`,
   `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable`: Yao's next-bit equivalence theorem
   in both the random-index and two-stage Attack Game 3.2 formulations.
 
@@ -687,9 +690,15 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
   exact guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
-/-- A deterministic polynomial-time generator with positive output length that is random-index
-next-bit unpredictable produces outputs computationally indistinguishable from uniform words
-([BonehShoup2023], Theorem 3.6). -/
+/-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
+that is random-index next-bit unpredictable produces outputs computationally indistinguishable from
+uniform words.
+
+This is the one-way, random-position generalization of [BonehShoup2023] (v0.6, Theorem 3.6, printed
+p. 67): whereas the source assumes a length-stretching PRG and uses Attack Game 3.2 (where the
+adversary chooses the bit position), this statement requires only positive fixed output length and
+unpredictability at a challenger-chosen uniform position. The proof implements the source's
+random-position hybrid reduction. -/
 theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hg : ComputableInPolyTime generator encBits encBits)
