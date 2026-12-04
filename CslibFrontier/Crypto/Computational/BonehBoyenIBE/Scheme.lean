@@ -165,30 +165,6 @@ theorem exists_encode_of_isElemT {d : P.G₀.Desc} {w : List Bool}
     (h : P.isElemT (d, w) = true) : ∃ x : P.GT.Carrier d, w = P.GT.encode d x :=
   (P.toDecodableGT.exists_decode_eq_some_of_isElem h).imp fun _ hx => hx.2.symm
 
-/-- Extend a `DecodablePairingGroupFamily` with canonical decoders on `G₁` and `GT`. -/
-abbrev ofDecodable (P : DecodablePairingGroupFamily)
-    (decode₁ : ∀ d : P.G₀.Desc, List Bool → Option (P.G₁.Carrier d))
-    (decode₁_encode : ∀ d x, decode₁ d (P.G₁.encode d x) = some x)
-    (encode_eq_of_decode₁_eq_some : ∀ {d w x}, decode₁ d w = some x → w = P.G₁.encode d x)
-    (computableInPolyTime_isElem₁ :
-      ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => (decode₁ p.1 p.2).isSome)
-        (encProd P.G₀.encDesc encBits) encBool)
-    (decodeT : ∀ d : P.G₀.Desc, List Bool → Option (P.GT.Carrier d))
-    (decodeT_encode : ∀ d x, decodeT d (P.GT.encode d x) = some x)
-    (encode_eq_of_decodeT_eq_some : ∀ {d w x}, decodeT d w = some x → w = P.GT.encode d x)
-    (computableInPolyTime_isElemT :
-      ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => (decodeT p.1 p.2).isSome)
-        (encProd P.G₀.encDesc encBits) encBool) : FullDecodablePairingGroupFamily where
-  toDecodablePairingGroupFamily := P
-  decode₁ := decode₁
-  decode₁_encode := decode₁_encode
-  encode_eq_of_decode₁_eq_some := encode_eq_of_decode₁_eq_some
-  computableInPolyTime_isElem₁ := computableInPolyTime_isElem₁
-  decodeT := decodeT
-  decodeT_encode := decodeT_encode
-  encode_eq_of_decodeT_eq_some := encode_eq_of_decodeT_eq_some
-  computableInPolyTime_isElemT := computableInPolyTime_isElemT
-
 end FullDecodablePairingGroupFamily
 
 /-! ### Boneh–Boyen (`BB1`) decryption cancellation -/
