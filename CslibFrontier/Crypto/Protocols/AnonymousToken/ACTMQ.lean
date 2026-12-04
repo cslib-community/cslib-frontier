@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -128,6 +129,9 @@ game nor a security reduction.
   `clawExperiment` with probability `1` for homogeneous quadratic verifiers when `F 0 = 0` and
   `G 0 = 0` (`UOV.verify_scale_of_quadratic` / `UOV.verify_scale_option_of_quadratic`), and fails
   identically (`PMF.pure false`) when `G 0 ≠ 0`.
+* `validStatement_issue_to_conservation`, `validStatement_spend_to_conservation`: every accepted
+  `Unlinkability.validStatement` issuance or spend witness (with an in-range refund) yields a
+  `Conservation.Request` satisfying `Conservation.acceptLocal` and `ACTMQ.requestInRange`.
 
 ## References
 
@@ -1428,5 +1432,64 @@ theorem clawExperiment_zeroOpeningClawAttack_eq_false_of_tail_ne_zero
 end StructuralAttacks
 
 end
+
+section ValidStatementBridge
+
+/-- Every accepted `Unlinkability.validStatement` issuance witness yields a
+`Conservation.IssueRequest` satisfying both `Conservation.acceptLocal` (for any verification key
+`pk`) and `ACTMQ.requestInRange`. -/
+theorem validStatement_issue_to_conservation
+    {CommitKey PK C Context Nullifier O Sig Target SK : Type} [DecidableEq C]
+    (Com : Unlinkability.OpeningCommitment CommitKey
+      (Unlinkability.CommitMsg Nullifier Context) C O)
+    (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
+    (ck : CommitKey) (pk : PK) (st : Unlinkability.IssueStmt C Context)
+    (w : Unlinkability.IssueWit Nullifier O)
+    (h : Unlinkability.validStatement Com tag S bound ck (.issue st) (.issue w) = true) :
+    Conservation.acceptLocal (fun nf ctx bal r => Com.eval ck ⟨nf, ctx, bal⟩ r) tag S pk
+        (.issue ⟨st.ctx, st.t, st.c, w.nf, w.r⟩) = true ∧
+      requestInRange (Sig := Sig) bound
+        (.issue ⟨st.ctx, st.t, st.c, w.nf, w.r⟩) = true := by
+  simp only [Unlinkability.validStatement, decide_eq_true_eq] at h
+  obtain ⟨hpos, hlt, hcom⟩ := h
+  refine ⟨?_, ?_⟩
+  · simp only [Conservation.acceptLocal, hcom, decide_true]
+  · simp only [requestInRange, decide_eq_true_eq]
+    exact ⟨hlt, by omega⟩
+
+/-- Every accepted `Unlinkability.validStatement` spend witness (paired with an in-range issuer
+refund `refund < bound`) yields a `Conservation.SpendRequest` satisfying both
+`Conservation.acceptLocal` and `ACTMQ.requestInRange`. -/
+theorem validStatement_spend_to_conservation
+    {CommitKey PK C Context Nullifier O Sig Target SK : Type} [DecidableEq C]
+    (Com : Unlinkability.OpeningCommitment CommitKey
+      (Unlinkability.CommitMsg Nullifier Context) C O)
+    (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
+    (ck : CommitKey) (st : Unlinkability.SpendStmt PK C Context Nullifier)
+    (w : Unlinkability.SpendWit O Sig Nullifier) (refund : ℕ)
+    (h : Unlinkability.validStatement Com tag S bound ck (.spend st) (.spend w) = true)
+    (href : refund < bound) :
+    Conservation.acceptLocal (fun nf ctx bal r => Com.eval ck ⟨nf, ctx, bal⟩ r) tag S st.pk
+        (.spend
+          { ctx := st.ctx, nullifier := st.nf, debit := st.d, refund := refund,
+            changeCommitment := st.cPrime, oldCredit := w.t, oldOpening := w.r, oldRefund := w.x,
+            signature := w.s, newNullifier := w.nfPrime, newCredit := w.tPrime,
+            newOpening := w.rPrime }) = true ∧
+      requestInRange bound
+        (.spend
+          { ctx := st.ctx, nullifier := st.nf, debit := st.d, refund := refund,
+            changeCommitment := st.cPrime, oldCredit := w.t, oldOpening := w.r, oldRefund := w.x,
+            signature := w.s, newNullifier := w.nfPrime, newCredit := w.tPrime,
+            newOpening := w.rPrime }) = true := by
+  simp only [Unlinkability.validStatement, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hsig, hnew, hle, ht', hwt, hwx, hwt', hd⟩ := h
+  refine ⟨?_, ?_⟩
+  · simp only [Conservation.acceptLocal, Conservation.SpendRequest.inputNote, Credit.target,
+      hsig, hnew, decide_true, Bool.true_and, decide_eq_true_eq]
+    omega
+  · simp only [requestInRange, decide_eq_true_eq]
+    exact ⟨hwt, hwx, hwt', href, hd⟩
+
+end ValidStatementBridge
 
 end Cslib.Crypto.AnonymousToken.ACTMQ
