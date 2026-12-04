@@ -60,11 +60,6 @@ public lemma linear_stepFlagWord :
 @[simp] public lemma moveOfCell_encSign (m : SignType) : moveOfCell (encSign m).head? = m := by
   cases m <;> rfl
 
-public lemma peekWord_injective : Function.Injective peekWord
-  | none, none, _ => rfl
-  | none, some _, h | some _, none, h => by simp [peekWord] at h
-  | some _, some _, h => by simpa [peekWord] using h
-
 /-- A value behind the symbol under the input head, recorded by `peekWord`. -/
 @[expose] public def encPeek {τ : Type*} (enc : τ ↪ List Bool) : Option Bool × τ ↪ List Bool :=
   ⟨fun p => peekWord p.1 ++ enc p.2, fun p q h => by

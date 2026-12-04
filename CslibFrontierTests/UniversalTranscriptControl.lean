@@ -36,18 +36,18 @@ example : lookupAction (machine, request) = some first := rfl
 example : lookupAction (machine, { request with work := reads.tail }) = none := by decide
 
 example :
-    encodeReadWord (readWord [none, some true, some false]) =
+    encodeReadWord (tagCells [none, some true, some false]) =
       encList eSym reads ++ [true] :=
-  encodeReadWord_readWord _
+  encodeReadWord_tagCells _
 
 example : (encodeReadWord [false, true]).getLast? ≠ some true := by
   intro valid
   obtain ⟨word, h⟩ := (encodeReadWord_valid_iff _).mp valid
   have hn := congrArg List.length h
-  simp only [List.length_cons, List.length_nil, length_readWord] at hn
+  simp only [List.length_cons, List.length_nil, length_tagCells] at hn
   obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp (show word.length = 1 by omega)
   cases a with
-  | none => exact (by decide : [false, true] ≠ readWord [none]) h
+  | none => exact (by decide : [false, true] ≠ tagCells [none]) h
   | some b => cases b <;> contradiction
 
 end CslibFrontierTests.UniversalTranscriptControl

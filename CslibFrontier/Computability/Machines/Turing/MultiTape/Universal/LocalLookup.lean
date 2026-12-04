@@ -70,12 +70,6 @@ private theorem key_linear : ComputableInO requestKey eRequest eKey
   · simp [requestKey, key, List.ofFn_succ]
   all_goals omega
 
-private theorem result_inO :
-    ComputableInO (fun r : Request => lookupAction (r.desc, requestKey r)) eRequest
-      (encOption eAct) (fun r => ((eRequest r).length + 1) ^ 3)
-      fun r => (eRequest r).length :=
-  lookupAction_inO eRequest_desc_inO key_linear
-
 private theorem firstWork_linear :
     ComputableInO firstWork (encOption eAct) (encOption eTA)
       (fun out => (encOption eAct out).length) fun out => (encOption eAct out).length :=
@@ -300,7 +294,8 @@ private theorem exists_lookupWords :
         TransformsWordsAt tm x p p (words s r [] [] [])
           (words s r (encOption eAct result) (encOption eTA (firstWork result)) []) []
           (C * ((eRequest r).length + 1) ^ 3) (C * ((eRequest r).length + 1)) := by
-  obtain ⟨c, ⟨k, State, _, lookup, hlookup⟩, hlen⟩ := Internal.NormalForm.inO result_inO
+  obtain ⟨c, ⟨k, State, _, lookup, hlookup⟩, hlen⟩ :=
+    Internal.NormalForm.inO (lookupAction_inO eRequest_desc_inO key_linear)
   obtain ⟨b, ⟨l, DecState, _, decode, hdecode⟩, hdeclen⟩ := Internal.NormalForm.inO firstWork_linear
   let s := k + l
   let el := callTapes (k := k) (s := s) (Fin.castAddEmb l) 5 7 (by decide) (by decide) (by decide)
