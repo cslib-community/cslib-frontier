@@ -94,7 +94,7 @@ theorem bitEquiv_symm_dotCode (d a b : ℕ) :
     cases x <;> cases y <;> cases z <;> rfl
 
 /-- Bits below `2N` of a word `w < 2 ^ N` followed by a copy of itself. -/
-theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
+private theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
     (w ||| w <<< N).testBit i = w.testBit (i % N) := by
   rw [Nat.testBit_or, Nat.testBit_shiftLeft]
   by_cases h : i < N
@@ -126,18 +126,17 @@ namespace PeriodicMinpolyCert
 /-- The sequence that the certificate is about. -/
 abbrev seq (c : PeriodicMinpolyCert) : ℕ → ZMod 2 := periodicSeq c.period c.word
 
-/-- The first `2N` terms of the sequence, as the bits of a code. -/
-abbrev twoPeriods (c : PeriodicMinpolyCert) : ℕ := c.word ||| c.word <<< c.period
-
 /-- **The check**: the period is positive, the word fits in it, the polynomial is nonzero of
 degree `d ≤ N`, it annihilates the windows at `0, …, N - 1`, and the rows are a left inverse of
-the `d × d` Hankel matrix. -/
+the `d × d` Hankel matrix. Both tests read the first `2N` terms of the sequence from the bits
+of the doubled word `w₂ = w ||| w <<< N`. -/
 def check (c : PeriodicMinpolyCert) : Bool :=
+  let w₂ := c.word ||| c.word <<< c.period
   decide (0 < c.period) && decide (c.word < 2 ^ c.period) && decide (c.poly ≠ 0) &&
     decide (c.poly.log2 ≤ c.period) &&
-    (List.range c.period).all (fun n => !dotCode (c.poly.log2 + 1) c.poly (c.twoPeriods >>> n)) &&
+    (List.range c.period).all (fun n => !dotCode (c.poly.log2 + 1) c.poly (w₂ >>> n)) &&
     (List.range c.poly.log2).all fun i => (List.range c.poly.log2).all fun k =>
-      dotCode c.poly.log2 (c.rows.getD i 0) (c.twoPeriods >>> k) == decide (i = k)
+      dotCode c.poly.log2 (c.rows.getD i 0) (w₂ >>> k) == decide (i = k)
 
 /-- **Soundness of the check**: the claimed polynomial is the minimal polynomial. -/
 theorem minpoly_eq {c : PeriodicMinpolyCert} (h : c.check = true) :
@@ -148,7 +147,8 @@ theorem minpoly_eq {c : PeriodicMinpolyCert} (h : c.check = true) :
   have hdeg : (polyOfCode c.poly).natDegree = c.poly.log2 := by
     rw [natDegree_polyOfCode hp, Nat.log2_eq_log_two]
   have hwin (k j : ℕ) (hkj : k + j < 2 * c.period) :
-      periodicSeq c.period c.word (k + j) = bitEquiv.symm ((c.twoPeriods >>> k).testBit j) := by
+      periodicSeq c.period c.word (k + j) =
+        bitEquiv.symm (((c.word ||| c.word <<< c.period) >>> k).testBit j) := by
     rw [Nat.testBit_shiftRight, testBit_or_shiftLeft hw hkj]
     rfl
   have hmu : aeval shift (polyOfCode c.poly) c.seq = 0 := by
