@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.Probabilistic.Adaptive
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -81,11 +82,6 @@ noncomputable def sampleReedSolomonEncodedPath (width : ℕ) (table : List (List
   OracleComp.iterate (Nat.clog 2 (parent.length - 5))
     (ReedSolomonEncodedPath.advance width table) ⟨[], parent⟩
 
-private theorem length_encBasis_le {basis : List (List Bool)} {k width : ℕ}
-    (hk : basis.length ≤ k) (hwidth : ∀ word ∈ basis, word.length ≤ width) :
-    (encList encBits basis).length ≤ k * (2 * width + 1) :=
-  (length_encList_le encBits basis hwidth).trans (Nat.mul_le_mul_right _ hk)
-
 open ComputableInPolyTime in
 private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
@@ -155,7 +151,7 @@ private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ Li
         · exact hframes frame hframe
         · have henc : (encList encBits step.frame.parent).length ≤ basisBound x := by
             rw [hparent']
-            exact length_encBasis_le hr hw
+            exact length_encList_le_mul encBits hr hw
           change (ReedSolomonPathFrame.enc step.frame).length ≤ _
           rw [ReedSolomonPathFrame.enc_apply, length_encProd, length_encProd]
           change 2 * (encList encBits step.frame.parent).length + 1 +
@@ -175,9 +171,8 @@ private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ Li
     (ReedSolomonEncodedPath.isPPTOn_advance hwidth htable) invariant hbase hpreserve hsize
     (fun x i path hi hpath => by
       obtain ⟨hr, hw, hlen, hframes, _⟩ := hpath
-      have hb := length_encBasis_le hr hw
-      have hf := (length_encList_le ReedSolomonPathFrame.enc path.frames hframes).trans
-        (Nat.mul_le_mul_right _ (hlen.trans hi))
+      have hb := length_encList_le_mul encBits hr hw
+      have hf := length_encList_le_mul ReedSolomonPathFrame.enc (hlen.trans hi) hframes
       simp only [ReedSolomonEncodedPath.enc_apply, ReedSolomonEncodedPath.encFields, length_encProd]
       exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hf) 1) hb)
   refine ⟨hloop.1, fun x path hpath => ?_⟩
