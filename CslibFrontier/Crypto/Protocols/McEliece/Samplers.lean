@@ -39,18 +39,37 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 # Strict-PPT Samplers for `GL_k(𝔽₂)`, `Sₙ`, and Weight-`t` Error Words
 
 Executable strict polynomial-time (`IsPPTOn`) samplers and exponential total-variation closeness
-bounds (`Cslib.Probability.CloseTo`) for the three distributions required by word-level McEliece
-and Niederreiter PKE:
+bounds (`Cslib.Probability.CloseTo`) for the distributions required by word-level McEliece and
+Niederreiter PKE: `sampleGLBits` for invertible `k × k` matrices, `samplePermList` for
+permutations in `Equiv.Perm (Fin n)`, and `Cslib.Probability.sampleSubsetProgram` for uniform
+weight-`t` error words of length `n`.
 
-* `Cslib.Crypto.Protocols.McEliece.sampleGLBits`: uniform `k × k` invertible matrix bits over
-  `ZMod 2` via `OracleComp.retry` on `isFullRankBits k k`, within statistical distance
-  `(3 / 4) ^ fuel` of `GL (Fin k) (ZMod 2)`.
-* `Cslib.Crypto.Protocols.McEliece.samplePermList`: uniform permutations in `Equiv.Perm (Fin n)`
-  via iterating `fyBatch` for `fuel` batches, within statistical distance `(2⁻¹) ^ fuel` of
-  `PMF.uniformOfFintype (Equiv.Perm (Fin n))`.
-* `Cslib.Crypto.Protocols.McEliece.sampleWeightBits`: uniform weight-`t` error words of length `n`
-  via `Cslib.Probability.sampleSubsetProgram`, within statistical distance `(n.choose t) / 2 ^ w`
-  of the exact uniform distribution on weight-`t` vectors in `Fin n → ZMod 2`.
+## Main definitions
+
+* `Cslib.Crypto.Protocols.McEliece.sampleGLBits`: strict-PPT uniform `GL_k(𝔽₂)` sampler (`k × k`
+  row-major bits) via `OracleComp.retry` on `isFullRankBits k k`.
+* `Cslib.Crypto.Protocols.McEliece.permFromList`: decoder from `List ℕ` to `Equiv.Perm (Fin n)`.
+* `Cslib.Crypto.Protocols.McEliece.samplePermList`: strict-PPT permutation-list sampler via
+  iterating `fyBatch` for `fuel` batches.
+* `Cslib.Crypto.Protocols.McEliece.vecOfSupport`,
+  `Cslib.Crypto.Protocols.McEliece.uniformWeightVecPMF`: support indicator in `Fin n → ZMod 2` and
+  uniform distribution over Hamming-weight-`t` vectors.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.McEliece.isFullRankBits_square_iff_isUnit_det`: equivalence between
+  `isFullRankBits` and matrix invertibility over `ZMod 2`.
+* `Cslib.Crypto.Protocols.McEliece.mem_support_sampleGLBits`,
+  `Cslib.Crypto.Protocols.McEliece.closeTo_sampleGLBits_uniform`,
+  `Cslib.Crypto.Protocols.McEliece.isPPTOn_sampleGLBits`: support, `(3 / 4) ^ fuel` TV-distance
+  bound, and `IsPPTOn` certificate for `sampleGLBits`.
+* `Cslib.Crypto.Protocols.McEliece.mem_support_samplePermList`,
+  `Cslib.Crypto.Protocols.McEliece.closeTo_samplePermList_uniform`,
+  `Cslib.Crypto.Protocols.McEliece.isPPTOn_samplePermList`: support, `(2⁻¹) ^ fuel` TV-distance
+  bound, and `IsPPTOn` certificate for `samplePermList`.
+* `Cslib.Crypto.Protocols.McEliece.mem_support_sampleSubsetProgram_bits`,
+  `Cslib.Crypto.Protocols.McEliece.closeTo_sampleSubsetProgram_uniform`: support and
+  `(n.choose t) / 2 ^ width` TV-distance bound for `Cslib.Probability.sampleSubsetProgram`.
 -/
 
 public section
@@ -179,19 +198,16 @@ private theorem nonsingularProb_zmod2_ge (k : ℕ) :
   exact (by linarith [pow_pos (by norm_num : (0 : ℝ) < 2⁻¹) (k + 1)] :
     (1 / 4 : ℝ) ≤ (1 / 4 : ℝ) + (2 : ℝ)⁻¹ ^ (k + 1)).trans (prod_one_sub_inv_two_pow_ge k)
 
-/-- Single attempt for `sampleGLBits`: draw `k * k` uniform bits paired with dimension `k`. -/
-@[expose] noncomputable def sampleGLAttempt (k : ℕ) : ProbComp (ℕ × List Bool) := do
+private noncomputable def sampleGLAttempt (k : ℕ) : ProbComp (ℕ × List Bool) := do
   let Mbits ← Cslib.BitString.sampleList (k * k)
   return (k, Mbits)
 
-/-- Raw retry loop returning `some (k, Mbits)` on the first invertible `k × k` matrix, or `none`
-after `fuel` failed attempts. -/
-@[expose] noncomputable def sampleGLRaw (k fuel : ℕ) : ProbComp (Option (ℕ × List Bool)) :=
+private noncomputable def sampleGLRaw (k fuel : ℕ) : ProbComp (Option (ℕ × List Bool)) :=
   OracleComp.retry (fun p => isFullRankBits p.1 p.1 p.2) (sampleGLAttempt k) fuel
 
 /-- Strict-PPT uniform `GL_k(𝔽₂)` sampler: runs `fuel` independent full-rank attempts and falls
 back to the identity matrix bits `permMatBits k (List.range k)` if all attempts fail. -/
-@[expose] noncomputable def sampleGLBits (k fuel : ℕ) : ProbComp (List Bool) :=
+noncomputable def sampleGLBits (k fuel : ℕ) : ProbComp (List Bool) :=
   (fun o => o.elim (permMatBits k (List.range k)) Prod.snd) <$> sampleGLRaw k fuel
 
 private noncomputable def sampleGLOpt (k : ℕ) : ProbComp (Option (List Bool)) := do
@@ -544,7 +560,7 @@ section PermBits
 
 /-- Decode a list of natural numbers as a permutation in `Equiv.Perm (Fin n)` via
 `permOfEquiv`, falling back to `1` if `l` is not a valid `permOfEquiv` image. -/
-@[expose] noncomputable def permFromList (n : ℕ) (l : List ℕ) : Equiv.Perm (Fin n) :=
+noncomputable def permFromList (n : ℕ) (l : List ℕ) : Equiv.Perm (Fin n) :=
   letI := Classical.propDecidable
   if h : ∃ π : Equiv.Perm (Fin n), permOfEquiv π = l then h.choose else 1
 
@@ -555,17 +571,14 @@ section PermBits
   simp only [permFromList, h, ↓reduceDIte]
   exact permOfEquiv_injective n h.choose_spec
 
-/-- One bounded loop step for permutation sampling: advance one `fyBatch` step if `st.1 < n`,
-and keep finished states unchanged. -/
-@[expose] noncomputable def fyLoopStep (n : ℕ) (st : ℕ × List ℕ) : ProbComp (ℕ × List ℕ) :=
+private noncomputable def fyLoopStep (n : ℕ) (st : ℕ × List ℕ) : ProbComp (ℕ × List ℕ) :=
   if st.1 < n then fyBatch n st.1 st.2 else pure st
 
-/-- Strict-PPT state loop running `fuel` independent Fisher–Yates batches from `(0, [0..n-1])`. -/
-@[expose] noncomputable def samplePermState (n fuel : ℕ) : ProbComp (ℕ × List ℕ) :=
+private noncomputable def samplePermState (n fuel : ℕ) : ProbComp (ℕ × List ℕ) :=
   OracleComp.iterate fuel (fyLoopStep n) (0, List.range n)
 
 /-- Strict-PPT uniform permutation-list sampler in `List ℕ`. -/
-@[expose] noncomputable def samplePermList (n fuel : ℕ) : ProbComp (List ℕ) :=
+noncomputable def samplePermList (n fuel : ℕ) : ProbComp (List ℕ) :=
   Prod.snd <$> samplePermState n fuel
 
 private theorem fyLoopStep_support {n : ℕ} {i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n)) :
@@ -826,17 +839,12 @@ theorem isPPTOn_samplePermList {α : Type} {input : α ↪ List Bool} {n fuel : 
 
 end PermBits
 
-/-! ### 3. Weight-`t` error vector sampling (`sampleWeightBits`) -/
+/-! ### 3. Weight-`t` error vector sampling (`sampleSubsetProgram`) -/
 
 section WeightBits
 
-/-- Weight-`t` error word sampler of length `n` using unranking modulo `n.choose t` with `width`
-random bits. -/
-@[expose] noncomputable def sampleWeightBits (n t width : ℕ) : ProbComp (List Bool) :=
-  sampleSubsetProgram n t width
-
 /-- Convert a subset `S : Finset (Fin n)` to its indicator vector in `Fin n → ZMod 2`. -/
-@[expose] def vecOfSupport (n : ℕ) (S : Finset (Fin n)) : Fin n → ZMod 2 :=
+def vecOfSupport (n : ℕ) (S : Finset (Fin n)) : Fin n → ZMod 2 :=
   fun i => if i ∈ S then 1 else 0
 
 @[simp] theorem hammingNorm_vecOfSupport {n : ℕ} (S : Finset (Fin n)) :
@@ -853,10 +861,10 @@ theorem vecOfSupport_supportOfList (n : ℕ) (w : List Bool) :
   cases w.getD i.val false <;>
     simp [Cslib.BitString.bitEquiv_symm_false, Cslib.BitString.bitEquiv_symm_true]
 
-/-- Every output of `sampleWeightBits n t width` (for `t ≤ n`) has length `n`, bit weight `t`, and
-decodes to a vector of Hamming weight `t`. -/
-theorem mem_support_sampleWeightBits {n t width : ℕ} (ht : t ≤ n) {w : List Bool}
-    (hw : w ∈ (ProbComp.eval (sampleWeightBits n t width)).support) :
+/-- Every output of `sampleSubsetProgram n t width` (for `t ≤ n`) has length `n`, bit weight
+`t`, and decodes to a vector of Hamming weight `t`. -/
+theorem mem_support_sampleSubsetProgram_bits {n t width : ℕ} (ht : t ≤ n) {w : List Bool}
+    (hw : w ∈ (ProbComp.eval (sampleSubsetProgram n t width)).support) :
     w.length = n ∧ w.count true = t ∧ hammingNorm (vecFromBits n w) = t := by
   obtain ⟨hlen, hcnt⟩ := mem_support_sampleSubsetProgram ht hw
   refine ⟨hlen, hcnt, ?_⟩
@@ -864,7 +872,7 @@ theorem mem_support_sampleWeightBits {n t width : ℕ} (ht : t ≤ n) {w : List 
     Cslib.BitString.card_supportOfList_of_length hlen, hcnt]
 
 /-- Exact uniform distribution on weight-`t` vectors in `Fin n → ZMod 2`. -/
-@[expose] noncomputable def uniformWeightVecPMF (n t : ℕ) (ht : t ≤ n) : PMF (Fin n → ZMod 2) :=
+noncomputable def uniformWeightVecPMF (n t : ℕ) (ht : t ≤ n) : PMF (Fin n → ZMod 2) :=
   (@PMF.uniformOfFintype {S : Finset (Fin n) // S.card = t} _
     ⟨(Cslib.BitString.subsetEquiv n t).symm ⟨0, Nat.choose_pos ht⟩⟩).map
     (fun S => vecOfSupport n S.val)
@@ -875,16 +883,16 @@ theorem hammingNorm_eq_of_mem_uniformWeightVecPMF {n t : ℕ} (ht : t ≤ n) {e 
   obtain ⟨S, _, rfl⟩ := he
   simpa using S.property
 
-/-- **Statistical distance bound for `sampleWeightBits`:** mapped to `Fin n → ZMod 2`,
-`sampleWeightBits n t width` is within `ENNReal.ofReal ((n.choose t : ℝ) / 2 ^ width)` of
+/-- **Statistical distance bound for `sampleSubsetProgram`:** mapped to `Fin n → ZMod 2`,
+`sampleSubsetProgram n t width` is within `ENNReal.ofReal ((n.choose t : ℝ) / 2 ^ width)` of
 `uniformWeightVecPMF n t ht`. -/
-theorem closeTo_sampleWeightBits_uniform {n t width : ℕ} (ht : t ≤ n) :
-    CloseTo ((ProbComp.eval (sampleWeightBits n t width)).map (vecFromBits n))
+theorem closeTo_sampleSubsetProgram_uniform {n t width : ℕ} (ht : t ≤ n) :
+    CloseTo ((ProbComp.eval (sampleSubsetProgram n t width)).map (vecFromBits n))
       (uniformWeightVecPMF n t ht)
       (ENNReal.ofReal ((n.choose t : ℝ) / (2 : ℝ) ^ width)) := by
   have hdist := closeTo_of_dist_le_ofReal (dist_eval_sampleSubsetProgram_le (width := width) ht)
   have hmap := hdist.map (vecOfSupport n)
-  simpa only [sampleWeightBits, uniformWeightVecPMF, PMF.map_comp, Function.comp_def,
+  simpa only [uniformWeightVecPMF, PMF.map_comp, Function.comp_def,
     vecOfSupport_supportOfList] using hmap
 
 /-- Choosing `width := n + κ` makes `(n.choose t : ℝ) / 2 ^ (n + κ) ≤ (2⁻¹) ^ κ`. -/
@@ -904,16 +912,6 @@ theorem choose_div_two_pow_add_le (n t κ : ℕ) :
       ≤ (2 : ℝ) ^ n / ((2 : ℝ) ^ n * (2 : ℝ) ^ κ) := by gcongr
     _ = 1 / (2 : ℝ) ^ κ := by
         rw [div_mul_eq_div_div, div_self (pow_ne_zero n (by norm_num))]
-
-/-- **Strict-PPT certificate for `sampleWeightBits`:** for polynomial-time unary
-`(n, t, width)`, `sampleWeightBits (n a) (t a) (width a)` is uniformly `IsPPTOn`. -/
-@[fun_prop]
-theorem isPPTOn_sampleWeightBits {α : Type} {input : α ↪ List Bool} {n t width : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary)
-    (ht : ComputableInPolyTime t input encUnary)
-    (hwidth : ComputableInPolyTime width input encUnary) :
-    IsPPTOn input encBits (fun a => sampleWeightBits (n a) (t a) (width a)) :=
-  isPPTOn_sampleSubsetProgram hn ht hwidth
 
 end WeightBits
 

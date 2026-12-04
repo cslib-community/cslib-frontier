@@ -43,6 +43,36 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
   `A * Dᵀ = 0` when `A` has rank `r`),
 * syndrome preimages (`preimageBits`: `c₀` with `A *ᵥ c₀ = s`), and
 * right inverses (`rightInverseBits`: `R` with `A * R = 1`).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.McEliece.matFromBits`, `Cslib.Crypto.Protocols.McEliece.matToBits`,
+  `Cslib.Crypto.Protocols.McEliece.vecFromBits`, `Cslib.Crypto.Protocols.McEliece.vecToBits`:
+  conversions between row-major `List Bool` words and matrices/vectors over `ZMod 2`.
+* `Cslib.Crypto.Protocols.McEliece.vecXorBits`, `Cslib.Crypto.Protocols.McEliece.transposeBits`,
+  `Cslib.Crypto.Protocols.McEliece.vecMatBits`, `Cslib.Crypto.Protocols.McEliece.matMulBits`,
+  `Cslib.Crypto.Protocols.McEliece.permMatBits`: polynomial-time word-level vector, matrix, and
+  permutation operations.
+* `Cslib.Crypto.Protocols.McEliece.isFullRankBits`: full-row-rank decision procedure over `ZMod 2`.
+* `Cslib.Crypto.Protocols.McEliece.dualMatrixBits`: `(c - r) × c` dual matrix computation.
+* `Cslib.Crypto.Protocols.McEliece.preimageBits`: linear-system preimage computation.
+* `Cslib.Crypto.Protocols.McEliece.rightInverseBits`: `c × r` right-inverse computation.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.McEliece.wordHash_eq`,
+  `Cslib.Crypto.Protocols.McEliece.vecMatBits_eq`,
+  `Cslib.Crypto.Protocols.McEliece.matFromBits_matMulBits`,
+  `Cslib.Crypto.Protocols.McEliece.matFromBits_permMatBits`: exact algebraic bridges to `Matrix`.
+* `Cslib.Crypto.Protocols.McEliece.isFullRankBits_eq_true_iff`,
+  `Cslib.Crypto.Protocols.McEliece.dualMatrixBits_spec`,
+  `Cslib.Crypto.Protocols.McEliece.preimageBits_spec`,
+  `Cslib.Crypto.Protocols.McEliece.rightInverseBits_spec`: exact correctness specifications.
+* `Cslib.Crypto.Protocols.McEliece.computableInPolyTime_isFullRankBits`,
+  `Cslib.Crypto.Protocols.McEliece.computableInPolyTime_dualMatrixBits`,
+  `Cslib.Crypto.Protocols.McEliece.computableInPolyTime_preimageBits`,
+  `Cslib.Crypto.Protocols.McEliece.computableInPolyTime_rightInverseBits`: uniform polynomial-time
+  Turing machine certificates.
 -/
 
 public section
@@ -149,18 +179,10 @@ theorem vecFromBits_vecXorBits {n : ℕ} {u v : List Bool} (hu : u.length = n) (
   simp only [Option.getD_some]
   cases u[i.val] <;> cases v[i.val] <;> rfl
 
-/-- Matrix-vector product `M *ᵥ v` on row-major matrix words `M` and bit vectors `v`. -/
-@[expose] def matVecBits (r : ℕ) (Mbits vbits : List Bool) : List Bool :=
-  Cslib.BitString.LinearHash.wordHash r Mbits vbits
-
-@[simp] theorem length_matVecBits (r : ℕ) (Mbits vbits : List Bool) :
-    (matVecBits r Mbits vbits).length = r :=
-  Cslib.BitString.LinearHash.length_wordHash r Mbits vbits
-
-theorem matVecBits_eq {r c : ℕ} {Mbits vbits : List Bool} (hv : vbits.length = c) :
-    matVecBits r Mbits vbits =
+theorem wordHash_eq {r c : ℕ} {Mbits vbits : List Bool} (hv : vbits.length = c) :
+    Cslib.BitString.LinearHash.wordHash r Mbits vbits =
       vecToBits (Matrix.mulVec (matFromBits r c Mbits) (vecFromBits c vbits)) := by
-  unfold matVecBits Cslib.BitString.LinearHash.wordHash listRows
+  unfold Cslib.BitString.LinearHash.wordHash listRows
   apply List.ext_getElem (by simp)
   intro i hi _
   simp only [List.length_map, List.length_range] at hi
@@ -209,16 +231,16 @@ theorem matFromBits_transposeBits (r c : ℕ) (Mbits : List Bool) :
 
 /-- Row-vector matrix product `m ᵥ* G` on words. -/
 @[expose] def vecMatBits (r c : ℕ) (Gbits mbits : List Bool) : List Bool :=
-  matVecBits c (transposeBits r c Gbits) mbits
+  Cslib.BitString.LinearHash.wordHash c (transposeBits r c Gbits) mbits
 
 @[simp] theorem length_vecMatBits (r c : ℕ) (Gbits mbits : List Bool) :
     (vecMatBits r c Gbits mbits).length = c :=
-  length_matVecBits c _ mbits
+  Cslib.BitString.LinearHash.length_wordHash c _ mbits
 
 theorem vecMatBits_eq {r c : ℕ} {Gbits mbits : List Bool} (hm : mbits.length = r) :
     vecMatBits r c Gbits mbits =
       vecToBits (Matrix.vecMul (vecFromBits r mbits) (matFromBits r c Gbits)) := by
-  rw [vecMatBits, matVecBits_eq (c := r) hm, matFromBits_transposeBits, Matrix.mulVec_transpose]
+  rw [vecMatBits, wordHash_eq (c := r) hm, matFromBits_transposeBits, Matrix.mulVec_transpose]
 
 /-- Matrix multiplication `A * B` on `r × m` and `m × c` row-major bit matrix words. -/
 @[expose] def matMulBits (r m c : ℕ) (Abits Bbits : List Bool) : List Bool :=
@@ -289,24 +311,20 @@ theorem matFromBits_permMatBits {n : ℕ} (P : Equiv.Perm (Fin n)) :
 /-! ### `ZModLinAlg` column-augmented engine (`dualMatrixBits`, `preimageBits`, `rightInverseBits`)
 -/
 
-/-- Convert a Boolean bit to `0` or `1` as `ℕ`. -/
-@[expose] def boolToNat (b : Bool) : ℕ := if b then 1 else 0
+private def natToBool (x : ℕ) : Bool := decide (x % 2 = 1)
 
-/-- Convert a natural number modulo `2` to a `Bool`. -/
-@[expose] def natToBool (x : ℕ) : Bool := decide (x % 2 = 1)
+private def bitsToZModVec (v : List Bool) : List ℕ :=
+  v.map Bool.toNat
 
-/-- Convert a bit list to a `0`/`1` `List ℕ` for `ZModLinAlg`. -/
-@[expose] def bitsToZModVec (v : List Bool) : List ℕ :=
-  v.map boolToNat
-
-/-- Convert a `ZModLinAlg` vector modulo `2` to a bit list. -/
-@[expose] def zmodVecToBits (v : List ℕ) : List Bool :=
+private def zmodVecToBits (v : List ℕ) : List Bool :=
   v.map natToBool
 
-@[simp] theorem length_bitsToZModVec (v : List Bool) : (bitsToZModVec v).length = v.length := by
+@[simp] private theorem length_bitsToZModVec (v : List Bool) :
+    (bitsToZModVec v).length = v.length := by
   simp [bitsToZModVec]
 
-@[simp] theorem length_zmodVecToBits (v : List ℕ) : (zmodVecToBits v).length = v.length := by
+@[simp] private theorem length_zmodVecToBits (v : List ℕ) :
+    (zmodVecToBits v).length = v.length := by
   simp [zmodVecToBits]
 
 private theorem toZModVec_bitsToZModVec (n : ℕ) (v : List Bool) :
@@ -340,43 +358,39 @@ private theorem vecFromBits_zmodVecToBits (n : ℕ) (v : List ℕ) :
       List.getElem?_eq_none hle, Option.getD_none, Option.getD_none, bitEquiv_symm_false,
       Nat.cast_zero]
 
-/-- Extract the rows of an `r × c` matrix word as `List (List ℕ)` entries in `{0, 1}`. -/
-@[expose] def matRowsZMod (r c : ℕ) (Mbits : List Bool) : List (List ℕ) :=
+private def matRowsZMod (r c : ℕ) (Mbits : List Bool) : List (List ℕ) :=
   (List.range r).map fun i => bitsToZModVec (listRow c i Mbits)
 
 /-- Test whether an `r × c` matrix word over `ZMod 2` has full row rank `r`. -/
-@[expose] def isFullRankBits (r c : ℕ) (Mbits : List Bool) : Bool :=
+def isFullRankBits (r c : ℕ) (Mbits : List Bool) : Bool :=
   decide ((vecListInsert 2 [] (matRowsZMod r c Mbits)).length = r)
 
-/-- Build the `c` column-augmented vectors `[col_j(M) | e_j]` of length `r + c`. -/
-@[expose] def matColsAugRows (r c : ℕ) (Mbits : List Bool) : List (List ℕ) :=
+private def matColsAugRows (r c : ℕ) (Mbits : List Bool) : List (List ℕ) :=
   (List.range c).map fun j =>
-    (List.range r).map (fun i => boolToNat (Mbits.getD (i * c + j) false)) ++
+    (List.range r).map (fun i => Bool.toNat (Mbits.getD (i * c + j) false)) ++
       (List.range c).map (fun l => if l == j then 1 else 0)
 
-/-- Pivot-reduced basis of the `c` column-augmented vectors `[col_j(M) | e_j]`. -/
-@[expose] def colAugBasis (r c : ℕ) (Mbits : List Bool) : PivotBasis :=
+private def colAugBasis (r c : ℕ) (Mbits : List Bool) : PivotBasis :=
   vecListInsert 2 [] (matColsAugRows r c Mbits)
 
 /-- Compute a `(c - r) × c` matrix word `D` orthogonal to `M` (`M * Dᵀ = 0`). -/
-@[expose] def dualMatrixBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
+def dualMatrixBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
   ((colAugBasis r c Mbits).filter (fun pr => decide (r ≤ pr.index))).flatMap fun pr =>
     zmodVecToBits (pr.row.drop r)
 
 /-- Compute a preimage word `c₀` of length `c` such that `M *ᵥ c₀ = s` when `M` has full row
 rank `r`. -/
-@[expose] def preimageBits (r c : ℕ) (Mbits sbits : List Bool) : List Bool :=
+def preimageBits (r c : ℕ) (Mbits sbits : List Bool) : List Bool :=
   let pivB := (colAugBasis r c Mbits).filter (fun pr => decide (pr.index < r))
   let target := bitsToZModVec (listRow r 0 sbits) ++ List.replicate c 0
   zmodVecToBits ((reduceVec 2 pivB target).drop r)
 
-/-- Standard `r`-bit unit vector `e_i`. -/
-@[expose] def unitBitWord (r i : ℕ) : List Bool :=
+private def unitBitWord (r i : ℕ) : List Bool :=
   (List.range r).map fun l => decide (l = i)
 
 /-- Compute a `c × r` right-inverse matrix word `R` such that `M * R = 1` when `M` has full row
 rank `r`. -/
-@[expose] def rightInverseBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
+def rightInverseBits (r c : ℕ) (Mbits : List Bool) : List Bool :=
   transposeBits r c ((List.range r).flatMap fun i => preimageBits r c Mbits (unitBitWord r i))
 
 /-! ### Correctness of `isFullRankBits`, `dualMatrixBits`, `preimageBits`, and `rightInverseBits` -/
@@ -512,7 +526,7 @@ private theorem augMap_injective {r c : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod 2
 
 private theorem toZModVec_augCol (r c : ℕ) (Mbits : List Bool) (j : Fin c) :
     toZModVec 2 (r + c)
-      ((List.range r).map (fun i => boolToNat (Mbits.getD (i * c + j.val) false)) ++
+      ((List.range r).map (fun i => Bool.toNat (Mbits.getD (i * c + j.val) false)) ++
         (List.range c).map (fun l => if l == j.val then 1 else 0)) =
       augMap (matFromBits r c Mbits) (Pi.single j 1) := by
   ext idx
@@ -522,7 +536,7 @@ private theorem toZModVec_augCol (r c : ℕ) (Mbits : List Bool) (j : Fin c) :
     rw [List.getElem?_append_left (by simp [i.isLt]),
       List.getElem?_eq_getElem (by simp [i.isLt]), Option.getD_some,
       List.getElem_map, List.getElem_range, matFromBits_apply]
-    cases hbit : Mbits[i.val * c + j.val]?.getD false <;> simp [boolToNat, hbit]
+    cases hbit : Mbits[i.val * c + j.val]?.getD false <;> simp [Bool.toNat, hbit]
   · simp only [Fin.addCases_right, toZModVec_apply, augMap, LinearMap.coe_mk, AddHom.coe_mk,
       Fin.val_natAdd, List.getD]
     rw [List.getElem?_append_right (by simp), List.length_map, List.length_range,
@@ -847,7 +861,7 @@ private theorem preimageBits_target_prefix {r c : ℕ} (sbits : List Bool) (i : 
   unfold bitsToZModVec
   rw [List.getElem_map, getElem_listRow (word := sbits) i.isLt, vecFromBits]
   simp only [Nat.zero_mul, Nat.zero_add]
-  cases sbits.getD i.val false <;> simp [boolToNat, bitEquiv_symm_false, bitEquiv_symm_true]
+  cases sbits.getD i.val false <;> simp [Bool.toNat, bitEquiv_symm_false, bitEquiv_symm_true]
 
 theorem preimageBits_spec {r c : ℕ} {Mbits sbits : List Bool}
     (hrank : (matFromBits r c Mbits).rank = r) :
@@ -956,15 +970,6 @@ theorem computableInPolyTime_vecXorBits {u v : α → List Bool}
     ComputableInPolyTime (fun a => vecXorBits (u a) (v a)) input encBits :=
   (bitsZipWith Bool.xor).comp (hu.prod hv)
 
-/-- Matrix-vector multiplication on words is polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_matVecBits {r : α → ℕ} {Mbits vbits : α → List Bool}
-    (hr : ComputableInPolyTime r input encUnary)
-    (hM : ComputableInPolyTime Mbits input encBits)
-    (hv : ComputableInPolyTime vbits input encBits) :
-    ComputableInPolyTime (fun a => matVecBits (r a) (Mbits a) (vbits a)) input encBits :=
-  Cslib.BitString.LinearHash.computableInPolyTime_wordHash hr hM hv
-
 /-- Transposing a matrix word is polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_transposeBits {r c : α → ℕ} {Mbits : α → List Bool}
@@ -1030,32 +1035,27 @@ theorem computableInPolyTime_permMatBits {n : α → ℕ} {perm : α → List �
   have hget := listGetDWithInput hperm'' hi'' 0
   exact hget.decide_eq' hj''
 
-@[fun_prop]
-theorem computableInPolyTime_boolToNat :
-    ComputableInPolyTime boolToNat encBool encNat :=
-  of_finite boolToNat
+private theorem computableInPolyTime_boolToNat :
+    ComputableInPolyTime Bool.toNat encBool encNat :=
+  of_finite Bool.toNat
 
-@[fun_prop]
-theorem computableInPolyTime_natToBool :
+private theorem computableInPolyTime_natToBool :
     ComputableInPolyTime natToBool encNat encBool := by
   unfold natToBool
   exact (binary_mod' id' (const 2)).decide_eq' (const 1)
 
-@[fun_prop]
-theorem computableInPolyTime_bitsToZModVec {v : α → List Bool}
+private theorem computableInPolyTime_bitsToZModVec {v : α → List Bool}
     (hv : ComputableInPolyTime v input encBits) :
     ComputableInPolyTime (fun a => bitsToZModVec (v a)) input encZModVec := by
   unfold bitsToZModVec
   exact (map computableInPolyTime_boolToNat).comp (bitsToList.comp hv)
 
-@[fun_prop]
-theorem computableInPolyTime_zmodVecToBits {v : α → List ℕ}
+private theorem computableInPolyTime_zmodVecToBits {v : α → List ℕ}
     (hv : ComputableInPolyTime v input encZModVec) :
     ComputableInPolyTime (fun a => zmodVecToBits (v a)) input encBits :=
   listToBits.comp ((map computableInPolyTime_natToBool).comp hv)
 
-@[fun_prop]
-theorem computableInPolyTime_matRowsZMod {r c : α → ℕ} {Mbits : α → List Bool}
+private theorem computableInPolyTime_matRowsZMod {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
@@ -1077,8 +1077,7 @@ theorem computableInPolyTime_isFullRankBits {r c : α → ℕ} {Mbits : α → L
     (((const 2).prod (const [])).prod (computableInPolyTime_matRowsZMod hr hc hM))
   exact ((length encPivotRow).comp hvec).decide_eq' hr
 
-@[fun_prop]
-theorem computableInPolyTime_colAugBasis {r c : α → ℕ} {Mbits : α → List Bool}
+private theorem computableInPolyTime_colAugBasis {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
@@ -1092,7 +1091,7 @@ theorem computableInPolyTime_colAugBasis {r c : α → ℕ} {Mbits : α → List
     have hM' := hM.comp (fst input encUnary)
     have hj' := snd input encUnary
     have hcol : ComputableInPolyTime (fun p : α × ℕ => (List.range (r p.fst)).map
-        fun i => boolToNat ((Mbits p.fst).getD (i * c p.fst + p.snd) false))
+        fun i => Bool.toNat ((Mbits p.fst).getD (i * c p.fst + p.snd) false))
         (encProd input encUnary) encZModVec := by
       refine mapWithInput (range.comp hr') ?_
       have hc'' := hc'.comp (fst (encProd input encUnary) encUnary)

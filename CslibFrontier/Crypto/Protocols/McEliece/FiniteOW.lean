@@ -23,8 +23,11 @@ import Mathlib.LinearAlgebra.Matrix.Rank
 
 Exact finite-type `Cslib.Crypto.PKE` instantiations of McEliece (1978) and Niederreiter (1986)
 over binary `[n, k]` dual matrix pairs `(G, H)` with bounded-weight error distributions, together
-with the zero-loss, zero-error Li–Deng–Wang (1994) reduction proving exact two-way equivalence
-of `PKE.owAdvantage`.
+with the zero-loss, zero-error Li–Deng–Wang (1994) forward reductions in both directions
+(`owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter` and
+`owAdvantage_finiteNiederreiter_eq_mcEliece` /
+`owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`),
+as well as the `+ (2⁻¹) ^ k` converse upper bound `owAdvantage_finiteMcEliece_le_niederreiter`.
 
 ## Main definitions
 
@@ -40,10 +43,16 @@ of `PKE.owAdvantage`.
 
 * `Cslib.Crypto.Protocols.McEliece.finiteMcEliecePKE_correct`,
   `Cslib.Crypto.Protocols.McEliece.finiteNiederreiterPKE_correct`: PKE completeness theorems.
-* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteMcEliece_le_niederreiter`,
-  `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_le_mcEliece`: exact zero-loss
-  finite OW-CPA reductions in both directions.
--/
+* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter`:
+  zero-loss, zero-error forward reduction (`Adv_Niederreiter(A_N) ≤
+  Adv_McEliece(finiteMcElieceToNiederreiter code A_N)`).
+* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteMcEliece_le_niederreiter`: converse upper
+  bound (`Adv_McEliece(finiteMcElieceToNiederreiter code A_N) ≤ Adv_Niederreiter(A_N) + 2⁻ᵏ`).
+* `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_eq_mcEliece`,
+  `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`,
+  `Cslib.Crypto.Protocols.McEliece.owAdvantage_finiteNiederreiter_le_mcEliece`: exact zero-loss,
+  zero-error equality `Adv_Niederreiter(finiteNiederreiterToMcEliece code A_M) = Adv_McEliece(A_M)`
+  and both directed corollaries. -/
 
 public section
 
@@ -506,6 +515,40 @@ private theorem eval_finiteMcElieceToNiederreiter_swap_le {k r n : ℕ}
           refine tsum_congr fun e' => ?_
           by_cases he : e' = e <;> simp [he]
 
+private theorem eval_finiteMcElieceToNiederreiter_M'_sum_eq {k r n : ℕ}
+    (code : FiniteCode k r n) (S : GL (Fin k) (ZMod 2)) (P : Equiv.Perm (Fin n))
+    (f : Matrix (Fin r) (Fin n) (ZMod 2) → ℝ≥0∞) :
+    ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+        f (M'.val * Matrix.reindex
+          (finCongr (by have := code.dim_add; omega : n - k = r)) (Equiv.refl (Fin n))
+          (matFromBits (n - k) n (dualMatrixBits k n
+            (matToBits (mcEliecePubKey S.val code.G P))))) =
+      ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+        f (niederreiterPubKey M''.val code.H P) := by
+  classical
+  set G' := mcEliecePubKey S.val code.G P
+  have horthP : G' * (niederreiterPubKey (1 : Matrix (Fin r) (Fin r) (ZMod 2)) code.H P).transpose =
+      0 := by
+    simpa [G'] using mcEliecePubKey_mul_niederreiterPubKey_transpose S.val
+      (1 : Matrix (Fin r) (Fin r) (ZMod 2)) code.G code.H P code.orth
+  obtain ⟨Q, hQ⟩ := canonicalDual_eq_gl_mul_maskedParity code G' P
+    (rank_masked_generator code S P) horthP
+  have hmul_eq (M' : GL (Fin r) (ZMod 2)) :
+      M'.val * Matrix.reindex (finCongr (by have := code.dim_add; omega : n - k = r))
+        (Equiv.refl (Fin n)) (matFromBits (n - k) n (dualMatrixBits k n (matToBits G'))) =
+        niederreiterPubKey (M' * Q).val code.H P := by
+    rw [hQ, niederreiterPubKey, niederreiterPubKey, Matrix.one_mul]
+    simp [Matrix.mul_assoc]
+  have hunif : ∀ M' : GL (Fin r) (ZMod 2),
+      (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' =
+        (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) (M' * Q) := fun _ => by
+    simp [PMF.uniformOfFintype_apply]
+  trans ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) (M' * Q) *
+      f (niederreiterPubKey (M' * Q).val code.H P)
+  · exact tsum_congr fun M' => by rw [hunif M', hmul_eq M']
+  · exact (Equiv.mulRight Q).tsum_eq fun M'' =>
+      (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' * f (niederreiterPubKey M''.val code.H P)
+
 private theorem eval_finiteMcElieceToNiederreiter_inner_le {k r n : ℕ}
     (code : FiniteCode k r n)
     (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2))
@@ -528,62 +571,30 @@ private theorem eval_finiteMcElieceToNiederreiter_inner_le {k r n : ℕ}
           (2⁻¹ : ℝ≥0∞) ^ k) := by
   classical
   set G' := mcEliecePubKey S.val code.G P
-  have horthP : G' * (niederreiterPubKey (1 : Matrix (Fin r) (Fin r) (ZMod 2)) code.H P).transpose =
-      0 := by
-    simpa [G'] using mcEliecePubKey_mul_niederreiterPubKey_transpose S.val
-      (1 : Matrix (Fin r) (Fin r) (ZMod 2)) code.G code.H P code.orth
-  obtain ⟨Q, hQ⟩ := canonicalDual_eq_gl_mul_maskedParity code G' P
-    (rank_masked_generator code S P) horthP
-  have hmul_eq (M' : GL (Fin r) (ZMod 2)) :
-      M'.val * Matrix.reindex (finCongr (by have := code.dim_add; omega : n - k = r))
-        (Equiv.refl (Fin n)) (matFromBits (n - k) n (dualMatrixBits k n (matToBits G'))) =
-        niederreiterPubKey (M' * Q).val code.H P := by
-    rw [hQ, niederreiterPubKey, niederreiterPubKey, Matrix.one_mul]
-    simp [Matrix.mul_assoc]
-  have hunif : ∀ M' : GL (Fin r) (ZMod 2),
-      (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' =
-        (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) (M' * Q) := fun _ => by
-    simp [PMF.uniformOfFintype_apply]
-  let G₀ := Matrix.reindex (finCongr (by have := code.dim_add; omega : n - k = r))
-    (Equiv.refl (Fin n)) (matFromBits (n - k) n (dualMatrixBits k n (matToBits G')))
-  let R₀ := matFromBits n k (rightInverseBits k n (matToBits G'))
-  let inner : GL (Fin r) (ZMod 2) → (Fin k → ZMod 2) → ℝ≥0∞ := fun M' m =>
-    (ProbComp.eval (A_N (M'.val * G₀) (Cslib.Code.syndrome (M'.val * G₀)
-      (mcElieceEncrypt G' m e)))).bind
-      (fun e' => PMF.pure (decide ((if Cslib.Code.syndrome (M'.val * G₀) e' =
-        Cslib.Code.syndrome (M'.val * G₀) (mcElieceEncrypt G' m e)
-        then Matrix.vecMul (mcElieceEncrypt G' m e - e') R₀ else 0) = m))) |>.toOuterMeasure {true}
+  set R₀ := matFromBits n k (rightInverseBits k n (matToBits G'))
+  let inner : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin k → ZMod 2) → ℝ≥0∞ := fun H'' m =>
+    (ProbComp.eval (A_N H'' (Cslib.Code.syndrome H'' (mcElieceEncrypt G' m e)))).bind
+      (fun e' => PMF.pure (decide ((if Cslib.Code.syndrome H'' e' =
+        Cslib.Code.syndrome H'' (mcElieceEncrypt G' m e)
+        then Matrix.vecMul (mcElieceEncrypt G' m e - e') R₀ else 0) = m))) |>.toOuterMeasure
+          {true}
   calc
     ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
-        ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' * inner M' m
+        ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+          inner _ m
       = ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
-          ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m * inner M' m := by
+          ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m * inner _ m := by
           simp_rw [← ENNReal.tsum_mul_left]
           rw [tsum_comm]
-          refine tsum_congr fun M' => tsum_congr fun m => ?_
-          rw [mul_left_comm]
-    _ ≤ ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
-          ((ProbComp.eval (A_N (niederreiterPubKey (M' * Q).val code.H P)
-            (Cslib.Code.syndrome (niederreiterPubKey (M' * Q).val code.H P) e))).toOuterMeasure
-            {e} + (2⁻¹ : ℝ≥0∞) ^ k) := by
-          refine tsum_le_tsum fun M' => mul_le_mul_of_nonneg_left ?_ zero_le
-          dsimp only [inner, G₀, R₀]
-          rw [hmul_eq M']
-          exact eval_finiteMcElieceToNiederreiter_swap_le code A_N S P e (M' * Q)
+          exact tsum_congr fun M' => tsum_congr fun m => mul_left_comm _ _ _
     _ = ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
-          ((ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
-            (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
-            {e} + (2⁻¹ : ℝ≥0∞) ^ k) := by
-          trans ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) (M' * Q) *
-            ((ProbComp.eval (A_N (niederreiterPubKey (M' * Q).val code.H P)
-              (Cslib.Code.syndrome (niederreiterPubKey (M' * Q).val code.H P) e))).toOuterMeasure
-              {e} + (2⁻¹ : ℝ≥0∞) ^ k)
-          · refine tsum_congr fun M' => by rw [hunif M']
-          · exact (Equiv.mulRight Q).tsum_eq fun M'' =>
-              (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
-                ((ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
-                  (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
-                  {e} + (2⁻¹ : ℝ≥0∞) ^ k)
+          ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
+            inner (niederreiterPubKey M''.val code.H P) m :=
+          eval_finiteMcElieceToNiederreiter_M'_sum_eq code S P
+            fun H'' => ∑' m, (PMF.uniformOfFintype (Fin k → ZMod 2)) m * inner H'' m
+    _ ≤ _ := by
+          refine tsum_le_tsum fun M'' => mul_le_mul_of_nonneg_left ?_ zero_le
+          exact eval_finiteMcElieceToNiederreiter_swap_le code A_N S P e M''
 
 private noncomputable def mcElieceToNiederreiterInner {k r n : ℕ} (code : FiniteCode k r n)
     (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2))
@@ -659,6 +670,44 @@ private theorem owAdvantage_finiteMcEliece_outer_tsum_le {k r n : ℕ} (code : F
           refine ((tsum_congr fun P => tsum_comm).trans tsum_comm).trans ?_
           exact tsum_congr fun M'' => tsum_congr fun P => tsum_congr fun e => by ac_rfl
 
+private theorem owExperiment_finiteMcElieceToNiederreiter_eq_tsum {k r n : ℕ}
+    (code : FiniteCode k r n) (sampleErr : ProbComp (Fin n → ZMod 2))
+    (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2)) :
+    (ProbComp.eval (PKE.owExperiment (finiteMcEliecePKE code sampleErr)
+      (ProbComp.uniform (Fin k → ZMod 2)) (finiteMcElieceToNiederreiter code A_N))).toOuterMeasure
+        {true} =
+      ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
+        ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
+          ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
+            ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
+              ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+                mcElieceToNiederreiterInner code A_N S P m e M' := by
+  classical
+  simp only [PKE.owExperiment, finiteMcEliecePKE, finiteMcElieceToNiederreiter,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply]
+  rfl
+
+private theorem owExperiment_finiteNiederreiter_eq_tsum {k r n : ℕ}
+    (code : FiniteCode k r n) (sampleErr : ProbComp (Fin n → ZMod 2))
+    (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2)) :
+    (ProbComp.eval (PKE.owExperiment (finiteNiederreiterPKE code) sampleErr A_N)).toOuterMeasure
+        {true} =
+      ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+        ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
+          ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
+            (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
+              (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
+                {e} := by
+  classical
+  simp only [PKE.owExperiment, finiteNiederreiterPKE, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply]
+  refine tsum_congr fun M'' => congrArg _ (tsum_congr fun P => congrArg _
+    (tsum_congr fun e => congrArg _ ?_))
+  rw [PMF.toOuterMeasure_apply]
+  refine tsum_congr fun e' => ?_
+  by_cases he : e' = e <;> simp [he]
+
 private theorem owAdvantage_finiteMcEliece_coe_le {k r n : ℕ} (code : FiniteCode k r n)
     (sampleErr : ProbComp (Fin n → ZMod 2))
     (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2)) :
@@ -668,23 +717,9 @@ private theorem owAdvantage_finiteMcEliece_coe_le {k r n : ℕ} (code : FiniteCo
       (ProbComp.eval (PKE.owExperiment (finiteNiederreiterPKE code)
         sampleErr A_N)).toOuterMeasure {true} + ((2⁻¹ : ℝ≥0) ^ k : ℝ≥0∞) := by
   classical
-  simp only [PKE.owExperiment, finiteMcEliecePKE, finiteMcElieceToNiederreiter,
-    finiteNiederreiterPKE, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply]
-  change ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
-      ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
-        ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
-          ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
-            ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
-              mcElieceToNiederreiterInner code A_N S P m e M' ≤ _
+  rw [owExperiment_finiteMcElieceToNiederreiter_eq_tsum, owExperiment_finiteNiederreiter_eq_tsum]
   calc
-    ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
-        ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
-          ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
-            ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
-              ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
-                mcElieceToNiederreiterInner code A_N S P m e M'
-      = ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
+    _ = ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
           ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
             ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
               ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
@@ -693,32 +728,12 @@ private theorem owAdvantage_finiteMcEliece_coe_le {k r n : ℕ} (code : FiniteCo
           refine tsum_congr fun S => congrArg _ (tsum_congr fun P => congrArg _ ?_)
           simp_rw [← ENNReal.tsum_mul_left]
           rw [tsum_comm]
-          refine tsum_congr fun e => tsum_congr fun m => tsum_congr fun M' => ?_
-          exact mul_left_comm _ _ _
-    _ ≤ ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
-          ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
-            ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
-              (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
-                (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
-                  {e} + ((2⁻¹ : ℝ≥0) ^ k : ℝ≥0∞) :=
-          owAdvantage_finiteMcEliece_outer_tsum_le code sampleErr A_N
-    _ = ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
-          ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
-            ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
-              (∑' e' : Fin n → ZMod 2, (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
-                (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))) e' *
-                (PMF.pure (decide (e' = e))).toOuterMeasure {true}) +
-          ((2⁻¹ : ℝ≥0) ^ k : ℝ≥0∞) := by
-          congr 1
-          refine tsum_congr fun M'' => congrArg _ (tsum_congr fun P => congrArg _
-            (tsum_congr fun e => congrArg _ ?_))
-          rw [PMF.toOuterMeasure_apply]
-          refine tsum_congr fun e' => ?_
-          by_cases he : e' = e <;> simp [he]
+          exact tsum_congr fun e => tsum_congr fun m => tsum_congr fun M' => mul_left_comm _ _ _
+    _ ≤ _ := owAdvantage_finiteMcEliece_outer_tsum_le code sampleErr A_N
 
-/-- **Direction 1 (`McEliece ≤ Niederreiter`):** the OW-CPA advantage against `finiteMcEliecePKE`
-of `finiteMcElieceToNiederreiter code A_N` is at most the OW-CPA advantage of `A_N` against
-`finiteNiederreiterPKE`, up to the exponentially small guessing floor `2⁻ᵏ`. -/
+/-- **Converse upper bound (`McEliece ≤ Niederreiter + 2⁻ᵏ`):** the OW-CPA advantage against
+`finiteMcEliecePKE` of the reduction `finiteMcElieceToNiederreiter code A_N` is at most the OW-CPA
+advantage of `A_N` against `finiteNiederreiterPKE` plus the `2⁻ᵏ` guessing floor. -/
 theorem owAdvantage_finiteMcEliece_le_niederreiter {k r n : ℕ} (code : FiniteCode k r n)
     (sampleErr : ProbComp (Fin n → ZMod 2))
     (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2)) :
@@ -733,6 +748,104 @@ theorem owAdvantage_finiteMcEliece_le_niederreiter {k r n : ℕ} (code : FiniteC
     ENNReal.coe_toNNReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _),
     ENNReal.coe_toNNReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
   exact hlhs_coe
+
+private theorem eval_finiteMcElieceToNiederreiter_inner_ge {k r n : ℕ}
+    (code : FiniteCode k r n)
+    (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2))
+    (S : GL (Fin k) (ZMod 2)) (P : Equiv.Perm (Fin n)) (m : Fin k → ZMod 2)
+    (e : Fin n → ZMod 2) :
+    ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+        (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
+          (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure {e} ≤
+      ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+        mcElieceToNiederreiterInner code A_N S P m e M' := by
+  classical
+  set G' := mcEliecePubKey S.val code.G P
+  set R₀ := matFromBits n k (rightInverseBits k n (matToBits G'))
+  have hrankG : G'.rank = k := rank_masked_generator code S P
+  have hR : G' * R₀ = 1 := by
+    simpa [R₀, matFromBits_matToBits] using rightInverseBits_spec (r := k) (c := n)
+      (Mbits := matToBits G') (by simpa [matFromBits_matToBits] using hrankG)
+  let g : Matrix (Fin r) (Fin n) (ZMod 2) → ℝ≥0∞ := fun H'' =>
+    (ProbComp.eval (A_N H'' (Cslib.Code.syndrome H'' (mcElieceEncrypt G' m e)))).bind
+      (fun e' => PMF.pure (decide ((if Cslib.Code.syndrome H'' e' =
+        Cslib.Code.syndrome H'' (mcElieceEncrypt G' m e)
+        then Matrix.vecMul (mcElieceEncrypt G' m e - e') R₀ else 0) = m))) |>.toOuterMeasure
+          {true}
+  have hrhs : (∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+        mcElieceToNiederreiterInner code A_N S P m e M') =
+      ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+        g (niederreiterPubKey M''.val code.H P) := by
+    have heq : (fun M' : GL (Fin r) (ZMod 2) => (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
+        mcElieceToNiederreiterInner code A_N S P m e M') = fun M' =>
+        (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' * g _ :=
+      funext fun M' => congrArg _ (mcElieceToNiederreiterInner_eq code A_N S P m e M')
+    rw [heq]
+    exact eval_finiteMcElieceToNiederreiter_M'_sum_eq code S P g
+  rw [hrhs]
+  refine tsum_le_tsum fun M'' => mul_le_mul_of_nonneg_left ?_ zero_le
+  set H'' := niederreiterPubKey M''.val code.H P
+  have hGH : G' * H''.transpose = 0 := by
+    simpa [G', H''] using mcEliecePubKey_mul_niederreiterPubKey_transpose S.val M''.val
+      code.G code.H P code.orth
+  have hsyn := syndrome_mcElieceEncrypt hGH m e
+  have hrec : Matrix.vecMul (mcElieceEncrypt G' m e - e) R₀ = m := by
+    rw [mcElieceEncrypt, add_sub_cancel_right, Matrix.vecMul_vecMul, hR, Matrix.vecMul_one]
+  dsimp only [g]
+  rw [hsyn, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply]
+  refine le_trans ?_ (le_tsum (f := _) e)
+  simp [hrec]
+
+/-- **Forward finite reduction (`Niederreiter ≤ McEliece`):** for any finite Niederreiter
+adversary `A_N`, `finiteMcElieceToNiederreiter code A_N` achieves at least as high an OW-CPA
+advantage against `finiteMcEliecePKE` with zero multiplicative loss and zero additive error. -/
+theorem owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter {k r n : ℕ}
+    (code : FiniteCode k r n) (sampleErr : ProbComp (Fin n → ZMod 2))
+    (A_N : Matrix (Fin r) (Fin n) (ZMod 2) → (Fin r → ZMod 2) → ProbComp (Fin n → ZMod 2)) :
+    PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr A_N ≤
+      PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
+        (ProbComp.uniform (Fin k → ZMod 2)) (finiteMcElieceToNiederreiter code A_N) := by
+  classical
+  have hcoe : (ProbComp.eval (PKE.owExperiment (finiteNiederreiterPKE code)
+      sampleErr A_N)).toOuterMeasure {true} ≤
+      (ProbComp.eval (PKE.owExperiment (finiteMcEliecePKE code sampleErr)
+        (ProbComp.uniform (Fin k → ZMod 2))
+        (finiteMcElieceToNiederreiter code A_N))).toOuterMeasure {true} := by
+    rw [owExperiment_finiteMcElieceToNiederreiter_eq_tsum, owExperiment_finiteNiederreiter_eq_tsum]
+    calc
+      ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+          ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
+            ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
+              (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
+                (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
+                  {e}
+        = ∑' S : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S *
+            ∑' P : Equiv.Perm (Fin n), (PMF.uniformOfFintype (Equiv.Perm (Fin n))) P *
+              ∑' m : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) m *
+                ∑' e : Fin n → ZMod 2, (ProbComp.eval sampleErr) e *
+                  ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
+                    (ProbComp.eval (A_N (niederreiterPubKey M''.val code.H P)
+                      (Cslib.Code.syndrome (niederreiterPubKey M''.val code.H P) e))).toOuterMeasure
+                        {e} := by
+            symm
+            simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+            simp_rw [← ENNReal.tsum_mul_left]
+            refine ((tsum_congr fun P => tsum_comm).trans tsum_comm).trans ?_
+            exact tsum_congr fun M'' => tsum_congr fun P => tsum_congr fun e => by ac_rfl
+      _ ≤ _ := by
+            refine tsum_le_tsum fun S => mul_le_mul_of_nonneg_left
+              (tsum_le_tsum fun P => mul_le_mul_of_nonneg_left
+                (tsum_le_tsum fun m => mul_le_mul_of_nonneg_left
+                  (tsum_le_tsum fun e => mul_le_mul_of_nonneg_left
+                    (eval_finiteMcElieceToNiederreiter_inner_ge code A_N S P m e)
+                    zero_le) zero_le) zero_le) zero_le
+  rw [PKE.owAdvantage, PKE.owAdvantage, Experiment.succProbability, Experiment.succProbability,
+    Game.succProbability, Game.succProbability]
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [← PMF.toOuterMeasure_apply_singleton, ← PMF.toOuterMeasure_apply_singleton,
+    ENNReal.coe_toNNReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _),
+    ENNReal.coe_toNNReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+  exact hcoe
 
 private theorem canonicalGen_eq_gl_mul_maskedGen {k r n : ℕ} (code : FiniteCode k r n)
     (H' : Matrix (Fin r) (Fin n) (ZMod 2)) (P : Equiv.Perm (Fin n))
@@ -921,15 +1034,15 @@ private theorem eval_finiteNiederreiterToMcEliece_inner {k r n : ℕ} (code : Fi
   · simp only [Set.indicator_apply, Set.mem_ofPred_eq, Set.mem_singleton_iff, hm',
       mt (hdec S'' u' m').mp hm', ↓reduceIte]
 
-/-- **Direction 2 (`Niederreiter ≤ McEliece`):** the OW-CPA advantage against
-`finiteNiederreiterPKE` of `finiteNiederreiterToMcEliece code A_M` is at most (in fact equal to) the
-OW-CPA advantage of `A_M` against `finiteMcEliecePKE`, with zero multiplicative loss and zero
-additive error. -/
-theorem owAdvantage_finiteNiederreiter_le_mcEliece {k r n : ℕ} (code : FiniteCode k r n)
+/-- **Exact two-way finite advantage equality (`Niederreiter ↔ McEliece` under
+`finiteNiederreiterToMcEliece`):** the OW-CPA advantage against `finiteNiederreiterPKE` of
+`finiteNiederreiterToMcEliece code A_M` equals the OW-CPA advantage of `A_M` against
+`finiteMcEliecePKE`, with zero multiplicative loss and zero additive error. -/
+theorem owAdvantage_finiteNiederreiter_eq_mcEliece {k r n : ℕ} (code : FiniteCode k r n)
     (sampleErr : ProbComp (Fin n → ZMod 2))
     (A_M : Matrix (Fin k) (Fin n) (ZMod 2) → (Fin n → ZMod 2) → ProbComp (Fin k → ZMod 2)) :
     PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
-        (finiteNiederreiterToMcEliece code A_M) ≤
+        (finiteNiederreiterToMcEliece code A_M) =
       PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
         (ProbComp.uniform (Fin k → ZMod 2)) A_M := by
   have heq_coe : (PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
@@ -979,7 +1092,30 @@ theorem owAdvantage_finiteNiederreiter_le_mcEliece {k r n : ℕ} (code : FiniteC
     refine tsum_comm.trans ((tsum_congr fun P => tsum_comm).trans ?_)
     exact tsum_congr fun P => tsum_congr fun e => tsum_congr fun S'' => tsum_congr fun u' => by
       ac_rfl
-  exact (ENNReal.coe_inj.mp heq_coe).le
+  exact ENNReal.coe_inj.mp heq_coe
+
+/-- **Forward finite reduction (`McEliece ≤ Niederreiter`):** for any finite McEliece adversary
+`A_M`, `finiteNiederreiterToMcEliece code A_M` achieves at least (in fact equal) OW-CPA advantage
+against `finiteNiederreiterPKE` with zero multiplicative loss and zero additive error. -/
+theorem owAdvantage_finiteMcEliece_le_of_niederreiter_reduction {k r n : ℕ}
+    (code : FiniteCode k r n) (sampleErr : ProbComp (Fin n → ZMod 2))
+    (A_M : Matrix (Fin k) (Fin n) (ZMod 2) → (Fin n → ZMod 2) → ProbComp (Fin k → ZMod 2)) :
+    PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
+        (ProbComp.uniform (Fin k → ZMod 2)) A_M ≤
+      PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
+        (finiteNiederreiterToMcEliece code A_M) :=
+  (owAdvantage_finiteNiederreiter_eq_mcEliece code sampleErr A_M).ge
+
+/-- Converse inequality (`Niederreiter(finiteNiederreiterToMcEliece A_M) ≤ McEliece(A_M)`)
+derived directly from `owAdvantage_finiteNiederreiter_eq_mcEliece`. -/
+theorem owAdvantage_finiteNiederreiter_le_mcEliece {k r n : ℕ} (code : FiniteCode k r n)
+    (sampleErr : ProbComp (Fin n → ZMod 2))
+    (A_M : Matrix (Fin k) (Fin n) (ZMod 2) → (Fin n → ZMod 2) → ProbComp (Fin k → ZMod 2)) :
+    PKE.owAdvantage (finiteNiederreiterPKE code) sampleErr
+        (finiteNiederreiterToMcEliece code A_M) ≤
+      PKE.owAdvantage (finiteMcEliecePKE code sampleErr)
+        (ProbComp.uniform (Fin k → ZMod 2)) A_M :=
+  (owAdvantage_finiteNiederreiter_eq_mcEliece code sampleErr A_M).le
 
 end Reductions
 

@@ -24,7 +24,10 @@ Concrete end-to-end tests for `CslibFrontier.Crypto.Protocols.McEliece.FiniteOW`
   `finiteNiederreiterPKE_correct`, `mcElieceWordPKE_correct`, `niederreiterWordPKE_correct`)
   and PPT/polytime certificates.
 * All bidirectional finite and word-level concrete OW-CPA reduction bounds
-  (`owAdvantage_finiteMcEliece_le_niederreiter`, `owAdvantage_finiteNiederreiter_le_mcEliece`,
+  (`owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter`,
+  `owAdvantage_finiteMcEliece_le_niederreiter`, `owAdvantage_finiteNiederreiter_eq_mcEliece`,
+  `owAdvantage_finiteMcEliece_le_of_niederreiter_reduction`,
+  `owAdvantage_finiteNiederreiter_le_mcEliece`,
   `owAdvantage_niederreiter_le_mcElieceWord`, `owAdvantage_mcEliece_le_niederreiterWord`,
   `owAdvantage_mcElieceWord_le`, `owAdvantage_niederreiterWord_le`).
 * Asymptotic `wordMcElieceOWCPA_iff_wordNiederreiterOWCPA` and a negative constant-parameter
@@ -38,7 +41,7 @@ public section
 namespace CslibFrontierTests.Crypto.McElieceSecurity
 
 open Cslib Cslib.Code Cslib.Crypto Cslib.Crypto.Protocols.McEliece Cslib.Probability
-open Turing.MultiTapeTM Matrix
+open Cslib.BitString.LinearHash Turing.MultiTapeTM Matrix
 open scoped ENNReal NNReal
 
 /-- Systematic `[7, 4, 3]` Hamming generator matrix over `ZMod 2`. -/
@@ -210,7 +213,7 @@ def hamming7SynDecodeWord (_ : ℕ) (sbits : List Bool) : Option (List Bool) :=
 
 /-- Word-level bounded-distance decoder for `G7`. -/
 def hamming7DecodeWord (_ : ℕ) (ybits : List Bool) : Option (List Bool) :=
-  (hamming7SynTable.lookup (matVecBits 3 (matToBits H7) ybits)).map fun ebits =>
+  (hamming7SynTable.lookup (wordHash 3 (matToBits H7) ybits)).map fun ebits =>
     vecMatBits 7 4 (matToBits R7) (vecXorBits ybits ebits)
 
 theorem hamming7SynDecodeWord_poly :
@@ -223,12 +226,12 @@ theorem hamming7SynDecodeWord_poly :
 theorem hamming7DecodeWord_poly :
     ComputableInPolyTime (fun p : ℕ × List Bool => hamming7DecodeWord p.1 p.2)
       (encProd encUnary encBits) (encSilentOption encBits) := by
-  have hs : ComputableInPolyTime (fun p : ℕ × List Bool => matVecBits 3 (matToBits H7) p.2)
+  have hs : ComputableInPolyTime (fun p : ℕ × List Bool => wordHash 3 (matToBits H7) p.2)
       (encProd encUnary encBits) encBits :=
-    computableInPolyTime_matVecBits (ComputableInPolyTime.const 3)
+    computableInPolyTime_wordHash (ComputableInPolyTime.const 3)
       (ComputableInPolyTime.const (matToBits H7)) (ComputableInPolyTime.snd encUnary encBits)
   have hsyn : ComputableInPolyTime
-      (fun p : ℕ × List Bool => hamming7SynTable.lookup (matVecBits 3 (matToBits H7) p.2))
+      (fun p : ℕ × List Bool => hamming7SynTable.lookup (wordHash 3 (matToBits H7) p.2))
       (encProd encUnary encBits) (encSilentOption encBits) :=
     (ComputableInPolyTime.listLookup encBits encBits).comp
       (hs.prod (ComputableInPolyTime.const hamming7SynTable))
@@ -256,9 +259,9 @@ private theorem zmod2_add_eq_sub_fin7 (a b : Fin 7 → ZMod 2) : a + b = a - b :
 theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
     (hamming7DecodeWord 0 (vecToBits y)).map (vecFromBits 4) = hamming7Decode y := by
   dsimp only [hamming7DecodeWord, hamming7Decode]
-  have hs : matVecBits 3 (matToBits H7) (vecToBits y) = vecToBits (Cslib.Code.syndrome H7 y) := by
-    rw [← vecToBits_vecFromBits (n := 3) (length_matVecBits 3 _ _),
-      matVecBits_eq (length_vecToBits y), vecFromBits_vecToBits, matFromBits_matToBits,
+  have hs : wordHash 3 (matToBits H7) (vecToBits y) = vecToBits (Cslib.Code.syndrome H7 y) := by
+    rw [← vecToBits_vecFromBits (n := 3) (length_wordHash 3 _ _),
+      wordHash_eq (length_vecToBits y), vecFromBits_vecToBits, matFromBits_matToBits,
       vecFromBits_vecToBits, Cslib.Code.syndrome_eq]
   obtain ⟨ebits, hfind, he_len⟩ := hamming7SynTable_len (Cslib.Code.syndrome H7 y)
   have htab := hamming7SynTable_spec (Cslib.Code.syndrome H7 y)
@@ -314,11 +317,31 @@ example (keys : Matrix (Fin 3) (Fin 7) (ZMod 2) × (GL (Fin 3) (ZMod 2) × Equiv
   finiteNiederreiterPKE_correct hamming7Code hkey (by decide : hammingNorm hammingUnitErr ≤ 1)
 
 example (A_N : Matrix (Fin 3) (Fin 7) (ZMod 2) → (Fin 3 → ZMod 2) → ProbComp (Fin 7 → ZMod 2)) :
+    PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr) A_N ≤
+      PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
+        (ProbComp.uniform (Fin 4 → ZMod 2)) (finiteMcElieceToNiederreiter hamming7Code A_N) :=
+  owAdvantage_finiteNiederreiter_le_mcElieceToNiederreiter hamming7Code (pure hammingUnitErr) A_N
+
+example (A_N : Matrix (Fin 3) (Fin 7) (ZMod 2) → (Fin 3 → ZMod 2) → ProbComp (Fin 7 → ZMod 2)) :
     PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
         (ProbComp.uniform (Fin 4 → ZMod 2)) (finiteMcElieceToNiederreiter hamming7Code A_N) ≤
       PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr) A_N +
         (2⁻¹ : ℝ≥0) ^ 4 :=
   owAdvantage_finiteMcEliece_le_niederreiter hamming7Code (pure hammingUnitErr) A_N
+
+example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbComp (Fin 4 → ZMod 2)) :
+    PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr)
+        (finiteNiederreiterToMcEliece hamming7Code A_M) =
+      PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
+        (ProbComp.uniform (Fin 4 → ZMod 2)) A_M :=
+  owAdvantage_finiteNiederreiter_eq_mcEliece hamming7Code (pure hammingUnitErr) A_M
+
+example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbComp (Fin 4 → ZMod 2)) :
+    PKE.owAdvantage (finiteMcEliecePKE hamming7Code (pure hammingUnitErr))
+        (ProbComp.uniform (Fin 4 → ZMod 2)) A_M ≤
+      PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr)
+        (finiteNiederreiterToMcEliece hamming7Code A_M) :=
+  owAdvantage_finiteMcEliece_le_of_niederreiter_reduction hamming7Code (pure hammingUnitErr) A_M
 
 example (A_M : Matrix (Fin 4) (Fin 7) (ZMod 2) → (Fin 7 → ZMod 2) → ProbComp (Fin 4 → ZMod 2)) :
     PKE.owAdvantage (finiteNiederreiterPKE hamming7Code) (pure hammingUnitErr)
@@ -340,7 +363,7 @@ example (κ : ℕ) {keys : List Bool × List Bool}
     {ebits : List Bool} (helen : ebits.length = 7)
     (hewt : hammingNorm (vecFromBits 7 ebits) ≤ 1) :
     (niederreiterWordPKE hamming7WordParams κ).decrypt keys.2
-        (matVecBits 3 keys.1 ebits) = some ebits :=
+        (wordHash 3 keys.1 ebits) = some ebits :=
   niederreiterWordPKE_correct hamming7WordParams κ hkey helen hewt
 
 example :
