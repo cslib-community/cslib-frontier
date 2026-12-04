@@ -159,7 +159,7 @@ private lemma hexagon_isPolytope : IsPolytope hexagon := by
       forall_apply_eq_imp_iff, sub_nonpos, ℓ, AffineMap.coe_mk]
 
 /-- The 6-facet hexagon admits a polytope extension with at most `5` facets, produced by applying
-`(i) ⇒ (ii)` to its `5`-inequality extended formulation. -/
+`(iii) ⇒ (ii)` to its `5`-inequality extended formulation. -/
 theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon 5 := by
   let E : Matrix (Fin 5) (Fin 2) ℝ := !![0, 1; 0, -1; -1, 0; 0, 0; 1, 0]
   let F : Matrix (Fin 5) (Fin 1) ℝ := !![1; 1; -1; -1; -1]
@@ -201,7 +201,7 @@ theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon 5 := by
     ⟨1, 0, E, F, g, 0, 0, 0, hEF⟩)
 
 /-- Boundary `dim = 0` and empty witnesses: both `{0}` and `∅` violate `1 ≤ affineDim` and
-`Nontrivial`, while still satisfying `(i) ⇔ (ii)` at `r = 0`. -/
+`Nontrivial`, while still satisfying `(iii) ⇔ (ii)` at `r = 0`. -/
 theorem boundary_zero_dim :
     affineDim ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) = 0 ∧
       ¬ 1 ≤ affineDim ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) ∧

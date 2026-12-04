@@ -22,27 +22,29 @@ import Mathlib.Tactic.Ring
 
 This module proves the geometric facet-count equivalence in **Yannakakis's factorization theorem**
 [Yannakakis1991]; [FioriniMassarPokuttaTiwaryDeWolf2015, Section 1 and Section 3.1, Theorem 3]:
-for a compact convex polytope `P ⊆ ι → ℝ` (`[Fintype ι]`), having an extended formulation with `r`
-inequalities (`HasExtendedFormulation P r`) is equivalent to being the linear projection of a
-polytope `Q` with at most `r` geometric facets (`HasPolytopeExtension P r`), and (when `r > 0` or
-`P.Nontrivial`, i.e., `1 ≤ affineDim P`) to its slack matrix having nonnegative rank at most `r`.
+for a compact convex polytope `P ⊆ ι → ℝ` (`[Fintype ι]`), its slack matrix having nonnegative
+rank at most `r` `(i)` is equivalent (when `r > 0` or `P.Nontrivial`, i.e., `1 ≤ affineDim P`) to
+being the linear projection of a polytope `Q` with at most `r` geometric facets
+(`HasPolytopeExtension P r`, `(ii)`), and for all `P` and `r` `(ii)` is equivalent to admitting an
+extended formulation with `r` inequalities (`HasExtendedFormulation P r`, `(iii)`).
 
-* **H-representation from geometric facets** (`IsPolytope.exists_irredundant_facets_le`): removing
-  redundant inequalities from a bounded H-representation inside `affineSpan ℝ Q` leaves at most
-  `(facets Q).ncard` inequalities, each cutting out a distinct geometric facet around
-  `vertexCentroid Q`. Converting `affineSpan ℝ Q` to equations and projecting gives
-  `(ii) ⇒ (i)` (`HasPolytopeExtension.hasExtendedFormulation`).
+* **H-representation from geometric facets**
+  (`Cslib.Polyhedra.IsPolytope.exists_irredundant_facets_le`): removing redundant inequalities from
+  a bounded H-representation inside `affineSpan ℝ Q` leaves at most `(facets Q).ncard`
+  inequalities, each cutting out a distinct geometric facet around `vertexCentroid Q`. Converting
+  `affineSpan ℝ Q` to equations and projecting gives `(ii) ⇒ (iii)`
+  (`HasPolytopeExtension.hasExtendedFormulation`).
 * **Bounded polytope lift from a slack factorization**
   (`hasPolytopeExtension_of_mul_eq_slackMatrix`,
   `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given `T * U = A.slackMatrix b V` with
   `T, U ≥ 0`, pruning zero columns of `T` yields a bounded slack-form polytope `Q` whose facets
-  are cut out by `y k = 0`, giving `(iii) ⇒ (ii)` with ≤ `r` facets.
+  are cut out by `y k = 0`, giving `(i) ⇒ (ii)` with ≤ `r` facets.
 * **Three-way Theorem 3 equivalence**
   (`hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
   `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
   `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`): packages
-  `(i) ⇔ (ii) ⇔ (iii)` both for `0 < r` (without dimension restriction) and for `P.Nontrivial`
-  (`1 ≤ affineDim P`, for all `r : ℕ`).
+  `(iii) ⇔ (ii)` for all polytopes and `(i) ⇔ (ii) ⇔ (iii)` both for `0 < r` (without dimension
+  restriction) and for `P.Nontrivial` (`1 ≤ affineDim P`, for all `r : ℕ`).
 
 ## Main definitions
 
@@ -55,14 +57,14 @@ polytope `Q` with at most `r` geometric facets (`HasPolytopeExtension P r`), and
   HasExtendedFormulation P r`.
 * `hasPolytopeExtension_of_affineImage`, `hasPolytopeExtension_iff_exists_linearImage`:
   invariance under arbitrary finite-dimensional affine and linear projections.
-* `IsPolytope.ncard_facets_le_of_ineq_eq`: any polytope defined by `L_ineq` inequalities and
-  `L_eq` equations has at most `L_ineq.card` facets.
-* `IsPolytope.exists_irredundant_facets_le`: minimal inequality description of a nontrivial
-  polytope inside its affine hull uses at most `(facets Q).ncard` inequalities.
+* `Cslib.Polyhedra.IsPolytope.ncard_facets_le_of_ineq_eq`: any polytope defined by finitely many
+  inequalities and equations has at most as many geometric facets as inequalities.
+* `Cslib.Polyhedra.IsPolytope.exists_irredundant_facets_le`: minimal inequality description of a
+  nontrivial polytope inside its affine hull uses at most `(facets Q).ncard` inequalities.
 * `HasPolytopeExtension.hasExtendedFormulation`,
   `HasExtendedFormulation.hasPolytopeExtension_of_isPolytope`,
-  `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`: the `(ii) ⇒ (i)`, `(i) ⇒ (ii)`, and
-  `(iii) ⇒ (ii)` implications.
+  `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`: the `(ii) ⇒ (iii)`, `(iii) ⇒ (ii)`, and
+  `(i) ⇒ (ii)` implications.
 * `hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
   `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
   `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`:
@@ -139,9 +141,11 @@ theorem extensionComplexity_le_iff_hasExtendedFormulation {r : ℕ} :
 
 end ComplexityOrder
 
+namespace Cslib.Polyhedra
+
 section GeometryHelpers
 
-open Cslib.Polyhedra Module
+open Module
 
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   [NormedAddCommGroup F] [NormedSpace ℝ F]
@@ -353,7 +357,7 @@ end GeometryHelpers
 
 section IrredundantFacets
 
-open Cslib.Polyhedra Module
+open Module
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
 
@@ -564,6 +568,8 @@ theorem IsPolytope.exists_irredundant_facets_le {Q : Set E} (hQ : IsPolytope Q)
 
 end IrredundantFacets
 
+end Cslib.Polyhedra
+
 section AffineAndLinearProjections
 
 open Cslib.Polyhedra Module
@@ -747,7 +753,7 @@ private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype �
   simpa only [s, Fintype.card_fin] using
     ((isExtendedFormulation_setOf_mulVec_le E g).inter_mulVec_eq E' g').extensionComplexity_le
 
-/-- **Theorem 3, `(ii) ⇒ (i)`**: if `P ⊆ ι → ℝ` is the projection of a compact convex polytope `Q`
+/-- **Theorem 3, `(ii) ⇒ (iii)`**: if `P ⊆ ι → ℝ` is the projection of a compact convex polytope `Q`
 with at most `r` geometric facets, then `P` has an extended formulation with at most `r`
 inequalities [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
 theorem HasPolytopeExtension.hasExtendedFormulation {ι : Type*} [Fintype ι] {P : Set (ι → ℝ)}
@@ -876,7 +882,7 @@ private lemma slackLift_isBounded {ι μ : Type*} [Fintype ι] {d : ℕ}
     exact hyk_le.trans (Finset.single_le_sum (fun k' _ => hbound_nn k') (Finset.mem_univ k))
   simpa only [Prod.norm_def] using max_le_max hx_norm hy_norm
 
-/-- **Theorem 3, `(iii) ⇒ (ii)` (explicit factorization form)**: if `P ⊆ ι → ℝ` has H- and
+/-- **Theorem 3, `(i) ⇒ (ii)` (explicit factorization form)**: if `P ⊆ ι → ℝ` has H- and
 V-representations `(A, b)` and `V` on finite index sets, and `T * U = A.slackMatrix b V` with
 `T ≥ 0`, `U ≥ 0` and inner dimension `r`, then `P` has a polytope extension with at most `r`
 geometric facets [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
@@ -949,7 +955,7 @@ theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [Fintype �
       simpa only [d, Fintype.card_fin] using
         Fintype.card_subtype_le (fun k : Fin r => ∃ i : μ, T i k ≠ 0)
 
-/-- **Theorem 3, `(iii) ⇒ (ii)`**: if `(A.slackMatrix b V).nonnegRank ≤ r`, then `P` has a
+/-- **Theorem 3, `(i) ⇒ (ii)`**: if `(A.slackMatrix b V).nonnegRank ≤ r`, then `P` has a
 polytope extension with at most `r` geometric facets
 [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
 theorem hasPolytopeExtension_of_nonnegRank_slackMatrix_le {ι μ ν : Type*} [Fintype ι]
@@ -991,7 +997,7 @@ private lemma hasPolytopeExtension_of_subsingleton {ι : Type*} [Fintype ι] {P 
       omega
     exact ⟨0, Q, hQ, Set.image_singleton, by rw [hfac, Set.ncard_empty]; exact Nat.zero_le r⟩
 
-/-- **Theorem 3, `(i) ⇒ (ii)`**: every compact convex polytope `P ⊆ ι → ℝ` admitting an extended
+/-- **Theorem 3, `(iii) ⇒ (ii)`**: every compact convex polytope `P ⊆ ι → ℝ` admitting an extended
 formulation with `r` inequalities is the coordinate projection of a polytope `Q` with at most `r`
 geometric facets [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
 theorem HasExtendedFormulation.hasPolytopeExtension_of_isPolytope {ι : Type*} [Fintype ι]
@@ -1021,7 +1027,7 @@ theorem HasExtendedFormulation.hasPolytopeExtension_of_isPolytope {ι : Type*} [
   rw [extensionComplexity_eq_nonnegRank_slackMatrix hA hV hPn] at hxc
   exact hasPolytopeExtension_of_nonnegRank_slackMatrix_le hA hV hxc
 
-/-- **Yannakakis's theorem, `(i) ⇔ (ii)`**: a compact convex polytope `P ⊆ ι → ℝ` has an extended
+/-- **Yannakakis's theorem, `(iii) ⇔ (ii)`**: a compact convex polytope `P ⊆ ι → ℝ` has an extended
 formulation with `r` inequalities if and only if it is the projection of a polytope `Q` with at most
 `r` geometric facets [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
 theorem hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope {ι : Type*} [Fintype ι]
@@ -1031,9 +1037,9 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope {ι : Type
 
 /-- **Yannakakis's factorization theorem (`r > 0`)**: for any `r > 0` and any polytope `P ⊆ ι → ℝ`
 presented by finite H- and V-representations `(A, b)` and `V`, the following are equivalent:
-(i) `P` has an extended formulation with `r` inequalities;
+(i) the slack matrix `A.slackMatrix b V` has nonnegative rank at most `r`;
 (ii) `P` is the projection of a polytope with at most `r` geometric facets;
-(iii) the slack matrix `A.slackMatrix b V` has nonnegative rank at most `r`
+(iii) `P` has an extended formulation with `r` inequalities
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3]. -/
 theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le {ι μ ν : Type*}
     [Fintype ι] [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ}
@@ -1051,8 +1057,8 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le {ι μ
 /-- **Yannakakis's factorization theorem (`dim P ≥ 1`)**: for any nontrivial polytope `P ⊆ ι → ℝ`
 (equivalently `1 ≤ affineDim P`, matching [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1,
 Theorem 3]) presented by finite H- and V-representations `(A, b)` and `V`, the three conditions
-(i) extended formulation with `r` inequalities, (ii) polytope extension with at most `r` facets,
-and (iii) slack matrix nonnegative rank at most `r` are equivalent for every `r : ℕ`. -/
+(i) slack matrix nonnegative rank at most `r`, (ii) polytope extension with at most `r` facets, and
+(iii) extended formulation with `r` inequalities are equivalent for every `r : ℕ`. -/
 theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
     {ι μ ν : Type*} [Fintype ι] [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ}
     {b : μ → ℝ} {V : ν → ι → ℝ} (hA : P = {x | A *ᵥ x ≤ b})
