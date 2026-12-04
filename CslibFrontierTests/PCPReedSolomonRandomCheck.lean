@@ -152,4 +152,17 @@ example :
       [[false, false, false], [true, false, true], [false, true, true], [true, true, false]] := by
   decide +kernel
 
+-- Both parent-span membership and the vertical-coordinate test matter for the channel.
+example :
+    let pivots : Cslib.Complexity.ZModLinAlg.PivotBasis := [⟨0, [1, 0, 1]⟩]
+    let x := [true, false, true]
+    let graphY := [false, true, false]
+    let outside := [false, false, true]
+    reedSolomonTableRequest pivots x graphY graphY = (false, x) ∧
+      reedSolomonTableRequest pivots outside graphY graphY =
+        (true, [false, false] ++ outside ++ graphY) ∧
+      reedSolomonTableRequest pivots x outside graphY =
+        (true, [false, false] ++ x ++ outside) := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck
