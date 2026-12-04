@@ -382,20 +382,13 @@ public theorem exists_countedLookupAndAppend :
     · rw [hinvalid bits hv]
       exact ⟨rfl, rfl, fun i hi =>
         decodedReadCfg_frame layout.guess layout.decoded c n bits i hi.1 hi.2.1⟩
-  let post (a : Cfg K Bool G input) :=
-    (execute (a.withState (none : Option Unit))).withState (none : Option Unit)
-  have hpost (a : Cfg K Bool G input) (ha : a ∈ runList guess (scan n)
-      (before.withState (some guess.initial))) :
-      guarded.runFrom (a.withState (some guarded.q₀)) (1 + cap d) = (post a).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hreadRun.2.mem_iff.mp ha)
-    change execute (decoded bits) = (execute (decoded bits)).withState none
-    exact Cfg.ext (hendpoint bits hb).1 rfl rfl rfl rfl
   let source := Config.emptyOracleEquiv.symm (before.withState (some guess.initial))
-  have hseq := haltsWithin_runList_seq_ofDeterministic guarded source hnon hreadRun.1 post hpost
-  refine ⟨finish, hseq.1, ?_, ?_, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic guarded) source).tapes).Perm _
-    rw [hseq.2]
-    exact (hreadRun.2.map _).trans (by rw [List.map_map]; rfl)
+  have hseq := haltsWithin_runList_perm_seq_ofDeterministic guarded source hnon
+    hreadRun.1 hreadRun.2
+    finish (fun bits hb => by
+      change execute (decoded bits) = (finish bits).withState none
+      exact Cfg.ext (hendpoint bits hb).1 rfl rfl rfl rfl)
+  refine ⟨finish, hseq.1, hseq.2, ?_, ?_, ?_⟩
   · exact fun bits hb => (hendpoint bits hb).2
   · intro bits hv
     have same : finish bits = decoded bits :=

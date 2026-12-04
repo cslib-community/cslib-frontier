@@ -259,13 +259,13 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
     (he : fl.length ≤ B) : (encFrame (o, acc)).length ≤ 64 * (B + 1) ^ 3 := by
   have hred : ∀ c, ReducedAt N fl c → (encList encNat c).length ≤ B * (2 * B + 1) := fun c hc =>
     (length_encList_le_of_reducedAt hc).trans (Nat.mul_le_mul he (by omega))
-  have hopt : (encOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
+  have hopt : (encSilentOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
     rcases o with _ | s
-    · simp [encOption]
+    · simp [encSilentOption]
     · obtain ⟨h1, h2, h3, h4, h5⟩ := hst s rfl
       have hβ := (length_encList_le encNat _ (b := B) fun b hb => length_encNat_le (h4 b hb)).trans
         (Nat.mul_le_mul_right _ h3)
-      simp only [encOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
+      simp only [encSilentOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
         ChildCursor.encState, length_encProd, encUnary_apply, List.length_replicate]
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
