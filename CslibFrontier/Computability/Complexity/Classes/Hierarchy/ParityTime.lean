@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
-public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityInput
+public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import Mathlib.Analysis.Asymptotics.Defs
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import Mathlib.Analysis.Asymptotics.Basic
 
@@ -22,9 +23,10 @@ import Mathlib.Analysis.Asymptotics.Basic
 
 A counted diagonal first guesses a padded certificate, then verifies an encoded run
 using the transcript controller. Its accepting count is exact: each certificate
-contributes one accepting occurrence when its binary transcript validates, and zero
-otherwise. The overhead per simulated row depends only on the short decoded verifier,
-and is paid for by dividing the upper clock before making the unary budget.
+contributes one accepting occurrence when the envelope passes the shortness test and
+its binary transcript validates, and zero otherwise. The overhead per simulated row
+depends only on the decoded verifier and is paid for by dividing the upper clock
+before making the unary budget.
 
 ## Main result
 
@@ -41,7 +43,7 @@ open Filter
 
 /-- The divided diagonal's certificate count has a fixed native implementation
 within time linear in the input length plus the constructible upper clock. -/
-public theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg : TimeConstructible g) :
+private theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg : TimeConstructible g) :
     ∃ overhead : ℕ → ℕ,
       parityDiagonalCount (fun e n => g n / (overhead e + 1) / (e + 1))
         (fun e n => g n / (overhead e + 1)) ∈ SharpTIME encBits (fun n => n + g n) := by
@@ -164,9 +166,7 @@ public theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg : 
     (parityPreparedCfg scratch timed reserve g overhead x v).withState (none : Option P)
   have hcoins : ((BitString.enumList (L x)).map (count ∘ endpoint)).sum =
       (BitString.enumList (L x)).countP (decision x) := by
-    rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
-    congr 1
-    apply List.map_congr_left
+    apply List.sum_map_eq_countP
     intro v _
     dsimp only [Function.comp_apply, count]
     have he : branchCount reader verdict (ticks x) ((endpoint v).withState (some reader.initial)) =

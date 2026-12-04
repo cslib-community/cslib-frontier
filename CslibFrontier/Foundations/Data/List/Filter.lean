@@ -138,6 +138,12 @@ theorem sum_map_filter {α M : Type*} [AddMonoid M] (l : List α) (p : α → Bo
   | nil => rfl
   | cons a l ih => cases hp : p a <;> simp [hp, ih]
 
+/-- Summing zero-or-one weights that indicate a predicate counts its occurrences. -/
+theorem sum_map_eq_countP {α : Type*} {l : List α} {f : α → ℕ} {p : α → Bool}
+    (h : ∀ x ∈ l, f x = if p x then 1 else 0) : (l.map f).sum = l.countP p := by
+  rw [countP_eq_length_filter, map_congr_left h, ← sum_map_filter l p (fun _ => 1)]
+  simp
+
 /-- `List.any id` is monotone with respect to `List.Forall₂ (· ≤ ·)`. -/
 theorem any_id_le_of_forall₂ {u v : List Bool} (h : List.Forall₂ (· ≤ ·) u v) :
     u.any id ≤ v.any id := by
