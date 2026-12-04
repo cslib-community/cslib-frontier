@@ -20,7 +20,7 @@ Instantiates `CslibFrontier.DataStructure.KServer.GeneralLowerBound` at `(k, h) 
 `h ≤ k` is sharp (`h = k + 1` offline servers can achieve cost `0` on every request sequence).
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.KServerGeneralLowerBound
 
