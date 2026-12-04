@@ -133,22 +133,9 @@ private def bdhiIdentityTest (P : PairingGroupFamily) : BDHIAdversary P :=
 private theorem bdhiIdentityTest_isPPT (P : PairingGroupFamily) :
     (bdhiIdentityTest P).IsPPT := by
   have hid := ComputableInPolyTime.id' (encIn := encProd encUnary (encBDHIInput P))
-  have hraw :
-      ComputableInPolyTime
-        (fun x : ℕ × BDHIInput P =>
-          (x.2.desc, (x.2.g₁Powers, (x.2.uWord, (x.2.wWord, x.2.candWord)))))
-        (encProd encUnary (encBDHIInput P))
-        (encProd P.G₀.encDesc
-          (encProd (encList encBits) (encProd encBits (encProd encBits encBits)))) :=
-    (ComputableInPolyTime.of_eq
-      (f := fun x : BDHIInput P => (x.desc, (x.g₁Powers, (x.uWord, (x.wWord, x.candWord)))))
-      (encIn := encBDHIInput P)
-      (encOut := encProd P.G₀.encDesc
-        (encProd (encList encBits) (encProd encBits (encProd encBits encBits))))
-      fun _ => rfl).comp hid.snd'
-  have hd := hraw.fst'
-  have hu := hraw.snd'.snd'.fst'
-  have hcand := hraw.snd'.snd'.snd'.snd'
+  have hd := encBDHIInput_desc_polyTime P hid.snd'
+  have hu := encBDHIInput_uWord_polyTime P hid.snd'
+  have hcand := encBDHIInput_candWord_polyTime P hid.snd'
   have hz₁ := PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.G₁) hd
   have hzT := PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.GT) hd
   exact ((hu.beq hz₁).bool_and' (hcand.beq hzT)).isPPTOn
@@ -160,7 +147,7 @@ private theorem succProbability_bdhiRealGame_identityTest (P : PairingGroupFamil
       (P.G₀.order d : ℝ≥0)⁻¹ := by
   have hne : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  simp only [bdhiRealGame, bdhiRealExperiment, bdhiIdentityTest, PMF.monad_bind_eq_bind,
+  simp only [bdhiRealGame, bdhiIdentityTest, PMF.monad_bind_eq_bind,
     PMF.pure_bind, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
     (P.G₁.encode_injective d).eq_iff, (P.GT.encode_injective d).eq_iff,
     smul_eq_zero, P.G₁.toFamily.generator_ne_zero, P.GT.toFamily.generator_ne_zero,
@@ -179,7 +166,7 @@ private theorem succProbability_bdhiRandomGame_identityTest (P : PairingGroupFam
       (P.G₀.order d : ℝ≥0)⁻¹ ^ 2 := by
   have hne : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  simp only [bdhiRandomGame, bdhiRandomExperiment, bdhiIdentityTest, PMF.monad_bind_eq_bind,
+  simp only [bdhiRandomGame, bdhiIdentityTest, PMF.monad_bind_eq_bind,
     PMF.pure_bind, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
     (P.G₁.encode_injective d).eq_iff, (P.GT.encode_injective d).eq_iff,
     smul_eq_zero, P.G₁.toFamily.generator_ne_zero, P.GT.toFamily.generator_ne_zero, or_false]
@@ -209,6 +196,15 @@ public theorem not_decisionBDHIHard_const (P : PairingGroupFamily) (d : P.G₀.D
 
 example : ¬ DecisionBDHIHard primePairing fun _ => PMF.pure d7 :=
   not_decisionBDHIHard_const primePairing d7
+
+/-! ### Encoding preservation (`enc_structure`) -/
+
+example (P : PairingGroupFamily) (x : BDHIInput P) :
+    encBDHIInput P x =
+      encProd P.G₀.encDesc
+        (encProd (encList encBits) (encProd encBits (encProd encBits encBits)))
+        (x.desc, (x.g₁Powers, (x.uWord, (x.wWord, x.candWord)))) :=
+  rfl
 
 /-! ### Axiom audits -/
 

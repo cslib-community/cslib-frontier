@@ -268,18 +268,6 @@ private theorem computableInPolyTime_listHeadD_nat :
     (ComputableInPolyTime.const (encOut := encUnary) 0) 0).of_enc_eq fun l =>
     congrArg encNat (by cases l <;> rfl)
 
-private theorem computableInPolyTime_bdhiInputRaw (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun x : BDHIInput P => (x.desc, (x.g₁Powers, (x.uWord, (x.wWord, x.candWord)))))
-      (encBDHIInput P)
-      (encProd P.G₀.encDesc
-        (encProd (encList encBits) (encProd encBits (encProd encBits encBits)))) :=
-  ComputableInPolyTime.of_eq
-    (encIn := encBDHIInput P)
-    (encOut := encProd P.G₀.encDesc
-      (encProd (encList encBits) (encProd encBits (encProd encBits encBits))))
-    fun _ => rfl
-
 private theorem computableInPolyTime_simPublicKey (P : PairingGroupFamily) :
     ComputableInPolyTime (fun x : BdhiCtx P =>
       simPublicKey P (g₀EncodeBound P.G₀ x.1.1.1.1.2.desc) x.1.1.1.1.2 x.1.2
@@ -287,10 +275,10 @@ private theorem computableInPolyTime_simPublicKey (P : PairingGroupFamily) :
       (encBdhiCtx P) (encPublicKey P) := by
   let encIn := encBdhiCtx P
   have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hid.fst'.fst'.fst'.fst'.snd'
-  have hd := hraw.fst'
-  have hg₁ := hraw.snd'.fst'
-  have hu := hraw.snd'.snd'.fst'
+  have hinp := hid.fst'.fst'.fst'.fst'.snd'
+  have hd := encBDHIInput_desc_polyTime P hinp
+  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
+  have hu := encBDHIInput_uWord_polyTime P hinp
   have hβ := hid.fst'.fst'.snd'
   have hw := hid.fst'.snd'
   have hdel := hid.snd'
@@ -311,11 +299,11 @@ private theorem computableInPolyTime_bdheChallengeCt (P : PairingGroupFamily) :
       (encProd (encBDHIInput P) (encProd (encList encNat) encNat)) encCiphertextWord := by
   let encIn := encProd (encBDHIInput P) (encProd (encList encNat) encNat)
   have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hid.fst'
-  have hd := hraw.fst'
-  have hg₁ := hraw.snd'.fst'
-  have hw := hraw.snd'.snd'.snd'.fst'
-  have hc := hraw.snd'.snd'.snd'.snd'
+  have hinp := hid.fst'
+  have hd := encBDHIInput_desc_polyTime P hinp
+  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
+  have hw := encBDHIInput_wWord_polyTime P hinp
+  have hc := encBDHIInput_candWord_polyTime P hinp
   have hf := hid.snd'.fst'
   have hm := hid.snd'.snd'
   have hcap := (computableInPolyTime_g₀EncodeBound P.G₀).comp hd
@@ -340,9 +328,9 @@ private theorem computableInPolyTime_simROHandler_core (P : PairingGroupFamily) 
   let encIn := encHandlerCall (encSimRoPar P) encBool encRealROMState
   have hid := ComputableInPolyTime.id' (encIn := encIn)
   have hpar := hid.fst'
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hpar.fst'
-  have hd := hraw.fst'
-  have hg₁ := hraw.snd'.fst'
+  have hinp := hpar.fst'
+  have hd := encBDHIInput_desc_polyTime P hinp
+  have hg₁ := encBDHIInput_g₁Powers_polyTime P hinp
   have hidStar := hpar.snd'.fst'
   have hw := hpar.snd'.snd'.fst'
   have hdel := hpar.snd'.snd'.snd'.fst'
@@ -470,8 +458,7 @@ private theorem isPPTOn_simRunStage {β : Type} {output : β ↪ List Bool}
     (fun _ _ => True) (fun _ => trivial) (growth := growth) ?_ fun a req st _ res hres => ?_)
   · let encG := encProd encC encBits
     have hid := ComputableInPolyTime.id' (encIn := encG)
-    have hd := ((computableInPolyTime_bdhiInputRaw P).comp
-      (hpar.comp hid.fst').fst').fst'
+    have hd := encBDHIInput_desc_polyTime P (hpar.comp hid.fst').fst'
     have hordLen : ComputableInPolyTime (fun x : Caller × List Bool =>
         (encNat (P.G₀.order (parFn x.1).1.desc)).length) encG encUnary :=
       (ComputableInPolyTime.encoding_length encNat).comp (P.G₀.computableInPolyTime_order_comp hd)
@@ -495,8 +482,7 @@ private theorem isPPTOn_bdhiStageOne (P : PairingGroupFamily) (deg : ℕ → ℕ
           (deg x.1.1.1.1.1) req st))).run ([], false)) := by
   let encIn := encBdhiCtx P
   have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hid.fst'.fst'.fst'.fst'.snd'
-  have hd := hraw.fst'
+  have hd := encBDHIInput_desc_polyTime P hid.fst'.fst'.fst'.fst'.snd'
   have hq := P.G₀.computableInPolyTime_order_comp hd
   have hf := computableInPolyTime_polyProd.comp (hq.prod (hid.fst'.fst'.snd'.prod hid.snd'))
   have hpk := (ComputableInPolyTime.of_eq (f := encPublicKey P) (encOut := encBits)
@@ -534,8 +520,8 @@ private theorem isPPTOn_bdhiStageTwo (P : PairingGroupFamily) (deg : ℕ → ℕ
   have hid := ComputableInPolyTime.id' (encIn := encIn)
   have hx := hid.fst'
   have hch := hid.snd'.fst'
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hx.fst'.fst'.fst'.fst'.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hraw.fst'
+  have hq := P.G₀.computableInPolyTime_order_comp
+    (encBDHIInput_desc_polyTime P hx.fst'.fst'.fst'.fst'.snd')
   have hf := computableInPolyTime_polyProd.comp (hq.prod (hx.fst'.fst'.snd'.prod hx.snd'))
   have hmNat : ComputableInPolyTime (fun q : BdhiCtx P × ((ℕ × ℕ) × List Bool) × RealROMState =>
       if bit then q.2.1.1.2 else q.2.1.1.1) encIn encNat := by
@@ -565,13 +551,13 @@ private theorem isPPTOn_bdhiGuard (P : PairingGroupFamily) :
         pkSim.g₁Word == P.G₀.encode d 0) (encBdhiCtx P) encBool := by
   let encIn := encBdhiCtx P
   have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hraw := (computableInPolyTime_bdhiInputRaw P).comp hid.fst'.fst'.fst'.fst'.snd'
-  have hd := hraw.fst'
+  have hinp := hid.fst'.fst'.fst'.fst'.snd'
+  have hd := encBDHIInput_desc_polyTime P hinp
+  have hu := encBDHIInput_uWord_polyTime P hinp
   have hq := P.G₀.computableInPolyTime_order_comp hd
   have hf := computableInPolyTime_polyProd.comp (hq.prod (hid.fst'.fst'.snd'.prod hid.snd'))
   have hpk := computableInPolyTime_simPublicKey P
-  have hcond1 := ComputableInPolyTime.beq hraw.snd'.snd'.fst'
-    (P.G₁.computableInPolyTime_encode_zero hd)
+  have hcond1 := ComputableInPolyTime.beq hu (P.G₁.computableInPolyTime_encode_zero hd)
   have hc₀ := ComputableInPolyTime.binary_mod'
     (computableInPolyTime_listHeadD_nat.comp hf) hq
   have hcond2 := ComputableInPolyTime.decide_eq' hc₀ (ComputableInPolyTime.const 0)
@@ -674,16 +660,16 @@ theorem isPPT_bdhiAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ)
   let enc1 := encProd enc0 (encProd encBits encBits)
   have hid1 := ComputableInPolyTime.id' (encIn := enc1)
   have hβ := isPPTOn_sampleUnitExp P.G₀ hid1.fst'.fst'
-    ((computableInPolyTime_bdhiInputRaw P).comp hid1.fst'.snd').fst'
+    (encBDHIInput_desc_polyTime P hid1.fst'.snd')
   let enc2 := encProd enc1 encNat
   have hid2 := ComputableInPolyTime.id' (encIn := enc2)
   have hw := P.G₀.isPPTOn_sampleExp hid2.fst'.fst'.fst'
-    ((computableInPolyTime_bdhiInputRaw P).comp hid2.fst'.fst'.snd').fst'
+    (encBDHIInput_desc_polyTime P hid2.fst'.fst'.snd')
   let enc3 := encProd enc2 encNat
   have hid3 := ComputableInPolyTime.id' (encIn := enc3)
   have hdeltas := IsPPTOn.replicate
     (P.G₀.isPPTOn_sampleExp hid3.fst'.fst'.fst'.fst'
-      ((computableInPolyTime_bdhiInputRaw P).comp hid3.fst'.fst'.fst'.snd').fst')
+      (encBDHIInput_desc_polyTime P hid3.fst'.fst'.fst'.snd'))
     (hdeg.comp hid3.fst'.fst'.fst'.fst')
   unfold BDHIAdversary.IsPPT bdhiAdversary
   exact IsPPTOn.bind_with htarget
@@ -945,7 +931,7 @@ private theorem bdhiRandomGame_false_eq_true (P : PairingGroupFamily) (deg : ℕ
     (setup : ℕ → PMF P.G₀.Desc) (A : SelectiveROMIBEAdversary) (n : ℕ) :
     bdhiRandomGame P deg setup (bdhiAdversary P deg false A) n =
       bdhiRandomGame P deg setup (bdhiAdversary P deg true A) n := by
-  unfold bdhiRandomGame bdhiRandomExperiment
+  unfold bdhiRandomGame
   simp only [PMF.monad_bind_eq_bind]
   refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -3238,7 +3224,7 @@ private theorem bdhiRealGame_eq_bind (P : PairingGroupFamily) (deg : ℕ → ℕ
       ProbComp.eval (if c then x else y) =
         if c then ProbComp.eval x else ProbComp.eval y := by
     split_ifs <;> rfl
-  unfold bdhiRealGame bdhiRealExperiment bdhiAdversary bdhiRealInner
+  unfold bdhiRealGame bdhiAdversary bdhiRealInner
   refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
   simp only [hite, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
     ProbComp.eval_pure, ProbOracleComp.eval_runState]
@@ -3591,9 +3577,10 @@ private theorem exists_poly_query_bounds (P : PairingGroupFamily)
   obtain ⟨deg₂, hp₂, hq₂⟩ := exists_poly_query_bounds_guess P setup A hA hsetupLen deg₁ hp₁
   exact ⟨deg₁, deg₂, deg₁, hp₁, hp₂, hq₁, hq₂⟩
 
-/-- Under `DecisionBDHIHard`, any polynomially sized parameter setup whose prime order `q` has
-negligible reciprocal `1 / qMin n` gives selective-ID ROM `IND-sID-CPA` security
-(`SKSelectiveROMSecure`) for word-level Sakai–Kasahara IBE. -/
+/-- Original selective-ID ROM `IND-sID-CPA` security result under the novel assumption
+`DecisionBDHIHard`: for any polynomially sized parameter setup whose prime order `q` has
+negligible reciprocal `1 / qMin n`, word-level Sakai–Kasahara IBE satisfies
+`SKSelectiveROMSecure`. -/
 theorem DecisionBDHIHard.skSelectiveROMSecure (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (hbdhi : DecisionBDHIHard P setup)
     (hsetupLen : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
