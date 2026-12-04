@@ -10947,6 +10947,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
+public import CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
 public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
