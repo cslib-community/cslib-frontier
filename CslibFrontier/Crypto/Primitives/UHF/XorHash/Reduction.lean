@@ -55,9 +55,9 @@ For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, 
   agreement with `xorHashMultiQueryReduction` against any oracle table.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordMultiQueryReduction`: its `Q * ℓ` query budget.
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the direct
-  multi-query advantage bound with an unordered-pair ideal term.
-* `Cslib.Crypto.UHF.isMultiQueryUHF_xorHashWordFamily`: direct asymptotic multi-query security via
-  `xorHashWordMultiQueryReduction` (Exercise 7.28).
+  multi-query advantage bound with an unordered-pair ideal term (Boneh–Shoup Exercise 7.28).
+* `Cslib.Crypto.UHF.isMultiQueryUHF_xorHashWordFamily`: unregistered asymptotic multi-query
+  corollary proved directly via `xorHashWordMultiQueryReduction`.
 -/
 
 public section
@@ -403,13 +403,6 @@ theorem eval_prfRealGame_xorHashWordMultiQueryReduction {ℓ blockWidth width Q 
     (funext fun key => congrArg PMF.pure (decide_eq_decide.mpr ?_))
   simp only [List.mem_filter]; grind
 
-private theorem interpret_pure_eq_eval_run {Query : Type} {spec : Query → Type}
-    (p : ProbOracleComp spec Bool) (f : ∀ q, spec q) :
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) p =
-      ProbComp.eval (p.run fun q => pure (f q)) := by
-  rw [ProbOracleComp.eval_run]
-  simp only [ProbComp.eval_pure]
-
 /-- For every oracle table `T` on tagged-request words, running `xorHashWordCollisionReduction`
 against `randomFunctionOracle (ℓ n + blockWidth n) T` has the exact law of the finite collision
 reduction `xorHashCollisionReduction` on the decoded guess (falling back to a repeating empty
@@ -440,7 +433,7 @@ theorem interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
           else
             pure ⟨⟨[], Nat.zero_le _⟩, ⟨[], Nat.zero_le _⟩⟩)) := by
   let dec := decodeWordMessage (ℓ n) (blockWidth n)
-  rw [interpret_pure_eq_eval_run, interpret_pure_eq_eval_run]
+  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
   have hrun := run_xorHashWordCollisionReduction ℓ blockWidth width A n []
     (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
     (randomFunctionOracle (ℓ n + blockWidth n) T)
@@ -461,9 +454,10 @@ theorem interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
 
 /-- For every oracle table `T` on tagged-request words, running `xorHashWordMultiQueryReduction`
 against `randomFunctionOracle (ℓ n + blockWidth n) T` has the exact law of the finite multi-query
-reduction `xorHashMultiQueryReduction (Q n)` applied to the first `Q n` valid decoded messages of
-`A (n, n)`, run against the restriction of `T` to tagged blocks. This covers both `prfIdealGame`
-(uniform `T`) and `prfRealGame` (encoded keyed family via `randomFunctionOracle_keyed`). -/
+reduction `xorHashMultiQueryReduction (Q n)` applied to the valid messages among the first
+`Q n` entries of `A (n, n)`, run against the restriction of `T` to tagged blocks. This covers
+both `prfIdealGame` (uniform `T`) and `prfRealGame` (encoded keyed family via
+`randomFunctionOracle_keyed`). -/
 theorem interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
     (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ)
@@ -484,7 +478,7 @@ theorem interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
                 simpa only [List.length_map] using List.length_take_le (ℓ n) m⟩) <$>
             A (n, n))) := by
   let dec := decodeWordMessage (ℓ n) (blockWidth n)
-  rw [interpret_pure_eq_eval_run, interpret_pure_eq_eval_run]
+  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
   have hrun := run_xorHashWordMultiQueryReduction ℓ blockWidth width Q A n
     (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
     (randomFunctionOracle (ℓ n + blockWidth n) T)
@@ -676,10 +670,14 @@ theorem isComputationalUHF_xorHashWordFamily {ℓ blockWidth width : ℕ → ℕ
       (hPRF.outLen_polyTime hinput) hA)).add hout)
     (succProbability_xorHashWordFamily_le family hPRF.length_eq A)
 
-/-- Boneh–Shoup v0.6, Exercise 7.28, printed p. 285, asymptotic multi-query security directly
-through `xorHashWordMultiQueryReduction`: if the PRF is secure and the digest space has negligible
-reciprocal cardinality, XOR-hash is multi-query computationally universal against uniform strict PPT
-list adversaries without sampling a collision pair. -/
+/-- Unregistered asymptotic multi-query security corollary proved directly through
+`xorHashWordMultiQueryReduction`. Its conclusion equals
+`(isComputationalUHF_xorHashWordFamily hPRF hℓ hb hout).isMultiQueryUHF`
+`ComputableInPolyTime.id'.isPPTOn` (Theorem 7.6 and `IsComputationalUHF.isMultiQueryUHF`),
+and the direct proof route goes through the Exercise 7.28 bound
+`succProbability_multiQueryGame_xorHashWordFamily_le` and certified
+`xorHashWordMultiQueryReduction` (the tighter reduction step without `Q² / 2` overhead) as
+the asymptotic consumer witnessing `xorHashMultiQueryReduction`. -/
 theorem isMultiQueryUHF_xorHashWordFamily {ℓ blockWidth width : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hPRF : PseudorandomFunctionOver (fun n => ℓ n + blockWidth n) width family)

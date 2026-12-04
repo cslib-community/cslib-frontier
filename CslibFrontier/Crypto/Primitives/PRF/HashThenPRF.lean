@@ -39,11 +39,10 @@ PRF advantage of any adaptive adversary `A` against `hashThenPRF H F` by the PRF
 These finite-type bounds give query-count and output-length guarantees through
 `Cslib.Crypto.PRF.isQueryBounded_hashReduction` and
 `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`. `IsUniversalHash` supplies a collision
-bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates,
-word-to-finite law equivalence
-(`Cslib.Crypto.PRF.interpret_hashThenPRFWordReduction_eq_hashReduction`),
-and negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
-`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`.
+bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates and
+negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
+`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`. The word-to-finite
+law equivalence is `Cslib.Crypto.PRF.interpret_hashThenPRFWordReduction_eq_hashReduction`.
 
 Conversely, `Cslib.Crypto.PRF.toOuterMeasure_collision_le_advantage_collisionDistinguisher`
 formalizes the observation of Section 7.3 (p. 263) that two distinct messages colliding with

@@ -227,15 +227,6 @@ example {family : List Bool → List Bool → List Bool}
       (fun _ => xorHashWordFamily (fun _ => 2) id id family) :=
   isComputationalUHF_xorHashWordFamily hPRF (.const 2) .id' negligible_inv_two_pow
 
-open Turing.MultiTapeTM in
-/-- The direct multi-query word reduction proves multi-query security under a two-block cap. -/
-example {family : List Bool → List Bool → List Bool}
-    (hPRF : PseudorandomFunctionOver (fun n => 2 + n) id family) :
-    IsMultiQueryUHF encUnary (encList encBits) (fun n => pure n)
-      (fun _ n => xorHashWordValid 2 n)
-      (fun _ => xorHashWordFamily (fun _ => 2) id id family) :=
-  isMultiQueryUHF_xorHashWordFamily hPRF (.const 2) .id' negligible_inv_two_pow
-
 /-- Only a distinct valid message within the cap produces a collision under a constant table. -/
 example :
     let A : ℕ × ℕ → ProbComp (List (List (List Bool))) :=
@@ -272,49 +263,6 @@ example :
   simpa only [hquarter] using
     succProbability_multiQueryGame_xorHashWordFamily_le (ℓ := ℓ) (blockWidth := blockWidth)
       (width := width) F (fun _ _ _ => rfl) A 0 hcap
-
-/-- Concrete law equality between `xorHashWordCollisionReduction` and
-`xorHashCollisionReduction`. -/
-example (T : BitString 3 → BitString 1)
-    (A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun q : Unit × List Bool => PMF.pure (randomFunctionOracle 3 T q.2)))
-        (xorHashWordCollisionReduction (fun _ => 2) (fun _ => 1) (fun _ => 1) A 0 []) =
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle
-          fun p : BitString 1 × Fin 2 =>
-            PMF.pure (T (BitString.ofList 3 (xorHashTaggedWord 2 (List.ofFn p.1) p.2.val))))
-        (xorHashCollisionReduction (A (0, 0) >>= fun guess =>
-          if xorHashWordValid 2 1 guess.first && xorHashWordValid 2 1 guess.second then
-            pure ⟨⟨(guess.first.take 2).map (BitString.ofList 1), by
-                simpa only [List.length_map] using List.length_take_le 2 guess.first⟩,
-              ⟨(guess.second.take 2).map (BitString.ofList 1), by
-                simpa only [List.length_map] using List.length_take_le 2 guess.second⟩⟩
-          else
-            pure ⟨⟨[], Nat.zero_le _⟩, ⟨[], Nat.zero_le _⟩⟩)) :=
-  interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
-    (fun _ => 2) (fun _ => 1) (fun _ => 1) A 0 T
-
-/-- Concrete law equality between `xorHashWordMultiQueryReduction` and
-`xorHashMultiQueryReduction`. -/
-example (T : BitString 3 → BitString 1)
-    (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun q : Unit × List Bool => PMF.pure (randomFunctionOracle 3 T q.2)))
-        (xorHashWordMultiQueryReduction (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 2)
-          A 0 []) =
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle
-          fun p : BitString 1 × Fin 2 =>
-            PMF.pure (T (BitString.ofList 3 (xorHashTaggedWord 2 (List.ofFn p.1) p.2.val))))
-        (xorHashMultiQueryReduction 2
-          ((fun gs => ((gs.take 2).filter (xorHashWordValid 2 1)).map fun m =>
-              ⟨(m.take 2).map (BitString.ofList 1), by
-                simpa only [List.length_map] using List.length_take_le 2 m⟩) <$> A (0, 0))) :=
-  interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
-    (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 2) A 0 T
 
 private def echoGuess (target : Bool) : PredictionAdversary Bool Bool Unit where
   choose _ := pure (false, ())

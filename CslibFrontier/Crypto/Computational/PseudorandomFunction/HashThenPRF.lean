@@ -363,12 +363,7 @@ theorem interpret_hashThenPRFWordReduction_eq_hashReduction {keyLen inLen outLen
           (ProbOracleComp.simulate (fun req : Unit × List Bool =>
             if valid n req.2 then List.ofFn <$> ProbOracleComp.query req.2 else pure [])
             (A n []))) := by
-  have heval {Query : Type} {spec : Query → Type} (p : ProbOracleComp spec Bool) (f : ∀ q, spec q) :
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) p =
-        ProbComp.eval (p.run fun q => pure (f q)) := by
-    rw [ProbOracleComp.eval_run]
-    simp only [ProbComp.eval_pure]
-  rw [heval, heval]
+  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
   simp only [hashThenPRFWordReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_simulate, ProbComp.eval_bind, BitString.eval_sampleList,
     BitString.uniformList, PMF.bind_map, Function.comp_def, eval_run_hashReduction]

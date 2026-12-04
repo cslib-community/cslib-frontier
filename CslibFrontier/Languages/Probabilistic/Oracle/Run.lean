@@ -29,8 +29,9 @@ the program.
   monad morphism answering queries with `O` and sampling with fresh coins.
 * `Cslib.ProbOracleComp.run_simulate`: running a reduction built by `simulate` runs each handler
   program against the oracle.
-* `Cslib.ProbOracleComp.eval_run`: the law of a run, as the program interpreted at the `PMF`
-  level against the laws of the oracle's replies.
+* `Cslib.ProbOracleComp.eval_run`, `interpret_pure_eq_eval_run`: the law of a run, as the
+  program interpreted at the `PMF` level against the laws of the oracle's replies, and its
+  deterministic `pure` specialization.
 -/
 
 public section
@@ -84,5 +85,12 @@ theorem eval_run (A : ProbOracleComp spec α) (O : (q : Query) → ProbComp (spe
     ProbComp.eval (A.run O) =
       OracleComp.interpret (sumHandler ProbComp.unifOracle fun q => ProbComp.eval (O q)) A :=
   eval_interpret O A
+
+/-- The law of a run against a deterministic oracle `fun q => pure (f q)`. -/
+theorem interpret_pure_eq_eval_run (A : ProbOracleComp spec α) (f : ∀ q, spec q) :
+    OracleComp.interpret (sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) A =
+      ProbComp.eval (A.run fun q => pure (f q)) := by
+  rw [eval_run]
+  simp only [ProbComp.eval_pure]
 
 end Cslib.ProbOracleComp
