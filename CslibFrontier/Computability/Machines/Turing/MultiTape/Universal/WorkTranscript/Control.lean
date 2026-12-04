@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm

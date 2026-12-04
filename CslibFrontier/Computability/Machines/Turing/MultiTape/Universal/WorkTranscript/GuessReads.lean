@@ -18,8 +18,6 @@ import Mathlib.Tactic.FinCases
 A transcript controller guesses the work symbols, with two bits for each binary work
 cell. It uses the existing binary counting scanner on a unary length register,
 redirecting the scanner's output to a work tape. The actual input head stays parked.
-The fixed-width cell tags distinguish blank from either written bit and have one
-canonical word per vector of work symbols.
 -/
 
 namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow
