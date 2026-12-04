@@ -497,7 +497,9 @@ theorem minpoly_eq_of_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : ae
 [Lidl and Niederreiter, Theorems 8.74–8.75, pp. 438–439][LidlNiederreiter1997], for a sequence
 with a nonzero minimal polynomial. A vector `c` in its kernel gives a polynomial `q` of lower
 degree with `aeval shift q u` vanishing on its first `d` terms; that sequence is annihilated by
-the minimal polynomial, so it is `0`, so the minimal polynomial divides `q` and `q = 0`. -/
+the minimal polynomial, so it is `0`, so the minimal polynomial divides `q` and `q = 0`. Without
+the hypothesis the statement holds trivially: the junk value `linearComplexity u = 0` gives the
+`0 × 0` matrix, of determinant `1`. -/
 theorem det_hankel_ne_zero {u : ℕ → K} (h : minpoly u ≠ 0) :
     (hankel u (linearComplexity u)).det ≠ 0 := by
   classical
@@ -556,7 +558,9 @@ theorem minpoly_ne_zero_of_periodic {u : ℕ → K} {N : ℕ} (hN : 0 < N)
 
 /-- **The least period of a sequence is the order of its minimal polynomial**: the order of the
 root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 1`
-[Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]. Here the period is that of
+[Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]; that definition agrees with
+`orderOf (AdjoinRoot.root f)` when `f (0) ≠ 0` (for `f = X ^ h * g` with `g (0) ≠ 0` it takes the
+order of `g` instead). Here the period is that of
 pure periodicity, `u (n + e) = u n` for all `n`, and both sides are `0` when there is none, for
 example when `X` divides the minimal polynomial. For sequences with a minimal polynomial with
 nonzero constant term over a finite field this is stated after the theorem that the period
@@ -605,7 +609,12 @@ theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
 /-- **The least period of a sum of sequences with coprime minimal polynomials is the least
 common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
 p. 428][LidlNiederreiter1997]. The sum is `N`-periodic exactly when both summands are, since its
-minimal polynomial is the product of theirs. -/
+minimal polynomial is the product of theirs. This differs from the source in two ways. The
+source treats any finite number of summands with pairwise coprime minimal polynomials; this
+theorem has two. And the period here is that of pure periodicity, `0` when a summand is not purely
+periodic (for example when `X` divides its minimal polynomial), while over `𝔽_q` the source
+speaks of the least period of an ultimately periodic sequence; the two agree for purely periodic
+summands. -/
 theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
     (h : IsCoprime (minpoly u) (minpoly v)) :
     Function.minimalPeriod shift (u + v) =
