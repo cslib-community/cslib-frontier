@@ -57,9 +57,12 @@ Renamed laws: `wick_odd` is `wick_eq_zero_of_odd`, `wick_eq_on` is `wick_congr`,
 `wick_repeat` is `wick_eq_zero_of_not_nodup`, `contract_scale` is `contract_const_mul`,
 `contract_vanish` is `contract_eq_zero`, and `contract_sublist_congr` is part of
 `contract_congr`. The source's `wick_reverse` (stated with `wick (-k)`) follows from this
-`wick_reverse` and `wick_const_mul k (-1)`. The source's `contract_sub`, `contract_anticomm`,
-`contract_square`, `partialWick_vanish`, `partialWick_linear`, `partialWick_contract` and
-`partialWick_append` are private helpers here, and `partialWick_congr` is not ported.
+`wick_reverse` and `wick_const_mul k (-1)`. The source's `wick_reverse_sign`, which reverses a
+block inside `p ++ xs ++ s`, is only used here inside the proof of `wick_reverse` (the case of
+empty `p` and `s`) and is not public. The source's `contract_sub`, `contract_anticomm`,
+`partialWick_linear`, `partialWick_contract` and `partialWick_append` are private helpers here
+under the same names, `contract_square` and `partialWick_vanish` are the private `contract_self`
+and `partialWick_eq_self`, and `partialWick_congr` is not ported.
 
 ## Main definitions
 
