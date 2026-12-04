@@ -3187,6 +3187,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Image
 public import CslibFrontier.Computability.Circuit.Pebbling
 public import CslibFrontier.Logics.Propositional.SigmaThree
 public import CslibFrontier.Probability.Minimax.Fano
+public import CslibFrontier.Crypto.Computational.HashChainAuth
 public import CslibFrontier.Foundations.Data.List.IdxOf
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths
 public import CslibFrontier.Foundations.Data.Nat.OddMulMod
