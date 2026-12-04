@@ -2638,6 +2638,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ConjugatePro
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevApproxMajority
 public import CslibFrontier.Probability.StatisticalDistance.DirectProduct
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
+public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 public import CslibFrontier.Computability.WordRAM.MemoryView
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Extraction
 public import CslibFrontier.Algorithms.PlantedClique.PolyTime
@@ -6081,6 +6082,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape
 public import CslibFrontier.Computability.PCP.Encoded.Preprocess.Programs
 public import CslibFrontier.Computability.Complexity.Classes.PH.Complete
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingConsistency
+public import CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Backend
@@ -8417,6 +8419,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Satisfiable
 public import CslibFrontier.Algorithms.WordRAM.Auction.BidStep
 public import CslibFrontier.Crypto.Primitives.PRF.RandomOracleModel
 public import CslibFrontier.Algorithms.Lean.Scheduling.Brent
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Acceptance
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Defs
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol

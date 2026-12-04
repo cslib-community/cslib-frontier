@@ -6,6 +6,7 @@ Authors: Erik Demaine
 
 module
 
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
@@ -178,6 +179,13 @@ example :
       (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
   decide +kernel
 
+-- The odd-length parent keeps both suffix vectors in order after the vertical map.
+example :
+    let table := BinaryField.fieldTable 3
+    let parent := [[true, false, false], [false, true, false], [false, false, true]]
+    reedSolomonColumnBasisWords table parent = [[false, true, true], [false, true, false]] := by
+  decide +kernel
+
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
 example :
@@ -219,6 +227,18 @@ example :
       [⟨parent, true, rootLabel⟩, ⟨parent, false, childColumn⟩]
     reedSolomonPathRequest table frames point =
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
+  decide +kernel
+
+-- Enumerating the two column points gives an off-graph proof request, then a graph request.
+example :
+    let table := BinaryField.fieldTable 3
+    let column := [false, true, false]
+    let parent := [[true, false, false], column, [false, false, true]]
+    let zero := [false, false, false]
+    let height := [false, true, true]
+    let plan := ReedSolomonLeafRequestPlan.ofPathFrames 3 table [⟨parent, false, column⟩] [height]
+    plan.requests = [(true, [false, false] ++ column ++ zero), (false, column)] ∧
+      plan.rows.map (·.point) = [zero, height] ∧ plan.rows.map (·.replyIndex) = [1, 2] := by
   decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck

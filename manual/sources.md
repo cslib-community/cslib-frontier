@@ -4439,7 +4439,7 @@ The manual credits it with the linear-time algorithm for all maximal palindromic
 Mark S. Manasse, Lyle A. McGeoch, Daniel D. Sleator.
 "Competitive Algorithms for Server Problems."
 *Journal of Algorithms* 11(2), 208–230, 1990. https://doi.org/10.1016/0196-6774(90)90003-W ; author PDF https://www.cs.cmu.edu/~sleator/papers/server-problems.pdf . Theorem 6 (lower bound `k/(k-h+1)` against `h`-server offline algorithms on a graph with at least `k + 1` nodes, proved with a lazy online algorithm, its nemesis sequence and an ensemble of offline algorithms) and Corollary 7 (no `c`-competitive algorithm for `c < k`) were checked against the author PDF on 2026-11-08.
-The local lower bound is the case `h = k`.
+Theorem 6 is formalized in full `1 ≤ h ≤ k` generality in [LowerBound.lean](../CslibFrontier/DataStructure/KServer/LowerBound.lean) (`exists_ratio_violation_kh`, `not_competitive_kh_of_lt`, `not_isCompetitiveAnyInit_kh_of_lt`), with `exists_ratio_violation` specializing `h = k`.
 
 <a id="manbermyers93"></a>
 ## manbermyers93
@@ -6708,7 +6708,7 @@ Robert A. Wagner and Michael J. Fischer.
 *Journal of the ACM* 21(1), 168–173, 1974. https://doi.org/10.1145/321796.321811 . Checked the [published paper](https://computingbiology.github.io/docs/wagner1974.pdf) on 2026-11-28.
 Section 2, p. 169, defines single-letter edits at arbitrary positions in successive words and gives the metric criterion.
 Section 3, properties (P1) and (P2), pp. 169–170, and Theorem 1, p. 171, identify the minimum sequence cost with the minimum trace cost under the paper’s letter-cost conditions.
-The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches.
+The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches, and `isLeast_editDist_editSeq` in [TraceEquivalence.lean](../CslibFrontier/Algorithms/Lean/EditDistance/TraceEquivalence.lean) proves the general-cost Theorem 1 under `Costs.IsMetric` (for `ℕ`-valued costs).
 Section 4, Theorem 2, p. 171, gives the dynamic programming recurrence.
 
 <a id="wang81"></a>

@@ -526,28 +526,7 @@ public theorem exists_guessReadFields :
       simp only [roundCost, hbitsLen] at hlen ⊢
       omega
     exact (h.mono hat le_rfl).1
-  let finish (a : Cfg K Bool (Unit ⊕ Bool) x) : Cfg K Bool Unit x :=
-    (decoder.runFrom (a.withState (some decoder.q₀)) roundCost).withState none
-  have hcont (a : Cfg K Bool (Unit ⊕ Bool) x) (ha : a ∈ runList first (2 * n + 3) before) :
-      decoder.runFrom (a.withState (some decoder.q₀)) roundCost = (finish a).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hlist.mem_iff.mp ha)
-    change decoder.runFrom ((result bits).withState (some decoder.q₀)) roundCost =
-      (decoder.runFrom ((result bits).withState (some decoder.q₀)) roundCost).withState none
-    rw [hdecode bits hb]
-    rfl
-  have h := haltsWithin_runList_seq_ofDeterministic decoder (Config.emptyOracleEquiv.symm before)
-    (hn.extendTapes guess) hfirst (u := roundCost) finish hcont
-  refine ⟨h.1, ?_⟩
-  change List.Perm (runList (first.seq (ofDeterministic decoder)) ((2 * n + 3) + roundCost)
-    (Sequential.left (ofDeterministic decoder) (Config.emptyOracleEquiv.symm before)).tapes) _
-  rw [h.2]
-  refine (hlist.map (fun a => (finish a).withState none)).trans ?_
-  rw [List.map_map]
-  apply List.Perm.of_eq
-  apply List.map_congr_left
-  intro bits hb
-  change (decoder.runFrom ((result bits).withState (some decoder.q₀)) roundCost).withState none = _
-  rw [hdecode bits hb]
-  rfl
+  exact haltsWithin_runList_perm_seq_ofDeterministic decoder (Config.emptyOracleEquiv.symm before)
+    (hn.extendTapes guess) hfirst hlist after hdecode
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow
