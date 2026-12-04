@@ -2081,6 +2081,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
+public import CslibFrontier.Languages.Electrical.IbisText
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Gather
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftUp
 public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
@@ -5768,6 +5769,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.PolyTime
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Languages.Electrical.IbisPrint
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLineNormalization

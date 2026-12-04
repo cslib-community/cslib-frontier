@@ -167,7 +167,7 @@ def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
 section RoundTrip
 
 /-- A word of the printer: nonempty, without blanks or line breaks. -/
-private def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
+def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
 
 private theorem splitOnP_intercalate :
     ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
@@ -179,7 +179,8 @@ private theorem splitOnP_intercalate :
       List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
 
-private theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
+/-- The words of a line of words are those words. -/
+theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     words ([' '].intercalate ws) = ws := by
   rcases ws with _ | ⟨w, ws⟩
   · rfl
@@ -187,7 +188,8 @@ private theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
     exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
 
-private theorem newline_not_mem_line :
+/-- A line of words has no line break. -/
+theorem newline_not_mem_line :
     ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
       ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
   | [], _, c, hc => by simp at hc
@@ -395,7 +397,8 @@ private def Card.Printable : Card → Prop
   | .probeV p q => isNodeName p = true ∧ isNodeName q = true
   | .probeI n => isName n = true
 
-private theorem isWord_lit {w : List Char} (hne : w ≠ [])
+/-- A literal of characters other than blanks and line breaks is a word. -/
+theorem isWord_lit {w : List Char} (hne : w ≠ [])
     (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
   ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
 
@@ -415,7 +418,8 @@ private theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w 
 private theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
-private theorem printValue_chars {q : ℚ} :
+/-- The characters of a printed value are digits, `-` and `e`. -/
+theorem printValue_chars {q : ℚ} :
     ∀ c ∈ printValue q, c.isDigit = true ∨ c = '-' ∨ c = 'e' := by
   intro c hc
   unfold printValue at hc
@@ -441,13 +445,15 @@ private theorem printValue_chars {q : ℚ} :
       · exact .inl (Nat.isDigit_of_mem_toDecimal hc)
     · simp at hc
 
-private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printValue q ≠ [] := by
+/-- A printed decimal value is nonempty. -/
+theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printValue q ≠ [] := by
   intro h
   have := value?_printValue hq
   rw [h] at this
   simp [value?, sign, digits] at this
 
-private theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
+/-- A printed decimal value is a word. -/
+theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
   · refine ⟨?_, ?_⟩
@@ -557,7 +563,8 @@ private theorem cards_cardWords :
         lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
       simp +decide [hc']
 
-private theorem lines_flatMap (rest : List Char) :
+/-- The lines of lines ended by line feeds. -/
+theorem lines_flatMap (rest : List Char) :
     ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
       lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
   | [], _ => rfl
