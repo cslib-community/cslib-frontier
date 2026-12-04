@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 vvauted. All rights reserved.
+Copyright (c) 2026 vvauted, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: vvauted
+Authors: vvauted, Samuel Schlesinger
 -/
 
 module
@@ -32,6 +32,8 @@ explicit `Memory.Modifies` framing.
   `clientState_bind_allocDirty`: primitive allocation step reductions.
 * `triple_iff_realization`, `framedTriple_iff_realization`, `framedTriple_with_realization`:
   equivalences and realization-state wrappers between memory triples and `Realization` judgments.
+* `iterate_add`: split `iterate body d (n₁ + n₂) a` into `iterate body d n₁ a >>=
+  iterate body d n₂`.
 * `iterate_rat_witness_spec`, `iterate_potential_spec`, `iterate_framedTriple_of_step`:
   witness-indexed `ℚ`, amortized `ℕ`, and step-triple inductions for `iterate` with
   `Memory.Modifies` framing.
@@ -488,6 +490,17 @@ theorem iterate_framedTriple_of_step {δ σ : Type} (body : δ × σ → Memory.
     a₀ s₀ h₀
   obtain ⟨hsafe, hv, hc, hm, hinv_end⟩ := hpot
   exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by omega, hm, hinv_end⟩⟩
+
+/-- Running `n₁ + n₂` iterations runs `n₁` iterations and then `n₂` more. -/
+theorem iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ) (n₁ n₂ : ℕ)
+    (a : σ) : iterate body d (n₁ + n₂) a = iterate body d n₁ a >>= iterate body d n₂ := by
+  induction n₁ generalizing a with
+  | zero =>
+    rw [Nat.zero_add]
+    exact (pure_bind a _).symm
+  | succ n₁ ih =>
+    rw [Nat.succ_add]
+    exact (congrArg (body (d, a) >>= ·) (funext ih)).trans (bind_assoc _ _ _).symm
 
 end Cslib.WordRAM.Realization
 

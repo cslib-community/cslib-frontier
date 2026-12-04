@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 
 Provides `EmittedSubroutine` and `exists_emitted_not_readsWidth`, instantiating any uniform
 `Realizes` certificate on a concrete disjoint register bank to witness emitted width-free
-(`¬ReadsWidth`) native `WordRAM.Code` for concrete execution tests in `KickTree.lean` and
-`KickTreeSmallRegime.lean`.
+(`¬ReadsWidth`) native `WordRAM.Code` for concrete execution tests in `KickTree.lean`,
+`KickTreeSmallRegime.lean`, and `KickTreeQuotientCode.lean`.
 -/
 
 public section
@@ -31,7 +31,8 @@ open Cslib.DataStructure
     (prog : δ → Memory.Prog α) (input : δ ↪ (Fin k → ℕ)) (output : α ↪ (Fin l → ℕ))
     (safe : ℕ → δ → Memory.State → Prop) (work : δ → Memory.State → ℕ) : Prop :=
   ∃ (r C : ℕ) (frontier : Fin r) (src : Fin k → Fin r) (res : Fin l → Fin r) (c : Code B r),
-    ¬c.ReadsWidth ∧ k ≤ frontier.val ∧ (∀ i : Fin k, (src i).val = i.val) ∧
+    ¬c.ReadsWidth ∧ k + l ≤ frontier.val ∧ (∀ i : Fin k, (src i).val = i.val) ∧
+    (∀ j : Fin l, (res j).val = k + j.val) ∧
     ∀ (w : ℕ) (d : δ) (x : Data r), x.Bounded w → x.regs ∘ src = input d →
       safe w d (memoryState frontier x) →
       (Memory.spec w).ValidHistory (memoryState frontier x)
@@ -72,11 +73,12 @@ theorem exists_emitted_not_readsWidth {B : Basis} {k l : ℕ} {δ α : Type}
     dsimp only [src, frontier] at hval
     omega
   obtain ⟨hnw, hrun⟩ := hspec frontier src tmp hinj hdisj htf hsf
-  have hk_le : k ≤ frontier.val := by
+  have hkl_le : k + l ≤ frontier.val := by
     dsimp only [frontier]
     omega
   refine ⟨r, C, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i),
-    emit frontier src tmp, hnw, hk_le, fun _ => rfl, fun w d x hx hin hs hv => ?_⟩
+    emit frontier src tmp, hnw, hkl_le, fun _ => rfl, fun _ => rfl,
+    fun w d x hx hin hs hv => ?_⟩
   obtain ⟨y, hy, hm, hout, _⟩ := hrun w d x hx hin hs hv
   exact ⟨y, hy, hm, hout⟩
 

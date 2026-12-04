@@ -584,9 +584,9 @@ theorem test_native_alloc_nonvacuous :
       memoryState frontier y = (Memory.spec 64).clientState (memoryState frontier x)
         (allocKickTableGenProg rp) ∧
       x.regs frontier = 0 ∧ y.regs frontier = totalSpace testParams ∧ y ≠ x := by
-  obtain ⟨r, C, frontier, src, _, c, hnw, hk_le, hsrc, hrun⟩ :=
+  obtain ⟨r, C, frontier, src, _, c, hnw, hk_le, hsrc, -, hrun⟩ :=
     exists_emitted_not_readsWidth realizes_allocKickTableGen
-  have : 12 ≤ frontier.val := hk_le
+  have : 12 ≤ frontier.val := Nat.le_trans (Nat.le_add_right _ _) hk_le
   let rp := mkKickRuntimeParams testParams
   let x : Data r := {
     regs := fun reg => if h : reg.val < 12 then WordEncoding.encode rp ⟨reg.val, h⟩ else 0
@@ -630,9 +630,9 @@ theorem test_native_query_nonvacuous :
       memoryState frontier y = (Memory.spec 64).clientState (memoryState frontier x)
         (querySlotGenProg d) ∧
       (∀ i : Fin 2, y.regs (res i) = WordEncoding.encode (some (42 : ℕ)) i) := by
-  obtain ⟨r, C, frontier, src, res, c, hnw, hk_le, hsrc, hrun⟩ :=
+  obtain ⟨r, C, frontier, src, res, c, hnw, hk_le, hsrc, -, hrun⟩ :=
     exists_emitted_not_readsWidth realizes_querySlotGen
-  have : 15 ≤ frontier.val := hk_le
+  have : 15 ≤ frontier.val := Nat.le_trans (Nat.le_add_right _ _) hk_le
   let rp := mkKickRuntimeParams testParams
   let d : KickQueryInput := ⟨rp, 0, 0, 7⟩
   let mQ : ℕ → ℕ :=
@@ -709,9 +709,9 @@ theorem test_native_clear_nonvacuous :
       memoryState frontier y = (Memory.spec 64).clientState (memoryState frontier x)
         (clearSlotGenProg d) ∧
       y ≠ x := by
-  obtain ⟨r, C, frontier, src, _, c, hnw, hk_le, hsrc, hrun⟩ :=
+  obtain ⟨r, C, frontier, src, _, c, hnw, hk_le, hsrc, -, hrun⟩ :=
     exists_emitted_not_readsWidth realizes_clearSlotGen
-  have : 14 ≤ frontier.val := hk_le
+  have : 14 ≤ frontier.val := Nat.le_trans (Nat.le_add_right _ _) hk_le
   let rp := mkKickRuntimeParams testParams
   let d : KickClearInput := ⟨rp, 0, 0⟩
   let mC : ℕ → ℕ := writeOccMem 0 testParams zeroMem 0 1
