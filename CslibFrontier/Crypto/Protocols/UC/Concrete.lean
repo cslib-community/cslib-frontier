@@ -1245,8 +1245,9 @@ theorem concreteEmulatesWith_callProfile_iff_emulatesWithin {n : ℕ}
   sampler _ _ _ := True
   sampler_mono _ _ _ _ _ h := h
 
-/-- A `UC.EmulatesWithin` theorem whose error depends on the environment's call bound `pZ.eval κ`
-at `κ` instantiates `ConcreteEmulatesWith` on `callBudgetProfile` (`UCBudget Unit`). -/
+/-- Bridge helper: any `UC.EmulatesWithin` bound whose error depends on the environment's call
+bound `pZ.eval κ` at `κ` instantiates `ConcreteEmulatesWith` on `callBudgetProfile`
+(`UCBudget Unit`). -/
 theorem EmulatesWithin.toUCBudgetConcreteEmulatesWith {n : ℕ}
     {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
     {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
