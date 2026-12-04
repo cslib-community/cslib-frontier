@@ -6,31 +6,32 @@ Usage: python3 scripts/check_tactic_adoption.py [--base REF] [--ref REV] [--gith
 
 Scans added or modified lines in `CslibFrontier/` (or the whole library with `--all` / `--report`)
 using pure Python without invoking Lean. Comments and string literals are masked via
-`proof_lengths.masks`, except for the docstring-prose check (`noncomputable-runtime-prose`).
+`proof_lengths.masks`, except when checking for an adjacent reason comment on `import all`.
 
 Detected rules:
-1.  `polytime-bypass`: >= 3 `ComputableInPolyTime.{comp,prod,fst,snd}` calls added in one file
-    that does not import `CslibFrontier.Tactic.PolyTime` or `CslibFrontier.Tactic.RealizePPT`.
-2.  `cast-linarith-bypass`: `exact_mod_cast` followed within 3 lines by `(n)linarith`, or
-    `push_cast` immediately before `(n)linarith`.
-3.  `pmf-bypass`: `PMF.bind_comm` paired with `congrArg (PMF.bind`, or `simp only` containing both
-    `PMF.bind_bind` and `PMF.bind_map`.
-4.  `finset-card-bypass`: >= 3 `Finset.card_*` uses in one proof closed by `omega`.
-5.  `eqvgen-induction`: `induction ... with` block with `| rel`, `| refl`, `| symm`, `| trans`.
-6.  `function-extend-handroll`: `if h : ∃ ..., ... = ... then ... h.choose`.
-7.  `simplex-compact-handroll`: `isCompact_univ_pi` + `isCompact_Icc` + `of_isClosed_subset` in
-    the same proof.
-8.  `tactic-mode-def`: newly added `def ... := by` (excluding `instance`/`theorem`/`lemma`/`abbrev`).
-9.  `added-import-all`: newly added `(public )?(meta )?import all <Mod>` in `CslibFrontier/`.
-10. `noncomputable-runtime-prose`: newly added `noncomputable def` whose immediately preceding
-    `/-- ... -/` docstring claims polynomial/running time without mentioning `query`/`oracle`/`step`.
-11. `weakened-order-endpoint`: proof containing `have ... : (AntitoneOn|StrictAntiOn|MonotoneOn|StrictMonoOn)`
-    whose theorem conclusion is a pointwise inequality (`≤`/`<`/`≥`/`>`) rather than the predicate.
-12. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with bare
-    `(X : Type)` or `{X : Type}` instead of `Type*`.
+1. `polytime-bypass`: >= 3 `ComputableInPolyTime.{comp,prod,fst,snd}` calls added in one file
+   outside the import closure of `CslibFrontier.Tactic.{PolyTime,RealizePPT}` that does not import
+   `CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}`.
+2. `cast-linarith-bypass`: in an ordered-field proof (`ℝ`/`ℚ`/`Field`), `push_cast` (without extra
+   rewrite arguments) immediately before `(n)linarith`, or a field-casting `have ... := by
+   exact_mod_cast` followed within 3 lines by `(n)linarith`.
+3. `pmf-bypass`: `PMF.bind_comm` paired with `congrArg (PMF.bind ...)`, or `simp only` containing
+   both `PMF.bind_bind` and `PMF.bind_map` (outside the `PMFSwap`/`Probabilistic.Norm` closures).
+4. `finset-card-bypass`: >= 2 Boolean-algebra `Finset.card_*` lemmas within 6 lines before
+   `omega` in the same branch of a theorem/lemma body (outside the `FinsetCard` closure).
+5. `eqvgen-induction`: `induction ... with` block handling `| rel`, `| refl`, `| symm`, `| trans`
+   where `refl`, `symm`, and `trans` are one-line reflexivity/symmetry/transitivity boilerplate.
+6. `function-extend-handroll`: `if h : ∃ x [: T], f x = y then ... h.choose` with a single
+   unbounded binder, an identifier/projection right-hand side, and `h` used only via `choose`.
+7. `tactic-mode-def`: newly added `def ... := by` (excluding `instance`/`theorem`/`lemma`/`abbrev`).
+8. `added-import-all`: newly added `(public )?(meta )?import all <Mod>` in `CslibFrontier/`
+   without an adjacent reason comment (`CONTRIBUTING.md`).
+9. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with a
+   top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`.
 
 Advisory only: always exits 0. With `--github`, writes the Markdown summary to
-`$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` annotations.
+`$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` (and incomplete-coverage `::warning`)
+annotations.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ import bisect
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
 import io
 import os
 from pathlib import Path
@@ -65,18 +67,29 @@ DEFAULT_LIMIT = 20
 # --- Regexes ------------------------------------------------------------------------------------
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-_DIFF_FILE_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
+_CSLIB_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(CslibFrontier\.[A-Za-z0-9_.]+)",
+    re.M,
+)
 
 _POLYTIME_CALL_RE = re.compile(r"\bComputableInPolyTime\.(?:comp|prod|fst|snd)\b")
 _POLYTIME_IMPORT_RE = re.compile(
     r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?"
-    r"CslibFrontier\.Tactic\.(?:PolyTime|RealizePPT)\b",
+    r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
     re.M,
 )
 
 _EXACT_MOD_CAST_RE = re.compile(r"(?<![A-Za-z0-9_'])exact_mod_cast(?![A-Za-z0-9_'])")
 _PUSH_CAST_RE = re.compile(r"(?<![A-Za-z0-9_'])push_cast(?![A-Za-z0-9_'])")
+_PUSH_CAST_ARGS_RE = re.compile(r"(?<![A-Za-z0-9_'])push_cast\s*\[")
 _LINARITH_RE = re.compile(r"(?<![A-Za-z0-9_'])(n?linarith)(?![A-Za-z0-9_'])")
+_FIELD_HINT_RE = re.compile(r"ℝ(?!≥)|ℚ|\b(?:Real|Rat|Field)\b")
+_NONFIELD_CAST_RE = re.compile(r":\s*(?:ℤ|Int|ℕ|Nat|ℝ≥0∞?|ENNReal|NNReal)\b")
+_NEQ_RE = re.compile(r"≠|!=|\bNe\b")
+_CALC_LINE_RE = re.compile(r"^\s*(?:calc\b|_\s*[≤<≥>=])")
+_FIELD_SIMP_RE = re.compile(r"(?<![A-Za-z0-9_'])field_simp(?![A-Za-z0-9_'])")
+_HAVE_NAME_RE = re.compile(r"\bhave\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*:")
+_HAVE_BY_OPEN_RE = re.compile(r"^\s*(?:·\s*)?have\b[^\n]*:=\s*by\s*$")
 
 _PMF_BIND_COMM_RE = re.compile(r"\bPMF\.bind_comm\b")
 _PMF_CONGR_BIND_RE = re.compile(r"\bcongrArg\s*\(\s*PMF\.bind\b")
@@ -84,31 +97,45 @@ _SIMP_ONLY_RE = re.compile(r"(?<![A-Za-z0-9_'])simp\s+only\s*\[")
 _PMF_BIND_BIND_RE = re.compile(r"\bPMF\.bind_bind\b")
 _PMF_BIND_MAP_RE = re.compile(r"\bPMF\.bind_map\b")
 
-_FINSET_CARD_RE = re.compile(r"\bFinset\.card_[A-Za-z0-9_']+")
+_BAPA_CARD_RE = re.compile(
+    r"\bFinset\.card_(?:union|inter|sdiff|compl|le_card|lt_card|filter_|insert|erase)[A-Za-z0-9_']*"
+)
+_BRANCH_BOUNDARY_RE = re.compile(r"^\s*(?:\||·)")
 _OMEGA_RE = re.compile(r"(?<![A-Za-z0-9_'])omega(?![A-Za-z0-9_'])")
+_CAST_SUB_OMEGA_RE = re.compile(r"Nat\.cast_sub\s*\(\s*by\s+omega\s*\)")
 
 _INDUCTION_RE = re.compile(r"(?<![A-Za-z0-9_'])induction(?![A-Za-z0-9_'])")
 _WITH_RE = re.compile(r"(?<![A-Za-z0-9_'])with(?![A-Za-z0-9_'])")
-_EQVGEN_BRANCHES = (
-    re.compile(r"\|\s*rel(?![A-Za-z0-9_'])"),
-    re.compile(r"\|\s*refl(?![A-Za-z0-9_'])"),
-    re.compile(r"\|\s*symm(?![A-Za-z0-9_'])"),
-    re.compile(r"\|\s*trans(?![A-Za-z0-9_'])"),
+_EQVGEN_REL_RE = re.compile(r"\|\s*rel(?![A-Za-z0-9_'])")
+_EQVGEN_TRIV_REFL_RE = re.compile(
+    r"\|\s*refl(?![A-Za-z0-9_'])[^\n]*=>\s*"
+    r"(?:exact\s+)?(?:rfl|Iff\.rfl|\.rfl|Eq\.refl\b[^\n]*|Relation\.EqvGen\.refl\b[^\n]*)\s*$",
+    re.M,
+)
+_EQVGEN_TRIV_SYMM_RE = re.compile(
+    r"\|\s*symm(?![A-Za-z0-9_'])[^\n]*=>\s*(?:exact\s+)?[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*\.symm\s*$",
+    re.M,
+)
+_EQVGEN_TRIV_TRANS_RE = re.compile(
+    r"\|\s*trans(?![A-Za-z0-9_'])[^\n]*=>\s*"
+    r"(?:exact\s+)?[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*\.trans\s+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*\s*$",
+    re.M,
 )
 
 _FUNCTION_EXTEND_RE = re.compile(
-    r"(?<![A-Za-z0-9_'])if\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*:\s*∃(?![A-Za-z0-9_'])"
-    r"(?:(?!\bthen\b|\bif\b)[\s\S]){0,240}?"
-    r"(?<![:!<>≤≥=])=(?![=>])"
-    r"(?:(?!\bthen\b|\bif\b)[\s\S]){0,240}?"
-    r"\bthen\b"
-    r"[\s\S]{0,240}?"
-    r"(?:\b\1\.choose\b|\bClassical\.choose\s+\1\b)"
+    r"(?<![A-Za-z0-9_'])if\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*:\s*∃\s*"
+    r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)"
+    r"(?:\s*:\s*[^,\n∈∉⊆≤<≥>∧∨∀∃→↔]+?)?"
+    r"\s*,\s*"
+    r"([^=\n∧∨∀∃→↔∈∉⊆]+?)"
+    r"\s*(?<![:!<>≤≥=])=(?![=>])\s*"
+    r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\.[A-Za-z0-9_']+)*)"
+    r"\s+then\b"
+    r"((?:(?!\belse\b)[\s\S]){0,240})"
 )
-
-_ISCOMPACT_UNIV_PI_RE = re.compile(r"\bisCompact_univ_pi\b")
-_ISCOMPACT_ICC_RE = re.compile(r"\bisCompact_Icc\b")
-_OF_ISCLOSED_SUBSET_RE = re.compile(r"\bof_isClosed_subset\b")
+_FUNCTION_EXTEND_BAD_RHS = frozenset({
+    "true", "false", "none", "nil", "zero", "one", "unit", "rfl",
+})
 
 _DEF_HEADER_RE = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*(" + MODIFIERS + r")def\s+((?:(?!\.\{)\S)+)",
@@ -121,21 +148,6 @@ _IMPORT_ALL_RE = re.compile(
     re.M,
 )
 
-_RUNTIME_PROSE_RE = re.compile(
-    r"\b(?:polynomial[\s-]+time|strongly[\s-]+polynomial|running[\s-]+time)\b",
-    re.I,
-)
-_MODEL_QUALIFIER_RE = re.compile(r"\b(?:quer(?:y|ies)|oracles?|steps?)\b", re.I)
-
-_ORDER_HAVE_RE = re.compile(
-    r"(?<![A-Za-z0-9_'])haveI?(?![A-Za-z0-9_'])[^:=;\n]{0,80}:\s*"
-    r"(AntitoneOn|StrictAntiOn|MonotoneOn|StrictMonoOn)(?![A-Za-z0-9_'])"
-)
-_ORDER_PRED_RE = re.compile(
-    r"\b(?:AntitoneOn|StrictAntiOn|MonotoneOn|StrictMonoOn|Antitone|StrictAnti|Monotone|StrictMono)\b"
-)
-_INEQ_OP_RE = re.compile(r"≤|≥|<=|>=|(?<![-=<≤≥])<(?![-=>;])|(?<![-=<≤≥])>(?![-=>])")
-
 _PUB_DECL_RE = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*(" + MODIFIERS + r")"
     r"(theorem|lemma|def|abbrev|structure|class|inductive|opaque)\s+((?:(?!\.\{)\S)+)",
@@ -146,9 +158,9 @@ _SCOPE_PUBLIC_RE = re.compile(
     re.M,
 )
 _MODULE_HEADER_RE = re.compile(r"^[ \t]*module(?![A-Za-z0-9_'])", re.M)
-_MONO_TYPE_BINDER_RE = re.compile(
-    r"[({⦃]\s*[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\s+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)*"
-    r"\s*:\s*Type(?![A-Za-z0-9_'.*])\s*[)}⦄]"
+_TOP_MONO_TYPE_BINDER_RE = re.compile(
+    r"^[({⦃]\s*[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\s+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)*"
+    r"\s*:\s*Type(?![A-Za-z0-9_'.*])\s*[)}⦄]$"
 )
 
 _OPEN_BRACKETS = "([{⟨⦃"
@@ -158,11 +170,34 @@ _POLYTIME_EXEMPT_PREFIXES = (
     "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/",
     "CslibFrontier/Tactic/",
 )
-_PMF_EXEMPT_FILES = frozenset({
-    "CslibFrontier/Languages/Probabilistic/Norm.lean",
-    "CslibFrontier/Languages/Probabilistic/Norm/Init.lean",
+_POLYTIME_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/PolyTime.lean",
+    "CslibFrontier/Tactic/RealizePPT.lean",
+)
+_PMF_SWAP_CLOSURE_ROOTS = (
     "CslibFrontier/Tactic/PMFSwap.lean",
-})
+)
+_PMF_NORM_CLOSURE_ROOTS = (
+    "CslibFrontier/Languages/Probabilistic/Norm.lean",
+)
+_FINSET_CARD_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/FinsetCard.lean",
+)
+_CAST_LINARITH_CLOSURE_ROOTS = (
+    "CslibFrontier/Tactic/LinarithCast.lean",
+)
+
+_C_UNESCAPE_MAP = {
+    "\\": ord("\\"),
+    '"': ord('"'),
+    "a": 0x07,
+    "b": 0x08,
+    "f": 0x0C,
+    "n": 0x0A,
+    "r": 0x0D,
+    "t": 0x09,
+    "v": 0x0B,
+}
 
 
 # --- Data types & helpers -----------------------------------------------------------------------
@@ -173,6 +208,30 @@ class Finding:
     path: str
     line: int
     message: str
+
+
+@dataclass(frozen=True)
+class ParsedDiff:
+    ranges_by_file: dict[str, list[tuple[int, int]]]
+    hunk_files: frozenset[str]
+    binary_files: frozenset[str]
+    mode_only_files: frozenset[str]
+
+
+@dataclass(frozen=True)
+class LoadResult:
+    targets: list[tuple[str, str, list[tuple[int, int]] | None]]
+    incomplete: list[str]
+    had_changed_files: bool
+
+
+@dataclass(frozen=True)
+class ClosureExemptions:
+    polytime: frozenset[str]
+    pmf_swap: frozenset[str]
+    pmf_norm: frozenset[str]
+    finset_card: frozenset[str]
+    cast_linarith: frozenset[str]
 
 
 def _line_starts(text: str) -> list[int]:
@@ -193,6 +252,10 @@ def _span_in_ranges(start_line: int, end_line: int, ranges: list[tuple[int, int]
     if ranges is None:
         return True
     return any(a <= end_line and start_line <= b for a, b in ranges)
+
+
+def _indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
 
 
 def _public_sections(syntax: str) -> list[tuple[int, bool]]:
@@ -227,121 +290,39 @@ def _is_public_decl(
     return pub_sections[idx][1]
 
 
-def _extract_preceding_docstring(text: str, gap_start: int, cmd_start: int) -> tuple[str, int, int] | None:
-    """Return `(doc_text, doc_start, doc_end)` for the `/-- ... -/` immediately preceding
-    `cmd_start` inside `text[gap_start:cmd_start]`, or `None` if absent."""
-    segment = text[gap_start:cmd_start]
-    i = 0
-    n = len(segment)
-    last_doc: tuple[int, int] | None = None
-    last_non_ws_comment_end = 0
-    while i < n:
-        if segment[i].isspace():
-            i += 1
-            continue
-        if segment.startswith("--", i):
-            nl = segment.find("\n", i)
-            i = n if nl < 0 else nl + 1
-            continue
-        if segment.startswith("/-", i):
-            start = i
-            is_doc = segment.startswith("/--", i) and not segment.startswith("/---", i)
-            depth = 1
-            i += 2
-            while i < n and depth > 0:
-                if segment.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif segment.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-            if is_doc:
-                last_doc = (start, i)
-            else:
-                # A non-doc block comment (e.g. `/-! ... -/`) after a docstring breaks attachment.
-                last_doc = None
-            continue
-        # Any other non-whitespace token invalidates an earlier docstring.
-        last_doc = None
-        last_non_ws_comment_end = i + 1
-        i += 1
-    if last_doc is None or last_doc[0] < last_non_ws_comment_end:
-        return None
-    s, e = gap_start + last_doc[0], gap_start + last_doc[1]
-    return text[s:e], s, e
-
-
-def _binder_prefix(decl_syntax: str, after_name: int) -> str:
-    """Return the binder region of a declaration before its top-level `:`, `:=`, or `where`."""
+def _top_level_binders(decl_syntax: str, after_name: int) -> list[tuple[int, str]]:
+    """Return `[(offset, binder_text)]` for top-level binder groups before top-level `:`/`where`."""
     depth = 0
     i = after_name
     n = len(decl_syntax)
+    out: list[tuple[int, str]] = []
+    start: int | None = None
     while i < n:
         ch = decl_syntax[i]
         if ch in _OPEN_BRACKETS:
+            if depth == 0:
+                start = i
             depth += 1
             i += 1
             continue
         if ch in _CLOSE_BRACKETS:
             depth = max(0, depth - 1)
+            if depth == 0 and start is not None:
+                out.append((start, decl_syntax[start:i + 1]))
+                start = None
             i += 1
             continue
         if depth == 0:
             if ch == ":":
-                return decl_syntax[after_name:i]
+                break
             if decl_syntax.startswith("where", i) and (
                 i == 0 or not (decl_syntax[i - 1].isalnum() or decl_syntax[i - 1] in "_'")
             ) and (
                 i + 5 == n or not (decl_syntax[i + 5].isalnum() or decl_syntax[i + 5] in "_'")
             ):
-                return decl_syntax[after_name:i]
+                break
         i += 1
-    return decl_syntax[after_name:]
-
-
-def _conclusion_after_colon(stmt_syntax: str) -> str | None:
-    """Return the theorem conclusion after its first top-level `:` (not `:=`)."""
-    depth = 0
-    i = 0
-    n = len(stmt_syntax)
-    while i < n:
-        ch = stmt_syntax[i]
-        if ch in _OPEN_BRACKETS:
-            depth += 1
-        elif ch in _CLOSE_BRACKETS:
-            depth = max(0, depth - 1)
-        elif depth == 0 and ch == ":":
-            if i + 1 < n and stmt_syntax[i + 1] == "=":
-                return None
-            return stmt_syntax[i + 1:]
-        i += 1
-    return None
-
-
-def _has_depth0_inequality(expr: str) -> bool:
-    """Whether `expr` is a pointwise inequality (`≤`, `<`, `≥`, `>`) conclusion at bracket depth 0."""
-    # Mask bracketed subexpressions so inequalities inside hypotheses/binders `(a < b)` are ignored.
-    chars = list(expr)
-    depth = 0
-    for idx, ch in enumerate(chars):
-        if ch in _OPEN_BRACKETS:
-            depth += 1
-            chars[idx] = " "
-        elif ch in _CLOSE_BRACKETS:
-            depth = max(0, depth - 1)
-            chars[idx] = " "
-        elif depth > 0:
-            chars[idx] = " "
-    top = "".join(chars)
-    # Only inspect the final consequent after any top-level `→` or `->` arrows, and strip leading
-    # universal quantifiers `∀ ...,` while excluding existential/compound conclusions (`∃`, `∧`,
-    # `∨`, `↔`, `=`).
-    consequent = re.split(r"→|->", top)[-1].strip()
-    if re.search(r"∃|\bExists\b|∧|∨|↔|(?<![:!<>≤≥=])=(?![=>])", consequent):
-        return False
-    return bool(_INEQ_OP_RE.search(consequent))
+    return out
 
 
 def _matching_bracket(text: str, open_idx: int) -> int | None:
@@ -358,26 +339,207 @@ def _matching_bracket(text: str, open_idx: int) -> int | None:
     return None
 
 
+def _has_reason_text(comment_body: str) -> bool:
+    """Whether a comment body carries non-empty explanation text (not bare punctuation)."""
+    return bool(re.search(r"[A-Za-z0-9]", comment_body))
+
+
+def _has_adjacent_import_all_reason(raw_lines: list[str], line_no: int) -> bool:
+    """Whether `import all` at 1-based `line_no` has an inline or immediately preceding reason.
+
+    An inline comment on the same line (`-- ...` or `/- ... -/`) or a comment block (`-- ...` or
+    `/- ... -/`, excluding `-- upstream:` and `/-! ... -/` module docs) directly above a
+    contiguous block of `import all` lines (with no intervening blank line or non-`import all`
+    line) counts as a reason per `CONTRIBUTING.md`.
+    """
+    idx = line_no - 1
+    if idx < 0 or idx >= len(raw_lines):
+        return False
+    cur = raw_lines[idx]
+    m_imp = _IMPORT_ALL_RE.match(cur)
+    tail = cur[m_imp.end():] if m_imp else cur
+    if "--" in tail:
+        if _has_reason_text(tail.split("--", 1)[1]):
+            return True
+    if "/-" in tail and "-/" in tail:
+        block = tail.split("/-", 1)[1].rsplit("-/", 1)[0]
+        if not block.startswith("!") and _has_reason_text(block):
+            return True
+
+    # Walk upward through contiguous `import all` lines in the same block.
+    i = idx - 1
+    while i >= 0 and _IMPORT_ALL_RE.match(raw_lines[i]):
+        i -= 1
+    if i < 0:
+        return False
+
+    prev = raw_lines[i].strip()
+    if not prev:
+        return False
+    if prev.startswith("--"):
+        # Walk up contiguous `--` lines and accept if any non-`upstream:` line gives a reason.
+        while i >= 0 and raw_lines[i].strip().startswith("--"):
+            s = raw_lines[i].strip()
+            if not s.lower().startswith("-- upstream:") and _has_reason_text(s[2:]):
+                return True
+            i -= 1
+        return False
+    if prev.endswith("-/"):
+        # Walk up to the matching opening `/-` and exclude `/-!` module docstrings.
+        j = i
+        collected: list[str] = []
+        while j >= 0:
+            s = raw_lines[j].strip()
+            collected.append(s)
+            if "/-" in s:
+                opener = s[s.index("/-"):]
+                if opener.startswith("/-!"):
+                    return False
+                body = " ".join(reversed(collected))
+                body = body.split("/-", 1)[1].rsplit("-/", 1)[0]
+                return _has_reason_text(body)
+            j -= 1
+    return False
+
+
+# --- Import-closure computation -----------------------------------------------------------------
+
+def _module_to_path(mod: str) -> str:
+    return mod.replace(".", "/") + ".lean"
+
+
+def _compute_import_closure_from_texts(
+    roots: tuple[str, ...],
+    read_file: object,
+) -> frozenset[str]:
+    """Compute transitive `CslibFrontier.*` import closure starting from repo-relative `roots`."""
+    visited: set[str] = set()
+    stack: list[str] = list(roots)
+    while stack:
+        rel = stack.pop()
+        if rel in visited:
+            continue
+        visited.add(rel)
+        text = read_file(rel)  # type: ignore[operator]
+        if not text:
+            continue
+        for m in _CSLIB_IMPORT_RE.finditer(text):
+            dep = _module_to_path(m.group(1))
+            if dep not in visited:
+                stack.append(dep)
+    return frozenset(visited)
+
+
+def _compute_exemptions(
+    root: Path,
+    head_commit: str | None = None,
+    preloaded: dict[str, str] | None = None,
+) -> ClosureExemptions:
+    """Compute import-closure exemptions so notices never suggest import cycles."""
+    cache: dict[str, str | None] = {}
+    if preloaded is not None:
+        def read_text(rel: str) -> str | None:
+            return preloaded.get(rel)
+    elif head_commit is not None:
+        # Batch-BFS per frontier wave via `git cat-file --batch`.
+        def closure_at_commit(roots: tuple[str, ...]) -> frozenset[str]:
+            visited: set[str] = set()
+            frontier: list[str] = list(roots)
+            while frontier:
+                to_fetch = [p for p in frontier if p not in visited]
+                if not to_fetch:
+                    break
+                visited.update(to_fetch)
+                uncached = [p for p in to_fetch if p not in cache]
+                if uncached:
+                    fetched = _batch_read_commit_files(root, head_commit, uncached)
+                    for p in uncached:
+                        cache[p] = fetched.get(p)
+                next_frontier: list[str] = []
+                for p in to_fetch:
+                    txt = cache.get(p)
+                    if not txt:
+                        continue
+                    for m in _CSLIB_IMPORT_RE.finditer(txt):
+                        dep = _module_to_path(m.group(1))
+                        if dep not in visited:
+                            next_frontier.append(dep)
+                frontier = next_frontier
+            return frozenset(visited)
+
+        return ClosureExemptions(
+            polytime=closure_at_commit(_POLYTIME_CLOSURE_ROOTS),
+            pmf_swap=closure_at_commit(_PMF_SWAP_CLOSURE_ROOTS),
+            pmf_norm=closure_at_commit(_PMF_NORM_CLOSURE_ROOTS),
+            finset_card=closure_at_commit(_FINSET_CARD_CLOSURE_ROOTS),
+            cast_linarith=closure_at_commit(_CAST_LINARITH_CLOSURE_ROOTS),
+        )
+    else:
+        def read_text(rel: str) -> str | None:
+            if rel in cache:
+                return cache[rel]
+            p = root / rel
+            if p.is_file():
+                try:
+                    cache[rel] = p.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    cache[rel] = None
+            else:
+                cache[rel] = None
+            return cache[rel]
+
+    return ClosureExemptions(
+        polytime=_compute_import_closure_from_texts(_POLYTIME_CLOSURE_ROOTS, read_text),
+        pmf_swap=_compute_import_closure_from_texts(_PMF_SWAP_CLOSURE_ROOTS, read_text),
+        pmf_norm=_compute_import_closure_from_texts(_PMF_NORM_CLOSURE_ROOTS, read_text),
+        finset_card=_compute_import_closure_from_texts(_FINSET_CARD_CLOSURE_ROOTS, read_text),
+        cast_linarith=_compute_import_closure_from_texts(_CAST_LINARITH_CLOSURE_ROOTS, read_text),
+    )
+
+
+@lru_cache(maxsize=1)
+def _default_exemptions() -> ClosureExemptions:
+    return _compute_exemptions(ROOT)
+
+
 # --- Scanner ------------------------------------------------------------------------------------
 
 def scan_file(
     rel_path: str,
     text: str,
     changed_ranges: list[tuple[int, int]] | None = None,
+    *,
+    exemptions: ClosureExemptions | None = None,
+    incomplete: list[str] | None = None,
 ) -> list[Finding]:
-    """Scan one Lean file under `CslibFrontier/` for tactic-adoption and hygiene anti-patterns."""
-    try:
-        code, syntax = masks(text)
-    except ValueError:
-        return []
+    """Scan one Lean file under `CslibFrontier/` for tactic-adoption and hygiene anti-patterns.
 
+    When `masks(text)` fails (e.g., an unclosed block comment), records an incomplete-coverage
+    entry in `incomplete` (if provided) and returns `[]`, or re-raises `ValueError` if `incomplete`
+    is `None` so callers never mistake an unparsed file for a clean scan.
+    """
+    try:
+        _, syntax = masks(text)
+    except ValueError as err:
+        if incomplete is not None:
+            incomplete.append(f"{rel_path}: could not mask comments/strings ({err})")
+            return []
+        raise
+
+    ex = exemptions if exemptions is not None else _default_exemptions()
     findings: list[Finding] = []
     starts = _line_starts(text)
+    raw_lines = text.splitlines()
+    syntax_lines = syntax.splitlines()
     boundaries = command_starts(syntax) + [len(syntax)]
     cmd_spans = list(zip(boundaries, boundaries[1:]))
 
     # 1. polytime-bypass
-    if not rel_path.startswith(_POLYTIME_EXEMPT_PREFIXES) and not _POLYTIME_IMPORT_RE.search(syntax):
+    if (
+        rel_path not in ex.polytime
+        and not rel_path.startswith(_POLYTIME_EXEMPT_PREFIXES)
+        and not _POLYTIME_IMPORT_RE.search(syntax)
+    ):
         poly_lines = [
             _line_of(starts, m.start())
             for m in _POLYTIME_CALL_RE.finditer(syntax)
@@ -390,32 +552,36 @@ def scan_file(
                 line=poly_lines[0],
                 message=(
                     f"{len(poly_lines)} manual `ComputableInPolyTime.{{comp,prod,fst,snd}}` calls "
-                    "added without importing `CslibFrontier.Tactic.PolyTime` or "
-                    "`CslibFrontier.Tactic.RealizePPT`; consider `polytime` / `realize_ppt`."
+                    "added without importing `CslibFrontier.Tactic.PolyTime`, `Tactic.PPT`, or "
+                    "`Tactic.RealizePPT`; consider `polytime` / `realize_ppt`."
                 ),
             ))
 
-    # 9. added-import-all
+    # 8. added-import-all (only when no adjacent reason comment is present)
     for m in _IMPORT_ALL_RE.finditer(syntax):
         line_no = _line_of(starts, m.start())
-        if _line_in_ranges(line_no, changed_ranges):
+        if _line_in_ranges(line_no, changed_ranges) and not _has_adjacent_import_all_reason(
+            raw_lines, line_no
+        ):
             mod = m.group(1)
             findings.append(Finding(
                 rule="added-import-all",
                 path=rel_path,
                 line=line_no,
                 message=(
-                    f"`import all {mod}` widens Lake rebuilds and exempts `{mod}` from "
-                    "`check_dead_code.py`'s orphaned-private check; can the needed lemmas be "
-                    "made `public` instead?"
+                    f"`import all {mod}` has no adjacent reason comment; per `CONTRIBUTING.md`, "
+                    "prefer a public lemma or `@[expose]` on the needed definition, or add a "
+                    "one-sentence comment beside the import naming the private lemmas or "
+                    f"unexposed bodies read (private/body edits in `{mod}` rebuild this client and "
+                    f"`check_dead_code.py` exempts `{mod}`'s private declarations)."
                 ),
             ))
 
-    # Per-command checks (2, 3, 4, 5, 6, 7, 8, 10, 11, 12)
-    check_cast_linarith = rel_path != "CslibFrontier/Tactic/LinarithCast.lean"
-    check_pmf = rel_path not in _PMF_EXEMPT_FILES
-    check_finset_card = rel_path != "CslibFrontier/Tactic/FinsetCard.lean"
-    check_simplex = rel_path != "CslibFrontier/Foundations/Topology/NonnegSumCompact.lean"
+    # Per-command checks (2, 3, 4, 5, 6, 7, 9)
+    check_cast_linarith = rel_path not in ex.cast_linarith
+    check_pmf_swap = rel_path not in ex.pmf_swap
+    check_pmf_norm = rel_path not in ex.pmf_norm
+    check_finset_card = rel_path not in ex.finset_card
     check_mono_type = rel_path.startswith("CslibFrontier/Foundations/")
     has_module = bool(_MODULE_HEADER_RE.search(syntax)) if check_mono_type else False
     pub_sections = _public_sections(syntax) if check_mono_type else []
@@ -426,102 +592,136 @@ def scan_file(
         cmd_last_line = _line_of(starts, max(cmd_start, cmd_end - 1))
         cmd_touched = _span_in_ranges(cmd_first_line, cmd_last_line, changed_ranges)
 
-        if cmd_touched:
-            # 2. cast-linarith-bypass
-            if check_cast_linarith and (
-                "exact_mod_cast" in cmd_syntax or "push_cast" in cmd_syntax
-            ) and "linarith" in cmd_syntax:
-                cmd_lines = cmd_syntax.split("\n")
-                nonblank: list[tuple[int, str]] = [
-                    (cmd_first_line + idx, ln)
-                    for idx, ln in enumerate(cmd_lines)
-                    if ln.strip()
-                ]
-                used_triggers: set[int] = set()
-                # Check exact_mod_cast followed within 3 lines by (n)linarith, or push_cast
-                # immediately before (n)linarith.
-                for nb_idx, (ln_no, ln_text) in enumerate(nonblank):
-                    lin_m = _LINARITH_RE.search(ln_text)
-                    if not lin_m:
-                        continue
-                    tactic_used = lin_m.group(1)
-                    suggestion = "cast_nlinarith" if tactic_used == "nlinarith" else "cast_linarith"
-                    # Same-line `push_cast ... linarith` or `exact_mod_cast ... linarith`
-                    before_lin = ln_text[:lin_m.start()]
-                    if _PUSH_CAST_RE.search(before_lin) and _line_in_ranges(ln_no, changed_ranges):
-                        findings.append(Finding(
-                            rule="cast-linarith-bypass",
-                            path=rel_path,
-                            line=ln_no,
-                            message=(
-                                f"`push_cast` immediately before `{tactic_used}`; consider "
-                                f"`{suggestion}` from `CslibFrontier.Tactic.LinarithCast`."
-                            ),
-                        ))
-                        used_triggers.add(ln_no)
-                        continue
-                    if _EXACT_MOD_CAST_RE.search(before_lin) and _line_in_ranges(ln_no, changed_ranges):
-                        findings.append(Finding(
-                            rule="cast-linarith-bypass",
-                            path=rel_path,
-                            line=ln_no,
-                            message=(
-                                f"`exact_mod_cast` immediately before `{tactic_used}`; consider "
-                                f"`{suggestion}` from `CslibFrontier.Tactic.LinarithCast`."
-                            ),
-                        ))
-                        used_triggers.add(ln_no)
-                        continue
-                    # Immediately preceding non-blank line has `push_cast` (not already paired)
-                    if nb_idx > 0:
-                        prev_no, prev_text = nonblank[nb_idx - 1]
-                        if (
-                            prev_no not in used_triggers
-                            and _PUSH_CAST_RE.search(prev_text)
-                            and not _LINARITH_RE.search(prev_text)
-                            and (
-                                _line_in_ranges(prev_no, changed_ranges)
-                                or _line_in_ranges(ln_no, changed_ranges)
-                            )
-                        ):
-                            findings.append(Finding(
-                                rule="cast-linarith-bypass",
-                                path=rel_path,
-                                line=prev_no,
-                                message=(
-                                    f"`push_cast` immediately before `{tactic_used}` (line {ln_no}); "
-                                    f"consider `{suggestion}` from `CslibFrontier.Tactic.LinarithCast`."
-                                ),
-                            ))
-                            used_triggers.add(prev_no)
-                            continue
-                    # Any earlier line within 3 physical lines has `exact_mod_cast` (not already paired)
-                    for back_no, back_text in reversed(nonblank[:nb_idx]):
-                        if ln_no - back_no > 3:
-                            break
-                        if (
-                            back_no not in used_triggers
-                            and _EXACT_MOD_CAST_RE.search(back_text)
-                            and (
-                                _line_in_ranges(back_no, changed_ranges)
-                                or _line_in_ranges(ln_no, changed_ranges)
-                            )
-                        ):
-                            findings.append(Finding(
-                                rule="cast-linarith-bypass",
-                                path=rel_path,
-                                line=back_no,
-                                message=(
-                                    f"`exact_mod_cast` followed within {ln_no - back_no} line(s) by "
-                                    f"`{tactic_used}` (line {ln_no}); consider `{suggestion}` from "
-                                    "`CslibFrontier.Tactic.LinarithCast`."
-                                ),
-                            ))
-                            used_triggers.add(back_no)
-                            break
+        if not cmd_touched:
+            continue
 
-            # 3. pmf-bypass
-            if check_pmf and "PMF.bind" in cmd_syntax:
+        # 2. cast-linarith-bypass
+        if (
+            check_cast_linarith
+            and ("exact_mod_cast" in cmd_syntax or "push_cast" in cmd_syntax)
+            and "linarith" in cmd_syntax
+            and _FIELD_HINT_RE.search(cmd_syntax)
+        ):
+            cmd_lines = cmd_syntax.split("\n")
+            nonblank: list[tuple[int, str]] = [
+                (cmd_first_line + idx, ln)
+                for idx, ln in enumerate(cmd_lines)
+                if ln.strip()
+            ]
+            used_triggers: set[int] = set()
+            for nb_idx, (ln_no, ln_text) in enumerate(nonblank):
+                lin_m = _LINARITH_RE.search(ln_text)
+                if not lin_m:
+                    continue
+                tactic_used = lin_m.group(1)
+                suggestion = "cast_nlinarith" if tactic_used == "nlinarith" else "cast_linarith"
+                before_lin = ln_text[:lin_m.start()]
+                # Same-line `push_cast ...; (n)linarith` (explicit `;`, no `push_cast [...]`,
+                # no `field_simp`).
+                if (
+                    ";" in before_lin
+                    and _PUSH_CAST_RE.search(before_lin)
+                    and not _PUSH_CAST_ARGS_RE.search(before_lin)
+                    and not _FIELD_SIMP_RE.search(before_lin)
+                    and not _NONFIELD_CAST_RE.search(before_lin)
+                    and _line_in_ranges(ln_no, changed_ranges)
+                ):
+                    findings.append(Finding(
+                        rule="cast-linarith-bypass",
+                        path=rel_path,
+                        line=ln_no,
+                        message=(
+                            f"`push_cast` immediately before `{tactic_used}`; consider "
+                            f"`{suggestion}` from `CslibFrontier.Tactic.LinarithCast`."
+                        ),
+                    ))
+                    used_triggers.add(ln_no)
+                    continue
+                if _FIELD_SIMP_RE.search(before_lin):
+                    continue
+                # Immediately preceding non-blank line has `push_cast` (without `[...]`).
+                if nb_idx > 0:
+                    prev_no, prev_text = nonblank[nb_idx - 1]
+                    if (
+                        prev_no not in used_triggers
+                        and _PUSH_CAST_RE.search(prev_text)
+                        and not _PUSH_CAST_ARGS_RE.search(prev_text)
+                        and not _LINARITH_RE.search(prev_text)
+                        and not _NONFIELD_CAST_RE.search(prev_text)
+                        and (
+                            _line_in_ranges(prev_no, changed_ranges)
+                            or _line_in_ranges(ln_no, changed_ranges)
+                        )
+                    ):
+                        findings.append(Finding(
+                            rule="cast-linarith-bypass",
+                            path=rel_path,
+                            line=prev_no,
+                            message=(
+                                f"`push_cast` immediately before `{tactic_used}` (line {ln_no}); "
+                                f"consider `{suggestion}` from `CslibFrontier.Tactic.LinarithCast`."
+                            ),
+                        ))
+                        used_triggers.add(prev_no)
+                        continue
+                # Earlier line within 3 physical lines has `exact_mod_cast` casting into an
+                # ordered field (excluding `≠`, `calc` steps, non-field casts, and separate
+                # nested `have ... := by` subproofs).
+                lin_indent = _indent_of(ln_text)
+                crossed_nested_have = False
+                for back_idx in range(nb_idx - 1, -1, -1):
+                    back_no, back_text = nonblank[back_idx]
+                    if ln_no - back_no > 3:
+                        break
+                    if _HAVE_BY_OPEN_RE.match(back_text) and _indent_of(back_text) < lin_indent:
+                        crossed_nested_have = True
+                    if back_no in used_triggers or not _EXACT_MOD_CAST_RE.search(back_text):
+                        continue
+                    if _LINARITH_RE.search(back_text):
+                        continue
+                    if crossed_nested_have and _indent_of(back_text) < lin_indent:
+                        continue
+                    if _CALC_LINE_RE.match(back_text):
+                        continue
+                    ctx_line = back_text
+                    if back_idx > 0 and nonblank[back_idx - 1][0] == back_no - 1:
+                        prev_b = nonblank[back_idx - 1][1]
+                        if _HAVE_BY_OPEN_RE.match(prev_b) or _CALC_LINE_RE.match(prev_b):
+                            ctx_line = prev_b + " " + back_text
+                    if (
+                        _CALC_LINE_RE.match(ctx_line)
+                        or _NONFIELD_CAST_RE.search(ctx_line)
+                        or _NEQ_RE.search(ctx_line)
+                    ):
+                        continue
+                    hm = _HAVE_NAME_RE.search(ctx_line)
+                    if hm:
+                        hname = hm.group(1)
+                        after_lin = ln_text[lin_m.end():]
+                        if re.search(
+                            rf"(?:[A-Za-z_][\w'.]*|\.[A-Za-z0-9_']+)\s+{re.escape(hname)}\b",
+                            after_lin,
+                        ):
+                            continue
+                    if _line_in_ranges(back_no, changed_ranges) or _line_in_ranges(
+                        ln_no, changed_ranges
+                    ):
+                        findings.append(Finding(
+                            rule="cast-linarith-bypass",
+                            path=rel_path,
+                            line=back_no,
+                            message=(
+                                f"`exact_mod_cast` followed within {ln_no - back_no} line(s) by "
+                                f"`{tactic_used}` (line {ln_no}); consider `{suggestion}` from "
+                                "`CslibFrontier.Tactic.LinarithCast`."
+                            ),
+                        ))
+                        used_triggers.add(back_no)
+                        break
+
+        # 3. pmf-bypass
+        if "PMF.bind" in cmd_syntax:
+            if check_pmf_swap:
                 comm_matches = list(_PMF_BIND_COMM_RE.finditer(cmd_syntax))
                 congr_matches = list(_PMF_CONGR_BIND_RE.finditer(cmd_syntax))
                 if comm_matches and congr_matches:
@@ -535,10 +735,11 @@ def scan_file(
                             path=rel_path,
                             line=min(hit_lines),
                             message=(
-                                "`PMF.bind_comm` paired with `congrArg (PMF.bind ...)` in one proof; "
-                                "consider `pmf_swap` from `CslibFrontier.Tactic.PMFSwap`."
+                                "`PMF.bind_comm` paired with `congrArg (PMF.bind ...)` in one "
+                                "proof; consider `pmf_swap` from `CslibFrontier.Tactic.PMFSwap`."
                             ),
                         ))
+            if check_pmf_norm:
                 for sm in _SIMP_ONLY_RE.finditer(cmd_syntax):
                     close_idx = _matching_bracket(cmd_syntax, sm.end() - 1)
                     if close_idx is None:
@@ -559,190 +760,160 @@ def scan_file(
                                 ),
                             ))
 
-            # 5. eqvgen-induction
-            if "induction" in cmd_syntax and "trans" in cmd_syntax:
-                ind_starts = [m.start() for m in _INDUCTION_RE.finditer(cmd_syntax)]
-                for idx, i_pos in enumerate(ind_starts):
-                    next_pos = ind_starts[idx + 1] if idx + 1 < len(ind_starts) else len(cmd_syntax)
-                    seg = cmd_syntax[i_pos:next_pos]
-                    wm = _WITH_RE.search(seg)
-                    if not wm:
-                        continue
-                    after_with = seg[wm.end():]
-                    branch_hits = [pat.search(after_with) for pat in _EQVGEN_BRANCHES]
-                    if all(branch_hits):
-                        ind_line = _line_of(starts, cmd_start + i_pos)
-                        last_branch_end = max(m.end() for m in branch_hits if m is not None)
-                        end_line = _line_of(starts, cmd_start + i_pos + wm.end() + last_branch_end)
-                        if _span_in_ranges(ind_line, end_line, changed_ranges):
-                            findings.append(Finding(
-                                rule="eqvgen-induction",
-                                path=rel_path,
-                                line=ind_line,
-                                message=(
-                                    "`induction ... with` handles `| rel`, `| refl`, `| symm`, "
-                                    "`| trans`; consider Mathlib's `Relation.eqvGen_le`, "
-                                    "`Equivalence.eqvGen_iff`, or `Quot.eqvGen_sound`."
-                                ),
-                            ))
-
-            # 6. function-extend-handroll
-            if "∃" in cmd_syntax and "choose" in cmd_syntax:
-                for fm in _FUNCTION_EXTEND_RE.finditer(cmd_syntax):
-                    s_line = _line_of(starts, cmd_start + fm.start())
-                    e_line = _line_of(starts, cmd_start + fm.end())
-                    if _span_in_ranges(s_line, e_line, changed_ranges):
+        # 5. eqvgen-induction (trivial refl/symm/trans boilerplate only)
+        if "induction" in cmd_syntax and "trans" in cmd_syntax:
+            ind_starts = [m.start() for m in _INDUCTION_RE.finditer(cmd_syntax)]
+            for idx, i_pos in enumerate(ind_starts):
+                next_pos = ind_starts[idx + 1] if idx + 1 < len(ind_starts) else len(cmd_syntax)
+                seg = cmd_syntax[i_pos:next_pos]
+                wm = _WITH_RE.search(seg)
+                if not wm:
+                    continue
+                after_with = seg[wm.end():]
+                m_rel = _EQVGEN_REL_RE.search(after_with)
+                m_refl = _EQVGEN_TRIV_REFL_RE.search(after_with)
+                m_symm = _EQVGEN_TRIV_SYMM_RE.search(after_with)
+                m_trans = _EQVGEN_TRIV_TRANS_RE.search(after_with)
+                if m_rel and m_refl and m_symm and m_trans:
+                    ind_line = _line_of(starts, cmd_start + i_pos)
+                    last_end = max(m_rel.end(), m_refl.end(), m_symm.end(), m_trans.end())
+                    end_line = _line_of(starts, cmd_start + i_pos + wm.end() + last_end)
+                    if _span_in_ranges(ind_line, end_line, changed_ranges):
                         findings.append(Finding(
-                            rule="function-extend-handroll",
+                            rule="eqvgen-induction",
                             path=rel_path,
-                            line=s_line,
+                            line=ind_line,
                             message=(
-                                "Hand-rolled `if h : ∃ ..., ... = ... then ... h.choose`; "
-                                "consider `Function.extend`."
+                                "`induction ... with` uses boilerplate `| refl`, `| symm`, "
+                                "`| trans` branches; consider Mathlib's `Relation.eqvGen_le`, "
+                                "`Equivalence.eqvGen_iff`, or `Quot.eqvGen_sound`."
                             ),
                         ))
 
-            # 7. simplex-compact-handroll
-            if check_simplex and "isCompact_univ_pi" in cmd_syntax:
-                m1 = _ISCOMPACT_UNIV_PI_RE.search(cmd_syntax)
-                m2 = _ISCOMPACT_ICC_RE.search(cmd_syntax)
-                m3 = _OF_ISCLOSED_SUBSET_RE.search(cmd_syntax)
-                if m1 and m2 and m3:
-                    hit_lines = [
-                        _line_of(starts, cmd_start + m.start()) for m in (m1, m2, m3)
+        # 6. function-extend-handroll (single unbounded `∃ x, f x = y` with `h.choose`)
+        if "∃" in cmd_syntax and "choose" in cmd_syntax:
+            for fm in _FUNCTION_EXTEND_RE.finditer(cmd_syntax):
+                h_name, bvar, lhs, rhs, then_body = (
+                    fm.group(1),
+                    fm.group(2),
+                    fm.group(3).strip(),
+                    fm.group(4),
+                    fm.group(5),
+                )
+                if rhs.lower() in _FUNCTION_EXTEND_BAD_RHS or rhs.startswith("."):
+                    continue
+                if any(tok in lhs for tok in ("fun ", "match ", "if ")):
+                    continue
+                if not re.search(rf"(?<![A-Za-z0-9_']){re.escape(bvar)}(?![A-Za-z0-9_'])", lhs):
+                    continue
+                choose_pat = re.compile(
+                    rf"(?:\b{re.escape(h_name)}\.choose\b|\bClassical\.choose\s+{re.escape(h_name)}\b)"
+                )
+                if not choose_pat.search(then_body):
+                    continue
+                # Skip when `h` is also used as a proof term (not just `h.choose`).
+                stripped_then = choose_pat.sub("", then_body)
+                if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(h_name)}(?![A-Za-z0-9_'])", stripped_then):
+                    continue
+                s_line = _line_of(starts, cmd_start + fm.start())
+                e_line = _line_of(starts, cmd_start + fm.end())
+                if _span_in_ranges(s_line, e_line, changed_ranges):
+                    findings.append(Finding(
+                        rule="function-extend-handroll",
+                        path=rel_path,
+                        line=s_line,
+                        message=(
+                            "Hand-rolled `if h : ∃ x, f x = y then ... h.choose`; "
+                            "consider `Function.extend`."
+                        ),
+                    ))
+
+        # 4. finset-card-bypass (>= 2 BAPA `Finset.card_*` within 6 lines before `omega`)
+        decl_m = DECL.match(cmd_syntax)
+        if decl_m and check_finset_card:
+            try:
+                _, body_off = signature_end(cmd_syntax)
+            except ValueError:
+                body_off = None
+            if body_off is not None:
+                body_syntax = cmd_syntax[body_off:]
+                if "Finset.card_" in body_syntax and "omega" in body_syntax:
+                    card_lines = [
+                        _line_of(starts, cmd_start + body_off + m.start())
+                        for m in _BAPA_CARD_RE.finditer(body_syntax)
                     ]
-                    if any(_line_in_ranges(ln, changed_ranges) for ln in hit_lines):
-                        findings.append(Finding(
-                            rule="simplex-compact-handroll",
-                            path=rel_path,
-                            line=min(hit_lines),
-                            message=(
-                                "Manual `isCompact_univ_pi` + `isCompact_Icc` + `of_isClosed_subset` "
-                                "compactness proof; consider "
-                                "`CslibFrontier.Foundations.Topology.NonnegSumCompact` "
-                                "(`isCompact_nonneg_sum_le` / `isCompact_nonneg_sum_eq_one`) or "
-                                "`Convexity.StdSimplex`."
-                            ),
-                        ))
-
-            # 4. finset-card-bypass & 11. weakened-order-endpoint (theorem/lemma bodies)
-            decl_m = DECL.match(cmd_syntax)
-            if decl_m:
-                try:
-                    stmt_end, body_off = signature_end(cmd_syntax)
-                except ValueError:
-                    stmt_end, body_off = None, None
-                if stmt_end is not None and body_off is not None:
-                    body_syntax = cmd_syntax[body_off:]
-                    if check_finset_card and "Finset.card_" in body_syntax and "omega" in body_syntax:
-                        card_hits = list(_FINSET_CARD_RE.finditer(body_syntax))
-                        omega_hits = list(_OMEGA_RE.finditer(body_syntax))
-                        if len(card_hits) >= 3 and omega_hits and any(
-                            om.start() > card_hits[0].start() for om in omega_hits
-                        ):
-                            hit_lines = [
-                                _line_of(starts, cmd_start + body_off + m.start())
-                                for m in card_hits + omega_hits
+                    if len(card_lines) >= 2:
+                        cast_sub_spans = [
+                            (m.start(), m.end()) for m in _CAST_SUB_OMEGA_RE.finditer(body_syntax)
+                        ]
+                        omega_lines = [
+                            _line_of(starts, cmd_start + body_off + m.start())
+                            for m in _OMEGA_RE.finditer(body_syntax)
+                            if not any(a <= m.start() < b for a, b in cast_sub_spans)
+                        ]
+                        for om_line in omega_lines:
+                            near = [
+                                ln for ln in card_lines
+                                if 0 <= om_line - ln <= 6
+                                and not any(
+                                    _BRANCH_BOUNDARY_RE.match(syntax_lines[mid - 1])
+                                    for mid in range(ln + 1, om_line + 1)
+                                    if 1 <= mid <= len(syntax_lines)
+                                )
                             ]
-                            if any(_line_in_ranges(ln, changed_ranges) for ln in hit_lines):
+                            if len(near) >= 2 and any(
+                                _line_in_ranges(ln, changed_ranges) for ln in near + [om_line]
+                            ):
                                 findings.append(Finding(
                                     rule="finset-card-bypass",
                                     path=rel_path,
-                                    line=_line_of(starts, cmd_start + body_off + card_hits[0].start()),
+                                    line=near[0],
                                     message=(
-                                        f"`{decl_m[2]}` uses {len(card_hits)} `Finset.card_*` "
-                                        "lemmas with `omega`; consider `finset_card` from "
-                                        "`CslibFrontier.Tactic.FinsetCard`."
+                                        f"`{decl_m[2]}` combines {len(near)} `Finset.card_*` "
+                                        f"lemmas with `omega` (line {om_line}); consider "
+                                        "`finset_card` from `CslibFrontier.Tactic.FinsetCard`."
                                     ),
                                 ))
+                                break
 
-                    # 11. weakened-order-endpoint
-                    order_hits = list(_ORDER_HAVE_RE.finditer(body_syntax))
-                    if order_hits:
-                        stmt_syntax = cmd_syntax[decl_m.end():stmt_end]
-                        conclusion = _conclusion_after_colon(stmt_syntax)
-                        if (
-                            conclusion is not None
-                            and not _ORDER_PRED_RE.search(conclusion)
-                            and _has_depth0_inequality(conclusion)
-                        ):
-                            for om in order_hits:
-                                h_line = _line_of(starts, cmd_start + body_off + om.start())
-                                if _line_in_ranges(h_line, changed_ranges):
-                                    pred = om.group(1)
-                                    findings.append(Finding(
-                                        rule="weakened-order-endpoint",
-                                        path=rel_path,
-                                        line=h_line,
-                                        message=(
-                                            f"`{decl_m[2]}` proves `have ... : {pred}` inside a "
-                                            "theorem whose conclusion is a pointwise inequality; "
-                                            f"consider stating `{pred}` directly as the endpoint."
-                                        ),
-                                    ))
-                                    break
+        # 7. tactic-mode-def
+        def_m = _DEF_HEADER_RE.match(cmd_syntax)
+        if def_m:
+            def_name = def_m[2]
+            def_line = _line_of(starts, cmd_start + def_m.start(2))
+            try:
+                sig_start, sig_end = signature_end(cmd_syntax)
+            except ValueError:
+                sig_start, sig_end = None, None
+            if (
+                sig_start is not None
+                and sig_end is not None
+                and cmd_syntax[sig_start:sig_end] == ":="
+                and _BY_PREFIX_RE.match(cmd_syntax[sig_end:])
+            ):
+                assign_line = _line_of(starts, cmd_start + sig_start)
+                if _line_in_ranges(def_line, changed_ranges) or _line_in_ranges(
+                    assign_line, changed_ranges
+                ):
+                    findings.append(Finding(
+                        rule="tactic-mode-def",
+                        path=rel_path,
+                        line=def_line,
+                        message=(
+                            f"`def {def_name} ... := by` uses tactic mode; prefer a "
+                            "term-mode definition where possible (AGENTS.md, Proof hygiene)."
+                        ),
+                    ))
 
-            # 8. tactic-mode-def & 10. noncomputable-runtime-prose
-            def_m = _DEF_HEADER_RE.match(cmd_syntax)
-            if def_m:
-                mods, def_name = def_m[1], def_m[2]
-                def_line = _line_of(starts, cmd_start + def_m.start(2))
-                try:
-                    sig_start, sig_end = signature_end(cmd_syntax)
-                except ValueError:
-                    sig_start, sig_end = None, None
-                if sig_start is not None and sig_end is not None:
-                    if cmd_syntax[sig_start:sig_end] == ":=" and _BY_PREFIX_RE.match(
-                        cmd_syntax[sig_end:]
-                    ):
-                        assign_line = _line_of(starts, cmd_start + sig_start)
-                        if _line_in_ranges(def_line, changed_ranges) or _line_in_ranges(
-                            assign_line, changed_ranges
-                        ):
-                            findings.append(Finding(
-                                rule="tactic-mode-def",
-                                path=rel_path,
-                                line=def_line,
-                                message=(
-                                    f"`def {def_name} ... := by` uses tactic mode; prefer a "
-                                    "term-mode definition where possible (AGENTS.md, Proof hygiene)."
-                                ),
-                            ))
-
-                if re.search(r"\bnoncomputable\b", mods):
-                    gap_start = len(code[:cmd_start].rstrip())
-                    doc = _extract_preceding_docstring(text, gap_start, cmd_start)
-                    if doc is not None:
-                        doc_text, doc_s, doc_e = doc
-                        doc_s_line = _line_of(starts, doc_s)
-                        doc_e_line = _line_of(starts, max(doc_s, doc_e - 1))
-                        if (
-                            _line_in_ranges(def_line, changed_ranges)
-                            or _span_in_ranges(doc_s_line, doc_e_line, changed_ranges)
-                        ):
-                            prose_m = _RUNTIME_PROSE_RE.search(doc_text)
-                            if prose_m and not _MODEL_QUALIFIER_RE.search(doc_text):
-                                findings.append(Finding(
-                                    rule="noncomputable-runtime-prose",
-                                    path=rel_path,
-                                    line=def_line,
-                                    message=(
-                                        f"`noncomputable def {def_name}` has a docstring claiming "
-                                        f"`{prose_m.group(0)}` without qualifying a `query`, "
-                                        "`oracle`, or `step` model; verify it does not overclaim "
-                                        "running time."
-                                    ),
-                                ))
-
-            # 12. foundations-mono-type
-            if check_mono_type:
-                pub_m = _PUB_DECL_RE.match(cmd_syntax)
-                if pub_m:
-                    mods, kind, decl_name = pub_m[1], pub_m[2], pub_m[3]
-                    if _is_public_decl(mods, cmd_start, has_module, pub_sections):
-                        binders = _binder_prefix(cmd_syntax, pub_m.end())
-                        for tm in _MONO_TYPE_BINDER_RE.finditer(binders):
-                            b_line = _line_of(starts, cmd_start + pub_m.end() + tm.start())
+        # 9. foundations-mono-type (top-level binders only)
+        if check_mono_type:
+            pub_m = _PUB_DECL_RE.match(cmd_syntax)
+            if pub_m:
+                mods, kind, decl_name = pub_m[1], pub_m[2], pub_m[3]
+                if _is_public_decl(mods, cmd_start, has_module, pub_sections):
+                    for boff, btext in _top_level_binders(cmd_syntax, pub_m.end()):
+                        if _TOP_MONO_TYPE_BINDER_RE.match(btext):
+                            b_line = _line_of(starts, cmd_start + boff)
                             if _line_in_ranges(b_line, changed_ranges):
                                 findings.append(Finding(
                                     rule="foundations-mono-type",
@@ -750,7 +921,7 @@ def scan_file(
                                     line=b_line,
                                     message=(
                                         f"Public `{kind} {decl_name}` in `Foundations/` binds "
-                                        f"`{tm.group(0).strip()}` at universe `Type`; prefer "
+                                        f"`{btext.strip()}` at universe `Type`; prefer "
                                         "`Type*` (or an explicit universe parameter)."
                                     ),
                                 ))
@@ -775,24 +946,135 @@ def _comparison_base(root: Path, base_ref: str, head_ref: str | None) -> str:
     return mb.stdout.strip() or base_sha
 
 
-def _parse_diff_added_ranges(diff_text: str) -> dict[str, list[tuple[int, int]]]:
-    """Parse `git diff -U0` output into `{path: [(start, end), ...]}` of added/modified lines."""
+def _unquote_git_path(raw: str) -> str:
+    """Decode a Git diff header path (either unquoted or C-quoted with octal UTF-8 escapes)."""
+    if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+        inner = raw[1:-1]
+        buf = bytearray()
+        i = 0
+        n = len(inner)
+        while i < n:
+            ch = inner[i]
+            if ch == "\\" and i + 1 < n:
+                nxt = inner[i + 1]
+                if nxt in _C_UNESCAPE_MAP:
+                    buf.append(_C_UNESCAPE_MAP[nxt])
+                    i += 2
+                    continue
+                if i + 3 < n and all(c in "01234567" for c in inner[i + 1:i + 4]):
+                    buf.append(int(inner[i + 1:i + 4], 8))
+                    i += 4
+                    continue
+            buf.extend(ch.encode("utf-8"))
+            i += 1
+        return buf.decode("utf-8", errors="replace")
+    # Unquoted `---`/`+++` headers append a trailing tab when the filename contains spaces.
+    if raw.endswith("\t"):
+        raw = raw[:-1]
+    return raw
+
+
+def _strip_diff_prefix(path: str, prefix: str) -> str | None:
+    if path.startswith(prefix):
+        return path[len(prefix):]
+    return None
+
+
+def _parse_diff_git_b_path(line: str) -> str | None:
+    """Extract the decoded `b/` path from a `diff --git <a_tok> <b_tok>` header line."""
+    rest = line[len("diff --git "):]
+    if not rest:
+        return None
+    # Tokenize two paths: each token may be C-quoted `"..."` or unquoted.
+    if rest.startswith('"'):
+        # Scan past the first C-quoted token.
+        i = 1
+        n = len(rest)
+        while i < n:
+            if rest[i] == "\\" and i + 1 < n:
+                i += 2
+            elif rest[i] == '"':
+                i += 1
+                break
+            else:
+                i += 1
+        if i >= n or rest[i] != " ":
+            return None
+        b_raw = rest[i + 1:]
+        return _strip_diff_prefix(_unquote_git_path(b_raw), "b/")
+    # Unquoted `a/<path> b/<path>`: when `--no-renames` is active, both halves match `<path>`.
+    if rest.startswith("a/"):
+        body = rest[2:]
+        if body.endswith('"'):
+            # Unquoted `a/...` paired with quoted `"b/..."`.
+            sp = body.find(' "b/')
+            if sp >= 0:
+                return _strip_diff_prefix(_unquote_git_path(body[sp + 1:]), "b/")
+        # For identical paths `a/X b/X`, `len(body) = 2*len(X) + 3` with ` b/` in the middle.
+        if (len(body) - 3) % 2 == 0:
+            half = (len(body) - 3) // 2
+            if half > 0 and body[half:half + 3] == " b/" and body[:half] == body[half + 3:]:
+                return body[:half]
+        sp = body.rfind(" b/")
+        if sp >= 0:
+            return body[sp + 3:]
+    return None
+
+
+def _parse_diff(diff_text: str) -> ParsedDiff:
+    """Parse `git diff -U0` output, handling unquoted and C-quoted paths, binary, and mode diffs."""
     ranges_by_file: dict[str, list[tuple[int, int]]] = {}
+    hunk_files: set[str] = set()
+    binary_files: set[str] = set()
+    mode_changed_files: set[str] = set()
+
     current: str | None = None
+    diff_header_path: str | None = None
     for line in diff_text.splitlines():
-        fm = _DIFF_FILE_RE.match(line)
-        if fm:
-            current = fm.group(2)
+        if line.startswith("diff --git "):
+            diff_header_path = _parse_diff_git_b_path(line)
+            current = None
+            continue
+        if line.startswith("old mode ") or line.startswith("new mode "):
+            if diff_header_path is not None:
+                mode_changed_files.add(diff_header_path)
+            continue
+        if line.startswith("Binary files ") and line.endswith(" differ"):
+            if diff_header_path is not None:
+                binary_files.add(diff_header_path)
+            current = None
+            continue
+        if line.startswith("+++ "):
+            raw = line[4:]
+            if raw == "/dev/null":
+                current = None
+            else:
+                decoded = _unquote_git_path(raw)
+                stripped = _strip_diff_prefix(decoded, "b/")
+                current = stripped if stripped is not None else decoded
             continue
         if current is None:
             continue
         hm = _HUNK_RE.match(line)
         if hm:
+            hunk_files.add(current)
             start = int(hm.group(1))
             count = 1 if hm.group(2) is None else int(hm.group(2))
             if count > 0:
                 ranges_by_file.setdefault(current, []).append((start, start + count - 1))
-    return ranges_by_file
+
+    mode_only = frozenset(mode_changed_files - hunk_files - binary_files)
+    return ParsedDiff(
+        ranges_by_file=ranges_by_file,
+        hunk_files=frozenset(hunk_files),
+        binary_files=frozenset(binary_files),
+        mode_only_files=mode_only,
+    )
+
+
+def _parse_diff_added_ranges(diff_text: str) -> dict[str, list[tuple[int, int]]]:
+    """Parse `git diff -U0` output into `{path: [(start, end), ...]}` of added/modified lines."""
+    return _parse_diff(diff_text).ranges_by_file
 
 
 def _batch_read_commit_files(root: Path, commit: str, paths: list[str]) -> dict[str, str]:
@@ -830,11 +1112,13 @@ def load_targets(
     base_ref: str,
     head_ref: str | None,
     scan_all: bool,
-) -> list[tuple[str, str, list[tuple[int, int]] | None]]:
-    """Return `[(rel_path, text, changed_ranges)]` for the files to scan."""
+) -> LoadResult:
+    """Return `LoadResult(targets, incomplete, had_changed_files)` for the files to scan."""
     if scan_all:
         if head_ref is not None:
-            commit_proc = _git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}")
+            commit_proc = _git(
+                root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}"
+            )
             if commit_proc.returncode:
                 raise RuntimeError(f"cannot resolve ref {head_ref}: {commit_proc.stderr.strip()}")
             archive = subprocess.check_output(
@@ -846,26 +1130,40 @@ def load_targets(
                     if member.isfile() and member.name.endswith(".lean"):
                         extracted = tar.extractfile(member)
                         if extracted is not None:
-                            items.append((member.name, extracted.read().decode("utf-8", errors="replace"), None))
-            return items
+                            items.append((
+                                member.name,
+                                extracted.read().decode("utf-8", errors="replace"),
+                                None,
+                            ))
+            return LoadResult(targets=items, incomplete=[], had_changed_files=bool(items))
         lib_dir = root / "CslibFrontier"
         if not lib_dir.is_dir():
-            return []
-        return [
-            (str(p.relative_to(root).as_posix()), p.read_text(encoding="utf-8", errors="replace"), None)
+            return LoadResult(targets=[], incomplete=[], had_changed_files=False)
+        items = [
+            (
+                str(p.relative_to(root).as_posix()),
+                p.read_text(encoding="utf-8", errors="replace"),
+                None,
+            )
             for p in sorted(lib_dir.rglob("*.lean"))
             if not p.is_symlink()
         ]
+        return LoadResult(targets=items, incomplete=[], had_changed_files=bool(items))
 
     head_commit: str | None = None
     if head_ref is not None:
-        resolved_head = _git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}")
+        resolved_head = _git(
+            root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}"
+        )
         if resolved_head.returncode:
             raise RuntimeError(f"cannot resolve ref {head_ref}: {resolved_head.stderr.strip()}")
         head_commit = resolved_head.stdout.strip()
     base = _comparison_base(root, base_ref, head_commit)
 
-    status_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base]
+    status_args = [
+        "-c", "core.quotepath=false",
+        "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base,
+    ]
     if head_commit is not None:
         status_args.append(head_commit)
     status_args += ["--", "CslibFrontier/"]
@@ -885,46 +1183,72 @@ def load_targets(
 
     # Include untracked `.lean` files when scanning the working tree.
     if head_commit is None:
-        untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", "CslibFrontier/")
+        untracked = _git(
+            root, "-c", "core.quotepath=false",
+            "ls-files", "--others", "--exclude-standard", "-z", "--", "CslibFrontier/",
+        )
         if untracked.returncode == 0:
             for path in untracked.stdout.split("\0"):
                 if path.startswith("CslibFrontier/") and path.endswith(".lean"):
                     added_files.add(path)
 
+    had_changed_files = bool(added_files or modified_files)
+    incomplete: list[str] = []
     ranges_by_file: dict[str, list[tuple[int, int]]] = {}
     if modified_files:
-        diff_args = ["diff", "--no-ext-diff", "--no-renames", "--no-color", "-U0", base]
+        diff_args = [
+            "-c", "core.quotepath=false",
+            "diff", "--no-ext-diff", "--no-renames", "--no-color", "-U0", base,
+        ]
         if head_commit is not None:
             diff_args.append(head_commit)
         diff_args += ["--", *modified_files]
         diff_proc = _git(root, *diff_args)
         if diff_proc.returncode:
             raise RuntimeError(f"git diff -U0 failed: {diff_proc.stderr.strip()}")
-        ranges_by_file = _parse_diff_added_ranges(diff_proc.stdout)
+        parsed = _parse_diff(diff_proc.stdout)
+        for path in modified_files:
+            if path in parsed.binary_files:
+                incomplete.append(f"{path}: binary diff; changed lines could not be inspected")
+            elif path in parsed.hunk_files:
+                file_ranges = parsed.ranges_by_file.get(path, [])
+                if file_ranges:
+                    ranges_by_file[path] = file_ranges
+            elif path in parsed.mode_only_files:
+                continue
+            else:
+                incomplete.append(
+                    f"{path}: modified in git diff --name-status, but no interpretable patch "
+                    "hunks were parsed"
+                )
 
     selected_paths = sorted(added_files | set(ranges_by_file))
     if not selected_paths:
-        return []
+        return LoadResult(targets=[], incomplete=incomplete, had_changed_files=had_changed_files)
 
     if head_commit is not None:
         contents = _batch_read_commit_files(root, head_commit, selected_paths)
     else:
-        contents = {
-            path: (root / path).read_text(encoding="utf-8", errors="replace")
-            for path in selected_paths
-            if (root / path).is_file()
-        }
+        contents = {}
+        for path in selected_paths:
+            full = root / path
+            if full.is_file():
+                try:
+                    contents[path] = full.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    pass
 
     targets: list[tuple[str, str, list[tuple[int, int]] | None]] = []
     for path in selected_paths:
         text = contents.get(path)
         if text is None:
+            incomplete.append(f"{path}: file contents could not be read")
             continue
         ranges = None if path in added_files else ranges_by_file.get(path, [])
         if ranges is not None and not ranges:
             continue
         targets.append((path, text, ranges))
-    return targets
+    return LoadResult(targets=targets, incomplete=incomplete, had_changed_files=had_changed_files)
 
 
 # --- Reporting ----------------------------------------------------------------------------------
@@ -935,85 +1259,153 @@ def format_markdown(
     limit: int,
     *,
     report_mode: bool = False,
+    incomplete: list[str] = (),
 ) -> str:
     head = f"### {TITLE} (advisory)\n\n"
+    lines: list[str] = []
     if not findings:
-        return head + f"No tactic-adoption or hygiene findings across {files_scanned} file(s) scanned.\n"
-
-    counts = Counter(f.rule for f in findings)
-    summary_parts = [f"`{rule}`: {n}" for rule, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
-    shown = findings[:limit] if limit > 0 else []
-    more = f" Showing first {limit}." if 0 < limit < len(findings) else ""
-    lines = [
-        head
-        + f"{len(findings)} advisory finding(s) across {files_scanned} file(s) scanned"
-        + f" ({', '.join(summary_parts)}).{more}\n"
-    ]
-    if report_mode:
-        lines.append("| Rule | Count |")
-        lines.append("|---|---|")
-        for rule, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
-            lines.append(f"| `{rule}` | {n} |")
+        if files_scanned == 0 and incomplete:
+            lines.append(head + "No `CslibFrontier/` files were completely scanned.\n")
+        else:
+            lines.append(
+                head
+                + f"No tactic-adoption or hygiene findings across {files_scanned} file(s) scanned.\n"
+            )
+    else:
+        counts = Counter(f.rule for f in findings)
+        summary_parts = [
+            f"`{rule}`: {n}" for rule, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        ]
+        shown = findings[:limit] if limit > 0 else []
+        more = f" Showing first {limit}." if 0 < limit < len(findings) else ""
+        lines.append(
+            head
+            + f"{len(findings)} advisory finding(s) across {files_scanned} file(s) scanned"
+            + f" ({', '.join(summary_parts)}).{more}\n"
+        )
+        if report_mode:
+            lines.append("| Rule | Count |")
+            lines.append("|---|---|")
+            for rule, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+                lines.append(f"| `{rule}` | {n} |")
+            lines.append("")
+        for f in shown:
+            lines.append(f"- `{f.rule}` ({f.path}:{f.line}): {f.message}")
+    if incomplete:
         lines.append("")
-    for f in shown:
-        lines.append(f"- `{f.rule}` ({f.path}:{f.line}): {f.message}")
-    return "\n".join(lines) + "\n"
+        lines.append(
+            f"**Incomplete coverage ({len(incomplete)} file(s) not fully scanned):**"
+        )
+        shown_inc = incomplete[:limit] if limit > 0 else incomplete
+        for msg in shown_inc:
+            lines.append(f"- {msg}")
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def format_annotations(findings: list[Finding], limit: int) -> list[str]:
+def format_annotations(
+    findings: list[Finding],
+    limit: int,
+    *,
+    incomplete: list[str] = (),
+) -> list[str]:
     if limit <= 0:
         return []
-    return [
+    out = [
         f"::notice file={escape_github(f.path, prop=True)},line={f.line},"
         f"title={escape_github(f'Tactic adoption ({f.rule})', prop=True)}::"
         f"{escape_github(f.message)}"
         for f in findings[:limit]
     ]
+    for msg in incomplete[:limit]:
+        out.append(
+            f"::warning title={escape_github('Tactic adoption (incomplete coverage)', prop=True)}::"
+            f"{escape_github(msg)}"
+        )
+    return out
 
 
-def _scan_target_worker(item: tuple[str, str, list[tuple[int, int]] | None]) -> list[Finding]:
-    return scan_file(item[0], item[1], item[2])
+_WORKER_EXEMPTIONS: ClosureExemptions | None = None
+
+
+def _scan_target_worker(
+    item: tuple[str, str, list[tuple[int, int]] | None],
+) -> tuple[list[Finding], list[str]]:
+    inc: list[str] = []
+    found = scan_file(item[0], item[1], item[2], exemptions=_WORKER_EXEMPTIONS, incomplete=inc)
+    return found, inc
 
 
 def _scan_targets(
     targets: list[tuple[str, str, list[tuple[int, int]] | None]],
-) -> list[Finding]:
+    *,
+    exemptions: ClosureExemptions | None = None,
+) -> tuple[list[Finding], list[str]]:
+    global _WORKER_EXEMPTIONS
+    ex = exemptions if exemptions is not None else _default_exemptions()
     workers = min(8, max(1, os.cpu_count() or 1))
     if workers > 1 and len(targets) >= 256 and sys.platform.startswith("linux"):
         import multiprocessing
+        _WORKER_EXEMPTIONS = ex
         try:
             ctx = multiprocessing.get_context("fork")
             findings: list[Finding] = []
+            incomplete: list[str] = []
             with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-                for chunk in pool.map(_scan_target_worker, targets, chunksize=32):
+                for chunk, inc in pool.map(_scan_target_worker, targets, chunksize=32):
                     findings.extend(chunk)
-            return findings
+                    incomplete.extend(inc)
+            return findings, incomplete
         except (OSError, PermissionError, RuntimeError):
             pass
     findings = []
+    incomplete = []
     for rel_path, text, ranges in targets:
-        findings.extend(scan_file(rel_path, text, ranges))
-    return findings
+        findings.extend(scan_file(rel_path, text, ranges, exemptions=ex, incomplete=incomplete))
+    return findings, incomplete
 
 
 def run(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     scan_all = args.all or args.report
-    targets = load_targets(root, base_ref=args.base, head_ref=args.ref, scan_all=scan_all)
-    if not targets:
-        msg = f"### {TITLE} (advisory)\n\nNo `CslibFrontier/` file added or modified.\n"
+    loaded = load_targets(root, base_ref=args.base, head_ref=args.ref, scan_all=scan_all)
+    if not loaded.targets and not loaded.incomplete:
+        if loaded.had_changed_files:
+            msg = f"### {TITLE} (advisory)\n\nNo added or modified lines in `CslibFrontier/` to scan.\n"
+        else:
+            msg = f"### {TITLE} (advisory)\n\nNo `CslibFrontier/` file added or modified.\n"
         print(msg, end="")
         if args.github and os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                 summary.write(msg)
         return 0
 
-    findings = _scan_targets(targets)
+    if scan_all:
+        preloaded = {p: t for p, t, _ in loaded.targets}
+        exemptions = _compute_exemptions(root, preloaded=preloaded)
+    else:
+        head_commit: str | None = None
+        if args.ref is not None:
+            resolved_head = _git(
+                root, "rev-parse", "--verify", "--end-of-options", f"{args.ref}^{{commit}}"
+            )
+            if resolved_head.returncode == 0:
+                head_commit = resolved_head.stdout.strip()
+        exemptions = _compute_exemptions(root, head_commit=head_commit)
 
-    report = format_markdown(findings, len(targets), args.limit, report_mode=args.report)
+    findings, scan_incomplete = _scan_targets(loaded.targets, exemptions=exemptions)
+    incomplete = loaded.incomplete + scan_incomplete
+    files_scanned = len(loaded.targets) - len(scan_incomplete)
+
+    report = format_markdown(
+        findings,
+        files_scanned,
+        args.limit,
+        report_mode=args.report,
+        incomplete=incomplete,
+    )
     print(report, end="")
     if args.github:
-        for ann in format_annotations(findings, args.limit):
+        for ann in format_annotations(findings, args.limit, incomplete=incomplete):
             print(ann)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

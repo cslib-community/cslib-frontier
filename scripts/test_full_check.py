@@ -872,7 +872,6 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertEqual(parallel_step.get("continue-on-error"), "true")
         self.assertIn("lean-advisory-notices.md", parallel_step["run"])
         self.assertIn("--summary-file", parallel_step["run"])
-        self.assertIn("--same-module", parallel_step["run"])
         self.assertNotIn("| tee", parallel_step["run"])
         self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
         self.assertEqual(upload_step.get("continue-on-error"), "true")

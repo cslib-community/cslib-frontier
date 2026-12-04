@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_tactic_adoption as cta  # noqa: E402
@@ -17,8 +18,14 @@ import check_tactic_adoption as cta  # noqa: E402
 HEADER = "module\n-- upstream: candidate\n\npublic import CslibFrontier.Init\n\npublic section\n\n"
 
 
-def rules(path: str, text: str, ranges: list[tuple[int, int]] | None = None) -> list[str]:
-    return [f.rule for f in cta.scan_file(path, text, ranges)]
+def rules(
+    path: str,
+    text: str,
+    ranges: list[tuple[int, int]] | None = None,
+    *,
+    exemptions: cta.ClosureExemptions | None = None,
+) -> list[str]:
+    return [f.rule for f in cta.scan_file(path, text, ranges, exemptions=exemptions)]
 
 
 class RuleTests(unittest.TestCase):
@@ -41,32 +48,39 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + two_calls), [])
 
-        # Importing either PolyTime or RealizePPT suppresses.
+        # Importing PolyTime, PPT, or RealizePPT suppresses.
         with_pt = HEADER + "import CslibFrontier.Tactic.PolyTime\n\n" + body
+        with_ppt = HEADER + "import CslibFrontier.Tactic.PPT\n\n" + body
         with_rppt = HEADER + "public import CslibFrontier.Tactic.RealizePPT\n\n" + body
         self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_pt), [])
+        self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_ppt), [])
         self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_rppt), [])
 
-        # Self-exempt directories.
-        self.assertEqual(
-            rules("CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Core.lean",
-                  HEADER + body),
-            [],
-        )
-        self.assertEqual(rules("CslibFrontier/Tactic/PolyTime/Extra.lean", HEADER + body), [])
+        # Self-exempt directories and transitive import closure of PolyTime/RealizePPT.
+        for exempt_path in (
+            "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Core.lean",
+            "CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/PolyTimeLoops.lean",
+            "CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/Oracle/Iteration.lean",
+            "CslibFrontier/Tactic/PolyTime.lean",
+            "CslibFrontier/Tactic/PolyTime/Extra.lean",
+        ):
+            with self.subTest(path=exempt_path):
+                self.assertEqual(rules(exempt_path, HEADER + body), [])
 
     def test_cast_linarith_bypass(self) -> None:
         exact_mod = (
-            "theorem t (a b : Nat) (h : a ≤ b) : (a : Real) ≤ b := by\n"
-            "  have h1 : (a : Real) ≤ b := by exact_mod_cast h\n"
+            "theorem t (a b : Nat) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
+            "  have h1 : (a : ℝ) ≤ b := by exact_mod_cast h\n"
             "  linarith\n"
         )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + exact_mod), ["cast-linarith-bypass"])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + exact_mod), ["cast-linarith-bypass"]
+        )
 
         # Within 3 lines with nlinarith -> suggests cast_nlinarith.
         exact_mod_3 = (
-            "theorem t : True := by\n"
-            "  have h1 : (a : Real) ≤ b := by exact_mod_cast h\n"
+            "theorem t (a b : Nat) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
+            "  have h1 : (a : ℝ) ≤ b := by exact_mod_cast h\n"
             "  have h2 : True := trivial\n"
             "  have h3 : True := trivial\n"
             "  nlinarith\n"
@@ -77,8 +91,8 @@ class RuleTests(unittest.TestCase):
 
         # 4 lines apart does not trigger.
         exact_mod_4 = (
-            "theorem t : True := by\n"
-            "  have h1 : (a : Real) ≤ b := by exact_mod_cast h\n"
+            "theorem t (a b : Nat) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
+            "  have h1 : (a : ℝ) ≤ b := by exact_mod_cast h\n"
             "  have h2 : True := trivial\n"
             "  have h3 : True := trivial\n"
             "  have h4 : True := trivial\n"
@@ -86,19 +100,55 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + exact_mod_4), [])
 
-        # push_cast immediately before linarith (next line or same line).
-        push_next = "theorem t : True := by\n  push_cast\n  linarith\n"
-        push_same = "theorem t : True := by\n  push_cast; nlinarith\n"
-        push_separated = "theorem t : True := by\n  push_cast\n  ring_nf\n  linarith\n"
-        already_cast = "theorem t : True := by\n  push_cast\n  cast_linarith\n"
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + push_next), ["cast-linarith-bypass"])
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + push_same), ["cast-linarith-bypass"])
+        # push_cast immediately before linarith (next line or same line with `;`).
+        push_next = "theorem t (x : ℝ) : x ≤ x := by\n  push_cast\n  linarith\n"
+        push_same = "theorem t (x : ℝ) : x ≤ x := by\n  push_cast; nlinarith\n"
+        push_args = "theorem t (x : ℝ) : x ≤ x := by\n  push_cast [ha]\n  linarith\n"
+        push_separated = "theorem t (x : ℝ) : x ≤ x := by\n  push_cast\n  ring_nf\n  linarith\n"
+        already_cast = "theorem t (x : ℝ) : x ≤ x := by\n  push_cast\n  cast_linarith\n"
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + push_next), ["cast-linarith-bypass"]
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + push_same), ["cast-linarith-bypass"]
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + push_args), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + push_separated), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + already_cast), [])
 
+        # Non-field (ℤ / ℝ≥0∞), `exact_mod_cast (... by nlinarith)`, `≠`, and `calc` steps are ignored.
+        int_only = (
+            "theorem t (a b : ℕ) (h : a ≤ b) : (a : ℤ) ≤ b := by\n"
+            "  have h1 : (a : ℤ) ≤ b := by exact_mod_cast h\n"
+            "  nlinarith\n"
+        )
+        inline_arg = (
+            "theorem t (a b : ℕ) : (a : ℝ≥0∞) ≤ b := by\n"
+            "  exact_mod_cast (Nat.sub_le _ _).trans (by nlinarith [h])\n"
+        )
+        neq_field_simp = (
+            "theorem t (M : ℕ) (hM : 0 < M) : (M : ℝ) / M = 1 := by\n"
+            "  have hM' : (M : ℝ) ≠ 0 := by exact_mod_cast hM.ne'\n"
+            "  field_simp; linarith\n"
+        )
+        calc_step = (
+            "theorem t (d m : ℕ) (h : d ≤ m) : (d : ℝ) ≤ 2 * m := by\n"
+            "  calc (d : ℝ) ≤ m := by exact_mod_cast h\n"
+            "    _ ≤ 2 * m := by linarith\n"
+        )
+        cast_down = (
+            "theorem t (a b : ℕ) (h : (a : ℝ) < b) : a < b := by\n"
+            "  have hab : a < b := by exact_mod_cast (show (a : ℝ) < b by linarith)\n"
+            "  have h2 : (0 : ℝ) < 1 := by linarith\n"
+            "  exact hab\n"
+        )
+        for src in (int_only, inline_arg, neq_field_simp, calc_step, cast_down):
+            with self.subTest(src=src.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
+
         # Same-line `push_cast; linarith` followed by another `linarith` does not double-report.
         two_goals = (
-            "theorem t : True := by\n"
+            "theorem t (x : ℝ) : x ≤ x := by\n"
             "  · push_cast; linarith\n"
             "  · linarith\n"
         )
@@ -132,7 +182,7 @@ class RuleTests(unittest.TestCase):
         only_one_simp = "theorem t : True := by\n  simp only [PMF.bind_bind]\n"
         self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + only_one_simp), [])
 
-        # Self-exempt files.
+        # Self-exempt closure files.
         self.assertEqual(rules("CslibFrontier/Languages/Probabilistic/Norm.lean", HEADER + norm_code), [])
         self.assertEqual(rules("CslibFrontier/Tactic/PMFSwap.lean", HEADER + swap_code), [])
 
@@ -141,26 +191,36 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n"
             "  have h1 := Finset.card_union_add_card_inter s t\n"
             "  have h2 := Finset.card_le_card hsub\n"
-            "  have h3 := Finset.card_sdiff hsub\n"
             "  omega\n"
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + code), ["finset-card-bypass"])
 
-        two_lemmas = (
+        one_lemma = (
             "theorem t : True := by\n"
             "  have h1 := Finset.card_le_card hsub\n"
-            "  have h2 := Finset.card_sdiff hsub\n"
             "  omega\n"
         )
         no_omega = (
             "theorem t : True := by\n"
             "  have h1 := Finset.card_union_add_card_inter s t\n"
             "  have h2 := Finset.card_le_card hsub\n"
-            "  have h3 := Finset.card_sdiff hsub\n"
             "  exact h1\n"
         )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + two_lemmas), [])
+        across_branch = (
+            "theorem t : True := by\n"
+            "  · have h1 := Finset.card_le_card hsub\n"
+            "    exact h1\n"
+            "  · have h2 := Finset.card_union_le s t\n"
+            "    omega\n"
+        )
+        cast_sub_only = (
+            "theorem t : True := by\n"
+            "  rw [Finset.card_erase_of_mem hx, Finset.card_erase_of_mem hy, Nat.cast_sub (by omega)]\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + one_lemma), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + no_omega), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + across_branch), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + cast_sub_only), [])
         self.assertEqual(rules("CslibFrontier/Tactic/FinsetCard.lean", HEADER + code), [])
 
     def test_eqvgen_induction(self) -> None:
@@ -173,6 +233,19 @@ class RuleTests(unittest.TestCase):
             "  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2\n"
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + code), ["eqvgen-induction"])
+
+        # Non-trivial custom `trans` branch does not trigger.
+        nontrivial = (
+            "theorem t (h : Relation.EqvGen r a b) : P a b := by\n"
+            "  induction h with\n"
+            "  | rel _ _ hr => exact hr\n"
+            "  | refl _ => rfl\n"
+            "  | symm _ _ _ ih => exact ih.symm\n"
+            "  | trans a b c hab hbc ih1 ih2 =>\n"
+            "    have hb := helper hab\n"
+            "    exact (ih1 hb).trans (ih2 hb)\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + nontrivial), [])
 
         missing_symm = (
             "theorem t (h : Foo a b) : f a = f b := by\n"
@@ -188,7 +261,9 @@ class RuleTests(unittest.TestCase):
             "def f (col : Fin n → C) (c : C) : Option (Fin n) :=\n"
             "  if h : ∃ i : Fin n, col i = c then some h.choose else none\n"
         )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + code), ["function-extend-handroll"])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + code), ["function-extend-handroll"]
+        )
 
         multiline = (
             "def f (col : Fin n → C) (c : C) : Option (Fin n) :=\n"
@@ -197,25 +272,32 @@ class RuleTests(unittest.TestCase):
             "    some h.choose\n"
             "  else none\n"
         )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + multiline), ["function-extend-handroll"])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + multiline), ["function-extend-handroll"]
+        )
 
+        # False-positive shapes rejected by the tightened rule:
+        bounded_mem = (
+            "def f (ts : Finset Nat) (g : Nat → Nat) (x : Nat) : Nat :=\n"
+            "  if h : ∃ t ∈ ts, g t = x then h.choose else 0\n"
+        )
+        const_rhs = (
+            "def f (g : Nat → Nat) : Nat :=\n"
+            "  if h : ∃ i, g i = 0 then h.choose else 0\n"
+        )
+        conjunction = (
+            "def f (g : Nat → Nat) (a y : Nat) : Nat :=\n"
+            "  if h : ∃ v, a ≤ v ∧ g v = y then Classical.choose h else 0\n"
+        )
+        uses_proof_h = (
+            "def f (e : Fin n → Nat) (q : Nat) : Nat :=\n"
+            "  if hq : ∃ i : Fin n, e i = q then a ⟨Classical.choose hq, hmem q hq⟩ else 0\n"
+        )
         no_eq = "def f (p : Nat → Prop) : Nat := if h : ∃ n, p n then h.choose else 0\n"
         no_choose = "def f (g : Nat → Nat) (y : Nat) : Bool := if h : ∃ x, g x = y then true else false\n"
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + no_eq), [])
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + no_choose), [])
-
-    def test_simplex_compact_handroll(self) -> None:
-        code = (
-            "theorem simplex_compact : IsCompact S := by\n"
-            "  exact (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hclosed hsub\n"
-        )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + code), ["simplex-compact-handroll"])
-        self.assertEqual(
-            rules("CslibFrontier/Foundations/Topology/NonnegSumCompact.lean", HEADER + code),
-            [],
-        )
-        missing_one = "theorem t : IsCompact S := isCompact_univ_pi fun _ => isCompact_Icc\n"
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + missing_one), [])
+        for src in (bounded_mem, const_rhs, conjunction, uses_proof_h, no_eq, no_choose):
+            with self.subTest(src=src.splitlines()[0]):
+                self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
 
     def test_tactic_mode_def(self) -> None:
         code = (
@@ -231,84 +313,37 @@ class RuleTests(unittest.TestCase):
         hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + code)
         self.assertEqual([(h.rule, "badDef" in h.message) for h in hits], [("tactic-mode-def", True)])
 
-    def test_added_import_all(self) -> None:
-        code = (
+    def test_added_import_all_requires_adjacent_reason(self) -> None:
+        undocumented = (
             "module\n"
+            "-- upstream: candidate\n"
+            "import all CslibFrontier.Foo.AfterUpstream\n"
             "public import CslibFrontier.Init\n"
             "import all CslibFrontier.Foo.Bar\n"
             "public import all CslibFrontier.Foo.Baz\n"
+            "-- Reason separated by blank line does not attach.\n"
+            "\n"
+            "import all CslibFrontier.Foo.BlankGap\n"
             "import CslibFrontier.Foo.Normal\n"
         )
-        hits = cta.scan_file("CslibFrontier/Area/A.lean", code)
-        self.assertEqual([h.rule for h in hits], ["added-import-all", "added-import-all"])
-        self.assertIn("CslibFrontier.Foo.Bar", hits[0].message)
-        self.assertIn("CslibFrontier.Foo.Baz", hits[1].message)
+        hits = cta.scan_file("CslibFrontier/Area/A.lean", undocumented)
+        self.assertEqual([h.rule for h in hits], ["added-import-all"] * 4)
+        self.assertIn("CslibFrontier.Foo.AfterUpstream", hits[0].message)
+        self.assertIn("CONTRIBUTING.md", hits[0].message)
+        self.assertNotIn("widens Lake rebuilds", hits[0].message)
 
-    def test_noncomputable_runtime_prose(self) -> None:
-        bad = (
-            "/-- Computes an exact equilibrium in strongly polynomial time. -/\n"
-            "noncomputable def fisherAlgo : Nat := 0\n"
+        documented = (
+            "module\n"
+            "-- upstream: candidate\n"
+            "public import CslibFrontier.Init\n"
+            "-- Reads private `helper` and unexposed `core` from `Foo.Bar` and `Foo.Baz`.\n"
+            "import all CslibFrontier.Foo.Bar\n"
+            "import all CslibFrontier.Foo.Baz\n"
+            "import all CslibFrontier.Foo.Inline -- unfolds private `step`\n"
+            "/- Unfolds unexposed `kernel` in `Foo.Block`. -/\n"
+            "import all CslibFrontier.Foo.Block\n"
         )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + bad), ["noncomputable-runtime-prose"])
-
-        bad_rt = (
-            "/-- Achieving polynomial-time convergence with running time O(n^2). -/\n"
-            "@[expose]\n"
-            "public noncomputable def algo2 : Nat := 0\n"
-        )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + bad_rt), ["noncomputable-runtime-prose"])
-
-        qualified_oracle = (
-            "/-- Strongly polynomial program using O(n^2) max-flow oracle calls. -/\n"
-            "noncomputable def algoOracle : Nat := 0\n"
-        )
-        qualified_query = (
-            "/-- Polynomial time query bound. -/\n"
-            "noncomputable def algoQuery : Nat := 0\n"
-        )
-        qualified_step = (
-            "/-- Running time measured in step count. -/\n"
-            "noncomputable def algoStep : Nat := 0\n"
-        )
-        computable_def = (
-            "/-- Runs in polynomial time. -/\n"
-            "def compAlgo : Nat := 0\n"
-        )
-        module_doc_only = (
-            "/-! Strongly polynomial algorithm. -/\n"
-            "noncomputable def noDoc : Nat := 0\n"
-        )
-        for src in (qualified_oracle, qualified_query, qualified_step, computable_def, module_doc_only):
-            with self.subTest(src=src.splitlines()[0]):
-                self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + src), [])
-
-    def test_weakened_order_endpoint(self) -> None:
-        bad = (
-            "theorem lyapunov_le (hab : a ≤ b) : f b ≤ f a := by\n"
-            "  have hanti : AntitoneOn f (Set.Icc a b) := by exact h\n"
-            "  exact hanti ha hb hab\n"
-        )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + bad), ["weakened-order-endpoint"])
-
-        bad_strict = (
-            "theorem lyapunov_lt (hab : a < b) : f b < f a := by\n"
-            "  have hstrict : StrictAntiOn f (Set.Icc a b) := by exact h\n"
-            "  exact hstrict ha hb hab\n"
-        )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + bad_strict), ["weakened-order-endpoint"])
-
-        good_endpoint = (
-            "theorem lyapunov_anti : AntitoneOn f (Set.Icc a b) := by\n"
-            "  have hanti : AntitoneOn f (Set.Icc a b) := by exact h\n"
-            "  exact hanti\n"
-        )
-        good_exists = (
-            "theorem exists_root : ∃! x, 0 < x ∧ f x = y := by\n"
-            "  have hanti : StrictAntiOn f (Set.Ici 0) := by exact h\n"
-            "  exact hx\n"
-        )
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + good_endpoint), [])
-        self.assertEqual(rules("CslibFrontier/GameTheory/A.lean", HEADER + good_exists), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", documented), [])
 
     def test_foundations_mono_type(self) -> None:
         code = (
@@ -317,6 +352,7 @@ class RuleTests(unittest.TestCase):
             "theorem poly_star (X : Type*) : True := trivial\n"
             "theorem poly_u (X : Type u) : True := trivial\n"
             "private theorem priv_mono (X : Type) : True := trivial\n"
+            "theorem nested_ok (Mem : (Y : Type) → Prop) : True := trivial\n"
             "theorem body_exists : ∃ (C : Type), Nonempty C := ⟨Unit, ⟨()⟩⟩\n"
         )
         hits = cta.scan_file("CslibFrontier/Foundations/FieldTheory/A.lean", HEADER + code)
@@ -349,11 +385,57 @@ class RuleTests(unittest.TestCase):
             "  linarith\n"
             "  /- nested comment -/\n"
             "-/\n"
-            "/-- Docstring mentioning `isCompact_univ_pi`, `isCompact_Icc`, `of_isClosed_subset`,\n"
-            "    `PMF.bind_comm`, `congrArg (PMF.bind p)` and `if h : ∃ x, f x = y then h.choose`. -/\n"
+            "/-- Docstring mentioning `PMF.bind_comm`, `congrArg (PMF.bind p)` and\n"
+            "    `if h : ∃ x, f x = y then h.choose`. -/\n"
             "def strLiteral : String := \"def fake : Nat := by push_cast; linarith\"\n"
         )
         self.assertEqual(rules("CslibFrontier/Foundations/A.lean", HEADER + code), [])
+
+    def test_scan_file_reports_incomplete_when_masks_raises(self) -> None:
+        broken = HEADER + "/- unclosed block comment\n"
+        with self.assertRaises(ValueError):
+            cta.scan_file("CslibFrontier/Area/Broken.lean", broken)
+        incomplete: list[str] = []
+        found = cta.scan_file("CslibFrontier/Area/Broken.lean", broken, incomplete=incomplete)
+        self.assertEqual(found, [])
+        self.assertEqual(len(incomplete), 1)
+        self.assertIn("CslibFrontier/Area/Broken.lean", incomplete[0])
+
+
+class DiffParsingTests(unittest.TestCase):
+    def test_c_quoted_non_ascii_and_escaped_paths(self) -> None:
+        # Standalone `+++` with Git C-quoted octal UTF-8 escape for `É` (`\303\211`).
+        diff_text = (
+            '+++ "b/CslibFrontier/\\303\\211gal.lean"\n'
+            "@@ -1,0 +2,2 @@\n"
+            "+import all CslibFrontier.Foo\n"
+            "+theorem t : True := trivial\n"
+        )
+        self.assertEqual(
+            cta._parse_diff_added_ranges(diff_text),
+            {"CslibFrontier/Égal.lean": [(2, 3)]},
+        )
+
+        # Full diff headers with quotes, backslashes, and unquoted space path with trailing tab.
+        diff_full = (
+            'diff --git "a/CslibFrontier/a\\"b\\\\c.lean" "b/CslibFrontier/a\\"b\\\\c.lean"\n'
+            '--- "a/CslibFrontier/a\\"b\\\\c.lean"\n'
+            '+++ "b/CslibFrontier/a\\"b\\\\c.lean"\n'
+            "@@ -5 +6 @@\n"
+            "+def x : Nat := by exact 0\n"
+            "diff --git a/CslibFrontier/Has Space.lean b/CslibFrontier/Has Space.lean\n"
+            "--- a/CslibFrontier/Has Space.lean\t\n"
+            "+++ b/CslibFrontier/Has Space.lean\t\n"
+            "@@ -1,0 +2 @@\n"
+            "+import all CslibFrontier.Bar\n"
+        )
+        self.assertEqual(
+            cta._parse_diff_added_ranges(diff_full),
+            {
+                'CslibFrontier/a"b\\c.lean': [(6, 6)],
+                "CslibFrontier/Has Space.lean": [(2, 2)],
+            },
+        )
 
 
 class GitAndCLITests(unittest.TestCase):
@@ -364,6 +446,7 @@ class GitAndCLITests(unittest.TestCase):
             "GIT_AUTHOR_EMAIL": "test@example.com",
             "GIT_COMMITTER_NAME": "Test",
             "GIT_COMMITTER_EMAIL": "test@example.com",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
             "PATH": os.environ.get("PATH", ""),
         }
 
@@ -382,7 +465,7 @@ class GitAndCLITests(unittest.TestCase):
             base_text = (
                 HEADER
                 + "theorem old_mono (X : Type) : True := trivial\n"
-                + "theorem old_cast : True := by\n  push_cast\n  linarith\n"
+                + "theorem old_cast (x : ℝ) : x ≤ x := by\n  push_cast\n  linarith\n"
             )
             target.write_text(base_text, encoding="utf-8")
             git("add", ".")
@@ -437,6 +520,113 @@ class GitAndCLITests(unittest.TestCase):
                     os.environ.pop("GITHUB_STEP_SUMMARY", None)
                 else:
                     os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_non_ascii_path_detected_in_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_repo(tmp)
+            egal = repo / "CslibFrontier" / "Égal.lean"
+            egal.write_text(HEADER + "theorem base : True := trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Modify the non-ASCII file by adding an undocumented `import all`.
+            egal.write_text(
+                "module\n-- upstream: candidate\n\npublic import CslibFrontier.Init\n"
+                "import all CslibFrontier.Secret\n\npublic section\n\n"
+                "theorem base : True := trivial\n",
+                encoding="utf-8",
+            )
+            # Check working-tree scan against HEAD.
+            buf_wt = io.StringIO()
+            with contextlib.redirect_stdout(buf_wt):
+                rc_wt = cta.main(["--base", c1, "--root", str(repo)])
+            self.assertEqual(rc_wt, 0)
+            out_wt = buf_wt.getvalue()
+            self.assertIn("added-import-all", out_wt)
+            self.assertIn("CslibFrontier/Égal.lean", out_wt)
+            self.assertNotIn("No `CslibFrontier/` file added or modified", out_wt)
+
+            # Commit and check `--ref` scan too.
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "add import all")
+            c2 = git("rev-parse", "HEAD")
+            buf_ref = io.StringIO()
+            with contextlib.redirect_stdout(buf_ref):
+                rc_ref = cta.main(["--base", c1, "--ref", c2, "--root", str(repo)])
+            self.assertEqual(rc_ref, 0)
+            self.assertIn("added-import-all", buf_ref.getvalue())
+            self.assertIn("CslibFrontier/Égal.lean", buf_ref.getvalue())
+
+    def test_dynamic_polytime_import_closure_exemption_in_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_repo(tmp)
+            tactic_dir = repo / "CslibFrontier" / "Tactic"
+            internal_dir = repo / "CslibFrontier" / "Internal"
+            tactic_dir.mkdir(parents=True)
+            internal_dir.mkdir(parents=True)
+            (tactic_dir / "PolyTime.lean").write_text(
+                "module\npublic import CslibFrontier.Internal.Helper\n", encoding="utf-8"
+            )
+            (internal_dir / "Helper.lean").write_text(HEADER, encoding="utf-8")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Add >= 3 manual ComputableInPolyTime calls inside Helper.lean (in PolyTime closure).
+            (internal_dir / "Helper.lean").write_text(
+                HEADER
+                + "theorem p : True := by\n"
+                + "  have h1 := ComputableInPolyTime.comp f g\n"
+                + "  have h2 := ComputableInPolyTime.prod f g\n"
+                + "  have h3 := ComputableInPolyTime.fst\n"
+                + "  trivial\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cta.main(["--base", c1, "--root", str(repo)])
+            self.assertEqual(rc, 0)
+            self.assertNotIn("polytime-bypass", buf.getvalue())
+
+    def test_incomplete_coverage_on_unparsed_hunks_and_masks_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_repo(tmp)
+            target = repo / "CslibFrontier" / "Foundations" / "Sample.lean"
+            target.write_text(HEADER + "theorem base : True := trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Case 1: unclosed block comment triggers `masks` ValueError -> incomplete coverage.
+            target.write_text(HEADER + "/- unclosed comment\n", encoding="utf-8")
+            buf_mask = io.StringIO()
+            with contextlib.redirect_stdout(buf_mask):
+                rc_mask = cta.main(["--base", c1, "--root", str(repo), "--github"])
+            self.assertEqual(rc_mask, 0)
+            out_mask = buf_mask.getvalue()
+            self.assertIn("Incomplete coverage", out_mask)
+            self.assertIn("CslibFrontier/Foundations/Sample.lean", out_mask)
+            self.assertIn("::warning title=Tactic adoption (incomplete coverage)::", out_mask)
+            self.assertNotIn("No `CslibFrontier/` file added or modified", out_mask)
+
+            # Case 2: modified file lacks parsed hunks (e.g. unparseable diff output).
+            target.write_text(HEADER + "theorem base2 : True := trivial\n", encoding="utf-8")
+            empty_parsed = cta.ParsedDiff(
+                ranges_by_file={},
+                hunk_files=frozenset(),
+                binary_files=frozenset(),
+                mode_only_files=frozenset(),
+            )
+            buf_hunk = io.StringIO()
+            with mock.patch.object(cta, "_parse_diff", return_value=empty_parsed):
+                with contextlib.redirect_stdout(buf_hunk):
+                    rc_hunk = cta.main(["--base", c1, "--root", str(repo)])
+            self.assertEqual(rc_hunk, 0)
+            out_hunk = buf_hunk.getvalue()
+            self.assertIn("Incomplete coverage", out_hunk)
+            self.assertIn("no interpretable patch hunks were parsed", out_hunk)
+            self.assertNotIn("No `CslibFrontier/` file added or modified", out_hunk)
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
