@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontierTests.PLLBanerjee
-import CslibFrontier.Tactic.DecideStepBand
 
 /-! # The PLL's frequency step, by step bands on the netlist realization
 
@@ -94,20 +93,16 @@ theorem output_eq_mul_stepResponse {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin
 `G`, and the band settles within `ε` of `1` from `Ts` on, then every
 solution from rest after a step `|Δ| ≤ D` has `|C x t - Δ| ≤ D ε` for `t ≥ Ts`. -/
 theorem abs_output_sub_le_of_settles {n : ℕ} {G : RatLTI n 1 1} {c : StepBandCert}
-    {band : StepBand} (hc : c.check G [1] 0 band = true) {ε Ts : ℚ}
+    {band : StepBand} (hG : G.check = true) (hc : c.check G [1] 0 band = true) {ε Ts : ℚ}
     (hs : band.settles 1 ε Ts = true) {Δ D : ℝ} (hΔ : |Δ| ≤ D) {x : ℝ → Fin n → ℝ}
     (hx : G.toSystem.IsSolutionOn (fun _ => ![Δ]) x (Ici 0)) (h0 : x 0 = 0) {t : ℝ}
     (ht : (Ts : ℝ) ≤ t) :
     |(G.toSystem.C *ᵥ x t) 0 - Δ| ≤ D * ε := by
-  have hd : c.decay.check G = true := by
-    simp only [StepBandCert.check, Bool.and_eq_true] at hc
-    exact hc.1.1.1.1.1
   have hTs : (0 : ℝ) ≤ Ts := by
     simp only [StepBand.settles, Bool.and_eq_true, decide_eq_true_eq] at hs
     exact_mod_cast hs.1.1
   have h1 := (StepBandCert.encloses hc).abs_sub_le_of_settles hs ht
-  rw [output_eq_mul_stepResponse (G.toSystem_D (DecayCert.check_model_of_check hd)) hx h0
-    (hTs.trans ht)]
+  rw [output_eq_mul_stepResponse (G.toSystem_D hG) hx h0 (hTs.trans ht)]
   rw [show Δ * G.toSystem.stepResponse (realOfList 1 [1]) t 0 - Δ =
     Δ * (G.toSystem.stepResponse (realOfList 1 [1]) t 0 - 1) by ring, abs_mul]
   push_cast at h1
@@ -519,7 +514,7 @@ def pllStepCert : StepBandCert where
 
 /-- **The band `pllStepBand` is accepted** for the unit step of `pllLTI` at its probe `fv`. -/
 theorem pllStep_check : pllStepCert.check pllLTI [1] 0 pllStepBand = true := by
-  decide_step_band
+  decide +kernel
 
 /-- The final value of the certificate is `1`: a step of the requested frequency moves the VCO
 frequency by the same amount. -/
@@ -531,7 +526,7 @@ theorem pllStepBand_claims :
     pllStepBand.settles 0 (13 / 10) 0 = true ∧
       (∃ r ∈ pllStepBand.rows, 128 / 100 ≤ r.lo) ∧
       pllStepBand.settles 1 (1 / 10000) (1 / 5000) = true := by
-  decide_step_band
+  decide +kernel
 
 /-- The unit-step response of the checked realization of `pll2Text`, from `IREF` to the VCO
 frequency `f_VCO` (both in hertz). -/
@@ -857,7 +852,7 @@ and it settles within `10⁻⁴` of `1` from `500 µs` on. -/
 theorem boxLoStep_check :
     boxLoStepCert.check (boxAt (3 / 5)) [1] 0 boxLoStepBand = true ∧
       boxLoStepBand.settles 1 (1 / 10000) (1 / 2000) = true := by
-  decide_step_band
+  decide +kernel
 
 /-- **#9894 R5 at `κ = 0.6`, by a step band.** Every solution of the closed-loop model
 `ẋ = A (0.6) x + B Δ` that starts locked after a step `|Δ| ≤ 10 MHz` has its VCO frequency within
@@ -869,7 +864,8 @@ theorem boxLo_R5 {Δ : ℝ} (hΔ : |Δ| ≤ 10 ^ 7) {x : ℝ → Fin 3 → ℝ}
   obtain ⟨hc, hs⟩ := boxLoStep_check
   have e : ((3 / 5 : ℚ) : ℝ) = 3 / 5 := by norm_num
   rw [← e, ← boxAt_toSystem] at hx ⊢
-  have h := abs_output_sub_le_of_settles hc hs hΔ hx h0 (by push_cast; exact ht)
+  have h := abs_output_sub_le_of_settles (by decide +kernel) hc hs hΔ hx h0
+    (by push_cast; exact ht)
   norm_num at h
   exact h
 
@@ -1218,7 +1214,7 @@ and it settles within `10⁻⁴` of `1` from `300 µs` on. -/
 theorem boxHiStep_check :
     boxHiStepCert.check (boxAt (7 / 5)) [1] 0 boxHiStepBand = true ∧
       boxHiStepBand.settles 1 (1 / 10000) (3 / 10000) = true := by
-  decide_step_band
+  decide +kernel
 
 /-- **#9894 R5 at `κ = 1.4`, by a step band.** Every solution of the closed-loop model
 `ẋ = A (1.4) x + B Δ` that starts locked after a step `|Δ| ≤ 10 MHz` has its VCO frequency within
@@ -1230,19 +1226,14 @@ theorem boxHi_R5 {Δ : ℝ} (hΔ : |Δ| ≤ 10 ^ 7) {x : ℝ → Fin 3 → ℝ}
   obtain ⟨hc, hs⟩ := boxHiStep_check
   have e : ((7 / 5 : ℚ) : ℝ) = 7 / 5 := by norm_num
   rw [← e, ← boxAt_toSystem] at hx ⊢
-  have h := abs_output_sub_le_of_settles hc hs hΔ hx h0 (by push_cast; exact ht)
+  have h := abs_output_sub_le_of_settles (by decide +kernel) hc hs hΔ hx h0
+    (by push_cast; exact ht)
   norm_num at h
   exact h
 
 /-! ### A rejected claim -/
 
-/--
-error: decide_step_band: the band does not settle within 1/10000 of 1 from t = 99/500000 on: row
-85 (on [639/4194304, 199/1000000]) reaches that time, and its bounds [259997/262144,
-1057287/1048576] are not inside [1 - 1/10000, 1 + 1/10000]
--/
-#guard_msgs (whitespace := lax) in
 /-- Settling `1 µs` before the time the band was generated for is not accepted. -/
-example : pllStepBand.settles 1 (1 / 10000) (198 / 1000000) = true := by decide_step_band
+example : pllStepBand.settles 1 (1 / 10000) (198 / 1000000) = false := by decide +kernel
 
 end CslibFrontierTests.PLLStepBand
