@@ -27,11 +27,11 @@ import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
-# Relative to an extension oracle, `NP` is within `P`
+# Any proof of `P ≠ NP` needs non-algebrizing techniques
 
 [Aaronson and Wigderson][AaronsonWigderson2009], Theorem 5.1: there are an oracle `A` and an
-extension `Ã` of it with `NP^Ã ⊆ P^A`. So no proof of `P ≠ NP` algebrizes: the oracle may be
-queried by the smaller class and its extension by the larger one.
+extension `Ã` of it with `NP^Ã ⊆ P^A`. In the sense of their Definition 2.3, the separation `NP ⊄ P`
+therefore does not algebrize: it fails when `NP` alone is given access to the extension.
 
 The proof follows the source. Take `A` complete for `PSPACE` and `Ã` its multilinear extension.
 The multilinear extension of a language in `PSPACE` is in `PSPACE`
