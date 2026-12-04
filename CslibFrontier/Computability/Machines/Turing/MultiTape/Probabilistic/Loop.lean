@@ -39,7 +39,7 @@ Adapts cslib's `Plumbing/RepeatUntilBlank`, by Christian Reitwiessner, to probab
 machines and the joint stateful semantics of `Turing.MultiTapePTM.RunsWords`.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM
 
