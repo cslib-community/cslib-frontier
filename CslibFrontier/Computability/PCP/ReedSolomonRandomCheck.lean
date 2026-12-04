@@ -170,10 +170,8 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
       exact Nat.mul_le_mul_right _ (by omega)
 termination_by finrank (ZMod 2) L
 decreasing_by
-  · rw [hcolumns']
-    omega
-  · rw [hrows' label]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).2
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).1 label
 
 /-- The sampler makes only binary requests, each of which draws one fair bit. -/
 theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
