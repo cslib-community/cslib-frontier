@@ -106,8 +106,9 @@ private theorem curr_le (e s : ℕ) : curr e s ≤ s := by
 
 private theorem curr_mono (e : ℕ) : Monotone (curr e) := monotone_nat_of_le_succ fun s ↦ by
   rw [curr_succ]
-  cases Enum e (s + 1) (2 * curr e s + 2) <;> simp
-  exact (curr_le e s).trans s.le_succ
+  cases Enum e (s + 1) (2 * curr e s + 2)
+  · exact le_rfl
+  · exact (curr_le e s).trans s.le_succ
 
 private theorem resp_zero (e : ℕ) : Resp e 0 := rfl
 
