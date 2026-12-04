@@ -381,39 +381,6 @@ private theorem flat_same (hp : dist x u = h) (hp' : dist y v = h) (hq : dist u 
   have h9 := congrArg (s * ·) (by linarith : dist x v ^ 2 + dist u y ^ 2 = 2 * h ^ 2 + 2 * δ ^ 2)
   constructor <;> linarith [mul_add s (dist x v ^ 2) (dist u y ^ 2)]
 
-/-- **Part (f), flat rectangles**, with `a` and `b` given by the inequality of the point at
-fraction `s`, `t`, and lower bounds for the diagonals: `|ab|² = δ² + (s − t)²h²`. -/
-theorem dist_sq_of_flat_of_isPointAt (hp : dist x u = h) (hp' : dist y v = h)
-    (hq : dist u v = δ) (hq' : dist x y = δ)
-    (hd : h ^ 2 + δ ^ 2 ≤ dist x v ^ 2) (hd' : h ^ 2 + δ ^ 2 ≤ dist u y ^ 2)
-    (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
-    (ha : IsPointAt x u s a) (hb : IsPointAt y v t b) :
-    dist a b ^ 2 = δ ^ 2 + (s - t) ^ 2 * h ^ 2 := by
-  have hd2 : 2 * h ^ 2 + 2 * δ ^ 2 ≤ dist x v ^ 2 + dist u y ^ 2 := by linarith
-  obtain ⟨a', ha'⟩ := exists_isPointAt x u ht0 ht1
-  obtain ⟨b', hb'⟩ := exists_isPointAt y v hs0 hs1
-  have h1 := flat_parts hp hp' hq hq' hd2 hs0 hs1 ht0 ht1 ha hb
-  have h7 := dist_sq_add_dist_sq_le_sides x v u y
-  rw [hp, hq, hq', dist_comm v y, hp'] at h7
-  have h8 : dist x v ^ 2 = h ^ 2 + δ ^ 2 := by linarith
-  have h9 : dist u y ^ 2 = h ^ 2 + δ ^ 2 := by linarith
-  rw [(flat_same hp hp' hq hq' hd2 ht0 ht1 ha' hb).1,
-    (flat_same hp hp' hq hq' hd2 hs0 hs1 ha hb').2, h8, h9] at h1
-  linarith
-
-/-- **Part (f), flat rectangles.** If `|xy| = |uv| = δ`, `|xu| = |yv| = h`, both diagonals have
-squared length `δ² + h²`, and `a ∈ [x, u]`, `b ∈ [y, v]` have `|xa| = s h`, `|yb| = t h`, then
-`|ab|² = δ² + h²(s − t)²`. -/
-theorem dist_sq_of_flat (hxy : dist x y = δ) (huv : dist u v = δ) (hxu : dist x u = h)
-    (hyv : dist y v = h) (d1 : dist x v ^ 2 = δ ^ 2 + h ^ 2) (d2 : dist y u ^ 2 = δ ^ 2 + h ^ 2)
-    (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
-    (a1 : dist x a = s * dist x u) (a2 : dist a u = (1 - s) * dist x u)
-    (b1 : dist y b = t * dist y v) (b2 : dist b v = (1 - t) * dist y v) :
-    dist a b ^ 2 = δ ^ 2 + h ^ 2 * (s - t) ^ 2 := by
-  linarith [dist_sq_of_flat_of_isPointAt hxu hyv huv hxy ((add_comm _ _).trans d1.symm).le
-    ((add_comm _ _).trans (d2.symm.trans (congrArg (· ^ 2) (dist_comm y u)))).le
-    hs0 hs1 ht0 ht1 (isPointAt_of_dist hs0 hs1 a1 a2) (isPointAt_of_dist ht0 ht1 b1 b2)]
-
 /-- **Flat parallelograms**, with `a` and `b` given by the inequality of the point at fraction `s`,
 `t`: if `|xu| = |yv| = h`, `|xy| = |uv| = δ` and the squared diagonals add up to at least
 `2h² + 2δ²`, then `|ab|² = δ² + (t − s)²h² + (t − s)(|xv|² − |uy|²)/2`, the distance in the
@@ -434,6 +401,35 @@ theorem dist_sq_of_parallelogram_of_isPointAt (hp : dist x u = h) (hp' : dist y 
   rw [(flat_same hp hp' hq hq' hd ht0 ht1 ha' hb).1,
     (flat_same hp hp' hq hq' hd hs0 hs1 ha hb').2] at h1
   linear_combination (-1 : ℝ) * h1 + ((t + s) / 2) * hsum
+
+/-- **Part (f), flat rectangles**, with `a` and `b` given by the inequality of the point at
+fraction `s`, `t`, and lower bounds for the diagonals: `|ab|² = δ² + (s − t)²h²`. -/
+theorem dist_sq_of_flat_of_isPointAt (hp : dist x u = h) (hp' : dist y v = h)
+    (hq : dist u v = δ) (hq' : dist x y = δ)
+    (hd : h ^ 2 + δ ^ 2 ≤ dist x v ^ 2) (hd' : h ^ 2 + δ ^ 2 ≤ dist u y ^ 2)
+    (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
+    (ha : IsPointAt x u s a) (hb : IsPointAt y v t b) :
+    dist a b ^ 2 = δ ^ 2 + (s - t) ^ 2 * h ^ 2 := by
+  have hd2 : 2 * h ^ 2 + 2 * δ ^ 2 ≤ dist x v ^ 2 + dist u y ^ 2 := by linarith
+  have hsum := dist_sq_add_dist_sq_le_sides x v u y
+  rw [hp, hq, hq', dist_comm v y, hp'] at hsum
+  have hdiag : dist x v ^ 2 = dist u y ^ 2 := by linarith
+  rw [dist_sq_of_parallelogram_of_isPointAt hp hp' hq hq' hd2 hs0 hs1 ht0 ht1 ha hb,
+    hdiag]
+  ring
+
+/-- **Part (f), flat rectangles.** If `|xy| = |uv| = δ`, `|xu| = |yv| = h`, both diagonals have
+squared length `δ² + h²`, and `a ∈ [x, u]`, `b ∈ [y, v]` have `|xa| = s h`, `|yb| = t h`, then
+`|ab|² = δ² + h²(s − t)²`. -/
+theorem dist_sq_of_flat (hxy : dist x y = δ) (huv : dist u v = δ) (hxu : dist x u = h)
+    (hyv : dist y v = h) (d1 : dist x v ^ 2 = δ ^ 2 + h ^ 2) (d2 : dist y u ^ 2 = δ ^ 2 + h ^ 2)
+    (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
+    (a1 : dist x a = s * dist x u) (a2 : dist a u = (1 - s) * dist x u)
+    (b1 : dist y b = t * dist y v) (b2 : dist b v = (1 - t) * dist y v) :
+    dist a b ^ 2 = δ ^ 2 + h ^ 2 * (s - t) ^ 2 := by
+  linarith [dist_sq_of_flat_of_isPointAt hxu hyv huv hxy ((add_comm _ _).trans d1.symm).le
+    ((add_comm _ _).trans (d2.symm.trans (congrArg (· ^ 2) (dist_comm y u)))).le
+    hs0 hs1 ht0 ht1 (isPointAt_of_dist hs0 hs1 a1 a2) (isPointAt_of_dist ht0 ht1 b1 b2)]
 
 end flat
 
