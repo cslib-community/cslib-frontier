@@ -1208,6 +1208,7 @@ public import CslibFrontier.Crypto.Game.FourHop
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Compiler
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
+public import CslibFrontier.Foundations.Combinatorics.Expander.PoincareSuperposition
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertTop
