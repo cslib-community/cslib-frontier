@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WriteTaggedCells
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Control
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.EncodeReads
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Emit
 
 /-!
 # Transcript control checks
@@ -41,7 +42,7 @@ example :
       encList eSym reads ++ [true] :=
   encodeReadWord_tagCells _
 
-example : (encodeReadWord [false, true]).getLast? ≠ some true := by
+private theorem noncanonicalBlankFlag : (encodeReadWord [false, true]).getLast? ≠ some true := by
   intro valid
   obtain ⟨word, h⟩ := (encodeReadWord_valid_iff _).mp valid
   have hn := congrArg List.length h
@@ -75,5 +76,55 @@ example :
   erw [h]
   decide
 
+
+example :
+    let word := encodeReadWord (tagCells [none, some true, some false])
+    TransformsWordsAt splitReadFlag [] 1 1 ![[], [], word, []]
+      ![encList eSym reads, [true], word, []] [] (9 * word.length + 29) (6 * word.length + 40) := by
+  dsimp only
+  have hword : encodeReadWord (tagCells [none, some true, some false]) =
+      (encList eSym reads).concat true := by
+    rw [List.concat_eq_append]
+    exact encodeReadWord_tagCells _
+  rw [hword]
+  have h := splitReadFlag_run [] ((encList eSym reads).concat true) 1
+  have hp : ((encList eSym reads).concat true).dropLast = encList eSym reads := by simp
+  have hf : ((encList eSym reads).concat true).getLast? = some true := by simp
+  rw [hp, hf, ite_eq_left rfl] at h
+  exact h
+
+example :
+    let word := encodeReadWord [false, true]
+    TransformsWordsAt splitReadFlag [] 1 1 ![[], [], word, []]
+      ![word.dropLast, [], word, []] [] (9 * word.length + 29) (6 * word.length + 40) := by
+  have h := splitReadFlag_run [] (encodeReadWord [false, true]) 1
+  rw [ite_eq_right noncanonicalBlankFlag] at h
+  exact h
+
+example :
+    ((Cslib.BitString.enumList 2).countP fun bits =>
+      decide ((encodeReadWord bits).getLast? = some true)) = 3 := by
+  have h := countP_validReadWords 1 (fun _ => true)
+  simpa using h
+
+example : rowActionFlag ⟨0, [], some ⟨0, [], none, none⟩⟩ = [true] := by decide
+example : rowActionFlag ⟨0, [], none⟩ = [] := by decide
+example : rowActionFlag ⟨0, [], some first⟩ = [] := by decide
+
+private def mixedRow : WorkTranscriptRow 2 :=
+  ⟨![none, some 1], ![(some none, -1), (none, 0)]⟩
+
+private def mixedAction : Act := ⟨0, List.ofFn mixedRow.action, none, none⟩
+
+example : (rowFromResponse mixedRow.read (some mixedAction)).map (List.ofFn ∘ (·.action)) =
+    some [(some none, -1), (none, 0)] := by decide
+
+example : (rowFromResponse mixedRow.read (some first)).isNone := by decide
+
+example : taggedRowWord ⟨2, List.ofFn mixedRow.read, some mixedAction⟩ =
+    [true, true, true, false, false, false, false, false, false, false, false, false,
+      true, false, false, false, true, true, true, true, false, false, false, false] := by
+  rw [taggedRowWord_of_row 2 mixedRow mixedAction rfl]
+  decide
 
 end CslibFrontierTests.UniversalTranscriptControl
