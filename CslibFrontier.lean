@@ -2458,6 +2458,7 @@ public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LocalEmbe
 public import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
 public import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 public import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
 public import CslibFrontier.Algorithms.WordRAM.DFS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.GameTheory.Mechanism.Online.Basic
@@ -6933,6 +6934,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SomewhereCondenser
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Bounds
 public import CslibFrontier.Algorithms.Lean.BinPacking.OnlineLowerBound
@@ -9394,6 +9396,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
+public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Selection
 public import CslibFrontier.Computability.Circuit.Simps
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterStep
