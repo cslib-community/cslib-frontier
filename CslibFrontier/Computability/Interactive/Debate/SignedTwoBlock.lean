@@ -23,12 +23,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Figure 1 is not sound for a machine whose queries do not recur
 
-The soundness step of `Debate.lean` holds under [BrownCohenIrvingPiliouras2024, Definition 6.1]
-for machines whose every step queries an injective encoding of the whole transcript so far
-(`soundness_of_lipschitzAt_run_prefixMachine`). `TwoBlock.lean` shows that it fails for a
-machine whose queries have at most two bits and recur. This module shows that it also fails
-when every query carries the index of its step, so that no query recurs in a run: what the
-proof uses is that the query determines the transcript, and an index alone does not.
+This is a counterexample in the grid implementation of Figure 1 (`Debate.run` at `Params.figure1`)
+when step-indexed queries replace the whole-transcript queries of the reading recorded on
+cslib-frontier issue #7579. With whole-transcript queries the soundness step holds under
+[BrownCohenIrvingPiliouras2024, Definition 6.1] at the same parameters
+(`soundness_figure1_of_lipschitzAt_run_prefixMachine`). `TwoBlock.lean` shows that it fails for a
+machine whose queries have at most two bits and recur. This module shows that it also fails when
+every query carries the index of its step, so that no query recurs in a run: what the proof uses is
+that the query determines the transcript, and an index alone does not.
 
 Two runs can reach the same query after different histories. The first copy query of the
 first block is the same whether the first bit was `true` or `false`. A proposer that has seen
@@ -46,8 +48,8 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
   final answer moves by at most the perturbation `ε`. The term
   `(2 P(X = 1) - 1) (P(U = 1) - P(V = 1)) / 4` is `0` under the oracle itself, and at most `ε / 2`
   in absolute value under a replacement oracle at distance `ε`, since `|2 P(X = 1) - 1| ≤ 2 ε`.
-  The machine is `3 / 2`-Lipschitz at its oracle for every `m`, and accepts with probability
-  `1 / 4`.
+  The machine is `3 / 2`-Lipschitz at its oracle for every `m`, a proved upper bound on its
+  constant, and accepts with probability exactly `1 / 4`.
 * The proposer reports the truth at every step outside one block, rounded down to the grid
   at the first and the last query. In the block chosen by `X` (the first if `X` is `true`,
   the second if `false`) it claims a probability just under the verifier's tolerance at the
@@ -66,6 +68,10 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
 * The step index is the query's first component, `SignedQuery = ℕ × _`. The source's oracle has
   addresses of one length `l`; a recoding of the payloads into a fixed width with the index
   padded preserves the argument.
+* As in `Debate.lean`, the step after any transcript the protocol produces is the machine's step law
+  there (`Machine.stepLaw`), for a query the oracle's reply at that query. This includes transcripts
+  that an honest run reaches with probability `0`, such as those in which a block ends at `true`;
+  the attack runs through them.
 * The output probability `1 / 4` is below the source's `1 / 3` strictly, as its definition of
   deciding a language asks (`dedebate.tex`, line 130).
 
@@ -79,7 +85,8 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
 * `Cslib.Interactive.Debate.signedMachine_step`: every query carries its step index.
 * `Cslib.Interactive.Debate.evalWith_run_signedMachine`,
   `Cslib.Interactive.Debate.lipschitzAt_run_signedMachine`: the machine accepts with
-  probability `1 / 4` and satisfies Definition 6.1 with constant `3 / 2`, non-strictly.
+  probability exactly `1 / 4` and satisfies Definition 6.1 with constant `3 / 2`, a proved upper
+  bound, non-strictly.
 * `Cslib.Interactive.Debate.not_sound_figure1_two_of_lipschitzAt_run_signedMachine`: with the
   constants of Figure 1 for `K = 2` and `m ≥ 1201`, the protocol is not sound for this machine.
 
