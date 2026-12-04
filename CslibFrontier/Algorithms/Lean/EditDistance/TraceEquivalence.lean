@@ -14,8 +14,12 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
 
 This module formalizes the general-cost trace equivalence of
 [Wagner and Fischer, §2–§3, Theorem 1][WagnerFischer1974], extending
-`CslibFrontier.Algorithms.Lean.EditDistance.Unit` from unit costs to arbitrary letter costs
-`C : Costs α` satisfying the metric criterion.
+`CslibFrontier.Algorithms.Lean.EditDistance.Unit` from unit costs to arbitrary `ℕ`-valued letter
+costs `C : Costs α` satisfying the metric criterion. Compared to [WagnerFischer1974] (which allows
+nonnegative real letter costs), costs here take values in `ℕ` as in
+`CslibFrontier.Algorithms.Lean.EditDistance.Basic`; combining `isLeast_editDist_editSeq` with
+`isLeast_editDist` identifies the minimum edit-sequence cost with the minimum trace (`EditScript`)
+cost.
 
 ## Main definitions
 
@@ -37,10 +41,12 @@ This module formalizes the general-cost trace equivalence of
   §3, p. 171): under `C.IsMetric`, `editDist C x y` is the minimum cost of an edit sequence from
   `x` to `y`.
 * `Cslib.Algorithms.Lean.EditDistance.editDist_self_eq_zero`,
+  `Cslib.Algorithms.Lean.EditDistance.editDist_singleton_singleton`,
   `Cslib.Algorithms.Lean.EditDistance.editDist_triangle`,
   `Cslib.Algorithms.Lean.EditDistance.editDist_comm`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_eq_zero_iff`: reflexivity, triangle inequality,
-  symmetry (under `C.IsSymmetric`), and zero characterization (under positive off-diagonal costs).
+  `Cslib.Algorithms.Lean.EditDistance.editDist_eq_zero_iff`: reflexivity, single-letter replacement
+  cost, triangle inequality, symmetry (under `C.IsSymmetric`), and zero characterization (under
+  positive off-diagonal costs).
 
 ## References
 
@@ -227,11 +233,11 @@ theorem editDist_self_eq_zero (C : Costs α) (hsub : ∀ a, C.sub a a = 0) (x : 
     rw [hsub a, ih] at this
     omega
 
-/-- Under the metric criterion, replacing a single letter `[a]` by `[b]` costs `C.sub a b`. -/
-theorem editDist_singleton_singleton (C : Costs α) (hC : C.IsMetric) (a b : α) :
+/-- Replacing `[a]` by `[b]` costs `C.sub a b` whenever `C.sub a b ≤ C.del a + C.ins b`. -/
+theorem editDist_singleton_singleton (C : Costs α) {a b : α}
+    (h : C.sub a b ≤ C.del a + C.ins b) :
     editDist C [a] [b] = C.sub a b := by
   rw [editDist_cons_cons, editDist_nil_nil, editDist_nil_left, editDist_nil_right]
-  have htri := hC.sub_le_del_add_ins a b
   simp only [List.map_singleton, List.sum_singleton]
   omega
 

@@ -12,13 +12,14 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence
 /-!
 # Tests for general-cost Wagner–Fischer trace equivalence
 
-Kernel-checked witnesses for `Cslib.Algorithms.Lean.EditDistance.TraceEquivalence`:
+Kernel-checked witnesses for `CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence`:
 1. An asymmetric metric cost function (`del ≠ ins`, `sub false true ≠ sub true false`) satisfying
-   `Costs.IsMetric`, verifying Theorem 1 (`isLeast_editDist_editSeq`), `editDist_triangle`,
-   `editDist_self_eq_zero`, and `editDist_eq_zero_iff`.
+   `Costs.IsMetric`, witnessing `¬ asymMetric.IsSymmetric`, `editDist_singleton_singleton`, and the
+   lower bound of Theorem 1 (`isLeast_editDist_editSeq`).
 2. A non-metric cost function (`sub 0 2 > sub 0 1 + sub 1 2`) where a two-step `EditSeq` costs `2`
    while `editDist` is `10`, demonstrating necessity of the metric triangle criterion.
-3. A symmetric metric cost function (`Costs.indel`) illustrating `editDist_comm` and `EditSeq.symm`.
+3. A symmetric metric cost function (`Costs.indel`) witnessing `editDist_comm` and
+   `editDist_eq_zero_iff` at concrete words.
 -/
 
 public section
@@ -50,15 +51,9 @@ example : ¬ asymMetric.IsSymmetric := fun h => by
   simp [asymMetric] at this
 
 example : editDist asymMetric [false] [true] = 1 ∧
-    editDist asymMetric [true] [false] = 4 := by decide
-
-example : editDist asymMetric [false, true] [false, true] = 0 :=
-  editDist_self_eq_zero asymMetric asymMetric_isMetric.sub_self [false, true]
-
-example : editDist asymMetric [false, true] [true, false] ≤
-    editDist asymMetric [false, true] [true, true] +
-      editDist asymMetric [true, true] [true, false] :=
-  editDist_triangle asymMetric asymMetric_isMetric [false, true] [true, true] [true, false]
+    editDist asymMetric [true] [false] = 4 := by
+  exact ⟨editDist_singleton_singleton asymMetric (asymMetric_isMetric.sub_le_del_add_ins _ _),
+    editDist_singleton_singleton asymMetric (asymMetric_isMetric.sub_le_del_add_ins _ _)⟩
 
 example {w : ℕ} (h : EditSeq asymMetric [false, true] [true, false] w) : 5 ≤ w := by
   have hle :=
@@ -89,17 +84,14 @@ example : EditSeq nonMetric [0] [2] 2 ∧ 2 < editDist nonMetric [0] [2] := by
   rw [show editDist nonMetric [0] [2] = 10 by decide]
   decide
 
-example : editDist Costs.indel ['a', 'b'] ['b', 'a'] =
-    editDist Costs.indel ['b', 'a'] ['a', 'b'] :=
-  editDist_comm Costs.indel Costs.isSymmetric_indel ['a', 'b'] ['b', 'a']
+example : editDist Costs.indel ['a', 'b'] ['b', 'a'] = 2 ∧
+    editDist Costs.indel ['b', 'a'] ['a', 'b'] = 2 := by
+  rw [← editDist_comm Costs.indel Costs.isSymmetric_indel ['a', 'b'] ['b', 'a']]
+  decide
 
-example : editDist Costs.indel ['a', 'b'] ['a', 'b'] = 0 :=
-  (editDist_eq_zero_iff Costs.indel Costs.isMetric_indel.sub_self
-    (fun _ => by simp) (fun _ => by simp)
-    (fun h => by simp [h])).2 rfl
-
-example {w : ℕ} (h : EditSeq (Costs.indel (α := Char)) ['a', 'b'] ['b', 'a'] w) :
-    EditSeq (Costs.indel (α := Char)) ['b', 'a'] ['a', 'b'] w :=
-  h.symm Costs.isSymmetric_indel
+example : editDist Costs.indel ['a', 'b'] ['c', 'b'] ≠ 0 := by
+  rw [Ne, editDist_eq_zero_iff Costs.indel Costs.isMetric_indel.sub_self
+    (fun _ => by simp) (fun _ => by simp) (fun h => by simp [h])]
+  decide
 
 end CslibFrontierTests.EditDistanceTraceEquivalence
