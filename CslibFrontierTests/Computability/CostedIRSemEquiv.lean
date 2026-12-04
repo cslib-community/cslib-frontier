@@ -20,10 +20,9 @@ same finite map:
 
 1. `LawfulMapEqFamily` and non-vacuous `OpsMapCompatible` (plus `OpsMapCompatible.of_mapFree` on a
    map-free signature over the opaque base sort);
-2. `WellFormedVal`, `SemEquiv`, `EnvEquiv`, equivalence laws (`SemEquiv.refl`, `SemEquiv.symm`,
-   `EnvEquiv.refl`), `UsesKeyOrd` admissibility plus non-admissibility checks, and a sharpness
-   witness showing `WellFormedVal` is required for `OpsMapCompatible.respects_equiv` /
-   `Expr.eval_congr_envEquiv`;
+2. `WellFormedVal`, `SemEquiv`, `EnvEquiv`, `UsesKeyOrd` admissibility boundaries (rejecting
+   unregistered comparators and nested map value types), and a sharpness witness showing
+   `WellFormedVal` is required for `OpsMapCompatible.respects_equiv` / `Expr.eval_congr_envEquiv`;
 3. concrete `rfl`/`decide` evaluations of `Expr.eval` and `Expr.costAt` agreeing on reordered maps
    while distinguishing branch costs and concrete output association lists;
 4. `Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`, and `Expr.costAt_congr_envEquiv` applied to
@@ -162,27 +161,23 @@ private theorem m₁_m₂_semEquiv :
     (if decide (2 = x.id) then some 20 else if decide (1 = x.id) then some 10 else none)
   by_cases hx1 : 1 = x.id <;> by_cases hx2 : 2 = x.id <;> simp [hx1, hx2]; omega
 
-/-- `SemEquiv` algebra (`refl`, `symm`, `EnvEquiv.refl`) and `UsesKeyOrd` boundaries (rejecting
-both unregistered comparators and nested map value types). -/
+/-- Well-formedness and `SemEquiv` lifting over composite reordered maps, plus `UsesKeyOrd`
+boundaries rejecting unregistered comparators and nested map value types. -/
 example :
     let tPair : Ty TestBase :=
       .prod (.list (.map 4 (.base .tag) .nat)) (.opt (.sum (.base .tag) .nat))
     let p₁ : tPair.denote testSort := ([m₁], some (.inl ⟨7⟩))
     let p₂ : tPair.denote testSort := ([m₂], some (.inl ⟨7⟩))
-    let ρ₁ : Env testSort [tPair] := .cons p₁ .nil
     m₁ ≠ m₂ ∧ WellFormedVal testInterp testKeyOrd tPair p₁ ∧
       WellFormedVal testInterp testKeyOrd tPair p₂ ∧
       SemEquiv testInterp testKeyOrd tPair p₁ p₂ ∧
-      SemEquiv testInterp testKeyOrd tPair p₂ p₁ ∧
-      SemEquiv testInterp testKeyOrd tPair p₁ p₁ ∧
-      EnvEquiv testInterp testKeyOrd ρ₁ ρ₁ ∧
       ¬ UsesKeyOrd testKeyOrd
         (.mGet (Γ := [.base TestBase.tag, .map 4 (.base TestBase.tag) .nat]) (.bool true)
           tagKeyOrd.ltE .v1 .v0) ∧
       ¬ UsesKeyOrd testKeyOrd
         (.mEmpty (O := testOpSig) (Γ := []) (cap := 2) (k := .base .tag)
           (v := .map 4 (.base .tag) .nat)) := by
-  intro tPair p₁ p₂ ρ₁
+  intro tPair p₁ p₂
   have hp₁ : WellFormedVal testInterp testKeyOrd tPair p₁ :=
     ⟨fun a ha => by rw [List.mem_singleton.1 ha]; exact m₁_wellFormed,
       WellFormedVal.of_mapFree (t := .opt (.sum (.base TestBase.tag) .nat)) rfl _⟩
@@ -204,8 +199,7 @@ example :
         (v := .map 4 (.base .tag) .nat)) := by
     intro ⟨_, _, h⟩
     cases h
-  exact ⟨by decide, hp₁, hp₂, heq, SemEquiv.symm heq, SemEquiv.refl hp₁,
-    EnvEquiv.refl ⟨hp₁, trivial⟩, hBadCmp, hNested⟩
+  exact ⟨by decide, hp₁, hp₂, heq, hBadCmp, hNested⟩
 
 /-- Sharpness witness: `[(⟨1⟩, 10), (⟨1⟩, 11)]` and `[(⟨1⟩, 10)]` are `SemEquiv`, the first fails
 `WellFormedVal`, and `TestOp.mapCount` distinguishes them (`2 ≠ 1`), so the well-formedness

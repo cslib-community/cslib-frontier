@@ -634,6 +634,54 @@ private theorem eval_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
       ⟨Expr.eval_wellFormed hord hcompat l hl hw₂ y (List.mem_of_mem_take hy), hb, hw₂⟩
       ⟨hxy, hab, heq⟩)).2.2
 
+private theorem SemEquiv.caseOpt_cases {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {Γ : List (Ty B)} {t : Ty B} {ρ₁ ρ₂ : Env S Γ}
+    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
+    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
+    {x₁ x₂ : Option (t.denote S)}
+    (hxw₁ : WellFormedVal OI keyOrd (.opt t) x₁)
+    (hxw₂ : WellFormedVal OI keyOrd (.opt t) x₂)
+    (hx : SemEquiv OI keyOrd (.opt t) x₁ x₂)
+    (P : Option (t.denote S) → Option (t.denote S) → Prop)
+    (hnone : P none none)
+    (hsome : ∀ {a₁ a₂ : t.denote S},
+      EnvWellFormed OI keyOrd (.cons a₁ ρ₁) →
+      EnvWellFormed OI keyOrd (.cons a₂ ρ₂) →
+      EnvEquiv OI keyOrd (.cons a₁ ρ₁) (.cons a₂ ρ₂) →
+      P (some a₁) (some a₂)) :
+    P x₁ x₂ := by
+  simp only [SemEquiv] at hx
+  rcases hx with ⟨rfl, rfl⟩ | ⟨a₁, a₂, rfl, rfl, ha⟩
+  · exact hnone
+  · exact hsome ⟨hxw₁ a₁ rfl, hw₁⟩ ⟨hxw₂ a₂ rfl, hw₂⟩ ⟨ha, heq⟩
+
+private theorem SemEquiv.caseSum_cases {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {Γ : List (Ty B)} {t₁ t₂ : Ty B} {ρ₁ ρ₂ : Env S Γ}
+    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
+    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
+    {x₁ x₂ : t₁.denote S ⊕ t₂.denote S}
+    (hxw₁ : WellFormedVal OI keyOrd (.sum t₁ t₂) x₁)
+    (hxw₂ : WellFormedVal OI keyOrd (.sum t₁ t₂) x₂)
+    (hx : SemEquiv OI keyOrd (.sum t₁ t₂) x₁ x₂)
+    (P : t₁.denote S ⊕ t₂.denote S → t₁.denote S ⊕ t₂.denote S → Prop)
+    (hinl : ∀ {a₁ a₂ : t₁.denote S},
+      EnvWellFormed OI keyOrd (.cons a₁ ρ₁) →
+      EnvWellFormed OI keyOrd (.cons a₂ ρ₂) →
+      EnvEquiv OI keyOrd (.cons a₁ ρ₁) (.cons a₂ ρ₂) →
+      P (.inl a₁) (.inl a₂))
+    (hinr : ∀ {b₁ b₂ : t₂.denote S},
+      EnvWellFormed OI keyOrd (.cons b₁ ρ₁) →
+      EnvWellFormed OI keyOrd (.cons b₂ ρ₂) →
+      EnvEquiv OI keyOrd (.cons b₁ ρ₁) (.cons b₂ ρ₂) →
+      P (.inr b₁) (.inr b₂)) :
+    P x₁ x₂ := by
+  simp only [SemEquiv] at hx
+  rcases hx with ⟨a₁, a₂, rfl, rfl, ha⟩ | ⟨b₁, b₂, rfl, rfl, hb⟩
+  · exact hinl ⟨hxw₁, hw₁⟩ ⟨hxw₂, hw₂⟩ ⟨ha, heq⟩
+  · exact hinr ⟨hxw₁, hw₁⟩ ⟨hxw₂, hw₂⟩ ⟨hb, heq⟩
+
 private theorem eval_congr_caseSum_arms {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
@@ -650,24 +698,15 @@ private theorem eval_congr_caseSum_arms {B : Type} {S : SortInterp B} {O : OpSig
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd c (r.eval OI ρ₁') (r.eval OI ρ₂')) :
     SemEquiv OI keyOrd c ((Expr.caseSum e l r).eval OI ρ₁) ((Expr.caseSum e l r).eval OI ρ₂) := by
-  have hw₁' := Expr.eval_wellFormed hord hcompat e he hw₁
-  have hw₂' := Expr.eval_wellFormed hord hcompat e he hw₂
-  cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;>
-    simp only [Expr.eval, h1, h2, SemEquiv] at ihe ⊢
-  · rcases ihe with ⟨_, _, ha1, ha2, ha⟩ | ⟨_, _, ha1, _⟩
-    · cases ha1; cases ha2
-      exact ihl (ρ₁' := .cons _ ρ₁) (ρ₂' := .cons _ ρ₂)
-        ⟨by simpa [h1, WellFormedVal] using hw₁', hw₁⟩
-        ⟨by simpa [h2, WellFormedVal] using hw₂', hw₂⟩ ⟨ha, heq⟩
-    · cases ha1
-  · rcases ihe with ⟨_, _, _, ha2, _⟩ | ⟨_, _, ha1, _⟩ <;> [cases ha2; cases ha1]
-  · rcases ihe with ⟨_, _, ha1, _⟩ | ⟨_, _, _, ha2, _⟩ <;> [cases ha1; cases ha2]
-  · rcases ihe with ⟨_, _, ha1, _⟩ | ⟨_, _, ha1, ha2, ha⟩
-    · cases ha1
-    · cases ha1; cases ha2
-      exact ihr (ρ₁' := .cons _ ρ₁) (ρ₂' := .cons _ ρ₂)
-        ⟨by simpa [h1, WellFormedVal] using hw₁', hw₁⟩
-        ⟨by simpa [h2, WellFormedVal] using hw₂', hw₂⟩ ⟨ha, heq⟩
+  simp only [Expr.eval]
+  exact SemEquiv.caseSum_cases hw₁ hw₂ heq
+    (Expr.eval_wellFormed hord hcompat e he hw₁)
+    (Expr.eval_wellFormed hord hcompat e he hw₂) ihe
+    (fun x₁ x₂ => SemEquiv OI keyOrd c
+      (match x₁ with | .inl x => l.eval OI (.cons x ρ₁) | .inr y => r.eval OI (.cons y ρ₁))
+      (match x₂ with | .inl x => l.eval OI (.cons x ρ₂) | .inr y => r.eval OI (.cons y ρ₂)))
+    (fun hw1' hw2' heq' => ihl hw1' hw2' heq')
+    (fun hw1' hw2' heq' => ihr hw1' hw2' heq')
 
 private theorem eval_congr_caseOpt_arm {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
@@ -683,17 +722,14 @@ private theorem eval_congr_caseOpt_arm {B : Type} {S : SortInterp B} {O : OpSig 
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd u (s.eval OI ρ₁') (s.eval OI ρ₂')) :
     SemEquiv OI keyOrd u ((Expr.caseOpt e n s).eval OI ρ₁) ((Expr.caseOpt e n s).eval OI ρ₂) := by
-  cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;>
-    simp only [Expr.eval, h1, h2, SemEquiv] at ihe ⊢
-  · exact ihn
-  · rcases ihe with ⟨_, h⟩ | ⟨_, _, h, _⟩ <;> cases h
-  · rcases ihe with ⟨h, _⟩ | ⟨_, _, _, h, _⟩ <;> cases h
-  · rcases ihe with ⟨h, _⟩ | ⟨_, _, ha1, ha2, ha⟩
-    · cases h
-    · cases ha1; cases ha2
-      exact ihs (ρ₁' := .cons _ ρ₁) (ρ₂' := .cons _ ρ₂)
-        ⟨Expr.eval_wellFormed hord hcompat e he hw₁ _ h1, hw₁⟩
-        ⟨Expr.eval_wellFormed hord hcompat e he hw₂ _ h2, hw₂⟩ ⟨ha, heq⟩
+  simp only [Expr.eval]
+  exact SemEquiv.caseOpt_cases hw₁ hw₂ heq
+    (Expr.eval_wellFormed hord hcompat e he hw₁)
+    (Expr.eval_wellFormed hord hcompat e he hw₂) ihe
+    (fun o₁ o₂ => SemEquiv OI keyOrd u
+      (match o₁ with | none => n.eval OI ρ₁ | some x => s.eval OI (.cons x ρ₁))
+      (match o₂ with | none => n.eval OI ρ₂ | some x => s.eval OI (.cons x ρ₂)))
+    ihn (fun hw1' hw2' heq' => ihs hw1' hw2' heq')
 
 /-- Admissible expressions respect `EnvEquiv` modulo `SemEquiv`. -/
 theorem Expr.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -776,17 +812,16 @@ private theorem costAt_congr_caseOpt {B : Type} {S : SortInterp B} {O : OpSig B}
       EnvEquiv OI keyOrd (.cons a₁ ρ₁) (.cons a₂ ρ₂) →
       s.costAt OI (.cons a₁ ρ₁) = s.costAt OI (.cons a₂ ρ₂)) :
     (Expr.caseOpt e n s).costAt OI ρ₁ = (Expr.caseOpt e n s).costAt OI ρ₂ := by
-  have he' := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
   simp only [Expr.costAt, he]
-  cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> simp only [h1, h2, SemEquiv] at he'
-  · exact congrArg (e.costAt OI ρ₂ + · + 1) hn
-  · rcases he' with ⟨_, h⟩ | ⟨_, _, h, _⟩ <;> cases h
-  · rcases he' with ⟨h, _⟩ | ⟨_, _, _, h, _⟩ <;> cases h
-  · rcases he' with ⟨h, _⟩ | ⟨_, _, ha1, ha2, ha⟩
-    · cases h
-    · cases ha1; cases ha2; exact congrArg (e.costAt OI ρ₂ + · + 1)
-        (hs ⟨Expr.eval_wellFormed hord hcompat e hu.1 hw₁ _ h1, hw₁⟩
-          ⟨Expr.eval_wellFormed hord hcompat e hu.1 hw₂ _ h2, hw₂⟩ ⟨ha, heq⟩)
+  exact congrArg (e.costAt OI ρ₂ + · + 1) <|
+    SemEquiv.caseOpt_cases hw₁ hw₂ heq
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₁)
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₂)
+      (Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq)
+      (fun o₁ o₂ =>
+        (match o₁ with | none => n.costAt OI ρ₁ | some x => s.costAt OI (.cons x ρ₁)) =
+        (match o₂ with | none => n.costAt OI ρ₂ | some x => s.costAt OI (.cons x ρ₂)))
+      hn hs
 
 private theorem costAt_congr_caseSum {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
@@ -805,23 +840,16 @@ private theorem costAt_congr_caseSum {B : Type} {S : SortInterp B} {O : OpSig B}
       EnvEquiv OI keyOrd (.cons b₁ ρ₁) (.cons b₂ ρ₂) →
       r.costAt OI (.cons b₁ ρ₁) = r.costAt OI (.cons b₂ ρ₂)) :
     (Expr.caseSum e l r).costAt OI ρ₁ = (Expr.caseSum e l r).costAt OI ρ₂ := by
-  have he' := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
   simp only [Expr.costAt, he]
-  cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> simp only [h1, h2, SemEquiv] at he'
-  · rcases he' with ⟨_, _, ha1, ha2, ha⟩ | ⟨_, _, ha1, _⟩
-    · cases ha1; cases ha2; exact congrArg (e.costAt OI ρ₂ + · + 1)
-        (hl ⟨by simpa [h1, WellFormedVal] using Expr.eval_wellFormed hord hcompat e hu.1 hw₁, hw₁⟩
-          ⟨by simpa [h2, WellFormedVal] using Expr.eval_wellFormed hord hcompat e hu.1 hw₂, hw₂⟩
-          ⟨ha, heq⟩)
-    · cases ha1
-  · rcases he' with ⟨_, _, _, ha2, _⟩ | ⟨_, _, ha1, _⟩ <;> [cases ha2; cases ha1]
-  · rcases he' with ⟨_, _, ha1, _⟩ | ⟨_, _, _, ha2, _⟩ <;> [cases ha1; cases ha2]
-  · rcases he' with ⟨_, _, ha1, _⟩ | ⟨_, _, ha1, ha2, ha⟩
-    · cases ha1
-    · cases ha1; cases ha2; exact congrArg (e.costAt OI ρ₂ + · + 1)
-        (hr ⟨by simpa [h1, WellFormedVal] using Expr.eval_wellFormed hord hcompat e hu.1 hw₁, hw₁⟩
-          ⟨by simpa [h2, WellFormedVal] using Expr.eval_wellFormed hord hcompat e hu.1 hw₂, hw₂⟩
-          ⟨ha, heq⟩)
+  exact congrArg (e.costAt OI ρ₂ + · + 1) <|
+    SemEquiv.caseSum_cases hw₁ hw₂ heq
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₁)
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₂)
+      (Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq)
+      (fun x₁ x₂ =>
+        (match x₁ with | .inl x => l.costAt OI (.cons x ρ₁) | .inr y => r.costAt OI (.cons y ρ₁)) =
+        (match x₂ with | .inl x => l.costAt OI (.cons x ρ₂) | .inr y => r.costAt OI (.cons y ρ₂)))
+      hl hr
 
 /-- Admissible expressions have identical `Expr.costAt` on `EnvEquiv` well-formed environments. -/
 theorem Expr.costAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
