@@ -6,6 +6,7 @@ Authors: Erik Demaine
 
 module
 
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
@@ -176,6 +177,13 @@ example :
       [one, generator] [one, outside, generator]
     values.length = 3 ∧ values.getD 0 [] = [false, false, false] ∧
       (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
+  decide +kernel
+
+-- The odd-length parent keeps both suffix vectors in order after the vertical map.
+example :
+    let table := BinaryField.fieldTable 3
+    let parent := [[true, false, false], [false, true, false], [false, false, true]]
+    reedSolomonColumnBasisWords table parent = [[false, true, true], [false, true, false]] := by
   decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
