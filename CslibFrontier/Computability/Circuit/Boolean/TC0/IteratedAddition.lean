@@ -44,11 +44,15 @@ import Mathlib.Tactic.Ring
 
 Non-uniform constant-depth, polynomial-size, polynomial-fan-in unweighted threshold circuits
 (`Cslib.Circuits.Boolean.Threshold`) for iterated addition of `m` unsigned `L`-bit integers
-encoded least-significant-bit first via `Cslib.BitString.equivFin`, following the `log n`-block
-even/odd split construction for iterated addition in `TC⁰`
-[Immerman, Chapter 5, Definition 5.17 (pp. 105–106) and Exercise 5.29(1) (pp. 111–112)]
-[Immerman1999],
-[Hesse, Allender, and Barrington, Section 2.1–2.2, preprint pp. 4–5][HesseAllenderBarrington2002].
+encoded least-significant-bit first via `Cslib.BitString.equivFin`, after the `log n`-block
+even/odd split hint of [Immerman, Chapter 5, Exercise 5.29(1) (pp. 111–112)][Immerman1999].
+
+These are nonuniform steps, not the cited results. Immerman's Exercise 5.29(1) asks for
+first-order uniform `ThC⁰` (Definition 5.17, pp. 105–106), and the iterated-addition remark of
+[Hesse, Allender, and Barrington, Section 2.2, preprint p. 5][HesseAllenderBarrington2002] is made
+for DLOGTIME-uniform `TC⁰`; both uniform statements remain open
+([#10992](https://github.com/cslib-community/cslib-frontier/issues/10992)), and nothing here is
+registered in the results inventory.
 
 Each `L`-bit summand is split into blocks of width `b = max 1 ⌈log₂(m + 1)⌉`. Each block sum
 is bounded by `m * (2 ^ b - 1) < 2 ^ (2 * b)` and computed in constant depth by unweighted
@@ -94,10 +98,12 @@ input-partition schedule `m n * L n ≤ n` and fixed per-length output bit index
 ## References
 
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Chapter 5, Definition 5.17 (pp. 105–106)
-  and Exercise 5.29(1) (pp. 111–112; author `ch5.pdf` pp. 17–18, 23–24).
+  and Exercise 5.29(1) (pp. 111–112; author `ch5.pdf` pp. 17–18, 23–24): the FO-uniform
+  statement, not proved here.
 * [W. Hesse, E. Allender, D. A. Mix Barrington, *Uniform Constant-Depth Threshold Circuits for
-  Division and Iterated Multiplication*][HesseAllenderBarrington2002], Section 2.1–2.2 (preprint
-  pp. 4–5).
+  Division and Iterated Multiplication*][HesseAllenderBarrington2002], Section 2.1 (nonuniform
+  `TC⁰`, preprint pp. 4–5) and Section 2.2 (DLOGTIME-uniform iterated addition, preprint p. 5, not
+  proved here).
 * Background literature (internal locators not inspected directly):
   [A. K. Chandra, L. Stockmeyer, U. Vishkin, *Constant Depth Reducibility*]
   [ChandraStockmeyerVishkin1984]; [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999].
@@ -1274,8 +1280,11 @@ theorem exists_thresholdCircuit_testBit {n k W : ℕ} (hk : k ≤ n)
     exact (Nat.testBit_eq_false_of_lt
       (lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_not_lt hj)))).symm
 
-/-- **Iterated addition lies in non-uniform `TC⁰`**
-[Immerman, Chapter 5, Exercise 5.29(1), pp. 111–112][Immerman1999]: for any input-partition
+/-- **Step, not Immerman's Exercise 5.29(1): iterated addition lies in non-uniform `TC⁰`.**
+This is a nonuniform version of
+[Immerman, Chapter 5, Exercise 5.29(1), pp. 111–112][Immerman1999], which asks for first-order
+uniform `ThC⁰` (Definition 5.17); that uniform statement remains open
+([#10992](https://github.com/cslib-community/cslib-frontier/issues/10992)). For any input-partition
 schedule `m, L : ℕ → ℕ` with `m n * L n ≤ n` and any fixed per-length output bit schedule
 `j : ℕ → ℕ`, the language extracting bit `j n` of the unsigned sum of the `m n` `L n`-bit integers
 stored in the first `m n * L n` bits of `x` belongs to non-uniform `Cslib.Circuits.Boolean.TC0`
