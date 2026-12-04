@@ -463,7 +463,7 @@ def ParsedDeviceNetlist.isPrintable (P : ParsedDeviceNetlist) : Bool :=
 
 section RoundTrip
 
-theorem span_append_eq {k : List Char} (hk : '=' ∉ k) (r : List Char) :
+private theorem span_append_eq {k : List Char} (hk : '=' ∉ k) (r : List Char) :
     (k ++ '=' :: r).span (· != '=') = (k, '=' :: r) := by
   induction k with
   | nil => simp [List.span_eq_takeWhile_dropWhile]
@@ -475,13 +475,13 @@ theorem span_append_eq {k : List Char} (hk : '=' ∉ k) (r : List Char) :
       ↓reduceIte, Prod.mk.injEq] at this ⊢
     exact ⟨by rw [this.1], this.2⟩
 
-theorem param?_paramWord {k : List Char} (hk : isName k = true) (he : '=' ∉ k)
+private theorem param?_paramWord {k : List Char} (hk : isName k = true) (he : '=' ∉ k)
     (hl : lower k = k) {q : ℚ} (hq : isDecimal q = true) :
     param? (paramWord k q) = some (k, q) := by
   rw [param?, paramWord, span_append_eq he]
   simp [hk, value?_printValue hq, hl]
 
-theorem isWord_paramWord {k : List Char} (hk : k.all (fun c => !isBlank c && c != '\n') = true)
+private theorem isWord_paramWord {k : List Char} (hk : k.all (fun c => !isBlank c && c != '\n') = true)
     {q : ℚ} (hq : isDecimal q = true) : IsWord (paramWord k q) := by
   refine ⟨by simp [paramWord], fun c hc => ?_⟩
   simp only [paramWord, List.mem_append, List.mem_cons] at hc
@@ -522,7 +522,7 @@ private theorem params_ok {ws : List (List Char)} {kv : List (List Char × ℚ)}
     simp only [params, List.mapM_cons, hp] at ih ⊢
     rw [ih]; rfl
 
-theorem modelCard_modelCardWords {c : ModelCard} (h : c.printable = true) :
+private theorem modelCard_modelCardWords {c : ModelCard} (h : c.printable = true) :
     modelCard (modelCardWords c).tail = .ok c := by
   obtain ⟨name, kind⟩ := c
   simp only [ModelCard.printable, Bool.and_eq_true] at h
@@ -561,7 +561,7 @@ theorem modelCard_modelCardWords {c : ModelCard} (h : c.printable = true) :
     rw [hk]
     simp [hv]
 
-theorem deviceCard_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
+private theorem deviceCard_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
     deviceCard d.name (deviceCardWords d).tail = .ok d := by
   cases d with
   | diode name a c m area mult =>
@@ -587,7 +587,7 @@ theorem deviceCard_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
     simp only [deviceCard, deviceCardWords, DeviceCard.name, List.tail_cons, hp]
     simp [checkKeys, lookupParam, DeviceCard.valid, h]
 
-theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
+private theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
     ∀ w ∈ modelCardWords c, IsWord w := by
   obtain ⟨name, kind⟩ := c
   simp only [ModelCard.printable, Bool.and_eq_true] at h
@@ -619,7 +619,7 @@ theorem isWord_modelCardWords {c : ModelCard} (h : c.printable = true) :
     · exact hk _ (by decide) _ hd.1.2
     · exact hk _ (by decide) _ hd.2
 
-theorem isWord_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
+private theorem isWord_deviceCardWords {d : DeviceCard} (h : d.printable = true) :
     ∀ w ∈ deviceCardWords d, IsWord w := by
   have hk : ∀ k : List Char, k.all (fun c => !isBlank c && c != '\n') = true →
       ∀ q, isDecimal q = true → IsWord (paramWord k q) := fun k hk q hq => isWord_paramWord hk hq
@@ -675,7 +675,7 @@ private theorem deviceCardWords_eq (d : DeviceCard) :
     deviceCardWords d = d.name :: (deviceCardWords d).tail := by
   cases d <;> rfl
 
-theorem devCard_model {c : ModelCard} (h : c.printable = true) :
+private theorem devCard_model {c : ModelCard} (h : c.printable = true) :
     devCard ([' '].intercalate (modelCardWords c)) = .ok (.inl c) := by
   have hcw : modelCardWords c = ".model".toList :: (modelCardWords c).tail := rfl
   rw [devCard, words_line (isWord_modelCardWords h), hcw]
@@ -683,7 +683,7 @@ theorem devCard_model {c : ModelCard} (h : c.printable = true) :
   rw [ite_eq_left (by decide), modelCard_modelCardWords h]
   rfl
 
-theorem devCard_device {d : DeviceCard} (h : d.printable = true) :
+private theorem devCard_device {d : DeviceCard} (h : d.printable = true) :
     devCard ([' '].intercalate (deviceCardWords d)) = .ok (.inr d) := by
   rw [devCard, words_line (isWord_deviceCardWords h), deviceCardWords_eq]
   simp only
@@ -695,7 +695,7 @@ theorem devCard_device {d : DeviceCard} (h : d.printable = true) :
   rw [ite_eq_right hne, deviceCard_deviceCardWords h]
   rfl
 
-theorem devCards_printed {ms : List ModelCard} {ds : List DeviceCard}
+private theorem devCards_printed {ms : List ModelCard} {ds : List DeviceCard}
     (hm : ∀ c ∈ ms, c.printable = true) (hd : ∀ d ∈ ds, d.printable = true) :
     devCards ((ms.map modelCardWords ++ ds.map deviceCardWords).map ([' '].intercalate ·)) =
       .ok (ms, ds) := by
@@ -719,7 +719,7 @@ def PlainLine (dev : Bool) (l : List Char) : Prop :=
   isEndLine l = false ∧ startsWith ".subckt".toList l = false ∧
     startsWith ".ends".toList l = false ∧ isDevLine l = dev
 
-theorem splitDev_append_dev : ∀ {A : List (List Char)} (B : List (List Char)),
+private theorem splitDev_append_dev : ∀ {A : List (List Char)} (B : List (List Char)),
     (∀ l ∈ A, PlainLine true l) →
       splitDev false (A ++ B) = (A ++ (splitDev false B).1, (splitDev false B).2)
   | [], _, _ => rfl
@@ -729,7 +729,7 @@ theorem splitDev_append_dev : ∀ {A : List (List Char)} (B : List (List Char)),
     simp only [h2, h3, h4, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_self,
       splitDev_append_dev B fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
 
-theorem splitDev_append_lin : ∀ {A : List (List Char)} (B : List (List Char)),
+private theorem splitDev_append_lin : ∀ {A : List (List Char)} (B : List (List Char)),
     (∀ l ∈ A, PlainLine false l) →
       splitDev false (A ++ B) = ((splitDev false B).1, A ++ (splitDev false B).2)
   | [], _, _ => rfl
@@ -749,12 +749,12 @@ private theorem plainLine_of_words {ws : List (List Char)} (hw : ∀ w ∈ ws, I
     Option.map_some, Option.some_beq_some]
   exact ⟨h1, h2, h3, h4⟩
 
-theorem plainLine_model {c : ModelCard} (h : c.printable = true) :
+private theorem plainLine_model {c : ModelCard} (h : c.printable = true) :
     PlainLine true ([' '].intercalate (modelCardWords c)) :=
   plainLine_of_words (isWord_modelCardWords h) rfl (by decide) (by decide) (by decide)
     (by decide)
 
-theorem plainLine_device {d : DeviceCard} (h : d.printable = true) :
+private theorem plainLine_device {d : DeviceCard} (h : d.printable = true) :
     PlainLine true ([' '].intercalate (deviceCardWords d)) := by
   have hd := DeviceCard.head_of_printable h
   have hdot : (d.name.headD ' ').toLower ≠ '.' := by rcases hd with h' | h' <;> rw [h'] <;> decide
@@ -764,7 +764,7 @@ theorem plainLine_device {d : DeviceCard} (h : d.printable = true) :
   rcases hd with h' | h' <;>
     simp only [isDevWord, h', beq_self_eq_true, Bool.or_true, Bool.true_or]
 
-theorem plainLine_card {c : Card} (hc : c.Printable) :
+private theorem plainLine_card {c : Card} (hc : c.Printable) :
     PlainLine false ([' '].intercalate (cardWords c)) := by
   cases c with
   | element name nodes v ac =>

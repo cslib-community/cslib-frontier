@@ -57,7 +57,11 @@ This is `Cslib.Electrical.Device.mos1Channel`, with the normal-mode law
 `Cslib.Electrical.Device.mos1Ids`. The bulk–drain and bulk–source junctions of the same routine
 carry `IS (exp (v / V_T) - 1) + GMIN v` for `v > -3 V_T` and `GMIN v - IS` otherwise
 (`Cslib.Electrical.Device.mos1Junction`), with `IS · M` for `IS`. This law is not the diode's:
-it jumps by `IS e⁻³` at `v = -3 V_T`.
+it jumps by `IS e⁻³` at `v = -3 V_T`. `MOS1load` evaluates this exponential as
+`exp(MIN(MAX_EXP_ARG, vbs/vt))` with `MAX_EXP_ARG = 709` (`src/include/ngspice/defines.h`), an
+overflow guard; `mos1Junction` uses the unclamped `exp`, so the two differ only for a forward
+junction bias above `709 V_T` (about 18.3 V at 300.15 K). The diode routine `DIOload` has no
+such clamp.
 
 ## Constants
 
@@ -124,7 +128,7 @@ theorem gminDefault_pos : 0 < gminDefault := by norm_num [gminDefault]
 
 /-- A function that agrees with `g` left of `a` and with `h` right of `a` has the common
 derivative of `g` and `h` at `a`. -/
-theorem hasDerivAt_of_Iic_Ici {f g h : ℝ → ℝ} {a d : ℝ} (hg : HasDerivAt g d a)
+private theorem hasDerivAt_of_Iic_Ici {f g h : ℝ → ℝ} {a d : ℝ} (hg : HasDerivAt g d a)
     (hh : HasDerivAt h d a) (hfg : ∀ x ≤ a, f x = g x) (hfh : ∀ x, a ≤ x → f x = h x) :
     HasDerivAt f d a := by
   have h1 : HasDerivWithinAt f d (Iic a) a :=
@@ -333,7 +337,7 @@ theorem mos1Channel_of_triode {beta lambda vth vgs vds : ℝ} (h1 : 0 ≤ vds)
   rw [mos1Channel_eq, max_eq_left (by linarith), max_eq_left (by linarith), abs_of_nonneg h1]
   ring
 
-theorem hasDerivAt_max_sq (x : ℝ) : HasDerivAt (fun y => max y 0 ^ 2) (2 * max x 0) x := by
+private theorem hasDerivAt_max_sq (x : ℝ) : HasDerivAt (fun y => max y 0 ^ 2) (2 * max x 0) x := by
   rcases lt_trichotomy x 0 with hx | rfl | hx
   · rw [max_eq_right hx.le, mul_zero]
     refine (hasDerivAt_const x (0 : ℝ)).congr_of_eventuallyEq ?_
