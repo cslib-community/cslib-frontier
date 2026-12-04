@@ -473,25 +473,20 @@ theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     cases stC with
     | idle => exact hNet ⟨rfl, trivial⟩
     | committed _ _ | opened _ _ =>
-      dsimp only
-      rw [clampWord_of_le hstC.1, clampWord_of_le hstC.2.1]; exact hNet ⟨rfl, hstC⟩
+      dsimp only; rw [clampWord_of_le hstC.1, clampWord_of_le hstC.2.1]; exact hNet ⟨rfl, hstC⟩
   | readOpen =>
     cases stC with
     | idle | committed _ _ => exact hNet ⟨rfl, hstC⟩
-    | opened _ _ =>
-      dsimp only
-      rw [Nat.mod_eq_of_lt hstC.2.2]; exact hNet ⟨rfl, hstC⟩
+    | opened _ _ => dsimp only; rw [Nat.mod_eq_of_lt hstC.2.2]; exact hNet ⟨rfl, hstC⟩
   | deliverCommit c =>
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte]; exact hNet ⟨rfl, hstC⟩
-    · simp only [h1, ↓reduceIte]
-      cases stR with
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    · exact hNet ⟨rfl, hstC⟩
+    · cases stR with
       | committed _ | opened _ => exact hNet ⟨rfl, hstC⟩
       | waiting =>
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]; exact hNet ⟨rfl, hstC⟩
-        · simp only [h0, ↓reduceIte]
-          cases stC with
+        by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+        · exact hNet ⟨rfl, hstC⟩
+        · cases stC with
           | idle => exact hNet ⟨rfl, hstC⟩
           | committed c' _ | opened c' _ =>
             by_cases hcc : c = c' <;> (simp only [hcc, ↓reduceIte]; exact hNet ⟨rfl, hstC⟩)

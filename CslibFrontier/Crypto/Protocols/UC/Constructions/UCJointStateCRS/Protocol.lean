@@ -136,25 +136,21 @@ private theorem crsCommitHybridAt_isBounded (F : PrimeOrderGroupFamily) (desc : 
       cases st.1 <;> exact OracleComp.IsCostBounded.pure _ _
     | deliverCommit _ =>
       dsimp only [crsCommitHybridAt, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases st.2
-        · by_cases h0 : (0 : Fin 2) ∈ C
-          · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-          · simp only [h0, ↓reduceIte]
-            cases st.1 with
-            | idle => exact OracleComp.IsCostBounded.pure _ _
-            | committed _ _ | opened _ _ =>
-              dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
-        · exact OracleComp.IsCostBounded.pure _ _
-        · exact OracleComp.IsCostBounded.pure _ _
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+      · exact OracleComp.IsCostBounded.pure _ _
+      · cases st.2 with
+        | waiting =>
+          by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+          · exact OracleComp.IsCostBounded.pure _ _
+          · cases st.1 <;> first
+              | exact OracleComp.IsCostBounded.pure _ _
+              | (dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ _)
+        | committed _ | opened _ => exact OracleComp.IsCostBounded.pure _ _
     | deliverOpen o =>
       dsimp only [crsCommitHybridAt, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases st.2 with
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+      · exact OracleComp.IsCostBounded.pure _ _
+      · cases st.2 with
         | waiting | opened _ => exact OracleComp.IsCostBounded.pure _ _
         | committed _ =>
           dsimp only
