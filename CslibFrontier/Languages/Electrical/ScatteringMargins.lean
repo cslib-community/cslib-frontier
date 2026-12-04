@@ -257,7 +257,8 @@ def witness2 (h11 h22 : ℚ) (h12 : ℚi) : List ℚi :=
 /-- The `2 × 2` oracle, by the closed form for `c 1 - Cᴴ C ⪰ 0` and `Cᴴ C - c 1 ⪰ 0`. -/
 def GainOracle.twoPort : GainOracle 2 where
   le c C := decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
-    QuadraticAlgebra.norm (columnGram C).cross ≤ (c - (columnGram C).first) * (c - (columnGram C).second))
+    QuadraticAlgebra.norm (columnGram C).cross ≤
+      (c - (columnGram C).first) * (c - (columnGram C).second))
   le_sound c C h v := by
     obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
     obtain ⟨e1, e2, e3⟩ := cast_columnGram C
@@ -279,7 +280,8 @@ def GainOracle.twoPort : GainOracle 2 where
     rw [this] at q
     nlinarith
   ge c C := decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
-    QuadraticAlgebra.norm (columnGram C).cross ≤ ((columnGram C).first - c) * ((columnGram C).second - c))
+    QuadraticAlgebra.norm (columnGram C).cross ≤
+      ((columnGram C).first - c) * ((columnGram C).second - c))
   ge_sound c C h v := by
     obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
     obtain ⟨e1, e2, e3⟩ := cast_columnGram C
@@ -294,8 +296,10 @@ def GainOracle.twoPort : GainOracle 2 where
     simp only [map_apply]
     rw [e1, e2, e3] at q
     nlinarith
-  witnessLe c C := witness2 (c - (columnGram C).first) (c - (columnGram C).second) (-(columnGram C).cross)
-  witnessGe c C := witness2 ((columnGram C).first - c) ((columnGram C).second - c) (columnGram C).cross
+  witnessLe c C :=
+    witness2 (c - (columnGram C).first) (c - (columnGram C).second) (-(columnGram C).cross)
+  witnessGe c C :=
+    witness2 ((columnGram C).first - c) ((columnGram C).second - c) (columnGram C).cross
 
 /-! ### Margin verdicts -/
 
