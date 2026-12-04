@@ -420,11 +420,11 @@ private theorem greedyList_spec (p : G → ℝ) (hp : ∀ g, 0 < p g) (i : I) :
     · push Not at hfull
       have ha : alloc = rem := halloc_eq.trans (min_eq_right hfull.le)
       have hrem0 : rem - alloc = 0 := by linarith
+      have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum := List.sum_nonneg
+        (by simp only [List.mem_map]; rintro _ ⟨x, _, rfl⟩; exact M.segCap_nonneg i x)
       have htail0 : ∀ seg' ∈ rest, tail seg' = 0 := by
         have hbounds := (M.greedyList_bounds i rest 0).1
         have hsum0 : (rest.map tail).sum = 0 := by
-          have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum := List.sum_nonneg
-            (by simp only [List.mem_map]; rintro _ ⟨x, _, rfl⟩; exact M.segCap_nonneg i x)
           dsimp only [tail]
           rw [hrem0, M.greedyList_sum_eq i rest hrest_nodup 0 le_rfl, min_eq_left hcap_nn]
         intro seg' hm
@@ -446,9 +446,7 @@ private theorem greedyList_spec (p : G → ℝ) (hp : ∀ g, 0 < p g) (i : I) :
         · exact absurd hlt (lt_irrefl _)
         · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
           simp only [hs_apply, hne, ↓reduceIte, htail0 seg' hmr]
-      · have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum := List.sum_nonneg
-          (by simp only [List.mem_map]; rintro _ ⟨x, _, rfl⟩; exact M.segCap_nonneg i x)
-        simp only [List.map_cons, List.sum_cons]
+      · simp only [List.map_cons, List.sum_cons]
         linarith
 
 /-- List of all segments of buyer `i` sorted in nonincreasing order of bang-per-buck at prices
@@ -692,12 +690,6 @@ noncomputable def allocationOfFlow (p : G → ℝ)
     else (f (.good seg.fst, .buyer i) / M.equalityCap p i seg.fst) * M.segCap i seg
   else 0
 
-private theorem flow_eq_zero_of_cap_zero {V : Type*} [Fintype V]
-    {c : V → V → ℝ} {s t : V} {f : V × V → ℝ} (hf : IsFeasibleRealFlow c s t f)
-    {u v : V} (hc : c u v = 0) :
-    f (u, v) = 0 :=
-  le_antisymm (hc ▸ hf.2.1 u v) (hf.1 u v)
-
 private theorem sum_remGoodRevenue_eq [Fintype I] {M : SpendingConstraintMarket I G}
     (p : G → ℝ) (hbal : ∑ g : G, p g * M.supply g = ∑ i : I, M.budget i) :
     ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i := by
@@ -718,7 +710,7 @@ theorem allocationOfFlow_isEquilibrium [Fintype I] {p : G → ℝ} (hp : ∀ g, 
   have hsum_rem : ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i :=
     M.sum_remGoodRevenue_eq p hbal
   have hz : ∀ u v, M.spendingFlowNetwork p u v = 0 → f (u, v) = 0 :=
-    fun _ _ h => flow_eq_zero_of_cap_zero hf h
+    fun _ _ h => le_antisymm (h ▸ hf.2.1 _ _) (hf.1 _ _)
   have hsrc : realNetOut f .source = ∑ g : G, f (.source, .good g) := by
     rw [realNetOut, sum_spendingFlowVertex, sum_spendingFlowVertex]
     simp [hz .source .source rfl, hz .source (.buyer _) rfl, hz .source .sink rfl,
