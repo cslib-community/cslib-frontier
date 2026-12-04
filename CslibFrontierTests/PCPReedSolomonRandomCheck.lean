@@ -191,4 +191,21 @@ example :
         (true, [false, false] ++ x ++ otherY) := by
   decide +kernel
 
+-- Pull back a row input to an off-graph cell, a column input to the graph,
+-- and existing proof payloads through both branch tags.
+example :
+    let table := BinaryField.fieldTable 3
+    let one := [true, false, false]
+    let choice := [false, true, false]
+    let parent := [one, choice, [false, false, true]]
+    let height := [false, true, true]
+    let proof := [false, false] ++ one ++ height
+    reedSolomonPullbackRequest table parent true choice (false, one) = (true, proof) ∧
+      reedSolomonPullbackRequest table parent false choice (false, height) = (false, choice) ∧
+      reedSolomonPullbackRequest table parent true choice (true, proof) =
+        (true, [false, true] ++ choice ++ proof) ∧
+      reedSolomonPullbackRequest table parent false choice (true, proof) =
+        (true, [true, false] ++ choice ++ proof) := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck
