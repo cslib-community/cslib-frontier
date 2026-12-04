@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Init
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Approximation-preserving reductions and Set Cover gap problems
@@ -401,19 +402,6 @@ theorem polyTimeReducible_GapSetCover_GapWeightedSetCover (r : ℝ) :
 
 /-! ### From Set Cover approximation algorithms to `P = NP` -/
 
-private theorem exists_nat_rat_between {ρ r : ℝ} (hρ0 : 0 ≤ ρ) (hρ : ρ < r) :
-    ∃ p q : ℕ, 0 < q ∧ ρ * q ≤ p ∧ (p : ℝ) < r * q := by
-  obtain ⟨⟨num, den, hden, hcop⟩, hq0⟩ := exists_rat_btwn hρ
-  rw [Rat.cast_def] at hq0
-  have hden0 : 0 < den := Nat.pos_of_ne_zero hden
-  have hden_pos : (0 : ℝ) < den := by exact_mod_cast hden0
-  have hnum_nn : 0 ≤ num := by
-    by_contra! h
-    linarith [hρ0, hq0.1, div_neg_of_neg_of_pos (Int.cast_lt_zero.2 h) hden_pos]
-  have hcast : (num.toNat : ℝ) = (num : ℝ) := by exact_mod_cast Int.toNat_of_nonneg hnum_nn
-  exact ⟨num.toNat, den, hden0, hcast ▸ (le_div_iff₀ hden_pos).1 hq0.1.le,
-    hcast ▸ (div_lt_iff₀ hden_pos).1 hq0.2⟩
-
 private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
     {Valid : α → Prop} {opt cost : α → ℕ} {ρ r : ℝ} (hρ0 : 0 ≤ ρ) (hρ : ρ < r)
     (hcost : ComputableInPolyTime cost enc encNat)
@@ -423,7 +411,10 @@ private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Boo
     (hyes : ∀ x k, (x, k) ∈ G.yes → Valid x ∧ opt x ≤ k)
     (hno : ∀ x k, (x, k) ∈ G.no → Valid x ∧ r * k ≤ opt x ∧ (k : ℝ) < r * k) :
     G ∈ PromiseP (encProd enc encNat) := by
-  obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_rat_between hρ0 hρ
+  obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_div_nat_btwn hρ0 hρ
+  have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
+  have hlow := (lt_div_iff₀ hqR).mp hlow
+  have hhigh := (div_lt_iff₀ hqR).mp hhigh
   refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2), by polytime,
     fun ⟨x, k⟩ hx => ?_, fun ⟨x, k⟩ hx => ?_⟩
   · obtain ⟨hxV, hk⟩ := hyes x k hx
@@ -433,7 +424,7 @@ private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Boo
           ≤ q * (ρ * opt x) := mul_le_mul_of_nonneg_left (hub x hxV) (Nat.cast_nonneg _)
         _ = (ρ * q) * opt x := by ring
         _ ≤ (p : ℝ) * k :=
-            mul_le_mul hlow (by exact_mod_cast hk) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+            mul_le_mul hlow.le (by exact_mod_cast hk) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     exact_mod_cast hreal
   · obtain ⟨hxV, hopt, hlt⟩ := hno x k hx
     rw [decide_eq_false_iff_not, not_le]

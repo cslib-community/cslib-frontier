@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # No polynomial-time approximation of MAX-3SAT within some ratio below one unless `P = NP`
@@ -62,23 +63,15 @@ theorem GapThreeSAT_mem_PromiseP_of_approx {A : CNF ℕ → List ℕ} {ρ s : �
       ρ * (1 - φ.unsatVal) * φ.length ≤
         φ.length - φ.countUnsat (fun v => decide (v ∈ A φ))) :
     GapThreeSAT s ∈ PromiseP encCNF := by
-  obtain ⟨q, hsq, hqρ⟩ := exists_rat_btwn hs
-  have hq0 : (0 : ℝ) < q := hs0.trans_lt hsq
-  set a := q.num.toNat
-  set b := q.den
-  have hab : (q : ℝ) = a / b := by
-    have hnum : (0 : ℤ) ≤ q.num := Rat.num_nonneg.2 (by exact_mod_cast hq0.le)
-    rw [← Rat.num_div_den q, ← Int.toNat_of_nonneg hnum]
-    push_cast
-    rfl
-  have hb : (0 : ℝ) < b := by exact_mod_cast q.den_pos
+  obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn hs0 hs
+  have hbR : (0 : ℝ) < b := Nat.cast_pos.mpr hb
   set u : CNF ℕ → ℕ := fun φ => φ.countUnsat fun v => decide (v ∈ A φ)
   have hu (φ : CNF ℕ) : (u φ : ℝ) ≤ φ.length := by exact_mod_cast CNF.countUnsat_le_length _ φ
-  /- The decider compares the satisfied clauses `|φ| - u φ` with `q · |φ| = (a / b) · |φ|`,
+  /- The decider compares the satisfied clauses `|φ| - u φ` with `(a / b) · |φ|`,
   cleared of denominators and subtractions. -/
   have hiff (φ : CNF ℕ) :
-      a * φ.length + b * u φ ≤ b * φ.length ↔ (q : ℝ) * φ.length ≤ φ.length - u φ := by
-    rw [hab, div_mul_eq_mul_div, div_le_iff₀ hb, ← @Nat.cast_le ℝ]
+      a * φ.length + b * u φ ≤ b * φ.length ↔ (a : ℝ) / b * φ.length ≤ φ.length - u φ := by
+    rw [div_mul_eq_mul_div, div_le_iff₀ hbR, ← @Nat.cast_le ℝ]
     push_cast
     constructor <;> intro h <;> nlinarith
   refine mem_PromiseP_iff.2

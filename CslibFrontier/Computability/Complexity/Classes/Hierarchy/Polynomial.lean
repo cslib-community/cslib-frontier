@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -47,22 +48,17 @@ private theorem timeConstructible_nthRoot_succ_pow {p q : ℕ} (hq : 0 < q) (hqp
 private theorem polynomialClock_log_bound {p q : ℕ} (hq : 0 < q) (n : ℕ) :
     Nat.log 2 (Nat.nthRoot q ((n + 1) ^ p) + 1) + 1 ≤
       (p + 2) * (Nat.log 2 (n + 1) + 1) := by
-  let L := Nat.log 2 (n + 1) + 1
   let m := (n + 1) ^ p
-  have hm : 1 ≤ m := Nat.one_le_pow _ _ n.succ_pos
-  have hroot : Nat.nthRoot q m ≤ m := by
-    exact (Nat.le_self_pow hq.ne' _).trans (Nat.pow_nthRoot_le (.inl hq.ne'))
-  have hpow : m ≤ 2 ^ (L * p) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 1)).le _
-  have hb : Nat.nthRoot q m + 1 ≤ 2 ^ (L * p + 1) := by
-    rw [pow_succ]
-    omega
-  have hh := Nat.log_mono_right (b := 2) hb
-  rw [Nat.log_pow Nat.one_lt_two] at hh
-  change Nat.log 2 (Nat.nthRoot q m + 1) + 1 ≤ (p + 2) * L
-  rw [Nat.add_mul, Nat.mul_comm p L]
-  have hL : 1 ≤ L := Nat.succ_pos _
+  have hm : 0 < m := Nat.pow_pos n.succ_pos
+  have hroot : Nat.nthRoot q m ≤ m :=
+    (Nat.le_self_pow hq.ne' _).trans (Nat.pow_nthRoot_le (.inl hq.ne'))
+  have hlog := Nat.log_mono_right (b := 2) (show Nat.nthRoot q m + 1 ≤ m * 2 by omega)
+  rw [Nat.log_mul_base Nat.one_lt_two hm.ne'] at hlog
+  have hsize : m.size ≤ p * (n + 1).size + 1 := Nat.size_pow_le (n + 1) p
+  rw [Nat.size_eq_log_two_add_one hm.ne', Nat.size_eq_log_two_add_one n.succ_ne_zero] at hsize
+  change Nat.log 2 m + 1 ≤ p * (Nat.log 2 (n + 1) + 1) + 1 at hsize
+  change Nat.log 2 (Nat.nthRoot q m + 1) + 1 ≤ _
+  rw [Nat.add_mul, Nat.two_mul]
   omega
 
 private theorem eventually_polylog_nthRoot_le_floor_rpow {p q : ℕ} (hq : 0 < q) {b : ℝ}
