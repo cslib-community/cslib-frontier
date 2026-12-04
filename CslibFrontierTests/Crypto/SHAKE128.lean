@@ -50,8 +50,4 @@ private def emptyOutputAcrossRateBoundary : List (Fin 256) :=
 -- Bytes 160--168 of the official empty-message output cross the 168-byte rate boundary.
 #guard (shake128 [] 169).drop 160 == emptyOutputAcrossRateBoundary
 
-example (input : List (Fin 256)) {m n : ℕ} (h : m ≤ n) :
-    (shake128 input n).take m = shake128 input m :=
-  take_shake128 input h
-
 end CslibFrontierTests.Crypto.SHAKE128

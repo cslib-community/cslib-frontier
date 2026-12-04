@@ -71,7 +71,7 @@ theorem IsOraclePPTOn.optionElim {Op α β γ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {payload : β ↪ List Bool} {output : γ ↪ List Bool}
     {opt : α → Option β} {onNone : α → WordOracleComp Op γ}
     {onSome : α → β → WordOracleComp Op γ}
-    (hopt : ComputableInPolyTime opt input (encOption payload))
+    (hopt : ComputableInPolyTime opt input (encSilentOption payload))
     (hNone : IsOraclePPTOn input output onNone)
     (hSome : IsOraclePPTOn (encProd input payload) output (fun p => onSome p.1 p.2)) :
     IsOraclePPTOn input output (fun a => (opt a).elim (onNone a) (onSome a)) := by

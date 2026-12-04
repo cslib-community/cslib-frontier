@@ -79,7 +79,7 @@ theorem prepare_eq_some_iff (p : Parameters) (s : State) :
 /-- Width measurement, comparison and initialized-state construction all have actual native
 linear-space certificates on the runtime binary parameter encoding. -/
 theorem prepare_inSpace :
-    ComputableInSpace prepare encParameters (encOption encState)
+    ComputableInSpace prepare encParameters (encSilentOption encState)
       (fun p => (encParameters p).length) := by
   have hid := of_inO
     (ComputableInO.of_eq (encIn := encParameters) (encMid := encParameters) fun _ => rfl)
