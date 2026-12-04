@@ -9,16 +9,15 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.UniformNat
 
 /-!
 # Tests for the asymptotic bounds of Yao's protocol in the plain model
 
-A client of `CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic` under module
-encapsulation. Nothing here is a PPT certificate for a simulator or a reduction of
-`Yao.kdfDDHProbFamily`, and `ProtocolFamily.SemiHonestSecure` is not proved for a corrupted party
-(#6045, criterion 2).
+A client of `CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic` and
+`CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Security` under module encapsulation.
 
 * The convention "the family of function descriptions is uniform" is satisfiable: a constant family
   is computed in polynomial time.
@@ -97,5 +96,72 @@ example (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
     (S := Yao.kdfDDHProbSim F H c T₁ Sm S₂ {0})
     (fun Z => Yao.negligible_advantage_kdfDDHProbFamily_garbler hproj hcorrect F setup H msgLen c
       T₁ Sm S₂ Z hT₁ hSm hS₂ hH hlabel hk) _
+
+/-- **Corrupted evaluator (client instantiation).** `Yao.kdfDDHProbFamily` satisfies
+`ProtocolFamily.SemiHonestSecure` at coalition `{1}` for `Yao.kdfDDHProbEncoding`. -/
+example {Λ : Type} {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
+    (heff : Gs.IsEfficient encFn) (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Yao.Params Gs)
+    (Φ : SideInfo Fn Λ)
+    (hprv : Gs.PrvSimSecureUniversal Φ encFn encΛ)
+    (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
+    (hc : ComputableInPolyTime c encUnary (Yao.encParams encFn))
+    (hH_ppt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hH_len : ∀ n d, d ∈ (ProbComp.eval (setup n)).support →
+      ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
+    (hmsg : ComputableInPolyTime msgLen encUnary encUnary)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
+    (hsamp : IsPPTOn encUnary F.encDesc setup)
+    (hkdf : F.SecureKDF (fun n => ProbComp.eval (setup n)) H msgLen)
+    (hddh : F.DDH (fun n => ProbComp.eval (setup n))) :
+    (Yao.kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun n => ProbComp.eval (setup n)) {1}
+      (Yao.kdfDDHProbEncoding Gs F H c) :=
+  Yao.kdfDDHProbFamily_semiHonestSecure_evaluator heff hproj hcorrect F setup H msgLen c Φ hprv
+    hΦ hc hH_ppt hH_len hmsg hlabel hsamp hkdf hddh
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbSim_evaluator' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.isPPT_kdfDDHProbSim_evaluator
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbEnvToPrvSimWord' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.isPPT_kdfDDHProbEnvToPrvSimWord
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPTOn_kdfDDHDrawnTransferWord' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.isPPTOn_kdfDDHDrawnTransferWord
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfTransferOfWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.isPPT_kdfTransferOfWord
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPT_ddhTransferOfWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.isPPT_ddhTransferOfWord
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.eval_kdfDDHDrawnTransferWord_games_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.eval_kdfDDHDrawnTransferWord_games_eq
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.negligible_advantage_kdfDDHProbFamily_evaluator' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.negligible_advantage_kdfDDHProbFamily_evaluator
+
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_evaluator' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Yao.kdfDDHProbFamily_semiHonestSecure_evaluator
 
 end CslibFrontierTests.Crypto.YaoPlainAsymptotic
