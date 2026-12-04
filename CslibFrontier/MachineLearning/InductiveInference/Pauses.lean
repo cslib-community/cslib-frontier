@@ -37,8 +37,9 @@ primitive recursive, so the new learner is partial computable when `M` is.
 - `EffectivelyIdentifiable.withoutPauses`: effective identification on all texts gives it on texts
   without pauses.
 - `EffectivelyIdentifiableWithoutPauses.effectivelyIdentifiable`: the converse.
-- `effectivelyIdentifiableWithoutPauses_iff`: Angluin's characterization by uniformly r.e.
-  telltales, for uniformly decidable families and texts without pauses.
+- `effectivelyIdentifiableWithoutPauses_iff`: a step towards Angluin's characterization by
+  uniformly r.e. telltales, for uniformly decidable families and texts without pauses (not
+  checked against [Angluin1980], tracked in #8452).
 
 ## Implementation notes
 
@@ -80,32 +81,63 @@ theorem EffectivelyIdentifiable.withoutPauses [Primcodable α] {L : ℕ → Set 
 
 /-! ### Filling pauses -/
 
-/-- One step of filling pauses. The state is the last string seen, if any, and the filled output
-so far; a pause repeats the last string, and pauses before the first string are dropped. -/
-private def fillStep (p : Option α × List α) (o : Option α) : Option α × List α :=
-  (o.elim p.1 some, p.2 ++ (o.elim p.1 some).toList)
+/-- The state of the pause-filling pass after a finite sequence of presentations. -/
+private structure FillState (α : Type*) where
+  /-- The last string seen, if any. -/
+  last : Option α
+  /-- The filled output: one string for each presentation from the first string on, a pause
+  repeating the last string. -/
+  out : List α
+
+/-- The state before anything is read. -/
+private def FillState.init : FillState α := ⟨none, []⟩
+
+/-- A fill state as the pair of its fields. -/
+private def FillState.equivProd : FillState α ≃ Option α × List α where
+  toFun s := (s.last, s.out)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv s := by cases s; rfl
+  right_inv _ := rfl
+
+private instance [Primcodable α] : Primcodable (FillState α) :=
+  Primcodable.ofEquiv _ FillState.equivProd
+
+/-- One step of filling pauses: a string becomes the last string seen, a pause repeats it, and
+pauses before the first string are dropped. -/
+private def fillStep (s : FillState α) (o : Option α) : FillState α :=
+  ⟨o.elim s.last some, s.out ++ (o.elim s.last some).toList⟩
 
 /-- The state after reading a finite sequence of presentations. -/
-private def fill (σ : List (Option α)) : Option α × List α :=
-  σ.foldl fillStep (none, [])
+private def fill (σ : List (Option α)) : FillState α :=
+  σ.foldl fillStep .init
 
 private theorem fill_append_singleton (σ : List (Option α)) (o : Option α) :
     fill (σ ++ [o]) = fillStep (fill σ) o := by
   simp only [fill, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 private theorem primrec_fill [Primcodable α] :
-    Primrec (fill : List (Option α) → Option α × List α) := by
-  have hl : Primrec fun q : (Option α × List α) × Option α ↦ q.2.elim q.1.1 some :=
-    (Primrec.option_casesOn Primrec.snd (Primrec.fst.comp Primrec.fst)
+    Primrec (fill : List (Option α) → FillState α) := by
+  have he : Primrec (FillState.equivProd (α := α)) := Primrec.of_equiv
+  have hl : Primrec fun q : FillState α × Option α ↦ q.2.elim q.1.last some :=
+    (Primrec.option_casesOn Primrec.snd (Primrec.fst.comp (he.comp Primrec.fst))
       (Primrec.option_some.comp Primrec.snd).to₂).of_eq fun q ↦ by cases q.2 <;> rfl
   have hlist : Primrec fun o : Option α ↦ o.toList :=
     (Primrec.option_casesOn Primrec.id (Primrec.const [])
       (Primrec.list_cons.comp Primrec.snd (Primrec.const [])).to₂).of_eq fun o ↦ by
         cases o <;> rfl
-  have hstep : Primrec fun q : (Option α × List α) × Option α ↦ fillStep q.1 q.2 :=
-    hl.pair (Primrec.list_append.comp (Primrec.snd.comp Primrec.fst) (hlist.comp hl))
+  have hstep : Primrec fun q : FillState α × Option α ↦ fillStep q.1 q.2 :=
+    (Primrec.of_equiv_symm.comp (hl.pair (Primrec.list_append.comp
+      (Primrec.snd.comp (he.comp Primrec.fst)) (hlist.comp hl)))).of_eq fun _ ↦ rfl
   exact Primrec.list_foldl (h := fun _ q ↦ fillStep q.1 q.2) Primrec.id
-    (Primrec.const (none, [])) (hstep.comp Primrec.snd).to₂
+    (Primrec.const (FillState.init (α := α))) (hstep.comp Primrec.snd).to₂
+
+private theorem primrec_fill_last [Primcodable α] :
+    Primrec fun σ : List (Option α) ↦ (fill σ).last :=
+  Primrec.fst.comp ((Primrec.of_equiv (e := FillState.equivProd)).comp primrec_fill)
+
+private theorem primrec_fill_out [Primcodable α] :
+    Primrec fun σ : List (Option α) ↦ (fill σ).out :=
+  Primrec.snd.comp ((Primrec.of_equiv (e := FillState.equivProd)).comp primrec_fill)
 
 section Text
 
@@ -113,7 +145,7 @@ variable {t : Text α} {k : ℕ}
 
 /-- Before the first string, the state is empty. -/
 private theorem fill_take_of_le (hk : ∀ m < k, t m = none) {n : ℕ} (hn : n ≤ k) :
-    fill (t.take n) = (none, []) := by
+    fill (t.take n) = .init := by
   induction n with
   | zero => rfl
   | succ n ih =>
@@ -121,10 +153,10 @@ private theorem fill_take_of_le (hk : ∀ m < k, t m = none) {n : ℕ} (hn : n �
     rfl
 
 /-- The last string seen occurs in the sequence read. -/
-private theorem exists_eq_of_fill_take {n : ℕ} {y : α} (h : (fill (t.take n)).1 = some y) :
+private theorem exists_eq_of_fill_take {n : ℕ} {y : α} (h : (fill (t.take n)).last = some y) :
     ∃ m < n, t m = some y := by
   induction n with
-  | zero => simp [fill] at h
+  | zero => simp [fill, FillState.init] at h
   | succ n ih =>
     rw [ωSequence.take_succ', fill_append_singleton] at h
     cases hn : t n with
@@ -138,7 +170,7 @@ private theorem exists_eq_of_fill_take {n : ℕ} {y : α} (h : (fill (t.take n))
 
 /-- After the first string, the state has a last string. -/
 private theorem isSome_fill_take (hk : (t k).isSome) {n : ℕ} (hn : k < n) :
-    (fill (t.take n)).1.isSome := by
+    (fill (t.take n)).last.isSome := by
   induction n with
   | zero => omega
   | succ n ih =>
@@ -152,17 +184,17 @@ private theorem isSome_fill_take (hk : (t k).isSome) {n : ℕ} (hn : k < n) :
 /-- The text without pauses read off the filled states: its `m`-th string is the last string
 seen after position `k + m`. -/
 private def filledText (t : Text α) (k : ℕ) : Text α :=
-  ⟨fun m ↦ (fill (t.take (k + m + 1))).1⟩
+  ⟨fun m ↦ (fill (t.take (k + m + 1))).last⟩
 
 private theorem filledText_apply (m : ℕ) :
-    filledText t k m = (fill (t.take (k + m + 1))).1 :=
+    filledText t k m = (fill (t.take (k + m + 1))).last :=
   rfl
 
 private theorem isSome_filledText (hk : (t k).isSome) (m : ℕ) : (filledText t k m).isSome :=
   isSome_fill_take hk (by omega)
 
 private theorem map_some_fill_take_add (hk0 : ∀ m < k, t m = none) (hk : (t k).isSome)
-    (m : ℕ) : (fill (t.take (k + m))).2.map some = (filledText t k).take m := by
+    (m : ℕ) : (fill (t.take (k + m))).out.map some = (filledText t k).take m := by
   induction m with
   | zero =>
     rw [Nat.add_zero, fill_take_of_le hk0 le_rfl]
@@ -171,17 +203,17 @@ private theorem map_some_fill_take_add (hk0 : ∀ m < k, t m = none) (hk : (t k)
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (isSome_filledText hk m)
     have e : fill (t.take (k + (m + 1))) = fillStep (fill (t.take (k + m))) (t (k + m)) := by
       rw [← Nat.add_assoc, ωSequence.take_succ', fill_append_singleton]
-    have hy' : (fillStep (fill (t.take (k + m))) (t (k + m))).1 = some y := by
+    have hy' : (fillStep (fill (t.take (k + m))) (t (k + m))).last = some y := by
       rw [← e, ← hy, filledText_apply, Nat.add_assoc]
     rw [e, ωSequence.take_succ', ← ih, hy,
-      show (fillStep (fill (t.take (k + m))) (t (k + m))).2 =
-        (fill (t.take (k + m))).2 ++ (fillStep (fill (t.take (k + m))) (t (k + m))).1.toList
+      show (fillStep (fill (t.take (k + m))) (t (k + m))).out =
+        (fill (t.take (k + m))).out ++ (fillStep (fill (t.take (k + m))) (t (k + m))).last.toList
         from rfl, hy']
     simp
 
 /-- The filled output is an initial segment of `filledText`, delayed by `k`. -/
 private theorem map_some_fill_take (hk0 : ∀ m < k, t m = none) (hk : (t k).isSome) (n : ℕ) :
-    (fill (t.take n)).2.map some = (filledText t k).take (n - k) := by
+    (fill (t.take n)).out.map some = (filledText t k).take (n - k) := by
   rcases le_or_gt n k with hn | hn
   · rw [fill_take_of_le hk0 hn, Nat.sub_eq_zero_of_le hn]
     rfl
@@ -219,12 +251,12 @@ theorem EffectivelyIdentifiableWithoutPauses.effectivelyIdentifiable {L : ℕ �
   classical
   obtain ⟨M, hM, hid⟩ := h
   let j₀ : ℕ := if h₀ : ∃ j, L j = ∅ then h₀.choose else 0
-  have hmap : Computable fun σ : List (Option α) ↦ (fill σ).2.map some :=
-    (Primrec.list_map (Primrec.snd.comp primrec_fill)
+  have hmap : Computable fun σ : List (Option α) ↦ (fill σ).out.map some :=
+    (Primrec.list_map primrec_fill_out
       (Primrec.option_some.comp Primrec.snd).to₂).to_comp
-  refine ⟨fun σ ↦ (fill σ).1.elim (Part.some j₀) fun _ ↦ M ((fill σ).2.map some),
-    (Partrec.optionCasesOn_right (Primrec.fst.comp primrec_fill).to_comp (Computable.const j₀)
-      (hM.comp (hmap.comp Computable.fst)).to₂).of_eq fun σ ↦ by cases (fill σ).1 <;> rfl,
+  refine ⟨fun σ ↦ (fill σ).last.elim (Part.some j₀) fun _ ↦ M ((fill σ).out.map some),
+    (Partrec.optionCasesOn_right primrec_fill_last.to_comp (Computable.const j₀)
+      (hM.comp (hmap.comp Computable.fst)).to₂).of_eq fun σ ↦ by cases (fill σ).last <;> rfl,
     fun i t ht ↦ ?_⟩
   by_cases hex : ∃ n, (t n).isSome
   · have hk0 : ∀ m < Nat.find hex, t m = none := fun m hm ↦
@@ -233,8 +265,9 @@ theorem EffectivelyIdentifiableWithoutPauses.effectivelyIdentifiable {L : ℕ �
     obtain ⟨hdom, j, hj, hev⟩ := hid i (filledText t (Nat.find hex))
       (isSome_filledText (Nat.find_spec hex)) ((content_filledText hk0).trans ht)
     refine ⟨fun n ↦ ?_, j, hj, ?_⟩
-    · change ((fill (t.take n)).1.elim (Part.some j₀) fun _ ↦ M ((fill (t.take n)).2.map some)).Dom
-      cases (fill (t.take n)).1 with
+    · change ((fill (t.take n)).last.elim (Part.some j₀) fun _ ↦
+        M ((fill (t.take n)).out.map some)).Dom
+      cases (fill (t.take n)).last with
       | none => exact trivial
       | some _ =>
         rw [Option.elim_some, hfill]
@@ -250,13 +283,13 @@ theorem EffectivelyIdentifiableWithoutPauses.effectivelyIdentifiable {L : ℕ �
       ext x
       simp [hnone]
     have h₀ : ∃ j, L j = ∅ := ⟨i, hempty⟩
-    have hfill : ∀ n, fill (t.take n) = (none, []) := fun n ↦
+    have hfill : ∀ n, fill (t.take n) = .init := fun n ↦
       fill_take_of_le (fun m _ ↦ hnone m) le_rfl
     refine ⟨fun n ↦ by simp only [hfill]; exact trivial, j₀, ?_, ?_⟩
     · simp only [j₀, h₀, ↓reduceDIte]
       exact h₀.choose_spec.trans hempty.symm
     · filter_upwards with n
-      simp only [hfill, Option.elim_none, Part.mem_some_iff]
+      simp only [hfill, FillState.init, Option.elim_none, Part.mem_some_iff]
 
 /-- Effective identification by indices is the same on texts with and without pauses. -/
 theorem effectivelyIdentifiableWithoutPauses_iff_effectivelyIdentifiable {L : ℕ → Set α} :
