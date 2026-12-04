@@ -137,12 +137,6 @@ private theorem card_disagreements_eq_hammingDist {S : Set F} (hS : S.Finite) (f
   refine (Nat.card_congr e).trans ?_
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, hammingDist]
 
-private theorem card_submodule_toFinset [Finite F] (S : Submodule (ZMod 2) F) :
-    (Set.toFinite (S : Set F)).toFinset.card = 2 ^ finrank (ZMod 2) S := by
-  rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
-  change Nat.card S = _
-  rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-
 /-- Given a low-bidegree fit on the common grid and a low-degree fit on each enlarged row,
 the input graph is close to a Reed–Solomon codeword. The bound sums the enlarged-row fit
 errors and three times the two fit errors on the common columns. This is a conditional
@@ -172,9 +166,7 @@ theorem exists_reedSolomon_graph_of_row_fits [FiniteDimensional (ZMod 2) F]
   have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
   have hk : 5 ≤ finrank (ZMod 2) L := by omega
   obtain ⟨hinj, _, _, _, hrows, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
-  have hcols := (finrank_reedSolomonSplitOfBasis_labels v hv hk).2
   change ∀ label, finrank (ZMod 2) (split.rowSpace label) = _ at hrows
-  change finrank (ZMod 2) split.columnLabels = _ at hcols
   refine ⟨fun z => Q.evalEval z (split.vertical.eval z), ?_, ?_⟩
   · rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
     exact evalEval_additiveGraph_mem_reedSolomon v hk Q hcoeff hdegree (L : Set F)
@@ -199,11 +191,12 @@ theorem exists_reedSolomon_graph_of_row_fits [FiniteDimensional (ZMod 2) F]
   let y := split.vertical.eval (label : F)
   let hA := Set.toFinite (split.columnLabels : Set F)
   let hB := Set.toFinite (split.rowSpace label : Set F)
-  have hAcard : hA.toFinset.card = 4 * 2 ^ (finrank (ZMod 2) L / 2) := by
-    rw [card_submodule_toFinset, hcols, pow_add, Nat.mul_comm]
-    rfl
+  have hAcard : hA.toFinset.card = 4 * 2 ^ (finrank (ZMod 2) L / 2) :=
+    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
   have hBcard : hB.toFinset.card = 2 * hA.toFinset.card := by
-    rw [card_submodule_toFinset, hrows label, hAcard, pow_add]
+    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+    change Nat.card (split.rowSpace label) = _
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod, hrows label, hAcard, pow_add]
     omega
   have hfit := hammingDist_evalEval_row_le_of_row_fit hA.toFinset hB.toFinset hAcard.ge hBcard.le
     (f · y) (p label) Q y (hp label) hcoeff
@@ -259,9 +252,7 @@ theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) 
   have hk : 5 ≤ k := by dsimp only [k]; omega
   obtain ⟨hinj, _, _, _, _, hcolumnDim⟩ := reedSolomon_row_column_domains_of_basis v hv hk
   obtain ⟨hrowCut, hcolCut⟩ := additive_rowColumn_cutoffs v hv hk
-  have hcolLabelDim := (finrank_reedSolomonSplitOfBasis_labels v hv hk).2
   change finrank (ZMod 2) split.columnSpace = k - k / 2 at hcolumnDim
-  change finrank (ZMod 2) split.columnLabels = k / 2 + 2 at hcolLabelDim
   change ∀ l, Nat.card (split.rowSpace l) / 8 = 2 ^ (k / 2) at hrowCut
   change Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 at hcolCut
   let hA := Set.toFinite (split.columnLabels : Set F)
@@ -269,13 +260,8 @@ theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) 
   let A := hA.toFinset
   let B := hB.toFinset
   let eA : split.columnLabels ≃ A := hA.subtypeEquivToFinset
-  let yOf (l : split.rowLabels) : B := ⟨split.vertical.eval l,
-    hB.mem_toFinset.mpr (Submodule.mem_map.mpr ⟨l, l.property, rfl⟩)⟩
-  let eB : split.rowLabels ≃ B := Equiv.ofBijective yOf
-    ⟨fun l l' h => Subtype.ext (hinj l.property l'.property (congrArg Subtype.val h)),
-      fun y => by
-        obtain ⟨l, hl, hyl⟩ := Submodule.mem_map.mp (hB.mem_toFinset.mp y.property)
-        exact ⟨⟨l, hl⟩, Subtype.ext hyl⟩⟩
+  let eB : split.rowLabels ≃ B := (Equiv.Set.imageOfInjOn split.vertical.eval _ hinj).trans
+    hB.subtypeEquivToFinset
   let rows (y : F) : F[X] := if hy : y ∈ B then p (eB.symm ⟨y, hy⟩) else 0
   let cols (x : F) : F[X] := if hx : x ∈ A then q (eA.symm ⟨x, hx⟩) else 0
   have hrows (l : split.rowLabels) : rows (split.vertical.eval l) = p l := by
@@ -284,13 +270,13 @@ theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) 
   have hcols (x : split.columnLabels) : cols x = q x := by
     change cols (eA x : F) = q x
     simp [cols, (eA x).property]
-  have hcardA : A.card = 4 * 2 ^ (k / 2) := by
-    change hA.toFinset.card = _
-    rw [card_submodule_toFinset, hcolLabelDim, pow_add, Nat.mul_comm]
-    rfl
+  have hcardA : A.card = 4 * 2 ^ (k / 2) :=
+    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
   have hcardB : B.card = 2 ^ (k - k / 2) := by
     change hB.toFinset.card = _
-    rw [card_submodule_toFinset, hcolumnDim]
+    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+    change Nat.card split.columnSpace = _
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod, hcolumnDim]
   have hpow : 8 ≤ 2 ^ (k - k / 2) :=
     Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (by omega : 3 ≤ k - k / 2)
   obtain ⟨Q, hQX, hQY, hgrid⟩ := exists_bivariate_close_to_received_grid A B f rows cols
