@@ -103,16 +103,6 @@ abbrev encPKPayload : List Bool × List (List Bool) ↪ List Bool :=
 @[expose] def scalarModDecoder (q : ℕ) (w : List Bool) : Option (ZMod q) :=
   if w == encNat (ofBits w % q) then some (ofBits w : ZMod q) else none
 
-@[fun_prop] theorem computableInPolyTime_scalarModDecoder_isSome {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {w : α → List Bool} (hq : ComputableInPolyTime q enc encNat)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun x => (scalarModDecoder (q x) (w x)).isSome) enc encBool := by
-  have hmod : ComputableInPolyTime (fun x => encNat (ofBits (w x) % q x)) enc encBits :=
-    ((Decoder.nat.computableInPolyTime.comp hw).binary_mod' hq).encoding_comp
-  refine (hw.beq hmod).of_enc_eq fun x => ?_
-  dsimp only [scalarModDecoder]
-  cases h : w x == encNat (ofBits (w x) % q x) <;> simp
-
 theorem scalarModDecoder_encNat {q : ℕ} [Fact q.Prime] (s : ZMod q) :
     scalarModDecoder q (encNat s.val) = some s := by
   have hs : s.val < q := ZMod.val_lt s
@@ -177,15 +167,28 @@ theorem isMsgVector_eq_isSome_decodeMsgVector (q r : ℕ) (w : List Bool) :
     · cases hall : xs.all (· < q) <;> simp [hlen, hall]
     · simp [hlen]
 
+theorem isMsgVector_of_decodeMsgVector_eq_some {q r : ℕ} {w : List Bool}
+    {m : Fin r → ZMod q} (h : decodeMsgVector q r w = some m) :
+    isMsgVector q r w = true := by
+  rw [isMsgVector_eq_isSome_decodeMsgVector, h]; rfl
+
+theorem isMsgVector_of_decodeMsgVector_eq_none {q r : ℕ} {w : List Bool}
+    (h : decodeMsgVector q r w = none) :
+    isMsgVector q r w = false := by
+  rw [isMsgVector_eq_isSome_decodeMsgVector, h]; rfl
+
+theorem list_ofFn_zmodVal_all_lt {q r : ℕ} [NeZero q] (m : Fin r → ZMod q) :
+    (List.ofFn fun i : Fin r => (m i).val).all (· < q) = true := by
+  simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
+  rintro _ ⟨i, rfl⟩
+  exact ZMod.val_lt (m i)
+
 theorem decodeMsgVector_encode {q r : ℕ} [Fact q.Prime] (m : Fin r → ZMod q) :
     decodeMsgVector q r (encodeMsgVector m) = some m := by
   have hdec : natListDecoder.decode (encodeMsgVector m) = some (List.ofFn fun i => (m i).val) :=
     natListDecoder.decode_enc _
-  have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < q) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
-  simp only [decodeMsgVector, hdec, List.length_ofFn, ↓reduceDIte, hall, ↓reduceIte]
+  simp only [decodeMsgVector, hdec, List.length_ofFn, ↓reduceDIte, list_ofFn_zmodVal_all_lt m,
+    ↓reduceIte]
   congr 1
   ext i
   simp
@@ -212,6 +215,12 @@ theorem encodeMsgVector_eq_of_decode_eq_some {q r : ℕ} {w : List Bool}
       unfold encodeMsgVector
       rw [← hxs]
       exact ((natListDecoder.decode_eq_some_iff w xs).mp hdec).symm
+
+theorem natListDecoder_decode_of_decodeMsgVector_eq_some {q r : ℕ} {w : List Bool}
+    {m : Fin r → ZMod q} (h : decodeMsgVector q r w = some m) :
+    natListDecoder.decode w = some (List.ofFn fun i => (m i).val) := by
+  rw [encodeMsgVector_eq_of_decode_eq_some h]
+  exact natListDecoder.decode_enc _
 
 /-! ### Bounded list arithmetic helpers -/
 
@@ -355,7 +364,7 @@ parameter `n` and group parameters `d`, then encode the public and secret key pa
   let yMods : Fin r → ZMod q := fun i => ys i
   let xWord := P.G₁.encode d (xMod • P.G₁.generator d)
   let yWords := List.ofFn fun i => P.G₁.encode d (yMods i • P.G₁.generator d)
-  let pkWord := encProd encBits (encList encBits) (xWord, yWords)
+  let pkWord := encPKPayload (xWord, yWords)
   let skWord := encProd encNat (encList encNat) (x % q, List.ofFn fun i => ys i % q)
   return (pkWord, skWord)
 
@@ -403,6 +412,7 @@ private enc_structure encKeyGenPost (P : PairingGroupFamily) (r : ℕ) : KeyGenP
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits)
       (fun p : ℕ × P.G₀.Desc => psVectorKeyGen P p.2 r p.1) := by
   let encStep := encProd (encProd encUnary P.G₀.encDesc) encNat
+  let K := encKeyGenPost P.toPairingGroupFamily r
   have hx : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat
       fun p : ℕ × P.G₀.Desc => P.G₀.sampleExp p.1 p.2 :=
     P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
@@ -413,53 +423,34 @@ private enc_structure encKeyGenPost (P : PairingGroupFamily) (r : ℕ) : KeyGenP
     let q := P.G₀.order k.desc
     let xWord := P.G₁.smul (k.desc, k.xExp, P.G₁.encode k.desc (P.G₁.generator k.desc))
     let yWords := mkYWordsFromNat P.toPairingGroupFamily k.desc r k.yExps
-    (encProd encBits (encList encBits) (xWord, yWords),
+    (encPKPayload (xWord, yWords),
       encProd encNat (encList encNat) (k.xExp % q, List.ofFn fun i => (k.yExps i) % q))
-  have hfinish : ComputableInPolyTime finish (encKeyGenPost P.toPairingGroupFamily r)
-      (encProd encBits encBits) := by
+  have hfinish : ComputableInPolyTime finish K (encProd encBits encBits) := by
     have hd : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r => k.desc)
-        (encKeyGenPost P.toPairingGroupFamily r) P.G₀.encDesc := by fun_prop
+        K P.G₀.encDesc := by fun_prop
     have hx' : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r => k.xExp)
-        (encKeyGenPost P.toPairingGroupFamily r) encNat := by fun_prop
+        K encNat := by fun_prop
     have hys' : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r => k.yExps)
-        (encKeyGenPost P.toPairingGroupFamily r) (encFinFn r encNat) := by fun_prop
-    have hq :
-        ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r => P.G₀.order k.desc)
-        (encKeyGenPost P.toPairingGroupFamily r) encNat :=
-      P.G₀.computableInPolyTime_order.comp hd
-    have hg₁ : ComputableInPolyTime
-        (fun k : KeyGenPost P.toPairingGroupFamily r =>
-          P.G₁.encode k.desc (P.G₁.generator k.desc))
-        (encKeyGenPost P.toPairingGroupFamily r) encBits :=
-      P.G₁.computableInPolyTime_encode_generator hd
-    have hxWord : ComputableInPolyTime
-        (fun k : KeyGenPost P.toPairingGroupFamily r =>
-          P.G₁.smul (k.desc, k.xExp, P.G₁.encode k.desc (P.G₁.generator k.desc)))
-        (encKeyGenPost P.toPairingGroupFamily r) encBits :=
+        K (encFinFn r encNat) := by fun_prop
+    have hq := P.G₀.computableInPolyTime_order.comp hd
+    have hg₁ := P.G₁.computableInPolyTime_encode_generator hd
+    have hxWord : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r =>
+        P.G₁.smul (k.desc, k.xExp, P.G₁.encode k.desc (P.G₁.generator k.desc))) K encBits :=
       (P.G₁.toFamily.computableInPolyTime_smul.comp (hd.prod (hx'.prod hg₁))).of_enc_eq fun _ => rfl
-    have hyWords := computableInPolyTime_mkYWordsFromNat P.toPairingGroupFamily hd hys'
-    have hpk := (hxWord.prod hyWords).encoding_comp
-    have hxMod := ComputableInPolyTime.binary_mod' hx' hq
-    have hysList : ComputableInPolyTime
-        (fun k : KeyGenPost P.toPairingGroupFamily r => List.ofFn k.yExps)
-        (encKeyGenPost P.toPairingGroupFamily r) (encList encNat) :=
-      hys'.of_enc_eq fun _ => rfl
-    have hstep : ComputableInPolyTime
-        (fun p : KeyGenPost P.toPairingGroupFamily r × ℕ => p.2 % P.G₀.order p.1.desc)
-        (encProd (encKeyGenPost P.toPairingGroupFamily r) encNat) encNat :=
+    have hpk := (hxWord.prod (computableInPolyTime_mkYWordsFromNat P.toPairingGroupFamily hd
+      hys')).encoding_comp
+    have hysList : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r =>
+        List.ofFn k.yExps) K (encList encNat) := hys'.of_enc_eq fun _ => rfl
+    have hstep : ComputableInPolyTime (fun p : KeyGenPost P.toPairingGroupFamily r × ℕ =>
+        p.2 % P.G₀.order p.1.desc) (encProd K encNat) encNat :=
       ComputableInPolyTime.binary_mod' (by fun_prop) (hq.comp (ComputableInPolyTime.fst _ _))
-    have hysModList : ComputableInPolyTime
-        (fun k : KeyGenPost P.toPairingGroupFamily r =>
-          List.ofFn fun i => (k.yExps i) % P.G₀.order k.desc)
-        (encKeyGenPost P.toPairingGroupFamily r) (encList encNat) :=
-      (ComputableInPolyTime.mapWithInput
-        (f := fun k y => y % P.G₀.order k.desc) hysList hstep).of_enc_eq fun k => by
-        simp only [List.map_ofFn]
-        rfl
-    exact hpk.prod (hxMod.prod hysModList).encoding_comp
+    have hysModList : ComputableInPolyTime (fun k : KeyGenPost P.toPairingGroupFamily r =>
+        List.ofFn fun i => (k.yExps i) % P.G₀.order k.desc) K (encList encNat) :=
+      (ComputableInPolyTime.mapWithInput (f := fun k y => y % P.G₀.order k.desc) hysList
+        hstep).of_enc_eq fun k => by simp only [List.map_ofFn]; rfl
+    exact hpk.prod ((ComputableInPolyTime.binary_mod' hx' hq).prod hysModList).encoding_comp
   have hwrap : ComputableInPolyTime
-      (fun p : ((ℕ × P.G₀.Desc) × ℕ) × (Fin r → ℕ) =>
-        finish ⟨p.1.1.1, p.1.1.2, p.1.2, p.2⟩)
+      (fun p : ((ℕ × P.G₀.Desc) × ℕ) × (Fin r → ℕ) => finish ⟨p.1.1.1, p.1.1.2, p.1.2, p.2⟩)
       (encProd encStep (encFinFn r encNat)) (encProd encBits encBits) :=
     hfinish.comp (encKeyGenPost_mk_polyTime P.toPairingGroupFamily r
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
@@ -548,17 +539,13 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
           let s2Word := P.G₀.smul (s.desc, exp, hWord)
           return encProd encBits encBits (hWord, s2Word)
         else pure [] := by
-  have hq : ComputableInPolyTime
-      (fun s : SignParsed P.toPairingGroupFamily => P.G₀.order s.desc)
-      (encSignParsed P.toPairingGroupFamily) encNat :=
-    P.G₀.computableInPolyTime_order.comp (by fun_prop)
-  have hm : ComputableInPolyTime (fun s : SignParsed P.toPairingGroupFamily => s.mNats)
-      (encSignParsed P.toPairingGroupFamily) (encList encNat) := by fun_prop
-  have hy : ComputableInPolyTime (fun s : SignParsed P.toPairingGroupFamily => s.yNats)
-      (encSignParsed P.toPairingGroupFamily) (encList encNat) := by fun_prop
-  have hguard := computableInPolyTime_msgBounds r hq hy hm
-  have hsamp : IsPPTOn (encSignParsed P.toPairingGroupFamily) encNat
-      fun s : SignParsed P.toPairingGroupFamily => P.G₀.sampleExp s.secParam s.desc :=
+  let ES := encSignParsed P.toPairingGroupFamily
+  have hq : ComputableInPolyTime (fun s : SignParsed P.toPairingGroupFamily => P.G₀.order s.desc)
+      ES encNat := P.G₀.computableInPolyTime_order.comp (by fun_prop)
+  have hguard := computableInPolyTime_msgBounds r hq
+    (ys := fun s : SignParsed P.toPairingGroupFamily => s.yNats)
+    (ms := fun s : SignParsed P.toPairingGroupFamily => s.mNats) (by fun_prop) (by fun_prop)
+  have hsamp : IsPPTOn ES encNat fun s => P.G₀.sampleExp s.secParam s.desc :=
     P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
   have hpost : ComputableInPolyTime
       (fun pair : SignParsed P.toPairingGroupFamily × ℕ =>
@@ -569,50 +556,30 @@ private theorem isPPTOn_psVectorSign_parsed (P : DecodablePairingGroupFamily) (r
         let hWord := P.G₀.smul (s.desc, unz, P.G₀.encode s.desc (P.G₀.generator s.desc))
         let s2Word := P.G₀.smul (s.desc, exp, hWord)
         encProd encBits encBits (hWord, s2Word))
-      (encProd (encSignParsed P.toPairingGroupFamily) encNat) encBits := by
-    let EP := encProd (encSignParsed P.toPairingGroupFamily) encNat
-    have hs : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ => pair.1)
-        EP (encSignParsed P.toPairingGroupFamily) := ComputableInPolyTime.fst _ _
-    have hd : ComputableInPolyTime (fun pair : SignParsed P.toPairingGroupFamily × ℕ => pair.1.desc)
-        EP P.G₀.encDesc := (by fun_prop : ComputableInPolyTime
-          (fun s : SignParsed P.toPairingGroupFamily => s.desc)
-          (encSignParsed P.toPairingGroupFamily) P.G₀.encDesc).comp hs
-    have hxNat : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ => pair.1.xNat) EP encNat :=
-      (by fun_prop : ComputableInPolyTime
-        (fun s : SignParsed P.toPairingGroupFamily => s.xNat)
-        (encSignParsed P.toPairingGroupFamily) encNat).comp hs
-    have hmNats : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ => pair.1.mNats) EP (encList encNat) :=
-      (by fun_prop : ComputableInPolyTime
-        (fun s : SignParsed P.toPairingGroupFamily => s.mNats)
-        (encSignParsed P.toPairingGroupFamily) (encList encNat)).comp hs
-    have hyNats : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ => pair.1.yNats) EP (encList encNat) :=
-      (by fun_prop : ComputableInPolyTime
-        (fun s : SignParsed P.toPairingGroupFamily => s.yNats)
-        (encSignParsed P.toPairingGroupFamily) (encList encNat)).comp hs
+      (encProd ES encNat) encBits := by
+    let EP := encProd ES encNat
+    have hd : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ => p.1.desc)
+        EP P.G₀.encDesc := by fun_prop
+    have hxNat : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ => p.1.xNat)
+        EP encNat := by fun_prop
+    have hmNats : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ => p.1.mNats)
+        EP (encList encNat) := by fun_prop
+    have hyNats : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ => p.1.yNats)
+        EP (encList encNat) := by fun_prop
     have hq := P.G₀.computableInPolyTime_order.comp hd
-    have hunz := computableInPolyTime_unitOrOne hq
-      (ComputableInPolyTime.snd (encSignParsed P.toPairingGroupFamily) encNat)
+    have hunz := computableInPolyTime_unitOrOne hq (ComputableInPolyTime.snd ES encNat)
     have hexp := computableInPolyTime_addScaledNat r hq
       (ComputableInPolyTime.binary_mod' hxNat hq) hmNats hyNats
     have hg₀ := P.G₀.computableInPolyTime_encode_generator hd
-    have hhWord : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ =>
-          P.G₀.smul (pair.1.desc, unitOrOne (P.G₀.order pair.1.desc) pair.2,
-            P.G₀.encode pair.1.desc (P.G₀.generator pair.1.desc)))
-        EP encBits :=
+    have hhWord : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ =>
+        P.G₀.smul (p.1.desc, unitOrOne (P.G₀.order p.1.desc) p.2,
+          P.G₀.encode p.1.desc (P.G₀.generator p.1.desc))) EP encBits :=
       (P.G₀.computableInPolyTime_smul.comp (hd.prod (hunz.prod hg₀))).of_enc_eq fun _ => rfl
-    have hs2Word : ComputableInPolyTime
-        (fun pair : SignParsed P.toPairingGroupFamily × ℕ =>
-          P.G₀.smul (pair.1.desc,
-            addScaledNat (P.G₀.order pair.1.desc) r
-              (pair.1.xNat % P.G₀.order pair.1.desc) pair.1.mNats pair.1.yNats,
-            P.G₀.smul (pair.1.desc, unitOrOne (P.G₀.order pair.1.desc) pair.2,
-              P.G₀.encode pair.1.desc (P.G₀.generator pair.1.desc))))
-        EP encBits :=
+    have hs2Word : ComputableInPolyTime (fun p : SignParsed P.toPairingGroupFamily × ℕ =>
+        P.G₀.smul (p.1.desc, addScaledNat (P.G₀.order p.1.desc) r
+          (p.1.xNat % P.G₀.order p.1.desc) p.1.mNats p.1.yNats,
+          P.G₀.smul (p.1.desc, unitOrOne (P.G₀.order p.1.desc) p.2,
+            P.G₀.encode p.1.desc (P.G₀.generator p.1.desc)))) EP encBits :=
       (P.G₀.computableInPolyTime_smul.comp (hd.prod (hexp.prod hhWord))).of_enc_eq fun _ => rfl
     exact (hhWord.prod hs2Word).encoding_comp
   exact IsPPTOn.cond hguard (hsamp.bind_with hpost.isPPTOn)
@@ -852,10 +819,7 @@ theorem psVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.
   have hsigDec : bitsPairDecoder.decode sigWord =
       some (P.G₀.encode d s.σ₁, P.G₀.encode d s.σ₂) :=
     bitsPairDecoder.decode_enc _
-  have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
+  have hall := list_ofFn_zmodVal_all_lt m
   have hagg : addScaledList P.toPairingGroupFamily d r (P.G₁.encode d pk.X)
       (List.ofFn fun i => (m i).val) (List.ofFn fun i => P.G₁.encode d (pk.Y i)) =
       P.G₁.encode d (pk.X + ∑ i : Fin r, m i • pk.Y i) :=
@@ -891,10 +855,7 @@ theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G
   have hmDec : natListDecoder.decode (encodeMsgVector m) =
       some (List.ofFn fun i => (m i).val) :=
     natListDecoder.decode_enc _
-  have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
+  have hall := list_ofFn_zmodVal_all_lt m
   have hmod_x : x % P.G₀.order d % P.G₀.order d = sk.x.val := by
     rw [Nat.mod_mod_of_dvd _ dvd_rfl]
     simp [sk, ZMod.val_natCast]
@@ -943,7 +904,7 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
         (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
       (encodeMsgVector m) rerandWord = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let pkWord := encProd encBits (encList encBits)
+  let pkWord := encPKPayload
     (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i))
   have hpk : pkPayloadDecoder.decode pkWord =
       some (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)) :=

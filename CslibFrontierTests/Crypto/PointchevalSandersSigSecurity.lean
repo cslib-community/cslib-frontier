@@ -66,6 +66,13 @@ example :
     rw [isMsgVector_eq_isSome_decodeMsgVector, Option.isSome_eq_false_iff] at his
     exact Option.isNone_iff_eq_none.mp his
 
+/-- The EUF-CMA forger input `encProd P.G₀.encDesc encBits (d, pkWord)` is canonically decoded by
+`bitsPairDecoder` into `(P.G₀.encDesc d, pkWord)`. -/
+example (P : PairingGroupFamily) (d : P.G₀.Desc) (pkWord : List Bool) :
+    bitsPairDecoder.decode (encProd P.G₀.encDesc encBits (d, pkWord)) =
+      some (P.G₀.encDesc d, pkWord) :=
+  bitsPairDecoder.decode_enc (P.G₀.encDesc d, pkWord)
+
 /-! ### Nonvacuity of `PSAssumptionHard` -/
 
 private noncomputable def breakZeroPSAdversary (P : PairingGroupFamily) : PSAdversary P :=
