@@ -85,6 +85,10 @@ Convergence alone (`φ → e`, equivalently `φ̇ → 0` here) is weaker: at `|�
 solution converges, but to an equilibrium that a small disturbance leaves by a cycle slip.
 
 Adler's mean beat frequency `√(Δω² - K²)` for `|Δω| > K` (Eq. (18a), p. 356) is not proved here.
+
+## References
+
+* [R. Adler, *A Study of Locking Phenomena in Oscillators*][Adler1946]
 -/
 
 public section
@@ -626,7 +630,8 @@ theorem tendsto_atBot (hK : 0 ≤ K) (hΔ : Δω < -K)
   simp only [Function.comp_def, neg_neg] at h2
   exact h2
 
-/-- For `|Δω| > K` no solution locks; indeed no solution converges. -/
+/-- For `|Δω| > K` no solution locks. The stronger fact, that the phase tends to `±∞`, is
+`Adler.tendsto_atTop` and `Adler.tendsto_atBot`. -/
 theorem not_locks_of_lt_abs (hK : 0 ≤ K) (h : K < |Δω|)
     (hφ : IsIntegralCurve φ (fun _ => field K Δω)) : ¬ Locks K Δω φ := by
   rintro ⟨e, -, hl⟩
