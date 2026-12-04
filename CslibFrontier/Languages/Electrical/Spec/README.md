@@ -312,10 +312,22 @@ printed. Specified as a closed list of entry names; the meaning of each entry is
 |---|---|---|
 | `seed` | `law` (`"uniform"`), `independent_of` (array of patterns) | The `[design].seed` inputs are uniformly distributed and independent of the listed inputs (#11009). |
 | `entropy` | `inputs` (patterns), `law` (`"uniform"`), `independent_of`, `rate` (per cycle, dimensionless) | Bits injected at the listed inputs are uniform and independent of each other, of the seed and of the listed inputs, at the stated rate (#11009 milestone 2, entropy injection). |
-| `leakage` | `model` (`"per_cycle_gaussian"`), `noise_sd` (voltage), `dummy_cycles` (`"indistinguishable"`) | The leakage model of #10769 and #11009 milestone 5: each cycle leaks a deterministic function of its values plus independent Gaussian noise; dummy cycles leak like real ones. |
+| `leakage` | `model` (`"per_cycle"`), `dummy_cycles` (`"indistinguishable"`) | The leakage model of #10769 and #11009 milestone 5: each cycle leaks a deterministic function of its values plus noise of the declared `noise` model; dummy cycles leak like real ones. |
+| `noise` | `model` and its parameters (below) | The noise model behind statistical claims. Specified; theorems planned in #10769 milestone 4b. |
 | `timing` | `setup`, `hold`, `propagation` (times), `cells` (patterns) | Datasheet timing of the listed cells holds at the clock of `[design]`. |
 | `cell_library` | `file` (path), `cells` (patterns) | The logic functions of the listed cells are those of the declared library, for ICs without a logic model in SPICE (#10766 milestone 6a). |
 
+- **`noise`** chooses the noise model; each model has its own fields:
+
+  | `model` | Fields | Meaning |
+  |---|---|---|
+  | `"gaussian_floor"` | `sd` (the output's unit), `port` (port name, optional) | Independent Gaussian noise of at least this standard deviation on every sample observed at the port, independent of the secret. |
+  | `"clt_bound"` | `inputs` (patterns: the dither), `independent` (boolean, must be `true`), `variance_at_least`, `third_moment_at_most` | The dither's contributions are independent with the stated moment bounds, so their sum is close to Gaussian by a Berry–Esseen-type bound. |
+  | `"discrete_mixture"` | `inputs` (patterns: the dither), `law` (`"uniform"` or an array of ratios) | The dither's exact discrete law; the observation is the corresponding finite mixture. |
+
+  `trace_count` uses the soundness theorem that matches the declared model, and the report
+  names that theorem. Specified; the theorems are planned in #10769 milestone 4b (only the
+  Gaussian case has a theorem today, in #10866, open).
 - Entries for the operating point, averaging and acquisition are later additions
   ([§8](#8-later-additions-not-yet-specified)).
 - An entry may carry `rationale` (free text), printed next to it.
@@ -860,14 +872,18 @@ checkers need.
 | `advantage` | dimensionless | with `at_least` | `δ`. |
 | `observe` | port name | no | Where traces are measured; default the supply port. |
 
-- **Meaning.** Under the `[assumptions]` leakage model, every distinguisher in the class that
+- **Meaning.** Under the `[assumptions]` leakage and `noise` models, every distinguisher in the class that
   separates two secret values with advantage at least `δ` needs at least the stated number of
   traces (or the stated factor more than the unprotected design).
 - **Certificate.** Checker in #10866 (open):
   `Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub` (sampled LTI
   outputs in Gaussian noise); random shifts in #10862 (open): `mul_sq_integral_gaussianMixture_eval_sub_le`
   (the `p²` factor for single samples) and `klDiv_gaussianMixture_le` (no gain against every
-  test). Its premises come from the assertions in `uses`.
+  test). Its premises come from the assertions in `uses`. Which soundness theorem applies is
+  set by `[assumptions].noise`: `gaussian_floor` uses the Gaussian theorems above; `clt_bound`
+  and `discrete_mixture` use theorems planned in #10769 milestone 4b (no checker yet). A
+  `trace_count` assertion without a `noise` entry is rejected, and the report names the theorem
+  used.
 - **Results.** Pass; undecided. There is no fail result: a trace count is a lower bound.
 
 ### Hiding kinds
@@ -970,6 +986,7 @@ FAIL       stopband            |H| ≤ 500/999 on [4.53 MHz, inf) over the BOM b
 UNDECIDED  passband            no certificate
 ...
 assumptions (not certified): none
+noise model: none (no trace_count claim); otherwise the model and the theorem used
 models (trusted as stated): OPA2810 macromodel of the netlist, every band
 rationale:
   no-R9      R9 and the load form the output divider; ...
@@ -1153,7 +1170,8 @@ seed    = ["trng_*"]
 
 [assumptions]
 seed    = { law = "uniform", independent_of = ["key_*"] }
-leakage = { model = "per_cycle_gaussian", noise_sd = "2 mV", dummy_cycles = "indistinguishable" }
+leakage = { model = "per_cycle", dummy_cycles = "indistinguishable" }
+noise   = { model = "gaussian_floor", sd = "2 mV" }
 
 [[assert]]
 name    = "same-function"
