@@ -63,8 +63,8 @@ exact-`PMF` core in `CslibFrontier.Crypto.Protocols.BatchVerify`.
   `isOraclePPTOn_batchVerifyBLSWordShared`: uniform strict oracle-PPT certificates.
 * `batchSchnorrCheck_iff_batchVerifySchnorrSmall`, `batchSchnorrCheck_iff_batchVerifySchnorr`,
   `batchBLSCheckShared_iff_batchVerifyPairingShared`: exact bridges to `Protocols.BatchVerify`.
-* `eval_batchVerifySchnorrWordSmall_le_inv`, `eval_batchVerifySchnorrWord_le_inv_q`,
-  `eval_batchVerifyBLSWordShared_le_inv_q`: exact soundness bounds for any fixed invalid batch.
+* `eval_batchSchnorrCheck_small_le_inv`, `eval_batchSchnorrCheck_sampleExp_le_inv_q`,
+  `eval_batchBLSCheckShared_le_inv_q`: exact soundness bounds for any fixed invalid batch.
 
 ## Scope
 
