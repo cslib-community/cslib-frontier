@@ -46,19 +46,13 @@ public noncomputable def replayTape :
     MultiTapeTM 3 Bool ((ReplayEntryState ⊕ (Bool ⊕ Bool)) ⊕ Unit) :=
   whileCond (fun _ work => (work 1).isSome) replayRow
 
-private theorem cellAt_apply (t : Tape) (a : TapeAct) :
-    (t.apply a).cellAt = a.1.elim t.cellAt (Function.update t.cellAt t.head) := by
-  funext z
-  rcases a with ⟨write, d⟩
-  cases write <;> simp [Tape.apply, Tape.cellAt_move, Tape.cellAt_write, Function.update_apply]
-
 private def Fits (w : ℕ) (t : Tape) : Prop := ∀ z, (eSym (t.cellAt z)).length ≤ w
 
 private theorem Fits.apply {w : ℕ} {t : Tape} (ht : Fits w t) (a : TapeAct)
     (ha : ∀ v, a.1 = some v → (eSym v).length ≤ w) :
     Fits w (t.apply a) := by
   intro z
-  rw [cellAt_apply]
+  rw [Tape.cellAt_apply]
   cases hw : a.1 with
   | none => exact ht z
   | some v =>
@@ -139,7 +133,7 @@ public theorem replayTape_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
         rw [List.take_succ_eq_append_getElem hn, List.foldl_append]
         rfl
       refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) ?_
-      · fin_cases j <;> simp [cfg, hstep, record, cellAt_apply, Cfg.withState, Function.update]
+      · fin_cases j <;> simp [cfg, hstep, record, Tape.cellAt_apply, Cfg.withState, Function.update]
       · fin_cases j <;>
           simp [cfg, hstep, record, Tape.head_apply, entryPos, Cfg.withState,
             Function.update, add_mul]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import Mathlib.Tactic.FinCases
@@ -265,5 +266,37 @@ theorem shift_run (c : Cfg 3 Bool Unit input) (w : ℕ) (d : SignType)
     have h := hm n i
     fin_cases i <;> simpa [backwardCells, shiftStride, shifted, Function.update, m,
       CountedMotion.finish, CountedMotion.position, edge] using h
+
+/-- Use a width template to move any selected tape head. The template is on `e 2`,
+the head to move is `e 0`, and all other tapes and heads are preserved. -/
+theorem shift_extendTapes_run {K : ℕ} (e : Fin 3 ↪ Fin K) (c : Cfg K Bool Unit input)
+    (w : ℕ) (d : SignType) (hw : WidthAt (c.workTapes (e 2)) (c.workTapePos (e 2)) w) :
+    let tm := (shift d).extendTapes e
+    tm.runFrom (c.withState (some tm.q₀)) (2 * w + 4) =
+      ({ c with
+        workTapePos := Function.update c.workTapePos (e 0)
+          (c.workTapePos (e 0) + w * (d : ℤ)) }).withState none := by
+  let view := viewCfg e c
+  have h := (RunsBetween.of_runFrom (shift_run view w d hw).reaches).extendTapes e
+  have he : embed e (shifted view w d) c.workTapes c.workTapePos =
+      { c with
+        workTapePos := Function.update c.workTapePos (e 0)
+          (c.workTapePos (e 0) + w * (d : ℤ)) } := by
+    have hkeep : (shifted view w d).workTapes = view.workTapes := rfl
+    refine Cfg.ext rfl rfl ?_ (funext fun i => ?_) rfl
+    · rw [show (embed e (shifted view w d) c.workTapes c.workTapePos).workTapes =
+          (embed e view c.workTapes c.workTapePos).workTapes from by
+            simp only [embed, hkeep], embed_viewCfg]
+    · by_cases hi : i ∈ Set.range e
+      · obtain ⟨j, rfl⟩ := hi
+        rw [embed_workTapePos_embed]
+        by_cases hj : j = 0
+        · subst j
+          simp [shifted, view, viewCfg]
+        · simp [shifted, view, viewCfg, Function.update_of_ne hj,
+            Function.update_of_ne (e.injective.ne hj)]
+      · simp [embed, partialInv_eq_none e hi, Function.update_of_ne (fun h => hi ⟨0, h.symm⟩)]
+  rw [he] at h
+  exact h.1
 
 end Turing.MultiTapeTM.Universal.WorkCell

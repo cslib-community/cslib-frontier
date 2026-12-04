@@ -34,7 +34,7 @@ public abbrev ReplayActionState :=
 
 /-- Compare the reported read, advance the transcript head to the next field, then apply
 the action selected by the entry mode. A write takes its symbol from that next field. -/
-public noncomputable def replayAction (write : Bool) (d : SignType) :
+private noncomputable def replayAction (write : Bool) (d : SignType) :
     MultiTapeTM 3 Bool ReplayActionState :=
   (compareBlock.seq (backward readRewindStride)).seq (applyAction write d)
 
@@ -69,7 +69,7 @@ private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
 /-- Replay reports whether the symbol claim is correct and applies the selected action. The
 transcript head advances by one block to the replacement field and the width head returns
 to its start. The exact runtime is at most `6 * w + 10`, independent of the head positions. -/
-public theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
+private theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (T : ℤ → Option ℕ) (p : ℤ) (report : Option ℕ) (a : TapeAct)
     (hwidth : WidthAt (c.workTapes 2) (c.workTapePos 2) w)
     (hlogical : c.workTapes 0 = tape w T) (hp : c.workTapePos 0 = w * p)
@@ -99,7 +99,7 @@ public theorem replayAction_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < 
   have hr := applyAction_run m hw T p a hwidth' hlogical hp' hwrite'
   have hactual : SymbolAt w (c.workTapes 0) (c.workTapePos 0) (T p) := by
     rw [hlogical, hp]
-    exact symbolAt_tape hw T p
+    exact tape_at hw T p
   have heq := blocksAgree_iff c hactual hread hfit hreport
   have hseq := hhc.runFrom_seq (tm₁ := applyAction a.1.isSome a.2)
     ((if a.1.isSome then 2 * w + 3 else 0) + (2 * w + 4))
@@ -134,7 +134,7 @@ private def decodeDirection : Option Bool → SignType
 
 /-- Dispatch to the replay action selected by the transcript's two-cell header. A blank
 write-flag cell ends the pass. The direction uses the optional first bit of `encSign`. -/
-public noncomputable def replayEntry : MultiTapeTM 3 Bool ReplayEntryState :=
+private noncomputable def replayEntry : MultiTapeTM 3 Bool ReplayEntryState :=
   ofTr .start fun q inp work =>
     match q with
     | .start => match work 1 with
@@ -186,7 +186,7 @@ private theorem entry_runFrom_header (c : Cfg 3 Bool Unit input) (write : Bool) 
 
 /-- Starting at a well-formed two-cell header, replay enters the selected mode in two
 transitions. The remainder is the native run of that mode on the following fields. -/
-public theorem replayEntry_runFrom_add (c : Cfg 3 Bool Unit input) (write : Bool)
+private theorem replayEntry_runFrom_add (c : Cfg 3 Bool Unit input) (write : Bool)
     (d : SignType) (hflag : c.workTapes 1 (c.workTapePos 1) = some write)
     (hdir : c.workTapes 1 (c.workTapePos 1 + 1) = (encSign d).head?) (n : ℕ) :
     let tm := replayAction write d
@@ -198,39 +198,9 @@ public theorem replayEntry_runFrom_add (c : Cfg 3 Bool Unit input) (write : Bool
   exact entry_runFrom_action write d
     (fields.withState (some (replayAction write d).q₀)) n
 
-private def advanceStride (i : Fin 3) : SignType := if i = 0 then 0 else 1
+private def advanceTapes : Fin 3 ↪ Fin 3 := ⟨![1, 0, 2], by decide⟩
 
-private def advanceScan : MultiTapeTM 3 Bool Bool :=
-  countedMotion 2 0 advanceStride 0
-
-private noncomputable def advanceSlot : MultiTapeTM 3 Bool (Bool ⊕ Bool) :=
-  advanceScan.seq (backward 0)
-
-private theorem advanceSlot_run (c : Cfg 3 Bool Unit input) {w : ℕ}
-    (hw : WidthAt (c.workTapes 2) (c.workTapePos 2) w) :
-    advanceSlot.runFrom (c.withState (some advanceSlot.q₀)) ((w + 2) + (w + 2)) =
-      ({ c with workTapePos := Function.update c.workTapePos 1 (c.workTapePos 1 + w) }).withState
-        (none : Option (Bool ⊕ Bool)) := by
-  let m := CountedMotion.finish 0 advanceStride 0 c w
-  have hp (j : ℕ) :
-      CountedMotion.position 0 advanceStride c 2 j = c.workTapePos 2 + j := by
-    simp [CountedMotion.position, advanceStride]
-  obtain ⟨hs, hhs⟩ := CountedMotion.run 2 0 advanceStride 0 c w
-    (by simpa only [hp] using hw.inside) (by simpa only [hp] using hw.after)
-  have hm : WidthAt (m.workTapes 2) (m.workTapePos 2 - w) w := by
-    simpa [m, CountedMotion.finish, hp] using hw
-  obtain ⟨hr, _⟩ := backward_run 0 m w hm
-  have hseq := hhs.runFrom_seq (tm₁ := backward 0) (w + 2)
-  rw [hs] at hseq
-  refine hseq.trans ?_
-  change ((backward 0).runFrom
-    (m.withState (some (backward 0).q₀)) (w + 2)).mapState
-    (Option.map Sum.inr) = _
-  rw [hr]
-  refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
-  fin_cases i <;>
-    simp [m, CountedMotion.finish, CountedMotion.position, advanceStride, Cfg.mapState,
-      Cfg.withState, Function.update]
+private noncomputable abbrev advanceSlot := (shift 1).extendTapes advanceTapes
 
 /-- A physical transcript entry has a write flag, a direction cell, a width-sized read block
 and a width-sized replacement block. The replacement block is ignored for a preserving action. -/
@@ -287,14 +257,15 @@ public theorem replayRow_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
     fin_cases i <;> simp [fields, m, Function.update, Cfg.withState, Cfg.mapState]
   have hm : WidthAt (m.workTapes 2) (m.workTapePos 2) w := by
     simpa [m] using hwidth
-  have ha := advanceSlot_run m hm
+  have ha := shift_extendTapes_run advanceTapes m w 1 hm
+  simp only [SignType.coe_one, mul_one] at ha
   have hseq := runFrom_seq (tm₀ := replayEntry) (tm₁ := advanceSlot) he' (by rfl) ha (by rfl)
-  have ht : 2 + n + ((w + 2) + (w + 2)) ≤ 8 * w + 16 := by have := hr.2.2; omega
+  have ht : 2 + n + (2 * w + 4) ≤ 8 * w + 16 := by have := hr.2.2; omega
   have hhalt : (replayRow.runFrom (c.withState (some replayRow.q₀))
-      (2 + n + ((w + 2) + (w + 2)))).Halted := by
+      (2 + n + (2 * w + 4))).Halted := by
     exact congrArg Cfg.state hseq
   rw [runFrom_eq_of_halt _ _ ht hhalt]
   refine hseq.trans (Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl)
-  fin_cases i <;> simp [m, Cfg.mapState, Cfg.withState, Function.update]
+  fin_cases i <;> simp [m, Cfg.mapState, Cfg.withState, Function.update, advanceTapes]
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

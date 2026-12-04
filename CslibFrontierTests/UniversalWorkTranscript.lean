@@ -75,23 +75,21 @@ private def replayCfg : Cfg 3 Bool Unit [] :=
     tapeOfList [true, true]], ![-2, 2, 0], []⟩
 
 example :
-    let tm := WorkTranscriptRow.replayEntry
-    let final := tm.runFrom (replayCfg.withState (some tm.q₀)) 24
+    let tm := WorkTranscriptRow.replayRow
+    let final := tm.runFrom (replayCfg.withState (some tm.q₀)) 32
     final.output = [true] ∧ final.workTapes 0 (-2) = some true ∧
-      final.workTapePos 0 = 0 ∧ final.workTapePos 1 = 6 := by
-  let fields := { replayCfg with
-    workTapePos := Function.update replayCfg.workTapePos 1 (replayCfg.workTapePos 1 + 2) }
-  have hr := WorkTranscriptRow.replayAction_run fields (w := 2) (by decide)
-    (fun _ => none) (-1) none (some (some 0), 1)
-    (WorkCell.WidthAt.unary 2) rfl rfl
-    (WorkCell.symbolAt_tape (by decide) transcriptCell 2) (by decide) (by decide) (by
-      intro v hv
-      cases hv
-      exact WorkCell.symbolAt_tape (by decide) transcriptCell 3)
+      final.workTapePos 0 = 0 ∧ final.workTapePos 1 = 8 := by
+  have hrow : WorkTranscriptRow.EntryAt 2 (replayCfg.workTapes 1) (replayCfg.workTapePos 1)
+      none (some (some 0), 1) := by
+    refine ⟨by decide, by decide, WorkCell.tape_at (by decide) transcriptCell 2, ?_⟩
+    intro v hv
+    cases hv
+    exact WorkCell.tape_at (by decide) transcriptCell 3
   dsimp only
-  rw [show (24 : ℕ) = 2 + 22 by rfl,
-    WorkTranscriptRow.replayEntry_runFrom_add replayCfg true 1 (by decide) (by decide)]
-  erw [hr.1]
+  rw [show (32 : ℕ) = 8 * 2 + 16 by rfl,
+    WorkTranscriptRow.replayRow_run replayCfg (w := 2) (by decide) (fun _ => none)
+      (-1) none (some (some 0), 1) (WorkCell.WidthAt.unary 2) rfl rfl hrow (by decide)
+      (by decide)]
   decide
 
 private def rejectedColumn : List (WorkTranscriptRow 1) :=
