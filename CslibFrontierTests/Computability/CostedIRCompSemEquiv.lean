@@ -321,60 +321,75 @@ private def progTwoCoin : Comp testOpSig testIface [.map 4 (.base .tag) .nat] .n
             (.op (O := testOpSig) TestOp.mapCount
               (.var (.succ (.succ (.succ (.succ .zero)))))))))))
 
-private theorem evalRat_progOneCoin (m : List (TagKey × ℕ)) (hm : m = m₁ ∨ m = m₂) :
-    let prog := progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m .nil)
+private theorem progOneCoin_usesKeyOrd : progOneCoin.UsesKeyOrd testKeyOrd :=
+  ⟨trivial, ⟨⟨tagKeyOrd, rfl, rfl, rfl⟩, rfl, rfl, trivial, trivial⟩,
+    trivial, ⟨trivial, trivial⟩⟩
+
+private theorem progTwoCoin_usesKeyOrd : progTwoCoin.UsesKeyOrd testKeyOrd :=
+  ⟨trivial, trivial, ⟨⟨tagKeyOrd, rfl, rfl, rfl⟩, rfl, rfl, trivial, trivial⟩,
+    trivial, ⟨⟨tagKeyOrd, rfl, rfl, rfl⟩, rfl, rfl, trivial, trivial⟩,
+    trivial, ⟨⟨trivial, trivial⟩, trivial⟩⟩
+
+private theorem evalRat_progOneCoin_m1 :
+    let prog := progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil)
     ProbComp.evalRat prog 12 = 1 / 2 ∧ ProbComp.evalRat prog 22 = 1 / 2 ∧
-      ProbComp.evalRat prog 99 = 0 ∧
-      (ProbComp.eval prog 12).toReal = 1 / 2 ∧ (ProbComp.eval prog 22).toReal = 1 / 2 := by
+      ProbComp.evalRat prog 99 = 0 := by
   intro prog
   have hEval : ∀ y, ProbComp.evalRat prog y =
       ((if y = 12 then (1 : ℚ) else 0) + (if y = 22 then 1 else 0)) / 2 := by
     intro y
-    rcases hm with rfl | rfl <;>
-      (dsimp only [prog, progOneCoin, Comp.eval, IfaceInterp.coinOnly, testIface,
-         IfaceSig.coinOnly]
-       simp only [ProbComp.interpret_unifFin, Expr.eval, Expr.v0, Expr.v1, Env.get,
-         List.take_succ_cons, List.take_nil, testInterp, testOpSig, m₁, m₂, tagKeyOrd]
-       rw [evalRat_bind_pickKey]
-       simp [ProbComp.evalRat_pure])
-  have h1 : ProbComp.evalRat prog 12 = 1 / 2 := by rw [hEval]; norm_num
-  have h2 : ProbComp.evalRat prog 22 = 1 / 2 := by rw [hEval]; norm_num
-  have h99 : ProbComp.evalRat prog 99 = 0 := by rw [hEval]; norm_num
-  have hr1 : (ProbComp.eval prog 12).toReal = 1 / 2 := by
-    rw [← ProbComp.coe_evalRat_eq_toReal_eval, h1]; norm_num
-  have hr2 : (ProbComp.eval prog 22).toReal = 1 / 2 := by
-    rw [← ProbComp.coe_evalRat_eq_toReal_eval, h2]; norm_num
-  exact ⟨h1, h2, h99, hr1, hr2⟩
+    dsimp only [prog, progOneCoin, Comp.eval, IfaceInterp.coinOnly, testIface, IfaceSig.coinOnly]
+    simp only [ProbComp.interpret_unifFin, Expr.eval, Expr.v0, Expr.v1, Env.get,
+      List.take_succ_cons, List.take_nil, testInterp, testOpSig, m₁, tagKeyOrd]
+    rw [evalRat_bind_pickKey]
+    simp [ProbComp.evalRat_pure]
+  exact ⟨by rw [hEval]; norm_num, by rw [hEval]; norm_num, by rw [hEval]; norm_num⟩
 
-private theorem evalRat_progTwoCoin (m : List (TagKey × ℕ)) (hm : m = m₁ ∨ m = m₂) :
-    let prog := progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m .nil)
-    ProbComp.evalRat prog 1012 = 1 / 4 ∧ ProbComp.evalRat prog 1022 = 1 / 4 ∧
-      ProbComp.evalRat prog 2012 = 1 / 4 ∧ ProbComp.evalRat prog 2022 = 1 / 4 ∧
-      ProbComp.evalRat prog 0 = 0 ∧ (ProbComp.eval prog 1012).toReal = 1 / 4 := by
+private theorem evalRat_progTwoCoin_m1 :
+    let prog := progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil)
+    ProbComp.evalRat prog 1012 = 1 / 4 ∧ ProbComp.evalRat prog 2022 = 1 / 4 ∧
+      ProbComp.evalRat prog 0 = 0 := by
   intro prog
   have hEval : ∀ y, ProbComp.evalRat prog y =
       (((if y = 1012 then (1 : ℚ) else 0) + (if y = 2012 then 1 else 0)) / 2 +
        ((if y = 1022 then (1 : ℚ) else 0) + (if y = 2022 then 1 else 0)) / 2) / 2 := by
     intro y
-    rcases hm with rfl | rfl <;>
-      (dsimp only [prog, progTwoCoin, Comp.eval, IfaceInterp.coinOnly, testIface,
-         IfaceSig.coinOnly]
-       simp only [ProbComp.interpret_unifFin, Expr.eval, Expr.v0, Expr.v1, Env.get,
-         List.take_succ_cons, List.take_nil, testInterp, testOpSig, m₁, m₂, tagKeyOrd]
-       rw [evalRat_bind_pickKey]
-       rw [evalRat_bind_pickKey, evalRat_bind_pickKey]
-       simp [ProbComp.evalRat_pure])
-  have h1 : ProbComp.evalRat prog 1012 = 1 / 4 := by rw [hEval]; norm_num
-  have h2 : ProbComp.evalRat prog 1022 = 1 / 4 := by rw [hEval]; norm_num
-  have h3 : ProbComp.evalRat prog 2012 = 1 / 4 := by rw [hEval]; norm_num
-  have h4 : ProbComp.evalRat prog 2022 = 1 / 4 := by rw [hEval]; norm_num
-  have h0 : ProbComp.evalRat prog 0 = 0 := by rw [hEval]; norm_num
-  have hr1 : (ProbComp.eval prog 1012).toReal = 1 / 4 := by
-    rw [← ProbComp.coe_evalRat_eq_toReal_eval, h1]; norm_num
-  exact ⟨h1, h2, h3, h4, h0, hr1⟩
+    dsimp only [prog, progTwoCoin, Comp.eval, IfaceInterp.coinOnly, testIface, IfaceSig.coinOnly]
+    simp only [ProbComp.interpret_unifFin, Expr.eval, Expr.v0, Expr.v1, Env.get,
+      List.take_succ_cons, List.take_nil, testInterp, testOpSig, m₁, tagKeyOrd]
+    rw [evalRat_bind_pickKey]
+    rw [evalRat_bind_pickKey, evalRat_bind_pickKey]
+    simp [ProbComp.evalRat_pure]
+  exact ⟨by rw [hEval]; norm_num, by rw [hEval]; norm_num, by rw [hEval]; norm_num⟩
 
-/-- Exact `1/2` and `1/4` outcome probabilities on both `m₁` and reordered `m₂`, plus `K = 0` and
-`consumeFirstM 1` boundary runs. -/
+private theorem eval_bind_eq_true (p : ProbComp ℕ) (k : ℕ) :
+    ProbComp.eval (p >>= fun n => pure (decide (n = k))) true = ProbComp.eval p k := by
+  rw [ProbComp.eval_bind]
+  simp only [ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero]
+  rw [tsum_eq_single k (fun b hb => by simp [hb])]
+  simp only [decide_true, ↓reduceIte]
+
+private theorem eval_transfer_eq (p : Comp testOpSig testIface [.map 4 (.base .tag) .nat] .nat)
+    (hp : p.UsesKeyOrd testKeyOrd) (k : ℕ) :
+    ProbComp.eval (p.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil)) k =
+      ProbComp.eval (p.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil)) k := by
+  let ρ₁ : Env testSort [.map 4 (.base .tag) .nat] := .cons m₁ .nil
+  let ρ₂ : Env testSort [.map 4 (.base .tag) .nat] := .cons m₂ .nil
+  let q : Comp testOpSig testIface [.map 4 (.base .tag) .nat] .bool :=
+    .bind p (.ret (.eqN .v0 (.nat k)))
+  have hq : q.UsesKeyOrd testKeyOrd := ⟨hp, ⟨trivial, trivial⟩⟩
+  have hw₁ : EnvWellFormed testInterp testKeyOrd ρ₁ := ⟨m₁_wellFormed, trivial⟩
+  have hw₂ : EnvWellFormed testInterp testKeyOrd ρ₂ := ⟨m₂_wellFormed, trivial⟩
+  have heq : EnvEquiv testInterp testKeyOrd ρ₁ ρ₂ := ⟨m₁_m₂_semEquiv, trivial⟩
+  have hpmf := bool_pmf_eq_of_toSemQuot (Comp.eval_congr_envEquiv test_ord_lawful test_compat
+    test_smpCompat q hq hw₁ hw₂ heq)
+  have htrue := congrArg (fun f : PMF Bool => f true) hpmf
+  simpa only [q, ρ₁, ρ₂, Comp.eval, Expr.eval, Expr.v0, Env.get, eval_bind_eq_true] using
+    htrue.symm
+
+/-- Exact `1/2` (`progOneCoin`) and `1/4` (`progTwoCoin`) probabilities computed on `m₁` and
+transferred to reordered `m₂` via `Comp.eval_congr_envEquiv` and `bool_pmf_eq_of_toSemQuot`,
+plus `K = 0` and `consumeFirstM 1` boundary runs. -/
 example :
     let find0 : Comp testOpSig testIface [.list (.map 4 (.base .tag) .nat)]
         (.opt (.map 4 (.base .tag) .nat)) :=
@@ -386,23 +401,35 @@ example :
         (.mSet tagKeyOrd.eqE tagKeyOrd.ltE .v0 (.var (.succ .zero)) (.nat 99))
     (ProbComp.eval (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
         12).toReal = 1 / 2 ∧
-      ProbComp.evalRat (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
-        12 = 1 / 2 ∧
-      ProbComp.evalRat (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
-        22 = 1 / 2 ∧
-      ProbComp.evalRat (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
-        1012 = 1 / 4 ∧
-      ProbComp.evalRat (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
-        2022 = 1 / 4 ∧
+      (ProbComp.eval (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
+        22).toReal = 1 / 2 ∧
+      (ProbComp.eval (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
+        1012).toReal = 1 / 4 ∧
+      (ProbComp.eval (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
+        2022).toReal = 1 / 4 ∧
       find0.eval testInterp (.coinOnly testSmpInterp) (.cons [m₁, m₂] .nil) = pure none ∧
       mark1.eval testInterp (.coinOnly testSmpInterp) (.cons ⟨3⟩ (.cons [m₁, m₂] .nil)) =
         pure (true, [((⟨3⟩, 99) :: m₁)]) := by
   intro find0 mark1
-  refine ⟨(evalRat_progOneCoin m₁ (.inl rfl)).2.2.2.1,
-    (evalRat_progOneCoin m₁ (.inl rfl)).1,
-    (evalRat_progOneCoin m₂ (.inr rfl)).2.1,
-    (evalRat_progTwoCoin m₁ (.inl rfl)).1,
-    (evalRat_progTwoCoin m₂ (.inr rfl)).2.2.2.1,
+  have h1_12 : (ProbComp.eval
+      (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
+        12).toReal = 1 / 2 := by
+    rw [← ProbComp.coe_evalRat_eq_toReal_eval, evalRat_progOneCoin_m1.1]; norm_num
+  have h1_22 : (ProbComp.eval
+      (progOneCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
+        22).toReal = 1 / 2 := by
+    rw [eval_transfer_eq progOneCoin progOneCoin_usesKeyOrd 22,
+      ← ProbComp.coe_evalRat_eq_toReal_eval, evalRat_progOneCoin_m1.2.1]; norm_num
+  have h2_1012 : (ProbComp.eval
+      (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₁ .nil))
+        1012).toReal = 1 / 4 := by
+    rw [← ProbComp.coe_evalRat_eq_toReal_eval, evalRat_progTwoCoin_m1.1]; norm_num
+  have h2_2022 : (ProbComp.eval
+      (progTwoCoin.eval testInterp (.coinOnly testSmpInterp) (.cons m₂ .nil))
+        2022).toReal = 1 / 4 := by
+    rw [eval_transfer_eq progTwoCoin progTwoCoin_usesKeyOrd 2022,
+      ← ProbComp.coe_evalRat_eq_toReal_eval, evalRat_progTwoCoin_m1.2.1]; norm_num
+  exact ⟨h1_12, h1_22, h2_1012, h2_2022,
     by simp [find0, Comp.eval, Expr.eval, Expr.v0, Env.get, List.findM?_eq_findSomeM?], rfl⟩
 
 /-! ## 4. Open-Environment (`Γ ≠ []`) Parametric Congruence -/

@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.CostedIR.Comp
 public import CslibFrontier.Computability.CostedIR.SemEquiv
 import CslibFrontier.Foundations.Control.Monad.FindM
 import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 
@@ -32,10 +34,11 @@ word width, or register realization (`#2205`):
    quotient `toSemQuot?` (automatic whenever all sampler domains and codomains satisfy
    `Ty.mapFree = true`, via `SampMapCompatible.of_mapFree`).
 2. **Quotiented values (`WFVal`, `semQuotSetoid`, `SemQuot`, `toSemQuot?`, `ofSemQuotOpt`):**
-   `SemQuot OI keyOrd t` quotients well-formed values by `SemEquiv`, and `toSemQuot?` injects
-   well-formed values into `Option (SemQuot OI keyOrd t)`. On map-free types, `ofSemQuotOpt`
-   projects `Option (SemQuot OI keyOrd t)` back to `t.denote S`, giving distribution equality for
-   Boolean predicates (`bool_pmf_eq_of_toSemQuot`).
+   `SemQuot OI keyOrd t` quotients well-formed values by `SemEquiv`, and `toSemQuot?` is the
+   quotient map on well-formed values into `Option (SemQuot OI keyOrd t)`, identifying distinct
+   well-formed association lists that represent the same finite map (and returning `none` off
+   `WellFormedVal`). Specializing `toSemQuot?` to a map-free type makes it injective, with left
+   inverse `ofSemQuotOpt` (`bool_pmf_eq_of_toSemQuot`).
 3. **Well-formedness and annotation congruence (`Comp.eval_wellFormed`,
    `Comp.pureEval?_congr_envEquiv`, `Comp.costAt_congr_envEquiv`,
    `Comp.queriesAt_congr_envEquiv`):** every `Comp.UsesKeyOrd` coin-only program maps well-formed
@@ -57,8 +60,8 @@ annotations from `Comp.lean`.
 * `Cslib.Computability.CostedIR.Comp.UsesKeyOrd`: syntactic comparator admissibility on `Comp`.
 * `Cslib.Computability.CostedIR.WFVal`, `Cslib.Computability.CostedIR.semQuotSetoid`,
   `Cslib.Computability.CostedIR.SemQuot`, `Cslib.Computability.CostedIR.toSemQuot?`,
-  `Cslib.Computability.CostedIR.ofSemQuotOpt`: `SemEquiv` quotient of well-formed values and its
-  injection/projection maps.
+  `Cslib.Computability.CostedIR.ofSemQuotOpt`: `SemEquiv` quotient of well-formed values, its
+  quotient map `toSemQuot?`, and its map-free left inverse `ofSemQuotOpt`.
 * `Cslib.Computability.CostedIR.SampMapCompatible`: semantic well-formedness and quotient-congruence
   contract for coin-only samplers.
 
@@ -142,7 +145,10 @@ structure WFVal {B : Type} {S : SortInterp B} {O : OpSig B}
     (OI : OpsInterp S O) (keyOrd : (k : Ty B) → Option (MapKeyOrd O k)) (t : Ty B) : Type :=
   Quotient (semQuotSetoid OI keyOrd t)
 
-/-- Injects a value into `Option (SemQuot OI keyOrd t)` when it satisfies `WellFormedVal`. -/
+/-- Quotient map on well-formed values into `Option (SemQuot OI keyOrd t)`, identifying distinct
+well-formed association lists that represent the same finite map (and returning `none` off
+`WellFormedVal`). It becomes injective when specialized to a map-free type (`ofSemQuotOpt`,
+`bool_pmf_eq_of_toSemQuot`). -/
 @[expose] noncomputable def toSemQuot? {B : Type} {S : SortInterp B} {O : OpSig B}
     (OI : OpsInterp S O) (keyOrd : (k : Ty B) → Option (MapKeyOrd O k)) (t : Ty B)
     (v : t.denote S) : Option (SemQuot OI keyOrd t) :=
@@ -261,12 +267,9 @@ theorem wellFormed_iterate {B : Type} {S : SortInterp B} {O : OpSig B}
     (hstep : ∀ s, WellFormedVal OI keyOrd t s →
       ∀ s' ∈ (step s).support, WellFormedVal OI keyOrd t s') :
     ∀ (n : ℕ) (s : t.denote S), WellFormedVal OI keyOrd t s →
-      ∀ y ∈ (OracleComp.iterate n step s).support, WellFormedVal OI keyOrd t y
-  | 0, s, hs, y, hy => (OracleComp.eq_of_mem_supportWith_pure hy) ▸ hs
-  | n + 1, s, hs, y, hy => by
-    rw [OracleComp.iterate_succ_bind, OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨s', hs', hy'⟩ := hy
-    exact wellFormed_iterate hstep n s' (hstep s hs s' hs') y hy'
+      ∀ y ∈ (OracleComp.iterate n step s).support, WellFormedVal OI keyOrd t y :=
+  fun _ _ hs y hy => OracleComp.iterate_invariant (fun _ => WellFormedVal OI keyOrd t) hs
+    (fun _ s' _ hs' next hnext => hstep s' hs' next hnext) y hy
 
 /-- `List.mapM` preserves `WellFormedVal` when its step function does. -/
 theorem wellFormed_mapM {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -274,21 +277,15 @@ theorem wellFormed_mapM {B : Type} {S : SortInterp B} {O : OpSig B}
     {f : t.denote S → ProbComp (u.denote S)}
     (hf : ∀ x, WellFormedVal OI keyOrd t x → ∀ y ∈ (f x).support, WellFormedVal OI keyOrd u y) :
     ∀ (xs : List (t.denote S)), WellFormedVal OI keyOrd (.list t) xs →
-      ∀ ys ∈ (xs.mapM f).support, WellFormedVal OI keyOrd (.list u) ys
-  | [], _, ys, hy => by
-    rw [List.mapM_nil] at hy
-    rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    exact fun _ h => nomatch h
-  | a :: xs, hxs, ys, hy => by
-    rw [List.mapM_cons, OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨b, hb, hy⟩ := hy
-    rw [OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨bs, hbs, hy⟩ := hy
-    rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    intro y hy'
-    rcases List.mem_cons.1 hy' with rfl | hy'
-    · exact hf a (hxs a List.mem_cons_self) y hb
-    · exact wellFormed_mapM hf xs (fun z hz => hxs z (List.mem_cons_of_mem _ hz)) bs hbs y hy'
+      ∀ ys ∈ (xs.mapM f).support, WellFormedVal OI keyOrd (.list u) ys := by
+  intro xs hxs ys hys y hy
+  have hrel := (ProbComp.mem_support_mapM_iff f xs ys).1 (by rwa [ProbComp.support_eval])
+  obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hy
+  have hi : i.val < xs.length := hrel.length_eq.symm ▸ i.isLt
+  have hsup : ys.get i ∈ (f (xs.get ⟨i.val, hi⟩)).support := by
+    rw [← ProbComp.support_eval]
+    simpa using hrel.get hi i.isLt
+  exact hf _ (hxs _ (List.get_mem _ ⟨i.val, hi⟩)) _ hsup
 
 /-- `consumeFirstML` preserves `WellFormedVal` when its marker function does. -/
 theorem wellFormed_consumeFirstML {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -296,28 +293,14 @@ theorem wellFormed_consumeFirstML {B : Type} {S : SortInterp B} {O : OpSig B}
     {p : t.denote S → ProbComp Bool} {mk : t.denote S → t.denote S}
     (hmk : ∀ x, WellFormedVal OI keyOrd t x → WellFormedVal OI keyOrd t (mk x)) :
     ∀ (xs : List (t.denote S)), WellFormedVal OI keyOrd (.list t) xs →
-      ∀ r ∈ (consumeFirstML p mk xs).support, WellFormedVal OI keyOrd (.prod .bool (.list t)) r
-  | [], _, r, hr => by
-    simp only [consumeFirstML] at hr
-    rw [OracleComp.eq_of_mem_supportWith_pure hr]
-    exact ⟨trivial, fun _ h => nomatch h⟩
-  | a :: xs, hxs, r, hr => by
-    simp only [consumeFirstML, OracleComp.mem_supportWith_bind_iff] at hr
-    obtain ⟨b, _, hr⟩ := hr
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hr
-    · rw [OracleComp.mem_supportWith_bind_iff] at hr
-      obtain ⟨r', hr', hr⟩ := hr
-      rw [OracleComp.eq_of_mem_supportWith_pure hr]
-      have ih := wellFormed_consumeFirstML hmk xs
-        (fun z hz => hxs z (List.mem_cons_of_mem _ hz)) r' hr'
-      exact ⟨trivial, fun y hy => by
-        rcases List.mem_cons.1 hy with hya | hy
-        · rw [hya]; exact hxs a List.mem_cons_self
-        · exact ih.2 y hy⟩
-    · rw [OracleComp.eq_of_mem_supportWith_pure hr]
-      exact ⟨trivial, fun y hy => by
-        rcases List.mem_cons.1 hy with rfl | hy
-        exacts [hmk a (hxs a List.mem_cons_self), hxs y (List.mem_cons_of_mem _ hy)]⟩
+      ∀ r ∈ (consumeFirstML p mk xs).support,
+        WellFormedVal OI keyOrd (.prod .bool (.list t)) r := by
+  intro xs hxs r hr
+  obtain ⟨_, hmem⟩ := mem_support_consumeFirstML hr
+  refine ⟨trivial, fun y hy => ?_⟩
+  rcases hmem y hy with h | ⟨x, hx, rfl⟩
+  · exact hxs y h
+  · exact hmk x (hxs x hx)
 
 /-- `List.foldlM` preserves `WellFormedVal` when its step function does. -/
 theorem wellFormed_foldlM {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -327,13 +310,10 @@ theorem wellFormed_foldlM {B : Type} {S : SortInterp B} {O : OpSig B}
       ∀ acc' ∈ (f acc x).support, WellFormedVal OI keyOrd u acc') :
     ∀ (xs : List (t.denote S)) (z : u.denote S),
       WellFormedVal OI keyOrd (.list t) xs → WellFormedVal OI keyOrd u z →
-      ∀ y ∈ (xs.foldlM f z).support, WellFormedVal OI keyOrd u y
-  | [], z, _, hz, y, hy => (OracleComp.eq_of_mem_supportWith_pure hy) ▸ hz
-  | a :: xs, z, hxs, hz, y, hy => by
-    rw [List.foldlM_cons, OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨acc', ha', hy⟩ := hy
-    exact wellFormed_foldlM hf xs acc' (fun e he => hxs e (List.mem_cons_of_mem _ he))
-      (hf z a hz (hxs a List.mem_cons_self) acc' ha') y hy
+      ∀ y ∈ (xs.foldlM f z).support, WellFormedVal OI keyOrd u y :=
+  fun xs z hxs hz y hy => OracleComp.foldlM_invariant (possible := fun _ => Set.univ) (f := f)
+    (xs := xs) (init := z) (fun _ b => WellFormedVal OI keyOrd u b) hz
+    (fun _ acc x hx hacc acc' hacc' => hf acc x hacc (hxs x hx) acc' hacc') y hy
 
 /-- Every output in the support of `c.eval OI (IfaceInterp.coinOnly SI) ρ` is `WellFormedVal`. -/
 theorem Comp.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B} {X : SampSig B}
