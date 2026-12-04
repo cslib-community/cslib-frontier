@@ -162,12 +162,10 @@ minimal period 40. -/
 example : Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 ∧
     ∀ q, 0 < q → q < 40 →
       ¬ Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) q := by
-  constructor
-  · intro n
-    have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num) n
+  refine ⟨?_, fun q hq hq' hper => ?_⟩
+  · have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num)
     rwa [show MASH.period 4 (10 / Nat.gcd 1 10) = 40 by decide +kernel] at this
-  · intro q hq hq' hper
-    have h : ∀ q < 40, 0 < q → ∃ n < 40,
+  · have h : ∀ q < 40, 0 < q → ∃ n < 40,
         (mashOut 10 1 4 80).getD (n + q) 0 ≠ (mashOut 10 1 4 80).getD n 0 := by
       decide +kernel
     obtain ⟨n, hn, hne⟩ := h q hq' hq
@@ -204,18 +202,6 @@ example : runOutput (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩] 10 = -1
     runOutput (MASH.step 10) (fun _ => 8) [⟨0, 0⟩, ⟨4, 0⟩, ⟨9, 0⟩, ⟨4, 0⟩] 7 = 8 := by
   decide +kernel
 
-/-- An output of the reset run with constant input `F` repeats with period
-`MASH.period k (M / gcd F M)`, so it equals an output of an earlier cycle. -/
-theorem runOutput_mod {M F k : ℕ} (hM : 0 < M) (hk : 1 ≤ k) (n : ℕ) :
-    runOutput (MASH.step M) (fun _ => F) (MASH.reset k) n =
-      runOutput (MASH.step M) (fun _ => F) (MASH.reset k)
-        (n % MASH.period k (M / Nat.gcd F M)) := by
-  set P := MASH.period k (M / Nat.gcd F M)
-  conv_lhs => rw [← Nat.mod_add_div n P]
-  induction n / P with
-  | zero => simp
-  | succ q ih => rw [mul_add, mul_one, ← add_assoc, MASH.output_add_period hM F hk, ih]
-
 /-- From the reset state with `M = 10`, the outputs of orders 3 and 4 stay in `[−2, 3]` and
 `[−5, 5]` for every numerator `F < 10` and every cycle: narrower than the bounds `[−3, 4]` and
 `[−7, 8]` over all seeds. -/
@@ -228,8 +214,8 @@ example (F : ℕ) (hF : F < 10) (n : ℕ) :
       runOutput (MASH.step 10) (fun _ => F) (MASH.reset 3) m ∈ Set.Icc (-2 : ℤ) 3 ∧
         runOutput (MASH.step 10) (fun _ => F) (MASH.reset 4) m ∈ Set.Icc (-5 : ℤ) 5 := by
     decide +kernel
-  rw [runOutput_mod (by norm_num) (by norm_num) n,
-    runOutput_mod (k := 4) (by norm_num) (by norm_num) n]
+  rw [← (MASH.output_add_period (M := 10) (by norm_num) F (k := 3) (by norm_num)).map_mod_nat n,
+    ← (MASH.output_add_period (M := 10) (by norm_num) F (k := 4) (by norm_num)).map_mod_nat n]
   have hpos : ∀ k, 0 < MASH.period k (10 / Nat.gcd F 10) := by
     intro k
     exact Nat.mul_pos (Nat.div_pos (Nat.gcd_le_right _ (by norm_num))

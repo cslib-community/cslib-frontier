@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.ValidProg
@@ -74,17 +75,18 @@ private def packOutStepGenProg :
     (HashParams × ℕ) × (ℕ × ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ × ℕ)
   | ((hp, scratchBase), (m, out, remB, sh)) => do
     let limb ← Memory.read (scratchBase + m)
-    let c := hpC hp
-    if 0 < remB then
-      if c < remB then
-        let part := (limb &&& hpMaskC hp) <<< sh
-        pure (m + 1, out ^^^ part, remB - c, sh + c)
-      else
-        let mask := (1 <<< remB) - 1
-        let part := (limb &&& mask) <<< sh
-        pure (m + 1, out ^^^ part, 0, sh + remB)
+    let c ← pure (hpC hp)
+    let maskC ← pure (hpMaskC hp)
+    let out' ← MaskedLimbInsert.insertMaskedLimbProg ⟨c, maskC, remB, sh, out, limb⟩
+    let m' ← pure (m + 1)
+    if remB < c then
+      let sh' ← pure (sh + remB)
+      let zeroV ← pure 0
+      pure (m', out', zeroV, sh')
     else
-      pure (m + 1, out, 0, sh)
+      let remB' ← pure (remB - c)
+      let sh' ← pure (sh + c)
+      pure (m', out', remB', sh')
 
 private def PackOutStepPre (w : ℕ) :
     (HashParams × ℕ) × (ℕ × ℕ × ℕ × ℕ) → Memory.State → Prop
@@ -97,42 +99,23 @@ private theorem realizesBounded_packOutStepGen :
     RealizesBounded .exact packOutStepGenProg
       (WordEncoding.encode (α := (HashParams × ℕ) × (ℕ × ℕ × ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ)) PackOutStepPre (fun _ _ => 0) := by
-  realize
-  all_goals (
+  unfold packOutStepGenProg
+  realize [MaskedLimbInsert.realizesBounded_insertMaskedLimb]
+  all_goals
     rcases d with ⟨⟨hp, scratchBase⟩, ⟨m, out, remB, sh⟩⟩
     obtain ⟨w₀, b, b', k, hb'_le, hc_lt, rfl, hfr_s, hm_lt, hout_lt, hrem_le, hsum⟩ := h
-    dsimp only [hpC_mk, hpMaskC_mk] at *
-    dsimp only [accWords, prodWords, scratchWords] at *
+    dsimp only [hpC_mk, hpMaskC_mk, accWords, prodWords, scratchWords] at *
     have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
     have hw_lt : Fits w w := Nat.lt_two_pow_self
-    have hpow2c : Fits w (2 ^ (2 * rChunk w₀ b b')) := Nat.pow_lt_pow_right one_lt_two hc_lt
-    have hpowc : Fits w (2 ^ rChunk w₀ b b') :=
-      hpow2c.of_le (Nat.pow_le_pow_right two_pos (by omega)))
-  all_goals try omega
-  all_goals try exact hmem.frontier_fits.of_le (by omega)
-  all_goals try exact hw_lt.of_le (by omega)
-  all_goals (try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow))
-  all_goals (try
-    have hrem_lt_w : remB < w := by omega
-    rw [Nat.shiftLeft_eq, one_mul]; exact Nat.pow_lt_pow_right one_lt_two hrem_lt_w)
-  all_goals (try
-    have hpart : (s.mem (scratchBase + m) &&& (2 ^ rChunk w₀ b b' - 1)) <<< sh < 2 ^ w := by
-      rw [Nat.shiftLeft_eq]
-      calc (s.mem (scratchBase + m) &&& (2 ^ rChunk w₀ b b' - 1)) * 2 ^ sh
-          < 2 ^ rChunk w₀ b b' * 2 ^ sh :=
-            Nat.mul_lt_mul_of_pos_right (Nat.and_two_pow_sub_one_lt _ _) (Nat.two_pow_pos sh)
-        _ = 2 ^ (rChunk w₀ b b' + sh) := (pow_add 2 _ sh).symm
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-    first | exact hpart | exact Nat.xor_lt_two_pow hout_lt hpart)
-  all_goals (
-    have hpart : (s.mem (scratchBase + m) &&& ((1 <<< remB) - 1)) <<< sh < 2 ^ w := by
-      rw [Nat.shiftLeft_eq 1 remB, one_mul, Nat.shiftLeft_eq]
-      calc (s.mem (scratchBase + m) &&& (2 ^ remB - 1)) * 2 ^ sh
-          < 2 ^ remB * 2 ^ sh :=
-            Nat.mul_lt_mul_of_pos_right (Nat.and_two_pow_sub_one_lt _ remB) (Nat.two_pow_pos sh)
-        _ = 2 ^ (remB + sh) := (pow_add 2 remB sh).symm
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-    first | exact hpart | exact Nat.xor_lt_two_pow hout_lt hpart)
+    first
+    | exact ⟨rfl, by
+        dsimp only
+        omega, fun hpos => by
+        dsimp only at hpos ⊢
+        omega⟩
+    | exact hmem.frontier_fits.of_le (by omega)
+    | exact hw_lt.of_le (by omega)
+    | omega
 
 private theorem packOutLoop_spec {w w₀ b b' k scratchBase evalVal : ℕ} {s₀ : Memory.State}
     (hb'_le : b' ≤ w) (hc_lt : 2 * rChunk w₀ b b' < w)
@@ -149,6 +132,7 @@ private theorem packOutLoop_spec {w w₀ b b' k scratchBase evalVal : ℕ} {s₀
     ((Memory.spec 0).clientResult s₀ prog).2.1 = evalVal &&& (2 ^ b' - 1) := by
   intro hp prog
   have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
+  have hc_pos : 0 < rChunk w₀ b b' := reducedChunkBits_pos _
   dsimp only [accWords, prodWords, scratchWords] at *
   let inv (m : ℕ) (st : ℕ × ℕ × ℕ × ℕ) (s : Memory.State) : Prop :=
     s₀ = s ∧ (m, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
@@ -157,75 +141,66 @@ private theorem packOutLoop_spec {w w₀ b b' k scratchBase evalVal : ℕ} {s₀
     iterate_spec packOutStepGenProg PackOutStepPre w (hp, scratchBase) 1 (rLimbs w₀ b b') inv
       (fun _ => False)
       (fun m hm st s ⟨hs_eq, hst⟩ => by
-        subst hs_eq; subst hst
+        subst hs_eq
+        subst hst
         have hout_lt :
             (packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1)) <
               2 ^ w :=
           (Nat.and_two_pow_sub_one_lt _ b').trans_le (Nat.pow_le_pow_right two_pos hb'_le)
+        have hst_step : (Memory.spec 0).clientState s₀ (packOutStepGenProg ((hp, scratchBase),
+            (m, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
+              b' - m * rChunk w₀ b b', min b' (m * rChunk w₀ b b')))) = s₀ := by
+          dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
+          simp only [pure_bind]
+          rw [StateTransitionSpec.clientState_bind,
+            show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
+            StateTransitionSpec.clientState_bind, MaskedLimbInsert.clientState_insertMaskedLimbProg]
+          split_ifs <;> rfl
         refine ⟨⟨w₀, b, b', k, hb'_le, hc_lt, rfl, hfr_s, hm, hout_lt, Nat.sub_le _ _, by omega⟩,
-          ?_, ?_, ?_, fun _ _ => ?_, ?_, ?_⟩
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]; valid_prog; omega
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]; prog_cost
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]; split_ifs <;> rfl
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]; split_ifs <;> rfl
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]; split_ifs <;> rfl
+          ?_, ?_, by rw [hst_step], fun _ _ => by rw [hst_step], hst_step.symm, ?_⟩
         · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
-          rw [StateTransitionSpec.clientResult_bind]
-          have hread_res : (Memory.spec 0).clientResult s₀ (Memory.read (scratchBase + m)) =
-              s₀.mem (scratchBase + m) := rfl
-          rw [hread_res]
-          by_cases hrem : 0 < b' - m * rChunk w₀ b b'
-          · simp only [hrem, ↓reduceIte]
-            have hm_lt_b : m * rChunk w₀ b b' < b' := by omega
-            have hmin_sh : min b' (m * rChunk w₀ b b') = reducedOutShift (
-              rChunk w₀ b b') b' m := by
-              dsimp only [reducedOutShift]; rw [ite_eq_left hm_lt_b]; omega
-            by_cases hlt : rChunk w₀ b b' < b' - m * rChunk w₀ b b'
-            · simp only [hlt, ↓reduceIte]
-              change _ = (m + 1, (packLimbs (rChunk w₀ b b') m (getLimb (
-                rChunk w₀ b b') evalVal) &&&
-                (2 ^ b' - 1)) ^^^ ((s₀.mem (scratchBase + m) &&&
-                  (2 ^ rChunk w₀ b b' - 1)) <<< min b' (m * rChunk w₀ b b')),
-                b' - m * rChunk w₀ b b' - rChunk w₀ b b',
-                min b' (m * rChunk w₀ b b') + rChunk w₀ b b')
-              have hmask_eq : 2 ^ rChunk w₀ b b' - 1 = reducedOutMask (rChunk w₀ b b') b' m := by
-                dsimp only [reducedOutMask]; rw [Nat.min_eq_left (le_of_lt hlt)]
-              rw [hacc₀ m hm, hmask_eq, hmin_sh, ← packLimbs_and_mask_succ, Nat.succ_mul]
-              refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-              · dsimp only; omega
-              · dsimp only [reducedOutShift]; rw [ite_eq_left hm_lt_b, Nat.min_eq_right (by omega)]
-            · simp only [hlt, ↓reduceIte]
-              change _ = (m + 1, (packLimbs (rChunk w₀ b b') m (getLimb (
-                rChunk w₀ b b') evalVal) &&&
-                (2 ^ b' - 1)) ^^^ ((s₀.mem (scratchBase + m) &&&
-                  ((1 <<< (b' - m * rChunk w₀ b b')) - 1)) <<< min b' (m * rChunk w₀ b b')),
-                0, min b' (m * rChunk w₀ b b') + (b' - m * rChunk w₀ b b'))
-              have hmask_eq :
-                  (1 <<< (b' - m * rChunk w₀ b b')) - 1 = reducedOutMask (
-                    rChunk w₀ b b') b' m := by
-                dsimp only [reducedOutMask]
-                rw [Nat.shiftLeft_eq, one_mul, Nat.min_eq_right (by omega)]
-              rw [hacc₀ m hm, hmask_eq, hmin_sh, ← packLimbs_and_mask_succ, Nat.succ_mul]
-              refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-              · dsimp only; omega
-              · dsimp only [reducedOutShift]; rw [ite_eq_left hm_lt_b, Nat.min_eq_left (by omega)]
-                omega
-          · simp only [hrem, ↓reduceIte]
-            change _ = (m + 1, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&&
-              (2 ^ b' - 1), 0, min b' (m * rChunk w₀ b b'))
-            have hmask0 : reducedOutMask (rChunk w₀ b b') b' m = 0 := by
-              dsimp only [reducedOutMask]
-              rw [show min (rChunk w₀ b b') (b' - m * rChunk w₀ b b') = 0 by omega]; rfl
-            have hsucc :
-                packLimbs (rChunk w₀ b b') (m + 1) (getLimb (rChunk w₀ b b') evalVal) &&&
-                  (2 ^ b' - 1) =
-                packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&&
-                  (2 ^ b' - 1) := by
-              rw [packLimbs_and_mask_succ, hmask0, Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero]
-            rw [hsucc, Nat.succ_mul]
+          simp only [pure_bind]
+          rw [validHistory_bind']
+          refine ⟨⟨show scratchBase + m < s₀.frontier by omega, trivial⟩, ?_⟩
+          rw [show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
+            validHistory_bind']
+          refine ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, ?_⟩
+          split_ifs <;> trivial
+        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
+          simp only [pure_bind, memoryCost_bind', MaskedLimbInsert.memoryCost_insertMaskedLimbProg]
+          change 1 + (0 + _) ≤ 1
+          split_ifs <;> simp only [memoryCost_pure, Nat.add_zero, le_rfl]
+        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
+          simp only [pure_bind]
+          rw [StateTransitionSpec.clientResult_bind,
+            show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
+            StateTransitionSpec.clientResult_bind,
+            MaskedLimbInsert.clientState_insertMaskedLimbProg,
+            MaskedLimbInsert.clientResult_insertMaskedLimbProg]
+          change _ = (Memory.spec 0).clientResult s₀
+            (if b' - m * rChunk w₀ b b' < rChunk w₀ b b' then _ else _)
+          have hread : (Memory.spec 0).clientResult s₀ (Memory.read (scratchBase + m)) =
+              getLimb (rChunk w₀ b b') evalVal m := hacc₀ m hm
+          have hins := MaskedLimbInsert.insertMaskedLimb_packLimbs_and_mask
+            (c := rChunk w₀ b b') (b' := b') (m := m) (sh := min b' (m * rChunk w₀ b b'))
+            (f := getLimb (rChunk w₀ b b') evalVal) (fun hpos => Nat.min_eq_right (by omega))
+          split_ifs with hlt
+          · change _ = (m + 1, _, 0, min b' (m * rChunk w₀ b b') + (b' - m * rChunk w₀ b b'))
+            rw [hread, hins, Nat.succ_mul]
             refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-            · dsimp only; omega
-            · dsimp only; rw [Nat.min_eq_left (by omega), Nat.min_eq_left (by omega)])
+            · dsimp only
+              omega
+            · dsimp only
+              rw [Nat.min_eq_left (by omega)]
+              omega
+          · change _ = (m + 1, _, b' - m * rChunk w₀ b b' - rChunk w₀ b b',
+              min b' (m * rChunk w₀ b b') + rChunk w₀ b b')
+            rw [hread, hins, Nat.succ_mul]
+            refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
+            · dsimp only
+              omega
+            · dsimp only
+              rw [Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)])
       (0, 0, b', 0) s₀ ⟨rfl, by simp only [packLimbs, Nat.zero_and, Nat.zero_mul, Nat.sub_zero,
         Nat.min_eq_right (Nat.zero_le b')]⟩
   refine ⟨hsafe, hv, by simpa only [one_mul] using hcost, hs'_eq.symm, ?_⟩

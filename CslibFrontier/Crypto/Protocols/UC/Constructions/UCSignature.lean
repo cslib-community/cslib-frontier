@@ -25,9 +25,12 @@ This module defines the signature protocol `sigProtocol S` of a signature scheme
 `fsig` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`. In Canetti (2004,
 Cryptology ePrint Archive, Report 2003/239, Section 3) the protocol realizes the functionality
 exactly when `S` is existentially unforgeable under chosen-message attacks. This module proves
-two concrete steps of the "if" direction. Polynomial-time certificates for the simulator and the
-forger, the resulting `UC.Computational.EmulatesOn` realization and its converse, and a ledger
-invariant for `fsig` are tracked in #6043, #5293, and #8377 and are not part of this module.
+two concrete steps of the "if" direction. Polynomial-time certificates (`sigSimCertificate`,
+`sigCutForger`, `isOraclePPT_sigCutForger`), the forger comparison
+(`eval_eufCmaGame_sigCutForger`), and the profile-restricted `UC.Computational.EmulatesOn`
+realization and its converse (`sig_close`, `sig_emulatesOn`, `eufCma_of_emulatesOn`) are proved in
+the sibling `UCSignature.*` modules; the unrestricted ITM-model equivalence and a ledger
+invariant for `fsig` remain tracked in #5293 and #8377.
 
 The protocol is the scheduling machine `sigHybrid`, which keeps the request and result slots of
 `fsig`, over the private resource `sigResource S`, which holds a key pair of `S`. As in `fsig`, a
@@ -801,9 +804,12 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
 
 /-- Concrete step for an honest signer: the distinguishing advantage of every environment and
 adversary between the signature protocol and `fsig` with the black-box simulator is at most the
-probability that `ucForger` wins the chosen-message forgery experiment of `S`. That `ucForger` is
-efficient when the environment and the adversary are (and the resulting computational UC emulation
-statement) is tracked in #6043 and #5293 and is not proved here. -/
+probability that `ucForger` wins the chosen-message forgery experiment of `S`. Under
+`SigReplyFit`, `eval_eufCmaGame_sigCutForger` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ForgerComparison.lean` equates that
+probability with that of the strict oracle PPT forger `sigCutForger`
+(`isOraclePPT_sigCutForger`), yielding `sig_close` and `sig_emulatesOn` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean`. -/
 theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR)

@@ -116,7 +116,7 @@ private def offset (a : α) : ℕ → ℕ
 /-- Framed current frame and optional reply, followed by the read-only input. -/
 abbrev encBodyInput (ea : α ↪ List Bool) (ej : J ↪ List Bool) (er : R ↪ List Bool)
     (eb : β ↪ List Bool) :=
-  encProd (encProd (encFrame J R ej er) (encOption eb)) ea
+  encProd (encProd (encFrame J R ej er) (encSilentOption eb)) ea
 
 /-- One tag followed by a pair of saved and child frames, or by the returned value. -/
 abbrev encBodyOutput (ej : J ↪ List Bool) (er : R ↪ List Bool) (eb : β ↪ List Bool) :=

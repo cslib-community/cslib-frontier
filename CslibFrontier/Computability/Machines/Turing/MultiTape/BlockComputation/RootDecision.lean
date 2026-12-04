@@ -82,7 +82,7 @@ variable [Finite Q]
 
 /-- Root classification is native in space linear in the actual stored word and binary width. -/
 theorem classify_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (classify k e) encArgs (encOption encBool)
+    ComputableInSpace (classify k e) encArgs (encSilentOption encBool)
       (fun a => (encArgs a).length) := by
   classical
   have hb := fst encNat encBits
@@ -105,10 +105,11 @@ theorem classify_inSpace (e : Q ≃ Fin s) :
     (budget_prod hw (budget_natSucc hoffset))
   have haccept := budget_finite (encC := encBool)
     (fun pair : Bool × Bool => pair.1 && !pair.2) (budget_prod hfirst hsecond)
-  have hsome := budget_comp_linear (encC := encOption encBool)
+  have hsome := budget_comp_linear (encC := encSilentOption encBool)
     (of_inO (ComputableInDegree.optionSome (enc₁ := encBool)).inO_one) haccept
   have hnone :=
-    budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB := encOption encBool)
+    budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB :=
+      encSilentOption encBool)
       none
   refine (budget_ite hshape hnone
     (budget_ite htag (budget_ite hhalt hsome hnone) hnone)).of_enc_eq fun ⟨b, word⟩ => ?_
