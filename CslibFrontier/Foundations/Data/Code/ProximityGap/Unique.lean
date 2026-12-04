@@ -565,25 +565,6 @@ private lemma resultant_degree_collapse {n k e d aX bX cX aZ bZ sCard iCard : �
   rw [hbX_zero, mul_zero] at hbZ_le
   exact ⟨hbX_zero, Nat.eq_zero_of_le_zero hbZ_le⟩
 
-/-- Symmetric `natDegree` bound on `f : F[X][Y]` from specializations `f(w) = g(w) * p` on a set
-`W` exceeding `deg_Z(f)`. -/
-private lemma natDegree_le_of_map_eval_eq_mul {f g : F[X][Y]} {m : ℕ} {W : Finset F}
-    (hW_deg : (Bivariate.swap f).natDegree < W.card)
-    (hmap : ∀ w ∈ W, ∃ p : F[X], p.natDegree ≤ m ∧
-      f.map (evalRingHom w) = g.map (evalRingHom w) * p) :
-    f.natDegree ≤ m + g.natDegree :=
-  natDegree_le_iff_coeff_eq_zero.2 fun t ht =>
-    eq_zero_of_degree_lt_of_eval_finset_eq_zero W (by
-      by_cases h0 : f.coeff t = 0
-      · rw [h0, degree_zero]; exact WithBot.bot_lt_coe _
-      · rw [degree_eq_natDegree h0, Nat.cast_lt]
-        exact (Bivariate.natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
-      obtain ⟨p, hp, hfw⟩ := hmap w hw
-      have hc : (f.coeff t).eval w = (g.map (evalRingHom w) * p).coeff t := by
-        simpa only [coeff_map, coe_evalRingHom] using congrArg (fun q : F[X] => q.coeff t) hfw
-      exact hc ▸ coeff_eq_zero_of_natDegree_lt
-        ((natDegree_mul_le.trans (Nat.add_le_add natDegree_map_le hp)).trans_lt (by omega))
-
 private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     {α : ι → F} {e k d : ℕ} (hα : Function.Injective α)
     (he : 2 * e + k ≤ Fintype.card ι) (hd : 1 ≤ d) (he1 : 1 ≤ e) (hk1 : 1 ≤ k)
@@ -632,7 +613,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     exact ⟨Pz, hPz_le, (mul_left_cancel₀ hgz_ne (by simpa only [mul_left_comm] using hABz)).trans
       (mul_comm _ _)⟩
   have haX_le : A₀.natDegree ≤ k - 1 + B₀.natDegree :=
-    natDegree_le_of_map_eval_eq_mul (haZ_raw.trans_lt hde_lt_S) hslice₀
+    Bivariate.natDegree_le_of_map_eval_eq_mul (haZ_raw.trans_lt hde_lt_S) hslice₀
   let I : Finset ι := Finset.univ.filter fun i => g.eval (C (α i)) ≠ 0
   have hI_card : Fintype.card ι - g.natDegree ≤ I.card :=
     card_filter_eval_ne_zero_ge (C_injective.comp hα) hg_ne
@@ -645,7 +626,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     exact (mul_left_cancel₀ (mem_filter.1 hi).2 (by simpa only [mul_left_comm] using h1)).trans
       (mul_comm _ _)
   have haZ_le : (Bivariate.swap A₀).natDegree ≤ d + (Bivariate.swap B₀).natDegree :=
-    natDegree_le_of_map_eval_eq_mul (by
+    Bivariate.natDegree_le_of_map_eval_eq_mul (by
       rw [Bivariate.swap_swap_apply, card_image_of_injective _ hα]; omega) hI_map
   have hres_X := Bivariate.card_mul_natDegree_le_of_isRelPrime_resultant hrel hB₀_ne haX_le
     (Bivariate.natDegree_coeff_le_natDegree_swap A₀)

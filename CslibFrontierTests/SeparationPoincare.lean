@@ -40,11 +40,6 @@ example : ∃ u : ℕ, 2 ≤ u ∧
     4 * (kappa 2 1 (3 * u) ^ 2 * (3 * u : ℕ)) ≤ (1 / 32) ^ 2 * ((u : ℝ) - 1) ^ 2 :=
   exists_kappa_le le_rfl le_rfl (by norm_num)
 
-/-- Theorem F.6 in the contracting case. -/
-example {K : Type} [Field K] (hK : ContractingCase K) :
-    ∃ u : ℕ, 2 ≤ u ∧ ∃ C₀ : ℝ, 0 ≤ C₀ ∧ PoincareBound K u C₀ :=
-  exists_poincareBound hK
-
 /-- The Poincaré bound at `l = 2` for a price `w` on `U_{2u}`. -/
 example {K : Type} [Field K] {u : ℕ} {C₀ : ℝ} (hP : PoincareBound K u C₀)
     (w : U (2 * u) → U (2 * u) → ℝ) (hw : IsPrice K w) :

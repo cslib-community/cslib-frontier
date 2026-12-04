@@ -84,7 +84,7 @@ private lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
     · obtain ⟨b, -, rfl⟩ : ∃ b ∈ y, eBit b = o := by
         have := List.mem_of_mem_head? h
         exact List.mem_map.mp (List.mem_of_mem_drop this)
-      cases b <;> simp only [encOption_some, List.length_cons, encUnary_apply,
+      cases b <;> simp only [encSilentOption_some, List.length_cons, encUnary_apply,
         List.length_replicate] <;> decide
 
 /-- **Honest configurations.** Along the simulation of the description of a machine within the

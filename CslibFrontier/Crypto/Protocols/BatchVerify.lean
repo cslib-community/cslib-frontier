@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -346,9 +347,7 @@ private theorem exists_ne_and_forall_smul_of_card_eq [Fintype G] (hcard : Fintyp
     ∃ i : Fin m, lhs i ≠ rhs i ∧ ∀ j : Fin m, ∃ c : ZMod q,
       lhs j - rhs j = c • (lhs i - rhs i) := by
   obtain ⟨i, hi⟩ := hbad
-  have hbij : Function.Bijective fun a : ZMod q => a • (lhs i - rhs i) :=
-    (Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨smul_left_injective (ZMod q) (sub_ne_zero.mpr hi), by rw [ZMod.card, hcard]⟩
+  have hbij := ZMod.smul_left_bijective_of_card_eq hcard (sub_ne_zero.mpr hi)
   exact ⟨i, hi, fun j => (hbij.surjective (lhs j - rhs j)).imp fun _ hc => hc.symm⟩
 
 /-- **Exact cardinality law in a prime-order cyclic group (`Fintype.card G = q`)**: if some claim

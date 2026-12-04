@@ -58,7 +58,7 @@ end Registers
 /-! ### A loop -/
 
 /-- The encoding of the requests: an index, or no request. -/
-noncomputable abbrev encQ : Option ℕ ↪ List Bool := encOption encNat
+noncomputable abbrev encQ : Option ℕ ↪ List Bool := encSilentOption encNat
 
 /-- A round: ask for a number, and add it. -/
 noncomputable def round : Proc (encProd encNat (encProd encNat encNat)) encQ encNat encNat :=
@@ -119,7 +119,7 @@ noncomputable def residue : Proc encB encB encNat encNat :=
   proc _ := residue
   leaf := fun (((q, _), s), _) => (q.2 % 2, s)
   par := fun ((q, _), _) => q
-  kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
+  kind_space := budget_ite (encB := encSilentOption (encFinite Unit)) (fst encBool encNat)
     (budget_const (some ())) (budget_const none)
   leaf_space := budget_prod (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
     leafRegs_space.snd'
@@ -142,20 +142,20 @@ theorem length_residue {n : ℕ} {z : residue.Z} {q : Bool × ℕ} (h : residue.
 /-- The length of the frames of the system of the loop. -/
 theorem length_residues {b : Bool} {n : ℕ} (z : Option (Σ _ : Unit, residue.Z)) {m : ℕ}
     (hz : ∀ u z', z = some ⟨u, z'⟩ → (residue.enc z').length ≤ m) :
-    (encProd encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
+    (encProd encB (encSilentOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
       ((b, n), z)).length ≤ 2 * (encNat n).length + m + 20 := by
   have hb : (encBool b).length = 1 := by cases b <;> rfl
-  have ho : (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
+  have ho : (encSilentOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
       z).length ≤ m + 10 := by
     rcases z with _ | ⟨u, z⟩
-    · simp [encOption_none]
+    · simp [encSilentOption_none]
     · have h₄ := length_encFinite_lt u
       rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
       have h₅ : (Cslib.Encoding.encSigma (encFinite Unit) (fun _ => residue.enc) ⟨u, z⟩).length =
         2 * (encFinite Unit u).length + 1 + (residue.enc z).length :=
           Cslib.Encoding.length_encSigma ..
       have := hz u z rfl
-      rw [encOption_some, List.length_cons, h₅]
+      rw [encSilentOption_some, List.length_cons, h₅]
       omega
   rw [length_encProd, length_encProd]
   dsimp only
@@ -229,7 +229,7 @@ abbrev encReq : Req ↪ List Bool := encProd encNat encNat
   par := fun ((q, _), _) => q
   kind_space := by
     have h := budget_ite (budget_natIsZero (fst encNat encNat))
-      (budget_const (encB := encOption (encFinite Unit)) none) (budget_const (some ()))
+      (budget_const (encB := encSilentOption (encFinite Unit)) none) (budget_const (some ()))
     exact h.of_enc_eq fun q => by simp
   leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
     (budget_const 1)) leafRegs_space.snd'
@@ -241,26 +241,26 @@ noncomputable abbrev encZ : (Σ _ : Unit, gate.Z) ↪ List Bool :=
 
 theorem length_gate (z : gate.Z) : (gate.enc z).length ≤ 10 := by
   change Unit ⊕ Bool × Option Unit at z
-  change (encSum encUnit (encProd encBool (encOption encUnit)) z).length ≤ 10
+  change (encSum encUnit (encProd encBool (encSilentOption encUnit)) z).length ≤ 10
   rcases z with z | ⟨b, _ | z⟩ <;>
-    simp [encSum_inl, encSum_inr, encOption_some, encOption_none]
+    simp [encSum_inl, encSum_inr, encSilentOption_some, encSilentOption_none]
 
 /-- The length of the frames of the depth `D`. -/
 theorem length_frame {D n i : ℕ} (hn : n ≤ D) (hi : i < 2 ^ D) (z : Option (Σ _ : Unit, gate.Z)) :
-    (encProd encReq (encOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
+    (encProd encReq (encSilentOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
   have h₁ : (encNat n).length ≤ D := (length_encNat_le_self n).trans hn
   have h₂ : (encNat i).length ≤ D := by
     rw [length_encNat_eq_size]
     exact Nat.size_le.2 hi
-  have hz : (encOption encZ z).length ≤ 25 := by
+  have hz : (encSilentOption encZ z).length ≤ 25 := by
     rcases z with _ | ⟨u, z⟩
-    · simp [encOption_none]
+    · simp [encSilentOption_none]
     · have h₃ := length_gate z
       have h₄ := length_encFinite_lt u
       rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
       have h₅ : (encZ ⟨u, z⟩).length = 2 * (encFinite Unit u).length + 1 + (gate.enc z).length :=
         Cslib.Encoding.length_encSigma ..
-      rw [encOption_some, List.length_cons, h₅]
+      rw [encSilentOption_some, List.length_cons, h₅]
       omega
   rw [length_encProd, length_encProd]
   dsimp only

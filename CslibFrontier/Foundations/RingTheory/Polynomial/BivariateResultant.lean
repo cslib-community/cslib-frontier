@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
+import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.GaussLemma
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
@@ -21,7 +22,8 @@ import Mathlib.RingTheory.Polynomial.Resultant.Basic
 For relatively prime bivariate polynomials, enough univariate specialization identities
 constrain the degrees of the denominator. The degree argument uses a padded Sylvester
 resultant and its vanishing multiplicities. Cancelling a common factor and counting its
-zero slices then gives global divisibility. This follows
+zero slices then gives global divisibility and a degree-bounded quotient that agrees with
+the supplied quotients wherever the denominator's specialization is nonzero. This follows
 [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 4.4 (§4.2) and Appendix D of the JACM version.
 -/
 
@@ -219,10 +221,10 @@ theorem isUnit_of_isRelPrime_of_slice_mul {f g : F[X][Y]} {a b : ℕ} (A B : Fin
   have hc0 : c ≠ 0 := fun h => hg (by rw [← hp, ← hc, h, C_0, C_0])
   exact hcg ▸ isUnit_C.2 (isUnit_C.2 (isUnit_iff_ne_zero.2 hc0))
 
-open Classical in
 /-- A nonzero bivariate polynomial vanishes identically on at most its inner degree many
 coefficient-wise specializations. A nonzero coefficient bounds the exceptional points. -/
-theorem card_sub_natDegree_swap_le_filter_map_ne_zero (A : Finset F) {p : F[X][Y]} (hp : p ≠ 0) :
+theorem card_sub_natDegree_swap_le_filter_map_ne_zero [DecidableEq F]
+    (A : Finset F) {p : F[X][Y]} (hp : p ≠ 0) :
     A.card - (swap p).natDegree ≤ (A.filter fun x => p.map (evalRingHom x) ≠ 0).card := by
   have hcoeff : p.coeff p.natDegree ≠ 0 := by
     rw [coeff_natDegree]
@@ -239,19 +241,20 @@ theorem card_sub_natDegree_swap_le_filter_map_ne_zero (A : Finset F) {p : F[X][Y
   change _ + (A.filter fun x => p.map (evalRingHom x) ≠ 0).card = A.card at hcount
   omega
 
+private theorem degree_budgets_lt_grid_sides {a b n m : ℕ}
+    (hsize : a * m + b * n < n * m) : a < n ∧ b < m := by
+  constructor <;> by_contra! h
+  · have := Nat.mul_le_mul_right m h
+    omega
+  · have := Nat.mul_le_mul_right n h
+    rw [Nat.mul_comm m n] at this
+    omega
+
 private theorem grid_budget_after_cancellation {a b n m x y n' m' : ℕ}
     (hsize : a * m + b * n < n * m) (hx : x ≤ a) (hy : y ≤ b)
     (hn' : n - x ≤ n') (hm' : m - y ≤ m') :
     (a - x) * m' + (b - y) * n' < n' * m' := by
-  have ha : a < n := by
-    by_contra! h
-    have := Nat.mul_le_mul_right m h
-    omega
-  have hb : b < m := by
-    by_contra! h
-    have := Nat.mul_le_mul_right n h
-    rw [Nat.mul_comm m n] at this
-    omega
+  obtain ⟨ha, hb⟩ := degree_budgets_lt_grid_sides hsize
   have hxn : x ≤ n := hx.trans ha.le
   have hym : y ≤ m := hy.trans hb.le
   zify [hx, hy, hxn, hym] at hsize ha hb hn' hm' ⊢
@@ -318,5 +321,67 @@ theorem dvd_of_slice_mul {f g : F[X][Y]} {a b : ℕ} (A B : Finset F) (hg : g �
       exact ⟨p, by omega, mul_left_cancel₀ hdy heq⟩)
   rw [hg', hf']
   exact mul_dvd_mul_left d hunit.dvd
+
+/-- If sufficiently many specializations of `f` in the inner variable are multiples of the
+corresponding specializations of `g` by quotients of degree at most `m`, then the outer degree of
+`f` is at most `m + g.natDegree`. -/
+theorem natDegree_le_of_map_eval_eq_mul {f g : F[X][Y]} {m : ℕ} {W : Finset F}
+    (hW_deg : (swap f).natDegree < W.card)
+    (hmap : ∀ w ∈ W, ∃ p : F[X], p.natDegree ≤ m ∧
+      f.map (evalRingHom w) = g.map (evalRingHom w) * p) :
+    f.natDegree ≤ m + g.natDegree :=
+  natDegree_le_iff_coeff_eq_zero.2 fun t ht =>
+    eq_zero_of_degree_lt_of_eval_finset_eq_zero W (by
+      by_cases h0 : f.coeff t = 0
+      · rw [h0, degree_zero]; exact WithBot.bot_lt_coe _
+      · rw [degree_eq_natDegree h0, Nat.cast_lt]
+        exact (natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
+      obtain ⟨p, hp, hfw⟩ := hmap w hw
+      have hc : (f.coeff t).eval w = (g.map (evalRingHom w) * p).coeff t := by
+        simpa only [coeff_map, coe_evalRingHom] using congrArg (fun q : F[X] => q.coeff t) hfw
+      exact hc ▸ coeff_eq_zero_of_natDegree_lt
+        ((natDegree_mul_le.trans (Nat.add_le_add natDegree_map_le hp)).trans_lt (by omega))
+
+/-- A bivariate quotient with the slice degree bounds and agreement on every specialization
+where the denominator is nonzero. The numerator's two degree budgets divided by the respective
+grid sizes must sum to less than one. Together with
+`card_sub_natDegree_swap_le_filter_map_ne_zero` in both directions, this gives the quotient and
+agreement bounds of [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 4.4. -/
+theorem exists_quotient_of_slice_mul {f g : F[X][Y]} {a b rX rY : ℕ}
+    (A B : Finset F) (hg : g ≠ 0) (hfX : (swap f).natDegree ≤ a) (hfY : f.natDegree ≤ b)
+    (hsize : a * B.card + b * A.card < A.card * B.card)
+    (hgX : rX + (swap g).natDegree ≤ a) (hgY : rY + g.natDegree ≤ b)
+    {rows cols : F → F[X]}
+    (hX : ∀ x ∈ A, (cols x).natDegree ≤ rY ∧
+      f.map (evalRingHom x) = g.map (evalRingHom x) * cols x)
+    (hY : ∀ y ∈ B, (rows y).natDegree ≤ rX ∧
+      f.eval (C y) = g.eval (C y) * rows y) :
+    ∃ q : F[X][Y], f = g * q ∧ (swap q).natDegree ≤ rX ∧ q.natDegree ≤ rY ∧
+      (∀ x ∈ A, g.map (evalRingHom x) ≠ 0 → q.map (evalRingHom x) = cols x) ∧
+      (∀ y ∈ B, g.eval (C y) ≠ 0 → q.eval (C y) = rows y) := by
+  obtain ⟨ha, hb⟩ := degree_budgets_lt_grid_sides hsize
+  have hdegX : (swap f).natDegree ≤ rX + (swap g).natDegree :=
+    natDegree_le_of_map_eval_eq_mul (W := B) (by simpa only [swap_swap_apply] using hfY.trans_lt hb)
+      fun y hy => ⟨rows y, (hY y hy).1, by simpa only [← eval_C_eq_map_swap] using (hY y hy).2⟩
+  have hdegY : f.natDegree ≤ rY + g.natDegree :=
+    natDegree_le_of_map_eval_eq_mul (hfX.trans_lt ha) fun x hx => ⟨cols x, hX x hx⟩
+  obtain ⟨q, hq⟩ := dvd_of_slice_mul A B hg hfX hfY hsize
+    (fun x hx => ⟨cols x, (Nat.add_le_add_right (hX x hx).1 _).trans hgY, (hX x hx).2⟩)
+    (fun y hy => ⟨rows y, (Nat.add_le_add_right (hY y hy).1 _).trans hgX, (hY y hy).2⟩)
+  have hqdeg : (swap q).natDegree ≤ rX ∧ q.natDegree ≤ rY := by
+    rcases eq_or_ne q 0 with rfl | hq0
+    · simp
+    rw [hq, natDegree_swap_mul hg hq0] at hdegX
+    rw [hq, natDegree_mul hg hq0] at hdegY
+    omega
+  refine ⟨q, hq, hqdeg.1, hqdeg.2, ?_, ?_⟩
+  · intro x hx hgx
+    have he := (hX x hx).2
+    rw [hq, Polynomial.map_mul] at he
+    exact mul_left_cancel₀ hgx he
+  · intro y hy hgy
+    have he := (hY y hy).2
+    rw [hq, eval_mul] at he
+    exact mul_left_cancel₀ hgy he
 
 end Polynomial.Bivariate
