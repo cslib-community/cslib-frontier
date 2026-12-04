@@ -5366,7 +5366,10 @@ The paper's lemma is over a field with `2n` variables, and its size counts binar
 `ComputedWithin` counts inputs and constants as nodes as well; a circuit of the paper's size `s` in `m` variables is computed within `m + 5s` nodes, so the parameter count `(s + 1) m + (s + 1)³ (n + 1)²` and the norm bound keep the paper's `(n + s)^{O(1)}` and `O(n log (n + s + 2))`.
 [Parse tables](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L31-L67).
 [CoefficientCount.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable/CoefficientCount.lean) counts the ordered parse choices with matching input exponents and the requested total parameter histogram.
-This is the counting identity in [Lemma 16.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L88-L114).
+`coeff_contraction_eq_card` is the coefficient identity used in the proof of [Lemma 16.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L88-L114).
+In that application, `A` indexes linked-bit assignments, `P` indexes the `R` processors, `query a p` is the exponent of `∏ i, Z_{i,x_i}` at processor `p`, the sum of products of coordinates is `A_D = F_D(Y(X))`, and `ν` represents `μ`.
+The identity allows arbitrary `m` and arbitrary requested input monomials.
+The binary-guess program without private jobs, its preorder record checks, the `M^{O(1)}`-bit exponent encoding and the `T_+` time bound remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26
