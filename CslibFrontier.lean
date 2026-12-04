@@ -1799,6 +1799,7 @@ public import CslibFrontier.Probability.KWiseIndependent.CountSketch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.SingleOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierBounds
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
 public import CslibFrontier.Computability.Circuit.Rational.Runtime
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
