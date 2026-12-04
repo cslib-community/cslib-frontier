@@ -17,7 +17,6 @@ import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Håstad's theorem: parity needs large circuits of constant depth
