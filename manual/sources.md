@@ -5394,6 +5394,9 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
+[Centering.lean](../CslibFrontier/Foundations/Geometry/CAT0/Centering.lean) shows that a minimizer of a sum of squared distances on a closed convex set containing the data is also a global minimizer.
+In a Euclidean cone, if the tip minimizes the sum, the points are centered.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L98-L110).
 [Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
 
 <a id="openaieth26"></a>
