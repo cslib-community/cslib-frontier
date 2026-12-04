@@ -9430,6 +9430,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.ConsistencyTest
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Complete
 public import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+public import CslibFrontier.Crypto.Computational.MasseyOmura.Security
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
 public import CslibFrontier.Foundations.Data.Rat.Basic
@@ -10057,6 +10058,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAc
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Seek
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
+public import CslibFrontier.Crypto.Computational.MasseyOmura.Scheme
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Fill
 public import CslibFrontier.Computability.Probabilistic.Adaptive
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Clauses
