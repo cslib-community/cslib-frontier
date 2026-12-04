@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Softplus and the logistic transport cost
@@ -23,6 +25,10 @@ Its perspective `transportCost r t = r softplus (t / r)` is the cost of supplyin
 `t` from distance `r` in the weighted spectral prices of [OpenAI2026HamiltonianPermanent, §11].
 At `r = 1` its derivative in `r` is `softplusEntropy t = softplus t - t σ(t)`, the binary entropy
 in nats of `σ(t)`.
+
+For a single column at a unit site with bias `θ`, the threshold rank at `s` is
+`Real.sigmoid (θ - s)` [OpenAI2026HamiltonianPermanent, §8]. Integrating it over
+`[0, ∞)` recovers the unit-site budget `A(1, θ) = Real.softplus θ`.
 
 The main estimate is a second-order expansion in the distance:
 for `1/2 ≤ r ≤ 2`,
@@ -39,14 +45,18 @@ with the envelope `ψ(t) = (1 + t²) e^{-|t|/2}` (`Real.transportCost_le`). The 
 * `Real.transportCost_le`: the second-order expansion in the distance.
 * `Real.softplusEntropy_le_envelope`, `Real.softplusEntropy_le_one`,
   `Real.quarter_le_softplusEntropy`: bounds on the entropy.
+* `Real.intervalIntegral_sigmoid_sub`, `Real.tendsto_intervalIntegral_sigmoid_sub`:
+  the finite-interval integral of the threshold rank and its limit.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §11
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §§8 and 11
   ][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
+
+open Filter Topology
 
 namespace Real
 
@@ -93,6 +103,30 @@ theorem softplus_le_exp (s : ℝ) : softplus s ≤ exp s := by
   have := log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + exp s)
   unfold softplus; linarith
 
+/-- The integral of the logistic threshold rank up to a finite cutoff. -/
+theorem intervalIntegral_sigmoid_sub (θ T : ℝ) :
+    ∫ s in (0 : ℝ)..T, sigmoid (θ - s) = softplus θ - softplus (θ - T) := by
+  have hderiv (s : ℝ) :
+      HasDerivAt (-(fun s => softplus (θ - s))) (sigmoid (θ - s)) s := by
+    simpa only [Function.comp_def, mul_neg_one, neg_neg] using
+      ((hasDerivAt_softplus (θ - s)).comp s ((hasDerivAt_id s).const_sub θ)).neg
+  have hcont : Continuous (fun s => sigmoid (θ - s)) :=
+    continuous_sigmoid.comp (continuous_const.sub continuous_id)
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => hderiv s)
+    (hcont.intervalIntegrable 0 T)]
+  simp only [Pi.neg_apply, sub_zero, neg_sub_neg]
+
+/-- Integrating the single-column threshold rank over `[0, ∞)` gives the unit-site budget. -/
+theorem tendsto_intervalIntegral_sigmoid_sub (θ : ℝ) :
+    Tendsto (fun T => ∫ s in (0 : ℝ)..T, sigmoid (θ - s)) atTop (𝓝 (softplus θ)) := by
+  simp only [intervalIntegral_sigmoid_sub]
+  have hexp : Tendsto (fun T : ℝ => exp (θ - T)) atTop (𝓝 0) :=
+    tendsto_exp_atBot.comp ((tendsto_atBot_add_const_left _ θ tendsto_neg_atTop_atBot).congr
+      fun T => (sub_eq_add_neg θ T).symm)
+  have h := squeeze_zero (fun T => (softplus_pos (θ - T)).le)
+    (fun T => softplus_le_exp (θ - T)) hexp
+  simpa only [sub_zero] using tendsto_const_nhds.sub h
+
 /-- `σ(s) (1 - σ(s)) ≤ e^{-|s|}`. -/
 theorem sigmoid_mul_one_sub_le (s : ℝ) : sigmoid s * (1 - sigmoid s) ≤ exp (-|s|) := by
   have key (u : ℝ) (hu : 0 ≤ u) : sigmoid u * (1 - sigmoid u) ≤ exp (-u) := by
@@ -125,11 +159,17 @@ private theorem softplusEntropy_eq_of_nonneg (t : ℝ) :
 theorem softplusEntropy_neg (t : ℝ) : softplusEntropy (-t) = softplusEntropy t := by
   rw [softplusEntropy_eq_of_nonneg t, softplusEntropy]; ring
 
+/-- The logistic function is bounded by the exponential. -/
 theorem sigmoid_le_exp (s : ℝ) : sigmoid s ≤ exp s := by
-  rw [sigmoid_def, inv_le_iff_one_le_mul₀' (by positivity)]
-  have : (1 + exp (-s)) * exp s = exp s + 1 := by
-    rw [add_mul, one_mul, ← exp_add, neg_add_cancel, exp_zero]
-  rw [this]; linarith [exp_pos s]
+  calc
+    sigmoid s = sigmoid (-s) * exp s := by
+      simpa only [neg_neg] using (sigmoid_mul_rexp_neg (-s)).symm
+    _ ≤ exp s := mul_le_of_le_one_left (exp_pos s).le (sigmoid_le_one _)
+
+/-- The complement of the logistic function is bounded by the exponential at the negated input. -/
+theorem one_sub_sigmoid_le_exp_neg (s : ℝ) : 1 - sigmoid s ≤ exp (-s) := by
+  rw [← sigmoid_neg]
+  exact sigmoid_le_exp (-s)
 
 /-- For `t ≥ 0`, the entropy is at most `(1 + t) e^{-t}`. -/
 private theorem softplusEntropy_le_of_nonneg {t : ℝ} (ht : 0 ≤ t) :
