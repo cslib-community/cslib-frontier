@@ -7,8 +7,10 @@ Authors: Karn Seth
 module
 
 import CslibFrontier.Crypto.Primitives.Garbling.BMR16
+import CslibFrontier.Crypto.Primitives.Garbling.BMR16.Asymptotic
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PolyTime
 
 /-! # BMR16 garbling of mixed-modulus circuits: checked instances
 
@@ -205,5 +207,210 @@ theorem isLegal_colourTest_and_ccrAdvantage_zeroH :
   rw [ccrAdvantage, ccrRealGame_zeroH_colourTest, ccrIdealGame_colourTest,
     Game.advantage_pure_true_left]
   simp [Game.failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
+
+/-! ### Asymptotic word-level BMR16 garbling and `MixedModulusCCR` tests -/
+
+section Asymptotic
+
+open Probability Turing.MultiTapeTM
+
+/-- Concrete 3-gate mixed-modulus word circuit `(x₀, x₁) ↦ 2 * ((x₀ mod 3) + x₁) mod 3` for
+`x₀ ∈ ℤ₂`, `x₁ ∈ ℤ₃`, exercising `proj` (`kind = 2`), `add` (`kind = 0`), and `mul` (`kind = 1`). -/
+def wordCrossMulC : WordBMRCircuit where
+  inputSorts := [0, 1]
+  gates :=
+    [ ⟨2, 1, [], 0, 0, [0, 1]⟩,
+      ⟨0, 1, [0, 2], 0, 0, []⟩,
+      ⟨1, 0, [], 2, 0, []⟩ ]
+  outputs := [0]
+
+theorem wordCrossMulC_admissible_and_eval :
+    admissibleBMR 2 [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = true ∧
+      evalOutputsWord [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = [0] ∧
+      evalOutputsWord [2, 3] ⟨wordCrossMulC, [1, 1]⟩ = [1] ∧
+      evalOutputsWord [2, 3] ⟨wordCrossMulC, [0, 2]⟩ = [1] := by
+  decide
+
+theorem wordCrossMulC_garble_eval_correct :
+    let h := fun (a b : List Bool) => [a.headD false != b.headD false]
+    let ms := [2, 3]
+    let ks := [1, 1]
+    let δs := [[1], [2]]
+    let E := [[1, 1], [2, 1]]
+    evalGarbledWord h 2 ms ks wordCrossMulC.shape
+        (garbleViewFromCoins h 2 ms ks ⟨wordCrossMulC, [1, 2]⟩ δs E) = [0] ∧
+      evalGarbledWord h 2 ms ks wordCrossMulC.shape
+        (garbleViewFromCoins h 2 ms ks ⟨wordCrossMulC, [1, 1]⟩ δs E) = [1] ∧
+      evalGarbledWord h 2 ms ks wordCrossMulC.shape
+        (garbleViewFromCoins h 2 ms ks ⟨wordCrossMulC, [0, 2]⟩ δs E) = [1] := by
+  decide
+
+theorem wordCrossMulC_negative_boundaries :
+    admissibleBMR 2 [2, 3] ⟨wordCrossMulC, [2, 0]⟩ = false ∧
+      admissibleBMR 1 [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = false ∧
+      (admissibleGates [2, 3] [0, 1]
+        [⟨2, 1, [], 0, 0, [0, 1]⟩, ⟨0, 1, [1, 2], 0, 0, []⟩]).1 = false ∧
+      admissibleGate [2, 3] [1, 1, 0, 1] ⟨1, 0, [], 3, 0, []⟩ = false ∧
+      admissibleGate [2, 3] [0, 1] ⟨2, 1, [], 0, 0, [0]⟩ = false ∧
+      validBMRQueryWord 2 [2, 3] [1, 1] ⟨[true, true], 0, 1, [0, 1], 2, 0⟩ = false := by
+  decide
+
+private def testModuli : ℕ → List ℕ := fun _ => [2, 3]
+
+private def testKeyLens : ℕ → List ℕ := fun k => [k + 1, k + 1]
+
+private def testWordHash : List Bool → List Bool → List Bool := fun a _ => a
+
+private theorem computableInPolyTime_testModuli :
+    ComputableInPolyTime testModuli encUnary (encList encUnary) :=
+  ComputableInPolyTime.const [2, 3]
+
+private theorem computableInPolyTime_testKeyLens :
+    ComputableInPolyTime testKeyLens encUnary (encList encUnary) := by
+  polytime [testKeyLens]
+
+private theorem computableInPolyTime_testWordHash :
+    ComputableInPolyTime (fun p : List Bool × List Bool => testWordHash p.1 p.2)
+      (encProd encBits encBits) encBits := by
+  simpa [testWordHash] using ComputableInPolyTime.fst encBits encBits
+
+/-- Concrete strict-PPT instantiation of `simulateWord` on schedule `(testModuli, testKeyLens)`. -/
+theorem test_isPPTOn_simulateWord :
+    IsPPTOn encBMRSimInput encBMRView (simulateWord testWordHash testModuli testKeyLens) :=
+  isPPTOn_simulateWord computableInPolyTime_testModuli computableInPolyTime_testKeyLens
+    computableInPolyTime_testWordHash
+
+/-- A concrete two-stage adversary returning a valid mixed-modulus challenge and `false`. -/
+private noncomputable def noopBMRAdversary : ℕ → BMRAdversary Unit := fun _ =>
+  ⟨fun _ => pure (⟨wordCrossMulC, [1, 2]⟩, ()), fun _ _ => pure false⟩
+
+private theorem isPPT_noopBMRAdversary :
+    TwoStage.IsPPT encUnit encBMRChallenge (encOption encBMRView) encBool encUnit
+      noopBMRAdversary := by
+  refine ⟨?_, ?_⟩
+  · exact (ComputableInPolyTime.const (⟨wordCrossMulC, [1, 2]⟩, ())).isPPTOn.congr fun _ => rfl
+  · exact (ComputableInPolyTime.const false).isPPTOn.congr fun _ => rfl
+
+/-- Concrete strict oracle-PPT and CCR-legality certificate for `bmr16Reduction` on
+`noopBMRAdversary`. -/
+theorem test_reduction_ppt_and_legal (k : ℕ) :
+    IsOraclePPT encBool (bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary) ∧
+      CCRAdversary.IsLegal
+        ((bmrCodec k (testModuli k) (testKeyLens k)).adapt
+          (bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary k [])) :=
+  ⟨isOraclePPT_bmr16Reduction computableInPolyTime_testModuli computableInPolyTime_testKeyLens
+      computableInPolyTime_testWordHash isPPT_noopBMRAdversary,
+    isLegal_bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary k⟩
+
+/-- Unconditional concrete advantage computation: `noopBMRAdversary` always guesses `false`, so
+its BMR16 simulation-privacy advantage against every simulator is `0`. -/
+theorem test_noopBMRAdversary_bmr16Advantage_zero
+    (S : (ℕ × List ℕ × WordBMRShape) → ProbComp BMRView) (k : ℕ) :
+    bmr16Advantage testWordHash testModuli testKeyLens S noopBMRAdversary k = 0 := by
+  have hreal : bmr16RealGame testWordHash testModuli testKeyLens noopBMRAdversary k =
+      PMF.pure false := by
+    simp only [bmr16RealGame, noopBMRAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind]
+    split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  have hsim : bmr16SimGame testModuli S noopBMRAdversary k = PMF.pure false := by
+    simp only [bmr16SimGame, noopBMRAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind]
+    split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  rw [bmr16Advantage, hreal, hsim, Game.advantage_self]
+
+/-- Non-vacuity instantiation on concrete schedule `(testModuli, testKeyLens)`: the constant
+empty word hash cannot satisfy `MixedModulusCCR`. -/
+theorem test_not_mixedModulusCCR_constEmpty :
+    ¬ MixedModulusCCR testModuli testKeyLens (fun _ _ => []) :=
+  not_mixedModulusCCR_constEmpty
+
+/-- Specialization of `MixedModulusCCR.bmr16Secure` to concrete schedule `(testModuli, testKeyLens)`
+and `noopBMRAdversary`. -/
+theorem test_bmr16Secure_noop
+    (h : MixedModulusCCR testModuli testKeyLens testWordHash) :
+    ∃ S : (ℕ × List ℕ × WordBMRShape) → ProbComp BMRView,
+      IsPPTOn encBMRSimInput encBMRView S ∧
+        Negligible fun k =>
+          bmr16Advantage testWordHash testModuli testKeyLens S noopBMRAdversary k := by
+  obtain ⟨S, hS, hneg⟩ := h.bmr16Secure
+  exact ⟨S, hS, hneg Unit encUnit noopBMRAdversary isPPT_noopBMRAdversary⟩
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_admissible_and_eval' depends on axioms: [propext,
+ Classical.choice]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms wordCrossMulC_admissible_and_eval
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_garble_eval_correct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms wordCrossMulC_garble_eval_correct
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_negative_boundaries' depends on axioms: [propext,
+ Classical.choice]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms wordCrossMulC_negative_boundaries
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_isPPTOn_simulateWord' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms test_isPPTOn_simulateWord
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_reduction_ppt_and_legal' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms test_reduction_ppt_and_legal
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_noopBMRAdversary_bmr16Advantage_zero' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms test_noopBMRAdversary_bmr16Advantage_zero
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_not_mixedModulusCCR_constEmpty' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms test_not_mixedModulusCCR_constEmpty
+
+/--
+info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_bmr16Secure_noop' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms test_bmr16Secure_noop
+
+/--
+info: 'Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.bmr16Secure' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms MixedModulusCCR.bmr16Secure
+
+/--
+info: 'Cslib.Crypto.Garbling.BMR16.not_mixedModulusCCR_constEmpty' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms not_mixedModulusCCR_constEmpty
+
+end Asymptotic
 
 end CslibFrontierTests.GarblingBMR16
