@@ -9,6 +9,7 @@ module
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import all CslibFrontier.Languages.Probabilistic.Basic
 import Mathlib.Data.Finset.Sort
 
@@ -163,6 +164,18 @@ example :
         (true, [false, false] ++ outside ++ graphY) ∧
       reedSolomonTableRequest pivots x outside graphY =
         (true, [false, false] ++ x ++ outside) := by
+  decide +kernel
+
+-- In GF(8), the span of 1 and the basis generator contains those two points
+-- but excludes the third basis vector. Evaluation preserves the point order.
+example :
+    let one := [true, false, false]
+    let generator := [false, true, false]
+    let outside := [false, false, true]
+    let values := BinaryField.subspaceEvalWords (BinaryField.fieldTable 3)
+      [one, generator] [one, outside, generator]
+    values.length = 3 ∧ values.getD 0 [] = [false, false, false] ∧
+      (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
   decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck

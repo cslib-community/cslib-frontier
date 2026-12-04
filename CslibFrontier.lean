@@ -7434,6 +7434,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreePro
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Communication
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
+public import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 public import CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 public import CslibFrontier.Foundations.Computability.GrowingGrammar
