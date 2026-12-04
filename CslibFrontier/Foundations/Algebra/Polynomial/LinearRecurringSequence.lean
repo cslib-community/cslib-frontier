@@ -58,9 +58,11 @@ itself, which the Berlekamp–Massey algorithm computes from them [Lidl and
 Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997]. Both statements are about the
 first terms of the sequence, not any window of consecutive terms: the sequence `(1, 0, 0, ...)`
 over `𝔽₂` has minimal polynomial `X` and the zero sequence has minimal polynomial `1`, both of
-degree at most `1`, yet their terms at indices `1` and `2` agree. This file does not formalize
-that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
-polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
+degree at most `1`, yet their terms at indices `1` and `2` agree. The algorithm is in
+`CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey`
+(`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly`); in this file
+`Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal polynomial against the
+Hankel matrix of the sequence instead. Finite prefixes are in
 `CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
 
 ## Main definitions
