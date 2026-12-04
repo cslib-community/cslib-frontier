@@ -54,6 +54,17 @@ namespace Turing
 
 universe u v w x
 
+/-- A stationary tape action with no writes or output and the specified successor state. -/
+def Action.idle {k : ℕ} {Symbol : Type u} {State : Type v} (next : Option State) :
+    Action k Symbol State :=
+  ⟨0, fun _ => (none, 0), none, next⟩
+
+/-- A stationary action changes only the control state of the configuration. -/
+theorem Action.apply_idle {k : ℕ} {Symbol : Type u} {State : Type v} {input : List Symbol}
+    (next : Option State) (cfg : Cfg k Symbol State input) :
+    (Action.idle next).apply cfg = cfg.withState next := by
+  simp [Action.idle, Action.apply, Cfg.withState]
+
 namespace MultiTapeMachine
 
 variable {k : ℕ} {Symbol : Type u} {State : Type v} {State' : Type x} {Oracle : Type w}

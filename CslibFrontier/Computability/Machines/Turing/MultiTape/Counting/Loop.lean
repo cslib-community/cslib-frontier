@@ -49,7 +49,7 @@ private theorem runList_repeatUntilBlank_one (i : Fin k) (body : MultiTapeCTM k 
 /-- Run one body phase and then the rest of the same loop. Padding an early body halt has
 no effect when the remaining loop halts within its own bound. Distinct occurrences with
 the same body endpoint still receive distinct continuations. -/
-public theorem runList_repeatUntilBlank_add (i : Fin k) (body : MultiTapeCTM k Symbol State)
+private theorem runList_repeatUntilBlank_add (i : Fin k) (body : MultiTapeCTM k Symbol State)
     (cfg : Cfg k Symbol State input) (fuel rest : ℕ)
     (hrest : ∀ result ∈ body.runList fuel cfg, ∀ final ∈
       runList (MultiTapeMachine.repeatUntilBlank i body) rest (result.mapState (handOver ())),
@@ -86,16 +86,14 @@ public theorem runList_repeatUntilBlank_check (i : Fin k) (body : MultiTapeCTM k
           (cfg.withState (some (.inl body.initial))) := by
   have hactions : actions (MultiTapeMachine.repeatUntilBlank i body)
       (cfg.withState (some (.inr ()))) =
-      [idle ((cfg.workTapeSymbols i).map fun _ => Sum.inl (β := Unit) body.initial)] := rfl
-  rw [runList_succ _ _ _ _ rfl, hactions, List.flatMap_singleton]
+      [Turing.Action.idle ((cfg.workTapeSymbols i).map fun _ =>
+        Sum.inl (β := Unit) body.initial)] := rfl
+  rw [runList_succ _ _ _ _ rfl, hactions, List.flatMap_singleton, Turing.Action.apply_idle]
   cases cfg.workTapeSymbols i with
   | none =>
     simp only [Option.map_none, ite_true]
-    have he : (idle (none : Option (State ⊕ Unit))).apply
-        (cfg.withState (some (.inr ()))) = cfg.withState none := by
-      simp [idle, Turing.Action.apply, Cfg.withState]
-    rw [he, runList_halted _ rfl]
-  | some a => simp [idle, Turing.Action.apply, Cfg.withState]
+    exact runList_halted _ rfl _
+  | some _ => rfl
 
 /-- The mathematical list of endpoints after at most this many complete body rounds.
 A blank test preserves the current occurrence for all remaining rounds. -/

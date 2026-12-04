@@ -28,14 +28,10 @@ variable {k : ℕ} {Symbol State Oracle : Type} {Choose : Type → Type v} {inpu
 
 namespace RepeatUntilBlank
 
-/-- A stationary action changes only the control state. -/
-@[expose] public def idle {S : Type} (q : Option S) : Turing.Action k Symbol S :=
-  ⟨0, fun _ => (none, 0), none, q⟩
-
 /-- Restart the body at a nonblank cell, and halt at a blank cell. -/
 @[expose] public def checkAction (i : Fin k) (initial : State) (work : Fin k → Option Symbol) :
     Action k Symbol (State ⊕ Unit) Oracle :=
-  .step (idle ((work i).map fun _ => .inl initial)) (fun _ => none) (fun _ => 0)
+  .step (Turing.Action.idle ((work i).map fun _ => .inl initial)) (fun _ => none) (fun _ => 0)
 
 /-- Identify a body configuration with its running state or, after halting, the blank test. -/
 @[expose] public def runConfig (cfg : Config k Symbol State Oracle input) :
@@ -84,15 +80,9 @@ public theorem runConfigFrom_one {Query : Type u} {spec : OracleSpec.{u, 0} Quer
     (query : Oracle → List Symbol → OracleComp spec (List Symbol))
     (cfg : Config k Symbol State Oracle input) (h : cfg.tapes.state ≠ none) :
     (repeatUntilBlank i body).runConfigFrom choose query 1 (runConfig cfg) =
-      runConfig <$> body.runConfigFrom choose query 1 cfg := by
-  cases hs : cfg.tapes.state with
-  | none => exact (h hs).elim
-  | some state =>
-    simp only [runConfigFrom, runConfig, Cfg.mapState, hs, handOver, Option.elim_some,
-      Cfg.inputSymbol, repeatUntilBlank, hchoose, bind_map_left, map_bind]
-    congr 1 with action : 1
-    cases action <;> simp [Sequential.leftAction, runConfig, Config.step, Config.receive,
-      Turing.Action.apply, Cfg.mapState, handOver]
+      runConfig <$> body.runConfigFrom choose query 1 cfg :=
+  Sequential.runConfigFrom_one_of_leftAction body choose hchoose query (repeatUntilBlank i body)
+    () (fun _ _ _ _ => rfl) cfg h
 
 end RepeatUntilBlank
 

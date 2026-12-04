@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 
@@ -24,10 +23,8 @@ words, so the loop stops exactly when the word on tape `i` is empty. The body al
 once. Rounds may halt at random times; the remaining rounds start from the halted configuration,
 with its tapes, oracle channels and external oracle state.
 
-## Main definitions
-
-* `Turing.MultiTapePTM.repeatUntilBlank`: the looping machine.
-* `Turing.MultiTapePTM.RepeatUntilBlank.fromCheck`: the same transition table started at its test.
+The transition table comes from `Turing.MultiTapeMachine.repeatUntilBlank`.
+`Turing.MultiTapeMachine.RepeatUntilBlank.startAtCheck` starts the table at its test.
 
 ## Main results
 
@@ -47,7 +44,7 @@ machines and the joint stateful semantics of `Turing.MultiTapePTM.RunsWords`.
 namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine MultiTapeTM
-open MultiTapeMachine.RepeatUntilBlank (checkAction idle runConfig)
+open MultiTapeMachine.RepeatUntilBlank (checkAction runConfig startAtCheck)
 
 variable {k : ℕ} {State Operation OracleState : Type} {x : List Bool} [DecidableEq Operation]
 
@@ -59,32 +56,22 @@ theorem runOracleConfigFrom_add {S : Type}
       machine.runOracleConfigFrom first cfg >>= machine.runOracleConfigFrom second :=
   MultiTapeMachine.runConfigFrom_add machine _ _ first second cfg
 
-/-- Repeat the fair-coin body and use the shared stationary test after every round. -/
-def repeatUntilBlank (i : Fin k) (body : MultiTapePTM k Bool State Operation) :
-    MultiTapePTM k Bool (State ⊕ Unit) Operation :=
-  MultiTapeMachine.repeatUntilBlank i body
-
 namespace RepeatUntilBlank
-
-/-- The fair-coin loop started at its blank test. -/
-def fromCheck (i : Fin k) (body : MultiTapePTM k Bool State Operation) :
-    MultiTapePTM k Bool (State ⊕ Unit) Operation :=
-  MultiTapeMachine.RepeatUntilBlank.startAtCheck i body
 
 variable (i : Fin k) (body : MultiTapePTM k Bool State Operation)
 
 /-- Starting at the test changes only the initial state, not the clocked program. -/
 theorem runOracleConfigFrom_fromCheck (fuel : ℕ)
     (cfg : Config k Bool (State ⊕ Unit) Operation x) :
-    (fromCheck i body).runOracleConfigFrom fuel cfg =
-      (MultiTapePTM.repeatUntilBlank i body).runOracleConfigFrom fuel cfg :=
+    runOracleConfigFrom (startAtCheck i body) fuel cfg =
+      runOracleConfigFrom (repeatUntilBlank i body) fuel cfg :=
   MultiTapeMachine.RepeatUntilBlank.runConfigFrom_startAtCheck i body
     (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool)) _ fuel cfg
 
 /-- While the repeated machine is live, one loop instruction mirrors its complete program. -/
 theorem runOracleConfigFrom_one_runConfig (cfg : Config k Bool State Operation x)
     (h : cfg.tapes.state ≠ none) :
-    (MultiTapePTM.repeatUntilBlank i body).runOracleConfigFrom 1 (runConfig cfg) =
+    runOracleConfigFrom (repeatUntilBlank i body) 1 (runConfig cfg) =
       runConfig <$> body.runOracleConfigFrom 1 cfg :=
   MultiTapeMachine.RepeatUntilBlank.runConfigFrom_one i body
     (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
@@ -100,16 +87,16 @@ theorem run_interpret_runOracleConfigFrom_add (cfg : Config k Bool State Operati
     (hrest : ∀ result ∈ (ProbOracleComp.runWith oracle (body.runOracleConfigFrom fuel cfg)
         s).support,
       ∀ final ∈ (ProbOracleComp.runWith oracle
-          ((MultiTapePTM.repeatUntilBlank i body).runOracleConfigFrom rest
+          (runOracleConfigFrom (repeatUntilBlank i body) rest
             (runConfig result.1))
           result.2).support,
         final.1.tapes.state = none) :
     ProbOracleComp.runWith oracle
-        ((MultiTapePTM.repeatUntilBlank i body).runOracleConfigFrom (fuel + rest)
+        (runOracleConfigFrom (repeatUntilBlank i body) (fuel + rest)
           (runConfig cfg)) s =
     (ProbOracleComp.runWith oracle (body.runOracleConfigFrom fuel cfg) s).bind (fun result =>
       ProbOracleComp.runWith oracle
-          ((MultiTapePTM.repeatUntilBlank i body).runOracleConfigFrom rest
+          (runOracleConfigFrom (repeatUntilBlank i body) rest
             (runConfig result.1)) result.2) := by
   induction fuel generalizing cfg s with
   | zero =>
@@ -135,13 +122,14 @@ theorem run_interpret_runOracleConfigFrom_add (cfg : Config k Bool State Operati
 /-- An instruction that writes nothing and moves no head changes only the control state of a word
 configuration. -/
 theorem apply_idle_wordsCfg {S : Type} (q q' : Option S) (ws : Fin k → List Bool)
-    (out : List Bool) : (idle q).apply (wordsCfg x q' ws out) = wordsCfg x q ws out := by
-  tm_step [idle]
+    (out : List Bool) :
+    (Turing.Action.idle q).apply (wordsCfg x q' ws out) = wordsCfg x q ws out :=
+  (Turing.Action.apply_idle q _).trans rfl
 
 omit [DecidableEq Operation] in
 /-- Such an instruction also leaves every oracle channel unchanged. -/
 theorem step_idle_channels {S : Type} (cfg : Config k Bool S Operation x) (q : Option S) :
-    (cfg.step (idle q) (fun _ => none) (fun _ => 0)).channels = cfg.channels := by
+    (cfg.step (Turing.Action.idle q) (fun _ => none) (fun _ => 0)).channels = cfg.channels := by
   funext op
   simp [Config.step]
 
@@ -152,17 +140,18 @@ open RepeatUntilBlank
 /-- At the blank test on an empty word, the loop halts after one instruction. -/
 theorem RunsWords.fromCheck_nil (i : Fin k) (body : MultiTapePTM k Bool State Operation)
     {ws : Fin k → List Bool} {out₀ : List Bool} (hi : ws i = []) :
-    (fromCheck i body).RunsWords x ws out₀ 1 (pure ()) (fun _ => ws) (fun _ => []) := by
+    RunsWords (startAtCheck i body) x ws out₀ 1 (pure ()) (fun _ => ws) (fun _ => []) := by
   intro OracleState oracle s cfg htapes hbuf
   have hsym : cfg.tapes.workTapeSymbols i = none := by
     simp [htapes, Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, hi]
-  have hrun := run_interpret_runOracleConfigFrom_succ_step (fromCheck i body) oracle 0 cfg s
-    (by rw [htapes]; rfl) (action := idle none) (symbol := fun _ => none) (move := fun _ => 0)
+  have hrun := run_interpret_runOracleConfigFrom_succ_step (startAtCheck i body) oracle 0 cfg s
+    (by rw [htapes]; rfl) (action := Turing.Action.idle none)
+    (symbol := fun _ => none) (move := fun _ => 0)
     (fun _ => by
-      simp only [fromCheck, MultiTapeMachine.repeatUntilBlank,
-        MultiTapeMachine.RepeatUntilBlank.startAtCheck, checkAction, hsym, Option.map_none]
+      simp only [startAtCheck, MultiTapeMachine.repeatUntilBlank, checkAction, hsym,
+        Option.map_none]
       rfl)
-  have hstep : cfg.step (idle none) (fun _ => none) (fun _ => 0) =
+  have hstep : cfg.step (Turing.Action.idle none) (fun _ => none) (fun _ => 0) =
       { tapes := wordsCfg x none ws out₀, channels := cfg.channels } :=
     Config.ext (by rw [Config.step, htapes, apply_idle_wordsCfg]) (step_idle_channels cfg none)
   dsimp only
@@ -176,19 +165,19 @@ theorem RunsWords.fromCheck_ne_nil (i : Fin k) {body : MultiTapePTM k Bool State
     {ws : Fin k → List Bool} {out₀ : List Bool} {t : ℕ} {α : Type}
     {program : ProbOracleComp (fun _ : Operation × List Bool => List Bool) α}
     {ws' : α → Fin k → List Bool} {emit : α → List Bool} (hi : ws i ≠ [])
-    (h : (MultiTapePTM.repeatUntilBlank i body).RunsWords x ws out₀ t program ws' emit) :
-    (fromCheck i body).RunsWords x ws out₀ (t + 1) program ws' emit := by
+    (h : RunsWords (MultiTapeMachine.repeatUntilBlank i body) x ws out₀ t program ws' emit) :
+    RunsWords (startAtCheck i body) x ws out₀ (t + 1) program ws' emit := by
   intro OracleState oracle s cfg htapes hbuf
   obtain ⟨b, rest, hb⟩ := List.exists_cons_of_ne_nil hi
   have hsym : cfg.tapes.workTapeSymbols i = some b := by
     simp [htapes, Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, hb]
   dsimp only
-  rw [run_interpret_runOracleConfigFrom_succ_step (fromCheck i body) oracle t cfg s
-      (by rw [htapes]; rfl) (action := idle (some (.inl body.initial))) (symbol := fun _ => none)
-      (move := fun _ => 0)
+  rw [run_interpret_runOracleConfigFrom_succ_step (startAtCheck i body) oracle t cfg s
+      (by rw [htapes]; rfl) (action := Turing.Action.idle (some (.inl body.initial)))
+      (symbol := fun _ => none) (move := fun _ => 0)
       (fun _ => by
-        simp only [fromCheck, MultiTapeMachine.repeatUntilBlank,
-          MultiTapeMachine.RepeatUntilBlank.startAtCheck, checkAction, hsym, Option.map_some]
+        simp only [startAtCheck, MultiTapeMachine.repeatUntilBlank,
+          checkAction, hsym, Option.map_some]
         rfl),
     runOracleConfigFrom_fromCheck]
   exact h OracleState oracle s _ (by rw [Config.step, htapes, apply_idle_wordsCfg]; rfl)
@@ -207,8 +196,9 @@ theorem RunsWords.repeatUntilBlank_round (i : Fin k) {body : MultiTapePTM k Bool
     (h₂ : ∀ a (OracleState : Type)
       (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (s s' : OracleState),
       (a, s') ∈ (ProbOracleComp.runWith oracle prog₁ s).support →
-      (fromCheck i body).RunsWords x (ws₁ a) (out₀ ++ emit₁ a) t₂ (prog₂ a) (ws₂ a) (emit₂ a)) :
-    (MultiTapePTM.repeatUntilBlank i body).RunsWords x ws₀ out₀ (t₁ + t₂)
+      RunsWords (startAtCheck i body) x (ws₁ a) (out₀ ++ emit₁ a) t₂
+        (prog₂ a) (ws₂ a) (emit₂ a)) :
+    RunsWords (MultiTapeMachine.repeatUntilBlank i body) x ws₀ out₀ (t₁ + t₂)
       (prog₁ >>= fun a => (fun b => (a, b)) <$> prog₂ a)
       (fun p : α × β => ws₂ p.1 p.2) (fun p : α × β => emit₁ p.1 ++ emit₂ p.1 p.2) := by
   intro OracleState oracle s cfg htapes hbuf
@@ -219,7 +209,7 @@ theorem RunsWords.repeatUntilBlank_round (i : Fin k) {body : MultiTapePTM k Bool
     hinj (Prod.ext (wordsCfg_injective heq).1 (wordsCfg_injective heq).2)
   have hcheck (mid : Config k Bool State Operation x) (a : α) (hmid : mid.tapes = f a) :
       (runConfig mid).tapes =
-        wordsCfg x (some (fromCheck i body).initial) (ws₁ a) (out₀ ++ emit₁ a) := by
+        wordsCfg x (some (startAtCheck i body).initial) (ws₁ a) (out₀ ++ emit₁ a) := by
     simp only [runConfig, hmid, f, mapState_wordsCfg, handOver_none]
     rfl
   dsimp only
@@ -265,12 +255,12 @@ theorem RunsWords.repeatUntilBlank (i : Fin k) {body : MultiTapePTM k Bool State
       ∀ (OracleState : Type) (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
         (st st' : OracleState) (s' : σ),
         (s', st') ∈ (ProbOracleComp.runWith oracle (last s) st).support → ws s' i = []) :
-    (MultiTapePTM.repeatUntilBlank i body).RunsWords x (ws s₀) out₀ ((rounds + 1) * (t + 1))
+    RunsWords (MultiTapeMachine.repeatUntilBlank i body) x (ws s₀) out₀ ((rounds + 1) * (t + 1))
       (OracleComp.iterate rounds step s₀ >>= last) ws (fun _ => []) := by
   have hinj : Function.Injective (fun s => (ws s, ([] : List Bool))) :=
     fun _ _ h => hws (congrArg Prod.fst h)
   suffices h : ∀ m n s, n + m = rounds → invariant n s →
-      (MultiTapePTM.repeatUntilBlank i body).RunsWords x (ws s) out₀ ((m + 1) * (t + 1))
+      RunsWords (MultiTapeMachine.repeatUntilBlank i body) x (ws s) out₀ ((m + 1) * (t + 1))
         (OracleComp.iterate m step s >>= last) ws (fun _ => []) from
     h rounds 0 s₀ (Nat.zero_add _) hbase
   intro m
