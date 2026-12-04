@@ -145,13 +145,14 @@ python3 scripts/audit_packet.py --id subexponential-sat      # packet by registr
 python3 scripts/audit_packet.py --theorem GapIndependentSet_npHard --depth 2
 python3 scripts/audit_packet.py --module CslibFrontier.Computability.PCP.Approximation.IndependentSet
 python3 scripts/audit_packet.py --id accepted-certificate-measure --compiled  # include .olean types
-python3 scripts/audit_packet.py --check-stale                # report drifted headline meaning hashes
-python3 scripts/audit_packet.py --update-hashes              # refresh results/meaning_hashes.json
-python3 scripts/audit_packet.py --update-hashes --id subexponential-sat  # refresh one audited slug
+python3 scripts/audit_packet.py --meaning-hash --id subexponential-sat        # deterministic meaning hash
+python3 scripts/audit_packet.py --check-stale                                 # audited entries vs recorded audit commits
+python3 scripts/audit_packet.py --check-stale --since HEAD~20                 # compare headlines against a git ref
+python3 scripts/audit_packet.py --write-hashes /tmp/hashes.json               # export external snapshot (not committed)
 ```
 
-Each packet combines (1) explicit human-versus-agent review status, deterministic meaning-hash
-freshness status, module/registry `#L` links,
+Each packet combines (1) explicit human-versus-agent review status, deterministic meaning hash,
+module/registry `#L` links,
 and downstream library reach; (2) verbatim `references.bib` entries with DOI/arXiv/ePrint links,
 edition-pinning notes, matching [sources.md](../manual/sources.md) entries and textbook-audit rows;
 (3) theorem docstrings, signatures, active `variable` binders and a hypothesis table for
@@ -163,13 +164,27 @@ the six-point correspondence check of [policy/statements.md](../policy/statement
 back to reading `CslibFrontierResults/` from source when `--from-source` is passed or build outputs
 are absent.
 
-[meaning_hashes.json](meaning_hashes.json) records a deterministic SHA-256 meaning-hash snapshot for
-each registered headline over its normalized theorem signature(s), active `variable` binders, and
-transitive opened definitions up to `--depth` (default `2`), stripping comments, docstrings,
-formatting whitespace, and theorem proof bodies. `--check-stale` (exiting `0` by default, or `1`
-with `--fail-on-stale`) compares live source against this baseline and names the exact changed
-signature or upstream definitions; `--queue` boosts stale headlines to the top of the audit queue,
-and `--update-hashes [--id SLUG ...]` refreshes the snapshot after delta source checks.
+`--meaning-hash` and `--check-stale` compute deterministic SHA-256 meaning hashes over each
+headline's normalized theorem signature(s), active `variable` binders, and definitions resolved
+across the full transitive `CslibFrontier` import closure (plus pinned `Cslib.*` from
+`.lake/packages/cslib` when present). Normalization strips line comments, nested block comments,
+docstrings, trailing horizontal whitespace, blank lines, and theorem proof bodies **while
+preserving line breaks and significant leading indentation**, so layout-sensitive Lean constructs
+(such as nested `do` blocks) change hash when indentation changes. Any non-primitive identifier
+that cannot be resolved to a hashed definition (such as `Mathlib.*` declarations, absent `Cslib.*`
+packages, or unresolved names) is listed in `untracked_deps`; entries whose tracked definitions
+match but have non-empty `untracked_deps` are reported as `unchanged_partial`
+(`unchanged (N untracked)`), never unqualified `fresh`. Implicit typeclass instances and notation
+macros are not resolved in source-only mode.
+
+There is no committed meaning-hash baseline file. By default, `--check-stale` (exiting `0` unless
+`--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
+against its recorded audit commit—an explicit commit SHA in `reviewNote` if present and valid in
+git history, or the commit that last modified the entry's review metadata in `CslibFrontierResults/`
+—and reports `recorded` entries as `unaudited`. Pass `--since REF` to compare all headlines
+against any git commit, or `--hashes-file PATH` to compare against an external snapshot emitted by
+`--write-hashes PATH`. `--queue` preserves its reach/risk priority order and shows staleness only
+as an informational column when `--since` or `--hashes-file` is passed.
 
 The generated Markdown contains declaration links into the API documentation, scope notes,
 recorded source theorem names or numbers, additional locators and bibliography links. Links

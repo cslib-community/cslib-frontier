@@ -9,13 +9,14 @@ Usage:
     python3 scripts/audit_packet.py --theorem <Name> [--depth 2] [--compiled] [--json]
     python3 scripts/audit_packet.py --module <Mod> [--depth 2] [--compiled] [--json]
     python3 scripts/audit_packet.py --queue [--top 15] [--area <area>] [--json]
-    python3 scripts/audit_packet.py --check-stale [--hashes-file PATH] [--fail-on-stale] [--json]
-    python3 scripts/audit_packet.py --update-hashes [--hashes-file PATH] [--id SLUG ...]
+    python3 scripts/audit_packet.py --meaning-hash [--id <slug>] [--depth N] [--json]
+    python3 scripts/audit_packet.py --check-stale [--since REF | --hashes-file PATH] [--id <slug>] [--fail-on-stale] [--json]
+    python3 scripts/audit_packet.py --write-hashes PATH [--id <slug>] [--depth N]
 
 Each packet assembles everything a human mathematician or outside-fleet reviewer needs to audit
 a headline against its primary source without hunting across files:
-  1. Header: title, slug, area/topic, explicit human vs agent review status, deterministic
-     meaning-hash freshness status, module `#L` links, registry `#L` link, and downstream reach.
+  1. Header: title, slug, area/topic, explicit human vs agent review status, module `#L` links,
+     registry `#L` link, and downstream library reach.
   2. Source claim: verbatim BibTeX from `references.bib` (DOI/arXiv/ePrint/URL + edition-pinning
      assessment), recorded theorem identifier and locator, matching provenance notes from
      `manual/sources.md`, and matching textbook-audit rows from `results/*.md`.
@@ -36,7 +37,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, deque
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import json
 import math
@@ -45,19 +46,17 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import check_hardness_assumptions as cha  # noqa: E402
-import proof_lengths as pl  # noqa: E402
+import check_hygiene  # noqa: E402
 import results_registry as rr  # noqa: E402
 
 REPOSITORY = rr.REPOSITORY
-DEFAULT_MEANING_HASH_DEPTH = 2
-DEFAULT_HASHES_REL = "results/meaning_hashes.json"
-MEANING_HASH_SCHEMA_VERSION = 1
 TEXTBOOK_AUDIT_FILES = (
     ("Arora–Barak (2007 draft)", "results/arora-barak-2007.md"),
     ("Arora–Barak exercises (2007 draft)", "results/arora-barak-2007-exercises.md"),
@@ -460,44 +459,6 @@ def match_textbook_rows(entry: dict, audit_rows: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-_NS_CMD_RE = re.compile(
-    r"^(?:@\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:(?:public|noncomputable)\s+)*"
-    r"namespace\s+([A-Za-z0-9_.'₀-ₜ]+)"
-)
-_SEC_CMD_RE = re.compile(
-    r"^(?:@\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:(?:public|noncomputable)\s+)*"
-    r"section(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$"
-)
-_MUTUAL_CMD_RE = re.compile(r"^mutual\s*$")
-_END_CMD_RE = re.compile(r"^end(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$")
-_VAR_CMD_RE = re.compile(r"^variable\b")
-_VAR_STRIP_RE = re.compile(r"^variable\s+")
-_OMIT_CMD_RE = re.compile(r"^omit\b")
-_OMIT_STRIP_RE = re.compile(r"^omit\s+")
-_OMIT_IN_RE = re.compile(r"^(.*?)\s+in(?:\s+(.*))?$")
-_OPEN_CMD_RE = re.compile(r"^open\s+(?:scoped\s+)?([^\n]+)$")
-_OPEN_IN_TAIL_RE = re.compile(r"^open\s+(?:scoped\s+)?.*?\bin\s*$")
-_OPEN_PAREN_RE = re.compile(r"\([^)]*\)")
-_OPEN_CLAUSE_SPLIT_RE = re.compile(r"\bhiding\b|\brenaming\b")
-_OPEN_TOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.']*")
-_PRIVATE_MOD_RE = re.compile(r"\bprivate\b")
-_NONCOMP_MOD_RE = re.compile(r"\bnoncomputable\b")
-_BY_TACTIC_RE = re.compile(r":=\s*by\b")
-_DOC_OPEN_RE = re.compile(r"^/--\s?")
-_DOC_CLOSE_RE = re.compile(r"\s?-/\s*$")
-_HYP_NAME_RE = re.compile(r"h[A-Z0-9_].*")
-_ENC_TAG_RE = re.compile(r"\b(?:encProd|encList|encDelimited|encOption|encSum|encSigma)\b")
-_WS_RUN_RE = re.compile(r"\s+")
-_QUICK_DECL_RE = re.compile(
-    r"^(?:@\[(?:[^\[\]]|\[[^\]]*\])*\]\s*|[^\n]*\]\s+)?"
-    r"(?:omit\s+[^\n]*?\bin\s+)?"
-    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
-    r"(theorem|lemma|def|abbrev|opaque|structure|class|inductive|enc_structure)\s+"
-    r"([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ.]*)\b",
-    re.M,
-)
-
-
 @dataclass(frozen=True)
 class LeanDecl:
     module: str
@@ -535,97 +496,59 @@ def _strip_comments_and_strings(text: str) -> str:
     return rr.mask_comments_and_strings(text)
 
 
-def _mask_comments_and_strings_tolerant(text: str) -> str:
-    """Mask comments and string interiors while tolerating unterminated fragments."""
-    try:
-        return _strip_comments_and_strings(text)
-    except ValueError:
-        out = list(text)
-        size = len(text)
-        depth = 0
-        quoted = False
-        i = 0
-        while i < size:
-            if depth:
-                match = pl.COMMENT_SPECIAL.search(text, i)
-                end = match.end() if match else size
-                for j in range(i, end):
-                    if text[j] != "\n":
-                        out[j] = " "
-                if not match:
-                    break
-                depth += 1 if match[0] == "/-" else -1
-                i = end
-            elif quoted:
-                match = pl.STRING_SPECIAL.search(text, i)
-                if not match:
-                    for j in range(i, size):
-                        if text[j] != "\n":
-                            out[j] = " "
-                    break
-                j = match.start()
-                for k in range(i, j):
-                    if text[k] != "\n":
-                        out[k] = " "
-                if text[j] == "\\" and j + 1 < size:
-                    out[j] = " "
-                    if text[j + 1] != "\n":
-                        out[j + 1] = " "
-                    i = j + 2
-                else:
-                    quoted = text[j] != '"'
-                    i = j + 1
-            else:
-                match = pl.NORMAL_SPECIAL.search(text, i)
-                if not match:
-                    break
-                j = match.start()
-                tok = match[0]
-                if tok == "--":
-                    end = text.find("\n", j)
-                    end = size if end < 0 else end
-                    out[j:end] = [" "] * (end - j)
-                    i = end
-                elif tok == "/-":
-                    out[j : j + 2] = [" ", " "]
-                    depth = 1
-                    i = j + 2
-                elif tok == "'":
-                    literal = pl.CHAR_LITERAL.match(text, j)
-                    i = literal.end() if literal else j + 1
-                elif tok != '"':
-                    close = '"' + tok[1:-1]
-                    end = text.find(close, match.end())
-                    stop = size if end < 0 else end + len(close)
-                    for k in range(j, stop):
-                        if text[k] != "\n":
-                            out[k] = " "
-                    i = stop
-                else:
-                    quoted = True
-                    i = j + 1
-        return "".join(out)
-
-
 def _split_signature(raw_decl: str, masked_decl: str, kind: str) -> tuple[str, int]:
-    """Return `(signature_text, line_count_in_signature)` up to top-level `:=`, `where`, or clauses."""
+    """Return `(signature_text, line_count_in_signature)` up to top-level `:=` or `where`."""
     if kind in {"structure", "class", "inductive", "enc_structure"}:
         trimmed = raw_decl.rstrip()
         return trimmed, trimmed.count("\n") + 1
-    try:
-        sig_end, _ = pl.signature_end(masked_decl)
-    except ValueError:
-        trimmed = raw_decl.rstrip()
-        return trimmed, trimmed.count("\n") + 1
-    sig = raw_decl[:sig_end].rstrip()
-    return sig, sig.count("\n") + 1
+    paren = bracket = brace = 0
+    i = 0
+    n = len(masked_decl)
+    while i < n:
+        ch = masked_decl[i]
+        if ch in "(⦃":
+            paren += 1
+        elif ch in ")⦄":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif paren == 0 and bracket == 0 and brace == 0:
+            if ch == ":" and i + 1 < n and masked_decl[i + 1] == "=":
+                sig = raw_decl[:i].rstrip()
+                return sig, sig.count("\n") + 1
+            if (
+                masked_decl.startswith("where", i)
+                and (i == 0 or not (masked_decl[i - 1].isalnum() or masked_decl[i - 1] == "_"))
+                and (
+                    i + 5 >= n
+                    or not (masked_decl[i + 5].isalnum() or masked_decl[i + 5] == "_")
+                )
+            ):
+                sig = raw_decl[:i].rstrip()
+                return sig, sig.count("\n") + 1
+            if ch == "|" and i > 0 and masked_decl[i - 1] in " \t\n":
+                before = masked_decl[:i].rstrip()
+                if before.endswith("\n") or "\n" in masked_decl[:i]:
+                    line_start = masked_decl.rfind("\n", 0, i) + 1
+                    if masked_decl[line_start:i].strip() == "":
+                        sig = raw_decl[:line_start].rstrip()
+                        return sig, sig.count("\n") + 1
+        i += 1
+    trimmed = raw_decl.rstrip()
+    return trimmed, trimmed.count("\n") + 1
 
 
 def _format_definition_preview(raw_decl: str, masked_decl: str, kind: str, max_lines: int = 50) -> str:
     """Keep full semantic definition body while trimming long embedded tactic proofs."""
     text = raw_decl.rstrip()
     if kind in {"def", "abbrev"}:
-        by_match = _BY_TACTIC_RE.search(masked_decl)
+        by_match = re.search(r":=\s*by\b", masked_decl)
         if by_match:
             prefix = raw_decl[: by_match.end()].rstrip()
             rest_lines = raw_decl[by_match.end() :].rstrip().splitlines()
@@ -638,61 +561,16 @@ def _format_definition_preview(raw_decl: str, masked_decl: str, kind: str, max_l
     return text
 
 
-def _extract_header_imports(text: str) -> tuple[str, ...]:
-    """Fast header-only import scan (avoids masking/parsing entire files just for imports)."""
-    imports: list[str] = []
-    seen: set[str] = set()
-    depth = 0
-    for line in text.splitlines():
-        if depth:
-            i = 0
-            while depth and i < len(line):
-                m = pl.COMMENT_SPECIAL.search(line, i)
-                if not m:
-                    break
-                depth += 1 if m[0] == "/-" else -1
-                i = m.end()
-            continue
-        stripped = line.strip()
-        if (
-            not stripped
-            or stripped.startswith("--")
-            or stripped in {"module", "prelude"}
-            or stripped.startswith("module ")
-        ):
-            continue
-        if stripped.startswith("/-"):
-            i = line.find("/-") + 2
-            depth = 1
-            while depth and i < len(line):
-                m = pl.COMMENT_SPECIAL.search(line, i)
-                if not m:
-                    break
-                depth += 1 if m[0] == "/-" else -1
-                i = m.end()
-            continue
-        m = _IMPORT_RE.match(line)
-        if m:
-            mod = m.group(1)
-            if mod not in seen:
-                seen.add(mod)
-                imports.append(mod)
-            continue
-        break
-    return tuple(imports)
-
-
-def parse_lean_module(
-    module: str, root: Path, *, raw_text: str | None = None
-) -> ParsedModule | None:
+def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
     rel = module.replace(".", "/") + ".lean"
-    if raw_text is None:
-        path = root / rel
-        if not path.is_file():
-            return None
-        text = path.read_text(encoding="utf-8")
-    else:
-        text = raw_text
+    path = root / rel
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    return parse_lean_source(module, rel, text)
+
+
+def parse_lean_source(module: str, rel: str, text: str) -> ParsedModule:
     masked = _strip_comments_and_strings(text)
     raw_lines = text.splitlines()
     masked_lines = masked.splitlines()
@@ -715,7 +593,8 @@ def parse_lean_module(
         m_line = masked_lines[i] if i < len(masked_lines) else ""
 
         # Capture declaration docstring `/-- ... -/` (not module `/-! ... -/`).
-        if raw_line.startswith("/--"):
+        stripped_raw = raw_line.lstrip()
+        if stripped_raw.startswith("/--") and raw_line == stripped_raw:
             doc_lines = [raw_line]
             depth = raw_line.count("/-") - raw_line.count("-/")
             j = i + 1
@@ -724,18 +603,18 @@ def parse_lean_module(
                 depth += raw_lines[j].count("/-") - raw_lines[j].count("-/")
                 j += 1
             body = "\n".join(doc_lines)
-            body = _DOC_OPEN_RE.sub("", body)
-            body = _DOC_CLOSE_RE.sub("", body)
+            body = re.sub(r"^/--\s?", "", body)
+            body = re.sub(r"\s?-/\s*$", "", body)
             pending_doc = body.strip()
             i = j
             continue
 
-        if not m_line or m_line[0].isspace():
+        if not m_line.strip():
             i += 1
             continue
 
-        # Namespace / section / mutual / end tracking at column 0.
-        ns_m = _NS_CMD_RE.match(m_line)
+        # Namespace / section / end tracking at column 0.
+        ns_m = re.match(r"^(?:noncomputable\s+)?namespace\s+([A-Za-z0-9_.'₀-ₜ]+)", m_line)
         if ns_m:
             pending_doc = ""
             pending_omits.clear()
@@ -747,7 +626,7 @@ def parse_lean_module(
             i += 1
             continue
 
-        sec_m = _SEC_CMD_RE.match(m_line)
+        sec_m = re.match(r"^(?:public\s+|noncomputable\s+)*section(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$", m_line)
         if sec_m:
             pending_doc = ""
             pending_omits.clear()
@@ -762,16 +641,7 @@ def parse_lean_module(
             i += 1
             continue
 
-        if _MUTUAL_CMD_RE.match(m_line):
-            pending_doc = ""
-            pending_omits.clear()
-            scope_stack.append(
-                ("mutual", [], len(section_vars), len(section_omits), len(open_ns))
-            )
-            i += 1
-            continue
-
-        end_m = _END_CMD_RE.match(m_line)
+        end_m = re.match(r"^end(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$", m_line)
         if end_m:
             pending_doc = ""
             pending_omits.clear()
@@ -801,7 +671,7 @@ def parse_lean_module(
             i += 1
             continue
 
-        var_m = _VAR_CMD_RE.match(m_line)
+        var_m = re.match(r"^variable\b", m_line)
         if var_m:
             pending_doc = ""
             pending_omits.clear()
@@ -809,18 +679,18 @@ def parse_lean_module(
             while j < total and masked_lines[j].startswith((" ", "\t")) and masked_lines[j].strip():
                 j += 1
             var_text = " ".join(l.strip() for l in masked_lines[i:j])
-            section_vars.append(_VAR_STRIP_RE.sub("", var_text))
+            section_vars.append(re.sub(r"^variable\s+", "", var_text))
             i = j
             continue
 
-        omit_m = _OMIT_CMD_RE.match(m_line)
+        omit_m = re.match(r"^omit\b", m_line)
         if omit_m:
             j = i + 1
             while j < total and masked_lines[j].startswith((" ", "\t")) and masked_lines[j].strip():
                 j += 1
             omit_text = " ".join(l.strip() for l in masked_lines[i:j])
-            body = _OMIT_STRIP_RE.sub("", omit_text).strip()
-            in_m = _OMIT_IN_RE.match(body)
+            body = re.sub(r"^omit\s+", "", omit_text).strip()
+            in_m = re.match(r"^(.*?)\s+in(?:\s+(.*))?$", body)
             if in_m:
                 pending_omits.append(in_m.group(1).strip())
                 trailing = (in_m.group(2) or "").strip()
@@ -837,23 +707,24 @@ def parse_lean_module(
             i = j
             continue
 
-        open_m = _OPEN_CMD_RE.match(m_line)
+        open_m = re.match(r"^open\s+(?:scoped\s+)?([^\n]+)$", m_line)
         if open_m:
-            if _OPEN_IN_TAIL_RE.match(m_line.rstrip()):
+            in_tail = re.match(r"^open\s+(?:scoped\s+)?.*?\bin\s*$", m_line.rstrip())
+            if in_tail:
                 i += 1
                 continue
             if " in " not in m_line:
                 pending_doc = ""
                 pending_omits.clear()
-                clause = _OPEN_PAREN_RE.sub(" ", open_m.group(1))
-                clause = _OPEN_CLAUSE_SPLIT_RE.split(clause)[0]
+                clause = re.sub(r"\([^)]*\)", " ", open_m.group(1))
+                clause = re.split(r"\bhiding\b|\brenaming\b", clause)[0]
                 for tok in clause.split():
-                    if _OPEN_TOK_RE.fullmatch(tok):
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.']*", tok):
                         open_ns.append(tok)
                 i += 1
                 continue
 
-        # Multi-line attribute prefix before a declaration or section header.
+        # Multi-line attribute prefix before a declaration header.
         if m_line.startswith("@["):
             end_cmd = i
             probe = m_line
@@ -865,33 +736,12 @@ def parse_lean_module(
                     continue
                 probe += "\n" + nxt
                 end_cmd += 1
-                if _SEC_CMD_RE.match(probe) or _NS_CMD_RE.match(probe) or end_cmd - i > 6:
+                if end_cmd - i > 6:
                     break
             hm = _DECL_HEADER_RE.match(probe)
             if not hm:
-                sec_multi = _SEC_CMD_RE.match(probe)
-                ns_multi = _NS_CMD_RE.match(probe) if not sec_multi else None
                 pending_doc = ""
                 pending_omits.clear()
-                if sec_multi:
-                    name = sec_multi.group(1) or ""
-                    scope_stack.append((
-                        "section",
-                        [name] if name else [],
-                        len(section_vars),
-                        len(section_omits),
-                        len(open_ns),
-                    ))
-                    i = end_cmd + 1
-                    continue
-                if ns_multi:
-                    segs = [s for s in ns_multi.group(1).split(".") if s and s != "_root_"]
-                    scope_stack.append(
-                        ("namespace", segs, len(section_vars), len(section_omits), len(open_ns))
-                    )
-                    ns_parts.extend(segs)
-                    i = end_cmd + 1
-                    continue
                 i += 1
                 continue
         else:
@@ -939,8 +789,8 @@ def parse_lean_module(
                 docstring=pending_doc,
                 signature=sig,
                 body_preview=preview,
-                is_private=bool(_PRIVATE_MOD_RE.search(mods)),
-                is_noncomputable=bool(_NONCOMP_MOD_RE.search(mods)),
+                is_private=bool(re.search(r"\bprivate\b", mods)),
+                is_noncomputable=bool(re.search(r"\bnoncomputable\b", mods)),
                 section_vars=tuple(section_vars),
                 omits=tuple([*section_omits, *pending_omits]),
                 open_namespaces=tuple(dict.fromkeys(open_ns)),
@@ -956,8 +806,9 @@ def parse_lean_module(
             continue
 
         # Any other column-0 command clears stale declaration modifiers.
-        pending_doc = ""
-        pending_omits.clear()
+        if not m_line[0].isspace():
+            pending_doc = ""
+            pending_omits.clear()
         i += 1
 
     return parsed
@@ -1336,209 +1187,29 @@ def _premise_role_hint(prem: str) -> str:
     return "premise — classify as (i)/(ii)/(iii)/(iv)"
 
 
-class SourceCache:
-    """Shared read/parse/import/resolution cache across headlines for one repository root."""
-
-    def __init__(
-        self, root: Path, modules: dict[str, ParsedModule | None] | None = None
-    ):
-        self.root = root
-        self.modules: dict[str, ParsedModule | None] = modules if modules is not None else {}
-        self.raw_texts: dict[str, str] = {}
-        self.imports: dict[str, tuple[str, ...]] = {}
-        self.cand_imports: dict[str, list[str]] = {}
-        self._decl_shorts: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
-        self.resolve_cache: dict[tuple[str, str, tuple[str, ...], str], list[LeanDecl]] = {}
-        self.active_vars_cache: dict[tuple[str, str], tuple[str, ...]] = {}
-
-    def get_raw(self, module: str) -> str:
-        raw = self.raw_texts.get(module)
-        if raw is None:
-            path = self.root / (module.replace(".", "/") + ".lean")
-            raw = path.read_text(encoding="utf-8") if path.is_file() else ""
-            self.raw_texts[module] = raw
-        return raw
-
-    def _get_decl_shorts(self, module: str) -> tuple[frozenset[str], frozenset[str]]:
-        cached = self._decl_shorts.get(module)
-        if cached is not None:
-            return cached
-        pm = self.modules.get(module)
-        if pm is not None:
-            thm_s = frozenset(
-                d.full_name.rsplit(".", 1)[-1]
-                for d in pm.decls
-                if d.kind in {"theorem", "lemma"}
-            )
-            open_s = frozenset(
-                d.full_name.rsplit(".", 1)[-1]
-                for d in pm.decls
-                if d.kind in _OPEN_KINDS
-            )
-            cached = (thm_s, open_s)
-        else:
-            raw = self.get_raw(module)
-            if not raw:
-                cached = (frozenset(), frozenset())
-            else:
-                thm_set: set[str] = set()
-                open_set: set[str] = set()
-                for kind, name in _QUICK_DECL_RE.findall(raw):
-                    short = name.rsplit(".", 1)[-1]
-                    if kind in {"theorem", "lemma"}:
-                        thm_set.add(short)
-                    else:
-                        open_set.add(short)
-                cached = (frozenset(thm_set), frozenset(open_set))
-        self._decl_shorts[module] = cached
-        return cached
-
-    def get_thm_shorts(self, module: str) -> frozenset[str]:
-        return self._get_decl_shorts(module)[0]
-
-    def get_open_shorts(self, module: str) -> frozenset[str]:
-        return self._get_decl_shorts(module)[1]
-
-    def get_imports(self, module: str) -> tuple[str, ...]:
-        imps = self.imports.get(module)
-        if imps is None:
-            pm = self.modules.get(module)
-            if pm is not None:
-                imps = pm.imports
-            else:
-                raw = self.get_raw(module)
-                imps = _extract_header_imports(raw) if raw else ()
-            self.imports[module] = imps
-        return imps
-
-    def get_module(self, module: str) -> ParsedModule | None:
-        if module not in self.modules:
-            raw = self.get_raw(module)
-            self.modules[module] = parse_lean_module(module, self.root, raw_text=raw) if raw else None
-            if self.modules[module] is not None:
-                self.imports[module] = self.modules[module].imports
-        return self.modules[module]
-
-    def candidate_import_modules(self, module: str) -> list[str]:
-        cached = self.cand_imports.get(module)
-        if cached is not None:
-            return cached
-        ordered = [module]
-        seen = {module}
-        direct = [
-            m
-            for m in self.get_imports(module)
-            if m.startswith("CslibFrontier.") and m != "CslibFrontier.Init"
-        ]
-        for mod in direct:
-            if mod not in seen:
-                seen.add(mod)
-                ordered.append(mod)
-        # Follow one more hop for domain `Basic`/`Defs`/`Model`/`Encoding` siblings and small hubs.
-        for mod in direct[:24]:
-            for imp in self.get_imports(mod):
-                if not imp.startswith("CslibFrontier.") or imp == "CslibFrontier.Init" or imp in seen:
-                    continue
-                seen.add(imp)
-                ordered.append(imp)
-                if len(ordered) >= 80:
-                    self.cand_imports[module] = ordered
-                    return ordered
-        self.cand_imports[module] = ordered
-        return ordered
-
-    def transitive_import_modules(self, roots: Sequence[str]) -> list[str]:
-        queue: deque[str] = deque(m for m in roots if m)
-        ordered: list[str] = []
-        seen: set[str] = set()
-        while queue:
-            mod = queue.popleft()
-            if mod in seen:
-                continue
-            seen.add(mod)
-            ordered.append(mod)
-            for imp in self.get_imports(mod):
-                if imp.startswith("CslibFrontier.") and imp != "CslibFrontier.Init" and imp not in seen:
-                    queue.append(imp)
-        return ordered
-
-    def active_section_vars(self, decl: LeanDecl) -> tuple[str, ...]:
-        key = (decl.module, decl.full_name)
-        cached = self.active_vars_cache.get(key)
-        if cached is None:
-            _, _, active_vars = extract_hypotheses(decl)
-            cached = tuple(active_vars)
-            self.active_vars_cache[key] = cached
-        return cached
-
-
-def _match_theorem_in_modules(
-    thm_name: str,
-    short: str,
-    modules: Sequence[str],
-    sc: SourceCache,
-) -> LeanDecl | None:
-    """Multi-pass lookup: exact full name first, then qualified suffix, then short fallback."""
-    cand_mods = [mod for mod in modules if short in sc.get_thm_shorts(mod)]
-    if not cand_mods:
-        return None
-    # Pass 1: exact full_name match.
-    for mod in cand_mods:
-        pm = sc.get_module(mod)
-        if pm and thm_name in pm.by_full:
-            return pm.by_full[thm_name]
-    # Pass 2: qualified suffix match (e.g. `Crypto.foo` under `open Cslib in`).
-    dot_thm = "." + thm_name
-    for mod in cand_mods:
-        pm = sc.get_module(mod)
-        if not pm:
-            continue
-        for decl in pm.by_short.get(short, ()):
-            if decl.full_name.endswith(dot_thm) and decl.kind in {"theorem", "lemma"}:
-                return decl
-    # Pass 3: `thm_name` ends with `decl.name` or short-name match.
-    for mod in cand_mods:
-        pm = sc.get_module(mod)
-        if not pm:
-            continue
-        for decl in pm.by_short.get(short, ()):
-            if decl.kind in {"theorem", "lemma"} and (
-                thm_name == decl.name or thm_name.endswith("." + decl.name)
-            ):
-                return decl
-    for mod in cand_mods:
-        pm = sc.get_module(mod)
-        if not pm:
-            continue
-        cands = [d for d in pm.by_short.get(short, ()) if d.kind in {"theorem", "lemma"}]
-        if len(cands) == 1:
-            return cands[0]
-    return None
-
-
 def find_theorem_decl(
     thm_name: str,
     primary_module: str,
     candidate_modules: list[str],
     module_cache: dict[str, ParsedModule | None],
     root: Path,
-    *,
-    source_cache: SourceCache | None = None,
-    follow_imports: bool = True,
 ) -> LeanDecl | None:
-    direct_mods = list(dict.fromkeys(m for m in [primary_module, *candidate_modules] if m))
-    if not direct_mods:
-        return None
-    sc = source_cache if source_cache is not None else SourceCache(root, module_cache)
+    modules_to_check = [m for m in [primary_module, *candidate_modules] if m]
     short = thm_name.rsplit(".", 1)[-1]
-    hit = _match_theorem_in_modules(thm_name, short, direct_mods, sc)
-    if hit is not None or not follow_imports:
-        return hit
-    direct_set = set(direct_mods)
-    transitive = [m for m in sc.transitive_import_modules(direct_mods) if m not in direct_set]
-    if not transitive:
-        return None
-    return _match_theorem_in_modules(thm_name, short, transitive, sc)
+    for mod in dict.fromkeys(modules_to_check):
+        pm = _get_module(mod, module_cache, root)
+        if not pm:
+            continue
+        if thm_name in pm.by_full:
+            return pm.by_full[thm_name]
+        for full, decl in pm.by_full.items():
+            if full.endswith("." + thm_name) or thm_name.endswith("." + decl.name):
+                if decl.kind in {"theorem", "lemma"}:
+                    return decl
+        for decl in pm.by_short.get(short, []):
+            if decl.kind in {"theorem", "lemma"}:
+                return decl
+    return None
 
 
 def _get_module(
@@ -1550,7 +1221,7 @@ def _get_module(
 
 
 def _extract_candidate_idents(text: str) -> list[str]:
-    masked = _mask_comments_and_strings_tolerant(text)
+    masked = _strip_comments_and_strings(text)
     seen: list[str] = []
     seen_set: set[str] = set()
     for match in _IDENT_RE.finditer(masked):
@@ -1560,7 +1231,7 @@ def _extract_candidate_idents(text: str) -> list[str]:
         last = tok.rsplit(".", 1)[-1]
         if last in _STOP_TOKENS or len(last) <= 1:
             continue
-        if _HYP_NAME_RE.fullmatch(tok) and "." not in tok:
+        if re.fullmatch(r"h[A-Z0-9_].*", tok) and "." not in tok:
             continue
         if tok not in seen_set:
             seen_set.add(tok)
@@ -1569,15 +1240,29 @@ def _extract_candidate_idents(text: str) -> list[str]:
 
 
 def _candidate_import_modules(
-    pm: ParsedModule,
-    cache: dict[str, ParsedModule | None],
-    root: Path,
-    *,
-    source_cache: SourceCache | None = None,
+    pm: ParsedModule, cache: dict[str, ParsedModule | None], root: Path
 ) -> list[str]:
     """`pm.module` followed by its direct and second-hop `CslibFrontier.*` imports (capped)."""
-    sc = source_cache if source_cache is not None else SourceCache(root, cache)
-    return sc.candidate_import_modules(pm.module)
+    ordered = [pm.module]
+    seen = {pm.module}
+    direct = [m for m in pm.imports if m.startswith("CslibFrontier.") and m != "CslibFrontier.Init"]
+    for mod in direct:
+        if mod not in seen:
+            seen.add(mod)
+            ordered.append(mod)
+    # Follow one more hop for domain `Basic`/`Defs`/`Model`/`Encoding` siblings and small hubs.
+    for mod in direct[:24]:
+        sub = _get_module(mod, cache, root)
+        if not sub:
+            continue
+        for imp in sub.imports:
+            if not imp.startswith("CslibFrontier.") or imp == "CslibFrontier.Init" or imp in seen:
+                continue
+            seen.add(imp)
+            ordered.append(imp)
+            if len(ordered) >= 80:
+                return ordered
+    return ordered
 
 
 def _resolve_open_decl(
@@ -1586,16 +1271,8 @@ def _resolve_open_decl(
     search_modules: list[str],
     cache: dict[str, ParsedModule | None],
     root: Path,
-    *,
-    source_cache: SourceCache | None = None,
 ) -> list[LeanDecl]:
     """Resolve an identifier token from `context_decl` to openable `CslibFrontier` declarations."""
-    sc = source_cache if source_cache is not None else SourceCache(root, cache)
-    cache_key = (context_decl.module, context_decl.namespace, context_decl.open_namespaces, token)
-    cached = sc.resolve_cache.get(cache_key)
-    if cached is not None:
-        return cached
-
     short = token.rsplit(".", 1)[-1]
     prefixes: list[str] = [""]
     if context_decl.namespace:
@@ -1605,68 +1282,57 @@ def _resolve_open_decl(
     prefixes.extend(context_decl.open_namespaces)
 
     hits: list[LeanDecl] = []
-    dot_tok = "." + token if "." in token else ""
     # Pass 1: exact or namespace-qualified full name match.
     for mod in search_modules:
-        if short not in sc.get_open_shorts(mod):
-            continue
-        pm = sc.get_module(mod)
+        pm = _get_module(mod, cache, root)
         if not pm:
             continue
         for pfx in prefixes:
             cand = f"{pfx}.{token}" if pfx else token
             decl = pm.by_full.get(cand)
             if decl and decl.kind in _OPEN_KINDS and (not decl.is_private or mod == context_decl.module):
-                res = [decl]
-                sc.resolve_cache[cache_key] = res
-                return res
-        if dot_tok:
-            for decl in pm.by_short.get(short, ()):
-                if decl.kind in _OPEN_KINDS and decl.full_name.endswith(dot_tok):
+                return [decl]
+        if "." in token:
+            for full, decl in pm.by_full.items():
+                if decl.kind in _OPEN_KINDS and full.endswith("." + token):
                     if not decl.is_private or mod == context_decl.module:
-                        res = [decl]
-                        sc.resolve_cache[cache_key] = res
-                        return res
+                        return [decl]
     # Pass 2: short-name match in current module or direct imports (avoiding ultra-generic names).
     if len(short) < 3 or short in {"run", "step", "init", "cost", "time", "space", "state", "input", "output"}:
-        sc.resolve_cache[cache_key] = []
         return []
     for mod in search_modules[:25]:
-        if short not in sc.get_open_shorts(mod):
-            continue
-        pm = sc.get_module(mod)
+        pm = _get_module(mod, cache, root)
         if not pm:
             continue
         cands = [
-            d for d in pm.by_short.get(short, ())
+            d for d in pm.by_short.get(short, [])
             if d.kind in _OPEN_KINDS and (not d.is_private or mod == context_decl.module)
         ]
         if len(cands) == 1:
             hits.append(cands[0])
             break
-    sc.resolve_cache[cache_key] = hits
     return hits
 
 
-def open_definition_decls(
+def open_definitions(
     seed_decls: list[LeanDecl],
     depth: int,
+    max_defs: int,
     cache: dict[str, ParsedModule | None],
     root: Path,
     compiled_graph: dict[str, tuple[str, list[str]]] | None = None,
-    *,
-    source_cache: SourceCache | None = None,
-) -> list[tuple[int, LeanDecl]]:
-    """Return sorted `(depth, LeanDecl)` pairs for all transitive opened definitions up to `depth`."""
+) -> tuple[list[dict], list[dict]]:
+    """Recursively open referenced definitions up to `depth`.
+
+    Returns `(included_defs, omitted_defs)` when `max_defs` truncates the tail.
+    """
     if depth <= 0 or not seed_decls:
-        return []
-    sc = source_cache if source_cache is not None else SourceCache(root, cache)
+        return [], []
     visited: set[tuple[str, str]] = {(d.module, d.full_name) for d in seed_decls}
     discovered: list[tuple[int, LeanDecl]] = []
     queue: deque[tuple[int, LeanDecl, str]] = deque()
     for sd in seed_decls:
-        active_vars = sc.active_section_vars(sd)
-        seed_text = sd.signature + ("\n" + "\n".join(active_vars) if active_vars else "")
+        seed_text = sd.signature + "\n" + "\n".join(sd.section_vars)
         queue.append((0, sd, seed_text))
 
     while queue:
@@ -1684,18 +1350,17 @@ def open_definition_decls(
                 cmod = cinfo[0]
                 if not cmod.startswith("CslibFrontier.") or cmod == "CslibFrontier.Init":
                     continue
-                pm = sc.get_module(cmod)
+                pm = _get_module(cmod, cache, root)
                 if not pm:
                     continue
                 target = pm.by_full.get(cname)
                 if target and target.kind in _OPEN_KINDS:
                     next_decls.append(target)
 
-        search_mods = sc.candidate_import_modules(ctx_decl.module)
+        ctx_pm = _get_module(ctx_decl.module, cache, root)
+        search_mods = _candidate_import_modules(ctx_pm, cache, root) if ctx_pm else [ctx_decl.module]
         for tok in _extract_candidate_idents(text):
-            next_decls.extend(
-                _resolve_open_decl(tok, ctx_decl, search_mods, cache, root, source_cache=sc)
-            )
+            next_decls.extend(_resolve_open_decl(tok, ctx_decl, search_mods, cache, root))
 
         for target in next_decls:
             key = (target.module, target.full_name)
@@ -1704,7 +1369,7 @@ def open_definition_decls(
             visited.add(key)
             discovered.append((cur_depth + 1, target))
             if cur_depth + 1 < depth:
-                queue.append((cur_depth + 1, target, target.raw_text or target.body_preview))
+                queue.append((cur_depth + 1, target, target.body_preview))
 
     seed_mods = {d.module for d in seed_decls}
     seed_prefixes = {
@@ -1718,26 +1383,6 @@ def open_definition_decls(
         return (d, same_mod, same_sub, decl.file, decl.start_line)
 
     discovered.sort(key=priority)
-    return discovered
-
-
-def open_definitions(
-    seed_decls: list[LeanDecl],
-    depth: int,
-    max_defs: int,
-    cache: dict[str, ParsedModule | None],
-    root: Path,
-    compiled_graph: dict[str, tuple[str, list[str]]] | None = None,
-    *,
-    source_cache: SourceCache | None = None,
-) -> tuple[list[dict], list[dict]]:
-    """Recursively open referenced definitions up to `depth`.
-
-    Returns `(included_defs, omitted_defs)` when `max_defs` truncates the tail.
-    """
-    discovered = open_definition_decls(
-        seed_decls, depth, cache, root, compiled_graph, source_cache=source_cache
-    )
 
     def serialize(d: int, decl: LeanDecl, full: bool) -> dict:
         tags: list[str] = [decl.kind]
@@ -1745,7 +1390,7 @@ def open_definitions(
             tags.append("noncomputable")
         if decl.is_private:
             tags.append("private")
-        if _ENC_TAG_RE.search(decl.body_preview):
+        if re.search(r"\b(?:encProd|encList|encDelimited|encOption|encSum|encSigma)\b", decl.body_preview):
             tags.append("encoding")
         row = {
             "depth": d,
@@ -1765,586 +1410,6 @@ def open_definitions(
     included = [serialize(d, decl, True) for d, decl in discovered[:max_defs]]
     omitted = [serialize(d, decl, False) for d, decl in discovered[max_defs:]]
     return included, omitted
-
-
-# ---------------------------------------------------------------------------
-# Deterministic meaning-hash computation & staleness tracking
-# ---------------------------------------------------------------------------
-
-
-def normalize_lean_meaning(text: str) -> str:
-    """Normalize Lean source for semantic hashing.
-
-    Strips line comments (`-- ...`), nested block comments (`/- ... -/`), and docstrings
-    (`/-! ... -/`, `/-- ... -/`), and collapses runs of whitespace outside string literals so
-    comment, docstring, and formatting edits do not change the normalized representation.
-    """
-    parts: list[str] = []
-    size = len(text)
-    depth = 0
-    quoted = False
-    i = 0
-
-    def emit_code(chunk: str) -> None:
-        if not chunk:
-            return
-        collapsed = _WS_RUN_RE.sub(" ", chunk)
-        if collapsed == " " and (not parts or parts[-1].endswith(" ")):
-            return
-        if collapsed.startswith(" ") and parts and parts[-1].endswith(" "):
-            collapsed = collapsed[1:]
-        if collapsed:
-            parts.append(collapsed)
-
-    def emit_space() -> None:
-        if parts and not parts[-1].endswith(" "):
-            parts.append(" ")
-
-    while i < size:
-        if depth:
-            match = pl.COMMENT_SPECIAL.search(text, i)
-            if not match:
-                break
-            depth += 1 if match[0] == "/-" else -1
-            if depth == 0:
-                emit_space()
-            i = match.end()
-        elif quoted:
-            match = pl.STRING_SPECIAL.search(text, i)
-            if not match:
-                parts.append(text[i:])
-                break
-            j = match.start()
-            if text[j] == "\\" and j + 1 < size:
-                parts.append(text[i : j + 2])
-                i = j + 2
-            else:
-                parts.append(text[i : j + 1])
-                quoted = text[j] != '"'
-                i = j + 1
-        else:
-            match = pl.NORMAL_SPECIAL.search(text, i)
-            if not match:
-                emit_code(text[i:])
-                break
-            j = match.start()
-            if j > i:
-                emit_code(text[i:j])
-            tok = match[0]
-            if tok == "--":
-                end = text.find("\n", j)
-                emit_space()
-                i = size if end < 0 else end + 1
-            elif tok == "/-":
-                depth = 1
-                i = j + 2
-            elif tok == "'":
-                literal = pl.CHAR_LITERAL.match(text, j)
-                if literal:
-                    parts.append(text[j : literal.end()])
-                    i = literal.end()
-                else:
-                    parts.append("'")
-                    i = j + 1
-            elif tok != '"':
-                close = '"' + tok[1:-1]
-                end = text.find(close, match.end())
-                if end < 0:
-                    parts.append(text[j:])
-                    break
-                parts.append(text[j : end + len(close)])
-                i = end + len(close)
-            else:
-                parts.append('"')
-                quoted = True
-                i = j + 1
-
-    return "".join(parts).strip()
-
-
-def _strip_theorem_proof_body(text: str) -> str:
-    """Return the theorem statement strictly up to top-level `:=`, `where`, or equation clauses."""
-    masked = _mask_comments_and_strings_tolerant(text)
-    sig, _ = _split_signature(text, masked, "theorem")
-    return sig
-
-
-def _sha256_canonical(obj: object) -> str:
-    encoded = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
-def compute_meaning_hash(
-    theorem_sig: str | Sequence[str],
-    section_vars: str | Sequence[str],
-    opened_defs: Mapping[str, str] | Sequence[tuple[str, str]] | Sequence[dict],
-) -> dict:
-    """Compute a pure, deterministic SHA-256 meaning hash over a headline and its opened defs.
-
-    * `theorem_sig`: single theorem statement (or sequence for multi-theorem entries); any proof
-      body after top-level `:=` / `where` / equation clauses is stripped before normalization.
-    * `section_vars`: active enclosing `variable` binders (normalized and deduplicated).
-    * `opened_defs`: mapping `{qualified_name: def_text}`, sequence of `(name, def_text)` pairs,
-      or serialized opened-definition dicts.
-
-    Returns `{meaning_hash (64-hex), short_hash (16-hex), sig_hash (16-hex), deps: {name: 16-hex}}`.
-    """
-    raw_sigs = [theorem_sig] if isinstance(theorem_sig, str) else list(theorem_sig)
-    norm_sigs = [
-        ns for s in raw_sigs if (ns := normalize_lean_meaning(_strip_theorem_proof_body(s)))
-    ]
-
-    raw_vars = [section_vars] if isinstance(section_vars, str) else list(section_vars)
-    norm_vars = list(dict.fromkeys(nv for v in raw_vars if (nv := normalize_lean_meaning(v))))
-
-    defs_map: dict[str, str] = {}
-    if isinstance(opened_defs, Mapping):
-        for name, body in opened_defs.items():
-            defs_map[str(name)] = normalize_lean_meaning(str(body))
-    else:
-        for item in opened_defs:
-            if isinstance(item, Mapping):
-                name = str(item["name"])
-                body = str(item.get("raw_code") or item.get("code") or "")
-            else:
-                name, body = item
-                name = str(name)
-                body = str(body)
-            defs_map[name] = normalize_lean_meaning(body)
-
-    sorted_defs = sorted(defs_map.items())
-    sig_hash = _sha256_canonical({"section_vars": norm_vars, "theorems": norm_sigs})[:16]
-    deps = {
-        name: _sha256_canonical({"name": name, "text": body})[:16]
-        for name, body in sorted_defs
-    }
-    meaning_hash = _sha256_canonical({
-        "v": MEANING_HASH_SCHEMA_VERSION,
-        "section_vars": norm_vars,
-        "theorems": norm_sigs,
-        "deps": [[name, body] for name, body in sorted_defs],
-    })
-    return {
-        "meaning_hash": meaning_hash,
-        "short_hash": meaning_hash[:16],
-        "sig_hash": sig_hash,
-        "deps": deps,
-    }
-
-
-def resolve_entry_seed_decls(
-    entry: dict,
-    ctx: AssuranceContext | None,
-    module_cache: dict[str, ParsedModule | None],
-    root: Path,
-    *,
-    source_cache: SourceCache | None = None,
-) -> tuple[str, list[LeanDecl]]:
-    """Resolve an entry's defining module and primary `LeanDecl`s without compiled outputs."""
-    sc = source_cache if source_cache is not None else SourceCache(root, module_cache)
-    cand_modules = list(entry.get("candidate_modules") or [])
-    primary_mod = (
-        ctx.resolve_entry_module(entry, source_cache=sc)
-        if ctx is not None
-        else (entry.get("module") or "")
-    )
-    seed_decls: list[LeanDecl] = []
-    for thm in entry["theorems"]:
-        decl = find_theorem_decl(
-            thm, primary_mod, cand_modules, module_cache, root, source_cache=sc
-        )
-        if decl:
-            seed_decls.append(decl)
-            if not primary_mod:
-                primary_mod = decl.module
-    if seed_decls:
-        primary_mod = seed_decls[0].module
-    return primary_mod, seed_decls
-
-
-def compute_entry_meaning_hash(
-    entry: dict,
-    ctx: AssuranceContext | None,
-    module_cache: dict[str, ParsedModule | None],
-    root: Path,
-    *,
-    depth: int = DEFAULT_MEANING_HASH_DEPTH,
-    source_cache: SourceCache | None = None,
-    seed_decls: list[LeanDecl] | None = None,
-    primary_mod: str | None = None,
-) -> dict:
-    """Compute the live meaning hash record for a registered result entry."""
-    sc = source_cache if source_cache is not None else SourceCache(root, module_cache)
-    if seed_decls is None:
-        resolved_mod, seed_decls = resolve_entry_seed_decls(
-            entry, ctx, module_cache, root, source_cache=sc
-        )
-        primary_mod = primary_mod or resolved_mod
-    elif not primary_mod:
-        primary_mod = seed_decls[0].module if seed_decls else (entry.get("module") or "")
-
-    sigs: list[str] = []
-    active_vars: list[str] = []
-    for decl in seed_decls:
-        sigs.append(decl.signature)
-        active_vars.extend(sc.active_section_vars(decl))
-
-    # Always hash all source-opened definitions up to `depth` (untruncated by `--max-defs` and
-    # independent of `--compiled` so baseline comparisons stay consistent with pure-source CI).
-    discovered = open_definition_decls(
-        seed_decls, depth, module_cache, root, compiled_graph=None, source_cache=sc
-    )
-    opened_pairs = [(d.full_name, d.raw_text or d.body_preview) for _, d in discovered]
-
-    if not sigs:
-        sigs = list(entry.get("theorems") or [])
-    mh = compute_meaning_hash(sigs, active_vars, opened_pairs)
-    primary_thm = seed_decls[0].full_name if seed_decls else (entry["theorems"][0] if entry.get("theorems") else "")
-    return {
-        "theorem": primary_thm,
-        "module": primary_mod or "",
-        "meaning_hash": mh["meaning_hash"],
-        "short_hash": mh["short_hash"],
-        "sig_hash": mh["sig_hash"],
-        "deps": mh["deps"],
-        "depth": depth,
-    }
-
-
-def load_meaning_hashes(path: Path) -> dict | None:
-    """Load baseline meaning-hash snapshot JSON if present; return `None` when absent."""
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid JSON in meaning-hashes file {path}: {exc}") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != MEANING_HASH_SCHEMA_VERSION:
-        raise ValueError(
-            f"Unsupported meaning-hashes schema in {path} (expected schema_version={MEANING_HASH_SCHEMA_VERSION})"
-        )
-    if not isinstance(data.get("entries"), dict):
-        raise ValueError(f"Invalid meaning-hashes entries map in {path}")
-    return data
-
-
-def save_meaning_hashes(path: Path, entries_map: Mapping[str, Mapping], depth: int) -> None:
-    """Write baseline meaning-hash snapshot with sorted slugs, sorted deps, and 2-space indent."""
-    payload = {
-        "schema_version": MEANING_HASH_SCHEMA_VERSION,
-        "depth": depth,
-        "entries": {
-            slug: {
-                "theorem": str(row["theorem"]),
-                "module": str(row["module"]),
-                "meaning_hash": str(row["meaning_hash"]),
-                "sig_hash": str(row["sig_hash"]),
-                "deps": {k: str(v) for k, v in sorted(row.get("deps", {}).items())},
-            }
-            for slug, row in sorted(entries_map.items())
-        },
-    }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def compare_meaning_hash(slug: str, live: Mapping, baseline: Mapping | None) -> dict:
-    """Compare a live meaning-hash record against a loaded baseline snapshot."""
-    baseline_depth = baseline.get("depth") if isinstance(baseline, Mapping) else None
-    stored_entries = baseline.get("entries", {}) if isinstance(baseline, Mapping) else {}
-    stored = stored_entries.get(slug) if isinstance(stored_entries, Mapping) else None
-
-    sig_changed = False
-    changed_deps: list[str] = []
-    added_deps: list[str] = []
-    removed_deps: list[str] = []
-    changed_labels: list[str] = []
-    stored_hash: str | None = None
-
-    if stored is None:
-        status = "unrecorded"
-        status_display = "unrecorded"
-    elif baseline_depth is not None and baseline_depth != live["depth"]:
-        stored_hash = stored.get("meaning_hash")
-        status = "depth_mismatch"
-        status_display = f"depth {live['depth']} ≠ baseline depth {baseline_depth}"
-    else:
-        stored_hash = stored.get("meaning_hash")
-        if live["meaning_hash"] == stored_hash:
-            status = "fresh"
-            status_display = "fresh"
-        else:
-            status = "stale"
-            sig_changed = live["sig_hash"] != stored.get("sig_hash")
-            live_deps = live.get("deps") or {}
-            stored_deps = stored.get("deps") or {}
-            for dep in sorted(set(live_deps) | set(stored_deps)):
-                if dep in live_deps and dep in stored_deps:
-                    if live_deps[dep] != stored_deps[dep]:
-                        changed_deps.append(dep)
-                elif dep in live_deps:
-                    added_deps.append(dep)
-                else:
-                    removed_deps.append(dep)
-            if sig_changed:
-                changed_labels.append("theorem signature")
-            changed_labels.extend(changed_deps)
-            changed_labels.extend(f"{d} (added)" for d in added_deps)
-            changed_labels.extend(f"{d} (removed)" for d in removed_deps)
-            if not changed_labels:
-                changed_labels.append("meaning_hash")
-            status_display = f"STALE — changed: {', '.join(changed_labels)}"
-
-    return {
-        "hash": live["meaning_hash"],
-        "short": live["short_hash"],
-        "sig_hash": live["sig_hash"],
-        "depth": live["depth"],
-        "baseline_depth": baseline_depth,
-        "status": status,
-        "status_display": status_display,
-        "label": f"{live['short_hash']} ({status_display})",
-        "baseline_hash": stored_hash,
-        "signature_changed": sig_changed,
-        "changed_deps": changed_deps,
-        "added_deps": added_deps,
-        "removed_deps": removed_deps,
-        "changed": changed_labels,
-        "deps": live["deps"],
-    }
-
-
-def check_meaning_hashes(
-    entries: list[dict],
-    root: Path,
-    hashes_path: Path,
-    *,
-    ctx: AssuranceContext | None = None,
-    depth: int | None = None,
-    result_ids: Sequence[str] | None = None,
-    source_cache: SourceCache | None = None,
-) -> dict:
-    """Compare live meaning hashes for registered headlines against `hashes_path`."""
-    baseline = load_meaning_hashes(hashes_path)
-    baseline_depth = baseline.get("depth") if baseline is not None else None
-    eff_depth = (
-        depth
-        if depth is not None
-        else (baseline_depth if isinstance(baseline_depth, int) else DEFAULT_MEANING_HASH_DEPTH)
-    )
-    sc = source_cache if source_cache is not None else SourceCache(root)
-
-    if result_ids is not None:
-        by_id = {e["id"]: e for e in entries}
-        selected: list[dict] = []
-        for slug in result_ids:
-            if slug not in by_id:
-                close = [e["id"] for e in entries if slug.lower() in e["id"]][:5]
-                hint = f" (similar: {', '.join(close)})" if close else ""
-                raise ValueError(f"Unknown result id {slug!r}{hint}")
-            selected.append(by_id[slug])
-    else:
-        selected = sorted(entries, key=lambda e: e["id"])
-
-    stale: list[dict] = []
-    unrecorded: list[dict] = []
-    fresh_count = 0
-    depth_mismatch = baseline is not None and baseline_depth != eff_depth
-
-    for entry in selected:
-        live = compute_entry_meaning_hash(
-            entry, ctx, sc.modules, root, depth=eff_depth, source_cache=sc
-        )
-        cmp_res = compare_meaning_hash(entry["id"], live, baseline)
-        if cmp_res["status"] == "fresh":
-            fresh_count += 1
-        elif cmp_res["status"] == "stale":
-            stale.append({
-                "id": entry["id"],
-                "theorem": live["theorem"],
-                "module": live["module"],
-                "live_hash": live["meaning_hash"],
-                "live_short": live["short_hash"],
-                "baseline_hash": cmp_res["baseline_hash"],
-                "baseline_short": (cmp_res["baseline_hash"] or "")[:16],
-                "signature_changed": cmp_res["signature_changed"],
-                "changed_deps": cmp_res["changed_deps"],
-                "added_deps": cmp_res["added_deps"],
-                "removed_deps": cmp_res["removed_deps"],
-                "changed": cmp_res["changed"],
-            })
-        elif cmp_res["status"] == "unrecorded":
-            unrecorded.append({
-                "id": entry["id"],
-                "theorem": live["theorem"],
-                "module": live["module"],
-                "live_hash": live["meaning_hash"],
-                "live_short": live["short_hash"],
-            })
-        elif cmp_res["status"] == "depth_mismatch":
-            stale.append({
-                "id": entry["id"],
-                "theorem": live["theorem"],
-                "module": live["module"],
-                "live_hash": live["meaning_hash"],
-                "live_short": live["short_hash"],
-                "baseline_hash": cmp_res["baseline_hash"],
-                "baseline_short": (cmp_res["baseline_hash"] or "")[:16],
-                "signature_changed": False,
-                "changed_deps": [],
-                "added_deps": [],
-                "removed_deps": [],
-                "changed": [f"depth {eff_depth} ≠ baseline depth {baseline_depth}"],
-            })
-
-    removed: list[dict] = []
-    if result_ids is None and baseline is not None:
-        live_ids = {e["id"] for e in entries}
-        for slug, row in sorted(baseline["entries"].items()):
-            if slug not in live_ids:
-                removed.append({
-                    "id": slug,
-                    "theorem": row.get("theorem", ""),
-                    "module": row.get("module", ""),
-                    "baseline_hash": row.get("meaning_hash", ""),
-                    "baseline_short": str(row.get("meaning_hash", ""))[:16],
-                })
-
-    try:
-        rel_hashes = hashes_path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        rel_hashes = str(hashes_path)
-
-    return {
-        "schema_version": MEANING_HASH_SCHEMA_VERSION,
-        "hashes_file": rel_hashes,
-        "hashes_file_exists": baseline is not None,
-        "depth": eff_depth,
-        "baseline_depth": baseline_depth,
-        "depth_mismatch": depth_mismatch,
-        "checked": len(selected),
-        "fresh": fresh_count,
-        "stale": stale,
-        "unrecorded": unrecorded,
-        "removed": removed,
-    }
-
-
-def update_meaning_hashes(
-    entries: list[dict],
-    root: Path,
-    hashes_path: Path,
-    *,
-    ctx: AssuranceContext | None = None,
-    depth: int | None = None,
-    result_ids: Sequence[str] | None = None,
-    source_cache: SourceCache | None = None,
-) -> dict:
-    """Write or refresh `hashes_path` for all entries or for selected `--id` slugs."""
-    existing = load_meaning_hashes(hashes_path)
-    existing_depth = existing.get("depth") if existing is not None else None
-    sc = source_cache if source_cache is not None else SourceCache(root)
-
-    if result_ids:
-        if existing is not None and depth is not None and existing_depth != depth:
-            raise ValueError(
-                f"Cannot partially update {hashes_path} at --depth {depth} when baseline was "
-                f"recorded at depth {existing_depth}; omit --id to regenerate the full snapshot."
-            )
-        eff_depth = (
-            depth
-            if depth is not None
-            else (existing_depth if isinstance(existing_depth, int) else DEFAULT_MEANING_HASH_DEPTH)
-        )
-        by_id = {e["id"]: e for e in entries}
-        entries_map: dict[str, dict] = dict(existing["entries"]) if existing is not None else {}
-        updated_ids: list[str] = []
-        for slug in dict.fromkeys(result_ids):
-            if slug not in by_id:
-                close = [e["id"] for e in entries if slug.lower() in e["id"]][:5]
-                hint = f" (similar: {', '.join(close)})" if close else ""
-                raise ValueError(f"Unknown result id {slug!r}{hint}")
-            live = compute_entry_meaning_hash(
-                by_id[slug], ctx, sc.modules, root, depth=eff_depth, source_cache=sc
-            )
-            entries_map[slug] = live
-            updated_ids.append(slug)
-        save_meaning_hashes(hashes_path, entries_map, eff_depth)
-        return {
-            "schema_version": MEANING_HASH_SCHEMA_VERSION,
-            "hashes_file": str(hashes_path),
-            "depth": eff_depth,
-            "mode": "partial",
-            "updated": updated_ids,
-            "total_entries": len(entries_map),
-        }
-
-    eff_depth = depth if depth is not None else DEFAULT_MEANING_HASH_DEPTH
-    entries_map = {}
-    for entry in sorted(entries, key=lambda e: e["id"]):
-        entries_map[entry["id"]] = compute_entry_meaning_hash(
-            entry, ctx, sc.modules, root, depth=eff_depth, source_cache=sc
-        )
-    save_meaning_hashes(hashes_path, entries_map, eff_depth)
-    return {
-        "schema_version": MEANING_HASH_SCHEMA_VERSION,
-        "hashes_file": str(hashes_path),
-        "depth": eff_depth,
-        "mode": "full",
-        "updated_count": len(entries_map),
-        "total_entries": len(entries_map),
-    }
-
-
-def render_staleness_report(report: dict) -> str:
-    """Format a `--check-stale` result as readable Markdown."""
-    stale = report["stale"]
-    unrecorded = report["unrecorded"]
-    removed = report["removed"]
-    lines = [
-        "# Headline Meaning-Hash Staleness Report",
-        "",
-        f"- **Baseline:** `{report['hashes_file']}`"
-        + (" *(not found — run `--update-hashes` to initialize)*" if not report["hashes_file_exists"] else ""),
-        f"- **Depth:** `{report['depth']}`"
-        + (
-            f" *(WARNING: differs from baseline depth `{report['baseline_depth']}`)*"
-            if report["depth_mismatch"]
-            else ""
-        ),
-        f"- **Summary:** **{report['checked']}** checked · **{report['fresh']}** fresh · "
-        f"**{len(stale)}** stale · **{len(unrecorded)}** unrecorded · **{len(removed)}** removed",
-    ]
-    if stale:
-        lines.extend(["", f"## Stale Entries ({len(stale)})", ""])
-        for item in stale:
-            changed_str = ", ".join(f"`{c}`" for c in item["changed"])
-            lines.append(
-                f"- **`{item['id']}`** (`{item['theorem']}`): "
-                f"`{item['baseline_short']}` → `{item['live_short']}` — changed: {changed_str}"
-            )
-    if unrecorded:
-        lines.extend(["", f"## Unrecorded Entries ({len(unrecorded)})", ""])
-        for item in unrecorded:
-            lines.append(
-                f"- `{item['id']}` (`{item['theorem']}`, `{item['live_short']}`)"
-            )
-    if removed:
-        lines.extend(["", f"## Removed Entries ({len(removed)})", ""])
-        for item in removed:
-            lines.append(
-                f"- `{item['id']}` (`{item['theorem']}`, baseline `{item['baseline_short']}`)"
-            )
-    if stale or unrecorded or removed:
-        lines.extend([
-            "",
-            "After delta source-checking changed headlines, refresh their baseline hashes with:",
-            "",
-            "```bash",
-            "python3 scripts/audit_packet.py --update-hashes [--id <slug> ...]",
-            "```",
-        ])
-    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -2632,9 +1697,7 @@ class AssuranceContext:
             out.append({"file": rel, "mentions": mentions})
         return out
 
-    def resolve_entry_module(
-        self, entry: dict, *, source_cache: SourceCache | None = None
-    ) -> str:
+    def resolve_entry_module(self, entry: dict) -> str:
         """Resolve an entry's defining module without guessing `cands[0]` on multi-import files."""
         mod = entry.get("module") or ""
         if mod:
@@ -2650,11 +1713,7 @@ class AssuranceContext:
             if cm in self._indexed_decl_mods:
                 continue
             self._indexed_decl_mods.add(cm)
-            pm = (
-                source_cache.get_module(cm)
-                if source_cache is not None
-                else parse_lean_module(cm, self.root)
-            )
+            pm = parse_lean_module(cm, self.root)
             if not pm:
                 continue
             for decl in pm.decls:
@@ -2778,6 +1837,1802 @@ class AssuranceContext:
 
 
 # ---------------------------------------------------------------------------
+# Layout-preserving meaning-hash computation & commit-based staleness tracking
+# ---------------------------------------------------------------------------
+
+MEANING_HASH_SCHEMA_VERSION = 1
+
+# Lean 4 syntax keywords and core `Init` primitives excluded from `untracked_deps`.
+# Mathlib and upstream `Cslib.*` definitions are deliberately NOT listed here so they are
+# either resolved from `.lake/packages/cslib` or honestly reported in `untracked_deps`.
+_LEAN_MEANING_PRIMITIVES = frozenset({
+    "theorem", "lemma", "def", "abbrev", "opaque", "axiom", "instance", "structure", "class",
+    "inductive", "enc_structure", "where", "extends", "deriving", "public", "private",
+    "protected", "noncomputable", "partial", "unsafe", "nonrec", "scoped", "local", "meta",
+    "fun", "let", "letI", "have", "haveI", "in", "do", "if", "then", "else", "match", "with",
+    "for", "return", "by", "forall", "exists", "show", "suffices", "calc", "mut", "rec", "at",
+    "from", "using", "nomatch", "nofun", "try", "catch", "finally", "unless", "while", "break",
+    "continue", "pure", "bind", "true", "false", "some", "none", "not", "and", "or", "iff",
+    "sorry",
+    "Type", "Sort", "Prop", "True", "False", "And", "Or", "Not", "Iff", "Eq", "Ne", "HEq",
+    "Exists", "Nat", "Int", "Bool", "Unit", "PUnit", "Empty", "PEmpty", "String", "Char",
+    "UInt8", "UInt16", "UInt32", "UInt64", "USize", "Float", "Option", "Sum", "PSum", "Prod",
+    "PProd", "Sigma", "PSigma", "Subtype", "List", "Array", "ByteArray", "Fin", "BitVec", "Id",
+    "StateM", "Except", "IO", "Decidable", "DecidableEq", "DecidablePred", "DecidableRel",
+    "Inhabited", "Nonempty", "Subsingleton", "Unique", "BEq", "Hashable", "Ord", "Repr",
+    "ToString", "LE", "LT", "GE", "GT", "Add", "Sub", "Mul", "Div", "Mod", "HPow", "HAdd",
+    "HSub", "HMul", "HDiv", "HMod", "HAppend", "GetElem", "Membership", "Functor", "Applicative",
+    "Monad", "Pure", "Bind", "OfNat", "Zero", "One",
+    "id", "rfl", "fst", "snd", "mk", "val", "property", "length", "size", "cons", "nil",
+    "append", "map", "filter", "foldl", "foldr", "succ", "zero", "one", "ofNat", "toNat",
+    "inl", "inr", "left", "right", "intro", "elim", "run", "get", "set", "push", "pop",
+    "isEmpty", "head", "tail", "reverse", "range", "take", "drop", "zip", "any", "all", "mem",
+})
+
+_LEAN_CORE_NAMESPACES = frozenset({
+    "Nat", "Int", "Bool", "List", "Array", "Option", "Prod", "Sum", "Fin", "String", "Char",
+    "Id", "Eq", "And", "Or", "Not", "Iff", "Subtype", "UInt8", "UInt16", "UInt32", "UInt64",
+    "USize", "BitVec", "Except", "StateM", "IO", "ByteArray", "PUnit", "Unit", "Sigma",
+    "PSigma", "PProd", "PSum", "Decidable", "Functor", "Monad", "Pure", "Bind", "BEq", "Ord",
+    "LE", "LT",
+})
+
+_FAST_DECL_NAME_RE = re.compile(
+    r"^(?:omit\s+[^\n]*?\bin\s+)?(?:@\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*"
+    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
+    r"(?:theorem|lemma|def|abbrev|opaque|axiom|structure|class|inductive|enc_structure)"
+    r"\s+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ.]*)\b",
+    re.M,
+)
+_COMMIT_SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
+_SKIP_SHA_PREFIX_RE = re.compile(
+    r"(?:pullrequestreview-|issuecomment-|discussion_r|\breview\s+|#|\bpull/|\bissues/|sha-256\s+`?)$",
+    re.I,
+)
+_QUANT_BINDER_RE = re.compile(
+    r"(?:∀(?![ᶠ!])|∃(?:!(?!\w))?|\b(?:forall|exists)\b)\s+([^,]{1,240}?)(?=,)"
+)
+_FUN_BINDER_RE = re.compile(
+    r"(?:λ|\bfun\b)\s+([^\n=>↦]{1,200}?)(?==>|\u21a6)"
+)
+_AMBIGUOUS_SHORT_NAMES = frozenset({
+    "run", "step", "init", "cost", "time", "space", "state", "input", "output", "eval",
+})
+_LET_HAVE_RE = re.compile(
+    r"\b(?:let|letI|have|haveI)\s+(?:(?:mut|rec)\s+)?([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\b"
+)
+_FOR_BINDER_RE = re.compile(
+    r"\bfor\s+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s+in\b"
+)
+_DESTRUCT_BINDER_RE = re.compile(
+    r"(?:\b(?:let|letI|fun)\s+|λ\s*)⟨([^⟩]+)⟩"
+)
+_STRUCT_FIELD_RE = re.compile(
+    r"^[ \t]+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s*(?:\([^)]*\)\s*|\{[^}]*\}\s*)*:(?!=)",
+    re.M,
+)
+_STRUCT_CTOR_RE = re.compile(
+    r"^[ \t]+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s*::",
+    re.M,
+)
+_IND_CTOR_RE = re.compile(
+    r"^[ \t]*\|\s*([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\b",
+    re.M,
+)
+
+
+def _extract_module_imports(text: str) -> tuple[str, ...]:
+    """Fast header-only import scanner matching `parse_lean_source` without full parsing."""
+    out: list[str] = []
+    depth = 0
+    for line in text.splitlines():
+        i = 0
+        n = len(line)
+        if depth:
+            while i < n and depth > 0:
+                if line.startswith("/-", i):
+                    depth += 1
+                    i += 2
+                elif line.startswith("-/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            if depth > 0:
+                continue
+            line = line[i:]
+        s = line.strip()
+        if not s or s.startswith("--"):
+            continue
+        while s.startswith("/-"):
+            j = 0
+            while j < len(s):
+                if s.startswith("/-", j):
+                    depth += 1
+                    j += 2
+                elif s.startswith("-/", j):
+                    depth -= 1
+                    j += 2
+                    if depth == 0:
+                        break
+                else:
+                    j += 1
+            if depth > 0:
+                s = ""
+                break
+            s = s[j:].strip()
+        if not s or s.startswith("--"):
+            continue
+        if s in {"module", "prelude"}:
+            continue
+        m = _IMPORT_RE.match(s)
+        if m:
+            out.append(m.group(1))
+        else:
+            break
+    return tuple(dict.fromkeys(out))
+
+
+def _fast_decl_short_names(text: str) -> frozenset[str]:
+    return frozenset(m.rsplit(".", 1)[-1] for m in _FAST_DECL_NAME_RE.findall(text))
+
+
+def _mask_comments_and_strings_tolerant(text: str) -> str:
+    try:
+        return _strip_comments_and_strings(text)
+    except ValueError:
+        return text
+
+
+def normalize_lean_meaning(source: str) -> str:
+    """Strip comments and docstrings while preserving line breaks and significant indentation.
+
+    Strips `-- ...` line comments, nested `/- ... -/` block comments, and `/-- ... -/` /
+    `/-! ... -/` docstrings without modifying string, raw-string, or character literals.
+    Preserves line breaks and significant leading indentation (so layout-sensitive Lean constructs
+    such as nested `do` blocks produce distinct normalized output and hashes when indentation
+    changes), trims only trailing horizontal whitespace per line, drops blank / comment-only
+    lines, and normalizes common leading indentation with `textwrap.dedent`.
+    """
+    text = source.replace("\r\n", "\n").replace("\r", "\n")
+    out: list[str] = []
+    size = len(text)
+    i = 0
+
+    def cur_line_has_code() -> bool:
+        for chunk in reversed(out):
+            nl = chunk.rfind("\n")
+            segment = chunk[nl + 1 :] if nl >= 0 else chunk
+            if segment.strip(" \t"):
+                return True
+            if nl >= 0:
+                return False
+        return False
+
+    while i < size:
+        match = check_hygiene.NORMAL_SPECIAL.search(text, i)
+        if not match:
+            out.append(text[i:])
+            break
+        j = match.start()
+        if j > i:
+            out.append(text[i:j])
+        tok = match[0]
+        if tok == "--":
+            nl = text.find("\n", j)
+            i = size if nl < 0 else nl
+        elif tok == "/-":
+            depth = 1
+            k = j + 2
+            while k < size and depth > 0:
+                cm = check_hygiene.COMMENT_SPECIAL.search(text, k)
+                if not cm:
+                    k = size
+                    break
+                depth += 1 if cm[0] == "/-" else -1
+                k = cm.end()
+            comment = text[j:k]
+            if "\n" in comment:
+                out.append("\n" * comment.count("\n"))
+                tail_len = len(comment) - comment.rfind("\n") - 1
+                if tail_len:
+                    out.append(" " * tail_len)
+            elif cur_line_has_code():
+                rest_nl = text.find("\n", k)
+                rest_line = text[k : size if rest_nl < 0 else rest_nl]
+                if rest_line.strip():
+                    prev_char = next((c[-1] for c in reversed(out) if c), "")
+                    left_is_space = prev_char in " \t"
+                    right_is_space = k < size and text[k] in " \t"
+                    if left_is_space and right_is_space:
+                        k += 1
+                    elif not left_is_space and not right_is_space:
+                        out.append(" ")
+            else:
+                rest_nl = text.find("\n", k)
+                rest_line = text[k : size if rest_nl < 0 else rest_nl]
+                if rest_line.strip():
+                    out.append(" " * len(comment))
+            i = k
+        elif tok == "'":
+            literal = check_hygiene.CHAR_LITERAL.match(text, j)
+            if literal:
+                out.append(text[j : literal.end()])
+                i = literal.end()
+            else:
+                out.append("'")
+                i = j + 1
+        elif tok == '"':
+            out.append('"')
+            k = j + 1
+            while k < size:
+                sm = check_hygiene.STRING_SPECIAL.search(text, k)
+                if not sm:
+                    out.append(text[k:])
+                    k = size
+                    break
+                s_idx = sm.start()
+                if text[s_idx] == "\\" and s_idx + 1 < size:
+                    out.append(text[k : s_idx + 2])
+                    k = s_idx + 2
+                else:
+                    out.append(text[k : s_idx + 1])
+                    k = s_idx + 1
+                    break
+            i = k
+        else:
+            close = '"' + tok[1:-1]
+            end = text.find(close, match.end())
+            if end < 0:
+                out.append(text[j:])
+                break
+            out.append(text[j : end + len(close)])
+            i = end + len(close)
+
+    stripped = "".join(out)
+    lines = [line.rstrip(" \t") for line in stripped.split("\n")]
+    kept = [line for line in lines if line]
+    return textwrap.dedent("\n".join(kept))
+
+
+def _strip_theorem_proof_body(text: str) -> str:
+    """Return a theorem statement strictly up to top-level `:=`, `where`, or equation clauses."""
+    masked = _mask_comments_and_strings_tolerant(text)
+    sig, _ = _split_signature(text, masked, "theorem")
+    return sig
+
+
+def _sha256_canonical(obj: object) -> str:
+    encoded = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def compute_meaning_hash(
+    theorem_sig: str | Sequence[str],
+    section_vars: str | Sequence[str],
+    opened_defs: Mapping[str, str] | Sequence[tuple[str, str]] | Sequence[dict],
+    *,
+    untracked_deps: Sequence[str] = (),
+) -> dict:
+    """Compute a deterministic SHA-256 meaning hash over theorem signatures and opened definitions.
+
+    * `theorem_sig`: single theorem statement or sequence (proof bodies stripped before hashing).
+    * `section_vars`: active enclosing `variable` binders (normalized and deduplicated).
+    * `opened_defs`: `{qualified_name: def_text}`, `(name, def_text)` pairs, or opened-def dicts.
+    * `untracked_deps`: unresolved/external identifier names recorded alongside the hash.
+    """
+    raw_sigs = [theorem_sig] if isinstance(theorem_sig, str) else list(theorem_sig)
+    norm_sigs = [
+        ns for s in raw_sigs if (ns := normalize_lean_meaning(_strip_theorem_proof_body(s)))
+    ]
+
+    raw_vars = [section_vars] if isinstance(section_vars, str) else list(section_vars)
+    norm_vars = list(dict.fromkeys(nv for v in raw_vars if (nv := normalize_lean_meaning(v))))
+
+    defs_map: dict[str, str] = {}
+    if isinstance(opened_defs, Mapping):
+        for name, body in opened_defs.items():
+            defs_map[str(name)] = normalize_lean_meaning(str(body))
+    else:
+        for item in opened_defs:
+            if isinstance(item, Mapping):
+                name = str(item["name"])
+                body = str(item.get("raw_code") or item.get("code") or "")
+            else:
+                name, body = item
+                name = str(name)
+                body = str(body)
+            defs_map[name] = normalize_lean_meaning(body)
+
+    sorted_defs = sorted(defs_map.items())
+    sig_hash = _sha256_canonical({"section_vars": norm_vars, "theorems": norm_sigs})[:16]
+    deps = {
+        name: _sha256_canonical({"name": name, "text": body})[:16]
+        for name, body in sorted_defs
+    }
+    meaning_hash = _sha256_canonical({
+        "v": MEANING_HASH_SCHEMA_VERSION,
+        "section_vars": norm_vars,
+        "theorems": norm_sigs,
+        "deps": sorted_defs,
+    })
+    return {
+        "meaning_hash": meaning_hash,
+        "short_hash": meaning_hash[:16],
+        "sig_hash": sig_hash,
+        "deps": deps,
+        "untracked_deps": sorted(set(str(u) for u in untracked_deps if u)),
+    }
+
+
+def _parse_cslib_rev_from_manifest(text: str | None) -> str | None:
+    if not text:
+        return None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    for pkg in data.get("packages") or ():
+        if isinstance(pkg, dict) and pkg.get("name") == "cslib" and isinstance(pkg.get("rev"), str):
+            return pkg["rev"]
+    return None
+
+
+class _GitObjectStore:
+    """Cached reader for historical git commits using persistent `git cat-file` workers."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self._has_git = (root / ".git").exists()
+        self._check_proc: subprocess.Popen[bytes] | None = None
+        self._cat_proc: subprocess.Popen[bytes] | None = None
+        self._rev_path_oid: dict[tuple[str, str], str | None] = {}
+        self._commit_resolve: dict[str, str | None] = {}
+        self._blob_text: dict[str, str | None] = {}
+        self._blob_imports: dict[str, tuple[str, ...]] = {}
+        self._blob_decl_shorts: dict[str, frozenset[str]] = {}
+        self._parsed_by_oid: dict[tuple[str, str], ParsedModule] = {}
+        self._cslib_rev_by_commit: dict[str, str | None] = {}
+        self._head_cslib_rev: str | None = None
+        self._head_cslib_rev_loaded = False
+        self._cslib_store: _GitObjectStore | None = None
+        self._is_shallow: bool | None = None
+        self._blame_cache: dict[str, dict[int, tuple[str, int, bool]]] = {}
+
+    def __enter__(self) -> _GitObjectStore:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        for proc in (self._check_proc, self._cat_proc):
+            if proc is not None:
+                try:
+                    if proc.stdin is not None and not proc.stdin.closed:
+                        proc.stdin.close()
+                except OSError:
+                    pass
+                try:
+                    if proc.stdout is not None and not proc.stdout.closed:
+                        proc.stdout.close()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        self._check_proc = None
+        self._cat_proc = None
+        if self._cslib_store is not None:
+            self._cslib_store.close()
+            self._cslib_store = None
+
+    def _ensure_check(self) -> subprocess.Popen[bytes] | None:
+        if not self._has_git:
+            return None
+        if self._check_proc is None or self._check_proc.poll() is not None:
+            self._check_proc = subprocess.Popen(
+                ["git", "cat-file", "--batch-check=%(objectname) %(objecttype)"],
+                cwd=self.root,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        return self._check_proc
+
+    def _ensure_cat(self) -> subprocess.Popen[bytes] | None:
+        if not self._has_git:
+            return None
+        if self._cat_proc is None or self._cat_proc.poll() is not None:
+            self._cat_proc = subprocess.Popen(
+                ["git", "cat-file", "--batch"],
+                cwd=self.root,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        return self._cat_proc
+
+    def _batch_check(self, spec: str) -> tuple[str, str] | None:
+        if not spec or "\n" in spec or "\r" in spec or "\x00" in spec:
+            return None
+        proc = self._ensure_check()
+        if proc is None or proc.stdin is None or proc.stdout is None:
+            return None
+        proc.stdin.write((spec + "\n").encode("utf-8"))
+        proc.stdin.flush()
+        line = proc.stdout.readline().decode("utf-8", errors="replace").strip()
+        parts = line.split()
+        if len(parts) == 2 and parts[1] in {"commit", "blob", "tree", "tag"}:
+            return parts[0], parts[1]
+        return None
+
+    def resolve_commit(self, ref: str) -> str | None:
+        key = ref.strip()
+        if key in self._commit_resolve:
+            return self._commit_resolve[key]
+        hit = self._batch_check(f"{key}^{{commit}}")
+        sha = hit[0] if hit and hit[1] == "commit" else None
+        self._commit_resolve[key] = sha
+        return sha
+
+    def path_oid(self, rev: str, rel: str) -> str | None:
+        key = (rev, rel)
+        if key in self._rev_path_oid:
+            return self._rev_path_oid[key]
+        hit = self._batch_check(f"{rev}:{rel}")
+        oid = hit[0] if hit and hit[1] == "blob" else None
+        self._rev_path_oid[key] = oid
+        return oid
+
+    def read_blob(self, oid: str) -> str | None:
+        if oid in self._blob_text:
+            return self._blob_text[oid]
+        proc = self._ensure_cat()
+        if proc is None or proc.stdin is None or proc.stdout is None:
+            return None
+        proc.stdin.write((oid + "\n").encode("utf-8"))
+        proc.stdin.flush()
+        header = proc.stdout.readline().decode("utf-8", errors="replace").strip()
+        parts = header.split()
+        if len(parts) != 3 or parts[1] != "blob":
+            self._blob_text[oid] = None
+            return None
+        size = int(parts[2])
+        raw = proc.stdout.read(size + 1)
+        text = raw[:size].decode("utf-8", errors="replace")
+        self._blob_text[oid] = text
+        return text
+
+    def read_text(self, rev: str, rel: str) -> str | None:
+        oid = self.path_oid(rev, rel)
+        return self.read_blob(oid) if oid else None
+
+    def blob_imports(self, oid: str) -> tuple[str, ...]:
+        cached = self._blob_imports.get(oid)
+        if cached is not None:
+            return cached
+        text = self.read_blob(oid)
+        imps = _extract_module_imports(text) if text is not None else ()
+        self._blob_imports[oid] = imps
+        return imps
+
+    def blob_decl_shorts(self, oid: str) -> frozenset[str]:
+        cached = self._blob_decl_shorts.get(oid)
+        if cached is not None:
+            return cached
+        text = self.read_blob(oid)
+        shorts = _fast_decl_short_names(text) if text is not None else frozenset()
+        self._blob_decl_shorts[oid] = shorts
+        return shorts
+
+    def parsed_module(self, module: str, rel: str, oid: str) -> ParsedModule | None:
+        key = (module, oid)
+        cached = self._parsed_by_oid.get(key)
+        if cached is not None:
+            return cached
+        text = self.read_blob(oid)
+        if text is None:
+            return None
+        pm = parse_lean_source(module, rel, text)
+        self._parsed_by_oid[key] = pm
+        return pm
+
+    def head_cslib_rev(self) -> str | None:
+        if not self._head_cslib_rev_loaded:
+            self._head_cslib_rev_loaded = True
+            manifest = self.root / "lake-manifest.json"
+            if manifest.is_file():
+                self._head_cslib_rev = _parse_cslib_rev_from_manifest(
+                    manifest.read_text(encoding="utf-8")
+                )
+        return self._head_cslib_rev
+
+    def cslib_rev_at(self, rev: str) -> str | None:
+        if rev not in self._cslib_rev_by_commit:
+            self._cslib_rev_by_commit[rev] = _parse_cslib_rev_from_manifest(
+                self.read_text(rev, "lake-manifest.json")
+            )
+        return self._cslib_rev_by_commit[rev]
+
+    def cslib_store(self) -> _GitObjectStore | None:
+        cslib_dir = self.root / ".lake/packages/cslib"
+        if not (cslib_dir / ".git").exists():
+            return None
+        if self._cslib_store is None:
+            self._cslib_store = _GitObjectStore(cslib_dir)
+        return self._cslib_store
+
+    def is_shallow(self) -> bool:
+        if self._is_shallow is not None:
+            return self._is_shallow
+        if not self._has_git:
+            self._is_shallow = False
+            return False
+        proc = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        self._is_shallow = proc.returncode == 0 and proc.stdout.strip() == "true"
+        return self._is_shallow
+
+    def blame_file(self, rel: str) -> dict[int, tuple[str, int, bool]]:
+        """Map 1-based line numbers of `rel` to `(commit_sha, committer_time, is_boundary)`."""
+        cached = self._blame_cache.get(rel)
+        if cached is not None:
+            return cached
+        if not self._has_git:
+            self._blame_cache[rel] = {}
+            return {}
+        proc = subprocess.run(
+            ["git", "blame", "--porcelain", "--", rel],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            self._blame_cache[rel] = {}
+            return {}
+        result: dict[int, tuple[str, int, bool]] = {}
+        commit_meta: dict[str, tuple[int, bool]] = {}
+        cur_sha = ""
+        cur_line = 0
+        for raw in proc.stdout.splitlines():
+            if raw.startswith("\t"):
+                if cur_sha and cur_line > 0:
+                    ctime, boundary = commit_meta.get(cur_sha, (0, False))
+                    result[cur_line] = (cur_sha, ctime, boundary)
+                cur_sha = ""
+                cur_line = 0
+            elif not cur_sha:
+                parts = raw.split()
+                if len(parts) >= 3 and len(parts[0]) == 40:
+                    cur_sha = parts[0]
+                    cur_line = int(parts[2])
+            elif raw.startswith("committer-time "):
+                ctime = int(raw.split()[1])
+                _, boundary = commit_meta.get(cur_sha, (0, False))
+                commit_meta[cur_sha] = (ctime, boundary)
+            elif raw == "boundary":
+                ctime, _ = commit_meta.get(cur_sha, (0, False))
+                commit_meta[cur_sha] = (ctime, True)
+        self._blame_cache[rel] = result
+        return result
+
+    def newest_commit(self, shas: Sequence[str]) -> str:
+        """Pick the most recent commit among `shas`, breaking timestamp ties by git ancestry."""
+        unique = list(dict.fromkeys(shas))
+        if len(unique) <= 1 or not self._has_git:
+            return unique[0]
+        best = unique[0]
+        for cand in unique[1:]:
+            proc = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", best, cand],
+                cwd=self.root,
+                capture_output=True,
+            )
+            if proc.returncode == 0:
+                best = cand
+        return best
+
+
+class SourceCache:
+    """Cached Lean module reader over working tree (`rev=None`) or a git commit (`rev=<sha>`).
+
+    Resolves both `CslibFrontier.*` and pinned `Cslib.*` (from `.lake/packages/cslib` when
+    present and matching the commit's pin) across the full transitive import closure with no
+    hop or module cap.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        modules: dict[str, ParsedModule | None] | None = None,
+        *,
+        rev: str | None = None,
+        git_store: _GitObjectStore | None = None,
+    ):
+        self.root = root
+        self.rev = rev
+        self.git_store = git_store
+        self.modules: dict[str, ParsedModule | None] = modules if modules is not None else {}
+        self._raw_cache: dict[str, str | None] = {}
+        self._imports_cache: dict[str, tuple[str, ...]] = {}
+        self._decl_shorts_cache: dict[str, frozenset[str]] = {}
+        self._closure_cache: dict[str, tuple[str, ...]] = {}
+        self._active_vars_cache: dict[tuple[str, str, int], list[str]] = {}
+        self._cslib_dir = root / ".lake/packages/cslib"
+        self._has_cslib = self._cslib_dir.is_dir()
+
+    def _module_source_info(self, module: str) -> tuple[str, str | None, _GitObjectStore | None, str | None]:
+        """Return `(rel_path, disk_or_none_flag, store_if_git, git_rev)` for `module`."""
+        rel = module.replace(".", "/") + ".lean"
+        if module.startswith("CslibFrontier."):
+            if self.rev is not None and self.git_store is not None:
+                return rel, None, self.git_store, self.rev
+            return rel, "frontier_disk", None, None
+        if module.startswith("Cslib.") and self._has_cslib:
+            if self.rev is None:
+                return rel, "cslib_disk", None, None
+            if self.git_store is not None:
+                rev_pin = self.git_store.cslib_rev_at(self.rev)
+                head_pin = self.git_store.head_cslib_rev()
+                if rev_pin is None or rev_pin == head_pin:
+                    return rel, "cslib_disk", None, None
+                cstore = self.git_store.cslib_store()
+                if cstore is not None and cstore.resolve_commit(rev_pin):
+                    return rel, None, cstore, rev_pin
+                # Pinned cslib revision differs and is unavailable locally: leave unresolved
+                # so `Cslib.*` identifiers are honestly marked untracked.
+                return rel, None, None, None
+        return rel, None, None, None
+
+    def _read_disk_text(self, rel: str, where: str) -> str | None:
+        base = self.root if where == "frontier_disk" else self._cslib_dir
+        path = base / rel
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+
+    def get_raw(self, module: str) -> str | None:
+        if module in self._raw_cache:
+            return self._raw_cache[module]
+        rel, disk_where, store, git_rev = self._module_source_info(module)
+        if disk_where is not None:
+            text = self._read_disk_text(rel, disk_where)
+        elif store is not None and git_rev is not None:
+            text = store.read_text(git_rev, rel)
+        else:
+            text = None
+        self._raw_cache[module] = text
+        return text
+
+    def get_imports(self, module: str) -> tuple[str, ...]:
+        if module in self._imports_cache:
+            return self._imports_cache[module]
+        if module in self.modules and self.modules[module] is not None:
+            imps = self.modules[module].imports
+            self._imports_cache[module] = imps
+            return imps
+        rel, disk_where, store, git_rev = self._module_source_info(module)
+        if store is not None and git_rev is not None:
+            oid = store.path_oid(git_rev, rel)
+            imps = store.blob_imports(oid) if oid else ()
+        else:
+            raw = self.get_raw(module)
+            imps = _extract_module_imports(raw) if raw is not None else ()
+        self._imports_cache[module] = imps
+        return imps
+
+    def get_decl_shorts(self, module: str) -> frozenset[str]:
+        if module in self._decl_shorts_cache:
+            return self._decl_shorts_cache[module]
+        if module in self.modules:
+            pm = self.modules[module]
+            shorts = frozenset(pm.by_short.keys()) if pm is not None else frozenset()
+            self._decl_shorts_cache[module] = shorts
+            return shorts
+        rel, disk_where, store, git_rev = self._module_source_info(module)
+        if store is not None and git_rev is not None:
+            oid = store.path_oid(git_rev, rel)
+            shorts = store.blob_decl_shorts(oid) if oid else frozenset()
+        else:
+            raw = self.get_raw(module)
+            shorts = _fast_decl_short_names(raw) if raw is not None else frozenset()
+        self._decl_shorts_cache[module] = shorts
+        return shorts
+
+    def get_module(self, module: str) -> ParsedModule | None:
+        if module in self.modules:
+            return self.modules[module]
+        rel, disk_where, store, git_rev = self._module_source_info(module)
+        if store is not None and git_rev is not None:
+            oid = store.path_oid(git_rev, rel)
+            pm = store.parsed_module(module, rel, oid) if oid else None
+        else:
+            raw = self.get_raw(module)
+            pm = parse_lean_source(module, rel, raw) if raw is not None else None
+        self.modules[module] = pm
+        if pm is not None:
+            self._imports_cache[module] = pm.imports
+            self._decl_shorts_cache[module] = frozenset(pm.by_short.keys())
+        return pm
+
+    def transitive_import_modules(self, module: str) -> tuple[str, ...]:
+        """Full BFS transitive closure of `CslibFrontier.*` and available `Cslib.*` imports."""
+        cached = self._closure_cache.get(module)
+        if cached is not None:
+            return cached
+        ordered: list[str] = [module]
+        seen = {module}
+        idx = 0
+        while idx < len(ordered):
+            cur = ordered[idx]
+            idx += 1
+            for imp in self.get_imports(cur):
+                if imp in seen or imp in {"CslibFrontier.Init", "Cslib.Init"}:
+                    continue
+                if imp.startswith("CslibFrontier.") or (
+                    imp.startswith("Cslib.") and self._has_cslib
+                ):
+                    seen.add(imp)
+                    ordered.append(imp)
+        result = tuple(ordered)
+        self._closure_cache[module] = result
+        return result
+
+    def active_section_vars(self, decl: LeanDecl) -> list[str]:
+        key = (decl.module, decl.full_name, decl.start_line)
+        cached = self._active_vars_cache.get(key)
+        if cached is not None:
+            return cached
+        if decl.kind in {"theorem", "lemma"} or not decl.section_vars:
+            _, _, active = extract_hypotheses(decl)
+        else:
+            full_decl = replace(decl, signature=decl.raw_text or decl.body_preview or decl.signature)
+            _, _, active = extract_hypotheses(full_decl)
+        self._active_vars_cache[key] = active
+        return active
+
+
+def _extract_decl_members(decl: LeanDecl) -> set[str]:
+    """Extract field or constructor names declared inside a structure/class/inductive body."""
+    if decl.kind not in {"structure", "class", "inductive", "enc_structure"}:
+        return set()
+    masked = _mask_comments_and_strings_tolerant(decl.raw_text or decl.body_preview)
+    members: set[str] = set()
+    if decl.kind == "inductive":
+        for m in _IND_CTOR_RE.finditer(masked):
+            members.add(m.group(1))
+    else:
+        where_m = re.search(r"\bwhere\b", masked)
+        body = masked[where_m.end() :] if where_m else masked
+        for m in _STRUCT_FIELD_RE.finditer(body):
+            members.add(m.group(1))
+        for m in _STRUCT_CTOR_RE.finditer(body):
+            members.add(m.group(1))
+    return members
+
+
+def _extract_bound_names(masked_after_name: str, active_vars: Sequence[str]) -> set[str]:
+    """Collect locally bound variable names from binders, quantifiers, lambdas, `let`/`have`/`for`."""
+    bound: set[str] = set()
+    univ_m = re.match(r"^\.\{([^}]*)\}\s*", masked_after_name)
+    scan = masked_after_name
+    if univ_m:
+        bound.update(_IDENT_RE.findall(univ_m.group(1)))
+        scan = masked_after_name[univ_m.end() :]
+    binders, _ = _parse_top_level_binders(scan)
+    for b in binders:
+        bound.update(b["names"])
+    for vc in active_vars:
+        vbinders, _ = _parse_top_level_binders(vc)
+        for vb in vbinders:
+            bound.update(vb["names"])
+    for pat in (_QUANT_BINDER_RE, _FUN_BINDER_RE):
+        for qm in pat.finditer(scan):
+            head = qm.group(1).strip()
+            qbinders, leftover = _parse_top_level_binders(head)
+            for qb in qbinders:
+                bound.update(qb["names"])
+                if not qb["has_type"] and qb["kind"] in {"explicit", "implicit"}:
+                    inner = qb["binder"][1:-1].strip()
+                    if _looks_like_binder_names(inner):
+                        bound.update(inner.split())
+            if leftover:
+                lhs, sep, _ = leftover.partition(":")
+                cand_part = lhs if sep else leftover
+                for tok in cand_part.split():
+                    if _looks_like_binder_names(tok):
+                        bound.add(tok)
+    for m in _LET_HAVE_RE.finditer(scan):
+        bound.add(m.group(1))
+    for m in _FOR_BINDER_RE.finditer(scan):
+        bound.add(m.group(1))
+    for m in _DESTRUCT_BINDER_RE.finditer(scan):
+        for part in m.group(1).split(","):
+            tok = part.strip()
+            if _looks_like_binder_names(tok):
+                bound.add(tok)
+    return bound
+
+
+def _resolve_meaning_decl(
+    token: str,
+    ctx_decl: LeanDecl,
+    search_mods: Sequence[str],
+    sc: SourceCache,
+    *,
+    dot_owner_atoms: frozenset[str] | None = None,
+) -> list[LeanDecl]:
+    """Resolve `token` across the full transitive import closure `search_mods`."""
+    short = token.rsplit(".", 1)[-1]
+    prefixes: list[str] = [""]
+    if ctx_decl.namespace:
+        segs = ctx_decl.namespace.split(".")
+        for k in range(len(segs), 0, -1):
+            prefixes.append(".".join(segs[:k]))
+    prefixes.extend(ctx_decl.open_namespaces)
+
+    def _dot_owner_ok(decl: LeanDecl) -> bool:
+        if dot_owner_atoms is None or decl.module == ctx_decl.module:
+            return True
+        if "." not in decl.full_name:
+            return False
+        owner = decl.full_name.rsplit(".", 2)[-2]
+        return owner in dot_owner_atoms
+
+    # Pass 1: exact, namespace-qualified, or dotted suffix match across the full closure.
+    if dot_owner_atoms is None:
+        for mod in search_mods:
+            if short not in sc.get_decl_shorts(mod):
+                continue
+            pm = sc.get_module(mod)
+            if not pm:
+                continue
+            for pfx in prefixes:
+                cand = f"{pfx}.{token}" if pfx else token
+                decl = pm.by_full.get(cand)
+                if decl and decl.kind in _OPEN_KINDS and (not decl.is_private or mod == ctx_decl.module):
+                    return [decl]
+            if "." in token:
+                suffix = "." + token
+                for full, decl in pm.by_full.items():
+                    if decl.kind in _OPEN_KINDS and full.endswith(suffix):
+                        if not decl.is_private or mod == ctx_decl.module:
+                            return [decl]
+
+    # Pass 2: short-name match across the full closure (same-module wins; else unambiguous only).
+    if len(short) < 2 or short in _LEAN_MEANING_PRIMITIVES:
+        return []
+    if dot_owner_atoms is None and short in _AMBIGUOUS_SHORT_NAMES:
+        return []
+    same_mod_hits: list[LeanDecl] = []
+    all_hits: list[LeanDecl] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for mod in search_mods:
+        if short not in sc.get_decl_shorts(mod):
+            continue
+        pm = sc.get_module(mod)
+        if not pm:
+            continue
+        for decl in pm.by_short.get(short, ()):
+            if decl.kind not in _OPEN_KINDS:
+                continue
+            if decl.is_private and mod != ctx_decl.module:
+                continue
+            if not _dot_owner_ok(decl):
+                continue
+            key = (decl.module, decl.full_name)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            all_hits.append(decl)
+            if mod == ctx_decl.module:
+                same_mod_hits.append(decl)
+    if len(same_mod_hits) == 1:
+        return same_mod_hits
+    if len(all_hits) == 1:
+        return all_hits
+    return []
+
+
+def _resolve_meaning_theorem_decl(
+    thm_name: str,
+    primary_mod: str,
+    candidate_modules: Sequence[str],
+    sc: SourceCache,
+) -> LeanDecl | None:
+    """Resolve a headline theorem in direct candidate modules or their transitive closure."""
+    direct = [m for m in dict.fromkeys([primary_mod, *candidate_modules]) if m]
+    short = thm_name.rsplit(".", 1)[-1]
+
+    def search_in(mods: Sequence[str]) -> LeanDecl | None:
+        for mod in mods:
+            if short not in sc.get_decl_shorts(mod):
+                continue
+            pm = sc.get_module(mod)
+            if not pm:
+                continue
+            if thm_name in pm.by_full:
+                return pm.by_full[thm_name]
+            for full, decl in pm.by_full.items():
+                if full.endswith("." + thm_name) or thm_name.endswith("." + decl.name):
+                    if decl.kind in {"theorem", "lemma"}:
+                        return decl
+            for decl in pm.by_short.get(short, ()):
+                if decl.kind in {"theorem", "lemma"}:
+                    return decl
+        return None
+
+    hit = search_in(direct)
+    if hit is not None:
+        return hit
+
+    # Barrel/re-export modules (e.g. `Linearizability.lean`) re-export theorems from imported
+    # submodules; follow the full transitive `CslibFrontier` closure when direct modules miss.
+    seen = set(direct)
+    transitive: list[str] = []
+    for mod in direct:
+        for imp in sc.transitive_import_modules(mod):
+            if imp not in seen and imp.startswith("CslibFrontier."):
+                seen.add(imp)
+                transitive.append(imp)
+    return search_in(transitive)
+
+
+def open_meaning_definitions(
+    seed_decls: Sequence[LeanDecl],
+    sc: SourceCache,
+    *,
+    depth: int | None = None,
+) -> tuple[list[tuple[int, LeanDecl]], list[str]]:
+    """Open referenced definitions over the full transitive import closure and track unresolved refs.
+
+    When `depth` is `None` (default for meaning hashing), follows definitions transitively with no
+    depth cap. When an integer `depth` is given, any definition reference beyond `depth` is
+    recorded in `untracked_deps` so partial hashes never report unqualified `"fresh"`.
+    """
+    if not seed_decls:
+        return [], []
+    visited: set[tuple[str, str]] = {(d.module, d.full_name) for d in seed_decls}
+    discovered: list[tuple[int, LeanDecl]] = []
+    untracked: set[str] = set()
+    known_members: set[str] = set()
+
+    # Queue entries: (cur_depth, ctx_decl, text_to_scan, active_vars)
+    queue: deque[tuple[int, LeanDecl, str, list[str]]] = deque()
+    for sd in seed_decls:
+        av = sc.active_section_vars(sd)
+        queue.append((0, sd, sd.signature, av))
+
+    deferred_dot_untracked: list[str] = []
+
+    def enqueue(cur_d: int, targets: Sequence[LeanDecl]) -> None:
+        for target in targets:
+            key = (target.module, target.full_name)
+            if key not in visited:
+                visited.add(key)
+                discovered.append((cur_d + 1, target))
+                known_members.update(_extract_decl_members(target))
+                t_av = sc.active_section_vars(target)
+                queue.append((cur_d + 1, target, target.raw_text or target.body_preview, t_av))
+
+    while queue:
+        cur_depth, ctx_decl, raw_text, active_vars = queue.popleft()
+        masked = _mask_comments_and_strings_tolerant(raw_text)
+        hm = _DECL_HEADER_RE.match(masked)
+        after_name = masked[hm.end() :] if hm else masked
+        own_members = _extract_decl_members(ctx_decl)
+        known_members.update(own_members)
+        bound_vars = _extract_bound_names(after_name, active_vars)
+        self_names = {
+            ctx_decl.name,
+            ctx_decl.full_name,
+            ctx_decl.full_name.rsplit(".", 1)[-1],
+        }
+        scan_text = after_name + ("\n" + "\n".join(active_vars) if active_vars else "")
+        ctx_atoms = frozenset(_atom_names(scan_text))
+        search_mods = sc.transitive_import_modules(ctx_decl.module)
+        can_open = depth is None or cur_depth < depth
+
+        for match in _IDENT_RE.finditer(scan_text):
+            tok = match.group(0)
+            if tok.startswith("_root_."):
+                tok = tok.removeprefix("_root_.")
+            if not tok or tok.startswith("_"):
+                continue
+            parts = tok.split(".")
+            if len(parts) == 1:
+                if tok in _LEAN_MEANING_PRIMITIVES or tok in bound_vars or tok in own_members or tok in self_names:
+                    continue
+                if len(tok) == 1 and not tok.isupper():
+                    continue
+                # Structure-literal field assignment (`{ field := ... }`): defer check to `known_members`.
+                after_tok = scan_text[match.end() : match.end() + 16].lstrip(" \t")
+                is_field_assign = after_tok.startswith(":=")
+                if not can_open:
+                    if is_field_assign:
+                        deferred_dot_untracked.append(tok)
+                    else:
+                        untracked.add(tok)
+                    continue
+                targets = _resolve_meaning_decl(tok, ctx_decl, search_mods, sc)
+                if not targets:
+                    if is_field_assign:
+                        deferred_dot_untracked.append(tok)
+                    else:
+                        untracked.add(tok)
+                else:
+                    enqueue(cur_depth, targets)
+            else:
+                if tok in self_names or tok == ctx_decl.full_name:
+                    continue
+                targets = _resolve_meaning_decl(tok, ctx_decl, search_mods, sc) if can_open else []
+                if targets:
+                    enqueue(cur_depth, targets)
+                    continue
+
+                head = parts[0]
+                if head in bound_vars or (len(head) == 1 and head.islower()):
+                    for seg in parts[1:]:
+                        if seg in _LEAN_MEANING_PRIMITIVES or seg in own_members or seg in known_members:
+                            continue
+                        if len(seg) < 2:
+                            continue
+                        if not can_open:
+                            deferred_dot_untracked.append(seg)
+                            continue
+                        seg_targets = [
+                            t
+                            for t in _resolve_meaning_decl(
+                                seg, ctx_decl, search_mods, sc, dot_owner_atoms=ctx_atoms
+                            )
+                            if (t.module, t.full_name) != (ctx_decl.module, ctx_decl.full_name)
+                        ]
+                        if seg_targets:
+                            enqueue(cur_depth, seg_targets)
+                        else:
+                            deferred_dot_untracked.append(seg)
+                    continue
+
+                if head in _LEAN_CORE_NAMESPACES and parts[-1] in _LEAN_MEANING_PRIMITIVES:
+                    continue
+                untracked.add(tok)
+
+    for seg in deferred_dot_untracked:
+        if seg not in known_members:
+            untracked.add(seg)
+
+    discovered.sort(key=lambda item: (item[0], item[1].full_name, item[1].file, item[1].start_line))
+    return discovered, sorted(untracked)
+
+
+def _decl_meaning_text(decl: LeanDecl, sc: SourceCache) -> str:
+    body = decl.raw_text or decl.body_preview or decl.signature
+    av = sc.active_section_vars(decl)
+    if not av:
+        return body
+    return "\n".join(f"variable {v}" for v in av) + "\n" + body
+
+
+def compute_entry_meaning_hash(
+    entry: dict,
+    ctx: AssuranceContext | None,
+    module_cache: dict[str, ParsedModule | None] | None,
+    root: Path,
+    *,
+    depth: int | None = None,
+    source_cache: SourceCache | None = None,
+    seed_decls: Sequence[LeanDecl] | None = None,
+    primary_mod: str | None = None,
+) -> dict:
+    """Compute the meaning-hash record for `entry` over its full transitive import closure."""
+    sc = source_cache if source_cache is not None else SourceCache(root, module_cache)
+    cand_modules = list(entry.get("candidate_modules") or [])
+    if primary_mod is None:
+        if sc.rev is None and ctx is not None:
+            primary_mod = ctx.resolve_entry_module(entry)
+        else:
+            primary_mod = entry.get("module") or ""
+
+    resolved_decls: list[LeanDecl] = []
+    unresolved_theorems: list[str] = []
+    if seed_decls is not None:
+        resolved_decls = list(seed_decls)
+        if not primary_mod and resolved_decls:
+            primary_mod = resolved_decls[0].module
+    else:
+        for thm in entry.get("theorems") or ():
+            decl = _resolve_meaning_theorem_decl(thm, primary_mod, cand_modules, sc)
+            if decl is not None:
+                resolved_decls.append(decl)
+                if not primary_mod:
+                    primary_mod = decl.module
+            else:
+                unresolved_theorems.append(thm)
+
+    resolved = bool(resolved_decls) and not unresolved_theorems
+    if not resolved_decls:
+        return {
+            "id": entry["id"],
+            "theorem": (entry.get("theorems") or [""])[0],
+            "theorems": list(entry.get("theorems") or []),
+            "module": primary_mod or "",
+            "resolved": False,
+            "unresolved_theorems": unresolved_theorems or list(entry.get("theorems") or []),
+            "meaning_hash": "",
+            "short_hash": "",
+            "sig_hash": "",
+            "deps": {},
+            "untracked_deps": [],
+            "depth": depth,
+        }
+
+    sigs = [d.signature for d in resolved_decls]
+    active_vars: list[str] = []
+    for d in resolved_decls:
+        active_vars.extend(sc.active_section_vars(d))
+
+    discovered, untracked = open_meaning_definitions(resolved_decls, sc, depth=depth)
+    opened_pairs = [(d.full_name, _decl_meaning_text(d, sc)) for _, d in discovered]
+    mh = compute_meaning_hash(sigs, active_vars, opened_pairs, untracked_deps=untracked)
+    return {
+        "id": entry["id"],
+        "theorem": resolved_decls[0].full_name,
+        "theorems": [d.full_name for d in resolved_decls],
+        "module": primary_mod or resolved_decls[0].module,
+        "resolved": resolved,
+        "unresolved_theorems": unresolved_theorems,
+        "meaning_hash": mh["meaning_hash"],
+        "short_hash": mh["short_hash"],
+        "sig_hash": mh["sig_hash"],
+        "deps": mh["deps"],
+        "untracked_deps": mh["untracked_deps"],
+        "depth": depth,
+    }
+
+
+def load_meaning_hashes(path: Path) -> dict:
+    """Load an external meaning-hash JSON snapshot written by `--write-hashes`."""
+    if not path.is_file():
+        raise ValueError(f"Meaning-hashes file not found: {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in meaning-hashes file {path}: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema_version") != MEANING_HASH_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported meaning-hashes schema in {path} (expected schema_version={MEANING_HASH_SCHEMA_VERSION})"
+        )
+    if not isinstance(data.get("entries"), dict):
+        raise ValueError(f"Invalid meaning-hashes entries map in {path}")
+    return data
+
+
+def save_meaning_hashes(path: Path, entries_map: Mapping[str, Mapping], depth: int | None) -> None:
+    """Write a deterministic external meaning-hash snapshot to `path`."""
+    payload = {
+        "schema_version": MEANING_HASH_SCHEMA_VERSION,
+        "depth": depth,
+        "entries": {
+            slug: {
+                "theorem": str(row.get("theorem", "")),
+                "module": str(row.get("module", "")),
+                "resolved": bool(row.get("resolved", True)),
+                "meaning_hash": str(row.get("meaning_hash", "")),
+                "sig_hash": str(row.get("sig_hash", "")),
+                "deps": {k: str(v) for k, v in sorted((row.get("deps") or {}).items())},
+                "untracked_deps": sorted(set(str(u) for u in (row.get("untracked_deps") or ()))),
+            }
+            for slug, row in sorted(entries_map.items())
+        },
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | None:
+    """Parse one `register_result` block by `slug` from historical registry source text."""
+    masked_file = rr.mask_comments_and_strings(text)
+    imports = [
+        m.group(1)
+        for m in re.finditer(
+            r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
+        )
+    ]
+    matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
+    for idx, match in enumerate(matches):
+        start = match.start()
+        id_m = rr.REGISTER_CMD_RE.match(text, start)
+        if not id_m or id_m.group(1) != slug:
+            continue
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        masked = masked_file[start:end]
+        thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", masked, re.S)
+        if not thms_m:
+            return None
+        theorems = [tok.strip() for tok in thms_m.group(1).split(",") if tok.strip()]
+        return {
+            "id": slug,
+            "module": imports[0] if len(imports) == 1 else "",
+            "candidate_modules": imports,
+            "theorems": theorems,
+            "registry_file": rel,
+        }
+    return None
+
+
+def _registry_review_lines(root: Path, entry: dict) -> list[int]:
+    """Return 1-based line numbers of `review`/`reviewNote` (or legacy `Source check:`) lines."""
+    reg_file = entry.get("registry_file")
+    start_line = entry.get("registry_line")
+    if not reg_file or not isinstance(start_line, int) or start_line < 1:
+        return []
+    path = root / reg_file
+    if not path.is_file():
+        return []
+    raw_lines = path.read_text(encoding="utf-8").splitlines()
+    if start_line > len(raw_lines):
+        return []
+    end_line = len(raw_lines)
+    for ln in range(start_line + 1, len(raw_lines) + 1):
+        if rr.REGISTER_CMD_RE.match(raw_lines[ln - 1]):
+            end_line = ln - 1
+            break
+    block_lines = list(range(start_line, end_line + 1))
+
+    if entry.get("source_review", "recorded") != "recorded":
+        target: list[int] = []
+        in_review_note = False
+        for ln in block_lines:
+            line = raw_lines[ln - 1]
+            if re.match(r"^\s*review\s*:=", line):
+                target.append(ln)
+                in_review_note = False
+            elif re.match(r"^\s*reviewNote\s*:=", line):
+                target.append(ln)
+                # Multi-line string literal if an odd number of unescaped quotes appear.
+                unescaped = len(re.findall(r'(?<!\\)"', line))
+                in_review_note = (unescaped % 2) == 1
+            elif in_review_note:
+                target.append(ln)
+                if len(re.findall(r'(?<!\\)"', line)) % 2 == 1:
+                    in_review_note = False
+        if target:
+            return target
+
+    # Legacy inferred reviews: find lines inside `scope` mentioning the source check.
+    check_lines = [
+        ln
+        for ln in block_lines
+        if re.search(
+            r"source\s+check|outside-fleet|pullrequestreview-|issuecomment-|review\s+\d",
+            raw_lines[ln - 1],
+            re.I,
+        )
+    ]
+    if check_lines:
+        return check_lines
+    scope_lines = [ln for ln in block_lines if re.match(r"^\s*scope\s*:=", raw_lines[ln - 1])]
+    return scope_lines or [start_line]
+
+
+def _find_audit_commit(
+    entry: dict, root: Path, git_store: _GitObjectStore
+) -> tuple[str | None, str, str | None]:
+    """Determine `(commit_sha, baseline_source, error_note)` for an audited entry.
+
+    1. Check `review_note` for an explicit 7–40 hex git commit SHA resolving to a repo commit.
+    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
+    """
+    note = entry.get("review_note") or ""
+    for match in _COMMIT_SHA_RE.finditer(note):
+        prefix = note[max(0, match.start() - 24) : match.start()]
+        if _SKIP_SHA_PREFIX_RE.search(prefix):
+            continue
+        tok = match.group(0)
+        if tok.isdigit() and len(tok) < 40:
+            continue
+        sha = git_store.resolve_commit(tok)
+        if sha is not None:
+            return sha, "review_note", None
+
+    reg_file = entry.get("registry_file")
+    if not reg_file:
+        return None, "missing_registry_file", "entry has no registry_file for git history lookup"
+    target_lines = _registry_review_lines(root, entry)
+    if not target_lines:
+        return None, "missing_review_lines", f"could not locate review lines in {reg_file}"
+    blame = git_store.blame_file(reg_file)
+    if not blame:
+        return None, "no_git_history", f"no git blame history available for {reg_file}"
+
+    hits = [blame[ln] for ln in target_lines if ln in blame]
+    if not hits:
+        return None, "no_git_history", f"review lines not covered by git blame in {reg_file}"
+    if any(sha == "0" * 40 for sha, _, _ in hits):
+        return None, "uncommitted", f"uncommitted review record in {reg_file}"
+
+    max_time = max(ctime for _, ctime, _ in hits)
+    latest_shas = [sha for sha, ctime, _ in hits if ctime == max_time]
+    chosen = git_store.newest_commit(latest_shas)
+    chosen_boundary = any(boundary for sha, _, boundary in hits if sha == chosen)
+    if chosen_boundary and git_store.is_shallow():
+        return (
+            None,
+            "shallow_boundary",
+            "shallow git clone reached boundary commit; fetch full history (`fetch-depth: 0`)",
+        )
+    return chosen, "registry_blame", None
+
+
+def _compare_meaning_records(
+    entry: dict,
+    live: Mapping,
+    base: Mapping | None,
+    *,
+    baseline_commit: str | None = None,
+    baseline_source: str = "",
+    note: str = "",
+    depth_mismatch: bool = False,
+    baseline_depth: int | None = None,
+) -> dict:
+    """Compare `live` vs `base` meaning-hash records and produce an honest status row."""
+    review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+    live_untracked = list(live.get("untracked_deps") or [])
+    base_untracked = list(base.get("untracked_deps") or []) if base is not None else []
+    combined_untracked = sorted(set(live_untracked) | set(base_untracked))
+
+    sig_changed = False
+    changed_deps: list[str] = []
+    added_deps: list[str] = []
+    removed_deps: list[str] = []
+    changed_components: list[str] = []
+
+    if not live.get("resolved", False):
+        status = "unresolvable"
+        if not note:
+            missing = ", ".join(live.get("unresolved_theorems") or ())
+            note = f"could not resolve theorem(s) at HEAD: {missing}" if missing else "unresolvable at HEAD"
+    elif base is None or not base.get("resolved", False):
+        status = "missing_at_baseline"
+        if not note:
+            note = "theorem or module not found at baseline commit"
+    elif depth_mismatch:
+        status = "stale"
+        changed_components = [f"depth {live.get('depth')} ≠ baseline depth {baseline_depth}"]
+    elif live.get("meaning_hash") != base.get("meaning_hash"):
+        status = "stale"
+        sig_changed = live.get("sig_hash") != base.get("sig_hash")
+        if sig_changed:
+            changed_components.append("signature")
+        live_deps = dict(live.get("deps") or {})
+        base_deps = dict(base.get("deps") or {})
+        for dep_name in sorted(set(live_deps) | set(base_deps)):
+            in_live = dep_name in live_deps
+            in_base = dep_name in base_deps
+            if in_live and in_base:
+                if live_deps[dep_name] != base_deps[dep_name]:
+                    changed_deps.append(dep_name)
+                    changed_components.append(dep_name)
+            elif in_live:
+                added_deps.append(dep_name)
+                changed_components.append(f"+{dep_name}")
+            else:
+                removed_deps.append(dep_name)
+                changed_components.append(f"-{dep_name}")
+        if not changed_components:
+            changed_components.append("meaning_hash")
+    elif combined_untracked:
+        status = "unchanged_partial"
+    else:
+        status = "fresh"
+
+    base_hash = str(base.get("meaning_hash", "")) if base is not None else ""
+    return {
+        "id": entry["id"],
+        "status": status,
+        "review_status": review_status,
+        "theorem": live.get("theorem") or (entry.get("theorems") or [""])[0],
+        "module": live.get("module") or entry.get("module") or "",
+        "baseline_commit": baseline_commit,
+        "baseline_source": baseline_source,
+        "live_hash": str(live.get("meaning_hash", "")),
+        "live_short": str(live.get("short_hash", "")),
+        "baseline_hash": base_hash,
+        "baseline_short": base_hash[:16],
+        "tracked_dep_count": len(live.get("deps") or {}),
+        "untracked_deps": combined_untracked,
+        "changed_components": changed_components,
+        "signature_changed": sig_changed,
+        "changed_deps": changed_deps,
+        "added_deps": added_deps,
+        "removed_deps": removed_deps,
+        "note": note,
+    }
+
+
+def _compute_baseline_hash_at_commit(
+    entry: dict,
+    rev: str,
+    root: Path,
+    git_store: _GitObjectStore,
+    base_caches: dict[str, SourceCache],
+    *,
+    depth: int | None,
+) -> dict:
+    base_sc = base_caches.get(rev)
+    if base_sc is None:
+        base_sc = SourceCache(root, rev=rev, git_store=git_store)
+        base_caches[rev] = base_sc
+
+    base = compute_entry_meaning_hash(entry, None, None, root, depth=depth, source_cache=base_sc)
+    if base["resolved"]:
+        return base
+
+    # If module or theorem name changed since `rev`, inspect the registry file at `rev`.
+    reg_file = entry.get("registry_file")
+    if reg_file:
+        hist_text = git_store.read_text(rev, reg_file)
+        if hist_text is not None:
+            hist_entry = _parse_registry_entry_from_text(hist_text, reg_file, entry["id"])
+            if hist_entry is not None:
+                hist_base = compute_entry_meaning_hash(
+                    hist_entry, None, None, root, depth=depth, source_cache=base_sc
+                )
+                if hist_base["resolved"]:
+                    return hist_base
+    return base
+
+
+def check_meaning_staleness(
+    entries: Sequence[dict],
+    root: Path,
+    *,
+    ctx: AssuranceContext | None = None,
+    since: str | None = None,
+    hashes_file: Path | None = None,
+    depth: int | None = None,
+    selected_entries: Sequence[dict] | None = None,
+    module_cache: dict[str, ParsedModule | None] | None = None,
+) -> dict:
+    """Compare live meaning hashes against recorded audit commits, `--since REF`, or `--hashes-file`."""
+    if since is not None and hashes_file is not None:
+        raise ValueError("--since and --hashes-file are mutually exclusive")
+
+    target_entries = (
+        list(selected_entries)
+        if selected_entries is not None
+        else sorted(entries, key=lambda e: e["id"])
+    )
+    scoped = selected_entries is not None
+
+    baseline_snapshot: dict | None = None
+    baseline_depth: int | None = None
+    eff_depth = depth
+    if hashes_file is not None:
+        baseline_mode = "hashes_file"
+        baseline_snapshot = load_meaning_hashes(hashes_file)
+        baseline_depth = baseline_snapshot.get("depth")
+        if eff_depth is None:
+            eff_depth = baseline_depth
+        baseline_ref = str(hashes_file)
+    elif since is not None:
+        baseline_mode = "since"
+        baseline_ref = since
+    else:
+        baseline_mode = "recorded_audit_commit"
+        baseline_ref = ""
+
+    buckets: dict[str, list[dict]] = {
+        "stale": [],
+        "fresh": [],
+        "unchanged_partial": [],
+        "unaudited": [],
+        "missing_at_baseline": [],
+        "unresolvable": [],
+    }
+    removed: list[dict] = []
+    shallow_repo = False
+
+    with _GitObjectStore(root) as git_store:
+        shallow_repo = git_store.is_shallow()
+        since_sha: str | None = None
+        if baseline_mode == "since":
+            since_sha = git_store.resolve_commit(since or "")
+            if since_sha is None:
+                raise ValueError(f"Unknown git commit ref for --since: {since!r}")
+            baseline_ref = since_sha
+
+        live_sc = SourceCache(root, module_cache)
+        base_caches: dict[str, SourceCache] = {}
+
+        def make_unaudited(
+            entry: dict, live: Mapping | None, bsrc: str, note: str
+        ) -> dict:
+            review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+            return {
+                "id": entry["id"],
+                "status": "unaudited",
+                "review_status": review_status,
+                "theorem": (live["theorem"] if live else (entry.get("theorems") or [""])[0]),
+                "module": (live["module"] if live else (entry.get("module") or "")),
+                "baseline_commit": None,
+                "baseline_source": bsrc,
+                "live_hash": (str(live["meaning_hash"]) if live else ""),
+                "live_short": (str(live["short_hash"]) if live else ""),
+                "baseline_hash": "",
+                "baseline_short": "",
+                "tracked_dep_count": (len(live["deps"]) if live else 0),
+                "untracked_deps": (list(live["untracked_deps"]) if live else []),
+                "changed_components": [],
+                "signature_changed": False,
+                "changed_deps": [],
+                "added_deps": [],
+                "removed_deps": [],
+                "note": note,
+            }
+
+        for entry in target_entries:
+            review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+
+            if baseline_mode == "recorded_audit_commit":
+                if review_status == "recorded":
+                    live = (
+                        compute_entry_meaning_hash(
+                            entry, ctx, None, root, depth=eff_depth, source_cache=live_sc
+                        )
+                        if scoped
+                        else None
+                    )
+                    buckets["unaudited"].append(
+                        make_unaudited(
+                            entry, live, "", "review_status is recorded (no audit commit recorded)"
+                        )
+                    )
+                    continue
+
+                live = compute_entry_meaning_hash(
+                    entry, ctx, None, root, depth=eff_depth, source_cache=live_sc
+                )
+                commit_sha, bsrc, err_note = _find_audit_commit(entry, root, git_store)
+                if commit_sha is None:
+                    row = _compare_meaning_records(
+                        entry, live, None, baseline_commit=None, baseline_source=bsrc, note=err_note or ""
+                    )
+                    buckets[row["status"]].append(row)
+                    continue
+                base = _compute_baseline_hash_at_commit(
+                    entry, commit_sha, root, git_store, base_caches, depth=eff_depth
+                )
+                row = _compare_meaning_records(
+                    entry, live, base, baseline_commit=commit_sha, baseline_source=bsrc
+                )
+                buckets[row["status"]].append(row)
+
+            elif baseline_mode == "since":
+                assert since_sha is not None
+                live = compute_entry_meaning_hash(
+                    entry, ctx, None, root, depth=eff_depth, source_cache=live_sc
+                )
+                base = _compute_baseline_hash_at_commit(
+                    entry, since_sha, root, git_store, base_caches, depth=eff_depth
+                )
+                row = _compare_meaning_records(
+                    entry, live, base, baseline_commit=since_sha, baseline_source="since"
+                )
+                buckets[row["status"]].append(row)
+
+            else:
+                assert baseline_snapshot is not None
+                live = compute_entry_meaning_hash(
+                    entry, ctx, None, root, depth=eff_depth, source_cache=live_sc
+                )
+                stored = baseline_snapshot["entries"].get(entry["id"])
+                if stored is None:
+                    buckets["unaudited"].append(
+                        make_unaudited(entry, live, "hashes_file", "entry absent from hashes file")
+                    )
+                    continue
+                row = _compare_meaning_records(
+                    entry,
+                    live,
+                    stored,
+                    baseline_commit=None,
+                    baseline_source="hashes_file",
+                    depth_mismatch=(eff_depth != baseline_depth),
+                    baseline_depth=baseline_depth,
+                )
+                buckets[row["status"]].append(row)
+
+    if baseline_mode == "hashes_file" and baseline_snapshot is not None and not scoped:
+        live_ids = {e["id"] for e in entries}
+        for slug, stored in sorted(baseline_snapshot["entries"].items()):
+            if slug not in live_ids:
+                removed.append({
+                    "id": slug,
+                    "theorem": stored.get("theorem", ""),
+                    "module": stored.get("module", ""),
+                    "baseline_hash": stored.get("meaning_hash", ""),
+                    "baseline_short": str(stored.get("meaning_hash", ""))[:16],
+                })
+
+    return {
+        "schema_version": MEANING_HASH_SCHEMA_VERSION,
+        "baseline_mode": baseline_mode,
+        "baseline_ref": baseline_ref,
+        "shallow_repo": shallow_repo,
+        "depth": eff_depth,
+        "checked": len(target_entries),
+        "counts": {k: len(v) for k, v in buckets.items()},
+        **buckets,
+        "removed": removed,
+    }
+
+
+def render_meaning_hash_text(rows: Sequence[Mapping]) -> str:
+    lines: list[str] = []
+    for row in rows:
+        if not row.get("resolved", False):
+            lines.append(
+                f"{row['id']}  UNRESOLVABLE  module={row.get('module') or '(unknown)'}  "
+                f"missing={', '.join(row.get('unresolved_theorems') or ())}"
+            )
+            continue
+        deps = row.get("deps") or {}
+        untracked = row.get("untracked_deps") or []
+        depth_label = "full transitive" if row.get("depth") is None else f"depth {row['depth']}"
+        lines.append(
+            f"{row['id']}  hash={row['short_hash']}  sig={row['sig_hash']}  "
+            f"tracked_deps={len(deps)}  untracked={len(untracked)}  ({depth_label})"
+        )
+        lines.append(f"  module: {row['module']}")
+        lines.append(f"  theorems: {', '.join(row.get('theorems') or [row['theorem']])}")
+        if deps:
+            dep_preview = ", ".join(sorted(deps.keys())[:20])
+            more = f" (+{len(deps) - 20} more)" if len(deps) > 20 else ""
+            lines.append(f"  tracked deps ({len(deps)}): {dep_preview}{more}")
+        if untracked:
+            un_preview = ", ".join(untracked[:20])
+            more = f" (+{len(untracked) - 20} more)" if len(untracked) > 20 else ""
+            lines.append(f"  untracked deps ({len(untracked)}): {un_preview}{more}")
+        else:
+            lines.append(
+                "  untracked deps (0): all referenced identifiers resolved "
+                "(implicit typeclass instances and notation macros are not tracked in source-only mode)"
+            )
+    return "\n".join(lines)
+
+
+def _format_staleness_badge(row: Mapping) -> str:
+    status = row["status"]
+    if status == "fresh":
+        return "fresh"
+    if status == "unchanged_partial":
+        untracked = row.get("untracked_deps") or []
+        sample = ", ".join(untracked[:5])
+        more = f", +{len(untracked) - 5}" if len(untracked) > 5 else ""
+        return f"unchanged ({len(untracked)} untracked: {sample}{more})"
+    if status == "stale":
+        comps = ", ".join((row.get("changed_components") or [])[:6])
+        return f"stale ({comps})" if comps else "stale"
+    return status
+
+
+def _staleness_by_id(report: Mapping) -> dict[str, dict]:
+    return {
+        row["id"]: row
+        for bucket in (
+            "stale",
+            "fresh",
+            "unchanged_partial",
+            "unaudited",
+            "missing_at_baseline",
+            "unresolvable",
+        )
+        for row in report.get(bucket) or ()
+    }
+
+
+def _attach_queue_staleness(queue: list[dict], staleness_by_id: Mapping[str, Mapping]) -> None:
+    for row in queue:
+        if row["id"] in staleness_by_id:
+            st = staleness_by_id[row["id"]]
+            row["staleness"] = {
+                "status": st["status"],
+                "label": _format_staleness_badge(st),
+                "baseline_commit": st.get("baseline_commit"),
+                "changed_components": list(st.get("changed_components") or []),
+                "untracked_count": len(st.get("untracked_deps") or []),
+            }
+
+
+def render_staleness_report(report: Mapping, *, detailed: bool = False) -> str:
+    mode_labels = {
+        "recorded_audit_commit": "recorded audit commits",
+        "since": f"git commit {report['baseline_ref'][:12]}",
+        "hashes_file": f"external snapshot {report['baseline_ref']}",
+    }
+    depth_label = "full transitive" if report.get("depth") is None else f"depth {report['depth']}"
+    counts = report["counts"]
+    lines = [
+        f"Meaning-hash staleness report (baseline: {mode_labels.get(report['baseline_mode'], report['baseline_mode'])}, closure: {depth_label})",
+        (
+            f"Checked: {report['checked']} | stale: {counts['stale']} | fresh: {counts['fresh']} | "
+            f"unchanged_partial: {counts['unchanged_partial']} | unaudited: {counts['unaudited']} | "
+            f"missing_at_baseline: {counts['missing_at_baseline']} | unresolvable: {counts['unresolvable']}"
+        ),
+    ]
+    if report.get("shallow_repo") and report["baseline_mode"] == "recorded_audit_commit":
+        lines.append(
+            "WARNING: shallow git repository detected; recorded audit commits beyond the shallow "
+            "boundary cannot be resolved (re-fetch with `fetch-depth: 0`)."
+        )
+
+    def fmt_row(row: Mapping) -> str:
+        base_tag = ""
+        if row.get("baseline_commit"):
+            src = f" ({row['baseline_source']})" if row.get("baseline_source") else ""
+            base_tag = f" @ {row['baseline_commit'][:12]}{src}"
+        badge = _format_staleness_badge(row)
+        hashes = ""
+        if row.get("live_short"):
+            hashes = f" live={row['live_short']}"
+            if row.get("baseline_short"):
+                hashes += f" base={row['baseline_short']}"
+        extra = f" — {row['note']}" if row.get("note") else ""
+        return f"- {row['id']} [{row['review_status']}]{base_tag}: {badge}{hashes}{extra}"
+
+    if report["stale"]:
+        lines.append("")
+        lines.append(f"Stale ({len(report['stale'])}):")
+        for row in report["stale"]:
+            lines.append(fmt_row(row))
+
+    if report["unresolvable"]:
+        lines.append("")
+        lines.append(f"Unresolvable ({len(report['unresolvable'])}):")
+        for row in report["unresolvable"]:
+            lines.append(fmt_row(row))
+
+    if report["missing_at_baseline"]:
+        lines.append("")
+        lines.append(f"Missing at baseline ({len(report['missing_at_baseline'])}):")
+        for row in report["missing_at_baseline"]:
+            lines.append(fmt_row(row))
+
+    if detailed or report["checked"] <= 25:
+        for heading, key in (
+            ("Unchanged (partial — untracked dependencies present)", "unchanged_partial"),
+            ("Fresh (0 untracked dependencies)", "fresh"),
+            ("Unaudited", "unaudited"),
+        ):
+            if report[key]:
+                lines.append("")
+                lines.append(f"{heading} ({len(report[key])}):")
+                for row in report[key]:
+                    lines.append(fmt_row(row))
+    elif report["unchanged_partial"]:
+        lines.append("")
+        lines.append(
+            f"Unchanged on tracked definitions with untracked external/Mathlib/Cslib identifiers: "
+            f"{len(report['unchanged_partial'])} (not marked fresh; pass `--json` or `--id <slug>` "
+            "to inspect `untracked_deps`)."
+        )
+
+    if report.get("removed"):
+        lines.append("")
+        lines.append(f"Removed since snapshot ({len(report['removed'])}):")
+        for row in report["removed"]:
+            lines.append(f"- {row['id']} (baseline={row['baseline_short']})")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Packet construction, queue ranking, and Markdown / JSON rendering
 # ---------------------------------------------------------------------------
 
@@ -2787,13 +3642,11 @@ def load_registry_entries(
 ) -> tuple[list[dict], str]:
     """Load enriched registry entries via `results_registry.collect()` or source fallback."""
     if not prefer_source:
-        has_olean = (root / ".lake/build/lib/lean/CslibFrontierResults.olean").is_file()
-        if require_compiled or has_olean:
-            try:
-                return rr.collect(root), "compiled"
-            except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
-                if require_compiled:
-                    raise
+        try:
+            return rr.collect(root), "compiled"
+        except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+            if require_compiled:
+                raise
     return rr.parse_source_registry(root), "source_fallback"
 
 
@@ -2802,28 +3655,23 @@ def build_packet(
     ctx: AssuranceContext,
     module_cache: dict[str, ParsedModule | None],
     *,
-    depth: int = DEFAULT_MEANING_HASH_DEPTH,
+    depth: int = 2,
     max_defs: int = 25,
     compiled: bool = False,
     registry_mode: str = "compiled",
-    hashes_baseline: dict | None = None,
-    hashes_path: Path | None = None,
-    source_cache: SourceCache | None = None,
+    staleness: Mapping | None = None,
 ) -> dict:
     """Assemble a complete structured audit packet for `entry`."""
     root = ctx.root
-    sc = source_cache if source_cache is not None else SourceCache(root, module_cache)
     cand_modules = list(entry.get("candidate_modules") or [])
-    primary_mod = ctx.resolve_entry_module(entry, source_cache=sc)
+    primary_mod = ctx.resolve_entry_module(entry)
 
     # Resolve primary theorem declarations from Lean source.
     seed_decls: list[LeanDecl] = []
     theorem_blocks: list[dict] = []
     for thm in entry["theorems"]:
-        decl = find_theorem_decl(
-            thm, primary_mod, cand_modules, module_cache, root, source_cache=sc
-        )
-        if decl and (not primary_mod or primary_mod != decl.module and not seed_decls):
+        decl = find_theorem_decl(thm, primary_mod, cand_modules, module_cache, root)
+        if decl and not primary_mod:
             primary_mod = decl.module
         if decl:
             seed_decls.append(decl)
@@ -2872,7 +3720,7 @@ def build_packet(
     corollary_blocks: list[dict] = []
     for cor in entry.get("corollaries") or []:
         cmod = cor_mods.get(cor, primary_mod)
-        cdecl = find_theorem_decl(cor, cmod, cand_modules, module_cache, root, source_cache=sc)
+        cdecl = find_theorem_decl(cor, cmod, cand_modules, module_cache, root)
         if cdecl:
             hyps, conclusion, active_vars = extract_hypotheses(cdecl)
             corollary_blocks.append({
@@ -2918,26 +3766,8 @@ def build_packet(
                 blk["elaborated_type"] = info.get("type")
 
     opened, omitted = open_definitions(
-        seed_decls, depth, max_defs, module_cache, root, compiled_graph, source_cache=sc
+        seed_decls, depth, max_defs, module_cache, root, compiled_graph
     )
-
-    # Meaning-hash computation & baseline comparison (source-based, untruncated by `--max-defs`).
-    baseline = (
-        hashes_baseline
-        if hashes_baseline is not None
-        else load_meaning_hashes(hashes_path or (root / DEFAULT_HASHES_REL))
-    )
-    live_mh = compute_entry_meaning_hash(
-        entry,
-        ctx,
-        module_cache,
-        root,
-        depth=depth,
-        source_cache=sc,
-        seed_decls=seed_decls,
-        primary_mod=primary_mod,
-    )
-    meaning_hash_info = compare_meaning_hash(entry["id"], live_mh, baseline)
 
     # Source claims block.
     source_claims: list[dict] = []
@@ -3021,15 +3851,6 @@ def build_packet(
     # Compute explicit risk flags.
     review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
     risk_flags: list[dict] = []
-    if meaning_hash_info["status"] == "stale":
-        risk_flags.append({
-            "severity": "high",
-            "code": "meaning_hash_stale",
-            "message": (
-                f"Meaning hash `{meaning_hash_info['short']}` drifted since baseline — "
-                f"changed: {', '.join(meaning_hash_info['changed'])}."
-            ),
-        })
     if review_status != "human_reviewed":
         risk_flags.append({
             "severity": "info",
@@ -3115,6 +3936,24 @@ def build_packet(
         })
 
     human_count = 1 if review_status == "human_reviewed" else 0
+    meaning_rec = compute_entry_meaning_hash(
+        entry,
+        ctx,
+        module_cache,
+        root,
+        depth=None,
+        seed_decls=seed_decls if len(seed_decls) == len(entry["theorems"]) else None,
+        primary_mod=primary_mod,
+    )
+    meaning_block: dict = {
+        "meaning_hash": meaning_rec["meaning_hash"],
+        "short_hash": meaning_rec["short_hash"],
+        "sig_hash": meaning_rec["sig_hash"],
+        "tracked_dep_count": len(meaning_rec["deps"]),
+        "untracked_deps": meaning_rec["untracked_deps"],
+    }
+    if staleness is not None:
+        meaning_block["staleness"] = dict(staleness)
     return {
         "schema_version": 1,
         "registry_mode": registry_mode,
@@ -3125,6 +3964,7 @@ def build_packet(
         "canonical_topic": entry["canonical_topic"],
         "topic": entry["topic"],
         "original": bool(entry.get("original", False)),
+        "meaning_hash": meaning_block,
         "review": {
             "status": review_status,
             "source_review": entry.get("source_review", "recorded"),
@@ -3133,7 +3973,6 @@ def build_packet(
             "label": _human_review_banner(review_status, len(entry["theorems"])),
             "note": entry.get("review_note", ""),
         },
-        "meaning_hash": meaning_hash_info,
         "location": {
             "module": primary_mod or None,
             "module_file": mod_file or None,
@@ -3184,12 +4023,9 @@ def rank_audit_queue(
     topic: str | None = None,
     only_unverified_locators: bool = False,
     only_preprints: bool = False,
-    hashes_baseline: dict | None = None,
-    hashes_path: Path | None = None,
-    source_cache: SourceCache | None = None,
-    depth: int | None = None,
+    staleness_by_id: Mapping[str, Mapping] | None = None,
 ) -> list[dict]:
-    """Rank highest-impact headlines awaiting human source verification (boosting stale ones)."""
+    """Rank highest-impact headlines not yet verified by a human mathematician."""
     # Pre-index assumptions by stem/short_name and baselines by module for O(N) ranking.
     sec_by_thm = set(ctx.security_premises.keys())
     sec_by_mod = {
@@ -3203,26 +4039,11 @@ def rank_audit_queue(
     novel_assumptions = [a for a in ctx.assumptions if a["status"] == "novel" or a["status_pending"]]
     unver_assumptions = [a for a in ctx.assumptions if not a["locator_verified"]]
 
-    baseline = (
-        hashes_baseline
-        if hashes_baseline is not None
-        else load_meaning_hashes(hashes_path or (ctx.root / DEFAULT_HASHES_REL))
-    )
-    baseline_entries = baseline.get("entries", {}) if isinstance(baseline, Mapping) else {}
-    eff_depth = (
-        depth
-        if depth is not None
-        else (
-            baseline.get("depth", DEFAULT_MEANING_HASH_DEPTH)
-            if isinstance(baseline, Mapping) and isinstance(baseline.get("depth"), int)
-            else DEFAULT_MEANING_HASH_DEPTH
-        )
-    )
-    sc = source_cache if source_cache is not None else SourceCache(ctx.root)
-
     ranked: list[dict] = []
     for entry in entries:
         status = entry.get("review_status") or entry.get("source_review") or "recorded"
+        if status == "human_reviewed":
+            continue
         if area and entry["area"].lower() != area.lower():
             continue
         if topic and topic.lower() not in (entry["canonical_topic"].lower(), entry["topic"].lower()):
@@ -3244,34 +4065,9 @@ def rank_audit_queue(
         if only_preprints and not preprint_keys:
             continue
 
-        # Check meaning-hash staleness when a baseline record exists for this slug.
-        mh_status = "unrecorded"
-        mh_short: str | None = None
-        stale_changed: list[str] = []
-        is_stale = False
-        if entry["id"] in baseline_entries:
-            live_mh = compute_entry_meaning_hash(
-                entry, ctx, sc.modules, ctx.root, depth=eff_depth, source_cache=sc
-            )
-            cmp_res = compare_meaning_hash(entry["id"], live_mh, baseline)
-            mh_status = cmp_res["status"]
-            mh_short = cmp_res["short"]
-            stale_changed = cmp_res["changed"]
-            is_stale = mh_status == "stale"
-
-        # Fresh human-reviewed headlines leave the queue; stale ones re-enter for delta audit.
-        if status == "human_reviewed" and not is_stale:
-            continue
-
         score = 0
         reasons: list[str] = []
-        if is_stale:
-            score += 50
-            preview = ", ".join(stale_changed[:3])
-            extra = f" (+{len(stale_changed) - 3} more)" if len(stale_changed) > 3 else ""
-            reasons.append(f"STALE meaning hash (changed: {preview}{extra})")
-
-        mod = ctx.resolve_entry_module(entry, source_cache=sc)
+        mod = ctx.resolve_entry_module(entry)
         mod_file = mod.replace(".", "/") + ".lean" if mod else ""
 
         direct, reach = ctx.module_reach(mod)
@@ -3338,9 +4134,7 @@ def rank_audit_queue(
             reasons.append(f"primary PDF not yet inspected ({', '.join(uninspected[:2])})")
 
         # Review tier urgency (0 human reviews on all; `recorded` has not had outside-fleet check).
-        if status == "human_reviewed":
-            reasons.append("tier=human_reviewed (needs delta re-audit after semantic drift)")
-        elif status == "recorded":
+        if status == "recorded":
             score += 12
             reasons.append("tier=recorded (no independent source check)")
         elif status == "agent_reviewed":
@@ -3361,10 +4155,6 @@ def rank_audit_queue(
             "registry_file": entry.get("registry_file"),
             "registry_line": entry.get("registry_line"),
             "review_status": status,
-            "stale": is_stale,
-            "meaning_hash_status": mh_status,
-            "meaning_hash": mh_short,
-            "stale_changed": stale_changed,
             "original": bool(entry.get("original", False)),
             "locators_verified": bool(entry.get("locators_verified", False)),
             "downstream_reach": reach,
@@ -3374,10 +4164,13 @@ def rank_audit_queue(
             "command": f"python3 scripts/audit_packet.py --id {entry['id']}",
         })
 
-    ranked.sort(key=lambda r: (-int(r["stale"]), -r["priority_score"], -r["downstream_reach"], r["id"]))
-    for idx, row in enumerate(ranked[:top], 1):
+    ranked.sort(key=lambda r: (-r["priority_score"], -r["downstream_reach"], r["id"]))
+    top_rows = ranked[:top]
+    for idx, row in enumerate(top_rows, 1):
         row["rank"] = idx
-    return ranked[:top]
+    if staleness_by_id is not None:
+        _attach_queue_staleness(top_rows, staleness_by_id)
+    return top_rows
 
 
 # ---------------------------------------------------------------------------
@@ -3409,8 +4202,16 @@ def render_packet_markdown(packet: dict) -> str:
     if rev["note"]:
         lines.append(f"- **Recorded review note:** {rev['note']}")
     mh = packet.get("meaning_hash")
-    if mh:
-        lines.append(f"- **Meaning hash:** `{mh['short']}` ({mh['status_display']})")
+    if isinstance(mh, dict) and mh.get("short_hash"):
+        un_cnt = len(mh.get("untracked_deps") or [])
+        mh_detail = (
+            f"`{mh['short_hash']}` ({mh.get('tracked_dep_count', 0)} tracked def(s), "
+            f"{un_cnt} untracked identifier(s))"
+        )
+        st = mh.get("staleness")
+        if isinstance(st, dict) and st.get("status"):
+            mh_detail += f" · status: `{_format_staleness_badge(st)}`"
+        lines.append(f"- **Meaning hash:** {mh_detail}")
     if loc["module_file"]:
         lines.append(
             f"- **Defining module:** `{loc['module']}` ({_repo_link(loc['module_file'], loc['module_line'])})"
@@ -3647,9 +4448,6 @@ def render_packet_markdown(packet: dict) -> str:
     # Section 6: Ready-to-paste verification checklist
     reg_target = loc["registry_file"] or "CslibFrontierResults/Entries/<Topic>.lean"
     reg_anchor = f" (line {loc['registry_line']})" if loc["registry_line"] else ""
-    mh_checklist_line = (
-        f"- Meaning hash: `{mh['short']}` (depth {mh['depth']})" if mh else None
-    )
     lines.extend([
         "## 5. Verification Checklist (Paste into PR / Audit Record)",
         "",
@@ -3657,7 +4455,6 @@ def render_packet_markdown(packet: dict) -> str:
         f"### Source audit for `{packet['id']}` ({packet['title']})",
         "- Reviewer: <human name | agent session ID> (human review: yes / NO — never mark yes for an agent)",
         "- Commit audited: <git SHA>",
-        *([mh_checklist_line] if mh_checklist_line else []),
         "- Pinned source inspected: <edition / DOI / arXiv vN / PDF SHA-256>",
         "- [ ] Exact theorem identifier and section/page locator verified firsthand in the source",
         "- [ ] Every hypothesis classified under AGENTS.md (i)/(ii)/(iii)/(iv); zero (iv) stand-in premises",
@@ -3683,43 +4480,44 @@ def render_packet_markdown(packet: dict) -> str:
     return "\n".join(lines)
 
 
-def render_queue_markdown(
-    queue: list[dict],
-    total_entries: int,
-    human_reviewed: int,
-    *,
-    stale_count: int = 0,
-) -> str:
-    stale_badge = f" · **{stale_count}** stale meaning hash(es)" if stale_count else ""
+def render_queue_markdown(queue: list[dict], total_entries: int, human_reviewed: int) -> str:
+    has_staleness = any("staleness" in row for row in queue)
     lines = [
         "# Human Source-Audit Priority Queue",
         "",
         f"Registered headlines: **{total_entries}** total · **{human_reviewed}** human-reviewed · "
-        f"**{total_entries - human_reviewed}** awaiting human source verification{stale_badge} "
+        f"**{total_entries - human_reviewed}** awaiting human source verification "
         "*(agent review is never counted as human review)*.",
         "",
-        "Ranked by meaning-hash staleness, downstream module reach, assumption/security risk flags, "
-        "2026 frontier preprints, unverified locators, and current review tier.",
+        "Ranked by downstream module reach, assumption/security risk flags, 2026 frontier preprints, "
+        "unverified locators, and current review tier.",
         "",
-        "| Rank | Score | Result ID | Area / Topic | Review | Stale | Reach | Priority signals |",
-        "|---:|---:|---|---|---|---|---:|---|",
     ]
+    if has_staleness:
+        lines.extend([
+            "| Rank | Score | Result ID | Area / Topic | Review | Staleness | Reach | Priority signals |",
+            "|---:|---:|---|---|---|---|---:|---|",
+        ])
+    else:
+        lines.extend([
+            "| Rank | Score | Result ID | Area / Topic | Review | Reach | Priority signals |",
+            "|---:|---:|---|---|---|---:|---|",
+        ])
     for row in queue:
         signals = "; ".join(row["reasons"])
-        mh_status = row.get("meaning_hash_status", "unrecorded")
-        if row.get("stale"):
-            stale_cell = "**STALE**"
-        elif mh_status == "depth_mismatch":
-            stale_cell = "depth≠"
-        elif mh_status == "fresh":
-            stale_cell = "fresh"
+        if has_staleness:
+            st_label = (row.get("staleness") or {}).get("label", "—")
+            lines.append(
+                f"| {row['rank']} | {row['priority_score']} | `{row['id']}` — {row['title']} | "
+                f"{row['area']} / {row['canonical_topic']} | `{row['review_status']}` | "
+                f"`{st_label}` | {row['downstream_reach']} | {signals} |"
+            )
         else:
-            stale_cell = "unrecorded"
-        lines.append(
-            f"| {row['rank']} | {row['priority_score']} | `{row['id']}` — {row['title']} | "
-            f"{row['area']} / {row['canonical_topic']} | `{row['review_status']}` | "
-            f"{stale_cell} | {row['downstream_reach']} | {signals} |"
-        )
+            lines.append(
+                f"| {row['rank']} | {row['priority_score']} | `{row['id']}` — {row['title']} | "
+                f"{row['area']} / {row['canonical_topic']} | `{row['review_status']}` | "
+                f"{row['downstream_reach']} | {signals} |"
+            )
     if queue:
         lines.extend([
             "",
@@ -3741,24 +4539,17 @@ def select_entries(
     entries: list[dict],
     *,
     result_id: str | None = None,
-    result_ids: Sequence[str] | None = None,
     theorem: str | None = None,
     module: str | None = None,
     module_cache: dict[str, ParsedModule | None] | None = None,
-    source_cache: SourceCache | None = None,
     root: Path = ROOT,
 ) -> list[dict]:
-    ids_to_find = list(result_ids) if result_ids else ([result_id] if result_id is not None else [])
-    if ids_to_find:
-        by_id = {e["id"]: e for e in entries}
-        hits: list[dict] = []
-        for slug in dict.fromkeys(ids_to_find):
-            hit = by_id.get(slug)
-            if hit is None:
-                close = [e["id"] for e in entries if slug.lower() in e["id"]][:5]
-                hint = f" (similar: {', '.join(close)})" if close else ""
-                raise ValueError(f"Unknown result id {slug!r}{hint}")
-            hits.append(hit)
+    if result_id is not None:
+        hits = [e for e in entries if e["id"] == result_id]
+        if not hits:
+            close = [e["id"] for e in entries if result_id.lower() in e["id"]][:5]
+            hint = f" (similar: {', '.join(close)})" if close else ""
+            raise ValueError(f"Unknown result id {result_id!r}{hint}")
         return hits
 
     if theorem is not None:
@@ -3780,73 +4571,71 @@ def select_entries(
         if not norm.startswith("CslibFrontier."):
             norm = "CslibFrontier." + norm
         cache = module_cache if module_cache is not None else {}
-        sc = source_cache if source_cache is not None else SourceCache(root, cache)
-        hits = []
+        hits: list[dict] = []
         for entry in entries:
             if entry.get("module") == norm:
                 # In compiled mode `module` is exact; in source_fallback mode confirm ownership.
-                if "candidate_modules" not in entry or (
-                    (decl := find_theorem_decl(
-                        entry["theorems"][0], norm, [], cache, root, source_cache=sc, follow_imports=False
-                    )) is not None
-                    and decl.module == norm
+                if "candidate_modules" not in entry or find_theorem_decl(
+                    entry["theorems"][0], norm, [], cache, root
                 ):
                     hits.append(entry)
             elif not entry.get("module") and norm in (entry.get("candidate_modules") or []):
-                decl = find_theorem_decl(
-                    entry["theorems"][0], norm, [], cache, root, source_cache=sc, follow_imports=False
-                )
-                if decl is not None and decl.module == norm:
+                if find_theorem_decl(entry["theorems"][0], norm, [], cache, root):
                     entry = dict(entry, module=norm)
                     hits.append(entry)
         if not hits:
             raise ValueError(f"No registered results found for module {norm!r}")
         return hits
 
-    raise ValueError(
-        "Specify one of --id, --theorem, --module, --queue, --check-stale, or --update-hashes"
-    )
+    raise ValueError("Specify one of --id, --theorem, --module, or --queue")
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--id",
-        dest="result_ids",
-        nargs="+",
-        action="extend",
-        metavar="SLUG",
-        help="registered result slug(s) (e.g. fglss-...); also scopes --update-hashes / --check-stale",
-    )
-    parser.add_argument("--theorem", help="full or short Lean theorem identifier")
-    parser.add_argument("--module", help="defining Lean module name or relative file path")
-    parser.add_argument(
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--id", dest="result_id", help="registered result slug (e.g. fglss-...)")
+    target.add_argument("--theorem", help="full or short Lean theorem identifier")
+    target.add_argument("--module", help="defining Lean module name or relative file path")
+    target.add_argument(
         "--queue",
         action="store_true",
         help="rank highest-impact headlines awaiting human source verification",
     )
-    parser.add_argument(
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
+        "--meaning-hash",
+        action="store_true",
+        help="compute deterministic meaning hash(es) over the full transitive import closure",
+    )
+    action.add_argument(
         "--check-stale",
         action="store_true",
-        help="compare live meaning hashes for registered headlines against results/meaning_hashes.json",
+        help="check headline meaning hashes against recorded audit commits, --since REF, or --hashes-file",
+    )
+    action.add_argument(
+        "--write-hashes",
+        type=Path,
+        metavar="PATH",
+        help="write a meaning-hash JSON snapshot to PATH (external/CI file; never committed)",
+    )
+    baseline = parser.add_mutually_exclusive_group()
+    baseline.add_argument(
+        "--since",
+        metavar="REF",
+        help="git commit/ref baseline for --check-stale (or informational staleness on --queue)",
+    )
+    baseline.add_argument(
+        "--hashes-file",
+        type=Path,
+        metavar="PATH",
+        help="external JSON snapshot baseline for --check-stale (or informational staleness on --queue)",
     )
     parser.add_argument(
         "--fail-on-stale",
         action="store_true",
-        help="with --check-stale, exit 1 when any registered headline is stale",
-    )
-    parser.add_argument(
-        "--update-hashes",
-        action="store_true",
-        help="write or refresh results/meaning_hashes.json (all entries, or specific --id SLUG ...)",
-    )
-    parser.add_argument(
-        "--hashes-file",
-        type=Path,
-        default=None,
-        help=f"path to meaning-hashes baseline JSON (default: {DEFAULT_HASHES_REL})",
+        help="with --check-stale, exit 1 if any headline is stale",
     )
     parser.add_argument(
         "--top", type=int, default=15, help="number of entries to list with --queue (default: 15)"
@@ -3872,7 +4661,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         "--depth",
         type=int,
         default=None,
-        help=f"recursion depth for opening referenced CslibFrontier definitions (default: {DEFAULT_MEANING_HASH_DEPTH})",
+        help="definition recursion depth (default: 2 for packets; full transitive closure for meaning hashes)",
     )
     parser.add_argument(
         "--max-defs",
@@ -3894,105 +4683,130 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument("-o", "--output", type=Path, help="write output to FILE instead of stdout")
     args = parser.parse_args(argv)
 
-    result_ids: list[str] | None = args.result_ids
-    exclusive_modes = sum([
-        bool(args.check_stale),
-        bool(args.update_hashes),
-        bool(args.queue),
-        args.theorem is not None,
-        args.module is not None,
-    ])
-    if exclusive_modes == 0 and not result_ids:
+    has_selector = any(x is not None for x in (args.result_id, args.theorem, args.module))
+    has_action = bool(args.meaning_hash or args.check_stale or args.write_hashes is not None)
+    if not has_selector and not args.queue and not has_action:
         parser.error(
-            "one of --id, --theorem, --module, --queue, --check-stale, or --update-hashes is required"
+            "Specify one of --id, --theorem, --module, --queue, --meaning-hash, --check-stale, or --write-hashes"
         )
-    if exclusive_modes > 1:
-        parser.error(
-            "--check-stale, --update-hashes, --queue, --theorem, and --module are mutually exclusive"
-        )
-    if result_ids and (args.queue or args.theorem is not None or args.module is not None):
-        parser.error("--id cannot be combined with --queue, --theorem, or --module")
-    if args.fail_on_stale and not args.check_stale:
-        parser.error("--fail-on-stale requires --check-stale")
+    if args.queue and has_action:
+        parser.error("--queue cannot be combined with --meaning-hash, --check-stale, or --write-hashes")
     if args.compiled and args.from_source:
         parser.error("--compiled and --from-source are mutually exclusive")
     if args.top < 1:
         parser.error("--top must be at least 1")
     if args.depth is not None and args.depth < 0:
         parser.error("--depth must be non-negative")
+    if args.fail_on_stale and not args.check_stale:
+        parser.error("--fail-on-stale requires --check-stale")
 
-    hashes_path = (
-        args.hashes_file
-        if args.hashes_file is not None
-        else (root / DEFAULT_HASHES_REL)
-    )
-    if not hashes_path.is_absolute():
-        hashes_path = root / hashes_path
-
+    exit_code = 0
     try:
-        prefer_source = args.from_source or (
-            (args.check_stale or args.update_hashes) and not args.compiled
-        )
         entries, mode = load_registry_entries(
-            root, require_compiled=args.compiled, prefer_source=prefer_source
+            root, require_compiled=args.compiled, prefer_source=args.from_source
         )
+        ctx = AssuranceContext(root)
         module_cache: dict[str, ParsedModule | None] = {}
-        sc = SourceCache(root, module_cache)
 
-        if args.check_stale:
-            report = check_meaning_hashes(
+        if args.meaning_hash:
+            selected = (
+                select_entries(
+                    entries,
+                    result_id=args.result_id,
+                    theorem=args.theorem,
+                    module=args.module,
+                    module_cache=module_cache,
+                    root=root,
+                )
+                if has_selector
+                else sorted(entries, key=lambda e: e["id"])
+            )
+            sc = SourceCache(root, module_cache)
+            rows = [
+                compute_entry_meaning_hash(
+                    entry, ctx, None, root, depth=args.depth, source_cache=sc
+                )
+                for entry in selected
+            ]
+            if args.json:
+                payload = (
+                    rows[0]
+                    if (args.result_id is not None and len(rows) == 1)
+                    else {
+                        "schema_version": MEANING_HASH_SCHEMA_VERSION,
+                        "registry_mode": mode,
+                        "depth": args.depth,
+                        "entries": rows,
+                    }
+                )
+                rendered = json.dumps(payload, indent=2, ensure_ascii=False)
+            else:
+                rendered = render_meaning_hash_text(rows)
+
+        elif args.write_hashes is not None:
+            selected = (
+                select_entries(
+                    entries,
+                    result_id=args.result_id,
+                    theorem=args.theorem,
+                    module=args.module,
+                    module_cache=module_cache,
+                    root=root,
+                )
+                if has_selector
+                else sorted(entries, key=lambda e: e["id"])
+            )
+            sc = SourceCache(root, module_cache)
+            entries_map = {
+                entry["id"]: compute_entry_meaning_hash(
+                    entry, ctx, None, root, depth=args.depth, source_cache=sc
+                )
+                for entry in selected
+            }
+            save_meaning_hashes(args.write_hashes, entries_map, args.depth)
+            summary = {
+                "schema_version": MEANING_HASH_SCHEMA_VERSION,
+                "written": str(args.write_hashes),
+                "depth": args.depth,
+                "count": len(entries_map),
+            }
+            rendered = (
+                json.dumps(summary, indent=2, ensure_ascii=False)
+                if args.json
+                else f"Wrote {len(entries_map)} meaning hash(es) to {args.write_hashes}"
+            )
+
+        elif args.check_stale:
+            selected = (
+                select_entries(
+                    entries,
+                    result_id=args.result_id,
+                    theorem=args.theorem,
+                    module=args.module,
+                    module_cache=module_cache,
+                    root=root,
+                )
+                if has_selector
+                else None
+            )
+            report = check_meaning_staleness(
                 entries,
                 root,
-                hashes_path,
+                ctx=ctx,
+                since=args.since,
+                hashes_file=args.hashes_file,
                 depth=args.depth,
-                result_ids=result_ids,
-                source_cache=sc,
+                selected_entries=selected,
+                module_cache=module_cache,
             )
+            if args.fail_on_stale and report["stale"]:
+                exit_code = 1
             if args.json:
                 rendered = json.dumps(report, indent=2, ensure_ascii=False)
             else:
-                rendered = render_staleness_report(report)
-            if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(rendered + "\n", encoding="utf-8")
-            else:
-                print(rendered)
-            return 1 if (args.fail_on_stale and report["stale"]) else 0
+                rendered = render_staleness_report(report, detailed=has_selector)
 
-        if args.update_hashes:
-            summary = update_meaning_hashes(
-                entries,
-                root,
-                hashes_path,
-                depth=args.depth,
-                result_ids=result_ids,
-                source_cache=sc,
-            )
-            if args.json:
-                rendered = json.dumps(summary, indent=2, ensure_ascii=False)
-            elif summary["mode"] == "partial":
-                rendered = (
-                    f"Updated {len(summary['updated'])} meaning hash(es) in {hashes_path} "
-                    f"(depth={summary['depth']}, total={summary['total_entries']}): "
-                    + ", ".join(summary["updated"])
-                )
-            else:
-                rendered = (
-                    f"Wrote {summary['total_entries']} meaning hashes to {hashes_path} "
-                    f"(depth={summary['depth']})."
-                )
-            if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(rendered + "\n", encoding="utf-8")
-            else:
-                print(rendered)
-            return 0
-
-        ctx = AssuranceContext(root)
-        baseline = load_meaning_hashes(hashes_path)
-        eff_depth = args.depth if args.depth is not None else DEFAULT_MEANING_HASH_DEPTH
-
-        if args.queue and not args.emit_packets:
+        elif args.queue and not args.emit_packets:
             human_count = sum(1 for e in entries if e.get("review_status") == "human_reviewed")
             queue = rank_audit_queue(
                 entries,
@@ -4002,12 +4816,21 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                 topic=args.topic,
                 only_unverified_locators=args.only_unverified_locators,
                 only_preprints=args.only_preprints,
-                hashes_baseline=baseline,
-                hashes_path=hashes_path,
-                source_cache=sc,
-                depth=args.depth,
             )
-            stale_count = sum(1 for row in queue if row.get("stale"))
+            if args.since is not None or args.hashes_file is not None:
+                by_id = {e["id"]: e for e in entries}
+                top_entries = [by_id[row["id"]] for row in queue]
+                st_report = check_meaning_staleness(
+                    entries,
+                    root,
+                    ctx=ctx,
+                    since=args.since,
+                    hashes_file=args.hashes_file,
+                    depth=args.depth,
+                    selected_entries=top_entries,
+                    module_cache=module_cache,
+                )
+                _attach_queue_staleness(queue, _staleness_by_id(st_report))
             if args.json:
                 rendered = json.dumps(
                     {
@@ -4015,17 +4838,15 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                         "registry_mode": mode,
                         "total_results": len(entries),
                         "human_reviewed": human_count,
-                        "stale_in_queue": stale_count,
                         "queue": queue,
                     },
                     indent=2,
                     ensure_ascii=False,
                 )
             else:
-                rendered = render_queue_markdown(
-                    queue, len(entries), human_count, stale_count=stale_count
-                )
+                rendered = render_queue_markdown(queue, len(entries), human_count)
         else:
+            packet_depth = 2 if args.depth is None else args.depth
             if args.queue:
                 queue = rank_audit_queue(
                     entries,
@@ -4035,42 +4856,48 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                     topic=args.topic,
                     only_unverified_locators=args.only_unverified_locators,
                     only_preprints=args.only_preprints,
-                    hashes_baseline=baseline,
-                    hashes_path=hashes_path,
-                    source_cache=sc,
-                    depth=args.depth,
                 )
                 by_id = {e["id"]: e for e in entries}
                 chosen = [by_id[row["id"]] for row in queue]
             else:
                 chosen = select_entries(
                     entries,
-                    result_ids=result_ids,
+                    result_id=args.result_id,
                     theorem=args.theorem,
                     module=args.module,
                     module_cache=module_cache,
-                    source_cache=sc,
                     root=root,
                 )
+            st_by_id: dict[str, dict] = {}
+            if args.since is not None or args.hashes_file is not None:
+                st_report = check_meaning_staleness(
+                    entries,
+                    root,
+                    ctx=ctx,
+                    since=args.since,
+                    hashes_file=args.hashes_file,
+                    depth=None,
+                    selected_entries=chosen,
+                    module_cache=module_cache,
+                )
+                st_by_id = _staleness_by_id(st_report)
             packets = [
                 build_packet(
                     entry,
                     ctx,
                     module_cache,
-                    depth=eff_depth,
+                    depth=packet_depth,
                     max_defs=args.max_defs,
                     compiled=args.compiled,
                     registry_mode=mode,
-                    hashes_baseline=baseline,
-                    hashes_path=hashes_path,
-                    source_cache=sc,
+                    staleness=st_by_id.get(entry["id"]),
                 )
                 for entry in chosen
             ]
             if args.json:
                 payload = (
                     packets[0]
-                    if (result_ids is not None and len(result_ids) == 1 and len(packets) == 1)
+                    if (args.result_id is not None and len(packets) == 1)
                     else {"schema_version": 1, "packets": packets}
                 )
                 rendered = json.dumps(payload, indent=2, ensure_ascii=False)
@@ -4090,7 +4917,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         )
     except (ValueError, OSError) as error:
         parser.exit(1, f"Audit packet error: {error}\n")
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

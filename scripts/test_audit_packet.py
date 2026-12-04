@@ -5,7 +5,10 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -556,345 +559,6 @@ Dan Boneh and Victor Shoup. https://crypto.example.org/book_0_6.pdf . Checked Th
         self.assertEqual(pkt["theorems"][0]["name"], "Cslib.Crypto.widget_client_cor")
         self.assertEqual(pkt["location"]["module"], "CslibFrontier.Crypto.Client")
 
-    def test_normalize_lean_meaning_strips_comments_docstrings_whitespace_and_preserves_tokens(self):
-        raw = """/-! Module header doc -/
-/-- Declaration docstring
-    with /- nested block comment -/ inside -/
-theorem   foo  (x' : ℕ)  -- trailing line comment
-    /- outer /- inner -/ still outer -/
-    (s : String := "keep  -- not a comment /- also not -/")
-    (r : String := r#"raw -- kept"#)
-    (c : Char := '"') :
-    x'  +  1  >  0"""
-        expected = (
-            'theorem foo (x\' : ℕ) (s : String := "keep  -- not a comment /- also not -/") '
-            '(r : String := r#"raw -- kept"#) (c : Char := \'"\') : x\' + 1 > 0'
-        )
-        self.assertEqual(ap.normalize_lean_meaning(raw), expected)
-        # Adjacent tokens separated by a comment do not fuse.
-        self.assertEqual(ap.normalize_lean_meaning("foo/- c -/bar"), "foo bar")
-        self.assertEqual(ap.normalize_lean_meaning("foo-- c\nbar"), "foo bar")
-        # Semantic token changes are preserved.
-        self.assertNotEqual(
-            ap.normalize_lean_meaning("def WidgetHard (n : ℕ) : Prop := n > 0"),
-            ap.normalize_lean_meaning("def WidgetHard (n : ℕ) : Prop := n > 1"),
-        )
-
-    def test_compute_meaning_hash_pure_stability_and_sensitivity(self):
-        sig_v1 = """/-- Old doc -/
-theorem demo (n : ℕ) :
-    let m := n + 1
-    m > 0 := by
-  omega"""
-        sig_v2 = """/-- Completely rewritten docstring with [SomeCitation2026] -/
-theorem   demo   (n : ℕ)  -- inline note
-  : let m := n + 1
-    m > 0 := by
-  -- completely different proof body
-  simpa using Nat.succ_pos n"""
-        sig_where_v1 = "theorem demo2 : MyProp where\n  witness := 0"
-        sig_where_v2 = "theorem demo2 : MyProp where\n  witness := 42  -- different proof witness"
-        defs_a = [
-            ("Cslib.Demo.A", "def A (x : ℕ) := x + 1  -- comment"),
-            ("Cslib.Demo.B", "/-- doc -/\nstructure B where\n  /-- field doc -/\n  k : ℕ"),
-        ]
-        defs_b = [
-            ("Cslib.Demo.B", "structure  B  where\n  k : ℕ  /- reworded -/"),
-            ("Cslib.Demo.A", "def A (x : ℕ) :=\n  x + 1"),
-        ]
-
-        h1 = ap.compute_meaning_hash(sig_v1, ["(κ : ℕ)"], defs_a)
-        h2 = ap.compute_meaning_hash(sig_v2, ["  (κ : ℕ)  -- sec comment"], defs_b)
-        self.assertEqual(h1["meaning_hash"], h2["meaning_hash"])
-        self.assertEqual(h1["sig_hash"], h2["sig_hash"])
-        self.assertEqual(h1["deps"], h2["deps"])
-        self.assertEqual(len(h1["meaning_hash"]), 64)
-        self.assertEqual(h1["short_hash"], h1["meaning_hash"][:16])
-        self.assertEqual(len(h1["sig_hash"]), 16)
-        self.assertEqual(list(h1["deps"].keys()), ["Cslib.Demo.A", "Cslib.Demo.B"])
-
-        # Proof after `where` is excluded.
-        self.assertEqual(
-            ap.compute_meaning_hash(sig_where_v1, [], {})["meaning_hash"],
-            ap.compute_meaning_hash(sig_where_v2, [], {})["meaning_hash"],
-        )
-
-        # Changing `let m := n + 1` inside the statement (before proof `:=`) invalidates the hash.
-        sig_let_changed = sig_v1.replace("let m := n + 1", "let m := n + 2")
-        h_let = ap.compute_meaning_hash(sig_let_changed, ["(κ : ℕ)"], defs_a)
-        self.assertNotEqual(h_let["meaning_hash"], h1["meaning_hash"])
-        self.assertNotEqual(h_let["sig_hash"], h1["sig_hash"])
-
-        # Changing active section variable invalidates sig_hash and meaning_hash.
-        h_var = ap.compute_meaning_hash(sig_v1, ["(κ : ℤ)"], defs_a)
-        self.assertNotEqual(h_var["meaning_hash"], h1["meaning_hash"])
-        self.assertNotEqual(h_var["sig_hash"], h1["sig_hash"])
-
-        # Changing one opened def changes meaning_hash and only that dep's hash.
-        defs_mut = dict(defs_a)
-        defs_mut["Cslib.Demo.A"] = "def A (x : ℕ) := x + 2"
-        h_dep = ap.compute_meaning_hash(sig_v1, ["(κ : ℕ)"], defs_mut)
-        self.assertNotEqual(h_dep["meaning_hash"], h1["meaning_hash"])
-        self.assertEqual(h_dep["sig_hash"], h1["sig_hash"])
-        self.assertNotEqual(h_dep["deps"]["Cslib.Demo.A"], h1["deps"]["Cslib.Demo.A"])
-        self.assertEqual(h_dep["deps"]["Cslib.Demo.B"], h1["deps"]["Cslib.Demo.B"])
-
-    def _run_cli(self, argv: list[str]) -> tuple[int, str]:
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            rc = ap.main(argv, root=self.root)
-        return rc, buf.getvalue()
-
-    def test_meaning_hash_staleness_lifecycle_and_exact_dependency_reporting(self):
-        # 1. Before baseline exists: packet header shows `unrecorded`; `--check-stale` reports unrecorded.
-        rc, md_unrec = self._run_cli(["--id", "widget-security", "--from-source"])
-        self.assertEqual(rc, 0)
-        self.assertIn("- **Meaning hash:** `", md_unrec)
-        self.assertIn("(unrecorded)", md_unrec)
-
-        rc, raw_unrec = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
-        self.assertEqual(rc, 0)  # no stale entries, only unrecorded
-        rep0 = json.loads(raw_unrec)
-        self.assertFalse(rep0["hashes_file_exists"])
-        self.assertEqual(rep0["stale"], [])
-        self.assertEqual(
-            [u["id"] for u in rep0["unrecorded"]], ["widget-original-note", "widget-security"]
-        )
-
-        # 2. Generate baseline snapshot with `--update-hashes`.
-        rc, upd_out = self._run_cli(["--update-hashes"])
-        self.assertEqual(rc, 0)
-        self.assertIn("Wrote 2 meaning hashes", upd_out)
-        hashes_path = self.root / "results/meaning_hashes.json"
-        self.assertTrue(hashes_path.is_file())
-        snapshot = json.loads(hashes_path.read_text(encoding="utf-8"))
-        self.assertEqual(snapshot["schema_version"], 1)
-        self.assertEqual(snapshot["depth"], 2)
-        self.assertEqual(list(snapshot["entries"].keys()), ["widget-original-note", "widget-security"])
-        ws_snap = snapshot["entries"]["widget-security"]
-        self.assertEqual(ws_snap["theorem"], "Cslib.Crypto.widget_secure")
-        self.assertEqual(ws_snap["module"], "CslibFrontier.Crypto.Widget")
-        self.assertEqual(len(ws_snap["meaning_hash"]), 64)
-        self.assertEqual(len(ws_snap["sig_hash"]), 16)
-        self.assertIn("Cslib.Crypto.WidgetSeed", ws_snap["deps"])
-
-        # Fresh check passes with 0 stale / 0 unrecorded / 0 removed.
-        rc, raw_fresh = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
-        self.assertEqual(rc, 0)
-        rep_fresh = json.loads(raw_fresh)
-        self.assertEqual(rep_fresh["fresh"], 2)
-        self.assertEqual(rep_fresh["stale"], [])
-        self.assertEqual(rep_fresh["unrecorded"], [])
-        self.assertEqual(rep_fresh["removed"], [])
-
-        # Packet header shows `fresh` at depth 2 and flags depth mismatch at depth 1.
-        rc, md_fresh = self._run_cli(["--id", "widget-security", "--from-source"])
-        self.assertEqual(rc, 0)
-        self.assertIn(f"- **Meaning hash:** `{ws_snap['meaning_hash'][:16]}` (fresh)", md_fresh)
-
-        rc, raw_d1 = self._run_cli(["--id", "widget-security", "--depth", "1", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        self.assertEqual(json.loads(raw_d1)["meaning_hash"]["status"], "depth_mismatch")
-
-        # 3. Proof-body, docstring, comment, and whitespace edits keep hash IDENTICAL.
-        widget_path = self.root / "CslibFrontier/Crypto/Widget.lean"
-        base_path = self.root / "CslibFrontier/Crypto/Base.lean"
-        orig_widget = widget_path.read_text(encoding="utf-8")
-        orig_base = base_path.read_text(encoding="utf-8")
-
-        widget_path.write_text(
-            orig_widget.replace(
-                "/-- **Widget security** ([Alice2026, Theorem 4.2]). -/",
-                "/-- Rewritten docstring with /- nested comment -/ and details. -/",
-            ).replace(
-                "  intro _\n  exact ⟨⟨⟨[]⟩, false⟩, rfl⟩",
-                "  -- refactored proof body\n  intro hAdv\n  have _ := hAdv\n  refine ⟨⟨⟨[]⟩, false⟩, ?_⟩\n  rfl",
-            ).replace(
-                "/-- Hardness of breaking a widget family. -/",
-                "/-- Clarified hardness docstring. -/",
-            ),
-            encoding="utf-8",
-        )
-        base_path.write_text(
-            orig_base.replace(
-                "  bits : List Bool",
-                "  /-- Field docstring edit should not invalidate hash. -/\n  bits   :   List Bool  -- trailing",
-            ),
-            encoding="utf-8",
-        )
-        rc, raw_still_fresh = self._run_cli(["--check-stale", "--fail-on-stale", "--json"])
-        self.assertEqual(rc, 0)
-        self.assertEqual(json.loads(raw_still_fresh)["fresh"], 2)
-        self.assertEqual(json.loads(raw_still_fresh)["stale"], [])
-
-        # 4a. Theorem signature change invalidates `widget-security` and reports `theorem signature`.
-        widget_path.write_text(
-            orig_widget.replace(
-                "theorem widget_secure (A : WidgetInput → Bool) (hHard : WidgetHard κ) :",
-                "theorem widget_secure (A : WidgetInput → Bool) (hHard : WidgetHard κ) (hPos : κ > 0) :",
-            ),
-            encoding="utf-8",
-        )
-        rc, raw_sig_stale = self._run_cli(["--check-stale", "--json"])
-        self.assertEqual(rc, 0)  # advisory default exit 0
-        rep_sig = json.loads(raw_sig_stale)
-        self.assertEqual([s["id"] for s in rep_sig["stale"]], ["widget-security"])
-        self.assertTrue(rep_sig["stale"][0]["signature_changed"])
-        self.assertIn("theorem signature", rep_sig["stale"][0]["changed"])
-
-        rc_fail, _ = self._run_cli(["--check-stale", "--fail-on-stale"])
-        self.assertEqual(rc_fail, 1)
-
-        rc, md_stale_sig = self._run_cli(["--id", "widget-security", "--from-source"])
-        self.assertEqual(rc, 0)
-        self.assertIn("(STALE — changed: theorem signature)", md_stale_sig)
-        rc, json_stale_sig = self._run_cli(["--id", "widget-security", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        pkt_stale = json.loads(json_stale_sig)
-        self.assertEqual(pkt_stale["meaning_hash"]["status"], "stale")
-        self.assertIn(
-            "meaning_hash_stale", {f["code"] for f in pkt_stale["assurance"]["risk_flags"]}
-        )
-
-        # 4b. Depth-1 opened definition change (`WidgetHard`) invalidates both entries & names it.
-        widget_path.write_text(
-            orig_widget.replace("def WidgetHard (n : ℕ) : Prop := n > 0", "def WidgetHard (n : ℕ) : Prop := n > 1"),
-            encoding="utf-8",
-        )
-        rc, raw_d1_stale = self._run_cli(["--check-stale", "--json"])
-        self.assertEqual(rc, 0)
-        rep_d1 = json.loads(raw_d1_stale)
-        stale_by_id = {s["id"]: s for s in rep_d1["stale"]}
-        self.assertEqual(set(stale_by_id.keys()), {"widget-security", "widget-original-note"})
-        self.assertFalse(stale_by_id["widget-security"]["signature_changed"])
-        self.assertEqual(stale_by_id["widget-security"]["changed_deps"], ["Cslib.Crypto.WidgetHard"])
-        self.assertEqual(stale_by_id["widget-original-note"]["changed_deps"], ["Cslib.Crypto.WidgetHard"])
-
-        # Partial refresh (`--update-hashes --id widget-original-note`) updates ONLY that slug.
-        rc, _ = self._run_cli(["--update-hashes", "--id", "widget-original-note"])
-        self.assertEqual(rc, 0)
-        rc, raw_partial = self._run_cli(["--check-stale", "--json"])
-        self.assertEqual(rc, 0)
-        rep_partial = json.loads(raw_partial)
-        self.assertEqual(rep_partial["fresh"], 1)
-        self.assertEqual([s["id"] for s in rep_partial["stale"]], ["widget-security"])
-
-        # Restore Widget.lean and refresh full baseline before depth-2 check.
-        widget_path.write_text(orig_widget, encoding="utf-8")
-        base_path.write_text(orig_base, encoding="utf-8")
-        rc, _ = self._run_cli(["--update-hashes"])
-        self.assertEqual(rc, 0)
-
-        # 4c. Depth-2 transitive definition change (`WidgetSeed` in `Base.lean`) invalidates ONLY
-        # `widget-security` and names `Cslib.Crypto.WidgetSeed`.
-        base_path.write_text(
-            orig_base.replace(
-                "  bits : List Bool",
-                "  bits : List Bool\n  nonce : Nat",
-            ),
-            encoding="utf-8",
-        )
-        rc, raw_d2_stale = self._run_cli(["--check-stale", "--json"])
-        self.assertEqual(rc, 0)
-        rep_d2 = json.loads(raw_d2_stale)
-        self.assertEqual([s["id"] for s in rep_d2["stale"]], ["widget-security"])
-        self.assertEqual(rep_d2["stale"][0]["changed_deps"], ["Cslib.Crypto.WidgetSeed"])
-        self.assertFalse(rep_d2["stale"][0]["signature_changed"])
-
-        rc, md_d2 = self._run_cli(["--id", "widget-security", "--from-source"])
-        self.assertEqual(rc, 0)
-        self.assertIn("(STALE — changed: Cslib.Crypto.WidgetSeed)", md_d2)
-
-        # 5. Custom `--hashes-file` reports unrecorded and removed entries cleanly.
-        custom_hashes = self.root / "custom_hashes.json"
-        custom_payload = {
-            "schema_version": 1,
-            "depth": 2,
-            "entries": {
-                "widget-security": snapshot["entries"]["widget-security"],
-                "deleted-headline": {
-                    "theorem": "Cslib.Crypto.deleted_thm",
-                    "module": "CslibFrontier.Crypto.Deleted",
-                    "meaning_hash": "0" * 64,
-                    "sig_hash": "0" * 16,
-                    "deps": {},
-                },
-            },
-        }
-        custom_hashes.write_text(json.dumps(custom_payload, indent=2), encoding="utf-8")
-        rc, raw_custom = self._run_cli(
-            ["--check-stale", "--hashes-file", str(custom_hashes), "--json"]
-        )
-        self.assertEqual(rc, 0)
-        rep_custom = json.loads(raw_custom)
-        self.assertEqual([s["id"] for s in rep_custom["stale"]], ["widget-security"])
-        self.assertEqual([u["id"] for u in rep_custom["unrecorded"]], ["widget-original-note"])
-        self.assertEqual([r["id"] for r in rep_custom["removed"]], ["deleted-headline"])
-
-    def test_queue_surfaces_stale_headlines_at_top_including_human_reviewed(self):
-        # Establish baseline where `widget-security` ranks #1 and `widget-original-note` ranks #2.
-        rc, _ = self._run_cli(["--update-hashes"])
-        self.assertEqual(rc, 0)
-        rc, q_before_raw = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        q_before = json.loads(q_before_raw)
-        self.assertEqual([r["id"] for r in q_before["queue"]], ["widget-security", "widget-original-note"])
-        self.assertEqual(q_before["stale_in_queue"], 0)
-
-        # Make ONLY the lower-ranked `widget-original-note` stale by changing its theorem signature.
-        client_path = self.root / "CslibFrontier/Crypto/Client.lean"
-        orig_client = client_path.read_text(encoding="utf-8")
-        client_path.write_text(
-            orig_client.replace(
-                "theorem widget_client_cor : Cslib.Crypto.WidgetHard 1 := by decide",
-                "theorem widget_client_cor : Cslib.Crypto.WidgetHard 2 := by decide",
-            ),
-            encoding="utf-8",
-        )
-        rc, q_after_raw = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        q_after = json.loads(q_after_raw)
-        self.assertEqual(q_after["stale_in_queue"], 1)
-        self.assertEqual(q_after["queue"][0]["id"], "widget-original-note")
-        self.assertTrue(q_after["queue"][0]["stale"])
-        self.assertEqual(q_after["queue"][0]["meaning_hash_status"], "stale")
-        self.assertIn("theorem signature", q_after["queue"][0]["stale_changed"])
-
-        rc, q_md = self._run_cli(["--queue", "--top", "5", "--from-source"])
-        self.assertEqual(rc, 0)
-        self.assertIn("| Stale |", q_md)
-        self.assertIn("**STALE**", q_md)
-        self.assertIn("STALE meaning hash", q_md)
-
-        # A `human_reviewed` entry stays out of `--queue` while fresh, but re-enters when stale.
-        reg_path = self.root / "CslibFrontierResults/Entries/Widget.lean"
-        client_path.write_text(orig_client, encoding="utf-8")
-        reg_path.write_text(
-            reg_path.read_text(encoding="utf-8").replace(
-                '  scope := "Original concrete non-vacuity observation."',
-                '  review := .humanReviewed\n'
-                '  reviewNote := "Jane Doe, 2026-12-01, verified directly."\n'
-                '  scope := "Original concrete non-vacuity observation."',
-            ),
-            encoding="utf-8",
-        )
-        rc, _ = self._run_cli(["--update-hashes"])
-        self.assertEqual(rc, 0)
-        rc, q_human_fresh = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        self.assertEqual([r["id"] for r in json.loads(q_human_fresh)["queue"]], ["widget-security"])
-
-        client_path.write_text(
-            orig_client.replace("WidgetHard 1", "WidgetHard 3"),
-            encoding="utf-8",
-        )
-        rc, q_human_stale = self._run_cli(["--queue", "--top", "5", "--from-source", "--json"])
-        self.assertEqual(rc, 0)
-        q_hs = json.loads(q_human_stale)["queue"]
-        self.assertEqual(q_hs[0]["id"], "widget-original-note")
-        self.assertTrue(q_hs[0]["stale"])
-        self.assertEqual(q_hs[0]["review_status"], "human_reviewed")
-
     def test_real_repository_packet_smoke(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -912,19 +576,508 @@ theorem   demo   (n : ℕ)  -- inline note
         self.assertEqual(len(pkt["theorems"]), 2)
         self.assertTrue(all(t["start_line"] is not None for t in pkt["theorems"]))
         self.assertGreaterEqual(len(pkt["sources"]), 2)
-        self.assertEqual(len(pkt["meaning_hash"]["hash"]), 64)
-        self.assertEqual(pkt["meaning_hash"]["status"], "depth_mismatch")
 
-        buf2 = io.StringIO()
-        with contextlib.redirect_stdout(buf2):
-            rc2 = ap.main(
-                ["--id", "goldreich-fglss-constant-factor-hardness", "--from-source", "--json"],
-                root=ap.ROOT,
+
+class MeaningHashStalenessTests(unittest.TestCase):
+    """Fixture-only tests for layout-preserving meaning hashes and commit-based staleness."""
+
+    @staticmethod
+    def _git(root: Path, *args: str) -> str:
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        proc = subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=root,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return proc.stdout.strip()
+
+    def _init_git_repo(self, root: Path) -> None:
+        self._git(root, "init", "-q")
+        self._git(root, "add", "-A")
+        self._git(root, "commit", "-q", "-m", "initial")
+
+    def test_layout_preserving_normalization_distinguishes_nested_do_indent(self):
+        # Exact regression from review: moving `x := 2` two spaces left changes `shape`
+        # from `0` to `2` in Lean 4.
+        shape_zero = """def shape : Nat := Id.run do
+  let mut x := 0
+  if true then
+    if false then
+      x := 1
+      x := 2
+  pure x
+"""
+        shape_two = """def shape : Nat := Id.run do
+  let mut x := 0
+  if true then
+    if false then
+      x := 1
+    x := 2
+  pure x
+"""
+        norm_zero = ap.normalize_lean_meaning(shape_zero)
+        norm_two = ap.normalize_lean_meaning(shape_two)
+        self.assertNotEqual(norm_zero, norm_two)
+
+        sig = "theorem shape_ok : shape = 0 := by rfl"
+        h_zero = ap.compute_meaning_hash(sig, [], {"shape": shape_zero})
+        h_two = ap.compute_meaning_hash(sig, [], {"shape": shape_two})
+        self.assertNotEqual(h_zero["meaning_hash"], h_two["meaning_hash"])
+        self.assertNotEqual(h_zero["deps"]["shape"], h_two["deps"]["shape"])
+
+    def test_normalization_ignores_comments_docstrings_trailing_ws_and_proofs(self):
+        base_def = """def helper (n : Nat) : Nat :=
+  let y := n + 1
+  y
+"""
+        decorated_def = """/-- Docstring with /- nested comment -/ inside. -/
+def helper /- inline comment -/ (n : Nat) : Nat :=   -- trailing comment
+  -- pure comment line
+
+  let y := n + 1   \t
+  /-! module-style doc comment -/
+  y
+"""
+        indented_def = "    " + "\n    ".join(base_def.splitlines())
+        self.assertEqual(
+            ap.normalize_lean_meaning(base_def),
+            ap.normalize_lean_meaning(decorated_def),
+        )
+        self.assertEqual(
+            ap.normalize_lean_meaning(base_def),
+            ap.normalize_lean_meaning(indented_def),
+        )
+        # Inline block comments of different lengths produce identical output.
+        self.assertEqual(
+            ap.normalize_lean_meaning("def f /- short -/ (x : Nat) : Nat := x"),
+            ap.normalize_lean_meaning("def f /- much longer comment -/ (x : Nat) : Nat := x"),
+        )
+
+        # Proof body edits on theorems do not change the meaning hash, whereas code edits do.
+        h1 = ap.compute_meaning_hash(
+            "theorem foo (n : Nat) : helper n > 0 := by omega",
+            ["(k : Nat)"],
+            {"helper": base_def},
+        )
+        h2 = ap.compute_meaning_hash(
+            "theorem foo (n : Nat) : helper n > 0 := by\n  simp [helper]\n  omega",
+            ["(k : Nat) -- comment"],
+            {"helper": decorated_def},
+        )
+        self.assertEqual(h1["meaning_hash"], h2["meaning_hash"])
+
+        h3 = ap.compute_meaning_hash(
+            "theorem foo (n : Nat) : helper n > 1 := by omega",
+            ["(k : Nat)"],
+            {"helper": base_def},
+        )
+        self.assertNotEqual(h1["meaning_hash"], h3["meaning_hash"])
+
+        # String literal contents (including comment markers and spacing) are preserved.
+        self.assertNotEqual(
+            ap.normalize_lean_meaning('def s : String := "a -- b"'),
+            ap.normalize_lean_meaning('def s : String := "a --  b"'),
+        )
+        self.assertIn("-- b", ap.normalize_lean_meaning('def s : String := "a -- b"'))
+
+    def test_four_hop_transitive_nphard_closure_and_mutation_marks_stale(self):
+        with tempfile.TemporaryDirectory(prefix="cslib-nphard-4hop-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
             )
-        self.assertEqual(rc2, 0)
-        pkt2 = json.loads(buf2.getvalue())
-        self.assertEqual(pkt2["meaning_hash"]["status"], "fresh")
-        self.assertEqual(pkt2["meaning_hash"]["depth"], 2)
+            (root / "CslibFrontier/Chain").mkdir(parents=True)
+            (root / "CslibFrontier/Chain/Reduction.lean").write_text(
+                """namespace Cslib.Complexity
+
+def PromiseProblem.NPHard (P : Nat → Prop) : Prop :=
+  ∀ n : Nat, P n → n > 0
+
+end Cslib.Complexity
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Chain/M3.lean").write_text(
+                "public import CslibFrontier.Chain.Reduction\n", encoding="utf-8"
+            )
+            (root / "CslibFrontier/Chain/M2.lean").write_text(
+                "public import CslibFrontier.Chain.M3\n", encoding="utf-8"
+            )
+            (root / "CslibFrontier/Chain/M1.lean").write_text(
+                "public import CslibFrontier.Chain.M2\n", encoding="utf-8"
+            )
+            (root / "CslibFrontier/Chain/Headline.lean").write_text(
+                """public import CslibFrontier.Chain.M1
+
+namespace Cslib.Complexity
+
+def GapWidget (n : Nat) : Prop := n > 0
+
+theorem gapWidget_npHard : PromiseProblem.NPHard GapWidget := by
+  intro n h
+  exact h
+
+end Cslib.Complexity
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (root / "CslibFrontierResults/Entries/Chain.lean").write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Chain.Headline
+
+register_result "chain-nphard" where
+  title := "Four-hop NPHard headline"
+  topic := "hardness of approximation"
+  sources := [{ paper := Test2026, theorem := "Theorem 1", locator := "p. 1" }]
+  theorems := [Cslib.Complexity.gapWidget_npHard]
+  review := .agentReviewed
+  reviewNote := "Non-author agent checked Theorem 1."
+  scope := "Synthetic 4-hop import chain."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+
+            # Before mutation: PromiseProblem.NPHard is in tracked deps, 0 untracked -> fresh.
+            mh_buf = io.StringIO()
+            with contextlib.redirect_stdout(mh_buf):
+                rc = ap.main(["--meaning-hash", "--id", "chain-nphard", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 0)
+            mh = json.loads(mh_buf.getvalue())
+            self.assertIn("Cslib.Complexity.PromiseProblem.NPHard", mh["deps"])
+            self.assertEqual(mh["untracked_deps"], [])
+
+            chk_buf = io.StringIO()
+            with contextlib.redirect_stdout(chk_buf):
+                rc = ap.main(["--check-stale", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 0)
+            rep = json.loads(chk_buf.getvalue())
+            self.assertEqual(rep["counts"]["fresh"], 1)
+            self.assertEqual(rep["counts"]["stale"], 0)
+
+            # Mutate `PromiseProblem.NPHard` 4 import hops away to `True` -> MUST be stale.
+            (root / "CslibFrontier/Chain/Reduction.lean").write_text(
+                """namespace Cslib.Complexity
+
+def PromiseProblem.NPHard (P : Nat → Prop) : Prop := True
+
+end Cslib.Complexity
+""",
+                encoding="utf-8",
+            )
+            stale_buf = io.StringIO()
+            with contextlib.redirect_stdout(stale_buf):
+                rc = ap.main(
+                    ["--check-stale", "--fail-on-stale", "--from-source", "--json"], root=root
+                )
+            self.assertEqual(rc, 1)
+            rep2 = json.loads(stale_buf.getvalue())
+            self.assertEqual(rep2["counts"]["stale"], 1)
+            self.assertEqual(rep2["counts"]["fresh"], 0)
+            self.assertIn(
+                "Cslib.Complexity.PromiseProblem.NPHard",
+                rep2["stale"][0]["changed_components"],
+            )
+
+    def test_cslib_package_resolution_and_honest_unchanged_partial_reporting(self):
+        with tempfile.TemporaryDirectory(prefix="cslib-untracked-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Crypto").mkdir(parents=True)
+            (root / "CslibFrontier/Crypto/NegTest.lean").write_text(
+                """public import Cslib.Crypto.Negligible
+
+namespace Cslib.Crypto
+
+theorem neg_demo (f : Nat → Nat) : Negligible f := by trivial
+
+end Cslib.Crypto
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (root / "CslibFrontierResults/Entries/NegTest.lean").write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.NegTest
+
+register_result "neg-demo" where
+  title := "Negligible demo"
+  topic := "cryptography"
+  sources := [{ paper := Test2026, theorem := "Theorem 1", locator := "p. 1" }]
+  theorems := [Cslib.Crypto.neg_demo]
+  review := .agentReviewed
+  reviewNote := "Agent check."
+  scope := "Uses upstream Cslib.Crypto.Negligible."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+
+            # Without `.lake/packages/cslib`: `Negligible` is untracked -> MUST NOT report fresh!
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ap.main(["--check-stale", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 0)
+            rep = json.loads(buf.getvalue())
+            self.assertEqual(rep["counts"]["fresh"], 0)
+            self.assertEqual(rep["counts"]["unchanged_partial"], 1)
+            self.assertIn("Negligible", rep["unchanged_partial"][0]["untracked_deps"])
+
+            txt_buf = io.StringIO()
+            with contextlib.redirect_stdout(txt_buf):
+                ap.main(["--check-stale", "--id", "neg-demo", "--from-source"], root=root)
+            txt = txt_buf.getvalue()
+            self.assertIn("unchanged (1 untracked: Negligible)", txt)
+
+            # With `.lake/packages/cslib` present: `Negligible` resolves -> fresh (0 untracked),
+            # and mutating it triggers stale!
+            cslib_file = root / ".lake/packages/cslib/Cslib/Crypto/Negligible.lean"
+            cslib_file.parent.mkdir(parents=True)
+            cslib_file.write_text(
+                """namespace Cslib.Crypto
+
+def Negligible (f : Nat → Nat) : Prop := ∀ n : Nat, f n = 0
+
+end Cslib.Crypto
+""",
+                encoding="utf-8",
+            )
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                ap.main(["--check-stale", "--from-source", "--json"], root=root)
+            rep2 = json.loads(buf2.getvalue())
+            self.assertEqual(rep2["counts"]["fresh"], 1)
+            self.assertEqual(rep2["counts"]["unchanged_partial"], 0)
+            self.assertEqual(rep2["fresh"][0]["untracked_deps"], [])
+
+            # Snapshot with cslib present, then mutate `Negligible` -> stale!
+            snap = root / "external_hashes.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                ap.main(["--write-hashes", str(snap), "--from-source"], root=root)
+            cslib_file.write_text(
+                """namespace Cslib.Crypto
+
+def Negligible (f : Nat → Nat) : Prop := True
+
+end Cslib.Crypto
+""",
+                encoding="utf-8",
+            )
+            buf3 = io.StringIO()
+            with contextlib.redirect_stdout(buf3):
+                rc = ap.main(
+                    ["--check-stale", "--hashes-file", str(snap), "--fail-on-stale", "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 1)
+            rep3 = json.loads(buf3.getvalue())
+            self.assertEqual(rep3["counts"]["stale"], 1)
+            self.assertIn("Cslib.Crypto.Negligible", rep3["stale"][0]["changed_components"])
+
+            # Removing cslib again falls back cleanly without crashing.
+            shutil.rmtree(root / ".lake")
+
+    def test_commit_based_staleness_modes_and_queue_ranking_preservation(self):
+        with tempfile.TemporaryDirectory(prefix="cslib-git-stale-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Alice2026,\n  author = {Alice},\n  title = {A},\n  year = {2026},\n"
+                "  eprint = {2603.00001v1},\n  archivePrefix = {arXiv}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+            (root / "CslibFrontier/Demo/High.lean").write_text(
+                """namespace Cslib.Demo
+
+def HighPred (n : Nat) : Prop := n > 0
+
+theorem high_thm (n : Nat) : HighPred n → n > 0 := by
+  intro h
+  exact h
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo/Low.lean").write_text(
+                """namespace Cslib.Demo
+
+def LowPred (n : Nat) : Prop := n > 0
+
+theorem low_thm (n : Nat) : LowPred n → n > 0 := by
+  intro h
+  exact h
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            # Downstream importer gives `High` strictly higher queue priority than `Low`.
+            (root / "CslibFrontier/Demo/User.lean").write_text(
+                "import CslibFrontier.Demo.High\n", encoding="utf-8"
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            reg_path = root / "CslibFrontierResults/Entries/Demo.lean"
+            reg_path.write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Demo.High
+import CslibFrontier.Demo.Low
+
+register_result "demo-high" where
+  title := "High-priority headline"
+  topic := "complexity"
+  sources := [{ paper := Alice2026, theorem := unverified, locator := unverified }]
+  theorems := [Cslib.Demo.high_thm]
+  scope := "High reach, unverified preprint, recorded tier."
+
+register_result "demo-low" where
+  title := "Low-priority audited headline"
+  topic := "complexity"
+  sources := [{ paper := Alice2026, theorem := "Thm 1", locator := "p. 1" }]
+  theorems := [Cslib.Demo.low_thm]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet check: https://example.invalid/pull/1#pullrequestreview-5947915507"
+  scope := "Audited entry."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+            c1 = self._git(root, "rev-parse", "HEAD")
+
+            # Commit 2: comment-only & proof-only edit on `Low.lean` -> still fresh!
+            (root / "CslibFrontier/Demo/Low.lean").write_text(
+                """namespace Cslib.Demo
+
+/-- Clarified docstring. -/
+def LowPred (n : Nat) : Prop := n > 0  -- inline note
+
+theorem low_thm (n : Nat) : LowPred n → n > 0 := by
+  exact id
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "comment and proof refactor")
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ap.main(["--check-stale", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 0)
+            rep = json.loads(buf.getvalue())
+            # `demo-high` (`recorded`) MUST be `unaudited`; `demo-low` MUST be `fresh` via registry_blame.
+            self.assertEqual([r["id"] for r in rep["unaudited"]], ["demo-high"])
+            self.assertEqual([r["id"] for r in rep["fresh"]], ["demo-low"])
+            self.assertEqual(rep["fresh"][0]["baseline_source"], "registry_blame")
+            self.assertEqual(rep["fresh"][0]["baseline_commit"], c1)
+
+            # Commit 3: semantic edit to `LowPred` -> `demo-low` becomes stale!
+            (root / "CslibFrontier/Demo/Low.lean").write_text(
+                """namespace Cslib.Demo
+
+def LowPred (n : Nat) : Prop := n > 1
+
+theorem low_thm (n : Nat) : LowPred n → n > 0 := by
+  intro h
+  omega
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "change LowPred semantics")
+            c3 = self._git(root, "rev-parse", "HEAD")
+
+            buf_stale = io.StringIO()
+            with contextlib.redirect_stdout(buf_stale):
+                rc = ap.main(["--check-stale", "--fail-on-stale", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 1)
+            rep_stale = json.loads(buf_stale.getvalue())
+            self.assertEqual([r["id"] for r in rep_stale["stale"]], ["demo-low"])
+            self.assertIn("Cslib.Demo.LowPred", rep_stale["stale"][0]["changed_components"])
+
+            # `--since <c1>` checks BOTH entries (including `recorded`) against `c1`.
+            buf_since = io.StringIO()
+            with contextlib.redirect_stdout(buf_since):
+                rc = ap.main(
+                    ["--check-stale", "--since", c1, "--from-source", "--json"], root=root
+                )
+            self.assertEqual(rc, 0)
+            rep_since = json.loads(buf_since.getvalue())
+            self.assertEqual([r["id"] for r in rep_since["fresh"]], ["demo-high"])
+            self.assertEqual([r["id"] for r in rep_since["stale"]], ["demo-low"])
+
+            # `--queue` ranking MUST NOT be distorted by staleness (`demo-high` stays #1!).
+            q_plain_buf = io.StringIO()
+            with contextlib.redirect_stdout(q_plain_buf):
+                ap.main(["--queue", "--from-source", "--json"], root=root)
+            q_plain = json.loads(q_plain_buf.getvalue())["queue"]
+
+            q_stale_buf = io.StringIO()
+            with contextlib.redirect_stdout(q_stale_buf):
+                ap.main(["--queue", "--since", c1, "--from-source", "--json"], root=root)
+            q_with_stale = json.loads(q_stale_buf.getvalue())["queue"]
+
+            self.assertEqual([r["id"] for r in q_plain], ["demo-high", "demo-low"])
+            self.assertEqual([r["id"] for r in q_with_stale], [r["id"] for r in q_plain])
+            self.assertEqual(
+                [r["priority_score"] for r in q_with_stale],
+                [r["priority_score"] for r in q_plain],
+            )
+            self.assertEqual(q_with_stale[1]["staleness"]["status"], "stale")
+
+            q_md_buf = io.StringIO()
+            with contextlib.redirect_stdout(q_md_buf):
+                ap.main(["--queue", "--since", c1, "--from-source"], root=root)
+            self.assertIn("| Staleness |", q_md_buf.getvalue())
+
+            # Commit 4: record explicit audit commit SHA `c3` in `reviewNote` -> picks `review_note`
+            # and clears staleness.
+            reg_path.write_text(
+                reg_path.read_text(encoding="utf-8").replace(
+                    "pullrequestreview-5947915507",
+                    f"re-audited at {c3[:12]}",
+                ),
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "record re-audit commit")
+
+            buf_re = io.StringIO()
+            with contextlib.redirect_stdout(buf_re):
+                rc = ap.main(["--check-stale", "--from-source", "--json"], root=root)
+            self.assertEqual(rc, 0)
+            rep_re = json.loads(buf_re.getvalue())
+            self.assertEqual([r["id"] for r in rep_re["fresh"]], ["demo-low"])
+            self.assertEqual(rep_re["fresh"][0]["baseline_source"], "review_note")
+            self.assertEqual(rep_re["fresh"][0]["baseline_commit"], c3)
+
+            # `--write-hashes` + `--hashes-file` external snapshot round-trip.
+            snap = root / "snap.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                ap.main(["--write-hashes", str(snap), "--from-source"], root=root)
+            buf_snap = io.StringIO()
+            with contextlib.redirect_stdout(buf_snap):
+                rc = ap.main(
+                    ["--check-stale", "--hashes-file", str(snap), "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(buf_snap.getvalue())["counts"]["fresh"], 2)
 
 
 if __name__ == "__main__":
