@@ -858,19 +858,6 @@ theorem fits_mkHashParams {w base : ℕ} {hp : HashParams} (henv : HashEnv w hp 
   · exact (Nat.lt_succ_self c_tab).trans hc1
   · exact hd_lt
 
-/-- An iteration whose state-preserving body has constant memory cost `k` costs `n * k`. -/
-private theorem memoryCost_iterate_const {δ σ : Type} {body : δ × σ → Memory.Prog σ} {d : δ}
-    (s : Memory.State) (k : ℕ)
-    (hst : ∀ a, (Memory.spec 0).clientState s (body (d, a)) = s)
-    (hcost : ∀ a, memoryCost (body (d, a)) s = k) (n : ℕ) (a : σ) :
-    memoryCost (iterate body d n a) s = n * k := by
-  induction n generalizing a with
-  | zero => simp [iterate]
-  | succ n ih =>
-    unfold iterate
-    rw [memoryCost_bind', hcost, hst, ih]
-    ring
-
 /-- Inner-loop body (`p = ((hp, (base, j)), ((i, y_acc), r_cur))`): extracts character `i` from
 `r_cur`, reads `T₁[i, j, ch]`, XORs into `y_acc`, and shifts `r_cur` right by `b_char`. -/
 @[expose] def innerStepGenProg :
@@ -915,9 +902,9 @@ private theorem clientState_iterate_innerStep (ctx : HashParams × (ℕ × ℕ))
 
 private theorem memoryCost_iterate_innerStep (ctx : HashParams × (ℕ × ℕ)) (n : ℕ)
     (st : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (iterate innerStepGenProg ctx n st) s = 2 * n := by
-  simpa only [Nat.mul_comm] using
-    memoryCost_iterate_const s 2 (fun _ => rfl) (fun _ => memoryCost_innerStepGenProg _ s) n st
+    memoryCost (iterate innerStepGenProg ctx n st) s = 2 * n :=
+  memoryCost_iterate_eq_of innerStepGenProg 2 ctx
+    (fun a t => memoryCost_innerStepGenProg (ctx, a) t) n st s
 
 /-- Shared side-condition pack for a top-table `readPackedGenProg` lookup in `realize`. -/
 private theorem topRead_realizeObligs {w c_tab d_par b_char M_out base i j ch : ℕ}
@@ -1362,9 +1349,8 @@ theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Me
   simp only [pure_bind, memoryCost_bind', memoryCost_pure]
   rw [show memoryCost (Memory.read base) s = 1 from rfl,
     show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
-    memoryCost_iterate_const s (2 * (hpCTab hp + 2))
-      (fun _ => clientState_outerStepGenProg _ s)
-      (fun a => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 s)]
+    memoryCost_iterate_eq_of outerStepGenProg (2 * (hpCTab hp + 2)) _
+      (fun a t => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 t)]
   ring
 
 /-- Exact `memoryCost` of `evalProg`: `1 + 2 * d * (c_tab + 2)` (`O(c_tab * d)`). -/

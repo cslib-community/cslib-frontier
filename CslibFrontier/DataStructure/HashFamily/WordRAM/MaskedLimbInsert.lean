@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Probability.KWiseIndependent.ReducedLimbs
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Native Masked-Limb Insertion on the Word RAM
@@ -174,15 +175,6 @@ theorem memoryCost_insertMaskedLimbProg (d : MaskedLimbInput) (s : Memory.State)
   unfold insertMaskedLimbProg
   split_ifs <;> simp only [pure_bind, memoryCost_pure]
 
-private theorem and_two_pow_sub_one_shiftLeft_lt {w a k sh : ℕ} (hle : sh + k ≤ w) :
-    (a &&& (2 ^ k - 1)) <<< sh < 2 ^ w := by
-  rw [Nat.shiftLeft_eq]
-  calc (a &&& (2 ^ k - 1)) * 2 ^ sh
-      < 2 ^ k * 2 ^ sh :=
-        Nat.mul_lt_mul_of_pos_right (Nat.and_two_pow_sub_one_lt a k) (Nat.two_pow_pos sh)
-    _ = 2 ^ (k + sh) := (pow_add 2 k sh).symm
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-
 /-- Uniform width-free (`¬ReadsWidth`, zero auxiliary local work) `RealizesBounded .exact`
 certificate for `insertMaskedLimbProg` under `MaskedLimbPre`. -/
 theorem realizesBounded_insertMaskedLimb :
@@ -196,15 +188,18 @@ theorem realizesBounded_insertMaskedLimb :
     obtain ⟨hmask, hcLe, hremFit⟩ := h
     have haccFit : acc < 2 ^ w := by
       simpa [Fits] using hwords ⟨4, by decide⟩
+    have hshift {k : ℕ} (hle : sh + k ≤ w) : (limb &&& (2 ^ k - 1)) <<< sh < 2 ^ w :=
+      (Nat.shiftLeft_lt (Nat.and_two_pow_sub_one_lt limb k)).trans_le
+        (Nat.pow_le_pow_right two_pos (by omega))
     simp only [Nat.one_shiftLeft] at *
     first
     | exact Nat.one_lt_two_pow (by omega)
     | exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
     | exact Nat.one_le_two_pow
-    | exact and_two_pow_sub_one_shiftLeft_lt (by omega)
-    | exact Nat.xor_lt_two_pow haccFit (and_two_pow_sub_one_shiftLeft_lt (by omega))
-    | exact hmask ▸ and_two_pow_sub_one_shiftLeft_lt (by omega)
-    | exact Nat.xor_lt_two_pow haccFit (hmask ▸ and_two_pow_sub_one_shiftLeft_lt (by omega))
+    | exact hshift (by omega)
+    | exact Nat.xor_lt_two_pow haccFit (hshift (by omega))
+    | exact hmask ▸ hshift (by omega)
+    | exact Nat.xor_lt_two_pow haccFit (hmask ▸ hshift (by omega))
 
 end Cslib.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 

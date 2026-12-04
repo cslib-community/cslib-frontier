@@ -338,10 +338,8 @@ private theorem multiLimbLoop_safe {w : ℕ} {d : MultiLimbInput} {s : Memory.St
   have hmaskEq : BitPackedDoubleTabulation.hpMaskB env.hp = 2 ^ b_char - 1 := by simp [env, hhp]
   have hpowEq : BitPackedDoubleTabulation.hpPowB env.hp = 2 ^ b_char := by simp [env, hhp]
   refine iterationSafe_of_stepInv evalMultiLimbStep MultiLimbStepPre w env
-    (fun rem st t => st.idx + rem = d.limbs ∧
-      st.acc = packLimbs b_char st.idx (rawLimb env s) &&& (2 ^ d.sOut - 1) ∧ t = s)
-    (fun rem st t ⟨hsum, haccEq, ht⟩ => ?_)
-    ⟨Nat.zero_add _, by simp [packLimbs], rfl⟩
+    (fun rem st t => st.idx + rem = d.limbs ∧ t = s)
+    (fun rem st t ⟨hsum, ht⟩ => ?_) ⟨Nat.zero_add _, rfl⟩
   subst t
   have hsLt : d.sStart + st.idx < BitPackedDoubleTabulation.hpPowB d.hp := by
     have := hpre.saltsLe
@@ -355,13 +353,10 @@ private theorem multiLimbLoop_safe {w : ℕ} {d : MultiLimbInput} {s : Memory.St
       (Nat.pow_lt_pow_right Nat.one_lt_two hbLt)
   obtain ⟨hst, hres⟩ := evalMultiLimbStep_eval env hbEq hmaskEq st s
   refine ⟨⟨⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩, hpre.sOutLt, hshFit, hidxFit⟩,
-    ?_, ?_, hst⟩
-  · rw [hres]
-    dsimp only
-    omega
-  · rw [hres]
-    dsimp only [env]
-    rw [haccEq, ← packLimbs_and_mask_succ]
+    ?_, hst⟩
+  rw [hres]
+  dsimp only
+  omega
 
 private def evalMultiLimbLoop (p : (MultiLimbEnv × MultiLimbState) × ℕ) :
     Memory.Prog MultiLimbState :=
@@ -445,9 +440,7 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg
           ⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩ hfr, ?_⟩
         rw [BitPackedDoubleTabulation.clientState_evalGenProg]
-        split_ifs
-        · rw [validHistory_bind']
-          exact ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, trivial⟩
+        split_ifs <;>
         · rw [validHistory_bind']
           exact ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, trivial⟩
       obtain ⟨hstStep, hresStep⟩ := evalMultiLimbStep_eval env rfl hmaskEq
