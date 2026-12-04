@@ -28,9 +28,11 @@ and nothing depends on a model of the device between points.
 All ports share the reference impedance `z0 ≠ 0`. With port voltages `V` and port currents `I`
 (each current flowing into its port), the incident and reflected waves are `a = V + z0 I` and
 `b = V - z0 I`, and `S` describes the port behaviour `b = S a`
-(`Cslib.Electrical.SatisfiesScattering`). The power-wave normalization `1 / (2 sqrt z0)` scales `a`
-and `b` alike, so it does not change `S` and is omitted. Since `(a, b)` and `(V, I)` determine
-each other when `2 z0 ≠ 0`, a port behaviour has at most one scattering matrix
+(`Cslib.Electrical.SatisfiesScattering`). For real `z0 > 0`, `a` and `b` are twice the voltage
+waves `(V + z0 I) / 2` and `(V - z0 I) / 2` of Pozar's (4.58) and `2 sqrt z0` times his power
+waves (4.60), so all three give the same `S`. For complex `z0` they are not power waves, whose
+reflected wave uses `conj z0`. Since `(a, b)` and `(V, I)` determine each other when
+`2 z0 ≠ 0`, a port behaviour has at most one scattering matrix
 (`Cslib.Electrical.scattering_ext`). Every conversion below is proved by showing that two
 descriptions relate the same voltages and currents, not just by an algebraic identity.
 
@@ -100,9 +102,18 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 ## References
 
-The conversion formulas are the standard ones (for example D. M. Pozar, *Microwave Engineering*,
-4th ed., Wiley, 2012, Chapter 4; cited from memory, locators not checked). The star product is
-R. Redheffer's (cited from memory). The proofs here do not follow a source.
+The impedance and `ABCD` conversions are the standard ones: D. M. Pozar, *Microwave Engineering*,
+4th ed., Wiley, 2012, (4.45) and (4.47) on p. 181 (with the port impedances normalized to `1`),
+(4.69) and (4.71) on p. 189, and Table 4.2 on p. 192, which also lists the two-port case of the
+admittance form and gives `toABCD` and `ofABCD` entry by entry. The terminated two-port is his
+Example 4.7 (p. 197) and (12.3a) (p. 560). Pozar does not treat the transfer (`T`) parameters,
+the star product or de-embedding by a Möbius inverse; the `T` conversions and the
+de-embedding are proved here.
+
+The star product is [Redheffer 1962, §10, eq. (20), p. 10][Redheffer1962], where the blocks of
+the scattering matrix are ordered `[[S₂₁, S₂₂], [S₁₁, S₁₂]]` and are operators on a Hilbert
+space; here they are elements of a field. Redheffer calls it associative there without a proof;
+`TwoPort.star_assoc` is proved here. The proofs here do not follow a source.
 -/
 
 public section
@@ -431,7 +442,8 @@ theorem satisfiesScattering_ofABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
   rw [← satisfiesABCD_toABCD_iff hz0 hS, toABCD_ofABCD hz0 hM]
 
 /-- **The scattering matrix of a cascade is the Redheffer star product**, when the loop factor
-`1 - A₂₂ B₁₁` is nonzero. -/
+`1 - A₂₂ B₁₁` is nonzero; Redheffer's star product needs the inverse of the same factor
+[Redheffer 1962, §17, p. 19][Redheffer1962]. -/
 theorem satisfiesScattering_star_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     (hd : 1 - A 1 1 * B 0 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesScattering z0 (star A B) V I ↔
