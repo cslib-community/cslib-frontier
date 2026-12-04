@@ -5390,6 +5390,9 @@ OpenAI.
 *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.3, §9.4 and §10.3.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
+[OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) proves the countability of convex kinks, right continuity of the right derivative, and convergence of right derivatives under pointwise convex convergence at differentiability points.
+It also proves a directional sum inequality using right secant slopes.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L86).
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).

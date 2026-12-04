@@ -3120,6 +3120,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Reduction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
 public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding
+public import CslibFrontier.Foundations.Analysis.Convex.OneSidedDeriv
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption
 public import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Basic
