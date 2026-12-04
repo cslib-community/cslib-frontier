@@ -218,21 +218,31 @@ private theorem sq_norm_two (v : Fin 2 → ℂ) :
     ‖WithLp.toLp 2 v‖ ^ 2 = ‖v 0‖ ^ 2 + ‖v 1‖ ^ 2 := by
   rw [EuclideanSpace.norm_sq_eq, Fin.sum_univ_two]
 
-/-- The squared column norms and the cross term `c₁ᴴ c₂` of a `2 × 2` Gaussian-rational matrix. -/
-def colData (C : Matrix (Fin 2) (Fin 2) ℚi) : ℚ × ℚ × ℚi :=
-  (QuadraticAlgebra.norm (C 0 0) + QuadraticAlgebra.norm (C 1 0),
-    QuadraticAlgebra.norm (C 0 1) + QuadraticAlgebra.norm (C 1 1),
-    star (C 0 0) * C 0 1 + star (C 1 0) * C 1 1)
+/-- The Gram matrix `Cᴴ C` of a `2 × 2` matrix: its diagonal entries (the squared column norms)
+and its off-diagonal entry `c₁ᴴ c₂`. -/
+structure ColumnGram where
+  /-- `‖c₁‖²`. -/
+  first : ℚ
+  /-- `‖c₂‖²`. -/
+  second : ℚ
+  /-- `c₁ᴴ c₂`. -/
+  cross : ℚi
 
-private theorem cast_colData (C : Matrix (Fin 2) (Fin 2) ℚi) :
-    (((colData C).1 : ℚ) : ℝ) = ‖toComplex (C 0 0)‖ ^ 2 + ‖toComplex (C 1 0)‖ ^ 2 ∧
-      (((colData C).2.1 : ℚ) : ℝ) = ‖toComplex (C 0 1)‖ ^ 2 + ‖toComplex (C 1 1)‖ ^ 2 ∧
-      toComplex (colData C).2.2 = starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
+/-- The `ColumnGram` of a `2 × 2` Gaussian-rational matrix. -/
+def columnGram (C : Matrix (Fin 2) (Fin 2) ℚi) : ColumnGram :=
+  ⟨QuadraticAlgebra.norm (C 0 0) + QuadraticAlgebra.norm (C 1 0),
+    QuadraticAlgebra.norm (C 0 1) + QuadraticAlgebra.norm (C 1 1),
+    star (C 0 0) * C 0 1 + star (C 1 0) * C 1 1⟩
+
+private theorem cast_columnGram (C : Matrix (Fin 2) (Fin 2) ℚi) :
+    (((columnGram C).first : ℚ) : ℝ) = ‖toComplex (C 0 0)‖ ^ 2 + ‖toComplex (C 1 0)‖ ^ 2 ∧
+      (((columnGram C).second : ℚ) : ℝ) = ‖toComplex (C 0 1)‖ ^ 2 + ‖toComplex (C 1 1)‖ ^ 2 ∧
+      toComplex (columnGram C).cross = starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
         starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1) := by
   refine ⟨?_, ?_, ?_⟩
-  · simp only [colData]; push_cast; rw [normSq_toComplex', normSq_toComplex']
-  · simp only [colData]; push_cast; rw [normSq_toComplex', normSq_toComplex']
-  · simp only [colData, map_add, map_mul, toComplex_star]
+  · simp only [columnGram]; push_cast; rw [normSq_toComplex', normSq_toComplex']
+  · simp only [columnGram]; push_cast; rw [normSq_toComplex', normSq_toComplex']
+  · simp only [columnGram, map_add, map_mul, toComplex_star]
     rfl
 
 /-- A vector `v` with `vᴴ H v < 0` for the Hermitian `H = [[h₁₁, h₁₂], [h̄₁₂, h₂₂]]`, when one
@@ -246,15 +256,15 @@ def witness2 (h11 h22 : ℚ) (h12 : ℚi) : List ℚi :=
 
 /-- The `2 × 2` oracle, by the closed form for `c 1 - Cᴴ C ⪰ 0` and `Cᴴ C - c 1 ⪰ 0`. -/
 def GainOracle.twoPort : GainOracle 2 where
-  le c C := decide (0 ≤ c - (colData C).1 ∧ 0 ≤ c - (colData C).2.1 ∧
-    QuadraticAlgebra.norm (colData C).2.2 ≤ (c - (colData C).1) * (c - (colData C).2.1))
+  le c C := decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
+    QuadraticAlgebra.norm (columnGram C).cross ≤ (c - (columnGram C).first) * (c - (columnGram C).second))
   le_sound c C h v := by
     obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_colData C
-    have h1' : (0 : ℝ) ≤ c - ((colData C).1 : ℝ) := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ c - ((colData C).2.1 : ℝ) := by exact_mod_cast h2
-    have h3' : ‖-toComplex (colData C).2.2‖ ^ 2 ≤
-        (c - ((colData C).1 : ℝ)) * (c - ((colData C).2.1 : ℝ)) := by
+    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+    have h1' : (0 : ℝ) ≤ c - ((columnGram C).first : ℝ) := by exact_mod_cast h1
+    have h2' : (0 : ℝ) ≤ c - ((columnGram C).second : ℝ) := by exact_mod_cast h2
+    have h3' : ‖-toComplex (columnGram C).cross‖ ^ 2 ≤
+        (c - ((columnGram C).first : ℝ)) * (c - ((columnGram C).second : ℝ)) := by
       rw [norm_neg, normSq_toComplex']
       exact_mod_cast h3
     have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
@@ -268,15 +278,15 @@ def GainOracle.twoPort : GainOracle 2 where
       rw [← neg_re]; ring_nf
     rw [this] at q
     nlinarith
-  ge c C := decide (0 ≤ (colData C).1 - c ∧ 0 ≤ (colData C).2.1 - c ∧
-    QuadraticAlgebra.norm (colData C).2.2 ≤ ((colData C).1 - c) * ((colData C).2.1 - c))
+  ge c C := decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
+    QuadraticAlgebra.norm (columnGram C).cross ≤ ((columnGram C).first - c) * ((columnGram C).second - c))
   ge_sound c C h v := by
     obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_colData C
-    have h1' : (0 : ℝ) ≤ ((colData C).1 : ℝ) - c := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ ((colData C).2.1 : ℝ) - c := by exact_mod_cast h2
-    have h3' : ‖toComplex (colData C).2.2‖ ^ 2 ≤
-        (((colData C).1 : ℝ) - c) * (((colData C).2.1 : ℝ) - c) := by
+    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+    have h1' : (0 : ℝ) ≤ ((columnGram C).first : ℝ) - c := by exact_mod_cast h1
+    have h2' : (0 : ℝ) ≤ ((columnGram C).second : ℝ) - c := by exact_mod_cast h2
+    have h3' : ‖toComplex (columnGram C).cross‖ ^ 2 ≤
+        (((columnGram C).first : ℝ) - c) * (((columnGram C).second : ℝ) - c) := by
       rw [normSq_toComplex']
       exact_mod_cast h3
     have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
@@ -284,8 +294,8 @@ def GainOracle.twoPort : GainOracle 2 where
     simp only [map_apply]
     rw [e1, e2, e3] at q
     nlinarith
-  witnessLe c C := witness2 (c - (colData C).1) (c - (colData C).2.1) (-(colData C).2.2)
-  witnessGe c C := witness2 ((colData C).1 - c) ((colData C).2.1 - c) (colData C).2.2
+  witnessLe c C := witness2 (c - (columnGram C).first) (c - (columnGram C).second) (-(columnGram C).cross)
+  witnessGe c C := witness2 ((columnGram C).first - c) ((columnGram C).second - c) (columnGram C).cross
 
 /-! ### Margin verdicts -/
 
