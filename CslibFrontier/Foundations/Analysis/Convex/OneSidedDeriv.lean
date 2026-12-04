@@ -20,14 +20,16 @@ For a convex `f : ℝ → ℝ`, with right derivative `f'₊ x = derivWithin f (
 derivative `f'₋ x = derivWithin f (Iio x) x`:
 
 * the *kinks* `{x | f'₋ x < f'₊ x}` form a countable set (`ConvexOn.countable_kinks`);
-* the right derivative is right-continuous (`ConvexOn.exists_rightDeriv_lt`);
+* the right derivative is right-continuous (`ConvexOn.tendsto_rightDeriv_right`);
 * if convex functions converge pointwise to `f`, their right derivatives converge to `f'₊ x` at
   every point `x` where `f` is differentiable (`ConvexOn.tendsto_rightDeriv_of_tendsto`);
 * an inequality `a t - a 0 ≤ (b (2t) - b 0) / 2 + (c (2t) - c 0) / 2` for `t > 0` gives
   `a'₊ 0 ≤ b'₊ 0 + c'₊ 0` (`ConvexOn.rightDeriv_le_add_of_le`); for a convex function of two
   variables this is the sublinearity of its one-sided directional derivatives.
 
-These are the analytic steps of the proof of [OpenAI2026HamiltonianPermanent, Lemma 9.1].
+These results supply one-dimensional analytic steps for the threshold rank argument in
+[OpenAI2026HamiltonianPermanent, Lemma 9.1]. The pointwise limit controls the old suppliers'
+bias derivatives, and right continuity handles a final common downward shift in their biases.
 
 ## References
 
@@ -44,15 +46,15 @@ namespace ConvexOn
 variable {f : ℝ → ℝ} (hf : ConvexOn ℝ univ f)
 include hf
 
-theorem rightDeriv_le_slope_univ {x y : ℝ} (hxy : x < y) :
+private theorem rightDeriv_le_slope_univ {x y : ℝ} (hxy : x < y) :
     derivWithin f (Ioi x) x ≤ slope f x y :=
   hf.rightDeriv_le_slope_of_mem_interior (by simp) (mem_univ _) hxy
 
-theorem slope_le_leftDeriv_univ {x y : ℝ} (hxy : x < y) :
+private theorem slope_le_leftDeriv_univ {x y : ℝ} (hxy : x < y) :
     slope f x y ≤ derivWithin f (Iio y) y :=
   hf.slope_le_leftDeriv_of_mem_interior (mem_univ _) (by simp) hxy
 
-theorem leftDeriv_le_rightDeriv_univ (x : ℝ) :
+private theorem leftDeriv_le_rightDeriv_univ (x : ℝ) :
     derivWithin f (Iio x) x ≤ derivWithin f (Ioi x) x :=
   hf.leftDeriv_le_rightDeriv_of_mem_interior (by simp)
 
@@ -69,11 +71,6 @@ theorem tendsto_slope_left (x : ℝ) :
     Tendsto (slope f x) (𝓝[<] x) (𝓝 (derivWithin f (Iio x) x)) :=
   (hasDerivWithinAt_iff_tendsto_slope' self_notMem_Iio).mp
     (hf.hasDerivWithinAt_leftDeriv_of_mem_interior (by simp))
-
-theorem continuous_univ : Continuous f := by
-  have := hf.continuousOn_interior
-  rw [interior_univ] at this
-  exact continuousOn_univ.mp this
 
 /-- **The kinks of a convex function form a countable set.** -/
 theorem countable_kinks : {x | derivWithin f (Iio x) x < derivWithin f (Ioi x) x}.Countable := by
@@ -96,16 +93,18 @@ theorem countable_kinks : {x | derivWithin f (Iio x) x < derivWithin f (Ioi x) x
     rw [hxy] at hx'
     linarith [hx'.1, hy'.2]
 
-/-- **The right derivative is right-continuous.** -/
-theorem exists_rightDeriv_lt (x : ℝ) {ε : ℝ} (hε : 0 < ε) :
+/-- An upper bound for the right derivative on a sufficiently small right neighborhood. -/
+private theorem exists_rightDeriv_lt (x : ℝ) {ε : ℝ} (hε : 0 < ε) :
     ∃ δ > 0, ∀ y, x < y → y < x + δ → derivWithin f (Ioi y) y < derivWithin f (Ioi x) x + ε := by
   have h1 : ∀ᶠ z in 𝓝[>] x, slope f x z < derivWithin f (Ioi x) x + ε / 2 :=
     hf.tendsto_slope_right x (gt_mem_nhds (by linarith))
   obtain ⟨z, hz, hxz⟩ := (h1.and self_mem_nhdsWithin).exists
+  have hcontinuous : Continuous f := by
+    simpa only [interior_univ, continuousOn_univ] using hf.continuousOn_interior
   have hcont : ContinuousAt (fun y => slope f y z) x := by
     rw [show (fun y => slope f y z) = fun y => (f z - f y) / (z - y) from
       funext fun y => slope_def_field f y z]
-    exact ((continuousAt_const.sub (hf.continuous_univ.continuousAt)).div
+    exact ((continuousAt_const.sub hcontinuous.continuousAt).div
       (continuousAt_const.sub continuousAt_id)
       (by simpa using sub_ne_zero.mpr (ne_of_gt (mem_Ioi.mp hxz))))
   obtain ⟨δ, hδ, hδ'⟩ := Metric.continuousAt_iff.mp hcont (ε / 2) (by linarith)
@@ -116,6 +115,19 @@ theorem exists_rightDeriv_lt (x : ℝ) {ε : ℝ} (hε : 0 < ε) :
   rw [Real.dist_eq] at this
   have h2 := hf.rightDeriv_le_slope_univ hyz
   linarith [(abs_lt.mp this).2]
+
+/-- The right derivative of a convex function on the real line is right-continuous. -/
+theorem tendsto_rightDeriv_right (x : ℝ) :
+    Tendsto (fun y => derivWithin f (Ioi y) y) (𝓝[>] x) (𝓝 (derivWithin f (Ioi x) x)) := by
+  refine tendsto_order.2 ⟨fun a ha => ?_, fun b hb => ?_⟩
+  · filter_upwards [self_mem_nhdsWithin] with y hy
+    exact ha.trans_le ((hf.rightDeriv_le_leftDeriv_of_lt (mem_Ioi.mp hy)).trans
+      (hf.leftDeriv_le_rightDeriv_univ y))
+  · obtain ⟨δ, hδ, hbound⟩ := hf.exists_rightDeriv_lt x (sub_pos.mpr hb)
+    refine (nhdsGT_basis x).eventually_iff.mpr ⟨x + δ, lt_add_of_pos_right x hδ, ?_⟩
+    intro y hy
+    have := hbound y hy.1 hy.2
+    linarith
 
 /-- **Convergence of right derivatives** of convex functions converging pointwise, at a point
 where the limit is differentiable. -/
