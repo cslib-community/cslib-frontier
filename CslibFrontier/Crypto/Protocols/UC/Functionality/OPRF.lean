@@ -21,9 +21,12 @@ party `1 : Fin 2` is the client (input holder).
 
 This is an original library construction adapted from the ticket-counted UC OPRF idealization of
 [JareckiKiayiasKrawczykXu2016] (locator not verified; building on the `2HashDH` OPRF of
-[JareckiKiayiasKrawczyk2014], locator not verified) and [BonehShoup2023], Section 11.6.3
-(pp. 454–456), to this library's pull-based port model; it is not a literal transcription of a
-published box. Key departures from the published ticketed OPRF functionality:
+[JareckiKiayiasKrawczyk2014], locator not verified) to this library's pull-based port model,
+capturing the informal security requirement of [BonehShoup2023], Section 11.6.3 (p. 454) that a
+receiver "cannot learn anything about the value of F(k, ·) at ℓ inputs unless it interacts with the
+sender ℓ or more times" (the book states this informal requirement rather than a UC ideal
+functionality); it is not a literal transcription of a published box. Key departures from the
+published ticketed OPRF functionality:
 
 * *Two fixed parties, one session, one pending slot.* There are no session identifiers, no party
   identities beyond `0 : Fin 2` and `1 : Fin 2`, and at most one pending honest-client request at
@@ -131,8 +134,9 @@ interfaces of `CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
   `Cslib.Crypto.Protocols.UC.OPRF.foprf_polyBounded`: call budgets.
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_ticket_conservation`: `used ≤ allowed` across every
   reachable execution state.
-* `Cslib.Crypto.Protocols.UC.OPRF.foprf_honestTable_invariant`: no adversarial tag `(some _, _)`
-  enters `table` across any reachable execution state when `0 ∉ C`.
+* `Cslib.Crypto.Protocols.UC.OPRF.foprf_honestTable_invariant`: execution preserves
+  `serverCorrupt`, and no adversarial tag `(some _, _)` enters `table` across any reachable
+  execution state when `0 ∉ C`.
 
 `evalTable_repeat` transports `evalRandomOracle_repeat` across `evalTable` as an interface lemma.
 
@@ -560,7 +564,8 @@ theorem foprf_ticket_conservation {Param : Type} (gen : ℕ → ProbComp Param) 
     prog s₀ hs₀ a s' h
 
 /-- Honest-server table-namespace isolation holds across every reachable state of any execution
-against `foprf`: when `s₀.serverCorrupt = false`, no entry `(some _, _)` ever enters `table`. -/
+against `foprf`: execution preserves `serverCorrupt`, and when `s₀.serverCorrupt = false`, no
+entry `(some _, _)` ever enters `table`. -/
 theorem foprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
@@ -570,19 +575,20 @@ theorem foprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param
     (h : (a, s') ∈
       (Machine.closeEval
         ((corruptRouter C ((foprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
-    s'.HonestTableInv :=
-  foprf_runFrom_inv gen outBits κ C OPRFState.HonestTableInv
-    (fun _ h => h) (fun _ h _ => h) (fun _ _ _ h => h)
-    (fun s key y s' hh hkey hm => by
+    s'.serverCorrupt = s₀.serverCorrupt ∧ s'.HonestTableInv :=
+  foprf_runFrom_inv gen outBits κ C (fun s => s.serverCorrupt = s₀.serverCorrupt ∧ s.HonestTableInv)
+    (fun _ ⟨he, hh⟩ => ⟨he, hh⟩) (fun _ ⟨he, hh⟩ _ => ⟨he, hh⟩) (fun _ _ _ ⟨he, hh⟩ => ⟨he, hh⟩)
+    (fun s key y s' ⟨he, hh⟩ hkey hm => by
       rcases evalTable_mem_support_entries outBits key s hm with rfl | rfl
-      · exact hh
-      · intro hsf tag x v he
-        rcases List.mem_cons.mp he with h | hmem
+      · exact ⟨he, hh⟩
+      · refine ⟨he, ?_⟩
+        intro hsf tag x v heMem
+        rcases List.mem_cons.mp heMem with hEq | hmem
         · rcases key with ⟨ktag, kx⟩
-          simp only [Prod.mk.injEq] at h
-          rcases h with ⟨⟨rfl, rfl⟩, rfl⟩
+          simp only [Prod.mk.injEq] at hEq
+          rcases hEq with ⟨⟨rfl, rfl⟩, rfl⟩
           exact hkey hsf
         · exact hh hsf tag x v hmem)
-    prog s₀ hs₀ a s' h
+    prog s₀ ⟨rfl, hs₀⟩ a s' h
 
 end Cslib.Crypto.Protocols.UC.OPRF

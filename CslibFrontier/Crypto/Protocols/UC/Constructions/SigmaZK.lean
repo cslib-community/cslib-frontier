@@ -314,9 +314,7 @@ theorem realizesWithin_sigmaZK_const {W X T E Z : Type} [Fintype E] [Nonempty E]
       rw [ENNReal.coe_inv hne, ENNReal.coe_natCast] }
   have h := realizesWithin_sigmaZK (constParams R P sampleCommit) hsec (pCh := 1)
     (pSim := Polynomial.C bSim)
-    (fun _ => by
-      simpa [constParams, ProbComp.uniform, OracleComp.isCostBounded_map_iff] using
-        ProbComp.isQueryBounded_unifFin _)
+    (fun _ => by simpa [constParams] using ProbComp.isQueryBounded_uniform E)
     (fun _ x e => by simpa using hsimB x e)
   have hmax : (fun (_ _ : Polynomial ℕ) (_ : ℕ) => max (0 : ℝ≥0) (Fintype.card E : ℝ≥0)⁻¹) =
       (fun _ _ _ => (Fintype.card E : ℝ≥0)⁻¹) := by

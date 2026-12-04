@@ -65,7 +65,8 @@ group parameters `d ← gen κ`.
   `serverResp`, modeling an authenticated point-to-point channel. When a peer is corrupted
   (`1 ∈ C` or `0 ∈ C`), the adversary may deliver arbitrary valid group words
   (`F.isElem (d, ·) = true`); both `deliverToServer` and `deliverToClient` check `F.isElem (d, ·)`
-  before applying `F.smul` or `unblindWord`.
+  before applying `F.smul` or `unblindWord` (matching the server-side group-membership check of
+  [BonehShoup2023], Section 11.6.3, Remark 11.3, p. 456).
 * **Identity element and zero key:** `F.isElem` accepts the identity element `F.encode d 0` on both
   wires (harmless under `foprf`: `k • 0 = 0` leaks nothing on the server side and `H₂(x, 0)`
   matches tag `0` on the client side; unlike deployed OPRF profiles that reject the identity), and
@@ -123,7 +124,7 @@ The algebraic cancellation lemma `unblindWord_smul_blindWord` supports `oprfHone
   Secret Sharing (Or: How to Protect Your Bitcoin Wallet Online)*][JareckiKiayiasKrawczykXu2016]
   (locator not verified): ticketed UC OPRF framework.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 11.6.3, equation (11.21) and Protocol `OPRF1`, pp. 454–455.
+  Section 11.6.3, equation (11.21), Protocol `OPRF1`, and Remark 11.3, pp. 454–456.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC hybrid protocols.
 -/
 
