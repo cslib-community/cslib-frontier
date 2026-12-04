@@ -9000,6 +9000,7 @@ public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
 public import CslibFrontier.GameTheory.Extensive.Basic
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.Binary
 public import CslibFrontier.Probability.PairwiseIndependentHash.Affine
+public import CslibFrontier.Probability.MarkovChain.Factor
 public import CslibFrontier.GameTheory.Evolutionary.RoutingDynamics
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Network
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.Kadin
