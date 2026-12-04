@@ -186,7 +186,9 @@ private theorem two_mul_le_of_sub_three_mul_le {N b g m : ℕ} (h36 : 36 ≤ N)
       _ ≤ (N - 3) * g := Nat.mul_le_mul_right g h6m
   exact Nat.le_of_mul_le_mul_left hmul hpos
 
-private theorem validPrimBounds_primSetAt_of_ancestors_good {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
+/-- Whenever `#S ∈ [nLow 0, nHigh 0]` and every strict ancestor `j < ℓ` of `u` has a good seed on
+`S`, the routed primitive-ID set `seeds.primSetAt S ℓ hℓ u` satisfies `P.validPrimBounds ℓ`. -/
+theorem validPrimBounds_primSetAt_of_ancestors_good {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
     (u : Fin (P.numNodes ℓ)) {S : Finset (Fin P.paddedUniv)} {seeds : P.SeedAssignment}
     (hroot : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0)
     (hanc_good : ∀ (j : ℕ) (hj : j < ℓ),
