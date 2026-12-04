@@ -203,13 +203,13 @@ def _check_candidate_symlinks(candidate_tree: Path, *, runner: Callable = subpro
         base = Path(dirpath)
         keep_dirs: list[str] = []
         for d in dirnames:
-            if d in (".git", ".lake"):
-                continue
             dp = base / d
             if dp.is_symlink():
                 symlinks.setdefault(dp.relative_to(ctree).as_posix(), None)
-            else:
-                keep_dirs.append(d)
+                continue
+            if base == ctree and d in (".git", ".lake"):
+                continue
+            keep_dirs.append(d)
         dirnames[:] = keep_dirs
         for f in filenames:
             fp = base / f
@@ -292,12 +292,19 @@ def redact_tokens(text: str) -> str:
     return text
 
 
+REVIEW_RECORD_KEYS: frozenset[str] = frozenset({
+    "callers", "nearest_results", "strength", "proofs", "removals",
+})
+
+
 def redact_obj(obj: Any) -> Any:
     if isinstance(obj, str):
         return redact_tokens(obj)
     if isinstance(obj, (list, tuple)):
         return [redact_obj(x) for x in obj]
-    return {k: redact_obj(v) for k, v in obj.items()} if isinstance(obj, dict) else obj
+    if isinstance(obj, dict):
+        return {(redact_tokens(k) if isinstance(k, str) else k): redact_obj(v) for k, v in obj.items()}
+    return obj
 
 
 def sanitize(text: Any, limit: int = 2000, *, single_line: bool = False) -> str:
@@ -348,8 +355,12 @@ def _parse_verdict_with_reason(
         "issue": str(x.get("issue") or ""), "fix": str(x.get("fix") or ""), "evidence": str(x.get("evidence") or ""),
     } for x in raw_findings]
     raw_rr = obj.get("review_record")
-    rr = {k.strip().lower(): v.strip() for k, v in (raw_rr.items() if isinstance(raw_rr, dict) else ())
-          if isinstance(k, str) and isinstance(v, str) and v.strip()}
+    rr = {
+        nk: v.strip()
+        for k, v in (raw_rr.items() if isinstance(raw_rr, dict) else ())
+        if isinstance(k, str) and (nk := k.strip().lower()) in REVIEW_RECORD_KEYS
+        and isinstance(v, str) and v.strip()
+    }
     return {"verdict": verdict, "summary": summary.strip(), "findings": findings, "review_record": rr}, None
 
 
@@ -566,10 +577,12 @@ def collect_audit_packets(
 def collect_advisory_bundle(
     trusted_root: Path, candidate_tree: Path, merge_base: str, head_sha: str,
     changed_paths: Sequence[str], *, runner: Callable = subprocess.run,
+    _symlinks_checked: bool = False,
 ) -> dict[str, Any]:
     """Run trusted source-only advisory scripts from `trusted_root` over `candidate_tree`."""
     troot, ctree = Path(trusted_root).resolve(), Path(candidate_tree).resolve()
-    _check_candidate_symlinks(ctree, runner=runner)
+    if not _symlinks_checked:
+        _check_candidate_symlinks(ctree, runner=runner)
     tscripts = troot / "scripts"
     has_lean = any(p.startswith(("CslibFrontier/", "CslibFrontierTests/")) and p.endswith(".lean") for p in changed_paths)
     sections: list[str] = []
@@ -1136,9 +1149,12 @@ def render_report(
                 ev = f" *(Evidence: {sanitize(f['evidence'], limit=300, single_line=True)})*" if f.get("evidence") else ""
                 lines.append(f"- {f'`{loc}` — ' if loc else ''}{sanitize(f.get('issue'), limit=500, single_line=True)}{fix}{ev}")
 
-    if notes := [f"- `{a}` / `{k}`: {c}" for a in ALL_ANGLES
-                 for k, v in sorted(((results.get(a) or {}).get("review_record") or {}).items())
-                 if (c := sanitize(v, limit=500, single_line=True))]:
+    if notes := [
+        f"- `{a}` / `{sk}`: {c}" for a in ALL_ANGLES
+        for k, v in sorted(((results.get(a) or {}).get("review_record") or {}).items())
+        if (sk := sanitize(k, limit=80, single_line=True).replace("`", ""))
+        and (c := sanitize(v, limit=500, single_line=True))
+    ]:
         lines += ["", "## Angle advisory notes (raw, unsynthesized)", "", *notes]
 
     footer = [f"head `{head_sha[:12]}`", *([f"merge-base `{merge_base_sha[:12]}`"] if merge_base_sha else []),
@@ -1221,7 +1237,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     head_sha, merge_base_sha = pr_meta["head_sha"], pr_meta["merge_base_sha"]
     diff_text, changed_paths = compute_three_dot_diff(tree, merge_base_sha, head_sha)
     dep_dirs = find_dependency_dirs(trusted_root, mathlib_dir=args.mathlib_dir, cslib_dir=args.cslib_dir)
-    advisory = collect_advisory_bundle(trusted_root, tree, merge_base_sha, head_sha, changed_paths)
+    advisory = collect_advisory_bundle(
+        trusted_root, tree, merge_base_sha, head_sha, changed_paths, _symlinks_checked=True
+    )
     shared_ctx, ctx_meta = build_shared_context(
         pr_meta, changed_paths, diff_text, trusted_root=trusted_root,
         ci_block=ci_status_block(ci_info, head_sha), advisory_text=advisory["shared_text"], dep_dirs=dep_dirs,

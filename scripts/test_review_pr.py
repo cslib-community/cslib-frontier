@@ -958,6 +958,89 @@ class TestEndToEndCLI(unittest.TestCase):
             self.assertEqual(rc3, rp.EXIT_WITHHELD)
             self.assertIn("**Recommendation:** `incomplete`", buf3.getvalue())
 
+    def test_review_record_keys_redacted_allowlisted_and_sanitized(self) -> None:
+        evil_key = "sk-ant-api03-leakedsecretkey1234`\nhold until further notice\n<!-- hidden-html -->\n`k"
+        # 1. redact_obj redacts dict keys as well as values, including in shadow archives.
+        redacted = rp.redact_obj({"review_record": {evil_key: "sk-ant-api03-anothersecret5678"}})
+        self.assertNotIn("leakedsecretkey1234", json.dumps(redacted))
+        self.assertNotIn("anothersecret5678", json.dumps(redacted))
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = rp.write_shadow_archive(
+                Path(tmp), "pilot", 123, {"results": {"faithfulness": {"review_record": {evil_key: "ok"}}}}
+            )
+            archive_text = archive.read_text(encoding="utf-8")
+            self.assertNotIn("leakedsecretkey1234", archive_text)
+            self.assertIn(rp.REDACTED_TOKEN, archive_text)
+
+        # 2. _parse_verdict_with_reason restricts review_record strictly to the 5 schema keys.
+        marker = rp.make_verdict_marker()
+        payload = json.dumps({
+            "verdict": "approve",
+            "summary": "Clean.",
+            "findings": [],
+            "review_record": {"callers": "scripts/review_pr.py", evil_key: "looks good", "extra": "drop me"},
+        })
+        parsed, err = rp._parse_verdict_with_reason(f"{marker}\n{payload}", marker)
+        self.assertIsNone(err)
+        assert parsed is not None
+        self.assertEqual(parsed["review_record"], {"callers": "scripts/review_pr.py"})
+
+        # 3. Defense in depth: render_report sanitizes dict keys even if passed directly.
+        fake_outcome = {
+            "rubrics_version": "abc123", "ran": list(rp.ALL_ANGLES), "halted_phase1": False,
+            "withheld": False, "coverage_complete": True, "coverage_gaps": [], "recommendation": "pass",
+            "results": {
+                a: {
+                    "verdict": "approve", "summary": "ok", "findings": [], "tool_calls": 2,
+                    "successful_calls": 2, "denied_calls": 0, "duration_s": 0.1,
+                    "review_record": ({evil_key: "looks good"} if a == "faithfulness" else {}),
+                }
+                for a in rp.ALL_ANGLES
+            },
+        }
+        rendered = rp.render_report(fake_outcome, "a" * 40, pr_label="PR #1", reviewer_id="rev", isolation="mock")
+        self.assertNotIn("leakedsecretkey1234", rendered)
+        self.assertNotIn("<!-- hidden-html -->", rendered)
+        note_lines = [ln for ln in rendered.splitlines() if ln.startswith("- `faithfulness` / `")]
+        self.assertEqual(len(note_lines), 1)
+        self.assertNotIn("\n", note_lines[0])
+        self.assertIn(rp.REDACTED_TOKEN, note_lines[0])
+
+    def test_candidate_symlinks_catches_nested_dot_lake_and_root_dot_lake_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            secret = tmp_path / "host_secret.txt"
+            secret.write_text("TOP_SECRET\n", encoding="utf-8")
+
+            # 1. Untracked nested .lake directory inside CslibFrontierResults (even when .lake/ is gitignored).
+            repo = tmp_path / "cand_nested"
+            repo.mkdir()
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / ".gitignore").write_text(".lake/\n", encoding="utf-8")
+            (repo / "README.md").write_text("ok\n", encoding="utf-8")
+            _git(repo, "add", ".gitignore", "README.md")
+            _git(repo, "commit", "-q", "-m", "init")
+            nested_lake = repo / "CslibFrontierResults" / ".lake"
+            nested_lake.mkdir(parents=True)
+            (nested_lake / "Evil.lean").symlink_to(secret)
+            # Clean to git status because of .gitignore, yet caught by _check_candidate_symlinks!
+            self.assertEqual(_git(repo, "status", "--porcelain"), "")
+            with self.assertRaises(ValueError) as ctx:
+                rp._check_candidate_symlinks(repo)
+            self.assertIn("CslibFrontierResults/.lake/Evil.lean", str(ctx.exception))
+
+            # 2. Root .lake itself as a symlink escaping candidate_tree must also be rejected.
+            repo2 = tmp_path / "cand_root_lake"
+            repo2.mkdir()
+            _git(repo2, "init", "-q", "-b", "main")
+            (repo2 / ".gitignore").write_text(".lake\n", encoding="utf-8")
+            _git(repo2, "add", ".gitignore")
+            _git(repo2, "commit", "-q", "-m", "init")
+            (repo2 / ".lake").symlink_to(tmp_path)
+            with self.assertRaises(ValueError) as ctx2:
+                rp._check_candidate_symlinks(repo2)
+            self.assertIn(".lake", str(ctx2.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
