@@ -102,12 +102,6 @@ example {W X T E Z : Type} {encX : X ↪ List Bool} {encW : W ↪ List Bool}
         (valComPartyPort decE) (valComBackPort decE) :=
   rfl
 
-example :
-    valComPartyPort Decoder.bool = fcomPartyPort ∧
-      valComBackPort Decoder.bool = fcomBackPort ∧
-      valComNetPort Decoder.bool = fcomIdealNetPort :=
-  ⟨rfl, rfl, rfl⟩
-
 example {W X : Type} {encX : X ↪ List Bool} {encW : W ↪ List Bool}
     (decX : Decoder encX) (decW : Decoder encW) :
     zkIdealNetPort decX decW = WordPort.sum (zkPartyPort decX decW) (zkBackPort decX) ∧
@@ -250,19 +244,33 @@ example (C : Finset (Fin 2)) :
           (exec (fzkMembership (fun w x : Bool => w = x)).toProtocol S C pollEnv)
           (fun _ => pure []) κ)) := by
   intro decE pParty pReal idProto cfg simComp pollEnv
-  have hproj : ComputableInPolyTime
-      (fun p : ℕ × Bool × Bool × List Bool × Bool => (p.2.1, p.2.2.1, p.2.2.2.2))
-      (encSigmaZKVerifyIn encBool encBool encBits encBool)
-      (encProd encBool (encProd encBool encBool)) := by
-    unfold encSigmaZKVerifyIn; fun_prop
+  have hverify : SigmaProtocol.EfficientVerifier cfg.proto
+      (sigmaZKEncoding encBool encBool encBits encBool) := by
+    refine ⟨fun p =>
+      decide (Decoder.bool.decode p.2.1 = Decoder.bool.decode p.2.2.1 ∧
+        Decoder.bool.decode p.2.1 = Decoder.bool.decode p.2.2.2.2), ?_, fun _ _ _ _ _ => rfl⟩
+    have hdec : ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
+          (Decoder.bool.decode p.2.1, Decoder.bool.decode p.2.2.1,
+            Decoder.bool.decode p.2.2.2.2))
+        (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits))))
+        (encProd encBool (encProd encBool encBool)) := by
+      fun_prop
+    exact (ComputableInPolyTime.of_finite
+      (fun q : Bool × Bool × Bool => decide (q.1 = q.2.1 ∧ q.1 = q.2.2))).comp hdec
+  have hsim : SigmaProtocol.Simulator.IsPPT
+      (sigmaZKEncoding encBool encBool encBits encBool) simComp := by
+    refine SigmaProtocol.Simulator.IsPPT.of_word
+      (program := fun p => pure (p.2.1, p.2.1)) ?_ fun _ x _ => by
+        rw [ProbComp.eval_pure, PMF.pure_map, ProbComp.eval_pure]; rfl
+    exact (by fun_prop :
+      ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.2.1, p.2.1))
+        (SigmaProtocol.encSimulatorWordInput encUnary) (encProd encBits encBits)).isPPTOn
   have hppt : cfg.IsPPT simComp encBool encBool encBits encBool :=
-    { verify := (ComputableInPolyTime.of_finite
-          (fun q : Bool × Bool × Bool => decide (q.1 = q.2.1 ∧ q.1 = q.2.2))).comp hproj
+    { verify := hverify
       sampleChallenge :=
         (by fun_prop : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary).sampleList
-      sim := (by unfold encSigmaZKSimIn; fun_prop :
-        ComputableInPolyTime (fun p : ℕ × Bool × List Bool => (p.2.1, p.2.1))
-          (encSigmaZKSimIn encBool encBits) (encProd encBool encBool)).isPPTOn }
+      sim := hsim }
   have hsec : SigmaZKSecurity cfg simComp (fun _ => 0) (fun κ => (1 : ℝ≥0) / 2 ^ (κ + 1)) :=
     { commit_realized := fun _ _ _ => rfl
       sound := fun _ =>

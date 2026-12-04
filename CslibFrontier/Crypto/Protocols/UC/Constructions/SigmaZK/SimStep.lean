@@ -133,7 +133,7 @@ private theorem computable_fcomValOr {α : Type} {e : α ↪ List Bool}
 
 include decE in
 private theorem isOraclePPTOn_simEnsureTranscript {simComp : ℕ → X → E → ProbComp (T × Z)}
-    (hsim : IsPPTOn (encSigmaZKSimIn encX encE) (encProd encT encZ)
+    (hsim : IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
       (fun p => simComp p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (Operation := Unit)
       (encProd encUnary (encProd encUnary (encRawState encX encT encE encZ)))
@@ -154,7 +154,7 @@ private theorem isOraclePPTOn_simEnsureTranscript {simComp : ℕ → X → E →
     hsim.isOraclePPTOn.preprocess (input := encProd eA (encSilentOption encX))
       (prepare := fun q => (q.1.1, q.2.getD x₀,
         match q.1.2.2.fcom with | .idle => e₀ | .active e _ => e))
-      (by unfold encSigmaZKSimIn; fun_prop)
+      (by fun_prop)
   have hraw' := computable_rawView (by fun_prop :
     ComputableInPolyTime (fun r : ((ℕ × ℕ × SigmaZKSimState X T E Z) × Option X) × (T × Z) =>
       r.1.1.2.2) (encProd (encProd eA (encSilentOption encX)) (encProd encT encZ)) eS)
@@ -380,7 +380,7 @@ private theorem computable_mkOpened {α : Type} {e : α ↪ List Bool} {fe : α 
 private theorem branch_deliverCommit (cfg : SigmaZKParams W X T E Z)
     [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     {simComp : ℕ → X → E → ProbComp (T × Z)}
-    (hsim : IsPPTOn (encSigmaZKSimIn encX encE) (encProd encT encZ)
+    (hsim : IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
       (fun p => simComp p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (Operation := Unit) (encSimCall decX decW decT decE decZ)
       (encSimOut decX decW decT decE decZ)
@@ -500,7 +500,7 @@ private theorem branch_deliverResp (cfg : SigmaZKParams W X T E Z)
     (simComp : ℕ → X → E → ProbComp (T × Z))
     (hver : ComputableInPolyTime
       (fun p : ℕ × X × T × E × Z => (cfg.proto p.1).verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encSigmaZKVerifyIn encX encT encE encZ) encBool) :
+      (encProd encUnary (encProd encX (encProd encT (encProd encE encZ)))) encBool) :
     IsOraclePPTOn (Operation := Unit) (encSimCall decX decW decT decE decZ)
       (encSimOut decX decW decT decE decZ)
       (simBranches decX decW decT decZ cfg simComp 5) := by
@@ -600,9 +600,9 @@ theorem isOraclePPTOn_sigmaZKSim_step (cfg : SigmaZKParams W X T E Z)
     {simComp : ℕ → X → E → ProbComp (T × Z)}
     (hver : ComputableInPolyTime
       (fun p : ℕ × X × T × E × Z => (cfg.proto p.1).verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encSigmaZKVerifyIn encX encT encE encZ) encBool)
+      (encProd encUnary (encProd encX (encProd encT (encProd encE encZ)))) encBool)
     (hch : IsPPTOn encUnary encE cfg.sampleChallenge)
-    (hsim : IsPPTOn (encSigmaZKSimIn encX encE) (encProd encT encZ)
+    (hsim : IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
       (fun p => simComp p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (Operation := Unit) (encSimCall decX decW decT decE decZ)
       (encSimOut decX decW decT decE decZ)

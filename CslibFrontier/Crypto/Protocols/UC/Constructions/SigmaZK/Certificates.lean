@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -47,8 +48,9 @@ Internal state-codec, invariant, pure-helper, and branch-computability lemmas li
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.SigmaZKParams.IsPPT`: minimal uniform strict-PPT efficiency bundle for
-  the three components consumed by `sigmaZKSim` (`verify`, `sampleChallenge`, `sim`).
+* `Cslib.Crypto.Protocols.UC.sigmaZKEncoding`, `Cslib.Crypto.Protocols.UC.SigmaZKParams.IsPPT`:
+  constant `SigmaProtocol.Encoding` and minimal uniform strict-PPT efficiency bundle for the
+  three components consumed by `sigmaZKSim` (`verify`, `sampleChallenge`, `sim`).
 * `Cslib.Crypto.Protocols.UC.SigmaZKAdversaryAdmissible`: structural admissibility predicate on a
   real-world adversary `A`.
 
@@ -75,23 +77,26 @@ open Cslib.Crypto.Protocols Cslib.Probability Turing.MultiTapeTM SigmaZKInternal
 
 /-! ### Minimal uniform strict-PPT efficiency bundle for `SigmaZKParams` -/
 
+/-- Constant `SigmaProtocol.Encoding` with unary security parameter for `SigmaZKParams`. -/
+abbrev sigmaZKEncoding {X T E Z : Type} (encX : X ↪ List Bool) (encT : T ↪ List Bool)
+    (encE : E ↪ List Bool) (encZ : Z ↪ List Bool) :
+    SigmaProtocol.Encoding ℕ (fun _ => X) (fun _ => T) (fun _ => E) (fun _ => Z) :=
+  ⟨encUnary, fun _ => encX, fun _ => encT, fun _ => encE, fun _ => encZ⟩
+
 /-- Minimal uniform strict-PPT efficiency bundle for the components of
 `cfg : SigmaZKParams W X T E Z` and its straight-line HVZK simulator `simComp` consumed by
 `sigmaZKSim` (`verify`, `sampleChallenge`, and `sim`), relative to fixed binary embeddings `encX`,
-`encT`, `encE`, `encZ`. -/
+`encT`, `encE`, `encZ` packaged as `sigmaZKEncoding encX encT encE encZ`. -/
 structure SigmaZKParams.IsPPT {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
     (simComp : ℕ → X → E → ProbComp (T × Z))
     (encX : X ↪ List Bool) (encT : T ↪ List Bool)
     (encE : E ↪ List Bool) (encZ : Z ↪ List Bool) : Prop where
   /-- Verifying `(x, t, e, z)` at unary `κ` is deterministic polynomial time. -/
-  verify : ComputableInPolyTime
-    (fun p : ℕ × X × T × E × Z => (cfg.proto p.1).verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-    (encSigmaZKVerifyIn encX encT encE encZ) encBool
+  verify : SigmaProtocol.EfficientVerifier cfg.proto (sigmaZKEncoding encX encT encE encZ)
   /-- Sampling a verifier challenge at unary `κ` is uniform strict PPT. -/
   sampleChallenge : IsPPTOn encUnary encE cfg.sampleChallenge
   /-- Running the challenge-conditioned HVZK simulator `simComp` is uniform strict PPT. -/
-  sim : IsPPTOn (encSigmaZKSimIn encX encE) (encProd encT encZ)
-    (fun p => simComp p.1 p.2.1 p.2.2)
+  sim : SigmaProtocol.Simulator.IsPPT (sigmaZKEncoding encX encT encE encZ) simComp
 
 /-! ### Simulator `PPTCertificate` and composed simulator certificate -/
 
@@ -101,12 +106,38 @@ variable {W X T E Z : Type}
   {encX : X ↪ List Bool} {encW : W ↪ List Bool} {encT : T ↪ List Bool}
   {encE : E ↪ List Bool} {encZ : Z ↪ List Bool}
 
+private theorem computable_verify {cfg : SigmaZKParams W X T E Z}
+    (hver : SigmaProtocol.EfficientVerifier cfg.proto (sigmaZKEncoding encX encT encE encZ)) :
+    ComputableInPolyTime
+      (fun p : ℕ × X × T × E × Z => (cfg.proto p.1).verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (encProd encUnary (encProd encX (encProd encT (encProd encE encZ)))) encBool := by
+  obtain ⟨f, hf, hreal⟩ := hver
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × X × T × E × Z =>
+        (p.1, encX p.2.1, encT p.2.2.1, encE p.2.2.2.1, encZ p.2.2.2.2))
+      (encProd encUnary (encProd encX (encProd encT (encProd encE encZ))))
+      (encProd (sigmaZKEncoding encX encT encE encZ).index
+        (encProd encBits (encProd encBits (encProd encBits encBits)))) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  exact (hf.comp hprep).of_enc_eq fun p =>
+    congrArg encBool (hreal p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2).symm
+
+private theorem isPPTOn_simComp {simComp : ℕ → X → E → ProbComp (T × Z)}
+    (hsim : SigmaProtocol.Simulator.IsPPT (sigmaZKEncoding encX encT encE encZ) simComp) :
+    IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
+      (fun p => simComp p.1 p.2.1 p.2.2) := by
+  obtain ⟨k, State, hfin, machine, c, d, hm⟩ := hsim
+  refine ⟨k, State, hfin, machine, c, d, fun p => ?_⟩
+  have hp := hm ⟨p.1, p.2.1, p.2.2⟩
+  rw [ProbComp.eval_map, PMF.map_comp] at hp
+  exact hp
+
 private noncomputable def mkSimBounds {cfg : SigmaZKParams W X T E Z}
     {simComp : ℕ → X → E → ProbComp (T × Z)} (decX : Decoder encX) (decW : Decoder encW)
     (h : cfg.IsPPT simComp encX encT encE encZ) :
     SimBounds cfg simComp decX decW encT encE encZ :=
   have hc := h.sampleChallenge.length_le
-  have hs := h.sim.length_le
+  have hs := (isPPTOn_simComp h.sim).length_le
   have hx :=
     (zkIdealNetPort decX decW).replyDecoder.computableInPolyTime.polyBounded_length.exists_le
   { cc := hc.choose
@@ -187,7 +218,8 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
         (ComputableInPolyTime.fst _ _).encoding_comp.prod
           ((computable_rawToPadded B.padK B.ds).comp (ComputableInPolyTime.snd _ _))
       exact (((isOraclePPTOn_sigmaZKSim_step decX decW decT decE decZ cfg
-          h.verify h.sampleChallenge h.sim).preprocess (h1.prod (h2.prod h3))).map
+          (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
+          (h1.prod (h2.prod h3))).map
         hpost).congr fun _ _ _ _ => rfl
     growth p req := B.growth p (cq * (req.length + 1) ^ dq)
     growth_poly := by
@@ -241,6 +273,10 @@ itself (without mentioning `sigmaZKSim` or `compSim`).
   untruncated prior replies or stored state (even a stateless relay reading `(x, t)` via
   `readCommit` and immediately forwarding `deliverCommit x t` in the same activation). Queries
   `.deliverResp z` and `.inl (i, inp)` are unconstrained.
+
+Unlike `SteadyAdversaryAdmissible` (#5293), which caps the total `WordInterface.requestCost` of
+all outgoing queries, `SigmaZKAdversaryAdmissible` caps only `deliverCommit`/`commit` payloads, so
+stateless relays forwarding `readResp` as `deliverResp` are admitted here.
 
 Against `dummyAdversary`, `sigmaZKAdversaryAdmissible_dummy` holds unconditionally, so
 `sigmaZKDummyWitness` in `Realize.lean` covers every strict-PPT environment `Z` and strict-PPT

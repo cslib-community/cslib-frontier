@@ -276,7 +276,7 @@ structure SimBounds (cfg : SigmaZKParams W X T E Z) (simComp : ℕ → X → E �
   /-- Every simulated `(t, z)` satisfies the polynomial output-length bound in `(κ, x, e)`. -/
   hs : ∀ κ x e tz, tz ∈ (simComp κ x e).eval.support →
     (encProd encT encZ tz).length ≤
-      cs * ((encSigmaZKSimIn encX encE (κ, x, e)).length + 1) ^ ds
+      cs * ((encProd encUnary (encProd encX encE) (κ, x, e)).length + 1) ^ ds
   /-- Leading coefficient for the ideal-reply re-encoding length polynomial. -/
   cx : ℕ
   /-- Degree for the ideal-reply re-encoding length polynomial. -/
@@ -316,9 +316,9 @@ private theorem SimBounds.sim_split (B : SimBounds cfg simComp decX decW encT en
     (htz : tz ∈ (simComp κ x e).eval.support) :
     (encProd encT encZ tz).length ≤ B.simBase κ b + padLen B.padK B.ds encE e := by
   have h1 := B.hs κ x e tz htz
-  have hlen : (encSigmaZKSimIn encX encE (κ, x, e)).length + 1 =
+  have hlen : (encProd encUnary (encProd encX encE) (κ, x, e)).length + 1 =
       (2 * κ + 2 * (encX x).length + 3) + (encE e).length := by
-    simp only [encSigmaZKSimIn, length_encProd, encUnary_apply, List.length_replicate]; omega
+    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
   rw [hlen] at h1
   have h2 : (2 * κ + 2 * (encX x).length + 3 + (encE e).length) ^ B.ds ≤
       2 ^ B.ds * ((2 * κ + 2 * (encX x).length + 3) ^ B.ds + (encE e).length ^ B.ds) :=

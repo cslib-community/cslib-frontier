@@ -33,8 +33,6 @@ decoded party index in polynomial time via `WordPort.computable_partyIndex`.
 
 * `Cslib.Crypto.Protocols.UC.SigmaZKNetQ.equivSum`: bijective payload representation for the
   outer Sigma-protocol channel queries.
-* `Cslib.Crypto.Protocols.UC.encSigmaZKVerifyIn`, `Cslib.Crypto.Protocols.UC.encSigmaZKSimIn`:
-  named compound input encodings for `(cfg.proto κ).verify` and `simComp`.
 * `Cslib.Crypto.Protocols.UC.zkInputPort`, `Cslib.Crypto.Protocols.UC.zkPartyPort`: per-party and
   `WordPort.party`-indexed certified party port for `Fin 2 × ZKInput X W → Option (ZKOutput X)`.
 * `Cslib.Crypto.Protocols.UC.zkBackPort`, `Cslib.Crypto.Protocols.UC.zkIdealNetPort`: certified
@@ -79,18 +77,6 @@ variable {X T E Z : Type}
     | .inr (.inr z) => .deliverResp z
   left_inv := by rintro (_ | _ | _ | _ | _) <;> rfl
   right_inv := by rintro ((_ | (_ | _)) | (⟨_, _⟩ | _)) <;> rfl
-
-/-! ### Named compound input encodings -/
-
-/-- Input encoding for `(cfg.proto κ).verify`: `(κ, (x, (t, (e, z))))` with unary `κ`. -/
-abbrev encSigmaZKVerifyIn (encX : X ↪ List Bool) (encT : T ↪ List Bool)
-    (encE : E ↪ List Bool) (encZ : Z ↪ List Bool) : ℕ × X × T × E × Z ↪ List Bool :=
-  encProd encUnary (encProd encX (encProd encT (encProd encE encZ)))
-
-/-- Input encoding for `simComp`: `(κ, (x, e))` with unary `κ`. -/
-abbrev encSigmaZKSimIn (encX : X ↪ List Bool) (encE : E ↪ List Bool) :
-    ℕ × X × E ↪ List Bool :=
-  encProd encUnary (encProd encX encE)
 
 end Equivs
 
