@@ -365,6 +365,17 @@ Bibliographic data and abstract summary were checked via search-indexed Math-Net
 According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
 [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
 
+<a id="andrews2021"></a>
+## andrews2021
+
+George E. Andrews.
+"Partition Identities for Two-Color Partitions."
+*Hardy-Ramanujan Journal* 44, 74–80, 2021 (published online 9 January 2022). https://doi.org/10.46298/hrj.2022.8929 ; open-access copy https://hrj.episciences.org/8929 . Read on 2026-12-03 in the episciences PDF (https://hrj.episciences.org/8929/pdf, text extracted with `pdftotext`) during AI-assisted preparation of the formalization; a human author or reviewer has not yet confirmed these locators (locator not verified).
+§3, p. 76, eq. (3.6): the generating function `∑_{n ≥ 0} (−q; q)_n q^{n²} / (q; q)_n` of basis partitions, attributed there to Nolan, Savage and Wilf ([nolansavagewilf1998](#nolansavagewilf1998)); the paper credits basis partitions to Hansraj Gupta and does not state their definition.
+§6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
+§6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated without proof as `Nat.Partition.AndrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [oeisa066447](#oeisa066447) as `Nat.Partition.hasSum_basisPartitions`.
+
 <a id="angluin1980b"></a>
 ## angluin1980b
 
@@ -5051,6 +5062,15 @@ Journal of Computer and System Sciences 49(2), 149–167, 1994.
 DOI: [10.1016/S0022-0000(05)80043-1](https://doi.org/10.1016/S0022-0000(05)80043-1).
 Publisher metadata and abstract checked by the coordinated source pass on 2026-11-02; this section's source-to-proof description follows the pinned Lean documentation.
 
+<a id="nolansavagewilf1998"></a>
+## nolansavagewilf1998
+
+J. M. Nolan, C. D. Savage and H. S. Wilf.
+"Basis Partitions."
+*Discrete Mathematics* 179, 277–283, 1998. https://doi.org/10.1016/S0012-365X(97)00101-5 . Bibliographic metadata only; the paper was not inspected, so no definition, theorem or page locator is attributed to it.
+Cited in [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) as the source to which [oeisa066447](#oeisa066447) and [andrews2021](#andrews2021) (eq. (3.6), p. 76) attribute the generating function of basis partitions.
+The library proves that generating function from the definition in [oeisa066447](#oeisa066447) and has not compared that definition with the paper's.
+
 <a id="nordstrom15"></a>
 ## nordstrom15
 
@@ -5257,6 +5277,20 @@ Ryan O'Donnell and Karl Wimmer.
 Library bibliography key `ODonnellWimmer2013`.
 Inspected the CMU preprint PDF on 2026-12-01 UTC for §1.2 ("The Kruskal-Katona Theorem", p. 3): the "Kruskal-Katona Corollary" (credited there to Bollobás and Thomason 1987) states `μ_{k+1}(∂^u A) ≥ μ_k(A)^{1 - 1/(n - k)} ≥ μ_k(A) + μ_k(A) ln(1 / μ_k(A)) / (n - k)` for `A ⊆ ([n] choose k)`, and footnote 5 on p. 3 states the dual lower-shadow inequality `μ_{k-1}(∂ A) ≥ μ_k(A)^{1 - 1/k}`.
 [SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the sharp real-exponent bounds (`kruskalKatona_lower_sharp` for `2 ≤ k ≤ n`, `kruskalKatona_upper_sharp` for `k + 2 ≤ n`, excluding the exponent-0 endpoints `k = 1` and `k = n - 1` where `0 ^ 0 = 1` in Lean on `A = ∅`) and the additive-logarithmic upper-shadow bound (`kruskalKatona_upper_add_log` for all `k < n`, including `k = n - 1`); the paper's robust Kruskal–Katona theorem (Theorem 1.3) and monotone-net application are not formalized here.
+
+<a id="oeisa066447"></a>
+## oeisa066447
+
+OEIS Foundation Inc. "Number of basis partitions (or basic partitions) of n." Entry A066447 in *The On-Line Encyclopedia of Integer Sequences*, https://oeis.org/A066447 . Read on 2026-12-03 in a downloaded copy of the entry and its b-file.
+Its first comment defines the `k`-th successive rank as `π_k − π'_k` and calls a partition basic when its size is the least among the partitions with the same rank vector; it does not state the range of `k`.
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) takes `k` up to the side of the Durfee square (`Nat.Partition.IsBasis`); with this range the counts `B(0), …, B(24)` agree with the entry (kernel-checked in the tests) and the generating function in its formula section is proved as `Nat.Partition.hasSum_basisPartitions`.
+
+<a id="oeisa350636"></a>
+## oeisa350636
+
+OEIS Foundation Inc. "a(n) is the number of partitions of n in which no part is divisible by 3 minus the number of basis partitions of n." Entry A350636 in *The On-Line Encyclopedia of Integer Sequences*, https://oeis.org/A350636 . Read on 2026-12-03 in a downloaded copy of the entry.
+Its comment attributes to Andrews the conjecture that the difference is positive for `n > 3`, citing [andrews2021](#andrews2021), p. 79; the conjecture is printed on p. 80 there.
+Cited in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
 
 <a id="oliveirapichsanthanam2019"></a>
 ## oliveirapichsanthanam2019
