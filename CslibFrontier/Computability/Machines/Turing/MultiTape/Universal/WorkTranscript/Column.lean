@@ -141,7 +141,8 @@ public theorem replayTape_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
       refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) ?_
       · fin_cases j <;> simp [cfg, hstep, record, cellAt_apply, Cfg.withState, Function.update]
       · fin_cases j <;>
-          simp [cfg, hstep, record, Tape.head_apply, entryPos, Cfg.withState, Function.update, add_mul]
+          simp [cfg, hstep, record, Tape.head_apply, entryPos, Cfg.withState,
+            Function.update, add_mul]
         ring
       · simp [cfg, hstep, record, Tape.read_eq, Cfg.withState]
     · have hsp := (MultiTapeNTM.RunPath.ofDeterministic replayRow
