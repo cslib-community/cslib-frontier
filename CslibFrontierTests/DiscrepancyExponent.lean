@@ -12,11 +12,6 @@ import CslibFrontier.Computability.Communication.Lifting.Complexity
 
 open Cslib Cslib.Communication Cslib.Communication.Lifting Cslib.Probability
 
-/-- The parameter choice is bounded and independent of the input dimension and alphabet. -/
-example {η : ℝ} (hη : 0 < η) :
-    ∃ k : ℕ, 1 ≤ k ∧ 1 ≤ 2 * (k : ℝ) * η ∧ (k : ℝ) ≤ 1 / (2 * η) + 1 :=
-  exists_density_exponent_le hη
-
 /-- Discrepancy exponent `1/100` is covered, unlike the previous fixed `1/2` endpoint.
 The alphabet size is arbitrary subject to the lower bound, not a prescribed perfect power. -/
 example {n m : ℕ} [NeZero m] (hn : 2 ≤ n) (hm : n ^ (2048 * 50 ^ 2) ≤ m)

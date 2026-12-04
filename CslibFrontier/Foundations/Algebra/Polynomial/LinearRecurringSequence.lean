@@ -44,8 +44,9 @@ value; over a finite field these are exactly the sequences that are not eventual
 
 Lidl and Niederreiter [Lidl and Niederreiter, Ch. 8][LidlNiederreiter1997] define the minimal
 polynomial of a linear recurring sequence as the monic characteristic polynomial of least degree
-and show that it divides every characteristic polynomial (Theorem 8.42, p. 418); here that is the
-divisibility `Cslib.LinearRecurringSeq.minpoly_dvd_iff`. They speak of the degree of the minimal
+and show that it divides every characteristic polynomial (Theorem 8.42, p. 418); the divisibility
+`Cslib.LinearRecurringSeq.minpoly_dvd_iff` is stated after that theorem, for every sequence and
+every polynomial. They speak of the degree of the minimal
 polynomial; the name *linear complexity* is the usual one for it in the theory of shift-register
 sequences.
 
@@ -74,7 +75,7 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
 ## Main results
 
 * `Cslib.LinearRecurringSeq.minpoly_dvd_iff`: the minimal polynomial divides exactly the
-  annihilating polynomials [Lidl and Niederreiter, Theorem 8.42][LidlNiederreiter1997].
+  annihilating polynomials, after [Lidl and Niederreiter, Theorem 8.42][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.minpoly_eq_of_irreducible`,
   `Cslib.LinearRecurringSeq.linearComplexity_mkSol_of_irreducible`: a nonzero sequence with an
   irreducible monic characteristic polynomial `p` has minimal polynomial `p`; a shift register
@@ -82,10 +83,11 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
   linear complexity `n`.
 * `Cslib.LinearRecurringSeq.minpoly_add_dvd`, `Cslib.LinearRecurringSeq.linearComplexity_add_le`:
   the minimal polynomial of `u + v` divides every common multiple of those of `u` and `v`, so the
-  linear complexity is subadditive [Lidl and Niederreiter, Theorem 8.55][LidlNiederreiter1997].
+  linear complexity is subadditive, a consequence of
+  [Lidl and Niederreiter, Theorem 8.55][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.minpoly_add_of_isCoprime`,
   `Cslib.LinearRecurringSeq.minpoly_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
-  polynomials the minimal polynomial of the sum is their product
+  polynomials the minimal polynomial of the sum is their product, after
   [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
@@ -97,17 +99,17 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
   a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
   `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
-  is invertible [Lidl and Niederreiter, Theorems 8.74–8.75][LidlNiederreiter1997].
+  is invertible, after [Lidl and Niederreiter, Theorems 8.74–8.75][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.periodic_iff_aeval_shift`,
   `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
   `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
 * `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
   `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period is the order of the
-  minimal polynomial [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997], for pure
+  minimal polynomial, after [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997], for pure
   periodicity; over a finite field it is positive exactly when the minimal polynomial is nonzero
   with nonzero constant term.
 * `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`: for coprime minimal
-  polynomials the least period of the sum is the lcm of the least periods
+  polynomials the least period of the sum is the lcm of the least periods, after
   [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_periodic`: on an `N`-periodic sequence, a
   polynomial that annihilates the first `N` windows annihilates the sequence.
@@ -180,8 +182,11 @@ theorem span_minpoly (u : ℕ → K) : Ideal.span {minpoly u} = annIdeal u := by
       (isUnit_C.2 (IsUnit.mk0 _ (inv_ne_zero (leadingCoeff_ne_zero.2 h)))),
       Ideal.span_singleton_generator]
 
-/-- **The minimal polynomial divides exactly the annihilating polynomials**
-[Lidl and Niederreiter, Theorem 8.42, p. 418][LidlNiederreiter1997]. -/
+/-- **The minimal polynomial divides exactly the annihilating polynomials**, after
+[Lidl and Niederreiter, Theorem 8.42, p. 418][LidlNiederreiter1997]. The source states this for a
+homogeneous linear recurring sequence and its monic characteristic polynomials of positive
+degree. Here it holds for every sequence and every polynomial: when no nonzero polynomial
+annihilates `u`, `minpoly u = 0`, which divides only `0`. -/
 theorem minpoly_dvd_iff {u : ℕ → K} {p : K[X]} : minpoly u ∣ p ↔ aeval shift p u = 0 := by
   rw [← Ideal.mem_span_singleton, span_minpoly, mem_annIdeal]
 
@@ -207,7 +212,7 @@ theorem minpoly_eq_one_iff {u : ℕ → K} : minpoly u = 1 ↔ u = 0 := by
       (map_zero _))) (natDegree_eq_zero_of_isUnit (isUnit_of_dvd_one (minpoly_dvd_iff.2
         (map_zero _))))
 
-/-- A monic annihilating polynomial that divides every annihilating polynomial is the minimal
+/-- A monic annihilating polynomial that divides the minimal polynomial is the minimal
 polynomial. -/
 theorem minpoly_eq_of_dvd {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : aeval shift m u = 0)
     (hdvd : m ∣ minpoly u) : minpoly u = m :=
@@ -221,8 +226,8 @@ noncomputable def linearComplexity (u : ℕ → K) : ℕ := (minpoly u).natDegre
 /-! ### Irreducible characteristic polynomials -/
 
 /-- **A nonzero sequence annihilated by an irreducible monic `p` has minimal polynomial `p`**,
-since the minimal polynomial divides `p` [Lidl and Niederreiter, Theorem 8.42][LidlNiederreiter1997]
-and is not `1`. -/
+since the minimal polynomial divides `p` (`Cslib.LinearRecurringSeq.minpoly_dvd_iff`) and is
+not `1`. -/
 theorem minpoly_eq_of_irreducible {u : ℕ → K} {p : K[X]} (hp : Irreducible p) (hpm : p.Monic)
     (hpu : aeval shift p u = 0) (hu : u ≠ 0) : minpoly u = p := by
   obtain ⟨r, hr⟩ := minpoly_dvd_iff.2 hpu
@@ -250,27 +255,13 @@ theorem linearComplexity_mkSol_of_irreducible (E : LinearRecurrence K)
 
 /-! ### Sums of sequences -/
 
-theorem annIdeal_inf_le_add (u v : ℕ → K) : annIdeal u ⊓ annIdeal v ≤ annIdeal (u + v) :=
-  fun p ⟨hu, hv⟩ => by
-    rw [SetLike.mem_coe, mem_annIdeal] at hu hv
-    rw [mem_annIdeal, map_add, hu, hv, add_zero]
-
 /-- **The minimal polynomial of a sum divides every common multiple** of the minimal polynomials
-of the summands, in particular their least common multiple
+of the summands, in particular their least common multiple; a consequence of
 [Lidl and Niederreiter, Theorem 8.55, p. 425][LidlNiederreiter1997]. -/
 theorem minpoly_add_dvd {u v : ℕ → K} {p : K[X]} (hu : minpoly u ∣ p) (hv : minpoly v ∣ p) :
     minpoly (u + v) ∣ p := by
   rw [minpoly_dvd_iff] at hu hv ⊢
   rw [map_add, hu, hv, add_zero]
-
-/-- **Linear complexity is subadditive** on sequences with nonzero minimal polynomials. Without
-that hypothesis it fails: the junk value `0` of a sequence with no annihilating polynomial bounds
-nothing. -/
-theorem linearComplexity_add_le {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0) :
-    linearComplexity (u + v) ≤ linearComplexity u + linearComplexity v := by
-  rw [linearComplexity, linearComplexity, linearComplexity, ← natDegree_mul hu hv]
-  exact natDegree_le_of_dvd (minpoly_add_dvd (dvd_mul_right _ _) (dvd_mul_left _ _))
-    (mul_ne_zero hu hv)
 
 /-- `minpoly (u + v) * minpoly v` annihilates `u = (u + v) - v`. -/
 private theorem aeval_minpoly_add_mul_minpoly (u v : ℕ → K) :
@@ -284,8 +275,30 @@ private theorem aeval_minpoly_add_mul_minpoly (u v : ℕ → K) :
     rw [← key, ← key, mul_comm (minpoly v), ← map_sub, add_sub_cancel_right]
   rw [e, aeval_minpoly, aeval_minpoly, map_zero, map_zero, sub_zero]
 
-/-- **For coprime minimal polynomials, the minimal polynomial of the sum is their product**
-[Lidl and Niederreiter, Theorem 8.57, p. 426][LidlNiederreiter1997]. -/
+/-- **Linear complexity is subadditive** when one of the two minimal polynomials is nonzero. If
+only `minpoly u` is nonzero, then `u + v` has no nonzero annihilating polynomial either and its
+linear complexity is `0`. Without any hypothesis it fails: the junk value `0` of a sequence with
+no annihilating polynomial bounds nothing, and `u` and `-u + w` can both have no annihilating
+polynomial while `w` has one. -/
+theorem linearComplexity_add_le {u v : ℕ → K} (h : minpoly u ≠ 0 ∨ minpoly v ≠ 0) :
+    linearComplexity (u + v) ≤ linearComplexity u + linearComplexity v := by
+  by_cases hu : minpoly u = 0
+  · have hv := h.resolve_left (not_not.2 hu)
+    have h0 := minpoly_dvd_iff.2 (aeval_minpoly_add_mul_minpoly u v)
+    rw [hu, zero_dvd_iff] at h0
+    rw [linearComplexity, (mul_eq_zero.1 h0).resolve_right hv, natDegree_zero]
+    exact Nat.zero_le _
+  by_cases hv : minpoly v = 0
+  · have h0 := minpoly_dvd_iff.2 (aeval_minpoly_add_mul_minpoly v u)
+    rw [hv, zero_dvd_iff, add_comm] at h0
+    rw [linearComplexity, (mul_eq_zero.1 h0).resolve_right hu, natDegree_zero]
+    exact Nat.zero_le _
+  rw [linearComplexity, linearComplexity, linearComplexity, ← natDegree_mul hu hv]
+  exact natDegree_le_of_dvd (minpoly_add_dvd (dvd_mul_right _ _) (dvd_mul_left _ _))
+    (mul_ne_zero hu hv)
+
+/-- **For coprime minimal polynomials, the minimal polynomial of the sum is their product**,
+after [Lidl and Niederreiter, Theorem 8.57, p. 426][LidlNiederreiter1997]. -/
 theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     minpoly (u + v) = minpoly u * minpoly v := by
   have hu : minpoly u ∣ minpoly (u + v) :=
@@ -301,9 +314,8 @@ theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (m
   · rw [h0, zero_dvd_iff] at hab
     rw [hab, h0]
   · obtain ⟨hu0, hv0⟩ := mul_ne_zero_iff.1 h0
-    have hm0 : m ≠ 0 := fun hm0 => h0 (zero_dvd_iff.1 (hm0 ▸ hm))
-    exact eq_of_monic_of_associated (monic_minpoly hm0)
-      ((monic_minpoly hu0).mul (monic_minpoly hv0)) (associated_of_dvd_dvd hm hab)
+    exact minpoly_eq_of_dvd ((monic_minpoly hu0).mul (monic_minpoly hv0))
+      (minpoly_dvd_iff.1 hm) hab
 
 /-- **For coprime minimal polynomials, linear complexity is additive.** -/
 theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
@@ -318,8 +330,8 @@ theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minp
   exact natDegree_mul hu hv
 
 /-- **The minimal polynomial of a finite sum** of sequences with pairwise coprime minimal
-polynomials is their product [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997], and its
-linear complexity is the sum of theirs. -/
+polynomials is their product, after [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997],
+and its linear complexity is the sum of theirs. -/
 theorem minpoly_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)
     (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
@@ -426,7 +438,8 @@ theorem eq_of_forall_lt_linearComplexity_add {u v : ℕ → K} (hu : minpoly u �
 
 /-- **A sequence of linear complexity at most `k` is determined by its first `2k` terms**: two
 sequences with nonzero minimal polynomials of degree at most `k` that agree on the terms at
-`0, …, 2k - 1` are equal [Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997].
+`0, …, 2k - 1` are equal, after
+[Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997].
 The terms must be the first ones: over `𝔽₂` the sequence `1, 0, 0, …` (minimal polynomial `X`)
 and the zero sequence (minimal polynomial `1`) agree at indices `1` and `2`. -/
 theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0)
@@ -478,7 +491,7 @@ theorem minpoly_eq_of_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : ae
   rw [Pi.zero_apply, ← leadingCoeff, hq.leadingCoeff] at this
   exact one_ne_zero this
 
-/-- **The Hankel matrix of the size of the linear complexity is invertible**
+/-- **The Hankel matrix of the size of the linear complexity is invertible**, after
 [Lidl and Niederreiter, Theorems 8.74–8.75, pp. 438–439][LidlNiederreiter1997], for a sequence
 with a nonzero minimal polynomial. A vector `c` in its kernel gives a polynomial `q` of lower
 degree with `aeval shift q u` vanishing on its first `d` terms; that sequence is annihilated by
@@ -544,8 +557,9 @@ root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 
 [Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]. Here the period is that of
 pure periodicity, `u (n + e) = u n` for all `n`, and both sides are `0` when there is none, for
 example when `X` divides the minimal polynomial. For sequences with a minimal polynomial with
-nonzero constant term over a finite field this is the statement that the period equals the order
-of the minimal polynomial [Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997];
+nonzero constant term over a finite field this is stated after the theorem that the period
+equals the order of the minimal polynomial
+[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997];
 eventually periodic sequences are not treated here. -/
 theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
     Function.minimalPeriod shift u = orderOf (AdjoinRoot.root (minpoly u)) := by
@@ -587,7 +601,7 @@ theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
     · exact key b a hlt he.symm
 
 /-- **The least period of a sum of sequences with coprime minimal polynomials is the least
-common multiple of their least periods** [Lidl and Niederreiter, Theorem 8.59,
+common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
 p. 428][LidlNiederreiter1997]. The sum is `N`-periodic exactly when both summands are, since its
 minimal polynomial is the product of theirs. -/
 theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}

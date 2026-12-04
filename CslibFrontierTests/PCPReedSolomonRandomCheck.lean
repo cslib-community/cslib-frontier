@@ -6,9 +6,10 @@ Authors: Erik Demaine
 
 module
 
-import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import all CslibFrontier.Languages.Probabilistic.Basic
 import Mathlib.Data.Finset.Sort
 
@@ -136,5 +137,75 @@ example :
         ([true, true, false], [false, false, false])] := by
   simp only [ReedSolomonLeafRequestPlan.run_read]
   rfl
+
+-- First occurrence determines the reply index. Equal payloads on opposite channels stay distinct.
+example :
+    let plan := ReedSolomonLeafRequestPlan.ofSourceRows 2
+      [⟨[false, false], some (true, [true])⟩, ⟨[true, false], none⟩,
+        ⟨[false, true], some (false, [true])⟩, ⟨[true, true], some (true, [true])⟩]
+    plan.requests = [(true, [true]), (false, [true])] ∧
+      plan.rows.map (·.replyIndex) = [1, 0, 2, 1] := by
+  decide +kernel
+
+-- The low selector bit chooses the first basis vector, and both selected vectors XOR.
+example :
+    reedSolomonLeafPointWords 3 [[true, false, true], [false, true, true]] =
+      [[false, false, false], [true, false, true], [false, true, true], [true, true, false]] := by
+  decide +kernel
+
+-- Both parent-span membership and the vertical-coordinate test matter for the channel.
+example :
+    let pivots : Cslib.Complexity.ZModLinAlg.PivotBasis := [⟨0, [1, 0, 1]⟩]
+    let x := [true, false, true]
+    let graphY := [false, true, false]
+    let outside := [false, false, true]
+    reedSolomonTableRequest pivots x graphY graphY = (false, x) ∧
+      reedSolomonTableRequest pivots outside graphY graphY =
+        (true, [false, false] ++ outside ++ graphY) ∧
+      reedSolomonTableRequest pivots x outside graphY =
+        (true, [false, false] ++ x ++ outside) := by
+  decide +kernel
+
+-- In GF(8), the span of 1 and the basis generator contains those two points
+-- but excludes the third basis vector. Evaluation preserves the point order.
+example :
+    let one := [true, false, false]
+    let generator := [false, true, false]
+    let outside := [false, false, true]
+    let values := BinaryField.subspaceEvalWords (BinaryField.fieldTable 3)
+      [one, generator] [one, outside, generator]
+    values.length = 3 ∧ values.getD 0 [] = [false, false, false] ∧
+      (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
+  decide +kernel
+
+-- With a three-vector basis, the router uses only the first vector for the vertical map.
+-- At the second basis vector, the vertical coordinate is nonzero.
+example :
+    let table := BinaryField.fieldTable 3
+    let x := [false, true, false]
+    let parent := [[true, false, false], x, [false, false, true]]
+    let graphY := [false, true, true]
+    let otherY := [false, false, false]
+    reedSolomonTableRequestOfBasis table parent x graphY = (false, x) ∧
+      reedSolomonTableRequestOfBasis table parent x otherY =
+        (true, [false, false] ++ x ++ otherY) := by
+  decide +kernel
+
+-- Pull back a row input to an off-graph cell, a column input to the graph,
+-- and existing proof payloads through both branch tags.
+example :
+    let table := BinaryField.fieldTable 3
+    let one := [true, false, false]
+    let choice := [false, true, false]
+    let parent := [one, choice, [false, false, true]]
+    let height := [false, true, true]
+    let proof := [false, false] ++ one ++ height
+    reedSolomonPullbackRequest table parent true choice (false, one) = (true, proof) ∧
+      reedSolomonPullbackRequest table parent false choice (false, height) = (false, choice) ∧
+      reedSolomonPullbackRequest table parent true choice (true, proof) =
+        (true, [false, true] ++ choice ++ proof) ∧
+      reedSolomonPullbackRequest table parent false choice (true, proof) =
+        (true, [true, false] ++ choice ++ proof) := by
+  decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck

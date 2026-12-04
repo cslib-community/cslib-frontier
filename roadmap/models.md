@@ -67,7 +67,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Also Kitaev's universality of `{Λ(P(i)), H}` and the Solovay–Kitaev theorem.
 - **QMA** ([#2876](https://github.com/cslib-community/cslib-frontier/issues/2876)): error reduction from an inverse-polynomial gap, strong error reduction that keeps the witness length, mixed witnesses, QCMA and the local Hamiltonian problem.
 - **Quantum information primitives** ([#3329](https://github.com/cslib-community/cslib-frontier/issues/3329)): no-broadcasting for mixed states under CPTP maps.
-- **Quantum information bounds** ([#3329](https://github.com/cslib-community/cslib-frontier/issues/3329)): Nayak's bound for quantum random access codes over von Neumann entropy and mutual information.
 - **Quantum query separations** ([#2991](https://github.com/cslib-community/cslib-frontier/issues/2991)): polynomial-time post-processing of Simon's algorithm by Gaussian elimination over `ZMod 2`, separations in the value-query model, and then Forrelation and other optimal quantum–classical query separations.
 - **Promise problems in quantum query complexity**: exact quantum lower bounds for promise problems via polynomial degree (`Q_E ≥ deg/2` on the promise domain); a promise form of `randomizedComplexity`; and recursive Fourier sampling (Bernstein–Vazirani).
 - **Quantum query lower bounds** ([#3239](https://github.com/cslib-community/cslib-frontier/issues/3239)): comparison-tree, approximate-mean and relative-counting variants of Nayak–Wu.
