@@ -7615,6 +7615,7 @@ public import CslibFrontier.Computability.Streaming.Frequency
 public import CslibFrontier.Algorithms.LinearAlgebra.FreeResponseCertificate
 public import CslibFrontier.Algorithms.Lean.TrimmedYates
 public import CslibFrontier.Foundations.Data.BitString.Parity.SubsetSum
+public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Optimal
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
 public import CslibFrontier.Computability.Complexity.Reduction.Equiv
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.AndOr

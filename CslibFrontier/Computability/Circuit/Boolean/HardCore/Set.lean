@@ -56,8 +56,9 @@ The circuits are arbitrary De Morgan circuits, sizes are counted as in `Cslib.Ci
 and the hard-core set is only shown to exist. Starting from hardness `δ` (every circuit of the
 larger size errs on at least a `δ` fraction of the inputs), the set has density `δ`, the
 parameters of Impagliazzo's lemma as recalled in [Holenstein2005], Section 2. Holenstein's
-optimal density, a set of density `δ` from hardness `δ / 2` ([Holenstein2005], Lemma 2.1), is not
-formalized here.
+optimal density, a set of density `δ` from hardness `δ / 2` ([Holenstein2005], Lemma 2.1), is
+`Cslib.Circuits.Boolean.exists_isHardCoreSet_optimal` in
+`CslibFrontier.Computability.Circuit.Boolean.HardCore.Optimal`.
 
 ## Main definitions
 
