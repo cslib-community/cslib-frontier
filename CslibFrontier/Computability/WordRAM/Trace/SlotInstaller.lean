@@ -13,11 +13,13 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 /-!
 # Fixed native installation of the public command slots
 
-The original event rows are preserved. One exact-basis loop gathers three command bits at
-the given row stride and writes the stream writer's tag and payload in consecutive cells.
+One exact-basis loop reads three command cells at the given row stride and writes the stream
+writer's tag and payload in consecutive cells. With at least three cells per row and the
+destination after the entire source span, the loop preserves the original event rows.
 
 * `code_exec`: the native installation cost is at most 21 ticks per row and two to finish.
-* `mem_pair`: each installed pair is decoded from the indexed original event row.
+* `mem_pair`: when the destination follows the source span, each pair is decoded from the
+  corresponding original event row.
 * `mem_outside`: every word outside the pair tape is preserved.
 -/
 
@@ -28,35 +30,37 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs.Writer.SlotInstaller
 namespace InstallReg
 
 /-- Address of the first command bit in the current event row. -/
-abbrev source : Fin 12 := 0
+private abbrev source : Fin 12 := 0
 /-- Address of the next command tag. -/
-abbrev target : Fin 12 := 1
+private abbrev target : Fin 12 := 1
 /-- Number of event rows left to copy. -/
-abbrev remaining : Fin 12 := 2
+private abbrev remaining : Fin 12 := 2
 /-- Word distance between the command bits of consecutive event rows. -/
-abbrev stride : Fin 12 := 3
+private abbrev stride : Fin 12 := 3
 /-- Literal zero for tests and payloads. -/
-abbrev zero : Fin 12 := 4
+private abbrev zero : Fin 12 := 4
 /-- Literal one for address arithmetic and the loop count. -/
-abbrev one : Fin 12 := 5
+private abbrev one : Fin 12 := 5
 /-- Command bit of weight one. -/
-abbrev low : Fin 12 := 6
+private abbrev low : Fin 12 := 6
 /-- Command bit of weight two. -/
-abbrev mid : Fin 12 := 7
+private abbrev mid : Fin 12 := 7
 /-- Command bit of weight four. -/
-abbrev high : Fin 12 := 8
+private abbrev high : Fin 12 := 8
 /-- Scratch address for the second and third input words or the second output word. -/
-abbrev ptr : Fin 12 := 9
+private abbrev ptr : Fin 12 := 9
 /-- Decoded writer tag. -/
-abbrev tag : Fin 12 := 10
+private abbrev tag : Fin 12 := 10
 /-- Decoded writer payload. -/
-abbrev payload : Fin 12 := 11
+private abbrev payload : Fin 12 := 11
 
 end InstallReg
 
 open InstallReg
 
-/-- Interpret the three physical command bits as the native writer's two payload words. -/
+/-- Interpret the three physical command cells as the writer's tag and payload.
+The decoder tests the cells for zero. When the high cell is zero and the middle cell is
+nonzero, the payload is the low cell verbatim, including a nonbinary value. -/
 def pair (lo mi hi : ℕ) : ℕ × ℕ :=
   if hi = 0 then
     if mi = 0 then
