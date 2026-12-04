@@ -41,6 +41,8 @@ method and Håstad's switching lemma.
 
 ## Main results
 
+* `Cslib.BitString.PartialAssignment.card_filter_card_support_le`: at most `(2 n + 1) ^ w`
+  partial assignments fix at most `w` coordinates.
 * `Cslib.BitString.PartialAssignment.card_extensions`,
   `Cslib.BitString.PartialAssignment.card_withFree`,
   `Cslib.BitString.PartialAssignment.card_filter_extensions_free_subset`,
@@ -395,5 +397,37 @@ theorem mul_card_filter_withFree_le {n c G H G' ℓ ℓ' : ℕ} (hℓ'ℓ : ℓ'
         rw [mul_assoc _ #(withFree (Fin n) ℓ'), ← hall]
         ring
     _ ≤ G' * #(withFree (Fin n) ℓ') * F := by gcongr
+
+/-- At most `(2 n + 1) ^ w` partial assignments of `n` coordinates fix at most `w` of them: list
+the fixed coordinates with their values. -/
+theorem card_filter_card_support_le (w : ℕ) :
+    #{ρ : PartialAssignment ι | #ρ.support ≤ w} ≤ (2 * Fintype.card ι + 1) ^ w := by
+  classical
+  let read (a : Fin w → Option (ι × Bool)) : PartialAssignment ι := fun i =>
+    if h : ∃ b j, a j = some (i, b) then some h.choose else none
+  refine (card_le_card (t := univ.image read) fun ρ hρ => ?_).trans
+    (card_image_le.trans_eq (by simp [Nat.mul_comm]))
+  obtain ⟨e⟩ : Nonempty (ρ.support ↪ Fin w) :=
+    Function.Embedding.nonempty_of_card_le
+      (by rw [Fintype.card_coe, Fintype.card_fin]; exact (mem_filter.1 hρ).2)
+  let a (j : Fin w) : Option (ι × Bool) :=
+    (partialInv e j).map fun i : ρ.support => (i.val, (ρ i.val).getD false)
+  have ha (j i b) (h : a j = some (i, b)) : ρ i = some b := by
+    obtain ⟨i', -, hi'⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hi'
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (mem_support.1 i'.property)
+    simp [hc]
+  refine mem_image.2 ⟨a, mem_univ _, funext fun i => ?_⟩
+  cases hi : ρ i with
+  | none =>
+    refine dite_eq_right fun ⟨b, j, h⟩ => ?_
+    simpa [hi] using ha j i b h
+  | some c =>
+    have hex : ∃ b j, a j = some (i, b) := by
+      have hmem : i ∈ ρ.support := mem_support.2 (by simp [hi])
+      refine ⟨c, e ⟨i, hmem⟩, ?_⟩
+      simp [a, partialInv_left e.injective, hi]
+    obtain ⟨j, hj⟩ := hex.choose_spec
+    simp only [read, dite_eq_left hex, ← hi, ha j i _ hj]
 
 end Cslib.BitString.PartialAssignment

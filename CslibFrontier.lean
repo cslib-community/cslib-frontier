@@ -3287,6 +3287,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyParams
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseDerivativeTestEvaluation
+public import CslibFrontier.Computability.DecisionTree.IndependentRestriction
 public import CslibFrontier.Foundations.Data.List.Extract
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Next
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
@@ -4474,6 +4475,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRegularization
 public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount
+public import CslibFrontier.Probability.PMF.KWiseIndependentCoords
 public import CslibFrontier.Computability.Circuit.Rational.PaddedRank
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
