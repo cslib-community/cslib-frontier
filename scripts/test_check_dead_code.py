@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -505,16 +506,227 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("Mathlib.Tactic.Group", "by group"),
             ("Mathlib.Tactic.Zify", "by zify"),
             ("Mathlib.Tactic.Zify", "by qify"),
+            ("CslibFrontier.Tactic.OptionMatch", "by option_match_to_elim"),
+            ("CslibFrontier.Tactic.StrideOmega", "by stride_omega"),
+            ("CslibFrontier.Tactic.StrideOmega", "@[wram_arith] def x : Nat := 1"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact mul_add_le_of_lt"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact runOnGoal"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact prove?"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact isPowerOfTwo"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by update_simp"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by simp only [reduceUpdate]"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by exact reduceUpdateStep"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by rw [ite_update_of_ne]"),
+            ("CslibFrontier.Tactic.UpdateSimp", "by stride_omega"),
+            ("CslibFrontier.Tactic.UpdateSimp", "@[wram_arith] def y : Nat := 2"),
+            ("CslibFrontier.Tactic.WramOmega", "by wram_omega"),
+            ("CslibFrontier.Tactic.WramOmega", "by wram_omega_silent"),
+            ("CslibFrontier.Tactic.WramOmega", "@[wram_arith] def base : Nat := 0"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact tryProve"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact proveOmega?"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact isPowerOfTwo"),
+            (
+                "CslibFrontier.Tactic.WramOmega",
+                "set_option linter.unnecessaryWramOmega false in theorem t : True := trivial",
+            ),
         ]
         for mod, snippet in cases:
             with self.subTest(mod=mod, snippet=snippet):
                 body = (
                     snippet
-                    if snippet.startswith(("@[", "attribute ", "simproc "))
+                    if snippet.startswith(("@[", "attribute ", "simproc ", "set_option "))
                     else f"theorem t : True := {snippet}"
                 )
                 text = f"module\nimport {mod}\n\n{body}\n"
                 self.assertEqual(self.check(text), [])
+
+    def test_each_tracked_cslib_tactic_flagged_when_unused(self) -> None:
+        cslib_tracked = sorted(
+            mod for mod in cdc.TACTIC_IMPORTS if mod.startswith("CslibFrontier.Tactic.")
+        )
+        self.assertEqual(
+            cslib_tracked,
+            [
+                "CslibFrontier.Tactic.OptionMatch",
+                "CslibFrontier.Tactic.StrideOmega",
+                "CslibFrontier.Tactic.UpdateSimp",
+                "CslibFrontier.Tactic.WramOmega",
+            ],
+        )
+        for mod in cslib_tracked:
+            with self.subTest(mod=mod):
+                tok = cdc.TACTIC_IMPORT_TOKENS[mod][0]
+                text = (
+                    "module\n"
+                    f"import {mod}\n\n"
+                    f"-- by {tok}\n"
+                    f'def s : String := "{tok}"\n'
+                    "theorem t : True := trivial\n"
+                )
+                found = self.check(text)
+                self.assertEqual([(f.line, f.kind, f.name) for f in found], [(2, "import", mod)])
+
+    def test_cslib_tactic_imports_flagged_without_mathlib_tactic_imports(self) -> None:
+        text = (
+            "module\n"
+            "import CslibFrontier.Tactic.OptionMatch\n"
+            "import CslibFrontier.Tactic.WramOmega\n"
+            "import CslibFrontier.Tactic.GameHop\n"
+            "import CslibFrontier.Tactic.FinIndex\n"
+            "import CslibFrontier.Tactic.EncLen\n"
+            "import CslibFrontier.Tactic.PolyTime\n"
+            "import CslibFrontier.Tactic.PPT\n"
+            "import CslibFrontier.Tactic.PositivityLemma\n\n"
+            "-- by option_match_to_elim; wram_omega\n"
+            "theorem t : True := trivial\n"
+        )
+        found = self.check(text)
+        self.assertEqual(
+            [(f.line, f.kind, f.name) for f in found],
+            [
+                (2, "import", "CslibFrontier.Tactic.OptionMatch"),
+                (3, "import", "CslibFrontier.Tactic.WramOmega"),
+            ],
+        )
+
+    def test_reexport_only_usage_has_no_false_positives(self) -> None:
+        cases = [
+            (
+                "UpdateSimp_stride_omega_only",
+                "module\nimport CslibFrontier.Tactic.UpdateSimp\n\n"
+                "theorem t : 1 = 1 := by stride_omega\n",
+            ),
+            (
+                "UpdateSimp_wram_arith_only",
+                "module\nimport CslibFrontier.Tactic.UpdateSimp\n\n"
+                "@[wram_arith] def x : Nat := 1\n",
+            ),
+            (
+                "LinarithCast_linarith_only",
+                "module\nimport CslibFrontier.Tactic.LinarithCast\n\n"
+                "theorem t (x : Nat) : x ≤ x := by linarith\n",
+            ),
+            (
+                "LinarithCast_norm_num_only",
+                "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Tactic.LinarithCast\n\n"
+                "example : (2 : Nat) + 2 = 4 := by norm_num\n",
+            ),
+            (
+                "LinarithCast_zify_only",
+                "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Tactic.LinarithCast\n\n"
+                "example (a b : Nat) (h : a ≤ b) : (a : Int) ≤ b := by zify at *; exact h\n",
+            ),
+            (
+                "GameHop_pmf_norm_only",
+                "module\nimport CslibFrontier.Tactic.GameHop\n\n"
+                "example : True := by simp only [pmf_norm]\n",
+            ),
+            (
+                "FinIndex_Fin_snoc_only",
+                "module\nimport CslibFrontier.Tactic.FinIndex\n\n"
+                "example := @Fin.snoc\n",
+            ),
+        ]
+        for label, text in cases:
+            with self.subTest(label=label):
+                self.assertEqual(self.check(text), [])
+
+    def test_tracked_cslib_tactics_have_safe_public_imports_and_reexported_tokens(self) -> None:
+        """Structural guard on live repo: tracked `CslibFrontier.Tactic.*` modules may only
+        transitively `public import` or `public meta import` `CslibFrontier.Init`, `Lean.*`
+        (meta-only), explicitly vetted helper submodules (with all required tokens propagated), or
+        other tracked `CslibFrontier.Tactic.*` modules (with every re-exported module's tokens and
+        extra usage regex propagated into the importing module). Any external `Mathlib.*`/library
+        `public import`, unvetted submodule, or global extension registration fails."""
+        cslib_tracked = sorted(
+            mod for mod in cdc.TACTIC_IMPORTS if mod.startswith("CslibFrontier.Tactic.")
+        )
+        self.assertTrue(cslib_tracked)
+        allowed_helper_submodules: dict[str, tuple[str, ...]] = {
+            "CslibFrontier.Tactic.WramOmega.Init": (
+                "wram_arith", "wramArith", "wramArithExt", "isPowerOfTwo",
+                "WramOmega", "Tactic.WramOmega",
+            ),
+            "CslibFrontier.Tactic.WramOmega.Prove": (
+                "proveOmega?", "WramOmega", "Tactic.WramOmega",
+            ),
+        }
+        global_ext_re = re.compile(
+            r"(?:@|(?<![A-Za-z0-9_'])attribute\s+)\[(?![^\]]*\blocal\b)"
+            r"[^\]]*\b(?:simp|fun_prop|aesop|positivity|grind)\b"
+            r"|^\s*(?!local\b)(?:(?:public|scoped|meta)\s+)*(?:simproc|dsimproc|cbv_simproc)(?!_decl)\b"
+            r"|\b(?:register_simp_attr|grind_pattern|init_grind_norm|add_aesop_rules"
+            r"|register_hint)\b"
+            r"|(?<![A-Za-z0-9_'])register_try\?_tactic(?![A-Za-z0-9_'])",
+            re.M,
+        )
+
+        def assert_tokens_propagated(
+            root_tracked: str, cur_mod: str, target: str, required_tokens: tuple[str, ...]
+        ) -> None:
+            missing = sorted(
+                set(required_tokens) - set(cdc.TACTIC_IMPORT_TOKENS[root_tracked])
+            )
+            self.assertEqual(
+                missing,
+                [],
+                f"{root_tracked} publicly re-exports {target} (via {cur_mod}), "
+                f"but is missing tokens: {missing}",
+            )
+
+        def check_module(cur_mod: str, root_tracked: str, visited: set[str]) -> None:
+            if cur_mod in visited:
+                return
+            visited.add(cur_mod)
+            path = cdc.ROOT / (cur_mod.replace(".", "/") + ".lean")
+            self.assertTrue(
+                path.is_file(), f"tracked tactic module {cur_mod} missing source file {path}"
+            )
+            text = path.read_text(encoding="utf-8")
+            _, syntax = cdc.masks(text)
+            self.assertIsNone(
+                global_ext_re.search(syntax),
+                f"{cur_mod} (reachable from {root_tracked}) registers a global extension "
+                "and cannot be checked by token presence alone",
+            )
+            for match in cdc._IMPORT_LINE_RE.finditer(syntax):
+                if not match.group("pub"):
+                    continue
+                target = match.group("mod")
+                if match.group("meta") and (target == "Lean" or target.startswith("Lean.")):
+                    continue
+                if target == "CslibFrontier.Init":
+                    continue
+                if target in allowed_helper_submodules:
+                    assert_tokens_propagated(
+                        root_tracked, cur_mod, target, allowed_helper_submodules[target]
+                    )
+                    check_module(target, root_tracked, visited)
+                    continue
+                if target in cdc.TACTIC_IMPORTS and target.startswith("CslibFrontier.Tactic."):
+                    assert_tokens_propagated(
+                        root_tracked, cur_mod, target, cdc.TACTIC_IMPORT_TOKENS[target]
+                    )
+                    target_extra = cdc._TACTIC_IMPORT_SPECS[target][2]
+                    if target_extra is not None:
+                        self.assertEqual(
+                            cdc._TACTIC_IMPORT_SPECS[root_tracked][2],
+                            target_extra,
+                            f"{root_tracked} publicly re-exports {target} without propagating its "
+                            "extra usage regex",
+                        )
+                    check_module(target, root_tracked, visited)
+                    continue
+                kind = "public meta import" if match.group("meta") else "public import"
+                self.fail(
+                    f"{cur_mod} (reachable from {root_tracked}) has unsafe `{kind} "
+                    f"{target}` outside `CslibFrontier.Init`, vetted helper submodules, "
+                    "and tracked `CslibFrontier.Tactic.*` modules"
+                )
+
+        for mod in cslib_tracked:
+            with self.subTest(mod=mod):
+                check_module(mod, mod, set())
 
     def test_field_simp_does_not_match_unrelated_simp_before_list_literal(self) -> None:
         text = (

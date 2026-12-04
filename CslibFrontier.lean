@@ -3266,6 +3266,7 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 public import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Restriction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
 public import CslibFrontier.Logics.Propositional.Resolution.LRATLog
 public import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Query
