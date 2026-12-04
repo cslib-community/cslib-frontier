@@ -12,7 +12,6 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Complex boxes with rational corners, outward rounding and the interval matrix product
