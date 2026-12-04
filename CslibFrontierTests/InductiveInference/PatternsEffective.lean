@@ -6,15 +6,15 @@ Authors: Matthew Doty, Alexandre Rademaker
 
 module
 
--- `import all`: the bounded search behind deciding membership (`MatchesWith`) is private; these
--- examples check its indexing on concrete patterns.
+-- `import all`: the bounded search behind deciding membership (`infixes`, `MatchesWith`) is
+-- private; these examples check its indexing on concrete patterns.
 import all CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
 
 /-! Checks for the bounded search that decides membership in pattern languages over `ℕ`. The
 canonical renaming labels each variable by the position of its first occurrence in `p.vars`, the
 variables listed with repetitions, so labels lie below `|p|` and may have gaps: `x₇ x₇ x₈` becomes
 `x₀ x₀ x₂`. An assignment gives the value of label `v` at position `v`; the search ranges over the
-sections of `|p|` copies of the sublists of the string. -/
+sections of `|p|` copies of the infixes (contiguous sublists) of the string. -/
 
 namespace CslibFrontierTests.InductiveInference.PatternsEffective
 
@@ -27,8 +27,13 @@ example : MatchesWith ([.inr 7, .inr 7] : Pattern ℕ) [0, 1, 0, 1] [[0, 1], [0]
   unfold MatchesWith
   decide
 
-/-- The same assignment lies in the search space: two sublists of `0 1 0 1`. -/
-example : [[0, 1], [0]] ∈ (List.replicate 2 [0, 1, 0, 1].sublists).sections := by
+/-- The same assignment lies in the search space: two infixes of `0 1 0 1`. -/
+example : [[0, 1], [0]] ∈ (List.replicate 2 (infixes [0, 1, 0, 1])).sections := by
+  decide
+
+/-- The search space holds only contiguous candidates: `0 0` is a sublist of `0 1 0`, not an
+infix. -/
+example : [0, 0] ∉ infixes [0, 1, 0] := by
   decide
 
 /-- Canonical labels can have gaps: `x₇ x₇ x₈` becomes `x₀ x₀ x₂`, since `x₈` first occurs at
