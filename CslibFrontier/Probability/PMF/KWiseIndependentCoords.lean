@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.KWiseIndependent
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform

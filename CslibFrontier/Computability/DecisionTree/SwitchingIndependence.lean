@@ -7,15 +7,16 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Switching
+public import Cslib.Foundations.Data.BitString
+public import CslibFrontier.Computability.DecisionTree.CanonicalTree
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
 

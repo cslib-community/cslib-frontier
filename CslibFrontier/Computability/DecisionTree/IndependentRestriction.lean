@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Composition
+public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.PMF.KWiseIndependentCoords
-public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.Nat.Choose.Real

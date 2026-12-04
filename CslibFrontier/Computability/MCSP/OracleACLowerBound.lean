@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 public import CslibFrontier.Computability.MCSP.Basic
-public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
-import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.DecisionTree.IndependentRestriction
 import CslibFrontier.Computability.DecisionTree.SwitchingIndependence
 import CslibFrontier.Computability.MCSP.PolynomialRestriction
@@ -20,7 +18,6 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
-import CslibFrontier.Probability.PMF.KWiseIndependentCoords
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
