@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
@@ -242,6 +243,26 @@ example :
   rw [interpret_sampleReedSolomonPathStep _ _ _ true _ _ (by decide),
     interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
   decide +kernel
+
+-- At rank eight the column step reaches a leaf before the two-round clock expires.
+-- The spare round must preserve both the path and the unused random tape.
+example :
+    let parent := List.replicate 8 [true]
+    let mask := [true, false, false, false, false, false]
+    let suffix := [true, false]
+    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run
+        (false :: (mask ++ suffix)) =
+      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) := by
+  dsimp only
+  unfold sampleReedSolomonEncodedPath
+  rw [show Nat.clog 2 ((List.replicate 8 [true]).length - 5) = 1 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind,
+    ReedSolomonEncodedPath.advance, ite_eq_left (by decide : 6 < (List.replicate 8 [true]).length),
+    OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
+  dsimp only [Bind.bind, Id.instMonad, ReedSolomonEncodedPath.extend]
+  rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
+  rfl
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
