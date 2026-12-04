@@ -196,13 +196,13 @@ private theorem lt_of_perm_range {l : List ℕ} {m : ℕ} (h : l.Perm (List.rang
 /-- The bijection `Fin n ≃ Fin m` read from a permutation of `[0, …, m - 1]` of length `n`. -/
 private noncomputable def equivOfPerm {l : List ℕ} {n m : ℕ} (h : l.Perm (List.range m))
     (hn : l.length = n) : Fin n ≃ Fin m :=
-  Equiv.ofBijective (fun k => ⟨l[k.val]'(hn ▸ k.2), lt_of_perm_range h k (hn ▸ k.2)⟩) <| by
+  Equiv.ofBijective (fun k => ⟨l[k.val]'(hn ▸ k.isLt), lt_of_perm_range h k (hn ▸ k.isLt)⟩) <| by
     rw [Fintype.bijective_iff_injective_and_card]
     refine ⟨fun a b hab => Fin.ext ?_, by simp [← hn, h.length_eq]⟩
     exact ((h.nodup_iff.2 List.nodup_range).getElem_inj_iff).1 (congrArg Fin.val hab)
 
 private theorem equivOfPerm_val {l : List ℕ} {n m : ℕ} (h : l.Perm (List.range m))
-    (hn : l.length = n) (k : Fin n) : (equivOfPerm h hn k : ℕ) = l[k.val]'(hn ▸ k.2) := rfl
+    (hn : l.length = n) (k : Fin n) : (equivOfPerm h hn k : ℕ) = l[k.val]'(hn ▸ k.isLt) := rfl
 
 private theorem Facts.nodeMap' (hF : Facts σ c c') :
     (σ.nodeMap.map (· - 1)).Perm (List.range c'.nodes) := by
@@ -239,7 +239,7 @@ include h
 /-- Node `k + 1` of `c` is sent to node `nodeEquiv k + 1 = nodeMap[k]` of `c'`. -/
 theorem nodeEquiv_val (k : Fin c.nodes) : (σ.nodeEquiv h k : ℕ) + 1 = σ.nodeMap.getD k 0 := by
   have hF := facts h
-  have hk : (k : ℕ) < σ.nodeMap.length := by rw [hF.nodeMap_length]; exact k.2
+  have hk : (k : ℕ) < σ.nodeMap.length := by rw [hF.nodeMap_length]; exact k.isLt
   simp only [nodeEquiv, equivOfPerm_val, List.getElem_map, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hk, Option.getD_some]
   have := hF.nodeMap_pos k hk
@@ -248,13 +248,13 @@ theorem nodeEquiv_val (k : Fin c.nodes) : (σ.nodeEquiv h k : ℕ) + 1 = σ.node
 /-- Input port `k` of `c` is sent to input port `inputMap[k]` of `c'`. -/
 theorem inputEquiv_val (q : Fin c.inputs) : (σ.inputEquiv h q : ℕ) = σ.inputMap.getD q 0 := by
   have hq : (q : ℕ) < σ.inputMap.length := by
-    rw [(facts h).inputMap.length_eq, List.length_range, ← (facts h).inputs]; exact q.2
+    rw [(facts h).inputMap.length_eq, List.length_range, ← (facts h).inputs]; exact q.isLt
   simp [inputEquiv, equivOfPerm_val, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hq]
 
 /-- The branch at position `b` of `c` is sent to position `branchMap[b]` of `c'`. -/
 theorem branchEquiv_val (b : Fin c.branches.length) :
     (σ.branchEquiv h b : ℕ) = σ.branchMap.getD b 0 := by
-  have hb : (b : ℕ) < σ.branchMap.length := by rw [(facts h).branchMap_length]; exact b.2
+  have hb : (b : ℕ) < σ.branchMap.length := by rw [(facts h).branchMap_length]; exact b.isLt
   simp [branchEquiv, equivOfPerm_val, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hb]
 
 private theorem part_node (k : Fin c.nodes) :
@@ -268,7 +268,7 @@ private theorem part_node (k : Fin c.nodes) :
 private theorem part_input (q : Fin c.inputs) :
     (σ.part c).input (some q) = some (σ.inputEquiv h q : ℕ) := by
   have hq : (q : ℕ) < σ.inputMap.length := by
-    rw [(facts h).inputMap.length_eq, List.length_range, ← (facts h).inputs]; exact q.2
+    rw [(facts h).inputMap.length_eq, List.length_range, ← (facts h).inputs]; exact q.isLt
   simp [Part.input, part, inputEquiv_val h, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hq]
 
@@ -277,7 +277,7 @@ private theorem get_branchEquiv (b : Fin c.branches.length) :
     c'.branches.get (σ.branchEquiv h b) =
       (c.branches.get b).rename (σ.part c).node (σ.part c).input := by
   have hF := facts h
-  have hb : (b : ℕ) < σ.branchMap.length := by rw [hF.branchMap_length]; exact b.2
+  have hb : (b : ℕ) < σ.branchMap.length := by rw [hF.branchMap_length]; exact b.isLt
   have hmem : (σ.branchMap[(b : ℕ)], (c.branches.get b).rename (σ.part c).node
       (σ.part c).input) ∈ σ.branchEntries c := by
     rw [branchEntries, List.mem_iff_getElem]
@@ -373,7 +373,7 @@ theorem eval_renameProbe (pr : Probe) (φ' : Fin c'.nodes → ℝ) (i' : Fin c'.
           List.getElem?_eq_getElem (hlen ▸ hb)]
         rfl
       rw [hb']
-      simp only [hb, (σ.branchEquiv h ⟨b, hb⟩).2, ↓reduceDIte, Fin.eta]
+      simp only [hb, (σ.branchEquiv h ⟨b, hb⟩).isLt, ↓reduceDIte, Fin.eta]
     · have hb' : σ.branchMap.getD b b = b := by
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none]
       have hb₂ : ¬ b < c'.branches.length := by rw [← (facts h).branches_length]; exact hb
