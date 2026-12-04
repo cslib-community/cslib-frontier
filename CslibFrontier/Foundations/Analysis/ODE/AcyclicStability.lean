@@ -90,11 +90,11 @@ by a trajectory of the cascade from an initial state of the same norm
 `Matrix.norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), and a Lyapunov stable or
 asymptotically stable cascade has stages of the same kind
 (`Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
-`Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`). An unstable stage in either position
-makes the cascade unstable (`LTISystem.not_isLyapunovStable_series`,
-`LTISystem.not_isAsymptoticallyStable_series`). The converse fails for Lyapunov stability: two
-integrators, each Lyapunov stable, make the double integrator. The certificate-level forms are in
-`CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability`.
+`Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, and for `LTISystem.series`
+`LTISystem.isLyapunovStable_of_series`, `LTISystem.isAsymptoticallyStable_of_series`). So an
+unstable stage in either position makes the cascade unstable. The converse fails for Lyapunov
+stability: two integrators, each Lyapunov stable, make the double integrator. The
+certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability`.
 
 ## Main results
 
@@ -112,8 +112,8 @@ integrators, each Lyapunov stable, make the double integrator. The certificate-l
   `LTISystem.norm_le_series_of_lt`, `LTISystem.norm_le_parallel`: explicit constants, with
   `Matrix.norm_toLp_mulVec_le_of_sum_sq_le` for the coupling.
 * `Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
-  `Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, `LTISystem.not_isLyapunovStable_series`,
-  `LTISystem.not_isAsymptoticallyStable_series`: unstable stages.
+  `Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, `LTISystem.isLyapunovStable_of_series`,
+  `LTISystem.isAsymptoticallyStable_of_series`: the stages of a stable cascade are stable.
 -/
 
 public section
@@ -670,27 +670,26 @@ theorem isExponentiallyStable_parallel_iff (S₁ : LTISystem n₁ m p) (S₂ : L
         (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
   simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_parallel_A_iff]
 
-/-- **An unstable stage makes the cascade unstable**, in either position and for every
-coupling: if `ẋᵢ = Aᵢ xᵢ` is not Lyapunov stable for `i = 1` or `i = 2`, neither is the cascade.
-For stage 1 the cascade's trajectory from `(x₁, 0)` contains the stage's; for stage 2 the states
-`(0, x₂)` are invariant and the cascade's trajectory from them is the stage's
-(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). -/
-theorem not_isLyapunovStable_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
-    (h : ¬(toEuclideanCLM (𝕜 := ℝ) S₁.A).IsLyapunovStable ∨
-      ¬(toEuclideanCLM (𝕜 := ℝ) S₂.A).IsLyapunovStable) :
-    ¬(toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsLyapunovStable := fun hs => by
-  have := isLyapunovStable_of_fromBlocks_zero₁₂ hs
-  tauto
+/-- **The stages of a Lyapunov stable cascade are Lyapunov stable**, for every coupling. By
+contraposition, an unstable stage in either position makes the cascade unstable. For stage 1 the
+cascade's trajectory from `(x₁, 0)` contains the stage's; for stage 2 the states `(0, x₂)` are
+invariant and the cascade's trajectory from them is the stage's
+(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). The converse fails: two integrators
+make the double integrator. -/
+theorem isLyapunovStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
+    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsLyapunovStable) :
+    (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsLyapunovStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsLyapunovStable :=
+  isLyapunovStable_of_fromBlocks_zero₁₂ h
 
-/-- **A stage that is not asymptotically stable makes the cascade not asymptotically stable**,
-in either position and for every coupling. -/
-theorem not_isAsymptoticallyStable_series [Fintype p] {S₁ : LTISystem n₁ m p}
+/-- **The stages of an asymptotically stable cascade are asymptotically stable**, for every
+coupling. -/
+theorem isAsymptoticallyStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p}
     {S₂ : LTISystem n₂ p q}
-    (h : ¬(toEuclideanCLM (𝕜 := ℝ) S₁.A).IsAsymptoticallyStable ∨
-      ¬(toEuclideanCLM (𝕜 := ℝ) S₂.A).IsAsymptoticallyStable) :
-    ¬(toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsAsymptoticallyStable := fun hs => by
-  have := isAsymptoticallyStable_of_fromBlocks_zero₁₂ hs
-  tauto
+    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsAsymptoticallyStable) :
+    (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsAsymptoticallyStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsAsymptoticallyStable :=
+  isAsymptoticallyStable_of_fromBlocks_zero₁₂ h
 
 /-! ### Decay rates -/
 

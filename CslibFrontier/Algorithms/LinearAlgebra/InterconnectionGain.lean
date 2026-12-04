@@ -179,8 +179,9 @@ theorem norm_parallel_le_of_gainLe {γ₁ γ₂ : ℚ} (hγ₁ : 0 ≤ γ₁) (h
 
 /-- **A lower bound in parallel needs the other branch's upper bound**: from `γ₁ ≤ ‖H₁‖` and
 `‖H₂‖ ≤ γ₂`, the parallel connection has `γ₁ - γ₂ ≤ ‖H₁ + H₂‖` on the intersection of the bands.
-Two lower bounds give nothing, since the branches may cancel. -/
-theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₁ : 0 ≤ γ₁) (hγ₂ : 0 ≤ γ₂)
+Two lower bounds give nothing, since the branches may cancel. No sign condition on `γ₁` is
+needed: a negative `γ₁` is below every norm. -/
+theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₂ : 0 ≤ γ₂)
     (h₁ : H₁.gainGe k j B₁ (γ₁ ^ 2) = true) (h₂ : H₂.gainLe k j B₂ (γ₂ ^ 2) = true)
     (hω₁ : B₁.Mem ω) (hω₂ : B₂.Mem ω) :
     ((γ₁ - γ₂ : ℚ) : ℝ) ≤ ‖(H₁.parallel H₂).toSystem.transferFunction ((ω : ℂ) * I) k j‖ := by
@@ -189,7 +190,11 @@ theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₁ : 0
   have h := norm_sub_norm_le (H₁.toSystem.transferFunction ((ω : ℂ) * I) k j)
     (-H₂.toSystem.transferFunction ((ω : ℂ) * I) k j)
   rw [norm_neg, sub_neg_eq_add] at h
+  have h₁' : ((γ₁ : ℚ) : ℝ) ≤ ‖H₁.toSystem.transferFunction ((ω : ℂ) * I) k j‖ := by
+    rcases le_or_gt 0 γ₁ with hγ₁ | hγ₁
+    · exact H₁.le_norm_of_gainGe hγ₁ h₁ hω₁
+    · exact (Rat.cast_lt_zero.2 hγ₁).le.trans (norm_nonneg _)
   push_cast
-  linarith [H₁.le_norm_of_gainGe hγ₁ h₁ hω₁, H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
+  linarith [H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
 
 end Cslib.LinearAlgebra.RatLTI

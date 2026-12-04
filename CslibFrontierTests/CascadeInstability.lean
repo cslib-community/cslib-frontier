@@ -74,9 +74,9 @@ theorem upstream_unbounded :
 
 /-- **The cascade is not Lyapunov stable**, from the oscillator's certificate alone. -/
 theorem downstream_not_isLyapunovStable :
-    ¬(toEuclideanCLM (𝕜 := ℝ) (lag.toSystem.series osc.toSystem).A).IsLyapunovStable :=
-  LTISystem.not_isLyapunovStable_series
-    (Or.inr (InstabilityCert.not_isLyapunovStable_of_check certOsc_ok (by norm_num [certOsc])))
+    ¬(toEuclideanCLM (𝕜 := ℝ) (lag.toSystem.series osc.toSystem).A).IsLyapunovStable := fun hs =>
+  InstabilityCert.not_isLyapunovStable_of_check certOsc_ok (by norm_num [certOsc])
+    (LTISystem.isLyapunovStable_of_series hs).2
 
 /-- **The oscillator's growth bound holds for the cascade** from `(0, x₀)`. -/
 theorem downstream_growth {t : ℝ} (ht : 0 ≤ t) :

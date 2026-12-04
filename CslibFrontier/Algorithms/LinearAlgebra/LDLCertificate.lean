@@ -99,6 +99,8 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 * `Cslib.LinearAlgebra.LDLCert`: an `LDLᵀ` witness, with its factors `LDLCert.L` and `LDLCert.d`.
 * `Cslib.LinearAlgebra.LDLCert.factors`, `LDLCert.checkPosDef`, `LDLCert.checkPosSemidef`: the
   checkers, built on the lower-triangle check `LDLCert.factorsLower`.
+* `Cslib.LinearAlgebra.LDLCert.unitRowsFrom`: rows of an identity factor, for padding a witness
+  (`LDLCert.unitLowerFrom_unitRowsFrom`).
 * `Cslib.LinearAlgebra.LDLCert.checkPosDefComputed`: the check of `≻ 0` on a witness that the
   kernel computes itself (`LDLCert.compute`), for small matrices with large entries.
 * `Cslib.LinearAlgebra.scaledLyapunovResidual`, `Cslib.LinearAlgebra.lyapunovScale`: the
@@ -453,6 +455,18 @@ variable (c : LDLCert) {n : ℕ}
 @[expose] def unitLowerFrom : ℕ → List (List ℚ) → Bool
   | _, [] => true
   | i, r :: rows => r.length == i + 1 && r.getLast? == some 1 && unitLowerFrom (i + 1) rows
+
+/-- The rows `i, i + 1, …, i + k - 1` of an identity factor: row `i + a` is `i + a` zeros and a
+`1`. -/
+@[expose] def unitRowsFrom : ℕ → ℕ → List (List ℚ)
+  | _, 0 => []
+  | i, k + 1 => (List.replicate i 0 ++ [1]) :: unitRowsFrom (i + 1) k
+
+/-- The rows of an identity factor pass `unitLowerFrom`. -/
+theorem unitLowerFrom_unitRowsFrom (i k : ℕ) : unitLowerFrom i (unitRowsFrom i k) = true := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih => simp [unitRowsFrom, unitLowerFrom, ih]
 
 /-- Whether `v = L * diagonal d * Lᵀ` holds on and below the diagonal, for `v` given by rows of
 entries `x` standing for `num x / den x`, checked in integers: row `i` of `L` is scaled by

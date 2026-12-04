@@ -16,7 +16,8 @@ import Mathlib.Data.List.GetD
 # Instability certificates of cascades
 
 A cascade `[[A₁, 0], [K, A₂]]` (stage 1 drives stage 2 through `K`) is unstable as soon as one
-stage is (`LTISystem.not_isLyapunovStable_series`). This module transfers the certificates
+stage is: a Lyapunov stable cascade has Lyapunov stable stages
+(`LTISystem.isLyapunovStable_of_series`). This module transfers the certificates
 `Cslib.LinearAlgebra.InstabilityCert` of a stage to the cascade, which lift differently in the two
 positions. The certificate's condition is one matrix inequality on the whole state,
 `-((A - ε • 1)ᵀ P + P (A - ε • 1)) ⪰ 0` with `x₀ᵀ P x₀ < 0`.
@@ -36,16 +37,15 @@ need not check the padded one: the theorem says it would pass.
 `P = diag(0, P₂)` does **not** work in general: the residual has the off-diagonal blocks `P₂ K`
 and `Kᵀ P₂` next to a zero block, so it is semidefinite only if `P₂ K = 0`
 (`CslibFrontierTests.CascadeInstability` has a case where every certificate with this `P` is
-rejected; `InstabilityCert.not_exists_check_of_quadForm_neg` turns a rational vector with a
+rejected; `InstabilityCert.not_exists_check_of_quadForm_neg`, in
+`CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate`, turns a rational vector with a
 negative residual form into such a rejection). Instability carries over as a theorem instead:
 the states `(0, x₂)` are invariant, and the cascade's trajectory from them is stage 2's
 (`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), so the growth bound of stage 2's
 certificate holds for the cascade with the same constant
-(`InstabilityCert.sqrt_mul_exp_le_norm_series_right`). The same argument gives stage 1's growth
-bound for the cascade from `(x₀₁, x₂)` for every `x₂`
-(`InstabilityCert.sqrt_mul_exp_le_norm_series_left`), without a padded certificate. Loss of
-Lyapunov or asymptotic stability passes to the cascade from either stage through
-`LTISystem.not_isLyapunovStable_series` and `LTISystem.not_isAsymptoticallyStable_series`, and an
+(`InstabilityCert.sqrt_mul_exp_le_norm_series_right`). Loss of Lyapunov or asymptotic
+stability passes to the cascade from either stage, by the contrapositive of
+`LTISystem.isLyapunovStable_of_series` and `LTISystem.isAsymptoticallyStable_of_series`, and an
 eigenvalue of either stage is one of the cascade (`LTISystem.mem_spectrum_series_A_iff`).
 
 ## Feedback
@@ -61,9 +61,8 @@ realization directly.
 ## Main results
 
 * `Cslib.LinearAlgebra.InstabilityCert.check_padUpstream`: the padded certificate is accepted.
-* `Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_series_left`,
-  `InstabilityCert.sqrt_mul_exp_le_norm_series_right`: a stage's growth bound for the cascade.
-* `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_of_quadForm_neg`: a rejection witness.
+* `Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_series_right`: the downstream
+  stage's growth bound for the cascade.
 -/
 
 public section
@@ -74,31 +73,19 @@ namespace Cslib.LinearAlgebra
 
 /-! ### List lemmas for the padded witness -/
 
-/-- The rows `i, i + 1, …, i + k - 1` of an identity factor: row `i + a` is `i + a` zeros and a
-`1`. -/
-@[expose] def unitRowsFrom : ℕ → ℕ → List (List ℚ)
-  | _, 0 => []
-  | i, k + 1 => (List.replicate i 0 ++ [1]) :: unitRowsFrom (i + 1) k
-
-private theorem length_unitRowsFrom (i k : ℕ) : (unitRowsFrom i k).length = k := by
+private theorem length_unitRowsFrom (i k : ℕ) : (LDLCert.unitRowsFrom i k).length = k := by
   induction k generalizing i with
   | zero => rfl
-  | succ k ih => simp [unitRowsFrom, ih]
-
-private theorem unitLowerFrom_unitRowsFrom (i k : ℕ) :
-    LDLCert.unitLowerFrom i (unitRowsFrom i k) = true := by
-  induction k generalizing i with
-  | zero => rfl
-  | succ k ih => simp [unitRowsFrom, LDLCert.unitLowerFrom, ih]
+  | succ k ih => simp [LDLCert.unitRowsFrom, ih]
 
 private theorem getD_unitRowsFrom {i k a : ℕ} (ha : a < k) :
-    (unitRowsFrom i k).getD a [] = List.replicate (i + a) 0 ++ [1] := by
+    (LDLCert.unitRowsFrom i k).getD a [] = List.replicate (i + a) 0 ++ [1] := by
   induction k generalizing i a with
   | zero => omega
   | succ k ih =>
     rcases a with _ | a
-    · simp [unitRowsFrom]
-    · simp only [unitRowsFrom, List.getD_cons_succ]
+    · simp [LDLCert.unitRowsFrom]
+    · simp only [LDLCert.unitRowsFrom, List.getD_cons_succ]
       rw [ih (by omega)]
       congr 2
       omega
@@ -168,7 +155,7 @@ namespace InstabilityCert
 @[expose] def padUpstream (c : InstabilityCert) (n₁ n₂ : ℕ) : InstabilityCert where
   rate := c.rate
   x₀ := c.x₀ ++ List.replicate n₂ 0
-  Q := ⟨c.Q.lower ++ unitRowsFrom n₁ n₂, c.Q.diag ++ List.replicate n₂ 0⟩
+  Q := ⟨c.Q.lower ++ LDLCert.unitRowsFrom n₁ n₂, c.Q.diag ++ List.replicate n₂ 0⟩
 
 variable {n₁ n₂ m p q : ℕ}
 
@@ -208,7 +195,7 @@ private theorem L_padUpstream {c : InstabilityCert} (hlen : c.Q.lower.length = n
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
       rfl
   · have ha : c.Q.lower.length ≤ n₁ + (a : ℕ) := by omega
-    have hrow : (c.Q.lower ++ unitRowsFrom n₁ n₂).getD (n₁ + a) [] =
+    have hrow : (c.Q.lower ++ LDLCert.unitRowsFrom n₁ n₂).getD (n₁ + a) [] =
         List.replicate (n₁ + a) 0 ++ [1] := by
       rw [List.getD_append_right _ _ _ _ ha, hlen, Nat.add_sub_cancel_left,
         getD_unitRowsFrom a.is_lt]
@@ -267,7 +254,7 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
     refine LDLCert.factorsLyapunovResidual_of_eq (by simp [padUpstream, hlen,
       length_unitRowsFrom]) (by simp [padUpstream, hdlen])
       (by simp only [padUpstream, unitLowerFrom_append, hl, hlen, zero_add,
-        unitLowerFrom_unitRowsFrom, Bool.and_self]) ?_
+        LDLCert.unitLowerFrom_unitRowsFrom, Bool.and_self]) ?_
     rw [L_padUpstream hlen hl, hd', ofLists_lyapunovResidual, ofLists_shiftRows, hA', hP',
       show (c.padUpstream n₁ n₂).rate = c.rate from rfl, hone,
       ← submatrix_diagonal_equiv, ← reix_apply, ← map_sub, reix_transpose, reix_transpose,
@@ -285,21 +272,6 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
 
 /-! ### Growth of the cascade -/
 
-/-- **Stage 1's growth bound holds for the cascade.** If `c` is accepted for stage 1, the
-trajectory of the cascade `G₁.series G₂` from `(x₀, x₂)`, for every `x₂`, satisfies stage 1's bound
-`‖x t‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) exp (ε t)`. -/
-theorem sqrt_mul_exp_le_norm_series_left {c : InstabilityCert} {P : List (List ℚ)}
-    {G₁ : RatLTI n₁ m p} (G₂ : RatLTI n₂ p q) (h : c.check n₁ G₁.A P = true)
-    (x₂ : Fin n₂ → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    Real.sqrt (-((fun i => ((ofList n₁ c.x₀ i : ℚ) : ℝ)) ⬝ᵥ
-        (ofLists n₁ n₁ P).map ((↑) : ℚ → ℝ) *ᵥ (fun i => ((ofList n₁ c.x₀ i : ℚ) : ℝ))) /
-        ‖toEuclideanCLM (𝕜 := ℝ) ((ofLists n₁ n₁ P).map ((↑) : ℚ → ℝ))‖) *
-        Real.exp (c.rate * t) ≤
-      ‖WithLp.toLp 2 (NormedSpace.exp (t • (G₁.toSystem.series G₂.toSystem).A) *ᵥ
-        Sum.elim (fun i => ((ofList n₁ c.x₀ i : ℚ) : ℝ)) x₂)‖ :=
-  (sqrt_mul_exp_le_norm_of_check h ht).trans
-    (norm_exp_smul_mulVec_le_fromBlocks_zero₁₂ _ _ _ t _ x₂)
-
 /-- **Stage 2's growth bound holds for the cascade.** If `c` is accepted for stage 2, the
 trajectory of the cascade `G₁.series G₂` from `(0, x₀)` is stage 2's trajectory from `x₀`, and
 satisfies its bound `‖x t‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) exp (ε t)`. No certificate for the cascade is
@@ -315,23 +287,6 @@ theorem sqrt_mul_exp_le_norm_series_right {c : InstabilityCert} {P : List (List 
         Sum.elim (0 : Fin n₁ → ℝ) (fun i => ((ofList n₂ c.x₀ i : ℚ) : ℝ)))‖ := by
   rw [LTISystem.series_A, norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero]
   exact sqrt_mul_exp_le_norm_of_check h ht
-
-/-! ### Rejection witnesses -/
-
-/-- **A rejection witness.** If the residual `-((A - ε • 1)ᵀ P + P (A - ε • 1))` of the rows `A`
-and `P` has a negative quadratic form at a rational vector `v`, no instability certificate of
-rate `ε` is accepted for `A` and `P`, whatever its `x₀` and witness. -/
-theorem not_exists_check_of_quadForm_neg {n : ℕ} {A P : List (List ℚ)} {ε : ℚ} {v : List ℚ}
-    (hv : quadForm n (lyapunovResidual n (shiftRows n ε A) P) v < 0) :
-    ¬∃ c : InstabilityCert, c.rate = ε ∧ c.check n A P = true := by
-  rintro ⟨c, rfl, h⟩
-  have hR := (sound_of_check h).2
-  rw [← map_ratCast_sub_smul_one, ← ofLists_shiftRows, ← LDLCert.map_lyapunovResidual] at hR
-  rw [quadForm_eq] at hv
-  have := hR.dotProduct_mulVec_nonneg (fun i => ((ofList n v i : ℚ) : ℝ))
-  have hneg := dotProduct_mulVec_ratCast_neg hv
-  simp only [star_trivial] at this
-  linarith
 
 end InstabilityCert
 
