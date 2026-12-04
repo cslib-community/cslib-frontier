@@ -6167,6 +6167,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Hardness
 public import CslibFrontier.GameTheory.InterdomainRouting.WelfareHardness
 public import CslibFrontier.Crypto.Computational.Paillier
+public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLocalEmission
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Logics.SecondOrder.WordMSO.StarFree

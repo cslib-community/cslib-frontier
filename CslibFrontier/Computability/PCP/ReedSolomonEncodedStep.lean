@@ -60,6 +60,29 @@ def reedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
   ⟨⟨parent, row, label⟩,
     if row then reedSolomonRowBasisWords parent label else reedSolomonColumnBasisWords table parent⟩
 
+/-- The raw transition records its parent, bounds the choice word by the requested width,
+and shrinks a nonterminal basis. Every child word fits within a shared bound on the inputs.
+These bounds require neither an independent basis nor a valid field table. -/
+theorem reedSolomonPathStep_bounds (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (row : Bool) (mask : List Bool) {wordBound : ℕ}
+    (hparent : ∀ word ∈ parent, word.length ≤ wordBound)
+    (hwidth : width ≤ wordBound) (htable : table.length ≤ wordBound) :
+    let step := reedSolomonPathStep width table parent row mask
+    step.frame.parent = parent ∧ step.frame.choice.length ≤ width ∧
+      step.child.length ≤ parent.length / 2 + 3 ∧
+      ∀ word ∈ step.child, word.length ≤ wordBound := by
+  refine ⟨rfl, BitString.length_listXorSelected_le _ _ _, ?_⟩
+  dsimp only [reedSolomonPathStep]
+  split
+  · rw [length_reedSolomonRowBasisWords]
+    refine ⟨Nat.add_le_add_right (Nat.min_le_left _ _) 1, fun _ hword => ?_⟩
+    exact length_le_of_mem_reedSolomonRowBasisWords parent _ hparent
+      ((BitString.length_listXorSelected_le _ _ _).trans hwidth) hword
+  · rw [length_reedSolomonColumnBasisWords]
+    refine ⟨by omega, fun _ hword => ?_⟩
+    exact (length_le_of_mem_reedSolomonColumnBasisWords table parent hparent hword).trans
+      (max_le htable le_rfl)
+
 open ComputableInPolyTime in
 /-- The encoded transition is polynomial time in the supplied unary width, multiplication
 table, framed parent basis, branch bit and mask. -/
@@ -93,6 +116,16 @@ noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (L
   let row ← ProbComp.uniform Bool
   (reedSolomonPathStep width table parent row) <$>
     BitString.sampleList (reedSolomonMaskLength parent.length row)
+
+/-- Every supported sample is a deterministic transition for some branch and mask. -/
+theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List (List Bool))}
+    {parent : List (List Bool)} {step : ReedSolomonPathStep}
+    (h : step ∈ (ProbComp.eval (sampleReedSolomonPathStep width table parent)).support) :
+    ∃ (row : Bool) (mask : List Bool), step = reedSolomonPathStep width table parent row mask := by
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+  obtain ⟨row, _, mask, _, hstep⟩ := h
+  exact ⟨row, mask, hstep.symm⟩
 
 open ComputableInPolyTime in
 /-- Sampling a transition is strict PPT in the supplied unary width, multiplication table
