@@ -9,15 +9,13 @@ module
 
 public import Cslib.Foundations.Data.PFunctor.Basic
 public import Cslib.Foundations.Data.PFunctor.Free
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.CallRecursion
 
 /-!
 # Scripts of calls
 
-A script is a decision tree of calls: it returns a value, or makes a request and goes on with the
-answer. A body of a recursion follows a script if its frames are the nodes of the script. Then the
-runs of the body are those of the script, and the correctness of a procedure with loops is a
-statement about a tree, without the recursion.
+A script returns a value or makes a request and continues with the reply. A body follows a
+script if its frames are the nodes of the script. This lets the correctness of a procedure
+with loops be stated in terms of a tree of replies.
 
 ## Main definitions
 
@@ -36,8 +34,6 @@ Scripts are programs of the free monad `PFunctor.FreeM` over the signature of on
 public section
 
 namespace Turing.MultiTapeTM
-
-open CallStack
 
 /-- Scripts with requests `Q`, answers `β` and results `R`: free programs of one operation. -/
 abbrev Script (Q β R : Type) : Type := (PFunctor.monomial Q β).FreeM R
