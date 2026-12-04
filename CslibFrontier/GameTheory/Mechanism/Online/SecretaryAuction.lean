@@ -108,31 +108,31 @@ section PriorityHelpers
 
 variable {ι : Type*} [LinearOrder ι] {T : ℕ}
 
-/-- Strict value-priority relation: higher value wins, ties broken by smaller agent index
-(independent of departure times). -/
-private def ValBeats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
-  (θ j).value < (θ i).value ∨ ((θ j).value = (θ i).value ∧ i < j)
+/-- Strict lexicographic priority on `ι` by key `f : ι → β`, breaking ties by smaller index. -/
+private def LexLt {β : Type*} [LT β] (f : ι → β) (i j : ι) : Prop :=
+  f i < f j ∨ (f i = f j ∧ i < j)
 
-private theorem valBeats_irrefl (θ : ι → AgentType (Fin T)) (i : ι) : ¬ ValBeats θ i i := by
+private theorem lexLt_irrefl {β : Type*} [Preorder β] (f : ι → β) (i : ι) : ¬ LexLt f i i := by
   rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
 
-private theorem valBeats_trans {θ : ι → AgentType (Fin T)} {i j k : ι}
-    (h1 : ValBeats θ i j) (h2 : ValBeats θ j k) : ValBeats θ i k := by
+private theorem lexLt_trans {β : Type*} [Preorder β] {f : ι → β} {i j k : ι}
+    (h1 : LexLt f i j) (h2 : LexLt f j k) : LexLt f i k := by
   rcases h1 with h1 | ⟨he1, hl1⟩ <;> rcases h2 with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h2.trans h1)
+  · exact Or.inl (h1.trans h2)
   · exact Or.inl (he2 ▸ h1)
   · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he2.trans he1, hl1.trans hl2⟩
+  · exact Or.inr ⟨he1.trans he2, hl1.trans hl2⟩
 
-private theorem valBeats_le {θ : ι → AgentType (Fin T)} {i j : ι} (h : ValBeats θ i j) :
-    (θ j).value ≤ (θ i).value := by
-  rcases h with h | ⟨h, _⟩ <;> exact h.le
+private theorem lexLt_unique {β : Type*} [Preorder β] (f : ι → β) {S : Finset ι} {w₁ w₂ : ι}
+    (hw₁ : w₁ ∈ S) (h1 : ∀ j ∈ S, j ≠ w₁ → LexLt f w₁ j)
+    (hw₂ : w₂ ∈ S) (h2 : ∀ j ∈ S, j ≠ w₂ → LexLt f w₂ j) : w₁ = w₂ := by
+  by_contra hne
+  exact lexLt_irrefl f w₁ (lexLt_trans (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne))
 
 /-- Lexicographic minimizer on a nonempty finset `S` with key `f : ι → β`, breaking ties by
 smallest index `i : ι`. -/
 private theorem exists_lex_min {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
-    (hS : S.Nonempty) :
-    ∃ w ∈ S, ∀ j ∈ S, j ≠ w → f w < f j ∨ (f w = f j ∧ w < j) := by
+    (hS : S.Nonempty) : ∃ w ∈ S, ∀ j ∈ S, j ≠ w → LexLt f w j := by
   classical
   obtain ⟨m, hm_mem, hm_min⟩ := Finset.exists_min_image S f hS
   set M := S.filter fun j => f j = f m
@@ -140,91 +140,78 @@ private theorem exists_lex_min {β : Type*} [LinearOrder β] (f : ι → β) {S 
   set w := M.min' hM
   obtain ⟨hwS, hwf⟩ := Finset.mem_filter.mp (Finset.min'_mem M hM)
   refine ⟨w, hwS, fun j hj hne => ?_⟩
-  have hle : f w ≤ f j := hwf ▸ hm_min j hj
-  rcases lt_or_eq_of_le hle with hlt | heq
+  rcases lt_or_eq_of_le (hwf ▸ hm_min j hj) with hlt | heq
   · exact Or.inl hlt
   · have hjM : j ∈ M := Finset.mem_filter.mpr ⟨hj, heq.symm.trans hwf⟩
     exact Or.inr ⟨heq, lt_of_le_of_ne (Finset.min'_le M j hjM) (Ne.symm hne)⟩
 
-/-- Every nonempty finite set of agents has a unique `ValBeats`-maximum. -/
-private theorem exists_topVal (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty) :
-    ∃ w ∈ S, ∀ j ∈ S, j ≠ w → ValBeats θ w j := by
-  obtain ⟨w, hw, hmin⟩ := exists_lex_min (fun j => -(θ j).value) hS
-  refine ⟨w, hw, fun j hj hne => ?_⟩
-  rcases hmin j hj hne with hlt | ⟨heq, hlt⟩
-  · exact Or.inl (neg_lt_neg_iff.mp hlt)
-  · exact Or.inr ⟨(neg_inj.mp heq).symm, hlt⟩
+/-- Unique `LexLt`-minimum of a nonempty finset `S` with key `f`. -/
+private noncomputable def lexMin {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
+    (hS : S.Nonempty) : ι :=
+  Classical.choose (exists_lex_min f hS)
 
-private theorem topVal_unique {θ : ι → AgentType (Fin T)} {S : Finset ι} {w₁ w₂ : ι}
-    (hw₁ : w₁ ∈ S) (h1 : ∀ j ∈ S, j ≠ w₁ → ValBeats θ w₁ j)
-    (hw₂ : w₂ ∈ S) (h2 : ∀ j ∈ S, j ≠ w₂ → ValBeats θ w₂ j) : w₁ = w₂ := by
-  by_contra hne
-  exact valBeats_irrefl θ w₁ (valBeats_trans (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne))
+private theorem lexMin_mem {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
+    (hS : S.Nonempty) : lexMin f hS ∈ S :=
+  (Classical.choose_spec (exists_lex_min f hS)).1
+
+private theorem lexMin_lt {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
+    (hS : S.Nonempty) {j : ι} (hj : j ∈ S) (hne : j ≠ lexMin f hS) :
+    LexLt f (lexMin f hS) j :=
+  (Classical.choose_spec (exists_lex_min f hS)).2 j hj hne
+
+private theorem lexMin_eq_of_lt {β : Type*} [LinearOrder β] (f : ι → β) {S : Finset ι}
+    (hS : S.Nonempty) {w : ι} (hw : w ∈ S) (hb : ∀ j ∈ S, j ≠ w → LexLt f w j) :
+    lexMin f hS = w :=
+  lexLt_unique f (lexMin_mem f hS) (fun _ hj hne => lexMin_lt f hS hj hne) hw hb
+
+/-- Strict value-priority relation: higher value wins, ties broken by smaller agent index. -/
+private abbrev ValBeats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
+  (θ j).value < (θ i).value ∨ ((θ j).value = (θ i).value ∧ i < j)
 
 /-- Unique `ValBeats`-maximum of a nonempty finset `S`. -/
-private noncomputable def topVal (θ : ι → AgentType (Fin T)) {S : Finset ι}
+private noncomputable abbrev topVal (θ : ι → AgentType (Fin T)) {S : Finset ι}
     (hS : S.Nonempty) : ι :=
-  Classical.choose (exists_topVal θ hS)
+  lexMin (fun j => -(θ j).value) hS
 
 private theorem topVal_mem (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty) :
     topVal θ hS ∈ S :=
-  (Classical.choose_spec (exists_topVal θ hS)).1
+  lexMin_mem _ hS
 
 private theorem topVal_beats (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty)
     {j : ι} (hj : j ∈ S) (hne : j ≠ topVal θ hS) : ValBeats θ (topVal θ hS) j :=
-  (Classical.choose_spec (exists_topVal θ hS)).2 j hj hne
+  (lexMin_lt (fun x => -(θ x).value) hS hj hne).imp neg_lt_neg_iff.mp
+    (And.imp (fun h => (neg_inj.mp h).symm) id)
 
 private theorem topVal_eq_of_beats (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty)
     {w : ι} (hw : w ∈ S) (hb : ∀ j ∈ S, j ≠ w → ValBeats θ w j) : topVal θ hS = w :=
-  topVal_unique (topVal_mem θ hS) (fun _ hj hne => topVal_beats θ hS hj hne) hw hb
+  lexMin_eq_of_lt (fun x => -(θ x).value) hS hw fun j hj hne =>
+    (hb j hj hne).imp neg_lt_neg (And.imp (fun h => (congrArg Neg.neg h).symm) id)
 
 private theorem value_le_topVal (θ : ι → AgentType (Fin T)) {S : Finset ι} (hS : S.Nonempty)
     {j : ι} (hj : j ∈ S) : (θ j).value ≤ (θ (topVal θ hS)).value := by
   rcases eq_or_ne j (topVal θ hS) with rfl | hne
   · exact le_rfl
-  · exact valBeats_le (topVal_beats θ hS hj hne)
+  · rcases topVal_beats θ hS hj hne with h | ⟨h, _⟩ <;> exact h.le
 
-/-- Strict earliest-arrival relation: strictly earlier arrival wins, ties broken by smaller index
-(independent of values and departures). -/
-private def ArrBefore (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
-  (θ i).arrival < (θ j).arrival ∨ ((θ i).arrival = (θ j).arrival ∧ i < j)
+/-- Strict earliest-arrival relation: earlier arrival wins, ties broken by smaller index. -/
+private abbrev ArrBefore (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
+  LexLt (fun x => (θ x).arrival) i j
 
-private theorem arrBefore_irrefl (θ : ι → AgentType (Fin T)) (i : ι) : ¬ ArrBefore θ i i := by
-  rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
-
-private theorem arrBefore_trans {θ : ι → AgentType (Fin T)} {i j k : ι}
-    (h1 : ArrBefore θ i j) (h2 : ArrBefore θ j k) : ArrBefore θ i k := by
-  rcases h1 with h1 | ⟨he1, hl1⟩ <;> rcases h2 with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h1.trans h2)
-  · exact Or.inl (he2 ▸ h1)
-  · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he1.trans he2, hl1.trans hl2⟩
-
-private theorem exists_firstArr (θ : ι → AgentType (Fin T)) {Q : Finset ι} (hQ : Q.Nonempty) :
-    ∃ w ∈ Q, ∀ j ∈ Q, j ≠ w → ArrBefore θ w j :=
-  exists_lex_min (fun j => (θ j).arrival) hQ
-
-private theorem firstArr_unique {θ : ι → AgentType (Fin T)} {Q : Finset ι} {w₁ w₂ : ι}
-    (hw₁ : w₁ ∈ Q) (h1 : ∀ j ∈ Q, j ≠ w₁ → ArrBefore θ w₁ j)
-    (hw₂ : w₂ ∈ Q) (h2 : ∀ j ∈ Q, j ≠ w₂ → ArrBefore θ w₂ j) : w₁ = w₂ := by
-  by_contra hne
-  exact arrBefore_irrefl θ w₁ (arrBefore_trans (h1 w₂ hw₂ (Ne.symm hne)) (h2 w₁ hw₁ hne))
-
-private noncomputable def firstArr (θ : ι → AgentType (Fin T)) {Q : Finset ι}
+private noncomputable abbrev firstArr (θ : ι → AgentType (Fin T)) {Q : Finset ι}
     (hQ : Q.Nonempty) : ι :=
-  Classical.choose (exists_firstArr θ hQ)
+  lexMin (fun j => (θ j).arrival) hQ
 
 private theorem firstArr_mem (θ : ι → AgentType (Fin T)) {Q : Finset ι} (hQ : Q.Nonempty) :
     firstArr θ hQ ∈ Q :=
-  (Classical.choose_spec (exists_firstArr θ hQ)).1
+  lexMin_mem _ hQ
 
 private theorem firstArr_before (θ : ι → AgentType (Fin T)) {Q : Finset ι} (hQ : Q.Nonempty)
     {j : ι} (hj : j ∈ Q) (hne : j ≠ firstArr θ hQ) : ArrBefore θ (firstArr θ hQ) j :=
-  (Classical.choose_spec (exists_firstArr θ hQ)).2 j hj hne
+  lexMin_lt _ hQ hj hne
 
 private theorem firstArr_eq_of_before (θ : ι → AgentType (Fin T)) {Q : Finset ι} (hQ : Q.Nonempty)
     {w : ι} (hw : w ∈ Q) (hb : ∀ j ∈ Q, j ≠ w → ArrBefore θ w j) : firstArr θ hQ = w :=
-  firstArr_unique (firstArr_mem θ hQ) (fun _ hj hne => firstArr_before θ hQ hj hne) hw hb
+  lexMin_eq_of_lt _ hQ hw hb
 
 /-- Maximum value among agents in `S` other than `w`, or `0` if `S.erase w` is empty. -/
 private noncomputable def maxOtherVal (θ : ι → AgentType (Fin T)) (S : Finset ι) (w : ι) : ℝ :=
@@ -358,6 +345,28 @@ private theorem transition_min_eq_of_singleton_before {θ : Fin 6 → AgentType 
     (Finset.card_le_card (hbefore _ hlt)).trans (by simp)
   omega
 
+/-- Shared evaluation of `naiveSecretaryPolicy` and `naiveSecretaryMechanism` from fixed cutoff
+period `τ`, top bidder `wStar`, and earliest post-cutoff qualifying bidder `w`. -/
+private theorem naiveSecretary_eval_eq {k : ℕ} (hk : 1 ≤ k) {θ : ι → AgentType (Fin T)}
+    {τ : Fin T} (htr : (transitionSet k θ).Nonempty) (hτ : (transitionSet k θ).min' htr = τ)
+    {wStar : ι} (htop : ∀ hS : (arrivedBy θ τ).Nonempty, topVal θ hS = wStar)
+    {p : ℝ} (hp : (θ wStar).value = p) {Q : Finset ι}
+    (hQ_eq : (Finset.univ.filter fun j => τ < (θ j).arrival ∧ p < (θ j).value) = Q)
+    (hQ : Q.Nonempty) {w : ι} (hfa : ∀ hQ' : Q.Nonempty, firstArr θ hQ' = w) (i : ι) :
+    (naiveSecretaryPolicy k).alloc θ i = (if i = w then some (θ i).arrival else none) ∧
+    (naiveSecretaryMechanism k).payment θ i = (if i = w then p else 0) := by
+  classical
+  subst hτ
+  have hval : (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value = p := by
+    rw [htop, hp]
+  have hfa' : firstArr θ (hQ_eq ▸ hQ) = w := by subst hQ_eq; exact hfa hQ
+  refine ⟨?_, ?_⟩
+  · simp only [naiveSecretaryPolicy, dite_eq_left hk, dite_eq_left htr]
+    rw [show (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value = p from hval,
+      dite_eq_left (hQ_eq ▸ hQ), hfa']
+  · simp only [naiveSecretaryMechanism, dite_eq_left hk, dite_eq_left htr, hval]
+    rw [dite_eq_left (hQ_eq ▸ hQ), hfa']
+
 /-- **Example 16.20** of [Parkes2007] (p. 426): with `N = 6` agents and cutoff `⌊6 / e⌋ = 2`,
 the naive fixed-cutoff secretary auction is not DSIC even under no early-arrival and no
 late-departure misreports. On types `(1, 7, 6), (3, 7, 2), (4, 8, 4), (6, 7, 8)` (plus two later
@@ -369,26 +378,19 @@ theorem naiveSecretary_not_isDSIC :
     ¬ (naiveSecretaryMechanism (ι := Fin 6) (T := 10) 2).IsDSIC := by
   classical
   have hfloor : ⌊(6 : ℝ) / Real.exp 1⌋₊ = 2 := by
-    rw [Nat.floor_eq_iff (by positivity)]
-    have hlo : (2.7182818283 : ℝ) < Real.exp 1 := Real.exp_one_gt_d9
-    have hhi : Real.exp 1 < (2.7182818286 : ℝ) := Real.exp_one_lt_d9
-    have hepos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
-    constructor
-    · rw [le_div_iff₀ hepos]; push_cast; linarith
-    · rw [div_lt_iff₀ hepos]; push_cast; linarith
+    have hlo := Real.exp_one_gt_d9
+    have hhi := Real.exp_one_lt_d9
+    have hepos := Real.exp_pos 1
+    exact (Nat.floor_eq_iff (by positivity)).mpr
+      ⟨(le_div_iff₀ hepos).mpr (by norm_num; linarith),
+       (div_lt_iff₀ hepos).mpr (by norm_num; linarith)⟩
   refine ⟨hfloor, fun hdsic => ?_⟩
   let θ_true : Fin 6 → AgentType (Fin 10) :=
-    ![⟨1, 7, 6, by decide, by norm_num⟩,
-      ⟨3, 7, 2, by decide, by norm_num⟩,
-      ⟨4, 8, 4, by decide, by norm_num⟩,
-      ⟨6, 7, 8, by decide, by norm_num⟩,
-      ⟨8, 9, 1, by decide, by norm_num⟩,
-      ⟨9, 9, 1, by decide, by norm_num⟩]
+    ![⟨1, 7, 6, by decide, by norm_num⟩, ⟨3, 7, 2, by decide, by norm_num⟩,
+      ⟨4, 8, 4, by decide, by norm_num⟩, ⟨6, 7, 8, by decide, by norm_num⟩,
+      ⟨8, 9, 1, by decide, by norm_num⟩, ⟨9, 9, 1, by decide, by norm_num⟩]
   let θ_delay : Fin 6 → AgentType (Fin 10) :=
     Function.update θ_true 0 ⟨5, 7, 6, by decide, by norm_num⟩
-  have hmis : (θ_true 0).IsValidMisreport (θ_delay 0) := by
-    simp [θ_true, θ_delay, AgentType.IsValidMisreport]
-  have hupd : Function.update θ_delay 0 (θ_true 0) = θ_true := by simp [θ_delay]
   have hS_true : arrivedBy θ_true 3 = {0, 1} := by
     ext j; fin_cases j <;> simp [arrivedBy, θ_true]
   obtain ⟨htr_true, hτ_true⟩ :=
@@ -399,37 +401,18 @@ theorem naiveSecretary_not_isDSIC :
       fin_cases j
       · exact Finset.mem_singleton_self 0
       all_goals (dsimp [θ_true] at hja; omega)
-  have htop_true :
-      ∀ hS : (arrivedBy θ_true 3).Nonempty, topVal θ_true hS = 0 := fun hS => by
-    apply topVal_eq_of_beats θ_true hS (by rw [hS_true]; simp)
-    intro j hj hne
-    rw [hS_true] at hj
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hj
-    rcases hj with rfl | rfl
-    · exact absurd rfl hne
-    · exact Or.inl (by simp [θ_true]; norm_num)
-  have hQ_true :
-      (Finset.univ.filter fun j : Fin 6 =>
-        (3 : Fin 10) < (θ_true j).arrival ∧ (6 : ℝ) < (θ_true j).value) = {3} := by
+  have hQ_true : (Finset.univ.filter fun j : Fin 6 =>
+      (3 : Fin 10) < (θ_true j).arrival ∧ (6 : ℝ) < (θ_true j).value) = {3} := by
     ext j; fin_cases j <;> simp [θ_true] <;> norm_num
-  have hfa_true : firstArr θ_true (Finset.singleton_nonempty (3 : Fin 6)) = 3 :=
-    firstArr_eq_of_before θ_true _ (Finset.mem_singleton_self 3) fun j hj hne =>
-      absurd (Finset.mem_singleton.mp hj) hne
-  have halloc_true_0 : (naiveSecretaryPolicy 2).alloc θ_true 0 = none := by
-    simp only [naiveSecretaryPolicy, show (1 : ℕ) ≤ 2 by decide, ↓reduceDIte, htr_true, hτ_true]
-    have hval : (θ_true (topVal θ_true
-        (hτ_true ▸ arrivedBy_nonempty_of_transition (by decide) htr_true))).value = 6 := by
-      rw [htop_true]; simp [θ_true]
-    simp only [hval, hQ_true, Finset.singleton_nonempty, ↓reduceDIte, hfa_true]
-    decide
-  have hpay_true_0 : (naiveSecretaryMechanism 2).payment θ_true 0 = 0 := by
-    simp only [naiveSecretaryMechanism, show (1 : ℕ) ≤ 2 by decide, ↓reduceDIte, htr_true, hτ_true]
-    have hval : (θ_true (topVal θ_true
-        (hτ_true ▸ arrivedBy_nonempty_of_transition (by decide) htr_true))).value = 6 := by
-      rw [htop_true]; simp [θ_true]
-    simp only [hval, hQ_true, Finset.singleton_nonempty, ↓reduceDIte, hfa_true]
-    simp
-  -- Delayed profile `θ_delay`: transition occurs at `t = 4` (agents 1 and 2, max value `4`).
+  obtain ⟨halloc_true_0, hpay_true_0⟩ :=
+    naiveSecretary_eval_eq (k := 2) (by decide) htr_true hτ_true (wStar := 0) (w := 3)
+      (fun hS => topVal_eq_of_beats θ_true hS (by rw [hS_true]; simp) fun j hj hne => by
+        rcases Finset.mem_insert.mp (hS_true ▸ hj) with rfl | hj1
+        · exact absurd rfl hne
+        · rw [Finset.mem_singleton] at hj1; subst hj1; exact Or.inl (by simp [θ_true]; norm_num))
+      (by simp [θ_true]) hQ_true ⟨3, Finset.mem_singleton_self 3⟩
+      (fun hQ => firstArr_eq_of_before θ_true hQ (Finset.mem_singleton_self 3) fun j hj hne =>
+        absurd (Finset.mem_singleton.mp hj) hne) 0
   have hS_del : arrivedBy θ_delay 4 = {1, 2} := by
     ext j; fin_cases j <;> simp [arrivedBy, θ_delay, θ_true]
   obtain ⟨htr_del, hτ_del⟩ := transition_min_eq_of_singleton_before (θ := θ_delay) (t := 4) (a := 1)
@@ -440,53 +423,30 @@ theorem naiveSecretary_not_isDSIC :
       · simp [θ_delay] at hja; omega
       · exact Finset.mem_singleton_self 1
       all_goals (simp [θ_delay, θ_true] at hja; omega)
-  have htop_del :
-      ∀ hS : (arrivedBy θ_delay 4).Nonempty, topVal θ_delay hS = 2 := fun hS => by
-    apply topVal_eq_of_beats θ_delay hS (by rw [hS_del]; simp)
-    intro j hj hne
-    rw [hS_del] at hj
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hj
-    rcases hj with rfl | rfl
-    · exact Or.inl (by simp [θ_delay, θ_true]; norm_num)
-    · exact absurd rfl hne
-  have hQ_del :
-      (Finset.univ.filter fun j : Fin 6 =>
-        (4 : Fin 10) < (θ_delay j).arrival ∧ (4 : ℝ) < (θ_delay j).value) = {0, 3} := by
+  have hQ_del : (Finset.univ.filter fun j : Fin 6 =>
+      (4 : Fin 10) < (θ_delay j).arrival ∧ (4 : ℝ) < (θ_delay j).value) = {0, 3} := by
     ext j; fin_cases j <;> simp [θ_delay, θ_true] <;> norm_num
-  have hfa_del :
-      ∀ hQ : ({0, 3} : Finset (Fin 6)).Nonempty, firstArr θ_delay hQ = 0 := fun hQ => by
-    apply firstArr_eq_of_before θ_delay hQ (by simp)
-    intro j hj hne
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hj
-    rcases hj with rfl | rfl
-    · exact absurd rfl hne
-    · exact Or.inl (by simp [θ_delay, θ_true])
-  have halloc_del_0 : (naiveSecretaryPolicy 2).alloc θ_delay 0 = some 5 := by
-    simp only [naiveSecretaryPolicy, show (1 : ℕ) ≤ 2 by decide, ↓reduceDIte, htr_del, hτ_del]
-    have hval : (θ_delay (topVal θ_delay
-        (hτ_del ▸ arrivedBy_nonempty_of_transition (by decide) htr_del))).value = 4 := by
-      rw [htop_del]; simp [θ_delay, θ_true]
-    simp only [hval, hQ_del, show ({0, 3} : Finset (Fin 6)).Nonempty from ⟨0, by simp⟩, ↓reduceDIte,
-      hfa_del]
-    simp [θ_delay]
-  have hpay_del_0 : (naiveSecretaryMechanism 2).payment θ_delay 0 = 4 := by
-    simp only [naiveSecretaryMechanism, show (1 : ℕ) ≤ 2 by decide, ↓reduceDIte, htr_del, hτ_del]
-    have hval : (θ_delay (topVal θ_delay
-        (hτ_del ▸ arrivedBy_nonempty_of_transition (by decide) htr_del))).value = 4 := by
-      rw [htop_del]; simp [θ_delay, θ_true]
-    simp only [hval, hQ_del, show ({0, 3} : Finset (Fin 6)).Nonempty from ⟨0, by simp⟩, ↓reduceDIte,
-      hfa_del]
-    simp
-  have hle := hdsic 0 θ_delay (θ_true 0) hmis
-  rw [hupd] at hle
-  have hpol : (naiveSecretaryMechanism (ι := Fin 6) (T := 10) 2).policy = naiveSecretaryPolicy 2 :=
-    rfl
+  obtain ⟨halloc_del_0, hpay_del_0⟩ :=
+    naiveSecretary_eval_eq (k := 2) (by decide) htr_del hτ_del (wStar := 2) (w := 0)
+      (fun hS => topVal_eq_of_beats θ_delay hS (by rw [hS_del]; simp) fun j hj hne => by
+        rcases Finset.mem_insert.mp (hS_del ▸ hj) with rfl | hj2
+        · exact Or.inl (by simp [θ_delay, θ_true]; norm_num)
+        · rw [Finset.mem_singleton] at hj2; subst hj2; exact absurd rfl hne)
+      (by simp [θ_delay, θ_true]) hQ_del ⟨0, by simp⟩
+      (fun hQ => firstArr_eq_of_before θ_delay hQ (by simp) fun j hj hne => by
+        rcases Finset.mem_insert.mp hj with rfl | hj3
+        · exact absurd rfl hne
+        · rw [Finset.mem_singleton] at hj3; subst hj3; exact Or.inl (by simp [θ_delay, θ_true])) 0
+  have hle := hdsic 0 θ_delay (θ_true 0) (by simp [θ_true, θ_delay, AgentType.IsValidMisreport])
+  rw [show Function.update θ_delay 0 (θ_true 0) = θ_true by simp [θ_delay]] at hle
+  have hpol : (naiveSecretaryMechanism (ι := Fin 6) (T := 10) 2).policy =
+      naiveSecretaryPolicy 2 := rfl
   have hu_true : (naiveSecretaryMechanism 2).utility 0 (θ_true 0) θ_true = 0 := by
-    rw [Mechanism.utility, hpol, halloc_true_0, hpay_true_0, AgentType.realizedValue_none, sub_self]
+    simp [Mechanism.utility, hpol, halloc_true_0, hpay_true_0, AgentType.realizedValue_none]
   have hu_del : (naiveSecretaryMechanism 2).utility 0 (θ_true 0) θ_delay = 2 := by
-    have hin : (θ_true 0).InWindow 5 := by simp [θ_true, AgentType.InWindow]
-    rw [Mechanism.utility, hpol, halloc_del_0, hpay_del_0,
-      AgentType.realizedValue_some_of_inWindow hin]
+    simp only [Mechanism.utility, hpol, halloc_del_0, hpay_del_0, ↓reduceIte, θ_delay,
+      Function.update_self]
+    rw [AgentType.realizedValue_some_of_inWindow (by simp [θ_true, AgentType.InWindow])]
     simp only [θ_true, Matrix.cons_val_zero]; norm_num
   linarith
 
@@ -815,6 +775,35 @@ private theorem transition_invariance_of_agree {k : ℕ} {t : Fin T} {θ θ' : �
     simpa only [ValBeats, hjeq, hwEq, wStar] using hb
   exact ⟨htr', hS', hτ', hSeq, htop', hwEq⟩
 
+/-- Shared accepting-phase outcome transfer across profiles agreeing through transition `τ`: if
+`w` arrives strictly after `τ`, meets `(θ wStar).value` in `θ'`, and precedes every other
+qualifying bidder in `θ'`, then `auction3Outcome k θ' = some (w, (θ' w).arrival, (θ wStar).value)`.
+-/
+private theorem auction3Outcome_accepting_of_agree {k : ℕ} {θ θ' : ι → AgentType (Fin T)}
+    (hk : 1 ≤ k) (htr : (transitionSet k θ).Nonempty)
+    (habs : ¬ (transitionSet k θ).min' htr ≤
+      (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).departure)
+    (hagree : ∀ j, (θ j).arrival ≤ (transitionSet k θ).min' htr ∨
+        (θ' j).arrival ≤ (transitionSet k θ).min' htr → θ j = θ' j)
+    {w : ι} (hτw : (transitionSet k θ).min' htr < (θ' w).arrival)
+    (hvw : (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value ≤ (θ' w).value)
+    (hbefore : ∀ j, (transitionSet k θ).min' htr < (θ' j).arrival →
+      (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value ≤ (θ' j).value →
+      j ≠ w → ArrBefore θ' w j) :
+    auction3Outcome k θ' =
+      some (w, (θ' w).arrival, (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value) := by
+  obtain ⟨htr', hS', hτ', _, htop', hwEq⟩ := transition_invariance_of_agree hk htr le_rfl hagree
+  have hwQ' : w ∈ Finset.univ.filter fun j =>
+      (transitionSet k θ).min' htr < (θ' j).arrival ∧
+        (θ' (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value ≤ (θ' j).value :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hτw, hwEq ▸ hvw⟩
+  have hfa' : firstArr θ' ⟨w, hwQ'⟩ = w :=
+    firstArr_eq_of_before θ' ⟨w, hwQ'⟩ hwQ' fun j hj hne => by
+      obtain ⟨hja, hjv⟩ := (Finset.mem_filter.mp hj).2
+      exact hbefore j hja (hwEq ▸ hjv) hne
+  simpa only [← hwEq] using auction3Outcome_eq_some_accepting hk htr' hτ' hS' htop'
+    (hwEq ▸ habs) ⟨w, hwQ'⟩ hfa'
+
 /-- Helper for causality: if `secretaryPolicy k` allocates to `i` at period `t` under `θ`, then
 any profile `θ'` agreeing with `θ` on arrivals `≤ t` also allocates to `i` at period `t`. -/
 private theorem secretaryPolicy_alloc_of_agree {k : ℕ} {t : Fin T} {θ θ' : ι → AgentType (Fin T)}
@@ -830,45 +819,29 @@ private theorem secretaryPolicy_alloc_of_agree {k : ℕ} {t : Fin T} {θ θ' : �
       rcases val with ⟨w, s, pay⟩
       simp only [ho] at h
       split_ifs at h with hi
-      subst hi
-      have hst : s = t := Option.some.inj h
-      subst hst
+      subst hi; rcases Option.some.inj h with rfl
       exact ⟨pay, rfl⟩
   obtain ⟨pay, hout⟩ := hout
   obtain ⟨hk, htr, hcase⟩ := auction3Outcome_eq_some_cases hout
-  set τ := (transitionSet k θ).min' htr
-  set hS := arrivedBy_nonempty_of_transition hk htr
-  set wStar := topVal θ hS
   rcases hcase with ⟨rfl, rfl, hpres, _⟩ | ⟨habs, hQ, rfl, ht_eq, _⟩
   · obtain ⟨htr', hS', hτ', _, htop', hwEq⟩ := transition_invariance_of_agree hk htr le_rfl hagree
     exact secretaryPolicy_alloc_eq_some
       (auction3Outcome_eq_some_transition hk htr' hτ' hS' htop' (hwEq ▸ hpres))
-  · have hiQ : firstArr θ hQ ∈ Finset.univ.filter fun j =>
-        τ < (θ j).arrival ∧ (θ wStar).value ≤ (θ j).value := firstArr_mem θ hQ
-    have hτlt : τ < t := ht_eq ▸ (Finset.mem_filter.mp hiQ).2.1
-    obtain ⟨htr', hS', hτ', _, htop', hwEq⟩ :=
-      transition_invariance_of_agree hk htr hτlt.le hagree
+  · have hiQ := Finset.mem_filter.mp (firstArr_mem θ hQ)
+    have hτlt : (transitionSet k θ).min' htr < t := ht_eq ▸ hiQ.2.1
     have hieq : θ (firstArr θ hQ) = θ' (firstArr θ hQ) := hagree _ (.inl ht_eq.symm.le)
-    have hiQ' : firstArr θ hQ ∈ Finset.univ.filter fun j =>
-        τ < (θ' j).arrival ∧ (θ' wStar).value ≤ (θ' j).value :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        hieq ▸ (Finset.mem_filter.mp hiQ).2.1,
-        hwEq ▸ hieq ▸ (Finset.mem_filter.mp hiQ).2.2⟩
-    have hQ' : (Finset.univ.filter fun j =>
-        τ < (θ' j).arrival ∧ (θ' wStar).value ≤ (θ' j).value).Nonempty := ⟨_, hiQ'⟩
-    have hfa' : firstArr θ' hQ' = firstArr θ hQ := by
-      apply firstArr_eq_of_before θ' hQ' hiQ'
-      intro j hj hne
-      rcases lt_or_ge t (θ' j).arrival with hgt | hle
-      · exact Or.inl (hieq ▸ ht_eq ▸ hgt)
-      · have hjeq := hagree j (.inr hle)
-        have hjQ : j ∈ Finset.univ.filter fun x =>
-            τ < (θ x).arrival ∧ (θ wStar).value ≤ (θ x).value :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            hjeq ▸ (Finset.mem_filter.mp hj).2.1,
-            hwEq ▸ hjeq ▸ (Finset.mem_filter.mp hj).2.2⟩
-        simpa only [ArrBefore, hieq, hjeq] using firstArr_before θ hQ hjQ hne
-    have hout' := auction3Outcome_eq_some_accepting hk htr' hτ' hS' htop' (hwEq ▸ habs) hQ' hfa'
+    have hout' := auction3Outcome_accepting_of_agree hk htr habs
+      (fun j hj => hagree j (hj.elim (fun h => .inl (h.trans hτlt.le))
+        (fun h => .inr (h.trans hτlt.le))))
+      (hieq ▸ hiQ.2.1) (hieq ▸ hiQ.2.2) fun j hja hjv hne => by
+        rcases lt_or_ge t (θ' j).arrival with hgt | hle
+        · exact Or.inl (show (θ' (firstArr θ hQ)).arrival < (θ' j).arrival from hieq ▸ ht_eq ▸ hgt)
+        · have hjeq := hagree j (.inr hle)
+          have hjQ : j ∈ Finset.univ.filter fun x =>
+              (transitionSet k θ).min' htr < (θ x).arrival ∧
+                (θ (topVal θ (arrivedBy_nonempty_of_transition hk htr))).value ≤ (θ x).value :=
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hjeq ▸ hja, hjeq ▸ hjv⟩
+          simpa only [ArrBefore, LexLt, hieq, hjeq] using firstArr_before θ hQ hjQ hne
     have hres := secretaryPolicy_alloc_eq_some hout'
     rwa [← hieq, ← ht_eq] at hres
 
@@ -983,132 +956,92 @@ theorem secretaryMechanism_isDSICNoEarlyArrival (k : ℕ) :
   set θ_t := Function.update θ i θ_true
   have hir_true : 0 ≤ (secretaryMechanism k).utility i θ_true θ_t := by
     simpa only [θ_t, Function.update_self] using secretaryMechanism_isIR (ι := ι) (T := T) k i θ_t
-  -- Shared transition-win step when `θ_true` arrives by `τ_rep` and stays through `τ_rep`.
-  have hwin_at_trans :
-      ∀ (hk : 1 ≤ k) (htr : (transitionSet k θ).Nonempty) (pay_rep : ℝ),
-        θ_true.arrival ≤ (transitionSet k θ).min' htr →
-        (transitionSet k θ).min' htr ≤ θ_true.departure →
-        (∀ j ∈ arrivedBy θ ((transitionSet k θ).min' htr), j ≠ i → (θ j).value ≤ pay_rep) →
-        0 ≤ pay_rep →
-        θ_true.value - pay_rep ≤ (secretaryMechanism k).utility i θ_true θ_t := by
+  have hwin_at_trans : ∀ (hk : 1 ≤ k) (htr : (transitionSet k θ).Nonempty) (pay_rep : ℝ),
+      θ_true.arrival ≤ (transitionSet k θ).min' htr →
+      (transitionSet k θ).min' htr ≤ θ_true.departure →
+      (∀ j ∈ arrivedBy θ ((transitionSet k θ).min' htr), j ≠ i → (θ j).value ≤ pay_rep) →
+      0 ≤ pay_rep → θ_true.value - pay_rep ≤ (secretaryMechanism k).utility i θ_true θ_t := by
     intro hk htr pay_rep ha_le_τ hτ_le_d hbound hpay_nonneg
     obtain ⟨htr', hτ'_le⟩ := transition_le_of_arrival_le (k := k) (θ := θ) (i := i) ha htr
     set τ' := (transitionSet k θ_t).min' htr'
-    have ha_le_τ' : θ_true.arrival ≤ τ' := arrival_le_transition_of_le htr ha_le_τ htr'
-    have hS' : (arrivedBy θ_t τ').Nonempty := arrivedBy_nonempty_of_transition hk htr'
-    have hq_le : maxOtherVal θ_t (arrivedBy θ_t τ') i ≤ pay_rep := by
-      rw [maxOtherVal_le_iff hpay_nonneg]
-      intro j hj hne
-      have hja : (θ j).arrival ≤ (transitionSet k θ).min' htr := by
-        have := (Finset.mem_filter.mp hj).2
-        simp only [θ_t, Function.update_of_ne hne] at this
-        exact this.trans hτ'_le
-      simpa only [θ_t, Function.update_of_ne hne] using
-        hbound j (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hja⟩) hne
-    rcases le_or_gt θ_true.value (maxOtherVal θ_t (arrivedBy θ_t τ') i) with hv_le | hv_gt
+    have hq_le : maxOtherVal θ_t (arrivedBy θ_t τ') i ≤ pay_rep :=
+      (maxOtherVal_le_iff hpay_nonneg).mpr fun j hj hne => by
+        simpa only [θ_t, Function.update_of_ne hne] using hbound j (Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, by simpa only [θ_t, Function.update_of_ne hne] using
+            (Finset.mem_filter.mp hj).2.trans hτ'_le⟩) hne
+    rcases le_or_gt θ_true.value (maxOtherVal θ_t (arrivedBy θ_t τ') i) with _ | hv_gt
     · linarith
-    · have hiS' : i ∈ arrivedBy θ_t τ' :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa only [θ_t, Function.update_self]⟩
-      have htop' : topVal θ_t hS' = i := by
-        apply topVal_eq_of_beats θ_t hS' hiS'
-        intro j hj hne
-        exact Or.inl (by
-          simpa only [θ_t, Function.update_self] using
-            (value_le_maxOtherVal hj hne).trans_lt hv_gt)
-      have hpres' : τ' ≤ (θ_t i).departure := by
-        simpa only [θ_t, Function.update_self] using hτ'_le.trans hτ_le_d
-      have hout' := auction3Outcome_eq_some_transition hk htr' rfl hS' htop' hpres'
-      have hu' : (secretaryMechanism k).utility i θ_true θ_t =
-          θ_true.value - maxOtherVal θ_t (arrivedBy θ_t τ') i := by
-        rw [Mechanism.utility, show (secretaryMechanism k).policy = secretaryPolicy k from rfl,
-          secretaryPolicy_alloc_eq_some hout', secretaryMechanism_payment_eq hout',
-          AgentType.realizedValue_some_of_inWindow ⟨ha_le_τ', hτ'_le.trans hτ_le_d⟩]
+    · have ha_le_τ' := arrival_le_transition_of_le htr ha_le_τ htr'
+      have htop' : topVal θ_t (arrivedBy_nonempty_of_transition hk htr') = i :=
+        topVal_eq_of_beats θ_t _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          by simpa only [θ_t, Function.update_self]⟩) fun j hj hne => Or.inl
+            (by simpa only [θ_t, Function.update_self] using
+              (value_le_maxOtherVal hj hne).trans_lt hv_gt)
+      have hout' := auction3Outcome_eq_some_transition hk htr' rfl
+        (arrivedBy_nonempty_of_transition hk htr') htop'
+        (by simpa only [θ_t, Function.update_self] using hτ'_le.trans hτ_le_d)
+      rw [Mechanism.utility, show (secretaryMechanism k).policy = secretaryPolicy k from rfl,
+        secretaryPolicy_alloc_eq_some hout', secretaryMechanism_payment_eq hout',
+        AgentType.realizedValue_some_of_inWindow ⟨ha_le_τ', hτ'_le.trans hτ_le_d⟩]
       linarith
   cases ho : auction3Outcome k θ with
   | none =>
-    conv_lhs => simp only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho,
-      AgentType.realizedValue_none, sub_self]
-    exact hir_true
+    simpa only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho,
+      AgentType.realizedValue_none, sub_self] using hir_true
   | some val =>
     rcases val with ⟨w, t_rep, pay_rep⟩
     by_cases hiw : i = w
-    · subst hiw
-      by_cases hin : θ_true.InWindow t_rep
-      · conv_lhs =>
-          simp only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, ↓reduceIte,
-            AgentType.realizedValue_some_of_inWindow hin]
-        obtain ⟨hk, htr, hcase⟩ := auction3Outcome_eq_some_cases ho
-        set τ := (transitionSet k θ).min' htr
-        set hS := arrivedBy_nonempty_of_transition hk htr
-        set wStar := topVal θ hS
-        rcases hcase with ⟨rfl, rfl, _, rfl⟩ | ⟨habs, hQ, rfl, ht_eq, rfl⟩
-        · -- Case 1: transition win at `τ`
-          have hi_arr : (θ wStar).arrival ≤ τ := (Finset.mem_filter.mp (topVal_mem θ hS)).2
-          exact hwin_at_trans hk htr _ (ha.trans hi_arr) hin.2
-            (fun j hj hne => value_le_maxOtherVal hj hne) (maxOtherVal_nonneg _ _ _)
-        · -- Case 2: accepting-phase win at `t_rep = (θ w).arrival > τ`
-          have hiQ : firstArr θ hQ ∈ Finset.univ.filter fun j =>
-              τ < (θ j).arrival ∧ (θ wStar).value ≤ (θ j).value := firstArr_mem θ hQ
-          have hτ_lt_a : τ < (θ (firstArr θ hQ)).arrival := (Finset.mem_filter.mp hiQ).2.1
-          rcases le_or_gt θ_true.arrival τ with ha_le_τ | hτ_lt_true
-          · exact hwin_at_trans hk htr _ ha_le_τ (hτ_lt_a.le.trans (ht_eq ▸ hin.2))
-              (fun j hj _ => value_le_topVal θ hS hj) (θ wStar).value_nonneg
-          · have hagree : ∀ j, (θ j).arrival ≤ τ ∨ (θ_t j).arrival ≤ τ → θ j = θ_t j := by
-              intro j hj
+    swap
+    · simpa only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, hiw, ↓reduceIte,
+        AgentType.realizedValue_none, sub_self] using hir_true
+    subst hiw
+    by_cases hin : θ_true.InWindow t_rep
+    swap
+    · have hpay_nonneg : 0 ≤ pay_rep := by
+        simpa only [secretaryMechanism, ho, ↓reduceIte] using secretaryMechanism_isNPT k i θ
+      conv_lhs =>
+        simp only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, ↓reduceIte,
+          AgentType.realizedValue_some_of_not_inWindow hin, zero_sub]
+      linarith
+    suffices hgoal : θ_true.value - pay_rep ≤ (secretaryMechanism k).utility i θ_true θ_t by
+      simpa only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, ↓reduceIte,
+        AgentType.realizedValue_some_of_inWindow hin] using hgoal
+    obtain ⟨hk, htr, hcase⟩ := auction3Outcome_eq_some_cases ho
+    set τ := (transitionSet k θ).min' htr
+    set hS := arrivedBy_nonempty_of_transition hk htr
+    set wStar := topVal θ hS
+    rcases hcase with ⟨rfl, rfl, _, rfl⟩ | ⟨habs, hQ, rfl, ht_eq, rfl⟩
+    · exact hwin_at_trans hk htr _ (ha.trans (Finset.mem_filter.mp (topVal_mem θ hS)).2) hin.2
+        (fun _ hj hne => value_le_maxOtherVal hj hne) (maxOtherVal_nonneg _ _ _)
+    · have hτ_lt_a : τ < (θ (firstArr θ hQ)).arrival :=
+        (Finset.mem_filter.mp (firstArr_mem θ hQ)).2.1
+      rcases le_or_gt θ_true.arrival τ with ha_le_τ | hτ_lt_true
+      · exact hwin_at_trans hk htr _ ha_le_τ (hτ_lt_a.le.trans (ht_eq ▸ hin.2))
+          (fun _ hj _ => value_le_topVal θ hS hj) (θ wStar).value_nonneg
+      · rcases lt_or_ge θ_true.value (θ wStar).value with _ | hv_ge
+        · linarith
+        · have hagree : ∀ j, (θ j).arrival ≤ τ ∨ (θ_t j).arrival ≤ τ → θ j = θ_t j :=
+            fun j hj => by
               rcases eq_or_ne j (firstArr θ hQ) with rfl | hne
-              · rcases hj with h | h
-                · exact absurd h (not_le_of_gt hτ_lt_a)
-                · simp only [θ_t, Function.update_self] at h
-                  exact absurd h (not_le_of_gt hτ_lt_true)
+              · exact absurd (hj.elim (not_le_of_gt hτ_lt_a)
+                  (by simpa only [θ_t, Function.update_self] using not_le_of_gt hτ_lt_true)) id
               · simp [θ_t, Function.update_of_ne hne]
-            obtain ⟨htr', hS', hτ', _, htop', hwEq_raw⟩ :=
-              transition_invariance_of_agree hk htr le_rfl hagree
-            have hwEq : θ wStar = θ_t wStar := hwEq_raw
-            rcases lt_or_ge θ_true.value (θ wStar).value with hv_lt | hv_ge
-            · linarith
-            · have hiQ' : firstArr θ hQ ∈ Finset.univ.filter fun j =>
-                  τ < (θ_t j).arrival ∧ (θ_t wStar).value ≤ (θ_t j).value :=
-                Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-                  by simpa only [θ_t, Function.update_self] using hτ_lt_true,
-                  by simpa only [← hwEq, θ_t, Function.update_self] using hv_ge⟩
-              have hQ' : (Finset.univ.filter fun j =>
-                  τ < (θ_t j).arrival ∧ (θ_t wStar).value ≤ (θ_t j).value).Nonempty := ⟨_, hiQ'⟩
-              have hfa' : firstArr θ_t hQ' = firstArr θ hQ := by
-                apply firstArr_eq_of_before θ_t hQ' hiQ'
-                intro j hj hne
-                have hjQ : j ∈ Finset.univ.filter fun x =>
-                    τ < (θ x).arrival ∧ (θ wStar).value ≤ (θ x).value := by
-                  have := (Finset.mem_filter.mp hj).2
-                  simp only [← hwEq, θ_t, Function.update_of_ne hne] at this
-                  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, this⟩
-                have hb := firstArr_before θ hQ hjQ hne
-                simp only [ArrBefore, θ_t, Function.update_self, Function.update_of_ne hne]
-                rcases hb with hlt | ⟨heq, hji⟩
-                · exact Or.inl (lt_of_le_of_lt ha hlt)
-                · rcases lt_or_eq_of_le ha with hlt | heqa
-                  · exact Or.inl (heq ▸ hlt)
-                  · exact Or.inr ⟨heqa.trans heq, hji⟩
-              have hout' := auction3Outcome_eq_some_accepting hk htr' hτ' hS' htop'
-                (hwEq ▸ habs) hQ' hfa'
-              have hu' : (secretaryMechanism k).utility (firstArr θ hQ) θ_true θ_t =
-                  θ_true.value - (θ wStar).value := by
-                rw [Mechanism.utility,
-                  show (secretaryMechanism k).policy = secretaryPolicy k from rfl,
-                  secretaryPolicy_alloc_eq_some hout', secretaryMechanism_payment_eq hout']
-                simp only [← hwEq_raw, θ_t, Function.update_self,
-                  AgentType.realizedValue_some_of_inWindow ⟨le_rfl, θ_true.arrival_le_departure⟩]
-                rfl
-              linarith
-      · have hpay_nonneg : 0 ≤ pay_rep := by
-          have := secretaryMechanism_isNPT k i θ
-          simpa only [secretaryMechanism, ho, ↓reduceIte] using this
-        conv_lhs =>
-          simp only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, ↓reduceIte,
-            AgentType.realizedValue_some_of_not_inWindow hin, zero_sub]
-        linarith
-    · conv_lhs => simp only [Mechanism.utility, secretaryMechanism, secretaryPolicy, ho, hiw,
-        ↓reduceIte, AgentType.realizedValue_none, sub_self]
-      exact hir_true
+          have hout' := auction3Outcome_accepting_of_agree hk htr habs hagree (w := firstArr θ hQ)
+            (by simpa only [θ_t, Function.update_self] using hτ_lt_true)
+            (by simpa only [θ_t, Function.update_self] using hv_ge) fun j hja hjv hne => by
+              have hjQ : j ∈ Finset.univ.filter fun x =>
+                  τ < (θ x).arrival ∧ (θ wStar).value ≤ (θ x).value :=
+                Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+                  simpa only [θ_t, Function.update_of_ne hne] using And.intro hja hjv⟩
+              simp only [ArrBefore, LexLt, θ_t, Function.update_self, Function.update_of_ne hne]
+              rcases firstArr_before θ hQ hjQ hne with hlt | ⟨heq, hji⟩
+              · exact Or.inl (lt_of_le_of_lt ha hlt)
+              · exact ha.lt_or_eq.elim (fun hlt => Or.inl (by dsimp only at heq; rwa [← heq]))
+                  fun heqa => Or.inr ⟨heqa.trans heq, hji⟩
+          rw [Mechanism.utility, show (secretaryMechanism k).policy = secretaryPolicy k from rfl,
+            secretaryPolicy_alloc_eq_some hout', secretaryMechanism_payment_eq hout']
+          simp only [θ_t, Function.update_self,
+            AgentType.realizedValue_some_of_inWindow ⟨le_rfl, θ_true.arrival_le_departure⟩, le_rfl]
 
 /-- `Auction 3` is online-monotone (`Policy.IsMonotone`). -/
 theorem secretaryPolicy_isMonotone (k : ℕ) : (secretaryPolicy (ι := ι) (T := T) k).IsMonotone :=
@@ -1309,20 +1242,14 @@ private theorem wins_cutoffRule_succ_iff {N k : ℕ} (σ : Equiv.Perm (Fin N)) :
         | succ m' =>
           simp only [Option.map_eq_some_iff, Nat.succ.injEq, exists_eq_right, ih, List.length_cons,
             List.getElem_cons_succ, Nat.succ_lt_succ_iff]
-          constructor
-          · rintro ⟨hm', hkm', hxm', hprev⟩
-            refine ⟨hm', by omega, hxm', fun j hj => ?_⟩
+          exact ⟨fun ⟨hm', hkm', hxm', hprev⟩ => ⟨hm', by omega, hxm', fun j hj => by
             cases j with
             | zero => exact fun h => hnow ⟨by omega, h.2⟩
-            | succ j' =>
-              have h1 := hprev j' (Nat.lt_of_succ_lt_succ hj)
-              simpa only [show past.length + (j' + 1) = past.length + 1 + j' by omega,
-                List.getElem_cons_succ] using h1
-          · rintro ⟨hm', hkm', hxm', hprev⟩
-            refine ⟨hm', by omega, hxm', fun j hj => ?_⟩
-            have h1 := hprev (j + 1) (Nat.succ_lt_succ hj)
-            simpa only [show past.length + 1 + j = past.length + (j + 1) by omega,
-              List.getElem_cons_succ] using h1
+            | succ j' => simpa only [show past.length + (j' + 1) = past.length + 1 + j' by omega,
+                List.getElem_cons_succ] using hprev j' (Nat.lt_of_succ_lt_succ hj)⟩,
+            fun ⟨hm', hkm', hxm', hprev⟩ => ⟨hm', by omega, hxm', fun j hj => by
+              simpa only [show past.length + 1 + j = past.length + (j + 1) by omega,
+                List.getElem_cons_succ] using hprev (j + 1) (Nat.succ_lt_succ hj)⟩⟩
   simp only [Wins, hstop, List.length_nil, zero_add, relRanks, List.length_ofFn,
     List.getElem_ofFn]
   constructor
@@ -1404,6 +1331,59 @@ private theorem card_div_mul_le_avg {N : ℕ} (E : Finset (Equiv.Perm (Fin N)))
   simpa using Finset.card_filter_mul_le_sum Finset.univ (· ∈ E) f (fun σ _ => hf σ)
     fun σ _ => hE σ
 
+/-- Shared transition-phase outcome for `randomOrderProfile` when `wStar` is the best-valued agent
+in `prefixFinset N k` and remains present at transition `a (k - 1)`. -/
+private theorem randomOrder_transition_outcome {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k ≤ N)
+    {a d : Fin N → Fin T} (ha : StrictMono a) (had : ∀ i, a i ≤ d i)
+    {v : Fin N → ℝ} (hv_mono : StrictMono v) (hv : ∀ j, 0 ≤ v j) (σ : Equiv.Perm (Fin N))
+    {wStar : Fin N} (hwStar : wStar ∈ prefixFinset N k)
+    (hmax : ∀ j ∈ prefixFinset N k, σ j ≤ σ wStar)
+    (hpres : a ⟨k - 1, by omega⟩ ≤ d wStar) :
+    auction3Outcome k (randomOrderProfile a d had v hv σ) =
+      some (wStar, a ⟨k - 1, by omega⟩,
+        maxOtherVal (randomOrderProfile a d had v hv σ)
+          (arrivedBy (randomOrderProfile a d had v hv σ) (a ⟨k - 1, by omega⟩)) wStar) := by
+  obtain ⟨htr, hτ_eq, hSeq⟩ := transition_of_strictMono hk1 hkN ha had hv σ
+  have hSθ : (arrivedBy (randomOrderProfile a d had v hv σ) (a ⟨k - 1, by omega⟩)).Nonempty :=
+    hSeq.symm ▸ ⟨wStar, hwStar⟩
+  have htop := topVal_randomOrderProfile hv_mono hSθ (hSeq.symm ▸ hwStar) fun j hj =>
+    hmax j (hSeq ▸ hj)
+  exact auction3Outcome_eq_some_transition hk1 htr hτ_eq hSθ htop hpres
+
+/-- Shared accepting-phase outcome for `randomOrderProfile` when the best learning-phase bidder
+`wStar` has departed by `a (k - 1)` and some post-cutoff agent beats `wStar`. -/
+private theorem randomOrder_accepting_outcome {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k ≤ N)
+    {a d : Fin N → Fin T} (ha : StrictMono a) (had : ∀ i, a i ≤ d i)
+    {v : Fin N → ℝ} (hv_mono : StrictMono v) (hv : ∀ j, 0 ≤ v j) (σ : Equiv.Perm (Fin N))
+    {wStar : Fin N} (hwStar : wStar ∈ prefixFinset N k)
+    (hmax : ∀ j ∈ prefixFinset N k, σ j ≤ σ wStar)
+    (habs : ¬ a ⟨k - 1, by omega⟩ ≤ d wStar)
+    {x : Fin N} (hxk : k ≤ x.val) (hxval : σ wStar ≤ σ x) :
+    ∃ (hQ : (Finset.univ.filter fun j =>
+        a ⟨k - 1, by omega⟩ < (randomOrderProfile a d had v hv σ j).arrival ∧
+          (randomOrderProfile a d had v hv σ wStar).value ≤
+            (randomOrderProfile a d had v hv σ j).value).Nonempty),
+      x ∈ Finset.univ.filter (fun j =>
+        a ⟨k - 1, by omega⟩ < (randomOrderProfile a d had v hv σ j).arrival ∧
+          (randomOrderProfile a d had v hv σ wStar).value ≤
+            (randomOrderProfile a d had v hv σ j).value) ∧
+      auction3Outcome k (randomOrderProfile a d had v hv σ) =
+        some (firstArr (randomOrderProfile a d had v hv σ) hQ,
+          (randomOrderProfile a d had v hv σ
+            (firstArr (randomOrderProfile a d had v hv σ) hQ)).arrival, v (σ wStar)) := by
+  obtain ⟨htr, hτ_eq, hSeq⟩ := transition_of_strictMono hk1 hkN ha had hv σ
+  have hSθ : (arrivedBy (randomOrderProfile a d had v hv σ) (a ⟨k - 1, by omega⟩)).Nonempty :=
+    hSeq.symm ▸ ⟨wStar, hwStar⟩
+  have htop := topVal_randomOrderProfile hv_mono hSθ (hSeq.symm ▸ hwStar) fun j hj =>
+    hmax j (hSeq ▸ hj)
+  have hxQ : x ∈ Finset.univ.filter fun j =>
+      a ⟨k - 1, by omega⟩ < (randomOrderProfile a d had v hv σ j).arrival ∧
+        (randomOrderProfile a d had v hv σ wStar).value ≤
+          (randomOrderProfile a d had v hv σ j).value :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      ha (Fin.lt_def.mpr (by change k - 1 < _; omega)), hv_mono.monotone hxval⟩
+  exact ⟨⟨x, hxQ⟩, hxQ, auction3Outcome_eq_some_accepting hk1 htr hτ_eq hSθ htop habs ⟨x, hxQ⟩ rfl⟩
+
 /-- Exact finite-`N` random-ordering efficiency bound for `Auction 3` with cutoff `1 ≤ k < N`
 ([Parkes2007], §16.3.3, Theorem 16.23): for any `N` distinct nonnegative values (`StrictMono v`)
 and `N` strictly ordered arrival windows, expected welfare is at least
@@ -1416,33 +1396,18 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
   classical
   set top : Fin N := ⟨N - 1, by omega⟩
   have hle_top : ∀ x : Fin N, x ≤ top := fun x => Fin.le_def.mpr (Nat.le_sub_one_of_lt x.isLt)
-  set vmax : ℝ := v top
-  have hvmax : 0 ≤ vmax := hv _
-  set kIdx : Fin N := ⟨k - 1, by omega⟩
-  set τ : Fin T := a kIdx
+  set τ : Fin T := a ⟨k - 1, by omega⟩
   set S : Finset (Fin N) := prefixFinset N k
   have hS_ne : S.Nonempty := Finset.card_pos.mp (by rw [card_prefixFinset hkN.le]; omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
-  -- `prefMax σ`: the learning-phase position holding the best value under `σ`.
   let prefMax (σ : Equiv.Perm (Fin N)) : Fin N :=
-    Classical.choose (Finset.exists_max_image S (fun x => σ x) hS_ne)
-  have hprefMax_mem : ∀ σ : Equiv.Perm (Fin N), prefMax σ ∈ S := fun σ =>
-    (Classical.choose_spec (Finset.exists_max_image S (fun x => σ x) hS_ne)).1
-  have hprefMax_max : ∀ (σ : Equiv.Perm (Fin N)), ∀ j ∈ S, σ j ≤ σ (prefMax σ) := fun σ =>
-    (Classical.choose_spec (Finset.exists_max_image S (fun x => σ x) hS_ne)).2
-  have hprefMax_eq : ∀ (σ : Equiv.Perm (Fin N)) (w : Fin N), w ∈ S →
-      (∀ j ∈ S, σ j ≤ σ w) → prefMax σ = w :=
-    fun σ w hw hle => σ.injective (le_antisymm (hle _ (hprefMax_mem σ)) (hprefMax_max σ w hw))
-  -- The auction allocates the best value when it arrives in the learning phase and is present at
-  -- the transition (`EvA`), or when the classical secretary rule wins (`EvW`) while the best
-  -- learning-phase bidder has departed (`EvB`).
-  let EvW : Finset (Equiv.Perm (Fin N)) :=
-    Finset.univ.filter fun σ => Wins (cutoffRule (k + 1)) σ
-  let EvA : Finset (Equiv.Perm (Fin N)) := Finset.univ.filter fun σ => σ.symm top ∈ P
-  let EvB : Finset (Equiv.Perm (Fin N)) := EvW.filter fun σ => prefMax σ ∈ Q
-  -- On `EvW` the best value arrives after the learning phase, and every earlier arrival is beaten
-  -- by some learning-phase value.
+    (Finset.exists_max_image S (fun x => σ x) hS_ne).choose
+  have hpm_spec : ∀ σ, prefMax σ ∈ S ∧ ∀ j ∈ S, σ j ≤ σ (prefMax σ) :=
+    fun σ => (Finset.exists_max_image S (fun x => σ x) hS_ne).choose_spec
+  let EvW := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => Wins (cutoffRule (k + 1)) σ
+  let EvA := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm top ∈ P
+  let EvB := EvW.filter fun σ => prefMax σ ∈ Q
   have hwins : ∀ σ ∈ EvW, k ≤ (σ.symm top).val ∧ ∀ j : Fin N, k ≤ j.val → j < σ.symm top →
       ∃ l : Fin N, l.val < k ∧ σ j < σ l := fun σ hσ => by
     obtain ⟨i, hki, hmax, hdom⟩ := (wins_cutoffRule_succ_iff σ).mp (Finset.mem_filter.mp hσ).2
@@ -1451,265 +1416,188 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
     exact ⟨hki, hdom⟩
   have hdisj : Disjoint EvA EvB := Finset.disjoint_left.mpr fun σ hA hB => by
     have := (hwins σ (Finset.mem_filter.mp hB).1).1
-    have := (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2).1).2
-    omega
-  have hwin_ge : ∀ σ ∈ EvA ∪ EvB,
-      vmax ≤ welfare (randomOrderProfile a d had v hv σ)
-        ((secretaryPolicy k).alloc (randomOrderProfile a d had v hv σ)) := by
-    intro σ hσ
+    have := (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2).1).2; omega
+  have hwin_ge : ∀ σ ∈ EvA ∪ EvB, v top ≤ welfare (randomOrderProfile a d had v hv σ)
+      ((secretaryPolicy k).alloc (randomOrderProfile a d had v hv σ)) := fun σ hσ => by
     set θ := randomOrderProfile a d had v hv σ
-    obtain ⟨htr, hτ_eq, hSeq⟩ := transition_of_strictMono hk1 hkN.le ha had hv σ
-    have hSθ : (arrivedBy θ τ).Nonempty := hSeq.symm ▸ hS_ne
-    have htop_eq : topVal θ hSθ = prefMax σ :=
-      topVal_randomOrderProfile hv_mono hSθ (hSeq.symm ▸ hprefMax_mem σ) fun j hj =>
-        hprefMax_max σ j (by dsimp only [S]; rw [← hSeq]; exact hj)
-    -- Welfare is `vmax` once the best-valued agent `σ.symm top` is allocated.
-    have hwel : ∀ t, (secretaryPolicy k).alloc θ (σ.symm top) = some t →
-        vmax ≤ welfare θ ((secretaryPolicy k).alloc θ) := fun t halloc => by
-      have hrv : (θ (σ.symm top)).realizedValue ((secretaryPolicy k).alloc θ (σ.symm top)) =
-          vmax := by
-        rw [halloc, AgentType.realizedValue_some_of_inWindow
-          ((secretaryPolicy k).alloc_in_window θ _ t halloc)]
-        simp [θ, randomOrderProfile, vmax]
-      exact hrv ▸ Finset.single_le_sum (fun j _ => (θ j).realizedValue_nonneg _)
-        (Finset.mem_univ _)
+    have hwel : ∀ {t pay}, auction3Outcome k θ = some (σ.symm top, t, pay) →
+        v top ≤ welfare θ ((secretaryPolicy k).alloc θ) := fun hout => by
+      have ha_eq := secretaryPolicy_alloc_eq_some hout
+      exact (show (θ (σ.symm top)).realizedValue ((secretaryPolicy k).alloc θ (σ.symm top)) =
+        v top by rw [ha_eq, AgentType.realizedValue_some_of_inWindow
+          ((secretaryPolicy k).alloc_in_window θ _ _ ha_eq)]; simp [θ, randomOrderProfile]) ▸
+        Finset.single_le_sum (fun j _ => (θ j).realizedValue_nonneg _) (Finset.mem_univ _)
     rcases Finset.mem_union.mp hσ with hA | hB
     · have hiP : σ.symm top ∈ P := (Finset.mem_filter.mp hA).2
-      have hpm : prefMax σ = σ.symm top := hprefMax_eq σ _ (Finset.mem_filter.mp hiP).1
-        fun j _ => by simpa only [Equiv.apply_symm_apply] using hle_top (σ j)
-      exact hwel _ (secretaryPolicy_alloc_eq_some (auction3Outcome_eq_some_transition hk1 htr
-        hτ_eq hSθ (htop_eq.trans hpm) (Finset.mem_filter.mp hiP).2))
+      exact hwel (randomOrder_transition_outcome hk1 hkN.le ha had hv_mono hv σ
+        (Finset.mem_filter.mp hiP).1 (fun j _ => by
+          simpa only [Equiv.apply_symm_apply] using hle_top (σ j)) (Finset.mem_filter.mp hiP).2)
     · obtain ⟨hWins, hpmQ⟩ := Finset.mem_filter.mp hB
       obtain ⟨hki, hdom⟩ := hwins σ hWins
-      have habs : ¬ τ ≤ (θ (prefMax σ)).departure := (Finset.mem_filter.mp hpmQ).2
-      have hiQ_mem : σ.symm top ∈ Finset.univ.filter fun j =>
-          τ < (θ j).arrival ∧ (θ (prefMax σ)).value ≤ (θ j).value :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha (Fin.lt_def.mpr (by change k - 1 < _; omega)),
-          by simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using
-            hv_mono.monotone (hle_top (σ (prefMax σ)))⟩
-      have hQ_ne : (Finset.univ.filter fun j =>
-          τ < (θ j).arrival ∧ (θ (prefMax σ)).value ≤ (θ j).value).Nonempty := ⟨_, hiQ_mem⟩
-      have hfa : firstArr θ hQ_ne = σ.symm top := by
-        refine firstArr_eq_of_before θ hQ_ne hiQ_mem fun j hj hne => ?_
-        obtain ⟨hj_arr, hj_val⟩ := (Finset.mem_filter.mp hj).2
-        have hkj : k ≤ j.val := by
-          have hklt : kIdx.val < j.val := ha.lt_iff_lt.mp hj_arr
-          dsimp only [kIdx] at hklt
-          omega
-        rcases lt_or_gt_of_ne hne with hji | hij
-        · obtain ⟨l, hlk, hσjl⟩ := hdom j hkj hji
-          have hle := hprefMax_max σ l (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlk⟩)
-          exact absurd (hv_mono (hσjl.trans_le hle)) (not_lt_of_ge hj_val)
-        · exact Or.inl (ha hij)
-      exact hwel _ (secretaryPolicy_alloc_eq_some
-        (auction3Outcome_eq_some_accepting hk1 htr hτ_eq hSθ htop_eq habs hQ_ne hfa))
-  -- Swapping two learning-phase positions moves `prefMax` and preserves winning, so given `EvW`
-  -- the position `prefMax` is uniform on `S`.
-  have hF : ∀ q ∈ S, k * (EvW.filter fun σ => prefMax σ = q).card = EvW.card := by
-    intro q hq
-    have hswap : ∀ q' ∈ S, (EvW.filter fun σ => prefMax σ = q').card =
-        (EvW.filter fun σ => prefMax σ = q).card := fun q' hq' => by
-      have hS : ∀ j ∈ S, Equiv.swap q' q j ∈ S := fun j hj => by
-        rw [Equiv.swap_apply_def]; split_ifs <;> assumption
-      have hfix : ∀ j : Fin N, k ≤ j.val → Equiv.swap q' q j = j := fun j hj => by
-        have h1 := (Finset.mem_filter.mp hq').2
-        have h2 := (Finset.mem_filter.mp hq).2
-        exact Equiv.swap_apply_of_ne_of_ne (fun h => by subst h; omega)
-          (fun h => by subst h; omega)
-      have hpm : ∀ σ, prefMax (σ * Equiv.swap q' q) = Equiv.swap q' q (prefMax σ) := fun σ =>
-        hprefMax_eq _ _ (hS _ (hprefMax_mem σ)) fun j hj => by
-          simpa only [Equiv.Perm.mul_apply, Equiv.swap_apply_self] using
-            hprefMax_max σ _ (hS j hj)
-      refine Finset.card_equiv (Equiv.mulRight (Equiv.swap q' q)) fun σ => ?_
-      simp only [EvW, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulRight, hpm,
-        wins_cutoffRule_mul_of_fix hfix, Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
-    calc k * (EvW.filter fun σ => prefMax σ = q).card
-        = ∑ q' ∈ S, (EvW.filter fun σ => prefMax σ = q').card := by
-          rw [Finset.sum_congr rfl hswap, Finset.sum_const, card_prefixFinset hkN.le, smul_eq_mul]
-      _ = EvW.card := by
-          rw [Finset.sum_card_fiberwise_eq_card_filter,
-            Finset.filter_true_of_mem fun σ _ => hprefMax_mem σ]
+      obtain ⟨hQ_ne, hiQ_mem, hout⟩ := randomOrder_accepting_outcome hk1 hkN.le ha had hv_mono hv σ
+        (hpm_spec σ).1 (hpm_spec σ).2 (Finset.mem_filter.mp hpmQ).2 hki
+        (by simpa only [Equiv.apply_symm_apply] using hle_top (σ (prefMax σ)))
+      have hfa : firstArr θ hQ_ne = σ.symm top := firstArr_eq_of_before θ hQ_ne hiQ_mem
+        fun j hj hne => (lt_or_gt_of_ne hne).elim (fun hji => by
+          obtain ⟨l, hlk, hσjl⟩ := hdom j (by
+            have := ha.lt_iff_lt.mp (Finset.mem_filter.mp hj).2.1
+            change k - 1 < j.val at this; omega) hji
+          exact absurd (hv_mono (hσjl.trans_le ((hpm_spec σ).2 l
+            (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlk⟩))))
+            (not_lt_of_ge (Finset.mem_filter.mp hj).2.2)) fun hij => Or.inl (ha hij)
+      exact hwel (hfa ▸ hout)
   have hcardB : k * EvB.card = Q.card * EvW.card := by
+    have hF : ∀ q ∈ S, k * (EvW.filter fun σ => prefMax σ = q).card = EvW.card := fun q hq => by
+      have hswap : ∀ q' ∈ S, (EvW.filter fun σ => prefMax σ = q').card =
+          (EvW.filter fun σ => prefMax σ = q).card := fun q' hq' => by
+        refine Finset.card_equiv (Equiv.mulRight (Equiv.swap q' q)) fun σ => ?_
+        have hS : ∀ j ∈ S, Equiv.swap q' q j ∈ S := fun j hj => by
+          rw [Equiv.swap_apply_def]; split_ifs <;> assumption
+        have hfix : ∀ j : Fin N, k ≤ j.val → Equiv.swap q' q j = j := fun j hj =>
+          Equiv.swap_apply_of_ne_of_ne (by rintro rfl; have := (Finset.mem_filter.mp hq').2; omega)
+            (by rintro rfl; have := (Finset.mem_filter.mp hq).2; omega)
+        have hpm : prefMax (σ * Equiv.swap q' q) = Equiv.swap q' q (prefMax σ) :=
+          (σ * Equiv.swap q' q).injective (le_antisymm
+            (by simpa only [Equiv.Perm.mul_apply, Equiv.swap_apply_self] using
+              (hpm_spec σ).2 _ (hS _ (hpm_spec (σ * Equiv.swap q' q)).1))
+            ((hpm_spec (σ * Equiv.swap q' q)).2 _ (hS _ (hpm_spec σ).1)))
+        simp only [EvW, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulRight, hpm,
+          wins_cutoffRule_mul_of_fix hfix, Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
+      exact (by conv_lhs => rw [← Finset.filter_true_of_mem (s := EvW) fun σ _ => (hpm_spec σ).1,
+        ← Finset.sum_card_fiberwise_eq_card_filter, Finset.sum_congr rfl hswap, Finset.sum_const,
+        card_prefixFinset hkN.le, smul_eq_mul] :
+        EvW.card = k * (EvW.filter fun σ => prefMax σ = q).card).symm
     dsimp only [EvB]
     rw [← Finset.sum_card_fiberwise_eq_card_filter, Finset.mul_sum,
       Finset.sum_congr rfl fun q hq => hF q (Finset.mem_filter.mp hq).1, Finset.sum_const,
       smul_eq_mul]
-  -- `P[EvA] = |P| / N` and `P[EvB] = (|Q| / k) * cutoffValue N k`, with `|P| + |Q| = k`.
   have hk : (0 : ℝ) < k := by exact_mod_cast hk1
   have hPQ : (P.card : ℝ) + Q.card = k := by exact_mod_cast card_present_add_departed hkN.le d τ
   have hA : (EvA.card : ℝ) / N.factorial = P.card / N := by
-    have hcardA : (EvA.card : ℝ) = P.card * (N - 1).factorial := by
-      exact_mod_cast card_perm_symm_mem top P
-    have hfac : (N.factorial : ℝ) = N * (N - 1).factorial := by
-      exact_mod_cast (Nat.mul_factorial_pred (by omega)).symm
-    rw [hcardA, hfac]
-    field_simp
+    rw [show (EvA.card : ℝ) = P.card * (N - 1).factorial by exact_mod_cast card_perm_symm_mem top P,
+      show (N.factorial : ℝ) = N * (N - 1).factorial by
+        exact_mod_cast (Nat.mul_factorial_pred (by omega)).symm]; field_simp
   have hB : (EvB.card : ℝ) / N.factorial = Q.card / k * cutoffValue N k := by
     have hkB : (k : ℝ) * EvB.card = Q.card * (N.factorial * cutoffValue N k) := by
-      rw [← card_wins_cutoffRule_succ]
-      exact_mod_cast hcardB
-    field_simp
-    linarith
+      rw [← card_wins_cutoffRule_succ]; exact_mod_cast hcardB
+    field_simp; linarith
   set m := min ((k : ℝ) / N) (cutoffValue N k)
-  calc m * vmax
-      = (P.card / k * m + Q.card / k * m) * vmax := by
+  calc m * v top
+      = (P.card / k * m + Q.card / k * m) * v top := by
         rw [← add_mul, ← add_div, hPQ, div_self hk.ne', one_mul]
-    _ ≤ (P.card / k * (k / N) + Q.card / k * cutoffValue N k) * vmax := by
-        gcongr
-        exacts [min_le_left _ _, min_le_right _ _]
-    _ = ((EvA ∪ EvB).card : ℝ) / N.factorial * vmax := by
-        rw [Finset.card_union_of_disjoint hdisj, Nat.cast_add, add_div, hA, hB]
-        field_simp
+    _ ≤ (P.card / k * (k / N) + Q.card / k * cutoffValue N k) * v top :=
+        mul_le_mul_of_nonneg_right (by gcongr; exacts [min_le_left _ _, min_le_right _ _]) (hv _)
+    _ = ((EvA ∪ EvB).card : ℝ) / N.factorial * v top := by
+        rw [Finset.card_union_of_disjoint hdisj, Nat.cast_add, add_div, hA, hB]; field_simp
     _ ≤ expectedWelfare k a d had v hv :=
         card_div_mul_le_avg _ (fun σ => welfare_nonneg _ _) hwin_ge
+
+/-- Piecewise lower-bound coefficient for expected VCG revenue of `Auction 3` with cutoff `k`. -/
+private noncomputable def piecewiseRevenueCoeff (N k : ℕ) : ℝ :=
+  if k = 0 then 0
+  else if k < N then
+    (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
+      ((N : ℝ) * ((N - 1 : ℕ) : ℝ))
+  else 1 / (N : ℝ)
+
+private theorem piecewiseRevenueCoeff_nonneg (N k : ℕ) : 0 ≤ piecewiseRevenueCoeff N k := by
+  unfold piecewiseRevenueCoeff
+  split_ifs
+  · exact le_rfl
+  · exact div_nonneg (le_min (Nat.cast_nonneg _) (Nat.cast_nonneg _)) (by positivity)
+  · positivity
 
 /-- Piecewise finite-`N` random-ordering VCG revenue bound for `Auction 3` with `1 ≤ k ≤ N`
 and `N ≥ 2`. -/
 private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 : 1 ≤ k) (hkN : k ≤ N)
     {a d : Fin N → Fin T} (ha : StrictMono a) (had : ∀ i, a i ≤ d i)
     {v : Fin N → ℝ} (hv_mono : StrictMono v) (hv : ∀ j, 0 ≤ v j) :
-    (if k < N then
-        (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
-          ((N : ℝ) * ((N - 1 : ℕ) : ℝ))
-      else 1 / (N : ℝ)) * v ⟨N - 2, by omega⟩ ≤
-      expectedRevenue k a d had v hv := by
+    piecewiseRevenueCoeff N k * v ⟨N - 2, by omega⟩ ≤ expectedRevenue k a d had v hv := by
   classical
   set i1 : Fin N := ⟨N - 1, by omega⟩
   set i2 : Fin N := ⟨N - 2, by omega⟩
   have hi12 : i1 ≠ i2 := Fin.ne_of_val_ne (by dsimp [i1, i2]; omega)
   have hle_i1 : ∀ x : Fin N, x ≤ i1 := fun x => Fin.le_def.mpr (Nat.le_sub_one_of_lt x.isLt)
   have hle_i2 : ∀ x : Fin N, x ≠ i1 → x ≤ i2 := fun x hx => Fin.le_def.mpr (by
-    have := x.isLt
-    have : x.val ≠ N - 1 := fun h => hx (Fin.ext h)
-    dsimp only [i2]
-    omega)
-  set v2 : ℝ := v i2
-  have hv2_nonneg : 0 ≤ v2 := hv i2
-  set kIdx : Fin N := ⟨k - 1, by omega⟩
-  set τ : Fin T := a kIdx
+    have := x.isLt; have : x.val ≠ N - 1 := fun h => hx (Fin.ext h); dsimp only [i2]; omega)
+  set τ : Fin T := a ⟨k - 1, by omega⟩
   set S : Finset (Fin N) := prefixFinset N k
-  have hS_card : S.card = k := card_prefixFinset hkN
-  have hS_ne : S.Nonempty := Finset.card_pos.mp (by omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
-  set Sc : Finset (Fin N) := Sᶜ
-  have hP_pos : 1 ≤ P.card := Finset.one_le_card.mpr
-    ⟨kIdx, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp [kIdx]; omega⟩,
-      had kIdx⟩⟩
-  have hPQ_card : P.card + Q.card = k := card_present_add_departed hkN d τ
-  have hSc_card : Sc.card = N - k := by rw [Finset.card_compl, Fintype.card_fin, hS_card]
-  have hSc_ge : ∀ j ∈ Sc, k ≤ j.val := fun j hj => by simpa [Sc, S] using hj
-  let EvA : Finset (Equiv.Perm (Fin N)) :=
-    Finset.univ.filter fun σ => σ.symm i1 ∈ P ∧ σ.symm i2 ∈ S
-  let EvB : Finset (Equiv.Perm (Fin N)) :=
-    Finset.univ.filter fun σ => σ.symm i1 ∈ Sc ∧ σ.symm i2 ∈ Q
+  have hSc_card : Sᶜ.card = N - k := by
+    rw [Finset.card_compl, Fintype.card_fin, card_prefixFinset hkN]
+  let EvA := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm i1 ∈ P ∧ σ.symm i2 ∈ S
+  let EvB := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm i1 ∈ Sᶜ ∧ σ.symm i2 ∈ Q
   have hdisjAB : Disjoint EvA EvB := Finset.disjoint_left.mpr fun σ hA hB =>
     Finset.mem_compl.mp (Finset.mem_filter.mp hB).2.1
       (Finset.mem_filter.mp (Finset.mem_filter.mp hA).2.1).1
   have hrev_ge : ∀ σ ∈ EvA ∪ EvB,
-      v2 ≤ revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) := by
-    intro σ hσ
+      v i2 ≤ revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) := fun σ hσ => by
     set θ := randomOrderProfile a d had v hv σ
-    obtain ⟨htr, hτ_eq, hSeq⟩ := transition_of_strictMono hk1 hkN ha had hv σ
-    have hSθ : (arrivedBy θ τ).Nonempty := hSeq.symm ▸ hS_ne
     rcases Finset.mem_union.mp hσ with hA | hB
     · obtain ⟨h1P, h2S⟩ := (Finset.mem_filter.mp hA).2
-      have h1S : σ.symm i1 ∈ arrivedBy θ τ := hSeq.symm ▸ (Finset.mem_filter.mp h1P).1
-      have h2S' : σ.symm i2 ∈ arrivedBy θ τ := hSeq.symm ▸ h2S
-      have htop : topVal θ hSθ = σ.symm i1 := topVal_randomOrderProfile hv_mono hSθ h1S
-        fun j _ => by simpa only [Equiv.apply_symm_apply] using hle_i1 (σ j)
-      have hpres : τ ≤ (θ (σ.symm i1)).departure := (Finset.mem_filter.mp h1P).2
-      have hout := auction3Outcome_eq_some_transition hk1 htr hτ_eq hSθ htop hpres
-      have hpay : (secretaryMechanism k).payment θ (σ.symm i1) =
-          maxOtherVal θ (arrivedBy θ τ) (σ.symm i1) :=
-        secretaryMechanism_payment_eq hout
-      have h2ne1 : σ.symm i2 ≠ σ.symm i1 := fun h => hi12 (σ.symm.injective h).symm
-      have hq_ge : v2 ≤ maxOtherVal θ (arrivedBy θ τ) (σ.symm i1) := by
-        simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply, v2] using
-          value_le_maxOtherVal (θ := θ) h2S' h2ne1
-      exact (hq_ge.trans_eq hpay.symm).trans (Finset.single_le_sum
-        (fun j _ => secretaryMechanism_isNPT k j θ) (Finset.mem_univ (σ.symm i1)))
-    · obtain ⟨h1Sc, h2Q⟩ := (Finset.mem_filter.mp hB).2
-      have h2S : σ.symm i2 ∈ arrivedBy θ τ := hSeq.symm ▸ (Finset.mem_filter.mp h2Q).1
-      -- The best value sits after the learning phase, so `i2` is the best learning-phase value.
-      have htop : topVal θ hSθ = σ.symm i2 := topVal_randomOrderProfile hv_mono hSθ h2S
-        fun j hj => by
-          have hjS : j ∈ S := by dsimp only [S]; rw [← hSeq]; exact hj
-          rw [Equiv.apply_symm_apply]
-          exact hle_i2 _ fun he => Finset.mem_compl.mp h1Sc (σ.eq_symm_apply.mpr he ▸ hjS)
-      have habs : ¬ τ ≤ (θ (σ.symm i2)).departure := (Finset.mem_filter.mp h2Q).2
-      have h1_arr : τ < (θ (σ.symm i1)).arrival :=
-        ha (Fin.mk_lt_mk.mpr (by
-          have h1ge : k ≤ (σ.symm i1).val := hSc_ge _ h1Sc
-          change k - 1 < (σ.symm i1).val; omega))
-      have h1_val : (θ (σ.symm i2)).value ≤ (θ (σ.symm i1)).value := by
+      have hout := randomOrder_transition_outcome hk1 hkN ha had hv_mono hv σ
+        (Finset.mem_filter.mp h1P).1
+        (fun j _ => by simpa only [Equiv.apply_symm_apply] using hle_i1 (σ j))
+        (Finset.mem_filter.mp h1P).2
+      obtain ⟨_, _, hSeq⟩ := transition_of_strictMono hk1 hkN ha had hv σ
+      have hq_ge : v i2 ≤ maxOtherVal θ (arrivedBy θ τ) (σ.symm i1) := by
         simpa only [θ, randomOrderProfile, Equiv.apply_symm_apply] using
-          hv_mono.monotone (hle_i1 i2)
-      have hQ_ne : (Finset.univ.filter fun j =>
-          τ < (θ j).arrival ∧ (θ (σ.symm i2)).value ≤ (θ j).value).Nonempty :=
-        ⟨σ.symm i1, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1_arr, h1_val⟩⟩
-      set w := firstArr θ hQ_ne
-      have hout := auction3Outcome_eq_some_accepting hk1 htr hτ_eq hSθ htop habs hQ_ne rfl
-      have hpay : (secretaryMechanism k).payment θ w = v2 := by
-        rw [secretaryMechanism_payment_eq hout]
-        simp [randomOrderProfile, v2]
-      exact hpay ▸ Finset.single_le_sum (fun j _ => secretaryMechanism_isNPT k j θ)
-        (Finset.mem_univ w)
-  -- Inclusion–exclusion: `σ.symm i1 ∈ P` splits by whether `σ.symm i2` lies in `S` or `Sc`.
+          value_le_maxOtherVal (θ := θ) (hSeq.symm ▸ h2S) fun h => hi12 (σ.symm.injective h).symm
+      exact (hq_ge.trans_eq (secretaryMechanism_payment_eq hout).symm).trans
+        (Finset.single_le_sum (fun j _ => secretaryMechanism_isNPT k j θ) (Finset.mem_univ _))
+    · obtain ⟨h1Sc, h2Q⟩ := (Finset.mem_filter.mp hB).2
+      have hmax2 : ∀ j ∈ S, σ j ≤ σ (σ.symm i2) := fun j hj => by
+        rw [Equiv.apply_symm_apply]
+        exact hle_i2 _ fun he => Finset.mem_compl.mp h1Sc (σ.eq_symm_apply.mpr he ▸ hj)
+      obtain ⟨hQ_ne, _, hout⟩ := randomOrder_accepting_outcome hk1 hkN ha had hv_mono hv σ
+        (Finset.mem_filter.mp h2Q).1 hmax2 (Finset.mem_filter.mp h2Q).2
+        (by simpa [S] using h1Sc) (by simpa only [Equiv.apply_symm_apply] using hle_i1 i2)
+      exact ((by rw [secretaryMechanism_payment_eq hout]; simp :
+        (secretaryMechanism k).payment θ (firstArr θ hQ_ne) = v i2) ▸
+        Finset.single_le_sum (fun j _ => secretaryMechanism_isNPT k j θ) (Finset.mem_univ _))
   have hcardA : EvA.card = P.card * (k - 1) * Nat.factorial (N - 2) := by
     have hsplit := Finset.card_filter_add_card_filter_not
-      (s := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm i1 ∈ P)
-      fun σ => σ.symm i2 ∈ S
+      (s := Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm i1 ∈ P) fun σ => σ.symm i2 ∈ S
     have hPSc : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
         σ.symm i1 ∈ P ∧ ¬ σ.symm i2 ∈ S).card = P.card * (N - k) * Nat.factorial (N - 2) := by
-      rw [← hSc_card, ← card_perm_symm_pair hi12 P Sc
+      rw [← hSc_card, ← card_perm_symm_pair hi12 P Sᶜ
         (disjoint_compl_right.mono_left (Finset.filter_subset _ _))]
-      simp only [Sc, Finset.mem_compl]
-    have hfac : Nat.factorial (N - 1) = (k - 1 + (N - k)) * Nat.factorial (N - 2) := by
-      rw [show k - 1 + (N - k) = N - 1 by omega, show N - 2 = N - 1 - 1 by omega,
-        Nat.mul_factorial_pred (by omega)]
-    rw [Finset.filter_filter, Finset.filter_filter, card_perm_symm_mem, hPSc, hfac] at hsplit
-    change EvA.card + _ = _ at hsplit
-    linarith
+      simp only [Finset.mem_compl]
+    rw [Finset.filter_filter, Finset.filter_filter, card_perm_symm_mem, hPSc,
+      show Nat.factorial (N - 1) = (k - 1 + (N - k)) * Nat.factorial (N - 2) by
+        rw [show k - 1 + (N - k) = N - 1 by omega, show N - 2 = N - 1 - 1 by omega,
+          Nat.mul_factorial_pred (by omega)]] at hsplit
+    change EvA.card + _ = _ at hsplit; linarith
   have hcardB : EvB.card = (N - k) * Q.card * Nat.factorial (N - 2) := by
-    have hdisjScQ : Disjoint Sc Q :=
-      disjoint_compl_left.mono_right (Finset.filter_subset _ _)
-    rw [card_perm_symm_pair hi12 Sc Q hdisjScQ, hSc_card]
-  have hfac_rel2 : (Nat.factorial N : ℝ) =
-      (N : ℝ) * ((N - 1 : ℕ) : ℝ) * (Nat.factorial (N - 2) : ℝ) := by
-    obtain ⟨m, rfl⟩ : ∃ m, N = m + 2 := ⟨N - 2, by omega⟩
-    rw [Nat.factorial_succ, Nat.factorial_succ]
-    simp only [show m + 2 - 1 = m + 1 by omega, show m + 2 - 2 = m by omega]
-    push_cast; ring
-  have hratio_eq : ((EvA ∪ EvB).card : ℝ) / (Nat.factorial N : ℝ) =
-      ((P.card * (k - 1) + (N - k) * Q.card : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-    rw [Finset.card_union_of_disjoint hdisjAB, hcardA, hcardB, ← Nat.add_mul, Nat.cast_mul,
-      hfac_rel2]
-    field_simp
-  have hcoeff_le :
-      (if k < N then
-          (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
-            ((N : ℝ) * ((N - 1 : ℕ) : ℝ))
-        else 1 / (N : ℝ)) ≤
-        ((EvA ∪ EvB).card : ℝ) / (Nat.factorial N : ℝ) := by
-    rw [hratio_eq]
+    rw [card_perm_symm_pair hi12 Sᶜ Q (disjoint_compl_left.mono_right (Finset.filter_subset _ _)),
+      hSc_card]
+  have hcoeff_le : piecewiseRevenueCoeff N k ≤ ((EvA ∪ EvB).card : ℝ) / (Nat.factorial N : ℝ) := by
+    have hfac2 : (Nat.factorial N : ℝ) =
+        (N : ℝ) * ((N - 1 : ℕ) : ℝ) * (Nat.factorial (N - 2) : ℝ) := by
+      rw [← Nat.mul_factorial_pred (by omega), show N - 1 = (N - 2) + 1 by omega,
+        Nat.factorial_succ]; push_cast; ring
+    have hP_pos : 1 ≤ P.card := Finset.one_le_card.mpr ⟨⟨k - 1, by omega⟩,
+      Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩, had _⟩⟩
+    have hP1 : (1 : ℤ) ≤ P.card := by exact_mod_cast hP_pos
+    rw [Finset.card_union_of_disjoint hdisjAB, hcardA, hcardB, ← Nat.add_mul, Nat.cast_mul, hfac2,
+      show ((P.card * (k - 1) + (N - k) * Q.card : ℕ) : ℝ) * (Nat.factorial (N - 2) : ℝ) /
+        ((N : ℝ) * ((N - 1 : ℕ) : ℝ) * (Nat.factorial (N - 2) : ℝ)) =
+        ((P.card * (k - 1) + (N - k) * Q.card : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) by
+          field_simp]
+    simp only [piecewiseRevenueCoeff, show k ≠ 0 by omega, ↓reduceIte]
     split_ifs with hlt
     · refine div_le_div_of_nonneg_right ?_ (by positivity)
-      have hPQ : (P.card : ℤ) + Q.card = k := by exact_mod_cast hPQ_card
+      have hPQ : (P.card : ℤ) + Q.card = k := by exact_mod_cast card_present_add_departed hkN d τ
       rcases le_or_gt (k - 1) (N - k) with hle | hgt
-      · refine (min_le_left _ _).trans (Nat.cast_le.mpr ?_)
-        zify [hk1, hkN] at hle ⊢
-        nlinarith
-      · refine (min_le_right _ _).trans (Nat.cast_le.mpr ?_)
-        zify [hk1, hkN] at hgt ⊢
-        nlinarith
+      · exact (min_le_left _ _).trans (Nat.cast_le.mpr (by zify [hk1, hkN] at hle ⊢; nlinarith))
+      · exact (min_le_right _ _).trans (Nat.cast_le.mpr (by zify [hk1, hkN] at hgt ⊢; nlinarith))
     · have hnum : N - 1 ≤ P.card * (k - 1) + (N - k) * Q.card := by
-        rw [show k = N by omega]
-        exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ hP_pos)
+        rw [show k = N by omega]; exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ hP_pos)
       have hN1 : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := by exact_mod_cast (show 0 < N - 1 by omega)
       calc 1 / (N : ℝ) = ((N - 1 : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by field_simp
         _ ≤ _ := div_le_div_of_nonneg_right (by exact_mod_cast hnum) (by positivity)
-  exact (mul_le_mul_of_nonneg_right hcoeff_le hv2_nonneg).trans
+  exact (mul_le_mul_of_nonneg_right hcoeff_le (hv i2)).trans
     (card_div_mul_le_avg _ (fun σ => revenue_nonneg (secretaryMechanism_isNPT k) _) hrev_ge)
 
 /-- Exact finite-`N` random-ordering VCG revenue bound for `Auction 3` when `2 * k ≤ N + 1`
@@ -1722,12 +1610,10 @@ theorem expectedRevenue_ge {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 : 1 ≤ k) (h2k : 
       expectedRevenue k a d had v hv := by
   have hkN : k < N := by omega
   have h := expectedRevenue_ge_piecewise hN2 hk1 hkN.le ha had hv_mono hv
-  rw [ite_eq_left hkN] at h
+  simp only [piecewiseRevenueCoeff, show k ≠ 0 by omega, ↓reduceIte, hkN] at h
   have hmin : ((k * (k - 1) : ℕ) : ℝ) ≤ (((k - 1) * (N - k + 1) : ℕ) : ℝ) := by
-    have : k * (k - 1) ≤ (k - 1) * (N - k + 1) := by
-      rw [Nat.mul_comm]
-      exact Nat.mul_le_mul_left (k - 1) (by omega)
-    exact_mod_cast this
+    exact_mod_cast (show k * (k - 1) ≤ (k - 1) * (N - k + 1) by
+      rw [Nat.mul_comm]; exact Nat.mul_le_mul_left (k - 1) (by omega))
   rwa [min_eq_left hmin] at h
 
 /-- Floor bound `1 / e - 1 / N ≤ ⌊N / e⌋ / N` for every `N ≥ 1`. -/
@@ -1742,6 +1628,13 @@ private theorem exp_neg_one_sub_le_cutoff_div {N : ℕ} (hN : 1 ≤ N) :
   have : (1 / Real.exp 1 - 1 / (N : ℝ)) * (N : ℝ) = (N : ℝ) / Real.exp 1 - 1 := by field_simp
   linarith
 
+/-- Learning cutoff lower bound `1 ≤ ⌊N / e⌋` for `N ≥ 3`. -/
+private theorem one_le_auction3Cutoff {N : ℕ} (hN3 : 3 ≤ N) : 1 ≤ auction3Cutoff N := by
+  have he_lt : Real.exp 1 < (2.7182818286 : ℝ) := Real.exp_one_lt_d9
+  have hN3r : (3 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN3
+  unfold auction3Cutoff
+  rw [Nat.one_le_floor_iff, le_div_iff₀ (Real.exp_pos 1)]; linarith
+
 /-- **Theorem 16.23 (Efficiency)** of [Parkes2007] (p. 427): with learning cutoff
 `k = auction3Cutoff N = ⌊N / e⌋`, for every `N ≥ 3` and every adversary choice of `N` distinct
 nonnegative values (`StrictMono v`) and `N` strictly ordered arrival windows, `Auction 3` achieves
@@ -1753,25 +1646,17 @@ theorem expectedWelfare_floor_ge {N T : ℕ} (hN3 : 3 ≤ N)
     (Real.exp (-1) - 1 / (N : ℝ)) * v ⟨N - 1, by omega⟩ ≤
       expectedWelfare (auction3Cutoff N) a d had v hv := by
   have he_gt : (2.7182818283 : ℝ) < Real.exp 1 := Real.exp_one_gt_d9
-  have he_lt : Real.exp 1 < (2.7182818286 : ℝ) := Real.exp_one_lt_d9
   have he_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (show 0 < N by omega)
-  have hN3r : (3 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN3
-  have hk1 : 1 ≤ auction3Cutoff N := by
-    unfold auction3Cutoff
-    rw [Nat.one_le_floor_iff, le_div_iff₀ he_pos]; linarith
   have hkN : auction3Cutoff N < N := by
     unfold auction3Cutoff
     have hle : ((⌊(N : ℝ) / Real.exp 1⌋₊ : ℕ) : ℝ) ≤ (N : ℝ) / Real.exp 1 :=
       Nat.floor_le (by positivity)
-    have hlt : (N : ℝ) / Real.exp 1 < (N : ℝ) := by
-      rw [div_lt_iff₀ he_pos]; nlinarith
+    have hlt : (N : ℝ) / Real.exp 1 < (N : ℝ) := by rw [div_lt_iff₀ he_pos]; nlinarith
     exact_mod_cast hle.trans_lt hlt
-  have h1 := exp_neg_one_sub_le_cutoff_div (by omega : 1 ≤ N)
-  have h2 : Real.exp (-1) - 1 / (N : ℝ) ≤ cutoffValue N (auction3Cutoff N) :=
-    exp_neg_one_sub_le_cutoffValue_floor (by omega : 1 ≤ N)
-  exact (mul_le_mul_of_nonneg_right (le_min h1 h2) (hv _)).trans
-    (expectedWelfare_ge hk1 hkN ha had hv_mono hv)
+  exact (mul_le_mul_of_nonneg_right (le_min (exp_neg_one_sub_le_cutoff_div (by omega))
+    (exp_neg_one_sub_le_cutoffValue_floor (by omega))) (hv _)).trans
+      (expectedWelfare_ge (one_le_auction3Cutoff hN3) hkN ha had hv_mono hv)
 
 /-- **Theorem 16.23 (VCG Revenue)** of [Parkes2007] (p. 427): with learning cutoff
 `k = auction3Cutoff N = ⌊N / e⌋`, for every `N ≥ 3` and every adversary choice of `N` distinct
@@ -1785,21 +1670,15 @@ theorem expectedRevenue_floor_ge {N T : ℕ} (hN3 : 3 ≤ N)
         v ⟨N - 2, by omega⟩ ≤
       expectedRevenue (auction3Cutoff N) a d had v hv := by
   have he_gt : (2.7182818283 : ℝ) < Real.exp 1 := Real.exp_one_gt_d9
-  have he_lt : Real.exp 1 < (2.7182818286 : ℝ) := Real.exp_one_lt_d9
   have he_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
-  have hN3r : (3 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN3
-  have hk1 : 1 ≤ auction3Cutoff N := by
-    unfold auction3Cutoff
-    rw [Nat.one_le_floor_iff, le_div_iff₀ he_pos]; linarith
   have h2k : 2 * auction3Cutoff N ≤ N + 1 := by
     have hle : ((auction3Cutoff N : ℕ) : ℝ) ≤ (N : ℝ) / Real.exp 1 := Nat.floor_le (by positivity)
     have h2le : (2 : ℝ) * (auction3Cutoff N : ℝ) ≤ (N : ℝ) := by
       have : (2 : ℝ) * ((N : ℝ) / Real.exp 1) ≤ (N : ℝ) := by
         rw [mul_div_assoc', div_le_iff₀ he_pos]; nlinarith
       linarith
-    have h2nat : 2 * auction3Cutoff N ≤ N := by exact_mod_cast h2le
-    omega
-  exact expectedRevenue_ge (by omega) hk1 h2k ha had hv_mono hv
+    exact Nat.le_succ_of_le (by exact_mod_cast h2le)
+  exact expectedRevenue_ge (by omega) (one_le_auction3Cutoff hN3) h2k ha had hv_mono hv
 
 /-- Asymptotic VCG revenue guarantee of `Auction 3` ([Parkes2007], Theorem 16.23, p. 427):
 the finite-`N` VCG revenue guarantee `⌊N / e⌋ * (⌊N / e⌋ - 1) / (N * (N - 1))` tends to
@@ -1845,8 +1724,7 @@ theorem tendsto_revenueRatio_floor :
         have h : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
         linarith
       rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
-      field_simp
-      ring
+      field_simp; ring
     have h0 : Filter.Tendsto (fun N : ℕ => (1 : ℝ) / ((N - 1 : ℕ) : ℝ)) Filter.atTop (nhds 0) :=
       tendsto_one_div_atTop_nhds_zero_nat.comp (Filter.tendsto_sub_atTop_nat 1)
     have hprod := (hfloor_div.mul hshift).sub h0
@@ -1854,13 +1732,9 @@ theorem tendsto_revenueRatio_floor :
     rw [hlim] at hprod
     refine hprod.congr' ?_
     filter_upwards [Filter.eventually_ge_atTop 3] with N hN
-    have he_lt : Real.exp 1 < (2.7182818286 : ℝ) := Real.exp_one_lt_d9
-    have hN3r : (3 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-    have hk1 : 1 ≤ auction3Cutoff N := by
-      unfold auction3Cutoff; rw [Nat.one_le_floor_iff, le_div_iff₀ he_pos]; linarith
     have hN0 : (N : ℝ) ≠ 0 := by exact_mod_cast (show N ≠ 0 by omega)
     have hN1 : ((N - 1 : ℕ) : ℝ) ≠ 0 := by exact_mod_cast (show N - 1 ≠ 0 by omega)
-    rw [Nat.cast_sub hk1, Nat.cast_one]
+    rw [Nat.cast_sub (one_le_auction3Cutoff hN), Nat.cast_one]
     field_simp
   have hmul := hfloor_div.mul hfloor_sub
   have hexp2 : Real.exp (-1) * Real.exp (-1) = Real.exp (-2) := by
@@ -2033,129 +1907,75 @@ theorem binomialExpectedRevenue_ge {N T : ℕ} (hN2 : 2 ≤ N)
     {a d : Fin N → Fin T} (ha : StrictMono a) (had : ∀ i, a i ≤ d i)
     {v : Fin N → ℝ} (hv_mono : StrictMono v) (hv : ∀ j, 0 ≤ v j) :
     (1 / 8 : ℝ) * v ⟨N - 2, by omega⟩ ≤ binomialExpectedRevenue a d had v hv := by
-  set v2 : ℝ := v ⟨N - 2, by omega⟩
-  have hv2_nonneg : 0 ≤ v2 := hv _
-  let r : ℕ → ℝ := fun k =>
-    if k = 0 then 0
-    else if k < N then
-      (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
-        ((N : ℝ) * ((N - 1 : ℕ) : ℝ))
-    else 1 / (N : ℝ)
-  have hr_nonneg : ∀ k, 0 ≤ r k := fun k => by
-    dsimp only [r]
-    split_ifs
-    · exact le_rfl
-    · exact div_nonneg (le_min (Nat.cast_nonneg _) (Nat.cast_nonneg _)) (by positivity)
-    · positivity
   have hterm : ∀ k ∈ Finset.range (N + 1),
-      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * (r k * v2) ≤
-      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * expectedRevenue k a d had v hv := by
-    intro k hk
+      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * (piecewiseRevenueCoeff N k * v ⟨N - 2, by omega⟩) ≤
+      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * expectedRevenue k a d had v hv := fun k hk => by
     have hkN : k ≤ N := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    by_cases hk0 : k = 0
-    · simp only [r, hk0, ↓reduceIte, zero_mul]
+    rcases Nat.eq_zero_or_pos k with rfl | hkpos
+    · simp only [piecewiseRevenueCoeff, ↓reduceIte, zero_mul]
       exact div_nonneg (Finset.sum_nonneg fun _ _ => revenue_nonneg (secretaryMechanism_isNPT 0) _)
         (Nat.cast_nonneg _)
-    · dsimp only [r]
-      rw [ite_eq_right hk0]
-      exact expectedRevenue_ge_piecewise hN2 (by omega) hkN ha had hv_mono hv
-  have hsum := Finset.sum_le_sum hterm
+    · exact expectedRevenue_ge_piecewise hN2 hkpos hkN ha had hv_mono hv
   suffices hcoeff : (1 / 8 : ℝ) ≤ ∑ k ∈ Finset.range (N + 1),
-      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k by
+      ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * piecewiseRevenueCoeff N k by
     unfold binomialExpectedRevenue
-    have hmul : (1 / 8 : ℝ) * v2 ≤
-        (∑ k ∈ Finset.range (N + 1), ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k) * v2 :=
-      mul_le_mul_of_nonneg_right hcoeff hv2_nonneg
+    have hmul := mul_le_mul_of_nonneg_right hcoeff (hv ⟨N - 2, by omega⟩)
     rw [Finset.sum_mul] at hmul
-    exact hmul.trans (by simpa only [mul_assoc] using hsum)
+    exact hmul.trans (by simpa only [mul_assoc] using Finset.sum_le_sum hterm)
   rcases (show N = 2 ∨ N = 3 ∨ 4 ≤ N by omega) with rfl | rfl | hN4
-  · simp [Finset.sum_range_succ, r]; norm_num
-  · simp [Finset.sum_range_succ, r]; norm_num
+  · simp [Finset.sum_range_succ, piecewiseRevenueCoeff]; norm_num
+  · simp [Finset.sum_range_succ, piecewiseRevenueCoeff]; norm_num
   · have hpair : ∀ k ∈ Finset.range (N + 1),
-        ((k * (N - k) : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) ≤ r k + r (N - k) := by
+        ((k * (N - k) : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) ≤
+          piecewiseRevenueCoeff N k + piecewiseRevenueCoeff N (N - k) := by
       intro k hk
       have hkN : k ≤ N := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
       have hden_pos : (0 : ℝ) < (N : ℝ) * ((N - 1 : ℕ) : ℝ) := by
-        have : 0 < N := by omega
         have : 0 < N - 1 := by omega
         positivity
       wlog hkm : k ≤ N - k generalizing k
       · have hsym := this (N - k) (Finset.mem_range.mpr (by omega)) (by omega) (by omega)
-        have hsub : N - (N - k) = k := by omega
-        rw [hsub, Nat.mul_comm, add_comm] at hsym
-        exact hsym
+        rw [show N - (N - k) = k by omega, Nat.mul_comm, add_comm] at hsym; exact hsym
       rcases Nat.eq_zero_or_pos k with rfl | hkpos
       · simp only [zero_mul, Nat.cast_zero, zero_div]
-        exact add_nonneg (hr_nonneg 0) (hr_nonneg N)
+        exact add_nonneg (piecewiseRevenueCoeff_nonneg N 0) (piecewiseRevenueCoeff_nonneg N N)
       · set m := N - k
         have hm1 : 1 ≤ m := by omega
-        have hmN : m < N := by omega
-        have hkN' : k < N := by omega
-        have hrm : r m =
-            (min ((m * (m - 1) : ℕ) : ℝ) (((m - 1) * (N - m + 1) : ℕ) : ℝ)) /
-              ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-          simp [r, show m ≠ 0 by omega, hmN]
-        have hrk : r k =
-            (min ((k * (k - 1) : ℕ) : ℝ) (((k - 1) * (N - k + 1) : ℕ) : ℝ)) /
-              ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-          simp [r, show k ≠ 0 by omega, hkN']
+        have hr_eq : ∀ {j}, 1 ≤ j → j < N → piecewiseRevenueCoeff N j =
+            (min ((j * (j - 1) : ℕ) : ℝ) (((j - 1) * (N - j + 1) : ℕ) : ℝ)) /
+              ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := fun {j} hj1 hjN => by
+          simp [piecewiseRevenueCoeff, show j ≠ 0 by omega, hjN]
         by_cases hgap : k + 2 ≤ m
-        · have h1 : ((k * m : ℕ) : ℝ) ≤ ((m * (m - 1) : ℕ) : ℝ) := by
-            exact_mod_cast (show k * m ≤ m * (m - 1) by
-              rw [Nat.mul_comm]; exact Nat.mul_le_mul_left m (by omega))
-          have h2 : ((k * m : ℕ) : ℝ) ≤ (((m - 1) * (N - m + 1) : ℕ) : ℝ) := by
-            have : k * m ≤ (m - 1) * (k + 1) := by zify [hm1]; nlinarith
-            exact_mod_cast (this.trans (by rw [show N - m + 1 = k + 1 by omega]))
-          have hrm_ge : ((k * m : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) ≤ r m := by
-            rw [hrm]
-            exact div_le_div_of_nonneg_right (le_min h1 h2) hden_pos.le
-          linarith [hr_nonneg k]
+        · have hrm_ge : ((k * m : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) ≤
+              piecewiseRevenueCoeff N m := by
+            rw [hr_eq hm1 (by omega)]
+            refine div_le_div_of_nonneg_right (le_min ?_ ?_) hden_pos.le
+            · exact_mod_cast (show k * m ≤ m * (m - 1) by
+                rw [Nat.mul_comm]; exact Nat.mul_le_mul_left m (by omega))
+            · exact_mod_cast (show k * m ≤ (m - 1) * (N - m + 1) by
+                have : k * m ≤ (m - 1) * (k + 1) := by zify [hm1]; nlinarith
+                rwa [show N - m + 1 = k + 1 by omega])
+          linarith [piecewiseRevenueCoeff_nonneg N k]
         · have hk2 : 2 ≤ k := by omega
-          have hrk_eq : r k = ((k * (k - 1) : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-            rw [hrk, min_eq_left]
-            exact_mod_cast (show k * (k - 1) ≤ (k - 1) * (N - k + 1) by
-              rw [Nat.mul_comm]; exact Nat.mul_le_mul_left (k - 1) (by omega))
-          have hrm_eq : r m = ((m * (m - 1) : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ)) := by
-            rw [hrm, min_eq_left]
-            exact_mod_cast (show m * (m - 1) ≤ (m - 1) * (N - m + 1) by
+          rw [hr_eq hkpos (by omega), hr_eq hm1 (by omega), min_eq_left, min_eq_left, ← add_div]
+          · refine div_le_div_of_nonneg_right ?_ hden_pos.le
+            exact_mod_cast (show k * m ≤ k * (k - 1) + m * (m - 1) by
+              zify [hkpos, hm1]; nlinarith)
+          · exact_mod_cast (show m * (m - 1) ≤ (m - 1) * (N - m + 1) by
               rw [Nat.mul_comm]; exact Nat.mul_le_mul_left (m - 1) (by omega))
-          rw [hrk_eq, hrm_eq, ← add_div]
-          refine div_le_div_of_nonneg_right ?_ hden_pos.le
-          have hnat : k * m ≤ k * (k - 1) + m * (m - 1) := by
-            zify [hkpos, hm1]; nlinarith
-          exact_mod_cast hnat
-    have hsym_sum :
-        ∑ k ∈ Finset.range (N + 1), ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r (N - k) =
-          ∑ k ∈ Finset.range (N + 1), ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k := by
-      have href := Finset.sum_range_reflect
-        (fun k => ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k) (N + 1)
-      rw [← href]
-      refine Finset.sum_congr rfl fun k hk => ?_
+          · exact_mod_cast (show k * (k - 1) ≤ (k - 1) * (N - k + 1) by
+              rw [Nat.mul_comm]; exact Nat.mul_le_mul_left (k - 1) (by omega))
+    have hsum_pair : (1 / 4 : ℝ) ≤ 2 * ∑ k ∈ Finset.range (N + 1),
+        ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * piecewiseRevenueCoeff N k := by
+      rw [two_mul]
+      conv_rhs => rhs; rw [← Finset.sum_range_reflect (fun k =>
+        ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * piecewiseRevenueCoeff N k) (N + 1)]
+      rw [← Finset.sum_add_distrib, ← sum_binomial_quad_eq_quarter hN2]
+      refine Finset.sum_le_sum fun k hk => ?_
       have hkN : k ≤ N := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-      have hsub : N + 1 - 1 - k = N - k := by omega
-      rw [hsub, Nat.choose_symm hkN]
-    have hdouble :
-        (1 / 4 : ℝ) ≤
-          2 * ∑ k ∈ Finset.range (N + 1), ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k := by
-      have h2sum :
-          2 * ∑ k ∈ Finset.range (N + 1), ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * r k =
-            ∑ k ∈ Finset.range (N + 1),
-              ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * (r k + r (N - k)) := by
-        rw [two_mul]
-        conv_lhs => rhs; rw [← hsym_sum]
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun k _ => by ring
-      rw [h2sum]
-      have hsum_pair :
-          ∑ k ∈ Finset.range (N + 1),
-              ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) *
-                (((k * (N - k) : ℕ) : ℝ) / ((N : ℝ) * ((N - 1 : ℕ) : ℝ))) ≤
-            ∑ k ∈ Finset.range (N + 1),
-              ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * (r k + r (N - k)) :=
-        Finset.sum_le_sum fun k hk =>
-          mul_le_mul_of_nonneg_left (hpair k hk) (by positivity)
-      exact (sum_binomial_quad_eq_quarter hN2).symm.trans_le hsum_pair
+      rw [show N + 1 - 1 - k = N - k by omega, Nat.choose_symm hkN, ← mul_add]
+      exact mul_le_mul_of_nonneg_left (hpair k hk) (by positivity)
     linarith
 
 end RandomOrdering
