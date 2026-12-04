@@ -8459,7 +8459,6 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Checkpoint
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.CmpU
-public import CslibFrontier.Foundations.Analysis.Asymptotics.PolyBound
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveChildren
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
@@ -12648,6 +12647,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryBri
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.TreiberStack
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
 public import CslibFrontier.MachineLearning.InductiveInference.Effective
