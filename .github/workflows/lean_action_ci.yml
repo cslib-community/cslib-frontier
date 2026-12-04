@@ -858,6 +858,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
+      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
+      # modified lines in `CslibFrontier/`.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

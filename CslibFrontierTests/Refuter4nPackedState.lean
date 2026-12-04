@@ -10,11 +10,14 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the packed state of the `4n - 9d` refuter
 -/
 
+set_option linter.privateModule false
 set_option linter.hashCommand false
 
 public section
@@ -24,32 +27,13 @@ namespace CslibFrontierTests.Refuter4nPackedState
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n
-
-/-- A `0`-gate circuit on `2` bits: the output is `x₀`. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
-/-- One XOR gate on `3` bits (gate name `3`). -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- Two gates on `2` bits: `g₀ = x₀ ∧ x₁` (name `2`) and the degenerate `g₁ = g₀ ∨ g₀`
-(name `3`). -/
-def degCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  let p1 := (Program.empty : Program (fullSignature 2 Bool) 2 0).gate ⟨FullOp.fn fun xs =>
-    xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 || xs 1, fun _ => Wire.gate ⟨0, by decide⟩⟩
-  ⟨p2, fun _ => Wire.gate ⟨1, by decide⟩⟩
+open CslibFrontierTests.Refuter4nCircuits (projCircuit xor3Circuit degOrCircuit)
 
 /-! Table sizes of the layout: `N = n + C.size` and `E = 5 n + 7 C.size`. -/
 
 #guard nameBound projCircuit == 2 && eqnBound projCircuit == 10
 #guard nameBound xor3Circuit == 4 && eqnBound xor3Circuit == 22
-#guard nameBound degCircuit == 4 && eqnBound degCircuit == 24
+#guard nameBound degOrCircuit == 4 && eqnBound degOrCircuit == 24
 
 /-! Encodings: masks, gate rows (`xor` has truth table `0110₂ = 6`), the output literal
 `2 · (3 + 2) + 0 = 10`, and the identity rows `2 ^ i` of the parameter map. -/
@@ -138,14 +122,14 @@ example : PhiWords 4 ((initialPacked xor3Circuit).phiRows.map
       rcases hj with rfl | rfl <;> decide) true
 
 /-! The `(D1)` client: no degenerate gate in the initial states of `projCircuit` (no gates) and
-`xor3Circuit`, and the degenerate gate `3` in `degCircuit`, matching `findD1`. -/
+`xor3Circuit`, and the degenerate gate `3` in `degOrCircuit`, matching `findD1`. -/
 
 #guard pFindD1 (initialPacked projCircuit) == findD1 (initialState projCircuit)
 #guard pFindD1 (initialPacked xor3Circuit) == findD1 (initialState xor3Circuit)
-#guard pFindD1 (initialPacked degCircuit) == findD1 (initialState degCircuit)
+#guard pFindD1 (initialPacked degOrCircuit) == findD1 (initialState degOrCircuit)
 #guard (pFindD1 (initialPacked projCircuit)).isNone
 #guard (pFindD1 (initialPacked xor3Circuit)).isNone
-#guard pFindD1 (initialPacked degCircuit) == some 3
+#guard pFindD1 (initialPacked degOrCircuit) == some 3
 
 /-- The function computed by `xor3Circuit`. -/
 private def xor3Fn : BooleanFunction 3 := fun x => x 0 ^^ x 1
