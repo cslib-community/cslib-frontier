@@ -287,10 +287,10 @@ theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF Desc} {n :
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
 /-- **Step toward Paillier IND-CPA security via `CloseTo`** (after [KatzLindell2020], Theorem
-15.13): if the public-key marginal of `keyGen n` is within `ε` statistical distance (`CloseTo`) of
-`(setup n).map (fun d => encNat d.modulus)`, where all `setup n` primes have at least `n` bits, then
-the IND-CPA advantage of `adversary` at `n` is at most the sum of the two DCR distinguishing
-advantages of `dcrDistinguisher` plus `2 * ε + 10 / 2 ^ n`. -/
+15.13; tracked in #5293): if the public-key marginal of `keyGen n` is within `ε` statistical
+distance (`CloseTo`) of `(setup n).map (fun d => encNat d.modulus)`, where all `setup n` primes
+have at least `n` bits, then the IND-CPA advantage of `adversary` at `n` is at most the sum of the
+two DCR distinguishing advantages of `dcrDistinguisher` plus `2 * ε + 10 / 2 ^ n`. -/
 theorem advantage_gameOn_le_dcr_of_closeTo
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {setup : ℕ → PMF Desc} {n : ℕ} {ε : ℝ≥0}
@@ -350,9 +350,10 @@ theorem advantage_gameOn_le_dcr_of_closeTo
         (2 * ε + 10 / 2 ^ n) := by ring
 
 /-- **Step toward Paillier IND-CPA security under `DCR` via `CloseTo`** (after [KatzLindell2020],
-Theorem 15.13): if a key generator's public-key marginal is within negligible statistical distance
-(`CloseTo`) of a balanced-modulus law `setup` whose primes have at least `n` bits, and DCR is hard
-relative to `setup`, then `(keyGen, encrypt)` is `INDCPAOn validMessages encNat`. -/
+Theorem 15.13; tracked in #5293): if a key generator's public-key marginal is within negligible
+statistical distance (`CloseTo`) of a balanced-modulus law `setup` whose primes have at least `n`
+bits, and DCR is hard relative to `setup`, then `(keyGen, encrypt)` is
+`INDCPAOn validMessages encNat`. -/
 theorem DCR.indcpaOn_of_closeTo
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {setup : ℕ → PMF Desc} {ε : ℕ → ℝ≥0}

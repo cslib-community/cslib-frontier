@@ -251,8 +251,8 @@ theorem CloseTo.toReal_apply_le_of_uniformOfFintype {α : Type*} [Fintype α] [N
   ennreal_to_real at ha
   linarith [one_div (Fintype.card α : ℝ)]
 
-/-- Any distribution `μ` is within `μ.toOuterMeasure sᶜ ≤ ε` statistical distance (`CloseTo`) of
-`μ` conditioned on `s`. -/
+/-- Any distribution `μ` is within statistical distance `ε` (`CloseTo`) of `μ` conditioned on `s`,
+whenever `μ.toOuterMeasure sᶜ ≤ ε`. -/
 theorem closeTo_self_filter_of_le {α : Type*} (μ : PMF α) (s : Set α)
     (hs : ∃ a ∈ s, a ∈ μ.support) {ε : ℝ≥0∞} (hle : μ.toOuterMeasure sᶜ ≤ ε) :
     CloseTo μ (μ.filter s hs) ε := by

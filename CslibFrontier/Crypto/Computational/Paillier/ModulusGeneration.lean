@@ -39,9 +39,10 @@ import Mathlib.Tactic.NormNum.Prime
 Constructs a native uniform strict-PPT balanced-modulus generator `genBalancedModulus` and Paillier
 key generator `nativeKeyGen` on top of `Cslib.Crypto.genModulus`, proves statistical closeness to
 the conditioned balanced-modulus setup `balancedModulusSetup : ℕ → PMF BalancedModulus.Desc`, and
-proves a step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13): `DCR` is
-assumed relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned
-on `GoodBalancedPair n`), whereas [KatzLindell2020] states DCR relative to `GenModulus` itself.
+proves a step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13; closing
+the remaining assumption gap is tracked in #5293): `DCR` is assumed relative to
+`balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
+`GoodBalancedPair n`), whereas [KatzLindell2020] states DCR relative to `GenModulus` itself.
 
 ## Main definitions
 
@@ -67,6 +68,8 @@ on `GoodBalancedPair n`), whereas [KatzLindell2020] states DCR relative to `GenM
   deterministically returns `balancedFallback`.
 * `Cslib.Crypto.Paillier.toOuterMeasure_genBalancedModulus_not_good_le`: the generator fails to
   produce an `n`-bit balanced modulus with probability at most `(6 n² + 6 n + 2) / 2 ^ n`.
+* `Cslib.Crypto.Paillier.map_val_balancedModulusSetup`: pushing `balancedModulusSetup n` forward
+  along `Subtype.val` recovers `genBalancedModulus n` conditioned on `GoodBalancedPair n`.
 * `Cslib.Crypto.Paillier.closeTo_genBalancedModulus_balancedModulusSetup`,
   `Cslib.Crypto.Paillier.closeTo_nativeKeyGen_idealKeyGen`: statistical closeness (`CloseTo`)
   between the native generators and `balancedModulusSetup`.
@@ -385,7 +388,9 @@ theorem mem_support_balancedModulusSetup_size (n : ℕ) :
   have hdesc : toBalancedDesc pq = ⟨pq, hvalid⟩ := dite_eq_left hvalid
   simpa only [hdesc, Desc.p, Desc.q] using And.intro hp_sz hq_sz
 
-private theorem map_val_balancedModulusSetup (n : ℕ) :
+/-- Pushing `balancedModulusSetup n` forward along `Subtype.val` recovers `genBalancedModulus n`
+conditioned on `GoodBalancedPair n`. -/
+theorem map_val_balancedModulusSetup (n : ℕ) :
     (balancedModulusSetup n).map Subtype.val =
       (ProbComp.eval (genBalancedModulus n)).filter {pq | GoodBalancedPair n pq}
         (exists_goodBalancedPair_mem_support n) := by
@@ -637,11 +642,11 @@ theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
   push_cast
   ring
 
-/-- **Step toward Paillier IND-CPA security** (after [KatzLindell2020], Theorem 15.13): if
-decisional composite residuosity is hard relative to `balancedModulusSetup` (the output law of
-`genBalancedModulus n` conditioned on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR
-relative to `GenModulus` itself), then `(nativeKeyGen, encrypt)` satisfies
-`Encryption.INDCPAOn validMessages encNat`. -/
+/-- **Step toward Paillier IND-CPA security** (after [KatzLindell2020], Theorem 15.13; closing
+this gap is tracked in #5293): if decisional composite residuosity is hard relative to
+`balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
+`GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself), then
+`(nativeKeyGen, encrypt)` satisfies `Encryption.INDCPAOn validMessages encNat`. -/
 theorem DCR.indcpaOn_nativePaillier (hDCR : DCR balancedModulusSetup) :
     INDCPAOn validMessages encNat nativeKeyGen encrypt :=
   DCR.indcpaOn_of_closeTo closeTo_nativeKeyGen_idealKeyGen
