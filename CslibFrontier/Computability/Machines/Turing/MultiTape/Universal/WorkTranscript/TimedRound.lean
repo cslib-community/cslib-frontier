@@ -35,10 +35,15 @@ public structure TimedRoundTapes (layout : TranscriptRoundTapes K g s f r a m o)
   valid : clock 0 = layout.read.append.flag ((Fin.last f).castAdd 2)
   /-- Read the optional state produced by the control update. -/
   next : clock 1 = layout.advance.stateRegs ((Fin.last a).castAdd 2)
-  /-- The unary budget word is only traversed by the clock phase. -/
-  fuel : layout.Preserves (clock 2)
   /-- Clock writes never alias controller registers. -/
   fresh : ∀ i : Fin 3, layout.FreshTape (clock (Fin.natAdd 2 i))
+
+/-- The fresh fuel tape survives every phase before the two-step clock. -/
+public theorem TimedRoundTapes.fuel {layout : TranscriptRoundTapes K g s f r a m o}
+    (timed : TimedRoundTapes layout) : layout.Preserves (timed.clock 2) := by
+  obtain ⟨hr, ha⟩ := timed.fresh 0
+  exact ⟨layout.read.preserves_of_not_mem_registers hr,
+    fun h => ha (layout.advance.writes_subset_registers _ h)⟩
 
 /-- Use three reserved tapes to add a budget cursor and the two clock flags. -/
 public theorem TimedRoundTapes.exists_standard (g s f r a m o reserve : ℕ) :
@@ -74,7 +79,6 @@ public theorem TimedRoundTapes.exists_standard (g s f r a m o reserve : ℕ) :
     clock := clock
     valid := rfl
     next := rfl
-    fuel := (hframe (Fin.natAdd reserve 0)).1
     fresh := fun j => (hflags j).symm ▸ (hframe (Fin.natAdd reserve j)).2 }
   refine ⟨K, layout, timed, remaining, fun i => ⟨(hframe (i.castAdd 3)).1,
     (hframe (i.castAdd 3)).2, ?_⟩⟩
@@ -89,10 +93,12 @@ public theorem TimedRoundTapes.exists_standard (g s f r a m o reserve : ℕ) :
     have he : flags j = remaining i := (hflags j).symm.trans hj
     exact Fin.castAdd_ne_natAdd i j (fresh.injective he.symm)
 
-/-- Count a full round, then consume one fuel cell on each branch. Every raw guess
-has one endpoint. Continuation requires a valid row, a live successor and fuel for one
-more round. Completion requires a valid row with a halted successor, even on the last
-fuel cell. -/
+/-- Count a full round with empty external output and move the fuel head one cell right.
+The round does not check the starting fuel cell. A bounded driver enters it only when
+`consumed < fuel`. Continuation requires a valid row, a live successor and fuel for the
+next round. Completion requires a valid row with a halted successor, including on the
+last fuel cell. The clock writes only the continuation and completion flags and moves
+only the fuel head. -/
 public theorem exists_timedTranscriptRound :
     ∃ (g s f r a m o : ℕ), ∀ {K : ℕ} (layout : TranscriptRoundTapes K g s f r a m o)
       (timed : TimedRoundTapes layout),
@@ -123,6 +129,15 @@ public theorem exists_timedTranscriptRound :
               ((BitString.enumList n).map fun bits => (finish bits).withState none) ∧
             (∀ bits ∈ BitString.enumList n,
               (finish bits).workTapePos (timed.clock 2) = ((consumed + 1 : ℕ) : ℤ)) ∧
+            (∀ bits ∈ BitString.enumList n, (staged bits).output = [] ∧
+              ∀ tape, layout.Preserves tape →
+                (staged bits).workTapes tape = c.workTapes tape ∧
+                  (staged bits).workTapePos tape = c.workTapePos tape) ∧
+            (∀ bits ∈ BitString.enumList n, (finish bits).output = [] ∧
+              ∀ tape, layout.Preserves tape →
+                (tape ≠ timed.clock 3 → tape ≠ timed.clock 4 →
+                  (finish bits).workTapes tape = c.workTapes tape) ∧
+                (tape ≠ timed.clock 2 → (finish bits).workTapePos tape = c.workTapePos tape)) ∧
             (∀ bits ∈ BitString.enumList n, (encodeReadWord bits).getLast? ≠ some true →
               staged bits = decoded bits ∧ (finish bits).workTapeSymbols (timed.clock 3) = none ∧
                 (finish bits).workTapeSymbols (timed.clock 4) = none) ∧
@@ -174,18 +189,25 @@ public theorem exists_timedTranscriptRound :
       ((finish bits).workTapeSymbols (timed.clock 4) ≠ none ↔
         (staged bits).workTapeSymbols (timed.clock 0) ≠ none ∧
           (staged bits).workTapeSymbols (timed.clock 1) = none) := by
-    obtain ⟨hword', hhead'⟩ := hframe bits hb (timed.clock 2) timed.fuel
+    obtain ⟨hword', hhead'⟩ := (hframe bits hb).2 (timed.clock 2) timed.fuel
     have hc := finishRoundClockCfg_flags
       (viewCfg timed.clock ((staged bits).withState (none : Option Unit))) consumed fuel
       (hword'.trans hword) (hhead'.trans hhead)
     simpa only [finish, finishRoundClockOn, embed_workTapePos_embed, embed_workTapeSymbols_embed,
       Cfg.workTapeSymbols, viewCfg, Cfg.withState, embed_workTapes_embed] using hc
-  refine ⟨staged, hseq.1, ?_, fun bits hb => (flags bits hb).1, ?_, ?_⟩
+  refine ⟨staged, hseq.1, ?_, fun bits hb => (flags bits hb).1, hframe, ?_, ?_, ?_⟩
   · change (runList _ _ (Sequential.left (ofDeterministic clocks) source).tapes).Perm _
     rw [hseq.2]
     have hm := hperm.map (fun p => (post p).withState (none : Option (Q ⊕ Bool)))
     rw [List.map_map] at hm
     exact hm
+  · intro bits hb
+    obtain ⟨houtput, preserved⟩ := hframe bits hb
+    let start := (staged bits).withState (none : Option Unit)
+    refine ⟨(finishRoundClockOn_io timed.clock start).2.trans houtput, fun tape hkeep => ?_⟩
+    obtain ⟨hw, hp⟩ := preserved tape hkeep
+    exact ⟨fun hgo hdone => (finishRoundClockOn_workTape timed.clock start tape hgo hdone).trans hw,
+      fun hfuel => (finishRoundClockOn_workTapePos timed.clock start tape hfuel).trans hp⟩
   · intro bits hb hv
     obtain ⟨he, hflag⟩ := hinvalid bits hv
     have hf := (flags bits hb).2

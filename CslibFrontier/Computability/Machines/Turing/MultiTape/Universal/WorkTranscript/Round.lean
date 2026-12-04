@@ -192,7 +192,9 @@ private theorem readWrite_ne_response (layout : TranscriptRoundTapes K g s f r a
 
 /-- Run a complete counted control round. Invalid tags and missing or wrong-arity actions
 add no rows and do not advance control. Each valid row advances the physical input cursor
-and updates the next-state and output-prefix registers from the same lookup response. -/
+and updates the next-state and output-prefix registers from the same lookup response.
+The prepared start has empty external output. The round writes the simulated output to its
+work registers and leaves the external output empty. -/
 public theorem exists_transcriptRound :
     ∃ (g s f r a m o : ℕ), ∀ {K : ℕ} (layout : TranscriptRoundTapes K g s f r a m o),
       ∃ (State : Type) (_ : Finite State) (tm : MultiTapeCTM K Bool State)
@@ -216,9 +218,10 @@ public theorem exists_transcriptRound :
             HaltsWithin tm (clock d) (before.withState (some tm.initial)) ∧
             (runList tm (clock d) (before.withState (some tm.initial))).Perm
               ((BitString.enumList n).map fun bits => (finish bits).withState none) ∧
-            (∀ bits ∈ BitString.enumList n, ∀ tape, layout.Preserves tape →
-              (finish bits).workTapes tape = c.workTapes tape ∧
-                (finish bits).workTapePos tape = c.workTapePos tape) ∧
+            (∀ bits ∈ BitString.enumList n, (finish bits).output = [] ∧
+              ∀ tape, layout.Preserves tape →
+                (finish bits).workTapes tape = c.workTapes tape ∧
+                  (finish bits).workTapePos tape = c.workTapePos tape) ∧
             (∀ bits, (encodeReadWord bits).getLast? ≠ some true →
               finish bits = decoded bits ∧
               (finish bits).workTapeSymbols
@@ -294,46 +297,44 @@ public theorem exists_transcriptRound :
       rfl
     · rw [ite_eq_right hv] at hflag ⊢
       exact idle _ hflag
-  let post (p : Cfg K Bool G input) := (run (p.withState (none : Option Unit))).withState
-    (none : Option Unit)
-  let source := Config.emptyOracleEquiv.symm (before.withState (some guess.initial))
-  have hpost (p : Cfg K Bool G input) (hp : p ∈ guess.runList (T d) source.tapes) :
-      guard.runFrom (p.withState (some guard.q₀)) (1 + cap d) = (post p).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hp)
-    change run (out bits) = (run (out bits)).withState none
-    have stopped : (run (out bits)).state = none := by
-      by_cases hv : (encodeReadWord bits).getLast? = some true
-      · obtain ⟨reads, rfl⟩ :=
-          (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hb)).mp hv
-        rw [hstep reads]
-        split <;> rfl
-      · rw [idle _ (hinvalid bits hv).2]
-        rfl
-    exact Cfg.ext stopped rfl rfl rfl rfl
-  have hseq := haltsWithin_runList_seq_ofDeterministic guard source hnon hhalt post hpost
-  refine ⟨finish, hseq.1, ?_, ?_, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic guard) source).tapes).Perm _
-    rw [hseq.2]
-    exact (hperm.map _).trans (by rw [List.map_map]; rfl)
-  · intro bits hb tape htape
-    have hf := (hframe bits hb).2 tape htape.1
+  have outcome (bits : List Bool) (hb : bits ∈ BitString.enumList n) :
+      (run (out bits)).Halted ∧ (run (out bits)).output = [] ∧
+        ∀ tape, layout.Preserves tape →
+          (run (out bits)).workTapes tape = c.workTapes tape ∧
+            (run (out bits)).workTapePos tape = c.workTapePos tape := by
     by_cases hv : (encodeReadWord bits).getLast? = some true
     · obtain ⟨reads, rfl⟩ :=
         (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hb)).mp hv
       let raw := tagCells (List.ofFn reads)
       let response := lookupAction (d, ⟨q, (inputSymbolAt input c.inputPos).map eBit,
         List.ofFn (fun i => (reads i).map eBit)⟩)
-      change ((run (out raw)).withState (none : Option Unit)).workTapes tape = c.workTapes tape ∧
-        ((run (out raw)).withState (none : Option Unit)).workTapePos tape = c.workTapePos tape
+      have silent : (out raw).output = [] := by
+        rw [(hcanonical reads).1]
+        simp only [lookupAppendCfg, rowWriteCfg, Cfg.withState]
+        rw [apply_ite Cfg.output, ite_self]
+        rfl
       rw [hstep reads]
       split
-      · have ho := advanceControlCfg_frame layout.advance (out raw) response prior tape htape.2
-        exact ⟨ho.1.trans hf.1, ho.2.trans hf.2⟩
-      · exact hf
-    · change ((run (out bits)).withState (none : Option Unit)).workTapes tape = c.workTapes tape ∧
-        ((run (out bits)).withState (none : Option Unit)).workTapePos tape = c.workTapePos tape
-      rw [idle _ (hinvalid bits hv).2]
-      exact hf
+      · refine ⟨rfl, silent, fun tape ht => ?_⟩
+        obtain ⟨hw, hp⟩ := advanceControlCfg_frame layout.advance (out raw) response prior tape ht.2
+        obtain ⟨hw', hp'⟩ := (hframe raw hb).2 tape ht.1
+        exact ⟨hw.trans hw', hp.trans hp'⟩
+      · exact ⟨rfl, silent, fun tape ht => (hframe raw hb).2 tape ht.1⟩
+    · obtain ⟨hs, hflag⟩ := hinvalid bits hv
+      rw [idle _ hflag]
+      exact ⟨rfl, congrArg Cfg.output hs, fun tape ht => (hframe bits hb).2 tape ht.1⟩
+  let post (p : Cfg K Bool G input) := (run (p.withState (none : Option Unit))).withState
+    (none : Option Unit)
+  let source := Config.emptyOracleEquiv.symm (before.withState (some guess.initial))
+  have hpost (p : Cfg K Bool G input) (hp : p ∈ guess.runList (T d) source.tapes) :
+      guard.runFrom (p.withState (some guard.q₀)) (1 + cap d) = (post p).withState none := by
+    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hp)
+    exact Cfg.ext (outcome bits hb).1 rfl rfl rfl rfl
+  have hseq := haltsWithin_runList_seq_ofDeterministic guard source hnon hhalt post hpost
+  refine ⟨finish, hseq.1, ?_, fun bits hb => (outcome bits hb).2, ?_, ?_⟩
+  · change (runList _ _ (Sequential.left (ofDeterministic guard) source).tapes).Perm _
+    rw [hseq.2]
+    exact (hperm.map _).trans (by rw [List.map_map]; rfl)
   · intro bits hv
     obtain ⟨he, hflag⟩ := hinvalid bits hv
     have same : finish bits = out bits := by

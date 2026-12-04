@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WriteTagge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Control
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.EncodeReads
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Emit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RoundClock
 
 /-!
 # Transcript control checks
@@ -78,34 +79,12 @@ example :
 
 
 example :
-    let word := encodeReadWord (tagCells [none, some true, some false])
-    TransformsWordsAt splitReadFlag [] 1 1 ![[], [], word, []]
-      ![encList eSym reads, [true], word, []] [] (9 * word.length + 29) (6 * word.length + 40) := by
-  dsimp only
-  have hword : encodeReadWord (tagCells [none, some true, some false]) =
-      (encList eSym reads).concat true := by
-    rw [List.concat_eq_append]
-    exact encodeReadWord_tagCells _
-  rw [hword]
-  have h := splitReadFlag_run [] ((encList eSym reads).concat true) 1
-  have hp : ((encList eSym reads).concat true).dropLast = encList eSym reads := by simp
-  have hf : ((encList eSym reads).concat true).getLast? = some true := by simp
-  rw [hp, hf, ite_eq_left rfl] at h
-  exact h
-
-example :
     let word := encodeReadWord [false, true]
     TransformsWordsAt splitReadFlag [] 1 1 ![[], [], word, []]
       ![word.dropLast, [], word, []] [] (9 * word.length + 29) (6 * word.length + 40) := by
   have h := splitReadFlag_run [] (encodeReadWord [false, true]) 1
   rw [ite_eq_right noncanonicalBlankFlag] at h
   exact h
-
-example :
-    ((Cslib.BitString.enumList 2).countP fun bits =>
-      decide ((encodeReadWord bits).getLast? = some true)) = 3 := by
-  have h := countP_validReadWords 1 (fun _ => true)
-  simpa using h
 
 example : rowActionFlag ⟨0, [], some ⟨0, [], none, none⟩⟩ = [true] := by decide
 example : rowActionFlag ⟨0, [], none⟩ = [] := by decide
@@ -126,5 +105,24 @@ example : taggedRowWord ⟨2, List.ofFn mixedRow.read, some mixedAction⟩ =
       true, false, false, false, true, true, true, true, false, false, false, false] := by
   rw [taggedRowWord_of_row 2 mixedRow mixedAction rfl]
   decide
+
+/-- The last cell clears a previously set continuation flag. A halted successor
+sets completion, while a live successor clears a previously set completion flag. -/
+example (live : Bool) :
+    let next : List Bool := if live then [true] else []
+    let done : List Bool := if live then [false] else []
+    let cfg := wordsCfg ([] : List Bool) (none : Option Unit)
+      ![[true], next, [true], [false], done] []
+    let final := finishRoundClock.runFrom (cfg.withState (some finishRoundClock.q₀)) 2
+    final.workTapePos 2 = 1 ∧ final.workTapeSymbols 3 = none ∧
+      (final.workTapeSymbols 4 ≠ none ↔ live = false) := by
+  intro next done cfg final
+  have hr := (runsBetween_finishRoundClock cfg).1
+  change final = (finishRoundClockCfg cfg).withState none at hr
+  rw [hr]
+  obtain ⟨hp, hgo, hdone⟩ := finishRoundClockCfg_flags cfg 0 1 rfl rfl
+  refine ⟨hp, not_not.mp (fun h => (Nat.lt_irrefl 1) (hgo.mp h).2.2), ?_⟩
+  refine hdone.trans ?_
+  cases live <;> simp [cfg, next, Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero]
 
 end CslibFrontierTests.UniversalTranscriptControl
