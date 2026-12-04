@@ -81,6 +81,18 @@ namespace Diagonal
 def lazyAccepts (β : List Bool → List Bool → ℕ) (c y v : List Bool) : Bool :=
   !verdict (universal (decodeDesc c, (delimit y ++ v).map eBit, β y v))
 
+/-- The described verifier agrees with its native run when the supplied clock suffices. -/
+theorem lazyAccepts_desc {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (β : List Bool → List Bool → ℕ)
+    (y v : List Bool) (out : Bool)
+    (hhalt : (tm.runFrom (tm.initCfg (delimit y ++ v)) (β y v)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit y ++ v)) (β y v)).output = [out]) :
+    lazyAccepts β (eDesc (desc eS eBit tm)) y v = out := by
+  rw [lazyAccepts, decodeDesc_eDesc, universal_desc, hout]
+  simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
+  rw [hhalt]
+  cases out <;> simp [verdict, eBit]
+
 /-- **The verifier of the lazy diagonal** with step budget `β`, certificate length `L` and
 horizon `H`, on an input `x` of length `n` and a certificate `v`. The input carries a word `w`
 framed at its start, and `w` carries the description `undelimit w` framed at its start. When the
@@ -136,10 +148,7 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
       lazyAccepts β code y v = V (y, v) := by
     obtain ⟨hhalt, hout⟩ := (htm (y, v)).runFrom_of_le (hM₂ y v (by omega) hv)
     simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
-    rw [lazyAccepts, hcode, decodeDesc_eDesc, universal_desc, hout]
-    simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
-    rw [hhalt]
-    cases V (y, v) <;> simp [verdict, eBit]
+    exact lazyAccepts_desc eS tm β y v _ hhalt hout
   -- on long enough words, membership is acceptance by the simulated verifier
   have hiff (y : List Bool) (hy : M ≤ y.length) : y ∈ lazyLanguage β L H ↔
       ∃ v : List Bool, v.length = L y.length ∧ lazyAccepts β code y v = true := by

@@ -5342,6 +5342,27 @@ The interpolation is the low-degree extension of [LowDegreeExtension.lean](../Cs
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 
+<a id="openai-sorted-memory26"></a>
+## openai-sorted-memory26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14, encoding a random access trace.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying a chronological trace agrees with checking its address blocks independently.
+[BitonicMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicMemory.lean) orders a power-of-two table by address and original row index, and proves that the propagated values in each block are uniquely determined.
+These results cover the memory-consistency step of [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
+
+<a id="openai-graph-pairs26"></a>
+## openai-graph-pairs26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14, wiring the smaller clock.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[PairSweepInit.lean](../CslibFrontier/Computability/WordRAM/Trace/PairSweepInit.lean) constructs the indexed pair endpoints for an ordered list of wire consumers with an exact instruction count.
+The program supplies the pair-listing step in [the wiring construction](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L162-L178).
+
 <a id="openai-parse26"></a>
 ## openai-parse26
 

@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 import all CslibFrontier.Languages.Probabilistic.Basic
 import Mathlib.Data.Finset.Sort
 
@@ -96,5 +97,14 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F]
     StateT.run_bind, StateT.run_map, hlength, interpret_sampleList]
   dsimp only [Bind.bind, Functor.map, Id.instMonad, firstRowLabel]
   exact congrArg some (decode_first_suffix_bit hk (Subtype.val ∘ bases L) _)
+
+-- A proof query keeps the two cell coordinates in order after the terminal tag.
+example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) (h : 7 ≤ finrank (ZMod 2) L)
+    (a : (reedSolomonSplitOfSubmodule bases L h).proofAddresses L) :
+    (reedSolomonOracleCodec B bases L).encodeQuery (.inr (.value h a)) =
+      (true, false :: false :: (List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.1 i)) ++
+        List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.2 i)))) := rfl
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck

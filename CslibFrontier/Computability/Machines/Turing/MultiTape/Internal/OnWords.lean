@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import Mathlib.Tactic.FinCases
 
 /-! # Running tidy machines on selected work tapes
@@ -54,6 +56,31 @@ public theorem transformsTapes_onWords_embed {k K : ℕ} {Symbol S : Type*}
         simp
       · rw [Function.update_of_ne hj, Function.update_of_ne (e.injective.ne hj)]
     · rw [hx l hl, Function.update_of_ne fun h => hl ⟨_, h.symm⟩]
+
+/-- Run `onWords` at a parked physical input cursor. Only the selected output tape is changed,
+even when the unselected tapes hold arbitrary contents or have nonzero head positions. -/
+public theorem ComputesTidilyInTimeAndSpace.runsBetween_onWords_embed
+    {k K : ℕ} {Symbol S : Type*} {tm : MultiTapeTM k Symbol S}
+    {w y input : List Symbol} {t s : ℕ} (h : tm.ComputesTidilyInTimeAndSpace w y t s)
+    (mark : Symbol) (e : Fin (k + 3) ↪ Fin K) (c : Cfg K Symbol Unit input)
+    (hw : ∀ i, c.workTapes (e i) =
+      tapeOfList (Function.update (fun _ => []) (Fin.natAdd (k + 1) (0 : Fin 2)) w i))
+    (hh : ∀ i, c.workTapePos (e i) = 0) :
+    RunsBetween ((tm.onWords mark).freezeInput.extendTapes e) c
+      {c with workTapes := Function.update c.workTapes (e ((Fin.last k).castAdd 2)) (tapeOfList y)}
+      (t + y.length + 6) (s + 2 * w.length + 2 * y.length + 3 * k + 18 + (K - (k + 3))) := by
+  let out := (Fin.last k).castAdd 2
+  have hcall := ((h.onWords mark).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput
+    input c.inputPos
+  obtain ⟨pos, hp, hrun⟩ := hcall.runsBetween_extendTapes e c rfl
+    (tapes := Function.update c.workTapes (e out) (tapeOfList y)) hw hh
+    (fun i => by
+      rw [Function.update_apply_of_injective _ e.injective, funext hw]
+      exact (Function.apply_update (fun _ => tapeOfList) _ _ _ _).symm)
+    (fun i hi => Function.update_of_ne (fun eq => hi ⟨out, eq.symm⟩) _ _)
+  have heq : pos = c.inputPos := Fin.ext hp
+  subst pos
+  simpa only [List.append_nil] using hrun
 
 /-- Control for a projection from one buffered work word to another. -/
 public abbrev WorkWordProjectionState (Symbol Q : Type*) :=

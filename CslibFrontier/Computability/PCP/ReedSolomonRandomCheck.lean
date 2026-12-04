@@ -29,9 +29,10 @@ import Mathlib.Data.Nat.Log
 
 The verifier selects a row or column with equal probability at each recursive
 step and then chooses its label uniformly. It checks the word at the selected
-leaf, following Definition 6.7 of [BenSassonSudan2008]. The honest proof trees
-give perfect completeness in this distribution semantics. The encoded
-verifier, resource bounds, and soundness are tracked in #10719.
+leaf, following Definition 6.7 of [BenSassonSudan2008]. Honest proof trees
+give perfect completeness. For arbitrary trees, rejection probability bounds
+the input's distance to the code with a factor exponential in the recursion depth.
+The encoded verifier and its resource bounds are tracked in #10719.
 -/
 
 public section
@@ -104,7 +105,7 @@ termination_by finrank (ZMod 2) L
 decreasing_by
   all_goals
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_basis v hv (by omega)
+      reedSolomon_row_column_domains_of_submodule bases L hlarge
   · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
     omega
   · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
@@ -140,7 +141,7 @@ private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
       (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
     obtain ⟨hrowLabels, hcolLabels⟩ := finrank_reedSolomonSplitOfBasis_labels v hv (by omega)
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_basis v hv (by omega)
+      reedSolomon_row_column_domains_of_submodule bases L hk
     let hrows' (label : G) : finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 := hrows label
     let hcolumns' : finrank (ZMod 2) split.columnSpace = k - k / 2 := hcolumns
     have hb : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
@@ -260,6 +261,8 @@ variable [FiniteDimensional (ZMod 2) F]
 
 namespace AdditiveReedSolomonProofTree
 
+open scoped ENNReal
+
 /-- The randomized check's Boolean outcome for a given word and proof. -/
 @[expose] noncomputable def randomCheck {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
     (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) : PMF Bool :=
@@ -305,7 +308,6 @@ theorem randomCheck_node {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
   cases row <;>
     simp only [Bool.false_eq_true, ite_false, ite_true, PMF.map_bind, PMF.map_comp] <;> rfl
 
-open scoped ENNReal in
 /-- The one-step rejection recurrence for the soundness analysis in [BenSassonSudan2008], §6.4:
 half the mean rejection probability of the columns plus half the mean for the rows. -/
 theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
@@ -331,6 +333,177 @@ theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod
   simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_apply, tsum_fintype,
     Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
   rfl
+
+private theorem sum_slice_errors_le_uniform_mean {ι : Type*} [Fintype ι] [Nonempty ι]
+    (errors : ι → ℕ) (probability : ι → ℝ≥0∞) (size : ℕ) (scale : ℝ≥0∞)
+    (h : ∀ i, (errors i : ℝ≥0∞) ≤ (size : ℝ≥0∞) * scale * probability i) :
+    (∑ i, (errors i : ℝ≥0∞)) ≤ (Fintype.card ι * size : ℕ) * scale *
+      (∑ i, (Fintype.card ι : ℝ≥0∞)⁻¹ * probability i) := by
+  refine (Finset.sum_le_sum fun i _ => h i).trans_eq ?_
+  rw [← Finset.mul_sum, ← Finset.mul_sum, ← mul_assoc, Nat.cast_mul]
+  have hcancel : (Fintype.card ι : ℝ≥0∞) * (Fintype.card ι : ℝ≥0∞)⁻¹ = 1 :=
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)
+  calc
+    _ = ((size : ℝ≥0∞) * scale *
+        ((Fintype.card ι : ℝ≥0∞) * (Fintype.card ι : ℝ≥0∞)⁻¹)) * (∑ i, probability i) := by
+      rw [hcancel, mul_one]
+    _ = _ := by ac_rfl
+
+private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (f : F → F → F) (scale : ℝ≥0∞) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ∀ (rowProb : split.rowLabels → ℝ≥0∞) (colProb : split.columnLabels → ℝ≥0∞),
+      (∀ label : split.rowLabels,
+        ∃ r ∈ reedSolomon Subtype.val (Nat.card (split.rowSpace label) / 8),
+          (Nat.card {x : split.rowSpace label | f x (split.vertical.eval label) ≠ r x} : ℝ≥0∞) ≤
+            (Nat.card (split.rowSpace label) : ℝ≥0∞) * scale * rowProb label) →
+      (∀ x : split.columnLabels, ∃ c ∈ reedSolomon Subtype.val (Nat.card split.columnSpace / 8),
+        (Nat.card {y : split.columnSpace | f x y ≠ c y} : ℝ≥0∞) ≤
+          (Nat.card split.columnSpace : ℝ≥0∞) * scale * colProb x) →
+      ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+        (Nat.card {z : L | f z (split.vertical.eval z) ≠ w z} : ℝ≥0∞) ≤
+          (Nat.card L : ℝ≥0∞) * (880 * scale) *
+            ((2 : ℝ≥0∞)⁻¹ * (∑ x, (Fintype.card split.columnLabels : ℝ≥0∞)⁻¹ * colProb x) +
+              (2 : ℝ≥0∞)⁻¹ * (∑ l, (Fintype.card split.rowLabels : ℝ≥0∞)⁻¹ * rowProb l)) := by
+  classical
+  intro split rowProb colProb hrow hcol
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite split.rowLabels
+  let := Fintype.ofFinite split.columnLabels
+  let k := finrank (ZMod 2) L
+  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
+  obtain ⟨htable, hcolLabels, hrowSize, hcolSize⟩ :=
+    natCard_reedSolomonSplitOfSubmodule bases L hlarge
+  change ∀ l : F, Nat.card (split.rowSpace l) = 2 ^ (k / 2 + 3) at hrowSize
+  have hcard : Nat.card L = 2 ^ k := by
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+  have hrowTotal : Fintype.card split.rowLabels * 2 ^ (k / 2 + 3) = 8 * Nat.card L := by
+    change Nat.card split.tableAddresses = 8 * Nat.card L at htable
+    rw [← Nat.card_congr (split.sigmaRowsEquivTableAddresses hinj), Nat.card_sigma] at htable
+    simpa only [hrowSize, Finset.sum_const, smul_eq_mul, Finset.card_univ] using htable
+  have hcolTotal : Fintype.card split.columnLabels * 2 ^ (k - k / 2) = 4 * Nat.card L := by
+    change Nat.card split.columnLabels = _ at hcolLabels
+    rw [← Nat.card_eq_fintype_card, hcolLabels, hcard, mul_assoc, ← pow_add,
+      show k / 2 + (k - k / 2) = k by omega]
+  choose r hr her using hrow
+  choose c hc hec using hcol
+  choose p hp hep using fun l => mem_reedSolomon.mp (hr l)
+  choose q hq heq using fun x => mem_reedSolomon.mp (hc x)
+  obtain ⟨w, hw, hgraph⟩ :=
+    exists_reedSolomon_graph_of_row_column_fits bases L hlarge f p q hp hq
+  have hrows' := sum_slice_errors_le_uniform_mean
+    (fun l : split.rowLabels =>
+      Nat.card {x : split.rowSpace l | f x (split.vertical.eval l) ≠ r l x})
+    rowProb (2 ^ (k / 2 + 3)) scale (fun l => by rw [← hrowSize l]; exact her l)
+  have hcols' := sum_slice_errors_le_uniform_mean
+    (fun x : split.columnLabels => Nat.card {y : split.columnSpace | f x y ≠ c x y})
+    colProb (2 ^ (k - k / 2)) scale (fun x => by rw [← hcolSize]; exact hec x)
+  rw [hrowTotal] at hrows'
+  rw [hcolTotal] at hcols'
+  have hpr (l : split.rowLabels) (x : split.rowSpace l) :
+      (p l).eval (x : F) = r l x := congrFun (hep l) x
+  have hqc (x : split.columnLabels) (y : split.columnSpace) :
+      (q x).eval (y : F) = c x y := congrFun (heq x) y
+  have hgraph' := Nat.cast_le (α := ℝ≥0∞).mpr hgraph
+  dsimp only [split] at hgraph' hpr hqc hrows' hcols'
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum, hpr, hqc] at hgraph'
+  simp only [Nat.cast_mul, Nat.cast_ofNat] at hrows' hcols'
+  refine ⟨w, hw, hgraph'.trans ?_⟩
+  let meanR := ∑ l, (Fintype.card split.rowLabels : ℝ≥0∞)⁻¹ * rowProb l
+  let meanC := ∑ x, (Fintype.card split.columnLabels : ℝ≥0∞)⁻¹ * colProb x
+  change _ ≤ (Nat.card L : ℝ≥0∞) * (880 * scale) *
+    ((2 : ℝ≥0∞)⁻¹ * meanC + (2 : ℝ≥0∞)⁻¹ * meanR)
+  have hhalf : (880 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 440 := by
+    rw [show (880 : ℝ≥0∞) = 440 * 2 by norm_num, mul_assoc,
+      ENNReal.mul_inv_cancel (by norm_num) (by simp), mul_one]
+  calc
+    _ ≤ 55 * (8 * (Nat.card L : ℝ≥0∞) * scale * meanR) +
+        55 * (8 * (Nat.card L : ℝ≥0∞) * scale * meanC) := by
+      refine add_le_add (mul_le_mul_right hrows' _) ?_
+      gcongr
+      · norm_num
+      · refine hcols'.trans ?_
+        gcongr
+        norm_num
+    _ = ((880 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹) * ((Nat.card L : ℝ≥0∞) * scale) * (meanC + meanR) := by
+      rw [hhalf]
+      ring
+    _ = _ := by rw [← mul_add]; ac_rfl
+
+private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
+    ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) ≤
+        (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) L - 5) *
+          tree.randomCheck word false := by
+  classical
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  induction tree with
+  | @leaf L hsmall =>
+    by_cases hw : word ∈ reedSolomon Subtype.val (Nat.card L / 8)
+    · let : IsEmpty {z : L | word z ≠ word z} := ⟨fun z => z.property rfl⟩
+      exact ⟨word, hw, by simp⟩
+    · refine ⟨0, Submodule.zero_mem _, ?_⟩
+      rw [randomCheck_leaf, decide_eq_false hw, PMF.pure_apply_self,
+        Nat.clog_of_right_le_one (show finrank (ZMod 2) L - 5 ≤ 1 by omega), pow_zero,
+        mul_one, mul_one]
+      exact Nat.cast_le.mpr (Nat.card_le_card_of_injective Subtype.val Subtype.val_injective)
+  | @node L hlarge values rows columns ihRows ihColumns =>
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    let f := split.combinedTable word values
+    let k := finrank (ZMod 2) L
+    let depth := Nat.clog 2 (k - 5) - 1
+    let scale : ℝ≥0∞ := (880 : ℝ≥0∞) ^ depth
+    have hk : 7 ≤ k := hlarge
+    obtain ⟨_, _, _, _, hr, hc⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
+    have hscale {S : Submodule (ZMod 2) F} (hS : finrank (ZMod 2) S ≤ k / 2 + 3) :
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) S - 5) ≤ scale := by
+      have h := AdditiveReedSolomonPath.child_clog_lt hk hS
+      exact pow_le_pow_right₀ (by norm_num) (by dsimp only [depth]; omega)
+    let rowProb (l : split.rowLabels) :=
+      (rows l).randomCheck (fun x => f x (split.vertical.eval l)) false
+    let colProb (x : split.columnLabels) := (columns x).randomCheck (fun y => f x y) false
+    obtain ⟨w, hw, hcount⟩ := exists_close_of_slice_bounds bases L hlarge f scale rowProb colProb
+      (fun l => by
+        obtain ⟨r, hre, hdist⟩ := ihRows l (fun x => f x (split.vertical.eval l))
+        refine ⟨r, hre, hdist.trans ?_⟩
+        have hdim : finrank (ZMod 2) (split.rowSpace l) = k / 2 + 3 := hr l
+        exact mul_le_mul_left (mul_le_mul_right (hscale hdim.le) _) _)
+      (fun x => by
+        obtain ⟨c, hce, hdist⟩ := ihColumns x (fun y => f x y)
+        refine ⟨c, hce, hdist.trans ?_⟩
+        have hdim : finrank (ZMod 2) split.columnSpace = k - k / 2 := hc
+        exact mul_le_mul_left (mul_le_mul_right (hscale (S := split.columnSpace) (by omega)) _) _)
+    simp only [rowProb, colProb, f, split, ReedSolomonSplit.combinedTable_on_graph] at hcount
+    rw [← randomCheck_node_false hlarge word values rows columns] at hcount
+    have hdepth : depth + 1 = Nat.clog 2 (k - 5) := by
+      have := AdditiveReedSolomonPath.child_clog_lt hk (d := 0) (Nat.zero_le _)
+      dsimp only [depth]
+      omega
+    refine ⟨w, hw, ?_⟩
+    change _ ≤ (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * _
+    rwa [← hdepth, pow_succ, mul_comm ((880 : ℝ≥0∞) ^ depth)]
+
+/-- For a typed proof tree, the input's relative distance to a Reed–Solomon codeword is at most
+the rejection probability times `880 ^ Nat.clog 2 (k - 5)`, where `k` is the input dimension.
+This is the distribution-level step toward soundness of the encoded verifier, adapted from
+[BenSassonSudan2008], Lemma 6.11. Since `Nat.card L = 2 ^ k`, the strict cutoff `Nat.card L / 8`
+gives the paper's inclusive degree `2 ^ (k - 3) - 1` for `k ≥ 3`. For `k < 3`, natural-number
+division gives cutoff zero, so the code contains only the zero word. -/
+theorem exists_reedSolomon_close_of_randomCheck {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
+    ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) / Nat.card L ≤
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) L - 5) * tree.randomCheck word false := by
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  obtain ⟨w, hw, hcount⟩ := exists_reedSolomon_count_le_rejection tree word
+  refine ⟨w, hw, ?_⟩
+  rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr Nat.card_pos.ne') (by simp)]
+  convert hcount using 1
+  ac_rfl
 
 /-- The randomized check always accepts exactly when every valid path accepts. -/
 theorem randomCheck_eq_pure_true_iff {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
