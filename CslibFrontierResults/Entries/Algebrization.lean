@@ -7,10 +7,11 @@ Authors: Olivia Daniels
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
+import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationCollapse
 import CslibFrontier.Foundations.BooleanAnalysis.MultiquadraticExtension
 
 /-!
-# Collected results: the algebrization barrier for P = NP
+# Collected results: the algebrization barrier for P versus NP
 -/
 
 register_result "aaronson-wigderson-multiquadratic-adversary" where
@@ -67,7 +68,37 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     request, for instance with a reducible modulus, are not in E.language. Not covered: queries \
     that name a field by its order alone. The source's proof enumerates oracle machines with \
     time bound n^(log n); here only polynomial clocks are diagonalized against. Not claimed: \
-    Theorem 5.1, and the remarks after the proof of Theorem 5.3 separating RP and ZPP with the \
-    oracle from P with the extension."
+    the remarks after the proof of Theorem 5.3 separating RP and ZPP with the oracle from P \
+    with the extension."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
+    the listed pages of the authors' copy, not the journal version."
+
+register_result "aaronson-wigderson-algebrization-p-neq-np" where
+  title := "Aaronson–Wigderson: some oracle and a multilinear extension of it are such that NP \
+    with the extension is contained in P with the oracle"
+  topic := "relativization"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Theorem 5.1",
+      locator := "authors' copy of May 2008, p. 23; Definitions 2.2 and 2.3, pp. 8–9" }
+  ]
+  theorems := [
+    Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle,
+    Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle,
+    Cslib.Complexity.ExtensionOracle.language_multilinear_mem_PSPACE
+  ]
+  scope := "Unconditional. For every oracle language A in PSPACE (over bit strings, encBits) and \
+    every naming of the finite fields, the language of the multilinear extension of A is in \
+    PSPACE. For every A complete for PSPACE under polynomial-time many-one reductions, every \
+    naming and every encoding of instances, NP relative to that language equals P relative to A. \
+    Hence there are one oracle language A and one extension oracle E of A, of degree at most one \
+    in each variable, such that under every naming NP relative to E.language is contained in P \
+    relative to A, for bit-string instances. The access to the extension is the formalization \
+    choice of the entry for Theorem 5.3: a field is named by a prime p and a monic irreducible \
+    polynomial over ZMod p, a naming identifies each named field with GaloisField p of its \
+    degree, there is also a polynomial in zero variables, one oracle request returns one bit of \
+    one coefficient of the value in the power basis, and other words are answered negatively. Not \
+    claimed: Theorem 5.2, which puts PSPACE relative to the extension with polynomial-length \
+    requests equal to P relative to A, Theorem 10.2 on repeated extensions, and the version over \
+    matrix algebras of Section 10.2."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
     the listed pages of the authors' copy, not the journal version."
