@@ -754,7 +754,7 @@ public theorem RoundRefreshTapes.refreshedCfg_guessReady (timed : TimedRoundTape
 /-- Once a real row has been appended, refresh the exact timed endpoint in time bounded
 by the description. This carries the state and output prefix forward and clears every
 selected scratch tape without traversing the transcript or the remaining unary fuel. -/
-public theorem runsBetween_refreshSuccessfulTimedRound (timed : TimedRoundTapes layout)
+private theorem runsBetween_refreshSuccessfulTimedRound (timed : TimedRoundTapes layout)
     (reset : RoundRefreshTapes timed)
     (c : Cfg K Bool Unit input) (d : Desc) (q : ℕ) (reads : Fin d.tapes → Option Bool)
     (start : ℤ) (rows : List (WorkTranscriptRow d.tapes)) (prior : List ℕ)

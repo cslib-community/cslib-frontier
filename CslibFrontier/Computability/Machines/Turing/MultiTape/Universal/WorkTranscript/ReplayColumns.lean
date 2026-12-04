@@ -36,7 +36,7 @@ private def nextMount : Fin 3 ↪ Fin 8 := ⟨![1, 0, 7], by decide⟩
 
 /-- Run one column check, rewind the transcript and move to the next column.
 The scratch window is advanced during the rewind. -/
-public noncomputable def checkOneColumn :=
+private noncomputable def checkOneColumn :=
   (replayTapeFlag.extendTapes replayMount).seq
     ((rewindColumn.extendTapes rewindMount).seq ((shift 1).extendTapes nextMount))
 
@@ -76,16 +76,6 @@ public structure ColumnReplayReady (w : ℕ) (rows : List (WorkTranscriptRow k))
   /-- The native replay consumes its comparison bits internally. -/
   silent : c.output = []
 
-private theorem mountRun {n m : ℕ} {Q : Type} (tm : MultiTapeTM n Bool Q)
-    (e : Fin n ↪ Fin m) (c : Cfg m Bool Unit input) (dest : Cfg n Bool Unit input)
-    (t : ℕ) (h : tm.runFrom ((viewCfg e c).withState (some tm.q₀)) t = dest.withState none) :
-    RunsBetween (tm.extendTapes e) c (embed e dest c.workTapes c.workTapePos) t (m * (t + 1)) := by
-  apply RunsBetween.of_runFrom
-  rw [runFrom_extendTapes]
-  change embed e (tm.runFrom ((viewCfg e c).withState (some tm.q₀)) t) c.workTapes c.workTapePos = _
-  rw [h]
-  rfl
-
 private theorem embed_columnHeads {n : ℕ} (e : Fin 4 ↪ Fin n)
     (c : Cfg n Bool Unit input) (log scratch : ℤ) :
     embed e (columnHeads (viewCfg e c) log scratch) c.workTapes c.workTapePos =
@@ -121,7 +111,7 @@ private theorem nextWindow (w gap rows : ℕ) (old last : ℤ) (cells : ℤ → 
 
 /-- The native column check accumulates the semantic tape comparison and establishes
 every register invariant for the next column. -/
-public theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0 < w)
+private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (i : Fin k) (start : ℤ) (rows : List (WorkTranscriptRow k)) (accepted : Bool)
     (ready : ColumnReplayReady w rows start i accepted c)
     (hread : ∀ row ∈ rows, (eSym (row.read i)).length ≤ w)
@@ -151,9 +141,9 @@ public theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0 
   obtain ⟨halt, hin, hout, logWord, widthWord, gapWord, logHead, widthHead, gapHead, flagHead,
     flagWord, scratchHead, scratchTail⟩ := h
   let c₁ := embed replayMount (f.withState (none : Option Unit)) c.workTapes c.workTapePos
-  have hReplay : RunsBetween (replayTapeFlag.extendTapes replayMount) c c₁ t (8 * (t + 1)) := by
-    apply mountRun
-    exact Cfg.ext halt rfl rfl rfl rfl
+  have hReplay : RunsBetween (replayTapeFlag.extendTapes replayMount) c c₁ t
+      (5 * (t + 1) + 3) :=
+    (RunsBetween.of_runFrom (Cfg.ext halt rfl rfl rfl rfl)).extendTapes replayMount
   have fWord (j : Fin 5) : c₁.workTapes (replayMount j) = f.workTapes j :=
     embed_workTapes_embed ..
   have fPos (j : Fin 5) : c₁.workTapePos (replayMount j) = f.workTapePos j :=
@@ -195,9 +185,9 @@ public theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0 
   let dest := columnHeads source origin scratchEnd
   let c₂ := embed rewindMount dest c₁.workTapes c₁.workTapePos
   have hRewind : RunsBetween (rewindColumn.extendTapes rewindMount) c₁ c₂
-      tRewind (8 * (tRewind + 1)) := by
-    apply mountRun
-    exact rewindColumn_run source i origin rows hcol hcur hs₅ hs₆ hsentinel
+      tRewind (4 * (tRewind + 1) + 4) :=
+    (RunsBetween.of_runFrom
+      (rewindColumn_run source i origin rows hcol hcur hs₅ hs₆ hsentinel)).extendTapes rewindMount
   have hc₂ : c₂ = { c₁ with workTapePos :=
       (Function.update (Function.update c₁.workTapePos 1 origin) 0 scratchEnd) } :=
     embed_columnHeads rewindMount c₁ origin scratchEnd
@@ -286,7 +276,7 @@ private def bumpColumn : MultiTapeTM 9 Bool Unit :=
 private noncomputable def checkAndCount := (checkOneColumn.extendTapes passMount).seq bumpColumn
 
 /-- Check each work tape in turn. Tape 8 holds a unary word giving the number of columns. -/
-public noncomputable def checkColumns := whileCond (fun _ work => (work (Fin.last 8)).isSome)
+private noncomputable def checkColumns := whileCond (fun _ work => (work (Fin.last 8)).isSome)
   checkAndCount
 
 private def bumpCfg (c : Cfg 9 Bool Unit input) : Cfg 9 Bool Unit input :=
@@ -331,7 +321,10 @@ private theorem checkAndCount_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 
       hready.gap, hready.flag, hready.flagPos, hready.rowStride, hready.reserve,
       hready.entryStride, hready.silent⟩
   let mid := embed passMount target c.workTapes c.workTapePos
-  have hm := mountRun checkOneColumn passMount c target _ hpass
+  have hm : RunsBetween (checkOneColumn.extendTapes passMount) c mid
+      (checkOneColumnClock w (columnGap w k) rows.length)
+      (8 * (checkOneColumnClock w (columnGap w k) rows.length + 1) + 1) :=
+    (RunsBetween.of_runFrom hpass).extendTapes passMount
   have hrun := hm.seq (bumpColumn_run mid)
   have he : final = bumpCfg mid := by
     change (checkAndCount.runFrom (c.withState (some checkAndCount.q₀)) t).withState
@@ -377,7 +370,7 @@ private theorem checkColumnsClock_le (w k rows : ℕ) :
 
 /-- A fixed native loop checks all columns. It records their conjunction in the work flag,
 including the empty-column case, within a clock linear in the transcript's row count. -/
-public theorem checkColumns_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 < w)
+private theorem checkColumns_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 < w)
     (start : ℤ) (rows : List (WorkTranscriptRow k))
     (ready : ColumnReplayReady w rows start 0 true (viewCfg (Fin.castSuccEmb : Fin 8 ↪ Fin 9) c))
     (counter : c.workTapes (Fin.last 8) = tapeOfList (encUnary k))
@@ -513,9 +506,12 @@ public theorem checkColumnsFromFrontier_run (c : Cfg 9 Bool Unit input) {w : ℕ
         embed_columnHeads frontierMount c start scratch
       have hrewind : RunsBetween (rewindColumn.extendTapes frontierMount) c mid t
           (9 * (t + 1)) := by
-        apply mountRun
-        exact rewindColumn_run_fromFrontier (viewCfg frontierMount c) hk start rows
+        have run := rewindColumn_run_fromFrontier (viewCfg frontierMount c) hk start rows
           ready.transcript ready.cursor ready.rowStride ready.reserve ready.blankBefore
+        have rewind : RunsBetween (rewindColumn.extendTapes frontierMount) c mid t
+            (4 * (t + 1) + 5) :=
+          (RunsBetween.of_runFrom run).extendTapes frontierMount
+        exact rewind.mono le_rfl (by omega)
       refine ⟨mid, RunsBetween.branch (Fin.last 8) (fun _ => hrewind) (fun h => ?_),
         ?_, ?_, ?_⟩
       · exact (hk.ne' (guard.mp h)).elim

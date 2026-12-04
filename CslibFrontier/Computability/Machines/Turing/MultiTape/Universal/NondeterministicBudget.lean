@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # The nondeterministic universal machine within a space budget
@@ -222,7 +223,7 @@ lemma NUInv.step {s : NUState} (h : NUInv d x b s) (choice : Bool) :
       o ++ e.2.output.toList, hreach.tail ⟨⟨q, hq, e, hmem, hkey, rfl⟩, ?_⟩, ?_⟩
     · exact hbud ▸ decide_eq_true_iff.mp h₄
     · simp only [hout]
-      exact take_two_append_take_two o e.2.output.toList
+      exact List.take_two_append_take_two o e.2.output.toList
   · exact .inl rfl
   · exact .inl rfl
 
@@ -285,7 +286,7 @@ lemma exists_replay {c : SCfg} {o : List ℕ}
     rw [NondeterministicQueryMachine.replay_append, NondeterministicQueryMachine.replay_append,
       hch, replay_skip hq i hi.le, List.drop_eq_getElem_cons hi,
       NondeterministicQueryMachine.replay_cons, NondeterministicQueryMachine.replay_nil,
-      step_fire hq hkey hb, take_two_append_take_two]
+      step_fire hq hkey hb, List.take_two_append_take_two]
 
 end Correct
 

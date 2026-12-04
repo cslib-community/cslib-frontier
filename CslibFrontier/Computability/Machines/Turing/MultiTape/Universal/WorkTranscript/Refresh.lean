@@ -33,7 +33,7 @@ private noncomputable def replaceStateWord (tapes : Fin 3 ↪ Fin K) :=
 
 /-- Carry the next state and the output prefix into their old registers. In each embedding
 the ports are the destination, the source, then a blank marker tape. -/
-public noncomputable def refreshControlWords (state output : Fin 3 ↪ Fin K) :=
+private noncomputable def refreshControlWords (state output : Fin 3 ↪ Fin K) :=
   (replaceStateWord state).seq (replaceWorkWord output true)
 
 private theorem runsBetween_replaceStateWord (tapes : Fin 3 ↪ Fin K)
@@ -99,7 +99,7 @@ private theorem runsBetween_replaceStateWord (tapes : Fin 3 ↪ Fin K)
 
 /-- Refresh the lookup state and output prefix in time linear in the four local words.
 The state source retains its tag, so a caller can distinguish state zero from a halt. -/
-public theorem runsBetween_refreshControlWords (state output : Fin 3 ↪ Fin K)
+private theorem runsBetween_refreshControlWords (state output : Fin 3 ↪ Fin K)
     (hframe : state 0 ∉ Set.range output)
     (c : Cfg K Bool Unit input) (oldState oldOutput nextOutput : List Bool) (nextState : Option ℕ)
     (hstate : ∀ i, c.workTapes (state i) = tapeOfList (![oldState, eSym nextState, []] i))

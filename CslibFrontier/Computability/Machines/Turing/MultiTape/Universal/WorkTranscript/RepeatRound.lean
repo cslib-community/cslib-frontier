@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RefreshRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
+import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -334,14 +336,6 @@ private theorem checkControl_cons_lookup (d : Desc) (q : ℕ) (p : Fin (input.le
   rw [show entry.2 = act from hact, hv, Option.map_eq_bind]
   rfl
 
-private theorem extendOutputPrefix (xs ys : List ℕ) :
-    ((xs.take 2) ++ ys).take 2 = (xs ++ ys).take 2 := by
-  by_cases h : 2 ≤ xs.length
-  · have hlen : (xs.take 2).length = 2 := by simp [Nat.min_eq_left h]
-    rw [List.take_append_of_le_length hlen.ge, List.take_take, Nat.min_self,
-      List.take_append_of_le_length h]
-  · rw [List.take_of_length_le (by omega : xs.length ≤ 2)]
-
 private def AcceptedSuffix (d : Desc) (state : Option ℕ) (p : Fin (input.length + 2))
     (rows : List (WorkTranscriptRow d.tapes)) (prior : List ℕ) (fuel : ℕ) : Prop :=
   ∃ (suffix : List (WorkTranscriptRow d.tapes)) (out : List ℕ),
@@ -416,7 +410,7 @@ private theorem acceptedSuffix_step (d : Desc) (q : ℕ) (p : Fin (input.length 
     refine ⟨reads, row, hr, tail, remaining, Nat.le_of_succ_le_succ hlen,
       fun r hm => binary r (List.mem_cons_of_mem _ hm), hrem, ?_, ?_⟩
     · simpa only [List.append_assoc, List.singleton_append] using htape
-    · rw [extendOutputPrefix, List.append_assoc]
+    · rw [List.take_two_append_take_two, List.append_assoc]
       change (prior ++ (((lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit,
         List.ofFn fun i => (reads i).map eBit⟩)).elim none Act.output).toList ++
           remaining)).take 2 = [eBit true]
@@ -438,7 +432,7 @@ private theorem acceptedSuffix_step (d : Desc) (q : ℕ) (p : Fin (input.length 
       rw [hctrl]
       rfl
     · simpa only [List.append_assoc, List.singleton_append] using htapes
-    · rw [extendOutputPrefix, List.append_assoc] at hword
+    · rw [List.take_two_append_take_two, List.append_assoc] at hword
       exact hword
 
 private theorem read_eq_of_checks (i : Fin k) (tape : Tape)
@@ -483,11 +477,11 @@ private theorem rawGuess_sum (w : ℕ) (cost : List Bool → ℕ)
   have sumCount (xs : List (List Bool))
       (h : ∀ bits ∈ xs, cost bits = 0 ∨ cost bits = 1) :
       (xs.map cost).sum = xs.countP yes := by
-    induction xs with
-    | nil => rfl
-    | cons x xs ih =>
-      rw [List.map_cons, List.sum_cons, List.countP_cons, ih (fun y hy => h y (by simp [hy]))]
-      rcases h x (List.mem_cons_self ..) with hx | hx <;> simp [yes, hx, Nat.add_comm]
+    rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
+    congr 1
+    apply List.map_congr_left
+    intro bits hm
+    rcases h bits hm with hb | hb <;> simp [yes, hb]
   have count : (raw.map cost).sum = raw.countP yes := by
     apply sumCount
     intro bits hm
@@ -833,7 +827,7 @@ public theorem exists_repeatingTranscript :
       let nextPos := moveInputPos p.inputPos (response.elim 0 Act.inputTape)
       have nextLog : log ++ row.toList = rows ++ nextAdded := List.append_assoc ..
       have nextPrefix : nextPrior = (prior ++ nextEmitted).take 2 :=
-        (extendOutputPrefix (prior ++ emitted) emittedNow).trans
+        (List.take_two_append_take_two (prior ++ emitted) emittedNow).trans
           (congrArg (List.take 2) (List.append_assoc ..))
       have hlen : nextAdded.length ≤ done + 1 - consumed := by
         have hrow : row.toList.length ≤ 1 := by cases row <;> simp
