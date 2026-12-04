@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
 public import Mathlib.Analysis.Asymptotics.Defs
-import Mathlib.Analysis.Asymptotics.Basic
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalBounds
 import Mathlib.Tactic.Ring
 
 /-!
@@ -128,12 +128,6 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
   · exact (contradiction.mpr h) h
   · exact h (contradiction.mp h)
 
-private theorem eventually_mul_add_le {f g : ℕ → ℕ}
-    (h : (fun n => ((n + f n : ℕ) : ℝ)) =o[atTop] (fun n => (g n : ℝ))) (C : ℕ) :
-    ∀ᶠ n in atTop, C * (n + f n) ≤ g n := by
-  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h C] with n hn
-  simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le] using hn
-
 /-- The diagonal's lower bound under the same-input little-o gap. Its simulation clock
 divides the upper budget by a factor depending on the fixed envelope. Dividing the
 certificate length once more leaves room for the described verifier's linear overhead. -/
@@ -145,30 +139,30 @@ public theorem parityDiagonal_div_notMem_ParityTIME_of_isLittleO {f g : ℕ → 
   apply parityDiagonal_notMem_ParityTIME
   · intro e c
     let A := overhead e + 1
-    filter_upwards [eventually_mul_add_le h (c * (e + 1) * A), eventually_ge_atTop 1] with n hn hn1
+    filter_upwards [LazyDiagonal.eventually_mul_le_div_of_isLittleO h (c * (e + 1)) A
+      (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     change c * f n + c ≤ g n / A / (e + 1)
-    rw [Nat.le_div_iff_mul_le (Nat.succ_pos e), Nat.le_div_iff_mul_le (Nat.succ_pos _)]
+    rw [Nat.le_div_iff_mul_le (Nat.succ_pos e)]
     calc
-      (c * f n + c) * (e + 1) * A ≤ c * (n + f n) * (e + 1) * A := by
+      (c * f n + c) * (e + 1) ≤ c * (n + f n) * (e + 1) := by
         have hc := Nat.mul_le_mul_left c (show f n + 1 ≤ n + f n by omega)
         rw [Nat.mul_add, Nat.mul_one] at hc
-        exact Nat.mul_le_mul_right A (Nat.mul_le_mul_right (e + 1) hc)
-      _ = c * (e + 1) * A * (n + f n) := by ring
-      _ ≤ g n := hn
+        exact Nat.mul_le_mul_right (e + 1) hc
+      _ = c * (e + 1) * (n + f n) := Nat.mul_right_comm ..
+      _ ≤ g n / A := hn
   · intro C
     filter_upwards [eventually_ge_atTop (2 * C)] with e he
     let A := overhead e + 1
-    filter_upwards [eventually_mul_add_le h (8 * C * A), eventually_ge_atTop 1] with n hn hn1
+    filter_upwards [LazyDiagonal.eventually_mul_le_div_of_isLittleO h (8 * C) A
+      (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     let J := g n / A
     let L := J / (e + 1)
     have hinput : 2 * C * (2 * n + 2) ≤ J := by
-      change 2 * C * (2 * n + 2) ≤ g n / A
-      rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
       calc
-        2 * C * (2 * n + 2) * A ≤ 2 * C * (4 * (n + f n)) * A :=
-          Nat.mul_le_mul_right A (Nat.mul_le_mul_left _ (by omega))
-        _ = 8 * C * A * (n + f n) := by ring
-        _ ≤ g n := hn
+        2 * C * (2 * n + 2) ≤ 2 * C * (4 * (n + f n)) :=
+          Nat.mul_le_mul_left _ (by omega)
+        _ = 8 * C * (n + f n) := by ring
+        _ ≤ J := hn
     have hcert : 2 * C * L ≤ J := by
       calc
         2 * C * L ≤ (e + 1) * L := Nat.mul_le_mul_right _ (he.trans (Nat.le_succ _))
