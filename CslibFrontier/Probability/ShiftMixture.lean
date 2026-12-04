@@ -16,6 +16,8 @@ public import Mathlib.Probability.Moments.Variance
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Divergence.Gaussian
 import CslibFrontier.Probability.Divergence.Mixture
+import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
+import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 import Mathlib.MeasureTheory.Integral.Pi
 
@@ -33,7 +35,7 @@ independent, with a fresh shift each, so the law of `N` traces is a product of m
 
 This file proves two statements about this model, which answer different questions.
 
-**Every test: hiding cannot hurt, and it does not help.** The Kullback–Leibler divergence is
+**Every test: the bound is unchanged by the shift.** The Kullback–Leibler divergence is
 jointly convex (`Cslib.Probability.klDiv_comp_le_lintegral`), so the divergence between the two
 mixtures is at most the `π`-average of the divergences between the shifted Gaussians
 (`Cslib.Probability.klDiv_gaussianMixture_le`). For a cyclic delay this average is exactly the
@@ -43,15 +45,19 @@ trace-count lower bound of `Probability/Distinguishing` hold unchanged for shift
 (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le` and
 `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub`). These hold
 for every measurable test on the whole record, including tests that realign the traces or
-integrate over time windows, and they show no gain from the shift: as far as this bound can tell,
-an attacker loses nothing.
+integrate over time windows. They are upper bounds, equal to those for aligned traces: they show
+that the shift cannot help the attacker, but they do not show that it helps the defender against
+every test. Whether, and by how much, the divergence between the mixtures falls below the aligned
+divergence is not proved here.
 
 **Fixed linear statistics: the gain from hiding.** Suppose the attacker reduces each trace to a
 fixed linear statistic `⟨w, X⟩ = ∑ k, w k * X k`, for example a single sample `X k`. Suppose the
 mean vectors differ in one sample, by `Δ` at position `pos τ` under shift `τ`, with `pos`
 injective, and every shift has probability at most `p` (`p = 1 / m` for `m` equally likely
 shifts). The noise contributes `v ∑ k, w k²` to the variance of the statistic under every shift,
-as for aligned traces, and the variance under the mixture is at least that
+as for aligned traces (`ProbabilityTheory.variance_linear_pi_gaussianReal`), and the variance
+under the mixture is that plus the variance of the mean over the shifts
+(`Cslib.Probability.variance_gaussianMixture_linear`), so at least that
 (`Cslib.Probability.mul_sum_sq_le_variance_gaussianMixture`). The mean of the statistic, however,
 is averaged over the shifts:
 * its difference between the hypotheses is at most `|Δ| · W · p · c`, where `|w k| ≤ W` and `c`
@@ -62,7 +68,7 @@ is averaged over the shifts:
   `Δ² / v` of the aligned test at the leaking sample
   (`Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`);
 * for an arbitrary fixed weighting `w`, which may integrate over the window of possible
-  positions, the ratio is at most `p Δ² / v` (by Cauchy–Schwarz,
+  positions, the ratio is at most `p Δ² / v` (by Jensen's inequality for the square,
   `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`), and window integration
   attains this order, so the factor is `p`, not `p²`, for that class.
 
@@ -76,7 +82,8 @@ operation's position, so `16` shuffled positions cost `16² = 256` times more tr
 **The gap.** The second statement covers fixed linear statistics only and bounds a
 signal-to-noise ratio, which governs the estimated trace count of those attacks; it is not a
 lower bound against every test. The only bound here valid for every test, adaptive or realigning,
-is the first, and it gives no gain from the shift.
+is the first, and it is the bound for aligned traces: the shift is not shown to give the defender
+any gain against every test.
 
 ## Main results
 
@@ -86,6 +93,7 @@ is the first, and it gives no gain from the shift.
   `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub`: the
   advantage bound and trace-count lower bound for every test, unchanged by the shift.
 * `Cslib.Probability.integral_gaussianMixture_linear`,
+  `Cslib.Probability.variance_gaussianMixture_linear`,
   `Cslib.Probability.mul_sum_sq_le_variance_gaussianMixture`: mean and variance of a linear
   statistic.
 * `Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`,
@@ -111,15 +119,15 @@ variable {T : Type*} [Fintype T] [MeasurableSpace T] [MeasurableSingletonClass T
 
 /-- The kernel sending a shift `τ` to the law of a trace with mean `m τ` and independent Gaussian
 noise of variance `v` in every sample. -/
-@[expose] noncomputable def gaussianShiftKernel (m : T → Fin d → ℝ) (v : ℝ≥0) :
+private noncomputable def gaussianShiftKernel (m : T → Fin d → ℝ) (v : ℝ≥0) :
     Kernel T (Fin d → ℝ) :=
   Kernel.ofFunOfCountable fun τ => Measure.pi fun k => gaussianReal (m τ k) v
 
-theorem gaussianShiftKernel_apply (m : T → Fin d → ℝ) (v : ℝ≥0) (τ : T) :
+private theorem gaussianShiftKernel_apply (m : T → Fin d → ℝ) (v : ℝ≥0) (τ : T) :
     gaussianShiftKernel m v τ = Measure.pi fun k => gaussianReal (m τ k) v :=
   rfl
 
-instance (m : T → Fin d → ℝ) (v : ℝ≥0) : IsMarkovKernel (gaussianShiftKernel m v) :=
+private instance (m : T → Fin d → ℝ) (v : ℝ≥0) : IsMarkovKernel (gaussianShiftKernel m v) :=
   ⟨fun τ => by rw [gaussianShiftKernel_apply]; infer_instance⟩
 
 /-- **Law of a randomly shifted Gaussian trace.** The shift `τ` has law `π`, and given `τ` the
@@ -188,7 +196,8 @@ shifted-trace law, with a fresh shift of law `π` per trace and Gaussian noise o
 `v ≥ σsq > 0`. If under every shift the mean vectors of trace `j` differ by at most `a` in
 Euclidean norm, every measurable test on the record has advantage at most `√(N a² / (4 σsq))`.
 This is the bound for aligned traces (`Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`):
-it holds against every test, including realigning ones, and shows no gain from the shift. -/
+it holds against every test, including realigning ones, and is unchanged by the shift; it does not
+show that the shift lowers the advantage. -/
 theorem abs_measureReal_pi_gaussianMixture_sub_le (π : Measure T) [IsProbabilityMeasure π]
     {m₀ m₁ : Fin N → T → Fin d → ℝ} {a σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
     (hs : ∀ j τ, ∑ k, (m₀ j τ k - m₁ j τ k) ^ 2 ≤ a ^ 2) {A : Set (Fin N → Fin d → ℝ)}
@@ -224,42 +233,6 @@ theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub (π : Me
 
 /-! ### Fixed linear statistics -/
 
-private theorem memLp_linear_pi_gaussianReal (m : Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ)
-    {p : ℝ≥0∞} (hp : p ≠ ∞) :
-    MemLp (fun x : Fin d → ℝ => ∑ k, w k * x k) p
-      (Measure.pi fun k => gaussianReal (m k) v) :=
-  memLp_finsetSum Finset.univ fun k _ =>
-    (((memLp_id_gaussianReal' p hp).const_mul (w k)).comp_measurePreserving
-      (measurePreserving_eval (fun k => gaussianReal (m k) v) k) :)
-
-/-- The **variance of a linear statistic** of a Gaussian vector with independent coordinates of
-variance `v` is `v ∑ k, w k²`, whatever the mean. -/
-theorem variance_linear_pi_gaussianReal (m : Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
-    Var[fun x => ∑ k, w k * x k; Measure.pi fun k => gaussianReal (m k) v] =
-      v * ∑ k, w k ^ 2 := by
-  have h := variance_sum_pi (X := fun k y => w k * y) (μ := fun k => gaussianReal (m k) v)
-    fun k => (memLp_id_gaussianReal' 2 (by simp)).const_mul (w k)
-  have hf : (∑ k, fun x : Fin d → ℝ => w k * x k) = fun x => ∑ k, w k * x k := by
-    funext x
-    simp only [Finset.sum_apply]
-  rw [hf] at h
-  rw [h, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [variance_const_mul, variance_fun_id_gaussianReal, mul_comm]
-
-/-- Mean of a linear statistic of a Gaussian vector. -/
-private theorem integral_linear_pi_gaussianReal (m : Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
-    ∫ x, ∑ k, w k * x k ∂(Measure.pi fun k => gaussianReal (m k) v) = ∑ k, w k * m k := by
-  have hint (k : Fin d) : Integrable (fun x : Fin d → ℝ => w k * x k)
-      (Measure.pi fun k => gaussianReal (m k) v) :=
-    (integrable_comp_eval (μ := fun k => gaussianReal (m k) v) (i := k) (f := fun y => y)
-      (memLp_one_iff_integrable.mp (memLp_id_gaussianReal' 1 ENNReal.one_ne_top))).const_mul _
-  rw [integral_finsetSum _ fun k _ => hint k]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  have h := integral_comp_eval (μ := fun k => gaussianReal (m k) v) (i := k) (f := fun y : ℝ => y)
-    aestronglyMeasurable_id
-  rw [integral_const_mul, h, integral_id_gaussianReal]
-
 /-- Integrals against the shifted-trace law are `π`-averages of integrals for each shift. -/
 private theorem integral_gaussianMixture {π : Measure T} [IsProbabilityMeasure π]
     {m : T → Fin d → ℝ} {v : ℝ≥0} {f : (Fin d → ℝ) → ℝ}
@@ -287,21 +260,13 @@ theorem integral_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure �
     (memLp_linear_pi_gaussianReal (m τ) v w ENNReal.one_ne_top)]
   simp only [integral_linear_pi_gaussianReal]
 
-/-- Jensen's inequality for the square over a probability vector. -/
-private theorem sq_sum_mul_le_sum_mul_sq (π : Measure T) [IsProbabilityMeasure π] (y : T → ℝ) :
-    (∑ τ, π.real {τ} * y τ) ^ 2 ≤ ∑ τ, π.real {τ} * y τ ^ 2 := by
-  have h1 : ∑ τ, π.real {τ} = 1 := by simp
-  have h := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun τ => √(π.real {τ}))
-    fun τ => √(π.real {τ}) * y τ
-  simp only [← mul_assoc, Real.mul_self_sqrt measureReal_nonneg, mul_pow,
-    Real.sq_sqrt measureReal_nonneg, h1, one_mul] at h
-  exact h
-
-/-- **The shift only adds variance.** Under the shifted-trace law, the variance of a linear
-statistic is at least `v ∑ k, w k²`, its variance under every fixed shift. -/
-theorem mul_sum_sq_le_variance_gaussianMixture (π : Measure T) [IsProbabilityMeasure π]
+/-- **Variance of a linear statistic of a shifted trace**: the noise variance `v ∑ k, w k²` of
+every fixed shift plus the variance `∑ τ, π {τ} ⟨w, m τ⟩² - (∑ τ, π {τ} ⟨w, m τ⟩)²` of its
+mean over the shifts. -/
+theorem variance_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure π]
     (m : T → Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
-    v * ∑ k, w k ^ 2 ≤ Var[fun x => ∑ k, w k * x k; gaussianMixture π m v] := by
+    Var[fun x => ∑ k, w k * x k; gaussianMixture π m v] = v * ∑ k, w k ^ 2 +
+      (∑ τ, π.real {τ} * (∑ k, w k * m τ k) ^ 2 - (∑ τ, π.real {τ} * ∑ k, w k * m τ k) ^ 2) := by
   set f : (Fin d → ℝ) → ℝ := fun x => ∑ k, w k * x k
   have hL2 (τ : T) := memLp_linear_pi_gaussianReal (m τ) v w (p := 2) (by simp)
   have hsq (τ : T) : Integrable (f ^ 2) (Measure.pi fun k => gaussianReal (m τ k) v) :=
@@ -316,7 +281,16 @@ theorem mul_sum_sq_le_variance_gaussianMixture (π : Measure T) [IsProbabilityMe
   have h1 : ∑ τ, π.real {τ} = 1 := by simp
   rw [variance_eq_sub hmix, integral_gaussianMixture hsq, integral_gaussianMixture_linear]
   simp only [h2, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, h1, one_mul]
-  linarith [sq_sum_mul_le_sum_mul_sq π fun τ => ∑ k, w k * m τ k]
+  ring
+
+/-- **The shift only adds variance.** Under the shifted-trace law, the variance of a linear
+statistic is at least `v ∑ k, w k²`, its variance under every fixed shift. -/
+theorem mul_sum_sq_le_variance_gaussianMixture (π : Measure T) [IsProbabilityMeasure π]
+    (m : T → Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
+    v * ∑ k, w k ^ 2 ≤ Var[fun x => ∑ k, w k * x k; gaussianMixture π m v] := by
+  rw [variance_gaussianMixture_linear]
+  linarith [Real.pow_arith_mean_le_arith_mean_pow_of_even Finset.univ (fun τ => π.real {τ})
+    (fun τ => ∑ k, w k * m τ k) (fun _ _ => measureReal_nonneg) (by simp) even_two]
 
 omit [Fintype T] [MeasurableSingletonClass T] in
 private theorem nonneg_of_forall_measureReal_le (π : Measure T) [IsProbabilityMeasure π] {p : ℝ}
@@ -373,7 +347,8 @@ second; swap the hypotheses for the first). The ratio `(mean difference)² / var
 most `p²` times the ratio `Δ² / v` of the aligned test at the leaking sample: with `m` equally
 likely shifts, difference-of-means and correlation attacks on one sample need of the order of
 `m²` times more traces. This concerns fixed single-sample statistics only; against every test the
-shift gives no gain (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le`). -/
+shift is not shown to give any gain: the bound valid for every test
+(`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le`) is that of aligned traces. -/
 theorem mul_sq_integral_gaussianMixture_eval_sub_le
     (hm : ∀ τ k, m₀ τ k - m₁ τ k = if k = pos τ then Δ else 0) (hpos : pos.Injective) {p : ℝ}
     (hπ : ∀ τ, π.real {τ} ≤ p) (v : ℝ≥0) (k : Fin d) :
@@ -387,26 +362,21 @@ theorem mul_sq_integral_gaussianMixture_eval_sub_le
     rw [Fintype.sum_eq_single k fun j hj => by rw [Pi.single_eq_of_ne hj]; ring]
     simp
   rw [← hstat, hw1, mul_one] at hvar
-  rw [hstat, integral_gaussianMixture_linear_sub hm, ← hstat]
-  have hc : (Finset.univ.filter fun τ => pos τ = k).card ≤ 1 :=
-    Finset.card_le_one.mpr fun a ha b hb => hpos <| by
-      simp only [Finset.mem_filter] at ha hb
-      rw [ha.2, hb.2]
-  have hS : ∑ τ, π.real {τ} * Pi.single (M := fun _ => ℝ) k 1 (pos τ) =
-      ∑ τ ∈ Finset.univ.filter fun τ => pos τ = k, π.real {τ} := by
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun τ _ => by
-      by_cases h : pos τ = k <;> simp [h]
-  have hS0 : 0 ≤ ∑ τ ∈ Finset.univ.filter fun τ => pos τ = k, π.real {τ} :=
-    Finset.sum_nonneg fun _ _ => measureReal_nonneg
+  have hw : ∀ j, |(Pi.single k 1 : Fin d → ℝ) j| ≤ 1 := fun j => by
+    by_cases h : j = k <;> simp [Pi.single_apply, h]
+  have hc : ((Finset.univ.filter fun τ => (Pi.single k 1 : Fin d → ℝ) (pos τ) ≠ 0).card : ℝ) ≤ 1 :=
+    by exact_mod_cast Finset.card_le_one.mpr fun a ha b hb => hpos <| by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.single_apply, ne_eq,
+        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at ha hb
+      rw [ha, hb]
   have hp0 : 0 ≤ p := nonneg_of_forall_measureReal_le π hπ
-  have hSp : ∑ τ ∈ Finset.univ.filter fun τ => pos τ = k, π.real {τ} ≤ p :=
-    (Finset.sum_le_card_nsmul _ _ p fun τ _ => hπ τ).trans <| by
-      rw [nsmul_eq_mul]
-      exact mul_le_of_le_one_left hp0 (by exact_mod_cast hc)
-  rw [hS, mul_pow]
-  have hv0 : (0 : ℝ) ≤ v := v.property
-  calc (v : ℝ) * (Δ ^ 2 * (∑ τ ∈ Finset.univ.filter fun τ => pos τ = k, π.real {τ}) ^ 2)
+  have hmean := abs_integral_gaussianMixture_linear_sub_le hm hπ v hw
+  rw [← hstat] at hmean
+  have hd := hmean.trans <| mul_le_of_le_one_right
+    (mul_nonneg (mul_nonneg (abs_nonneg Δ) zero_le_one) hp0) hc
+  have hsq := pow_le_pow_left₀ (abs_nonneg _) hd 2
+  rw [sq_abs, mul_one, mul_pow, sq_abs] at hsq
+  calc (v : ℝ) * (∫ x, x k ∂gaussianMixture π m₀ v - ∫ x, x k ∂gaussianMixture π m₁ v) ^ 2
       ≤ v * (Δ ^ 2 * p ^ 2) := by gcongr
     _ ≤ p ^ 2 * Δ ^ 2 * Var[fun x => x k; gaussianMixture π m₁ v] := by
         rw [mul_comm (v : ℝ), mul_comm (Δ ^ 2)]
@@ -426,7 +396,8 @@ theorem mul_sq_integral_gaussianMixture_linear_sub_le
       p * Δ ^ 2 * Var[fun x => ∑ k, w k * x k; gaussianMixture π m₁ v] := by
   rw [integral_gaussianMixture_linear_sub hm]
   have hvar := mul_sum_sq_le_variance_gaussianMixture π m₁ v w
-  have hJ := sq_sum_mul_le_sum_mul_sq π fun τ => w (pos τ)
+  have hJ := Real.pow_arith_mean_le_arith_mean_pow_of_even Finset.univ (fun τ => π.real {τ})
+    (fun τ => w (pos τ)) (fun _ _ => measureReal_nonneg) (by simp) even_two
   have hinj : ∑ τ, w (pos τ) ^ 2 ≤ ∑ k, w k ^ 2 := by
     rw [← Finset.sum_image (f := fun k => w k ^ 2) (s := Finset.univ) fun a _ b _ h => hpos h]
     exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
