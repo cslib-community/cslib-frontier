@@ -238,8 +238,7 @@ private theorem eval_exec_fsfe_maliciousAndEnv
     rw [Machine.closeEval_comp_handle]
     erw [liftAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query,
       corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
-    simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, hsfe0, Option.isNone_none,
-      ↓reduceIte, ProbOracleComp.sample_pure]
+    simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, hsfe0, ProbOracleComp.sample_pure]
     erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
   rw [Machine.bind_closeEval_runFrom_query_pure M _ _ _ _ _ _ hstep1]
   erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.bind_bind]
