@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
+public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 -- The length-header proof unfolds the recursive definition of bitsOfNat.
@@ -31,6 +32,8 @@ in #8623.
 * `appendCode_exec`: one payload bit is written in three ticks.
 * `closeCode_exec` and `closeData_mem`: the length header takes six ticks per bit plus
   four setup and stop ticks, with all memory outside the header preserved.
+  The concrete bit-list write uses the shared `WordRAM.putBits` specialization of `writeWords`.
+* `beginData_reg`, `appendData_reg` and `closeData_reg`: the register frame for each routine.
 
 ## References
 
@@ -227,42 +230,14 @@ theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
 
 open Algorithms.Lean.Huffman
 
-/-- Write a literal consecutive bit string, preserving memory outside the written range. -/
-def putBits (address : ℕ) (bits : List Bool) (memory : ℕ → ℕ) (a : ℕ) : ℕ :=
-  if a < address then memory a else (bits[a - address]?.map Bool.toNat).getD (memory a)
-
-private theorem putBits_snoc (a : ℕ) (bs : List Bool) (b : Bool) (m : ℕ → ℕ) :
-    putBits a (bs ++ [b]) m = putBits a bs (Function.update m (a + bs.length) b.toNat) := by
-  funext i
-  by_cases hi : i < a
-  · have hne : i ≠ a + bs.length := by omega
-    simp [putBits, hi, Function.update_of_ne hne]
-  · by_cases h : i - a < bs.length
-    · have ht : bs[i - a]? = some bs[i - a] := List.getElem?_eq_getElem h
-      simp [putBits, hi, List.getElem?_append_left h, ht]
-    · have hlen : bs.length ≤ i - a := by omega
-      simp only [putBits, hi, ite_false, List.getElem?_append_right hlen,
-        List.getElem?_eq_none hlen, Option.map_none, Option.getD_none]
-      by_cases he : i = a + bs.length
-      · simp [he]
-      · have hpos : 1 ≤ i - a - bs.length := by omega
-        have hn : ([b] : List Bool).length ≤ i - a - bs.length := hpos
-        simp [List.getElem?_eq_none hn, Function.update_of_ne he]
-
 private theorem value_length_digit (q : ℕ) : (decide (q % 2 = 1)).toNat = q % 2 := by
-  have hlt := Nat.mod_lt q (by decide : 0 < 2)
-  by_cases h : q % 2 = 1
-  · simp [h]
-  · have hzero : q % 2 = 0 := by omega
-    simp [hzero]
+  rcases Nat.mod_two_eq_zero_or_one q with h | h <;> simp [h]
 
 private theorem writeLength_mem (k : ℕ) (x : Data 12)
     (hptr : x.regs ptr = x.regs header + k) :
     (writeLength k x).mem = putBits (x.regs header) (bitsOfNat k (x.regs scratch)) x.mem := by
   induction k generalizing x with
-  | zero =>
-    funext i
-    by_cases h : i < x.regs header <;> simp [writeLength, bitsOfNat, putBits, h]
+  | zero => simp [writeLength, bitsOfNat, putBits]
   | succ k ih =>
     have hp : (digitData x).regs ptr = (digitData x).regs header + k := by
       wram_simp [digitData, hptr]
@@ -299,12 +274,24 @@ theorem beginData_fields (x : Data 12) :
   by_cases h : x.regs limit < x.regs cursor + x.regs largest <;>
     wram_simp [beginData, beginAddress, h]
 
+/-- Opening a record leaves the registers outside its counters, header and scratch unchanged. -/
+theorem beginData_reg (x : Data 12) (r : Reg) (hs : r ≠ scratch) (hh : r ≠ header)
+    (hc : r ≠ cursor) (hl : r ≠ limit) (hn : r ≠ len) :
+    (beginData x).regs r = x.regs r := by
+  by_cases h : x.regs limit < x.regs cursor + x.regs largest <;>
+    simp [beginData, h, Function.update_of_ne, hs, hh, hc, hl, hn]
+
 /-- Appending stores the supplied bit and increments exactly the payload pointer and length. -/
 theorem appendData_fields (x : Data 12) :
     (appendData x).mem = Function.update x.mem (x.regs cursor) (x.regs payload) ∧
     (appendData x).regs cursor = x.regs cursor + 1 ∧
     (appendData x).regs len = x.regs len + 1 := by
   wram_simp [appendData]
+
+/-- Appending leaves all registers except the payload pointer and length unchanged. -/
+theorem appendData_reg (x : Data 12) (r : Reg) (hc : r ≠ cursor) (hn : r ≠ len) :
+    (appendData x).regs r = x.regs r := by
+  simp [appendData, Function.update_of_ne, hc, hn]
 
 private theorem writeLength_reg (k : ℕ) (x : Data 12) (r : Reg) (hp : r ≠ ptr)
     (hd : r ≠ digit) (hq : r ≠ scratch) : (writeLength k x).regs r = x.regs r := by
