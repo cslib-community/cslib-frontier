@@ -54,8 +54,10 @@ eigenvalue of the realization's state matrix
 (`DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_sub_A`).
 `ParamCert.sparseRealization_transferFunction_eq` is the same for the checked realization
 `Netlist.sparseRealization` of accepted structured certificates, the one of the text pipeline
-(`Cslib.Electrical.Text.NetlistCert`). At real parameter values, where no netlist is defined,
-`ParamCert.transferFunction_pencil` states the same of the symbolic pencil itself.
+(`Cslib.Electrical.Text.NetlistCert`). `ParamCert.transferFunction_pencil` states the inversion
+for the symbolic pencil itself, at every point of any field (for instance at real parameter
+values, where no netlist is defined); at rational `p` that pencil is the pencil of
+`(c.inst p).mna` (`ParamNetlist.pencil_inst`).
 
 ## Netlist text with symbolic values
 
@@ -338,8 +340,8 @@ variable {cert c}
 
 /-- **The transfer function of the symbolic pencil.** If the check accepts, then at every point
 `v` of a field with `den (v) ≠ 0`, the symbolic pencil is invertible and entry `(o, k)` of
-`H (s E - F)⁻¹ G` is `numer / den` at `v`. At `v = pt s p` with real `p`, this is the pencil of
-the modified nodal equations with the real component values `p`. -/
+`H (s E - F)⁻¹ G` is `numer / den` at `v`. At `v = pt s p` with rational `p`, the symbolic pencil
+equals the pencil of `(c.inst p).mna` (`ParamNetlist.pencil_inst`). -/
 theorem transferFunction_pencil {K : Type*} [Field K] [Algebra ℚ K] (h : cert.check c = true)
     {v : ℕ → K} (hD : eval v cert.den ≠ 0) (probes : List Probe) (o : Fin probes.length)
     (k : Fin c.netlist.inputs) :
@@ -447,12 +449,7 @@ structure ParsedParamNetlist where
   paramNames : List (List Char)
   /-- The parameter of each branch, in the order of the branches. -/
   params : List (Option ℕ)
-
-/-- Equality of read texts is decidable (and the kernel decides it). -/
-instance : DecidableEq ParsedParamNetlist := fun a b =>
-  if h : a.parsed = b.parsed ∧ a.paramNames = b.paramNames ∧ a.params = b.params then
-    isTrue (by cases a; cases b; simp_all)
-  else isFalse (by rintro rfl; simp at h)
+  deriving DecidableEq
 
 /-- The parametric netlist of a text. -/
 @[expose] def ParsedParamNetlist.toParamNetlist (P : ParsedParamNetlist) : ParamNetlist :=

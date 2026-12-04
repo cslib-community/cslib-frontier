@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.List.Sort
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.Tactic.Matrix.OfLists
+import CslibFrontier.Foundations.Data.List.OfFn
 
 /-!
 # Kernel-checked adjugates of matrices of multivariate polynomials
@@ -28,8 +30,8 @@ A `Cslib.LinearAlgebra.SymPoly` is a list of terms (`SymPoly.Term`), each a mono
 list of variable indices, with repetitions, kept sorted) and a rational coefficient `coeff`. Its
 meaning is the polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at
 `v : ℕ → K` in any commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that
-polynomial. Products (`SymPoly.mul`, which multiplies monomials by inserting variables as
-`List.orderedInsert` does) and sums (`++`) are computed term by term; `SymPoly.normalize` sorts
+polynomial. Products (`SymPoly.mul`, which multiplies monomials by inserting variables with
+`List.insertSorted`, the kernel-evaluable `List.orderedInsert`) and sums (`++`) are computed term by term; `SymPoly.normalize` sorts
 the terms, merges equal monomials and drops zero coefficients, so the kernel decides `P = 0` as
 `SymPoly.isZero P`: whether `normalize P` is empty. Only soundness is proved
 (`SymPoly.toMvPolynomial_eq_zero_of_isZero`): `isZero P` implies that `P` is the zero
@@ -97,28 +99,17 @@ namespace SymPoly
 @[expose] def scale (c : ℚ) (P : SymPoly) : SymPoly :=
   P.map fun t => { t with coeff := c * t.coeff }
 
-/-- Insert a variable into a sorted monomial: Mathlib's `List.orderedInsert (· ≤ ·)`
-(`insertVar_eq_orderedInsert`), defined here because the body of `List.orderedInsert` is not
-exposed to modules, so that the kernel can evaluate `adjCheck` in a module that imports this one.
--/
-@[expose] def insertVar (x : ℕ) : List ℕ → List ℕ
-  | [] => [x]
-  | y :: l => if x ≤ y then x :: y :: l else y :: insertVar x l
-
-/-- `insertVar` is `List.orderedInsert (· ≤ ·)`, so Mathlib's lemmas about it apply. -/
-theorem insertVar_eq_orderedInsert (x : ℕ) :
-    ∀ l : List ℕ, insertVar x l = l.orderedInsert (· ≤ ·) x
-  | [] => by simp [insertVar]
-  | y :: l => by simp [insertVar, insertVar_eq_orderedInsert x l]
-
-/-- The product of two sorted monomials, sorted: the variables of `xs` inserted into `ys`. -/
-@[expose] def mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr insertVar ys
+/-- The product of two sorted monomials, sorted: the variables of `xs` inserted into `ys` by
+`List.insertSorted`, which is `List.orderedInsert (· ≤ ·)` with a body the kernel can evaluate in
+a module that imports this one. -/
+@[expose] def mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr List.insertSorted ys
 
 /-- The product, term by term. -/
 @[expose] def mul (P Q : SymPoly) : SymPoly :=
   P.flatMap fun t => Q.map fun u => ⟨mergeVars t.vars u.vars, t.coeff * u.coeff⟩
 
-/-- The lexicographic order of sorted monomials. -/
+/-- The lexicographic order of sorted monomials: core's lexicographic `<` on `List ℕ`, written
+out as a structurally recursive `Bool` function for `addTerm`. -/
 @[expose] def monoLt : List ℕ → List ℕ → Bool
   | [], [] => false
   | [], _ :: _ => true
@@ -173,7 +164,7 @@ private theorem mergeVars_perm (xs ys : List ℕ) : (mergeVars xs ys).Perm (xs +
   | nil => simp [mergeVars]
   | cons x xs ih =>
     simp only [mergeVars, List.foldr_cons] at ih ⊢
-    rw [insertVar_eq_orderedInsert]
+    rw [List.insertSorted_eq_orderedInsert]
     exact (List.perm_orderedInsert _ x _).trans (ih.cons x)
 
 private theorem toMvPolynomial_map_mul (t : Term) (Q : SymPoly) :
@@ -286,11 +277,6 @@ end SymPoly
 
 open SymPoly
 
-private theorem sum_map_range {M : Type*} [AddCommMonoid M] (N : ℕ) (f : ℕ → M) :
-    ((List.range N).map f).sum = ∑ c : Fin N, f c := by
-  rw [← Finset.sum_range]
-  simp [Finset.sum, Finset.range, Multiset.range]
-
 /-- Entry `(r, j)` of `M Y - D I`, as a term list. -/
 @[expose] def adjResidual (N : ℕ) (M Y : List (List SymPoly)) (D : SymPoly) (r j : ℕ) :
     SymPoly :=
@@ -316,7 +302,7 @@ theorem adjCheck_mul {N : ℕ} {M Y : List (List SymPoly)} {D : SymPoly}
   rw [adjResidual, eval_append, eval_flatMap] at hz
   have hs : ((List.range N).map fun c => eval v (mul (entry M r c) (entry Y c j))).sum =
       (evalRows v N N M * evalRows v N N Y) r j := by
-    rw [Matrix.mul_apply, sum_map_range]
+    rw [Matrix.mul_apply, List.sum_map_range]
     simp [evalRows]
   rw [hs] at hz
   rw [Matrix.smul_apply, smul_eq_mul]
@@ -355,7 +341,7 @@ theorem eval_sandwich {a b : ℕ} (N : ℕ) (H : List (List ℚ)) (Y : List (Lis
     (G : List (List ℚ)) (v : ℕ → K) (o : Fin a) (k : Fin b) :
     eval v (sandwich N H Y G o k) = ((ofLists a N H).map (algebraMap ℚ K) * evalRows v N N Y *
       (ofLists N b G).map (algebraMap ℚ K)) o k := by
-  simp only [sandwich, eval_flatMap, eval_ite_scale, sum_map_range, Matrix.mul_apply,
+  simp only [sandwich, eval_flatMap, eval_ite_scale, List.sum_map_range, Matrix.mul_apply,
     Finset.sum_mul,
     map_apply, ofLists_apply, ofList_apply, evalRows, of_apply, map_mul]
   rw [Finset.sum_comm]
