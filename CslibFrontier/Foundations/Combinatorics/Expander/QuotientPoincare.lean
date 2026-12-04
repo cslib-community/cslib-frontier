@@ -16,8 +16,10 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 
 Embed the vertices into slots `W × Q` over the target vertices `W`. Every original dart
 occupies one slot and keeps its reverse dart. Fill the remaining slots with loops. Surjectivity
-onto the target gives a section and hence a comparison of the pair sums. This is the quotient
-graph used to obtain common port orders in [OpenAI2026HamiltonianPermanent, Section 6].
+onto the target gives a section and hence a comparison of the pair sums. This bounded-slot
+variant of the quotient in [OpenAI2026HamiltonianPermanent, Section 6] gives a factor of at
+most `|Q|²`. The manuscript uses balanced fibers to obtain `4q` for `q` slots per target
+vertex. A bound uniform in the graph order for fixed `Q` suffices to obtain common port orders.
 -/
 
 public section
@@ -47,6 +49,30 @@ private theorem sum_comp_le {I J : Type*} [Fintype I] [Fintype J] (e : I ↪ J)
   rw [← sum_map univ e F]
   exact sum_le_sum_of_subset_of_nonneg (subset_univ _) (fun j _ _ => hF j)
 
+private theorem sum_sq_dist_fiberQuotient [Fintype V] [Fintype W] [Fintype Q] [Fintype D]
+    (G : RotationMap V D) (e : V ↪ W × Q) {X : Type*} [PseudoMetricSpace X] (f : W → X) :
+    (∑ p : W × (Q × D), dist (f p.1) (f ((G.fiberQuotient e).rot p).1) ^ 2) =
+      ∑ p : V × D, dist (f (e p.1).1) (f (e (G.rot p).1).1) ^ 2 := by
+  classical
+  let i := dartEmbedding e (D := D)
+  let F (p : W × (Q × D)) := dist (f p.1) (f ((G.fiberQuotient e).rot p).1) ^ 2
+  calc
+    _ = ∑ p ∈ univ.map i, F p := by
+      symm
+      apply sum_subset (subset_univ _)
+      intro p _ hp
+      have hn : p ∉ Set.range i := by simpa [Finset.mem_map] using hp
+      change dist (f p.1) (f (((G.rot_involutive.toPerm _).viaEmbedding i) p).1) ^ 2 = 0
+      rw [Equiv.Perm.viaEmbedding_apply_of_notMem _ _ _ hn, dist_self]
+      norm_num
+    _ = _ := by
+      rw [sum_map]
+      apply sum_congr rfl
+      intro p _
+      change dist (f (i p).1) (f (((G.rot_involutive.toPerm _).viaEmbedding i) (i p)).1) ^ 2 = _
+      rw [Equiv.Perm.viaEmbedding_apply]
+      rfl
+
 /-- A quotient with at most `|Q|` slots per vertex increases the squared-distance comparison
 constant by at most `|Q|²`. This bound is uniform in the target space and the graph order. -/
 theorem hasPoincareBound_fiberQuotient [Fintype V] [Nonempty V] [Fintype W] [Nonempty W]
@@ -59,32 +85,12 @@ theorem hasPoincareBound_fiberQuotient [Fintype V] [Nonempty V] [Fintype W] [Non
   let g (v : V) := f (e v).1
   let s : W ↪ V := ⟨surjInv hs, injective_surjInv hs⟩
   have sec (w : W) : (e (s w)).1 = w := surjInv_eq hs w
-  let U := G.fiberQuotient e
   let pv := ∑ p : V × V, dist (g p.1) (g p.2) ^ 2
   let pw := ∑ p : W × W, dist (f p.1) (f p.2) ^ 2
   let ev := ∑ p : V × D, dist (g p.1) (g (G.rot p).1) ^ 2
-  let F (p : W × (Q × D)) := dist (f p.1) (f (U.rot p).1) ^ 2
   have pair : pw ≤ pv := by
     simpa only [pw, pv, g, Embedding.coe_prodMap, Prod.map_fst, Prod.map_snd, sec] using
       sum_comp_le (s.prodMap s) (fun p : V × V => dist (g p.1) (g p.2) ^ 2) (fun _ => sq_nonneg _)
-  have arc : (∑ p, F p) = ev := by
-    let i := dartEmbedding e (D := D)
-    calc
-      _ = ∑ p ∈ univ.map i, F p := by
-        symm
-        apply sum_subset (subset_univ _)
-        intro p _ hp
-        have hn : p ∉ Set.range i := by simpa [Finset.mem_map] using hp
-        change dist (f p.1) (f (((G.rot_involutive.toPerm _).viaEmbedding i) p).1) ^ 2 = 0
-        rw [Equiv.Perm.viaEmbedding_apply_of_notMem _ _ _ hn, dist_self]
-        norm_num
-      _ = ev := by
-        rw [sum_map]
-        apply sum_congr rfl
-        intro p _
-        change dist (f (i p).1) (f (((G.rot_involutive.toPerm _).viaEmbedding i) (i p)).1) ^ 2 = _
-        rw [Equiv.Perm.viaEmbedding_apply]
-        rfl
   let n := (Fintype.card V : ℝ)
   let m := (Fintype.card W : ℝ)
   let q := (Fintype.card Q : ℝ)
@@ -104,9 +110,9 @@ theorem hasPoincareBound_fiberQuotient [Fintype V] [Nonempty V] [Fintype W] [Non
   simp only [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Nat.cast_mul] at old
   change pv / (n * n) ≤ b * (ev / (n * d)) at old
   rw [← Fintype.expect_prod_type (fun p : W × W => dist (f p.1) (f p.2) ^ 2)]
-  simp only [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Nat.cast_mul]
-  change pw / (m * m) ≤ b * q ^ 2 * ((∑ p, F p) / (m * (q * d)))
-  rw [arc]
+  simp only [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Nat.cast_mul,
+    sum_sq_dist_fiberQuotient]
+  change pw / (m * m) ≤ b * q ^ 2 * (ev / (m * (q * d)))
   have hev : 0 ≤ ev := sum_nonneg fun _ _ => sq_nonneg _
   calc
     _ ≤ pv / (m * m) := div_le_div_of_nonneg_right pair (by positivity)
