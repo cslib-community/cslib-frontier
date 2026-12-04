@@ -11969,6 +11969,7 @@ public import CslibFrontier.Tactic.OptionMatch
 public import CslibFrontier.Foundations.Combinatorics.CubeSplitting
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Lattice
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Count
+public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Directions
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid

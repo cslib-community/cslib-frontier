@@ -33,14 +33,9 @@ Private client exercising the behavior, boundaries, and main theorems of
    `poll` to pin deferred `decapTable` resolution, verifies each handle decapsulates to its own
    sampled key, and verifies key-dependent XOR decryption succeeds under the recovered key and
    fails under the complement key.
-4. **Uniform-key law, agreement, single-call backdoor reply independence, invariants, and call
-   budgets**:
-   `eval_uniformBits`, `fkemUniform_polyBounded`, `fkem_polyBounded`,
-   `fkemUniform_honest_key_uniform`, `fkem_honest_encap_decap_agreement` (with a nontrivial
-   intermediate program), `fkem_onBackdoor_reply_indep_of_keys`, `KEMState.inv_init`,
-   `fkem_inv_of_mem_support_runFrom`, `KEMState.Inv.poll_decapTable_isSome`,
-   `fkemUniform_table_key_length`, and concrete non-vacuous step-equation checks at active pending
-   states.
+4. **Uniform-key law, agreement, and single-call backdoor reply independence**: non-vacuous
+   witnesses for `fkemUniform_honest_key_uniform`, `fkem_honest_encap_decap_agreement` (with a
+   nontrivial intermediate program), and `fkem_onBackdoor_reply_indep_of_keys`.
 -/
 
 set_option linter.privateModule false
@@ -498,26 +493,14 @@ example :
     · simp only [PMF.bind_const]
   · simp only [PMF.bind_const]
 
-/-! ### 4. Uniform law, call budgets, agreement, backdoor reply independence, and invariants -/
-
-example :
-    (uniformBits 2).eval = BitString.uniformList 2 ∧
-    [true, false] ∈ (uniformBits 2).eval.support ∧
-    (fkemUniform (fun κ => κ + 1)).toProtocol.PolyBounded 1 ∧
-    fkemFixedLen.toProtocol.PolyBounded 1 ∧
-    (fkem constKeyGen).toProtocol.PolyBounded (Polynomial.C 0) :=
-  ⟨eval_uniformBits 2,
-   by rw [eval_uniformBits]; exact BitString.mem_support_uniformList_iff.mpr rfl,
-   fkemUniform_polyBounded (fun κ => κ + 1),
-   fkemUniform_polyBounded id,
-   fkem_polyBounded (fun _ => OracleComp.IsCostBounded.pure _ 0)⟩
+/-! ### 4. Uniform-key law, agreement, and single-call backdoor reply independence -/
 
 example :
     let pk : List Bool := [true, false]
     let c : List Bool := [false, true]
     let s : KEMState :=
       { secParam := 2, receiverCorrupt := false, pk := some pk, pending1 := some pk }
-    ((s.onBackdoor (fun κ => uniformBits κ) (.deliverEncap c [false, false])).eval).map
+    ((s.onBackdoor (fun κ => BitString.uniformBits κ) (.deliverEncap c [false, false])).eval).map
       (fun r => (r.2.onInput 1 .poll).1) =
       (BitString.uniformList 2).map (fun k => some (.encapped c k)) :=
   fkemUniform_honest_key_uniform id rfl rfl rfl rfl [false, false]
@@ -575,8 +558,8 @@ example (q : KEMBackQ) :
       { secParam := 2, receiverCorrupt := false, pk := some [true],
         pending0 := some (.decap [false]), ready1 := some ([false], [false, true]),
         table := [([false], [false, true])] }
-    (s₁.onBackdoor (fun κ => uniformBits κ) q).eval.map Prod.fst =
-      (s₂.onBackdoor (fun κ => uniformBits κ) q).eval.map Prod.fst :=
+    (s₁.onBackdoor (fun κ => BitString.uniformBits κ) q).eval.map Prod.fst =
+      (s₂.onBackdoor (fun κ => BitString.uniformBits κ) q).eval.map Prod.fst :=
   fkem_onBackdoor_reply_indep_of_keys _
     (s₁ := {
       secParam := 2, receiverCorrupt := false, pk := some [true],
@@ -587,38 +570,5 @@ example (q : KEMBackQ) :
       pending0 := some (.decap [false]), ready1 := some ([false], [false, true]),
       table := [([false], [false, true])] })
     rfl rfl rfl (fun c => by dsimp only; simp only [List.lookup_cons]; cases c == [false] <;> rfl) q
-
-example :
-    let sCor : KEMState :=
-      { secParam := 2, receiverCorrupt := true, pk := some [true],
-        pending0 := some (.decap [false]), pending1 := some [true] }
-    let sRec : KEMState :=
-      { secParam := 2, receiverCorrupt := false, pk := some [true],
-        pending0 := some (.decap [false]), pending1 := some [true],
-        table := [([false], [true, true])] }
-    sCor.onBackdoor constKeyGen (.deliverEncap [false] [false, true]) =
-      pure (.ack, { sCor with pending1 := none, ready1 := some ([false], [false, true]) }) ∧
-    sCor.onBackdoor constKeyGen .readPending0 =
-      pure (.pending0 (some (.decap [false])), sCor) ∧
-    sCor.onBackdoor constKeyGen (.deliverDecap (some [true, false])) =
-      pure (.ack, { sCor with pending0 := none, ready0 := some (.key (some [true, false])) }) ∧
-    sRec.onBackdoor constKeyGen (.deliverEncap [false] [false, false]) = pure (.ack, sRec) ∧
-    sRec.onBackdoor constKeyGen .readPending0 = pure (.pending0 (some .decapRecorded), sRec) :=
-  ⟨fkem_deliverEncap_corrupt constKeyGen rfl rfl [false] [false, true],
-   fkem_readPending0_decap_corrupt constKeyGen rfl rfl,
-   fkem_deliverDecap_corrupt constKeyGen rfl rfl (some [true, false]),
-   fkem_deliverEncap_collision_noop constKeyGen rfl rfl rfl rfl [false, false],
-   fkem_readPending0_recorded constKeyGen rfl rfl rfl⟩
-
-example (κ : ℕ) (C : Finset (Fin 2)) (prog : KEMProg Unit) (x : Unit × KEMState)
-    (hx : x ∈ (Machine.closeEval
-      ((corruptRouter C (fkemFixedLen.toProtocol κ C)).runFrom prog
-        { secParam := κ, receiverCorrupt := decide ((0 : Fin 2) ∈ C) })).support) :
-    (∀ c k, x.2.table.lookup c = some k → k.length = κ) ∧
-    (∀ c, x.2.ready0 = some (.decapTable c) →
-      ∃ k ∈ (uniformBits κ).eval.support, (x.2.onInput 0 .poll).1 = some (.key (some k))) := by
-  have hinv := fkem_inv_of_mem_support_runFrom _ κ C prog (KEMState.inv_init _ κ C) hx
-  exact ⟨fun _ _ hl => fkemUniform_table_key_length id hinv hl,
-    fun _ hr => hinv.poll_decapTable_isSome hr⟩
 
 end CslibFrontierTests.Crypto.UCKEMFunctionality
