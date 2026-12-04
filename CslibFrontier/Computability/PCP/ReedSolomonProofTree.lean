@@ -96,6 +96,16 @@ theorem natCard_reedSolomonSplitOfSubmodule [FiniteDimensional (ZMod 2) F]
     rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq] at h
     exact h
 
+private theorem additive_rowColumn_cutoffs_of_submodule [FiniteDimensional (ZMod 2) F]
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    let k := finrank (ZMod 2) L
+    (∀ label, Nat.card (split.rowSpace label) / 8 = 2 ^ (k / 2)) ∧
+      Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 := by
+  let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
+  have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  exact additive_rowColumn_cutoffs v hv (by omega)
+
 /-- Addresses from Definition 6.5 at which a proof supplies values. The input word supplies the
 graph addresses. -/
 @[expose] def ReedSolomonSplit.proofAddresses (split : ReedSolomonSplit F)
@@ -295,12 +305,8 @@ theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) 
   let := Fintype.ofFinite split.columnLabels
   let k := finrank (ZMod 2) L
   obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
-  obtain ⟨_, hcolLabels, hrowSize, hcolSize⟩ := natCard_reedSolomonSplitOfSubmodule bases L hlarge
-  have hrowCut (l : F) : Nat.card (split.rowSpace l) / 8 = 2 ^ (k / 2) := by
-    rw [hrowSize l, pow_add, show (2 : ℕ) ^ 3 = 8 by decide,
-      Nat.mul_div_cancel _ (by decide : 0 < 8)]
-  have hcolCut : Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 :=
-    congrArg (· / 8) hcolSize
+  obtain ⟨_, hcolLabels, _, hcolSize⟩ := natCard_reedSolomonSplitOfSubmodule bases L hlarge
+  obtain ⟨hrowCut, hcolCut⟩ := additive_rowColumn_cutoffs_of_submodule bases L hlarge
   let hA := Set.toFinite (split.columnLabels : Set F)
   let hB := Set.toFinite (split.columnSpace : Set F)
   let A := hA.toFinset
