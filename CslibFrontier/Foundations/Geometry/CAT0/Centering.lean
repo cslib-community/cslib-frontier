@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
-public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 
 /-!
 # Centering at a minimizer
@@ -19,12 +18,10 @@ are centered: `∑ᵢ ⟨v, u_i⟩ ≤ 0` for every `v` (`Cslib.CAT0.EuclideanCo
 Compare the sum at the dilation `a v` with the sum at the tip: the cone law gives
 `2 a ∑ᵢ ⟨u_i, v⟩ ≤ N a² |v|²`, and `a ↓ 0`.
 
-In a complete CAT(0) space, a minimizer within a nonempty closed midpoint-convex set containing
-the points is a minimizer in the whole space (`Cslib.CAT0.forall_sum_dist_sq_le_of_mem`).
-Nearest-point projection onto the set decreases every distance to the points. These lemmas give the
-projection
-and cone steps of [OpenAI2026HamiltonianPermanent, Section 10.2, Equation (10.2)]. The site-flag
-client supplies its map into the cone and proves that its image is closed and midpoint-convex.
+This is the cone step of [OpenAI2026HamiltonianPermanent, Section 10.2, Equation (10.2)]. The other
+step there, that a minimizer over a midpoint-convex set containing the points minimizes over the
+whole complete CAT(0) space, is in a follow-up. The site-flag client supplies its map into the cone
+and checks that the tip is a global minimizer.
 
 ## References
 
@@ -39,17 +36,6 @@ open Finset
 namespace Cslib.CAT0
 
 variable {Y : Type*} [MetricSpace Y] {ι : Type*} [Fintype ι]
-
-/-- **Projection extends a minimizer.** If `b ∈ F` minimizes `q ↦ ∑ᵢ |q u_i|²` over a nonempty
-closed midpoint-convex set `F` containing the points `u_i`, it minimizes it over the whole space. -/
-theorem forall_sum_dist_sq_le_of_mem [CompleteCAT0Space Y] (F : Set Y) (hF : IsClosed F)
-    (hconv : MidConvex F)
-    (u : ι → Y) (hu : ∀ i, u i ∈ F) {b : Y} (hb : b ∈ F)
-    (hmin : ∀ q ∈ F, ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2) (q : Y) :
-    ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2 := by
-  obtain ⟨P, hP, -, hproj⟩ := exists_proj F hF ⟨b, hb⟩ hconv q
-  refine (hmin P hP).trans (sum_le_sum fun i _ => ?_)
-  linarith [hproj (u i) (hu i), sq_nonneg (dist q P)]
 
 namespace EuclideanCone
 
