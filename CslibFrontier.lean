@@ -2305,6 +2305,7 @@ public import CslibFrontier.Algorithms.WordRAM.DPLL.Steps
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
+public import CslibFrontier.Computability.DecisionTree.SwitchingIndependence
 public import CslibFrontier.Foundations.Data.Code.OddCircuitAsymptotic
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentOrder
@@ -10800,6 +10801,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DP
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Selection
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
+public import CslibFrontier.Computability.MCSP.OracleACLowerBound
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInversion
 public import CslibFrontier.Foundations.Combinatorics.Expander.Tensor
 public import CslibFrontier.GameTheory.Market.EisenbergGale
