@@ -10,6 +10,7 @@ module
 import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Tactic.DecideParse
+import CslibFrontier.Tactic.DecideStepBand
 
 /-! # Tests for step-response bands
 
@@ -864,5 +865,92 @@ example : ({ rlcCert with decay := { rlcCert.decay with α := 6000 } } : StepBan
 /-- A corrupted grid center: the certificate is not accepted. -/
 example : ({ rlcCert with points := rlcCert.points.set 50 ⟨[0, 0], 0, 0⟩ } : StepBandCert).check
     rlcG [1] 0 rlcBand = false := by decide +kernel
+
+/-! ### Failure messages of `decide_step_band` -/
+
+/--
+error: decide_step_band: the band does not settle within 1/50 of 1 from t = 3/5000 on: row 85 (on
+[85/131072, 43/65536]) reaches that time, and its bounds [4009/4096, 2019/2048] are not inside [1
+- 1/50, 1 + 1/50]
+-/
+#guard_msgs (whitespace := lax) in
+/-- A settling claim `300 µs` too early. -/
+example : rlcBand.settles 1 (1/50) (6/10000) = true := by decide_step_band
+
+/--
+error: decide_step_band: the band is not bounded above by 29/25: row 42 (on [21/65536, 43/131072])
+has the bounds [1163/1024, 2381/2048]
+-/
+#guard_msgs (whitespace := lax) in
+/-- An overshoot bound below the band. -/
+example : rlcBand.maxLe (116/100) = true := by decide_step_band
+
+/--
+error: decide_step_band: the step-band certificate is rejected at step 40, from row 40 (on
+[5/16384, 41/131072]) with bounds [29/25, 117/100]: the row's lower bound must fit the enclosure
+at the start of the step, but lo + s h / 2 ≈ 1.171143 is not ≤ y(t) - g r ≈ 1.130909
+-/
+#guard_msgs (whitespace := lax) in
+/-- A row of the band moved above the enclosure. -/
+example : rlcCert.check rlcG [1] 0
+    ⟨rlcBand.rows.set 40 ⟨40 / 131072, 116/100, 117/100⟩⟩ = true := by decide_step_band
+
+/--
+error: decide_step_band: the step-band certificate is rejected: the decay certificate is rejected
+for the model
+-/
+#guard_msgs (whitespace := lax) in
+/-- An overclaimed decay rate. -/
+example : ({ rlcCert with decay := { rlcCert.decay with α := 6000 } } : StepBandCert).check
+    rlcG [1] 0 rlcBand = true := by decide_step_band
+
+/-- The first-order lag `ẋ = -x + u`, `y = x`. -/
+def lagG : RatLTI 1 1 1 := ⟨[[-1]], [[1]], [[1]], [[0]]⟩
+
+/-- A certificate for a band of one row, so only the first and the last row are checked:
+`P = 1`, rate `1/2`, final state `1`. -/
+def lagCert : StepBandCert where
+  decay := { α := 1 / 2, lo := 1 / 2, hi := 2, γ := 1, β := 1, P := [[1]]
+             decayW := ⟨[[1]], [1]⟩, loW := ⟨[[1]], [1 / 2]⟩, hiW := ⟨[[1]], [1]⟩
+             outputW := ⟨[[1]], [0]⟩, inputW := ⟨[[1]], [0]⟩ }
+  xinf := [1]
+  g := 1
+  order := 1
+  expTerms := 1
+  points := [⟨[-1], 0, 0⟩]
+
+/-- The one-row band `[0, 2]` on `[0, ∞)` is accepted. -/
+example : lagCert.check lagG [1] 0 ⟨[⟨0, 0, 2⟩]⟩ = true := by decide_step_band
+
+/--
+error: decide_step_band: the step-band certificate is rejected at the last row, row 0 (from t = 0
+on) with bounds [1/2, 2]: the lower bound must hold from then on, but g² cᵀ P c = 1 is not ≤ (y∞ -
+lo - g r)² = 1/4
+-/
+#guard_msgs (whitespace := lax) in
+/-- A last row whose lower bound is too high. -/
+example : lagCert.check lagG [1] 0 ⟨[⟨0, 1 / 2, 2⟩]⟩ = true := by decide_step_band
+
+/--
+error: decide_step_band: the band does not settle within 1/50 of 1 from t = 1/1250 on: row 104 (on
+[13/16384, 105/131072]) reaches that time, and its bounds [4001/4096, 251/256] are not inside [1 -
+1/50, 1 + 1/50]
+-/
+#guard_msgs (whitespace := lax) in
+/-- A conjunction: the first false claim is explained. -/
+example : rlcBand.maxLe (118/100) = true ∧ rlcBand.settles 1 (1/50) (8/10000) = true := by
+  decide_step_band
+
+/--
+error: decide_step_band: the kernel evaluates
+  { rows := [] }.maxLe 0 = false
+to `false`
+-/
+#guard_msgs (whitespace := lax) in
+/-- An accepted predicate compared with `false` is not explained by a row. -/
+example : ({ rows := [] } : StepBand).maxLe 0 = false := by decide_step_band
+
+/-- A true claim is proved as by `decide +kernel`. -/
+example : rlcBand.settles 1 (1/50) (9/10000) = true := by decide_step_band
 
 end CslibFrontierTests.StepBandCertificate

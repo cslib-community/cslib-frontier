@@ -38,8 +38,9 @@ namespace Cslib.Tactic.DecideParse
 
 open Lean Meta Elab Tactic
 
-/-- The kernel's weak head normal form of `e`. Diagnostics only: nothing is proved with it. -/
-private def kernelWhnf (e : Expr) : MetaM Expr := do
+/-- The kernel's weak head normal form of `e`. Diagnostics only: nothing is proved with it.
+`decide_step_band` uses it too. -/
+def kernelWhnf (e : Expr) : MetaM Expr := do
   ofExceptKernelException (Kernel.whnf (← getEnv) (← getLCtx) e)
 
 /-- The characters of the closed term `l : List Char`, reduced by the kernel; `none` if it does
