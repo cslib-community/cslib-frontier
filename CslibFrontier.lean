@@ -1369,6 +1369,7 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Logics.SecondOrder.Coloring
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorCall
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.MachineLearning.Rademacher.Classification
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
@@ -3892,6 +3893,7 @@ public import CslibFrontier.DataStructure.Paging.FIFO
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Optimality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkPolynomial
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 public import CslibFrontier.Computability.DecisionTree.Cost
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InPlace
