@@ -76,9 +76,12 @@ strict-PPT co-CDH reductions and exact law equality are proved in
   `Cslib.Crypto.PairingGroupFamily.sufCmaGame_blsTypedROMScheme_eq_eufCmaGame`: correctness and
   unique signatures for typed BLS.
 * `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked`,
-  `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw`,
   `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le`: quantitative
   Coron co-CDH bound ([BonehShoup2023], Theorem 15.1, eq. (15.9)).
+* `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw`:
+  helper generalizing the exponent law of
+  `succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` within statistical distance `δ` of
+  uniform (`(Qs + Qro + 1) * δ` loss; library infrastructure, not a source inequality).
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
@@ -1028,9 +1031,10 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
     div_le_iff₀ (by positivity)] at hreal
   simpa only [Game.coe_succProbability, mul_comm (2.72 * a)] using hreal
 
-/-- Generalized banked Coron bound allowing any exponent law `expLaw` within statistical distance
-`δ` of uniform on `ZMod (P.G₀.order d)`: incurs `(Qs + Qro + 1) * δ` additional loss inside the
-`2.72 * a` factor ([BonehShoup2023], Theorem 15.1, eq. (15.9), p. 629). -/
+/-- Helper generalizing the exponent law of
+`succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` to any `expLaw` within statistical
+distance `δ` of uniform on `ZMod (P.G₀.order d)`: incurs `(Qs + Qro + 1) * δ` additional loss
+inside the `2.72 * a` factor (library infrastructure, not a source inequality). -/
 theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
@@ -1051,9 +1055,6 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
   have ha_pos : 0 < a := by linarith [Nat.cast_nonneg (α := ℝ) Qs]
   have hunif := P.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
     d A hA coin hcoin ha
-  have hiid : CloseTo (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) (Qs + Qro + 1))
-      (PMF.iid expLaw (Qs + Qro + 1)) (((Qs + Qro + 1 : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞)) := by
-    simpa only [PMF.piFin_const] using CloseTo.piFin (k := Qs + Qro + 1) fun _ => hexp
   have hclose : CloseTo
       (do
         let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -1071,7 +1072,8 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
     simp only [blsBankedReduction, pmf_norm]
     refine CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun β _ =>
       CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun cs _ => ?_
-    simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using hiid.bind_left _
+    simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
+      (hexp.iid (Qs + Qro + 1)).bind_left _
   have hadv := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
   rw [NNReal.coe_mul, NNReal.coe_natCast] at hadv

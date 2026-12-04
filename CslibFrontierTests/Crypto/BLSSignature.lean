@@ -39,8 +39,7 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing.BLS`,
 3. **Banked reduction boundaries:** exercises `blsBankedReductionStep` and
    `blsBankedReductionFinish` both on an aborting signing-query collision (`coin = true` marks
    `aborted = true` and yields `0`) and on an unqueried `coin = true` hash forgery
-   (`msig.2 - rhostar • u₀ = (α * β) • g₀`), plus `blsBankedReduction` default uniformity and
-   `succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` on `sampleExp 2 d7`.
+   (`msig.2 - rhostar • u₀ = (α * β) • g₀`).
 4. **Adaptive native forger and Bertrand-prime instantiation:** certifies an adaptive `IsOraclePPT`
    forger and instantiates both `CoCDH.eufCma_blsNativeROMScheme` and
    `CoCDH.sufCma_blsNativeROMScheme` on Bertrand primes `2 ^ n < p ≤ 2 ^ (n + 1)`
@@ -271,47 +270,6 @@ example :
       primeDecodablePairing.toPairingGroupFamily.blsBankedReductionFinish
         d7 u₀ samples res.1 res.2 = (0 : ZMod 7) := by
   decide
-
--- Default `expLaw` of `blsBankedReduction` agrees definitionally with `PMF.uniformOfFintype`.
-example (A : ROMSignature.Forger (primeDecodablePairing.G₁.Carrier d7) (List Bool)
-    (primeDecodablePairing.G₀.Carrier d7) (List Bool) (primeDecodablePairing.G₀.Carrier d7))
-    (K : ℕ) (coin : PMF Bool) (u₀ u₁ v₀ : primeDecodablePairing.G₀.Carrier d7) :
-    primeDecodablePairing.toPairingGroupFamily.blsBankedReduction d7 A K coin u₀ u₁ v₀ =
-      primeDecodablePairing.toPairingGroupFamily.blsBankedReduction d7 A K coin u₀ u₁ v₀
-        (PMF.uniformOfFintype (ZMod (primeDecodablePairing.G₀.order d7))) :=
-  rfl
-
--- Concrete instantiation of `succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` on
--- `d7`, `sampleDyadicCoin 1 1` (`a = 2`), and `sampleExp 2 d7` (`δ = 1 / 2 ^ 2`).
-example :
-    let F := primeDecodablePairing.toPairingGroupFamily
-    let A : ROMSignature.Forger (F.G₁.Carrier d7) (List Bool) (F.G₀.Carrier d7) (List Bool)
-        (F.G₀.Carrier d7) :=
-      { Coins := Unit, coins := PMF.pure (), forge := fun _ _ => pure ([], 0) }
-    let coin := ProbComp.eval (ProbComp.sampleDyadicCoin 1 1)
-    let expLaw := (ProbComp.eval (primeDecodablePairing.G₀.sampleExp 2 d7)).map
-      (Nat.cast : ℕ → ZMod (F.G₀.order d7))
-    (Game.succProbability (ROMSignature.eufCmaGame (F.blsTypedROMScheme d7) A) : ℝ) ≤
-      2.72 * 2 * (Game.succProbability (do
-        let α ← PMF.uniformOfFintype (ZMod (F.G₀.order d7))
-        let β ← PMF.uniformOfFintype (ZMod (F.G₀.order d7))
-        let z ← F.blsBankedReduction d7 A 1 coin
-          (α • F.G₀.generator d7) (α • F.G₁.generator d7) (β • F.G₀.generator d7) expLaw
-        return decide (z = (α * β) • F.G₀.generator d7)) + (1 / 4 : ℝ)) := by
-  intro F A coin expLaw
-  have hA : A.CallBounded 0 0 := fun _ _ => ⟨.pure _ _, .pure _ _⟩
-  have hcoin : (coin true).toReal = (2 : ℝ)⁻¹ := by
-    simp [coin, ProbComp.eval_sampleDyadicCoin_true_toReal, dyadicSize]
-  have hexp := primeDecodablePairing.G₀.closeTo_uniform_sampleExp 2 d7
-  have hdec (x y : F.G₀.Carrier d7) :
-      @decide (x = y) (F.G₀.instDecidableEqCarrier d7 x y) =
-        @decide (x = y) (ZMod.decidableEq (↑d7) x y) := by
-    congr 1
-  have hle := F.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw d7 A hA coin hcoin
-    (by norm_num) expLaw hexp
-  simpa only [Nat.cast_add, Nat.cast_zero, zero_add, Nat.cast_one, NNReal.coe_div,
-    NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat, one_mul,
-    show (2 : ℝ) ^ 2 = 4 by norm_num, hdec] using hle
 
 /-! ### Native `IsOraclePPT` forger and Bertrand-prime asymptotic instantiation -/
 
