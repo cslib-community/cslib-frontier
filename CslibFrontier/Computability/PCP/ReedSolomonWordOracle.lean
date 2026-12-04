@@ -287,11 +287,8 @@ theorem reedSolomonPullbackRequest_row_eq_encodeQuery (B : Basis (Fin n) (ZMod 2
       child ⊕ AdditiveReedSolomonProofAddress bases child) :
     let split := reedSolomonSplitOfSubmodule bases L h
     let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
-    let route := Sum.elim
-      (fun z : split.rowSpace label =>
-        (split.tableSource L z (split.vertical.eval label)).map (Sum.map id (.value h)))
-      (fun a => some (.inr (.row h label a)))
-    (route request).map (reedSolomonOracleCodec B bases L).encodeQuery =
+    (AdditiveReedSolomonPath.routeRow h label request).map
+        (reedSolomonOracleCodec B bases L).encodeQuery =
       some (reedSolomonPullbackRequest table parent true
         (List.ofFn (BinaryField.basisEquivBits B label.val))
         ((reedSolomonOracleCodec B bases (split.rowSpace label)).encodeQuery request)) := by
@@ -305,7 +302,7 @@ theorem reedSolomonPullbackRequest_row_eq_encodeQuery (B : Basis (Fin n) (ZMod 2
     change _ = some (reedSolomonTableRequestOfBasis table parent (fieldBits B z)
       (verticalWord table parent (fieldBits B label)))
     rw [verticalWord_eq_fieldBits (bases := bases) B htable h label]
-    rw [Sum.elim_inl, Option.map_map]
+    rw [AdditiveReedSolomonPath.routeRow, Sum.elim_inl, Option.map_map]
     exact reedSolomonTableRequestOfBasis_eq_encodeQuery B htable h z _ hcell
 
 variable [FiniteDimensional (ZMod 2) F]
@@ -319,11 +316,8 @@ theorem reedSolomonPullbackRequest_column_eq_encodeQuery (B : Basis (Fin n) (ZMo
       child ⊕ AdditiveReedSolomonProofAddress bases child) :
     let split := reedSolomonSplitOfSubmodule bases L h
     let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
-    let route := Sum.elim
-      (fun y : split.columnSpace =>
-        (split.tableSource L x y).map (Sum.map id (.value h)))
-      (fun a => some (.inr (.column h x a)))
-    (route request).map (reedSolomonOracleCodec B bases L).encodeQuery =
+    (AdditiveReedSolomonPath.routeColumn h x request).map
+        (reedSolomonOracleCodec B bases L).encodeQuery =
       some (reedSolomonPullbackRequest table parent false
         (List.ofFn (BinaryField.basisEquivBits B x.val))
         ((reedSolomonOracleCodec B bases split.columnSpace).encodeQuery request)) := by
@@ -335,7 +329,7 @@ theorem reedSolomonPullbackRequest_column_eq_encodeQuery (B : Basis (Fin n) (ZMo
         (reedSolomonSplitOfSubmodule bases L h).tableAddresses :=
       (Set.ext_iff.mp (hcol x x.property) y).mpr y.property
     dsimp only
-    rw [Sum.elim_inl, Option.map_map]
+    rw [AdditiveReedSolomonPath.routeColumn, Sum.elim_inl, Option.map_map]
     exact reedSolomonTableRequestOfBasis_eq_encodeQuery B htable h x y hcell
 
 /-- Run the randomized check with word requests. The program uses only the first `n` bits of an
