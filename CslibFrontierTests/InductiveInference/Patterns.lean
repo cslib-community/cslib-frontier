@@ -10,7 +10,8 @@ import CslibFrontier.MachineLearning.InductiveInference.Patterns
 
 /-! Boundary checks for pattern languages over the alphabet `ℕ`: substitutions are nonerasing,
 replace every occurrence of a variable by the same string, the empty pattern names `{[]}`, and
-canonical renaming numbers the variables by first occurrence. -/
+canonical renaming numbers the variables by first occurrence. Over an empty alphabet a pattern
+with a variable has the empty language. -/
 
 namespace CslibFrontierTests.InductiveInference.Patterns
 
@@ -35,6 +36,13 @@ example : [0, 1] ∉ language ([.inr 0, .inr 0] : Pattern ℕ) := by
 example : language ([] : Pattern ℕ) = {[]} := by
   ext w
   simp [language, eq_comm]
+
+/-- Over an empty alphabet a variable cannot be replaced, so `x` has the empty language. -/
+example : language ([.inr 0] : Pattern Empty) = ∅ := by
+  refine Set.eq_empty_of_forall_notMem fun w ⟨f, hf, _⟩ ↦ hf 0 List.mem_cons_self ?_
+  cases h : f 0 with
+  | nil => rfl
+  | cons a _ => exact a.elim
 
 /-- Canonical renaming numbers variables by first occurrence and keeps repetitions. -/
 example : canonical ([.inr 5, .inl 3, .inr 7, .inr 5] : Pattern ℕ) =

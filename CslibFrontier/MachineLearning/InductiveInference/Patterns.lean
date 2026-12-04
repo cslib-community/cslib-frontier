@@ -41,10 +41,12 @@ whose variables are below the length of `w`, so finitely many patterns name all 
 ## Implementation notes
 
 Substitutions are nonerasing: a variable may not be replaced by the empty string. With erasing
-substitutions finite thickness fails, as the empty string would lie in the language of every
-pattern without constants. The empty pattern is allowed; its language is `{[]}`. A substitution
-only needs to be nonempty on the variables that occur in the pattern, so the language does not
-depend on what it does elsewhere and is nonempty even over an empty alphabet.
+substitutions finite thickness fails over a nonempty alphabet: the empty string would lie in the
+languages of `x`, `x x`, `x x x`, …, which are distinct, since the shortest nonempty strings of
+the language of `x` repeated `k` times have length `k`. The empty pattern is allowed; its language
+is `{[]}`. A substitution only needs to be nonempty on the variables that occur in the pattern, so
+the language does not depend on what it does elsewhere. Over an empty alphabet no variable can be
+replaced, so a pattern with a variable has the empty language.
 
 These definitions were not compared with [Angluin1980Patterns]. The source may differ in ways
 that do not affect finite thickness: it may exclude the empty pattern, fix a finite alphabet, or
