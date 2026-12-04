@@ -169,7 +169,6 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame`,
   `Cslib.Crypto.succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le`,
-  `Cslib.Crypto.succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfDistinguisher_le`,
   `Cslib.Crypto.succProbability_macEufCmaGameOn_le`,
   `Cslib.Crypto.succProbability_sufCmaGame_prfMACOver_le`,
@@ -1722,21 +1721,13 @@ theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
       hpostLe (prfIdealLogOracleOn_inv valid outLen adversary n hmem))).trans_eq ?_
   simp [ENNReal.toNNReal_ofNat]
 
-/-- The ideal-game tag guessing bound for scheduled message and tag widths. -/
-theorem succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le
-    (inLen outLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (prfIdealGame inLen outLen
-      (macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary) n)) ≤
-      (1 : ℝ≥0) / 2 ^ outLen n := by
-  rw [← eval_prfIdealGameOn_length_eq]
-  exact succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
-    (fun m msg => msg.length == inLen m) outLen adversary n
-
 /-- The ideal-game tag guessing bound for length-preserving word PRFs. -/
 theorem succProbability_prfIdealGame_macToPrfDistinguisher_le (adversary : Forger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) ≤
-      (1 : ℝ≥0) / 2 ^ n :=
-  succProbability_prfIdealGame_macToPrfOnDistinguisher_over_le id id adversary n
+      (1 : ℝ≥0) / 2 ^ n := by
+  rw [← eval_prfIdealGameOn_length_eq]
+  exact succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
+    (fun m msg => msg.length == m) id adversary n
 
 private theorem unique_tag_prfMACOver
     {family : List Bool → List Bool → List Bool}
