@@ -344,6 +344,19 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (WordInterface.PortMap.inl (WordInterface.net subParty)
       (WordInterface.net nq)).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
+private theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
+    (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
+    (b : ℕ) (c : Unit) (w : List Bool) :
+    ((subNetPortMap party raw sub subNet).replyMap c (List.take b w)).length ≤
+      b + ((WordPort.sum sub subNet).reply (.inl none)).length := by
+  dsimp only [subNetPortMap]
+  split_ifs
+  · have := List.length_take_le b w
+    simp only [List.length_tail]
+    omega
+  · exact Nat.le_add_left _ _
+
 /-- Library infrastructure (no cited result): lowering a `liftSubNet` program through the composed
 outer routed network port maps its support into the lowered subroutine support at `b + c₀`, where
 `c₀ = ((WordPort.sum sub subNet).reply (.inl none)).length`. -/
@@ -362,10 +375,8 @@ theorem support_lowerWith_liftSubNet {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ
       (subNetPortMap party raw sub subNet).adapt prog :=
     (OracleComp.substitute_eq_interpret _ prog).symm
   rw [hEq]
-  exact support_lowerWith_portMap_subset (subNetPortMap party raw sub subNet) (fun _ w => by
-    dsimp only [subNetPortMap, c₀]; split_ifs
-    · have := List.length_take_le b w; simp only [List.length_tail]; omega
-    · exact Nat.le_add_left _ _) prog
+  exact support_lowerWith_portMap_subset (subNetPortMap party raw sub subNet)
+    (subNetPortMap_reply_fit party raw sub subNet b) prog
 
 /-! ### Certified word-level handler steps -/
 
@@ -1061,10 +1072,7 @@ private theorem certifiedStep_hybridSim
       (outerReplyWord party raw) (computable_outerReplyWord party raw)
   let subStep :=
     ((CertifiedStep.adapt cert pm paramShift hshift (fun _ => rfl) (fun _ => rfl)
-        (fun p _ w => by
-          dsimp only [pm, subNetPortMap, c₀, paramShift]; split_ifs
-          · have := List.length_take_le p.replyBound w; simp only [List.length_tail]; omega
-          · exact Nat.le_add_left _ _)
+        (fun p => subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound)
         (chOut := Unit) () (fun w => w.tail.tail)
         (ComputableInPolyTime.bitsTail.comp ComputableInPolyTime.bitsTail)
         (fun _ _ => le_rfl)).tagReply true).tagReply true

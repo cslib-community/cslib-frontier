@@ -127,4 +127,27 @@ example :
    rfl,
    (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))⟩
 
+/-- Word-interface cap-boundary check for `subNetPortMap`: truncating a composed outer reply
+before both `true` routing tags yields the default subroutine reply `.inl none`, while keeping both
+tags exposes and decodes the inner payload cleanly. -/
+example :
+    let outerPort := outerNetPort echoPartyPort unitPort bitPartyPort unitPort
+    let pm := subNetPortMap echoPartyPort unitPort bitPartyPort unitPort
+    let payload := bitNetPort.reply (.inl (some true))
+    let outerWord := outerPort.reply (.inr (.inr (.inl (some true))))
+    pm.replyMap () (List.take 1 outerWord) = bitNetPort.reply (.inl none) ∧
+    (WordInterface.net bitNetPort).decodeReply () (pm.replyMap () (List.take 1 outerWord)) =
+      .inl none ∧
+    pm.replyMap () (List.take outerWord.length outerWord) = payload ∧
+    (WordInterface.net bitNetPort).decodeReply ()
+        (pm.replyMap () (List.take outerWord.length outerWord)) =
+      .inl (some true) := by
+  intro outerPort pm payload outerWord
+  have hfull : List.take outerWord.length outerWord = outerWord :=
+    List.take_of_length_le (Nat.le_refl _)
+  refine ⟨rfl, ?_, ?_, ?_⟩
+  · exact bitNetPort.replyDecoder.decode_enc (.inl none)
+  · rw [hfull]; rfl
+  · rw [hfull]; exact bitNetPort.replyDecoder.decode_enc (.inl (some true))
+
 end CslibFrontierTests.Crypto.UCPPTHybridSim
