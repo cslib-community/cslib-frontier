@@ -30,12 +30,13 @@ import Mathlib.Data.NNRat.BigOperators
 
 **Theorem 52** of Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]: there is a constant `c` such that circuits of
-constant depth over the unbounded fan-in basis with arbitrary oracle gates, whose oracle gates on
-level `i` have at most `O i` arguments with `∏ O i ≤ N / (log N) ^ ω(1)`, need more than
-`N ^ log N / 8` gates to solve `GapMCSP[n ^ c, n ^ (2 c)]` on truth tables of length `N = 2 ^ n`
+constant depth over the unbounded fan-in basis with oracle gates, whose oracle gates on level `i`
+have at most `O i` arguments with `∏ O i ≤ N / (log N) ^ ω(1)`, need more than `N ^ log N / 8`
+gates to solve `GapMCSP[n ^ c, n ^ (2 c)]` on truth tables of length `N = 2 ^ n`
 (`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`). The basis is
-`modOracleSignature` with the modular gates read as `MOD_1` gates, which are constantly false, so
-this covers every circuit of unbounded fan-in with oracle gates.
+`modOracleSignature`: all oracle gates answer one language, as in Definition 11 of the source,
+which may be chosen separately for every circuit. Its modular gates are read as `MOD_1` gates,
+which are constantly false, so circuits without modular gates are covered.
 
 The proof applies, level by level, rounds of the polynomial restrictions
 (`MCSP.polynomialRestrictions`) of polylogarithmic independence, each leaving a variable free with
