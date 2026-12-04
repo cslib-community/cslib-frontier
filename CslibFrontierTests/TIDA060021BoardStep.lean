@@ -69,15 +69,18 @@ ratio of milestone 4, second item).
 * The grid is adaptive, with steps of `2⁻²⁷ s ≈ 7.5 ns` and `2⁻²⁶ s ≈ 14.9 ns` (and two shorter
   ones) and Taylor order 12. The fast poles of the macromodel (near `3.4–5.8 · 10⁸ s⁻¹`) limit
   the step through the Taylor remainder, and the slope bound limits it near the peak.
-* The band check is split into kernel checks of at most 25 steps each (`stepsOk`, joined by
-  `rowsOk_of_stepsOk`).
+* The band check of 106 steps is split into a head check (`boardStep_check_head`) and five
+  chunk checks: `boardStep_steps1`–`boardStep_steps4` of 25 steps each, and `boardStep_steps5`
+  of the last 6 steps and the last row (`stepsOk`, joined by `rowsOk_of_stepsOk`).
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-Measured on this file with `LEAN_NUM_THREADS=1`: the decay certificate, the final state and the
-first row (`boardStep_check_head`) 2.5 s; each chunk of 25 steps (`boardStep_steps1`–
-`boardStep_steps4`) 19–21 s, about 0.8 s per step; the claims on the band below 0.2 s each.
-About 84 s of kernel time, 91 s and 5.4 GB for the file. A step costs about `K n²` exact
+Measured on this file with `LEAN_NUM_THREADS=1` (`-Dprofiler=true`, type checking): the head
+check `boardStep_check_head` (decay certificate, final state, first row) 1.7 s; the chunks of 25
+steps `boardStep_steps1`–`boardStep_steps4` 18–27 s each, about 0.7–1.1 s per step; the last
+chunk `boardStep_steps5` (6 steps and the last row) 4.3 s; the final value and the claims on the
+band under 0.7 s each. About 93 s of type checking in total; an earlier run on a less loaded host
+took 84 s. A step costs about `K n²` exact
 rational operations (`K = 12`, `n = 10`), against `n = 2` for the RLC client of #9372.
 
 For comparison: with Taylor order 16 the band needed 99 steps and about 98 s, and a band for

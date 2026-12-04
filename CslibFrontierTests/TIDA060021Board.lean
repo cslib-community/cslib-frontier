@@ -1183,7 +1183,7 @@ theorem idealText_parse : parse idealText = .ok idealParsed := by
   decide_parse
 
 /-- The certificate of `idealText`. -/
-@[expose] public def idealCert : NetlistCert where
+def idealCert : NetlistCert where
   dec := {
     k := 10
     r := 41
@@ -1593,7 +1593,7 @@ theorem ideal_guarantee : idealCert.Guarantee idealParsed :=
   guarantee_of_checkText_of_parse idealText_parse idealText_check
 
 /-- The checked realization of `idealText` as a rational model. -/
-@[expose] public def idealLTI : RatLTI 10 1 1 where
+def idealLTI : RatLTI 10 1 1 where
   A := idealCert.dec.A
   B := [[0], [0], [0], [0], [0], [0], [(25000000000/2781 : ℚ)], [0], [0], [0]]
   C := [[0, 0, 0, (38924968750/4473350843 : ℚ), 0, (1722343750/4473350843 : ℚ), 0,
@@ -1612,7 +1612,7 @@ theorem ideal_rows :
   decide +kernel
 
 /-- **The checked realization of `idealText` is the rational model `idealLTI`.** -/
-public theorem ideal_realization :
+theorem ideal_realization :
     idealParsed.netlist.sparseRealization idealCert.dec idealCert.real
       idealParsed.probes = idealLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
