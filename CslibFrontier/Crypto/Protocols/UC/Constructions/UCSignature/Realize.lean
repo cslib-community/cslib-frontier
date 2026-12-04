@@ -39,6 +39,9 @@ profiles has already landed in #9445, while the original-model equivalence remai
   the profile `sigSource S ctl` to the profile `sigTarget Q R`.
 * `Cslib.Crypto.Protocols.UC.sig_dummy_witness`: for the dummy adversary, the simulator `sigSim S`
   itself is a witness.
+* `Cslib.Crypto.Protocols.UC.sig_close` (shared step invoked by `sig_witness` and
+  `sig_dummy_witness`): when the absorbed environment `absorbAdversary C A Z` is strict polynomial
+  time and satisfies `SigReplyFit`, the real and ideal executions are computationally close.
 
 ## The proof
 
@@ -84,13 +87,15 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
 
-/-- The executions of the signature protocol with an adversary `A` and of `fsig` with the
-simulator composed with `A` are close, for an environment whose form with `A` run internally is
-strict polynomial time and has capped protocol replies. With a corrupted signer the two
-executions have the same output distribution. Otherwise the advantage is at most the success
-probability of `ucForger`, which is that of the strict polynomial-time forger `sigCutForger`
-at the cap. -/
-private theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
+/-- Library theorem (not the cited result, which is stated in another model): the executions of
+the signature protocol with an adversary `A` and of `fsig` with the simulator composed with `A`
+are close when the constructed composite `absorbAdversary C A Z` is strict polynomial time (`hZ`)
+and has capped protocol replies (`SigReplyFit`). The endpoints discharge `hZ` for eligible
+adversaries (`sig_witness` via `IsPPT.link_of_reachable`, and `sig_dummy_witness` via
+`absorbAdversary_dummy`). With a corrupted signer the two executions have the same output
+distribution; otherwise the advantage is at most the success probability of `ucForger`, which
+equals that of the strict oracle polynomial-time forger `sigCutForger` at the cap. -/
+theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput Q R)
     (hZ : (absorbAdversary C A Z).IsPPT sigPartyPort sigRealNetPort)

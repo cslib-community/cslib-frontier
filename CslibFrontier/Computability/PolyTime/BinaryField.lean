@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!
@@ -33,6 +35,7 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
 * `Cslib.BinaryField.computableInPolyTime_fieldTable`: polynomial-time multiplication table when
   `2 ^ k` is polynomially bounded.
 * `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
+* `Cslib.BinaryField.pivotBasisOfWords`: compute a pivot basis from binary coordinate rows.
 -/
 
 @[expose] public section
@@ -208,5 +211,78 @@ theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
   · exact computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (snd _ _)
       (hx.comp (fst _ _))
   · simp [length_fieldMul]
+
+/-! ### Pivot bases from coordinate words -/
+
+open Cslib.Complexity.ZModLinAlg
+
+/-- View a raw bit word as a framed vector of binary naturals, in the same coordinate order. -/
+theorem computableInPolyTime_boolToNatVector :
+    ComputableInPolyTime (List.map Bool.toNat) encBits encZModVec :=
+  (map (of_finite Bool.toNat)).comp (bits_encList_polyTime encBool).1
+
+/-- Interpreting the bits of a basis word as binary naturals gives the original coordinates. -/
+theorem toZModVec_basisEquivBits {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
+    {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) M) (x : M) :
+    toZModVec 2 n ((List.ofFn (basisEquivBits B x)).map Bool.toNat) = B.equivFun x := by
+  funext i
+  rw [toZModVec_apply]
+  change (((List.ofFn (basisEquivBits B x)).map Bool.toNat).getD i (false.toNat) : ZMod 2) = _
+  rw [List.getD_map, List.getD_ofFn]
+  exact BitString.bitEquiv.symm_apply_apply _
+
+/-- A pivot basis for a subspace in ambient coordinates tests membership of its encoded words. -/
+theorem inSpanBool_basisEquivBits_iff {M : Type*} [AddCommGroup M] [Module (ZMod 2) M]
+    {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) M) {L : Submodule (ZMod 2) M}
+    {pivots : PivotBasis} (hpivots : IsPivotBasis 2 n pivots)
+    (hspan : spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap) (x : M) :
+    inSpanBool 2 pivots ((List.ofFn (basisEquivBits B x)).map Bool.toNat) = true ↔ x ∈ L := by
+  have hlen : ((List.ofFn (basisEquivBits B x)).map Bool.toNat).length = n := by simp
+  rw [inSpanBool_eq_true_iff (by decide) hpivots hlen, toZModVec_basisEquivBits, hspan,
+    Submodule.mem_map_equiv, LinearEquiv.symm_apply_apply]
+
+/-- Insert fixed-width binary coordinate words into an initially empty pivot basis. -/
+def pivotBasisOfWords (words : List (List Bool)) : PivotBasis :=
+  vecListInsert 2 [] (words.map (List.map Bool.toNat))
+
+/-- Converting a framed list of raw binary coordinate words to a pivot basis is polynomial time. -/
+theorem computableInPolyTime_pivotBasisOfWords :
+    ComputableInPolyTime pivotBasisOfWords (encList encBits) encPivotBasis :=
+  computableInPolyTime_vecListInsert.comp
+    ((const (2, [])).prod (map computableInPolyTime_boolToNatVector))
+
+/-- On the encoded vectors of a subspace basis, pivot reduction preserves their span
+in the ambient basis coordinates and produces a valid binary pivot basis. -/
+theorem pivotBasisOfWords_of_basis {M : Type*} [AddCommGroup M] [Module (ZMod 2) M]
+    {n k : ℕ} (B : Module.Basis (Fin n) (ZMod 2) M) {L : Submodule (ZMod 2) M}
+    (b : Module.Basis (Fin k) (ZMod 2) L) :
+    let words := List.ofFn fun i => List.ofFn (basisEquivBits B (b i).val)
+    let pivots := pivotBasisOfWords words
+    IsPivotBasis 2 n pivots ∧ spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap := by
+  let words := List.ofFn fun i => List.ofFn (basisEquivBits B (b i).val)
+  have hlength : ∀ v ∈ words.map (List.map Bool.toNat), v.length = n := by
+    intro v hv
+    obtain ⟨_, hword, rfl⟩ := List.mem_map.mp hv
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hword
+    simp
+  have hempty : IsPivotBasis 2 n [] := by simp [IsPivotBasis]
+  change IsPivotBasis 2 n (pivotBasisOfWords words) ∧ _
+  refine ⟨isPivotBasis_vecListInsert Nat.prime_two hempty hlength, ?_⟩
+  change spanOfBasis 2 n (vecListInsert 2 [] (words.map (List.map Bool.toNat))) = _
+  rw [spanOfBasis_vecListInsert Nat.prime_two hempty hlength, spanOfBasis_nil, bot_sup_eq]
+  have hset : {v | ∃ w ∈ words.map (List.map Bool.toNat), v = toZModVec 2 n w} =
+      (B.equivFun.toLinearMap.comp L.subtype) '' Set.range b := by
+    rw [← Set.range_comp]
+    ext v
+    constructor
+    · rintro ⟨w, hw, rfl⟩
+      obtain ⟨_, hword, rfl⟩ := List.mem_map.mp hw
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hword
+      exact ⟨i, (toZModVec_basisEquivBits B (b i).val).symm⟩
+    · rintro ⟨i, rfl⟩
+      refine ⟨_, List.mem_map.mpr ⟨_, List.mem_ofFn.mpr ⟨i, rfl⟩, rfl⟩, ?_⟩
+      exact (toZModVec_basisEquivBits B (b i).val).symm
+  rw [hset, ← Submodule.map_span, b.span_eq, Submodule.map_top, LinearMap.range_comp,
+    Submodule.range_subtype]
 
 end Cslib.BinaryField

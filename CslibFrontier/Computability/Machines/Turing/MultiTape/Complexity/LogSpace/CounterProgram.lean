@@ -479,7 +479,8 @@ namespace Simulation
 abbrev encConfig : Config ↪ List Bool := encProd encNat (encList encNat)
 
 /-- The encoding of a configuration with the bit read. -/
-abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig (encOption encBool)
+abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
+  (encSilentOption encBool)
 
 theorem evalConfig_inSpace (e : Expr) :
     ComputableInSpace (fun s : Config => e.eval s.2) encConfig encNat

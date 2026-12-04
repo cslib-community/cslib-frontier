@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -310,7 +311,7 @@ theorem basis_apply {w : ℕ} (hw : w ≠ 0) (i : Fin w) :
 /-- **The encoding by bits**: the `w` coordinates in the power basis, for `w ≠ 0`, as an additive
 equivalence `BinaryField w ≃+ BitString w`. -/
 noncomputable def equivBits {w : ℕ} (hw : w ≠ 0) : BinaryField w ≃+ BitString w :=
-  (basis hw).equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+  basisEquivBits (basis hw)
 
 /-- Bit `j` of an element is its coordinate `j` in the power basis. -/
 theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w) :
@@ -319,8 +320,8 @@ theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w)
 
 /-- The element with given bits is the combination of the basis vectors selected by the bits. -/
 theorem equivBits_symm_apply {w : ℕ} (hw : w ≠ 0) (v : BitString w) :
-    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j := by
-  simp [equivBits, Module.Basis.equivFun_symm_apply]
+    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j :=
+  basisEquivBits_symm_apply (basis hw) v
 
 /-- **The explicit binary field of degree `w ≠ 0` has `2 ^ w` elements.** -/
 theorem card {w : ℕ} (hw : w ≠ 0) : Fintype.card (BinaryField w) = 2 ^ w := by

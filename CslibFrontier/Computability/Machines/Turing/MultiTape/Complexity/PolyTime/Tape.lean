@@ -46,14 +46,14 @@ variable {Symbol α : Type} {input : α ↪ List Bool} {enc : Symbol ↪ List Bo
 /-- Reading the stored list is a change of view of the same encoded bits. -/
 @[fun_prop]
 theorem stackTape_toList (enc : Symbol ↪ List Bool) :
-    ComputableInPolyTime StackTape.toList (encStackTape enc) (encList (encOption enc)) :=
+    ComputableInPolyTime StackTape.toList (encStackTape enc) (encList (encSilentOption enc)) :=
   of_eq fun _ => rfl
 
 /-- Reading a stack head decodes the first cell, with a blank default. -/
 @[fun_prop]
 theorem stackTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInPolyTime StackTape.head (encStackTape enc) (encOption enc) := by
-  apply ((headD (encA := encOption enc) none).comp (stackTape_toList enc)).of_enc_eq
+    ComputableInPolyTime StackTape.head (encStackTape enc) (encSilentOption enc) := by
+  apply ((headD (encA := encSilentOption enc) none).comp (stackTape_toList enc)).of_enc_eq
   intro tape
   cases tape with | mk values h => cases values <;> rfl
 
@@ -61,13 +61,13 @@ theorem stackTape_head (enc : Symbol ↪ List Bool) :
 @[fun_prop]
 theorem stackTape_tail (enc : Symbol ↪ List Bool) :
     ComputableInPolyTime StackTape.tail (encStackTape enc) (encStackTape enc) :=
-  ((tail (encA := encOption enc)).comp (stackTape_toList enc)).of_enc_eq (fun tape => by
+  ((tail (encA := encSilentOption enc)).comp (stackTape_toList enc)).of_enc_eq (fun tape => by
     simp only [Function.comp_def, encStackTape_apply, StackTape.tail_toList])
 
 /-- Prepend a cell without requiring a default symbol or case analysis over the alphabet. -/
 @[fun_prop]
 theorem stackTape_cons {symbol : α → Option Symbol} {tape : α → StackTape Symbol}
-    (hsymbol : ComputableInPolyTime symbol input (encOption enc))
+    (hsymbol : ComputableInPolyTime symbol input (encSilentOption enc))
     (htape : ComputableInPolyTime tape input (encStackTape enc)) :
     ComputableInPolyTime (fun a => StackTape.cons (symbol a) (tape a)) input
       (encStackTape enc) := by
@@ -75,10 +75,10 @@ theorem stackTape_cons {symbol : α → Option Symbol} {tape : α → StackTape 
   have hcond : ComputableInPolyTime (fun a => (symbol a).isSome || !(tape a).toList.isEmpty)
       input encBool :=
     bool_or.comp ((optionIsSome hsymbol).prod
-      (bool_not.comp ((listIsEmpty (encA := encOption enc)).comp hcells)))
+      (bool_not.comp ((listIsEmpty (encA := encSilentOption enc)).comp hcells)))
   have hlist : ComputableInPolyTime
       (fun a => if (symbol a).isSome || !(tape a).toList.isEmpty
-        then symbol a :: (tape a).toList else []) input (encList (encOption enc)) :=
+        then symbol a :: (tape a).toList else []) input (encList (encSilentOption enc)) :=
     hcond.ite (cons' hsymbol hcells) (const [])
   exact hlist.of_enc_eq (fun a => by rw [encStackTape_apply, StackTape.cons_toList])
 
@@ -90,13 +90,14 @@ theorem stackTape_mapSome (enc : Symbol ↪ List Bool) :
 
 private theorem biTape_parts (enc : Symbol ↪ List Bool) :
     ComputableInPolyTime (fun tape : BiTape Symbol => (tape.head, tape.left, tape.right))
-      (encBiTape enc) (encProd (encOption enc) (encProd (encStackTape enc) (encStackTape enc))) :=
+      (encBiTape enc) (encProd (encSilentOption enc) (encProd (encStackTape enc)
+        (encStackTape enc))) :=
   of_eq fun _ => rfl
 
 /-- Assemble a tape from its computed head and two sides. -/
 @[fun_prop]
 theorem biTape_mk {head : α → Option Symbol} {left right : α → StackTape Symbol}
-    (hhead : ComputableInPolyTime head input (encOption enc))
+    (hhead : ComputableInPolyTime head input (encSilentOption enc))
     (hleft : ComputableInPolyTime left input (encStackTape enc))
     (hright : ComputableInPolyTime right input (encStackTape enc)) :
     ComputableInPolyTime (fun a => BiTape.mk (head a) (left a) (right a)) input
@@ -106,7 +107,7 @@ theorem biTape_mk {head : α → Option Symbol} {left right : α → StackTape S
 /-- Read the current cell of a computed tape. -/
 @[fun_prop]
 theorem biTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInPolyTime BiTape.head (encBiTape enc) (encOption enc) :=
+    ComputableInPolyTime BiTape.head (encBiTape enc) (encSilentOption enc) :=
   (biTape_parts enc).fst'
 
 /-- Extract the stored left side. -/
@@ -139,7 +140,7 @@ theorem biTape_moveRight (enc : Symbol ↪ List Bool) :
 @[fun_prop]
 theorem biTape_write {tape : α → BiTape Symbol} {symbol : α → Option Symbol}
     (htape : ComputableInPolyTime tape input (encBiTape enc))
-    (hsymbol : ComputableInPolyTime symbol input (encOption enc)) :
+    (hsymbol : ComputableInPolyTime symbol input (encSilentOption enc)) :
     ComputableInPolyTime (fun a => (tape a).write (symbol a)) input (encBiTape enc) := by
   unfold BiTape.write
   fun_prop

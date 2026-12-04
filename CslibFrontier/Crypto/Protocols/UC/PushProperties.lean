@@ -9,14 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Fuel Monotonicity, Truncation Bounds, and Pull-to-Push Bridge for UC Execution
 
 This module proves fuel-monotonicity, truncation-error, and halting-stability properties for the
-single-token push runtime in `CslibFrontier/Crypto/Protocols/UC/PushExecution.lean`, together with
+single-token push runtime in `CslibFrontier/Crypto/Protocols/UC/PushExecution.lean` (instantiating
+the generic absorbing-iteration laws in
+`CslibFrontier/Languages/Probabilistic/Iteration/Absorbing.lean`), together with
 a 3-node pull-to-push execution bridge from `Cslib.Crypto.Protocols.UC.exec` to `PushSystem`
 (call-bounded, fixed 3-node set, non-PPT scheduler step; open typed-port push follow-up is
 tracked in `#8377`, with `#6043` and `#8720` closed).
@@ -66,68 +68,51 @@ section FuelProperties
 
 variable {m : ℕ} {Msg : Type}
 
-private def jointRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
+private def jointStep (S : PushSystem m Msg) (κ : ℕ)
+    (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) :
     ProbComp (TokenState m Msg × (SSP.parFin (S.node κ)).State) :=
-  Machine.closeProgram
-    (ProbOracleComp.sample (SSP.parFin (S.node κ)).init >>= fun s =>
-      (SSP.parFin (S.node κ)).runFrom
-        (OracleComp.iterate fuel (step S) (TokenState.initialFor S.initial z)) s)
+  Machine.closeProgram ((SSP.parFin (S.node κ)).runFrom (step S x.1) x.2)
 
-private theorem pushRun_eq_map_jointRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
-    (fuel : ℕ) :
-    pushRun S κ z fuel = (TokenState.output ∘ Prod.fst) <$> jointRun S κ z fuel := by
-  simp only [pushRun, jointRun, Machine.run, Machine.link, Machine.closeProgram_bind,
-    Machine.closeProgram_sample, Machine.closeProgram_map, map_bind, Functor.map_map,
-    Function.comp_def]
-
-private theorem jointRun_add (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel k : ℕ) :
-    jointRun S κ z (fuel + k) =
-      jointRun S κ z fuel >>= fun x =>
-        Machine.closeProgram
-          ((SSP.parFin (S.node κ)).runFrom (OracleComp.iterate k (step S) x.1) x.2) := by
-  simp only [jointRun, OracleComp.iterate_add, Machine.runFrom_bind, bind_assoc,
-    Machine.closeProgram_bind]
-
-private noncomputable def stepTail (S : PushSystem m Msg) (κ k : ℕ)
-    (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) : PMF (Option Bool) :=
-  ((TokenState.output ∘ Prod.fst) <$>
+private theorem closeProgram_runFrom_iterate (S : PushSystem m Msg) (κ fuel : ℕ)
+    (ts : TokenState m Msg) (s : (SSP.parFin (S.node κ)).State) :
     Machine.closeProgram
-      ((SSP.parFin (S.node κ)).runFrom (OracleComp.iterate k (step S) x.1) x.2)).eval
+        ((SSP.parFin (S.node κ)).runFrom (OracleComp.iterate fuel (step S) ts) s) =
+      OracleComp.iterate fuel (jointStep S κ) (ts, s) := by
+  induction fuel with
+  | zero =>
+    simp only [OracleComp.iterate_zero, Machine.runFrom_pure, Machine.closeProgram_pure]
+  | succ fuel ih =>
+    rw [OracleComp.iterate_succ, Machine.runFrom_bind, Machine.closeProgram_bind, ih,
+      OracleComp.iterate_succ]
+    rfl
 
-private theorem eval_pushRun_add (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel k : ℕ) :
-    (pushRun S κ z (fuel + k)).eval =
-      (jointRun S κ z fuel).eval.bind (stepTail S κ k) := by
-  rw [pushRun_eq_map_jointRun, jointRun_add, ProbComp.eval_map, ProbComp.eval_bind,
-    PMF.map_bind]
-  refine congrArg _ (funext fun x => ?_)
-  simp only [stepTail, ProbComp.eval_map]
+private theorem pushRun_eq_map_iterate (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
+    (fuel : ℕ) :
+    pushRun S κ z fuel =
+      (TokenState.output ∘ Prod.fst) <$>
+        (((TokenState.initialFor S.initial z, ·) <$> (SSP.parFin (S.node κ)).init) >>=
+          OracleComp.iterate fuel (jointStep S κ)) := by
+  simp only [pushRun, Machine.run, Machine.link, Machine.closeProgram_bind,
+    Machine.closeProgram_sample, Machine.closeProgram_map, closeProgram_runFrom_iterate,
+    bind_map_left, map_bind, Functor.map_map, Function.comp_def]
 
-private theorem stepTail_of_output_eq_some (S : PushSystem m Msg) (κ k : ℕ)
-    (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) {b : Bool}
-    (hx : x.1.output = some b) :
-    stepTail S κ k x = PMF.pure (some b) := by
-  rw [stepTail, runFrom_iterate_step_of_output_isSome S κ k (by simp [hx])]
-  simp only [Machine.closeProgram_pure, map_pure, Function.comp_apply, hx, ProbComp.eval_pure]
-
-private theorem eval_pushRun_some_mono_add (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
-    (fuel k : ℕ) (b : Bool) :
-    (pushRun S κ z fuel).eval (some b) ≤ (pushRun S κ z (fuel + k)).eval (some b) := by
-  rw [pushRun_eq_map_jointRun, ProbComp.eval_map, ← PMF.bind_pure_comp, eval_pushRun_add]
-  refine PMF.bind_apply_mono_on_support _ (some b) fun x _ => ?_
-  dsimp only [Function.comp_apply]
-  cases h : x.1.output with
-  | none =>
-    simp only [PMF.pure_apply, reduceCtorEq, ↓reduceIte]
-    exact zero_le
-  | some b' => rw [stepTail_of_output_eq_some S κ k x h]
+private theorem jointStep_absorb (S : PushSystem m Msg) (κ : ℕ)
+    (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) (b : Bool)
+    (hx : (TokenState.output ∘ Prod.fst) x = some b) :
+    jointStep S κ x = pure x := by
+  have his : x.1.output.isSome := by
+    simp only [Function.comp_apply] at hx
+    simp only [hx, Option.isSome_some]
+  simp only [jointStep, step_of_output_isSome S his, Machine.runFrom_pure,
+    Machine.closeProgram_pure]
 
 /-- Fuel monotonicity for `pushRun`: once the initial node can halt with `some b`, increasing the
 step budget never decreases the probability of `some b`. -/
 theorem eval_pushRun_some_mono (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
     {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) (b : Bool) :
     (pushRun S κ z fuel₁).eval (some b) ≤ (pushRun S κ z fuel₂).eval (some b) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  exact eval_pushRun_some_mono_add S κ z fuel₁ k b
+  simp only [pushRun_eq_map_iterate]
+  exact ProbComp.eval_iterate_some_mono (jointStep_absorb S κ) _ h b
 
 /-- Support monotonicity for `pushRun`: any concrete outcome `some b` in the support at `fuel₁`
 remains in the support at every `fuel₂ ≥ fuel₁`. -/
@@ -145,15 +130,8 @@ increases when additional fuel is supplied. -/
 theorem eval_pushRun_none_antitone (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
     {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) :
     (pushRun S κ z fuel₂).eval none ≤ (pushRun S κ z fuel₁).eval none := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [eval_pushRun_add, pushRun_eq_map_jointRun, ProbComp.eval_map, ← PMF.bind_pure_comp]
-  refine PMF.bind_apply_mono_on_support _ none fun x _ => ?_
-  dsimp only [Function.comp_apply]
-  cases hx : x.1.output with
-  | none =>
-    simp only [PMF.pure_apply, ↓reduceIte]
-    exact PMF.coe_le_one _ _
-  | some b' => rw [stepTail_of_output_eq_some S κ k x hx]
+  simp only [pushRun_eq_map_iterate]
+  exact ProbComp.eval_iterate_none_antitone (jointStep_absorb S κ) _ h
 
 /-- Two-fuel upper bound on `some b`: extra fuel can shift at most the earlier timeout mass
 `eval (pushRun S κ z fuel₁) none` into `some b`. -/
@@ -161,37 +139,8 @@ theorem eval_pushRun_some_le_add_none (S : PushSystem m Msg) (κ : ℕ) (z : Lis
     {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) (b : Bool) :
     (pushRun S κ z fuel₂).eval (some b) ≤
       (pushRun S κ z fuel₁).eval (some b) + (pushRun S κ z fuel₁).eval none := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [eval_pushRun_add, pushRun_eq_map_jointRun, ProbComp.eval_map, PMF.bind_apply]
-  have hpoint (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) :
-      (jointRun S κ z fuel₁).eval x * stepTail S κ k x (some b) ≤
-        (if some b = (TokenState.output ∘ Prod.fst) x then (jointRun S κ z fuel₁).eval x else 0) +
-          (if none = (TokenState.output ∘ Prod.fst) x
-            then (jointRun S κ z fuel₁).eval x else 0) := by
-    dsimp only [Function.comp_apply]
-    by_cases hnone : x.1.output = none
-    · simp only [hnone, reduceCtorEq, ↓reduceIte, zero_add]
-      exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-    · obtain ⟨b', hx⟩ := Option.ne_none_iff_exists'.mp hnone
-      simp only [hx, stepTail_of_output_eq_some S κ k x hx]
-      by_cases hb : b' = b
-      · subst hb; simp [PMF.pure_apply]
-      · simp [PMF.pure_apply, Ne.symm hb]
-  calc ∑' x, (jointRun S κ z fuel₁).eval x * stepTail S κ k x (some b)
-      ≤ ∑' x, ((if some b = (TokenState.output ∘ Prod.fst) x
-            then (jointRun S κ z fuel₁).eval x else 0) +
-          (if none = (TokenState.output ∘ Prod.fst) x
-            then (jointRun S κ z fuel₁).eval x else 0)) :=
-        tsum_le_tsum hpoint
-    _ = (∑' x, if some b = (TokenState.output ∘ Prod.fst) x
-            then (jointRun S κ z fuel₁).eval x else 0) +
-          (∑' x, if none = (TokenState.output ∘ Prod.fst) x
-            then (jointRun S κ z fuel₁).eval x else 0) :=
-        Summable.tsum_add CompleteLattice.summable CompleteLattice.summable
-    _ = ((jointRun S κ z fuel₁).eval.map (TokenState.output ∘ Prod.fst) (some b)) +
-          ((jointRun S κ z fuel₁).eval.map (TokenState.output ∘ Prod.fst) none) := by
-        rw [PMF.map_apply, PMF.map_apply]
-        congr 1 <;> refine tsum_congr fun _ => by split_ifs <;> rfl
+  simp only [pushRun_eq_map_iterate]
+  exact ProbComp.eval_iterate_some_le_add_none (jointStep_absorb S κ) _ h b
 
 /-- `pushExec` outputs `true` exactly when `pushRun` outputs `some true`. -/
 @[simp] theorem eval_pushExec_true_eq (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
@@ -226,16 +175,8 @@ entire output distribution is invariant for all `fuel ≥ fuel₀`. -/
 theorem eval_pushRun_eq_of_none_eq_zero (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
     {fuel₀ fuel : ℕ} (hzero : (pushRun S κ z fuel₀).eval none = 0) (hle : fuel₀ ≤ fuel) :
     (pushRun S κ z fuel).eval = (pushRun S κ z fuel₀).eval := by
-  ext r
-  cases r with
-  | none =>
-    have hle0 : (pushRun S κ z fuel).eval none ≤ 0 :=
-      (eval_pushRun_none_antitone S κ z hle).trans_eq hzero
-    rw [hzero]
-    exact le_antisymm hle0 bot_le
-  | some b =>
-    refine le_antisymm ?_ (eval_pushRun_some_mono S κ z hle b)
-    simpa only [hzero, add_zero] using eval_pushRun_some_le_add_none S κ z hle b
+  simp only [pushRun_eq_map_iterate] at hzero ⊢
+  exact ProbComp.eval_iterate_eq_of_none_eq_zero (jointStep_absorb S κ) _ hzero hle
 
 /-- Halting stability for `pushExec`: if the timeout probability at `fuel₀` is zero, then the
 output distribution of `pushExec` is invariant for all `fuel ≥ fuel₀`. -/

@@ -78,8 +78,8 @@ private theorem zip_inSpace (f : Bool → Option Bool → Option Bool) :
       (encProd encCoefficients encCoefficients) encCoefficients
       (fun p => (encProd encCoefficients encCoefficients p).length) := by
   have hf := ComputableInSpace.of_finite
-    (encIn := encProd encBool (encProd encBool (encOption encBool)))
-    (encB := encOption encBool) (fun q : Bool × Bool × Option Bool => f q.2.1 q.2.2)
+    (encIn := encProd encBool (encProd encBool (encSilentOption encBool)))
+    (encB := encSilentOption encBool) (fun q : Bool × Bool × Option Bool => f q.2.1 q.2.2)
   obtain ⟨K, h⟩ := ComputableInSpace.zipFold hf
     (B := fun q : Bool × List Bool × List Bool => 3 * q.2.1.length) (fun q i => by
       rw [coefficients_length]

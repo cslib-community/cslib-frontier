@@ -490,9 +490,9 @@ private theorem computableInPolyTime_pathCheck {r : Graph → ℕ → ℕ → Bo
   simp only [← List.head?_reverse]
   exact bool_and'
     (bool_and'
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop))
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop)))
     (Graph.computableInPolyTime_chainBool
       (hr.comp (show ComputableInPolyTime

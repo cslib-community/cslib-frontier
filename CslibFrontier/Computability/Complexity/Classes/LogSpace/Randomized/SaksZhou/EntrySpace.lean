@@ -35,7 +35,7 @@ open scoped Turing.MultiTapeTM
 
 private abbrev Input := SaksZhouEntry × List Bool
 private abbrev encInput := encProd encSaksZhouEntry encBits
-private abbrev encConfig := encProd encSweepFrame (encOption encNat)
+private abbrev encConfig := encProd encSweepFrame (encSilentOption encNat)
 
 private def inputBudget (a : Input) :=
   2 * (encSaksZhouEntry a.1).length + Nat.log2 a.2.length + 2
