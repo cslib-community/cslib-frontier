@@ -24,9 +24,14 @@ slice spaces. The statement uses the existing function-space definition of low d
 general image-sparsification API; it does not restrict the degree of the Boolean predicates whose
 accepting sets will later be sparsified.
 
+Negating all bits is adding the all-ones word, so in characteristic two adding the value at the
+negated input to a low-degree function lowers its degree (`add_comp_not_mem_lowDegree`).
+
 ## Main results
 
 * `Cslib.BitString.monomial_add`: the squarefree expansion of a monomial at a sum.
+* `Cslib.BitString.add_comp_not_mem_lowDegree`: adding the value at the negated input lowers the
+  degree.
 * `Cslib.BitString.hasSliceDecomposition_add`: low-degree spaces satisfy the general pullback
   criterion for image sparsification.
 
@@ -55,6 +60,31 @@ theorem monomial_add [DecidableEq ι] (S : Finset ι) (x y : ι → Bool) :
       ∑ T ∈ S.powerset, monomial K T x * monomial K (S \ T) y := by
   simp only [monomial, Pi.add_apply, Bool.add_eq_xor, bitVal_xor_of_char_two]
   exact Finset.prod_add _ _ S
+
+/-- Adding to a function of degree at most `D` its value at the negated input, the sum with the
+all-ones word, leaves degree at most `D - 1`: the monomials of top degree cancel. -/
+theorem add_comp_not_mem_lowDegree {D : ℕ} {f : (ι → Bool) → K} (hf : f ∈ lowDegree K ι D) :
+    (fun x => f x + f fun i => !x i) ∈ lowDegree K ι (D - 1) := by
+  classical
+  refine (Submodule.span_le.2 ?_ : lowDegree K ι D ≤ (lowDegree K ι (D - 1)).comap
+    (LinearMap.id + LinearMap.funLeft K K fun (x : ι → Bool) i => !x i)) hf
+  rintro _ ⟨S, hS, rfl⟩
+  have h : (fun x => monomial K S x + monomial K S fun i => !x i) =
+      ∑ T ∈ S.powerset.erase S, monomial K T := by
+    funext x
+    have hnot : (monomial K S fun i => !x i) = ∑ T ∈ S.powerset, monomial K T x := by
+      have hx : (fun i => !x i) = x + fun _ => true := funext fun i => by simp [Bool.add_eq_xor]
+      rw [hx, monomial_add]
+      exact sum_congr rfl fun T _ => by simp [monomial]
+    rw [hnot, Finset.sum_apply, ← add_sum_erase _ _ (mem_powerset_self S), ← add_assoc,
+      CharTwo.add_self_eq_zero, zero_add]
+  change (fun x => monomial K S x + monomial K S fun i => !x i) ∈ lowDegree K ι (D - 1)
+  rw [h]
+  refine sum_mem_lowDegree _ fun T hT => monomial_mem_lowDegree ?_
+  obtain ⟨hne, hsub⟩ := mem_erase.1 hT
+  have := card_lt_card ((mem_powerset.1 hsub).ssubset_of_ne hne)
+  have : #S ≤ D := hS
+  omega
 
 end CommRing
 

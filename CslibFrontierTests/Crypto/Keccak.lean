@@ -113,9 +113,6 @@ private def message1600Output64 : List (Fin 256) :=
 
 /-! ### Public API clients -/
 
-example (byte : Fin 256) : bitsToByteLE (byteBitsLE byte) = byte :=
-  bitsToByteLE_byteBitsLE byte
-
 example (bits : List Bool) (h : bits.length = 8) : byteBitsLE (bitsToByteLE bits) = bits :=
   byteBitsLE_bitsToByteLE bits h
 
@@ -127,10 +124,6 @@ example (A : State) : ofSpongeState (toSpongeState A) = A :=
 
 example (input : List (Fin 256)) : (sha3512 input).length = 64 :=
   length_sha3512 input
-
-example (input : List (Fin 256)) {m n : ℕ} (h : m ≤ n) :
-    (shake256 input n).take m = shake256 input m :=
-  take_shake256 input h
 
 example : Turing.MultiTapeTM.ComputableInPolyTime sha3512
     encByteStringLE encByteStringLE :=

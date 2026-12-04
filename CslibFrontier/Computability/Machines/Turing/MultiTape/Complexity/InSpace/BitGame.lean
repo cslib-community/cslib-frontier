@@ -101,7 +101,7 @@ private def gameBody (L V P : α × List Bool → Bool)
   else if L (p.2, p.1.1.2) then (.inr (V (p.2, p.1.1.2)), ()) else (.inl (false, false), ())
 
 private abbrev encGame : ((Bool × Option Bool) × List Bool) × Unit ↪ List Bool :=
-  encProd (encProd (encProd encBool (encOption encBool)) (encList encBool)) encUnit
+  encProd (encProd (encProd encBool (encSilentOption encBool)) (encList encBool)) encUnit
 
 private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
     (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
@@ -172,7 +172,8 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
         CallStack.cost encBool u := by
     have h := hspace x u hu
     obtain ⟨b, _ | v⟩ := c <;>
-      simp only [T, length_encProd, length_encList_encBool, encOption_none, encOption_some,
+      simp only [T, length_encProd, length_encList_encBool, encSilentOption_none,
+        encSilentOption_some,
         encBool_apply, encUnit_apply, List.length_nil, List.length_cons] <;> omega
   -- a position with `r` moves left
   have hruns (x : α) (r : ℕ) : ∀ u : List Bool, u.length + r = m x →

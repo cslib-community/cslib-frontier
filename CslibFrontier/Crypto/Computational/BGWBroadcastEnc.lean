@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Uniform.ZModSMul
 
 /-!
 # Boneh–Gentry–Waters Broadcast Encryption: Fixed-Group Algebraic and Exact-PMF Core
@@ -262,27 +263,18 @@ variable {q : ℕ} {G₁ G₂ GT : Type}
   let t ← ProbComp.uniform (ZMod q)
   return encHeader g₂ α γ S t
 
-private theorem smul_bijective_of_card_eq [Fact q.Prime] {M : Type} [AddCommGroup M]
-    [Module (ZMod q) M] [Fintype M] (hcard : Fintype.card M = q) {m : M} (hm : m ≠ 0)
-    {c : ZMod q} (hc : c ≠ 0) :
-    Function.Bijective (fun t : ZMod q => (t * c) • m) := by
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, by simp [hcard]⟩
-  intro t₁ t₂ heq
-  exact mul_right_cancel₀ hc (smul_left_injective (ZMod q) hm heq)
-
 /-- **Session-key uniformity**: when `q` is prime, `α ≠ 0`, `pair g₁ g₂ ≠ 0`, and
 `Fintype.card GT = q`, drawing `t` uniformly yields the exact uniform distribution on `GT`. -/
 theorem eval_sampleSessionKey_uniform [Fact q.Prime] [Fintype GT]
     (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁) (g₂ : G₂) (n : ℕ) {α : ZMod q}
     (hα : α ≠ 0) (hpair : pair g₁ g₂ ≠ 0) (hcard : Fintype.card GT = q) :
     ProbComp.eval (sampleSessionKey pair g₁ g₂ n α) = PMF.uniformOfFintype GT := by
-  have : Nonempty GT :=
-    Fintype.card_pos_iff.mp (hcard ▸ Nat.Prime.pos Fact.out)
-  have hbij := smul_bijective_of_card_eq hcard hpair (pow_ne_zero (n + 1) hα)
   simp only [sampleSessionKey, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   change PMF.map (fun t => sessionKey pair g₁ g₂ n α t) (PMF.uniformOfFintype (ZMod q)) =
     PMF.uniformOfFintype GT
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
+  simp only [sessionKey, mul_smul]
+  exact PMF.uniformOfFintype_map_smul_of_card_eq hcard
+    (smul_ne_zero (pow_ne_zero (n + 1) hα) hpair)
 
 /-- **Header `c₀` uniformity**: when `q` is prime, `g₂ ≠ 0`, and `Fintype.card G₂ = q`, the
 first component `hdr.c₀` of `sampleEncHeader` is distributed uniformly over `G₂`. -/
@@ -292,15 +284,11 @@ theorem eval_sampleHeaderC0_uniform [Fact q.Prime] [Fintype G₂]
     ProbComp.eval (do
         let hdr ← sampleEncHeader g₂ α γ S
         return hdr.c₀) = PMF.uniformOfFintype G₂ := by
-  have : Nonempty G₂ :=
-    Fintype.card_pos_iff.mp (hcard ▸ Nat.Prime.pos Fact.out)
-  have hbij : Function.Bijective (fun t : ZMod q => t • g₂) := by
-    simpa only [mul_one] using smul_bijective_of_card_eq hcard hg₂ one_ne_zero
   simp only [sampleEncHeader, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     encHeader, PMF.bind_bind, PMF.pure_bind]
   change PMF.map (fun t : ZMod q => t • g₂) (PMF.uniformOfFintype (ZMod q)) =
     PMF.uniformOfFintype G₂
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
+  exact PMF.uniformOfFintype_map_smul_of_card_eq hcard hg₂
 
 /-- **Decapsulation distribution**: decapsulating a sampled `encHeader` with `userKey g₁ α γ i`
 yields `ProbComp.eval (sampleSessionKey ...)` (`= PMF.uniformOfFintype GT` under non-degeneracy)

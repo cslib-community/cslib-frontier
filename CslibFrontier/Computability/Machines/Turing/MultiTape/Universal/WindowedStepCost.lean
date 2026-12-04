@@ -68,8 +68,8 @@ private lemma all_not_encList_eSym (l : List (Option ℕ)) :
   | nil => rfl
   | cons o l ih =>
     cases o with
-    | none => simp [encList_cons, encOption_none, delimit_nil, ih]
-    | some v => simp [encList_cons, encOption_some, delimit_cons]
+    | none => simp [encList_cons, encSilentOption_none, delimit_nil, ih]
+    | some v => simp [encList_cons, encSilentOption_some, delimit_cons]
 
 /-- Whether a list of cells is blank, in linear time. -/
 private lemma allNone_inO :

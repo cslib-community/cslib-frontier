@@ -424,12 +424,12 @@ open MultiTapeTM
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encProd encS (encProd (encOption encBool) encBool)) encS
-      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (choice : Bool) :
     ComputableInSpace (M.withChoice choice).next
-      (encProd encS (encOption encBool)) encS
-      fun p => (encProd encS (encOption encBool) p).length := by
+      (encProd encS (encSilentOption encBool)) encS
+      fun p => (encProd encS (encSilentOption encBool) p).length := by
   apply ComputableInSpace.budget_comp_linear hnext
   exact ComputableInSpace.budget_prod (.fst _ _)
     (ComputableInSpace.budget_prod (.snd _ _)
@@ -450,8 +450,8 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encProd encS (encProd (encOption encBool) encBool)) encS
-      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))

@@ -18,30 +18,59 @@ call-bounded static-corruption UC execution model of
 zero-call-budget theorems. (Unrelated to `CslibFrontier/Crypto/Protocols/MPC/Broadcast.lean`,
 which is an honest-layer all-to-all combinator for non-UC MPC protocols.)
 
-## Model and interface
+## Functionality box (textbook style)
 
-Party `sender : Fin n` may submit a payload `m : M` via `BroadcastInput.broadcast m`. Any party
-`i : Fin n` polls for its output via `BroadcastInput.poll`. Outputs have type
-`BroadcastOutput M := .delivered (m : Option M)` (a named wrapper around `Option M`), where
-`some m` denotes an agreed broadcast message `m` and `none` denotes the agreed fallback outcome
-(used when a corrupted sender equivocates or sends nothing).
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fbc (n : N) (sender : Fin n) (M : Type)                    |
+| Parties: i : Fin n (sender : Fin n). Captures senderCorrupt := (sender in C).  |
+| State:   senderCorrupt, submitted := none, outcome := none, delivered := {}.   |
++--------------------------------------------------------------------------------+
+| Party i -- BroadcastInput.broadcast m / poll:                                  |
+|   broadcast m: if i = sender && submitted = none && outcome = none,            |
+|                set submitted := some m; else no-op.  Return none.              |
+|   poll:        if i in delivered, return outcome.map .delivered; else none.    |
+| Backdoor -- BroadcastBackQ.poll / finalize / corruptBroadcast m / deliver i:   |
+|   poll:               return .status submitted outcome delivered.              |
+|   finalize:           if !senderCorrupt && outcome = none and                  |
+|                       submitted = some m, set outcome := some (some m).        |
+|                       Return .ack.  (Cannot pre-empt honest sender.)           |
+|   corruptBroadcast m: if senderCorrupt && outcome = none,                      |
+|                       set outcome := some m; return .ack.  (m : Option M.)     |
+|   deliver i:          if outcome is some _, insert i into delivered.           |
+|                       Return .ack.                                             |
++--------------------------------------------------------------------------------+
+```
 
-Because messages are pulled in `CslibFrontier/Crypto/Protocols/UC/Execution.lean`, the simulator
-interacts with `fbc` through four backdoor queries (`BroadcastBackQ`):
+*The Lean definitions below are authoritative; the box above is a reading aid.*
 
-* `poll`: inspects the recorded sender submission, latched outcome, and delivery set.
-* `finalize`: when `sender ∉ C`, `submitted = some m`, and no outcome is latched yet, latches
-  `outcome := some (some m)`. Calling `finalize` before an honest sender submits is a no-op, so
-  the adversary cannot pre-empt an honest sender to force `delivered none`.
-* `corruptBroadcast m`: when `sender ∈ C` and no outcome is latched yet, latches the single common
-  outcome `m : Option M` that every delivered party must receive.
-* `deliver i`: once an outcome is latched, marks party `i` as delivered so subsequent polls return
-  that outcome. Delivery is adversary-scheduled (no liveness guarantee is built into `fbc`; a
-  realizing protocol supplies a separate honest-completeness witness).
+## Model-specific mechanics (pull vs. textbook push)
 
-Once latched, `outcome` is immutable. This yields unconditional agreement across all static
-corruption sets `C : Finset (Fin n)` (`fbc_agreement`) and unconditional validity for an honest
-sender (`fbc_validity_of_init`, `fbc_validity`).
+* *Pull interface and non-consuming polling.* Party `sender : Fin n` submits `m : M` via
+  `BroadcastInput.broadcast m` (write-once before `outcome` latches), and any party `i : Fin n`
+  polls non-consumingly via `BroadcastInput.poll`, receiving `BroadcastOutput.delivered (m : Option
+  M)` (`some m` for a broadcast value, `none` for agreed fallback on corrupt equivocation or
+  silence) once `i ∈ s.delivered`. The adversary pulls `(submitted, outcome, delivered)` via
+  `BroadcastBackQ.poll`.
+* *Static sender corruption captured at `init`.* `fbc` records `senderCorrupt := decide (sender
+  ∈ C)` at initialization:
+  * If `sender ∉ C`, only `BroadcastBackQ.finalize` can latch `outcome`, and only after
+    `s.submitted = some m` (`outcome := some (some m)`), so the adversary cannot pre-empt an honest
+    sender to force fallback `none`.
+  * If `sender ∈ C`, `BroadcastBackQ.finalize` is a no-op and `BroadcastBackQ.corruptBroadcast m`
+    latches the single common `outcome := some m` (for any `m : Option M`, allowing `none`
+    fallback), even though the corrupt sender may also write `submitted` via `corruptRouter C`.
+* *Immutable single outcome & no built-in liveness.* Once latched, `outcome` never changes, giving
+  unconditional agreement (`fbc_agreement`) and honest-sender validity (`fbc_validity_of_init`,
+  `fbc_validity`) across all `C`. Delivery via `BroadcastBackQ.deliver i` is adversary-scheduled
+  with no built-in liveness; a realizing protocol supplies a separate honest-completeness witness.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fbc` depends on `BroadcastInput`, `BroadcastOutput`, `BroadcastBackQ`,
+`BroadcastBackR`, `BroadcastState`, `BroadcastState.onInput`, `BroadcastState.onBackdoor`, and
+`fbc` below, together with any realizing theorem's `Profile` and companion completeness guarantee.
 
 ## Main definitions
 

@@ -130,7 +130,7 @@ abbrev QueryResult (HandlerState : Type) :=
 /-- Encoding of the complete result of one installed source query. -/
 abbrev eQueryResult (encHandlerState : HandlerState ↪ List Bool) :
     QueryResult HandlerState ↪ List Bool :=
-  encOption (eRetainedState encHandlerState)
+  encSilentOption (eRetainedState encHandlerState)
 
 /-- Marshal the typed source request into the Boolean word consumed by a local handler. -/
 @[expose] def handlerCall (input : QueryInput r HandlerState) : HandlerCall r HandlerState :=

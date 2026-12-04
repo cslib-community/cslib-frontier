@@ -92,7 +92,7 @@ example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
 example : ComputableInPolyTime perfectMatching encGraph
-    (encOption encMatching) :=
+    (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
 
 example : perfectMatchingProblem ∈ P encGraph := perfectMatchingProblem_mem_P
