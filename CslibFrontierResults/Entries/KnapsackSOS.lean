@@ -13,15 +13,16 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Knapsack
 -/
 
 register_result "grigoriev-knapsack-sos" where
-  title := "Grigoriev: sum-of-squares (static Positivstellensatz) degree lower bound and matching \
-    upper bounds for the unit-weight 0/1 knapsack problem"
+  title := "Grigoriev's knapsack sum-of-squares (static Positivstellensatz) degree lower bound, \
+    with matching upper bounds"
   topic := "proof complexity"
   sources := [
     { paper := Grigoriev2001Knapsack,
       theorem := "Theorem (i), Remark 0.8 (staircase lower bound), and p. 5 degree-2 refutations",
-      locator := "HAL copy hal-03047197v1 (18 pp., Computational Complexity 10(2), 2001, \
-        139–154), Definition 0.5 (pp. 3–4), equation (0.7) (p. 4), degree-2 identities, \
-        Theorem (i), and Remark 0.8 (p. 5)" }
+      locator := "HAL copy hal-03047197v1 (18 pp., printed page numbers; Computational Complexity \
+        10(2), 2001, 139–154), Definition 0.5 (pp. 3–4), equation (0.7) (p. 4), degree-2 \
+        identities, Theorem (i), and Remark 0.8 (p. 5), Section 1 mapping B and Lemmas 1.3–1.4 \
+        (p. 7)" }
   ]
   theorems := [
     Cslib.Logic.PL.SOS.not_refutableInDegree_subsetSumPoly_one,

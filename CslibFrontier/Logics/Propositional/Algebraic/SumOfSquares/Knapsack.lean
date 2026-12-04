@@ -20,6 +20,7 @@ import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.RingTheory.MvPolynomial.Basic
+import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -68,9 +69,9 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 
 1. **Symmetric moments:** Reducing each monomial `X^m` modulo `Xᵢ² - Xᵢ = 0` to its support
    `m.support : Finset ι`, the linear functional `knapsackLinearMap r` assigns
-   `fallingFact r s / fallingFact n s` where `s = #m.support`. It maps `1` to `1`, annihilates
-   every multiple of `Xᵢ² - Xᵢ`, and annihilates `q * (r - ∑ᵢ Xᵢ)` whenever `deg(q * (r - ∑ᵢ Xᵢ))
-   ≤ n`.
+   `(r)_s / (n)_s` (`(descPochhammer F s).eval r / (descPochhammer F s).eval n`) where
+   `s = #m.support`. It maps `1` to `1`, annihilates every multiple of `Xᵢ² - Xᵢ`, and
+   annihilates `q * (r - ∑ᵢ Xᵢ)` whenever `deg(q * (r - ∑ᵢ Xᵢ)) ≤ n`.
 2. **Johnson-scheme harmonic decomposition:** On coefficient functions `Finset ι → F`, the raising
    and lowering operators `upOp` and `downOp` satisfy
    `(downOp ∘ upOp - upOp ∘ downOp) g S = (n - 2 * #S) * g S`. Every multilinear function of
@@ -128,52 +129,20 @@ namespace Cslib.Logic.PL.SOS
 
 open MvPolynomial Finset Algebraic
 
-section FallingFact
+section KnapsackMoment
 
 variable {F : Type*} [Field F]
 
-/-- Falling factorial `x (x - 1) ⋯ (x - s + 1)`. -/
-private def fallingFact (x : F) : ℕ → F
-  | 0 => 1
-  | s + 1 => fallingFact x s * (x - s)
-
-private lemma fallingFact_succ (x : F) (s : ℕ) :
-    fallingFact x (s + 1) = fallingFact x s * (x - s) := rfl
-
-private lemma fallingFact_eq_prod (x : F) (s : ℕ) :
-    fallingFact x s = ∏ j ∈ Finset.range s, (x - j) := by
-  induction s with
-  | zero => simp [fallingFact]
-  | succ s ih => rw [fallingFact_succ, ih, Finset.prod_range_succ]
-
-private lemma fallingFact_pos_of_forall_lt [LinearOrder F] [IsStrictOrderedRing F]
-    {x : F} {s : ℕ} (h : ∀ j < s, (j : F) < x) :
-    0 < fallingFact x s := by
-  induction s with
-  | zero => exact zero_lt_one
-  | succ s ih =>
-    rw [fallingFact_succ]
-    exact mul_pos (ih fun j hj => h j (Nat.lt_succ_of_lt hj))
-      (sub_pos.2 (h s (Nat.lt_succ_self s)))
-
-private lemma fallingFact_nat_pos [LinearOrder F] [IsStrictOrderedRing F]
-    {n s : ℕ} (hs : s ≤ n) : 0 < fallingFact (n : F) s :=
-  fallingFact_pos_of_forall_lt fun _ hj => Nat.cast_lt.2 (Nat.lt_of_lt_of_le hj hs)
-
-private lemma fallingFact_nat_ne_zero [LinearOrder F] [IsStrictOrderedRing F]
-    {n s : ℕ} (hs : s ≤ n) : fallingFact (n : F) s ≠ 0 :=
-  (fallingFact_nat_pos hs).ne'
-
 /-- Symmetric knapsack moment `(r)_s / (n)_s`. -/
 private noncomputable def knapsackMoment (n : ℕ) (r : F) (s : ℕ) : F :=
-  fallingFact r s / fallingFact (n : F) s
+  (descPochhammer F s).eval r / (descPochhammer F s).eval (n : F)
 
 private lemma knapsackMoment_zero (n : ℕ) (r : F) : knapsackMoment n r 0 = 1 := by
-  simp [knapsackMoment, fallingFact]
+  simp [knapsackMoment]
 
 private lemma knapsackMoment_succ {n s : ℕ} (r : F) :
     knapsackMoment n r (s + 1) = knapsackMoment n r s * ((r - s) / ((n : F) - s)) := by
-  simp only [knapsackMoment, fallingFact_succ]
+  simp only [knapsackMoment, descPochhammer_succ_eval]
   rw [div_mul_div_comm]
 
 private lemma knapsackMoment_recurrence [LinearOrder F] [IsStrictOrderedRing F]
@@ -189,8 +158,9 @@ private lemma knapsackMoment_forward_diff [LinearOrder F] [IsStrictOrderedRing F
     {n : ℕ} (r : F) :
     ∀ k a : ℕ, a + k ≤ n →
       ∑ j ∈ range (k + 1), (-1 : F) ^ j * (Nat.choose k j : F) * knapsackMoment n r (a + j) =
-        fallingFact r a * fallingFact ((n : F) - r) k / fallingFact (n : F) (a + k)
-  | 0, a, h => by simp [knapsackMoment, fallingFact]
+        (descPochhammer F a).eval r * (descPochhammer F k).eval ((n : F) - r) /
+          (descPochhammer F (a + k)).eval (n : F)
+  | 0, a, h => by simp [knapsackMoment]
   | k + 1, a, h => by
     have hstep :
         ∑ j ∈ range (k + 2),
@@ -221,15 +191,19 @@ private lemma knapsackMoment_forward_diff [LinearOrder F] [IsStrictOrderedRing F
       ring
     rw [hstep, knapsackMoment_forward_diff r k a (by omega),
       knapsackMoment_forward_diff r k (a + 1) (by omega)]
-    have h1 : fallingFact (n : F) (a + k) ≠ 0 := fallingFact_nat_ne_zero (by omega)
+    have h1 : (descPochhammer F (a + k)).eval (n : F) ≠ 0 :=
+      (descPochhammer_pos (by
+        have : ((a + k : ℕ) : F) ≤ (n : F) := Nat.cast_le.2 (by omega)
+        linarith)).ne'
     have h2 : (n : F) - ((a + k : ℕ) : F) ≠ 0 := sub_ne_zero.2 (Nat.cast_lt.2 (by omega)).ne'
     rw [show a + 1 + k = a + k + 1 by omega, show a + (k + 1) = a + k + 1 by omega,
-      fallingFact_succ (n : F) (a + k), fallingFact_succ r a, fallingFact_succ ((n : F) - r) k]
+      descPochhammer_succ_eval (a + k) (n : F), descPochhammer_succ_eval a r,
+      descPochhammer_succ_eval k ((n : F) - r)]
     field_simp [h1, h2]
     push_cast
     ring
 
-end FallingFact
+end KnapsackMoment
 
 section LinearFunctional
 
@@ -864,8 +838,8 @@ private lemma subsetMobius_knapsackMoment [Fintype ι] [LinearOrder F] [IsStrict
     (r : F) {t : ℕ} {U : Finset ι} (hU : U.card = t) (ht : 2 * t ≤ Fintype.card ι) :
     Cslib.BitString.subsetMobius (fun V : Finset ι =>
         knapsackMoment (Fintype.card ι) r (t + t - V.card)) U =
-      fallingFact r t * fallingFact ((Fintype.card ι : F) - r) t /
-        fallingFact (Fintype.card ι : F) (2 * t) := by
+      (descPochhammer F t).eval r * (descPochhammer F t).eval ((Fintype.card ι : F) - r) /
+        (descPochhammer F (2 * t)).eval (Fintype.card ι : F) := by
   simp only [Cslib.BitString.subsetMobius, zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
   rw [Finset.sum_powerset_apply_card (f := fun m => (-1 : F) ^ (U.card - m) *
         knapsackMoment (Fintype.card ι) r (t + t - m)), hU,
@@ -886,8 +860,8 @@ private lemma knapsackBilin_harmonic_eq [Fintype ι] [DecidableEq ι]
     (hg : IsHarmonic t₁ g) (hh : IsHarmonic t₂ h) (ht : t₁ + t₂ ≤ Fintype.card ι) :
     knapsackBilin r g h =
       if t₁ = t₂ then
-        (fallingFact r t₁ * fallingFact ((Fintype.card ι : F) - r) t₁ /
-          fallingFact (Fintype.card ι : F) (2 * t₁)) *
+        ((descPochhammer F t₁).eval r * (descPochhammer F t₁).eval ((Fintype.card ι : F) - r) /
+          (descPochhammer F (2 * t₁)).eval (Fintype.card ι : F)) *
           ∑ U ∈ Finset.univ with U.card = t₁, g U * h U
       else 0 := by
   let f : Finset ι → F := fun V => knapsackMoment (Fintype.card ι) r (t₁ + t₂ - V.card)
@@ -968,18 +942,16 @@ private lemma knapsackLinearMap_sq_nonneg [Fintype ι]
     rw [Finset.sum_apply]
     refine Finset.sum_eq_zero fun t ht => (hH t (Nat.lt_succ_iff.1 (mem_range.1 ht))).1 S ?_
     have := mem_range.1 ht; omega
-  have hR_left : knapsackBilin r (r • err - mulSumX err) (mlCoeff s) = 0 := by
-    refine knapsackBilin_sub_mulSumX_left r err (mlCoeff s) fun S T hS hT => ?_
+  have hR_orth (g : Finset ι → F) (hg : ∀ T, d < T.card → g T = 0) :
+      knapsackBilin r (r • err - mulSumX err) g = 0 := by
+    refine knapsackBilin_sub_mulSumX_left r err g fun S T hS hT => ?_
     have hSc : S.card < d := by by_contra h; exact hS (herr S (not_lt.1 h))
-    have hTc : T.card ≤ d := by
-      by_contra h; exact hT (mlCoeff_eq_zero_of_totalDegree_lt s (not_le.1 h))
+    have hTc : T.card ≤ d := by by_contra h; exact hT (hg T (not_le.1 h))
     exact (card_union_le S T).trans_lt (by omega)
+  have hR_left : knapsackBilin r (r • err - mulSumX err) (mlCoeff s) = 0 :=
+    hR_orth _ fun _ => mlCoeff_eq_zero_of_totalDegree_lt s
   have hR_right : knapsackBilin r Hsum (r • err - mulSumX err) = 0 := by
-    rw [knapsackBilin_comm]
-    refine knapsackBilin_sub_mulSumX_left r err Hsum fun S T hS hT => ?_
-    have hSc : S.card < d := by by_contra h; exact hS (herr S (not_lt.1 h))
-    have hTc : T.card ≤ d := by by_contra h; exact hT (hHsum_deg T (not_le.1 h))
-    exact (card_union_le S T).trans_lt (by omega)
+    rw [knapsackBilin_comm]; exact hR_orth Hsum hHsum_deg
   have heq : knapsackBilin r (mlCoeff s) (mlCoeff s) = knapsackBilin r Hsum Hsum := by
     calc
       knapsackBilin r (mlCoeff s) (mlCoeff s)
@@ -998,15 +970,14 @@ private lemma knapsackLinearMap_sq_nonneg [Fintype ι]
   by_cases hteq : t₁ = t₂
   · subst hteq
     rw [ite_eq_left rfl]
-    have h1 : 0 < fallingFact r t₁ :=
-      fallingFact_pos_of_forall_lt fun j hj => by
-        have hjk : (j : F) ≤ (k : F) := Nat.cast_le.2 (by omega)
-        linarith
-    have h2 : 0 < fallingFact ((Fintype.card ι : F) - r) t₁ :=
-      fallingFact_pos_of_forall_lt fun j hj => by
-        have hjk : (j : F) ≤ (k : F) := Nat.cast_le.2 (by omega)
-        linarith
-    have h3 : 0 < fallingFact (Fintype.card ι : F) (2 * t₁) := fallingFact_nat_pos (by omega)
+    have ht₁k : (t₁ : F) ≤ (k : F) + 1 := by exact_mod_cast (by omega : t₁ ≤ k + 1)
+    have h1 : 0 < (descPochhammer F t₁).eval r := descPochhammer_pos (by linarith)
+    have h2 : 0 < (descPochhammer F t₁).eval ((Fintype.card ι : F) - r) :=
+      descPochhammer_pos (by linarith)
+    have h3 : 0 < (descPochhammer F (2 * t₁)).eval (Fintype.card ι : F) :=
+      descPochhammer_pos (by
+        have : ((2 * t₁ : ℕ) : F) ≤ (Fintype.card ι : F) := Nat.cast_le.2 (by omega)
+        linarith)
     exact mul_nonneg (div_nonneg (mul_nonneg h1.le h2.le) h3.le)
       (Finset.sum_nonneg fun U _ => mul_self_nonneg _)
   · rw [ite_eq_right hteq]
@@ -1019,7 +990,8 @@ variable {ι F : Type*} [Fintype ι] [Field F] [LinearOrder F] [IsStrictOrderedR
 
 /-- **Grigoriev's permutation-symmetric pseudo-expectation** for the unit-weight `0/1` knapsack
 system `X₁ + … + Xₙ = r` (`k < r < n - k`) up to degree `d ≤ min n (2 * k + 3)`
-([Grigoriev, Theorem (i), p. 5][Grigoriev2001Knapsack]). -/
+([Grigoriev, Section 1, mapping `B` and Lemmas 1.3–1.4, p. 7; Lemma 1.4 proved in Section 2]
+[Grigoriev2001Knapsack]). -/
 noncomputable def knapsackPseudoExpectation {k d : ℕ} {r : F}
     (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F))
     (hd : d ≤ min (Fintype.card ι) (2 * k + 3)) :
@@ -1053,7 +1025,8 @@ theorem knapsackPseudoExpectation_monomial {k d : ℕ} {r : F}
         ∏ j ∈ Finset.range m.support.card, ((Fintype.card ι : F) - j)) := by
   classical
   change knapsackLinearMap r (monomial m c) = _
-  rw [knapsackLinearMap_monomial, knapsackMoment, fallingFact_eq_prod, fallingFact_eq_prod]
+  rw [knapsackLinearMap_monomial, knapsackMoment, descPochhammer_eval_eq_prod_range,
+    descPochhammer_eval_eq_prod_range]
 
 /-- **Grigoriev's knapsack sum-of-squares degree lower bound**
 ([Grigoriev, Theorem (i), p. 5][Grigoriev2001Knapsack]): over any strictly ordered field `F`,
@@ -1070,27 +1043,6 @@ end LowerBound
 section UpperBounds
 
 variable {ι F : Type*} [Field F]
-
-/-- Every Nullstellensatz refutation of degree at most `d` is a sum-of-squares refutation of
-degree at most `d` (with no square terms). -/
-private theorem refutableInDegree_of_ns [LinearOrder F] {G : List (MvPolynomial ι F)} {d : ℕ}
-    (h : NS.RefutableInDegree G d) : RefutableInDegree G d := by
-  obtain ⟨P, hP, hdeg⟩ := h
-  refine Refutation.refutableInDegree
-    { mult := fun i => -P i
-      squares := []
-      eq := by
-        simp only [List.map_nil, List.sum_nil, add_zero, neg_mul, Finset.sum_neg_distrib]
-        rw [show ∑ i, P i * G.get i = ∑ i, G.get i * P i from
-          Finset.sum_congr rfl fun i _ => mul_comm _ _, hP]
-      totalDegree_mul_le := fun i => by
-        by_cases hi : P i = 0
-        · simp [hi]
-        · exact (totalDegree_mul _ _).trans (by
-            rw [totalDegree_neg, add_comm]
-            exact NS.degree_le_iff.1 hdeg i hi)
-      weight_nonneg := fun _ hp => by cases hp
-      two_mul_totalDegree_le := fun _ hp => by cases hp }
 
 /-- Variable-complement involution `X i ↦ 1 - X i` on `MvPolynomial ι F`. -/
 private noncomputable def flipAlgHom : MvPolynomial ι F →ₐ[F] MvPolynomial ι F :=
@@ -1258,39 +1210,37 @@ theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt [Fintype �
     · exact (refutableInDegree_two_subsetSumPoly_one_of_lt_zero hr).mono hd
     · exact (refutableInDegree_two_subsetSumPoly_one_of_card_lt hr).mono hd
 
-/-- Falling-factorial polynomial `P (P - 1) ⋯ (P - s + 1)`. -/
-private noncomputable def fallingPoly (P : MvPolynomial ι F) : ℕ → MvPolynomial ι F
-  | 0 => 1
-  | s + 1 => fallingPoly P s * (P - C (s : F))
-
-private lemma totalDegree_fallingPoly_sum_X_le [Fintype ι] :
-    ∀ m : ℕ, (fallingPoly (∑ i : ι, (X i : MvPolynomial ι F)) m).totalDegree ≤ m
-  | 0 => by simp [fallingPoly]
-  | m + 1 => (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_fallingPoly_sum_X_le m)
+private lemma totalDegree_descPochhammer_sum_X_le [Fintype ι] :
+    ∀ m : ℕ, ((descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i)).totalDegree ≤ m
+  | 0 => by simp
+  | m + 1 => by
+    rw [descPochhammer_succ_eval]
+    refine (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_descPochhammer_sum_X_le m)
       ((totalDegree_sub _ _).trans (max_le
         (totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le)
-        (by rw [totalDegree_C]; omega))))
+        (by rw [← C_eq_natCast, totalDegree_C]; omega))))
 
-/-- `fallingPoly (∑ Xᵢ) m - C (fallingFact r m)` is a multiple of `subsetSumPoly (fun _ => 1) r`
-of total degree at most `m`. -/
-private lemma exists_mul_subsetSumPoly_eq_fallingPoly_sub [Fintype ι] (r : F) :
+/-- `(r)_m - (∑ Xᵢ)_m` is a multiple of `subsetSumPoly (fun _ => 1) r` of total degree at most
+`m`. -/
+private lemma exists_mul_subsetSumPoly_eq_descPochhammer_sub [Fintype ι] (r : F) :
     ∀ m : ℕ, ∃ q : MvPolynomial ι F,
       q * subsetSumPoly (fun _ : ι => (1 : F)) r =
-        C (fallingFact r m) - fallingPoly (∑ i : ι, X i) m ∧
+        C ((descPochhammer F m).eval r) -
+          (descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i) ∧
       (q * subsetSumPoly (fun _ : ι => (1 : F)) r).totalDegree ≤ m
-  | 0 => ⟨0, by simp [fallingFact, fallingPoly], by simp⟩
+  | 0 => ⟨0, by simp, by simp⟩
   | m + 1 => by
-    obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_fallingPoly_sub r m
+    obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_descPochhammer_sub r m
     let S : MvPolynomial ι F := ∑ i : ι, X i
     have hS : S.totalDegree ≤ 1 :=
       totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le
-    have hSm : (S - C (m : F)).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le hS (by rw [totalDegree_C]; omega))
-    refine ⟨q * (S - C (m : F)) + C (fallingFact r m), ?_, ?_⟩
+    have hSm : (S - (m : MvPolynomial ι F)).totalDegree ≤ 1 :=
+      (totalDegree_sub _ _).trans (max_le hS (by rw [← C_eq_natCast, totalDegree_C]; omega))
+    refine ⟨q * (S - (m : MvPolynomial ι F)) + C ((descPochhammer F m).eval r), ?_, ?_⟩
     · have hsub : subsetSumPoly (fun _ : ι => (1 : F)) r = C r - S := by
         simp [subsetSumPoly, S]
       rw [add_mul, mul_right_comm, hq, hsub]
-      simp only [fallingFact_succ, fallingPoly, map_mul, map_sub, map_natCast, S]
+      simp only [descPochhammer_succ_eval, map_mul, map_sub, map_natCast, S]
       ring
     · rw [add_mul, mul_right_comm]
       refine (totalDegree_add _ _).trans (max_le ?_ ?_)
@@ -1300,16 +1250,16 @@ private lemma exists_mul_subsetSumPoly_eq_fallingPoly_sub [Fintype ι] (r : F) :
           exact (totalDegree_subsetSumPoly_le _ _).trans (by omega))
 
 /-- By the Combinatorial Nullstellensatz on `{0, 1} ^ ι`,
-`fallingPoly (∑ Xᵢ) m - m! * ∑_{|T|=m} (∏_{i ∈ T} Xᵢ)²` is a Boolean-axiom combination of
-degree at most `2 * m`. -/
-private lemma exists_boolAxiom_linComb_fallingPoly_sub_sq [Fintype ι] (m : ℕ) :
+`(∑ Xᵢ)_m - m! * ∑_{|T|=m} (∏_{i ∈ T} Xᵢ)²` is a Boolean-axiom combination of degree at most
+`2 * m`. -/
+private lemma exists_boolAxiom_linComb_descPochhammer_sub_sq [Fintype ι] (m : ℕ) :
     ∃ b : ι → MvPolynomial ι F,
       (∀ i, (b i * boolAxiom i).totalDegree ≤ 2 * m) ∧
-      fallingPoly (∑ i : ι, X i) m -
+      (descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i) -
         C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, X i) ^ 2 =
         ∑ i : ι, b i * boolAxiom i := by
   classical
-  let g : MvPolynomial ι F := fallingPoly (∑ i : ι, X i) m -
+  let g : MvPolynomial ι F := (descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i) -
     C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, X i) ^ 2
   have hG : ∀ z : ι → F, (∀ i, z i ∈ ({0, 1} : Finset F)) → eval z g = 0 := by
     intro z hz
@@ -1320,15 +1270,10 @@ private lemma exists_boolAxiom_linComb_fallingPoly_sub_sq [Fintype ι] (m : ℕ)
         Finset.sum_congr rfl fun i hi => (mem_filter.1 hi).2, Finset.sum_const, nsmul_eq_mul,
         mul_one, Finset.sum_eq_zero fun i hi => (hz_mem i).resolve_right (mem_filter.1 hi).2,
         add_zero]
-    have hfall : ∀ k, eval z (fallingPoly (∑ i : ι, X i) k) = (A.card.descFactorial k : F) := by
-      intro k; induction k with
-      | zero => simp [fallingPoly]
-      | succ k ih =>
-        rw [fallingPoly, map_mul, ih, map_sub, map_sum, eval_C]
-        simp only [eval_X, hsum, Nat.descFactorial_succ]
-        by_cases hk : k ≤ A.card
-        · rw [Nat.cast_mul, Nat.cast_sub hk]; ring
-        · simp [Nat.descFactorial_eq_zero_iff_lt.2 (by omega : A.card < k)]
+    have hfall : eval z ((descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i)) =
+        (A.card.descFactorial m : F) := by
+      rw [← Polynomial.eval_map_apply, descPochhammer_map, map_sum]
+      simp only [eval_X, hsum, descPochhammer_eval_eq_descFactorial]
     have hsq : ∑ T ∈ Finset.univ.powersetCard m, (∏ i ∈ T, z i) ^ 2 = (A.card.choose m : F) := by
       have hterm (T : Finset ι) : (∏ i ∈ T, z i) ^ 2 = if T ⊆ A then 1 else 0 := by
         by_cases hTA : T ⊆ A
@@ -1350,7 +1295,7 @@ private lemma exists_boolAxiom_linComb_fallingPoly_sub_sq [Fintype ι] (m : ℕ)
   simp only [hprod] at hb hbeq
   rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
   have hgdeg : g.totalDegree ≤ 2 * m :=
-    (totalDegree_sub _ _).trans (max_le ((totalDegree_fallingPoly_sum_X_le m).trans (by omega))
+    (totalDegree_sub _ _).trans (max_le ((totalDegree_descPochhammer_sum_X_le m).trans (by omega))
       ((totalDegree_mul _ _).trans (by
         rw [totalDegree_C, zero_add]
         refine totalDegree_finsetSum_le fun T hT => (totalDegree_pow _ _).trans ?_
@@ -1368,16 +1313,14 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
       (2 * j + 4) := by
   classical
   set m := j + 2
-  have hneg : fallingFact r m < 0 := by
-    rw [show m = (j + 1) + 1 by rfl, fallingFact_succ]
-    exact mul_neg_of_pos_of_neg
-      (fallingFact_pos_of_forall_lt fun t ht => by
-        have htj : (t : F) ≤ (j : F) := Nat.cast_le.2 (by omega); linarith)
+  have hneg : (descPochhammer F m).eval r < 0 := by
+    rw [show m = (j + 1) + 1 by rfl, descPochhammer_succ_eval]
+    exact mul_neg_of_pos_of_neg (descPochhammer_pos (by push_cast; linarith))
       (by push_cast; linarith)
-  let c : F := (-fallingFact r m)⁻¹
+  let c : F := (-((descPochhammer F m).eval r))⁻¹
   have hc : 0 < c := inv_pos.2 (neg_pos.2 hneg)
-  obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_fallingPoly_sub (ι := ι) r m
-  obtain ⟨b, hbdeg, hb⟩ := exists_boolAxiom_linComb_fallingPoly_sub_sq (ι := ι) (F := F) m
+  obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_descPochhammer_sub (ι := ι) r m
+  obtain ⟨b, hbdeg, hb⟩ := exists_boolAxiom_linComb_descPochhammer_sub_sq (ι := ι) (F := F) m
   let mult : Option ι → MvPolynomial ι F := Option.elim' (C c * q) (fun i => C c * b i)
   let poly : Option ι → MvPolynomial ι F :=
     Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom
@@ -1404,9 +1347,9 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
   · rw [Fintype.sum_option]
     simp only [mult, poly, sqs, Option.elim'_none, Option.elim'_some, List.map_map,
       Function.comp_def, Finset.sum_map_toList, map_mul, mul_assoc, ← Finset.mul_sum, hq, ← hb]
-    have hcf : C c * C (fallingFact r m) = (-1 : MvPolynomial ι F) := by
-      rw [← map_mul, show c * fallingFact r m = -1 by
-        have h1 : (-fallingFact r m)⁻¹ * (-fallingFact r m) = 1 :=
+    have hcf : C c * C ((descPochhammer F m).eval r) = (-1 : MvPolynomial ι F) := by
+      rw [← map_mul, show c * (descPochhammer F m).eval r = -1 by
+        have h1 : (-((descPochhammer F m).eval r))⁻¹ * (-((descPochhammer F m).eval r)) = 1 :=
           inv_mul_cancel₀ (neg_ne_zero.2 hneg.ne)
         dsimp only [c]; linear_combination -h1]
       simp
@@ -1475,7 +1418,7 @@ theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
         omega
       have hns := NS.refutableInDegree_of_forall_not_isBoolSolution (D := 1)
         (by simpa using totalDegree_subsetSumPoly_le (fun _ : ι => (1 : F)) r) hnosol
-      exact (refutableInDegree_of_ns hns).mono hn1
+      exact (RefutableInDegree.of_ns hns).mono hn1
 
 end UpperBounds
 
