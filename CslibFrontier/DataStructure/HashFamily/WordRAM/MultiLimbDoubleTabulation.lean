@@ -170,7 +170,14 @@ structure MultiLimbInput where
   /-- Requested output bit-width `sOut` (`< w`). -/
   sOut : ℕ
 
-/-- Faithful 21-word register encoding of `MultiLimbInput`. -/
+/-- Faithful 21-word register encoding of `MultiLimbInput`:
+* words `0..15`: `hp` (`BitPackedDoubleTabulation.HashParams`, see
+  `BitPackedDoubleTabulation.mkHashParams` for its 16-word sublayout),
+* word `16`: `sBase` (seed base address),
+* word `17`: `uVal` (input key word),
+* word `18`: `sStart` (starting salt index),
+* word `19`: `limbs` (limb count `L`),
+* word `20`: `sOut` (requested output bit-width). -/
 word_enc_structure encMultiLimbInput : MultiLimbInput where
   hp : (Function.Embedding.refl BitPackedDoubleTabulation.HashParams),
   sBase : wordWords,
