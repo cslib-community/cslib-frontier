@@ -23,9 +23,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Figure 1 is not sound for a machine whose queries do not recur
 
-This is a counterexample in the grid implementation of Figure 1 (`Debate.run` at `Params.figure1`)
-when step-indexed queries replace the whole-transcript queries of the reading recorded on
-cslib-frontier issue #7579. With whole-transcript queries the soundness step holds under
+This module gives a counterexample to the soundness step of `Debate.lean` in the grid implementation
+of Figure 1 (`Debate.run` at `Params.figure1`), when step-indexed queries replace the
+whole-transcript queries of the reading recorded on cslib-frontier issue #7579. With
+whole-transcript queries the soundness step holds under
 [BrownCohenIrvingPiliouras2024, Definition 6.1] at the same parameters
 (`soundness_figure1_of_lipschitzAt_run_prefixMachine`). `TwoBlock.lean` shows that it fails for a
 machine whose queries have at most two bits and recur. This module shows that it also fails when
@@ -68,10 +69,11 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
 * The step index is the query's first component, `SignedQuery = ℕ × _`. The source's oracle has
   addresses of one length `l`; a recoding of the payloads into a fixed width with the index
   padded preserves the argument.
-* As in `Debate.lean`, the step after any transcript the protocol produces is the machine's step law
-  there (`Machine.stepLaw`), for a query the oracle's reply at that query. This includes transcripts
-  that an honest run reaches with probability `0`, such as those in which a block ends at `true`;
-  the attack runs through them.
+* As in `Debate.lean`, the players and the verifier have sample access to the step law at every
+  transcript, here `(signedMachine m).stepLaw signedOracle`: at each step, the oracle's reply at the
+  machine's query. This includes transcripts that the machine's own run against `signedOracle`
+  reaches with probability `0`, such as those in which a block ends at `true`; the attack reaches
+  them.
 * The output probability `1 / 4` is below the source's `1 / 3` strictly, as its definition of
   deciding a language asks (`dedebate.tex`, line 130).
 
@@ -807,9 +809,12 @@ oracle at positive distance.
 
 The checked conclusion is about `Debate.run`, with `2 m + 4` rounds, one for each step of the
 machine: claims and coins lie on a grid and the interpreter computes the bit of each round. In
-Figure 1 the proposer can announce the same grid probabilities, supply a uniform share and set
-the bit as prescribed, with the same probabilities and the same argument for an abort. The sample
-counts are rounded up and the logarithm is natural (`Params.figure1`). -/
+Figure 1 the proposer can announce the same grid probabilities, supply a uniform share and set the
+bit as prescribed, with the same probabilities and the same argument for an abort. The sample counts
+are rounded up and the logarithm is natural (`Params.figure1`). The step law is the oracle's reply
+at the machine's query at every transcript, including those the machine's own run reaches with
+probability `0`. For machines whose every query encodes the whole transcript, the soundness step
+holds at the same parameters (`soundness_figure1_of_lipschitzAt_run_prefixMachine`). -/
 theorem not_sound_figure1_two_of_lipschitzAt_run_signedMachine (m : ℕ) (hm : 1201 ≤ m) :
     (∀ bits : List Bool, ∃ a, (signedMachine m).step bits = .ask (bits.length, a)) ∧
       LipschitzAt 2 signedOracle ((signedMachine m).run (2 * m + 4)) ∧

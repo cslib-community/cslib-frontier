@@ -196,7 +196,7 @@ theorem length_of_mem_support_transcript (M : Machine Query)
 /-- A statistic of the transcript after one more step, from a statistic of the transcript
 before it. -/
 theorem map_transcript_succ (M : Machine Query) (O : Query → PMF Bool)
-    (n : ℕ) {β γ : Type} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
+    (n : ℕ) {β γ : Type*} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
     (h : ∀ bits : List Bool, bits.length = n →
       (M.stepLaw O bits).map (fun bit => f (bit :: bits)) = κ (g bits)) :
     (OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript (n + 1))).map f =
