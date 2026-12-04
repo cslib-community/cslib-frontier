@@ -12571,6 +12571,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
+public import CslibFrontier.MachineLearning.InductiveInference.Effective
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothInteractive

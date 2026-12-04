@@ -39,6 +39,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 * `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable functions.
 * `ComputablePred.forall_lt`, `ComputablePred.exists_lt`: bounded quantification.
 * `ComputablePred.exists_mem_list`: existential quantification over a computable list.
+* `ComputablePred.forall_encode_lt`: universal quantification over the elements whose code lies
+  below a computable bound.
 * `ComputablePred.rePred_exists`: unbounded existential quantification gives an r.e. predicate.
 * `REPred.comp`: substitution of a computable function into an r.e. predicate.
 * `REPred.exists_not_of_not_rePred`, `REPred.exists_not_of_not_exists_rePred_iff`: an r.e.
@@ -47,6 +49,7 @@ agrees with `p` on a domain `D`, and find the point in `D`.
   `ComputablePred.exists_forall_not_of_not_exists_rePred_iff`: a decidable proof relation that is
   sound for a non-r.e. predicate is incomplete.
 * `rePred_iff_exists_code`: r.e. predicates are the domains of codes.
+* `REPred.exists_computablePred`: an r.e. predicate is the projection of a computable relation.
 -/
 
 public section
@@ -143,6 +146,26 @@ theorem exists_mem_list {p : α → β → Prop} (hp : ComputablePred (Function.
       let ⟨i, hi, hib⟩ := List.getElem_of_mem hb
       ⟨i, hi, b, by simp [hi, hib], h⟩⟩
 
+/-- Universal quantification over the elements of `β` whose code lies below a computable bound
+preserves computability: there are finitely many of them, found by `decode₂`. -/
+theorem forall_encode_lt {p : α → β → Prop} (hp : ComputablePred (Function.uncurry p))
+    {f : α → ℕ} (hf : Computable f) :
+    ComputablePred fun a => ∀ b : β, Encodable.encode b < f a → p a b := by
+  obtain ⟨hdec, hp⟩ := hp
+  let _ : ∀ a b, Decidable (p a b) := fun a b => hdec (a, b)
+  have hp' : Computable fun q : α × ℕ × β => decide (p q.1 q.2.2) :=
+    hp.comp (Computable.pair Computable.fst (Computable.snd.comp Computable.snd))
+  have hq : ComputablePred fun q : α × ℕ => ∀ b ∈ Encodable.decode₂ β q.2, p q.1 b :=
+    Computable.computablePred <|
+      (Computable.option_getD (Computable.option_map (Primrec.decode₂.to_comp.comp Computable.snd)
+        (hp'.comp (Computable.pair (Computable.fst.comp Computable.fst)
+          (Computable.pair (Computable.snd.comp Computable.fst) Computable.snd))).to₂)
+        (Computable.const true)).of_eq fun q => by
+          cases h : Encodable.decode₂ β q.2 <;> simp
+  refine (forall_lt (p := fun a n => ∀ b ∈ Encodable.decode₂ β n, p a b) hq hf).of_eq fun a =>
+    ⟨fun h b hb => h _ hb b (Encodable.mem_decode₂.mpr rfl), fun h n hn b hb => h b ?_⟩
+  rwa [Encodable.mem_decode₂.mp hb]
+
 /-- Unbounded existential quantification of a computable predicate is r.e.: search for a witness
 by `Nat.rfind` over the codes of `β`. -/
 theorem rePred_exists {p : α → β → Prop} (hp : ComputablePred (Function.uncurry p)) :
@@ -225,3 +248,17 @@ theorem rePred_iff_exists_code {α : Type*} [Primcodable α] {p : α → Prop} :
     exact ⟨c, fun a => by simp [hc, Encodable.encodek, Part.assert]⟩
   · exact ((Nat.Partrec.Code.eval_part.comp (Computable.const c) Computable.encode).dom_re).of_eq
       fun a => (hc a).symm
+
+/-- **Normal form of r.e. predicates.** An r.e. predicate is the projection of a computable
+relation: `p a` holds iff `R a k` for some `k` (the code for `p` halts on `a` within `k` steps). -/
+theorem REPred.exists_computablePred {α : Type*} [Primcodable α] {p : α → Prop}
+    (hp : REPred p) :
+    ∃ R : α → ℕ → Prop, ComputablePred (Function.uncurry R) ∧ ∀ a, p a ↔ ∃ k, R a k := by
+  obtain ⟨c, hc⟩ := rePred_iff_exists_code.mp hp
+  refine ⟨fun a k => (Nat.Partrec.Code.evaln k c (Encodable.encode a)).isSome, ?_, fun a => ?_⟩
+  · exact Computable.computablePred <| (Primrec.option_isSome.comp
+      (Nat.Partrec.Code.primrec_evaln.comp ((Primrec.snd.pair (Primrec.const c)).pair
+        (Primrec.encode.comp Primrec.fst)))).to_comp.of_eq fun q => by simp [Function.uncurry]
+  · rw [hc, Part.dom_iff_mem]
+    simp only [Nat.Partrec.Code.evaln_complete, Option.isSome_iff_exists]
+    exact ⟨fun ⟨x, k, h⟩ => ⟨k, x, h⟩, fun ⟨k, x, h⟩ => ⟨x, k, h⟩⟩
