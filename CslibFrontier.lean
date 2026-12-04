@@ -2783,6 +2783,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ind
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteTable
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
+public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
 public import CslibFrontier.Computability.Circuit.Replication
@@ -5025,6 +5026,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
+public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.ForkPass
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.WeightedIndex
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
@@ -5905,6 +5907,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Initializer
 public import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
+public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Scheme
 public import CslibFrontier.Algorithms.WordRAM.RadixSort
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Setup
 public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergSplit
@@ -8446,6 +8449,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwit
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ClassicalSoundness
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Retained
+public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Security
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PendingBias
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 public import CslibFrontier.Foundations.Data.Fin.Append
