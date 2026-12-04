@@ -381,7 +381,7 @@ private theorem computableInPolyTime_checkCand_state :
     ComputableInPolyTime.bitsCountWithInput hx_bits (ComputableInPolyTime.const true)
   have hx_some : ComputableInPolyTime
       (fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
-      encCandState (encList (encOption encBool)) :=
+      encCandState (encList (encSilentOption encBool)) :=
     (ComputableInPolyTime.map
       (ComputableInPolyTime.optionSome encBool)).comp
       (ComputableInPolyTime.bitsToList.comp hx_bits)
@@ -390,8 +390,8 @@ private theorem computableInPolyTime_checkCand_state :
       (fun q : CandState =>
         (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
           q.1.1.1.2.1).getD (q.1.1.1.2.2.getD 0 0) none)
-      encCandState (encOption encBool) :=
-    ComputableInPolyTime.listGetD_binary (encA := encOption encBool) none hkleene ho
+      encCandState (encSilentOption encBool) :=
+    ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool) none hkleene ho
   have hout_true : ComputableInPolyTime
       (fun q : CandState =>
         (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
