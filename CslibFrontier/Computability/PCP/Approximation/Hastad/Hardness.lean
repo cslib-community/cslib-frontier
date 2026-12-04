@@ -19,7 +19,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Håstad's optimal inapproximability for MAX-E3LIN-2 and MAX-E3SAT (imperfect completeness)
@@ -387,11 +386,16 @@ private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪
     (happrox : ∀ x, P x → ρ * (1 - uval x) * len x ≤ (len x : ℝ) - u x) :
     (PromiseProblem.gapMax (fun x => 1 - uval x) (fun _ => c) (fun _ => s)).restrict {x | P x} ∈
       PromiseP enc := by
-  obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn hs0 hsρc
-  have hbR : (0 : ℝ) < b := Nat.cast_pos.mpr hb
+  obtain ⟨q, hsq, hqρc⟩ := exists_rat_btwn hsρc
+  set a := q.num.toNat
+  set b := q.den
+  have hb : (0 : ℝ) < b := by exact_mod_cast q.den_pos
+  have hab : (q : ℝ) = a / b := by
+    have hq0 : 0 ≤ q := by exact_mod_cast (hs0.trans_lt hsq).le
+    rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.2 hq0), Int.cast_natCast]
   have hiff (x : α) :
-      a * len x + b * u x ≤ b * len x ↔ (a : ℝ) / b * len x ≤ (len x : ℝ) - u x := by
-    rw [div_mul_eq_mul_div, div_le_iff₀ hbR, ← @Nat.cast_le ℝ]
+      a * len x + b * u x ≤ b * len x ↔ (q : ℝ) * len x ≤ (len x : ℝ) - u x := by
+    rw [hab, div_mul_eq_mul_div, div_le_iff₀ hb, ← @Nat.cast_le ℝ]
     push_cast
     constructor <;> intro h <;> nlinarith
   refine mem_PromiseP_iff.2

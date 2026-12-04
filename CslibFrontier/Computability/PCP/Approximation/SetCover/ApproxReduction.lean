@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Problems.SetCover
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
