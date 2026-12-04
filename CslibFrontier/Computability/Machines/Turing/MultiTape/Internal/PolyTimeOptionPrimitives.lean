@@ -36,20 +36,20 @@ variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 /-- Construct an optional value with the standard option encoding. -/
 @[fun_prop]
 theorem optionSome (enc : α ↪ List Bool) :
-    ComputableInPolyTime (some (α := α)) enc (encOption enc) :=
+    ComputableInPolyTime (some (α := α)) enc (encSilentOption enc) :=
   ComputableInDegree.optionSome.computableInPolyTime
 
 /-- Test whether a computed option contains a value, without requiring a default value. -/
 @[fun_prop]
 theorem optionIsSome {value : α → Option β}
-    (hvalue : ComputableInPolyTime value encA (encOption encB)) :
+    (hvalue : ComputableInPolyTime value encA (encSilentOption encB)) :
     ComputableInPolyTime (fun a => (value a).isSome) encA encBool :=
   (ComputableInDegree.isSome encB).computableInPolyTime.comp hvalue
 
 /-- Test whether a computed option is empty, without requiring a default value. -/
 @[fun_prop]
 theorem optionIsNone {value : α → Option β}
-    (hvalue : ComputableInPolyTime value encA (encOption encB)) :
+    (hvalue : ComputableInPolyTime value encA (encSilentOption encB)) :
     ComputableInPolyTime (fun a => (value a).isNone) encA encBool :=
   (bool_not.comp (optionIsSome hvalue)).of_enc_eq fun a => by
     dsimp only [Function.comp_apply]
@@ -59,7 +59,7 @@ theorem optionIsNone {value : α → Option β}
 @[fun_prop]
 theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
     {value : α → Option β} {fallback : α → γ} {body : α → β → γ}
-    (hvalue : ComputableInPolyTime value encA (encOption encB))
+    (hvalue : ComputableInPolyTime value encA (encSilentOption encB))
     (hfallback : ComputableInPolyTime fallback encA encC)
     (hbody : ComputableInPolyTime (fun p : α × β => body p.1 p.2)
       (encProd encA encB) encC) :
@@ -94,10 +94,10 @@ theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
 @[fun_prop]
 theorem optionGetD (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : Option α × α => p.1.getD p.2)
-      (encProd (encOption enc) enc) enc := by
+      (encProd (encSilentOption enc) enc) enc := by
   have h := optionElimWithInput (body := fun (_ : Option α × α) (a : α) => a)
-    (fst (encOption enc) enc) (snd (encOption enc) enc)
-    (snd (encProd (encOption enc) enc) enc)
+    (fst (encSilentOption enc) enc) (snd (encSilentOption enc) enc)
+    (snd (encProd (encSilentOption enc) enc) enc)
   convert h using 1
   funext p
   cases p.1 <;> rfl
@@ -105,7 +105,7 @@ theorem optionGetD (enc : α ↪ List Bool) :
 /-- Read a computed option with a computed fallback, using their shared value encoding. -/
 @[fun_prop]
 theorem optionGetDWithInput {value : α → Option β} {fallback : α → β}
-    (hvalue : ComputableInPolyTime value encA (encOption encB))
+    (hvalue : ComputableInPolyTime value encA (encSilentOption encB))
     (hfallback : ComputableInPolyTime fallback encA encB) :
     ComputableInPolyTime (fun a => (value a).getD (fallback a)) encA encB :=
   (optionGetD encB).comp (hvalue.prod hfallback)
@@ -114,9 +114,9 @@ theorem optionGetDWithInput {value : α → Option β} {fallback : α → β}
 @[fun_prop]
 theorem optionMapWithInput {γ : Type} {encC : γ ↪ List Bool}
     {value : α → Option β} {f : α → β → γ}
-    (hvalue : ComputableInPolyTime value encA (encOption encB))
+    (hvalue : ComputableInPolyTime value encA (encSilentOption encB))
     (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd encA encB) encC) :
-    ComputableInPolyTime (fun a => (value a).map (f a)) encA (encOption encC) := by
+    ComputableInPolyTime (fun a => (value a).map (f a)) encA (encSilentOption encC) := by
   have h := hvalue.optionElimWithInput (body := fun a b => some (f a b))
     (ComputableInPolyTime.const none) ((optionSome encC).comp hf)
   convert h using 1

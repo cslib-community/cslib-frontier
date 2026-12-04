@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -60,11 +61,6 @@ public lemma linear_stepFlagWord :
 @[simp] public lemma moveOfCell_encSign (m : SignType) : moveOfCell (encSign m).head? = m := by
   cases m <;> rfl
 
-public lemma peekWord_injective : Function.Injective peekWord
-  | none, none, _ => rfl
-  | none, some _, h | some _, none, h => by simp [peekWord] at h
-  | some _, some _, h => by simpa [peekWord] using h
-
 /-- A value behind the symbol under the input head, recorded by `peekWord`. -/
 @[expose] public def encPeek {τ : Type*} (enc : τ ↪ List Bool) : Option Bool × τ ↪ List Bool :=
   ⟨fun p => peekWord p.1 ++ enc p.2, fun p q h => by
@@ -75,20 +71,6 @@ public lemma peekWord_injective : Function.Injective peekWord
     encPeek enc p = peekWord p.1 ++ enc p.2 := rfl
 
 /-! ### Converting to and from `encPeek` -/
-
-/-- Drops the first two symbols. -/
-@[simps q₀ step final]
-def dropTwoT : Transducer Bool (Fin 3) where
-  q₀ := 0
-  step q b := if q = 2 then (2, [b]) else (q + 1, [])
-  final _ := []
-  length_step_le q b := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-lemma dropTwoT_run_two (w : List Bool) : dropTwoT.run 2 w = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simp [ih]
 
 /-- Reads the symbol recorded in the first two cells. -/
 @[simps q₀ step final]
@@ -129,11 +111,12 @@ variable {τ : Type} {enc : τ ↪ List Bool}
 /-- The value behind the recorded symbol. -/
 public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
-  of_linear (ComputableInDegree.of_transducer dropTwoT fun p => by
-    obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, dropTwoT_run_two])
+  of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
+    rw [Transducer.run_dropPrefix]
+    obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
-public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encOption encBool)
+public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer peekSymT fun p => by
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, peekSymT_run_three])
@@ -160,7 +143,7 @@ public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool :=
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
     ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
       (encPeek (encAug encS)) (encProd encS (encProd encSign encBits))
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
@@ -234,7 +217,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     (hinit : ComputableInO init encIn encS TI SI)
     (hhalt : ComputableInO halt encS encBool TH SH)
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
       ((StepMachine.mk (init x) halt step).run (encIn x) (rounds x)).out)
@@ -435,7 +418,7 @@ public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) 
     (T S : σ → ℕ) : Prop where
   computable_halt : ComputableInO m.halt encS encBool T S
   computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
-    (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits))
+    (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits))
     (fun p => T p.1) fun p => S p.1
 
 /-- The step machine `m` started in the state `s`. -/

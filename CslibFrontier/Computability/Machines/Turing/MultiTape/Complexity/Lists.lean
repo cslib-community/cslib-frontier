@@ -46,7 +46,7 @@ public lemma length_le_encList_of_mem (enc : α ↪ List Bool) {l : List α} {a 
 
 /-- The element found in a list is no longer than the encoded list. -/
 public lemma length_encOption_find?_le (enc : α ↪ List Bool) (p : α → Bool) (l : List α) :
-    (encOption enc (l.find? p)).length ≤ (encList enc l).length + 1 := by
+    (encSilentOption enc (l.find? p)).length ≤ (encList enc l).length + 1 := by
   rcases h : l.find? p with _ | a
   · simp
   · simpa using length_le_encList_of_mem enc (List.mem_of_find?_eq_some h)
@@ -74,23 +74,23 @@ public theorem findWith {t : π × α → Bool} {par : γ → π} {list : γ →
     (hpar : ComputableInDegree par encIn encP dP eP)
     (hlist : ComputableInDegree list encIn (encList enc) dL 1) :
     ComputableInDegree (fun x => (list x).find? fun a => t (par x, a)) encIn
-      (encOption enc) (max (max dL dP) (1 + max 1 dt * max 1 eP)) 1 := by
+      (encSilentOption enc) (max (max dL dP) (1 + max 1 dt * max 1 eP)) 1 := by
   -- the step, as a function of `((p, acc), a)`
-  have hq := fst (encProd encP (encOption enc)) enc
-  have hel := snd (encProd encP (encOption enc)) enc
+  have hq := fst (encProd encP (encSilentOption enc)) enc
+  have hel := snd (encProd encP (encSilentOption enc)) enc
   have hisSome := (of_finite (encIn := encBool) (encMid := encBool) (fun b : Bool => !b)).comp
-    ((ComputableInDegree.of_isEmpty (encIn := encOption enc)
+    ((ComputableInDegree.of_isEmpty (encIn := encSilentOption enc)
       (f := fun o : Option α => o.isNone) fun o => by cases o <;> simp).comp hq.snd')
   have h := hisSome.ite (hq.snd'.restrict _) ((ht.comp (hq.fst'.prod hel)).ite
     (((optionSome (enc₁ := enc)).comp hel).restrict _) ((const none).restrict _) |>.restrict _)
   simp only [max_self, Nat.one_mul, Nat.mul_one] at h
   have hstep : ComputableInDegree (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
-      (encProd (encProd encP (encOption enc)) enc) (encOption enc) (max 1 dt) 1 := by
+      (encProd (encProd encP (encSilentOption enc)) enc) (encSilentOption enc) (max 1 dt) 1 := by
     convert h.mono (d' := max 1 dt) (e' := 1) using 1
     funext ⟨⟨p, acc⟩, a⟩
     simp only [findStep, Function.comp_apply]
     cases acc <;> simp
-  have hfold := foldlWith (encL := encList enc) (encB := encOption enc) hpar hlist
+  have hfold := foldlWith (encL := encList enc) (encB := encSilentOption enc) hpar hlist
     (const none) hstep (B := fun x => (encList enc (list x)).length + 1) (hlist.2.add_const 1)
     (fun x i hi => ?_)
   · convert hfold.mono (d' := max (max dL dP) (1 + max 1 dt * max 1 eP)) (e' := 1)

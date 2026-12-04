@@ -160,6 +160,17 @@ theorem finrank_reedSolomonSplitOfBasis_labels {k : ℕ}
       (v '' (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k) : Set (Fin k)))) = _
     rw [finrank_span_basis_indices hv, Fin.card_Iio]
 
+/-- The common column set contains four times as many points as the lower basis span. -/
+theorem card_toFinset_reedSolomonSplitOfBasis_columnLabels [Finite F] {k : ℕ}
+    (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    (Set.toFinite ((reedSolomonSplitOfBasis v hk).columnLabels : Set F)).toFinset.card =
+      4 * 2 ^ (k / 2) := by
+  rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+  change Nat.card (reedSolomonSplitOfBasis v hk).columnLabels = _
+  rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
+    (finrank_reedSolomonSplitOfBasis_labels v hv hk).2, pow_add, Nat.mul_comm]
+  rfl
+
 /-- Instantiate the additive Reed–Solomon domains from an ordered basis of the input
 evaluation space. Each row has dimension `k / 2 + 3` and the common columns have dimension
 `k - k / 2`. This is the basis-split step of [BenSassonSudan2008], §6.2, equations
@@ -226,13 +237,11 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
       _ = finrank (ZMod 2) V := LinearMap.finrank_range_of_inj hrestr
       _ = k - k / 2 := (finrank_reedSolomonSplitOfBasis_labels v hv hk).1
 
-/-- The full table has eight times as many coordinates as the input graph, as each
-row has eight times the size of the lower basis span. -/
-theorem natCard_reedSolomonSplitOfBasis_tableAddresses [FiniteDimensional (ZMod 2) F]
-    {k : ℕ} (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
-    Nat.card (reedSolomonSplitOfBasis v hk).tableAddresses = 8 * 2 ^ k := by
-  let split := reedSolomonSplitOfBasis v hk
-  obtain ⟨hinj, _, _, _, hrows, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+/-- A table coordinate consists of a row label and a point in that row when distinct
+labels have distinct vertical coordinates. -/
+@[expose] noncomputable def ReedSolomonSplit.sigmaRowsEquivTableAddresses
+    (split : ReedSolomonSplit F) (hinj : Set.InjOn split.vertical.eval split.rowLabels) :
+    (Σ label : split.rowLabels, split.rowSpace label) ≃ split.tableAddresses := by
   let address (p : Σ label : split.rowLabels, split.rowSpace label) : split.tableAddresses :=
     ⟨(p.2, split.vertical.eval p.1), p.1, p.1.property, p.2.property, rfl⟩
   have haddress : Function.Bijective address := by
@@ -245,10 +254,19 @@ theorem natCard_reedSolomonSplitOfBasis_tableAddresses [FiniteDimensional (ZMod 
       rfl
     · rintro ⟨⟨x, y⟩, label, hlabel, hx, heq⟩
       exact ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩
+  exact Equiv.ofBijective address haddress
+
+/-- The full table has eight times as many coordinates as the input graph, as each
+row has eight times the size of the lower basis span. -/
+theorem natCard_reedSolomonSplitOfBasis_tableAddresses [FiniteDimensional (ZMod 2) F]
+    {k : ℕ} (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
+    Nat.card (reedSolomonSplitOfBasis v hk).tableAddresses = 8 * 2 ^ k := by
+  let split := reedSolomonSplitOfBasis v hk
+  obtain ⟨hinj, _, _, _, hrows, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite split.rowLabels
   change Nat.card split.tableAddresses = _
-  rw [← Nat.card_congr (Equiv.ofBijective address haddress), Nat.card_sigma]
+  rw [← Nat.card_congr (split.sigmaRowsEquivTableAddresses hinj), Nat.card_sigma]
   have hrowCard (label : split.rowLabels) : Nat.card (split.rowSpace label) = 2 ^ (k / 2 + 3) := by
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
     exact congrArg (2 ^ ·) (hrows label)

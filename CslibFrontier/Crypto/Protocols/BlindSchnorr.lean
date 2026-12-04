@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -418,9 +419,7 @@ variable {q : ℕ} [Fact q.Prime] {G : Type} {M : Type*}
 
 private noncomputable def smulGenEquiv {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q) :
     ZMod q ≃ G :=
-  Equiv.ofBijective (fun a : ZMod q => a • g) <| by
-    rw [Fintype.bijective_iff_injective_and_card, ZMod.card, hcard]
-    exact ⟨smul_left_injective (ZMod q) hg, rfl⟩
+  Equiv.ofBijective _ (ZMod.smul_left_bijective_of_card_eq hcard hg)
 
 private noncomputable def blindEquiv {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)
     (H : G → M → ZMod q) (pk R : G) (m : M) :
