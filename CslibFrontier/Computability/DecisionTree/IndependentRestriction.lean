@@ -121,6 +121,48 @@ private theorem sum_toReal_apply_eq (μ : PMF (PartialAssignment ι)) (i : ι) :
   rw [ENNReal.toReal_sum fun o _ => PMF.toOuterMeasure_ne_top _ _, ENNReal.toReal_one] at this
   simpa [Fintype.sum_option] using this
 
+/-- A restriction on which a run of `node i t₀ t₁` meets `r + 1` free coordinates outside `A`
+either fixes `i`, and the run of the corresponding subtree meets `r + 1`, or leaves `i` free, and
+the run of one of the subtrees meets `r`. -/
+private theorem exists_mem_meets_subtree {i : ι} {t₀ t₁ : DecisionTree ι β} {A : Finset ι}
+    {v ρ : PartialAssignment ι} {a : ι → Bool} {r : ℕ}
+    (h : ρ ∈ cylinder A v ∩ meets (node i t₀ t₁) A a (r + 1)) :
+    ∃ b, ρ i = some b ∧ ρ ∈ cylinder (insert i A) (Function.update v i (some b)) ∩
+          meets (bif b then t₁ else t₀) (insert i A) (Function.update a i b) (r + 1) ∨
+        ρ i = none ∧ ρ ∈ cylinder (insert i A) (Function.update v i none) ∩
+          meets (bif b then t₁ else t₀) (insert i A) (Function.update a i b) r := by
+  obtain ⟨hv, y, hy, hya, hr⟩ := h
+  have hcyl : ρ ∈ cylinder (insert i A) (Function.update v i (ρ i)) := fun j hj => by
+    rcases eq_or_ne j i with rfl | hji
+    · rw [Function.update_self]
+    · rw [Function.update_of_ne hji]
+      exact hv j ((mem_insert.1 hj).resolve_left hji)
+  have hagree : ∀ j ∈ insert i A, y j = Function.update a i (y i) j := fun j hj => by
+    rcases eq_or_ne j i with rfl | hji
+    · rw [Function.update_self]
+    · rw [Function.update_of_ne hji]
+      exact hya j ((mem_insert.1 hj).resolve_left hji)
+  have hq : (node i t₀ t₁).queries y = insert i ((bif y i then t₁ else t₀).queries y) := by
+    rw [queries_node]
+    cases y i <;> rfl
+  have hsub : ((node i t₀ t₁).queries y ∩ ρ.free) \ A ⊆
+      insert i (((bif y i then t₁ else t₀).queries y ∩ ρ.free) \ insert i A) := by
+    intro j hj
+    rw [hq] at hj
+    simp only [mem_sdiff, mem_inter, mem_insert] at hj ⊢
+    tauto
+  refine ⟨y i, ?_⟩
+  cases hρ : ρ i with
+  | some b =>
+    have hyb : y i = b := hy i b hρ
+    have hiS : i ∉ ((node i t₀ t₁).queries y ∩ ρ.free) \ A := by simp [hρ]
+    have hr' := hr.trans (card_le_card ((subset_insert_iff_of_notMem hiS).1 hsub))
+    exact Or.inl ⟨congrArg some hyb.symm, hyb ▸ hρ ▸ hcyl, y, hy, hagree, hr'⟩
+  | none =>
+    have hr' : r ≤ #(((bif y i then t₁ else t₀).queries y ∩ ρ.free) \ insert i A) :=
+      Nat.le_of_succ_le_succ ((hr.trans (card_le_card hsub)).trans (card_insert_le _ _))
+    exact Or.inr ⟨rfl, hρ ▸ hcyl, y, hy, hagree, hr'⟩
+
 /-- A run of a tree meets a query of a coordinate it has not read: the coordinate is fixed, and the
 run goes on, or free, and the run goes on with either answer. -/
 private theorem toReal_cylinder_inter_meets_node_le {p : ℝ}
@@ -145,47 +187,17 @@ private theorem toReal_cylinder_inter_meets_node_le {p : ℝ}
     exact congrArg _ (hμ.toOuterMeasure_insert hi hA v o)
   have hcover : ∀ ρ ∈ cylinder A v ∩ meets (node i t₀ t₁) A a (r + 1),
       ρ ∈ (E (some false) false (r + 1) ∪ E (some true) true (r + 1)) ∨ ρ ∈ F := by
-    rintro ρ ⟨hv, y, hy, hya, hr⟩
-    have hcyl : ρ ∈ C (ρ i) := fun j hj => by
-      rcases eq_or_ne j i with rfl | hji
-      · rw [Function.update_self]
-      · rw [Function.update_of_ne hji]
-        exact hv j ((mem_insert.1 hj).resolve_left hji)
-    have hagree : ∀ j ∈ insert i A, y j = Function.update a i (y i) j := fun j hj => by
-      rcases eq_or_ne j i with rfl | hji
-      · rw [Function.update_self]
-      · rw [Function.update_of_ne hji]
-        exact hya j ((mem_insert.1 hj).resolve_left hji)
-    have hq : (node i t₀ t₁).queries y = insert i ((bif y i then t₁ else t₀).queries y) := by
-      rw [queries_node]
-      cases y i <;> rfl
-    have hsub : ((node i t₀ t₁).queries y ∩ ρ.free) \ A ⊆
-        insert i (((bif y i then t₁ else t₀).queries y ∩ ρ.free) \ insert i A) := by
-      intro j hj
-      rw [hq] at hj
-      simp only [mem_sdiff, mem_inter, mem_insert] at hj ⊢
-      tauto
-    cases hρ : ρ i with
-    | some b =>
-      have hyb : y i = b := hy i b hρ
-      have hiS : i ∉ ((node i t₀ t₁).queries y ∩ ρ.free) \ A := by simp [hρ]
-      have hr' := hr.trans (card_le_card ((subset_insert_iff_of_notMem hiS).1 hsub))
-      have hE : ρ ∈ E (some b) b (r + 1) := ⟨hρ ▸ hcyl, y, hy, hyb ▸ hagree, hyb ▸ hr'⟩
-      refine Or.inl ?_
+    intro ρ hρ
+    obtain ⟨b, ⟨-, hE⟩ | ⟨-, hE⟩⟩ := exists_mem_meets_subtree hρ
+    · refine Or.inl ?_
       cases b
-      · exact Or.inl hE
-      · exact Or.inr hE
-    | none =>
-      have hr' : r ≤ #(((bif y i then t₁ else t₀).queries y ∩ ρ.free) \ insert i A) :=
-        Nat.le_of_succ_le_succ ((hr.trans (card_le_card hsub)).trans (card_insert_le _ _))
-      have hE : ρ ∈ E none (y i) r := ⟨hρ ▸ hcyl, y, hy, hagree, hr'⟩
-      refine Or.inr ?_
-      unfold F
-      split_ifs
-      · exact hρ ▸ hcyl
-      · cases hyi : y i <;> rw [hyi] at hE
-        · exact Or.inl hE
-        · exact Or.inr hE
+      exacts [Or.inl hE, Or.inr hE]
+    refine Or.inr ?_
+    unfold F
+    split_ifs
+    · exact hE.1
+    cases b
+    exacts [Or.inl hE, Or.inr hE]
   have hunion (s t : Set (PartialAssignment ι)) :
       (μ.toOuterMeasure (s ∪ t)).toReal ≤ (μ.toOuterMeasure s).toReal +
         (μ.toOuterMeasure t).toReal := PMF.toOuterMeasure_toReal_le_add μ fun _ h => h
@@ -331,6 +343,40 @@ private theorem choose_mul_choose_mul_le {T k s : ℕ} (hT : 0 < T) (hk : 0 < k)
       congr 1
       field_simp
 
+/-- If a function of the outputs of the trees `D` is deep under `ρ`, then some `min T (s + 1)` of
+the trees, run one after another, query more than `s` free variables on some input. -/
+private theorem exists_powersetCard_lt_card_queries_inter_free {T s : ℕ}
+    (D : Fin T → DecisionTree ι β) (O : (Fin T → β) → γ) {ρ : PartialAssignment ι}
+    (hρ : s < complexity fun x => O fun j => (D j).eval (ρ.fill x)) :
+    ∃ U ∈ powersetCard (min T (s + 1)) (univ : Finset (Fin T)),
+      ∃ x, s < #((seqFin fun j : Fin #U => D (U.equivFin.symm j)).queries (ρ.fill x) ∩ ρ.free) := by
+  obtain ⟨x, hx⟩ : ∃ x, s < #((seqFin D).queries (ρ.fill x) ∩ ρ.free) := by
+    by_contra! h
+    have hO : (fun x => O fun j => (D j).eval (ρ.fill x)) =
+        O ∘ fun x => (seqFin D).eval (ρ.fill x) :=
+      funext fun x => by rw [Function.comp_apply, eval_seqFin]
+    refine Nat.not_lt.2 ?_ hρ
+    rw [hO]
+    exact (complexity_comp_le O _).trans (complexity_eval_fill_le _ ρ h)
+  obtain ⟨S, hS, hScard⟩ := exists_subset_card_eq (Nat.succ_le_of_lt hx)
+  have hmem (i : S) : ∃ j, i.val ∈ (D j).queries (ρ.fill x) := by
+    have h := (mem_inter.1 (hS i.property)).1
+    rw [queries_seqFin, mem_biUnion] at h
+    exact h.imp fun _ h => h.2
+  choose f hf using hmem
+  have hcard : #(S.attach.image f) ≤ min T (s + 1) :=
+    le_min ((card_le_univ _).trans_eq (Fintype.card_fin T))
+      (card_image_le.trans_eq (card_attach.trans hScard))
+  obtain ⟨U, hfU, hU⟩ := exists_superset_card_eq hcard
+    ((min_le_left _ _).trans_eq (Fintype.card_fin T).symm)
+  refine ⟨U, mem_powersetCard.2 ⟨subset_univ _, hU⟩, x, ?_⟩
+  refine Nat.lt_of_succ_le (hScard.symm.le.trans (card_le_card fun i hi => ?_))
+  refine mem_inter.2 ⟨?_, (mem_inter.1 (hS hi)).2⟩
+  rw [queries_seqFin, mem_biUnion]
+  refine ⟨U.equivFin ⟨f ⟨i, hi⟩, hfU (mem_image_of_mem f (mem_attach _ _))⟩, mem_univ _, ?_⟩
+  rw [Equiv.symm_apply_apply]
+  exact hf ⟨i, hi⟩
+
 omit [Fintype ι] [DecidableEq ι] in
 /-- **An arbitrary function of shallow decision trees is shallow under a random restriction of
 bounded independence** [Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam, Lemma 56, p. 70:35]
@@ -368,40 +414,6 @@ theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
   set m := min T (s + 1) with hm
   -- the trees of `U` run one after another
   let run (U : Finset (Fin T)) := seqFin fun j : Fin #U => D (U.equivFin.symm j)
-  have hrun (U : Finset (Fin T)) (x : ι → Bool) :
-      (run U).queries x = U.biUnion fun j => (D j).queries x := by
-    ext i
-    simp only [run, queries_seqFin, mem_biUnion, mem_univ, true_and]
-    exact ⟨fun ⟨j, hj⟩ => ⟨_, (U.equivFin.symm j).property, hj⟩,
-      fun ⟨j, hj, hi⟩ => ⟨U.equivFin ⟨j, hj⟩, by simpa using hi⟩⟩
-  have hcover : ∀ ρ ∈ {ρ : PartialAssignment ι | s < complexity fun x => O fun j =>
-      (D j).eval (ρ.fill x)}, ∃ U ∈ powersetCard m (univ : Finset (Fin T)),
-        ρ ∈ {ρ : PartialAssignment ι | ∃ x, s < #((run U).queries (ρ.fill x) ∩ ρ.free)} := by
-    intro ρ hρ
-    obtain ⟨x, hx⟩ : ∃ x, s < #((seqFin D).queries (ρ.fill x) ∩ ρ.free) := by
-      by_contra! h
-      have hO : (fun x => O fun j => (D j).eval (ρ.fill x)) =
-          O ∘ fun x => (seqFin D).eval (ρ.fill x) :=
-        funext fun x => by rw [Function.comp_apply, eval_seqFin]
-      refine Nat.not_lt.2 ?_ (show s < complexity fun x => O fun j => (D j).eval (ρ.fill x) from hρ)
-      rw [hO]
-      exact (complexity_comp_le O _).trans (complexity_eval_fill_le _ ρ h)
-    obtain ⟨S, hS, hScard⟩ := exists_subset_card_eq (Nat.succ_le_of_lt hx)
-    have hmem (i : S) : ∃ j, i.val ∈ (D j).queries (ρ.fill x) := by
-      have h := (mem_inter.1 (hS i.property)).1
-      rw [queries_seqFin, mem_biUnion] at h
-      exact h.imp fun _ h => h.2
-    choose f hf using hmem
-    have hcard : #(S.attach.image f) ≤ m :=
-      le_min ((card_le_univ _).trans_eq (Fintype.card_fin T))
-        (card_image_le.trans_eq (card_attach.trans hScard))
-    obtain ⟨U, hfU, hU⟩ := exists_superset_card_eq hcard
-      ((min_le_left _ _).trans_eq (Fintype.card_fin T).symm)
-    refine ⟨U, mem_powersetCard.2 ⟨subset_univ _, hU⟩, x, ?_⟩
-    refine Nat.lt_of_succ_le (hScard.symm.le.trans (card_le_card fun i hi => ?_))
-    refine mem_inter.2 ⟨?_, (mem_inter.1 (hS hi)).2⟩
-    rw [hrun]
-    exact mem_biUnion.2 ⟨f ⟨i, hi⟩, hfU (mem_image_of_mem f (mem_attach _ _)), hf ⟨i, hi⟩⟩
   have hbound : ∀ U ∈ powersetCard m (univ : Finset (Fin T)),
       (μ.toOuterMeasure {ρ | ∃ x, s < #((run U).queries (ρ.fill x) ∩ ρ.free)}).toReal ≤
         2 ^ s * (m * k).choose (s + 1) * ((T : ℝ) * k ^ 2)⁻¹ ^ (s + 1) := by
@@ -414,7 +426,8 @@ theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
       (hdepth.trans hmk) (p := ((T : ℝ) * k ^ 2)⁻¹)
       (fun i => by simpa only [one_div] using (le_div_iff₀ hTk).2 (hfree i)) s).trans ?_
     gcongr
-  refine (PMF.toOuterMeasure_toReal_le_card_mul μ _ _ hcover hbound).trans ?_
+  refine (PMF.toOuterMeasure_toReal_le_card_mul μ _ _ (fun ρ hρ =>
+    exists_powersetCard_lt_card_queries_inter_free D O (ρ := ρ) hρ) hbound).trans ?_
   rw [card_powersetCard, card_univ, Fintype.card_fin]
   exact choose_mul_choose_mul_le hT hk
 
