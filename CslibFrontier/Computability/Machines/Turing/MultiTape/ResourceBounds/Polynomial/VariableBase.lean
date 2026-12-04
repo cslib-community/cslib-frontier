@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Init
+public import CslibFrontier.Foundations.Data.Nat.Log
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -83,19 +84,13 @@ theorem two_pow_add (hu : PolyBounded size fun a => 2 ^ u a)
     (hv : PolyBounded size fun a => 2 ^ v a) : PolyBounded size fun a => 2 ^ (u a + v a) := by
   simpa only [pow_add] using hu.mul hv
 
-/-- **Rounding up to a power of two.** `2 ^ Nat.clog 2 n ≤ 2 * n + 1`, so rounding a polynomially
-bounded function up to a power of two keeps it polynomially bounded. -/
+/-- **Rounding up to a power of two.** `2 ^ Nat.clog 2 n ≤ 2 * (n + 1)`
+(`Nat.two_pow_clog_two_le`), so rounding a polynomially bounded function up to a power of two
+keeps it polynomially bounded. -/
 @[growth_poly]
 theorem two_pow_clog (h : PolyBounded size u) :
-    PolyBounded size fun a => 2 ^ Nat.clog 2 (u a) := by
-  refine (((const 2).mul h).add (const 1)).mono fun a => ?_
-  rcases Nat.lt_or_ge 1 (u a) with hu | hu
-  · obtain ⟨c, hc⟩ := Nat.exists_eq_add_one_of_ne_zero (Nat.clog_pos (by decide : 1 < 2) hu).ne'
-    have := Nat.pow_pred_clog_lt_self 2 hu
-    rw [hc, Nat.pred_eq_sub_one, Nat.add_one_sub_one] at this
-    rw [hc, pow_succ]
-    omega
-  · simp [Nat.clog_of_right_le_one hu]
+    PolyBounded size fun a => 2 ^ Nat.clog 2 (u a) :=
+  ((const 2).mul (h.add (const 1))).mono fun a => Nat.two_pow_clog_two_le (u a)
 
 /-- A bound by a fixed power of the size is a polynomial bound. -/
 theorem of_le_pow (k : ℕ) (h : ∀ a, u a ≤ size a ^ k) : PolyBounded size u :=
