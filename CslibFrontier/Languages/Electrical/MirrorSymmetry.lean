@@ -629,24 +629,15 @@ private theorem halfGain_mul (φ : Fin c.nodes → ℝ) {g : ℚ} {cp cn : ℕ}
       rw [← he, oddPotential_node hS]
     rw [hg, hodd]
     have hσ : S.node cn = cp := by rw [← he, node_node hS]
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · -- cp lies in side `A` or `B` according to `cp < σ cp`
-      by_cases hA : cp < S.node cp
-      · rw [potential_halfPotential hS φ hA.le, halfNode_of_not_lt (k := cn) (by omega)]
-        simp [potential]; ring
-      · have hB : cn < S.node cn := by
-          have : cp ≠ S.node cp := by rw [he]; exact hne
-          omega
-        rw [halfNode_of_not_lt hA, potential_halfPotential hS φ hB.le, hodd]
-        simp [potential]; ring
-    · by_cases hA : cp < S.node cp
-      · rw [potential_halfPotential hS φ hA.le, halfNode_of_not_lt (k := cn) (by omega)]
-        simp [potential]; ring
-      · have hB : cn < S.node cn := by
-          have : cp ≠ S.node cp := by rw [he]; exact hne
-          omega
-        rw [halfNode_of_not_lt hA, potential_halfPotential hS φ hB.le, hodd]
-        simp [potential]; ring
+    -- `cp` lies in side `A` or in side `B`, and `cn` in the other
+    by_cases hA : cp < S.node cp
+    · rw [potential_halfPotential hS φ hA.le, halfNode_of_not_lt (k := cn) (by omega)]
+      simp [potential]; ring
+    · have hB : cn < S.node cn := by
+        have : cp ≠ S.node cp := by rw [he]; exact hne
+        omega
+      rw [halfNode_of_not_lt hA, potential_halfPotential hS φ hB.le, hodd]
+      simp [potential]; ring
 
 omit hS in
 private theorem diffHalf_length : (S.diffHalf c).branches.length = (S.sideBranches c).length :=
