@@ -48,6 +48,8 @@ method and Håstad's switching lemma.
   `Cslib.BitString.PartialAssignment.card_filter_extensions_free_subset`,
   `Cslib.BitString.PartialAssignment.card_extensions_le_two_mul_card_filter_forall_nonempty`:
   counting partial assignments by their free coordinates and union-bounding block survival.
+* `Cslib.BitString.PartialAssignment.two_pow_mul_le_card_extensions`: the counting bound of the
+  switching lemma is a small fraction of the restrictions.
 * `Cslib.BitString.PartialAssignment.sum_card_filter_outside`,
   `Cslib.BitString.PartialAssignment.sum_card_filter_extensions`,
   `Cslib.BitString.PartialAssignment.sum_extensions_update`,
@@ -128,6 +130,26 @@ theorem card_extensions (ρ₀ : PartialAssignment ι) (ℓ : ℕ) :
       ⟨(mem_extensions.1 hρ).1.free_subset, (mem_extensions.1 hρ).2⟩]
   rw [sum_congr rfl fun S hS => card_filter_extensions_free_eq ρ₀ ℓ hS,
     sum_const, card_powersetCard, smul_eq_mul]
+
+/-- A count of at most `#E(ℓ - s) (4 k) ^ s`, where `E(m)` are the extensions of `ρ` leaving `m`
+coordinates free, is at most a `2 ^ (-s)` fraction of `#E(ℓ)`, when `s ≤ ℓ` and `ℓ` is at most a
+`1 / (16 k + 1)` fraction of the free coordinates of `ρ`. This turns the counting bound of the
+switching lemma into a fraction of the restrictions. -/
+theorem two_pow_mul_le_card_extensions {X k s ℓ : ℕ}
+    (hX : X ≤ #(ρ.extensions (ℓ - s)) * (4 * k) ^ s) (hsℓ : s ≤ ℓ)
+    (hℓ : (16 * k + 1) * ℓ ≤ #ρ.free) : 2 ^ s * X ≤ #(ρ.extensions ℓ) := by
+  refine (Nat.mul_le_mul_left _ hX).trans ?_
+  rw [card_extensions, card_extensions]
+  set m := #ρ.free
+  have hℓm : ℓ ≤ m := le_trans (Nat.le_mul_of_pos_left ℓ (by omega)) hℓ
+  have h2 : 2 ^ (m - (ℓ - s)) = 2 ^ (m - ℓ) * 2 ^ s :=
+    (congrArg (2 ^ ·) (by omega)).trans (pow_add 2 (m - ℓ) s)
+  have h16 : (16 * k) ^ s = 2 ^ s * 2 ^ s * (4 * k) ^ s := by
+    rw [← mul_pow, ← mul_pow]; ring_nf
+  calc 2 ^ s * (m.choose (ℓ - s) * 2 ^ (m - (ℓ - s)) * (4 * k) ^ s)
+      = (16 * k) ^ s * m.choose (ℓ - s) * 2 ^ (m - ℓ) := by rw [h2, h16]; ring
+    _ ≤ m.choose ℓ * 2 ^ (m - ℓ) :=
+        Nat.mul_le_mul_right _ (Nat.pow_mul_choose_sub_le_choose_of_mul_le hsℓ hℓ)
 
 /-- The number of extensions in `ρ₀.extensions ℓ` whose free coordinates lie inside `U ⊆ ρ₀.free` is
 `C(|U|, ℓ) * 2 ^ (#ρ₀.free - ℓ)`. -/

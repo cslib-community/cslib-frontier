@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Computability.Circuit.Depth
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.GCongr
@@ -203,25 +202,6 @@ private theorem card_filter_not_shallow_le {op : Op} {args : Fin op.arity → Bi
     simp
   · exact card_filter_not_shallow_le_of_ne_not hop (fun j => (h j).of_le s.le_succ) ℓ s
 
-/-- At most `#E(ℓ - s) (4k)^s` extensions of `ρ` are at most a `2 ^ (-s)` fraction of those with
-`ℓ` free bits, when `s ≤ ℓ` and `ℓ` is at most a `1 / (16 k + 1)` fraction of the free bits of
-`ρ`. -/
-private theorem two_pow_mul_le_card_extensions {X k ℓ : ℕ}
-    (hX : X ≤ #(ρ.extensions (ℓ - s)) * (4 * k) ^ s) (hsℓ : s ≤ ℓ)
-    (hℓ : (16 * k + 1) * ℓ ≤ #ρ.free) : 2 ^ s * X ≤ #(ρ.extensions ℓ) := by
-  refine (Nat.mul_le_mul_left _ hX).trans ?_
-  rw [PartialAssignment.card_extensions, PartialAssignment.card_extensions]
-  set m := #ρ.free
-  have hℓm : ℓ ≤ m := le_trans (Nat.le_mul_of_pos_left ℓ (by omega)) hℓ
-  have h2 : 2 ^ (m - (ℓ - s)) = 2 ^ (m - ℓ) * 2 ^ s :=
-    (congrArg (2 ^ ·) (by omega)).trans (pow_add 2 (m - ℓ) s)
-  have h16 : (16 * k) ^ s = 2 ^ s * 2 ^ s * (4 * k) ^ s := by
-    rw [← mul_pow, ← mul_pow]; ring_nf
-  calc 2 ^ s * (m.choose (ℓ - s) * 2 ^ (m - (ℓ - s)) * (4 * k) ^ s)
-      = (16 * k) ^ s * m.choose (ℓ - s) * 2 ^ (m - ℓ) := by rw [h2, h16]; ring
-    _ ≤ m.choose ℓ * 2 ^ (m - ℓ) :=
-        Nat.mul_le_mul_right _ (Nat.pow_mul_choose_sub_le_choose_of_mul_le hsℓ hℓ)
-
 /-- **The switching fraction for a conjunction or disjunction**: if its arguments have decision
 tree depth at most `k` under `ρ`, at most a `2 ^ (-s)` fraction of the extensions of `ρ` with `ℓ`
 free bits leave it `s`-deep, when `s ≤ ℓ` and `ℓ` is at most a `1 / (16 k + 1)` fraction of the
@@ -231,7 +211,8 @@ theorem two_pow_mul_card_filter_not_shallow_le_of_ne_not {op : Op} (hop : op ≠
     (hsℓ : s ≤ ℓ) (hℓ : (16 * k + 1) * ℓ ≤ #ρ.free) :
     2 ^ s * #{ρ' ∈ ρ.extensions ℓ | ¬ Shallow s ρ' fun x => interpretation op fun j => args j x} ≤
       #(ρ.extensions ℓ) :=
-  two_pow_mul_le_card_extensions (card_filter_not_shallow_le_of_ne_not hop h ℓ s) hsℓ hℓ
+  PartialAssignment.two_pow_mul_le_card_extensions (card_filter_not_shallow_le_of_ne_not hop h ℓ s)
+    hsℓ hℓ
 
 /-- **The switching fraction for one operation**: if the arguments of an operation are shallow
 under `ρ`, at most a `2 ^ (-s)` fraction of the extensions of `ρ` with `ℓ` free bits leave it
@@ -240,7 +221,7 @@ theorem two_pow_mul_card_filter_not_shallow_le {op : Op} {args : Fin op.arity �
     (h : ∀ j, Shallow s ρ (args j)) {ℓ : ℕ} (hsℓ : s ≤ ℓ) (hℓ : (16 * s + 1) * ℓ ≤ #ρ.free) :
     2 ^ s * #{ρ' ∈ ρ.extensions ℓ | ¬ Shallow s ρ' fun x => interpretation op fun j => args j x} ≤
       #(ρ.extensions ℓ) :=
-  two_pow_mul_le_card_extensions (card_filter_not_shallow_le h ℓ) hsℓ hℓ
+  PartialAssignment.two_pow_mul_le_card_extensions (card_filter_not_shallow_le h ℓ) hsℓ hℓ
 
 /-! ### Programs -/
 
