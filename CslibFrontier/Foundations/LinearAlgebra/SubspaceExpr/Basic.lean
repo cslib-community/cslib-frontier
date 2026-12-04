@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Matrix.Block
-public import Mathlib.Data.Matrix.ColumnRowPartitioned
-public import Mathlib.LinearAlgebra.Pi
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MatMap
 public import Mathlib.Algebra.BigOperators.Pi
 public import Mathlib.Algebra.Module.BigOperators
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Tactic.Linarith
+public import Mathlib.LinearAlgebra.Pi
 
 /-!
 # Positive primitive subspace expressions
@@ -30,9 +28,10 @@ submodules `S j` for the `U_j`, `T` evaluates to a submodule of `M^e`
 Images under scalar matrices, intersections with kernels of scalar matrices and direct sums of
 families of expressions are again expressions, with the expected evaluations. A *dimension
 calculus* (`Cslib.SubspaceExpr.DimCalculus`) is a real function on expressions with the
-conclusions of [OpenAI2026HamiltonianPermanent, Proposition 9.2]: it is nonnegative, monotone under
-universal inclusion, additive on direct sums, and satisfies the rank–nullity identity
-`dim T = dim (A T) + dim (T ∩ ker A)` for every scalar matrix `A`.
+laws of [OpenAI2026HamiltonianPermanent, Proposition 9.2]: nonnegativity, monotonicity under
+universal inclusion, additivity on direct sums, and the rank–nullity identity
+`dim T = dim (A T) + dim (T ∩ ker A)` for every scalar matrix `A`. These are axioms of the interface
+used by the subsequent threshold-rank construction.
 
 ## Main definitions
 
@@ -55,60 +54,12 @@ namespace Cslib.SubspaceExpr
 
 variable {K : Type} [Field K]
 
-/-! ### Scalar matrices acting on vectors of module elements -/
-
-section MatMap
-
-variable {M : Type} [AddCommGroup M] [Module K M]
-
-/-- A scalar matrix acting on vectors of module elements: `(A v) r = ∑ i, A r i • v i`. -/
-@[expose] def matMap {m n : Type} [Fintype n] (A : Matrix m n K) : (n → M) →ₗ[K] (m → M) where
-  toFun v r := ∑ i, A r i • v i
-  map_add' v w := by funext r; simp [smul_add, sum_add_distrib]
-  map_smul' c v := by funext r; simp [smul_sum, smul_comm c]
-
-theorem matMap_apply {m n : Type} [Fintype n] (A : Matrix m n K) (v : n → M) (r : m) :
-    matMap A v r = ∑ i, A r i • v i := rfl
-
-theorem matMap_mul {l m n : Type} [Fintype m] [Fintype n] (A : Matrix l m K) (B : Matrix m n K) :
-    (matMap (A * B) : (n → M) →ₗ[K] (l → M)) = (matMap A).comp (matMap B) := by
-  ext v r
-  simp only [matMap_apply, LinearMap.comp_apply, Matrix.mul_apply, sum_smul, smul_sum, smul_smul]
-  rw [sum_comm]
-
-theorem matMap_one {n : Type} [Fintype n] [DecidableEq n] :
-    (matMap (1 : Matrix n n K) : (n → M) →ₗ[K] (n → M)) = LinearMap.id := by
-  ext v r
-  simp [matMap_apply, Matrix.one_apply, ite_smul]
-
-theorem matMap_zero {m n : Type} [Fintype n] :
-    (matMap (0 : Matrix m n K) : (n → M) →ₗ[K] (m → M)) = 0 := by
-  ext v r
-  simp [matMap_apply]
-
-theorem matMap_injective {m n : Type} [Fintype m] [Fintype n] [DecidableEq n] {A : Matrix m n K}
-    {A' : Matrix n m K} (h : A' * A = 1) : Function.Injective (matMap A : (n → M) → (m → M)) := by
-  intro v w hvw
-  have := congrArg (matMap A') hvw
-  rw [← LinearMap.comp_apply, ← LinearMap.comp_apply, ← matMap_mul, h, matMap_one] at this
-  exact this
-
-theorem matMap_fromRows_inl {m₁ m₂ n : Type} [Fintype n] (A : Matrix m₁ n K) (B : Matrix m₂ n K)
-    (v : n → M) (g : m₁) : matMap (Matrix.fromRows A B) v (Sum.inl g) = matMap A v g := by
-  simp [matMap_apply]
-
-theorem matMap_fromRows_inr {m₁ m₂ n : Type} [Fintype n] (A : Matrix m₁ n K) (B : Matrix m₂ n K)
-    (v : n → M) (r : m₂) : matMap (Matrix.fromRows A B) v (Sum.inr r) = matMap B v r := by
-  simp [matMap_apply]
-
-end MatMap
-
 variable (K) (J : Type)
 
 /-- A *positive primitive subspace expression* in `X^e`: inputs of type `σ`, each with a label or
 unrestricted (`none`), output rows `P` and constraint rows `Q`. It denotes
 `{P v : Q v = 0, v_s ∈ U_{lab s}}`. -/
-structure PPExpr (e : Type) where
+structure PPExpr (e : Type*) where
   /-- The inputs. -/
   σ : Type
   [fintypeσ : Fintype σ]
@@ -129,36 +80,33 @@ variable {K J}
 
 namespace PPExpr
 
-variable {e : Type} {M : Type} [AddCommGroup M] [Module K M]
+variable {e M : Type*} [AddCommGroup M] [Module K M]
 
 /-- The subspace of a label at a substitution; the unrestricted label is the whole module. -/
 @[expose] def labSub (S : J → Submodule K M) : Option J → Submodule K M
   | none => ⊤
   | some j => S j
 
-/-- The allowed inputs at a substitution. -/
-@[expose] def inputs (T : PPExpr K J e) (S : J → Submodule K M) : Submodule K (T.σ → M) :=
-  Submodule.pi Set.univ fun s => labSub S (T.lab s)
-
 /-- **The evaluation** of an expression at a substitution: `{P v : Q v = 0, v_s ∈ S (lab s)}`. -/
 @[expose] def eval (T : PPExpr K J e) (S : J → Submodule K M) : Submodule K (e → M) :=
-  (T.inputs S ⊓ LinearMap.ker (matMap T.Q)).map (matMap T.P)
+  (Submodule.pi Set.univ (fun s => labSub S (T.lab s)) ⊓
+    LinearMap.ker (matMap T.Q)).map (matMap T.P)
 
 theorem mem_eval {T : PPExpr K J e} {S : J → Submodule K M} {w : e → M} :
     w ∈ T.eval S ↔ ∃ v : T.σ → M, (∀ s, v s ∈ labSub S (T.lab s)) ∧ matMap T.Q v = 0 ∧
       matMap T.P v = w := by
-  simp only [eval, inputs, Submodule.mem_map, Submodule.mem_inf, Submodule.mem_pi,
+  simp only [eval, Submodule.mem_map, Submodule.mem_inf, Submodule.mem_pi,
     Set.mem_univ, true_implies, LinearMap.mem_ker]
   constructor
   · rintro ⟨v, ⟨h1, h2⟩, h3⟩; exact ⟨v, h1, h2, h3⟩
   · rintro ⟨v, h1, h2, h3⟩; exact ⟨v, ⟨h1, h2⟩, h3⟩
 
 /-- **Universal inclusion**: `T ⊆ T'` at every substitution. -/
-@[expose] def Le {e : Type} (T T' : PPExpr K J e) : Prop :=
+@[expose] def Le {e : Type*} (T T' : PPExpr K J e) : Prop :=
   ∀ (N : Type) [AddCommGroup N] [Module K N] (S : J → Submodule K N), T.eval S ≤ T'.eval S
 
 /-- The image `A T` of an expression under a scalar matrix. -/
-@[expose, reducible] def image [Fintype e] {m : Type} (A : Matrix m e K) (T : PPExpr K J e) :
+@[expose, reducible] def image [Fintype e] {m : Type*} (A : Matrix m e K) (T : PPExpr K J e) :
     PPExpr K J m where
   σ := T.σ
   γ := T.γ
@@ -166,11 +114,9 @@ theorem mem_eval {T : PPExpr K J e} {S : J → Submodule K M} {w : e → M} :
   P := A * T.P
   Q := T.Q
 
-theorem eval_image [Fintype e] {m : Type} (A : Matrix m e K) (T : PPExpr K J e)
+theorem eval_image [Fintype e] {m : Type*} (A : Matrix m e K) (T : PPExpr K J e)
     (S : J → Submodule K M) : (T.image A).eval S = (T.eval S).map (matMap A) := by
-  change Submodule.map (matMap (A * T.P)) (T.inputs S ⊓ LinearMap.ker (matMap T.Q)) = _
-  rw [matMap_mul, Submodule.map_comp]
-  rfl
+  simp only [eval, image, matMap_mul, Submodule.map_comp]
 
 /-- The intersection `T ∩ ker A` of an expression with the kernel of a scalar matrix. -/
 @[expose, reducible] def kerInf [Fintype e] {m : Type} [Fintype m] (A : Matrix m e K)
@@ -185,29 +131,16 @@ theorem eval_image [Fintype e] {m : Type} (A : Matrix m e K) (T : PPExpr K J e)
 theorem eval_kerInf [Fintype e] {m : Type} [Fintype m] (A : Matrix m e K) (T : PPExpr K J e)
     (S : J → Submodule K M) :
     (T.kerInf A).eval S = T.eval S ⊓ LinearMap.ker (matMap A) := by
-  ext w
-  simp only [Submodule.mem_inf, mem_eval, LinearMap.mem_ker]
-  constructor
-  · rintro ⟨v, h1, h2, rfl⟩
-    have hQ : matMap T.Q v = 0 := by
-      funext g; have := congrFun h2 (Sum.inl g)
-      rwa [matMap_fromRows_inl] at this
-    have hA : matMap (A * T.P) v = 0 := by
-      funext r; have := congrFun h2 (Sum.inr r)
-      rwa [matMap_fromRows_inr] at this
-    refine ⟨⟨v, h1, hQ, rfl⟩, ?_⟩
-    rw [matMap_mul] at hA
-    exact hA
-  · rintro ⟨⟨v, h1, h2, rfl⟩, h3⟩
-    refine ⟨v, h1, ?_, rfl⟩
-    funext g
-    rcases g with g | r
-    · exact (matMap_fromRows_inl _ _ v g).trans (congrFun h2 g)
-    · have : matMap (A * T.P) v = 0 := by rw [matMap_mul]; exact h3
-      exact (matMap_fromRows_inr _ _ v r).trans (congrFun this r)
+  have hrows : LinearMap.ker (matMap (M := M) (Matrix.fromRows T.Q (A * T.P))) =
+      LinearMap.ker (matMap (M := M) T.Q) ⊓ LinearMap.ker (matMap (M := M) (A * T.P)) := by
+    ext v
+    simp only [Submodule.mem_inf, LinearMap.mem_ker, funext_iff, Sum.forall, Pi.zero_apply,
+      matMap_fromRows_inl, matMap_fromRows_inr]
+  simp only [eval, kerInf]
+  rw [hrows, ← inf_assoc, matMap_mul, LinearMap.ker_comp, Submodule.map_inf_eq_map_inf_comap]
 
 /-- The direct sum of a finite family of expressions, in `X^{Σ i, e i}`. -/
-@[expose, reducible] def dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type}
+@[expose, reducible] def dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type*}
     (T : ∀ i, PPExpr K J (e i)) : PPExpr K J (Σ i, e i) where
   σ := Σ i, (T i).σ
   γ := Σ i, (T i).γ
@@ -215,19 +148,7 @@ theorem eval_kerInf [Fintype e] {m : Type} [Fintype m] (A : Matrix m e K) (T : P
   P := Matrix.blockDiagonal' fun i => (T i).P
   Q := Matrix.blockDiagonal' fun i => (T i).Q
 
-theorem matMap_blockDiagonal' {ι : Type} [Fintype ι] [DecidableEq ι] {m n : ι → Type}
-    [∀ i, Fintype (n i)] (A : ∀ i, Matrix (m i) (n i) K) (v : (Σ i, n i) → M) (i : ι)
-    (r : m i) : matMap (Matrix.blockDiagonal' A) v ⟨i, r⟩ =
-      matMap (A i) (fun x => v ⟨i, x⟩) r := by
-  simp only [matMap_apply, Fintype.sum_sigma]
-  rw [sum_eq_single i]
-  · simp [Matrix.blockDiagonal'_apply]
-  · intro b _ hb
-    refine sum_eq_zero fun x _ => ?_
-    simp [Matrix.blockDiagonal'_apply, Ne.symm hb]
-  · simp
-
-theorem mem_eval_dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type}
+theorem mem_eval_dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type*}
     (T : ∀ i, PPExpr K J (e i)) (S : J → Submodule K M) (w : (Σ i, e i) → M) :
     w ∈ (dsum T).eval S ↔ ∀ i, (fun r => w ⟨i, r⟩) ∈ (T i).eval S := by
   simp only [mem_eval]
@@ -251,7 +172,7 @@ theorem mem_eval_dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type
 
 end PPExpr
 
-/-- A *dimension calculus* on subspace expressions: the conclusions of
+/-- A *dimension calculus* on subspace expressions: the laws of
 [OpenAI2026HamiltonianPermanent, Proposition 9.2] for the dimension `dim_* T = r(P;Q) - r(Q)`
 defined from a threshold rank. It is nonnegative, monotone under universal inclusion, additive on
 finite direct sums, and satisfies `dim T = dim (A T) + dim (T ∩ ker A)` for scalar matrices `A`. -/
@@ -267,7 +188,7 @@ structure DimCalculus (K J : Type) [Field K] where
 
 namespace PPExpr
 
-variable {e : Type} [Fintype e]
+variable {e : Type*} [Fintype e]
 
 omit [Fintype e] in
 theorem Le.refl (T : PPExpr K J e) : T.Le T := fun _ _ _ _ => le_rfl
@@ -276,16 +197,14 @@ omit [Fintype e] in
 theorem Le.trans {T T' T'' : PPExpr K J e} (h : T.Le T') (h' : T'.Le T'') : T.Le T'' :=
   fun N _ _ S => (h N S).trans (h' N S)
 
-theorem Le.image {T T' : PPExpr K J e} (h : T.Le T') {m : Type} (A : Matrix m e K) :
+theorem Le.image {T T' : PPExpr K J e} (h : T.Le T') {m : Type*} (A : Matrix m e K) :
     (T.image A).Le (T'.image A) := fun N _ _ S => by
   rw [eval_image, eval_image]; exact Submodule.map_mono (h N S)
 
-theorem le_image_image {m l : Type} [Fintype m] (T : PPExpr K J e) (A : Matrix l m K)
-    (B : Matrix m e K) : ((T.image B).image A).Le (T.image (A * B)) := fun N _ _ S => by
-  rw [eval_image, eval_image, eval_image, matMap_mul, Submodule.map_comp]
-
-theorem image_image_le {m l : Type} [Fintype m] (T : PPExpr K J e) (A : Matrix l m K)
-    (B : Matrix m e K) : (T.image (A * B)).Le ((T.image B).image A) := fun N _ _ S => by
+/-- Composing scalar matrices before taking an image gives the same evaluation. -/
+theorem eval_image_mul {m l N : Type*} [Fintype m] [AddCommGroup N] [Module K N]
+    (T : PPExpr K J e) (A : Matrix l m K) (B : Matrix m e K) (S : J → Submodule K N) :
+    (T.image (A * B)).eval S = ((T.image B).image A).eval S := by
   rw [eval_image, eval_image, eval_image, matMap_mul, Submodule.map_comp]
 
 end PPExpr
@@ -297,24 +216,29 @@ variable (D : DimCalculus K J) {e : Type} [Fintype e]
 theorem dim_eq_of_le {T T' : PPExpr K J e} (h : T.Le T') (h' : T'.Le T) : D.dim T = D.dim T' :=
   le_antisymm (D.dim_mono h) (D.dim_mono h')
 
+/-- Expressions with the same evaluation at every substitution have equal dimensions. -/
+theorem dim_eq_of_eval_eq {T T' : PPExpr K J e}
+    (h : ∀ (N : Type) [AddCommGroup N] [Module K N] (S : J → Submodule K N),
+      T.eval S = T'.eval S) : D.dim T = D.dim T' :=
+  D.dim_eq_of_le (fun N _ _ S => (h N S).le) (fun N _ _ S => (h N S).ge)
+
 theorem dim_image_le {m : Type} [Fintype m] (A : Matrix m e K) (T : PPExpr K J e) :
     D.dim (T.image A) ≤ D.dim T := by
-  have := D.dim_kernel A T
-  have := D.dim_nonneg (T.kerInf A)
-  linarith
+  rw [D.dim_kernel A T]
+  exact le_add_of_nonneg_right (D.dim_nonneg _)
 
 theorem dim_image_zero {m : Type} [Fintype m] (T : PPExpr K J e) :
     D.dim (T.image (0 : Matrix m e K)) = 0 := by
+  have hker : D.dim (T.kerInf (0 : Matrix m e K)) = D.dim T :=
+    D.dim_eq_of_eval_eq fun _ _ _ S => by
+      rw [PPExpr.eval_kerInf, matMap_zero, LinearMap.ker_zero, inf_top_eq]
   have h := D.dim_kernel (0 : Matrix m e K) T
-  have h' : D.dim (T.kerInf (0 : Matrix m e K)) = D.dim T := by
-    refine D.dim_eq_of_le (fun N _ _ S => ?_) (fun N _ _ S => ?_)
-    · rw [PPExpr.eval_kerInf]; exact inf_le_left
-    · rw [PPExpr.eval_kerInf, matMap_zero, LinearMap.ker_zero, inf_top_eq]
-  linarith
+  rw [hker, add_comm] at h
+  exact add_left_cancel (h.symm.trans (add_zero _).symm)
 
 /-- An expression meeting the kernel of an injective scalar map only in zero has dimension
 zero there. -/
-theorem dim_kerInf_of_leftInverse {m : Type} [Fintype m] [DecidableEq e] {A : Matrix m e K}
+private theorem dim_kerInf_of_leftInverse {m : Type} [Fintype m] [DecidableEq e] {A : Matrix m e K}
     {A' : Matrix e m K} (hA : A' * A = 1) (T : PPExpr K J e) : D.dim (T.kerInf A) = 0 := by
   refine le_antisymm ?_ (D.dim_nonneg _)
   calc D.dim (T.kerInf A) ≤ D.dim (T.image (0 : Matrix e e K)) := by
@@ -330,14 +254,12 @@ theorem dim_kerInf_of_leftInverse {m : Type} [Fintype m] [DecidableEq e] {A : Ma
 /-- **Injective scalar maps preserve dimension.** -/
 theorem dim_image_of_leftInverse {m : Type} [Fintype m] [DecidableEq e] {A : Matrix m e K}
     {A' : Matrix e m K} (hA : A' * A = 1) (T : PPExpr K J e) : D.dim (T.image A) = D.dim T := by
-  have := D.dim_kernel A T
-  rw [D.dim_kerInf_of_leftInverse hA] at this
-  linarith
+  simpa only [D.dim_kerInf_of_leftInverse hA, add_zero] using (D.dim_kernel A T).symm
 
 theorem dim_image_mul {m l : Type} [Fintype m] [Fintype l] (T : PPExpr K J e)
     (A : Matrix l m K) (B : Matrix m e K) :
     D.dim (T.image (A * B)) = D.dim ((T.image B).image A) :=
-  D.dim_eq_of_le (T.image_image_le A B) (T.le_image_image A B)
+  D.dim_eq_of_eval_eq fun _ _ _ S => T.eval_image_mul A B S
 
 end DimCalculus
 
