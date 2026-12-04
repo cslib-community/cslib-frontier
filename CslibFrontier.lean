@@ -8793,6 +8793,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NonconstantCost
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Drawing
+public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Client

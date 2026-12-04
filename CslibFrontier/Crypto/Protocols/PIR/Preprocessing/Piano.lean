@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fin.Tuple.Basic
@@ -24,8 +25,9 @@ This module formalizes the Figure 1 `HintTable` client, single-pass chunk stream
 availability-conditioned correctness, and ideal-random-set `Preprocessing.Scheme` packaging
 (`pianoIdealScheme`) of the Piano client-preprocessing single-server PIR scheme of
 [Zhou, Park, Zheng and Shi][ZhouParkZhengShi2024] (Sections 2–3, Figure 1, Appendix A, and
-Appendix C). Neither the probabilistic failure-rate bound of Theorem 3.3 nor the computational PRF
-privacy reduction of Theorems 3.2 and C.1 is formalized here (#6041).
+Appendix C). The ideal-random-set probabilistic failure-rate bound is formalized in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`; the computational PRF privacy
+reduction of Theorems 3.2 and C.1 and PRF-instantiated Theorem 3.3 remain open (#6041).
 
 A database `db : Chunk × Offset → Bool` of size `n` is partitioned into `|Chunk| = √n` chunks of
 `|Offset| = √n` elements each. A *chunked set* `S : Chunk → Offset` selects one offset in each
@@ -101,7 +103,9 @@ chunk.
   `HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`:
   offline single-pass chunk streaming and availability-conditioned deterministic correctness for
   `HintTable` and `pianoIdealScheme` under `CanAnswer` / `CanAnswerSeq` (deterministic steps after
-  Theorem 3.3; the probabilistic failure-rate bound over `M₁, M₂` is not proved, #6041).
+  Theorem 3.3; the ideal-random-set failure-rate bound over `M₁, M₂` is proved in
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
+  Theorem 3.3 remains open, #6041).
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.HintTable.onlineStep_sets_eq_pianoStepSets`:
   identifies `HintTable.onlineStep`'s server query and refreshed primary table with `pianoStepSets`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.isPerfectlyPrivateWith_pianoIdealScheme`,
@@ -135,9 +139,10 @@ chunk.
 * Pseudorandom sets and the computational PRF reduction of Theorems 3.2 and C.1 are open (#6041):
   privacy here is exact information-theoretic privacy for `pianoIdealScheme` in the ideal-random-set
   model.
-* The probabilistic failure-rate bound of Theorem 3.3 (bounding `Pr[¬ CanAnswerSeq]` over random
-  preprocessing for `M₁` and `M₂`) is open (#6041): correctness here is deterministic and
-  conditioned on `CanAnswer` / `CanAnswerSeq`.
+* The ideal-random-set failure-rate bound over `M₁` and `M₂` is proved in
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
+  Theorem 3.3 remains open (#6041); correctness here is deterministic and conditioned on
+  `CanAnswer` / `CanAnswerSeq`.
 * The restriction to distinct random queries, the pipelining that removes the query bound, the
   Appendix A server algorithm (Figure 3), and the storage and server-time bounds of Theorem 3.4 are
   not formalized (#6041).
@@ -969,33 +974,6 @@ private theorem runProjectedAdaptive_congr {St : Type}
       congr 1 with sa : 1
       exact ih T u sa.1 hrepl hbak
 
-/-- Exchanging a single `(j₀, i₀)` coordinate of a uniform table `Chunk → Fin M₂ → α` with an
-independent uniform draw `a : α` when the continuation ignores coordinate `(j₀, i₀)`. -/
-private theorem uniformOfFintype_bind_entry {α ε : Type*} [Fintype α] [Nonempty α]
-    (j₀ : Chunk) (i₀ : Fin M₂) (f : (Chunk → Fin M₂ → α) → α → PMF ε)
-    (hignore : ∀ g a, f (Function.update g j₀ (Function.update (g j₀) i₀ a)) = f g) :
-    ((PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g => f g (g j₀ i₀)) =
-      (PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g =>
-        (PMF.uniformOfFintype α).bind fun a => f g a := by
-  let swap : (Chunk → Fin M₂ → α) × α → (Chunk → Fin M₂ → α) × α :=
-    fun ga => (Function.update ga.1 j₀ (Function.update (ga.1 j₀) i₀ ga.2), ga.1 j₀ i₀)
-  have hswap : Function.Involutive swap := by
-    rintro ⟨g, a⟩
-    simp only [swap, Function.update_self, Function.update_idem, Function.update_eq_self]
-  calc
-    ((PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g => f g (g j₀ i₀))
-      = (PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g =>
-          (PMF.uniformOfFintype α).bind fun a => f g (g j₀ i₀) := by
-          simp only [PMF.bind_const]
-    _ = (PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g =>
-          (PMF.uniformOfFintype α).bind fun a => f (swap (g, a)).1 (swap (g, a)).2 := by
-          congr 1 with g : 1
-          congr 1 with a : 1
-          exact congrFun (hignore g a).symm (g j₀ i₀)
-    _ = (PMF.uniformOfFintype (Chunk → Fin M₂ → α)).bind fun g =>
-          (PMF.uniformOfFintype α).bind fun a => f g a := by
-          relabel_uniform hswap.toPerm
-
 private theorem uniform_runProjectedAdaptive_eq_ideal {St : Type}
     (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
     (k : ℕ) (u : Chunk → ℕ) (st : St) :
@@ -1043,7 +1021,7 @@ private theorem uniform_runProjectedAdaptive_eq_ideal {St : Type}
                           (pianoStepSets p.2 (T, replaceInChunk (bak p.2.1 idx) p.2.1 r)).1
                           u' sa.1) := by
         congr 1 with T : 1
-        refine uniformOfFintype_bind_entry p.2.1 idx
+        refine Probability.PMF.uniformOfFintype_bind_entry p.2.1 idx
           (fun repl r =>
             (PMF.uniformOfFintype (Chunk → Fin M₂ → Chunk → Offset)).bind fun bak =>
               (ProbComp.eval (adv.onQuery p.1
@@ -1084,7 +1062,7 @@ private theorem uniform_runProjectedAdaptive_eq_ideal {St : Type}
         congr 1 with T : 1
         congr 1 with repl : 1
         congr 1 with r : 1
-        refine uniformOfFintype_bind_entry p.2.1 idx
+        refine Probability.PMF.uniformOfFintype_bind_entry p.2.1 idx
           (fun bak B =>
             (ProbComp.eval (adv.onQuery p.1
                 (pianoStepSets p.2 (T, replaceInChunk B p.2.1 r)).2)).bind fun sa =>
