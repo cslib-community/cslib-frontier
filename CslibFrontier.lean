@@ -5556,7 +5556,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.Invertible
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfiles
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Column
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
