@@ -22,10 +22,11 @@ This module supplies the add/remove histogram interface and lifts the packing an
 lower bounds of `CslibFrontier.Privacy.DifferentialPrivacy.Packing` and
 `CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse` to `HistogramAdjacent`:
 
-* **Group privacy (`[DworkRoth2014]`, §2.3, Theorem 2.2 and footnote):** an `(ε, δ)`-private
-  mechanism for `HistogramAdjacent` is `(k ε, ∑ i < k, exp (i ε) · δ)`-private at `ℓ₁` distance
-  at most `k` (`DifferentiallyPrivate.histogramL1Dist_le`), and `(k ε, 0)`-private for `δ = 0`
-  (`DifferentiallyPrivate.histogramL1Dist_le_of_pure`).
+* **Group privacy (`[DworkRoth2014]`, §2.3, Theorem 2.2 and footnote):** an `(ε, 0)`-private
+  mechanism for `HistogramAdjacent` is `(k ε, 0)`-private at `ℓ₁` distance at most `k`
+  (`DifferentiallyPrivate.histogramL1Dist_le_of_pure`), and the library's `(ε, δ)` sum refinement
+  (`DifferentiallyPrivate.histogramL1Dist_le`) implies the footnote bound `k exp ((k - 1) ε) δ`
+  (`DifferentiallyPrivate.histogramL1Dist_le'`).
 * **Transfer to Hamming adjacency (`DifferentiallyPrivate.comp_rowCount`):** mapping a `n`-row
   tuple `x : ι → X` to its histogram `rowCount x` maps `HammingAdjacent` pairs to histograms at
   `ℓ₁` distance at most `2`, turning `(ε, δ)`-privacy for `HistogramAdjacent` into
@@ -34,11 +35,12 @@ lower bounds of `CslibFrontier.Privacy.DifferentialPrivacy.Packing` and
   `DifferentiallyPrivate.log_two_mul_le_of_histogramL1Dist_le` and
   `DifferentiallyPrivate.log_two_mul_le_of_oneWayMarginals_histogram`.
 * **McShane `ℓ₁`-Lipschitz extension and De's small-universe lower bound (`[DworkRoth2014]`,
-  Theorem 8.8 and Claim 8.9):** any permutation-invariant `1`-Hamming-Lipschitz query on `ι → X`
-  is `(1 / 2)`-Lipschitz in `histogramL1Dist (rowCount ·)` via optimal row matching
+  Theorem 8.8):** any permutation-invariant `1`-Hamming-Lipschitz query on `ι → X` is
+  `(1 / 2)`-Lipschitz in `histogramL1Dist (rowCount ·)` via optimal row matching
   (`exists_perm_hammingDist_eq_countExcess`), so McShane extension extends it to all of
-  `Histogram X` with sensitivity at most `1 / 2 ≤ 1` (`exists_histogram_lipschitz_extension`).
-  Combining this with `exists_symmetric_query_forall_exists_half_lt` gives
+  `Histogram X` with sensitivity at most `1 / 2 ≤ 1` (`exists_histogram_lipschitz_extension`),
+  replacing `[DworkRoth2014]` Claim 8.9. Combining this with
+  `exists_symmetric_query_forall_exists_half_lt` gives
   `exists_histogram_query_forall_exists_half_lt` for `ε ∈ (0, 1 / 36]` and noise bound
   `min (k, |X|) / (2048 ε)` on a histogram of weight `n`.
 
@@ -120,7 +122,7 @@ theorem histogramL1Dist_eq_zero_iff {h₁ h₂ : Histogram X} :
 theorem histogramL1Dist_triangle (h₁ h₂ h₃ : Histogram X) :
     histogramL1Dist h₁ h₃ ≤ histogramL1Dist h₁ h₂ + histogramL1Dist h₂ h₃ := by
   simp only [histogramL1Dist, ← Finset.sum_add_distrib]
-  exact Finset.sum_le_sum fun a _ => by unfold Nat.dist; omega
+  exact Finset.sum_le_sum fun a _ => Nat.dist.triangle_inequality (h₁ a) (h₂ a) (h₃ a)
 
 @[refl]
 theorem HistogramAdjacent.refl (h : Histogram X) : HistogramAdjacent h h := by
@@ -161,7 +163,8 @@ theorem exists_histogramL1Dist_le_and_histogramAdjacent {k : ℕ}
   · rw [HistogramAdjacent, histogramL1Dist, ← Finset.add_sum_erase _ _ (Finset.mem_univ a),
       hstep.1, Finset.sum_eq_zero fun b hb => (hother b hb).1, add_zero]
 
-/-- Two histograms of equal total weight satisfy `2 * ∑ a, (h₁ a - h₂ a)`. -/
+/-- Two histograms of equal total weight satisfy
+`histogramL1Dist h₁ h₂ = 2 * ∑ a, (h₁ a - h₂ a)`. -/
 theorem histogramL1Dist_eq_two_mul_sum_sub_of_weight_eq {h₁ h₂ : Histogram X}
     (hw : histogramWeight h₁ = histogramWeight h₂) :
     histogramL1Dist h₁ h₂ = 2 * ∑ a, (h₁ a - h₂ a) := by
@@ -181,45 +184,30 @@ section GroupPrivacy
 variable {R : Type*} {X : Type*} [Fintype X] {M : Histogram X → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
 
 /-- Group privacy in `ℓ₁` distance: an `(ε, δ)`-private mechanism for `HistogramAdjacent` is
-`(k ε, ∑ i < k, exp (i ε) · δ)`-private for histograms at `ℓ₁` distance at most `k`
-[DworkRoth2014, Theorem 2.2]. -/
+`(k ε, ∑ i < k, exp (i ε) · δ)`-private for histograms at `ℓ₁` distance at most `k` (the
+library's `(ε, δ)` geometric-sum refinement of [DworkRoth2014, Theorem 2.2]). -/
 theorem DifferentiallyPrivate.histogramL1Dist_le (h : DifferentiallyPrivate HistogramAdjacent M ε δ)
     (k : ℕ) :
     DifferentiallyPrivate (fun h₁ h₂ => histogramL1Dist h₁ h₂ ≤ k) M (k * ε)
-      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) := by
-  classical
-  induction k with
-  | zero =>
-    rintro h₁ h₂ h12 S
-    obtain rfl := histogramL1Dist_eq_zero_iff.mp (Nat.le_zero.mp h12)
-    simp
-  | succ k ih =>
-    convert ((ih.trans h).mono_adj fun _ _ =>
-      exists_histogramL1Dist_le_and_histogramAdjacent) using 1
-    · push_cast
-      ring
-    · rw [Finset.sum_range_succ]
+      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) :=
+  h.dist_le (fun _ _ h12 => histogramL1Dist_eq_zero_iff.mp h12)
+    (fun _ _ _ h12 => exists_histogramL1Dist_le_and_histogramAdjacent h12) k
 
 /-- Group privacy in `ℓ₁` distance for pure privacy [DworkRoth2014, Theorem 2.2]. -/
 theorem DifferentiallyPrivate.histogramL1Dist_le_of_pure
     (h : DifferentiallyPrivate HistogramAdjacent M ε 0) (k : ℕ) :
-    DifferentiallyPrivate (fun h₁ h₂ => histogramL1Dist h₁ h₂ ≤ k) M (k * ε) 0 := by
-  simpa using h.histogramL1Dist_le k
+    DifferentiallyPrivate (fun h₁ h₂ => histogramL1Dist h₁ h₂ ≤ k) M (k * ε) 0 :=
+  h.dist_le_of_pure (fun _ _ h12 => histogramL1Dist_eq_zero_iff.mp h12)
+    (fun _ _ _ h12 => exists_histogramL1Dist_le_and_histogramAdjacent h12) k
 
 /-- Group privacy in `ℓ₁` distance with additive term `k exp ((k - 1) ε) δ`, for `0 ≤ ε`
 [DworkRoth2014, Theorem 2.2 footnote]. -/
 theorem DifferentiallyPrivate.histogramL1Dist_le'
     (h : DifferentiallyPrivate HistogramAdjacent M ε δ) (hε : 0 ≤ ε) (k : ℕ) :
     DifferentiallyPrivate (fun h₁ h₂ => histogramL1Dist h₁ h₂ ≤ k) M (k * ε)
-      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) := by
-  refine (h.histogramL1Dist_le k).mono le_rfl ?_
-  calc ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ
-      ≤ ∑ _i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        refine Finset.sum_le_sum fun i hi => ?_
-        have hi' : i ≤ k - 1 := by have := Finset.mem_range.mp hi; omega
-        gcongr
-    _ = k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
+      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) :=
+  h.dist_le' (fun _ _ h12 => histogramL1Dist_eq_zero_iff.mp h12)
+    (fun _ _ _ h12 => exists_histogramL1Dist_le_and_histogramAdjacent h12) hε k
 
 end GroupPrivacy
 
@@ -428,9 +416,11 @@ private theorem abs_sub_le_hammingDist_of_sensitivity [DecidableEq X] {F₀ : (�
 
 /-- **McShane `ℓ₁`-Lipschitz extension.** Any query `F₀ : (ι → X) → ℝ` that is invariant under
 row permutations and has Hamming sensitivity at most `1` is `(1 / 2)`-Lipschitz in
-`histogramL1Dist (rowCount ·)` (`[DworkRoth2014]`, §8.2), and extends to all of `Histogram X` with
-the same `(1 / 2)`-Lipschitz constant in `histogramL1Dist` (hence sensitivity at most `1 / 2 ≤ 1`
-under `HistogramAdjacent`). -/
+`histogramL1Dist (rowCount ·)`, and extends to all of `Histogram X` with the same `(1 / 2)`-
+Lipschitz constant in `histogramL1Dist` (hence sensitivity at most `1 / 2 ≤ 1` under
+`HistogramAdjacent`). Proved directly via `Finset.univ.inf'` on `ℕ`-valued `Nat.dist` rather than
+Mathlib's `LipschitzOnWith.extend_real` through `PiLp 1 (fun _ : X => ℕ)` to avoid `PiLp`
+typeclass elaboration overhead. -/
 theorem exists_histogram_lipschitz_extension [Nonempty (ι → X)] [DecidableEq X] {F₀ : (ι → X) → ℝ}
     (hFsymm : ∀ (x : ι → X) (σ : Equiv.Perm ι), F₀ (x ∘ σ) = F₀ x)
     (hFsens : Sensitivity HammingAdjacent F₀ 1) :
@@ -476,12 +466,13 @@ theorem exists_histogram_lipschitz_extension [Nonempty (ι → X)] [DecidableEq 
     linarith
 
 /-- **De's lower bound over a small universe in add/remove histogram adjacency [DworkRoth2014,
-Theorem 8.8 and Claim 8.9].** Let the universe `X` have `d ≥ 33` items, let `k ≥ 2`, let
-`ε ∈ (0, 1 / 36]` (which covers the source's `ε ≤ 1 / 40`), and let `min (k, d) / (2 ε) ≤ n`.
-Then some query `F : Histogram X → Fin k → ℝ` of `HistogramAdjacent` sensitivity at most `1` (in
-fact `1 / 2`) satisfies: every `(ε, 0)`-private mechanism `M` for add/remove histogram adjacency
-has, on some histogram `h` of total weight `n`, noise of `ℓ∞` norm at least
-`min (k, d) / (2048 ε)` with probability more than `1 / 2`. -/
+Theorem 8.8].** Let the universe `X` have `d ≥ 33` items, let `k ≥ 2`, let `ε ∈ (0, 1 / 36]`
+(which covers the source's `ε ≤ 1 / 40`), and let `min (k, d) / (2 ε) ≤ n`. Then some query
+`F : Histogram X → Fin k → ℝ` of `HistogramAdjacent` sensitivity at most `1` (in fact `1 / 2`)
+satisfies: every `(ε, 0)`-private mechanism `M` for add/remove histogram adjacency has, on some
+histogram `h` of total weight `n`, noise of `ℓ∞` norm at least `min (k, d) / (2048 ε)` with
+probability more than `1 / 2`. The McShane `ℓ₁`-Lipschitz extension
+`exists_histogram_lipschitz_extension` replaces Claim 8.9 of `[DworkRoth2014]`. -/
 theorem exists_histogram_query_forall_exists_half_lt {k n : ℕ} (hk : 2 ≤ k)
     (hX : 33 ≤ Fintype.card X) {ε : ℝ} (hε : 0 < ε) (hε' : ε ≤ 1 / 36)
     (hn : min (k : ℝ) (Fintype.card X) / (2 * ε) ≤ n) :
