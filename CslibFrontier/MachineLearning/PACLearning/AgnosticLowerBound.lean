@@ -60,9 +60,9 @@ This module completes the quantitative two-sided Fundamental Theorem of Statisti
   `fundamental_theorem_quantitative_uniformConvergence`,
   `fundamental_theorem_quantitative_agnostic`, `fundamental_theorem_quantitative_realizable`,
   `fundamental_theorem_quantitative`): proves matching two-sided bounds across all three items of
-  PAC, and realizable PAC) on countable domains with measurable singletons, pairing the lower
-  bounds here with the upper bounds from `VCUpperBound`, `OneInclusionGraph`, and
-  `AgnosticVCSharp`.
+  Theorem 6.8 (uniform convergence, agnostic PAC, and realizable PAC) on countable domains with
+  measurable singletons, pairing the lower bounds here with the upper bounds from `VCUpperBound`,
+  `OneInclusionGraph`, and `AgnosticVCSharp`.
 
 ## Main results
 
@@ -1095,8 +1095,7 @@ theorem agnostic_lower_bound_of_isRPACLearnerFor.{u} {C : ConceptClass α Bool}
 most `δ` over all probability distributions (`ε ≤ 1 / 16`, `δ < 1 / 6`) satisfies
 `(d + 8 log (1 / (4 δ))) / (5632 ε²) ≤ m`. Derived from `agnostic_lower_bound_of_isRPACLearnerFor`
 via `exists_isERM` and `IsRepresentative.error_le_optimalError_add`. -/
-theorem uniformConvergence_lower_bound {α : Type*} [MeasurableSpace α]
-    [MeasurableSingletonClass α] {C : ConceptClass α Bool} (hbdd : HasFiniteVCDim C)
+theorem uniformConvergence_lower_bound {C : ConceptClass α Bool} (hbdd : HasFiniteVCDim C)
     (hvc : 1 ≤ vcDim C) {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 16)
     (hδ : (δ : ℝ) < 1 / 6)
     (huc : ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
