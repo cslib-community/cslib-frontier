@@ -19,10 +19,14 @@ Concrete checked instances and negative witnesses for
 `CslibFrontier.Computability.Circuit.SpanProgram.Composition`:
 
 * `[4, 2]` MDS code over `ZMod 5` (`mds42 = !![1, 1, 1, 1; 0, 1, 2, 3]`):
-  - Non-degeneracy witness `masseyTargetCol mds42 ≠ 0` and codeword reconstruction on `{0, 2}`.
+  - Non-degeneracy witness `masseyTargetCol mds42 ≠ 0`, linear independence of rows
+    (`mds42_linearIndependent`), and codeword reconstruction on `{0, 2}`.
   - Normalized dual codewords (`IsMasseyDualCodeword`: `![1, 3, 1, 0]`, `![1, 1, 0, 3]`,
     `![1, 0, 2, 2]`), singleton non-authorization, and exact equivalence
     `masseyAccessStructure mds42 = AccessStructure.threshold (Fin 3) 2`.
+  - Distributional privacy on unauthorized `{0}` (`mds42_masseyViewDist_singleton_eq`), full-rank
+    codeword uniformity (`mds42_masseyCodewordDist_uniform`), and negative/boundary witness showing
+    authorized `{0, 2}` distinguishes secrets `0` and `1` (`mds42_masseyViewDist_authorized_ne`).
 * Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` over `ZMod 5` on `Fin 4`
   (`formulaMSP`):
   - Exact row-count sum (`rowDim i = 1`, total `4` rows).
@@ -200,6 +204,61 @@ theorem mds42_accessStructure_eq_threshold :
         ⟨![1, 1, 0, 3], mds42_dual_02.left, mds42_dual_02.right ▸ h02⟩
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
         ⟨![1, 0, 2, 2], mds42_dual_12.left, mds42_dual_12.right ▸ h12⟩
+
+/-- Rows of `mds42` are linearly independent over `ZMod 5` (full-rank `[4, 2]` generator). -/
+theorem mds42_linearIndependent : LinearIndependent (ZMod 5) mds42 := by
+  refine Fintype.linearIndependent_iff.mpr fun g hg i => ?_
+  have h0 : (∑ r : Fin 2, g r • mds42 r) 0 = 0 := congrFun hg 0
+  have h1 : (∑ r : Fin 2, g r • mds42 r) 1 = 0 := congrFun hg 1
+  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Fin.sum_univ_two, mds42,
+    Matrix.of_apply, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one, mul_zero,
+    add_zero] at h0 h1
+  have hg1 : g 1 = 0 := by simpa [h0] using h1
+  fin_cases i
+  · exact h0
+  · exact hg1
+
+/-- Unauthorized singleton `{0}` has identical `masseyViewDist` for secrets `0` and `3`. -/
+theorem mds42_masseyViewDist_singleton_eq :
+    masseyViewDist mds42 mds42_target_ne_zero {0} 0 =
+      masseyViewDist mds42 mds42_target_ne_zero {0} 3 :=
+  masseyViewDist_eq_of_not_authorized mds42 mds42_target_ne_zero
+    (mds42_not_authorized_singleton 0) 0 3
+
+/-- Full-rank codeword uniformity for `mds42` on secret `2`. -/
+theorem mds42_masseyCodewordDist_uniform :
+    let _ : Nonempty (MasseyCodewordFiber mds42 2) :=
+      nonempty_masseyCodewordFiber mds42 mds42_target_ne_zero 2
+    (masseyShareDist mds42 mds42_target_ne_zero 2).map (Fin.cons (α := fun _ => ZMod 5) 2) =
+      (Cslib.Probability.PMF.uniformOfFintype (MasseyCodewordFiber mds42 2)).map Subtype.val :=
+  masseyCodewordDist_eq_uniform_of_linearIndependent mds42 mds42_target_ne_zero
+    mds42_linearIndependent 2
+
+/-- Boundary witness: authorized coalition `{0, 2}` distinguishes secrets `0` and `1` under
+`masseyViewDist` because its explicit linear combiner `4 * sh 0 + 2 * sh 2` recovers the secret
+deterministically. -/
+theorem mds42_masseyViewDist_authorized_ne :
+    masseyViewDist mds42 mds42_target_ne_zero {0, 2} 0 ≠
+      masseyViewDist mds42 mds42_target_ne_zero {0, 2} 1 := by
+  intro h
+  let comb : (({0, 2} : Finset (Fin 3)) → ZMod 5) → ZMod 5 :=
+    fun v => 4 * v ⟨0, by decide⟩ + 2 * v ⟨2, by decide⟩
+  have hmap := congrArg (PMF.map comb) h
+  have heval (m : ZMod 5) :
+      (masseyViewDist mds42 mds42_target_ne_zero {0, 2} m).map comb = PMF.pure m := by
+    let _ : Nonempty (MasseyMessageFiber mds42 m) :=
+      nonempty_masseyMessageFiber mds42 mds42_target_ne_zero m
+    rw [masseyViewDist, masseyShareDist, PMF.map_comp, PMF.map_comp]
+    have hconst :
+        ((comb ∘ fun sh (i : ({0, 2} : Finset (Fin 3))) => sh i.val) ∘
+            fun (u : MasseyMessageFiber mds42 m) (i : Fin 3) => (u.val ᵥ* mds42) i.succ) =
+          Function.const (MasseyMessageFiber mds42 m) m := by
+      funext ⟨u, hu⟩
+      simpa [comb, hu] using mds42_codeword_reconstruct_02 u
+    rw [hconst, PMF.map_const]
+  rw [heval 0, heval 1] at hmap
+  have h01 := congrArg (fun p : PMF (ZMod 5) => p 0) hmap
+  simp [PMF.pure_apply] at h01
 
 /-! ### Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` -/
 
