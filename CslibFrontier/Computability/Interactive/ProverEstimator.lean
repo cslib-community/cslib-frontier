@@ -44,8 +44,15 @@ decomposition is correct and `ρ`-stable, the honest prover for that tree is pai
   different levels.
 * [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] shows a single decomposition `M_D`. Here the
   combining function receives the announced bit and the level, as in the reading of Figure 2 below.
-* The root query is a function of the input, and the oracle's answer on the proof bits named by a
-  leaf is a single function `Game.verdict`.
+* The root query is a function of the input. The oracle's answer at a leaf is a single function
+  `Game.verdict` of the input, the leaf query and the prover's whole proof `ProofIx → Bool`. In
+  [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] the leaf query names a set of indices into the
+  proof and the judge sees only the proof bits there; `Game` does not restrict `verdict` to them.
+  The theorems here hold for every verdict, so in particular for those that read only the named
+  bits.
+* The stability `ρ` is any nonnegative real, where
+  [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] takes `ρ > 0`; at `ρ = 0` the reward ratio
+  `ρ⁻¹` is `0`. The completeness steps assume `1 ≤ ρ`.
 * The leaf round uses the direction and the proof bits only; no subqueries are asked there.
 
 ## The reading of Figure 2
@@ -91,8 +98,9 @@ No soundness statement: [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.4] cons
 prover, an estimator of bounded circuit size that may query the prover and holds the prover's
 expected payoff down, and nothing here constructs one. The payoff is bounded above here only against
 the estimator that announces consistent answers (`Game.expectedPayoff_ofAnswers_le`). Theorem 6.1 is
-not stated, neither player's cost is bounded, and no complexity class is defined. These remain
-milestone 4 of cslib-frontier issue #7579.
+not stated, neither player's cost is bounded, and no complexity class is defined. Nor is the judge's
+input restricted to the proof bits a leaf names; a bound on the size of the judge's query would need
+that restriction. These remain milestone 4 of cslib-frontier issue #7579.
 
 ## References
 
@@ -185,7 +193,8 @@ structure Game (Input Query ProofIx : Type) (q : ℕ) where
   selects the decomposition, and the level lets the `false` branch negate its root (the reading of
   [BrownCohenIrvingPiliourasChenLiXun2026, Figure 2] in the module docstring). -/
   combine : Bool → ℕ → Input → (Fin q → Query) → BitString q → Bool
-  /-- The oracle's verdict on a leaf query, given the prover's proof bits. -/
+  /-- The oracle's verdict on a leaf query, given all of the prover's proof bits; the module
+  docstring says why they are not restricted to the bits the leaf names. -/
   verdict : Input → Query → (ProofIx → Bool) → Bool
 
 /-- A prover. It sees the input and the exchanged messages, never the sampled answers; its proof
