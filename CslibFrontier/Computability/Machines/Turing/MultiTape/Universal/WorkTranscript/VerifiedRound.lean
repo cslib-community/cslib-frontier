@@ -198,6 +198,7 @@ private theorem verdictReady (reset : RoundRefreshTapes timed)
   · exact hlogPos.trans stored.frontier
   · have h : c₈.workTapes 0 = tapeOfList [] := word 0
     intro z _
+    change c₈.workTapes 0 z = none
     rw [h, tapeOfList_nil]
   · have h : c₈.workTapes 2 = tapeOfList (encUnary (descLen d + 2)) := word 1
     rw [h, show c₈.workTapePos 2 = 0 from head 1]

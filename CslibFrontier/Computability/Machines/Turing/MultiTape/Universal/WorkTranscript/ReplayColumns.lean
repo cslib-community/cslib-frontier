@@ -57,8 +57,7 @@ public structure ColumnReplayReady (w : ℕ) (rows : List (WorkTranscriptRow k))
   /-- The transcript head is at the current column. -/
   cursor : c.workTapePos 1 = entryPos w 0 column start
   /-- The simulation can use the whole upcoming replay window without old data. -/
-  scratch : ∀ z ≥ c.workTapePos 0 - (columnClock w (columnGap w k) rows.length : ℤ),
-    c.workTapes 0 z = none
+  scratch : FreshReplayWindow w (columnGap w k) rows.length (viewCfg (Fin.castAddEmb 3) c)
   /-- The template used to read and write a represented symbol. -/
   width : WidthAt (c.workTapes 2) (c.workTapePos 2) w
   /-- The template used to skip from one row to the next. -/
@@ -261,7 +260,9 @@ public theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0 
     exact ready.transcript
   · rw [afterLog]
     exact ready.blankBefore
-  · rw [moveScratch, words]
+  · change ∀ z ≥ after.workTapePos 0 - (columnClock w gap rows.length : ℤ),
+      after.workTapes 0 z = none
+    rw [moveScratch, words]
     exact nextWindow w gap rows.length (c.workTapePos 0) (c₁.workTapePos 0) _
       (by rw [show c₁.workTapePos 0 = f.workTapePos 0 from fPos 0]; exact scratchHead)
       (by rw [show c₁.workTapes 0 = f.workTapes 0 from fWord 0]; exact scratchTail)
@@ -368,7 +369,7 @@ private theorem counterSymbol (c : Cfg 9 Bool Unit input) {w column : ℕ}
 
 /-- The all-column clock has a uniform linear envelope in the row count,
 with a coefficient that depends only on the entry width and number of columns. -/
-public theorem checkColumnsClock_le (w k rows : ℕ) :
+private theorem checkColumnsClock_le (w k rows : ℕ) :
     checkColumnsClock w k rows ≤ (rows + 1) * checkColumnsClock w k 1 := by
   simp only [checkColumnsClock, checkOneColumnClock, rewindColumnClock, columnClock, one_mul]
   ring_nf
@@ -460,9 +461,17 @@ public noncomputable def checkColumnsFromFrontier := prepareReplay.seq checkColu
 public theorem checkColumnsFromFrontierClock_le (w k rows : ℕ) :
     checkColumnsFromFrontierClock w k rows ≤
       (rows + 1) * checkColumnsFromFrontierClock w k 1 := by
-  simp only [checkColumnsFromFrontierClock, checkColumnsClock, checkOneColumnClock,
-    rewindColumnClock, columnClock, one_mul]
-  ring_nf
+  let gap := columnGap w k
+  let stride := scratchStride w gap
+  have rewind : rewindColumnClock w gap stride rows ≤
+      (rows + 1) * rewindColumnClock w gap stride 1 := by
+    simp only [rewindColumnClock]
+    nlinarith
+  have traversal := checkColumnsClock_le w k rows
+  simp only [checkColumnsFromFrontierClock, Nat.mul_add, Nat.mul_one]
+  change 1 + rewindColumnClock w gap stride rows + checkColumnsClock w k rows ≤
+    rows + 1 + (rows + 1) * rewindColumnClock w gap stride 1 +
+      (rows + 1) * checkColumnsClock w k 1
   omega
 
 /-- Replay starting at the append frontier. On termination the work flag is blank exactly

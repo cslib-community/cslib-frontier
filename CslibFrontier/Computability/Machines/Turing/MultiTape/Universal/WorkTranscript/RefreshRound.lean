@@ -101,7 +101,8 @@ private theorem advance_not_mem_retained (timed : TimedRoundTapes layout)
     List.mem_append, List.not_mem_nil, or_false, not_or]
   exact ⟨hg 0, hg 1, hc, hne, ht 0, ht 1, ht 2⟩
 
-private theorem read_not_mem_retained (timed : TimedRoundTapes layout)
+/-- A read register outside the two scanner ports and the lookup carry registers is temporary. -/
+public theorem RoundRefreshTapes.read_not_mem_retained (timed : TimedRoundTapes layout)
     (i : Fin K) (hi : i ∈ layout.read.registers)
     (hg0 : i ≠ layout.read.guess 0) (hg1 : i ≠ layout.read.guess 1)
     (hc : i ∉ layout.read.append.carryRegisters) : i ∉ RoundRefreshTapes.retained timed := by
@@ -380,6 +381,15 @@ public theorem RoundRefreshTapes.refreshedCfg_frame {timed : TimedRoundTapes lay
   have hc : i ∉ reset.scratch := fun h => hi (Or.inr h)
   simp [refreshedCfg, hs, ho, hc]
 
+private theorem RoundRefreshTapes.retained_not_mem_localRegisters
+    {timed : TimedRoundTapes layout} (reset : RoundRefreshTapes timed) {i : Fin K}
+    (hi : i ∈ retained timed) (hkey : i ≠ layout.read.append.key 1)
+    (hprefix : i ≠ layout.advance.pack 0) : i ∉ reset.localRegisters := by
+  intro h
+  rcases reset.localCarry i h hi with hs | ho
+  · exact hkey (hs.trans reset.stateTarget)
+  · exact hprefix (ho.trans reset.outputTarget)
+
 /-- The refresh installs the next key and prefix on the two carry registers. -/
 public theorem RoundRefreshTapes.refreshedCfg_controlWords {timed : TimedRoundTapes layout}
     (reset : RoundRefreshTapes timed) (c : Cfg K Bool Unit input)
@@ -492,16 +502,11 @@ public theorem RoundRefreshTapes.continuingCfg_lookupReady (timed : TimedRoundTa
     exact layout.advanceSeparate i ha hn (Or.inr (l.carryRegisters_subset_registers hi))
   have noPrefix (i) (hi : i ∈ l.carryRegisters) : i ≠ layout.advance.pack 0 := fun h =>
     carries i hi (Or.inl (Or.inr ⟨0, h.symm⟩))
-  have keep (i) (hi : i ∈ l.carryRegisters) (hkey : i ≠ l.key 1) :
-      ∀ p : Cfg K Bool Unit input, ∀ st out,
-        (reset.refreshedCfg p st out).workTapes i = p.workTapes i ∧
-          (reset.refreshedCfg p st out).workTapePos i = p.workTapePos i := by
-    intro p st out
-    have hn : i ∉ reset.scratch :=
-      fun h => ((hscratch i).mp h).2 (by simp [retained, l, hi])
-    have ha : i ≠ layout.read.append.key 1 := hkey
-    simp only [refreshedCfg, ite_eq_right hn, Function.update_of_ne ha,
-      Function.update_of_ne (noPrefix i hi), and_self]
+  have keep (i) (hi : i ∈ l.carryRegisters) (hkey : i ≠ l.key 1)
+      (p : Cfg K Bool Unit input) (st : Option ℕ) (out : List Bool) :=
+    reset.refreshedCfg_frame p st out
+      (reset.retained_not_mem_localRegisters
+        (by simp [retained, l, hi]) hkey (noPrefix i hi))
   have immutable (i) (hi : i ∈ l.carryRegisters) (hr : l.ReadFrame i)
       (hw : i ∉ l.writes) (hkey : i ≠ l.key 1) :
       let after := reset.continuingCfg timed c d q reads start rows prior
@@ -580,7 +585,7 @@ public theorem RoundRefreshTapes.continuingCfg_lookupReady (timed : TimedRoundTa
       hw.2.trans (ready.requestHeads 0)⟩
   · intro i hi
     have reg := l.blankRegisters_subset_registers hi
-    have hn := read_not_mem_retained timed i (Or.inr reg)
+    have hn := RoundRefreshTapes.read_not_mem_retained timed i (Or.inr reg)
       (fun h => layout.read.guess_not_mem_append 0 (h ▸ reg))
       (fun h => layout.read.guess_not_mem_append 1 (h ▸ reg))
       (layout.repeatSeparate.blank i hi)
@@ -642,7 +647,7 @@ public theorem RoundRefreshTapes.continuingCfg_decoderReady (timed : TimedRoundT
   have preserve (i) (hi : i ∈ l.registers) (hg0 : i ≠ l.guess 0) (hg1 : i ≠ l.guess 1)
       (hc : i ∉ l.append.carryRegisters) :
       after.workTapes i = tapeOfList [] ∧ after.workTapePos i = 0 := by
-    have hn := read_not_mem_retained timed i hi hg0 hg1 hc
+    have hn := RoundRefreshTapes.read_not_mem_retained timed i hi hg0 hg1 hc
     obtain ⟨hw, hh⟩ := hblank i hi hn
     exact reset.refreshedCfg_blank timed hscratch c d q reads start rows prior i hn hw hh
   have decoderGuess (j : Fin (g + 3)) (k : Fin 3) (hk : k ≠ 2) : l.decoder j ≠ l.guess k := by
@@ -718,44 +723,25 @@ public theorem RoundRefreshTapes.refreshedCfg_guessReady (timed : TimedRoundTape
   have hclear : l.guess 2 ∈ reset.scratch := by
     apply (hscratch _).mpr
     refine ⟨fun h => h.1.1 ⟨2, rfl⟩, ?_⟩
-    have noAppend (i : Fin K) (hi : i ∈ l.append.registers) : l.guess 2 ≠ i :=
-      fun h => l.guess_not_mem_append 2 (h.symm ▸ hi)
-    have h0 := l.guess.injective.ne (by decide : (2 : Fin 3) ≠ 0)
-    have h1 := l.guess.injective.ne (by decide : (2 : Fin 3) ≠ 1)
-    have hkey0 := noKey 2 0
-    have hkey1 := noKey 2 1
-    have hsample := noAppend (l.append.sample 1) (by simp [LookupAppendTapes.registers])
-    have hwidth := noAppend (l.append.request 0) (by simp [LookupAppendTapes.registers])
-    have hwriter := noAppend (l.append.writer 1) (by simp [LookupAppendTapes.registers])
-    simpa only [retained, LookupAppendTapes.carryRegisters, List.cons_append, List.nil_append,
-      List.mem_cons, List.not_mem_nil, or_false, not_or] using
-      And.intro h0 ⟨h1, hkey0, hkey1, hsample, hwidth, hwriter, noPrior 2,
-        readFresh _ (scannerReg 2) 0, readFresh _ (scannerReg 2) 1, readFresh _ (scannerReg 2) 2⟩
+    exact RoundRefreshTapes.read_not_mem_retained timed _ (scannerReg 2)
+      (l.guess.injective.ne (by decide)) (l.guess.injective.ne (by decide))
+      (fun hi => l.guess_not_mem_append 2 (l.append.carryRegisters_subset_registers hi))
+  have keep (j : Fin 3) (hj : l.guess j ∈ retained timed) :=
+    reset.refreshedCfg_frame endpoint nextState nextOutput
+      (reset.retained_not_mem_localRegisters hj (noKey j 1) (noPrior j))
   have hview : viewCfg l.guess after =
       guessReadCfg after.inputPos (2 * d.tapes) after.state 0 [] := by
     refine Cfg.ext rfl rfl ?_ ?_ ?_
     · funext j
       have hw := (oldScanner j).1
-      have hk (i : Fin 3) (hi : l.guess i ∈ retained timed) :
-          after.workTapes (l.guess i) = endpoint.workTapes (l.guess i) := by
-        have hn : l.guess i ∉ reset.scratch := fun h => ((hscratch _).mp h).2 hi
-        have hkey : l.guess i ≠ layout.read.append.key 1 := noKey i 1
-        change (reset.refreshedCfg endpoint nextState nextOutput).workTapes (l.guess i) =
-          endpoint.workTapes (l.guess i)
-        simp only [refreshedCfg, ite_eq_right hn, Function.update_of_ne hkey,
-          Function.update_of_ne (noPrior i)]
       fin_cases j
-      · exact (hk 0 (by simp [retained, LookupAppendTapes.carryRegisters, l])).trans hw
-      · exact (hk 1 (by simp [retained, LookupAppendTapes.carryRegisters, l])).trans hw
+      · exact (keep 0 (by simp [retained, l])).1.trans hw
+      · exact (keep 1 (by simp [retained, l])).1.trans hw
       · exact (reset.refreshedCfg_cleared endpoint nextState nextOutput hclear).1
     · funext j
-      have hk (i : Fin 3) (hi : l.guess i ∈ retained timed) :
-          after.workTapePos (l.guess i) = 0 := by
-        have hn : l.guess i ∉ reset.scratch := fun h => ((hscratch _).mp h).2 hi
-        simpa [after, continuingCfg, refreshedCfg, hn] using (oldScanner i).2
       fin_cases j
-      · exact hk 0 (by simp [retained, LookupAppendTapes.carryRegisters, l])
-      · exact hk 1 (by simp [retained, LookupAppendTapes.carryRegisters, l])
+      · exact (keep 0 (by simp [retained, l])).2.trans (oldScanner 0).2
+      · exact (keep 1 (by simp [retained, l])).2.trans (oldScanner 1).2
       · exact (reset.refreshedCfg_cleared endpoint nextState nextOutput hclear).2
     · change after.output = []
       have hout : appended.output = [] := by

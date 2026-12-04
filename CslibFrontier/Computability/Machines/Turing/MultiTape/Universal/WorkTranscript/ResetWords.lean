@@ -58,7 +58,7 @@ private theorem small_le_roundWordLimit (d : Desc) : 40 * descLen d + 41 ≤ rou
 
 /-- The read phase writes only bounded words on selected local tapes. Its left boundary
 marker is kept separate. -/
-public theorem decodedReadCfg_boundedWorkWords {g s f r : ℕ}
+private theorem decodedReadCfg_boundedWorkWords {g s f r : ℕ}
     (layout : ReadLookupAppendTapes K g s f r) (d : Desc)
     (c : Cfg K Bool Unit input) (bits : List Bool) (hbits : bits.length = 2 * d.tapes)
     {selected : Set (Fin K)} (hmarker : layout.guess 1 ∉ selected)
@@ -98,7 +98,7 @@ public theorem decodedReadCfg_boundedWorkWords {g s f r : ℕ}
 
 /-- The lookup and writer leave bounded local words even when the transition is absent
 or has the wrong arity. The accumulated transcript is on an unselected tape. -/
-public theorem lookupAppendCfg_boundedWorkWords {s f r : ℕ}
+private theorem lookupAppendCfg_boundedWorkWords {s f r : ℕ}
     (layout : LookupAppendTapes K s f r) (c : Cfg K Bool Unit input) (d : Desc)
     (q : ℕ) (reads : Fin d.tapes → Option ℕ) (start : ℤ)
     (rows : List (WorkTranscriptRow d.tapes)) (hq : q ≤ descLen d)
@@ -166,7 +166,7 @@ public theorem lookupAppendCfg_boundedWorkWords {s f r : ℕ}
   · exact hp
 
 /-- The state, movement and output projections also use bounded local words. -/
-public theorem advanceControlCfg_boundedWorkWords {s m o : ℕ}
+private theorem advanceControlCfg_boundedWorkWords {s m o : ℕ}
     (layout : ResponseControlTapes K s m o) (c : Cfg K Bool Unit input)
     (d : Desc) (key : Key) (prior : List ℕ)
     (hlen : prior.length ≤ 2) (hprior : ∀ a ∈ prior, a ≤ descLen d)
