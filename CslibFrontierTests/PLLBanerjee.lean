@@ -298,6 +298,15 @@ theorem boxCert_check : boxCert.checkBox 3 boxF boxLo boxHi boxP = true := by de
 /-- **At `κ = 1` the box model is the checked realization** of `pll2Text`. -/
 theorem boxF_nominal : boxF.evalRows 3 ![1] = pll2Cert.dec.A := by decide +kernel
 
+/-- The box model at a rational gain factor `κ`, read over `ℝ`, is `A (κ)`. -/
+theorem boxF_map_ofLists (κ : ℚ) :
+    (ofLists 3 3 (boxF.evalRows 3 ![κ])).map ((↑) : ℚ → ℝ) = boxF.toMatrix 3 ![(κ : ℝ)] := by
+  rw [boxF.map_ofLists_evalRows 3 ![κ]]
+  congr 1
+  ext j
+  fin_cases j
+  simp
+
 /-- **#9894 R1 over the box.** There is one constant `M` such that, for every gain factor
 `κ (t) ∈ [0.6, 1.4]`, fixed or varying in time, every solution of `ẋ = A (κ (t)) x` satisfies
 `‖x t‖ ≤ M exp (-15000 t) ‖x 0‖`. -/
@@ -315,13 +324,8 @@ theorem box_R1 :
 
 /-- The state matrix of the checked realization of `pll2Text` is the box model at `κ = 1`. -/
 theorem pll2_A_eq : pllLTI.toSystem.A = boxF.toMatrix 3 ![1] := by
-  have h := boxF.map_ofLists_evalRows 3 ![1]
-  rw [boxF_nominal] at h
-  have e : (fun j => ((![(1 : ℚ)] j : ℚ) : ℝ)) = ![(1 : ℝ)] := by
-    ext j
-    fin_cases j
-    simp
-  rw [e] at h
+  have h := boxF_map_ofLists 1
+  rw [boxF_nominal, Rat.cast_one] at h
   exact h
 
 /-- **#9894 R1 for the circuit.** Every trajectory of the closed loop read from `pll2Text` with
@@ -665,6 +669,11 @@ theorem boxDecay_check : boxDecay.check pllLTI = true := by decide +kernel
 of `pllLTI`. -/
 noncomputable def boxSystem (κ : ℝ) : LTISystem (Fin 3) (Fin 1) (Fin 1) :=
   { pllLTI.toSystem with A := boxF.toMatrix 3 ![κ] }
+
+/-- At a rational gain factor, the closed loop `boxAt κ` is the box model `boxSystem κ`. -/
+theorem boxAt_toSystem (κ : ℚ) : (boxAt κ).toSystem = boxSystem κ := by
+  rw [boxSystem, ← boxF_map_ofLists]
+  rfl
 
 /-- **Decay inequalities for every gain of the box**, with the constants of `boxDecay`. -/
 theorem box_decay {κ : ℝ} (h₁ : 3 / 5 ≤ κ) (h₂ : κ ≤ 7 / 5) :

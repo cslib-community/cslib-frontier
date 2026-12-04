@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontierTests.PLLBanerjee
+import CslibFrontier.Tactic.DecideStepBand
 
 /-! # The PLL's frequency step, by step bands on the netlist realization
 
@@ -36,7 +37,8 @@ At the nominal loop gain, for the circuit read from `pll2Text` (`pll2_step`, `pl
 
 So R5 (`500 µs`) holds at the nominal gain with a lock time of `200 µs`, against the `500 µs`
 of the envelope in `pll2_R5`, and along the transient `|f_VCO| ≤ 1.3 |Δ|`: the VCO frequency,
-and so the tuning voltage `f_VCO / KVCO`, overshoots the new frequency by at most `30 %`.
+and so the tuning voltage `f_VCO / KVCO`, overshoots the new frequency by at most `30 %` of the
+step, in the direction of the step.
 
 At the ends `κ = 0.6` and `κ = 1.4` of the loop-gain box, for the box model `boxSystem κ`
 (`boxLo_R5`, `boxHi_R5`): `|f_VCO - Δ| ≤ 1 kHz` from `500 µs` on at `κ = 0.6` (numerically,
@@ -517,7 +519,7 @@ def pllStepCert : StepBandCert where
 
 /-- **The band `pllStepBand` is accepted** for the unit step of `pllLTI` at its probe `fv`. -/
 theorem pllStep_check : pllStepCert.check pllLTI [1] 0 pllStepBand = true := by
-  decide +kernel
+  decide_step_band
 
 /-- The final value of the certificate is `1`: a step of the requested frequency moves the VCO
 frequency by the same amount. -/
@@ -529,7 +531,7 @@ theorem pllStepBand_claims :
     pllStepBand.settles 0 (13 / 10) 0 = true ∧
       (∃ r ∈ pllStepBand.rows, 128 / 100 ≤ r.lo) ∧
       pllStepBand.settles 1 (1 / 10000) (1 / 5000) = true := by
-  decide +kernel
+  decide_step_band
 
 /-- The unit-step response of the checked realization of `pll2Text`, from `IREF` to the VCO
 frequency `f_VCO` (both in hertz). -/
@@ -609,8 +611,10 @@ theorem pll2_R5_step {Δ : ℝ} (hΔ : |Δ| ≤ 10 ^ 7) {φ : ℝ → Fin 4 → 
 
 /-- **The VCO frequency excursion along a step.** For every trajectory of the closed loop read
 from `pll2Text` that starts locked and whose requested output frequency steps by `Δ`,
-`|f_VCO (t)| ≤ 1.3 |Δ|` for all `t ≥ 0`: the VCO frequency, and so the tuning voltage
-`f_VCO / KVCO`, overshoots the new value by at most `30 %`. -/
+`|f_VCO (t)| ≤ 1.3 |Δ|` for all `t ≥ 0`. Frequencies are deviations from the frequency before
+the step, so the VCO frequency, and the tuning voltage `f_VCO / KVCO`, overshoot the new value by
+at most `30 %` of the step, in the direction of the step; this is not a bound of `0.3 |Δ|` on the
+tracking error `|f_VCO - Δ|`, which is `|Δ|` at `t = 0`. -/
 theorem pll2_fv_abs_le {Δ : ℝ} {φ : ℝ → Fin 4 → ℝ} {i : ℝ → Fin 8 → ℝ}
     (h : pll2Parsed.netlist.IsTrajectoryOn (fun _ => ![Δ]) φ i (Ici 0))
     (h₀ : realOfSparse pll2Cert.dec.k pll2Parsed.netlist.size pll2Cert.dec.Uᵢ *ᵥ
@@ -621,17 +625,6 @@ theorem pll2_fv_abs_le {Δ : ℝ} {φ : ℝ → Fin 4 → ℝ} {i : ℝ → Fin 
   exact mul_le_mul_of_nonneg_right (pll2_step.2.2.1 t ht) (abs_nonneg _)
 
 /-! ### The ends of the loop-gain box -/
-
-/-- At a rational gain factor, the closed loop `boxAt κ` is the box model `boxSystem κ`. -/
-theorem boxAt_toSystem (κ : ℚ) : (boxAt κ).toSystem = boxSystem κ := by
-  have h := boxF.map_ofLists_evalRows 3 ![κ]
-  have e : (fun j => ((![κ] j : ℚ) : ℝ)) = ![(κ : ℝ)] := by
-    ext j
-    fin_cases j
-    simp
-  rw [e] at h
-  rw [boxSystem, ← h]
-  rfl
 
 /-- The band of `boxLoStep`: 47 rows. -/
 def boxLoStepBand : StepBand where
@@ -864,7 +857,7 @@ and it settles within `10⁻⁴` of `1` from `500 µs` on. -/
 theorem boxLoStep_check :
     boxLoStepCert.check (boxAt (3 / 5)) [1] 0 boxLoStepBand = true ∧
       boxLoStepBand.settles 1 (1 / 10000) (1 / 2000) = true := by
-  decide +kernel
+  decide_step_band
 
 /-- **#9894 R5 at `κ = 0.6`, by a step band.** Every solution of the closed-loop model
 `ẋ = A (0.6) x + B Δ` that starts locked after a step `|Δ| ≤ 10 MHz` has its VCO frequency within
@@ -1225,7 +1218,7 @@ and it settles within `10⁻⁴` of `1` from `300 µs` on. -/
 theorem boxHiStep_check :
     boxHiStepCert.check (boxAt (7 / 5)) [1] 0 boxHiStepBand = true ∧
       boxHiStepBand.settles 1 (1 / 10000) (3 / 10000) = true := by
-  decide +kernel
+  decide_step_band
 
 /-- **#9894 R5 at `κ = 1.4`, by a step band.** Every solution of the closed-loop model
 `ẋ = A (1.4) x + B Δ` that starts locked after a step `|Δ| ≤ 10 MHz` has its VCO frequency within
@@ -1240,5 +1233,16 @@ theorem boxHi_R5 {Δ : ℝ} (hΔ : |Δ| ≤ 10 ^ 7) {x : ℝ → Fin 3 → ℝ}
   have h := abs_output_sub_le_of_settles hc hs hΔ hx h0 (by push_cast; exact ht)
   norm_num at h
   exact h
+
+/-! ### A rejected claim -/
+
+/--
+error: decide_step_band: the band does not settle within 1/10000 of 1 from t = 99/500000 on: row
+85 (on [639/4194304, 199/1000000]) reaches that time, and its bounds [259997/262144,
+1057287/1048576] are not inside [1 - 1/10000, 1 + 1/10000]
+-/
+#guard_msgs (whitespace := lax) in
+/-- Settling `1 µs` before the time the band was generated for is not accepted. -/
+example : pllStepBand.settles 1 (1 / 10000) (198 / 1000000) = true := by decide_step_band
 
 end CslibFrontierTests.PLLStepBand
