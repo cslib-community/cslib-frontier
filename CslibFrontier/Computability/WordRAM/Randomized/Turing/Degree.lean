@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Phillipp Schoppmann
 -/
 
 module
@@ -48,21 +48,33 @@ import CslibFrontier.Tactic.SuppCases
 # Finite configurations, fair-coin simulation, and explicit degree bounds
 
 Internal finite-configuration machinery supporting
-`CslibFrontier.Computability.WordRAM.Randomized.Turing`:
+`CslibFrontier.Computability.WordRAM.Randomized.Turing`.
+
+## Main definitions
 
 * `Cslib.WordRAM.FiniteRandCfg`: finite simulation configuration carrying optional scalar
   halt output together with `GenericRAM.FiniteState`, encoded via
   `encSilentOption (encProd (encSilentOption encNat) (FiniteState.encoding B.encoding))`.
 * `Cslib.WordRAM.stepRandFinite`, `Cslib.WordRAM.runRandFinite`: faithful finite-state simulation of
-  randomized execution, plus `Cslib.WordRAM.stepRandSim` and `Cslib.WordRAM.runRandSim` replacing
-  `ProbComp.unifFin n` with fair-coin modular sampling `ProbComp.sampleModNat (n.size + prec)
-  (n + 1)`.
-* Exact agreement when `prec = 0` and every `unifFin` query is dyadic (`IsDyadicBound`), and
-  general all-event statistical closeness within `R / 2 ^ prec` for any `R`-query randomized
-  Word-RAM program (`closeTo_evalRand_runRandSim`).
-* Degree-`1` binary decoding (`binaryValue_degree`), degree-`2` modular reduction
-  (`binaryMod_degree`), tidy fair-coin word sampling (`tidySampleList`), and degree-bounded
-  single-step simulation certificates (`loopStepMachine`).
+  randomized execution.
+* `Cslib.WordRAM.stepRandSim`, `Cslib.WordRAM.runRandSim`: fair-coin modular-sampling simulator
+  replacing `ProbComp.unifFin n` with `ProbComp.sampleModNat (n.size + prec) (n + 1)`.
+* `Cslib.WordRAM.IsDyadicBound`, `Cslib.WordRAM.RandDyadicBounds`: dyadic-query predicate and
+  per-program execution bound for exact `prec = 0` simulation.
+* `Cslib.WordRAM.tidySampleList`: tidy fair-coin multi-tape sampler for `BitString.sampleList`.
+
+## Main results
+
+* `Cslib.WordRAM.eval_runRandSim_zero_eq_evalRand`: exact agreement with `evalRand` when
+  `prec = 0` and every `unifFin` query is dyadic (`IsDyadicBound`).
+* `Cslib.WordRAM.closeTo_evalRand_runRandSim`, `Cslib.WordRAM.closeTo_evalRand_runRandSim_steps`:
+  all-event statistical closeness within `R / 2 ^ prec` for any `R`-query randomized Word-RAM
+  program (`T / 2 ^ prec` in `T` steps).
+* `Cslib.WordRAM.binaryValue_degree`, `Cslib.WordRAM.binaryMod_degree`,
+  `Cslib.WordRAM.tidySampleList_computesTidily`: degree-`1` binary decoding, degree-`2` modular
+  reduction, and tidy fair-coin bit sampling.
+* `Cslib.WordRAM.runRandSim_computesTidily`: uniformly clocked fair-coin TM simulation
+  certificate in `LoopState`.
 -/
 
 @[expose] public section
@@ -896,8 +908,12 @@ theorem binaryValue_degree :
   refine hcomp.of_enc_eq fun w => ?_
   simp only [Function.comp_apply, ofBits_reverse]
 
-private theorem divModStep_degree :
-    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => BinaryDiv.divModStep p.1.1 p.1.2 p.2)
+private theorem divModStep_nz_degree :
+    ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
+        if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then (1 : ℕ) else 0) then
+          (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
+        else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
       (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 := by
   let encS := encProd encNat (encProd encNat encNat)
   let encIn := encProd encS encBool
@@ -918,17 +934,14 @@ private theorem divModStep_degree :
       (fun b : Bool => if b then 1 else 0)).comp (ComputableInDegree.snd encS encBool)).mono
       (d' := 1) (e' := 1) (by omega) (by omega)
   have hr' : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0)) encIn encNat 1 1 :=
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0))
+      encIn encNat 1 1 :=
     (ComputableInDegree.natAdd.comp
       ((ComputableInDegree.natAdd.comp (hr.prod hr)).prod hd)).mono
       (d' := 1) (e' := 1) (by omega) (by omega)
   have hq' : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1 + p.1.2.1) encIn encNat
       1 1 :=
     (ComputableInDegree.natAdd.comp (hq.prod hq)).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hz : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0)) encIn encBool 1 1 :=
-    (ComputableInDegree.natIsZero.comp hb).mono (d' := 1) (e' := 1) (by omega) (by omega)
   have hle : ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
       encIn encBool 1 1 :=
@@ -940,33 +953,41 @@ private theorem divModStep_degree :
     ((ComputableInDegree.natSucc.comp hq').prod
       ((ComputableInDegree.natSub.comp (hr'.prod hb)).mono (d' := 1) (e' := 1) (by omega)
         (by omega))).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hmiss : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      encIn (encProd encNat encNat) 1 1 :=
-    (hq'.prod hr').mono (d' := 1) (e' := 1) (by omega) (by omega)
+  exact hle.ite_le hfit ((hq'.prod hr').mono (d' := 1) (e' := 1) (by omega) (by omega))
+    (by decide) (by decide)
+
+private theorem divModStep_degree :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => BinaryDiv.divModStep p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 := by
+  let encS := encProd encNat (encProd encNat encNat)
+  let encIn := encProd encS encBool
+  have hs : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1) encIn encS 1 1 :=
+    .fst encS encBool
+  have hb : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) encIn encNat 1 1 :=
+    ((ComputableInDegree.fst encNat (encProd encNat encNat)).comp hs).mono
+  have hr : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) encIn encNat 1 1 :=
+    ((ComputableInDegree.snd encNat encNat).comp
+      ((ComputableInDegree.snd encNat (encProd encNat encNat)).comp hs)).mono
+  have hd : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) encIn encNat 1 1 :=
+    ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encNat)
+      (fun b : Bool => if b then 1 else 0)).comp (ComputableInDegree.snd encS encBool)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hr' : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0))
+      encIn encNat 1 1 :=
+    (ComputableInDegree.natAdd.comp
+      ((ComputableInDegree.natAdd.comp (hr.prod hr)).prod hd)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hz : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
+      encIn encBool 1 1 :=
+    (ComputableInDegree.natIsZero.comp hb).mono (d' := 1) (e' := 1) (by omega) (by omega)
   have hzero : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
       encIn (encProd encNat encNat) 1 1 :=
     ((ComputableInDegree.const (encIn := encIn) (0 : ℕ)).prod hr').mono
       (d' := 1) (e' := 1) (by omega) (by omega)
-  have hmid : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) then
-          (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
-        else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      encIn (encProd encNat encNat) 1 1 :=
-    hle.ite_le hfit hmiss (by decide) (by decide)
-  have h : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        if decide (p.1.1 = 0) then ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0)
-        else if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) then
-          (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
-        else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      encIn (encProd encNat encNat) 1 1 :=
-    hz.ite_le hzero hmid (by decide) (by decide)
-  refine h.of_enc_eq fun p => ?_
+  refine (hz.ite_le hzero divModStep_nz_degree (by decide) (by decide)).of_enc_eq fun p => ?_
   by_cases h0 : p.1.1 = 0
   · simp [BinaryDiv.divModStep, h0, two_mul]
   · simp [BinaryDiv.divModStep, h0, two_mul]
@@ -1031,6 +1052,37 @@ private theorem tidySampleList_rew_halting (x out₀ : List Bool) :
     Turing.Cfg.withState, Turing.MultiTapePTM.ofDeterministic, Nat.add_sub_cancel] using
     congrArg Turing.Cfg.state hrew
 
+private theorem tidySampleList_map_eq (x out₀ : List Bool) {OracleState : Type} (s : OracleState) :
+    PMF.map
+      (fun p : Turing.MultiTapeMachine.Config 0 Bool (Unit ⊕ RewindState) Empty x × OracleState =>
+        (p.1.tapes, p.2))
+      ((ProbComp.eval (tidySampleList.runClosedConfigFrom ((x.length + 1) + (x.length + 2))
+        (Turing.MultiTapeMachine.Sequential.left (ofDeterministic (rewindInput Bool))
+          (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))))).map (·, s)) =
+      PMF.map (fun tail =>
+          (Turing.wordsCfg x (none : Option (Unit ⊕ RewindState)) (fun _ => []) (out₀ ++ tail), s))
+        (ProbComp.eval (BitString.sampleList x.length)) := by
+  have hseq := eval_runClosedConfigFrom_seq uniformListMachine (ofDeterministic (rewindInput Bool))
+    (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))
+    (x.length + 1) (x.length + 2)
+    (tidySampleList_seq_halting x out₀) (tidySampleList_rew_halting x out₀)
+  simp only [PMF.map_comp, Function.comp_def, tidySampleList, hseq,
+    UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _), Bind.bind,
+    PMF.map_bind, PMF.bind_map, BitString.eval_sampleList]
+  congr 1 with tail : 1
+  rw [eval_runClosedConfigFrom_ofDeterministic]
+  simp only [PMF.map, PMF.pure_bind]
+  have hrew := Turing.MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
+    Fin.elim0 Fin.elim0 (out₀ ++ tail)
+  simp only [Turing.MultiTapeMachine.Sequential.right, Turing.MultiTapeMachine.Sequential.start,
+    UniformListMachine.config, Turing.Cfg.mapState, Turing.Cfg.withState,
+    Turing.MultiTapePTM.ofDeterministic, Turing.wordsCfg, Nat.add_sub_cancel] at hrew ⊢
+  refine congrArg (PMF.pure ∘ fun t => (t, s)) ?_
+  refine Turing.Cfg.ext (by simp [congrArg Turing.Cfg.state hrew])
+    (by dsimp only; exact congrArg Turing.Cfg.inputPos hrew)
+    (Subsingleton.elim _ _) (Subsingleton.elim _ _)
+    (by dsimp only; exact congrArg Turing.Cfg.output hrew)
+
 /-- `tidySampleList` computes `BitString.sampleList x.length` tidily in `2 * x.length + 3` steps. -/
 theorem tidySampleList_computesTidily (x : List Bool) :
     tidySampleList.ComputesTidily x (2 * x.length + 3)
@@ -1040,62 +1092,31 @@ theorem tidySampleList_computesTidily (x : List Bool) :
   have hcfg : cfg = Turing.MultiTapeMachine.Sequential.left (ofDeterministic (rewindInput Bool))
       (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)) := by
     refine Turing.MultiTapeMachine.Config.ext (htapes.trans ?_) (funext fun op => op.elim)
-    simp only [Turing.wordsCfg, Turing.MultiTapeMachine.Sequential.left,
-      UniformListMachine.config]
+    simp only [Turing.wordsCfg, Turing.MultiTapeMachine.Sequential.left, UniformListMachine.config]
     congr 1 <;> funext i <;> exact Fin.elim0 i
-  rw [show 2 * x.length + 3 = (x.length + 1) + (x.length + 2) by omega, hcfg]
   have hseq := eval_runClosedConfigFrom_seq uniformListMachine (ofDeterministic (rewindInput Bool))
     (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))
     (x.length + 1) (x.length + 2)
     (tidySampleList_seq_halting x out₀) (tidySampleList_rew_halting x out₀)
-  constructor
-  · have hmap : PMF.map
-        (fun p : Turing.MultiTapeMachine.Config 0 Bool (Unit ⊕ RewindState) Empty x ×
-          OracleState => (p.1.tapes, p.2))
-        ((ProbComp.eval (tidySampleList.runClosedConfigFrom ((x.length + 1) + (x.length + 2))
-          (Turing.MultiTapeMachine.Sequential.left (ofDeterministic (rewindInput Bool))
-            (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))))).map (·, s)) =
-        PMF.map (fun f : Turing.MultiTapeMachine.Config 0 Bool (Unit ⊕ RewindState) Empty x =>
-            (f.tapes, s))
-          (ProbComp.eval (tidySampleList.runClosedConfigFrom ((x.length + 1) + (x.length + 2))
-            (Turing.MultiTapeMachine.Sequential.left (ofDeterministic (rewindInput Bool))
-              (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))))) := by
-      simp [PMF.map_comp, Function.comp_def]
-    rw [hmap, tidySampleList, hseq, UniformListMachine.eval_run_config x x.length 0 out₀
-      (Nat.zero_add _)]
-    simp only [Bind.bind, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
-      BitString.eval_sampleList]
-    congr 1 with tail : 1
-    rw [eval_runClosedConfigFrom_ofDeterministic]
-    simp only [PMF.map, PMF.pure_bind]
-    have hrew := Turing.MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
-      Fin.elim0 Fin.elim0 (out₀ ++ tail)
-    simp only [Turing.MultiTapeMachine.Sequential.right,
-      Turing.MultiTapeMachine.Sequential.start, UniformListMachine.config, Turing.Cfg.mapState,
-      Turing.Cfg.withState, Turing.MultiTapePTM.ofDeterministic, Turing.wordsCfg,
-      Nat.add_sub_cancel] at hrew ⊢
-    refine congrArg (PMF.pure ∘ fun t => (t, s)) ?_
-    refine Turing.Cfg.ext (by simp [congrArg Turing.Cfg.state hrew])
-      (by dsimp only; exact congrArg Turing.Cfg.inputPos hrew)
-      (Subsingleton.elim _ _) (Subsingleton.elim _ _)
-      (by dsimp only; exact congrArg Turing.Cfg.output hrew)
-  · intro final hfinal
-    rw [PMF.mem_support_map_iff] at hfinal
-    obtain ⟨f, hf, hfeq⟩ := hfinal
-    rw [tidySampleList, hseq] at hf
-    simp only [Bind.bind, PMF.mem_support_bind_iff] at hf
-    obtain ⟨r, hr, hf'⟩ := hf
-    rw [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] at hr
-    obtain ⟨tail, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
-    simp only [PMF.mem_support_map_iff, eval_runClosedConfigFrom_ofDeterministic,
-      PMF.mem_support_pure_iff, exists_eq_left] at hf'
-    obtain rfl := hf'
-    have hrew := Turing.MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
-      Fin.elim0 Fin.elim0 (out₀ ++ tail)
-    rw [← (Prod.mk.inj hfeq).1]
-    simp [Turing.MultiTapeMachine.Sequential.right, Turing.MultiTapeMachine.Sequential.start,
-      UniformListMachine.config, Turing.Cfg.mapState, Turing.Cfg.withState,
-      Turing.MultiTapePTM.ofDeterministic]
+  rw [show 2 * x.length + 3 = (x.length + 1) + (x.length + 2) by omega, hcfg]
+  refine ⟨by simpa [PMF.map_comp, Function.comp_def] using tidySampleList_map_eq x out₀ s,
+    fun final hfinal => ?_⟩
+  rw [PMF.mem_support_map_iff] at hfinal
+  obtain ⟨f, hf, hfeq⟩ := hfinal
+  rw [tidySampleList, hseq] at hf
+  simp only [Bind.bind, PMF.mem_support_bind_iff] at hf
+  obtain ⟨r, hr, hf'⟩ := hf
+  rw [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] at hr
+  obtain ⟨tail, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
+  simp only [PMF.mem_support_map_iff, eval_runClosedConfigFrom_ofDeterministic,
+    PMF.mem_support_pure_iff, exists_eq_left] at hf'
+  obtain rfl := hf'
+  have hrew := Turing.MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
+    Fin.elim0 Fin.elim0 (out₀ ++ tail)
+  rw [← (Prod.mk.inj hfeq).1]
+  simp [Turing.MultiTapeMachine.Sequential.right, Turing.MultiTapeMachine.Sequential.start,
+    UniformListMachine.config, Turing.Cfg.mapState, Turing.Cfg.withState,
+    Turing.MultiTapePTM.ofDeterministic]
 
 end Degree
 
@@ -1270,6 +1291,39 @@ private theorem fsPack_degree :
       (FiniteState.encoding B.encoding) 1 1 :=
   .of_eq fun _ => rfl
 
+private theorem prod_fs_pc_degree {α : Type} (eα : α ↪ List Bool) :
+    ComputableInDegree (fun q : α × FiniteState B.genericModel r => q.2.pc)
+      (encProd eα (FiniteState.encoding B.encoding)) encNat 1 1 :=
+  ((ComputableInDegree.fst _ _).comp ((fsFields_degree (B := B) (r := r).comp
+    (.snd eα (FiniteState.encoding B.encoding))).mono (d' := 1) (e' := 1)
+      (by omega) (by omega))).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
+private theorem prod_fs_regs_degree {α : Type} (eα : α ↪ List Bool) :
+    ComputableInDegree (fun q : α × FiniteState B.genericModel r => q.2.regs)
+      (encProd eα (FiniteState.encoding B.encoding)) (encPi encNat) 1 1 :=
+  ((ComputableInDegree.fst _ _).comp ((ComputableInDegree.snd _ _).comp
+    ((fsFields_degree (B := B) (r := r).comp (.snd eα (FiniteState.encoding B.encoding))).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)))).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
+private theorem prod_fs_dm_degree {α : Type} (eα : α ↪ List Bool) :
+    ComputableInDegree (fun q : α × FiniteState B.genericModel r => (q.2.default, q.2.memory))
+      (encProd eα (FiniteState.encoding B.encoding))
+      (encProd encNat (SparseMemory.encoding encNat encNat)) 1 1 :=
+  ((ComputableInDegree.snd _ _).comp ((ComputableInDegree.snd _ _).comp
+    ((fsFields_degree (B := B) (r := r).comp (.snd eα (FiniteState.encoding B.encoding))).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)))).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
+private theorem prod_fs_reg_degree {α : Type} (eα : α ↪ List Bool) (src : Fin r) :
+    ComputableInDegree (fun q : α × FiniteState B.genericModel r => q.2.regs src)
+      (encProd eα (FiniteState.encoding B.encoding)) encNat 1 1 :=
+  ((((ComputableInO.pi_apply encNat src).computableInDegree
+    ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl :
+      ComputableInDegree _ _ _ 1 1)).comp (prod_fs_regs_degree eα)).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
 private theorem randBitLenAux_degree (sub : Program B r) (pos : ℕ) :
     ComputableInDegree
       (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => randBitLenAux q.1.1 q.1.2 q.2 sub pos)
@@ -1279,24 +1333,13 @@ private theorem randBitLenAux_degree (sub : Program B r) (pos : ℕ) :
   let encIn := encProd encWP encFS
   have hw : ComputableInDegree (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.1.1)
       encIn encUnary 1 1 :=
-    ((ComputableInDegree.fst encUnary encUnary).comp (ComputableInDegree.fst encWP encFS)).mono
+    ((ComputableInDegree.fst encUnary encUnary).comp (.fst encWP encFS)).mono
       (d' := 1) (e' := 1) (by omega) (by omega)
   have hp : ComputableInDegree (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.1.2)
       encIn encUnary 1 1 :=
-    ((ComputableInDegree.snd encUnary encUnary).comp (ComputableInDegree.fst encWP encFS)).mono
+    ((ComputableInDegree.snd encUnary encUnary).comp (.fst encWP encFS)).mono
       (d' := 1) (e' := 1) (by omega) (by omega)
-  have hfs : ComputableInDegree (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.2)
-      encIn encFS 1 1 := .snd encWP encFS
-  have hfields := (fsFields_degree (B := B) (r := r).comp hfs).mono (d' := 1) (e' := 1)
-    (by omega) (by omega)
-  have hpc : ComputableInDegree (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.2.pc)
-      encIn encNat 1 1 :=
-    ((ComputableInDegree.fst _ _).comp hfields).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hregs : ComputableInDegree
-      (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.2.regs)
-      encIn (encPi encNat) 1 1 :=
-    ((ComputableInDegree.fst _ _).comp ((ComputableInDegree.snd _ _).comp hfields)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hpc := prod_fs_pc_degree (B := B) (r := r) encWP
   induction sub generalizing pos with
   | nil =>
     exact (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).mono
@@ -1304,13 +1347,7 @@ private theorem randBitLenAux_degree (sub : Program B r) (pos : ℕ) :
   | cons instr rest ih =>
     cases instr with
     | rand _ src =>
-      have hreg : ComputableInDegree
-          (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => q.2.regs src)
-          encIn encNat 1 1 :=
-        ((((ComputableInO.pi_apply encNat src).computableInDegree
-          ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl :
-            ComputableInDegree _ _ _ 1 1)).comp hregs).mono
-          (d' := 1) (e' := 1) (by omega) (by omega)
+      have hreg := prod_fs_reg_degree (B := B) (r := r) encWP src
       have hcondEq : ComputableInDegree
           (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => decide (q.2.pc = pos))
           encIn encBool 1 1 :=
@@ -1322,31 +1359,20 @@ private theorem randBitLenAux_degree (sub : Program B r) (pos : ℕ) :
         (fits_degree.comp (hw.prod hreg)).mono (d' := 2) (e' := 1) (by omega) (by omega)
       have hsize : ComputableInDegree
           (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => (q.2.regs src).size)
-          encIn encUnary 1 1 := by
-        have hlu : ComputableInDegree (fun n : ℕ => (encNat n).length) encNat encUnary 1 1 :=
-          (ComputableInO.lengthUnary.comp_enc encNat).computableInDegree
-            ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl
-        refine ((hlu.comp hreg).mono (d' := 1) (e' := 1) (by omega)
-          (by omega)).of_enc_eq fun q => ?_
-        simp [encNat_apply, Nat.size_eq_bits_len]
-      have hsum : ComputableInDegree
-          (fun q : (ℕ × ℕ) × FiniteState B.genericModel r => (q.2.regs src).size + q.1.2)
           encIn encUnary 1 1 :=
-        ComputableInDegree.unaryAdd hsize hp le_rfl le_rfl
+        ((((ComputableInO.lengthUnary.comp_enc encNat).computableInDegree
+          ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl :
+            ComputableInDegree _ _ _ 1 1).comp hreg).mono
+          (d' := 1) (e' := 1) (by omega) (by omega)).of_enc_eq fun q => by
+          simp [encNat_apply, Nat.size_eq_bits_len]
       have hthen : ComputableInDegree
           (fun q : (ℕ × ℕ) × FiniteState B.genericModel r =>
             if decide (Fits q.1.1 (q.2.regs src)) then (q.2.regs src).size + q.1.2 else 0)
           encIn encUnary 2 1 :=
-        ComputableInDegree.ite_le hcondFit hsum (ComputableInDegree.const 0)
-          (by omega) (by omega)
-      have hbranch : ComputableInDegree
-          (fun q : (ℕ × ℕ) × FiniteState B.genericModel r =>
-            if decide (q.2.pc = pos) then
-              if decide (Fits q.1.1 (q.2.regs src)) then (q.2.regs src).size + q.1.2 else 0
-            else randBitLenAux q.1.1 q.1.2 q.2 rest (pos + 1))
-          encIn encUnary 2 1 :=
-        ComputableInDegree.ite_le hcondEq hthen (ih (pos + 1)) (by omega) (by omega)
-      exact hbranch.of_enc_eq fun q => by simp [randBitLenAux]
+        ComputableInDegree.ite_le hcondFit (ComputableInDegree.unaryAdd hsize hp le_rfl le_rfl)
+          (ComputableInDegree.const 0) (by omega) (by omega)
+      exact (ComputableInDegree.ite_le hcondEq hthen (ih (pos + 1)) (by omega) (by omega)).of_enc_eq
+        fun q => by simp [randBitLenAux]
     | op _ | jump _ | branch _ _ | halt _ => exact ih (pos + 1)
 
 private theorem optionElim_zero_degree {α₁ α₂ : Type} {e₁ : α₁ ↪ List Bool}
@@ -1444,28 +1470,10 @@ private theorem randStepBranch_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
       q.1.2) encIn encBits 1 1 :=
     ((ComputableInDegree.snd encWP encBits).comp hwpl).mono (d' := 1) (e' := 1)
       (by omega) (by omega)
-  have hfields := (fsFields_degree (B := B) (r := r).comp
-    (ComputableInDegree.snd encWPL encFS)).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hpc : ComputableInDegree (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r =>
-      q.2.pc) encIn encNat 1 1 :=
-    ((ComputableInDegree.fst _ _).comp hfields).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hregs : ComputableInDegree
-      (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r => q.2.regs)
-      encIn (encPi encNat) 1 1 :=
-    ((ComputableInDegree.fst _ _).comp ((ComputableInDegree.snd _ _).comp hfields)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  have hdm : ComputableInDegree
-      (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r => (q.2.default, q.2.memory))
-      encIn (encProd encNat (SparseMemory.encoding encNat encNat)) 1 1 :=
-    ((ComputableInDegree.snd _ _).comp ((ComputableInDegree.snd _ _).comp hfields)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  have hreg : ComputableInDegree
-      (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r => q.2.regs src)
-      encIn encNat 1 1 :=
-    ((((ComputableInO.pi_apply encNat src).computableInDegree
-      ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl :
-        ComputableInDegree _ _ _ 1 1)).comp hregs).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hpc := prod_fs_pc_degree (B := B) (r := r) encWPL
+  have hregs := prod_fs_regs_degree (B := B) (r := r) encWPL
+  have hdm := prod_fs_dm_degree (B := B) (r := r) encWPL
+  have hreg := prod_fs_reg_degree (B := B) (r := r) encWPL src
   have hcondFit : ComputableInDegree
       (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r =>
         decide (Fits q.1.1.1 (q.2.regs src)))
@@ -1475,10 +1483,8 @@ private theorem randStepBranch_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
       (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r =>
         BitString.binaryValue q.1.2 % (q.2.regs src + 1))
       encIn encNat 2 1 :=
-    (binaryMod_degree.comp
-      ((binaryValue_degree.comp hbits).prod
-        ((ComputableInDegree.natSucc.comp hreg).mono
-          (d' := 1) (e' := 1) (by omega) (by omega)))).mono
+    (binaryMod_degree.comp ((binaryValue_degree.comp hbits).prod
+      ((ComputableInDegree.natSucc.comp hreg).mono (d' := 1) (e' := 1) (by omega) (by omega)))).mono
       (d' := 2) (e' := 1) (by omega) (by omega)
   have hupd : ComputableInDegree
       (fun q : ((ℕ × ℕ) × List Bool) × FiniteState B.genericModel r =>
@@ -1549,6 +1555,65 @@ private theorem randStepAux_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (he
         (by omega) (by omega)).of_enc_eq fun q => by simp [randStepAux]
     | op _ | jump _ | branch _ _ | halt _ => exact ih (pos + 1)
 
+private theorem loopStepNextCfg_body_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
+    (p : Program B r) (hdet : ComputableInDegree
+      (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
+      (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
+    ComputableInDegree
+      (fun q : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r) =>
+        q.2.1.elim (randStepAux q.1.1.2.1.1 p q.2.2 q.1.2 p 0) (fun v => some (some v, q.2.2)))
+      (encProd (encProd (loopStateEnc B r) encBits)
+        (encProd (encSilentOption encNat) (FiniteState.encoding B.encoding)))
+      (FiniteRandCfg.encoding B r) D e := by
+  let encL := loopStateEnc B r
+  let encWP := encProd encUnary encUnary
+  let encFS := FiniteState.encoding (r := r) B.encoding
+  let encPair := encProd (encSilentOption encNat) encFS
+  let encIn := encProd encL encBits
+  let encInP := encProd encIn encPair
+  have hr1 : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.1) encInP encIn 1 1 := .fst encIn encPair
+  have hr2 : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.2) encInP encPair 1 1 := .snd encIn encPair
+  have hopt : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.2.1)
+      encInP (encSilentOption encNat) 1 1 :=
+    ((ComputableInDegree.fst (encSilentOption encNat) encFS).comp hr2).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hrfs : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.2.2) encInP encFS 1 1 :=
+    ((ComputableInDegree.snd (encSilentOption encNat) encFS).comp hr2).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hrwp : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.1.1.2.1) encInP encWP 1 1 :=
+    ((ComputableInDegree.fst encWP (FiniteRandCfg.encoding B r)).comp
+      ((ComputableInDegree.snd encNat _).comp
+        ((ComputableInDegree.fst encL encBits).comp hr1))).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  have hrbits : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
+      (Option ℕ × FiniteState B.genericModel r) => q.1.2) encInP encBits 1 1 :=
+    ((ComputableInDegree.snd encL encBits).comp hr1).mono (d' := 1) (e' := 1) (by omega)
+      (by omega)
+  have hnone : ComputableInDegree
+      (fun q : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r) =>
+        randStepAux q.1.1.2.1.1 p q.2.2 q.1.2 p 0)
+      encInP (FiniteRandCfg.encoding B r) D e :=
+    ((randStepAux_degree hD he heD p hdet p 0).comp ((hrwp.prod hrbits).prod hrfs)).mono
+      (d' := D) (e' := e) (by simp only [Nat.max_self]; omega) (by simp only [Nat.max_self]; omega)
+  have hsome : ComputableInDegree
+      (fun q : ((LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r)) × ℕ =>
+        some (some q.2, q.1.2.2))
+      (encProd encInP encNat) (FiniteRandCfg.encoding B r) 1 1 :=
+    (ComputableInDegree.optionSome (enc₁ := encProd (encSilentOption encNat) encFS).comp
+      ((ComputableInDegree.optionSome (enc₁ := encNat).comp
+        (ComputableInDegree.snd encInP encNat)).prod
+        (hrfs.comp (ComputableInDegree.fst encInP encNat)))).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  exact (ComputableInDegree.optionElim_le
+    (body := fun (q : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r))
+        (v : ℕ) => some (some v, q.2.2))
+    hopt hnone hsome (by omega) (by omega)).of_enc_eq fun q => by cases q.2.1 <;> rfl
+
 private theorem loopStepNextCfg_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
     (p : Program B r) (hdet : ComputableInDegree
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
@@ -1558,66 +1623,17 @@ private theorem loopStepNextCfg_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
       (encProd (loopStateEnc B r) encBits) (FiniteRandCfg.encoding B r) D e := by
   let encL := loopStateEnc B r
   let encWP := encProd encUnary encUnary
-  let encFS := FiniteState.encoding (r := r) B.encoding
-  let encPair := encProd (encSilentOption encNat) encFS
   let encIn := encProd encL encBits
-  let encInP := encProd encIn encPair
   have hcfg : ComputableInDegree (fun q : LoopState B r × List Bool => q.1.2.2)
       encIn (FiniteRandCfg.encoding B r) 1 1 :=
     ((ComputableInDegree.snd encWP (FiniteRandCfg.encoding B r)).comp
       ((ComputableInDegree.snd encNat _).comp (.fst encL encBits))).mono
       (d' := 1) (e' := 1) (by omega) (by omega)
-  have hbody : ComputableInDegree
-      (fun r : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r) =>
-        r.2.1.elim (randStepAux r.1.1.2.1.1 p r.2.2 r.1.2 p 0) (fun v => some (some v, r.2.2)))
-      encInP (FiniteRandCfg.encoding B r) D e := by
-    have hr1 : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.1) encInP encIn 1 1 := .fst encIn encPair
-    have hr2 : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.2) encInP encPair 1 1 := .snd encIn encPair
-    have hopt : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.2.1)
-        encInP (encSilentOption encNat) 1 1 :=
-      ((ComputableInDegree.fst (encSilentOption encNat) encFS).comp hr2).mono
-        (d' := 1) (e' := 1) (by omega) (by omega)
-    have hrfs : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.2.2) encInP encFS 1 1 :=
-      ((ComputableInDegree.snd (encSilentOption encNat) encFS).comp hr2).mono
-        (d' := 1) (e' := 1) (by omega) (by omega)
-    have hrwp : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.1.1.2.1) encInP encWP 1 1 :=
-      ((ComputableInDegree.fst encWP (FiniteRandCfg.encoding B r)).comp
-        ((ComputableInDegree.snd encNat _).comp
-          ((ComputableInDegree.fst encL encBits).comp hr1))).mono
-        (d' := 1) (e' := 1) (by omega) (by omega)
-    have hrbits : ComputableInDegree (fun q : (LoopState B r × List Bool) ×
-        (Option ℕ × FiniteState B.genericModel r) => q.1.2) encInP encBits 1 1 :=
-      ((ComputableInDegree.snd encL encBits).comp hr1).mono (d' := 1) (e' := 1) (by omega)
-        (by omega)
-    have hnone : ComputableInDegree
-        (fun q : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r) =>
-          randStepAux q.1.1.2.1.1 p q.2.2 q.1.2 p 0)
-        encInP (FiniteRandCfg.encoding B r) D e :=
-      ((randStepAux_degree hD he heD p hdet p 0).comp ((hrwp.prod hrbits).prod hrfs)).mono
-        (d' := D) (e' := e)
-        (by simp only [Nat.max_self]; omega) (by simp only [Nat.max_self]; omega)
-    have hsome : ComputableInDegree
-        (fun q : ((LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r)) × ℕ =>
-          some (some q.2, q.1.2.2))
-        (encProd encInP encNat) (FiniteRandCfg.encoding B r) 1 1 :=
-      (ComputableInDegree.optionSome (enc₁ := encProd (encSilentOption encNat) encFS).comp
-        ((ComputableInDegree.optionSome (enc₁ := encNat).comp
-          (ComputableInDegree.snd encInP encNat)).prod
-          (hrfs.comp (ComputableInDegree.fst encInP encNat)))).mono
-        (d' := 1) (e' := 1) (by omega) (by omega)
-    exact (ComputableInDegree.optionElim_le
-      (body := fun (q : (LoopState B r × List Bool) × (Option ℕ × FiniteState B.genericModel r))
-          (v : ℕ) => some (some v, q.2.2))
-      hopt hnone hsome (by omega) (by omega)).of_enc_eq fun q => by cases q.2.1 <;> rfl
   exact (ComputableInDegree.optionElim_le
     (body := fun (q : LoopState B r × List Bool) (p' : Option ℕ × FiniteState B.genericModel r) =>
       p'.1.elim (randStepAux q.1.2.1.1 p p'.2 q.2 p 0) (fun v => some (some v, p'.2)))
-    hcfg (ComputableInDegree.const none) hbody (by simp only [one_mul, Nat.max_self]; omega)
+    hcfg (ComputableInDegree.const none) (loopStepNextCfg_body_degree hD he heD p hdet)
+    (by simp only [one_mul, Nat.max_self]; omega)
     (by simp only [one_mul, Nat.max_self]; omega)).of_enc_eq fun q => by
     rcases q with ⟨⟨c, ⟨w, prec⟩, _ | ⟨_ | v, fs⟩⟩, bits⟩ <;> simp [stepNextCfg]
 
@@ -1771,6 +1787,66 @@ private theorem loopStep_sample_phase {kF kLen : ℕ} {SF SLen : Type}
   change cF * X ^ D + (5 * cLen + 14) * X ^ D ≤ (cF + 5 * cLen + 15) * X ^ D
   nlinarith [Nat.one_le_pow D X hXpos]
 
+private theorem loopStep_round_mem_le {w prec L b : ℕ} (s : LoopState B r)
+    (hsL : (loopStateEnc B r s).length ≤ L) (hbLe : b ≤ w + prec)
+    {OracleState : Type} {st st' : OracleState} {word : List Bool}
+    {oracle : Empty × List Bool → StateT OracleState PMF (List Bool)}
+    (ha : (word, st') ∈ ((ProbOracleComp.sample ((fun bits => delimit (loopStateEnc B r s) ++ bits)
+      <$> BitString.sampleList b)).runWith oracle st).support) :
+    (encBits word).length ≤ 2 * L + w + prec + 1 := by
+  rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
+  obtain ⟨w1, hw1, hfeq⟩ := ha
+  obtain ⟨rfl, _⟩ := Prod.mk.inj hfeq
+  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
+  obtain ⟨bits, hbits, rfl⟩ := hw1
+  change bits ∈ (BitString.sampleList b).support at hbits
+  rw [← ProbComp.support_eval, BitString.eval_sampleList,
+    BitString.mem_support_uniformList_iff] at hbits
+  have hdlen : (delimit (loopStateEnc B r s)).length = 2 * (loopStateEnc B r s).length + 1 := by
+    simp [Cslib.Encoding.length_delimit]
+  simp only [encBits_apply, List.length_append, hdlen]
+  omega
+
+private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
+    {tmNext : Turing.MultiTapeTM kNext Bool SNext} {cNext D w prec L b : ℕ} {p : Program B r}
+    (hNext : ∀ q : LoopState B r × List Bool,
+      tmNext.ComputesTidilyInTimeAndSpace (encProd (loopStateEnc B r) encBits q)
+        (nextLoopWord q.1.2.1.1 p q)
+        (cNext * ((encProd (loopStateEnc B r) encBits q).length + 1) ^ D)
+        (cNext * ((encProd (loopStateEnc B r) encBits q).length + 1) ^ D))
+    (s : LoopState B r) (hsL : (loopStateEnc B r s).length ≤ L) (hbLe : b ≤ w + prec)
+    {OracleState : Type} {st st' : OracleState} {word : List Bool}
+    {oracle : Empty × List Bool → StateT OracleState PMF (List Bool)}
+    (ha : (word, st') ∈ ((ProbOracleComp.sample ((fun bits => delimit (loopStateEnc B r s) ++ bits)
+      <$> BitString.sampleList b)).runWith oracle st).support) :
+    (ofDeterministic (Oracle := Empty) tmNext).ComputesTidily (encBits word)
+      (cNext * 2 ^ D * (L + w + prec + 1) ^ D)
+      (pure (nextLoopWord s.2.1.1 p (s, word.drop (delimit (loopStateEnc B r s)).length))) := by
+  rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
+  obtain ⟨w1, hw1, hfeq⟩ := ha
+  obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
+  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
+  obtain ⟨bits, hbits, hbeq⟩ := hw1
+  rw [hw1_eq] at hbeq
+  change bits ∈ (BitString.sampleList b).support at hbits
+  rw [← ProbComp.support_eval, BitString.eval_sampleList,
+    BitString.mem_support_uniformList_iff] at hbits
+  have hword : encBits word = encProd (loopStateEnc B r) encBits (s, bits) := by
+    rw [encBits_apply, ← hbeq]; rfl
+  have hwl :
+      (encProd (loopStateEnc B r) encBits (s, bits)).length + 1 ≤ 2 * (L + w + prec + 1) := by
+    rw [length_encProd, encBits_apply]
+    dsimp only
+    omega
+  have hdrop : word.drop (delimit (loopStateEnc B r s)).length = bits := by
+    rw [← hbeq]; exact List.drop_left
+  rw [hword, hdrop]
+  refine (ComputesTidily.of_deterministic (Operation := Empty) (hNext (s, bits))).mono ?_
+  have hp : ((encProd (loopStateEnc B r) encBits (s, bits)).length + 1) ^ D ≤
+      (2 * (L + w + prec + 1)) ^ D := Nat.pow_le_pow_left hwl D
+  rw [mul_pow] at hp
+  simpa only [mul_assoc] using Nat.mul_le_mul_left cNext hp
+
 private theorem loopStep_round {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     {tmF : Turing.MultiTapeTM kF Bool SF} {tmLen : Turing.MultiTapeTM kLen Bool SLen}
     {tmNext : Turing.MultiTapeTM kNext Bool SNext} {cF cLen cNext : ℕ} {D : ℕ} (hD : 3 ≤ D)
@@ -1813,43 +1889,8 @@ private theorem loopStep_round {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     (t₂ := cNext * 2 ^ D * X ^ D) (l := 2 * L + w + prec + 1)
     (prog₂ := fun word =>
       pure (nextLoopWord s.2.1.1 p (s, word.drop (delimit (loopStateEnc B r s)).length))) true
-    (fun _ oracle st a st' ha => by
-      rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
-      obtain ⟨w1, hw1, hfeq⟩ := ha
-      obtain ⟨rfl, _⟩ := Prod.mk.inj hfeq
-      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-      obtain ⟨bits, hbits, rfl⟩ := hw1
-      change bits ∈ (BitString.sampleList b).support at hbits
-      rw [← ProbComp.support_eval, BitString.eval_sampleList,
-        BitString.mem_support_uniformList_iff] at hbits
-      have hdlen : (delimit (loopStateEnc B r s)).length = 2 * (loopStateEnc B r s).length + 1 := by
-        simp [Cslib.Encoding.length_delimit]
-      simp only [encBits_apply, List.length_append, hdlen]
-      omega)
-    (fun word _ oracle st st' ha => by
-      rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
-      obtain ⟨w1, hw1, hfeq⟩ := ha
-      obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
-      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-      obtain ⟨bits, hbits, hbeq⟩ := hw1
-      rw [hw1_eq] at hbeq
-      change bits ∈ (BitString.sampleList b).support at hbits
-      rw [← ProbComp.support_eval, BitString.eval_sampleList,
-        BitString.mem_support_uniformList_iff] at hbits
-      have hword : encBits word = encProd (loopStateEnc B r) encBits (s, bits) := by
-        rw [encBits_apply, ← hbeq]; rfl
-      have hwl : (encProd (loopStateEnc B r) encBits (s, bits)).length + 1 ≤ 2 * X := by
-        rw [length_encProd, encBits_apply]
-        dsimp only [X]
-        omega
-      have hdrop : word.drop (delimit (loopStateEnc B r s)).length = bits := by
-        rw [← hbeq]; exact List.drop_left
-      rw [hword, hdrop]
-      refine (ComputesTidily.of_deterministic (Operation := Empty) (hNext (s, bits))).mono ?_
-      have hp : ((encProd (loopStateEnc B r) encBits (s, bits)).length + 1) ^ D ≤ (2 * X) ^ D :=
-        Nat.pow_le_pow_left hwl D
-      rw [mul_pow] at hp
-      simpa only [mul_assoc] using Nat.mul_le_mul_left cNext hp)
+    (fun _ _ _ _ _ ha => loopStep_round_mem_le s hsL hbLe ha)
+    (fun _ _ _ _ _ ha => loopStep_round_next_tidy hNext s hsL hbLe ha)
   have hmNext : stepM.ComputesTidily (loopStateEnc B r s)
       ((cF + 5 * cLen + 15 + cNext * 2 ^ D + 17) * X ^ D)
       ((ProbOracleComp.sample (BitString.sampleList b)) >>= fun bits =>
@@ -1893,6 +1934,34 @@ private theorem iterate_wordStep_eq (w prec : ℕ) (p : Program B r) :
         unfold runRandSim at ih
         simpa [nextLoopWord] using ih)
 
+private theorem loopInvariant_step {w prec T E n : ℕ} (p : Program B r) (hn : n < T)
+    {word w' : List Bool}
+    (hinv : loopInvariant (B := B) (r := r) w prec T (labelBound p.toGeneric) E n word)
+    {OracleState : Type} {st st' : OracleState}
+    {oracle : Empty × List Bool → StateT OracleState PMF (List Bool)}
+    (hw' : (w', st') ∈ ((wordStep p word).runWith oracle st).support) :
+    loopInvariant (B := B) (r := r) w prec T (labelBound p.toGeneric) E (n + 1) w' ∧ w' ≠ [] := by
+  rcases hinv with ⟨cfg, rfl, hcfg⟩
+  rw [wordStep_of_enc] at hw'
+  have hne : T - n ≠ 0 := by omega
+  simp only [hne, ↓reduceIte, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hw'
+  obtain ⟨w1, hw1, hfeq⟩ := hw'
+  obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
+  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
+  obtain ⟨bits, hbits, hbeq⟩ := hw1
+  rw [hw1_eq] at hbeq
+  have hsub : T - n - 1 = T - (n + 1) := by omega
+  have hmem : stepNextCfg w p cfg bits ∈ (stepRandSim w prec p cfg).support := by
+    rw [stepRandSim_eq_map_sampleList]
+    exact OracleComp.mem_supportWith_map_iff.mpr ⟨bits, hbits, rfl⟩
+  refine ⟨⟨stepNextCfg w p cfg bits, by rw [← hbeq, hsub], ?_⟩, ?_⟩
+  · simpa only [Nat.add_assoc] using stepRandSim_boundedIn hcfg hmem
+  · intro heq
+    rw [heq] at hbeq
+    have hlen := congrArg List.length hbeq
+    simp only [loopStateEnc, length_encProd, List.length_nil] at hlen
+    omega
+
 private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     {tmF : Turing.MultiTapeTM kF Bool SF} {tmLen : Turing.MultiTapeTM kLen Bool SLen}
     {tmNext : Turing.MultiTapeTM kNext Bool SNext} {cF cL cN D : ℕ} (hD : 3 ≤ D) (p : Program B r)
@@ -1934,27 +2003,7 @@ private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Ty
       rcases hinv with ⟨cfg, rfl, hcfg⟩
       exact loopStep_round hD hF hLen hNext (T - n, ((w, prec), cfg))
         (hL n hn.le _ ⟨cfg, rfl, hcfg⟩) rfl)
-    (fun n hn _ hinv OracleState oracle st st' w' hw' => by
-      rcases hinv with ⟨cfg, rfl, hcfg⟩
-      rw [wordStep_of_enc] at hw'
-      have hne : T - n ≠ 0 := by omega
-      simp only [hne, ↓reduceIte, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hw'
-      obtain ⟨w1, hw1, hfeq⟩ := hw'
-      obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
-      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-      obtain ⟨bits, hbits, hbeq⟩ := hw1
-      rw [hw1_eq] at hbeq
-      have hsub : T - n - 1 = T - (n + 1) := by omega
-      have hmem : stepNextCfg w p cfg bits ∈ (stepRandSim w prec p cfg).support := by
-        rw [stepRandSim_eq_map_sampleList]
-        exact OracleComp.mem_supportWith_map_iff.mpr ⟨bits, hbits, rfl⟩
-      refine ⟨⟨stepNextCfg w p cfg bits, by rw [← hbeq, hsub], ?_⟩, ?_⟩
-      · simpa only [Nat.add_assoc] using stepRandSim_boundedIn hcfg hmem
-      · intro heq
-        rw [heq] at hbeq
-        have hlen := congrArg List.length hbeq
-        simp only [loopStateEnc, length_encProd, List.length_nil] at hlen
-        omega)
+    (fun _ hn _ hinv _ _ _ _ _ hw' => loopInvariant_step p hn hinv hw')
     (fun _ hinv => by
       rcases hinv with ⟨cfg, rfl, hcfg⟩
       have h0 : wordStep p (loopStateEnc B r (T - T, ((w, prec), cfg))) = pure [] := by

@@ -662,6 +662,20 @@ section Dyadic
 
 variable {B : Basis} {r : ℕ} {α γ : Type} {encIn : α ↪ List Bool} {encOut : γ ↪ List Bool}
 
+private theorem eval_dyadic_map_eq {w T : ℕ} {p : Program B r} {words : List ℕ}
+    {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
+    (hden : ∀ cfg : FiniteRandCfg B r, f cfg.denote = ext cfg)
+    (hdyadic : RandDyadicBounds w p (State.init words) T) :
+    ProbComp.eval (ext <$> runRandSim w 0 p T (some (none, initState B r words))) =
+      ProbComp.eval (f <$> runRand w p T (.running (State.init words))) := by
+  have h2 := eval_runRandSim_zero_eq_evalRand (B := B) (r := r) (w := w) (T := T)
+    (p := p) (cfg := some (none, initState B r words))
+    (s := State.init words) (by simp [FiniteRandCfg.denote]) hdyadic
+  dsimp only [evalRand] at h2
+  rw [ProbComp.eval_map, ProbComp.eval_map]
+  have hm := congrArg (PMF.map f) h2
+  rwa [PMF.map_comp, show f ∘ FiniteRandCfg.denote = ext from funext hden] at hm
+
 /-- **Exact dyadic fair-coin simulation (`ComputesInTimeOn`).** When every `unifFin n` range
 executed along `runRand` satisfies `IsDyadicBound n` (`∃ k, n + 1 = 2 ^ k`), setting `prec = 0`
 realizes `f <$> runRand ...` identically on a fair-coin Turing machine. -/
@@ -685,22 +699,14 @@ theorem computesInTimeOn_of_dyadic_of_hasDegree
     (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
   obtain ⟨C, hcomp⟩ := runRandSim_computesInTimeOn_of_hasDegree (p := p) hN hwidth hwords hsteps
     hprec hfits hext
-  refine ⟨2 * C, (hcomp.congr fun a => ?_).mono fun a => ?_⟩
-  · have h2 := eval_runRandSim_zero_eq_evalRand (B := B) (r := r) (w := width a) (T := steps a)
-      (p := p) (cfg := some (none, initState B r (words a)))
-      (s := State.init (words a)) (by simp [FiniteRandCfg.denote]) (hdyadic a)
-    dsimp only [evalRand] at h2
-    rw [ProbComp.eval_map, ProbComp.eval_map]
-    have hm := congrArg (PMF.map f) h2
-    rw [PMF.map_comp, show f ∘ FiniteRandCfg.denote = ext from funext hden] at hm
-    exact hm
-  · have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
-        (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ max 3 d ≤
-        2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
-          (((words a).length + steps a + 1) * (width a + 1) + 1) ^ max 3 d) := by
-      simp only [Nat.add_zero]
-      omega
-    exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
+  refine ⟨2 * C, (hcomp.congr fun a => eval_dyadic_map_eq hden (hdyadic a)).mono fun a => ?_⟩
+  have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
+      (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ max 3 d ≤
+      2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
+        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ max 3 d) := by
+    simp only [Nat.add_zero]
+    omega
+  exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
 
 /-- Exact dyadic simulation projecting the totalized scalar output `RandCfg.outputD`. -/
 theorem computesInTimeOn_outputD_of_dyadic_of_hasDegree
@@ -811,22 +817,14 @@ theorem computesInTimeOn_of_dyadic_of_polyTime
     (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
   obtain ⟨D, hD, C, hcomp⟩ :=
     runRandSim_computesInTimeOn_of_polyTime (p := p) hop hwidth hwords hsteps hprec hfits hext
-  refine ⟨D, hD, 2 * C, (hcomp.congr fun a => ?_).mono fun a => ?_⟩
-  · have h2 := eval_runRandSim_zero_eq_evalRand (B := B) (r := r) (w := width a) (T := steps a)
-      (p := p) (cfg := some (none, initState B r (words a)))
-      (s := State.init (words a)) (by simp [FiniteRandCfg.denote]) (hdyadic a)
-    dsimp only [evalRand] at h2
-    rw [ProbComp.eval_map, ProbComp.eval_map]
-    have hm := congrArg (PMF.map f) h2
-    rw [PMF.map_comp, show f ∘ FiniteRandCfg.denote = ext from funext hden] at hm
-    exact hm
-  · have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
-        (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ D ≤
-        2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
-          (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D) := by
-      simp only [Nat.add_zero]
-      omega
-    exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
+  refine ⟨D, hD, 2 * C, (hcomp.congr fun a => eval_dyadic_map_eq hden (hdyadic a)).mono fun a => ?_⟩
+  have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
+      (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ D ≤
+      2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
+        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D) := by
+    simp only [Nat.add_zero]
+    omega
+  exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
 
 /-- Uniform strict `IsPPTOn` for exact dyadic randomized word-RAM programs when `width`, `words`,
 `steps`, and schedule bounds `Tw`, `Te`, `Ts` are polynomially bounded in `|encIn a|`. -/
