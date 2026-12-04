@@ -72,35 +72,30 @@ private theorem exists_parityDiagonalCount_mem_SharpTIME {g : ℕ → ℕ} (hg :
       HaltsWithin check (ticks x) c ∧ branchCount check verdict (ticks x) c =
         (decision x v).toNat := by
     intro small c
-    have skip (h : shortDesc (undelimit x) ≠ true ∨ J x = 0) :
-        HaltsWithin check (ticks x) c ∧ branchCount check verdict (ticks x) c = 0 := by
+    by_cases active : shortDesc (undelimit x) = true ∧ 0 < J x
+    · obtain ⟨hshort, hJ⟩ := active
+      let d := decodeDesc (undelimit (undelimit x))
+      obtain ⟨hr, hlive, hcomplete, hwords⟩ := parityVerifierCfg_ready 1 timed reset reserve
+        (fun i => (hfresh i).2) g overhead x hshort hJ
+      obtain ⟨hclock, hhalt, hcount⟩ := hchecked small d (peekWord none) 0 (J x)
+        hr hJ rfl hlive hcomplete hwords
+      have hle := (hclock.trans (hpay (undelimit x) (g x.length) hJ)).trans
+        (Nat.le_add_right _ 3)
+      refine ⟨hhalt.mono hle, ?_⟩
+      rw [hhalt.branchCount_eq hle verdict]
+      simpa [verdict, decision, hshort, Bool.toNat, Bool.cond_eq_ite, d] using hcount
+    · have hskip : shortDesc (undelimit x) ≠ true ∨ J x = 0 := by
+        exact (not_and_or.mp active).imp_right Nat.eq_zero_of_not_pos
       have hblank : small.workTapeSymbols ports.completed = none := by
         rw [show ports.completed = timed.clock 4 from reset.verdictTapes_completed ..]
         exact parityVerifierCfg_completion 1 timed reserve (fun i => (hfresh i).2.2.1) g overhead x
       have hm := checkedTranscript_inactive body hbody (timed.clock 3) ports small
-        (parityVerifierCfg_inactive 1 timed reserve g overhead x h) hblank rfl
+        (parityVerifierCfg_inactive 1 timed reserve g overhead x hskip) hblank rfl
       have ht : 3 ≤ ticks x := Nat.le_add_left _ _
-      exact ⟨hm.1.mono ht, (hm.1.branchCount_eq ht verdict).trans hm.2⟩
-    by_cases hshort : shortDesc (undelimit x) = true
-    · by_cases hJ : 0 < J x
-      · let d := decodeDesc (undelimit (undelimit x))
-        obtain ⟨hr, hlive, hcomplete, hwords⟩ := parityVerifierCfg_ready 1 timed reset reserve
-          (fun i => (hfresh i).2) g overhead x hshort hJ
-        obtain ⟨hclock, hhalt, hcount⟩ := hchecked small d (peekWord none) 0 (J x)
-          hr hJ rfl hlive hcomplete hwords
-        have ht := hclock.trans (hpay (undelimit x) (g x.length) hJ)
-        have hle : J x * (clock d + 1) + 1 +
-            (J x + 1) * checkTranscriptClock (descLen d + 2) d.tapes 1 ≤ ticks x :=
-          ht.trans (Nat.le_add_right _ _)
-        refine ⟨hhalt.mono hle, ?_⟩
-        rw [hhalt.branchCount_eq hle verdict]
-        simpa [verdict, decision, hshort, Bool.toNat, Bool.cond_eq_ite, d] using hcount
-      · have hz : J x = 0 := Nat.eq_zero_of_not_pos hJ
-        refine (skip (Or.inr hz)).imp_right fun h => ?_
-        simpa [decision, hshort, hz, not_acceptsBinaryTranscript_zero] using h
-    · refine (skip (Or.inl hshort)).imp_right fun h => ?_
-      have hn : shortDesc (undelimit x) = false := Bool.eq_false_of_not_eq_true hshort
-      simpa [decision, hn] using h
+      refine ⟨hm.1.mono ht, (hm.1.branchCount_eq ht verdict).trans (hm.2.trans ?_)⟩
+      rcases hskip with hshort | hzero
+      · simp [decision, Bool.eq_false_of_not_eq_true hshort]
+      · simp [decision, hzero, not_acceptsBinaryTranscript_zero]
   obtain ⟨scratch, C, prepTime, P, hP, prep, hprep, hprepares⟩ :=
     exists_parityPrepared timed reserve hg hover
   let mount := parityVerifierTapes K scratch
@@ -196,10 +191,7 @@ public theorem ParityTIME_ssubset_ParityTIME_of_isLittleO {f g : ℕ → ℕ}
   have hev : ∀ᶠ n in atTop, n + f n ≤ g n := by
     filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp hfg 1] with n hn
     simpa only [Real.norm_natCast, Nat.cast_one, one_mul, Nat.cast_le] using hn
-  have heF : ∀ᶠ n in atTop, f n ≤ g n := hev.mono fun n h => (Nat.le_add_left _ _).trans h
-  have heN : ∀ᶠ n in atTop, n ≤ g n := hev.mono fun n h => (Nat.le_add_right _ _).trans h
-  obtain ⟨Af, hAf⟩ := Nat.exists_le_mul_add_of_eventually_le heF
-  obtain ⟨B, hB⟩ := Nat.exists_le_mul_add_of_eventually_le heN
+  obtain ⟨B, hB⟩ := Nat.exists_le_mul_add_of_eventually_le hev
   obtain ⟨overhead, hcount⟩ := exists_parityDiagonalCount_mem_SharpTIME hg
   let budget (e n : ℕ) := g n / (overhead e + 1)
   let cert (e n : ℕ) := budget e n / (e + 1)
@@ -215,7 +207,8 @@ public theorem ParityTIME_ssubset_ParityTIME_of_isLittleO {f g : ℕ → ℕ}
     exact compl_mem_ParityTIME h
   refine ⟨?_, fun hsub => ?_⟩
   · rintro A ⟨count, hcount, hA⟩
-    exact ⟨count, SharpTIME_mono_of_le_mul_add hAf hcount, hA⟩
+    exact ⟨count, SharpTIME_mono_of_le_mul_add
+      (fun n => (Nat.le_add_left _ _).trans (hB n)) hcount, hA⟩
   · exact (parityDiagonal_div_notMem_ParityTIME_of_isLittleO overhead hfg) (hsub hD)
 
 end Cslib.Complexity
