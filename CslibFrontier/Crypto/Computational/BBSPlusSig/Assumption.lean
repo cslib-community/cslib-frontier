@@ -114,8 +114,10 @@ probability in `qsdhGame` is negligible.
 
 This predicate is novel to this library; it captures the standard algebraic `(q + 1)`-SDH assumption
 in asymmetric pairing groups relative to arbitrary setup distributions `setup : ℕ → PMF P.G₀.Desc`,
-is stronger than `CDH` and `DiscreteLog` (taking `qBound = 0`), and is plausible in the generic
-bilinear group model. -/
+and is motivated by generic bilinear group arguments. Taking `qBound = 0` supplies the challenge
+`(d, x • g₁, [g₀, x • g₀])` while still requiring an inverse-exponent witness `(e, A)` with
+`x + e ≠ 0` and `(x + e) • A = g₀`; this library does not prove an implication between `QSDHHard`
+and `CDH` or `DiscreteLog`. -/
 @[expose] def QSDHHard (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   ∀ qBound : ℕ → P.G₀.Desc → ℕ,
     ComputableInPolyTime (fun p : ℕ × P.G₀.Desc => qBound p.1 p.2)
