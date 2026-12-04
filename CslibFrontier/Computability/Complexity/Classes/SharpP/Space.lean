@@ -67,14 +67,16 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- One round of the streaming count of the certificates that `V` accepts: test the current
 certificate, add the verdict to the accumulator and advance the binary counter. -/
 def acceptCountStep (V : α × List Bool → Bool) (s : α × List Bool × ℕ) : α × List Bool × ℕ :=
-  (s.1, increment s.2.1, s.2.2 + if V (s.1, s.2.1) then 1 else 0)
+  let ⟨a, w, acc⟩ := s
+  (a, increment w, acc + if V (a, w) then 1 else 0)
 
 /-- The number of certificates of length `t` that `V` accepts together with `a`, counted by running
 `acceptCountStep` over all `2 ^ t` values of a `t`-bit binary counter. It equals `acceptCount V a t`
 (`streamAcceptCount_eq_acceptCount`). The counter and accumulator are the additional storage
 used between calls to `V`. -/
 def streamAcceptCount (V : α × List Bool → Bool) (a : α) (t : ℕ) : ℕ :=
-  ((acceptCountStep V)^[2 ^ t] (a, List.replicate t false, 0)).2.2
+  let ⟨_, _, acc⟩ := (acceptCountStep V)^[2 ^ t] (a, List.replicate t false, 0)
+  acc
 
 private theorem iterate_acceptCountStep (V : α × List Bool → Bool) (a : α) (m j : ℕ) :
     (acceptCountStep V)^[j] (a, List.replicate m false, 0) =

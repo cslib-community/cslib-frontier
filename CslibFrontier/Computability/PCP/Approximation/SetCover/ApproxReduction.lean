@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.SetCover
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Init
 
@@ -122,7 +120,7 @@ namespace ApproxPreservingReducible
 theorem refl {α σ : Type} (P : MinOptProblem α σ) (encα : α ↪ List Bool)
     (encσ : σ ↪ List Bool) :
     ApproxPreservingReducible P P encα encα encσ encσ (fun _ ρ => ρ) :=
-  ⟨id, fun _ y => y, ComputableInPolyTime.id', ComputableInPolyTime.snd _ _,
+  ⟨id, fun _ y => y, by polytime, by polytime,
     fun _ hx => hx, fun _ _ _ hy => hy, fun _ _ _ _ _ h => h⟩
 
 /-- Transitivity of approximation-preserving reductions. -/
@@ -136,9 +134,7 @@ theorem trans {α₁ α₂ α₃ σ₁ σ₂ σ₃ : Type}
     ApproxPreservingReducible P₁ P₃ encα₁ encα₃ encσ₁ encσ₃ (fun x ρ => g₁ x (g₂ ρ)) := by
   obtain ⟨f₁₂, l₁₂, hf₁₂, hl₁₂, hv₁₂, hfe₁₂, hcost₁₂⟩ := h₁₂
   obtain ⟨f₂₃, l₂₃, hf₂₃, hl₂₃, hv₂₃, hfe₂₃, hcost₂₃⟩ := h₂₃
-  let hleft := fst encα₁ encσ₃
-  exact ⟨f₂₃ ∘ f₁₂, fun x y₃ => l₁₂ x (l₂₃ (f₁₂ x) y₃), hf₂₃.comp hf₁₂,
-    hl₁₂.comp (hleft.prod (hl₂₃.comp ((hf₁₂.comp hleft).prod (snd encα₁ encσ₃)))),
+  exact ⟨f₂₃ ∘ f₁₂, fun x y₃ => l₁₂ x (l₂₃ (f₁₂ x) y₃), by polytime, by polytime,
     fun x hx => hv₂₃ (f₁₂ x) (hv₁₂ x hx),
     fun x y₃ hx hy₃ => hfe₁₂ x _ hx (hfe₂₃ (f₁₂ x) y₃ (hv₁₂ x hx) hy₃),
     fun x ρ₃ y₃ hx hy₃ hbound => hcost₁₂ x (g₂ ρ₃) _ hx (hfe₂₃ (f₁₂ x) y₃ (hv₁₂ x hx) hy₃)
@@ -162,7 +158,7 @@ theorem comp_isApprox {α₁ α₂ σ₁ σ₂ : Type}
   have hrest := Classical.choose_spec hred
   let l := Classical.choose hrest
   obtain ⟨hf, hl, hv, hfe, hcost⟩ := Classical.choose_spec hrest
-  refine ⟨fun x => l x (A₂ (f x)), hl.comp (id'.prod (hA₂.comp hf)), fun x hx => ?_⟩
+  refine ⟨fun x => l x (A₂ (f x)), by polytime, fun x hx => ?_⟩
   obtain ⟨hfeas, hratio⟩ := happrox (f x) (hv x hx)
   exact ⟨hfe x _ hx hfeas, hcost x (ρ₂ (f x)) (A₂ (f x)) hx hfeas hratio⟩
 
@@ -397,9 +393,7 @@ same threshold ratio `r`. -/
 theorem polyTimeReducible_GapSetCover_GapWeightedSetCover (r : ℝ) :
     PromiseProblem.PolyTimeReducible encSetCover encWeightedSetCover
       (GapSetCover r) (GapWeightedSetCover r) := by
-  refine ⟨fun p => (p.1.toWeighted, p.2),
-    (computableInPolyTime_toWeighted.comp (fst encSetSystem encNat)).prod
-      (snd encSetSystem encNat), fun ⟨S, k⟩ hp => ?_, fun ⟨S, k⟩ hp => ?_⟩
+  refine ⟨fun p => (p.1.toWeighted, p.2), by polytime, fun ⟨S, k⟩ hp => ?_, fun ⟨S, k⟩ hp => ?_⟩
   · simpa only [GapSetCover, GapWeightedSetCover, mem_yes_GapSetCoverFn,
       mem_yes_GapWeightedSetCoverFn, coverable_toWeighted_iff, optCoverWeight_toWeighted] using hp
   · simpa only [GapSetCover, GapWeightedSetCover, mem_no_GapSetCoverFn,
@@ -430,9 +424,7 @@ private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Boo
     (hno : ∀ x k, (x, k) ∈ G.no → Valid x ∧ r * k ≤ opt x ∧ (k : ℝ) < r * k) :
     G ∈ PromiseP (encProd enc encNat) := by
   obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_rat_between hρ0 hρ
-  refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2),
-    binary_le' (binary_mul' (const q) (hcost.comp (fst enc encNat)))
-      (binary_mul' (const p) (snd enc encNat)),
+  refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2), by polytime,
     fun ⟨x, k⟩ hx => ?_, fun ⟨x, k⟩ hx => ?_⟩
   · obtain ⟨hxV, hk⟩ := hyes x k hx
     rw [decide_eq_true_eq]
@@ -464,10 +456,8 @@ theorem gapSetCover_mem_PromiseP_of_approx {A : SetSystem → List ℕ} {ρ r : 
     (hA : ComputableInPolyTime A encSetSystem (encList encNat))
     (happrox : minSetCover.IsApprox (fun _ => ρ) A) :
     GapSetCover r ∈ PromiseP encSetCover := by
-  have hcost : ComputableInPolyTime (fun S : SetSystem => (A S).length) encSetSystem encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.length_list encNat).comp hA)
-  exact gapOpt_mem_PromiseP_of_approx (Valid := SetSystem.Coverable) hρ0 hρ hcost
+  exact gapOpt_mem_PromiseP_of_approx (Valid := SetSystem.Coverable) hρ0 hρ
+    ((length_list_binary encNat).comp hA)
     (fun S hS => minSetCover.opt_le S (A S) hS (happrox S hS).1)
     (fun S hS => (happrox S hS).2) (GapSetCover r)
     (fun S k hx => by rw [GapSetCover, mem_yes_GapSetCoverFn] at hx; exact hx)
@@ -494,10 +484,7 @@ theorem gapWeightedSetCover_mem_PromiseP_of_approx {A : WeightedSetSystem → Li
       (fun W : WeightedSetSystem => ((A W).map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum)
       encWeightedSetSystem encNat :=
     binary_sum.comp (mapWithInput hA (computableInPolyTime_weightedSetWeight.comp
-      (listGetD_binary (⟨[], 0⟩ : WeightedSet)
-        (by fun_prop : ComputableInPolyTime (fun q : WeightedSetSystem × ℕ => q.1.sets)
-          (encProd encWeightedSetSystem encNat) (encList encWeightedSet))
-        (snd encWeightedSetSystem encNat))))
+      (listGetD_binary (⟨[], 0⟩ : WeightedSet) (by polytime) (by polytime))))
   exact gapOpt_mem_PromiseP_of_approx (Valid := WeightedSetSystem.Coverable) hρ0 hρ hcost
     (fun W hW => minWeightedSetCover.opt_le W (A W) hW (happrox W hW).1)
     (fun W hW => (happrox W hW).2) (GapWeightedSetCover r)

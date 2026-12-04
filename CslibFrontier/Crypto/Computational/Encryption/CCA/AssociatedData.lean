@@ -28,8 +28,8 @@ In Phase 1 (`choose`), the adversary makes adaptive decryption queries `(ct, ad)
 challenge messages `msg₀` and `msg₁`, challenge associated data `ad`, and saved state word `state`.
 If `valid n pk msg₀ msg₁` holds, the challenger encrypts `if bit then msg₁ else msg₀` under `ad` to
 obtain `ct`, and runs Phase 2 (`guess`) against `cca2ADPhase2Oracle`, which rejects the exact
-challenge pair `(ct, encAD ad)` with `[]` (`encOption encOut none`) and decrypts every other query
-`(ct', ad')`.
+challenge pair `(ct, encAD ad)` with `[]` (`encSilentOption encOut none`) and decrypts every other
+query `(ct', ad')`.
 
 ## Main definitions
 
@@ -267,18 +267,19 @@ theorem CCA2AdversaryOf.IsQueryBounded.toADUnit {Msg : Type} {adversary : CCA2Ad
 /-- Phase 1 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `undelimit request.2` and
 associated data `dropDelimited request.2`, and reply with
-`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
+`encSilentOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase1Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
-  fun s => pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
+  fun s => pure (encSilentOption encOut (decrypt n sk (undelimit request.2)
+    (dropDelimited request.2)), s)
 
 /-- Phase 2 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502): unpack `request.2` into `(undelimit request.2,
-dropDelimited request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encOption encOut none`),
-and answer all other queries with
-`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
+dropDelimited request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encSilentOption encOut
+none`), and answer all other queries with `encSilentOption encOut (decrypt n sk (undelimit
+request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk ct ad : List Bool) (request : Unit × List Bool) :
@@ -287,7 +288,8 @@ and answer all other queries with
     if (undelimit request.2 == ct) && (dropDelimited request.2 == ad) then
       pure ([], s)
     else
-      pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
+      pure
+        (encSilentOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
 
 /-- Single-challenge 1CCA experiment with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502) and challenge-pair admissibility predicate

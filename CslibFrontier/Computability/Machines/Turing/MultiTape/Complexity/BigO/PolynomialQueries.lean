@@ -90,13 +90,13 @@ theorem exists_map_queries_bound {queries : α → List β}
   have hid := ComputableInO.of_eq (f := id) (encIn := ei) (encMid := ei) (fun _ => rfl)
   have hmap := (ha.comp (ComputableInO.snd ei eq)).mapWith hid prep.computes
   have hmax {V : β → ℕ} {M : α → ℕ} (h : ∀ x, ∀ q ∈ queries x, V q ≤ M x) (x : α) :
-      listMax (fun q => (encPair ei eq (x, q)).length + V q) (queries x) ≤
+      listMax (fun q => (encProd ei eq (x, q)).length + V q) (queries x) ≤
         2 * size x + bytes x + 1 + M x := by
     apply listMax_le
     intro q hq
     have := length_le_encList_of_mem eq hq
     have := h x q hq
-    simp only [length_encPair, size, bytes]
+    simp only [length_encProd, size, bytes]
     omega
   have hout (x : α) : (encList eo ((queries x).map answer)).length ≤
       (queries x).length * (2 * L x + 1) := by

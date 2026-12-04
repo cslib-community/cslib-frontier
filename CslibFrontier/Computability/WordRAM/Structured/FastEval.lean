@@ -160,65 +160,34 @@ theorem Op.evalFast_toData (w : ℕ) (o : Op B r) (x : FastData r) :
   | load d a => exact congrArg some (FastData.toData_set x d (x.read (x.reg a)))
   | store a s => exact congrArg some (FastData.toData_write x (x.reg a) (x.reg s))
 
-/-- `Code.evalLoop` on fast data. -/
-def Code.evalLoopFast (c : Cond r) (body : FastData r → Option (FastData r × ℕ)) :
-    ℕ → FastData r → Option (FastData r × ℕ)
-  | 0, x => if c.holdsFast x then none else some (x, 2)
-  | fuel + 1, x =>
-    if c.holdsFast x then do
-      let ym ← body x
-      (evalLoopFast c body fuel ym.1).map fun zn => (zn.1, ym.2 + zn.2 + 2)
-    else some (x, 2)
+/-- The shared Word-RAM instruction set on array-backed registers and memory. -/
+private abbrev fastInstructionSet (w : ℕ) (B : Basis) (r : ℕ) : Cslib.Program.InstructionSet where
+  Data := FastData r
+  Op := GenericOp B r
+  Test := Cond r
+  eval
+    | .inl o, x => o.evalFast w x
+    | .inr _, _ => none
+  Holds t x := t.holdsFast x
 
-/-- `Code.eval` on fast data. -/
-def Code.evalFast (w fuel : ℕ) : Code B r → FastData r → Option (FastData r × ℕ)
-  | .op o, x => (o.evalFast w x).map fun y => (y, 1)
-  | .seq c₁ c₂, x => do
-    let ym ← c₁.evalFast w fuel x
-    (c₂.evalFast w fuel ym.1).map fun zn => (zn.1, ym.2 + zn.2)
-  | .branch c pos neg, x =>
-    if c.holdsFast x then (pos.evalFast w fuel x).map fun yn => (yn.1, yn.2 + 1)
-    else (neg.evalFast w fuel x).map fun yn => (yn.1, yn.2 + 2)
-  | .loop c body, x => evalLoopFast c (fun y => body.evalFast w fuel y) fuel x
-  | .rand _ _, _ => none
+/-- Run the shared structured interpreter on fast data. -/
+def Code.evalFast (w fuel : ℕ) (c : Code B r) : FastData r → Option (FastData r × ℕ) :=
+  Cslib.Program.Code.eval (fastInstructionSet w B r) fuel c
 
-/-- The fast loop computes `Code.evalLoop` when its body does. -/
-theorem Code.evalLoopFast_toData (c : Cond r) {f : FastData r → Option (FastData r × ℕ)}
-    {g : Data r → Option (Data r × ℕ)}
-    (hfg : ∀ x, (f x).map (Prod.map FastData.toData id) = g x.toData)
-    (fuel : ℕ) (x : FastData r) :
-    (evalLoopFast c f fuel x).map (Prod.map FastData.toData id) = evalLoop c g fuel x.toData := by
-  induction fuel generalizing x with
-  | zero =>
-    simp only [evalLoopFast, evalLoop, Cond.holdsFast_eq, decide_eq_true_eq]
-    split <;> rfl
-  | succ fuel ih =>
-    simp only [evalLoopFast, evalLoop, Cond.holdsFast_eq, decide_eq_true_eq]
-    split
-    · rw [← hfg x]
-      cases f x with
-      | none => rfl
-      | some ym => simp [Option.bind_eq_bind, ← ih ym.1, Option.map_map, Function.comp_def]
-    · rfl
-
-/-- `Code.evalFast` computes `Code.eval`. -/
+/-- `Code.evalFast` computes `Code.eval` with the same fuel, faults and clock. -/
 theorem Code.evalFast_toData (w fuel : ℕ) (c : Code B r) (x : FastData r) :
     (c.evalFast w fuel x).map (Prod.map FastData.toData id) = c.eval w fuel x.toData := by
-  induction c generalizing x with
-  | op o =>
-    simp only [evalFast, eval, ← Op.evalFast_toData, Option.map_map]
-    rfl
-  | seq c₁ c₂ ih₁ ih₂ =>
-    simp only [evalFast, eval, ← ih₁]
-    cases c₁.evalFast w fuel x with
-    | none => rfl
-    | some ym => simp [Option.bind_eq_bind, ← ih₂, Option.map_map, Function.comp_def]
-  | branch c pos neg ihp ihn =>
-    simp only [evalFast, eval, Cond.holdsFast_eq, decide_eq_true_eq]
-    split <;> simp only [← ihp, ← ihn, Option.map_map] <;> rfl
-  | loop c body ih =>
-    exact evalLoopFast_toData c (fun y => ih y) fuel x
-  | rand dst src => rfl
+  have ops (o : GenericOp B r) (a : FastData r) :
+      ((fastInstructionSet w B r).eval o a).map FastData.toData =
+      (instructionSet w B r).eval o a.toData := by
+    cases o with
+    | inl o => exact Op.evalFast_toData w o a
+    | inr _ => rfl
+  have tests (t : Cond r) (a : FastData r) : t.holdsFast a ↔ t.Holds a.toData := by
+    rw [Cond.holdsFast_eq, decide_eq_true_eq]
+  simpa only [Code.evalFast, Code.eval, Cslib.Program.Code.map_id] using Cslib.Program.Code.eval_map
+    (I := fastInstructionSet w B r) (J := instructionSet w B r) (op := id) (test := id)
+    (state := FastData.toData) ops tests c fuel x
 
 /-- `Code.eval`, computed with `Code.evalFast`. -/
 def Code.evalImpl (w fuel : ℕ) (c : Code B r) (x : Data r) : Option (Data r × ℕ) :=

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.PMF.UniformBridge
 
 /-!
 # Duplicated pairs in the Pauli braiding linearity branch
@@ -155,12 +156,8 @@ theorem expect_le_of_pauliBraidingDiagonal_checks
     simp only [Fintype.expect_eq_sum_div_card, Fin.sum_univ_three, Fintype.card_fin, Nat.cast_ofNat]
     ring
   have hscore : (𝔼 r, lose r) = 1 - game.commutingWinProb S := by
-    unfold SeededGame.commutingWinProb
-    rw [SeededGame.rejection_eq_sum]
-    change _ = ∑ r, ((Probability.PMF.uniformOfFintype _) r).toReal * lose r
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum, Fintype.expect_eq_sum_div_card]
-    ring
+    rw [SeededGame.commutingWinProb, SeededGame.rejection_eq_sum]
+    exact (Probability.PMF.sum_uniformOfFintype_toReal_mul lose).symm
   have hbudget := rejection_pauliBraidingDiagonalGame_le G special decode roles basis S.answers
   change (1 - game.commutingWinProb S) / (4 * Fintype.card (Fin n → Bool)) ≤
     1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S at hbudget

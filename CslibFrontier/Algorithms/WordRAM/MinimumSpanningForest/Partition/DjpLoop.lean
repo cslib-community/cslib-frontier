@@ -829,14 +829,9 @@ private theorem partDjpPopped_addVert_finish
   -- The step copies the popped edge, reads the dead flag of `vOut`, records `vOut` and runs `me`.
   have hft : FramedTriple w C.s₁ (partDjpAddVert d) (8 + (cme + 1 + 1 + 1 + 1)) Set.univ
       fun r t => r = ⟨cont', hit', a.size + 1, a.tLen + 1, h'⟩ ∧ t = s' := by
-    rw [partDjpAddVert_def]; dsimp only [d, PartLayout.toEnv]
-    refine FramedTriple.call_eq (FramedTriple.univ_of_realization S3.copy_vh S3.copy_cost rfl rfl)
-      subset_rfl (FramedTriple.read_bind (by rw [hfr2]; omega) ?_)
-    rw [S3.dout_eq]
-    exact FramedTriple.write_bind_of_mem (by rw [hfr2]; omega)
-      (L.hfit_end.of_le (by omega)) trivial <| FramedTriple.write_bind_of_mem
-      (by dsimp only; rw [hfr2]; omega) C.hcid_fit trivial <| FramedTriple.write_bind_of_mem
-      (by dsimp only; rw [hfr2]; omega) (L.hfit_end.of_le (by omega)) trivial hme
+    have hcopy := FramedTriple.univ_of_realization S3.copy_vh S3.copy_cost rfl (rfl : _ = C.s2)
+    have hfit_e := L.hfit_end; have hcid := C.hcid_fit
+    rw [partDjpAddVert_def]; dsimp only [d, PartLayout.toEnv]; framed_triple [S3.dout_eq]
   obtain ⟨hvh, hcost, -, hres_eq, hs_eq⟩ := framedTriple_iff_realization.mp hft
   have hagree_exp := L.agree_outside_inSHPool (C.hpop_props.1.trans W.hib)
     (C.hpop_props.2.1.trans W.hnb) hs'_mod_s3

@@ -35,10 +35,10 @@ encoding and budget. In particular, a Savitch callback is linear-space in the st
 while a separate invariant bounds that state's length by a quadratic logarithm.
 
 During the search, `space` does not unfold a primitive encoding, a definition whose body is an
-embedding `⟨fun a => …, _⟩` into `List Bool` such as `encPair`, `encList` or `encFinEnum`.
-Definitions that merely name an encoding, such as `encTuple := encPair …` or
+embedding `⟨fun a => …, _⟩` into `List Bool` such as `encProd`, `encList` or `encFinEnum`.
+Definitions that merely name an encoding, such as `encTuple := encProd …` or
 `encLab := encFinEnum Label`, still unfold. Two different primitive encodings are therefore never
-unified by unfolding both: without this, matching `encPair ?e₁ ?e₂` against `encFinEnum (A × B)`
+unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against `encFinEnum (A × B)`
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with
@@ -93,17 +93,18 @@ input, and deciding that by unfolding both sides evaluates the encodings. -/
 syntax (name := spaceDischarge) "space_discharge" : tactic
 
 elab_rules : tactic
-  | `(tactic| space_discharge) =>
-    withTheReader Meta.Context (fun ctx => { ctx with customCanUnfoldPredicate? := none }) do
-      let cheap ← `(tactic| first
-        | with_reducible assumption
-        | with_reducible exact BigOLe.refl _
-        | (refine BigOLe.of_le fun _ => ?_; (try dsimp only); omega))
-      let s ← saveState
-      try
-        evalTactic cheap
-      catch _ =>
-        s.restore
+  | `(tactic| space_discharge) => do
+    let cheap ← `(tactic| first
+      | with_reducible assumption
+      | with_reducible exact BigOLe.refl _
+      | (refine BigOLe.of_le fun _ => ?_; (try dsimp only); omega))
+    let s ← saveState
+    try
+      evalTactic cheap
+    catch _ =>
+      s.restore
+      Cslib.Tactic.withoutEncodingGuard do
+        let s' ← saveState
         let goal ← getMainGoal
         goal.withContext do
           let target ← goal.getType
@@ -121,7 +122,7 @@ elab_rules : tactic
                 goal.assignIfDefEq (← mkAppOptM ``Turing.MultiTapeTM.BigOLe.refl
                   #[none, type.getAppArgs[1]?])
                 return true
-              catch _ => s.restore
+              catch _ => s'.restore
             -- a hypothesis
             for decl in ← getLCtx do
               if decl.isImplementationDetail then continue
@@ -132,7 +133,7 @@ elab_rules : tactic
                 try
                   goal.assignIfDefEq decl.toExpr
                   return true
-                catch _ => s.restore
+                catch _ => s'.restore
             return false
           unless done do throwError "space_discharge: no hypothesis proves the side condition"
           replaceMainGoal []
@@ -247,7 +248,7 @@ elab_rules : tactic
         within the goal's budget. Supply a certificate for each local routine, unfold a program \
         definition with `space [f]`, and supply a nontrivial input-length allowance \
         `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
-      withCanUnfoldPred (Cslib.Tactic.canUnfoldWithoutPrimitiveEncodings #[``Decidable.decide]) do
+      Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
         let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
           (disch := space_discharge))
         let s ← saveState

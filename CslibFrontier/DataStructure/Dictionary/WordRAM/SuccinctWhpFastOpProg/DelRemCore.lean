@@ -366,7 +366,6 @@ private theorem readInLiveTagGenProg_spec {c U V w n_max base b st : ℕ}
   unfold readInLiveTagGenProg
   exact .mono (.bind hS <| .bind hO <| .bind h8 <| .of (inLiveTreeProg_spec (w := w)
     (rebStage := fs.rebStage) (oldEp := fs.oldEp) (rebDoneB := fs.rebDoneFlag b) (st := st)))
-    (by omega)
 
 /-- Sub-helper 6.1c: delete `fp_live_u` from `overmarsSlice[b]` when active and `< overmarsCursor`.
 -/

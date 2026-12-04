@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
 import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
+import CslibFrontier.Foundations.Data.BitString.ListParity
 
 /-!
 # The refuter's final search finds a counterexample
@@ -35,6 +36,10 @@ enumerated points.
   counterexample.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.findCounterexample_isSome`: on a valid terminal state
   with `d < S.a`, the search returns a point.
+
+Supporting declarations, not results, shared with the packed candidates of `Refuter4n`:
+`isFstOfAnyPair_eq_true_iff`, `terminalVal_fst`, `terminalVal_of_getElem`, `freeParams`,
+`nodup_freeParams`, `mem_freeParams`, `terminal_andOnPair`, `terminal_gate`.
 -/
 
 public section
@@ -147,7 +152,9 @@ private theorem eq_of_findPair_eq_some {f : BooleanFunction n} {S : State n} (hS
   have := hS.pairs_disjoint pr' hpr' pr hpr hne
   rcases hx' with h' | h' <;> simp only at this <;> omega
 
-private theorem isFstOfAnyPair_eq_true_iff {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
+/-- On a valid state, `isFstOfAnyPair S x` holds exactly when `x` is the first member of a pair
+of `S`. -/
+theorem isFstOfAnyPair_eq_true_iff {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
     {x : ℕ} : isFstOfAnyPair S x = true ↔ ∃ pr ∈ S.pairs, pr.fst = x := by
   unfold isFstOfAnyPair
   rcases h : findPair S x with _ | pr
@@ -157,7 +164,8 @@ private theorem isFstOfAnyPair_eq_true_iff {f : BooleanFunction n} {S : State n}
     exact ⟨fun hx => ⟨pr, (findPair_spec h).1, hx⟩,
       fun ⟨pr', hpr', hx⟩ => eq_of_findPair_eq_some hS h hpr' hx ▸ hx⟩
 
-private theorem terminalVal_fst {f : BooleanFunction n} {S : State n} (hS : S.Valid f) (L : List ℕ)
+/-- On a valid state, `terminalVal` gives the first member of a pair its bias. -/
+theorem terminalVal_fst {f : BooleanFunction n} {S : State n} (hS : S.Valid f) (L : List ℕ)
     (A : List Bool) {pr : ZeroPair} (hpr : pr ∈ S.pairs) :
     terminalVal S L A pr.fst = pr.fstBias := by
   obtain ⟨pr', h'⟩ := Option.isSome_iff_exists.1 (findPair_isSome hS hpr (Or.inl rfl))
@@ -170,7 +178,9 @@ private theorem findIdx?_eq_some_of_nodup {L : List ℕ} (hL : L.Nodup) {j : ℕ
   exact ⟨hj, decide_eq_true rfl, fun k hk =>
     mt of_decide_eq_true ((hL.getElem_inj_iff (hi := hk.trans hj) (hj := hj)).not.2 hk.ne)⟩
 
-private theorem terminalVal_of_getElem {S : State n} {L : List ℕ} (hL : L.Nodup) (A : List Bool)
+/-- `terminalVal` gives entry `j` of a duplicate-free list that is not the first member of a pair
+the entry `j` of the assignment. -/
+theorem terminalVal_of_getElem {S : State n} {L : List ℕ} (hL : L.Nodup) (A : List Bool)
     {j : ℕ} (hj : j < L.length) (hfst : isFstOfAnyPair S L[j] = false) :
     terminalVal S L A L[j] = A.getD j false := by
   unfold terminalVal
@@ -202,13 +212,15 @@ private theorem isAffine_terminalVal {d : ℕ} (S : State n) (L : List ℕ) (x :
 /-! ### The free parameters -/
 
 /-- The free parameters scanned by `findCounterexample`. -/
-private abbrev freeParams (S : State n) : List ℕ :=
+abbrev freeParams (S : State n) : List ℕ :=
   (S.params.sort (· ≤ ·)).filter (fun x => !(isFstOfAnyPair S x))
 
-private theorem nodup_freeParams (S : State n) : (freeParams S).Nodup :=
+/-- The free parameters have no duplicates. -/
+theorem nodup_freeParams (S : State n) : (freeParams S).Nodup :=
   (Finset.sort_nodup _ _).filter _
 
-private theorem mem_freeParams {S : State n} {x : ℕ} :
+/-- The free parameters are the parameters that are not the first member of a pair. -/
+theorem mem_freeParams {S : State n} {x : ℕ} :
     x ∈ freeParams S ↔ x ∈ S.params ∧ isFstOfAnyPair S x = false := by
   simp [freeParams]
 
@@ -308,12 +320,6 @@ private theorem findSome_isSome_terminalVal {d : ℕ} (C : Circuit (fullSignatur
     (fun x hx => (mem_freeParams.1 (hL.2.1 x hx)).1) hL.2.2 (terminalVal_coord hL.1 hL.2.1)
     (fun A => locus_of_fst fun _ hpr => terminalVal_fst hS L A hpr) b hout
 
-private theorem foldl_xor_eq_sum (g : ℕ → Bool) (T : Finset ℕ) :
-    (T.sort (· ≤ ·)).foldl (fun acc y => acc ^^ g y) false = ∑ y ∈ T, g y := by
-  change (T.sort (· ≤ ·)).foldl (fun acc y => acc + g y) 0 = ∑ y ∈ T, g y
-  rw [← List.foldl_map, ← List.sum_eq_foldl, ← List.sum_toFinset _ (Finset.sort_nodup _ _)]
-  rw [Finset.sort_toFinset]
-
 private theorem filter_ne_take_props {f : BooleanFunction n} {S : State n} (hS : S.Valid f) {p : ℕ}
     (hp : p ∈ freeParams S) {d : ℕ} (hd : d < S.a) :
     ((((freeParams S).filter (fun x => decide (x ≠ p))).take d).Nodup ∧
@@ -400,7 +406,9 @@ theorem findAndOnPair_eq_some {S : State n} {G p : ℕ} (h : findAndOnPair S = s
   · exact ⟨hG', hna, hw, p', fun h => hc.1 h.symm, hc.2.2, hc.2.1, Or.inr hr, Or.inl hl,
       by simp [otherArg, hl, hr, hc.1]⟩
 
-private theorem terminal_andOnPair {S : State n} {u G p : ℕ} (hterm : chooseStep? S = none)
+/-- On a terminal state whose output reads the name `u` outside the parameters, a gate found by
+`findAndOnPair` is `u`. -/
+theorem terminal_andOnPair {S : State n} {u G p : ℕ} (hterm : chooseStep? S = none)
     (hu : S.out.arg = .node u) (hup : u ∉ S.params) (hAOP : findAndOnPair S = some (G, p)) :
     u = G := by
   unfold chooseStep? at hterm
@@ -408,7 +416,10 @@ private theorem terminal_andOnPair {S : State n} {u G p : ℕ} (hterm : chooseSt
   repeat' split at hterm
   all_goals first | exact ‹u = G› | simp at hterm
 
-private theorem terminal_gate {S : State n} {u : ℕ} (hterm : chooseStep? S = none)
+/-- On a terminal state whose output reads the name `u` outside the parameters, with no gate for
+Case 5a and some gate: `(D1)` and the movable gate search fail, the minimal gate has no auxiliary
+argument, and `u` is the minimal gate. -/
+theorem terminal_gate {S : State n} {u : ℕ} (hterm : chooseStep? S = none)
     (hu : S.out.arg = .node u) (hup : u ∉ S.params) (hAOP : findAndOnPair S = none)
     (hne : S.gates.Nonempty) :
     findD1 S = none ∧ findMovable S = none ∧
@@ -493,7 +504,7 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
         refine findSome_isSome_pin C f hf hS hpF ha (fun A => c_out ^^ S.out.neg ^^
             List.foldl (fun acc y => acc ^^ terminalVal S L A y) false
               ({x ∈ T_out | x ≠ pivot}.sort (· ≤ ·))) ?_ false ?_
-        · simp only [foldl_xor_eq_sum]
+        · simp only [foldl_xor_sort_eq_sum]
           exact isAffine_const_add_sum
             (σ := fun u : BitString d => fun y => terminalVal S L (List.ofFn u) y)
             (fun a b c => funext fun y => isAffine_terminalVal S L y a b c)
@@ -501,7 +512,7 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
         · intro A val hcons hval
           simp only [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1]
           rw [← Finset.add_sum_erase _ _ hpT, hval pivot (hAff.1 hpT), ite_eq_left rfl,
-            foldl_xor_eq_sum, Finset.filter_ne',
+            foldl_xor_sort_eq_sum, Finset.filter_ne',
             Finset.sum_congr rfl fun y hy => (hval y (hAff.1 (Finset.mem_of_mem_erase hy))).trans
               (ite_eq_right (Finset.ne_of_mem_erase hy))]
           cases c_out <;> cases S.out.neg <;>

@@ -15,6 +15,11 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 /-!
 # The rank of a Kronecker product, and its action on vectors
 
+Over a non-unital, non-associative ring, negation pulls out of either Kronecker factor
+(`Matrix.neg_kronecker`, `Matrix.kronecker_neg`), and the Kronecker product distributes over
+subtraction on both sides (`Matrix.sub_kronecker`, `Matrix.kronecker_sub`), matching Mathlib's
+`Matrix.add_kronecker` and `Matrix.kronecker_add`.
+
 Over a commutative semiring, a Kronecker product acts on vectors indexed by pairs factor by factor:
 `(A ⊗ₖ B) v` is computed by applying `A` to the first index and `B` to the second
 (`Matrix.kronecker_mulVec_mul` for a product vector `v (i, k) = x i * y k`). With an identity
@@ -29,6 +34,8 @@ Over a field, a matrix of rank `r` factors through `r`-dimensional space
 ## Main results
 
 * `Matrix.neg_kronecker`, `Matrix.kronecker_neg`: negation pulls out of either Kronecker factor.
+* `Matrix.sub_kronecker`, `Matrix.kronecker_sub`: distributivity of `⊗ₖ` over subtraction on
+  either side.
 * `Matrix.kronecker_mulVec_mul`: `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`.
 * `Matrix.kronecker_one_mulVec_apply`, `Matrix.one_kronecker_mulVec_apply`: the action of `A ⊗ₖ 1`
   and `1 ⊗ₖ B`.
@@ -61,6 +68,16 @@ theorem neg_kronecker [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n
 theorem kronecker_neg [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n p R) :
     A ⊗ₖ (-B) = -(A ⊗ₖ B) :=
   Matrix.ext fun _ _ => mul_neg _ _
+
+/-- Distributivity of the Kronecker product over subtraction on the left. -/
+theorem sub_kronecker [NonUnitalNonAssocRing R] (A₁ A₂ : Matrix l m R) (B : Matrix n p R) :
+    (A₁ - A₂) ⊗ₖ B = A₁ ⊗ₖ B - A₂ ⊗ₖ B :=
+  Matrix.ext fun _ _ => sub_mul _ _ _
+
+/-- Distributivity of the Kronecker product over subtraction on the right. -/
+theorem kronecker_sub [NonUnitalNonAssocRing R] (A : Matrix l m R) (B₁ B₂ : Matrix n p R) :
+    A ⊗ₖ (B₁ - B₂) = A ⊗ₖ B₁ - A ⊗ₖ B₂ :=
+  Matrix.ext fun _ _ => mul_sub _ _ _
 
 /-- `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`: a Kronecker product maps a product vector to the product of the
 images. -/

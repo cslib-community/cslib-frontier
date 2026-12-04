@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -49,15 +50,6 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-private theorem fpOfQuot_lt_two_pow {c U n_max : ℕ} (θ : SeedWhp c U n_max) (salt kv : ℕ) :
-    (if hs : salt < sMaxWhp c n_max then
-       if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
-     else 0) < 2 ^ fpBitsWhp n_max := by
-  split_ifs with hs hu
-  · exact fpHash_lt c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩
-  · exact Nat.two_pow_pos _
-  · exact Nat.two_pow_pos _
 
 /-! ## Slot Quotient Reader (`readHealSlotQuotProg`) -/
 
@@ -147,13 +139,8 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hq_b : base + offQuotWhp c w n_max +
-      packedWords n_max (quotBitsWhp U n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.1 _
-  have hbp_b : base + offBackPtr c U V w n_max +
-      packedWords (numBucketsWhp n_max * capBackWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.1 _
+  have hq_b := seg_add_le (base := base) hseg.1
+  have hbp_b := seg_add_le (base := base) hseg.2.2.2.2.2.2.1
   have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
     (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
   dsimp only
@@ -305,7 +292,7 @@ private theorem realizes_buildBktSliceStep :
       henv hseed (s := s)
     have hfp_lt : (Memory.spec 0).clientResult s
         (fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), qVal)) < 2 ^ fpBitsWhp n_max :=
-      hfp_res.symm ▸ fpOfQuot_lt_two_pow θ salt _
+      hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.2
     have hloc_val : loc < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
     dsimp only [qVal] at hfp_st hfp_lt
     simp only [hcs_r, wp_large_offQuot hth, wp_large_quotBits hth, hrq_st, hfp_st] at *
@@ -377,7 +364,7 @@ private theorem buildBktSliceStep_transition {c U V w n_max base b salt l : ℕ}
   let fpv := (Memory.spec 0).clientResult s
     (fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), qv))
   have hfp_lt : fpv < 2 ^ fpBitsWhp n_max := by
-    dsimp only [fpv]; rw [hfp_res]; exact fpOfQuot_lt_two_pow θ salt _
+    dsimp only [fpv]; rw [hfp_res]; exact fpOfSaltOpt_lt c U n_max salt _ θ.2
   have hl_val : l < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
   obtain ⟨_, _, hbi_vp, hr', hv', hoth', _, hout'⟩ := btreeInsertGenProg_spec (sIdx := 3 * b)
     (insCount := l) (q := fpv) (val := l) henv (by omega) (by omega) hrep hv hfp_lt hl_val
@@ -548,7 +535,7 @@ private theorem buildBktSliceLoop_spec {c U V w n_max base b salt cnt : ℕ}
         if hs : salt < sMaxWhp c n_max then
           if hu : kv_loc < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv_loc, hu⟩ else 0
         else 0
-      have hfp_lt : fp_loc < 2 ^ fpBitsWhp n_max := fpOfQuot_lt_two_pow θ salt kv_loc
+      have hfp_lt : fp_loc < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt kv_loc θ.2
       have hl_val : l < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
       obtain ⟨hfr_bi, _, hvp_bi, hrep_bi, hv_bi, hoth_bi, hbm_bi, hout_bi⟩ :=
         btreeInsertGenProg_spec (sIdx := 3 * b) (insCount := l) (q := fp_loc) (val := l)
@@ -800,13 +787,8 @@ theorem buildAllBucketsOuterLoop_spec {c U V w n_max base : ℕ}
           base + offTrieChild0 c U V w n_max ≤ a) → s'.mem a = s₀.mem a) := by
   intro cp rt hrt M targetSlice rem b₀ s hle hprev hsalt hout
   have hw := henv.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hfb_bt : offFbStart c U V w n_max +
       packedWords (M + 1) (globalPtrBits n_max) w ≤ offBtMeta c U V w n_max := by
     have h6 : offBackPtr c U V w n_max =

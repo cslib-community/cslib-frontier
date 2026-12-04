@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -158,24 +159,17 @@ private theorem core {A B n : ℕ} {a b : ℝ}
       a * 2 ^ n < (((2 * (A / 2 ^ (A ^^^ B).size) + 1) * 2 ^ ((A ^^^ B).size - 1) : ℕ) : ℝ) ∧
       (((2 * (A / 2 ^ (A ^^^ B).size) + 1) * 2 ^ ((A ^^^ B).size - 1) : ℕ) : ℝ) < b * 2 ^ n ∧
       (b - a) * 2 ^ n ≤ 2 ^ (A ^^^ B).size := by
-  have hAB : A < B := by exact_mod_cast (show (A : ℝ) < B by linarith)
-  have h2n : (0 : ℝ) < 2 ^ n := by positivity
+  have hAB : A < B := by cast_linarith
   have hBn : B < 2 ^ n := by
-    exact_mod_cast (show (B : ℝ) < 2 ^ n by linarith [mul_le_mul_of_nonneg_right hb1 h2n.le])
+    cast_linarith [mul_le_mul_of_nonneg_right hb1 (by positivity : (0 : ℝ) ≤ 2 ^ n)]
   have hAn : A < 2 ^ n := hAB.trans hBn
   obtain ⟨_, heq, hM1, hM2⟩ := Nat.lt_commonPrefix_mid_le hAB
   set s := (A ^^^ B).size
   set Z := A / 2 ^ s
   have hBZ : B < (Z + 1) * 2 ^ s := by
     simpa only [← heq, mul_comm] using Nat.lt_mul_div_succ B (show 0 < 2 ^ s by positivity)
-  refine ⟨hAn, Nat.size_le.mpr (Nat.xor_lt_two_pow hAn hBn), ?_, ?_, ?_⟩
-  · have : (A : ℝ) + 1 ≤ (((2 * Z + 1) * 2 ^ (s - 1) : ℕ) : ℝ) := by exact_mod_cast hM1
-    linarith
-  · have : (((2 * Z + 1) * 2 ^ (s - 1) : ℕ) : ℝ) ≤ B := by exact_mod_cast hM2
-    linarith
-  · have h1 : (B : ℝ) + 1 ≤ (Z + 1) * 2 ^ s := by exact_mod_cast hBZ
-    have h2 : (Z : ℝ) * 2 ^ s ≤ A := by exact_mod_cast Nat.div_mul_le_self A (2 ^ s)
-    nlinarith
+  refine ⟨hAn, Nat.size_le.mpr (Nat.xor_lt_two_pow hAn hBn), by cast_linarith, by cast_linarith,
+    by cast_nlinarith [Nat.div_mul_le_self A (2 ^ s)]⟩
 
 private theorem natCast_div_eq_ofReal {p q : ℕ} (hq : q ≠ 0) :
     (p : ℝ≥0∞) / q = ENNReal.ofReal ((p : ℝ) / q) := by

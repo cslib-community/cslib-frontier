@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
-import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
@@ -143,39 +142,11 @@ def program : Code .standard 32 :=
 /-- Finite code independent of every runtime dimension and physical width. -/
 theorem program_fixed : program.size ≤ 160 ∧ ¬program.ReadsWidth := by decide
 
-private abbrev bank : Fin 17 → Fin 32 := Fin.castLE (by decide)
-
-private theorem bank_injective : Function.Injective bank := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 32 => k.val) h)
-
-private theorem header_preserves : ∀ i : Fin 32,
-    17 ≤ i.val → i.val < 29 → (Code.seq setup writeHeader).Preserves i := by decide +kernel
-
 /-- Six raw unsigned record words: residue, piece index, shared query pointer/count, then the
 two computed matrix pointers. Matrix entries themselves are raw zero/one words. -/
 @[expose]
 def recordWords (x : Data 32) : Fin 6 → ℕ :=
   ![x.regs rho, x.regs piece, x.regs queries, x.regs count, (leftArgs x).dst, (rightArgs x).dst]
-
-private theorem exec_header {w : ℕ} (x : Data 32)
-    (hfit : Fits w (x.regs base + 6 + 2 * (x.regs size * x.regs dimension) + 7)) :
-    ∃ y, ExecWithin w (.seq setup writeHeader) x y 17 ∧
-      y.regs 1 = x.regs base + 6 ∧ y.regs area = x.regs size * x.regs dimension ∧
-      (∀ i : Fin 32, 17 ≤ i.val → i.val < 29 → y.regs i = x.regs i) ∧
-      (Block.mk (x.regs base) 6).Realizes y.mem (recordWords x) ∧
-      (∀ a, ¬(x.regs base ≤ a ∧ a < x.regs base + 6) → y.mem a = x.mem a) := by
-  refine WP.exists_execWithin_preserves
-    (P := fun i => 17 ≤ i.val ∧ i.val < 29) (fun i hi => header_preserves i hi.1 hi.2) ?_
-  wram_exec [setup, writeHeader]
-  intro hpres
-  refine ⟨by wram_simp, by wram_simp, fun i hi hi' => hpres i ⟨hi, hi'⟩, ?_, ?_⟩
-  · intro i
-    fin_cases i <;>
-      (simp only [Block.read, recordWords, leftArgs, rightArgs]; wram_simp; rfl)
-  · intro j hj
-    simp only [Data.set_mem, Data.write_mem]
-    update_simp
 
 /-- Write both actual matrices and their shared-query instance record. The source arrays are
 ordinary residue words before the output region. Existing `WriteMatrices.entry` supplies the
@@ -200,69 +171,46 @@ theorem exec {w : ℕ} (x : Data 32) (L R : ℕ → ℕ)
         (fun i => WriteMatrices.entry true (rightArgs x) R i) ∧
       (∀ a, ¬(x.regs base ≤ a ∧
         a < x.regs base + 6 + 2 * (x.regs size * x.regs dimension)) → y.mem a = x.mem a) := by
-  let M := x.regs size * x.regs dimension
   let A := leftArgs x
   let B := rightArgs x
   refine WP.exists_execWithin ?_
-  unfold program deliverLeft deliverRight matrix
-  refine WP.seq ?_
-  wram_call (exec_header x (hfit.of_le (by omega))) with a ⟨ha1, haM, hameta, harecord, haframe⟩
-  have har (i : Fin 32) (hi : 17 ≤ i.val ∧ i.val < 29) : a.regs i = x.regs i :=
-    hameta i hi.1 hi.2
-  wram_exec [har srcLeft (by decide), har size (by decide), har dimension (by decide),
-    har modulus (by decide), har first (by decide), har length (by decide), har rho (by decide)]
-  wram_call (WriteMatrices.exec false A L _
-    ⟨by wram_simp; rfl, by wram_simp; exact ha1, by wram_simp; rfl, by wram_simp; rfl,
-     by wram_simp; rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp; rfl⟩
-    hrho hpiece hL
-    (fun i hi => by
-      wram_simp
-      rw [haframe _ (by dsimp [A, leftArgs] at hi ⊢; omega)]
-      exact hleft i hi)
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (hfit.of_le (by dsimp [A, leftArgs]; omega))
-    (by dsimp [A, leftArgs]; omega))
-    canonical bank_injective with v ⟨hvEntry, -, hvleft, hvframe⟩
-  wram_simp at hvframe
-  have hv1 : v.regs WriteMatrices.dst = A.dst := hvEntry.dst
-  have hrightDst : Fits w (A.dst + M) := hfit.of_le (by dsimp [A, leftArgs, M]; omega)
-  wram_exec [har srcRight (by decide), hv1, haM]
-  wram_call (WriteMatrices.exec true B R _
-    ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp; exact hvEntry.size,
-     by wram_simp; exact hvEntry.dimension, by wram_simp; exact hvEntry.modulus,
-     by wram_simp; exact hvEntry.first, by wram_simp; exact hvEntry.length,
-     by wram_simp; exact hvEntry.rho⟩
-    hrho hpiece hR
-    (fun i hi => by
-      wram_simp
-      rw [hvframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, A, M] at hi ⊢; omega),
-          haframe _ (by dsimp [B, rightArgs, leftArgs] at hi ⊢; omega)]
-      exact hright i hi)
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (hfit.of_le (by dsimp [B, rightArgs, leftArgs]; omega))
-    (by dsimp [B, rightArgs, leftArgs]; omega))
-    canonical bank_injective with z ⟨-, -, hzright, hzframe⟩
-  wram_simp at hzframe
-  refine ⟨by wram_simp; dsimp [A, B, rightArgs, leftArgs, M]; omega, ?_, ?_, hzright, ?_⟩
-  · intro i
-    wram_simp
-    change z.mem (x.regs base + i.val) = recordWords x i
-    have hi : i.val < 6 := i.isLt
-    rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs]; omega),
-        hvframe _ (by dsimp [Block.Owns, A, leftArgs]; omega)]
-    exact harecord i
-  · intro i
-    wram_simp
-    change z.mem (A.dst + i.val) = WriteMatrices.entry false A L i
-    have hi : i.val < M := i.isLt
-    rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, A, M] at hi ⊢; omega)]
-    exact hvleft i
-  · intro j hj
-    wram_simp
-    rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, M]; omega),
-        hvframe _ (by dsimp [Block.Owns, A, leftArgs, M]; omega),
-        haframe _ (by omega)]
+  wram_exec [program, setup, writeHeader, deliverLeft, matrix]
+  wram_call (WriteMatrices.exec false A L _ ..) canonical
+    [A, leftArgs, hrho, hpiece, hL, hsL]
+    with v ⟨hvEntry, -, hvleft, hvframe⟩
+  · wram_simp [Data.write_mem] at hvframe
+    have hfitB : Fits w (A.dst + x.regs size * x.regs dimension) :=
+      hfit.of_le (by dsimp [A, leftArgs]; omega)
+    wram_exec [deliverRight, matrix, hvEntry.dst]
+    wram_call (WriteMatrices.exec true B R _ ..) canonical
+      [B, A, rightArgs, leftArgs, Block.Owns, hvEntry.size, hvEntry.dimension, hvEntry.modulus,
+        hvEntry.first, hvEntry.length, hvEntry.rho, hrho, hpiece, hR, hsR]
+      with z ⟨-, -, hzright, hzframe⟩
+    · wram_simp at hzframe
+      refine ⟨by wram_simp [A, B, rightArgs, leftArgs]; omega, ?_, ?_, hzright, ?_⟩
+      · intro i
+        wram_simp [Block.read]
+        have hi : i.val < 6 := i.isLt
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs]; omega),
+            hvframe _ (by dsimp [Block.Owns, A, leftArgs]; omega)]
+        fin_cases i <;>
+          (simp only [recordWords, leftArgs, rightArgs]; update_simp)
+      · intro i
+        wram_simp [Block.read]
+        have hi := i.isLt
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs, A] at hi ⊢; omega)]
+        exact hvleft i
+      · intro j hj
+        wram_simp
+        rw [hzframe _ (by dsimp [Block.Owns, B, rightArgs, leftArgs]; omega),
+            hvframe _ (by dsimp [Block.Owns, A, leftArgs]; omega)]
+        update_simp
+    · intro i hi
+      wram_simp [Data.write_mem]
+      rw [hvframe _ (by dsimp [Block.Owns, B, A, rightArgs, leftArgs] at hi ⊢; omega)]
+      dsimp [B, rightArgs, leftArgs] at hi ⊢; update_simp; exact hright i hi
+  · intro i hi
+    wram_simp [Data.write_mem]
+    dsimp [A, leftArgs] at hi ⊢; update_simp; exact hleft i hi
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.InstancePair

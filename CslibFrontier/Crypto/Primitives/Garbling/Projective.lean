@@ -11,11 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -70,27 +65,11 @@ is projective in the sense of [BellareHoangRogaway2012], §3.2, in one fixed lay
 theorem projectiveEncode_polyTime :
     ComputableInPolyTime (fun (e, x) => projectiveEncode e x) (encProd encBits encBits)
       encBits := by
-  have htoken : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × ℕ =>
-        projectiveToken p.1.1 p.1.2.length p.2 (p.1.2.getD p.2 false))
-      (encProd (encProd encBits encBits) encUnary) encBits := by
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd encBits encBits) encUnary)
-    have he := hp.fst'.fst'
-    have hx := hp.fst'.snd'
-    have hn := ComputableInPolyTime.length_bits.comp hx
-    have hwidth := ComputableInPolyTime.unary_div'
-      (ComputableInPolyTime.length_bits.comp he)
-      (ComputableInPolyTime.unary_mul' (.const 2) hn)
-    have hbit := ComputableInPolyTime.bitsGetDWithInput hx hp.snd' false
-    have hrow := ComputableInPolyTime.unary_mul' (.const 2) hp.snd'
-    exact ComputableInPolyTime.bitsRowWithInput hwidth
-      (hbit.ite (ComputableInPolyTime.unary_add' hrow (.const 1)) hrow) he
-  have htokens := ComputableInPolyTime.mapWith htoken
-    (ComputableInPolyTime.id' (encIn := encProd encBits encBits))
-    (show ComputableInPolyTime (fun p : List Bool × List Bool => List.range p.2.length)
-      (encProd encBits encBits) (encList encUnary) from by fun_prop)
-  exact ComputableInPolyTime.bitsFlatten htokens
+  have : ComputableInPolyTime (fun p : List Bool × List Bool => projectiveEncode p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary) (by polytime) ?_
+    polytime [projectiveToken]
+  exact this
 
 /-- The projective encoding of `x` is the concatenation of the tokens of its bits. -/
 theorem projectiveEncode_eq_flatten_ofFn (e x : List Bool) :

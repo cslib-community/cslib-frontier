@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.BindCompare
@@ -402,19 +403,14 @@ theorem lorHybridGameOn_step_gap {Msg : Type}
         apply_ite ProbComp.eval, lorToSingleStateDecoder.decode_enc]
     rw [lhs_eq false, lhs_eq true, rhs_eq false, rhs_eq true]
     simp only [PMF.monad_bind_eq_bind]
-    rw [sub_eq_sub_iff_add_eq_add, Game.coe_succProbability, Game.coe_succProbability,
-      Game.coe_succProbability, Game.coe_succProbability,
-      ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-      ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    congr 1
+    refine Game.succProbability_sub_eq_of_add_eq ?_
     refine PMF.bind_apply_add_eq_on_support fun keys _ =>
       PMF.bind_apply_add_eq_on_support fun st₀ _ =>
       PMF.bind_apply_add_eq_on_support fun mid _ =>
       PMF.bind_apply_add_eq_on_support fun choice _ => ?_
     cases valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
-    · simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, pmf_norm,
-        PMF.pure_apply, add_zero, zero_add]
-    · rfl
+    · simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    · exact add_comm _ _
   · have hle := Nat.le_of_not_lt hlt
     have heqR (bit : Bool) : ProbComp.eval
         (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary split) bit n) =

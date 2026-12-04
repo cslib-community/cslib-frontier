@@ -387,7 +387,8 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
       exact hc x.isLt
     exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem]⟩
 
-/-- Standard-basis execution corollary for `lookupCode.toStandard` (`≤ 41` instructions). -/
+/-- Standard-basis execution corollary for `lookupCode.mapSimulates .exactStandard` (`≤ 41`
+instructions). -/
 theorem lookupCode_toStandard_execWithin {w₀ w base key : ℕ}
     {T : Table w₀} {keys : List (Fin (2 ^ w₀))}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)

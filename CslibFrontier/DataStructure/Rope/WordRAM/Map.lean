@@ -209,8 +209,6 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
   have fF : Fits w (F + 5) := hfit.of_le (by omega)
   have f4 : Fits w 4 := hfit.of_le (by omega)
   have f5 : Fits w 5 := hfit.of_le (by omega)
-  have m3 : x.mem (a + 3) = x.mem (a + 3) := rfl
-  have ha2 : a + 2 ≠ F + 2 := by omega
   have ha4 : a + 4 ≠ F + 2 := by omega
   unfold nodeCode
   wram_exec [hcur, htwo, hF, fa, fF, f4, ha4]
@@ -698,7 +696,6 @@ private theorem node_case (hs : s.Spec w g R Q c S len) {L A T cap n h : ℕ}
   have := hI.pF
   have := hI.LA
   have := hI.Ap
-  have := hI.room
   have := words_pos tl
   have := words_pos tr
   have := le_max_right tl.structuralHeight tr.structuralHeight

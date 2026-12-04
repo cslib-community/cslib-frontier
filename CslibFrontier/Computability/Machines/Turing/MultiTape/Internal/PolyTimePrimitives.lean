@@ -221,14 +221,14 @@ theorem _root_.Turing.MultiTapeTM.PairEncoding.computableInPolyTime_snd
 /-- Project the first entry of an ordinary framed pair. -/
 @[fun_prop]
 theorem fst {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    ComputableInPolyTime (fun p : α × β => p.1) (encPair enc₁ enc₂) enc₁ :=
-  PairEncoding.computableInPolyTime_fst (enc₁ := enc₁) (enc₂ := enc₂) (enc := encPair enc₁ enc₂)
+    ComputableInPolyTime (fun p : α × β => p.1) (encProd enc₁ enc₂) enc₁ :=
+  PairEncoding.computableInPolyTime_fst (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
 /-- Project the second entry of an ordinary framed pair. -/
 @[fun_prop]
 theorem snd {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    ComputableInPolyTime (fun p : α × β => p.2) (encPair enc₁ enc₂) enc₂ :=
-  PairEncoding.computableInPolyTime_snd (enc₁ := enc₁) (enc₂ := enc₂) (enc := encPair enc₁ enc₂)
+    ComputableInPolyTime (fun p : α × β => p.2) (encProd enc₁ enc₂) enc₂ :=
+  PairEncoding.computableInPolyTime_snd (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
 /-- Reuse the same realizing machine for an equal encoded output. -/
 theorem of_enc_eq {δ : Type*} {encD : δ ↪ List Bool} {f : α → β} {g : α → δ}
@@ -248,22 +248,22 @@ theorem polyBounded_length {f : α → β} (hf : ComputableInPolyTime f encIn en
 theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
     {enc₂ : β₂ ↪ List Bool} {f : α → β₁} {g : α → β₂}
     (hf : ComputableInPolyTime f encIn enc₁) (hg : ComputableInPolyTime g encIn enc₂) :
-    ComputableInPolyTime (fun a => (f a, g a)) encIn (encPair enc₁ enc₂) := pair hf hg
+    ComputableInPolyTime (fun a => (f a, g a)) encIn (encProd enc₁ enc₂) := pair hf hg
 
 /-- Project the first entry after computing a pair; the input universe is independent. -/
 theorem fst' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encPair enc₁ enc₂)) :
+    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).1) encIn enc₁ := (fst enc₁ enc₂).comp hf
 
 /-- Project the second entry after computing a pair; the input universe is independent. -/
 theorem snd' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encPair enc₁ enc₂)) :
+    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).2) encIn enc₂ := (snd enc₁ enc₂).comp hf
 
 /-- Boolean conjunction on its fixed finite input domain. -/
 @[fun_prop]
 theorem bool_and : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-    (encPair encBool encBool) encBool := of_finite _
+    (encProd encBool encBool) encBool := of_finite _
 
 /-- Conjunction of two computed Booleans. -/
 theorem bool_and' {γ : Type} {input : γ ↪ List Bool} {left right : γ → Bool}
@@ -280,13 +280,13 @@ theorem bool_not : ComputableInPolyTime Bool.not encBool encBool := of_finite _
 @[fun_prop]
 theorem bool_or :
     ComputableInPolyTime (fun (p : Bool × Bool) => p.1 || p.2)
-  (encPair encBool encBool)
+  (encProd encBool encBool)
   encBool := of_finite _
 
 /-- Boolean exclusive disjunction on its fixed finite input domain. -/
 @[fun_prop]
 theorem bool_xor : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-    (encPair encBool encBool) encBool := of_finite _
+    (encProd encBool encBool) encBool := of_finite _
 
 /-- Conjunction preserves the full input encoding of both decision procedures. -/
 @[fun_prop]

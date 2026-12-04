@@ -155,14 +155,15 @@ theorem computableInPolyTime_projHistory :
 /-- One step of the left-fold implementation of `consistentHist`: `s = (rest₂, active, ok)`. -/
 def consistentHistStep (s : History × Bool × Bool) (e₁ : List Bool × List Bool) :
     History × Bool × Bool :=
-  if !s.2.1 || s.1.isEmpty then (s.1, false, s.2.2)
-  else if e₁.1 == (s.1.headD ([], [])).1 then
-    (s.1.tail, true, s.2.2 && (e₁.2 == (s.1.headD ([], [])).2))
+  let ⟨rest₂, active, ok⟩ := s
+  if !active || rest₂.isEmpty then (rest₂, false, ok)
+  else if e₁.1 == (rest₂.headD ([], [])).1 then
+    (rest₂.tail, true, ok && (e₁.2 == (rest₂.headD ([], [])).2))
   else
-    (s.1.tail, false, s.2.2)
+    (rest₂.tail, false, ok)
 
 theorem foldl_consistentHistStep_false (h₁ h₂ : History) (ok : Bool) :
-    (h₁.foldl consistentHistStep (h₂, false, ok)).2.2 = ok := by
+    (let ⟨_, _, res⟩ := h₁.foldl consistentHistStep (h₂, false, ok); res) = ok := by
   induction h₁ generalizing h₂ with
   | nil => rfl
   | cons e₁ rest₁ ih =>
@@ -170,26 +171,29 @@ theorem foldl_consistentHistStep_false (h₁ h₂ : History) (ok : Bool) :
     exact ih h₂
 
 theorem foldl_consistentHistStep_true (h₁ h₂ : History) (ok : Bool) :
-    (h₁.foldl consistentHistStep (h₂, true, ok)).2.2 = (ok && consistentHist h₁ h₂) := by
+    (let ⟨_, _, res⟩ := h₁.foldl consistentHistStep (h₂, true, ok); res) =
+      (ok && consistentHist h₁ h₂) := by
   fun_induction consistentHist h₁ h₂ generalizing ok with
   | case1 => simp -- [], _
   | case2 h₁ hne => -- _ :: _, []
-    cases h₁
-    · exact absurd rfl hne
-    · simp [consistentHistStep, foldl_consistentHistStep_false]
+    cases h₁ with
+    | nil => exact absurd rfl hne
+    | cons _ tail => simpa [consistentHistStep] using foldl_consistentHistStep_false tail [] ok
   -- same query: compare replies
   | case3 q₁ r₁ rest₁ q₂ r₂ rest₂ hq ih => simp [consistentHistStep, hq, ih, Bool.and_assoc]
   -- different queries: stop
-  | case4 => simp_all [consistentHistStep, foldl_consistentHistStep_false]
+  | case4 q₁ r₁ rest₁ q₂ r₂ rest₂ hq =>
+    simpa [consistentHistStep, hq] using foldl_consistentHistStep_false rest₁ rest₂ ok
 
 theorem consistentHistStep_suffix {h₂ : History} {s : History × Bool × Bool}
     (hs : s.1 <:+ h₂) (e₁ : List Bool × List Bool) :
     (consistentHistStep s e₁).1 <:+ h₂ := by
-  unfold consistentHistStep
+  obtain ⟨rest₂, active, ok⟩ := s
+  simp only [consistentHistStep]
   split_ifs
   · exact hs
-  · exact (List.tail_suffix s.1).trans hs
-  · exact (List.tail_suffix s.1).trans hs
+  · exact (List.tail_suffix rest₂).trans hs
+  · exact (List.tail_suffix rest₂).trans hs
 
 /-- `consistentHist` is computable in polynomial time. -/
 @[fun_prop]
@@ -220,8 +224,8 @@ theorem computableInPolyTime_consistentHist :
   have hres : ComputableInPolyTime
       (fun p : History × History => (p.1.foldl consistentHistStep (p.2, true, true)).2.2)
       (encProd encHistory encHistory) encBool := by fun_prop
-  exact hres.of_enc_eq fun p => by
-    rw [foldl_consistentHistStep_true, Bool.true_and]
+  exact hres.of_enc_eq fun p => congrArg encBool <|
+    ((foldl_consistentHistStep_true p.1 p.2 true).trans (Bool.true_and _)).symm
 
 /-! ### Multi-channel live replay in polynomial time -/
 
@@ -267,10 +271,10 @@ theorem aliveStep_sound (t : ℕ) (D : Fin p → DetProver)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State) (b : Bool)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (aliveStep M t (cfg, th, true) b).2.2 = true) :
+    (hlive : (let ⟨_, _, live⟩ := aliveStep M t (cfg, th, true) b; live) = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
-      (∀ i : Fin p,
-        (D i).ValidFrom (s' i) (projHistory i.val (aliveStep M t (cfg, th, true) b).2.1)) ∧
+      (∀ i : Fin p, (D i).ValidFrom (s' i)
+        (projHistory i.val (let ⟨_, th', _⟩ := aliveStep M t (cfg, th, true) b; th'))) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (coinStep M t cfg b)).run s) =
         PMF.pure ((aliveStep M t (cfg, th, true) b).1, s') := by
@@ -321,10 +325,10 @@ theorem foldl_aliveStep_sound (t : ℕ) (D : Fin p → DetProver) (l : List Bool
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (l.foldl (aliveStep M t) (cfg, th, true)).2.2 = true) :
+    (hlive : (let ⟨_, _, live⟩ := l.foldl (aliveStep M t) (cfg, th, true); live) = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
       (∀ i : Fin p, (D i).ValidFrom (s' i)
-        (projHistory i.val (l.foldl (aliveStep M t) (cfg, th, true)).2.1)) ∧
+        (projHistory i.val (let ⟨_, th', _⟩ := l.foldl (aliveStep M t) (cfg, th, true); th'))) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (l.foldlM (coinStep M t) cfg)).run s) =
         PMF.pure ((l.foldl (aliveStep M t) (cfg, th, true)).1, s') := by
@@ -501,22 +505,23 @@ theorem bounds_canonicalTrace {n i t : ℕ} (D : Fin p → DetProver)
     (s : ∀ j : Fin p, (D j).State) (l : List Bool) :
     (canonicalTrace M t D cfg s l).length ≤ l.length ∧
       ∀ e ∈ canonicalTrace M t D cfg s l,
-        e.1 ≤ p ∧ e.2.1.length ≤ i + l.length ∧ e.2.2.length ≤ t := by
+        let ⟨p', q, r⟩ := e
+        p' ≤ p ∧ q.length ≤ i + l.length ∧ r.length ≤ t := by
   induction l generalizing i cfg s with
   | nil => simp [canonicalTrace]
   | cons b l ih =>
     rcases hs : cfg.tapes.state with _ | c
     · simp only [canonicalTrace, hs, List.length_cons]
       obtain ⟨hlen, hmem⟩ := ih (hspace.mono le_rfl (Nat.le_succ i) le_rfl) s
-      refine ⟨Nat.le_succ_of_le hlen, fun e he => ?_⟩
-      obtain ⟨h1, h2, h3⟩ := hmem e he
+      refine ⟨Nat.le_succ_of_le hlen, fun ⟨p', q, r⟩ he => ?_⟩
+      obtain ⟨h1, h2, h3⟩ := hmem _ he
       exact ⟨h1, by lia, h3⟩
     · rcases htr : M.tr c cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols b with
         ⟨action, symbol, move⟩ | ⟨op, next⟩
       · simp only [canonicalTrace, hs, htr, List.length_cons]
         obtain ⟨hlen, hmem⟩ := ih (hspace.step action symbol move) s
-        refine ⟨Nat.le_succ_of_le hlen, fun e he => ?_⟩
-        obtain ⟨h1, h2, h3⟩ := hmem e he
+        refine ⟨Nat.le_succ_of_le hlen, fun ⟨p', q, r⟩ he => ?_⟩
+        obtain ⟨h1, h2, h3⟩ := hmem _ he
         exact ⟨h1, by lia, h3⟩
       · simp only [canonicalTrace, hs, htr, List.length_cons]
         have hrec := hspace.receive op next
@@ -527,7 +532,8 @@ theorem bounds_canonicalTrace {n i t : ℕ} (D : Fin p → DetProver)
         rcases List.mem_cons.mp he with rfl | he
         · have hq := hspace.query op
           exact ⟨Nat.le_of_lt op.isLt, by lia, List.length_take_le _ _⟩
-        · obtain ⟨h1, h2, h3⟩ := hmem e he
+        · obtain ⟨p', q, r⟩ := e
+          obtain ⟨h1, h2, h3⟩ := hmem _ he
           exact ⟨h1, by lia, h3⟩
 
 end Replay
@@ -761,8 +767,8 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
         (fun i => (D i).init) (List.ofFn f)
       rw [hlen_r, Nat.zero_add] at hbounds
       have htag : ∀ te ∈ traceOf (List.ofFn f), (encTaggedEntry te).length ≤ 3 * B := by
-        intro te hte
-        obtain ⟨h1, h2, h3⟩ := hbounds.2 te hte
+        intro ⟨ch, q, r⟩ hte
+        obtain ⟨h1, h2, h3⟩ := hbounds.2 _ hte
         simp only [encTaggedEntry, length_encProd, encUnary_apply, List.length_replicate,
           encBits_apply]
         simp only [B]

@@ -572,25 +572,25 @@ abbrev encLeaf : (ℕ × CircuitCode × CircuitCode) ↪ List Bool :=
 `evalCircuitCode n cN u` does not have strictly smaller cost
 `binaryValue (evalCircuitOutputs cC ·)`. -/
 def LocalOpt : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  localOptRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => binaryValue (evalCircuitOutputs p.1.2.2 p.2))
+  localOptRel Prod.fst (fun p => let ⟨⟨n, cN, _⟩, u⟩ := p; evalCircuitCode n cN u)
+    (fun p => let ⟨⟨_, _, cC⟩, u⟩ := p; binaryValue (evalCircuitOutputs cC u))
 
 /-- **Circuit `Pigeon` (`PPP`)**: given `(n, cF)`, find a `2n`-bit string encoding a preimage of
 `0 ^ n` or a collision of `evalCircuitCode n cF`. -/
 def Pigeon : (ℕ × CircuitCode) → List Bool → Prop :=
-  pigeonRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2 p.2)
+  pigeonRel Prod.fst (fun p => let ⟨⟨n, cF⟩, u⟩ := p; evalCircuitCode n cF u)
 
 /-- **Circuit `EndOfLine` (`PPAD`)**: given `(n, cP, cS)`, find an `n`-bit end-of-line vertex of
 the directed graph presented by `evalCircuitCode n cP` and `evalCircuitCode n cS`. -/
 def EndOfLine : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  endOfLineRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  endOfLineRel Prod.fst (fun p => let ⟨⟨n, cP, _⟩, u⟩ := p; evalCircuitCode n cP u)
+    (fun p => let ⟨⟨n, _, cS⟩, u⟩ := p; evalCircuitCode n cS u)
 
 /-- **Circuit `Leaf` (`PPA`)**: given `(n, cN₁, cN₂)`, find an `n`-bit leaf vertex of the
 degree-`≤ 2` undirected graph presented by `evalCircuitCode n cN₁` and `evalCircuitCode n cN₂`. -/
 def Leaf : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  leafRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  leafRel Prod.fst (fun p => let ⟨⟨n, cN₁, _⟩, u⟩ := p; evalCircuitCode n cN₁ u)
+    (fun p => let ⟨⟨n, _, cN₂⟩, u⟩ := p; evalCircuitCode n cN₂ u)
 
 theorem isTotalSearch_LocalOpt : IsTotalSearch LocalOpt :=
   isTotalSearch_localOptRel fun _ _ _ => length_evalCircuitCode _ _ _

@@ -266,14 +266,7 @@ theorem length_le_of_mem_support_hashThenPRFWordIdealQueries {outLen : ℕ → �
     ms.length ≤ Q := by
   rw [hashThenPRFWordIdealQueries, ProbComp.eval_map, PMF.mem_support_map_iff] at hms
   obtain ⟨⟨result, cache⟩, hrun, rfl⟩ := hms
-  have hbound := ProbOracleComp.measure_runState_le (cost := fun _ => 1) hQ
-    (fun request => cachedRandomFunctionOracle (valid n) (outLen n) request.2) List.length
-    (fun _ s z hz => by
-      rcases cachedSamplerOracle_cache_of_mem_support hz with hsame | ⟨_, _, hcons⟩
-      · rw [hsame]
-        exact Nat.le_succ _
-      · rw [hcons, List.length_cons]) [] (result, cache) hrun
-  simpa only [List.length_map, List.length_nil, Nat.zero_add] using hbound
+  simpa only [List.length_map] using length_le_of_mem_runState_cachedSamplerOracle hQ hrun
 
 /-! ### The ideal-game comparison -/
 

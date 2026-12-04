@@ -125,7 +125,7 @@ variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace
   {I J : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
 
 /-- The *price* `H(t; z) = D_z log φ_z(t)` of a tensor whose party `p` is placed at `z p`. -/
-noncomputable def price (z : I → X) (t : PartyTensor K I) : ℝ :=
+@[expose] noncomputable def price (z : I → X) (t : PartyTensor K I) : ℝ :=
   P.scale z * Real.log (P.point z t)
 
 /-- **Grouping** legs at their points, or adding legs with one-dimensional slots, does not change

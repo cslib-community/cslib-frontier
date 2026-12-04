@@ -244,17 +244,6 @@ private theorem outputLong_computable {f : List Bool → List Bool}
 
 /-! ### Circuits for the query languages -/
 
-/-- A circuit code followed by an input word of the circuit's width is accepted by the evaluator
-exactly when the circuit accepts that word. -/
-private theorem eval_evalPrefix_iff {E : List Bool → Bool}
-    (hE : ∀ w, w ∈ circuitEvalLanguage ↔ E w = true) {L : Language Bool} {m : ℕ}
-    (C : Circuit signature m 1) (hC : C.Computes interpretation (single (L.slice m)))
-    {y : List Bool} (hy : y.length = m) : E (evalPrefix C ++ y) = true ↔ y ∈ L := by
-  rw [← hE]
-  have h := mem_circuitEvalLanguage_evalPrefix C (Cslib.BitString.ofList m y)
-  rw [Cslib.BitString.ofFn_ofList hy] at h
-  rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
-
 /-! ### The main result -/
 
 /-- **One evaluator with polynomial advice computes every polynomial-space function, if
@@ -267,8 +256,8 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
       ∀ f : List Bool → List Bool, ComputableInPolySpace f encBits encBits →
         ∃ ℓ : Polynomial ℕ, ∀ N : ℕ, ∃ w : List Bool, w.length ≤ ℓ.eval N ∧
           ∀ x : List Bool, x.length ≤ N → G (w, x) = f x := by
-  obtain ⟨E, hE, hEmem⟩ := circuitEvalLanguage_mem_P
-  refine ⟨adviceEval E, adviceEval_computable hE, fun f hf => ?_⟩
+  refine ⟨adviceEval evalCircuitWord, adviceEval_computable computableInPolyTime_evalCircuitWord,
+    fun f hf => ?_⟩
   let Lb : Language Bool := {y | outputBit f y = true}
   let Ll : Language Bool := {y | outputLong f y = true}
   obtain ⟨Cb, pb, hpb, hCb⟩ := mem_PPoly_iff_exists_circuits.1
@@ -328,16 +317,16 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
       rw [hAlen]
       simp only [M]
       omega
-    refine adviceEval_encList E A x (f x) (fun j hj => ?_) (fun j hj => ?_) hM
+    refine adviceEval_encList evalCircuitWord A x (f x) (fun j hj => ?_) (fun j hj => ?_) hM
     · have hm : 2 * j + 1 + x.length < M N := by omega
-      rw [length_queryWord, hget _ hm, eval_evalPrefix_iff hEmem (L := Ll) (Cl _) (hCl _).2
+      rw [length_queryWord, hget _ hm, eval_evalPrefix_iff (L := Ll) (Cl _) (hCl _).2
         (by rw [length_queryWord])]
       exact outputLong_queryWord f j x
     · have hm : 2 * j + 1 + x.length < M N := by
         simp only [M]
         omega
       rw [length_queryWord, hget _ hm]
-      rw [Bool.eq_iff_iff, eval_evalPrefix_iff hEmem (L := Lb) (Cb _) (hCb _).2
+      rw [Bool.eq_iff_iff, eval_evalPrefix_iff (L := Lb) (Cb _) (hCb _).2
         (by rw [length_queryWord])]
       change outputBit f (queryWord j x) = true ↔ _
       rw [outputBit_queryWord]

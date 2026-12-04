@@ -53,16 +53,50 @@ private def loop : OpenBitNetwork ℕ Unit Unit Unit where
   exterior_congr _ _ x y h := by rw [h () rfl]
 
 open scoped Classical in
-example : ∃ M : OpenBitNetwork ℕ Unit ((Unit ⊕ Unit) ⊕ Unit) ((Unit ⊕ Unit) ⊕ Unit),
-    M.IsNormalized ∧ ∀ x, M.contraction x = 1 := by
+example : ∃ M : OpenBitNetwork ℕ Unit (Unit ⊕ Unit)
+    ({e : Unit // loop.src e ≠ loop.tgt e} ⊕ Unit),
+    M.IsNormalized ∧ M.volume = 4 ∧ ∀ x, M.contraction x = 1 := by
   have ht : loop.Trivalent := by intro v; cases v; simp [loop]
   obtain ⟨M, hM, _, hc⟩ := loop.exists_normalized ht
-  refine ⟨M, hM, fun x => (hc x).trans ?_⟩
+  refine ⟨M, hM, ?_, fun x => (hc x).trans ?_⟩
+  · simp [OpenBitNetwork.volume, loop]
   classical
   simp only [TensorNetwork.contraction, Finset.sum_apply, Fintype.prod_unique,
     loop]
   rw [← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
   change (if true = x () then 1 else 0) + (if false = x () then 1 else 0) = (1 : ℕ)
   cases x () <;> decide
+
+/-- A three-vertex path with two free internal bits and an exterior bit at the last vertex. -/
+private def path : OpenBitNetwork ℕ Unit (Fin 3) Bool where
+  src e := if e then 1 else 0
+  tgt e := if e then 2 else 1
+  site _ := 2
+  tensor _ _ _ := 1
+  tensor_congr _ _ _ _ := rfl
+  exterior_congr _ _ _ _ _ := rfl
+
+/-- Group the first two vertices. One bit is summed in their table and one wire still crosses
+the cut. The contracted network counts all four original labelings. -/
+example : let g (i : Fin 3) := decide (i = 2)
+    (path.coarsen g).volume = 4 ∧ (path.coarsen g).contraction (fun _ => false) = 4 ∧
+    (path.coarsen g).Loopless ∧ (path.coarsen g).site () = true ∧
+    ∀ e : {e // g (path.src e) ≠ g (path.tgt e)},
+      (path.coarsen g).src e = false ∧ (path.coarsen g).tgt e = true := by
+  dsimp only
+  constructor
+  · simp only [OpenBitNetwork.volume, Nat.card_eq_fintype_card]
+    decide
+  · refine ⟨?_, path.loopless_coarsen _, ?_, ?_⟩
+    · rw [OpenBitNetwork.contraction_coarsen]
+      simp [TensorNetwork.contraction, path]
+    · simp [OpenBitNetwork.coarsen, OpenBitNetwork.group, path]
+    · intro e
+      simp only [OpenBitNetwork.coarsen, OpenBitNetwork.src_eraseLoops,
+        OpenBitNetwork.tgt_eraseLoops, OpenBitNetwork.group]
+      rcases e with ⟨b, hb⟩
+      cases b
+      · exact (hb rfl).elim
+      · exact ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Computability.Circuit.Frontier.OpenCircuitNetwork

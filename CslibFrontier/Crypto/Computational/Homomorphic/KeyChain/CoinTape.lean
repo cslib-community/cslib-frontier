@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Calls
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.UniformSplit
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Saved tapes for encrypted key links
@@ -284,23 +282,9 @@ and unary per-encryption seed budget. -/
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => encryptKeyLinksCoins evaluate (n a) (encCoins a)
       (capacity a) zero (keys a) (tape a)) input (encList (encList encBits)) := by
-  have hadjacent : ComputableInPolyTime (fun a => (keys a).zip (keys a).tail)
-      input (encList (encProd (encProd encBits encBits) (encProd encBits encBits))) :=
-    (ComputableInPolyTime.zip (encProd encBits encBits) (encProd encBits encBits)).comp
-      (hkeys.prod ((ListEncoding.tail (enc₁ := encProd encBits encBits)
-        (enc := encList (encProd encBits encBits))).computableInPolyTime.comp hkeys))
-  have hpairs := (ComputableInPolyTime.zip
-    (encProd (encProd encBits encBits) (encProd encBits encBits)) encBits).comp
-      (hadjacent.prod (by fun_prop : ComputableInPolyTime (fun a =>
-        BitString.listRows ((keys a).zip (keys a).tail).length (capacity a * encCoins a) (tape a))
-        input (encList encBits)))
-  convert ComputableInPolyTime.mapWithInput (f := fun a pair =>
-    let bits := if zero then List.replicate pair.1.1.2.length false else pair.1.1.2
-    encryptBitsCoins evaluate (n a) (encCoins a) pair.1.2.1 bits
-      (pair.2.take (bits.length * encCoins a))) hpairs
-    (by apply computableInPolyTime_encryptBitsCoins hevaluate <;> cases zero <;> fun_prop) using 1
-  funext a
-  exact List.map_uncurry_zip_eq_zipWith.symm
+  unfold encryptKeyLinksCoins
+  simp_rw [← List.map_uncurry_zip_eq_zipWith, Function.uncurry_def]
+  cases zero <;> polytime
 
 /-- Native boundary replay charges every saved key and the full supplied challenge ciphertext.
 The certificate holds on every input; the smaller seed law additionally needs a valid bit index. -/
@@ -324,7 +308,6 @@ The certificate holds on every input; the smaller seed law additionally needs a 
     ComputableInPolyTime (fun a => spliceEncryptedKeyLinkCoins evaluate (n a) (encCoins a)
       (capacity a) (before a) (predecessor a) (next a) (after a) (cut a) (challenge a) (tape a))
       input (encList (encList encBits)) := by
-  unfold spliceEncryptedKeyLinkCoins
-  fun_prop
+  fun_prop [spliceEncryptedKeyLinkCoins]
 
 end Cslib.Crypto.Homomorphic.Scheme

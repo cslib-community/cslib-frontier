@@ -97,8 +97,8 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
 * `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery` and
   `Cslib.ProbOracleComp.runWith_lowerWith`: lowered execution agrees with typed execution when
   every supported reply fits within `limit` bits.
-* `Cslib.Crypto.Protocols.UC.WordPort.computable_partyIndex`: `WordPort.party` exposes the decoded
-  party index in polynomial time.
+* `Cslib.Crypto.Protocols.UC.WordPort.finDecoder`, `.party`, `.computable_partyIndex`: total
+  modulo-`n` decoder for `Fin n`, party-port presentation, and polynomial-time party-index decoding.
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_query` and
   `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_decodeQuery`: lowered, re-encoded
   queries (and decoded `(channel, word)` queries) are uniform strict oracle PPT when their channel,
@@ -426,24 +426,27 @@ def sum {Q₁ R₁ Q₂ R₂ : Type} (p₁ : WordPort Q₁ R₁) (p₂ : WordPor
   reply := encSum p₁.reply p₂.reply
   replyDecoder := Decoder.sum p₁.replyDecoder p₂.replyDecoder
 
+/-- Library construction (no cited definition): total polynomial-time decoder for unary-encoded
+party indices `Fin n` (`n ≥ 1`), reducing arbitrary words modulo `n`. -/
+def finDecoder (n : ℕ) [NeZero n] : Decoder (encFinEnum (Fin n)) where
+  decode w := ⟨Decoder.unary.decode w % n, Nat.mod_lt _ (NeZero.pos n)⟩
+  decode_enc i := Fin.ext (by
+    change Decoder.unary.decode (encFinEnum (Fin n) i) % n = i.val
+    rw [encFinEnum_fin_apply, Decoder.unary.decode_enc i.val]
+    exact Nat.mod_eq_of_lt i.isLt)
+  computable :=
+    ((ComputableInPolyTime.unary_finMod (NeZero.pos n) (encFinEnum (Fin n))).comp
+      Decoder.unary.computableInPolyTime).exists_degree
+
 /-- Library construction (no cited definition): party-port word presentation for `n ≥ 1`
 (`[NeZero n]`) parties, encoding party indices in unary and decoding arbitrary words modulo `n`.
 -/
 def party {n : ℕ} [NeZero n] {In Out : Type} (input : WordPort In Out) :
-    WordPort (Fin n × In) (Option Out) :=
-  let finDecoder : Decoder (encFinEnum (Fin n)) :=
-    { decode := fun w => ⟨Decoder.unary.decode w % n, Nat.mod_lt _ (NeZero.pos n)⟩
-      decode_enc := fun i => Fin.ext (by
-        change Decoder.unary.decode (encFinEnum (Fin n) i) % n = i.val
-        rw [encFinEnum_fin_apply, Decoder.unary.decode_enc i.val]
-        exact Nat.mod_eq_of_lt i.isLt)
-      computable :=
-        ((ComputableInPolyTime.unary_finMod (NeZero.pos n) (encFinEnum (Fin n))).comp
-          Decoder.unary.computableInPolyTime).exists_degree }
-  { query := encProd (encFinEnum (Fin n)) input.query
-    queryDecoder := Decoder.pair finDecoder input.queryDecoder
-    reply := encOption input.reply
-    replyDecoder := Decoder.option input.replyDecoder }
+    WordPort (Fin n × In) (Option Out) where
+  query := encProd (encFinEnum (Fin n)) input.query
+  queryDecoder := Decoder.pair (finDecoder n) input.queryDecoder
+  reply := encSilentOption input.reply
+  replyDecoder := Decoder.option input.replyDecoder
 
 /-- Library infrastructure (no cited result): `WordPort.party input` exposes the decoded party
 index `Fin n` in polynomial time. -/

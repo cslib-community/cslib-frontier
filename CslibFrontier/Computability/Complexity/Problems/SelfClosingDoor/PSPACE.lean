@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.En
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Self-closing door reachability belongs to PSPACE
@@ -166,50 +165,23 @@ private theorem solve_eq_true_iff (I : Instance) : solve I = true ↔ I ∈ Reac
   exact (Relation.reflTransGen_iff_relatesWithinSteps_of_encard_le hcard).symm.trans
     (accepts_iff_code_reachable I).symm
 
-private theorem decode_polyTime : ComputableInPolyTime decode encBits encState := by
-  unfold decode
-  fun_prop
-
-private theorem budget_polyTime : ComputableInPolyTime budget encInstance encUnary :=
-  .unary_add' (.unary_mul' (.const 3)
-    (ComputableInPolyTime.length_bits.comp (.of_eq fun _ => rfl))) (.const 1)
-
-private theorem width_polyTime : ComputableInPolyTime width encInstance encUnary :=
-  .unary_add' (.unary_mul' (.const 2) budget_polyTime) (.const 2)
-
-private theorem code_polyTime :
-    ComputableInPolyTime (fun p : Instance × State => stateWord p.1 p.2)
-      (encProd encInstance encState) encBits :=
-  .bitsCons (.const false) (.bitsPadWord (budget_polyTime.comp (.fst _ _))
-    ((ComputableInPolyTime.of_eq (f := encState) fun _ => rfl).comp (.snd _ _)))
-
-private theorem accept_polyTime : ComputableInPolyTime accept encInstance encBits :=
-  .bitsCons (.const true) ((ComputableInPolyTime.bitsReplicate false).comp
-    (.unary_add' (.unary_mul' (.const 2) budget_polyTime) (.const 1)))
-
-private theorem wordEdge_polyTime :
-    ComputableInPolyTime (fun q : (List Bool × List Bool) × Instance =>
-      wordEdge q.2 q.1.1 q.1.2) (encProd (encProd encBits encBits) encInstance) encBool := by
-  have hi := ComputableInPolyTime.snd (encProd encBits encBits) encInstance
-  have hwords := ComputableInPolyTime.fst (encProd encBits encBits) encInstance
-  have ha := (ComputableInPolyTime.fst encBits encBits).comp hwords
-  have hb := (ComputableInPolyTime.snd encBits encBits).comp hwords
-  have hsa := decode_polyTime.comp ha
-  have hsb := decode_polyTime.comp hb
-  exact (ha.decide_eq' (code_polyTime.comp (hi.prod hsa))).bool_and'
-    (((hb.decide_eq' (accept_polyTime.comp hi)).bool_and'
-        ((encState_location_polyTime hsa).decide_eq' (encInstance_target_polyTime hi))).bool_or'
-      ((hb.decide_eq' (code_polyTime.comp (hi.prod hsb))).bool_and'
-        (computableInPolyTime_checkStep (encInstance_doors_polyTime hi) hsa hsb)))
-
 /-- Single-player target-location reachability for directed symmetric self-closing doors
 is in PSPACE under the explicit door-list encoding with binary location labels. -/
 theorem Reachability_mem_PSPACE : Reachability ∈ PSPACE encInstance := by
-  have hsrc := code_polyTime.comp
-    (ComputableInPolyTime.id'.prod Instance.computableInPolyTime_initial)
+  have hdecode : ComputableInPolyTime decode encBits encState := by fun_prop [decode]
+  have hbudget : ComputableInPolyTime budget encInstance encUnary := by fun_prop [budget]
+  have hwidth : ComputableInPolyTime width encInstance encUnary := by fun_prop [width]
+  have hcode : ComputableInPolyTime (fun p : Instance × State => stateWord p.1 p.2)
+      (encProd encInstance encState) encBits := by fun_prop [stateWord]
+  have haccept : ComputableInPolyTime accept encInstance encBits := by fun_prop [accept]
+  have hsrc : ComputableInPolyTime (fun I : Instance => stateWord I I.initial)
+      encInstance encBits := by polytime
+  have hedge : ComputableInPolyTime (fun q : (List Bool × List Bool) × Instance =>
+      wordEdge q.2 q.1.1 q.1.2) (encProd (encProd encBits encBits) encInstance) encBool := by
+    polytime [wordEdge]
   have hsolve : ComputableInPolySpace solve encInstance encBool :=
-    ComputableInPolySpace.reach (.of_polyTime width_polyTime) (.of_polyTime width_polyTime)
-      (.of_polyTime hsrc) (.of_polyTime accept_polyTime) (.of_polyTime wordEdge_polyTime)
+    ComputableInPolySpace.reach (.of_polyTime hwidth) (.of_polyTime hwidth)
+      (.of_polyTime hsrc) (.of_polyTime haccept) (.of_polyTime hedge)
       fun I => ⟨length_stateWord .refl, length_accept I⟩
   exact ⟨solve, hsolve, fun I => (solve_eq_true_iff I).symm⟩
 

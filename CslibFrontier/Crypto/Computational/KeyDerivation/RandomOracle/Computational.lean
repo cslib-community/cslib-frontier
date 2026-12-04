@@ -252,10 +252,8 @@ theorem length_le_of_mem_support_lazyROToListGuess {X S T : ℕ → Type}
   simp only [lazyROToListGuess, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hl
   obtain ⟨t, ht, ⟨b, cache⟩, hrun, rfl⟩ := hl
-  exact (List.length_filterMap_le _ cache).trans (by simpa using
-    (ProbOracleComp.measure_runState_le (cost := fun _ => 1) (hQ t ht)
-      (fun req => cachedSamplerOracle (fun w => (decS n w).isSome) (encT n <$> sampleT n) req.2)
-      List.length (fun _ _ _ hres => (cachedSamplerOracle_support hres).1) [] (b, cache) hrun))
+  exact (List.length_filterMap_le _ cache).trans
+    (length_le_of_mem_runState_cachedSamplerOracle (hQ t ht) hrun)
 
 section LazyEquivalence
 

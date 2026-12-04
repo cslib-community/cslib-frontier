@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FindCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Tactic.EncLen
+import Mathlib.NumberTheory.Bertrand
 
 /-!
 # Native primality testing and bounded prime search
@@ -171,6 +172,22 @@ theorem boundedFirstPrime_inSpace :
     (budget_prod (fst encNat encNat) (budget_natSucc (snd encNat encNat)))
   have hrun := budget_comp_linear (ComputableInSpace.findCode htest) hargs
   exact (budget_optionGetD 0 hrun).of_enc_eq fun _ => rfl
+
+/-- The least prime above `2 ^ m`. -/
+@[expose] def firstPrimeAboveTwoPow (m : ℕ) : ℕ :=
+  boundedFirstPrime (2 ^ m + 1) (2 ^ (m + 1))
+
+theorem firstPrimeAboveTwoPow_spec (m : ℕ) :
+    (firstPrimeAboveTwoPow m).Prime ∧ 2 ^ m < firstPrimeAboveTwoPow m ∧
+      firstPrimeAboveTwoPow m ≤ 2 ^ (m + 1) := by
+  obtain ⟨p, hp, hlt, hle⟩ := Nat.exists_prime_lt_and_le_two_mul (2 ^ m) (by positivity)
+  have h : ∃ p, 2 ^ m + 1 ≤ p ∧ p.Prime := ⟨p, hlt, hp⟩
+  have hb : Nat.find h ≤ 2 ^ (m + 1) :=
+    (Nat.find_min' h ⟨hlt, hp⟩).trans (hle.trans_eq (pow_succ' 2 m).symm)
+  have he : firstPrimeAboveTwoPow m = Nat.find h :=
+    boundedFirstPrime_eq_find _ _ h hb
+  rw [he]
+  exact ⟨(Nat.find_spec h).2, (Nat.find_spec h).1, hb⟩
 
 end PrimeSearch
 

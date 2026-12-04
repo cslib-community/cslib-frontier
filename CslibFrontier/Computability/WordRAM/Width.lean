@@ -35,12 +35,11 @@ namespace Cslib.WordRAM
 /-- Register renaming never changes whether a structured program observes physical width. -/
 theorem Code.readsWidth_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r')
     (c : Code B r) : (c.rename f).ReadsWidth ↔ c.ReadsWidth := by
-  induction c with
+  induction c using Code.induct with
   | op o => cases o <;> rfl
-  | seq c d hc hd => simp only [Code.rename, Code.ReadsWidth, hc, hd]
-  | branch b c d hc hd => simp only [Code.rename, Code.ReadsWidth, hc, hd]
-  | loop b c hc => exact hc
-  | rand => rfl
+  | seq c d hc hd | branch _ c d hc hd => exact or_congr hc hd
+  | loop _ _ hc | loopUntil _ _ hc => exact hc
+  | skip | rand => rfl
 
 /-- Every wider prefix is the same smaller-width prefix if that smaller execution halts. -/
 theorem Runs.prefix_at_smaller_width {B : Basis} {w w' r : ℕ} {p : Program B r}

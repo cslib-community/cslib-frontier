@@ -474,33 +474,6 @@ private theorem parityAntiCoordGame_eq_natCast (i : Fin 3) (a : Fin 3 → Bool) 
     congr 1 <;>
     (split_ifs <;> simp_all)
 
-private theorem parityPayoffNat_interim_eq_two (k : Fin 3) (b₀ b₁ b₂ : Bool)
-    (he : (b₀ ^^ b₁ ^^ b₂) = false) :
-    (match k with
-    | ⟨0, _⟩ => parityPayoffNat 0 (!(b₀ ^^ b₂)) b₁ true
-    | ⟨1, _⟩ => parityPayoffNat 1 true (!(b₁ ^^ b₀)) b₂
-    | ⟨2, _⟩ => parityPayoffNat 2 b₀ true (!(b₂ ^^ b₁))) = 2 := by
-  revert k b₀ b₁ b₂ he; decide
-
-private theorem parityPayoffNat_sum_le_five (b₀ b₁ b₂ : Bool) :
-    parityPayoffNat 0 b₀ b₁ b₂ + parityPayoffNat 1 b₀ b₁ b₂ + parityPayoffNat 2 b₀ b₁ b₂ ≤ 5 := by
-  revert b₀ b₁ b₂; decide
-
-private theorem parityPayoffNat_sum_le_rhs_real (b₀ b₁ b₂ : Bool) :
-    (parityPayoffNat 0 b₀ b₁ b₂ : ℝ) + (parityPayoffNat 1 b₀ b₁ b₂ : ℝ) +
-        (parityPayoffNat 2 b₀ b₁ b₂ : ℝ) ≤
-      (1 + if b₂ = true then (1 : ℝ) else 0) + (1 + if b₀ = true then (1 : ℝ) else 0) +
-        (1 + if b₁ = true then (1 : ℝ) else 0) := by
-  cases b₀ <;> cases b₁ <;> cases b₂ <;> simp [parityPayoffNat] <;> norm_num
-
-private theorem parityPayoffNat_sum_add_two_le_rhs_real (b₀ b₁ b₂ : Bool)
-    (hodd : (b₀ ^^ b₁ ^^ b₂) = true) :
-    (parityPayoffNat 0 b₀ b₁ b₂ : ℝ) + (parityPayoffNat 1 b₀ b₁ b₂ : ℝ) +
-        (parityPayoffNat 2 b₀ b₁ b₂ : ℝ) + 2 ≤
-      (1 + if b₂ = true then (1 : ℝ) else 0) + (1 + if b₀ = true then (1 : ℝ) else 0) +
-        (1 + if b₁ = true then (1 : ℝ) else 0) := by
-  cases b₀ <;> cases b₁ <;> cases b₂ <;> simp_all [parityPayoffNat] <;> norm_num
-
 /-- The uniform distribution over the four even-parity profiles `(b₀, b₁, b₀ ^^ b₁) : Fin 3 → Bool`.
 Each pair of coordinates uniquely determines the third, while every single coordinate is
 independent of each other coordinate. -/
@@ -731,21 +704,6 @@ theorem evenParityUniform_isExAnte2ResilientCE :
   rw [havg]
   exact PMF.sum_mul_le tablePMF _ (3 / 2) hdet
 
-private theorem sum_sub_three_le_zero {α : Type*} [Fintype α] (w : α → ℝ)
-    (rhs pay : Fin 3 → α → ℝ)
-    (hstep : ∀ k : Fin 3, ∑ s, w s * rhs k s ≤ ∑ s, w s * pay k s) :
-    ∑ s, w s * ((∑ k : Fin 3, rhs k s) - ∑ k : Fin 3, pay k s) ≤ 0 := by
-  have hlhs :
-      ∑ s, w s * ((∑ k : Fin 3, rhs k s) - ∑ k : Fin 3, pay k s) =
-        (∑ k : Fin 3, ∑ s, w s * rhs k s) - ∑ k : Fin 3, ∑ s, w s * pay k s := by
-    rw [← Finset.sum_sub_distrib]
-    simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    rw [← Finset.mul_sum, Finset.sum_sub_distrib]
-  rw [hlhs, Fin.sum_univ_three, Fin.sum_univ_three]
-  linarith [hstep 0, hstep 1, hstep 2]
-
 private theorem isInterim2ResilientCE_pair_pure_le {S : Fin 3 → Type*} [∀ j, Fintype (S j)]
     {G₀ : PayoffGame (Fin 3) S} {f : Mediator (Fin 3) (fun _ => Unit) S}
     (hf : (Game.ofPayoffGame G₀).IsInterimKResilientCE 2 f) (k j : Fin 3)
@@ -767,6 +725,47 @@ private theorem isInterim2ResilientCE_pair_pure_le {S : Fin 3 → Type*} [∀ j,
   refine Finset.sum_le_sum fun s _ => ?_
   rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
 
+/-- Twice the gains from the first pair deviation plus the gains from the second are strictly
+positive on every Boolean profile. Thus any nonnegative masses satisfying all pair-deviation
+inequalities vanish, even when the masses do not sum to one. -/
+private theorem parity_weights_eq_zero (w : (Fin 3 → Bool) → ℝ) (hw : ∀ b, 0 ≤ w b)
+    (hdev : ∀ (k j : Fin 3) (act : (({k, j} : Finset (Fin 3)) → Bool) →
+      ({k, j} : Finset (Fin 3)) → Bool),
+      ∑ b, w b * parityAntiCoordGame.payoff k (patchCoalition {k, j} (act fun m => b m.val) b) ≤
+        ∑ b, w b * parityAntiCoordGame.payoff k b) (b : Fin 3 → Bool) : w b = 0 := by
+  -- The adjacent pair fixes its bits to false and true.
+  let first (k : Fin 3) (_ : ({k, k + 1} : Finset (Fin 3)) → Bool)
+      (j : ({k, k + 1} : Finset (Fin 3))) := decide (j.val ≠ k)
+  -- The other pair uses its two recommendations to choose the first player’s bit.
+  let second (k : Fin 3) (a : ({k, k + 2} : Finset (Fin 3)) → Bool)
+      (j : ({k, k + 2} : Finset (Fin 3))) :=
+    if j.val = k then
+      !(a ⟨k, Finset.mem_insert_self _ _⟩ ^^ a ⟨k + 2, Finset.mem_insert_of_mem (by simp)⟩)
+    else true
+  let next (k : Fin 3) (b : Fin 3 → Bool) := patchCoalition {k, k + 1} (first k fun m => b m.val) b
+  let prev (k : Fin 3) (b : Fin 3 → Bool) := patchCoalition {k, k + 2} (second k fun m => b m.val) b
+  let pay := parityAntiCoordGame.payoff
+  have hgap (s : Fin 3 → Bool) :
+      1 + 3 * (∑ k, pay k s) ≤ 2 * (∑ k, pay k (next k s)) + ∑ k, pay k (prev k s) := by
+    let u (k : Fin 3) (a : Fin 3 → Bool) := parityPayoffNat k (a 0) (a 1) (a 2)
+    have h : ∀ a : Fin 3 → Bool,
+        1 + 3 * (∑ k, u k a) ≤ 2 * (∑ k, u k (next k a)) + ∑ k, u k (prev k a) := by decide
+    simp only [pay, parityAntiCoordGame_eq_natCast]
+    exact_mod_cast h s
+  have h₁ := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => hdev k (k + 1) (first k)
+  have h₂ := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => hdev k (k + 2) (second k)
+  change (∑ k, ∑ s, w s * pay k (next k s)) ≤ ∑ k, ∑ s, w s * pay k s at h₁
+  change (∑ k, ∑ s, w s * pay k (prev k s)) ≤ ∑ k, ∑ s, w s * pay k s at h₂
+  have h := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) =>
+    mul_le_mul_of_nonneg_left (hgap s) (hw s)
+  have swap (g : Fin 3 → (Fin 3 → Bool) → ℝ) :
+      (∑ s, w s * ∑ k, g k s) = ∑ k, ∑ s, w s * g k s := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
+  simp only [mul_add, mul_one, mul_left_comm (w _) _ _, Finset.sum_add_distrib,
+    ← Finset.mul_sum, swap] at h
+  linarith [Finset.single_le_sum (fun s _ => hw s) (Finset.mem_univ b), hw b]
+
 /-- **Non-existence of `2`-resilient interim CE in `parityAntiCoordGame`** ([DodisRabin2007],
 Section 8.4.1, p. 192): no mediator `f` is a `2`-resilient interim correlated equilibrium of
 `parityAntiCoordGame`. -/
@@ -774,127 +773,10 @@ theorem not_exists_isInterim2ResilientCE_parityAntiCoordGame :
     ¬ ∃ f : Mediator (Fin 3) (fun _ => Unit) (fun _ => Bool),
         (Game.ofPayoffGame parityAntiCoordGame).IsInterimKResilientCE 2 f := by
   rintro ⟨f, hf⟩
-  let σ : PMF (Fin 3 → Bool) := f fun _ => some ()
-  have hstep1 (i : Fin 3) :
-      ∑ s : Fin 3 → Bool, (σ s).toReal * (1 + if s (i + 2) = true then (1 : ℝ) else 0) ≤
-        ∑ s : Fin 3 → Bool, (σ s).toReal * parityAntiCoordGame.payoff i s := by
-    refine le_trans ?_ (isInterim2ResilientCE_pair_pure_le hf i (i + 1)
-      fun _ j => if j.val = i then false else true)
-    refine Finset.sum_le_sum fun s _ => ?_
-    have hval : parityAntiCoordGame.payoff i
-        (patchCoalition ({i, i + 1} : Finset (Fin 3))
-          (fun j : ({i, i + 1} : Finset (Fin 3)) => if j.val = i then false else true) s) =
-        1 + if s (i + 2) = true then (1 : ℝ) else 0 := by
-      rw [parityAntiCoordGame_eq_natCast]
-      fin_cases i
-      · simp only [Fin.zero_eta, zero_add, patchCoalition, Finset.mem_insert,
-          Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or, ↓reduceIte]
-        rcases Bool.eq_false_or_eq_true (s 2) with h2 | h2 <;> norm_num [h2, parityPayoffNat]
-      · simp only [Fin.mk_one, Fin.reduceAdd, patchCoalition, Finset.mem_insert,
-          Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or, ↓reduceIte]
-        rcases Bool.eq_false_or_eq_true (s 0) with h0 | h0 <;> norm_num [h0, parityPayoffNat]
-      · simp only [Fin.reduceFinMk, Fin.reduceAdd, patchCoalition, Finset.mem_insert,
-          Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or, ↓reduceIte]
-        rcases Bool.eq_false_or_eq_true (s 1) with h1 | h1 <;> norm_num [h1, parityPayoffNat]
-    rw [hval]
-  have hsum1 :
-      ∑ s : Fin 3 → Bool, (σ s).toReal *
-        ((∑ i : Fin 3, (1 + if s (i + 2) = true then (1 : ℝ) else 0)) -
-          ∑ i : Fin 3, parityAntiCoordGame.payoff i s) ≤ 0 :=
-    sum_sub_three_le_zero (fun s => (σ s).toReal)
-      (fun i s => 1 + if s (i + 2) = true then (1 : ℝ) else 0)
-      (fun i s => parityAntiCoordGame.payoff i s) hstep1
-  have hdiff_nonneg (s : Fin 3 → Bool) :
-      0 ≤ (∑ i : Fin 3, (1 + if s (i + 2) = true then (1 : ℝ) else 0)) -
-        ∑ i : Fin 3, parityAntiCoordGame.payoff i s := by
-    rw [Fin.sum_univ_three, Fin.sum_univ_three]
-    simp_rw [parityAntiCoordGame_eq_natCast]
-    have h02 : ((0 : Fin 3) + 2) = 2 := rfl
-    have h12 : ((1 : Fin 3) + 2) = 0 := rfl
-    have h22 : ((2 : Fin 3) + 2) = 1 := rfl
-    rw [h02, h12, h22]
-    linarith [parityPayoffNat_sum_le_rhs_real (s 0) (s 1) (s 2)]
-  have hodd_zero (s : Fin 3 → Bool) (hodd : (s 0 ^^ s 1 ^^ s 2) = true) :
-      (σ s).toReal = 0 := by
-    have hstrict :
-        2 ≤ (∑ i : Fin 3, (1 + if s (i + 2) = true then (1 : ℝ) else 0)) -
-          ∑ i : Fin 3, parityAntiCoordGame.payoff i s := by
-      rw [Fin.sum_univ_three, Fin.sum_univ_three]
-      simp_rw [parityAntiCoordGame_eq_natCast]
-      have h02 : ((0 : Fin 3) + 2) = 2 := rfl
-      have h12 : ((1 : Fin 3) + 2) = 0 := rfl
-      have h22 : ((2 : Fin 3) + 2) = 1 := rfl
-      rw [h02, h12, h22]
-      linarith [parityPayoffNat_sum_add_two_le_rhs_real (s 0) (s 1) (s 2) hodd]
-    have hterm_le :
-        (σ s).toReal *
-            ((∑ i : Fin 3, (1 + if s (i + 2) = true then (1 : ℝ) else 0)) -
-              ∑ i : Fin 3, parityAntiCoordGame.payoff i s) ≤ 0 :=
-      le_trans
-        (Finset.single_le_sum (fun s' _ => mul_nonneg ENNReal.toReal_nonneg (hdiff_nonneg s'))
-          (Finset.mem_univ s))
-        hsum1
-    nlinarith [ENNReal.toReal_nonneg (a := σ s)]
-  have hstep2 (i : Fin 3) :
-      2 ≤ ∑ s : Fin 3 → Bool, (σ s).toReal * parityAntiCoordGame.payoff i s := by
-    have hle := isInterim2ResilientCE_pair_pure_le hf i (i + 2)
-      fun sC j => if j.val = i then
-        !(sC ⟨i, Finset.mem_insert_self _ _⟩ ^^
-          sC ⟨i + 2, Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩)
-      else true
-    have h2eq :
-        ∑ s : Fin 3 → Bool, (σ s).toReal *
-            parityAntiCoordGame.payoff i
-              (patchCoalition ({i, i + 2} : Finset (Fin 3))
-                (fun j : ({i, i + 2} : Finset (Fin 3)) =>
-                  if j.val = i then !(s i ^^ s (i + 2)) else true) s) = 2 := by
-      have hterm (s : Fin 3 → Bool) :
-          (σ s).toReal *
-              parityAntiCoordGame.payoff i
-                (patchCoalition ({i, i + 2} : Finset (Fin 3))
-                  (fun j : ({i, i + 2} : Finset (Fin 3)) =>
-                    if j.val = i then !(s i ^^ s (i + 2)) else true) s) =
-            (σ s).toReal * 2 := by
-        by_cases hodd : (s 0 ^^ s 1 ^^ s 2) = true
-        · simp [hodd_zero s hodd]
-        · have heven : (s 0 ^^ s 1 ^^ s 2) = false := by cases h : (s 0 ^^ s 1 ^^ s 2) <;> simp_all
-          congr 1
-          rw [parityAntiCoordGame_eq_natCast]
-          have hgoal_nat := parityPayoffNat_interim_eq_two i (s 0) (s 1) (s 2) heven
-          fin_cases i
-          · simp only [Fin.zero_eta, zero_add, patchCoalition, Finset.mem_insert,
-              Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or,
-              ↓reduceIte] at hgoal_nat ⊢
-            rw [hgoal_nat]; norm_num
-          · simp only [Fin.mk_one, Fin.reduceAdd, patchCoalition, Finset.mem_insert,
-              Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or,
-              ↓reduceIte] at hgoal_nat ⊢
-            rw [hgoal_nat]; norm_num
-          · simp only [Fin.reduceFinMk, Fin.reduceAdd, patchCoalition, Finset.mem_insert,
-              Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte, or_true, true_or,
-              ↓reduceIte] at hgoal_nat ⊢
-            rw [hgoal_nat]; norm_num
-      simp_rw [hterm]
-      rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-    linarith
-  have hsum_le_five :
-      ∑ i : Fin 3, ∑ s : Fin 3 → Bool, (σ s).toReal * parityAntiCoordGame.payoff i s ≤ 5 := by
-    rw [Finset.sum_comm]
-    have hpt (s : Fin 3 → Bool) : ∑ i : Fin 3, parityAntiCoordGame.payoff i s ≤ 5 := by
-      rw [Fin.sum_univ_three]
-      simp_rw [parityAntiCoordGame_eq_natCast]
-      have h := parityPayoffNat_sum_le_five (s 0) (s 1) (s 2)
-      exact_mod_cast h
-    calc
-      ∑ s : Fin 3 → Bool, ∑ i : Fin 3, (σ s).toReal * parityAntiCoordGame.payoff i s
-        = ∑ s : Fin 3 → Bool, (σ s).toReal * ∑ i : Fin 3, parityAntiCoordGame.payoff i s := by
-          refine Finset.sum_congr rfl fun s _ => (Finset.mul_sum _ _ _).symm
-      _ ≤ 5 := PMF.sum_mul_le σ _ 5 hpt
-  have h0 := hstep2 0
-  have h1 := hstep2 1
-  have h2 := hstep2 2
-  rw [Fin.sum_univ_three] at hsum_le_five
-  linarith
+  let σ := f fun _ => some ()
+  have h := parity_weights_eq_zero (fun s => (σ s).toReal) (fun _ => ENNReal.toReal_nonneg)
+    (isInterim2ResilientCE_pair_pure_le hf)
+  simpa [h] using σ.sum_toReal
 
 /-- **3-player safe parity-anticoordination game** (`Option Bool` actions) witnessing that a
 `2`-resilient ex-ante CE can strictly Pareto-dominate every `2`-resilient interim CE in a game
@@ -908,6 +790,17 @@ every player receives `0`. -/
         parityAntiCoordGame.payoff i fun j =>
           match j with | ⟨0, _⟩ => b₀ | ⟨1, _⟩ => b₁ | ⟨2, _⟩ => b₂
     | _, _, _ => 0
+
+private theorem safeParity_payoff_some (i : Fin 3) (a : Fin 3 → Bool) :
+    safeParityAntiCoordGame.payoff i (fun j => some (a j)) = parityAntiCoordGame.payoff i a := by
+  simp only [safeParityAntiCoordGame]
+  congr 1
+  funext j
+  fin_cases j <;> rfl
+
+private theorem safeParity_payoff_of_none {s : Fin 3 → Option Bool} (i j : Fin 3)
+    (hj : s j = none) : safeParityAntiCoordGame.payoff i s = 0 := by
+  fin_cases j <;> norm_num at hj <;> simp [safeParityAntiCoordGame, hj]
 
 /-- All-`none` is a `2`-resilient interim correlated equilibrium of `safeParityAntiCoordGame`
 (with payoff `0` for every player). -/
@@ -926,16 +819,8 @@ theorem none_isInterim2ResilientCE_safeParityAntiCoordGame :
   simp only [Mediator.ofDist]
   rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
   have hzero (aC : ∀ j : C, Option Bool) :
-      safeParityAntiCoordGame.payoff i (patchCoalition C aC fun _ => none) = 0 := by
-    have hj₀_eq : patchCoalition C aC (fun _ => none) j₀ = none :=
-      patchCoalition_notMem aC (fun _ => none) hj₀
-    fin_cases j₀
-    · have h0 : patchCoalition C aC (fun _ => none) 0 = none := hj₀_eq
-      simp [safeParityAntiCoordGame, h0]
-    · have h1 : patchCoalition C aC (fun _ => none) 1 = none := hj₀_eq
-      simp [safeParityAntiCoordGame, h1]
-    · have h2 : patchCoalition C aC (fun _ => none) 2 = none := hj₀_eq
-      simp [safeParityAntiCoordGame, h2]
+      safeParityAntiCoordGame.payoff i (patchCoalition C aC fun _ => none) = 0 :=
+    safeParity_payoff_of_none i j₀ (patchCoalition_notMem aC (fun _ => none) hj₀)
   simp_rw [hzero, mul_zero, Finset.sum_const_zero]
   simp [safeParityAntiCoordGame]
 
@@ -945,214 +830,48 @@ theorem expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame
     {f : Mediator (Fin 3) (fun _ => Unit) (fun _ => Option Bool)}
     (hf : (Game.ofPayoffGame safeParityAntiCoordGame).IsInterimKResilientCE 2 f) (i : Fin 3) :
     (Game.ofPayoffGame safeParityAntiCoordGame).expectedPayoff f.honestKernel i = 0 := by
-  let σ : PMF (Fin 3 → Option Bool) := f fun _ => some ()
-  have hhonest (k : Fin 3) :
-      (Game.ofPayoffGame safeParityAntiCoordGame).expectedPayoff f.honestKernel k =
-        ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff k s := by
-    rw [Game.ofPayoffGame_expectedPayoff, Mediator.honestKernel]
-  have hpay_nonneg (k : Fin 3) (s : Fin 3 → Option Bool) :
-      0 ≤ safeParityAntiCoordGame.payoff k s := by
-    cases h0 : s 0 <;> cases h1 : s 1 <;> cases h2 : s 2 <;>
-      simp only [safeParityAntiCoordGame, parityAntiCoordGame, h0, h1, h2] <;>
-      positivity
-  let embed (b : Fin 3 → Bool) : Fin 3 → Option Bool := fun j => some (b j)
-  let rhs (k : Fin 3) (s : Fin 3 → Option Bool) : ℝ :=
-    match s 0, s 1, s 2 with
-    | some b₀, some b₁, some b₂ =>
-        let b : Fin 3 → Bool := fun j =>
-          match j with | ⟨0, _⟩ => b₀ | ⟨1, _⟩ => b₁ | ⟨2, _⟩ => b₂
-        1 + if b (k + 2) = true then (1 : ℝ) else 0
-    | _, _, _ => 0
-  have hstep1 (k : Fin 3) :
-      ∑ s : Fin 3 → Option Bool, (σ s).toReal * rhs k s ≤
-        ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff k s := by
-    refine le_trans ?_ (isInterim2ResilientCE_pair_pure_le hf k (k + 1)
-      fun sC j =>
-        if (sC ⟨k, Finset.mem_insert_self _ _⟩).isSome &&
-            (sC ⟨k + 1, Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩).isSome then
-          some (if j.val = k then false else true)
-        else none)
-    refine Finset.sum_le_sum fun s _ => ?_
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    cases h0 : s 0 with
-    | none =>
-      fin_cases k <;> simp [rhs, safeParityAntiCoordGame, patchCoalition, h0]
-    | some b₀ =>
-      cases h1 : s 1 with
-      | none =>
-        fin_cases k <;> simp [rhs, safeParityAntiCoordGame, patchCoalition, h0, h1]
-      | some b₁ =>
-        cases h2 : s 2 with
-        | none =>
-          fin_cases k <;> simp [rhs, safeParityAntiCoordGame, patchCoalition, h0, h1, h2]
-        | some b₂ =>
-          fin_cases k
-          · simp only [Fin.zero_eta, zero_add, rhs, safeParityAntiCoordGame, patchCoalition,
-              Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-              or_true, true_or, ↓reduceIte, h0, h1, h2, Option.isSome_some, Bool.and_self,
-              parityAntiCoordGame_eq_natCast]
-            cases b₂ <;> norm_num [parityPayoffNat]
-          · simp only [Fin.mk_one, Fin.reduceAdd, rhs, safeParityAntiCoordGame, patchCoalition,
-              Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-              or_true, true_or, ↓reduceIte, h0, h1, h2, Option.isSome_some, Bool.and_self,
-              parityAntiCoordGame_eq_natCast]
-            cases b₀ <;> norm_num [parityPayoffNat]
-          · simp only [Fin.reduceFinMk, Fin.reduceAdd, rhs, safeParityAntiCoordGame, patchCoalition,
-              Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-              or_true, true_or, ↓reduceIte, h0, h1, h2, Option.isSome_some, Bool.and_self,
-              parityAntiCoordGame_eq_natCast]
-            cases b₁ <;> norm_num [parityPayoffNat]
-  have hodd_zero (b : Fin 3 → Bool) (hodd : (b 0 ^^ b 1 ^^ b 2) = true) :
-      (σ (embed b)).toReal = 0 := by
-    have hdiff_nn (s : Fin 3 → Option Bool) :
-        0 ≤ (∑ k : Fin 3, rhs k s) - ∑ k : Fin 3, safeParityAntiCoordGame.payoff k s := by
-      rw [Fin.sum_univ_three, Fin.sum_univ_three]
-      cases h0 : s 0 with
-      | none => simp [rhs, safeParityAntiCoordGame, h0]
-      | some b₀ =>
-        cases h1 : s 1 with
-        | none => simp [rhs, safeParityAntiCoordGame, h0, h1]
-        | some b₁ =>
-          cases h2 : s 2 with
-          | none => simp [rhs, safeParityAntiCoordGame, h0, h1, h2]
-          | some b₂ =>
-            have h02 : ((0 : Fin 3) + 2) = 2 := rfl
-            have h12 : ((1 : Fin 3) + 2) = 0 := rfl
-            have h22 : ((2 : Fin 3) + 2) = 1 := rfl
-            simp only [rhs, safeParityAntiCoordGame, h0, h1, h2, h02, h12, h22,
-              parityAntiCoordGame_eq_natCast]
-            linarith [parityPayoffNat_sum_le_rhs_real b₀ b₁ b₂]
-    have hsum1 :
-        ∑ s : Fin 3 → Option Bool, (σ s).toReal *
-          ((∑ k : Fin 3, rhs k s) - ∑ k : Fin 3, safeParityAntiCoordGame.payoff k s) ≤ 0 :=
-      sum_sub_three_le_zero (fun s => (σ s).toReal) rhs
-        (fun k s => safeParityAntiCoordGame.payoff k s) hstep1
-    have hstrict :
-        2 ≤ (∑ k : Fin 3, rhs k (embed b)) -
-          ∑ k : Fin 3, safeParityAntiCoordGame.payoff k (embed b) := by
-      rw [Fin.sum_univ_three, Fin.sum_univ_three]
-      have h02 : ((0 : Fin 3) + 2) = 2 := rfl
-      have h12 : ((1 : Fin 3) + 2) = 0 := rfl
-      have h22 : ((2 : Fin 3) + 2) = 1 := rfl
-      simp only [rhs, embed, safeParityAntiCoordGame, h02, h12, h22,
-        parityAntiCoordGame_eq_natCast]
-      linarith [parityPayoffNat_sum_add_two_le_rhs_real (b 0) (b 1) (b 2) hodd]
-    have hterm_le :
-        (σ (embed b)).toReal *
-            ((∑ k : Fin 3, rhs k (embed b)) -
-              ∑ k : Fin 3, safeParityAntiCoordGame.payoff k (embed b)) ≤ 0 :=
-      le_trans
-        (Finset.single_le_sum (fun s' _ => mul_nonneg ENNReal.toReal_nonneg (hdiff_nn s'))
-          (Finset.mem_univ (embed b)))
-        hsum1
-    nlinarith [ENNReal.toReal_nonneg (a := σ (embed b))]
-  let isAllSome (s : Fin 3 → Option Bool) : Prop :=
-    (s 0).isSome ∧ (s 1).isSome ∧ (s 2).isSome
-  classical
-  have hstep2 (k : Fin 3) :
-      2 * (∑ s : Fin 3 → Option Bool, if isAllSome s then (σ s).toReal else 0) ≤
-        ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff k s := by
-    refine le_trans ?_ (isInterim2ResilientCE_pair_pure_le hf k (k + 2)
-      fun sC j =>
-        match sC ⟨k, Finset.mem_insert_self _ _⟩,
-            sC ⟨k + 2, Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩ with
-        | some b₁, some b₂ => some (if j.val = k then !(b₁ ^^ b₂) else true)
-        | _, _ => none)
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun s _ => ?_
-    dsimp only [isAllSome]
-    rcases h0 : s 0 with _ | b₀
-    · simp only [Option.isSome_none, Bool.false_eq_true, false_and, ↓reduceIte, mul_zero]
-      exact mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg k _)
-    · rcases h1 : s 1 with _ | b₁
-      · simp only [Option.isSome_none, Bool.false_eq_true, false_and, and_false, ↓reduceIte,
-          mul_zero]
-        exact mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg k _)
-      · rcases h2 : s 2 with _ | b₂
-        · simp only [Option.isSome_none, Bool.false_eq_true, and_false, ↓reduceIte, mul_zero]
-          exact mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg k _)
-        · have hs_eq : s = embed (fun j =>
-              match j with | ⟨0, _⟩ => b₀ | ⟨1, _⟩ => b₁ | ⟨2, _⟩ => b₂) := by
-            funext j; fin_cases j <;> simp [embed, h0, h1, h2]
-          by_cases hodd : (b₀ ^^ b₁ ^^ b₂) = true
-          · have hzero : (σ s).toReal = 0 := by rw [hs_eq]; exact hodd_zero _ hodd
-            simp only [Option.isSome_some, and_self, ↓reduceIte, hzero, mul_zero]
-            exact mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg k _)
-          · have heven : (b₀ ^^ b₁ ^^ b₂) = false := by cases h : (b₀ ^^ b₁ ^^ b₂) <;> simp_all
-            have hgoal_nat := parityPayoffNat_interim_eq_two k b₀ b₁ b₂ heven
-            have hpay : safeParityAntiCoordGame.payoff k
-                (patchCoalition ({k, k + 2} : Finset (Fin 3))
-                  (fun j : ({k, k + 2} : Finset (Fin 3)) =>
-                    match s k, s (k + 2) with
-                    | some x, some y => some (if j.val = k then !(x ^^ y) else true)
-                    | _, _ => none) s) = 2 := by
-              fin_cases k
-              · simp only [Fin.zero_eta, zero_add, safeParityAntiCoordGame, patchCoalition,
-                  Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-                  or_true, true_or, ↓reduceIte, h0, h1, h2, parityAntiCoordGame_eq_natCast]
-                simpa using congrArg (Nat.cast (R := ℝ)) hgoal_nat
-              · simp only [Fin.mk_one, Fin.reduceAdd, safeParityAntiCoordGame, patchCoalition,
-                  Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-                  or_true, true_or, ↓reduceIte, h0, h1, h2, parityAntiCoordGame_eq_natCast]
-                simpa using congrArg (Nat.cast (R := ℝ)) hgoal_nat
-              · simp only [Fin.reduceFinMk, Fin.reduceAdd, safeParityAntiCoordGame, patchCoalition,
-                  Finset.mem_insert, Finset.mem_singleton, Fin.reduceEq, or_self, ↓reduceDIte,
-                  or_true, true_or, ↓reduceIte, h0, h1, h2, parityAntiCoordGame_eq_natCast]
-                simpa using congrArg (Nat.cast (R := ℝ)) hgoal_nat
-            simp only [Option.isSome_some, and_self, ↓reduceIte]
-            rw [hpay]; ring_nf; exact le_rfl
-  have hsum_le :
-      ∑ k : Fin 3, ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff k s ≤
-        5 * (∑ s : Fin 3 → Option Bool, if isAllSome s then (σ s).toReal else 0) := by
-    rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_le_sum fun s _ => ?_
-    rw [← Finset.mul_sum]
-    dsimp only [isAllSome]
-    rcases h0 : s 0 with _ | b₀
-    · simp [h0, safeParityAntiCoordGame]
-    · rcases h1 : s 1 with _ | b₁
-      · simp [h1, safeParityAntiCoordGame]
-      · rcases h2 : s 2 with _ | b₂
-        · simp [h2, safeParityAntiCoordGame]
-        · simp only [Option.isSome_some, and_self, ↓reduceIte]
-          have hpt : ∑ k : Fin 3, safeParityAntiCoordGame.payoff k s ≤ 5 := by
-            rw [Fin.sum_univ_three]
-            simp only [safeParityAntiCoordGame, h0, h1, h2, parityAntiCoordGame_eq_natCast]
-            have h := parityPayoffNat_sum_le_five b₀ b₁ b₂
-            exact_mod_cast h
-          nlinarith [ENNReal.toReal_nonneg (a := σ s)]
-  have h0 := hstep2 0
-  have h1 := hstep2 1
-  have h2 := hstep2 2
-  have hsum_le' := hsum_le
-  rw [Fin.sum_univ_three] at hsum_le'
-  have hall_nonneg : 0 ≤ ∑ s : Fin 3 → Option Bool, if isAllSome s then (σ s).toReal else 0 :=
-    Finset.sum_nonneg fun s _ => by split_ifs <;> positivity
-  have hall_zero : (∑ s : Fin 3 → Option Bool, if isAllSome s then (σ s).toReal else 0) = 0 := by
-    linarith
-  have hle_zero :
-      ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff i s ≤ 0 := by
-    calc
-      ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff i s
-        ≤ ∑ k : Fin 3, ∑ s : Fin 3 → Option Bool,
-            (σ s).toReal * safeParityAntiCoordGame.payoff k s :=
-          Finset.single_le_sum
-            (f := fun k => ∑ s : Fin 3 → Option Bool,
-              (σ s).toReal * safeParityAntiCoordGame.payoff k s)
-            (fun k _ =>
-              Finset.sum_nonneg fun s _ => mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg k s))
-            (Finset.mem_univ i)
-      _ ≤ 5 * (∑ s : Fin 3 → Option Bool, if isAllSome s then (σ s).toReal else 0) := hsum_le
-      _ = 0 := by rw [hall_zero, mul_zero]
-  have hge_zero :
-      0 ≤ ∑ s : Fin 3 → Option Bool, (σ s).toReal * safeParityAntiCoordGame.payoff i s :=
-    Finset.sum_nonneg fun s _ => mul_nonneg ENNReal.toReal_nonneg (hpay_nonneg i s)
-  rw [hhonest]
-  linarith
+  let σ := f fun _ => some ()
+  let embed (b : Fin 3 → Bool) (j : Fin 3) := some (b j)
+  let w (b : Fin 3 → Bool) := (σ (embed b)).toReal
+  -- Restrict the expectation to profiles where all players participate. These deviations
+  -- preserve existing abstentions, so every discarded payoff is zero.
+  have restrict (k : Fin 3) (d : (Fin 3 → Bool) → Fin 3 → Bool)
+      (D : (Fin 3 → Option Bool) → Fin 3 → Option Bool)
+      (hon : ∀ b, D (embed b) = embed (d b)) (hoff : ∀ s j, s j = none → D s j = none) :
+      ∑ b, w b * parityAntiCoordGame.payoff k (d b) =
+        ∑ s, (σ s).toReal * safeParityAntiCoordGame.payoff k (D s) := by
+    apply Fintype.sum_of_injective embed
+      (fun b c h => funext fun j => Option.some.inj (congrFun h j))
+    · intro s hs
+      have habstain : ∃ j, s j = none := by
+        by_contra! hall
+        apply hs
+        exact ⟨fun j => (s j).getD false, funext fun j => Option.getD_of_ne_none (hall j) false⟩
+      obtain ⟨j, hj⟩ := habstain
+      rw [safeParity_payoff_of_none k j (hoff s j hj), mul_zero]
+    · intro b
+      rw [hon, safeParity_payoff_some]
+  have honest (k : Fin 3) := restrict k id id (fun _ => rfl) (fun _ _ h => h)
+  have hzero := parity_weights_eq_zero w (fun _ => ENNReal.toReal_nonneg) fun k j act => by
+    let C : Finset (Fin 3) := {k, j}
+    let lift (a : C → Option Bool) (m : C) :=
+      (a m).map fun _ => act (fun l => (a l).getD false) m
+    have h := isInterim2ResilientCE_pair_pure_le hf k j lift
+    refine Eq.trans_le ?_ (h.trans_eq (honest k).symm)
+    apply restrict k (fun b => patchCoalition C (act fun m => b m.val) b)
+      (fun s => patchCoalition C (lift fun m => s m.val) s)
+    · intro b
+      funext m
+      by_cases hm : m ∈ C <;> simp [patchCoalition, lift, embed, hm]
+    · intro s m hn
+      by_cases hm : m ∈ C <;> simp [patchCoalition, lift, hm, hn]
+  rw [Game.ofPayoffGame_expectedPayoff, Mediator.honestKernel]
+  exact (honest i).symm.trans (by simp [hzero])
 
 /-- In `safeParityAntiCoordGame`, lifting `evenParityUniform` via `Option.some` gives a
-`2`-resilient ex-ante correlated equilibrium whose payoff `3 / 2` strictly Pareto-dominates every
-`2`-resilient interim correlated equilibrium (all of which yield `0`). -/
+`2`-resilient ex-ante correlated equilibrium with payoff `3 / 2` for each player. Together with
+`expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame`, this gives strict
+Pareto dominance over every `2`-resilient interim correlated equilibrium. -/
 theorem evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame :
     (Game.ofPayoffGame safeParityAntiCoordGame).IsExAnteKResilientCE 2
       (Mediator.ofDist (evenParityUniform.map fun a j => some (a j))) ∧
@@ -1164,13 +883,7 @@ theorem evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame :
           (Mediator.ofDist (evenParityUniform.map fun a j => some (a j))).honestKernel i =
         3 / 2 := by
     rw [Game.ofPayoffGame_expectedPayoff, Mediator.ofDist_honestKernel, PMF.sum_map_mul]
-    have heq (a : Fin 3 → Bool) :
-        safeParityAntiCoordGame.payoff i (fun j => some (a j)) =
-          parityAntiCoordGame.payoff i a := by
-      simp only [safeParityAntiCoordGame]
-      congr 1
-      funext j; fin_cases j <;> rfl
-    simp_rw [heq]
+    simp_rw [safeParity_payoff_some]
     simpa [Game.ofPayoffGame_expectedPayoff, Mediator.ofDist_honestKernel] using
       expectedPayoff_evenParityUniform_parityAntiCoordGame i
   refine ⟨fun C hC dev i hi => ?_, hhonest⟩
@@ -1197,19 +910,17 @@ theorem evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame :
   rw [hpi_map, PMF.sum_map_mul]
   refine Finset.sum_le_sum fun aC _ => ?_
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  have hnn : 0 ≤ parityAntiCoordGame.payoff i
-      (patchCoalition C (fun j => (aC j).getD false) a) := by
-    simp only [parityAntiCoordGame]; positivity
-  have hcoord (m : Fin 3) : (patchCoalition C aC fun j => some (a j)) m = none ∨
-      (patchCoalition C aC fun j => some (a j)) m =
-        some ((patchCoalition C (fun j => (aC j).getD false) a) m) := by
-    by_cases hm : m ∈ C
-    · cases h : aC ⟨m, hm⟩ <;> simp [patchCoalition, hm, h]
-    · right; simp [patchCoalition, hm]
-  rcases hcoord 0 with h0 | h0 <;> rcases hcoord 1 with h1 | h1 <;> rcases hcoord 2 with h2 | h2
-  all_goals try (simpa only [safeParityAntiCoordGame, h0, h1, h2] using hnn)
-  simp only [safeParityAntiCoordGame, h0, h1, h2]
-  exact le_of_eq (congrArg (parityAntiCoordGame.payoff i) (by funext j; fin_cases j <;> rfl))
+  by_cases habstain : ∃ j, aC j = none
+  · obtain ⟨j, hj⟩ := habstain
+    rw [safeParity_payoff_of_none i j (by rw [patchCoalition_mem _ _ j.property, hj])]
+    simp only [parityAntiCoordGame]
+    positivity
+  · have hsome (j : C) := Option.getD_of_ne_none (fun hj => habstain ⟨j, hj⟩) false
+    have heq : patchCoalition C aC (fun j => some (a j)) =
+        fun j => some (patchCoalition C (fun m => (aC m).getD false) a j) := by
+      funext j
+      by_cases hj : j ∈ C <;> simp [patchCoalition, hj, hsome]
+    rw [heq, safeParity_payoff_some]
 
 end Separation
 

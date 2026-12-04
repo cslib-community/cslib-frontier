@@ -606,13 +606,9 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
         t'.mem = Function.update (Function.update (Function.update t.mem (rankArr + k) (dig k))
           (orderArr + dig k) k) (seenArr + dig k) 1 := by
       dsimp only [dtDecodePermStep, env]; dsimp only [dig] at hdk_lt
-      refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hpow_k]
-      refine Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.write_bind_of_mem
-        (by omega) (he_fit.of_le (by omega)) (.inl (.inl ⟨by omega, by omega⟩))
-        (Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) (he_fit.of_le (by omega))
-          (.inl (.inr ⟨by omega, by omega⟩)) (Memory.FramedTriple.write_bind_of_mem
-            (by dsimp only; omega) (by fits) (.inr ⟨by omega, by omega⟩) ?_)))
-      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, htfr, rfl⟩
+      have : Fits w (code / e ^ k % e) := he_fit.of_le (by omega)
+      have : Fits w k := he_fit.of_le (by omega)
+      framed_triple [hpow_k] <;> exact ⟨by dsimp only [dig]; split_ifs; rfl, htfr, rfl⟩
     have htri : Memory.FramedTriple w t (dtDecodePermStep (env, (k, sacc))) 5 S (inv (k + 1)) := by
       refine (htri_raw.wellFormed hwt).mono le_rfl
         fun a' t' ⟨⟨hres, ht'fr, ht'mem⟩, hwf'⟩ => ?_

@@ -224,9 +224,7 @@ theorem Consecutive.exists_append {G : Graph} {r : RotationSystem G}
         subst j
         exact hn
     obtain ⟨d, hdf, hdb⟩ := hmissing
-    let a := (Dart.indexEquiv G).symm ⟨d, (mem_fiber.mp hdf).1⟩
-    have ha : a.index = d := congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply _)
-    have hav : a.vertex = v := by rw [← Dart.vertex_index, ha]; exact (mem_fiber.mp hdf).2
+    obtain ⟨a, ha, hav⟩ := exists_dart_of_mem_fiber hdf
     have horbit (i : ℕ) : (r.rotate ^ i) last ∈ L := by
       induction i with
       | zero => exact hlast
@@ -668,11 +666,7 @@ private theorem cut_realizes {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
     have huv : u ≠ v := by rintro rfl; rw [hfree] at ho; contradiction
     have hm : word.getD i 0 ∈ fiber I.graph u := (hI.2.2.2 u word ho).2 _ |>.mp (by
       rw [List.getD_eq_getElem _ _ hi]; exact List.getElem_mem hi)
-    let e : Dart I.graph := (Dart.indexEquiv I.graph).symm
-      ⟨word.getD i 0, (mem_fiber.mp hm).1⟩
-    have hei : e.index = word.getD i 0 := congrArg Fin.val
-      ((Dart.indexEquiv I.graph).apply_symm_apply _)
-    have hev : e.vertex = u := by rw [← Dart.vertex_index, hei]; exact (mem_fiber.mp hm).2
+    obtain ⟨e, hei, hev⟩ := exists_dart_of_mem_fiber hm
     have hel : e ≠ last := fun h => huv (hev.symm.trans ((congrArg Dart.vertex h).trans hlv))
     have hea : e ≠ a := fun h => huv (hev.symm.trans ((congrArg Dart.vertex h).trans hav))
     rw [split_dart_eq_old d e (hd.trans hei.symm), step, cutPermutation_old,

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -221,12 +222,8 @@ theorem fillFinalBktMetaLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
   have hw := henv.2.1
   have hth := henv.2.2.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + bm + packedWords (16 * M) gBits w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max + packedWords (M + 1) gBits w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : bm + packedWords (16 * M) gBits w = offFbStart c U V w n_max := rfl
   have h0_pow : 0 < 2 ^ gBits := Nat.two_pow_pos _
   have h1_pow : 1 < 2 ^ gBits := Nat.one_lt_two_pow (globalPtrBits_pos_of_large hth).ne'
@@ -448,11 +445,10 @@ theorem zeroTrieChildrenLoop_spec {c U V w n_max base : ℕ}
   intro rt tc0 tc1 tce gBits rem i₀ s hle hprev
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have htc0_b : base + tc0 + packedWords tce gBits w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.2.2.2.2.1 _
-  have htc1_b : base + tc1 + packedWords tce gBits w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _
+  have htc0_b :=
+    seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2.2.2.2.1
+  have htc1_b :=
+    seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have htc0_end : tc0 + packedWords tce gBits w = tc1 := rfl
   have htc1_end : tc1 + packedWords tce gBits w = offTrieMeta0 c U V w n_max := rfl
   have h0_pow : 0 < 2 ^ gBits := Nat.two_pow_pos _
@@ -628,13 +624,10 @@ theorem writeHealHdrsAndTrieMetaProg_spec {c U V w n_max base freeTop : ℕ}
   obtain ⟨_, _, _, _, _, _, hw3, hgk⟩ := hl_bounds henv
   have hmt_pos : 1 ≤ maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
   have h2_lt : 2 < 6 * maxTrieNodesWhp c n_max := by omega
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have htm0_b : base + tm0 + packedWords (6 * maxTrieNodesWhp c n_max) gBits w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _
-  have htm1_b : base + tm1 + packedWords (6 * maxTrieNodesWhp c n_max) gBits w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _
+  have htm0_b := seg_add_le (base := base)
+    (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have htm1_b := seg_add_le (base := base)
+    (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have htm0_end : tm0 + packedWords (6 * maxTrieNodesWhp c n_max) gBits w = tm1 := rfl
   have htm1_end : tm1 + packedWords (6 * maxTrieNodesWhp c n_max) gBits w =
       offTrieItems0 c U V w n_max := rfl

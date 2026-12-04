@@ -60,10 +60,14 @@ proof in `HonestGames.lean` and `HonestIdealGame.lean`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.advantage_roCommitSim_le`: pointwise dummy-adversary distinguishing
+  bound for `roCommitSim` across all four static corruption sets `C ⊆ Fin 2`.
 * `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_roCommit`: dummy-adversary UC emulation of `fcom`
   by `roCommitProtocol` with simulator budget `3` and concrete error `roCommitDummyError`.
 * `Cslib.Crypto.Protocols.UC.realizesWithin_roCommit`: concrete UC realization of `fcom` with
   simulator overhead `compSimPoly 3` and error `roCommitError`.
+* `Cslib.Crypto.Protocols.UC.negligible_roCommitDummyError`: `roCommitDummyError` is negligible
+  whenever `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
 * `Cslib.Crypto.Protocols.UC.realizes_roCommit`: asymptotic UC realization of `fcom` whenever
   `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
 * `Cslib.Crypto.Protocols.UC.roCommitError_mono`: `roCommitError` is monotone in the adversary
@@ -120,14 +124,16 @@ theorem roCommitError_mono (saltBits outBits : ℕ → ℕ)
 
 /-! ### Realization theorems -/
 
-/-- Concrete dummy-adversary UC emulation of `fcom` by `roCommitProtocol` across all four static
-corruption sets `C ⊆ Fin 2`, with simulator budget `3` and concrete distinguishing error
-`roCommitDummyError saltBits outBits`. -/
-theorem emulatesDummyWithin_roCommit (saltBits outBits : ℕ → ℕ) :
-    EmulatesDummyWithin (roCommitProtocol saltBits outBits) fcom.toProtocol 3
-      (roCommitDummyError saltBits outBits) := by
-  refine ⟨roCommitSim saltBits outBits, roCommitSim_polyBounded saltBits outBits,
-    fun C Z pZ hZ κ z => ?_⟩
+/-- Pointwise dummy-adversary distinguishing bound for `roCommitSim saltBits outBits` across all
+four static corruption sets `C ⊆ Fin 2` at environment call budget `pZ`. -/
+theorem advantage_roCommitSim_le (saltBits outBits : ℕ → ℕ) (C : Finset (Fin 2))
+    {Z : Environment 2 CommitmentInput CommitmentOutput
+      (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+      (RoutedNetR CommitmentOutput ROCommitFullNetR)}
+    {pZ : Polynomial ℕ} (hZ : Z.PolyBounded pZ) (κ : ℕ) (z : List Bool) :
+    advantage (roCommitProtocol saltBits outBits) fcom.toProtocol
+      (dummyAdversary 2 _ _) (roCommitSim saltBits outBits) C Z κ z ≤
+      roCommitDummyError saltBits outBits pZ κ := by
   rcases finset_fin2_cases C with rfl | rfl | rfl | rfl
   · exact (advantage_roCommit_honestCommitter saltBits outBits (by decide) hZ κ z).trans
       (le_max_left _ _)
@@ -138,6 +144,15 @@ theorem emulatesDummyWithin_roCommit (saltBits outBits : ℕ → ℕ) :
       nndist_self]
     exact zero_le
 
+/-- Concrete dummy-adversary UC emulation of `fcom` by `roCommitProtocol` across all four static
+corruption sets `C ⊆ Fin 2`, with simulator budget `3` and concrete distinguishing error
+`roCommitDummyError saltBits outBits`. -/
+theorem emulatesDummyWithin_roCommit (saltBits outBits : ℕ → ℕ) :
+    EmulatesDummyWithin (roCommitProtocol saltBits outBits) fcom.toProtocol 3
+      (roCommitDummyError saltBits outBits) :=
+  ⟨roCommitSim saltBits outBits, roCommitSim_polyBounded saltBits outBits,
+    fun C _ _ hZ κ z => advantage_roCommitSim_le saltBits outBits C hZ κ z⟩
+
 /-- Concrete UC realization of `fcom` by `roCommitProtocol` with simulator overhead `compSimPoly 3`
 and concrete error `roCommitError saltBits outBits`. -/
 theorem realizesWithin_roCommit (saltBits outBits : ℕ → ℕ) :
@@ -145,23 +160,30 @@ theorem realizesWithin_roCommit (saltBits outBits : ℕ → ℕ) :
       (compSimPoly 3) (roCommitError saltBits outBits) :=
   (emulatesDummyWithin_roCommit saltBits outBits).emulatesWithin
 
+/-- `roCommitDummyError saltBits outBits pZ` is negligible whenever both the salt length
+`saltBits κ` and digest length `outBits κ` grow at least as fast as `κ`. -/
+theorem negligible_roCommitDummyError {saltBits outBits : ℕ → ℕ}
+    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
+    (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) (pZ : Polynomial ℕ) :
+    Negligible (roCommitDummyError saltBits outBits pZ) := by
+  have hq : PolynomiallyBounded (fun κ => pZ.eval κ) := PolynomiallyBounded.polynomial_eval pZ
+  have h1 : Negligible (fun κ => ((pZ.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) :=
+    Negligible.polynomiallyBounded_div (hq.tsub fun _ => 1)
+      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hSalt)
+  have h2 : Negligible (fun κ => ((pZ.eval κ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) :=
+    Negligible.polynomiallyBounded_div hq.choose_two
+      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hOut)
+  exact negligible_of_le (h1.add h2) fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+
 /-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
 model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as
 fast as `κ`. -/
 theorem realizes_roCommit {saltBits outBits : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
-    Realizes (roCommitProtocol saltBits outBits) fcom := by
-  refine (realizesWithin_roCommit saltBits outBits).emulates fun pA pZ => ?_
-  set q := absorbPoly pZ pA
-  have hq : PolynomiallyBounded (fun κ => q.eval κ) := PolynomiallyBounded.polynomial_eval q
-  have h1 : Negligible (fun κ => ((q.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) :=
-    Negligible.polynomiallyBounded_div (hq.tsub fun _ => 1)
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hSalt)
-  have h2 : Negligible (fun κ => ((q.eval κ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) :=
-    Negligible.polynomiallyBounded_div hq.choose_two
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hOut)
-  exact negligible_of_le (h1.add h2) fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+    Realizes (roCommitProtocol saltBits outBits) fcom :=
+  (realizesWithin_roCommit saltBits outBits).emulates fun pA pZ =>
+    negligible_roCommitDummyError hSalt hOut (absorbPoly pZ pA)
 
 end Cslib.Crypto.Protocols.UC
 

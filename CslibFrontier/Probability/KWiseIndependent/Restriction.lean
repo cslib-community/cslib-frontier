@@ -1,16 +1,16 @@
 /-
-Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Copyright (c) 2026 Renfei Zhou, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.Expect
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Foundations.Data.BitString.Prefix
 
@@ -39,6 +39,8 @@ This module provides exact natural-number fiber-cardinality identities for restr
 * `Cslib.Probability.IsKWiseIndependentHash.fiber`: conditioning a `(k + 1)`-wise independent
   family on `h θ x = v₀` yields a nonempty fiber carrying a `k`-wise independent family on
   `{z : X // z ≠ x}`.
+* `Cslib.Probability.IsKWiseIndependentHash.expect_eq_expect_fiber`: law of total expectation
+  `(𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val` across single-point hash fibers.
 * `Cslib.Probability.dens_le_of_hash_fiber`: uniform fiber-wise upper bound on `(dens {θ | Bad θ})`
   under `(k + 1)`-wise independence by conditioning on `h θ x = v₀`.
 -/
@@ -168,11 +170,29 @@ theorem fiber {k : ℕ} {h : ι → X → Y} (hh : IsKWiseIndependentHash (k + 1
     eq_inv_mul_iff_mul_eq₀ (by positivity)]
   exact_mod_cast Nat.eq_of_mul_eq_mul_left Fintype.card_pos hcardT'
 
+omit [Nonempty Y] in
+open scoped BigOperators in
+/-- Law of total expectation across single-point hash fibers of a `(k + 1)`-wise independent
+hash family `h : ι → X → Y`. -/
+theorem expect_eq_expect_fiber {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {k : ℕ} {h : ι → X → Y}
+    (hh : IsKWiseIndependentHash (k + 1) h) (x : X) (f : ι → 𝕜) :
+    (𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val := by
+  classical
+  simp only [Fintype.expect_eq_sum_div_card]
+  rw [← (Equiv.sigmaFiberEquiv (fun s => h s x)).sum_comp f, Fintype.sum_sigma,
+    Finset.sum_div]
+  conv_rhs => rw [Finset.sum_div]
+  refine sum_congr rfl fun a _ => ?_
+  have : Nonempty Y := ⟨a⟩
+  simp only [Equiv.sigmaFiberEquiv_apply, div_div]
+  rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
+
 end Cslib.Probability.IsKWiseIndependentHash
 
 namespace Cslib.Probability
 
 open Finset Fintype
+open scoped BigOperators
 
 /-- Conditioning a `(k + 1)`-wise independent hash family `h` on `h θ x = v₀` yields a `k`-wise
 independent family on `{y // y ≠ x}` (`IsKWiseIndependentHash.fiber`), bounding any seed event
@@ -186,29 +206,10 @@ theorem dens_le_of_hash_fiber {ι α Y : Type*} [Fintype ι] [Fintype Y] [Decida
       (dens {θ : {θ : ι // h θ x = v₀} | Bad θ.val} : ℝ) ≤ B) :
     (dens {θ : ι | Bad θ} : ℝ) ≤ B := by
   classical
-  have := hh.nonempty
-  rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-    div_le_iff₀ (by exact_mod_cast Fintype.card_pos (α := ι))]
-  have hY_ne : (Fintype.card Y : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hpart : (#{θ : ι | Bad θ} : ℝ) = ∑ v₀ : Y, (#{θ : ι | Bad θ ∧ h θ x = v₀} : ℝ) := by
-    exact_mod_cast (Finset.card_eq_sum_card_fiberwise (f := fun θ => h θ x) (s := {θ : ι | Bad θ})
-      (t := Finset.univ) fun _ _ => Finset.mem_univ _).trans
-      (Finset.sum_congr rfl fun v₀ _ => congrArg Finset.card (by ext θ; simp))
-  have htot : (Fintype.card ι : ℝ) = ∑ v₀ : Y, (Fintype.card {θ : ι // h θ x = v₀} : ℝ) := by
-    rw [Finset.sum_congr rfl fun v₀ _ => eq_div_of_mul_eq (b := (Fintype.card ι : ℝ)) hY_ne
-      (by exact_mod_cast (Nat.mul_comm _ _).trans (hh.card_fiber_eq x v₀)),
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hY_ne]
-  rw [hpart, htot, Finset.mul_sum]; refine Finset.sum_le_sum fun v₀ _ => ?_
+  rw [← Fintype.expect_boole, hh.expect_eq_expect_fiber x]
+  refine (Finset.expect_le_expect (g := fun _ => B) fun v₀ _ => ?_).trans_eq
+    (Fintype.expect_const B)
   obtain ⟨hne_v₀, hind_v₀⟩ := hh.fiber x v₀
-  have hf := hfib v₀ hne_v₀ hind_v₀
-  rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-    div_le_iff₀ (by exact_mod_cast Fintype.card_pos)] at hf
-  rwa [show #{θ : {θ : ι // h θ x = v₀} | Bad θ.val} = #{θ : ι | Bad θ ∧ h θ x = v₀} from
-    Finset.card_bij (fun θ _ => θ.val)
-      (fun θ hθ => Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, (Finset.mem_filter.mp hθ).2, θ.property⟩)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun θ hθ => ⟨⟨θ, (Finset.mem_filter.mp hθ).2.2⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hθ).2.1⟩, rfl⟩)] at hf
+  simpa only [Fintype.expect_boole] using hfib v₀ hne_v₀ hind_v₀
 
 end Cslib.Probability

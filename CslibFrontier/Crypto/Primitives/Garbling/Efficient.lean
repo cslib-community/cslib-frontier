@@ -110,7 +110,7 @@ structure IsEfficient (G : Scheme Fn) (encFn : Fn ↪ List Bool) : Prop where
     encBits
   /-- Decoding is polynomial-time on `(d, Y)`. -/
   decode : ComputableInPolyTime (fun (d, Y) => G.decode d Y) (encProd encBits encBits)
-    (encOption encBits)
+    (encSilentOption encBits)
   /-- The semantics is polynomial-time on `(f, x)`. -/
   ev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits
 
@@ -374,13 +374,33 @@ abbrev encPrvChosen {Fn σ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ Li
     ((ℕ × List Bool) × (Query Fn × σ)) ↪ List Bool :=
   encProd (encProd encUnary encBits) (encProd (encQuery Fn encFn) encσ)
 
+/-- Library infrastructure (no cited result): a uniform strict PPT `prv.sim` adversary chooses
+functions whose words have length polynomial in the security parameter `k`. -/
+theorem exists_length_fn_le_of_isPPT {Fn σ : Type} {encFn : Fn ↪ List Bool}
+    {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Fn σ}
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B) :
+    ∃ c d : ℕ, ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      (encFn query.fn).length ≤ c * (4 * (k + 1)) ^ d := by
+  obtain ⟨c, d, hlen⟩ := hB.choose.length_le
+  refine ⟨c, d, fun k query state hmem => ?_⟩
+  have h₁ := hlen (k, ()) (query, state) hmem
+  have h₂ : (encProd encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate,
+      show (encUnit ()).length = 0 from rfl]
+    omega
+  have h₃ : (encFn query.fn).length ≤
+      (encProd (encQuery Fn encFn) encσ (query, state)).length := by
+    simp only [length_encProd, encQuery_apply]
+    omega
+  exact h₃.trans (h₁.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h₂ d)))
+
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage
 `prv.sim` reduction that runs `B.choose ()`, branches on a polynomial-time guard `guard`, delegates
 to `cont` when `guard` holds, and runs `B.guess` on `⊥` otherwise. -/
 theorem isOraclePPT_prvSimReduction_of_guard
     {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary Fn σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B)
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B)
     (guard : ℕ → Query Fn → Prop) [∀ k q, Decidable (guard k q)]
     (hguard : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) =>
       decide (guard p.1.1 p.2.1)) (encPrvChosen encFn encσ) encBool)
@@ -400,7 +420,7 @@ samples `coinLen k query.fn` uniform coin bits and delegates to `cont`, or runs 
 theorem isOraclePPT_prvSimReduction_of_bounded
     {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary Fn σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B)
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B)
     {n q : Fn → ℕ} (mult : ℕ) {coinLen : ℕ × Fn → ℕ}
     (hn : ComputableInPolyTime n encFn encUnary)
     (hq : ComputableInPolyTime q encFn encUnary)

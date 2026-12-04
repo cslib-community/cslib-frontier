@@ -512,7 +512,7 @@
       `<div class="links"><a href="${M.esc(enc.apiHref)}">API declaration</a>` +
       `<a href="${M.esc(M.source(enc.module, enc.line))}"><code>${M.esc(enc.module.replace("CslibFrontier/", ""))}#L${enc.line}</code></a></div>`;
     if (enc.doc) html += `<p class="small">${M.esc(enc.doc)}</p>`;
-    html += `<div class="section-title">Wire layout (${enc.fields.length} field${enc.fields.length === 1 ? "" : "s"}, right-nested <code>encPair</code>)</div>`;
+    html += `<div class="section-title">Wire layout (${enc.fields.length} field${enc.fields.length === 1 ? "" : "s"}, right-nested <code>encProd</code>)</div>`;
     html += `<p class="small muted"><code>enc_structure</code> self-delimits (frames) every field before the last and emits the final field unframed, generating <code>_apply</code> and polynomial-time / logspace certificates automatically.</p>`;
     html += renderEncTape(enc);
     if (users.length) {

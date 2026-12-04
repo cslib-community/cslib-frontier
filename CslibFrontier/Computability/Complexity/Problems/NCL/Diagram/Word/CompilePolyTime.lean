@@ -56,22 +56,15 @@ private instance : SizedListEncoding encSlice encWord := by unfold encWord; infe
 private theorem computableInPolyTime_step :
     ComputableInPolyTime (fun p : Word.State × Slice => p.2.run p.1)
       (encProd Word.encState encSlice) Word.encState := by
-  change ComputableInPolyTime
-    ((fun p : Slice × Word.State => p.1.run p.2) ∘ (fun p : Word.State × Slice => (p.2, p.1)))
-    (encProd Word.encState encSlice) Word.encState
-  exact Slice.computableInPolyTime_run.comp
-    ((ComputableInPolyTime.snd Word.encState encSlice).prod
-      (ComputableInPolyTime.fst Word.encState encSlice))
+  have := Slice.computableInPolyTime_run
+  fun_prop
 
 private theorem computableInPolyTime_localVertices :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × Slice =>
       (p.2.run ⟨p.1.1, p.1.2, []⟩).verts)
       (encProd encCore encSlice) encVertices := by
-  refine (Word.State.computableInPolyTime_verts.comp computableInPolyTime_step).comp
-    ((Word.State.computableInPolyTime_mk ?_ ?_ (by fun_prop)).prod (ComputableInPolyTime.snd _ _))
-  all_goals
-    unfold encCore
-    fun_prop
+  have := computableInPolyTime_step
+  fun_prop [encCore]
 
 private theorem core_length_le (w : List ℕ) (n B : ℕ) (hn : n ≤ B) (hw : w.length ≤ B)
     (hb : ∀ e ∈ w, e ≤ n) : (encCore (w, n)).length ≤ 5 * (B + 1) ^ 2 := by
@@ -177,7 +170,7 @@ private theorem computableInPolyTime_run_of_bound (c d : ℕ)
     (encB := Word.encState) (list := id) (init := fun _ => Word.State.mk [] 0 [])
     (step := fun st i => i.run st)
     (size := fun p => compileBound c d (encWord p).length)
-    ComputableInPolyTime.id' (ComputableInPolyTime.const _) computableInPolyTime_step
+    (by fun_prop) (by fun_prop) computableInPolyTime_step
     (RunBound c d) (runBound_nil c d) (runBound_step hlocal)
     (PolyBounded.of_polynomiallyBounded (fun p => (encWord p).length)
       (compileBound_poly c d))
@@ -195,8 +188,7 @@ theorem computableInPolyTime_run_empty :
 @[fun_prop]
 theorem computableInPolyTime_compile :
     ComputableInPolyTime Word.compile encWord encAndOrGraph := by
-  have hv := Word.State.computableInPolyTime_verts.comp computableInPolyTime_run_empty
-  have hn := Word.State.computableInPolyTime_next.comp computableInPolyTime_run_empty
-  exact encAndOrGraph_mk_polyTime hv (ComputableInPolyTime.unary_to_binary.comp hn)
+  have := ComputableInPolyTime.unary_to_binary
+  fun_prop [Word.compile]
 
 end Cslib.Complexity.NCL.Word

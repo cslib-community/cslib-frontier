@@ -72,11 +72,12 @@ variable {N : Type} {encN : N ↪ List Bool} {value : N → ℕ} {Admissible : �
 
 /-! ### The algorithm and its correctness -/
 
-/-- The value of the network of the schedule `p.2` for the input `p.1.1` and the clock `p.1.2`,
-modulo `2 ^ (paddedTime p.1.2 + 1)`. -/
+/-- The value of the network of the schedule `s` for the input `x` and the clock `t`,
+modulo `2 ^ (paddedTime t + 1)`. -/
 def scheduleResidue (F : NetworkFamily encN value Admissible count) (p : (List Bool × ℕ) × ℕ) :
     ℕ :=
-  value (F.net (p.1.1, p.1.2, p.2)) % 2 ^ (paddedTime p.1.2 + 1)
+  let ⟨⟨x, t⟩, s⟩ := p
+  value (F.net (x, t, s)) % 2 ^ (paddedTime t + 1)
 
 /-- **The simulation** on the input `p.1` with the clock `p.2`: when `|p.1| ≤ p.2` and `2 ≤ p.2`,
 the residues of the networks of all schedules, summed one at a time modulo

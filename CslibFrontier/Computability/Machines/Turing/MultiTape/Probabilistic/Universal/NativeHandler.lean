@@ -14,8 +14,7 @@ import CslibFrontier.Foundations.Control.Monad.StateT
 
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.BitString
-
-import CslibFrontier.Languages.Probabilistic.Iteration.Reachable
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Retained stateful handlers for native universal queries
@@ -131,7 +130,7 @@ abbrev QueryResult (HandlerState : Type) :=
 /-- Encoding of the complete result of one installed source query. -/
 abbrev eQueryResult (encHandlerState : HandlerState ↪ List Bool) :
     QueryResult HandlerState ↪ List Bool :=
-  encOption (eRetainedState encHandlerState)
+  encSilentOption (eRetainedState encHandlerState)
 
 /-- Marshal the typed source request into the Boolean word consumed by a local handler. -/
 @[expose] def handlerCall (input : QueryInput r HandlerState) : HandlerCall r HandlerState :=
@@ -161,103 +160,39 @@ noncomputable def queryProgram
 
 /-! ### Retained marshalling -/
 
-private abbrev QueryTail₁ (r : ℕ) (HandlerState : Type) :=
-  Fin r × (List ℕ × (ℕ × (ICfg × HandlerState)))
-private abbrev QueryTail₂ (HandlerState : Type) :=
-  List ℕ × (ℕ × (ICfg × HandlerState))
-private abbrev QueryTail₃ (HandlerState : Type) := ℕ × (ICfg × HandlerState)
-private abbrev QueryTail₄ (HandlerState : Type) := ICfg × HandlerState
-
-private def eQueryTail₁ (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
-    QueryTail₁ r HandlerState ↪ List Bool :=
+private abbrev eQueryTail₁ (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
   encProd (eOperation r)
     (encProd (encList encUnary) (encProd encUnary (encProd eICfg encHandlerState)))
-private def eQueryTail₂ (encHandlerState : HandlerState ↪ List Bool) :
-    QueryTail₂ HandlerState ↪ List Bool :=
-  encProd (encList encUnary) (encProd encUnary (encProd eICfg encHandlerState))
-private def eQueryTail₃ (encHandlerState : HandlerState ↪ List Bool) :
-    QueryTail₃ HandlerState ↪ List Bool :=
-  encProd encUnary (encProd eICfg encHandlerState)
-private def eQueryTail₄ (encHandlerState : HandlerState ↪ List Bool) :
-    QueryTail₄ HandlerState ↪ List Bool :=
-  encProd eICfg encHandlerState
 
-private def queryFields (input : QueryInput r HandlerState) :
-    NativeInterpreter.LoopState × QueryTail₁ r HandlerState :=
+private def queryFields (input : QueryInput r HandlerState) :=
   (input.source,
     (input.operation, (input.request, (input.next, (input.pending, input.handlerState)))))
 
-private noncomputable def sourceCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
+private noncomputable def sourceCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (fun input : QueryInput r HandlerState => input.source)
       (eQueryInput r encHandlerState) eLoopState :=
   (NativeCompiler.first eLoopState (eQueryTail₁ r encHandlerState)).ofInputEq
-    queryFields fun _ => rfl
+    (encIn := eQueryInput r encHandlerState) queryFields fun _ => rfl
 
-private noncomputable def tail₁Compiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState =>
-      (input.operation, (input.request, (input.next, (input.pending, input.handlerState)))))
-      (eQueryInput r encHandlerState) (eQueryTail₁ r encHandlerState) :=
+private noncomputable def tail₁Compiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
   (NativeCompiler.second eLoopState (eQueryTail₁ r encHandlerState)).ofInputEq
-    queryFields fun _ => rfl
+    (encIn := eQueryInput r encHandlerState) queryFields fun _ => rfl
 
-private noncomputable def operationCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState => input.operation)
-      (eQueryInput r encHandlerState) (eOperation r) :=
-  (NativeCompiler.first (eOperation r) (eQueryTail₂ encHandlerState)).comp
-    (tail₁Compiler r encHandlerState)
+private noncomputable def operationCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
+  pairFst (tail₁Compiler r encHandlerState)
 
-private noncomputable def tail₂Compiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState =>
-      (input.request, (input.next, (input.pending, input.handlerState))))
-      (eQueryInput r encHandlerState) (eQueryTail₂ encHandlerState) :=
-  (NativeCompiler.second (eOperation r) (eQueryTail₂ encHandlerState)).comp
-    (tail₁Compiler r encHandlerState)
+private noncomputable def requestCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
+  pairFst (pairSnd (tail₁Compiler r encHandlerState))
 
-private noncomputable def requestCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState => input.request)
-      (eQueryInput r encHandlerState) (encList encUnary) :=
-  (NativeCompiler.first (encList encUnary) (eQueryTail₃ encHandlerState)).comp
-    (tail₂Compiler r encHandlerState)
+private noncomputable def nextCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
+  pairFst (pairSnd (pairSnd (tail₁Compiler r encHandlerState)))
 
-private noncomputable def tail₃Compiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState =>
-      (input.next, (input.pending, input.handlerState)))
-      (eQueryInput r encHandlerState) (eQueryTail₃ encHandlerState) :=
-  (NativeCompiler.second (encList encUnary) (eQueryTail₃ encHandlerState)).comp
-    (tail₂Compiler r encHandlerState)
-
-private noncomputable def nextCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState => input.next)
-      (eQueryInput r encHandlerState) encUnary :=
-  (NativeCompiler.first encUnary (eQueryTail₄ encHandlerState)).comp
-    (tail₃Compiler r encHandlerState)
-
-private noncomputable def tail₄Compiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState =>
-      (input.pending, input.handlerState))
-      (eQueryInput r encHandlerState) (eQueryTail₄ encHandlerState) :=
-  (NativeCompiler.second encUnary (eQueryTail₄ encHandlerState)).comp
-    (tail₃Compiler r encHandlerState)
-
-private noncomputable def pendingCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState => input.pending)
-      (eQueryInput r encHandlerState) eICfg :=
-  (NativeCompiler.first eICfg encHandlerState).comp (tail₄Compiler r encHandlerState)
+private noncomputable def pendingCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
+  pairFst (pairSnd (pairSnd (pairSnd (tail₁Compiler r encHandlerState))))
 
 private noncomputable def handlerStateCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : QueryInput r HandlerState => input.handlerState)
-      (eQueryInput r encHandlerState) encHandlerState :=
-  (NativeCompiler.second eICfg encHandlerState).comp (tail₄Compiler r encHandlerState)
+    (encHandlerState : HandlerState ↪ List Bool) :=
+  pairSnd (pairSnd (pairSnd (pairSnd (tail₁Compiler r encHandlerState))))
 
 private noncomputable def classifiedOfOutputEq {Alpha Beta Gamma : Type}
     {f : Alpha → Beta} {g : Alpha → Gamma}
@@ -274,50 +209,24 @@ private noncomputable def classifiedOfOutputEq {Alpha Beta Gamma : Type}
 private noncomputable def handlerCallCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
     ClassifiedCompiler (handlerCall : QueryInput r HandlerState → HandlerCall r HandlerState)
-      (eQueryInput r encHandlerState) (eHandlerCall r encHandlerState) := by
-  let operation := ClassifiedCompiler.inPhase .tags
-    (operationCompiler r encHandlerState)
+      (eQueryInput r encHandlerState) (eHandlerCall r encHandlerState) :=
+  let operation := ClassifiedCompiler.inPhase .tags (operationCompiler r encHandlerState)
   let request := ClassifiedCompiler.inPhase .marshalling
     ((requestCompiler r encHandlerState).ofOutputEq fun _ => rfl)
-  let state := ClassifiedCompiler.inPhase .controller
-    (handlerStateCompiler r encHandlerState)
-  exact classifiedOfOutputEq (operation.pair (request.pair state)) fun _ => rfl
+  let state := ClassifiedCompiler.inPhase .controller (handlerStateCompiler r encHandlerState)
+  classifiedOfOutputEq (operation.pair (request.pair state)) fun _ => rfl
 
 /-! ### Retained reply installation -/
 
 private abbrev PostInput (r : ℕ) (HandlerState : Type) :=
   QueryInput r HandlerState × HandlerResult HandlerState
-private def ePostInput (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
+private abbrev ePostInput (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
     PostInput r HandlerState ↪ List Bool :=
   encProd (eQueryInput r encHandlerState) (eHandlerResult encHandlerState)
 
-private noncomputable def postQueryCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : PostInput r HandlerState => input.1)
-      (ePostInput r encHandlerState) (eQueryInput r encHandlerState) :=
-  NativeCompiler.first (eQueryInput r encHandlerState) (eHandlerResult encHandlerState)
-
 private noncomputable def postResultCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : PostInput r HandlerState => input.2)
-      (ePostInput r encHandlerState) (eHandlerResult encHandlerState) :=
+    (encHandlerState : HandlerState ↪ List Bool) :=
   NativeCompiler.second (eQueryInput r encHandlerState) (eHandlerResult encHandlerState)
-
-private noncomputable def postReplyCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : PostInput r HandlerState => input.2.reply)
-      (ePostInput r encHandlerState) encBits :=
-  ((NativeCompiler.first encBits encHandlerState).ofInputEq
-      (fun result : HandlerResult HandlerState => (result.reply, result.state)) fun _ => rfl).comp
-    (postResultCompiler r encHandlerState)
-
-private noncomputable def postHandlerStateCompiler (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    NativeCompiler (fun input : PostInput r HandlerState => input.2.state)
-      (ePostInput r encHandlerState) encHandlerState :=
-  ((NativeCompiler.second encBits encHandlerState).ofInputEq
-      (fun result : HandlerResult HandlerState => (result.reply, result.state)) fun _ => rfl).comp
-    (postResultCompiler r encHandlerState)
 
 /-- Retained raw-reply decoding, source-symbol truncation, source-state update and handler-state
 threading. -/
@@ -327,7 +236,7 @@ private noncomputable def installReplyCompiler (r : ℕ)
       (fun input : PostInput r HandlerState => installReply input.1 input.2)
       (ePostInput r encHandlerState) (eQueryResult encHandlerState) := by
   let query := ClassifiedCompiler.inPhase .marshalling
-    (postQueryCompiler r encHandlerState)
+    (NativeCompiler.first (eQueryInput r encHandlerState) (eHandlerResult encHandlerState))
   let source := (ClassifiedCompiler.inPhase .controller
     (sourceCompiler r encHandlerState)).comp query
   let operation := (ClassifiedCompiler.inPhase .tags
@@ -337,8 +246,11 @@ private noncomputable def installReplyCompiler (r : ℕ)
   let pending := (ClassifiedCompiler.inPhase .parsing
     (pendingCompiler r encHandlerState)).comp query
   let fuel := (ClassifiedCompiler.inPhase .controller fuelCompiler).comp source
+  let resultFields (res : HandlerResult HandlerState) := (res.reply, res.state)
   let reply := ClassifiedCompiler.inPhase .replyCopy
-    (postReplyCompiler r encHandlerState)
+    (((NativeCompiler.first encBits encHandlerState).ofInputEq
+      (encIn := eHandlerResult encHandlerState) resultFields fun _ => rfl).comp
+      (postResultCompiler r encHandlerState))
   let replyBits := (ClassifiedCompiler.inPhase .replyCopy replyBitsCompiler).comp source
   let retained := (ClassifiedCompiler.inPhase .replyCopy NativeCompiler.takeBits).comp
     (reply.pair replyBits)
@@ -352,10 +264,11 @@ private noncomputable def installReplyCompiler (r : ℕ)
   let advanced := (ClassifiedCompiler.inPhase .controller advanceCompiler).comp
     (source.pair received)
   let state := ClassifiedCompiler.inPhase .controller
-    (postHandlerStateCompiler r encHandlerState)
-  let result := advanced.pair state
+    (((NativeCompiler.second encBits encHandlerState).ofInputEq
+      (encIn := eHandlerResult encHandlerState) resultFields fun _ => rfl).comp
+      (postResultCompiler r encHandlerState))
   let present := (ClassifiedCompiler.inPhase .controller
-    (NativeCompiler.optionSome (encProd eLoopState encHandlerState))).comp result
+    (NativeCompiler.optionSome (encProd eLoopState encHandlerState))).comp (advanced.pair state)
   exact classifiedOfOutputEq present fun _ => rfl
 
 /-- The deterministic retained continuation after a local handler returns. -/
@@ -397,25 +310,59 @@ def PostBound (r : ℕ) (encHandlerState : HandlerState ↪ List Bool)
       (installReplyArtifact external r encHandlerState).online.time phase (input, result) ≤
           postOnline.time phase input
 
+section QueryBranch
+
+variable (r : ℕ)
+  (encHandlerState : HandlerState ↪ List Bool)
+  {handler : HandlerCall r HandlerState →
+    WordOracleComp (Fin external) (HandlerResult HandlerState)}
+  (artifact : NativeOracleProgram external handler
+    (eHandlerCall r encHandlerState) (eHandlerResult encHandlerState))
+  (postOnline : OnlineAccounting (QueryInput r HandlerState))
+  (hpost : PostBound r encHandlerState handler postOnline)
+
 /-- Install one actual retained stateful handler in a validated source-query branch. The caller's
 phasewise post bound covers continuation costs only on results in the supplied handler artifact's
 support. Raw replies are always copied through the canonical retained `NativeCompiler.takeBits`;
 the bound carries no reply-length assumption. The resulting witness retains the composed
 finite-control machine and has no semantic handler callback beyond `artifact`'s certified program.
 For `external = 0` this is a closed native query branch. -/
-noncomputable def queryBranch (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall r HandlerState →
-      WordOracleComp (Fin external) (HandlerResult HandlerState)}
-    (artifact : NativeOracleProgram external handler
-      (eHandlerCall r encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput r HandlerState))
-    (hpost : PostBound r encHandlerState handler postOnline) :
+noncomputable def queryBranch :
     NativeOracleProgram external (queryProgram handler)
       (eQueryInput r encHandlerState) (eQueryResult encHandlerState) :=
   NativeOracleProgram.sequenceCaptured
     (preparedHandler r encHandlerState artifact)
     (installReplyArtifact external r encHandlerState) postOnline hpost
+
+/-- Exact construction-assigned branch time: retained caller framing and handler execution,
+followed by the phasewise reply-installer bound and the outer composition overhead. -/
+theorem time_queryBranch (input : QueryInput r HandlerState) :
+    (queryBranch r encHandlerState artifact postOnline hpost).time input =
+      5 * ((NativeCompiler.encodeFrame (eQueryInput r encHandlerState)).time input +
+        (preparedHandler r encHandlerState artifact).time input) +
+          postOnline.totalTime input + 9 :=
+  NativeOracleProgram.time_sequenceCaptured _ _ _ _ _
+
+/-- On every supported handler result, each reply-installer phase is charged by the final branch
+clock through the declared componentwise continuation ledger. -/
+theorem installReplyTime_le_queryBranch
+    (input : QueryInput r HandlerState) (OracleState : Type)
+    (oracle : Fin external × List Bool → StateT OracleState PMF (List Bool))
+    (state : OracleState) (result : HandlerResult HandlerState) (state' : OracleState)
+    (hresult : (result, state') ∈
+      (ProbOracleComp.runWith oracle (handler (handlerCall input)) state).support)
+    (phase : OnlinePhase) :
+    (installReplyArtifact external r encHandlerState).online.time phase (input, result) ≤
+      (queryBranch r encHandlerState artifact postOnline hpost).time input := by
+  calc
+    _ ≤ postOnline.time phase input :=
+      hpost input OracleState oracle state result state' hresult phase
+    _ ≤ postOnline.totalTime input := postOnline.time_le_totalTime phase input
+    _ ≤ (queryBranch r encHandlerState artifact postOnline hpost).time input := by
+      rw [time_queryBranch]
+      omega
+
+end QueryBranch
 
 /-- The retained branch calls the encoded operation/request/state triple, copies exactly the raw
 reply prefix permitted by `replyBits`, decodes unary source symbols, truncates them to source fuel,
@@ -434,49 +381,6 @@ theorem queryProgram_apply
       let next := input.pending.receive input.operation input.next decoded
       pure (some { source := advance input.source next, handlerState := result.state })) := by
   simp [queryProgram, handlerCall, installReply, NativeOracleProgram.capturedProgram]
-
-/-- Exact construction-assigned branch time: retained caller framing and handler execution,
-followed by the phasewise reply-installer bound and the outer composition overhead. -/
-theorem time_queryBranch (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall r HandlerState →
-      WordOracleComp (Fin external) (HandlerResult HandlerState)}
-    (artifact : NativeOracleProgram external handler
-      (eHandlerCall r encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput r HandlerState))
-    (hpost : PostBound r encHandlerState handler postOnline)
-    (input : QueryInput r HandlerState) :
-    (queryBranch r encHandlerState artifact postOnline hpost).time input =
-      5 * ((NativeCompiler.encodeFrame (eQueryInput r encHandlerState)).time input +
-        (preparedHandler r encHandlerState artifact).time input) +
-          postOnline.totalTime input + 9 :=
-  NativeOracleProgram.time_sequenceCaptured _ _ _ _ _
-
-/-- On every supported handler result, each reply-installer phase is charged by the final branch
-clock through the declared componentwise continuation ledger. -/
-theorem installReplyTime_le_queryBranch (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall r HandlerState →
-      WordOracleComp (Fin external) (HandlerResult HandlerState)}
-    (artifact : NativeOracleProgram external handler
-      (eHandlerCall r encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput r HandlerState))
-    (hpost : PostBound r encHandlerState handler postOnline)
-    (input : QueryInput r HandlerState) (OracleState : Type)
-    (oracle : Fin external × List Bool → StateT OracleState PMF (List Bool))
-    (state : OracleState) (result : HandlerResult HandlerState) (state' : OracleState)
-    (hresult : (result, state') ∈
-      (ProbOracleComp.runWith oracle (handler (handlerCall input)) state).support)
-    (phase : OnlinePhase) :
-    (installReplyArtifact external r encHandlerState).online.time phase (input, result) ≤
-      (queryBranch r encHandlerState artifact postOnline hpost).time input := by
-  calc
-    _ ≤ postOnline.time phase input :=
-      hpost input OracleState oracle state result state' hresult phase
-    _ ≤ postOnline.totalTime input := postOnline.time_le_totalTime phase input
-    _ ≤ (queryBranch r encHandlerState artifact postOnline hpost).time input := by
-      rw [time_queryBranch]
-      omega
 
 /-! ### Closed retained handler loop -/
 
@@ -691,7 +595,8 @@ private def retainedFields (s : RetainedState HandlerState) := (s.source, s.hand
 private noncomputable opaque retainedHandlerStateCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler RetainedState.handlerState (eRetainedState encHandlerState) encHandlerState :=
-  (NativeCompiler.second eLoopState encHandlerState).ofInputEq retainedFields fun _ => rfl
+  (NativeCompiler.second eLoopState encHandlerState).ofInputEq
+    (encIn := eRetainedState encHandlerState) retainedFields fun _ => rfl
 
 private noncomputable opaque retainedSourceCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
@@ -703,29 +608,28 @@ private noncomputable def localUpdateCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (localUpdate : RetainedState HandlerState × ICfg → RetainedState HandlerState)
       (encProd (eRetainedState encHandlerState) eICfg)
-      (eRetainedState encHandlerState) := by
+      (eRetainedState encHandlerState) :=
   let retained := NativeCompiler.first (eRetainedState encHandlerState) eICfg
-  let source := (retainedSourceCompiler encHandlerState).comp retained
-  let cfg := NativeCompiler.second (eRetainedState encHandlerState) eICfg
-  let advanced := advanceCompiler.comp (source.pair cfg)
-  let state := (retainedHandlerStateCompiler encHandlerState).comp retained
-  exact (advanced.pair state).ofOutputEq fun _ => rfl
+  let advanced := advanceCompiler.comp
+    (((retainedSourceCompiler encHandlerState).comp retained).pair
+      (NativeCompiler.second (eRetainedState encHandlerState) eICfg))
+  (advanced.pair ((retainedHandlerStateCompiler encHandlerState).comp retained)).ofOutputEq
+    fun _ => rfl
 
 private noncomputable opaque handlerQueryInputCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (handlerQueryInput r)
       (eRetainedCommandInput (r + 1) (eRetainedState encHandlerState))
-      (eQueryInput (r + 1) encHandlerState) := by
+      (eQueryInput (r + 1) encHandlerState) :=
   let retained := NativeCompiler.first (eRetainedState encHandlerState) (eCommand (r + 1))
-  let source := (retainedSourceCompiler encHandlerState).comp retained
-  let state := (retainedHandlerStateCompiler encHandlerState).comp retained
   let encState := eRetainedState encHandlerState
-  let operation := queryOperationCompiler (r + 1) 0 encState
-  let request := queryRequestCompiler (r + 1) 0 encState
-  let next := queryNextCompiler (r + 1) 0 encState
-  let pending := queryCfgCompiler (r + 1) 0 encState
-  exact (source.pair (operation.pair (request.pair (next.pair (pending.pair state)))))
-    |>.ofOutputEq fun _ => rfl
+  (((retainedSourceCompiler encHandlerState).comp retained).pair
+    ((queryOperationCompiler (r + 1) 0 encState).pair
+      ((queryRequestCompiler (r + 1) 0 encState).pair
+        ((queryNextCompiler (r + 1) 0 encState).pair
+          ((queryCfgCompiler (r + 1) 0 encState).pair
+            ((retainedHandlerStateCompiler encHandlerState).comp retained)))))).ofOutputEq
+    fun _ => rfl
 
 /-- Retained closed query artifact on the narrow command boundary. The actual handler branch is
 the previously certified `queryBranch`; this preprocessor only marshals the selected command. -/
@@ -753,47 +657,6 @@ noncomputable def handlerBodyProgram [Inhabited HandlerState] (r : ℕ)
   bodyProgramWithQueryBranch (r + 1) RetainedState.source localUpdate
     (handlerCommandProgram r handler)
 
-@[simp]
-private theorem handlerBodyProgram_none [Inhabited HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)) :
-    handlerBodyProgram r handler none = pure none :=
-  bodyProgramWithQueryBranch_none (r + 1) RetainedState.source localUpdate
-    (handlerCommandProgram r handler)
-
-/-- Exhausted retained source storage stops before sampling or invoking the handler. -/
-private theorem handlerBodyProgram_exhausted [Inhabited HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (state : RetainedState HandlerState) (hremaining : state.source.remaining = 0) :
-    handlerBodyProgram r handler (some state) = pure none :=
-  bodyProgramWithQueryBranch_exhausted (r + 1) RetainedState.source localUpdate
-    (handlerCommandProgram r handler) state hremaining
-
-/-- A halted source advances locally while preserving the private handler state. -/
-private theorem handlerBodyProgram_halted [Inhabited HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (state : RetainedState HandlerState) (hremaining : state.source.remaining ≠ 0)
-    (hcontrol : state.source.cfg.control = none) :
-    handlerBodyProgram r handler (some state) =
-      pure (some (localUpdate (state, state.source.cfg))) :=
-  bodyProgramWithQueryBranch_halted (r + 1) RetainedState.source localUpdate
-    (handlerCommandProgram r handler) state hremaining hcontrol
-
-/-- Active retained storage uses exactly the shared fair-coin/lookup/command semantics. -/
-private theorem handlerBodyProgram_active [Inhabited HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (state : RetainedState HandlerState) (control : Option ℕ)
-    (hremaining : state.source.remaining ≠ 0)
-    (hcontrol : state.source.cfg.control = some control) :
-    handlerBodyProgram r handler (some state) =
-      activeProgramWithQueryBranch (r + 1) RetainedState.source localUpdate
-        (handlerCommandProgram r handler) state :=
-  bodyProgramWithQueryBranch_active (r + 1) RetainedState.source localUpdate
-    (handlerCommandProgram r handler) state control hremaining hcontrol
-
 private def withDynamicHandlerState (template : LoopState) (remaining : ℕ) (cfg : ICfg)
     (handlerState : HandlerState) : RetainedState HandlerState :=
   { source := { template with remaining, cfg }
@@ -811,16 +674,16 @@ private theorem handlerBodyProgram_withDynamic [Inhabited HandlerState] (r : ℕ
           (wordStep (r + 1) template.desc template.input template.fuel template.replyBits cfg)
           handlerState := by
   have hremaining :
-      (withDynamicHandlerState template (remaining + 1) cfg handlerState).source.remaining ≠ 0 :=
-    by simp [withDynamicHandlerState]
+      (withDynamicHandlerState template (remaining + 1) cfg handlerState).source.remaining ≠ 0 := by
+    simp [withDynamicHandlerState]
   cases hcontrol : cfg.control with
   | none =>
-      rw [handlerBodyProgram_halted r handler _ hremaining]
+      rw [handlerBodyProgram, bodyProgramWithQueryBranch_halted _ _ _ _ _ hremaining]
       · simp [runWithLocalHandler, wordStep, hcontrol, withDynamicHandlerState, localUpdate,
           advance]
       · exact hcontrol
   | some control =>
-      rw [handlerBodyProgram_active r handler _ control hremaining]
+      rw [handlerBodyProgram, bodyProgramWithQueryBranch_active _ _ _ _ _ control hremaining]
       · rw [activeProgramWithQueryBranch_apply]
         simp only [runWithLocalHandler, wordStep, hcontrol, OracleComp.interpret_bind,
           StateT.run_bind, ProbOracleComp.run_interpret_lift_sample, bind_map_left, map_bind]
@@ -828,8 +691,7 @@ private theorem handlerBodyProgram_withDynamic [Inhabited HandlerState] (r : ℕ
         funext coin
         dsimp only [withDynamicHandlerState]
         cases hcommand : cfg.commandAt (r + 1) template.desc template.input coin with
-        | «local» next =>
-            simp [localUpdate, advance]
+        | «local» next => simp [localUpdate, advance]
         | query operation request next pending =>
             simp [handlerCommandProgram_query, advance, unaryListDecoder, Decoder.list,
               Decoder.unary, Cslib.StateT.map_apply, StateT.run, localHandlerProgram,
@@ -926,34 +788,51 @@ structure LoopCertificate [Inhabited HandlerState] (r : ℕ)
 
 /-! ### Finite handler-state certificates -/
 
-private def finiteSuccessorForReply (state : RetainedState HandlerState)
-    (operation : Fin (r + 1)) (next : ℕ) (pending : ICfg) (reply : List Bool)
-    (handlerState : HandlerState) : QueryResult HandlerState :=
-  some
-    { source := advance state.source (pending.receive operation next
-        ((unaryListDecoder.decode reply).take state.source.fuel))
-      handlerState }
+private noncomputable def handlerQuerySuccessors [Fintype HandlerState] (r : ℕ)
+    (state : RetainedState HandlerState) (operation : Fin (r + 1)) (_request : List ℕ)
+    (next : ℕ) (pending : ICfg) : List (QueryResult HandlerState) :=
+  (boundedReplyWords state.source.replyBits).flatMap fun reply =>
+    Finset.univ.toList.map fun handlerState =>
+      some
+        { source := advance state.source (pending.receive operation next
+            ((unaryListDecoder.decode reply).take state.source.fuel))
+          handlerState }
 
-private noncomputable def finiteCoinSuccessors [Fintype HandlerState] (r : ℕ)
-    (state : RetainedState HandlerState) (coin : Bool) : List (QueryResult HandlerState) :=
-  match state.source.cfg.commandAt (r + 1) state.source.desc state.source.input coin with
-  | .local cfg => [some (localUpdate (state, cfg))]
-  | .query operation _ next pending =>
-      (boundedReplyWords state.source.replyBits).flatMap fun reply =>
-        Finset.univ.toList.map fun handlerState =>
-          finiteSuccessorForReply state operation next pending reply handlerState
+private theorem handlerQuery_mem_successors [Fintype HandlerState] (r : ℕ)
+    (handler : HandlerCall (r + 1) HandlerState →
+      WordOracleComp (Fin 0) (HandlerResult HandlerState))
+    (state : RetainedState HandlerState) (operation : Fin (r + 1))
+    (request : List ℕ) (next : ℕ) (pending : ICfg) (OracleState : Type)
+    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
+    (s s' : OracleState) (res : QueryResult HandlerState)
+    (hres : (res, s') ∈
+      (ProbOracleComp.runWith oracle
+        (handlerCommandProgram r handler
+          (state, .query operation request next pending)) s).support) :
+    res ∈ handlerQuerySuccessors r state operation request next pending := by
+  classical
+  rw [handlerCommandProgram_query] at hres
+  supp_cases hres [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
+    ⟨⟨result, _⟩, -, rfl, rfl⟩
+  simp only [handlerQuerySuccessors, List.mem_flatMap, List.mem_map]
+  exact ⟨result.reply.take state.source.replyBits,
+    (mem_boundedReplyWords_iff _ _).2 (List.length_take_le _ _), result.state,
+    Finset.mem_toList.mpr (Finset.mem_univ _), by
+      simp [unaryListDecoder, Decoder.list, Decoder.unary]⟩
 
-/-- Finite overapproximation of every one-round result when the private handler state is finite.
-The handler program itself need not be deterministic: reply prefixes and final private states are
-both enumerated independently. -/
-private noncomputable def finiteSuccessors [Fintype HandlerState] (r : ℕ) :
-    QueryResult HandlerState → List (QueryResult HandlerState)
-  | none => [none]
-  | some state =>
-      if state.source.remaining = 0 then [none]
-      else match state.source.cfg.control with
-        | none => [some (localUpdate (state, state.source.cfg))]
-        | some _ => [false, true].flatMap (finiteCoinSuccessors r state)
+private theorem handlerQuery_advances [Fintype HandlerState] (r : ℕ)
+    (state : RetainedState HandlerState) (operation : Fin (r + 1))
+    (request : List ℕ) (next : ℕ) (pending : ICfg) (res : QueryResult HandlerState)
+    (hres : res ∈ handlerQuerySuccessors r state operation request next pending) :
+    ∃ nextState cfg, res = some nextState ∧ nextState.source = advance state.source cfg := by
+  simp only [handlerQuerySuccessors, List.mem_flatMap, List.mem_map] at hres
+  obtain ⟨reply, -, hs, -, rfl⟩ := hres
+  exact ⟨_, _, rfl, rfl⟩
+
+/-- Finite overapproximation of every one-round result when the private handler state is finite. -/
+private noncomputable abbrev finiteSuccessors [Fintype HandlerState] (r : ℕ) :
+    QueryResult HandlerState → List (QueryResult HandlerState) :=
+  bodySuccessors (r + 1) RetainedState.source localUpdate (handlerQuerySuccessors r)
 
 /-- States in the finite overapproximation after exactly `count` retained rounds. -/
 private noncomputable abbrev finiteReachable [Fintype HandlerState] (r : ℕ) :=
@@ -964,196 +843,9 @@ private noncomputable abbrev finiteReachablePrefix [Fintype HandlerState] (r : �
     (initial : QueryResult HandlerState) : List (QueryResult HandlerState) :=
   ProbOracleComp.reachableThrough (finiteSuccessors r) initial (handlerRounds initial)
 
-private theorem support_mem_finiteSuccessors [Inhabited HandlerState] [Fintype HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (current next : QueryResult HandlerState) (OracleState : Type)
-    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
-    (state state' : OracleState)
-    (hnext : (next, state') ∈
-      (ProbOracleComp.runWith oracle (handlerBodyProgram r handler current) state).support) :
-    next ∈ finiteSuccessors r current := by
-  classical
-  rcases current with _ | current
-  · simp only [handlerBodyProgram_none, ProbOracleComp.runWith_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
-    rcases hnext with ⟨rfl, rfl⟩
-    simp [finiteSuccessors]
-  · by_cases hremaining : current.source.remaining = 0
-    · rw [handlerBodyProgram_exhausted r handler current hremaining] at hnext
-      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
-      rcases hnext with ⟨rfl, rfl⟩
-      simp [finiteSuccessors, hremaining]
-    · cases hcontrol : current.source.cfg.control with
-      | none =>
-          rw [handlerBodyProgram_halted r handler current hremaining hcontrol] at hnext
-          simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hnext
-          rcases hnext with ⟨rfl, rfl⟩
-          simp [finiteSuccessors, hremaining, hcontrol]
-      | some control =>
-          rw [handlerBodyProgram_active r handler current control hremaining hcontrol,
-            activeProgramWithQueryBranch_apply, ProbOracleComp.runWith_bind] at hnext
-          obtain ⟨⟨coin, coinState⟩, hcoin, hcommand⟩ :=
-            (PMF.mem_support_bind_iff _ _ _).mp hnext
-          dsimp only at hcommand
-          have hcoinValue : coin = false ∨ coin = true := by cases coin <;> simp
-          cases hcmd : current.source.cfg.commandAt (r + 1) current.source.desc
-              current.source.input coin with
-          | «local» cfg =>
-              simp only [hcmd, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-                Prod.mk.injEq] at hcommand
-              rcases hcommand with ⟨rfl, rfl⟩
-              simp only [finiteSuccessors, hremaining, ↓reduceIte, hcontrol, List.mem_flatMap,
-                List.mem_cons, List.not_mem_nil, or_false]
-              exact ⟨coin, hcoinValue, by simp [finiteCoinSuccessors, hcmd]⟩
-          | query operation request nextTag pending =>
-              rw [hcmd, handlerCommandProgram_query, ProbOracleComp.runWith_bind] at hcommand
-              obtain ⟨⟨result, resultState⟩, hresult, hfinal⟩ :=
-                (PMF.mem_support_bind_iff _ _ _).mp hcommand
-              simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-                Prod.mk.injEq] at hfinal
-              rcases hfinal with ⟨rfl, rfl⟩
-              have hprefix : result.reply.take current.source.replyBits ∈
-                  boundedReplyWords current.source.replyBits :=
-                (mem_boundedReplyWords_iff _ _).2 (List.length_take_le _ _)
-              have hstate : result.state ∈ (Finset.univ.toList : List HandlerState) :=
-                Finset.mem_toList.mpr (Finset.mem_univ _)
-              simp only [finiteSuccessors, hremaining, ↓reduceIte, hcontrol, List.mem_flatMap,
-                List.mem_cons, List.not_mem_nil, or_false]
-              refine ⟨coin, hcoinValue, ?_⟩
-              simp only [finiteCoinSuccessors, hcmd, List.mem_flatMap, List.mem_map]
-              exact ⟨result.reply.take current.source.replyBits, hprefix,
-                result.state, hstate, rfl⟩
-
-private theorem support_mem_finiteReachable [Inhabited HandlerState] [Fintype HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (initial : QueryResult HandlerState) (count : ℕ) (OracleState : Type)
-    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
-    (state : OracleState) (current : QueryResult HandlerState) (state' : OracleState)
-    (hcurrent : (current, state') ∈
-      (ProbOracleComp.runWith oracle
-        (OracleComp.iterate count (handlerBodyProgram r handler) initial) state).support) :
-    current ∈ finiteReachable r initial count :=
-  ProbOracleComp.mem_reachableIn_of_runWith_iterate (handlerBodyProgram r handler)
-    (finiteSuccessors r) oracle
-    (fun a b s t => support_mem_finiteSuccessors r handler a b OracleState oracle s t)
-      initial count state hcurrent
-
-private def FiniteProgress (initial : QueryResult HandlerState) (count : ℕ)
-    (current : QueryResult HandlerState) : Prop :=
-  match initial with
-  | none => current = none
-  | some first => ∃ second, current = some second ∧
-      first.source.SameStatic second.source ∧
-      second.source.remaining + count = first.source.remaining
-
-/-- Reachability, source-static preservation and exact remaining-round progress for the finite
-handler-state certificate. -/
-private def FiniteInvariant [Fintype HandlerState] (r : ℕ)
-    (initial : QueryResult HandlerState)
-    (count : ℕ) (current : QueryResult HandlerState) : Prop :=
-  FiniteProgress initial count current ∧ current ∈ finiteReachable r initial count
-
-private theorem finiteInvariant_zero [Fintype HandlerState] (r : ℕ)
-    (initial : QueryResult HandlerState) : FiniteInvariant r initial 0 initial := by
-  constructor
-  · cases initial with
-    | none => rfl
-    | some s => exact ⟨s, rfl, ⟨rfl, rfl, rfl, rfl⟩, by simp⟩
-  · simp [finiteReachable, ProbOracleComp.reachableIn]
-
-private theorem finiteProgress_successor [Inhabited HandlerState]
-    {r : ℕ} {initial current next : QueryResult HandlerState} {count : ℕ}
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (hcount : count < handlerRounds initial)
-    (hprogress : FiniteProgress initial count current) (OracleState : Type)
-    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
-    (state state' : OracleState)
-    (hnext : (next, state') ∈
-      (ProbOracleComp.runWith oracle (handlerBodyProgram r handler current) state).support) :
-    FiniteProgress initial (count + 1) next ∧ eQueryResult encHandlerState next ≠ [] := by
-  cases hinitial : initial with
-  | none => simp [hinitial, handlerRounds] at hcount
-  | some first =>
-      simp only [FiniteProgress, hinitial] at hprogress
-      obtain ⟨second, rfl, hstatic, hremaining⟩ := hprogress
-      simp only [hinitial, handlerRounds] at hcount
-      obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (show second.source.remaining ≠ 0 by omega)
-      have hsecond : second =
-          withDynamicHandlerState second.source (n + 1) second.source.cfg second.handlerState := by
-        cases second with
-        | mk source state => cases source; simp_all [withDynamicHandlerState]
-      rw [hsecond, handlerBodyProgram_withDynamic, ProbOracleComp.runWith_map] at hnext
-      obtain ⟨⟨⟨cfg, hs⟩, middle⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-      rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-      exact ⟨⟨_, rfl, ⟨hstatic.desc, hstatic.input, hstatic.fuel, hstatic.replyBits⟩,
-        by dsimp [withDynamicHandlerState]; omega⟩, by simp [eQueryResult]⟩
-
-private theorem finiteInvariant_successor [Inhabited HandlerState] [Fintype HandlerState]
-    {r : ℕ} {initial current next : QueryResult HandlerState} {count : ℕ}
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (hcount : count < handlerRounds initial)
-    (hinvariant : FiniteInvariant r initial count current) (OracleState : Type)
-    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
-    (state state' : OracleState)
-    (hnext : (next, state') ∈
-      (ProbOracleComp.runWith oracle (handlerBodyProgram r handler current) state).support) :
-    FiniteInvariant r initial (count + 1) next ∧ eQueryResult encHandlerState next ≠ [] := by
-  obtain ⟨hprogress, hpresent⟩ := finiteProgress_successor (encHandlerState := encHandlerState)
-    handler hcount hinvariant.1 OracleState oracle state state' hnext
-  exact ⟨⟨hprogress, ProbOracleComp.mem_reachableIn_succ hinvariant.2
-    (support_mem_finiteSuccessors r handler current next OracleState oracle state state' hnext)⟩,
-    hpresent⟩
-
-private theorem finiteInvariant_last [Inhabited HandlerState] [Fintype HandlerState] (r : ℕ)
-    (handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState))
-    (initial current : QueryResult HandlerState)
-    (hinvariant : FiniteInvariant r initial (handlerRounds initial) current)
-    (OracleState : Type)
-    (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
-    (state : OracleState) :
-    ProbOracleComp.runWith oracle
-        (eQueryResult encHandlerState <$> handlerBodyProgram r handler current) state =
-      ProbOracleComp.runWith oracle (pure []) state := by
-  cases hinitial : initial with
-  | none =>
-      have hcurrent : current = none := by simpa only [FiniteProgress, hinitial] using hinvariant.1
-      subst current
-      simp [handlerBodyProgram_none, eQueryResult]
-  | some first =>
-      simp only [hinitial, handlerRounds] at hinvariant
-      obtain ⟨second, rfl, hstatic, hremaining⟩ := hinvariant.1
-      have hzero : second.source.remaining = 0 := by omega
-      rw [handlerBodyProgram_exhausted r handler second hzero]
-      simp [eQueryResult]
-
-/-- Maximum encoded retained-state length on the finite reachable prefix. -/
-private noncomputable def finiteLengthBound [Fintype HandlerState]
-    (encHandlerState : HandlerState ↪ List Bool) (r : ℕ)
-    (initial : QueryResult HandlerState) : ℕ :=
-  listMax (fun state => (eQueryResult encHandlerState state).length)
-    (finiteReachablePrefix r initial)
-
-/-- Phasewise maxima of the certified body clock over the finite prefix enclosure. -/
-private noncomputable def finiteRoundOnline [Inhabited HandlerState]
-    [Fintype HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline) :
-    OnlineAccounting (QueryResult HandlerState) where
-  time := fun phase initial =>
-    listMax (fun current =>
-      (handlerBodyArtifact r encHandlerState handlerArtifact postOnline hpost).online.time
-        phase current) (finiteReachablePrefix r initial)
+private theorem handlerRounds_eq_bodyRounds (x : QueryResult HandlerState) :
+    handlerRounds x = bodyRounds RetainedState.source x := by
+  cases x <;> rfl
 
 /-- Canonical loop certificate for any finitely inhabited private handler state. It enumerates all
 bounded reply prefixes and all next private states, so it applies to probabilistic handlers without
@@ -1169,19 +861,29 @@ noncomputable def finiteLoopCertificate [Inhabited HandlerState] [Fintype Handle
     (hpost : PostBound (r + 1) encHandlerState handler postOnline) :
     LoopCertificate r encHandlerState handler handlerArtifact postOnline hpost where
   handlerStateDecoder := handlerStateDecoder
-  lengthBound := finiteLengthBound encHandlerState r
-  roundOnline := finiteRoundOnline r encHandlerState handlerArtifact postOnline hpost
-  invariant := FiniteInvariant r
-  base := finiteInvariant_zero r
-  time := fun _ _ hcount _ hinvariant _ =>
-    le_listMax (ProbOracleComp.mem_reachableThrough hcount hinvariant.2)
-  preserve := fun _ _ hcount _ hinvariant OracleState oracle state state' _
-      hnext => finiteInvariant_successor handler hcount hinvariant OracleState oracle state state'
-        hnext
-  last := finiteInvariant_last r handler
+  lengthBound := fun initial =>
+    listMax (fun state => (eQueryResult encHandlerState state).length)
+      (finiteReachablePrefix r initial)
+  roundOnline := maxOnlineOver
+    (handlerBodyArtifact r encHandlerState handlerArtifact postOnline hpost).online
+    (finiteReachablePrefix r)
+  invariant := BodyInvariant (r + 1) RetainedState.source localUpdate (handlerQuerySuccessors r)
+  base := bodyInvariant_zero (r + 1) RetainedState.source localUpdate (handlerQuerySuccessors r)
+  time := fun _ _ hcount _ hinvariant phase =>
+    le_maxOnlineOver _ (finiteReachablePrefix r)
+      (ProbOracleComp.mem_reachableThrough hcount hinvariant.mem_reachable) phase
+  preserve := fun initial _ hcount _ hinvariant OracleState oracle s s' _ hnext =>
+    bodyInvariant_successor RetainedState.source localUpdate (handlerCommandProgram r handler)
+      (handlerQuerySuccessors r) (fun _ _ => rfl) (handlerQuery_advances r)
+      (handlerQuery_mem_successors r handler) (handlerRounds_eq_bodyRounds initial ▸ hcount)
+      hinvariant OracleState oracle s s' hnext
+  last := fun initial current hinvariant OracleState oracle s =>
+    bodyInvariant_last (encState := eRetainedState encHandlerState) RetainedState.source localUpdate
+      (handlerCommandProgram r handler) (handlerQuerySuccessors r) initial current
+      (handlerRounds_eq_bodyRounds initial ▸ hinvariant) OracleState oracle s
   length := fun _ _ hcount _ hinvariant =>
     le_listMax (f := fun s => (eQueryResult encHandlerState s).length)
-      (ProbOracleComp.mem_reachableThrough hcount hinvariant.2)
+      (ProbOracleComp.mem_reachableThrough hcount hinvariant.mem_reachable)
 
 /-- Exact closed loop semantics before runtime initialization and final-output projection. -/
 noncomputable def handlerLoopProgram [Inhabited HandlerState] (r : ℕ)
@@ -1191,16 +893,20 @@ noncomputable def handlerLoopProgram [Inhabited HandlerState] (r : ℕ)
     WordOracleComp (Fin 0) (QueryResult HandlerState) :=
   OracleComp.iterate (handlerRounds initial) (handlerBodyProgram r handler) initial
 
+section ClosedLoop
+
+variable [Inhabited HandlerState] (r : ℕ)
+  (encHandlerState : HandlerState ↪ List Bool)
+  {handler : HandlerCall (r + 1) HandlerState →
+    WordOracleComp (Fin 0) (HandlerResult HandlerState)}
+  (handlerArtifact : NativeOracleProgram 0 handler
+    (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
+  (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
+  (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+
 /-- Actual retained stateful loop. Runtime fuel changes the clock and encoded initial state, not
 the installed body or loop machine. -/
-noncomputable def handlerLoopArtifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+noncomputable def handlerLoopArtifact
     (certificate : LoopCertificate r encHandlerState handler handlerArtifact postOnline hpost) :
     NativeOracleProgram 0 (handlerLoopProgram r handler)
       (eQueryResult encHandlerState) (eQueryResult encHandlerState) :=
@@ -1213,14 +919,7 @@ noncomputable def handlerLoopArtifact [Inhabited HandlerState] (r : ℕ)
 
 /-- Exact construction-assigned loop time, including every handler body round and the final
 stopping round. -/
-theorem time_handlerLoopArtifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+theorem time_handlerLoopArtifact
     (certificate : LoopCertificate r encHandlerState handler handlerArtifact postOnline hpost)
     (initial : QueryResult HandlerState) :
     (handlerLoopArtifact r encHandlerState handlerArtifact postOnline hpost certificate).time
@@ -1231,6 +930,8 @@ theorem time_handlerLoopArtifact [Inhabited HandlerState] (r : ℕ)
         8 * certificate.lengthBound initial + 17 :=
   NativeOracleProgram.time_boundedIterationEncodedOn _ _ _ _ _ _ _ _ _ _ _ _
 
+end ClosedLoop
+
 /-! ### Runtime preparation and final projection -/
 
 /-- Actual retained compiler for runtime source initialization and private-state capture. -/
@@ -1238,14 +939,13 @@ noncomputable def initialHandlerStateCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (initialHandlerState r)
       (eHandlerRunInput encHandlerState) (eQueryResult encHandlerState) := by
+  let runFields (i : HandlerRunInput HandlerState) := (i.source, i.handlerState)
   let sourceInput := (NativeCompiler.first eRunInput encHandlerState).ofInputEq
-    (encIn := eHandlerRunInput encHandlerState)
-    (fun i : HandlerRunInput HandlerState => (i.source, i.handlerState)) fun _ => rfl
+    (encIn := eHandlerRunInput encHandlerState) runFields fun _ => rfl
   let state := (NativeCompiler.second eRunInput encHandlerState).ofInputEq
-    (encIn := eHandlerRunInput encHandlerState)
-    (fun i : HandlerRunInput HandlerState => (i.source, i.handlerState)) fun _ => rfl
-  let source := (initialCompiler r).comp sourceInput
-  let retainedSource := (NativeCompiler.optionGetD default eLoopState).comp source
+    (encIn := eHandlerRunInput encHandlerState) runFields fun _ => rfl
+  let retainedSource := (NativeCompiler.optionGetD default eLoopState).comp
+    ((initialCompiler r).comp sourceInput)
   let retained : NativeCompiler
       (fun input : HandlerRunInput HandlerState =>
         (⟨(initialState r input.source).getD default, input.handlerState⟩ :
@@ -1264,9 +964,8 @@ noncomputable def handlerOutputCompiler [Inhabited HandlerState]
       (eHandlerRunOutput encHandlerState) := by
   let condition := NativeCompiler.optionIsSomeTest (eRetainedState encHandlerState)
   let retained := NativeCompiler.optionGetD default (eRetainedState encHandlerState)
-  let source := (retainedSourceCompiler encHandlerState).comp retained
-  let cfg := cfgCompiler.comp source
-  let output := ICfg.outputCompiler.comp cfg
+  let output := ICfg.outputCompiler.comp
+    (cfgCompiler.comp ((retainedSourceCompiler encHandlerState).comp retained))
   let state := (retainedHandlerStateCompiler encHandlerState).comp retained
   let result : NativeCompiler
       (fun input : QueryResult HandlerState =>
@@ -1288,15 +987,19 @@ noncomputable def initializedHandlerProgram [Inhabited HandlerState] (r : ℕ)
     WordOracleComp (Fin 0) (QueryResult HandlerState) :=
   handlerLoopProgram r handler (initialHandlerState (r + 1) input)
 
+section ClosedInit
+
+variable [Inhabited HandlerState] (r : ℕ)
+  (encHandlerState : HandlerState ↪ List Bool)
+  {handler : HandlerCall (r + 1) HandlerState →
+    WordOracleComp (Fin 0) (HandlerResult HandlerState)}
+  (handlerArtifact : NativeOracleProgram 0 handler
+    (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
+  (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
+  (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+
 /-- Retained input initialization followed by the certified closed handler loop. -/
-noncomputable def initializedHandlerArtifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+noncomputable def initializedHandlerArtifact
     (certificate : LoopCertificate r encHandlerState handler handlerArtifact postOnline hpost) :
     NativeOracleProgram 0 (initializedHandlerProgram r handler)
       (eHandlerRunInput encHandlerState) (eQueryResult encHandlerState) :=
@@ -1307,14 +1010,7 @@ noncomputable def initializedHandlerArtifact [Inhabited HandlerState] (r : ℕ)
 
 /-- Exact initialization-plus-loop time; source input copying and the retained loop remain
 separate construction-derived terms. -/
-theorem time_initializedHandlerArtifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+theorem time_initializedHandlerArtifact
     (certificate : LoopCertificate r encHandlerState handler handlerArtifact postOnline hpost)
     (input : HandlerRunInput HandlerState) :
     (initializedHandlerArtifact r encHandlerState handlerArtifact postOnline hpost
@@ -1323,6 +1019,8 @@ theorem time_initializedHandlerArtifact [Inhabited HandlerState] (r : ℕ)
         (handlerLoopArtifact r encHandlerState handlerArtifact postOnline hpost certificate).time
           (initialHandlerState (r + 1) input) + 9 :=
   NativeOracleProgram.time_preprocess _ _ _
+
+end ClosedInit
 
 /-- Exact complete closed semantics: initialize, execute every source round with the retained local
 handler, then return the source output and final private handler state together. -/
@@ -1353,8 +1051,8 @@ private theorem handlerRunProgram_eq_runWithLocalHandler [Inhabited HandlerState
     change handlerOutput <$> OracleComp.iterate _ (handlerBodyProgram r handler) _ = _
     have hinit : initialHandlerState (r + 1) input =
         some (withDynamicHandlerState template input.source.fuel (ICfg.init input.source.desc)
-          input.handlerState) := by simp [initialHandlerState, initialState, hoperations, template,
-            withDynamicHandlerState]
+          input.handlerState) := by
+      simp [initialHandlerState, initialState, hoperations, template, withDynamicHandlerState]
     rw [hinit]
     change handlerOutput <$> OracleComp.iterate input.source.fuel _ _ = _
     rw [handlerIterate_withDynamic]
@@ -1435,18 +1133,6 @@ structure RunCertificate [Inhabited HandlerState] (r : ℕ)
             (handlerOutputCompiler encHandlerState)).online.time phase current ≤
             outputOnline.time phase input
 
-/-- Phasewise maxima of the certified output-copy clock over the finite final-state enclosure. -/
-private noncomputable def finiteOutputOnline [Inhabited HandlerState]
-    [Fintype HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool) :
-    OnlineAccounting (HandlerRunInput HandlerState) where
-  time := fun phase input =>
-    listMax (fun current =>
-      (ClassifiedCompiler.inPhase .outputCopy
-        (handlerOutputCompiler encHandlerState)).online.time phase current)
-      (finiteReachable r (initialHandlerState (r + 1) input)
-        (handlerRounds (initialHandlerState (r + 1) input)))
-
 /-- Canonical complete run certificate for a finite private handler state. -/
 noncomputable def finiteRunCertificate [Inhabited HandlerState] [Fintype HandlerState] (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool)
@@ -1460,25 +1146,37 @@ noncomputable def finiteRunCertificate [Inhabited HandlerState] [Fintype Handler
     RunCertificate r encHandlerState handler handlerArtifact postOnline hpost where
   loop := finiteLoopCertificate r encHandlerState handlerStateDecoder handlerArtifact postOnline
     hpost
-  outputOnline := finiteOutputOnline r encHandlerState
-  outputBound := fun input OracleState oracle state current state' hcurrent phase => by
-    have hreach := support_mem_finiteReachable r handler
-      (initialHandlerState (r + 1) input)
-      (handlerRounds (initialHandlerState (r + 1) input)) OracleState oracle state current state'
-      (by simpa [initializedHandlerProgram, handlerLoopProgram] using hcurrent)
-    exact le_listMax hreach
+  outputOnline := maxOnlineOver
+    (ClassifiedCompiler.inPhase .outputCopy (handlerOutputCompiler encHandlerState)).online
+    fun input => finiteReachable r (initialHandlerState (r + 1) input)
+      (handlerRounds (initialHandlerState (r + 1) input))
+  outputBound := fun input OracleState oracle state current state' hcurrent phase =>
+    le_maxOnlineOver _
+      (fun input => finiteReachable r (initialHandlerState (r + 1) input)
+        (handlerRounds (initialHandlerState (r + 1) input)))
+      (support_mem_bodyReachable (r + 1) RetainedState.source localUpdate
+        (handlerCommandProgram r handler) (handlerQuerySuccessors r)
+        (handlerQuery_mem_successors r handler) (initialHandlerState (r + 1) input)
+        (handlerRounds (initialHandlerState (r + 1) input)) OracleState oracle state current
+        state'
+        (by simpa [initializedHandlerProgram, handlerLoopProgram, handlerBodyProgram] using
+          hcurrent)) phase
+
+section ClosedArtifact
+
+variable [Inhabited HandlerState] (r : ℕ)
+  (encHandlerState : HandlerState ↪ List Bool)
+  {handler : HandlerCall (r + 1) HandlerState →
+    WordOracleComp (Fin 0) (HandlerResult HandlerState)}
+  (handlerArtifact : NativeOracleProgram 0 handler
+    (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
+  (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
+  (hpost : PostBound (r + 1) encHandlerState handler postOnline)
+  (certificate : RunCertificate r encHandlerState handler handlerArtifact postOnline hpost)
 
 /-- Complete actual closed retained artifact. Its operation type is `Fin 0`: every source query is
 handled locally, so no validation or other external call remains. -/
-noncomputable def artifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
-    (certificate : RunCertificate r encHandlerState handler handlerArtifact postOnline hpost) :
+noncomputable def artifact :
     NativeOracleProgram 0 (handlerRunProgram r handler)
       (eHandlerRunInput encHandlerState)
       (eHandlerRunOutput encHandlerState) :=
@@ -1491,16 +1189,7 @@ noncomputable def artifact [Inhabited HandlerState] (r : ℕ)
 /-- Installed and runtime bits for the closed controller. Its own description includes the
 installed handler. The source description occurs inside the framed source input and the initial
 private handler state follows that frame. -/
-theorem installed_add_input_bits [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
-    (certificate : RunCertificate r encHandlerState handler handlerArtifact postOnline hpost)
-    (input : HandlerRunInput HandlerState) :
+theorem installed_add_input_bits (input : HandlerRunInput HandlerState) :
     let installed := artifact r encHandlerState handlerArtifact postOnline hpost certificate
     installed.staticBits + (eHandlerRunInput encHandlerState input).length =
       descLen installed.description +
@@ -1511,16 +1200,7 @@ theorem installed_add_input_bits [Inhabited HandlerState] (r : ℕ)
 
 /-- Exact final composition time, with the initialized loop and support-local output copy kept as
 separate coordinates. -/
-theorem time_artifact [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
-    (certificate : RunCertificate r encHandlerState handler handlerArtifact postOnline hpost)
-    (input : HandlerRunInput HandlerState) :
+theorem time_artifact (input : HandlerRunInput HandlerState) :
     (artifact r encHandlerState handlerArtifact postOnline hpost certificate).time input =
       5 * (initializedHandlerArtifact r encHandlerState handlerArtifact postOnline hpost
           certificate.loop).time input + certificate.outputOnline.totalTime input + 9 :=
@@ -1529,16 +1209,7 @@ theorem time_artifact [Inhabited HandlerState] (r : ℕ)
 /-- Exact stateful distribution equality for the clocked closed machine. Running the native
 clocked machine through the empty external interface yields the encoded source result and final
 private handler state. The unrelated external state passes through unchanged. -/
-theorem runWith_artifact_machine [Inhabited HandlerState] (r : ℕ)
-    (encHandlerState : HandlerState ↪ List Bool)
-    {handler : HandlerCall (r + 1) HandlerState →
-      WordOracleComp (Fin 0) (HandlerResult HandlerState)}
-    (handlerArtifact : NativeOracleProgram 0 handler
-      (eHandlerCall (r + 1) encHandlerState) (eHandlerResult encHandlerState))
-    (postOnline : OnlineAccounting (QueryInput (r + 1) HandlerState))
-    (hpost : PostBound (r + 1) encHandlerState handler postOnline)
-    (certificate : RunCertificate r encHandlerState handler handlerArtifact postOnline hpost)
-    (input : HandlerRunInput HandlerState) (OracleState : Type)
+theorem runWith_artifact_machine (input : HandlerRunInput HandlerState) (OracleState : Type)
     (oracle : Fin 0 × List Bool → StateT OracleState PMF (List Bool))
     (state : OracleState) :
     ProbOracleComp.runWith oracle
@@ -1554,5 +1225,7 @@ theorem runWith_artifact_machine [Inhabited HandlerState] (r : ℕ)
     ← sample_run_empty (handlerRunProgram r handler input), run_handlerRunProgram_eq_runState,
     ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
   rfl
+
+end ClosedArtifact
 
 end Turing.MultiTapePTM.Universal.NativeHandler

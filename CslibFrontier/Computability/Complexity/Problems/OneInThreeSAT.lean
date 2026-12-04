@@ -12,10 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Synt
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Positive exact-one satisfiability
@@ -73,9 +70,7 @@ theorem computableInPolyTime_clause_count :
       (encProd (encProd encCNF encBits) (encClause encNat)) encUnary :=
   ComputableInPolyTime.countPWithInput (encA := encProd encNat encBool) (by fun_prop)
     (SAT.computableInPolyTime_literal.comp
-      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × Literal ℕ => (p.1.1, p.2))
-      (encIn := encProd (encProd (encProd encCNF encBits) (encClause encNat))
-        (encProd encNat encBool)) (by fun_prop))
+      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × Literal ℕ => (p.1.1, p.2)) (by fun_prop))
 
 /-- An exact-one clause is verified in polynomial time. -/
 @[fun_prop]
@@ -84,16 +79,13 @@ theorem computableInPolyTime_clause :
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.evalOne (SAT.assignment p.1.1 p.1.2))
       (encProd (encProd encCNF encBits) (encClause encNat)) encBool := by
-  unfold Clause.evalOne
-  exact ComputableInPolyTime.beq computableInPolyTime_clause_count (.const 1)
+  fun_prop [Clause.evalOne]
 
 /-- The exact-one verifier is polynomial-time for binary formula labels. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
-  unfold verifier CNF.evalOne
-  exact ComputableInPolyTime.allWithInput (encA := encClause encNat)
-    (ComputableInPolyTime.fst encCNF encBits) computableInPolyTime_clause
+  fun_prop [verifier, CNF.evalOne]
 
 /-- Exact-one satisfiability belongs to NP. -/
 theorem mem_NP : OneSAT ∈ NP encCNF :=
@@ -132,23 +124,7 @@ theorem computableInPolyTime_positiveCheck :
 @[fun_prop]
 theorem computableInPolyTime_exactClauseCheck :
     ComputableInPolyTime exactClauseCheck (encClause encNat) encBool := by
-  have hvars : ComputableInPolyTime (fun c : Clause ℕ => c.map Prod.fst)
-      (encList (encProd encNat encBool)) (encList encNat) := by fun_prop
-  have hread (i : ℕ) : ComputableInPolyTime
-      (fun c : Clause ℕ => (c.map Prod.fst).getD i 0)
-      (encList (encProd encNat encBool)) encNat :=
-    (ComputableInPolyTime.listGetD (encA := encNat) (encL := encList encNat) 0).comp
-      (hvars.prod (.const i))
-  have hlen : ComputableInPolyTime (fun c : Clause ℕ => c.length == 3)
-      (encList (encProd encNat encBool)) encBool :=
-    ComputableInPolyTime.beq
-      (ComputableInPolyTime.length_list (encProd encNat encBool))
-      (.const 3)
-  have h01 := (hread 0).beq (hread 1)
-  have h02 := (hread 0).beq (hread 2)
-  have h12 := (hread 1).beq (hread 2)
-  unfold exactClauseCheck
-  fun_prop
+  fun_prop [exactClauseCheck]
 
 end OneSAT
 

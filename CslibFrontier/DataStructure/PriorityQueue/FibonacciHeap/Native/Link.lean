@@ -42,26 +42,23 @@ its original positive pointer; no extra assumption is made in the empty-child br
   Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧ d 3 < d 0 ∧
     (s.mem (d 1 + 5 * d 0 + d 2) ≠ 0 → 1 ≤ s.mem (d 1 + 2 * d 0 + d 2))
 
-private theorem realizes_linkAs_history : Realizes .exact
+/-- The original child-list source, keeping its native subtraction domain and intrinsic source
+admissibility. Code is selected before every runtime heap and word width. -/
+theorem realizes_linkAs : Realizes .exact
     (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (linkAs (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => linkAsSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (linkAs (d 2) (d 3))))) (fun _ _ => 0) := by
-  realize
+    (.refl _) (WordEncoding.encode (α := Unit)) linkAsSafe (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    have hu := h.1.2.1
-    have hx := h.1.2.2.1
+    have hu := h.2.1
+    have hx := h.2.2.1
     try simp (disch := omega) only [Function.update_of_ne] at *
   all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; have := h.1.2.2.1; omega)
-    | exact h.1.2.2.2 (by assumption)
+    | exact h.1.of_le (by have := h.2.1; have := h.2.2.1; omega)
+    | exact h.2.2.2 (by assumption)
     | omega
   all_goals
-    have hv := h.2
-    have hfit := h.1.1
+    have hfit := h.1
     clear h
     simp only [DataStructure.link, linkAs, spliceAfter, rd, wr, PFunctor.FreeM.liftM_bind,
       Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
@@ -72,14 +69,6 @@ private theorem realizes_linkAs_history : Realizes .exact
       Memory.step_write, Memory.valid, Function.update_of_ne, hc, ite_false] at hv
     have hfront := hmem.frontier_fits
     fits
-
-/-- The original child-list source, keeping its native subtraction domain and intrinsic source
-admissibility. Code is selected before every runtime heap and word width. -/
-theorem realizes_linkAs : Realizes .exact
-    (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (linkAs (d 2) (d 3)))
-    (.refl _) (WordEncoding.encode (α := Unit)) linkAsSafe (fun _ _ => 0) :=
-  realizes_linkAs_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Both roots have admissible attachment domains, so either result of their original priority
 comparison can be used without an extra branch-dependent representation. -/

@@ -166,16 +166,7 @@ theorem computableInPolyTime_card_vars :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
-  refine ComputableInPolyTime.bool_and' SAT.computableInPolyTime_verifier ?_
-  unfold canonical
-  refine ComputableInPolyTime.allWithInput (encA := encUnary) (by fun_prop) ?_
-  exact ComputableInPolyTime.bool_or.comp
-    ((ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.bitsGetDWithInput
-        (ComputableInPolyTime.fst (encProd encCNF encBits) encUnary).snd'
-        (ComputableInPolyTime.snd (encProd encCNF encBits) encUnary) false)).prod
-      (computableInPolyTime_isFirst.comp
-        ((ComputableInPolyTime.fst (encProd encCNF encBits) encUnary).fst'.prod
-          (ComputableInPolyTime.snd (encProd encCNF encBits) encUnary))))
+  fun_prop [verifier, canonical]
 
 /-- **`#SAT` belongs to `#P`**, with certificates as long as the encoded formula. -/
 theorem mem_SharpP : SharpSAT ∈ SharpP encCNF :=

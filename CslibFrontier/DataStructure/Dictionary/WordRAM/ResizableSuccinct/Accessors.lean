@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.Fits
 
 /-!
 # `Memory.Prog` Bit-Slice and Dense Pair-Stream Primitives via `realize`
@@ -171,15 +172,10 @@ private theorem realizesBounded_maskOfWidth :
       (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
       MaskOfWidthPre (fun _ _ => 0) := by
   realize
-  all_goals (
-    obtain ⟨hw, hk⟩ := h
-    have hlt : d - 1 < w := by omega
-    have hpow_lt : 2 ^ (d - 1) < 2 ^ w := Nat.pow_lt_pow_right one_lt_two hlt)
+  all_goals obtain ⟨hw, hk⟩ := h
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact hpow_lt)
-  rw [two_pow_pred_add_sub_one hc]
-  exact (Nat.sub_lt (Nat.two_pow_pos d) one_pos).trans_le (Nat.pow_le_pow_right two_pos hk)
+  all_goals fits
 
 /-- Read a `k`-bit slice starting at `(base + wOff, bOff)` in `Memory.Prog`. -/
 def readBitSliceGenProg : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog ℕ
@@ -241,23 +237,9 @@ theorem realizesBounded_readBitSliceGen :
       · rw [Nat.min_eq_right (by omega)]; omega)
   all_goals try exact trivial
   all_goals try exact ⟨hw, hk0_le_w⟩
-  all_goals try (refine lt_of_le_of_lt ?_ hmem.frontier_fits; omega)
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.pow_lt_pow_right one_lt_two hk1_lt)
-  all_goals (
-    have hlow_lt : ((s.mem (base + wOff) >>> bOff) &&& (2 ^ min k (w - bOff) - 1)) < 2 ^ w := by
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le (Nat.pow_le_pow_right two_pos hk0_le_w)
-    have hhigh_lt : (s.mem (base + wOff + 1) &&& ((1 <<< (k - min k (w - bOff))) - 1)) <<<
-        min k (w - bOff) < 2 ^ w := by
-      rw [Nat.shiftLeft_eq 1, one_mul, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq]
-      calc (s.mem (base + wOff + 1) % 2 ^ (k - min k (w - bOff))) * 2 ^ min k (w - bOff)
-          < 2 ^ (k - min k (w - bOff)) * 2 ^ min k (w - bOff) :=
-            Nat.mul_lt_mul_of_pos_right (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.two_pow_pos _)
-        _ = 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel hk0_le]
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hkw
-    first | exact hhigh_lt | exact Nat.xor_lt_two_pow hlow_lt hhigh_lt)
+  all_goals fits [hmem.frontier_fits]
 
 /-- Write the low `k₀`-bit portion of `val` into `base + wOff` at bit offset `bOff`. -/
 private def writeBitSliceLowProg : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
@@ -280,19 +262,7 @@ private theorem realizesBounded_writeBitSliceLow :
     rcases d with ⟨⟨⟨base, wOff⟩, ⟨bOff, mask₀⟩⟩, val⟩
     obtain ⟨k₀, rfl, hbOff, hbk, hfr⟩ := h
     dsimp only at *)
-  all_goals try (refine lt_of_le_of_lt ?_ hmem.frontier_fits; omega)
-  all_goals (
-    have hδ_lt : (((s.mem (base + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
-        (val &&& (2 ^ k₀ - 1))) < 2 ^ k₀ := by
-      refine Nat.xor_lt_two_pow ?_ ?_ <;>
-        (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-    have hsh_lt : (((s.mem (base + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
-        (val &&& (2 ^ k₀ - 1))) <<< bOff < 2 ^ w := by
-      rw [Nat.shiftLeft_eq]
-      calc _ < 2 ^ k₀ * 2 ^ bOff := Nat.mul_lt_mul_of_pos_right hδ_lt (Nat.two_pow_pos _)
-        _ = 2 ^ (k₀ + bOff) := (Nat.pow_add 2 k₀ bOff).symm
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-    first | exact hsh_lt | exact Nat.xor_lt_two_pow (hmem.mem_fits _) hsh_lt)
+  all_goals fits [hmem.frontier_fits]
 
 /-- Write the high `k₁`-bit portion of `val >>> k₀` into `base + wOff + 1` at bit offset `0`. -/
 private def writeBitSliceHighProg : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
@@ -316,16 +286,8 @@ private theorem realizesBounded_writeBitSliceHigh :
     rcases d with ⟨⟨⟨base, wOff⟩, ⟨k₀, k₁⟩⟩, val⟩
     obtain ⟨hk0, hk1, hfr⟩ := h
     dsimp only at *)
-  all_goals try (refine lt_of_le_of_lt ?_ hmem.frontier_fits; omega)
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.pow_lt_pow_right one_lt_two hk1)
-  all_goals (
-    have hδ_lt : ((s.mem (base + wOff + 1) &&& ((1 <<< k₁) - 1)) ^^^
-        ((val >>> k₀) &&& ((1 <<< k₁) - 1))) < 2 ^ w := by
-      rw [Nat.shiftLeft_eq, one_mul]
-      refine (Nat.xor_lt_two_pow ?_ ?_).trans_le (Nat.pow_le_pow_right two_pos hk1.le) <;>
-        (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-    first | exact hδ_lt | exact Nat.xor_lt_two_pow (hmem.mem_fits _) hδ_lt)
+  all_goals fits [hmem.frontier_fits]
 
 /-- Write `val` into the `k`-bit slice starting at `(base + wOff, bOff)` in `Memory.Prog`. -/
 def writeBitSliceGenProg : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
@@ -943,18 +905,8 @@ theorem validHistory_writeBitSliceGen {w : ℕ} {d : ((ℕ × (ℕ × ℕ)) × (
     · dsimp only [k₀]; rw [Nat.min_eq_right (by omega)]; omega
   have hv_low : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
       (writeBitSliceLowProg (((base, wOff), (bOff, 2 ^ k₀ - 1)), val))) := by
-    have hδ : (((s.mem (base + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
-        (val &&& (2 ^ k₀ - 1))) < 2 ^ k₀ := by
-      refine Nat.xor_lt_two_pow ?_ ?_ <;>
-        (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-    have hsh : (((s.mem (base + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
-        (val &&& (2 ^ k₀ - 1))) <<< bOff < 2 ^ w := by
-      rw [Nat.shiftLeft_eq]
-      calc _ < 2 ^ k₀ * 2 ^ bOff := Nat.mul_lt_mul_of_pos_right hδ (Nat.two_pow_pos _)
-        _ = 2 ^ (k₀ + bOff) := (Nat.pow_add 2 k₀ bOff).symm
-        _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
     change base + wOff < s.frontier ∧ (base + wOff < s.frontier ∧ Fits w _) ∧ True
-    exact ⟨by omega, ⟨by omega, Nat.xor_lt_two_pow (hwf.mem_fits _) hsh⟩, trivial⟩
+    exact ⟨by omega, ⟨by omega, by fits⟩, trivial⟩
   change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
     ((writeBitSliceLowProg (((base, wOff), (bOff, 2 ^ k₀ - 1)), val)).bind fun _ =>
       writeBitSliceHighProg (((base, wOff), (k₀, k - k₀)), val)))
@@ -966,13 +918,8 @@ theorem validHistory_writeBitSliceGen {w : ℕ} {d : ((ℕ × (ℕ × ℕ)) × (
     dsimp only [s₁]; rw [← (Memory.spec w).run_runClient]; exact hwf.run hv_low
   have hfr₁ : s₁.frontier = s.frontier := by
     dsimp only [s₁]; rw [clientState_width]; rfl
-  have hδ₁ : ((s₁.mem (base + wOff + 1) &&& ((1 <<< (k - k₀)) - 1)) ^^^
-      ((val >>> k₀) &&& ((1 <<< (k - k₀)) - 1))) < 2 ^ w := by
-    rw [Nat.shiftLeft_eq, one_mul]
-    refine (Nat.xor_lt_two_pow ?_ ?_).trans_le (Nat.pow_le_pow_right two_pos hk1_lt.le) <;>
-      (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
   change base + wOff + 1 < s₁.frontier ∧ (base + wOff + 1 < s₁.frontier ∧ Fits w _) ∧ True
-  exact ⟨by omega, ⟨by omega, Nat.xor_lt_two_pow (hwf₁.mem_fits _) hδ₁⟩, trivial⟩
+  exact ⟨by omega, ⟨by omega, by fits⟩, trivial⟩
 
 theorem validHistory_readPackedCompGen {w : ℕ} {d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
     (h : ReadPackedCompPre w d s) :

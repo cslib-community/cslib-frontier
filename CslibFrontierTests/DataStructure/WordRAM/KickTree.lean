@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Prog
+public import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 /-!
 # Concrete Tests for KickTree Bit-Packed Word-RAM Layout and `Memory.Prog` Subroutines
@@ -56,6 +57,7 @@ open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.WordRAM
 open Cslib.DataStructure.Dictionary.WordRAM.KickTree
+open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 /-! ### 1. Concrete Layout and Space Bound Tests -/
 
@@ -455,50 +457,6 @@ theorem test_sequential_caller_specs :
   · rw [(querySlotProg_spec tailParams (by decide) sSelf).2, hoS]; decide
 
 /-! ### 4. Width-Freedom (`¬ReadsWidth`), Envelope Satisfiability, and Native Execution Tests -/
-
-/-- Simulation and width-freedom contract for an emitted native `Code` realizing `prog`. -/
-def EmittedSubroutine (B : Basis) {k l : ℕ} {δ α : Type}
-    (prog : δ → Memory.Prog α) (input : δ ↪ (Fin k → ℕ)) (output : α ↪ (Fin l → ℕ))
-    (safe : ℕ → δ → Memory.State → Prop) (work : δ → Memory.State → ℕ) : Prop :=
-  ∃ (r C : ℕ) (frontier : Fin r) (src : Fin k → Fin r) (res : Fin l → Fin r) (c : Code B r),
-    ¬c.ReadsWidth ∧ k ≤ frontier.val ∧ (∀ i : Fin k, (src i).val = i.val) ∧
-    ∀ (w : ℕ) (d : δ) (x : Data r), x.Bounded w → x.regs ∘ src = input d →
-      safe w d (memoryState frontier x) →
-      (Memory.spec w).ValidHistory (memoryState frontier x)
-        ((Memory.spec w).clientHistory (memoryState frontier x) (prog d)) →
-      ∃ y, ExecWithin w c x y
-          (C * (memoryCost (prog d) (memoryState frontier x) +
-            work d (memoryState frontier x) + 1)) ∧
-        memoryState frontier y = (Memory.spec w).clientState (memoryState frontier x) (prog d) ∧
-        ∀ i : Fin l, y.regs (res i) =
-          output ((Memory.spec w).clientResult (memoryState frontier x) (prog d)) i
-
-/-- Instantiate any `Realizes` certificate on a concrete disjoint register bank to witness emitted
-`WordRAM.Code` satisfying `¬ReadsWidth` alongside its native `ExecWithin` contract. -/
-theorem exists_emitted_not_readsWidth {B : Basis} {k l : ℕ} {δ α : Type}
-    {prog : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : Realizes B prog input output safe work) :
-    EmittedSubroutine B prog input output safe work := by
-  obtain ⟨n, C, emit, hspec⟩ := h
-  let r := k + (l + n + 1) + 1
-  let frontier : Fin r := ⟨k + (l + n + 1), by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨k + j.val, by omega⟩
-  have hinj : Function.Injective tmp := fun j₁ j₂ heq =>
-    Fin.ext (by have := congrArg Fin.val heq; dsimp [tmp] at this; omega)
-  have hdisj : ∀ i j, src i ≠ tmp j := fun i j heq => by
-    have := congrArg Fin.val heq; dsimp [src, tmp] at this; omega
-  have htf : ∀ j, tmp j ≠ frontier := fun j heq => by
-    have := congrArg Fin.val heq; dsimp [tmp, frontier] at this; omega
-  have hsf : ∀ i, src i ≠ frontier := fun i heq => by
-    have := congrArg Fin.val heq; dsimp [src, frontier] at this; omega
-  obtain ⟨hnw, hrun⟩ := hspec frontier src tmp hinj hdisj htf hsf
-  refine ⟨r, C, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i),
-    emit frontier src tmp, hnw, by dsimp [frontier]; omega, fun _ => rfl,
-    fun w d x hx hin hs hv => ?_⟩
-  obtain ⟨y, hy, hm, hout, _⟩ := hrun w d x hx hin hs hv
-  exact ⟨y, hy, hm, hout⟩
 
 /-- Emitted `Code` for all eight `Realizes .exact` certificates satisfies `¬ReadsWidth` and
 preserves the native subroutine execution contracts. -/

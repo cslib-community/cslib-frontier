@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse
@@ -478,11 +479,7 @@ theorem bitwiseHybridGameOn_step_gap
         (ProbComp.eval
           (game keyGen encrypt
             (bitwiseToSingleAt valid encrypt maxLen adversary split) true n)) := by
-  rw [sub_eq_sub_iff_add_eq_add, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability, Game.coe_succProbability,
-    ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  refine congrArg ENNReal.toReal ?_
+  refine Game.succProbability_sub_eq_of_add_eq ?_
   simp only [bitwiseHybridGameOn, game, gameOn, bitwiseToSingleAt, decide_eq_true hlt,
     Bool.and_true, pmf_norm, ↓reduceIte, Bool.false_eq_true, apply_ite ProbComp.eval]
   refine PMF.bind_apply_add_eq_on_support fun keys hkeys =>
@@ -522,7 +519,6 @@ theorem bitwiseHybridGameOn_step_gap
         decode_rejectBitwiseToSingleState, PMF.bind_const,
         List.take_of_length_le hle₁, List.take_of_length_le (hle₁.trans (Nat.le_succ _)),
         List.drop_eq_nil_of_le hle₀, List.drop_eq_nil_of_le (hle₀.trans (Nat.le_succ _))]
-      exact add_comm _ _
   · simp only [m₀, m₁, hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
       decode_rejectBitwiseToSingleState, PMF.bind_const]

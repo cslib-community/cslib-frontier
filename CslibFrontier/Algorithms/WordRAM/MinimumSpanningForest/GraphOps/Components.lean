@@ -107,14 +107,10 @@ private theorem closed_of_edgePartition_rel {n : ℕ} (es : List (IndexedEdge n)
     {x y : Fin n} (hrel : (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true) :
     P x ↔ P y := by
   rw [rel_edgePartition_iff_eqvGen] at hrel
-  induction hrel with
-  | rel a b hab =>
-    rcases hab with ⟨e, he, rfl, rfl⟩
-    obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
-    exact hclosed e' he'
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  refine (congrArg (Quot.lift P fun _ _ hab => propext ?_) (Quot.eqvGen_sound hrel)).to_iff
+  rcases hab with ⟨_, he, rfl, rfl⟩
+  obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
+  exact hclosed e' he'
 
 private theorem rel_of_indexedEdge {n : ℕ} {es : List (IndexedEdge n)}
     (e : IndexedEdge n) (he : e ∈ es) :
@@ -596,8 +592,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
     (S := Set.Ico compBase s.frontier) (Q := fun r t => r = ⟨head + 1, q₁.length⟩ ∧ t = s')).mp
     (by
       unfold ccBfsStep; dsimp only [cfg]
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      rw [hu_mem]; framed_triple
+      framed_triple [hu_mem]
       exact ⟨congrArg _ hlen₁, rfl⟩)
   have hpop_old : ¬(s.mem (compBase + u.val) < cid ∨
       ∃ i < head, s.mem (queueBase + i) = u.val) := by

@@ -23,7 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -224,19 +224,10 @@ private theorem getD_relaxRow (distRow : List ℕ) (u : Option ℕ) (r : Row) {t
     rw [List.getElem?_eq_getElem ht, Option.map_some, Option.getD_some,
       List.getD_eq_getElem _ _ ht]
 
-private def evens {α : Type*} : List α → List α
-  | [] => []
-  | [a] => [a]
-  | a :: _ :: rest => a :: evens rest
+private abbrev evens {α : Type*} : List α → List α := Turing.MultiTapeTM.streamEvens
 
-private def odds {α : Type*} : List α → List α
-  | [] => []
-  | [_] => []
-  | _ :: b :: rest => b :: odds rest
-
-private def passOddsList {α : Type*} (f : α → α → α) : List α → List α
-  | a :: b :: rest => f a b :: passOddsList f rest
-  | _ => []
+private abbrev passOddsList {α : Type*} (f : α → α → α) : List α → List α :=
+  Turing.MultiTapeTM.pairAdjacent f
 
 private def passStep {α : Type*} (f : α → α → α) (L : List α) : List α :=
   evens L ++ passOddsList f L
@@ -261,12 +252,12 @@ private theorem mem_interleave {α : Type*} {xs ys : List α} {z : α} :
 
 private theorem evens_interleave {α : Type*} (xs ys : List α) (h : xs.length = ys.length) :
     evens (interleave xs ys) = xs := by
-  induction xs generalizing ys <;> cases ys <;> simp_all [interleave, evens]
+  induction xs generalizing ys <;> cases ys <;> simp_all [interleave, evens, streamEvens]
 
 private theorem passOddsList_interleave {α : Type*} (f : α → α → α) (xs ys : List α)
     (h : xs.length = ys.length) :
     passOddsList f (interleave xs ys) = List.zipWith f xs ys := by
-  induction xs generalizing ys <;> cases ys <;> simp_all [interleave, passOddsList]
+  induction xs generalizing ys <;> cases ys <;> simp_all [interleave, passOddsList, pairAdjacent]
 
 private theorem interleave_append {α : Type*} (xs₁ ys₁ xs₂ ys₂ : List α)
     (h : xs₁.length = ys₁.length) :
@@ -460,167 +451,9 @@ private theorem passStep_tabulateLSB_rotate {n i : ℕ} (hn : 0 < n) (hi : i < n
 
 /-! ### Streaming list-pass combinator and DP correctness -/
 
-/-- A machine running within `t` and `s` is `ComputableInO` for asymptotically larger bounds. -/
-private theorem computableInO_of_bigO {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} {t s T S : α → ℕ}
-    (h : ComputableInTimeAndSpace f encIn encOut t s) (hT : t ≼ T) (hS : s ≼ S)
-    (hl : (fun a => (encOut (f a)).length) ≼ S) : ComputableInO f encIn encOut T S := by
-  obtain ⟨k₁, h₁⟩ := hT
-  obtain ⟨k₂, h₂⟩ := hS
-  obtain ⟨k₃, h₃⟩ := hl
-  exact .of_bounds h (k₁ + k₂ + k₃) (fun a => (h₁ a).trans (Nat.mul_le_mul_right _ (by omega)))
-    (fun a => (h₂ a).trans (Nat.mul_le_mul_right _ (by omega)))
-    (fun a => (h₃ a).trans (Nat.mul_le_mul_right _ (by omega)))
-
-private theorem evens_odds_streamEmit (L : List Row) :
-    ∀ b : Bool,
-      encList encRow (if b then evens L else odds L) =
-        streamEmit (fun p : Bool × Row => !p.1)
-          (fun p => encList encRow (if p.1 then [p.2] else [])) b L := by
-  match L with
-  | [] => intro b; cases b <;> rfl
-  | [a] => intro b; cases b <;> simp [evens, odds, streamEmit, encList_cons, encList_nil]
-  | a :: b' :: rest =>
-    intro b
-    have ih := evens_odds_streamEmit rest b
-    cases b <;> simpa [evens, odds, streamEmit, encList_cons, encList_nil] using ih
-
-private theorem length_encList_evens_or_odds_le (b : Bool) (L : List Row) :
-    (encList encRow (if b then evens L else odds L)).length ≤ (encList encRow L).length := by
-  match L with
-  | [] => cases b <;> simp [evens, odds]
-  | [a] => cases b <;> simp [evens, odds]
-  | a :: b' :: rest =>
-    have ih := length_encList_evens_or_odds_le b rest
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, odds, evens, encList_cons,
-      List.length_append] at ih ⊢ <;> omega
-
-private theorem computableInO_evens :
-    ∃ d, ComputableInO (evens (α := Row)) (encList encRow) (encList encRow)
-      (fun L => (encList encRow L).length +
-        (L.length + 1) * (listMax (fun r => (encRow r).length) L + 1) ^ d)
-      (fun L => (encList encRow L).length +
-        (listMax (fun r => (encRow r).length) L + 1) ^ d) := by
-  have hnext : ComputableInPolyTime (fun p : Bool × Row => !p.1)
-      (encProd encBool encRow) encBool :=
-    (ComputableInDegree.of_finite Bool.not).computableInPolyTime.comp (fst encBool encRow)
-  have hemit : ComputableInPolyTime (fun p : Bool × Row => if p.1 then [p.2] else [])
-      (encProd encBool encRow) (encList encRow) := by
-    fun_prop
-  obtain ⟨c, d, h⟩ := ComputableInTimeAndSpace.streamFold_pair_list
-    (encA := encRow) (encS := encBool) (encB := encRow)
-    (encIn := encProd encBool (encList encRow))
-    (init := Prod.fst) (elems := Prod.snd)
-    (fun _ => rfl)
-    hnext hemit
-    (g := fun p : Bool × List Row => if p.1 then evens p.2 else odds p.2)
-    (fun p => evens_odds_streamEmit p.2 p.1)
-    (lMax := fun p => listMax (fun r => (encRow r).length) p.2 + 1)
-    (fun _ _ _ => by simp [encBool_apply])
-    (fun p j hj => (le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)).trans
-      (Nat.le_succ _))
-  have hpair : ComputableInO (fun p : Bool × List Row => if p.1 then evens p.2 else odds p.2)
-      (encProd encBool (encList encRow)) (encList encRow)
-      (fun p => (encList encRow p.2).length +
-        (p.2.length + 1) * (listMax (fun r => (encRow r).length) p.2 + 1) ^ d)
-      (fun p => (encList encRow p.2).length +
-        (listMax (fun r => (encRow r).length) p.2 + 1) ^ d) := by
-    have hpow (L : List Row) : (listMax (fun r => (encRow r).length) L + 1 + 1) ^ d ≤
-        2 ^ d * (listMax (fun r => (encRow r).length) L + 1) ^ d :=
-      (Nat.pow_le_pow_left (by omega) d).trans_eq (Nat.mul_pow _ _ _)
-    refine computableInO_of_bigO h (.const_mul c (.add (.add (.of_le_linear 1 3 fun p => ?_)
-      ⟨2 ^ d, fun p => ?_⟩) (.const 1 _))) (.const_mul c (.add ⟨2 ^ d, fun p => ?_⟩ (.const 1 _)))
-      (.of_le fun p => (length_encList_evens_or_odds_le p.1 p.2).trans (Nat.le_add_right _ _))
-    · rw [length_encProd]
-      cases p.1 <;> simp only [encBool_apply, List.length_singleton] <;> omega
-    · refine (Nat.mul_le_mul_left _ (hpow p.2)).trans ?_
-      rw [Nat.mul_left_comm]
-      exact Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _))
-    · exact (hpow p.2).trans (Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _)))
-  have hwrap : ComputableInO (fun L : List Row => (true, L))
-      (encList encRow) (encProd encBool (encList encRow))
-      (fun L => (encList encRow L).length) (fun L => (encList encRow L).length) := by
-    have hp := (ComputableInO.const (encIn := encList encRow) (encMid := encBool) true).prod
-      (ComputableInO.id' (encMid := encList encRow))
-    exact hp.mono 2 (fun _ => by omega) (fun _ => by omega)
-  exact ⟨d, (hpair.comp hwrap).mono 2 (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)⟩
-
 private abbrev OddParams := List ℕ × ℕ
 
 private abbrev encOddParams : OddParams ↪ List Bool := encProd (encList encNat) encUnary
-
-private abbrev OddState := OddParams × Option Row
-
-private abbrev encOddState : OddState ↪ List Bool := encProd encOddParams (encOption encRow)
-
-private def oddNext (q : OddState × Row) : OddState :=
-  (q.1.1, match q.1.2 with | none => some q.2 | some _ => none)
-
-private def oddEmit (q : OddState × Row) : List Row :=
-  match q.1.2 with
-  | none => []
-  | some r₀ => [relaxRow q.1.1.1 (r₀.getD (q.1.1.2 + 1) none) q.2]
-
-private def passOddsFrom : Option Row → OddParams → List Row → List Row
-  | none, _, [] => []
-  | none, _, [_] => []
-  | none, p, a :: b :: rest =>
-      relaxRow p.1 (a.getD (p.2 + 1) none) b :: passOddsFrom none p rest
-  | some _, _, [] => []
-  | some a, p, b :: rest =>
-      relaxRow p.1 (a.getD (p.2 + 1) none) b :: passOddsFrom none p rest
-
-private theorem passOddsFrom_none_eq (p : OddParams) (L : List Row) :
-    passOddsFrom none p L =
-      passOddsList (fun r₀ r₁ => relaxRow p.1 (r₀.getD (p.2 + 1) none) r₁) L := by
-  match L with
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: rest =>
-    simp [passOddsFrom, passOddsList, passOddsFrom_none_eq p rest]
-
-private theorem passOddsFrom_streamEmit (o : Option Row) (p : OddParams) (L : List Row) :
-    encList encRow (passOddsFrom o p L) =
-      streamEmit oddNext (fun q => encList encRow (oddEmit q)) (p, o) L := by
-  match o, L with
-  | none, [] => rfl
-  | none, [a] => simp [passOddsFrom, streamEmit, oddEmit]
-  | none, a :: b :: rest =>
-    rw [passOddsFrom, streamEmit, oddNext, oddEmit]
-    simp only [encList_nil, List.nil_append, streamEmit, oddNext, oddEmit, encList_cons,
-      List.append_nil]
-    exact congrArg _ (passOddsFrom_streamEmit none p rest)
-  | some r₀, [] => rfl
-  | some r₀, a :: rest =>
-    rw [passOddsFrom, streamEmit, oddNext, oddEmit]
-    simp only [encList_cons, encList_nil, List.append_nil]
-    exact congrArg _ (passOddsFrom_streamEmit none p rest)
-
-private theorem streamState_oddNext_mem (L : List Row) (j : ℕ) (p : OddParams) (o : Option Row) :
-    (streamState (p, o) oddNext L j).1 = p ∧
-      ((streamState (p, o) oddNext L j).2 = none ∨
-        (streamState (p, o) oddNext L j).2 = o ∨
-        ∃ r ∈ L, (streamState (p, o) oddNext L j).2 = some r) := by
-  have htake : ∀ xs : List Row, xs ⊆ L → ∀ s : Option Row,
-      (xs.foldl (fun st r => oddNext (st, r)) (p, s)).1 = p ∧
-        ((xs.foldl (fun st r => oddNext (st, r)) (p, s)).2 = none ∨
-          (xs.foldl (fun st r => oddNext (st, r)) (p, s)).2 = s ∨
-          ∃ r ∈ L, (xs.foldl (fun st r => oddNext (st, r)) (p, s)).2 = some r) := by
-    intro xs hsub s
-    induction xs generalizing s with
-    | nil => exact ⟨rfl, Or.inr (Or.inl rfl)⟩
-    | cons a xs ih =>
-      simp only [List.foldl_cons, oddNext]
-      have ha : a ∈ L := hsub List.mem_cons_self
-      have hsub' : xs ⊆ L := fun z hz => hsub (List.mem_cons_of_mem _ hz)
-      cases s with
-      | none =>
-        obtain ⟨h1, h2⟩ := ih hsub' (some a)
-        exact ⟨h1, h2.imp_right fun h => h.elim (fun h => Or.inr ⟨a, ha, h⟩) Or.inr⟩
-      | some _ =>
-        obtain ⟨h1, h2⟩ := ih hsub' none
-        exact ⟨h1, h2.elim Or.inl fun h => h.elim Or.inl (Or.inr ∘ Or.inr)⟩
-  exact htake (L.take j) (List.take_subset j L) o
 
 private theorem computableInPolyTime_optMin :
     ComputableInPolyTime (fun p : Option ℕ × Option ℕ => optMin p.1 p.2)
@@ -666,7 +499,9 @@ private theorem computableInPolyTime_relaxRow :
     (hcur.prod ((optionSome _).comp (binary_add' hbase hdistq)))
 
 private theorem computableInO_passOdds :
-    ∃ d, ComputableInO (fun p : OddParams × List Row => passOddsFrom none p.1 p.2)
+    ∃ d, ComputableInO
+      (fun p : OddParams × List Row =>
+        passOddsList (fun r₀ r₁ => relaxRow p.1.1 (r₀.getD (p.1.2 + 1) none) r₁) p.2)
       (encProd encOddParams (encList encRow)) (encList encRow)
       (fun p => (encProd encOddParams (encList encRow) p).length +
         (p.2.length + 1) *
@@ -675,104 +510,26 @@ private theorem computableInO_passOdds :
         (p.2.length + 1) *
           (listMax (fun r => (encRow r).length) p.2 +
             (encOddParams p.1).length + 1) ^ d) := by
-  have hnext : ComputableInPolyTime oddNext (encProd encOddState encRow) encOddState := by
-    have heq : oddNext = fun q => (q.1.1, q.1.2.elim (some q.2) (fun _ => none)) := by
-      funext ⟨⟨_, o⟩, _⟩
-      cases o <;> rfl
-    rw [heq]
-    refine ((fst encOddParams (encOption encRow)).comp (fst encOddState encRow)).prod ?_
-    exact optionElimWithInput
-      ((snd encOddParams (encOption encRow)).comp (fst encOddState encRow))
-      ((optionSome encRow).comp (snd encOddState encRow))
-      (const (encIn := encProd (encProd encOddState encRow) encRow) (encOut := encOption encRow)
-        none)
-  have hemit : ComputableInPolyTime oddEmit (encProd encOddState encRow) (encList encRow) := by
-    have heq : oddEmit = fun q =>
-        q.1.2.elim [] (fun r₀ => [relaxRow q.1.1.1 (r₀.getD (q.1.1.2 + 1) none) q.2]) := by
-      funext ⟨⟨_, o⟩, _⟩
-      cases o <;> rfl
-    rw [heq]
-    refine optionElimWithInput
-      ((snd encOddParams (encOption encRow)).comp (fst encOddState encRow))
-      (const (encIn := encProd encOddState encRow) (encOut := encList encRow) []) ?_
-    have hd : ComputableInPolyTime
-        (fun q : (OddState × Row) × Row => q.1.1.1.1)
-        (encProd (encProd encOddState encRow) encRow) (encList encNat) := by fun_prop
-    have hi : ComputableInPolyTime
-        (fun q : (OddState × Row) × Row => q.1.1.1.2 + 1)
-        (encProd (encProd encOddState encRow) encRow) encUnary := by fun_prop
-    have hu : ComputableInPolyTime
-        (fun q : (OddState × Row) × Row => q.2.getD (q.1.1.1.2 + 1) none)
-        (encProd (encProd encOddState encRow) encRow) (encOption encNat) :=
-      listGetDWithInput (snd (encProd encOddState encRow) encRow) hi none
-    have hr1 : ComputableInPolyTime
-        (fun q : (OddState × Row) × Row => q.1.2)
-        (encProd (encProd encOddState encRow) encRow) encRow := by fun_prop
-    exact (computableInPolyTime_relaxRow.comp ((hd.prod hu).prod hr1)).cons'
-      (const (encIn := encProd (encProd encOddState encRow) encRow) (encOut := encList encRow) [])
-  obtain ⟨c, d, h⟩ := ComputableInTimeAndSpace.streamFold_pair_list
-    (encA := encRow) (encS := encOddState) (encB := encRow)
-    (encIn := encProd encOddState (encList encRow))
-    (init := Prod.fst) (elems := Prod.snd)
-    (fun _ => rfl)
-    hnext hemit
-    (g := fun q : OddState × List Row => passOddsFrom q.1.2 q.1.1 q.2)
-    (fun q => passOddsFrom_streamEmit q.1.2 q.1.1 q.2)
-    (lMax := fun q => 2 * (encOddParams q.1.1).length + 2 * (encOption encRow q.1.2).length +
-      listMax (fun r => (encRow r).length) q.2 + 4)
-    (fun q j _ => by
-      obtain ⟨h1, h2⟩ := streamState_oddNext_mem q.2 j q.1.1 q.1.2
-      rw [length_encProd, h1]
-      rcases h2 with h2 | h2 | ⟨r, hr, h2⟩
-      · rw [h2]; simp; omega
-      · rw [h2]; omega
-      · rw [h2, encOption_some, List.length_cons]
-        have := le_listMax (f := fun r => (encRow r).length) hr
-        omega)
-    (fun q j hj => (le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)).trans
-      (by omega))
-  have hwrap : ComputableInO (fun p : OddParams × List Row => ((p.1, none), p.2))
-      (encProd encOddParams (encList encRow)) (encProd encOddState (encList encRow))
-      (fun p => (encProd encOddParams (encList encRow) p).length)
-      (fun p => (encProd encOddParams (encList encRow) p).length) := by
-    have hp := ((ComputableInO.fst encOddParams (encList encRow)).prod
-      (ComputableInO.const (encIn := encProd encOddParams (encList encRow))
-        (encMid := encOption encRow) (none : Option Row))).prod
-      (ComputableInO.snd encOddParams (encList encRow))
-    refine hp.mono 3 (fun p => ?_) (fun p => ?_)
-    all_goals simp only [length_encProd]; omega
-  have haux : ComputableInO (fun q : OddState × List Row => passOddsFrom q.1.2 q.1.1 q.2)
-      (encProd encOddState (encList encRow)) (encList encRow)
-      (fun q => (encOddParams q.1.1).length + (encOption encRow q.1.2).length +
-        (encList encRow q.2).length +
-        (q.2.length + 1) * (listMax (fun r => (encRow r).length) q.2 +
-          (encOddParams q.1.1).length + (encOption encRow q.1.2).length + 1) ^ d)
-      (fun q => (encOddParams q.1.1).length + (encOption encRow q.1.2).length +
-        (encList encRow q.2).length +
-        (q.2.length + 1) * (listMax (fun r => (encRow r).length) q.2 +
-          (encOddParams q.1.1).length + (encOption encRow q.1.2).length + 1) ^ d) := by
-    have hpow (q : OddState × List Row) :
-        (2 * (encOddParams q.1.1).length + 2 * (encOption encRow q.1.2).length +
-            listMax (fun r => (encRow r).length) q.2 + 4 + 1) ^ d ≤
-          5 ^ d * (listMax (fun r => (encRow r).length) q.2 +
-            (encOddParams q.1.1).length + (encOption encRow q.1.2).length + 1) ^ d :=
-      (Nat.pow_le_pow_left (by omega) d).trans_eq (Nat.mul_pow _ _ _)
-    refine computableInO_of_bigO h ?hT (.const_mul c (.add ⟨5 ^ d, fun q => ?_⟩ (.const 1 _)))
-      ((BigOLe.of_le h.length_le).trans ?hT)
-    · refine .const_mul c (.add (.add (.of_le_linear 4 3 fun q => ?_) ⟨5 ^ d, fun q => ?_⟩)
-        (.const 1 _))
-      · simp only [length_encProd]
-        omega
-      · refine (Nat.mul_le_mul_left _ (hpow q)).trans ?_
-        rw [Nat.mul_left_comm]
-        exact Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _))
-    · exact (hpow q).trans (Nat.mul_le_mul_left _ (Nat.le_succ_of_le
-        ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_left _ _))))
-  refine ⟨d, (haux.comp hwrap).mono 4 (fun p => ?_) (fun p => ?_)⟩
-  · rw [length_encProd, add_comm (listMax _ p.2) (encOddParams p.1).length]
-    simp only [encOption_none, List.length_nil, add_zero]; omega
-  · rw [length_encProd]
-    simp only [encOption_none, List.length_nil, add_zero]; omega
+  have hstep : ComputableInPolyTime
+      (fun q : (OddParams × Row) × Row => relaxRow q.1.1.1 (q.1.2.getD (q.1.1.2 + 1) none) q.2)
+      (encProd (encProd encOddParams encRow) encRow) encRow := by
+    have hd : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.1)
+        (encProd (encProd encOddParams encRow) encRow) (encList encNat) := by fun_prop
+    have hi : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.2 + 1)
+        (encProd (encProd encOddParams encRow) encRow) encUnary := by fun_prop
+    have hr0 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.2)
+        (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
+    have hu := listGetDWithInput hr0 hi none
+    have hr1 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.2)
+        (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
+    exact computableInPolyTime_relaxRow.comp ((hd.prod hu).prod hr1)
+  obtain ⟨d, h⟩ := ComputableInO.streamPairAdjacentWith
+    (f := fun (p : OddParams) r₀ r₁ => relaxRow p.1 (r₀.getD (p.2 + 1) none) r₁) hstep
+  refine ⟨d, h.mono 3 (fun p => by dsimp only [encStreamInput]; omega) (fun p => ?_)⟩
+  dsimp only [encStreamInput]
+  rw [length_encProd,
+    add_comm ((encOddParams p.1).length) (listMax (fun r => (encRow r).length) p.2)]
+  omega
 
 private theorem length_encRow_foldl_last_le (L : List Row) :
     (encRow (L.foldl (fun _ r => r) [])).length ≤ listMax (fun r => (encRow r).length) L := by
@@ -854,10 +611,10 @@ private theorem computableInO_lastRow :
       (fun p => (encList encRow p.2).length +
         p.2.length * (listMax (fun r => (encRow r).length) p.2 + 1))
       (fun p => listMax (fun r => (encRow r).length) p.2) := by
-    refine computableInO_of_bigO hc
+    refine (ComputableInBigO.of_bounds hc
       (.const_mul c (.of_le_linear (3 * cnext + 2 * ce + 9) 6 fun p => ?_))
-      (.const_mul c (.of_le_linear (3 * cnext + 1) (3 * cnext + 1) fun p => by nlinarith))
-      (.of_le fun p => hf p.2)
+      (.const_mul c (.of_le_linear (3 * cnext + 1) (3 * cnext + 1) fun p => by nlinarith)))
+      |>.with_output_bound (.of_le fun p => hf p.2)
     have hlm : listMax (fun r => (encRow r).length) p.2 ≤
         p.2.length * (listMax (fun r => (encRow r).length) p.2 + 1) :=
       listMax_le fun r hr => (le_listMax (f := fun r => (encRow r).length) hr).trans
@@ -953,7 +710,7 @@ private def hkStep (st : HKState) : HKState :=
   let n := D.length - 1
   let iNext := if i + 1 = n then 0 else i + 1
   let row := D.getD (i + 1) []
-  let LNext := evens L ++ passOddsFrom none (row, i) L
+  let LNext := evens L ++ passOddsList (fun r₀ r₁ => relaxRow row (r₀.getD (i + 1) none) r₁) L
   ((D, iNext), LNext)
 
 private def tmOptCost (x : TSPInstance) : ℕ :=
@@ -1284,7 +1041,6 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
         refine ⟨by simp, ?_⟩
         dsimp only [step1]
         rw [hstep_i, passStep]
-        exact congrArg _ (passOddsFrom_none_eq _ _)
     have hstage : ∀ r ≤ n, ∃ G_r : Finset (Fin n) → Row,
         (hkStep^[r * n] (hkInit x)).1 = (x.dist, 0) ∧
         (hkStep^[r * n] (hkInit x)).2 = tabulateLSB n (fun bs => G_r (setOfBits n bs)) ∧
@@ -1600,7 +1356,7 @@ private theorem computableInO_hkStep :
       (fun st => (encHKState st).length +
         (st.2.length + 1) * ((encList (encList encNat) st.1.1).length +
           (encUnary st.1.2).length + listMax (fun r => (encRow r).length) st.2 + 1) ^ d) := by
-  obtain ⟨de, hev⟩ := computableInO_evens
+  obtain ⟨de, hev⟩ := ComputableInO.streamEvens encRow
   obtain ⟨do_, hodds⟩ := computableInO_passOdds
   let encHKParam : (List (List ℕ) × ℕ) ↪ List Bool :=
     encProd (encList (encList encNat)) encUnary
@@ -1690,7 +1446,7 @@ private theorem computableInO_hkStep :
     have := hP st do_ (listMax (fun r => (encRow r).length) st.2 +
       (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length + 1) (by omega)
       (by simp only [M] at hodd ⊢; omega)
-    dsimp only [Function.comp_def, encPair] at *
+    dsimp only [Function.comp_def, encProd] at *
     omega
 
 private theorem computableInO_tmOptCost :

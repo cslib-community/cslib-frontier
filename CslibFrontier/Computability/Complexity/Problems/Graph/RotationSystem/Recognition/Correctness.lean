@@ -361,10 +361,7 @@ private theorem verifyFixed_ofRotation {I J : FixedRotationInput} (hJ : Valid J)
     intro entry he
     obtain ⟨hi, heq⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
     have hem : entry.1 ∈ word := heq ▸ List.getElem_mem hi
-    have hbound := (mem_fiber.mp ((hJ.2.2.2 _ _ hJword).2 _ |>.mp hem)).1
-    let d := (Dart.indexEquiv J.graph).symm ⟨entry.1, hbound⟩
-    have hdi : d.index = entry.1 :=
-      congrArg Fin.val ((Dart.indexEquiv J.graph).apply_symm_apply _)
+    obtain ⟨d, hdi, _⟩ := exists_dart_of_mem_fiber ((hJ.2.2.2 _ _ hJword).2 _ |>.mp hem)
     apply decide_eq_true
     rw [← hdi, RotationCertificate.getD_ofRotation]
     exact hr _ _ hJword _ hi d (hdi.trans (heq.symm.trans (List.getD_eq_getElem _ _ hi).symm))

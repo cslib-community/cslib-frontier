@@ -257,7 +257,8 @@ def next (G : Graph) (first : Bool) (vis : List ℕ) (v : ℕ) (bits : List Bool
 /-- **One block of single-bit moves**: a play that is over stays over, and otherwise the player to
 move moves by its bits in the block. -/
 def step (G : Graph) (B : ℕ) (st : Play) (block : List Bool) : Play :=
-  if st.1.isSome then st else next G st.2.1 st.2.2.1 st.2.2.2 (moverBits B st.2.1 block)
+  let ⟨outcome, first, vis, v⟩ := st
+  if outcome.isSome then st else next G first vis v (moverBits B first block)
 
 /-- The first `R` blocks of `2 * B` single-bit moves. -/
 def blocks (B R : ℕ) (z : List Bool) : List (List Bool) :=
@@ -492,7 +493,7 @@ private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈
 theorem length_encPlay_step_le (G : Graph) (B : ℕ) (st : Play) (block : List Bool) :
     (encPlay (step G B st block)).length ≤ (encPlay st).length + 5 * (encGraph G).length + 4 := by
   obtain ⟨o, first, vis, v⟩ := st
-  unfold step
+  simp only [step]
   split_ifs with ho
   · omega
   · have ho' : o = none := by cases o <;> simp_all

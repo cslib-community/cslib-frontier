@@ -169,7 +169,7 @@ def input (d : Fin n) : Code .standard (capacity n + 4) :=
 
 /-- Loading and splitting the one-word input into a bank entry takes `46` instructions. -/
 theorem size_input (d : Fin n) : (input d).size = 46 := by
-  simp only [input, Code.size, Transfer.size_split, length_regs]
+  simp only [input, Program.Code.size, Transfer.size_split, length_regs]
 
 /-- Input delivery and conversion are charged: two input instructions and forty-four
 digit-conversion instructions. All remaining bank entries start at zero. -/

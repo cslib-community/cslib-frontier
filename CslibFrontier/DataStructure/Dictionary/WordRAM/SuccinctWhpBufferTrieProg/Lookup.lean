@@ -162,15 +162,15 @@ theorem bufLookupGenProg_spec {c U V w n_max base ep rKey : ℕ}
     (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega) hm_seg hli
   by_cases hli0 : tr.nodeLeafItem leaf = 0
   · exact (CostBoundedStep.of_run hst hres hmc hvp (hrd.bind (.if_pos hli0 (.pure s _)))).toSpec
-      (by simp [bufLookup, hwk, hli0]) (by omega)
+      (by simp [bufLookup, hwk, hli0])
   have hid : tr.nodeLeafItem leaf - 1 < tr.itemAlloc := by
     have := hv.bounds.2.2.2 leaf hlf_lt hli0; omega
   obtain ⟨-, hb, hloc⟩ := hit _ hid
   exact (CostBoundedStep.of_run hst hres hmc hvp (hrd.bind (.if_neg hli0
     ((CostBoundedStep.readPackedGen hw (by omega) hm_seg (hact hli0)).bind
-      (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
+      (.ite (.mono (.pure s _))
         (bufReadItemPairRtProg_step henv hep (by omega) hb hloc)))))).toSpec
-    (by by_cases ha : tr.nodeActive leaf = 0 <;> simp [bufLookup, hwk, hli0, ha]) (by omega)
+    (by by_cases ha : tr.nodeActive leaf = 0 <;> simp [bufLookup, hwk, hli0, ha])
 
 theorem realizes_bufLookupGen :
     Realizes .exact bufLookupGenProg

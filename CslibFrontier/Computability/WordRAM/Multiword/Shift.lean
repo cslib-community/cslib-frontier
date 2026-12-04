@@ -104,9 +104,9 @@ theorem size_digits (as ds : List (Fin (r + 4))) (hlen : as.length ≤ ds.length
   | nil => cases as <;> simp_all [digits]
   | cons d ds ih =>
     cases as with
-    | nil => simp only [digits, Code.size, ih [] (by simp), List.length_nil,
+    | nil => simp only [digits, Program.Code.size, ih [] (by simp), List.length_nil,
         List.length_cons]
-    | cons a as => simp only [digits, Code.size, cell,
+    | cons a as => simp only [digits, Program.Code.size, cell,
         ih as (by simpa using hlen), List.length_cons]; omega
 
 private theorem exec_digits {w : ℕ} (hw : 2 ≤ w)
@@ -222,11 +222,11 @@ def codeSize : ℕ → ℕ → ℕ
 theorem size_dispatch (as ds : List (Fin (r + 4))) (hlen : as.length ≤ ds.length) :
     (dispatch as ds).size = codeSize as.length ds.length := by
   induction as with
-  | nil => simp only [dispatch, Code.size, finish, size_digits [] ds (by simp),
+  | nil => simp only [dispatch, Program.Code.size, finish, size_digits [] ds (by simp),
       List.length_nil, codeSize]; omega
   | cons a as ih =>
     have hlen' : as.length ≤ ds.length := by simp only [List.length_cons] at hlen; omega
-    simp only [dispatch, Code.size, finish, size_digits _ _ hlen,
+    simp only [dispatch, Program.Code.size, finish, size_digits _ _ hlen,
       ih hlen', List.length_cons, codeSize]
     omega
 

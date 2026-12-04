@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Max
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
@@ -774,13 +775,8 @@ theorem card_at_level_le {n : ℕ} {s : FilterState n} (hr : s.Reachable)
     by_cases hv_ab : s.victim r ∈ aboveRoomSet s r
     · have hsub : aboveRoomSet s r ⊆ {s.victim r} := fun q hq => Finset.mem_singleton.mpr <|
         by_contra fun hne_q => hinv.victim_unique_above r hv_ab q hne_q (hab_at hq)
-      have := (Finset.card_le_card hsub).trans_eq (Finset.card_singleton _)
-      omega
-    · have hsub : aboveRoomSet s r ⊆ (s.atLevel r.val).erase (s.victim r) := fun q hq =>
-        Finset.mem_erase.mpr ⟨fun heq => hv_ab (heq ▸ hq), atRoomSet_subset_prev s r (hab_at hq)⟩
-      have := (Finset.card_le_card hsub).trans_eq
-        (Finset.card_erase_of_mem (atRoomSet_subset_prev s r hv_at))
-      omega
+      finset_card
+    · finset_card [atRoomSet_subset_prev s r]
 
 /-- **Mutual Exclusion for Peterson's Filter Lock** ([Peterson1981], Fig. 3, p. 116): in every
 reachable state of `filterLock n`, at most one process is in `CriticalSection`. -/
@@ -940,8 +936,7 @@ theorem filterLock_step_progress {n : ℕ} {s : FilterState n} (hr : s.Reachable
         split_ifs with hall_cl <;> simp only [hp₁_ph, FilterPhase.potential]
         · exact nextAfterRoom_potential_gt r_max cl₁.card
             ((Finset.card_lt_univ_of_notMem (hnot_mem p₁ cl₁ hp₁_ph)).trans_eq (Fintype.card_fin n))
-        · rw [Finset.card_insert_of_notMem (hq.resolve_right hall_cl)]
-          omega
+        · finset_card [hq.resolve_right hall_cl]
 
 private theorem trying_step_leads_to_trying_or_cs {n : ℕ} {s s' : FilterState n}
     {μ : FilterAction n} (htry_act : s.isTrying μ.actor) (htr : (filterLock n).Tr s μ s') :

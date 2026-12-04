@@ -82,10 +82,7 @@ theorem toOuterMeasure_bad_topSeed_le {w₀ M₀ : ℕ} (hw₀ : 0 < w₀) (hM�
       {b | 4 * S.card < ∑ j : Fin (2 ^ M₀),
         (S.filter fun x => multiplyShift w₀ M₀ b x = j.val).card ^ 2} ≤ 2⁻¹ := by
   let h : Fin (2 ^ (w₀ - 1)) → Fin (2 ^ w₀) → Fin (2 ^ M₀) := fun b x =>
-    ⟨multiplyShift w₀ M₀ b x,
-      Nat.div_lt_of_lt_mul <| by
-        rw [← pow_add, Nat.sub_add_cancel hM₀]
-        exact Nat.mod_lt _ (by positivity)⟩
+    ⟨multiplyShift w₀ M₀ b x, multiplyShift_lt hM₀ b x⟩
   have hfilt : ∀ b (j : Fin (2 ^ M₀)),
       (S.filter fun x => multiplyShift w₀ M₀ b x = j.val) = S.filter fun x => h b x = j := by
     intro b j; ext x; simp [h, Fin.ext_iff]

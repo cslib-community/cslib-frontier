@@ -33,12 +33,6 @@ open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure c
 
 attribute [local client_simps] runClient_read runClient_write
 
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr, Prod.fst, Prod.snd] at *
-  omega))
-
 /-! ### Memory-operation counts -/
 
 private theorem memoryCost_readResCap_le (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
@@ -280,14 +274,6 @@ theorem memoryCost_cutOuterStep_le (d : Ctx × (ℕ × ℕ)) (s : Memory.State) 
 abbrev EkReady (w : ℕ) (c : Ctx) (t : Memory.State) : Prop :=
   Memory.WellFormed w t ∧ c.scratchBase + ekScratch c.n ≤ t.frontier
 
-private theorem ekReady_write {w : ℕ} {c : Ctx} {t : Memory.State} (ht : EkReady w c t)
-    (a v : ℕ) (hv : Fits w v) : EkReady w c ⟨Function.update t.mem a v, t.frontier⟩ := by
-  refine ⟨⟨ht.1.frontier_fits, fun b => ?_⟩, ht.2⟩
-  dsimp only
-  by_cases hb : b = a
-  · subst hb; simpa using hv
-  · rw [Function.update_of_ne hb]; exact ht.1.mem_fits b
-
 private theorem validHistory_readResCap {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t : Memory.State}
     (ht : EkReady w d.1.1 t) (hlay : d.1.1.matBase + d.1.1.n * d.1.1.n ≤ d.1.1.scratchBase)
     (hu : d.1.2 < d.1.1.n) (hv : d.2 < d.1.1.n) :
@@ -310,34 +296,28 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
   obtain ⟨hlay, hws, hwb⟩ := hc
   unfold bfsProg ResidualBfs.search
   dsimp only
-  have hfill := validHistory_fillConstProg (base := distAddr c 0) (val := c.n) (count := c.n) ht.1
-    (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))
-  refine validHistory_bind_step hfill ?_
-  have ht1 : EkReady w c _ := MonotoneMemInv.pres ht hfill
-  refine validHistory_write_bind (by have := ht1.2; ek_omega) (fits_zero w) ?_
-  have ht2 := ekReady_write ht1 (distAddr c src) 0 (fits_zero w)
-  refine validHistory_write_bind (by have := ht2.2; ek_omega) (hws.of_le (by ek_omega)) ?_
-  have ht3 := ekReady_write ht2 (predAddr c src) src (hws.of_le (by ek_omega))
-  refine validHistory_bind_step
-    (validHistory_iterate_nat (Inv := EkReady w c) (c.n - 1) 0
-      (fun layer hlayer t' ht' => ⟨?_, ?_⟩) ht3) (validHistory_pure _ _ _)
+  refine validHistory_bind_inv ht (validHistory_fillConstProg (base := distAddr c 0) (val := c.n)
+    (count := c.n) ht.1 (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))) fun _ t1 ht1 => ?_
+  refine validHistory_bind_inv ht1 (validHistory_write (by have := ht1.2; ek_omega) (fits_zero w))
+    fun _ t2 ht2 => ?_
+  refine validHistory_bind_inv ht2
+    (validHistory_write (by have := ht2.2; ek_omega) (hws.of_le (by ek_omega)))
+    fun _ t3 ht3 => ?_
+  refine validHistory_iterate_nat_bind ht3 (fun layer hlayer t' ht' => ⟨?_, ?_⟩)
+    fun _ _ _ => validHistory_pure _ _ _
   · unfold bfsLayerStep ResidualBfs.visitLayer
     refine validHistory_read_bind (by have := ht'.2; ek_omega) ?_
-    refine validHistory_bind_step
-      (validHistory_iterate_nat (Inv := EkReady w c) c.n 0
-        (fun u hu t'' ht'' => ⟨?_, ?_⟩) ht') (validHistory_pure _ _ _)
+    refine validHistory_iterate_nat_bind ht' (fun u hu t'' ht'' => ⟨?_, ?_⟩)
+      fun _ _ _ => validHistory_pure _ _ _
     · unfold bfsMidStep ResidualBfs.visitVertex
       refine validHistory_read_bind (by have := ht''.2; ek_omega) ?_
       refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-      refine validHistory_bind_step
-        (validHistory_iterate_nat (Inv := EkReady w c) c.n 0
-          (fun v hv t3 ht3 => ⟨?_, ?_⟩) ht'') (validHistory_pure _ _ _)
+      refine validHistory_iterate_nat_bind ht'' (fun v hv t3 ht3 => ⟨?_, ?_⟩)
+        fun _ _ _ => validHistory_pure _ _ _
       · unfold bfsInnerStep ResidualBfs.visitNeighbor
         refine validHistory_read_bind (by have := ht3.2; ek_omega) ?_
-        have hrc := validHistory_readResCap (d := ((c, u), v)) ht3 hlay (by ek_omega)
-          (by ek_omega)
-        refine validHistory_bind_step hrc ?_
-        have ht4 : EkReady w c _ := MonotoneMemInv.pres ht3 hrc
+        refine validHistory_bind_inv ht3
+          (validHistory_readResCap (d := ((c, u), v)) ht3 hlay hu hv) fun _ t4 ht4 => ?_
         refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
         refine validHistory_write_bind (by have := ht4.2; ek_omega)
           (hws.of_le (by ek_omega)) ?_
@@ -395,21 +375,16 @@ theorem validHistory_roundStep {w : ℕ} {d : (Ctx × (ℕ × ℕ)) × ℕ} {t :
   dsimp only
   refine validHistory_read_bind (by have := ht.2; ek_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  have hb := validHistory_bfsProg (d := (c, src)) hc hs ht
-  refine validHistory_bind_step hb ?_
-  have ht1 : EkReady w c _ := MonotoneMemInv.pres ht hb
+  refine validHistory_bind_inv ht (validHistory_bfsProg (d := (c, src)) hc hs ht) fun _ t1 ht1 => ?_
   refine validHistory_read_bind (by have := ht1.2; ek_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  have hbn : ∀ m, (Memory.spec w).ValidHistory _ ((Memory.spec w).clientHistory _
-      (iterate bnStep c m (snk, 2 * c.capBound))) := fun m =>
-    validHistory_iterate_inv (EkReady w c) bnStep c
-      (fun a t' ht' => validHistory_bnStep (d := (c, a)) hc.1 hn ht') m _ ht1
-  refine validHistory_bind_step (hbn _) ?_
-  exact validHistory_bind_step
-    (validHistory_iterate_inv (EkReady w c) augStep _
-      (fun a t' ht' => validHistory_augStep (d := ((c, _), a)) hc hn ht') _ snk
-      (MonotoneMemInv.pres ht1 (hbn _)))
-    (validHistory_pure _ _ _)
+  refine validHistory_bind_inv ht1
+    (validHistory_iterate_inv (EkReady w c) bnStep c
+      (fun a t' ht' => validHistory_bnStep (d := (c, a)) hc.1 hn ht') _ _ ht1)
+    fun r t2 ht2 => validHistory_bind_step
+      (validHistory_iterate_inv (EkReady w c) augStep (c, r.2)
+        (fun a t' ht' => validHistory_augStep (d := ((c, r.2), a)) hc hn ht') _ snk ht2)
+      (validHistory_pure _ _ _)
 
 theorem validHistory_cutOuterStep {w : ℕ} {d : Ctx × (ℕ × ℕ)} {t : Memory.State}
     (hlay : d.1.matBase + d.1.n * d.1.n ≤ d.1.scratchBase)

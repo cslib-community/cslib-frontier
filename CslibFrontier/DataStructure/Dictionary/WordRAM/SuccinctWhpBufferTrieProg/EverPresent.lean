@@ -121,7 +121,7 @@ theorem bufEverPresentGenProg_spec {c U V w n_max base ep rKey : ℕ}
   exact (CostBoundedStep.of_run hst hres hmc hvp ((CostBoundedStep.readPackedGen hw
     (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega) hm_seg (hlf leaf hlf_lt).1).bind
     (.ite (.pure s 0) (.pure s 1)))).toSpec
-    (by by_cases hli : tr.nodeLeafItem leaf = 0 <;> simp [hli]) (by omega)
+    (by by_cases hli : tr.nodeLeafItem leaf = 0 <;> simp [hli])
 
 theorem realizes_bufEverPresentGen :
     Realizes .exact bufEverPresentGenProg

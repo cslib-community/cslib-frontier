@@ -12,8 +12,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded-Heap DJP Scan Operations, Threshold Computation, and Extraction Primitives
@@ -38,8 +36,8 @@ single bounded-heap contraction phase of `[FredmanTarjan1987]` (§3) / `[PettieR
   `computeThreshProg_spec`: exact zero-traffic realization and threshold bounds.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.realizes_ftScanVertex`,
   `ftScanVertex_spec`: correctness and amortized potential bound for scanning a vertex's CSR edges.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.extractRawProg_spec_n`,
-  `ftExtract_cutStep`, `ftExtract_grow_cutInv`: heap-extraction cut and invariant lemmas.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.ftExtract_cutStep`,
+  `ftExtract_grow_cutInv`: heap-extraction cut and invariant lemmas.
 -/
 
 public section
@@ -339,25 +337,6 @@ private theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdg
   | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
   | rel _ _ hxy => obtain ⟨f, hf, rfl, rfl⟩ := hxy; exact hclosed f hf
 
-
-/-- Congruence for `framed.inv` across an equality `n₁ = n₂` of capacity parameters. -/
-theorem framed_inv_congr {w n₁ n₂ K base : ℕ} (heq : n₁ = n₂)
-    (hn₁ : Fits w n₁) (hn₂ : Fits w n₂) (hK : Fits w K) {s : Memory.State}
-    (h : (framed hn₁ hK base).inv s) : (framed hn₂ hK base).inv s := by
-  subst heq; exact h
-
-/-- Congruence for `framed.abs` across an equality `n₁ = n₂` of capacity parameters. -/
-theorem framed_abs_congr {w n₁ n₂ K base : ℕ} (heq : n₁ = n₂)
-    (hn₁ : Fits w n₁) (hn₂ : Fits w n₂) (hK : Fits w K) (s : Memory.State)
-    (v : Fin n₁) : (framed hn₁ hK base).abs s v =
-      (framed hn₂ hK base).abs s ⟨v.val, heq ▸ v.isLt⟩ := by
-  subst heq; rfl
-
-/-- Congruence for Fibonacci heap potential across an equality `n₁ = n₂` of capacities. -/
-theorem potential_congr {n₁ n₂ base : ℕ} (heq : n₁ = n₂) (s : Memory.State) :
-    potential n₁ ((layout n₁ base).abs s) = potential n₂ ((layout n₂ base).abs s) := by
-  subst heq; rfl
-
 private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touchedLen : ℕ}
     {s : Memory.State} (hcn : ctx.n = n) (hcm : ctx.m = m)
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -468,12 +447,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
         (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩)
         (c := memoryCost (getKeyProg n fb y) s + (memoryCost (insertProg n fb y ew) s₃ + 2))
         (Q := fun r t => r = touchedLen + 1 ∧ t = s₄) (by
-          rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-          refine FramedTriple.call_eq hft_gk (Set.empty_subset _) ?_; dsimp only
-          refine FramedTriple.write_bind_of_mem (by omega) heIdx_fit (by region_omega) ?_
-          refine FramedTriple.write_bind_of_mem (by dsimp only; omega) hy_fit (by region_omega) ?_
-          exact FramedTriple.mono (FramedTriple.call_eq hft_ins Set.subset_union_left
-            (FramedTriple.pure (c := 0) ⟨hfr₄, rfl, rfl⟩)) (by omega) fun _ _ => id)
+          rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]; framed_triple)
     obtain ⟨hm', hb_o, ht_o⟩ := hpack hmod_all
     refine ⟨hsafe, hv_all, hst_all ▸ hfr₄, hst_all ▸ hwf₄, hst_all ▸ hinv₄, hm', hb_o, ht_o,
       Or.inl ⟨habs_y, hres_all,
@@ -498,12 +472,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
           (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩)
           (c := memoryCost (getKeyProg n fb y) s + (memoryCost (decreaseKeyProg n fb y ew) s₂ + 1))
           (Q := fun r t => r = touchedLen ∧ t = s₃) (by
-            rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-            refine FramedTriple.call_eq hft_gk (Set.empty_subset _) ?_
-            simp only [hlt, ↓reduceIte]
-            refine FramedTriple.write_bind_of_mem (by omega) heIdx_fit (by region_omega) ?_
-            exact FramedTriple.mono (FramedTriple.call_eq hft_dec Set.subset_union_left
-              (FramedTriple.pure (c := 0) ⟨hfr₃, rfl, rfl⟩)) (by omega) fun _ _ => id)
+            rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]; framed_triple [hlt])
       obtain ⟨hm', hb_o, ht_o⟩ := hpack hmod_all
       refine ⟨hsafe, hv_all, hst_all ▸ hfr₃, hst_all ▸ hwf₃, hst_all ▸ hinv₃, hm', hb_o, ht_o,
         Or.inr ⟨oldW, habs_y, hres_all, fun _ =>
@@ -514,11 +483,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
         FramedTriple.realization_of_frontier_eq (w := w) (s := s) (S := ∅)
           (c := memoryCost (getKeyProg n fb y) s) (Q := fun r t => r = touchedLen ∧ t = s)
           (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩) (by
-            rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-            refine FramedTriple.mono (c := memoryCost (getKeyProg n fb y) s + 0) ?_ (by omega)
-              fun _ _ => id
-            refine FramedTriple.call_eq hft_gk subset_rfl ?_
-            simp only [hlt, ↓reduceIte]; exact FramedTriple.pure ⟨rfl, rfl, rfl⟩)
+            rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]; framed_triple [hlt])
       refine ⟨hsafe, hv_all, by rw [hst_all], by rw [hst_all]; exact hwf,
         by rw [hst_all]; exact hinv, fun _ _ _ _ => by rw [hst_all],
         fun _ _ => by rw [hst_all], fun _ _ => by rw [hst_all],
@@ -816,8 +781,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       (s := s) (c := 3) (S := ∅) (p := ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)
       (Q := fun r t' => r = (k + 1, tl) ∧ t' = s) (by
         have := hs.adjFr; have := hs.auxFr; have := y.isLt
-        dsimp only [ftRelaxOne]; framed_triple_step; framed_triple_step; framed_triple_step
-        rw [ite_eq_left (by rw [hy_val]; exact htrY)]; exact FramedTriple.pure ⟨rfl, rfl, rfl⟩)
+        dsimp only [ftRelaxOne]; framed_triple [hy_val, htrY])
     have hcov_fin : ScanStepCov hn hK ctx es t pStart (k + 1)
         ((Memory.spec 0).clientState s (ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)) := by
       rw [hst]
@@ -882,10 +846,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       (c := memoryCost (ftRelaxUpdate ⟨ctx, y.val, eIdx.val, es[eIdx.val].weight, tl⟩) s + 4)
       (Q := fun r t' => r = (k + 1, tl') ∧ t' = s') (by
         have := hs.adjFr; have := hs.auxFr; have := hs.edgeFr; have := y.isLt
-        dsimp only [ftRelaxOne]; framed_triple_step; framed_triple_step; framed_triple_step
-        rw [ite_eq_right (by rw [hy_val]; exact htrY)]; framed_triple_step
-        rw [hy_val, ← heIdx_eq, hew_eq]
-        exact FramedTriple.call_eq (c₂ := 0) hft_u subset_rfl (FramedTriple.pure ⟨hfr_u, rfl, rfl⟩))
+        dsimp only [ftRelaxOne]; framed_triple [hy_val, htrY, ← heIdx_eq, hew_eq])
     have htr_eq : ∀ z : Fin n, s'.mem (ctx.auxBase + z.val) = s.mem (ctx.auxBase + z.val) :=
       fun z => hmod_s' _ (by
         simp only [scanMod, footprint, Finset.mem_Ico, not_or, not_and]
@@ -1275,37 +1236,6 @@ theorem grow_vertexSum_step_le {n mRef : ℕ} {ctx : FTCtx} {t x : Fin n}
   change ∑ v : Fin n, f' v + vertexPot ctx n mRef x m ≤ ∑ v : Fin n, f v
   rw [hsum_x', hsum_x, hfx', hfx, Nat.zero_add]
   omega
-
-
-/-- Transport `extractRawProg_spec` across `ctx.n = n`. -/
-theorem extractRawProg_spec_n {w n K : ℕ} {ctx : FTCtx} {s : Memory.State}
-    (hcn : ctx.n = n) (hwf : Memory.WellFormed w s) (hn : Fits w n) (hK : Fits w K)
-    (hinv : (framed hn hK ctx.fhBase).inv s) :
-    let prog := extractRawProg ctx.n ctx.fhBase
-    let res := (Memory.spec 0).clientResult s prog
-    let s' := (Memory.spec 0).clientState s prog
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    (framed hn hK ctx.fhBase).inv s' ∧
-    s'.frontier = s.frontier ∧
-    Memory.WellFormed w s' ∧
-    Modifies (footprint n ctx.fhBase) s.mem s'.mem ∧
-    (IndexedMinPQ.dom ((framed hn hK ctx.fhBase).abs s)).card = s.mem (ctx.fhBase + 9 * n + 4) ∧
-    (res = none →
-      (framed hn hK ctx.fhBase).abs s = IndexedMinPQ.empty n ∧
-      (framed hn hK ctx.fhBase).abs s' = IndexedMinPQ.empty n) ∧
-    (∀ y k, res = some (y, k) →
-      ∃ hy : y < n, (framed hn hK ctx.fhBase).abs s ⟨y, hy⟩ = some k ∧
-        (∀ z : Fin n, ∀ kz, (framed hn hK ctx.fhBase).abs s z = some kz →
-          k < kz ∨ (k = kz ∧ y ≤ z.val)) ∧
-        (framed hn hK ctx.fhBase).abs s' =
-          Function.update ((framed hn hK ctx.fhBase).abs s) ⟨y, hy⟩ none) ∧
-    memoryCost prog s + potential n ((layout n ctx.fhBase).abs s') ≤
-      92 * (Nat.log 2 (s.mem (ctx.fhBase + 9 * n + 4)) + 1) +
-        potential n ((layout n ctx.fhBase).abs s) := by
-  rcases ctx with ⟨cn, cm, eb, ob, ab, fb, xb, sb, th⟩
-  dsimp only at hcn ⊢; subst hcn
-  exact extractRawProg_spec hwf hn hK hinv
-
 
 /-- Cut-step extension of selected acyclic MSF edges when extracting min edge `eIdx`. -/
 theorem ftExtract_cutStep {w n K : ℕ} {hn : Fits w n} {hK : Fits w K}

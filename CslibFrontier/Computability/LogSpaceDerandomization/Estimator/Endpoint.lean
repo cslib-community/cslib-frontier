@@ -17,7 +17,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioni
 
 For a base matrix with at most `2 ^ L` vertices, the estimator budget is linear in `L` and the
 field size is exponential in `L`. At the primary copy of a vertex in the final stage, the reward
-estimate is within `1 / 4` of the solution of `(1 - S) q = e` in at least three quarters of the
+estimate is within `1 / 32` of the solution of `(1 - S) q = e` in at least three quarters of the
 environments that retain this copy. The conditioning argument uses the fourth-moment bound of
 this estimator with fixed tolerances.
 
@@ -48,10 +48,10 @@ structure StartParams where
   A : ℕ
   /-- The steps of a walk per unit of slack. -/
   walk : ℕ
-  /-- The floor of the compression. -/
-  η : ℝ
-  /-- The scale of the second signal. -/
-  ζ : ℝ
+  /-- The compression floor parameter is two to the negative of this exponent. -/
+  ηBits : ℕ
+  /-- The second signal is scaled by two to the negative of this exponent. -/
+  ζBits : ℕ
   /-- The bins of a stage are not wider than the stage by more than this exponent. -/
   pad : ℕ
   /-- The budget, up to the factor `8 L`. -/
@@ -59,14 +59,36 @@ structure StartParams where
   /-- The logarithm of the field, up to the factor `L`. -/
   field : ℕ
 
+/-- The dyadic floor parameter of the compression. -/
+@[expose] noncomputable def StartParams.η (c : StartParams) : ℝ := (2 ^ c.ηBits)⁻¹
+
+/-- The dyadic scale of the second signal. -/
+@[expose] noncomputable def StartParams.ζ (c : StartParams) : ℝ := (2 ^ c.ζBits)⁻¹
+
 /-- The parameters of the estimator. -/
-@[expose] def StartParams.toParams (c : StartParams) (L : ℕ) : EstimatorParams where
+@[expose] noncomputable def StartParams.toParams (c : StartParams) (L : ℕ) : EstimatorParams where
   A := c.A
   walk := c.walk
   η := c.η
   ζ := c.ζ
   roof := (1 + c.budget) * L
   pad := c.pad
+
+open Classical in
+/-- The constants give a `1 / 32` start estimate on at least three quarters of the retaining
+environments, for each primary start copy of each admissible hierarchy. The base potential is
+in the unit interval with nonnegative reward, and the prime is in the specified dyadic interval. -/
+@[expose] def StartParams.Valid (HP : FourthRootHierarchyParams 16 1 16 32 8)
+    (c : StartParams) : Prop :=
+  ∀ (L P : ℕ) [Fact P.Prime] (B : HierarchyBase HP), 3 ≤ L → B.n ≤ 2 ^ L →
+    2 ^ (c.field * L) < P → P ≤ 2 ^ (c.field * L + 1) →
+    ∃ (h0 : B.size 0 ≤ P) (hL : B.size L ≤ P), ∀ (q e : Fin (B.size 0) → ℝ),
+      (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → ∀ x : Fin (B.size 0),
+      let z := B.embed P L hL (primary B x L)
+      let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
+      R.Nonempty ∧ (#{σ ∈ R | 1 / 32 < |q x - (estimates (c.toParams L) B
+        (Function.extend (B.embed P 0 h0) e 0) (8 * c.budget * L)).vec (startTask P L) σ z|} : ℝ) ≤
+          1 / 4 * #R
 
 /-- The right hand side is at most one if the solution is in the unit interval. -/
 private theorem le_one_of_sub_mulVec_eq {V : Type*} [Fintype V] [DecidableEq V]
@@ -82,26 +104,18 @@ let `3 ≤ L`, let `S` be a strictly upper triangular, nonnegative, substochasti
 `(1 - S) q = e` with `0 ≤ q ≤ 1` and `0 ≤ e`. Then the vertices of the stages `0` and `L` fit into
 the field, and for every vertex `x` some environment retains its primary copy at stage `L`, and at
 most a quarter of the environments that retain it have an estimate, at the budget
-`8 * c.budget * L`, that differs from `q x` by more than `1 / 4`. -/
-theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : ∃ c : StartParams,
-    ∀ (L P : ℕ) [Fact P.Prime] (B : HierarchyBase HP), 3 ≤ L → B.n ≤ 2 ^ L →
-      2 ^ (c.field * L) < P → P ≤ 2 ^ (c.field * L + 1) →
-      ∃ (h0 : B.size 0 ≤ P) (hL : B.size L ≤ P), ∀ (q e : Fin (B.size 0) → ℝ),
-        (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → ∀ x : Fin (B.size 0),
-        let z := B.embed P L hL (primary B x L)
-        let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
-        R.Nonempty ∧ (#{σ ∈ R | 1 / 4 < |q x - (estimates (c.toParams L) B
-          (Function.extend (B.embed P 0 h0) e 0) (8 * c.budget * L)).vec (startTask P L) σ z|} :
-            ℝ) ≤ 1 / 4 * #R := by
-  obtain ⟨pad, ζ, η, Cb, A, hζ, hCb, hd, htr⟩ := exists_trusted (HP := HP)
+`8 * c.budget * L`, that differs from `q x` by more than `1 / 32`. -/
+theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) :
+    ∃ c : StartParams, c.Valid HP := by
+  obtain ⟨pad, ζBits, ηBits, Cb, A, hζ, hCb, hd, htr⟩ := exists_trusted (HP := HP)
   obtain ⟨walk, hwalk⟩ := exists_contraction_pow_le 3
     (show (0 : ℝ) < ((2 * 256 : ℝ)⁻¹) ^ 4 by norm_num)
   obtain ⟨b, hb⟩ := pow_unbounded_of_one_lt Cb (by norm_num : (1 : ℝ) < 2)
   obtain ⟨r, hr⟩ : ∃ r : ℕ, HP.m + 1 ≤ 2 ^ r := ⟨HP.m + 1, Nat.lt_two_pow_self.le⟩
   set D : ℕ := 100 + r + 4 * b + 4 * A + 4 * A * stageLag HP.k
-  refine ⟨⟨A, walk, η, ζ, pad, D, 2 + D + r⟩, ?_⟩
+  refine ⟨⟨A, walk, ηBits, ζBits, pad, D, 2 + D + r⟩, ?_⟩
   intro L P _ B h3 hn hP hP'
-  set c : StartParams := ⟨A, walk, η, ζ, pad, D, 2 + D + r⟩
+  set c : StartParams := ⟨A, walk, ηBits, ζBits, pad, D, 2 + D + r⟩
   change 2 ^ ((2 + D + r) * L) < P at hP
   change P ≤ 2 ^ ((2 + D + r) * L + 1) at hP'
   have hsize (l : ℕ) (hl : l ≤ L) : B.size l ≤ P := by
@@ -158,7 +172,7 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
   refine ⟨hne, ?_⟩
   have hcard : (0 : ℝ) < #R := by exact_mod_cast hne.card_pos
   have hfar := sub_rewardVec_mem_Icc hfit (hsize 0 (Nat.zero_le _)) hq hq0 hq1 x
-  have hn8 : (B.n : ℝ) * ((2 : ℝ) ^ 3)⁻¹ ^ L ≤ 1 / 8 := by
+  have hbias : (B.n : ℝ) * ((2 : ℝ) ^ 3)⁻¹ ^ L ≤ 1 / 64 := by
     have h1 : (B.n : ℝ) ≤ 2 ^ L := by exact_mod_cast hn
     have h2 : ((2 : ℝ) ^ 3)⁻¹ ^ L = (2 ^ L)⁻¹ * ((4 : ℝ)⁻¹) ^ L := by
       rw [inv_pow, ← inv_pow 2 L, ← mul_pow, ← inv_pow]; norm_num
@@ -171,17 +185,17 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
   set E := (estimates (c.toParams L) B e₀ M).vec (startTask P L)
   have htail := retained_vertex_tail_le (p := 4) (N := (P : ℝ)) (u := rate L)
     (X := (startTask P L).frame.X (copyBase P HP)) (mul_pos hP0 (rate_pos L))
-    (fun σ y => w y - E σ y) z hne (η := 1 / 8) (by norm_num)
-  have hsub : #{σ ∈ R | 1 / 4 < |q x - E σ z|} ≤ #{σ ∈ R | 1 / 8 < |w z - E σ z|} := by
+    (fun σ y => w y - E σ y) z hne (η := 1 / 64) (by norm_num)
+  have hsub : #{σ ∈ R | 1 / 32 < |q x - E σ z|} ≤ #{σ ∈ R | 1 / 64 < |w z - E σ z|} := by
     refine card_le_card fun σ hσ => ?_
     obtain ⟨hσR, hσ'⟩ := mem_filter.1 hσ
     refine mem_filter.2 ⟨hσR, ?_⟩
     have h1 : q x - w z ∈ Set.Icc 0 _ := hfar
-    have h2 : |q x - w z| ≤ 1 / 8 := by rw [abs_of_nonneg h1.1]; exact h1.2.trans hn8
+    have h2 : |q x - w z| ≤ 1 / 64 := by rw [abs_of_nonneg h1.1]; exact h1.2.trans hbias
     have h4 := abs_sub_le (q x) (w z) (E σ z)
     linarith
   have hallow : (P : ℝ) * (Cb * allowance A M ((startTask P L).rank HP.k) L L) ^ 4 ≤
-      1 / 4 * (1 / 8) ^ 4 := by
+      1 / 4 * (1 / 64) ^ 4 := by
     have hPr : (P : ℝ) ≤ 2 ^ (((2 + D + r) * L + 1 : ℕ) : ℝ) := by
       rw [Real.rpow_natCast]; exact_mod_cast hP'
     have hCb0 : 0 ≤ Cb := by linarith
@@ -198,7 +212,7 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
           congr 1
           push_cast
           ring
-      _ ≤ 2 ^ (-14 : ℝ) := by
+      _ ≤ 2 ^ (-26 : ℝ) := by
           refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
           have hM : (M : ℝ) = 8 * D * L := by simp only [M]; push_cast; ring
           have hD : (D : ℝ) = 100 + r + 4 * b + 4 * A + 4 * A * stageLag HP.k := by
@@ -213,13 +227,13 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
             4 * A + 4 * A * stageLag HP.k * L by ring, hD]
           nlinarith
       _ ≤ _ := by
-          rw [show (-14 : ℝ) = -((14 : ℕ) : ℝ) by norm_num, Real.rpow_neg (by norm_num),
+          rw [show (-26 : ℝ) = -((26 : ℕ) : ℝ) by norm_num, Real.rpow_neg (by norm_num),
             Real.rpow_natCast]
           norm_num
   have hratio : (P : ℝ) * rate L / R.dens ≤ P := by
     rw [div_le_iff₀ hpos, hdens]
     exact mul_le_mul_of_nonneg_left (rate_le_gridMass L) hP0.le
-  have hfin : (#{σ ∈ R | 1 / 8 < |w z - E σ z|} : ℝ) / #R ≤ 1 / 4 := by
+  have hfin : (#{σ ∈ R | 1 / 64 < |w z - E σ z|} : ℝ) / #R ≤ 1 / 4 := by
     refine htail.trans ?_
     rw [div_le_iff₀ (by norm_num)]
     refine le_trans ?_ hallow

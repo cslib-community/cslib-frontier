@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -47,14 +47,11 @@ structure PowArgs where
   /-- Field `exp` of `PowArgs`. -/
   exp : ℕ
 
-/-- Product equivalence encoding `PowArgs` as words. -/
-@[expose] def PowArgs.equiv : PowArgs ≃ ℕ × ℕ where
-  toFun a := (a.base, a.exp)
-  invFun := fun (base, exp) => ⟨base, exp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `PowArgs`. -/
+word_enc_structure encPowArgs : PowArgs where
+  base : wordWords, exp : wordWords
 
-instance : WordEncoding PowArgs := .ofEquiv PowArgs.equiv
+instance : WordEncoding PowArgs := ⟨2, encPowArgs⟩
 
 private def powStep (env : ℕ × ℕ) : Memory.Prog ℕ := do
   let _ ← Memory.read 0
@@ -120,26 +117,20 @@ structure LookupArgs where
   /-- Field `idx` of `LookupArgs`. -/
   idx : ℕ
 
-/-- Product equivalence encoding `LookupArgs` as words. -/
-@[expose] def LookupArgs.equiv : LookupArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.dom, a.target), a.outPtr), a.outLen), a.idx)
-  invFun := fun ((((dom, target), outPtr), outLen), idx) => ⟨dom, target, outPtr, outLen, idx⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `LookupArgs`. -/
+word_enc_structure encLookupArgs : LookupArgs where
+  dom : wordWords, target : wordWords, outPtr : wordWords, outLen : wordWords, idx : wordWords
 
-instance : WordEncoding LookupArgs := .ofEquiv LookupArgs.equiv
+instance : WordEncoding LookupArgs := ⟨5, encLookupArgs⟩
 
 private structure LookupEnv where
   dom : ℕ
   target : ℕ
 
-private def LookupEnv.equiv : LookupEnv ≃ ℕ × ℕ where
-  toFun e := (e.dom, e.target)
-  invFun := fun (dom, target) => ⟨dom, target⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encLookupEnv : LookupEnv where
+  dom : wordWords, target : wordWords
 
-private instance : WordEncoding LookupEnv := .ofEquiv LookupEnv.equiv
+private instance : WordEncoding LookupEnv := ⟨2, encLookupEnv⟩
 
 private structure LookupState where
   cur : ℕ
@@ -147,13 +138,10 @@ private structure LookupState where
   found : ℕ
   ans : ℕ
 
-private def LookupState.equiv : LookupState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.cur, s.remIdx), s.found), s.ans)
-  invFun := fun (((cur, remIdx), found), ans) => ⟨cur, remIdx, found, ans⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encLookupState : LookupState where
+  cur : wordWords, remIdx : wordWords, found : wordWords, ans : wordWords
 
-private instance : WordEncoding LookupState := .ofEquiv LookupState.equiv
+private instance : WordEncoding LookupState := ⟨4, encLookupState⟩
 
 private def lookupStep (p : LookupEnv × LookupState) : Memory.Prog LookupState := do
   let u ← Memory.read p.2.cur

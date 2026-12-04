@@ -446,7 +446,7 @@ noncomputable def contractionAlgorithmOfFast
     ContractionAlgorithm encExplicitRowNetwork (fun G => G.2.contraction) ExplicitAdmissible :=
   ContractionAlgorithm.ofGuarded fastGuard_polyTime (fastCertificate hpoly)
     (fun P G hg => fastValue_eq mk hstep hwf (P, G) (hroot P G hg))
-    (fun C D => fastCertificate_le hpoly hana C D) (fun _ _ _ hA => hA.2.1)
+    (fun C D => fastCertificate_le hpoly hana C D) (fun _ _ _ ⟨_, hedges, _⟩ => hedges)
     exists_le_of_fastGuard_eq_false
 
 /-- **Guarded inputs have well-formed roots**: the modulus is irreducible modulo `2`, and the

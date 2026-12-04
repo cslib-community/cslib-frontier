@@ -99,10 +99,10 @@ strings, which encode themselves. Encodings are ordinary functions, so you can l
 [true, false, true]
 ```
 
-```lean (name := encPairEx)
+```lean (name := encProdEx)
 #eval encProd encNat encBool (5, true)
 ```
-```leanOutput encPairEx
+```leanOutput encProdEx
 [true, true, true, false, true, true, false, true]
 ```
 

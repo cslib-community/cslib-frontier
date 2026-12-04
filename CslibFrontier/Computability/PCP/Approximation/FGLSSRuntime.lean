@@ -12,15 +12,14 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.DropRight
 
 /-!
@@ -234,47 +233,43 @@ private theorem polyEnumFromBudget :
 private theorem polyQueryWidth (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : α × List (List Bool) => V.queryWidth p.1 p.2)
       (encProd enc encWords) encUnary :=
-  (unary_foldl_max 0).comp <|
-    ComputableInPolyTime.mapWith ((length_list encNat).comp hV.queries)
-      (fst enc encWords) (snd enc encWords)
+  (unary_foldl_max 0).comp (by polytime)
 
 private theorem polyGraphFrom (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : (α × List (List Bool)) × ℕ =>
       V.graphFrom p.1.1 (V.viewsFrom p.1.1 p.1.2 p.2))
       (encProd (encProd enc encWords) encUnary) encGraph := by
   have hlabel : ComputableInPolyTime label encView encNat :=
-    ComputableInPolyTime.bitsToNat.comp
-      (bitsAppend (of_eq fun _ => rfl) (const [true]))
+    ComputableInPolyTime.bitsToNat.comp (bitsAppend (of_eq fun _ => rfl) (const [true]))
   have hassigned : ComputableInPolyTime (fun p : α × (List Bool × List Bool) =>
       V.assigned p.1 p.2) (encProd enc encView) (encList (encProd encNat encBool)) := by
-    unfold assigned
-    have h := id' (encIn := encProd enc encView)
-    exact (zip encNat encBool).comp ((hV.queries.comp (h.fst'.prod h.snd'.fst')).prod
-      ((bits_encList_polyTime encBool).1.comp h.snd'.snd'))
+    have := (bits_encList_polyTime encBool).1
+    polytime [assigned]
   have hkeep : ComputableInPolyTime (fun p : α × (List Bool × List Bool) => V.keep p.1 p.2)
       (encProd enc encView) encBool := by
-    have h := id' (encIn := encProd enc encView)
-    exact bool_and' (hV.verdict.comp ((h.fst'.prod h.snd'.fst').prod h.snd'.snd'))
-      (SAT.computableInPolyTime_consistentLits.comp (hassigned.prod hassigned))
+    have := SAT.computableInPolyTime_consistentLits
+    polytime [keep]
   have hrow : ComputableInPolyTime (fun p : (α × ℕ) × List Bool =>
       V.viewsForRandom p.1.1 p.1.2 p.2)
       (encProd (encProd enc encUnary) encBits) (encList encView) := by
-    unfold viewsForRandom
-    have h := id' (encIn := encProd (encProd enc encUnary) encBits)
-    have hw := (length_list encNat).comp (hV.queries.comp (h.fst'.fst'.prod h.snd'))
-    have hlog := ComputableInPolyTime.unary_log_two.comp h.fst'.snd'
-    have henum := bitsEnumList_of_polyBounded (unary_min' hw hlog) (by growth_poly)
-    have hmap := ComputableInPolyTime.mapWith
-      (ComputableInPolyTime.id' (encIn := encView)) h.snd' henum
-    exact ComputableInPolyTime.filterWith hkeep h.fst'.fst' hmap
-  have h := id' (encIn := encProd (encProd enc encWords) encUnary)
-  have hviews := ComputableInPolyTime.flatMapWith hrow
-    (h.fst'.fst'.prod h.snd') h.fst'.snd'
+    have henum : ComputableInPolyTime
+        (fun p : (α × ℕ) × List Bool =>
+          BitString.enumList (min (V.queries (p.1.1, p.2)).length (Nat.log 2 p.1.2)))
+        (encProd (encProd enc encUnary) encBits) (encList encBits) :=
+      bitsEnumList_of_polyBounded (by polytime) (by growth_poly)
+    polytime [viewsForRandom]
+  have hviews : ComputableInPolyTime (fun p : (α × List (List Bool)) × ℕ =>
+      V.viewsFrom p.1.1 p.1.2 p.2)
+      (encProd (encProd enc encWords) encUnary) (encList encView) := by
+    unfold viewsFrom
+    refine flatMapWithInput (by polytime) ?_
+    exact hrow.comp (by polytime : ComputableInPolyTime
+      (fun q : ((α × List (List Bool)) × ℕ) × List Bool => ((q.1.1.1, q.1.2), q.2)) _ _)
   have hgraph : ComputableInPolyTime (fun p : α × List (List Bool × List Bool) =>
       V.graphFrom p.1 p.2) (encProd enc (encList encView)) encGraph := by
     unfold graphFrom
     fun_prop
-  exact hgraph.comp (h.fst'.fst'.prod hviews)
+  polytime
 
 /-- A native multi-tape machine constructs the explicit FGLSS graph. Its time and charged space
 are polynomial in `2 ^ (r + q) * (n + 1)`, where `n` is the encoded instance length, `r` is the
