@@ -18,10 +18,12 @@ import Mathlib.LinearAlgebra.Lagrange
 # The terminal Reed–Solomon codeword check in coordinates
 
 Given the full leaf word as ordered evaluation-point and value pairs, interpolate from
-the first eighth of the pairs and check agreement at every point. This is the terminal
-membership step of the additive verifier in #10719. A multiplication table and
-the coordinate width are inputs to the machine. Computing the recursive query plan
-and assembling the leaf word remain separate steps.
+the first eighth of the pairs and check agreement at every point. This implements the membership
+test in the base case of [BenSassonSudan2008], Definition 6.7, which checks the entire word when
+the domain has at most 64 points. For a leaf size divisible by eight, the strict cutoff
+`size / 8` corresponds to the paper's inclusive degree `size / 8 - 1`.
+A multiplication table and the coordinate width are inputs to the machine.
+Computing the recursive query plan and assembling the leaf word remain separate steps in #10719.
 -/
 
 public section

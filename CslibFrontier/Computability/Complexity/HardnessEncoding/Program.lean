@@ -232,8 +232,10 @@ theorem fieldOfBits_lagrangeVal (hw : 2 ≤ w) {b : ℕ} (hbw : b ≤ w) (a : Bi
   exact (fieldOfBits_lagrangeVal_of_nodes hw (isMulTable_fieldTable hw0) v
     (BitString.enum b) (BitString.nodup_enum b) a t).trans (by rw [hs, he])
 
-/-- The coordinate program gives Lagrange interpolation on distinct evaluation points
-when the samples are their encoded nodes and values. -/
+/-- Decoding the program result gives the evaluation of Mathlib's Lagrange expression.
+Interpreting that expression as an interpolant requires distinct decoded nodes. The injection
+`v` and `nodes.Nodup` give distinct raw words, which can still coincide after decoding.
+For example, at width three, `[true]` and `[true, false, false]` decode to the same element. -/
 theorem fieldOfBits_interpolateVal {ι : Type*} [DecidableEq ι] (hw : 2 ≤ w)
     {tab : List (List (List Bool))} (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab)
     (v : ι ↪ List Bool) (nodes : List ι) (hn : nodes.Nodup) (r : ι → List Bool)
