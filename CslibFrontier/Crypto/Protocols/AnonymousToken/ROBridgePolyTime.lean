@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Token
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.DraftConservation
 
 /-!
 # Polynomial-time reduction witnesses for straight-line VOLEitH ROM bridges
