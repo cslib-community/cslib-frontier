@@ -28,6 +28,10 @@ nested binds, the shape their clients use.
   `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_bind_sampleExp`: `sampleExp n d` modulo `q` (as well
   as mapped functions or continuations bound against it) is within statistical distance `1 / 2 ^ n`
   of uniform on `ZMod q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.uniformExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_bind_sampleExp_uniformExp`: the exact uniform
+  exponent sampler with natural-number output, and the same bound for a continuation of a
+  natural exponent that depends only on its residue.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le`: replacing two independent
   `sampleExp n d` draws by two independent uniform draws on `ZMod (F.order d)` changes
   `Game.advantage` by at most `2 / 2 ^ n`.
@@ -80,6 +84,29 @@ theorem closeTo_bind_sampleExp {α : Type} (n : ℕ) (d : F.Desc)
   simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def,
     ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
     ENNReal.coe_ofNat] using h
+
+/-- A uniform exponent below `F.order d`, as a natural number: the exact counterpart of
+`sampleExp n d`, for an algorithm written once and run with either sampler. -/
+noncomputable def uniformExp (d : F.Desc) : ProbComp ℕ :=
+  ZMod.val <$> ProbComp.uniform (ZMod (F.order d))
+
+/-- Binding against `uniformExp d` is binding against a uniform residue read as a natural. -/
+theorem bind_eval_uniformExp {α : Type} (d : F.Desc) (k : ℕ → PMF α) :
+    (ProbComp.eval (F.uniformExp d)).bind k =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r => k r.val := by
+  rw [uniformExp, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
+  rfl
+
+/-- A continuation `k` that depends only on the residue of its exponent is within
+`ℝ≥0∞`-distance `1 / 2 ^ n` under `sampleExp n d` of what it is under `uniformExp d`. -/
+theorem closeTo_bind_sampleExp_uniformExp {α : Type} (n : ℕ) (d : F.Desc) (k : ℕ → PMF α)
+    (hk : ∀ r, k r = k (r : ZMod (F.order d)).val) :
+    CloseTo ((ProbComp.eval (F.sampleExp n d)).bind k) ((ProbComp.eval (F.uniformExp d)).bind k)
+      (1 / 2 ^ n : ℝ≥0∞) := by
+  rw [F.bind_eval_uniformExp, show (ProbComp.eval (F.sampleExp n d)).bind k =
+    (ProbComp.eval (F.sampleExp n d)).bind fun r => k (r : ZMod (F.order d)).val from
+      congrArg _ (funext hk)]
+  exact F.closeTo_bind_sampleExp n d fun r => k r.val
 
 /-- Replacing two independent `sampleExp n d` draws by two independent exact uniform draws on
 `ZMod (F.order d)` changes `Game.advantage` by at most `2 / 2 ^ n`. -/

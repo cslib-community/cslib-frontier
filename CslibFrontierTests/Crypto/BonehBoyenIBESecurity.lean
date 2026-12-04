@@ -53,12 +53,15 @@ abbrev bbFullDecodablePairing : FullDecodablePairingGroupFamily where
   encode_eq_of_decodeT_eq_some := primeEncode_eq_of_decode_eq_some
   computableInPolyTime_isElemT := computableInPolyTime_primeIsElem
 
+/-- The prime `7`, as group parameters of the concrete checks. -/
 abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 theorem exists_bertrandPrime (n : ℕ) :
     ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
 
+/-- The least prime `p` with `2 ^ n < p ≤ 2 * 2 ^ n`, as group parameters at security parameter
+`n`. -/
 noncomputable def bertrandPrime (n : ℕ) : bbFullDecodablePairing.G₀.Desc :=
   ⟨Nat.find (exists_bertrandPrime n), (Nat.find_spec (exists_bertrandPrime n)).1⟩
 
@@ -77,33 +80,18 @@ theorem polynomiallyBounded_bertrandPrime :
   rw [hlen]
   exact Nat.size_le.mpr hlt
 
-def bb1ZMod7SK (α β δ id r : ZMod d7.val) : List Bool :=
-  let g₀W := bbFullDecodablePairing.G₀.encode d7 (bbFullDecodablePairing.G₀.generator d7)
-  let g₁₀W := bbFullDecodablePairing.G₀.smul (d7, α.val, g₀W)
-  let h₀W := bbFullDecodablePairing.G₀.smul (d7, δ.val, g₀W)
-  let msk₀W := bbFullDecodablePairing.G₀.smul (d7, β.val, g₁₀W)
-  let d₀W := bbFullDecodablePairing.G₀.add (d7, msk₀W,
-    bbFullDecodablePairing.G₀.smul (d7, r.val,
-      bbFullDecodablePairing.G₀.add (d7,
-        bbFullDecodablePairing.G₀.smul (d7, id.val, g₁₀W), h₀W)))
-  let d₁W := bbFullDecodablePairing.G₀.smul (d7, r.val, g₀W)
-  encProd encBits encBits (d₀W, d₁W)
+/-- The master key pair of the `ZMod 7` checks: exponents `α = 2`, `β = 4`, `δ = 5`. -/
+def bb1ZMod7Keys : List Bool × List Bool := bbFullDecodablePairing.bb1SetupWords d7 2 4 5
 
-def bb1ZMod7CT (α β δ id s m : ZMod d7.val) : List Bool :=
-  let g₀W := bbFullDecodablePairing.G₀.encode d7 (bbFullDecodablePairing.G₀.generator d7)
-  let g₁W := bbFullDecodablePairing.G₁.encode d7 (bbFullDecodablePairing.G₁.generator d7)
-  let g₁₁W := bbFullDecodablePairing.G₁.smul (d7, α.val, g₁W)
-  let h₁W := bbFullDecodablePairing.G₁.smul (d7, δ.val, g₁W)
-  let e₁₂W := bbFullDecodablePairing.pairEncoded
-    (d7, bbFullDecodablePairing.G₀.smul (d7, β.val, g₀W), g₁₁W)
-  let mW := bbFullDecodablePairing.GT.encode d7 m
-  let c₀W := bbFullDecodablePairing.GT.add (d7, mW,
-    bbFullDecodablePairing.GT.smul (d7, s.val, e₁₂W))
-  let c₁W := bbFullDecodablePairing.G₁.smul (d7, s.val, g₁W)
-  let c₂W := bbFullDecodablePairing.G₁.smul (d7, s.val,
-    bbFullDecodablePairing.G₁.add (d7,
-      bbFullDecodablePairing.G₁.smul (d7, id.val, g₁₁W), h₁W))
-  encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
+/-- The identity key of the identity `id` under `bb1ZMod7Keys`, with exponent `r = 6`. -/
+def bb1ZMod7SK (id : ℕ) : List Bool :=
+  bbFullDecodablePairing.bb1KeyGenWords d7 bb1ZMod7Keys.2 (Nat.bits id) 6
+
+/-- The encryption of `5 : ZMod 7` to the identity `3` under `bb1ZMod7Keys`, with exponent
+`s = 3`. -/
+def bb1ZMod7CT : List Bool :=
+  bbFullDecodablePairing.bb1EncryptWords d7 bb1ZMod7Keys.1 (Nat.bits 3)
+    (bbFullDecodablePairing.GT.encode d7 (5 : ZMod d7.val)) 3
 
 private theorem primeSMul_bits (p : PrimeDesc) (a : ℕ) (x : ZMod p.val) :
     primeSMul (p, a, x.val.bits) = ((a : ZMod p.val) * x).val.bits :=
@@ -118,36 +106,42 @@ private theorem primePairEncoded_bits (p : PrimeDesc) (u v : ZMod p.val) :
   have : NeZero p.val := ⟨p.property.ne_zero⟩
   simp [primePairEncoded, ZMod.val_mul]
 
-private theorem bb1ZMod7SK_match_eq :
-    bb1ZMod7SK 2 4 5 3 6 =
-      encProd encBits encBits ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) := by
+private theorem bb1ZMod7Keys_eq :
+    bb1ZMod7Keys =
+      (bb1EncMPK ((2 : ZMod 7).val.bits, (2 : ZMod 7).val.bits, (5 : ZMod 7).val.bits,
+        (5 : ZMod 7).val.bits, (1 : ZMod 7).val.bits),
+      bb1EncMSK ((1 : ZMod 7).val.bits, (2 : ZMod 7).val.bits, (5 : ZMod 7).val.bits)) := by
   have : NeZero d7.val := ⟨d7.property.ne_zero⟩
-  dsimp only [bb1ZMod7SK]
-  simp only [primeSMul_bits, primeAdd_bits]
+  dsimp only [bb1ZMod7Keys, bb1SetupWords]
+  simp only [primeSMul_bits, primePairEncoded_bits]
+  rfl
+
+private theorem bb1ZMod7SK_match_eq :
+    bb1ZMod7SK 3 = bb1EncSK ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) := by
+  have : NeZero d7.val := ⟨d7.property.ne_zero⟩
+  rw [bb1ZMod7SK, bb1ZMod7Keys_eq]
+  simp only [bb1KeyGenWords, bb1DecMSK.decode_enc, primeSMul_bits, primeAdd_bits]
   rfl
 
 private theorem bb1ZMod7SK_wrong_eq :
-    bb1ZMod7SK 2 4 5 4 6 =
-      encProd encBits encBits ((2 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) := by
+    bb1ZMod7SK 4 = bb1EncSK ((2 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) := by
   have : NeZero d7.val := ⟨d7.property.ne_zero⟩
-  dsimp only [bb1ZMod7SK]
-  simp only [primeSMul_bits, primeAdd_bits]
+  rw [bb1ZMod7SK, bb1ZMod7Keys_eq]
+  simp only [bb1KeyGenWords, bb1DecMSK.decode_enc, primeSMul_bits, primeAdd_bits]
   rfl
 
 private theorem bb1ZMod7CT_eq :
-    bb1ZMod7CT 2 4 5 3 3 5 = encProd encBits (encProd encBits encBits)
-      ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits,
-      (5 : ZMod 7).val.bits) := by
+    bb1ZMod7CT =
+      bb1EncCT ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits, (5 : ZMod 7).val.bits) := by
   have : NeZero d7.val := ⟨d7.property.ne_zero⟩
-  dsimp only [bb1ZMod7CT]
-  simp only [primeSMul_bits, primeAdd_bits, primePairEncoded_bits]
+  rw [bb1ZMod7CT, bb1ZMod7Keys_eq]
+  simp only [bb1EncryptWords, bb1DecMPK.decode_enc, primeSMul_bits, primeAdd_bits]
   rfl
 
 private theorem bb1Word_zmod7_decrypt_val (d₀ d₁ : ZMod 7) :
     bbFullDecodablePairing.bb1WordDecrypt d7
-      (encProd encBits encBits (d₀.val.bits, d₁.val.bits))
-      (encProd encBits (encProd encBits encBits)
-        ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits, (5 : ZMod 7).val.bits)) =
+      (bb1EncSK (d₀.val.bits, d₁.val.bits))
+      (bb1EncCT ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits, (5 : ZMod 7).val.bits)) =
       some (1 + (7 - 1 : ZMod 7) * (d₀ * 3) + d₁ * 5 : ZMod 7).val.bits := by
   have : NeZero d7.val := ⟨d7.property.ne_zero⟩
   have h0 : primeDecodablePairing.isElem₀ (d7, d₀.val.bits) = true :=
@@ -161,20 +155,20 @@ private theorem bb1Word_zmod7_decrypt_val (d₀ d₁ : ZMod 7) :
   have h15 : bbFullDecodablePairing.isElem₁ (d7, (ZMod.val (5 : ZMod 7)).bits) = true :=
     bbFullDecodablePairing.isElem₁_encode d7 5
   dsimp only [bb1WordDecrypt]
-  simp only [(Decoder.bits.pair Decoder.bits).decode_enc,
-    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc, beq_self_eq_true,
+  simp only [bb1DecSK.decode_enc, bb1DecCT.decode_enc, beq_self_eq_true,
     h0, h1, hT, h13, h15, Bool.and_self, ↓reduceIte,
     primePairEncoded_bits, primeSMul_bits, primeAdd_bits]
   rw [show ((7 - 1 : ℕ) : ZMod 7) = (7 - 1 : ZMod 7) by decide]
 
-/-- Concrete `ZMod 7` tests for word-level `BB1`: matching-identity decryption succeeds, wrong
-identity fails to recover `m`, and tampered ciphertexts / secret keys / non-canonical identity
-words are rejected. -/
+/-- Concrete `ZMod 7` tests for word-level `BB1`, on keys and a ciphertext computed by the
+scheme's own `bb1SetupWords`, `bb1KeyGenWords` and `bb1EncryptWords`: matching-identity decryption
+succeeds, wrong identity fails to recover `m`, and tampered ciphertexts / secret keys /
+non-canonical identity words are rejected. -/
 theorem bb1Word_zmod7_correct_and_boundaries :
     let mW := bbFullDecodablePairing.GT.encode d7 (5 : ZMod d7.val)
-    let skMatch := bb1ZMod7SK 2 4 5 3 6
-    let skWrong := bb1ZMod7SK 2 4 5 4 6
-    let ct := bb1ZMod7CT 2 4 5 3 3 5
+    let skMatch := bb1ZMod7SK 3
+    let skWrong := bb1ZMod7SK 4
+    let ct := bb1ZMod7CT
     bbFullDecodablePairing.bb1WordDecrypt d7 skMatch ct = some mW ∧
     bbFullDecodablePairing.bb1WordDecrypt d7 skWrong ct ≠ some mW ∧
     bbFullDecodablePairing.bb1WordDecrypt d7 skMatch (ct ++ [true]) = none ∧
@@ -193,26 +187,24 @@ theorem bb1Word_zmod7_correct_and_boundaries :
     have hval := congrArg ofBits (Option.some.inj h)
     simp only [ofBits_bits] at hval
     revert hval; decide
-  · have hct : encProd encBits (encProd encBits encBits) ((1 : ZMod 7).val.bits,
-        (3 : ZMod 7).val.bits, (5 : ZMod 7).val.bits) ++ [true] =
-        encProd encBits (encProd encBits encBits) ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits,
+  · have hct : bb1EncCT ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits,
+        (5 : ZMod 7).val.bits) ++ [true] =
+        bb1EncCT ((1 : ZMod 7).val.bits, (3 : ZMod 7).val.bits,
           (5 : ZMod 7).val.bits ++ [true]) := by
-      simp [encProd, List.append_assoc]
+      simp [bb1EncCT, encProd, List.append_assoc]
     have hbad : bbFullDecodablePairing.isElem₁ (d7, (5 : ZMod 7).val.bits ++ [true]) = false := by
       simp only [isElem₁, toDecodableG₁, DecodablePrimeOrderGroupFamily.isElem, primeDecode]
       decide
-    rw [hct, bb1WordDecrypt, (Decoder.bits.pair Decoder.bits).decode_enc,
-      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc]
+    rw [hct, bb1WordDecrypt, bb1DecSK.decode_enc, bb1DecCT.decode_enc]
     simp only [hbad, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  · have hsk : encProd encBits encBits ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) ++ [false] =
-        encProd encBits encBits ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits ++ [false]) := by
-      simp [encProd, List.append_assoc]
+  · have hsk : bb1EncSK ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits) ++ [false] =
+        bb1EncSK ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits ++ [false]) := by
+      simp [bb1EncSK, encProd, List.append_assoc]
     have hbad : bbFullDecodablePairing.isElem₀ (d7, (6 : ZMod 7).val.bits ++ [false]) = false := by
       simp only [DecodablePairingGroupFamily.isElem₀, DecodablePairingGroupFamily.toDecodableG₀,
         DecodablePrimeOrderGroupFamily.isElem, primeDecode]
       decide
-    rw [hsk, bb1WordDecrypt, (Decoder.bits.pair Decoder.bits).decode_enc,
-      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc]
+    rw [hsk, bb1WordDecrypt, bb1DecSK.decode_enc, bb1DecCT.decode_enc]
     simp only [hbad, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · simp only [bb1IsValidId]; decide
   · simp only [bb1IsValidId]; decide

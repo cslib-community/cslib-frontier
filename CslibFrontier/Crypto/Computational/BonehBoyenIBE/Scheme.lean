@@ -24,23 +24,25 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Boneh–Boyen (`BB1`) Word-Level Selective-ID Identity-Based Encryption
 
-This module formalizes a word-level bilinear-group Boneh–Boyen selective-ID IBE scheme
-(`bb1WordIBE`), serving as an unregistered intermediate step modeled after Boneh–Boyen (`BB1`,
-EUROCRYPT 2004, Section 4; exact BibTeX metadata and locators not yet registered in
-`references.bib`; see also `[BonehShoup2023]`, Section 15.6.3.4, Construction 2, pp. 651–652, for
-the hybrid scheme `E_BB`).
+This module formalizes, over words, the selective-ID identity-based encryption scheme of Boneh and
+Boyen ([BonehBoyen2011], Section 4.1) at hierarchy depth `1`: the scheme `bb1WordIBE`. Its
+selective-ID security under Decision BDH ([BonehBoyen2011], Theorem 4.1, Section 4.2) is proved in
+`CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security`, whose module docstring lists the
+differences from the source.
 
-Because `Cslib.Crypto.PairingGroupFamily` supports general (possibly asymmetric) pairings
-`e : G₀ × G₁ → GT` of prime order `q = G₀.order d`:
+The source uses an asymmetric pairing `e : G × Ĝ → Gt`. `Cslib.Crypto.PairingGroupFamily` provides
+`e : G₀ × G₁ → GT` of prime order `q = G₀.order d`, and the scheme takes `G₀` for the source's `Ĝ`
+and `G₁` for its `G`:
 
-* Public parameters include `(g₁₀, g₁₁, h₀, h₁, e₁₂)` where `g₁₀ = α • g₀`, `g₁₁ = α • g₁`,
-  `h₀ = δ • g₀`, `h₁ = δ • g₁`, and `e₁₂ = e(β • g₀, g₁₁) = (α * β) • gT`.
-* The master secret key holds `((α * β) • g₀, g₁₀, h₀)`.
-* Key extraction for `id : ZMod q` draws `r ← ZMod q` and outputs
+* The master public key is `(g₁₀, g₁₁, h₀, h₁, e₁₂)` where `g₁₀ = α • g₀`, `g₁₁ = α • g₁`,
+  `h₀ = δ • g₀`, `h₁ = δ • g₁`, and `e₁₂ = e(β • g₀, g₁₁) = (α * β) • gT`: both copies of the
+  source's `g₁` and `h`, and its `v = e(g, ĝ)^{αβ}`.
+* The master secret key is `((α * β) • g₀, g₁₀, h₀)`: the source's master key `ĝ^{αβ}`, followed
+  by the two public elements that key extraction uses.
+* Key extraction for `id : ZMod q` draws `r` and outputs
   `(d₀, d₁) = (msk₀ + r • (id • g₁₀ + h₀), r • g₀) ∈ G₀ × G₀`.
-* Encryption of a target-group element `m ∈ GT` to `id : ZMod q` draws `s ← ZMod q` and outputs
-  `(c₀, c₁, c₂) = (m + s • e₁₂, s • g₁, s • (id • g₁₁ + h₁)) ∈ GT × G₁ × G₁` (directly masking
-  in `GT` rather than using a KDF and symmetric cipher as in `[BonehShoup2023]` `E_BB`).
+* Encryption of a target-group element `m ∈ GT` to `id : ZMod q` draws `s` and outputs
+  `(c₀, c₁, c₂) = (m + s • e₁₂, s • g₁, s • (id • g₁₁ + h₁)) ∈ GT × G₁ × G₁`.
 * Decryption computes `c₀ - e(d₀, c₁) + e(d₁, c₂) = m`.
 
 For the word-level `WordIBE (List Bool)` scheme (`bb1WordIBE`), `FullDecodablePairingGroupFamily`
@@ -49,18 +51,26 @@ Identities are canonical binary naturals `< q`, so two distinct valid identity w
 modulo `q`, and malformed identities, non-canonical group encodings, or untagged tuples are
 rejected explicitly.
 
+Each randomized algorithm is one function of its exponents (`bb1SetupWords`, `bb1KeyGenWords`,
+`bb1EncryptWords`) run with exponents drawn by a sampler (`bb1SetupWith`, `bb1KeyGenWith`,
+`bb1EncryptWith`). The scheme draws them with `PrimeOrderGroupFamily.sampleExp`; the security proof
+runs the same definitions with `PrimeOrderGroupFamily.uniformExp`.
+
 ## Main definitions
 
 * `Cslib.Crypto.FullDecodablePairingGroupFamily`: `DecodablePairingGroupFamily` with canonical
   decoders and polynomial-time membership tests for `G₀`, `G₁`, and `GT`.
+* `Cslib.Crypto.FullDecodablePairingGroupFamily.bb1EncMPK`, `.bb1EncMSK`, `.bb1EncSK`,
+  `.bb1EncCT`: the word encodings of master public keys, master secret keys, identity keys and
+  ciphertexts.
+* `Cslib.Crypto.FullDecodablePairingGroupFamily.bb1SetupWith`, `.bb1KeyGenWith`,
+  `.bb1EncryptWith`: the randomized algorithms with their exponents drawn by a given sampler.
 * `Cslib.Crypto.FullDecodablePairingGroupFamily.bb1IsValidId`, `.bb1WordSetup`, `.bb1WordKeyGen`,
   `.bb1WordEncrypt`, `.bb1WordDecrypt`, `.bb1WordScheme`, `.bb1WordIBE`, `.bb1Valid`: word-level
   `BB1` scheme algorithms and validity predicate.
 
 ## Main results
 
-* `Cslib.Crypto.PairingGroupFamily.bb1_decrypt_cancel`: algebraic decryption-cancellation identity
-  for `BB1`.
 * `Cslib.Crypto.FullDecodablePairingGroupFamily.bb1WordScheme_correct`: completeness of
   `bb1WordScheme` on valid identities and canonical target-group plaintexts.
 * `Cslib.Crypto.FullDecodablePairingGroupFamily.isPPTOn_bb1WordSetup`,
@@ -69,6 +79,8 @@ rejected explicitly.
 
 ## References
 
+* [D. Boneh, X. Boyen, *Efficient Selective Identity-Based Encryption Without Random
+  Oracles*][BonehBoyen2011], Section 4.1 (construction) and Theorem 4.1 (Section 4.2).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 15.6.3.4 (Construction 2, pp. 651–652; related hybrid construction).
 -/
@@ -174,7 +186,7 @@ namespace PairingGroupFamily
 variable (P : PairingGroupFamily)
 
 /-- Decryption cancellation for `BB1` at explicit exponents `(α, β, δ, r, s)`. -/
-theorem bb1_decrypt_cancel (d : P.G₀.Desc) (α β δ r s id : ZMod (P.G₀.order d))
+private theorem bb1_decrypt_cancel (d : P.G₀.Desc) (α β δ r s id : ZMod (P.G₀.order d))
     (m : P.GT.Carrier d) :
     (m + s • P.pair d (β • P.G₀.generator d) (α • P.G₁.generator d)) -
         P.pair d ((α * β) • P.G₀.generator d + r • (id • (α • P.G₀.generator d) +
@@ -225,16 +237,52 @@ theorem ofBits_inj_of_bb1IsValidId {P : PairingGroupFamily} {d : P.G₀.Desc}
     (P.G₀.computableInPolyTime_order.comp hd)
   exact ComputableInPolyTime.bool_and' (hw.beq hbits) hlt
 
-/-! ### Word-level Boneh–Boyen (`BB1`) scheme algorithms -/
+/-! ### Word encodings of `BB1` keys and ciphertexts -/
+
+/-- A `BB1` master public key `(g₁₀, g₁₁, h₀, h₁, e₁₂)`: the words of two `G₀` elements, two `G₁`
+elements and a `GT` element in this order, each but the last framed. -/
+abbrev bb1EncMPK : List Bool × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
+  encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+
+/-- The total decoder of `bb1EncMPK`. -/
+abbrev bb1DecMPK : Decoder bb1EncMPK :=
+  Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)))
+
+/-- A `BB1` master secret key `(msk₀, g₁₀, h₀)`: the words of three `G₀` elements, the first two
+framed. -/
+abbrev bb1EncMSK : List Bool × List Bool × List Bool ↪ List Bool :=
+  encProd encBits (encProd encBits encBits)
+
+/-- The total decoder of `bb1EncMSK`. -/
+abbrev bb1DecMSK : Decoder bb1EncMSK := Decoder.bits.pair (Decoder.bits.pair Decoder.bits)
+
+/-- A `BB1` identity key `(d₀, d₁)`: the words of two `G₀` elements, the first framed. -/
+abbrev bb1EncSK : List Bool × List Bool ↪ List Bool := encProd encBits encBits
+
+/-- The total decoder of `bb1EncSK`. -/
+abbrev bb1DecSK : Decoder bb1EncSK := Decoder.bits.pair Decoder.bits
+
+/-- A `BB1` ciphertext `(c₀, c₁, c₂)`: the word of a `GT` element followed by the words of two
+`G₁` elements, the first two framed. -/
+abbrev bb1EncCT : List Bool × List Bool × List Bool ↪ List Bool :=
+  encProd encBits (encProd encBits encBits)
+
+/-- The total decoder of `bb1EncCT`. -/
+abbrev bb1DecCT : Decoder bb1EncCT := Decoder.bits.pair (Decoder.bits.pair Decoder.bits)
+
+/-! ### Word-level Boneh–Boyen (`BB1`) scheme algorithms
+
+Each randomized algorithm is written once, as a function of its exponents (`bb1SetupWords`,
+`bb1KeyGenWords`, `bb1EncryptWords`) run with exponents drawn by a sampler `samp`
+(`bb1SetupWith`, `bb1KeyGenWith`, `bb1EncryptWith`). The scheme draws them with `sampleExp`; the
+security proof also runs the same algorithms with `uniformExp`. -/
 
 variable (P : FullDecodablePairingGroupFamily)
 
-/-- Word-level `BB1` master key generation at security parameter `n` and group parameters `d`. -/
-@[expose] noncomputable def bb1WordSetup (n : ℕ) (d : P.G₀.Desc) :
-    ProbComp (List Bool × List Bool) := do
-  let α ← P.G₀.sampleExp n d
-  let β ← P.G₀.sampleExp n d
-  let δ ← P.G₀.sampleExp n d
+/-- The `BB1` master key pair `(mpk, msk)` with exponents `α`, `β`, `δ`:
+`mpk = (α • g₀, α • g₁, δ • g₀, δ • g₁, e(β • g₀, α • g₁))` and
+`msk = ((α * β) • g₀, α • g₀, δ • g₀)`. -/
+@[expose] def bb1SetupWords (d : P.G₀.Desc) (α β δ : ℕ) : List Bool × List Bool :=
   let g₀W := P.G₀.encode d (P.G₀.generator d)
   let g₁W := P.G₁.encode d (P.G₁.generator d)
   let g₁₀W := P.G₀.smul (d, α, g₀W)
@@ -243,24 +291,78 @@ variable (P : FullDecodablePairingGroupFamily)
   let h₁W := P.G₁.smul (d, δ, g₁W)
   let e₁₂W := P.pairEncoded (d, P.G₀.smul (d, β, g₀W), g₁₁W)
   let msk₀W := P.G₀.smul (d, β, g₁₀W)
-  return (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
-      (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W),
-    encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W))
+  (bb1EncMPK (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W), bb1EncMSK (msk₀W, g₁₀W, h₀W))
+
+/-- `BB1` master key generation with the three exponents drawn by `samp`. -/
+@[expose] noncomputable def bb1SetupWith (samp : ProbComp ℕ) (d : P.G₀.Desc) :
+    ProbComp (List Bool × List Bool) := do
+  let α ← samp
+  let β ← samp
+  let δ ← samp
+  return P.bb1SetupWords d α β δ
+
+/-- Word-level `BB1` master key generation at security parameter `n` and group parameters `d`. -/
+@[expose] noncomputable def bb1WordSetup (n : ℕ) (d : P.G₀.Desc) :
+    ProbComp (List Bool × List Bool) :=
+  P.bb1SetupWith (P.G₀.sampleExp n d) d
+
+/-- The inputs `BB1` key extraction accepts: `idW` is a canonical identity word and `mskW` is the
+`bb1EncMSK` encoding of three `G₀` elements. -/
+@[expose] def bb1KeyGenOk (d : P.G₀.Desc) (mskW idW : List Bool) : Bool :=
+  let (msk₀W, g₁₀W, h₀W) := bb1DecMSK.decode mskW
+  bb1IsValidId P.toPairingGroupFamily d idW && mskW == bb1EncMSK (msk₀W, g₁₀W, h₀W) &&
+    P.isElem₀ (d, msk₀W) && P.isElem₀ (d, g₁₀W) && P.isElem₀ (d, h₀W)
+
+/-- The `BB1` identity key `(msk₀ + r • (id • g₁₀ + h₀), r • g₀)` of the identity word `idW` under
+the master secret key word `mskW`, with exponent `r`. -/
+@[expose] def bb1KeyGenWords (d : P.G₀.Desc) (mskW idW : List Bool) (r : ℕ) : List Bool :=
+  let (msk₀W, g₁₀W, h₀W) := bb1DecMSK.decode mskW
+  let g₀W := P.G₀.encode d (P.G₀.generator d)
+  let d₀W := P.G₀.add (d, msk₀W,
+    P.G₀.smul (d, r, P.G₀.add (d, P.G₀.smul (d, ofBits idW, g₁₀W), h₀W)))
+  let d₁W := P.G₀.smul (d, r, g₀W)
+  bb1EncSK (d₀W, d₁W)
+
+/-- `BB1` key extraction with the exponent drawn by `samp`: malformed master keys and
+non-canonical identity words are rejected by returning `[]`. -/
+@[expose] noncomputable def bb1KeyGenWith (samp : ProbComp ℕ) (d : P.G₀.Desc)
+    (mskW idW : List Bool) : ProbComp (List Bool) :=
+  if P.bb1KeyGenOk d mskW idW then do
+    let r ← samp
+    return P.bb1KeyGenWords d mskW idW r
+  else
+    return []
 
 /-- Word-level `BB1` key extraction: rejects malformed master keys and non-canonical identity words
 by returning `[]`. -/
 @[expose] noncomputable def bb1WordKeyGen (n : ℕ) (d : P.G₀.Desc) (mskW idW : List Bool) :
     ProbComp (List Bool) :=
-  let (msk₀W, g₁₀W, h₀W) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode mskW
-  if bb1IsValidId P.toPairingGroupFamily d idW &&
-      mskW == encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W) &&
-      P.isElem₀ (d, msk₀W) && P.isElem₀ (d, g₁₀W) && P.isElem₀ (d, h₀W) then do
-    let r ← P.G₀.sampleExp n d
-    let g₀W := P.G₀.encode d (P.G₀.generator d)
-    let id := ofBits idW
-    let d₀W := P.G₀.add (d, msk₀W, P.G₀.smul (d, r, P.G₀.add (d, P.G₀.smul (d, id, g₁₀W), h₀W)))
-    let d₁W := P.G₀.smul (d, r, g₀W)
-    return encProd encBits encBits (d₀W, d₁W)
+  P.bb1KeyGenWith (P.G₀.sampleExp n d) d mskW idW
+
+/-- The inputs `BB1` encryption accepts: `idW` is a canonical identity word, `mW` is the word of a
+`GT` element, and `mpkW` is the `bb1EncMPK` encoding of elements of the right groups. -/
+@[expose] def bb1EncryptOk (d : P.G₀.Desc) (mpkW idW mW : List Bool) : Bool :=
+  let (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) := bb1DecMPK.decode mpkW
+  bb1IsValidId P.toPairingGroupFamily d idW && P.isElemT (d, mW) &&
+    mpkW == bb1EncMPK (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) && P.isElem₀ (d, g₁₀W) &&
+    P.isElem₁ (d, g₁₁W) && P.isElem₀ (d, h₀W) && P.isElem₁ (d, h₁W) && P.isElemT (d, e₁₂W)
+
+/-- The `BB1` ciphertext `(m + s • e₁₂, s • g₁, s • (id • g₁₁ + h₁))` of the plaintext word `mW`
+for the identity word `idW` under the master public key word `mpkW`, with exponent `s`. -/
+@[expose] def bb1EncryptWords (d : P.G₀.Desc) (mpkW idW mW : List Bool) (s : ℕ) : List Bool :=
+  let (_, g₁₁W, _, h₁W, e₁₂W) := bb1DecMPK.decode mpkW
+  let g₁W := P.G₁.encode d (P.G₁.generator d)
+  let c₀W := P.GT.add (d, mW, P.GT.smul (d, s, e₁₂W))
+  let c₁W := P.G₁.smul (d, s, g₁W)
+  let c₂W := P.G₁.smul (d, s, P.G₁.add (d, P.G₁.smul (d, ofBits idW, g₁₁W), h₁W))
+  bb1EncCT (c₀W, c₁W, c₂W)
+
+/-- `BB1` encryption with the exponent drawn by `samp`: rejected inputs yield `[]`. -/
+@[expose] noncomputable def bb1EncryptWith (samp : ProbComp ℕ) (d : P.G₀.Desc)
+    (mpkW idW mW : List Bool) : ProbComp (List Bool) :=
+  if P.bb1EncryptOk d mpkW idW mW then do
+    let s ← samp
+    return P.bb1EncryptWords d mpkW idW mW s
   else
     return []
 
@@ -268,31 +370,14 @@ by returning `[]`. -/
 plaintext word before sampling encryption randomness `s`. -/
 @[expose] noncomputable def bb1WordEncrypt (n : ℕ) (d : P.G₀.Desc) (mpkW idW mW : List Bool) :
     ProbComp (List Bool) :=
-  let (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) :=
-    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-      Decoder.bits)))).decode mpkW
-  if bb1IsValidId P.toPairingGroupFamily d idW && P.isElemT (d, mW) &&
-      mpkW == encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
-        (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) && P.isElem₀ (d, g₁₀W) &&
-      P.isElem₁ (d, g₁₁W) && P.isElem₀ (d, h₀W) && P.isElem₁ (d, h₁W) &&
-      P.isElemT (d, e₁₂W) then do
-    let s ← P.G₀.sampleExp n d
-    let g₁W := P.G₁.encode d (P.G₁.generator d)
-    let id := ofBits idW
-    let c₀W := P.GT.add (d, mW, P.GT.smul (d, s, e₁₂W))
-    let c₁W := P.G₁.smul (d, s, g₁W)
-    let c₂W := P.G₁.smul (d, s, P.G₁.add (d, P.G₁.smul (d, id, g₁₁W), h₁W))
-    return encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
-  else
-    return []
+  P.bb1EncryptWith (P.G₀.sampleExp n d) d mpkW idW mW
 
 /-- Word-level `BB1` decryption: verifies canonical encodings on both `skW` and `ctW`, then
 evaluates `c₀ - e(d₀, c₁) + e(d₁, c₂)` in `GT`. -/
 @[expose] def bb1WordDecrypt (d : P.G₀.Desc) (skW ctW : List Bool) : Option (List Bool) :=
-  let (d₀W, d₁W) := (Decoder.bits.pair Decoder.bits).decode skW
-  let (c₀W, c₁W, c₂W) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode ctW
-  if skW == encProd encBits encBits (d₀W, d₁W) &&
-      ctW == encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W) &&
+  let (d₀W, d₁W) := bb1DecSK.decode skW
+  let (c₀W, c₁W, c₂W) := bb1DecCT.decode ctW
+  if skW == bb1EncSK (d₀W, d₁W) && ctW == bb1EncCT (c₀W, c₁W, c₂W) &&
       P.isElem₀ (d, d₀W) && P.isElem₀ (d, d₁W) &&
       P.isElemT (d, c₀W) && P.isElem₁ (d, c₁W) && P.isElem₁ (d, c₂W) then
     let e₀ := P.pairEncoded (d, d₀W, c₁W)
@@ -334,8 +419,8 @@ theorem bb1WordScheme_correct (n : ℕ) (d : P.G₀.Desc)
     {ctW : List Bool} (hct : ctW ∈ (ProbComp.eval (P.bb1WordEncrypt n d mpkW idW mW)).support) :
     P.bb1WordDecrypt d skW ctW = some mW := by
   obtain ⟨m, rfl⟩ := P.exists_encode_of_isElemT hm
-  simp only [bb1WordSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hkeys
+  simp only [bb1WordSetup, bb1SetupWith, bb1SetupWords, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
   obtain ⟨α, _, β, _, δ, _, hpair⟩ := hkeys
   rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
   have hsetup_enc :
@@ -358,24 +443,21 @@ theorem bb1WordScheme_correct (n : ℕ) (d : P.G₀.Desc)
     · rw [P.G₀.smul_encode, P.G₁.smul_encode, P.pairEncoded_encode]
     · rw [P.G₀.smul_encode, P.G₀.smul_encode, smul_smul, mul_comm]
   rcases hsetup_enc with ⟨hg₁₀, hg₁₁, hh₀, hh₁, he₁₂, hmsk₀⟩
-  rw [bb1WordKeyGen] at hsk
-  rw [(Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc, hmsk₀, hg₁₀, hh₀] at hsk
-  simp only [hid, beq_self_eq_true, DecodablePairingGroupFamily.isElem₀_encode, Bool.and_self,
-    ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+  rw [hmsk₀, hg₁₀, hh₀] at hsk
+  simp only [bb1WordKeyGen, bb1KeyGenWith, bb1KeyGenOk, bb1KeyGenWords, bb1DecMSK.decode_enc,
+    hid, beq_self_eq_true, DecodablePairingGroupFamily.isElem₀_encode, Bool.and_self,
+    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hsk
   obtain ⟨r, _, rfl⟩ := hsk
-  rw [bb1WordEncrypt] at hct
-  rw [(Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-    Decoder.bits)))).decode_enc, he₁₂, hg₁₀, hg₁₁, hh₀, hh₁] at hct
-  simp only [hid, isElemT_encode, beq_self_eq_true, DecodablePairingGroupFamily.isElem₀_encode,
-    isElem₁_encode,
-    Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
+  rw [he₁₂, hg₁₀, hg₁₁, hh₀, hh₁] at hct
+  simp only [bb1WordEncrypt, bb1EncryptWith, bb1EncryptOk, bb1EncryptWords,
+    bb1DecMPK.decode_enc, hid, isElemT_encode, beq_self_eq_true,
+    DecodablePairingGroupFamily.isElem₀_encode, isElem₁_encode, Bool.and_self, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hct
   obtain ⟨s, _, rfl⟩ := hct
   rw [bb1WordDecrypt]
-  simp only [(Decoder.bits.pair Decoder.bits).decode_enc,
-    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc, beq_self_eq_true,
+  simp only [bb1DecSK.decode_enc, bb1DecCT.decode_enc, beq_self_eq_true,
     P.G₀.smul_encode, P.G₀.add_encode, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode,
     P.GT.add_encode, DecodablePairingGroupFamily.isElem₀_encode, isElem₁_encode, isElemT_encode,
     Bool.and_self, ↓reduceIte,
@@ -386,25 +468,12 @@ theorem bb1WordScheme_correct (n : ℕ) (d : P.G₀.Desc)
 
 /-! ### Efficiency certificates for word-level `BB1` algorithms -/
 
-/-- `bb1WordSetup` is uniform strict PPT. -/
-@[program_certificate] theorem isPPTOn_bb1WordSetup :
-    IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits)
-      (fun x => P.bb1WordSetup x.1 x.2) := by
-  let hs {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {d : γ → P.G₀.Desc}
-      (hn : ComputableInPolyTime n enc encUnary)
-      (hd : ComputableInPolyTime d enc P.G₀.encDesc) := P.G₀.isPPTOn_sampleExp hn hd
-  refine (hs (by fun_prop) (by fun_prop)).bind_with
-    ((hs (by fun_prop) (by fun_prop)).bind_with
-      ((hs (by fun_prop) (by fun_prop)).bind_with ?_))
-  let E := encProd (encProd (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat) encNat
-  have hd : ComputableInPolyTime (fun p : (((ℕ × P.G₀.Desc) × ℕ) × ℕ) × ℕ => p.1.1.1.2)
-      E P.G₀.encDesc := by fun_prop
-  have hα : ComputableInPolyTime (fun p : (((ℕ × P.G₀.Desc) × ℕ) × ℕ) × ℕ => p.1.1.2)
-      E encNat := by fun_prop
-  have hβ : ComputableInPolyTime (fun p : (((ℕ × P.G₀.Desc) × ℕ) × ℕ) × ℕ => p.1.2)
-      E encNat := by fun_prop
-  have hδ : ComputableInPolyTime (fun p : (((ℕ × P.G₀.Desc) × ℕ) × ℕ) × ℕ => p.2)
-      E encNat := by fun_prop
+private theorem computableInPolyTime_bb1SetupWords {γ : Type} {enc : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {α β δ : γ → ℕ} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
+    (hα : ComputableInPolyTime α enc encNat) (hβ : ComputableInPolyTime β enc encNat)
+    (hδ : ComputableInPolyTime δ enc encNat) :
+    ComputableInPolyTime (fun a => P.bb1SetupWords (d a) (α a) (β a) (δ a)) enc
+      (encProd encBits encBits) := by
   have hg₀ := P.G₀.computableInPolyTime_encode_generator hd
   have hg₁ := P.G₁.computableInPolyTime_encode_generator hd
   have hg₁₀ := P.G₀.computableInPolyTime_smul_comp hd hα hg₀
@@ -417,147 +486,109 @@ theorem bb1WordScheme_correct (n : ℕ) (d : P.G₀.Desc)
   have hmpk :=
     (hg₁₀.prod (hg₁₁.prod (hh₀.prod (hh₁.prod he₁₂)))).of_enc_eq fun _ => encBits_apply _
   have hmsk := (hmsk₀.prod (hg₁₀.prod hh₀)).of_enc_eq fun _ => encBits_apply _
-  exact (hmpk.prod hmsk).isPPTOn
+  exact hmpk.prod hmsk
 
-private theorem isPPTOn_bb1WordKeyGen_ok :
-    IsPPTOn (encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))) encBits
-      (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => do
-        let (msk₀W, g₁₀W, h₀W) :=
-          (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2.1
-        let r ← P.G₀.sampleExp x.1 x.2.1
-        let g₀W := P.G₀.encode x.2.1 (P.G₀.generator x.2.1)
-        let id := ofBits x.2.2.2
-        let d₀W := P.G₀.add (x.2.1, msk₀W,
-          P.G₀.smul (x.2.1, r, P.G₀.add (x.2.1, P.G₀.smul (x.2.1, id, g₁₀W), h₀W)))
-        let d₁W := P.G₀.smul (x.2.1, r, g₀W)
-        return encProd encBits encBits (d₀W, d₁W)) := by
-  refine (P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with ?_
-  let E := encProd (encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))) encNat
-  have hd : ComputableInPolyTime (fun p : _ => p.1.2.1) E P.G₀.encDesc := by fun_prop
-  have hr : ComputableInPolyTime (fun p : _ => p.2) E encNat := by fun_prop
-  have hmsk : ComputableInPolyTime
-      (fun p : _ => (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode p.1.2.2.1) E _ :=
-    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).computableInPolyTime.comp (by fun_prop)
-  have hid : ComputableInPolyTime (fun p : _ => ofBits p.1.2.2.2) E encNat :=
-    Decoder.nat.computableInPolyTime.comp (by fun_prop)
+/-- `bb1WordSetup` is uniform strict PPT. -/
+@[program_certificate] theorem isPPTOn_bb1WordSetup :
+    IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits)
+      (fun x => P.bb1WordSetup x.1 x.2) := by
+  let hs {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {d : γ → P.G₀.Desc}
+      (hn : ComputableInPolyTime n enc encUnary)
+      (hd : ComputableInPolyTime d enc P.G₀.encDesc) := P.G₀.isPPTOn_sampleExp hn hd
+  exact (hs (by fun_prop) (by fun_prop)).bind_with
+    ((hs (by fun_prop) (by fun_prop)).bind_with
+      ((hs (by fun_prop) (by fun_prop)).bind_with
+        (P.computableInPolyTime_bb1SetupWords (by fun_prop) (by fun_prop) (by fun_prop)
+          (by fun_prop)).isPPTOn))
+
+private theorem computableInPolyTime_bb1KeyGenOk {γ : Type} {enc : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {mskW idW : γ → List Bool}
+    (hd : ComputableInPolyTime d enc P.G₀.encDesc) (hmsk : ComputableInPolyTime mskW enc encBits)
+    (hid : ComputableInPolyTime idW enc encBits) :
+    ComputableInPolyTime (fun a => P.bb1KeyGenOk (d a) (mskW a) (idW a)) enc encBool := by
+  have hdec := bb1DecMSK.computableInPolyTime.comp hmsk
+  exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+      (computableInPolyTime_bb1IsValidId P.toPairingGroupFamily hd hid)
+      (hmsk.beq (hdec.of_enc_eq fun _ => encBits_apply _)))
+      (P.computableInPolyTime_isElem₀_app hd hdec.fst'))
+      (P.computableInPolyTime_isElem₀_app hd hdec.snd'.fst'))
+      (P.computableInPolyTime_isElem₀_app hd hdec.snd'.snd')
+
+private theorem computableInPolyTime_bb1KeyGenWords {γ : Type} {enc : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {mskW idW : γ → List Bool} {r : γ → ℕ}
+    (hd : ComputableInPolyTime d enc P.G₀.encDesc) (hmsk : ComputableInPolyTime mskW enc encBits)
+    (hid : ComputableInPolyTime idW enc encBits) (hr : ComputableInPolyTime r enc encNat) :
+    ComputableInPolyTime (fun a => P.bb1KeyGenWords (d a) (mskW a) (idW a) (r a)) enc encBits := by
+  have hdec := bb1DecMSK.computableInPolyTime.comp hmsk
+  have hidN := Decoder.nat.computableInPolyTime.comp hid
   have hg₀ := P.G₀.computableInPolyTime_encode_generator hd
-  have hd₀ := P.G₀.computableInPolyTime_add_comp hd hmsk.fst'
+  have hd₀ := P.G₀.computableInPolyTime_add_comp hd hdec.fst'
     (P.G₀.computableInPolyTime_smul_comp hd hr
       (P.G₀.computableInPolyTime_add_comp hd
-        (P.G₀.computableInPolyTime_smul_comp hd hid hmsk.snd'.fst') hmsk.snd'.snd'))
+        (P.G₀.computableInPolyTime_smul_comp hd hidN hdec.snd'.fst') hdec.snd'.snd'))
   have hd₁ := P.G₀.computableInPolyTime_smul_comp hd hr hg₀
-  exact ((hd₀.prod hd₁).of_enc_eq fun _ => encBits_apply _).isPPTOn
+  exact (hd₀.prod hd₁).of_enc_eq fun _ => encBits_apply _
 
 /-- `bb1WordKeyGen` is uniform strict PPT. -/
 @[program_certificate] theorem isPPTOn_bb1WordKeyGen :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))) encBits
-      (fun x => P.bb1WordKeyGen x.1 x.2.1 x.2.2.1 x.2.2.2) := by
-  let E := encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))
-  have hd : ComputableInPolyTime (fun x : _ => x.2.1) E P.G₀.encDesc := by fun_prop
-  have hmskW : ComputableInPolyTime (fun x : _ => x.2.2.1) E encBits := by fun_prop
-  have hidW : ComputableInPolyTime (fun x : _ => x.2.2.2) E encBits := by fun_prop
-  have hdec := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).computableInPolyTime.comp hmskW
-  have hc : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool =>
-      bb1IsValidId P.toPairingGroupFamily x.2.1 x.2.2.2 &&
-        x.2.2.1 == encProd encBits (encProd encBits encBits)
-            ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2.1) &&
-        P.isElem₀ (x.2.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2.1).1) &&
-        P.isElem₀ (x.2.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2.1).2.1) &&
-        P.isElem₀ (x.2.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2.1).2.2)) E
-      encBool := by
-    refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-        (computableInPolyTime_bb1IsValidId P.toPairingGroupFamily hd hidW)
-        (hmskW.beq (hdec.of_enc_eq fun _ => encBits_apply _)))
-        (P.computableInPolyTime_isElem₀_app hd hdec.fst'))
-        (P.computableInPolyTime_isElem₀_app hd hdec.snd'.fst'))
-        (P.computableInPolyTime_isElem₀_app hd hdec.snd'.snd')
-  exact (P.isPPTOn_bb1WordKeyGen_ok.cond hc
-    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn).congr fun _ => rfl
+      (fun x => P.bb1WordKeyGen x.1 x.2.1 x.2.2.1 x.2.2.2) :=
+  IsPPTOn.cond (P.computableInPolyTime_bb1KeyGenOk (by fun_prop) (by fun_prop) (by fun_prop))
+    ((P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with
+      (P.computableInPolyTime_bb1KeyGenWords (by fun_prop) (by fun_prop) (by fun_prop)
+        (by fun_prop)).isPPTOn)
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
 
-private theorem isPPTOn_bb1WordEncrypt_ok :
-    IsPPTOn
-      (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
-      encBits
-      (fun x : ℕ × P.G₀.Desc × List Bool × List Bool × List Bool => do
-        let (_, g₁₁W, _, h₁W, e₁₂W) :=
-          (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-            Decoder.bits)))).decode x.2.2.1
-        let s ← P.G₀.sampleExp x.1 x.2.1
-        let g₁W := P.G₁.encode x.2.1 (P.G₁.generator x.2.1)
-        let id := ofBits x.2.2.2.1
-        let c₀W := P.GT.add (x.2.1, x.2.2.2.2, P.GT.smul (x.2.1, s, e₁₂W))
-        let c₁W := P.G₁.smul (x.2.1, s, g₁W)
-        let c₂W := P.G₁.smul (x.2.1, s, P.G₁.add (x.2.1, P.G₁.smul (x.2.1, id, g₁₁W), h₁W))
-        return encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)) := by
-  refine (P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with ?_
-  let E := encProd
-    (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits)))) encNat
-  have hd : ComputableInPolyTime (fun p : _ => p.1.2.1) E P.G₀.encDesc := by fun_prop
-  have hs : ComputableInPolyTime (fun p : _ => p.2) E encNat := by fun_prop
-  have hmpk : ComputableInPolyTime
-      (fun p : _ => (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-        Decoder.bits)))).decode p.1.2.2.1)
-      E (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))) :=
-    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-      Decoder.bits)))).computableInPolyTime.comp (by fun_prop)
-  have hid : ComputableInPolyTime (fun p : _ => ofBits p.1.2.2.2.1) E encNat :=
-    Decoder.nat.computableInPolyTime.comp (by fun_prop)
-  have hmW : ComputableInPolyTime (fun p : _ => p.1.2.2.2.2) E encBits := by fun_prop
+private theorem computableInPolyTime_bb1EncryptOk {γ : Type} {enc : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {mpkW idW mW : γ → List Bool}
+    (hd : ComputableInPolyTime d enc P.G₀.encDesc) (hmpk : ComputableInPolyTime mpkW enc encBits)
+    (hid : ComputableInPolyTime idW enc encBits) (hm : ComputableInPolyTime mW enc encBits) :
+    ComputableInPolyTime (fun a => P.bb1EncryptOk (d a) (mpkW a) (idW a) (mW a)) enc encBool := by
+  have hdec := bb1DecMPK.computableInPolyTime.comp hmpk
+  exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and'
+      (computableInPolyTime_bb1IsValidId P.toPairingGroupFamily hd hid)
+      (P.computableInPolyTime_isElemT_app hd hm))
+      (hmpk.beq (hdec.of_enc_eq fun _ => encBits_apply _)))
+      (P.computableInPolyTime_isElem₀_app hd hdec.fst'))
+      (P.computableInPolyTime_isElem₁_app hd hdec.snd'.fst'))
+      (P.computableInPolyTime_isElem₀_app hd hdec.snd'.snd'.fst'))
+      (P.computableInPolyTime_isElem₁_app hd hdec.snd'.snd'.snd'.fst'))
+      (P.computableInPolyTime_isElemT_app hd hdec.snd'.snd'.snd'.snd')
+
+private theorem computableInPolyTime_bb1EncryptWords {γ : Type} {enc : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {mpkW idW mW : γ → List Bool} {s : γ → ℕ}
+    (hd : ComputableInPolyTime d enc P.G₀.encDesc) (hmpk : ComputableInPolyTime mpkW enc encBits)
+    (hid : ComputableInPolyTime idW enc encBits) (hm : ComputableInPolyTime mW enc encBits)
+    (hs : ComputableInPolyTime s enc encNat) :
+    ComputableInPolyTime (fun a => P.bb1EncryptWords (d a) (mpkW a) (idW a) (mW a) (s a)) enc
+      encBits := by
+  have hdec := bb1DecMPK.computableInPolyTime.comp hmpk
+  have hidN := Decoder.nat.computableInPolyTime.comp hid
   have hg₁ := P.G₁.computableInPolyTime_encode_generator hd
-  have hc₀ := P.GT.computableInPolyTime_add.comp (hd.prod (hmW.prod
-    (P.GT.computableInPolyTime_smul.comp (hd.prod (hs.prod hmpk.snd'.snd'.snd'.snd')))))
+  have hc₀ := P.GT.computableInPolyTime_add.comp (hd.prod (hm.prod
+    (P.GT.computableInPolyTime_smul.comp (hd.prod (hs.prod hdec.snd'.snd'.snd'.snd')))))
   have hc₁ := P.G₁.computableInPolyTime_smul.comp (hd.prod (hs.prod hg₁))
   have hc₂ := P.G₁.computableInPolyTime_smul.comp (hd.prod (hs.prod
     (P.G₁.computableInPolyTime_add.comp (hd.prod
-      ((P.G₁.computableInPolyTime_smul.comp (hd.prod (hid.prod hmpk.snd'.fst'))).prod
-        hmpk.snd'.snd'.snd'.fst')))))
-  exact ((hc₀.prod (hc₁.prod hc₂)).of_enc_eq fun _ => encBits_apply _).isPPTOn
+      ((P.G₁.computableInPolyTime_smul.comp (hd.prod (hidN.prod hdec.snd'.fst'))).prod
+        hdec.snd'.snd'.snd'.fst')))))
+  exact (hc₀.prod (hc₁.prod hc₂)).of_enc_eq fun _ => encBits_apply _
 
 /-- `bb1WordEncrypt` is uniform strict PPT. -/
 @[program_certificate] theorem isPPTOn_bb1WordEncrypt :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
       encBits
-      (fun x => P.bb1WordEncrypt x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2) := by
-  let E := encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits)))
-  have hd : ComputableInPolyTime (fun x : _ => x.2.1) E P.G₀.encDesc := by fun_prop
-  have hmpkW : ComputableInPolyTime (fun x : _ => x.2.2.1) E encBits := by fun_prop
-  have hidW : ComputableInPolyTime (fun x : _ => x.2.2.2.1) E encBits := by fun_prop
-  have hmW : ComputableInPolyTime (fun x : _ => x.2.2.2.2) E encBits := by fun_prop
-  have hdec := (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-    Decoder.bits)))).computableInPolyTime.comp hmpkW
-  have hc : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool × List Bool =>
-      bb1IsValidId P.toPairingGroupFamily x.2.1 x.2.2.2.1 && P.isElemT (x.2.1, x.2.2.2.2) &&
-        x.2.2.1 == encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
-            ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-              Decoder.bits)))).decode x.2.2.1) &&
-        P.isElem₀ (x.2.1, ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-          (Decoder.bits.pair Decoder.bits)))).decode x.2.2.1).1) &&
-        P.isElem₁ (x.2.1, ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-          (Decoder.bits.pair Decoder.bits)))).decode x.2.2.1).2.1) &&
-        P.isElem₀ (x.2.1, ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-          (Decoder.bits.pair Decoder.bits)))).decode x.2.2.1).2.2.1) &&
-        P.isElem₁ (x.2.1, ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-          (Decoder.bits.pair Decoder.bits)))).decode x.2.2.1).2.2.2.1) &&
-        P.isElemT (x.2.1, ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
-          (Decoder.bits.pair Decoder.bits)))).decode x.2.2.1).2.2.2.2)) E encBool := by
-    refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and'
-        (computableInPolyTime_bb1IsValidId P.toPairingGroupFamily hd hidW)
-        (P.computableInPolyTime_isElemT_app hd hmW))
-        (hmpkW.beq (hdec.of_enc_eq fun _ => encBits_apply _)))
-        (P.computableInPolyTime_isElem₀_app hd hdec.fst'))
-        (P.computableInPolyTime_isElem₁_app hd hdec.snd'.fst'))
-        (P.computableInPolyTime_isElem₀_app hd hdec.snd'.snd'.fst'))
-        (P.computableInPolyTime_isElem₁_app hd hdec.snd'.snd'.snd'.fst'))
-        (P.computableInPolyTime_isElemT_app hd hdec.snd'.snd'.snd'.snd')
-  exact (P.isPPTOn_bb1WordEncrypt_ok.cond hc
-    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn).congr fun _ => rfl
+      (fun x => P.bb1WordEncrypt x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2) :=
+  IsPPTOn.cond
+    (P.computableInPolyTime_bb1EncryptOk (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
+    ((P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with
+      (P.computableInPolyTime_bb1EncryptWords (by fun_prop) (by fun_prop) (by fun_prop)
+        (by fun_prop) (by fun_prop)).isPPTOn)
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
 
 /-- `bb1WordDecrypt` is computable in polynomial time. -/
 @[fun_prop, program_certificate] theorem computableInPolyTime_bb1WordDecrypt :
@@ -568,20 +599,15 @@ private theorem isPPTOn_bb1WordEncrypt_ok :
   have hd : ComputableInPolyTime (fun x : _ => x.1) E P.G₀.encDesc := by fun_prop
   have hskW : ComputableInPolyTime (fun x : _ => x.2.1) E encBits := by fun_prop
   have hctW : ComputableInPolyTime (fun x : _ => x.2.2) E encBits := by fun_prop
-  have hsk := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hskW
-  have hct := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).computableInPolyTime.comp hctW
+  have hsk := bb1DecSK.computableInPolyTime.comp hskW
+  have hct := bb1DecCT.computableInPolyTime.comp hctW
   have hcond : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool =>
-      x.2.1 == encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode x.2.1) &&
-        x.2.2 == encProd encBits (encProd encBits encBits)
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2) &&
-        P.isElem₀ (x.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1).1) &&
-        P.isElem₀ (x.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1).2) &&
-        P.isElemT (x.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2).1) &&
-        P.isElem₁ (x.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2).2.1) &&
-        P.isElem₁ (x.1,
-          ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode x.2.2).2.2)) E encBool :=
+      x.2.1 == bb1EncSK (bb1DecSK.decode x.2.1) && x.2.2 == bb1EncCT (bb1DecCT.decode x.2.2) &&
+        P.isElem₀ (x.1, (bb1DecSK.decode x.2.1).1) &&
+        P.isElem₀ (x.1, (bb1DecSK.decode x.2.1).2) &&
+        P.isElemT (x.1, (bb1DecCT.decode x.2.2).1) &&
+        P.isElem₁ (x.1, (bb1DecCT.decode x.2.2).2.1) &&
+        P.isElem₁ (x.1, (bb1DecCT.decode x.2.2).2.2)) E encBool :=
     ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
       (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
       (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
