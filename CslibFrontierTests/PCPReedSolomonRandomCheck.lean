@@ -146,4 +146,10 @@ example :
       plan.rows.map (·.replyIndex) = [1, 0, 2, 1] := by
   decide +kernel
 
+-- The low selector bit chooses the first basis vector, and both selected vectors XOR.
+example :
+    reedSolomonLeafPointWords 3 [[true, false, true], [false, true, true]] =
+      [[false, false, false], [true, false, true], [false, true, true], [true, true, false]] := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck
