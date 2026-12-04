@@ -26,9 +26,9 @@ Exercises concrete non-vacuous boundaries of
    seeds, plus stutter-invariant `expectedSubseqSuccesses_le` on `canonicalSchedule sublinearRegime`
    using distinct upper- and lower-boundary root sets (`#S₀ = cap = nHigh 0` and
    `#S₁ = cap - 1 = nLow 0`).
-3. Bounded rejection sampling (`sampleGoodNodeSeed`) at `fuel = 0` and `fuel = 10` under unit query
-   cost (`fun _ => 1`), defining PMF equations (`seedDrawLaw_apply`, `goodSeedLaw_apply`),
-   invalid-load `queryGoodOrArb` fallback on `∅`, and `singleNodeFresh` stepping equations
+3. Fuel-bounded rejection sampling (`sampleGoodNodeSeed`) at `fuel = 0` and `fuel = 10` under unit
+   query cost (`fun _ => 1`), the defining PMF equation (`goodSeedLaw_apply`), invalid-load
+   `queryGoodOrArb` fallback on `∅`, and `singleNodeFresh` stepping equations
    (`singleNodeFresh_nil`, `singleNodeFresh_append_reset`, `singleNodeFresh_append_false`),
    output-goodness postcondition (`isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh`),
    non-triviality lower bound (`one_le_expectedCost_singleNodeFresh`), and mixed-trace upper bound.
@@ -252,7 +252,6 @@ example :
   simpa using hbound
 
 example (a : canonP.NodeSeed 0) :
-    canonP.seedDrawLaw 0 a = (Fintype.card (canonP.NodeSeed 0) : ℝ≥0∞)⁻¹ ∧
     (∀ r : canonP.goodSeedSpec ⟨0, Nat.zero_le _, primSetHi, validPrimBounds_primSetHi⟩,
       canonP.goodSeedLaw sublinearConcentrationReady
         ⟨0, Nat.zero_le _, primSetHi, validPrimBounds_primSetHi⟩ r =
@@ -269,8 +268,7 @@ example (a : canonP.NodeSeed 0) :
     OracleComp.evalWith canonP.seedDrawLaw (canonP.sampleGoodNodeSeed 10 0 primSetHi) (some a) ≤
       OracleComp.evalWith (canonP.goodSeedLaw sublinearConcentrationReady)
         (canonP.queryGoodOrArb 0 (Nat.zero_le _) primSetHi) a :=
-  ⟨canonP.seedDrawLaw_apply 0 a,
-   fun r => canonP.goodSeedLaw_apply sublinearConcentrationReady _ r,
+  ⟨fun r => canonP.goodSeedLaw_apply sublinearConcentrationReady _ r,
    by simp [TreeSchedule.sampleGoodNodeSeed],
    by simp [TreeSchedule.sampleGoodNodeSeed],
    canonP.evalWith_sampleGoodNodeSeed_none_le sublinearConcentrationReady 10 (Nat.zero_le _)

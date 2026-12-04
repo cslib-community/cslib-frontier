@@ -25,10 +25,11 @@ This module is an intermediate building block toward `#5349` for the subconstant
 dictionary tree of Tianxiao Li, Jingxun Liang, Huacheng Yu, and Renfei Zhou, *Dynamic Dictionary
 with Subconstant Wasted Bits per Key* ([LiLiangYuZhou2024, Section 5.5, Algorithm 4];
 [arXiv:2310.20536v1](https://arxiv.org/abs/2310.20536v1), PDF p. 34 / printed p. 33). It
-formalizes the single-node bounded rejection-sampling loop (`Algorithm 4`, Lines 2–5) and an
-original single-node online reset process over `OracleComp`, measuring pure unit-cost query counts
-(`fun _ => 1`) with no running-time claims. Multi-level randomized tree execution (`Algorithm 4`,
-Lines 6–10) and the full `Lemma 5.3` analysis remain tracked under `#5349`.
+formalizes a fuel-bounded single-node rejection-sampling model of `Algorithm 4`, Lines 2–5 (which
+in the paper resample until success, whereas the Lean program returns `none` upon fuel exhaustion)
+and an original single-node online reset process over `OracleComp`, measuring pure unit-cost query
+counts (`fun _ => 1`) with no running-time claims. Multi-level randomized tree execution
+(`Algorithm 4`, Lines 6–10) and the full `Lemma 5.3` analysis remain tracked under `#5349`.
 
 ## Query-count model, adaptations, and original constructions
 
@@ -37,11 +38,17 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
 `P.ConcentrationReady`, and `OracleComp.expectedCost` is evaluated solely at unit per-query cost
 `fun _ => (1 : ℝ≥0∞)` (counting actual candidate seed draws or good-seed resampling calls).
 
-1. **Bounded rejection sampler (`Algorithm 4`, Lines 2–5):** `TreeSchedule.sampleGoodNodeSeed` runs
-   `OracleComp.retry` for at most `fuel` uniform draws from `NodeSeed ℓ`, guaranteeing `2⁻¹ ^ fuel`
-   failure decay and at most `2` expected candidate seed draws (`fun _ => 1`).
+1. **Fuel-bounded rejection sampler (`Algorithm 4`, Lines 2–5 model):**
+   `TreeSchedule.sampleGoodNodeSeed` accepts an arbitrary active set `s` and runs
+   `OracleComp.retry` for at most `fuel` uniform draws from `NodeSeed ℓ`, returning `none` upon
+   fuel exhaustion rather than resampling until success. Under `P.ConcentrationReady`,
+   `ℓ ≤ P.depth`, and the occupancy premise `P.validPrimBounds ℓ s`,
+   `evalWith_sampleGoodNodeSeed_none_le` proves `2⁻¹ ^ fuel` failure decay and
+   `expectedCost_sampleGoodNodeSeed_le` proves at most `2` expected candidate seed draws at unit
+   query cost (`fun _ => 1`).
 2. **Good-seed dominance envelope (original):** `TreeSchedule.queryGoodOrArb` over `goodSeedSpec`
-   dominates `sampleGoodNodeSeed` in pointwise `some`-outcome probability for every `fuel : ℕ`.
+   dominates `sampleGoodNodeSeed` in pointwise `some`-outcome probability for every `fuel : ℕ`
+   under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`.
 3. **Single-node online reset process (original):** `TreeSchedule.singleNodeFresh` initializes a
    level-`L` seed and steps through `List (ResetStep (Finset (P.PrimId L)))` according to its
    exported stepping equations (`singleNodeFresh_nil`, `singleNodeFresh_append_reset`,
@@ -58,8 +65,8 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.ResetStep`, `unresetChanges`: step values
   paired with forced parent-reset flags and their non-reset transition count.
 * `TreeSchedule.seedDrawSpec`, `TreeSchedule.seedDrawLaw`, `TreeSchedule.sampleGoodNodeSeed`:
-  uniform `NodeSeed ℓ` draw oracle and `OracleComp.retry` single-node rejection sampler
-  (`Algorithm 4`, Lines 2–5).
+  uniform `NodeSeed ℓ` draw oracle and fuel-bounded `OracleComp.retry` model of `Algorithm 4`,
+  Lines 2–5.
 * `TreeSchedule.GoodSeedQuery`, `TreeSchedule.goodSeedSpec`, `TreeSchedule.goodSeedLaw`,
   `TreeSchedule.queryGoodOrArb`: good-seed dominance oracle for `sampleGoodNodeSeed`.
 * `TreeSchedule.singleNodeFresh`: single-node `OracleComp` resampling chain with forced
@@ -69,8 +76,9 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
 
 * `TreeSchedule.evalWith_sampleGoodNodeSeed_none_le`,
   `TreeSchedule.expectedCost_sampleGoodNodeSeed_le`,
-  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`: `2⁻¹ ^ fuel` failure decay, expected trial
-  count `≤ 2`, and pointwise `some`-probability dominance by `queryGoodOrArb`.
+  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`: under `P.ConcentrationReady`, `ℓ ≤ P.depth`,
+  and `P.validPrimBounds ℓ s`, `2⁻¹ ^ fuel` failure decay, expected candidate-draw count `≤ 2` at
+  unit query cost, and pointwise `some`-probability dominance by `queryGoodOrArb`.
 * `TreeSchedule.isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh`,
   `TreeSchedule.one_le_expectedCost_singleNodeFresh`,
   `TreeSchedule.isQueryBounded_singleNodeFresh`, `TreeSchedule.expectedCost_singleNodeFresh_le`:
@@ -123,15 +131,14 @@ abbrev seedDrawSpec : OracleSpec ℕ :=
 noncomputable def seedDrawLaw (ℓ : ℕ) : PMF (P.seedDrawSpec ℓ) :=
   PMF.uniformOfFintype (P.NodeSeed ℓ)
 
-/-- Pointwise probability mass of `seedDrawLaw ℓ` on any candidate seed `g : P.NodeSeed ℓ`. -/
-theorem seedDrawLaw_apply (ℓ : ℕ) (g : P.NodeSeed ℓ) :
+private theorem seedDrawLaw_apply (ℓ : ℕ) (g : P.NodeSeed ℓ) :
     P.seedDrawLaw ℓ g = (Fintype.card (P.NodeSeed ℓ) : ℝ≥0∞)⁻¹ :=
   PMF.uniformOfFintype_apply g
 
 open scoped Classical in
-/-- Single-node bounded rejection sampler (`Algorithm 4`, Lines 2–5): draws at most `fuel` uniform
-candidate seeds `g ∈ P.NodeSeed ℓ` and returns `some g` on the first draw satisfying
-`P.IsGoodNodeSeed ℓ g s`, or `none` if all `fuel` trials fail. -/
+/-- Fuel-bounded model of `Algorithm 4`, Lines 2–5: for an arbitrary active set `s`, draws at most
+`fuel` uniform candidate seeds `g ∈ P.NodeSeed ℓ` and returns `some g` on the first draw satisfying
+`P.IsGoodNodeSeed ℓ g s`, or `none` upon fuel exhaustion. -/
 @[expose]
 noncomputable def sampleGoodNodeSeed (fuel ℓ : ℕ) (s : Finset (P.PrimId ℓ)) :
     OracleComp P.seedDrawSpec (Option (P.NodeSeed ℓ)) :=
@@ -159,7 +166,8 @@ private theorem toOuterMeasure_seedDrawLaw_not_isGoodNodeSeed_le (hcr : P.Concen
     hdens).trans_eq ?_
   rw [one_div, ENNReal.ofReal_inv_of_pos (by norm_num : (0 : ℝ) < 2), ENNReal.ofReal_ofNat]
 
-/-- Geometric failure decay: `sampleGoodNodeSeed fuel ℓ s` returns `none` with probability at most
+/-- Geometric failure decay: under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and
+`P.validPrimBounds ℓ s`, `sampleGoodNodeSeed fuel ℓ s` returns `none` with probability at most
 `2⁻¹ ^ fuel`. -/
 theorem evalWith_sampleGoodNodeSeed_none_le (hcr : P.ConcentrationReady)
     (fuel : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {s : Finset (P.PrimId ℓ)} (hb : P.validPrimBounds ℓ s) :
@@ -170,8 +178,9 @@ theorem evalWith_sampleGoodNodeSeed_none_le (hcr : P.ConcentrationReady)
     (OracleComp.query (spec := P.seedDrawSpec) ℓ) P.seedDrawLaw
     (P.toOuterMeasure_seedDrawLaw_not_isGoodNodeSeed_le hcr hℓ hb) fuel
 
-/-- Expected candidate-seed trial count of `sampleGoodNodeSeed fuel ℓ s` is at most `2` for every
-`fuel : ℕ`. -/
+/-- Expected candidate-seed trial count: under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and
+`P.validPrimBounds ℓ s`, `sampleGoodNodeSeed fuel ℓ s` makes at most `2` candidate draws in
+expectation at unit query cost (`fun _ => 1`) for every `fuel : ℕ`. -/
 theorem expectedCost_sampleGoodNodeSeed_le (hcr : P.ConcentrationReady)
     (fuel : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {s : Finset (P.PrimId ℓ)} (hb : P.validPrimBounds ℓ s) :
     OracleComp.expectedCost P.seedDrawLaw (fun _ => 1) (P.sampleGoodNodeSeed fuel ℓ s) ≤ 2 := by
