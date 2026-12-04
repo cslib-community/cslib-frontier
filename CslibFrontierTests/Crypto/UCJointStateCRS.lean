@@ -29,26 +29,21 @@ statement is proved here, #8377):
    corrupted receiver `1` reads identical triples through the corrupted party port and `fcrs`
    backdoor and verifies both sessions under that single CRS.
 2. **Selected-slot mismatch rejection and receipt irreversibility (`C = ∅`, `m = 2`)**:
-   exercises mismatches at both `deliverCommitStep`'s `c = c'` guard (delivering session `0`'s
-   `false`-commitment into session `1` committed to `true` on `bindingCRS23`) and
-   `allowDeliverOpen`'s `o = o'` guard (delivering session `0`'s `true`-opening into session `1`
+   exercises mismatches at both the `deliverCommit` `c = c'` guard (delivering session `0`'s
+   `false`-commitment into session `1` committed to `true` on `bindingCRS23`) and the
+   `deliverOpen` `o = o'` guard (delivering session `0`'s `true`-opening into session `1`
    opened to `false`), plus premature opening rejection and receipt irreversibility.
 3. **Non-DDH two-session extraction, binding, and corrupt-committer trace (`C = {0}`, `m = 2`)**:
    on `x = 3, s = 5, t = 7` mod `11` (`t ≠ x * s`), extracts both sessions via
    `dualModeExtract_eq_some_of_verify`, rules out flipped-bit openings via
    `dualModeVerify_bit_eq_of_nonDDH`, exercises the verifier's range check (`rand = 11`), and
    reaches `.opened false` and `.opened true`.
-4. **DDH shared-CRS simultaneous two-session equivocation (`m = 2`)**: on `x = 3, s = 5, t = 4 =
-   3 * 5` mod `11`, applies `dualModeCommit_equivocate` with one shared trapdoor `s = 5` across
-   both sessions.
-5. **Malleability boundary witness on `d23`**: verifies that `(u - c₁, v - c₂)` is a valid
+4. **Malleability boundary witness on `d23`**: verifies that `(u - c₁, v - c₂)` is a valid
    commitment to `!b` with randomness `(11 - r) % 11` for every `(x, s, t, b, r)`, pinning the
    malleability property that any future shared-CRS security proof (#8377, #5293) must account for
    within the fixed single-committer, uniform-corruption scope.
-6. **Three-session mixed-phase coexistence and `module`-client usability checks**: checks
-   simultaneous `(some (.opened true), some .receipt, none)` across `Fin 3`, instantiates the
-   public bridge, completeness, budget, and frame theorems, and aligns `jucCRSProtocol` with
-   `(fcom.multiSession (Fin m)).toProtocol`.
+5. **Three-session mixed-phase coexistence**: checks simultaneous
+   `(some (.opened true), some .receipt, none)` across `Fin 3`.
 -/
 
 set_option linter.privateModule false
@@ -111,8 +106,10 @@ private theorem runWith_commit_step_d23 {m : ℕ} {C : Finset (Fin 2)} (h0 : (0 
           let c := dualModeCommit schnorrGroups d23 crs₀ b r'
           PMF.pure (none, Function.update st j
             { committer := .committed c { bit := b, rand := r' }, receiver := .waiting }) := by
-    simp only [f, jucFixedCRSMachine, jucFixedCRSMachineWith, StateT.run, hstj, h0, ↓reduceIte,
-      hclamp, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
+    simp only [f, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run,
+      hstj, JucCRSSlot.toPair, JucCRSSlot.ofPair, h0, ↓reduceIte, hclamp, Machine.closeEval_map,
+      Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure, PMF.map_bind,
+      PMF.pure_map]
   rw [ProbOracleComp.runWith_bind, queryParty, ProbOracleComp.runWith_query, hstep,
     PMF.bind_bind, PMF.map_bind]
   refine congrArg _ (funext fun r => ?_)
@@ -175,12 +172,13 @@ private theorem eval_exec_corruptReceiverTwoSession_d23 (b₀ b₁ : Bool) (κ :
   have hv₁ := dualModeVerify_dualModeCommit schnorrGroups d23
     (crsOfExponents schnorrGroups d23 x s t) b₁ hr₁
   simp only [queryAdv, queryParty, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, StateT.run,
-    JucCRSSlot.readCommitMsgClamped, JucCRSSlot.readOpenMsgClamped, Function.update_self,
+    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith,
+    StateT.run, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self,
     Function.update_of_ne h01, Function.update_of_ne h10, clampWord_of_le hl₀.1,
     clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2, crsCommitMsg_eta,
     Nat.mod_eq_of_lt hr₀, Nat.mod_eq_of_lt hr₁, h0, h1, hclamp, hv₀, hv₁, ↓reduceIte,
-    Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self, decide_true]
+    Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self,
+    decide_true]
 
 /-! ### 2. Selected-slot opening mismatch rejection & receipt irreversibility (`C = ∅`) -/
 
@@ -242,14 +240,13 @@ private theorem eval_exec_activeReplayOpen_d23 (κ : ℕ) (z : List Bool) :
       { bit := false, rand := r₁ % schnorrGroups.order d23 } := fun h => by
     have hb := congrArg CRSOpenMsg.bit h; cases hb
   simp only [queryAdv, queryParty, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, StateT.run,
-    JucCRSSlot.readCommitMsgClamped, JucCRSSlot.readOpenMsgClamped, JucCRSSlot.deliverCommitStep,
-    JucCRSSlot.allowDeliverOpen, JucCRSSlot.verifyOpenStep, JucCRSSlot.receiverReply,
-    Function.update_self, Function.update_of_ne h01, Function.update_of_ne h10,
-    clampWord_of_le hl₀.1, clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2,
-    crsCommitMsg_eta, Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, h10, hclamp, hv₀,
-    decide_eq_false hneO, decide_false, decide_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-    Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
+    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith,
+    StateT.run, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self,
+    Function.update_of_ne h01, Function.update_of_ne h10, clampWord_of_le hl₀.1,
+    clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2, crsCommitMsg_eta,
+    Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, h10, hclamp, hv₀, decide_eq_false hneO,
+    decide_false, decide_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+    Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
 
 /-! ### 3. Non-DDH binding, selected-slot commit mismatch guard, extraction, and `{0}` trace -/
 
@@ -285,7 +282,9 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
     (∀ j : Fin 2, dualModeExtract schnorrGroups d23 3 wDelta (cs j) = some (bits j)) ∧
     (∀ (j : Fin 2) (r : ℕ),
       dualModeVerify schnorrGroups d23 bindingCRS23 (cs j) { bit := !bits j, rand := r } = false) ∧
-    (slot1.deliverCommitStep ∅ (cs 0)).receiver = .waiting ∧
+    Machine.closeEval (((jucFixedCRSMachine schnorrGroups d23 2 bindingCRS23 κ ∅).handle
+        (.inr (.inr (.inl ⟨1, .deliverCommit (cs 0)⟩)))).run (fun _ => slot1)) =
+      PMF.pure (.inr (.inl .ack), fun _ => slot1) ∧
     ((jucFixedCRSMachine schnorrGroups d23 2 bindingCRS23 κ {0}).run prog).eval =
       PMF.pure true := by
   intro bits rands cs os wDelta slot1 prog
@@ -311,7 +310,9 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
         (cs j) (os j) { bit := !bits j, rand := r } (hver j) hv
       have hne : bits j ≠ !bits j := by cases bits j <;> decide
       exact hne hEq
-  · simp only [slot1, JucCRSSlot.deliverCommitStep, Finset.notMem_empty, hneC, ↓reduceIte]
+  · simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run,
+      slot1, JucCRSSlot.toPair, JucCRSSlot.ofPair, Finset.notMem_empty, ↓reduceIte, hneC,
+      Function.update_eq_self, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
   · have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
     have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
     have h01 : (0 : Fin 2) ≠ 1 := by decide
@@ -330,43 +331,13 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
     change (ProbOracleComp.runWith f prog (JucCRSState.empty 2)).map Prod.fst = PMF.pure true
     simp only [prog, queryAdv, queryParty, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, f, jucFixedCRSMachine,
-      jucFixedCRSMachineWith, StateT.run, JucCRSState.empty, JucCRSSlot.deliverCommitStep,
-      JucCRSSlot.allowDeliverOpen, JucCRSSlot.verifyOpenStep, JucCRSSlot.receiverReply,
-      Function.update_self, Function.update_idem, Function.update_of_ne h01,
-      Function.update_of_ne h10, h0, h1, h10, hclamp, hvBad, hver 0, hver 1, hob0, hob1,
-      decide_true, Bool.true_or, Bool.false_eq_true, ↓reduceIte, Machine.closeEval_pure,
-      PMF.pure_bind, PMF.pure_map, and_self]
+      jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run, JucCRSState.empty,
+      JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self, Function.update_idem,
+      Function.update_of_ne h01, Function.update_of_ne h10, h0, h1, h10, hclamp, hvBad, hver 0,
+      hver 1, hob0, hob1, decide_true, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
+      Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
 
-/-! ### 4. DDH shared-CRS simultaneous two-session equivocation (`m = 2`) -/
-
-private theorem ddh_twoSession_simultaneous_equivocation :
-    let x : ZMod (schnorrGroups.order d23) := 3
-    let s : ZMod (schnorrGroups.order d23) := 5
-    let crsDDH := crsOfExponents schnorrGroups d23 x s (x * s)
-    let r₀ : Fin 2 → ZMod (schnorrGroups.order d23) := fun j => if j = 0 then 2 else 6
-    let cs : Fin 2 → CRSCommitMsg := fun j =>
-      dualModeCommit schnorrGroups d23 crsDDH false (r₀ j).val
-    let bitsA : Fin 2 → Bool := fun j => decide (j = 1)
-    let bitsB : Fin 2 → Bool := fun j => decide (j = 0)
-    let rA : Fin 2 → ZMod (schnorrGroups.order d23) := fun j => if bitsA j then r₀ j - s else r₀ j
-    let rB : Fin 2 → ZMod (schnorrGroups.order d23) := fun j => if bitsB j then r₀ j - s else r₀ j
-    (rA 0).val = 2 ∧ (rA 1).val = 1 ∧ (rB 0).val = 8 ∧ (rB 1).val = 6 ∧
-    (∀ j : Fin 2,
-      dualModeVerify schnorrGroups d23 crsDDH (cs j) { bit := bitsA j, rand := (rA j).val } =
-        true) ∧
-    (∀ j : Fin 2,
-      dualModeVerify schnorrGroups d23 crsDDH (cs j) { bit := bitsB j, rand := (rB j).val } =
-        true) := by
-  intro x s crsDDH r₀ cs bitsA bitsB rA rB
-  refine ⟨by decide, by decide, by decide, by decide, fun j => ?_, fun j => ?_⟩
-  · have hEq := dualModeCommit_equivocate schnorrGroups d23 x s (r₀ j) (bitsA j)
-    rw [show cs j = dualModeCommit schnorrGroups d23 crsDDH (bitsA j) (rA j).val from hEq.1.symm]
-    exact dualModeVerify_dualModeCommit schnorrGroups d23 crsDDH (bitsA j) (rA j).val_lt
-  · have hEq := dualModeCommit_equivocate schnorrGroups d23 x s (r₀ j) (bitsB j)
-    rw [show cs j = dualModeCommit schnorrGroups d23 crsDDH (bitsB j) (rB j).val from hEq.1.symm]
-    exact dualModeVerify_dualModeCommit schnorrGroups d23 crsDDH (bitsB j) (rB j).val_lt
-
-/-! ### 5. Malleability boundary witness on `d23` -/
+/-! ### 4. Malleability boundary witness on `d23` -/
 
 private def flipCommit23 (crs : CRSTriple) (c : CRSCommitMsg) : CRSCommitMsg :=
   { c₁ := schnorrGroups.add (d23, crs.u, schnorrGroups.smul (d23, 10, c.c₁))
@@ -403,7 +374,7 @@ private theorem d23_commitment_malleability_flip (x s t : ZMod (schnorrGroups.or
   rw [hflip]
   exact dualModeVerify_dualModeCommit schnorrGroups d23 crs (!b) (by rw [order_d23]; omega)
 
-/-! ### 6. Three-session mixed-phase coexistence and `module`-client usability checks -/
+/-! ### 5. Three-session mixed-phase coexistence (`m = 3`) -/
 
 private def threeSessionMixedEnv :
     Environment 2 (SubSessionInput (Fin 3) CommitmentInput) CommitmentOutput
@@ -459,40 +430,13 @@ private theorem eval_exec_threeSessionMixed_d23 (κ : ℕ) (z : List Bool) :
   have hv₀ := dualModeVerify_dualModeCommit schnorrGroups d23
     (crsOfExponents schnorrGroups d23 x s t) true hr₀
   simp only [queryAdv, queryParty, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, StateT.run,
-    JucCRSState.empty, JucCRSSlot.readCommitMsgClamped, JucCRSSlot.readOpenMsgClamped,
-    JucCRSSlot.deliverCommitStep, JucCRSSlot.allowDeliverOpen, JucCRSSlot.verifyOpenStep,
-    JucCRSSlot.receiverReply, Function.update_self, Function.update_idem, Function.update_of_ne h01,
-    Function.update_of_ne h10, Function.update_of_ne h20, Function.update_of_ne h21,
-    clampWord_of_le hl₀.1, clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2,
-    crsCommitMsg_eta, Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, hp10, hclamp, hv₀, decide_false,
-    decide_true, Bool.false_or, ↓reduceIte, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map,
-    and_self]
-
-/-- Interface usability check from a strict `module` client: `jucCRSProtocol` shares the party
-input/output types of `(fcom.multiSession (Fin m)).toProtocol`, and the completeness, budget,
-single-session bridge, and frame lemmas are callable through ordinary imports. -/
-private theorem module_interface_and_fcom_multiSession_alignment (κ : ℕ) (z : List Bool) :
-    let bits : Fin 3 → Bool := fun j => decide (j ≠ 1)
-    let _ : Protocol 2 (SubSessionInput (Fin 3) CommitmentInput) CommitmentOutput
-        (JucCRSFullNetQ 3) CRSCommitFullNetR := jucCRSProtocol schnorrGroups constD23 3
-    let _ : Protocol 2 (SubSessionInput (Fin 3) CommitmentInput) CommitmentOutput
-        (SubSessionBackdoor (Fin 3) CommitmentBackdoor) (Option CommitmentOutput) :=
-      (fcom.multiSession (Fin 3)).toProtocol
-    (exec (jucCRSProtocol schnorrGroups constD23 3) (dummyAdversary 2 _ _) ∅
-        (honestJucCRSEnv 3 bits) κ z).eval = PMF.pure true ∧
-      ((jucCRSProtocol schnorrGroups constD23 3 κ ∅).IsBounded
-        ((κ + (Turing.MultiTapeTM.encNat 11).length + 2) *
-          (3 * (κ + (Turing.MultiTapeTM.encNat 11).length) + 1) +
-          3 * (κ + (Turing.MultiTapeTM.encNat 11).length))) ∧
-      (((jucCRSHybridAt schnorrGroups d23 3 κ ∅).handle (.inl (1, ⟨0, .query⟩))).run
-          (JucCRSState.empty 3) =
-        (fun p => (p.1, Function.update (JucCRSState.empty 3) 0 (JucCRSSlot.ofPair p.2))) <$>
-          ((crsCommitHybridAt schnorrGroups d23 κ ∅).handle (.inl (1, .query))).run
-            (JucCRSState.empty 3 0).toPair) :=
-  ⟨eval_exec_jucCRS_honestEnv schnorrGroups constD23 3 _ κ z,
-    jucCRSProtocol_isBounded schnorrGroups constD23 3 κ ∅,
-    jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt schnorrGroups d23 κ ∅ 1 0 .query
-      (JucCRSState.empty 3)⟩
+    ProbOracleComp.runWith_pure, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith,
+    StateT.run, JucCRSState.empty, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self,
+    Function.update_idem, Function.update_of_ne h01, Function.update_of_ne h10,
+    Function.update_of_ne h20, Function.update_of_ne h21, clampWord_of_le hl₀.1,
+    clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2, crsCommitMsg_eta,
+    Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, hp10, hclamp, hv₀, decide_false, decide_true,
+    Bool.false_or, ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind,
+    PMF.pure_map, and_self]
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

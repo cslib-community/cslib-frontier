@@ -84,13 +84,13 @@ Session j ∈ Fin m  (committer P_0, receiver P_1; independent local slot (stC_j
   configurations are outside this development and outside `fcom.multiSession (Fin m)`.
 * **Relationship to single-session `CRSCommitment`:** `JucCRSSlot` factors one session's committer
   and receiver state as a named structure (leaving `CRSCommitment`'s pair-typed state and word
-  codecs untouched); `jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt` and
-  `jucCRSHybridAt_handle_inr_eq_crsCommitHybridAt` prove that each session `j : Fin m` of
-  `jucCRSHybridAt` executes the exact single-session transition of `crsCommitHybridAt`.
+  codecs untouched); each per-session arm of `jucCRSHybridAt` and `jucFixedCRSMachineWith`
+  delegates directly via `JucCRSSlot.toPair` and `JucCRSSlot.ofPair` to single-session
+  `crsCommitHybridAt` and `fixedCRSMachineWith`, updating only the target slot `j : Fin m`.
 * **Approximate exponent sampling, receipt irreversibility, and clamping:** Exponents are drawn via
   `PrimeOrderGroupFamily.sampleExp`; `CRSReceiverState` preserves `.committed c` on invalid
-  openings so `some .receipt` is never retracted; and `jucFixedCRSMachineWith` clamps CRS and
-  commitment/opening replies to `elemLenBound F desc` and `F.order desc` (#8377, #5293).
+  openings so `some .receipt` is never retracted; and `jucFixedCRSMachineWith` delegates clamping
+  of CRS and commitment/opening replies to `fixedCRSMachineWith` (#8377, #5293).
 
 ## Main definitions
 
@@ -111,13 +111,6 @@ Session j ∈ Fin m  (committer P_0, receiver P_1; independent local slot (stC_j
 * `Cslib.Crypto.Protocols.UC.JointStateCRS.jucFixedCRSMachineWith`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.jucFixedCRSMachine`: fixed-CRS execution machines
   sharing one `CRSTriple` across all `m` sessions.
-
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt`,
-  `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSHybridAt_handle_inr_eq_crsCommitHybridAt`: exact
-  per-session bridge showing that each session `j : Fin m` of `jucCRSHybridAt` executes the exact
-  single-session transition of `crsCommitHybridAt`.
 
 ## References
 
@@ -190,109 +183,12 @@ abbrev JucCRSExecSpec (m : ℕ) :=
   execSpec 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
     (JucCRSRoutedQ m) JucCRSRoutedR
 
-/-! ### Pure per-session slot transitions -/
-
-/-- Receiver `1`'s party-port reply on input `inp` in a single session slot. -/
-@[expose] def JucCRSSlot.receiverReply (inp : CommitmentInput) (slot : JucCRSSlot) :
-    Option CommitmentOutput :=
-  match inp, slot.receiver with
-  | .query, .committed _ => some .receipt
-  | .query, .opened b => some (.opened b)
-  | _, _ => none
-
-/-- Unclamped `readCommit` reply for one session slot (used by `jucCRSHybridAt`). -/
-@[expose] def JucCRSSlot.readCommitMsg (slot : JucCRSSlot) : CRSCommitNetR :=
-  match slot.committer with
-  | .idle => .commitMsg none
-  | .committed c _ | .opened c _ => .commitMsg (some c)
-
-/-- Clamped `readCommit` reply for one session slot (used by `jucFixedCRSMachineWith`). -/
-@[expose] def JucCRSSlot.readCommitMsgClamped (B : ℕ) (slot : JucCRSSlot) : CRSCommitNetR :=
-  match slot.committer with
-  | .idle => .commitMsg none
-  | .committed c _ | .opened c _ =>
-    .commitMsg (some { c₁ := clampWord B c.c₁, c₂ := clampWord B c.c₂ })
-
-/-- Unclamped `readOpen` reply for one session slot (used by `jucCRSHybridAt`). -/
-@[expose] def JucCRSSlot.readOpenMsg (slot : JucCRSSlot) : CRSCommitNetR :=
-  match slot.committer with
-  | .opened _ o => .openMsg (some o)
-  | _ => .openMsg none
-
-/-- Modulo-reduced `readOpen` reply for one session slot (used by `jucFixedCRSMachineWith`). -/
-@[expose] def JucCRSSlot.readOpenMsgClamped (q : ℕ) (slot : JucCRSSlot) : CRSCommitNetR :=
-  match slot.committer with
-  | .opened _ o => .openMsg (some { bit := o.bit, rand := o.rand % q })
-  | _ => .openMsg none
-
-/-- Pure per-session `deliverCommit c` transition. When `0 ∉ C`, requires `c` to match honest
-committer `0`'s recorded commitment in this selected session slot. -/
-@[expose] def JucCRSSlot.deliverCommitStep (C : Finset (Fin 2)) (c : CRSCommitMsg)
-    (slot : JucCRSSlot) : JucCRSSlot :=
-  if (1 : Fin 2) ∈ C then slot
-  else match slot.receiver with
-  | .waiting =>
-    if (0 : Fin 2) ∈ C then { slot with receiver := .committed c }
-    else match slot.committer with
-    | .committed c' _ | .opened c' _ =>
-      if c = c' then { slot with receiver := .committed c } else slot
-    | .idle => slot
-  | _ => slot
-
-/-- Whether `deliverOpen o` is permitted by the `0 → 1` channel guard in this slot: always
-permitted when `0 ∈ C`, and permitted when `0 ∉ C` iff `o` matches honest committer `0`'s
-recorded opening in this selected session slot. -/
-@[expose] def JucCRSSlot.allowDeliverOpen (C : Finset (Fin 2)) (o : CRSOpenMsg)
-    (slot : JucCRSSlot) : Bool :=
-  decide ((0 : Fin 2) ∈ C) ||
-    match slot.committer with
-    | .opened _ o' => decide (o = o')
-    | _ => false
-
-/-- Pure per-session opening verification under a fetched CRS triple `crs`. Invalid openings keep
-`.committed c` unchanged (receipt irreversibility). -/
-@[expose] def JucCRSSlot.verifyOpenStep (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : CRSTriple) (o : CRSOpenMsg) (slot : JucCRSSlot) : JucCRSSlot :=
-  match slot.receiver with
-  | .committed c =>
-    if dualModeVerify F desc crs c o then { slot with receiver := .opened o.bit } else slot
-  | _ => slot
-
-/-- Delivering a commitment to receiver `1` never alters committer `0`'s phase in that slot. -/
-theorem JucCRSSlot.deliverCommitStep_committer (C : Finset (Fin 2)) (c : CRSCommitMsg)
-    (slot : JucCRSSlot) :
-    (slot.deliverCommitStep C c).committer = slot.committer := by
-  rcases slot with ⟨sc, sr⟩
-  dsimp only [JucCRSSlot.deliverCommitStep]
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte]
-  · simp only [h1, ↓reduceIte]
-    cases sr with
-    | committed _ | opened _ => rfl
-    | waiting =>
-      dsimp only
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]
-      · simp only [h0, ↓reduceIte]
-        cases sc with
-        | idle => rfl
-        | committed c' _ | opened c' _ => dsimp only; split_ifs <;> rfl
-
-/-- Verifying a delivered opening never alters committer `0`'s phase in that slot. -/
-theorem JucCRSSlot.verifyOpenStep_committer (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : CRSTriple) (o : CRSOpenMsg) (slot : JucCRSSlot) :
-    (slot.verifyOpenStep F desc crs o).committer = slot.committer := by
-  rcases slot with ⟨sc, sr⟩
-  dsimp only [JucCRSSlot.verifyOpenStep]
-  cases sr with
-  | waiting | opened _ => rfl
-  | committed c => dsimp only; split_ifs <;> rfl
-
 /-! ### Joint-state hybrid protocol `jucCRSHybrid` and composed protocol `jucCRSProtocol` -/
 
 /-- `m`-session joint-state Dual-Mode DDH commitment hybrid protocol at fixed group description
 `desc`, sharing a single `fcrs` subroutine across all `m` sessions `j : Fin m` (single committer
-`0`, single receiver `1`, single static corruption set `C`). -/
+`0`, single receiver `1`, single static corruption set `C`). Each session arm delegates directly to
+`crsCommitHybridAt` on `(st j).toPair` and updates only slot `j`. -/
 @[expose] noncomputable def jucCRSHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) :
     Machine (partySpec 2 Unit CRSTriple)
@@ -302,43 +198,11 @@ theorem JucCRSSlot.verifyOpenStep_committer (F : PrimeOrderGroupFamily) (desc : 
   init := pure (JucCRSState.empty m)
   handle
     | .inl (i, req) => fun st =>
-      if i ∈ C then pure (none, st)
-      else if i = 0 then
-        let slot := st req.ssid
-        match req.input, slot.committer with
-        | .commit b, .idle => do
-          let crs? ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (0, ())
-          match crs? with
-          | some crs =>
-            let r ← ProbOracleComp.sample (F.sampleExp κ desc)
-            let r' := r % F.order desc
-            let c := dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b r'
-            return (none, Function.update st req.ssid
-              { slot with committer := .committed c { bit := b, rand := r' } })
-          | none => return (none, st)
-        | .openCom, .committed c o =>
-          pure (none, Function.update st req.ssid { slot with committer := .opened c o })
-        | _, _ => pure (none, st)
-      else
-        pure ((st req.ssid).receiverReply req.input, st)
-    | .inr ⟨j, .readCommit⟩ => fun st => pure ((st j).readCommitMsg, st)
-    | .inr ⟨j, .readOpen⟩ => fun st => pure ((st j).readOpenMsg, st)
-    | .inr ⟨j, .deliverCommit c⟩ => fun st =>
-      pure (.ack, Function.update st j ((st j).deliverCommitStep C c))
-    | .inr ⟨j, .deliverOpen o⟩ => fun st =>
-      let slot := st j
-      if (1 : Fin 2) ∈ C then pure (.ack, st)
-      else match slot.receiver with
-      | .committed _ =>
-        if slot.allowDeliverOpen C o then do
-          let crs? ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (1, ())
-          match crs? with
-          | some crs =>
-            let crs' := clampCRS (elemLenBound F desc) crs
-            pure (.ack, Function.update st j (slot.verifyOpenStep F desc crs' o))
-          | none => pure (.ack, st)
-        else pure (.ack, st)
-      | _ => pure (.ack, st)
+      (fun p => (p.1, Function.update st req.ssid (JucCRSSlot.ofPair p.2))) <$>
+        ((crsCommitHybridAt F desc κ C).handle (.inl (i, req.input))).run (st req.ssid).toPair
+    | .inr ⟨j, cq⟩ => fun st =>
+      (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
+        ((crsCommitHybridAt F desc κ C).handle (.inr cq)).run (st j).toPair
 
 /-- The `m`-session joint-state Dual-Mode DDH commitment hybrid protocol over parameter family
 `d : ℕ → F.Desc`, calling one shared `fcrs` subroutine across all `m` sessions. -/
@@ -360,59 +224,38 @@ UC emulation statement is proved here, tracked in #8377 and #5293). -/
 /-! ### Fixed-CRS multi-session execution machine -/
 
 /-- Parameterized fixed-CRS multi-session execution machine holding one shared word triple
-`crs : CRSTriple` across all `m` sessions and arbitrary per-commitment exponent sampler `sampleR`.
+`crs : CRSTriple` across all `m` sessions and an arbitrary per-commitment exponent sampler
+`sampleR`.
 
-Every activation clamps `crs` with `clampCRS (elemLenBound F desc)` and clamps commitment/opening
-replies via `readCommitMsgClamped` / `readOpenMsgClamped`, mirroring `fixedCRSMachineWith` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Core.lean` (#8377). Averaged over
-`crs ← crsSample F d κ` with `sampleR := F.sampleExp κ (d κ)`, its run distribution matches
-`corruptRouter C (jucCRSProtocol F d m κ C)` (`eval_exec_jucCRSProtocol_eq_fixedCRS`). -/
+Every per-session party or commitment-channel arm delegates directly to `fixedCRSMachineWith`
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Core.lean`) on `(st j).toPair`
+and updates only slot `j`, while shared-CRS queries are answered directly with
+`clampCRS (elemLenBound F desc) crs`. The `sampleR` parameter generality is retained for the
+hiding hybrid in #8377 (where `sampleR` is replaced by an ideal/uniform exponent sampler);
+averaged over `crs ← crsSample F d κ` with `sampleR := F.sampleExp κ (d κ)`, its run
+distribution matches `corruptRouter C (jucCRSProtocol F d m κ C)`
+(`eval_exec_jucCRSProtocol_eq_fixedCRS`). -/
 @[expose] noncomputable def jucFixedCRSMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (m : ℕ) (crs : CRSTriple) (C : Finset (Fin 2)) (sampleR : ProbComp ℕ) :
     Machine OracleSpec.empty (JucCRSExecSpec m) where
   State := JucCRSState m
   init := pure (JucCRSState.empty m)
-  handle q st :=
-    let B := elemLenBound F desc
-    let qOrd := F.order desc
-    let crs' := clampCRS B crs
-    match q with
-    | .inl (i, req) =>
-      if i ∈ C then pure (none, st)
-      else if i = 0 then
-        let slot := st req.ssid
-        match req.input, slot.committer with
-        | .commit b, .idle => do
-          let r ← ProbOracleComp.sample sampleR
-          let r' := r % qOrd
-          let c := dualModeCommit F desc crs' b r'
-          return (none, Function.update st req.ssid
-            { slot with committer := .committed c { bit := b, rand := r' } })
-        | .openCom, .committed c o =>
-          pure (none, Function.update st req.ssid { slot with committer := .opened c o })
-        | _, _ => pure (none, st)
-      else
-        pure ((st req.ssid).receiverReply req.input, st)
-    | .inr (.inl _) => pure (.inl none, st)
-    | .inr (.inr (.inl ⟨j, .readCommit⟩)) =>
-      pure (.inr (.inl ((st j).readCommitMsgClamped B)), st)
-    | .inr (.inr (.inl ⟨j, .readOpen⟩)) =>
-      pure (.inr (.inl ((st j).readOpenMsgClamped qOrd)), st)
-    | .inr (.inr (.inl ⟨j, .deliverCommit c⟩)) =>
-      pure (.inr (.inl .ack), Function.update st j ((st j).deliverCommitStep C c))
-    | .inr (.inr (.inl ⟨j, .deliverOpen o⟩)) =>
-      let slot := st j
-      if (1 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
-      else match slot.receiver with
-      | .committed _ =>
-        if slot.allowDeliverOpen C o then
-          pure (.inr (.inl .ack), Function.update st j (slot.verifyOpenStep F desc crs' o))
-        else pure (.inr (.inl .ack), st)
-      | _ => pure (.inr (.inl .ack), st)
-    | .inr (.inr (.inr (.inl (i, ())))) =>
+  handle
+    | .inl (i, req) => fun st =>
+      (fun p => (p.1, Function.update st req.ssid (JucCRSSlot.ofPair p.2))) <$>
+        ((fixedCRSMachineWith F desc crs C sampleR).handle (.inl (i, req.input))).run
+          (st req.ssid).toPair
+    | .inr (.inl _) => fun st => pure (.inl none, st)
+    | .inr (.inr (.inl ⟨j, cq⟩)) => fun st =>
+      (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
+        ((fixedCRSMachineWith F desc crs C sampleR).handle (.inr (.inr (.inl cq)))).run
+          (st j).toPair
+    | .inr (.inr (.inr (.inl (i, ())))) => fun st =>
+      let crs' := clampCRS (elemLenBound F desc) crs
       if i ∈ C then pure (.inr (.inr (.inl (some crs'))), st)
       else pure (.inr (.inr (.inl none)), st)
-    | .inr (.inr (.inr (.inr ()))) => pure (.inr (.inr (.inr crs')), st)
+    | .inr (.inr (.inr (.inr ()))) => fun st =>
+      pure (.inr (.inr (.inr (clampCRS (elemLenBound F desc) crs))), st)
 
 /-- Fixed-CRS multi-session execution machine at security parameter `κ` with exponent sampler
 `F.sampleExp κ desc`. -/
@@ -420,180 +263,5 @@ replies via `readCommitMsgClamped` / `readOpenMsgClamped`, mirroring `fixedCRSMa
     (crs : CRSTriple) (κ : ℕ) (C : Finset (Fin 2)) :
     Machine OracleSpec.empty (JucCRSExecSpec m) :=
   jucFixedCRSMachineWith F desc m crs C (F.sampleExp κ desc)
-
-/-! ### Per-session bridge to single-session `crsCommitHybridAt` -/
-
-private theorem update_slot_of_eq {m : ℕ} (st : JucCRSState m) (j : Fin m)
-    {sc : CommitterState CRSCommitMsg CRSOpenMsg} {sr : CRSReceiverState}
-    (hc : (st j).committer = sc) (hr : (st j).receiver = sr) :
-    Function.update st j ⟨sc, sr⟩ = st := by
-  rw [← hc, ← hr]
-  exact Function.update_eq_self j st
-
-/-- Exact per-session party-input bridge: on `.inl (i, ⟨j, inp⟩)`, `jucCRSHybridAt` executes the
-exact single-session transition of `crsCommitHybridAt` on slot `st j` and updates only slot `j`. -/
-theorem jucCRSHybridAt_handle_inl_eq_crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (j : Fin m) (inp : CommitmentInput)
-    (st : JucCRSState m) :
-    ((jucCRSHybridAt F desc m κ C).handle (.inl (i, ⟨j, inp⟩))).run st =
-      (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
-        ((crsCommitHybridAt F desc κ C).handle (.inl (i, inp))).run (st j).toPair := by
-  dsimp only [jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, StateT.run]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, map_pure, JucCRSSlot.ofPair, Function.update_eq_self]
-  · simp only [hi, ↓reduceIte]
-    by_cases hi0 : i = 0
-    · simp only [hi0, ↓reduceIte]
-      cases inp with
-      | commit b =>
-        cases hcomm : (st j).committer with
-        | idle =>
-          dsimp only
-          rw [map_eq_pure_bind, bind_assoc]
-          refine congrArg _ (funext fun crs? => ?_)
-          cases crs? with
-          | none =>
-            simp only [pure_bind, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm rfl]
-          | some crs =>
-            dsimp only
-            rw [bind_assoc]
-            refine congrArg _ (funext fun r => ?_)
-            simp only [pure_bind, JucCRSSlot.ofPair]
-        | committed _ _ | opened _ _ =>
-          simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm rfl]
-      | openCom =>
-        cases hcomm : (st j).committer with
-        | idle | opened _ _ =>
-          simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm rfl]
-        | committed c o => simp only [map_pure, JucCRSSlot.ofPair]
-      | query =>
-        simp only [map_pure, JucCRSSlot.ofPair, Function.update_eq_self]
-    · simp only [hi0, ↓reduceIte]
-      cases inp with
-      | commit _ | openCom =>
-        simp only [JucCRSSlot.receiverReply, map_pure, JucCRSSlot.ofPair, Function.update_eq_self]
-      | query =>
-        dsimp only [JucCRSSlot.receiverReply]
-        cases hrec : (st j).receiver <;>
-          simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j rfl hrec]
-
-private theorem jucCRSHybridAt_deliverOpen_query_eq (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {m : ℕ} (j : Fin m) (o : CRSOpenMsg) (st : JucCRSState m) (c : CRSCommitMsg)
-    (hrec : (st j).receiver = CRSReceiverState.committed c) :
-    (do
-      let crs? ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (1, ())
-      match crs? with
-      | some crs =>
-        pure ((PlainNetR.ack : CRSCommitNetR), Function.update st j
-          ((st j).verifyOpenStep F desc (clampCRS (elemLenBound F desc) crs) o))
-      | none => pure ((PlainNetR.ack : CRSCommitNetR), st)) =
-    (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
-      (do
-        let crs? ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (1, ())
-        match crs? with
-        | some crs =>
-          if dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c o then
-            pure ((PlainNetR.ack : CRSCommitNetR),
-              ((st j).committer, CRSReceiverState.opened o.bit))
-          else
-            pure ((PlainNetR.ack : CRSCommitNetR),
-              ((st j).committer, CRSReceiverState.committed c))
-        | none =>
-          pure ((PlainNetR.ack : CRSCommitNetR),
-            ((st j).committer, CRSReceiverState.committed c))) := by
-  rw [map_eq_pure_bind, bind_assoc]
-  refine congrArg _ (funext fun crs? => ?_)
-  cases crs? with
-  | none => simp only [pure_bind, JucCRSSlot.ofPair, update_slot_of_eq st j rfl hrec]
-  | some crs =>
-    dsimp only [JucCRSSlot.verifyOpenStep]
-    rw [hrec]
-    dsimp only
-    by_cases hv : dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c o = true
-    · simp only [hv, ↓reduceIte, pure_bind, JucCRSSlot.ofPair]
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, pure_bind, JucCRSSlot.ofPair,
-        update_slot_of_eq st j rfl hrec, Function.update_eq_self]
-
-private theorem jucCRSHybridAt_handle_deliverOpen_eq (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (j : Fin m) (o : CRSOpenMsg) (st : JucCRSState m) :
-    ((jucCRSHybridAt F desc m κ C).handle (.inr ⟨j, .deliverOpen o⟩)).run st =
-      (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
-        ((crsCommitHybridAt F desc κ C).handle (.inr (.deliverOpen o))).run (st j).toPair := by
-  dsimp only [jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, StateT.run]
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte, map_pure, JucCRSSlot.ofPair, Function.update_eq_self]
-  · simp only [h1, ↓reduceIte]
-    cases hrec : (st j).receiver with
-    | waiting | opened _ =>
-      simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j rfl hrec]
-    | committed c =>
-      have hstep := jucCRSHybridAt_deliverOpen_query_eq F desc j o st c hrec
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · have hL : (st j).allowDeliverOpen C o = true := by
-          simp only [JucCRSSlot.allowDeliverOpen, h0, decide_true, Bool.true_or]
-        simp only [hL, h0, decide_true, Bool.true_or, ↓reduceIte]
-        exact hstep
-      · obtain ⟨sc, hcomm⟩ : ∃ sc, (st j).committer = sc := ⟨_, rfl⟩
-        cases sc with
-        | idle | committed _ _ =>
-          have hL : (st j).allowDeliverOpen C o = false := by
-            simp only [JucCRSSlot.allowDeliverOpen, h0, decide_false, hcomm, Bool.or_self]
-          simp only [hL, h0, decide_false, hcomm, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-            map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm hrec]
-        | opened c0 o0 =>
-          by_cases hoo : o = o0
-          · subst hoo
-            have hL : (st j).allowDeliverOpen C o = true := by
-              simp only [JucCRSSlot.allowDeliverOpen, hcomm, decide_true, Bool.or_true]
-            simp only [hL, hcomm, decide_true, Bool.or_true, ↓reduceIte]
-            rw [← hcomm]
-            exact hstep
-          · have hL : (st j).allowDeliverOpen C o = false := by
-              simp only [JucCRSSlot.allowDeliverOpen, h0, decide_false, hcomm, hoo, Bool.or_self]
-            simp only [hL, h0, decide_false, hcomm, hoo, Bool.false_or, Bool.false_eq_true,
-              ↓reduceIte, map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm hrec]
-
-/-- Exact per-session channel-query bridge: on `.inr ⟨j, cq⟩`, `jucCRSHybridAt` executes the exact
-single-session transition of `crsCommitHybridAt` on slot `st j` and updates only slot `j`. -/
-theorem jucCRSHybridAt_handle_inr_eq_crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (j : Fin m) (cq : CRSCommitNetQ) (st : JucCRSState m) :
-    ((jucCRSHybridAt F desc m κ C).handle (.inr ⟨j, cq⟩)).run st =
-      (fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))) <$>
-        ((crsCommitHybridAt F desc κ C).handle (.inr cq)).run (st j).toPair := by
-  cases cq with
-  | readCommit =>
-    dsimp only [jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.readCommitMsg,
-      StateT.run]
-    cases hcomm : (st j).committer <;>
-      simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm rfl]
-  | readOpen =>
-    dsimp only [jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.readOpenMsg,
-      StateT.run]
-    cases hcomm : (st j).committer <;>
-      simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm rfl]
-  | deliverCommit c =>
-    dsimp only [jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.deliverCommitStep,
-      StateT.run]
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte, map_pure, JucCRSSlot.ofPair]
-    · simp only [h1, ↓reduceIte]
-      cases hrec : (st j).receiver with
-      | committed _ | opened _ =>
-        simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j rfl hrec]
-        rw [Function.update_eq_self]
-      | waiting =>
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte, map_pure, JucCRSSlot.ofPair]
-        · simp only [h0, ↓reduceIte]
-          cases hcomm : (st j).committer with
-          | idle =>
-            simp only [map_pure, JucCRSSlot.ofPair, update_slot_of_eq st j hcomm hrec]
-            rw [Function.update_eq_self]
-          | committed c' _ | opened c' _ =>
-            by_cases hcc : c = c'
-            · simp only [hcc, ↓reduceIte, map_pure, JucCRSSlot.ofPair, ← hcomm]
-            · simp only [hcc, ↓reduceIte, map_pure, JucCRSSlot.ofPair,
-                update_slot_of_eq st j hcomm hrec, Function.update_eq_self]
-  | deliverOpen o => exact jucCRSHybridAt_handle_deliverOpen_eq F desc κ C j o st
 
 end Cslib.Crypto.Protocols.UC.JointStateCRS

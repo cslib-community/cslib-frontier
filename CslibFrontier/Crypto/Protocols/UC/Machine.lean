@@ -222,6 +222,16 @@ theorem closeEval_comp_handle (A : Machine J E) (P : Machine OracleSpec.empty J)
 theorem mem_support_closeEval_pure {a x : α} :
     x ∈ (closeEval (pure a)).support ↔ x = a := by erw [closeEval_pure, PMF.mem_support_pure_iff]
 
+/-- Pure step simulation under state projection `represent` and invariant `inv`. -/
+theorem closeEval_pure_step {State State' : Type} {represent : State → State'}
+    {inv : State → Prop} {a : α} {s' : State} {t' : State'}
+    (hinv : inv s') (hrep : represent s' = t') :
+    (∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s) ∧
+      (PMF.pure (a, s')).map (fun (x, s) => (x, represent s)) =
+        closeEval (pure (a, t')) := by
+  simp only [closeEval_pure, PMF.pure_map, hrep]
+  exact ⟨fun _ _ hp => by rw [PMF.mem_support_pure_iff] at hp; cases hp; exact hinv, trivial⟩
+
 /-- Support of `closeEval (p >>= next)`. -/
 theorem mem_support_closeEval_bind {p : ProbOracleComp OracleSpec.empty α}
     {next : α → ProbOracleComp OracleSpec.empty β} {y : β} :
