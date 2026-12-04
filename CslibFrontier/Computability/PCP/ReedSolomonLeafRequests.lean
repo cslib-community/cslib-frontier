@@ -94,15 +94,7 @@ theorem reedSolomonLeafPointWords_of_basis {M : Type*} [AddCommGroup M] [Module 
     min_eq_left hk, htake, BitString.enumList_eq_map_ofFn, List.map_map]
   apply List.map_congr_left
   intro mask _
-  rw [Function.comp_apply, BitString.listXorSelected_eq_ofFn_sum,
-    BinaryField.basisEquivBits_symm_apply, BinaryField.ofBits]
-  congr 1
-  change (∑ i, if mask i then BinaryField.basisEquivBits B (b i).val else 0) =
-    BinaryField.basisEquivBits B (L.subtype (∑ i, BitString.bitEquiv.symm (mask i) • b i))
-  rw [map_sum, map_sum]
-  apply Finset.sum_congr rfl
-  intro i _
-  cases mask i <;> simp [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true]
+  exact BinaryField.listXorSelected_basisEquivBits B b mask
 
 /-- Route one oracle reply to a point of the Reed–Solomon leaf. -/
 structure ReedSolomonLeafRoutingRow where
