@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import CslibFrontier.Computability.WordRAM.SymbolicExec
--- The composition proof unfolds the sweep's initial state, upstream table and pair encoding.
-import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 
 /-!
 # The native graph pair sweep initializes its own indexed table
@@ -20,8 +18,8 @@ consumer sweep then replaces each table cell with the newest junction's onward
 incidence and writes the pair endpoints. Both phases form one fixed native program.
 
 * `Initialize.memory`: the startup writes the exact table and preserves all other memory.
-* `initializedCode_pairs`: the complete pair generator takes
-  `6 * wireCount + 21 * count + 4` ticks and emits the exact indexed pair words.
+* `initializedCode_pairs_terminal`: the complete pair generator takes
+  `6 * wireCount + 21 * count + 4` ticks and produces the final wire table and indexed pairs.
 -/
 
 public section
@@ -261,19 +259,5 @@ theorem initializedCode_pairs_terminal (w : ℕ) (L : Layout) (m : ℕ → ℕ) 
   · change b.mem _ = _
     exact (final_pairs L y.mem hsep hwires' htab i j).trans
       (pairWords_congr L m y.mem hsep hs _ i.isLt _)
-
-/-- The native graph-pair phase takes linear time and needs only the original ordered consumer
-words. The initial upstream table is written by the same program. -/
-theorem initializedCode_pairs (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
-    (hfit : Fits w (L.endBound + 2))
-    (hwires : ∀ k < L.count, m (L.useBase + 2 * k) < L.wireCount) :
-    ∃ result : Data 16, Exec w initializedCode (initializedData L m) result
-      (6 * L.wireCount + 21 * L.count + 4) ∧
-      (∀ a < L.tableBase, result.mem a = m a) ∧
-      ∀ (i : Fin L.count) (j : Fin 4),
-        result.mem (L.pairBase + 4 * i.val + j.val) = pairWords L m i.val j := by
-  obtain ⟨result, hx, hsource, _, hpairs⟩ :=
-    initializedCode_pairs_terminal w L m hsep hfit hwires
-  exact ⟨result, hx, hsource, hpairs⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

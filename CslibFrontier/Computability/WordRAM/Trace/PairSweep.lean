@@ -173,15 +173,15 @@ structure Layout where
   count : ℕ
 
 /-- The three native regions occur in order without overlap. -/
-def Layout.Separated (L : Layout) : Prop :=
+@[expose] def Layout.Separated (L : Layout) : Prop :=
   L.useBase + 2 * L.count ≤ L.tableBase ∧ L.tableBase + L.wireCount ≤ L.pairBase
 
 /-- Simultaneously bound the native addresses and all raw incidence slot indices. -/
-def Layout.endBound (L : Layout) : ℕ :=
+@[expose] def Layout.endBound (L : Layout) : ℕ :=
   max (L.pairBase + 4 * L.count) (3 * (L.wireCount + L.count))
 
 /-- Initial cursor values for the raw argument/output consumer sweep. -/
-def initial (L : Layout) (m : ℕ → ℕ) : Data 10 :=
+@[expose] def initial (L : Layout) (m : ℕ → ℕ) : Data 10 :=
   ⟨![L.useBase, L.pairBase, L.tableBase, 3 * L.wireCount, L.count, 1, 0, 0, 0, 0], m⟩
 
 /-- Physical register and memory state after a prefix of the ordered consumers. -/
@@ -265,7 +265,7 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
 
 /-- In the ordered consumer graph, this is the raw output incidence of the wire or its
 most recent junction strictly before the given consumer index. -/
-def upstream (L : Layout) (m : ℕ → ℕ) (wire : ℕ) : ℕ → ℕ
+@[expose] def upstream (L : Layout) (m : ℕ → ℕ) (wire : ℕ) : ℕ → ℕ
   | 0 => 3 * wire + 2
   | k + 1 =>
     if m (L.useBase + 2 * k) = wire then 3 * (L.wireCount + k) + 2 else upstream L m wire k
@@ -304,7 +304,7 @@ theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
       exact ih (by omega)
 
 /-- The two pairs of the new junction, serialized in feed-then-deliver order. -/
-def pairWords (L : Layout) (m : ℕ → ℕ) (k : ℕ) : Fin 4 → ℕ :=
+@[expose] def pairWords (L : Layout) (m : ℕ → ℕ) (k : ℕ) : Fin 4 → ℕ :=
   let vertex := L.wireCount + k
   ![upstream L m (m (L.useBase + 2 * k)) k, 3 * vertex, 3 * vertex + 1,
     m (L.useBase + 2 * k + 1)]
