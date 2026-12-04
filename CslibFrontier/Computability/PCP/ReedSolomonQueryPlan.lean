@@ -103,6 +103,15 @@ variable [FiniteDimensional (ZMod 2) F]
   letI := Fintype.ofFinite plan.domain
   Finset.univ.biUnion fun z => (plan.source z).toFinset
 
+/-- A source address of any leaf point belongs to the plan's query set. -/
+theorem mem_addresses_of_source_eq_some (plan : ReedSolomonQueryPlan F Addr)
+    {z : plan.domain} {a : Addr} (h : plan.source z = some a) : a ∈ plan.addresses := by
+  classical
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite plan.domain
+  unfold addresses
+  exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [h]⟩
+
 /-- At most one source per leaf coordinate and at most 64 coordinates. -/
 theorem card_addresses_le (plan : ReedSolomonQueryPlan F Addr) : plan.addresses.card ≤ 64 := by
   classical
@@ -127,12 +136,8 @@ theorem word_eq_of_eqOn_addresses (plan : ReedSolomonQueryPlan F Addr) {a b : Ad
   cases hz : plan.source z with
   | none => rfl
   | some addr =>
-    have ha : addr ∈ plan.addresses := by
-      let : Finite F := Module.finite_of_finite (ZMod 2)
-      let := Fintype.ofFinite plan.domain
-      unfold addresses
-      exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [hz]⟩
-    simpa only [hz, Option.map_some, Option.getD_some] using h ha
+    simpa only [hz, Option.map_some, Option.getD_some] using
+      h (plan.mem_addresses_of_source_eq_some hz)
 
 end ReedSolomonQueryPlan
 

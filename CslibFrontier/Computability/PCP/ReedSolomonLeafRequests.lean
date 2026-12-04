@@ -73,8 +73,7 @@ enc_structure enc : ReedSolomonLeafRequestPlan where
 private def assemble (p : ReedSolomonLeafRequestPlan) (replies : List (List Bool)) :
     List (List Bool × List Bool) :=
   p.rows.map fun row =>
-    (row.point,
-      ((([] :: replies).getD row.replyIndex []) ++ List.replicate p.width false).take p.width)
+    (row.point, BitString.listRow p.width 0 (([] :: replies).getD row.replyIndex []))
 
 /-- Issue each listed request once and return the point/value pairs in row order, using at most
 the first `width` bits of each reply. Short replies are padded with zeros. An index of zero
@@ -101,7 +100,7 @@ theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool →
         (row.point, List.ofFn (BitString.ofList p.width
           (([] :: p.requests.map reply).getD row.replyIndex [])))) := by
   simp only [read, ProbOracleComp.run_map, ProbOracleComp.run_mapM, ProbOracleComp.run_query,
-    map_pure, List.mapM_pure, assemble, ← BitString.ofFn_ofList_eq_take]
+    map_pure, List.mapM_pure, assemble, BitString.listRow_zero]
   congr 1
   apply List.map_congr_left
   rintro ⟨point, index⟩ _
@@ -123,17 +122,14 @@ private theorem polyTime_assemble :
     fun_prop
   have hstep : ComputableInPolyTime
       (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-        (x.2.point, ((([] :: x.1.2).getD x.2.replyIndex []) ++
-          List.replicate x.1.1.width false).take x.1.1.width))
+        (x.2.point, BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex [])))
       (encProd input row) (encProd encBits encBits) := by
     have hrow := ComputableInPolyTime.snd input row
     have hget := ComputableInPolyTime.listGetDWithInput
       (encIn := encProd input row) (encA := encBits) (list := fun x => [] :: x.1.2)
       (by dsimp [input, row]; fun_prop) (ReedSolomonLeafRoutingRow.enc_replyIndex_polyTime hrow) []
     exact (ReedSolomonLeafRoutingRow.enc_point_polyTime hrow).prod
-      (ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsAppend hget
-          ((ComputableInPolyTime.bitsReplicate false).comp hwidth)) hwidth)
+      (ComputableInPolyTime.bitsRowWithInput hwidth (.const 0) hget)
   exact ComputableInPolyTime.mapWith hstep .id' (by dsimp [input, row]; fun_prop)
 
 /-- Collecting a supplied encoded plan's replies and assembling the leaf word is strict oracle
@@ -202,11 +198,8 @@ theorem run_read_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
   cases h : plan.source z with
   | none => simp [ReedSolomonQueryPlan.word, h, ← hbits]
   | some a =>
-    have ha : a ∈ plan.addresses.toList := by
-      let : Finite F := Module.finite_of_finite (ZMod 2)
-      let := Fintype.ofFinite plan.domain
-      rw [Finset.mem_toList]
-      exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [h]⟩
+    have ha : a ∈ plan.addresses.toList :=
+      Finset.mem_toList.mpr (plan.mem_addresses_of_source_eq_some h)
     simp [ReedSolomonQueryPlan.word, h, List.getD_eq_getElem?_getD,
       List.getElem?_idxOf ha, hbits]
 
