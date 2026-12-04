@@ -579,19 +579,12 @@ private theorem zkSpend_step_noteOk_and_st_bounds
     (hsigVerifyBound : ∀ n pk msg sig, S.verify pk msg sig = true →
       sig.length ≤ sigVerifyBound n (pk.length + msg.length))
     {cr dr n pkInitLen ctxInitLen initStLen initRound nf0 open0 com0 sig0 bal0 ref0
-      roundIdx idx bal ref refund tPrime debit : ℕ}
-    {ck pk ctx nf r noteSig nfPrime rPrime pi st choiceSt respSt sig : List Bool}
+      roundIdx idx refund tPrime debit : ℕ}
+    {ck pk ctx nfPrime rPrime pi st choiceSt respSt sig : List Bool}
+    {note : ClientNote (List Bool) (List Bool) (List Bool) (List Bool)}
     (hpk : pk.length = pkInitLen) (hctx : ctx.length = ctxInitLen)
-    (hnf : nf.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-      initRound nf0 open0 com0 sig0 bal0 ref0).nfCap)
-    (hbal : (encNat bal).length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).balCap)
-    (hopen : r.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
-      initRound nf0 open0 com0 sig0 bal0 ref0).openCap)
-    (href : (encNat ref).length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).refCap)
-    (hnoteSig : noteSig.length ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen
-      initStLen initRound nf0 open0 com0 sig0 bal0 ref0).sigCap)
+    (hnote : (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
+      initRound nf0 open0 com0 sig0 bal0 ref0).NoteOk note)
     (hnfP : nfPrime ∈ (ProbComp.eval (nfGen n)).support)
     (hrP : rPrime ∈ (ProbComp.eval (Com.openSample n)).support)
     (htP_lt : tPrime < bound n) (hdeb_lt : debit < bound n) (href_lt : refund < bound n)
@@ -600,15 +593,15 @@ private theorem zkSpend_step_noteOk_and_st_bounds
     (hround : roundIdx ≤ (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
       initRound nf0 open0 com0 sig0 bal0 ref0).roundMax)
     (hqpi : some pi ∈ (queryProofWord proofBound n ck
-      (.spend ⟨pk, ctx, nf, debit,
+      (.spend ⟨pk, ctx, note.nf, debit,
         Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime⟩)
-      (.spend ⟨bal, r, ref, noteSig, nfPrime, tPrime, rPrime⟩)).support)
+      (.spend ⟨note.bal, note.r, note.ref, note.sig, nfPrime, tPrime, rPrime⟩)).support)
     (hst : st.length ≤ initStLen + idx *
       (zkLoopCaps (W.toConsts cr dr) n ck.length pkInitLen ctxInitLen initStLen
         initRound nf0 open0 com0 sig0 bal0 ref0).stepMax)
     (hchg : choiceSt.length ≤ st.length + W.cg * (n + roundIdx + 1) ^ W.dg)
     (hfin : respSt.length ≤ choiceSt.length +
-      W.cg * (n + roundIdx + nf.length + (encNat debit).length +
+      W.cg * (n + roundIdx + note.nf.length + (encNat debit).length +
         (Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime).length +
         pi.length + 1) ^ W.dg) :
     let k := W.toConsts cr dr
@@ -622,11 +615,7 @@ private theorem zkSpend_step_noteOk_and_st_bounds
     nf0 open0 com0 sig0 bal0 ref0
   let cPrime := Com.eval n ck (encCommitMsg ⟨nfPrime, ctx, tPrime⟩) rPrime
   let tagWord := tag n cPrime refund
-  have hnf_c : nf.length ≤ caps.nfCap := hnf
-  have hbal_c : (encNat bal).length ≤ caps.balCap := hbal
-  have hopen_c : r.length ≤ caps.openCap := hopen
-  have href_c : (encNat ref).length ≤ caps.refCap := href
-  have hnoteSig_c : noteSig.length ≤ caps.sigCap := hnoteSig
+  obtain ⟨hnf_c, hbal_c, hopen_c, -, href_c, hnoteSig_c⟩ : caps.NoteOk note := hnote
   have hround_c : roundIdx ≤ caps.roundMax := hround
   have hst_c : st.length ≤ initStLen + idx * caps.stepMax := hst
   have hnfP_raw := W.hnfLen n nfPrime hnfP
@@ -675,11 +664,11 @@ private theorem zkSpend_step_noteOk_and_st_bounds
   have hnfL_le : W.cnf * (n + 1) ^ W.dnf ≤ caps.nfCap := le_max_right _ _
   have hopenL_le : W.copen * (n + 1) ^ W.dopen ≤ caps.openCap := le_max_right _ _
   let q : ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
-    ⟨.spend ⟨pk, ctx, nf, debit, cPrime⟩,
-      .spend ⟨bal, r, ref, noteSig, nfPrime, tPrime, rPrime⟩⟩
+    ⟨.spend ⟨pk, ctx, note.nf, debit, cPrime⟩,
+      .spend ⟨note.bal, note.r, note.ref, note.sig, nfPrime, tPrime, rPrime⟩⟩
   have hq : (encProofQuery q).length ≤ caps.qMax := by
-    have hq0 := length_encProofQuery_le pk ctx nf debit cPrime bal r ref noteSig
-      nfPrime tPrime rPrime
+    have hq0 := length_encProofQuery_le pk ctx note.nf debit cPrime note.bal note.r note.ref
+      note.sig nfPrime tPrime rPrime
     have hq_def : caps.qMax = zkQMax pkInitLen ctxInitLen caps.nfCap
         (W.cb * (n + 1) ^ W.db) caps.comCap caps.balCap caps.openCap caps.refCap caps.sigCap
         (W.cnf * (n + 1) ^ W.dnf) (W.copen * (n + 1) ^ W.dopen) := rfl
@@ -855,8 +844,7 @@ private theorem isOraclePPTOn_runChalLoopWord
           have hj_le : cs.j ≤ (caps a).roundMax :=
             hj.le.trans (Nat.add_le_add_left (hi.le.trans (hcLen a.n)) _)
           obtain ⟨hnoteNext, hst'⟩ := zkSpend_step_noteOk_and_st_bounds W hsigVerifyBound
-            (congrArg List.length hpk) (congrArg List.length hctx)
-            hnote.nf hnote.bal hnote.opening hnote.refund hnote.sig
+            (congrArg List.length hpk) (congrArg List.length hctx) hnote
             (by simpa using hnfP) (by simpa using hrP) htP_lt hdeb_lt href_lt hver hj_le hpi? hst
             (W.hchgGrow a.n cs.j cs.st rawChoice (by simpa using hrawChoice))
             (W.hfinChgGrow a.n cs.j choice.st cs.noteAct.nf
@@ -915,7 +903,7 @@ private theorem run_chalLoopIterate_none
   rw [hnone]
   simp [ProbOracleComp.run_pure, ProbComp.eval_pure]
 
-private theorem bind_queryProofWord_spend_congr {State : Type}
+private theorem bind_zkSpendAfterOpen_congr {State : Type}
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
     (proofBound : ℕ → ℕ → ℕ)
@@ -926,24 +914,22 @@ private theorem bind_queryProofWord_spend_congr {State : Type}
       pi ∈ (ProbComp.eval (sys.simulate n ck stmtWord)).support →
         pi.length ≤ proofBound n (ck.length + stmtWord.length))
     (hproofMono : ∀ n L₁ L₂, L₁ ≤ L₂ → proofBound n L₁ ≤ proofBound n L₂)
-    (isReal : Bool) (n : ℕ) (ck pk cPrime : List Bool)
-    (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
-    (wit : ProofWitness (List Bool) (List Bool) (List Bool))
+    (isReal : Bool) (n : ℕ) (ck : List Bool)
+    (stmt : SpendStmt (List Bool) (List Bool) (List Bool) (List Bool))
+    (wit : SpendWit (List Bool) (List Bool) (List Bool))
     (finComp : List Bool → ProbComp (List Bool))
-    (mkWord : SpendResp (List Bool) (List Bool) → State)
+    (mkNext : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) → List Bool → State)
     (stepWord : Option State → WordOracleComp Unit (Option State))
     (tailWord : Option State → WordOracleComp Unit Bool)
     (rem' : ℕ)
-    (typedCont : SpendResp (List Bool) (List Bool) →
+    (typedCont : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) → List Bool →
       ProbOracleComp (ProofSpec (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
         (List Bool) (List Bool)) Bool)
-    (hokWord : ∀ rawResp,
-      let resp := spendRespDecoder.decode rawResp
-      (resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig) = true →
+    (hokWord : ∀ note st,
       ProbComp.eval (ProbOracleComp.run
-        (OracleComp.iterate rem' stepWord (some (mkWord resp)) >>= tailWord)
+        (OracleComp.iterate rem' stepWord (some (mkNext note st)) >>= tailWord)
         (proofWordOracle Com tag S bound sys isReal n ck)) =
-      ProbComp.eval ((typedCont resp).run
+      ProbComp.eval ((typedCont note st).run
         (if isReal then
           realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
             (sys.prover n) ck
@@ -954,18 +940,7 @@ private theorem bind_queryProofWord_spend_congr {State : Type}
       (OracleComp.iterate rem' stepWord none >>= tailWord)
       (proofWordOracle Com tag S bound sys isReal n ck)) = PMF.pure false) :
     ProbComp.eval (ProbOracleComp.run
-      ((do
-        let pi? ← queryProofWord proofBound n ck stmt wit
-        match pi? with
-        | none => return none
-        | some pi => do
-          let rawResp ← ProbOracleComp.sample (finComp pi)
-          let resp := spendRespDecoder.decode rawResp
-          if !(resp.refund < bound n &&
-              S.verify pk (tag n cPrime resp.refund) resp.sig) then
-            return none
-          else
-            return some (mkWord resp)) >>= fun res? =>
+      (zkSpendAfterOpen tag S bound proofBound n ck stmt wit finComp mkNext >>= fun res? =>
         OracleComp.iterate rem' stepWord res? >>= tailWord)
       (proofWordOracle Com tag S bound sys isReal n ck)) =
     PMF.bind
@@ -974,17 +949,18 @@ private theorem bind_queryProofWord_spend_congr {State : Type}
           (sys.prover n) ck
       else
         simProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
-          (sys.prover n) ck) ⟨stmt, wit⟩))
+          (sys.prover n) ck) ⟨.spend stmt, .spend wit⟩))
       (fun pi? => ProbComp.eval
         ((match pi? with
           | none => pure false
           | some pi => do
             let resp ← ProbOracleComp.sample (spendRespDecoder.decode <$> finComp pi)
             if !(resp.refund < bound n &&
-                (S.toScheme n).verify pk (tag n cPrime resp.refund) resp.sig) then
+                (S.toScheme n).verify stmt.pk (tag n stmt.cPrime resp.refund) resp.sig) then
               pure false
             else
-              typedCont resp).run
+              typedCont ⟨wit.nfPrime, wit.tPrime, wit.rPrime, stmt.cPrime, resp.refund, resp.sig⟩
+                resp.st).run
           (if isReal then
             realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
               (sys.prover n) ck
@@ -994,7 +970,7 @@ private theorem bind_queryProofWord_spend_congr {State : Type}
   conv_lhs =>
     rw [ProbOracleComp.run_bind, ProbComp.eval_bind]
     arg 1
-    rw [ProbOracleComp.run_bind, ProbComp.eval_bind]
+    rw [zkSpendAfterOpen, ProbOracleComp.run_bind, ProbComp.eval_bind]
   conv_lhs => rw [PMF.bind_bind]
   rw [run_queryProofWord_proofWordOracle Com tag S bound sys proofBound
     hproofBoundP hproofBoundS hproofMono]
@@ -1008,12 +984,13 @@ private theorem bind_queryProofWord_spend_congr {State : Type}
       ProbComp.eval_map, PMF.bind_bind, PMF.bind_map, Function.comp_def]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawResp _ => ?_
     let resp := spendRespDecoder.decode rawResp
-    by_cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig
+    by_cases hok : resp.refund < bound n &&
+        S.verify stmt.pk (tag n stmt.cPrime resp.refund) resp.sig
     · dsimp only [resp] at hok ⊢
       simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
       rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-      exact hokWord rawResp hok
+      exact hokWord _ _
     · dsimp only [resp] at hok ⊢
       simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
         ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
@@ -1079,11 +1056,6 @@ private theorem run_chalLoopIterate_eq
         ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, PMF.bind_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
-      let cPrime := (Com.openingCommitment n).eval ck ⟨nfPrime, ctx,
-        noteAct.bal + noteAct.ref - choice.debit⟩ rPrime
-      have hcEq : Com.eval n ck (encCommitMsg ⟨nfPrime, ctx,
-          noteAct.bal + noteAct.ref - (challengeChoiceDecoder.decode rawChoice).debit⟩)
-          rPrime = cPrime := rfl
       conv_rhs =>
         rw [ProbOracleComp.run_query,
           show (adv.toTyped (preRounds n) (challengeSpends n) n).finalizeChallenge
@@ -1093,37 +1065,23 @@ private theorem run_chalLoopIterate_eq
                 adv.finalizeChallenge n (challengeSpends n - (rem' + 1)) st nf d c' pi from rfl]
         dsimp only
       conv_lhs =>
-        dsimp only [chalStepAfterOpen, zkSpendAfterOpen]
-        simp only [← ProbComp.eval_bind, ← ProbOracleComp.run_bind, hcEq]
-      refine (bind_queryProofWord_spend_congr Com tag S bound sys proofBound
-        hproofBoundP hproofBoundS hproofMono isReal n ck pk cPrime
-        (.spend ⟨pk, ctx, noteAct.nf, choice.debit, cPrime⟩)
-        (.spend ⟨noteAct.bal, noteAct.r, noteAct.ref, noteAct.sig, nfPrime,
-          noteAct.bal + noteAct.ref - choice.debit, rPrime⟩)
-        (fun pi => adv.finalizeChallenge n (challengeSpends n - (rem' + 1)) choice.st
-          noteAct.nf choice.debit cPrime pi)
-        (fun resp => ⟨pk, ctx, ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, rPrime,
-          cPrime, resp.refund, resp.sig⟩,
-          balOther + refOther - choice.debit, resp.refund, resp.st,
-          challengeSpends n - (rem' + 1) + 1⟩)
+        dsimp only [chalStepAfterOpen]
+        simp only [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
+      refine (bind_zkSpendAfterOpen_congr Com tag S bound sys proofBound
+        hproofBoundP hproofBoundS hproofMono isReal n ck _ _ _ _
         (chalLoopStepWord Com nfGen tag S bound proofBound adv n ck)
         (fun res? => match res? with
           | none => return false
           | some cs => ProbOracleComp.sample (adv.guess n cs.st))
         rem'
-        (fun resp =>
+        (fun note st =>
           challengeLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
             (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true rem'
-            (Nat.le_of_succ_le hrem)
-            ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, rPrime, cPrime,
-              resp.refund, resp.sig⟩
-            (balOther + refOther - choice.debit) resp.refund resp.st)
-        (fun rawResp _ => by
+            (Nat.le_of_succ_le hrem) note (balOther + refOther - choice.debit) note.ref st)
+        (fun note st' => by
           have hsub : challengeSpends n - (rem' + 1) + 1 = challengeSpends n - rem' := by omega
-          let resp := spendRespDecoder.decode rawResp
           rw [hsub]
-          exact ih (by omega) ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, rPrime, cPrime,
-            resp.refund, resp.sig⟩ (balOther + refOther - choice.debit) resp.refund resp.st)
+          exact ih (by omega) note _ _ st')
         (run_chalLoopIterate_none Com nfGen tag S bound proofBound adv n ck rem' _)).trans ?_
       congr 1; funext pi?; cases pi? <;> rfl
     · dsimp only [choice] at hadm ⊢
@@ -1386,8 +1344,7 @@ private theorem isOraclePPTOn_runPreAndChalLoopWord
           have hi_le : ps.i ≤ (caps a).roundMax :=
             hiEq.le.trans (Nat.add_le_add_left (hi.le.trans (hrLen a.n)) _)
           obtain ⟨hnoteU, hst'⟩ := zkSpend_step_noteOk_and_st_bounds W hsigVerifyBound
-            (congrArg List.length hpk) (congrArg List.length hctx)
-            hnoteSel.nf hnoteSel.bal hnoteSel.opening hnoteSel.refund hnoteSel.sig
+            (congrArg List.length hpk) (congrArg List.length hctx) hnoteSel
             (by simpa using hnfP) (by simpa using hrP) htP_lt hdeb_lt href_lt hver hi_le hpi? hst
             (W.hpreGrow a.n ps.i ps.st rawChoice (by simpa using hrawChoice))
             (W.hfinPreGrow a.n ps.i choice.st noteSel.nf choice.debit _ pi rawResp hrawR)
@@ -1522,14 +1479,6 @@ private theorem run_preLoopIterate_eq
         ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, PMF.bind_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
-      let cPrime := (Com.openingCommitment n).eval ck
-        ⟨nfPrime, ctx, noteSel.bal + noteSel.ref - choice.debit⟩ rPrime
-      have hcEq : Com.eval n ck (encCommitMsg
-          ⟨nfPrime, ctx,
-            (if (preSpendChoiceDecoder.decode rawChoice).client then note1 else note0).bal +
-              (if (preSpendChoiceDecoder.decode rawChoice).client then note1 else note0).ref -
-              (preSpendChoiceDecoder.decode rawChoice).debit⟩)
-          rPrime = cPrime := rfl
       conv_rhs =>
         rw [ProbOracleComp.run_query,
           show (adv.toTyped (preRounds n) (challengeSpends n) n).finalizePre
@@ -1539,22 +1488,10 @@ private theorem run_preLoopIterate_eq
                 adv.finalizePre n (preRounds n - (rem' + 1)) st nf d c' pi from rfl]
         dsimp only
       conv_lhs =>
-        dsimp only [preStepAfterOpen, zkSpendAfterOpen]
-        simp only [← ProbComp.eval_bind, ← ProbOracleComp.run_bind, hcEq]
-      refine (bind_queryProofWord_spend_congr Com tag S bound sys proofBound
-        hproofBoundP hproofBoundS hproofMono isReal n ck pk cPrime
-        (.spend ⟨pk, ctx, noteSel.nf, choice.debit, cPrime⟩)
-        (.spend ⟨noteSel.bal, noteSel.r, noteSel.ref, noteSel.sig, nfPrime,
-          noteSel.bal + noteSel.ref - choice.debit, rPrime⟩)
-        (fun pi => adv.finalizePre n (preRounds n - (rem' + 1)) choice.st noteSel.nf
-          choice.debit cPrime pi)
-        (fun resp =>
-          let noteUpdated : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
-            ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, rPrime, cPrime,
-              resp.refund, resp.sig⟩
-          ⟨pk, ctx, if choice.client then note0 else noteUpdated,
-            if choice.client then noteUpdated else note1, resp.st,
-            preRounds n - (rem' + 1) + 1⟩)
+        dsimp only [preStepAfterOpen]
+        simp only [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
+      refine (bind_zkSpendAfterOpen_congr Com tag S bound sys proofBound
+        hproofBoundP hproofBoundS hproofMono isReal n ck _ _ _ _
         (preLoopStepWord Com nfGen tag S bound proofBound adv n ck)
         (fun res? => match res? with
           | none => return false
@@ -1562,24 +1499,15 @@ private theorem run_preLoopIterate_eq
             runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
               ⟨n, ck, ps.challengeState b⟩)
         rem'
-        (fun resp =>
-          let noteUpdated : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
-            ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, rPrime, cPrime,
-              resp.refund, resp.sig⟩
+        (fun note st =>
           preLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
             (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true b rem'
             (Nat.le_of_succ_le hrem)
-            (if choice.client then note0 else noteUpdated)
-            (if choice.client then noteUpdated else note1) resp.st)
-        (fun rawResp _ => by
+            (if choice.client then note0 else note) (if choice.client then note else note1) st)
+        (fun note st' => by
           have hsub : preRounds n - (rem' + 1) + 1 = preRounds n - rem' := by omega
-          let resp := spendRespDecoder.decode rawResp
-          let noteUpdated : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) :=
-            ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, rPrime, cPrime,
-              resp.refund, resp.sig⟩
           rw [hsub]
-          exact ih (by omega) (if choice.client then note0 else noteUpdated)
-            (if choice.client then noteUpdated else note1) resp.st)
+          exact ih (by omega) _ _ st')
         (run_preLoopIterate_none Com nfGen tag S bound proofBound challengeSpends adv
           n ck b rem' _)).trans ?_
       congr 1; funext pi?; cases pi? <;> rfl
