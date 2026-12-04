@@ -5206,7 +5206,9 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [DegreeComponentBorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DegreeComponentBorder.lean) constrains the degree-`d` coefficients of a Laurent-series circuit witness and extracts an ordinary border witness by homogenization.
-The size bound counts nodes via `ComputedWithin`.
+The source defines the size for a form of degree `d` using Zariski closure over the algebraic closure of the base field, where its Laurent-series formulation would also take coefficients.
+The Lean predicate takes Laurent-series coefficients over the coefficient ring of `P` and ignores the other components of `P`.
+It counts nodes via `ComputedWithin`, while the source counts binary arithmetic gates.
 [Degree-component border model](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L51).
 
 <a id="openaich26"></a>

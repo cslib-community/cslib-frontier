@@ -14,10 +14,24 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 /-!
 # Degree-component border circuits
 
-The degree-component border model of [OpenAI2026HamiltonianPermanent, Section 1] constrains
-only the coefficients of the specified degree. Here the approximating circuit has Laurent-series
-coefficients and the size bound counts nodes via `ComputedWithin`. Homogenization recovers
-an ordinary border circuit for that component at quadratic overhead in the degree.
+The degree-component border size of [OpenAI2026HamiltonianPermanent, Section 1] is defined for
+a form of degree `d` using Zariski closure over an algebraic closure of the base field. Here the
+witness has coefficients in Laurent series over the coefficient ring of `P`, and the predicate
+ignores the other components of `P`. For the source's geometric model over a field, the relevant
+Laurent-series formulation extends scalars to its algebraic closure. The size bound here counts
+nodes via `ComputedWithin`, while the source counts binary arithmetic gates. Connecting the models
+requires relating these size conventions and the Laurent-series witnesses to the Zariski closure.
+
+## Main definition
+
+* `ApproximatedWithinDegree`: a node bound for a Laurent-series witness whose degree-`d`
+  component approximates the degree-`d` component of `P`.
+
+## Main results
+
+* `ApproximatedWithin.atDegree`: an ordinary border witness gives a witness at each degree.
+* `ApproximatedWithinDegree.homogeneousComponent`: homogenization gives an ordinary border witness
+  for the degree-`d` component at quadratic overhead in `d`.
 -/
 
 public section
@@ -26,29 +40,29 @@ namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
 
-variable {K σ : Type*} [Field K]
+variable {K σ : Type*} [CommRing K]
 
-/-- A size-`s` Laurent-series circuit whose degree-`d` coefficients specialize to those of `P`. -/
+/-- `P` is approximated in degree `d` within `s` nodes if a Laurent-series circuit of that size
+has degree-`d` coefficients with no negative powers of `ε` and constant terms matching `P`. -/
 @[expose] def ApproximatedWithinDegree (P : MvPolynomial σ K) (d s : ℕ) : Prop :=
-  ∃ Q : MvPolynomial σ (LaurentSeries K), ComputedWithin Q s ∧
-    ∀ e : σ →₀ ℕ, e.degree = d → ∀ i : ℤ, i ≤ 0 →
-      (Q.coeff e).coeff i = if i = 0 then P.coeff e else 0
+  ∃ Q : MvPolynomial σ (LaurentSeries K),
+    Approximates (homogeneousComponent d Q) (homogeneousComponent d P) ∧ ComputedWithin Q s
 
 /-- An ordinary border circuit is valid at each degree with its original size. -/
 theorem ApproximatedWithin.atDegree {P : MvPolynomial σ K} {s : ℕ} (h : ApproximatedWithin P s)
     (d : ℕ) : ApproximatedWithinDegree P d s := by
   obtain ⟨Q, hQ, hc⟩ := h
-  exact ⟨Q, hc, fun e _ => hQ e⟩
+  refine ⟨Q, ?_, hc⟩
+  intro e i hi
+  by_cases he : e.degree = d
+  · simpa only [coeff_homogeneousComponent, he, ite_true] using hQ e i hi
+  · simp [coeff_homogeneousComponent, he]
 
 /-- Homogenization extracts the constrained component as an ordinary border circuit. -/
 theorem ApproximatedWithinDegree.homogeneousComponent {P : MvPolynomial σ K} {d s : ℕ}
     (h : ApproximatedWithinDegree P d s) :
     ApproximatedWithin (homogeneousComponent d P) (1 + 3 * (d + 1) ^ 2 * s) := by
-  obtain ⟨Q, hc, hQ⟩ := h
-  refine ⟨_, ?_, hc.homogeneousComponent d⟩
-  intro e i hi
-  by_cases he : e.degree = d
-  · simpa only [coeff_homogeneousComponent, he, ite_true] using hQ e he i hi
-  · simp [coeff_homogeneousComponent, he]
+  obtain ⟨Q, hQ, hc⟩ := h
+  exact ⟨MvPolynomial.homogeneousComponent d Q, hQ, hc.homogeneousComponent d⟩
 
 end Cslib.Circuits.Arithmetic
