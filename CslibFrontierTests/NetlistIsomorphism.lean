@@ -11,24 +11,28 @@ import CslibFrontier.Languages.Electrical.NetlistIsomorphism
 import all CslibFrontierTests.StepBandCertificate
 import CslibFrontier.Tactic.DecideParse
 
-/-! # Tests for netlist isomorphisms: three identical filter channels
+/-! # Tests for netlist isomorphisms: three identical filter channels as whole netlists
 
-A board with three copies of the underdamped series RLC low-pass filter of
-`CslibFrontierTests.StepBandCertificate` (`R = 100 Ω`, `L = 10 mH`, `C = 1 µF`), each driven by
-its own input port and probed at its capacitor voltage. The three channels are written
-differently: channel A is `rlcText`; channel B lists its elements in reverse order, numbers its
-nodes from the output and writes the values as `1000n`, `0.01` and `100`; channel C lists them in
-another order and writes `0.1k`. The isomorphisms `isoB` and `isoC` were found by an untrusted
-brute-force search over the node, input and branch bijections; the kernel only checks them
-(`decide +kernel`).
+Three copies of the underdamped series RLC low-pass filter of
+`CslibFrontierTests.StepBandCertificate` (`R = 100 Ω`, `L = 10 mH`, `C = 1 µF`), each a separate
+netlist text driven by its own input port and probed at its capacitor voltage. This is a
+whole-netlist example: each channel is parsed on its own, and the isomorphisms relate whole
+netlists. Relating channels that are instances inside one board netlist is left under
+cslib-community/cslib-frontier#10837. The three texts are written differently: channel A is
+`rlcText`; channel B lists its elements in reverse order, numbers its nodes from the output and
+writes the values as `1000n`, `0.01` and `100`; channel C lists them in another order and writes
+`0.1k`. The isomorphisms `isoB` and `isoC` were found by an untrusted brute-force search over the
+node, input and branch bijections; the kernel only checks them (`decide +kernel`).
 
 * **One certificate, two checked isomorphisms, three channels.** The stability and response
   certificate `rlcNetCert` and the step-response band `rlcBand` are checked once, for channel A.
   For channels B and C, every trajectory driven by `1 V` from rest has its capacitor voltage in
   the band, below `1.18 V`, and within `2 %` of `1 V` from `0.9 ms` on (`chanB_step`,
-  `chanC_step`), and the full guarantee of `rlcNetCert` transports to them (`chanB_guarantee`).
-* **Rejections**: a candidate whose node map is not a bijection, one that maps a branch to a
-  branch of another kind, and the right maps against a channel with another resistance.
+  `chanC_step`), and channel B is exponentially stable with the constants of channel A, through
+  the transported guarantee of `rlcNetCert` (`chanB_stable`).
+* **Rejections**: a node map that is not a bijection, one that sends a node to the ground, a
+  branch map that sends a branch to one of another kind, and the right maps against a channel
+  with another resistance or with a reversed capacitor.
 -/
 
 set_option linter.privateModule false

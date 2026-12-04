@@ -47,11 +47,9 @@ is renamed to the ground or to no input, which is what the semantics of `c` read
 branch keeps its orientation: a resistor written `R n- n+` is not matched with one written
 `R n+ n-`.
 
-**Cost.** The three sorts are merge sorts (`List.sortBy`), and the comparison of the sorted
-pairs with the branches of `c'` is one pass over each list, with one equality test of rational
-values per branch. Renaming a branch reads the node and input maps as lists, in a number of
-steps linear in their lengths, so the check takes `O(s²)` structural operations for
-`s = c.nodes + c.inputs + #branches`, plus the rational comparisons.
+How the check computes these conditions is an implementation detail: it sorts the two maps and
+the pairs with the kernel-evaluable merge sort `List.sortBy` and reads the maps as lists. No
+bound on its running time is claimed.
 
 ## Semantics are invariant
 
@@ -70,8 +68,11 @@ For an accepted `σ`, the node, input and branch maps are bijections
 
 ## Certificate transport
 
-Every certified statement about `c` holds for `c'` with nodes, ports and probes renamed, without
-running a checker on `c'`:
+Three kinds of certificate transport, with nodes, ports and probes renamed, without running a
+checker on `c'`: the stability and response guarantee of `Cslib.Electrical.Text.NetlistCert`,
+and accepted DC contradiction and DC ambiguity certificates. Other certified statements phrased
+through `Netlist.IsTrajectoryOn` and probe readings transport through `isTrajectoryOn_iff` and
+`eval_renameProbe` in the same way, but no lemma for them is given here.
 
 * `Cslib.Electrical.NetlistIso.guarantee`: the guarantee of an accepted stability and response
   certificate (`Cslib.Electrical.Text.NetlistCert.Guarantee`) for a parsed netlist `P` holds for
@@ -124,7 +125,11 @@ namespace NetlistIso
 
 variable (σ : NetlistIso)
 
-/-! ### The checker -/
+/-! ### The checker
+
+`part` and `branchEntries` are public because the exposed bodies of `check` and `renameProbe`
+use them, and Lean does not allow a private name there; importing modules evaluate those bodies
+by `decide +kernel` (as `CslibFrontierTests.NetlistIsomorphism` does). -/
 
 /-- The netlist `c` as a part without terminals placed by the node and input maps of `σ`; its
 `Part.node` and `Part.input` rename nodes and input references. -/
@@ -421,19 +426,14 @@ private theorem isTrajectoryOn_symm_iff {u : ℝ → Fin c.inputs → ℝ} {φ :
   simp only [Equiv.symm_apply_apply]
 
 omit h in
-/-- A permutation of the coordinates preserves the Euclidean norm. -/
-private theorem norm_toLp_comp {m n : ℕ} (e : Fin m ≃ Fin n) (z : Fin n → ℝ) :
-    ‖WithLp.toLp 2 (z ∘ e)‖ = ‖WithLp.toLp 2 z‖ := by
-  simp only [EuclideanSpace.norm_eq, Function.comp_apply]
-  rw [e.sum_comp (fun j => ‖z j‖ ^ 2)]
-
-omit h in
+/-- Subtracting a vector read through `e⁻¹` and then reindexing by `e` preserves the Euclidean
+norm (`LinearIsometryEquiv.piLpCongrLeft`). -/
 private theorem norm_sub_comp_symm {m n : ℕ} (e : Fin m ≃ Fin n) (z : Fin n → ℝ)
     (w : Fin m → ℝ) : ‖WithLp.toLp 2 (z - w ∘ e.symm)‖ = ‖WithLp.toLp 2 (z ∘ e - w)‖ := by
-  rw [← norm_toLp_comp e]
-  congr 2
-  funext j
-  simp
+  rw [← (LinearIsometryEquiv.piLpCongrLeft 2 ℝ ℝ e).norm_map (WithLp.toLp 2 (z ∘ e - w))]
+  congr 1
+  ext j
+  simp [Equiv.piCongrLeft']
 
 /-! ### Certificate transport -/
 
