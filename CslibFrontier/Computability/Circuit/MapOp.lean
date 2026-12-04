@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.MapLines
 public import CslibFrontier.Computability.Circuit.SignatureHom
+import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Translating circuits and formulas between signatures
@@ -36,6 +37,7 @@ are translated likewise (`Formula.mapOp`), keeping their function, size, leaves 
   computes the same function along a meaning-preserving map.
 * `Cslib.Circuits.Circuit.size_mapOp`, `Cslib.Circuits.Circuit.depth_mapOp`: size and depth are
   kept.
+* `Cslib.Circuits.Program.wireSupport_mapOp`: translating operation symbols keeps wire supports.
 * `Cslib.Circuits.Circuit.mapOp_id`, `Cslib.Circuits.Circuit.mapOp_comp`: translation is
   functorial.
 * `Cslib.Circuits.Program.cost_mapOp`, `Cslib.Circuits.Circuit.depthWith_mapOp`: under weights
@@ -182,6 +184,26 @@ theorem Circuit.eval_mapOp [hφ : φ.Preserves I J] (c : Circuit σ n m) (x : Fi
 theorem Circuit.Computes.mapOp [φ.Preserves I J] {c : Circuit σ n m}
     {f : (Fin n → U) → Fin m → U} (hc : c.Computes I f) : (c.mapOp φ).Computes J f :=
   fun x => (Circuit.eval_mapOp c x).trans (hc x)
+
+/-- The support interpretation depends only on the arities of the operations. -/
+instance Signature.Hom.preserves_supportInterpretation (φ : σ.Hom τ) (n : ℕ) :
+    φ.Preserves (supportInterpretation σ n) (supportInterpretation τ n) where
+  interpret_eq op x := by
+    ext i
+    simp only [supportInterpretation, Finset.mem_biUnion, Finset.mem_univ, true_and]
+    constructor
+    · rintro ⟨a, ha⟩
+      exact ⟨Fin.cast (φ.arity_eq op) a, ha⟩
+    · rintro ⟨a, ha⟩
+      exact ⟨Fin.cast (φ.arity_eq op).symm a, by simpa using ha⟩
+
+/-- Relabeling operations leaves the original inputs supporting each wire unchanged. -/
+theorem Program.wireSupport_mapOp (p : Program σ n g) (w : Wire n g) :
+    (p.mapOp φ).wireSupport w = p.wireSupport w := by
+  cases w with
+  | input => rfl
+  | gate k => exact congrFun (p.eval_mapOp (φ := φ) (I := supportInterpretation σ n)
+      (J := supportInterpretation τ n) (fun i => {i})) k
 
 /-! ### Costs and weighted depths -/
 

@@ -71,6 +71,11 @@ variable {R}
 /-- The bit `false` reads as `0`. -/
 @[simp] theorem bitVal_false : bitVal R false = 0 := rfl
 
+/-- Ring homomorphisms preserve a bit read as zero or one. -/
+@[simp] theorem map_bitVal {A B : Type*} [NonAssocSemiring A] [NonAssocSemiring B]
+    (h : A →+* B) (b : Bool) : h (bitVal A b) = bitVal B b := by
+  cases b <;> simp
+
 end BitVal
 
 section BitValRing
