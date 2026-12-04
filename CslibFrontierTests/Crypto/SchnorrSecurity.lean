@@ -168,35 +168,4 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
   hDL.eufCma_schnorrNativeROMScheme polynomiallyBounded_bertrandPrime (width := fun n => n)
     (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
 
-private noncomputable def sampledWordForger :
-    Forger (schnorrGroups.Carrier d23) (List Bool) (List Bool × List Bool)
-      (List Bool) (BitString 3) where
-  Coins := Unit
-  coins := PMF.pure ()
-  forge _ _ := do
-    let _ ← OracleComp.query
-      (spec := ForgerSpec (List Bool) (List Bool) (List Bool × List Bool) (BitString 3))
-      (Sum.inr [])
-    return ([], ([], []))
-
-/-- Direct concrete sampled-simulator word-ROM bound on `d23` at `n = 10` for a trivial
-one-hash-query forger, exercising `succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`. -/
-example :
-    (Game.succProbability (eufCmaGame
-      (schnorrGroups.schnorrWordROMScheme d23 (by decide : 2 ^ 3 ≤ schnorrGroups.order d23))
-      sampledWordForger) : ℝ) ≤
-      0 * (0 + 1) / schnorrGroups.order d23 + (0 + 1) / 2 ^ 10 + (1 + 1) / 2 ^ 3 +
-        √((1 + 1) * Game.succProbability (SigmaProtocol.oneWayGame
-          (SigmaProtocol.schnorrKeyGen (schnorrGroups.generator d23))
-          (fun α u => α • schnorrGroups.generator d23 = u)
-          (SigmaProtocol.FiatShamir.reduction (encProd encBits encBits)
-            (schnorrGroups.schnorrWordSigma d23 (by decide))
-            (schnorrSampledSimulate 10 d23)
-            (schnorrGroups.schnorrWordExtract d23 (by decide)) 0
-            sampledWordForger 0 1))) :=
-  by simpa only [signingCost, hashCost, Nat.add_zero, Nat.zero_add, Nat.cast_zero, Nat.cast_one]
-    using succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le 10 d23 (m := 3)
-      (by decide : 2 ^ 3 ≤ schnorrGroups.order d23) sampledWordForger
-      (fun _ _ => ⟨.liftBind _ _ 0 fun _ => .pure _ 0, .liftBind _ _ 0 fun _ => .pure _ 0⟩)
-
 end CslibFrontierTests.Crypto.SchnorrSecurity

@@ -59,16 +59,14 @@ The proof chains three direct steps, each about existing objects:
 1. `exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme` moves from the actual samplers to the
    typed word game within `(B + 1) / 2 ^ n`;
 2. `succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le` applies
-   `succProbability_eufCmaGame_le_of_closeTo` directly targeting `FiatShamir.reduction`
-   with the strict-PPT simulator's law (`schnorrSampledSimulate`) within `2B / 2 ^ n` outside the
-   square root, bypassing the ideal-simulator reduction `schnorrWordROMSchemeReduction`;
+   `succProbability_eufCmaGame_le_of_closeTo` directly to `FiatShamir.reduction`
+   with the strict-PPT simulator's law (`schnorrSampledSimulate`), paying `2B / 2 ^ n` outside the
+   square root;
 3. `discreteLogGame_schnorrForkingAdversary` identifies that one-way game with the discrete-log game
    of the native adversary, through `map_eval_schnorrForkingAdversary` and the exact pass agreement
    `eval_schnorrForkPass`.
 
-The module also keeps `closeTo_schnorrWordROMSchemeReduction` and
-`succProbability_oneWayGame_schnorrWordROMSchemeReduction_le` as concrete statistical comparisons
-with `schnorrWordROMSchemeReduction`. The group family fixes one description per security parameter.
+The group family fixes one description per security parameter.
 It need not be computable: the discrete-logarithm game gives the description to the reduction, and
 the saved-coin budget needs only its encoded length to be polynomial. Random setups are not
 covered, because the existing game gives the forger only the public key.
@@ -85,8 +83,6 @@ covered, because the existing game gives the forger only the public key.
   sampled simulator.
 * `succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`: the concrete word-ROM bound
   targeting the strict-PPT simulator's law directly.
-* `succProbability_oneWayGame_schnorrWordROMSchemeReduction_le`: the concrete statistical comparison
-  with `schnorrWordROMSchemeReduction`.
 * `discreteLogGame_schnorrForkingAdversary`: its discrete-log game is that typed one-way game.
 * `DiscreteLog.eufCma_schnorrNativeROMScheme`: EUF-CMA security under `F.DiscreteLog`.
 
@@ -468,55 +464,6 @@ theorem closeTo_simulateConversation_schnorrSampledSimulate (n : ℕ) (d : F.Des
     Function.comp_def] at h ⊢
   exact h
 
-/-- Replacing the perfect simulator by the strict-PPT simulator's law in the typed forking
-reduction costs at most `2⁻ⁿ` per presampled transcript. -/
-theorem closeTo_schnorrWordROMSchemeReduction (n : ℕ) (d : F.Desc) {m : ℕ}
-    (hm : 2 ^ m ≤ F.order d)
-    (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
-    (Qs Qro : ℕ) (u : F.Carrier d) :
-    CloseTo (F.schnorrWordROMSchemeReduction d hm A Qs Qro u)
-      (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
-        (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro u)
-      ((Qs + Qro : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
-  unfold schnorrWordROMSchemeReduction FiatShamir.reduction Probability.Forking.fork
-    FiatShamir.coins
-  refine CloseTo.map ?_ _
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine CloseTo.bind_left ?_ _
-  refine CloseTo.bind_right _ fun s _ => CloseTo.bind_left ?_ _
-  exact ((closeTo_simulateConversation_schnorrSampledSimulate n d hm u).iid _).map _
-
-/-- **The statistical step.** The typed forking reduction with the perfect simulator wins the
-one-way game at most `(Qs + Qro) / 2 ^ n` more often than with the strict-PPT simulator's law. -/
-theorem succProbability_oneWayGame_schnorrWordROMSchemeReduction_le (n : ℕ) (d : F.Desc)
-    {m : ℕ} (hm : 2 ^ m ≤ F.order d)
-    (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
-    (Qs Qro : ℕ) :
-    (Game.succProbability (oneWayGame (schnorrKeyGen (F.generator d))
-        (fun α u => α • F.generator d = u) (F.schnorrWordROMSchemeReduction d hm A Qs Qro)) : ℝ) ≤
-      Game.succProbability (oneWayGame (schnorrKeyGen (F.generator d))
-        (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
-          (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro)) +
-        (Qs + Qro) / 2 ^ n := by
-  have h : CloseTo (oneWayGame (schnorrKeyGen (F.generator d))
-      (fun α u => α • F.generator d = u) (F.schnorrWordROMSchemeReduction d hm A Qs Qro))
-      (oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
-          (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro))
-      ((((Qs + Qro : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    unfold oneWayGame
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine CloseTo.bind_right _ fun key _ => CloseTo.bind_left ?_ _
-    have := closeTo_schnorrWordROMSchemeReduction n d hm A Qs Qro key.2
-    simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using this
-  have hle := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp h))
-  have hδ : ((((Qs + Qro : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) = (Qs + Qro) / 2 ^ n := by
-    push_cast
-    ring
-  rwa [hδ] at hle
-
 /-- **The native adversary's discrete-log game is the typed one-way game** of the forking
 reduction with the strict-PPT simulator's law, at a deterministic group description. -/
 theorem discreteLogGame_schnorrForkingAdversary {k : ℕ} {Control : Type}
@@ -541,7 +488,7 @@ theorem discreteLogGame_schnorrForkingAdversary {k : ℕ} {Control : Type}
 
 /-- **Direct finite-query word-ROM bound targeting the strict-PPT simulator's law**: replaces
 `schnorrWordSimulate` by `schnorrSampledSimulate` before the forking reduction, paying
-`(Qs + Qro) / 2 ^ n` outside the square root and bypassing `schnorrWordROMSchemeReduction`. -/
+`(Qs + Qro) / 2 ^ n` outside the square root. -/
 theorem succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le (n : ℕ) (d : F.Desc)
     {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
@@ -587,7 +534,7 @@ forger's certificate is part of `ROMSignature.EUFCMA`. The proof applies `F.Disc
 explicit two-pass adversary `schnorrForkingAdversary`, whose certificate
 `isPPTOn_schnorrForkingAdversary` is derived from the forger's, using
 `succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le` and
-`discreteLogGame_schnorrForkingAdversary` without passing through `schnorrWordROMSchemeReduction`.
+`discreteLogGame_schnorrForkingAdversary`.
 The family need not be computable, because the discrete-logarithm game gives the description to the
 reduction. Random setups are not covered: the game gives the forger only the public key. -/
 theorem DiscreteLog.eufCma_schnorrNativeROMScheme {description : ℕ → F.Desc}
