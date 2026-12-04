@@ -34,6 +34,7 @@ public section
 namespace Cslib.PCP
 
 open Module Probability
+open scoped ENNReal
 
 variable {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
   {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
@@ -272,5 +273,70 @@ theorem exists_proofTable_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2)
       simp only [dite_eq_left hq, table, OracleCodec.wordOracle, hd, Option.map_some,
         Option.getD_some, Sum.elim_inr, map_pure]
       rfl
+
+/-- Every supplied proof table determines a recursive tree that gives the same distribution
+for every input word. Missing replies enter the tree as zero field elements. -/
+theorem exists_proofTree_of_reedSolomonWordProofOracle (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) {cells : Finset (List Bool)}
+    (table : cells → BitString n) :
+    ∃ tree : AdditiveReedSolomonProofTree bases L, ∀ word : L → F,
+      ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run
+        (reedSolomonWordProofOracle B (bases := bases) word table)) = tree.randomCheck word := by
+  let codec := reedSolomonOracleCodec B bases L
+  let reply (a : AdditiveReedSolomonProofAddress bases L) : F :=
+    if h : proofAddressBits B a ∈ cells then
+      (BinaryField.basisEquivBits B).symm (table ⟨proofAddressBits B a, h⟩)
+    else 0
+  let tree := AdditiveReedSolomonProofTree.ofReplies reply
+  refine ⟨tree, fun word => ?_⟩
+  let oracle := reedSolomonWordProofOracle B (bases := bases) word table
+  have hdecode (v : BitString n) :
+      BinaryField.fieldOfBits B ((List.ofFn v).take n) = (BinaryField.basisEquivBits B).symm v := by
+    rw [List.take_of_length_le (by simp), BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm]
+  have hrun (q : L ⊕ AdditiveReedSolomonProofAddress bases L) :
+      (codec.queryWord (fun _ => n) (fun _ => BinaryField.fieldOfBits B) q).run oracle =
+        pure (Sum.elim word tree.read q) := by
+    simp only [OracleCodec.queryWord, ProbOracleComp.run_map, ProbOracleComp.run_query]
+    cases q with
+    | inl x =>
+      change BinaryField.fieldOfBits B <$> (List.take n <$> codec.wordOracle
+        (fun q => pure (Sum.elim word (fun _ => 0) q)) (codec.encodeQuery (.inl x))) =
+          pure (word x)
+      rw [codec.wordOracle_encodeQuery]
+      simp only [map_pure, Sum.elim_inl]
+      exact congrArg pure ((hdecode _).trans (AddEquiv.symm_apply_apply _ _))
+    | inr a =>
+      change BinaryField.fieldOfBits B <$> (List.take n <$> pure
+        (if h : proofAddressBits B a ∈ cells then
+          List.ofFn (table ⟨proofAddressBits B a, h⟩) else [])) =
+            pure ((AdditiveReedSolomonProofTree.ofReplies reply).read a)
+      rw [AdditiveReedSolomonProofTree.read_ofReplies]
+      simp only [map_pure, reply]
+      split
+      · rw [hdecode]
+      · rw [List.take_nil, BinaryField.fieldOfBits_nil]
+  change ProbComp.eval
+    ((codec.toWord (fun _ => n) (fun _ => BinaryField.fieldOfBits B)
+      (reedSolomonRandomOracleCheck bases L)).run oracle) = tree.randomCheck word
+  rw [OracleCodec.toWord, ProbOracleComp.run_simulate]
+  simp_rw [hrun]
+  rw [ProbOracleComp.eval_run_eq_evalWith]
+  simpa only [ProbComp.eval_pure] using evalWith_reedSolomonRandomOracleCheck tree word
+
+/-- For any supplied proof table, the input's relative distance to a Reed–Solomon codeword is
+at most the word verifier's rejection probability times `880 ^ Nat.clog 2 (k - 5)`,
+where `k` is the input dimension. This transfers the recursive soundness bound to the word
+oracle. The input channel serves the given field-valued word through the codec. -/
+theorem exists_reedSolomon_close_of_wordProofOracle (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) {cells : Finset (List Bool)}
+    (table : cells → BitString n) (word : L → F) :
+    ∃ w ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) / Nat.card L ≤
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) L - 5) *
+          ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run
+            (reedSolomonWordProofOracle B (bases := bases) word table)) false := by
+  obtain ⟨tree, hlaw⟩ := exists_proofTree_of_reedSolomonWordProofOracle B bases L table
+  rw [hlaw word]
+  exact tree.exists_reedSolomon_close_of_randomCheck word
 
 end Cslib.PCP
