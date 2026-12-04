@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -32,31 +33,53 @@ import CslibFrontier.Tactic.PPT
 This module realizes the Abe–Okamoto partially blind Schnorr-OR signature scheme over a
 `PrimeOrderGroupFamily` `F`:
 
-1. **Wire structures and `enc_structure` encodings**: `PbsSignerCoinsWord`,
-   `PbsBlindingCoinsWord`, `PbsCommitPairWord`, `PbsSignerRespWord`, and `PbsSignatureWord`,
-   together with canonical conversions to/from `Cslib.Crypto.Protocols.PartiallyBlindSig` and
-   total decoding (`decoderPbsSignatureWord`).
-2. **Polynomial-time word algorithms and algebraic bridges**: `pbsSignerCommitWord`,
-   `pbsBlindCommitWord`, `pbsBlindChallengeWord`, `pbsSignerRespondWord`, `pbsViewValidWord`,
-   `pbsUnblindWord`, `pbsReconCommitWord`, `pbsVerifyWord`, and `pbsMatchBlindingWord`, each
-   certified in `ComputableInPolyTime`, paired with exact equivalence lemmas to the typed
-   algebraic operations in `Cslib.Crypto.Protocols.PartiallyBlindSig` and four-move completeness
-   (`pbsViewValidWord_honest`, `pbsVerifyWord_unblind_honest`).
-3. **Fair-coin `sampleExp` samplers and interactive ROM execution**: `pbsSampleSignerCoins`,
-   `pbsSampleBlindingCoins`, `pbsStaticInfoKeyGen`, `pbsSignSessionHonest`, and `pbsROMVerify`,
-   certified strict PPT / oracle-PPT with explicit statistical-distance bounds to uniform
-   (`3 / 2 ^ n`, `4 / 2 ^ n`, `2 / 2 ^ n`) and probability-1 interactive completeness
-   (`pbsSignSessionHonest_complete`).
-4. **Static-info Word-ROM and Native-ROM scheme interface**: `pbsWordSigma`, `pbsWordSimulate`,
-   `pbsWordExtract`, `pbsHashPoint`, `pbsWordROMScheme`, `pbsStaticInfoEncodedROMScheme`,
-   `pbsStaticInfoNativeROMScheme`, and `pbsDecodedForger`, bridging `wordEufCmaGame` on the
-   native scheme to `FiatShamir.fiatShamir` (`eufCmaGame_pbsStaticInfoEncodedROMScheme_eq`).
+1. **Wire structures and `enc_structure` encodings**: bit-level wire structures and canonical
+   conversions to/from `Cslib.Crypto.Protocols.PartiallyBlindSig`.
+2. **Polynomial-time word algorithms and algebraic bridges**: word-level signer, blinding,
+   unblinding, and verification algorithms certified in `ComputableInPolyTime`, paired with exact
+   equivalence lemmas to the typed algebraic operations and four-move completeness.
+3. **Fair-coin `sampleExp` samplers and interactive ROM execution**: coin samplers, key
+   generation, and interactive word-ROM session and verification procedures certified strict PPT /
+   oracle-PPT with explicit statistical-distance bounds (`3 / 2 ^ n`, `4 / 2 ^ n`, `2 / 2 ^ n`).
+4. **Static-info Word-ROM and Native-ROM scheme interface**: word-level Sigma protocol, OR
+   witness extractor, injective ROM point embedding, and native static-info scheme bridging
+   `wordEufCmaGame` to `FiatShamir.fiatShamir`.
 
 **Scope.** Key generation and tag sampling use `F.sampleExp n d` within statistical distance
 `2 ^ (-n)` per draw; `pbsStaticInfoNativeROMScheme` models static-tag unblinded signing on a
 shared public tag `z`. Interactive two-session partial blindness and computational ROM EUF-CMA
 security under `F.DiscreteLog` live in
 `CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security`.
+
+## Main definitions
+
+* `PbsSignerCoinsWord`, `PbsBlindingCoinsWord`, `PbsCommitPairWord`, `PbsSignerRespWord`,
+  `PbsSignatureWord`, `PbsSessionInput`, `PbsVerifyInput`, and `decoderPbsSignatureWord`:
+  bit-level wire types, domain records, `enc_structure` encodings, and total signature decoder.
+* `pbsSignerCommitWord`, `pbsBlindCommitWord`, `pbsBlindChallengeWord`, `pbsSignerRespondWord`,
+  `pbsViewValidWord`, `pbsUnblindWord`, `pbsReconCommitWord`, `pbsVerifyWord`: deterministic
+  word-level four-move signature operations.
+* `pbsSampleSignerCoins`, `pbsSampleBlindingCoins`, `pbsIdealBlindingCoins`,
+  `pbsStaticInfoKeyGen`, `pbsSignSessionHonest`, `pbsROMVerify`: native `sampleExp` samplers and
+  interactive ROM signing/verification protocols.
+* `pbsWordSigma`, `PbsOrWitnessRel`, `pbsWordSimulate`, `pbsWordExtract`, `pbsHashPointEmbedding`,
+  `pbsIdealWitnessKeyGen`, `pbsWordROMScheme`, `pbsStaticInfoEncodedROMScheme`,
+  `pbsStaticInfoNativeROMScheme`, `pbsDecodedForger`: static-info Word-ROM and Native-ROM interface.
+
+## Main results
+
+* `pbsViewValidWord_honest`, `pbsVerifyWord_unblind_honest`, `pbsSignSessionHonest_complete`:
+  four-move deterministic and probability-1 interactive ROM completeness.
+* `isPPTOn_pbsSampleSignerCoins`, `closeTo_pbsSampleSignerCoins`,
+  `isPPTOn_pbsSampleBlindingCoins`, `closeTo_pbsSampleBlindingCoins`, `isPPTOn_pbsStaticInfoKeyGen`,
+  `isOraclePPTOn_pbsSignSessionHonest`, `isOraclePPTOn_pbsROMVerify`: uniform strict PPT and
+  oracle-PPT certificates with explicit `sampleExp` statistical-distance bounds.
+* `pbsWordSigma_complete`, `pbsWordSigma_specialHVZK`, `pbsWordSigma_specialSoundness`,
+  `pbsWordSigma_commit_map_fst_le`, `pbsWordROMScheme_correct`: Sigma-protocol properties and
+  ideal Word-ROM scheme correctness.
+* `exists_closeTo_wordEufCmaGame_pbsStaticInfoNativeROMScheme`: parameter-only query budget
+  and statistical-distance bridge from `wordEufCmaGame` on `pbsStaticInfoNativeROMScheme` to
+  `eufCmaGame` on `pbsWordROMScheme`.
 
 ## References
 
@@ -158,20 +181,14 @@ abbrev encPbsHashInput : (PbsCommitPairWord × List Bool × List Bool) ↪ List 
   encProd encPbsCommitPairWord (encProd encBits encBits)
 
 /-- Total polynomial-time decoder for `encPbsSignatureWord`. -/
-@[expose] def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
+def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
   (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).map
     (fun (r, o, s, d) => ⟨r, o, s, d⟩)
     (fun sig => (sig.rho, sig.omega, sig.sigma, sig.delta))
     (fun _ => rfl)
     (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
-/-- Total decoding of `encPbsSignatureWord` recovers any `PbsSignatureWord`. -/
-theorem decoderPbsSignatureWord_encode (sig : PbsSignatureWord) :
-    decoderPbsSignatureWord.decode (encPbsSignatureWord sig) = sig :=
-  decoderPbsSignatureWord.decode_enc sig
-
-/-- Equivalence between `List Bool × List Bool × List Bool × List Bool` and `PbsSignatureWord`
-preserves polynomial-time computability. -/
+/-- Modular subtraction `(a + (q - b % q)) % q` preserves polynomial-time computability. -/
 private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Bool}
     {q a b : α → ℕ} (hq : ComputableInPolyTime q encIn encNat)
     (ha : ComputableInPolyTime a encIn encNat)
@@ -206,7 +223,7 @@ variable (F : PrimeOrderGroupFamily)
   simp [decodePbsSignerCoins, toPbsSignerCoinsWord, encScalar, encNat_apply, ofBits_bits]
 
 /-- Canonical word encoding of typed `BlindingCoins (F.order d)`. -/
-@[expose] def toPbsBlindingCoinsWord (d : F.Desc) (bc : BlindingCoins (F.order d)) :
+def toPbsBlindingCoinsWord (d : F.Desc) (bc : BlindingCoins (F.order d)) :
     PbsBlindingCoinsWord :=
   ⟨F.encScalar d bc.t₁, F.encScalar d bc.t₂, F.encScalar d bc.t₃, F.encScalar d bc.t₄⟩
 
@@ -226,7 +243,7 @@ variable (F : PrimeOrderGroupFamily)
   ⟨F.encode d cm.a, F.encode d cm.b⟩
 
 /-- `toPbsCommitPairWord d` is injective. -/
-theorem toPbsCommitPairWord_injective (d : F.Desc) :
+private theorem toPbsCommitPairWord_injective (d : F.Desc) :
     Function.Injective (F.toPbsCommitPairWord d) := by
   intro x y h
   ext
@@ -603,57 +620,6 @@ theorem pbsVerifyWord_eq_true_iff (d : F.Desc) (sig : PbsSignatureWord) (eps : L
   have hrhs := ComputableInPolyTime.binary_mod' hep hq
   exact hlhs.beq hrhs
 
-/-- Word-level unique blinding-coin recovery `matchBlinding resp sig`. -/
-@[expose] def pbsMatchBlindingWord (d : F.Desc) (resp : PbsSignerRespWord)
-    (sig : PbsSignatureWord) : PbsBlindingCoinsWord :=
-  let q := F.order d
-  ⟨((ofBits sig.rho + (q - ofBits resp.r % q)) % q).bits,
-   ((ofBits sig.omega + (q - ofBits resp.c % q)) % q).bits,
-   ((ofBits sig.sigma + (q - ofBits resp.s % q)) % q).bits,
-   ((ofBits sig.delta + (q - ofBits resp.d % q)) % q).bits⟩
-
-/-- `pbsMatchBlindingWord` agrees with `PartiallyBlindSig.matchBlinding`. -/
-@[simp] theorem decodePbsBlindingCoins_pbsMatchBlindingWord (d : F.Desc)
-    (resp : PbsSignerRespWord) (sig : PbsSignatureWord) :
-    F.decodePbsBlindingCoins d (F.pbsMatchBlindingWord d resp sig) =
-      matchBlinding (F.decodePbsSignerResp d resp) (F.decodePbsSignature d sig) := by
-  ext <;> simp [decodePbsBlindingCoins, pbsMatchBlindingWord, matchBlinding, decodePbsSignerResp,
-    decodePbsSignature, ofBits_bits, ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_sub_mod_eq_neg,
-    ← sub_eq_add_neg]
-
-/-- Composition polynomial-time certificate for `pbsMatchBlindingWord`. -/
-@[fun_prop] theorem computableInPolyTime_pbsMatchBlindingWord {α : Type} {encIn : α ↪ List Bool}
-    {d : α → F.Desc} {resp : α → PbsSignerRespWord} {sig : α → PbsSignatureWord}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hresp : ComputableInPolyTime resp encIn encPbsSignerRespWord)
-    (hsig : ComputableInPolyTime sig encIn encPbsSignatureWord) :
-    ComputableInPolyTime (fun p => F.pbsMatchBlindingWord (d p) (resp p) (sig p))
-      encIn encPbsBlindingCoinsWord := by
-  unfold pbsMatchBlindingWord
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have hrho : ComputableInPolyTime (fun p => ofBits (sig p).rho) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hom : ComputableInPolyTime (fun p => ofBits (sig p).omega) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hsi : ComputableInPolyTime (fun p => ofBits (sig p).sigma) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hde : ComputableInPolyTime (fun p => ofBits (sig p).delta) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hr : ComputableInPolyTime (fun p => ofBits (resp p).r) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p => ofBits (resp p).c) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs : ComputableInPolyTime (fun p => ofBits (resp p).s) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hd_r : ComputableInPolyTime (fun p => ofBits (resp p).d) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h1 := ComputableInPolyTime.natBits.comp (computableInPolyTime_subMod hq hrho hr)
-  have h2 := ComputableInPolyTime.natBits.comp (computableInPolyTime_subMod hq hom hc)
-  have h3 := ComputableInPolyTime.natBits.comp (computableInPolyTime_subMod hq hsi hs)
-  have h4 := ComputableInPolyTime.natBits.comp (computableInPolyTime_subMod hq hde hd_r)
-  dsimp only
-  exact encPbsBlindingCoinsWord_mk_polyTime h1 h2 h3 h4
-
 /-! ### Deterministic completeness -/
 
 private theorem reconCommit_unblind_helper {d : F.Desc} {u zv : F.Carrier d}
@@ -754,7 +720,7 @@ theorem closeTo_pbsSampleSignerCoins (n : ℕ) (d : F.Desc) :
   ring
 
 /-- Fair-coin `sampleExp` sampler of `PbsBlindingCoinsWord` (`4` exponent draws). -/
-@[expose] noncomputable def pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
+noncomputable def pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
     ProbComp PbsBlindingCoinsWord := do
   let t₁ ← F.sampleExp n d
   let sc ← F.pbsSampleSignerCoins n d
@@ -882,14 +848,14 @@ theorem isPPTOn_pbsStaticInfoKeyGen :
   exact h1.bind_with (h2.bind_with (ha.prod hb).isPPTOn)
 
 /-- Ideal uniform static-info key generation. -/
-@[expose] noncomputable def pbsStaticInfoIdealKeyGen (d : F.Desc) :
+private noncomputable def pbsStaticInfoIdealKeyGen (d : F.Desc) :
     PMF (List Bool × List Bool) :=
   (F.schnorrIdealKeyGen d).bind fun pksk =>
     (F.schnorrIdealKeyGen d).map fun zk =>
       (encPbsKeyPairWord (pksk.1, zk.1), encPbsKeyPairWord (pksk.2, zk.1))
 
 /-- `pbsStaticInfoKeyGen` is within `2 / 2 ^ n` of `pbsStaticInfoIdealKeyGen`. -/
-theorem closeTo_pbsStaticInfoKeyGen (n : ℕ) (d : F.Desc) :
+private theorem closeTo_pbsStaticInfoKeyGen (n : ℕ) (d : F.Desc) :
     CloseTo (F.pbsStaticInfoIdealKeyGen d) (ProbComp.eval (F.pbsStaticInfoKeyGen n d))
       (2 / 2 ^ n : ℝ≥0) := by
   rw [pbsStaticInfoIdealKeyGen, pbsStaticInfoKeyGen]
@@ -909,21 +875,51 @@ theorem closeTo_pbsStaticInfoKeyGen (n : ℕ) (d : F.Desc) :
     congr 1
     ring
 
-/-- Compound input `(n, d, m, pk, sk, z, msg)` of `pbsSignSessionHonest`. -/
-abbrev encPbsSessionInput (F : PrimeOrderGroupFamily) :
-    (ℕ × F.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encUnary
-    (encProd encBits (encProd encBits (encProd encBits encBits)))))
+/-- Input record `(secParam, desc, width, pk, sk, tag, msg)` of `pbsSignSessionHonest`. -/
+@[ext] structure PbsSessionInput (F : PrimeOrderGroupFamily) where
+  /-- Security parameter. -/
+  secParam : ℕ
+  /-- Group description. -/
+  desc : F.Desc
+  /-- Challenge bit-length. -/
+  width : ℕ
+  /-- Signer public key word. -/
+  pk : List Bool
+  /-- Signer secret key word. -/
+  sk : List Bool
+  /-- Shared public info tag word. -/
+  tag : List Bool
+  /-- Signed message word. -/
+  msg : List Bool
 
-/-- Compound input `(d, m, pk, z, msg, sig)` of `pbsROMVerify`. -/
-abbrev encPbsVerifyInput (F : PrimeOrderGroupFamily) :
-    (F.Desc × ℕ × List Bool × List Bool × List Bool × PbsSignatureWord) ↪ List Bool :=
-  encProd F.encDesc (encProd encUnary
-    (encProd encBits (encProd encBits (encProd encBits encPbsSignatureWord))))
+/-- Encoding of `PbsSessionInput F`. -/
+enc_structure encPbsSessionInput (F : PrimeOrderGroupFamily) : PbsSessionInput F where
+  secParam : encUnary, desc : (F.encDesc), width : encUnary, pk : encBits,
+  sk : encBits, tag : encBits, msg : encBits
+
+/-- Input record `(desc, width, pk, tag, msg, sig)` of `pbsROMVerify`. -/
+@[ext] structure PbsVerifyInput (F : PrimeOrderGroupFamily) where
+  /-- Group description. -/
+  desc : F.Desc
+  /-- Challenge bit-length. -/
+  width : ℕ
+  /-- Signer public key word. -/
+  pk : List Bool
+  /-- Shared public info tag word. -/
+  tag : List Bool
+  /-- Signed message word. -/
+  msg : List Bool
+  /-- Partially blind signature word. -/
+  sig : PbsSignatureWord
+
+/-- Encoding of `PbsVerifyInput F`. -/
+enc_structure encPbsVerifyInput (F : PrimeOrderGroupFamily) : PbsVerifyInput F where
+  desc : (F.encDesc), width : encUnary, pk : encBits, tag : encBits,
+  msg : encBits, sig : encPbsSignatureWord
 
 /-- Native strict oracle-PPT four-move Abe–Okamoto signing session in the word ROM. Queries the
 hash oracle once on `(cm', z, msg)` and returns `none` iff the signer view check fails. -/
-@[expose] noncomputable def pbsSignSessionHonest (n : ℕ) (d : F.Desc) (m : ℕ)
+noncomputable def pbsSignSessionHonest (n : ℕ) (d : F.Desc) (m : ℕ)
     (pk sk z msg : List Bool) : WordOracleComp Unit (Option PbsSignatureWord) := do
   let sc ← ProbOracleComp.sample (F.pbsSampleSignerCoins n d)
   let bc ← ProbOracleComp.sample (F.pbsSampleBlindingCoins n d)
@@ -940,35 +936,25 @@ hash oracle once on `(cm', z, msg)` and returns `none` iff the signer view check
 /-- `pbsSignSessionHonest` is uniform strict oracle-PPT. -/
 theorem isOraclePPTOn_pbsSignSessionHonest :
     IsOraclePPTOn (encPbsSessionInput F) (encSilentOption encPbsSignatureWord)
-      (fun p => F.pbsSignSessionHonest p.1 p.2.1 p.2.2.1 p.2.2.2.1
-        p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2) := by
+      (fun p => F.pbsSignSessionHonest p.secParam p.desc p.width p.pk p.sk p.tag p.msg) := by
   let S0 := encPbsSessionInput F
   let S1 := encProd S0 encPbsSignerCoinsWord
   let S2 := encProd S1 encPbsBlindingCoinsWord
-  let S3 := encProd S2 encBits
-  let E_tl1 := encProd F.encDesc (encProd encUnary
-    (encProd encBits (encProd encBits (encProd encBits encBits))))
-  let E_tl2 := encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
-  let E_tl3 := encProd encBits (encProd encBits (encProd encBits encBits))
-  let E_tl4 := encProd encBits (encProd encBits encBits)
-  let E_tl5 := encProd encBits encBits
-  have pn0 := ComputableInPolyTime.fst encUnary E_tl1
-  have p_tl1 := ComputableInPolyTime.snd encUnary E_tl1
-  have pd0 := (ComputableInPolyTime.fst F.encDesc E_tl2).comp p_tl1
-  have p_tl2 := (ComputableInPolyTime.snd F.encDesc E_tl2).comp p_tl1
-  have pm0 := (ComputableInPolyTime.fst encUnary E_tl3).comp p_tl2
-  have p_tl3 := (ComputableInPolyTime.snd encUnary E_tl3).comp p_tl2
-  have ppk0 := (ComputableInPolyTime.fst encBits E_tl4).comp p_tl3
-  have p_tl4 := (ComputableInPolyTime.snd encBits E_tl4).comp p_tl3
-  have psk0 := (ComputableInPolyTime.fst encBits E_tl5).comp p_tl4
-  have p_tl5 := (ComputableInPolyTime.snd encBits E_tl5).comp p_tl4
-  have pz0 := (ComputableInPolyTime.fst encBits encBits).comp p_tl5
-  have pmsg0 := (ComputableInPolyTime.snd encBits encBits).comp p_tl5
+  have pn0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.secParam) S0 encUnary := by
+    fun_prop
+  have pd0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.desc) S0 F.encDesc := by fun_prop
+  have pm0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.width) S0 encUnary := by fun_prop
+  have ppk0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.pk) S0 encBits := by fun_prop
+  have psk0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.sk) S0 encBits := by fun_prop
+  have pz0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.tag) S0 encBits := by fun_prop
+  have pmsg0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.msg) S0 encBits := by fun_prop
   have hs1 : IsOraclePPTOn S0 encPbsSignerCoinsWord
-      (fun p => ProbOracleComp.sample (F.pbsSampleSignerCoins p.1 p.2.1)) :=
+      (fun p : PbsSessionInput F =>
+        ProbOracleComp.sample (F.pbsSampleSignerCoins p.secParam p.desc)) :=
     (F.isPPTOn_pbsSampleSignerCoins.preprocess (pn0.prod pd0)).isOraclePPTOn (Operation := Unit)
   have hs2 : IsOraclePPTOn S1 encPbsBlindingCoinsWord
-      (fun p => ProbOracleComp.sample (F.pbsSampleBlindingCoins p.1.1 p.1.2.1)) :=
+      (fun p : PbsSessionInput F × PbsSignerCoinsWord =>
+        ProbOracleComp.sample (F.pbsSampleBlindingCoins p.1.secParam p.1.desc)) :=
     (F.isPPTOn_pbsSampleBlindingCoins.preprocess
       ((pn0.comp (ComputableInPolyTime.fst S0 _)).prod
         (pd0.comp (ComputableInPolyTime.fst S0 _)))).isOraclePPTOn (Operation := Unit)
@@ -1001,7 +987,7 @@ theorem isOraclePPTOn_pbsSignSessionHonest :
 
 /-- Native word-ROM verification of a `PbsSignatureWord` against public key `pk`, tag `z`,
 message `msg`, and `m`-bit hash oracle. -/
-@[expose] def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool) (sig : PbsSignatureWord) :
+def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool) (sig : PbsSignatureWord) :
     WordOracleComp Unit Bool := do
   let cm' := F.pbsReconCommitWord d pk z sig
   let eps ← List.take m <$> ProbOracleComp.query ((), encPbsHashInput (cm', z, msg))
@@ -1010,23 +996,15 @@ message `msg`, and `m`-bit hash oracle. -/
 /-- `pbsROMVerify` is uniform strict oracle-PPT. -/
 theorem isOraclePPTOn_pbsROMVerify :
     IsOraclePPTOn (encPbsVerifyInput F) encBool
-      (fun p => F.pbsROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
+      (fun p => F.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) := by
   let V0 := encPbsVerifyInput F
-  let V_tl1 := encProd encUnary
-    (encProd encBits (encProd encBits (encProd encBits encPbsSignatureWord)))
-  let V_tl2 := encProd encBits (encProd encBits (encProd encBits encPbsSignatureWord))
-  let V_tl3 := encProd encBits (encProd encBits encPbsSignatureWord)
-  let V_tl4 := encProd encBits encPbsSignatureWord
-  have pd := ComputableInPolyTime.fst F.encDesc V_tl1
-  have p1 := ComputableInPolyTime.snd F.encDesc V_tl1
-  have pm := (ComputableInPolyTime.fst encUnary V_tl2).comp p1
-  have p2 := (ComputableInPolyTime.snd encUnary V_tl2).comp p1
-  have ppk := (ComputableInPolyTime.fst encBits V_tl3).comp p2
-  have p3 := (ComputableInPolyTime.snd encBits V_tl3).comp p2
-  have pz := (ComputableInPolyTime.fst encBits V_tl4).comp p3
-  have p4 := (ComputableInPolyTime.snd encBits V_tl4).comp p3
-  have pmsg := (ComputableInPolyTime.fst encBits encPbsSignatureWord).comp p4
-  have psig := (ComputableInPolyTime.snd encBits encPbsSignatureWord).comp p4
+  have pd : ComputableInPolyTime (fun p : PbsVerifyInput F => p.desc) V0 F.encDesc := by fun_prop
+  have pm : ComputableInPolyTime (fun p : PbsVerifyInput F => p.width) V0 encUnary := by fun_prop
+  have ppk : ComputableInPolyTime (fun p : PbsVerifyInput F => p.pk) V0 encBits := by fun_prop
+  have pz : ComputableInPolyTime (fun p : PbsVerifyInput F => p.tag) V0 encBits := by fun_prop
+  have pmsg : ComputableInPolyTime (fun p : PbsVerifyInput F => p.msg) V0 encBits := by fun_prop
+  have psig : ComputableInPolyTime (fun p : PbsVerifyInput F => p.sig)
+      V0 encPbsSignatureWord := by fun_prop
   have hcm' := F.computableInPolyTime_pbsReconCommitWord pd ppk pz psig
   have hreq : ComputableInPolyTime _ V0 encBits :=
     ComputableInPolyTime.encoding_comp (output := encPbsHashInput) (hcm'.prod (pz.prod pmsg))
@@ -1272,18 +1250,8 @@ theorem pbsWordSigma_specialHVZK (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order 
   else
     .inr (extractDlog s₁.sigma s₁.delta s₂.sigma s₂.delta)
 
-private theorem pbs_extractDlog_eq {G : Type*} {q : ℕ} [Fact q.Prime] [AddCommGroup G]
-    [Module (ZMod q) G] {g y : G} {r₁ c₁ r₂ c₂ : ZMod q}
-    (heq : r₁ • g + c₁ • y = r₂ • g + c₂ • y) (hne : c₁ ≠ c₂) :
-    extractDlog r₁ c₁ r₂ c₂ • g = y := by
-  have h1 : (c₁ - c₂) • y = (r₂ - r₁) • g := by
-    rw [sub_smul, sub_smul, sub_eq_iff_eq_add]
-    calc c₁ • y = (r₁ • g + c₁ • y) - r₁ • g := (add_sub_cancel_left _ _).symm
-      _ = (r₂ • g + c₂ • y) - r₁ • g := by rw [heq]
-      _ = r₂ • g - r₁ • g + c₂ • y := add_sub_right_comm _ _ _
-  rw [extractDlog, mul_smul, ← h1, smul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
-
-/-- `pbsWordSigma` satisfies `SpecialSoundness` via `PartiallyBlindSig.extractDlog`. -/
+/-- `pbsWordSigma` satisfies `SpecialSoundness` via `PartiallyBlindSig.extract_witness_of_fork`
+and `inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq`. -/
 theorem pbsWordSigma_specialSoundness (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) :
     (F.pbsWordSigma d hm).SpecialSoundness (F.PbsOrWitnessRel d) (F.pbsWordExtract d hm) := by
   intro ⟨pk, z⟩ ⟨z', cm'⟩ eps₁ sigW₁ eps₂ sigW₂ hne hv₁ hv₂
@@ -1299,10 +1267,9 @@ theorem pbsWordSigma_specialSoundness (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.o
     exact (F.challengeEmbedding d hm).injective.ne hne
   dsimp only [pbsWordExtract]
   split_ifs with hω
-  · exact pbs_extractDlog_eq (congrArg CommitPair.a hrecon) hω
-  · have hδ : (F.decodePbsSignature d sigW₁).delta ≠ (F.decodePbsSignature d sigW₂).delta := by
-      intro h; apply hhash; rw [not_not.mp hω, h]
-    exact pbs_extractDlog_eq (congrArg CommitPair.b hrecon) hδ
+  · exact inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq (congrArg CommitPair.a hrecon) hω
+  · exact (extract_witness_of_fork hrecon hhash).elim
+      (fun ⟨hω', _⟩ => (hω hω').elim) And.right
 
 private theorem pbsCommit_hinj_le (d : F.Desc) (t : F.Carrier d × CommitPair (F.Carrier d))
     (f : ZMod (F.order d) → F.Carrier d × CommitPair (F.Carrier d)) (hf : Function.Injective f) :
@@ -1606,7 +1573,8 @@ private theorem runWith_pbsDecodedForger (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ 
   | inr word => simp [sumHandler, handler]
 
 /-- Exact equality of ideal static-info EUF-CMA game and `pbsWordROMScheme` EUF-CMA game. -/
-theorem eufCmaGame_pbsStaticInfoEncodedROMScheme_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+private theorem eufCmaGame_pbsStaticInfoEncodedROMScheme_eq (d : F.Desc) {m : ℕ}
+    (hm : 2 ^ m ≤ F.order d)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m)) :
     eufCmaGame (F.pbsStaticInfoEncodedROMScheme d m (F.pbsStaticInfoIdealKeyGen d)
       (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)))) A =
@@ -1666,7 +1634,7 @@ private theorem closeTo_pbsSignerCoins (n : ℕ) (d : F.Desc) :
       (x.1, x.2.1, x.2.2)) = id from funext fun ⟨_, _, _⟩ => rfl, PMF.map_id] using hm
 
 /-- Adaptive signing pays `3 / 2 ^ n` sampler error per signing call, retaining cache and log. -/
-theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m : ℕ)
+private theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m : ℕ)
     (keyLaw : PMF (List Bool × List Bool)) (sk : List Bool) {α : Type}
     (program : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString m)) α)
     {Qs : ℕ} (h : IsCostBounded signingCost program Qs)
@@ -1698,7 +1666,7 @@ theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m 
         (Sum.inr word) st)
 
 /-- Statistical distance between `pbsStaticInfoNativeROMScheme` and canonical `pbsWordROMScheme`. -/
-theorem closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme (n : ℕ) (d : F.Desc) {m : ℕ}
+private theorem closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme (n : ℕ) (d : F.Desc) {m : ℕ}
     (hm : 2 ^ m ≤ F.order d)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :

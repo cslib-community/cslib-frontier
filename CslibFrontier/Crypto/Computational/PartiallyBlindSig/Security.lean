@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -28,6 +28,7 @@ import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -63,6 +64,30 @@ scheme over a `PrimeOrderGroupFamily`.
 4. **Boundary refutations (`not_partialBlindness_diffTag`,
    `not_eufCma_pbsStaticInfo_const_group`)**: distinct session tags `(z₀ ≠ z₁)` allow distinguishing
    advantage `1`, and fixing a constant group description `d₀` refutes `ROMSignature.EUFCMA`.
+
+## Main definitions
+
+* `pbsWitnessIndistIdealGame`, `pbsWitnessIndistWordGame`: adaptive interactive witness
+  indistinguishability games contrasting real-key (`sk • g = pk`) and dummy-tag (`α • g = z`)
+  signer modes.
+* `PbsWordBlindSigner`, `PbsWordBlindnessView`, `pbsTwoSessionWordIdealView`,
+  `pbsTwoSessionDiffTagWordView`, `pbsTwoSessionWordView`, `pbsTwoSessionWordGame`:
+  malicious-signer adaptive two-session partial blindness experiment in the word model.
+* `pbsForkOutput`, `pbsForkingAdversary`: strict-PPT coin-flipped two-branch discrete-logarithm
+  forking adversary and branch extractor.
+
+## Main results
+
+* `pbsWitnessIndistIdealGame_eq`, `advantage_pbsWitnessIndistWordGame_le`: exact (`0`) ideal
+  interactive WI and `≤ 6 / 2 ^ n` distinguishing advantage with `pbsSampleSignerCoins`.
+* `pbsTwoSessionWordIdealView_false_eq_true`, `closeTo_pbsTwoSessionWordView`,
+  `advantage_pbsTwoSessionWordGame_le`, `negligible_pbsTwoSessionWordGame`: `0` ideal advantage,
+  `≤ 16 / 2 ^ n` word advantage, and negligible interactive two-session partial blindness.
+* `isPPTOn_pbsForkingAdversary`, `succProbability_eufCmaGame_pbsWordROMScheme_sampled_le`,
+  `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`: uniform strict-PPT forking reduction and
+  static-info ROM EUF-CMA security of `pbsStaticInfoNativeROMScheme` under `DiscreteLog`.
+* `not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`: boundary refutations for
+  distinct session tags and fixed constant group descriptions.
 
 ## References
 
@@ -1008,7 +1033,7 @@ section ForgingAdversary
   else []
 
 /-- Two-pass native execution from fixed `(n, d, pkz, coin)`. -/
-noncomputable def pbsForkPairFromKey {k : ℕ} {Control : Type}
+private noncomputable def pbsForkPairFromKey {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width : ℕ → ℕ) (n : ℕ) (d : F.Desc) (pkz : List Bool) (coin : Bool) :
     ProbComp (List Bool) := do
@@ -1036,41 +1061,57 @@ noncomputable def pbsForkingAdversary {k : ℕ} {Control : Type}
   let pkz := if coin then encPbsKeyPairWord (vWord, uWord) else encPbsKeyPairWord (uWord, vWord)
   F.pbsForkPairFromKey machine c e keyC keyD width n d pkz coin
 
-private abbrev ForkOutInput :=
-  (F.Desc × Bool) × List (List Bool) × List (List Bool) ×
-    (ℕ × List Bool × PbsSignatureWord) × (ℕ × List Bool × PbsSignatureWord)
+private structure PbsForkPairKey (F : PrimeOrderGroupFamily) where
+  secParam : ℕ
+  desc : F.Desc
+  pkz : List Bool
+  coin : Bool
 
-private abbrev encForkPairKey : (ℕ × F.Desc × List Bool × Bool) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encBits encBool))
+private enc_structure encPbsForkPairKey (F : PrimeOrderGroupFamily) : PbsForkPairKey F where
+  secParam : encUnary, desc : (F.encDesc), pkz : encBits, coin : encBool
 
-private abbrev encForkS₁ := encProd (encForkPairKey F) encBits
-private abbrev encForkS₂ := encProd (encForkS₁ F) (encList encPbsForkTranscript)
-private abbrev encForkS₃ := encProd (encForkS₂ F) (encList encBits)
-private abbrev encForkS₄ := encProd (encForkS₃ F) (encList encBits)
-private abbrev encForkRes : (ℕ × List Bool × PbsSignatureWord) ↪ List Bool :=
+private structure PbsForkOutInput (F : PrimeOrderGroupFamily) where
+  desc : F.Desc
+  coin : Bool
+  answers : List (List Bool)
+  answers' : List (List Bool)
+  index₁ : ℕ
+  sig₁ : PbsSignatureWord
+  index₂ : ℕ
+  sig₂ : PbsSignatureWord
+
+private enc_structure encPbsForkOutInput (F : PrimeOrderGroupFamily) : PbsForkOutInput F where
+  desc : (F.encDesc), coin : encBool, answers : (encList encBits), answers' : (encList encBits),
+  index₁ : encUnary, sig₁ : encPbsSignatureWord, index₂ : encUnary, sig₂ : encPbsSignatureWord
+
+private abbrev ForkRes := ℕ × List Bool × PbsSignatureWord
+private abbrev encForkRes : ForkRes ↪ List Bool :=
   encProd encUnary (encProd encBits encPbsSignatureWord)
-private abbrev encForkS₅ := encProd (encForkS₄ F) encForkRes
-private abbrev encForkOut :=
-  encProd (encProd F.encDesc encBool) (encProd (encList encBits) (encProd (encList encBits)
-    (encProd encForkRes encForkRes)))
+private abbrev ForkS₁ (F : PrimeOrderGroupFamily) := PbsForkPairKey F × List Bool
+private abbrev encForkS₁ (F : PrimeOrderGroupFamily) := encProd (encPbsForkPairKey F) encBits
+private abbrev ForkS₂ (F : PrimeOrderGroupFamily) := ForkS₁ F × List PbsForkTranscript
+private abbrev encForkS₂ (F : PrimeOrderGroupFamily) :=
+  encProd (encForkS₁ F) (encList encPbsForkTranscript)
+private abbrev ForkS₃ (F : PrimeOrderGroupFamily) := ForkS₂ F × List (List Bool)
+private abbrev encForkS₃ (F : PrimeOrderGroupFamily) := encProd (encForkS₂ F) (encList encBits)
+private abbrev ForkS₄ (F : PrimeOrderGroupFamily) := ForkS₃ F × List (List Bool)
+private abbrev encForkS₄ (F : PrimeOrderGroupFamily) := encProd (encForkS₃ F) (encList encBits)
+private abbrev ForkS₅ (F : PrimeOrderGroupFamily) := ForkS₄ F × ForkRes
+private abbrev encForkS₅ (F : PrimeOrderGroupFamily) := encProd (encForkS₄ F) encForkRes
 
-private def pbsForkOutputProj (x : ForkOutInput F) : List Bool :=
-  if x.2.2.2.1.1 != 0 then
-    if x.2.2.2.2.1 == x.2.2.2.1.1 then
-      if x.2.1.getD (x.2.2.2.1.1 - 1) [] != x.2.2.1.getD (x.2.2.2.1.1 - 1) [] then
-        if x.1.2 then
-          if ofBits x.2.2.2.1.2.2.delta % F.order x.1.1 !=
-              ofBits x.2.2.2.2.2.2.delta % F.order x.1.1 then
-            (extractNat (F.order x.1.1) (ofBits x.2.2.2.1.2.2.delta)
-              (ofBits x.2.2.2.2.2.2.sigma) (ofBits x.2.2.2.2.2.2.delta)
-              (ofBits x.2.2.2.1.2.2.sigma)).bits
+private def pbsForkOutputProj (x : PbsForkOutInput F) : List Bool :=
+  if x.index₁ != 0 then
+    if x.index₂ == x.index₁ then
+      if x.answers.getD (x.index₁ - 1) [] != x.answers'.getD (x.index₁ - 1) [] then
+        if x.coin then
+          if ofBits x.sig₁.delta % F.order x.desc != ofBits x.sig₂.delta % F.order x.desc then
+            (extractNat (F.order x.desc) (ofBits x.sig₁.delta) (ofBits x.sig₂.sigma)
+              (ofBits x.sig₂.delta) (ofBits x.sig₁.sigma)).bits
           else []
         else
-          if ofBits x.2.2.2.1.2.2.omega % F.order x.1.1 !=
-              ofBits x.2.2.2.2.2.2.omega % F.order x.1.1 then
-            (extractNat (F.order x.1.1) (ofBits x.2.2.2.1.2.2.omega)
-              (ofBits x.2.2.2.2.2.2.rho) (ofBits x.2.2.2.2.2.2.omega)
-              (ofBits x.2.2.2.1.2.2.rho)).bits
+          if ofBits x.sig₁.omega % F.order x.desc != ofBits x.sig₂.omega % F.order x.desc then
+            (extractNat (F.order x.desc) (ofBits x.sig₁.omega) (ofBits x.sig₂.rho)
+              (ofBits x.sig₂.omega) (ofBits x.sig₁.rho)).bits
           else []
       else []
     else []
@@ -1124,84 +1165,71 @@ private theorem computableInPolyTime_pbsForkBranch :
     (ComputableInPolyTime.binary_mod.comp (hω2.prod hq))) hω (ComputableInPolyTime.const [])
   exact ComputableInPolyTime.ite hcoin hbrT hbrF
 
-/-- `pbsForkOutput` is computable in polynomial time. -/
-theorem computableInPolyTime_pbsForkOutput :
-    ComputableInPolyTime (fun p : (F.Desc × Bool) × List (List Bool) × List (List Bool) ×
-        (ℕ × List Bool × PbsSignatureWord) × (ℕ × List Bool × PbsSignatureWord) =>
-        F.pbsForkOutput p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd (encProd F.encDesc encBool) (encProd (encList encBits) (encProd (encList encBits)
-        (encProd (encProd encUnary (encProd encBits encPbsSignatureWord))
-          (encProd encUnary (encProd encBits encPbsSignatureWord))))))
-      encBits := by
-  let E := encForkOut F
-  have heq : (fun p : ForkOutInput F =>
-      F.pbsForkOutput p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) =
-      pbsForkOutputProj F := by
-    funext ⟨⟨_, _⟩, _, _, ⟨_, _, _⟩, ⟨_, _, _⟩⟩
+private theorem computableInPolyTime_pbsForkOutput :
+    ComputableInPolyTime
+      (fun x : PbsForkOutInput F =>
+        F.pbsForkOutput x.desc x.coin x.answers x.answers' (x.index₁, [], x.sig₁)
+          (x.index₂, [], x.sig₂))
+      (encPbsForkOutInput F) encBits := by
+  have heq : (fun x : PbsForkOutInput F =>
+      F.pbsForkOutput x.desc x.coin x.answers x.answers' (x.index₁, [], x.sig₁)
+        (x.index₂, [], x.sig₂)) = pbsForkOutputProj F := by
+    funext ⟨_, _, _, _, _, _, _, _⟩
     simp only [pbsForkOutput, pbsForkOutputProj, beq_iff_eq, bne_iff_ne]
     split_ifs <;> tauto
-  change ComputableInPolyTime _ E encBits
   rw [heq]; unfold pbsForkOutputProj
-  have ph := ComputableInPolyTime.fst (encProd F.encDesc encBool)
-    (encProd (encList encBits) (encProd (encList encBits) (encProd encForkRes encForkRes)))
-  have pt := ComputableInPolyTime.snd (encProd F.encDesc encBool)
-    (encProd (encList encBits) (encProd (encList encBits) (encProd encForkRes encForkRes)))
-  have pans1 := (ComputableInPolyTime.fst (encList encBits)
-    (encProd (encList encBits) (encProd encForkRes encForkRes))).comp pt
-  have pt2 := (ComputableInPolyTime.snd (encList encBits)
-    (encProd (encList encBits) (encProd encForkRes encForkRes))).comp pt
-  have pans2 := (ComputableInPolyTime.fst (encList encBits)
-    (encProd encForkRes encForkRes)).comp pt2
-  have pres := (ComputableInPolyTime.snd (encList encBits)
-    (encProd encForkRes encForkRes)).comp pt2
-  have pfir := (ComputableInPolyTime.fst encForkRes encForkRes).comp pres
-  have psec := (ComputableInPolyTime.snd encForkRes encForkRes).comp pres
-  have hi1 := (ComputableInPolyTime.fst encUnary (encProd encBits encPbsSignatureWord)).comp pfir
-  have hi2 := (ComputableInPolyTime.fst encUnary (encProd encBits encPbsSignatureWord)).comp psec
-  have hs1 := (ComputableInPolyTime.snd encBits encPbsSignatureWord).comp
-    ((ComputableInPolyTime.snd encUnary (encProd encBits encPbsSignatureWord)).comp pfir)
-  have hs2 := (ComputableInPolyTime.snd encBits encPbsSignatureWord).comp
-    ((ComputableInPolyTime.snd encUnary (encProd encBits encPbsSignatureWord)).comp psec)
+  have hd : ComputableInPolyTime (fun x : PbsForkOutInput F => x.desc)
+      (encPbsForkOutInput F) F.encDesc := by fun_prop
+  have hcoin : ComputableInPolyTime (fun x : PbsForkOutInput F => x.coin)
+      (encPbsForkOutInput F) encBool := by fun_prop
+  have hans1 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.answers)
+      (encPbsForkOutInput F) (encList encBits) := by fun_prop
+  have hans2 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.answers')
+      (encPbsForkOutInput F) (encList encBits) := by fun_prop
+  have hi1 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.index₁)
+      (encPbsForkOutInput F) encUnary := by fun_prop
+  have hi2 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.index₂)
+      (encPbsForkOutInput F) encUnary := by fun_prop
+  have hs1 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.sig₁)
+      (encPbsForkOutInput F) encPbsSignatureWord := by fun_prop
+  have hs2 : ComputableInPolyTime (fun x : PbsForkOutInput F => x.sig₂)
+      (encPbsForkOutInput F) encPbsSignatureWord := by fun_prop
   have hi := ComputableInPolyTime.unary_sub.comp (hi1.prod (ComputableInPolyTime.const 1))
-  have hget := ComputableInPolyTime.listGetDWithInput pans1 hi []
-  have hget' := ComputableInPolyTime.listGetDWithInput pans2 hi []
+  have hget := ComputableInPolyTime.listGetDWithInput hans1 hi []
+  have hget' := ComputableInPolyTime.listGetDWithInput hans2 hi []
   exact ComputableInPolyTime.ite (hi1.bne (ComputableInPolyTime.const 0))
     (ComputableInPolyTime.ite (hi2.beq hi1)
       (ComputableInPolyTime.ite (hget.bne hget')
-        ((computableInPolyTime_pbsForkBranch F).comp (ph.prod (hs1.prod hs2)))
+        ((computableInPolyTime_pbsForkBranch F).comp ((hd.prod hcoin).prod (hs1.prod hs2)))
         (ComputableInPolyTime.const []))
       (ComputableInPolyTime.const []))
     (ComputableInPolyTime.const [])
 
 private theorem computableInPolyTime_pbsForkPassOfS2 {α : Type} {encA : α ↪ List Bool}
-    {toS2 : α → ((ℕ × F.Desc × List Bool × Bool) × List Bool) × List PbsForkTranscript}
-    {toAns : α → List (List Bool)}
+    {toS2 : α → ForkS₂ F} {toAns : α → List (List Bool)}
     (p2 : ComputableInPolyTime toS2 encA (encForkS₂ F))
     (pans : ComputableInPolyTime toAns encA (encList encBits)) :
     ComputableInPolyTime
-      (fun x => ((toS2 x).1.1.2.1,
-        (⟨(toS2 x).1.1.1, (toS2 x).1.1.2.2.1, (toS2 x).1.2, ⟨(toS2 x).2, toAns x⟩⟩ :
-          PbsForkPassInput))) encA (encProd F.encDesc encPbsForkPassInput) := by
+      (fun x =>
+        let ((key, tape), trs) := toS2 x
+        (key.desc, (⟨key.secParam, key.pkz, tape, ⟨trs, toAns x⟩⟩ : PbsForkPassInput)))
+      encA (encProd F.encDesc encPbsForkPassInput) := by
   have p1 := (ComputableInPolyTime.fst (encForkS₁ F) (encList encPbsForkTranscript)).comp p2
   have ptr := (ComputableInPolyTime.snd (encForkS₁ F) (encList encPbsForkTranscript)).comp p2
-  have p0 := (ComputableInPolyTime.fst (encForkPairKey F) encBits).comp p1
-  have ptape := (ComputableInPolyTime.snd (encForkPairKey F) encBits).comp p1
-  have pn := (ComputableInPolyTime.fst encUnary
-    (encProd F.encDesc (encProd encBits encBool))).comp p0
-  have prest := (ComputableInPolyTime.snd encUnary
-    (encProd F.encDesc (encProd encBits encBool))).comp p0
-  have pd := (ComputableInPolyTime.fst F.encDesc (encProd encBits encBool)).comp prest
-  have ppkz := (ComputableInPolyTime.fst encBits encBool).comp
-    ((ComputableInPolyTime.snd F.encDesc (encProd encBits encBool)).comp prest)
+  have p0 := (ComputableInPolyTime.fst (encPbsForkPairKey F) encBits).comp p1
+  have ptape := (ComputableInPolyTime.snd (encPbsForkPairKey F) encBits).comp p1
+  have pn : ComputableInPolyTime (fun x => (toS2 x).1.1.secParam) encA encUnary := by fun_prop
+  have pd : ComputableInPolyTime (fun x => (toS2 x).1.1.desc) encA F.encDesc := by fun_prop
+  have ppkz : ComputableInPolyTime (fun x => (toS2 x).1.1.pkz) encA encBits := by fun_prop
   exact pd.prod (encPbsForkPassInput_mk_polyTime pn ppkz ptape
     (encPbsForkBanks_mk_polyTime ptr pans))
 
 private theorem computableInPolyTime_pbsForkPairPrep1 :
     ComputableInPolyTime
-      (fun p : ((((ℕ × F.Desc × List Bool × Bool) × List Bool) × List PbsForkTranscript) ×
-        List (List Bool)) × List (List Bool) =>
-        (p.1.1.1.1.2.1, (⟨p.1.1.1.1.1, p.1.1.1.1.2.2.1, p.1.1.1.2, ⟨p.1.1.2, p.1.2⟩⟩ :
-          PbsForkPassInput))) (encForkS₄ F) (encProd F.encDesc encPbsForkPassInput) := by
+      (fun x : ForkS₄ F =>
+        let ((((key, tape), trs), ans1), _) := x
+        (key.desc, (⟨key.secParam, key.pkz, tape, ⟨trs, ans1⟩⟩ : PbsForkPassInput)))
+      (encForkS₄ F) (encProd F.encDesc encPbsForkPassInput) := by
   have p3 := ComputableInPolyTime.fst (encForkS₃ F) (encList encBits)
   exact computableInPolyTime_pbsForkPassOfS2 F
     ((ComputableInPolyTime.fst (encForkS₂ F) (encList encBits)).comp p3)
@@ -1209,10 +1237,10 @@ private theorem computableInPolyTime_pbsForkPairPrep1 :
 
 private theorem computableInPolyTime_pbsForkPairPrep2 :
     ComputableInPolyTime
-      (fun p : (((((ℕ × F.Desc × List Bool × Bool) × List Bool) × List PbsForkTranscript) ×
-        List (List Bool)) × List (List Bool)) × (ℕ × List Bool × PbsSignatureWord) =>
-        (p.1.1.1.1.1.2.1, (⟨p.1.1.1.1.1.1, p.1.1.1.1.1.2.2.1, p.1.1.1.1.2, ⟨p.1.1.1.2,
-          p.1.1.2.take (p.2.1 - 1) ++ p.1.2.drop (p.2.1 - 1)⟩⟩ : PbsForkPassInput)))
+      (fun x : ForkS₅ F =>
+        let (((((key, tape), trs), ans1), ans2), first) := x
+        (key.desc, (⟨key.secParam, key.pkz, tape,
+          ⟨trs, ans1.take (first.1 - 1) ++ ans2.drop (first.1 - 1)⟩⟩ : PbsForkPassInput)))
       (encForkS₅ F) (encProd F.encDesc encPbsForkPassInput) := by
   have p4 := ComputableInPolyTime.fst (encForkS₄ F) encForkRes
   have pfirst := ComputableInPolyTime.snd (encForkS₄ F) encForkRes
@@ -1230,11 +1258,11 @@ private theorem computableInPolyTime_pbsForkPairPrep2 :
 
 private theorem computableInPolyTime_pbsForkPairOut :
     ComputableInPolyTime
-      (fun p : ((((((ℕ × F.Desc × List Bool × Bool) × List Bool) × List PbsForkTranscript) ×
-        List (List Bool)) × List (List Bool)) × (ℕ × List Bool × PbsSignatureWord)) ×
-        (ℕ × List Bool × PbsSignatureWord) =>
-        ((p.1.1.1.1.1.1.2.1, p.1.1.1.1.1.1.2.2.2), p.1.1.1.2, p.1.1.2, p.1.2, p.2))
-      (encProd (encForkS₅ F) encForkRes) (encForkOut F) := by
+      (fun x : ForkS₅ F × ForkRes =>
+        let ((((((key, _), _), ans1), ans2), first), second) := x
+        (⟨key.desc, key.coin, ans1, ans2, first.1, first.2.2, second.1, second.2.2⟩ :
+          PbsForkOutInput F))
+      (encProd (encForkS₅ F) encForkRes) (encPbsForkOutInput F) := by
   have p5 := ComputableInPolyTime.fst (encForkS₅ F) encForkRes
   have psec := ComputableInPolyTime.snd (encForkS₅ F) encForkRes
   have p4 := (ComputableInPolyTime.fst (encForkS₄ F) encForkRes).comp p5
@@ -1244,69 +1272,78 @@ private theorem computableInPolyTime_pbsForkPairOut :
   have p2 := (ComputableInPolyTime.fst (encForkS₂ F) (encList encBits)).comp p3
   have pans1 := (ComputableInPolyTime.snd (encForkS₂ F) (encList encBits)).comp p3
   have p1 := (ComputableInPolyTime.fst (encForkS₁ F) (encList encPbsForkTranscript)).comp p2
-  have p0 := (ComputableInPolyTime.fst (encForkPairKey F) encBits).comp p1
-  have prest := (ComputableInPolyTime.snd encUnary
-    (encProd F.encDesc (encProd encBits encBool))).comp p0
-  have pd := (ComputableInPolyTime.fst F.encDesc (encProd encBits encBool)).comp prest
-  have pcoin := (ComputableInPolyTime.snd encBits encBool).comp
-    ((ComputableInPolyTime.snd F.encDesc (encProd encBits encBool)).comp prest)
-  exact (pd.prod pcoin).prod (pans1.prod (pans2.prod (pfir.prod psec)))
+  have p0 := (ComputableInPolyTime.fst (encPbsForkPairKey F) encBits).comp p1
+  have pd : ComputableInPolyTime (fun x => x.desc)
+      (encPbsForkPairKey F) F.encDesc := by fun_prop
+  have pcoin : ComputableInPolyTime (fun x => x.coin)
+      (encPbsForkPairKey F) encBool := by fun_prop
+  have hi1 := (ComputableInPolyTime.fst encUnary (encProd encBits encPbsSignatureWord)).comp pfir
+  have hi2 := (ComputableInPolyTime.fst encUnary (encProd encBits encPbsSignatureWord)).comp psec
+  have hs1 := (ComputableInPolyTime.snd encBits encPbsSignatureWord).comp
+    ((ComputableInPolyTime.snd encUnary (encProd encBits encPbsSignatureWord)).comp pfir)
+  have hs2 := (ComputableInPolyTime.snd encBits encPbsSignatureWord).comp
+    ((ComputableInPolyTime.snd encUnary (encProd encBits encPbsSignatureWord)).comp psec)
+  exact encPbsForkOutInput_mk_polyTime F (pd.comp p0) (pcoin.comp p0) pans1 pans2 hi1 hs1 hi2 hs2
 
 private theorem isPPTOn_pbsForkPairFromKey {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    IsPPTOn (encForkPairKey F) encBits
-      (fun a => F.pbsForkPairFromKey machine c e keyC keyD width a.1 a.2.1 a.2.2.1 a.2.2.2) := by
-  have hn0 : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool × Bool => a.1)
-      (encForkPairKey F) encUnary := ComputableInPolyTime.fst _ _
+    IsPPTOn (encPbsForkPairKey F) encBits
+      (fun key => F.pbsForkPairFromKey machine c e keyC keyD width
+        key.secParam key.desc key.pkz key.coin) := by
+  have hn0 : ComputableInPolyTime (fun key : PbsForkPairKey F => key.secParam)
+      (encPbsForkPairKey F) encUnary := by fun_prop
   have hbudget := (computableInPolyTime_savedCoinBudget c e keyC keyD).comp hn0
   have hm := hwidth.comp hn0
   refine hbudget.sampleList.bind_with ?_
-  have p1_0 := ComputableInPolyTime.fst (encForkPairKey F) encBits
+  have p1_0 := ComputableInPolyTime.fst (encPbsForkPairKey F) encBits
   have hn1 := hn0.comp p1_0
-  have hd1 := (ComputableInPolyTime.fst F.encDesc (encProd encBits encBool)).comp
-    ((ComputableInPolyTime.snd encUnary (encProd F.encDesc (encProd encBits encBool))).comp p1_0)
-  have hpkz1 := (ComputableInPolyTime.fst encBits encBool).comp
-    ((ComputableInPolyTime.snd F.encDesc (encProd encBits encBool)).comp
-      ((ComputableInPolyTime.snd encUnary (encProd F.encDesc (encProd encBits encBool))).comp p1_0))
+  have hd1 : ComputableInPolyTime (fun p : ForkS₁ F => p.1.desc)
+      (encForkS₁ F) F.encDesc := by fun_prop
+  have hpkz1 : ComputableInPolyTime (fun p : ForkS₁ F => p.1.pkz)
+      (encForkS₁ F) encBits := by fun_prop
   have htr := (isPPTOn_pbsSampledTranscript F).preprocess
     (input := encForkS₁ F) (hn1.prod (hd1.prod (hpkz1.prod (hm.comp p1_0))))
   have hB1 := hbudget.comp p1_0
   refine (htr.replicate (ComputableInPolyTime.unary_add.comp (hB1.prod hB1))).bind_with ?_
+  have hAns {α : Type} {encA : α ↪ List Bool} {toKey : α → PbsForkPairKey F}
+      (hk : ComputableInPolyTime toKey encA (encPbsForkPairKey F)) :
+      IsPPTOn encA (encList encBits)
+        (fun x => OracleComp.replicate
+          (savedCoinBudget c e keyC keyD (toKey x).secParam + 1)
+          (BitString.sampleList (width (toKey x).secParam))) := by
+    have hn : ComputableInPolyTime (fun x => (toKey x).secParam) encA encUnary := by fun_prop
+    exact ((hwidth.comp hn).sampleList).replicate
+      (ComputableInPolyTime.unary_add.comp
+        (((computableInPolyTime_savedCoinBudget c e keyC keyD).comp hn).prod
+          (ComputableInPolyTime.const 1)))
   have p2_0 := p1_0.comp (ComputableInPolyTime.fst (encForkS₁ F) (encList encPbsForkTranscript))
-  have hm2 := (hm.comp p2_0).sampleList
-  have hB2 := ComputableInPolyTime.unary_add.comp
-    ((hbudget.comp p2_0).prod (ComputableInPolyTime.const 1))
-  refine (hm2.replicate hB2).bind_with ?_
+  refine (hAns p2_0).bind_with ?_
   have p3_0 := p2_0.comp (ComputableInPolyTime.fst (encForkS₂ F) (encList encBits))
-  have hm3 := (hm.comp p3_0).sampleList
-  have hB3 := ComputableInPolyTime.unary_add.comp
-    ((hbudget.comp p3_0).prod (ComputableInPolyTime.const 1))
-  refine (hm3.replicate hB3).bind_with ?_
+  refine (hAns p3_0).bind_with ?_
   have hpass : IsPPTOn (encProd F.encDesc encPbsForkPassInput) encForkRes
       (fun x : F.Desc × PbsForkPassInput => pbsForkPass F machine c e keyC keyD x.1 x.2) :=
     (isPPTOn_pbsForkPass F machine c e keyC keyD).congr fun _ => rfl
   refine (hpass.preprocess (computableInPolyTime_pbsForkPairPrep1 F)).bind_with ?_
   refine (hpass.preprocess (computableInPolyTime_pbsForkPairPrep2 F)).bind_with ?_
-  exact (F.computableInPolyTime_pbsForkOutput.comp
+  exact ((computableInPolyTime_pbsForkOutput F).comp
     (computableInPolyTime_pbsForkPairOut F)).isPPTOn
 
 private theorem computableInPolyTime_pbsForkingAdversaryPrep :
     ComputableInPolyTime
       (fun p : ((ℕ × F.Desc × List Bool) × List Bool) × ℕ =>
-        (p.1.1.1, p.1.1.2.1,
+        (⟨p.1.1.1, p.1.1.2.1,
           if p.1.2 == [true] then
             encPbsKeyPairWord
               (F.smul (p.1.1.2.1, p.2, F.encode p.1.1.2.1 (F.generator p.1.1.2.1)), p.1.1.2.2)
           else
             encPbsKeyPairWord
               (p.1.1.2.2, F.smul (p.1.1.2.1, p.2, F.encode p.1.1.2.1 (F.generator p.1.1.2.1))),
-          p.1.2 == [true]))
+          p.1.2 == [true]⟩ : PbsForkPairKey F))
       (encProd (encProd (encProd encUnary (encProd F.encDesc encBits)) encBits) encNat)
-      (encForkPairKey F) := by
+      (encPbsForkPairKey F) := by
   let E := encProd encUnary (encProd F.encDesc encBits)
   let E₁ := encProd E encBits
-  let E₂ := encProd E₁ encNat
   have p1 := ComputableInPolyTime.fst E₁ encNat
   have pβ := ComputableInPolyTime.snd E₁ encNat
   have p0 := (ComputableInPolyTime.fst E encBits).comp p1
@@ -1320,7 +1357,7 @@ private theorem computableInPolyTime_pbsForkingAdversaryPrep :
   have hpkz := ComputableInPolyTime.ite hcoin
     (ComputableInPolyTime.encoding_comp (output := encPbsKeyPairWord) (hv.prod pu))
     (ComputableInPolyTime.encoding_comp (output := encPbsKeyPairWord) (pu.prod hv))
-  exact pn.prod (pd.prod (hpkz.prod hcoin))
+  exact encPbsForkPairKey_mk_polyTime F pn pd hpkz hcoin
 
 /-- `pbsForkingAdversary` is uniform strict PPT whenever `width` is computable in polynomial
 time. -/
@@ -1360,10 +1397,10 @@ theorem isPPTOn_pbsForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
             (p.1.1.2.2,
               F.smul (p.1.1.2.1, p.2, F.encode p.1.1.2.1 (F.generator p.1.1.2.1))))
         (p.1.2 == [true])) =
-      (fun a : ℕ × F.Desc × List Bool × Bool =>
-        F.pbsForkPairFromKey machine c e keyC keyD width a.1 a.2.1 a.2.2.1 a.2.2.2) ∘
+      (fun key : PbsForkPairKey F =>
+        F.pbsForkPairFromKey machine c e keyC keyD width key.secParam key.desc key.pkz key.coin) ∘
       (fun p : ((ℕ × F.Desc × List Bool) × List Bool) × ℕ =>
-        (p.1.1.1, p.1.1.2.1,
+        (⟨p.1.1.1, p.1.1.2.1,
           if p.1.2 == [true] then
             encPbsKeyPairWord
               (F.smul (p.1.1.2.1, p.2, F.encode p.1.1.2.1 (F.generator p.1.1.2.1)),
@@ -1372,7 +1409,7 @@ theorem isPPTOn_pbsForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
             encPbsKeyPairWord
               (p.1.1.2.2,
                 F.smul (p.1.1.2.1, p.2, F.encode p.1.1.2.1 (F.generator p.1.1.2.1))),
-          p.1.2 == [true])) := funext fun _ => rfl
+          p.1.2 == [true]⟩ : PbsForkPairKey F)) := funext fun _ => rfl
   rw [hprep]
   exact (F.isPPTOn_pbsForkPairFromKey machine c e keyC keyD hwidth).preprocess
     (computableInPolyTime_pbsForkingAdversaryPrep F)
@@ -1416,14 +1453,6 @@ private theorem forkingAlgorithm_win_accepts {m q : ℕ} (d : F.Desc) (hm : 2 ^ 
   rw [← h.2.1, List.getD_ofFn] at h
   exact h.2.2
 
-private theorem forkRunWords_eq {q m : ℕ} {M T Z Query : Type}
-    (r : Option (Fin q) × ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) ×
-      List Query)) :
-    forkRunWords r =
-      (forkIndexCode r.1, List.ofFn r.2.1.2.challenge, r.2.1.2.response) := by
-  obtain ⟨_, ⟨_, _⟩, _⟩ := r
-  rfl
-
 private theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
     (r : Option (Fin (q + 1)) × ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) ×
       List Query))
@@ -1435,27 +1464,13 @@ private theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
   rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
   cases index <;> simp [forkRunWords, forkIndexCode]
 
-private theorem iid_map {α β : Type} (p : PMF α) (f : α → β) (k : ℕ) :
-    Probability.PMF.iid (p.map f) k =
-      (Probability.PMF.iid p k).map (fun xs i => f (xs i)) := by
-  induction k with
-  | zero =>
-    simp only [Probability.PMF.iid, PMF.pure_map]
-    congr 1; funext i; exact Fin.elim0 i
-  | succ k ih =>
-    simp only [Probability.PMF.iid, ih, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      PMF.monad_bind_eq_bind, Function.comp_def]
-    refine congrArg (PMF.bind p)
-      (funext fun x => congrArg (fun g => PMF.map g _) (funext fun xs => ?_))
-    funext i; cases i using Fin.cases <;> rfl
-
 private theorem eval_replicate_pbsSampledTranscript (n : ℕ) (d : F.Desc) {m : ℕ}
     (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (count : ℕ) :
     ProbComp.eval (OracleComp.replicate count
         (pbsSampledTranscript F n d (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) m)) =
       ((Probability.PMF.iid (simulateConversation (pbsSampledSimulate F n d hm) y) count).map
         List.ofFn).map (List.map (pbsTranscriptWords F d)) := by
-  rw [ProbComp.eval_replicate_iid, eval_pbsSampledTranscript F n d hm y, iid_map,
+  rw [ProbComp.eval_replicate_iid, eval_pbsSampledTranscript F n d hm y, Probability.PMF.iid_map,
     PMF.map_comp, PMF.map_comp]
   congr 1; funext xs; rw [Function.comp_apply, Function.comp_apply, List.map_ofFn]; rfl
 
@@ -1506,8 +1521,13 @@ private theorem pbsForkOutput_eq_fork {m q : ℕ} (d : F.Desc) (hm : 2 ^ m ≤ F
           pbsBranchExtract d hm coin s.1 r₁.2.1.2.commitment r₁.2.1.2.challenge
             r₁.2.1.2.response r₂.2.1.2.challenge r₂.2.1.2.response
         else if coin then Sum.inr 0 else Sum.inl 0 := by
+  have hfw {q' : ℕ} {M' T' Z' Q' : Type}
+      (r : Option (Fin q') × ((Option ℕ × ForkingReduction.Outcome M' T' (BitString m) Z') ×
+        List Q')) :
+      forkRunWords r = (forkIndexCode r.1, List.ofFn r.2.1.2.challenge, r.2.1.2.response) := by
+    obtain ⟨_, ⟨_, _⟩, _⟩ := r; rfl
   dsimp only
-  simp only [forkRunWords_eq, pbsForkOutput]
+  simp only [hfw, pbsForkOutput]
   rcases hidx₁ : (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (q + 1)
       (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A) s
       answers).1 with _ | j

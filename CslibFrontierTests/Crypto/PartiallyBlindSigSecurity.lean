@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
@@ -131,11 +131,10 @@ example :
     IsPPTOn (encProd encUnary schnorrGroups.encDesc) encPbsKeyPairWord
       (fun p => schnorrGroups.pbsStaticInfoKeyGen p.1 p.2) ∧
     IsOraclePPTOn (encPbsSessionInput schnorrGroups) (encSilentOption encPbsSignatureWord)
-      (fun p => schnorrGroups.pbsSignSessionHonest p.1 p.2.1 p.2.2.1 p.2.2.2.1
-        p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2) ∧
+      (fun p => schnorrGroups.pbsSignSessionHonest p.secParam p.desc p.width
+        p.pk p.sk p.tag p.msg) ∧
     IsOraclePPTOn (encPbsVerifyInput schnorrGroups) encBool
-      (fun p => schnorrGroups.pbsROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1
-        p.2.2.2.2.1 p.2.2.2.2.2) ∧
+      (fun p => schnorrGroups.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) ∧
     IsPPTOn encPbsForkPassInput (encProd encUnary (encProd encBits encPbsSignatureWord))
       (schnorrGroups.pbsForkPass probeMachine 2 0 0 0 d23) ∧
     IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -33,17 +33,38 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 This module realizes one native strict-PPT pass of `FiatShamir.forkingProgram` for the static-info
 Abe–Okamoto scheme (`pbsWordROMScheme`) over a `PrimeOrderGroupFamily` `F`.
 
-1. **Transcripts, banks, and sampler** (`PbsForkTranscript`, `pbsTranscriptWords`,
-   `pbsSampledTranscript`, `pbsSampledSimulate`): `pbsSampledTranscript` samples simulated
-   transcripts `(cm, tag, challenge, signature)` in strict PPT using `F.pbsSampleSignerCoins` and
+1. **Transcripts, banks, and sampler**: `pbsSampledTranscript` samples simulated transcripts
+   `(cm, tag, challenge, signature)` in strict PPT using `F.pbsSampleSignerCoins` and
    `BitString.sampleList`, within `3 / 2 ^ n` statistical distance of `pbsWordSimulate`.
-2. **Native forking step and pass** (`pbsForkStep`, `pbsForkRun`, `pbsForkFinish`, `pbsForkPass`):
-   replays any guarded saved-coin machine `savedWordReplay`, programming simulated signing queries
-   at `encPbsHashInput (cm, tag, msg)` and recording fresh hash queries up to the answer bank size,
-   certified strict PPT via `IsOraclePPTOn.run_interpret_preprocess`.
-3. **Agreement** (`eval_pbsForkPass`): proves exact distributional agreement with `forkRunWords` of
+2. **Native forking pass (`pbsForkPass`)**: replays any guarded saved-coin machine
+   `savedWordReplay`, programming simulated signing queries at `encPbsHashInput (cm, tag, msg)`
+   and delegating random-oracle queries to `schnorrForkStep` on `SchnorrForkState`, certified
+   strict PPT via `IsOraclePPTOn.run_interpret_preprocess`.
+3. **Agreement (`eval_pbsForkPass`)**: proves exact distributional agreement with `forkRunWords` of
    `OracleComp.forkingAlgorithm` on `FiatShamir.forkingProgram (F.pbsHashPointEmbedding d)
    (F.pbsWordSigma d hm) (F.pbsDecodedForger d A)`.
+
+## Main definitions
+
+* `PbsForkTranscript`, `encPbsForkTranscript`, `PbsForkBanks`, `encPbsForkBanks`,
+  `PbsForkPassInput`, `encPbsForkPassInput`: transcript, bank, and pass-input records with
+  `enc_structure` encodings (reusing `SchnorrForkEntry` and `SchnorrForkState` from
+  `SchnorrSignature.ForkPass`).
+* `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`, `pbsForkPass`:
+  simulated-transcript sampler and single native strict-PPT forking pass.
+
+## Main results
+
+* `isPPTOn_pbsSampledTranscript`, `closeTo_simulateConversation_pbsSampledSimulate`,
+  `eval_pbsSampledTranscript`: strict-PPT and distributional correctness of transcript sampling.
+* `isPPTOn_pbsForkPass`, `eval_pbsForkPass`: uniform strict-PPT certificate and exact
+  distributional agreement between `pbsForkPass` and `forkRunWords`.
+
+## References
+
+* Masayuki Abe and Tatsuaki Okamoto, *Provably Secure Partially Blind Signatures*, CRYPTO 2000.
+* Mihir Bellare and Gregory Neven, *Multi-signatures in the plain public-key model and a
+  general forking lemma*, CCS 2006.
 -/
 
 public section
@@ -72,34 +93,6 @@ structure PbsForkTranscript where
 /-- Framed encoding of `PbsForkTranscript`. -/
 enc_structure encPbsForkTranscript : PbsForkTranscript where
   cm : encPbsCommitPairWord, tag : encBits, challenge : encBits, signature : encBits
-
-/-- An entry of the oracle table of one native forking pass. -/
-structure PbsForkEntry where
-  /-- Encoded random-oracle query point `encPbsHashInput (cm', z, msg)`. -/
-  point : List Bool
-  /-- Reply challenge word at `point`. -/
-  challenge : List Bool
-  /-- `0` for signing-programmed entries, `i + 1` for the pass's `i`-th fresh query. -/
-  tag : ℕ
-
-/-- Framed encoding of `PbsForkEntry`. -/
-enc_structure encPbsForkEntry : PbsForkEntry where
-  point : encBits, challenge : encBits, tag : encUnary
-
-/-- State of one native partially blind signature forking pass. -/
-structure PbsForkState where
-  /-- Programmed and queried oracle entries, newest first. -/
-  table : List PbsForkEntry
-  /-- Messages signed during this pass, newest first. -/
-  log : List (List Bool)
-  /-- Number of fresh random-oracle queries consumed. -/
-  count : ℕ
-  /-- Total number of handled calls (transcripts consumed). -/
-  used : ℕ
-
-/-- Framed encoding of `PbsForkState`. -/
-enc_structure encPbsForkState : PbsForkState where
-  table : (encList encPbsForkEntry), log : (encList encBits), count : encUnary, used : encUnary
 
 /-- Presampled simulated transcripts and challenge answers for one pass. -/
 structure PbsForkBanks where
@@ -130,14 +123,14 @@ enc_structure encPbsForkPassInput : PbsForkPassInput where
 /-! ### Simulated transcripts -/
 
 /-- Canonical word encoding of a typed `pbsWordSigma` transcript. -/
-@[expose] def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
+def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
     ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord) →
       PbsForkTranscript
   | ((z, cm), chal, sig) =>
     ⟨F.toPbsCommitPairWord d cm, F.encode d z, List.ofFn chal, encPbsSignatureWord sig⟩
 
 /-- Strict-PPT sampler of simulated `PbsForkTranscript` on public `(pk, z)` word pair. -/
-@[expose] noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (pkz : List Bool) (w : ℕ) : ProbComp PbsForkTranscript := do
   let sc ← F.pbsSampleSignerCoins n d
   let eps ← BitString.sampleList w
@@ -202,7 +195,7 @@ theorem isPPTOn_pbsSampledTranscript (F : PrimeOrderGroupFamily) :
   exact hsc.bind_with (heps.bind_with hret.isPPTOn)
 
 /-- Typed simulator law induced by `pbsSampleSignerCoins`. -/
-@[expose] noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {m : ℕ} (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (eps : BitString m) :
     PMF ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) :=
   (ProbComp.eval (F.pbsSampleSignerCoins n d)).map fun scW =>
@@ -301,133 +294,85 @@ theorem eval_pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.D
 
 /-- One step of the native forking pass. Signing calls program
 `encPbsHashInput (tr.cm, tr.tag, msg)` with `tr.challenge`, log `msg`, and return `tr.signature`.
-Hash calls return cached values or consume the next answer from `banks.answers`. Every call
-increments `used`. -/
-@[expose] def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
-    (state : PbsForkState) : List Bool × PbsForkState :=
-  let (hash, word) := request
-  if hash then
-    match state.table.find? (fun entry => entry.point == word) with
-    | some entry => (entry.challenge, { state with used := state.used + 1 })
-    | none =>
-      match banks.answers[state.count]? with
-      | some challenge =>
-        (challenge, ⟨⟨word, challenge, state.count + 1⟩ :: state.table, state.log,
-          state.count + 1, state.used + 1⟩)
-      | none => ([], { state with used := state.used + 1 })
+Hash calls delegate to `schnorrForkStep`. Every call increments `used`. -/
+private def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
+    (state : SchnorrForkState) : List Bool × SchnorrForkState :=
+  if request.1 then
+    schnorrForkStep ⟨[], banks.answers⟩ (true, request.2) state
   else
     let tr := banks.transcripts.getD state.used default
     (tr.signature,
-      ⟨⟨encPbsHashInput (tr.cm, tr.tag, word), tr.challenge, 0⟩ :: state.table,
-        word :: state.log, state.count, state.used + 1⟩)
+      ⟨⟨encPbsHashInput (tr.cm, tr.tag, request.2), tr.challenge, 0⟩ :: state.table,
+        request.2 :: state.log, state.count, state.used + 1⟩)
 
-private abbrev StepInput := PbsForkBanks × (Bool × List Bool) × PbsForkState
+private abbrev StepInput := PbsForkBanks × (Bool × List Bool) × SchnorrForkState
 
 private abbrev encStepInput : StepInput ↪ List Bool :=
-  encProd encPbsForkBanks (encProd (encProd encBool encBits) encPbsForkState)
+  encProd encPbsForkBanks (encProd (encProd encBool encBits) encSchnorrForkState)
 
-private def forkSignFrom (p : StepInput × PbsForkTranscript) : List Bool × PbsForkState :=
+private def forkSignFrom (p : StepInput × PbsForkTranscript) : List Bool × SchnorrForkState :=
   (p.2.signature,
     ⟨⟨encPbsHashInput (p.2.cm, p.2.tag, p.1.2.1.2), p.2.challenge, 0⟩ :: p.1.2.2.table,
       p.1.2.1.2 :: p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
 
-private def forkFreshFrom (p : StepInput × List Bool) : List Bool × PbsForkState :=
-  (p.2, ⟨⟨p.1.2.1.2, p.2, p.1.2.2.count + 1⟩ :: p.1.2.2.table, p.1.2.2.log,
-    p.1.2.2.count + 1, p.1.2.2.used + 1⟩)
-
-private def forkSkipWith (p : StepInput × List Bool) : List Bool × PbsForkState :=
-  (p.2, { p.1.2.2 with used := p.1.2.2.used + 1 })
-
-private def forkStepProj (x : StepInput) : List Bool × PbsForkState :=
-  if x.2.1.1 then
-    (x.2.2.table.find? (fun entry => entry.point == x.2.1.2)).elim
-      ((x.1.answers[x.2.2.count]?).elim (forkSkipWith (x, [])) fun c => forkFreshFrom (x, c))
-      fun entry => forkSkipWith (x, entry.challenge)
-  else forkSignFrom (x, x.1.transcripts.getD x.2.2.used default)
-
-private theorem pbsForkStep_eq_proj (x : StepInput) :
-    pbsForkStep x.1 x.2.1 x.2.2 = forkStepProj x := by
-  obtain ⟨banks, ⟨hash, word⟩, state⟩ := x
-  cases hash
-  · rfl
-  · simp only [pbsForkStep, forkStepProj, ite_true]
-    cases state.table.find? (fun entry => entry.point == word) with
-    | some entry => rfl
-    | none => cases banks.answers[state.count]? <;> rfl
-
-private theorem computableInPolyTime_pbsForkStep_proj :
+private theorem computableInPolyTime_pbsForkStep :
     ComputableInPolyTime
       (fun (banks, request, state) => pbsForkStep banks request state)
-      encStepInput (encProd encBits encPbsForkState) := by
-  rw [show (fun (banks, request, state) => pbsForkStep banks request state) = forkStepProj from
-    funext pbsForkStep_eq_proj]
+      (encProd encPbsForkBanks (encProd (encProd encBool encBits) encSchnorrForkState))
+      (encProd encBits encSchnorrForkState) := by
   have hsign : ComputableInPolyTime forkSignFrom
-      (encProd encStepInput encPbsForkTranscript) (encProd encBits encPbsForkState) := by
+      (encProd encStepInput encPbsForkTranscript) (encProd encBits encSchnorrForkState) := by
     have hpoint : ComputableInPolyTime
         (fun p : StepInput × PbsForkTranscript => encPbsHashInput (p.2.cm, p.2.tag, p.1.2.1.2))
         (encProd encStepInput encPbsForkTranscript) encBits :=
       ComputableInPolyTime.encoding_comp (by fun_prop)
     unfold forkSignFrom
     fun_prop
-  have hfresh : ComputableInPolyTime forkFreshFrom (encProd encStepInput encBits)
-      (encProd encBits encPbsForkState) := by
-    unfold forkFreshFrom; fun_prop
-  have hskip : ComputableInPolyTime forkSkipWith (encProd encStepInput encBits)
-      (encProd encBits encPbsForkState) := by
-    unfold forkSkipWith; fun_prop
   have hid : ComputableInPolyTime (fun x : StepInput => x) encStepInput encStepInput := by
     fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : PbsForkEntry) => entry.point == x.2.1.2)
-    (show ComputableInPolyTime (fun x : StepInput => x.2.2.table) encStepInput
-      (encList encPbsForkEntry) by fun_prop)
-    (by fun_prop)
-  have hanswer := ComputableInPolyTime.getElem? (encA := encBits)
-    (show ComputableInPolyTime (fun x : StepInput => x.1.answers) encStepInput
-      (encList encBits) by fun_prop)
-    (show ComputableInPolyTime (fun x : StepInput => x.2.2.count) encStepInput encUnary by fun_prop)
-  have hmiss := ComputableInPolyTime.optionElimWithInput hanswer
-    (hskip.comp (hid.prod (ComputableInPolyTime.const [])))
-    (body := fun x c => forkFreshFrom (x, c)) hfresh
-  have hhash := ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x entry => forkSkipWith (x, entry.challenge)) (hskip.comp (by fun_prop))
+  have hsb : ComputableInPolyTime
+      (fun x : StepInput =>
+        ((⟨[], x.1.answers⟩ : SchnorrForkBanks), (true, x.2.1.2), x.2.2))
+      encStepInput
+      (encProd encSchnorrForkBanks (encProd (encProd encBool encBits) encSchnorrForkState)) :=
+    (encSchnorrForkBanks_mk_polyTime (ComputableInPolyTime.const []) (by fun_prop)).prod
+      (((ComputableInPolyTime.const true).prod (by fun_prop)).prod (by fun_prop))
+  have hhash : ComputableInPolyTime
+      (fun x : StepInput => schnorrForkStep ⟨[], x.1.answers⟩ (true, x.2.1.2) x.2.2)
+      encStepInput (encProd encBits encSchnorrForkState) :=
+    computableInPolyTime_schnorrForkStep.comp hsb
   have hread := ComputableInPolyTime.listGetDWithInput
     (show ComputableInPolyTime (fun x : StepInput => x.1.transcripts) encStepInput
       (encList encPbsForkTranscript) by fun_prop)
     (show ComputableInPolyTime (fun x : StepInput => x.2.2.used) encStepInput encUnary by fun_prop)
     default
-  exact ComputableInPolyTime.ite'
+  have hproj := ComputableInPolyTime.ite'
     (show ComputableInPolyTime (fun x : StepInput => x.2.1.1) encStepInput encBool by fun_prop)
     hhash (hsign.comp (hid.prod hread))
-
-/-- The native forking step is computable in polynomial time. -/
-theorem computableInPolyTime_pbsForkStep :
-    ComputableInPolyTime
-      (fun (banks, request, state) => pbsForkStep banks request state)
-      (encProd encPbsForkBanks (encProd (encProd encBool encBits) encPbsForkState))
-      (encProd encBits encPbsForkState) :=
-  computableInPolyTime_pbsForkStep_proj
+  convert hproj using 1
+  funext ⟨banks, ⟨hash, word⟩, state⟩
+  cases hash <;> rfl
 
 /-- Run the guarded saved-coin replay against `pbsForkStep` from the empty state. -/
-@[expose] noncomputable def pbsForkRun {k : ℕ} {Control : Type}
+private noncomputable def pbsForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (input : PbsForkPassInput) : ProbComp ((List Bool × List Bool) × PbsForkState) :=
+    (input : PbsForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (fun request state => pure (pbsForkStep input.banks request state)))
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩
 
-private def PbsForkInvariant (banks : PbsForkBanks) (state : PbsForkState) : Prop :=
+private def PbsForkInvariant (banks : PbsForkBanks) (state : SchnorrForkState) : Prop :=
   ∀ entry ∈ state.table, entry.challenge.length ≤ (encPbsForkBanks banks).length
 
 private theorem forkInvariant_pbsForkStep_sign (banks : PbsForkBanks) (word : List Bool)
-    (state : PbsForkState) (h : PbsForkInvariant banks state) :
+    (state : SchnorrForkState) (h : PbsForkInvariant banks state) :
     PbsForkInvariant banks (pbsForkStep banks (false, word) state).2 ∧
       (pbsForkStep banks (false, word) state).1.length ≤
         2 * (encPbsForkBanks banks).length + 1 ∧
-      (encPbsForkState (pbsForkStep banks (false, word) state).2).length ≤
-        (encPbsForkState state).length +
+      (encSchnorrForkState (pbsForkStep banks (false, word) state).2).length ≤
+        (encSchnorrForkState state).length +
           60 * ((encPbsForkBanks banks).length + word.length + 1) := by
   obtain ⟨transcripts, answers⟩ := banks
   obtain ⟨table, log, count, used⟩ := state
@@ -443,7 +388,7 @@ private theorem forkInvariant_pbsForkStep_sign (banks : PbsForkBanks) (word : Li
     · rcases List.mem_cons.mp hentry with rfl | hentry
       · simp
       · exact h entry hentry
-    · enc_len [encPbsForkState_apply, encPbsForkEntry_apply, encPbsCommitPairWord_apply]
+    · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encPbsCommitPairWord_apply]
   | some tr =>
     have hmem := length_le_encList_of_mem encPbsForkTranscript (List.mem_of_getElem? hget)
     simp only [Option.getD_some]
@@ -453,16 +398,16 @@ private theorem forkInvariant_pbsForkStep_sign (banks : PbsForkBanks) (word : Li
       · enc_len [encPbsForkTranscript_apply] at hmem ⊢
       · exact h entry hentry
     · enc_len [encPbsForkTranscript_apply] at hmem ⊢
-    · enc_len [encPbsForkState_apply, encPbsForkEntry_apply, encPbsForkTranscript_apply,
+    · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encPbsForkTranscript_apply,
         encPbsCommitPairWord_apply] at hmem ⊢
 
 private theorem forkInvariant_pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
-    (state : PbsForkState) (h : PbsForkInvariant banks state) :
+    (state : SchnorrForkState) (h : PbsForkInvariant banks state) :
     PbsForkInvariant banks (pbsForkStep banks request state).2 ∧
       (pbsForkStep banks request state).1.length ≤
         2 * (encPbsForkBanks banks).length + 1 ∧
-      (encPbsForkState (pbsForkStep banks request state).2).length ≤
-        (encPbsForkState state).length +
+      (encSchnorrForkState (pbsForkStep banks request state).2).length ≤
+        (encSchnorrForkState state).length +
           60 * ((encPbsForkBanks banks).length + request.2.length + 1) := by
   obtain ⟨hash, word⟩ := request
   cases hash with
@@ -473,16 +418,16 @@ private theorem forkInvariant_pbsForkStep (banks : PbsForkBanks) (request : Bool
     have hbanks : (encList encBits answers).length ≤
         (encPbsForkBanks ⟨transcripts, answers⟩).length := by
       enc_len [encPbsForkBanks_apply]
-    simp only [pbsForkStep, ite_true]
+    simp only [pbsForkStep, schnorrForkStep, ite_true]
     cases hfind : table.find? (fun entry => entry.point == word) with
     | some entry =>
       have hch := h _ (List.mem_of_find?_eq_some hfind)
       refine ⟨h, ?_, ?_⟩
       · dsimp only at hch ⊢; omega
-      · enc_len [encPbsForkState_apply]
+      · enc_len [encSchnorrForkState_apply]
     | none =>
       cases hget : answers[count]? with
-      | none => exact ⟨h, by simp, by enc_len [encPbsForkState_apply]⟩
+      | none => exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
       | some ch =>
         have hch := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
         simp only [encBits_apply] at hch
@@ -494,43 +439,42 @@ private theorem forkInvariant_pbsForkStep (banks : PbsForkBanks) (request : Bool
           · dsimp only; omega
           · exact h entry hentry
         · dsimp only; omega
-        · enc_len [encPbsForkState_apply, encPbsForkEntry_apply] at hch ⊢
+        · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hch ⊢
 
-/-- `pbsForkRun` is strict PPT in `PbsForkPassInput`. -/
-theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
+private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn encPbsForkPassInput (encProd (encProd encBits encBits) encPbsForkState)
+    IsPPTOn encPbsForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (pbsForkRun machine c e keyC keyD) := by
   have hprepStep : ComputableInPolyTime
-      (fun x : PbsForkPassInput × (Bool × List Bool) × PbsForkState =>
+      (fun x : PbsForkPassInput × (Bool × List Bool) × SchnorrForkState =>
         (x.1.banks, x.2.1, x.2.2))
-      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encPbsForkState))
-      (encProd encPbsForkBanks (encProd (encProd encBool encBits) encPbsForkState)) := by
+      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
+      (encProd encPbsForkBanks (encProd (encProd encBool encBits) encSchnorrForkState)) := by
     have p1 := ComputableInPolyTime.fst encPbsForkPassInput
-      (encProd (encProd encBool encBits) encPbsForkState)
+      (encProd (encProd encBool encBits) encSchnorrForkState)
     have p2 := ComputableInPolyTime.snd encPbsForkPassInput
-      (encProd (encProd encBool encBits) encPbsForkState)
+      (encProd (encProd encBool encBits) encSchnorrForkState)
     have pbanks : ComputableInPolyTime
-        (fun x : PbsForkPassInput × (Bool × List Bool) × PbsForkState => x.1.banks)
-        (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encPbsForkState))
+        (fun x : PbsForkPassInput × (Bool × List Bool) × SchnorrForkState => x.1.banks)
+        (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
         encPbsForkBanks :=
       (by fun_prop : ComputableInPolyTime PbsForkPassInput.banks encPbsForkPassInput
         encPbsForkBanks).comp p1
-    have preq := (ComputableInPolyTime.fst (encProd encBool encBits) encPbsForkState).comp p2
-    have pst := (ComputableInPolyTime.snd (encProd encBool encBits) encPbsForkState).comp p2
+    have preq := (ComputableInPolyTime.fst (encProd encBool encBits) encSchnorrForkState).comp p2
+    have pst := (ComputableInPolyTime.snd (encProd encBool encBits) encSchnorrForkState).comp p2
     exact pbanks.prod (preq.prod pst)
   have hhandler : IsPPTOn
-      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encPbsForkState))
-      (encProd encBits encPbsForkState)
+      (encProd encPbsForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
+      (encProd encBits encSchnorrForkState)
       (fun (caller, request, state) => pure (pbsForkStep caller.banks request state)) :=
     (computableInPolyTime_pbsForkStep.comp hprepStep).isPPTOn
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encPbsForkPassInput) (operationEncoding := encBool)
-    (stateEncoding := encPbsForkState)
+    (stateEncoding := encSchnorrForkState)
     (handler := fun caller request state => pure (pbsForkStep caller.banks request state))
     (prepare := fun caller : PbsForkPassInput =>
       (caller.secParam, caller.publicKey, caller.tape))
-    (initial := fun _ => (⟨[], [], 0, 0⟩ : PbsForkState))
+    (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
     (resources := fun caller word =>
       60 * ((encPbsForkPassInput caller).length + word.length + 1))
     (by fun_prop) hhandler (ComputableInPolyTime.const _)
@@ -548,9 +492,8 @@ theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
 
 /-! ### Final check and native pass -/
 
-/-- Final check of one native Abe–Okamoto forking pass on the forger's output `(msg, rawSig)`. -/
-@[expose] def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
-    (answers : List (List Bool)) (out : (List Bool × List Bool) × PbsForkState) :
+private def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
+    (answers : List (List Bool)) (out : (List Bool × List Bool) × SchnorrForkState) :
     ℕ × List Bool × PbsSignatureWord :=
   let ((msg, rawSig), state) := out
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
@@ -566,11 +509,11 @@ theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     challenge, sigW)
 
 private abbrev FinishInput (F : PrimeOrderGroupFamily) :=
-  (F.Desc × List Bool × List (List Bool)) × ((List Bool × List Bool) × PbsForkState)
+  (F.Desc × List Bool × List (List Bool)) × ((List Bool × List Bool) × SchnorrForkState)
 
 private abbrev encFinishInput (F : PrimeOrderGroupFamily) : FinishInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encPbsForkState)
+    (encProd (encProd encBits encBits) encSchnorrForkState)
 
 private def forkFinishPoint (F : PrimeOrderGroupFamily) (x : FinishInput F) : List Bool :=
   let pk := ((Decoder.bits.pair Decoder.bits).decode x.1.2.1).1
@@ -595,23 +538,23 @@ private def forkFinishFrom (F : PrimeOrderGroupFamily)
 private theorem computableInPolyTime_forkFinishPoint (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime (forkFinishPoint F) (encFinishInput F) encBits := by
   have h1 := ComputableInPolyTime.fst (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encPbsForkState)
+    (encProd (encProd encBits encBits) encSchnorrForkState)
   have h2 := ComputableInPolyTime.snd (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encPbsForkState)
+    (encProd (encProd encBits encBits) encSchnorrForkState)
   have hd := (ComputableInPolyTime.fst F.encDesc (encProd encBits (encList encBits))).comp h1
   have hpkz := (ComputableInPolyTime.fst encBits (encList encBits)).comp
     ((ComputableInPolyTime.snd F.encDesc (encProd encBits (encList encBits))).comp h1)
   have hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hpkz
   have hpk := (ComputableInPolyTime.fst encBits encBits).comp hdec
   have hz := (ComputableInPolyTime.snd encBits encBits).comp hdec
-  have hout := (ComputableInPolyTime.fst (encProd encBits encBits) encPbsForkState).comp h2
+  have hout := (ComputableInPolyTime.fst (encProd encBits encBits) encSchnorrForkState).comp h2
   have hmsg := (ComputableInPolyTime.fst encBits encBits).comp hout
   have hsigW := decoderPbsSignatureWord.computableInPolyTime.comp
     ((ComputableInPolyTime.snd encBits encBits).comp hout)
   have hcmW := F.computableInPolyTime_pbsReconCommitWord hd hpk hz hsigW
   exact ComputableInPolyTime.encoding_comp (output := encPbsHashInput) (hcmW.prod (hz.prod hmsg))
 
-private theorem computableInPolyTime_pbsForkFinish_proj (F : PrimeOrderGroupFamily) :
+private theorem computableInPolyTime_pbsForkFinish (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime (fun ((d, pkz, answers), out) => pbsForkFinish F d pkz answers out)
       (encFinishInput F) (encProd encUnary (encProd encBits encPbsSignatureWord)) := by
   have heq : (fun ((d, pkz, answers), out) => pbsForkFinish F d pkz answers out) =
@@ -620,14 +563,14 @@ private theorem computableInPolyTime_pbsForkFinish_proj (F : PrimeOrderGroupFami
   rw [heq]
   have hpt := computableInPolyTime_forkFinishPoint F
   have htable : ComputableInPolyTime (fun x : FinishInput F => x.2.2.table) (encFinishInput F)
-      (encList encPbsForkEntry) := by fun_prop
+      (encList encSchnorrForkEntry) := by fun_prop
   have htest : ComputableInPolyTime
-      (fun p : FinishInput F × PbsForkEntry => p.2.point == forkFinishPoint F p.1)
-      (encProd (encFinishInput F) encPbsForkEntry) encBool :=
-    (show ComputableInPolyTime (fun p : FinishInput F × PbsForkEntry => p.2.point)
+      (fun p : FinishInput F × SchnorrForkEntry => p.2.point == forkFinishPoint F p.1)
+      (encProd (encFinishInput F) encSchnorrForkEntry) encBool :=
+    (show ComputableInPolyTime (fun p : FinishInput F × SchnorrForkEntry => p.2.point)
       _ encBits by fun_prop).beq (hpt.comp (ComputableInPolyTime.fst _ _))
   have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : PbsForkEntry) => entry.point == forkFinishPoint F x) htable htest
+    (test := fun x (entry : SchnorrForkEntry) => entry.point == forkFinishPoint F x) htable htest
   have hanswers : ComputableInPolyTime (fun x : FinishInput F => x.1.2.2)
       (encFinishInput F) (encList encBits) := by fun_prop
   have hcount : ComputableInPolyTime (fun x : FinishInput F => x.2.2.count)
@@ -637,8 +580,8 @@ private theorem computableInPolyTime_pbsForkFinish_proj (F : PrimeOrderGroupFami
       (fun x : FinishInput F => (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1))
       (encFinishInput F) (encProd encBits (encProd encUnary encUnary)) := by fun_prop
   have hhit : ComputableInPolyTime
-      (fun p : FinishInput F × PbsForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
-      (encProd (encFinishInput F) encPbsForkEntry)
+      (fun p : FinishInput F × SchnorrForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
+      (encProd (encFinishInput F) encSchnorrForkEntry)
       (encProd encBits (encProd encUnary encUnary)) := by
     fun_prop
   have hlookup : ComputableInPolyTime (forkFinishLookup F) (encFinishInput F)
@@ -664,16 +607,8 @@ private theorem computableInPolyTime_pbsForkFinish_proj (F : PrimeOrderGroupFami
     unfold forkFinishFrom; fun_prop
   exact hfrom.comp ((ComputableInPolyTime.id').prod hlookup)
 
-/-- `pbsForkFinish` is computable in polynomial time. -/
-theorem computableInPolyTime_pbsForkFinish (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime (fun ((d, pkz, answers), out) => pbsForkFinish F d pkz answers out)
-      (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-        (encProd (encProd encBits encBits) encPbsForkState))
-      (encProd encUnary (encProd encBits encPbsSignatureWord)) :=
-  computableInPolyTime_pbsForkFinish_proj F
-
 /-- One native pass of the Abe–Okamoto forking reduction. -/
-@[expose] noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (d : F.Desc) (input : PbsForkPassInput) : ProbComp (ℕ × List Bool × PbsSignatureWord) :=
   pbsForkFinish F d input.publicKey input.banks.answers <$>
@@ -690,12 +625,12 @@ theorem isPPTOn_pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Typ
     (prepare := fun x : F.Desc × PbsForkPassInput => x.2)
     (ComputableInPolyTime.snd F.encDesc encPbsForkPassInput)
   have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × PbsForkPassInput) × ((List Bool × List Bool) × PbsForkState) =>
+      (fun p : (F.Desc × PbsForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
         ((p.1.1, p.1.2.publicKey, p.1.2.banks.answers), p.2))
       (encProd (encProd F.encDesc encPbsForkPassInput)
-        (encProd (encProd encBits encBits) encPbsForkState))
+        (encProd (encProd encBits encBits) encSchnorrForkState))
       (encFinishInput F) := by fun_prop
-  exact (hrun.map_with ((computableInPolyTime_pbsForkFinish_proj F).comp hprep)).congr
+  exact (hrun.map_with ((computableInPolyTime_pbsForkFinish F).comp hprep)).congr
     fun _ => rfl
 
 /-! ### Agreement with the typed forking program -/
@@ -712,11 +647,11 @@ private def positionTag : Option ℕ → ℕ
   | none => 0
   | some i => i + 1
 
-private def nativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → PbsForkEntry
+private def nativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → SchnorrForkEntry
   | (x, c, position) => ⟨x, List.ofFn c, positionTag position⟩
 
 private def nativeState {m : ℕ} {F : PrimeOrderGroupFamily} {d : F.Desc}
-    (st : TypedState F m d) (used : ℕ) : PbsForkState :=
+    (st : TypedState F m d) (used : ℕ) : SchnorrForkState :=
   ⟨st.table.map nativeEntry, st.log, st.count, used⟩
 
 private noncomputable def typedRawStep {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -812,7 +747,8 @@ private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d
       rw [hrun, runWithAnswers_pure]
       refine ⟨?_, htail, by simp, by simp⟩
       rw [hlookup] at hfind
-      simp only [pbsForkStep, ite_true, nativeState, hfind, Option.map_some, nativeEntry]
+      simp only [pbsForkStep, schnorrForkStep, ite_true, nativeState, hfind,
+        Option.map_some, nativeEntry]
     | none =>
       have hrun : (ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d))
           (Sum.inr word)).run st =
@@ -824,11 +760,11 @@ private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d
       rw [hlookup] at hfind
       have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
         rw [List.getElem?_map, hanswer]; rfl
-      simp only [pbsForkStep, ite_true, nativeState, hfind, Option.map_none, hget,
+      simp only [pbsForkStep, schnorrForkStep, ite_true, nativeState, hfind, Option.map_none, hget,
         List.map_cons, nativeEntry, positionTag]
 
 private abbrev nativeHandler (banks : PbsForkBanks) (request : Bool × List Bool) :
-    StateT PbsForkState ProbComp (List Bool) :=
+    StateT SchnorrForkState ProbComp (List Bool) :=
   fun state => pure (pbsForkStep banks request state)
 
 private theorem run_nativeHandler {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -1017,7 +953,7 @@ theorem eval_pbsForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {Control : Type
       PMF.pure (pbsForkFinish F d pkz ((List.ofFn answers).map List.ofFn)
         ((msg, rawSig), nativeState st used)) := by
     simp only [pbsForkPass, ProbComp.eval_map, pbsForkRun, interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : PbsForkState) = nativeState st₀ 0 from rfl, heval, PMF.pure_map]
+    rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl, heval, PMF.pure_map]
   rw [hnative]
   simp only [OracleComp.forkingAlgorithm, FiatShamir.forkingProgram, ForkingReduction.program,
     OracleComp.runWithAnswers_bind, run_interpret_handler_forge, OracleComp.runWithAnswers_map]
