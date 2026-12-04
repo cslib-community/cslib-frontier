@@ -6763,6 +6763,7 @@ public import CslibFrontier.Computability.PCP.Completeness
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric.Tuple
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
+public import CslibFrontier.Crypto.Computational.BatchVerify.Security
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Extension
@@ -11281,6 +11282,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Basic
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborFinal
+public import CslibFrontier.Crypto.Computational.BatchVerify.Scheme
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.MinBound
 public import CslibFrontier.Foundations.BooleanAnalysis.Bonami
