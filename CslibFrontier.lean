@@ -89,6 +89,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
 public import CslibFrontier.Computability.WordRAM.Native
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorDegree
+public import CslibFrontier.Computability.Circuit.Boolean.SortingCheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.AuxClock
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
@@ -4021,6 +4022,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpPr
 public import CslibFrontier.Probability.IID.FunctionCollision
 public import CslibFrontier.Probability.HashStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
+public import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson

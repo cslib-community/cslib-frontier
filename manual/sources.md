@@ -5351,8 +5351,9 @@ AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying a chronological trace agrees with checking its address blocks independently.
 [BitonicMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicMemory.lean) orders a power-of-two table by address and original row index, and proves that the propagated values in each block are uniquely determined.
-[BitonicCircuit.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicCircuit.lean) checks the claimed sorted records with a Boolean circuit and gives a trivalent tensor-network realization for that check.
-These results cover sorting and memory consistency in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
+[BitonicCircuit.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicCircuit.lean) proves that the Boolean sorting circuit outputs the full records in address/time order.
+The [sorting checker](../CslibFrontier/Computability/Circuit/Boolean/SortingCheck.lean) accepts a claimed output exactly when it equals the sorter output.
+The sorting result gives the input–output relation for the address/time sort in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
 <a id="openai-parse26"></a>
 ## openai-parse26
