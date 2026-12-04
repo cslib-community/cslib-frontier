@@ -25,10 +25,10 @@ such `Z` holds for every part that meets the table.
 
 `ImpedanceTable.ofPoints tol pts` builds a rectangle table from a point table of
 `ImpedancePoint`s `(f, R, X)`: the row of `[f_k, f_{k+1}]` is the smallest rectangle that
-contains the tolerance boxes `R (1 ± tol)`, `X (1 ± tol)` of both end points. That the impedance
-stays in this hull between the listed frequencies is an assumption about the part, stated by the
-table; it is not proved from the points. The step function of the points meets the table
-(`ImpedanceTable.ofPoints_holds_stepImpedance`), so the assumption is never vacuous.
+contains `R (1 - tol)`, `R (1 + tol)`, `X (1 - tol)` and `X (1 + tol)` for both end points. That
+the impedance stays in this hull between the listed frequencies is an assumption about the part,
+stated by the table; it is not proved from the points. The step function of the points meets the
+table (`ImpedanceTable.ofPoints_holds_stepImpedance`), so the assumption is never vacuous.
 
 ## The L-section
 
@@ -209,8 +209,8 @@ impedance `Z f` lies in the row's region. -/
 /-- The greatest of `v (1 - tol)` and `v (1 + tol)`. -/
 @[expose] def tolHi (tol v : ℚ) : ℚ := max (v * (1 - tol)) (v * (1 + tol))
 
-/-- The rectangle of the tolerance boxes of two points: the hull of `R (1 ± tol)` and
-`X (1 ± tol)` over both. -/
+/-- The rectangle of the tolerance boxes of two points: the hull of `R (1 - tol)`, `R (1 + tol)`,
+`X (1 - tol)` and `X (1 + tol)` over both. -/
 @[expose] def hullRegion (tol : ℚ) (p q : ImpedancePoint) : ZRegion :=
   .box (min (tolLo tol p.R) (tolLo tol q.R)) (max (tolHi tol p.R) (tolHi tol q.R))
     (min (tolLo tol p.X) (tolLo tol q.X)) (max (tolHi tol p.X) (tolHi tol q.X))
