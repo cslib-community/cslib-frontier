@@ -221,4 +221,16 @@ example :
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
   decide +kernel
 
+-- Enumerating the two column points gives an off-graph proof request, then a graph request.
+example :
+    let table := BinaryField.fieldTable 3
+    let column := [false, true, false]
+    let parent := [[true, false, false], column, [false, false, true]]
+    let zero := [false, false, false]
+    let height := [false, true, true]
+    let plan := ReedSolomonLeafRequestPlan.ofPathFrames 3 table [⟨parent, false, column⟩] [height]
+    plan.requests = [(true, [false, false] ++ column ++ zero), (false, column)] ∧
+      plan.rows.map (·.point) = [zero, height] ∧ plan.rows.map (·.replyIndex) = [1, 2] := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck
