@@ -7450,6 +7450,7 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import CslibFrontier.Computability.Circuit.Clique
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
+public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SingleNodeExec
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceUniform
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Translational
 public import CslibFrontier.Algorithms.Lean.Matroid.Union
@@ -9940,6 +9941,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.TermSums
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 public import CslibFrontier.Computability.MCSP.AntiChecker.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
@@ -10937,6 +10939,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonic
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
 public import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineControllerLupanov
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Clear
@@ -11748,6 +11751,7 @@ public import CslibFrontier.Tactic.PolyTime.Init
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Completeness
 public import CslibFrontier.Foundations.NumberTheory.Primality.Miller
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Chosen
+public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashBounds
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT

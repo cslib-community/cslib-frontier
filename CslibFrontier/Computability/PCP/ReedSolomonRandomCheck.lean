@@ -118,7 +118,8 @@ private theorem uniform_basis_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     finrank_eq_card_basis basis, Fintype.card_fin]
   exact BitString.isCostBounded_sampleList cost _
 
-private theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
+/-- The logarithmic depth bound drops by at least one at a child of a recursive split. -/
+theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
     Nat.clog 2 (d - 5) + 1 ≤ Nat.clog 2 (k - 5) := by
   rw [Nat.clog_of_two_le (by decide : 1 < 2) (show 2 ≤ k - 5 by omega)]
   exact Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) _
