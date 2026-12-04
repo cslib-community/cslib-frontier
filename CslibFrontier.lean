@@ -5114,6 +5114,7 @@ public import CslibFrontier.Foundations.Quantum.Measurement.Basis
 public import CslibFrontier.Probability.HypothesisSelection.LeCamBirge
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.InductionError
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.FinishLeaf
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.HonestProver
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
@@ -8548,6 +8549,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 public import CslibFrontier.Computability.Complexity.Problems.SetSplitting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Operations
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.EvalThm
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FlattenScope
