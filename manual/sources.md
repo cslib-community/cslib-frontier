@@ -5336,6 +5336,9 @@ The cone is the closure of the directions in the ultralimit of the rescalings of
 Sturm's Theorem 6.3, equation (6.1) (bibliography key `Sturm2003`), bounds the mean distance.
 Weighted Cauchy–Schwarz gives the root-mean-square bound.
 [NestedBarycenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/NestedBarycenter.lean) defines the successive barycenters over the layouts of a chart used in that proof, the last coordinate first, and proves that they fix constants, contract mean squared distances and commute with expectations over other coordinates.
+[Quadrilateral.lean](../CslibFrontier/Foundations/Geometry/CAT0/Quadrilateral.lean) defines the squared-distance defect of a CAT(0) quadrilateral, proves the midpoint drop of Equation (6.1), and describes the distances on opposite sides in the zero-defect case.
+It also bounds the discrepancy between opposite sides when the defect is small and the sides are bounded.
+[Pinned source, Equation (6.1) and the flat-quadrilateral case](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L51-L76).
 
 <a id="openai-packing26"></a>
 ## openai-packing26
