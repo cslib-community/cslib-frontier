@@ -36,6 +36,13 @@ public section
 
 namespace List
 
+/-- Keeping the first two symbols before appending more keeps the first two symbols. -/
+theorem take_two_append_take_two (o e : List ℕ) :
+    (o.take 2 ++ e).take 2 = (o ++ e).take 2 := by
+  simp only [List.take_append, List.take_take, List.length_take]
+  congr 2
+  omega
+
 /-- Two adjacent factors of a list concatenate to the factor spanning both. -/
 theorem extract_append_extract {α : Type*} (l : List α) {a b c : ℕ} (hab : a ≤ b)
     (hbc : b ≤ c) : l.extract a b ++ l.extract b c = l.extract a c := by

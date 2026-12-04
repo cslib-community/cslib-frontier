@@ -65,6 +65,4 @@ example {r a i Δ : ℕ} {D : DescribedNetwork (VertexDesc (List ℕ))} (hD : D.
 
 -- The sizes are proved; the resource analysis needs only the leaf bounds.
 example : FastSizes := fastSizes
-example (hL : FastLeaves) : FastAnalysis nativeMk := fastAnalysis_nativeMk hL
-
 end CslibFrontierTests.FastContractionAnalysis

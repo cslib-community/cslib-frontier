@@ -20,7 +20,6 @@ then uses `CloseTo.map`.
 
 ## Main results
 
-* `Cslib.Probability.CloseTo.iid`: independent product distributions.
 * `Cslib.Probability.CloseTo.iid_replicate`: ideal independent draws versus repeated programs.
 * `Cslib.Probability.CloseTo.eval_replicate`: repeated probabilistic programs.
 -/
@@ -30,13 +29,6 @@ public section
 namespace Cslib.Probability.CloseTo
 
 open scoped ENNReal
-
-/-- `k` independent draws from `ε`-close distributions are `(k * ε)`-close, without finiteness
-assumptions on the sample space. -/
-theorem iid {α : Type} {μ ν : PMF α} {ε : ℝ≥0∞} (h : CloseTo μ ν ε) (k : ℕ) :
-    CloseTo (PMF.iid μ k) (PMF.iid ν k) (k * ε) := by
-  rw [← PMF.piFin_const, ← PMF.piFin_const]
-  exact CloseTo.piFin fun _ => h
 
 /-- `k` independent draws from `μ` collected as a list are `(k * ε)`-close to
 `OracleComp.replicate k prog` whenever `μ` is `ε`-close to `ProbComp.eval prog`. -/
