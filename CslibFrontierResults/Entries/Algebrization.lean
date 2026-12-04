@@ -32,8 +32,8 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     with the given polynomial on its query points."
 
 register_result "aaronson-wigderson-algebrization-p-eq-np" where
-  title := "Aaronson–Wigderson: some oracle and an extension of it of degree two in each variable \
-    are such that NP with the oracle is not contained in P with the extension"
+  title := "Aaronson–Wigderson: some oracle and an extension of it of degree at most two in each \
+    variable are such that NP with the oracle is not contained in P with the extension"
   topic := "relativization"
   sources := [
     { paper := AaronsonWigderson2009, theorem := "Theorem 5.3",
