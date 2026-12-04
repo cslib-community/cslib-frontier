@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.Algebra
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Module.Defs
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
@@ -356,9 +357,7 @@ theorem reEncDist_eq_uniformOfFinset [Fintype G] [DecidableEq G] (hcard : Fintyp
     reEncDist q g (sk • g) ct =
       PMF.uniformOfFinset (decFiber sk (dec sk ct))
         ⟨ct, Finset.mem_filter.mpr ⟨Finset.mem_univ ct, rfl⟩⟩ := by
-  have hbij : Function.Bijective fun c : ZMod q => c • g :=
-    (Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨smul_left_injective (ZMod q) hg, by rw [ZMod.card, hcard]⟩
+  have hbij := ZMod.smul_left_bijective_of_card_eq hcard hg
   let e : ZMod q → decFiber sk (dec sk ct) := fun r =>
     ⟨reEnc g (sk • g) r ct, Finset.mem_filter.mpr ⟨Finset.mem_univ _, dec_reEnc g sk r ct⟩⟩
   have he : Function.Bijective e := by

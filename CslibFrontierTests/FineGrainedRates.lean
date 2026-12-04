@@ -83,8 +83,6 @@ example : SharpKSAT 3 phiFour = 0 ∧ SharpKSAT 4 phiFour = 15 := by
     decide
   rw [SharpKSAT_of_width (by decide), hmc]
 
-example : SharpKSAT 3 = SharpThreeSAT := SharpKSAT_three
-
 /-! ### 2. `DeclaredCNF` and `SharpDeclaredKSAT` concrete tests -/
 
 -- Declaring `4` variables for `phiTwo` (`2` occurring variables `{0, 1} ⊆ range 4`)

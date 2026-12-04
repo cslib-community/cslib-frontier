@@ -93,6 +93,12 @@ Diodes, level-1 MOSFETs and their `.model` cards are read by
 `Cslib.Electrical.Text.parseDevices` (`CslibFrontier.Languages.Electrical.NetlistDevices`),
 which reads the other lines with this reader.
 
+**Checking a reading.** A reading is stated as `parse s = .ok P` and a rejection as
+`parse s = .error msg`, both proved by the kernel. Prove them with `decide_parse`
+(`CslibFrontier.Tactic.DecideParse`), which is `decide +kernel` but, if that fails, reports the
+reader's message (or that the text was read as another netlist), where `decide +kernel` alone
+reports only a term it could not reduce.
+
 ## Main definitions
 
 * `Cslib.Electrical.Text.ParsedNetlist`: a netlist with its probes and the names of its nodes

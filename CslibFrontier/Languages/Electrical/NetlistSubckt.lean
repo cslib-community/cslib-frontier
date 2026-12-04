@@ -60,6 +60,9 @@ Every other line is read as by `Cslib.Electrical.Text.parse`. On a text without 
 `.ends`, `.include` and `X` lines and without the node `gnd` (below), `parseHier` is `parse`
 (`Cslib.Electrical.Text.parseHier_eq_parse`).
 
+Readings and rejections of `parseHier` are checked as those of `parse` are, with `decide_parse`,
+which reports the reader's message when a text expected to be read is rejected.
+
 **The ground `gnd`.** ngspice reads the node `gnd`, in any case, as the ground `0` (§2.1.3.5);
 `parse` rejects it. This reader replaces it by `0` in the node positions of element, `.probe v`
 and subcircuit-call lines (`Cslib.Electrical.Text.mapGnd`), since KiCad's standard ground symbol

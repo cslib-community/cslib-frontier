@@ -42,8 +42,8 @@ write programs over `ℕ → ℕ`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.packedWords`, `wordOffset`, `bitOffset`,
-  `lowWidth`, `highWidth`: space and index-offset functions.
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.packedWords`, `PackedBlock`,
+  `wordOffset`, `bitOffset`, `lowWidth`, `highWidth`: space, block, and index-offset functions.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPacked`, `writePacked`: pure bit-packed
   read and write operations on word memory `ℕ → ℕ`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPackedCode`, `writePackedCode`:
@@ -52,8 +52,9 @@ write programs over `ℕ → ℕ`.
 
 ## Main results
 
-* `div_add_packedWords_le`, `packedWords_add_le`, `div_add_mul_packedWords_le`: ceiling-division
-  subadditivity bounds for `packedWords`.
+* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`,
+  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`: ceiling-division subadditivity bounds for
+  `packedWords`.
 * `pred_mul_self_lt_two_pow`, `mod_mul_lt_two_pow`: `(w - 1) * w < 2 ^ w` and
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
@@ -97,6 +98,14 @@ theorem div_add_packedWords_le (B C₀ N_aux k_aux w : ℕ) :
         w * ((B + N_aux * k_aux + w - 1) / w + 2))
     omega
 
+/-- Ceiling-division subadditivity for two bit counts, derived from `div_add_packedWords_le`. -/
+theorem ceil_div_add_le (A B w : ℕ) :
+    (A + w - 1) / w + (B + w - 1) / w ≤ (A + B + w - 1) / w + 1 := by
+  have h := div_add_packedWords_le A 0 B 1 w
+  unfold packedWords at h
+  rw [Nat.mul_one] at h
+  omega
+
 /-- Ceiling-division subadditivity for `packedWords`:
 `packedWords N₁ k₁ w + packedWords N₂ k₂ w ≤ (N₁ * k₁ + N₂ * k₂ + w - 1) / w + 5`. -/
 theorem packedWords_add_le (N₁ k₁ N₂ k₂ w : ℕ) :
@@ -116,6 +125,33 @@ theorem div_add_mul_packedWords_le (c B C₀ N_aux k_aux w : ℕ) :
     have h2 := ih (B + N_aux * k_aux) (C₀ + 3)
     rw [show B + N_aux * k_aux + c * N_aux * k_aux = B + (c + 1) * N_aux * k_aux by ring] at h2
     rw [Nat.add_one_mul]; omega
+
+/-- Bit-packed array block specification `(copies, count, bits)` for weighted word-space sums. -/
+structure PackedBlock where
+  /-- Number of copies of the bit-packed array. -/
+  copies : ℕ
+  /-- Number of entries in each copy. -/
+  count : ℕ
+  /-- Bit-width per entry. -/
+  bits : ℕ
+
+/-- Weighted sum of `packedWords` over a list of `PackedBlock`s is bounded by the combined
+ceiling-divided bit total plus `3` words per block copy. -/
+theorem sum_mul_packedWords_le (w : ℕ) :
+    ∀ l : List PackedBlock,
+      (l.map fun b => b.copies * packedWords b.count b.bits w).sum ≤
+        ((l.map fun b => b.copies * b.count * b.bits).sum + w - 1) / w +
+          3 * (l.map PackedBlock.copies).sum
+  | [] => by simp
+  | b :: l => by
+    have ih := sum_mul_packedWords_le w l
+    have hstep := div_add_mul_packedWords_le b.copies
+      (l.map fun x => x.copies * x.count * x.bits).sum (3 * (l.map PackedBlock.copies).sum)
+      b.count b.bits w
+    rw [Nat.add_comm ((l.map fun x => x.copies * x.count * x.bits).sum)
+      (b.copies * b.count * b.bits)] at hstep
+    simp only [List.map_cons, List.sum_cons]
+    omega
 
 /-- Overflow-free word offset `(idx / w) * k + ((idx % w) * k) / w`, equal to `(idx * k) / w`. -/
 @[expose]

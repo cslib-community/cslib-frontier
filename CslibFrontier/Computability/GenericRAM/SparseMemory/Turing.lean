@@ -221,7 +221,7 @@ theorem find_inO :
     ComputableInO
       (fun q : Address × SparseMemory Address Value =>
         (entries q.2).find? (fun e => decide (q.1 = e.1)))
-      (queryEncoding encA encV) (encOption (encProd encA encV))
+      (queryEncoding encA encV) (encSilentOption (encProd encA encV))
       (scanTime encA encV) (scanSpace encA encV) := by
   have h := findWith (compare_inO encA encV) (fst encA (encoding encA encV))
     ((snd encA (encoding encA encV)).of_enc_eq (g := fun q => entries q.2)
@@ -277,9 +277,9 @@ omit [DecidableEq Address] in
 private theorem readResult_inO :
     ComputableInO
       (fun q : Option (Address × Value) × Value => (q.1.map Prod.snd).getD q.2)
-      (encProd (encOption (encProd encA encV)) encV) encV
-      (fun q => (encProd (encOption (encProd encA encV)) encV q).length)
-      (fun q => (encProd (encOption (encProd encA encV)) encV q).length) := by
+      (encProd (encSilentOption (encProd encA encV)) encV) encV
+      (fun q => (encProd (encSilentOption (encProd encA encV)) encV q).length)
+      (fun q => (encProd (encSilentOption (encProd encA encV)) encV q).length) := by
   have heq : (fun q : Option (Address × Value) × Value => (q.1.map Prod.snd).getD q.2) =
       fun q => q.1.elim q.2 Prod.snd :=
     funext fun ⟨o, _⟩ => by cases o <;> rfl
@@ -287,7 +287,7 @@ private theorem readResult_inO :
   refine .mono (by fun_prop) 8 (fun q => ?_) fun q => ?_
   all_goals
     rcases q with ⟨_ | e, d⟩ <;>
-      simp only [Option.elim_none, Option.elim_some, length_encProd, encOption_some,
+      simp only [Option.elim_none, Option.elim_some, length_encProd, encSilentOption_some,
         List.length_cons] <;> omega
 
 /-- A read input supplies both the queried store and its default value. -/

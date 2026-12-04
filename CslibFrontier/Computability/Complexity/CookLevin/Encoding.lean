@@ -73,7 +73,7 @@ theorem computableInPolyTime_featureIndex :
 @[fun_prop]
 theorem computableInPolyTime_inRead :
     ComputableInPolyTime (Feature.inRead (k := k) (State := State))
-      (encOption encBool) encFeature := ComputableInPolyTime.of_finite _
+      (encSilentOption encBool) encFeature := ComputableInPolyTime.of_finite _
 
 /-- Construct an input-head feature from a unary position. -/
 @[fun_prop]
