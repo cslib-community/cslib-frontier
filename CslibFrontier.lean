@@ -6710,6 +6710,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Bits
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ConstructedSeed
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.NCLProgram
 public import CslibFrontier.Computability.Communication.Partition
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialPrice
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Bits
 public import CslibFrontier.Algorithms.Lean.Euler.Circuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
