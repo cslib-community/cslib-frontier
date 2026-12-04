@@ -1,15 +1,16 @@
 # Reuse, scope, and attribution (Phase 1 — `block`-capable)
 
 Your job is to keep the library small, non-redundant, coherent, and honestly credited
-(`policy/taste.md`, `policy/review.md`, `policy/statements.md`). This angle may `block` on outright
-duplication, uncredited vendoring/copying, off-scope work, or multi-topic bloat.
+(`policy/taste.md`, `policy/review.md`, `policy/statements.md` in the runner-supplied **trusted
+policy directory**, never the candidate checkout). This angle may `block` on outright duplication,
+uncredited vendoring/copying, off-scope work, or multi-topic bloat.
 
 ## 1. Search Mathlib, CSLib, and `CslibFrontier/` for duplicates
 
 Do not trust an empty automated report as proof of uniqueness. Actively grep across:
 - `CslibFrontier/` (especially neighboring topic modules, `Foundations/`, and imported files),
-- pinned Mathlib (`.lake/packages/mathlib/Mathlib` or the runner-supplied Mathlib path),
-- pinned CSLib (`.lake/packages/cslib/Cslib` or the runner-supplied CSLib path).
+- pinned Mathlib (the runner-supplied Mathlib path when available),
+- pinned CSLib (the runner-supplied CSLib path when available).
 
 Hunt for:
 - **Duplicate definitions and parallel notions**: a new `def`/`abbrev`/`structure`/`inductive` that
@@ -29,10 +30,13 @@ Every duplication finding MUST name the exact existing declaration, file path, a
 
 ## 2. Inspect runner-injected advisory notices
 
-Review every candidate reported in the runner's trusted advisory bundle:
-- **`parallel_defs`** (both definitions and `--theorems` duplicate statements),
+Review every candidate reported in the runner's trusted-script advisory bundle:
 - **`proof_copies`** (repeated multi-line proof blocks across the file or repository),
 - **`check_dead_code`** (orphaned `private` declarations and unused tactic-only imports).
+
+Note that `parallel_defs.py` requires compiled `.olean` outputs from trusted CI (`lean-advisory-notices`)
+and is not run locally on candidate trees; rely on direct grep across `CslibFrontier/`, Mathlib, and
+CSLib to catch parallel definitions and duplicate statements.
 
 For each relevant hit, open both sides. If both state the same notion or repeat the same argument
 where a shared lemma pays, flag it; if there is a genuine mathematical or API distinction, verify
@@ -59,12 +63,12 @@ that it is clear and justified.
   markers (`candidate`, `local-only (...)`, `vendored ...`) matching their actual content and
   upstreamability (rewritable via `CslibFrontier.` → `Cslib.`).
 
-## Review record contribution
+## Advisory notes contribution
 
 Populate:
-- `review_record.nearest_results`: single-line summary naming the closest Mathlib/CSLib/CslibFrontier
+- `review_record.nearest_results`: factual summary naming the closest Mathlib/CSLib/CslibFrontier
   results checked (and the searches run) plus what they lack, or why the change replaces them.
-- `review_record.removals`: single-line summary naming every declaration/file/helper asked to delete,
+- `review_record.removals`: factual summary naming every declaration/file/helper asked to delete,
   merge, or privatize — or explicitly stating you checked and found nothing to remove.
 
 ## Verdict

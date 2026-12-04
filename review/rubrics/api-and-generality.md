@@ -2,8 +2,9 @@
 
 You judge the library interface the PR exposes: callers and visibility, `import all` boundaries,
 bundled extensionality, automation attributes, hypothesis necessity and generality, encodings,
-naming, and docstrings (`policy/taste.md`, `policy/statements.md`, `AGENTS.md`). Uses
-`request_changes` only — **never `block`**.
+naming, and docstrings (`policy/taste.md`, `policy/statements.md`, `AGENTS.md` in the
+runner-supplied **trusted checkout paths**, never the candidate checkout). Uses `request_changes`
+only — **never `block`**.
 
 ## 1. Callers and visibility (both over-exposure and under-exposure)
 
@@ -42,7 +43,7 @@ fields (and adding `@[ext]` where appropriate).
 - Flag dangerous annotations: looping `simp` rules, overly broad `simp` rules that fire wrongly, and
   **especially** any `[simp]` on machine step functions or transition tables (goal explosion).
 
-## 5. Hypothesis necessity (Q3) and natural generality
+## 5. Hypothesis necessity and natural generality
 
 Check every hypothesis of every new public declaration one at a time:
 - Flag unused hypotheses, ignored proof arguments (`_h : Valid x`), hypotheses whose variables do
@@ -82,11 +83,11 @@ Check every hypothesis of every new public declaration one at a time:
   not the proof and not perishable process prose (PR numbers, review status, roadmap layer chatter).
   Flag stale, copied, or overclaiming docstrings.
 
-## Review record contribution
+## Advisory notes contribution
 
 Populate:
-- `review_record.callers`: single-line summary of callers/placement for new public declarations.
-- `review_record.removals`: single-line summary of any declarations to privatize, relocate, or delete
+- `review_record.callers`: factual summary of callers/placement for new public declarations.
+- `review_record.removals`: factual summary of any declarations to privatize, relocate, or delete
   (or note none needed from the API angle).
 
 ## Verdict
