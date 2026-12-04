@@ -14,30 +14,29 @@ import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Active-OT-Corruption Integrity Break for `gmwActiveProtocol`
+# Active-OT-Corruption Integrity Break for `gmwFotProtocol`
 
 This module proves that composing `gmwHybrid andCircuit` with `fot Bool` under `UC.composeMulti`
-(`gmwActiveProtocol andCircuit`) fails to UC-realize
+(`gmwFotProtocol andCircuit`) fails to UC-realize
 `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)` at `C = {0}`, with exact distinguishing
 advantage `1` against every simulator.
 
 ## Scope and model limitations
 
-* **Adversarial surface:** inside `gmwActiveProtocol`, only the `fot Bool` subroutine ports are
+* **Adversarial surface:** inside `gmwFotProtocol`, only the `fot Bool` subroutine ports are
   actively adversarial (via `sessionRouter C`); the monolithic `gmwHybrid` machine keeps input
   sharing, local gates, and output reconstruction honest. Because a weaker adversary that deviates
   only on its `fot` inputs already achieves advantage `1`, the negative theorem
-  `not_realizes_gmwActive_andCircuit` needs less adversarial power than an attack requiring full
+  `not_realizes_gmwFot_andCircuit` needs less adversarial power than an attack requiring full
   party deviation.
 * **Degeneracy at `1 ∈ C`:** because `handleFinishMulGate` calls `queryOT _ 1 .query` on party
   `1`'s OT port and `sessionRouter {1}` returns `none` for corrupted party `1`, no `.and`/`.or`
-  gate can ever complete when `1 ∈ C`. This deadlock is explicitly witnessed by
-  `gmwActive_andCircuit_corrupt1_deadlock`.
+  gate can ever complete when `1 ∈ C`.
 * **View misreporting at `C = {0}`:** `handlePrepMulGate` records honest tables in `gateOTSent`
   even though `sessionRouter {0}` drops party `0`'s `queryOT _ 0 .send` calls.
-* **Status of results:** all headline separation and deadlock theorems in this module are
-  **original** formalizations in this repository's pull-based UC model (no active-security
-  impossibility theorem endpoint in [Goldreich2004] or [Canetti2020] is claimed).
+* **Status of results:** all headline separation theorems in this module are **original**
+  formalizations in this repository's pull-based UC model (no active-security impossibility
+  theorem endpoint in [Goldreich2004] or [Canetti2020] is claimed).
 
 ## Concrete attack witness (`andCircuit`, `C = {0}`)
 
@@ -58,22 +57,16 @@ For the single-gate conjunction circuit `andCircuit` delivering `x 0 0 && x 1 0`
 
 * `Cslib.Crypto.Protocols.UC.GMW2PC.andCircuit`: one-gate two-party Boolean conjunction circuit.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.ActiveNetQ`, `Cslib.Crypto.Protocols.UC.GMW2PC.ActiveNetR`:
-  network ports of `gmwActiveProtocol andCircuit` behind `dummyAdversary`.
+  network ports of `gmwFotProtocol andCircuit` behind `dummyAdversary`.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.maliciousAndEnv`: distinguishing environment for `C = {0}`
   making `13` queries (proved call budget `Polynomial.C 13`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.GMW2PC.eval_exec_fsfe_maliciousAndEnv`: ideal execution accepts with
-  probability `0` for every simulator `S`.
-* `Cslib.Crypto.Protocols.UC.GMW2PC.eval_exec_gmwActive_maliciousAndEnv`: real `gmwActiveProtocol`
-  execution at `C = {0}` accepts with probability `1`.
-* `Cslib.Crypto.Protocols.UC.GMW2PC.advantage_gmwActive_andCircuit_eq_one`: distinguishing advantage
+* `Cslib.Crypto.Protocols.UC.GMW2PC.advantage_gmwFot_andCircuit_eq_one`: distinguishing advantage
   equals `1` against every simulator `S`.
-* `Cslib.Crypto.Protocols.UC.GMW2PC.not_realizes_gmwActive_andCircuit`: `gmwActiveProtocol
-  andCircuit` does not UC-realize `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)`.
-* `Cslib.Crypto.Protocols.UC.GMW2PC.gmwActive_andCircuit_corrupt1_deadlock`: at `C = {1}`,
-  `finishMulGate` cannot advance `gateDone` past `0`.
+* `Cslib.Crypto.Protocols.UC.GMW2PC.not_realizes_gmwFot_andCircuit`: `gmwFotProtocol andCircuit`
+  does not UC-realize `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.GMW2PC
@@ -103,12 +96,12 @@ private theorem circuitFunctionality_andCircuit (x : Fin 2 → BitString 1) (i :
 
 /-! ### Active-OT-corruption distinguishing environment (`C = {0}`) -/
 
-/-- Network query port of `gmwActiveProtocol andCircuit` behind `dummyAdversary`. -/
+/-- Network query port of `gmwFotProtocol andCircuit` behind `dummyAdversary`. -/
 abbrev ActiveNetQ : Type :=
   RoutedNetQ 2 (SFEInput (BitString 1))
     (MultiNetQ (2 * andCircuit.size) GMWNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor))
 
-/-- Network reply port of `gmwActiveProtocol andCircuit` behind `dummyAdversary`. -/
+/-- Network reply port of `gmwFotProtocol andCircuit` behind `dummyAdversary`. -/
 abbrev ActiveNetR : Type :=
   RoutedNetR (SFEOutput (BitString 1))
     (GMWNetR 1 1 andCircuit.size ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)
@@ -142,7 +135,7 @@ private def maliciousAndAdvSteps :
   let _ ← queryAdv (.inr (.outer (.deliverOutput 1)))
   return ()
 
-/-- Distinguishing environment for `gmwActiveProtocol andCircuit` at `C = {0}`: honest party `1`
+/-- Distinguishing environment for `gmwFotProtocol andCircuit` at `C = {0}`: honest party `1`
 submits `false`, corrupted party `0` injects deviated OT tables into `slot andGate0 false` and
 `slot andGate0 true`, and the environment accepts iff honest party `1` outputs `true`. -/
 def maliciousAndEnv :
@@ -218,7 +211,7 @@ private theorem execMachine_fsfe_preserves_input1
 
 /-- In the ideal execution of `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)` with `C = {0}`,
 no simulator `S` can make `maliciousAndEnv` accept. -/
-theorem eval_exec_fsfe_maliciousAndEnv
+private theorem eval_exec_fsfe_maliciousAndEnv
     (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
       (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
     (κ : ℕ) (z : List Bool) :
@@ -272,7 +265,7 @@ theorem eval_exec_fsfe_maliciousAndEnv
   have hne := fsfe_andCircuit_never_true hlock
   simp only [hne, decide_false]; rfl
 
-/-! ### Real-world probability `1` under `gmwActiveProtocol andCircuit` at `C = {0}` -/
+/-! ### Real-world probability `1` under `gmwFotProtocol andCircuit` at `C = {0}` -/
 
 private theorem active_attack_algebra (a₀ m₀ b₀ b₁ r sc : Bool) :
     let c₀ := mulShare0 .and a₀ b₀ r sc
@@ -281,7 +274,7 @@ private theorem active_attack_algebra (a₀ m₀ b₀ b₁ r sc : Bool) :
   cases a₀ <;> cases m₀ <;> cases b₀ <;> cases b₁ <;> cases r <;> cases sc <;> rfl
 
 private noncomputable abbrev activeAndMachine (C : Finset (Fin 2)) (κ : ℕ) :=
-  corruptRouter C (gmwActiveProtocol andCircuit κ C)
+  corruptRouter C (gmwFotProtocol andCircuit κ C)
 
 private abbrev activeAndOTState (C : Finset (Fin 2)) (κ : ℕ) :=
   (sessionRouter C fun (_ : Fin (2 * andCircuit.size)) => (fot Bool).toProtocol κ C).State
@@ -310,7 +303,7 @@ private theorem closeEval_active_outer (C : Finset (Fin 2)) (κ : ℕ) (gq : GMW
         (liftMultiParty (((gmwHybrid andCircuit κ C).handle (.inr gq)).run sG)) sOT)).map
         (fun x => (Sum.inr (Sum.inl x.1.1), (x.1.2, x.2))) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer, Machine.runFrom_map,
     Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
   rfl
@@ -390,7 +383,7 @@ private theorem closeEval_active_sub_send (κ : ℕ) (sP : GMWState 1 andCircuit
       PMF.pure (.inr (.inr (.inl none)),
         (sP, Function.update ot j { ot j with senderMsgs := some msg })) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
     Machine.runFrom_query, SSP.parFin_handle,
     corruptRouter_handle_inr_inl_of_mem _ _ (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2))),
@@ -408,7 +401,7 @@ private theorem closeEval_active_sub_deliver (κ : ℕ) (sP : GMWState 1 andCirc
       PMF.pure (.inr (.inr (.inr .ack)),
         (sP, Function.update ot j { ot j with delivered := true })) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
     Machine.runFrom_query, SSP.parFin_handle, corruptRouter_handle_inr_inr, StateT.run_map]
   simp only [IdealFunctionality.toProtocol, fot, StateT.run, hs, hr, hab, Bool.not_false,
@@ -487,7 +480,7 @@ private theorem closeEval_active_deliverAndQuery_and (κ : ℕ) (m₀ m₁ : Bit
         ({ sDone with ctrl := { sDone.ctrl with
             delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) := by
     rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
-    dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
     erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
     dsimp only [gmwHybrid, StateT.run, GMWState.partyOutput]
     simp only [Function.update_self, ↓reduceIte]
@@ -622,10 +615,10 @@ private theorem bind_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitString 1)
   refine congrArg (PMF.bind _) (funext fun sc => ?_)
   erw [PMF.pure_bind]; rfl
 
-/-- In the `UC.composeMulti` execution of `gmwActiveProtocol andCircuit` at `C = {0}`,
+/-- In the `UC.composeMulti` execution of `gmwFotProtocol andCircuit` at `C = {0}`,
 `maliciousAndEnv` accepts with probability `1`. -/
-theorem eval_exec_gmwActive_maliciousAndEnv (κ : ℕ) (z : List Bool) :
-    (exec (gmwActiveProtocol andCircuit) (dummyAdversary 2 _ _) {0}
+private theorem eval_exec_gmwFot_maliciousAndEnv (κ : ℕ) (z : List Bool) :
+    (exec (gmwFotProtocol andCircuit) (dummyAdversary 2 _ _) {0}
       maliciousAndEnv κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
   change Machine.closeEval ((activeAndMachine {0} κ).link (maliciousAndEnv κ z)) = PMF.pure true
@@ -634,7 +627,7 @@ theorem eval_exec_gmwActive_maliciousAndEnv (κ : ℕ) (z : List Bool) :
   let ot0 : activeAndOTState {0} κ := fun _ => {}
   have hinit : (activeAndMachine {0} κ).init.eval =
       PMF.pure (({} : GMWState 1 andCircuit.size), ot0) := by
-    dsimp only [activeAndMachine, ot0, corruptRouter, gmwActiveProtocol, composeMulti,
+    dsimp only [activeAndMachine, ot0, corruptRouter, gmwFotProtocol, composeMulti,
       composeFamily, Machine.comp, multiHybridWrap, gmwHybrid, sessionRouter, SSP.parFin,
       IdealFunctionality.toProtocol, fot]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]; rfl
@@ -650,7 +643,7 @@ theorem eval_exec_gmwActive_maliciousAndEnv (κ : ℕ) (z : List Bool) :
       (((activeAndMachine {0} κ).handle (.inl (1, .input fun _ => false))).run ({}, ot0)) =
       PMF.pure (none, (s1, ot0)) := by
     rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
-    dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
     erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
     dsimp only [gmwHybrid, StateT.run, s1]
     simp only [Option.isNone_none, ↓reduceIte]
@@ -659,7 +652,7 @@ theorem eval_exec_gmwActive_maliciousAndEnv (κ : ℕ) (z : List Bool) :
       (((activeAndMachine {0} κ).handle (.inr (.inl (0, .input fun _ => false)))).run (s1, ot0)) =
       PMF.pure (.inl none, (s01, ot0)) := by
     erw [closeEval_corruptRouter_inr_inl_mem _ _ hmem0]
-    dsimp only [gmwActiveProtocol, composeMulti, composeFamily]
+    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
     erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
     dsimp only [gmwHybrid, StateT.run, s1, s01]
     simp only [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.isNone_none,
@@ -682,72 +675,42 @@ theorem eval_exec_gmwActive_maliciousAndEnv (κ : ℕ) (z : List Bool) :
   erw [bind_assoc]
   exact eval_active_postPrep_and κ m₀ m₁ r sc
 
-/-! ### Headline separation and `C = {1}` deadlock witness -/
+/-! ### Headline separation -/
 
 /-- **Exact Distinguishing Advantage `1` at `C = {0}`:** Against every ideal simulator `S` for
 `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)`, `maliciousAndEnv` distinguishes
-`gmwActiveProtocol andCircuit` (at `C = {0}`) with exact advantage `1`. -/
-theorem advantage_gmwActive_andCircuit_eq_one
+`gmwFotProtocol andCircuit` (at `C = {0}`) with exact advantage `1`. -/
+theorem advantage_gmwFot_andCircuit_eq_one
     (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
       (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
     (κ : ℕ) (z : List Bool) :
-    advantage (gmwActiveProtocol andCircuit)
+    advantage (gmwFotProtocol andCircuit)
       (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol
       (dummyAdversary 2 _ _) S {0} maliciousAndEnv κ z = 1 := by
   rw [advantage]
-  change Game.advantage (exec (gmwActiveProtocol andCircuit) (dummyAdversary 2 _ _) {0}
+  change Game.advantage (exec (gmwFotProtocol andCircuit) (dummyAdversary 2 _ _) {0}
       maliciousAndEnv κ z).eval
     (exec (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol S {0}
       maliciousAndEnv κ z).eval = 1
-  rw [eval_exec_gmwActive_maliciousAndEnv, eval_exec_fsfe_maliciousAndEnv]
+  rw [eval_exec_gmwFot_maliciousAndEnv, eval_exec_fsfe_maliciousAndEnv]
   apply NNReal.eq
   rw [Game.coe_advantage]
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, Bool.true_eq_false]
   norm_num
 
-/-- **Failure of UC Realization under `UC.composeMulti`:** `gmwActiveProtocol andCircuit` does not
+/-- **Failure of UC Realization under `UC.composeMulti`:** `gmwFotProtocol andCircuit` does not
 UC-realize `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)`. -/
-theorem not_realizes_gmwActive_andCircuit :
-    ¬ Realizes (gmwActiveProtocol andCircuit)
+theorem not_realizes_gmwFot_andCircuit :
+    ¬ Realizes (gmwFotProtocol andCircuit)
       (fsfe (circuitFunctionality 2 1 1 andCircuit)) := by
   intro hreal
   obtain ⟨S, _, _, hν⟩ := hreal _ _ (dummyAdversary 2 _ _) 1 (dummyAdversary_polyBounded 2 _ _)
   obtain ⟨ν, hν_neg, hadv⟩ := hν (Polynomial.C 13)
   have h1 : ∀ κ, (1 : ℝ≥0) ≤ ν κ := fun κ => by
     have h := hadv {0} maliciousAndEnv maliciousAndEnv_polyBounded κ []
-    rwa [advantage_gmwActive_andCircuit_eq_one] at h
+    rwa [advantage_gmwFot_andCircuit_eq_one] at h
   exact not_negligible_const one_ne_zero
     (negligible_of_eventually_le hν_neg (Filter.Eventually.of_forall h1))
-
-/-- **`C = {1}` Degeneracy Witness:** under `gmwActiveProtocol andCircuit` with `C = {1}`,
-`sessionRouter {1}` drops party `1`'s `queryOT _ 1 .query` calls inside `handleFinishMulGate` and
-returns `none`, so `finishMulGate` is a no-op and can never advance `gateDone` past `0`. -/
-theorem gmwActive_andCircuit_corrupt1_deadlock (κ : ℕ) (s : GMWState 1 andCircuit.size)
-    (ot : Fin (2 * andCircuit.size) → OTState Bool)
-    (hcan : s.ctrl.canFinishMul = true) (hgd : s.ctrl.gateDone = 0) :
-    Machine.closeEval
-        (((corruptRouter ({1} : Finset (Fin 2)) (gmwActiveProtocol andCircuit κ {1})).handle
-          (.inr (.inr (.outer .finishMulGate)))).run (s, ot)) =
-      PMF.pure (.inr (.inl .ack), (s, ot)) := by
-  have hmem1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  have hlt : s.ctrl.gateDone < andCircuit.size := by rw [hgd]; exact Nat.zero_lt_one
-  erw [closeEval_active_outer]
-  dsimp only [gmwHybrid, handleFinishMulGate, StateT.run]
-  rw [ite_eq_left hcan, dite_eq_left hlt,
-    show (⟨s.ctrl.gateDone, hlt⟩ : Fin andCircuit.size) = andGate0 from Fin.ext hgd,
-    andCircuit_binaryWires]
-  dsimp only
-  simp only [liftMultiParty, queryOT]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
-  erw [pure_bind, OracleComp.interpret_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
-  refine congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
-  fin_cases j <;> rfl
 
 end
 

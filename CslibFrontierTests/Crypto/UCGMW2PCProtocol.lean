@@ -15,15 +15,15 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation
 Tests concrete Boolean circuit evaluation (`andCircuit`, 4-gate `xorCircuit`, asymmetric
 distinct-output `asymAndNotCircuit`), additive wire-share stepping (`stepLocalGate`,
 `stepPrepMulGate`, `stepFinishMulGate`), `readView` honesty boundaries, repeated and out-of-order
-request no-ops, symmetric mid-gate OT abort behavior, the `C = {0}` active integrity break, and the
-`C = {1}` active deadlock.
+request no-ops, symmetric mid-gate OT abort behavior, and the `C = {1}` active deadlock.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCGMW2PCProtocol
 
-open Cslib Cslib.Circuits Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.GMW2PC
+open Cslib Cslib.Circuits Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
+open Cslib.Crypto.Protocols.UC.GMW2PC
 open Cslib.Crypto.Protocols.MPC (circuitFunctionality)
 
 /-- Helper packing two single-bit party inputs into `Fin 2 → BitString 1`. -/
@@ -196,7 +196,7 @@ example (o : Option (OTOutput Bool)) (s : GMWState 1 andCircuit.size)
         simp only [stepFinishMulGate, GMWState.partyOutput, hndel i, Bool.false_eq_true, ↓reduceIte]
 
 -- Concrete `C = {1}` active deadlock witness: even when both `fot` sessions have valid delivered
--- sender messages and receiver choices, `finishMulGate` under `gmwActiveProtocol andCircuit` at
+-- sender messages and receiver choices, `finishMulGate` under `gmwFotProtocol andCircuit` at
 -- `C = {1}` leaves `s` unchanged (`gateDone = 0`).
 example (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
     let sIn : GMWState 1 andCircuit.size :=
@@ -209,23 +209,37 @@ example (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
     let otDel : Fin (2 * andCircuit.size) → OTState Bool := fun _ =>
       { senderMsgs := some ⟨false, true⟩, receiverChoice := some true, delivered := true }
     Machine.closeEval
-        (((corruptRouter ({1} : Finset (Fin 2)) (gmwActiveProtocol andCircuit κ {1})).handle
+        (((corruptRouter ({1} : Finset (Fin 2)) (gmwFotProtocol andCircuit κ {1})).handle
           (.inr (.inr (.outer .finishMulGate)))).run (sP, otDel)) =
-      PMF.pure (.inr (.inl .ack), (sP, otDel)) ∧ sP.ctrl.gateDone = 0 :=
-  ⟨gmwActive_andCircuit_corrupt1_deadlock κ _ _ rfl rfl, rfl⟩
-
--- Concrete `C = {0}` active attack separation: real active `gmwActiveProtocol andCircuit` accepts
--- `maliciousAndEnv` with probability `1` while every ideal simulator accepts with probability `0`,
--- refuting active `UC.Realizes`.
-example (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-    (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR) (κ : ℕ) (z : List Bool) :
-    (exec (gmwActiveProtocol andCircuit) (dummyAdversary 2 _ _) {0}
-      maliciousAndEnv κ z).eval = PMF.pure true ∧
-    (exec (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol S {0}
-      maliciousAndEnv κ z).eval = PMF.pure false ∧
-    ¬ Realizes (gmwActiveProtocol andCircuit)
-      (fsfe (circuitFunctionality 2 1 1 andCircuit)) :=
-  ⟨eval_exec_gmwActive_maliciousAndEnv κ z, eval_exec_fsfe_maliciousAndEnv S κ z,
-    not_realizes_gmwActive_andCircuit⟩
+      PMF.pure (.inr (.inl .ack), (sP, otDel)) ∧ sP.ctrl.gateDone = 0 := by
+  intro sIn sP otDel
+  refine ⟨?_, rfl⟩
+  have hmem1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
+  have hcan : sP.ctrl.canFinishMul = true := rfl
+  have hgd : sP.ctrl.gateDone = 0 := rfl
+  have hlt : sP.ctrl.gateDone < andCircuit.size := Nat.zero_lt_one
+  have hbw : binaryWires (andCircuit.program.lines ⟨0, Nat.zero_lt_one⟩) =
+      some (.and, .input (finProdFinEquiv (0, 0)), .input (finProdFinEquiv (1, 0))) := rfl
+  erw [closeEval_corruptRouter_inr_inr]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer, Machine.runFrom_map,
+    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
+  dsimp only [gmwHybrid, handleFinishMulGate, StateT.run]
+  rw [ite_eq_left hcan, dite_eq_left hlt,
+    show (⟨sP.ctrl.gateDone, hlt⟩ : Fin andCircuit.size) = ⟨0, Nat.zero_lt_one⟩ from
+      Fin.ext hgd,
+    hbw]
+  dsimp only
+  simp only [liftMultiParty, queryOT]
+  erw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
+    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
+  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
+  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
+    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
+  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
+  erw [pure_bind, OracleComp.interpret_pure, Machine.runFrom_pure, Machine.closeEval_pure,
+    PMF.pure_map]
+  refine congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
+  fin_cases j <;> rfl
 
 end CslibFrontierTests.Crypto.UCGMW2PCProtocol

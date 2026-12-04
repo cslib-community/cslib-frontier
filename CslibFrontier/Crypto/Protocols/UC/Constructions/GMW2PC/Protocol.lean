@@ -18,7 +18,7 @@ public import CslibFrontier.Crypto.Protocols.UC.SFE
 This module defines the two-party XOR-additive secret-shared Boolean circuit evaluation protocol
 (`gmwHybrid`) in the multi-session 1-out-of-2 bit-OT (`fot Bool`) hybrid model over arbitrary
 De Morgan Boolean circuits `C_circ : Circuit Boolean.signature (2 * n) (2 * k)`, together with its
-composition `gmwActiveProtocol` under `UC.composeMulti`.
+composition `gmwFotProtocol` under `UC.composeMulti`.
 
 ## Literature, deviations, and relation to `MPC` modules
 
@@ -82,9 +82,9 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
 5. **View inspection (`GMWNetQ.readView i`):** returns `some (s.extractView C_circ i)` when
    `i ∈ C` and `none` otherwise.
 
-## Scope of `gmwActiveProtocol`
+## Scope of `gmwFotProtocol`
 
-`gmwActiveProtocol C_circ := composeMulti (gmwHybrid C_circ) (fot Bool).toProtocol` composes
+`gmwFotProtocol C_circ := composeMulti (gmwHybrid C_circ) (fot Bool).toProtocol` composes
 `gmwHybrid` with `fot Bool` under `UC.composeMulti`. Note three concrete model limits:
 
 1. **Only the `fot` subroutine ports are actively adversarial:** a corrupted party's input-sharing
@@ -93,7 +93,7 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
    restricted to corrupting the `fot` inputs already achieves distinguishing advantage `1`.
 2. **Degeneracy at `1 ∈ C`:** `handleFinishMulGate` polls `queryOT _ 1 .query` on party `1`'s port.
    When `1 ∈ C`, `sessionRouter C` drops honest-side calls for party `1` and returns `none`, so no
-   `.and`/`.or` gate can ever complete (witnessed by `gmwActive_andCircuit_corrupt1_deadlock`).
+   `.and`/`.or` gate can ever complete.
 3. **View misreporting under active deviation:** at `C = {0}`, `s.gateOTSent` records the honest
    tables computed by `handlePrepMulGate`, even though `sessionRouter {0}` drops party `0`'s
    `queryOT _ 0 .send` calls in favor of adversary-injected `MultiNetQ.sub` sender messages.
@@ -107,7 +107,7 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
 * `Cslib.Crypto.Protocols.UC.GMW2PC.GMWControl`, `GMWState`, `GMWPartyView`, `Party0View`,
   `Party1View`: protocol control state, full hybrid state, and per-party passive views.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.stepLocalGate`, `stepPrepMulGate`, `stepFinishMulGate`,
-  `gmwHybrid`, `gmwActiveProtocol`: pure gate transitions, multi-session `fot`-hybrid protocol, and
+  `gmwHybrid`, `gmwFotProtocol`: pure gate transitions, multi-session `fot`-hybrid protocol, and
   `UC.composeMulti` composition.
 
 ## Main results
@@ -211,6 +211,8 @@ for party `0`'s bit `j`, `m₀ j`; for party `1`'s bit `j`, `(x₁ j) ⊕ (m₁ 
   else
     xor ((x₁.map fun x => x p.2).getD false) ((m₁.map fun m => m p.2).getD false)
 
+/-- Reconstructing party `0` and party `1`'s input-wire shares via `xor` recovers the combined
+input `BitString.blocksEquiv.symm x` on every wire index `idx`. -/
 theorem xor_inputShare {n : ℕ} (x : Fin 2 → BitString n) (m₀ m₁ : BitString n)
     (idx : Fin (2 * n)) :
     xor (inputShare0 (some (x 0)) (some m₀) (some m₁) idx)
@@ -580,7 +582,7 @@ the GMW execution. -/
 /-- Composition of `gmwHybrid C_circ` with `fot Bool` under `UC.composeMulti`.
 See module docs for scope limitations: only the `fot` ports are actively adversarial, `1 ∈ C`
 deadlocks nonlinear gates, and `C = {0}` breaks integrity on `andCircuit` (`ActiveSeparation`). -/
-@[expose] noncomputable def gmwActiveProtocol {n k : ℕ}
+@[expose] noncomputable def gmwFotProtocol {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) :
     Protocol 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
       (MultiNetQ (2 * C_circ.size) GMWNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor))
