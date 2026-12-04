@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
--- The comparison theorem unfolds the existing weighted price to compare the two definitions.
-import all CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 
 /-!
 # Price systems and spectral spaces
@@ -19,18 +17,22 @@ import all CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 A *price system* (`Cslib.PartyTensor.PriceSystem`) on a pseudometric space `X` has a spectral
 point `φ_z` and a *rate* `r(z) ≥ 0` for every finite family `z` of points; the price of a tensor
 whose party `p` is placed at `z p` is `H(t; z) = r(z) log φ_z(t)`. It satisfies the transport rule
-of [OpenAI2026HamiltonianPermanent, Lemma 2.1] and gives nothing to a tensor at one point. Every
-rule of prices in the paper that is proved from these properties holds for every price system:
-restrictions do not raise prices, prices add on products, and the sum rule
-
-  `H(∑_{j ≤ L} t_j; z) ≤ max_j H(t_j; z) + r(z) log L`
-
+of [OpenAI2026HamiltonianPermanent, Lemma 2.1] and gives zero price to nonzero tensors placed at a
+single site when the party set is nonempty. On nonzero tensors with nonempty party sets,
+restrictions do not raise prices and prices add on products. A cover by `L` tensors, each zero
+or of price at most `c`, costs at most `c + r(z) log L`
 (`Cslib.PartyTensor.PriceSystem.price_le_of_coveredBy`).
+
+The library's spectral points are multiplicative upper functionals with cover subadditivity.
+The manuscript assumes direct-sum additivity. This interface allows pseudometric placements
+and uses real prices, assigning zero to a zero array through `Real.log_zero`. The manuscript uses
+metric sites and assigns the zero tensor price `-∞`. The cover theorem treats zero arrays
+explicitly and the weighted supremum ranges over nonzero sectors.
 
 Two price systems:
 
 * a priced space (`Cslib.PartyTensor.PricedSpace.toPriceSystem`), with rate `scale z`;
-* a *spectral space* (`Cslib.PartyTensor.SpectralSpace`), the structure of
+* a *spectral space* (`Cslib.PartyTensor.SpectralSpace`), after
   [OpenAI2026HamiltonianPermanent, Section 2.1]: the rate of `z` is `δ(A)` for the set `A` of the
   occupied sites. Positive-rate points are normalized at unit tensors. Prices agree after grouping
   legs or adding one-dimensional slots. The rate of two points is their distance. Its rate at `z` is
@@ -81,7 +83,7 @@ namespace PriceSystem
 variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PriceSystem K X)
   {I : Type} [Fintype I] [DecidableEq I]
 
-/-- The *price* `H(t; z) = r(z) log φ_z(t)`. -/
+/-- The real *price* `H(t; z) = r(z) log φ_z(t)`, with value zero on the zero array. -/
 @[expose] noncomputable def price (z : I → X) (t : PartyTensor K I) : ℝ :=
   P.rate z * Real.log (P.point z t)
 
@@ -139,66 +141,20 @@ at most `c + r(z) log L`. -/
 theorem price_le_of_coveredBy [Nonempty I] (z : I → X) {L : ℕ} {s : PartyTensor K I}
     {b : Fin L → PartyTensor K I} (hs : s.CoveredBy b) {y : ∀ p, s.Index p} (hy : s.entry y ≠ 0)
     {c : ℝ} (hb : ∀ k, (∀ x, (b k).entry x = 0) ∨ P.price z (b k) ≤ c) :
-    P.price z s ≤ c + P.rate z * Real.log L := by
-  have h1 := P.one_le_point z hy
-  have hsum := (P.point z).toUpperFunctional.le_sum s b hs
-  -- some member is nonzero, and then `c` bounds a nonnegative price
-  have hne : ∃ k, ∃ x, (b k).entry x ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    have : ∑ k, P.point z (b k) = 0 :=
-      sum_eq_zero fun k _ => (P.point z).toUpperFunctional.eq_zero (hall k)
-    linarith
-  obtain ⟨k₀, x₀, hx₀⟩ := hne
-  have hc0 : 0 ≤ c := by
-    rcases hb k₀ with h | h
-    · exact absurd (h x₀) hx₀
-    · exact (mul_nonneg (P.rate_nonneg z)
-        (Real.log_nonneg (P.one_le_point z hx₀))).trans h
-  have hL : (1 : ℝ) ≤ L := by
-    have : 0 < L := Fin.pos k₀
-    exact_mod_cast this
-  rcases (P.rate_nonneg z).eq_or_lt with h0 | hpos
-  · rw [price, ← h0]
-    simp only [zero_mul, add_zero]
-    exact hc0
-  have hF : ∀ k, P.point z (b k) ≤ Real.exp (c / P.rate z) := by
-    intro k
-    rcases hb k with h0 | hk
-    · rw [(P.point z).toUpperFunctional.eq_zero h0]
-      exact (Real.exp_pos _).le
-    · by_cases hp : 0 < P.point z (b k)
-      · rw [← Real.exp_log hp]
-        refine Real.exp_le_exp.2 ((le_div_iff₀ hpos).2 ?_)
-        rw [mul_comm]
-        exact hk
-      · exact (not_lt.1 hp).trans (Real.exp_pos _).le
-  have hsum' : P.point z s ≤ L * Real.exp (c / P.rate z) := by
-    refine hsum.trans ?_
-    calc ∑ k, P.point z (b k) ≤ ∑ _k : Fin L, Real.exp (c / P.rate z) :=
-          sum_le_sum fun k _ => hF k
-      _ = L * Real.exp (c / P.rate z) := by simp
-  rw [price]
-  calc P.rate z * Real.log (P.point z s)
-      ≤ P.rate z * Real.log (L * Real.exp (c / P.rate z)) :=
-        mul_le_mul_of_nonneg_left (Real.log_le_log (by linarith) hsum') hpos.le
-    _ = c + P.rate z * Real.log L := by
-        rw [Real.log_mul (by linarith) (Real.exp_pos _).ne', Real.log_exp, mul_add,
-          mul_div_cancel₀ _ hpos.ne']
-        ring
+    P.price z s ≤ c + P.rate z * Real.log L :=
+  (P.point z).mul_log_le_of_coveredBy (P.rate_nonneg z) hs hy hb
 
 /-- The *weighted price* [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over
 `h ≥ 1` and the weights `w` of `(H([t^{⊗h}]_w; z) + ∑ p, w p) / h`, over the nonzero sectors. -/
 @[expose] noncomputable def weightedPrice (z : I → X) (t : PartyTensor K I)
     (wt : ∀ p, t.Index p → ℝ) : EReal :=
-  ⨆ (h : ℕ) (_ : 1 ≤ h) (w : I → ℝ) (_ : ∃ x, (t.sector wt h w).entry x ≠ 0),
-    (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal)
+  weightedPriceOf (P.price z) t wt
 
 /-- Each nonzero sector bounds the weighted price from below. -/
 theorem le_weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) {h : ℕ}
     (hh : 1 ≤ h) (w : I → ℝ) {x} (hx : (t.sector wt h w).entry x ≠ 0) :
     (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal) ≤ P.weightedPrice z t wt :=
-  le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le w <| le_iSup_of_le ⟨x, hx⟩ le_rfl
+  le_weightedPriceOf (P.price z) t wt hh w hx
 
 end PriceSystem
 
@@ -227,14 +183,14 @@ theorem PricedSpace.toPriceSystem_price {K : Type} [Field K] {X : Type*} [Pseudo
 theorem PricedSpace.toPriceSystem_weightedPrice {K : Type} [Field K] {X : Type*}
     [PseudoMetricSpace X] (P : PricedSpace K X) {I : Type} [Fintype I] [DecidableEq I]
     (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) :
-    P.toPriceSystem.weightedPrice z t wt = P.weightedPrice z t wt := by
-  rw [PriceSystem.weightedPrice, PricedSpace.weightedPrice]
-  simp only [PricedSpace.toPriceSystem_price]
+    P.toPriceSystem.weightedPrice z t wt = P.weightedPrice z t wt :=
+  rfl
 
-/-- A *spectral space* [OpenAI2026HamiltonianPermanent, Section 2.1]: spectral points on the
-finite families of points and a rate `δ(A)` for each finite set, with unit normalization whenever
-that rate is positive. The price at `z` is `δ(A) log φ_z` for the set `A` of the points of `z`.
-Prices agree after grouping legs or adding one-dimensional slots. The rate of two points is their
+/-- A *spectral space* after [OpenAI2026HamiltonianPermanent, Section 2.1]: a pseudometric
+space with multiplicative upper functionals on finite placements and a rate `δ(A)` for each
+finite set. The functionals are normalized on unit tensors whenever the rate is positive.
+The price at `z` is `δ(A) log φ_z` for the set `A` of occupied sites. Prices of nonzero arrays
+agree after grouping legs or adding one-dimensional slots. The rate of two points is their
 distance, and the empty set has rate `0`. -/
 structure SpectralSpace (K : Type) [Field K] (X : Type*) [PseudoMetricSpace X] [DecidableEq X] where
   /-- The spectral point on the tensors over a finite family of points. -/
@@ -260,7 +216,7 @@ variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
   (S : SpectralSpace K X)
 
 omit [PseudoMetricSpace X] in
-theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {a, b} := by
+private theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {a, b} := by
   ext c
   simp [Fin.exists_fin_two, eq_comm]
 
@@ -273,18 +229,9 @@ theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (
   · rw [← h, zero_mul, zero_mul]
   · rw [S.point_unit z h n hn]
 
-/-- Every spectral point over a single party gives value one to a nonzero tensor. -/
-theorem _root_.Cslib.PartyTensor.SpectralPoint.apply_eq_one_of_unique {I : Type} [Fintype I]
-    [DecidableEq I] [Unique I] (F : SpectralPoint K I) (T : PartyTensor K I)
-    {y : ∀ i, T.Index i} (hy : T.entry y ≠ 0) : F T = 1 := by
-  have hi : (id : I → I) = fun _ => default := funext fun _ => Subsingleton.elim _ _
-  apply le_antisymm _ (F.toUpperFunctional.one_le hy)
-  rw [← F.congr (antisymmRel_push_id T), hi]
-  exact F.toUpperFunctional.push_const_le default T
-
 /-- The zero-rate spectral system on a singleton uses the support functional on every
 party set, including one-party placements. -/
-noncomputable def ofSubsingleton (K : Type) [Field K] (Y : Type) [PseudoMetricSpace Y]
+noncomputable def ofSubsingleton (K : Type) [Field K] (Y : Type*) [PseudoMetricSpace Y]
     [DecidableEq Y] [Subsingleton Y] : SpectralSpace K Y where
   point := fun {I} _ _ _ => SpectralPoint.support K I
   delta := fun _ => 0
@@ -306,13 +253,6 @@ theorem price_wire {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (p q : I
     funext i
     fin_cases i <;> rfl
   rw [this, image_pair, S.delta_pair]
-
-omit [PseudoMetricSpace X] [DecidableEq X] in
-/-- A pushed nonzero tensor is nonzero. -/
-theorem push_entry_ne_zero {I J : Type} [DecidableEq I] [Fintype J] [DecidableEq J]
-    (π : J → I) {t : PartyTensor K J} {y : ∀ j, t.Index j} (hy : t.entry y ≠ 0) :
-    (push π t).entry (fun _ j => y j.val) ≠ 0 :=
-  hy
 
 /-- **Transport** (P2) [OpenAI2026HamiltonianPermanent, Lemma 2.1] in a spectral space: the legs
 of a tensor at `z` are a restriction of its legs at `z'` times one wire per leg. -/
