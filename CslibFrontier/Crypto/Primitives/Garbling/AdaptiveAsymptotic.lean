@@ -13,20 +13,17 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Uniform strict-PPT certificates for adaptive `Prv1` garbling
+# Uniform strict-PPT certificates and asymptotic notions for adaptive `Prv1` garbling
 
-This module supplies word encodings and uniform strict probabilistic polynomial-time (`IsPPTOn`)
-admissibility predicates for the three-stage adaptive privacy adversary `Prv1Adversary` and
-two-stage stateful simulator `Prv1Simulator` of `CslibFrontier.Crypto.Primitives.Garbling.Adaptive`
+This module defines asymptotic uniform strict probabilistic polynomial-time (`IsPPTOn`) adaptive
+privacy notions `Scheme.Prv1Secure` and `Scheme.Prv1SecureUniversal` around the three-stage
+adversary `Prv1Adversary` and two-stage stateful simulator `Prv1Simulator` of `Adaptive`
 ([BellareHoangRogaway2012b], Section 3.1, Figure 2), certifies the fixed-parameter reductions
 `prvSimToPrv1` and `prv1SimulatorToPrv` (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`), and
-lifts the fixed-parameter steps of `Adaptive` to asymptotic `Scheme.PrvSimSecure`,
-`Scheme.PrvSimSecureUniversal`, and `Scheme.PrvIndSecure` implications
-(`prvSimSecure_of_prv1`, `prvSimSecureUniversal_of_prv1`, `prvIndSecure_of_prv1`).
-
-No new named assumption declaration is introduced here: `prvSimSecure_of_prv1` and its
-companions quantify directly over uniform strict-PPT adaptive adversaries (`Prv1Adversary.IsPPT`)
-and stateful simulators (`Prv1Simulator.IsPPT`) with negligible `prv1Advantage`.
+lifts the concrete steps of `Adaptive.lean` to asymptotic `Scheme.PrvSimSecure` and
+`Scheme.PrvSimSecureUniversal` implications (`Scheme.Prv1Secure.prvSimSecure`,
+`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`; `Scheme.PrvSimSecure.prvIndSecure` then yields
+`Scheme.PrvIndSecure`).
 
 ## Main definitions
 
@@ -36,6 +33,10 @@ and stateful simulators (`Prv1Simulator.IsPPT`) with negligible `prv1Advantage`.
   `Prv1Adversary` families.
 * `Cslib.Crypto.Garbling.Prv1Simulator.IsPPT`: uniform strict-PPT predicate for two-stage stateful
   `Prv1Simulator` families.
+* `Cslib.Crypto.Garbling.Scheme.Prv1Secure`: asymptotic adaptive privacy (`∀ A ∃ S`), novel to
+  this library.
+* `Cslib.Crypto.Garbling.Scheme.Prv1SecureUniversal`: universal-simulator asymptotic adaptive
+  privacy (`∃ S ∀ A`), novel to this library.
 
 ## Main results
 
@@ -43,9 +44,11 @@ and stateful simulators (`Prv1Simulator.IsPPT`) with negligible `prv1Advantage`.
   `prvSimToPrv1`.
 * `Cslib.Crypto.Garbling.isPPTOn_prv1SimulatorToPrv`: uniform strict-PPT certificate for
   `prv1SimulatorToPrv`.
-* `Cslib.Crypto.Garbling.prvSimSecure_of_prv1`,
-  `Cslib.Crypto.Garbling.prvSimSecureUniversal_of_prv1`: asymptotic `prv1 → prv.sim` reductions.
-* `Cslib.Crypto.Garbling.prvIndSecure_of_prv1`: asymptotic `prv1 → prv.ind` reduction.
+* `Cslib.Crypto.Garbling.Scheme.Prv1SecureUniversal.prv1Secure`: one stateful simulator for every
+  adversary gives a stateful simulator for each adversary.
+* `Cslib.Crypto.Garbling.Scheme.Prv1Secure.prvSimSecure`,
+  `Cslib.Crypto.Garbling.Scheme.Prv1SecureUniversal.prvSimSecureUniversal`: asymptotic
+  `prv1 → prv.sim` reductions.
 
 ## References
 
@@ -60,7 +63,7 @@ namespace Cslib.Crypto.Garbling
 
 open Turing.MultiTapeTM Probability
 
-variable {Fn Λ σ τ ρ : Type}
+variable {Fn Λ : Type}
 
 /-! ## Encodings -/
 
@@ -132,57 +135,77 @@ theorem isPPTOn_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {en
   have := hS.input
   ppt [prv1SimulatorToPrv]
 
-/-! ## Asymptotic `prv1 → prv.sim` and `prv1 → prv.ind` implications -/
+/-! ## Asymptotic adaptive `prv1` notions and `prv1 → prv.sim` steps -/
 
-/-- **Asymptotic `prv1 → prv.sim`:** if every uniform strict-PPT three-stage `Prv1Adversary`
-has a uniform strict-PPT stateful simulator `S` achieving negligible `prv1Advantage`, then `G`
-satisfies `Scheme.PrvSimSecure`. -/
-theorem prvSimSecure_of_prv1 {G : Scheme Fn} {Φ : SideInfo Fn Λ}
-    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
-    (hPrv1 : ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
-        (A : ℕ → Prv1Adversary Fn σ τ),
-      Prv1Adversary.IsPPT encFn encσ encτ A →
+/-- Asymptotic coarse-grained adaptive privacy (`prv1`), with one stateful simulator per
+adversary (`∀ A ∃ S`), novel to this library as a uniform strict-PPT asymptotic notion.
+
+Closely follows the fixed-parameter `Prv1` game of `Adaptive` (after
+[BellareHoangRogaway2012b], Section 3.1, Figure 2; the primary source was not read directly here,
+so the asymptotic quantifier order and simulator efficiency requirement relative to that paper are
+not claimed):
+* Adversaries are uniform strict-PPT three-stage programs (`Prv1Adversary.IsPPT`), with stage 3
+  reading `some X` or `⊥` through `encSilentOption encBits`.
+* Simulators are uniform strict-PPT two-stage stateful programs (`Prv1Simulator.IsPPT`) whose
+  `garble` stage reads `(1^k, φ)` and `input` stage reads `(1^k, stSim, y)`.
+* Advantages are two-world `prv1Advantage` (`Experiment.advantage` in place of
+  `|2 Pr[Prv1] - 1|`), and function/side-information types carry encodings `encFn` and `encΛ`.
+
+Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus to
+`Scheme.PrvIndSecure` via `Scheme.PrvSimSecure.prvIndSecure`). -/
+@[expose] def Scheme.Prv1Secure (G : Scheme Fn) (Φ : SideInfo Fn Λ)
+    (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
+  ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
+      (A : ℕ → Prv1Adversary Fn σ τ),
+    Prv1Adversary.IsPPT encFn encσ encτ A →
       ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
         Prv1Simulator.IsPPT encΛ encρ S ∧
-        Negligible fun k => prv1Advantage G Φ k (S k) (A k)) :
-    G.PrvSimSecure Φ encFn encΛ := by
+        Negligible fun k => prv1Advantage G Φ k (S k) (A k)
+
+/-- Asymptotic coarse-grained adaptive privacy (`prv1`) with one universal stateful simulator for
+every adversary (`∃ S ∀ A`), novel to this library.
+
+Strengthens `Scheme.Prv1Secure` (`Scheme.Prv1SecureUniversal.prv1Secure`) by requiring a single
+uniform strict-PPT two-stage stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible
+`prv1Advantage` against every `Prv1Adversary.IsPPT` adversary, in the same formal setting as
+`Scheme.Prv1Secure` (via `Adaptive.lean` after [BellareHoangRogaway2012b], Section 3.1, Figure 2;
+primary source not read directly here). Induces a universal selective simulator proving
+`Scheme.PrvSimSecureUniversal` (`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`). -/
+@[expose] def Scheme.Prv1SecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
+    (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
+  ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
+    Prv1Simulator.IsPPT encΛ encρ S ∧
+      ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
+          (A : ℕ → Prv1Adversary Fn σ τ),
+        Prv1Adversary.IsPPT encFn encσ encτ A →
+          Negligible fun k => prv1Advantage G Φ k (S k) (A k)
+
+/-- Asymptotic step deriving `Scheme.Prv1Secure` (`∀ A ∃ S`) from `Scheme.Prv1SecureUniversal`
+(`∃ S ∀ A`). -/
+theorem Scheme.Prv1SecureUniversal.prv1Secure {G : Scheme Fn} {Φ : SideInfo Fn Λ}
+    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
+    (h : G.Prv1SecureUniversal Φ encFn encΛ) : G.Prv1Secure Φ encFn encΛ :=
+  let ⟨ρ, encρ, S, hS, hneg⟩ := h
+  fun σ τ encσ encτ A hA => ⟨ρ, encρ, S, hS, hneg σ τ encσ encτ A hA⟩
+
+/-- Asymptotic step lifting `Scheme.Prv1Secure` to selective `Scheme.PrvSimSecure` via
+`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`, and `prvSimAdvantage_prv1SimulatorToPrv_eq`. -/
+theorem Scheme.Prv1Secure.prvSimSecure {G : Scheme Fn} {Φ : SideInfo Fn Λ}
+    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
+    (h : G.Prv1Secure Φ encFn encΛ) : G.PrvSimSecure Φ encFn encΛ := by
   intro σ encσ B hB
-  obtain ⟨ρ, encρ, S, hS, hneg⟩ := hPrv1 _ _ _ _ _ (isPPT_prvSimToPrv1 hB)
+  obtain ⟨ρ, encρ, S, hS, hneg⟩ := h _ _ _ _ _ (isPPT_prvSimToPrv1 hB)
   refine ⟨fun k => prv1SimulatorToPrv (S k), isPPTOn_prv1SimulatorToPrv hS, ?_⟩
   simpa only [prvSimAdvantage_prv1SimulatorToPrv_eq] using hneg
 
-/-- **Asymptotic universal-simulator `prv1 → prv.sim`:** a single uniform strict-PPT stateful
-simulator `S` achieving negligible `prv1Advantage` against every uniform strict-PPT three-stage
-`Prv1Adversary` induces a universal selective simulator proving `Scheme.PrvSimSecureUniversal`. -/
-theorem prvSimSecureUniversal_of_prv1 {G : Scheme Fn} {Φ : SideInfo Fn Λ}
-    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {encρ : ρ ↪ List Bool}
-    {S : ℕ → Prv1Simulator Λ ρ} (hS : Prv1Simulator.IsPPT encΛ encρ S)
-    (hPrv1 : ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
-        (A : ℕ → Prv1Adversary Fn σ τ),
-      Prv1Adversary.IsPPT encFn encσ encτ A →
-      Negligible fun k => prv1Advantage G Φ k (S k) (A k)) :
-    G.PrvSimSecureUniversal Φ encFn encΛ := by
-  refine ⟨fun k => prv1SimulatorToPrv (S k), isPPTOn_prv1SimulatorToPrv hS, fun σ encσ B hB => ?_⟩
-  simpa only [prvSimAdvantage_prv1SimulatorToPrv_eq] using hPrv1 _ _ _ _ _ (isPPT_prvSimToPrv1 hB)
-
-/-- **Asymptotic `prv1 → prv.ind`:** if every uniform strict-PPT three-stage `Prv1Adversary`
-has negligible `prv1Advantage` against some stateful simulator (not necessarily efficient), and `G`
-is efficient with compatible polynomial-time side information `Φ`, then `G` satisfies
-`Scheme.PrvIndSecure`. -/
-theorem prvIndSecure_of_prv1 [DecidableEq Λ] {G : Scheme Fn} {Φ : SideInfo Fn Λ}
+/-- Asymptotic step lifting `Scheme.Prv1SecureUniversal` to universal selective
+`Scheme.PrvSimSecureUniversal` via `isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`, and
+`prvSimAdvantage_prv1SimulatorToPrv_eq`. -/
+theorem Scheme.Prv1SecureUniversal.prvSimSecureUniversal {G : Scheme Fn} {Φ : SideInfo Fn Λ}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
-    (hCompat : Φ.Compatible G) (heff : G.IsEfficient encFn)
-    (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hPrv1 : ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
-        (A : ℕ → Prv1Adversary Fn σ τ),
-      Prv1Adversary.IsPPT encFn encσ encτ A →
-      ∃ (ρ : Type) (S : ℕ → Prv1Simulator Λ ρ),
-        Negligible fun k => prv1Advantage G Φ k (S k) (A k)) :
-    G.PrvIndSecure Φ encFn := by
-  intro σ encσ A hA
-  obtain ⟨ρ, S, hneg⟩ :=
-    hPrv1 _ _ _ _ _ (isPPT_prvSimToPrv1 (isPPT_prvIndToSim heff hphi hA))
-  negligible using fun k =>
-    (prvIndAdvantage_eq_two_mul_prv1Advantage G Φ hCompat k (S k) (A k)).le
+    (h : G.Prv1SecureUniversal Φ encFn encΛ) : G.PrvSimSecureUniversal Φ encFn encΛ := by
+  obtain ⟨ρ, encρ, S, hS, hneg⟩ := h
+  refine ⟨fun k => prv1SimulatorToPrv (S k), isPPTOn_prv1SimulatorToPrv hS, fun σ encσ B hB => ?_⟩
+  simpa only [prvSimAdvantage_prv1SimulatorToPrv_eq] using hneg _ _ _ _ _ (isPPT_prvSimToPrv1 hB)
 
 end Cslib.Crypto.Garbling
