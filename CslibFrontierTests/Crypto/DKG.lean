@@ -29,8 +29,9 @@ Concrete verified boundary tests and malicious-dealer refutations exercising
   (`not_perfectlySecure_uncheckedTamper`) and dealer equivocation
   (`not_perfectlySecure_equivocating`).
 * **Complaint-based disqualification:** a dealer that tampers with its Phase-2 constant
-  commitment is not qualified (`tamperPhase2Zero_notMem_qualified`), and the 2-of-3 `Π_sdkg` with
-  complaints over `ZMod 7` is perfectly secure through `sdkg_perfectlySecure`.
+  commitment is not qualified (`tamperPhase2Zero_notMem_qualified`), and the non-rushing,
+  disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` satisfies `PerfectlySecure` via
+  `sdkgNonRushingDisqual_perfectlySecure`.
 -/
 
 namespace CslibFrontierTests.DKG
@@ -521,11 +522,12 @@ theorem tamperPhase2Zero_notMem_qualified (params : Params F Party) (g h : G) (C
 
 end Complaints
 
-/-- The 2-of-3 `Π_sdkg` with complaints over `ZMod 7` (`g = 1`, `h = 3`) is perfectly secure
-against every static coalition of at most one party, whatever messages its dealers send. -/
+/-- The non-rushing, disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` (`g = 1`, `h = 3`)
+satisfies `PerfectlySecure` against every static coalition of at most one party, whatever
+non-rushing messages its corrupt dealers send. -/
 example :
     PerfectlySecure params3.threshold (dlKeyGen params3 (1 : ZMod 7))
-      (sdkgRealExec params3 (1 : ZMod 7) 3) :=
-  sdkg_perfectlySecure params3 one_ne_zero 3 (by decide)
+      (sdkgNonRushingDisqualRealExec params3 (1 : ZMod 7) 3) :=
+  sdkgNonRushingDisqual_perfectlySecure params3 one_ne_zero 3 (by decide)
 
 end CslibFrontierTests.DKG
