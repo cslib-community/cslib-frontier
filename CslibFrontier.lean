@@ -1916,6 +1916,7 @@ public import CslibFrontier.Foundations.Data.Nat.Fields
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 public import CslibFrontier.Probability.MarkovChain.CodedEntropy
+public import CslibFrontier.Crypto.Computational.AdaptorSig.Scheme
 public import CslibFrontier.Foundations.RelationAlgebra.AtomTable
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
@@ -5967,6 +5968,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Bounds
 public import CslibFrontier.MachineLearning.Replicable.MoserTardos
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing.Coefficients
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
+public import CslibFrontier.Crypto.Computational.AdaptorSig.Security
 public import CslibFrontier.Computability.Complexity.Problems.LongPath
 public import CslibFrontier.DataStructure.BTree.WordRAM.Lookup
 public import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography.Reduction
