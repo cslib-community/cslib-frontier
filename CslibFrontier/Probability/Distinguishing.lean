@@ -38,8 +38,9 @@ When every sample differs by at most `c`, `|s₀ j k - s₁ j k| ≤ c`, the per
 most `d c²` and the bound reads `√(N d c² / (4 σ²))`
 (`Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`). Independent injected
 Gaussian noise of variance `w` adds to the variance: the law of a sample is then the convolution
-`gaussianReal (s_b j k) v ∗ gaussianReal 0 w = gaussianReal (s_b j k) (v + w)`, and the bound
-holds with `σ² + w` (`Cslib.Probability.abs_measureReal_pi_gaussianReal_conv_sub_le`).
+`gaussianReal (s_b j k) v ∗ gaussianReal 0 w = gaussianReal (s_b j k) (v + w)`
+(`ProbabilityTheory.gaussianReal_conv_gaussianReal`), so after that rewrite the bounds here hold
+with `σ² + w` in place of `σ²`.
 
 The signals may vary from trace to trace (for instance with a known per-trace input), but they are
 fixed in advance: the tests here are non-adaptive, deterministic tests on the whole record.
@@ -52,9 +53,6 @@ fixed in advance: the tests here are non-adaptive, deterministic tests on the wh
 * `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`,
   `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_le`:
   the same for sample-wise bounded differences.
-* `Cslib.Probability.abs_measureReal_pi_gaussianReal_conv_sub_le`,
-  `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_conv_sub`: the same
-  with independent injected Gaussian noise.
 -/
 
 public section
@@ -119,7 +117,7 @@ theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub (hσ : 0 < 
   linarith
 
 /-- Squares of `d` numbers bounded by `c` in absolute value sum to at most `d c²`. -/
-theorem sum_sq_le_of_abs_le {f : Fin d → ℝ} {c : ℝ} (h : ∀ k, |f k| ≤ c) :
+private theorem sum_sq_le_of_abs_le {f : Fin d → ℝ} {c : ℝ} (h : ∀ k, |f k| ≤ c) :
     ∑ k, f k ^ 2 ≤ d * c ^ 2 :=
   calc ∑ k, f k ^ 2 ≤ ∑ _k : Fin d, c ^ 2 :=
         Finset.sum_le_sum fun k _ => sq_le_sq' (abs_le.1 (h k)).1 (abs_le.1 (h k)).2
@@ -152,38 +150,5 @@ theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_
   have h := four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub (a := √d * c) hσ hv
     (fun j => by rw [mul_pow, hd]; exact sum_sq_le_of_abs_le (hs j)) hA hδ hadv
   rwa [mul_pow, hd, ← mul_assoc] at h
-
-/-! ### Injected noise -/
-
-/-- **Injected Gaussian noise adds to the variance.** If each sample also carries an independent
-injected Gaussian noise of variance `w`, its law is the convolution
-`gaussianReal (s_b j k) v ∗ gaussianReal 0 w` (the law of the sum of independent samples of
-the two), which is `gaussianReal (s_b j k) (v + w)`. The advantage bound of
-`abs_measureReal_pi_gaussianReal_sub_le` then holds with `σsq + w` in place of `σsq`. -/
-theorem abs_measureReal_pi_gaussianReal_conv_sub_le (hσ : 0 < σsq) (hv : σsq ≤ v) (w : ℝ≥0)
-    (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2) (hA : MeasurableSet A) :
-    |(Measure.pi fun j => Measure.pi fun k =>
-          gaussianReal (s₀ j k) v ∗ gaussianReal 0 w).real A -
-        (Measure.pi fun j => Measure.pi fun k =>
-          gaussianReal (s₁ j k) v ∗ gaussianReal 0 w).real A| ≤
-      √(N * a ^ 2 / (4 * (σsq + w))) := by
-  simp_rw [gaussianReal_conv_gaussianReal, add_zero]
-  exact abs_measureReal_pi_gaussianReal_sub_le (by positivity)
-    (by push_cast; linarith [w.coe_nonneg]) hs hA
-
-/-- **Trace-count lower bound with injected noise.** In the setting of
-`abs_measureReal_pi_gaussianReal_conv_sub_le`, a test with advantage at least `δ ≥ 0` needs
-`4 δ² (σsq + w) ≤ N a²`. -/
-theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_conv_sub (hσ : 0 < σsq)
-    (hv : σsq ≤ v) (w : ℝ≥0) (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2)
-    (hA : MeasurableSet A) {δ : ℝ} (hδ : 0 ≤ δ)
-    (hadv : δ ≤ |(Measure.pi fun j => Measure.pi fun k =>
-          gaussianReal (s₀ j k) v ∗ gaussianReal 0 w).real A -
-        (Measure.pi fun j => Measure.pi fun k =>
-          gaussianReal (s₁ j k) v ∗ gaussianReal 0 w).real A|) :
-    4 * δ ^ 2 * (σsq + w) ≤ N * a ^ 2 := by
-  simp_rw [gaussianReal_conv_gaussianReal, add_zero] at hadv
-  exact four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub (by positivity)
-    (by push_cast; linarith [w.coe_nonneg]) hs hA hδ hadv
 
 end Cslib.Probability
