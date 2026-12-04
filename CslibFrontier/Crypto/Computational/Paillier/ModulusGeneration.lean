@@ -29,7 +29,7 @@ import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Support
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum.Prime
 
@@ -39,8 +39,9 @@ import Mathlib.Tactic.NormNum.Prime
 Constructs a native uniform strict-PPT balanced-modulus generator `genBalancedModulus` and Paillier
 key generator `nativeKeyGen` on top of `Cslib.Crypto.genModulus`, proves statistical closeness to
 the conditioned balanced-modulus setup `balancedModulusSetup : ℕ → PMF BalancedModulus.Desc`, and
-instantiates Paillier IND-CPA security ([KatzLindell2020], Theorem 15.13) without an abstract
-modulus-generator parameter.
+proves a step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13): `DCR` is
+assumed relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned
+on `GoodBalancedPair n`), whereas [KatzLindell2020] states DCR relative to `GenModulus` itself.
 
 ## Main definitions
 
@@ -69,15 +70,14 @@ modulus-generator parameter.
 * `Cslib.Crypto.Paillier.closeTo_genBalancedModulus_balancedModulusSetup`,
   `Cslib.Crypto.Paillier.closeTo_nativeKeyGen_idealKeyGen`: statistical closeness (`CloseTo`)
   between the native generators and `balancedModulusSetup`.
-* `Cslib.Crypto.Paillier.closeTo_decrypt_encrypt_nativeKeyGen`,
-  `Cslib.Crypto.Paillier.closeTo_decrypt_addCiphertexts_nativeKeyGen`,
+* `Cslib.Crypto.Paillier.closeTo_decrypt_encrypt_nativeKeyGen_of_lt`,
+  `Cslib.Crypto.Paillier.closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt`,
   `Cslib.Crypto.Paillier.closeTo_addCiphertexts_nativeKeyGen`: statistical correctness and additive
   homomorphism under `nativeKeyGen`.
 * `Cslib.Crypto.Paillier.advantage_nativeGame_le_dcr`,
-  `Cslib.Crypto.Paillier.DCR.indcpaOn_nativePaillier`: quantitative and asymptotic IND-CPA security
-  of `(nativeKeyGen, encrypt)` under `DCR balancedModulusSetup` ([KatzLindell2020], Theorem 15.13).
-* `Cslib.Crypto.Paillier.DCR.modulusFactoringHard_native`: factoring hardness of the native
-  modulus distribution under `DCR balancedModulusSetup`.
+  `Cslib.Crypto.Paillier.DCR.indcpaOn_nativePaillier`: quantitative and asymptotic step toward
+  Paillier IND-CPA security for `(nativeKeyGen, encrypt)` under `DCR balancedModulusSetup` (after
+  [KatzLindell2020], Theorem 15.13).
 
 ## References
 
@@ -114,13 +114,13 @@ theorem valid_balancedFallback : Valid balancedFallback := by
   (encNat N, encProd encNat encNat (N, t))
 
 /-- Map an optional output of `genModulus` to a candidate balanced factor pair `(p, q)`. -/
-@[expose] def pairOfGenModulusOut : Option (ℕ × ℕ × ℕ) → ℕ × ℕ
+private def pairOfGenModulusOut : Option (ℕ × ℕ × ℕ) → ℕ × ℕ
   | some (_, p, q) => if isBalancedModulusPair p q then (p, q) else balancedFallback
   | none => balancedFallback
 
 /-- **Native balanced-modulus generator**: runs `genModulus n` and keeps `(p, q)` when it passes
 `isBalancedModulusPair`, falling back to `balancedFallback` otherwise. -/
-@[expose] noncomputable def genBalancedModulus (n : ℕ) : ProbComp (ℕ × ℕ) := do
+noncomputable def genBalancedModulus (n : ℕ) : ProbComp (ℕ × ℕ) := do
   let out ← genModulus n
   return pairOfGenModulusOut out
 
@@ -143,8 +143,7 @@ private theorem coe_nativeModulusErr (n : ℕ) :
 
 /-! ### Efficiency certificates -/
 
-/-- `isBalancedModulusPair` is computable in polynomial time on `encProd encNat encNat`. -/
-theorem computableInPolyTime_isBalancedModulusPair :
+private theorem computableInPolyTime_isBalancedModulusPair :
     ComputableInPolyTime (fun pq : ℕ × ℕ => isBalancedModulusPair pq.fst pq.snd)
       (encProd encNat encNat) encBool := by
   have hfst := ComputableInPolyTime.fst encNat encNat
@@ -193,8 +192,7 @@ theorem isPPTOn_genBalancedModulus :
   simp only [genBalancedModulus, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
 
-/-- `keyPairOfFactors` is computable in polynomial time. -/
-theorem computableInPolyTime_keyPairOfFactors :
+private theorem computableInPolyTime_keyPairOfFactors :
     ComputableInPolyTime keyPairOfFactors (encProd encNat encNat) (encProd encBits encBits) := by
   have hp := ComputableInPolyTime.fst encNat encNat
   have hq := ComputableInPolyTime.snd encNat encNat
@@ -216,67 +214,6 @@ theorem isPPTOn_nativeKeyGen :
 /-- A balanced-modulus factor pair whose primes each have at least `n` bits. -/
 @[expose] def GoodBalancedPair (n : ℕ) (pq : ℕ × ℕ) : Prop :=
   Valid pq ∧ n ≤ pq.fst.size ∧ n ≤ pq.snd.size
-
-private theorem three_mul_lt_two_pow_sub_one {n : ℕ} (hn : 6 ≤ n) : 3 * n < 2 ^ (n - 1) := by
-  induction n, hn using Nat.le_induction with
-  | base => norm_num
-  | succ k hk ih =>
-    have hpow : 32 ≤ 2 ^ (k - 1) :=
-      (show 32 = 2 ^ 5 by norm_num) ▸ Nat.pow_le_pow_right (by decide) (by omega)
-    have hk1 : k + 1 - 1 = (k - 1) + 1 := by omega
-    rw [hk1, pow_succ', two_mul]
-    omega
-
-/-- Every `n ≥ 3` has at least two distinct `n`-bit primes in `[2 ^ (n - 1), 2 ^ n)`. -/
-theorem exists_two_primes_Ico {n : ℕ} (hn : 3 ≤ n) :
-    ∃ p q, p ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧
-      q ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧ p.Prime ∧ q.Prime ∧ p ≠ q := by
-  by_cases hn3 : n = 3
-  · subst hn3
-    exact ⟨5, 7, by decide, by decide, by norm_num, by norm_num, by decide⟩
-  · by_cases hn4 : n = 4
-    · subst hn4
-      exact ⟨11, 13, by decide, by decide, by norm_num, by norm_num, by decide⟩
-    · by_cases hn5 : n = 5
-      · subst hn5
-        exact ⟨17, 19, by decide, by decide, by norm_num, by norm_num, by decide⟩
-      · have hlt := three_mul_lt_two_pow_sub_one (by omega : 6 ≤ n)
-        have hdens := Nat.two_pow_sub_one_le_three_mul_card_primes (by omega : 1 < n)
-        have hcard : 1 < ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card := by
-          by_contra hle
-          have hle1 : ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 1 := by omega
-          have hmul :
-              3 * n * ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 3 * n :=
-            (Nat.mul_le_mul_left (3 * n) hle1).trans_eq (mul_one _)
-          omega
-        obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hcard
-        rw [Finset.mem_filter] at hp hq
-        exact ⟨p, q, hp.left, hq.left, hp.right, hq.right, hpq⟩
-
-private theorem mem_support_genModulus_iff {n N p q : ℕ} :
-    some (N, p, q) ∈ (ProbComp.eval (genModulus n)).support ↔
-      some p ∈ (ProbComp.eval (randomPrime n)).support ∧
-        some q ∈ (ProbComp.eval (randomPrime n)).support ∧ N = p * q := by
-  simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.support_pure, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨_ | p', hp', _ | q', hq', heq⟩
-    · simp at heq
-    · simp at heq
-    · simp at heq
-    · simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq] at heq
-      rcases heq with ⟨rfl, rfl, rfl⟩
-      exact ⟨hp', hq', rfl⟩
-  · rintro ⟨hp, hq, rfl⟩
-    exact ⟨some p, hp, some q, hq, rfl⟩
-
-private theorem mem_support_genModulus_bounds {n N p q : ℕ}
-    (h : some (N, p, q) ∈ (ProbComp.eval (genModulus n)).support) :
-    2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n ∧ N = p * q := by
-  obtain ⟨hp, hq, hN⟩ := mem_support_genModulus_iff.mp h
-  obtain ⟨hp_lo, hp_hi⟩ := mem_support_randomPrime hp
-  obtain ⟨hq_lo, hq_hi⟩ := mem_support_randomPrime hq
-  exact ⟨hp_lo, hp_hi, hq_lo, hq_hi, hN⟩
 
 private theorem pairOfGenModulusOut_eq_fallback_of_lt_three {n : ℕ} (hn : n < 3)
     {out : Option (ℕ × ℕ × ℕ)} (hout : out ∈ (ProbComp.eval (genModulus n)).support) :
@@ -310,97 +247,6 @@ theorem eval_genBalancedModulus_lt_three {n : ℕ} (hn : n < 3) :
         zero_mul]
   rw [tsum_congr hcongr, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-private theorem eval_randomPrime_prime_le {n p : ℕ} (hn : 1 < n)
-    (hp_lo : 2 ^ (n - 1) ≤ p) (hp_hi : p < 2 ^ n) (hp_prime : p.Prime) :
-    ProbComp.eval (randomPrime n) (some p) ≤ (6 * n : ℝ≥0∞) * (2 ^ n : ℝ≥0∞)⁻¹ := by
-  let primesIco : Finset ℕ := (Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime
-  let c : ℝ≥0∞ := ProbComp.eval (randomPrime n) (some p)
-  have hsum_eq : ∑ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q) =
-      (primesIco.card : ℝ≥0∞) * c := by
-    have hcongr : ∀ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q) = c := fun q hq => by
-      simp only [primesIco, Finset.mem_filter, Finset.mem_Ico] at hq
-      exact eval_randomPrime_some_eq hq.right hp_prime hq.left.left hq.left.right hp_lo hp_hi
-    rw [Finset.sum_congr rfl hcongr, Finset.sum_const, nsmul_eq_mul]
-  have hsum_le_one : (primesIco.card : ℝ≥0∞) * c ≤ 1 := by
-    rw [← hsum_eq]
-    calc ∑ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q)
-        = ∑ x ∈ primesIco.image some, ProbComp.eval (randomPrime n) x := by
-          rw [Finset.sum_image (fun _ _ _ _ h => Option.some.inj h)]
-      _ ≤ ∑' x, ProbComp.eval (randomPrime n) x :=
-          sum_le_tsum (primesIco.image some)
-      _ = 1 := PMF.tsum_coe _
-  have hdens : (2 ^ (n - 1) : ℝ≥0∞) ≤ (3 * n : ℝ≥0∞) * (primesIco.card : ℝ≥0∞) := by
-    exact_mod_cast Nat.two_pow_sub_one_le_three_mul_card_primes hn
-  have hmul_c : (2 ^ (n - 1) : ℝ≥0∞) * c ≤ 3 * n := calc
-    (2 ^ (n - 1) : ℝ≥0∞) * c ≤ (3 * n : ℝ≥0∞) * (primesIco.card : ℝ≥0∞) * c := by gcongr
-    _ = (3 * n : ℝ≥0∞) * ((primesIco.card : ℝ≥0∞) * c) := by ring
-    _ ≤ (3 * n : ℝ≥0∞) * 1 := by gcongr
-    _ = 3 * n := mul_one _
-  have hc_div : c ≤ (3 * n : ℝ≥0∞) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹ := by
-    rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero _ two_ne_zero))
-      (Or.inl (ENNReal.pow_ne_top (by norm_num))), mul_comm]
-    exact hmul_c
-  have hpow : (2 ^ n : ℝ≥0∞) = 2 * (2 ^ (n - 1) : ℝ≥0∞) := by
-    conv_lhs => rw [show n = (n - 1) + 1 by omega, pow_succ']
-  refine hc_div.trans_eq ?_
-  rw [hpow, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
-  have h2_inv : (2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 1 :=
-    ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
-  calc (3 * n : ℝ≥0∞) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹
-      = 3 * n * ((2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹ := by rw [h2_inv, mul_one]
-    _ = 6 * n * ((2 : ℝ≥0∞)⁻¹ * (2 ^ (n - 1) : ℝ≥0∞)⁻¹) := by ring
-
-private theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
-    (ProbComp.eval (genModulus n)).toOuterMeasure
-      {out | ∃ p, out = some (p * p, p, p) ∧ p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n} ≤
-      (6 * n : ℝ≥0∞) * (2 ^ n : ℝ≥0∞)⁻¹ := by
-  let diag : Set (Option (ℕ × ℕ × ℕ)) :=
-    {out | ∃ p, out = some (p * p, p, p) ∧ p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n}
-  have hgen : ProbComp.eval (genModulus n) =
-      (ProbComp.eval (randomPrime n)).bind fun a =>
-        (ProbComp.eval (randomPrime n)).bind fun b =>
-          PMF.pure (a.bind fun p => b.map fun q => (p * q, p, q)) := by
-    simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [hgen]
-  refine Probability.PMF.toOuterMeasure_bind_le _ _ diag fun a => ?_
-  cases a with
-  | none =>
-    simp only [Option.bind_none, PMF.bind_const, PMF.toOuterMeasure_pure_apply, diag,
-      Set.mem_ofPred_eq, reduceCtorEq, false_and, exists_false, ↓reduceIte, zero_le]
-  | some p =>
-    by_cases hp : p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n
-    · obtain ⟨hp_prime, hp_lo, hp_hi⟩ := hp
-      have hle : ((ProbComp.eval (randomPrime n)).bind fun b =>
-          PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag ≤
-          ProbComp.eval (randomPrime n) (some p) := by
-        change ((ProbComp.eval (randomPrime n)).map fun b =>
-          (some p).bind fun p' => b.map fun q => (p' * q, p', q)).toOuterMeasure diag ≤ _
-        rw [PMF.toOuterMeasure_map_apply]
-        refine (MeasureTheory.measure_mono fun b hb => ?_).trans_eq
-          (PMF.toOuterMeasure_apply_singleton _ _)
-        cases b with
-        | none => simp [diag] at hb
-        | some q =>
-          simp only [diag, Set.mem_preimage, Set.mem_ofPred_eq, Option.bind_some, Option.map_some,
-            Option.some.injEq, Prod.mk.injEq] at hb
-          rcases hb with ⟨r, ⟨_, rfl, rfl⟩, _⟩
-          exact Set.mem_singleton _
-      exact hle.trans (eval_randomPrime_prime_le hn hp_lo hp_hi hp_prime)
-    · have h0 : ((ProbComp.eval (randomPrime n)).bind fun b =>
-          PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag =
-          0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        rintro out hout ⟨r, rfl, hr_p, hr_lo, hr_hi⟩
-        rw [PMF.mem_support_bind_iff] at hout
-        obtain ⟨_ | q, _, hq⟩ := hout
-        · simp at hq
-        · simp only [PMF.support_pure, Set.mem_singleton_iff, Option.bind_some, Option.map_some,
-            Option.some.injEq, Prod.mk.injEq] at hq
-          rcases hq with ⟨_, rfl, rfl⟩
-          exact hp ⟨hr_p, hr_lo, hr_hi⟩
-      rw [h0]
-      exact zero_le
-
 private theorem goodBalancedPair_of_primes {n p q : ℕ} (hn : 3 ≤ n)
     (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
     (hp_lo : 2 ^ (n - 1) ≤ p) (hp_hi : p < 2 ^ n)
@@ -420,6 +266,14 @@ private theorem goodBalancedPair_of_primes {n p q : ℕ} (hn : 3 ≤ n)
   exact ⟨⟨⟨hp, hq, hpq, hp2, hq2, hp_size.trans hq_size.symm⟩,
     show n ≤ p.size by omega, show n ≤ q.size by omega⟩, hbal⟩
 
+private theorem goodBalancedPair_fallback {n : ℕ} (hn : n < 3) :
+    GoodBalancedPair n balancedFallback := by
+  refine ⟨valid_balancedFallback, ?_, ?_⟩
+  · have : balancedFallback.fst.size = 3 := by decide
+    omega
+  · have : balancedFallback.snd.size = 3 := by decide
+    omega
+
 /-- **Failure tail of `genBalancedModulus`**: for every `n`, the probability that
 `genBalancedModulus n` fails to output a valid balanced prime pair whose factors each have at least
 `n` bits is at most `(6 * n ^ 2 + 6 * n + 2) / 2 ^ n`. -/
@@ -428,12 +282,7 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
       (nativeModulusErr n : ℝ≥0∞) := by
   by_cases hn : n < 3
   · rw [eval_genBalancedModulus_lt_three hn]
-    have hgood : GoodBalancedPair n balancedFallback := by
-      refine ⟨valid_balancedFallback, ?_, ?_⟩
-      · have : balancedFallback.fst.size = 3 := by decide
-        omega
-      · have : balancedFallback.snd.size = 3 := by decide
-        omega
+    have hgood := goodBalancedPair_fallback hn
     simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood, not_true_eq_false,
       ↓reduceIte, zero_le]
   · have hn3 : 3 ≤ n := by omega
@@ -481,16 +330,11 @@ theorem exists_goodBalancedPair_mem_support (n : ℕ) :
     ∃ pq ∈ {pq | GoodBalancedPair n pq},
       pq ∈ (ProbComp.eval (genBalancedModulus n)).support := by
   by_cases hn : n < 3
-  · refine ⟨balancedFallback, ?_, ?_⟩
-    · refine ⟨valid_balancedFallback, ?_, ?_⟩
-      · have : balancedFallback.fst.size = 3 := by decide
-        omega
-      · have : balancedFallback.snd.size = 3 := by decide
-        omega
-    · rw [eval_genBalancedModulus_lt_three hn, PMF.support_pure]
-      exact Set.mem_singleton _
+  · refine ⟨balancedFallback, goodBalancedPair_fallback hn, ?_⟩
+    rw [eval_genBalancedModulus_lt_three hn, PMF.support_pure]
+    exact Set.mem_singleton _
   · have hn3 : 3 ≤ n := by omega
-    obtain ⟨p, q, hp, hq, hp_prime, hq_prime, hpq⟩ := exists_two_primes_Ico hn3
+    obtain ⟨p, q, hp, hq, hp_prime, hq_prime, hpq⟩ := Nat.exists_two_primes_Ico hn3
     rw [Finset.mem_Ico] at hp hq
     have hprime_sup : ∀ r, 2 ^ (n - 1) ≤ r → r < 2 ^ n → r.Prime →
         some r ∈ (ProbComp.eval (randomPrime n)).support := fun r hr_lo hr_hi hr_p => by
@@ -520,12 +364,12 @@ theorem exists_goodBalancedPair_mem_support (n : ℕ) :
 open Classical in
 /-- Convert a factor pair to a `BalancedModulus.Desc`, falling back to `balancedFallback` when
 invalid. -/
-@[expose] noncomputable def toBalancedDesc (pq : ℕ × ℕ) : Desc :=
+private noncomputable def toBalancedDesc (pq : ℕ × ℕ) : Desc :=
   if h : Valid pq then ⟨pq, h⟩ else ⟨balancedFallback, valid_balancedFallback⟩
 
 /-- **Conditioned balanced-modulus setup**: conditions `genBalancedModulus n` on producing a
 valid balanced modulus pair whose primes each have at least `n` bits. -/
-@[expose] noncomputable def balancedModulusSetup (n : ℕ) : PMF Desc :=
+noncomputable def balancedModulusSetup (n : ℕ) : PMF Desc :=
   ((ProbComp.eval (genBalancedModulus n)).filter {pq | GoodBalancedPair n pq}
     (exists_goodBalancedPair_mem_support n)).map toBalancedDesc
 
@@ -558,24 +402,6 @@ private theorem map_val_balancedModulusSetup (n : ℕ) :
     simp only [hdesc]
   · simp only [(PMF.apply_eq_zero_iff _ _).mpr hx, ite_self]
 
-private theorem closeTo_self_filter_of_le {α : Type} (μ : PMF α) (s : Set α)
-    (hs : ∃ a ∈ s, a ∈ μ.support) {ε : ℝ≥0∞} (hle : μ.toOuterMeasure sᶜ ≤ ε) :
-    CloseTo μ (μ.filter s hs) ε := by
-  refine (CloseTo.of_one_sub_mul_le (ε := μ.toOuterMeasure sᶜ) fun a => ?_).mono hle
-  have hsum : μ.toOuterMeasure s + μ.toOuterMeasure sᶜ = 1 :=
-    Probability.PMF.toOuterMeasure_add_compl_ennreal μ s
-  have h1sub : 1 - μ.toOuterMeasure sᶜ = μ.toOuterMeasure s := by
-    rw [← hsum, ENNReal.add_sub_cancel_right (Probability.PMF.toOuterMeasure_ne_top μ _)]
-  have hs0 : μ.toOuterMeasure s ≠ 0 := by
-    obtain ⟨a, ha, has⟩ := hs
-    rw [ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
-    exact ⟨a, has, ha⟩
-  rw [h1sub, PMF.filter_apply, ← PMF.toOuterMeasure_apply]
-  by_cases ha : a ∈ s
-  · rw [Set.indicator_of_mem ha, ← mul_assoc, mul_comm (μ.toOuterMeasure s) (μ a), mul_assoc,
-      ENNReal.mul_inv_cancel hs0 (Probability.PMF.toOuterMeasure_ne_top μ _), mul_one]
-  · simp [ha]
-
 /-- `genBalancedModulus n` is within `nativeModulusErr n` statistical distance (`CloseTo`) of the
 conditioned law `balancedModulusSetup n`. -/
 theorem closeTo_genBalancedModulus_balancedModulusSetup (n : ℕ) :
@@ -606,6 +432,10 @@ theorem closeTo_nativeKeyGen_idealKeyGen (n : ℕ) :
   rw [h1, h2]
   exact (closeTo_genBalancedModulus_balancedModulusSetup n).map _
 
+private def goodKeyPairs (n : ℕ) : Set (List Bool × List Bool) :=
+  {keys | ∃ d : Desc, n ≤ d.p.size ∧ n ≤ d.q.size ∧
+    keys = (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))}
+
 /-- Outside probability `nativeModulusErr n`, `nativeKeyGen n` outputs a valid Paillier key pair
 `(encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))` with `n`-bit factors. -/
 theorem toOuterMeasure_nativeKeyGen_not_desc_le (n : ℕ) :
@@ -630,21 +460,14 @@ private theorem closeTo_nativeKeyGen_bind_pure {β : Type} (n : ℕ)
       K (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) = PMF.pure target) :
     CloseTo ((ProbComp.eval (nativeKeyGen n)).bind K) (PMF.pure target)
       (nativeModulusErr n : ℝ≥0∞) := by
-  let good : Set (List Bool × List Bool) :=
-    {keys | ∃ d : Desc, n ≤ d.p.size ∧ n ≤ d.q.size ∧
-      keys = (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))}
   rw [closeTo_pure_iff]
   refine (Probability.PMF.toOuterMeasure_bind_failure_le (ProbComp.eval (nativeKeyGen n)) K
-    good {target}ᶜ 0 ?_).trans ?_
+    (goodKeyPairs n) {target}ᶜ 0 ?_).trans ?_
   · rintro keys _ ⟨d, hp, hq, rfl⟩
     rw [hK d hp hq, PMF.toOuterMeasure_pure_apply]
     simp
   · rw [add_zero]
     exact toOuterMeasure_nativeKeyGen_not_desc_le n
-
-private theorem bind_eq_pure_of_mem_support {α β : Type} (p : PMF α) (K : α → PMF β) (b : β)
-    (h : ∀ a ∈ p.support, K a = PMF.pure b) : p.bind K = PMF.pure b :=
-  (Probability.PMF.bind_congr_on_support p K (fun _ => PMF.pure b) h).trans (PMF.bind_const p _)
 
 private theorem decrypt_of_desc_encrypt {n m : ℕ} (d : Desc) (hm : m < d.modulus)
     {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support) :
@@ -679,38 +502,6 @@ private theorem two_pow_le_modulus_of_size {n : ℕ} (hn : 3 ≤ n) {d : Desc}
   rw [show 2 * n - 2 = (n - 1) + (n - 1) by omega, pow_add]
   exact Nat.mul_le_mul hp_lo hq_lo
 
-/-- Deterministic correctness for any `GoodBalancedPair` output: every ciphertext encrypted under
-`keyPairOfFactors pq` decrypts to `encNat m` whenever `m < pq.fst * pq.snd`. -/
-theorem decrypt_encrypt_of_goodBalancedPair {n : ℕ} {pq : ℕ × ℕ}
-    (hgood : GoodBalancedPair n pq) {m : ℕ} (hm : m < pq.fst * pq.snd) {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (encrypt n (keyPairOfFactors pq).fst m)).support) :
-    decrypt (keyPairOfFactors pq).snd ct = encNat m := by
-  let d : Desc := ⟨pq, hgood.left⟩
-  have hct' : ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support := hct
-  have hdec := decrypt_of_desc_encrypt d hm hct'
-  simpa only [keyPairOfFactors, d, Desc.modulus, Desc.totient, Desc.p, Desc.q] using hdec
-
-/-- Statistical round-trip decryption correctness under `nativeKeyGen` for any message `m` (guarded
-on `m < ofBits keys.fst`). -/
-theorem closeTo_decrypt_encrypt_nativeKeyGen (n m : ℕ) :
-    CloseTo
-      (ProbComp.eval do
-        let keys ← nativeKeyGen n
-        if m < ofBits keys.fst then
-          let ct ← encrypt n keys.fst m
-          return decrypt keys.snd ct
-        else
-          return encNat m)
-      (PMF.pure (encNat m)) (nativeModulusErr n : ℝ≥0∞) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, apply_ite ProbComp.eval]
-  refine closeTo_nativeKeyGen_bind_pure n _ (encNat m) fun d _ _ => ?_
-  dsimp only
-  rw [ofBits_encNat]
-  split_ifs with hm
-  · exact bind_eq_pure_of_mem_support _ _ _ fun ct hct =>
-      congrArg PMF.pure (decrypt_of_desc_encrypt d hm hct)
-  · rfl
-
 /-- Unconditional statistical decryption correctness under `nativeKeyGen` for `3 ≤ n` and every
 `n`-bit-safe message `m < 2 ^ (2 * n - 2)`. -/
 theorem closeTo_decrypt_encrypt_nativeKeyGen_of_lt {n m : ℕ} (hn : 3 ≤ n)
@@ -723,26 +514,9 @@ theorem closeTo_decrypt_encrypt_nativeKeyGen_of_lt {n m : ℕ} (hn : 3 ≤ n)
       (PMF.pure (encNat m)) (nativeModulusErr n : ℝ≥0∞) := by
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine closeTo_nativeKeyGen_bind_pure n _ (encNat m) fun d hp hq => ?_
-  exact bind_eq_pure_of_mem_support _ _ _ fun ct hct =>
+  exact PMF.bind_eq_pure_of_forall_mem_support fun ct hct =>
     congrArg PMF.pure (decrypt_of_desc_encrypt d
       (lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq)) hct)
-
-/-- Statistical plaintext-addition correctness under `nativeKeyGen` (`addCiphertexts`). -/
-theorem closeTo_decrypt_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
-    CloseTo
-      (ProbComp.eval do
-        let keys ← nativeKeyGen n
-        let ct₁ ← encrypt n keys.fst m₁
-        let ct₂ ← encrypt n keys.fst m₂
-        return decide (decrypt keys.snd (addCiphertexts keys.fst ct₁ ct₂) =
-          encNat ((m₁ + m₂) % ofBits keys.fst)))
-      (PMF.pure true) (nativeModulusErr n : ℝ≥0∞) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine closeTo_nativeKeyGen_bind_pure n _ true fun d _ _ => ?_
-  refine bind_eq_pure_of_mem_support _ _ true fun ct₁ hct₁ => ?_
-  exact bind_eq_pure_of_mem_support _ _ true fun ct₂ hct₂ =>
-    congrArg PMF.pure
-      (by rw [ofBits_encNat, decrypt_addCiphertexts_of_desc d hct₁ hct₂]; exact decide_eq_true rfl)
 
 /-- Statistical plaintext-addition correctness under `nativeKeyGen` for `3 ≤ n` and
 `m₁ + m₂ < 2 ^ (2 * n - 2)`. -/
@@ -757,8 +531,8 @@ theorem closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt {n m₁ m₂ : ℕ} (h
       (PMF.pure (encNat (m₁ + m₂))) (nativeModulusErr n : ℝ≥0∞) := by
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine closeTo_nativeKeyGen_bind_pure n _ (encNat (m₁ + m₂)) fun d hp hq => ?_
-  refine bind_eq_pure_of_mem_support _ _ _ fun ct₁ hct₁ => ?_
-  exact bind_eq_pure_of_mem_support _ _ _ fun ct₂ hct₂ => congrArg PMF.pure (by
+  refine PMF.bind_eq_pure_of_forall_mem_support fun ct₁ hct₁ => ?_
+  exact PMF.bind_eq_pure_of_forall_mem_support fun ct₂ hct₂ => congrArg PMF.pure (by
     rw [decrypt_addCiphertexts_of_desc d hct₁ hct₂,
       Nat.mod_eq_of_lt (lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq))])
 
@@ -806,18 +580,15 @@ theorem closeTo_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
         return (keys.fst, ct))
       (((6 * n ^ 2 + 6 * n + 12 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0∞) := by
   classical
-  let good : Set (List Bool × List Bool) :=
-    {keys | ∃ d : Desc, n ≤ d.p.size ∧ n ≤ d.q.size ∧
-      keys = (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))}
   let err : List Bool × List Bool → ℝ≥0∞ := fun keys =>
-    if keys ∈ good then 10 / 2 ^ n else 1
+    if keys ∈ goodKeyPairs n then 10 / 2 ^ n else 1
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine (CloseTo.bind_right_tsum (ProbComp.eval (nativeKeyGen n)) (err := err) fun keys _ =>
     ?_).mono ?_
-  · by_cases hgood : keys ∈ good
+  · by_cases hgood : keys ∈ goodKeyPairs n
     · obtain ⟨d, hp, hq, rfl⟩ := hgood
-      have hmem : (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) ∈ good :=
-        ⟨d, hp, hq, rfl⟩
+      have hmem : (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) ∈
+          goodKeyPairs n := ⟨d, hp, hq, rfl⟩
       have herr_eq : err (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) =
           10 / 2 ^ n := by dsimp only [err]; exact ite_eq_left hmem
       rw [herr_eq]
@@ -827,17 +598,17 @@ theorem closeTo_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
       rw [herr_eq]
       exact (Probability.PMF.toOuterMeasure_le_one _ E).trans le_add_self
   · have hsplit : (∑' keys, ProbComp.eval (nativeKeyGen n) keys * err keys) ≤
-        10 / 2 ^ n + (ProbComp.eval (nativeKeyGen n)).toOuterMeasure goodᶜ := by
+        10 / 2 ^ n + (ProbComp.eval (nativeKeyGen n)).toOuterMeasure (goodKeyPairs n)ᶜ := by
       have hterm : ∀ keys, ProbComp.eval (nativeKeyGen n) keys * err keys ≤
           ProbComp.eval (nativeKeyGen n) keys * (10 / 2 ^ n) +
-            goodᶜ.indicator (ProbComp.eval (nativeKeyGen n)) keys := fun keys => by
-        by_cases hgood : keys ∈ good
+            (goodKeyPairs n)ᶜ.indicator (ProbComp.eval (nativeKeyGen n)) keys := fun keys => by
+        by_cases hgood : keys ∈ goodKeyPairs n
         · simp [err, hgood]
         · simp [err, hgood]
       refine (tsum_le_tsum hterm).trans ?_
       rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ← PMF.toOuterMeasure_apply]
     refine hsplit.trans ?_
-    calc 10 / 2 ^ n + (ProbComp.eval (nativeKeyGen n)).toOuterMeasure goodᶜ
+    calc 10 / 2 ^ n + (ProbComp.eval (nativeKeyGen n)).toOuterMeasure (goodKeyPairs n)ᶜ
         ≤ 10 / 2 ^ n + (nativeModulusErr n : ℝ≥0∞) :=
           add_le_add le_rfl (toOuterMeasure_nativeKeyGen_not_desc_le n)
       _ = (((6 * n ^ 2 + 6 * n + 12 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0∞) := by
@@ -846,58 +617,12 @@ theorem closeTo_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
           simp only [div_eq_mul_inv]
           ring
 
-/-- Every public key emitted by `nativeKeyGen n` has bounded length (`≤ 2 * n + 6`). -/
-theorem length_nativeKeyGen_modulus_le (n : ℕ) :
-    ∀ keys ∈ (ProbComp.eval (nativeKeyGen n)).support,
-      (3 ≤ n → ofBits keys.fst < 2 ^ (2 * n)) ∧
-      keys.fst.length ≤ 2 * n + 6 := by
-  intro keys hkeys
-  rw [nativeKeyGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hkeys
-  obtain ⟨pq, hpq, hpair⟩ := hkeys
-  rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpair
-  rcases hpair with rfl
-  simp only [keyPairOfFactors, ofBits_encNat]
-  by_cases hn3 : 3 ≤ n
-  · have hpq_lt : pq.fst * pq.snd < 2 ^ (2 * n) := by
-      by_cases hfb : pq = balancedFallback
-      · rw [hfb]
-        calc balancedFallback.fst * balancedFallback.snd = 35 := rfl
-          _ < 2 ^ 6 := by norm_num
-          _ ≤ 2 ^ (2 * n) := Nat.pow_le_pow_right (by decide) (by omega)
-      · rw [genBalancedModulus, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hpq
-        obtain ⟨out, hout, hmatch⟩ := hpq
-        rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hmatch
-        cases out with
-        | none =>
-          simp only [pairOfGenModulusOut] at hmatch
-          exact False.elim (hfb hmatch)
-        | some t =>
-          rcases t with ⟨N, p, q⟩
-          obtain ⟨_, hp_hi, _, hq_hi, _⟩ := mem_support_genModulus_bounds hout
-          by_cases hbal : isBalancedModulusPair p q = true
-          · simp only [pairOfGenModulusOut, hbal, ↓reduceIte] at hmatch
-            rw [hmatch, show 2 * n = n + n by omega, pow_add]
-            exact Nat.mul_lt_mul'' hp_hi hq_hi
-          · simp only [pairOfGenModulusOut, hbal, Bool.false_eq_true, ↓reduceIte] at hmatch
-            exact False.elim (hfb hmatch)
-    refine ⟨fun _ => hpq_lt, ?_⟩
-    calc (encNat (pq.fst * pq.snd)).length = (pq.fst * pq.snd).size := by
-          rw [encNat_apply, ← Nat.size_eq_bits_len]
-      _ ≤ 2 * n := Nat.size_le.mpr hpq_lt
-      _ ≤ 2 * n + 6 := Nat.le_add_right _ 6
-  · rw [eval_genBalancedModulus_lt_three (by omega), PMF.support_pure, Set.mem_singleton_iff]
-      at hpq
-    rw [hpq]
-    refine ⟨fun h => absurd h hn3, ?_⟩
-    have h35 : (encNat (balancedFallback.fst * balancedFallback.snd)).length = 6 := by decide
-    omega
+/-! ### IND-CPA step under DCR on `balancedModulusSetup` (after [KatzLindell2020], Theorem 15.13) -/
 
-/-! ### IND-CPA and factoring instantiation under DCR ([KatzLindell2020], Theorem 15.13) -/
-
-/-- **Quantitative IND-CPA security bound for native Paillier** ([KatzLindell2020], Theorem 15.13):
-the chosen-message distinguishing advantage of `adversary` against `(nativeKeyGen, encrypt)` at
-parameter `n` is bounded by the two DCR advantages of `dcrDistinguisher` relative to
-`balancedModulusSetup` plus `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n`. -/
+/-- Quantitative IND-CPA security bound for native Paillier (step after [KatzLindell2020],
+Theorem 15.13): the chosen-message distinguishing advantage of `adversary` against
+`(nativeKeyGen, encrypt)` at parameter `n` is bounded by the two DCR advantages of
+`dcrDistinguisher` relative to `balancedModulusSetup` plus `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n`. -/
 theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
     Encryption.advantage (gameOn validMessages nativeKeyGen encrypt adversary) n ≤
       Game.advantage (dcrRealGame balancedModulusSetup (dcrDistinguisher adversary false) n)
@@ -912,57 +637,15 @@ theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
   push_cast
   ring
 
-/-- **IND-CPA security of native Paillier under DCR** ([KatzLindell2020], Theorem 15.13): if
-decisional composite residuosity is hard relative to `balancedModulusSetup`, then
-`(nativeKeyGen, encrypt)` satisfies `Encryption.INDCPAOn validMessages encNat`. -/
+/-- **Step toward Paillier IND-CPA security** (after [KatzLindell2020], Theorem 15.13): if
+decisional composite residuosity is hard relative to `balancedModulusSetup` (the output law of
+`genBalancedModulus n` conditioned on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR
+relative to `GenModulus` itself), then `(nativeKeyGen, encrypt)` satisfies
+`Encryption.INDCPAOn validMessages encNat`. -/
 theorem DCR.indcpaOn_nativePaillier (hDCR : DCR balancedModulusSetup) :
     INDCPAOn validMessages encNat nativeKeyGen encrypt :=
   DCR.indcpaOn_of_closeTo closeTo_nativeKeyGen_idealKeyGen
     (PolynomiallyBounded.negligible_div_two_pow (by fun_prop))
     mem_support_balancedModulusSetup_size hDCR
-
-/-- **Integer factoring hardness of native balanced moduli under DCR**: if DCR is hard relative to
-`balancedModulusSetup`, then factoring the modulus distribution generated by `genBalancedModulus`
-is hard. -/
-theorem DCR.modulusFactoringHard_native (hDCR : DCR balancedModulusSetup) :
-    ModulusFactoringHard (fun n => (ProbComp.eval (genBalancedModulus n)).map
-      fun pq => pq.fst * pq.snd) := by
-  have hideal : ModulusFactoringHard (fun n => (balancedModulusSetup n).map Desc.modulus) :=
-    DCR.modulusFactoringHard hDCR
-  intro A hA
-  have hneg : Negligible nativeModulusErr :=
-    PolynomiallyBounded.negligible_div_two_pow (by fun_prop)
-  refine negligible_of_le ((hideal A hA).add hneg) fun n => ?_
-  have hclose : CloseTo
-      ((ProbComp.eval (genBalancedModulus n)).map fun pq => pq.fst * pq.snd)
-      ((balancedModulusSetup n).map Desc.modulus) (nativeModulusErr n : ℝ≥0∞) := by
-    have h2 : (balancedModulusSetup n).map Desc.modulus =
-        ((balancedModulusSetup n).map Subtype.val).map fun pq => pq.fst * pq.snd := by
-      simp only [PMF.map_comp, Function.comp_def]
-    rw [h2]
-    exact (closeTo_genBalancedModulus_balancedModulusSetup n).map _
-  have hadv : Game.advantage
-      (modulusFactoringGame
-        (fun k => (ProbComp.eval (genBalancedModulus k)).map fun pq => pq.fst * pq.snd) A n)
-      (modulusFactoringGame (fun k => (balancedModulusSetup k).map Desc.modulus) A n) ≤
-      nativeModulusErr n := by
-    simp only [modulusFactoringGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    exact Game.advantage_bind_le_of_closeTo hclose _
-  have hdiff := NNReal.nndist_eq
-    (Game.succProbability (modulusFactoringGame
-      (fun k => (ProbComp.eval (genBalancedModulus k)).map fun pq => pq.fst * pq.snd) A n))
-    (Game.succProbability (modulusFactoringGame
-      (fun k => (balancedModulusSetup k).map Desc.modulus) A n))
-  have hsub : Game.succProbability (modulusFactoringGame
-      (fun k => (ProbComp.eval (genBalancedModulus k)).map fun pq => pq.fst * pq.snd) A n) -
-      Game.succProbability (modulusFactoringGame
-        (fun k => (balancedModulusSetup k).map Desc.modulus) A n) ≤
-      Game.advantage
-        (modulusFactoringGame
-          (fun k => (ProbComp.eval (genBalancedModulus k)).map fun pq => pq.fst * pq.snd) A n)
-        (modulusFactoringGame (fun k => (balancedModulusSetup k).map Desc.modulus) A n) := by
-    rw [Game.advantage, hdiff]
-    exact le_max_left _ _
-  exact (tsub_le_iff_left.mp hsub).trans (add_le_add le_rfl hadv)
 
 end Cslib.Crypto.Paillier

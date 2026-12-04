@@ -77,8 +77,9 @@ hypothesis `hsize` of `DCR.indcpaOn_paillier`: every modulus the generator outpu
   encryption ([KatzLindell2020], Theorem 15.13, with the hypothesis `hsize`).
 * `Cslib.Crypto.Paillier.advantage_publicKeyGameOn_dcrRealGame_le`,
   `Cslib.Crypto.Paillier.advantage_gameOn_le_dcr_of_closeTo`,
-  `Cslib.Crypto.Paillier.DCR.indcpaOn_of_closeTo`: concrete and asymptotic DCR-to-IND-CPA
-  transfer for any key generator whose public-key marginal is `CloseTo` a `Desc` setup law.
+  `Cslib.Crypto.Paillier.DCR.indcpaOn_of_closeTo`: concrete and asymptotic step of a
+  DCR-to-IND-CPA transfer for any key generator whose public-key marginal is `CloseTo` a `Desc`
+  setup law.
 
 ## References
 
@@ -252,27 +253,6 @@ private theorem advantage_encrypt_dcrReal_le (d : Desc) (n : ℕ)
   exact congrArg _ (funext fun s => by
     simp only [Function.comp_apply, K, powMod_mul_val_pow_eq_ciphertext])
 
-/-- Ingredient of the proof of [KatzLindell2020], Theorem 15.13 (the case `y = r ^ N`): the
-IND-CPA experiment for challenge bit `b` is within `5 / 2 ^ n` of the DCR real game of
-`dcrDistinguisher adversary b`, for generators whose primes have at least `n` bits. -/
-private theorem advantage_gameOn_dcrRealGame_le {gen : ℕ → ProbComp Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (adversary : AdversaryOf ℕ) (bit : Bool) (n : ℕ) :
-    Game.advantage (ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary bit n))
-      (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary bit) n) ≤
-      5 / 2 ^ n := by
-  simp only [gameOn, keyGen, encrypt, dcrRealGame, Game.withSetup, dcrRealExperiment,
-    dcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
-    PMF.pure_bind, apply_ite ProbComp.eval, ofBits_encNat, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.msgs]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
-  by_cases hv : validMessages n (encNat d.modulus) choice.1.1 choice.1.2 = true
-  · simp only [hv, ↓reduceIte]
-    exact advantage_encrypt_dcrReal_le d n (hsize n d hd) adversary choice.2 _
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
-
 /-- Ingredient of the proof of [KatzLindell2020], Theorem 15.13 (the case `y` uniform): the DCR
 random games of the two reduction distinguishers are equal, because they run the typed reduction,
 whose random experiment does not depend on the challenge bit. -/
@@ -282,31 +262,6 @@ private theorem dcrRandomGame_dcrDistinguisher_false_eq_true (setup : ℕ → PM
       dcrRandomGame setup (dcrDistinguisher adversary true) n := by
   simp only [dcrRandomGame, Game.withSetup, dcrDistinguisher_eq_paillierToDCR]
   exact congrArg _ (funext fun d => eval_dcrRandomExperiment_paillierToDCR _ false true)
-
-/-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13): if
-the decisional composite residuosity problem is hard relative to the generator's law, then
-`(keyGen gen, encrypt)` satisfies `Encryption.INDCPAOn validMessages encNat`. The hypothesis
-`hsize` (primes of at least `n` bits) makes the statistical distance between our encryption
-randomness and a uniform unit of `ZMod N` negligible; the book's encryption samples a uniform
-unit directly and needs no such hypothesis. -/
-theorem DCR.indcpaOn_paillier {gen : ℕ → ProbComp Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hDCR : DCR fun n => ProbComp.eval (gen n)) :
-    INDCPAOn validMessages encNat (keyGen gen) encrypt := by
-  intro adversary hA
-  have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
-  have hmid : Negligible fun n => Game.advantage
-      (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary false) n)
-      (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary true) n) :=
-    negligible_of_le ((hD false).add (hD true)) fun n =>
-      (Game.advantage_triangle _
-        (dcrRandomGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary false) n)
-        _).trans (add_le_add le_rfl
-          (dcrRandomGame_dcrDistinguisher_false_eq_true _ _ _ ▸ (Game.advantage_comm _ _).le))
-  have h5 := negligible_const_div_two_pow 5
-  exact negligible_of_le ((h5.add hmid).add h5) fun n =>
-    Game.advantage_four_hop_le (advantage_gameOn_dcrRealGame_le hsize adversary false n)
-      (advantage_gameOn_dcrRealGame_le hsize adversary true n)
 
 /-- For any balanced-modulus law `setup : ℕ → PMF Desc` whose primes at parameter `n` have at
 least `n` bits, the public-key IND-CPA experiment on `(setup n).map (fun d => encNat d.modulus)` is
@@ -331,11 +286,11 @@ theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF Desc} {n :
     exact advantage_encrypt_dcrReal_le d n (hsize d hd) adversary choice.snd _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
-/-- **Concrete CPA-to-DCR bound via `CloseTo`**: if the public-key marginal of `keyGen n` is
-within `ε` statistical distance (`CloseTo`) of `(setup n).map (fun d => encNat d.modulus)`, where
-all `setup n` primes have at least `n` bits, then the IND-CPA advantage of `adversary` at `n` is
-at most the sum of the two DCR distinguishing advantages of `dcrDistinguisher` plus
-`2 * ε + 10 / 2 ^ n`. -/
+/-- **Step toward Paillier IND-CPA security via `CloseTo`** (after [KatzLindell2020], Theorem
+15.13): if the public-key marginal of `keyGen n` is within `ε` statistical distance (`CloseTo`) of
+`(setup n).map (fun d => encNat d.modulus)`, where all `setup n` primes have at least `n` bits, then
+the IND-CPA advantage of `adversary` at `n` is at most the sum of the two DCR distinguishing
+advantages of `dcrDistinguisher` plus `2 * ε + 10 / 2 ^ n`. -/
 theorem advantage_gameOn_le_dcr_of_closeTo
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {setup : ℕ → PMF Desc} {n : ℕ} {ε : ℝ≥0}
@@ -394,10 +349,10 @@ theorem advantage_gameOn_le_dcr_of_closeTo
           (dcrRandomGame setup (dcrDistinguisher adversary true) n) +
         (2 * ε + 10 / 2 ^ n) := by ring
 
-/-- **Asymptotic IND-CPA under `DCR` via `CloseTo`** ([KatzLindell2020], Theorem 15.13): if a
-key generator's public-key marginal is within negligible statistical distance (`CloseTo`) of a
-balanced-modulus law `setup` whose primes have at least `n` bits, and DCR is hard relative to
-`setup`, then `(keyGen, encrypt)` is `INDCPAOn validMessages encNat`. -/
+/-- **Step toward Paillier IND-CPA security under `DCR` via `CloseTo`** (after [KatzLindell2020],
+Theorem 15.13): if a key generator's public-key marginal is within negligible statistical distance
+(`CloseTo`) of a balanced-modulus law `setup` whose primes have at least `n` bits, and DCR is hard
+relative to `setup`, then `(keyGen, encrypt)` is `INDCPAOn validMessages encNat`. -/
 theorem DCR.indcpaOn_of_closeTo
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {setup : ℕ → PMF Desc} {ε : ℕ → ℝ≥0}
@@ -413,5 +368,23 @@ theorem DCR.indcpaOn_of_closeTo
     (hneg.const_mul 2).add (negligible_const_div_two_pow 10)
   exact negligible_of_le (((hD false).add (hD true)).add herr) fun n =>
     advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
+
+/-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13): if
+the decisional composite residuosity problem is hard relative to the generator's law, then
+`(keyGen gen, encrypt)` satisfies `Encryption.INDCPAOn validMessages encNat`. The hypothesis
+`hsize` (primes of at least `n` bits) makes the statistical distance between our encryption
+randomness and a uniform unit of `ZMod N` negligible; the book's encryption samples a uniform
+unit directly and needs no such hypothesis. -/
+theorem DCR.indcpaOn_paillier {gen : ℕ → ProbComp Desc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : DCR fun n => ProbComp.eval (gen n)) :
+    INDCPAOn validMessages encNat (keyGen gen) encrypt :=
+  DCR.indcpaOn_of_closeTo (fun n => by
+    have hpk : (ProbComp.eval (keyGen gen n)).map Prod.fst =
+        (ProbComp.eval (gen n)).map fun d => encNat d.modulus := by
+      simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+      exact PMF.bind_pure_comp _ _
+    rw [hpk]
+    exact CloseTo.refl _) negligible_zero hsize hDCR
 
 end Cslib.Crypto.Paillier
