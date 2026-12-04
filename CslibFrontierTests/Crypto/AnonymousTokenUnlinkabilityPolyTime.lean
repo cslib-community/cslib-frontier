@@ -412,7 +412,7 @@ private theorem not_wordMultiProofZK_leakWitness :
           true :: true :: (encSum encIssueWit encSpendWit)
             (proofWitnessEquivSum (ProofWitness.issue ⟨[], []⟩)) := by
       refine List.take_of_length_le ?_
-      simp [leakTakeLen, encOption, encBits, encProofWitness, leakWit]
+      simp [leakTakeLen, encOption, encBits_apply, encProofWitness, leakWit]
     have hmid :
         multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys
             leakWitnessDist true n =
@@ -430,7 +430,7 @@ private theorem not_wordMultiProofZK_leakWitness :
     simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
       hdec, validStatement, leakStmt, leakWit, constBound,
       WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
-      leakTakeLen, encOption, encBits]
+      leakTakeLen, encOption, encBits_apply]
   have hadv (n : ℕ) :
       Game.advantage
           (multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys

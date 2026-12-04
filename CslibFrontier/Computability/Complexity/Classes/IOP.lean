@@ -207,7 +207,7 @@ private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
         by
           simp only [readProofBit, OracleComp.support, OracleComp.mem_supportWith_map_iff] at hnext
           rcases hnext with ⟨reply, -, rfl⟩
-          simp [encBits]
+          simp [encBits_apply]
   have hsecond : IsOraclePPTOn enc encBool (fun a => do
       let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
       pure (V (a, w))) :=

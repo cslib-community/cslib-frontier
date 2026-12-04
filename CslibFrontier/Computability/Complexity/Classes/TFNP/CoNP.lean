@@ -429,14 +429,14 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
           have hlen_b : ∀ b, (encBool b).length = 1 := fun _ => rfl
           dsimp only [encState, checkStep]
           split_ifs with h1 h2
-          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b]
+          · simp only [length_encProd, encBits_apply, hlen_b]
             have hle : (red.update ((x.1, state.1), w)).length ≤
                 red.stateBound.eval (encA x.1).length := of_decide_eq_true h2
             omega
-          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b,
+          · simp only [length_encProd, encBits_apply, hlen_b,
               List.length_nil]
             omega
-          · simp only [length_encProd, encBits, Function.Embedding.refl_apply, hlen_b,
+          · simp only [length_encProd, encBits_apply, hlen_b,
               List.length_nil]
             omega
       have hlen_ws : ComputableInPolyTime
@@ -466,7 +466,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
       refine (hQ (a, s)).trans ?_
       rw [Polynomial.eval_comp]
       refine Polynomial.eval_mono Q ?_
-      simp only [Ppair, length_encProd, encBits, Function.Embedding.refl_apply,
+      simp only [Ppair, length_encProd, encBits_apply,
         Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
       omega
     obtain ⟨M, hM⟩ := hq_bound
@@ -529,7 +529,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
             simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
             have h0 := hb 0 (Nat.zero_lt_succ _)
             have htl := ih fun j hj => hb (j + 1) (Nat.succ_lt_succ hj)
-            simp only [encBits, Function.Embedding.refl_apply, List.getElem_cons_zero] at h0 htl ⊢
+            simp only [encBits_apply, List.getElem_cons_zero] at h0 htl ⊢
             omega
         simpa only [Pwit, hlen, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C]
           using hsum_le ws hbound_elem

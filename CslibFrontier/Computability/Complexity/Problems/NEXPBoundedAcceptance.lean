@@ -267,7 +267,7 @@ theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :
       _ ≤ 2 ^ (k * n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
   have hpair_le : (encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
       4 * 2 ^ n := by
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply, hw]; omega
+    simp only [length_encProd, encBits_apply, hw]; omega
   have hdV : ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
       4 ^ dV * 2 ^ (k * n) := by
     calc ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
@@ -339,7 +339,7 @@ theorem exists_instance_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : S
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos cV)).trans hCE
     have htV_step : tV (enc a, c) ≤ stepBound a := by
       refine (Nat.mul_le_mul (Nat.le_succ cV) ?_).trans hCE
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply]; omega
+      simp only [length_encProd, encBits_apply]; omega
     obtain ⟨hhalt, hout⟩ := (htm (enc a, c)).runFrom_of_le htV_step
     exact ⟨c, hc_step, (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSV tm (enc a)
       (stepBound a) c).mpr ⟨hhalt, hout.trans (congrArg List.singleton hc_acc)⟩⟩

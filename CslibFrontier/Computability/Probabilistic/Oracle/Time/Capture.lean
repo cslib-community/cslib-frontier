@@ -85,7 +85,7 @@ private theorem time_map_with_retained {α β γ σ δ Operation : Type}
   let outProg := (fun b => (keep a, b)) <$> prog src
   have hpair : (appendPTM F (N.tidyComp P true)).ComputesTidily (input a) total
       (encProd frame result <$> outProg) := by
-    simpa only [outProg, total, copyTime, encBits, Function.Embedding.coe_refl, id_eq,
+    simpa only [outProg, total, copyTime, coe_encBits, id_eq,
       pure_bind, Functor.map_map, encProd_apply, Function.comp_def] using hboth
   have hlast := ComputesTidily.comp_encoded (encProd frame result) true hpair (tm₂ := E)
     (prog₂ := fun ab => pure (output (post ab))) (t₂ := ce * (finish a + 1))

@@ -142,7 +142,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
         have hsize := hbound a n state hn.le hstate
         refine ((hmachine (count a - n, state)).mono ?_).congr fun State oracle s => ?_
         · exact Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by dsimp only [bound]; lia) dB)
-        · simp only [encBits, Function.Embedding.coe_refl, id_map]
+        · simp only [coe_encBits, id_map]
       · rintro n hn word ⟨state, rfl, hstate⟩ State oracle s s' next hnext
         rw [hwordStep] at hnext
         have hpositive : count a - n ≠ 0 := by lia
@@ -156,7 +156,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
         have hsize := hbound a (count a) state le_rfl hstate
         refine ((hmachine (count a - count a, state)).mono ?_).congr fun State oracle s => ?_
         · exact Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by dsimp only [bound]; lia) dB)
-        · simp only [body, Nat.sub_self, ↓reduceIte, encBits, Function.Embedding.coe_refl,
+        · simp only [body, Nat.sub_self, ↓reduceIte, coe_encBits,
             id_map]
       · rintro n hn word ⟨state, rfl, hstate⟩
         rw [hencode]
@@ -164,7 +164,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
         dsimp only [bound]
         lia
     have hprepare' : prepare.ComputesTidily (input a) (tp a) (pure start) := by
-      simpa only [encBits, Function.Embedding.coe_refl, id_eq, map_pure, Function.comp_apply]
+      simpa only [coe_encBits, id_eq, map_pure, Function.comp_apply]
         using hprepare a
     have hcomp := hprepare'.comp true
       (prog₂ := fun _ => OracleComp.iterate (count a) wordStep start)
@@ -292,7 +292,7 @@ theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [Dec
       M.ComputesTidily (enc x) t (body x) := by
     have h := (hM x).mono (Nat.mul_le_mul_left c
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hbound a n x hn hx) 1) d))
-    simpa only [encBits, Function.Embedding.coe_refl, id_map] using h
+    simpa only [coe_encBits, id_map] using h
   have hlo := ComputesTidily.iterateWhile (tm := M) true (step := program) active
     (r := remaining a) (t := t) (L := size a) (w₀ := enc a)
     ⟨a, rfl, by omega, hbase a⟩ (by

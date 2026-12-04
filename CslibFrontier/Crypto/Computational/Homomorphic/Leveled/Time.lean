@@ -251,7 +251,7 @@ private theorem keyLinks_time_bound
       (hsize a)
   have hbitsSize (p : Job) : (bits p).length ≤ (encJ p).length := by
     cases zero <;> simp only [bits, Bool.false_eq_true, ↓reduceIte, List.length_replicate,
-      encJ, encP, encR, encK, length_encProd, encBits, Function.Embedding.refl_apply] <;> omega
+      encJ, encP, encR, encK, length_encProd, encBits_apply] <;> omega
   refine ⟨fun size => P₁ size + (X size + 1) * F size, by fun_prop, ?_⟩
   intro evaluate T S hevaluate R Q L W hwidthBound htime hspace hlength
   let bitRows := fun p : Job => (bits p).zip

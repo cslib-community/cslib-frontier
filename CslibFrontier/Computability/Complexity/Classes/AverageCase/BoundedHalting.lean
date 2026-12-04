@@ -349,7 +349,7 @@ theorem BH_mem_NP : BH ∈ NP encBits := by
     exact hy
   · rintro y ⟨c, z, t, rfl, v, hv, hrun⟩
     refine ⟨delimit v, ?_, fun k => ?_⟩
-    · simp only [length_delimit, encBits, Function.Embedding.coe_refl, id_eq, length_encode,
+    · simp only [length_delimit, coe_encBits, id_eq, length_encode,
         Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X,
         Polynomial.eval_one]
       omega
