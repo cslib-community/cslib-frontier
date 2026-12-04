@@ -73,7 +73,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also McGeoch–Sleator's `H_k`-competitive partitioning algorithm for randomized paging.
 - **Optimal stopping:** the tight i.i.d. prophet constant `≈0.745`, prophet secretary and random-order models, and matroid and multiple-choice prophet inequalities.
   Also the full-information secretary problem and a general mixtures theorem for randomized rules.
-- **`k`-server** ([#3287](https://github.com/cslib-community/cslib-frontier/issues/3287)): the `k / (k - h + 1)` lower bound against `h < k` offline servers (Manasse–McGeoch–Sleator), `k`-competitiveness of Double Coverage on trees (Chrobak–Larmore), and the work-function algorithm's `2k - 1` bound (Koutsoupias–Papadimitriou).
+- **`k`-server** ([#3287](https://github.com/cslib-community/cslib-frontier/issues/3287)): `k`-competitiveness of Double Coverage on trees (Chrobak–Larmore) and the work-function algorithm's `2k - 1` bound (Koutsoupias–Papadimitriou) — the `k / (k - h + 1)` lower bound against `h ≤ k` offline servers (Manasse–McGeoch–Sleator) is in `DataStructure/KServer/GeneralLowerBound.lean`.
   Also the `k`-server conjecture as a research target with explicit quantifiers, the `k = 2` case on every metric, randomized `k`-server, and the offline optimum by min-cost flow.
 - **Online bin packing:** the stronger deterministic lower bounds of Brown–Liang (`1.536`), van Vliet (`1.5401`) and Balogh–Békési–Galambos (`248/161`) and the fully adaptive constructions; Harmonic-type upper bounds; and randomized lower bounds.
   Online bin packing should also be an instance of the competitive-analysis framework, charging `1` per opened bin, with online packers as deterministic strategies and a non-competitiveness corollary.

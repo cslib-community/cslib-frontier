@@ -22,7 +22,8 @@ algorithm is `c`-competitive for any `c < k`, whatever the additive constant. Mo
 rational ratio `p / q < k` is achievable (`exists_ratio_violation`). The argument follows the
 source proof: a lazy online algorithm, its nemesis request sequence, and an ensemble of offline
 algorithms whose average cost is a `1 / k` fraction of the online cost. The source theorem also
-compares against `h < k` offline servers, giving `k / (k - h + 1)`; that case is not formalized.
+compares against `h ≤ k` offline servers, giving `k / (k - h + 1)`; that general case is
+formalized in `CslibFrontier.DataStructure.KServer.GeneralLowerBound`.
 See also [Borodin and El-Yaniv, *Online Computation and Competitive Analysis*, Chapter
 10][BorodinElYaniv1998].
 
@@ -113,6 +114,7 @@ theorem moveCost_lazyNext_add_le (c a a' : Fin k → α) (r : α) (ha : ∃ j, a
 
 /-- Lazy normalization of an online strategy: simulate `A` and move at most one server per
 request, only when the request is uncovered. -/
+@[expose]
 noncomputable def lazify (A : DetStrategy (problem M k)) : DetStrategy (problem M k) where
   Mem := A.Mem × (Fin k → α)
   ValidMem x := A.ValidMem x.1
@@ -152,11 +154,13 @@ section Shadow
 variable [DecidableEq α]
 
 /-- Move every server located at `x` to `y`. -/
+@[expose]
 def relocate (s : Fin k → α) (x y : α) : Fin k → α :=
   fun i => if s i = x then y else s i
 
 /-- Shadow schedule: stay when the request is covered, otherwise move the server at the
 previous request `q` to the new request. -/
+@[expose]
 def shadowStates (s : Fin k → α) (q : α) : List α → List (Fin k → α)
   | [] => []
   | r :: rs =>
@@ -169,18 +173,21 @@ def holeCost (h q : α) : List α → Nat
   | r :: rs => if r = h then M.dist q r + holeCost q r rs else holeCost h r rs
 
 /-- Length of the path `q, r₁, r₂, …`. -/
+@[expose]
 def pathLen (q : α) : List α → Nat
   | [] => 0
   | r :: rs => M.dist q r + pathLen r rs
 
-private theorem moveCost_relocate {s : Fin k → α} (hs : Function.Injective s) {q r : α}
+/-- Moving an injective server configuration's single server at `q` to `r` costs `M.dist q r`. -/
+theorem moveCost_relocate {s : Fin k → α} (hs : Function.Injective s) {q r : α}
     (hq : ∃ i, s i = q) : moveCost M s (relocate s q r) = M.dist q r := by
   obtain ⟨i, rfl⟩ := hq
   unfold moveCost relocate
   refine (Fintype.sum_eq_single i fun j hj => ?_).trans (by simp only [↓reduceIte])
   rw [ite_eq_right fun h => hj (hs h), M.dist_self]
 
-private theorem relocate_injective {s : Fin k → α} (hs : Function.Injective s) {q r : α}
+/-- Relocating the server at `q` to an uncovered point `r` preserves injectivity. -/
+theorem relocate_injective {s : Fin k → α} (hs : Function.Injective s) {q r : α}
     (hr : ∀ i, s i ≠ r) : Function.Injective (relocate s q r) := by
   intro i j hij
   unfold relocate at hij
@@ -190,7 +197,8 @@ private theorem relocate_injective {s : Fin k → α} (hs : Function.Injective s
   · exact absurd hij (hr i)
   · exact hs hij
 
-private theorem mem_range_relocate_iff {s : Fin k → α} {q r x : α} (hq : ∃ i, s i = q) :
+/-- Coverage characterization after relocating servers from `q` to `r`. -/
+theorem mem_range_relocate_iff {s : Fin k → α} {q r x : α} (hq : ∃ i, s i = q) :
     (∃ i, relocate s q r i = x) ↔ x = r ∨ (x ≠ q ∧ ∃ i, s i = x) := by
   obtain ⟨i₀, hi₀⟩ := hq
   unfold relocate
@@ -259,12 +267,16 @@ theorem sum_holeCost (S : Finset α) {rs : List α} (hrs : ∀ r ∈ rs, r ∈ S
       exact Finset.sum_congr rfl fun _ hh =>
         ite_eq_right (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hh)).symm
 
-private theorem card_insert_image {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
+/-- Inserting an element `z` disjoint from an injective image of `Fin k` yields a `(k + 1)`-element
+set. -/
+theorem card_insert_image {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
     (hz : ∀ i, s₀ i ≠ z) : (insert z (Finset.univ.image s₀)).card = k + 1 := by
   rw [Finset.card_insert_of_notMem (by simpa using hz), Finset.card_image_of_injective _ hs₀,
     Finset.card_univ, Fintype.card_fin]
 
-private theorem range_iff_insert_image {s₀ : Fin k → α} {z : α} (hz : ∀ i, s₀ i ≠ z) (x : α) :
+/-- A point is covered by `s₀` iff it lies in `insert z (Finset.univ.image s₀)` and differs from
+`z`. -/
+theorem range_iff_insert_image {s₀ : Fin k → α} {z : α} (hz : ∀ i, s₀ i ≠ z) (x : α) :
     (∃ i, s₀ i = x) ↔ x ∈ insert z (Finset.univ.image s₀) ∧ x ≠ z := by
   simp only [Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
   grind
@@ -304,10 +316,12 @@ end Shadow
 
 open Classical in
 /-- A point of `S` not occupied by `c` (default `x₀` if none). -/
-private noncomputable def uncovered (S : Finset α) (x₀ : α) (c : Fin k → α) : α :=
+noncomputable def uncovered (S : Finset α) (x₀ : α) (c : Fin k → α) : α :=
   if h : ∃ x ∈ S, ∀ i, c i ≠ x then Classical.choose h else x₀
 
-private theorem uncovered_spec {S : Finset α} (hS : S.card = k + 1) (x₀ : α) (c : Fin k → α) :
+/-- Whenever `S` has cardinality `k + 1`, `uncovered S x₀ c` lies in `S` and is uncovered by
+`c`. -/
+theorem uncovered_spec {S : Finset α} (hS : S.card = k + 1) (x₀ : α) (c : Fin k → α) :
     uncovered S x₀ c ∈ S ∧ ∀ i, c i ≠ uncovered S x₀ c := by
   classical
   have hlt : (Finset.univ.image c).card < S.card := by grind [Finset.card_univ, Fintype.card_fin]
@@ -318,7 +332,9 @@ private theorem uncovered_spec {S : Finset α} (hS : S.card = k + 1) (x₀ : α)
   simp only [h, ↓reduceDIte]
   exact Classical.choose_spec h
 
-private theorem uncovered_unique {S : Finset α} (hS : S.card = k + 1) {c : Fin k → α}
+/-- On a `(k + 1)`-element set covered injectively by `k` servers, the uncovered point is
+unique. -/
+theorem uncovered_unique {S : Finset α} (hS : S.card = k + 1) {c : Fin k → α}
     (hc : Function.Injective c) (hcS : ∀ i, c i ∈ S) {x y : α} (hx : x ∈ S) (hy : y ∈ S)
     (hxc : ∀ i, c i ≠ x) (hyc : ∀ i, c i ≠ y) : x = y := by
   classical
@@ -374,7 +390,7 @@ private theorem lazy_uncovered_step {S : Finset α} (hS : S.card = k + 1) (x₀ 
 
 /-- Against the uncovered-point adversary, the lazy simulation pays the request path length, and
 at least `1` per request. -/
-private theorem lazy_costFrom_ge {S : Finset α} (hS : S.card = k + 1) (x₀ : α)
+theorem lazy_costFrom_ge {S : Finset α} (hS : S.card = k + 1) (x₀ : α)
     (A : DetStrategy (problem M k)) (n : Nat) :
     ∀ (m : A.Mem) (c : Fin k → α), A.ValidMem m → Function.Injective c → (∀ i, c i ∈ S) →
       pathLen M (uncovered S x₀ c)

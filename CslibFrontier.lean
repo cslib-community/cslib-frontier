@@ -8814,6 +8814,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SearchAugment
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TracePreservation
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Foundations.BooleanAnalysis.MirrorSets
+public import CslibFrontier.DataStructure.KServer.GeneralLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 public import CslibFrontier.Computability.Circuit.Frontier.Rectangle
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationAdjacency
