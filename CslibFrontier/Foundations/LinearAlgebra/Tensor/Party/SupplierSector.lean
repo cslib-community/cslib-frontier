@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Multilinear
 public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
 public import Mathlib.LinearAlgebra.Pi
 
@@ -45,31 +46,12 @@ namespace Cslib.PartyTensor
 
 variable {K : Type} [Field K]
 
-/-- The coordinate tensor of a multilinear form on lists of local input vectors. -/
-@[expose] def multilinearTensor {ι : Type} {X : ι → Type} [∀ i, AddCommGroup (X i)]
-    [∀ i, Module K (X i)] {α : ι → Type} [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)]
-    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) : PartyTensor K ι where
-  Index := α
-  entry x := F fun i => a i (x i)
-
-/-- Evaluating a multilinear form on local lists restricts its tensor in local bases. -/
-theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X : ι → Type}
-    [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)] {α β : ι → Type}
-    [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)] [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
-    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) (b : ∀ i, Basis (β i) K (X i)) :
-    multilinearTensor F a ≤ multilinearTensor F (fun i => b i) := by
-  refine ⟨fun i u v => (b i).repr (a i u) v, fun x => ?_⟩
-  change F (fun i => a i (x i)) = ∑ z : ∀ i, β i,
-    (∏ i, (b i).repr (a i (x i)) (z i)) * F (fun i => b i (z i))
-  calc
-    _ = F (fun i => ∑ j, (b i).repr (a i (x i)) j • b i j) := by simp only [Basis.sum_repr]
-    _ = _ := by rw [F.map_sum]; simp only [F.map_smul_univ, RingHom.id_apply, smul_eq_mul]
-
 variable {n : ℕ} {E : Type} [AddCommGroup E] [Module K E]
 variable {X : Fin n → Type} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
 
 /-- The fixed-degree exterior sector form determined by local maps and a volume form. -/
-@[expose] noncomputable def exteriorSectorForm (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
+@[expose] noncomputable def exteriorSectorForm [FiniteDimensional K E]
+    (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     MultilinearMap (RingHom.id K) (fun i => ⋀[K]^(p i) (X i)) K :=
   let G := fun j : ℕ => ⋀[K]^j E
@@ -79,7 +61,8 @@ variable {X : Fin n → Type} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)
       fun i => (G (p i)).subtype.comp (exteriorPower.map (p i) (A i))
 
 /-- Substitution of local linear maps commutes with forming the exterior sector. -/
-theorem exteriorSectorForm_comp {W : Fin n → Type} [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)]
+theorem exteriorSectorForm_comp [FiniteDimensional K E] {W : Fin n → Type}
+    [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     exteriorSectorForm (fun i => (A i).comp (f i)) p vol =
@@ -87,35 +70,29 @@ theorem exteriorSectorForm_comp {W : Fin n → Type} [∀ i, AddCommGroup (W i)]
   ext x
   simp [exteriorSectorForm]
 
-/-- The ordered product of homogeneous exterior inputs has degree equal to the sum
-of their degrees. -/
-theorem wedge_prod_mem {m : ℕ} (p : Fin m → ℕ) (v : ∀ i, ⋀[K]^(p i) E) :
-    (List.ofFn fun i => (v i : ExteriorAlgebra K E)).prod ∈ ⋀[K]^(∑ i, p i) E := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.ofFn_succ, List.prod_cons, Fin.sum_univ_succ]
-    exact SetLike.mul_mem_graded (v 0).property (ih (fun i => p i.succ) (fun i => v i.succ))
-
 /-- A sector has zero form unless the input degrees sum to the target dimension. -/
-theorem exteriorSectorForm_eq_zero (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
+theorem exteriorSectorForm_eq_zero [FiniteDimensional K E] (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) (h : ∑ i, p i ≠ finrank K E) :
     exteriorSectorForm A p vol = 0 := by
   ext x
-  have hw := wedge_prod_mem p (fun i => exteriorPower.map (p i) (A i) (x i))
+  let v (i : Fin n) := exteriorPower.map (p i) (A i) (x i)
+  have hw := SetLike.list_prod_ofFn_mem_graded (A := fun j : ℕ => ⋀[K]^j E) p
+    (fun i => (v i : ExteriorAlgebra K E)) (fun i => (v i).property)
+  rw [List.sum_ofFn] at hw
   have hz := DirectSum.decompose_of_mem_ne (fun j : ℕ => ⋀[K]^j E) hw h
   exact (congrArg vol (Subtype.ext hz)).trans (map_zero vol)
 
 variable [∀ i, FiniteDimensional K (X i)]
 
 /-- The sector tensor in finite bases of the local exterior powers. -/
-@[expose] noncomputable def exteriorSectorTensor (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
+@[expose] noncomputable def exteriorSectorTensor [FiniteDimensional K E]
+    (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) : PartyTensor K (Fin n) :=
   multilinearTensor (exteriorSectorForm A p vol) (fun i => finBasis K (⋀[K]^(p i) (X i)))
 
 /-- Precomposing suppliers by arbitrary linear maps restricts their sector tensor. -/
-theorem exteriorSectorTensor_comp_le {W : Fin n → Type} [∀ i, AddCommGroup (W i)]
-    [∀ i, Module K (W i)] [∀ i, FiniteDimensional K (W i)]
+theorem exteriorSectorTensor_comp_le [FiniteDimensional K E] {W : Fin n → Type}
+    [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)] [∀ i, FiniteDimensional K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     exteriorSectorTensor (fun i => (A i).comp (f i)) p vol ≤ exteriorSectorTensor A p vol := by
@@ -125,7 +102,7 @@ theorem exteriorSectorTensor_comp_le {W : Fin n → Type} [∀ i, AddCommGroup (
     exteriorPower.map (p i) (f i) (finBasis K (⋀[K]^(p i) (W i)) j)) _
 
 /-- A local map and the inclusion of its image give mutually restricting exterior sectors. -/
-theorem exteriorSectorTensor_equiv_range
+theorem exteriorSectorTensor_equiv_range [FiniteDimensional K E]
     (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ) (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     AntisymmRel (· ≤ ·) (exteriorSectorTensor A p vol)
       (exteriorSectorTensor (fun i => (LinearMap.range (A i)).subtype) p vol) := by
