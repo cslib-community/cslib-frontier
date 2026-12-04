@@ -13,25 +13,28 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 # Tests for the `GapMCSP` lower bound against circuits with oracle gates
 
 An instance of Theorem 52 (`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`): two
-levels of oracle gates of fan-in at most `n + 1` do not give circuits of polynomial size. The
-theorem needs its condition on the fan-in of the oracle gates: a single oracle gate reading all
-`2 ^ n` bits of the truth table solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one gate is not more than
-`2 ^ (n ^ 2) / 8`.
+levels of oracle gates of fan-in at most `n + 1`, each gate with a function of its own, do not give
+circuits of polynomial size. Two oracle gates of one fan-in in such a circuit may compute different
+functions. The theorem needs its condition on the fan-in of the oracle gates: a single oracle gate
+reading all `2 ^ n` bits of the truth table solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one gate is not
+more than `2 ^ (n ^ 2) / 8`.
 -/
 
 namespace Cslib.GapMCSP.Tests.OracleACLowerBound
 
 open Cslib.Circuits Cslib.Circuits.Boolean Filter Finset
 
--- With oracle gates of fan-in at most `n + 1` on two levels, no circuit of size at most `n ^ k`
--- solves the promise problem.
-example : ∃ c : ℕ, ∀ k, ∀ᶠ n in atTop,
-    ∀ (A : Language Bool) (C : Circuit modOracleSignature (2 ^ n) 1),
-      C.depthWith (fun _ => 1) ≤ 2 →
-      OracleFanInByLevel C.program (fun _ => 1) (fun _ => n + 1) → C.size ≤ n ^ k →
-      ¬((∀ T, List.ofFn T ∈ yesSet (· ^ c) → C.eval (modOracleInterpretation 1 A) T 0 = true) ∧
-        ∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
-          C.eval (modOracleInterpretation 1 A) T 0 = false) := by
+-- With oracle gates of fan-in at most `n + 1` on two levels, each computing its own function, no
+-- circuit of size at most `n ^ k` solves the promise problem.
+example : ∃ c : ℕ, ∀ k, ∀ᶠ n in atTop, ∀ C : Circuit modGatewiseOracleSignature (2 ^ n) 1,
+    (C.mapOp ModGatewiseOracleOp.forget).depthWith (fun _ => 1) ≤ 2 →
+    OracleFanInByLevel (C.mapOp ModGatewiseOracleOp.forget).program (fun _ => 1)
+      (fun _ => n + 1) →
+    C.size ≤ n ^ k →
+    ¬((∀ T, List.ofFn T ∈ yesSet (· ^ c) →
+          C.eval (modGatewiseOracleInterpretation 1) T 0 = true) ∧
+      ∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
+        C.eval (modGatewiseOracleInterpretation 1) T 0 = false) := by
   obtain ⟨c, h⟩ := exists_eventually_two_pow_sq_lt_eight_mul_size
   refine ⟨c, fun k => ?_⟩
   have hprod (j : ℕ) : ∀ᶠ n in atTop, (∏ _i ∈ Icc 1 2, (n + 1)) * n ^ j ≤ 2 ^ n := by
@@ -43,11 +46,24 @@ example : ∃ c : ℕ, ∀ k, ∀ᶠ n in atTop,
   filter_upwards [h 2 (fun n _ => n + 1) (fun n _ _ => n.succ_pos) hprod (fun _ => 1)
       (fun _ _ _ => le_rfl), Nat.eventually_mul_add_one_pow_le_pow 8 k one_lt_two]
     with n hbound hsmall
-  rintro A C hdepth hfan hsize ⟨hyes, hno⟩
-  have hlarge := hbound A C hdepth hfan hyes hno
+  rintro C hdepth hfan hsize ⟨hyes, hno⟩
+  have hlarge := hbound C hdepth hfan hyes hno
   have hk : C.size ≤ (n + 1) ^ k := hsize.trans (Nat.pow_le_pow_left n.le_succ k)
   have hsq : 2 ^ n ≤ 2 ^ n ^ 2 := Nat.pow_le_pow_right two_pos (Nat.le_self_pow two_ne_zero n)
   omega
+
+/-- Two oracle gates on one input bit, computing the bit and its negation, and their
+conjunction. -/
+private def twoQueries : Circuit modGatewiseOracleSignature 1 1 :=
+  ⟨(((Program.empty : Program modGatewiseOracleSignature 1 0).gate
+        ⟨.query 1 fun x => x 0, fun _ => .input 0⟩).gate
+      ⟨.query 1 fun x => !x 0, fun _ => .input 0⟩).gate
+        ⟨.base (.ac (.and 2)), fun i => .gate i⟩,
+    fun _ => .gate 2⟩
+
+-- The two gates compute different functions of the same argument.
+example : ∀ x : Fin 1 → Bool, twoQueries.eval (modGatewiseOracleInterpretation 1) x 0 = false := by
+  decide
 
 /-- One oracle gate reading all `2 ^ n` input bits. -/
 private def oneQuery (n : ℕ) : Circuit modOracleSignature (2 ^ n) 1 :=

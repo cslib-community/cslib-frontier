@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
+public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Computability.MCSP.Basic
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
@@ -30,10 +31,13 @@ import Mathlib.Data.NNRat.BigOperators
 constant depth over the unbounded fan-in basis with oracle gates, whose oracle gates on level `i`
 have at most `O i` arguments with `∏ O i ≤ N / (log N) ^ ω(1)`, need more than `N ^ log N / 8`
 gates to solve `GapMCSP[n ^ c, n ^ (2 c)]` on truth tables of length `N = 2 ^ n`
-(`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`). The basis is
-`modOracleSignature`: all oracle gates answer one language, as in Definition 11 of the source,
-which may be chosen separately for every circuit. Its modular gates are read as `MOD_1` gates,
-which are constantly false, so circuits without modular gates are covered.
+(`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`). Every oracle gate computes an
+arbitrary function of its arguments, two gates of one circuit possibly different ones
+(`modGatewiseOracleSignature`), as Section 5.2.1 of the source extends circuits with arbitrary
+oracles. The circuits whose oracle gates all answer one language, as in Definition 11 of the source,
+are the special case `Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle`. The
+modular gates of both bases are read as `MOD_1` gates, which are constantly false, so circuits
+without modular gates are covered.
 
 The proof applies, level by level, rounds of the polynomial restrictions
 (`MCSP.polynomialRestrictions`) of polylogarithmic independence, each leaving a variable free with
@@ -58,6 +62,8 @@ level cost and the circuit.
 ## Main results
 
 * `Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`: Theorem 52.
+* `Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle`: Theorem 52 for
+  circuits whose oracle gates answer one language.
 
 ## References
 
@@ -275,12 +281,12 @@ private theorem dens_filter_not_shallow_unbounded_le (hn : 4 ≤ n) (hn0 : n ≠
 probability at most `1 / (q n ^ 4)` leave an oracle gate of `q` arguments shallow, except with
 probability `3 / 2 ^ (n ^ 2)`. -/
 private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) (b : Fin n)
-    {q τ : ℕ} (A : Language Bool) (g : Fin q → BitString (2 ^ n) → Bool)
+    {q τ : ℕ} (f : (Fin q → Bool) → Bool) (g : Fin q → BitString (2 ^ n) → Bool)
     (hg : ∀ j, DecisionTree.complexity (g j) < n ^ 2)
     (hq : q * (n ^ 2) ^ 2 ≤ 2 ^ ((b : ℕ) * τ)) (hK : (64 * n ^ 6) ^ 286 ≤ K) :
     (dens {cs : Fin τ → Fin K → BinaryField n |
         ¬Shallow (n ^ 2) (polynomialRestrictions hn0 b (List.ofFn cs))
-          fun x => A.slice q fun j => g j x} : ℝ) ≤ 3 / 2 ^ n ^ 2 := by
+          fun x => f fun j => g j x} : ℝ) ≤ 3 / 2 ^ n ^ 2 := by
   classical
   have hs : 16 ≤ n ^ 2 := by nlinarith
   have hsucc : n ^ 2 - 1 + 1 = n ^ 2 := by omega
@@ -305,7 +311,7 @@ private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) 
     push_cast
     rfl
   have h56 := toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := n ^ 2) (s := n ^ 2 - 1) hμ t
-    hd (fun w => A.slice q w) fun i => by
+    hd f fun i => by
       rw [hfree, inv_pow, ← pow_mul, inv_mul_le_iff₀ (by positivity), mul_one]
       exact_mod_cast hq
   rw [hμdef, _root_.PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype_toReal,
@@ -336,13 +342,13 @@ variable free with probability at most `1 / (Q n ^ 4)` leave the gate deep with 
 most `3 / 2 ^ (n ^ 2)`. -/
 private theorem dens_filter_not_shallow_gate_le (hn : 4 ≤ n) (hn0 : n ≠ 0) (b : Fin n)
     (hb : n ^ 5 ≤ 2 ^ (b : ℕ)) (hb' : 2 * n ^ 2 * 2 ^ (b : ℕ) ≤ 2 ^ n) {Q τ : ℕ}
-    (hQ : Q * (n ^ 2) ^ 2 ≤ 2 ^ ((b : ℕ) * (τ + 1))) (A : Language Bool) (op : ModOracleOp)
-    (hop : op ≠ .base (.ac .not)) (hq : ∀ q, op = .query q → q ≤ Q)
+    (hQ : Q * (n ^ 2) ^ 2 ≤ 2 ^ ((b : ℕ) * (τ + 1))) (op : ModGatewiseOracleOp)
+    (hop : op ≠ .base (.ac .not)) (hq : ∀ q f, op = .query q f → q ≤ Q)
     (g : Fin op.arity → BitString (2 ^ n) → Bool)
     (hg : ∀ j, DecisionTree.complexity (g j) < n ^ 2) (hK : (64 * n ^ 6) ^ 286 ≤ K) :
     (dens {cs : Fin (τ + 1) → Fin K → BinaryField n |
         ¬Shallow (n ^ 2) (polynomialRestrictions hn0 b (List.ofFn cs))
-          fun x => modOracleInterpretation 1 A op fun j => g j x} : ℝ) ≤ 3 / 2 ^ n ^ 2 := by
+          fun x => modGatewiseOracleInterpretation 1 op fun j => g j x} : ℝ) ≤ 3 / 2 ^ n ^ 2 := by
   cases op with
   | base op =>
     cases op with
@@ -354,10 +360,10 @@ private theorem dens_filter_not_shallow_gate_le (hn : 4 ≤ n) (hn0 : n ≠ 0) (
         positivity
       refine lt_of_le_of_lt (DecisionTree.complexity_le_iff.2 ⟨.leaf false, fun x => ?_, le_rfl⟩)
         (show 0 < n ^ 2 by positivity)
-      simp [modOracleInterpretation, Unbounded.extInterpretation, modGate, Nat.mod_one]
-  | query q =>
-    exact dens_filter_not_shallow_query_le hn hn0 b A g hg
-      ((Nat.mul_le_mul_right _ (hq q rfl)).trans hQ) hK
+      simp [modGatewiseOracleInterpretation, Unbounded.extInterpretation, modGate, Nat.mod_one]
+  | query q f =>
+    exact dens_filter_not_shallow_query_le hn hn0 b f g hg
+      ((Nat.mul_le_mul_right _ (hq q f rfl)).trans hQ) hK
 
 /-! ### Circuits -/
 
@@ -382,11 +388,13 @@ private theorem dens_filter_ofFn_add_le {C : Type*} [Fintype C] [Nonempty C]
 
 section Program
 
-variable {N g s : ℕ} {P : Program modOracleSignature N g} {cost : ModOracleOp → ℕ}
-  {A : Language Bool} {ρ : PartialAssignment (Fin N)}
+variable {N g s : ℕ} {P : Program modGatewiseOracleSignature N g}
+  {cost : ModGatewiseOracleOp → ℕ} {ρ : PartialAssignment (Fin N)}
+
 /-- The arguments of a gate other than a negation lie on lower levels. -/
-private theorem wireDepthsWith_lt_of_ne_not (hcost : ModOracleOp.IsLevelCost cost) {k : Fin g}
-    (hk : (P.lines k).op ≠ .base (.ac .not)) (a : Fin (P.lines k).op.arity) :
+private theorem wireDepthsWith_lt_of_ne_not
+    (hcost : ∀ op : ModGatewiseOracleOp, op ≠ .base (.ac .not) → op.arity ≠ 0 → 1 ≤ cost op)
+    {k : Fin g} (hk : (P.lines k).op ≠ .base (.ac .not)) (a : Fin (P.lines k).op.arity) :
     P.wireDepthsWith cost ((P.lines k).wires a) < P.depthsWith cost k := by
   have h1 := hcost _ hk a.pos.ne'
   have h2 := P.wireDepthsWith_lines_add_le cost k a
@@ -395,9 +403,9 @@ private theorem wireDepthsWith_lt_of_ne_not (hcost : ModOracleOp.IsLevelCost cos
 /-- If every gate up to level `j` is shallow, so is every wire up to level `j`. -/
 private theorem shallow_wire (hs : 2 ≤ s) {j : ℕ}
     (h : ∀ k, P.depthsWith cost k ≤ j →
-      Shallow s ρ fun x => P.eval (modOracleInterpretation 1 A) x k)
+      Shallow s ρ fun x => P.eval (modGatewiseOracleInterpretation 1) x k)
     (w : Wire N g) (hw : P.wireDepthsWith cost w ≤ j) :
-    Shallow s ρ fun x => P.trace (modOracleInterpretation 1 A) x w := by
+    Shallow s ρ fun x => P.trace (modGatewiseOracleInterpretation 1) x w := by
   cases w with
   | input i => exact shallow_proj hs ρ i
   | gate k =>
@@ -409,30 +417,31 @@ argument and is not a negation is shallow, so is every gate up to level `j`. -/
 private theorem shallow_of_level_le (hs : 2 ≤ s) {j : ℕ}
     (h : ∀ k, P.depthsWith cost k ≤ j → (P.lines k).op ≠ .base (.ac .not) →
       (P.lines k).op.arity ≠ 0 →
-        Shallow s ρ fun x => P.eval (modOracleInterpretation 1 A) x k)
+        Shallow s ρ fun x => P.eval (modGatewiseOracleInterpretation 1) x k)
     (k : Fin g) (hk : P.depthsWith cost k ≤ j) :
-    Shallow s ρ fun x => P.eval (modOracleInterpretation 1 A) x k := by
-  have hnot (op : ModOracleOp) (f : Fin op.arity → BitString N → Bool)
+    Shallow s ρ fun x => P.eval (modGatewiseOracleInterpretation 1) x k := by
+  have hnot (op : ModGatewiseOracleOp) (f : Fin op.arity → BitString N → Bool)
       (hop : op = .base (.ac .not)) (hf : ∀ a, Shallow s ρ (f a)) :
-      Shallow s ρ fun x => modOracleInterpretation 1 A op fun a => f a x := by
+      Shallow s ρ fun x => modGatewiseOracleInterpretation 1 op fun a => f a x := by
     subst hop
     exact (hf (0 : Fin 1)).not
-  have hconst (op : ModOracleOp) (f : Fin op.arity → BitString N → Bool) (hop : op.arity = 0) :
-      Shallow s ρ fun x => modOracleInterpretation 1 A op fun a => f a x := by
+  have hconst (op : ModGatewiseOracleOp) (f : Fin op.arity → BitString N → Bool)
+      (hop : op.arity = 0) :
+      Shallow s ρ fun x => modGatewiseOracleInterpretation 1 op fun a => f a x := by
     refine lt_of_le_of_lt (DecisionTree.complexity_le_iff.2
-      ⟨.leaf (modOracleInterpretation 1 A op fun a => f a fun _ => false), fun x => ?_, le_rfl⟩)
-      (show 0 < s by omega)
+      ⟨.leaf (modGatewiseOracleInterpretation 1 op fun a => f a fun _ => false), fun x => ?_,
+        le_rfl⟩) (show 0 < s by omega)
     exact congrArg _ (funext fun a => (Fin.cast hop a).elim0)
   have H (w : Wire N g) : P.wireDepthsWith cost w ≤ j →
-      Shallow s ρ fun x => P.trace (modOracleInterpretation 1 A) x w := by
+      Shallow s ρ fun x => P.trace (modGatewiseOracleInterpretation 1) x w := by
     induction w using P.wire_induction with
     | input i => exact fun _ => shallow_proj hs ρ i
     | gate k ih =>
       intro hk
       rw [Program.wireDepthsWith_gateWire] at hk
-      have htr : (fun x => P.trace (modOracleInterpretation 1 A) x (.gate k)) = fun x =>
-          modOracleInterpretation 1 A (P.lines k).op fun a =>
-            P.trace (modOracleInterpretation 1 A) x ((P.lines k).wires a) :=
+      have htr : (fun x => P.trace (modGatewiseOracleInterpretation 1) x (.gate k)) = fun x =>
+          modGatewiseOracleInterpretation 1 (P.lines k).op fun a =>
+            P.trace (modGatewiseOracleInterpretation 1) x ((P.lines k).wires a) :=
         funext fun x => P.trace_gate _ x k
       by_cases h1 : (P.lines k).op = .base (.ac .not)
       · rw [htr]
@@ -449,19 +458,19 @@ end Program
 
 section Circuit
 
-variable {g : ℕ} {P : Program modOracleSignature (2 ^ n) g} {cost : ModOracleOp → ℕ}
-  {A : Language Bool} {O : ℕ → ℕ}
+variable {g : ℕ} {P : Program modGatewiseOracleSignature (2 ^ n) g}
+  {cost : ModGatewiseOracleOp → ℕ} {O : ℕ → ℕ}
 
 /-- Under `ρ`, every gate of `P` on a level at most `j` has decision tree complexity below
 `n ^ 2`. -/
-private def ShallowUpTo (cost : ModOracleOp → ℕ) (A : Language Bool)
-    (P : Program modOracleSignature (2 ^ n) g) (j : ℕ) (ρ : PartialAssignment (Fin (2 ^ n))) :
-    Prop :=
+private def ShallowUpTo (cost : ModGatewiseOracleOp → ℕ)
+    (P : Program modGatewiseOracleSignature (2 ^ n) g) (j : ℕ)
+    (ρ : PartialAssignment (Fin (2 ^ n))) : Prop :=
   ∀ k, P.depthsWith cost k ≤ j →
-    Shallow (n ^ 2) ρ fun x => P.eval (modOracleInterpretation 1 A) x k
+    Shallow (n ^ 2) ρ fun x => P.eval (modGatewiseOracleInterpretation 1) x k
 
 private noncomputable instance (j : ℕ) (ρ : PartialAssignment (Fin (2 ^ n))) :
-    Decidable (ShallowUpTo cost A P j ρ) :=
+    Decidable (ShallowUpTo cost P j ρ) :=
   Classical.propDecidable _
 
 /-- **The rounds of one level**: if the gates up to level `j` are shallow after the rounds `as`,
@@ -470,21 +479,22 @@ then after further rounds that leave a variable free with probability at most
 `3 / 2 ^ (n ^ 2)` times the number of gates on level `j + 1`. -/
 private theorem dens_filter_not_shallowUpTo_succ_le (hn : 4 ≤ n) (hn0 : n ≠ 0) (b : Fin n)
     (hb : n ^ 5 ≤ 2 ^ (b : ℕ)) (hb' : 2 * n ^ 2 * 2 ^ (b : ℕ) ≤ 2 ^ n)
-    (hcost : ModOracleOp.IsLevelCost cost) (hO : OracleFanInByLevel P cost O) {j τ : ℕ}
+    (hcost : ∀ op : ModGatewiseOracleOp, op ≠ .base (.ac .not) → op.arity ≠ 0 → 1 ≤ cost op)
+    (hO : ∀ k q f, (P.lines k).op = .query q f → q ≤ O (P.depthsWith cost k)) {j τ : ℕ}
     (hτ : O (j + 1) * (n ^ 2) ^ 2 ≤ 2 ^ ((b : ℕ) * (τ + 1)))
     (hK : (64 * n ^ 6) ^ 286 ≤ K) (as : List (Fin K → BinaryField n))
-    (hgood : ShallowUpTo cost A P j (polynomialRestrictions hn0 b as)) :
+    (hgood : ShallowUpTo cost P j (polynomialRestrictions hn0 b as)) :
     (dens {cs : Fin (τ + 1) → Fin K → BinaryField n |
-        ¬ShallowUpTo cost A P (j + 1) (polynomialRestrictions hn0 b (as ++ List.ofFn cs))} : ℝ) ≤
+        ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b (as ++ List.ofFn cs))} : ℝ) ≤
       #{k | P.depthsWith cost k = j + 1} * (3 / 2 ^ n ^ 2) := by
-  have : DecidableEq ModOracleOp := Classical.decEq _
+  have : DecidableEq ModGatewiseOracleOp := Classical.decEq _
   have hs : 2 ≤ n ^ 2 := by nlinarith
   set ρ := polynomialRestrictions hn0 b as
   let bad (k : Fin g) : Finset (Fin (τ + 1) → Fin K → BinaryField n) :=
     {cs | (P.lines k).op ≠ .base (.ac .not) ∧ ¬Shallow (n ^ 2)
       (polynomialRestrictions hn0 b (List.ofFn cs)) fun x =>
-        modOracleInterpretation 1 A (P.lines k).op fun a =>
-          P.trace (modOracleInterpretation 1 A) (ρ.fill x) ((P.lines k).wires a)}
+        modGatewiseOracleInterpretation 1 (P.lines k).op fun a =>
+          P.trace (modGatewiseOracleInterpretation 1) (ρ.fill x) ((P.lines k).wires a)}
   have hbad (k : Fin g) (hk : P.depthsWith cost k = j + 1) :
       (dens (bad k) : ℝ) ≤ 3 / 2 ^ n ^ 2 := by
     by_cases hop : (P.lines k).op = .base (.ac .not)
@@ -492,12 +502,12 @@ private theorem dens_filter_not_shallowUpTo_succ_le (hn : 4 ≤ n) (hn0 : n ≠ 
       simp only [NNRat.cast_zero]
       positivity
     refine (NNRat.cast_le.2 (dens_le_dens (monotone_filter_right _ fun _ _ h => h.2))).trans
-      (dens_filter_not_shallow_gate_le hn hn0 b hb hb' hτ A _ hop (fun q h => hk ▸ hO k q h)
+      (dens_filter_not_shallow_gate_le hn hn0 b hb hb' hτ _ hop (fun q f h => hk ▸ hO k q f h)
         (fun a x => P.trace _ (ρ.fill x) ((P.lines k).wires a)) (fun a => ?_) hK)
     have := wireDepthsWith_lt_of_ne_not hcost hop a
     exact shallow_wire hs hgood ((P.lines k).wires a) (by omega)
   have hsub : ({cs : Fin (τ + 1) → Fin K → BinaryField n |
-        ¬ShallowUpTo cost A P (j + 1) (polynomialRestrictions hn0 b (as ++ List.ofFn cs))} :
+        ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b (as ++ List.ofFn cs))} :
         Finset _) ⊆ (univ.filter fun k => P.depthsWith cost k = j + 1).biUnion bad := by
     intro cs hcs
     rw [mem_filter] at hcs
@@ -508,10 +518,10 @@ private theorem dens_filter_not_shallowUpTo_succ_le (hn : 4 ≤ n) (hn0 : n ≠ 
     have hk' : cs ∉ bad k := fun hc =>
       h (mem_biUnion.2 ⟨k, mem_filter.2 ⟨mem_univ _, heq⟩, hc⟩)
     replace hk' := not_not.1 fun hc => hk' (mem_filter.2 ⟨mem_univ _, hop, hc⟩)
-    have hfill : (fun x => P.eval (modOracleInterpretation 1 A)
+    have hfill : (fun x => P.eval (modGatewiseOracleInterpretation 1)
           ((polynomialRestrictions hn0 b (as ++ List.ofFn cs)).fill x) k) =
-        fun x => modOracleInterpretation 1 A (P.lines k).op fun a =>
-          P.trace (modOracleInterpretation 1 A)
+        fun x => modGatewiseOracleInterpretation 1 (P.lines k).op fun a =>
+          P.trace (modGatewiseOracleInterpretation 1)
             (ρ.fill ((polynomialRestrictions hn0 b (List.ofFn cs)).fill x))
             ((P.lines k).wires a) := by
       funext x
@@ -549,11 +559,12 @@ free with probability at least `1 / (∏_{i ≤ j} O i · 4 ^ (b j))`, after whi
 `j` is deep with probability at most `3 / 2 ^ (n ^ 2)` times the number of those gates. -/
 private theorem exists_rounds_dens_filter_not_shallowUpTo_le (hn : 4 ≤ n) (hn0 : n ≠ 0)
     (b : Fin n) (hb : n ^ 5 ≤ 2 ^ (b : ℕ)) (hb' : 2 * n ^ 2 * 2 ^ (b : ℕ) ≤ 2 ^ n)
-    (hcost : ModOracleOp.IsLevelCost cost) (hO : OracleFanInByLevel P cost O) (d : ℕ)
+    (hcost : ∀ op : ModGatewiseOracleOp, op ≠ .base (.ac .not) → op.arity ≠ 0 → 1 ≤ cost op)
+    (hO : ∀ k q f, (P.lines k).op = .query q f → q ≤ O (P.depthsWith cost k)) (d : ℕ)
     (hpos : ∀ i ∈ Icc 1 d, 1 ≤ O i) (hK : (64 * n ^ 6) ^ 286 ≤ K) (j : ℕ) (hj : j ≤ d) :
     ∃ T : ℕ, 2 ^ ((b : ℕ) * T) ≤ (∏ i ∈ Icc 1 j, O i) * (2 ^ (2 * (b : ℕ))) ^ j ∧
       (dens {cs : Fin T → Fin K → BinaryField n |
-        ¬ShallowUpTo cost A P j (polynomialRestrictions hn0 b (List.ofFn cs))} : ℝ) ≤
+        ¬ShallowUpTo cost P j (polynomialRestrictions hn0 b (List.ofFn cs))} : ℝ) ≤
         #{k | P.depthsWith cost k ≤ j} * (3 / 2 ^ n ^ 2) := by
   have hs : 2 ≤ n ^ 2 := by nlinarith
   have hb5 : (n ^ 2) ^ 2 ≤ 2 ^ (b : ℕ) :=
@@ -565,7 +576,7 @@ private theorem exists_rounds_dens_filter_not_shallowUpTo_le (hn : 4 ≤ n) (hn0
   | zero =>
     refine ⟨0, by simp, ?_⟩
     have h0 (cs : Fin 0 → Fin K → BinaryField n) :
-        ShallowUpTo cost A P 0 (polynomialRestrictions hn0 b (List.ofFn cs)) :=
+        ShallowUpTo cost P 0 (polynomialRestrictions hn0 b (List.ofFn cs)) :=
       shallow_of_level_le hs fun k hk hop h0 => by
         have := (hcost _ hop h0).trans (P.cost_le_depthsWith cost k)
         omega
@@ -583,8 +594,8 @@ private theorem exists_rounds_dens_filter_not_shallowUpTo_le (hn : 4 ≤ n) (hn0
       exact congrArg card (filter_congr fun k _ => by omega)
     rw [hcard, Nat.cast_add, add_mul]
     exact dens_filter_ofFn_add_le
-      (fun as => ShallowUpTo cost A P j (polynomialRestrictions hn0 b as))
-      (fun as => ¬ShallowUpTo cost A P (j + 1) (polynomialRestrictions hn0 b as))
+      (fun as => ShallowUpTo cost P j (polynomialRestrictions hn0 b as))
+      (fun as => ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b as))
       (by positivity) hdens fun as has =>
         dens_filter_not_shallowUpTo_succ_le hn hn0 b hb hb' hcost hO hτ hK as has
 
@@ -779,19 +790,21 @@ private theorem pow_rounds_mul_le {b d T Q : ℕ} (hn : 8 ≤ n) (hb0 : b ≠ 0)
 /-- **Rounds that make a circuit shallow**: for a circuit of fewer than `2 ^ (n ^ 2) / 8` gates,
 some at most `n` rounds leave every gate up to level `d` shallow and at least about
 `n ^ 6888 / 2` variables free. -/
-private theorem exists_rounds_shallowUpTo {g d : ℕ} {P : Program modOracleSignature (2 ^ n) g}
-    {cost : ModOracleOp → ℕ} {O : ℕ → ℕ} (hn : 8 ≤ n) (hn0 : n ≠ 0) (A : Language Bool)
-    (hcost : ModOracleOp.IsLevelCost cost) (hO : OracleFanInByLevel P cost O)
+private theorem exists_rounds_shallowUpTo {g d : ℕ}
+    {P : Program modGatewiseOracleSignature (2 ^ n) g} {cost : ModGatewiseOracleOp → ℕ} {O : ℕ → ℕ}
+    (hn : 8 ≤ n) (hn0 : n ≠ 0)
+    (hcost : ∀ op : ModGatewiseOracleOp, op ≠ .base (.ac .not) → op.arity ≠ 0 → 1 ≤ cost op)
+    (hO : ∀ k q f, (P.lines k).op = .query q f → q ≤ O (P.depthsWith cost k))
     (hpos : ∀ i ∈ Icc 1 d, 1 ≤ O i)
     (hprod : (∏ i ∈ Icc 1 d, O i) * n ^ (11 * d + 6888) ≤ 2 ^ n) (hsize : 8 * g ≤ 2 ^ n ^ 2)
     (hK : (64 * n ^ 6) ^ 286 ≤ K) :
     ∃ (b : Fin n) (cs : List (Fin K → BinaryField n)), cs.length ≤ n ∧
-      ShallowUpTo cost A P d (polynomialRestrictions hn0 b cs) ∧
+      ShallowUpTo cost P d (polynomialRestrictions hn0 b cs) ∧
       n ^ 6888 ≤ 2 * #(polynomialRestrictions hn0 b cs).free + 1 := by
   have h8 : n ^ 8 ≤ 2 ^ n := (Nat.pow_le_pow_right (by omega) (by omega)).trans
     ((Nat.le_mul_of_pos_left _ (Finset.one_le_prod hpos)).trans hprod)
   obtain ⟨b, hb0, hlow, hhigh, hsmall⟩ := exists_bits_per_round hn h8
-  obtain ⟨T, hT, hdeep⟩ := exists_rounds_dens_filter_not_shallowUpTo_le (A := A) (by omega) hn0 b
+  obtain ⟨T, hT, hdeep⟩ := exists_rounds_dens_filter_not_shallowUpTo_le (by omega) hn0 b
     hlow hsmall hcost hO d hpos hK d le_rfl
   obtain ⟨hfree, hTn⟩ := pow_rounds_mul_le hn hb0 hhigh hT hprod
   set μ : ℝ := 2 ^ n * ((2 ^ (b : ℕ))⁻¹) ^ T with hμ
@@ -813,17 +826,17 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ} {P : Program modOracleSign
     linarith
   -- some choice of rounds avoids both events
   obtain ⟨cs, hgood, hmany⟩ : ∃ cs : Fin T → Fin K → BinaryField n,
-      ShallowUpTo cost A P d (polynomialRestrictions hn0 b (List.ofFn cs)) ∧
+      ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs)) ∧
       μ / 2 ≤ #(polynomialRestrictions hn0 b (List.ofFn cs)).free := by
     by_contra! h
     have hcover : (univ : Finset (Fin T → Fin K → BinaryField n)) ⊆
-        ({cs | ¬ShallowUpTo cost A P d (polynomialRestrictions hn0 b (List.ofFn cs))} :
+        ({cs | ¬ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs))} :
           Finset _) ∪
         ({cs | (#(polynomialRestrictions hn0 b (List.ofFn cs)).free : ℝ) < μ / 2} :
           Finset _) := by
       intro cs _
       rw [mem_union, mem_filter, mem_filter]
-      by_cases hg : ShallowUpTo cost A P d (polynomialRestrictions hn0 b (List.ofFn cs))
+      by_cases hg : ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs))
       · exact Or.inr ⟨mem_univ _, h cs hg⟩
       · exact Or.inl ⟨mem_univ _, hg⟩
     have h1 := NNRat.cast_le (K := ℝ).2 ((dens_le_dens hcover).trans (dens_union_le _ _))
@@ -841,12 +854,66 @@ is a constant `c` such that the following holds for every depth bound `d` and al
 `(∏_{i = 1}^{d} O n i) n ^ k ≤ 2 ^ n` eventually, for every `k`, that is,
 `∏ O i ≤ N / (log N) ^ ω(1)` for `N = 2 ^ n`. Measure levels by a cost `cost` charging every
 operation with arguments other than negation. Then for every large `n`, a circuit of depth at most
-`d` on `2 ^ n` inputs over the unbounded fan-in basis with oracle gates, whose oracle gates on level
-`i` have at most `O n i` arguments, and which for some oracle `A` accepts the truth tables in
-`GapMCSP.yesSet (· ^ c)` and rejects those in `GapMCSP.noSet (· ^ (2 * c))`, has more than
-`2 ^ (n ^ 2) / 8` gates. The modular gates of `modOracleSignature` are read as `MOD_1` gates,
+`d` on `2 ^ n` inputs over the unbounded fan-in basis with oracle gates, each computing its own
+function, whose oracle gates on level `i` have at most `O n i` arguments, and which accepts the
+truth tables in `GapMCSP.yesSet (· ^ c)` and rejects those in `GapMCSP.noSet (· ^ (2 * c))`, has
+more than `2 ^ (n ^ 2) / 8` gates. Depth and fan-in are measured on the shape of the circuit over
+`modOracleSignature` (`ModGatewiseOracleOp.forget`). The modular gates are read as `MOD_1` gates,
 which are constantly false. -/
 theorem exists_eventually_two_pow_sq_lt_eight_mul_size :
+    ∃ c : ℕ, ∀ (d : ℕ) (O : ℕ → ℕ → ℕ), (∀ n, ∀ i ∈ Finset.Icc 1 d, 1 ≤ O n i) →
+      (∀ k, ∀ᶠ n in atTop, (∏ i ∈ Finset.Icc 1 d, O n i) * n ^ k ≤ 2 ^ n) →
+      ∀ cost, ModOracleOp.IsLevelCost cost →
+      ∀ᶠ n in atTop, ∀ C : Circuit modGatewiseOracleSignature (2 ^ n) 1,
+        (C.mapOp ModGatewiseOracleOp.forget).depthWith cost ≤ d →
+        OracleFanInByLevel (C.mapOp ModGatewiseOracleOp.forget).program cost (O n) →
+        (∀ T, List.ofFn T ∈ yesSet (· ^ c) →
+          C.eval (modGatewiseOracleInterpretation 1) T 0 = true) →
+        (∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
+          C.eval (modGatewiseOracleInterpretation 1) T 0 = false) →
+        2 ^ n ^ 2 < 8 * C.size := by
+  refine ⟨1720, fun d O hpos hsmall cost hcost => ?_⟩
+  filter_upwards [hsmall (11 * d + 6888), eventually_ge_atTop (55 * 64 ^ 286),
+    eventually_ge_atTop 8] with n hprod hn hbig C hdepth hfan hyes hno
+  by_contra! hsize
+  have hn0 : n ≠ 0 := by omega
+  -- the level cost and the fan-in bounds, read on the circuit itself
+  have hcost' (op : ModGatewiseOracleOp) (h1 : op ≠ .base (.ac .not)) (h0 : op.arity ≠ 0) :
+      1 ≤ cost (ModGatewiseOracleOp.forget op) := by
+    refine hcost _ ?_ ((ModGatewiseOracleOp.forget.arity_eq op).trans_ne h0)
+    cases op with
+    | base o => exact fun h => h1 (congrArg _ (ModOracleOp.base.inj h))
+    | query q f => exact fun h => ModOracleOp.noConfusion h
+  change OracleFanInByLevel (C.program.mapOp ModGatewiseOracleOp.forget) cost (O n) at hfan
+  have hfan' (k) (q) (f) (h : (C.program.lines k).op = .query q f) :
+      q ≤ O n (C.program.depthsWith (cost ∘ ModGatewiseOracleOp.forget) k) := by
+    rw [← C.program.depthsWith_mapOp (φ := ModGatewiseOracleOp.forget) cost]
+    refine hfan k q ?_
+    rw [Program.lines_mapOp, Line.mapOp_op, h]
+    rfl
+  rw [Circuit.depthWith_mapOp] at hdepth
+  obtain ⟨K, hK, hK'⟩ : ∃ K, (64 * n ^ 6) ^ 286 ≤ K ∧ K ≤ 64 ^ 286 * n ^ 1716 :=
+    ⟨_, le_rfl, (mul_pow_pow 64 n).le⟩
+  obtain ⟨b, cs, hlen, hshallow, hfree⟩ :=
+    exists_rounds_shallowUpTo hbig hn0 hcost' hfan' (hpos n) hprod hsize hK
+  have hout : Shallow (n ^ 2) (polynomialRestrictions hn0 b cs)
+      fun x => C.eval (modGatewiseOracleInterpretation 1) x 0 :=
+    shallow_wire (le_trans (by decide : 2 ≤ 8 ^ 2) (Nat.pow_le_pow_left hbig 2)) hshallow
+      (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith _ 0).trans hdepth)
+  rw [show (2 * 1720 : ℕ) = 3440 from rfl] at hno
+  have hlt : #(polynomialRestrictions hn0 b cs).free <
+      n ^ 2 + computableFunctionsLogBound n (n ^ 3440) :=
+    card_free_lt_of_gap (s₁ := fun m => m ^ 1720) (s₂ := fun m => m ^ 3440)
+      (F := fun x => C.eval (modGatewiseOracleInterpretation 1) x 0) hout hyes hno
+      (complexity_rounds_le hn hn0 b hK' cs hlen)
+  have hdesc := description_lt hbig hfree
+  omega
+
+/-- **Theorem 52 for one oracle language**: the bound of
+`exists_eventually_two_pow_sq_lt_eight_mul_size` for the circuits over `modOracleSignature`, whose
+oracle gates all answer one language `A`, as in Definition 11 of the source. The language may be
+chosen separately for every circuit. -/
+theorem exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle :
     ∃ c : ℕ, ∀ (d : ℕ) (O : ℕ → ℕ → ℕ), (∀ n, ∀ i ∈ Finset.Icc 1 d, 1 ≤ O n i) →
       (∀ k, ∀ᶠ n in atTop, (∏ i ∈ Finset.Icc 1 d, O n i) * n ^ k ≤ 2 ^ n) →
       ∀ cost, ModOracleOp.IsLevelCost cost →
@@ -856,26 +923,17 @@ theorem exists_eventually_two_pow_sq_lt_eight_mul_size :
         (∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
           C.eval (modOracleInterpretation 1 A) T 0 = false) →
         2 ^ n ^ 2 < 8 * C.size := by
-  refine ⟨1720, fun d O hpos hsmall cost hcost => ?_⟩
-  filter_upwards [hsmall (11 * d + 6888), eventually_ge_atTop (55 * 64 ^ 286),
-    eventually_ge_atTop 8] with n hprod hn hbig A C hdepth hfan hyes hno
-  by_contra! hsize
-  have hn0 : n ≠ 0 := by omega
-  obtain ⟨K, hK, hK'⟩ : ∃ K, (64 * n ^ 6) ^ 286 ≤ K ∧ K ≤ 64 ^ 286 * n ^ 1716 :=
-    ⟨_, le_rfl, (mul_pow_pow 64 n).le⟩
-  obtain ⟨b, cs, hlen, hshallow, hfree⟩ :=
-    exists_rounds_shallowUpTo hbig hn0 A hcost hfan (hpos n) hprod hsize hK
-  have hout : Shallow (n ^ 2) (polynomialRestrictions hn0 b cs)
-      fun x => C.eval (modOracleInterpretation 1 A) x 0 :=
-    shallow_wire (le_trans (by decide : 2 ≤ 8 ^ 2) (Nat.pow_le_pow_left hbig 2)) hshallow
-      (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith cost 0).trans hdepth)
-  rw [show (2 * 1720 : ℕ) = 3440 from rfl] at hno
-  have hlt : #(polynomialRestrictions hn0 b cs).free <
-      n ^ 2 + computableFunctionsLogBound n (n ^ 3440) :=
-    card_free_lt_of_gap (s₁ := fun m => m ^ 1720) (s₂ := fun m => m ^ 3440)
-      (F := fun x => C.eval (modOracleInterpretation 1 A) x 0) hout hyes hno
-      (complexity_rounds_le hn hn0 b hK' cs hlen)
-  have hdesc := description_lt hbig hfree
-  omega
+  obtain ⟨c, h⟩ := exists_eventually_two_pow_sq_lt_eight_mul_size
+  refine ⟨c, fun d O hpos hsmall cost hcost => ?_⟩
+  filter_upwards [h d O hpos hsmall cost hcost] with n hn A C hdepth hfan hyes hno
+  have hshape : (C.mapOp (ModOracleOp.toGatewise A)).mapOp ModGatewiseOracleOp.forget = C := by
+    rw [← Circuit.mapOp_comp, ModGatewiseOracleOp.forget_comp_toGatewise, Circuit.mapOp_id]
+  have heval (T : Fin (2 ^ n) → Bool) :
+      (C.mapOp (ModOracleOp.toGatewise A)).eval (modGatewiseOracleInterpretation 1) T 0 =
+        C.eval (modOracleInterpretation 1 A) T 0 :=
+    congrFun (C.eval_mapOp (I := modOracleInterpretation 1 A) T) 0
+  have hbound := hn (C.mapOp (ModOracleOp.toGatewise A)) (by rwa [hshape]) (by rwa [hshape])
+    (fun T hT => (heval T).trans (hyes T hT)) fun T hT => (heval T).trans (hno T hT)
+  rwa [Circuit.size_mapOp] at hbound
 
 end Cslib.GapMCSP

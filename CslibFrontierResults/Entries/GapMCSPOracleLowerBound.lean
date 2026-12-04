@@ -22,23 +22,26 @@ register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
       theorem := "Theorem 52",
       locator := "ITCS 2020, Section 5.2.1, pp. 70:34–70:37; Definition 11, p. 70:12" }
   ]
-  theorems := [Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size]
+  theorems := [Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size,
+    Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle]
   scope := "Unconditional. There is a constant c (the proof gives 1720) such that for every depth \
     bound d, all bounds O n i ≥ 1 for 1 ≤ i ≤ d with (∏ i ∈ [1, d], O n i)·n^k ≤ 2^n eventually \
     for every k, and every level cost (ModOracleOp.IsLevelCost), for all large n: every circuit \
     on N = 2^n inputs over NOT, AND and OR gates of unbounded fan-in, MOD_1 gates (constantly \
-    false) and oracle gates of every arity, all answering one language A (modOracleSignature, \
-    modOracleInterpretation 1 A), of depth at most d in these levels and with at most O n i \
-    arguments at every oracle gate on level i, which accepts the truth tables in \
+    false) and oracle gates of every arity, each computing its own arbitrary function of its \
+    arguments (modGatewiseOracleSignature), of depth at most d in these levels and with at most \
+    O n i arguments at every oracle gate on level i, both measured on the circuit with the \
+    functions forgotten (ModGatewiseOracleOp.forget), which accepts the truth tables in \
     GapMCSP.yesSet (· ^ c) and rejects those in GapMCSP.noSet (· ^ (2 * c)), has more than \
-    2^(n^2)/8 gates, counting all gates. The circuit and the oracle A are arbitrary at every n. \
-    Deviations: the source states the bound as non-membership in the class of polynomial size, \
-    and the proof gives the larger size bound registered here; its condition \
-    ∏ O i ≤ N/(log N)^ω(1) is written as above; the hypothesis O n i ≥ 1 is explicit. The \
-    switching step for AND and OR gates uses Braverman's theorem on the event that the canonical \
-    decision tree is deep, in place of Lemmas 54 and 55, which only enlarges c. Not claimed by \
-    this entry: Lemmas 54 and 55, Theorem 18, Corollary 19, and oracle gates of one arity \
-    computing different functions in one circuit."
+    2^(n^2)/8 gates, counting all gates. The circuit is arbitrary at every n. The second theorem \
+    is the same bound over modOracleSignature, where all oracle gates of a circuit answer one \
+    language, chosen with the circuit, as in Definition 11 of the source. Deviations: the source \
+    states the bound as non-membership in the class of polynomial size, and the proof gives the \
+    larger size bound registered here; its condition ∏ O i ≤ N/(log N)^ω(1) is written as above; \
+    the hypothesis O n i ≥ 1 is explicit. The switching step for AND and OR gates uses \
+    Braverman's theorem on the event that the canonical decision tree is deep, in place of \
+    Lemmas 54 and 55, which only enlarges c. Not claimed by this entry: Lemmas 54 and 55, \
+    Theorem 18 and Corollary 19."
   reviewNote := "Recorded by the author; not yet checked against the source by a non-author."
 
 register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
