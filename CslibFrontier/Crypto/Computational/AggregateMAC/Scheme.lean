@@ -23,54 +23,73 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 
 /-!
-# Aggregate Message Authentication Codes: word-level algorithms and completeness
+# Fixed-width XOR aggregate MACs: word-level algorithms and completeness
 
 Word-level binary algorithms, plain polynomial-time certificates (`ComputableInPolyTime`), and
-algebraic correspondence theorems building on `Cslib.Crypto.Primitives.AggregateMAC`,
-`Cslib.Crypto.prfOracle`, `Cslib.Crypto.keyBlock`, and `Cslib.BitString.listXor`.
+algebraic completeness bridges for a **restricted** fixed-width, list-batch, PRF-based variant of
+the XOR aggregate MAC construction of Jonathan Katz and Yehuda Lindell, *Aggregate Message
+Authentication Codes* (CT-RSA 2008; author PDF
+`https://www.cs.umd.edu/~jkatz/papers/aggregateMAC.pdf#page=5`, Construction 1).
 
-In Katz–Lindell additive XOR aggregate MACs, individual MAC tags for key-message pairs are
-evaluated with a keyed function family (`aggMacTagWord`, `aggMacMultiTagWord`), combined across a
-batch by fixed-width bitwise XOR (`aggMacCombineWord`), and verified by recomputing and comparing
-the XOR aggregate (`aggMacVerifyWord`, `aggMacMultiVerifyWord`). The computable existential
-odd-multiplicity freshness test `hasOddFreshEntry` rejects forged batches unless at least one
-unqueried entry occurs an odd number of times.
+Individual tags are evaluated directly with `Cslib.Crypto.prfOracle` (using `Cslib.Crypto.keyBlock`
+in the multi-sender setting), combined across a list batch by fixed-width bitwise XOR
+(`Cslib.BitString.listXor`), and verified by recomputing and comparing the XOR aggregate
+(`aggMacVerifyWord`, `aggMacMultiVerifyWord`). Sender/message entries reuse
+`Cslib.Crypto.Primitives.AggregateMAC.Entry`, candidate forgeries use the named record
+`AggMacForgery`, and the computable freshness predicate `hasOddFreshEntry` checks whether a list
+batch contains an unqueried entry of odd multiplicity.
+
+This formalization does **not** capture the full Katz–Lindell Construction 1 / Definition 2
+setting, which remains open: Katz–Lindell aggregate variable-length messages from any adaptively
+secure deterministic MAC over sets of distinct sender/message pairs, with polynomially varying
+sender counts and adaptive key corruption. Here messages and tags have fixed width `n`, batches are
+lists under odd-multiplicity freshness, individual tags come from a keyed function family via
+`prfOracle`, and the companion security module
+`CslibFrontier.Crypto.Computational.AggregateMAC.Security` proves only a restricted
+fixed-sender-count, signing-only result.
 
 ## Main definitions
 
-* `Cslib.Crypto.AggregateMAC.encAggBatch`, `encAggForgery`, `encMultiAggEntry`,
-  `encMultiAggBatch`, `encMultiAggForgery`, `AggVerifyInput`, `encAggVerifyInput`,
-  `MultiAggVerifyInput`, `encMultiAggVerifyInput`: multi-tape encodings for single-key and `t`-key
-  batches, candidate forgeries, and structured verifier inputs.
-* `Cslib.Crypto.AggregateMAC.aggMacTagWord`, `aggMacCombineWord`, `aggMacVerifyWord`: word-level
-  single-key tagging, XOR aggregation, and batch verification.
-* `Cslib.Crypto.AggregateMAC.aggMacMultiTagWord`, `aggMacMultiVerifyWord`: multi-key (`t`-sender)
-  tagging via `Cslib.Crypto.keyBlock` and aggregate verification.
-* `Cslib.Crypto.AggregateMAC.hasOddFreshEntry`: computable freshness predicate checking whether
-  a batch contains an unqueried entry of odd multiplicity.
+* `Cslib.Crypto.AggregateMAC.encAggEntry`, `encMultiAggEntry`: `enc_structure` multi-tape encodings
+  of `Cslib.Crypto.Primitives.AggregateMAC.Entry`.
+* `Cslib.Crypto.AggregateMAC.AggMacForgery`, `encAggMacForgery`, `encAggForgery`,
+  `encMultiAggForgery`: named forgery-attempt record `(batch, tag)` and its `enc_structure`
+  encodings.
+* `Cslib.Crypto.AggregateMAC.AggVerifyInput`, `encAggVerifyInput`, `MultiAggVerifyInput`,
+  `encMultiAggVerifyInput`: structured verifier inputs and their `enc_structure` encodings.
+* `Cslib.Crypto.AggregateMAC.aggMacVerifyWord`, `aggMacMultiTagWord`, `aggMacMultiVerifyWord`:
+  word-level fixed-width XOR aggregate MAC tagging and verification.
+* `Cslib.Crypto.AggregateMAC.hasOddFreshEntry`: computable list-batch freshness predicate checking
+  whether a batch contains an unqueried entry of odd multiplicity.
 
 ## Main results
 
-* `Cslib.Crypto.AggregateMAC.computableInPolyTime_aggMacTagWord`,
-  `computableInPolyTime_aggMacCombineWord`, `computableInPolyTime_aggMacVerifyWord`,
+* `Cslib.Crypto.AggregateMAC.computableInPolyTime_aggMacVerifyWord`,
   `computableInPolyTime_aggMacMultiTagWord`, `computableInPolyTime_aggMacMultiVerifyWord`,
   `computableInPolyTime_hasOddFreshEntry`: deterministic polynomial-time certificates.
-* `Cslib.Crypto.AggregateMAC.aggMacCombineWord_eq_ofFn_aggMac`,
-  `aggMacMultiVerifyWord_eq_aggVerify`, `aggMacVerifyWord_combine_tags`,
-  `aggMacMultiVerifyWord_combine_tags`, `aggMacVerifyWord_singleton`: algebraic correspondence
-  with `Cslib.Crypto.Primitives.AggregateMAC` and `Cslib.Crypto.prfMAC`.
+* `Cslib.Crypto.AggregateMAC.hasOddFreshEntry_iff`, `hasOddFreshEntry_of_nodup`: semantic
+  characterization of odd-multiplicity freshness and duplicate-free sufficiency.
+* `Cslib.Crypto.AggregateMAC.listXor_eq_ofFn_aggMac`, `aggMacMultiVerifyWord_eq_aggVerify`,
+  `aggMacVerifyWord_combine_tags`, `aggMacMultiVerifyWord_combine_tags`,
+  `aggMacVerifyWord_singleton`: algebraic completeness and correspondence with
+  `Cslib.Crypto.Primitives.AggregateMAC` and `Cslib.Crypto.prfMAC`.
 
 ## Scope
 
-This module defines the deterministic word-level aggregate MAC operations, their efficiency
-certificates, and completeness / `Primitives.AggregateMAC` bridges. Adaptive chosen-message
-security games, reductions to `PseudorandomFunction`, and attack boundaries live in
-`CslibFrontier.Crypto.Computational.AggregateMAC.Security`. No `references.bib` entry is added here
-and no section or theorem locators are cited (`locator not verified`).
+This module defines the deterministic word-level operations for the restricted fixed-width
+list-batch XOR aggregate MAC, their polynomial-time certificates, and bridges to
+`Primitives.AggregateMAC` and `prfMAC`. Restricted fixed-sender-count, signing-only adaptive
+security games, PRF reductions, and structural boundaries live in
+`CslibFrontier.Crypto.Computational.AggregateMAC.Security`. The full Katz–Lindell Definition 2 /
+Construction 1 / Theorem 1 setting (sets of distinct pairs, variable-length messages, arbitrary
+deterministic MACs, adaptive corruption, and polynomially varying sender counts) remains open.
 
 ## References
 
-* Jonathan Katz and Yehuda Lindell, *Aggregate Message Authentication Codes*, CT-RSA 2008.
+* Jonathan Katz and Yehuda Lindell, *Aggregate Message Authentication Codes*, CT-RSA 2008
+  (`https://www.cs.umd.edu/~jkatz/papers/aggregateMAC.pdf#page=5`, Definition 2 and
+  Construction 1 / Theorem 1), for the XOR aggregate-MAC construction. The fixed-width,
+  list-batch, PRF-based formulation here is a restricted variant of that construction.
 -/
 
 @[expose] public section
@@ -80,27 +99,46 @@ namespace Cslib.Crypto.AggregateMAC
 open Turing.MultiTapeTM
 open Cslib.Crypto.Primitives.AggregateMAC
 
-/-! ### Encodings -/
+/-! ### Domain records and encodings -/
 
-/-- Multi-tape encoding of a single-key message batch `List (List Bool)`. -/
-abbrev encAggBatch : List (List Bool) ↪ List Bool :=
-  encList encBits
+section EncRecords
 
-/-- Multi-tape encoding of a single-key forgery attempt `(batch, tag)`. -/
-abbrev encAggForgery : (List (List Bool) × List Bool) ↪ List Bool :=
-  encProd encAggBatch encBits
+variable {K α : Type}
 
-/-- Multi-tape encoding of a multi-key entry `(sender, msg) : Fin t × List Bool`. -/
-abbrev encMultiAggEntry (t : ℕ) : (Fin t × List Bool) ↪ List Bool :=
-  encProd (encFinEnum (Fin t)) encBits
+/-- Multi-tape encoding of `Primitives.AggregateMAC.Entry K (List Bool)` as the framed pair
+`(key, msg)`. -/
+enc_structure encAggEntry (encK : K ↪ List Bool) : Entry K (List Bool) where
+  key : encK, msg : encBits
 
-/-- Multi-tape encoding of a multi-key entry batch `List (Fin t × List Bool)`. -/
-abbrev encMultiAggBatch (t : ℕ) : List (Fin t × List Bool) ↪ List Bool :=
-  encList (encMultiAggEntry t)
+/-- Candidate aggregate-MAC forgery pairing a batch of entries with a combined tag word. -/
+structure AggMacForgery (α : Type) where
+  /-- Batch of entries authenticated by `tag`. -/
+  batch : List α
+  /-- Candidate aggregate tag word. -/
+  tag : List Bool
+  deriving DecidableEq
 
-/-- Multi-tape encoding of a multi-key forgery attempt `(batch, tag)`. -/
-abbrev encMultiAggForgery (t : ℕ) : (List (Fin t × List Bool) × List Bool) ↪ List Bool :=
-  encProd (encMultiAggBatch t) encBits
+/-- Multi-tape encoding of `AggMacForgery α` as the framed pair `(batch, tag)`, encoding `batch`
+with `encList encα` and `tag` with `encBits`. -/
+enc_structure encAggMacForgery (encα : α ↪ List Bool) : AggMacForgery α where
+  batch : (encList encα), tag : encBits
+
+end EncRecords
+
+/-- Multi-tape encoding of a single-key forgery attempt `AggMacForgery (List Bool)` as the framed
+pair `(batch, tag)`. -/
+abbrev encAggForgery : AggMacForgery (List Bool) ↪ List Bool :=
+  encAggMacForgery encBits
+
+/-- Multi-tape encoding of a `t`-sender entry `Entry (Fin t) (List Bool)` as the framed pair
+`(key, msg)` using `encFinEnum (Fin t)` for the sender index. -/
+abbrev encMultiAggEntry (t : ℕ) : Entry (Fin t) (List Bool) ↪ List Bool :=
+  encAggEntry (encFinEnum (Fin t))
+
+/-- Multi-tape encoding of a `t`-sender forgery attempt
+`AggMacForgery (Entry (Fin t) (List Bool))` as the framed pair `(batch, tag)`. -/
+abbrev encMultiAggForgery (t : ℕ) : AggMacForgery (Entry (Fin t) (List Bool)) ↪ List Bool :=
+  encAggMacForgery (encMultiAggEntry t)
 
 /-- Structured input record for verifying a single-key aggregate MAC (`aggMacVerifyWord`). -/
 structure AggVerifyInput where
@@ -108,14 +146,13 @@ structure AggVerifyInput where
   param : ℕ
   /-- Secret key word. -/
   key : List Bool
-  /-- Candidate message batch. -/
-  batch : List (List Bool)
-  /-- Candidate aggregate tag word. -/
-  tag : List Bool
+  /-- Candidate message batch and aggregate tag. -/
+  attempt : AggMacForgery (List Bool)
 
-/-- Multi-tape encoding of `AggVerifyInput` as `(param, key, batch, tag)`. -/
+/-- Multi-tape encoding of `AggVerifyInput` as the framed triple `(param, key, attempt)` with
+unary `param`. -/
 enc_structure encAggVerifyInput : AggVerifyInput where
-  param : encUnary, key : encBits, batch : encAggBatch, tag : encBits
+  param : encUnary, key : encBits, attempt : encAggForgery
 
 /-- Structured input record for verifying a `t`-key aggregate MAC (`aggMacMultiVerifyWord`). -/
 structure MultiAggVerifyInput (t : ℕ) where
@@ -123,77 +160,47 @@ structure MultiAggVerifyInput (t : ℕ) where
   param : ℕ
   /-- Concatenated `t * n`-bit sender keys. -/
   keys : List Bool
-  /-- Candidate `(sender, msg)` entry batch. -/
-  batch : List (Fin t × List Bool)
-  /-- Candidate aggregate tag word. -/
-  tag : List Bool
+  /-- Candidate `(sender, msg)` entry batch and aggregate tag. -/
+  attempt : AggMacForgery (Entry (Fin t) (List Bool))
 
-/-- Multi-tape encoding of `MultiAggVerifyInput t` as `(param, keys, batch, tag)`. -/
+/-- Multi-tape encoding of `MultiAggVerifyInput t` as the framed triple `(param, keys, attempt)`
+with unary `param`. -/
 enc_structure encMultiAggVerifyInput (t : ℕ) : MultiAggVerifyInput t where
-  param : encUnary, keys : encBits, batch : (encMultiAggBatch t), tag : encBits
+  param : encUnary, keys : encBits, attempt : (encMultiAggForgery t)
 
 /-! ### Word-level tagging, XOR aggregation, verification, and freshness -/
 
-/-- Compute an individual `n`-bit MAC tag for message `msg` under key `key` via `prfOracle`. -/
-def aggMacTagWord (family : List Bool → List Bool → List Bool) (n : ℕ)
-    (key msg : List Bool) : List Bool :=
-  prfOracle family n key msg
-
-/-- Aggregate a list of tag words by fixed-width `n`-bit XOR (`Cslib.BitString.listXor`),
-padding missing bits with `false` and truncating longer rows to `n` bits. -/
-def aggMacCombineWord (n : ℕ) (tags : List (List Bool)) : List Bool :=
-  Cslib.BitString.listXor n tags
-
-/-- Verify a single-key aggregate MAC `(batch, tag)` at width `n`: all messages must have length
-`n`, `tag` must have length `n`, and the XOR of individual tags must equal `tag`. -/
+/-- Verify a fixed-width single-key XOR aggregate MAC `attempt` at width `n`: all messages must
+have length `n`, `attempt.tag` must have length `n`, and the fixed-width XOR
+(`Cslib.BitString.listXor`) of individual `prfOracle` tags must equal `attempt.tag`. -/
 def aggMacVerifyWord (family : List Bool → List Bool → List Bool) (n : ℕ) (key : List Bool)
-    (batch : List (List Bool)) (tag : List Bool) : Bool :=
-  batch.all (fun msg => msg.length == n) && (tag.length == n) &&
-    (aggMacCombineWord n (batch.map (aggMacTagWord family n key)) == tag)
+    (attempt : AggMacForgery (List Bool)) : Bool :=
+  attempt.batch.all (fun msg => msg.length == n) && (attempt.tag.length == n) &&
+    (Cslib.BitString.listXor n (attempt.batch.map (prfOracle family n key)) == attempt.tag)
 
-/-- Compute an individual `n`-bit MAC tag for `(sender, msg)` using the `sender`-th `n`-bit block
-of `keys` (`Cslib.Crypto.keyBlock`). -/
+/-- Compute an individual `n`-bit MAC tag for `entry : Entry (Fin t) (List Bool)` using the
+`entry.key`-th `n`-bit block of `keys` (`Cslib.Crypto.keyBlock`) and `prfOracle`. -/
 def aggMacMultiTagWord (family : List Bool → List Bool → List Bool) {t : ℕ} (n : ℕ)
-    (keys : List Bool) (entry : Fin t × List Bool) : List Bool :=
-  aggMacTagWord family n (keyBlock n entry.1 keys) entry.2
+    (keys : List Bool) (entry : Entry (Fin t) (List Bool)) : List Bool :=
+  prfOracle family n (keyBlock n entry.key keys) entry.msg
 
-/-- Verify a multi-key aggregate MAC `(batch, tag)` at width `n`: all entry messages must have
-length `n`, `tag` must have length `n`, and the XOR of per-entry tags must equal `tag`. -/
+/-- Verify a fixed-width `t`-sender XOR aggregate MAC `attempt` at width `n`: all entry messages
+must have length `n`, `attempt.tag` must have length `n`, and the fixed-width XOR
+(`Cslib.BitString.listXor`) of per-entry tags must equal `attempt.tag`. -/
 def aggMacMultiVerifyWord (family : List Bool → List Bool → List Bool) {t : ℕ} (n : ℕ)
-    (keys : List Bool) (batch : List (Fin t × List Bool)) (tag : List Bool) : Bool :=
-  batch.all (fun e => e.2.length == n) && (tag.length == n) &&
-    (aggMacCombineWord n (batch.map (aggMacMultiTagWord family n keys)) == tag)
+    (keys : List Bool) (attempt : AggMacForgery (Entry (Fin t) (List Bool))) : Bool :=
+  attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+    (Cslib.BitString.listXor n (attempt.batch.map (aggMacMultiTagWord family n keys)) ==
+      attempt.tag)
 
-/-- Computable Katz–Lindell freshness predicate: `batch` contains at least one entry that was
-never queried (`e ∉ queried`) and appears an odd number of times in `batch`. -/
+/-- Computable list-batch odd-multiplicity freshness predicate: `batch` contains at least one
+entry that was never queried (`e ∉ queried`) and appears an odd number of times in `batch`.
+Unlike Katz–Lindell Definition 2 (which uses sets of distinct sender/message pairs), this
+predicate accepts list batches and rejects even-multiplicity cancellation of unqueried entries. -/
 def hasOddFreshEntry {α : Type} [DecidableEq α] (queried batch : List α) : Bool :=
   batch.any fun e => decide (e ∉ queried) && decide (batch.countP (fun x => decide (x = e)) % 2 = 1)
 
 /-! ### Polynomial-time certificates -/
-
-/-- `aggMacTagWord` is computable in deterministic polynomial time when `family` is. -/
-@[program_certificate]
-theorem computableInPolyTime_aggMacTagWord {γ : Type} {encIn : γ ↪ List Bool}
-    {family : List Bool → List Bool → List Bool}
-    (hfamily : ComputableInPolyTime
-      (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    {n : γ → ℕ} {key msg : γ → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hkey : ComputableInPolyTime key encIn encBits)
-    (hmsg : ComputableInPolyTime msg encIn encBits) :
-    ComputableInPolyTime (fun a => aggMacTagWord family (n a) (key a) (msg a)) encIn encBits :=
-  computableInPolyTime_prfOracle_comp hfamily hn hkey hmsg
-
-/-- `aggMacCombineWord` is computable in deterministic polynomial time. -/
-@[program_certificate]
-theorem computableInPolyTime_aggMacCombineWord {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {tags : γ → List (List Bool)}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (htags : ComputableInPolyTime tags encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => aggMacCombineWord (n a) (tags a)) encIn encBits := by
-  unfold aggMacCombineWord
-  exact ComputableInPolyTime.bitsXorWithInput hn htags
 
 /-- `aggMacVerifyWord` is computable in deterministic polynomial time when `family` is. -/
 @[program_certificate]
@@ -203,38 +210,21 @@ theorem computableInPolyTime_aggMacVerifyWord
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
-      (fun p : AggVerifyInput => aggMacVerifyWord family p.param p.key p.batch p.tag)
+      (fun p : AggVerifyInput => aggMacVerifyWord family p.param p.key p.attempt)
       encAggVerifyInput encBool := by
-  unfold aggMacVerifyWord aggMacCombineWord aggMacTagWord prfOracle
+  unfold aggMacVerifyWord
   have hall : ComputableInPolyTime
-      (fun p : AggVerifyInput => p.batch.all (fun msg => msg.length == p.param))
+      (fun p : AggVerifyInput => p.attempt.batch.all (fun msg => msg.length == p.param))
       encAggVerifyInput encBool := by
     apply ComputableInPolyTime.allWithInput (by fun_prop)
     fun_prop
   have htags : ComputableInPolyTime
-      (fun p : AggVerifyInput =>
-        p.batch.map (fun msg => if msg.length == p.param then family p.key msg else []))
+      (fun p : AggVerifyInput => p.attempt.batch.map (prfOracle family p.param p.key))
       encAggVerifyInput (encList encBits) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
-    have hf : ComputableInPolyTime
-        (fun q : AggVerifyInput × List Bool => family q.1.key q.2)
-        (encProd encAggVerifyInput encBits) encBits :=
-      hfamily.comp (g := fun q : AggVerifyInput × List Bool => (q.1.key, q.2)) (by fun_prop)
-    fun_prop
+    exact computableInPolyTime_prfOracle_comp hfamily (by fun_prop) (by fun_prop) (.snd _ _)
   have hxor := ComputableInPolyTime.bitsXorWithInput
     (width := fun p : AggVerifyInput => p.param) (by fun_prop) htags
-  have heq : (fun p : AggVerifyInput =>
-      p.batch.all (fun msg => msg.length == p.param) && (p.tag.length == p.param) &&
-        (Cslib.BitString.listXor p.param
-          (p.batch.map (fun msg => if msg.length = p.param then family p.key msg else [])) ==
-          p.tag)) =
-      (fun p : AggVerifyInput =>
-        p.batch.all (fun msg => msg.length == p.param) && (p.tag.length == p.param) &&
-          (Cslib.BitString.listXor p.param
-            (p.batch.map (fun msg => if msg.length == p.param then family p.key msg else [])) ==
-            p.tag)) := by
-    funext p; simp
-  rw [heq]
   fun_prop
 
 /-- `aggMacMultiTagWord` is computable in deterministic polynomial time when `family` is. -/
@@ -244,19 +234,21 @@ theorem computableInPolyTime_aggMacMultiTagWord {γ : Type} {encIn : γ ↪ List
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
-    {t : ℕ} {n : γ → ℕ} {keys : γ → List Bool} {entry : γ → Fin t × List Bool}
+    {t : ℕ} {n : γ → ℕ} {keys : γ → List Bool} {entry : γ → Entry (Fin t) (List Bool)}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hkeys : ComputableInPolyTime keys encIn encBits)
     (hentry : ComputableInPolyTime entry encIn (encMultiAggEntry t)) :
     ComputableInPolyTime
       (fun a => aggMacMultiTagWord family (n a) (keys a) (entry a)) encIn encBits := by
   unfold aggMacMultiTagWord
-  have hi : ComputableInPolyTime (fun a => ((entry a).1 : ℕ)) encIn encUnary :=
+  have hsender : ComputableInPolyTime (fun a => (entry a).key) encIn (encFinEnum (Fin t)) := by
+    fun_prop
+  have hi : ComputableInPolyTime (fun a => ((entry a).key : ℕ)) encIn encUnary :=
     (ComputableInPolyTime.of_finite (encIn := encFinEnum (Fin t)) (encOut := encUnary)
-      Fin.val).comp (hentry.fst')
-  have hkey : ComputableInPolyTime (fun a => keyBlock (n a) (entry a).1 (keys a)) encIn encBits :=
+      Fin.val).comp hsender
+  have hkey : ComputableInPolyTime (fun a => keyBlock (n a) (entry a).key (keys a)) encIn encBits :=
     (hkeys.bitsDropWithInput (hi.unary_mul' hn)).bitsTakeWithInput hn
-  exact computableInPolyTime_aggMacTagWord hfamily hn hkey hentry.snd'
+  exact computableInPolyTime_prfOracle_comp hfamily hn hkey (by fun_prop)
 
 /-- `aggMacMultiVerifyWord` is computable in deterministic polynomial time when `family` is. -/
 @[program_certificate]
@@ -267,17 +259,17 @@ theorem computableInPolyTime_aggMacMultiVerifyWord {t : ℕ}
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun p : MultiAggVerifyInput t =>
-        aggMacMultiVerifyWord family p.param p.keys p.batch p.tag)
+        aggMacMultiVerifyWord family p.param p.keys p.attempt)
       (encMultiAggVerifyInput t) encBool := by
-  unfold aggMacMultiVerifyWord aggMacCombineWord
+  unfold aggMacMultiVerifyWord
   have hall : ComputableInPolyTime
-      (fun p : MultiAggVerifyInput t => p.batch.all (fun e => e.2.length == p.param))
+      (fun p : MultiAggVerifyInput t => p.attempt.batch.all (fun e => e.msg.length == p.param))
       (encMultiAggVerifyInput t) encBool := by
     apply ComputableInPolyTime.allWithInput (by fun_prop)
     fun_prop
   have htags : ComputableInPolyTime
       (fun p : MultiAggVerifyInput t =>
-        p.batch.map (aggMacMultiTagWord family p.param p.keys))
+        p.attempt.batch.map (aggMacMultiTagWord family p.param p.keys))
       (encMultiAggVerifyInput t) (encList encBits) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     exact computableInPolyTime_aggMacMultiTagWord hfamily (by fun_prop) (by fun_prop) (.snd _ _)
@@ -311,11 +303,6 @@ theorem computableInPolyTime_hasOddFreshEntry {γ α : Type} [DecidableEq α]
 
 /-! ### Completeness and correspondence with `Primitives.AggregateMAC` -/
 
-/-- `aggMacCombineWord n tags` always produces an `n`-bit word. -/
-@[simp] theorem length_aggMacCombineWord (n : ℕ) (tags : List (List Bool)) :
-    (aggMacCombineWord n tags).length = n :=
-  Cslib.BitString.length_listXor n tags
-
 /-- Characterization of `hasOddFreshEntry` as existential unqueried odd multiplicity. -/
 theorem hasOddFreshEntry_iff {α : Type} [DecidableEq α] (queried batch : List α) :
     hasOddFreshEntry queried batch = true ↔
@@ -328,32 +315,17 @@ theorem hasOddFreshEntry_of_nodup {α : Type} [DecidableEq α] {queried batch : 
     (hnodup : batch.Nodup) {e : α} (he : e ∈ batch) (hfresh : e ∉ queried) :
     hasOddFreshEntry queried batch = true := by
   refine (hasOddFreshEntry_iff queried batch).mpr ⟨e, he, hfresh, ?_⟩
-  have hcount : ∀ {xs : List α}, xs.Nodup → e ∈ xs → xs.countP (fun x => decide (x = e)) = 1 := by
-    intro xs hnd hm
-    induction xs with
-    | nil => simp at hm
-    | cons y ys ih =>
-      rw [List.nodup_cons] at hnd
-      rcases List.mem_cons.mp hm with rfl | hys
-      · have hz : ys.countP (fun x => decide (x = e)) = 0 :=
-          List.countP_eq_zero.mpr fun z hz => by
-            simp only [decide_eq_true_eq]
-            exact fun hze => hnd.1 (hze ▸ hz)
-        rw [List.countP_cons]
-        simp [hz]
-      · have hne : ¬ (y = e) := fun hye => hnd.1 (hye ▸ hys)
-        rw [List.countP_cons, ih hnd.2 hys]
-        simp [hne]
-  rw [hcount hnodup he]
+  have hcount : batch.countP (fun x => decide (x = e)) = 1 := by
+    simpa only [List.count_eq_countP, beq_eq_decide] using List.count_eq_one_of_mem hnodup he
+  rw [hcount]
 
-/-- Combining finite `n`-bit tags via `aggMacCombineWord` computes `Primitives.AggregateMAC.aggMac`
-over `BitString n`. -/
-theorem aggMacCombineWord_eq_ofFn_aggMac {K : Type} {n m : ℕ}
-    (eval : K × BitString n → BitString n) (entries : Fin m → K × BitString n) :
-    aggMacCombineWord n (List.ofFn fun i => List.ofFn (eval (entries i))) =
-      List.ofFn (aggMac (fun e : Entry K (BitString n) => eval (e.key, e.msg))
-        fun i => ⟨(entries i).1, (entries i).2⟩) := by
-  unfold aggMacCombineWord aggMac
+/-- Combining finite `n`-bit tags via `Cslib.BitString.listXor` computes
+`Primitives.AggregateMAC.aggMac` over `BitString n`. -/
+theorem listXor_eq_ofFn_aggMac {K : Type} {n m : ℕ}
+    (eval : Entry K (BitString n) → BitString n) (entries : Fin m → Entry K (BitString n)) :
+    Cslib.BitString.listXor n (List.ofFn fun i => List.ofFn (eval (entries i))) =
+      List.ofFn (aggMac eval entries) := by
+  unfold aggMac
   simpa only [BitString.ofList_ofFn] using
     Cslib.BitString.listXor_eq_ofFn_sum n fun i => List.ofFn (eval (entries i))
 
@@ -363,40 +335,45 @@ theorem aggMacMultiVerifyWord_eq_aggVerify
     {family : List Bool → List Bool → List Bool} {t n : ℕ} {keys : List Bool}
     (hkeys : keys.length = t * n)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {batch : List (Fin t × List Bool)} (hbatch : ∀ e ∈ batch, e.2.length = n)
-    {tag : List Bool} (htag : tag.length = n) :
-    aggMacMultiVerifyWord family n keys batch tag = true ↔
+    {attempt : AggMacForgery (Entry (Fin t) (List Bool))}
+    (hbatch : ∀ e ∈ attempt.batch, e.msg.length = n) (htag : attempt.tag.length = n) :
+    aggMacMultiVerifyWord family n keys attempt = true ↔
       aggVerify
         (fun e : Entry (Fin t) (BitString n) =>
           PRF.atLevel family n (BitString.ofList n (keyBlock n e.key keys)) e.msg)
-        (fun i : Fin batch.length => ⟨batch[i].1, BitString.ofList n batch[i].2⟩)
-        (BitString.ofList n tag) := by
-  have hall : batch.all (fun e => e.2.length == n) = true :=
+        (fun i : Fin attempt.batch.length =>
+          ⟨attempt.batch[i].key, BitString.ofList n attempt.batch[i].msg⟩)
+        (BitString.ofList n attempt.tag) := by
+  have hall : attempt.batch.all (fun e => e.msg.length == n) = true :=
     List.all_eq_true.mpr fun e he => beq_iff_eq.mpr (hbatch e he)
-  have htagb : (tag.length == n) = true := beq_iff_eq.mpr htag
-  have hitem (x : Fin batch.length) :
-      aggMacMultiTagWord family n keys batch[x] =
-        List.ofFn (PRF.atLevel family n (BitString.ofList n (keyBlock n batch[x].1 keys))
-          (BitString.ofList n batch[x].2)) := by
-    have hm := hbatch batch[x] (List.getElem_mem x.isLt)
-    have hkl : (keyBlock n batch[x].1 keys).length = n := length_keyBlock hkeys batch[x].1.isLt
-    have hfl : (family (keyBlock n batch[x].1 keys) batch[x].2).length = n := by
+  have htagb : (attempt.tag.length == n) = true := beq_iff_eq.mpr htag
+  have hitem (x : Fin attempt.batch.length) :
+      aggMacMultiTagWord family n keys attempt.batch[x] =
+        List.ofFn (PRF.atLevel family n
+          (BitString.ofList n (keyBlock n attempt.batch[x].key keys))
+          (BitString.ofList n attempt.batch[x].msg)) := by
+    have hm := hbatch attempt.batch[x] (List.getElem_mem x.isLt)
+    have hkl : (keyBlock n attempt.batch[x].key keys).length = n :=
+      length_keyBlock hkeys attempt.batch[x].key.isLt
+    have hfl : (family (keyBlock n attempt.batch[x].key keys) attempt.batch[x].msg).length = n := by
       simpa only [hkl] using hlen _ _ (hm.trans hkl.symm)
-    dsimp only [aggMacMultiTagWord, aggMacTagWord, prfOracle, PRF.atLevel]
+    dsimp only [aggMacMultiTagWord, prfOracle, PRF.atLevel]
     rw [ite_eq_left hm, BitString.ofFn_ofList hkl, BitString.ofFn_ofList hm,
       BitString.ofFn_ofList hfl]
-  have hmap : batch.map (aggMacMultiTagWord family n keys) =
-      List.ofFn fun i : Fin batch.length =>
-        List.ofFn (PRF.atLevel family n (BitString.ofList n (keyBlock n batch[i].1 keys))
-          (BitString.ofList n batch[i].2)) := by
+  have hmap : attempt.batch.map (aggMacMultiTagWord family n keys) =
+      List.ofFn fun i : Fin attempt.batch.length =>
+        List.ofFn (PRF.atLevel family n
+          (BitString.ofList n (keyBlock n attempt.batch[i].key keys))
+          (BitString.ofList n attempt.batch[i].msg)) := by
     apply List.ext_getElem (by simp)
     intro i hi₁ hi₂
     simpa [List.getElem_map, List.getElem_ofFn] using hitem ⟨i, by simpa using hi₁⟩
   simp only [aggMacMultiVerifyWord, hall, htagb, Bool.true_and, beq_iff_eq, hmap]
-  rw [aggMacCombineWord_eq_ofFn_aggMac
-    (eval := fun p : Fin t × BitString n =>
-      PRF.atLevel family n (BitString.ofList n (keyBlock n p.1 keys)) p.2)
-    (entries := fun i : Fin batch.length => (batch[i].1, BitString.ofList n batch[i].2))]
+  rw [listXor_eq_ofFn_aggMac
+    (eval := fun e : Entry (Fin t) (BitString n) =>
+      PRF.atLevel family n (BitString.ofList n (keyBlock n e.key keys)) e.msg)
+    (entries := fun i : Fin attempt.batch.length =>
+      ⟨attempt.batch[i].key, BitString.ofList n attempt.batch[i].msg⟩)]
   refine ⟨fun h => ?_, fun h => ?_⟩
   · have h' := congrArg (BitString.ofList n) h
     rw [BitString.ofList_ofFn] at h'
@@ -408,19 +385,19 @@ theorem aggMacMultiVerifyWord_eq_aggVerify
 (`aggVerify_sum_of_valid` word counterpart). -/
 theorem aggMacVerifyWord_combine_tags {family : List Bool → List Bool → List Bool} {n : ℕ}
     {key : List Bool} {batch : List (List Bool)} (hbatch : ∀ msg ∈ batch, msg.length = n)
-    {tags : List (List Bool)} (htags : tags = batch.map (aggMacTagWord family n key)) :
-    aggMacVerifyWord family n key batch (aggMacCombineWord n tags) = true := by
+    {tags : List (List Bool)} (htags : tags = batch.map (prfOracle family n key)) :
+    aggMacVerifyWord family n key ⟨batch, Cslib.BitString.listXor n tags⟩ = true := by
   have hall : batch.all (fun msg => msg.length == n) = true :=
     List.all_eq_true.mpr fun m hm => beq_iff_eq.mpr (hbatch m hm)
   simp [aggMacVerifyWord, hall, htags]
 
 /-- Combining valid individual multi-key tags passes `aggMacMultiVerifyWord`. -/
 theorem aggMacMultiVerifyWord_combine_tags {family : List Bool → List Bool → List Bool} {t n : ℕ}
-    {keys : List Bool} {batch : List (Fin t × List Bool)}
-    (hbatch : ∀ e ∈ batch, e.2.length = n)
+    {keys : List Bool} {batch : List (Entry (Fin t) (List Bool))}
+    (hbatch : ∀ e ∈ batch, e.msg.length = n)
     {tags : List (List Bool)} (htags : tags = batch.map (aggMacMultiTagWord family n keys)) :
-    aggMacMultiVerifyWord family n keys batch (aggMacCombineWord n tags) = true := by
-  have hall : batch.all (fun e => e.2.length == n) = true :=
+    aggMacMultiVerifyWord family n keys ⟨batch, Cslib.BitString.listXor n tags⟩ = true := by
+  have hall : batch.all (fun e => e.msg.length == n) = true :=
     List.all_eq_true.mpr fun e he => beq_iff_eq.mpr (hbatch e he)
   simp [aggMacMultiVerifyWord, hall, htags]
 
@@ -432,11 +409,11 @@ theorem aggMacVerifyWord_singleton {family : List Bool → List Bool → List Bo
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     {n : ℕ} {key msg tag : List Bool} (hkey : key.length = n) (hmsg : msg.length = n)
     (htag : tag.length = n) :
-    aggMacVerifyWord family n key [msg] tag = (prfMAC family hpoly).verify key msg tag := by
+    aggMacVerifyWord family n key ⟨[msg], tag⟩ = (prfMAC family hpoly).verify key msg tag := by
   have hfl : (family key msg).length = n := by
     simpa only [hkey] using hlen key msg (hmsg.trans hkey.symm)
-  have hxor : aggMacCombineWord n [aggMacTagWord family n key msg] = family key msg := by
-    simp only [aggMacCombineWord, aggMacTagWord, prfOracle, hmsg, ↓reduceIte]
+  have hxor : Cslib.BitString.listXor n [prfOracle family n key msg] = family key msg := by
+    simp only [prfOracle, hmsg, ↓reduceIte]
     have h1 : [family key msg] = List.ofFn (fun _ : Fin 1 => family key msg) := rfl
     rw [h1, Cslib.BitString.listXor_eq_ofFn_sum]
     simpa only [Fin.sum_univ_one] using BitString.ofFn_ofList hfl
