@@ -129,7 +129,7 @@ theorem senderClosedProgram_isPPT {Output : Type}
       (encProd (encFinEnum (Fin 4 → Bool)) stateEncoding) (fun p => choose p.1 p.2))
     (hreceive : ComputableInPolyTime (fun st => receive st ()) stateEncoding stateEncoding)
     (hfinish : IsPPTOn (encProd encUnary stateEncoding)
-      (encProd (encOption (encProd encBool encOpeningPairs)) outputEncoding)
+      (encProd (encSilentOption (encProd encBool encOpeningPairs)) outputEncoding)
       (fun p => finish p.1 p.2))
     (growth : ℕ)
     (hgrowth : ∀ k st t middle, (t, middle) ∈ (ProbComp.eval (choose k st)).support →

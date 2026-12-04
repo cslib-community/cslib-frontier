@@ -295,8 +295,9 @@ private theorem predecessor_volume
       apply le_trans _ (minTrivalentVolume_le _ S hS.trivalent hST)
       change 2 ^ h ≤ μ ℓ j
       exact_mod_cast (show (2 ^ h : ℕ) ≤ (μ ℓ j : ℝ) by rw [← hx hℓ hj]; exact hmin)
+    have hvol : S.volume ≤ 3 * P.volume := hsv.trans (by dsimp [OpenBitNetwork.volume]; lia)
     have upper : S.volume ≤ (2 ^ h) ^ 4 := by
-      apply hsv.trans
+      apply hvol.trans
       rw [hpv]
       have he : 3 * (μ ℓ j : ℝ) ≤ ((2 ^ h) ^ 4 : ℕ) := by
         rw [← hx hℓ hj]
@@ -325,7 +326,7 @@ private theorem predecessor_volume
     simp only [Fintype.card_prod, Fintype.card_fin] at hqv
     have hs : (S.volume : ℝ) ≤ 3 * ((j * ℓ : ℕ) : ℝ) * x ℓ j := by
       rw [mul_assoc, hx hℓ hj, ← hpv]
-      exact_mod_cast hsv
+      exact_mod_cast hvol
     have he := amortize (show 0 < (h : ℝ) ^ a by positivity)
       (show 0 < ((j * ℓ : ℕ) : ℝ) by positivity) (show 0 < (d : ℝ) by positivity)
       (show 0 ≤ ((t * (3 * 2 ^ h * h) : ℕ) : ℝ) by positivity)

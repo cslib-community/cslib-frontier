@@ -166,21 +166,21 @@ theorem resume_inSpace : ComputableInSpace
 
 /-- A call is requested only while a coordinate remains. -/
 theorem request_inSpace : ComputableInSpace (request (k := k) (Q := Q)) encCaller
-    (encOption Interpolation.encState) (fun a => (encCaller a).length) := by
+    (encSilentOption Interpolation.encState) (fun a => (encCaller a).length) := by
   have hparams := fst encParams (encProd encNat (encList encNat))
   have hcount := hparams.snd'
   have hchunk := (snd encParams (encProd encNat (encList encNat))).fst'
   have hSome : ComputableInSpace (fun q => some (start (k := k) (Q := Q) q))
-      encCaller (encOption (Interpolation.encState (k := k) (Q := Q)))
+      encCaller (encSilentOption (Interpolation.encState (k := k) (Q := Q)))
       (fun a => (encCaller a).length) :=
     budget_comp_linear (f := start (k := k) (Q := Q)) (g := Option.some)
       (encIn := encCaller) (encB := Interpolation.encState (k := k) (Q := Q))
-      (encC := encOption (Interpolation.encState (k := k) (Q := Q)))
+      (encC := encSilentOption (Interpolation.encState (k := k) (Q := Q)))
       (of_inO (ComputableInDegree.optionSome
         (enc₁ := Interpolation.encState (k := k) (Q := Q))).inO_one)
       (start_inSpace (k := k) (Q := Q))
   refine (budget_ite (budget_natLt hchunk hcount) hSome
-    (budget_const (encB := encOption Interpolation.encState) none)).of_enc_eq ?_
+    (budget_const (encB := encSilentOption Interpolation.encState) none)).of_enc_eq ?_
   rintro ⟨⟨params, count⟩, chunk, values⟩
   by_cases h : chunk < count <;> simp [request, h]
 
@@ -201,13 +201,13 @@ private theorem caller_query_inSpace : ComputableInSpace caller.query encCaller 
     (fun a => (encCaller a).length) := budget_const 0
 
 private theorem caller_next_inSpace : ComputableInSpace caller.next
-    (encProd encCaller (encOption encBool)) encCaller
-    (fun a => (encProd encCaller (encOption encBool) a).length) :=
-  fst encCaller (encOption encBool)
+    (encProd encCaller (encSilentOption encBool)) encCaller
+    (fun a => (encProd encCaller (encSilentOption encBool) a).length) :=
+  fst encCaller (encSilentOption encBool)
 
 private theorem caller_emit_inSpace : ComputableInSpace caller.emit
-    (encProd encCaller (encOption encBool)) encBits
-    (fun a => (encProd encCaller (encOption encBool) a).length) := budget_const []
+    (encProd encCaller (encSilentOption encBool)) encBits
+    (fun a => (encProd encCaller (encSilentOption encBool) a).length) := budget_const []
 
 private theorem caller_halted_inSpace : ComputableInSpace caller.halted encCaller encBool
     (fun a => (encCaller a).length) := by
@@ -234,8 +234,8 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One transition either enters a coordinate call, advances it, or appends its returned value. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   QueryMachine.withCalls_next_inSpace caller (Interpolation.machine M e) request resume
     encCaller Interpolation.encState caller_next_inSpace
     (Interpolation.machine_next_inSpace M e) (Interpolation.machine_halted_inSpace M e)
@@ -243,8 +243,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Calls and returns do not retain output streams. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   QueryMachine.withCalls_emit_inSpace caller (Interpolation.machine M e) request resume
     encCaller Interpolation.encState caller_emit_inSpace request_inSpace
 

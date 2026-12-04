@@ -102,7 +102,7 @@ def routeToTypedQuery (d : F.Desc) {m : ℕ} :
   | .decaps, c =>
     match F.decode d c with
     | some C =>
-      (fun r => encOption encBits (r.map List.ofFn)) <$> OracleComp.query
+      (fun r => encSilentOption encBits (r.map List.ofFn)) <$> OracleComp.query
         (spec := PrimeOrderGroupFamily.DHKEMSpec (F.Carrier d) (BitString m)) (.decaps C)
     | none => pure []
 
@@ -202,14 +202,14 @@ private theorem interpret_routeToTypedQuery_dhKEMAnswer (d : F.Desc) {m : ℕ}
     | none =>
       have hne : w ≠ F.encode d (y • F.generator d) := by
         rintro rfl; simp [F.decode_encode] at hdec
-      simp [hne, dhKEMDecapsWord, hdec, encOption]
+      simp [hne, dhKEMDecapsWord, hdec, encSilentOption]
     | some C =>
       have hw : w = F.encode d C := F.encode_eq_of_decode_eq_some hdec
       subst hw
       by_cases hc : C = y • F.generator d
       · subst hc
         simp [OracleComp.interpret_map, OracleComp.interpret_query,
-          PrimeOrderGroupFamily.dhKEMAnswer, encOption]
+          PrimeOrderGroupFamily.dhKEMAnswer, encSilentOption]
       · have hwne : F.encode d C ≠ F.encode d (y • F.generator d) :=
           fun h => hc (F.encode_injective d h)
         simp [hc, hwne, OracleComp.interpret_map, OracleComp.interpret_query,
@@ -333,7 +333,7 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
         OracleComp.run_interpret_query, PMF.monad_map_eq_map, PMF.map_comp,
         PrimeOrderGroupFamily.lowerHandler, F.toPrimeOrderGroupFamily.runDDH_simHandler_decaps]
       by_cases hc : C = cStar
-      · subst hc; simp [encOption]
+      · subst hc; simp [encSilentOption]
       · simp only [hc, ↓reduceIte, ProbOracleComp.run_map, ProbComp.eval_map, simLookupWord,
           ProbOracleComp.run_bind, ProbComp.eval_bind]
         have hsel (e) : ProbComp.eval

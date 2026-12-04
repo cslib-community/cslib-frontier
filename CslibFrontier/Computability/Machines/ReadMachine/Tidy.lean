@@ -116,7 +116,7 @@ variable {σ : Type} {m : ReadMachine σ} {encS : σ ↪ List Bool} {T S : σ �
 
 /-- The input of a step of the simulating machine. -/
 abbrev encStepIn (encS : σ ↪ List Bool) : (σ × ℕ) × Option Bool ↪ List Bool :=
-  encProd (encProd encS encNat) (encOption encBool)
+  encProd (encProd encS encNat) (encSilentOption encBool)
 
 /-- The length of the input of a step. -/
 abbrev inLen (encS : σ ↪ List Bool) (p : (σ × ℕ) × Option Bool) : ℕ := (encStepIn encS p).length
@@ -148,13 +148,13 @@ theorem budget_proj :
     ComputableInO (fun p : (σ × ℕ) × Option Bool => p.1.2) (encStepIn encS) encNat
       (timeB encS T S) (spaceB encS S) ∧
     ComputableInO (fun p : (σ × ℕ) × Option Bool => p.2) (encStepIn encS)
-      (encOption encBool) (timeB encS T S) (spaceB encS S) := by
-  have h₁ := fst (encProd encS encNat) (encOption encBool)
+      (encSilentOption encBool) (timeB encS T S) (spaceB encS S) := by
+  have h₁ := fst (encProd encS encNat) (encSilentOption encBool)
   refine ⟨(fst' h₁).weaken (.of_le inLen_le_timeB)
       (.of_le inLen_le_spaceB),
     (snd' h₁).weaken (.of_le inLen_le_timeB)
       (.of_le inLen_le_spaceB),
-    (snd (encProd encS encNat) (encOption encBool)).weaken
+    (snd (encProd encS encNat) (encSilentOption encBool)).weaken
       (.of_le inLen_le_timeB) (.of_le inLen_le_spaceB)⟩
 
 /-- The time of a comparison with the head position is within the time budget. -/
@@ -216,7 +216,7 @@ theorem inLen_le (p : (σ × ℕ) × Option Bool) :
 /-- **The simulating step machine has a resource certificate**, if the halting test, address and
 step have plain resource certificates with the given state bounds. -/
 theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS encBool T S)
-    (haddr : ComputableInO m.addr encS (encOption encNat) T S)
+    (haddr : ComputableInO m.addr encS (encSilentOption encNat) T S)
     (hstep : ComputableInO (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
       (encProd encS encBits) (fun p => T p.1) fun p => S p.1) :
     (m.toStepMachine).ResourceCertificate (encProd encS encNat)
@@ -245,8 +245,8 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
       simp [spaceB]
     have hA := budget_comp haddr hq hT hS
     have hisNone : ComputableInO (fun o : Option ℕ => o.isNone)
-        (encOption encNat) encBool (fun o => (encOption encNat o).length)
-        (fun o => (encOption encNat o).length) := by
+        (encSilentOption encNat) encBool (fun o => (encSilentOption encNat o).length)
+        (fun o => (encSilentOption encNat o).length) := by
       refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
         Bool.not).inO_one.comp_linear (ComputableInDegree.isSome encNat).inO_one).of_enc_eq
           (g := fun o : Option ℕ => o.isNone) fun o => ?_
@@ -302,7 +302,7 @@ test, address and step are computable within the space bound `S` of the states. 
 collects the time bounds of the three certificates. -/
 theorem exists_toStepMachine_resourceCertificate
     (hhalt : ComputableInSpace m.halt encS encBool S)
-    (haddr : ComputableInSpace m.addr encS (encOption encNat) S)
+    (haddr : ComputableInSpace m.addr encS (encSilentOption encNat) S)
     (hstep : ComputableInSpace (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
       (encProd encS encBits) fun p => S p.1) :
     ∃ T, (m.toStepMachine).ResourceCertificate (encProd encS encNat)

@@ -91,7 +91,7 @@ private theorem checksumDecrypt_polyTime (E : SymmetricCipher)
       (fun a : ℕ × List Bool × List Bool =>
         (E.decrypt (a.1 + csLen a.1) a.2.1 a.2.2).elim none fun p =>
           if p.drop a.1 == checksum (p.take a.1) then some (p.take a.1) else none)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   let input := encProd encUnary (encProd encBits encBits)
   have hp := ComputableInPolyTime.id' (encIn := input)
   have hdec := E.decrypt_polyTime.comp

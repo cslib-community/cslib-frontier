@@ -23,12 +23,48 @@ Sender `0 : Fin 2` submits `AEInput.send m` (admitted when `validMsg κ m = true
 empty) and receives `none`; receiver `1 : Fin 2` submits `AEInput.poll` to pop and clear the single
 ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
 
-## Modeling choices and exact semantics
+## Functionality box (textbook style)
 
-* **Single pending send slot and single overwritable receive slot (not a queue)**: at most one
-  pending send (`pending0`) is held at a time; new sends while `pending0.isSome` or with
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fae (validMsg : N -> List Bool -> Bool)                             |
+|   Special case: faeFixedLen enforces m.length == kappa.                                 |
+| Parties: 0 (sender), 1 (receiver) (pre-shared symmetric key in the real protocol).      |
+| Init:    secParam := kappa, anyCorrupt := C.Nonempty,                                   |
+|          pending0 := none, ready1 := none, table := [].                                 |
++-----------------------------------------------------------------------------------------+
+| Party 0 (sender) -- AEState.input 0:                                                    |
+|   send m: if pending0 = none and validMsg kappa m = true,                               |
+|             set pending0 := some m; else no-op.  Return none.                           |
+|   poll:   no-op returning none.                                                         |
+| Party 1 (receiver) -- AEState.input 1:                                                  |
+|   poll:   CONSUMING read of ready1:                                                     |
+|             if ready1 = some r, clear ready1 := none and return                         |
+|               some (.received (r.resolve table))                                        |
+|               (table.lookup c for .tableRef c; m? for .plaintext m?);                   |
+|             if ready1 = none, return none.                                              |
+|   send _: no-op returning none.                                                         |
++-----------------------------------------------------------------------------------------+
+| Backdoor -- AEState.backdoor:                                                           |
+|   readPendingSend: return pendingSend (pending0.map fun m =>                            |
+|       if anyCorrupt then .plaintext m else .leakage m.length).                          |
+|   deliverSend c:   if pending0 = some m, clear pending0; if !anyCorrupt, insert (c, m)  |
+|       into table via insertTableIfAbsent (first-write-wins).  Return ack.               |
+|   deliverRecv c m?: overwrite ready1 := some (                                          |
+|       if anyCorrupt then .plaintext (m?.filter (validMsg kappa))                        |
+|       else .tableRef c).  Return ack.  [table lookup deferred until party 1 polls.]     |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* **Single pending send slot and single overwritable, consuming receive slot (not a queue)**: at
+  most one pending send (`pending0`) is held at a time; new sends while `pending0.isSome` or with
   `validMsg κ m = false` are ignored. Likewise `ready1` holds at most one delivered item: a second
-  `deliverRecv` overwrites an unpolled slot, and `poll` consumes and clears `ready1`.
+  `deliverRecv` overwrites an unpolled slot, and unlike `fauth`/`fsmt`/`fsig`/`fpke`, party `1`'s
+  `poll` **consumes and clears** `ready1`.
 * **Plaintext domain and length leakage**: `fae validMsg` accepts an arbitrary validity predicate
   `validMsg : ℕ → List Bool → Bool`; if `validMsg` inspects message contents beyond length, even
   equal-length candidates can be distinguished by whether they are admitted. For *admitted*
@@ -51,7 +87,23 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
   `deliverRecv c m?` filters `m?` through `validMsg s.secParam`
   (`AEReady1.plaintext (m?.filter (validMsg s.secParam))`), enforcing the `validMsg` plaintext
   invariant under both honest and corrupted executions (closing both `C = {0}` invalid-length
-  injection and `C = {1}` unbounded payload echo).
+  injection and `C = {1}` unbounded payload echo). Delivery is adversary-scheduled (no built-in
+  liveness).
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about `fae`
+or `faeFixedLen` (such as state-transition or typed execution lemmas) depend only on
+`AEReady1.resolve`, `AEState.input`, `AEState.backdoor`, `fae`, and `insertTableIfAbsent`
+(`FirstWriteTable.lean`) below. Functionality-level strict-PPT statements (such as `fae_isPPT`)
+additionally depend on `aePartyPort` and `aeBackPort`, while `aeIdealNetPort` enters when the
+backdoor is combined with corruption routing (for example in `aeSim_isPPT` and `aeTargetProfile`).
+Computational realization theorems in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean` additionally depend on
+`aeSourceProfile` and `aeTargetProfile`, together with each theorem's hardness premise:
+`emulatesOn_aeProtocol` assumes `SymmetricCipher.RealIdealAE`, whereas
+`emulatesOn_prfEncryptThenMAC` assumes `PseudorandomFunction` (deriving `RealIdealAE` inside its
+proof).
 
 ## Main definitions
 
@@ -69,6 +121,14 @@ ready slot (`some (.received (some m))`, `some (.received none)`, or `none`).
   `Cslib.Crypto.Protocols.UC.aeNetPort`, `Cslib.Crypto.Protocols.UC.aeRealNetPort`,
   `Cslib.Crypto.Protocols.UC.aeBackPort`, `Cslib.Crypto.Protocols.UC.aeIdealNetPort`: total
   polynomial-time binary word ports.
+
+## References
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC delayed-output conventions.
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020]: §5.2.1,
+  Definition 5.4 (authenticated encryption).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023]: authenticated
+  encryption security notions.
 -/
 
 @[expose] public section
@@ -216,11 +276,11 @@ dec_inductive encAEInput decAEInput aeInputEquiv : AEInput where
   | send : Decoder.bits
   | poll
 
-/-- Wire encoding of `AEOutput` via `encOption encBits`: `[]` for `received none`, and tag bit
+/-- Wire encoding of `AEOutput` via `encSilentOption encBits`: `[]` for `received none`, and tag bit
 `true` followed by raw bits `m` for `received (some m)`. -/
 abbrev encAEOutput : AEOutput ↪ List Bool :=
-  ⟨fun | .received m? => encOption encBits m?, fun a b h => by
-    cases a; cases b; exact congrArg AEOutput.received ((encOption encBits).injective h)⟩
+  ⟨fun | .received m? => encSilentOption encBits m?, fun a b h => by
+    cases a; cases b; exact congrArg AEOutput.received ((encSilentOption encBits).injective h)⟩
 
 /-- Wire encoding of `AENetQ` via right-nested `encSum`: `[false]` for `deliverSend`, tag bits
 `true :: false` followed by raw bits `c` for `deliverRecv c`, and `[true, true]` for `getKey`. -/
@@ -238,16 +298,16 @@ dec_inductive encAEBackPending decAEBackPending aeBackPendingEquiv : AEBackPendi
 
 /-- Wire encoding of `AEBackQ` via right-nested `encSum`: `[false]` for `readPendingSend`,
 `true :: false :: c` for `deliverSend c`, and `true :: true` followed by
-`encProd encBits (encOption encBits) (c, m?)` (framing `c` before unframed `m?`) for
+`encProd encBits (encSilentOption encBits) (c, m?)` (framing `c` before unframed `m?`) for
 `deliverRecv c m?`. -/
 dec_inductive encAEBackQ decAEBackQ aeBackQEquiv : AEBackQ where
   | readPendingSend
   | deliverSend : Decoder.bits
   | deliverRecv : Decoder.bits, (Decoder.option Decoder.bits)
 
-/-- Wire encoding of `AEBackR` via `encSum (encOption encAEBackPending) encUnit`: tag bit `false`
-followed by `encOption encAEBackPending p` (`[]` for `none`, `true :: encAEBackPending x` for
-`some x`) for `pendingSend p`, and `[true]` for `ack`. -/
+/-- Wire encoding of `AEBackR` via `encSum (encSilentOption encAEBackPending) encUnit`: tag bit
+`false` followed by `encSilentOption encAEBackPending p` (`[]` for `none`,
+`true :: encAEBackPending x` for `some x`) for `pendingSend p`, and `[true]` for `ack`. -/
 dec_inductive encAEBackR decAEBackR aeBackREquiv : AEBackR where
   | pendingSend : (Decoder.option decAEBackPending)
   | ack
