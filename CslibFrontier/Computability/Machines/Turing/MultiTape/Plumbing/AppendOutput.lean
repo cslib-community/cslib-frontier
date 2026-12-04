@@ -131,7 +131,7 @@ theorem TransformsWordsAt.appendOutput {tm : MultiTapeTM k Symbol State} {x e : 
 
 /-- Run a zero-work-tape computation on the word at `e 0`. Append its output to `e 2`,
 using a blank tape at `e 1` as the start marker. The selected heads start and finish at zero. -/
-noncomputable def appendWorkWord (tm : MultiTapeTM 0 Symbol State) (mark : Symbol)
+private noncomputable def appendWorkWord (tm : MultiTapeTM 0 Symbol State) (mark : Symbol)
     (e : Fin 3 ↪ Fin k) :=
   ((tm.inputFromWord mark).freezeInput.appendOutput).extendTapes e
 
