@@ -29,11 +29,11 @@ All ports share the reference impedance `z0 ≠ 0`. With port voltages `V` and p
 (each current flowing into its port), the incident and reflected waves are `a = V + z0 I` and
 `b = V - z0 I`, and `S` describes the port behaviour `b = S a`
 (`Cslib.Electrical.SatisfiesScattering`). For real `z0 > 0`, `a` and `b` are twice the voltage
-waves `(V + z0 I) / 2` and `(V - z0 I) / 2` of Pozar's (4.58) and `2 sqrt z0` times his power
-waves (4.60), so all three give the same `S`. For complex `z0` they are not power waves, whose
-reflected wave uses `conj z0`. Since `(a, b)` and `(V, I)` determine each other when
-`2 z0 ≠ 0`, a port behaviour has at most one scattering matrix
-(`Cslib.Electrical.scattering_ext`). Every conversion below is proved by showing that two
+waves `(V + z0 I) / 2` and `(V - z0 I) / 2` of [Pozar 2012, (4.58)][Pozar2012] and `2 sqrt z0`
+times his power waves [Pozar 2012, (4.60)][Pozar2012], so all three give the same `S`. For
+complex `z0` they are not power waves, whose reflected wave uses `conj z0`. Since `(a, b)` and
+`(V, I)` determine each other when `2 z0 ≠ 0`, a port behaviour has at most one scattering
+matrix (`Cslib.Electrical.scattering_ext`). Every conversion below is proved by showing that two
 descriptions relate the same voltages and currents, not just by an algebraic identity.
 
 ## Impedance and admittance
@@ -102,10 +102,11 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 ## References
 
-The impedance and `ABCD` conversions are the standard ones: D. M. Pozar, *Microwave Engineering*,
-4th ed., Wiley, 2012, (4.45) and (4.47) on p. 181 (with the port impedances normalized to `1`),
-(4.69) and (4.71) on p. 189, and Table 4.2 on p. 192, which also lists the two-port case of the
-admittance form and gives `toABCD` and `ofABCD` entry by entry. The terminated two-port is his
+The impedance and `ABCD` conversions are the standard ones:
+[D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012][Pozar2012], (4.45) and (4.47) on
+p. 181 (with the port impedances normalized to `1`), (4.69) and (4.71) on p. 189, and Table 4.2
+on p. 192, which also lists the two-port case of the admittance form and gives `toABCD` and
+`ofABCD` entry by entry. The terminated two-port is his
 Example 4.7 (p. 197) and (12.3a) (p. 560). Pozar does not treat the transfer (`T`) parameters,
 the star product or de-embedding by a Möbius inverse; the `T` conversions and the
 de-embedding are proved here.
