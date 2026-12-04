@@ -16,8 +16,8 @@ public import Mathlib.GroupTheory.Perm.Fin
 /-!
 # Naor–Shamir Visual Cryptography
 
-This module formalizes intermediate steps toward Moni Naor and Adi Shamir's `(k, n)` visual secret
-sharing schemes ([NaorShamir1994], 14-page author's copy: Definition 2.1, §3, and §4.2), where
+This module formalizes Moni Naor and Adi Shamir's `(2, n)` and `(k, k)` visual secret sharing
+constructions ([NaorShamir1994], 14-page author's copy: Definition 2.1, §3, and §4.2), where
 shares are Boolean transparency grids sampled by randomly permuting the columns of two `n × m`
 basis matrices `S0` (white pixel) and `S1` (black pixel), and reconstruction proceeds purely by
 bitwise OR stacking of transparencies (`stackRow`, `stackWeight`) without computation:
@@ -60,7 +60,6 @@ and `(k, k)`, multi-pixel image composition, and adaptive/cheating extensions ar
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.IsThresholdVisualScheme`: `(k, l, h)`
   threshold contrast and perfect visual security predicate (`[NaorShamir1994]`, Definition 2.1).
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.twoNScheme`,
-  `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.colParity`,
   `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.kkScheme`: canonical `(2, n)` and `(k, k)`
   constructions (`[NaorShamir1994]`, §3 and §4.2).
 
@@ -72,10 +71,12 @@ and `(k, k)`, multi-pixel image composition, and adaptive/cheating extensions ar
   deterministic threshold recovery for any qualified coalition and share permutation.
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.visualSecurity_of_colPerm`: column-permutation
   witness lemma for perfect visual security.
-* `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.twoNScheme_isThreshold`: unregistered
-  intermediate step toward `[NaorShamir1994]`, §3 for `(2, n)` (`2 ≤ n`, including `(2, 2)`).
-* `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.kkScheme_isThreshold`: unregistered
-  intermediate step toward `[NaorShamir1994]`, §4.2, Lemma 4.2 for `(k' + 1, k' + 1)`.
+* `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.twoNScheme_isThreshold`: `(2, n)` (`2 ≤ n`,
+  including `(2, 2)`) visual cryptography scheme (`[NaorShamir1994]`, §3, registered in the
+  results inventory).
+* `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.kkScheme_isThreshold`: `(k' + 1, k' + 1)`
+  visual cryptography scheme (`[NaorShamir1994]`, §4.2, Lemma 4.2, registered in the results
+  inventory).
 
 ## References
 
@@ -197,9 +198,9 @@ def twoNScheme (n : ℕ) : VisualScheme n n where
   S0 := fun _ j => decide (j.val = 0)
   S1 := fun i j => decide (i.val = j.val)
 
-/-- Unregistered step toward [NaorShamir1994], §3 (14-page author's copy): for every `n ≥ 2`,
-`twoNScheme n` is a `(2, n)` threshold visual cryptography scheme with `l = 1 < h = 2` (relative
-contrast `1 / n`, and `1 / 2` for `(2, 2)`). -/
+/-- Formalizes [NaorShamir1994], §3 (14-page author's copy; registered in the results
+inventory): for every `n ≥ 2`, `twoNScheme n` is a `(2, n)` threshold visual cryptography scheme
+with `l = 1 < h = 2` (relative contrast `1 / n`, and `1 / 2` for `(2, 2)`). -/
 theorem twoNScheme_isThreshold {n : ℕ} (hn : 2 ≤ n) :
     IsThresholdVisualScheme (twoNScheme n) 2 1 2 where
   contrast_lt := by decide
@@ -260,19 +261,26 @@ end TwoOfN
 
 section KOfK
 
-/-- Parity of the first `k'` bits of column index `j : Fin (2 ^ k')`. -/
-@[expose]
-def colParity {k' : ℕ} (j : Fin (2 ^ k')) : Bool :=
-  decide ((Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)).card % 2 = 1)
-
 /-- The canonical `(k, k)` Naor–Shamir visual cryptography scheme ([NaorShamir1994], §4.2,
 Construction 2, 14-page author's copy) for `k = k' + 1` participants with pixel expansion
 `m = 2 ^ k'` (`r = 2 ^ k'!` permutations): columns of `S0` (resp. `S1`) encode all even-weight
 (resp. odd-weight) binary vectors of length `k' + 1`. -/
 @[expose]
-def kkScheme (k' : ℕ) : VisualScheme (k' + 1) (2 ^ k') where
-  S0 i j := if _ : i.val < k' then j.val.testBit i.val else colParity j
-  S1 i j := if _ : i.val < k' then j.val.testBit i.val else !(colParity j)
+def kkScheme (k' : ℕ) : VisualScheme (k' + 1) (2 ^ k') :=
+  let parity (j : Fin (2 ^ k')) : Bool :=
+    decide ((Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)).card % 2 = 1)
+  { S0 := fun i j => if _ : i.val < k' then j.val.testBit i.val else parity j
+    S1 := fun i j => if _ : i.val < k' then j.val.testBit i.val else !(parity j) }
+
+/-- Parity of the first `k'` bits of column index `j : Fin (2 ^ k')`. -/
+private def colParity {k' : ℕ} (j : Fin (2 ^ k')) : Bool :=
+  (kkScheme k').S0 (Fin.last k') j
+
+private lemma colParity_eq {k' : ℕ} (j : Fin (2 ^ k')) :
+    colParity j =
+      decide
+        ((Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)).card % 2 = 1) := by
+  simp [colParity, kkScheme]
 
 private def flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) : Fin (2 ^ k') :=
   (BitVec.ofFin j ^^^ ((1#k') <<< r₀.val)).toFin
@@ -303,6 +311,7 @@ private lemma flipCol_testBit {k' : ℕ} (r₀ r : Fin k') (j : Fin (2 ^ k')) :
 
 private lemma colParity_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
     colParity (flipCol r₀ j) = !(colParity j) := by
+  rw [colParity_eq, colParity_eq]
   let S : Finset (Fin k') :=
     Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)
   let S' : Finset (Fin k') :=
@@ -344,10 +353,11 @@ private lemma colParity_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
       omega
   rw [decide_eq_decide.mpr hmod, decide_not]
 
-/-- Unregistered step toward [NaorShamir1994], §4.2, Lemma 4.2 (14-page author's copy; `m = 2 ^ k'`,
-`α = 1 / 2 ^ k'`, `k = k' + 1`): for every `k' : ℕ`, `kkScheme k'` is a `(k' + 1, k' + 1)`
-threshold visual cryptography scheme with `l = 2 ^ k' - 1 < h = 2 ^ k'` and perfect security on
-every proper subset `U` (`U.card < k' + 1`). -/
+/-- Formalizes [NaorShamir1994], §4.2, Lemma 4.2 (14-page author's copy; `m = 2 ^ k'`,
+`α = 1 / 2 ^ k'`, `k = k' + 1`; registered in the results inventory): for every `k' : ℕ`,
+`kkScheme k'` is a `(k' + 1, k' + 1)` threshold visual cryptography scheme with
+`l = 2 ^ k' - 1 < h = 2 ^ k'` and perfect security on every proper subset `U` (`U.card < k' + 1`).
+-/
 theorem kkScheme_isThreshold (k' : ℕ) :
     IsThresholdVisualScheme (kkScheme k') (k' + 1) (2 ^ k' - 1) (2 ^ k') where
   contrast_lt := Nat.sub_lt (Nat.two_pow_pos k') Nat.one_pos
@@ -368,7 +378,7 @@ theorem kkScheme_isThreshold (k' : ℕ) :
             Finset.univ.filter (fun r : Fin k' => zeroCol.val.testBit r.val = true) = ∅ := by
           ext r
           simp [hbits r.val]
-        simp [colParity, hfilter]
+        simp [hfilter]
     have hsub : Finset.univ.filter (fun j : Fin (2 ^ k') =>
         stackRow Q (kkScheme k').S0 j = true) ⊆ Finset.univ.erase zeroCol := by
       intro j hj
@@ -404,7 +414,7 @@ theorem kkScheme_isThreshold (k' : ℕ) :
           ext r
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
           exact fun h => hex ⟨r, h⟩
-        simp [colParity, hfilter]
+        simp [hfilter]
     have hfilt :
         Finset.univ.filter (fun j : Fin (2 ^ k') => stackRow Q (kkScheme k').S1 j = true) =
           Finset.univ := by
@@ -435,6 +445,7 @@ theorem kkScheme_isThreshold (k' : ℕ) :
         simp only [hu, ↓reduceDIte]
         exact hget
       · simp only [hu, ↓reduceDIte]
+        rw [← colParity_eq, ← colParity_eq]
         exact colParity_flipCol r₀ j
     · have hmiss_last : miss = Fin.last k' := Fin.ext (by
         simp only [Fin.val_last]
