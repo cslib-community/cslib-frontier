@@ -1558,6 +1558,15 @@ Here `B(n)` is the binary digit sum and majority returns true on a tie, matching
 The circuit formalization proves a direct joint-workspace denominator invariant, permitting arbitrary binary Boolean operations while charging exactly the nonaffine ones; the Zhegalkin specialization uses the existing `{XOR, AND, 1}` minimum-cost definition.
 The source's decision-tree simulation and exact decision-tree complexity are not asserted by this circuit result.
 
+<a id="chouorlandi2015"></a>
+## chouorlandi2015
+
+Tung Chou and Claudio Orlandi.
+"The Simplest Protocol for Oblivious Transfer."
+*Progress in Cryptology -- LATINCRYPT 2015*, Lecture Notes in Computer Science 9230, 40–58, 2015 (bibliography key `ChouOrlandi2015`).
+DOI: https://doi.org/10.1007/978-3-319-22174-8_3 ; Cryptology ePrint Archive, Paper 2015/267, https://eprint.iacr.org/2015/267 . Bibliographic metadata verified on 2026-12-04; the full paper PDF was not fetched or inspected locally in this pass, so no internal theorem numbers are claimed and verification against the primary PDF remains tracked under [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293) and [#640](https://github.com/cslib-community/cslib-frontier/issues/640).
+`ChouOrlandiOT/Scheme.lean` and `ChouOrlandiOT/Security.lean` formalize the 1-out-of-2 word-level random-oracle variant over `DecodablePrimeOrderGroupFamily`, with single-query static ROM sender privacy (`COSenderPrivacy`, choosing bit `1` on `[true]` and `0` otherwise, `isElem`-validated receiver words, and `DDH.coSenderPrivacy` under an additional `Negligible (1 / m)` lower bound on group order) rather than UC security or multi-instance batching.
+
 <a id="christofides76"></a>
 ## christofides76
 
