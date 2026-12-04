@@ -3177,6 +3177,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Image
 public import CslibFrontier.Computability.Circuit.Pebbling
 public import CslibFrontier.Logics.Propositional.SigmaThree
 public import CslibFrontier.Probability.Minimax.Fano
+public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Foundations.Data.List.IdxOf
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths
 public import CslibFrontier.Foundations.Data.Nat.OddMulMod
@@ -8264,6 +8265,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Mon
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Logics.FirstOrder.Atom
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
+public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Security
 public import CslibFrontier.Computability.PCP.Power
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Oracularization
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Standard
@@ -12528,6 +12530,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Delete
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Words
 public import CslibFrontier.Algorithms.WordRAM.Huffman
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Det
+public import CslibFrontier.Crypto.Computational.BlumGoldwasser.HardCore
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Basic
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Subquadratic
