@@ -11910,6 +11910,7 @@ public import CslibFrontier.Probability.DDGTree.Digits
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmissionFrame
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Balanced
+public import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Certificates
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime

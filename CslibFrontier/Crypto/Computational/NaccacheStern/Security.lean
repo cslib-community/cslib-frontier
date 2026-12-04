@@ -31,7 +31,9 @@ import Mathlib.Data.ZMod.Units
 
 The probabilistic Naccache–Stern public-key encryption scheme on binary words, built over valid key
 descriptors (`NaccacheStern.KeyDesc`) and proved IND-CPA secure (`Encryption.INDCPAOn`) under
-decisional higher residuosity (`HigherResiduosityHard`).
+decisional higher residuosity (`HigherResiduosityHard`). `keyGen` wraps an abstract caller-supplied
+descriptor generator `gen : ℕ → ProbComp KeyDesc`, and no PPT generator meeting the prime-size
+hypothesis `hsize` of `HigherResiduosityHard.indcpaOn` is exhibited here.
 
 ## Main definitions
 
@@ -140,26 +142,26 @@ private theorem computableInPolyTime_ciphertext {α : Type} {enc : α ↪ List B
   exact .binary_mod' (.binary_mul' (computableInPolyTime_powMod hN hg hm)
     (computableInPolyTime_powMod hN hr hσ)) hN
 
-private theorem computableInPolyTime_keyDescVal :
-    ComputableInPolyTime (Subtype.val : KeyDesc → (ℕ × ℕ) × (List ℕ × ℕ))
-      encKeyDesc (encProd (encProd encNat encNat) (encProd (encList encNat) encNat)) :=
+private theorem computableInPolyTime_keyDescToTuple :
+    ComputableInPolyTime KeyDesc.toTuple encKeyDesc
+      (encProd encNat (encProd encNat (encProd (encList encNat) encNat))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
   unfold keyGen
-  have hd := computableInPolyTime_keyDescVal.comp (.snd encUnary encKeyDesc)
+  have hd := computableInPolyTime_keyDescToTuple.comp (.snd encUnary encKeyDesc)
   have hN : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.modulus)
-      (encProd encUnary encKeyDesc) encNat := .binary_mul' hd.fst'.fst' hd.fst'.snd'
+      (encProd encUnary encKeyDesc) encNat := .binary_mul' hd.fst' hd.snd'.fst'
   have hσ : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.sigma)
       (encProd encUnary encKeyDesc) encNat := by
     have heq : (fun x : ℕ × KeyDesc => x.2.sigma) = fun x => x.2.s.prod :=
       funext fun x => x.2.sigma_eq_prod
     rw [heq]
-    exact ComputableInPolyTime.binary_prod.comp' hd.snd'.fst'
+    exact ComputableInPolyTime.binary_prod.comp' hd.snd'.snd'.fst'
   have hg : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.gVal)
-      (encProd encUnary encKeyDesc) encNat := hd.snd'.snd'
+      (encProd encUnary encKeyDesc) encNat := hd.snd'.snd'.snd'
   have hpk := (hN.prod (hσ.prod hg)).encoding_comp
   have hsk := (ComputableInPolyTime.snd encUnary encKeyDesc).encoding_comp
   exact hgen.bind_with (hpk.prod hsk).isPPTOn
@@ -201,7 +203,7 @@ theorem decryptDesc_encrypt {d : KeyDesc} {n m : ℕ} (hm : m < d.sigma) {ct : L
   have hr' : r'.Coprime d.modulus := coprime_unitOrOne d.modulus r
   have hcop_ct : (ciphertext d.modulus d.sigma d.gVal m r').Coprime d.modulus := by
     rw [ciphertext, Nat.Coprime, (Nat.mod_modEq _ d.modulus).gcd_eq]
-    exact (coprime_powMod d.property.g_coprime m).mul_left (coprime_powMod hr' d.sigma)
+    exact (coprime_powMod d.g_coprime m).mul_left (coprime_powMod hr' d.sigma)
   have hc_eq : ZMod.unitOfCoprime (ofBits (encNat (ciphertext d.modulus d.sigma d.gVal m r')))
       (by rwa [ofBits_encNat]) =
       enc d.p d.q (listFactors d.s) d.gen m (ZMod.unitOfCoprime r' hr') := by
@@ -209,7 +211,7 @@ theorem decryptDesc_encrypt {d : KeyDesc} {n m : ℕ} (hm : m < d.sigma) {ct : L
       powMod_of_ne_zero (NeZero.ne _), ZMod.natCast_mod, Nat.cast_mul, Nat.cast_pow, enc,
       Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val, ZMod.natCast_zmod_val]
   rw [decryptDesc, dite_eq_left_of_eq_true (eq_true (by rwa [ofBits_encNat])), hc_eq]
-  exact dec_enc d.property.validKey hm (ZMod.unitOfCoprime r' hr')
+  exact dec_enc d.validKey hm (ZMod.unitOfCoprime r' hr')
 
 /-! ### Higher-residuosity reduction to IND-CPA -/
 
@@ -300,28 +302,16 @@ theorem isPPTOn_hrDistinguisher {A : Encryption.AdversaryOf ℕ} (hA : A.IsPPT e
     IsPPTOn.preprocess hA.guess ((hin.fst').prod (hch.snd'.prod hct))
   exact hguess.cond computableInPolyTime_hrValidMessages (ComputableInPolyTime.const false).isPPTOn
 
-private theorem mod_eq_mod_of_zmod_eq {M a b : ℕ}
-    (h : (a : ZMod M) = (b : ZMod M)) : a % M = b % M := by
-  rw [← ZMod.val_natCast (n := M) a, ← ZMod.val_natCast (n := M) b, h]
-
 private theorem ciphertext_val_coe_unit (d : KeyDesc) (m : ℕ) (u : (ZMod d.modulus)ˣ) :
     ciphertext d.modulus d.sigma d.gVal m (unitOrOne d.modulus (u : ZMod d.modulus).val) =
       powMod d.modulus d.gVal m * (u ^ d.sigma : (ZMod d.modulus)ˣ).val.val % d.modulus := by
   simp only [unitOrOne_val_coe_unit, ciphertext, powMod_of_ne_zero (NeZero.ne _)]
-  have hlt1 : d.gVal ^ m % d.modulus * ((u : ZMod d.modulus).val ^ d.sigma % d.modulus) %
-      d.modulus < d.modulus := Nat.mod_lt _ (by have := d.one_lt_modulus; omega)
-  have hlt2 : d.gVal ^ m % d.modulus * (u ^ d.sigma : (ZMod d.modulus)ˣ).val.val %
-      d.modulus < d.modulus := Nat.mod_lt _ (by have := d.one_lt_modulus; omega)
-  rw [← Nat.mod_eq_of_lt hlt1, ← Nat.mod_eq_of_lt hlt2]
-  exact mod_eq_mod_of_zmod_eq (by
+  exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
     simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
       Units.val_pow_eq_pow_val])
 
-/-- At a key descriptor `d` with primes of at least `n` bits, replacing `encrypt` by the real
-higher-residuosity challenge `u ^ d.sigma` changes `A`'s output advantage by at most `5 / 2 ^ n`.
--/
-theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.AdversaryOf ℕ) (bit : Bool)
-    {n : ℕ} (hpn : n ≤ d.p.size) (hqn : n ≤ d.q.size) :
+private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.AdversaryOf ℕ)
+    (bit : Bool) {n : ℕ} (hpn : n ≤ d.p.size) (hqn : n ≤ d.q.size) :
     Game.advantage
       (do
         let choice ← ProbComp.eval (A.choose n (encPK (d.modulus, d.sigma, d.gVal)))
@@ -335,7 +325,7 @@ theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.AdversaryOf �
       (ProbComp.eval (hrRealExperiment d fun y =>
         hrDistinguisher A bit n ((d.modulus, d.sigma, d.gVal), (y : ZMod d.modulus).val))) ≤
       5 / 2 ^ n := by
-  have hk := d.property.validKey
+  have hk := d.validKey
   set pk := encPK (d.modulus, d.sigma, d.gVal)
   let cont : ℕ → Game := fun r => do
     let choice ← ProbComp.eval (A.choose n pk)
@@ -380,9 +370,7 @@ theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.AdversaryOf �
   rw [hlhs, hrhs]
   exact Game.advantage_sampleModNat_units_le hk.p_prime hk.q_prime hk.p_ne_q hpn hqn cont
 
-/-- For any key generator whose supported primes all have at least `n` bits, `Encryption.gameOn`
-differs from `higherResiduosityRealGame` with `hrDistinguisher A bit` by at most `5 / 2 ^ n`. -/
-theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
+private theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
     (A : Encryption.AdversaryOf ℕ) (bit : Bool) (n : ℕ)
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) :
     Game.advantage (ProbComp.eval (Encryption.gameOn validMessages (keyGen gen) encrypt A bit n))
@@ -411,10 +399,7 @@ theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
   exact Game.advantage_bind_le_of_support _ _ _ fun d hd =>
     advantage_encrypt_hrReal_le d A bit (hsize d hd).1 (hsize d hd).2
 
-/-- In the random higher-residuosity game, multiplying a uniform unit `y` by `d.gen ^ m` yields a
-uniform unit independent of `m`, so `hrDistinguisher A false` and `hrDistinguisher A true` have the
-exact same output distribution. -/
-theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF KeyDesc)
+private theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF KeyDesc)
     (A : Encryption.AdversaryOf ℕ) (n : ℕ) :
     higherResiduosityRandomGame setup (hrDistinguisher A false) n =
       higherResiduosityRandomGame setup (hrDistinguisher A true) n := by
@@ -437,12 +422,8 @@ theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF KeyDesc)
           powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus =
             ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val := fun y => by
         rw [powMod_of_ne_zero (NeZero.ne _)]
-        have hlt : d.gVal ^ m % d.modulus * (y : ZMod d.modulus).val % d.modulus < d.modulus :=
-          Nat.mod_lt _ (by have := d.one_lt_modulus; omega)
-        have hlt2 : ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val < d.modulus :=
-          ZMod.val_lt _
-        rw [← Nat.mod_eq_of_lt hlt, ← Nat.mod_eq_of_lt hlt2]
-        exact mod_eq_mod_of_zmod_eq (by
+        conv_rhs => rw [← Nat.mod_eq_of_lt (ZMod.val_lt _)]
+        exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
           simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
             Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
       simp_rw [hterm]

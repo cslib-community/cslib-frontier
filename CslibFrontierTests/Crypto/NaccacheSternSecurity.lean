@@ -29,8 +29,14 @@ private theorem validKey_77 :
   decide
 
 /-- Concrete Naccache–Stern key descriptor with `N = 77`, `σ = 15`, `g = 2`. -/
-def desc77 : KeyDesc :=
-  ⟨((7, 11), ([3, 5], 2)), ⟨by decide, coprime_2_77, validKey_77⟩⟩
+def desc77 : KeyDesc where
+  p := 7
+  q := 11
+  s := [3, 5]
+  gVal := 2
+  g_lt := by decide
+  g_coprime := coprime_2_77
+  validKey := validKey_77
 
 theorem desc77_modulus : desc77.modulus = 77 := rfl
 
@@ -59,7 +65,7 @@ theorem not_higherResiduosityHard_const (d : KeyDesc) (hσ : 1 < d.sigma) :
   have hsucc : ∀ n, Game.succProbability
       (modulusFactoringGame (fun _ => PMF.pure d.modulus) (fun _ _ => pure (d.p, d.q)) n) =
       1 := fun n => by
-    have hk := d.property.validKey
+    have hk := d.validKey
     simp [modulusFactoringGame, Game.succProbability, hk.p_prime.one_lt, hk.q_prime.one_lt]
   simp only [hsucc] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -72,11 +78,5 @@ theorem not_higherResiduosityHard_desc77 : ¬ HigherResiduosityHard (fun _ => PM
 theorem isPPTOn_keyGen_desc77 :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen fun _ => pure desc77) :=
   isPPTOn_keyGen (ComputableInPolyTime.const desc77).isPPTOn
-
-/-- Uniform strict PPT check for `encrypt`. -/
-theorem isPPTOn_encrypt_check :
-    IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
-      (fun ⟨n, pk, m⟩ => encrypt n pk m) :=
-  isPPTOn_encrypt
 
 end CslibFrontierTests.Crypto.NaccacheSternSecurity

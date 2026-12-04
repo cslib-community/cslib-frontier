@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
@@ -53,12 +54,17 @@ open scoped NNReal ENNReal
 
 namespace NaccacheStern
 
-/-- Indexing function into a list `s : List ℕ` over `Fin s.length`. -/
-abbrev listFactors (s : List ℕ) (i : Fin s.length) : ℕ := s[i]
-
-/-- Validity of Naccache–Stern key parameters `(p, q, s, gVal)`: `gVal < p * q` is coprime to
-`p * q` and `(p, q, s, gVal)` satisfies `ValidKey`. -/
-structure KeyDesc.Valid (p q : ℕ) (s : List ℕ) (gVal : ℕ) : Prop where
+/-- Bundled valid Naccache–Stern key parameters `(p, q, s, gVal)` with `gVal < p * q` coprime to
+`p * q`. -/
+structure KeyDesc where
+  /-- First prime factor `p`. -/
+  p : ℕ
+  /-- Second prime factor `q`. -/
+  q : ℕ
+  /-- List of message-space prime factors `s`. -/
+  s : List ℕ
+  /-- Canonical natural representative of the public generator `g` in `0 .. p * q - 1`. -/
+  gVal : ℕ
   /-- The canonical generator representative lies below `p * q`. -/
   g_lt : gVal < p * q
   /-- The generator representative is coprime to `p * q`. -/
@@ -66,23 +72,7 @@ structure KeyDesc.Valid (p q : ℕ) (s : List ℕ) (gVal : ℕ) : Prop where
   /-- The parameters satisfy `NaccacheStern.ValidKey`. -/
   validKey : ValidKey p q s.length (listFactors s) (ZMod.unitOfCoprime gVal g_coprime)
 
-/-- Bundled valid Naccache–Stern key parameters `((p, q), (s, gVal))`. -/
-abbrev KeyDesc : Type :=
-  { x : (ℕ × ℕ) × (List ℕ × ℕ) // let ((p, q), (s, gVal)) := x; KeyDesc.Valid p q s gVal }
-
 namespace KeyDesc
-
-/-- First prime factor `p`. -/
-abbrev p (d : KeyDesc) : ℕ := d.val.1.1
-
-/-- Second prime factor `q`. -/
-abbrev q (d : KeyDesc) : ℕ := d.val.1.2
-
-/-- List of message-space prime factors `s`. -/
-abbrev s (d : KeyDesc) : List ℕ := d.val.2.1
-
-/-- Canonical natural representative of the public generator `g` in `0 .. p * q - 1`. -/
-abbrev gVal (d : KeyDesc) : ℕ := d.val.2.2
 
 /-- Public RSA modulus `N = p * q`. -/
 abbrev modulus (d : KeyDesc) : ℕ := d.p * d.q
@@ -95,12 +85,12 @@ abbrev totient (d : KeyDesc) : ℕ := totientVal d.p d.q
 
 /-- Public generator as a unit in `(ZMod d.modulus)ˣ`. -/
 @[expose] def gen (d : KeyDesc) : (ZMod d.modulus)ˣ :=
-  ZMod.unitOfCoprime d.gVal d.property.g_coprime
+  ZMod.unitOfCoprime d.gVal d.g_coprime
 
 /-- The modulus is strictly greater than `1`. -/
 theorem one_lt_modulus (d : KeyDesc) : 1 < d.modulus := by
-  have hp := d.property.validKey.p_prime.one_lt
-  have hq := d.property.validKey.q_prime.one_lt
+  have hp := d.validKey.p_prime.one_lt
+  have hq := d.validKey.q_prime.one_lt
   nlinarith
 
 instance instNeZeroModulus (d : KeyDesc) : NeZero d.modulus :=
@@ -111,14 +101,14 @@ instance instFactOneLtModulus (d : KeyDesc) : Fact (1 < d.modulus) :=
 
 /-- `d.totient` equals Euler's totient `d.modulus.totient`. -/
 theorem totient_eq (d : KeyDesc) : d.totient = d.modulus.totient := by
-  have hk := d.property.validKey
+  have hk := d.validKey
   rw [totient, totientVal, modulus,
     Nat.totient_mul ((Nat.coprime_primes hk.p_prime hk.q_prime).mpr hk.p_ne_q),
     Nat.totient_prime hk.p_prime, Nat.totient_prime hk.q_prime]
 
 /-- `d.gen` has canonical natural value `d.gVal`. -/
 theorem gen_val (d : KeyDesc) : (d.gen : ZMod d.modulus).val = d.gVal := by
-  rw [gen, ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt d.property.g_lt]
+  rw [gen, ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt d.g_lt]
 
 /-- `d.sigma` equals the list product `d.s.prod`. -/
 theorem sigma_eq_prod (d : KeyDesc) : d.sigma = d.s.prod := by
@@ -126,19 +116,19 @@ theorem sigma_eq_prod (d : KeyDesc) : d.sigma = d.s.prod := by
   congr 1
   exact List.ext_getElem (by simp) fun i h1 h2 => by simp [listFactors]
 
-/-- `d.sigma` is strictly positive. -/
-theorem sigma_pos (d : KeyDesc) : 0 < d.sigma := by
-  rw [sigma_eq_prod]
-  exact List.prod_pos fun x hx => by
-    rcases List.mem_iff_getElem.mp hx with ⟨i, hi, rfl⟩
-    exact (d.property.validKey.s_prime ⟨i, hi⟩).pos
+/-- The data fields `(p, q, s, gVal)` of a key descriptor; the proof fields are determined by them.
+-/
+@[expose] def toTuple : KeyDesc ↪ ℕ × ℕ × List ℕ × ℕ :=
+  ⟨fun d => (d.p, d.q, d.s, d.gVal), by
+    rintro ⟨p, q, s, gVal, _, _, _⟩ ⟨p', q', s', gVal', _, _, _⟩ h
+    cases h
+    rfl⟩
 
 end KeyDesc
 
-/-- Encoding of a `KeyDesc` as `((p, q), (s, gVal))`. -/
+/-- Encoding of a `KeyDesc` as `(p, q, s, gVal)` (`p`, `q`, `s` framed). -/
 @[expose] def encKeyDesc : KeyDesc ↪ List Bool :=
-  (Function.Embedding.subtype _).trans
-    (encProd (encProd encNat encNat) (encProd (encList encNat) encNat))
+  KeyDesc.toTuple.trans (encProd encNat (encProd encNat (encProd (encList encNat) encNat)))
 
 end NaccacheStern
 
@@ -242,25 +232,17 @@ theorem isPPTOn_factorToHigherResiduosity {F : ℕ → ℕ → ProbComp (ℕ × 
       (prepare := fun input : ℕ × (ℕ × ℕ × ℕ) × ℕ => (input.1, input.2.1.1)) (by fun_prop)) ?_
   ppt
 
-private theorem val_pow_mod_eq_one_iff (d : KeyDesc) (u : (ZMod d.modulus)ˣ) (t : ℕ) :
-    (u : ZMod d.modulus).val ^ t % d.modulus = 1 ↔ u ^ t = 1 := by
-  rw [Units.ext_iff, Units.val_pow_eq_pow_val, Units.val_one]
-  conv_rhs => rw [← ZMod.natCast_zmod_val (u : ZMod d.modulus), ← Nat.cast_pow,
-    ← ZMod.natCast_mod]
-  refine ⟨fun h => by rw [h, Nat.cast_one], fun h => ?_⟩
-  simpa only [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] using congrArg ZMod.val h
-
 private theorem pow_sigma_pow_cofactor (d : KeyDesc) (r : (ZMod d.modulus)ˣ) :
     (r ^ d.sigma) ^ (d.totient / d.sigma) = 1 := by
   have htot : (r : (ZMod d.modulus)ˣ) ^ d.totient = 1 := by
     rw [d.totient_eq, ← ZMod.card_units_eq_totient, pow_card_eq_one]
-  rw [← pow_mul, Nat.mul_div_cancel' d.property.validKey.sigma_dvd_totient, htot]
+  rw [← pow_mul, Nat.mul_div_cancel' d.validKey.sigma_dvd_totient, htot]
 
 private theorem hrResidueTest_eq_decide (d : KeyDesc) (hσ : 1 < d.sigma)
     (u : (ZMod d.modulus)ˣ) (a b : ℕ) :
     hrResidueTest d.modulus d.sigma (u : ZMod d.modulus).val a b =
       decide (1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ u ^ (d.totient / d.sigma) = 1) := by
-  have hk := d.property.validKey
+  have hk := d.validKey
   unfold hrResidueTest
   simp only [NeZero.ne d.modulus, ↓reduceIte, decide_eq_decide]
   refine and_congr_right fun ha => and_congr_right fun hb => and_congr_right fun hab => ?_
@@ -276,35 +258,26 @@ private theorem hrResidueTest_eq_decide (d : KeyDesc) (hσ : 1 < d.sigma)
 private theorem two_mul_card_filter_pow_cofactor_eq_one_le (d : KeyDesc) (hσ : 1 < d.sigma) :
     2 * (Finset.univ.filter (fun y : (ZMod d.modulus)ˣ =>
       y ^ (d.totient / d.sigma) = 1)).card ≤ Fintype.card (ZMod d.modulus)ˣ := by
-  have hk := d.property.validKey
-  set R : Subgroup (ZMod d.modulus)ˣ := (powMonoidHom d.sigma).range
+  set K : Subgroup (ZMod d.modulus)ˣ := (powMonoidHom (d.totient / d.sigma)).ker
   have hcard : (Finset.univ.filter (fun y : (ZMod d.modulus)ˣ =>
-      y ^ (d.totient / d.sigma) = 1)).card = Fintype.card R := by
-    rw [← Finset.card_univ]
-    refine (Finset.card_bij (fun (y : R) _ => y.val)
-      (fun y _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩)
-      (fun _ _ _ _ h => Subtype.ext h) fun y hy => ?_).symm
-    · exact (isSigmaResidue_iff_pow_cofactor_eq_one hk.p_prime hk.q_prime hk.p_ne_q
-        hk.sigma_dvd_totient hk.coprime_sigma_cofactor y.val).mp y.property
-    · have hres : IsSigmaResidue d.p d.q d.sigma y :=
-        (isSigmaResidue_iff_pow_cofactor_eq_one hk.p_prime hk.q_prime hk.p_ne_q
-          hk.sigma_dvd_totient hk.coprime_sigma_cofactor y).mpr (Finset.mem_filter.mp hy).2
-      exact ⟨⟨y, hres⟩, Finset.mem_univ _, rfl⟩
-  have hgen_nmem : d.gen ∉ R := by
+      y ^ (d.totient / d.sigma) = 1)).card = Nat.card K := by
+    rw [Nat.card_eq_fintype_card]
+    exact (Fintype.card_of_subtype
+      (Finset.univ.filter fun y : (ZMod d.modulus)ˣ => y ^ (d.totient / d.sigma) = 1)
+      fun _ => by simp [K, MonoidHom.mem_ker, powMonoidHom_apply]).symm
+  have hgen_nmem : d.gen ∉ K := by
     intro hmem
-    obtain ⟨r, hr⟩ := hmem
-    have hres : IsSigmaResidue d.p d.q d.sigma (enc d.p d.q (listFactors d.s) d.gen 1 1) :=
-      ⟨r, by simpa [enc] using hr⟩
-    have hdvd : d.sigma ∣ 1 := (enc_isSigmaResidue_iff hk 1 1).mp hres
-    have := Nat.le_of_dvd Nat.one_pos hdvd
+    have hord : orderOf (d.gen ^ (d.totient / d.sigma)) = d.sigma :=
+      d.validKey.orderOf_gen_pow_cofactor
+    rw [show d.gen ^ (d.totient / d.sigma) = 1 from hmem, orderOf_one] at hord
     omega
-  have hne_one : R.index ≠ 1 := fun h1 => hgen_nmem ((Subgroup.index_eq_one.mp h1).symm ▸ trivial)
-  have htwo_le : 2 ≤ R.index := by
-    have hpos : 0 < R.index := Subgroup.index_pos
+  have hne_one : K.index ≠ 1 := fun h1 => hgen_nmem ((Subgroup.index_eq_one.mp h1).symm ▸ trivial)
+  have htwo_le : 2 ≤ K.index := by
+    have hpos : 0 < K.index := Subgroup.index_pos
     omega
-  rw [hcard, ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, ← R.card_mul_index]
-  calc 2 * Nat.card R = Nat.card R * 2 := mul_comm _ _
-    _ ≤ Nat.card R * R.index := Nat.mul_le_mul_left _ htwo_le
+  rw [hcard, ← Nat.card_eq_fintype_card, ← K.card_mul_index]
+  calc 2 * Nat.card K = Nat.card K * 2 := mul_comm _ _
+    _ ≤ Nat.card K * K.index := Nat.mul_le_mul_left _ htwo_le
 
 /-- In `higherResiduosityRealGame`, `factorToHigherResiduosity F` succeeds with the exact
 distribution of `modulusFactoringGame` on `(setup k).map KeyDesc.modulus`. -/
@@ -325,52 +298,6 @@ theorem higherResiduosityRealGame_factorToHigherResiduosity (setup : ℕ → PMF
   · simp only [hrResidueTest_eq_decide d (hσ d h0), pow_sigma_pow_cofactor, and_true]
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-private theorem two_mul_hrRandom_factor_le (d : KeyDesc) (hσ : 1 < d.sigma)
-    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
-    (2 : ℝ≥0∞) * (∑' a : (ZMod d.modulus)ˣ,
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ) a *
-          ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-            if hrResidueTest d.modulus d.sigma (a : ZMod d.modulus).val ab.1 ab.2 = true
-              then 1 else 0) ≤
-      ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-        if decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) = true then 1 else 0 := by
-  have hswap : (2 : ℝ≥0∞) * (∑' a : (ZMod d.modulus)ˣ,
-      (PMF.uniformOfFintype (ZMod d.modulus)ˣ) a *
-        ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-          if hrResidueTest d.modulus d.sigma (a : ZMod d.modulus).val ab.1 ab.2 = true
-            then 1 else 0) =
-      ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-        ((2 : ℝ≥0∞) * ∑' a : (ZMod d.modulus)ˣ,
-          (PMF.uniformOfFintype (ZMod d.modulus)ˣ) a *
-            if hrResidueTest d.modulus d.sigma (a : ZMod d.modulus).val ab.1 ab.2 = true
-              then 1 else 0) := by
-    simp_rw [← ENNReal.tsum_mul_left]
-    rw [tsum_comm]
-    refine tsum_congr fun ab => tsum_congr fun a => by ring
-  rw [hswap]
-  refine tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left ?_ zero_le
-  by_cases hfac : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus
-  · simp only [hrResidueTest_eq_decide d hσ, hfac.1, hfac.2.1, hfac.2.2, true_and,
-      decide_eq_true_eq, ↓reduceIte]
-    rw [tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-      Finset.sum_const, nsmul_eq_mul, ← mul_assoc]
-    have hcard_le : ((2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod d.modulus)ˣ =>
-        y ^ (d.totient / d.sigma) = 1)).card : ℝ≥0∞)) ≤
-        (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞) := by
-      exact_mod_cast two_mul_card_filter_pow_cofactor_eq_one_le d hσ
-    calc (2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod d.modulus)ˣ =>
-          y ^ (d.totient / d.sigma) = 1)).card : ℝ≥0∞) *
-          ((Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞))⁻¹
-        ≤ (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞) *
-          ((Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞))⁻¹ := by gcongr
-      _ ≤ 1 := ENNReal.mul_inv_le_one _
-  · have hf : ∀ a : (ZMod d.modulus)ˣ,
-        hrResidueTest d.modulus d.sigma (a : ZMod d.modulus).val ab.1 ab.2 = false := fun a => by
-      rw [hrResidueTest_eq_decide d hσ]
-      exact decide_eq_false fun h => hfac ⟨h.1, h.2.1, h.2.2.1⟩
-    simp [hf, hfac]
-
 /-- Twice the success probability of `factorToHigherResiduosity F` in `higherResiduosityRandomGame`
 is at most the factoring success probability of `F`. -/
 theorem two_mul_succProbability_hrRandomGame_factorToHigherResiduosity_le
@@ -379,20 +306,12 @@ theorem two_mul_succProbability_hrRandomGame_factorToHigherResiduosity_le
     2 * Game.succProbability (higherResiduosityRandomGame setup (factorToHigherResiduosity F) n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (setup k).map KeyDesc.modulus) F n) := by
-  rw [Game.succProbability, Game.succProbability, ← ENNReal.toNNReal_ofNat 2,
-    ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold higherResiduosityRandomGame Game.withSetup hrRandomExperiment
-    modulusFactoringGame factorToHigherResiduosity
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
-    PMF.bind_apply, PMF.pure_apply, eq_comm (a := true)]
-  rw [← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun d => ?_
-  by_cases h0 : setup n d = 0
-  · simp [h0]
-  · rw [mul_left_comm (2 : ℝ≥0∞)]
-    exact mul_le_mul_of_nonneg_left (two_mul_hrRandom_factor_le d (hσ d h0) F n) zero_le
+  unfold higherResiduosityRandomGame Game.withSetup hrRandomExperiment factorToHigherResiduosity
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  exact two_mul_succProbability_uniform_factorTest_le setup KeyDesc.modulus F n _
+    (fun d a => a ^ (d.totient / d.sigma) = 1)
+    (fun d hd a ab => hrResidueTest_eq_decide d (hσ d hd) a ab.1 ab.2)
+    (fun d hd => two_mul_card_filter_pow_cofactor_eq_one_le d (hσ d hd))
 
 /-- The factoring success probability of `F` is at most twice the higher-residuosity
 distinguishing advantage of `factorToHigherResiduosity F`. -/
@@ -403,18 +322,9 @@ theorem succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame
         (modulusFactoringGame (fun k => (setup k).map KeyDesc.modulus) F n) ≤
       2 * Game.advantage (higherResiduosityRealGame setup (factorToHigherResiduosity F) n)
         (higherResiduosityRandomGame setup (factorToHigherResiduosity F) n) := by
-  have hrand := two_mul_succProbability_hrRandomGame_factorToHigherResiduosity_le setup F n hσ
-  unfold Game.advantage
-  rw [higherResiduosityRealGame_factorToHigherResiduosity setup F n hσ, NNReal.nndist_eq]
-  set p := Game.succProbability (modulusFactoringGame (fun k => (setup k).map KeyDesc.modulus) F n)
-  set q := Game.succProbability
-    (higherResiduosityRandomGame setup (factorToHigherResiduosity F) n)
-  have hle : q ≤ p := le_trans
-    (by simpa using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le) hrand
-  refine (NNReal.coe_le_coe.mp ?_).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) zero_le)
-  rw [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_sub hle]
-  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat] at hrand
-  linarith
+  rw [higherResiduosityRealGame_factorToHigherResiduosity setup F n hσ]
+  exact Game.succProbability_le_two_mul_advantage
+    (two_mul_succProbability_hrRandomGame_factorToHigherResiduosity_le setup F n hσ)
 
 /-- Integer factoring hardness under `HigherResiduosityHard` when every generated key has
 nontrivial message modulus (`1 < d.sigma`). -/
