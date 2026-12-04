@@ -90,7 +90,7 @@ maxima over the per-group box at about `11.5`, `16.5` and `26.2 mΩ`
 
 Measured with one thread, as wall time less the `1.1 s` of loading the imports: about `5.5 s`
 and `1.8 GB` for this file, nearly all of it the six band checks (`91` pieces, each `5`
-quadratic checks). The checks are rational arithmetic only; their cost is linear in the number
+projected bounds). The checks are rational arithmetic only; their cost is linear in the number
 of pieces times the number of branch types.
 
 Against the number of distinct branches (untrusted benchmark files, not part of the library:
