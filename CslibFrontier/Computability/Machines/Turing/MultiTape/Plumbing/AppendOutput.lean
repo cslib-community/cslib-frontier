@@ -137,7 +137,7 @@ noncomputable def appendWorkWord (tm : MultiTapeTM 0 Symbol State) (mark : Symbo
 
 /-- Appending a computed word charges the source, the old destination, and the newly
 emitted word. The input cursor, other work tapes, and external output are preserved. -/
-theorem ComputesTidilyInTimeAndSpace.appendWorkWord {tm : MultiTapeTM 0 Symbol State}
+private theorem ComputesTidilyInTimeAndSpace.appendWorkWord {tm : MultiTapeTM 0 Symbol State}
     {w y : List Symbol} {t s : ℕ} (h : tm.ComputesTidilyInTimeAndSpace w y t s)
     (mark : Symbol) (e : Fin 3 ↪ Fin k) (x : List Symbol) (p : ℕ)
     (ws : Fin k → List Symbol) (hsrc : ws (e 0) = w) (hblank : ws (e 1) = []) :
