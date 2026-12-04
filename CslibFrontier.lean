@@ -6560,6 +6560,7 @@ public import CslibFrontier.Crypto.Computational.Stretch.Prefix
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializerCorrect
 public import CslibFrontier.Foundations.NumberTheory.CentralBinomPrimes
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LowerBound
+public import CslibFrontier.Crypto.Protocols.OPRF.Security
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Search
 public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
@@ -11096,6 +11097,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTap
 public import CslibFrontier.Foundations.Geometry.SeparatedStarObstacles
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
+public import CslibFrontier.Crypto.Protocols.OPRF.Scheme
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Id
