@@ -42,8 +42,10 @@ replaces the source's No-Free-Lunch argument. The separate realizable equivalenc
 upper bound (`isPACLearnable_realizableDistributions_of_hasFiniteVCDim`), and the randomized
 equivalences follow because deterministic learners are randomized ones.
 
-Not formalized here: the quantitative two-sided sample-complexity bounds of
-[ShalevShwartzBenDavid2014, Theorem 6.8], and the upper bounds on uncountable domains, which need a
+Not formalized in this file: the quantitative two-sided sample-complexity bounds of
+[ShalevShwartzBenDavid2014, Theorem 6.8] (now proved on countable domains in
+`CslibFrontier/MachineLearning/PACLearning/AgnosticLowerBound.lean` via
+`fundamental_theorem_quantitative`), and the upper bounds on uncountable domains, which need a
 measurability hypothesis on the class.
 
 ## Main results
