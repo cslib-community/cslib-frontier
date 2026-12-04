@@ -31,11 +31,11 @@ accessors, bijection and hysteresis invariants (`Valid`, `DriftInv`, `WellBalanc
 top-level deamortized operations `stepAppend` and `stepPopBack` with their exact payload-slot
 packing (`totalItems = virtLen false + virtLen true`), virtual-array, invariant-preservation, and
 worst-case physical-swap-count contracts (`≤ 16` swaps per `stepAppend`, `≤ 17` swaps per
-`stepPopBack`), and the encapsulated transition primitives (`swapTailSlots`, `maybeStartJob`,
-`tick`, `rawAppend`, `rawPopBack`) together with their specification lemmas consumed by
-`PageUnpermState`. No `OPT` or metadata-space theorem is proved here; Word-RAM program
-realizations, epoch-capacity schedules, and resizable dictionary endpoints live in downstream
-modules tracked by `#3167` and `#5356`.
+`stepPopBack`), the exposed physical-page-directory transposition helper `swapPhysPages`, and the
+five encapsulated transition primitives (`swapTailSlots`, `maybeStartJob`, `tick`, `rawAppend`,
+`rawPopBack`) together with their reusable specification lemmas. No `OPT` or metadata-space theorem
+is proved here; Word-RAM program realizations, epoch-capacity schedules, and resizable dictionary
+endpoints live in downstream modules tracked by `#3167` and `#5356`.
 
 ## Why naive Overmars global rebuilding exceeds `1 · OPT`
 
@@ -69,11 +69,13 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `PagePairState.ActiveSideBound`, `PagePairState.DriftInv`, `PagePairState.WellBalanced`:
   bijection, active-job, potential, hysteresis, and bounded-slack deamortization invariants
   (`WellBalanced st := DriftInv st 0`).
-* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`,
-  `PagePairState.swapTailSlots`, `PagePairState.maybeStartJob`, `PagePairState.tick`,
-  `PagePairState.rawAppend`, `PagePairState.stepAppend`, `PagePairState.rawPopBack`,
-  `PagePairState.stepPopBack`: deamortized virtual append/popBack operations and encapsulated
-  background transition primitives consumed by `PageUnpermState`.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`: exposed
+  physical-page-directory transposition helper.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapTailSlots`,
+  `PagePairState.maybeStartJob`, `PagePairState.tick`, `PagePairState.rawAppend`,
+  `PagePairState.stepAppend`, `PagePairState.rawPopBack`, `PagePairState.stepPopBack`:
+  deamortized virtual append/popBack operations and the five encapsulated background transition
+  primitives.
 
 ## Main results
 
@@ -94,7 +96,7 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `PagePairState.maybeStartJob_wellBalanced`, `PagePairState.maybeStartJob_pot_le`,
   `PagePairState.tick_driftInv`, `PagePairState.rawAppend_valid_spec`,
   `PagePairState.Valid.rawAppend_toPhysWith_virtAt`, `PagePairState.rawPopBack_valid_spec`:
-  specifications for the encapsulated arena transition primitives consumed by `PageUnpermState`.
+  specifications for the encapsulated arena transition primitives.
 * `PagePairState.stepAppend_spec`, `PagePairState.stepPopBack_spec`: virtual-array preservation,
   `WellBalanced` maintenance, and bounded `PhysSwap` counts (`≤ 16` per append, `≤ 17` per pop).
 * `PagePairState.tick_prefix_fixed`, `PagePairState.stepAppend_prefix_fixed`,
