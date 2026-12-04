@@ -14,6 +14,7 @@ public import Mathlib.RingTheory.Trace.Defs
 public import Mathlib.LinearAlgebra.Basis.Defs
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!
@@ -25,6 +26,7 @@ These operations are shared by affine dispersers, hardness encodings and small-b
 
 ## Main definitions
 
+* `Cslib.BinaryField.basisEquivBits`, the additive equivalence with binary basis coordinates.
 * `Cslib.BinaryField.ofBits`, `Cslib.BinaryField.fieldOfBits`: elements with given coordinates.
 * `Cslib.BinaryField.IsMulTable`: the specification of a multiplication table.
 * `Cslib.BinaryField.fieldMul`: multiplication using that table.
@@ -48,14 +50,29 @@ section Decode
 variable {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
   {ι : Type*} [Fintype ι] {n : ℕ}
 
+/-- The additive equivalence from a binary module to its coordinates in a finite basis. -/
+noncomputable def basisEquivBits (b : Basis ι (ZMod 2) M) : M ≃+ (ι → Bool) :=
+  b.equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+
 /-- The element of a binary module whose coordinates in `b` are the bits `v j`. -/
 noncomputable def ofBits (b : Basis ι (ZMod 2) M) (v : ι → Bool) : M :=
   ∑ j, bitEquiv.symm (v j) • b j
+
+/-- The inverse of the basis encoding combines the vectors selected by the bits. -/
+theorem basisEquivBits_symm_apply (b : Basis ι (ZMod 2) M) (v : ι → Bool) :
+    (basisEquivBits b).symm v = ofBits b v := by
+  simp [basisEquivBits, ofBits, Basis.equivFun_symm_apply]
 
 /-- The element whose coordinates in the basis `B` are the first `n` bits of `a`; missing
 bits are zero. -/
 noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) : M :=
   ofBits B fun u => a.getD u false
+
+/-- Decoding a full list of coordinates gives the inverse basis encoding. -/
+theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
+    (v : Fin n → Bool) : fieldOfBits B (List.ofFn v) = (basisEquivBits B).symm v := by
+  rw [fieldOfBits, basisEquivBits_symm_apply]
+  exact congrArg (ofBits B) (funext fun i => List.getD_ofFn v i false)
 
 theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin n) :
     B.repr (fieldOfBits B a) u = bitEquiv.symm (a.getD u false) := by

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import Mathlib.Data.List.GetD
 
 /-!
 # Word oracle interface for the additive Reed–Solomon verifier
@@ -33,15 +32,8 @@ open Module Probability
 variable {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
   {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
 
-private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) : List Bool :=
-  List.ofFn fun i => BitString.bitEquiv (B.repr x i)
-
-private theorem fieldOfBits_fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) :
-    BinaryField.fieldOfBits B (fieldBits B x) = x := by
-  apply B.repr.injective
-  ext i
-  rw [BinaryField.repr_fieldOfBits, List.getD_eq_getElem _ _ (by simp [fieldBits])]
-  simp [fieldBits]
+private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) : F ↪ List Bool :=
+  (BinaryField.basisEquivBits B).toEquiv.toEmbedding.trans ⟨List.ofFn, List.ofFn_injective⟩
 
 private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
     {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofAddress bases L → List Bool
@@ -51,7 +43,7 @@ private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
 
 private theorem proofAddressBits_injective (B : Basis (Fin n) (ZMod 2) F) :
     Function.Injective (proofAddressBits (bases := bases) (L := L) B) := by
-  have hfield := Function.LeftInverse.injective (fieldOfBits_fieldBits B)
+  have hfield := (fieldBits B).injective
   intro a b hab
   induction a
   case value _ a =>
@@ -80,7 +72,7 @@ private theorem encodeRequest_injective (B : Basis (Fin n) (ZMod 2) F) :
   intro q q' h
   cases q <;> cases q' <;> simp only [encodeRequest, Prod.mk.injEq, reduceCtorEq,
     true_and, false_and, Sum.inl.injEq, Sum.inr.injEq] at h ⊢
-  · exact Subtype.ext ((Function.LeftInverse.injective (fieldOfBits_fieldBits B)) h)
+  · exact Subtype.ext ((fieldBits B).injective h)
   · exact proofAddressBits_injective B h
 
 /-- Use the `false` channel for an input coordinate and `true` for a proof address.
@@ -93,12 +85,13 @@ noncomputable def reedSolomonOracleCodec (B : Basis (Fin n) (ZMod 2) F)
   encodeQuery := encodeRequest B
   decodeQuery := Function.partialInv (encodeRequest B)
   decodeQuery_eq_some_iff _ _ := (encodeRequest_injective B).isPartialInv _ _
-  encodeReply _ := ⟨fieldBits B, Function.LeftInverse.injective (fieldOfBits_fieldBits B)⟩
+  encodeReply _ := fieldBits B
 
 variable [FiniteDimensional (ZMod 2) F]
 
-/-- Run the randomized check with word requests and at most `n` reply bits per query.
-Private coin draws are forwarded by the oracle codec. -/
+/-- Run the randomized check with word requests. The program uses only the first `n` bits of an
+arbitrary reply, with missing bits interpreted as zero. The codec-backed oracle sends exactly `n`
+bits per reply. Private coin draws are forwarded by the oracle codec. -/
 noncomputable def reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) : WordOracleComp Bool Bool :=
   (reedSolomonOracleCodec B bases L).toWord (fun _ => n) (fun _ => BinaryField.fieldOfBits B)
@@ -124,6 +117,8 @@ theorem eval_run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
   · intro q r _
     change (fieldBits B r).length ≤ n
     simp [fieldBits]
-  · exact fun _ => fieldOfBits_fieldBits B
+  · intro _ r
+    change BinaryField.fieldOfBits B (List.ofFn (BinaryField.basisEquivBits B r)) = r
+    rw [BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm, AddEquiv.symm_apply_apply]
 
 end Cslib.PCP
