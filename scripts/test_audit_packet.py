@@ -3,6 +3,7 @@
 # Authors: Samuel Schlesinger
 """Unit tests for `scripts/audit_packet.py` (pure Python, no Lean installation required)."""
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -823,6 +824,10 @@ register_result "neg-demo" where
 """,
                 encoding="utf-8",
             )
+            (root / "lake-manifest.json").write_text(
+                json.dumps({"packages": [{"name": "cslib", "rev": "a" * 40}]}),
+                encoding="utf-8",
+            )
             self._init_git_repo(root)
 
             # Without `.lake/packages/cslib`: `Negligible` is untracked -> MUST NOT report fresh!
@@ -1078,6 +1083,604 @@ end Cslib.Demo
                 )
             self.assertEqual(rc, 0)
             self.assertEqual(json.loads(buf_snap.getvalue())["counts"]["fresh"], 2)
+
+    def test_dot_projection_overloaded_methods_typed_untyped_ambiguous_and_field_isolation(self):
+        """Finding #1 & #2: `Machine.run`/`Machine.size`, untyped/ambiguous dots, and no false `Widget.tag`."""
+        with tempfile.TemporaryDirectory(prefix="cslib-dot-proj-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+            (root / "CslibFrontier/Demo/Unrelated.lean").write_text(
+                """namespace Cslib.Unrelated
+
+structure Widget where
+  x : Nat
+
+def Widget.tag (w : Widget) : Nat := w.x
+
+end Cslib.Unrelated
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo/AmbigA.lean").write_text(
+                """namespace Cslib.AmbigA
+
+structure Runner where
+  k : Nat
+
+def Runner.run (r : Runner) : Nat := r.k
+
+end Cslib.AmbigA
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo/AmbigB.lean").write_text(
+                """namespace Cslib.AmbigB
+
+structure Runner where
+  k : Nat
+
+def Runner.run (r : Runner) : Nat := r.k + 1
+
+end Cslib.AmbigB
+""",
+                encoding="utf-8",
+            )
+            machine_path = root / "CslibFrontier/Demo/Machine.lean"
+            machine_path.write_text(
+                """public import CslibFrontier.Demo.Unrelated
+public import CslibFrontier.Demo.AmbigA
+public import CslibFrontier.Demo.AmbigB
+
+namespace Cslib.Demo
+
+structure Machine where
+  offset : Nat
+
+def Machine.run (m : Machine) (x : Nat) : Nat := x + m.offset
+
+def Machine.size (m : Machine) : Nat := m.offset
+
+theorem machine_ok (m : Machine) : m.run 0 = m.size := by
+  simp [Machine.run, Machine.size]
+
+theorem untyped_run (P : (Machine → Nat) → Prop) : P (fun m => m.run 0) := by
+  sorry
+
+structure Packet where
+  tag : Nat
+
+theorem pkt_ok (p : Packet) : p.tag = p.tag := rfl
+
+structure Pair where
+  leftVal : Nat
+  rightVal : Nat
+
+theorem pair_ok (p : Pair) : p.tag = p.tag := rfl
+
+-- Same-module dot-owner disambiguation (`Comm.Solves` vs `Comm.Protocol.Solves`).
+def Solves (f : Nat → Nat) : Prop := ∀ n : Nat, f n = 0
+
+inductive Protocol where
+  | leaf (n : Nat)
+
+def Protocol.run (p : Protocol) (n : Nat) : Nat :=
+  match p with
+  | leaf k => k + n
+
+def Protocol.depth (p : Protocol) : Nat :=
+  match p with
+  | leaf k => k
+
+def Protocol.Solves (p : Protocol) : Prop :=
+  Demo.Solves p.run
+
+def ecomplexity : Prop :=
+  ∀ p : {p : Protocol // p.Solves}, p.val.depth = p.val.depth
+
+theorem protocol_ok : ecomplexity := by
+  intro p
+  rfl
+
+-- Ambiguous same-owner `Runner.run` imported from both `AmbigA` and `AmbigB`.
+theorem ambig_run (r : Runner) : r.run = r.run := rfl
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (root / "CslibFrontierResults/Entries/DotProj.lean").write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Demo.Machine
+
+register_result "machine-ok" where
+  title := "Machine run and size"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 1", locator := "p. 1" }]
+  theorems := [Cslib.Demo.machine_ok]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Typed Machine.run and Machine.size."
+
+register_result "untyped-run" where
+  title := "Untyped receiver run"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 2", locator := "p. 2" }]
+  theorems := [Cslib.Demo.untyped_run]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Untyped lambda binder calls .run."
+
+register_result "pkt-ok" where
+  title := "Packet field projection"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 3", locator := "p. 3" }]
+  theorems := [Cslib.Demo.pkt_ok]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Packet.tag must not hash Unrelated.Widget.tag."
+
+register_result "pair-ok" where
+  title := "Pair missing field projection"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 4", locator := "p. 4" }]
+  theorems := [Cslib.Demo.pair_ok]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Pair.tag must not hash Unrelated.Widget.tag and must be untracked."
+
+register_result "protocol-ok" where
+  title := "Same-module Protocol.Solves"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 5", locator := "p. 5" }]
+  theorems := [Cslib.Demo.protocol_ok]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Protocol.Solves must resolve despite same-module Demo.Solves."
+
+register_result "ambig-run" where
+  title := "Ambiguous Runner.run"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 6", locator := "p. 6" }]
+  theorems := [Cslib.Demo.ambig_run]
+  review := .agentReviewed
+  reviewNote := "Checked."
+  scope := "Ambiguous Runner.run must be untracked."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+
+            def run_mh(slug: str) -> dict:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = ap.main(["--meaning-hash", "--id", slug, "--from-source", "--json"], root=root)
+                self.assertEqual(rc, 0)
+                return json.loads(buf.getvalue())
+
+            # (a) Typed `(m : Machine)`: both `Machine.run` and `Machine.size` are tracked!
+            mh_machine = run_mh("machine-ok")
+            self.assertIn("Cslib.Demo.Machine", mh_machine["deps"])
+            self.assertIn("Cslib.Demo.Machine.run", mh_machine["deps"])
+            self.assertIn("Cslib.Demo.Machine.size", mh_machine["deps"])
+            self.assertEqual(mh_machine["untracked_deps"], [])
+
+            # Untyped receiver `fun m => m.run 0`: `.run` is in `untracked_deps`, NEVER fresh!
+            buf_untyped = io.StringIO()
+            with contextlib.redirect_stdout(buf_untyped):
+                ap.main(["--check-stale", "--id", "untyped-run", "--from-source", "--json"], root=root)
+            rep_untyped = json.loads(buf_untyped.getvalue())
+            self.assertEqual(rep_untyped["counts"]["fresh"], 0)
+            self.assertEqual(rep_untyped["counts"]["unchanged_partial"], 1)
+            self.assertIn(".run", rep_untyped["unchanged_partial"][0]["untracked_deps"])
+
+            # Ambiguous `Runner.run` across two imported modules: `Runner.run` in `untracked_deps`!
+            buf_amb = io.StringIO()
+            with contextlib.redirect_stdout(buf_amb):
+                ap.main(["--check-stale", "--id", "ambig-run", "--from-source", "--json"], root=root)
+            rep_amb = json.loads(buf_amb.getvalue())
+            self.assertEqual(rep_amb["counts"]["fresh"], 0)
+            self.assertEqual(rep_amb["counts"]["unchanged_partial"], 1)
+            self.assertIn("Runner.run", rep_amb["unchanged_partial"][0]["untracked_deps"])
+
+            # (b) `p.tag` on `(p : Packet)` and `(p : Pair)` NEVER falsely hashes `Widget.tag`!
+            mh_pkt = run_mh("pkt-ok")
+            self.assertIn("Cslib.Demo.Packet", mh_pkt["deps"])
+            self.assertNotIn("Cslib.Unrelated.Widget.tag", mh_pkt["deps"])
+            self.assertNotIn("Cslib.Unrelated.Widget", mh_pkt["deps"])
+            self.assertEqual(mh_pkt["untracked_deps"], [])
+
+            mh_pair = run_mh("pair-ok")
+            self.assertIn("Cslib.Demo.Pair", mh_pair["deps"])
+            self.assertNotIn("Cslib.Unrelated.Widget.tag", mh_pair["deps"])
+            self.assertNotIn("Cslib.Unrelated.Widget", mh_pair["deps"])
+            self.assertIn("Pair.tag", mh_pair["untracked_deps"])
+
+            # Same-module dot-owner enforcement: `Protocol.Solves` resolves cleanly (no tie)!
+            mh_proto = run_mh("protocol-ok")
+            self.assertIn("Cslib.Demo.Protocol.Solves", mh_proto["deps"])
+            self.assertIn("Cslib.Demo.Protocol.depth", mh_proto["deps"])
+            self.assertIn("Cslib.Demo.Protocol.run", mh_proto["deps"])
+            self.assertIn("Cslib.Demo.Solves", mh_proto["deps"])
+
+            # Mutating `Machine.run` MUST mark `machine-ok` stale!
+            orig_src = machine_path.read_text(encoding="utf-8")
+            machine_path.write_text(
+                orig_src.replace(
+                    "def Machine.run (m : Machine) (x : Nat) : Nat := x + m.offset",
+                    "def Machine.run (m : Machine) (x : Nat) : Nat := 0",
+                ),
+                encoding="utf-8",
+            )
+            buf_run_stale = io.StringIO()
+            with contextlib.redirect_stdout(buf_run_stale):
+                rc = ap.main(
+                    ["--check-stale", "--id", "machine-ok", "--fail-on-stale", "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 1)
+            rep_run = json.loads(buf_run_stale.getvalue())
+            self.assertEqual(rep_run["counts"]["stale"], 1)
+            self.assertIn("Cslib.Demo.Machine.run", rep_run["stale"][0]["changed_components"])
+
+            # Mutating `Machine.size` MUST ALSO mark `machine-ok` stale!
+            machine_path.write_text(
+                orig_src.replace(
+                    "def Machine.size (m : Machine) : Nat := m.offset",
+                    "def Machine.size (m : Machine) : Nat := 0",
+                ),
+                encoding="utf-8",
+            )
+            buf_size_stale = io.StringIO()
+            with contextlib.redirect_stdout(buf_size_stale):
+                rc = ap.main(
+                    ["--check-stale", "--id", "machine-ok", "--fail-on-stale", "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 1)
+            rep_size = json.loads(buf_size_stale.getvalue())
+            self.assertEqual(rep_size["counts"]["stale"], 1)
+            self.assertIn("Cslib.Demo.Machine.size", rep_size["stale"][0]["changed_components"])
+
+    def test_multiline_imports_module_comment_and_primed_decl_names(self):
+        """Finding #2: multi-line imports, `module -- comment`, and primed declaration names."""
+        src = """/- header comment -/
+module  -- shake: keep-downstream, shake: keep-all
+-- upstream: candidate
+
+public import Cslib.Init
+public import
+  CslibFrontier.Logics.RealArithmetic.Basic
+import
+  CslibFrontier.Foundations.Data.Nat.Power
+
+namespace Demo
+def foo' (n : Nat) : Nat := n + 1
+def GWSplit.W' (n : Nat) : Nat := foo' n
+def poly'.{u} (α : Type u) : Type u := α
+end Demo
+"""
+        self.assertEqual(
+            ap._extract_module_imports(src),
+            (
+                "Cslib.Init",
+                "CslibFrontier.Logics.RealArithmetic.Basic",
+                "CslibFrontier.Foundations.Data.Nat.Power",
+            ),
+        )
+        # Live repo checks for `CslibFrontier/Init.lean` and `RealArithmetic/Encoding.lean`.
+        init_txt = (ap.ROOT / "CslibFrontier/Init.lean").read_text(encoding="utf-8")
+        self.assertEqual(ap._extract_module_imports(init_txt), ("Cslib.Init",))
+        enc_txt = (ap.ROOT / "CslibFrontier/Logics/RealArithmetic/Encoding.lean").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.BinaryIntUnaryFin",
+            ap._extract_module_imports(enc_txt),
+        )
+
+        # Primed declaration names MUST keep their prime (not truncated to `foo`/`W`/`poly`).
+        shorts = ap._fast_decl_short_names(src)
+        self.assertIn("foo'", shorts)
+        self.assertIn("W'", shorts)
+        self.assertIn("poly'", shorts)
+        self.assertNotIn("foo", shorts)
+        self.assertNotIn("W", shorts)
+        self.assertNotIn("poly", shorts)
+
+        pm = ap.parse_lean_source("CslibFrontier.Demo", "CslibFrontier/Demo.lean", src)
+        self.assertIn("Demo.foo'", pm.by_full)
+        self.assertIn("Demo.GWSplit.W'", pm.by_full)
+        self.assertIn("Demo.poly'", pm.by_full)
+        self.assertIn("foo'", pm.by_short)
+        self.assertNotIn("foo", pm.by_short)
+
+    def test_strip_theorem_proof_body_handles_let_and_abs_continuation(self):
+        """Finding #3: top-level `let ... :=` and line-leading `|x|` must not truncate theorem statements."""
+        let_a = """theorem foo (n : Nat) :
+    let k := n + 1
+    k > n := by
+  omega
+"""
+        let_b = """theorem foo (n : Nat) :
+    let k := n + 1
+    True := by
+  trivial
+"""
+        self.assertNotEqual(
+            ap._strip_theorem_proof_body(let_a),
+            ap._strip_theorem_proof_body(let_b),
+        )
+        ha = ap.compute_meaning_hash(let_a, [], {})
+        hb = ap.compute_meaning_hash(let_b, [], {})
+        self.assertNotEqual(ha["meaning_hash"], hb["meaning_hash"])
+        self.assertNotEqual(ha["sig_hash"], hb["sig_hash"])
+
+        abs_a = """theorem bar (x : Int) :
+    |x| >= 0 := by
+  omega
+"""
+        abs_b = """theorem bar (x : Int) :
+    |x| = 999 := by
+  sorry
+"""
+        self.assertNotEqual(
+            ap._strip_theorem_proof_body(abs_a),
+            ap._strip_theorem_proof_body(abs_b),
+        )
+        habs_a = ap.compute_meaning_hash(abs_a, [], {})
+        habs_b = ap.compute_meaning_hash(abs_b, [], {})
+        self.assertNotEqual(habs_a["meaning_hash"], habs_b["meaning_hash"])
+
+        # End-to-end through `compute_entry_meaning_hash` (ensuring `raw_text` is used, not
+        # pre-truncated `d.signature`, and definitions after `let ... :=` are opened).
+        with tempfile.TemporaryDirectory(prefix="cslib-let-sig-") as tmp:
+            root = Path(tmp)
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+            mod_path = root / "CslibFrontier/Demo/LetSig.lean"
+            mod_path.write_text(
+                """namespace Cslib.Demo
+
+def AfterLetPred (k : Nat) : Prop := k > 0
+
+theorem let_thm (n : Nat) :
+    let k := n + 1
+    AfterLetPred k := by
+  omega
+
+theorem abs_thm (x : Int) :
+    |x| >= 0 := by
+  omega
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            entry_let = {
+                "id": "let-thm",
+                "module": "CslibFrontier.Demo.LetSig",
+                "theorems": ["Cslib.Demo.let_thm"],
+            }
+            entry_abs = {
+                "id": "abs-thm",
+                "module": "CslibFrontier.Demo.LetSig",
+                "theorems": ["Cslib.Demo.abs_thm"],
+            }
+            r_let_1 = ap.compute_entry_meaning_hash(entry_let, None, {}, root)
+            r_abs_1 = ap.compute_entry_meaning_hash(entry_abs, None, {}, root)
+            self.assertIn("Cslib.Demo.AfterLetPred", r_let_1["deps"])
+
+            # Mutate the conclusions AFTER `let k := ...` and AFTER `|x|` -> hashes MUST change!
+            mod_path.write_text(
+                """namespace Cslib.Demo
+
+def AfterLetPred (k : Nat) : Prop := k > 0
+
+theorem let_thm (n : Nat) :
+    let k := n + 1
+    True := by
+  trivial
+
+theorem abs_thm (x : Int) :
+    |x| = 999 := by
+  sorry
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            r_let_2 = ap.compute_entry_meaning_hash(entry_let, None, {}, root)
+            r_abs_2 = ap.compute_entry_meaning_hash(entry_abs, None, {}, root)
+            self.assertNotEqual(r_let_1["meaning_hash"], r_let_2["meaning_hash"])
+            self.assertNotEqual(r_abs_1["meaning_hash"], r_abs_2["meaning_hash"])
+
+    def test_audit_commit_ancestry_multi_sha_missing_cslib_pin_and_nextline_review_note(self):
+        """Finding #4: reject non-ancestor SHAs, pick newest SHA, guard missing cslib pin, next-line reviewNote."""
+        with tempfile.TemporaryDirectory(prefix="cslib-commit-bugs-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Test2026,\n  author = {T},\n  title = {T},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Demo").mkdir(parents=True)
+            (root / "CslibFrontier/Demo/Mod.lean").write_text(
+                """public import Cslib.Crypto.Negligible
+
+namespace Cslib.Demo
+
+def Pred (n : Nat) : Prop := n > 0
+
+theorem pred_ok (n : Nat) : Pred n → n > 0 := fun h => h
+
+theorem neg_ok (f : Nat → Nat) : Negligible f := by trivial
+
+end Cslib.Demo
+""",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontierResults/Entries").mkdir(parents=True)
+            reg_path = root / "CslibFrontierResults/Entries/Demo.lean"
+            reg_path.write_text(
+                """import CslibFrontierResults.Registry
+import CslibFrontier.Demo.Mod
+
+register_result "pred-ok" where
+  title := "Pred ok"
+  topic := "complexity"
+  sources := [{ paper := Test2026, theorem := "Thm 1", locator := "p. 1" }]
+  theorems := [Cslib.Demo.pred_ok]
+  review := .agentReviewed
+  reviewNote :=
+    "Initial check."
+  scope := "Base entry."
+
+register_result "neg-ok" where
+  title := "Neg ok"
+  topic := "cryptography"
+  sources := [{ paper := Test2026, theorem := "Thm 2", locator := "p. 2" }]
+  theorems := [Cslib.Demo.neg_ok]
+  review := .agentReviewed
+  reviewNote := "Uses Cslib."
+  scope := "Missing historical cslib pin test."
+""",
+                encoding="utf-8",
+            )
+            self._init_git_repo(root)
+            c1 = self._git(root, "rev-parse", "HEAD")
+
+            # Create an UNMERGED side branch commit `c_unmerged` (not an ancestor of main!).
+            default_branch = self._git(root, "rev-parse", "--abbrev-ref", "HEAD")
+            self._git(root, "checkout", "-q", "-b", "unmerged-pr")
+            (root / "CslibFrontier/Demo/Side.lean").write_text("def side : Nat := 1\n", encoding="utf-8")
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "unmerged PR commit")
+            c_unmerged = self._git(root, "rev-parse", "HEAD")
+            self._git(root, "checkout", "-q", default_branch)
+
+            # Commit 2 on main: update ONLY the next-line string of `reviewNote` to mention `c_unmerged`.
+            reg_path.write_text(
+                reg_path.read_text(encoding="utf-8").replace(
+                    '    "Initial check."',
+                    f'    "Checked on PR branch at {c_unmerged[:10]}."',
+                ),
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "update next-line reviewNote with unmerged SHA")
+            c2 = self._git(root, "rev-parse", "HEAD")
+
+            # 1. Next-line `reviewNote := \n "..."` MUST include the string line in `_registry_review_lines`,
+            #    AND `_find_audit_commit` MUST reject non-ancestor `c_unmerged` and fall back to
+            #    `registry_blame` at `c2` (NOT `c1`!).
+            entries, _ = ap.load_registry_entries(root, prefer_source=True)
+            pred_entry = next(e for e in entries if e["id"] == "pred-ok")
+            rev_lines = ap._registry_review_lines(root, pred_entry)
+            reg_text_lines = reg_path.read_text(encoding="utf-8").splitlines()
+            self.assertTrue(
+                any(c_unmerged[:10] in reg_text_lines[ln - 1] for ln in rev_lines),
+                f"next-line reviewNote string missing from {rev_lines}",
+            )
+            with ap._GitObjectStore(root) as gs:
+                sha, src, err = ap._find_audit_commit(pred_entry, root, gs)
+            self.assertIsNone(err)
+            self.assertEqual(src, "registry_blame")
+            self.assertEqual(sha, c2)
+
+            # 2. Multi-SHA `reviewNote`: MUST select the newest ancestor SHA (`c2`), even when listed second!
+            reg_path.write_text(
+                reg_path.read_text(encoding="utf-8").replace(
+                    f'    "Checked on PR branch at {c_unmerged[:10]}."',
+                    f'    "Originally checked at {c1[:10]}; re-audited at {c2[:10]} (branch {c_unmerged[:10]})."',
+                ),
+                encoding="utf-8",
+            )
+            self._git(root, "add", "-A")
+            self._git(root, "commit", "-q", "-m", "mention both c1 and c2 in reviewNote")
+            entries, _ = ap.load_registry_entries(root, prefer_source=True)
+            pred_entry = next(e for e in entries if e["id"] == "pred-ok")
+            with ap._GitObjectStore(root) as gs:
+                sha2, src2, err2 = ap._find_audit_commit(pred_entry, root, gs)
+            self.assertIsNone(err2)
+            self.assertEqual(src2, "review_note")
+            self.assertEqual(sha2, c2)
+
+            # 3. Missing historical `cslib` pin (`rev_pin is None`) MUST NEVER alias live `.lake/packages/cslib`!
+            cslib_file = root / ".lake/packages/cslib/Cslib/Crypto/Negligible.lean"
+            cslib_file.parent.mkdir(parents=True)
+            cslib_file.write_text(
+                "namespace Cslib.Crypto\ndef Negligible (f : Nat → Nat) : Prop := True\nend Cslib.Crypto\n",
+                encoding="utf-8",
+            )
+            # First test when BOTH `c1` and HEAD lack `lake-manifest.json` (`rev_pin is None`, `head_pin is None`).
+            with ap._GitObjectStore(root) as gs:
+                sc_unpinned = ap.SourceCache(root, rev=c1, git_store=gs)
+                self.assertIsNone(sc_unpinned.get_raw("Cslib.Crypto.Negligible"))
+            # Next add `lake-manifest.json` at HEAD (`head_pin` non-None, `c1` still `rev_pin is None`):
+            # must neither crash nor alias live `cslib_disk`!
+            (root / "lake-manifest.json").write_text(
+                json.dumps({"packages": [{"name": "cslib", "rev": "b" * 40}]}),
+                encoding="utf-8",
+            )
+            self._git(root, "add", "lake-manifest.json")
+            self._git(root, "commit", "-q", "-m", "add lake-manifest cslib pin")
+            with ap._GitObjectStore(root) as gs:
+                sc_old = ap.SourceCache(root, rev=c1, git_store=gs)
+                self.assertIsNone(sc_old.get_raw("Cslib.Crypto.Negligible"))
+            buf_pin = io.StringIO()
+            with contextlib.redirect_stdout(buf_pin):
+                rc = ap.main(
+                    ["--check-stale", "--id", "neg-ok", "--since", c1, "--from-source", "--json"],
+                    root=root,
+                )
+            self.assertEqual(rc, 0)
+            rep_pin = json.loads(buf_pin.getvalue())
+            self.assertEqual(rep_pin["counts"]["fresh"], 0)
+            self.assertIn("Negligible", rep_pin["stale"][0]["untracked_deps"])
+
+    def test_cli_baseline_flag_rejection_rank_signature_and_multiline_string_normalization(self):
+        """Finding #5: reject `--since`/`--hashes-file` with `--meaning-hash`/`--write-hashes`,
+        remove unused `staleness_by_id` param, and preserve blank lines / trailing spaces in multi-line strings."""
+        # 1. `rank_audit_queue` must not have unused `staleness_by_id` parameter.
+        self.assertNotIn("staleness_by_id", inspect.signature(ap.rank_audit_queue).parameters)
+
+        # 2. Reject `--since` / `--hashes-file` with `--meaning-hash` / `--write-hashes`.
+        with tempfile.TemporaryDirectory(prefix="cslib-cli-reject-") as tmp:
+            root = Path(tmp)
+            snap = root / "hashes.json"
+            for bad_argv in (
+                ["--meaning-hash", "--since", "HEAD"],
+                ["--meaning-hash", "--hashes-file", str(snap)],
+                ["--write-hashes", str(snap), "--since", "HEAD"],
+                ["--write-hashes", str(snap), "--hashes-file", str(snap)],
+            ):
+                err_buf = io.StringIO()
+                with contextlib.redirect_stderr(err_buf):
+                    with self.assertRaises(SystemExit) as ctx:
+                        ap.main(bad_argv, root=root)
+                self.assertNotEqual(ctx.exception.code, 0)
+                self.assertIn("cannot be combined", err_buf.getvalue())
+
+        # 3. `normalize_lean_meaning` must preserve blank lines, trailing spaces, and leading spaces
+        #    INSIDE multi-line string literals while still normalizing outside them.
+        s_blank = 'def msg : String := "a\n\nb"'
+        s_noblank = 'def msg : String := "a\nb"'
+        s_trail = 'def msg : String := "a  \n\nb"'
+        s_trail_comment = 'def msg : String := "a  \n\nb"   -- trailing comment'
+        self.assertNotEqual(ap.normalize_lean_meaning(s_blank), ap.normalize_lean_meaning(s_noblank))
+        self.assertNotEqual(ap.normalize_lean_meaning(s_blank), ap.normalize_lean_meaning(s_trail))
+        self.assertEqual(ap.normalize_lean_meaning(s_trail), ap.normalize_lean_meaning(s_trail_comment))
+        self.assertEqual(ap.normalize_lean_meaning(s_trail), 'def msg : String := "a  \n\nb"')
+
+        # Dedenting code indentation MUST NOT strip leading spaces inside a multi-line string literal.
+        s_indented_lit = '  def msg : String := "first\n    second"'
+        self.assertEqual(
+            ap.normalize_lean_meaning(s_indented_lit),
+            'def msg : String := "first\n    second"',
+        )
 
 
 if __name__ == "__main__":

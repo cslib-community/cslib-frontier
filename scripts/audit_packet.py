@@ -46,7 +46,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import textwrap
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
@@ -54,6 +53,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 import check_hardness_assumptions as cha  # noqa: E402
 import check_hygiene  # noqa: E402
+import proof_lengths  # noqa: E402
 import results_registry as rr  # noqa: E402
 
 REPOSITORY = rr.REPOSITORY
@@ -97,7 +97,9 @@ _DECL_HEADER_RE = re.compile(
     r"(?P<mods>(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
     r"scoped|local|meta)\s+)*)"
     r"(?P<kind>theorem|lemma|def|abbrev|opaque|axiom|structure|class|inductive|enc_structure)"
-    r"\s+(?P<name>[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ.]*)\b"
+    r"\s+(?P<name>[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*"
+    r"(?:\.[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)*)"
+    r"(?!\.[A-Za-z_À-ɏͰ-Ͽ]|[A-Za-z0-9_'!?₀-ₜᵢ-ᵪ])"
 )
 _TOP_CMD_RE = re.compile(
     r"^(?:@\[|/--|/-!|#"
@@ -1842,9 +1844,11 @@ class AssuranceContext:
 
 MEANING_HASH_SCHEMA_VERSION = 1
 
-# Lean 4 syntax keywords and core `Init` primitives excluded from `untracked_deps`.
-# Mathlib and upstream `Cslib.*` definitions are deliberately NOT listed here so they are
-# either resolved from `.lake/packages/cslib` or honestly reported in `untracked_deps`.
+# Lean 4 syntax keywords and core `Init` types/connectives excluded from `untracked_deps`.
+# Overloaded method/accessor names (`run`, `size`, `map`, `length`, `get`, `set`, `push`, `pop`,
+# `append`, `mem`, `val`, `zero`, `one`, `bind`, `pure`, …) and Mathlib/upstream `Cslib.*`
+# definitions are deliberately NOT listed here so they are either resolved in the transitive
+# closure or honestly reported in `untracked_deps`.
 _LEAN_MEANING_PRIMITIVES = frozenset({
     "theorem", "lemma", "def", "abbrev", "opaque", "axiom", "instance", "structure", "class",
     "inductive", "enc_structure", "where", "extends", "deriving", "public", "private",
@@ -1852,36 +1856,55 @@ _LEAN_MEANING_PRIMITIVES = frozenset({
     "fun", "let", "letI", "have", "haveI", "in", "do", "if", "then", "else", "match", "with",
     "for", "return", "by", "forall", "exists", "show", "suffices", "calc", "mut", "rec", "at",
     "from", "using", "nomatch", "nofun", "try", "catch", "finally", "unless", "while", "break",
-    "continue", "pure", "bind", "true", "false", "some", "none", "not", "and", "or", "iff",
-    "sorry",
+    "continue", "sorry",
     "Type", "Sort", "Prop", "True", "False", "And", "Or", "Not", "Iff", "Eq", "Ne", "HEq",
     "Exists", "Nat", "Int", "Bool", "Unit", "PUnit", "Empty", "PEmpty", "String", "Char",
     "UInt8", "UInt16", "UInt32", "UInt64", "USize", "Float", "Option", "Sum", "PSum", "Prod",
-    "PProd", "Sigma", "PSigma", "Subtype", "List", "Array", "ByteArray", "Fin", "BitVec", "Id",
-    "StateM", "Except", "IO", "Decidable", "DecidableEq", "DecidablePred", "DecidableRel",
+    "PProd", "Sigma", "PSigma", "PLift", "ULift", "Subtype", "List", "Array", "ByteArray",
+    "Fin", "BitVec", "Id", "StateM", "Except", "IO", "Classical", "Function",
+    "Decidable", "DecidableEq", "DecidablePred", "DecidableRel",
     "Inhabited", "Nonempty", "Subsingleton", "Unique", "BEq", "Hashable", "Ord", "Repr",
     "ToString", "LE", "LT", "GE", "GT", "Add", "Sub", "Mul", "Div", "Mod", "HPow", "HAdd",
     "HSub", "HMul", "HDiv", "HMod", "HAppend", "GetElem", "Membership", "Functor", "Applicative",
     "Monad", "Pure", "Bind", "OfNat", "Zero", "One",
-    "id", "rfl", "fst", "snd", "mk", "val", "property", "length", "size", "cons", "nil",
-    "append", "map", "filter", "foldl", "foldr", "succ", "zero", "one", "ofNat", "toNat",
-    "inl", "inr", "left", "right", "intro", "elim", "run", "get", "set", "push", "pop",
-    "isEmpty", "head", "tail", "reverse", "range", "take", "drop", "zip", "any", "all", "mem",
 })
 
-_LEAN_CORE_NAMESPACES = frozenset({
-    "Nat", "Int", "Bool", "List", "Array", "Option", "Prod", "Sum", "Fin", "String", "Char",
-    "Id", "Eq", "And", "Or", "Not", "Iff", "Subtype", "UInt8", "UInt16", "UInt32", "UInt64",
-    "USize", "BitVec", "Except", "StateM", "IO", "ByteArray", "PUnit", "Unit", "Sigma",
-    "PSigma", "PProd", "PSum", "Decidable", "Functor", "Monad", "Pure", "Bind", "BEq", "Ord",
-    "LE", "LT",
+# Core `Init` structure projections allowed without tracking ONLY when the receiver's declared
+# binder type is literally that core type and no in-scope `CslibFrontier`/`Cslib` def matched.
+_CORE_INIT_PROJECTIONS: dict[str, frozenset[str]] = {
+    "Subtype": frozenset({"val", "property"}),
+    "Fin": frozenset({"val", "isLt"}),
+    "Prod": frozenset({"fst", "snd"}),
+    "PProd": frozenset({"fst", "snd"}),
+    "Sigma": frozenset({"fst", "snd"}),
+    "PSigma": frozenset({"fst", "snd"}),
+}
+
+# Explicitly qualified core `Init` constructors/projections skipped ONLY after Pass 1 finds no
+# matching declaration in `CslibFrontier`/`Cslib`.
+_CORE_INIT_QUALIFIED: frozenset[tuple[str, str]] = frozenset({
+    ("Bool", "true"), ("Bool", "false"),
+    ("Option", "some"), ("Option", "none"),
+    ("Unit", "unit"), ("PUnit", "unit"),
+    ("Prod", "mk"), ("Prod", "fst"), ("Prod", "snd"),
+    ("PProd", "mk"), ("PProd", "fst"), ("PProd", "snd"),
+    ("Sum", "inl"), ("Sum", "inr"),
+    ("PSum", "inl"), ("PSum", "inr"),
+    ("Eq", "refl"),
+    ("Subtype", "mk"), ("Subtype", "val"), ("Subtype", "property"),
+    ("Fin", "mk"), ("Fin", "val"), ("Fin", "isLt"),
+    ("Nat", "zero"), ("Nat", "succ"),
+    ("List", "nil"), ("List", "cons"),
+    ("Id", "run"),
 })
 
 _FAST_DECL_NAME_RE = re.compile(
     r"^(?:omit\s+[^\n]*?\bin\s+)?(?:@\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*"
     r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
     r"(?:theorem|lemma|def|abbrev|opaque|axiom|structure|class|inductive|enc_structure)"
-    r"\s+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ.]*)\b",
+    r"\s+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*"
+    r"(?:\.[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)*)"
+    r"(?!\.[A-Za-z_À-ɏͰ-Ͽ]|[A-Za-z0-9_'!?₀-ₜᵢ-ᵪ])",
     re.M,
 )
 _COMMIT_SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
@@ -1890,16 +1913,29 @@ _SKIP_SHA_PREFIX_RE = re.compile(
     re.I,
 )
 _QUANT_BINDER_RE = re.compile(
-    r"(?:∀(?![ᶠ!])|∃(?:!(?!\w))?|\b(?:forall|exists)\b)\s+([^,]{1,240}?)(?=,)"
+    r"(?:∀(?![ᶠ!])|∃(?:!(?!\w))?|⨅|⨆|∑'?|∏'?|⋃₀?|⋂₀?|\b(?:forall|exists)\b)\s+([^,]{1,240}?)(?=,)"
 )
 _FUN_BINDER_RE = re.compile(
     r"(?:λ|\bfun\b)\s+([^\n=>↦]{1,200}?)(?==>|\u21a6)"
 )
+_SUBTYPE_BINDER_RE = re.compile(
+    r"\{\s*([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s*:\s*([^/\}]{1,200}?)\s*//"
+)
+# Common overloaded short names refused in unowned Pass 2 (outside enclosing/opened namespaces).
+# They still resolve via Pass 1 (inside their own/opened namespace) and via owner-scoped dot calls.
 _AMBIGUOUS_SHORT_NAMES = frozenset({
-    "run", "step", "init", "cost", "time", "space", "state", "input", "output", "eval",
+    "run", "size", "map", "length", "get", "set", "push", "pop", "append", "mem", "val",
+    "zero", "one", "succ", "pred", "head", "tail", "cons", "nil", "some", "none", "fst", "snd",
+    "inl", "inr", "id", "comp", "const", "add", "mul", "sub", "div", "mod", "pow", "le", "lt",
+    "eq", "ne", "and", "or", "not", "iff", "true", "false", "pure", "bind", "rfl", "mk",
+    "property", "ofNat", "toNat", "left", "right", "intro", "elim", "isEmpty", "reverse",
+    "range", "take", "drop", "zip", "any", "all", "filter", "foldl", "foldr",
+    "step", "init", "cost", "time", "space", "state", "input", "output", "eval",
 })
 _LET_HAVE_RE = re.compile(
-    r"\b(?:let|letI|have|haveI)\s+(?:(?:mut|rec)\s+)?([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\b"
+    r"\b(?:let|letI|have|haveI)\s+(?:(?:mut|rec)\s+)?"
+    r"([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)(?![A-Za-z0-9_'!?₀-ₜᵢ-ᵪ])"
+    r"(?:\s*:(?!=)\s*([^\n:=←]{1,160}?))?(?=\s*(?::=|←))"
 )
 _FOR_BINDER_RE = re.compile(
     r"\bfor\s+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s+in\b"
@@ -1908,7 +1944,7 @@ _DESTRUCT_BINDER_RE = re.compile(
     r"(?:\b(?:let|letI|fun)\s+|λ\s*)⟨([^⟩]+)⟩"
 )
 _STRUCT_FIELD_RE = re.compile(
-    r"^[ \t]+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s*(?:\([^)]*\)\s*|\{[^}]*\}\s*)*:(?!=)",
+    r"^[ \t]+([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\s*(?:\([^)]*\)\s*|\{[^}]*\}\s*)*:(?!=)([^\n]*)",
     re.M,
 )
 _STRUCT_CTOR_RE = re.compile(
@@ -1916,7 +1952,7 @@ _STRUCT_CTOR_RE = re.compile(
     re.M,
 )
 _IND_CTOR_RE = re.compile(
-    r"^[ \t]*\|\s*([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)\b",
+    r"^[ \t]*\|\s*([A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)(?![A-Za-z0-9_'!?₀-ₜᵢ-ᵪ])",
     re.M,
 )
 
@@ -1924,52 +1960,60 @@ _IND_CTOR_RE = re.compile(
 def _extract_module_imports(text: str) -> tuple[str, ...]:
     """Fast header-only import scanner matching `parse_lean_source` without full parsing."""
     out: list[str] = []
-    depth = 0
-    for line in text.splitlines():
-        i = 0
-        n = len(line)
-        if depth:
-            while i < n and depth > 0:
-                if line.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif line.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
+    size = len(text)
+    i = 0
+
+    def next_token() -> str | None:
+        nonlocal i
+        while i < size:
+            ch = text[i]
+            if ch in " \t\r\n":
+                i += 1
+            elif text.startswith("--", i):
+                nl = text.find("\n", i + 2)
+                i = size if nl < 0 else nl + 1
+            elif text.startswith("/-", i):
+                depth = 1
+                i += 2
+                while i < size and depth > 0:
+                    if text.startswith("/-", i):
+                        depth += 1
+                        i += 2
+                    elif text.startswith("-/", i):
+                        depth -= 1
+                        i += 2
+                    else:
+                        i += 1
+            else:
+                start = i
+                while (
+                    i < size
+                    and text[i] not in " \t\r\n"
+                    and not text.startswith("--", i)
+                    and not text.startswith("/-", i)
+                ):
                     i += 1
-            if depth > 0:
-                continue
-            line = line[i:]
-        s = line.strip()
-        if not s or s.startswith("--"):
-            continue
-        while s.startswith("/-"):
-            j = 0
-            while j < len(s):
-                if s.startswith("/-", j):
-                    depth += 1
-                    j += 2
-                elif s.startswith("-/", j):
-                    depth -= 1
-                    j += 2
-                    if depth == 0:
-                        break
-                else:
-                    j += 1
-            if depth > 0:
-                s = ""
-                break
-            s = s[j:].strip()
-        if not s or s.startswith("--"):
-            continue
-        if s in {"module", "prelude"}:
-            continue
-        m = _IMPORT_RE.match(s)
-        if m:
-            out.append(m.group(1))
-        else:
+                return text[start:i]
+        return None
+
+    while True:
+        tok = next_token()
+        if tok is None:
             break
+        if tok in {"module", "prelude"}:
+            continue
+        if tok == "public":
+            tok = next_token()
+        if tok == "meta":
+            tok = next_token()
+        if tok == "import":
+            mod = next_token()
+            if mod == "all":
+                mod = next_token()
+            if mod is not None and re.fullmatch(r"[A-Za-z0-9_.']+", mod):
+                out.append(mod)
+                continue
+        break
     return tuple(dict.fromkeys(out))
 
 
@@ -1988,35 +2032,48 @@ def normalize_lean_meaning(source: str) -> str:
     """Strip comments and docstrings while preserving line breaks and significant indentation.
 
     Strips `-- ...` line comments, nested `/- ... -/` block comments, and `/-- ... -/` /
-    `/-! ... -/` docstrings without modifying string, raw-string, or character literals.
+    `/-! ... -/` docstrings without modifying string, raw-string, or character literals (including
+    blank lines, trailing spaces, and indentation inside multi-line string literals).
     Preserves line breaks and significant leading indentation (so layout-sensitive Lean constructs
     such as nested `do` blocks produce distinct normalized output and hashes when indentation
-    changes), trims only trailing horizontal whitespace per line, drops blank / comment-only
-    lines, and normalizes common leading indentation with `textwrap.dedent`.
+    changes), trims trailing horizontal whitespace only outside literals, drops blank /
+    comment-only code lines, and normalizes common leading indentation across code lines.
     """
     text = source.replace("\r\n", "\n").replace("\r", "\n")
-    out: list[str] = []
+    # Each line is `(starts_in_literal, [(is_literal, text_chunk), ...])`.
+    lines: list[tuple[bool, list[tuple[bool, str]]]] = [(False, [])]
     size = len(text)
     i = 0
 
+    def emit(chunk: str, is_literal: bool = False) -> None:
+        if not chunk:
+            return
+        if "\n" not in chunk:
+            lines[-1][1].append((is_literal, chunk))
+            return
+        parts = chunk.split("\n")
+        if parts[0]:
+            lines[-1][1].append((is_literal, parts[0]))
+        for part in parts[1:]:
+            lines.append((is_literal, [(is_literal, part)] if part else []))
+
     def cur_line_has_code() -> bool:
-        for chunk in reversed(out):
-            nl = chunk.rfind("\n")
-            segment = chunk[nl + 1 :] if nl >= 0 else chunk
-            if segment.strip(" \t"):
-                return True
-            if nl >= 0:
-                return False
-        return False
+        return any(is_lit or seg.strip(" \t") for is_lit, seg in lines[-1][1])
+
+    def cur_line_prev_char() -> str:
+        for _, seg in reversed(lines[-1][1]):
+            if seg:
+                return seg[-1]
+        return ""
 
     while i < size:
         match = check_hygiene.NORMAL_SPECIAL.search(text, i)
         if not match:
-            out.append(text[i:])
+            emit(text[i:], False)
             break
         j = match.start()
         if j > i:
-            out.append(text[i:j])
+            emit(text[i:j], False)
         tok = match[0]
         if tok == "--":
             nl = text.find("\n", j)
@@ -2033,73 +2090,110 @@ def normalize_lean_meaning(source: str) -> str:
                 k = cm.end()
             comment = text[j:k]
             if "\n" in comment:
-                out.append("\n" * comment.count("\n"))
+                emit("\n" * comment.count("\n"), False)
                 tail_len = len(comment) - comment.rfind("\n") - 1
                 if tail_len:
-                    out.append(" " * tail_len)
+                    emit(" " * tail_len, False)
             elif cur_line_has_code():
                 rest_nl = text.find("\n", k)
                 rest_line = text[k : size if rest_nl < 0 else rest_nl]
                 if rest_line.strip():
-                    prev_char = next((c[-1] for c in reversed(out) if c), "")
+                    prev_char = cur_line_prev_char()
                     left_is_space = prev_char in " \t"
                     right_is_space = k < size and text[k] in " \t"
                     if left_is_space and right_is_space:
                         k += 1
                     elif not left_is_space and not right_is_space:
-                        out.append(" ")
+                        emit(" ", False)
             else:
                 rest_nl = text.find("\n", k)
                 rest_line = text[k : size if rest_nl < 0 else rest_nl]
                 if rest_line.strip():
-                    out.append(" " * len(comment))
+                    emit(" " * len(comment), False)
             i = k
         elif tok == "'":
             literal = check_hygiene.CHAR_LITERAL.match(text, j)
             if literal:
-                out.append(text[j : literal.end()])
+                emit(text[j : literal.end()], True)
                 i = literal.end()
             else:
-                out.append("'")
+                emit("'", False)
                 i = j + 1
         elif tok == '"':
-            out.append('"')
             k = j + 1
             while k < size:
                 sm = check_hygiene.STRING_SPECIAL.search(text, k)
                 if not sm:
-                    out.append(text[k:])
                     k = size
                     break
                 s_idx = sm.start()
                 if text[s_idx] == "\\" and s_idx + 1 < size:
-                    out.append(text[k : s_idx + 2])
                     k = s_idx + 2
                 else:
-                    out.append(text[k : s_idx + 1])
                     k = s_idx + 1
                     break
+            emit(text[j:k], True)
             i = k
         else:
             close = '"' + tok[1:-1]
             end = text.find(close, match.end())
             if end < 0:
-                out.append(text[j:])
+                emit(text[j:], True)
                 break
-            out.append(text[j : end + len(close)])
+            emit(text[j : end + len(close)], True)
             i = end + len(close)
 
-    stripped = "".join(out)
-    lines = [line.rstrip(" \t") for line in stripped.split("\n")]
-    kept = [line for line in lines if line]
-    return textwrap.dedent("\n".join(kept))
+    kept: list[tuple[bool, str]] = []
+    for starts_lit, spans in lines:
+        # Trim trailing horizontal whitespace only from trailing non-literal spans.
+        while spans and not spans[-1][0]:
+            trimmed = spans[-1][1].rstrip(" \t")
+            if trimmed:
+                spans[-1] = (False, trimmed)
+                break
+            spans.pop()
+        has_lit = starts_lit or any(is_lit for is_lit, _ in spans)
+        line_text = "".join(seg for _, seg in spans)
+        if has_lit or line_text:
+            kept.append((starts_lit, line_text))
+
+    # Dedent common leading horizontal whitespace across code lines only (never mutating lines
+    # that begin inside a multi-line string literal).
+    margin: str | None = None
+    for starts_lit, line_text in kept:
+        if starts_lit:
+            continue
+        indent = line_text[: len(line_text) - len(line_text.lstrip(" \t"))]
+        if margin is None:
+            margin = indent
+        elif indent.startswith(margin):
+            pass
+        elif margin.startswith(indent):
+            margin = indent
+        else:
+            for idx, (x, y) in enumerate(zip(margin, indent)):
+                if x != y:
+                    margin = margin[:idx]
+                    break
+    if margin:
+        mlen = len(margin)
+        return "\n".join(
+            line_text if starts_lit else line_text[mlen:] for starts_lit, line_text in kept
+        )
+    return "\n".join(line_text for _, line_text in kept)
 
 
 def _strip_theorem_proof_body(text: str) -> str:
     """Return a theorem statement strictly up to top-level `:=`, `where`, or equation clauses."""
-    masked = _mask_comments_and_strings_tolerant(text)
-    sig, _ = _split_signature(text, masked, "theorem")
-    return sig
+    try:
+        _, syntax = proof_lengths.masks(text)
+    except ValueError:
+        syntax = _mask_comments_and_strings_tolerant(text)
+    try:
+        sig_end, _ = proof_lengths.signature_end(syntax)
+    except ValueError:
+        return text.rstrip()
+    return text[:sig_end].rstrip()
 
 
 def _sha256_canonical(obj: object) -> str:
@@ -2198,6 +2292,8 @@ class _GitObjectStore:
         self._cslib_store: _GitObjectStore | None = None
         self._is_shallow: bool | None = None
         self._blame_cache: dict[str, dict[int, tuple[str, int, bool]]] = {}
+        self._ancestor_cache: dict[tuple[str, str], bool] = {}
+        self._commit_time_cache: dict[str, int] = {}
 
     def __enter__(self) -> _GitObjectStore:
         return self
@@ -2423,19 +2519,52 @@ class _GitObjectStore:
         self._blame_cache[rel] = result
         return result
 
+    def is_ancestor(self, ancestor: str, descendant: str = "HEAD") -> bool:
+        """Whether `ancestor` is an ancestor commit of `descendant` (cached)."""
+        if not self._has_git:
+            return False
+        key = (ancestor, descendant)
+        cached = self._ancestor_cache.get(key)
+        if cached is not None:
+            return cached
+        proc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", ancestor, descendant],
+            cwd=self.root,
+            capture_output=True,
+        )
+        ok = proc.returncode == 0
+        self._ancestor_cache[key] = ok
+        return ok
+
+    def commit_time(self, sha: str) -> int:
+        cached = self._commit_time_cache.get(sha)
+        if cached is not None:
+            return cached
+        if not self._has_git:
+            self._commit_time_cache[sha] = 0
+            return 0
+        proc = subprocess.run(
+            ["git", "show", "-s", "--format=%ct", sha],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        ctime = int(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip().isdigit() else 0
+        self._commit_time_cache[sha] = ctime
+        return ctime
+
     def newest_commit(self, shas: Sequence[str]) -> str:
-        """Pick the most recent commit among `shas`, breaking timestamp ties by git ancestry."""
+        """Pick the most recent commit among `shas` using git ancestry, then committer timestamp."""
         unique = list(dict.fromkeys(shas))
         if len(unique) <= 1 or not self._has_git:
             return unique[0]
         best = unique[0]
         for cand in unique[1:]:
-            proc = subprocess.run(
-                ["git", "merge-base", "--is-ancestor", best, cand],
-                cwd=self.root,
-                capture_output=True,
-            )
-            if proc.returncode == 0:
+            if self.is_ancestor(best, cand):
+                best = cand
+            elif self.is_ancestor(cand, best):
+                continue
+            elif self.commit_time(cand) > self.commit_time(best):
                 best = cand
         return best
 
@@ -2481,13 +2610,14 @@ class SourceCache:
             if self.git_store is not None:
                 rev_pin = self.git_store.cslib_rev_at(self.rev)
                 head_pin = self.git_store.head_cslib_rev()
-                if rev_pin is None or rev_pin == head_pin:
-                    return rel, "cslib_disk", None, None
-                cstore = self.git_store.cslib_store()
-                if cstore is not None and cstore.resolve_commit(rev_pin):
-                    return rel, None, cstore, rev_pin
-                # Pinned cslib revision differs and is unavailable locally: leave unresolved
-                # so `Cslib.*` identifiers are honestly marked untracked.
+                if rev_pin is not None:
+                    if rev_pin == head_pin:
+                        return rel, "cslib_disk", None, None
+                    cstore = self.git_store.cslib_store()
+                    if cstore is not None and cstore.resolve_commit(rev_pin):
+                        return rel, None, cstore, rev_pin
+                # Historical commit has no cslib pin or pins a different unavailable revision:
+                # leave unresolved so `Cslib.*` identifiers are honestly marked untracked.
                 return rel, None, None, None
         return rel, None, None, None
 
@@ -2588,8 +2718,11 @@ class SourceCache:
         cached = self._active_vars_cache.get(key)
         if cached is not None:
             return cached
-        if decl.kind in {"theorem", "lemma"} or not decl.section_vars:
-            _, _, active = extract_hypotheses(decl)
+        if not decl.section_vars:
+            active: list[str] = []
+        elif decl.kind in {"theorem", "lemma"}:
+            sig = _strip_theorem_proof_body(decl.raw_text) if decl.raw_text else decl.signature
+            _, _, active = extract_hypotheses(replace(decl, signature=sig))
         else:
             full_decl = replace(decl, signature=decl.raw_text or decl.body_preview or decl.signature)
             _, _, active = extract_hypotheses(full_decl)
@@ -2597,28 +2730,216 @@ class SourceCache:
         return active
 
 
-def _extract_decl_members(decl: LeanDecl) -> set[str]:
-    """Extract field or constructor names declared inside a structure/class/inductive body."""
+def _extract_type_head(type_str: str) -> tuple[str | None, str | None]:
+    """Extract `(type_head, subtype_carrier)` from a masked Lean type annotation.
+
+    Returns `(None, None)` for function types (`A → B`), propositions (`P ∧ Q`, `a = b`, `∀ …`),
+    and other non-nominal expressions so dot projections are never attributed to the wrong owner.
+    """
+    s = type_str.strip()
+    if not s:
+        return None, None
+    while len(s) >= 2 and s[0] == "(" and s[-1] == ")":
+        depth = 0
+        closes_outer = True
+        for idx, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and idx < len(s) - 1:
+                    closes_outer = False
+                    break
+        if not closes_outer:
+            break
+        s = s[1:-1].strip()
+    if not s:
+        return None, None
+
+    # Subtype notation `{x : T // P x}` -> `("Subtype", head(T))`.
+    if s[0] == "{" and s[-1] == "}":
+        depth = 0
+        slash_idx = -1
+        for idx, ch in enumerate(s):
+            if ch in "([{⦃⟨":
+                depth += 1
+            elif ch in ")]}⦄⟩":
+                depth = max(0, depth - 1)
+            elif depth == 1 and s.startswith("//", idx):
+                slash_idx = idx
+                break
+        if slash_idx > 0:
+            lhs = s[1:slash_idx].strip()
+            _, sep, rhs = lhs.partition(":")
+            carrier = _extract_type_head(rhs)[0] if sep else None
+            return "Subtype", carrier
+
+    # Reject depth-0 arrows/relations/connectives; recognize `×` (`Prod`) and `⊕` (`Sum`).
+    depth = 0
+    saw_prod = False
+    saw_sum = False
+    for idx, ch in enumerate(s):
+        if ch in "([{⦃⟨":
+            depth += 1
+        elif ch in ")]}⦄⟩":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if ch in "→↔∧∨=≠≤≥<>∈∉⊆⊂" or s.startswith("->", idx) or s.startswith("<->", idx):
+                return None, None
+            if ch == "×":
+                saw_prod = True
+            elif ch == "⊕":
+                saw_sum = True
+    if saw_prod:
+        return "Prod", None
+    if saw_sum:
+        return "Sum", None
+    if s.startswith("Σ'"):
+        return "PSigma", None
+    if s.startswith("Σ"):
+        return "Sigma", None
+
+    if s.startswith("@"):
+        s = s[1:].lstrip()
+    m = _IDENT_RE.match(s)
+    if not m:
+        return None, None
+    head = m.group(0).removeprefix("_root_.")
+    if (
+        not head
+        or head.startswith("_")
+        or head
+        in {
+            "forall", "exists", "fun", "let", "letI", "have", "haveI",
+            "if", "match", "do", "by", "Type", "Sort", "Prop",
+        }
+    ):
+        return None, None
+    return head, None
+
+
+def _extract_decl_member_types(decl: LeanDecl) -> dict[str, tuple[str | None, str | None]]:
+    """Extract `{member_name: (type_head, subtype_carrier)}` for structure/class/inductive bodies."""
     if decl.kind not in {"structure", "class", "inductive", "enc_structure"}:
-        return set()
+        return {}
     masked = _mask_comments_and_strings_tolerant(decl.raw_text or decl.body_preview)
-    members: set[str] = set()
+    members: dict[str, tuple[str | None, str | None]] = {}
     if decl.kind == "inductive":
         for m in _IND_CTOR_RE.finditer(masked):
-            members.add(m.group(1))
+            members.setdefault(m.group(1), (None, None))
     else:
         where_m = re.search(r"\bwhere\b", masked)
         body = masked[where_m.end() :] if where_m else masked
         for m in _STRUCT_FIELD_RE.finditer(body):
-            members.add(m.group(1))
+            rhs = m.group(2).split(":=", 1)[0].strip()
+            members[m.group(1)] = _extract_type_head(rhs)
         for m in _STRUCT_CTOR_RE.finditer(body):
-            members.add(m.group(1))
+            members.setdefault(m.group(1), (None, None))
     return members
 
 
-def _extract_bound_names(masked_after_name: str, active_vars: Sequence[str]) -> set[str]:
-    """Collect locally bound variable names from binders, quantifiers, lambdas, `let`/`have`/`for`."""
+def _decl_return_type_head(decl: LeanDecl) -> tuple[str | None, str | None]:
+    """Extract `(type_head, subtype_carrier)` for the return type of a `def`/`abbrev`/`opaque`."""
+    if decl.kind not in {"def", "abbrev", "opaque"}:
+        return None, None
+    sig = _strip_theorem_proof_body(decl.raw_text) if decl.raw_text else decl.signature
+    masked = _mask_comments_and_strings_tolerant(sig)
+    hm = _DECL_HEADER_RE.match(masked)
+    after = masked[hm.end() :].strip() if hm else masked
+    after = re.sub(r"^\.\{[^}]*\}\s*", "", after)
+    _, rest = _parse_top_level_binders(after)
+    if rest.startswith(":"):
+        ret_type = rest[1:].strip()
+        head, carrier = _extract_type_head(ret_type)
+        if head is not None:
+            return head, carrier
+        # Dot-applied unary method `def Foo.toBar : Foo ... → Bar ...`: applying the receiver
+        # consumes the single leading `Foo` domain arrow and yields `Bar`.
+        if "." in decl.full_name:
+            owner = decl.full_name.rsplit(".", 2)[-2]
+            arrows = _split_top_level_arrows(ret_type)
+            if len(arrows) == 2:
+                dom_head, _ = _extract_type_head(arrows[0])
+                if dom_head and dom_head.rsplit(".", 1)[-1] == owner:
+                    return _extract_type_head(arrows[1])
+    return None, None
+
+
+def _decl_abbrev_or_extends_parents(decl: LeanDecl) -> list[str]:
+    """Extract parent type heads from an `abbrev` RHS or a `structure`/`class` `extends` clause."""
+    raw = decl.raw_text or decl.body_preview
+    if not raw:
+        return []
+    masked = _mask_comments_and_strings_tolerant(raw)
+    parents: list[str] = []
+    if decl.kind == "abbrev":
+        try:
+            sig_end, assign_end = proof_lengths.signature_end(masked)
+        except ValueError:
+            return []
+        if masked[sig_end:assign_end] == ":=":
+            head, _ = _extract_type_head(masked[assign_end:])
+            if head:
+                parents.append(head)
+        return parents
+    if decl.kind in {"structure", "class", "enc_structure"}:
+        where_m = re.search(r"\bwhere\b", masked)
+        header = masked[: where_m.start()] if where_m else masked
+        ext_m = re.search(r"\bextends\b(.*)", header, re.S)
+        if not ext_m:
+            return []
+        ext_body = ext_m.group(1)
+        # Split top-level commas outside brackets.
+        parts: list[str] = []
+        depth = 0
+        start = 0
+        for idx, ch in enumerate(ext_body):
+            if ch in "([{⦃⟨":
+                depth += 1
+            elif ch in ")]}⦄⟩":
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0:
+                parts.append(ext_body[start:idx])
+                start = idx + 1
+        parts.append(ext_body[start:])
+        for item in parts:
+            # Handle named parent projections `toBase : Base α`.
+            depth = 0
+            colon_idx = -1
+            for idx, ch in enumerate(item):
+                if ch in "([{⦃⟨":
+                    depth += 1
+                elif ch in ")]}⦄⟩":
+                    depth = max(0, depth - 1)
+                elif ch == ":" and depth == 0:
+                    colon_idx = idx
+                    break
+            target = item[colon_idx + 1 :] if colon_idx >= 0 else item
+            head, _ = _extract_type_head(target)
+            if head and head not in parents:
+                parents.append(head)
+    return parents
+
+
+def _extract_bound_vars(
+    masked_after_name: str,
+    active_vars: Sequence[str],
+    ctx_decl: LeanDecl | None = None,
+) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]]]:
+    """Collect bound variable names and their declared type heads / subtype carriers."""
     bound: set[str] = set()
+    bound_types: dict[str, set[str]] = {}
+    subtype_carriers: dict[str, set[str]] = {}
+
+    def record(name: str, type_str: str | None = None) -> None:
+        bound.add(name)
+        if type_str:
+            head, carrier = _extract_type_head(type_str)
+            if head:
+                bound_types.setdefault(name, set()).add(head)
+            if carrier:
+                subtype_carriers.setdefault(name, set()).add(carrier)
+
     univ_m = re.match(r"^\.\{([^}]*)\}\s*", masked_after_name)
     scan = masked_after_name
     if univ_m:
@@ -2626,29 +2947,42 @@ def _extract_bound_names(masked_after_name: str, active_vars: Sequence[str]) -> 
         scan = masked_after_name[univ_m.end() :]
     binders, _ = _parse_top_level_binders(scan)
     for b in binders:
-        bound.update(b["names"])
+        btype = b["type"] if b["has_type"] else None
+        for name in b["names"]:
+            record(name, btype)
     for vc in active_vars:
         vbinders, _ = _parse_top_level_binders(vc)
         for vb in vbinders:
-            bound.update(vb["names"])
+            vtype = vb["type"] if vb["has_type"] else None
+            for name in vb["names"]:
+                record(name, vtype)
     for pat in (_QUANT_BINDER_RE, _FUN_BINDER_RE):
         for qm in pat.finditer(scan):
             head = qm.group(1).strip()
             qbinders, leftover = _parse_top_level_binders(head)
             for qb in qbinders:
-                bound.update(qb["names"])
+                qtype = qb["type"] if qb["has_type"] else None
+                for name in qb["names"]:
+                    record(name, qtype)
                 if not qb["has_type"] and qb["kind"] in {"explicit", "implicit"}:
                     inner = qb["binder"][1:-1].strip()
                     if _looks_like_binder_names(inner):
                         bound.update(inner.split())
             if leftover:
-                lhs, sep, _ = leftover.partition(":")
-                cand_part = lhs if sep else leftover
+                lhs, sep, rhs = leftover.partition(":")
+                if sep:
+                    cand_part = lhs
+                    ltype = rhs.strip()
+                else:
+                    cand_part = re.split(r"[≤<≥>∈∉⊆⊂≠=]", leftover, maxsplit=1)[0]
+                    ltype = None
                 for tok in cand_part.split():
                     if _looks_like_binder_names(tok):
-                        bound.add(tok)
+                        record(tok, ltype)
+    for m in _SUBTYPE_BINDER_RE.finditer(scan):
+        record(m.group(1), m.group(2))
     for m in _LET_HAVE_RE.finditer(scan):
-        bound.add(m.group(1))
+        record(m.group(1), m.group(2))
     for m in _FOR_BINDER_RE.finditer(scan):
         bound.add(m.group(1))
     for m in _DESTRUCT_BINDER_RE.finditer(scan):
@@ -2656,18 +2990,24 @@ def _extract_bound_names(masked_after_name: str, active_vars: Sequence[str]) -> 
             tok = part.strip()
             if _looks_like_binder_names(tok):
                 bound.add(tok)
-    return bound
+    if ctx_decl is not None and ctx_decl.kind in {"structure", "class", "enc_structure"}:
+        for fname, (fhead, fcarrier) in _extract_decl_member_types(ctx_decl).items():
+            if fhead:
+                bound_types.setdefault(fname, set()).add(fhead)
+            if fcarrier:
+                subtype_carriers.setdefault(fname, set()).add(fcarrier)
+    return bound, bound_types, subtype_carriers
 
 
-def _resolve_meaning_decl(
+def _resolve_meaning_decl_hits(
     token: str,
     ctx_decl: LeanDecl,
     search_mods: Sequence[str],
     sc: SourceCache,
     *,
     dot_owner_atoms: frozenset[str] | None = None,
-) -> list[LeanDecl]:
-    """Resolve `token` across the full transitive import closure `search_mods`."""
+) -> tuple[list[LeanDecl], bool]:
+    """Resolve `token` across `search_mods`, returning `(unique_hits, is_ambiguous)`."""
     short = token.rsplit(".", 1)[-1]
     prefixes: list[str] = [""]
     if ctx_decl.namespace:
@@ -2677,7 +3017,7 @@ def _resolve_meaning_decl(
     prefixes.extend(ctx_decl.open_namespaces)
 
     def _dot_owner_ok(decl: LeanDecl) -> bool:
-        if dot_owner_atoms is None or decl.module == ctx_decl.module:
+        if dot_owner_atoms is None:
             return True
         if "." not in decl.full_name:
             return False
@@ -2696,19 +3036,21 @@ def _resolve_meaning_decl(
                 cand = f"{pfx}.{token}" if pfx else token
                 decl = pm.by_full.get(cand)
                 if decl and decl.kind in _OPEN_KINDS and (not decl.is_private or mod == ctx_decl.module):
-                    return [decl]
+                    return [decl], False
             if "." in token:
                 suffix = "." + token
                 for full, decl in pm.by_full.items():
                     if decl.kind in _OPEN_KINDS and full.endswith(suffix):
                         if not decl.is_private or mod == ctx_decl.module:
-                            return [decl]
+                            return [decl], False
+        # Never strip an explicit qualifier `A.b` to guess an unrelated `*.b` via unowned Pass 2.
+        if "." in token:
+            return [], False
 
     # Pass 2: short-name match across the full closure (same-module wins; else unambiguous only).
-    if len(short) < 2 or short in _LEAN_MEANING_PRIMITIVES:
-        return []
-    if dot_owner_atoms is None and short in _AMBIGUOUS_SHORT_NAMES:
-        return []
+    if dot_owner_atoms is None:
+        if len(short) < 2 or short in _LEAN_MEANING_PRIMITIVES or short in _AMBIGUOUS_SHORT_NAMES:
+            return [], False
     same_mod_hits: list[LeanDecl] = []
     all_hits: list[LeanDecl] = []
     seen_keys: set[tuple[str, str]] = set()
@@ -2733,10 +3075,28 @@ def _resolve_meaning_decl(
             if mod == ctx_decl.module:
                 same_mod_hits.append(decl)
     if len(same_mod_hits) == 1:
-        return same_mod_hits
+        return same_mod_hits, False
+    if len(same_mod_hits) > 1:
+        return [], True
     if len(all_hits) == 1:
-        return all_hits
-    return []
+        return all_hits, False
+    if len(all_hits) > 1:
+        return [], True
+    return [], False
+
+
+def _resolve_meaning_decl(
+    token: str,
+    ctx_decl: LeanDecl,
+    search_mods: Sequence[str],
+    sc: SourceCache,
+    *,
+    dot_owner_atoms: frozenset[str] | None = None,
+) -> list[LeanDecl]:
+    """Resolve `token` across the full transitive import closure `search_mods`."""
+    return _resolve_meaning_decl_hits(
+        token, ctx_decl, search_mods, sc, dot_owner_atoms=dot_owner_atoms
+    )[0]
 
 
 def _resolve_meaning_theorem_decl(
@@ -2801,14 +3161,95 @@ def open_meaning_definitions(
     discovered: list[tuple[int, LeanDecl]] = []
     untracked: set[str] = set()
     known_members: set[str] = set()
+    member_types_cache: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {}
+    return_type_cache: dict[tuple[str, str], tuple[str | None, str | None]] = {}
+    parents_cache: dict[tuple[str, str], list[str]] = {}
+    owner_expand_cache: dict[
+        tuple[str, str, tuple[str, ...]],
+        tuple[list[LeanDecl], frozenset[str], list[LeanDecl]],
+    ] = {}
+
+    def get_member_types(decl: LeanDecl) -> dict[str, tuple[str | None, str | None]]:
+        key = (decl.module, decl.full_name)
+        cached = member_types_cache.get(key)
+        if cached is None:
+            cached = _extract_decl_member_types(decl)
+            member_types_cache[key] = cached
+        return cached
+
+    def get_return_type(decl: LeanDecl) -> tuple[str | None, str | None]:
+        key = (decl.module, decl.full_name)
+        cached = return_type_cache.get(key)
+        if cached is None:
+            cached = _decl_return_type_head(decl)
+            return_type_cache[key] = cached
+        return cached
+
+    def get_parents(decl: LeanDecl) -> list[str]:
+        key = (decl.module, decl.full_name)
+        cached = parents_cache.get(key)
+        if cached is None:
+            cached = _decl_abbrev_or_extends_parents(decl)
+            parents_cache[key] = cached
+        return cached
+
+    def expand_owners(
+        type_names: set[str],
+        ctx_decl: LeanDecl,
+        search_mods: Sequence[str],
+    ) -> tuple[list[LeanDecl], frozenset[str], list[LeanDecl]]:
+        """Resolve `type_names` to `(direct_decls, parent_owner_shorts, parent_decls)`."""
+        key = (ctx_decl.module, ctx_decl.namespace, tuple(sorted(type_names)))
+        cached = owner_expand_cache.get(key)
+        if cached is not None:
+            return cached
+        direct_decls: list[LeanDecl] = []
+        seen_direct: set[tuple[str, str]] = set()
+        for tname in sorted(type_names):
+            for td in _resolve_meaning_decl(tname, ctx_decl, search_mods, sc):
+                tkey = (td.module, td.full_name)
+                if tkey not in seen_direct:
+                    seen_direct.add(tkey)
+                    direct_decls.append(td)
+
+        parent_owners: set[str] = set()
+        parent_decls: list[LeanDecl] = []
+        seen_parent_names = {t.rsplit(".", 1)[-1] for t in type_names}
+        seen_parent_decls = set(seen_direct)
+        frontier: list[tuple[int, LeanDecl]] = [(0, td) for td in direct_decls]
+        while frontier:
+            hops, cur = frontier.pop(0)
+            if hops >= 4:
+                continue
+            cur_mods = sc.transitive_import_modules(cur.module)
+            for pname in get_parents(cur):
+                pshort = pname.rsplit(".", 1)[-1]
+                if pshort not in seen_parent_names:
+                    seen_parent_names.add(pshort)
+                    parent_owners.add(pshort)
+                for pdecl in _resolve_meaning_decl(pname, cur, cur_mods, sc):
+                    pkey = (pdecl.module, pdecl.full_name)
+                    if pkey not in seen_parent_decls:
+                        seen_parent_decls.add(pkey)
+                        parent_decls.append(pdecl)
+                        frontier.append((hops + 1, pdecl))
+        result = (direct_decls, frozenset(parent_owners), parent_decls)
+        owner_expand_cache[key] = result
+        return result
 
     # Queue entries: (cur_depth, ctx_decl, text_to_scan, active_vars)
     queue: deque[tuple[int, LeanDecl, str, list[str]]] = deque()
     for sd in seed_decls:
         av = sc.active_section_vars(sd)
-        queue.append((0, sd, sd.signature, av))
+        seed_text = (
+            _strip_theorem_proof_body(sd.raw_text)
+            if sd.raw_text and sd.kind in {"theorem", "lemma"}
+            else (sd.raw_text or sd.signature)
+        )
+        queue.append((0, sd, seed_text, av))
 
-    deferred_dot_untracked: list[str] = []
+    deferred_field_assigns: list[str] = []
+    deferred_anon_dots: list[str] = []
 
     def enqueue(cur_d: int, targets: Sequence[LeanDecl]) -> None:
         for target in targets:
@@ -2816,25 +3257,56 @@ def open_meaning_definitions(
             if key not in visited:
                 visited.add(key)
                 discovered.append((cur_d + 1, target))
-                known_members.update(_extract_decl_members(target))
+                known_members.update(get_member_types(target).keys())
                 t_av = sc.active_section_vars(target)
                 queue.append((cur_d + 1, target, target.raw_text or target.body_preview, t_av))
+
+    def resolve_owner_segment(
+        seg: str,
+        type_names: set[str],
+        owner_shorts: frozenset[str],
+        ctx_decl: LeanDecl,
+        search_mods: Sequence[str],
+    ) -> tuple[list[LeanDecl], bool]:
+        # Try qualified `<T>.<seg>` first when binder gave a dotted type name (e.g. `A.Machine`).
+        qualified_hits: list[LeanDecl] = []
+        seen_q: set[tuple[str, str]] = set()
+        for tname in sorted(type_names):
+            if "." in tname:
+                qtargets, qamb = _resolve_meaning_decl_hits(
+                    f"{tname}.{seg}", ctx_decl, search_mods, sc
+                )
+                if qamb:
+                    return [], True
+                for qt in qtargets:
+                    qkey = (qt.module, qt.full_name)
+                    if qkey not in seen_q:
+                        seen_q.add(qkey)
+                        qualified_hits.append(qt)
+        if len(qualified_hits) == 1:
+            return qualified_hits, False
+        if len(qualified_hits) > 1:
+            return [], True
+        return _resolve_meaning_decl_hits(
+            seg, ctx_decl, search_mods, sc, dot_owner_atoms=owner_shorts
+        )
 
     while queue:
         cur_depth, ctx_decl, raw_text, active_vars = queue.popleft()
         masked = _mask_comments_and_strings_tolerant(raw_text)
         hm = _DECL_HEADER_RE.match(masked)
         after_name = masked[hm.end() :] if hm else masked
-        own_members = _extract_decl_members(ctx_decl)
+        own_members = set(get_member_types(ctx_decl).keys())
         known_members.update(own_members)
-        bound_vars = _extract_bound_names(after_name, active_vars)
+        bound_vars, bound_types, subtype_carriers = _extract_bound_vars(
+            after_name, active_vars, ctx_decl
+        )
         self_names = {
             ctx_decl.name,
             ctx_decl.full_name,
             ctx_decl.full_name.rsplit(".", 1)[-1],
         }
         scan_text = after_name + ("\n" + "\n".join(active_vars) if active_vars else "")
-        ctx_atoms = frozenset(_atom_names(scan_text))
         search_mods = sc.transitive_import_modules(ctx_decl.module)
         can_open = depth is None or cur_depth < depth
 
@@ -2846,7 +3318,21 @@ def open_meaning_definitions(
                 continue
             parts = tok.split(".")
             if len(parts) == 1:
-                if tok in _LEAN_MEANING_PRIMITIVES or tok in bound_vars or tok in own_members or tok in self_names:
+                # Preceded by `.` (e.g. `(expr).det` or anonymous dot constructor `.step`):
+                # never resolve via unowned Pass 2 or drop via primitives.
+                if match.start() > 0 and scan_text[match.start() - 1] == ".":
+                    before_dot = scan_text[match.start() - 2] if match.start() >= 2 else ""
+                    if before_dot in ")]}⟩⦄":
+                        untracked.add(f".{tok}")
+                    else:
+                        deferred_anon_dots.append(tok)
+                    continue
+                if (
+                    tok in _LEAN_MEANING_PRIMITIVES
+                    or tok in bound_vars
+                    or tok in own_members
+                    or tok in self_names
+                ):
                     continue
                 if len(tok) == 1 and not tok.isupper():
                     continue
@@ -2855,14 +3341,14 @@ def open_meaning_definitions(
                 is_field_assign = after_tok.startswith(":=")
                 if not can_open:
                     if is_field_assign:
-                        deferred_dot_untracked.append(tok)
+                        deferred_field_assigns.append(tok)
                     else:
                         untracked.add(tok)
                     continue
                 targets = _resolve_meaning_decl(tok, ctx_decl, search_mods, sc)
                 if not targets:
                     if is_field_assign:
-                        deferred_dot_untracked.append(tok)
+                        deferred_field_assigns.append(tok)
                     else:
                         untracked.add(tok)
                 else:
@@ -2870,41 +3356,144 @@ def open_meaning_definitions(
             else:
                 if tok in self_names or tok == ctx_decl.full_name:
                     continue
+                head = parts[0]
+                is_bound_dot = (
+                    head in bound_vars
+                    or head in own_members
+                    or (len(head) == 1 and head.islower())
+                )
+                if is_bound_dot:
+                    cur_types: set[str] | None = set(bound_types.get(head, ())) or None
+                    cur_carriers: set[str] | None = set(subtype_carriers.get(head, ())) or None
+                    for seg in parts[1:]:
+                        if not cur_types:
+                            untracked.add(f".{seg}")
+                            continue
+                        t_label = sorted(cur_types)[0].rsplit(".", 1)[-1]
+                        if not can_open:
+                            untracked.add(f"{t_label}.{seg}")
+                            cur_types = None
+                            cur_carriers = None
+                            continue
+                        direct_owners = frozenset(t.rsplit(".", 1)[-1] for t in cur_types)
+                        seg_targets, is_amb = resolve_owner_segment(
+                            seg, cur_types, direct_owners, ctx_decl, search_mods
+                        )
+                        if seg_targets:
+                            non_self = [
+                                t
+                                for t in seg_targets
+                                if (t.module, t.full_name) != (ctx_decl.module, ctx_decl.full_name)
+                            ]
+                            if non_self:
+                                enqueue(cur_depth, non_self)
+                            ret_head, ret_carrier = get_return_type(seg_targets[0])
+                            cur_types = {ret_head} if ret_head else None
+                            cur_carriers = {ret_carrier} if ret_carrier else None
+                            continue
+                        if is_amb:
+                            untracked.add(f"{t_label}.{seg}")
+                            cur_types = None
+                            cur_carriers = None
+                            continue
+
+                        direct_decls, parent_owners, parent_decls = expand_owners(
+                            cur_types, ctx_decl, search_mods
+                        )
+                        # Declared field/constructor of an in-scope owner type: tracked via the type decl.
+                        matched_field: tuple[str | None, str | None] | None = None
+                        for dd in direct_decls:
+                            mtypes = get_member_types(dd)
+                            if seg in mtypes:
+                                enqueue(cur_depth, [dd])
+                                matched_field = mtypes[seg]
+                                break
+                        if matched_field is not None:
+                            fhead, fcarrier = matched_field
+                            cur_types = {fhead} if fhead else None
+                            cur_carriers = {fcarrier} if fcarrier else None
+                            continue
+
+                        # Follow `abbrev` RHS / `structure extends` parent owners if direct had 0 hits.
+                        if parent_owners:
+                            p_targets, p_amb = _resolve_meaning_decl_hits(
+                                seg, ctx_decl, search_mods, sc, dot_owner_atoms=parent_owners
+                            )
+                            if p_targets:
+                                non_self = [
+                                    t
+                                    for t in p_targets
+                                    if (t.module, t.full_name) != (ctx_decl.module, ctx_decl.full_name)
+                                ]
+                                if non_self:
+                                    enqueue(cur_depth, non_self)
+                                ret_head, ret_carrier = get_return_type(p_targets[0])
+                                cur_types = {ret_head} if ret_head else None
+                                cur_carriers = {ret_carrier} if ret_carrier else None
+                                continue
+                            if p_amb:
+                                untracked.add(f"{t_label}.{seg}")
+                                cur_types = None
+                                cur_carriers = None
+                                continue
+                            for pd in parent_decls:
+                                mtypes = get_member_types(pd)
+                                if seg in mtypes:
+                                    enqueue(cur_depth, [pd])
+                                    matched_field = mtypes[seg]
+                                    break
+                            if matched_field is not None:
+                                fhead, fcarrier = matched_field
+                                cur_types = {fhead} if fhead else None
+                                cur_carriers = {fcarrier} if fcarrier else None
+                                continue
+
+                        # Core `Init` structure projections on a literally declared core type.
+                        matched_core_owner = next(
+                            (
+                                owner
+                                for owner in sorted(direct_owners)
+                                if seg in _CORE_INIT_PROJECTIONS.get(owner, ())
+                            ),
+                            None,
+                        )
+                        if matched_core_owner is not None:
+                            if matched_core_owner == "Subtype" and seg == "val" and cur_carriers:
+                                cur_types = cur_carriers
+                                cur_carriers = None
+                            else:
+                                cur_types = None
+                                cur_carriers = None
+                            continue
+
+                        untracked.add(f"{t_label}.{seg}")
+                        cur_types = None
+                        cur_carriers = None
+                    continue
+
                 targets = _resolve_meaning_decl(tok, ctx_decl, search_mods, sc) if can_open else []
                 if targets:
                     enqueue(cur_depth, targets)
                     continue
-
-                head = parts[0]
-                if head in bound_vars or (len(head) == 1 and head.islower()):
-                    for seg in parts[1:]:
-                        if seg in _LEAN_MEANING_PRIMITIVES or seg in own_members or seg in known_members:
+                if can_open and len(parts) == 2:
+                    _, parent_owners, _ = expand_owners({head}, ctx_decl, search_mods)
+                    if parent_owners:
+                        p_targets, _ = _resolve_meaning_decl_hits(
+                            parts[1], ctx_decl, search_mods, sc, dot_owner_atoms=parent_owners
+                        )
+                        if p_targets:
+                            enqueue(cur_depth, p_targets)
                             continue
-                        if len(seg) < 2:
-                            continue
-                        if not can_open:
-                            deferred_dot_untracked.append(seg)
-                            continue
-                        seg_targets = [
-                            t
-                            for t in _resolve_meaning_decl(
-                                seg, ctx_decl, search_mods, sc, dot_owner_atoms=ctx_atoms
-                            )
-                            if (t.module, t.full_name) != (ctx_decl.module, ctx_decl.full_name)
-                        ]
-                        if seg_targets:
-                            enqueue(cur_depth, seg_targets)
-                        else:
-                            deferred_dot_untracked.append(seg)
-                    continue
-
-                if head in _LEAN_CORE_NAMESPACES and parts[-1] in _LEAN_MEANING_PRIMITIVES:
+                if len(parts) == 2 and (head, parts[1]) in _CORE_INIT_QUALIFIED:
                     continue
                 untracked.add(tok)
 
-    for seg in deferred_dot_untracked:
+    for seg in deferred_field_assigns:
         if seg not in known_members:
             untracked.add(seg)
+    for seg in deferred_anon_dots:
+        if seg not in known_members:
+            untracked.add(f".{seg}")
 
     discovered.sort(key=lambda item: (item[0], item[1].full_name, item[1].file, item[1].start_line))
     return discovered, sorted(untracked)
@@ -2971,7 +3560,7 @@ def compute_entry_meaning_hash(
             "depth": depth,
         }
 
-    sigs = [d.signature for d in resolved_decls]
+    sigs = [d.raw_text or d.signature for d in resolved_decls]
     active_vars: list[str] = []
     for d in resolved_decls:
         active_vars.extend(sc.active_section_vars(d))
@@ -3087,20 +3676,54 @@ def _registry_review_lines(root: Path, entry: dict) -> list[int]:
     if entry.get("source_review", "recorded") != "recorded":
         target: list[int] = []
         in_review_note = False
+        awaiting_review_note_str = False
+        unescaped_quote_re = re.compile(r'(?<!\\)(?:\\\\)*"')
+        field_assign_re = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:=")
         for ln in block_lines:
             line = raw_lines[ln - 1]
+            if not in_review_note and awaiting_review_note_str:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("--"):
+                    continue
+                if field_assign_re.match(line):
+                    awaiting_review_note_str = False
+                else:
+                    target.append(ln)
+                    unescaped = len(unescaped_quote_re.findall(line))
+                    if unescaped > 0:
+                        awaiting_review_note_str = False
+                        if (unescaped % 2) == 1:
+                            in_review_note = True
+                        else:
+                            code_part = line.split("--", 1)[0].rstrip()
+                            if code_part.endswith("++"):
+                                awaiting_review_note_str = True
+                    continue
             if re.match(r"^\s*review\s*:=", line):
                 target.append(ln)
                 in_review_note = False
+                awaiting_review_note_str = False
             elif re.match(r"^\s*reviewNote\s*:=", line):
                 target.append(ln)
-                # Multi-line string literal if an odd number of unescaped quotes appear.
-                unescaped = len(re.findall(r'(?<!\\)"', line))
-                in_review_note = (unescaped % 2) == 1
+                # Multi-line string literal if an odd number of unescaped quotes appear,
+                # or next-line string literal if `reviewNote :=` has no opening quote yet.
+                unescaped = len(unescaped_quote_re.findall(line))
+                if unescaped == 0:
+                    in_review_note = False
+                    awaiting_review_note_str = True
+                elif (unescaped % 2) == 1:
+                    in_review_note = True
+                    awaiting_review_note_str = False
+                else:
+                    in_review_note = False
+                    code_part = line.split("--", 1)[0].rstrip()
+                    awaiting_review_note_str = code_part.endswith("++")
             elif in_review_note:
                 target.append(ln)
-                if len(re.findall(r'(?<!\\)"', line)) % 2 == 1:
+                if len(unescaped_quote_re.findall(line)) % 2 == 1:
                     in_review_note = False
+                    code_part = line.split("--", 1)[0].rstrip()
+                    awaiting_review_note_str = code_part.endswith("++")
         if target:
             return target
 
@@ -3125,10 +3748,13 @@ def _find_audit_commit(
 ) -> tuple[str | None, str, str | None]:
     """Determine `(commit_sha, baseline_source, error_note)` for an audited entry.
 
-    1. Check `review_note` for an explicit 7–40 hex git commit SHA resolving to a repo commit.
+    1. Check `review_note` for explicit 7–40 hex git commit SHAs that are ancestors of `HEAD`
+       (rejecting unmerged PR-branch commits so local checkouts match CI clones) and pick the
+       newest matching ancestor commit.
     2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
     """
     note = entry.get("review_note") or ""
+    ancestor_shas: list[str] = []
     for match in _COMMIT_SHA_RE.finditer(note):
         prefix = note[max(0, match.start() - 24) : match.start()]
         if _SKIP_SHA_PREFIX_RE.search(prefix):
@@ -3137,8 +3763,10 @@ def _find_audit_commit(
         if tok.isdigit() and len(tok) < 40:
             continue
         sha = git_store.resolve_commit(tok)
-        if sha is not None:
-            return sha, "review_note", None
+        if sha is not None and git_store.is_ancestor(sha, "HEAD"):
+            ancestor_shas.append(sha)
+    if ancestor_shas:
+        return git_store.newest_commit(ancestor_shas), "review_note", None
 
     reg_file = entry.get("registry_file")
     if not reg_file:
@@ -4023,7 +4651,6 @@ def rank_audit_queue(
     topic: str | None = None,
     only_unverified_locators: bool = False,
     only_preprints: bool = False,
-    staleness_by_id: Mapping[str, Mapping] | None = None,
 ) -> list[dict]:
     """Rank highest-impact headlines not yet verified by a human mathematician."""
     # Pre-index assumptions by stem/short_name and baselines by module for O(N) ranking.
@@ -4168,8 +4795,6 @@ def rank_audit_queue(
     top_rows = ranked[:top]
     for idx, row in enumerate(top_rows, 1):
         row["rank"] = idx
-    if staleness_by_id is not None:
-        _attach_queue_staleness(top_rows, staleness_by_id)
     return top_rows
 
 
@@ -4699,6 +5324,10 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         parser.error("--depth must be non-negative")
     if args.fail_on_stale and not args.check_stale:
         parser.error("--fail-on-stale requires --check-stale")
+    if (args.since is not None or args.hashes_file is not None) and (
+        args.meaning_hash or args.write_hashes is not None
+    ):
+        parser.error("--since and --hashes-file cannot be combined with --meaning-hash or --write-hashes")
 
     exit_code = 0
     try:
