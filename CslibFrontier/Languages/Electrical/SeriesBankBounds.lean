@@ -54,12 +54,13 @@ of a check grows linearly with the number of groups and the number of pieces.
 ## Main definitions
 
 * `Cslib.Electrical.quadNonnegOn`, `Cslib.Electrical.ImmittanceBounds.projInvOk`.
-* `Cslib.Electrical.SeriesBank`, its `Mem`, `admittance`, `Piece`, `pieceOk`, `covers` and
+* `Cslib.Electrical.piecesCover`: pieces covering an interval.
+* `Cslib.Electrical.SeriesBank`, its `Mem`, `admittance`, `Piece`, `pieceOk` and
   `bandCheck`.
 
 ## Main results
 
-* `Cslib.Electrical.quadNonnegOn_spec`.
+* `Cslib.Electrical.quadNonnegOn_spec`, `Cslib.Electrical.exists_mem_of_piecesCover`.
 * `Cslib.Electrical.ImmittanceBounds.Holds.le_re_mul_inv`: the projected lower bound of the
   reciprocal of a value satisfying the bounds.
 * `Cslib.Electrical.SeriesBank.norm_inv_admittance_le`: the composed impedance bound of the bank.
@@ -180,6 +181,30 @@ theorem Holds.le_re_mul_inv {E : ImmittanceBounds} {z : ℂ} (hz : E.Holds z) {c
 
 end ImmittanceBounds
 
+/-! ### Pieces covering an interval -/
+
+/-- **Pieces cover `[a, b]`**, for pieces with rational ends `lo p ≤ hi p`: the first starts at
+or below `a`, and either it reaches `b` or the rest cover `[hi, b]`. -/
+@[expose] def piecesCover {α : Type*} (lo hi : α → ℚ) : List α → ℚ → ℚ → Bool
+  | [], _, _ => false
+  | p :: ps, a, b => decide (lo p ≤ a) && (decide (b ≤ hi p) || piecesCover lo hi ps (hi p) b)
+
+/-- Every real point of an interval that the pieces cover lies in one of the pieces. -/
+theorem exists_mem_of_piecesCover {α : Type*} {lo hi : α → ℚ} :
+    ∀ {ps : List α} {a b : ℚ}, piecesCover lo hi ps a b = true →
+    ∀ {x : ℝ}, (a : ℝ) ≤ x → x ≤ b → ∃ p ∈ ps, (lo p : ℝ) ≤ x ∧ x ≤ hi p
+  | [], _, _, h, _, _, _ => by simp [piecesCover] at h
+  | p :: ps, a, b, h, x, ha, hb => by
+    simp only [piecesCover, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+    obtain ⟨hlo, h⟩ := h
+    have hlo' : (lo p : ℝ) ≤ x := (by exact_mod_cast hlo : (lo p : ℝ) ≤ a).trans ha
+    by_cases hx : x ≤ hi p
+    · exact ⟨p, List.mem_cons_self, hlo', hx⟩
+    · rcases h with h | h
+      · exact absurd (hb.trans (by exact_mod_cast h)) hx
+      · obtain ⟨q, hq, hq'⟩ := exists_mem_of_piecesCover h (not_le.1 hx).le hb
+        exact ⟨q, List.mem_cons_of_mem _ hq, hq'⟩
+
 /-! ### Parallel banks -/
 
 /-- A **parallel bank of series branches**: one series R–L branch with element values in the box
@@ -240,30 +265,10 @@ by `projInvOk` on the closed-form impedance bounds of its box on the piece, and
     decide (1 ≤ γ * (p.hv +
       ((List.range M.groups.length).map fun g => ((M.group g).1 : ℚ) * p.hs.getD g 0).sum))
 
-/-- **The pieces cover `[a, b]`**: the first starts at or below `a`, and either it reaches `b` or
-the rest cover `[hi, b]`. -/
-@[expose] def covers : List Piece → ℚ → ℚ → Bool
-  | [], _, _ => false
-  | p :: ps, a, b => decide (p.lo ≤ a) && (decide (b ≤ p.hi) || covers ps p.hi b)
-
-private theorem exists_piece : ∀ {ps : List Piece} {a b : ℚ}, covers ps a b = true →
-    ∀ {ω : ℝ}, (a : ℝ) ≤ ω → ω ≤ b → ∃ p ∈ ps, (p.lo : ℝ) ≤ ω ∧ ω ≤ p.hi
-  | [], _, _, h, _, _, _ => by simp [covers] at h
-  | p :: ps, a, b, h, ω, ha, hb => by
-    simp only [covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    obtain ⟨hlo, h⟩ := h
-    have hlo' : (p.lo : ℝ) ≤ ω := (by exact_mod_cast hlo : (p.lo : ℝ) ≤ a).trans ha
-    by_cases hω : ω ≤ p.hi
-    · exact ⟨p, List.mem_cons_self, hlo', hω⟩
-    · rcases h with h | h
-      · exact absurd (hb.trans (by exact_mod_cast h)) hω
-      · obtain ⟨q, hq, hq'⟩ := exists_piece h (not_le.1 hω).le hb
-        exact ⟨q, List.mem_cons_of_mem _ hq, hq'⟩
-
 /-- **The band check** for `|Z| ≤ γ` on `[lo, hi]`: `γ > 0`, the pieces cover the band and each
 is accepted. -/
 @[expose] def bandCheck (M : SeriesBank) (γ lo hi : ℚ) (ps : List Piece) : Bool :=
-  decide (0 < γ) && covers ps lo hi && ps.all (M.pieceOk γ)
+  decide (0 < γ) && piecesCover Piece.lo Piece.hi ps lo hi && ps.all (M.pieceOk γ)
 
 /-- `‖c z‖ ≤ ‖z‖` for `|c| ≤ 1`, and `Re w ≤ ‖w‖`. -/
 private theorem re_le_norm_of_mul {cr ci : ℚ} (hc : cr * cr + ci * ci ≤ 1) (z : ℂ) :
@@ -316,7 +321,7 @@ theorem norm_inv_admittance_le {M : SeriesBank} {γ lo hi : ℚ} {ps : List Piec
     ‖(M.admittance Rv Lv R L C ω)⁻¹‖ ≤ γ := by
   simp only [bandCheck, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨hγ, hcov⟩, hps⟩ := h
-  obtain ⟨p, hp, hplo, hphi⟩ := exists_piece hcov hlo hhi
+  obtain ⟨p, hp, hplo, hphi⟩ := exists_mem_of_piecesCover hcov hlo hhi
   have hpk := hps p hp
   have hω : p.band.Mem ω := ⟨by rwa [abs_of_pos h0], fun b hb => by
     simp only [Piece.band, Option.mem_def, Option.some.injEq] at hb
