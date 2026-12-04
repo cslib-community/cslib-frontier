@@ -228,9 +228,6 @@ def _tactic_spec(
     return (hint, tuple(dict.fromkeys(tokens)), extra)
 
 
-_LINARITH_TOKENS: tuple[str, ...] = (
-    "linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith",
-)
 _WRAM_OMEGA_INIT_TOKENS: tuple[str, ...] = (
     "wram_arith", "wramArith", "wramArithExt", "isPowerOfTwo",
     "WramOmega", "Tactic.WramOmega",
@@ -250,7 +247,7 @@ _STRIDE_OMEGA_TOKENS: tuple[str, ...] = (
 # `positivity`/`field_simp`/`bound` calling `NormNum` extensions, or
 # `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?` where
 # registered, the module's meta/tactic namespace for metaprogramming code, and every token of any
-# tracked module it publicly re-exports.
+# tracked `CslibFrontier.Tactic.*` module it publicly re-exports.
 _TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
     "Mathlib.Tactic.Ring": _tactic_spec(
         "`ring` / `ring_nf`",
@@ -264,7 +261,7 @@ _TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
     ),
     "Mathlib.Tactic.Linarith": _tactic_spec(
         "`linarith` / `nlinarith`",
-        *_LINARITH_TOKENS,
+        "linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith",
     ),
     "Mathlib.Tactic.NormNum": _tactic_spec(
         "`norm_num` (or an implicit caller such as `positivity`/`field_simp`/`bound`/`gcongr`)",
@@ -335,26 +332,22 @@ _TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
         "`zify`",
         "zify", "zify_simps", "qify", "Tactic.Zify",
     ),
-    # Leaf pure-tactic `CslibFrontier.Tactic.*` modules whose transitive `public import`s are
-    # strictly `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init` (whose own `public import`s are
-    # likewise safe), or another module already tracked here (whose tokens are unioned into the
-    # re-exporting module's tuple), and that register no global `simp`, `fun_prop`, Aesop, or
-    # `positivity` extensions.
+    # Leaf pure-tactic `CslibFrontier.Tactic.*` modules whose transitive `public import` closure
+    # contains ONLY `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init`, and other tracked
+    # `CslibFrontier.Tactic.*` modules (with every re-exported module's tokens unioned in), with
+    # NO external `Mathlib.*` or library `public import`s and NO global `simp`, `fun_prop`, Aesop,
+    # or `positivity` extensions.
     #
-    # Modules that `public import` library or Mathlib data/algebra modules—such as `GameHop`,
-    # `EncLen`, `LRATTauto`, `Fits`, `FinIndex`, `FinsetCard`, `CircuitBound`, `CommuteLeft`,
-    # `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`, `UniformRelabel`, and
-    # `DecideParse`—are intentionally excluded because clients may legitimately import them for
-    # re-exported declarations without naming the tactic. Internal helpers (`BindChain`,
-    # `CertificatePreparation`, `FailureNote`) and global extension/rule-bundle modules (`Degree`,
-    # `FOOperator`, `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`,
-    # `RealizePPT`, `Space`, `ValidProg`) are likewise excluded.
-    "CslibFrontier.Tactic.LinarithCast": _tactic_spec(
-        "`cast_linarith` / `cast_nlinarith` / `linarith`",
-        "cast_linarith", "cast_nlinarith", "castLinarith", "castNlinarith",
-        "castToField", "LinarithCast", "Tactic.LinarithCast",
-        *_LINARITH_TOKENS,
-    ),
+    # Modules that `public import` library or Mathlib modules—including `LinarithCast` (whose
+    # `public import Mathlib.Tactic.Linarith` transitively re-exports `NormNum`, `Zify`, etc.),
+    # `GameHop`, `EncLen`, `LRATTauto`, `Fits`, `FinIndex`, `FinsetCard`, `CircuitBound`,
+    # `CommuteLeft`, `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`,
+    # `UniformRelabel`, and `DecideParse`—are intentionally excluded because clients may
+    # legitimately import them for re-exported declarations or tactics without naming this
+    # module's tactic. Internal helpers (`BindChain`, `CertificatePreparation`, `FailureNote`) and
+    # global extension/rule-bundle modules (`Degree`, `FOOperator`, `FirstOrder`, `LogSpace`,
+    # `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`, `RealizePPT`, `Space`, `ValidProg`) are
+    # likewise excluded.
     "CslibFrontier.Tactic.OptionMatch": _tactic_spec(
         "`option_match_to_elim`",
         "option_match_to_elim", "optionMatchToElim", "OptionMatch", "Tactic.OptionMatch",

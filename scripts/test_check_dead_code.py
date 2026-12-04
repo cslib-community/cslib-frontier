@@ -506,11 +506,6 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("Mathlib.Tactic.Group", "by group"),
             ("Mathlib.Tactic.Zify", "by zify"),
             ("Mathlib.Tactic.Zify", "by qify"),
-            ("CslibFrontier.Tactic.LinarithCast", "by cast_linarith!"),
-            ("CslibFrontier.Tactic.LinarithCast", "by cast_nlinarith"),
-            ("CslibFrontier.Tactic.LinarithCast", "by exact castToField"),
-            ("CslibFrontier.Tactic.LinarithCast", "by linarith"),
-            ("CslibFrontier.Tactic.LinarithCast", "by nlinarith"),
             ("CslibFrontier.Tactic.OptionMatch", "by option_match_to_elim"),
             ("CslibFrontier.Tactic.StrideOmega", "by stride_omega"),
             ("CslibFrontier.Tactic.StrideOmega", "@[wram_arith] def x : Nat := 1"),
@@ -551,7 +546,6 @@ class UnusedTacticImportTests(unittest.TestCase):
         self.assertEqual(
             cslib_tracked,
             [
-                "CslibFrontier.Tactic.LinarithCast",
                 "CslibFrontier.Tactic.OptionMatch",
                 "CslibFrontier.Tactic.StrideOmega",
                 "CslibFrontier.Tactic.UpdateSimp",
@@ -612,6 +606,16 @@ class UnusedTacticImportTests(unittest.TestCase):
                 "theorem t (x : Nat) : x ≤ x := by linarith\n",
             ),
             (
+                "LinarithCast_norm_num_only",
+                "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Tactic.LinarithCast\n\n"
+                "example : (2 : Nat) + 2 = 4 := by norm_num\n",
+            ),
+            (
+                "LinarithCast_zify_only",
+                "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Tactic.LinarithCast\n\n"
+                "example (a b : Nat) (h : a ≤ b) : (a : Int) ≤ b := by zify at *; exact h\n",
+            ),
+            (
                 "GameHop_pmf_norm_only",
                 "module\nimport CslibFrontier.Tactic.GameHop\n\n"
                 "example : True := by simp only [pmf_norm]\n",
@@ -629,8 +633,10 @@ class UnusedTacticImportTests(unittest.TestCase):
     def test_tracked_cslib_tactics_have_safe_public_imports_and_reexported_tokens(self) -> None:
         """Structural guard on live repo: tracked `CslibFrontier.Tactic.*` modules may only
         transitively `public import` `CslibFrontier.Init`, safe `CslibFrontier.Tactic.*.Init`
-        modules, or other modules already tracked in `TACTIC_IMPORTS` (with every token of every
-        re-exported tracked module propagated into the importing module's token tuple)."""
+        modules, or other tracked `CslibFrontier.Tactic.*` modules (with every re-exported
+        tracked module's tokens propagated into the importing module's token tuple). Any external
+        `Mathlib.*` or library `public import` fails because its transitive closure is not
+        inspected here."""
         cslib_tracked = sorted(
             mod for mod in cdc.TACTIC_IMPORTS if mod.startswith("CslibFrontier.Tactic.")
         )
@@ -675,7 +681,7 @@ class UnusedTacticImportTests(unittest.TestCase):
                 if target.startswith("CslibFrontier.Tactic.") and target.endswith(".Init"):
                     check_module(target, root_tracked, visited)
                     continue
-                if target in cdc.TACTIC_IMPORTS:
+                if target in cdc.TACTIC_IMPORTS and target.startswith("CslibFrontier.Tactic."):
                     missing = sorted(
                         set(cdc.TACTIC_IMPORT_TOKENS[target])
                         - set(cdc.TACTIC_IMPORT_TOKENS[root_tracked])
@@ -694,13 +700,12 @@ class UnusedTacticImportTests(unittest.TestCase):
                             f"{root_tracked} publicly re-exports {target} without propagating its "
                             "extra usage regex",
                         )
-                    if target.startswith("CslibFrontier.Tactic."):
-                        check_module(target, root_tracked, visited)
+                    check_module(target, root_tracked, visited)
                     continue
                 self.fail(
                     f"{cur_mod} (reachable from {root_tracked}) has unsafe `public import "
                     f"{target}` outside `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init`, "
-                    "and `TACTIC_IMPORTS`"
+                    "and tracked `CslibFrontier.Tactic.*` modules"
                 )
 
         for mod in cslib_tracked:
