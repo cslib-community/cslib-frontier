@@ -10218,6 +10218,7 @@ public import CslibFrontier.MachineLearning.LossMinimization.Hinge
 public import CslibFrontier.Computability.Circuit.Rational.Determinant
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.AreaMultiplicity
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
 public import CslibFrontier.Crypto.Protocols.OT.TetrahedralChosen
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
