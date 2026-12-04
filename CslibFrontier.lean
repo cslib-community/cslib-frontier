@@ -1835,6 +1835,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.Basic
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.InitialPredicates
 public import CslibFrontier.Foundations.Geometry.Polygonal.CutTransport
+public import CslibFrontier.Crypto.Primitives.Hash.SpongeSecurity
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
