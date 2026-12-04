@@ -59,14 +59,14 @@ private theorem grow_length (state next : List Bool)
   simp [← heq]
 
 -- Bounded retries: up to `n` fair coins, returning the first `true`.
-example : IsPPTOn encUnary (encOption encBool)
+example : IsPPTOn encUnary (encSilentOption encBool)
     (fun n => OracleComp.retry (fun b : Bool => b = true) (ProbComp.uniform Bool) n) :=
   IsPPTOn.retry (good := fun b => b) (by ppt) (ComputableInPolyTime.id' (encIn := encBool))
     (ComputableInPolyTime.id' (encIn := encUnary))
 
 -- The registered certificate lets `ppt` find the retry rule for any polynomial-time test.
 example (good : List Bool → Bool) (hgood : ComputableInPolyTime good encBits encBool) :
-    IsPPTOn encUnary (encOption encBits)
+    IsPPTOn encUnary (encSilentOption encBits)
       (fun n => OracleComp.retry (fun l => good l = true) (grow []) (n * n)) := by
   have hstep := grow_ppt
   ppt

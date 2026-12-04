@@ -108,7 +108,7 @@ abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
 
 /-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
 abbrev encFrame : Frame ↪ List Bool :=
-  encProd (encOption ChildCursor.encState)
+  encProd (encSilentOption ChildCursor.encState)
     (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
@@ -405,7 +405,7 @@ components of the scheme. -/
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue) :
     NativeCertificate ((scheme tableEntry mk).run fuel root)
       ExplicitTensorNetwork.encContractionInput
-      (encOption encValue) :=
+      (encSilentOption encValue) :=
   Scheme.certificate hpoly (leafCertificate tableEntryCertificate mk)
     (NativeCertificate.ofPolyTime fuel_polyTime)
     (NativeCertificate.ofPolyTime root_polyTime)
