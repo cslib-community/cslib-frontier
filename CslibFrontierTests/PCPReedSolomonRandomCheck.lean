@@ -208,4 +208,17 @@ example :
         (true, [true, false] ++ choice ++ proof) := by
   decide +kernel
 
+-- The inner column produces an off-graph proof-cell address. The outer row prefixes it.
+example :
+    let table := BinaryField.fieldTable 3
+    let rootLabel := [true, false, false]
+    let childColumn := [false, true, false]
+    let parent := [rootLabel, childColumn, [false, false, true]]
+    let point := [false, false, false]
+    let frames : List ReedSolomonPathFrame :=
+      [⟨parent, true, rootLabel⟩, ⟨parent, false, childColumn⟩]
+    reedSolomonPathRequest table frames point =
+      (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
+  decide +kernel
+
 end CslibFrontierTests.PCPReedSolomonRandomCheck

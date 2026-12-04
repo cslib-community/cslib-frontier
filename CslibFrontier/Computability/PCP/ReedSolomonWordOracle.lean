@@ -332,6 +332,134 @@ theorem reedSolomonPullbackRequest_column_eq_encodeQuery (B : Basis (Fin n) (ZMo
     rw [AdditiveReedSolomonPath.routeColumn, Sum.elim_inl, Option.map_map]
     exact reedSolomonTableRequestOfBasis_eq_encodeQuery B htable h x y hcell
 
+/-- One selected slice, with the ordered basis of its parent and its branch choice. -/
+structure ReedSolomonPathFrame where
+  /-- Ordered ambient coordinate words for the parent basis. -/
+  parent : List (List Bool)
+  /-- True for a row, false for a column. -/
+  row : Bool
+  /-- The ambient word for the row label or column coordinate. -/
+  choice : List Bool
+
+namespace ReedSolomonPathFrame
+
+/-- Framed list of parent-basis words, then the framed branch bit and raw choice word. -/
+enc_structure enc : ReedSolomonPathFrame where
+  parent : (encList encBits), row : encBool, choice : encBits
+
+end ReedSolomonPathFrame
+
+/-- Lift a leaf input request to the root. Frames are listed in root-to-leaf order,
+so the last frame is applied first. -/
+def reedSolomonPathRequest (table : List (List (List Bool))) (frames : List ReedSolomonPathFrame)
+    (point : List Bool) : Bool × List Bool :=
+  frames.foldr (fun frame request =>
+    reedSolomonPullbackRequest table frame.parent frame.row frame.choice request) (false, point)
+
+private theorem length_verticalWord_le (table : List (List (List Bool)))
+    (parent : List (List Bool)) (point : List Bool) :
+    (verticalWord table parent point).length ≤ max table.length point.length := by
+  unfold verticalWord
+  generalize h : BinaryField.subspaceEvalWords table (parent.take (parent.length / 2)) [point] =
+    words
+  cases words with
+  | nil => exact Nat.zero_le _
+  | cons word words =>
+    simp only [List.headD_cons]
+    apply BinaryField.length_le_of_mem_subspaceEvalWords table
+      (parent.take (parent.length / 2)) [point]
+    · intro p hp
+      rw [List.mem_singleton] at hp
+      exact hp ▸ le_rfl
+    · rw [h]
+      exact List.mem_cons_self ..
+
+private theorem length_reedSolomonPullbackRequest_le (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (request : Bool × List Bool) :
+    (reedSolomonPullbackRequest table frame.parent frame.row frame.choice request).2.length ≤
+      request.2.length + (frame.choice.length + table.length + 2) := by
+  have hwidth : max table.length frame.choice.length ≤ frame.choice.length + table.length :=
+    max_le (Nat.le_add_left _ _) (Nat.le_add_right _ _)
+  have hvertical := (length_verticalWord_le table frame.parent frame.choice).trans hwidth
+  unfold reedSolomonPullbackRequest reedSolomonTableRequestOfBasis reedSolomonTableRequest
+  split_ifs <;>
+    simp only [proofBranchBits, proofCellBits, List.length_cons, List.length_append] <;> omega
+
+open ComputableInPolyTime in
+/-- The root request for a supplied encoded path is polynomial time in the multiplication
+table, framed path and leaf point. Each lift adds at most a polynomial number of bits. -/
+theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ List Bool}
+    {table : γ → List (List (List Bool))} {frames : γ → List ReedSolomonPathFrame}
+    {point : γ → List Bool}
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hframes : ComputableInPolyTime frames input (encList ReedSolomonPathFrame.enc))
+    (hpoint : ComputableInPolyTime point input encBits) :
+    ComputableInPolyTime (fun a => reedSolomonPathRequest (table a) (frames a) (point a))
+      input (encProd encBool encBits) := by
+  let encRequest := encProd encBool encBits
+  let encState := encProd BinaryField.encTable encRequest
+  have hdata := fst encState ReedSolomonPathFrame.enc
+  have hframe := snd encState ReedSolomonPathFrame.enc
+  have hstep := computableInPolyTime_reedSolomonPullbackRequest hdata.fst'
+    (ReedSolomonPathFrame.enc_parent_polyTime hframe)
+    (ReedSolomonPathFrame.enc_row_polyTime hframe)
+    (ReedSolomonPathFrame.enc_choice_polyTime hframe) hdata.snd'
+  have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
+  have hgrowth := (hframes.polyBounded_length.add hwidth).add (PolyBounded.const 2)
+  unfold reedSolomonPathRequest
+  simp only [List.foldr_eq_foldl_reverse]
+  refine foldlWith_of_bounded_growth (encA := ReedSolomonPathFrame.enc) (encB := encRequest)
+    (step := fun table request frame =>
+      reedSolomonPullbackRequest table frame.parent frame.row frame.choice request)
+    htable (listReverseWithInput hframes)
+    ((const false).prod hpoint) hstep hgrowth ?_
+  intro a request frame hmem
+  have hchoice := (ReedSolomonPathFrame.enc_choice_length_le frame).trans
+    (length_le_encList_of_mem _ (List.mem_reverse.mp hmem))
+  have hstepSize := length_reedSolomonPullbackRequest_le (table a) frame request
+  simp only [encBits_apply] at hchoice
+  simp only [encRequest, length_encProd, encBool_apply, List.length_singleton, encBits_apply,
+    Function.comp_apply]
+  omega
+
+/-- Encode the choices and parent bases of the typed path, from the root to the leaf. -/
+noncomputable def AdditiveReedSolomonPath.requestFrames (B : Basis (Fin n) (ZMod 2) F) :
+    {L : Submodule (ZMod 2) F} → AdditiveReedSolomonPath bases L → List ReedSolomonPathFrame
+  | _, .leaf _ => []
+  | L, .row _ label path =>
+    ⟨List.ofFn fun i => fieldBits B (bases L i).val, true, fieldBits B label.val⟩ ::
+      path.requestFrames B
+  | L, .column _ x path =>
+    ⟨List.ofFn fun i => fieldBits B (bases L i).val, false, fieldBits B x.val⟩ ::
+      path.requestFrames B
+
+/-- For every leaf point, folding the encoded frames gives the root word or proof request
+specified by the typed fixed-path plan. -/
+theorem reedSolomonPathRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    (path : AdditiveReedSolomonPath bases L) (z : path.queryPlan.domain) :
+    (path.queryPlan.source z).map (reedSolomonOracleCodec B bases L).encodeQuery =
+      some (reedSolomonPathRequest table (path.requestFrames B)
+        (List.ofFn (BinaryField.basisEquivBits B z.val))) := by
+  have lift {Addr Parent : Type} {source : Option Addr} {route : Addr → Option Parent}
+      {encodeChild : Addr → Bool × List Bool} {encodeParent : Parent → Bool × List Bool}
+      {step : (Bool × List Bool) → Bool × List Bool} {child : Bool × List Bool}
+      (hchild : source.map encodeChild = some child)
+      (hroute : ∀ a, (route a).map encodeParent = some (step (encodeChild a))) :
+      (source.bind route).map encodeParent = some (step child) := by
+    cases source with
+    | none => contradiction
+    | some a =>
+      have heq := Option.some.inj hchild
+      change (route a).map encodeParent = _
+      rw [hroute, heq]
+  induction path with
+  | leaf hsmall => rfl
+  | row h label path ih =>
+    exact lift (ih z) (reedSolomonPullbackRequest_row_eq_encodeQuery B htable h label)
+  | column h x path ih =>
+    exact lift (ih z) (reedSolomonPullbackRequest_column_eq_encodeQuery B htable h x)
+
 /-- Run the randomized check with word requests. The program uses only the first `n` bits of an
 arbitrary reply, with missing bits interpreted as zero. The codec-backed oracle sends exactly `n`
 bits per reply. Private coin draws are forwarded by the oracle codec. -/
