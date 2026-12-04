@@ -143,13 +143,11 @@ private theorem computablePred_angluinCheck {L : ℕ → Set α} (hL : Uniformly
       (Computable.list_length.comp Computable.fst)
   have h₂ : ComputablePred fun p : List (Option α) × ℕ => ∀ o ∈ p.1, ∀ x ∈ o, x ∈ L p.2 := by
     have hbad : ComputablePred fun q : (List (Option α) × ℕ) × Option α =>
-        ∃ x ∈ q.2, x ∉ L q.1.2 := by
-      obtain ⟨_, hL⟩ := hL
-      refine Computable.computablePred <| (Computable.option_getD (Computable.option_map
-        Computable.snd ((Primrec.not.to_comp.comp (hL.comp (Computable.pair
-          (Computable.snd.comp (Computable.fst.comp Computable.fst)) Computable.snd))).to₂))
-        (Computable.const false)).of_eq fun q => ?_
-      cases q.2 <;> simp
+        ∃ x ∈ q.2, x ∉ L q.1.2 :=
+      ComputablePred.exists_mem_option
+        (p := fun (q : (List (Option α) × ℕ) × Option α) x => x ∉ L q.1.2)
+        (hL.not.comp (Computable.pair (Computable.snd.comp (Computable.fst.comp Computable.fst))
+          Computable.snd)) Computable.snd
     exact ((ComputablePred.exists_mem_list (p := fun p (o : Option α) => ∃ x ∈ o, x ∉ L p.2)
       hbad Computable.fst).not).of_eq fun p => by
         simp only [Option.mem_def, not_exists, not_and, not_not]
