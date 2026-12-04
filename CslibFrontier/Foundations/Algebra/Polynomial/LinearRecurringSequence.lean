@@ -27,8 +27,9 @@ A polynomial `p = ∑ cᵢ X ^ i` over a field `K` *annihilates* a sequence `u :
 `Cslib.LinearRecurringSeq.shift`. For a monic `p` of degree `d` this is the linear recurrence
 `u (n + d) = -∑_{i < d} cᵢ u (n + i)` of Mathlib's `LinearRecurrence` with characteristic
 polynomial `p` (`LinearRecurrence.isSolution_iff_aeval_shift`); a polynomial `X ^ k * q`
-annihilates the sequences that satisfy the recurrence of `q` from index `k` on. The annihilating polynomials of
-`u` form an ideal of `K[X]` (the torsion ideal of `u` in the `K[X]`-module `Module.AEval' shift`),
+annihilates the sequences that satisfy the recurrence of `q` from index `k` on. The annihilating
+polynomials of `u` form an ideal of `K[X]` (the torsion ideal of `u` in the `K[X]`-module
+`Module.AEval' shift`),
 and its monic generator is the *minimal polynomial* `Cslib.LinearRecurringSeq.minpoly u`. Its
 degree is the *linear complexity* `Cslib.LinearRecurringSeq.linearComplexity u`. A sequence with
 no nonzero annihilating polynomial has minimal polynomial `0` and linear complexity `0`, a junk
@@ -73,8 +74,7 @@ claimed minimal polynomial against the Hankel matrix of the sequence instead.
   `Cslib.LinearRecurringSeq.minpoly_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
   polynomials the minimal polynomial of the sum is their product
   [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
-* `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`,
-  `Cslib.LinearRecurringSeq.linearComplexity_sum_of_irreducible`: a sum of nonzero sequences with
+* `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
   polynomial, and its linear complexity is the sum of their degrees.
 * `Cslib.LinearRecurringSeq.minpoly_eq_of_hankel`: a monic annihilating polynomial `m` of degree
@@ -242,29 +242,30 @@ theorem linearComplexity_add_le {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : m
   exact natDegree_le_of_dvd (minpoly_add_dvd (dvd_mul_right _ _) (dvd_mul_left _ _))
     (mul_ne_zero hu hv)
 
+/-- `minpoly (u + v) * minpoly v` annihilates `u = (u + v) - v`. -/
+private theorem aeval_minpoly_add_mul_minpoly (u v : ℕ → K) :
+    aeval shift (minpoly (u + v) * minpoly v) u = 0 := by
+  have key (p q : K[X]) (w : ℕ → K) :
+      aeval shift (p * q) w = aeval shift p (aeval shift q w) := by
+    rw [map_mul, mul_apply_eq_comp]
+  have e : aeval shift (minpoly (u + v) * minpoly v) u =
+      aeval shift (minpoly v) (aeval shift (minpoly (u + v)) (u + v)) -
+        aeval shift (minpoly (u + v)) (aeval shift (minpoly v) v) := by
+    rw [← key, ← key, mul_comm (minpoly v), ← map_sub, add_sub_cancel_right]
+  rw [e, aeval_minpoly, aeval_minpoly, map_zero, map_zero, sub_zero]
+
 /-- **For coprime minimal polynomials, the minimal polynomial of the sum is their product**
 [Lidl and Niederreiter, Theorem 8.57, p. 426][LidlNiederreiter1997]. -/
 theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     minpoly (u + v) = minpoly u * minpoly v := by
+  have hu : minpoly u ∣ minpoly (u + v) :=
+    h.dvd_of_dvd_mul_right (minpoly_dvd_iff.2 (aeval_minpoly_add_mul_minpoly u v))
+  have hv : minpoly v ∣ minpoly (u + v) :=
+    h.symm.dvd_of_dvd_mul_right
+      (minpoly_dvd_iff.2 (add_comm v u ▸ aeval_minpoly_add_mul_minpoly v u))
   set m := minpoly (u + v)
   have hm : m ∣ minpoly u * minpoly v :=
     minpoly_add_dvd (dvd_mul_right _ _) (dvd_mul_left _ _)
-  -- `m * b` annihilates `u = (u + v) - v`, and `m * a` annihilates `v`.
-  have hmu : aeval shift m (u + v) = 0 := aeval_minpoly _
-  have key (p q : K[X]) (w : ℕ → K) : aeval shift (p * q) w = aeval shift p (aeval shift q w) := by
-    rw [map_mul, mul_apply_eq_comp]
-  have hu : minpoly u ∣ m := by
-    refine h.dvd_of_dvd_mul_right (minpoly_dvd_iff.2 ?_)
-    have e : aeval shift (m * minpoly v) u = aeval shift (minpoly v) (aeval shift m (u + v)) -
-        aeval shift m (aeval shift (minpoly v) v) := by
-      rw [← key, ← key, mul_comm (minpoly v) m, ← map_sub, add_sub_cancel_right]
-    rw [e, hmu, aeval_minpoly, map_zero, map_zero, sub_zero]
-  have hv : minpoly v ∣ m := by
-    refine h.symm.dvd_of_dvd_mul_right (minpoly_dvd_iff.2 ?_)
-    have e : aeval shift (m * minpoly u) v = aeval shift (minpoly u) (aeval shift m (u + v)) -
-        aeval shift m (aeval shift (minpoly u) u) := by
-      rw [← key, ← key, mul_comm (minpoly u) m, ← map_sub, add_sub_cancel_left]
-    rw [e, hmu, aeval_minpoly, map_zero, map_zero, sub_zero]
   have hab : minpoly u * minpoly v ∣ m := h.mul_dvd hu hv
   by_cases h0 : minpoly u * minpoly v = 0
   · rw [h0, zero_dvd_iff] at hab
