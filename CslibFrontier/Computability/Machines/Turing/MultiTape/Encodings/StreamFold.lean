@@ -12,7 +12,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
+-- `import all` reads the private tidy adapters `Internal.delimitOutput` and
+-- `Internal.undelimitInput`, which public statements may not mention (#862).
+import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 import CslibFrontier.Foundations.Data.Fin.Embedding

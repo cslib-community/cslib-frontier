@@ -19,14 +19,21 @@ import Mathlib.Tactic.Ring
 
 Streaming and multi-pass folds store state words with a delimiter. These adapters charge the cost
 of writing or reading that delimiter to the unframed word length.
+
+Both adapters state tidy computability, which is a proof device that public statements may not
+mention (#862), so they are private: `Encodings.StreamFold` and `Encodings.MultiPass` read them
+through `import all`.
 -/
+
+-- This proof-only companion is intentionally private; both fold encodings import all.
+set_option linter.privateModule false
 
 namespace Turing.MultiTapeTM.Internal
 
 open Cslib.Encoding
 
 /-- Frame the output of a tidily computable function with linear overhead in the output length. -/
-public theorem delimitOutput {α σ : Type*} {f : α → σ}
+private theorem delimitOutput {α σ : Type*} {f : α → σ}
     {encX : α ↪ List Bool} {encS : σ ↪ List Bool} {t s : α → ℕ}
     (h : ComputableTidilyInTimeAndSpace f encX encS t s) :
     ∃ c, ComputableTidilyInTimeAndSpace f encX (encDelimited encS)
@@ -41,7 +48,7 @@ public theorem delimitOutput {α σ : Type*} {f : α → σ}
 
 /-- Accept a framed input for a tidily computable function with linear overhead in its unframed
 length. -/
-public theorem undelimitInput {σ β : Type*} {f : σ → β}
+private theorem undelimitInput {σ β : Type*} {f : σ → β}
     {encS : σ ↪ List Bool} {encY : β ↪ List Bool} {t s : σ → ℕ}
     (h : ComputableTidilyInTimeAndSpace f encS encY t s) :
     ∃ c, ComputableTidilyInTimeAndSpace f (encDelimited encS) encY
