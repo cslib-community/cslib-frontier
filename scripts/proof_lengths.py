@@ -451,9 +451,40 @@ def _private_theorem_names(text: str) -> set[str]:
     return names
 
 
+_QUAL_BEFORE_RE = re.compile(r"((?:«[^»]+»|[\w'!]+)(?:\.(?:«[^»]+»|[\w'!]+))*)\.$")
+
+
+def _ref_matches_private_decl(outside: str, match_start: int, decl_ns: str) -> bool:
+    """Whether a lexical hit of a private declaration's leaf name at `match_start` in `outside`
+    is compatible with `decl_ns`.
+
+    Excludes qualified names that clearly resolve to another namespace (for example `Nat.zero_le`
+    for `Helpers.zero_le`, or `_root_.Other.foo` for `Helpers.foo`, or `x.foo` for a root-level
+    declaration). Unqualified hits remain lexically ambiguous when another namespace is `open`ed;
+    this check is advisory only.
+    """
+    if match_start == 0 or outside[match_start - 1] != ".":
+        return True
+    prefix_window = outside[max(0, match_start - 256):match_start]
+    qual_match = _QUAL_BEFORE_RE.search(prefix_window)
+    if qual_match is None:
+        # Expression dot-notation such as `(e).foo`: requires a non-empty namespace.
+        return bool(decl_ns)
+    qual = qual_match.group(1)
+    if qual.startswith("_root_."):
+        return qual[7:] == decl_ns
+    first_seg = qual.split(".", 1)[0]
+    if first_seg[:1].isupper():
+        return bool(decl_ns) and (decl_ns == qual or decl_ns.endswith("." + qual))
+    # Lowercase receiver dot-notation (`h.foo`): can only target a namespaced declaration.
+    return bool(decl_ns)
+
+
 def single_use_private_helpers(old: dict[str, str], new: dict[str, str]) -> dict[str, list[dict]]:
-    """Newly added `private theorem`/`private lemma` declarations referenced exactly once outside
-    their own definition in their file."""
+    """Newly added `private theorem`/`private lemma` declarations lexically referenced exactly
+    once outside their own definition in their file (advisory heuristic: filters differently
+    qualified references such as `Nat.zero_le` for `Helpers.zero_le`, while unqualified names
+    brought in by `open` remain lexically ambiguous)."""
     out: dict[str, list[dict]] = {}
     for path, new_text in sorted(new.items()):
         _, syntax = masks(new_text)
@@ -476,11 +507,16 @@ def single_use_private_helpers(old: dict[str, str], new: dict[str, str]) -> dict
                 leaf = name[name.rfind("«"):]
             else:
                 leaf = name.rsplit(".", 1)[-1]
+            decl_ns = full_name[:-(len(leaf) + 1)] if full_name.endswith("." + leaf) else ""
             if leaf.startswith("«") and leaf.endswith("»"):
                 ref_pat = re.compile(re.escape(leaf))
             else:
                 ref_pat = re.compile(rf"(?<![\w'!?]){re.escape(leaf)}(?![\w'!?])")
-            if len(ref_pat.findall(outside)) == 1:
+            ref_count = sum(
+                1 for hit in ref_pat.finditer(outside)
+                if _ref_matches_private_decl(outside, hit.start(), decl_ns)
+            )
+            if ref_count == 1:
                 hits.append({
                     "full_name": full_name,
                     "name": name,
@@ -560,7 +596,7 @@ def report_changes(
         if large_delta_files and not rows:
             summary_lines.append(
                 f"Note: {len(large_delta_files)} file(s) add > {LARGE_FILE_DELTA} net proof-body "
-                f"lines despite 0 individual proofs > {LONG_PROOF} lines."
+                f"lines despite 0 added or lengthened proofs > {LONG_PROOF} lines."
             )
         shown = flagged_files[:FILE_SUMMARY_LIMIT]
         summary_lines.append("")
