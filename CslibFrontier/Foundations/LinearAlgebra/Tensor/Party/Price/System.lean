@@ -138,7 +138,7 @@ theorem price_pow (z : I → X) (t : PartyTensor K I) (h : ℕ) :
 /-- **The sum rule** (P3) [OpenAI2026HamiltonianPermanent, Lemma 2.1] with the rate of the
 placement: a nonzero tensor covered by `L` tensors, each zero or of price at most `c`, has price
 at most `c + r(z) log L`. -/
-theorem price_le_of_coveredBy [Nonempty I] (z : I → X) {L : ℕ} {s : PartyTensor K I}
+theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
     {b : Fin L → PartyTensor K I} (hs : s.CoveredBy b) {y : ∀ p, s.Index p} (hy : s.entry y ≠ 0)
     {c : ℝ} (hb : ∀ k, (∀ x, (b k).entry x = 0) ∨ P.price z (b k) ≤ c) :
     P.price z s ≤ c + P.rate z * Real.log L :=
