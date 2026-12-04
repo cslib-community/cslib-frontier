@@ -21,11 +21,11 @@ End-to-end witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush`:
   solely against local `PortSig`s with zero global `Msg` or `Fin m` addresses. Verifies both exact
   fuel-11 traces and output bits (`false` vs. `true`), decision stability for all `fuel ≥ 11`, and
   separation on both `run` (`some false ≠ some true`) and `exec` (`false ≠ true`).
-* **Multi-step delivery isolation**: for *any* `Z : EnvComponent envSig`, proves both one-step
-  (`Wiring.no_env_emit_to_port`) and multi-step (`support_runFull_node_token_not_from_env`)
-  exclusion of `Z` from delivering to `(.net, .release)`, `Z`-delivery isolation for
-  `alice`/`adversary` (`support_runFull_env_deliver_not_from_node`), and no direct `alice → bob`
-  delivery (`support_runFull_node_token_not_from_node`).
+* **Multi-step delivery isolation**: for *any* `Z : EnvComponent envSig`, uses
+  `TraceEntry.wiredTo_of_toToken_eq` and `support_runFull_wiredTo_of_token` to prove exclusion of
+  `Z` from delivering to `(.net, .release)`, `Z`-delivery isolation for `alice`/`adversary`, and no
+  direct `alice → bob` delivery, plus a checked drop-branch trace (`net_drop_absent_packet_yields`)
+  exercising `netComp`'s `.yield` fallback on releasing an absent packet.
 * **Single-component state re-encoding**: verifies `StateSim.replaceNode`,
   `eval_runTrace_eq_of_stateSim`, and `eval_exec_eq_of_stateSim` under a list-encoded `Bob`.
 * **Model boundaries**: probabilistic coin-flipping component with non-zero sampling budget
@@ -158,14 +158,15 @@ private theorem eval_of_runFrom_pure {S : TypedSystem envSig roleSig}
         (run S aux f).eval = PMF.pure (some b) ∧ (exec S aux f).eval = PMF.pure b := by
   obtain ⟨stF, hF⟩ := hRun
   have hTrace : (runTrace S aux fuel).eval = PMF.pure (tsF.trace, some b) := by
-    rw [eval_runTrace_of_pure_init S aux fuel st0 hEnv hNode, hF,
+    rw [runTrace, ProbComp.eval_map, eval_runFull_of_pure_init S aux fuel st0 hEnv hNode, hF,
       ProbComp.eval_pure, PMF.pure_map, hOut]
   have hRunF : (run S aux fuel).eval = PMF.pure (some b) := by
-    rw [eval_run_of_pure_init S aux fuel st0 hEnv hNode, hF,
+    rw [run, ProbComp.eval_map, eval_runFull_of_pure_init S aux fuel st0 hEnv hNode, hF,
       ProbComp.eval_pure, PMF.pure_map, hOut]
   have hExecF : (exec S aux fuel).eval = PMF.pure b := by
-    rw [eval_exec_of_pure_init S aux fuel st0 hEnv hNode, hF,
-      ProbComp.eval_pure, PMF.pure_map, hOut]
+    rw [exec, run, ProbComp.eval_map, ProbComp.eval_map,
+      eval_runFull_of_pure_init S aux fuel st0 hEnv hNode, hF, ProbComp.eval_pure, PMF.pure_map,
+      PMF.pure_map, hOut]
     rfl
   have hNone : (run S aux fuel).eval none = 0 := by
     simp only [hRunF, PMF.pure_apply, reduceCtorEq, ↓reduceIte]
@@ -256,32 +257,59 @@ private theorem delivery_isolation (Z : EnvComponent envSig) (policy : Policy)
         (v : Item),
         (ts₀.stepEnv netWiring (.emit p msg)).token ≠ .node .net ⟨.release, v⟩) ∧
       (∀ v : Item, ts.token = .node .net ⟨.release, v⟩ →
-        ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧ e.sender ≠ none) ∧
+        ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧
+          e.WiredTo netWiring (.node .net ⟨.release, v⟩) ∧ e.sender ≠ none) ∧
       (∀ x : PortInput envSig, ts.token = .env (.deliver x) →
-        (∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧
-          e.sender ≠ some .alice) ∧
-        (∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧
-          e.sender ≠ some .adversary)) ∧
+        ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧
+          e.WiredTo netWiring (.env (.deliver x)) ∧
+          e.sender ≠ some .alice ∧ e.sender ≠ some .adversary) ∧
       (∀ inp : PortInput bobSig, ts.token = .node .bob inp →
         ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken netWiring ∧
-          e.sender ≠ some .alice) := by
+          e.WiredTo netWiring (.node .bob inp) ∧ e.sender ≠ some .alice) := by
   have hNoRel : ∀ p : envSig.OutPort, ¬ (netWiring.fromEnv p).HitsNodePort .net NetIn.release := by
     intro p; cases p <;> rintro ⟨h, _⟩ <;> cases h
-  refine ⟨fun ts₀ p msg v => netWiring.no_env_emit_to_port .net .release hNoRel ts₀ p msg v,
-    fun v htok => support_runFull_node_token_not_from_env (withEnv Z policy) aux fuel .net .release
-      v hNoRel hmem htok,
-    fun x htok =>
-      ⟨support_runFull_env_deliver_not_from_node (withEnv Z policy) aux fuel .alice x
-          (fun p => by cases p; rfl) hmem htok,
-       support_runFull_env_deliver_not_from_node (withEnv Z policy) aux fuel .adversary x
-          (fun p => by cases p; rfl) hmem htok⟩,
-    fun inp htok => support_runFull_node_token_not_from_node (withEnv Z policy) aux fuel .alice .bob
-      inp (fun p => by cases p; intro h; cases h) hmem htok⟩
+  refine ⟨fun _ p msg v htok =>
+      hNoRel p (TraceEntry.wiredTo_of_toToken_eq netWiring (e := .fromEnv p msg) htok),
+    fun v htok => ?_, fun x htok => ?_, fun inp htok => ?_⟩
+  · obtain ⟨e, hlast, hetok, hwired⟩ := support_runFull_wiredTo_of_token (withEnv Z policy) aux fuel
+      hmem (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
+    rw [htok] at hwired
+    refine ⟨e, hlast, hetok, hwired, ?_⟩
+    cases e with
+    | fromEnv p _ => exact absurd hwired (hNoRel p)
+    | fromNode _ _ _ => simp only [TraceEntry.sender, ne_eq, reduceCtorEq, not_false_eq_true]
+  · obtain ⟨e, hlast, hetok, hwired⟩ := support_runFull_wiredTo_of_token (withEnv Z policy) aux fuel
+      hmem (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
+    rw [htok] at hwired
+    refine ⟨e, hlast, hetok, hwired, ?_, ?_⟩
+    · intro hs
+      cases e with
+      | fromEnv _ _ => cases hs
+      | fromNode src p _ =>
+        simp only [TraceEntry.sender, Option.some.injEq] at hs
+        subst hs; rcases x with ⟨q, m⟩; cases p; exact hwired
+    · intro hs
+      cases e with
+      | fromEnv _ _ => cases hs
+      | fromNode src p _ =>
+        simp only [TraceEntry.sender, Option.some.injEq] at hs
+        subst hs; rcases x with ⟨q, m⟩; cases p; exact hwired
+  · obtain ⟨e, hlast, hetok, hwired⟩ := support_runFull_wiredTo_of_token (withEnv Z policy) aux fuel
+      hmem (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
+    rw [htok] at hwired
+    refine ⟨e, hlast, hetok, hwired, ?_⟩
+    intro hs
+    cases e with
+    | fromEnv _ _ => cases hs
+    | fromNode src p _ =>
+      simp only [TraceEntry.sender, Option.some.injEq] at hs
+      subst hs; rcases inp with ⟨q, m⟩; cases p
+      rcases hwired with ⟨h, _⟩; cases h
 
 /-- Concrete positive and negative witnesses for delivery isolation:
 1. After 6 steps of `advSystem`, `ts6` is reachable with `token = .node .net ⟨.release, .y⟩`, and
-   `support_runFull_node_token_not_from_env` identifies `.fromNode .adversary .release .y` as the
-   triggering emission (`sender ≠ none`).
+   `support_runFull_wiredTo_of_token` identifies `.fromNode .adversary .release .y` as wired to
+   that token (`sender ≠ none`).
 2. The ill-wired state `tsStar` (environment holding `.deliver ⟨.report, some .y⟩` directly after
    Alice emitted `.submit .y`) is excluded from `(runFull (withEnv Z policy) aux fuel).eval.support`
    for every `Z`, `policy`, `aux`, `fuel`, and `st`. -/
@@ -315,13 +343,53 @@ private theorem delivery_isolation_witnesses (aux : List Bool) :
     rw [eval_runFull_of_pure_init advSystem aux 6 st0 rfl (fun i => by cases i <;> rfl), h6,
       ProbComp.eval_pure, PMF.mem_support_pure_iff]
   refine ⟨⟨ts6, st6, hMem6, rfl, rfl⟩, fun Z policy fuel st hmem => ?_⟩
-  obtain ⟨e, hlast, hetok, _⟩ :=
-    support_runFull_env_deliver_not_from_node (withEnv Z policy) aux fuel .alice
-      ⟨.report, some .y⟩ (fun p => by cases p; rfl) hmem rfl
+  obtain ⟨e, hlast, _, hwired⟩ :=
+    support_runFull_wiredTo_of_token (withEnv Z policy) aux fuel hmem
+      (by intro h; cases h) (by intro h; cases h)
   simp only [List.getLast?_singleton, Option.some.injEq] at hlast
   subst hlast
-  simp only [TraceEntry.toToken, withEnv, netWiring, ActiveToken.ofDest] at hetok
-  cases hetok
+  exact hwired
+
+private def dropSystem : TypedSystem envSig roleSig where
+  env := envZ
+  comp
+    | .alice => PushComponent.stateless fun _ => .emit .submit .x
+    | .bob => bobComp
+    | .adversary => PushComponent.stateless fun _ => .emit .release .y
+    | .net => netComp .adversarySelects
+  wiring := netWiring
+
+private def dropExpectedTrace : List (Option Role) :=
+  [none, some .alice, some .net, some .alice, some .net, some .adversary, some .net,
+    none, some .bob, none]
+
+private theorem net_drop_absent_packet_yields (aux : List Bool) :
+    (runTrace dropSystem aux 10).eval = PMF.pure (dropExpectedTrace, some false) ∧
+      (run dropSystem aux 10).eval = PMF.pure (some false) ∧
+      (exec dropSystem aux 10).eval = PMF.pure false := by
+  let st0 : SystemState dropSystem := mkState dropSystem () () none () []
+  let tsF : SchedulerState envSig roleSig :=
+    { token := .env (.deliver ⟨.report, none⟩), halted := ∅, trace := dropExpectedTrace,
+      wireLog := [.fromEnv .startAlice (), .fromNode .alice .submit .x, .fromNode .net .ready (),
+        .fromNode .alice .submit .x, .fromNode .net .pending (.x, .x),
+        .fromNode .adversary .release .y, .fromEnv .pollBob (), .fromNode .bob .report none],
+      output := some false }
+  have hRun : ∃ stF, runFrom dropSystem 10 (SchedulerState.initial aux) st0 = pure (tsF, stF) :=
+    ⟨_, by
+      rw [runFrom_succ_env_of_pure _ _ rfl rfl rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_env_of_pure _ _ rfl rfl rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_env_of_pure _ _ rfl rfl rfl, runFrom_zero]
+      rfl⟩
+  obtain ⟨hTr, hRn, hEx, _⟩ :=
+    eval_of_runFrom_pure aux 10 st0 tsF false rfl (fun i => by cases i <;> rfl) hRun rfl
+  exact ⟨hTr, hRn, hEx⟩
 
 /-! ### Single-component state re-encoding and zero-fuel budget transfer -/
 
@@ -360,8 +428,10 @@ private theorem adv_zero_budget_and_zero_fuel (aux : List Bool) (fuel : ℕ) :
   have hEnv : advSystem.env.IsBounded 0 := EnvComponent.isBounded_ofPure _ _ _
   have hFifo : ∀ i : Role, (fifoSystem.comp i).IsBounded 0 := fun i => by
     cases i <;> exact PushComponent.isBounded_ofPure _ _ _
-  have hAdv := isBounded_comp_replaceNode fifoSystem .net (netComp .adversarySelects) hFifo
-    (PushComponent.isBounded_ofPure _ _ _)
+  have hAdv : ∀ i : Role, (advSystem.comp i).IsBounded 0 :=
+    (Function.forall_update_iff fifoSystem.comp .net (netComp .adversarySelects)
+      fun _ c => c.IsBounded 0).mpr
+      ⟨PushComponent.isBounded_ofPure _ _ _, fun i _ => hFifo i⟩
   exact ⟨by simpa using isQueryBounded_run advSystem aux fuel hEnv hAdv,
     eval_run_zero advSystem aux,
     eval_run_some_mono advSystem aux (Nat.zero_le 11) true,
@@ -403,7 +473,8 @@ private theorem coin_system_exec_and_budget (aux : List Bool) (fuel : ℕ) :
         (Probability.PMF.uniformOfFintype (Fin 2)).map (fun c => decide (c = 1)) ∧
       (run coinSystem aux fuel).IsQueryBounded (1 + FinEnum.card CoinRole * 1 + fuel * 1) := by
   let st0 : SystemState coinSystem := ⟨(), fun _ => ()⟩
-  let stF : SystemState coinSystem := ((st0.updateEnv ()).updateNode .coin ()).updateEnv ()
+  let stF : SystemState coinSystem :=
+    { ({ st0 with env := () }.updateNode .coin ()) with env := () }
   have hF : runFrom coinSystem 3 (SchedulerState.initial aux) st0 =
       (ProbComp.unifFin 1 >>= fun c =>
         pure ({ token := .env (.deliver ⟨(), decide (c = 1)⟩), halted := ∅,
@@ -426,7 +497,8 @@ private theorem coin_system_exec_and_budget (aux : List Bool) (fuel : ℕ) :
         (ProbComp.isQueryBounded_unifFin 1).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0⟩
   refine ⟨?_, isQueryBounded_run coinSystem aux fuel hEnv hNode⟩
-  rw [eval_exec_of_pure_init coinSystem aux 3 st0 rfl (fun i => by cases i; rfl), hF]
+  rw [exec, run, ProbComp.eval_map, ProbComp.eval_map,
+    eval_runFull_of_pure_init coinSystem aux 3 st0 rfl (fun i => by cases i; rfl), hF]
   simp only [ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure,
     PMF.map_bind, PMF.pure_map, Option.getD_some]
   rfl
@@ -471,10 +543,12 @@ private theorem nonterminating_loop_run_none (aux : List Bool) (fuel : ℕ) :
   let st0 : SystemState loopSystem := ⟨(), fun _ => ()⟩
   obtain ⟨ts', st', hRun, hOut⟩ := hLoop fuel (SchedulerState.initial aux) st0 rfl
   refine ⟨?_, ?_⟩
-  · rw [eval_run_of_pure_init loopSystem aux fuel st0 rfl (fun i => by cases i <;> rfl), hRun,
+  · rw [run, ProbComp.eval_map,
+      eval_runFull_of_pure_init loopSystem aux fuel st0 rfl (fun i => by cases i <;> rfl), hRun,
       ProbComp.eval_pure, PMF.pure_map, hOut]
-  · rw [eval_exec_of_pure_init loopSystem aux fuel st0 rfl (fun i => by cases i <;> rfl), hRun,
-      ProbComp.eval_pure, PMF.pure_map, hOut]
+  · rw [exec, run, ProbComp.eval_map, ProbComp.eval_map,
+      eval_runFull_of_pure_init loopSystem aux fuel st0 rfl (fun i => by cases i <;> rfl), hRun,
+      ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, hOut]
     rfl
 
 private inductive WorkerRole where | worker deriving DecidableEq
@@ -514,7 +588,7 @@ private theorem shared_port_self_wired_halted_and_monotonicity (aux : List Bool)
             [.fromEnv () (), .fromNode .worker () ()] <+: ts'.wireLog := by
   let st0 : SystemState workerSystem := ⟨(0 : ℕ), fun _ => false⟩
   let stMid : SystemState workerSystem :=
-    ((st0.updateEnv (0 : ℕ)).updateNode .worker true).updateNode .worker true
+    ({ st0 with env := (0 : ℕ) }.updateNode .worker true).updateNode .worker true
   let tsMid : SchedulerState workerEnvSig (fun _ : WorkerRole => unitSig) :=
     { token := .env .resume, halted := {.worker}, trace := [none, some .worker, some .worker],
       wireLog := [.fromEnv () (), .fromNode .worker () ()], output := none }
@@ -544,8 +618,9 @@ private theorem shared_port_self_wired_halted_and_monotonicity (aux : List Bool)
     rw [eval_runFull_of_pure_init workerSystem aux 3 st0 rfl (fun i => by cases i; rfl),
       hMidRun, ProbComp.eval_pure, PMF.mem_support_pure_iff]
   refine ⟨?_, stMid, hMemMid, fun ts' st' hmem => support_runFrom_monotonicity workerSystem 3 hmem⟩
-  rw [eval_exec_of_pure_init workerSystem aux 6 st0 rfl (fun i => by cases i; rfl), hFull6,
-    ProbComp.eval_pure, PMF.pure_map]
+  rw [exec, run, ProbComp.eval_map, ProbComp.eval_map,
+    eval_runFull_of_pure_init workerSystem aux 6 st0 rfl (fun i => by cases i; rfl), hFull6,
+    ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
   rfl
 
 end CslibFrontierTests.Crypto.UCTypedPush

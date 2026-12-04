@@ -14,11 +14,29 @@ public import Mathlib.Data.Finset.Insert
 # Statically Typed Local-Port Push Components and Wiring (Definitions)
 
 This is a definitions module introducing the core interface vocabulary and pure single-token
-scheduler transitions for *statically typed local-port push execution* (`UC.TypedPush`), a typed
-local-port alternative to the global-addressing and runtime `ControlFunction` push model of
-[Canetti2020] (§3.1.2, JACM pp. 28:23–28:24) and this library's untyped `PushSystem`
-(`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`,
-`CslibFrontier/Crypto/Protocols/UC/PushExecution.lean`).
+scheduler transitions for *statically typed local-port push execution* (`UC.TypedPush`), which
+**supersedes** the global-addressing and runtime `ControlFunction` push model of [Canetti2020]
+(§3.1.2, JACM pp. 28:23–28:24) and this library's untyped `UC.Push` runtime (`PushSystem`,
+`TokenState`, `Push.step`, `pushRun`, `pushExec`, and `eval_pushRun_*` in
+`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`, `PushExecution.lean`, and
+`PushProperties.lean`).
+
+`UC.TypedPush` replaces `PushSystem` directly rather than compiling into it because targeting
+`PushSystem` hits concrete structural obstructions:
+* `PushSystem` forces `κ`-indexed `Machine` / `closeProgram` / `StateT` wrapping even though
+  push handlers make no imported pull-oracle calls during activation;
+* `PushSystem` identifies components via a global `Fin m` index and a single shared `Msg` type,
+  forcing runtime casts and default-branch fallbacks instead of dependent per-port `PortSig`
+  message types;
+* `PushSystem` routes via a dynamic `ControlFunction` that bounces refused writes back to `Z`,
+  rather than guaranteeing statically by typing that every emission targets a well-typed port.
+
+Retirement of the legacy `UC.Push` definitions and migration of their downstream clients
+(`ucPushSystem` and `eval_pushExec_ucPushSystem*` in `PushProperties.lean`, together with
+`CslibFrontierTests.Crypto.UCPushExecution`, `CslibFrontierTests.Crypto.UCPushBridgeFuel`, and
+`CslibFrontierTests.Crypto.UCPushProperties`) onto `TypedSystem` is tracked in `#8377`
+(alongside `#10521`, owner `@karnseth`; follow-up phases port `ucPushSystem` onto `TypedSystem`
+before deleting `UC.Push`).
 
 ```
 +-----------------------------------------------------------------------------+
@@ -65,8 +83,9 @@ local-port alternative to the global-addressing and runtime `ControlFunction` pu
 * **Role separation & swappable components**: only `EnvComponent envSig` receives `start`/`resume`
   and can `decide (bit : Bool)`. `TypedSystem.replaceNode` swaps one component while keeping `env`,
   `wiring`, and every other component unchanged. Runtime execution and multi-step theorems live in
-  `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`; follow-up phases (`#8377`) build on this
-  vocabulary while keeping the existing untyped `PushSystem` files intact.
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`; follow-up phases (`#8377`, `#10521`)
+  port the remaining `UC.Push` bridge onto this vocabulary before retiring the legacy untyped
+  `PushSystem` files.
 
 ## Main definitions
 
@@ -78,11 +97,11 @@ local-port alternative to the global-addressing and runtime `ControlFunction` pu
 * `Cslib.Crypto.Protocols.UC.TypedPush.EnvDelivery`, `EnvOutcome`, `EnvComponent`,
   `EnvComponent.ofPure`, `EnvComponent.stateless`, `EnvComponent.IsBounded`: distinguished
   environment component, pure constructors, and sampling-call budgets.
-* `Cslib.Crypto.Protocols.UC.TypedPush.WireDest`, `WireDest.isEnv`, `WireDest.targetNode`,
-  `WireDest.HitsNodePort`, `Wiring`, `TypedSystem`, `TypedSystem.replaceNode`: static well-typed
-  wiring and linked systems.
+* `Cslib.Crypto.Protocols.UC.TypedPush.WireDest`, `WireDest.targetNode`,
+  `WireDest.HitsNodePort`, `WireDest.MatchesToken`, `Wiring`, `TypedSystem`,
+  `TypedSystem.replaceNode`: static well-typed wiring and linked systems.
 * `Cslib.Crypto.Protocols.UC.TypedPush.ActiveToken`, `ActiveToken.owner`, `ActiveToken.ofDest`,
-  `TraceEntry`, `TraceEntry.sender`, `TraceEntry.toToken`, `SchedulerState`,
+  `TraceEntry`, `TraceEntry.sender`, `TraceEntry.toToken`, `TraceEntry.WiredTo`, `SchedulerState`,
   `SchedulerState.initial`, `SchedulerState.stepEnv`, `SchedulerState.stepNode`,
   `SchedulerState.TokenWired`: single-token scheduler state, pure transition table, and reachable
   token-wiring invariant.
@@ -90,21 +109,21 @@ local-port alternative to the global-addressing and runtime `ControlFunction` pu
 ## Interface lemmas
 
 All theorems in this module are interface lemmas (budget certificates for pure constructors,
-record-update equations, single-step monotonicity, and one-step wiring-table facts); substantive
+record-update equations, single-step monotonicity, and `TraceEntry.toToken` routing soundness);
 multi-step execution results live in `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`:
 
 * `PushComponent.isBounded_ofPure`, `EnvComponent.isBounded_ofPure`: zero-budget certificates for
   deterministic constructors.
 * `TypedSystem.replaceNode_self`, `TypedSystem.replaceNode_ne`, `ActiveToken.owner_ofDest`,
-  `ActiveToken.owner_ofDest_eq_none_iff`, `SchedulerState.stepEnv_emit`,
-  `SchedulerState.stepEnv_decide`, `SchedulerState.stepNode_emit`, `SchedulerState.stepNode_yield`,
-  `SchedulerState.stepNode_halt`: simp equations for system updates and scheduler rows.
+  `SchedulerState.stepEnv_emit`, `SchedulerState.stepEnv_decide`, `SchedulerState.stepNode_emit`,
+  `SchedulerState.stepNode_yield`, `SchedulerState.stepNode_halt`: simp equations for system
+  updates and scheduler rows.
 * `SchedulerState.halted_subset_stepEnv`, `SchedulerState.halted_subset_stepNode`,
   `SchedulerState.trace_prefix_stepEnv`, `SchedulerState.trace_prefix_stepNode`,
   `SchedulerState.wireLog_prefix_stepEnv`, `SchedulerState.wireLog_prefix_stepNode`: single-step
   monotonicity of `halted`, `trace`, and `wireLog`.
-* `Wiring.no_emit_to_env`, `Wiring.no_emit_to_node`, `Wiring.no_env_emit_to_port`: one-step
-  routing consequences of missing edges in a static `Wiring` value.
+* `TraceEntry.wiredTo_of_toToken_eq`: routing soundness tying `e.toToken W` to `e`'s emitting port
+  wire destination in `W`.
 
 ## References
 
@@ -253,11 +272,6 @@ namespace WireDest
 
 variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig} {M : Type}
 
-/-- Whether this wire destination targets the environment (`true`) or a peer node (`false`). -/
-@[expose] def isEnv : WireDest envSig nodeSig M → Bool
-  | .toEnv _ _ => true
-  | .toNode _ _ _ => false
-
 /-- The destination node (`none` for the environment, `some dst` for component `dst`). -/
 @[expose] def targetNode : WireDest envSig nodeSig M → Option Node
   | .toEnv _ _ => none
@@ -349,12 +363,27 @@ variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
     (ofDest dest msg).owner = dest.targetNode := by
   cases dest <;> rfl
 
-/-- `ofDest` targets the environment iff `dest.isEnv = true`. -/
-theorem owner_ofDest_eq_none_iff {M : Type} (dest : WireDest envSig nodeSig M) (msg : M) :
-    (ofDest dest msg).owner = none ↔ dest.isEnv = true := by
-  cases dest <;> simp [ofDest, owner, WireDest.isEnv]
-
 end ActiveToken
+
+/-- Predicate asserting that `dest` targets the same input port as delivery token `tok`
+(specifically environment input port `q` for `.env (.deliver ⟨q, _⟩)` or `(dst, q)` for
+`.node dst ⟨q, _⟩`; `False` for `.env (.start _)` and `.env .resume`). -/
+@[expose] def WireDest.MatchesToken {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
+    {M : Type} (tok : ActiveToken envSig nodeSig) (dest : WireDest envSig nodeSig M) : Prop :=
+  match tok with
+  | .env (.deliver ⟨q, _⟩) =>
+    match dest with
+    | .toEnv q' _ => q' = q
+    | .toNode _ _ _ => False
+  | .node dst ⟨q, _⟩ => dest.HitsNodePort dst q
+  | .env _ => False
+
+private theorem WireDest.matchesToken_ofDest {Node : Type} {envSig : PortSig}
+    {nodeSig : Node → PortSig} {M : Type} (dest : WireDest envSig nodeSig M) (msg : M) :
+    dest.MatchesToken (ActiveToken.ofDest dest msg) := by
+  cases dest with
+  | toEnv _ _ => rfl
+  | toNode _ _ _ => exact ⟨rfl, rfl⟩
 
 /-- One statically typed wire emission recorded in `SchedulerState.wireLog`. -/
 inductive TraceEntry {Node : Type} (envSig : PortSig) (nodeSig : Node → PortSig) : Type where
@@ -378,6 +407,24 @@ variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
     TraceEntry envSig nodeSig → ActiveToken envSig nodeSig
   | .fromEnv p msg => ActiveToken.ofDest (W.fromEnv p) msg
   | .fromNode src p msg => ActiveToken.ofDest (W.fromNode src p) msg
+
+/-- Predicate asserting that `e` emitted from a port whose static wire in `W` (`W.fromEnv p` when
+`e.sender = none`, or `W.fromNode src p` when `e.sender = some src`) terminates at the exact
+destination port addressed by `tok`. -/
+@[expose] def WiredTo (W : Wiring envSig nodeSig) (tok : ActiveToken envSig nodeSig) :
+    TraceEntry envSig nodeSig → Prop
+  | .fromEnv p _ => (W.fromEnv p).MatchesToken tok
+  | .fromNode src p _ => (W.fromNode src p).MatchesToken tok
+
+/-- Routing soundness for `TraceEntry.toToken`: whatever `e.toToken W` addresses is the exact
+destination port of `e`'s static wire in `W` (and `e.sender` identifies the emitting source). -/
+theorem wiredTo_of_toToken_eq (W : Wiring envSig nodeSig)
+    {e : TraceEntry envSig nodeSig} {tok : ActiveToken envSig nodeSig}
+    (h : e.toToken W = tok) : e.WiredTo W tok := by
+  subst h
+  cases e with
+  | fromEnv p msg => exact WireDest.matchesToken_ofDest (W.fromEnv p) msg
+  | fromNode src p msg => exact WireDest.matchesToken_ofDest (W.fromNode src p) msg
 
 end TraceEntry
 
@@ -528,52 +575,5 @@ theorem wireLog_prefix_stepNode [DecidableEq Node] (W : Wiring envSig nodeSig) (
   · exact List.prefix_rfl
 
 end SchedulerState
-
-/-! ### One-step wiring-table routing lemmas -/
-
-namespace Wiring
-
-variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
-
-/-- One-step `Z`-delivery isolation (a property of the static wiring value `W`, applying to `emit`
-only): if no output port of component `i` is wired to the environment, no `emit` from `i` transfers
-the token to the environment. (Component `yield`, `halt`, and targeting a halted component still
-return control to the environment with `EnvDelivery.resume`.) -/
-theorem no_emit_to_env [DecidableEq Node] (W : Wiring envSig nodeSig) (i : Node)
-    (hNoEnv : ∀ p : (nodeSig i).OutPort, (W.fromNode i p).isEnv = false)
-    (ts : SchedulerState envSig nodeSig) (p : (nodeSig i).OutPort)
-    (msg : (nodeSig i).outMsg p) :
-    (ts.stepNode W i (.emit p msg)).token.owner ≠ none := by
-  simp only [SchedulerState.stepNode_emit, ne_eq, ActiveToken.owner_ofDest_eq_none_iff, hNoEnv p,
-    Bool.false_eq_true, not_false_eq_true]
-
-/-- One-step helper encapsulation (a property of the static wiring value `W`): if no output port of
-component `i` is wired to component `j`, then no `emit` from `i` transfers the token to `j`. -/
-theorem no_emit_to_node [DecidableEq Node] (W : Wiring envSig nodeSig) (i j : Node)
-    (hNoEdge : ∀ p : (nodeSig i).OutPort, (W.fromNode i p).targetNode ≠ some j)
-    (ts : SchedulerState envSig nodeSig) (p : (nodeSig i).OutPort)
-    (msg : (nodeSig i).outMsg p) :
-    (ts.stepNode W i (.emit p msg)).token.owner ≠ some j := by
-  simp only [SchedulerState.stepNode_emit, ActiveToken.owner_ofDest]
-  exact hNoEdge p
-
-/-- One-step environment port-capability isolation (a property of the static wiring value `W`): if
-no environment output port is wired to component `dst`'s input port `q`, then no `emit` from the
-environment can deliver a message to `(dst, q)` (for any message payload). -/
-theorem no_env_emit_to_port (W : Wiring envSig nodeSig) (dst : Node) (q : (nodeSig dst).InPort)
-    (hNoPort : ∀ p : envSig.OutPort, ¬ (W.fromEnv p).HitsNodePort dst q)
-    (ts : SchedulerState envSig nodeSig) (p : envSig.OutPort) (msg : envSig.outMsg p)
-    (m : (nodeSig dst).inMsg q) :
-    (ts.stepEnv W (.emit p msg)).token ≠ .node dst ⟨q, m⟩ := by
-  simp only [SchedulerState.stepEnv_emit]
-  cases h : W.fromEnv p with
-  | toEnv _ _ => intro hTok; cases hTok
-  | toNode dst' q' hEq =>
-    intro hTok
-    simp only [ActiveToken.ofDest, ActiveToken.node.injEq] at hTok
-    rcases hTok with ⟨rfl, hIn⟩
-    exact hNoPort p (by rw [h]; exact ⟨rfl, congrArg Sigma.fst (eq_of_heq hIn)⟩)
-
-end Wiring
 
 end Cslib.Crypto.Protocols.UC.TypedPush

@@ -22,8 +22,17 @@ This module links a statically wired `TypedSystem`
 runtime via `OracleComp.iterate` and Mathlib's `FinEnum` role enumeration, proving sampling-call
 budgets, fuel monotonicity and decision stability (via
 `CslibFrontier/Languages/Probabilistic/Iteration/Absorbing.lean`), append-only log monotonicity,
-multi-step token-wiring reachability and delivery-isolation theorems, and invariance under
+multi-step token-wiring reachability and wire-routing isolation, and invariance under
 per-component state re-encoding (`StateSim`).
+
+`UC.TypedPush` **supersedes** the untyped single-token push runtime `UC.Push` (`PushSystem`,
+`TokenState`, `Push.step`, `pushRun`, `pushExec`, `eval_pushRun_*` in
+`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`, `PushExecution.lean`, and
+`PushProperties.lean`) rather than compiling into `PushSystem` (which forces `κ`-indexed
+`Machine` / `closeProgram` wrapping, `Fin m` global addressing with runtime `Msg` casts, and
+`ControlFunction` bounce-to-`Z` fallback). Retirement of `UC.Push` and migration of its clients
+(`ucPushSystem`, `eval_pushExec_ucPushSystem*`) onto `TypedSystem` is tracked in `#8377` /
+`#10521` (owner `@karnseth`).
 
 ```
 +-----------------------------------------------------------------------------+
@@ -45,8 +54,8 @@ per-component state re-encoding (`StateSim`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.SystemState`, `SystemState.updateEnv`,
-  `SystemState.updateNode`: combined private state of the environment and all components.
+* `Cslib.Crypto.Protocols.UC.TypedPush.SystemState`, `SystemState.updateNode`: combined private
+  state of the environment and all components.
 * `Cslib.Crypto.Protocols.UC.TypedPush.initSystem`, `step`, `runFrom`, `runFull`, `runTrace`,
   `run`, `exec`: single-token typed push execution engine (`runTrace` returns the internal
   activation trace and optional decision bit; `run` returns the optional decision bit; `exec`
@@ -66,11 +75,9 @@ per-component state re-encoding (`StateSim`).
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_monotonicity`: append-only growth of
   `halted`, `trace`, and `wireLog` across arbitrary `fuel` steps.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFull_tokenWired`,
-  `support_runFull_node_token_not_from_env`, `support_runFull_env_deliver_not_from_node`,
-  `support_runFull_node_token_not_from_node`: multi-step token-wiring reachability invariant and
-  delivery-isolation safety theorems showing that every delivered token at a reachable state
-  originates from a statically wired emission in `wireLog` (never from an unwired sender or
-  environment port; one-step delivery liveness is given by `stepEnv_emit`/`stepNode_emit`).
+  `support_runFull_wiredTo_of_token`: multi-step token-wiring reachability invariant and strong
+  wire-routing corollary showing that every delivered token at a reachable state originates from a
+  logged emission on a port statically wired to that exact destination in `S.wiring`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFull_eq_of_stateSim`,
   `eval_runTrace_eq_of_stateSim`, `eval_exec_eq_of_stateSim`: invariance of `runFull`, `runTrace`,
   and `exec` under state re-encoding.
@@ -82,9 +89,7 @@ Operational unfolding, pure-initialization, and budget-plumbing helpers: `step_o
 `runFrom_succ`, `runFrom_add`, `runFrom_of_output_isSome`, `runFrom_succ_env`,
 `runFrom_succ_node`, `runFrom_succ_env_of_pure`, `runFrom_succ_node_of_pure`,
 `runFrom_succ_node_of_mem_halted`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
-`eval_runTrace_of_pure_init`, `eval_run_of_pure_init`, `eval_exec_of_pure_init`,
-`eval_run_zero`, `isBounded_comp_replaceNode`, `isQueryBounded_initSystem`, `isQueryBounded_step`,
-`isQueryBounded_runFrom`.
+`eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`, `isQueryBounded_runFrom`.
 
 ## References
 
@@ -111,11 +116,6 @@ structure SystemState (S : TypedSystem envSig nodeSig) : Type where
   env : S.env.State
   /-- Private state of each non-environment component `i`. -/
   node : (i : Node) → (S.comp i).State
-
-/-- Update only the environment's private state. -/
-@[expose] def SystemState.updateEnv {S : TypedSystem envSig nodeSig}
-    (st : SystemState S) (e' : S.env.State) : SystemState S :=
-  { st with env := e' }
 
 /-- Update only component `i`'s private state. -/
 @[expose] def SystemState.updateNode [DecidableEq Node] {S : TypedSystem envSig nodeSig}
@@ -144,7 +144,7 @@ def step (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig)
     match ts.token with
     | .env d => do
       let x ← S.env.handle d st.env
-      return (ts.stepEnv S.wiring x.1, st.updateEnv x.2)
+      return (ts.stepEnv S.wiring x.1, { st with env := x.2 })
     | .node i input =>
       if i ∈ ts.halted then pure ({ ts with token := .env .resume }, st)
       else do
@@ -196,7 +196,8 @@ variable {Node : Type} [DecidableEq Node] {envSig : PortSig} {nodeSig : Node →
 @[simp] theorem step_env (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
     {d : EnvDelivery envSig} (ho : ts.output = none) (ht : ts.token = .env d) (st : SystemState S) :
     step S ts st =
-      (S.env.handle d st.env >>= fun x => pure (ts.stepEnv S.wiring x.1, st.updateEnv x.2)) := by
+      (S.env.handle d st.env >>= fun x =>
+        pure (ts.stepEnv S.wiring x.1, { st with env := x.2 })) := by
   simp only [step, ho, ht]
 
 theorem step_node_of_mem_halted (S : TypedSystem envSig nodeSig)
@@ -244,7 +245,7 @@ theorem runFrom_succ_env (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     (ho : ts.output = none) (ht : ts.token = .env d) (st : SystemState S) :
     runFrom S (fuel + 1) ts st =
       (S.env.handle d st.env >>= fun x =>
-        runFrom S fuel (ts.stepEnv S.wiring x.1) (st.updateEnv x.2)) := by
+        runFrom S fuel (ts.stepEnv S.wiring x.1) { st with env := x.2 }) := by
   rw [runFrom_succ, step_env S ho ht, bind_assoc]
   exact bind_congr fun _ => pure_bind _ _
 
@@ -266,7 +267,7 @@ theorem runFrom_succ_env_of_pure (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     (ho : ts.output = none) (ht : ts.token = .env d)
     (h : S.env.handle d st.env = pure (out, e')) :
     runFrom S (fuel + 1) ts st =
-      runFrom S fuel (ts.stepEnv S.wiring out) (st.updateEnv e') := by
+      runFrom S fuel (ts.stepEnv S.wiring out) { st with env := e' } := by
   rw [runFrom_succ_env S fuel ho ht, h, pure_bind]
 
 /-- Deterministic live-component activation step inside `runFrom`. -/
@@ -331,33 +332,6 @@ theorem eval_runFull_of_pure_init (S : TypedSystem envSig nodeSig)
     (runFull S aux fuel).eval = (runFrom S fuel (SchedulerState.initial aux) st₀).eval := by
   simp only [runFull, ProbComp.eval_bind, eval_initSystem_of_pure S st₀ hEnv hNode, PMF.pure_bind]
 
-/-- Deterministic initialization simplifies `runTrace` to projecting `runFrom` from `st₀`. -/
-theorem eval_runTrace_of_pure_init (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (st₀ : SystemState S)
-    (hEnv : S.env.init = pure st₀.env) (hNode : ∀ i : Node, (S.comp i).init = pure (st₀.node i)) :
-    (runTrace S aux fuel).eval =
-      ((runFrom S fuel (SchedulerState.initial aux) st₀).eval).map
-        fun x => (x.1.trace, x.1.output) := by
-  simp only [runTrace, ProbComp.eval_map, eval_runFull_of_pure_init S aux fuel st₀ hEnv hNode]
-
-/-- Deterministic initialization simplifies `run` to projecting `runFrom` from `st₀`. -/
-theorem eval_run_of_pure_init (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (st₀ : SystemState S)
-    (hEnv : S.env.init = pure st₀.env) (hNode : ∀ i : Node, (S.comp i).init = pure (st₀.node i)) :
-    (run S aux fuel).eval =
-      ((runFrom S fuel (SchedulerState.initial aux) st₀).eval).map fun x => x.1.output := by
-  simp only [run, ProbComp.eval_map, eval_runFull_of_pure_init S aux fuel st₀ hEnv hNode]
-
-/-- Deterministic initialization simplifies `exec` to projecting `runFrom` from `st₀`. -/
-theorem eval_exec_of_pure_init (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (st₀ : SystemState S)
-    (hEnv : S.env.init = pure st₀.env) (hNode : ∀ i : Node, (S.comp i).init = pure (st₀.node i)) :
-    (exec S aux fuel).eval =
-      ((runFrom S fuel (SchedulerState.initial aux) st₀).eval).map
-        fun x => x.1.output.getD false := by
-  rw [exec, ProbComp.eval_map, eval_run_of_pure_init S aux fuel st₀ hEnv hNode, PMF.map_comp]
-  rfl
-
 /-- A zero-fuel run evaluates to `PMF.pure none`. -/
 theorem eval_run_zero (S : TypedSystem envSig nodeSig) (aux : List Bool) :
     (run S aux 0).eval = PMF.pure none := by
@@ -373,21 +347,9 @@ section QueryBudgets
 
 variable {Node : Type} [DecidableEq Node] {envSig : PortSig} {nodeSig : Node → PortSig}
 
-/-- Replacing one component with a `t`-bounded component preserves the per-node budget `t`. -/
-theorem isBounded_comp_replaceNode (S : TypedSystem envSig nodeSig) (target : Node)
-    (replacement : PushComponent (nodeSig target)) {t : ℕ}
-    (hNode : ∀ i, (S.comp i).IsBounded t) (hRep : replacement.IsBounded t) :
-    ∀ i, ((S.replaceNode target replacement).comp i).IsBounded t := by
-  intro i
-  by_cases hi : i = target
-  · subst hi; simpa only [TypedSystem.replaceNode_self] using hRep
-  · simpa only [TypedSystem.replaceNode_ne S hi] using hNode i
-
-set_option linter.unusedSectionVars false in
-set_option linter.unusedDecidableInType false in
+omit [DecidableEq Node] in
 /-- Initializing `S` makes at most `t + FinEnum.card Node * t` sampling calls when every component
 has budget `t`. -/
-@[nolint unusedArguments]
 theorem isQueryBounded_initSystem [FinEnum Node] (S : TypedSystem envSig nodeSig) {t : ℕ}
     (hEnv : S.env.IsBounded t) (hNode : ∀ i, (S.comp i).IsBounded t) :
     (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) := by
@@ -510,7 +472,7 @@ private theorem support_step_cases (S : TypedSystem envSig nodeSig)
     (ts' = ts ∧ st' = st) ∨
       (∃ d out e', ts.output = none ∧ ts.token = .env d ∧
         (out, e') ∈ (S.env.handle d st.env).eval.support ∧
-        ts' = ts.stepEnv S.wiring out ∧ st' = st.updateEnv e') ∨
+        ts' = ts.stepEnv S.wiring out ∧ st' = { st with env := e' }) ∨
       (∃ i input, ts.output = none ∧ ts.token = .node i input ∧ i ∈ ts.halted ∧
         ts' = { ts with token := .env .resume } ∧ st' = st) ∨
       (∃ i input out s', ts.output = none ∧ ts.token = .node i input ∧ i ∉ ts.halted ∧
@@ -597,89 +559,21 @@ theorem support_runFull_tokenWired [FinEnum Node] (S : TypedSystem envSig nodeSi
     | yield => exact Or.inr (Or.inl rfl)
     | halt => exact Or.inr (Or.inl rfl)
 
-omit [DecidableEq Node] in
-private theorem exists_wire_of_tokenWired {W : Wiring envSig nodeSig} {aux : List Bool}
-    {ts : SchedulerState envSig nodeSig} (hw : ts.TokenWired W aux)
+/-- **Multi-step wire-routing isolation**: whenever the active token at a reachable state of
+`runFull` is a wire delivery (neither `.env (.start aux)` nor `.env .resume`), the most recent
+logged emission `e = ts.wireLog.getLast?` routed to `ts.token` (`ts.token = e.toToken S.wiring`)
+and came from a port statically wired to that exact destination in `S.wiring`. -/
+theorem support_runFull_wiredTo_of_token [FinEnum Node] (S : TypedSystem envSig nodeSig)
+    (aux : List Bool) (fuel : ℕ)
+    {ts : SchedulerState envSig nodeSig} {st : SystemState S}
+    (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
     (hns : ts.token ≠ .env (.start aux)) (hnr : ts.token ≠ .env .resume) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken W := by
-  rcases hw with h | h | h
+    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧
+      e.WiredTo S.wiring ts.token := by
+  rcases support_runFull_tokenWired S aux fuel hmem with h | h | ⟨e, hlast, hetok⟩
   · exact absurd h hns
   · exact absurd h hnr
-  · exact h
-
-/-- **Multi-step port capability isolation**: if no environment output port is wired to `(dst, q)`,
-then whenever `(dst, q)` holds the active token at any reachable state of `runFull` (for any
-environment `S.env`), the most recent emission in `wireLog` routed to that token came from a
-non-environment component (`e.sender ≠ none`), never from `Z`. -/
-theorem support_runFull_node_token_not_from_env [FinEnum Node] (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (dst : Node) (q : (nodeSig dst).InPort)
-    (m : (nodeSig dst).inMsg q)
-    (hNoPort : ∀ p : envSig.OutPort, ¬ (S.wiring.fromEnv p).HitsNodePort dst q)
-    {ts : SchedulerState envSig nodeSig} {st : SystemState S}
-    (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
-    (htok : ts.token = .node dst ⟨q, m⟩) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧ e.sender ≠ none := by
-  obtain ⟨e, hlast, hetok⟩ := exists_wire_of_tokenWired (support_runFull_tokenWired S aux fuel hmem)
-    (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
-  refine ⟨e, hlast, hetok, ?_⟩
-  cases e with
-  | fromEnv p msg =>
-    have hne := S.wiring.no_env_emit_to_port dst q hNoPort ts p msg m
-    rw [SchedulerState.stepEnv_emit] at hne
-    exact absurd (hetok.symm.trans htok) hne
-  | fromNode _ _ _ => simp only [TraceEntry.sender, ne_eq, reduceCtorEq, not_false_eq_true]
-
-omit [DecidableEq Node] in
-private theorem exists_wire_sender_ne_of_owner {W : Wiring envSig nodeSig} {aux : List Bool}
-    {ts : SchedulerState envSig nodeSig} (hw : ts.TokenWired W aux) (i : Node)
-    (hns : ts.token ≠ .env (.start aux)) (hnr : ts.token ≠ .env .resume)
-    (hNo : ∀ p (msg : (nodeSig i).outMsg p),
-      (ActiveToken.ofDest (W.fromNode i p) msg).owner ≠ ts.token.owner) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken W ∧ e.sender ≠ some i := by
-  obtain ⟨e, hlast, hetok⟩ := exists_wire_of_tokenWired hw hns hnr
-  refine ⟨e, hlast, hetok, ?_⟩
-  cases e with
-  | fromEnv _ _ => simp only [TraceEntry.sender, ne_eq, reduceCtorEq, not_false_eq_true]
-  | fromNode src p msg =>
-    intro hs
-    simp only [TraceEntry.sender, Option.some.injEq] at hs
-    subst hs
-    exact hNo p msg (congrArg ActiveToken.owner hetok.symm)
-
-/-- **Multi-step `Z`-delivery isolation**: if no output port of component `i` is wired to the
-environment, then whenever the environment holds a delivered message `.env (.deliver x)` at any
-reachable state of `runFull`, the most recent emission routed to that delivery was not sent by `i`.
-(Control can still return to `Z` via `.env .resume` on `yield`, `halt`, or a halted target.) -/
-theorem support_runFull_env_deliver_not_from_node [FinEnum Node] (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (i : Node) (x : PortInput envSig)
-    (hNoEnv : ∀ p : (nodeSig i).OutPort, (S.wiring.fromNode i p).isEnv = false)
-    {ts : SchedulerState envSig nodeSig} {st : SystemState S}
-    (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
-    (htok : ts.token = .env (.deliver x)) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧ e.sender ≠ some i :=
-  exists_wire_sender_ne_of_owner (support_runFull_tokenWired S aux fuel hmem) i
-    (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
-    (fun p msg => by
-      rw [htok]
-      simpa only [SchedulerState.stepNode_emit, ActiveToken.owner] using
-        S.wiring.no_emit_to_env i hNoEnv ts p msg)
-
-/-- **Multi-step helper encapsulation**: if no output port of component `i` is wired to component
-`j`, then whenever `j` holds the active token `.node j input` at any reachable state of `runFull`,
-the most recent emission routed to that token was not sent by `i`. -/
-theorem support_runFull_node_token_not_from_node [FinEnum Node] (S : TypedSystem envSig nodeSig)
-    (aux : List Bool) (fuel : ℕ) (i j : Node) (input : PortInput (nodeSig j))
-    (hNoEdge : ∀ p : (nodeSig i).OutPort, (S.wiring.fromNode i p).targetNode ≠ some j)
-    {ts : SchedulerState envSig nodeSig} {st : SystemState S}
-    (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
-    (htok : ts.token = .node j input) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧ e.sender ≠ some i :=
-  exists_wire_sender_ne_of_owner (support_runFull_tokenWired S aux fuel hmem) i
-    (by rw [htok]; intro h; cases h) (by rw [htok]; intro h; cases h)
-    (fun p msg => by
-      rw [htok]
-      simpa only [SchedulerState.stepNode_emit, ActiveToken.owner] using
-        S.wiring.no_emit_to_node i j hNoEdge ts p msg)
+  · exact ⟨e, hlast, hetok, TraceEntry.wiredTo_of_toToken_eq S.wiring hetok.symm⟩
 
 end DeliveryIsolation
 
