@@ -62,8 +62,8 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
   certificates for the deterministic kernels.
 * `isOraclePPTOn_nrROMSign`, `isOraclePPTOn_nrROMRecover`, `isOraclePPTOn_nrROMVerify`: uniform
   strict oracle-PPT certificates.
-* `nrWordROMScheme_correctOn`, `runWith_nrROMRecover_sign`: completeness on `msgWidth`-bit messages
-  when `2 ^ msgWidth ≤ 2 ^ width ≤ F.order d`.
+* `nrWordROMScheme_correctOn`, `nrWordROMScheme_recover_of_sign`: completeness on `msgWidth`-bit
+  messages when `2 ^ msgWidth ≤ 2 ^ width ≤ F.order d`.
 * `closeTo_eufCmaGame_nrNativeROMScheme`, `exists_closeTo_wordEufCmaGame_nrNativeROMScheme`:
   statistical transport and polynomial query budget for native EUF-CMA word forgers.
 -/
