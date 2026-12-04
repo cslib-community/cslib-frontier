@@ -4,7 +4,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 - **Williams's NEXP ⊄ ACC⁰ and Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NEXP, then NQP, has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
   This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
-- **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier.
+- **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
 - **Monotone circuits versus P**: a monotone language in P whose monotone circuit complexity is exponential, the gap of É. Tardos (1988).
 - **Explicit affine dispersers for logarithmic dimension** ([#4323](https://github.com/cslib-community/cslib-frontier/issues/4323)): an explicit polynomial-time affine disperser for dimension `O(log n)` (Li 2023), strengthening the unconditional `4 N - o(N)` Boolean circuit lower bounds in `P` (`O(N / log N)` and `O(N ^ (4 / 5))` thresholds) to `4 N - O(log N)`.
