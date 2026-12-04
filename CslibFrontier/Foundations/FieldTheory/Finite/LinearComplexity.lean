@@ -129,11 +129,6 @@ private theorem testBit_or_shiftLeft {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 
       Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
     simp [show N ≤ i by omega]
 
-/-- A nonzero binary polynomial code is monic. -/
-theorem monic_polyOfCode {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).Monic :=
-  (by decide : ∀ a : ZMod 2, a ≠ 0 → a = 1) _
-    (leadingCoeff_ne_zero.2 (polyOfCode_ne_zero_and_natDegree hm).1)
-
 theorem natDegree_polyOfCode_eq_log2 {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).natDegree = m.log2 := by
   rw [natDegree_polyOfCode hm, Nat.log2_eq_log_two]
 
@@ -264,7 +259,8 @@ theorem minpoly_eq {c : PeriodicMinpolyCert} (h : c.check = true) :
   obtain ⟨hT₁, hT₂⟩ := transfer hw (hdeg ▸ hd : (polyOfCode c.poly).natDegree ≤ c.period)
   rw [windowsCheck_iff hp] at hrec
   rw [hankelCheck_iff, ← hdeg, ← hT₂] at hhank
-  refine (minpoly_eq_iff_hankel (monic_polyOfCode hp)).2 ⟨?_, _, hhank⟩
+  refine (minpoly_eq_iff_hankel (monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hp).1)).2
+    ⟨?_, _, hhank⟩
   exact aeval_shift_eq_zero_of_periodic hN (periodicSeq_periodic _ _) fun n hn =>
     (hT₁ n hn).trans (hrec n hn)
 
@@ -296,7 +292,8 @@ theorem check_complete {N w : ℕ} (hN : 0 < N) (hw : w < 2 ^ N) :
       (X_pow_sub_C_ne_zero hN 1)).trans ((natDegree_sub_le _ _).trans ?_)
     simp
   obtain ⟨hT₁, hT₂⟩ := transfer hw hd
-  obtain ⟨hmu, hG⟩ := (minpoly_eq_iff_hankel (monic_polyOfCode hp)).1 hpoly.symm
+  obtain ⟨hmu, hG⟩ := (minpoly_eq_iff_hankel
+    (monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hp).1)).1 hpoly.symm
   rw [hT₂, hdeg] at hG
   obtain ⟨G, hG⟩ := hG
   obtain ⟨rows, rfl⟩ := exists_rowsMatrix_eq G
@@ -344,7 +341,8 @@ theorem prefixLinearComplexity_eq {c : PrefixLinearComplexityCert} (h : c.check 
   rw [hankelCheck_iff, ← hdeg] at hhank
   rw [← hdeg]
   exact prefixLinearComplexity_eq_of_hankel
-    ⟨monic_polyOfCode hp, fun j hj => hrec j (by omega)⟩ (by omega) hhank
+    ⟨monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hp).1, fun j hj => hrec j (by omega)⟩
+    (by omega) hhank
 
 /-- **Completeness of the check**: when `n` is at least twice the linear complexity of the first
 `n` terms of `bitSeq w`, a certificate for them exists. -/

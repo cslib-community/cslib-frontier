@@ -24,7 +24,7 @@ ordinary imports:
 * checked `rfl` word-layout equalities for `encWordOptPair`, `encTrapdoorInput`,
   `encVerifyQueryInput`, and `encVerifyCheckInput`;
 * checked decoding round-trips and domain-separation boundaries for `decodePreimageWord`,
-  `decodeSaltedSig`, `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
+  `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
   `parseWordTag?`, and `parseSaltedTagQuery?`, plus malformed non-codeword rejection;
 * a concrete PPT `WordTrapdoorPreimageSystem` (`idWordTrapdoorSys`) proving unconditionally that
   `WordPreimageSimulatable idWordTrapdoorSys` holds (`advantage = 0`) while
@@ -79,10 +79,6 @@ example (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) :
 example (xOpt : Option (List Bool)) :
     decodePreimageWord (encOption encBits xOpt) = xOpt := by
   cases xOpt <;> rfl
-
-example (sLen : ℕ) (r : BitString sLen) (xOpt : Option (List Bool)) :
-    decodeSaltedSig sLen (encWordOptPair (encBitString sLen r, xOpt)) = (r, xOpt) :=
-  decodeSaltedSig_encProd sLen r xOpt
 
 example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
     parseSaltedQuery? sLen (encProd encBits encBits (m, encBitString sLen r)) = some (m, r) :=

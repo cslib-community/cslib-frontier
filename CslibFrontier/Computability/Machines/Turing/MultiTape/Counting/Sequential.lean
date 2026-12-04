@@ -103,6 +103,31 @@ theorem HaltsWithin.seq (hnonfirst : first.Nonblocking) (hnonsecond : second.Non
   rw [(hsecond result hresult).halted_of_mem_runList hnative]
   rfl
 
+/-- A deterministic prefix hands its single halted endpoint to a nonblocking continuation,
+retaining every continuation occurrence and adding the two native clocks. -/
+theorem haltsWithin_runList_ofDeterministic_seq (machine : MultiTapeTM k Symbol State₀)
+    (second : MultiTapeCTM k Symbol State₁) (cfg : Config k Symbol State₀ Empty input)
+    {t u : ℕ} (hnon : second.Nonblocking) {mid : Cfg k Symbol State₀ input}
+    (hmid : machine.runFrom cfg.tapes t = mid) (hhalt : mid.Halted)
+    (hnext : second.HaltsWithin u (mid.withState (some second.initial))) :
+    let first := ofDeterministic machine
+    let start := (Sequential.left second cfg).tapes
+    HaltsWithin (first.seq second) (t + u) start ∧
+      runList (first.seq second) (t + u) start =
+        (second.runList u (mid.withState (some second.initial))).map
+          (fun final => final.mapState (Option.map Sum.inr)) := by
+  have hfirst : (ofDeterministic machine).HaltsWithin t cfg.tapes := by
+    rwa [haltsWithin_ofDeterministic_iff, hmid]
+  have hr : (ofDeterministic machine).runList t cfg.tapes = [mid] := by
+    rw [runList_ofDeterministic, hmid]
+  have hs : ∀ a ∈ (ofDeterministic machine).runList t cfg.tapes,
+      second.HaltsWithin u (a.withState (some second.initial)) := by
+    simp only [hr, List.mem_singleton]
+    rintro a rfl
+    exact hnext
+  refine ⟨hfirst.seq (nonblocking_ofDeterministic machine) hnon cfg t u hs, ?_⟩
+  rw [runList_seq _ _ _ _ _ hfirst hs, hr, List.flatMap_singleton]
+
 /-- A deterministic continuation maps the earlier configurations once each, preserving
 occurrences even when distinct paths reach the same endpoint. -/
 theorem haltsWithin_runList_seq_ofDeterministic (machine : MultiTapeTM k Symbol State₁)
