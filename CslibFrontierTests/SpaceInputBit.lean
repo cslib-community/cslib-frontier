@@ -51,7 +51,7 @@ theorem reg_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.
 /-- The bit of the word at the stored position: the accessor after the logspace map that keeps the
 position of the registers. -/
 theorem bit_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.2[p.1.1]?)
-    (encProd encReg encBits) (encOption encBool) budget :=
+    (encProd encReg encBits) (encSilentOption encBool) budget :=
   (ComputableInSpace.inputBit encBits).comp_logSpace_context
     (f := fun p : (ℕ × ℕ) × List Bool => (p.1.1, p.2))
     (ComputableInLogSpace.pair
@@ -60,7 +60,7 @@ theorem bit_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.
     (.of_le fun p => by simp only [length_encProd]; omega) fun _ => le_rfl
 
 theorem step_inSpace :
-    ComputableInSpace step (encProd encReg encBits) (encOption encReg) budget := by
+    ComputableInSpace step (encProd encReg encBits) (encSilentOption encReg) budget := by
   have hreg := reg_inSpace
   have hbit := bit_inSpace
   space [step]

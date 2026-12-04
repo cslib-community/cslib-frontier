@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -385,22 +386,10 @@ nonzero elements `GT \ {0}` (`Finset.univ.erase 0`). -/
 theorem nonzeroTargetSpan_eq_erase_zero [Fintype GT] [DecidableEq GT]
     (hq : Fintype.card GT = q) (hz : P.target ≠ 0) :
     P.nonzeroTargetSpan = (Finset.univ : Finset GT).erase 0 := by
-  let f : ZMod q → GT := fun c => c • P.target
-  have hbij : Function.Bijective f :=
-    (Fintype.bijective_iff_injective_and_card f).mpr
-      ⟨smul_left_injective (ZMod q) hz, by rw [ZMod.card, hq]⟩
   ext y
-  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase]
-  constructor
-  · rintro ⟨u, rfl⟩
-    rw [Units.smul_def]
-    exact ⟨smul_ne_zero u.ne_zero hz, trivial⟩
-  · rintro ⟨hy0, -⟩
-    obtain ⟨c, rfl⟩ := hbij.surjective y
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      exact hy0 (zero_smul _ _)
-    exact ⟨Units.mk0 c hc0, rfl⟩
+  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase,
+    and_true]
+  exact ZMod.exists_units_smul_eq_iff_ne_zero hq hz
 
 end Params
 

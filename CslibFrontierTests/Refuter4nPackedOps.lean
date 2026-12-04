@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the packed operations and steps of the `4n - 9d` refuter
@@ -37,22 +39,7 @@ namespace CslibFrontierTests.Refuter4nPackedOps
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n Cslib.Algorithms.WordRAM.XORSATDense
-
-/-- One XOR gate on `3` bits (gate name `3`). -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- Two gates on `2` bits: `g₀ = x₀ ∧ x₁` (name `2`) and the degenerate `g₁ = g₀ ∨ g₀`
-(name `3`). -/
-def degCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  let p1 := (Program.empty : Program (fullSignature 2 Bool) 2 0).gate ⟨FullOp.fn fun xs =>
-    xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 || xs 1, fun _ => Wire.gate ⟨0, by decide⟩⟩
-  ⟨p2, fun _ => Wire.gate ⟨1, by decide⟩⟩
+open CslibFrontierTests.Refuter4nCircuits (xor3Circuit degOrCircuit)
 
 /-! Masks and truth tables: clearing bit `2` of `0b101`, setting bit `1`, and absorbing a negated
 left input into `∧` (`(¬a) ∧ b` has table `0010₂ = 2`). `absorbNeg` reads the negations from the
@@ -72,23 +59,23 @@ every four-bit table and every pair of negation bits it is the permutation that 
   absorbNeg t (m / 2) (m % 2) ==
     (List.range 4).foldl (fun acc k => acc + ((t.testBit (k ^^^ m)).toNat <<< k)) 0
 
-/-! `(D1)` on `degCircuit`: the refuter deletes the degenerate gate `3 = g₀ ∨ g₀`, rerouting it to
+/-! `(D1)` on `degOrCircuit`: the refuter deletes the degenerate gate `3 = g₀ ∨ g₀`, rerouting it to
 its literal `g₀`. The packed `deleteGate` leaves the gate mask, the row of the remaining gate `2`
 and the output equal to the encodings of `applyStep`. -/
 
-/-- The packed initial state of `degCircuit`. -/
-def degP : PackedState := initialPacked degCircuit
+/-- The packed initial state of `degOrCircuit`. -/
+def degP : PackedState := initialPacked degOrCircuit
 
 /-- The literal of the degenerate gate `3`. -/
-def degLit : Lit := ((initialState degCircuit).gate 3).lit
+def degLit : Lit := ((initialState degOrCircuit).gate 3).lit
 
-/-- The state after the first refuter step on `degCircuit`. -/
-def degS₁ : State 2 := applyStep (initialState degCircuit) (.deleteConstantGate 3)
+/-- The state after the first refuter step on `degOrCircuit`. -/
+def degS₁ : State 2 := applyStep (initialState degOrCircuit) (.deleteConstantGate 3)
 
 /-- The packed state after the first step. -/
 def degP₁ : PackedState := degP.deleteGate 4 3 (argCode degLit.arg) degLit.neg.toNat
 
-#guard match chooseStep? (initialState degCircuit) with
+#guard match chooseStep? (initialState degOrCircuit) with
   | some (.deleteConstantGate 3) => true
   | _ => false
 #guard degP₁.gates == maskOf degS₁.gates
@@ -204,17 +191,17 @@ def xorP₃ : PackedState :=
 
 /-! Searches: `pFindPair`, `pGetChildren` and `pFindReader` agree with `findPair`, `getChildren`
 and the reader search `findReader` of `applyStep` on the fixtures (the children of `x₀` in
-`xor3Circuit` are the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
+`xor3Circuit` are the gate `3`; the gate `3` of `degOrCircuit` reads the gate `2`). -/
 
 #guard pFindPair 4 0 xorP == findPair (initialState xor3Circuit) 0
 #guard (pFindPair 4 0 xorP).isNone
 #guard pGetChildren 4 22 0 xorP == getChildren (initialState xor3Circuit) 0
 #guard pGetChildren 4 22 0 xorP == [.inl 3]
 #guard pGetChildren 4 22 0 xorP₁ == getChildren xorS₁ 0
-#guard pFindReader 4 2 degP == findReader (initialState degCircuit) 2
-#guard findReader (initialState degCircuit) 2 ==
-  ((initialState degCircuit).gates.sort (· ≤ ·)).find?
-    (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
+#guard pFindReader 4 2 degP == findReader (initialState degOrCircuit) 2
+#guard findReader (initialState degOrCircuit) 2 ==
+  ((initialState degOrCircuit).gates.sort (· ≤ ·)).find?
+    (fun K => decide (K ≠ 2 ∧ ((initialState degOrCircuit).gate K).Reads 2))
 #guard pFindReader 4 2 degP == some 3
 #guard rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 2 && !rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 3
 #guard pairCandidates 0 1 ==
@@ -595,9 +582,9 @@ def andOrCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
   (pApplyStep (nameBound xorAndCircuit) (eqnBound xorAndCircuit) (initialPacked xorAndCircuit)
     (.moveAffine 3)) (.swapAuxIn 4)).aux != 8
 
--- Pair creation on the gate `2` of `degCircuit`, read by the gate `3`.
+-- Pair creation on the gate `2` of `degOrCircuit`, read by the gate `3`.
 #guard agrees (pApplyStep 4 22 degP (.pairCreation 2))
-  (applyStep (initialState degCircuit) (.pairCreation 2))
+  (applyStep (initialState degOrCircuit) (.pairCreation 2))
 #guard (pApplyStep 4 22 degP (.pairCreation 2)).pairs == [pairCode ⟨0, false, 1, false⟩]
 
 /-- The names read by a constant and by a node literal, fixing a parameter and deleting a gate as

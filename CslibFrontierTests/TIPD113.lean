@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.PolytopeLyapunovCertificate
 import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
@@ -137,8 +137,8 @@ abbrev opaParsed : ParsedNetlist where
   branchNames := ["V1".toList, "V2".toList, "G1".toList, "RP1".toList, "CP1".toList, "GQ1".toList,
     "RQ1".toList, "CQ1".toList, "E1".toList, "RO1".toList, "LO1".toList]
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed := by
+  decide_parse
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -346,8 +346,8 @@ abbrev acqParsed : ParsedNetlist where
     "EB".toList, "ROB".toList, "LOB".toList, "RFB".toList, "CF".toList, "CINP".toList,
     "CINN".toList, "RSHP".toList, "CSHP".toList, "RSHN".toList, "CSHN".toList]
 /-- **The reading of the acquisition-phase text.** -/
-theorem acqText_parse : parse acqText = .ok acqParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem acqText_parse : parse acqText = .ok acqParsed := by
+  decide_parse
 
 /-- The certificate of `acqText`. -/
 def acqCert : NetlistCert where
@@ -767,8 +767,8 @@ abbrev convParsed : ParsedNetlist where
     "EB".toList, "ROB".toList, "LOB".toList, "RFB".toList, "CF".toList, "CINP".toList,
     "CINN".toList]
 /-- **The reading of the conversion-phase text.** -/
-theorem convText_parse : parse convText = .ok convParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem convText_parse : parse convText = .ok convParsed := by
+  decide_parse
 
 /-- The certificate of `convText`. -/
 def convCert : NetlistCert where
