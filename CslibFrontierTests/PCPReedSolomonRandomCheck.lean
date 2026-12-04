@@ -6,6 +6,7 @@ Authors: Erik Demaine
 
 module
 
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 import all CslibFrontier.Languages.Probabilistic.Basic
@@ -114,5 +115,35 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
       (cells := {[]}) (fun _ => ![true, false])
     oracle (true, []) = pure [true, false] ∧ oracle (true, [false]) = pure [] := by
   simp [reedSolomonWordProofOracle, List.ofFn_succ]
+
+open Turing.MultiTapeTM in
+-- The named routing row retains the point-then-index layout.
+example (point : List Bool) (replyIndex : ℕ) :
+    ReedSolomonLeafRoutingRow.enc ⟨point, replyIndex⟩ =
+      encProd encBits encUnary (point, replyIndex) := rfl
+
+-- The row order can differ from the request order. A reply can supply multiple points.
+example :
+    let plan : ReedSolomonLeafRequestPlan :=
+      ⟨3, [(false, [true]), (true, [false])],
+        [⟨[true, false, false], 2⟩, ⟨[false, true, false], 1⟩, ⟨[false, false, true], 2⟩,
+          ⟨[false, true, true], 0⟩, ⟨[true, true, false], 3⟩]⟩
+    plan.read.run (fun request =>
+      pure (if request.1 then [false, true, true, true] else [true])) =
+      pure [([true, false, false], [false, true, true]),
+        ([false, true, false], [true, false, false]), ([false, false, true], [false, true, true]),
+        ([false, true, true], [false, false, false]),
+        ([true, true, false], [false, false, false])] := by
+  simp only [ReedSolomonLeafRequestPlan.run_read]
+  rfl
+
+-- First occurrence determines the reply index. Equal payloads on opposite channels stay distinct.
+example :
+    let plan := ReedSolomonLeafRequestPlan.ofSourceRows 2
+      [⟨[false, false], some (true, [true])⟩, ⟨[true, false], none⟩,
+        ⟨[false, true], some (false, [true])⟩, ⟨[true, true], some (true, [true])⟩]
+    plan.requests = [(true, [true]), (false, [true])] ∧
+      plan.rows.map (·.replyIndex) = [1, 0, 2, 1] := by
+  decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck
