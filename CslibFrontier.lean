@@ -2865,6 +2865,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSModel
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.MarkerParity
 public import CslibFrontier.Algorithms.Lean.HousingMarket.SequentialCycles
@@ -9320,7 +9321,6 @@ public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Selection
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyRegistration
 public import CslibFrontier.Computability.Circuit.Simps
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterStep
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Hardness

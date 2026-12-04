@@ -45,7 +45,6 @@ certificate in
 * `Cslib.Crypto.Protocols.UC.computable_jucForward`,
   `Cslib.Crypto.Protocols.UC.computable_jucSimKey`: so are the backdoor message that the simulator
   forwards and the key that it delivers.
-* `Cslib.Crypto.Protocols.UC.length_jucSigSimCodec_enc`: the exact length of a state word.
 * `Cslib.Crypto.Protocols.UC.jucSigSimCodec_enc`: `jucSigSimCodec.enc` matches the framed
   slots-and-ledger tuple encoding on every state.
 
@@ -351,21 +350,6 @@ polynomial time, on every word. -/
 theorem computable_jucSigSimCodec_decode :
     ComputableInPolyTime jucSigSimCodec.decode encBits jucSigSimCodec.enc :=
   sigStateDecoder.computableInPolyTime
-
-/-- Library infrastructure (no cited result): the length of a state word under `jucSigSimCodec`,
-by field. A pending signing request, a released signature and a pending verification request
-count four times, a verdict, the key and the delivered signatures twice, and the recorded
-verdicts once. -/
-theorem length_jucSigSimCodec_enc (s : SigState) :
-    (jucSigSimCodec.enc s).length =
-      4 * (encSilentOption encBits s.pendingSign).length +
-        4 * (encSilentOption encBits s.sigOut).length +
-        4 * (encSilentOption encSigVerifyTriple s.pendingVerify).length +
-        2 * (encSilentOption encBool s.verifyOut).length +
-        2 * (encSilentOption encBits s.vk).length +
-        2 * (encList (encProd encBits encBits) s.signedPairs).length +
-        (encList (encProd encBool encSigVerifyTriple) s.verifyTable).length + 18 :=
-  length_encSigState s
 
 /-- Library infrastructure (no cited result): whether party `i` has an unanswered request in
 the shared copy of `fsig` is polynomial time in the state word. -/

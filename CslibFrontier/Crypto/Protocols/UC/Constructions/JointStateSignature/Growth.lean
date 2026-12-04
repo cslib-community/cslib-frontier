@@ -52,8 +52,8 @@ open Turing.MultiTapeTM
 /-! ### Lengths of replies and queries -/
 
 private theorem length_jucSigSimCodec_eq (s : SigState) :
-    (jucSigSimCodec.enc s).length = (encSigState s).length := by
-  rw [length_jucSigSimCodec_enc, length_encSigState]
+    (jucSigSimCodec.enc s).length = (encSigState s).length :=
+  rfl
 
 private theorem length_realReply_party (m : ℕ) [NeZero m] (o : Option SigOutput) :
     ((jucRealNetPort m).reply (Sum.inl o)).length =
