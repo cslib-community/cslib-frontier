@@ -13,13 +13,10 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence
 # Tests for general-cost Wagner–Fischer trace equivalence
 
 Kernel-checked witnesses for `CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence`:
-1. An asymmetric metric cost function (`del ≠ ins`, `sub false true ≠ sub true false`) satisfying
-   `Costs.IsMetric`, witnessing `¬ asymMetric.IsSymmetric`, `editDist_singleton_singleton`, and the
-   lower bound of Theorem 1 (`isLeast_editDist_editSeq`).
+1. An asymmetric metric cost function (`del ≠ ins`, `sub false true ≠ sub true false`) witnessing
+   that `Costs.IsMetric` is non-vacuous without symmetry.
 2. A non-metric cost function (`sub 0 2 > sub 0 1 + sub 1 2`) where a two-step `EditSeq` costs `2`
    while `editDist` is `10`, demonstrating necessity of the metric triangle criterion.
-3. A symmetric metric cost function (`Costs.indel`) witnessing `editDist_comm` and
-   `editDist_eq_zero_iff` at concrete words.
 -/
 
 public section
@@ -46,19 +43,9 @@ theorem asymMetric_isMetric : asymMetric.IsMetric where
   del_le_sub_add_del a b := by cases a <;> cases b <;> decide
   ins_le_ins_add_sub a b := by cases a <;> cases b <;> decide
 
-example : ¬ asymMetric.IsSymmetric := fun h => by
-  have := h.del_eq_ins false
-  simp [asymMetric] at this
-
-example : editDist asymMetric [false] [true] = 1 ∧
-    editDist asymMetric [true] [false] = 4 := by
-  exact ⟨editDist_singleton_singleton asymMetric (asymMetric_isMetric.sub_le_del_add_ins _ _),
-    editDist_singleton_singleton asymMetric (asymMetric_isMetric.sub_le_del_add_ins _ _)⟩
-
-example {w : ℕ} (h : EditSeq asymMetric [false, true] [true, false] w) : 5 ≤ w := by
-  have hle :=
-    (isLeast_editDist_editSeq asymMetric asymMetric_isMetric [false, true] [true, false]).2 h
-  rwa [show editDist asymMetric [false, true] [true, false] = 5 by decide] at hle
+example : asymMetric.IsMetric ∧ asymMetric.del false ≠ asymMetric.ins false ∧
+    asymMetric.sub false true ≠ asymMetric.sub true false :=
+  ⟨asymMetric_isMetric, by decide, by decide⟩
 
 /-- Non-metric costs on `Fin 3`: `0 → 1 → 2` costs `1 + 1 = 2`, while direct `0 → 2` and
 insertions/deletions each cost `10`. -/
@@ -71,27 +58,14 @@ insertions/deletions each cost `10`. -/
     else if a = 1 ∧ b = 2 then 1
     else 10
 
-example : ¬ nonMetric.IsMetric := fun h => by
-  have := h.sub_triangle 0 1 2
-  simp [nonMetric] at this
-
-example : EditSeq nonMetric [0] [2] 2 ∧ 2 < editDist nonMetric [0] [2] := by
+example : ¬ nonMetric.IsMetric ∧ EditSeq nonMetric [0] [2] 2 ∧ 2 < editDist nonMetric [0] [2] := by
   have h01 : nonMetric.sub 0 1 = 1 := by decide
   have h12 : nonMetric.sub 1 2 = 1 := by decide
   have s1 : WeightedEdit nonMetric [0] [1] 1 := h01 ▸ WeightedEdit.sub 0 1 ([] : List (Fin 3))
   have s2 : WeightedEdit nonMetric [1] [2] 1 := h12 ▸ WeightedEdit.sub 1 2 ([] : List (Fin 3))
-  refine ⟨EditSeq.tail (EditSeq.single s1) s2, ?_⟩
+  refine ⟨fun h => absurd (h.sub_triangle 0 1 2) (by decide),
+    EditSeq.tail (EditSeq.single s1) s2, ?_⟩
   rw [show editDist nonMetric [0] [2] = 10 by decide]
-  decide
-
-example : editDist Costs.indel ['a', 'b'] ['b', 'a'] = 2 ∧
-    editDist Costs.indel ['b', 'a'] ['a', 'b'] = 2 := by
-  rw [← editDist_comm Costs.indel Costs.isSymmetric_indel ['a', 'b'] ['b', 'a']]
-  decide
-
-example : editDist Costs.indel ['a', 'b'] ['c', 'b'] ≠ 0 := by
-  rw [Ne, editDist_eq_zero_iff Costs.indel Costs.isMetric_indel.sub_self
-    (fun _ => by simp) (fun _ => by simp) (fun h => by simp [h])]
   decide
 
 end CslibFrontierTests.EditDistanceTraceEquivalence

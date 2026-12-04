@@ -41,12 +41,11 @@ cost.
   §3, p. 171): under `C.IsMetric`, `editDist C x y` is the minimum cost of an edit sequence from
   `x` to `y`.
 * `Cslib.Algorithms.Lean.EditDistance.editDist_self_eq_zero`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_singleton_singleton`,
   `Cslib.Algorithms.Lean.EditDistance.editDist_triangle`,
   `Cslib.Algorithms.Lean.EditDistance.editDist_comm`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_eq_zero_iff`: reflexivity, single-letter replacement
-  cost, triangle inequality, symmetry (under `C.IsSymmetric`), and zero characterization (under
-  positive off-diagonal costs).
+  `Cslib.Algorithms.Lean.EditDistance.editDist_eq_zero_iff`: reflexivity, triangle inequality,
+  symmetry (under `C.IsSymmetric`), and zero characterization (under positive off-diagonal
+  costs), specialized to `Costs.unit` in `CslibFrontier.Algorithms.Lean.EditDistance.Unit`.
 
 ## References
 
@@ -66,7 +65,9 @@ namespace Costs
 /-- Triangle-inequality and zero-diagonal conditions for letter costs `C` on `α ∪ {Λ}`
 ([WagnerFischer1974], §2, p. 169), stated without requiring symmetry or strict positivity:
 keeping a letter is free (`sub a a = 0`) and every two-step replacement via another letter or the
-empty word costs at least the direct operation. -/
+empty word costs at least the direct operation. The field `sub_le_del_add_ins` is included for
+faithfulness to Wagner–Fischer §2 p. 169 even though the script-folding proof of
+`isLeast_editDist_editSeq` does not use it. -/
 structure IsMetric (C : Costs α) : Prop where
   /-- Keeping a letter is free. -/
   sub_self (a : α) : C.sub a a = 0
@@ -101,20 +102,6 @@ theorem isSymmetric_unit [DecidableEq α] : (Costs.unit : Costs α).IsSymmetric 
   del_eq_ins _ := rfl
   sub_comm a b := by simp only [unit_sub, eq_comm]
 
-theorem isMetric_indel [DecidableEq α] : (Costs.indel : Costs α).IsMetric where
-  sub_self a := by simp
-  sub_triangle a b c := by
-    simp only [indel_sub]
-    by_cases hab : a = b <;> by_cases hbc : b = c <;> simp_all
-    split_ifs <;> omega
-  sub_le_del_add_ins a b := by simp only [indel_sub, indel_del, indel_ins]; split_ifs <;> omega
-  del_le_sub_add_del a b := by simp only [indel_sub, indel_del]; split_ifs <;> omega
-  ins_le_ins_add_sub a b := by simp only [indel_sub, indel_ins]; split_ifs <;> omega
-
-theorem isSymmetric_indel [DecidableEq α] : (Costs.indel : Costs α).IsSymmetric where
-  del_eq_ins _ := rfl
-  sub_comm a b := by simp only [indel_sub, eq_comm]
-
 end Costs
 
 /-- One weighted single-letter insertion, deletion, or replacement at an arbitrary position in a
@@ -129,15 +116,6 @@ inductive WeightedEdit (C : Costs α) : List α → List α → ℕ → Prop whe
   /-- Skip a common first letter and perform the edit in the tail. -/
   | cons (a : α) {xs ys : List α} {w : ℕ} (h : WeightedEdit C xs ys w) :
       WeightedEdit C (a :: xs) (a :: ys) w
-
-/-- Under symmetric letter costs, every weighted edit can be reversed with the same cost. -/
-theorem WeightedEdit.symm {C : Costs α} (hC : C.IsSymmetric) {x y : List α} {w : ℕ}
-    (h : WeightedEdit C x y w) : WeightedEdit C y x w := by
-  induction h with
-  | ins b xs => exact hC.del_eq_ins b ▸ .del b xs
-  | del a xs => exact hC.del_eq_ins a ▸ .ins a xs
-  | sub a b xs => exact hC.sub_comm a b ▸ .sub b a xs
-  | cons a _ ih => exact .cons a ih
 
 /-- A finite sequence of weighted single-letter edits transforming `x` into `y` with total cost
 `w` ([WagnerFischer1974], §2, p. 169). -/
@@ -169,13 +147,6 @@ theorem map_cons {C : Costs α} (a : α) {x y : List α} {w : ℕ} (h : EditSeq 
   induction h with
   | refl => exact .refl _
   | tail _ hb ih => exact .tail ih (.cons a hb)
-
-/-- Under symmetric letter costs, an edit sequence can be reversed with the same cost. -/
-theorem symm {C : Costs α} (hC : C.IsSymmetric) {x y : List α} {w : ℕ}
-    (h : EditSeq C x y w) : EditSeq C y x w := by
-  induction h with
-  | refl => exact .refl _
-  | tail _ hb ih => simpa only [Nat.add_comm] using head (hb.symm hC) ih
 
 /-- Induction principle bounding `f y` along a weighted edit sequence. -/
 theorem apply_le_add {C : Costs α} {x y : List α} {w : ℕ} (h : EditSeq C x y w)
@@ -232,14 +203,6 @@ theorem editDist_self_eq_zero (C : Costs α) (hsub : ∀ a, C.sub a a = 0) (x : 
     have := editDist_cons_cons_le C a a x x
     rw [hsub a, ih] at this
     omega
-
-/-- Replacing `[a]` by `[b]` costs `C.sub a b` whenever `C.sub a b ≤ C.del a + C.ins b`. -/
-theorem editDist_singleton_singleton (C : Costs α) {a b : α}
-    (h : C.sub a b ≤ C.del a + C.ins b) :
-    editDist C [a] [b] = C.sub a b := by
-  rw [editDist_cons_cons, editDist_nil_nil, editDist_nil_left, editDist_nil_right]
-  simp only [List.map_singleton, List.sum_singleton]
-  omega
 
 -- Fold a single weighted edit at an arbitrary position of `s.tgt` into the alignment `s`,
 -- mirroring the unit-cost argument of `Unit.lean` via the metric triangle inequalities.

@@ -19,14 +19,10 @@ register_result "wagner-fischer-trace-equivalence" where
   ]
   theorems := [
     Cslib.Algorithms.Lean.EditDistance.isLeast_editDist_editSeq,
-    Cslib.Algorithms.Lean.EditDistance.editDist_triangle,
-    Cslib.Algorithms.Lean.EditDistance.editDist_self_eq_zero,
-    Cslib.Algorithms.Lean.EditDistance.editDist_comm,
-    Cslib.Algorithms.Lean.EditDistance.editDist_eq_zero_iff
+    Cslib.Algorithms.Lean.EditDistance.editDist_triangle
   ]
   review := .recorded
   scope := "General natural-valued letter costs satisfying the zero-diagonal and directed \
     triangle inequalities on α ∪ {Λ} (Costs.IsMetric, without requiring symmetry or strict \
-    positivity for Theorem 1 and the triangle inequality; symmetry editDist_comm under \
-    Costs.IsSymmetric, and zero characterization editDist_eq_zero_iff under strictly positive \
-    off-diagonal costs)."
+    positivity). Unit.lean specializes these results and the companion metric laws \
+    (editDist_self_eq_zero, editDist_comm, editDist_eq_zero_iff) to Costs.unit."
