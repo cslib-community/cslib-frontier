@@ -23,7 +23,7 @@ This module supplies the correctness invariant for a transcript simulator. It us
 tapes and write-and-move actions of the universal interpreter.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.Universal
 
@@ -39,7 +39,7 @@ namespace WorkTranscriptRow
 variable {k : ℕ}
 
 /-- Check the reads on tape `i` in order, replaying only that tape's actions. -/
-def checkTape (i : Fin k) (tape : Tape) : List (WorkTranscriptRow k) → Bool
+@[expose] def checkTape (i : Fin k) (tape : Tape) : List (WorkTranscriptRow k) → Bool
   | [] => true
   | row :: rest =>
     decide (row.read i = tape.read) && checkTape i (tape.apply (row.action i)) rest
@@ -47,7 +47,7 @@ def checkTape (i : Fin k) (tape : Tape) : List (WorkTranscriptRow k) → Bool
 /-- Check the transitions of a transcript from the given control state and input position.
 The work symbols are supplied by the transcript and checked in the separate tape passes.
 A missing transition, a mismatched action, or a row after halting rejects the transcript. -/
-def checkControl (d : Desc) (input : List ℕ) (state : Option ℕ) (pos : ℕ) :
+@[expose] def checkControl (d : Desc) (input : List ℕ) (state : Option ℕ) (pos : ℕ) :
     List (WorkTranscriptRow k) → Option (List ℕ)
   | [] => if state.isNone then some [] else none
   | row :: rest => do
@@ -152,7 +152,7 @@ private theorem run_of_checks {d : Desc} {input : List ℕ}
       using hf
 
 /-- Check a complete transcript using the control pass and independent work-tape passes. -/
-def check (d : Desc) (input : List ℕ) (tapes : Fin k → Tape)
+@[expose] def check (d : Desc) (input : List ℕ) (tapes : Fin k → Tape)
     (state : Option ℕ) (pos : ℕ) (rows : List (WorkTranscriptRow k)) : Option (List ℕ) :=
   if ∀ i, checkTape i (tapes i) rows = true then checkControl d input state pos rows else none
 
@@ -202,7 +202,7 @@ private theorem exists_of_run {d : Desc} {input : List ℕ} {fuel : ℕ}
     cases state with
     | none =>
       have fixed : stepOut d input (⟨none, pos, List.ofFn tapes⟩, emitted) =
-          (⟨none, pos, List.ofFn tapes⟩, emitted) := by simp [stepOut, step]
+          (⟨none, pos, List.ofFn tapes⟩, emitted) := stepOut_of_state_eq_none rfl emitted
       rw [Function.iterate_fixed fixed]
       exact ⟨[], [], by simp [checkTape, checkControl]⟩
     | some q =>

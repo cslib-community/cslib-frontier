@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 
 /-!
 # Transition lookup for a transcript control pass
@@ -31,40 +29,11 @@ open ComputableInO
 /-- A request contains the framed description followed by the transition key. -/
 public abbrev eLookupRequest : Desc × Key ↪ List Bool := encProd eDesc eKey
 
-/-- The selected action, if a transition matches the local observations. -/
-@[expose] public def lookupAction (r : Desc × Key) : Option Act :=
-  (r.1.table.find? (·.1 = r.2)).map Prod.snd
-
-/-- The capped input symbol selects the same transition as the original input symbol. -/
-public theorem lookupAction_clip (d : Desc) (q : ℕ) (input : Option ℕ)
-    (work : List (Option ℕ)) :
-    lookupAction (d, ⟨q, input.map (min (descLen d + 1)), work⟩) =
-      lookupAction (d, ⟨q, input, work⟩) :=
-  congrArg (Option.map Prod.snd) (find?_clip d q work input (descLen d + 1) (Nat.lt_succ_self _))
-
-private theorem lookupAction_inO :
+private theorem lookupRequest_inO :
     ComputableInO lookupAction eLookupRequest (encOption eAct)
-      (fun r => ((eLookupRequest r).length + 1) ^ 3) (fun r => (eLookupRequest r).length) := by
-  have hk := (ComputableInDegree.snd eDesc eKey).inO_one
-  have ht := eDesc_table_inO.comp_linear (ComputableInDegree.fst eDesc eKey).inO_one
-  have hmap := optionMap_linear (ComputableInDegree.snd eKey eAct)
-  refine (hmap.comp_linear (find_inO hk ht)).mono 10 (fun r => ?_) (fun r => ?_)
-  all_goals
-    dsimp only [Function.comp_apply]
-    have hd : (eDesc r.1).length ≤ (eLookupRequest r).length :=
-      length_le_encProd_left eDesc eKey r
-    have hk : (eKey r.2).length ≤ (eLookupRequest r).length :=
-      length_le_encProd_right eDesc eKey r
-    have ht := (eDesc_table_length_le r.1).trans hd
-    have hn := (table_le r.1).trans hd
-    generalize (eLookupRequest r).length = n at *
-  · have hm := Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right hn 1)
-      (Nat.add_le_add_right ht 1))
-      (show (encList (encProd eKey eAct) r.1.table).length +
-        (eKey r.2).length + 1 ≤ 2 * (n + 1) by omega)
-    have hcube := Nat.le_self_pow (a := n + 1) (n := 3) (by decide)
-    nlinarith [hm]
-  · omega
+      (fun r => ((eLookupRequest r).length + 1) ^ 3) (fun r => (eLookupRequest r).length) :=
+  lookupAction_inO (ComputableInDegree.fst eDesc eKey).inO_one
+    (ComputableInDegree.snd eDesc eKey).inO_one
 
 /-- If the active state and guessed reads fit the description, the packed request length is
 bounded by the description alone. The guess count is limited to the declared tape count. -/
@@ -107,36 +76,21 @@ public theorem exists_lookupAction :
               workTapes := Function.update c.workTapes (registers ((Fin.last scratch).castAdd 2))
                 (tapeOfList response) }
             (C * (size ^ 3 + size + 1) + 6) ((3 * C + 2) * size + 3 * scratch + 18 + K) := by
-  obtain ⟨b, ⟨k, State, _, tm, htm⟩, hsize⟩ := Internal.NormalForm.inO lookupAction_inO
+  obtain ⟨b, ⟨k, State, _, tm, htm⟩, hsize⟩ := Internal.NormalForm.inO lookupRequest_inO
   let body := (tm.onWords true).freezeInput
   refine ⟨k, fun {K} e => ⟨_, inferInstance, body.extendTapes e, b, ?_⟩⟩
   intro d q inp work x c hq hn hw hwords hhead
   let clipped := inp.map (min (descLen d + 1))
   let r : Desc × Key := (d, ⟨q, clipped, work⟩)
   let response := encOption eAct (lookupAction (d, ⟨q, inp, work⟩))
-  let out := (Fin.last k).castAdd 2
-  let tapes := Function.update c.workTapes (e out) (tapeOfList response)
-  have heq : encOption eAct (lookupAction r) = response := by
-    exact congrArg (encOption eAct) (lookupAction_clip d q inp work)
-  have hcall := (((htm r).onWords true).words
-    (fun _ => rfl) (fun _ _ _ h => h)).freezeInput x c.inputPos
-  change TransformsWordsAt body x _ _ (lookupRegisters k r)
-    (Function.update (lookupRegisters k r) out (encOption eAct (lookupAction r))) [] _ _ at hcall
-  rw [heq] at hcall
-  have hout (i : Fin (k + 3)) :
-      tapes (e i) = tapeOfList (Function.update (lookupRegisters k r) out response i) := by
-    by_cases h : i = out
-    · subst i
-      simp [tapes]
-    · simp [tapes, Function.update_of_ne h, Function.update_of_ne (e.injective.ne h),
-        hwords i, r, clipped]
-  have hframe (i : Fin K) (hi : i ∉ Set.range e) : tapes i = c.workTapes i :=
-    Function.update_of_ne (fun h => hi ⟨out, h.symm⟩) _ _
-  obtain ⟨pos, hp, hrun⟩ :=
-    hcall.runsBetween_extendTapes e c rfl hwords hhead hout hframe
-  have hp' : pos = c.inputPos := Fin.ext hp
-  subst pos
-  rw [List.append_nil] at hrun
+  have heq : encOption eAct (lookupAction r) = response :=
+    congrArg (encOption eAct) (lookupAction_clip d q inp work)
+  have hrun := (htm r).runsBetween_onWords_embed true e c hwords hhead
+  change RunsBetween _ c
+    { c with
+      workTapes := Function.update c.workTapes (e ((Fin.last k).castAdd 2))
+        (tapeOfList (encOption eAct (lookupAction r))) } _ _ at hrun
+  rw [heq] at hrun
   have hclip : clipped.getD 0 ≤ descLen d + 1 := by
     cases inp with
     | none => exact Nat.zero_le _
