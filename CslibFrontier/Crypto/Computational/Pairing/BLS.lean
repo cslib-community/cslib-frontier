@@ -134,6 +134,14 @@ variable (P : DecodablePairingGroupFamily)
     ComputableInPolyTime (fun a => P.isElem₀ (d a, w a)) enc encBool :=
   DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
 
+@[simp] theorem isElem₀_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
+    P.isElem₀ (d, P.G₀.encode d x) = true := by
+  simp [isElem₀, DecodablePrimeOrderGroupFamily.isElem, toDecodableG₀, P.decode₀_encode]
+
+theorem exists_encode_of_isElem₀ {d : P.G₀.Desc} {w : List Bool}
+    (h : P.isElem₀ (d, w) = true) : ∃ x : P.G₀.Carrier d, w = P.G₀.encode d x :=
+  (P.toDecodableG₀.exists_decode_eq_some_of_isElem h).imp fun _ hx => hx.2.symm
+
 /-- Build a `DecodablePairingGroupFamily` from a `DecodablePrimeOrderGroupFamily` for `G₀` and
 the remaining pairing components. -/
 abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)

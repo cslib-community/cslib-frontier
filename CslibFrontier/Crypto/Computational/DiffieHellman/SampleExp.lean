@@ -24,8 +24,10 @@ nested binds, the shape their clients use.
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_uniform_sampleExp`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_map_uniform_sampleExp`: `sampleExp n d` modulo `q` is
-  within statistical distance `1 / 2 ^ n` of uniform on `ZMod q`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_map_uniform_sampleExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_bind_sampleExp`: `sampleExp n d` modulo `q` (as well
+  as mapped functions or continuations bound against it) is within statistical distance `1 / 2 ^ n`
+  of uniform on `ZMod q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le`: replacing two independent
   `sampleExp n d` draws by two independent uniform draws on `ZMod (F.order d)` changes
   `Game.advantage` by at most `2 / 2 ^ n`.
@@ -65,6 +67,19 @@ theorem closeTo_map_uniform_sampleExp {α : Type} (n : ℕ) (d : F.Desc)
       (1 / 2 ^ n : ℝ≥0∞) := by
   simpa only [ProbComp.eval_map, ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one,
     ENNReal.coe_pow, ENNReal.coe_ofNat] using (F.closeTo_uniform_sampleExp n d).map f
+
+/-- Binding a continuation `k` against `(F.sampleExp n d : ZMod q)` is within `ℝ≥0∞`-distance
+`1 / 2 ^ n` of binding `k` against the uniform distribution on `ZMod q`. -/
+theorem closeTo_bind_sampleExp {α : Type} (n : ℕ) (d : F.Desc)
+    (k : ZMod (F.order d) → PMF α) :
+    CloseTo
+      ((ProbComp.eval (F.sampleExp n d)).bind fun r => k (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k)
+      (1 / 2 ^ n : ℝ≥0∞) := by
+  have h := (F.closeTo_uniform_sampleExp n d).symm.bind_left k
+  simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def,
+    ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+    ENNReal.coe_ofNat] using h
 
 /-- Replacing two independent `sampleExp n d` draws by two independent exact uniform draws on
 `ZMod (F.order d)` changes `Game.advantage` by at most `2 / 2 ^ n`. -/

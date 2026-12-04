@@ -45,11 +45,32 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Selective-ID Security of Boneh–Boyen (`BB1`) IBE under Decision BDH
+# Selective-ID Security of Word-Level `BB1` IBE under Decision BDH
 
-This module proves that the word-level Boneh–Boyen IBE scheme `bb1WordIBE` is selectively secure
-(`IBESelectiveOn`) in the standard model under `PairingGroupFamily.DecisionBDH` (Boneh–Boyen,
-EUROCRYPT 2004, Section 4; see also [BonehShoup2023], Section 15.6.3, Theorem 15.7).
+This module proves that the word-level bilinear-group Boneh–Boyen (`BB1`) IBE scheme `bb1WordIBE`
+is selectively secure (`IBESelectiveOn`) in the standard model under
+`PairingGroupFamily.DecisionBDH`.
+
+## Literature status and deviations
+
+This development is an **unregistered intermediate step** toward Boneh–Boyen (`BB1`, EUROCRYPT 2004,
+Section 4; exact BibTeX metadata and page/theorem locators are not yet registered in
+`references.bib`) and `[BonehShoup2023]` (`results/boneh-shoup-2023.md` Theorem 15.7 remains
+open/unformalized; see also `[BonehShoup2023]`, Section 15.6.3.4, Construction 2 / Theorem 15.7,
+pp. 651–652, for the hybrid scheme `E_BB`). It differs from those references in five explicit ways:
+
+1. **Asymmetric pairing (`G₀ × G₁ → GT`):** `e₁₂ = e(v₀, u₁)` is published in the public parameters
+   in place of `g₂` (with `g₂ = β • g₁` kept in the secret-key exponent `msk₀ = (α * β) • g₀`).
+2. **Deterministic domain-parameter setup:** the reduction fixes `PMF.pure (description n)` per
+   security parameter rather than sampling group descriptions randomly.
+3. **Canonical `< q` binary identities:** identities are decoded via `ofBits` into `ℕ` and gated to
+   lie strictly below `q = G₀.order d`.
+4. **Plaintext masking directly in `GT`:** encryption outputs `m + s • e₁₂` rather than the hybrid
+   KDF-and-symmetric-cipher construction `(H, E_s)` of `[BonehShoup2023]`, Section 15.6.3.4 /
+   Theorem 15.7.
+5. **Factor-`2` advantage bound with `sampleExp` error:** the two-world bit-guessing reduction gives
+   a factor of `2` in front of the `DecisionBDH` advantage (rather than factor `1`), plus a
+   `Q n / 2 ^ n` statistical-distance term from `sampleExp` modular reduction.
 
 ## Reduction overview
 
@@ -68,9 +89,10 @@ Decision BDH challenge `(d, u₀, u₁, v₀, w₁, z)` representing `(α • g�
    returns `false` regardless of subsequent replies, the final Boolean law is unchanged.
 4. Form the challenge ciphertext `(m_bit + z, w₁, δSim • w₁)` and return `guess == bit`.
 
-When `z = (α * β * γ) • gT`, `guess` matches Attack Game 15.7 (`eval_privateIBEGameOn_toAdaptive`)
-up to `sampleExp` statistical error. When `z = δ_rand • gT` is uniform in `GT`, `m_bit + z` is a
-one-time pad independent of `bit`, so the distinguisher outputs `true` with probability `1 / 2`.
+When `z = (α * β * γ) • gT`, `guess` matches the real selective-ID `BB1` security game
+(`eval_privateIBEGameOn_toAdaptive`) up to `sampleExp` statistical error. When `z = δ_rand • gT` is
+uniform in `GT`, `m_bit + z` is a one-time pad independent of `bit`, so the distinguisher outputs
+`true` with probability `1 / 2`.
 
 ## Main definitions
 
@@ -81,17 +103,15 @@ one-time pad independent of `bit`, so the distinguisher outputs `true` with prob
 
 * `Cslib.Crypto.FullDecodablePairingGroupFamily.isPPT_bb1ToDBDH`: uniform strict-PPT certificate
   for `bb1ToDBDH`.
-* `Cslib.Crypto.FullDecodablePairingGroupFamily.advantage_bb1WordIBE_le_dbdh`: concrete advantage
-  bound against `DecisionBDH`.
+* `Cslib.Crypto.FullDecodablePairingGroupFamily.advantage_bb1WordIBE_le_dbdh`: concrete factor-`2`
+  advantage bound against `DecisionBDH` plus `Q n / 2 ^ n` `sampleExp` statistical error.
 * `Cslib.Crypto.FullDecodablePairingGroupFamily.bb1WordIBE_ibeSelectiveOn`: asymptotic selective
   security (`IBESelectiveOn`) of `bb1WordIBE` under `P.DecisionBDH`.
 
 ## References
 
-* D. Boneh, X. Boyen, *Efficient Selective-ID Secure Identity-Based Encryption Without Random
-  Oracles*, EUROCRYPT 2004, Section 4.
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 15.6.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Section 15.6.3.4 (Construction 2 and Theorem 15.7, pp. 651–652; related hybrid construction).
 -/
 
 public section
@@ -123,7 +143,7 @@ private enc_structure encBB1SimCtx (P : PairingGroupFamily) : BB1SimCtx P where
 
 /-- Simulated master public key constructed from DBDH elements `(u₀, u₁, v₀)`, target identity word
 `idStarW`, and masking scalar `δSim`. -/
-@[expose] def bb1SimMPK (P : PairingGroupFamily) (d : P.G₀.Desc)
+private def bb1SimMPK (P : PairingGroupFamily) (d : P.G₀.Desc)
     (u₀W u₁W v₀W idStarW : List Bool) (δSim : ℕ) : List Bool :=
   let q := P.G₀.order d
   let negIdStar := q - ofBits idStarW % q
@@ -132,7 +152,8 @@ private enc_structure encBB1SimCtx (P : PairingGroupFamily) : BB1SimCtx P where
   let h₀W := P.G₀.add (d, P.G₀.smul (d, negIdStar, u₀W), P.G₀.smul (d, δSim, g₀W))
   let h₁W := P.G₁.add (d, P.G₁.smul (d, negIdStar, u₁W), P.G₁.smul (d, δSim, g₁W))
   let e₁₂W := P.pairEncoded (d, v₀W, u₁W)
-  enc5Bits (u₀W, u₁W, h₀W, h₁W, e₁₂W)
+  encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+    (u₀W, u₁W, h₀W, h₁W, e₁₂W)
 
 private noncomputable def bb1SimKeyProb (P : PairingGroupFamily) (ctx : BB1SimCtx P)
     (idW : List Bool) : ProbComp (List Bool) :=
@@ -155,7 +176,7 @@ private noncomputable def bb1SimKeyProb (P : PairingGroupFamily) (ctx : BB1SimCt
       P.G₀.smul (d, rTilde, idG₁₀PlusH₀))
     let d₁W := P.G₀.add (d, P.G₀.smul (d, negInv, ctx.rightZeroWord),
       P.G₀.smul (d, rTilde, g₀W))
-    return enc2Bits (d₀W, d₁W)
+    return encProd encBits encBits (d₀W, d₁W)
   else
     return []
 
@@ -167,7 +188,7 @@ private noncomputable def bb1SimKeyHandler (P : PairingGroupFamily) (ctx : BB1Si
 
 /-- Core simulator producing the adversary's challenge guess (or `false` on an inadmissible target
 or identity query collision) for a candidate bit `bit` and DBDH input `(u₀, u₁, v₀, w₁, z)`. -/
-noncomputable def bb1SimCore (P : FullDecodablePairingGroupFamily)
+private noncomputable def bb1SimCore (P : FullDecodablePairingGroupFamily)
     (A : SelectiveIBEAdversaryOf (List Bool)) (n : ℕ) (d : P.G₀.Desc)
     (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d) (w₁ : P.G₁.Carrier d)
     (z : P.GT.Carrier d) (bit : Bool) : ProbComp Bool := do
@@ -192,7 +213,7 @@ noncomputable def bb1SimCore (P : FullDecodablePairingGroupFamily)
         let c₀W := P.GT.add (d, mW, P.GT.encode d z)
         let c₁W := P.G₁.encode d w₁
         let c₂W := P.G₁.smul (d, δSim, c₁W)
-        let ctW := enc3Bits (c₀W, c₁W, c₂W)
+        let ctW := encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
         let out₂ ← (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (bb1SimKeyHandler P.toPairingGroupFamily ctx))
@@ -233,7 +254,7 @@ private theorem computableInPolyTime_bb1SimMPK (P : PairingGroupFamily) {α : Ty
     ((P.G₁.computableInPolyTime_smul.comp (hd.prod (hneg.prod hu₁))).prod
       (P.G₁.computableInPolyTime_smul.comp (hd.prod (hδ.prod hg₁)))))
   have he₁₂ := P.computableInPolyTime_pairEncoded.comp (hd.prod (hv₀.prod hu₁))
-  exact computableInPolyTime_enc5Bits (hu₀.prod (hu₁.prod (hh₀.prod (hh₁.prod he₁₂))))
+  exact (hu₀.prod (hu₁.prod (hh₀.prod (hh₁.prod he₁₂)))).of_enc_eq fun _ => encBits_apply _
 
 private theorem isPPTOn_bb1SimKeyProb_ok (P : PairingGroupFamily) :
     IsPPTOn (encProd (encBB1SimCtx P) encBits) encBits
@@ -256,7 +277,7 @@ private theorem isPPTOn_bb1SimKeyProb_ok (P : PairingGroupFamily) :
           P.G₀.smul (d, rTilde, idG₁₀PlusH₀))
         let d₁W := P.G₀.add (d, P.G₀.smul (d, negInv, x.1.rightZeroWord),
           P.G₀.smul (d, rTilde, g₀W))
-        return enc2Bits (d₀W, d₁W)) := by
+        return encProd encBits encBits (d₀W, d₁W)) := by
   refine (P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with ?_
   let E := encProd (encProd (encBB1SimCtx P) encBits) encNat
   have hd : ComputableInPolyTime (fun p : (BB1SimCtx P × List Bool) × ℕ =>
@@ -286,7 +307,7 @@ private theorem isPPTOn_bb1SimKeyProb_ok (P : PairingGroupFamily) :
   have hd₁ := P.G₀.computableInPolyTime_add_comp hd
     (P.G₀.computableInPolyTime_smul_comp hd hnegInv hv₀)
     (P.G₀.computableInPolyTime_smul_comp hd hr hg₀)
-  exact (computableInPolyTime_enc2Bits (hd₀.prod hd₁)).isPPTOn
+  exact ((hd₀.prod hd₁).of_enc_eq fun _ => encBits_apply _).isPPTOn
 
 private theorem isPPTOn_bb1SimKeyProb (P : PairingGroupFamily) :
     IsPPTOn (encProd (encBB1SimCtx P) encBits) encBits
@@ -384,7 +405,7 @@ private theorem isPPTOn_bb1SimCore_tail (P : FullDecodablePairingGroupFamily)
               ⟨q.1.1.1.1.secParam, q.1.1.1.1.groupParameters, q.1.1.2.1,
                 P.G₀.encode _ q.1.1.1.1.leftZero, P.G₀.encode _ q.1.1.1.1.rightZero, q.1.2⟩))
           (A.guess q.1.1.1.1.secParam q.2.1.2
-            (enc3Bits (P.GT.add (q.1.1.1.1.groupParameters,
+            (encProd encBits (encProd encBits encBits) (P.GT.add (q.1.1.1.1.groupParameters,
                 if q.1.1.1.2 then q.2.1.1.2 else q.2.1.1.1,
                 P.GT.encode _ q.1.1.1.1.candidateTarget),
               P.G₁.encode _ q.1.1.1.1.thirdOne,
@@ -412,14 +433,14 @@ private theorem isPPTOn_bb1SimCore_tail (P : FullDecodablePairingGroupFamily)
   have hc₂ := P.G₁.computableInPolyTime_smul.comp (hflat3.snd'.fst'.prod
     ((by fun_prop : ComputableInPolyTime (fun q : _ => q.1.2) E3 encNat).prod hc₁))
   have hprep2 : ComputableInPolyTime (fun q : _ => (q.1.1.1.1.secParam, q.2.1.2,
-      enc3Bits (P.GT.add (q.1.1.1.1.groupParameters,
+      encProd encBits (encProd encBits encBits) (P.GT.add (q.1.1.1.1.groupParameters,
           if q.1.1.1.2 then q.2.1.1.2 else q.2.1.1.1,
           P.GT.encode _ q.1.1.1.1.candidateTarget),
         P.G₁.encode _ q.1.1.1.1.thirdOne,
         P.G₁.smul (q.1.1.1.1.groupParameters, q.1.2, P.G₁.encode _ q.1.1.1.1.thirdOne))))
       E3 encGuessInput :=
     hflat3.fst'.prod ((by fun_prop : ComputableInPolyTime (fun q : _ => q.2.1.2) E3 encBits).prod
-      (computableInPolyTime_enc3Bits (hc₀.prod (hc₁.prod hc₂))))
+      ((hc₀.prod (hc₁.prod hc₂)).of_enc_eq fun _ => encBits_apply _))
   let E4 := encProd E3 (encProd encBool encBool)
   exact (isPPTOn_run_bb1SimKeyHandler P.toPairingGroupFamily (hctx1.comp hf3) hprep2 hA.guess
     (by fun_prop)).bind_with (ComputableInPolyTime.bool_and'
@@ -570,29 +591,34 @@ private noncomputable def bb1IdealSetup (P : FullDecodablePairingGroupFamily) (d
   let h₁W := P.G₁.smul (d, δ.val, g₁W)
   let e₁₂W := P.pairEncoded (d, P.G₀.smul (d, β.val, g₀W), g₁₁W)
   let msk₀W := P.G₀.smul (d, β.val, g₁₀W)
-  return (enc5Bits (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W), enc3Bits (msk₀W, g₁₀W, h₀W))
+  return (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+      (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W),
+    encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W))
 
 private noncomputable def bb1IdealKeyGen (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (mskW idW : List Bool) : ProbComp (List Bool) :=
-  let (msk₀W, g₁₀W, h₀W) := dec3Bits mskW
+  let (msk₀W, g₁₀W, h₀W) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode mskW
   if bb1IsValidId P.toPairingGroupFamily d idW &&
-      mskW == enc3Bits (msk₀W, g₁₀W, h₀W) && P.isElem₀ (d, msk₀W) &&
-      P.isElem₀ (d, g₁₀W) && P.isElem₀ (d, h₀W) then do
+      mskW == encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W) &&
+      P.isElem₀ (d, msk₀W) && P.isElem₀ (d, g₁₀W) && P.isElem₀ (d, h₀W) then do
     let r ← ProbComp.uniform (ZMod (P.G₀.order d))
     let g₀W := P.G₀.encode d (P.G₀.generator d)
     let id := ofBits idW
     let d₀W := P.G₀.add (d, msk₀W, P.G₀.smul (d, r.val,
       P.G₀.add (d, P.G₀.smul (d, id, g₁₀W), h₀W)))
     let d₁W := P.G₀.smul (d, r.val, g₀W)
-    return enc2Bits (d₀W, d₁W)
+    return encProd encBits encBits (d₀W, d₁W)
   else
     return []
 
 private noncomputable def bb1IdealEncrypt (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (mpkW idW mW : List Bool) : ProbComp (List Bool) :=
-  let (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) := dec5Bits mpkW
+  let (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) :=
+    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+      Decoder.bits)))).decode mpkW
   if bb1IsValidId P.toPairingGroupFamily d idW && P.isElemT (d, mW) &&
-      mpkW == enc5Bits (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) && P.isElem₀ (d, g₁₀W) &&
+      mpkW == encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+        (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W) && P.isElem₀ (d, g₁₀W) &&
       P.isElem₁ (d, g₁₁W) && P.isElem₀ (d, h₀W) && P.isElem₁ (d, h₁W) &&
       P.isElemT (d, e₁₂W) then do
     let s ← ProbComp.uniform (ZMod (P.G₀.order d))
@@ -601,7 +627,7 @@ private noncomputable def bb1IdealEncrypt (P : FullDecodablePairingGroupFamily) 
     let c₀W := P.GT.add (d, mW, P.GT.smul (d, s.val, e₁₂W))
     let c₁W := P.G₁.smul (d, s.val, g₁W)
     let c₂W := P.G₁.smul (d, s.val, P.G₁.add (d, P.G₁.smul (d, id, g₁₁W), h₁W))
-    return enc3Bits (c₀W, c₁W, c₂W)
+    return encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
   else
     return []
 
@@ -624,7 +650,7 @@ private noncomputable def bb1IdealSimKeyProb (P : PairingGroupFamily) (d : P.G�
     let d₀W := P.G₀.add (d, P.G₀.smul (d, negDeltaInv, v₀W),
       P.G₀.smul (d, rTilde.val, idG₁₀PlusH₀))
     let d₁W := P.G₀.add (d, P.G₀.smul (d, negInv, v₀W), P.G₀.smul (d, rTilde.val, g₀W))
-    return enc2Bits (d₀W, d₁W)
+    return encProd encBits encBits (d₀W, d₁W)
   else
     return []
 
@@ -641,20 +667,26 @@ private theorem eval_bb1IdealKeyGen_eq_idealSimKeyProb (P : FullDecodablePairing
     let u₀W := P.G₀.encode d (α • P.G₀.generator d)
     let v₀W := P.G₀.encode d (β • P.G₀.generator d)
     let h₀ := (-((ofBits idStarW : ZMod (P.G₀.order d)) * α) + δSim) • P.G₀.generator d
-    let mskW := enc3Bits (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
+    let mskW := encProd encBits (encProd encBits encBits)
+      (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
     ProbComp.eval (P.bb1IdealKeyGen d mskW idW) =
       ProbComp.eval (bb1IdealSimKeyProb P.toPairingGroupFamily d idStarW u₀W v₀W δSim idW) := by
   intro u₀W v₀W h₀ mskW
   by_cases hid : bb1IsValidId P.toPairingGroupFamily d idW = true
-  · dsimp only [bb1IdealKeyGen, bb1IdealSimKeyProb, mskW, u₀W, v₀W, h₀]
-    rw [dec3Bits_enc3Bits]
+  · have hdecMSK : (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode mskW =
+        (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀) :=
+      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc _
+    rw [bb1IdealKeyGen, bb1IdealSimKeyProb, hdecMSK]
+    dsimp only [mskW, u₀W, v₀W, h₀]
     have hneBool : (idW == idStarW) = false := beq_false_of_ne hne
-    simp only [hid, beq_self_eq_true, isElem₀_encode, Bool.and_self, hneBool, Bool.not_false,
+    simp only [hid, beq_self_eq_true, DecodablePairingGroupFamily.isElem₀_encode, Bool.and_self,
+      hneBool, Bool.not_false,
       ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
     set off : ZMod (P.G₀.order d) :=
       -(β * ((ofBits idW : ZMod (P.G₀.order d)) - (ofBits idStarW : ZMod (P.G₀.order d)))⁻¹)
     rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft off)]
-    refine congrArg _ (funext fun rTilde => congrArg PMF.pure (congrArg enc2Bits ?_))
+    refine congrArg _ (funext fun rTilde => congrArg PMF.pure
+      (congrArg (encProd encBits encBits) ?_))
     have halg := bb1SimKey_algebra P.toPairingGroupFamily d α β δSim hidStar hid hne rTilde
     have hidStarCast : ((P.G₀.order d - ofBits idStarW % P.G₀.order d : ℕ) :
         ZMod (P.G₀.order d)) = -(ofBits idStarW : ZMod (P.G₀.order d)) :=
@@ -671,18 +703,6 @@ private theorem eval_bb1IdealKeyGen_eq_idealSimKeyProb (P : FullDecodablePairing
   · have hfalse : bb1IsValidId P.toPairingGroupFamily d idW = false :=
       Bool.eq_false_iff.mpr hid
     simp [bb1IdealKeyGen, bb1IdealSimKeyProb, hfalse]
-
-private theorem pmf_bind_const_of_support {α β : Type*} (p : PMF α) (f : α → PMF β)
-    (c : PMF β) (h : ∀ a ∈ p.support, f a = c) : p.bind f = c := by
-  calc p.bind f = p.bind fun _ => c := by
-        ext b
-        simp only [PMF.bind_apply]
-        exact tsum_congr fun a => by
-          by_cases ha : a ∈ p.support
-          · rw [h a ha]
-          · have hzero : p a = 0 := by simpa [PMF.mem_support_iff] using ha
-            simp [hzero]
-    _ = c := PMF.bind_const p c
 
 private theorem eval_run_contains_eq_pure_false {γ : Type}
     {handler : Unit × List Bool → StateT (List (List Bool)) ProbComp (List Bool)}
@@ -709,9 +729,11 @@ private theorem eval_run_contains_eq_pure_false {γ : Type}
     · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
         ProbComp.eval_bind, PMF.bind_bind]
       dsimp only [OracleComp.sumHandler]
-      exact pmf_bind_const_of_support _ _ _ fun res hres => by
-        rw [hstep ((), qIdW) queried res hres]
-        exact ih res.1 (by simp only [List.contains_cons, hmem, Bool.or_true])
+      exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun res hres => by
+          rw [hstep ((), qIdW) queried res hres]
+          exact ih res.1 (by simp only [List.contains_cons, hmem, Bool.or_true])).trans
+        (PMF.bind_const _ _)
 
 private theorem eval_run_bool_eq_pure_false {γ : Type}
     {handler : Unit × List Bool → StateT Bool ProbComp (List Bool)}
@@ -736,7 +758,8 @@ private theorem eval_run_bool_eq_pure_false {γ : Type}
     · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
         ProbComp.eval_bind, PMF.bind_bind]
       dsimp only [OracleComp.sumHandler]
-      exact pmf_bind_const_of_support _ _ _ fun res hres => by rw [hstep _ res hres]; exact ih res.1
+      exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun res hres => by rw [hstep _ res hres]; exact ih res.1).trans (PMF.bind_const _ _)
 
 private theorem signingOracleOf_snd_eq {fn : List Bool → List Bool → ProbComp (List Bool)}
     (mskW : List Bool)
@@ -784,10 +807,10 @@ private theorem eval_run_idealKey_hit_eq {γ : Type}
           (SignatureScheme.signingOracleOf (P.bb1IdealKeyGen d) mskW))
         (cont res.1)).run res.2)).bind
         fun out => post out.1 (out.2.contains idStarW)) = PMF.pure false :=
-    pmf_bind_const_of_support _ _ _ fun res hres => by
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun res hres => by
       rw [signingOracleOf_snd_eq _ _ _ _ hres]
       exact eval_run_contains_eq_pure_false (signingOracleOf_snd_eq mskW) (cont res.1) idStarW
-        (by simp) post hpost
+        (by simp) post hpost).trans (PMF.bind_const _ _)
   have hr : ((ProbComp.eval (bb1IdealSimKeyHandler P.toPairingGroupFamily d idStarW u₀W v₀W
       δSim ((), idStarW) false)).bind fun res =>
       (ProbComp.eval ((OracleComp.interpret
@@ -795,7 +818,7 @@ private theorem eval_run_idealKey_hit_eq {γ : Type}
           (bb1IdealSimKeyHandler P.toPairingGroupFamily d idStarW u₀W v₀W δSim))
         (cont res.1)).run res.2)).bind
         fun out => post out.1 out.2) = PMF.pure false :=
-    pmf_bind_const_of_support _ _ _ fun res hres => by
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun res hres => by
       simp only [bb1IdealSimKeyHandler, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, beq_self_eq_true,
         Bool.false_or] at hres
@@ -803,7 +826,7 @@ private theorem eval_run_idealKey_hit_eq {γ : Type}
       rw [hresEq]
       exact eval_run_bool_eq_pure_false
         (bb1IdealSimKeyHandler_snd_true P.toPairingGroupFamily d idStarW u₀W v₀W δSim)
-        (cont skVal) post hpost
+        (cont skVal) post hpost).trans (PMF.bind_const _ _)
   exact hl.trans hr.symm
 
 private theorem eval_run_idealKey_eq_idealSimKey {γ : Type}
@@ -814,7 +837,8 @@ private theorem eval_run_idealKey_eq_idealSimKey {γ : Type}
     let u₀W := P.G₀.encode d (α • P.G₀.generator d)
     let v₀W := P.G₀.encode d (β • P.G₀.generator d)
     let h₀ := (-((ofBits idStarW : ZMod (P.G₀.order d)) * α) + δSim) • P.G₀.generator d
-    let mskW := enc3Bits (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
+    let mskW := encProd encBits (encProd encBits encBits)
+      (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
     ((ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (SignatureScheme.signingOracleOf (P.bb1IdealKeyGen d) mskW))
@@ -917,7 +941,7 @@ private noncomputable def bb1IdealSimCore (P : FullDecodablePairingGroupFamily)
         let c₀W := P.GT.add (d, mW, P.GT.encode d z)
         let c₁W := P.G₁.encode d w₁
         let c₂W := P.G₁.smul (d, δSim.val, c₁W)
-        let ctW := enc3Bits (c₀W, c₁W, c₂W)
+        let ctW := encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
         let out₂ ← (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (bb1IdealSimKeyHandler P.toPairingGroupFamily d t.1 u₀W v₀W δSim))
@@ -934,14 +958,17 @@ private theorem bb1IdealSetup_reparam (P : FullDecodablePairingGroupFamily) (d :
     let v₀W := P.G₀.encode d (β • P.G₀.generator d)
     let mpkW := bb1SimMPK P.toPairingGroupFamily d u₀W u₁W v₀W idStarW δSim.val
     let h₀ := δ • P.G₀.generator d
-    let mskW := enc3Bits (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
-    (enc5Bits (P.G₀.smul (d, α.val, P.G₀.encode d (P.G₀.generator d)),
+    let mskW := encProd encBits (encProd encBits encBits)
+      (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d h₀)
+    (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+        (P.G₀.smul (d, α.val, P.G₀.encode d (P.G₀.generator d)),
         P.G₁.smul (d, α.val, P.G₁.encode d (P.G₁.generator d)),
         P.G₀.smul (d, δ.val, P.G₀.encode d (P.G₀.generator d)),
         P.G₁.smul (d, δ.val, P.G₁.encode d (P.G₁.generator d)),
         P.pairEncoded (d, P.G₀.smul (d, β.val, P.G₀.encode d (P.G₀.generator d)),
           P.G₁.smul (d, α.val, P.G₁.encode d (P.G₁.generator d)))),
-      enc3Bits (P.G₀.smul (d, β.val, P.G₀.smul (d, α.val, P.G₀.encode d (P.G₀.generator d))),
+      encProd encBits (encProd encBits encBits)
+        (P.G₀.smul (d, β.val, P.G₀.smul (d, α.val, P.G₀.encode d (P.G₀.generator d))),
         P.G₀.smul (d, α.val, P.G₀.encode d (P.G₀.generator d)),
         P.G₀.smul (d, δ.val, P.G₀.encode d (P.G₀.generator d)))) = (mpkW, mskW) := by
   intro δ u₀W u₁W v₀W mpkW h₀ mskW
@@ -968,41 +995,6 @@ private theorem bb1IdealSetup_reparam (P : FullDecodablePairingGroupFamily) (d :
   rw [hh₀, hh₀', hh₁', he₁₂, hmsk₀]
   simp only [u₀W, u₁W, v₀W, P.G₀.smul_encode, P.G₁.smul_encode, ZMod.natCast_zmod_val, h₀]
 
-private theorem bb1IdealEncrypt_eq_simCT (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (idStarW : List Bool) (α β δSim γ : ZMod (P.G₀.order d)) (mW : List Bool) :
-    let u₀W := P.G₀.encode d (α • P.G₀.generator d)
-    let u₁W := P.G₁.encode d (α • P.G₁.generator d)
-    let v₀W := P.G₀.encode d (β • P.G₀.generator d)
-    let mpkW := bb1SimMPK P.toPairingGroupFamily d u₀W u₁W v₀W idStarW δSim.val
-    let g₁W := P.G₁.encode d (P.G₁.generator d)
-    let id := ofBits idStarW
-    let c₀W := P.GT.add (d, mW, P.GT.smul (d, γ.val, (dec5Bits mpkW).2.2.2.2))
-    let c₁W := P.G₁.smul (d, γ.val, g₁W)
-    let c₂W := P.G₁.smul (d, γ.val, P.G₁.add (d, P.G₁.smul (d, id, (dec5Bits mpkW).2.1),
-      (dec5Bits mpkW).2.2.2.1))
-    enc3Bits (c₀W, c₁W, c₂W) = enc3Bits (P.GT.add (d, mW, P.GT.encode d ((α * β * γ) •
-      P.GT.generator d)), P.G₁.encode d (γ • P.G₁.generator d),
-      P.G₁.smul (d, δSim.val, P.G₁.encode d (γ • P.G₁.generator d))) := by
-  intro u₀W u₁W v₀W mpkW g₁W id c₀W c₁W c₂W
-  have hidCast : ((P.G₀.order d - ofBits idStarW % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
-      -(ofBits idStarW : ZMod (P.G₀.order d)) := ZMod.natCast_sub_mod_eq_neg _ _
-  have hc₀ : c₀W = P.GT.add (d, mW, P.GT.encode d ((α * β * γ) • P.GT.generator d)) := by
-    dsimp only [c₀W, mpkW, bb1SimMPK, u₁W, v₀W]
-    simp only [dec5Bits_enc5Bits, P.pairEncoded_encode, P.GT.smul_encode, ZMod.natCast_zmod_val,
-      map_smul, LinearMap.smul_apply, P.pair_generator, smul_smul]
-    congr 2
-    ring_nf
-  have hc₁ : c₁W = P.G₁.encode d (γ • P.G₁.generator d) := by
-    simp only [c₁W, g₁W, P.G₁.smul_encode, ZMod.natCast_zmod_val]
-  have hc₂ : c₂W = P.G₁.smul (d, δSim.val, P.G₁.encode d (γ • P.G₁.generator d)) := by
-    dsimp only [c₂W, mpkW, bb1SimMPK, u₁W, id]
-    rw [dec5Bits_enc5Bits]
-    simp only [P.G₁.smul_encode, P.G₁.add_encode, hidCast, ZMod.natCast_zmod_val, smul_smul,
-      ← add_smul, neg_mul]
-    congr 2
-    ring_nf
-  rw [hc₀, hc₁, hc₂]
-
 private theorem bb1IdealEncrypt_simMPK (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     {idStarW mW : List Bool} (ht : bb1IsValidId P.toPairingGroupFamily d idStarW = true)
     (hm : P.isElemT (d, mW) = true) (α β δSim : ZMod (P.G₀.order d)) :
@@ -1012,29 +1004,37 @@ private theorem bb1IdealEncrypt_simMPK (P : FullDecodablePairingGroupFamily) (d 
     let mpkW := bb1SimMPK P.toPairingGroupFamily d u₀W u₁W v₀W idStarW δSim.val
     ProbComp.eval (P.bb1IdealEncrypt d mpkW idStarW mW) =
       (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun γ =>
-        enc3Bits (P.GT.add (d, mW, P.GT.encode d ((α * β * γ) • P.GT.generator d)),
-          P.G₁.encode d (γ • P.G₁.generator d),
+        encProd encBits (encProd encBits encBits) (P.GT.add (d, mW, P.GT.encode d ((α * β * γ) •
+          P.GT.generator d)), P.G₁.encode d (γ • P.G₁.generator d),
           P.G₁.smul (d, δSim.val, P.G₁.encode d (γ • P.G₁.generator d))) := by
   intro u₀W u₁W v₀W mpkW
   have hidCast : ((P.G₀.order d - ofBits idStarW % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
       -(ofBits idStarW : ZMod (P.G₀.order d)) := ZMod.natCast_sub_mod_eq_neg _ _
-  have hmpkEq : enc5Bits (dec5Bits mpkW) = mpkW := by
-    dsimp only [mpkW, bb1SimMPK]
-    exact congrArg enc5Bits (dec5Bits_enc5Bits _)
-  have hel : P.isElem₀ (d, (dec5Bits mpkW).1) = true ∧
-      P.isElem₁ (d, (dec5Bits mpkW).2.1) = true ∧
-      P.isElem₀ (d, (dec5Bits mpkW).2.2.1) = true ∧
-      P.isElem₁ (d, (dec5Bits mpkW).2.2.2.1) = true ∧
-      P.isElemT (d, (dec5Bits mpkW).2.2.2.2) = true := by
-    simp only [mpkW, bb1SimMPK, dec5Bits_enc5Bits, u₀W, u₁W, v₀W, P.G₀.smul_encode,
-      P.G₀.add_encode, P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode, isElem₀_encode,
-      isElem₁_encode, isElemT_encode, and_self]
-  dsimp only [bb1IdealEncrypt]
-  rw [hmpkEq, beq_self_eq_true, ht, hm, hel.1, hel.2.1, hel.2.2.1, hel.2.2.2.1, hel.2.2.2.2]
-  simp only [Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.map]
-  refine congrArg _ (funext fun γ => congrArg PMF.pure ?_)
-  exact bb1IdealEncrypt_eq_simCT P d idStarW α β δSim γ mW
+  have hdecMPK : (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+      Decoder.bits)))).decode mpkW =
+      (u₀W, u₁W,
+        P.G₀.add (d, P.G₀.smul (d, P.G₀.order d - ofBits idStarW % P.G₀.order d, u₀W),
+          P.G₀.smul (d, δSim.val, P.G₀.encode d (P.G₀.generator d))),
+        P.G₁.add (d, P.G₁.smul (d, P.G₀.order d - ofBits idStarW % P.G₀.order d, u₁W),
+          P.G₁.smul (d, δSim.val, P.G₁.encode d (P.G₁.generator d))),
+        P.pairEncoded (d, v₀W, u₁W)) :=
+    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+      Decoder.bits)))).decode_enc _
+  rw [bb1IdealEncrypt, hdecMPK]
+  dsimp only [mpkW, bb1SimMPK]
+  simp only [ht, hm, beq_self_eq_true, u₀W, u₁W, v₀W, P.G₀.smul_encode, P.G₀.add_encode,
+    P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
+    DecodablePairingGroupFamily.isElem₀_encode, isElem₁_encode, isElemT_encode, Bool.and_self,
+    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map]
+  refine congrArg _ (funext fun γ => congrArg PMF.pure
+    (congrArg (encProd encBits (encProd encBits encBits)) ?_))
+  refine Prod.ext ?_ (Prod.ext ?_ ?_)
+  · simp only [P.GT.smul_encode, ZMod.natCast_zmod_val, map_smul, LinearMap.smul_apply,
+      P.pair_generator, smul_smul]
+    congr 2; ring_nf
+  · simp only [ZMod.natCast_zmod_val]
+  · simp only [hidCast, ZMod.natCast_zmod_val, smul_smul, ← add_smul, neg_mul]
+    congr 2; ring_nf
 
 private theorem bb1IdealGame_valid_step1 (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (A : SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ) (t : List Bool × List Bool)
@@ -1045,13 +1045,14 @@ private theorem bb1IdealGame_valid_step1 (P : FullDecodablePairingGroupFamily) (
     let v₀W := P.G₀.encode d (β • P.G₀.generator d)
     let mpkW := bb1SimMPK P.toPairingGroupFamily d u₀W u₁W v₀W t.1 δSim.val
     let δ := -((ofBits t.1 : ZMod (P.G₀.order d)) * α) + δSim
-    let mskW := enc3Bits (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W,
-      P.G₀.encode d (δ • P.G₀.generator d))
+    let mskW := encProd encBits (encProd encBits encBits)
+      (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d (δ • P.G₀.generator d))
     let post₁ : ((List Bool × List Bool) × List Bool) → Bool → PMF Bool := fun c₁ b₁ =>
       if (P.isElemT (d, c₁.1.1) && P.isElemT (d, c₁.1.2)) = true then
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
-          let ctW := enc3Bits (P.GT.add (d, if bit then c₁.1.2 else c₁.1.1,
-            P.GT.encode d ((α * β * γ) • P.GT.generator d)),
+          let ctW := encProd encBits (encProd encBits encBits)
+            (P.GT.add (d, if bit then c₁.1.2 else c₁.1.1,
+              P.GT.encode d ((α * β * γ) • P.GT.generator d)),
             P.G₁.encode d (γ • P.G₁.generator d),
             P.G₁.smul (d, δSim.val, P.G₁.encode d (γ • P.G₁.generator d)))
           (ProbComp.eval ((OracleComp.interpret
@@ -1082,7 +1083,8 @@ private theorem bb1IdealGame_valid_step1 (P : FullDecodablePairingGroupFamily) (
     intro c₁
     dsimp only [post₁]
     split
-    · refine pmf_bind_const_of_support _ _ _ fun γ _ => ?_
+    · refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun _ _ => ?_).trans (PMF.bind_const _ _)
       exact eval_run_bool_eq_pure_false
         (bb1IdealSimKeyHandler_snd_true P.toPairingGroupFamily d t.1 u₀W v₀W δSim) _
         (fun x b => PMF.pure (x && !b)) (fun _ => by simp)
@@ -1113,8 +1115,8 @@ private theorem bb1IdealGame_valid_target_eq (P : FullDecodablePairingGroupFamil
     let v₀W := P.G₀.encode d (β • P.G₀.generator d)
     let mpkW := bb1SimMPK P.toPairingGroupFamily d u₀W u₁W v₀W t.1 δSim.val
     let δ := -((ofBits t.1 : ZMod (P.G₀.order d)) * α) + δSim
-    let mskW := enc3Bits (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W,
-      P.G₀.encode d (δ • P.G₀.generator d))
+    let mskW := encProd encBits (encProd encBits encBits)
+      (P.G₀.encode d ((α * β) • P.G₀.generator d), u₀W, P.G₀.encode d (δ • P.G₀.generator d))
     ((ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (SignatureScheme.signingOracleOf (P.bb1IdealKeyGen d) mskW))
@@ -1137,8 +1139,9 @@ private theorem bb1IdealGame_valid_target_eq (P : FullDecodablePairingGroupFamil
         match out₁.1 with
         | ((m₀, m₁), state) =>
           if (P.isElemT (d, m₀) && P.isElemT (d, m₁)) = true then
-            let ctW := enc3Bits (P.GT.add (d, if bit then m₁ else m₀,
-              P.GT.encode d ((α * β * γ) • P.GT.generator d)),
+            let ctW := encProd encBits (encProd encBits encBits)
+              (P.GT.add (d, if bit then m₁ else m₀,
+                P.GT.encode d ((α * β * γ) • P.GT.generator d)),
               P.G₁.encode d (γ • P.G₁.generator d),
               P.G₁.smul (d, δSim.val, P.G₁.encode d (γ • P.G₁.generator d)))
             (ProbComp.eval ((OracleComp.interpret
@@ -1158,27 +1161,6 @@ private theorem bb1IdealGame_valid_target_eq (P : FullDecodablePairingGroupFamil
   · rfl
   · exact PMF.bind_const _ _
 
-private theorem pmf_uniform3_bind_comm {α β : Type} [Fintype α] [Nonempty α]
-    (p : PMF β) (f : β → α → α → α → PMF Bool) :
-    ((PMF.uniformOfFintype α).bind fun a =>
-      (PMF.uniformOfFintype α).bind fun b =>
-        (PMF.uniformOfFintype α).bind fun c => p.bind fun t => f t a b c) =
-    p.bind fun t =>
-      (PMF.uniformOfFintype α).bind fun a =>
-        (PMF.uniformOfFintype α).bind fun b =>
-          (PMF.uniformOfFintype α).bind fun c => f t a b c := by
-  have hc : ∀ a b, ((PMF.uniformOfFintype α).bind fun c => p.bind fun t => f t a b c) =
-      p.bind fun t => (PMF.uniformOfFintype α).bind fun c => f t a b c :=
-    fun a b => PMF.bind_comm _ _ _
-  simp_rw [hc]
-  have hb : ∀ a, ((PMF.uniformOfFintype α).bind fun b =>
-      p.bind fun t => (PMF.uniformOfFintype α).bind fun c => f t a b c) =
-      p.bind fun t => (PMF.uniformOfFintype α).bind fun b =>
-        (PMF.uniformOfFintype α).bind fun c => f t a b c :=
-    fun a => PMF.bind_comm _ _ _
-  simp_rw [hb]
-  exact PMF.bind_comm _ _ _
-
 private theorem bb1IdealGame_eq_idealSimCore (P : FullDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (A : SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
     P.bb1IdealGame d A bit n =
@@ -1188,17 +1170,21 @@ private theorem bb1IdealGame_eq_idealSimCore (P : FullDecodablePairingGroupFamil
   rw [eval_dbdhRealExperiment]
   dsimp only [bb1IdealGame, bb1IdealSimCore]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [pmf_uniform3_bind_comm]
+  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d))) (ProbComp.eval (A.target n))]
   refine congrArg _ (funext fun t => ?_)
   rcases ht : bb1IsValidId P.toPairingGroupFamily d t.1 with _ | _
   · simp only [Bool.not_false, ↓reduceIte, Bool.false_and, ProbComp.eval_pure, PMF.bind_const]
     dsimp only [bb1IdealSetup]
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
       PMF.pure_bind]
-    refine pmf_bind_const_of_support _ _ _ fun α _ => ?_
-    refine pmf_bind_const_of_support _ _ _ fun β _ => ?_
-    refine pmf_bind_const_of_support _ _ _ fun δ _ => ?_
-    refine pmf_bind_const_of_support _ _ _ fun out₁ _ => ?_
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun α _ => ?_).trans (PMF.bind_const _ _)
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun β _ => ?_).trans (PMF.bind_const _ _)
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun δ _ => ?_).trans (PMF.bind_const _ _)
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun out₁ _ => ?_).trans (PMF.bind_const _ _)
     rcases out₁.1 with ⟨⟨m₀, m₁⟩, state⟩
     rfl
   · simp only [Bool.not_true, Bool.true_and]
@@ -1241,49 +1227,6 @@ private theorem bb1IdealGame_eq_idealSimCore (P : FullDecodablePairingGroupFamil
 
 /-! ### Statistical `CloseTo` hops from `sampleExp` to exact uniform exponents -/
 
-private theorem closeTo_run_sumHandler {Operation α σ : Type}
-    {prog : WordOracleComp Operation α} {Q : ℕ}
-    (hQ : prog.IsQueryBounded Q)
-    {left right : Operation × List Bool → StateT σ ProbComp (List Bool)}
-    {ε : ℝ≥0∞}
-    (hstep : ∀ q s, CloseTo (ProbComp.eval (left q s)) (ProbComp.eval (right q s)) ε)
-    (s : σ) :
-    CloseTo
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) left) prog).run s))
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) right) prog).run s))
-      (Q * ε) := by
-  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret,
-    ← OracleComp.runWith_eq_run_interpret, ← OracleComp.runWith_eq_run_interpret]
-  refine hQ.closeTo_runWith (fun q st => ?_) s
-  cases q with
-  | inl m => simp only [Sum.elim_inl, Nat.cast_zero, zero_mul]; exact CloseTo.refl _
-  | inr q => simpa only [Sum.elim_inr, Nat.cast_one, one_mul] using hstep q st
-
-private theorem closeTo_sampleExp_uniform (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    CloseTo (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
-      (PMF.uniformOfFintype (ZMod (F.order d))) (1 / 2 ^ n : ℝ≥0∞) := by
-  simpa only [ProbComp.eval_map, ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one,
-    ENNReal.coe_pow, ENNReal.coe_ofNat] using (F.closeTo_uniform_sampleExp n d).symm
-
-private theorem closeTo_sampleExp_bind {β : Type} (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (k : ZMod (F.order d) → PMF β) :
-    CloseTo ((ProbComp.eval (F.sampleExp n d)).bind fun rNat => k (rNat : ZMod (F.order d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) (1 / 2 ^ n : ℝ≥0∞) := by
-  have hmap : ((ProbComp.eval (F.sampleExp n d)).bind fun rNat => k (rNat : ZMod (F.order d))) =
-      (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind k := by
-    rw [ProbComp.eval_map, PMF.bind_map]
-    rfl
-  rw [hmap]
-  exact (closeTo_sampleExp_uniform F n d).bind_left k
-
-private theorem smul_nat_eq_val (F : PrimeOrderGroupFamily) (d : F.Desc) (k : ℕ) (x : List Bool)
-    (hx : ∃ g : F.Carrier d, F.encode d g = x) :
-    F.smul (d, k, x) = F.smul (d, (k : ZMod (F.order d)).val, x) := by
-  rcases hx with ⟨g, rfl⟩
-  simp only [F.smul_encode, ZMod.natCast_zmod_val]
-
 private noncomputable def bb1SetupPure (P : PairingGroupFamily) (d : P.G₀.Desc)
     (α β δ : ℕ) : List Bool × List Bool :=
   let g₀W := P.G₀.encode d (P.G₀.generator d)
@@ -1294,7 +1237,9 @@ private noncomputable def bb1SetupPure (P : PairingGroupFamily) (d : P.G₀.Desc
   let h₁W := P.G₁.smul (d, δ, g₁W)
   let e₁₂W := P.pairEncoded (d, P.G₀.smul (d, β, g₀W), g₁₁W)
   let msk₀W := P.G₀.smul (d, β, g₁₀W)
-  (enc5Bits (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W), enc3Bits (msk₀W, g₁₀W, h₀W))
+  (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+      (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W),
+    encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W))
 
 private theorem bb1SetupPure_mod (P : PairingGroupFamily) (d : P.G₀.Desc) (α β δ : ℕ) :
     bb1SetupPure P d α β δ =
@@ -1308,7 +1253,7 @@ private noncomputable def bb1KeyGenPure (P : PairingGroupFamily) (d : P.G₀.Des
   let d₀W := P.G₀.add (d, msk₀W, P.G₀.smul (d, r,
     P.G₀.add (d, P.G₀.smul (d, ofBits idW, g₁₀W), h₀W)))
   let d₁W := P.G₀.smul (d, r, g₀W)
-  enc2Bits (d₀W, d₁W)
+  encProd encBits encBits (d₀W, d₁W)
 
 private noncomputable def bb1EncryptPure (P : PairingGroupFamily) (d : P.G₀.Desc)
     (g₁₁W h₁W e₁₂W idW mW : List Bool) (s : ℕ) : List Bool :=
@@ -1316,7 +1261,7 @@ private noncomputable def bb1EncryptPure (P : PairingGroupFamily) (d : P.G₀.De
   let c₀W := P.GT.add (d, mW, P.GT.smul (d, s, e₁₂W))
   let c₁W := P.G₁.smul (d, s, g₁W)
   let c₂W := P.G₁.smul (d, s, P.G₁.add (d, P.G₁.smul (d, ofBits idW, g₁₁W), h₁W))
-  enc3Bits (c₀W, c₁W, c₂W)
+  encProd encBits (encProd encBits encBits) (c₀W, c₁W, c₂W)
 
 private noncomputable def bb1SimKeyPure (P : PairingGroupFamily) (d : P.G₀.Desc)
     (idStarW u₀W v₀W : List Bool) (δSimNat : ℕ) (idW : List Bool) (rNat : ℕ) : List Bool :=
@@ -1332,7 +1277,7 @@ private noncomputable def bb1SimKeyPure (P : PairingGroupFamily) (d : P.G₀.Des
   let idG₁₀PlusH₀ := P.G₀.add (d, P.G₀.smul (d, idNat, u₀W), h₀W)
   let d₀W := P.G₀.add (d, P.G₀.smul (d, negDeltaInv, v₀W), P.G₀.smul (d, rNat, idG₁₀PlusH₀))
   let d₁W := P.G₀.add (d, P.G₀.smul (d, negInv, v₀W), P.G₀.smul (d, rNat, g₀W))
-  enc2Bits (d₀W, d₁W)
+  encProd encBits encBits (d₀W, d₁W)
 
 private theorem bb1SimKeyPure_mod (P : PairingGroupFamily) (d : P.G₀.Desc) (idStarW : List Bool)
     (u₀ v₀ : P.G₀.Carrier d) (δSimNat : ℕ) (idW : List Bool) (rNat : ℕ) :
@@ -1376,11 +1321,11 @@ private theorem closeTo_bb1WordSetup_ideal (P : FullDecodablePairingGroupFamily)
         ((PMF.uniformOfFintype (ZMod q)).bind fun β =>
           (PMF.uniformOfFintype (ZMod q)).bind fun δ => body α β δ)
         (1 / 2 ^ n + 1 / 2 ^ n : ℝ≥0∞) :=
-    (closeTo_sampleExp_bind P.G₀ n d (fun β =>
+    (P.G₀.closeTo_bind_sampleExp n d (fun β =>
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun δ => body α β (δ : ZMod q))).trans
       (CloseTo.bind_right (PMF.uniformOfFintype (ZMod q)) fun β _ =>
-        closeTo_sampleExp_bind P.G₀ n d (body α β))
-  have h3 := (closeTo_sampleExp_bind P.G₀ n d (fun α =>
+        P.G₀.closeTo_bind_sampleExp n d (body α β))
+  have h3 := (P.G₀.closeTo_bind_sampleExp n d (fun α =>
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun β =>
         (ProbComp.eval (P.G₀.sampleExp n d)).bind fun δ =>
           body α (β : ZMod q) (δ : ZMod q))).trans
@@ -1393,10 +1338,11 @@ private theorem closeTo_bb1WordKeyGen_ideal (P : FullDecodablePairingGroupFamily
     (d : P.G₀.Desc) (mskW idW : List Bool) :
     CloseTo (ProbComp.eval (P.bb1WordKeyGen n d mskW idW))
       (ProbComp.eval (P.bb1IdealKeyGen d mskW idW)) (1 / 2 ^ n : ℝ≥0∞) := by
-  dsimp only [bb1WordKeyGen, bb1IdealKeyGen]
-  rcases dec3Bits mskW with ⟨msk₀W, g₁₀W, h₀W⟩
+  rw [bb1WordKeyGen, bb1IdealKeyGen]
+  rcases (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode mskW with ⟨msk₀W, g₁₀W, h₀W⟩
   by_cases hcond : (bb1IsValidId P.toPairingGroupFamily d idW &&
-      (mskW == enc3Bits (msk₀W, g₁₀W, h₀W)) && P.isElem₀ (d, msk₀W) &&
+      (mskW == encProd encBits (encProd encBits encBits) (msk₀W, g₁₀W, h₀W)) &&
+      P.isElem₀ (d, msk₀W) &&
       P.isElem₀ (d, g₁₀W) && P.isElem₀ (d, h₀W)) = true
   · simp only [hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
     simp only [Bool.and_eq_true] at hcond
@@ -1410,9 +1356,7 @@ private theorem closeTo_bb1WordKeyGen_ideal (P : FullDecodablePairingGroupFamily
             (r : ZMod (P.G₀.order d)).val)) := by
       refine congrArg _ (funext fun r => congrArg PMF.pure ?_)
       dsimp only [bb1KeyGenPure]
-      rw [smul_nat_eq_val P.G₀ d r _ ⟨(ofBits idW : ZMod (P.G₀.order d)) • g₁₀ + h₀, by
-          simp only [hg₁₀', hh₀', P.G₀.smul_encode, P.G₀.add_encode]⟩,
-        smul_nat_eq_val P.G₀ d r _ ⟨P.G₀.generator d, rfl⟩]
+      simp only [hg₁₀', hh₀', P.G₀.smul_encode, P.G₀.add_encode, ZMod.natCast_zmod_val]
     change CloseTo
       ((ProbComp.eval (P.G₀.sampleExp n d)).bind fun r =>
         PMF.pure (bb1KeyGenPure P.toPairingGroupFamily d msk₀W g₁₀W h₀W idW r))
@@ -1420,7 +1364,7 @@ private theorem closeTo_bb1WordKeyGen_ideal (P : FullDecodablePairingGroupFamily
         PMF.pure (bb1KeyGenPure P.toPairingGroupFamily d msk₀W g₁₀W h₀W idW r.val))
       (1 / 2 ^ n : ℝ≥0∞)
     rw [hsmul]
-    exact closeTo_sampleExp_bind P.G₀ n d (fun r : ZMod (P.G₀.order d) =>
+    exact P.G₀.closeTo_bind_sampleExp n d (fun r : ZMod (P.G₀.order d) =>
       PMF.pure (bb1KeyGenPure P.toPairingGroupFamily d msk₀W g₁₀W h₀W idW r.val))
   · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     exact (CloseTo.refl _).mono bot_le
@@ -1429,10 +1373,12 @@ private theorem closeTo_bb1WordEncrypt_ideal (P : FullDecodablePairingGroupFamil
     (d : P.G₀.Desc) (mpkW idW mW : List Bool) :
     CloseTo (ProbComp.eval (P.bb1WordEncrypt n d mpkW idW mW))
       (ProbComp.eval (P.bb1IdealEncrypt d mpkW idW mW)) (1 / 2 ^ n : ℝ≥0∞) := by
-  dsimp only [bb1WordEncrypt, bb1IdealEncrypt]
-  rcases dec5Bits mpkW with ⟨g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W⟩
+  rw [bb1WordEncrypt, bb1IdealEncrypt]
+  rcases (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+    Decoder.bits)))).decode mpkW with ⟨g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W⟩
   by_cases hcond : (bb1IsValidId P.toPairingGroupFamily d idW && P.isElemT (d, mW) &&
-      (mpkW == enc5Bits (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W)) && P.isElem₀ (d, g₁₀W) &&
+      (mpkW == encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+        (g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W)) && P.isElem₀ (d, g₁₀W) &&
       P.isElem₁ (d, g₁₁W) && P.isElem₀ (d, h₀W) && P.isElem₁ (d, h₁W) &&
       P.isElemT (d, e₁₂W)) = true
   · simp only [hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
@@ -1466,7 +1412,7 @@ private theorem closeTo_bb1WordEncrypt_ideal (P : FullDecodablePairingGroupFamil
         PMF.pure (bb1EncryptPure P.toPairingGroupFamily d g₁₁W h₁W e₁₂W idW mW s.val))
       (1 / 2 ^ n : ℝ≥0∞)
     rw [hsmul]
-    exact closeTo_sampleExp_bind P.G₀ n d (fun s : ZMod (P.G₀.order d) =>
+    exact P.G₀.closeTo_bind_sampleExp n d (fun s : ZMod (P.G₀.order d) =>
       PMF.pure (bb1EncryptPure P.toPairingGroupFamily d g₁₁W h₁W e₁₂W idW mW s.val))
   · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     exact (CloseTo.refl _).mono bot_le
@@ -1500,7 +1446,7 @@ private theorem closeTo_bb1SimKeyProb_ideal (P : PairingGroupFamily) (n : ℕ) (
         PMF.pure (bb1SimKeyPure P d idStarW u₀W v₀W (δSimNat : ZMod (P.G₀.order d)).val idW r.val))
       (1 / 2 ^ n : ℝ≥0∞)
     rw [hsmul]
-    exact closeTo_sampleExp_bind P.G₀ n d (fun r : ZMod (P.G₀.order d) =>
+    exact P.G₀.closeTo_bind_sampleExp n d (fun r : ZMod (P.G₀.order d) =>
       PMF.pure (bb1SimKeyPure P d idStarW u₀W v₀W
         (δSimNat : ZMod (P.G₀.order d)).val idW r.val))
   · simp only [ctx, hcond, Bool.false_eq_true, ↓reduceIte]
@@ -1538,13 +1484,14 @@ private theorem bb1SimMPK_nat_eq_val (P : PairingGroupFamily) (d : P.G₀.Desc)
 private def BB1MPKShape (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (mpkW : List Bool) : Prop :=
   ∃ (x₀ h₀ : P.G₀.Carrier d) (y₁ h₁ : P.G₁.Carrier d) (z : P.GT.Carrier d),
-    mpkW = enc5Bits (P.G₀.encode d x₀, P.G₁.encode d y₁, P.G₀.encode d h₀, P.G₁.encode d h₁,
-      P.GT.encode d z)
+    mpkW = encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))
+      (P.G₀.encode d x₀, P.G₁.encode d y₁, P.G₀.encode d h₀, P.G₁.encode d h₁, P.GT.encode d z)
 
 private def BB1CTShape (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (ctW : List Bool) : Prop :=
   ∃ (c₀ : P.GT.Carrier d) (c₁ c₂ : P.G₁.Carrier d),
-    ctW = enc3Bits (P.GT.encode d c₀, P.G₁.encode d c₁, P.G₁.encode d c₂)
+    ctW = encProd encBits (encProd encBits encBits)
+      (P.GT.encode d c₀, P.G₁.encode d c₁, P.G₁.encode d c₂)
 
 private theorem bb1MPKShape_idealSetup (P : FullDecodablePairingGroupFamily) (d : P.G₀.Desc)
     {mpkW mskW : List Bool} (h : (mpkW, mskW) ∈ (ProbComp.eval (P.bb1IdealSetup d)).support) :
@@ -1575,8 +1522,10 @@ private theorem bb1CTShape_idealEncrypt (P : FullDecodablePairingGroupFamily) (d
     {mpkW idW mW ctW : List Bool} (hm : P.isElemT (d, mW) = true)
     (h : ctW ∈ (ProbComp.eval (P.bb1IdealEncrypt d mpkW idW mW)).support) :
     P.BB1CTShape d ctW ∨ ctW = [] := by
-  dsimp only [bb1IdealEncrypt] at h
-  rcases dec5Bits mpkW with ⟨g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W⟩
+  rw [bb1IdealEncrypt] at h
+  rcases (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+    Decoder.bits)))).decode mpkW with ⟨g₁₀W, g₁₁W, h₀W, h₁W, e₁₂W⟩
+  dsimp only at h
   split at h
   · rename_i hcond
     simp only [Bool.and_eq_true] at hcond
@@ -1671,7 +1620,7 @@ private theorem exists_bb1QueryBounds_at (P : FullDecodablePairingGroupFamily)
     omega
   have hmpkLen : mpkW.length ≤ pMPK := by
     rcases hmpk with ⟨x₀, h₀, y₁, h₁, z, rfl⟩
-    simp only [enc5Bits_apply, length_encProd, encBits_apply]
+    simp only [length_encProd, encBits_apply]
     have hx := (hG n).1 x₀; have hh₀ := (hG n).1 h₀
     have hy := (hG n).2.1 y₁; have hh₁ := (hG n).2.1 h₁; have hz := (hG n).2.2 z
     dsimp only [pMPK]; omega
@@ -1687,7 +1636,7 @@ private theorem exists_bb1QueryBounds_at (P : FullDecodablePairingGroupFamily)
     simp only [Encryption.encChoiceOut, length_encProd, encBits_apply] at hbound; omega
   have hctLen : ctW.length ≤ pCT := by
     rcases hct with ⟨c₀, c₁', c₂', rfl⟩ | rfl
-    · simp only [enc3Bits_apply, length_encProd, encBits_apply]
+    · simp only [length_encProd, encBits_apply]
       have hc₀ := (hG n).2.2 c₀; have hc₁ := (hG n).2.1 c₁'; have hc₂ := (hG n).2.1 c₂'
       dsimp only [pCT]; omega
     · simp [pCT]
@@ -1778,7 +1727,7 @@ private theorem bb1WordGameOn_challenge_closeTo (P : FullDecodablePairingGroupFa
     have hguess := CloseTo.bind_right
       (ProbComp.eval (P.bb1IdealEncrypt d keys.1 t.1 (if bit then m₁ else m₀)))
       fun ct hct =>
-        (closeTo_run_sumHandler (hq₂ ct (P.bb1CTShape_idealEncrypt d hmBit hct))
+        (ProbOracleComp.closeTo_run_sumHandler (hq₂ ct (P.bb1CTShape_idealEncrypt d hmBit hct))
           (fun q qs => P.closeTo_signingOracle_word_ideal n d keys.2 q qs)
           out₁.2).bind_left (fun out₂ => PMF.pure (out₂.1 && !(out₂.2.contains t.1)))
     exact (henc.trans hguess).mono (le_of_eq (by rw [one_mul]))
@@ -1884,7 +1833,7 @@ private theorem closeTo_bb1WordGameOn_ideal (P : FullDecodablePairingGroupFamily
           (1 * (1 / 2 ^ n : ℝ≥0∞) + (Q₂ : ℝ≥0∞) * (1 / 2 ^ n : ℝ≥0∞))) := by
     intro keys hkeys'
     obtain ⟨hq₁, hq₂⟩ := hB t ht keys.1 (P.bb1MPKShape_idealSetup d hkeys')
-    have hchooseClose := closeTo_run_sumHandler hq₁
+    have hchooseClose := ProbOracleComp.closeTo_run_sumHandler hq₁
       (fun q qs => P.closeTo_signingOracle_word_ideal n d keys.2 q qs) ([] : List (List Bool))
     exact hchooseClose.bind fun out₁ hout₁ =>
       P.bb1WordGameOn_challenge_closeTo n d A bit keys t out₁ (hq₂ _ _ _ _ out₁.1 hout₁)
@@ -1911,8 +1860,9 @@ private theorem bb1SimCore_step_closeTo_ideal (P : FullDecodablePairingGroupFami
             (bb1SimKeyHandler P.toPairingGroupFamily ctx))
           (A.choose n t.2 mpkW)).run false)).bind fun out₁ =>
           if P.isElemT (d, out₁.1.1.1) && P.isElemT (d, out₁.1.1.2) then
-            let ctW := enc3Bits (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
-              P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δNat, P.G₁.encode d w₁))
+            let ctW := encProd encBits (encProd encBits encBits)
+              (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
+                P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δNat, P.G₁.encode d w₁))
             (ProbComp.eval ((OracleComp.interpret
               (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
                 (bb1SimKeyHandler P.toPairingGroupFamily ctx))
@@ -1927,8 +1877,9 @@ private theorem bb1SimCore_step_closeTo_ideal (P : FullDecodablePairingGroupFami
             (bb1IdealSimKeyHandler P.toPairingGroupFamily d t.1 u₀W v₀W δSim))
           (A.choose n t.2 mpkW)).run false)).bind fun out₁ =>
           if P.isElemT (d, out₁.1.1.1) && P.isElemT (d, out₁.1.1.2) then
-            let ctW := enc3Bits (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
-              P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))
+            let ctW := encProd encBits (encProd encBits encBits)
+              (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
+                P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))
             (ProbComp.eval ((OracleComp.interpret
               (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
                 (bb1IdealSimKeyHandler P.toPairingGroupFamily d t.1 u₀W v₀W δSim))
@@ -1945,7 +1896,7 @@ private theorem bb1SimCore_step_closeTo_ideal (P : FullDecodablePairingGroupFami
       simp only [P.G₁.smul_encode, ZMod.natCast_zmod_val, δSim]]
     obtain ⟨hq₁, hq₂⟩ := hB t ht _ (P.bb1MPKShape_simMPK d u₀ u₁ v₀ t.1 δSim.val)
     have hkeyStep := closeTo_bb1SimKeyHandler_ideal P.toPairingGroupFamily n d t.1 u₀ v₀ δNat
-    refine (closeTo_run_sumHandler hq₁ hkeyStep false).bind fun out₁ hout₁ => ?_
+    refine (ProbOracleComp.closeTo_run_sumHandler hq₁ hkeyStep false).bind fun out₁ hout₁ => ?_
     split
     · rename_i hm
       simp only [Bool.and_eq_true] at hm
@@ -1953,11 +1904,12 @@ private theorem bb1SimCore_step_closeTo_ideal (P : FullDecodablePairingGroupFami
         cases bit <;> simp [hm]
       obtain ⟨m, hmEq⟩ := P.exists_encode_of_isElemT hmBit
       have hctShape : P.BB1CTShape d
-          (enc3Bits (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1, P.GT.encode d z),
-            P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))) := by
+          (encProd encBits (encProd encBits encBits)
+            (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1, P.GT.encode d z),
+              P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))) := by
         refine ⟨m + z, w₁, δSim • w₁, ?_⟩
         rw [hmEq, P.GT.add_encode, P.G₁.smul_encode, ZMod.natCast_zmod_val]
-      exact (closeTo_run_sumHandler (hq₂ _ _ _ _ out₁.1 hout₁ _ (Or.inl hctShape))
+      exact (ProbOracleComp.closeTo_run_sumHandler (hq₂ _ _ _ _ out₁.1 hout₁ _ (Or.inl hctShape))
         hkeyStep out₁.2).bind_left _
     · exact (CloseTo.refl _).mono bot_le
 
@@ -1984,8 +1936,9 @@ private theorem closeTo_bb1SimCore_ideal (P : FullDecodablePairingGroupFamily)
           (bb1IdealSimKeyHandler P.toPairingGroupFamily d t.1 u₀W v₀W δSim))
         (A.choose n t.2 mpkW)).run false)).bind fun out₁ =>
         if P.isElemT (d, out₁.1.1.1) && P.isElemT (d, out₁.1.1.2) then
-          let ctW := enc3Bits (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
-            P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))
+          let ctW := encProd encBits (encProd encBits encBits)
+            (P.GT.add (d, if bit then out₁.1.1.2 else out₁.1.1.1,
+              P.GT.encode d z), P.G₁.encode d w₁, P.G₁.smul (d, δSim.val, P.G₁.encode d w₁))
           (ProbComp.eval ((OracleComp.interpret
             (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
               (bb1IdealSimKeyHandler P.toPairingGroupFamily d t.1 u₀W v₀W δSim))
@@ -1996,7 +1949,7 @@ private theorem closeTo_bb1SimCore_ideal (P : FullDecodablePairingGroupFamily)
       ((ProbComp.eval (P.G₀.sampleExp n d)).bind fun δNat =>
         k (δNat : ZMod (P.G₀.order d)))
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k) (1 / 2 ^ n : ℝ≥0∞) :=
-    closeTo_sampleExp_bind P.G₀ n d k
+    P.G₀.closeTo_bind_sampleExp n d k
   have hδ := CloseTo.bind_right (ProbComp.eval (P.G₀.sampleExp n d)) fun δNat _ =>
     P.bb1SimCore_step_closeTo_ideal description bit n u₀ u₁ v₀ w₁ z t ht δNat hB
   refine (hδ.trans hk).mono (le_of_eq ?_)
@@ -2039,8 +1992,9 @@ private theorem eval_bind_uniform_bb1SimCore (P : FullDecodablePairingGroupFamil
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (bb1SimKeyHandler P.toPairingGroupFamily
               ⟨n, d, t.1, P.G₀.encode d u₀, P.G₀.encode d v₀, δNat⟩))
-          (A.guess n state (enc3Bits (P.GT.encode d x, P.G₁.encode d w₁,
-            P.G₁.smul (d, δNat, P.G₁.encode d w₁))))).run b₁)).bind fun out₂ =>
+          (A.guess n state (encProd encBits (encProd encBits encBits)
+            (P.GT.encode d x, P.G₁.encode d w₁,
+              P.G₁.smul (d, δNat, P.G₁.encode d w₁))))).run b₁)).bind fun out₂ =>
           PMF.pure (out₂.1 && !out₂.2)
       have hL : (fun δ : ZMod (P.G₀.order d) =>
           let c₀W := P.GT.add (d, if bit then m₁ else m₀, P.GT.encode d (δ • P.GT.generator d))
@@ -2048,7 +2002,7 @@ private theorem eval_bind_uniform_bb1SimCore (P : FullDecodablePairingGroupFamil
             (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
               (bb1SimKeyHandler P.toPairingGroupFamily
                 ⟨n, d, t.1, P.G₀.encode d u₀, P.G₀.encode d v₀, δNat⟩))
-            (A.guess n state (enc3Bits (c₀W, P.G₁.encode d w₁,
+            (A.guess n state (encProd encBits (encProd encBits encBits) (c₀W, P.G₁.encode d w₁,
               P.G₁.smul (d, δNat, P.G₁.encode d w₁))))).run b₁)).bind fun out₂ =>
             PMF.pure (out₂.1 && !out₂.2)) = fun δ => f (δ • P.GT.generator d + mBit) := by
         funext δ; dsimp only [f]
@@ -2059,7 +2013,7 @@ private theorem eval_bind_uniform_bb1SimCore (P : FullDecodablePairingGroupFamil
             (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
               (bb1SimKeyHandler P.toPairingGroupFamily
                 ⟨n, d, t.1, P.G₀.encode d u₀, P.G₀.encode d v₀, δNat⟩))
-            (A.guess n state (enc3Bits (c₀W, P.G₁.encode d w₁,
+            (A.guess n state (encProd encBits (encProd encBits encBits) (c₀W, P.G₁.encode d w₁,
               P.G₁.smul (d, δNat, P.G₁.encode d w₁))))).run b₁)).bind fun out₂ =>
             PMF.pure (out₂.1 && !out₂.2)) = fun δ => f (δ • P.GT.generator d + m₀') := by
         funext δ; dsimp only [f]
@@ -2162,10 +2116,7 @@ private theorem closeTo_bb1WordGameOn_dbdhReal (P : FullDecodablePairingGroupFam
   refine (h1.trans h2).mono (le_of_eq ?_)
   push_cast; ring
 
-private theorem advantage_uniform_bool_eq_guessingAdvantage (g : Game) :
-    Game.advantage g (PMF.uniformOfFintype Bool) = Game.guessingAdvantage g := rfl
-
-/-- Concrete tight selective-ID security bound for word-level `BB1`: the advantage of every
+/-- Concrete factor-`2` selective-ID security bound for word-level `BB1`: the advantage of every
 uniform strict (oracle) PPT selective adversary `A` is bounded by twice the `DecisionBDH`
 advantage of `P.bb1ToDBDH A` plus a `PolynomiallyBounded / 2 ^ n` `sampleExp` error term. -/
 theorem advantage_bb1WordIBE_le_dbdh (P : FullDecodablePairingGroupFamily)
@@ -2202,9 +2153,9 @@ theorem advantage_bb1WordIBE_le_dbdh (P : FullDecodablePairingGroupFamily)
         (P.dbdhRealGame (fun m => PMF.pure (description m)) (P.bb1ToDBDH A) n)
         (P.dbdhRandomGame (fun m => PMF.pure (description m)) (P.bb1ToDBDH A) n) := by
     rw [Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq g,
+      Game.guessingAdvantage,
       ← P.eval_dbdhRealGame_bb1ToDBDH description A n,
-      P.eval_dbdhRandomGame_bb1ToDBDH _ A n,
-      ← advantage_uniform_bool_eq_guessingAdvantage]
+      P.eval_dbdhRandomGame_bb1ToDBDH _ A n]
   have htri := ((Game.advantage_triangle _ (g false) _).trans
     (add_le_add le_rfl (Game.advantage_triangle _ (g true) _))).trans
     (add_le_add (hct false) (add_le_add (le_of_eq hdbdh)
@@ -2214,8 +2165,14 @@ theorem advantage_bb1WordIBE_le_dbdh (P : FullDecodablePairingGroupFamily)
   push_cast
   ring
 
-/-- **Boneh–Boyen (`BB1`) IBE is selectively secure (`IBESelectiveOn`) in the standard model under
-`PairingGroupFamily.DecisionBDH`** ([BonehShoup2023], Section 15.6.3, Theorem 15.7). -/
+/-- Selective-ID security (`IBESelectiveOn`) of the word-level bilinear-group `BB1` scheme
+`bb1WordIBE` in the standard model under `PairingGroupFamily.DecisionBDH`.
+
+This is an unregistered intermediate result modeled after Boneh–Boyen (EUROCRYPT 2004, Section 4)
+with `GT`-plaintext masking, asymmetric pairing `G₀ × G₁ → GT`, deterministic `description n`
+setup, canonical `< q` binary identities, and a factor-`2` bit-guessing reduction plus `Q / 2 ^ n`
+`sampleExp` error (see also `[BonehShoup2023]`, Section 15.6.3.4, Construction 2 / Theorem 15.7,
+pp. 651–652, for the hybrid variant `E_BB` using a KDF and symmetric cipher, which remains open). -/
 theorem bb1WordIBE_ibeSelectiveOn (P : FullDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     (hDBDH : P.DecisionBDH fun n => PMF.pure (description n))
@@ -2233,13 +2190,5 @@ theorem bb1WordIBE_ibeSelectiveOn (P : FullDecodablePairingGroupFamily)
   exact negligible_of_le (((hneglDBDH.const_mul 2).add hneglQ)) hle
 
 end FullDecodablePairingGroupFamily
-
-/-- Dot-notation alias for `FullDecodablePairingGroupFamily.bb1WordIBE_ibeSelectiveOn`. -/
-theorem PairingGroupFamily.DecisionBDH.bb1WordIBE_ibeSelectiveOn
-    (P : FullDecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH fun n => PMF.pure (description n))
-    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
-    Encryption.IBESelectiveOn (P.bb1Valid description) encBits (P.bb1WordIBE description) :=
-  P.bb1WordIBE_ibeSelectiveOn hDBDH hdescription
 
 end Cslib.Crypto

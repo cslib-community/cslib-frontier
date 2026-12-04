@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Security
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 
@@ -29,6 +29,8 @@ signing calls leaves shared hash-cache operations uncharged without removing the
 ## Main results
 
 * `Cslib.OracleComp.IsCostBounded.closeTo_runWith`: cost-weighted stateful replacement.
+* `Cslib.ProbOracleComp.closeTo_run_sumHandler`: stateful replacement for `Q`-query
+  `ProbOracleComp` programs under `sumHandler` with internal `ProbComp.unifFin` coins.
 -/
 
 public section
@@ -54,3 +56,31 @@ theorem closeTo_runWith {ι α σ : Type} {spec : OracleSpec ι} {cost : ι → 
     closeTo_run_interpret_simulation cost left right PMF.pure ε hstep' program h s
 
 end Cslib.OracleComp.IsCostBounded
+
+namespace Cslib.ProbOracleComp
+
+open Probability
+open scoped ENNReal
+
+/-- Running a `Q`-query `ProbOracleComp` through `sumHandler` with internal
+`StateT.lift (ProbComp.unifFin ·)` coins and `ε`-close handlers `left` and `right` stays within
+`Q * ε`. -/
+theorem closeTo_run_sumHandler {Query α σ : Type} {spec : Query → Type}
+    {prog : ProbOracleComp spec α} {Q : ℕ} (hQ : prog.IsQueryBounded Q)
+    {left right : (q : Query) → StateT σ ProbComp (spec q)} {ε : ℝ≥0∞}
+    (hstep : ∀ q s, CloseTo (ProbComp.eval (left q s)) (ProbComp.eval (right q s)) ε)
+    (s : σ) :
+    CloseTo
+      (ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) left) prog).run s))
+      (ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) right) prog).run s))
+      (Q * ε) := by
+  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret,
+    ← OracleComp.runWith_eq_run_interpret, ← OracleComp.runWith_eq_run_interpret]
+  refine Cslib.OracleComp.IsCostBounded.closeTo_runWith (h := hQ) (fun q st => ?_) s
+  cases q with
+  | inl m => simp only [Sum.elim_inl, Nat.cast_zero, zero_mul]; exact CloseTo.refl _
+  | inr q => simpa only [Sum.elim_inr, Nat.cast_one, one_mul] using hstep q st
+
+end Cslib.ProbOracleComp
