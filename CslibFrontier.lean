@@ -657,6 +657,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Constrai
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.ExchangeBound
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Sorted
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Equivocation
+public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Security
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.Computability.CellProbe.Randomized
@@ -5668,6 +5669,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDiagonal
 public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
 public import CslibFrontier.GameTheory.NetworkFormation.Witnesses
+public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Scheme
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QueryValues
 public import CslibFrontier.Foundations.Probability.Gaussian.CoefficientFiber
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
