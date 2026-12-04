@@ -8,87 +8,46 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
-public import CslibFrontier.Languages.Probabilistic.SampleEach
-public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
-# Finite probability bound toward search-to-decision for prime-modulus LWE
+# Coordinate-shift and trial-law semantics for prime-modulus LWE
 
-Using Regev's coordinate transformation, a decision distinguisher `D` yields a finite-budget
-secret-recovery procedure over prime `ZMod q`. To test whether a guess `g` equals coordinate `j`
-of the secret `s`, it takes a fresh `m`-row sample `[b | A]`, re-randomizes the secret to `s + s'`
-with a uniform `s'` (`b ↦ b + A *ᵥ s'`), and adds `r` to column `j` of `A` and `(g + s' j) • r` to
-`b` for a uniform `r`. When `g = s j` the result is a fresh LWE sample; otherwise its first column
-is uniform and independent of the rest, so the result is a uniform matrix. Each trial therefore
-accepts with `D`'s acceptance probability on real samples or on uniform matrices, independently of
-all other trials.
-
-The procedure runs `N` such trials for every coordinate `j` and guess `g`, each on its own block of
-`m` samples, and `N` trials of `D` on uniform matrices. For each `j` it outputs a guess whose
-acceptance count is farthest from the uniform count. Hoeffding's inequality and a union bound over
-the `n * q + 1` estimators bound its failure probability.
-
-This theorem and `reduceSearchToDecision` are finite steps toward Regev's polynomial-time
-search-to-decision reduction (#3673): the procedure samples exact uniform elements of `ZMod q`
-(which a fair-coin machine cannot sample exactly for odd primes `q`) and selects maximizing guesses
-via noncomputable `guessSecret`. For the certified uniform strict-PPT word reduction
-`reduceSearchToDecisionWord` (using `ProbComp.sampleModNat` and computable `argmaxGuess`), concrete
-total-variation plus Hoeffding bound (`searchToDecisionWord`), and asymptotic reduction
-(`primeDecisionLWE_of_primeSearchLWE`), see
+Using Regev's coordinate transformation, a decision distinguisher `D` yields trial distributions
+over prime `ZMod q`. To test whether a guess `g` equals coordinate `j` of the secret `s`, a trial
+takes a fresh `m`-row sample `[b | A]`, re-randomizes the secret to `s + s'` with a uniform `s'`
+(`b ↦ b + A *ᵥ s'`), and adds `r` to column `j` of `A` and `(g + s' j) • r` to `b` for a uniform
+`r`. When `g = s j`, the result is distributed as a real LWE sample; otherwise it is a uniform
+matrix. These semantic trial laws support the uniform strict-PPT word search-to-decision step in
 `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`.
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeLWE.lweSelfReduceDistinguisher`: shift coordinate `j` by a guess, then run
-  the distinguisher.
+* `Cslib.Crypto.PrimeLWE.shiftCoordinate`: shift column `j` and `b` in `[b | A]`.
+* `Cslib.Crypto.PrimeLWE.lweSelfReduceDistinguisher`: apply `shiftCoordinate` with uniform `r`.
 * `Cslib.Crypto.PrimeLWE.rerandomizeSecret`: move the secret of a sample from `s` to `s + s'`.
-* `Cslib.Crypto.PrimeLWE.reduceSearchToDecision`: finite-budget search procedure on
-  `searchSamples n q N m = (n * q + 1) * N * m` samples (a finite step toward Regev's reduction).
+* `Cslib.Crypto.PrimeLWE.coordinateTrial`: re-randomized coordinate trial for `(j, g)`.
+* `Cslib.Crypto.PrimeLWE.realLaw`, `Cslib.Crypto.PrimeLWE.uniformLaw`,
+  `Cslib.Crypto.PrimeLWE.sampleLaw`, `Cslib.Crypto.PrimeLWE.estimatorLaw`: sample and trial laws.
+* `Cslib.Crypto.PrimeLWE.searchSamples`, `Cslib.Crypto.PrimeLWE.trueCount`: sample budget
+  `(n * q + 1) * N * m` and Boolean acceptance count.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeLWE.lweSelfReduce_real`, `Cslib.Crypto.PrimeLWE.lweSelfReduce_ideal`: a
   correct guess preserves an LWE sample; a wrong guess makes it uniform.
-* `Cslib.Crypto.PrimeLWE.searchToDecision`: finite probability step showing that
-  `reduceSearchToDecision` recovers the uniform secret in `searchGame` with probability at least
-  `1 - (n * q + 1) * 2 * exp (-N * ε ^ 2 / 8)`, where `ε` is the distinguisher's `m`-sample
-  decision-LWE advantage.
+* `Cslib.Crypto.PrimeLWE.sampleLaw_bind_coordinateTrial`: on a fresh sample with secret `s`,
+  `coordinateTrial` has law `realLaw` when `g = s j` and `uniformLaw` otherwise.
+* `Cslib.Crypto.PrimeLWE.sampleLaw_eq_pi`: rows of `sampleLaw` are independent.
 
 ## References
 
 * [O. Regev, *On lattices, learning with errors, random linear codes, and cryptography*][Regev2009]
-  (May 2, 2009 author PDF, `https://cims.nyu.edu/~regev/papers/qcrypto.pdf`), Lemma 4.1
-  (pp. 30–31) and Lemma 4.2 (p. 31). Regev's Lemma 4.1 shows that an asymptotic uniform-secret
-  distinguisher succeeds on a non-negligible fraction of fixed secrets, and Lemma 4.2 assumes a
-  strong distinguisher succeeding for *all* secrets together with a prime modulus
-  `2 ≤ p ≤ poly(n)` to obtain a polynomial-time search reduction. By contrast, `searchToDecision`
-  is a quantitative finite-parameter adaptation:
-  1. It takes a fixed-batch `m`-sample distinguisher's absolute averaged acceptance gap
-     (`Game.advantage` over a uniform secret) directly rather than an all-secret distinguisher or
-     a good-secret fraction;
-  2. It re-randomizes the secret freshly in every trial (`rerandomizeSecret`) across a fresh
-     sample budget of `searchSamples n q N m = (n * q + 1) * N * m` framed binary matrix words
-     (`encMatrix`);
-  3. It applies to any finite prime `q` (without `q ≤ poly(n)`), any dimensions `n, m`, any noise
-     law on `ZMod q`, and any trial count `N`, with the explicit Hoeffding constant
-     `1 - (n * q + 1) * (2 * exp (-N * ε ^ 2 / 8))`;
-  4. It leaves native `IsPPTOn` efficiency open because `reduceSearchToDecision` draws exact
-     uniform residues in `ZMod q` (which fair-coin machines cannot sample exactly for odd primes
-     `q`) and selects maximizing guesses via noncomputable `guessSecret` (`Classical.choose`);
-     `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient` certifies the computable
-     word-level counterpart `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) and
-     proves the asymptotic implication `primeDecisionLWE_of_primeSearchLWE`.
-* [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016] (February 17, 2016 author PDF,
-  `https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf`), Section 4.2 (p. 23).
+  (May 2, 2009 author PDF, `https://cims.nyu.edu/~regev/papers/qcrypto.pdf`), Lemma 4.2 (p. 31),
+  for the coordinate-shift and secret-rerandomization mechanism used here as semantic helpers
+  supporting `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`.
 -/
 
 public section
@@ -124,7 +83,7 @@ theorem shiftCoordinate_publicMatrix {n m q : ℕ} [Fact (Nat.Prime q)]
   · simp only [shiftCoordinate, publicMatrix, Fin.cons_succ]
 
 /-- For a fixed `r`, adding `r` to the `j`-th column is a bijection on matrices. -/
-def shiftMatrixEquiv {n m q : ℕ} (j : Fin n) (r : Fin m → ZMod q) :
+private def shiftMatrixEquiv {n m q : ℕ} (j : Fin n) (r : Fin m → ZMod q) :
     Matrix (Fin m) (Fin n) (ZMod q) ≃ Matrix (Fin m) (Fin n) (ZMod q) where
   toFun A i c := if c = j then A i c + r i else A i c
   invFun A i c := if c = j then A i c - r i else A i c
@@ -132,7 +91,7 @@ def shiftMatrixEquiv {n m q : ℕ} (j : Fin n) (r : Fin m → ZMod q) :
   right_inv A := by ext i c; dsimp; split_ifs <;> ring
 
 /-- For `c ≠ 0`, `r ↦ e + c • r` is a bijection on vectors over the field `ZMod q`. -/
-def shiftErrorEquiv {m q : ℕ} [Fact (Nat.Prime q)] (e : Fin m → ZMod q)
+private def shiftErrorEquiv {m q : ℕ} [Fact (Nat.Prime q)] (e : Fin m → ZMod q)
     (c : ZMod q) (hc : c ≠ 0) :
     (Fin m → ZMod q) ≃ (Fin m → ZMod q) where
   toFun r i := e i + c * r i
@@ -216,14 +175,6 @@ uniform `s'`, then run the self-reduction with the guess `g + s' j`. -/
   let s' ← ProbComp.uniform (Fin n → ZMod q)
   lweSelfReduceDistinguisher distinguisher (rerandomizeSecret P s') j (g + s' j)
 
-/-- The trial of an estimator on a sample. The estimator `none` runs the distinguisher on a fresh
-uniform matrix and ignores the sample; `some (j, g)` tests the guess `g` for coordinate `j`. -/
-@[expose] noncomputable def estimatorTrial {n m q : ℕ} [Fact (Nat.Prime q)]
-    (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool) :
-    Option (Fin n × ZMod q) → Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool
-  | none, _ => ProbComp.uniform (Matrix (Fin m) (Fin (n + 1)) (ZMod q)) >>= distinguisher
-  | some (j, g), P => coordinateTrial distinguisher j g P
-
 /-- The distinguisher's output law on real LWE samples. -/
 @[expose] noncomputable def realLaw {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
     (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool) : PMF Bool :=
@@ -304,16 +255,6 @@ theorem sampleLaw_bind_coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)] (noise
             simp only [PMF.bind_bind, PMF.pure_bind]
           simp only [PMF.bind_const, h]
 
-/-- On a fresh sample with secret `s`, each estimator's trial has law `estimatorLaw`. -/
-theorem sampleLaw_bind_estimatorTrial {n m q : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
-    (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
-    (s : Fin n → ZMod q) (o : Option (Fin n × ZMod q)) :
-    (sampleLaw n m q noise s).bind (fun P => eval (estimatorTrial distinguisher o P)) =
-      estimatorLaw noise distinguisher s o := by
-  rcases o with _ | ⟨j, g⟩
-  · simp only [estimatorTrial, estimatorLaw, uniformLaw, eval_bind, eval_uniform, PMF.bind_const]
-  · exact sampleLaw_bind_coordinateTrial noise distinguisher s j g
-
 /-! ### Independent blocks -/
 
 /-- The law of one row `[a ⬝ᵥ s + x | a]` of an LWE sample with secret `s`. -/
@@ -339,220 +280,12 @@ theorem sampleLaw_eq_pi (n m q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q)
   simp only [rowLaw, PMF.pi_bind, pi_pure, PMF.pi_uniformOfFintype]
   rfl
 
-/-- Number of samples used by `reduceSearchToDecision`: `N` blocks of `m` samples for each of
-the `n * q + 1` estimators. -/
+/-- Number of search-to-decision samples: `N` blocks of `m` samples for each of the `n * q + 1`
+estimators. -/
 @[expose] def searchSamples (n q N m : ℕ) : ℕ := (n * q + 1) * N * m
-
-/-- Row `i` of block `t` of estimator `o` among the `searchSamples n q N m` samples. -/
-noncomputable def blockRow (n q N m : ℕ) [Fact (Nat.Prime q)] :
-    (Option (Fin n × ZMod q) × Fin N) × Fin m ≃ Fin (searchSamples n q N m) :=
-  Fintype.equivFinOfCardEq (by simp [searchSamples, ZMod.card])
-
-/-- Block `t` of estimator `o` of a sample with `searchSamples n q N m` rows. -/
-noncomputable def sampleBlock {n q N m : ℕ} [Fact (Nat.Prime q)]
-    (P : Matrix (Fin (searchSamples n q N m)) (Fin (n + 1)) (ZMod q))
-    (o : Option (Fin n × ZMod q)) (t : Fin N) : Matrix (Fin m) (Fin (n + 1)) (ZMod q) :=
-  fun i => P (blockRow n q N m ((o, t), i))
-
-private theorem pi_map_sampleBlock {n q N m : ℕ} [Fact (Nat.Prime q)]
-    (μ : PMF (Fin (n + 1) → ZMod q)) :
-    (PMF.pi fun _ : Fin (searchSamples n q N m) => μ).map sampleBlock =
-      PMF.pi fun _ : Option (Fin n × ZMod q) => PMF.pi fun _ : Fin N =>
-        PMF.pi fun _ : Fin m => μ := by
-  change (PMF.pi fun _ : Fin (searchSamples n q N m) => μ).map
-      (Function.curry ∘ Function.curry ∘ fun b k => b (blockRow n q N m k)) = _
-  rw [← PMF.map_comp, ← PMF.map_comp, PMF.pi_map_comp_equiv, PMF.pi_map_curry, PMF.pi_map_curry]
-
-/-- With secret `s`, the blocks of a `searchSamples n q N m`-row sample are independent
-`m`-row samples. -/
-theorem sampleLaw_map_sampleBlock {n q N m : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
-    (s : Fin n → ZMod q) :
-    (sampleLaw n (searchSamples n q N m) q noise s).map sampleBlock =
-      PMF.pi fun _ : Option (Fin n × ZMod q) => PMF.pi fun _ : Fin N =>
-        sampleLaw n m q noise s := by
-  rw [sampleLaw_eq_pi, pi_map_sampleBlock, sampleLaw_eq_pi]
-  rfl
-
-/-- Run every estimator's trials, each on its own block. -/
-noncomputable def runTrials {n m q N : ℕ} [Fact (Nat.Prime q)]
-    (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
-    (P : Matrix (Fin (searchSamples n q N m)) (Fin (n + 1)) (ZMod q)) :
-    ProbComp (Option (Fin n × ZMod q) → Fin N → Bool) :=
-  sampleEach fun o => sampleEach fun t => estimatorTrial distinguisher o (sampleBlock P o t)
-
-/-- On a sample with secret `s`, all trials are independent with their estimators' laws. -/
-theorem sampleLaw_bind_runTrials {n m q N : ℕ} [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
-    (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
-    (s : Fin n → ZMod q) :
-    (sampleLaw n (searchSamples n q N m) q noise s).bind
-        (fun P => eval (runTrials (N := N) distinguisher P)) =
-      PMF.pi fun o => PMF.pi fun _ : Fin N => estimatorLaw noise distinguisher s o := by
-  simp only [runTrials, eval_sampleEach, ← sampleLaw_bind_estimatorTrial, PMF.pi_bind,
-    ← sampleLaw_map_sampleBlock, PMF.bind_map]
-  rfl
-
-/-! ### Choosing the secret from the counts -/
 
 /-- The number of accepting trials. -/
 @[expose]
 def trueCount {N : ℕ} (x : Fin N → Bool) : ℕ := (Finset.univ.filter fun t => x t = true).card
-
-/-- For coordinate `j`, a guess `g` whose acceptance count is farthest from the count of the
-uniform estimator `none`. -/
-noncomputable def guessSecret {n q N : ℕ} [Fact (Nat.Prime q)]
-    (X : Option (Fin n × ZMod q) → Fin N → Bool) (j : Fin n) : ZMod q :=
-  Classical.choose (Finset.exists_max_image Finset.univ
-    (fun g : ZMod q => |(trueCount (X (some (j, g))) : ℤ) - trueCount (X none)|)
-    Finset.univ_nonempty)
-
-/-- `guessSecret` maximizes the distance from the uniform estimator's count. -/
-theorem abs_sub_le_guessSecret {n q N : ℕ} [Fact (Nat.Prime q)]
-    (X : Option (Fin n × ZMod q) → Fin N → Bool) (j : Fin n) (g : ZMod q) :
-    |(trueCount (X (some (j, g))) : ℝ) - trueCount (X none)| ≤
-      |(trueCount (X (some (j, guessSecret X j))) : ℝ) - trueCount (X none)| := by
-  rw [guessSecret]
-  exact_mod_cast (Classical.choose_spec (Finset.exists_max_image Finset.univ
-    (fun g : ZMod q => |(trueCount (X (some (j, g))) : ℤ) - trueCount (X none)|)
-    Finset.univ_nonempty)).2 g (Finset.mem_univ g)
-
-/-- If every count is within `N * |pR - pU| / 4` of its mean, where correct guesses have mean
-`N * pR` and the uniform estimator and wrong guesses have mean `N * pU`, then `guessSecret`
-returns the secret. -/
-theorem guessSecret_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
-    (X : Option (Fin n × ZMod q) → Fin N → Bool) (s : Fin n → ZMod q) {pR pU : ℝ}
-    (hnone : |(trueCount (X none) : ℝ) - N * pU| < N * |pR - pU| / 4)
-    (hsome : ∀ j g, |(trueCount (X (some (j, g))) : ℝ) - N * (if g = s j then pR else pU)| <
-      N * |pR - pU| / 4) :
-    guessSecret X = s := by
-  funext j
-  by_contra hne
-  have hc := by simpa only [↓reduceIte] using hsome j (s j)
-  have hw := by simpa only [hne, ↓reduceIte] using hsome j (guessSecret X j)
-  have hmax := abs_sub_le_guessSecret X j (s j)
-  set cU := (trueCount (X none) : ℝ)
-  set cR := (trueCount (X (some (j, s j))) : ℝ)
-  set cW := (trueCount (X (some (j, guessSecret X j))) : ℝ)
-  have hN : |(N : ℝ) * pR - N * pU| = N * |pR - pU| := by
-    rw [← mul_sub, abs_mul, abs_of_nonneg (Nat.cast_nonneg N)]
-  have h1 := abs_sub_comm (N * pU) cU ▸ abs_sub_le cW (N * pU) cU
-  have h2 := abs_sub_comm (N * pR) cR ▸ abs_sub_le (N * pR) cR (N * pU)
-  linarith [abs_sub_le cR cU (N * pU)]
-
-/-- Finite-sample Hoeffding tail bound on `trueCount` under i.i.d. Boolean trials. -/
-theorem pi_trueCount_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
-    ((PMF.pi fun _ : Fin N => μ).toOuterMeasure
-      {x | ε ≤ |(trueCount x : ℝ) - N * (μ true).toReal|}).toReal ≤
-        2 * Real.exp (-2 * ε ^ 2 / N) := by
-  simpa [trueCount, Finset.sum_boole] using
-    PMF.pi_sum_abs_sub_mean_ge (fun _ : Fin N => μ) (fun _ b => if b then (1 : ℝ) else 0)
-      (bound := 1) zero_le_one (fun _ b _ => by cases b <;> simp) hε
-
-/-- When the trials are drawn from their estimators' laws, `guessSecret` misses the secret with
-probability at most `(n * q + 1) * 2 * exp (-N * |pR - pU| ^ 2 / 8)`. -/
-theorem pi_estimatorLaw_guessSecret_ne_le {n m q : ℕ} [Fact (Nat.Prime q)] (N : ℕ)
-    (noise : PMF (ZMod q))
-    (distinguisher : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
-    (s : Fin n → ZMod q) :
-    ((PMF.pi fun o => PMF.pi fun _ : Fin N => estimatorLaw noise distinguisher s o).toOuterMeasure
-        {X | guessSecret X ≠ s}).toReal ≤
-      (n * q + 1) * (2 * Real.exp (-(N * |(realLaw noise distinguisher true).toReal -
-        (uniformLaw distinguisher true).toReal| ^ 2) / 8)) := by
-  set pR := (realLaw noise distinguisher true).toReal
-  set pU := (uniformLaw distinguisher true).toReal
-  set μ := PMF.pi fun o => PMF.pi fun _ : Fin N => estimatorLaw noise distinguisher s o
-  let p (o : Option (Fin n × ZMod q)) : ℝ := (estimatorLaw noise distinguisher s o true).toReal
-  let E (o : Option (Fin n × ZMod q)) : Set (Option (Fin n × ZMod q) → Fin N → Bool) :=
-    {X | N * |pR - pU| / 4 ≤ |(trueCount (X o) : ℝ) - N * p o|}
-  have hsub : {X | guessSecret X ≠ s} ⊆ ⋃ o ∈ Finset.univ, E o := by
-    intro X hX
-    by_contra hnot
-    simp only [Set.mem_iUnion, Finset.mem_univ, exists_const, not_exists, Set.mem_ofPred_eq,
-      not_le, E] at hnot
-    refine hX (guessSecret_eq_of_close X s (pR := pR) (pU := pU) ?_ fun j g => ?_)
-    · simpa [p, estimatorLaw] using hnot none
-    · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
-  have hE (o : Option (Fin n × ZMod q)) :
-      (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := pi_trueCount_far_le (N := N) (estimatorLaw noise distinguisher s o)
-      (ε := N * |pR - pU| / 4) (by positivity)
-    rw [← PMF.pi_map_eval
-      (fun o => PMF.pi fun _ : Fin N => estimatorLaw noise distinguisher s o) o,
-      PMF.toOuterMeasure_map_apply] at h
-    refine h.trans_eq ?_
-    congr 2
-    rcases eq_or_ne (N : ℝ) 0 with hN | hN
-    · simp [hN]
-    · field_simp; ring
-  calc (μ.toOuterMeasure {X | guessSecret X ≠ s}).toReal
-      ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal :=
-        ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _) (MeasureTheory.measure_mono hsub)
-    _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=
-        PMF.toOuterMeasure_toReal_biUnion_finset_le μ Finset.univ E
-    _ ≤ ∑ _o : Option (Fin n × ZMod q), 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) :=
-        Finset.sum_le_sum fun o _ => hE o
-    _ = _ := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_option, Fintype.card_prod,
-          Fintype.card_fin, ZMod.card, nsmul_eq_mul]
-        push_cast
-        ring
-
-/-! ### Finite-budget search procedure -/
-
-/-- Finite-budget search procedure on `searchSamples n q N m` samples (a finite step toward Regev's
-search-to-decision reduction): decode the sample, run `N` trials of every estimator on its own
-`m`-row blocks, each with the decision adversary on encoded matrices, and output a maximizing
-guessed secret. -/
-noncomputable def reduceSearchToDecision {n m q : ℕ} [Fact (Nat.Prime q)] (N : ℕ)
-    (adversary : List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) := do
-  let X ← runTrials (N := N) (fun M => adversary (encMatrix m (n + 1) q M))
-    (decodeMatrix (searchSamples n q N m) (n + 1) q word)
-  return encZModVec n q (guessSecret X)
-
-private theorem searchGame_reduceSearchToDecision {n m q : ℕ} [Fact (Nat.Prime q)]
-    (noise : PMF (ZMod q)) (adversary : List Bool → ProbComp Bool) (N : ℕ) :
-    searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecision (n := n) (m := m) (q := q) N adversary) =
-      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s =>
-        (PMF.pi fun o => PMF.pi fun _ : Fin N =>
-          estimatorLaw noise (fun M => adversary (encMatrix m (n + 1) q M)) s o).bind fun X =>
-            PMF.pure (decide (guessSecret X = s)) := by
-  simp only [searchGame, reduceSearchToDecision, decodeMatrix_encMatrix, pmf_norm,
-    EmbeddingLike.apply_eq_iff_eq]
-  refine congrArg _ (funext fun s => ?_)
-  rw [← sampleLaw_bind_runTrials]
-  simp only [sampleLaw, pmf_norm]
-
-/-- **Finite probability step toward search-to-decision for prime-modulus LWE.** From a
-decision-LWE adversary with advantage `ε` on `m` samples, `reduceSearchToDecision` recovers the
-uniform secret in `searchGame` from `(n * q + 1) * N * m` samples with probability at least
-`1 - (n * q + 1) * 2 * exp (-N * ε ^ 2 / 8)`. -/
-theorem searchToDecision {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZMod q)}
-    (adversary : List Bool → ProbComp Bool) (N : ℕ) :
-    1 - (n * q + 1) * (2 * Real.exp (-(N * (Game.advantage
-        (distinguishingGame
-          (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0) adversary)
-        (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
-          adversary) : ℝ) ^ 2) / 8)) ≤
-      Game.succProbability (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecision (n := n) (m := m) (q := q) N adversary)) := by
-  set D := fun M : Matrix (Fin m) (Fin (n + 1)) (ZMod q) => adversary (encMatrix m (n + 1) q M)
-  set B := (n * q + 1) * (2 * Real.exp (-(N * |(realLaw noise D true).toReal -
-    (uniformLaw D true).toReal| ^ 2) / 8))
-  have hB : 0 ≤ B := by positivity
-  set game := searchGame n (searchSamples n q N m) q noise
-    (reduceSearchToDecision (n := n) (m := m) (q := q) N adversary) with hgame
-  simp only [Game.coe_advantage, Game.coe_succProbability, distinguishingGame_eq_bind,
-    realEnsemble, uniformEnsemble, pmf_norm]
-  change 1 - B ≤ (game true).toReal
-  have hfalse : game false ≤ ENNReal.ofReal B := by
-    rw [hgame, searchGame_reduceSearchToDecision (m := m) noise adversary N]
-    refine PMF.bind_apply_le_on_support _ fun s _ => ?_
-    change ((PMF.pi fun o => PMF.pi fun _ : Fin N => estimatorLaw noise D s o).map
-      fun X => decide (guessSecret X = s)) false ≤ _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hB]
-    simpa only [Set.preimage, Set.mem_singleton_iff, decide_eq_false_iff_not] using
-      pi_estimatorLaw_guessSecret_ne_le N noise D s
-  linarith [PMF.toReal_false_eq_one_sub game, ENNReal.toReal_le_of_le_ofReal hB hfalse]
 
 end Cslib.Crypto.PrimeLWE

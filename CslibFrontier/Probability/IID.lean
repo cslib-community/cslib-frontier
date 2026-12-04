@@ -52,6 +52,7 @@ bounds.
   and marginals of `piFin`.
 * `Cslib.Probability.PMF.piFin_bind`, `Cslib.Probability.PMF.piFin_pair`: coordinatewise kernels
   and pairing of `piFin`.
+* `Cslib.Probability.PMF.piFin_eq_pi`: on finite types, `piFin` coincides with `PMF.pi`.
 * `Cslib.Probability.PMF.iid_map`, `Cslib.Probability.PMF.iid_bind_update`,
   `Cslib.Probability.PMF.iid_eq_pi`, `Cslib.Probability.PMF.iid_uniformOfFintype`: images,
   coordinate resampling, finite products, and uniform tuples.
@@ -246,6 +247,12 @@ theorem iid_bind_update (μ : PMF α) {k : ℕ} (j : Fin k) :
   simp_rw [hterm]
   rw [tsum_prod', tsum_eq_single w (fun v hv => by simp [hv])]
   simp only [↓reduceIte, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one, iid_apply]
+
+/-- On a finite type, independent draws form the product distribution `pi`. -/
+theorem piFin_eq_pi [Finite α] : ∀ {k : ℕ} (μ : Fin k → PMF α), piFin μ = pi μ := by
+  intro k μ
+  ext x
+  simp [piFin_apply, pi_apply]
 
 /-- On a finite type, independent draws form the product distribution `pi`. -/
 theorem iid_eq_pi [Finite α] (μ : PMF α) (k : ℕ) : iid μ k = pi (fun _ : Fin k => μ) := by

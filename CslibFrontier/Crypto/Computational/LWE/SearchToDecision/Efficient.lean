@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -26,9 +27,12 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Traverse
+import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -42,12 +46,12 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Certified search-to-decision reduction for prime-modulus LWE
 
-While `Cslib.Crypto.PrimeLWE.reduceSearchToDecision` in `SearchToDecision.lean` draws exact
-uniform elements of `ZMod q` and picks maximizing guesses via `Classical.choose` (`guessSecret`),
-this module realizes the computable, uniform strict-PPT word reduction `reduceSearchToDecisionWord`
-using approximate modular sampling (`ProbComp.sampleModNat`), polynomial-time word arithmetic on
-decoded residue matrices (`decodeZModRows`, `shiftRerandomizeRows`, `encodeNatRows`), and
-computable argmax selection (`argmaxGuess`), proving:
+Building on the semantic coordinate-shift and secret-rerandomization trial laws in
+`CslibFrontier.Crypto.Computational.LWE.SearchToDecision`, this module realizes the computable,
+uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate modular sampling
+(`ProbComp.sampleModNat`), polynomial-time word arithmetic on decoded residue matrices
+(`decodeZModRows`, `shiftRerandomizeRows`, `encodeNatRows`), and computable argmax selection
+(`argmaxGuess`), proving:
 
 * `Cslib.Crypto.PrimeLWE.isPPTOn_reduceSearchToDecisionWord` and
   `Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord`: uniform strict PPT certificates for
@@ -55,15 +59,18 @@ computable argmax selection (`argmaxGuess`), proving:
 * `Cslib.Crypto.PrimeLWE.searchToDecisionWord`: concrete finite success lower bound combining
   the Hoeffding bound with the total-variation approximation error
   `N * (m * (n + 1) + n * q * (n + m)) * (q / 2 ^ width)` from approximate `ZMod q` sampling.
-* `Cslib.Crypto.PrimeLWE.not_primeSearchLWE_of_invPoly_advantage` and
-  `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE`: asymptotic Search-to-Decision
-  reductions showing that `PrimeDecisionLWE n m q noise` follows from `PrimeSearchLWE` over
-  polynomial sample budgets when `n, m, q` are computable in unary polynomial time (#3673, #5293).
+* `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE`: an **unregistered average-case
+  search-to-decision step** after `[Regev2009]` Lemma 4.2 (p. 31), deriving `PrimeDecisionLWE`
+  from a uniform-polynomial-budget family of the novel assumption `PrimeSearchLWE` when `n, m, q`
+  are computable in unary polynomial time (#3673, #5293).
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeLWE.PrimeDecisionLWE`, `Cslib.Crypto.PrimeLWE.PrimeSearchLWE`: asymptotic
-  prime-modulus decision and search LWE assumptions.
+* `Cslib.Crypto.PrimeLWE.PrimeDecisionLWE`: asymptotic prime-modulus decision-LWE computational
+  indistinguishability notion (`ComputationallyIndistinguishable` on encoded real vs. uniform
+  ensembles).
+* `Cslib.Crypto.PrimeLWE.PrimeSearchLWE`: uniform-secret negligible-success search-LWE assumption,
+  novel to this library relative to `[Regev2009]` Section 2 (`LWE_{p,χ}`, p. 15).
 * `Cslib.Crypto.PrimeLWE.decodeZModRows`, `Cslib.Crypto.PrimeLWE.encodeNatRows`,
   `Cslib.Crypto.PrimeLWE.unflattenRows`, `Cslib.Crypto.PrimeLWE.shiftRerandomizeRows`,
   `Cslib.Crypto.PrimeLWE.argmaxGuess`: computable residue-matrix codecs and argmax selection.
@@ -72,17 +79,36 @@ computable argmax selection (`argmaxGuess`), proving:
 
 ## Main results
 
-* `Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord`: uniform strict PPT certificate.
+* `Cslib.Crypto.PrimeLWE.isPPTOn_reduceSearchToDecisionWord`,
+  `Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord`: uniform strict PPT certificates.
 * `Cslib.Crypto.PrimeLWE.searchToDecisionWord`: concrete search success bound with TV error.
-* `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE`: asymptotic Search-to-Decision for
-  prime-modulus LWE with unary polynomial-time `n, m, q`.
+* `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE`: unregistered asymptotic average-case
+  step after `[Regev2009]` Lemma 4.2 (p. 31) under `PrimeSearchLWE`.
 
-## References
+## Source-to-Lean mapping and deviations
 
 * [O. Regev, *On lattices, learning with errors, random linear codes, and cryptography*][Regev2009]
-  (May 2, 2009 author PDF), Lemma 4.2 (p. 31).
-* [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016] (February 17, 2016 author PDF),
-  Section 4.2 (p. 23).
+  (May 2, 2009 author PDF, `https://cims.nyu.edu/~regev/papers/qcrypto.pdf`), Section 2 (p. 15)
+  and Lemma 4.2 (p. 31). `primeDecisionLWE_of_primeSearchLWE` is framed as an unregistered
+  average-case step after Lemma 4.2 (no `CslibFrontierResults/` registration is claimed; the
+  worst-case search Lemma 4.2 remains open):
+  1. **Uniform secret and average-case distinguisher:** Regev's Lemma 4.2 takes an all-secret
+     distinguisher with gap exponentially close to `1` (obtained from an average-case
+     distinguisher via Lemma 4.1 on a non-negligible fraction of good secrets) and concludes a
+     worst-case solver; here `PrimeDecisionLWE` and `PrimeSearchLWE` both use a uniform secret
+     `s ← Fin (n κ) → ZMod (q κ)`, and Hoeffding amplification turns any non-negligible
+     distinguishing advantage (`¬ Negligible`) directly into `> 1 / 4` search success.
+  2. **Negligible vs. overwhelming search hardness:** `PrimeSearchLWE` requires every uniform
+     strict PPT solver to have `Negligible` success instead of failing to reach probability
+     exponentially close to `1`, making `PrimeSearchLWE` stronger than Regev's §2 definition and
+     novel to this library.
+  3. **Sample blow-up and parameter regime:** `searchSamples (n κ) (q κ) (N κ) (m κ)` uses
+     `(n κ * q κ + 1) * N κ * m κ` samples per run, under unary polynomial-time `n, m, q` with
+     `Fact (Nat.Prime (q κ))` (without restricting `q ≤ poly(n)`), assuming `PrimeSearchLWE` over
+     all unary polynomial-time sample schedules `M`.
+  4. **Approximate sampling width:** Exact `ZMod q` draws are replaced by `ProbComp.sampleModNat`
+     with unary polynomial-time bit-width schedule `width κ` so that the total-variation error
+     `N * (m * (n + 1) + n * q * (n + m)) * (q / 2 ^ width)` stays `≤ 1 / 16`.
 -/
 
 public section
@@ -102,8 +128,21 @@ def PrimeDecisionLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
   ComputationallyIndistinguishable (realEnsemble n m q noise) (uniformEnsemble n m q)
 
-/-- Asymptotic prime-modulus search LWE at sample schedule `m` ([Regev2009], Section 2, p. 15):
-every uniform strict PPT solver has negligible probability of recovering the uniform secret. -/
+/-- Asymptotic prime-modulus search LWE at sample schedule `m`, novel to this library relative to
+`[Regev2009]` Section 2 (`A_{s,χ}` and `LWE_{p,χ}`, p. 15, May 2, 2009 author PDF).
+
+Deviations from Regev's definition:
+1. Draws the secret `s` uniformly at random from `Fin (n κ) → ZMod (q κ)` instead of quantifying
+   over every `s ∈ ℤ_p^n`;
+2. Requires every solver's success probability to be `Negligible` rather than ruling out algorithms
+   succeeding with probability exponentially close to `1`;
+3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ`, arbitrary noise law
+   `noise κ`, and uniform classical strict PPT solvers (`IsPPT encBits`).
+
+As a hardness assumption it is stronger than Regev's §2 definition (it implies no efficient solver
+solves `LWE_{p,χ}` for all secrets with overwhelming probability; the converse via random
+self-reducibility and amplification is standard in lattice cryptography but not proved in this
+library). -/
 @[expose]
 def PrimeSearchLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
@@ -144,33 +183,34 @@ def shiftRerandomizeRows (n m q j g : ℕ) (block : List (List ℕ)) (s' r : Lis
     b' :: a'
 
 /-- Absolute difference between two natural acceptance counts. -/
-@[expose]
-def countDist (a b : ℕ) : ℕ :=
+private def countDist (a b : ℕ) : ℕ :=
   if a < b then b - a else a - b
 
 /-- Selection step for `argmaxGuess`. -/
-@[expose]
-def argmaxStep (par : List ℕ × ℕ) (best g : ℕ) : ℕ :=
+private def argmaxStep (par : List ℕ × ℕ) (best g : ℕ) : ℕ :=
   if countDist (par.fst.getD best 0) par.snd < countDist (par.fst.getD g 0) par.snd then g else best
 
 /-- Computably select an index `g < q` whose acceptance count in `counts` is farthest from `cU`
 (returns `0` if `q = 0`). -/
 @[expose]
 def argmaxGuess (q cU : ℕ) (counts : List ℕ) : ℕ :=
-  (List.range q).foldl (argmaxStep (counts, cU)) 0
+  (List.range q).foldl
+    (fun best g =>
+      let dBest :=
+        if counts.getD best 0 < cU then cU - counts.getD best 0 else counts.getD best 0 - cU
+      let dG := if counts.getD g 0 < cU then cU - counts.getD g 0 else counts.getD g 0 - cU
+      if dBest < dG then g else best) 0
 
 /-- One uniform comparison trial drawing `m * (n + 1)` approximate residues modulo `q` via
 `ProbComp.sampleModNat width q`. -/
-@[expose]
-noncomputable def uniformTrialWord (κ m n q width : ℕ)
+private noncomputable def uniformTrialWord (κ m n q width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) : ProbComp Bool := do
   let flat ← OracleComp.replicate (m * (n + 1)) (ProbComp.sampleModNat width q)
   adversary κ (encodeNatRows (unflattenRows m (n + 1) flat))
 
 /-- One coordinate trial for guess `g` at coordinate `j` on `block`, drawing approximate
 re-randomization vector `s'` and column shift `r` via `ProbComp.sampleModNat width q`. -/
-@[expose]
-noncomputable def coordTrialWord (κ n m q width : ℕ)
+private noncomputable def coordTrialWord (κ n m q width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (block : List (List ℕ)) (j g : ℕ) :
     ProbComp Bool := do
   let s' ← OracleComp.replicate n (ProbComp.sampleModNat width q)
@@ -179,8 +219,7 @@ noncomputable def coordTrialWord (κ n m q width : ℕ)
 
 /-- Computable search-to-decision reduction using `ProbComp.sampleModNat width q` and
 `argmaxGuess`, operating on decoded matrix rows. -/
-@[expose]
-noncomputable def reduceSearchToDecisionRows (κ n m q N width : ℕ)
+private noncomputable def reduceSearchToDecisionRows (κ n m q N width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (rows : List (List ℕ)) : ProbComp (List Bool) := do
   let cU ← OracleComp.countTrue N (uniformTrialWord κ m n q width adversary)
   let guesses ← (List.range n).mapM fun j => do
@@ -194,7 +233,6 @@ noncomputable def reduceSearchToDecisionRows (κ n m q N width : ℕ)
 
 /-- Computable search-to-decision reduction using `ProbComp.sampleModNat width q` and
 `argmaxGuess`. -/
-@[expose]
 noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) :=
   reduceSearchToDecisionRows κ n m q N width adversary (decodeZModRows q word)
@@ -337,7 +375,9 @@ private theorem foldl_argmax_le (counts : List ℕ) (cU q : ℕ) :
 private theorem poly_argmaxGuess :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => argmaxGuess p.fst.fst p.fst.snd p.snd)
       (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary := by
-  unfold argmaxGuess
+  change ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List ℕ => (List.range p.fst.fst).foldl (argmaxStep (p.snd, p.fst.snd)) 0)
+      (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary
   let encIn := encProd (encProd encUnary encUnary) (encList encUnary)
   have hdist : ComputableInPolyTime (fun p : ℕ × ℕ => countDist p.fst p.snd)
       (encProd encUnary encUnary) encUnary :=
@@ -628,41 +668,13 @@ private theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
       Nat.mod_eq_of_lt (Nat.mod_lt _ (NeZero.pos q))]
   simpa only [hleft, hright] using h
 
-private theorem closeTo_replicate {α : Type} (p₁ p₂ : ProbComp α) (ε : ℝ≥0∞)
-    (h : CloseTo (ProbComp.eval p₁) (ProbComp.eval p₂) ε) :
-    ∀ k : ℕ, CloseTo (ProbComp.eval (OracleComp.replicate k p₁))
-      (ProbComp.eval (OracleComp.replicate k p₂)) (k * ε)
-  | 0 => by simp
-  | k + 1 => by
-    have hbind := h.bind (f := fun a => (ProbComp.eval (OracleComp.replicate k p₁)).map (a :: ·))
-      (g := fun a => (ProbComp.eval (OracleComp.replicate k p₂)).map (a :: ·))
-      fun a _ => (closeTo_replicate p₁ p₂ ε h k).map (a :: ·)
-    have hmono := hbind.mono (le_of_eq (show ε + (k : ℝ≥0∞) * ε = ((k + 1 : ℕ) : ℝ≥0∞) * ε by
-      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]))
-    simpa only [OracleComp.replicate_succ, ProbComp.eval_map, ProbComp.eval_bind] using hmono
-
-private theorem closeTo_mapM {α β : Type} (p₁ p₂ : α → ProbComp β) (ε : ℝ≥0∞)
-    (h : ∀ x, CloseTo (ProbComp.eval (p₁ x)) (ProbComp.eval (p₂ x)) ε) :
-    ∀ l : List α, CloseTo (ProbComp.eval (l.mapM p₁)) (ProbComp.eval (l.mapM p₂)) (l.length * ε)
-  | [] => by simp
-  | x :: l => by
-    simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, List.length_cons]
-    have hbind := (h x).bind (f := fun y => (ProbComp.eval (l.mapM p₁)).bind fun ys =>
-        PMF.pure (y :: ys))
-      (g := fun y => (ProbComp.eval (l.mapM p₂)).bind fun ys => PMF.pure (y :: ys))
-      fun y _ => (closeTo_mapM p₁ p₂ ε h l).bind_left fun ys => PMF.pure (y :: ys)
-    refine hbind.mono ?_
-    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
-
 private theorem closeTo_uniformTrialExact_word (κ m n q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) :
     CloseTo (ProbComp.eval (uniformTrialExact κ m n q adversary))
       (ProbComp.eval (uniformTrialWord κ m n q width adversary))
       ((m * (n + 1) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
   simpa only [uniformTrialExact, uniformTrialWord, ProbComp.eval_bind] using
-    (closeTo_replicate (uniformModNat q) (ProbComp.sampleModNat width q)
-      ((q : ℝ≥0∞) / 2 ^ width) (closeTo_uniformModNat_sampleModNat width q)
-      (m * (n + 1))).bind_left _
+    ((closeTo_uniformModNat_sampleModNat width q).eval_replicate (m * (n + 1))).bind_left _
 
 private theorem closeTo_coordTrialExact_word (κ n m q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) (block : List (List ℕ)) (j g : ℕ) :
@@ -671,10 +683,8 @@ private theorem closeTo_coordTrialExact_word (κ n m q width : ℕ) [NeZero q]
       (((n + m : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)) := by
   unfold coordTrialExact coordTrialWord
   simp only [ProbComp.eval_bind]
-  have hs' := closeTo_replicate (uniformModNat q) (ProbComp.sampleModNat width q)
-    ((q : ℝ≥0∞) / 2 ^ width) (closeTo_uniformModNat_sampleModNat width q) n
-  have hr := closeTo_replicate (uniformModNat q) (ProbComp.sampleModNat width q)
-    ((q : ℝ≥0∞) / 2 ^ width) (closeTo_uniformModNat_sampleModNat width q) m
+  have hs' := (closeTo_uniformModNat_sampleModNat width q).eval_replicate n
+  have hr := (closeTo_uniformModNat_sampleModNat width q).eval_replicate m
   have hbind := hs'.bind
     (f := fun s' => (ProbComp.eval (OracleComp.replicate m (uniformModNat q))).bind fun r =>
       ProbComp.eval (adversary κ (encodeNatRows (shiftRerandomizeRows n m q j g block s' r))))
@@ -698,7 +708,7 @@ private theorem closeTo_reduceSearchToDecisionExact_word (κ n m q N width : ℕ
       ((N * (m * (n + 1)) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
     unfold OracleComp.countTrue
     simp only [ProbComp.eval_map]
-    refine (closeTo_replicate _ _ _ (closeTo_uniformTrialExact_word κ m n q width adversary) N).map
+    refine ((closeTo_uniformTrialExact_word κ m n q width adversary).eval_replicate N).map
       _ |>.mono ?_
     push_cast; ring_nf; rfl
   have htrial (rows : List (List ℕ)) (j g t : ℕ) :=
@@ -711,7 +721,7 @@ private theorem closeTo_reduceSearchToDecisionExact_word (κ n m q N width : ℕ
         ((rows.drop (((j * q + g) * N + t) * m)).take m) j g) >>= fun res => pure (res.count true)))
       ((N * (n + m) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
     simp only [ProbComp.eval_bind]
-    refine ((closeTo_mapM _ _ _ (htrial rows j g) (List.range N)).bind_left _).mono ?_
+    refine ((CloseTo.eval_mapM _ _ _ (htrial rows j g) (List.range N)).bind_left _).mono ?_
     rw [List.length_range]; push_cast; ring_nf; rfl
   have hcounts (rows : List (List ℕ)) (cU j : ℕ) : CloseTo
       (ProbComp.eval ((List.range q).mapM (fun g =>
@@ -724,7 +734,7 @@ private theorem closeTo_reduceSearchToDecisionExact_word (κ n m q N width : ℕ
           fun res => pure (res.count true)) >>= fun cs => pure (argmaxGuess q cU cs)))
       ((q * (N * (n + m)) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
     simp only [ProbComp.eval_bind]
-    refine ((closeTo_mapM _ _ _ (hres rows j) (List.range q)).bind_left _).mono ?_
+    refine ((CloseTo.eval_mapM _ _ _ (hres rows j) (List.range q)).bind_left _).mono ?_
     rw [List.length_range]; push_cast; ring_nf; rfl
   have hguesses (rows : List (List ℕ)) (cU : ℕ) : CloseTo
       (ProbComp.eval ((List.range n).mapM (fun j =>
@@ -738,7 +748,7 @@ private theorem closeTo_reduceSearchToDecisionExact_word (κ n m q N width : ℕ
             ((rows.drop (((j * q + g) * N + t) * m)).take m) j g) >>=
             fun res => pure (res.count true)) >>= fun cs => pure (argmaxGuess q cU cs))))
       ((n * (q * (N * (n + m))) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
-    refine (closeTo_mapM _ _ _ (hcounts rows cU) (List.range n)).mono ?_
+    refine (CloseTo.eval_mapM _ _ _ (hcounts rows cU) (List.range n)).mono ?_
     rw [List.length_range]; push_cast; ring_nf; rfl
   simp only [ProbComp.eval_bind]
   refine (hcU.bind (fun cU _ => (hguesses (decodeZModRows q word) cU).bind_left _)).mono ?_
@@ -922,19 +932,6 @@ private theorem encodeNatRows_unflattenRows {m n q : ℕ} [Fact (Nat.Prime q)]
   simp only [List.getElem_map, List.getElem_take, List.getElem_drop, List.getElem_ofFn]
   rfl
 
-private theorem list_map_range_sum (n : ℕ) (f : ℕ → ℕ) :
-    ((List.range n).map f).sum = ∑ c : Fin n, f c.val := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
-      List.sum_singleton, ih, Fin.sum_univ_castSucc]
-    rfl
-
-private theorem list_getD_ofFn {α : Type} {k : ℕ} (f : Fin k → α) (i : ℕ) (hi : i < k) (d : α) :
-    (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some]
-
 private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prime q)]
     (block : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) (j : Fin n) (g : ZMod q)
     (s' : Fin n → ZMod q) (r : Fin m → ZMod q) :
@@ -956,11 +953,11 @@ private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prim
           []).getD (c + 1) 0 *
           (List.ofFn fun c => (s' c).val).getD c 0).sum : ℕ) : ZMod q) =
         Matrix.mulVec (fun (r' : Fin m) (c : Fin n) => block r' c.succ) s' ⟨i, him⟩ := by
-    rw [list_map_range_sum]
+    rw [List.sum_map_range]
     simp only [Nat.cast_sum, Matrix.mulVec, dotProduct]
     refine Finset.sum_congr rfl fun c _ => ?_
-    rw [list_getD_ofFn _ i him, list_getD_ofFn _ (c.val + 1) (by omega),
-      list_getD_ofFn _ c.val c.isLt]
+    rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
+      dite_eq_left (by omega : c.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left c.isLt]
     simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
     rfl
   refine List.ext_getElem (by simp) fun c hc₁ hc₂ => ?_
@@ -970,8 +967,9 @@ private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prim
     congr 1
     rw [← ZMod.val_natCast (n := q)]
     refine congrArg ZMod.val ?_
-    rw [Nat.cast_add, Nat.cast_add, hdot, list_getD_ofFn _ i him,
-      list_getD_ofFn _ 0 (Nat.succ_pos n), list_getD_ofFn _ j.val j.isLt, list_getD_ofFn _ i him]
+    rw [Nat.cast_add, Nat.cast_add, hdot, List.getD_ofFn_eq_dite, dite_eq_left him,
+      List.getD_ofFn_eq_dite, dite_eq_left (Nat.succ_pos n), List.getD_ofFn_eq_dite,
+      dite_eq_left j.isLt, List.getD_ofFn_eq_dite, dite_eq_left him]
     push_cast
     simp only [ZMod.natCast_zmod_val, add_assoc, Fin.eta]
     rfl
@@ -981,7 +979,8 @@ private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prim
     congr 1
     by_cases hcj : c = j.val
     · simp only [hcj, beq_self_eq_true, ↓reduceIte]
-      rw [list_getD_ofFn _ i him, list_getD_ofFn _ (j.val + 1) (by omega), list_getD_ofFn _ i him,
+      rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
+        dite_eq_left (by omega : j.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left him,
         Fin.eta, ← ZMod.val_natCast (n := q)]
       refine congrArg ZMod.val ?_
       push_cast
@@ -989,7 +988,8 @@ private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prim
       rfl
     · have hfin : (⟨c, hcn⟩ : Fin n) ≠ j := fun h => hcj (congrArg Fin.val h)
       simp only [beq_iff_eq, hcj, ↓reduceIte, hfin]
-      rw [list_getD_ofFn _ i him, list_getD_ofFn _ (c + 1) (by omega), ← ZMod.val_natCast (n := q)]
+      rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
+        dite_eq_left (by omega : c + 1 < n + 1), ← ZMod.val_natCast (n := q)]
       refine congrArg ZMod.val ?_
       simp only [ZMod.natCast_zmod_val]
       rfl
@@ -1075,7 +1075,9 @@ private theorem countDist_le_argmaxGuess (q cU : ℕ) (hq : 0 < q) (counts : Lis
         · exact (not_lt.mp hlt).trans h1
         · exact h2 g hgx
   obtain ⟨_, hmax, hlt⟩ := hfold (List.range q) 0 hq (fun g hg => List.mem_range.mp hg)
-  unfold argmaxGuess
+  change (∀ g < q, countDist (counts.getD g 0) cU ≤
+      countDist (counts.getD ((List.range q).foldl (argmaxStep (counts, cU)) 0) 0) cU) ∧
+    (List.range q).foldl (argmaxStep (counts, cU)) 0 < q
   exact ⟨fun g hg => hmax g (List.mem_range.mpr hg), hlt⟩
 
 private theorem argmaxGuess_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
@@ -1121,12 +1123,6 @@ private theorem argmaxGuess_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
   have h2 := abs_sub_comm (N * pR) cR ▸ abs_sub_le (N * pR) cR (N * pU)
   linarith [abs_sub_le cR cU (N * pU)]
 
-private theorem piFin_eq_pi {α : Type} [Finite α] :
-    ∀ {k : ℕ} (μ : Fin k → PMF α), PMF.piFin μ = PMF.pi μ := by
-  intro k μ
-  ext x
-  simp [PMF.piFin_apply, PMF.pi_apply]
-
 private theorem sum_toNat_eq_trueCount {N : ℕ} (x : Fin N → Bool) :
     (∑ i : Fin N, (x i).toNat) = trueCount x := by
   unfold trueCount
@@ -1154,60 +1150,6 @@ private theorem encIntBin_map_ofFn_eq_encZModVec {n q : ℕ} [Fact (Nat.Prime q)
   · intro h
     congr 1; funext j
     simp [h j]
-
-private theorem pi_option_eq_bind {α γ : Type} [Fintype α] [Finite γ] (p : Option α → PMF γ) :
-    PMF.pi p =
-      (p none).bind fun x₀ =>
-        (PMF.pi fun a => p (some a)).map fun f o => o.elim x₀ f := by
-  classical
-  let _ := Fintype.ofFinite γ
-  ext X
-  rw [PMF.bind_apply, PMF.pi_apply, Fintype.prod_option]
-  simp only [PMF.map_apply, tsum_fintype]
-  rw [Finset.sum_eq_single (X none)]
-  · rw [Finset.sum_eq_single fun a => X (some a)]
-    · have hex : (fun o => o.elim (X none) fun a => X (some a)) = X := by
-        funext o; cases o <;> rfl
-      simp [hex, PMF.pi_apply]
-    · intro f _ hne
-      have hne' : (fun o => o.elim (X none) f) ≠ X :=
-        fun h => hne (funext fun a => congrFun h (some a))
-      simp [hne'.symm]
-    · intro hmem; exact (hmem (Finset.mem_univ _)).elim
-  · intro x₀ _ hne
-    have hzero : ∀ f : α → γ, (fun o => o.elim x₀ f) ≠ X :=
-      fun f h => hne (congrFun h none)
-    simp [fun f => (hzero f).symm]
-  · intro hmem; exact (hmem (Finset.mem_univ _)).elim
-
-private theorem eval_mapM_range_map {γ δ : Type} [Finite γ] :
-    ∀ (k : ℕ) (μ : Fin k → PMF γ) (h : ℕ → ProbComp δ) (mapf : Fin k → γ → δ),
-      (∀ i : Fin k, ProbComp.eval (h i.val) = (μ i).map (mapf i)) →
-      ProbComp.eval ((List.range k).mapM h) =
-        (PMF.pi μ).map fun X => List.ofFn fun i : Fin k => mapf i (X i)
-  | 0, _, _, _, _ => by
-      simp only [List.range_zero, List.mapM_nil, ProbComp.eval_pure, List.ofFn_zero]
-      exact (PMF.map_const _ _).symm
-  | k + 1, μ, h, mapf, hh => by
-      rw [List.range_succ_eq_map, List.mapM_cons, List.mapM_map]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-      have h0 := hh 0
-      simp only [Fin.val_zero] at h0
-      rw [h0, PMF.bind_map, Probability.PMF.pi_fin_succ_dep μ, PMF.map_bind]
-      refine congrArg _ (funext fun x₀ => ?_)
-      have ih := eval_mapM_range_map k (fun i : Fin k => μ i.succ) (fun n => h (n + 1))
-        (fun i : Fin k => mapf i.succ) (fun i : Fin k => hh i.succ)
-      have hLHS : (ProbComp.eval ((List.range k).mapM fun n => h (n + 1))).bind
-          (fun xs => PMF.pure (mapf 0 x₀ :: xs)) =
-          (PMF.pi fun i : Fin k => μ i.succ).map
-            fun X => mapf 0 x₀ :: List.ofFn fun i : Fin k => mapf i.succ (X i) := by
-        change (ProbComp.eval ((List.range k).mapM fun n => h (n + 1))).map (mapf 0 x₀ :: ·) = _
-        rw [ih, PMF.map_comp]
-        rfl
-      dsimp only [Function.comp_def]
-      rw [hLHS, PMF.map_comp]
-      congr 1; funext xs
-      simp [List.ofFn_succ]
 
 private theorem eval_reduceSearchToDecisionExact_block {n m q : ℕ} [Fact (Nat.Prime q)]
     (κ : ℕ) (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ)
@@ -1237,7 +1179,7 @@ private theorem eval_reduceSearchToDecisionExact_block {n m q : ℕ} [Fact (Nat.
         (PMF.pi fun t : Fin N =>
           ProbComp.eval (coordinateTrial D j (g.val : ZMod q)
             (indexedBlock P (some (j, (g.val : ZMod q))) t))).map List.ofFn := by
-    rw [ProbComp.eval_mapM_range, piFin_eq_pi]
+    rw [ProbComp.eval_mapM_range, Probability.PMF.piFin_eq_pi]
     congr 2; funext t
     rw [slice_decodeZModRows_encMatrix]
     have h1 := eval_coordTrialExact κ adversary (indexedBlock P (some (j, (g.val : ZMod q))) t) j
@@ -1255,12 +1197,12 @@ private theorem eval_reduceSearchToDecisionExact_block {n m q : ℕ} [Fact (Nat.
           ProbComp.eval (coordinateTrial D j (g.val : ZMod q)
             (indexedBlock P (some (j, (g.val : ZMod q))) t))).map
           (fun Xjg => List.ofFn fun g : Fin q => trueCount (Xjg g)) := by
-    refine eval_mapM_range_map q _ _ (fun _ => trueCount) fun g => ?_
+    refine ProbComp.eval_mapM_range_map q _ _ (fun _ => trueCount) fun g => ?_
     rw [ProbComp.eval_bind, htrial j g, PMF.bind_map]
     simp only [ProbComp.eval_pure, PMF.map, Function.comp_def]
     congr 2; funext x
     exact congrArg PMF.pure (list_count_ofFn_true x)
-  have hguesses := eval_mapM_range_map n
+  have hguesses := ProbComp.eval_mapM_range_map n
     (fun j : Fin n => PMF.pi fun g : Fin q => PMF.pi fun t : Fin N =>
       ProbComp.eval (coordinateTrial D j (g.val : ZMod q)
         (indexedBlock P (some (j, (g.val : ZMod q))) t)))
@@ -1320,7 +1262,7 @@ private theorem pi_option_split_eval {n m q : ℕ} [Fact (Nat.Prime q)]
           (List.ofFn fun g : Fin q => trueCount (X' (some (j, g))))).map Int.ofNat)) := by
     rw [← hreindex, PMF.bind_map]
     rfl
-  rw [hRHS, pi_option_eq_bind (fun k => K (e k)), PMF.bind_bind]
+  rw [hRHS, Probability.PMF.pi_option_eq_bind (fun k => K (e k)), PMF.bind_bind]
   refine congrArg _ (funext fun xU => ?_)
   rw [PMF.bind_map]
   have hcurry : PMF.pi (fun j : Fin n => PMF.pi fun g : Fin q =>
@@ -1432,8 +1374,10 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
   have hE (o : Option (Fin n × ZMod q)) :
       (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := pi_trueCount_far_le (N := N) (estimatorLaw noise D s o)
+    have h := Probability.PMF.iid_bool_count_far_le (N := N) (estimatorLaw noise D s o)
       (ε := N * |pR - pU| / 4) (by positivity)
+    change ((PMF.pi fun _ : Fin N => estimatorLaw noise D s o).toOuterMeasure
+      {x | N * |pR - pU| / 4 ≤ |(trueCount x : ℝ) - N * p o|}).toReal ≤ _ at h
     rw [← Probability.PMF.pi_map_eval
       (fun o => PMF.pi fun _ : Fin N => estimatorLaw noise D s o) o,
       PMF.toOuterMeasure_map_apply] at h
@@ -1519,14 +1463,7 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
   have hexact := searchToDecisionExact (n := n) (m := m) (q := q) (noise := noise) κ adversary N
   linarith [(abs_le.mp hdiff).right]
 
-private theorem unary_pow_const {α : Type} {encIn : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInPolyTime f encIn encUnary) :
-    ∀ d : ℕ, ComputableInPolyTime (fun x => f x ^ d) encIn encUnary
-  | 0 => by simpa only [pow_zero] using const (encIn := encIn) 1
-  | d + 1 => by
-      simpa only [pow_succ] using unary_mul' (unary_pow_const hf d) hf
-
-private theorem exp_mul_add_le (a b : ℝ) (_ha : 0 ≤ a) (hb : 4 ≤ b) :
+private theorem exp_mul_add_le (a b : ℝ) (hb : 4 ≤ b) :
     (a + 1) * (2 * Real.exp (-(a + b))) ≤ 2 / 5 := by
   have ha1 : (a + 1) * Real.exp (-a) ≤ 1 := by
     calc (a + 1) * Real.exp (-a) ≤ Real.exp a * Real.exp (-a) :=
@@ -1604,8 +1541,7 @@ private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Na
       linarith
     calc (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8))
         ≤ (n * q + 1 : ℝ) * (2 * Real.exp (-((n * q : ℝ) + ((κ + 4 : ℕ) : ℝ)))) := by gcongr
-      _ ≤ 2 / 5 := exp_mul_add_le (n * q) (κ + 4 : ℕ) (by positivity) (by exact_mod_cast
-          (by omega : 4 ≤ κ + 4))
+      _ ≤ 2 / 5 := exp_mul_add_le (n * q) (κ + 4 : ℕ) (by exact_mod_cast (by omega : 4 ≤ κ + 4))
   have htv := nat_tv_bound_le N (m * (n + 1) + n * q * (n + m)) q κ
   have hbound := searchToDecisionWord (n := n) (m := m) (q := q) (noise := noise) κ adversary
     N width
@@ -1614,14 +1550,14 @@ private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Na
 /-- Any uniform strict PPT decision distinguisher with non-negligible advantage yields an efficient
 uniform strict PPT search adversary violating `PrimeSearchLWE` on a unary polynomial-time
 sample schedule. -/
-theorem not_primeSearchLWE_of_invPoly_advantage (n m q : ℕ → ℕ)
+private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ)))
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encUnary)
     (adversary : ℕ → List Bool → ProbComp Bool) (hadversary : IsPPT encBool adversary)
-    (hnonneg : ¬ Negligible fun κ => Game.advantage
+    (hnonnegl : ¬ Negligible fun κ => Game.advantage
       (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
       (distinguishingGame (uniformEnsemble n m q κ) (adversary κ))) :
     ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
@@ -1631,9 +1567,9 @@ theorem not_primeSearchLWE_of_invPoly_advantage (n m q : ℕ → ℕ)
         (Game.advantage
           (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
           (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) := by
-    rw [negligible_iff_eventually_le_inv_polynomial] at hnonneg
-    push Not at hnonneg
-    exact hnonneg
+    rw [negligible_iff_eventually_le_inv_polynomial] at hnonnegl
+    push Not at hnonnegl
+    exact hnonnegl
   obtain ⟨p, hp, hpos, hfreq⟩ := hex
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   have hc_pos : 0 < c := by
@@ -1646,8 +1582,8 @@ theorem not_primeSearchLWE_of_invPoly_advantage (n m q : ℕ → ℕ)
   let M (κ : ℕ) : ℕ := searchSamples (n κ) (q κ) (N κ) (m κ)
   have hN : ComputableInPolyTime N encUnary encUnary := by
     dsimp only [N]
-    have hcpoly := unary_mul' (const c) (unary_pow_const (unary_add' id' (const 1)) d)
-    exact unary_mul' (unary_pow_const hcpoly 2)
+    have hcpoly := unary_mul' (const c) ((unary_pow d).comp (unary_add' id' (const 1)))
+    exact unary_mul' ((unary_pow 2).comp hcpoly)
       (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) id') (const 4)))
   have hwidth : ComputableInPolyTime width encUnary encUnary := by
     dsimp only [width]
@@ -1684,9 +1620,15 @@ theorem not_primeSearchLWE_of_invPoly_advantage (n m q : ℕ → ℕ)
     (by positivity : 0 < c * (κ + 1) ^ d) hinv
   linarith
 
-/-- Asymptotic search-to-decision reduction for prime-modulus LWE: if `n`, `m`, and `q` are
-computable in unary polynomial time (`q` prime) and prime search LWE holds across all unary
-polynomial-time sample schedules, then prime decision LWE holds at `(n, m, q)`. -/
+/-- Average-case search-to-decision step for prime-modulus LWE after `[Regev2009]` Lemma 4.2
+(p. 31, May 2, 2009 author PDF), under the novel uniform-secret negligible-success assumption
+`PrimeSearchLWE` (worst-case Lemma 4.2 remains open; no `CslibFrontierResults/` registration is
+claimed).
+
+When `n`, `m`, and `q` (`q` prime) are computable in unary polynomial time and `PrimeSearchLWE`
+holds across all unary polynomial-time sample schedules `M`, `PrimeDecisionLWE n m q noise` follows
+for uniform secrets `Fin (n κ) → ZMod (q κ)` by Hoeffding amplification over
+`searchSamples (n κ) (q κ) (N κ) (m κ)` samples with `ProbComp.sampleModNat` width `width κ`. -/
 theorem primeDecisionLWE_of_primeSearchLWE (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))]
     (noise : (κ : ℕ) → PMF (ZMod (q κ)))
@@ -1697,9 +1639,9 @@ theorem primeDecisionLWE_of_primeSearchLWE (n m q : ℕ → ℕ)
       PrimeSearchLWE n M q noise) :
     PrimeDecisionLWE n m q noise := by
   intro adversary hadversary
-  by_contra hnonneg
+  by_contra hnonnegl
   obtain ⟨M, hM, hnot⟩ :=
-    not_primeSearchLWE_of_invPoly_advantage n m q noise hn hm hq adversary hadversary hnonneg
+    not_primeSearchLWE_of_nonnegl_advantage n m q noise hn hm hq adversary hadversary hnonnegl
   exact hnot (hsearch M hM)
 
 end Cslib.Crypto.PrimeLWE

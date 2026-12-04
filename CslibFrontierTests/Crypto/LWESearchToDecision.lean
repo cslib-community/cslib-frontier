@@ -1,6 +1,5 @@
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-! Tests for `CslibFrontier.Crypto.Computational.LWE.SearchToDecision` and
 `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`. -/
@@ -8,6 +7,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 namespace CslibFrontierTests.Crypto.LWESearchToDecision
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeLWE
+open Turing.MultiTapeTM
+open scoped NNReal
 
 /-- Two estimators per coordinate plus the uniform one, two trials each, one row per block. -/
 example : searchSamples 1 2 2 1 = 6 := rfl
@@ -21,54 +22,6 @@ example :
   funext i c
   fin_cases i
   fin_cases c <;> decide
-
-/-- Trials where the correct guess `0` always accepts and every other estimator never does. -/
-def perfectTrials (o : Option (Fin 1 × ZMod 2)) (_ : Fin 4) : Bool :=
-  if o = some (0, 0) then true else false
-
-/-- With real acceptance `1` and uniform acceptance `0`, exact counts recover the secret. -/
-example : guessSecret perfectTrials = fun _ => 0 := by
-  have hcount (o : Option (Fin 1 × ZMod 2)) :
-      trueCount (perfectTrials o) = if o = some (0, 0) then 4 else 0 := by
-    by_cases h : o = some (0, 0) <;> simp [perfectTrials, trueCount, h]
-  refine guessSecret_eq_of_close perfectTrials _ (pR := 1) (pU := 0) ?_ ?_
-  · rw [hcount]
-    norm_num
-  · intro j g
-    rw [hcount]
-    obtain rfl : j = 0 := Subsingleton.elim _ _
-    by_cases hg : g = 0
-    · subst hg
-      norm_num
-    · have hg' : (0, g) ≠ ((0 : Fin 1), (0 : ZMod 2)) := fun h => hg (Prod.ext_iff.mp h).2
-      simp only [Option.some.injEq, hg', hg, ite_false]
-      norm_num
-
-/-- The concrete reduction specializes to any adversary and repetition count. -/
-example (adversary : List Bool → ProbComp Bool) (N : ℕ) :
-    1 - (1 * 2 + 1) * (2 * Real.exp (-(N * (Game.advantage
-        (distinguishingGame (realEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2)
-          (fun _ => PMF.uniformOfFintype (ZMod 2)) 0) adversary)
-        (distinguishingGame (uniformEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2) 0)
-          adversary) : ℝ) ^ 2) / 8)) ≤
-      Game.succProbability (searchGame 1 (searchSamples 1 2 N 3) 2
-        (PMF.uniformOfFintype (ZMod 2))
-        (reduceSearchToDecision (n := 1) (m := 3) (q := 2) N adversary)) := by
-  exact_mod_cast searchToDecision adversary N
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.searchToDecision' depends on axioms: [propext, Classical.choice,
-Quot.sound]
--/
-#guard_msgs in
-#print axioms searchToDecision
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.pi_estimatorLaw_guessSecret_ne_le' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms pi_estimatorLaw_guessSecret_ne_le
 
 /-- A positive-gap LWE distinguisher testing whether the target entry `b` is `0`
 (`bits = encMatrix 1 2 2 ![![0, 0]]` or `bits = encMatrix 1 2 2 ![![0, 1]]`). -/
@@ -167,16 +120,6 @@ theorem posGapDistinguisher_advantage :
   rw [Game.coe_advantage, posGapDistinguisher_real_accept, posGapDistinguisher_uniform_accept]
   norm_num
 
-/-- Concrete `searchToDecision` lower bound rewritten with `posGapDistinguisher`'s `1 / 4`
-distinguishing advantage. -/
-theorem searchToDecision_posGapDistinguisher (N : ℕ) :
-    1 - (1 * 2 + 1) * (2 * Real.exp (-(N * (1 / 4 : ℝ) ^ 2) / 8)) ≤
-      Game.succProbability (searchGame 1 (searchSamples 1 2 N 1) 2
-        (pure 0)
-        (reduceSearchToDecision (n := 1) (m := 1) (q := 2) N posGapDistinguisher)) := by
-  have h := searchToDecision (n := 1) (m := 1) (q := 2) (noise := pure 0) posGapDistinguisher N
-  rwa [posGapDistinguisher_advantage] at h
-
 /-! ### Tests for `SearchToDecision.Efficient` -/
 
 example : argmaxGuess 3 5 [2, 5, 1] = 2 := by decide
@@ -186,27 +129,6 @@ example : argmaxGuess 2 0 [0, 4] = 1 := by decide
 example : unflattenRows 2 2 [1, 2, 3, 4] = [[1, 2], [3, 4]] := by decide
 
 example : shiftRerandomizeRows 1 1 3 0 0 [[1, 2]] [0] [1] = [[1, 0]] := by decide
-
-/-- Uniform strict PPT certificate for unary polynomial-time schedules and `posGapDistinguisher`. -/
-theorem isPPT_reduceSearchToDecisionWord_example
-    {adversary : Distinguisher} (hadversary : IsPPT Turing.MultiTapeTM.encBool adversary) :
-    IsPPT Turing.MultiTapeTM.encBits fun κ word =>
-      reduceSearchToDecisionWord κ (κ + 1) (κ + 2) 2 (κ + 1) (κ + 4) adversary word :=
-  isPPT_reduceSearchToDecisionWord
-    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
-      (Turing.MultiTapeTM.ComputableInPolyTime.id')
-      (Turing.MultiTapeTM.ComputableInPolyTime.const 1))
-    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
-      (Turing.MultiTapeTM.ComputableInPolyTime.id')
-      (Turing.MultiTapeTM.ComputableInPolyTime.const 2))
-    (Turing.MultiTapeTM.ComputableInPolyTime.const 2)
-    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
-      (Turing.MultiTapeTM.ComputableInPolyTime.id')
-      (Turing.MultiTapeTM.ComputableInPolyTime.const 1))
-    (Turing.MultiTapeTM.ComputableInPolyTime.unary_add'
-      (Turing.MultiTapeTM.ComputableInPolyTime.id')
-      (Turing.MultiTapeTM.ComputableInPolyTime.const 4))
-    hadversary
 
 /-- Concrete TV + Hoeffding bound specialized to `posGapDistinguisher`. -/
 theorem searchToDecisionWord_posGapDistinguisher (N width : ℕ) :
@@ -218,19 +140,39 @@ theorem searchToDecisionWord_posGapDistinguisher (N width : ℕ) :
     0 (fun _ => posGapDistinguisher) N width
   rwa [posGapDistinguisher_advantage] at h
 
-/-- Asymptotic Search-to-Decision specialization. -/
-example (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : Turing.MultiTapeTM.ComputableInPolyTime n Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hm : Turing.MultiTapeTM.ComputableInPolyTime m Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hq : Turing.MultiTapeTM.ComputableInPolyTime q Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hsearch : ∀ M : ℕ → ℕ, Turing.MultiTapeTM.ComputableInPolyTime M
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary → PrimeSearchLWE n M q noise) :
-    PrimeDecisionLWE n m q noise :=
-  primeDecisionLWE_of_primeSearchLWE n m q noise hn hm hq hsearch
+/-- Nonvacuity witness for `PrimeSearchLWE`: for fixed dimension `n = 1` and modulus `q = 2`,
+guessing the constant zero secret vector succeeds with probability `1 / 2`. -/
+theorem not_primeSearchLWE_const :
+    ¬ PrimeSearchLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) := by
+  intro hsearch
+  let solver : ℕ → List Bool → ProbComp (List Bool) :=
+    fun _ _ => pure (encZModVec 1 2 (fun _ => 0))
+  have hsolver : IsPPT encBits solver :=
+    (ComputableInPolyTime.const (encIn := encProd encUnary encBits)
+      (encOut := encBits) (encZModVec 1 2 (fun _ => 0))).isPPTOn
+  have hneg := hsearch solver hsolver
+  have hsucc (κ : ℕ) :
+      Game.succProbability (searchGame 1 1 2 (PMF.pure 0) (solver κ)) = (2⁻¹ : ℝ≥0) := by
+    change ((searchGame 1 1 2 (PMF.pure 0) (solver κ)) true).toNNReal = (2⁻¹ : ℝ≥0)
+    simp only [searchGame, solver, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_const]
+    rw [← PMF.uniformOfFintype_map_equiv vec1Equiv]
+    simp only [PMF.bind_map, Function.comp_def, PMF.bind_apply, PMF.uniformOfFintype_apply,
+      PMF.pure_apply, tsum_fintype, ZMod.card]
+    rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} by decide]
+    simp only [Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1)]
+    have h0 : vec1Equiv 0 = (fun _ : Fin 1 => (0 : ZMod 2)) := rfl
+    have h1 : encZModVec 1 2 (vec1Equiv 1) ≠ encZModVec 1 2 (fun _ => 0) :=
+      (encZModVec 1 2).injective.ne fun h => by
+        have := congrFun h 0
+        contradiction
+    simp only [h0, ite_mul, one_mul, zero_mul, tsum_ite_eq, decide_true, h1.symm, decide_false,
+      Bool.true_eq_false, ↓reduceIte, mul_one, mul_zero, add_zero]
+    rw [ENNReal.toNNReal_inv, Nat.cast_ofNat, ENNReal.toNNReal_ofNat]
+  have heq : (fun κ => Game.succProbability (searchGame 1 1 2 (PMF.pure 0) (solver κ))) =
+      fun _ => (2⁻¹ : ℝ≥0) := funext hsucc
+  rw [heq] at hneg
+  exact not_negligible_const (by norm_num) hneg
 
 /--
 info: 'Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord' depends on axioms: [propext,

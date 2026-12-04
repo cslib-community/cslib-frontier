@@ -23,6 +23,7 @@ then uses `CloseTo.map`.
 * `Cslib.Probability.CloseTo.iid`: independent product distributions.
 * `Cslib.Probability.CloseTo.iid_replicate`: ideal independent draws versus repeated programs.
 * `Cslib.Probability.CloseTo.eval_replicate`: repeated probabilistic programs.
+* `Cslib.Probability.CloseTo.eval_mapM`: list traversals of pointwise `ε`-close programs.
 -/
 
 public section
@@ -55,5 +56,20 @@ theorem eval_replicate {α : Type} {prog₁ prog₂ : ProbComp α} {ε : ℝ≥0
       (ProbComp.eval (OracleComp.replicate k prog₂)) (k * ε) := by
   rw [ProbComp.eval_replicate_iid]
   exact h.iid_replicate k
+
+/-- Traversing a list `l` with two pointwise `ε`-close programs yields `(l.length * ε)`-close
+evaluation distributions. -/
+theorem eval_mapM {α β : Type} (p₁ p₂ : α → ProbComp β) (ε : ℝ≥0∞)
+    (h : ∀ x, CloseTo (ProbComp.eval (p₁ x)) (ProbComp.eval (p₂ x)) ε) :
+    ∀ l : List α, CloseTo (ProbComp.eval (l.mapM p₁)) (ProbComp.eval (l.mapM p₂)) (l.length * ε)
+  | [] => by simp
+  | x :: l => by
+    simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, List.length_cons]
+    have hbind := (h x).bind
+      (f := fun y => (ProbComp.eval (l.mapM p₁)).bind fun ys => PMF.pure (y :: ys))
+      (g := fun y => (ProbComp.eval (l.mapM p₂)).bind fun ys => PMF.pure (y :: ys))
+      fun y _ => (eval_mapM p₁ p₂ ε h l).bind_left fun ys => PMF.pure (y :: ys)
+    refine hbind.mono ?_
+    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
 end Cslib.Probability.CloseTo
