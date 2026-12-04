@@ -38,15 +38,16 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 
 ## Security scope and KPW97 / BPW03 nuances
 
-* **Malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA`)**: the original signer generates
-  `(pkO, skO)` via `schnorrSigKeyGen` and the proxy generates `(pkP, skP)` via `schnorrSigKeyGen`.
-  The forger receives the encoded bundle `(pkO, pkP, skP)` and has adaptive oracle access to a
-  delegation oracle `Delegate(w)` (channel `false`) and a shared tagged random oracle (`Hw` on
-  `proxyHwPoint`, `Hm` on `proxyHmPoint`; channel `true`). A forged `(msg, sig)` wins when it
-  passes `proxyVerifyWord` under `(pkO, pkP)` and `sig.warrant` was never delegated. Because the
-  forger holds `skP`, it can itself produce proxy signatures for every delegated warrant; security
-  is proved under `PrimeOrderGroupFamily.DiscreteLog` in `Security.lean` and covers both
-  corrupt-proxy and fresh-warrant outsider forgeries against `pkO`.
+* **Single-honest-proxy malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA`)**: the original
+  signer generates `(pkO, skO)` via `schnorrSigKeyGen` and the single proxy generates `(pkP, skP)`
+  via `schnorrSigKeyGen`. The forger receives the encoded bundle `(pkO, pkP, skP)` (no rogue-key or
+  multi-proxy choice of `pkP`) and has adaptive oracle access to a delegation oracle `Delegate(w)`
+  (channel `false`) and a shared tagged random oracle (`Hw` on `proxyHwPoint`, `Hm` on
+  `proxyHmPoint`; channel `true`). A forged `(msg, sig)` wins when it passes `proxyVerifyWord` under
+  `(pkO, pkP)` and `sig.warrant` was never delegated. Because the forger holds `skP`, it can itself
+  produce proxy signatures for every delegated warrant; security is proved under
+  `PrimeOrderGroupFamily.DiscreteLog` for a deterministic setup `PMF.pure (description n)` in
+  `Security.lean` and covers both corrupt-proxy and fresh-warrant outsider forgeries against `pkO`.
 * **Fresh-`(w, m)` outsider reuse of delegated warrants (out of scope)**: when both `O` and `P`
   are honest and delegations remain confidential (`ProxySign(w, m)` oracle only), preventing
   outsider forgeries on fresh messages under an *already delegated* `(w, K)` requires a `ProxySign`
@@ -56,7 +57,7 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
   original signer knowing `skO` (without `skP`) wins the proxy-protection game with probability `1`
   even in the random-oracle model (`originalSignerCancellationForger`, matching the algebraic attack
   noted in `CslibFrontier/Crypto/Protocols/ProxySignature.lean` and Boldyreva, Palacio, and
-  Warinschi, ACM CCS 2003).
+  Warinschi, ACM CCS 2003 / J. Cryptology 2012).
 
 ## Main definitions
 
@@ -91,11 +92,11 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 
 ## References
 
-* [M. Mambo, K. Usuda, E. Okamoto, *Proxy Signatures for Delegating Signing Operation*, ACM CCS
-  1996 / IEICE Trans. Fundamentals 1996]
-* [S. Kim, S. Park, D. Won, *Proxy Signatures, Revisited*, ICICS 1997]
-* [A. Boldyreva, A. Palacio, B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
-  Signing Rights*, ACM CCS 2003]
+* M. Mambo, K. Usuda, and E. Okamoto, *Proxy Signatures for Delegating Signing Operation*, ACM CCS
+  1996 / IEICE Trans. Fundamentals 1996.
+* S. Kim, S. Park, and D. Won, *Proxy Signatures, Revisited*, ICICS 1997.
+* A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
+  Signing Rights*, ACM CCS 2003 / J. Cryptology 2012.
 -/
 
 public section
@@ -278,44 +279,42 @@ abbrev encProxyPubKeyWordInput :
 
 /-- Deterministic word delegation from commitment coins `kBits` and challenge word `hwOut`. -/
 @[expose] def proxyDelegateCoins
-    (input : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool) :
-    WordDelegation :=
-  let (d, skO, _pkP, warrant, kBits, hwOut) := input
+    (input : F.Desc × List Bool × List Bool × List Bool × List Bool) : WordDelegation :=
+  let (d, skO, warrant, kBits, hwOut) := input
   ⟨warrant, F.toPrimeOrderGroupFamily.schnorrCommitBits (d, kBits),
     F.toPrimeOrderGroupFamily.schnorrRespondBits (d, skO, kBits, hwOut)⟩
 
 /-- `proxyDelegateCoins` agrees with `encodeDelegation` on scalar inputs. -/
 @[simp] theorem proxyDelegateCoins_encScalar (d : F.Desc) (xO k : ZMod (F.order d))
-    (pkP warrant hwOut : List Bool) :
-    F.proxyDelegateCoins (d, F.toPrimeOrderGroupFamily.encScalar d xO, pkP, warrant,
+    (warrant hwOut : List Bool) :
+    F.proxyDelegateCoins (d, F.toPrimeOrderGroupFamily.encScalar d xO, warrant,
         F.toPrimeOrderGroupFamily.encScalar d k, hwOut) =
       F.encodeDelegation d
         ⟨warrant, k • F.generator d, k + (ofBits hwOut : ZMod (F.order d)) * xO⟩ := by
   simp [proxyDelegateCoins, encodeDelegation]
 
-/-- Encoding of `(d, skO, pkP, warrant, kBits, hwOut)` for `proxyDelegateCoins`. -/
+/-- Encoding of `(d, skO, warrant, kBits, hwOut)` for `proxyDelegateCoins`. -/
 abbrev encProxyDelegateCoinsInput :
-    (F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd F.encDesc
-    (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits))))
+    (F.Desc × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
+  encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits)))
 
 /-- `proxyDelegateCoins` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyDelegateCoins :
     ComputableInPolyTime F.proxyDelegateCoins F.encProxyDelegateCoinsInput encWordDelegation := by
   let E := F.encProxyDelegateCoinsInput
   have hc : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.2.1)) E encBits :=
+      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
+        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1)) E encBits :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits.comp (by fun_prop)
   have hr : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.2.1, p.2.2.2.2.2))
+      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
+        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.1, p.2.2.2.2))
       E encBits :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits.comp (by fun_prop)
   have hp : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        (p.2.2.2.1, F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.2.1),
-          F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.2.1, p.2.2.2.2.2)))
+      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
+        (p.2.2.1, F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1),
+          F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.1, p.2.2.2.2)))
       E (encProd encBits (encProd encBits encBits)) := by fun_prop
   exact hp.of_enc_eq fun x => by simp [proxyDelegateCoins, encWordDelegation_apply]
 
@@ -343,33 +342,31 @@ abbrev encProxyDelegateCoinsInput :
 /-- Deterministic word proxy signing from delegation `del`, derived proxy secret `skProxy`,
 message nonce `rBits`, and challenge `hmOut`. -/
 @[expose] def proxySignCoins
-    (input : F.Desc × List Bool × WordDelegation × List Bool × List Bool × List Bool) :
-    WordProxySig :=
-  let (d, skProxy, del, _msg, rBits, hmOut) := input
+    (input : F.Desc × List Bool × WordDelegation × List Bool × List Bool) : WordProxySig :=
+  let (d, skProxy, del, rBits, hmOut) := input
   ⟨del.warrant, del.commitK, F.toPrimeOrderGroupFamily.schnorrCommitBits (d, rBits),
     F.toPrimeOrderGroupFamily.schnorrRespondBits (d, skProxy, rBits, hmOut)⟩
 
 /-- `proxySignCoins` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxySignCoins :
     ComputableInPolyTime F.proxySignCoins
-      (encProd F.encDesc (encProd encBits (encProd encWordDelegation
-        (encProd encBits (encProd encBits encBits)))))
+      (encProd F.encDesc (encProd encBits (encProd encWordDelegation (encProd encBits encBits))))
       encWordProxySig := by
   let E := encProd F.encDesc (encProd encBits (encProd encWordDelegation
-    (encProd encBits (encProd encBits encBits))))
+    (encProd encBits encBits)))
   have h1 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool × List Bool =>
+      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
         p.2.2.1.warrant) E encBits := by fun_prop
   have h2 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool × List Bool =>
+      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
         p.2.2.1.commitK) E encBits := by fun_prop
   have h3 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.2.1)) E encBits :=
+      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
+        F.toPrimeOrderGroupFamily.schnorrCommitBits (p.1, p.2.2.2.1)) E encBits :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits.comp (by fun_prop)
   have h4 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool × List Bool =>
-        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.2.1, p.2.2.2.2.2))
+      (fun p : F.Desc × List Bool × WordDelegation × List Bool × List Bool =>
+        F.toPrimeOrderGroupFamily.schnorrRespondBits (p.1, p.2.1, p.2.2.2.1, p.2.2.2.2))
       E encBits :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits.comp (by fun_prop)
   exact (h1.prod (h2.prod (h3.prod h4))).of_enc_eq fun x => by
@@ -377,24 +374,23 @@ message nonce `rBits`, and challenge `hmOut`. -/
 
 /-- Word delegation verification against explicit challenge `hwOut`. -/
 @[expose] def proxyVerifyDelegationWord
-    (input : F.Desc × List Bool × List Bool × WordDelegation × List Bool) : Bool :=
-  let (d, pkO, _pkP, del, hwOut) := input
+    (input : F.Desc × List Bool × WordDelegation × List Bool) : Bool :=
+  let (d, pkO, del, hwOut) := input
   F.toPrimeOrderGroupFamily.encodeSchnorrVerify d pkO del.commitK hwOut del.respSigma
 
 /-- `proxyVerifyDelegationWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyVerifyDelegationWord :
     ComputableInPolyTime F.proxyVerifyDelegationWord
-      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encWordDelegation encBits))))
-      encBool := by
+      (encProd F.encDesc (encProd encBits (encProd encWordDelegation encBits))) encBool := by
   unfold proxyVerifyDelegationWord
   exact F.toPrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify_comp
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- On a canonical original public key `pkO = F.encode d uO`, `proxyVerifyDelegationWord` accepts
 if and only if `del.commitK` is canonical and the delegation equation holds in `F.Carrier d`. -/
-theorem proxyVerifyDelegationWord_encode (d : F.Desc) (uO : F.Carrier d) (pkP : List Bool)
+theorem proxyVerifyDelegationWord_encode (d : F.Desc) (uO : F.Carrier d)
     (del : WordDelegation) (hwOut : List Bool) :
-    F.proxyVerifyDelegationWord (d, F.encode d uO, pkP, del, hwOut) = true ↔
+    F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwOut) = true ↔
       ∃ K : F.Carrier d, del.commitK = F.encode d K ∧
         (ofBits del.respSigma : ZMod (F.order d)) • F.generator d =
           K + (ofBits hwOut : ZMod (F.order d)) • uO := by
@@ -411,9 +407,8 @@ theorem proxyVerifyDelegationWord_encode (d : F.Desc) (uO : F.Carrier d) (pkP : 
 membership of `sig.commitK` via `F.isElem` so `proxyPubKeyWord` acts solely on canonical
 group encodings, and checks `sig.sigR` via `encodeSchnorrVerify`. -/
 @[expose] def proxyVerifyWord
-    (input : F.Desc × List Bool × List Bool × List Bool × WordProxySig × List Bool × List Bool) :
-    Bool :=
-  let (d, pkO, pkP, _msg, sig, hwOut, hmOut) := input
+    (input : F.Desc × List Bool × List Bool × WordProxySig × List Bool × List Bool) : Bool :=
+  let (d, pkO, pkP, sig, hwOut, hmOut) := input
   F.isElem (d, sig.commitK) &&
     F.toPrimeOrderGroupFamily.encodeSchnorrVerify d
       (F.proxyPubKeyWord (d, pkO, pkP, sig.commitK, hwOut)) sig.sigR hmOut sig.sigS
@@ -421,33 +416,33 @@ group encodings, and checks `sig.sigR` via `encodeSchnorrVerify`. -/
 /-- `proxyVerifyWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_proxyVerifyWord :
     ComputableInPolyTime F.proxyVerifyWord
-      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits
-        (encProd encWordProxySig (encProd encBits encBits))))))
+      (encProd F.encDesc (encProd encBits (encProd encBits
+        (encProd encWordProxySig (encProd encBits encBits)))))
       encBool := by
-  let E := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits
-    (encProd encWordProxySig (encProd encBits encBits)))))
+  let E := encProd F.encDesc (encProd encBits (encProd encBits
+    (encProd encWordProxySig (encProd encBits encBits))))
   have h1 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × WordProxySig × List Bool × List Bool =>
-        F.isElem (p.1, p.2.2.2.2.1.commitK)) E encBool := by fun_prop
+      (fun p : F.Desc × List Bool × List Bool × WordProxySig × List Bool × List Bool =>
+        F.isElem (p.1, p.2.2.2.1.commitK)) E encBool := by fun_prop
   have h2 : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × WordProxySig × List Bool × List Bool =>
+      (fun p : F.Desc × List Bool × List Bool × WordProxySig × List Bool × List Bool =>
         F.toPrimeOrderGroupFamily.encodeSchnorrVerify p.1
-          (F.proxyPubKeyWord (p.1, p.2.1, p.2.2.1, p.2.2.2.2.1.commitK, p.2.2.2.2.2.1))
-          p.2.2.2.2.1.sigR p.2.2.2.2.2.2 p.2.2.2.2.1.sigS) E encBool :=
+          (F.proxyPubKeyWord (p.1, p.2.1, p.2.2.1, p.2.2.2.1.commitK, p.2.2.2.2.1))
+          p.2.2.2.1.sigR p.2.2.2.2.2 p.2.2.2.1.sigS) E encBool :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify_comp
       (by fun_prop) (F.computableInPolyTime_proxyPubKeyWord.comp (by fun_prop))
       (by fun_prop) (by fun_prop) (by fun_prop)
   exact (ComputableInPolyTime.ite' h1 h2 (ComputableInPolyTime.const false)).of_enc_eq
     fun p => congrArg encBool (by
       dsimp only [proxyVerifyWord]
-      cases F.isElem (p.1, p.2.2.2.2.1.commitK) <;> rfl)
+      cases F.isElem (p.1, p.2.2.2.1.commitK) <;> rfl)
 
 /-- On canonical public keys `pkO = F.encode d uO` and `pkP = F.encode d uP`, `proxyVerifyWord`
 accepts if and only if both commitments are canonical encodings satisfying the KPW verification
 equation in `F.Carrier d`. -/
-theorem proxyVerifyWord_encode (d : F.Desc) (uO uP : F.Carrier d) (msg : List Bool)
+theorem proxyVerifyWord_encode (d : F.Desc) (uO uP : F.Carrier d)
     (sig : WordProxySig) (hwOut hmOut : List Bool) :
-    F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg, sig, hwOut, hmOut) = true ↔
+    F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig, hwOut, hmOut) = true ↔
       ∃ K R : F.Carrier d, sig.commitK = F.encode d K ∧ sig.sigR = F.encode d R ∧
         (ofBits sig.sigS : ZMod (F.order d)) • F.generator d =
           R + (ofBits hmOut : ZMod (F.order d)) •
@@ -467,17 +462,17 @@ theorem proxyVerifyWord_encode (d : F.Desc) (uO uP : F.Carrier d) (msg : List Bo
 /-- Word completeness: honest delegation followed by derived proxy signing verifies with
 `proxyVerifyWord` for any nonce scalars and challenge words. -/
 theorem proxyVerifyWord_honest (d : F.Desc) (xO xP k r : ZMod (F.order d))
-    (warrant msg hwOut hmOut : List Bool) :
+    (warrant hwOut hmOut : List Bool) :
     let pkO := F.encode d (xO • F.generator d)
     let pkP := F.encode d (xP • F.generator d)
     let del := F.proxyDelegateCoins
-      (d, F.toPrimeOrderGroupFamily.encScalar d xO, pkP, warrant,
+      (d, F.toPrimeOrderGroupFamily.encScalar d xO, warrant,
         F.toPrimeOrderGroupFamily.encScalar d k, hwOut)
     let skProxy := F.proxyDeriveSkWord (d, F.toPrimeOrderGroupFamily.encScalar d xP, del)
     let sig := F.proxySignCoins
-      (d, skProxy, del, msg, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)
-    F.proxyVerifyDelegationWord (d, pkO, pkP, del, hwOut) = true ∧
-      F.proxyVerifyWord (d, pkO, pkP, msg, sig, hwOut, hmOut) = true := by
+      (d, skProxy, del, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)
+    F.proxyVerifyDelegationWord (d, pkO, del, hwOut) = true ∧
+      F.proxyVerifyWord (d, pkO, pkP, sig, hwOut, hmOut) = true := by
   dsimp only
   rw [F.proxyDelegateCoins_encScalar, F.proxyDeriveSkWord_encScalar]
   refine ⟨?_, ?_⟩
@@ -493,7 +488,7 @@ theorem proxyVerifyWord_honest (d : F.Desc) (xO xP k r : ZMod (F.order d))
           ⟨warrant, k • F.generator d, k + (ofBits hwOut : ZMod (F.order d)) * xO⟩),
         F.encodeDelegation d
           ⟨warrant, k • F.generator d, k + (ofBits hwOut : ZMod (F.order d)) * xO⟩,
-        msg, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)).sigS : ZMod (F.order d)) =
+        F.toPrimeOrderGroupFamily.encScalar d r, hmOut)).sigS : ZMod (F.order d)) =
         r + (ofBits hmOut : ZMod (F.order d)) *
           (k + (ofBits hwOut : ZMod (F.order d)) * xO + xP) := by
       simp only [proxySignCoins, PrimeOrderGroupFamily.schnorrRespondBits,
@@ -502,18 +497,17 @@ theorem proxyVerifyWord_honest (d : F.Desc) (xO xP k r : ZMod (F.order d))
         deriveProxySk]
     rw [hs, add_smul, mul_smul, add_smul, add_smul, mul_smul]
 
-/-- Word-level cross-proxy hijacking rejection: a delegation valid for `pkP` fails
-`proxyVerifyDelegationWord` for any other proxy key `pkE` whenever `Hw` distinguishes them and
-`uO ≠ 0`. -/
+/-- Word-level delegation challenge separation: a delegation valid against challenge `hwP` fails
+`proxyVerifyDelegationWord` for any challenge `hwE` distinct from `hwP` modulo `q` when `uO ≠ 0`. -/
 theorem proxyVerifyDelegationWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d} (huO : uO ≠ 0)
-    (pkP pkE : List Bool) (del : WordDelegation) (hwP hwE : List Bool)
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, pkP, del, hwP) = true)
+    (del : WordDelegation) (hwP hwE : List Bool)
+    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwP) = true)
     (hdiff : (ofBits hwE : ZMod (F.order d)) ≠ ofBits hwP) :
-    F.proxyVerifyDelegationWord (d, F.encode d uO, pkE, del, hwE) = false := by
+    F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwE) = false := by
   by_contra hbad
   rw [Bool.not_eq_false] at hbad
-  obtain ⟨K₁, hK₁, h₁⟩ := (F.proxyVerifyDelegationWord_encode d uO pkP del hwP).mp hdel
-  obtain ⟨K₂, hK₂, h₂⟩ := (F.proxyVerifyDelegationWord_encode d uO pkE del hwE).mp hbad
+  obtain ⟨K₁, hK₁, h₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwP).mp hdel
+  obtain ⟨K₂, hK₂, h₂⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwE).mp hbad
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   subst hK
   have hsub : ((ofBits hwE : ZMod (F.order d)) - ofBits hwP) • uO = 0 := by
@@ -523,26 +517,24 @@ theorem proxyVerifyDelegationWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d
   · exact hdiff (sub_eq_zero.mp hc)
   · exact huO hu
 
-/-- Word-level cross-proxy hijacking rejection for signatures: naively signing `del` (valid for
-`uP`) under `skE` (`pkE = xE • g`) fails `proxyVerifyWord` under `(uO, uE)` whenever `Hw`
-distinguishes `pkP` from `pkE`, `uO ≠ 0`, and `hmOut` is nonzero modulo `q`. -/
+/-- Word-level cross-proxy hijacking rejection for signatures: naively signing `del` (valid against
+`hwP`) under `skE` (`pkE = xE • g`) fails `proxyVerifyWord` under `(uO, xE • g)` whenever `hwE`
+differs from `hwP` modulo `q`, `uO ≠ 0`, and `hmOut` is nonzero modulo `q`. -/
 theorem proxyVerifyWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d} (huO : uO ≠ 0)
-    (uP : F.Carrier d) (xE r : ZMod (F.order d)) (del : WordDelegation)
-    (msg hwP hwE hmOut : List Bool)
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, F.encode d uP, del, hwP) = true)
+    (xE r : ZMod (F.order d)) (del : WordDelegation) (hwP hwE hmOut : List Bool)
+    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwP) = true)
     (hdiff : (ofBits hwE : ZMod (F.order d)) ≠ ofBits hwP)
     (hm : (ofBits hmOut : ZMod (F.order d)) ≠ 0) :
     let skProxyE := F.proxyDeriveSkWord (d, F.toPrimeOrderGroupFamily.encScalar d xE, del)
     let sigE := F.proxySignCoins
-      (d, skProxyE, del, msg, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)
-    F.proxyVerifyWord (d, F.encode d uO, F.encode d (xE • F.generator d), msg, sigE, hwE, hmOut) =
+      (d, skProxyE, del, F.toPrimeOrderGroupFamily.encScalar d r, hmOut)
+    F.proxyVerifyWord (d, F.encode d uO, F.encode d (xE • F.generator d), sigE, hwE, hmOut) =
       false := by
   by_contra hbad
   rw [Bool.not_eq_false] at hbad
-  obtain ⟨K₁, hK₁, h₁⟩ :=
-    (F.proxyVerifyDelegationWord_encode d uO (F.encode d uP) del hwP).mp hdel
+  obtain ⟨K₁, hK₁, h₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwP).mp hdel
   obtain ⟨K₂, R₂, hK₂, hR₂, h₂⟩ :=
-    (F.proxyVerifyWord_encode d uO (xE • F.generator d) msg _ hwE hmOut).mp hbad
+    (F.proxyVerifyWord_encode d uO (xE • F.generator d) _ hwE hmOut).mp hbad
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   have hR : r • F.generator d = R₂ := F.encode_injective d (by simpa [proxySignCoins] using hR₂)
   subst hK hR
@@ -550,7 +542,7 @@ theorem proxyVerifyWord_hijack_eq_false (d : F.Desc) {uO : F.Carrier d} (huO : u
       ZMod (F.order d)) = (ofBits del.respSigma : ZMod (F.order d)) + xE := by
     simp [proxyDeriveSkWord, PrimeOrderGroupFamily.encScalar]
   have hs : (ofBits (F.proxySignCoins (d, F.proxyDeriveSkWord
-      (d, F.toPrimeOrderGroupFamily.encScalar d xE, del), del, msg,
+      (d, F.toPrimeOrderGroupFamily.encScalar d xE, del), del,
       F.toPrimeOrderGroupFamily.encScalar d r, hmOut)).sigS : ZMod (F.order d)) =
       r + (ofBits hmOut : ZMod (F.order d)) * ((ofBits del.respSigma : ZMod (F.order d)) + xE) := by
     simp only [proxySignCoins, PrimeOrderGroupFamily.schnorrRespondBits,
@@ -598,16 +590,16 @@ sharing `(K, uP)` at distinct `Hw` challenges `(c₁, c₂)`. -/
 
 /-- Two accepting `proxyVerifyDelegationWord` delegations with the same `commitK` and distinct
 `Hw` challenges extract `skO` satisfying `skO • g = uO`. -/
-theorem proxyExtractOriginalSk_smul_eq (d : F.Desc) {uO : F.Carrier d} {pkP : List Bool}
+theorem proxyExtractOriginalSk_smul_eq (d : F.Desc) {uO : F.Carrier d}
     {del₁ del₂ : WordDelegation} {c₁ c₂ : List Bool}
     (hc : (ofBits c₁ : ZMod (F.order d)) ≠ ofBits c₂)
     (hk : del₁.commitK = del₂.commitK)
-    (h₁ : F.proxyVerifyDelegationWord (d, F.encode d uO, pkP, del₁, c₁) = true)
-    (h₂ : F.proxyVerifyDelegationWord (d, F.encode d uO, pkP, del₂, c₂) = true) :
+    (h₁ : F.proxyVerifyDelegationWord (d, F.encode d uO, del₁, c₁) = true)
+    (h₂ : F.proxyVerifyDelegationWord (d, F.encode d uO, del₂, c₂) = true) :
     (ofBits (F.proxyExtractOriginalSk d c₁ del₁.respSigma c₂ del₂.respSigma) :
         ZMod (F.order d)) • F.generator d = uO := by
-  obtain ⟨K₁, hK₁, heq₁⟩ := (F.proxyVerifyDelegationWord_encode d uO pkP del₁ c₁).mp h₁
-  obtain ⟨K₂, hK₂, heq₂⟩ := (F.proxyVerifyDelegationWord_encode d uO pkP del₂ c₂).mp h₂
+  obtain ⟨K₁, hK₁, heq₁⟩ := (F.proxyVerifyDelegationWord_encode d uO del₁ c₁).mp h₁
+  obtain ⟨K₂, hK₂, heq₂⟩ := (F.proxyVerifyDelegationWord_encode d uO del₂ c₂).mp h₂
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans (hk.trans hK₂))
   subst hK
   simp only [proxyExtractOriginalSk, ofBits_bits, PrimeOrderGroupFamily.extractNat_cast hc]
@@ -639,22 +631,19 @@ theorem proxyExtractOriginalSk_smul_eq (d : F.Desc) {uO : F.Carrier d} {pkP : Li
 distinct `Hm` challenges together with a valid delegation `del` recovers `uP`. -/
 theorem proxyExtractSignerSk_smul_eq (d : F.Desc) {uO uP : F.Carrier d}
     {del : WordDelegation} {hwOut : List Bool}
-    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, F.encode d uP, del, hwOut) = true)
-    {msg₁ msg₂ e₁ e₂ : List Bool} {sig₁ sig₂ : WordProxySig}
+    (hdel : F.proxyVerifyDelegationWord (d, F.encode d uO, del, hwOut) = true)
+    {e₁ e₂ : List Bool} {sig₁ sig₂ : WordProxySig}
     (he : (ofBits e₁ : ZMod (F.order d)) ≠ ofBits e₂)
     (hdw : sig₁.warrant = del.warrant) (hdk : sig₁.commitK = del.commitK)
     (hw : sig₁.warrant = sig₂.warrant) (hk : sig₁.commitK = sig₂.commitK)
     (hr : sig₁.sigR = sig₂.sigR)
-    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg₁, sig₁, hwOut, e₁) = true)
-    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg₂, sig₂, hwOut, e₂) = true) :
+    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig₁, hwOut, e₁) = true)
+    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig₂, hwOut, e₂) = true) :
     (ofBits (F.proxyExtractSignerSk d del e₁ sig₁.sigS e₂ sig₂.sigS) :
         ZMod (F.order d)) • F.generator d = uP := by
-  obtain ⟨Kd, hKd, hd_eq⟩ :=
-    (F.proxyVerifyDelegationWord_encode d uO (F.encode d uP) del hwOut).mp hdel
-  obtain ⟨K₁, R₁, hK₁, hR₁, hp₁⟩ :=
-    (F.proxyVerifyWord_encode d uO uP msg₁ sig₁ hwOut e₁).mp h₁
-  obtain ⟨K₂, R₂, hK₂, hR₂, hp₂⟩ :=
-    (F.proxyVerifyWord_encode d uO uP msg₂ sig₂ hwOut e₂).mp h₂
+  obtain ⟨Kd, hKd, hd_eq⟩ := (F.proxyVerifyDelegationWord_encode d uO del hwOut).mp hdel
+  obtain ⟨K₁, R₁, hK₁, hR₁, hp₁⟩ := (F.proxyVerifyWord_encode d uO uP sig₁ hwOut e₁).mp h₁
+  obtain ⟨K₂, R₂, hK₂, hR₂, hp₂⟩ := (F.proxyVerifyWord_encode d uO uP sig₂ hwOut e₂).mp h₂
   have hKd1 : Kd = K₁ := F.encode_injective d (hKd.symm.trans (hdk.symm.trans hK₁))
   have hK12 : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans (hk.trans hK₂))
   have hR12 : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans (hr.trans hR₂))
@@ -698,7 +687,7 @@ samples `k ← sampleExp n d`, queries `proxyHwPoint (warrant, pkP, K)` for `Hw`
   let kBits := (k % F.order d).bits
   let commitK := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, kBits)
   let hwOut ← List.take m <$> ProbOracleComp.query ((), proxyHwPoint (warrant, pkP, commitK))
-  return encWordDelegation (F.proxyDelegateCoins (d, skO, pkP, warrant, kBits, hwOut))
+  return encWordDelegation (F.proxyDelegateCoins (d, skO, warrant, kBits, hwOut))
 
 /-- `proxyDelegateROM` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_proxyDelegateROM :
@@ -718,7 +707,7 @@ theorem isOraclePPTOn_proxyDelegateROM :
   let sigR := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, rBits)
   let hmOut ← List.take m <$>
     ProbOracleComp.query ((), proxyHmPoint (del.warrant, del.commitK, msg, sigR))
-  return encWordProxySig (F.proxySignCoins (d, skProxy, del, msg, rBits, hmOut))
+  return encWordProxySig (F.proxySignCoins (d, skProxy, del, rBits, hmOut))
 
 /-- `proxySignROM` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_proxySignROM :
@@ -737,7 +726,7 @@ and invokes `proxyVerifyWord`. -/
     ProbOracleComp.query ((), proxyHwPoint (sig.warrant, pkP, sig.commitK))
   let hmOut ← List.take m <$>
     ProbOracleComp.query ((), proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
-  return F.proxyVerifyWord (d, pkO, pkP, msg, sig, hwOut, hmOut)
+  return F.proxyVerifyWord (d, pkO, pkP, sig, hwOut, hmOut)
 
 /-- Encoding of `(d, m, pkO, pkP, msg, sigWord)` for `proxyVerifyROM`. -/
 abbrev encProxyVerifyROMInput :
@@ -753,25 +742,25 @@ theorem isOraclePPTOn_proxyVerifyROM :
   ppt [DecodablePrimeOrderGroupFamily.proxyVerifyROM]
 
 @[simp] private theorem proxyDelegateCoins_warrant (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (skO pkP warrant kBits hwOut : List Bool) :
-    (F.proxyDelegateCoins (d, skO, pkP, warrant, kBits, hwOut)).warrant = warrant := rfl
+    (d : F.Desc) (skO warrant kBits hwOut : List Bool) :
+    (F.proxyDelegateCoins (d, skO, warrant, kBits, hwOut)).warrant = warrant := rfl
 
 @[simp] private theorem proxyDelegateCoins_commitK (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (skO pkP warrant kBits hwOut : List Bool) :
-    (F.proxyDelegateCoins (d, skO, pkP, warrant, kBits, hwOut)).commitK =
+    (d : F.Desc) (skO warrant kBits hwOut : List Bool) :
+    (F.proxyDelegateCoins (d, skO, warrant, kBits, hwOut)).commitK =
       F.toPrimeOrderGroupFamily.schnorrCommitBits (d, kBits) := rfl
 
 @[simp] private theorem proxySignCoins_warrant (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (msg rBits hmOut : List Bool) :
-    (F.proxySignCoins (d, skProxy, del, msg, rBits, hmOut)).warrant = del.warrant := rfl
+    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (rBits hmOut : List Bool) :
+    (F.proxySignCoins (d, skProxy, del, rBits, hmOut)).warrant = del.warrant := rfl
 
 @[simp] private theorem proxySignCoins_commitK (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (msg rBits hmOut : List Bool) :
-    (F.proxySignCoins (d, skProxy, del, msg, rBits, hmOut)).commitK = del.commitK := rfl
+    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (rBits hmOut : List Bool) :
+    (F.proxySignCoins (d, skProxy, del, rBits, hmOut)).commitK = del.commitK := rfl
 
 @[simp] private theorem proxySignCoins_sigR (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (msg rBits hmOut : List Bool) :
-    (F.proxySignCoins (d, skProxy, del, msg, rBits, hmOut)).sigR =
+    (d : F.Desc) (skProxy : List Bool) (del : WordDelegation) (rBits hmOut : List Bool) :
+    (F.proxySignCoins (d, skProxy, del, rBits, hmOut)).sigR =
       F.toPrimeOrderGroupFamily.schnorrCommitBits (d, rBits) := rfl
 
 /-- Native ROM completeness: for any scalars `xO, xP`, warrant, and message, running
@@ -816,10 +805,10 @@ theorem eval_proxyVerifyROM_honest_eq_one (n : ℕ) (d : F.Desc) (m : ℕ)
       let z₂ ← (oracle (BitString m) (proxyHmPoint (warrant,
         F.toPrimeOrderGroupFamily.schnorrCommitBits (d, (k % F.order d).bits), msg,
         F.toPrimeOrderGroupFamily.schnorrCommitBits (d, (r % F.order d).bits)))).run z₁.2
-      let del := F.proxyDelegateCoins (d, skO, pkP, warrant, (k % F.order d).bits,
+      let del := F.proxyDelegateCoins (d, skO, warrant, (k % F.order d).bits,
         List.take m (List.ofFn x.1))
-      return F.proxyVerifyWord (d, pkO, pkP, msg,
-        F.proxySignCoins (d, F.proxyDeriveSkWord (d, skP, del), del, msg,
+      return F.proxyVerifyWord (d, pkO, pkP,
+        F.proxySignCoins (d, F.proxyDeriveSkWord (d, skP, del), del,
           (r % F.order d).bits, List.take m (List.ofFn y.1)),
         List.take m (List.ofFn z₁.1), List.take m (List.ofFn z₂.1))) = PMF.pure true by
     simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, id_eq, PMF.pure_apply,
@@ -841,7 +830,7 @@ theorem eval_proxyVerifyROM_honest_eq_one (n : ℕ) (d : F.Desc) (m : ℕ)
       F.toPrimeOrderGroupFamily.encScalar d (r : ZMod (F.order d)) := by
     simp [PrimeOrderGroupFamily.encScalar, ZMod.val_natCast]
   rw [hk, hr]
-  exact congrArg PMF.pure (F.proxyVerifyWord_honest d xO xP k r warrant msg _ _).2
+  exact congrArg PMF.pure (F.proxyVerifyWord_honest d xO xP k r warrant _ _).2
 
 /-! ### Malicious-proxy warrant EUF-CMA schemes and games -/
 
@@ -915,14 +904,14 @@ theorem closeTo_proxyWarrantNativeKeyGen (n : ℕ) (d : F.Desc) :
     let commitK := F.toPrimeOrderGroupFamily.schnorrCommitBits
       (d, F.toPrimeOrderGroupFamily.encScalar d k)
     (fun c => encWordDelegation (F.proxyDelegateCoins
-      (d, sk.1, sk.2, warrant, F.toPrimeOrderGroupFamily.encScalar d k, List.ofFn c))) <$>
+      (d, sk.1, warrant, F.toPrimeOrderGroupFamily.encScalar d k, List.ofFn c))) <$>
       OracleComp.query (proxyHwPoint (warrant, sk.2, commitK))
   verify keysWord msg sigWord := do
     let keys := decodeProxyWarrantKeys.decode keysWord
     let sig := decodeWordProxySig.decode sigWord
     let cW ← OracleComp.query (proxyHwPoint (sig.warrant, keys.pkP, sig.commitK))
     let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
-    return F.proxyVerifyWord (d, keys.pkO, keys.pkP, msg, sig, List.ofFn cW, List.ofFn eM)
+    return F.proxyVerifyWord (d, keys.pkO, keys.pkP, sig, List.ofFn cW, List.ofFn eM)
 
 /-- The native warrant-unforgeability proxy signature ROM scheme at security parameter `n`, group
 description `d`, and challenge width `m`, using `schnorrSigKeyGen` and `sampleExp`. -/
@@ -1010,7 +999,7 @@ theorem typedProxyWarrantEufCmaGame_eq_worldGame {PK SK : Type} {m : ℕ}
     let cW ← OracleComp.query (proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK))
     let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
     return F.proxyVerifyWord
-      (d, F.encode d uO, F.encode d uP, msg, sig, List.ofFn cW, List.ofFn eM)
+      (d, F.encode d uO, F.encode d uP, sig, List.ofFn cW, List.ofFn eM)
 
 /-- Wrap a native word forger into an explicit-coin typed forger on `(uO, uP, xP)`. -/
 @[expose] def proxyWarrantDecodedForger (d : F.Desc) {m : ℕ}
@@ -1234,9 +1223,9 @@ passes `proxyVerifyROM`. -/
   return verified.1
 
 /-- Explicit KPW97 rogue-original-signer cancellation attack (`ProxySignature.lean`,
-Boldyreva, Palacio, and Warinschi, ACM CCS 2003): decodes `(pkO, skO, pkP)`, sets
-`commitK = 0 - pkP` so `+ pkP` cancels out of `proxyPubKeyWord`, then answers `Hw(w, pkP, commitK)`
-with `skForge = c * skO` and signs with `sigR = 0`, never using `skP`. -/
+Boldyreva, Palacio, and Warinschi, ACM CCS 2003 / J. Cryptology 2012): decodes `(pkO, skO, pkP)`,
+sets `commitK = 0 - pkP` so `+ pkP` cancels out of `proxyPubKeyWord`, then answers
+`Hw(w, pkP, commitK)` with `skForge = c * skO` and signs with `sigR = 0`, never using `skP`. -/
 @[expose] noncomputable def originalSignerCancellationForger (d : F.Desc) (m : ℕ)
     (keysWord : List Bool) : WordOracleComp Bool (List Bool × List Bool) := do
   let (_, skO, pkP) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode keysWord
@@ -1333,7 +1322,7 @@ theorem succProbability_originalSignerCancellation_eq_one (d : F.Desc) (m n : �
   rw [hzero, hneg, ht1, ht2, F.smul_encode, F.smul_encode]
   have hverify : F.proxyVerifyWord
       (d, F.encode d ((kO : ZMod (F.order d)) • F.generator d),
-        F.encode d ((kP : ZMod (F.order d)) • F.generator d), [],
+        F.encode d ((kP : ZMod (F.order d)) • F.generator d),
         ⟨[], F.encode d (-(kP : ZMod (F.order d)) • F.generator d), F.encode d 0,
           F.toPrimeOrderGroupFamily.schnorrRespondBits (d,
             F.toPrimeOrderGroupFamily.schnorrRespondBits (d, (kO % F.order d).bits, [],

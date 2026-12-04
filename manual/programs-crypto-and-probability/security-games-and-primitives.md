@@ -3645,9 +3645,9 @@ function with one-bit chaining values and eight-bit blocks.
 
 For warrant-based Schnorr proxy signatures in the random-oracle model (following warrant-based
 delegation of Mambo–Usuda–Okamoto 1996, the Kim–Park–Won 1997 construction, and the malicious-proxy
-security framing of Boldyreva–Palacio–Warinschi 2012, instantiated over Schnorr
-signatures and general/multiple-forking ROM analyses [Schnorr1991], [PointchevalStern2000],
-[BellareNeven2006]), import
+security framing of Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012, instantiated
+for a single honest proxy `(pkO, pkP)` over Schnorr signatures and general/multiple-forking ROM
+analyses of Schnorr 1991, Pointcheval–Stern 2000, and Bellare–Neven 2006), import
 [`ProxySignature/Scheme.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean),
 [`ProxySignature/ForkPass.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/ForkPass.lean),
 and [`ProxySignature/Security.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Security.lean),

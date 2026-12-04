@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
+module
+-- upstream: local-only (test)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.ProxySignature.Scheme
 import CslibFrontier.Crypto.Computational.ProxySignature.ForkPass
 import CslibFrontier.Crypto.Computational.ProxySignature.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
@@ -32,6 +37,8 @@ Exercises the public theorems and explicit reductions of
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97` and
   `succProbability_originalSignerCancellation_eq_one` (winning with probability `1`).
 -/
+
+set_option linter.privateModule false
 
 noncomputable section
 
@@ -82,9 +89,9 @@ example (d : schnorrDecodableGroups.Desc)
   ⟨decodeWordDelegation.decode_enc _, decodeWordProxySig.decode_enc _⟩
 
 -- Non-canonical group word `Nat.bits 32` is rejected cleanly by `proxyVerifyWord`.
-example (pkO pkP msg : List Bool) (hwOut hmOut : List Bool) :
+example (pkO pkP : List Bool) (hwOut hmOut : List Bool) :
     schnorrDecodableGroups.proxyVerifyWord
-      (d23, pkO, pkP, msg, ⟨[true], Nat.bits 32, Nat.bits 9, Nat.bits 5⟩, hwOut, hmOut) =
+      (d23, pkO, pkP, ⟨[true], Nat.bits 32, Nat.bits 9, Nat.bits 5⟩, hwOut, hmOut) =
     false := by
   have hf : schnorrDecodableGroups.isElem (d23, Nat.bits 32) = false := by
     rw [schnorrDecodableGroups_isElem]

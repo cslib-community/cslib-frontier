@@ -43,11 +43,12 @@ import Mathlib.Algebra.Order.Chebyshev
 /-!
 # Warrant-Based Proxy Signature Security under Discrete Logarithm in the ROM
 
-This module proves asymptotic warrant EUF-CMA security
+This module proves asymptotic single-honest-proxy malicious-proxy warrant EUF-CMA security
 (`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme`)
 for the word-level Kim–Park–Won (ICICS 1997) Schnorr proxy signature scheme
 (`Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantNativeROMScheme`) in the random oracle
-model under the discrete logarithm assumption (`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`).
+model under the discrete logarithm assumption (`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`) for
+fixed honestly generated `(pkO, pkP)` and deterministic group setups `PMF.pure (description n)`.
 
 ## Reduction architecture
 
@@ -82,12 +83,15 @@ The reduction partitions winning executions by query order:
 
 ## Scope
 
-This covers existential unforgeability under chosen-message attacks (`ProxyWarrantEUFCMA`) against
-an adversary holding the proxy signer's secret key `xP` in the random oracle model following
+This covers single-honest-proxy existential unforgeability under chosen-message attacks
+(`ProxyWarrantEUFCMA`) for fixed honestly generated `(pkO, pkP)` against an adversary holding the
+proxy signer's secret key `xP` in the random oracle model (without rogue-key/multi-proxy `pkP`
+choice, and for deterministic `PMF.pure (description n)` setups), following
 Mambo–Usuda–Okamoto (ACM CCS 1996), Kim–Park–Won (ICICS 1997), and
-Boldyreva–Palacio–Warinschi (ACM CCS 2003); see [PointchevalStern2000], [BellareNeven2006], and
-[Schnorr1991] for the forking-lemma techniques. Non-repudiation / proxy protection for the original
-signer (`not_proxyProtected_kpw97`) is disproved in `ProxySignature.Scheme`.
+Boldyreva–Palacio–Warinschi (ACM CCS 2003 / J. Cryptology 2012); see [PointchevalStern2000],
+[BellareNeven2006], and [Schnorr1991] for the forking-lemma techniques. Non-repudiation / proxy
+protection for the original signer (`not_proxyProtected_kpw97`) is disproved in
+`ProxySignature.Scheme`.
 
 ## References
 
@@ -142,19 +146,19 @@ private theorem zmod_ofBits_ne_zero {d : F.Desc} {m : ℕ} (hm : 2 ^ m ≤ F.ord
   simpa only [ofBits_listOfFn_false m, Nat.cast_zero] using F.zmod_ofBits_ne hm he
 
 private theorem extractE1_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
-    {uO uP : F.Carrier d} {msg w kWord rWord s₁ s₂ : List Bool}
+    {uO uP : F.Carrier d} {w kWord rWord s₁ s₂ : List Bool}
     {cW₁ cW₂ eM : BitString m} (hcW : cW₁ ≠ cW₂) (heM : eM ≠ fun _ => false)
-    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg,
+    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
       ⟨w, kWord, rWord, s₁⟩, List.ofFn cW₁, List.ofFn eM) = true)
-    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg,
+    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
       ⟨w, kWord, rWord, s₂⟩, List.ofFn cW₂, List.ofFn eM) = true) :
     (ofBits (F.proxyExtractOriginalSk d
       (ofBits (List.ofFn eM) * ofBits (List.ofFn cW₁)).bits s₁
       (ofBits (List.ofFn eM) * ofBits (List.ofFn cW₂)).bits s₂) :
       ZMod (F.order d)) • F.generator d = uO := by
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  rcases (F.proxyVerifyWord_encode d uO uP msg _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
-  rcases (F.proxyVerifyWord_encode d uO uP msg _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
+  rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
+  rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   have hR : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans hR₂)
   subst hK; subst hR
@@ -181,19 +185,19 @@ private theorem extractE1_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order
   rw [hcast, mul_smul, hdiff, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
 
 private theorem extractInner_smul_eq (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
-    {uO uP : F.Carrier d} {msg w kWord rWord s₁ s₂ : List Bool}
+    {uO uP : F.Carrier d} {w kWord rWord s₁ s₂ : List Bool}
     {cW eM₁ eM₂ : BitString m} (heM : eM₁ ≠ eM₂)
-    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg,
+    (h₁ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
       ⟨w, kWord, rWord, s₁⟩, List.ofFn cW, List.ofFn eM₁) = true)
-    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg,
+    (h₂ : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
       ⟨w, kWord, rWord, s₂⟩, List.ofFn cW, List.ofFn eM₂) = true) :
     ∃ K : F.Carrier d, F.encode d K = kWord ∧
       (ofBits (F.proxyExtractOriginalSk d (List.ofFn eM₁) s₁ (List.ofFn eM₂) s₂) :
         ZMod (F.order d)) • F.generator d =
         K + (ofBits (List.ofFn cW) : ZMod (F.order d)) • uO + uP := by
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  rcases (F.proxyVerifyWord_encode d uO uP msg _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
-  rcases (F.proxyVerifyWord_encode d uO uP msg _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
+  rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₁ with ⟨K₁, R₁, hK₁, hR₁, hs₁⟩
+  rcases (F.proxyVerifyWord_encode d uO uP _ _ _).1 h₂ with ⟨K₂, R₂, hK₂, hR₂, hs₂⟩
   have hK : K₁ = K₂ := F.encode_injective d (hK₁.symm.trans hK₂)
   have hR : R₁ = R₂ := F.encode_injective d (hR₁.symm.trans hR₂)
   subst hK; subst hR
@@ -1339,7 +1343,6 @@ private theorem extractE1_of_runs (d : F.Desc) {m k : ℕ} {Control : Type}
   have hmR := proxyHmPoint.injective (Option.some.inj (hqM₁.symm.trans (hqMeq.trans hqM₂)))
   have hw_eq : run₁.1.warrant = run₂.1.warrant := (Prod.mk.inj hwK).1
   have hK_eq : run₁.1.commitK = run₂.1.commitK := (Prod.mk.inj (Prod.mk.inj hwK).2).2
-  have hmsg_eq : run₁.1.msg = run₂.1.msg := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj hmR).2).2).1
   have hR_eq : run₁.1.sigR = run₂.1.sigR := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj hmR).2).2).2
   have hcW1_eq : run₁.1.chalW = ans₁ j := by
     simp only [run₁, ← hcW₁, List.getD_eq_getElem?_getD, List.getElem?_ofFn, j.isLt, ↓reduceDIte,
@@ -1358,11 +1361,11 @@ private theorem extractE1_of_runs (d : F.Desc) {m k : ℕ} {Control : Type}
       (List.ofFn ans₁').drop ((proxyForkOutWords (B + 2) run₁).tagW - 1) =
       List.ofFn (Probability.Forking.splice j ans₁ ans₁') := by
     rw [htag, ← Probability.Forking.ofFn_splice]
-  have hv₂' : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, run₁.1.msg,
+  have hv₂' : F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
       ⟨run₁.1.warrant, run₁.1.commitK, run₁.1.sigR, run₂.1.sigS⟩,
       List.ofFn run₂.1.chalW, List.ofFn run₁.1.chalM) = true := by
-    dsimp only [run₁, run₂] at hw_eq hK_eq hmsg_eq hR_eq hcMeq ⊢
-    rw [hw_eq, hK_eq, hmsg_eq, hR_eq, hcMeq]
+    dsimp only [run₁, run₂] at hw_eq hK_eq hR_eq hcMeq ⊢
+    rw [hw_eq, hK_eq, hR_eq, hcMeq]
     exact hv₂
   change (ofBits (F.proxyExtractOriginalSk d (ofBits (proxyForkOutWords (B + 2) run₁).chalM *
       ofBits (proxyForkOutWords (B + 2) run₁).chalW).bits (proxyForkOutWords (B + 2) run₁).sigS
@@ -1882,10 +1885,10 @@ private theorem patchRuns_field_eqs (d : F.Desc) {m k : ℕ} {Control : Type}
       fullB.1.won = true → fullB.1.posW = some gW.val → fullB.1.posM = some iM →
       fullA.2[gW.val]? = some (proxyHwPoint (fullA.1.warrant, F.encode d uP, fullA.1.commitK)) ∧
       fullA.1.chalW = t ∧ fullA.1.chalM = r j ∧ fullB.1.chalM = r' j ∧
-      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, fullA.1.msg,
+      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
         ⟨fullA.1.warrant, fullA.1.commitK, fullA.1.sigR, fullA.1.sigS⟩,
         List.ofFn t, List.ofFn (r j)) = true ∧
-      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, fullA.1.msg,
+      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
         ⟨fullA.1.warrant, fullA.1.commitK, fullA.1.sigR, fullB.1.sigS⟩,
         List.ofFn t, List.ofFn (r' j)) = true := by
   intro B A fullA fullB iM hwA hWA hMA hiMq hwB hWB hMB
@@ -1911,7 +1914,6 @@ private theorem patchRuns_field_eqs (d : F.Desc) {m k : ℕ} {Control : Type}
   have hw_eq : fullA.1.warrant = fullB.1.warrant := (Prod.mk.inj hwK).1
   have hK_eq : fullA.1.commitK = fullB.1.commitK := (Prod.mk.inj (Prod.mk.inj hwK).2).2
   have hmR₂ := (Prod.mk.inj (Prod.mk.inj hmR).2).2
-  have hmsg_eq : fullA.1.msg = fullB.1.msg := (Prod.mk.inj hmR₂).1
   have hR_eq : fullA.1.sigR = fullB.1.sigR := (Prod.mk.inj hmR₂).2
   have hcWA_eq : fullA.1.chalW = t := by
     dsimp only [fullA] at hcWA ⊢
@@ -1937,8 +1939,8 @@ private theorem patchRuns_field_eqs (d : F.Desc) {m k : ℕ} {Control : Type}
   refine ⟨hqWA, hcWA_eq, hcMA_eq, hcMB_eq, ?_, ?_⟩
   · dsimp only [fullA] at hcWA_eq hcMA_eq hvA ⊢
     rw [hcWA_eq, hcMA_eq] at hvA; exact hvA
-  · dsimp only [fullA, fullB] at hw_eq hK_eq hmsg_eq hR_eq hcWB_eq hcMB_eq hvB ⊢
-    rw [hcWB_eq, hcMB_eq, ← hw_eq, ← hK_eq, ← hmsg_eq, ← hR_eq] at hvB; exact hvB
+  · dsimp only [fullA, fullB] at hw_eq hK_eq hR_eq hcWB_eq hcMB_eq hvB ⊢
+    rw [hcWB_eq, hcMB_eq, ← hw_eq, ← hK_eq, ← hR_eq] at hvB; exact hvB
 
 private theorem extractInner_of_patchRuns (d : F.Desc) {m k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
@@ -3058,16 +3060,17 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Schnorr-based warrant-certified proxy signatures are EUF-CMA secure against malicious
-proxy signers in the random-oracle model under the discrete-logarithm assumption**
+/-- **Schnorr-based warrant-certified proxy signatures are EUF-CMA secure against a single
+malicious proxy signer in the random-oracle model under the discrete-logarithm assumption**
 (Kim–Park–Won KPW97 warrant proxy signatures; Mambo–Usuda–Okamoto 1996;
-Boldyreva–Palacio–Warinschi 2012; [PointchevalStern2000];
-[BellareNeven2006]; [Schnorr1991]). Fix a group family `description` with polynomial-length
-descriptions and a poly-time challenge width `width` satisfying `2 ^ width n ≤ F.order
-(description n)` and negligible `1 / 2 ^ width n`. If discrete logarithms are hard for `fun n =>
-PMF.pure (description n)`, then `proxyWarrantNativeROMScheme` satisfies `ProxyWarrantEUFCMA`:
-every uniform oracle-PPT forger holding `(pkO, pkP, skP)` with adaptive `Delegate` and shared
-random-oracle access wins `wordProxyWarrantEufCmaGame` with negligible probability.
+Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012; [PointchevalStern2000];
+[BellareNeven2006]; [Schnorr1991]). Fix a deterministic group family `fun n => PMF.pure
+(description n)` with polynomial-length descriptions and a poly-time challenge width `width`
+satisfying `2 ^ width n ≤ F.order (description n)` and negligible `1 / 2 ^ width n`. Under
+`F.DiscreteLog (fun n => PMF.pure (description n))`, `proxyWarrantNativeROMScheme` satisfies
+`ProxyWarrantEUFCMA`: for fixed honestly generated `(pkO, pkP)`, every uniform oracle-PPT forger
+holding `(pkO, pkP, skP)` (without rogue-key/multi-proxy `pkP` choice) with adaptive `Delegate`
+and shared random-oracle access wins `wordProxyWarrantEufCmaGame` with negligible probability.
 
 Proof summary: `succProbability_wordProxyWarrantEufCmaGame_le` builds the uniform PPT
 two-fork discrete-logarithm extractor `proxyForkingAdversary`, whose negligible `discreteLogGame`

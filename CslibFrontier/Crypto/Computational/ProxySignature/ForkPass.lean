@@ -379,7 +379,7 @@ sig.commitK, msg, sig.sigR)` sequentially, returning validated tags `(tagW, tagM
     (state.table.find? (fun entry => entry.point == ptM)).elim
       (answers.getD count₁ [], count₁ + 1, count₁ + 1)
       fun entry => (entry.challenge, entry.tag, count₁)
-  let won := F.proxyVerifyWord (d, pkO, pkP, msg, sig, cW, eM) && !state.log.contains sig.warrant
+  let won := F.proxyVerifyWord (d, pkO, pkP, sig, cW, eM) && !state.log.contains sig.warrant
   let valid (t : ℕ) :=
     won && decide (0 < t) && decide (t ≤ answers.length) && decide (t ≤ count₂)
   ⟨if valid tagW then tagW else 0, if valid tagM then tagM else 0, cW, eM, sig.sigS⟩
@@ -501,10 +501,10 @@ private theorem computableInPolyTime_proxyFinishLookupM :
 
 private def proxyFinishFrom
     (p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ))) : ProxyForkOut :=
-  let ((d, pkO, pkP, answers), ((msg, sigWord), state)) := p.1
+  let ((d, pkO, pkP, answers), ((_, sigWord), state)) := p.1
   let ((cW, tagW, _), (eM, tagM, count₂)) := p.2
   let sig := decodeWordProxySig.decode sigWord
-  let won := F.proxyVerifyWord (d, pkO, pkP, msg, sig, cW, eM) && !state.log.contains sig.warrant
+  let won := F.proxyVerifyWord (d, pkO, pkP, sig, cW, eM) && !state.log.contains sig.warrant
   ⟨if won && decide (0 < tagW) && decide (tagW ≤ answers.length) && decide (tagW ≤ count₂)
     then tagW else 0,
     if won && decide (0 < tagM) && decide (tagM ≤ answers.length) && decide (tagM ≤ count₂)
@@ -530,14 +530,14 @@ private theorem computableInPolyTime_proxyForkFinish_proj :
       (encProd encBits (encProd encUnary encUnary)))
   have harg : ComputableInPolyTime
       (fun p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ)) =>
-        (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1, p.1.2.1.1, decodeWordProxySig.decode p.1.2.1.2,
+        (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1, decodeWordProxySig.decode p.1.2.1.2,
           p.2.1.1, p.2.2.1)) encP
-      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits
-        (encProd encWordProxySig (encProd encBits encBits)))))) := by
+      (encProd F.encDesc (encProd encBits (encProd encBits
+        (encProd encWordProxySig (encProd encBits encBits))))) := by
     fun_prop
   have hv : ComputableInPolyTime
       (fun p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ)) =>
-        F.proxyVerifyWord (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1, p.1.2.1.1,
+        F.proxyVerifyWord (p.1.1.1, p.1.1.2.1, p.1.1.2.2.1,
           decodeWordProxySig.decode p.1.2.1.2, p.2.1.1, p.2.2.1)) encP encBool :=
     F.computableInPolyTime_proxyVerifyWord.comp harg
   have hfrom : ComputableInPolyTime (proxyFinishFrom F) encP encProxyForkOut := by
@@ -638,7 +638,7 @@ recording both query indices and resolved challenges. -/
     match st.table.lookup ptM with
     | some entry => pure (entry.1, entry.2)
     | none => (fun c => (c, some count₁)) <$> OracleComp.query ptM
-  let won := F.proxyVerifyWord (d, pkO, pkP, msg, sig, List.ofFn cW, List.ofFn eM) &&
+  let won := F.proxyVerifyWord (d, pkO, pkP, sig, List.ofFn cW, List.ofFn eM) &&
     !st.log.contains sig.warrant
   return ⟨won, posW, posM, sig.warrant, msg, sig.commitK, cW, sig.sigR, eM, sig.sigS⟩
 
@@ -1159,7 +1159,7 @@ private theorem typedProxyFinish_extract (d : F.Desc) {m : ℕ} (default : BitSt
       qs[iW]? = some (proxyHwPoint (out.warrant, F.encode d uP, out.commitK)) ∧
       qs[iM]? = some (proxyHmPoint (out.warrant, out.commitK, out.msg, out.sigR)) ∧
       answers.getD iW default = out.chalW ∧ answers.getD iM default = out.chalM ∧
-      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, out.msg,
+      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
         ⟨out.warrant, out.commitK, out.sigR, out.sigS⟩,
         List.ofFn out.chalW, List.ofFn out.chalM) = true := by
   obtain ⟨hresolveW, hresolveM⟩ :=
@@ -1234,7 +1234,7 @@ theorem runWithAnswers_typedProxyProgram (d : F.Desc) {m : ℕ} (default : BitSt
       qs[iM]? = some (proxyHmPoint (out.warrant, out.commitK, out.msg, out.sigR)) ∧
       answers.getD iW default = out.chalW ∧
       answers.getD iM default = out.chalM ∧
-      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, out.msg,
+      F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
         ⟨out.warrant, out.commitK, out.sigR, out.sigS⟩,
         List.ofFn out.chalW, List.ofFn out.chalM) = true := by
   have hinv := runWithAnswers_run_interpret_invariant default
@@ -1330,7 +1330,7 @@ private noncomputable def proxyWordVerifyFinish (d : F.Desc) (uO uP : F.Carrier 
     let sig := decodeWordProxySig.decode cand.1.2
     let cW ← OracleComp.query (proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK))
     let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, cand.1.1, sig.sigR))
-    return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, cand.1.1, sig,
+    return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig,
       List.ofFn cW, List.ofFn eM))).run cand.2.1).map fun r =>
     r.1 && !cand.2.2.contains (decodeWordProxySig.decode cand.1.2).warrant
 
@@ -1349,7 +1349,7 @@ private theorem interp_typedProxyFinish_none (d : F.Desc) (uO uP : F.Carrier d) 
           let sig := decodeWordProxySig.decode sigWord
           let cW ← OracleComp.query (proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK))
           let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
-          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg, sig,
+          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig,
             List.ofFn cW, List.ofFn eM))).run
         (st.table.map fun e => (e.1, e.2.1))).map
           fun r => r.1 && !st.log.contains (decodeWordProxySig.decode sigWord).warrant := by
@@ -1400,7 +1400,7 @@ private theorem interp_typedProxyFinish_some (d : F.Desc) (uO uP : F.Carrier d) 
           let sig := decodeWordProxySig.decode sigWord
           let cW ← OracleComp.query (proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK))
           let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
-          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg, sig,
+          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig,
             List.ofFn cW, List.ofFn eM))).run
         (st.table.map fun e => (e.1, e.2.1))).map
           fun r => r.1 && !st.log.contains (decodeWordProxySig.decode sigWord).warrant := by
@@ -1430,7 +1430,7 @@ private theorem interp_typedProxyFinish (d : F.Desc) (uO uP : F.Carrier d) (m : 
           let sig := decodeWordProxySig.decode sigWord
           let cW ← OracleComp.query (proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK))
           let eM ← OracleComp.query (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
-          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, msg, sig,
+          return F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig,
             List.ofFn cW, List.ofFn eM))).run
         (st.table.map fun e => (e.1, e.2.1))).map
           fun r => r.1 && !st.log.contains (decodeWordProxySig.decode sigWord).warrant := by
