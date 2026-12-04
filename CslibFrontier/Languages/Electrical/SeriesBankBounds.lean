@@ -60,7 +60,8 @@ of a check grows linearly with the number of groups and the number of pieces.
 
 ## Main results
 
-* `Cslib.Electrical.quadNonnegOn_spec`, `Cslib.Electrical.exists_mem_of_piecesCover`.
+* `Cslib.Electrical.quadNonnegOn_spec`, `Cslib.Electrical.exists_mem_of_piecesCover`,
+  `Cslib.Electrical.re_le_norm_of_mul`.
 * `Cslib.Electrical.ImmittanceBounds.Holds.le_re_mul_inv`: the projected lower bound of the
   reciprocal of a value satisfying the bounds.
 * `Cslib.Electrical.SeriesBank.norm_inv_admittance_le`: the composed impedance bound of the bank.
@@ -181,6 +182,19 @@ theorem Holds.le_re_mul_inv {E : ImmittanceBounds} {z : ℂ} (hz : E.Holds z) {c
 
 end ImmittanceBounds
 
+/-- **A projection is at most the modulus**: `Re (c z) ≤ ‖z‖` for a rational direction
+`c = c_r + c_i i` with `|c| ≤ 1`. -/
+theorem re_le_norm_of_mul {cr ci : ℚ} (hc : cr * cr + ci * ci ≤ 1) (z : ℂ) :
+    ((⟨cr, ci⟩ : ℂ) * z).re ≤ ‖z‖ := by
+  have hc' : ‖(⟨cr, ci⟩ : ℂ)‖ ≤ 1 := by
+    have : ‖(⟨cr, ci⟩ : ℂ)‖ ^ 2 ≤ 1 := by
+      rw [Complex.sq_norm, Complex.normSq_mk]; exact_mod_cast hc
+    nlinarith [norm_nonneg (⟨cr, ci⟩ : ℂ)]
+  calc ((⟨cr, ci⟩ : ℂ) * z).re ≤ ‖(⟨cr, ci⟩ : ℂ) * z‖ := re_le_norm _
+    _ = ‖(⟨cr, ci⟩ : ℂ)‖ * ‖z‖ := norm_mul _ _
+    _ ≤ 1 * ‖z‖ := mul_le_mul_of_nonneg_right hc' (norm_nonneg z)
+    _ = ‖z‖ := one_mul _
+
 /-! ### Pieces covering an interval -/
 
 /-- **Pieces cover `[a, b]`**, for pieces with rational ends `lo p ≤ hi p`: the first starts at
@@ -269,18 +283,6 @@ by `projInvOk` on the closed-form impedance bounds of its box on the piece, and
 is accepted. -/
 @[expose] def bandCheck (M : SeriesBank) (γ lo hi : ℚ) (ps : List Piece) : Bool :=
   decide (0 < γ) && piecesCover Piece.lo Piece.hi ps lo hi && ps.all (M.pieceOk γ)
-
-/-- `‖c z‖ ≤ ‖z‖` for `|c| ≤ 1`, and `Re w ≤ ‖w‖`. -/
-private theorem re_le_norm_of_mul {cr ci : ℚ} (hc : cr * cr + ci * ci ≤ 1) (z : ℂ) :
-    ((⟨cr, ci⟩ : ℂ) * z).re ≤ ‖z‖ := by
-  have hc' : ‖(⟨cr, ci⟩ : ℂ)‖ ≤ 1 := by
-    have : ‖(⟨cr, ci⟩ : ℂ)‖ ^ 2 ≤ 1 := by
-      rw [Complex.sq_norm, Complex.normSq_mk]; exact_mod_cast hc
-    nlinarith [norm_nonneg (⟨cr, ci⟩ : ℂ)]
-  calc ((⟨cr, ci⟩ : ℂ) * z).re ≤ ‖(⟨cr, ci⟩ : ℂ) * z‖ := re_le_norm _
-    _ = ‖(⟨cr, ci⟩ : ℂ)‖ * ‖z‖ := norm_mul _ _
-    _ ≤ 1 * ‖z‖ := mul_le_mul_of_nonneg_right hc' (norm_nonneg z)
-    _ = ‖z‖ := one_mul _
 
 /-- **The projection of the bank on one piece**: if `projInvOk` accepts the piece's bounds, then
 at every `ω > 0` of the piece and every element value of the boxes,

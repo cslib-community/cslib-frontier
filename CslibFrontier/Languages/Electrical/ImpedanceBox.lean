@@ -321,16 +321,6 @@ private theorem re_mul_D (g : ℚ) (cr ci : ℝ) (z zc : ℂ) :
     ratCast_im]
   ring
 
-/-- `Re (c w) ≤ ‖w‖` for `|c| ≤ 1`. -/
-private theorem re_le_norm_of_mul {cr ci : ℚ} (hc : cr * cr + ci * ci ≤ 1) (w : ℂ) :
-    ((⟨cr, ci⟩ : ℂ) * w).re ≤ ‖w‖ := by
-  have hc' : ‖(⟨cr, ci⟩ : ℂ)‖ ≤ 1 := by
-    rw [← sq_le_one_iff₀ (norm_nonneg _), Complex.sq_norm, Complex.normSq_mk]
-    exact_mod_cast (by nlinarith : cr * cr + ci * ci ≤ 1)
-  calc ((⟨cr, ci⟩ : ℂ) * w).re ≤ ‖(⟨cr, ci⟩ : ℂ) * w‖ := re_le_norm _
-    _ = ‖(⟨cr, ci⟩ : ℂ)‖ * ‖w‖ := norm_mul _ _
-    _ ≤ ‖w‖ := mul_le_of_le_one_left (norm_nonneg _) hc'
-
 /-- **The attenuation of an L-section at one frequency**: if `‖zc‖ ≤ H`, `0 ≤ γ`, `|c| ≤ 1` and
 `H ≤ γ Re (c D)` with `D = zc + z (1 + g zc)`, then `‖v_out‖ ≤ γ ‖v_in‖`. -/
 theorem LSection.norm_le {z zc : ℂ} {g : ℚ} {vin vout ic : ℂ} (h : LSection z zc g vin vout ic)
