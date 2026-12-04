@@ -11,18 +11,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Prot
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT and Reply-Bound Certificates for the UC Symmetric AE Simulator
@@ -64,8 +58,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open ComputableInPolyTime (fst snd const id' ite ite_decide bool_and' optionSome
-  optionElimWithInput sumInl sumInr sumElim sumElimSnd sumElimWithInput)
+open ComputableInPolyTime (sumInl sumInr)
 
 attribute [local fun_prop] computable_decryptChecked
 
@@ -155,350 +148,201 @@ private abbrev SimCall : Type :=
 private noncomputable abbrev encSimCall : SimCall ↪ List Bool :=
   encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net aeRealNetPort).Channel) encBits
 
-@[local fun_prop] private theorem fp_simCall_param :
-    ComputableInPolyTime (fun x : SimCall => x.1) encSimCall (encPPTParam 2) := fst _ _
-@[local fun_prop] private theorem fp_simCall_req :
-    ComputableInPolyTime (fun x : SimCall => x.2.1.2) encSimCall encBits := by
-  unfold encSimCall encHandlerCall; polytime
-@[local fun_prop] private theorem fp_simCall_key :
-    ComputableInPolyTime (fun x : SimCall => x.2.2) encSimCall encBits := by
-  unfold encSimCall encHandlerCall; polytime
-@[local fun_prop] private theorem fp_corrupted_nonempty :
-    ComputableInPolyTime (fun p : PPTParam 2 => decide p.corrupted.Nonempty)
-      (encPPTParam 2) encBool :=
-  (ComputableInPolyTime.of_finite fun C : Finset (Fin 2) => decide C.Nonempty).comp (by polytime)
+private noncomputable abbrev encAESimCtx : (PPTParam 2 × List Bool) ↪ List Bool :=
+  encProd (encPPTParam 2) encBits
 
-@[local fun_prop] private theorem fp_idealQuery_inl :
-    ComputableInPolyTime (fun pi => aeIdealNetPort.query (Sum.inl pi))
-      aePartyPort.query encBits :=
-  (sumInl aePartyPort.query encAEBackQ).of_enc_eq fun _ => rfl
-@[local fun_prop] private theorem fp_idealQuery_deliverSend :
-    ComputableInPolyTime (fun c => aeIdealNetPort.query (Sum.inr (.deliverSend c)))
-      encBits encBits :=
-  ((sumInr aePartyPort.query _).comp ((sumInr encUnit _).comp (sumInl encBits _))).of_enc_eq
-    fun _ => rfl
-@[local fun_prop] private theorem fp_idealQuery_deliverRecv :
-    ComputableInPolyTime
-      (fun p : List Bool × Option (List Bool) => aeIdealNetPort.query (.inr (.deliverRecv p.1 p.2)))
-      (encProd encBits (encSilentOption encBits)) encBits :=
-  ((sumInr aePartyPort.query _).comp ((sumInr encUnit _).comp (sumInr encBits _))).of_enc_eq
-    fun _ => rfl
-@[local fun_prop] private theorem fp_realReply_inl :
-    ComputableInPolyTime (fun o => aeRealNetPort.reply (Sum.inl o)) aePartyPort.reply encBits :=
-  (sumInl aePartyPort.reply (encSilentOption encBits)).of_enc_eq fun _ => rfl
-@[local fun_prop] private theorem fp_realReply_inr :
-    ComputableInPolyTime (fun r => aeRealNetPort.reply (Sum.inr r))
-      (encSilentOption encBits) encBits :=
-  (sumInr aePartyPort.reply (encSilentOption encBits)).of_enc_eq fun _ => rfl
+private abbrev encAEOut : (RoutedNetR AEOutput AENetR × List Bool) ↪ List Bool :=
+  encProd aeRealNetPort.reply encBits
 
-private def simNetTag : RoutedNetQ 2 AEInput AENetQ → Fin 4
-  | .inl _ => 0 | .inr .deliverSend => 1 | .inr (.deliverRecv _) => 2 | .inr .getKey => 3
-private def simPartyArg : RoutedNetQ 2 AEInput AENetQ → Fin 2 × AEInput
-  | .inl pi => pi | .inr _ => (0, .poll)
-private def simRecvArg : RoutedNetQ 2 AEInput AENetQ → List Bool
-  | .inr (.deliverRecv c) => c | _ => []
+private abbrev aeStep (E : SymmetricCipher) (keyBound : ℕ → ℕ)
+    (x : PPTParam 2 × List Bool) (q : RoutedNetQ 2 AEInput AENetQ) :
+    WordOracleComp Unit (RoutedNetR AEOutput AENetR × List Bool) :=
+  ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) x.1.replyBound
+    (((aeSimOf E keyBound x.1.secParam x.1.corrupted).handle q).run x.2)
 
-@[local fun_prop] private theorem fp_simNetTag :
-    ComputableInPolyTime simNetTag aeRealNetPort.query (encFinite (Fin 4)) :=
-  (sumElim (const (0 : Fin 4))
-    ((sumElim (const (1 : Fin 4)) (sumElim (const (2 : Fin 4)) (const (3 : Fin 4)))).comp
-      (show ComputableInPolyTime aeNetQEquiv encAENetQ _ from
-        ComputableInPolyTime.of_eq fun _ => rfl))).of_enc_eq
-    fun q => by rcases q with _ | (_ | _ | _) <;> rfl
-@[local fun_prop] private theorem fp_simPartyArg :
-    ComputableInPolyTime simPartyArg aeRealNetPort.query aePartyPort.query :=
-  (sumElim id' (const (0, .poll))).of_enc_eq fun q => by cases q <;> rfl
-@[local fun_prop] private theorem fp_simRecvArg :
-    ComputableInPolyTime simRecvArg aeRealNetPort.query encBits :=
-  (sumElim (const [])
-    ((sumElim (const []) (sumElim id' (const []))).comp
-      (show ComputableInPolyTime aeNetQEquiv encAENetQ _ from
-        ComputableInPolyTime.of_eq fun _ => rfl))).of_enc_eq
-    fun q => by rcases q with _ | (_ | _ | _) <;> rfl
-
-private def extractBackPending (κ : ℕ) : AEBackPending → Option (List Bool)
-  | .leakage len => if len == κ then some (List.replicate κ false) else none
-  | .plaintext m => if m.length == κ then some m else none
-
-private def simExtractPending (κ : ℕ) (w : List Bool) : Option (List Bool) :=
-  match aeIdealNetPort.replyDecoder.decode w with
-  | Sum.inr (.pendingSend (some bp)) => extractBackPending κ bp
+private def aePendingMsg (κ : ℕ) : RoutedNetR AEOutput AEBackR → Option (List Bool)
+  | .inr (.pendingSend (some (.leakage len))) =>
+    if len == κ then some (List.replicate κ false) else none
+  | .inr (.pendingSend (some (.plaintext m))) =>
+    if m.length == κ then some m else none
   | _ => none
 
-private theorem computable_extractBackPending :
-    ComputableInPolyTime (fun p : ℕ × AEBackPending => extractBackPending p.1 p.2)
-      (encProd encUnary encAEBackPending) (encSilentOption encBits) := by
-  have hL : ComputableInPolyTime
-      (fun p : ℕ × ℕ => if p.2 == p.1 then some (List.replicate p.1 false) else none)
-      (encProd encUnary encUnary) (encSilentOption encBits) :=
-    ite (ComputableInPolyTime.unary_beq (by polytime) (by polytime))
-      ((optionSome encBits).comp ((ComputableInPolyTime.bitsReplicate false).comp (by polytime)))
-      (const none)
-  have hR : ComputableInPolyTime
-      (fun p : ℕ × List Bool => if p.2.length == p.1 then some p.2 else none)
-      (encProd encUnary encBits) (encSilentOption encBits) :=
-    ite (ComputableInPolyTime.unary_beq (by polytime) (by polytime)) (by polytime) (const none)
-  exact ((sumElimSnd (left := fun κ len => if len == κ then some (List.replicate κ false) else none)
-      (right := fun κ m => if m.length == κ then some m else none) hL hR).comp
-    ((fst _ _).prod ((show ComputableInPolyTime aeBackPendingEquiv encAEBackPending
-      (encSum encUnary encBits) from ComputableInPolyTime.of_eq fun _ => rfl).comp
-        (snd _ _)))).of_enc_eq fun ⟨_, bp⟩ => by
-      cases bp <;> rfl
-
-@[local fun_prop] private theorem computable_simExtractPending :
-    ComputableInPolyTime (fun p : ℕ × List Bool => simExtractPending p.1 p.2)
-      (encProd encUnary encBits) (encSilentOption encBits) := by
-  have hOpt : ComputableInPolyTime
-      (fun p : ℕ × Option AEBackPending => p.2.elim none (extractBackPending p.1))
-      (encProd encUnary (encSilentOption encAEBackPending)) (encSilentOption encBits) :=
-    optionElimWithInput (snd _ _) (const none)
-      (computable_extractBackPending.comp (by polytime : ComputableInPolyTime
-        (fun q : (ℕ × Option AEBackPending) × AEBackPending => (q.1.1, q.2))
-        (encProd (encProd encUnary (encSilentOption encAEBackPending)) encAEBackPending)
-        (encProd encUnary encAEBackPending)))
+private theorem computable_aePendingMsg :
+    ComputableInPolyTime (fun z : ℕ × RoutedNetR AEOutput AEBackR => aePendingMsg z.1 z.2)
+      (encProd encUnary aeIdealNetPort.reply) (encSilentOption encBits) := by
+  have hRep := ComputableInPolyTime.bitsReplicate false
+  have hBackP : ComputableInPolyTime aeBackPendingEquiv encAEBackPending
+      (encSum encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
+  have hBackR : ComputableInPolyTime aeBackREquiv aeBackPort.reply
+      (encSum (encSilentOption encAEBackPending) encUnit) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   have hBR : ComputableInPolyTime
-      (fun p : ℕ × AEBackR =>
-        match p.2 with | .pendingSend po => po.elim none (extractBackPending p.1) | .ack => none)
-      (encProd encUnary encAEBackR) (encSilentOption encBits) :=
-    ((sumElimSnd (left := fun κ (po : Option AEBackPending) =>
-        po.elim none (extractBackPending κ))
-      (right := fun (_ : ℕ) (_ : Unit) => (none : Option (List Bool)))
-      hOpt (const none)).comp
-      ((fst _ _).prod ((show ComputableInPolyTime aeBackREquiv encAEBackR
-        (encSum (encSilentOption encAEBackPending) encUnit) from
-          ComputableInPolyTime.of_eq fun _ => rfl).comp (snd _ _)))).of_enc_eq fun ⟨_, br⟩ => by
-        cases br <;> rfl
-  exact ((sumElimSnd
-      (left := fun (_ : ℕ) (_ : Option AEOutput) => (none : Option (List Bool)))
-      (right := fun κ (br : AEBackR) =>
-        match br with | .pendingSend po => po.elim none (extractBackPending κ) | .ack => none)
-      (const none) hBR).comp
-    ((fst _ _).prod (aeIdealNetPort.replyDecoder.computableInPolyTime.comp (snd _ _)))).of_enc_eq
-    fun ⟨_, w⟩ => by
-      dsimp only [simExtractPending, Function.comp_def]
-      cases aeIdealNetPort.replyDecoder.decode w with
-      | inl _ => rfl
-      | inr br => cases br with
-        | ack => rfl | pendingSend po => cases po <;> rfl
+      (fun z : ℕ × AEBackR => match aeBackREquiv z.2 with
+        | .inl po => po.elim none fun bp => match aeBackPendingEquiv bp with
+          | .inl len => if len == z.1 then some (List.replicate z.1 false) else none
+          | .inr m => if m.length == z.1 then some m else none
+        | .inr () => none)
+      (encProd encUnary aeBackPort.reply) (encSilentOption encBits) := by
+    realize_ppt
+  have hBR' : ComputableInPolyTime (fun z : ℕ × AEBackR => aePendingMsg z.1 (.inr z.2))
+      (encProd encUnary aeBackPort.reply) (encSilentOption encBits) :=
+    hBR.of_enc_eq fun ⟨_, r⟩ => by rcases r with ⟨_ | (_ | _)⟩ | _ <;> rfl
+  unfold aeIdealNetPort WordPort.sum
+  exact (ComputableInPolyTime.sumElimSnd
+    (left := fun (_ : ℕ) (_ : Option AEOutput) => (none : Option (List Bool)))
+    (right := fun κ r => aePendingMsg κ (.inr r))
+    (ComputableInPolyTime.const (none : Option (List Bool))) hBR').of_enc_eq
+    fun ⟨_, v⟩ => by cases v <;> rfl
 
-private def simPartyStep (x : SimCall) : WordOracleComp Unit (List Bool × List Bool) := do
-  let w ← List.take x.1.replyBound <$>
-    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), aeIdealNetPort.query (.inl (simPartyArg (aeRealNetPort.queryDecoder.decode x.2.1.2))))
-  pure (match aeIdealNetPort.replyDecoder.decode w with
-    | Sum.inl o => (aeRealNetPort.reply (.inl o), x.2.2)
-    | Sum.inr _ => (aeRealNetPort.reply (.inl none), x.2.2))
+private theorem aeSimOf_party_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
+    IsOraclePPTOn (encProd encAESimCtx aePartyPort.query) encAEOut
+      fun x => aeStep E keyBound x.1 (.inl x.2) := by
+  refine (aeIdealNetPort.lowerWith_bind
+    (WordPort.isOraclePPTOn_netCall aeIdealNetPort
+      (ComputableInPolyTime.sumInl _ _ |>.comp (ComputableInPolyTime.snd _ _))
+      (by realize_ppt))
+    ((aeIdealNetPort.lowerWith_pure
+      (lim := fun z : ((PPTParam 2 × List Bool) × (Fin 2 × AEInput)) ×
+          RoutedNetR AEOutput AEBackR => z.1.1.1.replyBound)
+      (f := fun z : ((PPTParam 2 × List Bool) × (Fin 2 × AEInput)) ×
+          RoutedNetR AEOutput AEBackR =>
+        (match z.2 with | .inl o => (.inl o : RoutedNetR AEOutput AENetR) | .inr _ => .inl none,
+          z.1.1.2))
+      (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)).of_eq
+      fun z => by cases z.2 <;> rfl)).of_eq fun _ => rfl
 
-private def simDeliverSendStep (E : SymmetricCipher) (keyBound : ℕ → ℕ) (x : SimCall) :
-    WordOracleComp Unit (List Bool × List Bool) := do
-  let w ← List.take x.1.replyBound <$>
-    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), aeIdealNetPort.query (Sum.inr .readPendingSend))
-  (simExtractPending x.1.secParam w).elim (pure (aeRealNetPort.reply (Sum.inr none), x.2.2))
-    fun m =>
-      if x.2.2.length ≤ keyBound x.1.secParam then do
-        let c ← ProbOracleComp.sample (E.encrypt x.1.secParam x.2.2 m)
-        let _ ← List.take x.1.replyBound <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), aeIdealNetPort.query (Sum.inr (.deliverSend c)))
-        pure (aeRealNetPort.reply (Sum.inr (some c)), x.2.2)
-      else pure (aeRealNetPort.reply (Sum.inr none), x.2.2)
+private theorem ae_oppt_stay {α : Type} {ea : α ↪ List Bool}
+    (k : α → List Bool) (hk : ComputableInPolyTime k ea encBits) (lim : α → ℕ) :
+    IsOraclePPTOn ea encAEOut fun z =>
+      ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) (lim z)
+        (pure ((.inr none : RoutedNetR AEOutput AENetR), k z)) :=
+  aeIdealNetPort.lowerWith_pure (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
 
-private def simDeliverRecvStep (E : SymmetricCipher) (x : SimCall) :
-    WordOracleComp Unit (List Bool × List Bool) := do
-  let c := simRecvArg (aeRealNetPort.queryDecoder.decode x.2.1.2)
-  let m? := if x.1.corrupted.Nonempty then decryptChecked E x.1.secParam x.2.2 c else none
-  let _ ← List.take x.1.replyBound <$>
-    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), aeIdealNetPort.query (Sum.inr (.deliverRecv c m?)))
-  pure (aeRealNetPort.reply (Sum.inr none), x.2.2)
+private noncomputable def aeDeliverSendBody (E : SymmetricCipher) (keyBound : ℕ → ℕ)
+    (c : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) (m : List Bool) :
+    WordOracleComp (WordInterface.net aeIdealNetPort).Channel
+      (RoutedNetR AEOutput AENetR × List Bool) :=
+  if c.1.2.length ≤ keyBound c.1.1.secParam then
+    ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) c.1.1.replyBound (do
+      let ciph ← ProbOracleComp.sample (E.encrypt c.1.1.secParam c.1.2 m)
+      let _ ← queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ)
+        (NetR := RoutedNetR AEOutput AEBackR) (.inr (.deliverSend ciph))
+      pure ((.inr (some ciph) : RoutedNetR AEOutput AENetR), c.1.2))
+  else
+    ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) c.1.1.replyBound
+      (pure ((.inr none : RoutedNetR AEOutput AENetR), c.1.2))
 
-private def simGetKeyStep (keyBound : ℕ → ℕ) (x : SimCall) :
-    WordOracleComp Unit (List Bool × List Bool) :=
-  pure (aeRealNetPort.reply
-    (Sum.inr (if decide x.1.corrupted.Nonempty && decide (x.2.2.length ≤ keyBound x.1.secParam)
-      then some x.2.2 else none)), x.2.2)
-
-private theorem aeSimOf_party_isPPT :
-    IsOraclePPTOn (Operation := Unit) encSimCall (encProd encBits encBits) simPartyStep := by
-  have hDec : ComputableInPolyTime (fun z : SimCall × List Bool =>
-      aeIdealNetPort.replyDecoder.decode z.2)
-      (encProd encSimCall encBits) (encSum aePartyPort.reply encAEBackR) :=
-    (aeIdealNetPort.replyDecoder.computableInPolyTime.comp (snd encSimCall encBits)).of_enc_eq
-      fun _ => by simp [aeIdealNetPort, WordPort.sum, aeBackPort]
-  have hPost : ComputableInPolyTime
-      (fun z : SimCall × List Bool =>
-        match aeIdealNetPort.replyDecoder.decode z.2 with
-        | Sum.inl o => (aeRealNetPort.reply (.inl o), z.1.2.2)
-        | Sum.inr _ => (aeRealNetPort.reply (.inl none), z.1.2.2))
-      (encProd encSimCall encBits) (encProd encBits encBits) :=
-    (sumElimWithInput (ed := encProd encBits encBits)
-      (left := fun (z : SimCall × List Bool) (o : Option AEOutput) =>
-        (aeRealNetPort.reply (.inl o), z.1.2.2))
-      (right := fun (z : SimCall × List Bool) (_ : AEBackR) =>
-        (aeRealNetPort.reply (.inl none), z.1.2.2))
-      hDec (by polytime) (by polytime)).of_enc_eq
-      fun z => by cases aeIdealNetPort.replyDecoder.decode z.2 <;> rfl
-  exact ((IsOraclePPTOn.query_take ()
-    (request := fun x : SimCall =>
-      aeIdealNetPort.query (.inl (simPartyArg (aeRealNetPort.queryDecoder.decode x.2.1.2))))
-    (limit := fun x => x.1.replyBound) (by polytime) (by polytime)).map_with
-    (f := fun x w => match aeIdealNetPort.replyDecoder.decode w with
-      | Sum.inl o => (aeRealNetPort.reply (.inl o), x.2.2)
-      | Sum.inr _ => (aeRealNetPort.reply (.inl none), x.2.2)) hPost).congr
-    fun _ _ _ _ => by simp [simPartyStep]
+private theorem aeSimOf_deliverSend_body_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
+    (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
+    IsOraclePPTOn (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits)
+      encAEOut fun z => aeDeliverSendBody E keyBound z.1 z.2 := by
+  have henc := E.encrypt_ppt
+  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
+      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
+  have hEnc : IsOraclePPTOn (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits)
+      encAEOut fun z =>
+      ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.1.1.replyBound (do
+        let c ← ProbOracleComp.sample (E.encrypt z.1.1.1.secParam z.1.1.2 z.2)
+        let _ ← queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ)
+          (NetR := RoutedNetR AEOutput AEBackR) (.inr (.deliverSend c))
+        pure ((.inr (some c) : RoutedNetR AEOutput AENetR), z.1.1.2)) :=
+    aeIdealNetPort.lowerWith_bind (aeIdealNetPort.lowerWith_sample (by realize_ppt))
+      (aeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+        (by unfold aeIdealNetPort WordPort.sum aeBackPort WordPort.ofDecoder; realize_ppt)
+        (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt))
+  exact IsOraclePPTOn.ite
+    (by realize_ppt : ComputableInPolyTime
+      (fun z : ((PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) × List Bool =>
+        decide (z.1.1.2.length ≤ keyBound z.1.1.1.secParam))
+      (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits) encBool)
+    hEnc
+    (ae_oppt_stay
+      (fun z : ((PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) × List Bool => z.1.1.2)
+      (by realize_ppt) (fun z => z.1.1.1.replyBound))
 
 private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit) encSimCall (encProd encBits encBits)
-      (simDeliverSendStep E keyBound) := by
-  let encZ := encProd encSimCall encBits
-  let encP := encProd encBits encBits
-  have hDeliver : IsOraclePPTOn (Operation := Unit) encZ encP (fun xc => do
-      let _ ← List.take xc.1.1.replyBound <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), aeIdealNetPort.query (.inr (.deliverSend xc.2)))
-      pure (aeRealNetPort.reply (.inr (some xc.2)), xc.1.2.2)) :=
-    ((IsOraclePPTOn.query_take () (fp_idealQuery_deliverSend.comp (snd encSimCall encBits))
-      (limit := fun xc => xc.1.1.replyBound) (by polytime)).map_with
-      (f := fun xc _ => (aeRealNetPort.reply (.inr (some xc.2)), xc.1.2.2))
-      (by polytime)).congr fun _ _ _ _ => by simp [bind_pure_comp]
-  let encStep (x : SimCall) (m : List Bool) : WordOracleComp Unit (List Bool × List Bool) :=
-    if x.2.2.length ≤ keyBound x.1.secParam then do
-      let c ← ProbOracleComp.sample (E.encrypt x.1.secParam x.2.2 m)
-      let _ ← List.take x.1.replyBound <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), aeIdealNetPort.query (.inr (.deliverSend c)))
-      pure (aeRealNetPort.reply (.inr (some c)), x.2.2)
-    else pure (aeRealNetPort.reply (.inr none), x.2.2)
-  have hEncStep : IsOraclePPTOn (Operation := Unit) encZ encP (fun xm => encStep xm.1 xm.2) :=
-    IsOraclePPTOn.ite
-      (ComputableInPolyTime.unary_le.comp
-        ((by polytime : ComputableInPolyTime (fun xm : SimCall × List Bool => xm.1.2.2.length)
-            encZ encUnary).prod (hkb.comp (by polytime))))
-      ((E.isPPTOn_encrypt_comp (by polytime) (by polytime) (by polytime)).isOraclePPTOn.bind_with
-        (hDeliver.preprocess (by polytime : ComputableInPolyTime
-          (fun xmc : (SimCall × List Bool) × List Bool => (xmc.1.1, xmc.2))
-          (encProd encZ encBits) encZ)))
-      (by polytime : ComputableInPolyTime _ encZ encP).isPPTOn.isOraclePPTOn
-  have hOpt := IsOraclePPTOn.optionElim (onSome := fun (z : SimCall × List Bool) m => encStep z.1 m)
-    (by polytime : ComputableInPolyTime (fun z : SimCall × List Bool =>
-      simExtractPending z.1.1.secParam z.2) encZ (encSilentOption encBits))
-    (by polytime : ComputableInPolyTime (fun z : SimCall × List Bool =>
-      (aeRealNetPort.reply (.inr none), z.1.2.2)) encZ encP).isPPTOn.isOraclePPTOn
-    (hEncStep.preprocess (by polytime : ComputableInPolyTime
-      (fun w : (SimCall × List Bool) × List Bool => (w.1.1, w.2))
-      (encProd encZ encBits) encZ))
-  exact ((IsOraclePPTOn.query_take ()
-    (request := fun _ : SimCall => aeIdealNetPort.query (.inr .readPendingSend))
-    (limit := fun x => x.1.replyBound)
-    (const (aeIdealNetPort.query (.inr .readPendingSend))) (by polytime)).bind_with hOpt).congr
-    fun _ _ _ _ => rfl
+    IsOraclePPTOn encAESimCtx encAEOut
+      fun x => aeStep E keyBound x (.inr .deliverSend) := by
+  have hArg : ComputableInPolyTime
+      (fun z : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR =>
+        (z.1.1.secParam, z.2))
+      (encProd encAESimCtx aeIdealNetPort.reply)
+      (encProd encUnary aeIdealNetPort.reply) := by realize_ppt
+  have hMsg := computable_aePendingMsg.comp hArg
+  refine ((WordPort.isOraclePPTOn_netCall aeIdealNetPort
+    (q := fun _ : PPTParam 2 × List Bool => .inr .readPendingSend)
+    (limit := fun z : PPTParam 2 × List Bool => z.1.replyBound)
+    (ComputableInPolyTime.const _) (by realize_ppt)).bind_with
+    (second := fun (z : PPTParam 2 × List Bool) (r : RoutedNetR AEOutput AEBackR) =>
+      (aePendingMsg z.1.secParam r).elim
+        (ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.replyBound
+          (pure ((.inr none : RoutedNetR AEOutput AENetR), z.2)))
+        (aeDeliverSendBody E keyBound (z, r)))
+    (IsOraclePPTOn.optionElim hMsg
+      (ae_oppt_stay (fun z : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR => z.1.2)
+        (by realize_ppt) (fun z => z.1.1.replyBound))
+      (aeSimOf_deliverSend_body_isPPT E keyBound hkb))).of_eq
+    fun x => ?_
+  simp only [aeStep, aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  refine bind_congr fun r => ?_
+  rcases r with _ | (⟨_ | (_ | _)⟩ | _) <;> dsimp only [aePendingMsg]
+  · simp only [ProbOracleComp.simulate_pure]; rfl
+  · simp only [ProbOracleComp.simulate_pure]; rfl
+  · rename_i len
+    by_cases h1 : (len == x.1.secParam) = true
+    · by_cases h2 : x.2.length ≤ keyBound x.1.secParam
+      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
+          ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
+      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
+          ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
+        ProbOracleComp.simulate_pure]
+  · rename_i m
+    by_cases h1 : (m.length == x.1.secParam) = true
+    · by_cases h2 : x.2.length ≤ keyBound x.1.secParam
+      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
+          ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
+      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
+          ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
+        ProbOracleComp.simulate_pure]
+  · simp only [ProbOracleComp.simulate_pure]; rfl
 
-private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) :
-    IsOraclePPTOn (Operation := Unit) encSimCall (encProd encBits encBits)
-      (simDeliverRecvStep E) := by
-  have hM : ComputableInPolyTime
-      (fun x : SimCall => if x.1.corrupted.Nonempty then
-        decryptChecked E x.1.secParam x.2.2 (simRecvArg (aeRealNetPort.queryDecoder.decode x.2.1.2))
-        else none) encSimCall (encSilentOption encBits) :=
-    ite_decide (fp_corrupted_nonempty.comp fp_simCall_param) (by polytime) (const none)
-  have hReq : ComputableInPolyTime
-      (fun x : SimCall => aeIdealNetPort.query (.inr (.deliverRecv
-        (simRecvArg (aeRealNetPort.queryDecoder.decode x.2.1.2))
-        (if x.1.corrupted.Nonempty then
-          decryptChecked E x.1.secParam x.2.2
-            (simRecvArg (aeRealNetPort.queryDecoder.decode x.2.1.2)) else none))))
-      encSimCall encBits :=
-    fp_idealQuery_deliverRecv.comp ((by polytime : ComputableInPolyTime
-      (fun x : SimCall => simRecvArg (aeRealNetPort.queryDecoder.decode x.2.1.2))
-      encSimCall encBits).prod hM)
-  exact ((IsOraclePPTOn.query_take () hReq (limit := fun x => x.1.replyBound) (by polytime))
-    |>.map_with (f := fun x _ => (aeRealNetPort.reply (.inr none), x.2.2)) (by polytime)).congr
-    fun _ _ _ _ => by simp [simDeliverRecvStep]
+private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
+    IsOraclePPTOn (encProd encAESimCtx encBits) encAEOut
+      fun z => aeStep E keyBound z.1 (.inr (.deliverRecv z.2)) := by
+  have hCor : ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
+      (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
+  have hOut : IsOraclePPTOn (encProd encAESimCtx encBits) encAEOut fun z =>
+      ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.1.replyBound
+        (queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ) (NetR := RoutedNetR AEOutput AEBackR)
+          (.inr (.deliverRecv z.2 (if z.1.1.corrupted.Nonempty then
+            decryptChecked E z.1.1.secParam z.1.2 z.2 else none))) >>= fun _ =>
+          pure ((.inr none : RoutedNetR AEOutput AENetR), z.1.2)) :=
+    aeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+      (by unfold aeIdealNetPort WordPort.sum aeBackPort WordPort.ofDecoder; realize_ppt)
+      (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
+  exact hOut.of_eq fun _ => by
+    simp only [aeStep, aeSimOf, StateT.run, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+      ProbOracleComp.simulate_pure]
 
-private theorem aeSimOf_getKey_isPPT (keyBound : ℕ → ℕ)
+private theorem aeSimOf_getKey_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit) encSimCall (encProd encBits encBits)
-      (simGetKeyStep keyBound) := by
-  have hCond : ComputableInPolyTime (fun x : SimCall =>
-      decide x.1.corrupted.Nonempty && decide (x.2.2.length ≤ keyBound x.1.secParam))
-      encSimCall encBool :=
-    bool_and' (fp_corrupted_nonempty.comp fp_simCall_param)
-      (ComputableInPolyTime.unary_le.comp
-        ((by polytime : ComputableInPolyTime (fun x : SimCall => x.2.2.length)
-          encSimCall encUnary).prod (hkb.comp (by polytime))))
-  exact ((fp_realReply_inr.comp
-    (ite hCond (by polytime : ComputableInPolyTime (fun x : SimCall => some x.2.2)
-      encSimCall (encSilentOption encBits)) (const none))).prod (by polytime)).isPPTOn.isOraclePPTOn
-
-private theorem runWith_simDeliverSend_mOpt_eq {State : Type}
-    (E : SymmetricCipher) (keyBound : ℕ → ℕ)
-    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s' : State)
-    (p : PPTParam 2) (k : List Bool) (mOpt : Option (List Bool)) :
-    ProbOracleComp.runWith oracle
-      (mOpt.elim (pure (aeRealNetPort.reply (Sum.inr none), k)) fun m =>
-        if k.length ≤ keyBound p.secParam then do
-          let c ← ProbOracleComp.sample (E.encrypt p.secParam k m)
-          let _ ← List.take p.replyBound <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-              ((), aeIdealNetPort.query (Sum.inr (.deliverSend c)))
-          pure (aeRealNetPort.reply (Sum.inr (some c)), k)
-        else pure (aeRealNetPort.reply (Sum.inr none), k)) s' =
-      (ProbOracleComp.runWith oracle
-        (ProbOracleComp.simulate ((WordInterface.net aeIdealNetPort).lowerQuery p.replyBound)
-          (match mOpt with
-          | some m =>
-            if k.length ≤ keyBound p.secParam then do
-              let c ← ProbOracleComp.sample (E.encrypt p.secParam k m)
-              let _ ← ProbOracleComp.query (spec := netSpec _ _) (.inr (.deliverSend c))
-              pure (.inr (some c), k)
-            else pure (.inr none, k)
-          | none => pure (.inr none, k))) s').map
-        (Prod.map (fun result => (aeRealNetPort.reply result.1, result.2)) id) := by
-  cases mOpt with
-  | none =>
-    simp only [Option.elim_none, WordInterface.net, ProbOracleComp.simulate_pure,
-      ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq]
-  | some m =>
-    simp only [Option.elim_some]
-    by_cases hk : k.length ≤ keyBound p.secParam
-    · simp only [hk, ↓reduceIte, WordInterface.net, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-        WordInterface.lowerQuery, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def, Prod.map, id_eq]
-    · simp only [hk, ↓reduceIte, WordInterface.net, ProbOracleComp.simulate_pure,
-        ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq]
-
-private theorem runWith_simDeliverSendStep_eq {State : Type}
-    (E : SymmetricCipher) (keyBound : ℕ → ℕ)
-    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State)
-    (p : PPTParam 2) (req k : List Bool)
-    (hq : aeRealNetPort.queryDecoder.decode req = .inr .deliverSend) :
-    ProbOracleComp.runWith oracle (simDeliverSendStep E keyBound (p, ((), req), k)) s =
-      ProbOracleComp.runWith oracle
-        (wordHandle (aeSimOf E keyBound) (WordInterface.net aeIdealNetPort)
-          (WordInterface.net aeRealNetPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
-          p ((), req) k) s := by
-  dsimp only [wordHandle, aeSimOf, WordCodec.ofDecoder, Decoder.bits, WordInterface.net,
-    StateT.run]
-  rw [hq]
-  simp only [simDeliverSendStep, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    PMF.bind_map, Function.comp_def, Prod.map, id_eq]
-  congr 1; funext ⟨w, s'⟩; dsimp only [simExtractPending, extractBackPending]
-  rcases aeIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | br
-  · simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map,
-      id_eq]; rfl
-  · rcases br with po | _
-    · rcases po with _ | bp
-      · simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
-          Prod.map, id_eq]; rfl
-      · exact runWith_simDeliverSend_mOpt_eq E keyBound oracle s' p k _
-    · simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map,
-        id_eq]; rfl
+    IsOraclePPTOn encAESimCtx encAEOut
+      fun x => aeStep E keyBound x (.inr .getKey) := by
+  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
+      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
+  have hCor : ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
+      (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
+  exact (aeIdealNetPort.lowerWith_pure (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound)
+    (f := fun x : PPTParam 2 × List Bool =>
+      ((Sum.inr (if decide x.1.corrupted.Nonempty && decide (x.2.length ≤ keyBound x.1.secParam)
+        then some x.2 else none) : RoutedNetR AEOutput AENetR), x.2))
+    (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)).of_eq fun x => by
+    simp only [aeStep, aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+    rfl
 
 private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
@@ -507,49 +351,31 @@ private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → 
       (fun x => wordHandle (aeSimOf E keyBound) (WordInterface.net aeIdealNetPort)
         (WordInterface.net aeRealNetPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
         x.1 x.2.1 x.2.2) := by
-  let branch : Fin 4 → SimCall → WordOracleComp Unit (List Bool × List Bool)
-    | 0, x => simPartyStep x
-    | 1, x => simDeliverSendStep E keyBound x
-    | 2, x => simDeliverRecvStep E x
-    | 3, x => simGetKeyStep keyBound x
-  refine (IsOraclePPTOn.finite_cases (tag := fun x : SimCall =>
-      simNetTag (aeRealNetPort.queryDecoder.decode x.2.1.2))
-      (branch := branch) (by polytime) fun t => by
-    fin_cases t
-    · exact aeSimOf_party_isPPT
-    · exact aeSimOf_deliverSend_isPPT E keyBound hkb
-    · exact aeSimOf_deliverRecv_isPPT E
-    · exact aeSimOf_getKey_isPPT keyBound hkb).congr fun ⟨p, ⟨⟨⟩, req⟩, k⟩ _ oracle s => ?_
-  cases hq : aeRealNetPort.queryDecoder.decode req with
-  | inl pi =>
-    dsimp only [branch, simNetTag, simPartyStep, simPartyArg, wordHandle, aeSimOf,
-      WordCodec.ofDecoder, Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      PMF.bind_map, Function.comp_def, Prod.map, id_eq]
-    congr 1; funext ⟨w, s'⟩
-    rcases aeIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | br <;>
-      · simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
-          Prod.map, id_eq]; rfl
-  | inr nq => cases nq with
-    | deliverSend => exact runWith_simDeliverSendStep_eq E keyBound oracle s p req k hq
-    | deliverRecv c =>
-      dsimp only [branch, simNetTag, simDeliverRecvStep, simRecvArg, wordHandle, aeSimOf,
-        WordCodec.ofDecoder, Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
-        map_bind, Functor.map_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map, PMF.pure_map,
-        Function.comp_def, Prod.map, id_eq]; rfl
-    | getKey =>
-      dsimp only [branch, simNetTag, simGetKeyStep, wordHandle, aeSimOf, WordCodec.ofDecoder,
-        Decoder.bits, WordInterface.net, StateT.run]; rw [hq]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, map_pure,
-        ProbOracleComp.runWith_pure, id_eq]
-      by_cases h1 : p.corrupted.Nonempty <;> by_cases h2 : k.length ≤ keyBound p.secParam <;>
-        · simp only [h1, h2, decide_true, decide_false, Bool.and_true, Bool.and_false, ↓reduceIte]
-          rfl
+  have hNet : IsOraclePPTOn (encProd encAESimCtx encAENetQ) encAEOut
+      fun z => aeStep E keyBound z.1 (.inr z.2) :=
+    ((IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
+      ((aeSimOf_deliverSend_isPPT E keyBound hkb).preprocess (ComputableInPolyTime.fst _ _))
+      (IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
+        (aeSimOf_deliverRecv_isPPT E keyBound)
+        ((aeSimOf_getKey_isPPT E keyBound hkb).preprocess
+          (ComputableInPolyTime.fst _ _)))).preprocess
+      ((ComputableInPolyTime.fst encAESimCtx encAENetQ).prod
+        ((ComputableInPolyTime.of_eq (fun _ => rfl) :
+          ComputableInPolyTime aeNetQEquiv encAENetQ _).comp
+          (ComputableInPolyTime.snd encAESimCtx encAENetQ)))).of_eq
+      fun ⟨_, q⟩ => by cases q <;> rfl
+  have hQ : IsOraclePPTOn (encProd encAESimCtx aeRealNetPort.query) encAEOut
+      fun z => aeStep E keyBound z.1 z.2 :=
+    (IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
+      (aeSimOf_party_isPPT E keyBound) hNet).of_eq fun ⟨_, q⟩ => by cases q <;> rfl
+  have hq := aeRealNetPort.queryDecoder.computableInPolyTime
+  have harg : ComputableInPolyTime
+      (fun x : SimCall => ((x.1, x.2.2), aeRealNetPort.queryDecoder.decode x.2.1.2))
+      encSimCall (encProd encAESimCtx aeRealNetPort.query) := by
+    realize_ppt [encSimCall]
+  exact ((hQ.preprocess harg).map
+    ((ComputableInPolyTime.fst _ _).encoding_comp.prod
+      (ComputableInPolyTime.snd _ _).encoding_comp)).congr fun _ _ _ _ => rfl
 
 private theorem aeSimOf_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :

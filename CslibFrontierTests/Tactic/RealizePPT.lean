@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
 # Tests for `CslibFrontier.Tactic.RealizePPT`
@@ -84,5 +86,115 @@ example : ComputableInPolyTime pairLengthSum (encProd encBits encBits) encUnary 
 example : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
   fail_if_success realize_ppt [pairLengthSum]
   realize_ppt
+
+/-- `Sum` match lowering (nested sums, `Unit`, tuple payloads), `Option.isNone`/`Option.all`/
+`Option.filter`, `Bool.or`, `decide (¬ _)`, `decide (_ ∈ _)`, and computed `let` sharing. -/
+example :
+    ComputableInPolyTime
+      (fun x : (List Bool ⊕ (Unit ⊕ Bool)) × (Option Bool × List Bool) =>
+        let tag := x.2.1.isNone || x.2.1.all (fun b => b)
+        let filt := x.2.1.filter (fun b => b == tag)
+        match x.1 with
+        | .inl w =>
+          if decide (¬ (tag ∈ w)) then Sum.inl (filt.isSome, w) else Sum.inr ()
+        | .inr (.inl ()) => Sum.inr ()
+        | .inr (.inr b) => Sum.inl (b, x.2.2))
+      (encProd (encSum encBits (encSum encUnit encBool))
+        (encProd (encSilentOption encBool) encBits))
+      (encSum (encProd encBool encBits) encUnit) := by
+  realize_ppt
+
+/-- Binary `HMod`/`HDiv` and `unary_to_binary` coercion inside `realize_ppt`. -/
+example :
+    ComputableInPolyTime (fun x : ℕ × ℕ => (x.2 % (x.1 + 1), x.2 / (x.1 + 1)))
+      (encProd encUnary encNat) (encProd encNat encNat) := by
+  realize_ppt
+
+/-- Sample structure with `enc_structure` for testing `@[fun_prop]` record construction and updates
+inside `IsPPTOn` with `ite`, `Option`, and `Sum` branching. -/
+private structure MiniState where
+  flag : Bool
+  buf : List Bool
+
+private enc_structure encMiniState : MiniState where
+  flag : encBool,
+  buf : encBits
+
+example :
+    IsPPTOn
+      (encProd encUnary (encProd encMiniState (encSum (encSilentOption encBits) encBool)))
+      encMiniState
+      (fun x =>
+        match x.2.2 with
+        | .inl opt =>
+          match opt with
+          | none => pure { x.2.1 with flag := !x.2.1.flag }
+          | some w => do
+              let r ← BitString.sampleList x.1
+              pure { flag := true, buf := r ++ w }
+        | .inr b =>
+          if b then do
+            let r ← BitString.sampleList x.1
+            pure { x.2.1 with buf := r }
+          else
+            pure x.2.1) := by
+  realize_ppt
+
+/-- Reducible alias for `IsOraclePPTOn`, `ProbOracleComp.sample`, `Option`/`Sum` oracle branching,
+and lowered `queryNet` calls via `WordPort.isOraclePPTOn_netCall`. -/
+private abbrev OracleAlias {α β : Type} (eIn : α ↪ List Bool) (eOut : β ↪ List Bool)
+    (f : α → WordOracleComp Unit β) : Prop :=
+  IsOraclePPTOn eIn eOut f
+
+example :
+    OracleAlias (encProd encUnary (encSum (encSilentOption encBits) encBool)) encBits
+      (fun x =>
+        let port := Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits
+        match x.2 with
+        | .inl opt =>
+          match opt with
+          | none => ProbOracleComp.sample (BitString.sampleList x.1)
+          | some q =>
+            ProbOracleComp.lowerWith (Cslib.Crypto.Protocols.UC.WordInterface.net port) x.1
+              (Cslib.Crypto.Protocols.UC.queryNet q)
+        | .inr b =>
+          if b then ProbOracleComp.sample (BitString.sampleList x.1) else pure []) := by
+  realize_ppt
+
+/-- Reused nontrivial computed `let` binding for verifying proof-term sharing. -/
+private theorem sharedLetCert :
+    ComputableInPolyTime
+      (fun x : Option Bool × List Bool =>
+        let tag := x.1.isNone || x.2.contains true
+        (tag, !tag, x.2.contains tag))
+      (encProd (encSilentOption encBool) encBits)
+      (encProd encBool (encProd encBool encBool)) := by
+  realize_ppt
+
+/-- Recursively count raw AST occurrences of constant `target` without DAG deduplication. -/
+private meta def countConstOccurrences (target : Lean.Name) : Lean.Expr → Nat
+  | .const n _ => if n == target then 1 else 0
+  | .app f a => countConstOccurrences target f + countConstOccurrences target a
+  | .lam _ d b _ | .forallE _ d b _ =>
+    countConstOccurrences target d + countConstOccurrences target b
+  | .letE _ t v b _ =>
+    countConstOccurrences target t + countConstOccurrences target v +
+      countConstOccurrences target b
+  | .mdata _ b | .proj _ _ b => countConstOccurrences target b
+  | _ => 0
+
+-- Verify `sharedLetCert` certifies the reused `tag` binding once via `ComputableInPolyTime.comp'`
+-- rather than expanding `tag` into all three uses and certifying `optionElimWithInput` three times.
+run_meta do
+  let info ← Lean.getConstInfo ``sharedLetCert
+  let some val := info.value? (allowOpaque := true)
+    | throwError "missing sharedLetCert proof term"
+  let compCount := countConstOccurrences ``ComputableInPolyTime.comp' val
+  let elimCount := countConstOccurrences ``ComputableInPolyTime.optionElimWithInput val
+  if compCount == 0 then
+    throwError "expected sharedLetCert to share the bound expression via ComputableInPolyTime.comp'"
+  if elimCount != 1 then
+    throwError
+      "expected exactly 1 ComputableInPolyTime.optionElimWithInput occurrence, found {elimCount}"
 
 end CslibFrontierTests.Tactic.RealizePPT

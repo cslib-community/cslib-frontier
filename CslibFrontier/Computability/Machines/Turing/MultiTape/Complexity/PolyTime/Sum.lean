@@ -27,6 +27,7 @@ without requiring `Inhabited`, `Finite`, or `Decoder` on either summand or on th
 * `Turing.MultiTapeTM.ComputableInPolyTime.sumInl`, `.sumInr`: tagged sum construction.
 * `Turing.MultiTapeTM.ComputableInPolyTime.sumGetLeft?`, `.sumGetRight?`: optional summand
   projection.
+* `Turing.MultiTapeTM.ComputableInPolyTime.sumIsLeft`, `.sumIsRight`: summand tag predicates.
 * `Turing.MultiTapeTM.ComputableInPolyTime.sumElim`: tagged sum elimination.
 * `Turing.MultiTapeTM.ComputableInPolyTime.sumElimSnd`, `.sumElimWithInput`: tagged sum elimination
   retaining captured inputs.
@@ -65,6 +66,22 @@ theorem sumGetRight? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
     ComputableInPolyTime (fun p => (value p).getRight?) eg (encSilentOption eb) :=
   (ComputableInO.getRight?_deg ea eb).computableInPolyTime.comp hv
+
+/-- Test whether a computed sum lies in the left summand. -/
+@[fun_prop]
+theorem sumIsLeft {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
+    (hv : ComputableInPolyTime value eg (encSum ea eb)) :
+    ComputableInPolyTime (fun p => (value p).isLeft) eg encBool :=
+  (sumGetLeft? hv).optionIsSome.of_enc_eq fun p => by cases value p <;> rfl
+
+/-- Test whether a computed sum lies in the right summand. -/
+@[fun_prop]
+theorem sumIsRight {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
+    (hv : ComputableInPolyTime value eg (encSum ea eb)) :
+    ComputableInPolyTime (fun p => (value p).isRight) eg encBool :=
+  (sumGetRight? hv).optionIsSome.of_enc_eq fun p => by cases value p <;> rfl
 
 /-- Eliminate the right component of a pair `γ × (α ⊕ β)` while retaining the captured input `γ`,
 without requiring `Inhabited`, `Finite`, or `Decoder` on any type. -/
