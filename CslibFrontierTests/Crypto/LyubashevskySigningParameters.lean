@@ -59,7 +59,7 @@ example : lyubashevskySignAttempt 1 1 1 2 4 1 hashZero !![1] (!![1], !![1]) () n
 example : IsPPTOn
     (encProd encUnary
       (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits)))
-    (encOption (encProd encBits encBits))
+    (encSilentOption (encProd encBits encBits))
     (fun input : ℕ × List (List ℤ) × List (List ℤ) × List Bool =>
       let (security, secret, matrix, msg) := input
       lyubashevskySignBoundedNative (fun _ => [true])

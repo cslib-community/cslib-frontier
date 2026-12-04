@@ -167,6 +167,28 @@ end ReedSolomonQueryPlan
 
 namespace AdditiveReedSolomonPath
 
+/-- Translate a request from a selected row to the parent word or proof. -/
+@[expose] noncomputable def routeRow {L : Submodule (ZMod 2) F}
+    (h : 7 ≤ finrank (ZMod 2) L) (label : (reedSolomonSplitOfSubmodule bases L h).rowLabels) :
+    let child := (reedSolomonSplitOfSubmodule bases L h).rowSpace label
+    (child ⊕ AdditiveReedSolomonProofAddress bases child) →
+      Option (L ⊕ AdditiveReedSolomonProofAddress bases L) :=
+  let split := reedSolomonSplitOfSubmodule bases L h
+  Sum.elim
+    (fun z => (split.tableSource L z (split.vertical.eval label)).map (Sum.map id (.value h)))
+    (fun a => some (.inr (.row h label a)))
+
+/-- Translate a request from a selected column to the parent word or proof. -/
+@[expose] noncomputable def routeColumn {L : Submodule (ZMod 2) F}
+    (h : 7 ≤ finrank (ZMod 2) L) (x : (reedSolomonSplitOfSubmodule bases L h).columnLabels) :
+    let child := (reedSolomonSplitOfSubmodule bases L h).columnSpace
+    (child ⊕ AdditiveReedSolomonProofAddress bases child) →
+      Option (L ⊕ AdditiveReedSolomonProofAddress bases L) :=
+  let split := reedSolomonSplitOfSubmodule bases L h
+  Sum.elim
+    (fun y => (split.tableSource L x y).map (Sum.map id (.value h)))
+    (fun a => some (.inr (.column h x a)))
+
 /-- Compile a path to the original word and proof addresses. A recursive word address
 is routed through the parent table, while a recursive proof address gains a branch
 prefix. -/
@@ -174,17 +196,8 @@ prefix. -/
     AdditiveReedSolomonPath bases L →
       ReedSolomonQueryPlan F (L ⊕ AdditiveReedSolomonProofAddress bases L)
   | L, .leaf hsmall => ⟨L, hsmall, fun z => some (.inl z)⟩
-  | L, .row h label path =>
-    let split := reedSolomonSplitOfSubmodule bases L h
-    path.queryPlan.pullback <| Sum.elim
-      (fun z => (split.tableSource L z (split.vertical.eval label)).map
-        (Sum.map id (.value h)))
-      (fun a => some (.inr (.row h label a)))
-  | L, .column h x path =>
-    let split := reedSolomonSplitOfSubmodule bases L h
-    path.queryPlan.pullback <| Sum.elim
-      (fun y => (split.tableSource L x y).map (Sum.map id (.value h)))
-      (fun a => some (.inr (.column h x a)))
+  | _, .row h label path => path.queryPlan.pullback (routeRow h label)
+  | _, .column h x path => path.queryPlan.pullback (routeColumn h x)
 
 private theorem read_routed_value {L : Submodule (ZMod 2) F} {h : 7 ≤ finrank (ZMod 2) L}
     (word : L → F) (values rows columns) (x y : F) :

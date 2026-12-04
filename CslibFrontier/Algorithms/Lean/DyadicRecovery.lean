@@ -398,7 +398,7 @@ private theorem inDyadicCell_polyTime {scale : ℕ → ℕ}
 private theorem recoverInCell_polyTime {scale : ℕ → ℕ}
     (hscale : ComputableInPolyTime scale encNat encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverInCell p.1 (scale p.1) p.2)
-      encEuclidPair (encOption encRat) :=
+      encEuclidPair (encSilentOption encRat) :=
   findWithInput
     (test := fun (p : ℕ × ℕ) => inCell p.1 (scale p.1) p.2)
     (cellCandidates_polyTime.comp (g := fun p : ℕ × ℕ => (scale p.1, p.2))
@@ -411,7 +411,7 @@ index. The machine tests the included endpoint and the same midpoint convergents
 @[fun_prop]
 theorem recoverDyadic_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverDyadic p.1 p.2)
-      (encProd encNat encNat) (encOption encRat) :=
+      (encProd encNat encNat) (encSilentOption encRat) :=
   recoverInCell_polyTime (scale := fun N => 2 ^ (2 * Nat.clog 2 N)) (by fun_prop)
 
 /-- Polynomial-time recovery at the precision rounded after doubling, from the binary bound
@@ -419,7 +419,7 @@ and cell index to an optional reduced rational encoded as in `recoverDyadic_poly
 @[fun_prop]
 theorem recoverDyadicLogSq_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverDyadicLogSq p.1 p.2)
-      (encProd encNat encNat) (encOption encRat) :=
+      (encProd encNat encNat) (encSilentOption encRat) :=
   recoverInCell_polyTime (scale := fun N => 2 ^ Nat.clog 2 (N ^ 2)) (by fun_prop)
 
 end
