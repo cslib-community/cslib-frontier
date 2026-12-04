@@ -4667,6 +4667,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.NodeLayout
 public import CslibFrontier.Logics.Propositional.CNF.Moser.Probability
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 public import CslibFrontier.Foundations.LinearAlgebra.IsolatedBasis
 public import CslibFrontier.Computability.Complexity.Classes.NP.Image
 public import CslibFrontier.Computability.Probabilistic.PPT.Clock

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 
 /-!
 # Ideal `n`-party single-sender broadcast functionality `fbc`
@@ -229,24 +230,10 @@ abbrev BroadcastProg (n : ℕ) (M α : Type) : Type :=
 /-- Reflexive, transitive per-activation invariant of `fbc`: `senderCorrupt` is constant,
 `submitted` and `outcome` are write-once, and with an honest sender any latched outcome equals
 `some m` for the recorded `submitted = some m`. -/
-private structure BroadcastStepRel {n : ℕ} {M : Type} (s₁ s₂ : BroadcastState n M) : Prop where
-  corrupt_eq : s₂.senderCorrupt = s₁.senderCorrupt
-  submitted_mono : ∀ m, s₁.submitted = some m → s₂.submitted = some m
-  outcome_mono : ∀ v, s₁.outcome = some v → s₂.outcome = some v
-  honest_outcome : s₁.senderCorrupt = false →
-    (∀ v, s₁.outcome = some v → ∃ m, s₁.submitted = some m ∧ v = some m) →
-    ∀ v, s₂.outcome = some v → ∃ m, s₂.submitted = some m ∧ v = some m
-
-private theorem broadcastStepRel_refl {n : ℕ} {M : Type} (s : BroadcastState n M) :
-    BroadcastStepRel s s :=
-  ⟨rfl, fun _ h => h, fun _ h => h, fun _ h => h⟩
-
-private theorem broadcastStepRel_trans {n : ℕ} {M : Type} {a b c : BroadcastState n M}
-    (hab : BroadcastStepRel a b) (hbc : BroadcastStepRel b c) : BroadcastStepRel a c :=
-  ⟨hbc.corrupt_eq.trans hab.corrupt_eq,
-    fun m hm => hbc.submitted_mono m (hab.submitted_mono m hm),
-    fun v hv => hbc.outcome_mono v (hab.outcome_mono v hv),
-    fun hc hinv => hbc.honest_outcome (hab.corrupt_eq.trans hc) (hab.honest_outcome hc hinv)⟩
+private abbrev BroadcastStepRel {n : ℕ} {M : Type} :
+    BroadcastState n M → BroadcastState n M → Prop :=
+  SubmitLatchRel (fun s => s.senderCorrupt = false)
+    BroadcastState.submitted BroadcastState.outcome
 
 private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
     (x : BroadcastInput M) (s : BroadcastState n M) :
@@ -255,42 +242,34 @@ private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
   | broadcast m =>
     dsimp only [BroadcastState.onInput]
     split_ifs with h
-    · obtain ⟨_, hsub, hout⟩ := h
-      refine ⟨rfl, fun m' hm' => ?_, fun _ hv => hv, fun _ _ v hv => ?_⟩
-      · rw [Option.isNone_iff_eq_none.mp hsub] at hm'; cases hm'
-      · rw [Option.isNone_iff_eq_none.mp hout] at hv; cases hv
-    · exact broadcastStepRel_refl s
+    · exact SubmitLatchRel.submit Iff.rfl h.2.1 h.2.2 rfl
+    · exact SubmitLatchRel.refl _ _ _ _
   | poll =>
     dsimp only [BroadcastState.onInput]
-    split_ifs <;> exact broadcastStepRel_refl s
+    split_ifs <;> exact SubmitLatchRel.refl _ _ _ _
 
 private theorem broadcastStepRel_onBackdoor {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
     (s : BroadcastState n M) : BroadcastStepRel s (s.onBackdoor q).2 := by
   cases q with
-  | poll => exact broadcastStepRel_refl s
+  | poll => exact SubmitLatchRel.refl _ _ _ _
   | finalize =>
     dsimp only [BroadcastState.onBackdoor]
     cases hsub : s.submitted with
-    | none => exact broadcastStepRel_refl s
+    | none => exact SubmitLatchRel.refl _ _ _ _
     | some m =>
       split_ifs with h
-      · dsimp only
-        refine ⟨rfl, fun _ hm => by rw [← hsub]; exact hm, fun v hv => ?_,
-          fun _ _ v hv => ⟨m, rfl, Option.some.inj hv.symm⟩⟩
-        rw [Option.isNone_iff_eq_none.mp h.2] at hv; cases hv
-      · exact broadcastStepRel_refl s
+      · exact SubmitLatchRel.finalize Iff.rfl hsub h.2 hsub.symm rfl
+      · exact SubmitLatchRel.refl _ _ _ _
   | corruptBroadcast m =>
     dsimp only [BroadcastState.onBackdoor]
     split_ifs with h
-    · refine ⟨rfl, fun _ hm => hm, fun v hv => ?_,
-        fun hnot => absurd h.1 (by rw [hnot]; decide)⟩
-      rw [Option.isNone_iff_eq_none.mp h.2] at hv; cases hv
-    · exact broadcastStepRel_refl s
+    · exact SubmitLatchRel.corruptLatch Iff.rfl (fun hc => by rw [hc] at h; cases h.1) h.2 rfl
+    · exact SubmitLatchRel.refl _ _ _ _
   | deliver i =>
     dsimp only [BroadcastState.onBackdoor]
     split_ifs
-    · exact ⟨rfl, fun _ h => h, fun _ h => h, fun _ h => h⟩
-    · exact broadcastStepRel_refl s
+    · exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
+    · exact SubmitLatchRel.refl _ _ _ _
 
 private theorem broadcastStepRel_runFrom {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ)
     (C : Finset (Fin n)) (prog : BroadcastProg n M α) (s : BroadcastState n M)
@@ -299,15 +278,11 @@ private theorem broadcastStepRel_runFrom {n : ℕ} {M α : Type} (sender : Fin n
       ((corruptRouter C ((fbc n sender M).toProtocol κ C)).runFrom prog s)).support) :
     BroadcastStepRel s x.2 := by
   refine corruptRouter_invariant_of_mem_support_runFrom C ((fbc n sender M).toProtocol κ C)
-    BroadcastStepRel broadcastStepRel_refl broadcastStepRel_trans ?_ prog s hx
-  intro q s' r hr
-  rcases q with ⟨i, x'⟩ | bq
-  · have hr' : r = s'.onInput sender i x' := Machine.mem_support_closeEval_pure.mp hr
-    rw [hr']
-    exact broadcastStepRel_onInput sender i x' s'
-  · have hr' : r = s'.onBackdoor bq := Machine.mem_support_closeEval_pure.mp hr
-    rw [hr']
-    exact broadcastStepRel_onBackdoor bq s'
+    BroadcastStepRel (SubmitLatchRel.refl _ _ _) (fun hab hbc => SubmitLatchRel.trans hab hbc)
+    ?_ prog s hx
+  rintro (⟨i, x'⟩ | bq) s' r hr <;> rw [Machine.mem_support_closeEval_pure.mp hr]
+  · exact broadcastStepRel_onInput sender i x' s'
+  · exact broadcastStepRel_onBackdoor bq s'
 
 private theorem outcome_of_poll_eq_some {n : ℕ} {M : Type} {sender i : Fin n}
     {s : BroadcastState n M} {out : BroadcastOutput M}
@@ -351,8 +326,7 @@ theorem fbc_validity_of_init {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ)
     ∃ m, x.2.submitted = some m ∧ out = .delivered (some m) := by
   have hrel := broadcastStepRel_runFrom sender κ C prog { senderCorrupt := decide (sender ∈ C) } hx
   obtain ⟨v, hv, rfl⟩ := outcome_of_poll_eq_some hpoll
-  have hcor : decide (sender ∈ C) = false := decide_eq_false hs
-  obtain ⟨m, hsub, rfl⟩ := hrel.honest_outcome hcor (fun _ h => by cases h) v hv
+  obtain ⟨m, hsub, rfl⟩ := hrel.honest_outcome_of_none (decide_eq_false hs) rfl hv
   exact ⟨m, hsub, rfl⟩
 
 /-- **Honest-sender validity after submission:** when `sender ∉ C`, if `sender` submits `m`
@@ -370,16 +344,12 @@ theorem fbc_validity {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ) (C : Fi
     out = .delivered (some m) := by
   have hrel := broadcastStepRel_runFrom sender κ C prog _ hx
   obtain ⟨v, hv, rfl⟩ := outcome_of_poll_eq_some hpoll
-  have hsub1 : (({ senderCorrupt := decide (sender ∈ C) } : BroadcastState n M).onInput
-      sender sender (.broadcast m)).2.submitted = some m := by
+  have hstate : (({ senderCorrupt := decide (sender ∈ C) } : BroadcastState n M).onInput
+      sender sender (.broadcast m)).2 =
+      { senderCorrupt := decide (sender ∈ C), submitted := some m } := by
     simp [BroadcastState.onInput]
-  have hcor : (({ senderCorrupt := decide (sender ∈ C) } : BroadcastState n M).onInput
-      sender sender (.broadcast m)).2.senderCorrupt = false := by
-    simp [BroadcastState.onInput, hs]
-  have hout1 : (({ senderCorrupt := decide (sender ∈ C) } : BroadcastState n M).onInput
-      sender sender (.broadcast m)).2.outcome = none := by
-    simp [BroadcastState.onInput]
-  obtain ⟨m', hsub', rfl⟩ := hrel.honest_outcome hcor (fun _ h => by rw [hout1] at h; cases h) v hv
-  rw [Option.some.inj ((hrel.submitted_mono m hsub1).symm.trans hsub')]
+  obtain ⟨m', hsub', rfl⟩ := hrel.honest_outcome_of_none
+    (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) hv
+  rw [Option.some.inj ((hrel.submitted_mono m (by rw [hstate])).symm.trans hsub')]
 
 end Cslib.Crypto.Protocols.UC
