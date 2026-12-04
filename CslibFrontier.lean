@@ -2236,6 +2236,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Converse
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
+public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 public import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
@@ -5689,6 +5690,7 @@ public import CslibFrontier.Probability.UniversalHash.MultiSample
 public import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
+public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Security
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction
 public import CslibFrontier.Foundations.Data.Finset.DisjointCard
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGraph
