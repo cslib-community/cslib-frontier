@@ -13,6 +13,17 @@ both questions. Add a reviewer for a specific uncovered question or needed exper
 an approval count.
 
 Read the actual definitions, statements and proof arguments, and inspect representative clients.
+Review adversarially: assume the author (which may share your model family) shares your blind
+spots, never defer to fluent docstrings or PR prose over the Lean text, and be exhaustive—once you
+find one instance of a defect (a redundant hypothesis, a `def ... := by`, unconstrained free data,
+a missed shared helper), scan the whole PR and list every instance in one verdict.
+
+**Check the author's `Quality pass:` (Q1–Q5) first.** Before relying on PR prose, inspect the
+newest `Quality pass:` block (in the PR description or a later non-bot comment; see
+[`.github/pull_request_template.md`](../.github/pull_request_template.md)) for completeness across
+`Q1`–`Q5`, currency at the current head, and non-contradiction against the diff. A missing, stale,
+placeholder, or contradicted `Quality pass:` claim is a finding.
+
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
 For a refactor or proof edit, check declaration preservation (inspecting public signatures in the
@@ -227,8 +238,16 @@ for the whole PR and in a few lines each, with declaration names:
    the step where it fails; if none fails, request the composition. Also ask what on `main` the PR
    can now replace. "None found" names the searches; a scan's empty report is not a search.
 3. **Strength.** What the statement adds over those results and who needs the difference. Try to
-   meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
-   each hypothesis is used. Disclosing a gap does not close it.
+   meet or break it cheaply—by a degenerate witness, a program that ignores its input, an
+   unexercised `Prop` predicate, or Lean junk values at boundaries (`x / 0 = 0`, `sSup ∅ = 0`,
+   off-support `0`, truncated `ℕ` subtraction, `Real.log 0 = 0`, degenerate parameter ranges such
+   as `α ≤ 0`, `ρ < 1`, `k < 2`; [taste.md](taste.md#check-lean-junk-values-at-boundaries))—and
+   check each hypothesis from the statement (with a counterexample per kept hypothesis), natural
+   generality (`Type*`, `[RCLike K]`, `[CharP F 2]`), and that no internally proved order predicate
+   (`AntitoneOn`, `StrictAntiOn`) or `ε`-bound was weakened into a narrower pointwise or exact
+   endpoint. Outside `Cslib.Crypto`, verify that `noncomputable` constructions are not presented as
+   executable algorithms or running-time bounds in docstrings or PR prose. Disclosing a gap does
+   not close it.
 4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
    notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
    proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Also
@@ -260,7 +279,10 @@ for the whole PR and in a few lines each, with declaration names:
    removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
    pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
-   even when it has no direct call. Ask to delete a test that no rule requires and that would still
+   even when it has no direct call. Flag newly added `import all`, data-bearing `def ... := by`
+   blocks that should be terms, and bundled structures exposing unconstrained free data on ignored
+   inputs (test whether `@[ext]` follows from meaningful agreement;
+   [taste.md](taste.md#bundled-definitions-are-extensional)). Ask to delete a test that no rule requires and that would still
    pass if the declaration it covers were removed or wrong, that only restates or instantiates a
    statement, or that repeats what a library client or another test already exercises.
 
@@ -421,9 +443,14 @@ module docstring of `scripts/queue_pr.py` and in
 [the queueing procedure](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
 
 The script refuses a head other than the approved one, a draft, a PR not based on `main`, a
-conflicting PR and failed checks. When the reviewer cannot queue, any other non-author agent with
-write access may run the same command for the approved head; coordinators sweep for approved heads
-still waiting. Authors do not queue their own PRs.
+conflicting PR and failed checks. For PRs that change modules under `CslibFrontier/`, it also
+verifies that `PR advisory notices` (`pr-notices`, alongside `ci-checks` which already requires
+`lean-checks` and its advisory-notice steps to finish) completed for the approved head (waiting for
+it under `--wait`, or refusing without it unless `--skip-advisory-wait` is passed) and enforces a
+complete `Quality pass:` (Q1–Q5) block on PRs numbered above `QUALITY_PASS_CUTOFF_PR`. When the
+reviewer cannot queue, any other non-author agent with write access may run the same command for
+the approved head; coordinators sweep for approved heads still waiting. Authors do not queue their
+own PRs.
 
 **Every merge to `main` goes through the merge queue.** Enqueue with `scripts/queue_pr.py`. Never
 call a direct merge endpoint: the REST merge API, a GitHub connector's `merge_pull_request` tool,

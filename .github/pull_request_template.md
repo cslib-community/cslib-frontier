@@ -38,6 +38,18 @@ added. -->
 Procedure or registry pages changed: <!-- optional; see CONTRIBUTING.md#maintaining-the-manuals.
 Delete if none. -->
 
+<!-- Before requesting review, replace each `…` below with `changed`, `checked`, `declined`, or
+`n/a`, a dash, and a 1–2 sentence note (a skipped check is `declined — not run`; a PR touching no
+Lean declarations answers `n/a` throughout). Agents using `gh pr create --body` copy the
+`Quality pass:` block in, or post/update it in a PR comment. -->
+
+Quality pass:
+- Q1 Reuse (Mathlib / CSLib / CslibFrontier defs, theorems, private siblings, open PRs): …
+- Q2 Shipped tactics & combinators (tactics registry check for this area; explain any bypass): …
+- Q3 Hypotheses, generality & junk values (dropped/derived/needed/kept + counterexample per kept hyp; Type*/RCLike/CharP; /0, sSup ∅, ℕ-sub, degenerate bounds): …
+- Q4 Proof structure, symmetry & length (proof_lengths --base & --file-totals; OrderDual/mirror; step splits; no def := by or avoidable import all): …
+- Q5 Public surface, callers & faithfulness (callers; general helpers promoted public; @[ext] free-data check; headlines/cost-model/noncomputable honesty): …
+
 ## Validation
 
 <!-- Give checks and outcomes, or link existing CI/review evidence. State material limitations.

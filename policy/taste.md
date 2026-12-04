@@ -84,13 +84,41 @@ rule 4).
 
 ## Hypotheses are checked one at a time
 
+- Decide whether each hypothesis is necessary from the *statement*, not only from Lean's
+  `unusedArguments` linter: classify each as **dropped** (unnecessary for the statement),
+  **derived** (implied by the remaining hypotheses), **needed to state** (required to type the
+  statement), or **kept** (essential, backed by a concrete counterexample when dropped).
 - Every hypothesis of a corollary is needed by that corollary, not inherited from the headline it
   follows. Ask whether a stronger lemma already on `main` removes it.
+- Check natural generality before fixing a concrete domain (`Type*` instead of a fixed universe,
+  `[RCLike K]` instead of `ℝ` or `ℂ` when the proof is uniform, `[CharP F 2]` instead of `ZMod 2`
+  when only characteristic 2 is used). Never weaken an order predicate (`AntitoneOn`,
+  `StrictAntiOn`) or `ε`-bound already established inside the proof into a narrower pointwise or
+  exact-value theorem.
 - No proof arguments the definition ignores (`sha256 input (_h : Valid input)`).
 - No hypothesis whose variables do not appear in the conclusion or in another hypothesis that
   does.
 - A hypothesis bundle repeated across many theorems becomes a `structure` or a `variable` block.
 - No auto-param (`:= by fun_prop`) on a mathematical hypothesis of a headline.
+
+## Bundled definitions are extensional
+
+A bundled `structure` exposes no unconstrained data on inputs its operations or laws ignore (for
+example, a total function `α → β` whose values outside a domain or support are unconstrained by any
+field invariant). Test each new bundled definition by whether `@[ext]` can be derived from
+agreement on its mathematically meaningful behavior: if two distinct values can represent the same
+object because they differ on ignored inputs, restrict the domain (a subtype, `Finset`, `DFinsupp`
+or quotient) or normalize off-domain values with an invariant.
+
+## Check Lean junk values at boundaries
+
+Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, off-support
+`0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`), `Real.log 0 = 0`—and allows degenerate
+parameter ranges such as `α ≤ 0`, `ρ < 1` or `k < 2`. Check every new definition and statement at
+these boundaries: a theorem that compiles only because a junk value makes an inequality or equality
+hold trivially (or masks a missing positivity or nonemptiness hypothesis) misstates the
+mathematics. Either add the genuine domain hypothesis or verify that the boundary case matches the
+intended mathematical meaning.
 
 ## Words match what is proved
 

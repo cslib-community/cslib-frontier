@@ -677,3 +677,195 @@ def base_changes(events: list[dict]) -> list[datetime]:
 
 def markdown_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
+
+
+# Author `Quality pass:` block (Q1–Q5) in a PR body or non-bot PR comment
+# (see `.github/pull_request_template.md`).
+QUALITY_PASS_KEYS = ("Q1", "Q2", "Q3", "Q4", "Q5")
+QUALITY_PASS_STATUSES = frozenset({"changed", "checked", "declined", "n/a"})
+QUALITY_PASS_HEADER = re.compile(
+    r"^(?:[ \t]*#{1,6}[ \t]+(?:\*\*)?Quality pass(?::\*\*|\*\*:|:)?|"
+    r"[ \t]*(?:\*\*)?Quality pass(?::\*\*|\*\*:|:))[ \t]*$",
+    re.IGNORECASE,
+)
+QUALITY_PASS_ITEM = re.compile(
+    r"^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?(Q[1-5])\b"
+    r"((?:[^:(\n]|\([^)\n]*\)|:=)*?)(?::\*\*|\*\*:|:(?!=))[ \t]*(.*)$",
+    re.IGNORECASE,
+)
+QUALITY_PASS_STATUS = re.compile(
+    r"^(?:\*\*|`)?(changed|checked|declined|n/a)(?:\*\*|`)?"
+    r"(?:([ \t]*(?:--|—|–|:|-|,|;|(?<!\.)\.(?!\.)[ \t]+)[ \t]*)(.*)|[ \t]+(.*)|(\.?))$",
+    re.IGNORECASE,
+)
+QUALITY_PASS_PLACEHOLDER = re.compile(r"^[ \t]*(?:…+|\.{2,}|[-—–?*]+)?[ \t]*$")
+QUALITY_PASS_HEADING_OR_RULE = re.compile(
+    r"^[ \t]*(?:#{1,6}(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$)"
+)
+QUALITY_PASS_HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
+QUALITY_PASS_WORD = re.compile(r"[\w∅]+")
+Q3_KEPT = re.compile(r"\bkept\b", re.IGNORECASE)
+Q3_NONE_KEPT = re.compile(r"\b(?:no|none|zero|0|nothing)\s+(?:\w+\s+)?kept\b", re.IGNORECASE)
+Q3_WITNESS = re.compile(
+    r"\b(?:counter-?examples?|witness(?:es)?|fails?|breaks?|"
+    r"false\s+(?:at|for|when|with|if|on))\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class QualityPass:
+    """The newest parsed `Quality pass:` (Q1–Q5) block from a PR body or non-bot comment."""
+
+    source: str  # "PR body" or the comment's URL
+    items: dict[str, str]
+    parsed: dict[str, tuple[str, str]]
+    errors: list[str]
+    warnings: list[str]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def _extract_quality_pass_blocks(body: str) -> list[dict[str, str]]:
+    """Every `Quality pass:` block in `body` (outside fences and HTML comments), in order."""
+    unfenced = "\n".join(line for _, line in unfenced_lines(body))
+    cleaned = QUALITY_PASS_HTML_COMMENT.sub("", unfenced)
+    lines = cleaned.splitlines()
+    blocks: list[dict[str, str]] = []
+    i = 0
+    while i < len(lines):
+        if not QUALITY_PASS_HEADER.match(lines[i]):
+            i += 1
+            continue
+        items: dict[str, str] = {}
+        current: str | None = None
+        after_blank = False
+        i += 1
+        while i < len(lines):
+            line = lines[i]
+            if QUALITY_PASS_HEADER.match(line) or QUALITY_PASS_HEADING_OR_RULE.match(line):
+                break
+            if not line.strip():
+                after_blank = True
+                i += 1
+                continue
+            if match := QUALITY_PASS_ITEM.match(line):
+                key = match.group(1).upper()
+                items[key] = match.group(3).strip()
+                current = key
+                after_blank = False
+                i += 1
+                continue
+            indented = line[:1] in (" ", "\t")
+            if current is not None and (
+                indented
+                or (
+                    not after_blank
+                    and not re.match(r"^(?:[-*+]|\d+[.)])[ \t]", line)
+                    and not re.match(r"^[A-Z][^:\n]{0,40}:[ \t]", line)
+                )
+            ):
+                items[current] = f"{items[current]} {line.strip()}".strip()
+                after_blank = False
+                i += 1
+                continue
+            break
+        blocks.append(items)
+    return blocks
+
+
+def _validate_quality_pass(source: str, items: dict[str, str]) -> QualityPass:
+    parsed: dict[str, tuple[str, str]] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
+    missing = [key for key in QUALITY_PASS_KEYS if key not in items]
+    if missing:
+        errors.append(f"missing {', '.join(missing)} in `Quality pass:` block ({source})")
+    for key in QUALITY_PASS_KEYS:
+        if key not in items:
+            continue
+        raw = items[key].strip()
+        if QUALITY_PASS_PLACEHOLDER.fullmatch(raw):
+            errors.append(f"{key} is still a placeholder ({source})")
+            continue
+        match = QUALITY_PASS_STATUS.match(raw)
+        if not match:
+            errors.append(
+                f"{key} must start with one of `changed`, `checked`, `declined`, or `n/a` "
+                f"({source})"
+            )
+            continue
+        status = match.group(1).lower()
+        has_sep = match.group(2) is not None
+        note = (match.group(3) if has_sep else (match.group(4) or "")).strip()
+        if status == "n/a":
+            if (has_sep or note) and QUALITY_PASS_PLACEHOLDER.fullmatch(note):
+                errors.append(f"{key} has a placeholder note after `n/a` ({source})")
+                continue
+            parsed[key] = (status, note)
+            continue
+        if QUALITY_PASS_PLACEHOLDER.fullmatch(note):
+            errors.append(f"{key} has an empty or placeholder note after `{status}` ({source})")
+            continue
+        if len(QUALITY_PASS_WORD.findall(note)) < 2:
+            errors.append(
+                f"{key} needs a brief note (at least two words) after `{status}` ({source})"
+            )
+            continue
+        parsed[key] = (status, note)
+        if (
+            key == "Q3"
+            and status not in ("declined", "n/a")
+            and Q3_KEPT.search(note)
+            and not Q3_NONE_KEPT.search(note)
+            and not Q3_WITNESS.search(note)
+        ):
+            warnings.append(
+                f"Q3 mentions `kept` hypotheses without a counterexample or witness ({source}); "
+                "policy/taste.md asks for a concrete counterexample per kept hypothesis"
+            )
+    return QualityPass(source=source, items=dict(items), parsed=parsed,
+                       errors=errors, warnings=warnings)
+
+
+def find_quality_pass(body: str, posts: Iterable = ()) -> QualityPass | None:
+    """Return the newest `Quality pass:` block across the PR `body` and non-bot PR comments.
+
+    Accepts `Post` or `queue_pr.ReviewPost` objects in chronological order (oldest first).
+    Submitted reviews and bot accounts (`*[bot]`) are ignored, as are fenced code blocks and
+    HTML comments.
+    """
+    latest: tuple[str, dict[str, str]] | None = None
+    if body:
+        for block in _extract_quality_pass_blocks(body):
+            latest = ("PR body", block)
+    for post in posts:
+        author = (getattr(post, "author", "") or "").strip()
+        if author.lower().endswith("[bot]"):
+            continue
+        kind = (getattr(post, "kind", "") or "").lower()
+        url = getattr(post, "url", "") or ""
+        if kind == "review" or "#pullrequestreview-" in url:
+            continue
+        if kind == "body" and body:
+            continue
+        source = "PR body" if kind == "body" else (url or "comment")
+        for block in _extract_quality_pass_blocks(getattr(post, "body", "") or ""):
+            latest = (source, block)
+    if latest is None:
+        return None
+    return _validate_quality_pass(latest[0], latest[1])
+
+
+def check_quality_pass(body: str, posts: Iterable = ()) -> tuple[list[str], list[str]]:
+    """Return `(errors, warnings)` for the newest `Quality pass:` (Q1–Q5) block on a PR."""
+    found = find_quality_pass(body, posts)
+    if found is None:
+        return (
+            ["missing `Quality pass:` (Q1–Q5) block in PR body or non-bot comment; "
+             "see .github/pull_request_template.md"],
+            [],
+        )
+    return found.errors, found.warnings

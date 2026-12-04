@@ -149,8 +149,8 @@ the premise scan is advisory. None replaces review.
 ## Review cycle
 
 Full text: [policy/review.md](policy/review.md). Independent review covers correctness and API
-quality. One non-authoring reviewer may cover both; add a reviewer for an uncovered question, not
-to reach a count. A review does the following, in this order.
+quality; one non-author may cover both (add another only for an uncovered question). Review
+adversarially, check `Quality pass:` (Q1–Q5) against the diff, then do this in order.
 
 1. **Check every new or changed headline first.** Quote its statement (abridged) and compare the
    name, docstring, PR title and inventory entry with what it proves. For a cited result, classify
@@ -194,10 +194,10 @@ to reach a count. A review does the following, in this order.
    removals. Lean does not check that a definition matches its intended mathematics.
 
 A substantial change after a review (public statement, construction or long proof) needs a
-fresh whole review by someone who has not seen earlier rounds
+fresh whole review by someone new to it
 ([details](policy/review.md#fresh-review-after-substantial-change)); others get a delta
-review. An approval carries across a mechanical delta only when a coordinator verifies
-that meaning, exports, attributes, imports and automation are preserved; changed reasoning, API,
+review. An approval carries across a mechanical delta when a coordinator verifies meaning,
+exports, attributes, imports and automation are preserved; changed reasoning, API,
 source claims or security claims need fresh non-author review.
 
 Agent review is the gate; no PR waits for human review (humans spot-check merged code, and agent
@@ -325,8 +325,8 @@ remains.
    your own account) is released (record the takeover). A coordinator may reassign a PR that
    needs author action (changes requested, a conflict or failing CI) after the same notice and
    wait; silence never releases a PR awaiting review. Preserve the earlier work and its credit.
-4. Implement, self-review and validate. Explain the change in its docstrings and the PR
-   description; the manual's reference chapters are frozen.
+4. Implement, complete `Quality pass:` (Q1–Q5) and validate. Explain the change in docstrings
+   and the PR description; reference chapters are frozen.
 5. Open a PR with validation and limitations and request coordinator review.
 6. Address requested changes before starting more work; a PR with no author response 48 hours
    after a request for changes is converted to draft. Do not approve or merge your own PR.

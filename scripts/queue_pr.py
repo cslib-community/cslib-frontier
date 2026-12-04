@@ -2,15 +2,21 @@
 """Add a pull request to the merge queue at exactly the approved head.
 
 Usage: python3 scripts/queue_pr.py PR SHA [--wait MINUTES] [--hold-hubs | --allow-hub]
+                                   [--skip-advisory-wait] [--check-quality-pass]
                                    [--reviewer ID] [--repo OWNER/NAME]
 
 This is the queueing half of approve-and-queue (AGENTS.md, "Approve and queue"). It refuses
 unless the pull request is open, not a draft, based on `main`, has head SHA, and merges cleanly
 into its base, the required check (`REQUIRED_CHECKS`) has succeeded at SHA, and no other check
-run's latest completed attempt has failed (`FAILED_CONCLUSIONS`). All pages of check contexts are
+run's latest completed attempt has failed (`FAILED_CONCLUSIONS`). On PRs that change modules under
+`CslibFrontier/`, it also requires the advisory notice checks (`ADVISORY_NOTICE_CHECKS`, i.e.
+`PR advisory notices`; `ci-checks` already requires `lean-checks` and its advisory-notice steps to
+finish on library changes) to complete with `SUCCESS` or `NEUTRAL` at SHA unless
+`--skip-advisory-wait` is passed. All pages of check contexts are
 read from the same commit before selecting each `(name, app)` pair's latest attempt.
-While that required check is still running it waits up to `--wait` minutes (default 0: report and
-stop) without waiting on running non-required checks;
+While a required check (or an unskipped advisory notice check on a library PR) is still running it
+waits up to `--wait` minutes (default 0: report and stop) without waiting on other running
+non-required checks;
 it always waits briefly for GitHub to compute mergeability. Just before enqueueing, if other pull
 requests are already ahead in the merge queue, it replays that queue prefix in a full local Git
 repository (supporting `GIT_DIR`, including bare repositories) and refuses on a textual conflict or
@@ -56,6 +62,10 @@ head has a `Scope:` line that leads, through verdicts with `Scope: delta from SH
 without these lines. The `Proofs:` answers along that way must also name every proof that
 `proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
+For library PRs numbered above `QUALITY_PASS_CUTOFF_PR`, it also requires a complete author
+`Quality pass:` (Q1–Q5) block in the PR body or a non-bot PR comment (checked via
+`scripts/gh_records.py`; `--check-quality-pass` reports findings as an informational note on older
+or non-library PRs too).
 Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
@@ -94,6 +104,14 @@ REPO = "cslib-community/cslib-frontier"
 # The checks the `main` ruleset requires (Settings → Rules → main), each with the GitHub App that
 # must report it (15368 is GitHub Actions), as the ruleset pins them; keep in sync with it.
 REQUIRED_CHECKS = {"ci-checks": 15368}
+# Advisory notice checks whose completion is required on `CslibFrontier/` PRs before queueing,
+# each with the GitHub App that must report it (15368 is GitHub Actions). (`ci-checks` already
+# requires `lean-checks` and its advisory-notice steps to finish on library changes.)
+ADVISORY_NOTICE_CHECKS = {"PR advisory notices": 15368}
+ADVISORY_OK_CONCLUSIONS = frozenset({"SUCCESS", "NEUTRAL"})
+# Phased `Quality pass:` (Q1–Q5) gate: enforced on `CslibFrontier/` PRs numbered above this cutoff
+# so already-open PRs are not retroactively blocked.
+QUALITY_PASS_CUTOFF_PR = 11000
 # Completed conclusions that block enqueueing on any non-required check's latest attempt.
 # `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE` are ignored; running non-required checks are not waited on.
 FAILED_CONCLUSIONS = frozenset({"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"})
@@ -112,7 +130,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     mergeQueue { entries { totalCount } }
     pullRequest(number: $number) {
-      id state isDraft baseRefName baseRefOid headRefOid mergeable
+      id body state isDraft baseRefName baseRefOid headRefOid mergeable
       mergeQueueEntry { position state }
       timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT,
                                          AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT]) {
@@ -419,6 +437,29 @@ def check_state(pr: dict) -> tuple[str, list[str]]:
     return ("pending" if pending else "success"), []
 
 
+def advisory_check_state(pr: dict) -> tuple[str, list[str]]:
+    """Combined state of `ADVISORY_NOTICE_CHECKS` on the PR's latest commit, with names.
+
+    Only check runs from each check's configured app count, using the latest attempt.
+    `success` when every advisory notice check completed with `SUCCESS` or `NEUTRAL`, `pending`
+    while any is missing or still running (and none ended non-ok), `failure` otherwise.
+    """
+    latest_runs = _latest_check_runs(pr)
+    pending: list[str] = []
+    failed: list[str] = []
+    for key in ADVISORY_NOTICE_CHECKS.items():
+        latest = latest_runs.get(key)
+        if latest is None or latest.get("status") != "COMPLETED":
+            pending.append(key[0])
+        elif latest.get("conclusion") not in ADVISORY_OK_CONCLUSIONS:
+            failed.append(key[0])
+    if failed:
+        return "failure", failed
+    if pending:
+        return "pending", pending
+    return "success", []
+
+
 def failed_other_checks(pr: dict) -> list[str]:
     """Sorted names of non-required check runs whose latest completed attempt failed."""
     required = set(REQUIRED_CHECKS.items())
@@ -428,7 +469,7 @@ def failed_other_checks(pr: dict) -> list[str]:
     })
 
 
-def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
+def assess(pr: dict, sha: str, *, require_advisory: bool = False) -> tuple[str, list[str]]:
     """`queued`, `ready`, `pending` or `refused`, with reasons for a refusal or wait."""
     if pr["state"] != "OPEN":
         return "refused", [f"the pull request is {pr['state'].lower()}"]
@@ -457,7 +498,16 @@ def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
     state, failed = check_state(pr)
     if state == "failure":
         reasons.append(f"required checks failed at the approved head: {', '.join(failed)}")
-    if other_failed := failed_other_checks(pr):
+    other_failed = failed_other_checks(pr)
+    if require_advisory:
+        adv_state, adv_names = advisory_check_state(pr)
+        if adv_state == "failure":
+            reasons.append("advisory notice checks did not complete cleanly at the approved head: "
+                           f"{', '.join(adv_names)}")
+            other_failed = [n for n in other_failed if n not in adv_names]
+    else:
+        adv_state, adv_names = "success", []
+    if other_failed:
         reasons.append(f"other checks failed at the approved head: {', '.join(other_failed)}")
     if reasons:
         return "refused", reasons
@@ -466,6 +516,10 @@ def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
         waiting.append("GitHub has not yet determined whether it merges cleanly")
     if state == "pending":
         waiting.append("required checks are still running at the approved head")
+    if adv_state == "pending":
+        waiting.append("advisory notice checks have not completed yet at the approved head: "
+                       f"{', '.join(adv_names)} (pass --wait MINUTES to wait, or "
+                       "--skip-advisory-wait to bypass)")
     return ("pending", waiting) if waiting else ("ready", [])
 
 
@@ -989,6 +1043,20 @@ def changes_library(owner: str, name: str, number: int) -> bool:
                for path in (item["filename"], item.get("previous_filename") or ""))
 
 
+def check_quality_pass(body: str, posts: list[ReviewPost]) -> tuple[list[str], list[str]]:
+    """Validate the PR's newest `Quality pass:` (Q1–Q5) block via `scripts/gh_records.py`."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import gh_records
+    except ImportError as error:
+        raise GhError(
+            "cannot check `Quality pass:` without `scripts/gh_records.py`"
+        ) from error
+    return gh_records.check_quality_pass(body, posts)
+
+
 QUEUE_PREFIX_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -1329,6 +1397,12 @@ def main(argv: list[str] | None = None) -> int:
     hubs.add_argument("--allow-hub", action="store_true",
                       help=f"enqueue a hub PR even when more than {HUB_PACING_DEPTH} entries are "
                            "ahead (default: refuse when it adds >= 500 modules to their rebuilds)")
+    parser.add_argument("--skip-advisory-wait", action="store_true",
+                        help="do not wait for or require advisory notice checks "
+                             "(PR advisory notices) to complete")
+    parser.add_argument("--check-quality-pass", action="store_true",
+                        help=f"report Quality pass (Q1–Q5) findings as an informational note "
+                             f"even on PRs <= #{QUALITY_PASS_CUTOFF_PR}")
     parser.add_argument("--repo", default=REPO, help=f"OWNER/NAME (default {REPO})")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
@@ -1341,10 +1415,25 @@ def main(argv: list[str] | None = None) -> int:
     deadline = time.monotonic() + 60 * args.wait
     retries = MERGEABLE_RETRIES
     discussion = None
+    library_cached: bool | None = None
+
+    def is_library() -> bool:
+        nonlocal library_cached
+        if library_cached is None:
+            library_cached = changes_library(owner, name, args.pr)
+        return library_cached
+
     try:
         while True:
             pr = fetch_pr(owner, name, args.pr)
-            status, reasons = assess(pr, args.sha)
+            require_advisory = False
+            if (not args.skip_advisory_wait
+                    and pr.get("state") == "OPEN"
+                    and pr.get("headRefOid") == args.sha
+                    and not pr.get("mergeQueueEntry")
+                    and advisory_check_state(pr)[0] != "success"):
+                require_advisory = is_library()
+            status, reasons = assess(pr, args.sha, require_advisory=require_advisory)
             if status != "pending":
                 break
             if pr["mergeable"] == "UNKNOWN" and retries > 0:
@@ -1397,13 +1486,31 @@ def main(argv: list[str] | None = None) -> int:
                 missing = unnamed_proofs_refusal(owner, name, args.pr, args.sha, answers)
                 if missing is not None:
                     refusals.append(missing)
-            elif missing is not None and changes_library(owner, name, args.pr):
+            elif missing is not None and is_library():
                 refusals.append(missing)
+        qp_advisories: list[str] = []
+        if args.pr > QUALITY_PASS_CUTOFF_PR and is_library():
+            qp_errors, qp_warnings = check_quality_pass(pr.get("body") or "", posts)
+            if qp_errors:
+                refusals.append(
+                    "incomplete `Quality pass:` (Q1–Q5) block ("
+                    + "; ".join(qp_errors)
+                    + "); complete the block from .github/pull_request_template.md in the "
+                    "PR body or a non-bot comment"
+                )
+            qp_advisories.extend(qp_warnings)
+        elif args.check_quality_pass:
+            qp_errors, qp_warnings = check_quality_pass(pr.get("body") or "", posts)
+            qp_advisories.extend(qp_errors + qp_warnings)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
                   "that is not a HOLD line; check that none is still in force:")
             for advisory in advisories:
                 print(f"  {advisory}")
+        if qp_advisories:
+            print("Advisory: Quality pass (Q1–Q5):")
+            for note in qp_advisories:
+                print(f"  {note}")
         if ignored := ignored_records(posts):
             print("Advisory: review records count only from accounts with write access "
                   "(policy/review.md#verdicts-claims-and-holds); these were ignored:")
