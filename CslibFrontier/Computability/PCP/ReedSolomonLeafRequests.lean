@@ -167,6 +167,12 @@ noncomputable def ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
     ⟨List.ofFn (BinaryField.basisEquivBits B z.val),
       ((plan.source z).map fun a => addresses.idxOf a + 1).getD 0⟩⟩
 
+/-- The encoded plan takes its reply width from the coordinate basis. -/
+theorem width_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
+    (plan : ReedSolomonQueryPlan F Addr) (encode : Addr → Bool × List Bool)
+    (points : List plan.domain) : (ofQueryPlan B plan encode points).width = n := by
+  simp [ofQueryPlan]
+
 /-- A represented typed plan uses at most 64 requests. -/
 theorem length_requests_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
     (plan : ReedSolomonQueryPlan F Addr) (encode : Addr → Bool × List Bool)
