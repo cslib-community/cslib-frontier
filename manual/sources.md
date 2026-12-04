@@ -2169,6 +2169,14 @@ Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
 "Statistical Algorithms and a Lower Bound for Detecting Planted Cliques."
 *Journal of the ACM* 64(2), Article 8, 1–37, 2017. https://doi.org/10.1145/3046674 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10074091 . Cited by [VStat.lean](../CslibFrontier/MachineLearning/StatisticalQuery/VStat.lean) for `VSTAT(N)`, statistical dimension with average correlation `SDA`, and the Bernoulli-variance decision lower bound (Theorem 3.7); the true-variance `vstatValid` bound is an adaptation with different hypotheses and constants.
 
+<a id="feldmanmicali1997"></a>
+## feldmanmicali1997
+
+Pesech Feldman and Silvio Micali.
+"An Optimal Probabilistic Protocol for Synchronous Byzantine Agreement."
+*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 . Bibliographic metadata checked via DBLP and SIAM catalog indexes; the paywalled SIAM journal PDF and full §5.2 graded-broadcast specification (including the definition wording) were not directly inspected in this pass, so internal page locators and exact definition wording remain unverified (tracked under [#7210](https://github.com/cslib-community/cslib-frontier/issues/7210)).
+[Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) lands `gradecastOutput` and intermediate graded-broadcast correctness steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`) toward [#7210](https://github.com/cslib-community/cslib-frontier/issues/7210) for `3 * t < n` (using `uniqueAboveOn` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean) and explicit thresholds `n - t` and `t + 1`).
+
 <a id="feldmanperkinsvempala2018"></a>
 ## feldmanperkinsvempala2018
 

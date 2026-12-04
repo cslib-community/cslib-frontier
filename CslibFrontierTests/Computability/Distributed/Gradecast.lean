@@ -7,35 +7,24 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.Gradecast
+import CslibFrontier.Computability.Distributed.Byzantine.Gradecast
 
 /-!
-# Tests for `CslibFrontier.Crypto.Protocols.MPC.Gradecast`
+# Tests for `CslibFrontier.Computability.Distributed.Byzantine.Gradecast`
 
-Concrete `n = 1, t = 0`, `n = 4, t = 1`, `n = 7, t = 2`, and `n = 3, t = 1` execution witnesses for
-Feldman–Micali Gradecast: non-vacuity checks, mixed-grade `(2, 1)`, `(1, 1)`, and `(1, 0)`
-schedules, and `n = 3, t = 1` equivocation / grade-gap-2 counterexamples.
+Concrete execution witnesses (`n = 4, t = 1` honest-dealer `none`, mixed `(2, 1, 1)` and `(0, 1, 0)`
+schedules), `n = 6, t = 1` tie-handling witness for `decideOutput`, `n = 7, t = 1` threshold
+difference witness (`t + 1 = 2 < ⌈7 / 3⌉ = 3`), and `n = 3, t = 1` agreement and grade-gap-2
+counterexamples.
 -/
 
-public section
+set_option linter.privateModule false
 
-namespace CslibFrontierTests.Crypto.MPCGradecast
+namespace CslibFrontierTests.Distributed.Gradecast
 
-open Cslib.Crypto.Protocols.MPC.Gradecast
+open Cslib.Distributed.Byzantine.Gradecast
 
-/-! ### 1. Non-Vacuity Witnesses (`n = 1, t = 0` and `n = 4, t = 1`) -/
-
-example :
-    let F : Finset (Fin 1) := ∅
-    let sched : GradecastSchedule 1 Bool := {
-      dealerInput := some true
-      byzR1 := fun _ => none
-      byzR2 := fun _ _ => none
-      byzR3 := fun _ _ => none
-    }
-    3 * 0 < 1 ∧ F.card ≤ 0 ∧ (0 : Fin 1) ∉ F ∧
-      gradecastOutput F 0 0 sched 0 = ⟨true, 2⟩ := by
-  decide
+/-! ### 1. Honest-Dealer `none` Witness (`n = 4, t = 1`) -/
 
 example :
     let F : Finset (Fin 4) := {3}
@@ -49,10 +38,9 @@ example :
       (∀ i : Fin 4, gradecastOutput F 0 1 sched i = ⟨false, 0⟩) := by
   decide
 
-/-! ### 2. Mixed-Grade Schedules at `n = 4, t = 1` and `n = 7, t = 2` -/
+/-! ### 2. Mixed-Grade Schedules (`n = 4, t = 1`) and Deviation Boundaries (`n = 6, 7`) -/
 
-/-- Four-party schedule (`F = {3}`, dishonest dealer) yielding grades `(2, 1, 1, _)`. -/
-def mixedTwoOneSchedFourOne : GradecastSchedule 4 Bool where
+private def mixedTwoOneSchedFourOne : GradecastSchedule 4 Bool where
   dealerInput := none
   byzR1 := fun i => if i = 0 ∨ i = 1 then some true else none
   byzR2 := fun _ i => if i = 0 ∨ i = 1 then some true else none
@@ -67,8 +55,7 @@ example :
       round3HonestVote ({3} : Finset (Fin 4)) 3 1 mixedTwoOneSchedFourOne 2 = none := by
   decide
 
-/-- Four-party schedule (`F = {3}`, dishonest dealer) yielding grades `(0, 1, 0, _)`. -/
-def mixedOneZeroSchedFourOne : GradecastSchedule 4 Bool where
+private def mixedOneZeroSchedFourOne : GradecastSchedule 4 Bool where
   dealerInput := none
   byzR1 := fun i => if i = 0 ∨ i = 1 then some true else none
   byzR2 := fun _ i => if i = 0 then some true else none
@@ -80,30 +67,16 @@ example :
       gradecastOutput ({3} : Finset (Fin 4)) 3 1 mixedOneZeroSchedFourOne 2 = ⟨false, 0⟩ := by
   decide
 
-/-- Four-party schedule (`F = {3}`, dishonest dealer) yielding all honest grades `1`. -/
-def mixedOneOneSchedFourOne : GradecastSchedule 4 Bool where
-  dealerInput := none
-  byzR1 := fun i => if i = 0 ∨ i = 1 then some true else none
-  byzR2 := fun _ i => if i = 0 ∨ i = 1 then some true else none
-  byzR3 := fun _ _ => none
-
+-- Uniqueness tie-breaking boundary: two values both reach `t + 1 = 2`, yielding grade `0`.
 example :
-    gradecastOutput ({3} : Finset (Fin 4)) 3 1 mixedOneOneSchedFourOne 0 = ⟨true, 1⟩ ∧
-      gradecastOutput ({3} : Finset (Fin 4)) 3 1 mixedOneOneSchedFourOne 1 = ⟨true, 1⟩ ∧
-      gradecastOutput ({3} : Finset (Fin 4)) 3 1 mixedOneOneSchedFourOne 2 = ⟨true, 1⟩ := by
+    decideOutput 1
+        (fun i : Fin 6 => if i.val < 2 then some true else if i.val < 4 then some false else none) =
+      ⟨false, 0⟩ := by
   decide
 
-/-- Seven-party schedule (`F = {5, 6}`, dishonest dealer) yielding mixed grades `2` and `1`. -/
-def mixedTwoOneSchedSevenTwo : GradecastSchedule 7 Bool where
-  dealerInput := none
-  byzR1 := fun i => if i.val < 3 then some true else none
-  byzR2 := fun _ i => if i.val < 3 then some true else none
-  byzR3 := fun _ i => if i = 0 then some true else none
-
+-- Deviation 1 boundary (`n = 7, t = 1`): `t + 1 = 2 < ⌈7 / 3⌉ = 3` yields grade `1` from `2` votes.
 example :
-    gradecastOutput ({5, 6} : Finset (Fin 7)) 6 2 mixedTwoOneSchedSevenTwo 0 = ⟨true, 2⟩ ∧
-      gradecastOutput ({5, 6} : Finset (Fin 7)) 6 2 mixedTwoOneSchedSevenTwo 1 = ⟨true, 1⟩ ∧
-      gradecastOutput ({5, 6} : Finset (Fin 7)) 6 2 mixedTwoOneSchedSevenTwo 4 = ⟨true, 1⟩ := by
+    decideOutput 1 (fun i : Fin 7 => if i.val < 2 then some true else none) = ⟨true, 1⟩ := by
   decide
 
 /-! ### 3. Tightness Counterexamples at `n = 3, t = 1` -/
@@ -132,4 +105,4 @@ example :
     byzR3 := fun _ i => if i = 0 then some false else none
   }, ?_, ?_⟩ <;> decide
 
-end CslibFrontierTests.Crypto.MPCGradecast
+end CslibFrontierTests.Distributed.Gradecast
