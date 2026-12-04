@@ -357,16 +357,44 @@ lies in `L i`, and a pause otherwise. -/
 private noncomputable def pres (i y : ℕ) : Option α :=
   (decode y).bind fun x ↦ cond (decide (x ∈ L i)) (some x) none
 
-/-- The condition searched for after `σ`: the extension `τ` stays inside `L i`, and `G` witnesses
-values `a` on `σ` and `b ≠ a` on `σ ++ τ` of the learner whose graph `G` enumerates. -/
-private def NextCond (i : ℕ) (σ : List (Option α)) : List (Option α) × ℕ × ℕ × ℕ × ℕ → Prop
-  | (τ, a, b, k₁, k₂) => content τ ⊆ L i ∧ G (σ, a) k₁ ∧ G (σ ++ τ, b) k₂ ∧ a ≠ b
+omit [Primcodable α] in
+/-- A witness for one step of the search after a sequence `σ`: an extension on which the learner
+changes its conjecture, with the two conjectures and the enumeration stages showing them. -/
+private structure SearchWitness (α : Type*) where
+  /-- The extension of `σ`. -/
+  ext : List (Option α)
+  /-- The conjecture on `σ`. -/
+  conjBefore : ℕ
+  /-- The conjecture on `σ ++ ext`. -/
+  conjAfter : ℕ
+  /-- The enumeration stage witnessing `conjBefore`. -/
+  stageBefore : ℕ
+  /-- The enumeration stage witnessing `conjAfter`. -/
+  stageAfter : ℕ
+
+omit [Primcodable α] in
+/-- A search witness as the tuple of its fields. -/
+private def SearchWitness.equivTuple : SearchWitness α ≃ List (Option α) × ℕ × ℕ × ℕ × ℕ where
+  toFun w := (w.ext, w.conjBefore, w.conjAfter, w.stageBefore, w.stageAfter)
+  invFun := fun (τ, a, b, k₁, k₂) => ⟨τ, a, b, k₁, k₂⟩
+  left_inv w := by cases w; rfl
+  right_inv := fun (_, _, _, _, _) => rfl
+
+private instance : Primcodable (SearchWitness α) :=
+  Primcodable.ofEquiv _ SearchWitness.equivTuple
+
+/-- The condition searched for after `σ`: the extension stays inside `L i`, and `G` witnesses
+distinct conjectures on `σ` and on `σ` followed by the extension, of the learner whose graph `G`
+enumerates. -/
+private def NextCond (i : ℕ) (σ : List (Option α)) (w : SearchWitness α) : Prop :=
+  content w.ext ⊆ L i ∧ G (σ, w.conjBefore) w.stageBefore ∧
+    G (σ ++ w.ext, w.conjAfter) w.stageAfter ∧ w.conjBefore ≠ w.conjAfter
 
 open Classical in
 /-- The extension found by the search after `σ`, if any. -/
 private noncomputable def next (i : ℕ) (σ : List (Option α)) : Part (List (Option α)) :=
-  Nat.rfindOpt fun n ↦ (decode (α := List (Option α) × ℕ × ℕ × ℕ × ℕ) n).bind fun w ↦
-    cond (decide (NextCond L G i σ w)) (some w.1) none
+  Nat.rfindOpt fun n ↦ (decode (α := SearchWitness α) n).bind fun w ↦
+    cond (decide (NextCond L G i σ w)) (some w.ext) none
 
 /-- The stages of the search for a locking sequence of `L i`: each stage extends the previous one
 by an extension on which the learner changes its conjecture, followed by the next string of
@@ -378,10 +406,10 @@ private noncomputable def stage (q : ℕ × ℕ) : Part (List (Option α)) :=
 variable {L G}
 
 private theorem exists_of_mem_next {i : ℕ} {σ τ : List (Option α)}
-    (h : τ ∈ next L G i σ) : ∃ w, NextCond L G i σ w ∧ w.1 = τ := by
+    (h : τ ∈ next L G i σ) : ∃ w, NextCond L G i σ w ∧ w.ext = τ := by
   classical
   obtain ⟨n, hn⟩ := Nat.rfindOpt_spec h
-  cases hd : decode (α := List (Option α) × ℕ × ℕ × ℕ × ℕ) n with
+  cases hd : decode (α := SearchWitness α) n with
   | none => simp [hd] at hn
   | some w =>
     by_cases hc : NextCond L G i σ w
@@ -391,7 +419,7 @@ private theorem exists_of_mem_next {i : ℕ} {σ τ : List (Option α)}
 private theorem next_dom_of {i : ℕ} {σ : List (Option α)} {w}
     (hw : NextCond L G i σ w) : (next L G i σ).Dom := by
   classical
-  exact Nat.rfindOpt_dom.mpr ⟨encode w, w.1, by simp [encodek, hw]⟩
+  exact Nat.rfindOpt_dom.mpr ⟨encode w, w.ext, by simp [encodek, hw]⟩
 
 private theorem mem_of_pres_eq_some {i y : ℕ} {x : α} (h : pres L i y = some x) : x ∈ L i := by
   unfold pres at h
@@ -411,7 +439,7 @@ private theorem content_subset_of_mem_stage {i s : ℕ} {σ : List (Option α)}
   | succ s ih =>
     obtain ⟨σ₀, h₀, h₁⟩ := Part.mem_bind_iff.mp h
     obtain ⟨τ, hτ, rfl⟩ := Part.mem_map_iff _ |>.mp h₁
-    obtain ⟨⟨τ', a, b, k₁, k₂⟩, ⟨hsub, -⟩, rfl⟩ := exists_of_mem_next hτ
+    obtain ⟨w, ⟨hsub, -⟩, rfl⟩ := exists_of_mem_next hτ
     simp only [content_append]
     exact union_subset (union_subset (ih h₀) hsub) fun x hx ↦
       mem_of_pres_eq_some (List.mem_singleton.mp (mem_content.mp hx)).symm
@@ -470,11 +498,11 @@ private theorem exists_stage_not_dom_next {i : ℕ} {M : List (Option α) →. �
       exact Text.content_take_subset t _ (mem_content.mpr hmem)
   obtain ⟨-, j, -, hev⟩ := hM t hcontent
   obtain ⟨N, hN⟩ := eventually_atTop.mp hev
-  obtain ⟨⟨τ, a, b, k₁, k₂⟩, ⟨-, ha, hb, hab⟩, hτ⟩ :=
+  obtain ⟨w, ⟨-, ha, hb, hab⟩, hτ⟩ :=
     exists_of_mem_next (Part.get_mem (H _ _ (Part.get_mem (hdom N))))
-  have ha : a ∈ M (σs N) := (hG (σs N, a)).mpr ⟨k₁, ha⟩
-  have hτ' : τ = τs N := hτ
-  have hb : b ∈ M (σs N ++ τs N) := hτ' ▸ (hG (σs N ++ τ, b)).mpr ⟨k₂, hb⟩
+  have ha : w.conjBefore ∈ M (σs N) := (hG (σs N, w.conjBefore)).mpr ⟨_, ha⟩
+  have hτ' : w.ext = τs N := hτ
+  have hb : w.conjAfter ∈ M (σs N ++ τs N) := hτ' ▸ (hG (σs N ++ w.ext, w.conjAfter)).mpr ⟨_, hb⟩
   rw [← ht N] at ha
   rw [htake N] at hb
   exact hab ((Part.mem_unique ha (hN _ (hlen N))).trans
@@ -495,7 +523,71 @@ private theorem exists_lock_of_not_dom_next {i s : ℕ} {σ : List (Option α)}
   obtain ⟨k₂, hk₂⟩ := (hG (σ ++ τ, b)).mp hb
   by_cases hab : a = b
   · exact hab ▸ hb
-  · exact absurd (next_dom_of (w := (τ, a, b, k₁, k₂)) ⟨hτ, hk₁, hk₂, hab⟩) hnext
+  · exact absurd (next_dom_of (w := ⟨τ, a, b, k₁, k₂⟩) ⟨hτ, hk₁, hk₂, hab⟩) hnext
+
+/-- The search is partial computable: each step is an unbounded search for a witness, which a
+uniformly decidable family and a computable enumeration of the learner's graph make decidable. -/
+private theorem partrec_stage (hL : UniformlyDecidable L)
+    (hGc : ComputablePred (Function.uncurry G)) : Partrec (stage L G) := by
+  classical
+  have hw : Primrec (SearchWitness.equivTuple (α := α)) := Primrec.of_equiv
+  have hext : Computable fun w : SearchWitness α ↦ w.ext :=
+    (Primrec.fst.comp hw).to_comp.of_eq fun _ ↦ rfl
+  have hconjBefore : Computable fun w : SearchWitness α ↦ w.conjBefore :=
+    (Primrec.fst.comp (Primrec.snd.comp hw)).to_comp.of_eq fun _ ↦ rfl
+  have hconjAfter : Computable fun w : SearchWitness α ↦ w.conjAfter :=
+    (Primrec.fst.comp (Primrec.snd.comp (Primrec.snd.comp hw))).to_comp.of_eq fun _ ↦ rfl
+  have hstageBefore : Computable fun w : SearchWitness α ↦ w.stageBefore :=
+    (Primrec.fst.comp (Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp hw)))).to_comp.of_eq
+      fun _ ↦ rfl
+  have hstageAfter : Computable fun w : SearchWitness α ↦ w.stageAfter :=
+    (Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp hw)))).to_comp.of_eq
+      fun _ ↦ rfl
+  have hpres : Computable fun q : ℕ × ℕ => pres L q.1 q.2 :=
+    Computable.option_bind (Computable.decode.comp Computable.snd)
+      (Computable.cond (hL.decide.comp (Computable.pair (Computable.fst.comp Computable.fst)
+        Computable.snd)) (Computable.option_some.comp Computable.snd)
+        (Computable.const none)).to₂
+  have hcond : ComputablePred fun q : (ℕ × List (Option α)) × SearchWitness α =>
+      NextCond L G q.1.1 q.1.2 q.2 := by
+    have hσ : Computable fun q : (ℕ × List (Option α)) × SearchWitness α ↦ q.1.2 :=
+      Computable.snd.comp Computable.fst
+    have hτ := hext.comp (Computable.snd (α := ℕ × List (Option α)))
+    have ha := hconjBefore.comp (Computable.snd (α := ℕ × List (Option α)))
+    have hb := hconjAfter.comp (Computable.snd (α := ℕ × List (Option α)))
+    have c₁ := (computablePred_content_subset hL).comp
+      (Computable.pair hτ (Computable.fst.comp Computable.fst))
+    have c₂ := hGc.comp (Computable.pair (Computable.pair hσ ha)
+      (hstageBefore.comp Computable.snd))
+    have c₃ := hGc.comp (Computable.pair (Computable.pair (Computable.list_append.comp hσ hτ) hb)
+      (hstageAfter.comp Computable.snd))
+    have c₄ := (Primrec.eq.decide.to_comp.comp ha hb).computablePred.not
+    exact (c₁.and (c₂.and (c₃.and c₄))).of_eq fun _ ↦ Iff.rfl
+  have hnext : Partrec fun q : ℕ × List (Option α) => next L G q.1 q.2 :=
+    (Partrec.rfindOpt (Computable.option_bind
+      ((Computable.decode (α := SearchWitness α)).comp Computable.snd)
+      (Computable.cond (hcond.decide.comp (Computable.pair (Computable.fst.comp Computable.fst)
+        Computable.snd)) (Computable.option_some.comp (hext.comp Computable.snd))
+        (Computable.const none)).to₂).to₂).of_eq fun _ ↦ rfl
+  have hstep : Computable fun q : ((ℕ × ℕ) × ℕ × List (Option α)) × List (Option α) =>
+      q.1.2.2 ++ q.2 ++ [pres L q.1.1.1 q.1.2.1] := by
+    have harg : Computable fun q : ((ℕ × ℕ) × ℕ × List (Option α)) × List (Option α) =>
+        (q.1.1.1, q.1.2.1) :=
+      (Computable.fst.comp (Computable.fst.comp Computable.fst)).pair
+        (Computable.fst.comp (Computable.snd.comp Computable.fst))
+    have hp := hpres.comp harg
+    exact Computable.list_append.comp (Computable.list_append.comp
+      (Computable.snd.comp (Computable.snd.comp Computable.fst)) Computable.snd)
+      (Computable.list_cons.comp hp (Computable.const []))
+  have hh : Partrec₂ fun (q : ℕ × ℕ) (p : ℕ × List (Option α)) ↦
+      (next L G q.1 p.2).map fun τ ↦ p.2 ++ τ ++ [pres L q.1 p.1] := by
+    have harg : Computable fun q : (ℕ × ℕ) × ℕ × List (Option α) => (q.1.1, q.2.2) :=
+      (Computable.fst.comp Computable.fst).pair (Computable.snd.comp Computable.snd)
+    have hn : Partrec fun q : (ℕ × ℕ) × ℕ × List (Option α) => next L G q.1.1 q.2.2 :=
+      (hnext.comp harg).of_eq fun _ ↦ rfl
+    exact Partrec.map hn hstep.to₂
+  exact (Partrec.nat_rec (f := fun q : ℕ × ℕ ↦ q.2) (g := fun _ ↦ Part.some [])
+    Computable.snd (Partrec.const' _) hh).of_eq fun _ ↦ rfl
 
 end Search
 
@@ -515,65 +607,9 @@ private theorem exists_rePred_isTelltale_of_effectivelyIdentifiable {L : ℕ →
   obtain ⟨G, hGc, hG⟩ := hMp.rePred_mem.exists_computablePred
   let T : ℕ → Set α := fun i ↦ {x | ∃ s, ∃ σ ∈ stage L G (i, s), some x ∈ σ}
   refine ⟨T, ?_, fun i ↦ ?_⟩
-  · have hpres : Computable fun q : ℕ × ℕ => pres L q.1 q.2 :=
-      Computable.option_bind (Computable.decode.comp Computable.snd)
-        (Computable.cond (hL.decide.comp (Computable.pair (Computable.fst.comp Computable.fst)
-          Computable.snd)) (Computable.option_some.comp Computable.snd)
-          (Computable.const none)).to₂
-    have hcond : ComputablePred fun q : (ℕ × List (Option α)) × (List (Option α) × ℕ × ℕ × ℕ × ℕ) =>
-        NextCond L G q.1.1 q.1.2 q.2 := by
-      have hσ := Computable.snd.comp (Computable.fst (α := ℕ × List (Option α))
-        (β := List (Option α) × ℕ × ℕ × ℕ × ℕ))
-      have hτ := Computable.fst.comp (Computable.snd (α := ℕ × List (Option α))
-        (β := List (Option α) × ℕ × ℕ × ℕ × ℕ))
-      have ha := Computable.fst.comp (Computable.snd.comp (Computable.snd (α := ℕ × List (Option α))
-        (β := List (Option α) × ℕ × ℕ × ℕ × ℕ)))
-      have hb := Computable.fst.comp (Computable.snd.comp (Computable.snd.comp
-        (Computable.snd (α := ℕ × List (Option α)) (β := List (Option α) × ℕ × ℕ × ℕ × ℕ))))
-      have hk₁ := Computable.fst.comp (Computable.snd.comp (Computable.snd.comp
-        (Computable.snd.comp (Computable.snd (α := ℕ × List (Option α))
-          (β := List (Option α) × ℕ × ℕ × ℕ × ℕ)))))
-      have hk₂ := Computable.snd.comp (Computable.snd.comp (Computable.snd.comp
-        (Computable.snd.comp (Computable.snd (α := ℕ × List (Option α))
-          (β := List (Option α) × ℕ × ℕ × ℕ × ℕ)))))
-      have c₁ := (computablePred_content_subset hL).comp
-        (Computable.pair hτ (Computable.fst.comp Computable.fst))
-      have c₂ := hGc.comp (Computable.pair (Computable.pair hσ ha) hk₁)
-      have c₃ := hGc.comp
-        (Computable.pair (Computable.pair (Computable.list_append.comp hσ hτ) hb) hk₂)
-      have c₄ := (Primrec.eq.decide.to_comp.comp ha hb).computablePred.not
-      exact (c₁.and (c₂.and (c₃.and c₄))).of_eq fun q ↦ by
-        obtain ⟨⟨i, σ⟩, τ, a, b, k₁, k₂⟩ := q
-        exact Iff.rfl
-    have hnext : Partrec fun q : ℕ × List (Option α) => next L G q.1 q.2 :=
-      (Partrec.rfindOpt (Computable.option_bind
-        ((Computable.decode (α := List (Option α) × ℕ × ℕ × ℕ × ℕ)).comp Computable.snd)
-        (Computable.cond (hcond.decide.comp (Computable.pair (Computable.fst.comp Computable.fst)
-          Computable.snd)) (Computable.option_some.comp (Computable.fst.comp Computable.snd))
-          (Computable.const none)).to₂).to₂).of_eq fun _ ↦ rfl
-    have hstep : Computable fun q : ((ℕ × ℕ) × ℕ × List (Option α)) × List (Option α) =>
-        q.1.2.2 ++ q.2 ++ [pres L q.1.1.1 q.1.2.1] := by
-      have harg : Computable fun q : ((ℕ × ℕ) × ℕ × List (Option α)) × List (Option α) =>
-          (q.1.1.1, q.1.2.1) :=
-        (Computable.fst.comp (Computable.fst.comp Computable.fst)).pair
-          (Computable.fst.comp (Computable.snd.comp Computable.fst))
-      have hp := hpres.comp harg
-      exact Computable.list_append.comp (Computable.list_append.comp
-        (Computable.snd.comp (Computable.snd.comp Computable.fst)) Computable.snd)
-        (Computable.list_cons.comp hp (Computable.const []))
-    have hh : Partrec₂ fun (q : ℕ × ℕ) (p : ℕ × List (Option α)) ↦
-        (next L G q.1 p.2).map fun τ ↦ p.2 ++ τ ++ [pres L q.1 p.1] := by
-      have harg : Computable fun q : (ℕ × ℕ) × ℕ × List (Option α) => (q.1.1, q.2.2) :=
-        (Computable.fst.comp Computable.fst).pair (Computable.snd.comp Computable.snd)
-      have hn : Partrec fun q : (ℕ × ℕ) × ℕ × List (Option α) => next L G q.1.1 q.2.2 :=
-        (hnext.comp harg).of_eq fun _ ↦ rfl
-      exact Partrec.map hn hstep.to₂
-    have hstage : Partrec (stage L G) :=
-      (Partrec.nat_rec (f := fun q : ℕ × ℕ ↦ q.2) (g := fun _ ↦ Part.some [])
-        Computable.snd (Partrec.const' _) hh).of_eq fun _ ↦ rfl
-    have hfind : Partrec fun p : ℕ × α =>
+  · have hfind : Partrec fun p : ℕ × α =>
         Nat.rfind fun s ↦ (stage L G (p.1, s)).map fun σ ↦ decide (some p.2 ∈ σ) :=
-      Partrec.rfind (Partrec.map (hstage.comp (Computable.pair
+      Partrec.rfind (Partrec.map ((partrec_stage hL hGc).comp (Computable.pair
         (Computable.fst.comp Computable.fst) Computable.snd))
         (computablePred_some_mem.decide.comp (Computable.pair Computable.snd
           (Computable.snd.comp (Computable.fst.comp Computable.fst)))).to₂)
