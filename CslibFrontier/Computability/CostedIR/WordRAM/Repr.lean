@@ -18,9 +18,9 @@ import CslibFrontier.Computability.WordRAM.Width
 Defines the single-word heap representation `ValRep` of `CostedIR` values in an append-only
 Word-RAM arena (`CslibFrontier/Computability/CostedIR/WordRAM/Arena.lean`), together with
 certified `O(1)` Word-RAM constructors and destructors and the `OpsRealization` contract for
-atomic operations. Persistent AVL ordering, balance, and lookup (`mGet`) are layered on top in
-`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
-and full `Expr`/`Comp` compilation are tracked under #2205.
+atomic operations. Persistent AVL ordering, balance, lookup (`mGet`), and path-copying insertion
+(`mSet`) are layered on top in `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`;
+full `Expr`/`Comp` compilation is tracked under #2205.
 
 ## Value layout (`ValRep`)
 
@@ -39,9 +39,9 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`), every
   `(hp, mem, ptr)` uniquely determines its represented value (including map entries and order),
   while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Persistent AVL
-  (`LawfulMapOrd`) ordering, balance, and compiled lookup (`mGet`) live in
-  `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
-  and expression compilation up to `MapEquiv` (`Widths.lean`) remain tracked under #2205.
+  (`LawfulMapOrd`) ordering, balance, compiled lookup (`mGet`), and path-copying insertion
+  (`mSet`) live in `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; expression
+  compilation up to `MapEquiv` (`Widths.lean`) remains tracked under #2205.
 
 ## Main definitions
 
@@ -203,6 +203,12 @@ theorem Rep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
   cases hm with
   | nil => exact fits_zero w
   | node _ _ hfit _ _ _ _ _ _ _ _ => exact hfit
+
+/-- An empty `MapAVL.Rep` is represented by pointer `0`. -/
+theorem Rep.nil_ptr {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {p : ℕ}
+    (h : Rep w hp mem Rk Rv .nil p) : p = 0 := by
+  cases h; rfl
 
 /-- `MapAVL.Rep` is preserved across append-only prefix frames and monotone key/value
 predicates. -/
@@ -379,6 +385,22 @@ theorem ValRep.frame {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S 
   | .map _ _ _, _, _, ⟨hcap, hnd, h, hm⟩ =>
     ⟨hcap, hnd, h,
       hm.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)⟩
+
+/-- Transport `ValRep` across a prefix frame and a pointer equality. -/
+theorem ValRep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
+    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S}
+    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
+    (ha : ValRep BRep hp mem t a ptr₀) : ValRep BRep hp' mem' t a ptr₁ :=
+  hptr ▸ ValRep.frame hext ha
+
+/-- Transport `MapAVL.Rep` across a prefix frame and a pointer equality. -/
+theorem MapAVL.Rep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
+    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {k v : Ty B}
+    {t : MapAVL (k.denote S) (v.denote S)}
+    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
+    (ht : MapAVL.Rep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) t ptr₀) :
+    MapAVL.Rep w hp' mem' (ValRep BRep hp' mem' k) (ValRep BRep hp' mem' v) t ptr₁ :=
+  hptr ▸ ht.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)
 
 /-- Every `(hp, mem, ptr)` determines at most one represented `CostedIR` value of type `t` (in
 particular, `.map` values are uniquely determined in both entries and order), lifting

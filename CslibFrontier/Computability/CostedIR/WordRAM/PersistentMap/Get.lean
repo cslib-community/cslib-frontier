@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.FinIndex
@@ -17,9 +16,10 @@ import CslibFrontier.Tactic.FinIndex
 # Persistent AVL map lookup for `CostedIR` on the word RAM
 
 Implements and verifies `mGetCode`, the logarithmic-depth persistent BST lookup over `MapAVL.Rep`
-in the append-only bump arena (`PersistentMap.AVL`), parameterized by an `OrdRealization`
-for a comparator `(eqE, ltE)` satisfying `LawfulMapOrd`. Follow-up balanced path-copying `mSet` and
-`Expr` compilation are tracked under #2205.
+in the append-only bump arena (`PersistentMap.AVL`), taking a width-independent `OrdCode`
+comparator bundle for code generation and an `OrdRealization` for `(eqE, ltE)` satisfying
+`LawfulMapOrd` in `mGet_execWithin`. Balanced path-copying `mSet` lives in
+`PersistentMap.{Balance, Set}`; follow-up `Expr` compilation is tracked under #2205.
 
 ## Main definitions
 
@@ -49,23 +49,9 @@ namespace Cslib.Computability.CostedIR
 open Cslib Cslib.WordRAM
 open Cslib.DataStructure (AVLTree)
 
-/-! ## 1. Framing Helpers -/
+/-! ## 1. Copy Preservation Helper -/
 
 section Helpers
-
-private theorem ValRep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
-    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S}
-    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
-    (ha : ValRep BRep hp mem t a ptr₀) : ValRep BRep hp' mem' t a ptr₁ :=
-  hptr ▸ ValRep.frame hext ha
-
-private theorem MapAVL.Rep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
-    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {k v : Ty B}
-    {t : MapAVL (k.denote S) (v.denote S)}
-    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
-    (ht : MapAVL.Rep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) t ptr₀) :
-    MapAVL.Rep w hp' mem' (ValRep BRep hp' mem' k) (ValRep BRep hp' mem' v) t ptr₁ :=
-  hptr ▸ ht.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)
 
 private theorem copy_preserves {B : Basis} {r : ℕ} {d s j : Fin r} (h : d ≠ j) :
     (Code.op (B := B) (.copy d s)).Preserves j := by
@@ -125,20 +111,17 @@ local macro "fin_get" : tactic =>
 
 /-- One binary-search iteration of `mGetCode` (exposed solely so `mGetCode` remains reducible for
 concrete `Code.eval` clients). -/
-@[expose] def mGetLoopBody {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) :
-    Code .standard (11 + rOrd) :=
+@[expose] def mGetLoopBody {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (11 + rOrd) :=
   let hp := mGetHpReg rOrd; let res := mGetResReg rOrd; let key := mGetKeyReg rOrd
   let zero := mGetZeroReg rOrd; let one := mGetOneReg rOrd; let cur := mGetCur rOrd
   let curPtr := mGetCurPtr rOrd; let nodeK := mGetNodeK rOrd; let nodeV := mGetNodeV rOrd
   let cmp := mGetCmp rOrd
   let fOrd : Fin rOrd → Fin (11 + rOrd) := Fin.natAdd 11
-  let rHp := fOrd R.hpReg; let rOne := fOrd R.oneReg; let rLhs := fOrd R.lhsReg
-  let rRhs := fOrd R.rhsReg; let rRes := fOrd R.resReg
+  let rHp := fOrd C.hpReg; let rOne := fOrd C.oneReg; let rLhs := fOrd C.lhsReg
+  let rRhs := fOrd C.rhsReg; let rRes := fOrd C.resReg
   ram[ nodeK ← *curPtr;
        rHp ← hp; rOne ← one; rLhs ← nodeK; rRhs ← key;
-       ⟪R.eqCode.rename fOrd⟫;
+       ⟪C.eqCode.rename fOrd⟫;
        hp ← rHp; cmp ← rRes;
        if cmp = one then [
          ⟪readField nodeV curPtr cur 1⟫;
@@ -146,7 +129,7 @@ concrete `Code.eval` clients). -/
          curPtr ← zero
        ] else [
          rHp ← hp; rOne ← one; rLhs ← key; rRhs ← nodeK;
-         ⟪R.ltCode.rename fOrd⟫;
+         ⟪C.ltCode.rename fOrd⟫;
          hp ← rHp; cmp ← rRes;
          if cmp = one then [
            ⟪readField curPtr curPtr cur 2⟫
@@ -156,26 +139,21 @@ concrete `Code.eval` clients). -/
        ] ]
 
 /-- Compiled persistent AVL map lookup routine on `Fin (11 + rOrd)`. -/
-@[expose] def mGetCode {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) :
-    Code .standard (11 + rOrd) :=
+@[expose] def mGetCode {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (11 + rOrd) :=
   let res := mGetResReg rOrd; let root := mGetRootReg rOrd; let zero := mGetZeroReg rOrd
   let curPtr := mGetCurPtr rOrd
   ram[ res ← zero;
        curPtr ← root;
-       while zero < curPtr do [ ⟪mGetLoopBody R⟫ ] ]
+       while zero < curPtr do [ ⟪mGetLoopBody C⟫ ] ]
 
-/-- `mGetCode R` preserves the caller input registers `(root, key, zero, one)`. -/
-theorem mGet_preserves {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) :
-    (mGetCode R).Preserves (mGetRootReg rOrd) ∧
-      (mGetCode R).Preserves (mGetKeyReg rOrd) ∧
-      (mGetCode R).Preserves (mGetZeroReg rOrd) ∧
-      (mGetCode R).Preserves (mGetOneReg rOrd) := by
+/-- `mGetCode C` preserves the caller input registers `(root, key, zero, one)`. -/
+theorem mGet_preserves {rOrd : ℕ} (C : OrdCode rOrd) :
+    (mGetCode C).Preserves (mGetRootReg rOrd) ∧
+      (mGetCode C).Preserves (mGetKeyReg rOrd) ∧
+      (mGetCode C).Preserves (mGetZeroReg rOrd) ∧
+      (mGetCode C).Preserves (mGetOneReg rOrd) := by
   have hbody : ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 →
-      (mGetLoopBody R).Preserves j := by
+      (mGetLoopBody C).Preserves j := by
     intro j hj
     have hlow : j.val < 11 ∨ 11 + rOrd ≤ j.val := by
       rcases hj with rfl | rfl | rfl | rfl <;>
@@ -190,16 +168,16 @@ theorem mGet_preserves {B : Type} {S : SortInterp B} {O : OpSig B}
         exact ⟨(by fin_get), (by fin_get), (by fin_get), (by fin_get),
           (by fin_get), (by fin_get), (by fin_get)⟩
     rcases hneq with ⟨j0, j1, j6, j7, j8, j9, j10⟩
-    refine ⟨by simp [Code.Preserves, Op.dest, j8.symm], copy_preserves (hf R.hpReg),
-      copy_preserves (hf R.oneReg), copy_preserves (hf R.lhsReg), copy_preserves (hf R.rhsReg),
-      Code.preserves_rename_of_offset R.eqCode (Fin.natAdd 11) (fun _ => rfl) j hlow,
+    refine ⟨by simp [Code.Preserves, Op.dest, j8.symm], copy_preserves (hf C.hpReg),
+      copy_preserves (hf C.oneReg), copy_preserves (hf C.lhsReg), copy_preserves (hf C.rhsReg),
+      Code.preserves_rename_of_offset C.eqCode (Fin.natAdd 11) (fun _ => rfl) j hlow,
       copy_preserves j0.symm, copy_preserves j10.symm,
       ⟨⟨readField_preserves _ _ _ 1 j9 j6,
         allocWords_preserves _ _ _ _ ![_] j0 j1 j6,
         copy_preserves j7.symm⟩,
-       ⟨copy_preserves (hf R.hpReg), copy_preserves (hf R.oneReg),
-        copy_preserves (hf R.lhsReg), copy_preserves (hf R.rhsReg),
-        Code.preserves_rename_of_offset R.ltCode (Fin.natAdd 11) (fun _ => rfl) j hlow,
+       ⟨copy_preserves (hf C.hpReg), copy_preserves (hf C.oneReg),
+        copy_preserves (hf C.lhsReg), copy_preserves (hf C.rhsReg),
+        Code.preserves_rename_of_offset C.ltCode (Fin.natAdd 11) (fun _ => rfl) j hlow,
         copy_preserves j0.symm, copy_preserves j10.symm,
         ⟨readField_preserves _ _ _ 2 j7 j6, readField_preserves _ _ _ 3 j7 j6⟩⟩⟩⟩
   refine ⟨⟨copy_preserves (by fin_get), copy_preserves (by fin_get), hbody _ (Or.inl (by fin_get))⟩,
@@ -210,195 +188,27 @@ theorem mGet_preserves {B : Type} {S : SortInterp B} {O : OpSig B}
     ⟨copy_preserves (by fin_get), copy_preserves (by fin_get),
       hbody _ (Or.inr (Or.inr (Or.inr (by fin_get))))⟩⟩
 
-/-- `mGetCode R` does not inspect the physical word width `w`. -/
-theorem mGet_not_readsWidth {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) :
-    ¬(mGetCode R).ReadsWidth := by
-  have heq : ¬(R.eqCode.rename (Fin.natAdd 11)).ReadsWidth :=
-    mt (Code.readsWidth_rename _ _).mp R.eq_not_readsWidth
-  have hlt : ¬(R.ltCode.rename (Fin.natAdd 11)).ReadsWidth :=
-    mt (Code.readsWidth_rename _ _).mp R.lt_not_readsWidth
-  simp [mGetCode, mGetLoopBody, Code.ReadsWidth, Op.ReadsWidth, heq, hlt,
+/-- `mGetCode C` does not inspect the physical word width `w` when `C.eqCode` and `C.ltCode` do
+not. -/
+theorem mGet_not_readsWidth {rOrd : ℕ} (C : OrdCode rOrd)
+    (heq : ¬C.eqCode.ReadsWidth) (hlt : ¬C.ltCode.ReadsWidth) :
+    ¬(mGetCode C).ReadsWidth := by
+  have heq' : ¬(C.eqCode.rename (Fin.natAdd 11)).ReadsWidth :=
+    mt (Code.readsWidth_rename _ _).mp heq
+  have hlt' : ¬(C.ltCode.rename (Fin.natAdd 11)).ReadsWidth :=
+    mt (Code.readsWidth_rename _ _).mp hlt
+  simp [mGetCode, mGetLoopBody, Code.ReadsWidth, Op.ReadsWidth, heq', hlt',
     readField_not_readsWidth, allocWords_not_readsWidth]
 
-/-- `mGetCode R` is deterministic (`rand`-free). -/
-theorem mGet_isRandFree {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) :
-    (mGetCode R).IsRandFree :=
+/-- `mGetCode C` is deterministic (`rand`-free) when `C.eqCode` and `C.ltCode` are. -/
+theorem mGet_isRandFree {rOrd : ℕ} (C : OrdCode rOrd)
+    (heq : C.eqCode.IsRandFree) (hlt : C.ltCode.IsRandFree) :
+    (mGetCode C).IsRandFree :=
   ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial,
-   Code.isRandFree_rename _ R.eq_isRandFree, trivial, trivial,
+   Code.isRandFree_rename _ heq, trivial, trivial,
    ⟨⟨readField_isRandFree .., allocWords_isRandFree .., trivial⟩,
-    ⟨trivial, trivial, trivial, trivial, Code.isRandFree_rename _ R.lt_isRandFree, trivial, trivial,
+    ⟨trivial, trivial, trivial, trivial, Code.isRandFree_rename _ hlt, trivial, trivial,
      ⟨readField_isRandFree .., readField_isRandFree ..⟩⟩⟩⟩
-
-private theorem callOrd_setup {w base rOrd : ℕ} (hpReg oneReg lhsReg rhsReg : Fin rOrd)
-    (hp one lhsR rhsR : Fin (base + rOrd)) (x : Data (base + rOrd))
-    (hnd : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup)
-    (hone0 : one.val < base) (hlhs0 : lhsR.val < base) (hrhs0 : rhsR.val < base) :
-    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
-    let rHp := f hpReg; let rOne := f oneReg; let rLhs := f lhsReg; let rRhs := f rhsReg
-    let seg : Code .standard (base + rOrd) := ram[ rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR ]
-    ∃ x₄, Exec w seg x x₄ 4 ∧
-      x₄.mem = x.mem ∧ x₄.regs rHp = x.regs hp ∧ x₄.regs rOne = x.regs one ∧
-      x₄.regs rLhs = x.regs lhsR ∧ x₄.regs rRhs = x.regs rhsR ∧
-      ∀ j : Fin (base + rOrd), j.val < base → x₄.regs j = x.regs j := by
-  intro f rHp rOne rLhs rRhs seg
-  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
-  have hfinj := List.nodup_ofFn.1 hnd
-  have hne : ∀ (u : Fin rOrd) (j : Fin (base + rOrd)), j.val < base → f u ≠ j := by
-    intro u j hj h; have := congrArg Fin.val h; simp [f, Fin.natAdd] at this; omega
-  have hdiff : ∀ (a b : Fin 4), a ≠ b →
-      f (![hpReg, oneReg, lhsReg, rhsReg] a) ≠ f (![hpReg, oneReg, lhsReg, rhsReg] b) :=
-    fun a b hab e => hab (hfinj (hf e))
-  set x₁ := x.set rHp (x.regs hp)
-  set x₂ := x₁.set rOne (x₁.regs one)
-  set x₃ := x₂.set rLhs (x₂.regs lhsR)
-  set x₄ := x₃.set rRhs (x₃.regs rhsR)
-  have hx₁k : ∀ j, j ≠ rHp → x₁.regs j = x.regs j := fun j hj => by
-    simp [x₁, Function.update_of_ne hj]
-  have hx₂k : ∀ j, j ≠ rOne → x₂.regs j = x₁.regs j := fun j hj => by
-    simp [x₂, Function.update_of_ne hj]
-  have hx₃k : ∀ j, j ≠ rLhs → x₃.regs j = x₂.regs j := fun j hj => by
-    simp [x₃, Function.update_of_ne hj]
-  have hx₄k : ∀ j, j ≠ rRhs → x₄.regs j = x₃.regs j := fun j hj => by
-    simp [x₄, Function.update_of_ne hj]
-  refine ⟨x₄, Exec.copy.seq (Exec.copy.seq (Exec.copy.seq Exec.copy)), rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hx₄k rHp (hdiff 0 3 (by decide)), hx₃k rHp (hdiff 0 2 (by decide)),
-      hx₂k rHp (hdiff 0 1 (by decide))]
-    simp [x₁]
-  · rw [hx₄k rOne (hdiff 1 3 (by decide)), hx₃k rOne (hdiff 1 2 (by decide))]
-    simpa [x₂] using hx₁k one (hne hpReg one hone0).symm
-  · rw [hx₄k rLhs (hdiff 2 3 (by decide))]
-    simpa [x₃] using (hx₂k lhsR (hne oneReg lhsR hlhs0).symm).trans
-      (hx₁k lhsR (hne hpReg lhsR hlhs0).symm)
-  · simp [x₄, hx₃k _ (hne lhsReg rhsR hrhs0).symm, hx₂k _ (hne oneReg rhsR hrhs0).symm,
-      hx₁k _ (hne hpReg rhsR hrhs0).symm]
-  · intro j hj
-    exact (hx₄k j (hne rhsReg j hj).symm).trans ((hx₃k j (hne lhsReg j hj).symm).trans
-      ((hx₂k j (hne oneReg j hj).symm).trans (hx₁k j (hne hpReg j hj).symm)))
-
-private theorem callOrd_execWithin {B : Type} {S : SortInterp B} {w base rOrd W space T : ℕ}
-    {BRep : BaseRepr S w} {k : Ty B}
-    (code : Code .standard rOrd) (hpReg oneReg lhsReg rhsReg resReg : Fin rOrd)
-    (hp one lhsR rhsR cmp : Fin (base + rOrd)) (a b : k.denote S) (bVal : Bool)
-    (x : Data (base + rOrd))
-    (hnd : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup)
-    (hhp0 : hp.val < base) (hone0 : one.val < base) (hlhs0 : lhsR.val < base)
-    (hrhs0 : rhsR.val < base) (hhpCmp : hp ≠ cmp)
-    (hpos : 1 ≤ x.regs hp) (hone : x.regs one = 1)
-    (haFits : k.Fits S W a) (hbFits : k.Fits S W b) (hSpace : Fits w (x.regs hp + space))
-    (haRep : ValRep BRep (x.regs hp) x.mem k a (x.regs lhsR))
-    (hbRep : ValRep BRep (x.regs hp) x.mem k b (x.regs rhsR))
-    (hspec : ∀ (z : Data rOrd),
-      1 ≤ z.regs hpReg → z.regs oneReg = 1 → k.Fits S W a → k.Fits S W b →
-      ValRep BRep (z.regs hpReg) z.mem k a (z.regs lhsReg) →
-      ValRep BRep (z.regs hpReg) z.mem k b (z.regs rhsReg) →
-      Fits w (z.regs hpReg + space) →
-      ∃ y, ExecWithin w code z y T ∧
-        PrefixFrame (z.regs hpReg) (z.regs hpReg) (y.regs hpReg) z.mem y.mem ∧
-        y.regs hpReg ≤ z.regs hpReg + space ∧
-        y.regs resReg = (if bVal then 1 else 0)) :
-    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
-    let rHp := f hpReg; let rOne := f oneReg; let rLhs := f lhsReg
-    let rRhs := f rhsReg; let rRes := f resReg
-    let seg : Code .standard (base + rOrd) := ram[
-      rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
-      ⟪code.rename f⟫;
-      hp ← rHp; cmp ← rRes ]
-    ∃ y, ExecWithin w seg x y (T + 6) ∧
-      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
-      y.regs hp ≤ x.regs hp + space ∧
-      y.regs cmp = (if bVal then 1 else 0) ∧
-      ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j := by
-  intro f rHp rOne rLhs rRhs rRes seg
-  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
-  have hne : ∀ (u : Fin rOrd) (j : Fin (base + rOrd)), j.val < base → f u ≠ j := by
-    intro u j hj h; have := congrArg Fin.val h; simp [f, Fin.natAdd] at this; omega
-  obtain ⟨x₄, hpre, hx₄m, hx₄hp, hx₄one, hx₄lhs, hx₄rhs, hx₄low⟩ :=
-    callOrd_setup (w := w) hpReg oneReg lhsReg rhsReg hp one lhsR rhsR x hnd hone0 hlhs0 hrhs0
-  have hcallee : ∃ b, ExecWithin w code (x₄.comap f) b T ∧
-      PrefixFrame (x.regs hp) (x.regs hp) (b.regs hpReg) x.mem b.mem ∧
-      b.regs hpReg ≤ x.regs hp + space ∧ b.regs resReg = (if bVal then 1 else 0) := by
-    simpa only [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp] using hspec (x₄.comap f)
-      (by simpa [f, Data.comap_regs, hx₄hp] using hpos)
-      (by simpa [f, Data.comap_regs, hx₄one] using hone) haFits hbFits
-      (by simpa [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp, hx₄lhs] using haRep)
-      (by simpa [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp, hx₄rhs] using hbRep)
-      (by simpa [f, Data.comap_regs, hx₄hp] using hSpace)
-  obtain ⟨y, hy, hres⟩ := ExecWithin.call hf hpre.within hcallee
-    (prep := ram[ rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR ])
-    (cont := ram[ hp ← rHp; cmp ← rRes ])
-    (Q := fun b => PrefixFrame (x.regs hp) (x.regs hp) (b.regs hpReg) x.mem b.mem ∧
-      b.regs hpReg ≤ x.regs hp + space ∧ b.regs resReg = (if bVal then 1 else 0))
-    (R := fun y => PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
-      y.regs hp ≤ x.regs hp + space ∧ y.regs cmp = (if bVal then 1 else 0) ∧
-      ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j)
-    (fun b ⟨hextB, hspB, hresB⟩ hbkeep => by
-      set x₆ := b.set hp (b.regs rHp)
-      set y := x₆.set cmp (x₆.regs rRes)
-      have hyhp : y.regs hp = b.regs rHp := by
-        simp only [y, Data.set_regs, Function.update_of_ne hhpCmp, Function.update_self, x₆]
-      have hneRes : rRes ≠ hp := hne resReg hp hhp0
-      have hycmp : y.regs cmp = b.regs rRes := by
-        simp only [y, Data.set_regs, Function.update_self, x₆, Function.update_of_ne hneRes]
-      exact ⟨y, (Exec.copy.seq Exec.copy).within,
-        by simpa only [hyhp, y, x₆, Data.set_mem, Data.comap_regs, Data.comap_mem] using hextB,
-        by simpa only [hyhp, Data.comap_regs] using hspB,
-        by simpa only [hycmp, Data.comap_regs] using hresB,
-        fun j hj jhp jcmp => by
-          simp only [y, Data.set_regs, Function.update_of_ne jcmp, x₆, Function.update_of_ne jhp]
-          exact (hbkeep j fun u => hne u j hj).trans (hx₄low j hj)⟩)
-  have hy' : ExecWithin w seg x y (4 + T + (1 + 1)) := by
-    rw [ExecWithin.seq_assoc] at hy
-    obtain ⟨z₁, _, _, ha, h₁, ht₁⟩ := ExecWithin.seq_iff.1 hy
-    rw [ExecWithin.seq_assoc] at h₁
-    obtain ⟨z₂, _, _, hb, h₂, ht₂⟩ := ExecWithin.seq_iff.1 h₁
-    rw [ExecWithin.seq_assoc] at h₂
-    exact (ha.seq (hb.seq h₂)).mono (by omega)
-  exact ⟨y, hy'.mono (by omega), hres⟩
-
-private theorem callMGetOrd {B : Type} {S : SortInterp B} {w rOrd W space T : ℕ}
-    {BRep : BaseRepr S w} {k : Ty B}
-    (code : Code .standard rOrd) (hpReg oneReg lhsReg rhsReg resReg : Fin rOrd)
-    (lhsR rhsR : Fin (11 + rOrd)) (a b : k.denote S) (bVal : Bool) (x : Data (11 + rOrd))
-    (hnd : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup)
-    (hlhs0 : lhsR.val < 11) (hrhs0 : rhsR.val < 11)
-    (hpos : 1 ≤ x.regs 0) (hone : x.regs 5 = 1)
-    (haFits : k.Fits S W a) (hbFits : k.Fits S W b) (hSpace : Fits w (x.regs 0 + space))
-    (haRep : ValRep BRep (x.regs 0) x.mem k a (x.regs lhsR))
-    (hbRep : ValRep BRep (x.regs 0) x.mem k b (x.regs rhsR))
-    (hspec : ∀ (z : Data rOrd),
-      1 ≤ z.regs hpReg → z.regs oneReg = 1 → k.Fits S W a → k.Fits S W b →
-      ValRep BRep (z.regs hpReg) z.mem k a (z.regs lhsReg) →
-      ValRep BRep (z.regs hpReg) z.mem k b (z.regs rhsReg) →
-      Fits w (z.regs hpReg + space) →
-      ∃ y, ExecWithin w code z y T ∧
-        PrefixFrame (z.regs hpReg) (z.regs hpReg) (y.regs hpReg) z.mem y.mem ∧
-        y.regs hpReg ≤ z.regs hpReg + space ∧
-        y.regs resReg = (if bVal then 1 else 0)) :
-    let hp := mGetHpReg rOrd; let one := mGetOneReg rOrd; let cmp := mGetCmp rOrd
-    let f : Fin rOrd → Fin (11 + rOrd) := Fin.natAdd 11
-    let rHp := f hpReg; let rOne := f oneReg; let rLhs := f lhsReg
-    let rRhs := f rhsReg; let rRes := f resReg
-    let seg : Code .standard (11 + rOrd) := ram[
-      rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
-      ⟪code.rename f⟫;
-      hp ← rHp; cmp ← rRes ]
-    ∃ y, ExecWithin w seg x y (T + 6) ∧
-      PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
-      y.regs 0 ≤ x.regs 0 + space ∧
-      y.regs 10 = (if bVal then 1 else 0) ∧
-      ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 10 → y.regs j = x.regs j := by
-  have hg0 : mGetHpReg rOrd = 0 := by fin_get
-  have hg5 : mGetOneReg rOrd = 5 := by fin_get
-  have hg10 : mGetCmp rOrd = 10 := by fin_get
-  simpa only [hg0, hg10] using callOrd_execWithin code hpReg oneReg lhsReg rhsReg resReg
-    (mGetHpReg rOrd) (mGetOneReg rOrd) lhsR rhsR (mGetCmp rOrd) a b bVal x hnd
-    (by fin_get) (by fin_get) hlhs0 hrhs0 (by fin_get)
-    (by rw [hg0]; exact hpos) (by rw [hg5]; exact hone) haFits hbFits
-    (by rw [hg0]; exact hSpace) (by rw [hg0]; exact haRep) (by rw [hg0]; exact hbRep) hspec
 
 private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     {BRep : BaseRepr S w} {k v : Ty B}
@@ -507,16 +317,21 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
         (ValRep BRep (y.regs 0) y.mem v)
         (if ltE.eval OI (.cons key (.cons k₀ .nil)) then l else r) (y.regs 7) ∧
       ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 → y.regs j = x₂.regs j := by
+  have hg0 : mGetHpReg rOrd = 0 := by fin_get
   have hg5 : mGetOneReg rOrd = 5 := by fin_get
   have hg7 : mGetCurPtr rOrd = 7 := by fin_get
   have hg10 : mGetCmp rOrd = 10 := by fin_get
   obtain ⟨x₃, hx₃, hext₃, hsp₃, hcmp₃, hx₃keep⟩ :=
-    callMGetOrd R.ltCode R.hpReg R.oneReg R.lhsReg R.rhsReg R.resReg
-      (mGetKeyReg rOrd) (mGetNodeK rOrd) key k₀ (ltE.eval OI (.cons key (.cons k₀ .nil))) x₂
-      R.inputs_nodup (by fin_get) (by fin_get) hpos hone hkFits hk0Fits hSpace
-      (by simpa [show mGetKeyReg rOrd = 3 from by fin_get] using hkeyRep)
-      (by simpa [show mGetNodeK rOrd = 8 from by fin_get] using hk0Rep)
-      (fun z zp z1 ha hb har hbr hs => R.lt_exec z key k₀ W zp z1 ha hb (by omega) har hbr hs)
+    R.callBank_execWithin false (mGetHpReg rOrd) (mGetOneReg rOrd)
+      (mGetKeyReg rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) key k₀ x₂
+      (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
+      (by rw [hg0]; exact hpos) (by rw [hg5]; exact hone) hkFits hk0Fits
+      (by simp only [Bool.cond_false]; omega)
+      (by rw [hg0]; simpa only [Bool.cond_false] using hSpace)
+      (by rw [hg0, show mGetKeyReg rOrd = 3 from by fin_get]; exact hkeyRep)
+      (by rw [hg0, show mGetNodeK rOrd = 8 from by fin_get]; exact hk0Rep)
+  simp only [Bool.cond_false] at hx₃ hext₃ hsp₃ hcmp₃
+  rw [hg0] at hext₃ hsp₃; rw [hg10] at hcmp₃
   have hcur₃ := MapAVL.Rep.frame_eq hext₃
     (hx₃keep 7 (by fin_get) (by fin_get) (by fin_get)) hcur₂
   cases hcur₃ with
@@ -585,9 +400,12 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
       MapAVL.Rep w (x₂.regs 0) x₂.mem (ValRep BRep (x₂.regs 0) x₂.mem k)
         (ValRep BRep (x₂.regs 0) x₂.mem v) (.node (k₀, v₀) h l r) (x₂.regs 7) ∧
       ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 8 → j ≠ 10 → x₂.regs j = x.regs j := by
+  have hg0 : mGetHpReg rOrd = 0 := by fin_get
   have hg3 : mGetKeyReg rOrd = 3 := by fin_get
+  have hg5 : mGetOneReg rOrd = 5 := by fin_get
   have hg7 : mGetCurPtr rOrd = 7 := by fin_get
   have hg8 : mGetNodeK rOrd = 8 := by fin_get
+  have hg10 : mGetCmp rOrd = 10 := by fin_get
   cases hcur with
   | node _ _ _ _ _ _ hcell hk0Rep _ _ _ =>
     set x₁ := x.set (mGetNodeK rOrd) (x.mem (x.regs (mGetCurPtr rOrd)))
@@ -602,19 +420,23 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
     have hx₁keep : ∀ j : Fin (11 + rOrd), j ≠ 8 → x₁.regs j = x.regs j := fun j hj => by
       simp [x₁, Function.update_of_ne (by rwa [hg8] : j ≠ mGetNodeK rOrd)]
     obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ :=
-      callMGetOrd R.eqCode R.hpReg R.oneReg R.lhsReg R.rhsReg R.resReg
-        (mGetNodeK rOrd) (mGetKeyReg rOrd) k₀ key (eqE.eval OI (.cons k₀ (.cons key .nil))) x₁
-        R.inputs_nodup (by fin_get) (by fin_get)
-        (by rw [hx₁keep 0 (by fin_get)]; exact hpos) ((hx₁keep 5 (by fin_get)).trans hone)
-        hk0Fits hkFits (by rw [hx₁keep 0 (by fin_get)]; exact hSpace.of_le (by omega))
-        (by rw [hg8]; exact hx₁k0)
-        (by rw [hx₁keep 0 (by fin_get), hg3, hx₁keep 3 (by fin_get)]; exact hkeyRep)
-        (fun z zp z1 ha hb har hbr hs => R.eq_exec z k₀ key W zp z1 ha hb (by omega) har hbr hs)
+      R.callBank_execWithin true (mGetHpReg rOrd) (mGetOneReg rOrd)
+        (mGetNodeK rOrd) (mGetKeyReg rOrd) (mGetCmp rOrd) k₀ key x₁
+        (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
+        (by rw [hg0, hx₁keep 0 (by fin_get)]; exact hpos)
+        (by rw [hg5]; exact (hx₁keep 5 (by fin_get)).trans hone) hk0Fits hkFits
+        (by simp only [Bool.cond_true]; omega)
+        (by rw [hg0, hx₁keep 0 (by fin_get)]
+            simpa only [Bool.cond_true] using hSpace.of_le (by omega))
+        (by rw [hg0, hg8]; exact hx₁k0)
+        (by rw [hg0, hx₁keep 0 (by fin_get), hg3, hx₁keep 3 (by fin_get)]; exact hkeyRep)
+    simp only [Bool.cond_true] at hx₂ hext₂ hsp₂ hcmp₂
+    rw [hg0] at hext₂ hsp₂; rw [hg10] at hcmp₂
     have hext₂' : PrefixFrame (x.regs 0) (x.regs 0) (x₂.regs 0) x.mem x₂.mem := by
       simpa only [hx₁keep 0 (by fin_get), show x₁.mem = x.mem from rfl] using hext₂
     have hx₂keep' : ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 8 → j ≠ 10 →
         x₂.regs j = x.regs j := fun j hj j0 j8 j10 =>
-      (hx₂keep j hj j0 j10).trans (hx₁keep j j8)
+      (hx₂keep j hj (by fin_get) (by fin_get)).trans (hx₁keep j j8)
     refine ⟨x₂, (Exec.load.within.seq hx₂).mono (by omega), hext₂',
       by simpa only [hx₁keep 0 (by fin_get)] using hsp₂, hcmp₂,
       ValRep.frame_eq hext₂ (hx₂keep 8 (by fin_get) (by fin_get) (by fin_get)) hx₁k0,
@@ -636,13 +458,13 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     (hcur : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
       (ValRep BRep (x.regs 0) x.mem v) (.node (k₀, v₀) h l r) (x.regs 7)) :
     (eqE.eval OI (.cons k₀ (.cons key .nil)) = true →
-      ∃ y, ExecWithin w (mGetLoopBody R) x y (R.eqTime + 18) ∧
+      ∃ y, ExecWithin w (mGetLoopBody R.toOrdCode) x y (R.eqTime + 18) ∧
         PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
         y.regs 0 ≤ x.regs 0 + R.eqSpace + 1 ∧
         ValRep BRep (y.regs 0) y.mem (.opt v) (some v₀) (y.regs 1) ∧ y.regs 7 = 0 ∧
         ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 → y.regs j = x.regs j) ∧
     (eqE.eval OI (.cons k₀ (.cons key .nil)) = false →
-      ∃ y, ExecWithin w (mGetLoopBody R) x y (R.eqTime + R.ltTime + 20) ∧
+      ∃ y, ExecWithin w (mGetLoopBody R.toOrdCode) x y (R.eqTime + R.ltTime + 20) ∧
         PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
         y.regs 0 ≤ x.regs 0 + R.eqSpace + R.ltSpace ∧ y.regs 1 = x.regs 1 ∧
         MapAVL.Rep w (y.regs 0) y.mem (ValRep BRep (y.regs 0) y.mem k)
@@ -698,8 +520,8 @@ private def MGetLoopInv {B : Type} {S : SortInterp B} {O : OpSig B}
     ValRep BRep (x.regs 0) x.mem k key (x.regs 3) →
     MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
       (ValRep BRep (x.regs 0) x.mem v) cur (x.regs 7) →
-    ∃ y, ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R)) x y
-        (cur.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) ∧
+    ∃ y, ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R.toOrdCode))
+        x y (cur.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) ∧
       PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
       y.regs 0 ≤ x.regs 0 + cur.cachedHeight * (R.eqSpace + R.ltSpace) + 1 ∧
       ValRep BRep (y.regs 0) y.mem (.opt v) (MapAVL.get OI eqE ltE key cur) (y.regs 1)
@@ -710,7 +532,7 @@ private theorem mGetLoop_descend {B : Type} {S : SortInterp B} {O : OpSig B}
     (key : k.denote S) {k₀ : k.denote S} {v₀ : v.denote S} {h : ℕ}
     {l r ch : MapAVL (k.denote S) (v.denote S)} {x y₁ : Data (11 + rOrd)}
     (hcond : Cond.Holds (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) x)
-    (hy₁ : ExecWithin w (mGetLoopBody R) x y₁ (R.eqTime + R.ltTime + 20))
+    (hy₁ : ExecWithin w (mGetLoopBody R.toOrdCode) x y₁ (R.eqTime + R.ltTime + 20))
     (hext₁ : PrefixFrame (x.regs 0) (x.regs 0) (y₁.regs 0) x.mem y₁.mem)
     (hsp₁ : y₁.regs 0 ≤ x.regs 0 + R.eqSpace + R.ltSpace)
     (hpos : 1 ≤ x.regs 0) (hres : x.regs 1 = 0) (hzero : x.regs 4 = 0) (hone : x.regs 5 = 1)
@@ -725,7 +547,8 @@ private theorem mGetLoop_descend {B : Type} {S : SortInterp B} {O : OpSig B}
     (hchRep : MapAVL.Rep w (y₁.regs 0) y₁.mem (ValRep BRep (y₁.regs 0) y₁.mem k)
       (ValRep BRep (y₁.regs 0) y₁.mem v) ch (y₁.regs 7))
     (hgetEq : MapAVL.get OI eqE ltE key (.node (k₀, v₀) h l r) = MapAVL.get OI eqE ltE key ch) :
-    ∃ y₂, ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R)) x y₂
+    ∃ y₂, ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R.toOrdCode))
+        x y₂
         (max l.cachedHeight r.cachedHeight * (R.eqTime + R.ltTime + 22) +
           (R.eqTime + R.ltTime + 22) + 2) ∧
       PrefixFrame (x.regs 0) (x.regs 0) (y₂.regs 0) x.mem y₂.mem ∧
@@ -740,8 +563,9 @@ private theorem mGetLoop_descend {B : Type} {S : SortInterp B} {O : OpSig B}
     ((hykeep 4 (Or.inr (Or.inr (Or.inl rfl)))).trans hzero)
     ((hykeep 5 (Or.inr (Or.inr (Or.inr rfl)))).trans hone) hW hkFits hchKeys hc
     (hSpace.of_le (by omega)) hkRep₁ hchRep
-  have hy₂' : ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R))
-      y₁ y₂ (max l.cachedHeight r.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) :=
+  have hy₂' :
+      ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R.toOrdCode))
+        y₁ y₂ (max l.cachedHeight r.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) :=
     hy₂.mono (by omega)
   exact ⟨y₂, (ExecWithin.loop_iter hcond hy₁ hy₂').mono (by omega),
     hext₁.trans_frontier hext₂, by omega, hgetEq ▸ hopt⟩
@@ -755,7 +579,7 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
   induction cur with
   | nil =>
     intro x _ hres hzero _ _ _ _ _ _ _ hcur
-    have hx7 : x.regs 7 = 0 := by cases h7 : x.regs 7 <;> [rfl; (rw [h7] at hcur; cases hcur)]
+    have hx7 : x.regs 7 = 0 := hcur.nil_ptr
     exact ⟨x, (ExecWithin.loop_exit (by simp [Cond.Holds, hg4, hg7, hzero, hx7])).mono
       (by omega), PrefixFrame.refl le_rfl, by omega, hres⟩
   | node kv h l r ihl ihr =>
@@ -786,7 +610,7 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
           hSpace hkRep₁ ihl (le_max_left _ _) hcl (fun p hp => hkeys p (by simp [hp])) hchild
           (by simp [MapAVL.get, heqf, hlt])
 
-/-- Execute `mGetCode R` within `mGetTimeBudget cap R.eqTime R.ltTime` instructions and
+/-- Execute `mGetCode R.toOrdCode` within `mGetTimeBudget cap R.eqTime R.ltTime` instructions and
 `mGetSpaceBudget cap R.eqSpace R.ltSpace` arena words, returning `ValRep (.opt v)` for
 `mapLookup OI eqE (MapAVL.toList t) key`. -/
 theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -803,7 +627,7 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     (htRep : MapAVL.Rep w (x.regs (mGetHpReg rOrd)) x.mem
       (ValRep BRep (x.regs (mGetHpReg rOrd)) x.mem k)
       (ValRep BRep (x.regs (mGetHpReg rOrd)) x.mem v) t (x.regs (mGetRootReg rOrd))) :
-    ∃ y, ExecWithin w (mGetCode R) x y (mGetTimeBudget cap R.eqTime R.ltTime) ∧
+    ∃ y, ExecWithin w (mGetCode R.toOrdCode) x y (mGetTimeBudget cap R.eqTime R.ltTime) ∧
       PrefixFrame (x.regs (mGetHpReg rOrd)) (x.regs (mGetHpReg rOrd)) (y.regs (mGetHpReg rOrd))
         x.mem y.mem ∧
       y.regs (mGetHpReg rOrd) ≤ x.regs (mGetHpReg rOrd) + mGetSpaceBudget cap R.eqSpace R.ltSpace ∧

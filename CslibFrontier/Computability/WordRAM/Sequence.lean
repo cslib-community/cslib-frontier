@@ -17,6 +17,8 @@ public import CslibFrontier.Computability.WordRAM.Structured
 * `WordRAM.ExecWithin.seq_iff`: split a block at its actual intermediate state and stage budgets.
 * `WordRAM.ExecWithin.seq_assoc`: compose an already proved instruction block with the
   surrounding right-associated program, without repeating its execution proof.
+* `WordRAM.ExecWithin.seq_shift3`, `WordRAM.ExecWithin.seq_shift4`: flatten 3- and 4-statement
+  left-nested sequences into right-associated `ram[ ... ]` blocks.
 
 Reassociation preserves the same data states and charged bound. This narrow proof-rule
 module avoids extending the interface of the widely imported structured-code core.
@@ -40,5 +42,21 @@ theorem seq_assoc {B : Basis} {r w T : ℕ} {a b c : Code B r} {x y : Data r} :
     ⟨_, by omega, .seq ha (.seq hb hc)⟩,
     fun ⟨_, hn, Cslib.Program.Exec.seq ha (Cslib.Program.Exec.seq hb hc)⟩ =>
       ⟨_, by omega, .seq (.seq ha hb) hc⟩⟩
+
+/-- Flatten a 3-statement right-associated block followed by a continuation into right-associated
+form. -/
+theorem seq_shift3 {B : Basis} {w r : ℕ} {a b c d : Code B r} {x y : Data r} {T : ℕ}
+    (h : ExecWithin w (.seq (.seq a (.seq b c)) d) x y T) :
+    ExecWithin w (.seq a (.seq b (.seq c d))) x y T := by
+  obtain ⟨z, t₁, t₂, h1, h2, ht⟩ := ExecWithin.seq_iff.1 (ExecWithin.seq_assoc.1 h)
+  exact (h1.seq (ExecWithin.seq_assoc.1 h2)).mono ht
+
+/-- Flatten a 4-statement right-associated block followed by a continuation into right-associated
+form. -/
+theorem seq_shift4 {B : Basis} {w r : ℕ} {a b c d e : Code B r} {x y : Data r} {T : ℕ}
+    (h : ExecWithin w (.seq (.seq a (.seq b (.seq c d))) e) x y T) :
+    ExecWithin w (.seq a (.seq b (.seq c (.seq d e)))) x y T := by
+  obtain ⟨z, t₁, t₂, h1, h2, ht⟩ := ExecWithin.seq_iff.1 (ExecWithin.seq_assoc.1 h)
+  exact (h1.seq (seq_shift3 h2)).mono ht
 
 end Cslib.WordRAM.ExecWithin
