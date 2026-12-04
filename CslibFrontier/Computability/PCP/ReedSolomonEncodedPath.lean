@@ -117,12 +117,8 @@ theorem isCostBounded_sampleReedSolomonEncodedPath (cost : ℕ → ℕ) (width :
           (tailCost := fun row => budget (childCount row) * cost 1) ?_ ?_).mono ?_
         · intro row
           rw [← Nat.add_mul]
-          apply Nat.mul_le_mul_right
-          change reedSolomonMaskLength k row + budget (childCount row) ≤ budget k - 1
-          have hdepth := AdditiveReedSolomonPath.child_clog_lt hk (hcount row).1
-          have hlocal := (hcount row).2
-          dsimp only [budget]
-          omega
+          exact Nat.mul_le_mul_right _
+            (AdditiveReedSolomonPath.label_add_child_budget_le hk (hcount row).1 (hcount row).2)
         · intro row mask
           have hlen :
               (reedSolomonPathStep width table path.basis row mask).child.length = childCount row :=
