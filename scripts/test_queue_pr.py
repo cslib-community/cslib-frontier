@@ -1129,8 +1129,7 @@ class RecordRefusalTests(unittest.TestCase):
         bare = self.verdict(SHA, "Fine.")
         for now, library, expected in ((late, True, 1), (late, False, 0), (NOW, True, 0)):
             with self.subTest(now=now, library=library), \
-                 patch.object(queue_pr, "fetch_pr",
-                              return_value=pr(check_run(), check_run("PR advisory notices"))), \
+                 patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
                  patch.object(queue_pr, "fetch_review_posts", return_value=[bare]), \
                  patch.object(queue_pr, "check_queue_prefix", return_value=None), \
                  patch.object(queue_pr, "changes_library", return_value=library), \
@@ -1586,7 +1585,7 @@ class QueuePrefixTests(unittest.TestCase):
         cli_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cli_mod)
         self.assertIsNot(cli_mod.GhError, queue_pr.GhError)
-        ready_pr = pr(check_run(), check_run("PR advisory notices"))
+        ready_pr = pr(check_run())
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
@@ -1904,189 +1903,6 @@ class HubImpactQueueTests(unittest.TestCase):
             self.assertEqual(seen, [(sentinel, "CslibFrontier.Hub")])
             self.assertEqual(len(notices), 1)
             self.assertIn("650 transitive importers", notices[0])
-
-
-class AdvisoryNoticeTests(unittest.TestCase):
-    def test_assess_require_advisory_states(self) -> None:
-        # Missing or still-running PR advisory notices is pending.
-        for checks in (
-            (check_run(),),
-            (check_run(), check_run("PR advisory notices", status="IN_PROGRESS", conclusion=None)),
-            (check_run(), check_run("PR advisory notices", status="QUEUED", conclusion=None,
-                                    started=None)),
-            (check_run(), check_run("PR advisory notices", conclusion="SUCCESS", app=999)),
-        ):
-            with self.subTest(checks=checks):
-                status, reasons = queue_pr.assess(pr(*checks), SHA, require_advisory=True)
-                self.assertEqual(status, "pending")
-                self.assertTrue(any("PR advisory notices" in r for r in reasons), reasons)
-
-        # SUCCESS or NEUTRAL from app 15368 is ready.
-        for conclusion in ("SUCCESS", "NEUTRAL"):
-            with self.subTest(conclusion=conclusion):
-                self.assertEqual(
-                    queue_pr.assess(
-                        pr(check_run(), check_run("PR advisory notices", conclusion=conclusion)),
-                        SHA,
-                        require_advisory=True,
-                    ),
-                    ("ready", []),
-                )
-
-        # CANCELLED / SKIPPED / STALE / FAILURE refuses cleanly without duplicate messages.
-        for conclusion in ("CANCELLED", "SKIPPED", "STALE", "FAILURE"):
-            with self.subTest(refused=conclusion):
-                status, reasons = queue_pr.assess(
-                    pr(check_run(), check_run("PR advisory notices", conclusion=conclusion)),
-                    SHA,
-                    require_advisory=True,
-                )
-                self.assertEqual(status, "refused")
-                self.assertEqual(len(reasons), 1, reasons)
-                self.assertIn("PR advisory notices", reasons[0])
-
-        # Earlier FAILURE is not masked by an in-flight rerun, but a newer SUCCESS clears it.
-        failed = check_run("PR advisory notices", conclusion="FAILURE",
-                           started="2026-11-07T10:00:00Z")
-        rerun_in_prog = check_run("PR advisory notices", status="IN_PROGRESS", conclusion=None,
-                                  started="2026-11-07T11:00:00Z")
-        rerun_ok = check_run("PR advisory notices", conclusion="SUCCESS",
-                             started="2026-11-07T12:00:00Z")
-        self.assertEqual(
-            queue_pr.assess(pr(check_run(), failed, rerun_in_prog), SHA, require_advisory=True)[0],
-            "refused",
-        )
-        self.assertEqual(
-            queue_pr.assess(pr(check_run(), failed, rerun_ok), SHA, require_advisory=True),
-            ("ready", []),
-        )
-
-    def test_main_enforces_waits_and_skips_advisory_notices_on_library_prs(self) -> None:
-        in_prog = pr(check_run(), check_run("PR advisory notices", status="IN_PROGRESS",
-                                            conclusion=None))
-        done = pr(check_run(), check_run("PR advisory notices", conclusion="SUCCESS"))
-        failed = pr(check_run(), check_run("PR advisory notices", conclusion="FAILURE"))
-        enqueue_ok = {"enqueuePullRequest": {"mergeQueueEntry": {"position": 1, "state": "QUEUED"}}}
-
-        def run(prs, *, library: bool, extra_args: list[str] = ()):
-            out = io.StringIO()
-            with patch.object(queue_pr, "fetch_pr", side_effect=prs), \
-                 patch.object(queue_pr, "changes_library", return_value=library) as lib_check, \
-                 patch.object(queue_pr, "fetch_discussion", return_value=("same",)), \
-                 patch.object(queue_pr, "check_queue_prefix", return_value=None), \
-                 patch.object(queue_pr.time, "sleep") as sleep, \
-                 patch.object(queue_pr, "gh_graphql", return_value=enqueue_ok) as api, \
-                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-                rc = queue_pr.main(["12", SHA, *extra_args])
-            return rc, out.getvalue(), lib_check, sleep, api
-
-        # Library PR without --wait refuses when PR advisory notices is still running.
-        rc, out, lib_check, sleep, api = run([in_prog], library=True)
-        self.assertEqual((rc, api.called, sleep.called), (1, False, False), out)
-        self.assertIn("PR advisory notices", out)
-        self.assertEqual(lib_check.call_count, 1)
-
-        # Non-library PR does not block on missing/running PR advisory notices.
-        rc, out, _, _, api = run([in_prog], library=False)
-        self.assertEqual((rc, api.called), (0, True), out)
-
-        # Library PR with --wait polls until PR advisory notices finishes (caching is_library).
-        rc, out, lib_check, sleep, api = run([in_prog, done], library=True, extra_args=["--wait", "1"])
-        self.assertEqual((rc, api.called, sleep.call_count), (0, True, 1), out)
-        self.assertEqual(lib_check.call_count, 1)
-
-        # --skip-advisory-wait bypasses running/missing advisory notices, but still refuses FAILURE.
-        rc, out, _, _, api = run([in_prog], library=True, extra_args=["--skip-advisory-wait"])
-        self.assertEqual((rc, api.called), (0, True), out)
-        rc, out, _, _, api = run([failed], library=True, extra_args=["--skip-advisory-wait"])
-        self.assertEqual((rc, api.called), (1, False), out)
-        self.assertIn("PR advisory notices", out)
-
-
-class QualityPassGateTests(unittest.TestCase):
-    VALID_BODY = (
-        "Summary.\n\n"
-        "Quality pass:\n"
-        "- Q1 Reuse: checked — searched Mathlib and CslibFrontier; no duplicate.\n"
-        "- Q2 Tactics: checked — used `fun_prop`.\n"
-        "- Q3 Hyps: changed — dropped `hpos`; kept `hn` (counterexample: `n = 0`).\n"
-        "- Q4 Proofs: checked — max 24 lines; no `def := by`.\n"
-        "- Q5 Surface: checked — called by `CslibFrontier.Foo.bar`.\n"
-    )
-    WARN_BODY = VALID_BODY.replace(
-        "kept `hn` (counterexample: `n = 0`)",
-        "kept `hn` as essential",
-    )
-    UNFILLED_BODY = (
-        "Quality pass:\n"
-        "- Q1 Reuse: …\n- Q2 Tactics: …\n- Q3 Hyps: …\n- Q4 Proofs: …\n- Q5 Surface: …\n"
-    )
-
-    def _run(self, number: int, *, body: str = "", posts: list[queue_pr.ReviewPost] = (),
-             library: bool = True, extra_args: list[str] = ()):
-        enqueue_ok = {"enqueuePullRequest": {"mergeQueueEntry": {"position": 1, "state": "QUEUED"}}}
-        fetched = pr(check_run(), check_run("PR advisory notices"), body=body)
-        out = io.StringIO()
-        err = io.StringIO()
-        with patch.object(queue_pr, "fetch_pr", return_value=fetched), \
-             patch.object(queue_pr, "fetch_review_posts", return_value=list(posts)), \
-             patch.object(queue_pr, "changes_library", return_value=library), \
-             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
-             patch.object(queue_pr, "utc_now", return_value=NOW), \
-             patch.object(queue_pr, "gh_graphql", return_value=enqueue_ok) as api, \
-             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = queue_pr.main([str(number), SHA, *extra_args])
-        return rc, out.getvalue(), err.getvalue(), api
-
-    def test_cutoff_exempts_older_prs_unless_check_flag_is_passed(self) -> None:
-        cutoff = queue_pr.QUALITY_PASS_CUTOFF_PR
-        rc, out, _, api = self._run(cutoff, body="", library=True)
-        self.assertEqual((rc, api.called), (0, True), out)
-        self.assertNotIn("Quality pass", out)
-
-        rc, out, _, api = self._run(cutoff, body="", library=True,
-                                    extra_args=["--check-quality-pass"])
-        self.assertEqual((rc, api.called), (0, True), out)
-        self.assertIn("Advisory: Quality pass (Q1–Q5):", out)
-        self.assertIn("missing `Quality pass:`", out)
-
-    def test_post_cutoff_library_pr_enforces_quality_pass_and_accepts_comment_override(self) -> None:
-        above = queue_pr.QUALITY_PASS_CUTOFF_PR + 1
-
-        # Non-library PR above cutoff is not blocked.
-        rc, out, _, api = self._run(above, body="", library=False)
-        self.assertEqual((rc, api.called), (0, True), out)
-
-        # Library PR above cutoff with missing or placeholder block is refused.
-        for bad_body in ("", self.UNFILLED_BODY):
-            with self.subTest(bad_body=bad_body[:20]):
-                rc, out, _, api = self._run(above, body=bad_body, library=True)
-                self.assertEqual((rc, api.called), (1, False), out)
-                self.assertIn("incomplete `Quality pass:`", out)
-                self.assertIn(".github/pull_request_template.md", out)
-
-        # Valid Quality pass in PR body passes cleanly without advisories.
-        rc, out, _, api = self._run(above, body=self.VALID_BODY, library=True)
-        self.assertEqual((rc, api.called), (0, True), out)
-        self.assertNotIn("Advisory: Quality pass", out)
-
-        # Unfilled body overridden by a valid non-bot comment passes.
-        comment = post(self.VALID_BODY, url="https://github.com/o/r/pull/11001#issuecomment-1")
-        rc, out, _, api = self._run(above, body=self.UNFILLED_BODY, posts=[comment], library=True)
-        self.assertEqual((rc, api.called), (0, True), out)
-
-        # Valid block with Q3 `kept` advisory warns but still enqueues.
-        rc, out, _, api = self._run(above, body=self.WARN_BODY, library=True)
-        self.assertEqual((rc, api.called), (0, True), out)
-        self.assertIn("Advisory: Quality pass (Q1–Q5):", out)
-        self.assertIn("kept", out)
-
-    def test_missing_gh_records_module_fails_closed(self) -> None:
-        above = queue_pr.QUALITY_PASS_CUTOFF_PR + 1
-        with patch.dict(sys.modules, {"gh_records": None}):
-            rc, _, err, api = self._run(above, body=self.VALID_BODY, library=True)
-        self.assertEqual((rc, api.called), (2, False), err)
-        self.assertIn("without `scripts/gh_records.py`", err)
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ python3 /path/to/trusted-main/scripts/queue_pr.py <PR> <approved-head> \
   --repo cslib-community/cslib-frontier
 ```
 
-The script refuses any other head, a draft, a stacked PR still based on another branch, a conflict and failed checks: besides requiring `REQUIRED_CHECKS` from the configured GitHub App to succeed, on PRs touching `CslibFrontier/` it also requires `ADVISORY_NOTICE_CHECKS` (`PR advisory notices`, alongside `ci-checks` which already waits on `lean-checks` and its advisory-notice steps) to complete with `SUCCESS` or `NEUTRAL` at the approved head—waiting for it under `--wait` alongside `REQUIRED_CHECKS`, or refusing without `--wait` unless `--skip-advisory-wait` is explicitly passed—and it refuses if any non-required check run's latest completed attempt ended in `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ACTION_REQUIRED` (ignoring `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE`, allowing a newer successful completed rerun of the same `(name, app)` pair to clear an older failure, and not waiting on other running non-required checks). It reads every page of check results for that commit before choosing each `(name, app)` pair's latest attempt (latest completed attempt for non-required checks); a later page cannot hide a failed or running rerun behind an older success. The reviewer does not queue when the approval names a hold; a request for human review is not a hold, but a maintainer's hold is. Do not start `--wait` while completing CI will produce unread notices or manual pages; [Approve and queue](../../AGENTS.md#approve-and-queue) gives the rule. Updating `main` does not upgrade an already-running copy; its owner stops an old waiter before replacing it after holds clear.
+The script refuses any other head, a draft, a stacked PR still based on another branch, a conflict and failed checks: besides requiring `REQUIRED_CHECKS` from the configured GitHub App to succeed, it refuses if any non-required check run's latest completed attempt ended in `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ACTION_REQUIRED` (ignoring `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE`, allowing a newer successful completed rerun of the same `(name, app)` pair to clear an older failure, and not waiting on running non-required checks). It reads every page of check results for that commit before choosing each `(name, app)` pair's latest attempt (latest completed attempt for non-required checks); a later page cannot hide a failed or running rerun behind an older success. The reviewer does not queue when the approval names a hold; a request for human review is not a hold, but a maintainer's hold is. Do not start `--wait` while completing CI will produce unread notices or manual pages; [Approve and queue](../../AGENTS.md#approve-and-queue) gives the rule. Updating `main` does not upgrade an already-running copy; its owner stops an old waiter before replacing it after holds clear.
 
 When another PR is already queued, `queue_pr.py` replays the live queue prefix ahead of the
 approved head just before enqueueing (using the trusted checkout, `GIT_DIR` including a full bare
@@ -114,13 +114,7 @@ naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. 
 on the way must name every proof over 60 lines that the PR adds or lengthens, unless the whole
 verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --base origin/main` lists
 them. When a restack keeps
-an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict. For
-`CslibFrontier/` PRs numbered above `QUALITY_PASS_CUTOFF_PR` (`11000`), `queue_pr.py` also requires
-a complete author `Quality pass:` (Q1–Q5) block from
-[the PR template](../../.github/pull_request_template.md) in the PR body or a later non-bot PR
-comment (mentioning `kept` in `Q3` without a counterexample or witness prints a non-blocking
-advisory); PRs at or below the cutoff are exempt unless `--check-quality-pass` is passed for an
-informational note.
+an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
