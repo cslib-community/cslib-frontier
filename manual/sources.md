@@ -6085,6 +6085,15 @@ Checked firsthand against that PDF on 2026-11-13 for Section 10.2 (AdaBoost, The
 [Boosting/AdaBoost](../CslibFrontier/MachineLearning/Boosting/AdaBoost.lean) records its differences from Theorem 10.2: early stopping at `ε_t = 0` and ties predicting `false`.
 The primary-source audit also records two source corrections (Corollary 13.11 on p. 180, whose stated parameters require the sharper `5 β / (r m)` stability factor of [LossMinimization/Smooth](../CslibFrontier/MachineLearning/LossMinimization/Smooth.lean) in place of the printed `48 β / (λ m)`, and Corollary 15.7 on p. 208, which prints `X × {0, 1}` in place of `X × {-1, +1}` for the hinge loss) and notes that Conjecture 29.10 (p. 408) was refuted by Brukhim–Carmon–Dinur–Moran–Yehudayoff (2022).
 
+<a id="shalunov2026"></a>
+## shalunov2026
+
+Yakov Shalunov.
+"Improved Bounds on the Space Complexity of Circuit Evaluation."
+*41st Computational Complexity Conference (CCC 2026)*, Leibniz International Proceedings in Informatics (LIPIcs) 383, 3:1–3:13, 2026. https://doi.org/10.4230/LIPIcs.CCC.2026.3 . Checked on 2026-12-01 against the published Dagstuhl LIPIcs HTML version https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.3/LIPIcs.CCC.2026.3.html (SHA-256 `f3ff8c4cec12b7fc50a0008e1fbe0ca44cdecf93df11c04fc5abceee0614b616`).
+§1 (Lemma 5 for `d' = 2`) and §3 (Graph partitioning, Lemma 15 and §3.1 cable construction with `b₀ = ⌊(d' - 1) b / d⌋` and `t = ⌈s / b₀⌉ - 1`): [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) formalizes Lemma 5 (`Digraph.exists_lowDegree_dag_partition_two`) and the three combinatorial partition clauses of Lemma 15 (`Digraph.exists_lowDegree_dag_partition`) with the exact rounded layer count `⌈s / b₀⌉` (with `Digraph.cableNumLayers_le`, `Digraph.cableNumLayers_sub_one_lt`, and `Digraph.cableNumLayers_eq` bridging to `(d / (d' - 1)) * (s / b)`), making no `O(log s)`-space computability claim (deliberate combinatorial boundary of this graph-theoretic module).
+Shalunov's separate companion Lean repository `Yakov-Shalunov/space-complexity-circuiteval-formalization` likewise formalizes only the combinatorial clauses with the rounded layer count `⌈s / b₀⌉` using a custom predecessor-finset DAG type assumed topologically sorted; [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) is an independent formalization over Mathlib's `Digraph` and `Cslib.LayeredDigraph`.
+
 <a id="shamir1979"></a>
 ## shamir1979
 

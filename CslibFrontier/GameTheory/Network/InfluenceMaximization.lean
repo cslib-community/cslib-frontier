@@ -305,7 +305,8 @@ theorem activeSetProb_eq_sum_liveGraphWeight
         | @tail x y _ hxy ih_p =>
           by_contra hy_act
           exact hno y hy_act x
-            (htr_eq y hy_act ▸ Finset.mem_inter.mpr ⟨ih_p, mem_inNeighbors.mpr (hHG hxy)⟩) hxy
+            (htr_eq y hy_act ▸
+              Finset.mem_inter.mpr ⟨ih_p, Digraph.mem_inNeighbors.mpr (hHG hxy)⟩) hxy
       by_cases hA : active = A
       · subst hA
         simp only [↓reduceIte]

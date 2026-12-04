@@ -58,6 +58,7 @@ import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.ODonnellHastadTest
+import CslibFrontierResults.Entries.LowDegreePartition
 import CslibFrontierResults.Entries.LupanovFormula
 import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.PermanentBooleanSum
