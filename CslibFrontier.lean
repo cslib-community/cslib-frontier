@@ -2261,6 +2261,7 @@ public import CslibFrontier.Foundations.Data.Finset.OrderGlue
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootFormula
 public import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
 public import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Decomposition
 public import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial

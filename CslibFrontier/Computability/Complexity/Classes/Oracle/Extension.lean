@@ -36,7 +36,9 @@ or reads a field element. The following choices are ours.
 * A **query** consists of a code, a point over the named field, whose length is the number of
   variables, and the position of one bit of the value: bit `j` of coefficient `i` of the value in
   the power basis of the code (`Cslib.Complexity.ExtensionQuery`). So the reply is read through a
-  one-bit language oracle, at the cost of one query for each bit of the value.
+  one-bit language oracle, at the cost of one query for each bit of the value. A polynomial-time
+  machine that receives whole values is simulated in this way
+  (`CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue`).
 * The word of a query (`Cslib.Complexity.encExtensionQuery`) is the framed tuple of: `p` in binary;
   the coefficients of `f` below its leading `1`, from the constant term up; for each coordinate of
   the point, its `deg f` coefficients in the power basis; and `i` and `j`. Coefficients are the

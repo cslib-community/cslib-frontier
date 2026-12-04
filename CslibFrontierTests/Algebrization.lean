@@ -11,9 +11,9 @@ import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
 
 /-! Two moduli for the field of order eight, a degree-one extension of a nonempty oracle read under
-either of them and under every naming, the oracle read off any extension at points of the cube,
-words that code no query, and the reason why the extensions in Aaronson and Wigderson's Lemma 4.3
-cannot be multilinear. -/
+either of them and under every naming, a whole value read at a root, the oracle read off any
+extension at points of the cube, words that code no query, and the reason why the extensions in
+Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. -/
 
 namespace CslibFrontierTests.Algebrization
 
@@ -97,19 +97,23 @@ theorem value_singleton (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) (c :
   rw [hpoly, MvPolynomial.eval_X]
   exact (ν c).symm_apply_apply r
 
+/-- In the power basis the root of a modulus of degree at least two is `X`. -/
+theorem modByMonicHom_root (c : FiniteFieldCode) (hc : 1 < c.f.natDegree) :
+    AdjoinRoot.modByMonicHom c.monic (AdjoinRoot.root c.f) = X := by
+  have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
+  rw [← AdjoinRoot.mk_X, AdjoinRoot.modByMonicHom_mk, modByMonic_eq_self_iff c.monic,
+    degree_X, degree_eq_natDegree c.monic.ne_zero]
+  exact_mod_cast hc
+
 /-- The query for bit `0` of coefficient `i` of the value at the root of the modulus is answered
 positively exactly for `i = 1`. -/
 theorem mem_language_root (E : ExtensionOracle {[true]} 1) (ν : FieldNaming)
     (c : FiniteFieldCode) (hc : 1 < c.f.natDegree) (i : ℕ) :
     encExtensionQuery ⟨c, [AdjoinRoot.root c.f], i, 0⟩ ∈ E.language ν ↔ i = 1 := by
   have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
-  have hroot : AdjoinRoot.modByMonicHom c.monic (AdjoinRoot.root c.f) = X := by
-    rw [← AdjoinRoot.mk_X, AdjoinRoot.modByMonicHom_mk, modByMonic_eq_self_iff c.monic,
-      degree_X, degree_eq_natDegree c.monic.ne_zero]
-    exact_mod_cast hc
   refine (encExtensionQuery.injective.mem_set_image).trans ?_
   change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c [_])).coeff i).val.testBit 0 = true ↔ _
-  rw [value_singleton, hroot, coeff_X]
+  rw [value_singleton, modByMonicHom_root c hc, coeff_X]
   split_ifs with h
   · simp [← h, ZMod.val_one]
   · simp [Ne.symm h]
@@ -127,6 +131,37 @@ example (ν : FieldNaming) (c : FiniteFieldCode) (hc : c = cubic ∨ c = cubic')
     exacts [natDegree_cubic ▸ by decide, natDegree_cubic' ▸ by decide]
   exact ⟨(mem_language_root _ ν c hdeg 1).mpr rfl,
     fun h => zero_ne_one ((mem_language_root _ ν c hdeg 0).mp h)⟩
+
+/-! ### Whole values -/
+
+/-- Asked for the value at the root of `X ^ 3 + X + 1`, the value oracle of a degree-one extension
+of the oracle containing the word `1` replies with the coefficients `0`, `1`, `0`, under every
+naming. -/
+example (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) :
+    E.valueOracle ν (encExtensionQuery ⟨cubic, [AdjoinRoot.root cubic.f], 0, 0⟩) =
+      encList encNat [0, 1, 0] := by
+  have : Fact (1 < cubic.p) := ⟨cubic.prime.out.one_lt⟩
+  have hdeg : cubic.f.natDegree = 3 := natDegree_cubic
+  rw [E.valueOracle_encExtensionQuery]
+  refine congrArg (encList encNat ·) (List.ext_getElem (by simp [hdeg]) fun i _ hi => ?_)
+  rw [List.getElem_ofFn]
+  change ((AdjoinRoot.modByMonicHom cubic.monic
+    (E.value ν cubic [AdjoinRoot.root cubic.f])).coeff i).val = _
+  rw [value_singleton, modByMonicHom_root cubic (by omega), coeff_X]
+  have : i < 3 := by simpa using hi
+  interval_cases i <;> simp [ZMod.val_one]
+
+/-- When the word function answers one bit of an oracle language, polynomial time with that word
+oracle is polynomial time relative to the language. -/
+example (A : Set (List Bool)) :
+    PWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+      PWithOracle A encBits := by
+  ext L
+  constructor
+  · rintro ⟨program, h, hL⟩
+    exact ⟨_, ⟨program, h, fun _ => rfl⟩, hL⟩
+  · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
+    exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
 
 /-! ### The oracle at points of the cube -/
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
 import CslibFrontier.Foundations.BooleanAnalysis.MultiquadraticExtension
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.RingTheory.Trace.Basic
@@ -29,6 +30,10 @@ The extension is accessed through its language under a naming of the finite fiel
 `CslibFrontier.Computability.Complexity.Classes.Oracle.Extension` for the encoding). One oracle and
 one extension work for every naming, because the coefficients of the polynomials constructed here
 are fixed by every automorphism of their field.
+
+The language answers one bit of a value. The source's machines receive the whole value, and the
+separation holds for them too: whole values are obtained from the language in polynomial time
+(`CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue`).
 
 ## The construction
 
@@ -56,6 +61,9 @@ machines are those with polynomial clocks, which is what the statement about `P`
   of the oracle is not in `P` relative to the extension.
 * `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_extension`: relative to them, `NP`
   with the oracle is not contained in `P` with the extension.
+* `Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle`,
+  `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle`: the same two
+  statements when each request receives the whole value at a point.
 
 ## References
 
@@ -354,6 +362,27 @@ theorem exists_not_NPWithOracle_subset_PWithOracle_extension :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
       ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆ PWithOracle (E.language ν) encBits := by
   obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithOracle_extension
+  exact ⟨A, E, fun ν hsub => h ν (hsub (unaryLengthLanguage_mem_NPWithOracle A))⟩
+
+/-- **The separating language, with whole values** [AaronsonWigderson2009]: there are an oracle
+language `A` and an extension oracle `E` of `A`, of degree at most two in each variable, such that
+under every naming of the finite fields the unary length language of `A` is not decided in
+polynomial time even when each request receives the whole value of the extension at a point
+(`Cslib.Complexity.ExtensionOracle.valueOracle`). -/
+theorem exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle :
+    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
+      ∀ ν : FieldNaming, unaryLengthLanguage A ∉ PWithWordOracle (E.valueOracle ν) encBits := by
+  obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithOracle_extension
+  exact ⟨A, E, fun ν hP => h ν (E.PWithWordOracle_valueOracle_subset ν encBits hP)⟩
+
+/-- **Aaronson–Wigderson, Theorem 5.3, with whole values** [AaronsonWigderson2009]: there are an
+oracle language `A` and an extension oracle `E` of `A`, of degree at most two in each variable,
+such that under every naming of the finite fields `NP` relative to `A` is not contained in
+polynomial time with the whole values of the extension. -/
+theorem exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle :
+    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
+      ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆ PWithWordOracle (E.valueOracle ν) encBits := by
+  obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle
   exact ⟨A, E, fun ν hsub => h ν (hsub (unaryLengthLanguage_mem_NPWithOracle A))⟩
 
 end Cslib.Complexity
