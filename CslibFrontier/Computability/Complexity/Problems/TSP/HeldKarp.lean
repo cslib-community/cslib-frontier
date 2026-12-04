@@ -177,7 +177,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 private abbrev Row := List (Option ℕ)
 
-private abbrev encRow : Row ↪ List Bool := encList (encOption encNat)
+private abbrev encRow : Row ↪ List Bool := encList (encSilentOption encNat)
 
 private def optMin (a b : Option ℕ) : Option ℕ :=
   match a, b with
@@ -457,25 +457,25 @@ private abbrev encOddParams : OddParams ↪ List Bool := encProd (encList encNat
 
 private theorem computableInPolyTime_optMin :
     ComputableInPolyTime (fun p : Option ℕ × Option ℕ => optMin p.1 p.2)
-      (encProd (encOption encNat) (encOption encNat)) (encOption encNat) := by
+      (encProd (encSilentOption encNat) (encSilentOption encNat)) (encSilentOption encNat) := by
   have heq : (fun p : Option ℕ × Option ℕ => optMin p.1 p.2) = fun p =>
       p.1.elim p.2 fun x => p.2.elim (some x) fun y => some (if x ≤ y then x else y) := by
     funext ⟨a, b⟩
     cases a <;> cases b <;> simp [optMin, Nat.min_def]
   rw [heq]
   refine optionElimWithInput (fst _ _) (snd _ _) ?_
-  refine optionElimWithInput (snd _ (encOption encNat) |>.comp (fst _ _))
+  refine optionElimWithInput (snd _ (encSilentOption encNat) |>.comp (fst _ _))
     (optionSome _ |>.comp (snd _ _)) ?_
   refine (optionSome encNat).comp ?_
   exact (binary_le.comp
-    ((snd (encProd (encOption encNat) (encOption encNat)) encNat |>.comp (fst _ _)).prod
+    ((snd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat |>.comp (fst _ _)).prod
       (snd _ _))).ite_decide
-    (snd (encProd (encOption encNat) (encOption encNat)) encNat |>.comp (fst _ _))
+    (snd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat |>.comp (fst _ _))
     (snd _ _)
 
 private theorem computableInPolyTime_relaxRow :
     ComputableInPolyTime (fun p : (List ℕ × Option ℕ) × Row => relaxRow p.1.1 p.1.2 p.2)
-      (encProd (encProd (encList encNat) (encOption encNat)) encRow) encRow := by
+      (encProd (encProd (encList encNat) (encSilentOption encNat)) encRow) encRow := by
   have heq : (fun p : (List ℕ × Option ℕ) × Row => relaxRow p.1.1 p.1.2 p.2) = fun p =>
       p.1.2.elim p.2 fun base => p.2.zipIdx.map fun q =>
         optMin q.1 (some (base + p.1.1.getD q.2 0)) := by
@@ -483,18 +483,19 @@ private theorem computableInPolyTime_relaxRow :
     cases u <;> rfl
   rw [heq]
   refine optionElimWithInput (snd _ _ |>.comp (fst _ _)) (snd _ _) ?_
-  refine mapWithInput (zipIdx (encOption encNat) |>.comp (snd _ _ |>.comp (fst _ _))) ?_
-  let encCtx := encProd (encProd (encProd (encList encNat) (encOption encNat)) encRow) encNat
+  refine mapWithInput (zipIdx (encSilentOption encNat) |>.comp (snd _ _ |>.comp (fst _ _))) ?_
+  let encCtx := encProd (encProd (encProd (encList encNat) (encSilentOption encNat)) encRow) encNat
   have hcur : ComputableInPolyTime
       (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) => q.2.1)
-      (encProd encCtx (encProd (encOption encNat) encUnary)) (encOption encNat) := by fun_prop
+      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) (encSilentOption encNat) := by
+        fun_prop
   have hdistq : ComputableInPolyTime
       (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) =>
         q.1.1.1.1.getD q.2.2 0)
-      (encProd encCtx (encProd (encOption encNat) encUnary)) encNat := by fun_prop
+      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) encNat := by fun_prop
   have hbase : ComputableInPolyTime
       (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) => q.1.2)
-      (encProd encCtx (encProd (encOption encNat) encUnary)) encNat := by fun_prop
+      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) encNat := by fun_prop
   exact computableInPolyTime_optMin.comp
     (hcur.prod ((optionSome _).comp (binary_add' hbase hdistq)))
 
@@ -1167,7 +1168,7 @@ private theorem hkState_size_bound (x : TSPInstance) {n : ℕ} (hn : x.dist.leng
       enc_len
     have hmax_lt : maxDist x.dist < 2 ^ (encTSP x).length := maxDist_lt_two_pow x
     have hL_lt : n + 1 < 2 ^ (encTSP x).length := hn_le_L.trans_lt Nat.lt_two_pow_self
-    have hopt_le : ∀ o ∈ G S, (encOption encNat o).length ≤ 2 * (encTSP x).length + 1 := by
+    have hopt_le : ∀ o ∈ G S, (encSilentOption encNat o).length ≤ 2 * (encTSP x).length + 1 := by
       intro o ho
       cases o with
       | none => simp
@@ -1193,11 +1194,11 @@ private theorem hkState_size_bound (x : TSPInstance) {n : ℕ} (hn : x.dist.leng
               Nat.mul_lt_mul_of_lt_of_lt hL_lt hmax_lt
             _ = 2 ^ (2 * (encTSP x).length) := by rw [← pow_add, two_mul]
         have hnat := length_encNat_le_of_lt_two_pow hlt2
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         omega
     calc (encRow (G S)).length
         ≤ (G S).length * (2 * (2 * (encTSP x).length + 1) + 1) :=
-          length_encList_le (encOption encNat) (G S) hopt_le
+          length_encList_le (encSilentOption encNat) (G S) hopt_le
       _ = (n + 1) * (4 * (encTSP x).length + 3) := by rw [hGS_len]; ring
       _ ≤ (encTSP x).length * (4 * (encTSP x).length + 3) := Nat.mul_le_mul_right _ hn_le_L
       _ ≤ 4 * ((encTSP x).length + 1) ^ 2 := by nlinarith only
@@ -1262,15 +1263,15 @@ private theorem computableInO_hkInit :
       3 * ((encTSP x).length + 1) ^ 2 := by
     intro x
     have hmax := maxDist_lt_two_pow x
-    have hopt : ∀ o ∈ row0 x.dist, (encOption encNat o).length ≤ (encTSP x).length + 1 := by
+    have hopt : ∀ o ∈ row0 x.dist, (encSilentOption encNat o).length ≤ (encTSP x).length + 1 := by
       intro o ho
       simp only [row0, List.mem_map, List.mem_range] at ho
       obtain ⟨t, -, rfl⟩ := ho
       have hd := (dist_le_maxDist x.dist 0 t).trans_lt hmax
       have hnat := length_encNat_le_of_lt_two_pow hd
-      simp only [encOption_some, List.length_cons]
+      simp only [encSilentOption_some, List.length_cons]
       omega
-    have h1 := length_encList_le (encOption encNat) (row0 x.dist) hopt
+    have h1 := length_encList_le (encSilentOption encNat) (row0 x.dist) hopt
     simp only [row0, List.length_map, List.length_range] at h1
     change (encRow (row0 x.dist)).length ≤
       x.dist.length * (2 * ((encTSP x).length + 1) + 1) at h1
@@ -1278,10 +1279,11 @@ private theorem computableInO_hkInit :
   have hnone_len : ∀ x : TSPInstance, (encRow (noneRow x.dist.length)).length ≤
       3 * (encTSP x).length := by
     intro x
-    have hsum : (encList (encOption encNat) (noneRow x.dist.length)).length = x.dist.length := by
+    have hsum : (encList (encSilentOption encNat) (noneRow x.dist.length)).length =
+      x.dist.length := by
       rw [noneRow, length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
-      simp [encOption_none]
-    change (encList (encOption encNat) (noneRow x.dist.length)).length ≤ 3 * (encTSP x).length
+      simp [encSilentOption_none]
+    change (encList (encSilentOption encNat) (noneRow x.dist.length)).length ≤ 3 * (encTSP x).length
     have := length_dist_le x
     omega
   have hB : ∀ x k, k ≤ x.dist.length - 1 →
@@ -1602,7 +1604,7 @@ private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
     · simp
     · simp
     · rw [hlast] at hlast_max
-      simp only [encRow, encList_cons, encOption_some, List.length_append, length_delimit,
+      simp only [encRow, encList_cons, encSilentOption_some, List.length_append, length_delimit,
         List.length_cons] at hlast_max
       simp only [List.headD_cons, Option.getD_some]
       omega

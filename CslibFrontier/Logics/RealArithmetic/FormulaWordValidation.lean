@@ -321,7 +321,7 @@ theorem formulaSubtreeSizeAt_of_prefix {n : ℕ} {word : List Bool} (p : Formula
 The index is capped by the number of tokens before converting it to unary for list dropping. -/
 theorem formulaSubtreeSizeAt_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaSubtreeSizeAt p.1 p.2)
-      (encProd encBits encNat) (encOption encNat) := by
+      (encProd encBits encNat) (encSilentOption encNat) := by
   let encTokens := encList encFormulaToken
   have ht := formulaWordTokens_polyTime.comp (fst encBits encNat)
   have hi := snd encBits encNat
@@ -481,7 +481,7 @@ theorem formulaWordComparisonRequest_termWord_length_lt {word : List Bool} {inde
 
 private theorem comparisonRequest_polyTime :
     ComputableInPolyTime comparisonRequest encFormulaToken
-      (encOption encFormulaComparisonRequest) := by
+      (encSilentOption encFormulaComparisonRequest) := by
   let connectives := encSum encUnit (encSum encUnit encUnit)
   let strictTail := encSum encBits connectives
   let comparisonTail := encSum encBits strictTail
@@ -492,7 +492,7 @@ private theorem comparisonRequest_polyTime :
   let readStrict (token : List Bool ⊕ Unit ⊕ Unit ⊕ Unit) : Option FormulaComparisonRequest :=
     token.getLeft?.map fun term => ⟨term, true⟩
   have hstrict : ComputableInPolyTime readStrict strictTail
-      (encOption encFormulaComparisonRequest) :=
+      (encSilentOption encFormulaComparisonRequest) :=
     (ComputableInO.getLeft?_deg encBits connectives).computableInPolyTime
       |>.optionMapWithInput (f := fun _ term => FormulaComparisonRequest.mk term true)
         (hlt.comp (snd strictTail encBits))
@@ -503,7 +503,7 @@ private theorem comparisonRequest_polyTime :
       Option FormulaComparisonRequest :=
     token.getLeft?.elim (token.getRight?.elim none readStrict) (fun term => some ⟨term, false⟩)
   have hcompare : ComputableInPolyTime readComparison comparisonTail
-      (encOption encFormulaComparisonRequest) :=
+      (encSilentOption encFormulaComparisonRequest) :=
     (ComputableInO.getLeft?_deg encBits strictTail).computableInPolyTime
       |>.optionElimWithInput
         (body := fun _ term => some (FormulaComparisonRequest.mk term false)) hright
@@ -518,7 +518,7 @@ private theorem comparisonRequest_polyTime :
 index. The term payload is copied unchanged. -/
 theorem formulaWordComparisonRequest_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaWordComparisonRequest p.1 p.2)
-      (encProd encBits encNat) (encOption encFormulaComparisonRequest) :=
+      (encProd encBits encNat) (encSilentOption encFormulaComparisonRequest) :=
   comparisonRequest_polyTime.comp formulaWordTokenAt_polyTime
 
 /-- Read an indexed gate's exact comparison term word. Unused slots return the encoding
@@ -635,7 +635,7 @@ theorem formulaWordComparisonResidue_polyTime {α : Type} {input : α ↪ List B
     (hp : ComputableInPolyTime modulus input encNat) (hpos : ∀ a, 0 < modulus a)
     (hpoint : ComputableInPolyTime point input (encList encNat)) :
     ComputableInPolyTime (fun a => formulaWordComparisonResidue (word a) (index a)
-      (modulus a) (point a)) input (encOption encNat) := by
+      (modulus a) (point a)) input (encSilentOption encNat) := by
   have hrequest := formulaWordComparisonRequest_polyTime.comp (hword.prod hindex)
   have hcontext := fst input encFormulaComparisonRequest
   have hterm : ComputableInPolyTime FormulaComparisonRequest.termWord

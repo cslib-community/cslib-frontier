@@ -60,7 +60,7 @@ private theorem poly_visited : ComputableInPolyTime
 @[local fun_prop]
 private theorem poly_parentConstraint : ComputableInPolyTime
     (fun p : WorkLog × ℕ => parentConstraint p.1 p.2)
-    (encProd encWorkLog encNat) (encOption encUnary) := by
+    (encProd encWorkLog encNat) (encSilentOption encUnary) := by
   fun_prop [parentConstraint]
 
 @[local fun_prop]
@@ -219,13 +219,13 @@ private theorem poly_finishExpansion : ComputableInPolyTime
 
 @[local fun_prop]
 private theorem poly_finish : ComputableInPolyTime (fun p : Input × State => finish p.1 p.2)
-    (encProd encInput encState) (encOption encResultCode) := by
+    (encProd encInput encState) (encSilentOption encResultCode) := by
   fun_prop [finish]
 
 /-- Uniform ordinary native polynomial time on every raw explicit-table CSP and finite buffer.
 No implementation, runtime, semantic or invariant premise is supplied to this certificate. -/
 @[fun_prop] theorem computableInPolyTime_run :
-    ComputableInPolyTime run encInput (encOption encResultCode) := by
+    ComputableInPolyTime run encInput (encSilentOption encResultCode) := by
   fun_prop [run]
 
 end Cslib.Complexity.CSP.EdgeForest

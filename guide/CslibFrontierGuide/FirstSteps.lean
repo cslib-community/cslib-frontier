@@ -125,7 +125,7 @@ unary {name}`encUnary`:
 ([false, true, true], [true, true, true, true, true, true])
 ```
 
-Compound encodings are built from {name}`encProd`, {name}`encList`, {name}`encOption`,
+Compound encodings are built from {name}`encProd`, {name}`encList`, {name}`encSilentOption`,
 {name}`encSum` and {name}`encBits` (the identity embedding on `List Bool`). To pair two words
 injectively without losing where the first ends, {name}`encProd` self-delimits its first argument
 by prefixing each of its bits with `true` and appending a terminating `false` (here `[false]`

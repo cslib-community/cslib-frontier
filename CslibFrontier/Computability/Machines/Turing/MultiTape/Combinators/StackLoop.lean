@@ -190,7 +190,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     {init : δ → α} {Ti Si : δ → ℕ} {Th Sh : α → ℕ} {Tr Sr : Option γ × α → ℕ} (n : δ → ℕ)
     (hinit : ComputableInO init encIn encA Ti Si)
     (hhalt : ComputableInO L.halt encA encBool Th Sh)
-    (hround : ComputableInO L.round (encProd (encOption encG) encA)
+    (hround : ComputableInO L.round (encProd (encSilentOption encG) encA)
       (encProd (encList encG) encA) Tr Sr)
     (hrun : ∀ x, ∀ i < n x, L.halt (L.step^[i] (init x, [])).1 = false)
     (hstop : ∀ x, L.halt (L.step^[n x] (init x, [])).1 = true)
@@ -202,7 +202,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
             (encA (L.step^[i] (init x, [])).1).length) +
         ∑ i ∈ Finset.range (n x),
           (Tr (roundInput (L.step^[i] (init x, []))) + Sr (roundInput (L.step^[i] (init x, []))) +
-            (encProd (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+            (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
             (encProd (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length))
       (fun x => (encIn x).length + Ti x + Si x +
         ∑ i ∈ Finset.range (n x + 1),
@@ -210,7 +210,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
             (encA (L.step^[i] (init x, [])).1).length) +
         ∑ i ∈ Finset.range (n x),
           (Tr (roundInput (L.step^[i] (init x, []))) + Sr (roundInput (L.step^[i] (init x, []))) +
-            (encProd (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+            (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
             (encProd (encList encG) encA
               (L.round (roundInput (L.step^[i] (init x, []))))).length)) := by
   obtain ⟨cI, ⟨kI, SI, _, tI, hI⟩, lI⟩ := Internal.NormalForm.inO (hinit)
@@ -242,7 +242,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     Sh (L.step^[i] (init x, [])).1 + (encA (L.step^[i] (init x, [])).1).length
   let vCost (x : δ) (i : ℕ) := Tr (roundInput (L.step^[i] (init x, []))) +
     Sr (roundInput (L.step^[i] (init x, []))) +
-    (encProd (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+    (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
     (encProd (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length
   have hH0 (x : δ) : wCost x 0 ≤ ∑ i ∈ Finset.range (n x + 1), wCost x i :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (Nat.succ_pos _))

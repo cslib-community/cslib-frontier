@@ -68,6 +68,74 @@ ideal-side `ReplyCap`: `NIZKBackQ.poll` returns all pending prove and verify ent
 grow with the number of admitted requests, so a consuming construction must separately prove an
 execution-level `ReplyCap` from its activation-count and message-length bounds.
 
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fnizk (n : N) R (stmtBound witBound proofBound : N -> N)   |
+| Parties: i : Fin (n + 1) (all symmetric). Static C via corruptRouter C.        |
+| State:   secParam := kappa, proveEntries := [], verifyEntries := [],           |
+|          accepted := [] (proof, stmt), verifyTable := [] (ok, stmt, proof).    |
++--------------------------------------------------------------------------------+
+| Party i -- NIZKInput.prove / pollProof / verify / pollVerify:                  |
+|   prove stmt wit:    if |stmt| <= stmtBound kappa && |wit| <= witBound kappa   |
+|     && R kappa stmt wit, append { owner := i, phase := .pending stmt } at h,   |
+|     return some (.proveHandle h) synchronously (wit not stored); else none.    |
+|   pollProof h:       if proveEntries[h]? = some e with e.owner == i and        |
+|     e.phase = .delivered pi, return some (.proof pi); else none. (Non-consum.) |
+|   verify stmt proof: if |stmt| <= stmtBound kappa && |proof| <= proofBound k,  |
+|     append { owner := i, phase := .pending stmt proof } at h, return           |
+|     some (.verifyHandle h) synchronously; else none.                           |
+|   pollVerify h:      if verifyEntries[h]? = some e with e.owner == i and       |
+|     e.phase = .settled ok, return some (.verified ok); else none.              |
++--------------------------------------------------------------------------------+
+| Backdoor -- NIZKBackQ.poll / deliverProof h pf / deliverVerify h wit?:         |
+|   poll:               return .pending pendingProves pendingVerifies            |
+|     (no party IDs or witnesses; lists of (h, stmt) and (h, stmt, proof)).      |
+|   deliverProof h pf:  if proveEntries[h]? has .pending stmt and                |
+|     acceptsProof (|pf| <= proofBound k && lookupVerify != some false),         |
+|     set .delivered pf and prepend (pf, stmt) to accepted; return .ack.         |
+|   deliverVerify h w?: if verifyEntries[h]? has .pending stmt proof, compute    |
+|     (ok, tbl') := verdict (1: in accepted -> true; 2: in verifyTable ->        |
+|     recorded; 3: match w? with some w => |w|<=witBound k && R k stmt w |       |
+|     none => false, prepending to verifyTable); set .settled ok; return .ack.   |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Pull concurrency and handle ownership.* Valid `prove` and `verify` calls synchronously return
+  fresh sequential handles (`proveHandle h`, `verifyHandle h`) without blocking other parties or
+  calls, and `pollProof h` / `pollVerify h` are non-consuming, owner-gated reads whose completed
+  entries persist across concurrent inputs and backdoor queries.
+* *Prover anonymity & static corruption.* Backdoor replies strip all party indices `owner` (even
+  `NIZKBackR` does not mention `n`), giving backdoor invariance (`fnizkOnBackdoor_mapClients`) and
+  party equivariance (`fnizkOnInput_client_mapClients`). `fnizk` ignores `C` at `init`; corrupted
+  parties' inputs are routed via `corruptRouter C`.
+* *Shared three-rule verdict ledger.* Consistency (`verifyTable`) and completeness (`accepted`)
+  key on `(stmt, proof)` across the instance, so multi-context callers must domain-separate `stmt`.
+  `acceptsProof` bars `deliverProof` from certifying any `(stmt, proof)` already rejected in
+  `verifyTable`. `NIZKState.Inv.extractable_of_verdict_true` guarantees witness existence under
+  `NIZKState.Inv` rather than constructing an executable extractor.
+* *Length bounds, PPT conditions, and poll size.* `fnizk_polyBounded` proves zero oracle calls for
+  any bounds. `fnizk_isPPT` proves strict-PPT execution with additive state growth
+  `12 * req.length + 8 * n + 16`, assuming `R` is polynomial-time and `stmtBound`, `witBound`, and
+  `proofBound` are unary polynomial-time computable. `fnizk_isPPT` does not give a
+  state-independent `Machine.IsReplyBounded` (because `NIZKBackQ.poll` returns all pending prove
+  and verify entries); a consumer must prove an execution-level `ReplyCap` separately. Delivery is
+  adversary-scheduled (no built-in liveness).
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fnizk` depends on `NIZKInput`, `NIZKOutput`, `NIZKBackQ`, `NIZKBackR`,
+`NIZKProvePhase`, `NIZKProveEntry`, `NIZKVerifyPhase`, `NIZKVerifyEntry`, `NIZKState`,
+`NIZKState.acceptsProof`, `NIZKState.verdict`, `fnizkOnInput`, `fnizkOnBackdoor`, and `fnizk` below
+(plus `nizkInputPort`, `nizkPartyPort`, `nizkBackPort`, `fnizk_isPPT` for word-level PPT
+theorems), together with any realizing theorem's `Profile` and companion completeness guarantee.
+
 ## Encoding layout
 
 * `nizkInputPort`: right-nested sum `(List Bool × List Bool) ⊕ ℕ ⊕ (List Bool × List Bool) ⊕ ℕ`

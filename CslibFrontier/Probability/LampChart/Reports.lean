@@ -19,7 +19,8 @@ initial word under a hash chain.
 
 ## Main definitions
 
-* `Cslib.Probability.LampChart.readRep`: read a batch under one layout.
+* `Cslib.Probability.LampChart.Report.read`: read a batch with a layout and prefix length.
+* `Cslib.Probability.LampChart.readRep`: read one stage under the corresponding layout.
 * `Cslib.Probability.LampChart.repOf`: read a sequence of batches under a chart.
 * `Cslib.Probability.LampChart.chainB`: collect the batches of the hash chain of a word.
 -/
@@ -37,12 +38,27 @@ abbrev Reports (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Fin (r a) �
 /-- The batches of all stages. -/
 abbrev Batches (n : ℕ) (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Batch n r a
 
+namespace Report
+
+variable {n r : ℕ}
+
+/-- Read the layout bits of the first `count` letters and pad the report with zeros. -/
+@[expose] def read (layout : Fin n → Bool) (count : ℕ) (y : Fin r → Fin n) : Fin r → Bool :=
+  fun k => decide ((k : ℕ) < count) && layout (y k)
+
+/-- At a coordinate inside the read prefix a report equals the layout bit, and it is zero
+outside that prefix. -/
+@[simp] theorem read_apply (layout : Fin n → Bool) (count : ℕ) (y : Fin r → Fin n) (k : Fin r) :
+    read layout count y k = (decide ((k : ℕ) < count) && layout (y k)) := rfl
+
+end Report
+
 variable {n : ℕ} {r : ℕ → ℕ} {ι : Type} {P : ℕ} (b : ι → Fin n → Bool) (cut : ℕ → ι → ℕ)
 
 /-- **The report of a batch** under a layout: the layout bits of its first `cut` letters, then
 zeros. -/
 @[expose] def readRep (a : ℕ) (ℓ : ι) (y : Batch n r a) : Fin (r a) → Bool :=
-  fun k => decide ((k : ℕ) < cut a ℓ) && b ℓ (y k)
+  Report.read (b ℓ) (cut a ℓ) y
 
 /-- The reports of batches under a chart. -/
 @[expose] def repOf (θ : Fin P → ι) (y : Batches n r P) : Reports r P :=

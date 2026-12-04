@@ -38,6 +38,18 @@ added. -->
 Procedure or registry pages changed: <!-- optional; see CONTRIBUTING.md#maintaining-the-manuals.
 Delete if none. -->
 
+<!-- Before requesting review on a library PR, replace each `…` below with `changed`, `checked`,
+`declined`, or `n/a`, a dash, and a 1–2 sentence note (a skipped check is `declined — not run`;
+non-library PRs may delete this block or answer `n/a`). Agents using `gh pr create --body` copy the
+`Quality pass:` block in, or post/update it in a PR comment. -->
+
+Quality pass:
+- Q1 Reuse (Mathlib / CSLib / CslibFrontier defs, theorems, private siblings, open PRs): …
+- Q2 Shipped tactics & combinators (check `CslibFrontier/Tactic/` and module docstrings for this area; explain any bypass): …
+- Q3 Hypotheses, generality & boundary values (statement-level hypothesis check, generality, and junk-value boundaries per `policy/taste.md`): …
+- Q4 Proof structure, symmetry & length (`proof_lengths.py --base` & `--file-totals`; symmetry/step splits; no `def := by` or avoidable `import all`): …
+- Q5 Public surface, callers & faithfulness (callers & placement per `policy/taste.md`; headlines, cost-model and `noncomputable` honesty): …
+
 ## Validation
 
 <!-- Give checks and outcomes, or link existing CI/review evidence. State material limitations.
