@@ -68,7 +68,7 @@ Nonconstancy of `p / q` is stated as `∀ w, p - C w * q ≠ 0`, which is what t
 uses; `Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne` derives it from two distinct values.
 -/
 
-@[expose] public section
+public section
 
 open MeasureTheory Set Filter Topology Polynomial Function
 open scoped ENNReal
