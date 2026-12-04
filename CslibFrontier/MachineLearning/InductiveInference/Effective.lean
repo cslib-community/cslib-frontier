@@ -71,10 +71,10 @@ the effective condition adds exactly the uniform enumerability of the telltales.
 The results here are not presented as verified formalizations of [Angluin1980]: its theorem and
 condition numbers, its learner and convergence conventions and its definition of finite thickness
 have not been checked at the source. The forward direction uses pauses, so its hypothesis is a
-learner that succeeds on texts with pauses; for nonempty languages this is no restriction, since a
-learner for pause-free texts can repeat the last string instead, but that conversion is not
-formalized. That check and Angluin's example separating the effective from the ineffective
-condition are tracked in #8452.
+learner that succeeds on texts with pauses. For families of nonempty languages, a learner for
+pause-free texts could be made pause-tolerant by repeating the last string; this conversion is not
+formalized. That check, the conversion and Angluin's example separating the effective from the
+ineffective condition are tracked in #8452.
 
 ## References
 
@@ -324,21 +324,6 @@ theorem exists_computable_identifiesIndex_of_finiteThickness {L : ℕ → Set α
 
 /-! ### Necessity of uniformly r.e. telltales -/
 
-/-- The graph of a partial computable function is r.e. -/
-private theorem rePred_mem_of_partrec {β : Type*} [Primcodable β] {M : β →. ℕ} (hM : Partrec M) :
-    REPred fun q : β × ℕ => q.2 ∈ M q.1 := by
-  have h : Partrec fun q : β × ℕ =>
-      (M q.1).bind fun w => cond (decide (w = q.2)) (Part.some ()) Part.none :=
-    (hM.comp Computable.fst).bind (Partrec.cond (Primrec.eq.decide.to_comp.comp Computable.snd
-      (Computable.snd.comp Computable.fst)) (Partrec.const' (Part.some ())) Partrec.none)
-  refine h.dom_re.of_eq fun q ↦ ⟨fun ⟨hd, hc⟩ ↦ ?_, fun hq ↦ ⟨Part.dom_iff_mem.mpr ⟨_, hq⟩, ?_⟩⟩
-  · have hdec : decide ((M q.1).get hd = q.2) = true := by
-      by_contra hne
-      simp only [Bool.not_eq_true] at hne
-      simp [hne] at hc
-    exact of_decide_eq_true hdec ▸ Part.get_mem hd
-  · simp [Part.get_eq_of_mem hq]
-
 /-- A learner identifying `A` by an index is defined on every finite sequence inside `A`. -/
 private theorem IdentifiesIndex.dom {L : ℕ → Set α} {M : List (Option α) →. ℕ} {A : Set α}
     (h : IdentifiesIndex L M A) {σ : List (Option α)} (hσ : content σ ⊆ A) : (M σ).Dom := by
@@ -527,7 +512,7 @@ private theorem exists_rePred_isTelltale_of_effectivelyIdentifiable {L : ℕ →
       ∀ i, IsTelltale (range L) (L i) (T i) := by
   classical
   obtain ⟨M, hMp, hM⟩ := h
-  obtain ⟨G, hGc, hG⟩ := (rePred_mem_of_partrec hMp).exists_computablePred
+  obtain ⟨G, hGc, hG⟩ := hMp.rePred_mem.exists_computablePred
   let T : ℕ → Set α := fun i ↦ {x | ∃ s, ∃ σ ∈ stage L G (i, s), some x ∈ σ}
   refine ⟨T, ?_, fun i ↦ ?_⟩
   · have hpres : Computable fun q : ℕ × ℕ => pres L q.1 q.2 :=
@@ -614,8 +599,8 @@ private theorem exists_rePred_isTelltale_of_effectivelyIdentifiable {L : ℕ →
     have hj : L a = L j := (hM j).eq_of_lock (hTσ ▸ hTj) fun τ hτ ↦ hlock τ (hτ.trans hss.subset)
     exact hss.ne (hj.symm.trans ((hM i).eq_of_lock hσL hlock))
 
-/-- **Angluin's characterization**, as a step: not presented as a verified formalization of
-[Angluin1980] (primary source not checked, tracked in #8452). A uniformly decidable family is
+/-- A step towards Angluin's characterization, not presented as a verified formalization of
+[Angluin1980] (primary source not checked, tracked in #8452): a uniformly decidable family is
 effectively identifiable exactly when its languages have uniformly r.e. telltales, after
 [Angluin1980]. The forward direction takes as telltale the content of a locking sequence found by
 search; the backward one is `exists_computable_identifiesIndex_of_isTelltale`, which even gives a
@@ -623,9 +608,9 @@ total learner.
 
 Model differences that may separate this from the source: texts may contain pauses and the
 empty language is allowed. The forward direction uses pauses (a string outside `L i` is replaced
-by one), so it assumes a learner that succeeds on texts with pauses; for nonempty languages a
-learner for pause-free texts can be made pause-tolerant by repeating the last string, which is not
-formalized here. -/
+by one), so it assumes a learner that succeeds on texts with pauses. For families of nonempty
+languages, a learner for pause-free texts could be made pause-tolerant by repeating the last
+string; this conversion is not formalized (#8452). -/
 theorem effectivelyIdentifiable_iff {L : ℕ → Set α} (hL : UniformlyDecidable L) :
     EffectivelyIdentifiable L ↔ ∃ T : ℕ → Set α, (REPred fun p : ℕ × α => p.2 ∈ T p.1) ∧
       ∀ i, IsTelltale (range L) (L i) (T i) :=
