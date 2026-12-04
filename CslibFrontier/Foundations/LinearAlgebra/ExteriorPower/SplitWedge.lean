@@ -9,16 +9,26 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
-public import Mathlib.LinearAlgebra.TensorProduct.Basis
+import Mathlib.LinearAlgebra.TensorProduct.Basis
 
 /-!
-# Splitting the exterior degree of a merged supplier
+# Splitting the exterior degree of jointly spanning maps
 
 Suppose two linear maps together span the target. Its degree-`d` exterior power is the
 image of a direct sum of tensor products, one for each of the `d + 1` splits of the
 degree. The images of the degree-one subspaces commute as submodules of the exterior
 algebra because their generators anticommute. The binomial theorem on submodules then
 gives surjectivity, including when the two images overlap or a degree is zero.
+
+## Main definitions
+
+* `exteriorPower.splitWedgeMap`: the wedge map for one split of the degree.
+* `exteriorPower.mergeWedgeMap`: the map from the direct sum over the splits.
+
+## Main results
+
+* `exteriorPower.mergeWedgeMap_surjective`: the map is onto for jointly spanning inputs.
+* `exteriorPower.exists_splitWedgeMap_sum`: the corresponding expansion in local bases.
 
 ## References
 
@@ -31,9 +41,9 @@ public section
 open Module TensorProduct Finset
 open scoped DirectSum
 
-namespace Cslib.PartyTensor
+namespace exteriorPower
 
-variable {K E X Y : Type} [Field K] [AddCommGroup E] [Module K E]
+variable {K E X Y : Type*} [CommRing K] [AddCommGroup E] [Module K E]
     [AddCommGroup X] [Module K X] [AddCommGroup Y] [Module K Y]
 
 private theorem commute_linear_images (A B : Submodule K E) :
@@ -46,13 +56,9 @@ private theorem commute_linear_images (A B : Submodule K E) :
     exact Submodule.neg_mem _ (Submodule.mul_mem_mul ⟨y, hy, rfl⟩ ⟨x, hx, rfl⟩)
   exact le_antisymm (h A B) (h B A)
 
-private theorem pow_sup_split {M : Type} [Ring M] [Algebra K M] {U V : Submodule K M}
+private theorem pow_sup_split {M : Type*} [Ring M] [Algebra K M] {U V : Submodule K M}
     (h : Commute U V) (d : ℕ) :
     (U ⊔ V) ^ d = ⨆ i : Fin (d + 1), U ^ (i : ℕ) * V ^ (d - i) := by
-  have cast_one (t : ℕ) : ((t + 1 : ℕ) : Submodule K M) = 1 := by
-    induction t with
-    | zero => simp
-    | succ t ih => rw [Nat.cast_succ, ih, Submodule.add_eq_sup, sup_idem]
   have hsum (s : Finset ℕ) (f : ℕ → Submodule K M) : s.sum f = s.sup f := by
     induction s using Finset.induction_on with
     | empty => rfl
@@ -60,9 +66,7 @@ private theorem pow_sup_split {M : Type} [Ring M] [Algebra K M] {U V : Submodule
   rw [← Submodule.add_eq_sup, h.add_pow, hsum]
   have hterm (i : ℕ) (hi : i ∈ range (d + 1)) :
       U ^ i * V ^ (d - i) * (d.choose i : Submodule K M) = U ^ i * V ^ (d - i) := by
-    obtain ⟨b, hb⟩ := Nat.exists_eq_succ_of_ne_zero
-      (Nat.choose_pos (Nat.lt_succ_iff.mp (mem_range.mp hi))).ne'
-    rw [hb, cast_one, mul_one]
+    rw [natCast_eq_one (Nat.choose_pos (Nat.lt_succ_iff.mp (mem_range.mp hi))).ne', mul_one]
   refine le_antisymm (Finset.sup_le fun i hi => ?_) (iSup_le fun i => ?_)
   · rw [hterm i hi]
     exact le_iSup (fun j : Fin (d + 1) => U ^ (j : ℕ) * V ^ (d - j)) ⟨i, mem_range.mp hi⟩
@@ -78,7 +82,7 @@ private theorem exterior_image_power (f : X →ₗ[K] E) (k : ℕ) :
 
 /-- Merge two supplier inputs of complementary degrees into one input of total degree
 `d`, after mapping both suppliers into the common target. -/
-@[expose] noncomputable def splitWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ)
+noncomputable def splitWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ)
     (i : Fin (d + 1)) :
     (⋀[K]^(i : ℕ) X) ⊗[K] (⋀[K]^(d - i) Y) →ₗ[K] ⋀[K]^d E :=
   let e := LinearEquiv.ofEq (⋀[K]^((i : ℕ) + (d - i)) E) (⋀[K]^d E)
@@ -95,7 +99,7 @@ theorem splitWedgeMap_tmul (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ) (i 
   simp
 
 /-- The sum over all degree splits of the linear wedge maps for two suppliers. -/
-@[expose] noncomputable def mergeWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ) :
+noncomputable def mergeWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ) :
     (⨁ i : Fin (d + 1), (⋀[K]^(i : ℕ) X) ⊗[K] (⋀[K]^(d - i) Y)) →ₗ[K] ⋀[K]^d E :=
   DirectSum.toModule K _ _ (splitWedgeMap f g d)
 
@@ -129,7 +133,7 @@ theorem mergeWedgeMap_surjective (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : 
 /-- Every merged input is a sum of the split-sector basis wedges. One local coefficient
 matrix for each split suffices. -/
 theorem exists_splitWedgeMap_sum (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : f.range ⊔ g.range = ⊤)
-    (d : ℕ) {α β : Fin (d + 1) → Type} [∀ i, Fintype (α i)] [∀ i, Fintype (β i)]
+    (d : ℕ) {α β : Fin (d + 1) → Type*} [∀ i, Fintype (α i)] [∀ i, Fintype (β i)]
     (a : ∀ i, Basis (α i) K (⋀[K]^(i : ℕ) X))
     (b : ∀ i, Basis (β i) K (⋀[K]^(d - i) Y)) (x : ⋀[K]^d E) :
     ∃ c : ∀ i, α i × β i → K, x = ∑ i, ∑ j : α i × β i,
@@ -149,4 +153,4 @@ theorem exists_splitWedgeMap_sum (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : 
       have h := congrArg (splitWedgeMap f g d i) ((B i).sum_repr (t i)).symm
       simpa only [map_sum, map_smul, B, Basis.tensorProduct_apply'] using h
 
-end Cslib.PartyTensor
+end exteriorPower
