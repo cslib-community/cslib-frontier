@@ -8,29 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
-public import CslibFrontier.DataStructure.AVLTree.Basic
 
 /-!
-# Persistent AVL map model, arena invariants, and comparator realizations for `CostedIR`
+# Persistent AVL map ordering, lookups, and comparator realizations for `CostedIR`
 
-Defines the persistent key-value AVL model `MapAVL α β := AVLTree (α × β)` reusing the
-order-independent cached-height, balance, and Fibonacci height-bound theory of
-`CslibFrontier/DataStructure/AVLTree/Basic.lean` (`AVLTree.HeightConsistent`, `AVLTree.Balanced`,
-`AVLTree.fib_height_le_numNodes_add_one`), layered with `CostedIR`-specific `(eqE, ltE)` ordering
-(`MapAVL.Ordered`, `MapAVL.Valid`), pure BST lookup (`MapAVL.get`), the 6-word arena layout
-`MapAVL.Rep` (projecting to `MapTreeRep` in
-`CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`), and the compiled comparator contract
-`OrdRealization`. Follow-up balanced path-copying `mSet` and `Expr` compilation are tracked under
-#2205.
+Layers `CostedIR`-specific `(eqE, ltE)` BST ordering (`MapAVL.Ordered`, `MapAVL.Valid`), pure
+BST lookup (`MapAVL.get`), the capacity-indexed logarithmic height bound
+(`MapAVL.height_le_two_mul_bitLength`), and the compiled comparator contract `OrdRealization` onto
+the shared `MapAVL` model and `MapAVL.Rep` 6-word arena layout defined in
+`CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`, reusing `AVLTree.HeightConsistent`,
+`AVLTree.Balanced`, and `AVLTree.fib_height_le_numNodes_add_one` from
+`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Follow-up balanced path-copying `mSet` and `Expr`
+compilation are tracked under #2205.
 
 ## Main definitions
 
-- `MapAVL`, `MapAVL.toList`: abbreviation for `AVLTree (α × β)` and exact in-order traversal.
 - `MapAVL.Ordered`, `MapAVL.Valid`: BST ordering with respect to `ltE`, and combined validity with
   `AVLTree.HeightConsistent` and `AVLTree.Balanced`.
 - `MapAVL.get`: pure BST lookup on `MapAVL` using `(eqE, ltE)`.
-- `MapAVL.Rep`: 6-word tree representation `[keyW, valW, lPtr, rPtr, height, size]` in the bump
-  arena.
 - `OrdRealization`: certified Word-RAM comparator contract for `(eqE, ltE)`.
 
 ## Main results
@@ -50,35 +45,13 @@ namespace Cslib.Computability.CostedIR
 open Cslib Cslib.WordRAM
 open Cslib.DataStructure (AVLTree)
 
-/-! ## 1. Pure Key-Value AVL Trees (`MapAVL`) and Height Bounds -/
-
-/-- Height-cached key-value binary tree matching `MapTreeRep`'s 6-word layout, reusing
-`Cslib.DataStructure.AVLTree`. -/
-abbrev MapAVL (α β : Type) : Type := AVLTree (α × β)
+/-! ## 1. Height Bounds for `MapAVL` -/
 
 namespace MapAVL
 
 section Structure
 
 variable {α β : Type}
-
-/-- Exact in-order traversal of `t` matching `MapTreeRep`. -/
-@[expose] def toList : MapAVL α β → List (α × β)
-  | .nil => []
-  | .node (k, v) _ l r => toList l ++ (k, v) :: toList r
-
-@[simp] theorem toList_nil : toList (.nil : MapAVL α β) = [] := rfl
-@[simp] theorem toList_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
-    toList (.node (k, v) h l r) = toList l ++ (k, v) :: toList r := rfl
-
-private theorem numNodes_eq_length_toList (t : MapAVL α β) :
-    t.numNodes = (toList t).length := by
-  induction t with
-  | nil => rfl
-  | node kv _ l r ihl ihr =>
-    rcases kv with ⟨k, v⟩
-    simp only [AVLTree.numNodes_node, toList_node, List.length_append, List.length_cons, ihl, ihr]
-    omega
 
 private theorem height_le_two_mul_log {t : MapAVL α β}
     (hc : t.HeightConsistent) (hb : t.Balanced) :
@@ -216,49 +189,9 @@ theorem Ordered.get_eq_mapLookup (hord : LawfulMapOrd OI eqE ltE) (key : k.denot
 
 end Ordered
 
-/-! ## 3. Arena Layouts (`MapAVL.Rep`) -/
+/-! ## 3. Lifting `MapAVL.Rep` to `ValRep (.map ...)` -/
 
 section ArenaRep
-
-/-- Exact 6-word arena tree representation of `t : MapAVL α β` below frontier `hp` in `mem`. -/
-inductive Rep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
-    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) : MapAVL α β → ℕ → Prop where
-  /-- Empty tree represented by `0`. -/
-  | nil : Rep w hp mem Rk Rv .nil 0
-  /-- Internal 6-word cell `[keyW, valW, lPtr, rPtr, height, size]`. -/
-  | node {k : α} {v : β} {h : ℕ} {l r : MapAVL α β} {ptr kW vW lPtr rPtr : ℕ}
-      (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
-      (hfitH : Fits w h) (hfitSz : Fits w (l.numNodes + 1 + r.numNodes))
-      (hh : h = max l.cachedHeight r.cachedHeight + 1)
-      (hcell : (Block.mk ptr 6).Realizes mem
-        ![kW, vW, lPtr, rPtr, h, l.numNodes + 1 + r.numNodes])
-      (hk : Rk k kW) (hv : Rv v vW)
-      (hl : Rep w hp mem Rk Rv l lPtr) (hr : Rep w hp mem Rk Rv r rPtr) :
-      Rep w hp mem Rk Rv (.node (k, v) h l r) ptr
-
-/-- `MapAVL.Rep` is preserved across append-only prefix frames. -/
-theorem Rep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
-    {Rk Rk' : α → ℕ → Prop} {Rv Rv' : β → ℕ → Prop}
-    (hext : PrefixFrame hp hp hp' mem mem')
-    (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
-    {t : MapAVL α β} {ptr : ℕ} (hm : Rep w hp mem Rk Rv t ptr) :
-    Rep w hp' mem' Rk' Rv' t ptr := by
-  induction hm with
-  | nil => exact .nil
-  | node hpos hbound hfitPtr hfitH hfitSz hh hcell hk hv _ _ ihl ihr =>
-    exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz hh
-      (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
-
-private theorem Rep.to_mapTreeRep {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
-    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
-    (hm : Rep w hp mem Rk Rv t ptr) :
-    MapTreeRep w hp mem Rk Rv (toList t) t.cachedHeight ptr := by
-  induction hm with
-  | nil => exact .nil
-  | node hpos hbound hfitPtr hfitH hfitSz hh hcell hk hv _ _ ihl ihr =>
-    rw [toList_node, AVLTree.cachedHeight_node, hh]
-    rw [numNodes_eq_length_toList, numNodes_eq_length_toList] at hfitSz hcell
-    exact .node hpos hbound hfitPtr (hh ▸ hfitH) hfitSz (hh ▸ hcell) hk hv ihl ihr
 
 /-- Every represented `Ordered` tree within capacity (`t.numNodes ≤ cap`) satisfies
 `ValRep (.map cap k v)`. -/
@@ -269,7 +202,7 @@ theorem Rep.to_valRep {B : Type} {S : SortInterp B} {O : OpSig B} {w hp cap : �
     (ht : Ordered OI ltE t) (hcap : t.numNodes ≤ cap)
     (hm : Rep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) t ptr) :
     ValRep BRep hp mem (.map cap k v) (toList t) ptr :=
-  ⟨numNodes_eq_length_toList t ▸ hcap, ht.pairwise_ne hord, t.cachedHeight, hm.to_mapTreeRep⟩
+  ⟨numNodes_eq_length_toList t ▸ hcap, ht.pairwise_ne hord, t.cachedHeight, ⟨t, hm, rfl, rfl⟩⟩
 
 end ArenaRep
 

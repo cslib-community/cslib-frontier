@@ -102,11 +102,10 @@ example :
     simp [tBad, leaf, MapAVL.Ordered, ltE, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get] at h
   · simp [tBad, leaf, eqE, mapLookup, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get]
 
-/-! ## 2. Multi-Node Balanced `MapAVL.Rep`, `ValRep (.map)`, and `mGet_execWithin` -/
+/-! ## 2. Proof-Level `MapAVL.Rep.to_valRep`, `ValRep (.map)`, and `mGet_execWithin` -/
 
-/-- Verify `ValRep (.map 3 .nat .nat)` at address `22` via `MapAVL.Rep.to_valRep` and execute
-`mGet_execWithin` on the 3-node balanced arena (`5 ↦ 50`, `10 ↦ 100`, `20 ↦ 200`) for both a hit
-(`5 ↦ some 50`) and a miss (`15 ↦ none`), confirming `PrefixFrame`. -/
+/-- Verify `ValRep (.map 3 .nat .nat)` at address `22` via `MapAVL.Rep.to_valRep` and exercise the
+public `mGet_execWithin` certificate (`10 ↦ some 100`) together with `PrefixFrame`. -/
 example :
     let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
     let O₀ : OpSig Empty :=
@@ -117,64 +116,41 @@ example :
         unique := fun {b} => b.elim }
     let R := natOrdRealization OI₀ BRep
     let mem₀ : ℕ → ℕ := fun a => match a with
-      | 10 => 5 | 11 => 50 | 14 => 1 | 15 => 1
-      | 16 => 20 | 17 => 200 | 20 => 1 | 21 => 1
-      | 22 => 10 | 23 => 100 | 24 => 10 | 25 => 16 | 26 => 2 | 27 => 3
-      | _ => 0
-    ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(5, 50), (10, 100), (20, 200)] 22 ∧
-      ∃ (yHit yMiss : Data 16),
-        ExecWithin 16 (mGetCode R) ⟨![28, 0, 22, 5, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
-          yHit (mGetTimeBudget 3 R.eqTime R.ltTime) ∧
-        PrefixFrame 28 28 (yHit.regs 0) mem₀ yHit.mem ∧
-        ValRep BRep (yHit.regs (mGetHpReg 5)) yHit.mem (.opt .nat) (some 50)
-          (yHit.regs (mGetResReg 5)) ∧
-        ExecWithin 16 (mGetCode R) ⟨![28, 0, 22, 15, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
-          yMiss (mGetTimeBudget 3 R.eqTime R.ltTime) ∧
-        ValRep BRep (yMiss.regs (mGetHpReg 5)) yMiss.mem (.opt .nat) none
-          (yMiss.regs (mGetResReg 5)) := by
+      | 22 => 10 | 23 => 100 | 26 => 1 | 27 => 1 | _ => 0
+    ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(10, 100)] 22 ∧
+      ∃ y : Data 16,
+        ExecWithin 16 (mGetCode R) ⟨![28, 0, 22, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
+          y (mGetTimeBudget 3 R.eqTime R.ltTime) ∧
+        PrefixFrame 28 28 (y.regs 0) mem₀ y.mem ∧
+        ValRep BRep (y.regs (mGetHpReg 5)) y.mem (.opt .nat) (some 100)
+          (y.regs (mGetResReg 5)) := by
   intro S₀ O₀ OI₀ BRep R mem₀
   let eqE := (MapKeyOrd.nat O₀).eqE
   let ltE := (MapKeyOrd.nat O₀).ltE
   let hord : LawfulMapOrd OI₀ eqE ltE := LawfulMapOrd.nat OI₀
-  let tL : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (5, 50) 1 .nil .nil
-  let tR : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (20, 200) 1 .nil .nil
-  let t₃ : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (10, 100) 2 tL tR
-  have htL : MapAVL.Rep 16 28 mem₀ (ValRep BRep 28 mem₀ .nat) (ValRep BRep 28 mem₀ .nat) tL 10 :=
+  let t₁ : MapAVL (Ty.nat.denote S₀) (Ty.nat.denote S₀) := .node (10, 100) 1 .nil .nil
+  have ht₁Rep : MapAVL.Rep 16 28 mem₀ (ValRep BRep 28 mem₀ .nat) (ValRep BRep 28 mem₀ .nat)
+      t₁ 22 :=
     .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
       (by intro j; fin_cases j <;> decide) ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ .nil .nil
-  have htR : MapAVL.Rep 16 28 mem₀ (ValRep BRep 28 mem₀ .nat) (ValRep BRep 28 mem₀ .nat) tR 16 :=
-    .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
-      (by intro j; fin_cases j <;> decide) ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ .nil .nil
-  have ht₃Rep : MapAVL.Rep 16 28 mem₀ (ValRep BRep 28 mem₀ .nat) (ValRep BRep 28 mem₀ .nat)
-      t₃ 22 :=
-    .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
-      (by intro j; fin_cases j <;> decide) ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ htL htR
-  have ht₃V : t₃.Valid OI₀ ltE := ⟨by
-    simp [t₃, tL, tR, MapAVL.Ordered, ltE, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get],
-    by simp [t₃, tL, tR, AVLTree.HeightConsistent], by simp [t₃, tL, tR, AVLTree.Balanced]⟩
-  have ht₃List : t₃.toList = [(5, 50), (10, 100), (20, 200)] := rfl
-  have hval : ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(5, 50), (10, 100), (20, 200)] 22 :=
-    ht₃List ▸ ht₃Rep.to_valRep hord ht₃V.1 (by decide)
-  have ht₃Keys : ∀ p ∈ t₃.toList, (Ty.nat).Fits S₀ 8 p.1 := fun p hp => by
-    simp only [t₃, tL, tR, MapAVL.toList_node, MapAVL.toList_nil, List.nil_append,
-      List.cons_append, List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl <;> change RAM.bitLength _ ≤ 8 <;> decide
+  have ht₁V : t₁.Valid OI₀ ltE := ⟨by simp [t₁, MapAVL.Ordered],
+    by simp [t₁, AVLTree.HeightConsistent], by simp [t₁, AVLTree.Balanced]⟩
+  have hval : ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(10, 100)] 22 :=
+    ht₁Rep.to_valRep hord ht₁V.1 (by decide)
+  have ht₁Keys : ∀ p ∈ t₁.toList, (Ty.nat).Fits S₀ 8 p.1 := fun p hp => by
+    simp only [t₁, MapAVL.toList_node, MapAVL.toList_nil, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl; change RAM.bitLength _ ≤ 8; decide
   have hlog : RAM.bitLength 3 = 2 := by decide
   have hSp : Fits 16 (28 + mGetSpaceBudget 3 R.eqSpace R.ltSpace) := by
     simp only [mGetSpaceBudget, R, natOrdRealization, hlog]; decide
-  obtain ⟨yHit, hyHit, hextHit, -, hOptHit⟩ := mGet_execWithin (cap := 3) (W := 8) (v := .nat)
-    R hord 5 ht₃V (by decide) ⟨![28, 0, 22, 5, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
-    (by decide) rfl rfl (by decide) (by change RAM.bitLength 5 ≤ 8; decide) ht₃Keys hSp
-    ⟨rfl, by decide⟩ ht₃Rep
-  obtain ⟨yMiss, hyMiss, -, -, hOptMiss⟩ := mGet_execWithin (cap := 3) (W := 8) (v := .nat)
-    R hord 15 ht₃V (by decide) ⟨![28, 0, 22, 15, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
-    (by decide) rfl rfl (by decide) (by change RAM.bitLength 15 ≤ 8; decide) ht₃Keys hSp
-    ⟨rfl, by decide⟩ ht₃Rep
-  have hlHit : mapLookup (v := .nat) OI₀ eqE t₃.toList 5 = some 50 := by
-    simp [t₃, tL, tR, eqE, mapLookup, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get]
-  have hlMiss : mapLookup (v := .nat) OI₀ eqE t₃.toList 15 = none := by
-    simp [t₃, tL, tR, eqE, mapLookup, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get]
-  exact ⟨hval, yHit, yMiss, hyHit, hextHit, hlHit ▸ hOptHit, hyMiss, hlMiss ▸ hOptMiss⟩
+  obtain ⟨y, hy, hext, -, hOpt⟩ := mGet_execWithin (cap := 3) (W := 8) (v := .nat)
+    R hord 10 ht₁V (by decide) ⟨![28, 0, 22, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
+    (by decide) rfl rfl (by decide) (by change RAM.bitLength 10 ≤ 8; decide) ht₁Keys hSp
+    ⟨rfl, by decide⟩ ht₁Rep
+  have hl : mapLookup (v := .nat) OI₀ eqE t₁.toList 10 = some 100 := by
+    simp [t₁, eqE, mapLookup, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get]
+  exact ⟨hval, y, hy, hext, hl ▸ hOpt⟩
 
 /-! ## 3. Concrete `Code.eval` + `ExecWithin.of_eval` on Empty, Singleton, and Multi-Node Trees -/
 

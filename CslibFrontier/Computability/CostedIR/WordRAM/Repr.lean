@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Computability.CostedIR.WordRAM.Arena
+public import CslibFrontier.DataStructure.AVLTree.Basic
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -17,8 +18,9 @@ import CslibFrontier.Computability.WordRAM.Width
 Defines the single-word heap representation `ValRep` of `CostedIR` values in an append-only
 Word-RAM arena (`CslibFrontier/Computability/CostedIR/WordRAM/Arena.lean`), together with
 certified `O(1)` Word-RAM constructors and destructors and the `OpsRealization` contract for
-atomic operations. Persistent balanced-tree map operations (`mGet`/`mSet`) and full `Expr`/`Comp`
-compilation build directly on this module in follow-up work tracked under #2205.
+atomic operations. Persistent AVL ordering, balance, and lookup (`mGet`) are layered on top in
+`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+and full `Expr`/`Comp` compilation are tracked under #2205.
 
 ## Value layout (`ValRep`)
 
@@ -33,22 +35,22 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   `nil`), making `cons`, `head`, `tail`, and `len` genuine `O(1)` Word-RAM operations.
 * `.map cap k v`: an order-preserving, duplicate-key-free layout consisting of `l.length ≤ cap`,
   `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` whose exact in-order traversal is `l`,
-  stored as a null-terminated binary tree of 6-word cells `[key, val, left, right, height, size]`
-  (`0` for `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`),
-  every `(hp, mem, ptr)` uniquely determines its represented value (including map entries and
-  order), while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Follow-up work
-  (#2205) layers `LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep`
-  (whose tree rotations preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet`
-  and expression evaluation up to `MapEquiv` on well-formed inputs under `MapEquiv`-congruent
-  interpretations (`Widths.lean`).
+  derived from `MapAVL.Rep` over 6-word cells `[key, val, left, right, height, size]` (`0` for
+  `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`), every
+  `(hp, mem, ptr)` uniquely determines its represented value (including map entries and order),
+  while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Persistent AVL
+  (`LawfulMapOrd`) ordering, balance, and compiled lookup (`mGet`) live in
+  `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+  and expression compilation up to `MapEquiv` (`Widths.lean`) remain tracked under #2205.
 
 ## Main definitions
 
 - `BaseRepr`: word-sized, prefix-frame-invariant, word-functional representation of opaque base
   sorts `B`.
 - `ListRep`: 3-word `[head, tail, length]` arena representation of finite lists.
-- `MapTreeRep`: 6-word `[key, val, left, right, height, size]` arena tree representation of map
-  entry lists.
+- `MapAVL`, `MapAVL.toList`, `MapAVL.Rep`: height-cached `AVLTree (α × β)` model, in-order
+  traversal, and 6-word `[key, val, left, right, height, size]` arena tree representation.
+- `MapTreeRep`: in-order list projection of `MapAVL.Rep` used in `ValRep (.map cap k v)`.
 - `ValRep`: single-word arena representation of typed `CostedIR` values.
 - `allocSum`: `O(1)` Word-RAM constructor for sum injections (`8` instructions).
 - `listLen`, `allocCons`: `O(1)` Word-RAM list length (`≤ 5` instructions) and length-cached
@@ -60,9 +62,10 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main results
 
-- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`,
-  `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame
-  preservation, and uniqueness (order-preserving functionality) of represented values.
+- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`, `MapAVL.Rep.frame`,
+  `MapAVL.Rep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`, `MapTreeRep.unique`, `ValRep.fits`,
+  `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame preservation, and uniqueness
+  (order-preserving functionality) of represented values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
   `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
   `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
@@ -80,6 +83,7 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.WordRAM
+open Cslib.DataStructure (AVLTree)
 
 /-! ## 1. Base-Sort Representations -/
 
@@ -147,39 +151,142 @@ theorem ListRep.unique {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → 
     subst hhdW; subst htlP
     rw [hR _ _ _ hhd₁ hhd₂, ListRep.unique hR htl₁ htl₂]
 
-/-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
-arena cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The
-empty tree is `0`; every node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`, and its entry list is the
-exact in-order traversal `l ++ (k, v) :: r`. In `ValRep`, a `.map` value `l` requires
-`l.length ≤ cap`, pairwise distinct keys `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep`
-with exact in-order traversal `l`, giving an order-preserving, functional representation
-(`BaseRepr.unique`, `MapTreeRep.unique`, `ValRep.unique`). Follow-up work (#2205) layers
-`LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep` (whose rotations
-preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet` up to `MapEquiv` on
-well-formed inputs under `MapEquiv`-congruent interpretations. -/
-inductive MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
-    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) :
-    List (α × β) → ℕ → ℕ → Prop where
-  /-- Empty tree represented by `0`, with cached height `0`. -/
-  | nil : MapTreeRep w hp mem Rk Rv [] 0 0
-  /-- Internal 6-word node `[keyW, valW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length]`. -/
-  | node {k : α} {v : β} {l r : List (α × β)} {ptr kW vW lPtr rPtr hl hr : ℕ}
+/-- Height-cached key-value binary tree matching `MapTreeRep`'s 6-word layout, reusing
+`Cslib.DataStructure.AVLTree`. -/
+abbrev MapAVL (α β : Type) : Type := AVLTree (α × β)
+
+namespace MapAVL
+
+variable {α β : Type}
+
+/-- Exact in-order traversal of `t` matching `MapTreeRep`. -/
+@[expose] def toList : MapAVL α β → List (α × β)
+  | .nil => []
+  | .node (k, v) _ l r => toList l ++ (k, v) :: toList r
+
+@[simp] theorem toList_nil : toList (.nil : MapAVL α β) = [] := rfl
+@[simp] theorem toList_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
+    toList (.node (k, v) h l r) = toList l ++ (k, v) :: toList r := rfl
+
+/-- Node count of a `MapAVL` equals the length of its in-order entry list. -/
+theorem numNodes_eq_length_toList (t : MapAVL α β) :
+    t.numNodes = (toList t).length := by
+  induction t with
+  | nil => rfl
+  | node kv _ l r ihl ihr =>
+    rcases kv with ⟨k, v⟩
+    simp only [AVLTree.numNodes_node, toList_node, List.length_append, List.length_cons, ihl, ihr]
+    omega
+
+/-- Representation of `t : MapAVL α β` as a height-and-size-cached binary tree of 6-word arena
+cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The empty tree
+is `0`; every internal node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`. -/
+inductive Rep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
+    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) : MapAVL α β → ℕ → Prop where
+  /-- Empty tree represented by `0`. -/
+  | nil : Rep w hp mem Rk Rv .nil 0
+  /-- Internal 6-word cell `[keyW, valW, lPtr, rPtr, height, size]`. -/
+  | node {k : α} {v : β} {h : ℕ} {l r : MapAVL α β} {ptr kW vW lPtr rPtr : ℕ}
       (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
-      (hfitH : Fits w (max hl hr + 1)) (hfitSz : Fits w (l.length + 1 + r.length))
+      (hfitH : Fits w h) (hfitSz : Fits w (l.numNodes + 1 + r.numNodes))
+      (hh : h = max l.cachedHeight r.cachedHeight + 1)
       (hcell : (Block.mk ptr 6).Realizes mem
-        ![kW, vW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length])
+        ![kW, vW, lPtr, rPtr, h, l.numNodes + 1 + r.numNodes])
       (hk : Rk k kW) (hv : Rv v vW)
-      (hlRep : MapTreeRep w hp mem Rk Rv l hl lPtr)
-      (hrRep : MapTreeRep w hp mem Rk Rv r hr rPtr) :
-      MapTreeRep w hp mem Rk Rv (l ++ (k, v) :: r) (max hl hr + 1) ptr
+      (hl : Rep w hp mem Rk Rv l lPtr) (hr : Rep w hp mem Rk Rv r rPtr) :
+      Rep w hp mem Rk Rv (.node (k, v) h l r) ptr
+
+/-- Every represented `MapAVL` root pointer fits in `w` bits. -/
+theorem Rep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
+    (hm : Rep w hp mem Rk Rv t ptr) : Fits w ptr := by
+  cases hm with
+  | nil => exact fits_zero w
+  | node _ _ hfit _ _ _ _ _ _ _ _ => exact hfit
+
+/-- `MapAVL.Rep` is preserved across append-only prefix frames and monotone key/value
+predicates. -/
+theorem Rep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
+    {Rk Rk' : α → ℕ → Prop} {Rv Rv' : β → ℕ → Prop}
+    (hext : PrefixFrame hp hp hp' mem mem')
+    (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
+    {t : MapAVL α β} {ptr : ℕ} (hm : Rep w hp mem Rk Rv t ptr) :
+    Rep w hp' mem' Rk' Rv' t ptr := by
+  induction hm with
+  | nil => exact .nil
+  | node hpos hbound hfitPtr hfitH hfitSz hh hcell hk hv _ _ ihl ihr =>
+    exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz hh
+      (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
+
+/-- If `Rk` and `Rv` are functional on words, a `MapAVL.Rep` root pointer in `mem` uniquely
+determines the underlying tree `t`. -/
+theorem Rep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
+    (hRk : ∀ a₁ a₂ p, Rk a₁ p → Rk a₂ p → a₁ = a₂)
+    (hRv : ∀ b₁ b₂ p, Rv b₁ p → Rv b₂ p → b₁ = b₂) :
+    ∀ {t₁ t₂ : MapAVL α β} {ptr : ℕ},
+      Rep w hp mem Rk Rv t₁ ptr → Rep w hp mem Rk Rv t₂ ptr → t₁ = t₂
+  | _, _, _, .nil, .nil => rfl
+  | _, _, _, .nil, .node hpos .. => by omega
+  | _, _, _, .node hpos .., .nil => by omega
+  | _, _, _, .node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁)
+        _ _ _ _ _ hh₁ hcell₁ hk₁ hv₁ hl₁ hr₁,
+      .node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂)
+        _ _ _ _ _ hh₂ hcell₂ hk₂ hv₂ hl₂ hr₂ => by
+    have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+    have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+    have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
+    have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
+    subst hkW; subst hvW; subst hlP; subst hrP
+    obtain rfl := hRk _ _ _ hk₁ hk₂
+    obtain rfl := hRv _ _ _ hv₁ hv₂
+    obtain rfl := Rep.unique hRk hRv hl₁ hl₂
+    obtain rfl := Rep.unique hRk hRv hr₁ hr₂
+    rw [hh₁, hh₂]
+
+end MapAVL
+
+/-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
+arena cells (`MapAVL.Rep`) whose in-order traversal is `l` and cached height is `h`. In `ValRep`,
+a `.map` value `l` requires `l.length ≤ cap`, pairwise distinct keys
+`l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` with exact in-order traversal `l`, giving an
+order-preserving, functional representation (`BaseRepr.unique`, `MapTreeRep.unique`,
+`ValRep.unique`). -/
+@[expose] def MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
+    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) (l : List (α × β)) (h ptr : ℕ) : Prop :=
+  ∃ t : MapAVL α β, MapAVL.Rep w hp mem Rk Rv t ptr ∧
+    MapAVL.toList t = l ∧ t.cachedHeight = h
+
+/-- Empty map tree represented by `0`, with cached height `0`. -/
+theorem MapTreeRep.nil {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} :
+    MapTreeRep w hp mem Rk Rv [] 0 0 :=
+  ⟨.nil, .nil, rfl, rfl⟩
+
+/-- Internal 6-word node `[keyW, valW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length]`. -/
+theorem MapTreeRep.node {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
+    {k : α} {v : β} {l r : List (α × β)} {ptr kW vW lPtr rPtr hl hr : ℕ}
+    (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
+    (hfitH : Fits w (max hl hr + 1)) (hfitSz : Fits w (l.length + 1 + r.length))
+    (hcell : (Block.mk ptr 6).Realizes mem
+      ![kW, vW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length])
+    (hk : Rk k kW) (hv : Rv v vW)
+    (hlRep : MapTreeRep w hp mem Rk Rv l hl lPtr)
+    (hrRep : MapTreeRep w hp mem Rk Rv r hr rPtr) :
+    MapTreeRep w hp mem Rk Rv (l ++ (k, v) :: r) (max hl hr + 1) ptr := by
+  rcases hlRep with ⟨tl, htl, rfl, rfl⟩
+  rcases hrRep with ⟨tr, htr, rfl, rfl⟩
+  rw [← MapAVL.numNodes_eq_length_toList tl, ← MapAVL.numNodes_eq_length_toList tr]
+    at hfitSz hcell
+  exact ⟨.node (k, v) (max tl.cachedHeight tr.cachedHeight + 1) tl tr,
+    .node hpos hbound hfitPtr hfitH hfitSz rfl hcell hk hv htl htr, rfl, rfl⟩
 
 /-- Every represented map-tree root pointer fits in `w` bits. -/
 theorem MapTreeRep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {l : List (α × β)} {h ptr : ℕ}
-    (hm : MapTreeRep w hp mem Rk Rv l h ptr) : Fits w ptr := by
-  cases hm with
-  | nil => exact fits_zero w
-  | node _ _ hfit _ _ _ _ _ _ _ => exact hfit
+    (hm : MapTreeRep w hp mem Rk Rv l h ptr) : Fits w ptr :=
+  hm.choose_spec.1.fits
 
 /-- `MapTreeRep` is preserved across append-only prefix frames and monotone key/value
 predicates. -/
@@ -188,12 +295,9 @@ theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ
     (hext : PrefixFrame hp hp hp' mem mem')
     (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
     {l : List (α × β)} {h ptr : ℕ} (hm : MapTreeRep w hp mem Rk Rv l h ptr) :
-    MapTreeRep w hp' mem' Rk' Rv' l h ptr := by
-  induction hm with
-  | nil => exact .nil
-  | node hpos hbound hfitPtr hfitH hfitSz hcell hk hv _ _ ihl ihr =>
-    exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz
-      (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
+    MapTreeRep w hp' mem' Rk' Rv' l h ptr :=
+  let ⟨t, ht, hl, hh⟩ := hm
+  ⟨t, ht.frame hext hRk hRv, hl, hh⟩
 
 /-- If `Rk` and `Rv` are functional on words, a `MapTreeRep` root pointer in `mem` uniquely
 determines both its in-order entry list and its cached height. -/
@@ -204,22 +308,8 @@ theorem MapTreeRep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     ∀ {l₁ l₂ : List (α × β)} {h₁ h₂ ptr : ℕ},
       MapTreeRep w hp mem Rk Rv l₁ h₁ ptr → MapTreeRep w hp mem Rk Rv l₂ h₂ ptr →
       l₁ = l₂ ∧ h₁ = h₂
-  | _, _, _, _, _, .nil, .nil => ⟨rfl, rfl⟩
-  | _, _, _, _, _, .nil, .node hpos .. => by omega
-  | _, _, _, _, _, .node hpos .., .nil => by omega
-  | _, _, _, _, _, .node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁)
-        _ _ _ _ _ hcell₁ hk₁ hv₁ hl₁ hr₁,
-      .node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂)
-        _ _ _ _ _ hcell₂ hk₂ hv₂ hl₂ hr₂ => by
-    have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
-    have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
-    have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
-    have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
-    subst hkW; subst hvW; subst hlP; subst hrP
-    obtain rfl := hRk _ _ _ hk₁ hk₂
-    obtain rfl := hRv _ _ _ hv₁ hv₂
-    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hl₁ hl₂
-    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hr₁ hr₂
+  | _, _, _, _, _, ⟨_, ht₁, rfl, rfl⟩, ⟨_, ht₂, rfl, rfl⟩ => by
+    obtain rfl := MapAVL.Rep.unique hRk hRv ht₁ ht₂
     exact ⟨rfl, rfl⟩
 
 /-- Single-word arena representation of a typed `CostedIR` value at frontier `hp` in `mem`. -/
@@ -767,12 +857,18 @@ private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ →
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j :=
   readNullable_of_pos_spec dst ptr cursor zero offset val x hptr_cur hzero
     (fun hp0 => by
-      cases hp0 ▸ hm with | nil => exact hnil rfl rfl | node hpos _ _ _ _ _ _ _ _ _ => omega)
+      rcases hp0 ▸ hm with ⟨t, hm, hlist, hh⟩
+      cases hm with
+      | nil => exact hnil (by simp [← hlist]) (by simp [← hh])
+      | node hpos _ _ _ _ _ _ _ _ _ _ => omega)
     (fun hne => by
+      rcases hm with ⟨t, hm, rfl, rfl⟩
       generalize x.regs ptr = p at hm hne ⊢
       cases hm with
       | nil => exact absurd rfl hne
-      | node _ hb _ _ _ hcell _ _ _ _ => exact ⟨hnode rfl rfl hcell, hfit.of_le (by omega)⟩)
+      | node _ hb _ _ _ hhh hcell _ _ _ _ =>
+        exact ⟨hnode rfl hhh (by simpa only [hhh, MapAVL.numNodes_eq_length_toList] using hcell),
+          hfit.of_le (by omega)⟩)
 
 /-- **`O(1)` cached map-tree height routine.** Reads the height field (offset `4`) of a
 `MapTreeRep` node, returning `0` on `nil`, in at most `5` instructions. -/
@@ -879,17 +975,6 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * (O.cost o + 1) ∧
       ValRep BRep (y.regs hpReg) y.mem (O.cod o) (OI.eval o a) (y.regs resReg)
 
-/-- Register renaming preserves randomness-freeness of Word-RAM programs. -/
-theorem isRandFree_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r') {c : Code B r}
-    (h : c.IsRandFree) : (c.rename f).IsRandFree := by
-  induction c using Code.induct with
-  | skip => trivial
-  | op _ => trivial
-  | rand _ _ => exact h
-  | seq _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | branch _ _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih h
-
 /-- Embed an atomic-operation realization into a larger register file along an injective register
 map `f : Fin r → Fin r'`. Every caller register outside `Set.range f` is automatically preserved
 via `Cslib.WordRAM.Code.preserves_rename_of_forall_ne`. -/
@@ -904,7 +989,7 @@ via `Cslib.WordRAM.Code.preserves_rename_of_forall_ne`. -/
   timeFactor := R.timeFactor
   spaceFactor := R.spaceFactor
   code o := (R.code o).rename f
-  isRandFree o := by exact isRandFree_rename f (R.isRandFree o)
+  isRandFree o := by exact Code.isRandFree_rename f (R.isRandFree o)
   not_readsWidth o := by exact mt (Code.readsWidth_rename f (R.code o)).mp (R.not_readsWidth o)
   preserves_one o := Code.preserves_rename hf (R.preserves_one o)
   exec o x a W hpos hone haFits hW haRep hSpace := by
