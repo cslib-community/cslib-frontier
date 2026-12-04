@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRouting
 public import Mathlib.Data.List.Destutter
+import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -40,10 +41,16 @@ p. 35 / printed p. 34) and an original online first-failure stopping-time subseq
   sets. Connecting this static ratio to randomized `Algorithm 4` execution histories remains
   tracked under `#5349`.
 * **Online stopping-time subsequence bound (original formalization):** `expectedRemRehashes` and
-  `expectedSubseqSuccesses` model the exact expected number of successful rehashes of a single
-  node across a list of valid primitive-ID sets, restarting whenever the current seed fails.
-  Strong induction on list length combined with `List.destutter'` proves the stutter-invariant
-  bound `expectedSubseqSuccesses ℓ s₀ ss ≤ 1 + 20 * listChanges s₀ ss / (nFloor ℓ) ^ 2`
+  `expectedSubseqSuccesses` define a real-valued recurrence for a single node across a list of
+  primitive-ID sets, restarting whenever the current seed fails. Whenever every set where the
+  recurrence samples admits at least one good seed (guaranteed under `P.ConcentrationReady` and
+  `validPrimBounds`), they match the exact expected remaining and total successful rehashes; on an
+  empty good-seed pool for `s₀`, `expectedSubseqSuccesses` still adds `1` (the empty-`Finset`
+  average evaluates to `0` by division by zero), whereas the valid-occupancy bridge in
+  `SingleNodeExec` guarantees a nonempty good-seed pool under `validPrimBounds` (and
+  `queryGoodOrArb` makes zero queries on an invalid set). Strong induction on list length combined
+  with `List.destutter'` proves the stutter-invariant bound
+  `expectedSubseqSuccesses ℓ s₀ ss ≤ 1 + 20 * listChanges s₀ ss / (nFloor ℓ) ^ 2`
   (`TreeSchedule.expectedSubseqSuccesses_le`).
 
 ## Main definitions
@@ -52,8 +59,9 @@ p. 35 / printed p. 34) and an original online first-failure stopping-time subseq
   `List.destutter'`.
 * `TreeSchedule.validPrimBounds`, `TreeSchedule.rehashWindow`: level-`ℓ` primitive-ID occupancy
   predicate and look-ahead window `⌈n_ℓ ^ 2 / 10⌉`.
-* `TreeSchedule.expectedRemRehashes`, `TreeSchedule.expectedSubseqSuccesses`: exact expected
-  remaining and total successful rehashes across a list of primitive-ID sets.
+* `TreeSchedule.expectedRemRehashes`, `TreeSchedule.expectedSubseqSuccesses`: real-valued
+  recurrences matching the exact expected remaining and total successful rehashes whenever every
+  sampled primitive-ID set has a nonempty good-seed pool.
 
 ## Main results
 
@@ -127,60 +135,43 @@ private theorem card_goodNodeSeed_fails_after_le (hcr : P.ConcentrationReady) {�
     let B := G₀.filter fun g => ∃ s ∈ ms, ¬ P.IsGoodNodeSeed ℓ g s
     ((P.nFloor ℓ) ^ 2 - 3) * #B ≤ 3 * ms.length * #G₀ := by
   intro G₀ B
-  set N := (P.nFloor ℓ) ^ 2
-  have hnF6 := hcr.six_le_nFloor ℓ hℓ
-  have h3 : 3 ≤ N := by
-    dsimp only [N]
-    nlinarith
-  have hN_pos : 0 < N := by omega
+  let D : Finset (P.PrimId ℓ) → Finset (P.NodeSeed ℓ) := fun s =>
+    Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s
+  have hB_sub : B ⊆ ms.toFinset.biUnion D := fun g hg => by
+    obtain ⟨_, s, hs, hbad⟩ := mem_filter.mp hg
+    exact mem_biUnion.mpr ⟨s, List.mem_toFinset.mpr hs, mem_filter.mpr ⟨mem_univ g, hbad⟩⟩
+  have hN_pos : 0 < (P.nFloor ℓ) ^ 2 := sq_pos_of_pos (P.nFloor_pos ℓ hℓ)
   have hC_pos : 0 < Fintype.card (P.NodeSeed ℓ) := Fintype.card_pos
+  have hdens_B : (dens B : ℝ) ≤ (ms.length : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
+    have hbi : (dens B : ℝ) ≤ ∑ s ∈ ms.toFinset, (dens (D s) : ℝ) := by
+      simpa only [NNRat.cast_sum] using
+        (NNRat.cast_le (K := ℝ)).2 ((dens_le_dens hB_sub).trans dens_biUnion_le)
+    calc (dens B : ℝ)
+        ≤ ∑ s ∈ ms.toFinset, (3 / (P.nFloor ℓ : ℝ) ^ 2) :=
+          hbi.trans (sum_le_sum fun s hs =>
+            have h := hms s (List.mem_toFinset.mp hs)
+            P.dens_not_isGoodNodeSeed_le hcr hℓ s h.1 h.2)
+      _ = (#ms.toFinset : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
+          rw [sum_const, nsmul_eq_mul]
+      _ ≤ (ms.length : ℝ) * (3 / (P.nFloor ℓ : ℝ) ^ 2) := by
+          gcongr
+          exact_mod_cast List.toFinset_card_le ms
+  have hNB : (P.nFloor ℓ) ^ 2 * #B ≤ 3 * ms.length * Fintype.card (P.NodeSeed ℓ) := by
+    rw [dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+      mul_div_assoc', div_le_div_iff₀ (Nat.cast_pos.mpr hC_pos)
+        (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ)))] at hdens_B
+    have hnat : #B * (P.nFloor ℓ) ^ 2 ≤ ms.length * 3 * Fintype.card (P.NodeSeed ℓ) := by
+      exact_mod_cast hdens_B
+    linarith
   have hG₀_ge := P.card_isGoodNodeSeed_ge hcr hℓ s₀ h0.1 h0.2
-  have hNB_all : ∀ ls : List (Finset (P.PrimId ℓ)), (∀ s ∈ ls, P.validPrimBounds ℓ s) →
-      N * #(Finset.univ.filter fun g : P.NodeSeed ℓ => ∃ s ∈ ls, ¬ P.IsGoodNodeSeed ℓ g s) ≤
-        3 * ls.length * Fintype.card (P.NodeSeed ℓ) := by
-    intro ls
-    induction ls with
-    | nil =>
-      intro _
-      simp
-    | cons s rest ih =>
-      intro hls
-      have hs := hls s List.mem_cons_self
-      have hhd : N * #(Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s) ≤
-          3 * Fintype.card (P.NodeSeed ℓ) := by
-        have hge : (N - 3) * Fintype.card (P.NodeSeed ℓ) ≤
-            N * #(Finset.univ.filter fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s) :=
-          P.card_isGoodNodeSeed_ge hcr hℓ s hs.1 hs.2
-        have h3C : 3 * Fintype.card (P.NodeSeed ℓ) ≤ N * Fintype.card (P.NodeSeed ℓ) :=
-          Nat.mul_le_mul_right _ h3
-        have hpart : N * #(Finset.univ.filter fun g : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g s) +
-            N * #(Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s) =
-            N * Fintype.card (P.NodeSeed ℓ) := by
-          rw [← Nat.mul_add, card_filter_add_card_filter_not, card_univ]
-        rw [Nat.sub_mul] at hge
-        omega
-      have hsub : (Finset.univ.filter fun g : P.NodeSeed ℓ =>
-            ∃ s' ∈ s :: rest, ¬ P.IsGoodNodeSeed ℓ g s') ⊆
-          (Finset.univ.filter fun g : P.NodeSeed ℓ => ¬ P.IsGoodNodeSeed ℓ g s) ∪
-            (Finset.univ.filter fun g : P.NodeSeed ℓ =>
-              ∃ s' ∈ rest, ¬ P.IsGoodNodeSeed ℓ g s') := by
-        intro g hg
-        simp only [mem_union, mem_filter, mem_univ, true_and, List.mem_cons,
-          exists_eq_or_imp] at hg ⊢
-        exact hg
-      have htl := ih fun s' hs' => hls s' (List.mem_cons_of_mem s hs')
-      have hcard := (card_le_card hsub).trans (card_union_le _ _)
-      rw [List.length_cons]
-      nlinarith
-  have hNB : N * #B ≤ 3 * ms.length * Fintype.card (P.NodeSeed ℓ) :=
-    (Nat.mul_le_mul_left N (card_le_card fun g hg =>
-      mem_filter.mpr ⟨mem_univ g, (mem_filter.mp hg).2⟩)).trans (hNB_all ms hms)
-  have hmul : (N * Fintype.card (P.NodeSeed ℓ)) * ((N - 3) * #B) ≤
-      (N * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by
-    calc (N * Fintype.card (P.NodeSeed ℓ)) * ((N - 3) * #B)
-        = (N - 3) * Fintype.card (P.NodeSeed ℓ) * (N * #B) := by ring
-      _ ≤ (N * #G₀) * (3 * ms.length * Fintype.card (P.NodeSeed ℓ)) := Nat.mul_le_mul hG₀_ge hNB
-      _ = (N * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by ring
+  have hmul : ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (((P.nFloor ℓ) ^ 2 - 3) * #B) ≤
+      ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by
+    calc ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (((P.nFloor ℓ) ^ 2 - 3) * #B)
+        = ((P.nFloor ℓ) ^ 2 - 3) * Fintype.card (P.NodeSeed ℓ) * ((P.nFloor ℓ) ^ 2 * #B) := by
+          ring
+      _ ≤ ((P.nFloor ℓ) ^ 2 * #G₀) * (3 * ms.length * Fintype.card (P.NodeSeed ℓ)) :=
+          Nat.mul_le_mul hG₀_ge hNB
+      _ = ((P.nFloor ℓ) ^ 2 * Fintype.card (P.NodeSeed ℓ)) * (3 * ms.length * #G₀) := by ring
   exact Nat.le_of_mul_le_mul_left hmul (Nat.mul_pos hN_pos hC_pos)
 
 private theorem two_mul_le_of_sub_three_mul_le {N b g m : ℕ} (h36 : 36 ≤ N)
@@ -268,8 +259,10 @@ theorem goodNodeSeed_survives_treeWindow_ratio_ge_half (hcr : P.ConcentrationRea
     exact_mod_cast (by omega : #G₀ ≤ 2 * #G_all)
   linarith
 
-/-- Step-by-step expected remaining rehashes starting from seed `g` across updates `ss`, keeping `g`
-while `IsGoodNodeSeed` holds and restarting with a uniform good seed at the first failing step. -/
+/-- Step-by-step recurrence for the expected remaining rehashes starting from seed `g` across
+updates `ss`, keeping `g` while `IsGoodNodeSeed` holds and averaging over good seeds at the first
+failing step; matches the probabilistic expectation whenever every failing step has a nonempty
+good-seed pool (on an empty pool, division by zero makes the average term `0`). -/
 noncomputable def expectedRemRehashes (ℓ : ℕ) :
     List (Finset (P.PrimId ℓ)) → P.NodeSeed ℓ → ℝ
   | [], _ => 0
@@ -281,8 +274,11 @@ noncomputable def expectedRemRehashes (ℓ : ℕ) :
       let G₁ := Finset.univ.filter fun g' : P.NodeSeed ℓ => P.IsGoodNodeSeed ℓ g' s₁
       1 + (∑ g' ∈ G₁, expectedRemRehashes ℓ tail g') / (#G₁ : ℝ)
 
-/-- Expected number of successful rehashes of a level-`ℓ` node starting from a uniform good seed
-on `s₀` across updates `ss`. -/
+/-- Recurrence `1 + avg_{g ∈ G₀} expectedRemRehashes ℓ ss g` across updates `ss` starting from `s₀`;
+matches the expected number of successful rehashes whenever `G₀` and every failing-step good-seed
+pool are nonempty (guaranteed under `P.ConcentrationReady` and `validPrimBounds`), whereas on an
+empty `G₀` it still evaluates to `1` via division by zero (unlike `queryGoodOrArb`, which makes
+zero queries on an invalid set). -/
 @[expose]
 noncomputable def expectedSubseqSuccesses (ℓ : ℕ)
     (s₀ : Finset (P.PrimId ℓ)) (ss : List (Finset (P.PrimId ℓ))) : ℝ :=

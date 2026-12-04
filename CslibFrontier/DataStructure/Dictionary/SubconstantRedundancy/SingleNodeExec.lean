@@ -373,7 +373,9 @@ theorem singleNodeFresh_nil (L : ℕ) (hL : L ≤ P.depth) (s₀ : Finset (P.Pri
     P.singleNodeFresh L hL s₀ [] = P.queryGoodOrArb L hL s₀ := by
   simp [singleNodeFresh, singleNodeRem]
 
-/-- A forced reset event splits `singleNodeFresh` into two independent runs at the reset point. -/
+/-- Program equality at a forced reset: the suffix discards the prefix seed and runs
+`singleNodeFresh L hL s_r sfx` from scratch (probabilistic independence of the two runs arises
+only when interpreted under a fixed oracle law such as `P.goodSeedLaw hcr`). -/
 theorem singleNodeFresh_append_reset (L : ℕ) (hL : L ≤ P.depth)
     (s₀ s_r : Finset (P.PrimId L)) (pfx sfx : List (ResetStep (Finset (P.PrimId L)))) :
     P.singleNodeFresh L hL s₀ (pfx ++ ⟨s_r, true⟩ :: sfx) =
