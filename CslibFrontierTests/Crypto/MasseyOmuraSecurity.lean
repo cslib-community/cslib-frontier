@@ -18,17 +18,21 @@ import CslibFrontier.Probability.PMF.Uniform
 /-!
 # Tests for word-level Massey–Omura security
 
-Concrete checked witnesses over `schnorrGroups` `(p = 23, q = 11, g = 2)` and generic
-fixed-group non-vacuity witnesses for `CslibFrontier.Crypto.Computational.MasseyOmura.Scheme` and
+Concrete checked witnesses over `schnorrGroups` `(p = 23, q = 11, g = 2)`, framing-preservation
+checks for the `enc_structure` encodings, and generic fixed-group non-vacuity witnesses for
+`CslibFrontier.Crypto.Computational.MasseyOmura.Scheme` and
 `CslibFrontier.Crypto.Computational.MasseyOmura.Security`:
 
 1. Key-pair derivation (`masseyOmuraKeyPair`), unit clamping of `r = 0`, word-level three-pass
    round-trip decryption, wrong-key rejection, identity fixed point (`m = 0`), and active MitM
    plaintext recovery on `d23`.
-2. Fixed-group non-vacuity of `MasseyOmuraRealRandom` (`not_masseyOmuraRealRandom_const`): for
+2. Framing-preservation checks confirming that `encMOKeyPair`, `encMOTranscript`,
+   `encMOChooseInput`, `encMOChooseOutput`, `encMOINDCPAChooseOutput`, and `encMOGuessInput` match
+   their canonical right-nested `encProd` bit layouts.
+3. Fixed-group non-vacuity of `MasseyOmuraRealRandom` (`not_masseyOmuraRealRandom_const`): for
    every `PrimeOrderGroupFamily` and every fixed group `d`, a strict-PPT adversary achieves
    constant advantage `1 / F.order d > 0`.
-3. Fixed-group non-vacuity of `MasseyOmuraINDCPA` (`not_masseyOmuraINDCPA_const`): for every
+4. Fixed-group non-vacuity of `MasseyOmuraINDCPA` (`not_masseyOmuraINDCPA_const`): for every
    `PrimeOrderGroupFamily` and every odd-prime fixed group `d` (`3 ≤ F.order d`), a strict-PPT
    adversary achieves advantage at least `1 / (2 * F.order d) > 0` for all sufficiently large `n`,
    confirming that the `DDH` and growing-order hypotheses are load-bearing.
@@ -41,6 +45,35 @@ namespace CslibFrontierTests.Crypto.MasseyOmuraSecurity
 open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.MasseyOmura (Transcript)
 open scoped ENNReal NNReal
+
+/-! ### Framing-preservation checks for `enc_structure` records -/
+
+example (kp : MasseyOmuraKeyPair) :
+    encMOKeyPair kp = encProd encNat encNat (kp.encExp, kp.decExp) :=
+  rfl
+
+example (t : Transcript (List Bool)) :
+    encMOTranscript t = encProd encBits (encProd encBits encBits) (t.pass1, t.pass2, t.pass3) :=
+  rfl
+
+example (F : PrimeOrderGroupFamily) (x : F.MasseyOmuraChooseInput) :
+    F.encMOChooseInput x = encProd encUnary F.encDesc (x.secParam, x.groupParameters) :=
+  rfl
+
+example (x : MasseyOmuraChooseOutput) :
+    encMOChooseOutput x = encProd encNat encBits (x.plaintextExp, x.state) :=
+  rfl
+
+example (x : MasseyOmuraINDCPAChooseOutput) :
+    encMOINDCPAChooseOutput x =
+      encProd encNat (encProd encNat encBits) (x.leftExp, x.rightExp, x.state) :=
+  rfl
+
+example (F : PrimeOrderGroupFamily) (x : F.MasseyOmuraGuessInput) :
+    F.encMOGuessInput x =
+      encProd encUnary (encProd F.encDesc (encProd encMOTranscript encBits))
+        (x.secParam, x.groupParameters, x.transcript, x.state) :=
+  rfl
 
 /-! ### Concrete Schnorr-group checks (`p = 23, q = 11, g = 2`) -/
 
@@ -55,9 +88,9 @@ open scoped ENNReal NNReal
 @[expose] def idWord : List Bool := [true]
 
 theorem keyPair_d23_examples :
-    schnorrGroups.masseyOmuraKeyPair d23 0 = (1, 1) ∧
-      schnorrGroups.masseyOmuraKeyPair d23 3 = (3, 4) ∧
-      schnorrGroups.masseyOmuraKeyPair d23 5 = (5, 9) := by
+    schnorrGroups.masseyOmuraKeyPair d23 0 = ⟨1, 1⟩ ∧
+      schnorrGroups.masseyOmuraKeyPair d23 3 = ⟨3, 4⟩ ∧
+      schnorrGroups.masseyOmuraKeyPair d23 5 = ⟨5, 9⟩ := by
   have hord : schnorrGroups.order d23 = 11 := rfl
   have hu0 : unitOrOne 11 0 = 1 := by decide
   have hu3 : unitOrOne 11 3 = 3 := by decide
@@ -104,53 +137,22 @@ theorem mitm_d23_recovers :
 
 private noncomputable def rrZeroCheckAdversary (F : PrimeOrderGroupFamily) :
     F.MasseyOmuraRealRandomAdversary where
-  choose _ _ := return (1, [])
-  guess _ d t _ := return decide (t.pass1 = F.encode d 0)
+  choose _ _ := return ⟨1, []⟩
+  guess := F.masseyOmuraZeroGuess
 
 private theorem isPPT_rrZeroCheckAdversary (F : PrimeOrderGroupFamily) :
-    (rrZeroCheckAdversary F).IsPPT := by
-  rw [MasseyOmuraRealRandomAdversary.isPPT_iff]
-  refine ⟨(ComputableInPolyTime.const (1, [])).isPPTOn, ?_⟩
-  have hd : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool => p.2.1)
-      F.encMOGuessInput F.encDesc :=
-    (ComputableInPolyTime.fst F.encDesc _).comp (ComputableInPolyTime.snd _ _)
-  have ht : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool => p.2.2.1)
-      F.encMOGuessInput encMOTranscript :=
-    (ComputableInPolyTime.fst encMOTranscript encBits).comp
-      ((ComputableInPolyTime.snd F.encDesc _).comp (ComputableInPolyTime.snd _ _))
-  exact (ComputableInPolyTime.decide_eq'
-    (computableInPolyTime_transcript_pass1 ht) (computableInPolyTime_encode_zero hd)).isPPTOn
+    (rrZeroCheckAdversary F).IsPPT :=
+  ⟨(ComputableInPolyTime.const (MasseyOmuraChooseOutput.mk 1 [])).isPPTOn,
+    F.isPPTOn_masseyOmuraZeroGuess⟩
 
 private lemma rrZeroCheck_real_eq_false (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
     F.masseyOmuraRealGame (fun _ => PMF.pure d) (rrZeroCheckAdversary F) n = PMF.pure false := by
   have h1mod : 1 % F.order d ≠ 0 := by
     rw [Nat.mod_eq_of_lt (F.prime_order d).one_lt]
     exact one_ne_zero
-  unfold masseyOmuraRealGame masseyOmuraRealExperiment rrZeroCheckAdversary
-  simp only [PMF.pure_bind, ProbComp.eval_pure, h1mod, ↓reduceIte, Nat.cast_one, one_smul,
-    masseyOmuraTranscript, ProbComp.eval_bind, PMF.bind_bind]
-  rw [← PMF.bind_const (ProbComp.eval (F.masseyOmuraKeyGen n d)) (PMF.pure false)]
-  refine PMF.ext fun b => ?_
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun keyA => ?_
-  by_cases hA : keyA ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support
-  · congr 1
-    have hne : (keyA.1 : ZMod (F.order d)) ≠ 0 := F.masseyOmuraKeyGen_fst_ne_zero n d hA
-    have hpass : F.encode d ((keyA.1 : ZMod (F.order d)) • F.generator d) ≠ F.encode d 0 := by
-      intro heq
-      have hz : (keyA.1 : ZMod (F.order d)) • F.generator d =
-          (0 : ZMod (F.order d)) • F.generator d := by simpa using F.encode_injective d heq
-      exact hne (F.smul_generator_injective d hz)
-    have hinner : ((ProbComp.eval (F.masseyOmuraKeyGen n d)).bind fun keyB =>
-        PMF.pure (decide ((F.masseyOmuraRun d keyA.1 keyB.1 keyA.2
-          (F.encode d (F.generator d))).pass1 = F.encode d 0))) = PMF.pure false := by
-      rw [← PMF.bind_const (ProbComp.eval (F.masseyOmuraKeyGen n d)) (PMF.pure false)]
-      exact congrArg (PMF.bind _) (funext fun keyB => by
-        simp [masseyOmuraRun, masseyOmuraPass1, F.smul_encode, hpass])
-    rw [← PMF.bind_apply, hinner]
-  · rw [PMF.mem_support_iff, not_not] at hA; simp [hA]
+  unfold masseyOmuraRealGame masseyOmuraRealExperiment rrZeroCheckAdversary masseyOmuraZeroGuess
+  simp only [PMF.pure_bind, ProbComp.eval_pure, h1mod, ↓reduceIte, Nat.cast_one, one_smul]
+  exact F.eval_masseyOmuraTranscript_decide_pass1_eq_zero n d (F.generator_ne_zero d)
 
 /-- **Fixed-group non-vacuity of `MasseyOmuraRealRandom`**: for every prime-order group family `F`
 and every fixed group `d`, the constant setup `fun _ => PMF.pure d` fails `MasseyOmuraRealRandom`
@@ -171,6 +173,7 @@ theorem not_masseyOmuraRealRandom_const (F : PrimeOrderGroupFamily) (d : F.Desc)
     have hrand : (F.masseyOmuraRandomGame (fun _ => PMF.pure d) (rrZeroCheckAdversary F) n) true =
         (F.order d : ℝ≥0∞)⁻¹ := by
       unfold masseyOmuraRandomGame masseyOmuraRandomExperiment rrZeroCheckAdversary
+        masseyOmuraZeroGuess
       simp only [PMF.pure_bind, ProbComp.eval_pure, h1mod, ↓reduceIte]
       change ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₁ =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun _ =>
@@ -194,38 +197,27 @@ theorem not_masseyOmuraRealRandom_const (F : PrimeOrderGroupFamily) (d : F.Desc)
 
 private noncomputable def cpaFixedGroupAdversary (F : PrimeOrderGroupFamily) :
     F.MasseyOmuraINDCPAAdversary where
-  choose _ _ := return (1, 2, [])
+  choose _ _ := return ⟨1, 2, []⟩
   guess _ d t _ :=
     return decide (t.pass1 = F.encode d (F.generator d)) && decide (t.pass2 = t.pass3)
 
 private theorem isPPT_cpaFixedGroupAdversary (F : PrimeOrderGroupFamily) :
     (cpaFixedGroupAdversary F).IsPPT := by
   rw [MasseyOmuraINDCPAAdversary.isPPT_iff]
-  refine ⟨(ComputableInPolyTime.const (1, 2, [])).isPPTOn, ?_⟩
-  have hd : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool => p.2.1)
-      F.encMOGuessInput F.encDesc :=
-    (ComputableInPolyTime.fst F.encDesc _).comp (ComputableInPolyTime.snd _ _)
-  have ht : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool => p.2.2.1)
-      F.encMOGuessInput encMOTranscript :=
-    (ComputableInPolyTime.fst encMOTranscript encBits).comp
-      ((ComputableInPolyTime.snd F.encDesc _).comp (ComputableInPolyTime.snd _ _))
+  refine ⟨(ComputableInPolyTime.const (MasseyOmuraINDCPAChooseOutput.mk 1 2 [])).isPPTOn, ?_⟩
   have hc1 : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool =>
-        decide (p.2.2.1.pass1 = F.encode p.2.1 (F.generator p.2.1)))
+      (fun x : F.MasseyOmuraGuessInput =>
+        decide (x.transcript.pass1 = F.encode x.groupParameters (F.generator x.groupParameters)))
       F.encMOGuessInput encBool :=
-    ComputableInPolyTime.decide_eq'
-      (computableInPolyTime_transcript_pass1 ht) (computableInPolyTime_encode_generator hd)
+    ComputableInPolyTime.decide_eq' (by fun_prop) (by fun_prop)
   have hc2 : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × Transcript (List Bool) × List Bool =>
-        decide (p.2.2.1.pass2 = p.2.2.1.pass3))
+      (fun x : F.MasseyOmuraGuessInput => decide (x.transcript.pass2 = x.transcript.pass3))
       F.encMOGuessInput encBool :=
-    ComputableInPolyTime.decide_eq'
-      (computableInPolyTime_transcript_pass2 ht) (computableInPolyTime_transcript_pass3 ht)
+    ComputableInPolyTime.decide_eq' (by fun_prop) (by fun_prop)
   exact (ComputableInPolyTime.of_enc_eq
-    (ComputableInPolyTime.ite' hc1 hc2 (ComputableInPolyTime.const false)) fun p => by
-      cases decide (p.2.2.1.pass1 = F.encode p.2.1 (F.generator p.2.1)) <;> rfl).isPPTOn
+    (ComputableInPolyTime.ite' hc1 hc2 (ComputableInPolyTime.const false)) fun x => by
+      cases decide (x.transcript.pass1 =
+        F.encode x.groupParameters (F.generator x.groupParameters)) <;> rfl).isPPTOn
 
 private lemma cpaFixedGroup_right_false (F : PrimeOrderGroupFamily) (d : F.Desc)
     (hq : 3 ≤ F.order d) (n : ℕ) :
@@ -235,82 +227,63 @@ private lemma cpaFixedGroup_right_false (F : PrimeOrderGroupFamily) (d : F.Desc)
     rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]; omega
   unfold masseyOmuraINDCPAGame cpaFixedGroupAdversary
   simp only [PMF.pure_bind, ProbComp.eval_pure, hvalid, ↓reduceIte, Bool.cond_true,
-    masseyOmuraTranscript, ProbComp.eval_bind, PMF.bind_bind]
-  rw [← PMF.bind_const (ProbComp.eval (F.masseyOmuraKeyGen n d)) (PMF.pure false)]
-  refine PMF.ext fun b => ?_
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun keyA => ?_
-  by_cases hA : keyA ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support
-  · congr 1
-    rw [← PMF.bind_apply, ← PMF.bind_const (ProbComp.eval (F.masseyOmuraKeyGen n d))
-      (PMF.pure false)]
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun keyB => ?_
-    by_cases hB : keyB ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support
-    · congr 1
-      rw [F.masseyOmuraRun_encode_eq d keyB.1 (F.masseyOmuraKeyGen_modEq_one n d hA)]
-      have hneB : (keyB.1 : ZMod (F.order d)) ≠ 0 := F.masseyOmuraKeyGen_fst_ne_zero n d hB
-      have hfalse : ¬ (F.encode d ((keyA.1 : ZMod (F.order d)) •
-          ((2 : ZMod (F.order d)) • F.generator d)) = F.encode d (F.generator d) ∧
-          F.encode d (((keyA.1 : ZMod (F.order d)) * (keyB.1 : ZMod (F.order d))) •
-            ((2 : ZMod (F.order d)) • F.generator d)) =
-          F.encode d ((keyB.1 : ZMod (F.order d)) •
-            ((2 : ZMod (F.order d)) • F.generator d))) := by
-        rintro ⟨h1, h2⟩
-        have h1' : (keyA.1 : ZMod (F.order d)) * 2 = 1 := by
-          simpa using F.smul_generator_injective d (by
-            simpa only [smul_smul, one_smul] using F.encode_injective d h1)
-        have h2' : ((keyA.1 : ZMod (F.order d)) * (keyB.1 : ZMod (F.order d))) * 2 =
-            (keyB.1 : ZMod (F.order d)) * 2 :=
-          F.smul_generator_injective d (by simpa only [smul_smul] using F.encode_injective d h2)
-        have hmul : (keyB.1 : ZMod (F.order d)) = (keyB.1 : ZMod (F.order d)) * 2 := by
-          calc (keyB.1 : ZMod (F.order d))
-              = ((keyA.1 : ZMod (F.order d)) * 2) * (keyB.1 : ZMod (F.order d)) := by
-                rw [h1', one_mul]
-            _ = ((keyA.1 : ZMod (F.order d)) * (keyB.1 : ZMod (F.order d))) * 2 := by ring
-            _ = (keyB.1 : ZMod (F.order d)) * 2 := h2'
-        exact hneB (by linear_combination -hmul)
-      by_cases hc : F.encode d ((keyA.1 : ZMod (F.order d)) •
-          ((2 : ZMod (F.order d)) • F.generator d)) = F.encode d (F.generator d)
-      · have hc2 : F.encode d (((keyA.1 : ZMod (F.order d)) * (keyB.1 : ZMod (F.order d))) •
-            ((2 : ZMod (F.order d)) • F.generator d)) ≠
-            F.encode d ((keyB.1 : ZMod (F.order d)) •
-              ((2 : ZMod (F.order d)) • F.generator d)) := fun h2 => hfalse ⟨hc, h2⟩
-        simp [hc, hc2]
-      · simp [hc]
-    · rw [PMF.mem_support_iff, not_not] at hB; simp [hB]
-  · rw [PMF.mem_support_iff, not_not] at hA; simp [hA]
+    masseyOmuraTranscript, masseyOmuraSampleKeys, ProbComp.eval_bind, PMF.bind_bind]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun keyA hA => ?_).trans
+    (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun keyB hB => ?_).trans
+    (PMF.bind_const _ _)
+  rw [F.masseyOmuraRun_encode_eq d keyB.encExp (F.masseyOmuraKeyGen_modEq_one n d hA)]
+  have hneB : (keyB.encExp : ZMod (F.order d)) ≠ 0 := F.masseyOmuraKeyGen_encExp_ne_zero n d hB
+  have hfalse : ¬ (F.encode d ((keyA.encExp : ZMod (F.order d)) •
+      ((2 : ZMod (F.order d)) • F.generator d)) = F.encode d (F.generator d) ∧
+      F.encode d (((keyA.encExp : ZMod (F.order d)) * (keyB.encExp : ZMod (F.order d))) •
+        ((2 : ZMod (F.order d)) • F.generator d)) =
+      F.encode d ((keyB.encExp : ZMod (F.order d)) •
+        ((2 : ZMod (F.order d)) • F.generator d))) := by
+    rintro ⟨h1, h2⟩
+    have h1' : (keyA.encExp : ZMod (F.order d)) * 2 = 1 := by
+      simpa using F.smul_generator_injective d (by
+        simpa only [smul_smul, one_smul] using F.encode_injective d h1)
+    have h2' : ((keyA.encExp : ZMod (F.order d)) * (keyB.encExp : ZMod (F.order d))) * 2 =
+        (keyB.encExp : ZMod (F.order d)) * 2 :=
+      F.smul_generator_injective d (by simpa only [smul_smul] using F.encode_injective d h2)
+    have hmul : (keyB.encExp : ZMod (F.order d)) = (keyB.encExp : ZMod (F.order d)) * 2 := by
+      calc (keyB.encExp : ZMod (F.order d))
+          = ((keyA.encExp : ZMod (F.order d)) * 2) * (keyB.encExp : ZMod (F.order d)) := by
+            rw [h1', one_mul]
+        _ = ((keyA.encExp : ZMod (F.order d)) * (keyB.encExp : ZMod (F.order d))) * 2 := by ring
+        _ = (keyB.encExp : ZMod (F.order d)) * 2 := h2'
+    exact hneB (by linear_combination -hmul)
+  by_cases hc : F.encode d ((keyA.encExp : ZMod (F.order d)) •
+      ((2 : ZMod (F.order d)) • F.generator d)) = F.encode d (F.generator d)
+  · have hc2 : F.encode d (((keyA.encExp : ZMod (F.order d)) * (keyB.encExp : ZMod (F.order d))) •
+        ((2 : ZMod (F.order d)) • F.generator d)) ≠
+        F.encode d ((keyB.encExp : ZMod (F.order d)) •
+          ((2 : ZMod (F.order d)) • F.generator d)) := fun h2 => hfalse ⟨hc, h2⟩
+    simp [hc, hc2]
+  · simp [hc]
 
 private lemma cpaFixedGroup_left_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
     (hq : 3 ≤ F.order d) (n : ℕ) :
     F.masseyOmuraINDCPAGame (fun _ => PMF.pure d) false (cpaFixedGroupAdversary F) n =
       (ProbComp.eval (F.masseyOmuraKeyGen n d)).bind fun keyA =>
-        PMF.pure (decide ((keyA.1 : ZMod (F.order d)) = 1)) := by
+        PMF.pure (decide ((keyA.encExp : ZMod (F.order d)) = 1)) := by
   have hvalid : ¬ (1 % F.order d = 0 ∨ 2 % F.order d = 0) := by
     rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]; omega
   unfold masseyOmuraINDCPAGame cpaFixedGroupAdversary
   simp only [PMF.pure_bind, ProbComp.eval_pure, hvalid, ↓reduceIte, Bool.cond_false, Nat.cast_one,
-    one_smul, masseyOmuraTranscript, ProbComp.eval_bind, PMF.bind_bind]
-  refine PMF.ext fun b => ?_
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun keyA => ?_
-  by_cases hA : keyA ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support
-  · congr 1
-    rw [← PMF.bind_apply, ← PMF.bind_const (ProbComp.eval (F.masseyOmuraKeyGen n d))
-      (PMF.pure (decide ((keyA.1 : ZMod (F.order d)) = 1)))]
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun keyB => ?_
-    by_cases hB : keyB ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support
-    · congr 1
-      rw [F.masseyOmuraRun_encode_eq d keyB.1 (F.masseyOmuraKeyGen_modEq_one n d hA)]
-      by_cases h1 : (keyA.1 : ZMod (F.order d)) = 1
-      · simp [h1]
-      · have hne : F.encode d ((keyA.1 : ZMod (F.order d)) • F.generator d) ≠
-            F.encode d (F.generator d) := fun heq =>
-          h1 (F.smul_generator_injective d (by simpa using F.encode_injective d heq))
-        simp [h1, hne]
-    · rw [PMF.mem_support_iff, not_not] at hB; simp [hB]
-  · rw [PMF.mem_support_iff, not_not] at hA; simp [hA]
+    one_smul, masseyOmuraTranscript, masseyOmuraSampleKeys, ProbComp.eval_bind, PMF.bind_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun keyA hA => ?_
+  refine (PMF.bind_congr_on_support _ _ (fun _ =>
+    PMF.pure (decide ((keyA.encExp : ZMod (F.order d)) = 1))) fun keyB _ => ?_).trans
+    (PMF.bind_const _ _)
+  rw [F.masseyOmuraRun_encode_eq d keyB.encExp (F.masseyOmuraKeyGen_modEq_one n d hA)]
+  by_cases h1 : (keyA.encExp : ZMod (F.order d)) = 1
+  · simp [h1]
+  · have hne : F.encode d ((keyA.encExp : ZMod (F.order d)) • F.generator d) ≠
+        F.encode d (F.generator d) := fun heq =>
+      h1 (F.smul_generator_injective d (by simpa using F.encode_injective d heq))
+    simp [h1, hne]
 
 private lemma cpaFixedGroup_left_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
     (hq : 3 ≤ F.order d) (n : ℕ) :
@@ -319,12 +292,12 @@ private lemma cpaFixedGroup_left_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
         (cpaFixedGroupAdversary F) n) : ℝ) := by
   rw [cpaFixedGroup_left_eq F d hq n]
   have hrew : ((ProbComp.eval (F.masseyOmuraKeyGen n d)).bind fun keyA =>
-      PMF.pure (decide ((keyA.1 : ZMod (F.order d)) = 1))) =
+      PMF.pure (decide ((keyA.encExp : ZMod (F.order d)) = 1))) =
       (ProbComp.eval (F.sampleExp n d)).bind fun r =>
         PMF.pure (decide ((if (r : ZMod (F.order d)) = 0 then (1 : ZMod (F.order d))
           else (r : ZMod (F.order d))) = 1)) := by
     simp only [masseyOmuraKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, F.masseyOmuraKeyPair_fst_cast]
+      PMF.bind_bind, PMF.pure_bind, F.masseyOmuraKeyPair_encExp_cast]
   rw [hrew]
   let f : ZMod (F.order d) → Game := fun α =>
     PMF.pure (decide ((if α = 0 then (1 : ZMod (F.order d)) else α) = 1))

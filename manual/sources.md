@@ -1209,6 +1209,7 @@ On 2026-11-22 UTC `BonehShoup_0_6.pdf` (SHA-256 `67bc4507f7558c99f0ecc331651da22
 On 2026-11-24 UTC `BonehShoup_0_6.pdf` (same SHA-256) was also checked directly for Section 15.4 (equation (15.8), printed p. 625), Section 15.5.1 (Attack Game 15.1 and Definition 15.3 on printed p. 628; Theorem 15.1 and equation (15.9) on printed pp. 628–629), and Section 15.6.3.2 (Attack Game 15.8 and Definition 15.12 on printed pp. 649–650).
 For `CslibFrontier.Crypto.Computational.CBCMAC`, checked on 2026-11-22 against `BonehShoup_0_6.pdf` (SHA-256 `67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd`): Section 4.4.1 (Attack Game 4.2 and Definition 4.2, printed pp. 132–133), Section 4.6.1 (Definition 4.5, printed p. 152), Section 6.1 (Attack Game 6.1 and Definition 6.2, printed pp. 218–219), Section 6.3 (Theorem 6.2, printed p. 224), Section 6.4.1 (Figure 6.3a, Theorem 6.3, and equation (6.7), printed pp. 226–229), Section 6.4.3 (CBC extension attack, printed pp. 230–231), and Sections 6.6–6.6.1 (Theorem 6.8 and Method 1, printed pp. 235–236).
 On 2026-11-30 UTC `BonehShoup_0_6.pdf` (1,130 PDF pages, SHA-256 `67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd`; printed page = PDF page − 16 for Chapters 2–16 and PDF page − 14 for Chapters 18–23 and Appendices A–D, with Chapters 1 and 17 physically absent and Appendices C and D unwritten) was audited across all 23 chapters and Appendices A–D in [boneh-shoup-2023.md](../results/boneh-shoup-2023.md), covering all 964 numbered items plus major unnumbered constructions and engineering case studies (1,011 rows total) against `origin/main` (`a0f48dba2e`).
+For `CslibFrontier.Crypto.Computational.MasseyOmura.Security`, Attack Game 10.6 (printed p. 410 / PDF p. 426), Definition 10.8 (printed p. 411 / PDF p. 427), and Section 10.5.2 (Definition 10.9, printed p. 413 / PDF p. 429) support the DDH premise; whereas Section 10.5.2 fixes an efficient group-generation algorithm, `PrimeOrderGroupFamily.DDH setup` works over an arbitrary supplied setup law `setup : ℕ → PMF F.Desc`.
 
 <a id="bt06"></a>
 ## bt06
@@ -4481,6 +4482,15 @@ Andrei A. Markov.
 "On the Inversion Complexity of a System of Boolean Functions."
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
+
+<a id="masseyomura1986"></a>
+## masseyomura1986
+
+James L. Massey and Jimmy K. Omura.
+"Method and Apparatus for Maintaining the Privacy of Digital Messages Conveyed by Public Transmission."
+US Patent 4,567,600, 1986. https://patents.google.com/patent/US4567600A/en . Key `MasseyOmura1986`.
+Figure 1 describes the three-pass inverse-exponent algebra in a finite-field multiplicative embodiment with authenticated message origin.
+That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) and [Security.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Security.lean) lift it to any `PrimeOrderGroupFamily`, replace exact uniform unit draws with bounded clamped draws (`sampleExp` + `unitOrOne`), model an unauthenticated channel (where `masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery), and prove single fresh-key passive transcript security under `PrimeOrderGroupFamily.DDH` on the nonzero generator-exponent plaintext interface.
 
 <a id="mathlib"></a>
 ## mathlib
