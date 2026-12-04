@@ -245,8 +245,9 @@ private theorem eval_exec_activeReplayOpen_d23 (κ : ℕ) (z : List Bool) :
     Function.update_of_ne h01, Function.update_of_ne h10, clampWord_of_le hl₀.1,
     clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2, crsCommitMsg_eta,
     Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, h10, hclamp, hv₀, decide_eq_false hneO,
-    decide_false, decide_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-    Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
+    decide_false, decide_true, Bool.true_and, Bool.false_and, Bool.false_or, Bool.false_eq_true,
+    ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map,
+    and_self]
 
 /-! ### 3. Non-DDH binding, selected-slot commit mismatch guard, extraction, and `{0}` trace -/
 
@@ -334,7 +335,7 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
       jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run, JucCRSState.empty,
       JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self, Function.update_idem,
       Function.update_of_ne h01, Function.update_of_ne h10, h0, h1, h10, hclamp, hvBad, hver 0,
-      hver 1, hob0, hob1, decide_true, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
+      hver 1, hob0, hob1, decide_true, Bool.true_and, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
       Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, and_self]
 
 /-! ### 4. Malleability boundary witness on `d23` -/
@@ -436,7 +437,7 @@ private theorem eval_exec_threeSessionMixed_d23 (κ : ℕ) (z : List Bool) :
     Function.update_of_ne h20, Function.update_of_ne h21, clampWord_of_le hl₀.1,
     clampWord_of_le hl₀.2, clampWord_of_le hl₁.1, clampWord_of_le hl₁.2, crsCommitMsg_eta,
     Nat.mod_eq_of_lt hr₀, Finset.notMem_empty, hp10, hclamp, hv₀, decide_false, decide_true,
-    Bool.false_or, ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind,
-    PMF.pure_map, and_self]
+    Bool.true_and, Bool.false_or, ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure,
+    PMF.pure_bind, PMF.pure_map, and_self]
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

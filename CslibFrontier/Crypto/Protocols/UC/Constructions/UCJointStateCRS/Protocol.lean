@@ -131,7 +131,24 @@ private theorem crsCommitHybridAt_isBounded (F : PrimeOrderGroupFamily) (desc : 
       | query => exact OracleComp.IsCostBounded.pure _ _
     · cases inp <;> cases st.2 <;> exact OracleComp.IsCostBounded.pure _ _
   · cases nq with
-    | readCommit | readOpen | deliverCommit _ => exact OracleComp.IsCostBounded.pure _ _
+    | readCommit | readOpen =>
+      dsimp only [crsCommitHybridAt, StateT.run]
+      cases st.1 <;> exact OracleComp.IsCostBounded.pure _ _
+    | deliverCommit _ =>
+      dsimp only [crsCommitHybridAt, StateT.run]
+      by_cases h1 : (1 : Fin 2) ∈ C
+      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
+      · simp only [h1, ↓reduceIte]
+        cases st.2
+        · by_cases h0 : (0 : Fin 2) ∈ C
+          · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
+          · simp only [h0, ↓reduceIte]
+            cases st.1 with
+            | idle => exact OracleComp.IsCostBounded.pure _ _
+            | committed _ _ | opened _ _ =>
+              dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
+        · exact OracleComp.IsCostBounded.pure _ _
+        · exact OracleComp.IsCostBounded.pure _ _
     | deliverOpen o =>
       dsimp only [crsCommitHybridAt, StateT.run]
       by_cases h1 : (1 : Fin 2) ∈ C
@@ -143,7 +160,9 @@ private theorem crsCommitHybridAt_isBounded (F : PrimeOrderGroupFamily) (desc : 
           dsimp only
           split_ifs
           · refine hq1 1 _ fun r => ?_
-            cases r <;> exact OracleComp.IsCostBounded.pure _ _
+            cases r with
+            | none => exact OracleComp.IsCostBounded.pure _ _
+            | some _ => dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
           · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Every activation of `jucCRSHybridAt F desc m κ C` makes at most
@@ -343,7 +362,8 @@ private theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F
     (hinv.2 j)
   dsimp only [jucCRSHybridAt, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachine,
     StateT.run]
-  exact jucFixedCRS_lift_step hinv.2 (fun r => .inr (.inl r)) h
+  exact jucFixedCRS_lift_step hinv.2
+    (fun r => (.inr (.inl r) : RoutedNetR CommitmentOutput CRSCommitFullNetR)) h
 
 /-- Evaluating `corruptRouter C (jucCRSProtocol F d m κ C)` against any environment program is
 identically distributed to sampling one single shared CRS via `crsSample F d κ` and running

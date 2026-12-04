@@ -190,7 +190,8 @@ theorem evalFcrsProg_map {α β : Type} (F : PrimeOrderGroupFamily) (d : ℕ →
     evalFcrsProg F d κ C (f <$> p) crs =
       (evalFcrsProg F d κ C p crs).map (Prod.map f _root_.id) := by
   unfold evalFcrsProg
-  rw [liftParty_map, Machine.runFrom_map, Machine.closeEval_map]
+  erw [liftParty_map, Machine.runFrom_map, Machine.closeEval_map]
+  rfl
 
 /-- Loop invariant for the single-session fixed-CRS reduction: the shared CRS triple stays
 equal to `crs₀`, and any stored commitment/opening fields satisfy the length and order bounds. -/
@@ -401,7 +402,9 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
         Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle (.inl (i, inp))).run st) := by
   intro crs₀
   have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
-  have hpure : ∀ {r st'}, fixedCRSInv F (d κ) crs₀ (st', crs₀) →
+  have hpure : ∀ {r : Option CommitmentOutput}
+      {st' : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState},
+      fixedCRSInv F (d κ) crs₀ (st', crs₀) →
       (∀ reply s' crs', ((reply, s'), crs') ∈
           (evalFcrsProg F d κ C (pure (r, st')) crs₀).support →
           fixedCRSInv F (d κ) crs₀ (s', crs')) ∧
@@ -427,8 +430,8 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
         simp only [evalFcrsProg_pure, Function.comp_def, PMF.map_bind, PMF.pure_map, hclamp,
           Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
         refine ⟨fun _ _ _ hp => ?_, trivial⟩
-        rw [PMF.mem_support_bind_iff] at hp
-        rcases hp with ⟨r, _, hp⟩; rw [PMF.mem_support_pure_iff] at hp; cases hp
+        erw [PMF.mem_support_bind_iff] at hp
+        rcases hp with ⟨r, _, hp⟩; erw [PMF.mem_support_pure_iff] at hp; cases hp
         have hlen := length_dualModeCommit_le F (d κ) x s t b (r % F.order (d κ))
         exact ⟨rfl, hlen.1, hlen.2, Nat.mod_lt r (NeZero.pos _)⟩
       | committed _ _ | opened _ _ =>
@@ -469,12 +472,15 @@ theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
   | readCommit =>
     cases stC with
     | idle => exact hNet ⟨rfl, trivial⟩
-    | committed c o | opened c o =>
+    | committed _ _ | opened _ _ =>
+      dsimp only
       rw [clampWord_of_le hstC.1, clampWord_of_le hstC.2.1]; exact hNet ⟨rfl, hstC⟩
   | readOpen =>
     cases stC with
     | idle | committed _ _ => exact hNet ⟨rfl, hstC⟩
-    | opened c o => rw [Nat.mod_eq_of_lt hstC.2.2]; exact hNet ⟨rfl, hstC⟩
+    | opened _ _ =>
+      dsimp only
+      rw [Nat.mod_eq_of_lt hstC.2.2]; exact hNet ⟨rfl, hstC⟩
   | deliverCommit c =>
     by_cases h1 : (1 : Fin 2) ∈ C
     · simp only [h1, ↓reduceIte]; exact hNet ⟨rfl, hstC⟩
@@ -554,7 +560,7 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
         rcases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, hEq⟩
         cases hEq
         exact h.1 _ s' c' hs
-      · simpa only [PMF.map_comp, Function.comp_def] using h.2
+      · simp only [PMF.map_comp, Function.comp_def]; exact h.2
   · erw [closeEval_crsCommitReal_inr_inl]; exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
   · erw [closeEval_crsCommitReal_inr_inr_inl]
     have h := fixedCRS_step_channel F d κ C crs₀ hclamp nq st ⟨rfl, hst⟩
@@ -563,7 +569,7 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
       rcases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, hEq⟩
       cases hEq
       exact h.1 _ s' c' hs
-    · simpa only [PMF.map_comp, Function.comp_def] using h.2
+    · simp only [PMF.map_comp, Function.comp_def]; exact h.2
   · erw [closeEval_crsCommitReal_inr_inr_inr_inl]
     by_cases hi : i ∈ C <;>
       (simp only [hi, ↓reduceIte, fixedCRSMachine, fixedCRSMachineWith, hclamp, StateT.run]
