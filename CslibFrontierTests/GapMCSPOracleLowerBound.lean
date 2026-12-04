@@ -7,18 +7,47 @@ Authors: Samuel Schlesinger, Olivia Daniels
 import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.MCSP.OracleACLowerBound
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Tests for the `GapMCSP` lower bound against circuits with oracle gates
 
-Theorem 52 (`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`) needs its condition on
-the fan-in of the oracle gates: a single oracle gate reading all `2 ^ n` bits of the truth table
-solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one gate is not more than `2 ^ (n ^ 2) / 8`.
+An instance of Theorem 52 (`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`): two
+levels of oracle gates of fan-in at most `n + 1` do not give circuits of polynomial size. The
+theorem needs its condition on the fan-in of the oracle gates: a single oracle gate reading all
+`2 ^ n` bits of the truth table solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one gate is not more than
+`2 ^ (n ^ 2) / 8`.
 -/
 
 namespace Cslib.GapMCSP.Tests.OracleACLowerBound
 
 open Cslib.Circuits Cslib.Circuits.Boolean Filter Finset
+
+-- With oracle gates of fan-in at most `n + 1` on two levels, no circuit of size at most `n ^ k`
+-- solves the promise problem.
+example : ∃ c : ℕ, ∀ k, ∀ᶠ n in atTop,
+    ∀ (A : Language Bool) (C : Circuit modOracleSignature (2 ^ n) 1),
+      C.depthWith (fun _ => 1) ≤ 2 →
+      OracleFanInByLevel C.program (fun _ => 1) (fun _ => n + 1) → C.size ≤ n ^ k →
+      ¬((∀ T, List.ofFn T ∈ yesSet (· ^ c) → C.eval (modOracleInterpretation 1 A) T 0 = true) ∧
+        ∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
+          C.eval (modOracleInterpretation 1 A) T 0 = false) := by
+  obtain ⟨c, h⟩ := exists_eventually_two_pow_sq_lt_eight_mul_size
+  refine ⟨c, fun k => ?_⟩
+  have hprod (j : ℕ) : ∀ᶠ n in atTop, (∏ _i ∈ Icc 1 2, (n + 1)) * n ^ j ≤ 2 ^ n := by
+    filter_upwards [Nat.eventually_mul_add_one_pow_le_pow 1 (2 + j) one_lt_two] with n hn
+    rw [prod_const, Nat.card_Icc]
+    refine le_trans ?_ ((one_mul _).symm.trans_le hn)
+    rw [pow_add]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left n.le_succ j)
+  filter_upwards [h 2 (fun n _ => n + 1) (fun n _ _ => n.succ_pos) hprod (fun _ => 1)
+      (fun _ _ _ => le_rfl), Nat.eventually_mul_add_one_pow_le_pow 8 k one_lt_two]
+    with n hbound hsmall
+  rintro A C hdepth hfan hsize ⟨hyes, hno⟩
+  have hlarge := hbound A C hdepth hfan hyes hno
+  have hk : C.size ≤ (n + 1) ^ k := hsize.trans (Nat.pow_le_pow_left n.le_succ k)
+  have hsq : 2 ^ n ≤ 2 ^ n ^ 2 := Nat.pow_le_pow_right two_pos (Nat.le_self_pow two_ne_zero n)
+  omega
 
 /-- One oracle gate reading all `2 ^ n` input bits. -/
 private def oneQuery (n : ℕ) : Circuit modOracleSignature (2 ^ n) 1 :=

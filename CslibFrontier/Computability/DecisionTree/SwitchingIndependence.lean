@@ -44,8 +44,8 @@ decision tree of `F` (`DNF.pathLength`) is deep under such a restriction, in two
   (`Circuits.Boolean.Braverman.fools_of_isKWiseIndependent`) says that polylogarithmic
   independence fools its circuit.
 
-Neither statement is taken from a source. The second takes the place of the more specific
-pseudorandom switching lemmas of the literature, at the price of a larger polynomial bound on the
+The constants are those of these proofs. The second statement does the work of a pseudorandom
+switching lemma using only Braverman's theorem, at the price of a large polynomial bound on the
 independence.
 
 ## Main results
