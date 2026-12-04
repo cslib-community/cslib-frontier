@@ -352,6 +352,14 @@ private theorem dot_eq_dotProduct : ∀ {m : ℕ} (a z : BitString m), dot a z =
     change ((a 0 && z 0) ^^ s) = a 0 * z 0 + s
     cases a 0 <;> cases z 0 <;> cases s <;> rfl
 
+/-- An affine Boolean function costs at most four gates per input and a constant gate. -/
+theorem complexity_affine_dot_le {m : ℕ} (a : BitString m) (b : Bool) :
+    complexity interpretation (single fun z => b ^^ (a ⬝ᵥ z)) ≤ 4 * m + 1 := by
+  have h : affine a b = (fun z => b ^^ (a ⬝ᵥ z)) :=
+    funext fun z => by rw [affine, dot_eq_dotProduct]
+  rw [← h]
+  exact complexity_affine_le a b
+
 private theorem quad_eq_rankOneQuad {m : ℕ} (a : BitString m) (b0 : Bool) (c d : BitString m) :
     quad a b0 c d = rankOneQuad a b0 c d := by
   funext z
