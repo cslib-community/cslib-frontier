@@ -47,7 +47,9 @@ private def edge (s : SignType) (i : Fin 3) : SignType := if i = 2 then s else 0
 private def backwardStride (d : Fin 3 → SignType) (i : Fin 3) : SignType :=
   if i = 2 then -1 else d i
 
-private def backward (d : Fin 3 → SignType) : MultiTapeTM 3 Bool Bool :=
+/-- Rewind the width tape by one block, moving each data head by the block width times
+its stride. The width tape is tape `2`. -/
+def backward (d : Fin 3 → SignType) : MultiTapeTM 3 Bool Bool :=
   countedMotion 2 (edge (-1)) (backwardStride d) (edge 1)
 
 private def forward : MultiTapeTM 3 Bool Bool :=
@@ -104,6 +106,19 @@ private theorem backwardSpec (d : Fin 3 → SignType) (c : Cfg 3 Bool Unit input
     all_goals cases hd : d i <;>
       simp [backwardCells, CountedMotion.finish, CountedMotion.position, edge, backwardStride,
         hi, hd] <;> omega
+
+/-- Starting at the right boundary of a width template, the rewind halts after `w + 2`
+steps and changes only the head positions. -/
+theorem backward_run (d : Fin 3 → SignType) (c : Cfg 3 Bool Unit input) (w : ℕ)
+    (hw : WidthAt (c.workTapes 2) (c.workTapePos 2 - w) w) :
+    let tm := backward d
+    tm.runFrom (c.withState (some tm.q₀)) (w + 2) =
+      ({ c with workTapePos := fun i =>
+          if i = 2 then c.workTapePos i - w else c.workTapePos i + w * (d i : ℤ)
+      }).withState (none : Option Bool) ∧
+      tm.HaltsAt (c.withState (some tm.q₀)) (w + 2) := by
+  obtain ⟨hr, hh, _⟩ := backwardSpec d c w hw
+  exact ⟨hr, hh⟩
 
 /-- Copy a block from tape `0` to tape `1`, restoring all three heads. -/
 noncomputable def transfer : MultiTapeTM 3 Bool (Unit ⊕ Bool) :=

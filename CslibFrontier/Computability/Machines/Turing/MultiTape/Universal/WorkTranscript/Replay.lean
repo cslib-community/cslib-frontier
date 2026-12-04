@@ -26,13 +26,7 @@ namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow
 
 open WorkCell
 
-private def clockMotion (d : SignType) (i : Fin 3) : SignType := if i = 2 then d else 0
-
-private def rewindStride (read : Bool) (i : Fin 3) : SignType :=
-  if i = 2 ∨ (read = true ∧ i = 0) then -1 else 0
-
-private def rewindWidth (read : Bool) : MultiTapeTM 3 Bool Bool :=
-  countedMotion 2 (clockMotion (-1)) (rewindStride read) (clockMotion 1)
+private def readRewindStride (i : Fin 3) : SignType := if i = 0 then -1 else 0
 
 /-- The finite control inherited from comparison, rewind, and the selected work-cell action. -/
 public abbrev ReplayActionState :=
@@ -42,40 +36,13 @@ public abbrev ReplayActionState :=
 the action selected by the entry mode. A write takes its symbol from that next field. -/
 public noncomputable def replayAction (write : Bool) (d : SignType) :
     MultiTapeTM 3 Bool ReplayActionState :=
-  (compareBlock.seq (rewindWidth true)).seq (applyAction write d)
+  (compareBlock.seq (backward readRewindStride)).seq (applyAction write d)
 
 variable {input : List Bool}
 
-private theorem rewindWidth_run (c : Cfg 3 Bool Unit input) {w : ℕ} (read : Bool)
-    (hw : WidthAt (c.workTapes 2) (c.workTapePos 2 - w) w) :
-    (rewindWidth read).runFrom (c.withState (some (rewindWidth read).q₀)) (w + 2) =
-      ({ c with workTapePos := fun i =>
-          if i = 2 ∨ (read = true ∧ i = 0) then c.workTapePos i - w else c.workTapePos i }
-      ).withState (none : Option Bool) ∧
-    (rewindWidth read).HaltsAt (c.withState (some (rewindWidth read).q₀)) (w + 2) := by
-  let enter := clockMotion (-1)
-  let leave := clockMotion 1
-  have hp (j : ℕ) :
-      CountedMotion.position enter (rewindStride read) c 2 j = c.workTapePos 2 - 1 - j := by
-    simp [CountedMotion.position, enter, clockMotion, rewindStride, sub_eq_add_neg]
-  have hi j (hj : j < w) :
-      c.workTapes 2 (CountedMotion.position enter (rewindStride read) c 2 j) ≠ none := by
-    rw [hp, show c.workTapePos 2 - 1 - j = c.workTapePos 2 - w + (w - 1 - j : ℕ) by omega]
-    exact hw.inside _ (by omega)
-  have he : c.workTapes 2 (CountedMotion.position enter (rewindStride read) c 2 w) = none := by
-    rw [hp, show c.workTapePos 2 - 1 - w = c.workTapePos 2 - w - 1 by omega]
-    exact hw.before
-  obtain ⟨hr, hh⟩ := CountedMotion.run 2 enter (rewindStride read) leave c w hi he
-  refine ⟨hr.trans ?_, hh⟩
-  refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
-  cases read <;> fin_cases i <;>
-    simp [CountedMotion.finish, CountedMotion.position, enter, leave, clockMotion, rewindStride,
-      sub_eq_add_neg]
-  all_goals omega
-
 private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
     (hw : WidthAt (c.workTapes 2) (c.workTapePos 2) w) :
-    let tm := compareBlock.seq (rewindWidth true)
+    let tm := compareBlock.seq (backward readRewindStride)
     tm.runFrom (c.withState (some tm.q₀)) ((w + 1) + (w + 2)) =
       ({ c with workTapePos := Function.update c.workTapePos 1 (c.workTapePos 1 + w)
                 output := c.output ++ [decide (BlocksAgree c w)] }).withState
@@ -87,16 +54,17 @@ private theorem compareRead_run (c : Cfg 3 Bool Unit input) {w : ℕ}
   obtain ⟨hc, hhc⟩ := compareBlock_run c hw
   change _ = m.withState none at hc
   have hm : WidthAt (m.workTapes 2) (m.workTapePos 2 - w) w := by simp [m, hw]
-  obtain ⟨hr, hhr⟩ := rewindWidth_run m true hm
-  have hseq := hhc.runFrom_seq (tm₁ := rewindWidth true) (w + 2)
-  have hhseq := hhc.seq (tm₁ := rewindWidth true) (v := w + 2)
+  obtain ⟨hr, hhr⟩ := backward_run readRewindStride m w hm
+  have hseq := hhc.runFrom_seq (tm₁ := backward readRewindStride) (w + 2)
+  have hhseq := hhc.seq (tm₁ := backward readRewindStride) (v := w + 2)
   rw [hc] at hseq hhseq
   refine ⟨hseq.trans ?_, hhseq hhr⟩
-  change ((rewindWidth true).runFrom (m.withState (some (rewindWidth true).q₀)) (w + 2)).mapState
+  change ((backward readRewindStride).runFrom
+    (m.withState (some (backward readRewindStride).q₀)) (w + 2)).mapState
     (Option.map Sum.inr) = _
   rw [hr]
   refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
-  fin_cases i <;> simp [m, Cfg.mapState, Cfg.withState, Function.update]
+  fin_cases i <;> simp [m, readRewindStride, Cfg.mapState, Cfg.withState, Function.update]
 
 /-- Replay reports whether the symbol claim is correct and applies the selected action. The
 transcript head advances by one block to the replacement field and the width head returns
@@ -236,7 +204,7 @@ private def advanceScan : MultiTapeTM 3 Bool Bool :=
   countedMotion 2 0 advanceStride 0
 
 private noncomputable def advanceSlot : MultiTapeTM 3 Bool (Bool ⊕ Bool) :=
-  advanceScan.seq (rewindWidth false)
+  advanceScan.seq (backward 0)
 
 private theorem advanceSlot_run (c : Cfg 3 Bool Unit input) {w : ℕ}
     (hw : WidthAt (c.workTapes 2) (c.workTapePos 2) w) :
@@ -251,12 +219,13 @@ private theorem advanceSlot_run (c : Cfg 3 Bool Unit input) {w : ℕ}
     (by simpa only [hp] using hw.inside) (by simpa only [hp] using hw.after)
   have hm : WidthAt (m.workTapes 2) (m.workTapePos 2 - w) w := by
     simpa [m, CountedMotion.finish, hp] using hw
-  obtain ⟨hr, _⟩ := rewindWidth_run m false hm
-  have hseq := hhs.runFrom_seq (tm₁ := rewindWidth false) (w + 2)
+  obtain ⟨hr, _⟩ := backward_run 0 m w hm
+  have hseq := hhs.runFrom_seq (tm₁ := backward 0) (w + 2)
   rw [hs] at hseq
   refine hseq.trans ?_
-  change ((rewindWidth false).runFrom (m.withState (some (rewindWidth false).q₀))
-    (w + 2)).mapState (Option.map Sum.inr) = _
+  change ((backward 0).runFrom
+    (m.withState (some (backward 0).q₀)) (w + 2)).mapState
+    (Option.map Sum.inr) = _
   rw [hr]
   refine Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl
   fin_cases i <;>

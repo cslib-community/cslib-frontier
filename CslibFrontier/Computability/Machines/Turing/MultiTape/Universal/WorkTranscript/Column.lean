@@ -52,11 +52,6 @@ private theorem cellAt_apply (t : Tape) (a : TapeAct) :
   rcases a with ⟨write, d⟩
   cases write <;> simp [Tape.apply, Tape.cellAt_move, Tape.cellAt_write, Function.update_apply]
 
-private theorem head_apply (t : Tape) (a : TapeAct) :
-    (t.apply a).head = t.head + a.2 := by
-  rcases a with ⟨write, d⟩
-  cases write <;> simp [Tape.apply, Tape.head_move, Tape.write]
-
 private def Fits (w : ℕ) (t : Tape) : Prop := ∀ z, (eSym (t.cellAt z)).length ≤ w
 
 private theorem Fits.apply {w : ℕ} {t : Tape} (ht : Fits w t) (a : TapeAct)
@@ -146,7 +141,7 @@ public theorem replayTape_run (c : Cfg 3 Bool Unit input) {w : ℕ} (hw : 0 < w)
       refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) ?_
       · fin_cases j <;> simp [cfg, hstep, record, cellAt_apply, Cfg.withState, Function.update]
       · fin_cases j <;>
-          simp [cfg, hstep, record, head_apply, entryPos, Cfg.withState, Function.update, add_mul]
+          simp [cfg, hstep, record, Tape.head_apply, entryPos, Cfg.withState, Function.update, add_mul]
         ring
       · simp [cfg, hstep, record, Tape.read_eq, Cfg.withState]
     · have hsp := (MultiTapeNTM.RunPath.ofDeterministic replayRow
