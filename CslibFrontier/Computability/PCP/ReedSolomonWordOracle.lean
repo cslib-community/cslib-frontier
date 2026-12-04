@@ -16,6 +16,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 /-!
 # Word oracle interface for the additive Reed–Solomon verifier
 
+Private sampling uses only fair bits, with a bound in the input dimension.
+
 An ambient binary basis gives fixed-width field words for replies and address coordinates.
 Input coordinates and proof addresses use separate channels. A proof address records the
 route through the tree with a two-bit tag per node and ends with the two coordinates of a
@@ -120,5 +122,24 @@ theorem eval_run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
   · intro _ r
     change BinaryField.fieldOfBits B (List.ofFn (BinaryField.basisEquivBits B r)) = r
     rw [BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm, AddEquiv.symm_apply_apply]
+
+/-- The word verifier's private sampling requests are binary. Each draws one fair bit. -/
+theorem queriesSatisfy_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
+    OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True))
+      (reedSolomonWordOracleCheck B bases L) :=
+  (reedSolomonOracleCodec B bases L).queriesSatisfy_toWord _ _ (fun _ _ => trivial)
+    (queriesSatisfy_reedSolomonRandomOracleCheck bases L)
+
+/-- At input dimension `k`, the word verifier draws at most `k + 4 * clog₂(k - 5)` private
+bits, for every choice of coins and every oracle reply sequence. -/
+theorem isCostBounded_reedSolomonWordOracleCheck_randomBits (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
+      (reedSolomonWordOracleCheck B bases L)
+      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
+  apply (reedSolomonOracleCodec B bases L).isCostBounded_toWord _ _ (fun _ => le_rfl)
+  simpa only [Nat.mul_one] using
+    isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L
 
 end Cslib.PCP
