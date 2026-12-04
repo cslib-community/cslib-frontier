@@ -510,9 +510,9 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("CslibFrontier.Tactic.StrideOmega", "by stride_omega"),
             ("CslibFrontier.Tactic.StrideOmega", "@[wram_arith] def x : Nat := 1"),
             ("CslibFrontier.Tactic.StrideOmega", "by exact mul_add_le_of_lt"),
-            ("CslibFrontier.Tactic.StrideOmega", "by exact Cslib.Tactic.StrideOmega.runOnGoal"),
-            ("CslibFrontier.Tactic.StrideOmega", "by exact Cslib.Tactic.StrideOmega.prove?"),
-            ("CslibFrontier.Tactic.StrideOmega", "by exact Cslib.Tactic.WramOmega.isPowerOfTwo"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact runOnGoal"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact prove?"),
+            ("CslibFrontier.Tactic.StrideOmega", "by exact isPowerOfTwo"),
             ("CslibFrontier.Tactic.UpdateSimp", "by update_simp"),
             ("CslibFrontier.Tactic.UpdateSimp", "by simp only [reduceUpdate]"),
             ("CslibFrontier.Tactic.UpdateSimp", "by exact reduceUpdateStep"),
@@ -522,8 +522,9 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("CslibFrontier.Tactic.WramOmega", "by wram_omega"),
             ("CslibFrontier.Tactic.WramOmega", "by wram_omega_silent"),
             ("CslibFrontier.Tactic.WramOmega", "@[wram_arith] def base : Nat := 0"),
-            ("CslibFrontier.Tactic.WramOmega", "by exact Cslib.Tactic.WramOmega.tryProve"),
-            ("CslibFrontier.Tactic.WramOmega", "by exact Cslib.Tactic.WramOmega.isPowerOfTwo"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact tryProve"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact proveOmega?"),
+            ("CslibFrontier.Tactic.WramOmega", "by exact isPowerOfTwo"),
             (
                 "CslibFrontier.Tactic.WramOmega",
                 "set_option linter.unnecessaryWramOmega false in theorem t : True := trivial",
@@ -632,20 +633,46 @@ class UnusedTacticImportTests(unittest.TestCase):
 
     def test_tracked_cslib_tactics_have_safe_public_imports_and_reexported_tokens(self) -> None:
         """Structural guard on live repo: tracked `CslibFrontier.Tactic.*` modules may only
-        transitively `public import` `CslibFrontier.Init`, safe `CslibFrontier.Tactic.*.Init`
-        modules, or other tracked `CslibFrontier.Tactic.*` modules (with every re-exported
-        tracked module's tokens propagated into the importing module's token tuple). Any external
-        `Mathlib.*` or library `public import` fails because its transitive closure is not
-        inspected here."""
+        transitively `public import` or `public meta import` `CslibFrontier.Init`, `Lean.*`
+        (meta-only), explicitly vetted helper submodules (with all required tokens propagated), or
+        other tracked `CslibFrontier.Tactic.*` modules (with every re-exported module's tokens and
+        extra usage regex propagated into the importing module). Any external `Mathlib.*`/library
+        `public import`, unvetted submodule, or global extension registration fails."""
         cslib_tracked = sorted(
             mod for mod in cdc.TACTIC_IMPORTS if mod.startswith("CslibFrontier.Tactic.")
         )
         self.assertTrue(cslib_tracked)
+        allowed_helper_submodules: dict[str, tuple[str, ...]] = {
+            "CslibFrontier.Tactic.WramOmega.Init": (
+                "wram_arith", "wramArith", "wramArithExt", "isPowerOfTwo",
+                "WramOmega", "Tactic.WramOmega",
+            ),
+            "CslibFrontier.Tactic.WramOmega.Prove": (
+                "proveOmega?", "WramOmega", "Tactic.WramOmega",
+            ),
+        }
         global_ext_re = re.compile(
             r"(?:@|(?<![A-Za-z0-9_'])attribute\s+)\[(?![^\]]*\blocal\b)"
             r"[^\]]*\b(?:simp|fun_prop|aesop|positivity|grind)\b"
-            r"|\bregister_simp_attr\b"
+            r"|^\s*(?!local\b)(?:(?:public|scoped|meta)\s+)*(?:simproc|dsimproc|cbv_simproc)(?!_decl)\b"
+            r"|\b(?:register_simp_attr|grind_pattern|init_grind_norm|add_aesop_rules"
+            r"|register_hint)\b"
+            r"|(?<![A-Za-z0-9_'])register_try\?_tactic(?![A-Za-z0-9_'])",
+            re.M,
         )
+
+        def assert_tokens_propagated(
+            root_tracked: str, cur_mod: str, target: str, required_tokens: tuple[str, ...]
+        ) -> None:
+            missing = sorted(
+                set(required_tokens) - set(cdc.TACTIC_IMPORT_TOKENS[root_tracked])
+            )
+            self.assertEqual(
+                missing,
+                [],
+                f"{root_tracked} publicly re-exports {target} (via {cur_mod}), "
+                f"but is missing tokens: {missing}",
+            )
 
         def check_module(cur_mod: str, root_tracked: str, visited: set[str]) -> None:
             if cur_mod in visited:
@@ -659,38 +686,26 @@ class UnusedTacticImportTests(unittest.TestCase):
             _, syntax = cdc.masks(text)
             self.assertIsNone(
                 global_ext_re.search(syntax),
-                f"{cur_mod} (reachable from {root_tracked}) registers a global simp/fun_prop/"
-                "aesop/positivity/grind extension and cannot be checked by token presence alone",
+                f"{cur_mod} (reachable from {root_tracked}) registers a global extension "
+                "and cannot be checked by token presence alone",
             )
             for match in cdc._IMPORT_LINE_RE.finditer(syntax):
                 if not match.group("pub"):
                     continue
                 target = match.group("mod")
-                if match.group("meta"):
-                    if target == "Lean" or target.startswith("Lean."):
-                        continue
-                    if target.startswith("CslibFrontier.Tactic."):
-                        check_module(target, root_tracked, visited)
-                        continue
-                    self.fail(
-                        f"{cur_mod} (reachable from {root_tracked}) has unsafe `public meta "
-                        f"import {target}`"
-                    )
+                if match.group("meta") and (target == "Lean" or target.startswith("Lean.")):
+                    continue
                 if target == "CslibFrontier.Init":
                     continue
-                if target.startswith("CslibFrontier.Tactic.") and target.endswith(".Init"):
+                if target in allowed_helper_submodules:
+                    assert_tokens_propagated(
+                        root_tracked, cur_mod, target, allowed_helper_submodules[target]
+                    )
                     check_module(target, root_tracked, visited)
                     continue
                 if target in cdc.TACTIC_IMPORTS and target.startswith("CslibFrontier.Tactic."):
-                    missing = sorted(
-                        set(cdc.TACTIC_IMPORT_TOKENS[target])
-                        - set(cdc.TACTIC_IMPORT_TOKENS[root_tracked])
-                    )
-                    self.assertEqual(
-                        missing,
-                        [],
-                        f"{root_tracked} publicly re-exports tracked module {target} (via "
-                        f"{cur_mod}), but is missing tokens: {missing}",
+                    assert_tokens_propagated(
+                        root_tracked, cur_mod, target, cdc.TACTIC_IMPORT_TOKENS[target]
                     )
                     target_extra = cdc._TACTIC_IMPORT_SPECS[target][2]
                     if target_extra is not None:
@@ -702,9 +717,10 @@ class UnusedTacticImportTests(unittest.TestCase):
                         )
                     check_module(target, root_tracked, visited)
                     continue
+                kind = "public meta import" if match.group("meta") else "public import"
                 self.fail(
-                    f"{cur_mod} (reachable from {root_tracked}) has unsafe `public import "
-                    f"{target}` outside `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init`, "
+                    f"{cur_mod} (reachable from {root_tracked}) has unsafe `{kind} "
+                    f"{target}` outside `CslibFrontier.Init`, vetted helper submodules, "
                     "and tracked `CslibFrontier.Tactic.*` modules"
                 )
 

@@ -341,13 +341,12 @@ _TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
     # Modules that `public import` library or Mathlib modules—including `LinarithCast` (whose
     # `public import Mathlib.Tactic.Linarith` transitively re-exports `NormNum`, `Zify`, etc.),
     # `GameHop`, `EncLen`, `LRATTauto`, `Fits`, `FinIndex`, `FinsetCard`, `CircuitBound`,
-    # `CommuteLeft`, `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`,
-    # `UniformRelabel`, and `DecideParse`—are intentionally excluded because clients may
-    # legitimately import them for re-exported declarations or tactics without naming this
-    # module's tactic. Internal helpers (`BindChain`, `CertificatePreparation`, `FailureNote`) and
-    # global extension/rule-bundle modules (`Degree`, `FOOperator`, `FirstOrder`, `LogSpace`,
-    # `Negligible`, `PPT`, `PolyTime`, `PositivityLemma`, `RealizePPT`, `Space`, `ValidProg`) are
-    # likewise excluded.
+    # `CommuteLeft`, `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`, and
+    # `UniformRelabel`—are intentionally excluded because clients may legitimately import them for
+    # re-exported declarations or tactics without naming this module's tactic. Internal helpers
+    # (`BindChain`, `CertificatePreparation`, `FailureNote`) and global extension/rule-bundle
+    # modules (`Degree`, `FOOperator`, `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`,
+    # `PositivityLemma`, `RealizePPT`, `Space`, `ValidProg`) are likewise excluded.
     "CslibFrontier.Tactic.OptionMatch": _tactic_spec(
         "`option_match_to_elim`",
         "option_match_to_elim", "optionMatchToElim", "OptionMatch", "Tactic.OptionMatch",
