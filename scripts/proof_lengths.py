@@ -52,6 +52,9 @@ LONG_PROOF = 60  # policy/review.md, "Review record", item 4
 LONG_GROWTH = 10
 COMPRESSION_PASS_PROOF = 200  # policy/workflow.md, "Authoring and compressing long proofs"
 DEFAULT_WARNING_LIMIT = 10
+FILE_SUMMARY_LIMIT = 15
+LARGE_FILE_DELTA = 100
+LONG_TACTIC_DEF = 30
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -59,6 +62,13 @@ MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec
 DECL = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
 )
+DEF_OR_INST = re.compile(
+    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(def|instance)\b", re.M
+)
+_PRIORITY_OPT = re.compile(r"^\s*\(\s*priority\s*:=[^)\n]*\)")
+_DECL_IDENT = re.compile(r"^\s*((?:(?!\.\{)[^\s:({\[⦃]+))")
+_TACTIC_BY_PREFIX = re.compile(r"^\s*by(?![\w'!?])")
+_PRIVATE_MOD = re.compile(r"\bprivate\b")
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS
     + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
@@ -423,6 +433,145 @@ def escape_github(text: str, prop: bool = False) -> str:
     return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
+def scan_tactic_defs(text: str, path: str) -> list[tuple[dict, str]]:
+    """Each `def` or `instance` with a `:= by` tactic body and its stripped body text."""
+    try:
+        code, syntax = masks(text)
+    except ValueError:
+        return []
+    boundaries = command_starts(syntax) + [len(syntax)]
+    prefixes = scope_prefixes(syntax)
+    seen_names: dict[str, int] = defaultdict(int)
+    rows: list[tuple[dict, str]] = []
+    for match in DEF_OR_INST.finditer(syntax):
+        start = match.start()
+        kind = match[1]
+        end = boundaries[bisect.bisect_right(boundaries, match.end())]
+        cmd_syntax = syntax[start:end]
+        try:
+            sig_start, sig_end = signature_end(cmd_syntax)
+        except ValueError:
+            continue
+        if cmd_syntax[sig_start:sig_end] != ":=":
+            continue
+        if not _TACTIC_BY_PREFIX.match(cmd_syntax[sig_end:]):
+            continue
+        after_kw = cmd_syntax[match.end() - start:sig_start]
+        if kind == "instance":
+            prio = _PRIORITY_OPT.match(after_kw)
+            if prio:
+                after_kw = after_kw[prio.end():]
+        ident_m = _DECL_IDENT.match(after_kw)
+        raw_name = ident_m[1] if ident_m and ident_m[1] not in ("where", ":=") else None
+        prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+        if raw_name is not None:
+            base_full = raw_name.removeprefix("_root_.") if raw_name.startswith("_root_.") else prefix + raw_name
+            display_name = raw_name
+        else:
+            collapsed = " ".join(after_kw.split())
+            if len(collapsed) > 48:
+                collapsed = collapsed[:45].rstrip() + "..."
+            display_name = f"(anonymous {kind} {collapsed})" if collapsed else f"(anonymous {kind})"
+            base_full = prefix + display_name
+        seen_names[base_full] += 1
+        full_name = base_full if seen_names[base_full] == 1 else f"{base_full} #{seen_names[base_full]}"
+        body = re.sub(r"^\s*by\b", "", code[start + sig_end:end], count=1)
+        body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        rows.append(({
+            "full_name": full_name,
+            "file": path,
+            "line": text.count("\n", 0, start) + 1,
+            "name": display_name,
+            "kind": kind,
+            "body_lines": len(body_lines),
+        }, "\n".join(body_lines)))
+    return rows
+
+
+def _tactic_def_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, int | None]]:
+    """Changed or added `def`/`instance` `:= by` bodies with their old body-line length."""
+    def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
+        return {(path, row["full_name"]): (row, body) for path, text in sources.items()
+                for row, body in scan_tactic_defs(text, path)}
+
+    before, after = declarations(old), declarations(new)
+    bodies = {body for _, body in before.values()}
+    removed, added = defaultdict(list), defaultdict(list)
+    for key, entry in before.items():
+        if key not in after:
+            removed[key[1]].append(entry)
+    for key, entry in after.items():
+        if key not in before:
+            added[key[1]].append(entry)
+
+    def old_length(key: tuple[str, str]) -> int | None:
+        if key in before:
+            return before[key][0]["body_lines"]
+        moved = removed[key[1]]
+        return moved[0][0]["body_lines"] if len(moved) == len(added[key[1]]) == 1 else None
+
+    return [(row, old_length(key)) for key, (row, body) in after.items() if body not in bodies]
+
+
+def _private_theorem_names(text: str) -> set[str]:
+    """Full names of all `private theorem`/`private lemma` declarations in `text`."""
+    try:
+        _, syntax = masks(text)
+    except ValueError:
+        return set()
+    prefixes = scope_prefixes(syntax)
+    names: set[str] = set()
+    for match in DECL.finditer(syntax):
+        if not _PRIVATE_MOD.search(syntax[match.start():match.start(1)]):
+            continue
+        prefix = prefixes[bisect.bisect_right(prefixes, match.start(), key=lambda item: item[0]) - 1][1]
+        name = match[2]
+        full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+        names.add(full_name)
+    return names
+
+
+def single_use_private_helpers(old: dict[str, str], new: dict[str, str]) -> dict[str, list[dict]]:
+    """Newly added `private theorem`/`private lemma` declarations referenced exactly once outside
+    their own definition in their file."""
+    out: dict[str, list[dict]] = {}
+    for path, new_text in sorted(new.items()):
+        try:
+            _, syntax = masks(new_text)
+        except ValueError:
+            continue
+        old_priv = _private_theorem_names(old[path]) if path in old else set()
+        boundaries = command_starts(syntax) + [len(syntax)]
+        prefixes = scope_prefixes(syntax)
+        hits: list[dict] = []
+        for match in DECL.finditer(syntax):
+            start = match.start()
+            if not _PRIVATE_MOD.search(syntax[start:match.start(1)]):
+                continue
+            prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+            name = match[2]
+            full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+            if full_name in old_priv:
+                continue
+            end = boundaries[bisect.bisect_right(boundaries, match.end())]
+            outside = syntax[:start] + "\n" + syntax[end:]
+            leaf = name.rsplit(".", 1)[-1]
+            if leaf.startswith("«") and leaf.endswith("»"):
+                ref_pat = re.compile(re.escape(leaf))
+            else:
+                ref_pat = re.compile(rf"(?<![\w'!?]){re.escape(leaf)}(?![\w'!?])")
+            if len(ref_pat.findall(outside)) == 1:
+                hits.append({
+                    "full_name": full_name,
+                    "name": name,
+                    "kind": match[1],
+                    "line": new_text.count("\n", 0, start) + 1,
+                })
+        if hits:
+            out[path] = hits
+    return out
+
+
 def report_changes(
     ref: str,
     github: bool,
@@ -435,9 +584,10 @@ def report_changes(
     deltas = _proof_deltas(old, new)
     rows = _select_long_proofs(deltas, LONG_PROOF)
     severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
+    per_file, _ = file_totals(old, new)
+    delta_by_file = {item["file"]: item for item in per_file}
     blocks: list[str] = []
     if severe:
-        delta_by_file = {item["file"]: item for item in file_totals(old, new)[0]}
         warn_lines = [
             f"### Compression-pass target (> {warn_over} lines, advisory)\n\n"
             f"{len(severe)} added or lengthened proofs over {warn_over} lines; run a post-green "
@@ -458,6 +608,75 @@ def report_changes(
     lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
               for row in rows]
     blocks.append("\n".join(lines))
+
+    growing = sorted(
+        (item for item in per_file if item["delta"] > 0),
+        key=lambda item: (-item["delta"], item["file"]),
+    )
+    single_use = single_use_private_helpers(old, new)
+    total_single_use = sum(len(items) for items in single_use.values())
+    long_tactic_defs = _select_long_proofs(
+        _tactic_def_deltas(old, new), LONG_TACTIC_DEF, include_crossings=True
+    )
+    if growing or rows or long_tactic_defs or total_single_use:
+        total_before = sum(item["before_lines"] for item in per_file)
+        total_after = sum(item["after_lines"] for item in per_file)
+        total_delta = total_after - total_before
+        large_delta_files = [item for item in growing if item["delta"] > LARGE_FILE_DELTA]
+        summary_lines = [
+            "### Per-file proof-body summary (advisory)\n",
+            f"Net proof-body lines across {len(per_file)} changed file(s): "
+            f"{total_before} -> {total_after} ({total_delta:+d}); "
+            f"{len(growing)} file(s) with net growth; "
+            f"{total_single_use} newly added single-use `private theorem`/`private lemma` helper(s).",
+        ]
+        if large_delta_files and not rows:
+            summary_lines.append(
+                f"Note: {len(large_delta_files)} file(s) add > {LARGE_FILE_DELTA} net proof-body "
+                f"lines despite 0 individual proofs > {LONG_PROOF} lines."
+            )
+        if growing:
+            shown_growing = growing[:FILE_SUMMARY_LIMIT]
+            summary_lines.append("")
+            summary_lines.append(
+                "| File | Proof lines (before -> after) | Delta | Single-use private helpers |"
+            )
+            summary_lines.append("|---|---|---|---|")
+            for item in shown_growing:
+                su_count = len(single_use.get(item["file"], ()))
+                summary_lines.append(
+                    f"| `{item['file']}` | {item['before_lines']} -> {item['after_lines']} "
+                    f"| {item['delta']:+d} | {su_count} |"
+                )
+            if len(growing) > FILE_SUMMARY_LIMIT:
+                summary_lines.append(
+                    f"\nShowing top {FILE_SUMMARY_LIMIT} of {len(growing)} files with net growth."
+                )
+        shown_paths = {item["file"] for item in growing[:FILE_SUMMARY_LIMIT]}
+        other_single_use = [
+            (path, len(items)) for path, items in single_use.items() if path not in shown_paths
+        ]
+        if other_single_use:
+            listed = ", ".join(f"`{path}` ({count})" for path, count in other_single_use[:FILE_SUMMARY_LIMIT])
+            extra = (f" (+{len(other_single_use) - FILE_SUMMARY_LIMIT} more)"
+                     if len(other_single_use) > FILE_SUMMARY_LIMIT else "")
+            summary_lines.append(
+                f"\nOther files with newly added single-use private helpers: {listed}{extra}."
+            )
+        if long_tactic_defs:
+            summary_lines.append(
+                f"\nLong tactic-mode `def`/`instance` bodies (> {LONG_TACTIC_DEF} lines, "
+                "added or lengthened):\n"
+            )
+            summary_lines.append("| Declaration | Kind | Lines | Location |")
+            summary_lines.append("|---|---|---|---|")
+            for row in long_tactic_defs:
+                summary_lines.append(
+                    f"| `{row['full_name']}` | `{row['kind']}` | {row['body_lines']} "
+                    f"| `{row['file']}:{row['line']}` |"
+                )
+        blocks.append("\n".join(summary_lines))
+
     report = "\n\n".join(blocks) + "\n"
     print(report, end="")
     if github and os.environ.get("GITHUB_STEP_SUMMARY"):

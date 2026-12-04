@@ -489,13 +489,13 @@ jobs:
             exit "$fetch_status"
           fi
           defs_status=0
-          python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
+          python3 -B scripts/parallel_defs.py --base "$BASE" --same-module --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
           if [ "$defs_status" -ne 0 ]; then
             status=$defs_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
           fi
           thms_status=0
-          python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
+          python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --same-module --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
           if [ "$thms_status" -ne 0 ]; then
             status=$thms_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
@@ -858,6 +858,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
+      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
+      # modified lines in `CslibFrontier/`.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"
