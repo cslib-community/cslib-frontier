@@ -154,12 +154,7 @@ theorem offCompItems_le_div_metaBits {U w N n : ℕ}
     (hw : 0 < w) (hNU : N ≤ U) (hU : U ≤ 2 ^ w) (hN4 : N ≤ 4 * n) :
     offCompItems U w N ≤ (1344 * n * Dynamic.logLogFactor n + w - 1) / w + 439 := by
   have hbase := offCompItems_le_div_eightyFour_logLog hw hNU hU
-  have hll_N : Dynamic.logLogFactor N ≤ 4 * Dynamic.logLogFactor n :=
-    (Dynamic.logLogFactor_mono hN4).trans (Dynamic.logLogFactor_four_mul_le n)
-  have hN_ll : N * Dynamic.logLogFactor N ≤ 16 * (n * Dynamic.logLogFactor n) := by
-    calc N * Dynamic.logLogFactor N
-        ≤ (4 * n) * (4 * Dynamic.logLogFactor n) := Nat.mul_le_mul hN4 hll_N
-      _ = 16 * (n * Dynamic.logLogFactor n) := by ring
+  have hN_ll := Dynamic.mul_logLogFactor_le_sixteen_mul hN4
   have h1344 : 84 * N * Dynamic.logLogFactor N ≤ 1344 * n * Dynamic.logLogFactor n := by nlinarith
   exact hbase.trans (Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 439)
 
@@ -199,8 +194,8 @@ theorem migratePeakWords_le_succinctWords {U V w N_old n : ℕ}
       (compactedItemWords_le_div_optBits U V w hn_new hN4_new)) 6
   set M := 1344 * n * Dynamic.logLogFactor n
   set I := Dynamic.optBits U V n + 11 * n * Dynamic.logLogFactor n
-  have hc1 := BitPackedArray.ceil_div_add_le M 0 M 0 w
-  have hc2 := BitPackedArray.ceil_div_add_le (M + M) 0 I 0 w
+  have hc1 := BitPackedArray.ceil_div_add_le M M w
+  have hc2 := BitPackedArray.ceil_div_add_le (M + M) I w
   have htot : M + M + I = Dynamic.optBits U V n + 2699 * n * Dynamic.logLogFactor n := by
     dsimp only [M, I]; ring
   rw [htot] at hc2

@@ -874,6 +874,8 @@ theorem toOuterMeasure_not_salt_inj_bucket_bot_le {c U n_max : ℕ}
     ⟨u₂, hS_sub hu₂⟩, mem_filter.mpr ⟨mem_univ _, hu₂, hb₂⟩,
     fun h => hne (congrArg Subtype.val h), Fin.ext hfp⟩
 
+/-- Conditional bottom-table tail bound for multi-salt intra-bucket collision-freedom across all
+`M` window buckets when each window bucket has size `≤ 6 * (slabScale n_max) ^ 12`. -/
 private theorem toOuterMeasure_not_salt_inj_bot_le {c U n_max : ℕ}
     (hth : whpThreshold c ≤ n_max) (h1 : ℕ → ℕ) (W_keys : Finset (Fin U))
     (hbkt : ∀ b : Fin (numBucketsWhp n_max),

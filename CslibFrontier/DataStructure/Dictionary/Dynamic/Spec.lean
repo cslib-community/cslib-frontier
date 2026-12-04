@@ -331,4 +331,16 @@ theorem logLogFactor_four_mul_le (n : ℕ) :
   have h2 := one_le_logLogFactor n
   omega
 
+/-- Whenever `N ≤ 4 * n`, `logLogFactor N ≤ 4 * logLogFactor n`. -/
+theorem logLogFactor_le_four_mul_of_le {N n : ℕ} (hN4 : N ≤ 4 * n) :
+    logLogFactor N ≤ 4 * logLogFactor n :=
+  (logLogFactor_mono hN4).trans (logLogFactor_four_mul_le n)
+
+/-- Whenever `N ≤ 4 * n`, `N * logLogFactor N ≤ 16 * (n * logLogFactor n)`. -/
+theorem mul_logLogFactor_le_sixteen_mul {N n : ℕ} (hN4 : N ≤ 4 * n) :
+    N * logLogFactor N ≤ 16 * (n * logLogFactor n) := by
+  calc N * logLogFactor N
+      ≤ (4 * n) * (4 * logLogFactor n) := Nat.mul_le_mul hN4 (logLogFactor_le_four_mul_of_le hN4)
+    _ = 16 * (n * logLogFactor n) := by ring
+
 end Cslib.DataStructure.Dictionary.Dynamic

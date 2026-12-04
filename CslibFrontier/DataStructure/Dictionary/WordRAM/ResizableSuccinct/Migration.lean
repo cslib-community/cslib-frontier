@@ -550,8 +550,8 @@ private theorem migratePeakWords_le_succinctWords_succ {U V w N_old n : ℕ}
   have hm_new := offCompItems_le_div_metaBits hw hN_new_U hU.le (by omega : N_new ≤ 4 * (n + 1))
   set M := 1344 * (n + 1) * Dynamic.logLogFactor (n + 1)
   set I := Dynamic.optBits U V (n + 1) + 11 * (n + 1) * Dynamic.logLogFactor (n + 1)
-  have hc1 := BitPackedArray.ceil_div_add_le M 0 M 0 w
-  have hc2 := BitPackedArray.ceil_div_add_le (M + M) 0 I 0 w
+  have hc1 := BitPackedArray.ceil_div_add_le M M w
+  have hc2 := BitPackedArray.ceil_div_add_le (M + M) I w
   have htot : M + M + I =
       Dynamic.optBits U V (n + 1) + 2699 * (n + 1) * Dynamic.logLogFactor (n + 1) := by
     dsimp only [M, I]

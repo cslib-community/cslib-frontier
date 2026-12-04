@@ -98,12 +98,10 @@ theorem div_add_packedWords_le (B C₀ N_aux k_aux w : ℕ) :
         w * ((B + N_aux * k_aux + w - 1) / w + 2))
     omega
 
-/-- Ceiling-division subadditivity for two word-bounded blocks, derived from
-`div_add_packedWords_le`. -/
-theorem ceil_div_add_le (A c₁ B c₂ w : ℕ) :
-    ((A + w - 1) / w + c₁) + ((B + w - 1) / w + c₂) ≤
-      (A + B + w - 1) / w + (c₁ + c₂ + 1) := by
-  have h := div_add_packedWords_le A c₁ B 1 w
+/-- Ceiling-division subadditivity for two bit counts, derived from `div_add_packedWords_le`. -/
+theorem ceil_div_add_le (A B w : ℕ) :
+    (A + w - 1) / w + (B + w - 1) / w ≤ (A + B + w - 1) / w + 1 := by
+  have h := div_add_packedWords_le A 0 B 1 w
   unfold packedWords at h
   rw [Nat.mul_one] at h
   omega

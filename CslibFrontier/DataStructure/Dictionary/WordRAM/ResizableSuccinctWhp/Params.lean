@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
-import CslibFrontier.Foundations.Data.Nat.ChooseLog
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -61,12 +60,17 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 
 /-- Single-epoch safe-band invariant for epoch capacity `N` (`0` = small regime, `> 0` = large
-hashed epoch) at live item count `n_t` under universe `U` and cutoff `threshold`. -/
+hashed epoch) at live item count `n_t` under universe `U` and cutoff `threshold`.
+
+In the large hashed regime (`N ≠ 0`), this extends `ResizableSuccinct.EpochValid U n_t N` with
+the threshold floor `threshold ≤ N` and the strict shrink-trigger guard `N < 4 * n_t` (rather than
+`N ≤ 4 * n_t`, because reaching `N = 4 * n_t` triggers epoch halving to `2 * n_t` before the next
+deletion can break the `4×` capacity ratio). -/
 @[expose] def EpochCapSafe (threshold U N n_t : ℕ) : Prop :=
   if N = 0 then
     n_t < 2 * threshold ∧ n_t ≤ U
   else
-    threshold ≤ N ∧ N ≤ U ∧ N < 4 * n_t ∧ n_t ≤ N
+    threshold ≤ N ∧ ResizableSuccinct.EpochValid U n_t N ∧ N < 4 * n_t
 
 /-- Maximum full slabs owned by a single bucket `4 * (slabScale N) ^ 10` (`capMaxWhp N / L^2`). -/
 @[expose] def maxSlabsPerBktWhp (N : ℕ) : ℕ :=
@@ -153,7 +157,7 @@ theorem epochMetaWordsWhp_le_bits (c w N : ℕ) :
         Nat.add_zero, one_mul]
     rw [show 3 * (auxList.map PackedBlock.copies).sum = 48 by simp [auxList]] at haux_w
     have hhash := hash_tables_space_le (w := w) hth
-    have hcomb := ceil_div_add_le (4 * N) 13 B_aux 48 w
+    have hcomb := ceil_div_add_le (4 * N) B_aux w
     have hML_pow : ∀ k ≤ 12, M * L ^ k ≤ N := fun k hk =>
       (Nat.mul_le_mul_left M (Nat.pow_le_pow_right (slabScale_pos N) hk)).trans hM_L12
     have hML1 : M * L ≤ N := by simpa only [pow_one] using hML_pow 1 (by decide)
@@ -224,13 +228,10 @@ theorem epochMetaWordsWhp_le_bits (c w N : ℕ) :
 theorem epochMetaWordsWhp_le_of_le_four_mul {c w N n_t : ℕ} (hN4 : N ≤ 4 * n_t) :
     epochMetaWordsWhp c w N ≤
       (960000 * n_t * Dynamic.logLogFactor n_t + w - 1) / w + 120 := by
-  have hell_le := (Dynamic.logLogFactor_mono hN4).trans (Dynamic.logLogFactor_four_mul_le n_t)
   have hmeta := epochMetaWordsWhp_le_bits c w N
-  have hbits : 60000 * N * Dynamic.logLogFactor N ≤
-      960000 * n_t * Dynamic.logLogFactor n_t := by
-    calc 60000 * N * Dynamic.logLogFactor N
-        ≤ 60000 * (4 * n_t) * (4 * Dynamic.logLogFactor n_t) := by gcongr
-      _ = 960000 * n_t * Dynamic.logLogFactor n_t := by ring
+  have hN_ll := Dynamic.mul_logLogFactor_le_sixteen_mul hN4
+  have hbits : 60000 * N * Dynamic.logLogFactor N ≤ 960000 * n_t * Dynamic.logLogFactor n_t := by
+    nlinarith
   have hdiv := Nat.div_le_div_right (c := w)
     (show 60000 * N * Dynamic.logLogFactor N + w - 1 ≤
       960000 * n_t * Dynamic.logLogFactor n_t + w - 1 by omega)
@@ -243,58 +244,29 @@ theorem epochSafe_itemBits_le_optBits {c U V N n_t : ℕ}
     (hsafe : EpochCapSafe (whpThreshold c) U N n_t) :
     n_t * epochItemBitsWhp c U V N ≤
       Dynamic.optBits U V n_t + (bMinWhp c + 48) * n_t * Dynamic.logLogFactor n_t := by
-  have hell : 1 ≤ Dynamic.logLogFactor n_t := Dynamic.one_le_logLogFactor n_t
   by_cases hN0 : N = 0
   · subst hN0
     simp only [EpochCapSafe, ↓reduceIte] at hsafe
     obtain ⟨hlt2, hnU⟩ := hsafe
-    simp only [epochItemBitsWhp, whpThreshold_pos c, ↓reduceIte]
+    simp only [epochItemBitsWhp, whpThreshold_pos c, ↓reduceIte, Nat.mul_add]
     have hpow : n_t ≤ 2 ^ (bMinWhp c + 1) := by
       rw [Nat.pow_succ', ← whpThreshold_eq]
       exact hlt2.le
-    have hexp : n_t * keyBits U ≤
-        n_t + n_t * (bMinWhp c + 1) + Nat.clog 2 (U.choose n_t) :=
-      Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU hpow
-    have hmul1 : (bMinWhp c + 48) * n_t ≤ (bMinWhp c + 48) * n_t * Dynamic.logLogFactor n_t :=
-      Nat.le_mul_of_pos_right _ hell
-    have hlin1 : n_t + n_t * (bMinWhp c + 1) ≤ (bMinWhp c + 48) * n_t := by
-      rw [show (bMinWhp c + 48) * n_t = n_t * (bMinWhp c + 1) + 47 * n_t by ring]
-      omega
-    rw [Nat.mul_add]
-    unfold Dynamic.optBits valBits
-    omega
+    exact (key_val_bits_le_optBits_of_le_two_pow hnU hpow).trans
+      (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))) _)
   · simp only [EpochCapSafe, hN0, ↓reduceIte] at hsafe
-    obtain ⟨hth, hNU, hN4, hnN⟩ := hsafe
-    simp only [epochItemBitsWhp, Nat.not_lt.mpr hth, ↓reduceIte]
-    have hpow_N : N ≤ 2 ^ (bWhp N + 12 * Dynamic.logLogFactor N + 1) := by
-      refine (Nat.lt_pow_succ_log_self Nat.one_lt_two N).le.trans
-        (Nat.pow_le_pow_right (by decide) ?_)
-      unfold bWhp
-      omega
-    have hexp : n_t * keyBits U ≤
-        n_t + n_t * (bWhp N + 12 * Dynamic.logLogFactor N + 1) + Nat.clog 2 (U.choose n_t) :=
-      Nat.mul_clog_le_add_clog_choose Nat.one_lt_two (hnN.trans hNU) (hnN.trans hpow_N)
-    rw [← quotBitsWhp_add_bWhp hNU, Nat.mul_add] at hexp
+    obtain ⟨hth, hev, _⟩ := hsafe
+    obtain ⟨hnN, hN4_le, hNU⟩ := ResizableSuccinct.epochValid_iff_capacity_bounds.mp hev
+    simp only [epochItemBitsWhp, Nat.not_lt.mpr hth, ↓reduceIte, Nat.mul_add]
+    have hqv := quotient_val_whp_bits_le_optBits (V := V) hnN hNU
     have hell_N :=
-      (Dynamic.logLogFactor_mono hN4.le).trans (Dynamic.logLogFactor_four_mul_le_add_two n_t)
-    have hred : n_t + n_t * (12 * Dynamic.logLogFactor N + 1) ≤
-        48 * n_t * Dynamic.logLogFactor n_t := by
-      have hne := Nat.le_mul_of_pos_right n_t hell
-      calc n_t + n_t * (12 * Dynamic.logLogFactor N + 1)
-          ≤ n_t + n_t * (12 * (Dynamic.logLogFactor n_t + 2) + 1) := by gcongr
-        _ = 26 * n_t + 12 * (n_t * Dynamic.logLogFactor n_t) := by ring
-        _ ≤ 48 * n_t * Dynamic.logLogFactor n_t := by nlinarith
-    have hexp_q : n_t * quotBitsWhp U N ≤
-        n_t + n_t * (12 * Dynamic.logLogFactor N + 1) + Nat.clog 2 (U.choose n_t) := by
-      have hm_b : n_t * (bWhp N + 12 * Dynamic.logLogFactor N + 1) =
-          n_t * bWhp N + n_t * (12 * Dynamic.logLogFactor N + 1) := by ring
-      rw [hm_b] at hexp
-      omega
-    have hfac_le : 48 * n_t * Dynamic.logLogFactor n_t ≤
+      (Dynamic.logLogFactor_mono hN4_le).trans (Dynamic.logLogFactor_four_mul_le_add_two n_t)
+    have hne := Nat.le_mul_of_pos_right n_t (Dynamic.one_le_logLogFactor n_t)
+    have hfac : 48 * n_t * Dynamic.logLogFactor n_t ≤
         (bMinWhp c + 48) * n_t * Dynamic.logLogFactor n_t :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_add_left 48 _))
-    rw [Nat.mul_add]
-    unfold Dynamic.optBits valBits
-    omega
+    have h12 : 12 * n_t * Dynamic.logLogFactor N ≤
+        12 * n_t * (Dynamic.logLogFactor n_t + 2) := Nat.mul_le_mul_left _ hell_N
+    nlinarith
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

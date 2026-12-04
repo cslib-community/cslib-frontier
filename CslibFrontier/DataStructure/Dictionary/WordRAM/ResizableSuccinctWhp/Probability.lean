@@ -12,9 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
 import CslibFrontier.Probability.PMF.UniformBound
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -33,9 +31,7 @@ Reusing `FeistelQuotient.feistelBucket` alongside `BktSeed`, `FpSeed`, `SeedWhp`
 `CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb`, this module defines the oblivious epoch
 trajectory window `EpochWindowSpec` and the good-seed predicates `GoodBktSeed` and
 `GoodEpochSeeds`, proving failure probability at most `((1 : ℝ≥0∞) / 2) * (N : ℝ≥0∞)⁻¹ ^ c` when
-`whpThreshold c ≤ N` (`uniform_not_goodEpochSeeds_le`) and its safe-band corollary
-`((1 : ℝ≥0∞) / 2) * ((max n_t (whpThreshold c) : ℕ) : ℝ≥0∞)⁻¹ ^ c` under `EpochCapSafe` with
-`0 < N` (`uniform_not_goodEpochSeeds_le_of_epochCapSafe`).
+`whpThreshold c ≤ N` (`toOuterMeasure_not_goodEpochSeeds_le`).
 
 ## Main definitions
 
@@ -45,12 +41,9 @@ trajectory window `EpochWindowSpec` and the good-seed predicates `GoodBktSeed` a
 
 ## Main results
 
-* `uniform_not_goodEpochSeeds_le`: for every `whpThreshold c ≤ N` and every valid
+* `toOuterMeasure_not_goodEpochSeeds_le`: for every `whpThreshold c ≤ N` and every valid
   `EpochWindowSpec U N`, `seedLawWhp c U N` fails `GoodEpochSeeds` with probability at most
   `((1 : ℝ≥0∞) / 2) * (N : ℝ≥0∞)⁻¹ ^ c`.
-* `uniform_not_goodEpochSeeds_le_of_epochCapSafe`: under `EpochCapSafe (whpThreshold c) U N n_t`
-  with `0 < N`, `seedLawWhp c U N` fails `GoodEpochSeeds` with probability at most
-  `((1 : ℝ≥0∞) / 2) * ((max n_t (whpThreshold c) : ℕ) : ℝ≥0∞)⁻¹ ^ c`.
 
 ## References
 
@@ -201,7 +194,7 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
 /-- For every `whpThreshold c ≤ N` and every oblivious trajectory window
 `win : EpochWindowSpec U N`, a uniform draw from `seedLawWhp c U N` fails `GoodEpochSeeds win`
 with probability at most `((1 : ℝ≥0∞) / 2) * (N : ℝ≥0∞)⁻¹ ^ c`. -/
-theorem uniform_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c ≤ N)
+theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c ≤ N)
     (win : EpochWindowSpec U N) :
     (seedLawWhp c U N).toOuterMeasure {seeds | ¬GoodEpochSeeds win seeds} ≤
       ((1 : ℝ≥0∞) / 2) * ((N : ℝ≥0∞)⁻¹ ^ c) := by
@@ -296,20 +289,5 @@ theorem uniform_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c ≤ N)
   rw [show (16 : ℝ≥0∞) = 8 * 2 by norm_num,
     ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
     ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
-
-/-- Under `EpochCapSafe (whpThreshold c) U N n_t` in the large hashed regime (`0 < N`), a uniform
-draw from `seedLawWhp c U N` fails `GoodEpochSeeds win` with probability at most
-`((1 : ℝ≥0∞) / 2) * ((max n_t (whpThreshold c) : ℕ) : ℝ≥0∞)⁻¹ ^ c`. -/
-theorem uniform_not_goodEpochSeeds_le_of_epochCapSafe {c U N n_t : ℕ} (hN_pos : 0 < N)
-    (hsafe : EpochCapSafe (whpThreshold c) U N n_t) (win : EpochWindowSpec U N) :
-    (seedLawWhp c U N).toOuterMeasure {seeds | ¬GoodEpochSeeds win seeds} ≤
-      ((1 : ℝ≥0∞) / 2) * (((max n_t (whpThreshold c) : ℕ) : ℝ≥0∞)⁻¹ ^ c) := by
-  have hN_ne : N ≠ 0 := hN_pos.ne'
-  simp only [EpochCapSafe, hN_ne, ↓reduceIte] at hsafe
-  obtain ⟨hth_s, _, _, hnt_s⟩ := hsafe
-  have hmax_le : max n_t (whpThreshold c) ≤ N := max_le hnt_s hth_s
-  have hpow : ((N : ℝ≥0∞)⁻¹) ^ c ≤ (((max n_t (whpThreshold c) : ℕ) : ℝ≥0∞)⁻¹) ^ c :=
-    pow_le_pow_left' (ENNReal.inv_le_inv.mpr (by exact_mod_cast hmax_le)) c
-  exact (uniform_not_goodEpochSeeds_le hth_s win).trans (by gcongr)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
