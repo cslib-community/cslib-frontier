@@ -9562,6 +9562,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
 public import CslibFrontier.Probability.Guessing
+public import CslibFrontier.Crypto.Computational.PietrzakVDF.Scheme
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Extract
 public import CslibFrontier.Crypto.Game.Distributional
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationParameters
@@ -10765,6 +10766,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 public import CslibFrontier.Algorithms.Quantum.PeriodFinding
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
+public import CslibFrontier.Crypto.Computational.PietrzakVDF.Security
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 public import CslibFrontier.Computability.Circuit.Frontier.Sweep
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Stack
