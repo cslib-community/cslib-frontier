@@ -117,7 +117,8 @@ example {Λ : Type} {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     (hddh : F.DDH (fun n => ProbComp.eval (setup n))) :
     (Yao.kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun n => ProbComp.eval (setup n)) {1}
       (Yao.kdfDDHProbEncoding Gs F H c) :=
-  Yao.kdfDDHProbFamily_semiHonestSecure_evaluator heff hproj hcorrect F setup H msgLen c Φ hprv
+  Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimSecureUniversal
+    heff hproj hcorrect F setup H msgLen c Φ hprv
     hΦ hc hH_ppt hH_len hmsg hlabel hsamp hkdf hddh
 
 /-- info: 'Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbSim_evaluator' depends on axioms: [propext,
@@ -158,10 +159,9 @@ example {Λ : Type} {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
 #guard_msgs in
 #print axioms Yao.negligible_advantage_kdfDDHProbFamily_evaluator
 
-/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_evaluator' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Yao.kdfDDHProbFamily_semiHonestSecure_evaluator
+/-- info: 'Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimSecureUniversal'
+depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimSecureUniversal
 
 end CslibFrontierTests.Crypto.YaoPlainAsymptotic

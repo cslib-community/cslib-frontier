@@ -5357,14 +5357,16 @@ private noncomputable def evalSimS2 (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
         fun _ => (((0 : F.Carrier d), (0 : F.Carrier d)), ((0 : F.Carrier d), (0 : F.Carrier d))),
         ())⟩
 
-/-- **Plain-model semi-honest security of Yao's protocol against a corrupted evaluator (#6045,
-criterion 2; [LindellPinkas2009], Theorem 7, Case 2).** When `Gs` is an efficient, projective,
-correct garbling scheme satisfying `Scheme.PrvSimSecureUniversal`, `setup` is a PPT group
-parameter sampler, `H` is polynomial-time and produces `msgLen n`-bit keys on `setup n`'s support,
-`F.SecureKDF` holds for `(setup, H, msgLen)`, `F.DDH` holds for `setup`, `c` is uniform PPT, and
+/-- Corrupted-evaluator step for plain-model semi-honest security of Yao's protocol under the
+novel `Scheme.PrvSimSecureUniversal` assumption (#6045, criterion 2; cf. [LindellPinkas2009],
+Theorem 7, Case 2). When `Gs` is an efficient, projective, correct garbling scheme satisfying
+`Scheme.PrvSimSecureUniversal`, `setup` is a PPT group parameter sampler, `H` is polynomial-time
+and produces `msgLen n`-bit keys on `setup n`'s support, `F.SecureKDF` holds for
+`(setup, H, msgLen)`, `F.DDH` holds for `setup`, `c` is uniform PPT, and
 `Gs.HasTokenLength n (c n).fn (msgLen n)` holds for all `n`, then `Yao.kdfDDHProbFamily Gs F H c`
 satisfies `ProtocolFamily.SemiHonestSecure` at coalition `{1}` for `Yao.kdfDDHProbEncoding`. -/
-theorem kdfDDHProbFamily_semiHonestSecure_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
+theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimSecureUniversal
+    {Fn Λ : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     (heff : Gs.IsEfficient encFn) (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
     (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
