@@ -31,22 +31,30 @@ ancestor of `origin/main` distinct from the candidate PR checkout, unless `--all
 is explicitly passed for local tests) from the **untrusted candidate PR checkout**:
 
 - All executable helpers (`queue_pr.py`, `proof_lengths.py`, `proof_copies.py`,
-  `check_dead_code.py`, `audit_packet.py`), all Python imports, all rubrics, `policy/*.md`, and the
-  tactics reference (`manual/design-and-assurance/automation.md` and `CslibFrontier/Tactic/`)
-  resolve strictly from `--trusted-root`. Helper subprocesses run with `python3 -B -I` and
-  `cwd=<trusted-root>`.
-- The candidate checkout's `HEAD` is verified to equal the PR's `head_sha` (mismatches are refused)
-  and is passed only as read-only input data. `parallel_defs.py` is skipped locally so untrusted
-  build outputs are never executed; inspect trusted CI's `lean-advisory-notices` artifact or grep
+  `check_dead_code.py`, `audit_packet.py`), all Python imports, all rubrics, `policy/*.md`,
+  `AGENTS.md`, `manual/programs-crypto-and-probability/assumptions.md`, and the tactics reference
+  (`manual/design-and-assurance/automation.md` and `CslibFrontier/Tactic/`) resolve strictly from
+  `--trusted-root` (which must have no uncommitted edits in `scripts/`, `review/`, `policy/`,
+  `manual/`, `AGENTS.md`, or `CslibFrontier/Tactic/`). Helper subprocesses run with `python3 -B -I`
+  and `cwd=<trusted-root>`.
+- The candidate checkout's `HEAD` is verified to equal the PR's `head_sha` with a clean working tree
+  (HEAD mismatches and uncommitted/untracked edits are refused) and is scanned for unsafe symlinks
+  (escaping `candidate_tree`, absolute, special-file, `.lean`, or scanned-tree symlinks) before any
+  host-side advisory helper reads files. `parallel_defs.py` is skipped locally so untrusted build
+  outputs are never executed; inspect trusted CI's `lean-advisory-notices` artifact or grep
   directly.
 - Each `claude` subprocess runs with a throwaway `HOME`, an allowlisted environment (excluding
   `GH_TOKEN`, `GITHUB_TOKEN`, `ACTIONS_*`, cloud keys, `OPENAI_API_KEY`, and personal `CLAUDE.md` /
-  skills), and tools restricted to `Read`, `Grep`, and `Glob` (`--disable-slash-commands` and
-  `--strict-mcp-config` when no managed MCP config is present).
+  skills), `--setting-sources user` (loading only the clean throwaway `HOME` scope so untrusted
+  candidate `.claude/settings.json` hooks/env, `.claude/rules/`, and project/local `CLAUDE.md` are
+  ignored), `--disable-slash-commands`, `--strict-mcp-config` (when no managed MCP config is
+  present), and tools restricted to `Read`, `Grep`, and `Glob`.
 - On Linux when `bwrap` is functional, `claude` runs inside an unprivileged read-only mount
-  namespace exposing only the candidate checkout (read-only), trusted policy/rubrics/tactics
-  (read-only), optional dependency directories (read-only), and the throwaway `HOME` (read-write),
-  hiding `~/.config/gh/hosts.yml` and host `$HOME`. When `bwrap` is unavailable, host filesystem
+  namespace that overlays `--tmpfs` on host home directories (including homes under `/usr`, such as
+  `/usr/local/google/home/<user>`, and `/home`) before binding only the candidate checkout
+  (read-only), trusted policy/rubrics/tactics/`AGENTS.md`/assumptions (read-only), optional
+  dependency directories (read-only), and the throwaway `HOME` (read-write), hiding
+  `~/.config/gh/hosts.yml`, `~/.ssh`, and host `$HOME`. When `bwrap` is unavailable, host filesystem
   reads are **not** OS-sandboxed: the runner logs a warning to stderr and marks
   `Isolation: unsandboxed-fs` in the report and archive.
 - Common GitHub and API token patterns (`ghp_`, `gho_`, `github_pat_`, `sk-ant-`, `sk-`) are
@@ -67,14 +75,15 @@ JSON schema, and a one-time `CSLIB-VERDICT-<24hex>` anti-forgery marker).
 
 In dry-run mode, Phase 1 runs first and halts before Phase 2 if a Phase 1 angle emits `block`
 (pass `--no-fail-fast` to run Phase 2 anyway). In `--shadow` mode, all four angles always run fresh.
-Missing markers, malformed JSON, non-zero exits, or `block` from a Phase 2 angle fail closed as
-`error`; if an angle errors with no genuine adverse finding, the command exits with status `4`.
+Missing markers, malformed JSON, non-zero exits, contradictory `approve` verdicts with non-empty
+`findings`, or `block` from a Phase 2 angle fail closed as `error`; if an angle errors with no
+genuine adverse finding, the command exits with status `4`.
 
 Coverage is reported honestly: `Scope: complete (4/4 angles, full diff)` and
 `Recommendation: pass` require all four angles to run and approve, an untruncated diff and
-changed-file list, and at least one tool call per angle. Any truncation, skipped angle, single-angle
-run (`--angle`), angle error, or zero-tool-call angle marks `Scope: partial (<reason>)` and never
-recommends `pass`.
+changed-file list, and at least one successful tool call per angle. Any truncation, skipped angle,
+single-angle run (`--angle`), angle error, or zero-successful-tool-call angle marks
+`Scope: partial (<reason>)` and never recommends `pass`.
 
 ## Usage
 

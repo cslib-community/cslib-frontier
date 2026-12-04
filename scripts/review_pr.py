@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -50,11 +51,19 @@ CLAUDE_REVIEW_TOOLS: tuple[str, ...] = ("Read", "Grep", "Glob")
 MAX_DIFF_CHARS, MAX_CHANGED_FILES = 180_000, 80
 MAX_ADVISORY_CHARS, MAX_AUDIT_PACKET_CHARS, MAX_TACTICS_CHARS = 12_000, 18_000, 14_000
 _MANAGED_MCP_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
-FORBIDDEN_ENV_KEYS = frozenset({
-    "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACTION", "GITHUB_ACTIONS", "GITHUB_API_URL",
-    "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS",
-    "SSH_AUTH_SOCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
-    "GOOGLE_APPLICATION_CREDENTIALS", "OPENAI_API_KEY",
+_FORBIDDEN_SYMLINK_PREFIXES: tuple[str, ...] = (
+    "CslibFrontier/", "CslibFrontierResults/", "CslibFrontierTests/",
+    "CslibFrontierKiCadTests/", "scripts/", "policy/", "manual/", "results/",
+)
+_FORBIDDEN_SYMLINK_EXACT: frozenset[str] = frozenset({
+    "references.bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
+    "CslibFrontierTests", "CslibFrontierKiCadTests", "scripts", "policy",
+    "manual", "results",
+})
+_SYSTEM_NO_TMPFS: frozenset[Path] = frozenset({
+    Path("/"), Path("/usr"), Path("/usr/local"), Path("/etc"),
+    Path("/bin"), Path("/lib"), Path("/lib64"), Path("/lib32"),
+    Path("/proc"), Path("/dev"), Path("/tmp"), Path("/var"),
 })
 _TOKEN_REDACTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{4,}\b"),
@@ -145,9 +154,14 @@ def verify_trusted_root(
         raise ValueError(f"--trusted-root HEAD ({trusted_head[:12]}) matches untrusted candidate head_sha")
     if _run_cmd(["git", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main"], cwd=troot, env=env, runner=runner).returncode != 0:
         raise ValueError(f"--trusted-root HEAD ({trusted_head[:12]}) is not verified on origin/main (pass --allow-local-trusted for tests)")
-    dirty = _run_cmd(["git", "status", "--porcelain", "--", "scripts", "review", "policy", "manual"], cwd=troot, env=env, runner=runner)
+    dirty = _run_cmd(
+        ["git", "status", "--porcelain", "--", "scripts", "review", "policy", "manual", "AGENTS.md", "CslibFrontier/Tactic"],
+        cwd=troot, env=env, runner=runner,
+    )
     if dirty.returncode != 0 or dirty.stdout.strip():
-        raise ValueError(f"--trusted-root ({troot}) has uncommitted edits in scripts/, review/, policy/, or manual/")
+        raise ValueError(
+            f"--trusted-root ({troot}) has uncommitted edits in scripts/, review/, policy/, manual/, AGENTS.md, or CslibFrontier/Tactic/"
+        )
     return troot, rdir
 
 
@@ -159,11 +173,90 @@ def _git_out(cwd: Path | str, *args: str, runner: Callable = subprocess.run) -> 
 
 
 def verify_checkout_head(checkout: Path, expected_head_sha: str, *, runner: Callable = subprocess.run) -> None:
-    """Refuse a `--checkout` whose `HEAD` does not equal `expected_head_sha`."""
-    p = _run_cmd(["git", "rev-parse", "HEAD"], cwd=checkout, env=_clean_git_env(), runner=runner)
+    """Refuse a `--checkout` whose `HEAD` differs from `expected_head_sha` or whose working tree is dirty."""
+    env = _clean_git_env()
+    p = _run_cmd(["git", "rev-parse", "HEAD"], cwd=checkout, env=env, runner=runner)
     actual = (p.stdout or "").strip() if p.returncode == 0 else ""
     if not actual or actual != expected_head_sha:
         raise RuntimeError(f"--checkout HEAD ({actual[:12] or 'unknown'}) != expected head_sha ({expected_head_sha[:12]})")
+    dirty = _run_cmd(["git", "status", "--porcelain"], cwd=checkout, env=env, runner=runner)
+    if dirty.returncode != 0 or dirty.stdout.strip():
+        raise RuntimeError(f"--checkout ({checkout}) has uncommitted or untracked changes; use a clean checkout")
+
+
+def _check_candidate_symlinks(candidate_tree: Path, *, runner: Callable = subprocess.run) -> None:
+    """Refuse candidate checkouts with escaping, special-file, `.lean`, or scanned-tree symlinks."""
+    ctree = Path(candidate_tree).resolve()
+    symlinks: dict[str, str | None] = {}
+    if (ctree / ".git").exists():
+        p = _run_cmd(["git", "ls-tree", "-r", "-z", "HEAD"], cwd=ctree, env=_clean_git_env(), runner=runner)
+        if p.returncode != 0:
+            raise RuntimeError(f"git ls-tree failed on candidate checkout {ctree}: {(p.stderr or p.stdout).strip()[:200]}")
+        for entry in p.stdout.split("\0"):
+            if not entry or "\t" not in entry:
+                continue
+            meta, rel = entry.split("\t", 1)
+            parts = meta.split()
+            if parts and parts[0] == "120000":
+                symlinks[rel] = parts[2] if len(parts) >= 3 else None
+    for dirpath, dirnames, filenames in os.walk(ctree, followlinks=False):
+        base = Path(dirpath)
+        keep_dirs: list[str] = []
+        for d in dirnames:
+            if d in (".git", ".lake"):
+                continue
+            dp = base / d
+            if dp.is_symlink():
+                symlinks.setdefault(dp.relative_to(ctree).as_posix(), None)
+            else:
+                keep_dirs.append(d)
+        dirnames[:] = keep_dirs
+        for f in filenames:
+            fp = base / f
+            if fp.is_symlink():
+                symlinks.setdefault(fp.relative_to(ctree).as_posix(), None)
+    violations: list[str] = []
+    for rel, oid in sorted(symlinks.items()):
+        if rel in _FORBIDDEN_SYMLINK_EXACT or rel.startswith(_FORBIDDEN_SYMLINK_PREFIXES) or rel.endswith(".lean"):
+            violations.append(f"{rel} (forbidden symlink location)")
+            continue
+        full = ctree / rel
+        if full.is_symlink():
+            try:
+                raw_target = os.readlink(full)
+            except OSError as exc:
+                violations.append(f"{rel} (unreadable symlink: {exc})")
+                continue
+            if os.path.isabs(raw_target):
+                violations.append(f"{rel} -> {raw_target} (absolute symlink)")
+                continue
+            try:
+                resolved = full.resolve(strict=False)
+            except OSError as exc:
+                violations.append(f"{rel} (unresolvable symlink: {exc})")
+                continue
+            if not resolved.is_relative_to(ctree) or resolved == ctree:
+                violations.append(f"{rel} -> {raw_target} (escapes candidate checkout)")
+                continue
+            try:
+                st = os.stat(full)
+            except OSError as exc:
+                violations.append(f"{rel} -> {raw_target} (broken/loop symlink: {exc})")
+                continue
+            if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)):
+                violations.append(f"{rel} -> {raw_target} (points to special file)")
+        elif oid:
+            cat = _run_cmd(["git", "cat-file", "-p", oid], cwd=ctree, env=_clean_git_env(), runner=runner)
+            raw_target = cat.stdout.strip() if cat.returncode == 0 else ""
+            if not raw_target or os.path.isabs(raw_target):
+                violations.append(f"{rel} (unsafe git symlink target)")
+                continue
+            norm = Path(os.path.normpath(str((ctree / rel).parent / raw_target)))
+            if not norm.is_relative_to(ctree) or norm == ctree:
+                violations.append(f"{rel} -> {raw_target} (escapes candidate checkout)")
+    if violations:
+        detail = "; ".join(violations[:5]) + (f" (+{len(violations) - 5} more)" if len(violations) > 5 else "")
+        raise ValueError(f"refusing unsafe symlink(s) in candidate checkout {ctree}: {detail}")
 
 
 def load_trusted_module(trusted_root: Path, module_name: str) -> Any:
@@ -246,6 +339,8 @@ def _parse_verdict_with_reason(
     summary, raw_findings = ("" if obj.get("summary") is None else obj.get("summary")), obj.get("findings", [])
     if not isinstance(summary, str) or not isinstance(raw_findings, list) or any(not isinstance(x, dict) for x in raw_findings):
         return None, "malformed_json"
+    if verdict == "approve" and raw_findings:
+        return None, "invalid_verdict"
     findings = [{
         "file": str(x.get("file") or ""),
         "line": (max(0, rl) if isinstance(rl := x.get("line", 0), int) and not isinstance(rl, bool)
@@ -256,11 +351,6 @@ def _parse_verdict_with_reason(
     rr = {k.strip().lower(): v.strip() for k, v in (raw_rr.items() if isinstance(raw_rr, dict) else ())
           if isinstance(k, str) and isinstance(v, str) and v.strip()}
     return {"verdict": verdict, "summary": summary.strip(), "findings": findings, "review_record": rr}, None
-
-
-def extract_verdict(text: str | None, marker: str, *, allow_block: bool = True) -> dict[str, Any] | None:
-    """Parse verdict JSON strictly after the last occurrence of `marker` (fail-closed)."""
-    return _parse_verdict_with_reason(text, marker, allow_block=allow_block)[0]
 
 
 # --- GitHub metadata, trusted queue_pr CI status, diff, and checkout -------
@@ -426,7 +516,9 @@ def _run_trusted_python(
         r = _run_cmd([sys.executable, "-B", "-I", *cmd_tail], cwd=trusted_root, env=_clean_git_env(), timeout=timeout, runner=runner)
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"(failed: {exc})"
-    return r.returncode == 0, ((r.stdout or "").strip() or (r.stderr or "").strip())
+    stdout, stderr = (r.stdout or "").strip(), (r.stderr or "").strip()
+    parts = [s for s in ((stderr, stdout) if r.returncode != 0 else (stdout, stderr)) if s]
+    return r.returncode == 0, "\n".join(parts)
 
 
 def load_tactics_reference(trusted_root: Path) -> str:
@@ -445,9 +537,14 @@ def load_tactics_reference(trusted_root: Path) -> str:
     return _truncate("\n\n".join(parts), MAX_TACTICS_CHARS, "trusted tactics reference")[0] if parts else ""
 
 
-def collect_audit_packets(trusted_root: Path, candidate_tree: Path, changed_paths: Sequence[str], *, runner: Callable = subprocess.run) -> str:
+def collect_audit_packets(
+    trusted_root: Path, candidate_tree: Path, changed_paths: Sequence[str], *,
+    runner: Callable = subprocess.run, _symlinks_checked: bool = False,
+) -> str:
     """Run trusted `audit_packet.py --from-source --module <mod>` over candidate sources."""
     troot, ctree = Path(trusted_root).resolve(), Path(candidate_tree).resolve()
+    if not _symlinks_checked:
+        _check_candidate_symlinks(ctree, runner=runner)
     tscripts, rdir = troot / "scripts", ctree / "CslibFrontierResults"
     candidates = [p[:-5].replace("/", ".") for p in changed_paths if p.startswith("CslibFrontier/") and p.endswith(".lean")]
     if not (tscripts / "audit_packet.py").is_file() or not rdir.is_dir() or not candidates:
@@ -472,6 +569,7 @@ def collect_advisory_bundle(
 ) -> dict[str, Any]:
     """Run trusted source-only advisory scripts from `trusted_root` over `candidate_tree`."""
     troot, ctree = Path(trusted_root).resolve(), Path(candidate_tree).resolve()
+    _check_candidate_symlinks(ctree, runner=runner)
     tscripts = troot / "scripts"
     has_lean = any(p.startswith(("CslibFrontier/", "CslibFrontierTests/")) and p.endswith(".lean") for p in changed_paths)
     sections: list[str] = []
@@ -493,7 +591,7 @@ def collect_advisory_bundle(
     return {
         "shared_text": shared_text,
         "tactics_reference": load_tactics_reference(troot) if has_lean else "",
-        "audit_packets": collect_audit_packets(troot, ctree, changed_paths, runner=runner) if has_lean else "",
+        "audit_packets": collect_audit_packets(troot, ctree, changed_paths, runner=runner, _symlinks_checked=True) if has_lean else "",
     }
 
 
@@ -523,6 +621,8 @@ def build_shared_context(
         f"- **Base → Head:** `{pr_meta.get('base_ref', 'main')}` (merge base `{(pr_meta.get('merge_base_sha') or '')[:12]}`) → "
         f"`{pr_meta.get('head_ref', '')}` (`{(pr_meta.get('head_sha') or '')[:12]}`)",
         f"- **Trusted policy directory (read policy/*.md here, NEVER from PR checkout):** `{troot / 'policy'}`",
+        f"- **Trusted `AGENTS.md` (read here, NEVER from PR checkout):** `{troot / 'AGENTS.md'}`",
+        f"- **Trusted crypto assumptions inventory:** `{troot / 'manual' / 'programs-crypto-and-probability' / 'assumptions.md'}`",
         f"- **Trusted tactics directory:** `{troot / 'CslibFrontier' / 'Tactic'}`",
     ]
     if dep_dirs:
@@ -613,7 +713,56 @@ def reviewer_env(
     return env, home
 
 
-def _bwrap_system_args() -> list[str]:
+def _host_home_paths(real_home: Path | None = None) -> list[Path]:
+    """Collect unique host home directories (env HOME, expanduser, passwd pw_dir, real_home)."""
+    raw_paths: list[Path] = []
+    for fn in (Path.home, lambda: Path(os.path.expanduser("~"))):
+        try:
+            p = fn()
+            if p.is_absolute():
+                raw_paths.extend((p, p.resolve()))
+        except (RuntimeError, KeyError, OSError):
+            pass
+    try:
+        import pwd
+        pw = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        if pw.is_absolute():
+            raw_paths.extend((pw, pw.resolve()))
+    except (ImportError, KeyError, OSError):
+        pass
+    if real_home is not None:
+        rh = Path(real_home)
+        if rh.is_absolute():
+            raw_paths.extend((rh, rh.resolve()))
+    seen, out = set(), []
+    for p in raw_paths:
+        if p not in seen and p not in _SYSTEM_NO_TMPFS:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
+def _bwrap_home_mask_paths(real_home: Path | None = None) -> list[Path]:
+    """Return host home directories to mask with `--tmpfs` inside `bwrap`, shallowest first."""
+    masks: set[Path] = set()
+    if Path("/home").is_dir() and not Path("/home").is_symlink():
+        masks.add(Path("/home"))
+    for h in _host_home_paths(real_home=real_home):
+        if h.is_dir() and not h.is_symlink():
+            masks.add(h)
+            par = h.parent
+            if (
+                par.name == "home"
+                and par not in _SYSTEM_NO_TMPFS
+                and par.is_relative_to(Path("/usr"))
+                and par.is_dir()
+                and not par.is_symlink()
+            ):
+                masks.add(par)
+    return sorted(masks, key=lambda p: (len(p.parts), str(p)))
+
+
+def _bwrap_system_args(*, real_home: Path | None = None) -> list[str]:
     args = ["bwrap", "--unshare-user", "--unshare-pid", "--die-with-parent", "--new-session"]
     for sp in ("/usr", "/etc", "/bin", "/lib", "/lib64", "/lib32"):
         p = Path(sp)
@@ -625,7 +774,10 @@ def _bwrap_system_args() -> list[str]:
                 args += ["--ro-bind", str(tgt), str(tgt)]
         except OSError:
             pass
-    return args + ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    args += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for mp in _bwrap_home_mask_paths(real_home=real_home):
+        args += ["--tmpfs", str(mp)]
+    return args
 
 
 def bwrap_available(*, runner: Callable = subprocess.run, use_cache: bool = True) -> bool:
@@ -652,7 +804,8 @@ def build_bwrap_cmd(
     """Wrap `inner_cmd` in a `bwrap` read-only namespace hiding real `$HOME` and host secrets."""
     ctree, troot = Path(candidate_tree).resolve(), Path(trusted_root).resolve()
     rdir, rhome = Path(rubrics_dir).resolve(), Path(rev_home).resolve()
-    uhome = (Path.home() if real_home is None else Path(real_home)).resolve()
+    uhomes = _host_home_paths(real_home=real_home)
+    home_masks = _bwrap_home_mask_paths(real_home=real_home)
     ro_mounts: list[Path] = [
         ctree, troot / "policy", rdir, troot / "AGENTS.md", troot / "CslibFrontier/Tactic",
         troot / "manual/design-and-assurance/automation.md", troot / "manual/programs-crypto-and-probability/assumptions.md",
@@ -664,14 +817,20 @@ def build_bwrap_cmd(
             continue
         rpar = Path(found).resolve().parent
         extras = [Path(found).parent, rpar] + ([rpar.parent.parent] if rpar.parent.name.startswith("@") and rpar.parent.parent.name == "node_modules" else [])
-        ro_mounts.extend(
-            rp for p in extras if not (
-                any((rp := p.resolve()) == s or rp.is_relative_to(s) for s in (Path("/usr"), Path("/bin"), Path("/lib")))
-                or rp in (uhome, uhome / ".config", uhome / ".ssh")
-                or (uhome / ".config").is_relative_to(rp) or (uhome / ".ssh").is_relative_to(rp)
-            )
-        )
-    cmd, seen = _bwrap_system_args(), set()
+        for p in extras:
+            rp = p.resolve()
+            in_system = any(rp == s or rp.is_relative_to(s) for s in (Path("/usr"), Path("/bin"), Path("/lib")))
+            masked = any(rp == m or rp.is_relative_to(m) for m in home_masks)
+            if in_system and not masked:
+                continue
+            if any(
+                rp == h or h.is_relative_to(rp)
+                or any(rp == h / d or (h / d).is_relative_to(rp) for d in (".config", ".ssh", ".claude", ".gnupg", ".aws"))
+                for h in uhomes
+            ):
+                continue
+            ro_mounts.append(rp)
+    cmd, seen = _bwrap_system_args(real_home=real_home), set()
     for p in ro_mounts:
         if (sp := str(p)) not in seen and p.exists():
             seen.add(sp)
@@ -721,7 +880,8 @@ def run_claude(
     """Run Claude Code single-turn read-only, wrapped in `bwrap` when available on Linux."""
     mcp_cfg = os.path.join(_MANAGED_MCP_DIRS.get(sys.platform, "/etc/claude-code"), "managed-mcp.json")
     inner_cmd = [
-        "claude", "-p", "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
+        "claude", "-p", "--output-format", "stream-json", "--verbose",
+        "--setting-sources", "user", "--disable-slash-commands",
         "--tools", *CLAUDE_REVIEW_TOOLS, "--allowedTools", *CLAUDE_REVIEW_TOOLS,
         *([] if os.path.exists(mcp_cfg) else ["--strict-mcp-config"]), *(["--model", model] if model else []),
     ]
@@ -843,8 +1003,8 @@ def evaluate_coverage(
     if errored := [f"{a} ({results[a].get('error_kind') or 'error'})" for a in ALL_ANGLES if a in results and results[a].get("verdict") == "error"]:
         gaps.append(f"angle error(s): {', '.join(errored)}")
     if zero_tools := [a for a in ALL_ANGLES if a in results and results[a].get("verdict") in ("approve", "request_changes", "block")
-                      and int(((results[a].get("tool_trace_meta") or {}).get("total_calls")) or 0) == 0]:
-        gaps.append(f"zero tool calls: {', '.join(zero_tools)}")
+                      and int(((results[a].get("tool_trace_meta") or {}).get("successful_calls")) or 0) == 0]:
+        gaps.append(f"zero successful tool calls: {', '.join(zero_tools)}")
 
     is_complete = not gaps and all(a in results for a in ALL_ANGLES)
     has_adverse = any(r.get("verdict") in ("block", "request_changes") for r in results.values())
@@ -951,12 +1111,15 @@ def render_report(
             lines.append(f"| `{angle}` | {phase} | {'skipped (Phase 1 block)' if outcome.get('halted_phase1') else 'not run'} | — | — | — |")
             continue
         verdict = entry["verdict"]
-        tcalls = (entry.get("tool_trace_meta") or {}).get("total_calls")
+        tmeta = entry.get("tool_trace_meta") or {}
+        tcalls, scalls = tmeta.get("total_calls"), tmeta.get("successful_calls")
+        calls_cell = (f"{scalls}/{tcalls}" if isinstance(scalls, int) and isinstance(tcalls, int) and scalls != tcalls
+                      else str(scalls if isinstance(scalls, int) else (tcalls if isinstance(tcalls, int) else 0)))
         judge = f"{entry.get('provider')}/{entry.get('model')}" if entry.get("provider") else "—"
         summary = sanitize(entry.get("summary"), limit=300, single_line=True).replace("|", "\\|")
         if verdict == "error" and not summary:
             summary = f"error ({entry.get('error_kind') or 'unknown_error'})"
-        lines.append(f"| `{angle}` | {phase} | `{verdict}` | {tcalls if isinstance(tcalls, int) else 0} | `{judge}` | {summary} |")
+        lines.append(f"| `{angle}` | {phase} | `{verdict}` | {calls_cell} | `{judge}` | {summary} |")
 
     if adverse := [a for a in ALL_ANGLES if a in results and results[a]["verdict"] in ("block", "request_changes")]:
         lines += ["", "## Findings"]
@@ -1054,6 +1217,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     reviewer_id = args.reviewer_id.strip() or f"multi-angle-{args.reviewer}"
     mock_responses = json.loads(args.mock_responses.read_text(encoding="utf-8")) if args.mock_responses else None
     trusted_root, rubrics_dir, tree, pr_meta, ci_info, pr_label = _resolve_target(args, pr_number)
+    _check_candidate_symlinks(tree)
     head_sha, merge_base_sha = pr_meta["head_sha"], pr_meta["merge_base_sha"]
     diff_text, changed_paths = compute_three_dot_diff(tree, merge_base_sha, head_sha)
     dep_dirs = find_dependency_dirs(trusted_root, mathlib_dir=args.mathlib_dir, cslib_dir=args.cslib_dir)
