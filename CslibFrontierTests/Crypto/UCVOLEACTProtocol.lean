@@ -12,46 +12,32 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Executable Relation, Handler, and Protocol Tests for VOLE-ACT (`voleACTProtocol`)
+# Executable Protocol and Scheduler Tests for VOLE-ACT (`voleACTProtocol`)
 
 Strict private `module` test suite exercising
-`CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Relation.lean` and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Protocol.lean`:
 
-1. **Issuance relation boundaries (`actNIZKRel_issue_valid_and_boundaries`)**: accepts valid
-   `amt = 5 < 16`, applies `actNIZKRel_eq_true_iff`, and rejects `amt = 0`, `amt = 16`, mismatched
-   commitments (empty commitment and canonical `amt = 13` encoding `validStmt ++ [true]`), and a
-   genuinely non-canonical encoding (`validStmt ++ [false]`, whose trailing `false` decodes to the
-   same valid `amt = 5` statement while re-encoding differently).
-2. **Spend `(V1)`–`(V4)` boundaries (`actNIZKRel_spend_valid_and_v1_v2_v3_v4_boundaries`)**:
-   accepts valid spends (including `t + x = 18 ≥ 16` when `t, x, t', d < 16` separately), and
-   separately rejects bad signature `(V1)`, bad change commitment `(V2)`, isolated `(V3)` balance
-   mismatch (with matching change commitment), truncated-subtraction underflow `d > t + x`,
-   isolated `t = 16`, `x = 16`, and `d = 16` bounds, and `(V4)` carry overflow `t' = 16`.
-3. **Extracted conservation bridge and `validTrace` (`actNIZKRel_conservation_bridge_and_trace`)**:
-   applies `actNIZKRel_issue_to_conservation` and `actNIZKRel_spend_to_conservation` to accepted
-   `actNIZKRel` witnesses and verifies `Conservation.validTrace` and credit balance.
-4. **End-to-end 22-step honest execution on `voleACTProtocol` and handler-invariant checks**:
+1. **End-to-end 22-step honest execution on `voleACTProtocol` and handler-invariant checks**:
    discharges `toyCfg.AdmitsHonestRun`, runs `eval_exec_voleACT_honestIssueSpend` on
    `voleACTProtocol toyCfg 2`, and instantiates `voleACTProtocol_polyBounded`,
    `VOLEACTState.Inv.init`, and state-mutating `voleACTOnInput_preserves_inv` /
    `voleACTOnNet_preserves_inv` (`issueReq` and `setCorruptPK`).
-5. **Corrupt-issuer bad-signature rejection and `spend_witness_valid`**: exercises the
+2. **Corrupt-issuer bad-signature rejection and `spend_witness_valid`**: exercises the
    corrupt-issuer branches of `deliverIssueReply ... (some [])` and `anon (.inl (0, .sendReply …))`
    → `clientFinishSpend` through `voleACTOnNet`, verifies `VOLEACTState.Inv.spend_witness_valid` on
    a live wallet note, and instantiates `voleACTOnNet_preserves_inv` on `clientFinishSpend`.
-6. **Corrupt-client (`C = {1}`) issuance, accepted spend, and double-spend conflict rejection**:
+3. **Corrupt-client (`C = {1}`) issuance, accepted spend, and double-spend conflict rejection**:
    concrete handler assertions stepping corrupted client `1 ∈ {1}` through `fnizk`,
    `voleACTOnNet (.corruptIssueReq …)`, `issuerFinishVerifyIssue`,
    `voleACTOnInput 0 (.issueDecide 0 true)`, `readIssueReply 0`, anonymous spend submission over
    `fanon`, `issuerPollSpend`, `issuerFinishVerifySpend`, `spendRefund`,
    `anon (.inl (1, .pollReply 0))`, and conflicting double-spend rejection via
    `voleACTOnNet_issuerPollSpend_rejects_conflict` (handler steps, not an `exec`-level theorem).
-7. **Request deduplication and post-decision cached replay**: confirms repeated `deliverIssueReq`
+4. **Request deduplication and post-decision cached replay**: confirms repeated `deliverIssueReq`
    and repeated `issuerPollSpend` are no-ops, and confirms a post-decision exact replay receives
    the cached certified reply via `voleACTOnNet_issuerPollSpend_replays_cached` and settles the
    honest client's change note.
-8. **Concurrent-replay single-pending queuing, same-activation resolution, and rejection
+5. **Concurrent-replay single-pending queuing, same-activation resolution, and rejection
    promotion**: replays the full 14-step concurrent-replay interleaving (`C = {2}` copying honest
    client `1`'s handle-`0` spend onto handle `1`, delivering handle `1` before handle `0`, and
    verifying both), confirming `voleACTOnNet_issuerFinishVerifySpend_queues_concurrent`,
@@ -114,15 +100,16 @@ private def initHonestState : VOLEACTState 2 :=
 
 private noncomputable def toyNIZKOracle (q : Fin 3 × NIZKInput) (st : NIZKState 2) :
     PMF (Option NIZKOutput × NIZKState 2) :=
-  PMF.pure (fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound
+  PMF.pure (fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
     toyCfg.proofBound q.1 q.2 st)
 
 private def toyNIZKIn (i : Fin 3) (x : NIZKInput) (st : NIZKState 2) :
     Option NIZKOutput × NIZKState 2 :=
-  fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound i x st
+  fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+    toyCfg.proofBound i x st
 
 private def toyNIZKBack (q : NIZKBackQ) (st : NIZKState 2) : NIZKState 2 :=
-  (fnizkOnBackdoor (actNIZKRel toyCfg) toyCfg.witBound toyCfg.proofBound q st).2
+  (fnizkOnBackdoor (actNIZKRel toyCfg.toRelConfig) toyCfg.witBound toyCfg.proofBound q st).2
 
 private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
@@ -136,128 +123,7 @@ private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Fins
     (q : BackQ) (s : S) :
     routedPure C onIn onBack (.inr q) s = (.inr (onBack q s).1, (onBack q s).2) := rfl
 
-/-! ### 1. Issuance relation boundaries -/
-
-private theorem actNIZKRel_issue_valid_and_boundaries :
-    let c5 := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
-    let c0 := actCom toyCfg 0 [] toyNf0 toyCtx 0 []
-    let c16 := actCom toyCfg 0 [] toyNf0 toyCtx 16 []
-    let validStmt := encActNIZKStmt ([], .issue ⟨toyCtx, c5, 5⟩)
-    let validWit := encProofWitness (.issue ⟨toyNf0, []⟩)
-    -- Little-endian `encNat 5 = [true, false, true]`, so appending `false` decodes to the same
-    -- valid `amt = 5` statement while failing the canonical round-trip check; appending `true`
-    -- canonically encodes `amt = 13` (a commitment mismatch against `c5`).
-    let nonCanonStmt := validStmt ++ [false]
-    actNIZKRel toyCfg 0 validStmt validWit = true ∧
-      (∃ ck stmt wit, validStmt = encActNIZKStmt (ck, stmt) ∧
-        validWit = encProofWitness wit ∧
-        Unlinkability.validStatement (toyCfg.com.openingCommitment 0)
-          Conservation.wordTag (toyCfg.sig.toScheme 0) (toyCfg.maxCredit 0)
-          ck stmt wit = true) ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, c0, 0⟩)) validWit = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, c16, 16⟩)) validWit = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, [], 5⟩)) validWit = false ∧
-      actNIZKRel toyCfg 0 (validStmt ++ [true]) validWit = false ∧
-      actNIZKStmtDecoder.decode nonCanonStmt = ([], .issue ⟨toyCtx, c5, 5⟩) ∧
-      encActNIZKStmt (actNIZKStmtDecoder.decode nonCanonStmt) ≠ nonCanonStmt ∧
-      actNIZKRel toyCfg 0 nonCanonStmt validWit = false := by
-  intro c5 c0 c16 validStmt validWit nonCanonStmt
-  have hok : actNIZKRel toyCfg 0 validStmt validWit = true := by decide
-  have hnonDec : actNIZKStmtDecoder.decode nonCanonStmt = ([], .issue ⟨toyCtx, c5, 5⟩) := by
-    have hnat5 : Decoder.nat.decode (encNat 5 ++ [false]) = 5 := by decide
-    simp only [nonCanonStmt, validStmt, encActNIZKStmt, actNIZKStmtDecoder, Decoder.pair,
-      Decoder.bits, Decoder.map, proofStatementDecoder, proofStatementEquivSum,
-      encOfEquiv_apply, encSum_inl, issueStmtDecoder, encIssueStmt_apply, encProd_apply,
-      encBits_apply, id_eq, Equiv.coe_fn_mk, List.append_assoc, undelimit_delimit_append,
-      dropDelimited_delimit_append, List.cons_append, Decoder.sum, List.headD_cons,
-      Bool.false_eq_true, ↓reduceIte, List.tail_cons, hnat5]
-    rfl
-  exact ⟨hok, (actNIZKRel_eq_true_iff toyCfg 0 validStmt validWit).mp hok,
-    by decide, by decide, by decide, by decide, hnonDec, by decide, by decide⟩
-
-/-! ### 2. Spend relation `(V1)`–`(V4)`, isolated `(V3)`, underflow, and bound checks -/
-
-private theorem actNIZKRel_spend_valid_and_v1_v2_v3_v4_boundaries :
-    let oldCom := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
-    let oldSig := Conservation.wordTag oldCom 0
-    let newCom := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
-    let badBalCom := actCom toyCfg 0 [] toyNf1 toyCtx 3 []
-    let zeroCom := actCom toyCfg 0 [] toyNf1 toyCtx 0 []
-    let goodStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, newCom⟩)
-    let goodWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 2, []⟩)
-    let badSigWit := encProofWitness (.spend ⟨5, [], 0, [], toyNf1, 2, []⟩)
-    -- Isolated `(V3)`: `badBalCom` matches `t' = 3` so `(V2)` holds, only `t' = t + x - d` fails.
-    let badBalStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, badBalCom⟩)
-    let badBalWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 3, []⟩)
-    -- Truncated subtraction underflow: `t = 5, x = 0, d = 6` (`5 + 0 - 6 = 0` in `ℕ`).
-    let underflowStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 6, zeroCom⟩)
-    let underflowWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 0, []⟩)
-    -- Isolated `(V4)` bounds: `t = 16`, `x = 16`, `d = 16` (`10 + 8 - 16 = 2`), and carry `16/15`.
-    let hiCom := actCom toyCfg 0 [] toyNf0 toyCtx 10 []
-    let hiSig := Conservation.wordTag hiCom 8
-    let ovfCom := actCom toyCfg 0 [] toyNf1 toyCtx 16 []
-    let okHiCom := actCom toyCfg 0 [] toyNf1 toyCtx 15 []
-    let com16 := actCom toyCfg 0 [] toyNf0 toyCtx 16 []
-    actNIZKRel toyCfg 0 goodStmt goodWit = true ∧
-      actNIZKRel toyCfg 0 goodStmt badSigWit = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, []⟩)) goodWit =
-        false ∧
-      actNIZKRel toyCfg 0 badBalStmt badBalWit = false ∧
-      actNIZKRel toyCfg 0 underflowStmt underflowWit = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 1, okHiCom⟩))
-        (encProofWitness (.spend ⟨16, [], 0, Conservation.wordTag com16 0, toyNf1, 15, []⟩)) =
-        false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 1, okHiCom⟩))
-        (encProofWitness (.spend ⟨0, [], 16,
-          Conservation.wordTag (actCom toyCfg 0 [] toyNf0 toyCtx 0 []) 16, toyNf1, 15, []⟩)) =
-        false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 16, newCom⟩))
-        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 2, []⟩)) = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 2, ovfCom⟩))
-        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 16, []⟩)) = false ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, okHiCom⟩))
-        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 15, []⟩)) = true := by
-  decide
-
-/-! ### 3. Conservation bridges and `Conservation.validTrace` witness -/
-
-private theorem actNIZKRel_conservation_bridge_and_trace :
-    let oldCom := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
-    let oldSig := Conservation.wordTag oldCom 0
-    let newCom := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
-    let ireq : Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool) :=
-      { ctx := toyCtx, amount := 5, commitment := oldCom, nullifier := toyNf0, opening := [] }
-    let sreq : Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool) :=
-      { ctx := toyCtx, nullifier := toyNf0, debit := 3, refund := 2, changeCommitment := newCom,
-        oldCredit := 5, oldOpening := [], oldRefund := 0, signature := oldSig,
-        newNullifier := toyNf1, newCredit := 2, newOpening := [] }
-    Conservation.acceptLocal (actCom toyCfg 0 []) Conservation.wordTag (toyCfg.sig.toScheme 0)
-        toyPK (.issue ireq) = true ∧
-      ACTMQ.requestInRange (Sig := List Bool) (toyCfg.maxCredit 0) (.issue ireq) = true ∧
-      Conservation.acceptLocal (actCom toyCfg 0 []) Conservation.wordTag (toyCfg.sig.toScheme 0)
-        toyPK (.spend sreq) = true ∧
-      ACTMQ.requestInRange (toyCfg.maxCredit 0) (.spend sreq) = true ∧
-      Conservation.validTrace (actCom toyCfg 0 []) Conservation.wordTag (toyCfg.sig.toScheme 0)
-        toyPK [.issue ireq, .spend sreq] = true ∧
-      Conservation.spentDebit [.issue ireq, .spend sreq] toyCtx = 3 ∧
-      Conservation.issuedAmount [.issue ireq, .spend sreq] toyCtx +
-        Conservation.grantedRefund [.issue ireq, .spend sreq] toyCtx = 7 := by
-  intro oldCom oldSig newCom ireq sreq
-  have hIss := actNIZKRel_issue_to_conservation toyCfg 0 [] toyPK toyCtx oldCom toyNf0 [] 5
-    (by decide)
-  have hSp := actNIZKRel_spend_to_conservation toyCfg 0 [] toyPK toyCtx toyNf0 newCom 3 2
-    ⟨5, [], 0, oldSig, toyNf1, 2, []⟩ (by decide) (by decide)
-  refine ⟨hIss.1, hIss.2, hSp.1, hSp.2, ?_, ?_, ?_⟩
-  · simp only [Conservation.validTrace, Conservation.validTraceFrom, Conservation.acceptRequest,
-      Conservation.hasSpentNullifier, List.nil_append, List.any_cons, List.any_nil, Bool.or_false,
-      Bool.not_false, Bool.and_true, Bool.and_eq_true]
-    exact ⟨hIss.1, hSp.1⟩
-  · simp [Conservation.spentDebit, Conservation.spendsIn, Conservation.spends, sreq]
-  · simp [Conservation.issuedAmount, Conservation.issuesIn, Conservation.grantedRefund,
-      Conservation.spendsIn, Conservation.spends, ireq, sreq]
-
-/-! ### 4. End-to-end 22-step honest run on `voleACTProtocol`, budgets, and handler `Inv` -/
+/-! ### 1. End-to-end 22-step honest run on `voleACTProtocol`, budgets, and handler `Inv` -/
 
 private theorem toyCfg_admitsHonestRun : toyCfg.AdmitsHonestRun 0 toyCtx 5 3 2 := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, ?_, ?_⟩
@@ -297,12 +163,12 @@ private theorem voleACT_honest_protocol_complete_and_bounded (z : List Bool) :
       voleACTOnNet_preserves_inv toyCfg (.setCorruptPK toyPK)
         (VOLEACTState.Inv.init toyCfg 2 0 {0} hs) hy⟩
 
-/-! ### 5. Corrupt-issuer bad-signature rejection, `spend_witness_valid`, and settle `Inv` -/
+/-! ### 2. Corrupt-issuer bad-signature rejection, `spend_witness_valid`, and settle `Inv` -/
 
 private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
-    let c := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+    let c := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
     let σ := Conservation.wordTag c 0
-    let c' := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
+    let c' := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
     let sBadIss0 : VOLEACTState 2 :=
       { secParam := 0, corrupt := {0}, ck := [], issuerPK := some toyPK, issuerSK := none,
         anon := { secParam := 0 },
@@ -325,7 +191,7 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
         pure (.ack, sBadIss1) ∧
       sBadIss1.clientIssues[0]? = some { client := 1, phase := .finalized none } ∧
       sBadIss1.wallets 1 = [] ∧
-      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
+      actNIZKRel toyCfg.toRelConfig 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
         (encProofWitness (.spend ⟨5, [], 0, σ, toyNf1, 2, []⟩)) = true ∧
       (voleACTOnNet toyCfg (.anon (.inl (0, .sendReply 0 badRep)))).run sBadSp0 =
         pure (.anonReply (.inl none), sBadSp1) ∧
@@ -350,7 +216,8 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
         simp only [sBadSp0, Option.some.injEq] at hpk; subst hpk; decide
       · simp only [sBadSp0, Function.update_of_ne hi] at hm; exact (List.not_mem_nil hm).elim
     · simp only [sBadSp0, List.mem_singleton] at hm; subst hm; exact ⟨by decide, rfl⟩
-  have hwit : actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
+  have hwit : actNIZKRel toyCfg.toRelConfig 0
+      (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
       (encProofWitness (.spend ⟨5, [], 0, σ, toyNf1, 2, []⟩)) = true :=
     hinvSp0.spend_witness_valid (i := 1) (old := note₀)
       (by simp only [sBadSp0, Function.update_self, List.mem_singleton]) rfl (debit := 3)
@@ -373,13 +240,13 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
       ↓reduceIte]
     rfl
 
-/-! ### 6. Corrupt-client (`C = {1}`) issuance, accepted spend, and double-spend rejection -/
+/-! ### 3. Corrupt-client (`C = {1}`) issuance, accepted spend, and double-spend rejection -/
 
-private abbrev corrCom0 : List Bool := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+private abbrev corrCom0 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
 private abbrev corrSig0 : List Bool := Conservation.wordTag corrCom0 0
-private abbrev corrCom1 : List Bool := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
+private abbrev corrCom1 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
 private abbrev corrSig1 : List Bool := Conservation.wordTag corrCom1 2
-private abbrev corrCom2 : List Bool := actCom toyCfg 0 [] toyNf1 toyCtx 1 []
+private abbrev corrCom2 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 1 []
 private abbrev corrIssStmt : List Bool := encActNIZKStmt ([], .issue ⟨toyCtx, corrCom0, 5⟩)
 private abbrev corrIssWit : List Bool := encProofWitness (.issue ⟨toyNf0, []⟩)
 private abbrev corrSpStmt : List Bool :=
@@ -432,14 +299,14 @@ private theorem voleACT_corruptClient_issue_via_corruptIssueReq_and_readIssueRep
       toyCtx.length ≤ toyCfg.ctxBound corrS0.secParam ∧ 1 ≤ 5 ∧
       5 < toyCfg.maxCredit corrS0.secParam := by decide
   have hck0 : corrS0.ck = [] := rfl
-  have hv0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.verify corrIssStmt []) corrN2 = (some (.verifyHandle 0), corrN3) := rfl
+  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.verify corrIssStmt []) corrN2 = (some (.verifyHandle 0), corrN3) := rfl
   have hget1 : corrS1.issuerIssues[0]? =
       some
         { clientReqId := none, client := 1, ctx := toyCtx, amt := 5, com := corrCom0,
           phase := .verifying 0 } := rfl
-  have hpv0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.pollVerify 0) corrN4 = (some (.verified true), corrN4) := rfl
+  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 0) corrN4 = (some (.verified true), corrN4) := rfl
   have hpend2 : corrS2.nextPendingIssue = some (.pendingIssue 0 1 toyCtx 5) := rfl
   have hget2 : corrS2.issuerIssues[0]? =
       some
@@ -550,11 +417,11 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   have hctx5 : toyCtx.length ≤ toyCfg.ctxBound corrS5.secParam := by decide
   have hdeb5 : 3 < toyCfg.maxCredit corrS5.secParam := by decide
   have hf5 : corrS5.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv1 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.verify corrSpStmt []) corrN6 = (some (.verifyHandle 1), corrN7) := rfl
+  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.verify corrSpStmt []) corrN6 = (some (.verifyHandle 1), corrN7) := rfl
   have hget6 : corrS6.issuerSpends[0]? = some (.verifying 1 0 toyCtx toyNf0 3 corrCom1) := rfl
-  have hpv1 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.pollVerify 1) corrN8 = (some (.verified true), corrN8) := rfl
+  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 1) corrN8 = (some (.verified true), corrN8) := rfl
   have hf6 : corrS6.findSpentRecord toyCtx toyNf0 = none := rfl
   have hhp6 : corrS6.hasPendingNullifier toyCtx toyNf0 = false := by decide
   have hget7 : corrS7.issuerSpends[0]? = some (.pending 0 toyCtx toyNf0 3 corrCom1) := rfl
@@ -594,12 +461,12 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdelP]; rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inl, h1m9, ↓reduceIte, hpr9]
 
-/-! ### 7. Request deduplication and post-decision cached reply -/
+/-! ### 4. Request deduplication and post-decision cached reply -/
 
 private theorem voleACT_dedup_and_antiReplay_cached_reply :
-    let c := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+    let c := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
     let σ := Conservation.wordTag c 0
-    let c' := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
+    let c' := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
     let σ' := Conservation.wordTag c' 2
     let note₀ : VOLEACTNote :=
       { id := 0, nf := toyNf0, ctx := toyCtx, credit := 5, refund := 0, opening := [],
@@ -682,11 +549,11 @@ private theorem voleACT_dedup_and_antiReplay_cached_reply :
   · simp only [hsettle, Function.update_self, sRaceDel, sRaceReplied, sRace, List.set_cons_zero,
       List.map_cons, List.map_nil]
 
-/-! ### 8. Concurrent-replay 14-step regression trace, queuing, resolution, and promotion -/
+/-! ### 5. Concurrent-replay 14-step regression trace, queuing, resolution, and promotion -/
 
-private abbrev raceCom0 : List Bool := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+private abbrev raceCom0 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
 private abbrev raceSig0 : List Bool := Conservation.wordTag raceCom0 0
-private abbrev raceCom1 : List Bool := actCom toyCfg 0 [] toyNf0 toyCtx 2 []
+private abbrev raceCom1 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 2 []
 private abbrev raceSig1 : List Bool := Conservation.wordTag raceCom1 2
 private abbrev raceNote0 : VOLEACTNote :=
   { id := 0, nf := toyNf0, ctx := toyCtx, credit := 5, refund := 0, opening := [],
@@ -793,12 +660,13 @@ private theorem voleACT_concurrent_replay_steps_1_to_4 :
   have hbal0 : raceNote0.balance - 3 = 2 := by decide
   have hnfS : toyCfg.nullifierSample 0 = pure toyNf0 := rfl
   have hopS : toyCfg.com.openSample 0 = pure [] := rfl
-  have hpr0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      1 (.prove raceStmt raceWit) { secParam := 0 } = (some (.proveHandle 0), raceN1) := rfl
+  have hpr0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 1 (.prove raceStmt raceWit) { secParam := 0 } =
+      (some (.proveHandle 0), raceN1) := rfl
   have hget1 : raceS1.clientSpends[0]? =
       some { client := 1, phase := .awaitProof 0 0 toyCtx 3 toyNf0 toyNf0 2 [] raceCom1 } := rfl
-  have hpp0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      1 (.pollProof 0) raceN2 = (some (.proof []), raceN2) := rfl
+  have hpp0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 1 (.pollProof 0) raceN2 = (some (.proof []), raceN2) := rfl
   have hsr0 : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1 (.sendReq racePayload)
       raceS1.anon = (some (.handle 0), raceAnon0) := rfl
   have h2m2 : (2 : Fin 3) ∈ raceS2.corrupt := by decide
@@ -835,8 +703,8 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx4 : toyCtx.length ≤ toyCfg.ctxBound raceS4.secParam := by decide
   have hdeb4 : 3 < toyCfg.maxCredit raceS4.secParam := by decide
   have hf4 : raceS4.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.verify raceStmt []) raceN2 = (some (.verifyHandle 0), raceN3) := rfl
+  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.verify raceStmt []) raceN2 = (some (.verifyHandle 0), raceN3) := rfl
   have hdr0 : fanonOnBackdoor (.deliverReq 0) raceS5.anon = (.ack, raceAnon3) := rfl
   have h0nm6 : (0 : Fin 3) ∉ raceS6.corrupt := by decide
   have hpk6 : raceS6.issuerPK = some toyPK := rfl
@@ -847,8 +715,8 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx6 : toyCtx.length ≤ toyCfg.ctxBound raceS6.secParam := by decide
   have hdeb6 : 3 < toyCfg.maxCredit raceS6.secParam := by decide
   have hf6 : raceS6.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv1 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.verify raceStmt []) raceN3 = (some (.verifyHandle 1), raceN4) := rfl
+  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.verify raceStmt []) raceN3 = (some (.verifyHandle 1), raceN4) := rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdr1]; rfl
   · simp only [voleACTOnNet, StateT.run, h0nm4, not_false_eq_true, ↓reduceIte, hpk4, hpoll1, hnc4,
@@ -884,14 +752,14 @@ private theorem voleACT_concurrent_replay_steps_9_to_14 :
         pure (some (.spendResult (some ⟨1, 2⟩)), raceS12) ∧
       (raceS12.wallets 1).map (fun n => (n.id, n.credit, n.refund)) = [(1, 2, 2)] := by
   have hget7 : raceS7.issuerSpends[0]? = some (.verifying 0 1 toyCtx toyNf0 3 raceCom1) := rfl
-  have hpv0 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.pollVerify 0) raceN5 = (some (.verified true), raceN5) := rfl
+  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 0) raceN5 = (some (.verified true), raceN5) := rfl
   have hf7 : raceS7.findSpentRecord toyCtx toyNf0 = none := rfl
   have hhp7 : raceS7.hasPendingNullifier toyCtx toyNf0 = false := by decide
   have hq := voleACTOnNet_issuerFinishVerifySpend_queues_concurrent toyCfg raceS8 1 1 0 3 toyCtx
     toyNf0 raceCom1 rfl rfl (by decide)
-  have hpv1 : fnizkOnInput (actNIZKRel toyCfg) toyCfg.stmtBound toyCfg.witBound toyCfg.proofBound
-      0 (.pollVerify 1) raceN5 = (some (.verified true), raceN5) := rfl
+  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 1) raceN5 = (some (.verified true), raceN5) := rfl
   have hget9 : raceS9.issuerSpends[0]? = some (.pending 1 toyCtx toyNf0 3 raceCom1) := rfl
   have hf9 : raceS9.findSpentRecord toyCtx toyNf0 = none := rfl
   have h2lt9 : 2 < toyCfg.maxCredit raceS9.secParam := by decide

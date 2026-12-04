@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Relation
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Probability.PMF.Bind
 
@@ -149,6 +152,18 @@ environment restriction) before any UC emulation claim can hold:
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTConfig`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTConfig.toRelConfig`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.actAnonReqDom`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.actAnonRepDom`: protocol instantiation bundle (extending
+  `VOLEACTRelConfig` with nullifier sampling and length bounds) and `fanon` domains.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.IssueReqWire`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.SpendReqWire`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.encSpendReqWire`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.spendReqWireDecoder`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.encSpendRepWire`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.spendRepWireDecoder`: canonical issuance and anonymous spend
+  wire records and codecs.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTNote`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.SpentRecord`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.findVOLEACTNoteIdx`,
@@ -218,6 +233,97 @@ namespace Cslib.Crypto.Protocols.UC.VOLEACT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Unlinkability
+open Turing.MultiTapeTM
+
+/-! ### Protocol configuration and canonical wire codecs -/
+
+/-- Configuration bundle for the VOLE-ACT protocol machine over embedded `fanon` and composed
+`fnizk`. -/
+structure VOLEACTConfig : Type where
+  /-- Deterministic-evaluation word opening commitment (`Com(nf, ctx, t, r)`). -/
+  com : WordOpeningCommitment
+  /-- Issuer certification signature scheme (`S.keyGen`, `S.sign`, `S.verify`). -/
+  sig : WordSignatureScheme
+  /-- Client fresh nullifier sampler at security parameter `κ`. -/
+  nullifierSample : ℕ → ProbComp (List Bool)
+  /-- Strict `(V4)` credit, debit, and refund upper bound `< maxCredit κ`. -/
+  maxCredit : ℕ → ℕ
+  /-- Maximum application context length `≤ ctxBound κ`. -/
+  ctxBound : ℕ → ℕ
+  /-- Maximum `fnizk` statement word length. -/
+  stmtBound : ℕ → ℕ
+  /-- Maximum `fnizk` witness word length. -/
+  witBound : ℕ → ℕ
+  /-- Maximum `fnizk` proof word length. -/
+  proofBound : ℕ → ℕ
+  /-- Maximum `fanon` anonymous spend request payload length. -/
+  anonReqBound : ℕ → ℕ
+  /-- Maximum `fanon` anonymous spend reply payload length. -/
+  anonRepBound : ℕ → ℕ
+
+/-- Project `VOLEACTConfig` to the underlying `VOLEACTRelConfig` used by `actCom` and
+`actNIZKRel`. -/
+@[expose] def VOLEACTConfig.toRelConfig (cfg : VOLEACTConfig) : VOLEACTRelConfig :=
+  { com := cfg.com, sig := cfg.sig, maxCredit := cfg.maxCredit }
+
+/-- Request domain predicate for `fanon`: payload bit-length at most `cfg.anonReqBound κ`. -/
+@[expose] def actAnonReqDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
+  decide (w.length ≤ cfg.anonReqBound κ)
+
+/-- Reply domain predicate for `fanon`: payload bit-length at most `cfg.anonRepBound κ`. -/
+@[expose] def actAnonRepDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
+  decide (w.length ≤ cfg.anonRepBound κ)
+
+/-- Named issuance request wire payload transmitted from client `i ≠ 0` to issuer `0`. -/
+structure IssueReqWire (n : ℕ) : Type where
+  /-- Requesting client index (`client ≠ 0`). -/
+  client : Fin (n + 1)
+  /-- Application context `ctx`. -/
+  ctx : List Bool
+  /-- Positive credit amount `amt`. -/
+  amt : ℕ
+  /-- Client commitment `com`. -/
+  com : List Bool
+  /-- `fnizk` issuance proof `π`. -/
+  proof : List Bool
+  deriving DecidableEq, Repr
+
+/-- Client-identity-free anonymous spend request payload transmitted over `fanon`. -/
+structure SpendReqWire : Type where
+  /-- Application context `ctx`. -/
+  ctx : List Bool
+  /-- Revealed nullifier `nf` of the spent token. -/
+  nf : List Bool
+  /-- Public debit amount `d`. -/
+  debit : ℕ
+  /-- Commitment `c'` to the fresh change token. -/
+  changeCom : List Bool
+  /-- `fnizk` spend proof `π`. -/
+  proof : List Bool
+  deriving DecidableEq, Repr
+
+/-- Binary wire encoding of `SpendReqWire`. -/
+enc_structure encSpendReqWire : SpendReqWire where
+  ctx : encBits, nf : encBits, debit : encNat, changeCom : encBits, proof : encBits
+
+/-- Total decoder for `encSpendReqWire`. -/
+@[expose] def spendReqWireDecoder : Decoder encSpendReqWire :=
+  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat
+      (Decoder.pair Decoder.bits Decoder.bits)))).map
+    (fun (ctx, nf, debit, changeCom, proof) => ⟨ctx, nf, debit, changeCom, proof⟩)
+    (fun w => (w.ctx, w.nf, w.debit, w.changeCom, w.proof))
+    (fun _ => rfl)
+    (fun (ctx, nf, debit, changeCom, proof) =>
+      (encSpendReqWire_apply ⟨ctx, nf, debit, changeCom, proof⟩).symm)
+
+/-- Binary wire encoding of an anonymous spend reply (`none` = rejected, `some (refund, sig)` =
+accepted with issuer refund and certification signature). -/
+abbrev encSpendRepWire : Option (ℕ × List Bool) ↪ List Bool :=
+  encSilentOption (encProd encNat encBits)
+
+/-- Total decoder for `encSpendRepWire`. -/
+@[expose] def spendRepWireDecoder : Decoder encSpendRepWire :=
+  Decoder.option (Decoder.pair Decoder.nat Decoder.bits)
 
 /-! ### Client wallet notes, issuer replay-safe ledger, and phase records -/
 
@@ -237,7 +343,7 @@ structure VOLEACTNote : Type where
   refund : ℕ
   /-- Commitment opening randomness `r`. -/
   opening : List Bool
-  /-- Commitment `c = actCom cfg κ ck nf ctx credit opening`. -/
+  /-- Commitment `c = actCom cfg.toRelConfig κ ck nf ctx credit opening`. -/
   com : List Bool
   /-- Issuer signature `σ` certifying `Conservation.wordTag com refund`. -/
   sig : List Bool
@@ -592,7 +698,7 @@ issuer `0 ∉ C` samples `(pk, sk) ← cfg.sig.keyGen κ`. -/
           decide (1 ≤ amt ∧ amt < cfg.maxCredit s.secParam) then do
         let nf ← ProbOracleComp.sample (cfg.nullifierSample s.secParam)
         let r ← ProbOracleComp.sample (cfg.com.openSample s.secParam)
-        let c := actCom cfg s.secParam s.ck nf ctx amt r
+        let c := actCom cfg.toRelConfig s.secParam s.ck nf ctx amt r
         let stmtW := encActNIZKStmt (s.ck, .issue ⟨ctx, c, amt⟩)
         let witW := encProofWitness (.issue ⟨nf, r⟩)
         let out ← ProbOracleComp.query (spec := partySpec (n + 1) NIZKInput NIZKOutput)
@@ -618,7 +724,7 @@ issuer `0 ∉ C` samples `(pk, sk) ← cfg.sig.keyGen κ`. -/
             let nf' ← ProbOracleComp.sample (cfg.nullifierSample s.secParam)
             let r' ← ProbOracleComp.sample (cfg.com.openSample s.secParam)
             let t' := old.balance - debit
-            let c' := actCom cfg s.secParam s.ck nf' ctx t' r'
+            let c' := actCom cfg.toRelConfig s.secParam s.ck nf' ctx t' r'
             let stmtW := encActNIZKStmt (s.ck, .spend ⟨pk, ctx, old.nf, debit, c'⟩)
             let witW := encProofWitness
               (.spend ⟨old.credit, old.opening, old.refund, old.sig, nf', t', r'⟩)
@@ -901,7 +1007,7 @@ subroutine call and zero private coin draws. -/
 @[expose] def voleACTProtocol (cfg : VOLEACTConfig) (n : ℕ) :
     Protocol (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) :=
   compose (voleACTHybrid cfg n)
-    (fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound cfg.proofBound).toProtocol
+    (fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound cfg.proofBound).toProtocol
 
 /-! ### Polynomial call budgets -/
 
@@ -1090,7 +1196,7 @@ theorem voleACTProtocol_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (voleACTProtocol cfg n).PolyBounded (pCom + pOpen + pSigKey + pSign + pNf + 2) := by
   have h := compose_polyBounded
     (voleACTHybrid_polyBounded cfg n hcomKey hopen hsigKey hsign hnull)
-    (fnizk_polyBounded n (actNIZKRel cfg) cfg.stmtBound cfg.witBound cfg.proofBound)
+    (fnizk_polyBounded n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound cfg.proofBound)
   have hpoly : ((pCom + pOpen + pSigKey + pSign + pNf + 1) + 1) * ((0 : Polynomial ℕ) + 1) + 0 =
       pCom + pOpen + pSigKey + pSign + pNf + 2 := by
     ring
@@ -1106,7 +1212,7 @@ structure VOLEACTState.Inv (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) 
   /-- Every live wallet note satisfies `(V4)` bounds, valid commitment, and valid signature. -/
   wallet_ok : ∀ i, ∀ note ∈ s.wallets i,
     note.credit < cfg.maxCredit s.secParam ∧ note.refund < cfg.maxCredit s.secParam ∧
-      actCom cfg s.secParam s.ck note.nf note.ctx note.credit note.opening = note.com ∧
+      actCom cfg.toRelConfig s.secParam s.ck note.nf note.ctx note.credit note.opening = note.com ∧
       ∀ pk, s.issuerPK = some pk →
         cfg.sig.verify pk (Conservation.wordTag note.com note.refund) note.sig = true
   /-- Pending client issuance entries hold positive `< maxCredit` amounts and valid openings. -/
@@ -1114,21 +1220,23 @@ structure VOLEACTState.Inv (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) 
     match e.phase with
     | .awaitProof _ ctx amt nf opening com =>
       1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-        actCom cfg s.secParam s.ck nf ctx amt opening = com
+        actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
     | .sentWire ctx amt nf opening com _ =>
       1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-        actCom cfg s.secParam s.ck nf ctx amt opening = com
+        actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
     | .deliveredWire ctx amt nf opening com =>
       1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-        actCom cfg s.secParam s.ck nf ctx amt opening = com
+        actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
     | .finalized _ => True
   /-- Pending client spend entries hold `< maxCredit` change credit and valid change openings. -/
   clientSpends_ok : ∀ e ∈ s.clientSpends,
     match e.phase with
     | .awaitProof _ _ ctx _ _ newNf newC newO newCom =>
-      newC < cfg.maxCredit s.secParam ∧ actCom cfg s.secParam s.ck newNf ctx newC newO = newCom
+      newC < cfg.maxCredit s.secParam ∧
+        actCom cfg.toRelConfig s.secParam s.ck newNf ctx newC newO = newCom
     | .awaitReply _ _ ctx _ newNf newC newO newCom =>
-      newC < cfg.maxCredit s.secParam ∧ actCom cfg s.secParam s.ck newNf ctx newC newO = newCom
+      newC < cfg.maxCredit s.secParam ∧
+        actCom cfg.toRelConfig s.secParam s.ck newNf ctx newC newO = newCom
     | .finalized _ => True
   /-- Wallets remain empty while no issuer public key is installed. -/
   pk_none_empty : s.issuerPK = none → ∀ i, s.wallets i = []
@@ -1169,7 +1277,7 @@ private theorem inv_settleClientIssue {cfg : VOLEACTConfig} {n : ℕ}
     {s : VOLEACTState n} (hinv : s.Inv cfg) (reqId : ℕ) (client : Fin (n + 1))
     (ctx : List Bool) (amt : ℕ) (nf opening com : List Bool) (sig? : Option (List Bool))
     (hamt : amt < cfg.maxCredit s.secParam)
-    (hcom : actCom cfg s.secParam s.ck nf ctx amt opening = com) :
+    (hcom : actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com) :
     (settleClientIssue cfg s reqId client ctx amt nf opening com sig?).Inv cfg := by
   dsimp only [VOLEACT.settleClientIssue]
   have hfin : ({ s with
@@ -1207,7 +1315,7 @@ private theorem inv_settleClientSpend {cfg : VOLEACTConfig} {n : ℕ}
     {s : VOLEACTState n} (hinv : s.Inv cfg) (sid : ℕ) (client : Fin (n + 1)) (noteId : ℕ)
     (ctx newNf : List Bool) (newC : ℕ) (newO newCom : List Bool) (rep? : Option (ℕ × List Bool))
     (hc : newC < cfg.maxCredit s.secParam)
-    (hcom : actCom cfg s.secParam s.ck newNf ctx newC newO = newCom) :
+    (hcom : actCom cfg.toRelConfig s.secParam s.ck newNf ctx newC newO = newCom) :
     (settleClientSpend cfg s sid client noteId ctx newNf newC newO newCom rep?).Inv cfg := by
   dsimp only [VOLEACT.settleClientSpend]
   have hfin : ({ s with
@@ -1399,13 +1507,13 @@ private theorem inv_update_clientIssues_at {cfg : VOLEACTConfig} {n : ℕ} {s : 
     (heNew : match eNew.phase with
       | .awaitProof _ ctx amt nf opening com =>
         1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-          actCom cfg s.secParam s.ck nf ctx amt opening = com
+          actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
       | .sentWire ctx amt nf opening com _ =>
         1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-          actCom cfg s.secParam s.ck nf ctx amt opening = com
+          actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
       | .deliveredWire ctx amt nf opening com =>
         1 ≤ amt ∧ amt < cfg.maxCredit s.secParam ∧
-          actCom cfg s.secParam s.ck nf ctx amt opening = com
+          actCom cfg.toRelConfig s.secParam s.ck nf ctx amt opening = com
       | .finalized _ => True)
     (iss' : List (IssuerIssueEntry n)) :
     ({ s with clientIssues := s.clientIssues.set reqId eNew, issuerIssues := iss' }).Inv cfg :=
@@ -1721,8 +1829,9 @@ theorem VOLEACTState.Inv.spend_witness_valid {cfg : VOLEACTConfig} {n : ℕ} {s 
     (hcan : old.canSpend (cfg.maxCredit s.secParam) debit = true)
     (nf' r' : List Bool) :
     let t' := old.balance - debit
-    let c' := actCom cfg s.secParam s.ck nf' old.ctx t' r'
-    actNIZKRel cfg s.secParam (encActNIZKStmt (s.ck, .spend ⟨pk, old.ctx, old.nf, debit, c'⟩))
+    let c' := actCom cfg.toRelConfig s.secParam s.ck nf' old.ctx t' r'
+    actNIZKRel cfg.toRelConfig s.secParam
+      (encActNIZKStmt (s.ck, .spend ⟨pk, old.ctx, old.nf, debit, c'⟩))
       (encProofWitness (.spend ⟨old.credit, old.opening, old.refund, old.sig, nf', t', r'⟩)) =
         true := by
   obtain ⟨hcred, href, hcom, hsig⟩ := hinv.wallet_ok i old hold
@@ -1889,7 +1998,7 @@ structure VOLEACTConfig.AdmitsHonestRun (cfg : VOLEACTConfig) (κ : ℕ) (ctx : 
   issue_bounds : ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
     ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
     ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
-      let c := actCom cfg κ ck nf ctx amt r
+      let c := actCom cfg.toRelConfig κ ck nf ctx amt r
       (encActNIZKStmt (ck, .issue ⟨ctx, c, amt⟩)).length ≤ cfg.stmtBound κ ∧
         (encProofWitness (.issue ⟨nf, r⟩)).length ≤ cfg.witBound κ
   spend_bounds : ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
@@ -1897,10 +2006,10 @@ structure VOLEACTConfig.AdmitsHonestRun (cfg : VOLEACTConfig) (κ : ℕ) (ctx : 
     ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
     ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
     ∀ σ ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag
-        (actCom cfg κ ck nf ctx amt r) 0))).support,
+        (actCom cfg.toRelConfig κ ck nf ctx amt r) 0))).support,
     ∀ nf' ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
     ∀ r' ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
-      let c' := actCom cfg κ ck nf' ctx (amt - debit) r'
+      let c' := actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'
       (encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit, c'⟩)).length ≤ cfg.stmtBound κ ∧
         (encProofWitness (.spend ⟨amt, r, 0, σ, nf', amt - debit, r'⟩)).length ≤ cfg.witBound κ ∧
         (encSpendReqWire ⟨ctx, nf, debit, c', []⟩).length ≤ cfg.anonReqBound κ ∧
@@ -1973,7 +2082,7 @@ private noncomputable def evalFnizkProg {α : Type} (cfg : VOLEACTConfig) (n κ 
     (p : ProbOracleComp (partySpec (n + 1) NIZKInput NIZKOutput) α) (stN : NIZKState n) :
     PMF (α × NIZKState n) :=
   Machine.closeEval
-    ((corruptRouter ∅ ((fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound
+    ((corruptRouter ∅ ((fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol κ ∅)).runFrom (liftParty p) stN)
 
 private theorem evalFnizkProg_pure {α : Type} (cfg : VOLEACTConfig) (n κ : ℕ) (a : α)
@@ -2006,8 +2115,8 @@ private theorem evalFnizkProg_query (cfg : VOLEACTConfig) (n κ : ℕ) (i : Fin 
     (x : NIZKInput) (stN : NIZKState n) :
     evalFnizkProg cfg n κ
       (ProbOracleComp.query (spec := partySpec (n + 1) NIZKInput NIZKOutput) (i, x)) stN =
-      PMF.pure
-        (fnizkOnInput (actNIZKRel cfg) cfg.stmtBound cfg.witBound cfg.proofBound i x stN) := by
+      PMF.pure (fnizkOnInput (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound
+        cfg.proofBound i x stN) := by
   unfold evalFnizkProg
   rw [liftParty_query, queryParty]
   erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty i)]
@@ -2037,9 +2146,9 @@ private theorem voleACTExecOracle_party (cfg : VOLEACTConfig) (n κ : ℕ) (i : 
       (voleACTOnInput cfg i x).run stP := by
     dsimp only [voleACTHybrid, StateT.run]; simp only [hsec, ↓reduceIte]
   refine (Machine.closeEval_comp_handle (hybridWrap (voleACTHybrid cfg n κ ∅))
-    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound
+    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol κ ∅)) (.inl (i, x)) stP stN).trans ?_
-  change PMF.map _ (Machine.closeEval ((corruptRouter ∅ ((fnizk n (actNIZKRel cfg)
+  change PMF.map _ (Machine.closeEval ((corruptRouter ∅ ((fnizk n (actNIZKRel cfg.toRelConfig)
     cfg.stmtBound cfg.witBound cfg.proofBound).toProtocol κ ∅)).runFrom
     (liftParty (((voleACTHybrid cfg n κ ∅).handle (.inl (i, x))).run stP)) stN)) = _
   rw [hhandle]
@@ -2057,7 +2166,7 @@ private theorem voleACTExecOracle_net (cfg : VOLEACTConfig) (n κ : ℕ) (q : AC
     dsimp only [voleACTHybrid, StateT.run]; simp only [hsec, ↓reduceIte]
   erw [StateT.run_map, Machine.closeEval_map]
   change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound
+    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol κ ∅)).runFrom
       (liftParty ((Sum.inl <$> (voleACTHybrid cfg n κ ∅).handle (.inr q)).run stP)) stN)) = _
   erw [StateT.run_map, hhandle, liftParty_map, Machine.runFrom_map,
@@ -2067,20 +2176,20 @@ private theorem voleACTExecOracle_net (cfg : VOLEACTConfig) (n κ : ℕ) (q : AC
 private theorem voleACTExecOracle_fnizk (cfg : VOLEACTConfig) (n κ : ℕ) (bq : NIZKBackQ)
     (stP : VOLEACTState n) (stN : NIZKState n) :
     voleACTExecOracle cfg n κ (.inr (.inr (.inr (.inr bq)))) (stP, stN) =
-      let res := fnizkOnBackdoor (actNIZKRel cfg) cfg.witBound cfg.proofBound bq stN
+      let res := fnizkOnBackdoor (actNIZKRel cfg.toRelConfig) cfg.witBound cfg.proofBound bq stN
       PMF.pure (.inr (.inr (.inr res.1)), (stP, res.2)) := by
   dsimp only [voleACTExecOracle]
   rw [corruptRouter_handle_inr_inr]
   erw [StateT.run_map, Machine.closeEval_map]
   change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound
+    (corruptRouter ∅ ((fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol κ ∅)).runFrom
       ((fun r => (Sum.inr r, stP)) <$>
         Machine.liftRightProgram (partySpec (n + 1) NIZKInput NIZKOutput)
           (queryNet (.inr bq))) stN)) = _
   erw [Machine.closeEval_map, Machine.runFrom_map, Machine.closeEval_map]
   have h := closeEval_ideal_queryNet_inr
-    (fnizk n (actNIZKRel cfg) cfg.stmtBound cfg.witBound cfg.proofBound) κ ∅ bq stN
+    (fnizk n (actNIZKRel cfg.toRelConfig) cfg.stmtBound cfg.witBound cfg.proofBound) κ ∅ bq stN
   simp only [fnizk, StateT.run, ProbComp.eval_pure, PMF.pure_map] at h ⊢
   rw [h]
   simp only [PMF.pure_map]
@@ -2115,7 +2224,7 @@ private theorem runWith_bind_fnizk {α : Type} (cfg : VOLEACTConfig) (n κ : ℕ
     (stP : VOLEACTState n) (stN : NIZKState n) :
     ProbOracleComp.runWith (voleACTExecOracle cfg n κ) (queryAdv (.inr (.inr (.inr bq))) >>= k)
         (stP, stN) =
-      let res := fnizkOnBackdoor (actNIZKRel cfg) cfg.witBound cfg.proofBound bq stN
+      let res := fnizkOnBackdoor (actNIZKRel cfg.toRelConfig) cfg.witBound cfg.proofBound bq stN
       ProbOracleComp.runWith (voleACTExecOracle cfg n κ) (k (.inr (.inr (.inr res.1))))
         (stP, res.2) := by
   rw [ProbOracleComp.runWith_bind, queryAdv, ProbOracleComp.runWith_query,
@@ -2128,10 +2237,10 @@ private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Fins
 
 private theorem runWith_honestIssue_mid {α : Type} (cfg : VOLEACTConfig) (n κ : ℕ)
     (client : Fin (n + 1)) (ctx : List Bool) (amt : ℕ) (ck pk sk nf r : List Bool)
-    (hstmt : (encActNIZKStmt (ck, .issue ⟨ctx, actCom cfg κ ck nf ctx amt r, amt⟩)).length ≤
-      cfg.stmtBound κ)
+    (hstmt : (encActNIZKStmt (ck,
+      .issue ⟨ctx, actCom cfg.toRelConfig κ ck nf ctx amt r, amt⟩)).length ≤ cfg.stmtBound κ)
     (k : Option (ACTOutput n) → ProbOracleComp (VOLEACTExecSpec n) α) :
-    let c := actCom cfg κ ck nf ctx amt r
+    let c := actCom cfg.toRelConfig κ ck nf ctx amt r
     let stmtW := encActNIZKStmt (ck, .issue ⟨ctx, c, amt⟩)
     let st₀ : VOLEACTState n :=
       { secParam := κ, corrupt := ∅, ck, issuerPK := some pk, issuerSK := some sk,
@@ -2193,9 +2302,10 @@ private theorem runWith_honestIssue_mid {α : Type} (cfg : VOLEACTConfig) (n κ 
 private theorem runWith_honestIssuePhase_postDecide (cfg : VOLEACTConfig) (n κ : ℕ)
     (client : Fin (n + 1)) (hclient : client ≠ 0) (ctx : List Bool) (amt : ℕ)
     (ck pk sk nf r σ : List Bool)
-    (hver : cfg.sig.verify pk (Conservation.wordTag (actCom cfg κ ck nf ctx amt r) 0) σ = true)
+    (hver : cfg.sig.verify pk
+      (Conservation.wordTag (actCom cfg.toRelConfig κ ck nf ctx amt r) 0) σ = true)
     (stN₁ : NIZKState n) :
-    let c := actCom cfg κ ck nf ctx amt r
+    let c := actCom cfg.toRelConfig κ ck nf ctx amt r
     let stDec : VOLEACTState n :=
       { secParam := κ, corrupt := ∅, ck, issuerPK := some pk, issuerSK := some sk,
         anon := { secParam := κ }
@@ -2238,8 +2348,8 @@ private theorem runWith_honestIssuePhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
       ok = true ∧ ∃ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
         ∃ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
         ∃ σ ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag
-          (actCom cfg κ ck nf ctx amt r) 0))).support,
-          let c := actCom cfg κ ck nf ctx amt r
+          (actCom cfg.toRelConfig κ ck nf ctx amt r) 0))).support,
+          let c := actCom cfg.toRelConfig κ ck nf ctx amt r
           let note₀ : VOLEACTNote :=
             { id := 0, nf, ctx, credit := amt, refund := 0, opening := r, com := c, sig := σ }
           st'.1 = { st₀ with
@@ -2260,10 +2370,10 @@ private theorem runWith_honestIssuePhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
   rw [PMF.mem_support_bind_iff] at hp; obtain ⟨nf, hnf, hp⟩ := hp
   rw [PMF.mem_support_bind_iff] at hp; obtain ⟨r, hr, hp⟩ := hp
   have hbd := hadm.issue_bounds ck hck nf hnf r hr
-  have hrel : actNIZKRel cfg κ
-      (encActNIZKStmt (ck, .issue ⟨ctx, actCom cfg κ ck nf ctx amt r, amt⟩))
+  have hrel : actNIZKRel cfg.toRelConfig κ
+      (encActNIZKStmt (ck, .issue ⟨ctx, actCom cfg.toRelConfig κ ck nf ctx amt r, amt⟩))
       (encProofWitness (.issue ⟨nf, r⟩)) = true :=
-    (actNIZKRel_issue_iff cfg κ ck ctx _ nf r amt).mpr ⟨hadm.amt_pos, hadm.amt_lt, rfl⟩
+    (actNIZKRel_issue_iff cfg.toRelConfig κ ck ctx _ nf r amt).mpr ⟨hadm.amt_pos, hadm.amt_lt, rfl⟩
   simp only [evalFnizkProg_query, fnizkOnInput, hbd.1, hbd.2, hrel, decide_true, Bool.and_self,
     ↓reduceIte, PMF.pure_bind, List.length_nil, List.nil_append] at hp
   rw [runWith_honestIssue_mid cfg n κ client ctx amt ck pk sk nf r hbd.1] at hp
@@ -2280,15 +2390,15 @@ private theorem runWith_honestSpend_mid {α : Type} (cfg : VOLEACTConfig) (n κ 
     (ck pk sk nf nf' r' : List Bool)
     (hctx : ctx.length ≤ cfg.ctxBound κ) (hdeb : debit < cfg.maxCredit κ)
     (hstmt : (encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit,
-      actCom cfg κ ck nf' ctx (amt - debit) r'⟩)).length ≤ cfg.stmtBound κ)
+      actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'⟩)).length ≤ cfg.stmtBound κ)
     (hreq : (encSpendReqWire ⟨ctx, nf, debit,
-      actCom cfg κ ck nf' ctx (amt - debit) r', []⟩).length ≤ cfg.anonReqBound κ)
+      actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r', []⟩).length ≤ cfg.anonReqBound κ)
     (cIss : List (ClientIssueEntry n)) (iIss : List (IssuerIssueEntry n))
     (wal : Fin (n + 1) → List VOLEACTNote)
     (stN₁ : NIZKState n) (hNsec : stN₁.secParam = κ) (hNp : stN₁.proveEntries.length = 1)
     (hNv : stN₁.verifyEntries.length = 1) (hNtbl : stN₁.verifyTable = [])
     (k : Option (ACTOutput n) → ProbOracleComp (VOLEACTExecSpec n) α) :
-    let c' := actCom cfg κ ck nf' ctx (amt - debit) r'
+    let c' := actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'
     let stmtW := encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit, c'⟩)
     let reqW := encSpendReqWire ⟨ctx, nf, debit, c', []⟩
     let stBase : VOLEACTState n :=
@@ -2435,11 +2545,11 @@ private theorem runWith_honestSpendPhase_postMid (cfg : VOLEACTConfig) (n κ : �
     {ck pk sk nf r σ nf' r' : List Bool}
     (hkeys : (pk, sk) ∈ (ProbComp.eval (cfg.sig.keyGen κ)).support)
     (hrepBd : ∀ σ' ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag
-      (actCom cfg κ ck nf' ctx (amt - debit) r') ref))).support,
+      (actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r') ref))).support,
       (encSpendRepWire (some (ref, σ'))).length ≤ cfg.anonRepBound κ)
     (stN₁ : NIZKState n) :
-    let c := actCom cfg κ ck nf ctx amt r
-    let c' := actCom cfg κ ck nf' ctx (amt - debit) r'
+    let c := actCom cfg.toRelConfig κ ck nf ctx amt r
+    let c' := actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'
     let stmtW := encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit, c'⟩)
     (ProbOracleComp.runWith (voleACTExecOracle cfg n κ) (do
         let _ ← queryParty (0 : Fin (n + 1)) (.spendRefund 0 (some ref))
@@ -2526,14 +2636,14 @@ private theorem runWith_honestSpendPhase_afterSample (cfg : VOLEACTConfig) (n κ
     (hnf : nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support)
     (hr : r ∈ (ProbComp.eval (cfg.com.openSample κ)).support)
     (hσ : σ ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag
-      (actCom cfg κ ck nf ctx amt r) 0))).support)
+      (actCom cfg.toRelConfig κ ck nf ctx amt r) 0))).support)
     (hnf' : nf' ∈ (ProbComp.eval (cfg.nullifierSample κ)).support)
     (hr' : r' ∈ (ProbComp.eval (cfg.com.openSample κ)).support)
     (stN₁ : NIZKState n)
     (hNsec : stN₁.secParam = κ) (hNp : stN₁.proveEntries.length = 1)
     (hNv : stN₁.verifyEntries.length = 1) (hNtbl : stN₁.verifyTable = []) :
-    let c := actCom cfg κ ck nf ctx amt r
-    let c' := actCom cfg κ ck nf' ctx (amt - debit) r'
+    let c := actCom cfg.toRelConfig κ ck nf ctx amt r
+    let c' := actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'
     let stmtW := encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit, c'⟩)
     let stP₀ : VOLEACTState n :=
       { secParam := κ, corrupt := ∅, ck, issuerPK := some pk, issuerSK := some sk,
@@ -2599,7 +2709,7 @@ private theorem runWith_honestSpendPhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
     (hnf : nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support)
     (hr : r ∈ (ProbComp.eval (cfg.com.openSample κ)).support)
     (hσ : σ ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag
-      (actCom cfg κ ck nf ctx amt r) 0))).support)
+      (actCom cfg.toRelConfig κ ck nf ctx amt r) 0))).support)
     (stP₁ : VOLEACTState n) (stN₁ : NIZKState n)
     (hstP : stP₁ =
       { secParam := κ, corrupt := ∅, ck, issuerPK := some pk, issuerSK := some sk,
@@ -2607,10 +2717,10 @@ private theorem runWith_honestSpendPhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
         clientIssues := [{ client, phase := .finalized (some 0) }]
         issuerIssues :=
           [{ clientReqId := some 0, client, ctx, amt,
-             com := actCom cfg κ ck nf ctx amt r, phase := .decided (some σ) }]
+             com := actCom cfg.toRelConfig κ ck nf ctx amt r, phase := .decided (some σ) }]
         wallets := Function.update (fun _ => []) client
           [{ id := 0, nf, ctx, credit := amt, refund := 0, opening := r,
-             com := actCom cfg κ ck nf ctx amt r, sig := σ }] })
+             com := actCom cfg.toRelConfig κ ck nf ctx amt r, sig := σ }] })
     (hNsec : stN₁.secParam = κ) (hNp : stN₁.proveEntries.length = 1)
     (hNv : stN₁.verifyEntries.length = 1) (hNtbl : stN₁.verifyTable = []) :
     (ProbOracleComp.runWith (voleACTExecOracle cfg n κ)
@@ -2619,7 +2729,7 @@ private theorem runWith_honestSpendPhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
   subst hstP
   have hcan :
       ({ id := 0, nf, ctx, credit := amt, refund := 0, opening := r,
-         com := actCom cfg κ ck nf ctx amt r, sig := σ } : VOLEACTNote).canSpend
+         com := actCom cfg.toRelConfig κ ck nf ctx amt r, sig := σ } : VOLEACTNote).canSpend
         (cfg.maxCredit κ) debit = true := by
     rw [VOLEACTNote.canSpend, decide_eq_true_eq, VOLEACTNote.balance]
     dsimp only
@@ -2638,8 +2748,9 @@ private theorem runWith_honestSpendPhase (cfg : VOLEACTConfig) (n κ : ℕ) (cli
     (Probability.PMF.bind_congr_on_support _ _ _ fun r' hr' => ?_).trans
       (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
   have hbd := hadm.spend_bounds ck hck pk sk hkeys nf hnf r hr σ hσ nf' hnf' r' hr'
-  have hrel : actNIZKRel cfg κ
-      (encActNIZKStmt (ck, .spend ⟨pk, ctx, nf, debit, actCom cfg κ ck nf' ctx (amt - debit) r'⟩))
+  have hrel : actNIZKRel cfg.toRelConfig κ
+      (encActNIZKStmt (ck,
+        .spend ⟨pk, ctx, nf, debit, actCom cfg.toRelConfig κ ck nf' ctx (amt - debit) r'⟩))
       (encProofWitness (.spend ⟨amt, r, 0, σ, nf', amt - debit, r'⟩)) = true := by
     rw [actNIZKRel_spend_iff]
     dsimp only
