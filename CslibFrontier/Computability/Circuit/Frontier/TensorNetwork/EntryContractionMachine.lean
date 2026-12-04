@@ -299,7 +299,7 @@ variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encP
 the entry procedure's certificate `ce` at the leaves. -/
 @[expose] noncomputable def runCore :
     NativeCertificate ((scheme entry nativeMk).run clock rootCall) (encInput encT)
-      (encOption encValue) :=
+      (encSilentOption encValue) :=
   Scheme.certificate (FastContraction.scheme_nativeMk_polyTime entry) (leafCertificate ce nativeMk)
     (NativeCertificate.ofPolyTime clock_polyTime) (NativeCertificate.ofPolyTime rootCall_polyTime)
 

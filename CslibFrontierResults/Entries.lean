@@ -708,8 +708,8 @@ register_result "goldreich-pf-not-subset-pc" where
   ]
   theorems := [Cslib.Complexity.exists_polyTimeSolvable_not_mem_FNP]
   scope := "Instances and solutions are words (encBits). PF membership is spelled out \
-    (polynomial length bound and a polynomial-time SolvesSearch solver with encOption encBits \
-    output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
+    (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption \
+    encBits output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
     relation for the undecidable self-halting problem. Outside-fleet six-point source check: \
     review 5953896605 on PR #6407."
 
@@ -4866,9 +4866,11 @@ register_result "formula-magnification-locality" where
     N times that many input leaves, under one fixed oracle (encoded SuccinctMCSP) for all \
     lengths, when n ≤ s(n) and 0 < δ(n). Formulas only: for the [q, ℓ, a]-Circuit classes \
     (LocalCircuitClass) the Gap-MCSP [OPS19] bullet is registered as gap-mcsp-oracle-circuits \
-    and the MCSP [MMW19] bullet as mmw-merge-tree-locality, and the [AK10] bullet, for pure \
-    oracle circuits, as chopr-allender-koucky-locality; the other bullets of Proposition 63 \
-    and the locality barrier (Theorem 59) are not formalized."
+    and the MCSP [MMW19] bullet as mmw-merge-tree-locality; the [OPS19] Gap-MKtP bullet is \
+    registered as gap-mktp-local-xor-formulas, the [OS18] k-Vertex-Cover bullet as \
+    vertex-cover-local-ac0 and the [AK10] bullet, for pure oracle circuits, as \
+    chopr-allender-koucky-locality. The [LW13] bullet of Proposition 63 and the locality \
+    barrier (Theorem 59) are not formalized."
 
 register_result "mmw-merge-tree-locality" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: the McKay–Murray–Williams merge tree \
