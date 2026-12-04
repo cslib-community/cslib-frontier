@@ -72,11 +72,9 @@ and `(k, k)`, multi-pixel image composition, and adaptive/cheating extensions ar
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.visualSecurity_of_colPerm`: column-permutation
   witness lemma for perfect visual security.
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.twoNScheme_isThreshold`: `(2, n)` (`2 ≤ n`,
-  including `(2, 2)`) visual cryptography scheme (`[NaorShamir1994]`, §3, registered in the
-  results inventory).
+  including `(2, 2)`) visual cryptography scheme (`[NaorShamir1994]`, §3).
 * `Cslib.Crypto.Protocols.SecretSharing.VisualCrypto.kkScheme_isThreshold`: `(k' + 1, k' + 1)`
-  visual cryptography scheme (`[NaorShamir1994]`, §4.2, Lemma 4.2, registered in the results
-  inventory).
+  visual cryptography scheme (`[NaorShamir1994]`, §4.2, Lemma 4.2).
 
 ## References
 
@@ -198,9 +196,9 @@ def twoNScheme (n : ℕ) : VisualScheme n n where
   S0 := fun _ j => decide (j.val = 0)
   S1 := fun i j => decide (i.val = j.val)
 
-/-- Formalizes [NaorShamir1994], §3 (14-page author's copy; registered in the results
-inventory): for every `n ≥ 2`, `twoNScheme n` is a `(2, n)` threshold visual cryptography scheme
-with `l = 1 < h = 2` (relative contrast `1 / n`, and `1 / 2` for `(2, 2)`). -/
+/-- Formalizes [NaorShamir1994], §3 (14-page author's copy): for every `n ≥ 2`, `twoNScheme n`
+is a `(2, n)` threshold visual cryptography scheme with `l = 1 < h = 2` (relative contrast `1 / n`,
+and `1 / 2` for `(2, 2)`). -/
 theorem twoNScheme_isThreshold {n : ℕ} (hn : 2 ≤ n) :
     IsThresholdVisualScheme (twoNScheme n) 2 1 2 where
   contrast_lt := by decide
@@ -232,16 +230,10 @@ theorem twoNScheme_isThreshold {n : ℕ} (hn : 2 ≤ n) :
     intro U hU
     by_cases hne : U.Nonempty
     · obtain ⟨i₀, hi₀⟩ := hne
-      have hU_eq : U = {i₀} := by
-        ext i
-        refine ⟨fun hi => ?_, fun hi => (Finset.mem_singleton.mp hi) ▸ hi₀⟩
-        by_contra hneq
-        have hneq' : i ≠ i₀ := fun h => hneq (h ▸ Finset.mem_singleton_self _)
-        have hlt : 1 < U.card := Finset.one_lt_card.mpr ⟨i, hi, i₀, hi₀, hneq'⟩
-        omega
       let zeroCol : Fin n := ⟨0, lt_of_lt_of_le (by decide) hn⟩
       refine visualSecurity_of_colPerm (Equiv.swap zeroCol i₀) fun u j => ?_
-      have hu : u.val = i₀ := Finset.mem_singleton.mp (hU_eq ▸ u.property)
+      have hu : u.val = i₀ :=
+        Finset.card_le_one.mp (Nat.lt_succ_iff.mp hU) _ u.property _ hi₀
       rw [hu]
       simp only [twoNScheme, decide_eq_decide]
       constructor
@@ -263,7 +255,7 @@ section KOfK
 
 /-- The canonical `(k, k)` Naor–Shamir visual cryptography scheme ([NaorShamir1994], §4.2,
 Construction 2, 14-page author's copy) for `k = k' + 1` participants with pixel expansion
-`m = 2 ^ k'` (`r = 2 ^ k'!` permutations): columns of `S0` (resp. `S1`) encode all even-weight
+`m = 2 ^ k'` (`r = (2 ^ k')!` permutations): columns of `S0` (resp. `S1`) encode all even-weight
 (resp. odd-weight) binary vectors of length `k' + 1`. -/
 @[expose]
 def kkScheme (k' : ℕ) : VisualScheme (k' + 1) (2 ^ k') :=
@@ -271,16 +263,6 @@ def kkScheme (k' : ℕ) : VisualScheme (k' + 1) (2 ^ k') :=
     decide ((Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)).card % 2 = 1)
   { S0 := fun i j => if _ : i.val < k' then j.val.testBit i.val else parity j
     S1 := fun i j => if _ : i.val < k' then j.val.testBit i.val else !(parity j) }
-
-/-- Parity of the first `k'` bits of column index `j : Fin (2 ^ k')`. -/
-private def colParity {k' : ℕ} (j : Fin (2 ^ k')) : Bool :=
-  (kkScheme k').S0 (Fin.last k') j
-
-private lemma colParity_eq {k' : ℕ} (j : Fin (2 ^ k')) :
-    colParity j =
-      decide
-        ((Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)).card % 2 = 1) := by
-  simp [colParity, kkScheme]
 
 private def flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) : Fin (2 ^ k') :=
   (BitVec.ofFin j ^^^ ((1#k') <<< r₀.val)).toFin
@@ -309,9 +291,9 @@ private lemma flipCol_testBit {k' : ℕ} (r₀ r : Fin k') (j : Fin (2 ^ k')) :
     · have hsub : r.val - r₀.val ≠ 0 := by omega
       simp [hrr₀, hlt, hlt', hsub]
 
-private lemma colParity_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
-    colParity (flipCol r₀ j) = !(colParity j) := by
-  rw [colParity_eq, colParity_eq]
+private lemma kkScheme_last_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
+    (kkScheme k').S0 (Fin.last k') (flipCol r₀ j) = (kkScheme k').S1 (Fin.last k') j := by
+  simp only [kkScheme, Fin.val_last, lt_irrefl, ↓reduceDIte]
   let S : Finset (Fin k') :=
     Finset.univ.filter (fun r : Fin k' => j.val.testBit r.val = true)
   let S' : Finset (Fin k') :=
@@ -353,32 +335,54 @@ private lemma colParity_flipCol {k' : ℕ} (r₀ : Fin k') (j : Fin (2 ^ k')) :
       omega
   rw [decide_eq_decide.mpr hmod, decide_not]
 
+private lemma kkScheme_secure (k' : ℕ) :
+    ∀ U : Finset (Fin (k' + 1)), U.card < k' + 1 →
+      ((kkScheme k').shareDist false).map (fun M (u : U) => M u.val) =
+        ((kkScheme k').shareDist true).map (fun M (u : U) => M u.val) := by
+  intro U hU
+  obtain ⟨miss, _, hmiss⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (s := U) (t := Finset.univ) (by simpa using hU)
+  by_cases hlt : miss.val < k'
+  · let r₀ : Fin k' := ⟨miss.val, hlt⟩
+    refine visualSecurity_of_colPerm (flipColPerm r₀) fun u j => ?_
+    have hune : u.val ≠ miss := fun h => hmiss (h ▸ u.property)
+    have hflip : (flipColPerm r₀) j = flipCol r₀ j := rfl
+    rw [hflip]
+    by_cases hu : u.val.val < k'
+    · dsimp only [kkScheme]
+      let r : Fin k' := ⟨u.val.val, hu⟩
+      have hne_r : r ≠ r₀ := fun h => hune (Fin.ext (congrArg (Fin.val (n := k')) h))
+      have hget := flipCol_testBit r₀ r j
+      simp only [hne_r, ↓reduceIte] at hget
+      simp only [hu, ↓reduceDIte]
+      exact hget
+    · have hlast : u.val = Fin.last k' :=
+        Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp u.val.isLt) (Nat.le_of_not_lt hu))
+      rw [hlast]
+      exact kkScheme_last_flipCol r₀ j
+  · have hmiss_last : miss = Fin.last k' := Fin.ext (by
+      simp only [Fin.val_last]
+      exact Nat.le_antisymm (Nat.lt_succ_iff.mp miss.isLt) (Nat.le_of_not_lt hlt))
+    refine visualSecurity_of_colPerm (Equiv.refl (Fin (2 ^ k'))) fun u j => ?_
+    have hune : u.val ≠ Fin.last k' := fun h => hmiss (hmiss_last ▸ h ▸ u.property)
+    have hu : u.val.val < k' := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp u.val.isLt)
+      (fun h => hune (Fin.ext h))
+    dsimp only [kkScheme]
+    simp [hu]
+
 /-- Formalizes [NaorShamir1994], §4.2, Lemma 4.2 (14-page author's copy; `m = 2 ^ k'`,
-`α = 1 / 2 ^ k'`, `k = k' + 1`; registered in the results inventory): for every `k' : ℕ`,
-`kkScheme k'` is a `(k' + 1, k' + 1)` threshold visual cryptography scheme with
-`l = 2 ^ k' - 1 < h = 2 ^ k'` and perfect security on every proper subset `U` (`U.card < k' + 1`).
--/
+`α = 1 / 2 ^ k'`, `k = k' + 1`): for every `k' : ℕ`, `kkScheme k'` is a `(k' + 1, k' + 1)`
+threshold visual cryptography scheme with `l = 2 ^ k' - 1 < h = 2 ^ k'` and perfect security on
+every proper subset `U` (`U.card < k' + 1`). -/
 theorem kkScheme_isThreshold (k' : ℕ) :
     IsThresholdVisualScheme (kkScheme k') (k' + 1) (2 ^ k' - 1) (2 ^ k') where
   contrast_lt := Nat.sub_lt (Nat.two_pow_pos k') Nat.one_pos
   white_le := by
     intro Q _
-    have hpos : 0 < 2 ^ k' := Nat.two_pow_pos k'
-    let zeroCol : Fin (2 ^ k') := ⟨0, hpos⟩
+    let zeroCol : Fin (2 ^ k') := ⟨0, Nat.two_pow_pos k'⟩
     have h0_false : ∀ i : Fin (k' + 1), (kkScheme k').S0 i zeroCol = false := by
       intro i
-      have hbits : ∀ r : ℕ, zeroCol.val.testBit r = false := by
-        intro r
-        change Nat.testBit 0 r = false
-        simp
-      dsimp only [kkScheme]
-      split_ifs with hi
-      · exact hbits i.val
-      · have hfilter :
-            Finset.univ.filter (fun r : Fin k' => zeroCol.val.testBit r.val = true) = ∅ := by
-          ext r
-          simp [hbits r.val]
-        simp [hfilter]
+      simp [kkScheme, zeroCol]
     have hsub : Finset.univ.filter (fun j : Fin (2 ^ k') =>
         stackRow Q (kkScheme k').S0 j = true) ⊆ Finset.univ.erase zeroCol := by
       intro j hj
@@ -421,41 +425,7 @@ theorem kkScheme_isThreshold (k' : ℕ) :
       ext j
       simp [hall j]
     rw [stackWeight, hfilt, Finset.card_fin]
-  secure := by
-    intro U hU
-    have hex : ∃ miss : Fin (k' + 1), miss ∉ U := by
-      by_contra hall
-      push Not at hall
-      have hsub : (Finset.univ : Finset (Fin (k' + 1))) ⊆ U := fun x _ => hall x
-      have hcard : k' + 1 ≤ U.card := by simpa using Finset.card_le_card hsub
-      omega
-    obtain ⟨miss, hmiss⟩ := hex
-    by_cases hlt : miss.val < k'
-    · let r₀ : Fin k' := ⟨miss.val, hlt⟩
-      refine visualSecurity_of_colPerm (flipColPerm r₀) fun u j => ?_
-      have hune : u.val ≠ miss := fun h => hmiss (h ▸ u.property)
-      have hflip : (flipColPerm r₀) j = flipCol r₀ j := rfl
-      rw [hflip]
-      dsimp only [kkScheme]
-      by_cases hu : u.val.val < k'
-      · let r : Fin k' := ⟨u.val.val, hu⟩
-        have hne_r : r ≠ r₀ := fun h => hune (Fin.ext (congrArg (Fin.val (n := k')) h))
-        have hget := flipCol_testBit r₀ r j
-        simp only [hne_r, ↓reduceIte] at hget
-        simp only [hu, ↓reduceDIte]
-        exact hget
-      · simp only [hu, ↓reduceDIte]
-        rw [← colParity_eq, ← colParity_eq]
-        exact colParity_flipCol r₀ j
-    · have hmiss_last : miss = Fin.last k' := Fin.ext (by
-        simp only [Fin.val_last]
-        exact Nat.le_antisymm (Nat.lt_succ_iff.mp miss.isLt) (Nat.le_of_not_lt hlt))
-      refine visualSecurity_of_colPerm (Equiv.refl (Fin (2 ^ k'))) fun u j => ?_
-      have hune : u.val ≠ Fin.last k' := fun h => hmiss (hmiss_last ▸ h ▸ u.property)
-      have hu : u.val.val < k' := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp u.val.isLt)
-        (fun h => hune (Fin.ext h))
-      dsimp only [kkScheme]
-      simp [hu]
+  secure := kkScheme_secure k'
 
 end KOfK
 
