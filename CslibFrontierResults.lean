@@ -53,7 +53,6 @@ import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
-import CslibFrontierResults.Entries.HardCoreOptimal
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.YaoNextBit

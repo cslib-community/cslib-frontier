@@ -17,24 +17,29 @@ import CslibFrontier.Probability.Product.Estimator
 import Mathlib.Data.Fin.Tuple.Sort
 
 /-!
-# Holenstein's hard-core lemma with optimal density
+# Full-cube optimal-density hard-core measure variant and conditional set corollary
 
 Impagliazzo's hard-core lemma (`Cslib.Circuits.Boolean.exists_isHardCoreMeasure`) turns hardness
 `δ` (every small circuit errs on at least a `δ` fraction of the inputs) into a hard-core measure of
-density `δ`. Holenstein [Holenstein2005], Section 2.1, Lemma 2.1, doubles the density: hardness
-`δ / 2` already gives a hard-core set of density `δ`. This is optimal up to the advantage: a
-hard-core measure of density `δ` and advantage `ε` certifies that every circuit of the same size
-errs on at least `(1 / 2 - ε) δ 2 ^ n` inputs (`IsHardCoreMeasure.mul_le_card_ne`).
+density `δ`. Inspired by [Holenstein2005], Section 2.1, Lemma 2.1, this file establishes a
+**full-cube, direct-input** optimal-density hard-core measure variant
+(`exists_isHardCoreMeasure_optimal`): starting from hardness `δ / 2`, it produces a hard-core
+measure of density `δ`. By combining this measure result with the related randomized rounding of
+`CslibFrontier.Computability.Circuit.Boolean.HardCore.Set` (cf. [Holenstein2005], Section 2.1.1,
+Lemma 2.2), it also derives a conditional set corollary (`exists_isHardCoreSet_optimal`).
 
-This file proves the measure form (`exists_isHardCoreMeasure_optimal`) and, by the randomized
-rounding of `CslibFrontier.Computability.Circuit.Boolean.HardCore.Set` ([Holenstein2005],
-Section 2.1.1, Lemma 2.2), the set form (`exists_isHardCoreSet_optimal`). Let `k` be a number of
-samples with `4 ε² δ² k ≥ 1`. If every function of De Morgan circuit complexity at most
-`k s + 2 + 2 k (k + 2)` agrees with `f` on at most a `1 - δ / 2` fraction of the inputs, then `f`
-has a hard-core measure of density `δ` against circuits of size `s` with advantage `ε`.
+Notice what this module proves vs. the source paper: this is **not** Holenstein's full Lemma 2.1
+over a general subset `R_n` and arbitrary observation map `g` with the paper's parameter
+translation, nor does `HardCore.Set` formalize Lemma 2.2's probabilistic concentration statement;
+instead, all theorems operate over the full Boolean cube `BitString n` with direct input
+observation, explicit size loss `s ↦ k s + 2 + 2 k (k + 2)` (`4 ε² δ² k ≥ 1`), and (for the set
+corollary) the explicit counting hypothesis `hcount` and `+ 2 γ` rounding loss. This optimality is
+tight up to the advantage: a hard-core measure of density `δ` and advantage `ε` certifies that
+every circuit of the same size errs on at least `(1 / 2 - ε) δ 2 ^ n` inputs
+(`IsHardCoreMeasure.mul_le_card_ne`).
 
-The proof is a min-max argument (compare [Holenstein2005], Section 2.1). Suppose there is no
-hard-core measure, and let `D = δ 2 ^ n`.
+The measure proof is a min-max argument (compare [Holenstein2005], Section 2.1). Suppose there is
+no hard-core measure, and let `D = δ 2 ^ n`.
 
 1. **Extreme measures.** For an ordering `σ` of the inputs, the measure `rankWeight D ∘ σ` gives
    weight `1` to the first `⌈D⌉ - 1` inputs, the remaining fraction to the next one and `0` to the
@@ -65,30 +70,32 @@ Everything is nonuniform: the circuits are arbitrary De Morgan circuits, sizes a
 ## Scope
 
 Advantage `ε` is meant in the convention of `Cslib.Circuits.Boolean.IsHardCoreMeasure`: agreement
-on at most a `1 / 2 + ε` fraction of the mass. The size loss `s ↦ k s + 2 + 2 k (k + 2)` with
-`4 ε² δ² k ≥ 1` is this library's explicit bound and does not depend on `n`; the source's own
-parameters are not reproduced here. The set form inherits from
-`Cslib.Circuits.Boolean.IsHardCoreMeasure.exists_isHardCoreSet` the extra advantage `2 γ`, the
-restriction `δ < 1`, and the counting condition `(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1` on the
-number `C` of functions of complexity at most `s`.
+on at most a `1 / 2 + ε` fraction of the mass. This module treats only the full-cube, direct-input
+setting with our explicit size loss `s ↦ k s + 2 + 2 k (k + 2)` (`4 ε² δ² k ≥ 1`, independent of
+`n`) and does not establish Holenstein's general `R_n` / observation-map `g` Lemma 2.1 or the
+paper's parameter translation. The conditional set corollary inherits from
+`Cslib.Circuits.Boolean.IsHardCoreMeasure.exists_isHardCoreSet` (related to, but not formalizing,
+the concentration statement of [Holenstein2005], Section 2.1.1, Lemma 2.2) the extra advantage
+`2 γ`, the restriction `δ < 1`, and the counting condition
+`(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1` on the number `C` of functions of complexity at most
+`s`.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.IsHardCoreMeasure.mul_le_card_ne`: a hard-core measure of density `δ`
   and advantage `ε` certifies hardness `(1 / 2 - ε) δ` for the same size.
-* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal`: Holenstein's hard-core lemma in measure
-  form, density `δ` from hardness `δ / 2`, with the size loss `s ↦ k s + 2 + 2 k (k + 2)` for any
-  `k` with `4 ε² δ² k ≥ 1`.
-* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal_of_le`: the same, from hardness for a
-  given size `S`.
+* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal`: full-cube, direct-input optimal-density
+  hard-core measure variant (density `δ` from hardness `δ / 2`), with size loss
+  `s ↦ k s + 2 + 2 k (k + 2)` for any `k` with `4 ε² δ² k ≥ 1`.
+* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal_of_le`: the same full-cube measure
+  variant, from hardness for a given size `S`.
 * `Cslib.Circuits.Boolean.exists_isHardCoreSet_optimal`,
-  `Cslib.Circuits.Boolean.exists_isHardCoreSet_optimal_of_le`: Holenstein's hard-core lemma in set
-  form.
+  `Cslib.Circuits.Boolean.exists_isHardCoreSet_optimal_of_le`: conditional full-cube set corollaries
+  adding `hcount` and `+ 2 γ` rounding loss.
 
 ## References
 
-* [T. Holenstein, *Key agreement from weak bit agreement*][Holenstein2005], Section 2.1, Lemma 2.1,
-  and Section 2.1.1, Lemma 2.2
+* [T. Holenstein, *Key agreement from weak bit agreement*][Holenstein2005], Sections 2.1 and 2.1.1
 * [R. Impagliazzo, *Hard-core distributions for somewhat hard problems*][Impagliazzo1995]
 -/
 
@@ -514,14 +521,16 @@ private theorem exists_tuple_threshold_le {S : Type*} [Fintype S] (ev : S → Bo
 
 /-! ### Holenstein's hard-core lemma -/
 
-/-- **Holenstein's hard-core lemma with optimal density, measure form** [Holenstein2005], Section
-2.1, Lemma 2.1, with explicit parameters. Let `0 < δ ≤ 1`, `0 < ε`, and let `k` be a number of
-samples with `1 ≤ 4 ε² δ² k`. If every Boolean function of De Morgan circuit complexity at most
-`k s + (2 + k (2 (k + 2)))` agrees with `f` on at most a `1 - δ / 2` fraction of the inputs, then
-`f` has a hard-core measure of density `δ` against circuits of size `s` with advantage `ε`: a
-measure `M` with weights in `[0, 1]` and mass at least `δ 2 ^ n` on whose mass every function of
-complexity at most `s` agrees with `f` on at most a `1 / 2 + ε` fraction. The source states the
-lemma for sets and with its own size loss; see the module documentation for the scope. -/
+/-- **Full-cube, direct-input optimal-density hard-core measure variant** (inspired by
+[Holenstein2005], Section 2.1, Lemma 2.1). This theorem operates over the full Boolean cube
+`BitString n` with direct input observation and our explicit size loss, rather than Holenstein's
+general subset `R_n` and observation map `g` with the paper's parameter translation. Let
+`0 < δ ≤ 1`, `0 < ε`, and let `k` be a number of samples with `1 ≤ 4 ε² δ² k`. If every Boolean
+function of De Morgan circuit complexity at most `k s + (2 + k (2 (k + 2)))` agrees with `f` on at
+most a `1 - δ / 2` fraction of the inputs, then `f` has a hard-core measure of density `δ` against
+circuits of size `s` with advantage `ε`: a measure `M` with weights in `[0, 1]` and mass at least
+`δ 2 ^ n` on whose mass every function of complexity at most `s` agrees with `f` on at most a
+`1 / 2 + ε` fraction. -/
 theorem exists_isHardCoreMeasure_optimal {f : BooleanFunction n} {s k : ℕ} {δ ε : ℝ}
     (hδ : 0 < δ) (hδ1 : δ ≤ 1) (hε : 0 < ε) (hk : 1 ≤ 4 * ε ^ 2 * δ ^ 2 * k)
     (hf : ∀ g : BooleanFunction n,
@@ -586,8 +595,9 @@ theorem exists_isHardCoreMeasure_optimal {f : BooleanFunction n} {s k : ℕ} {δ
   have : (1 - δ / 2) * 2 ^ n = 2 ^ n - D / 2 := by rw [hD_def]; ring
   linarith
 
-/-- **Holenstein's hard-core lemma with optimal density, measure form** [Holenstein2005], Section
-2.1, Lemma 2.1, from hardness for a given size. Let `0 < δ ≤ 1`, `0 < ε`, let `k` be a number of
+/-- **Full-cube, direct-input optimal-density hard-core measure variant** from hardness for a given
+size `S` (inspired by [Holenstein2005], Section 2.1, Lemma 2.1; not the general-domain `R_n`/`g`
+formulation or the paper's parameter translation). Let `0 < δ ≤ 1`, `0 < ε`, let `k` be a number of
 samples with `1 ≤ 4 ε² δ² k`, and let `2 + k (2 (k + 2)) ≤ S`. If every Boolean function of De
 Morgan circuit complexity at most `S` agrees with `f` on at most a `1 - δ / 2` fraction of the
 inputs, then `f` has a hard-core measure of density `δ` against circuits of size
@@ -603,15 +613,16 @@ theorem exists_isHardCoreMeasure_optimal_of_le {f : BooleanFunction n} {S k : �
     have h₂ := mul_comm k ((S - (2 + k * (2 * (k + 2)))) / k)
     omega
 
-/-- **Holenstein's hard-core lemma with optimal density, set form** [Holenstein2005], Section 2.1,
-Lemma 2.1, with explicit parameters. Let `0 < δ < 1`, `0 < ε`, `0 < γ ≤ 1`, and let `k` be a number
-of samples with `1 ≤ 4 ε² δ² k`. If every Boolean function of De Morgan circuit complexity at most
-`k s + (2 + k (2 (k + 2)))` agrees with `f` on at most a `1 - δ / 2` fraction of the inputs, and
-`(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1`, where `C` is the number of functions of complexity at
-most `s`, then some set `H` of at least `δ 2 ^ n` inputs is hard-core: every function of complexity
-at most `s` agrees with `f` on at most a `1 / 2 + ε + 2 γ` fraction of `H`. The set is obtained by
-randomized rounding of the measure of `exists_isHardCoreMeasure_optimal` ([Holenstein2005],
-Section 2.1.1, Lemma 2.2). -/
+/-- **Conditional full-cube optimal-density hard-core set corollary** (combining
+`exists_isHardCoreMeasure_optimal` with the randomized rounding of
+`IsHardCoreMeasure.exists_isHardCoreSet`, related to [Holenstein2005], Section 2.1.1, Lemma 2.2;
+not the general-domain Lemma 2.1 or Lemma 2.2's probabilistic concentration statement). Let
+`0 < δ < 1`, `0 < ε`, `0 < γ ≤ 1`, and let `k` be a number of samples with `1 ≤ 4 ε² δ² k`. If
+every Boolean function of De Morgan circuit complexity at most `k s + (2 + k (2 (k + 2)))` agrees
+with `f` on at most a `1 - δ / 2` fraction of the inputs, and the counting hypothesis
+`(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1` holds where `C` is the number of functions of
+complexity at most `s`, then some set `H` of at least `δ 2 ^ n` inputs is hard-core: every function
+of complexity at most `s` agrees with `f` on at most a `1 / 2 + ε + 2 γ` fraction of `H`. -/
 theorem exists_isHardCoreSet_optimal {f : BooleanFunction n} {s k : ℕ} {δ ε γ : ℝ}
     (hδ : 0 < δ) (hδ1 : δ < 1) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
     (hk : 1 ≤ 4 * ε ^ 2 * δ ^ 2 * k)
@@ -624,13 +635,14 @@ theorem exists_isHardCoreSet_optimal {f : BooleanFunction n} {s k : ℕ} {δ ε 
   obtain ⟨M, hM⟩ := exists_isHardCoreMeasure_optimal hδ hδ1.le hε hk hf
   exact hM.exists_isHardCoreSet hδ hδ1 hε.le hγ hγ1 hcount
 
-/-- **Holenstein's hard-core lemma with optimal density, set form** [Holenstein2005], Section 2.1,
-Lemma 2.1, from hardness for a given size. Let `0 < δ < 1`, `0 < ε`, `0 < γ ≤ 1`, let `k` be a
-number of samples with `1 ≤ 4 ε² δ² k`, and let `2 + k (2 (k + 2)) ≤ S`. If every Boolean function
-of De Morgan circuit complexity at most `S` agrees with `f` on at most a `1 - δ / 2` fraction of
-the inputs, and the counting condition `(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1` holds for the
-number `C` of functions of complexity at most `s = (S - (2 + k (2 (k + 2)))) / k`, then some set of
-at least `δ 2 ^ n` inputs is hard-core against circuits of size `s` with advantage `ε + 2 γ`. -/
+/-- **Conditional full-cube optimal-density hard-core set corollary** from hardness for a given
+size `S` (not Holenstein's general-domain Lemma 2.1 or Lemma 2.2's concentration statement). Let
+`0 < δ < 1`, `0 < ε`, `0 < γ ≤ 1`, let `k` be a number of samples with `1 ≤ 4 ε² δ² k`, and let
+`2 + k (2 (k + 2)) ≤ S`. If every Boolean function of De Morgan circuit complexity at most `S`
+agrees with `f` on at most a `1 - δ / 2` fraction of the inputs, and the counting condition
+`(C + 1) exp (-2 (γ δ (1 - δ))² 2 ^ n) < 1` holds for the number `C` of functions of complexity at
+most `s = (S - (2 + k (2 (k + 2)))) / k`, then some set of at least `δ 2 ^ n` inputs is hard-core
+against circuits of size `s` with advantage `ε + 2 γ`. -/
 theorem exists_isHardCoreSet_optimal_of_le {f : BooleanFunction n} {S k : ℕ} {δ ε γ : ℝ}
     (hδ : 0 < δ) (hδ1 : δ < 1) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
     (hk : 1 ≤ 4 * ε ^ 2 * δ ^ 2 * k) (hS : 2 + k * (2 * (k + 2)) ≤ S)

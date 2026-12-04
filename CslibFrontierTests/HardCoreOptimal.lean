@@ -11,10 +11,10 @@ import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomF
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Foundations.Data.Nat.Power
 
-/-! Holenstein's hard-core lemma with optimal density: the hypotheses of the measure and set forms
-hold together for a random function, and a function that is easy on more than a `1 - (1 / 2 - ε) δ`
-fraction of the inputs has no hard-core measure of density `δ`, so hardness `δ / 2` cannot be
-relaxed beyond the advantage. -/
+/-! Full-cube optimal-density hard-core measure variant and conditional set corollary: the
+hypotheses of the measure and set variants hold together for a random function, and a function that
+is easy on more than a `1 - (1 / 2 - ε) δ` fraction of the inputs has no hard-core measure of
+density `δ`, so hardness `δ / 2` cannot be relaxed beyond the advantage. -/
 
 namespace CslibFrontierTests.HardCoreOptimal
 

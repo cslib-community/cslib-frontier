@@ -8,7 +8,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Derandomization from hardness**: the infinitely-often variant, and the EXP ⊄ P/poly endpoint of Babai, Fortnow, Nisan and Wigderson.
 - **Derandomization from generic generators** ([#5452](https://github.com/cslib-community/cslib-frontier/issues/5452)): Arora–Barak Lemma 16.4 and Goldreich Proposition 8.15 for `BPTIME(t)` with general `t`, as stated.
   Under the library's constant-factor `BPTIME` the printed proofs leave a gap; whether the sources' own conventions avoid it is open.
-- **Hard-core lemma**: the uniform hard-core lemma; and sharper size losses from smooth boosting.
+- **Hard-core lemma**: Holenstein's optimal density, a set of density `δ` from hardness `δ / 2` (his Lemma 2.1); the uniform hard-core lemma; and sharper size losses from smooth boosting.
 - **Extractors** ([#895](https://github.com/cslib-community/cslib-frontier/issues/895)): beyond Chor–Goldreich, two-source extractors for lower min-entropy through Chattopadhyay–Zuckerman's Theorem 4.1, resilient functions (Theorems 3 and 4) and extractor (Theorem 1).
   Finite guarantees stay separate from uniform construction and decoding costs.
 - **Random graph connectivity** ([#3485](https://github.com/cslib-community/cslib-frontier/issues/3485)): the hitting-time theorem, and the translation of the connectivity threshold for Mathlib's binomial random graph `G(n, p)` to `G(n, m)`.
