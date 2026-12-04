@@ -56,8 +56,10 @@ Groups are written additively (`ZMod q`-modules), so `a • g` denotes $g^a$:
 Because `SignatureScheme` fixes the message length at `n` for parameter `n`, `watersSignatureScheme`
 is directly a `SignatureScheme`. Wrapping it with any collision-resistant `HashFamily H` via
 `HashAndSign.scheme` yields `watersWordScheme : WordSignatureScheme` on unrestricted `List Bool`
-messages. Security (`EUFCMA` under `P.G₀.CDH`, with no random oracle) is proved in
-`CslibFrontier/Crypto/Computational/WatersSig/Security.lean`.
+messages. In `CslibFrontier/Crypto/Computational/WatersSig/Security.lean`, `SignatureScheme.EUFCMA`
+for `watersSignatureScheme` is proved under `P.G₀.CDH` (or `P.G₀.CoCDH P.G₁`) alone (no random
+oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` for
+`watersWordScheme` additionally requires a polynomial-time collision-resistant `hH : HashFamily H`.
 
 ## Main definitions
 

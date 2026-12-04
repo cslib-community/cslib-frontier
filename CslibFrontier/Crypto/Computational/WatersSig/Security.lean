@@ -46,10 +46,33 @@ import CslibFrontier.Tactic.PPT
 # Waters (2005) Standard-Model Signatures: Adaptive EUF-CMA Security from CDH
 
 This module proves asymptotic adaptive existential unforgeability (`SignatureScheme.EUFCMA`) of
-`watersSignatureScheme` under `P.G₀.CDH (fun n => PMF.pure (description n))` alone (no random
-oracle and no auxiliary hardness assumptions), together with arbitrary-length `WordSignatureScheme`
-EUF-CMA security (`watersWordScheme`) under `P.G₀.CDH + HashFamily`, following Brent Waters'
-integer-programming abort-free reduction (Waters, EUROCRYPT 2005).
+the fixed-length scheme `watersSignatureScheme` under `P.G₀.CDH (fun n => PMF.pure (description n))`
+(or `P.G₀.CoCDH P.G₁`) alone—with no random oracle and no auxiliary hardness assumptions—and derives
+arbitrary-length `WordSignatureScheme.EUFCMA` for `watersWordScheme` (`HashAndSign.scheme`) under
+both `P.G₀.CDH` and a polynomial-time collision-resistant `HashFamily H`.
+
+The fixed-length reduction follows Waters (EUROCRYPT 2005), §7.1 (construction) and §7.2, Theorem 2
+together with the immediately following paragraph (p. 125): the published Theorem 2 statement is
+phrased with a concrete decisional BDH bound, whereas the immediately following paragraph notes
+that an existential forgery solves CDH directly and that no artificial abort is needed. Accordingly,
+`CDH.eufCma_watersSignatureScheme` formalizes that CDH claim via an abort-free integer-programming
+counting reduction as an unregistered theorem/step rather than the literal decisional-BDH formula in
+Theorem 2.
+
+Source-to-Lean mapping and formalization-specific setup choices:
+* Symmetric pairing (`§7.1`) ↦ `P : DecodablePairingGroupFamily` with `hSym : P.G₁ = P.G₀.self`.
+* Group setup ↦ deterministic polynomial-time `description : ℕ → P.G₀.Desc` (`hDesc`) supplied as
+  `fun n => PMF.pure (description n)` to `P.G₀.CDH`; `eventually_lt_order_of_cdh` shows `P.G₀.CDH`
+  alone ensures `K n * m n < P.G₀.order (description n)` for all sufficiently large `n`.
+* Fixed message length (`§7.1`) ↦ `n`-bit `List Bool` messages at security parameter `n` via
+  `SignatureScheme` (`watersWordScheme` lifts to arbitrary `List Bool` via `HashFamily H`).
+* Admitted forgers ↦ uniform strict oracle-PPT word forgers (`IsOraclePPT (encProd encBits encBits)`
+  in `SignatureScheme.EUFCMA`) with asymptotic `Negligible` success probability.
+* Formalization-specific setup choices: saved-coin query budget `Q n`
+  (`IsOraclePPTOn.exists_savedCoins`), dyadic bounds `K n = Probability.dyadicSize n` and
+  `m n = Probability.dyadicSize (2 * Q n)`, `P.G₀.sampleExp` exponent sampling, canonical word
+  encoders/decoders with `watersSanitizeElem`, and a pre-sampled signing randomness bank (`bank` of
+  `Q` exponents) in `watersCDHWordAdversary`.
 
 Given any uniform strict oracle-PPT forger `adversary : Forger`, `IsOraclePPTOn.exists_savedCoins`
 extracts a saved-coin replay machine with query budget `Q n` polynomial in `n`. From `hCDH`, a
@@ -69,11 +92,14 @@ Waters public key via `(k, x', xs, y', ys)`:
 
 * `Cslib.Crypto.Waters.eventually_lt_order_of_cdh`: `P.G₀.CDH` implies super-polynomial group order
   for any polynomial-time group-description family.
-* `Cslib.Crypto.Waters.CDH.eufCma_watersSignatureScheme`: adaptive `EUFCMA` security of
-  `watersSignatureScheme` under `P.G₀.CDH` (Waters, EUROCRYPT 2005).
-* `Cslib.Crypto.Waters.CoCDH.eufCma_watersSignatureScheme`: corollary under `P.G₀.CoCDH`.
+* `Cslib.Crypto.Waters.CDH.eufCma_watersSignatureScheme`: adaptive `SignatureScheme.EUFCMA` of
+  fixed-length `watersSignatureScheme` under `P.G₀.CDH` alone (unregistered CDH step following
+  Waters, EUROCRYPT 2005, §7.1 and §7.2, Theorem 2 + following paragraph, p. 125).
+* `Cslib.Crypto.Waters.CoCDH.eufCma_watersSignatureScheme`: fixed-length corollary under
+  `P.G₀.CoCDH P.G₁`.
 * `Cslib.Crypto.Waters.CDH.eufCma_watersWordScheme`: adaptive `WordSignatureScheme.EUFCMA` of
-  `watersWordScheme` under `P.G₀.CDH` and `HashFamily` ([KatzLindell2020], Theorem 13.4).
+  `watersWordScheme` under `P.G₀.CDH` and `hH : HashFamily H` (Waters, EUROCRYPT 2005, §7.1;
+  [KatzLindell2020], Theorem 13.4).
 
 ## References
 
@@ -3246,11 +3272,32 @@ private theorem succProbability_eufCmaGame_waters_le (P : DecodablePairingGroupF
     linarith
   nlinarith [show (0 : ℝ) ≤ 2 * (K : ℝ) * m by positivity]
 
-/-- **Adaptive EUF-CMA security of `watersSignatureScheme` in the standard model** (Waters,
-EUROCRYPT 2005): if `P.G₀.CDH (fun n => PMF.pure (description n))` holds for a symmetric pairing
-group family `P` (`P.G₁ = P.G₀.self`) and a polynomial-time group-description family `description`,
-then `watersSignatureScheme P hSym description hDesc` is `SignatureScheme.EUFCMA`-secure without a
-random oracle or auxiliary hardness assumptions. -/
+/-- **Adaptive EUF-CMA security of the fixed-length `watersSignatureScheme` in the standard model**:
+if `P.G₀.CDH (fun n => PMF.pure (description n))` holds for a symmetric pairing group family `P`
+(`hSym : P.G₁ = P.G₀.self`) and a deterministic polynomial-time group-description family
+`description : ℕ → P.G₀.Desc` (`hDesc`), then `watersSignatureScheme P hSym description hDesc` is
+`SignatureScheme.EUFCMA`-secure under `P.G₀.CDH` alone (no random oracle or auxiliary hardness
+assumptions; cf. `CDH.eufCma_watersWordScheme`, which additionally uses `hH : HashFamily H`).
+
+* **Literature correspondence (Waters, EUROCRYPT 2005, §7.1 and §7.2, Theorem 2 + following
+  paragraph, p. 125):** §7.1 gives the fixed-length construction and §7.2 proves security; the
+  published Theorem 2 statement prints a concrete decisional-BDH bound, while the immediately
+  following paragraph notes that an existential forgery solves CDH directly and that no artificial
+  abort step is needed. This theorem formalizes that CDH claim via an abort-free counting reduction
+  as an unregistered theorem/step rather than Theorem 2's literal decisional-BDH bound.
+* **Source-to-Lean mapping:** symmetric pairing `G × G → G_T` ↦ `P : DecodablePairingGroupFamily`
+  with `hSym : P.G₁ = P.G₀.self`; setup at `n` ↦ `fun n => PMF.pure (description n)` via `hDesc`;
+  fixed message length `n` ↦ `n`-bit `List Bool` messages in `SignatureScheme` (`msg.length = n`);
+  admitted forgers ↦ uniform strict oracle-PPT word forgers
+  (`IsOraclePPT (encProd encBits encBits)` in `SignatureScheme.EUFCMA`); conclusion ↦ asymptotic
+  `Negligible` forgery probability matching asymptotic `P.G₀.CDH`.
+* **Formalization-specific setup choices:** dyadic bounds `K n = Probability.dyadicSize n` and
+  `m n = Probability.dyadicSize (2 * Q n)` for the replay query budget `Q n = watersQueryBudget ...`
+  from `IsOraclePPTOn.exists_savedCoins`; `P.G₀.sampleExp` sampling (contributing negligible gaps
+  `(1 + n + Q n) / 2 ^ n` and `(3 + n + Q n) / 2 ^ n`); canonical bit-string encodings/decoders and
+  `watersSanitizeElem` for unconditional word-length bounds; a pre-sampled bank of `Q` signing
+  exponents in `watersCDHWordAdversary`; and `eventually_lt_order_of_cdh` deriving `K n * m n < p`
+  eventually from `P.G₀.CDH`. -/
 theorem CDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
@@ -3313,8 +3360,11 @@ theorem CDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
   exact succProbability_eufCmaGame_waters_le P hSym description hDesc adversary machine
     cCoins degCoins cEnc kEnc n hlen hrunCoins hn
 
-/-- **Corollary under `CoCDH`**: `watersSignatureScheme` is `EUFCMA`-secure whenever
-`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds. -/
+/-- **Corollary under `CoCDH` for the fixed-length `watersSignatureScheme`**:
+`SignatureScheme.EUFCMA` holds under `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` alone
+(with no random oracle or auxiliary hardness assumptions), deduced from
+`CDH.eufCma_watersSignatureScheme` (unregistered CDH step following Waters, EUROCRYPT 2005, §7.1
+and §7.2, Theorem 2 + following paragraph, p. 125). -/
 theorem CoCDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
@@ -3322,10 +3372,12 @@ theorem CoCDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
     (watersSignatureScheme P hSym description hDesc).EUFCMA :=
   CDH.eufCma_watersSignatureScheme P hSym description hDesc hCoCDH.cdh
 
-/-- **Standard-model EUF-CMA security on arbitrary-length messages** ([KatzLindell2020],
-Theorem 13.4, p. 468): composing `watersSignatureScheme` with any polynomial-time
-length-preserving collision-resistant `HashFamily H` gives an `EUFCMA`-secure
-`WordSignatureScheme`. -/
+/-- **Standard-model EUF-CMA security on arbitrary-length messages** (Waters, EUROCRYPT 2005,
+§7.1; [KatzLindell2020], Theorem 13.4, p. 468): unlike the fixed-length `watersSignatureScheme`,
+arbitrary-length `WordSignatureScheme.EUFCMA` for `watersWordScheme` requires **both**
+`hCDH : P.G₀.CDH fun n => PMF.pure (description n)` and a polynomial-time length-preserving
+collision-resistant `hH : HashFamily H` (via `SignatureScheme.EUFCMA.wordEUFCMA_of_hashFamily` and
+`HashAndSign.scheme`). -/
 theorem CDH.eufCma_watersWordScheme (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
@@ -3335,4 +3387,3 @@ theorem CDH.eufCma_watersWordScheme (P : DecodablePairingGroupFamily)
   (CDH.eufCma_watersSignatureScheme P hSym description hDesc hCDH).wordEUFCMA_of_hashFamily hH
 
 end Cslib.Crypto.Waters
-
