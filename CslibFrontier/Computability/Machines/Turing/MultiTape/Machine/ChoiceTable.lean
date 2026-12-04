@@ -154,20 +154,16 @@ noncomputable def perform (track : OutputTrack) (action : Turing.Action k Bool S
     ⟨action.inputTape, action.workTapes,
       if track.emit action.output = .accept then some true else none, none⟩
 
-/-- Leave the tapes unchanged and continue in `next`, or halt without output. -/
-def idle {S : Type} (next : Option S) : Turing.Action k Bool S :=
-  ⟨0, fun _ => (none, 0), none, next⟩
-
 /-- One instruction of the choice table: take or skip the candidate `j`, or reject if there is
 no such candidate. -/
 noncomputable def scan (s : ScanState k State) (symbol : Option Bool) (work : Fin k → Option Bool)
     (bit : Bool) : Turing.Action k Bool (ScanState k State) :=
   let candidates := ntm.actions s.1 symbol work
   match candidates[s.2.1.val]? with
-  | none => idle none
+  | none => Action.idle none
   | some action =>
     if bit || s.2.1.val + 1 = candidates.length then perform s.2.2 action
-    else idle (some (s.1, ⟨min (s.2.1.val + 1) (Nat.card (Turing.Action k Bool State)),
+    else Action.idle (some (s.1, ⟨min (s.2.1.val + 1) (Nat.card (Turing.Action k Bool State)),
       Nat.lt_succ_of_le (min_le_right _ _)⟩, s.2.2))
 
 end ChoiceTable
@@ -224,11 +220,6 @@ theorem apply_perform (c : Cfg k Bool State input) (state : State)
       List.append_nil, and_true]
     rw [OutputTrack.ofWord_append]
 
-/-- An idle instruction changes only the control state. -/
-theorem apply_idle {S : Type} (next : Option S) (cfg : Cfg k Bool S input) :
-    (idle next).apply cfg = ⟨next, cfg.inputPos, cfg.workTapes, cfg.workTapePos, cfg.output⟩ := by
-  simp [idle, Action.apply]
-
 variable {ntm}
 
 section scan
@@ -238,7 +229,7 @@ variable {state : State} {symbol : Option Bool} {work : Fin k → Option Bool}
   {action : Turing.Action k Bool State}
 
 theorem scan_of_getElem?_eq_none (hj : (ntm.actions state symbol work)[j.val]? = none)
-    (bit : Bool) : scan ntm (state, j, track) symbol work bit = idle none := by
+    (bit : Bool) : scan ntm (state, j, track) symbol work bit = Action.idle none := by
   simp [scan, hj]
 
 theorem scan_of_take (hj : (ntm.actions state symbol work)[j.val]? = some action) {bit : Bool}
@@ -250,7 +241,7 @@ theorem scan_of_take (hj : (ntm.actions state symbol work)[j.val]? = some action
 
 theorem scan_of_skip (hj : (ntm.actions state symbol work)[j.val]? = some action)
     (hlast : j.val + 1 ≠ (ntm.actions state symbol work).length) :
-    scan ntm (state, j, track) symbol work false = idle (some (state, ⟨j.val + 1,
+    scan ntm (state, j, track) symbol work false = Action.idle (some (state, ⟨j.val + 1,
       Nat.lt_succ_of_le (by
         have := ntm.length_actions_le state symbol work
         have := (List.getElem?_eq_some_iff.mp hj).1
@@ -277,7 +268,7 @@ theorem step_scanCfg_skip
         omega)⟩ := by
   rw [step_choiceTable ntm rfl]
   change (scan ntm (state, j, _) c.inputSymbol c.workTapeSymbols false).apply _ = _
-  rw [scan_of_skip hj hlast, apply_idle]
+  rw [scan_of_skip hj hlast, Action.apply_idle]
   rfl
 
 /-- Taking a candidate, under the coin `true` or as the last candidate, simulates its step. -/
@@ -297,7 +288,7 @@ theorem step_scanCfg_reject
       ⟨none, c.inputPos, c.workTapes, c.workTapePos, []⟩ := by
   rw [step_choiceTable ntm rfl]
   change (scan ntm (state, j, _) c.inputSymbol c.workTapeSymbols bit).apply _ = _
-  rw [scan_of_getElem?_eq_none hj, apply_idle]
+  rw [scan_of_getElem?_eq_none hj, Action.apply_idle]
   rfl
 
 /-! ### Soundness -/

@@ -139,7 +139,8 @@ private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
   have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
   rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
-private theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
+/-- The one-eighth cutoffs for the additive split, expressed in terms of the input dimension. -/
+theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
     [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
     (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis v hk
@@ -513,14 +514,9 @@ theorem mem_reedSolomon_additiveGraph_of_rows_columns [Algebra (ZMod 2) F]
   have hA {x : F} : x ∈ A ↔ x ∈ split.columnLabels := Set.Finite.mem_toFinset _
   have hB {y : F} : y ∈ B ↔ y ∈ split.columnSpace := Set.Finite.mem_toFinset _
   have hW (label : F) : split.columnLabels ≤ split.rowSpace label := le_sup_left
-  have hcard : 2 ^ (k / 2) ≤ A.card := by
-    change _ ≤ (Set.toFinite (split.columnLabels : Set F)).toFinset.card
-    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq,
-      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-    change _ ≤ 2 ^ finrank (ZMod 2) split.columnLabels
-    rw [show finrank (ZMod 2) split.columnLabels = k / 2 + 2 from
-        (finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have hcardA : A.card = 4 * 2 ^ (k / 2) :=
+    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
+  have hcard : 2 ^ (k / 2) ≤ A.card := by omega
   obtain ⟨hrowCutoff, hcolCutoff⟩ := additive_rowColumn_cutoffs v hv hk
   choose row hdeg heval using fun label => mem_reedSolomon.mp (hrow label)
   have hrows (y : B) : (fun x : A => table x y) ∈ reedSolomon Subtype.val (2 ^ (k / 2)) := by
