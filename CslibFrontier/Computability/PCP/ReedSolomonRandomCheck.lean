@@ -105,7 +105,7 @@ termination_by finrank (ZMod 2) L
 decreasing_by
   all_goals
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_basis v hv (by omega)
+      reedSolomon_row_column_domains_of_submodule bases L hlarge
   · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
     omega
   · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
@@ -141,7 +141,7 @@ private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
       (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
     obtain ⟨hrowLabels, hcolLabels⟩ := finrank_reedSolomonSplitOfBasis_labels v hv (by omega)
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_basis v hv (by omega)
+      reedSolomon_row_column_domains_of_submodule bases L hk
     let hrows' (label : G) : finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 := hrows label
     let hcolumns' : finrank (ZMod 2) split.columnSpace = k - k / 2 := hcolumns
     have hb : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
@@ -374,27 +374,19 @@ private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : S
   let := Fintype.ofFinite split.rowLabels
   let := Fintype.ofFinite split.columnLabels
   let k := finrank (ZMod 2) L
-  let v : Fin k → F := Subtype.val ∘ bases L
-  have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  have hk : 5 ≤ k := by dsimp only [k]; omega
-  obtain ⟨hinj, _, _, _, hrows, hcols⟩ := reedSolomon_row_column_domains_of_basis v hv hk
-  have card (S : Submodule (ZMod 2) F) : Nat.card S = 2 ^ finrank (ZMod 2) S := by
+  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
+  obtain ⟨htable, hcolLabels, hrowSize, hcolSize⟩ :=
+    natCard_reedSolomonSplitOfSubmodule bases L hlarge
+  change ∀ l : F, Nat.card (split.rowSpace l) = 2 ^ (k / 2 + 3) at hrowSize
+  have hcard : Nat.card L = 2 ^ k := by
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-  have hrowSize (l : split.rowLabels) : Nat.card (split.rowSpace l) = 2 ^ (k / 2 + 3) :=
-    (card _).trans (congrArg (2 ^ ·) (hrows l))
-  have hcolSize : Nat.card split.columnSpace = 2 ^ (k - k / 2) :=
-    (card _).trans (congrArg (2 ^ ·) hcols)
   have hrowTotal : Fintype.card split.rowLabels * 2 ^ (k / 2 + 3) = 8 * Nat.card L := by
-    have htable : Nat.card split.tableAddresses = 8 * 2 ^ k :=
-      natCard_reedSolomonSplitOfBasis_tableAddresses v hv hk
+    change Nat.card split.tableAddresses = 8 * Nat.card L at htable
     rw [← Nat.card_congr (split.sigmaRowsEquivTableAddresses hinj), Nat.card_sigma] at htable
-    simpa only [hrowSize, Finset.sum_const, smul_eq_mul, Finset.card_univ, card L] using htable
-  have hcolLabels : Nat.card split.columnLabels = 4 * 2 ^ (k / 2) := by
-    have h := card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
-    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq] at h
-    exact h
+    simpa only [hrowSize, Finset.sum_const, smul_eq_mul, Finset.card_univ] using htable
   have hcolTotal : Fintype.card split.columnLabels * 2 ^ (k - k / 2) = 4 * Nat.card L := by
-    rw [← Nat.card_eq_fintype_card, hcolLabels, card L, mul_assoc, ← pow_add,
+    change Nat.card split.columnLabels = _ at hcolLabels
+    rw [← Nat.card_eq_fintype_card, hcolLabels, hcard, mul_assoc, ← pow_add,
       show k / 2 + (k - k / 2) = k by omega]
   choose r hr her using hrow
   choose c hc hec using hcol
@@ -465,10 +457,8 @@ private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases 
     let k := finrank (ZMod 2) L
     let depth := Nat.clog 2 (k - 5) - 1
     let scale : ℝ≥0∞ := (880 : ℝ≥0∞) ^ depth
-    let v : Fin k → F := Subtype.val ∘ bases L
-    have hv := (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
     have hk : 7 ≤ k := hlarge
-    obtain ⟨_, _, _, _, hr, hc⟩ := reedSolomon_row_column_domains_of_basis v hv (by omega)
+    obtain ⟨_, _, _, _, hr, hc⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
     have hscale {S : Submodule (ZMod 2) F} (hS : finrank (ZMod 2) S ≤ k / 2 + 3) :
         (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) S - 5) ≤ scale := by
       have h := AdditiveReedSolomonPath.child_clog_lt hk hS
@@ -497,10 +487,12 @@ private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases 
     change _ ≤ (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * _
     rwa [← hdepth, pow_succ, mul_comm ((880 : ℝ≥0∞) ^ depth)]
 
-/-- The probability of rejection controls distance from the input to a Reed–Solomon codeword,
-with a factor of at most `880` per level of the additive split. The exponent is a ceiling
-logarithm of the input dimension minus five. This is the distribution-level soundness bound
-adapted from [BenSassonSudan2008], Lemma 6.11. -/
+/-- For a typed proof tree, the input's relative distance to a Reed–Solomon codeword is at most
+the rejection probability times `880 ^ Nat.clog 2 (k - 5)`, where `k` is the input dimension.
+This is the distribution-level step toward soundness of the encoded verifier, adapted from
+[BenSassonSudan2008], Lemma 6.11. Since `Nat.card L = 2 ^ k`, the strict cutoff `Nat.card L / 8`
+gives the paper's inclusive degree `2 ^ (k - 3) - 1` for `k ≥ 3`. For `k < 3`, natural-number
+division gives cutoff zero, so the code contains only the zero word. -/
 theorem exists_reedSolomon_close_of_randomCheck {bases : ReedSolomonBases F}
     {L : Submodule (ZMod 2) F} (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
     ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
