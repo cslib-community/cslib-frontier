@@ -197,7 +197,8 @@ theorem evalFcrsProg_map {α β : Type} (F : PrimeOrderGroupFamily) (d : ℕ →
 equal to `crs₀`, and any stored commitment/opening fields satisfy the length and order bounds. -/
 @[expose] def fixedCRSInv (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs₀ : CRSTriple)
     (st : (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) × CRSTriple) : Prop :=
-  st.2 = crs₀ ∧ match st.1.1 with
+  let ((stC, _), crs) := st
+  crs = crs₀ ∧ match stC with
     | .idle => True
     | .committed c o | .opened c o =>
       c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc ∧
@@ -451,7 +452,8 @@ theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
         fixedCRSInv F (d κ) crs₀ (st', crs')) ∧
       (evalFcrsProg F d κ C
           (((crsCommitHybridAt F (d κ) κ C).handle (.inr nq)).run st) crs₀).map
-          (fun p => ((.inr (.inl p.1.1) : RoutedNetR CommitmentOutput CRSCommitFullNetR), p.1.2)) =
+          (fun ((reply, s'), _) =>
+            ((.inr (.inl reply) : RoutedNetR CommitmentOutput CRSCommitFullNetR), s')) =
         Machine.closeEval
           (((fixedCRSMachine F (d κ) crs₀ κ C).handle (.inr (.inr (.inl nq)))).run st) := by
   have hNet : ∀ {r : CRSCommitNetR} {st'}, fixedCRSInv F (d κ) crs₀ (st', crs₀) →
@@ -459,7 +461,8 @@ theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
           (evalFcrsProg F d κ C (pure (r, st')) crs₀).support →
           fixedCRSInv F (d κ) crs₀ (s', crs')) ∧
         (evalFcrsProg F d κ C (pure (r, st')) crs₀).map
-          (fun p => ((.inr (.inl p.1.1) : RoutedNetR CommitmentOutput CRSCommitFullNetR), p.1.2)) =
+          (fun ((reply, s'), _) =>
+            ((.inr (.inl reply) : RoutedNetR CommitmentOutput CRSCommitFullNetR), s')) =
           Machine.closeEval
             (pure ((.inr (.inl r) : RoutedNetR CommitmentOutput CRSCommitFullNetR), st')) := by
     intro r st' hst'
