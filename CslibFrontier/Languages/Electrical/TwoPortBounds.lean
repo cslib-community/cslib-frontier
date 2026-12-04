@@ -7,79 +7,46 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.PortImmittance
-public import CslibFrontier.Languages.Electrical.TwoPort
 
 /-!
-# Enclosures of transmission (`ABCD`) matrices and their interval product
+# Enclosures of transmission (`ABCD`) matrices on frequency bands
 
 The transmission matrix of a cascade of two-ports is the product of the stages' matrices
-(`Cslib.Electrical.TwoPort.satisfiesABCD_mul_iff`). This file carries **enclosures** of the
-stages' matrices through that product, so that certified bounds on each section of a ladder give
-certified bounds on the whole cascade, loading included.
-
-## Complex boxes
-
-A `Cslib.Electrical.ComplexBox` is a closed rectangle of complex numbers with rational corners:
-`reLo ≤ Re z ≤ reHi` and `imLo ≤ Im z ≤ imHi` (`ComplexBox.Mem`). Boxes add by adding their
-bounds, and multiply by the rectangular interval product: with `z = x + i y` and `w = u + i v`,
-`Re (z w) = x u - y v` and `Im (z w) = x v + y u`, and each real product `x u` of intervals
-`[a, b] · [c, d]` lies between the least and the greatest of the four corner products
-`a c, a d, b c, b d`. Both operations are **sound** (`ComplexBox.Mem.add`,
-`ComplexBox.Mem.mul`). The rectangular product is not the tightest enclosure of the product set
-(that set is not a rectangle), and interval arithmetic forgets that two boxes may depend on the
-same frequency, so an enclosure composed from sections is in general wider than one checked
-directly.
-
-## Sound rounding over the rationals
-
-Exact interval products of rationals grow the numerators and denominators of the bounds with
-every stage. `ComplexBox.outward p` rounds each bound outward, lower bounds down and upper bounds
-up, to a multiple of `2^(e - p)` where `2^e` is about the size of the bound, so that about `p`
-significant bits are kept (`roundBelow`, `roundAbove`). The scale is chosen by an untrusted
-heuristic; soundness holds for every positive scale (`roundDown_le`, `le_roundUp`), so the
-rounded box contains the box (`ComplexBox.Mem.outward`).
-
-## Matrices of boxes
-
-With the box operations, `Matrix m n ComplexBox` has the matrix product of `Mathlib`, which is the
-**interval matrix product**: entry `(i, k)` of `P * Q` is the box sum over `j` of the box
-products `P i j * Q j k`. If every entry of `M` lies in the matching entry of `P`
-(`ComplexBox.MemMatrix`), and likewise `N` in `Q`, then `M * N` lies in `P * Q`
-(`ComplexBox.MemMatrix.mul`). `ComplexBox.chain p Ps` multiplies a list of box matrices from the
-right, rounding outward after each product; it encloses the product of every list of matrices
-enclosed entry by entry (`ComplexBox.memMatrix_chain`). For two-ports this gives an enclosure of
-the transmission matrix of a cascade (`TwoPort.exists_satisfiesABCD_cascade_mem`).
-
-## On frequency bands
+(`Cslib.Electrical.TwoPort.satisfiesABCD_mul_iff`). This file checks enclosures of each section's
+transmission matrix on a frequency band and carries them through that product with the interval
+matrix product of `CslibFrontier.Foundations.Analysis.Complex.RationalBox`, so that certified
+bounds on each section of a ladder give certified bounds on the whole cascade, loading included.
 
 An `ABCDEnclosure` pairs a matrix of exact rational functions of `s` (`Cslib.Electrical.Immittance`
-entries, the transmission matrix of a section) with a matrix of boxes. `ABCDEnclosure.checkOn`
-checks each entry on a band with the band check `Immittance.checkOn` of
-`CslibFrontier.Languages.Electrical.PortImmittance`. An accepted check proves that at every
-`ω ≥ 0` of the band the entries are defined and their values lie in the boxes
+entries, the transmission matrix of a section) with a matrix of complex boxes
+(`Cslib.ComplexBox`). `ABCDEnclosure.checkOn` checks each entry on a band with the band check
+`Immittance.checkOn` of `CslibFrontier.Languages.Electrical.PortImmittance`, the box read as
+bounds on the real and imaginary parts (`ImmittanceBounds.ofBox`). An accepted check proves that
+at every `ω ≥ 0` of the band the entries are defined and their values lie in the boxes
 (`ABCDEnclosure.memMatrix_of_checkOn`); `ABCDEnclosure.memMatrix_chain_of_checkOn` composes these
-along a ladder of sections.
+along a ladder of sections, enclosing the product of the sections' matrices in the rounded chain
+product `ComplexBox.chain` of their boxes.
 
-`ComplexBox.normSqLo` and `ComplexBox.normSqHi` bound the squared modulus of the points of a box;
-for the `A` entry of a cascade they bound its open-circuit voltage gain `V₂ / V₁ = 1 / A`.
+Combined with the cascade product theorem, this encloses the transmission matrix of the cascade:
+by `TwoPort.satisfiesABCD_mul_iff`, the cascade of behaviours with transmission matrices `M` and
+`N` is the behaviour with transmission matrix `M * N`, and `M * N` lies in the enclosure. For
+instance, with port 2 open (`I₂ = 0`) a behaviour with transmission matrix `T` satisfies
+`V₁ = A V₂`, where `A = T 0 0`; so `‖V₁‖² = ‖A‖² ‖V₂‖²`, and `ComplexBox.normSqLo` of the box of
+`A` bounds the open-circuit voltage gain: `‖V₂‖ / ‖V₁‖ ≤ 1 / √(normSqLo)` when `V₁ ≠ 0` and
+`normSqLo > 0`. The tests prove such a bound in the form `‖V₂‖ ≤ g ‖V₁‖`, which needs no case on
+`V₁`.
 
 ## Main definitions
 
-* `Cslib.Electrical.ComplexBox`, `ComplexBox.Mem`, the instances `+` and `*`, `ComplexBox.outward`,
-  `ComplexBox.normSqLo`, `ComplexBox.normSqHi`.
-* `ComplexBox.MemMatrix`, `ComplexBox.chain`.
-* `Cslib.Electrical.ABCDEnclosure`, `ABCDEnclosure.checkOn`.
+* `Cslib.Electrical.ImmittanceBounds.ofBox`.
+* `Cslib.Electrical.ABCDEnclosure`, `ABCDEnclosure.eval`, `ABCDEnclosure.checkOn`.
 
 ## Main results
 
-* `ComplexBox.Mem.add`, `ComplexBox.Mem.mul`, `ComplexBox.Mem.outward`: soundness of the box
-  operations and of the rounding.
-* `ComplexBox.MemMatrix.mul`, `ComplexBox.memMatrix_chain`: the interval matrix product.
-* `TwoPort.exists_satisfiesABCD_cascade_mem`: an enclosure of the transmission matrix of a
-  cascade.
-* `ABCDEnclosure.memMatrix_of_checkOn`, `ABCDEnclosure.memMatrix_chain_of_checkOn`: enclosures on
-  a band, and their composition along a ladder.
+* `ABCDEnclosure.memMatrix_of_checkOn`: soundness of the band check.
+* `ABCDEnclosure.memMatrix_chain_of_checkOn`: composition along a ladder.
 
 The proofs do not follow a source.
 -/
@@ -90,340 +57,20 @@ open Complex Matrix Polynomial Cslib.LinearAlgebra
 
 namespace Cslib.Electrical
 
-/-- A **complex box**: the closed rectangle `[reLo, reHi] + i [imLo, imHi]` with rational
-corners. -/
-@[ext] structure ComplexBox where
-  /-- The lower bound on the real part. -/
-  reLo : ℚ
-  /-- The upper bound on the real part. -/
-  reHi : ℚ
-  /-- The lower bound on the imaginary part. -/
-  imLo : ℚ
-  /-- The upper bound on the imaginary part. -/
-  imHi : ℚ
-  deriving DecidableEq, Repr
+namespace ImmittanceBounds
 
-namespace ComplexBox
-
-/-- `z` lies in the box `b`. -/
-@[expose] def Mem (b : ComplexBox) (z : ℂ) : Prop :=
-  (b.reLo : ℝ) ≤ z.re ∧ z.re ≤ b.reHi ∧ (b.imLo : ℝ) ≤ z.im ∧ z.im ≤ b.imHi
-
-/-! ### Interval products of reals -/
-
-/-- The least of the four corner products of `[a, b] · [c, d]`. -/
-@[expose] def mulLo (a b c d : ℚ) : ℚ := min (min (a * c) (a * d)) (min (b * c) (b * d))
-
-/-- The greatest of the four corner products of `[a, b] · [c, d]`. -/
-@[expose] def mulHi (a b c d : ℚ) : ℚ := max (max (a * c) (a * d)) (max (b * c) (b * d))
-
-private theorem min_le_mul_right {a b x t : ℝ} (ha : a ≤ x) (hb : x ≤ b) :
-    min (a * t) (b * t) ≤ x * t := by
-  rcases le_total 0 t with ht | ht
-  · exact (min_le_left _ _).trans (by nlinarith)
-  · exact (min_le_right _ _).trans (by nlinarith)
-
-private theorem mul_le_max_right {a b x t : ℝ} (ha : a ≤ x) (hb : x ≤ b) :
-    x * t ≤ max (a * t) (b * t) := by
-  rcases le_total 0 t with ht | ht
-  · exact (by nlinarith : x * t ≤ b * t).trans (le_max_right _ _)
-  · exact (by nlinarith : x * t ≤ a * t).trans (le_max_left _ _)
-
-/-- **The interval product is sound, from below.** -/
-theorem mulLo_le {a b c d : ℚ} {x y : ℝ} (ha : (a : ℝ) ≤ x) (hb : x ≤ b) (hc : (c : ℝ) ≤ y)
-    (hd : y ≤ d) : (mulLo a b c d : ℝ) ≤ x * y := by
-  have h1 := min_le_mul_right (t := y) ha hb
-  have h2 : min ((a : ℝ) * c) (a * d) ≤ a * y := by
-    simpa only [mul_comm (a : ℝ)] using min_le_mul_right (t := (a : ℝ)) hc hd
-  have h3 : min ((b : ℝ) * c) (b * d) ≤ b * y := by
-    simpa only [mul_comm (b : ℝ)] using min_le_mul_right (t := (b : ℝ)) hc hd
-  simp only [mulLo, Rat.cast_min, Rat.cast_mul]
-  exact (min_le_min h2 h3).trans h1
-
-/-- **The interval product is sound, from above.** -/
-theorem le_mulHi {a b c d : ℚ} {x y : ℝ} (ha : (a : ℝ) ≤ x) (hb : x ≤ b) (hc : (c : ℝ) ≤ y)
-    (hd : y ≤ d) : x * y ≤ mulHi a b c d := by
-  have h1 := mul_le_max_right (t := y) ha hb
-  have h2 : (a : ℝ) * y ≤ max ((a : ℝ) * c) (a * d) := by
-    simpa only [mul_comm (a : ℝ)] using mul_le_max_right (t := (a : ℝ)) hc hd
-  have h3 : (b : ℝ) * y ≤ max ((b : ℝ) * c) (b * d) := by
-    simpa only [mul_comm (b : ℝ)] using mul_le_max_right (t := (b : ℝ)) hc hd
-  simp only [mulHi, Rat.cast_max, Rat.cast_mul]
-  exact h1.trans (max_le_max h2 h3)
-
-/-! ### Box arithmetic -/
-
-/-- The point box `{0}`. -/
-instance : Zero ComplexBox := ⟨⟨0, 0, 0, 0⟩⟩
-
-/-- The point box `{1}`. -/
-instance : One ComplexBox := ⟨⟨1, 1, 0, 0⟩⟩
-
-/-- The sum of boxes: the bounds add. -/
-instance : Add ComplexBox :=
-  ⟨fun p q => ⟨p.reLo + q.reLo, p.reHi + q.reHi, p.imLo + q.imLo, p.imHi + q.imHi⟩⟩
-
-/-- The rectangular product of boxes: `Re (z w) = x u - y v` and `Im (z w) = x v + y u`, each
-real product enclosed by `mulLo` and `mulHi`. -/
-instance : Mul ComplexBox :=
-  ⟨fun p q =>
-    ⟨mulLo p.reLo p.reHi q.reLo q.reHi - mulHi p.imLo p.imHi q.imLo q.imHi,
-      mulHi p.reLo p.reHi q.reLo q.reHi - mulLo p.imLo p.imHi q.imLo q.imHi,
-      mulLo p.reLo p.reHi q.imLo q.imHi + mulLo p.imLo p.imHi q.reLo q.reHi,
-      mulHi p.reLo p.reHi q.imLo q.imHi + mulHi p.imLo p.imHi q.reLo q.reHi⟩⟩
-
-/-- Boxes under addition form a commutative monoid (the Minkowski sum of rectangles). -/
-instance : AddCommMonoid ComplexBox where
-  add_assoc _ _ _ := by ext <;> exact add_assoc _ _ _
-  zero_add _ := by ext <;> exact zero_add _
-  add_zero _ := by ext <;> exact add_zero _
-  add_comm _ _ := by ext <;> exact add_comm _ _
-  nsmul := nsmulRec
-
-@[simp] private theorem zero_reLo : (0 : ComplexBox).reLo = 0 := rfl
-@[simp] private theorem zero_reHi : (0 : ComplexBox).reHi = 0 := rfl
-@[simp] private theorem zero_imLo : (0 : ComplexBox).imLo = 0 := rfl
-@[simp] private theorem zero_imHi : (0 : ComplexBox).imHi = 0 := rfl
-@[simp] private theorem one_reLo : (1 : ComplexBox).reLo = 1 := rfl
-@[simp] private theorem one_reHi : (1 : ComplexBox).reHi = 1 := rfl
-@[simp] private theorem one_imLo : (1 : ComplexBox).imLo = 0 := rfl
-@[simp] private theorem one_imHi : (1 : ComplexBox).imHi = 0 := rfl
-
-@[simp] private theorem add_reLo (p q : ComplexBox) : (p + q).reLo = p.reLo + q.reLo := rfl
-@[simp] private theorem add_reHi (p q : ComplexBox) : (p + q).reHi = p.reHi + q.reHi := rfl
-@[simp] private theorem add_imLo (p q : ComplexBox) : (p + q).imLo = p.imLo + q.imLo := rfl
-@[simp] private theorem add_imHi (p q : ComplexBox) : (p + q).imHi = p.imHi + q.imHi := rfl
-
-private theorem mul_reLo (p q : ComplexBox) :
-    (p * q).reLo = mulLo p.reLo p.reHi q.reLo q.reHi - mulHi p.imLo p.imHi q.imLo q.imHi := rfl
-private theorem mul_reHi (p q : ComplexBox) :
-    (p * q).reHi = mulHi p.reLo p.reHi q.reLo q.reHi - mulLo p.imLo p.imHi q.imLo q.imHi := rfl
-private theorem mul_imLo (p q : ComplexBox) :
-    (p * q).imLo = mulLo p.reLo p.reHi q.imLo q.imHi + mulLo p.imLo p.imHi q.reLo q.reHi := rfl
-private theorem mul_imHi (p q : ComplexBox) :
-    (p * q).imHi = mulHi p.reLo p.reHi q.imLo q.imHi + mulHi p.imLo p.imHi q.reLo q.reHi := rfl
-
-/-- The point box `{0}` contains `0`. -/
-theorem mem_zero : (0 : ComplexBox).Mem 0 := by simp [Mem]
-
-/-- The point box `{1}` contains `1`. -/
-theorem mem_one : (1 : ComplexBox).Mem 1 := by simp [Mem]
-
-/-- **The box sum is sound.** -/
-theorem Mem.add {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
-    (p + q).Mem (z + w) := by
-  obtain ⟨h1, h2, h3, h4⟩ := hz
-  obtain ⟨k1, k2, k3, k4⟩ := hw
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [add_reLo, add_reHi, add_imLo, add_imHi, Rat.cast_add, add_re, add_im] <;>
-    linarith
-
-/-- **The box product is sound.** -/
-theorem Mem.mul {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
-    (p * q).Mem (z * w) := by
-  obtain ⟨h1, h2, h3, h4⟩ := hz
-  obtain ⟨k1, k2, k3, k4⟩ := hw
-  have a1 := mulLo_le h1 h2 k1 k2
-  have a2 := le_mulHi h1 h2 k1 k2
-  have b1 := mulLo_le h3 h4 k3 k4
-  have b2 := le_mulHi h3 h4 k3 k4
-  have c1 := mulLo_le h1 h2 k3 k4
-  have c2 := le_mulHi h1 h2 k3 k4
-  have d1 := mulLo_le h3 h4 k1 k2
-  have d2 := le_mulHi h3 h4 k1 k2
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [mul_reLo, mul_reHi, mul_imLo, mul_imHi, Rat.cast_add, Rat.cast_sub, mul_re,
-      mul_im] <;>
-    linarith
-
-/-- **The sum of boxes over a finite set is sound.** -/
-theorem Mem.sum {ι : Type*} {s : Finset ι} {f : ι → ComplexBox} {g : ι → ℂ}
-    (h : ∀ i ∈ s, (f i).Mem (g i)) : (∑ i ∈ s, f i).Mem (∑ i ∈ s, g i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using mem_zero
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (h a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => h i (Finset.mem_insert_of_mem hi))
-
-/-! ### Sound rounding -/
-
-/-- `⌊q c⌋ / c`, the greatest multiple of `1 / c` at most `q`, for a scale `c > 0`; `q` itself
-otherwise. -/
-@[expose] def roundDown (c q : ℚ) : ℚ := if 0 < c then ⌊q * c⌋ / c else q
-
-/-- `⌈q c⌉ / c`, the least multiple of `1 / c` at least `q`, for a scale `c > 0`; `q` itself
-otherwise. -/
-@[expose] def roundUp (c q : ℚ) : ℚ := if 0 < c then ⌈q * c⌉ / c else q
-
-/-- Rounding down is sound at every scale. -/
-theorem roundDown_le (c q : ℚ) : roundDown c q ≤ q := by
-  unfold roundDown
-  split_ifs with hc
-  · rw [div_le_iff₀ hc]; exact Int.floor_le _
-  · exact le_rfl
-
-/-- Rounding up is sound at every scale. -/
-theorem le_roundUp (c q : ℚ) : q ≤ roundUp c q := by
-  unfold roundUp
-  split_ifs with hc
-  · rw [le_div_iff₀ hc]; exact Int.le_ceil _
-  · exact le_rfl
-
-/-- The scale `2^(p - e)` for a bound `q`, where `e = log₂ |num q| - log₂ (den q)` (rounded
-down) is within one of `log₂ |q|`: rounding at this scale keeps about `p` significant bits of
-`q`. The choice affects only the width of the rounded box, never its soundness. -/
-@[expose] def scale (p : ℕ) (q : ℚ) : ℚ :=
-  let k : ℤ := (p : ℤ) - ((Nat.log2 q.num.natAbs : ℤ) - Nat.log2 q.den)
-  if 0 ≤ k then ((2 ^ k.toNat : ℕ) : ℚ) else 1 / ((2 ^ (-k).toNat : ℕ) : ℚ)
-
-/-- `q` rounded down to about `p` significant bits. -/
-@[expose] def roundBelow (p : ℕ) (q : ℚ) : ℚ := roundDown (scale p q) q
-
-/-- `q` rounded up to about `p` significant bits. -/
-@[expose] def roundAbove (p : ℕ) (q : ℚ) : ℚ := roundUp (scale p q) q
-
-/-- **The box rounded outward** to about `p` significant bits: lower bounds down, upper bounds
-up. -/
-@[expose] def outward (p : ℕ) (b : ComplexBox) : ComplexBox :=
-  ⟨roundBelow p b.reLo, roundAbove p b.reHi, roundBelow p b.imLo, roundAbove p b.imHi⟩
-
-/-- **Outward rounding is sound**: the rounded box contains the box. -/
-theorem Mem.outward {b : ComplexBox} {z : ℂ} (h : b.Mem z) (p : ℕ) : (b.outward p).Mem z := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  have r1 : (roundBelow p b.reLo : ℝ) ≤ b.reLo := by exact_mod_cast roundDown_le _ _
-  have r2 : (b.reHi : ℝ) ≤ roundAbove p b.reHi := by exact_mod_cast le_roundUp _ _
-  have r3 : (roundBelow p b.imLo : ℝ) ≤ b.imLo := by exact_mod_cast roundDown_le _ _
-  have r4 : (b.imHi : ℝ) ≤ roundAbove p b.imHi := by exact_mod_cast le_roundUp _ _
-  exact ⟨r1.trans h1, h2.trans r2, r3.trans h3, h4.trans r4⟩
-
-/-! ### The modulus on a box -/
-
-/-- The distance of the interval `[lo, hi]` from `0`: `lo` if it is positive, `-hi` if that is
-positive, `0` otherwise. -/
-@[expose] def gap (lo hi : ℚ) : ℚ := max (max lo (-hi)) 0
-
-/-- A lower bound on `‖z‖²` for `z` in the box: the squared distance of the box from `0`. -/
-@[expose] def normSqLo (b : ComplexBox) : ℚ := gap b.reLo b.reHi ^ 2 + gap b.imLo b.imHi ^ 2
-
-/-- An upper bound on `‖z‖²` for `z` in the box: the squared distance of the farthest corner. -/
-@[expose] def normSqHi (b : ComplexBox) : ℚ :=
-  max (b.reLo ^ 2) (b.reHi ^ 2) + max (b.imLo ^ 2) (b.imHi ^ 2)
-
-private theorem gap_sq_le {lo hi : ℚ} {x : ℝ} (h1 : (lo : ℝ) ≤ x) (h2 : x ≤ hi) :
-    (gap lo hi : ℝ) ^ 2 ≤ x ^ 2 := by
-  have h0 : (0 : ℝ) ≤ gap lo hi := by simp [gap]
-  have hle : (gap lo hi : ℝ) ≤ |x| := by
-    simp only [gap, Rat.cast_max, Rat.cast_neg, Rat.cast_zero]
-    refine max_le (max_le ?_ ?_) (abs_nonneg x)
-    · exact h1.trans (le_abs_self x)
-    · linarith [neg_abs_le x]
-  rw [← sq_abs x]
-  exact pow_le_pow_left₀ h0 hle 2
-
-private theorem sq_le_max {lo hi : ℚ} {x : ℝ} (h1 : (lo : ℝ) ≤ x) (h2 : x ≤ hi) :
-    x ^ 2 ≤ max ((lo : ℝ) ^ 2) ((hi : ℝ) ^ 2) := by
-  rcases le_total 0 x with hx | hx
-  · exact (pow_le_pow_left₀ hx h2 2).trans (le_max_right _ _)
-  · refine le_trans ?_ (le_max_left _ _)
-    nlinarith
-
-/-- The squared modulus of every point of the box lies in `[normSqLo, normSqHi]`. -/
-theorem Mem.normSq_mem {b : ComplexBox} {z : ℂ} (h : b.Mem z) :
-    (b.normSqLo : ℝ) ≤ ‖z‖ ^ 2 ∧ ‖z‖ ^ 2 ≤ b.normSqHi := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  rw [Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq]
-  constructor
-  · simp only [normSqLo, Rat.cast_add, Rat.cast_pow]
-    exact add_le_add (gap_sq_le h1 h2) (gap_sq_le h3 h4)
-  · simp only [normSqHi, Rat.cast_add, Rat.cast_max, Rat.cast_pow]
-    exact add_le_add (sq_le_max h1 h2) (sq_le_max h3 h4)
-
-/-! ### Matrices of boxes -/
-
-section Matrix
-
-variable {l m n : Type*}
-
-/-- Every entry of `M` lies in the matching entry of the box matrix `P`. -/
-@[expose] def MemMatrix (P : Matrix m n ComplexBox) (M : Matrix m n ℂ) : Prop :=
-  ∀ i j, (P i j).Mem (M i j)
-
-/-- **The interval matrix product is sound**: if `M` lies in `P` and `N` in `Q`, then `M * N`
-lies in `P * Q`. -/
-theorem MemMatrix.mul [Fintype m] {P : Matrix l m ComplexBox} {Q : Matrix m n ComplexBox}
-    {M : Matrix l m ℂ} {N : Matrix m n ℂ} (hM : MemMatrix P M) (hN : MemMatrix Q N) :
-    MemMatrix (P * Q) (M * N) := fun i k => by
-  rw [Matrix.mul_apply, Matrix.mul_apply]
-  exact Mem.sum fun j _ => (hM i j).mul (hN j k)
-
-/-- The identity matrix lies in the identity box matrix. -/
-theorem memMatrix_one [DecidableEq n] : MemMatrix (1 : Matrix n n ComplexBox) (1 : Matrix n n ℂ) :=
-  fun i j => by
-    by_cases h : i = j
-    · subst h; simpa using mem_one
-    · simpa [Matrix.one_apply_ne h] using mem_zero
-
-/-- Rounding every entry outward keeps the enclosure. -/
-theorem MemMatrix.outward {P : Matrix m n ComplexBox} {M : Matrix m n ℂ} (h : MemMatrix P M)
-    (p : ℕ) : MemMatrix (P.map (ComplexBox.outward p)) M :=
-  fun i j => (h i j).outward p
-
-/-- **The rounded chain product** of a list of square box matrices: their product, taken from
-the right, each product rounded outward to about `p` significant bits; the identity for the empty
-list. -/
-@[expose] def chain [Fintype n] [DecidableEq n] (p : ℕ) :
-    List (Matrix n n ComplexBox) → Matrix n n ComplexBox
-  | [] => 1
-  | P :: Ps => (P * chain p Ps).map (ComplexBox.outward p)
-
-/-- **The rounded chain product is sound**: if each matrix of `Ms` lies in the matching box
-matrix of `Ps`, then the product `Ms.prod` lies in `chain p Ps`. -/
-theorem memMatrix_chain [Fintype n] [DecidableEq n] (p : ℕ) {Ps : List (Matrix n n ComplexBox)}
-    {Ms : List (Matrix n n ℂ)} (h : List.Forall₂ MemMatrix Ps Ms) :
-    MemMatrix (chain p Ps) Ms.prod := by
-  induction h with
-  | nil => exact memMatrix_one
-  | cons hPM _ ih =>
-    rw [List.prod_cons]
-    exact (hPM.mul ih).outward p
-
-end Matrix
-
-end ComplexBox
-
-namespace TwoPort
-
-open ComplexBox
-
-/-- **An enclosure of the transmission matrix of a cascade.** If the transmission matrices `M`
-and `N` of two two-ports lie in the box matrices `P` and `Q`, then their cascade has a
-transmission matrix that lies in the rounded interval product of `P` and `Q`. -/
-theorem exists_satisfiesABCD_cascade_mem {P Q : Matrix (Fin 2) (Fin 2) ComplexBox}
-    {M N : Matrix (Fin 2) (Fin 2) ℂ} (hM : MemMatrix P M) (hN : MemMatrix Q N) (p : ℕ) :
-    ∃ T, MemMatrix ((P * Q).map (outward p)) T ∧
-      ∀ V I, cascade (SatisfiesABCD M) (SatisfiesABCD N) V I ↔ SatisfiesABCD T V I :=
-  ⟨M * N, (hM.mul hN).outward p, fun V I => (satisfiesABCD_mul_iff V I).symm⟩
-
-end TwoPort
-
-/-! ### Enclosures on frequency bands -/
-
-namespace ComplexBox
-
-/-- The box as one-port bounds on the real and imaginary parts, with no modulus bounds. -/
-@[expose] def toBounds (b : ComplexBox) : ImmittanceBounds where
+/-- A complex box as one-port bounds on the real and imaginary parts, with no modulus bounds. -/
+@[expose] def ofBox (b : ComplexBox) : ImmittanceBounds where
   reLo := some b.reLo
   reHi := some b.reHi
   imLo := some b.imLo
   imHi := some b.imHi
 
-/-- The box as one-port bounds holds exactly on the box. -/
-theorem holds_toBounds_iff {b : ComplexBox} {z : ℂ} : b.toBounds.Holds z ↔ b.Mem z := by
-  simp [ImmittanceBounds.Holds, toBounds, Mem]
+/-- The bounds of a box hold exactly on the box. -/
+theorem holds_ofBox_iff {b : ComplexBox} {z : ℂ} : (ofBox b).Holds z ↔ b.Mem z := by
+  simp [Holds, ofBox, ComplexBox.Mem]
 
-end ComplexBox
+end ImmittanceBounds
 
 /-- **An enclosure of a two-port's transmission matrix**: the entries `entries` as exact rational
 functions of `s`, and a box matrix `box` claimed to enclose their values on a band. -/
@@ -438,13 +85,18 @@ namespace ABCDEnclosure
 open ComplexBox
 
 /-- The value of the transmission matrix at `s`. -/
-@[expose] noncomputable def eval (E : ABCDEnclosure) (s : ℂ) : Matrix (Fin 2) (Fin 2) ℂ :=
+noncomputable def eval (E : ABCDEnclosure) (s : ℂ) : Matrix (Fin 2) (Fin 2) ℂ :=
   E.entries.map (·.eval s)
+
+/-- Entry `(i, j)` of the value at `s` is the value of the entry. -/
+@[simp] theorem eval_apply (E : ABCDEnclosure) (s : ℂ) (i j : Fin 2) :
+    E.eval s i j = (E.entries i j).eval s := by
+  rw [eval, Matrix.map_apply]
 
 /-- **The band check**: each entry passes `Immittance.checkOn` on the band `B` with the bounds of
 its box. -/
 @[expose] def checkOn (E : ABCDEnclosure) (B : FreqBand) : Bool :=
-  decide (∀ i j, (E.entries i j).checkOn B (E.box i j).toBounds = true)
+  decide (∀ i j, (E.entries i j).checkOn B (ImmittanceBounds.ofBox (E.box i j)) = true)
 
 /-- **Soundness of the band check**: at every `ω ≥ 0` of the band, every entry's denominator is
 nonzero at `i ω`, and the transmission matrix at `i ω` lies in the box matrix. -/
@@ -454,7 +106,7 @@ theorem memMatrix_of_checkOn {E : ABCDEnclosure} {B : FreqBand} (h : E.checkOn B
       MemMatrix E.box (E.eval (ω * I)) := by
   simp only [checkOn, decide_eq_true_eq] at h
   refine ⟨fun i j => (Immittance.encloses_of_checkOn (h i j) h0 hω).1, fun i j => ?_⟩
-  exact holds_toBounds_iff.1 (Immittance.encloses_of_checkOn (h i j) h0 hω).2
+  exact ImmittanceBounds.holds_ofBox_iff.1 (Immittance.encloses_of_checkOn (h i j) h0 hω).2
 
 /-- **Composition along a ladder.** If every section's enclosure passes the band check, then at
 every `ω ≥ 0` of the band the transmission matrix of the cascade, the product of the sections'

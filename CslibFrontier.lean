@@ -8809,6 +8809,7 @@ public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Logics.BooleanClone.Post
 public import CslibFrontier.Computability.WordRAM.Width
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
+public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Crypto.Computational.Encryption.Functional
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayBounds
 public import CslibFrontier.Probability.RankDecoder.Native

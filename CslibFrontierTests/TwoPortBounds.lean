@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Languages.Electrical.TwoPort
 import CslibFrontier.Languages.Electrical.TwoPortBounds
 
 /-! # Enclosures of `ABCD` matrices along an RC ladder
@@ -68,7 +69,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.TwoPortBounds
 
-open Complex Matrix Polynomial Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.ComplexBox
+open Complex Matrix Polynomial Cslib Cslib.LinearAlgebra Cslib.Electrical Cslib.ComplexBox
   Cslib.Electrical.TwoPort
 
 /-- The series resistance, `100 Ω`. -/
@@ -113,19 +114,20 @@ def threeDirect : Matrix (Fin 2) (Fin 2) Immittance :=
     ⟨[0, 3 / 100000000, 1 / 25000000000000, 1 / 100000000000000000000], [1]⟩,
       ⟨[1, 3 / 1000000, 1 / 1000000000000], [1]⟩]
 
-/-- `threeDirect` is the product of the sections' matrices at every `s`. -/
-theorem threeDirect_eval (s : ℂ) :
-    threeDirect.map (·.eval s) = rcSection.eval s * (rcSection.eval s * rcSection.eval s) := by
-  ext i j
-  fin_cases i <;> fin_cases j <;>
-    simp [threeDirect, rcSection, sectionEntries, ABCDEnclosure.eval, Immittance.eval, R, C,
-      ofCoeffList_cons, Matrix.mul_apply, Fin.sum_univ_two] <;> ring
-
 /-- The direct enclosure of the three-section cascade on `band`. With `x = ω t ∈ [0.1, 1]`, for
 instance `A = 1 - 5 x² + i (6 x - x³)`; each bound is the value at an edge of the band. -/
 def threeDirectBox : Matrix (Fin 2) (Fin 2) ComplexBox :=
   !![⟨-4, 19 / 20, 599 / 1000, 5⟩, ⟨200, 299, 40, 400⟩;
     ⟨-1 / 25, -1 / 2500, 299 / 100000, 21 / 1000⟩, ⟨0, 99 / 100, 3 / 10, 3⟩]
+
+/-- `threeDirect` is the product of the sections' matrices at every `s`. -/
+theorem threeDirect_eval (s : ℂ) :
+    (⟨threeDirect, threeDirectBox⟩ : ABCDEnclosure).eval s =
+      rcSection.eval s * (rcSection.eval s * rcSection.eval s) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [threeDirect, rcSection, sectionEntries, ABCDEnclosure.eval_apply,
+      Immittance.eval_def, R, C, ofCoeffList_cons, Matrix.mul_apply, Fin.sum_univ_two] <;> ring
 
 /-- **Three sections, direct**: the band check of the multiplied-out cascade. -/
 theorem three_direct_checkOn :
@@ -137,7 +139,7 @@ theorem three_direct {ω : ℝ} (h0 : 0 ≤ ω) (hω : band.Mem ω) :
     MemMatrix threeDirectBox
       (rcSection.eval (ω * I) * (rcSection.eval (ω * I) * rcSection.eval (ω * I))) := by
   have := (ABCDEnclosure.memMatrix_of_checkOn three_direct_checkOn h0 hω).2
-  rwa [ABCDEnclosure.eval, threeDirect_eval] at this
+  rwa [threeDirect_eval] at this
 
 /-- Box `p` contains box `q`. -/
 def contains (p q : ComplexBox) : Bool :=

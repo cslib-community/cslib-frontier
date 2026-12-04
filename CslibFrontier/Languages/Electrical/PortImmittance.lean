@@ -131,8 +131,13 @@ structure Immittance where
 namespace Immittance
 
 /-- The value `num (s) / den (s)`; it is the junk value `0` where `den (s) = 0`. -/
-@[expose] noncomputable def eval (F : Immittance) (s : ℂ) : ℂ :=
+noncomputable def eval (F : Immittance) (s : ℂ) : ℂ :=
   aeval s (ofCoeffList F.num) / aeval s (ofCoeffList F.den)
+
+/-- The value as the quotient of the numerator and denominator polynomials at `s`. -/
+theorem eval_def (F : Immittance) (s : ℂ) :
+    F.eval s = aeval s (ofCoeffList F.num) / aeval s (ofCoeffList F.den) := by
+  rw [eval]
 
 /-- The sum, for series impedances or parallel admittances:
 `(num₁ den₂ + num₂ den₁) / (den₁ den₂)`. -/
