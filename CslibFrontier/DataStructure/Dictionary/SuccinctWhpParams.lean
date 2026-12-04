@@ -1238,6 +1238,10 @@ theorem le_two_pow_w0Whp (U : ℕ) : U ≤ 2 ^ w0Whp U := by
   · calc U ≤ 2 ^ Nat.clog 2 U := Nat.le_pow_clog Nat.one_lt_two U
       _ ≤ 2 ^ w0Whp U := Nat.pow_le_pow_right (by decide) (le_max_right 1 _)
 
+/-- Stage-1 input bit-width `w0Whp U` fits in `w` bits whenever `0 < w` and `U ≤ 2 ^ w`. -/
+theorem w0Whp_le_w {U w : ℕ} (hw : 0 < w) (hU : U ≤ 2 ^ w) : w0Whp U ≤ w :=
+  max_le hw (Nat.clog_le_of_le_pow hU)
+
 /-- `dTabWhp c` is strictly positive. -/
 theorem dTabWhp_pos (c : ℕ) : 0 < dTabWhp c := by
   unfold dTabWhp

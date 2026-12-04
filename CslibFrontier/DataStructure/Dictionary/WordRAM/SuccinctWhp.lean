@@ -947,7 +947,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hsm
     have henv : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit⟩
-    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU
+    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU.le
     have hlog_w := log_n_max_lt_w hth hnU hU
     have hlog_ge := log_ge_mul_ell hth
     have hell := Dynamic.one_le_logLogFactor n_max

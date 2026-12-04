@@ -87,12 +87,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 
-private theorem w0Whp_le_of_le_pow {U w : ℕ} (hw : 0 < w) (hU : U ≤ 2 ^ w) :
-    SuccinctWhp.w0Whp U ≤ w := by
-  have ha : FeistelQuotient.keyBits U ≤ w := Nat.clog_le_of_le_pow hU
-  unfold SuccinctWhp.w0Whp
-  omega
-
 /-- Base word address `base + headerWords + idx * seedSpace c w n_max` of seed `idx`. -/
 @[expose] def seedBase (c w n_max base idx : ℕ) : ℕ :=
   base + headerWords + idx * seedSpace c w n_max
@@ -197,9 +191,6 @@ private abbrev resampleLoopStepSteps (c w n_max : ℕ) : ℕ :=
 @[expose] def resampleWindowSteps (c w n_max k : ℕ) : ℕ :=
   9 + k * (BitPackedDoubleTabulation.resampleSteps w (cTabKick c) (dTabKick c)
     (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) + 3)
-
-private def prefixSnocEquiv (α : Type) (k : ℕ) : (Fin k → α) × α ≃ (Fin (k + 1) → α) :=
-  (Equiv.prodComm (Fin k → α) α).trans (Fin.snocEquiv (fun _ => α))
 
 private theorem width_and_bChar_of_fit_seedSpace {c w n_max : ℕ}
     (hfit : Fits w (seedSpace c w n_max)) :
@@ -321,7 +312,7 @@ private theorem singleSeed_execRandLaw {c U w n_max sBase : ℕ}
         (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) y.mem)
       (PMF.uniformOfFintype (SingleKickSeed c U n_max)) := by
   obtain ⟨hw, hb⟩ := width_and_bChar_of_fit_seedSpace (hfit.of_le (Nat.le_add_left _ _))
-  have hw₀ : SuccinctWhp.w0Whp U ≤ w := w0Whp_le_of_le_pow hw hU
+  have hw₀ : SuccinctWhp.w0Whp U ≤ w := SuccinctWhp.w0Whp_le_w hw hU
   have hqb : (BitPackedDoubleTabulation.resampleComp sBase w (SuccinctWhp.w0Whp U)
       (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
       x).IsQueryBounded (seedSpace c w n_max) := by
@@ -428,33 +419,28 @@ private theorem seedPrefix_step_post {c U w n_max base j : ℕ}
     (∀ a, (a < base + headerWords ∨
         base + headerWords + (j + 1) * seedSpace c w n_max ≤ a) → z.mem a = x.mem a) ∧
     extractSeedPrefix base c U w n_max (j + 1) z.mem =
-      prefixSnocEquiv (SingleKickSeed c U n_max) j
-        (extractSeedPrefix base c U w n_max j y.mem,
-          BitPackedDoubleTabulation.extractSeed (seedBase c w n_max base j) w (SuccinctWhp.w0Whp U)
-            (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-            z.mem) := by
+      Fin.snoc (extractSeedPrefix base c U w n_max j y.mem)
+        (BitPackedDoubleTabulation.extractSeed (seedBase c w n_max base j) w (SuccinctWhp.w0Whp U)
+          (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
+          z.mem) := by
   have hprev : SeedPrefixRep base c U w n_max j
       (extractSeedPrefix base c U w n_max j y.mem) z.mem :=
     hrep₁.congr_mem hw fun a _ ha2 => hframe₂ a (Or.inl ha2)
   have hex_eq : extractSeedPrefix base c U w n_max (j + 1) z.mem =
-      prefixSnocEquiv (SingleKickSeed c U n_max) j
-        (extractSeedPrefix base c U w n_max j y.mem,
-          BitPackedDoubleTabulation.extractSeed (seedBase c w n_max base j) w (SuccinctWhp.w0Whp U)
-            (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-            z.mem) := by
+      Fin.snoc (extractSeedPrefix base c U w n_max j y.mem)
+        (BitPackedDoubleTabulation.extractSeed (seedBase c w n_max base j) w (SuccinctWhp.w0Whp U)
+          (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
+          z.mem) := by
     funext i
     refine Fin.lastCases ?_ (fun i' => ?_) i
-    · simp only [prefixSnocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
-        Fin.snoc_last, Prod.fst_swap, extractSeedPrefix, Fin.val_last]
-    · simp only [prefixSnocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
-        Fin.snoc_castSucc, Prod.snd_swap]
+    · simp only [Fin.snoc_last, extractSeedPrefix, Fin.val_last]
+    · simp only [Fin.snoc_castSucc]
       exact BitPackedDoubleTabulation.extractSeed_eq_of_seedRep (hprev i')
   refine ⟨fun i => ?_, fun a ha => ?_, hex_eq⟩
   · refine Fin.lastCases ?_ (fun i' => ?_) i
     · exact hrep_j
     · rw [hex_eq]
-      simp only [prefixSnocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
-        Fin.snoc_castSucc, Prod.snd_swap]
+      simp only [Fin.snoc_castSucc]
       exact hprev i'
   · have hsp_succ : (j + 1) * seedSpace c w n_max =
         j * seedSpace c w n_max + seedSpace c w n_max := Nat.succ_mul j _
@@ -518,8 +504,7 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
     have hseq := LoopSegmentLaw.trans h1 (Q := LoopInv base c U w n_max k (j + 1) x)
       (T₂ := resampleLoopStepSteps c w n_max) (R₂ := seedSpace c w n_max)
       (κ := fun pref =>
-        (PMF.uniformOfFintype (SingleKickSeed c U n_max)).map
-          (fun s => prefixSnocEquiv (SingleKickSeed c U n_max) j (pref, s)))
+        (PMF.uniformOfFintype (SingleKickSeed c U n_max)).map (Fin.snoc pref))
       (f := fun y => extractSeedPrefix base c U w n_max (j + 1) y.mem)
       (fun y ⟨hy0, hy12, hy13, hy14, hy_bdd, hrep_y, hframe_y⟩ => by
         have hcond : Cond.Holds (.lt 0 13) y := by
@@ -530,8 +515,8 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
             Nat.mul_lt_mul_of_pos_right hj hsp_pos
           omega
         have hstep := (resampleLoopBody_law hU hfit_idx hy_bdd hy0 hy14).map
-          (fun s => prefixSnocEquiv (SingleKickSeed c U n_max) j
-            (extractSeedPrefix base c U w n_max j y.mem, s))
+          (Fin.snoc (α := fun _ => SingleKickSeed c U n_max)
+            (extractSeedPrefix base c U w n_max j y.mem))
         have hstep' := hstep.congr_obs fun z ⟨_, _, _, _, _, hrep_j, hframe₂⟩ =>
           (seedPrefix_step_post hw hrep_y hframe_y hrep_j hframe₂).2.2.symm
         have hstep'' := hstep'.mono (Q := LoopInv base c U w n_max k (j + 1) x)
@@ -545,8 +530,10 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
     refine (hseq.mono (fun _ h => h) ?_ ?_).congr_law ?_
     · rw [Nat.succ_mul]
     · rw [Nat.succ_mul]
-    · rw [Cslib.Probability.PMF.uniformOfFintype_bind_map,
-        PMF.uniformOfFintype_map_equiv (prefixSnocEquiv (SingleKickSeed c U n_max) j)]
+    · rw [Cslib.Probability.PMF.uniformOfFintype_bind_map]
+      exact PMF.uniformOfFintype_map_equiv
+        ((Equiv.prodComm (Fin j → SingleKickSeed c U n_max) (SingleKickSeed c U n_max)).trans
+          (Fin.snocEquiv fun _ => SingleKickSeed c U n_max))
 
 /-- Exact randomized Word-RAM specification for `resampleWindowCode c U w n_max k`: for any `k ≥ 1`
 with `U ≤ 2 ^ w`, `Fits w (base + headerWords + k * seedSpace c w n_max)`, `x.Bounded w`, and
