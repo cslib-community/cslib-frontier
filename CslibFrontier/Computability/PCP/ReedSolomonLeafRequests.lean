@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -18,6 +19,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
@@ -33,7 +35,8 @@ the requested prefix of each reply and fills missing bits with zeros. Its strict
 PPT certificate covers reading the plan and assembling the leaf word. The plan compiler
 deduplicates the requests from supplied point/source rows and resolves their reply indices.
 Reading the plan built from a typed plan reproduces the same leaf word. Generating
-point/source rows from a sampled path is a separate phase.
+the evaluation points from an encoded terminal basis has a deterministic polynomial-time
+certificate. Following a sampled path to obtain that basis and the sources is a separate phase.
 -/
 
 public section
@@ -41,6 +44,63 @@ public section
 namespace Cslib.PCP
 
 open Probability Turing.MultiTapeTM
+
+/-- Enumerate terminal evaluation-point words by taking every binary combination of the
+first six vectors. The dimension-six cap is the stopping rule for a Reed–Solomon leaf. -/
+def reedSolomonLeafPointWords (width : ℕ) (vectors : List (List Bool)) : List (List Bool) :=
+  (BitString.enumList (min vectors.length 6)).map fun mask =>
+    BitString.listXorSelected width mask (vectors.take 6)
+
+/-- The terminal enumeration has at most 64 words, even for oversized basis lists. -/
+theorem length_reedSolomonLeafPointWords_le (width : ℕ) (vectors : List (List Bool)) :
+    (reedSolomonLeafPointWords width vectors).length ≤ 64 := by
+  simp only [reedSolomonLeafPointWords, List.length_map, BitString.length_enumList]
+  exact Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)
+
+open ComputableInPolyTime in
+/-- Enumerating the encoded leaf points is polynomial in the unary width and framed basis list. -/
+theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α ↪ List Bool}
+    {width : α → ℕ} {vectors : α → List (List Bool)}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (hvectors : ComputableInPolyTime vectors input (encList encBits)) :
+    ComputableInPolyTime (fun x => reedSolomonLeafPointWords (width x) (vectors x))
+      input (encList encBits) := by
+  have hcount := unary_min.comp (((length_list encBits).comp hvectors).prod (.const 6))
+  have hmask := bitsEnumList_of_polyBounded hcount <|
+    (PolyBounded.const 64).mono fun x => by
+      simpa only [Function.comp_apply, reedSolomonLeafPointWords, List.length_map,
+        BitString.length_enumList] using length_reedSolomonLeafPointWords_le (width x) (vectors x)
+  have hprefix := listTakeWithInput hvectors (.const 6)
+  let base := fst input encBits
+  exact mapWith (bitsXorSelected.comp
+    ((hwidth.comp base).prod ((snd input encBits).prod (hprefix.comp base)))) .id' hmask
+
+/-- With a basis of rank at most six, the executable words are exactly its coordinate
+enumeration in the ambient basis. The mask order is the order of `BitString.enum`. -/
+theorem reedSolomonLeafPointWords_of_basis {M : Type*} [AddCommGroup M] [Module (ZMod 2) M]
+    {n k : ℕ} (B : Module.Basis (Fin n) (ZMod 2) M) {L : Submodule (ZMod 2) M}
+    (b : Module.Basis (Fin k) (ZMod 2) L) (hk : k ≤ 6) :
+    reedSolomonLeafPointWords n
+        (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)) =
+      (BitString.enum k).map fun s =>
+        List.ofFn (BinaryField.basisEquivBits B ((BinaryField.basisEquivBits b).symm s).val) := by
+  let vectors := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+  have htake : vectors.take 6 = vectors :=
+    List.take_of_length_le (by simpa only [vectors, List.length_ofFn] using hk)
+  change reedSolomonLeafPointWords n vectors = _
+  simp only [reedSolomonLeafPointWords, show vectors.length = k from List.length_ofFn,
+    min_eq_left hk, htake, BitString.enumList_eq_map_ofFn, List.map_map]
+  apply List.map_congr_left
+  intro mask _
+  rw [Function.comp_apply, BitString.listXorSelected_eq_ofFn_sum,
+    BinaryField.basisEquivBits_symm_apply, BinaryField.ofBits]
+  congr 1
+  change (∑ i, if mask i then BinaryField.basisEquivBits B (b i).val else 0) =
+    BinaryField.basisEquivBits B (L.subtype (∑ i, BitString.bitEquiv.symm (mask i) • b i))
+  rw [map_sum, map_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  cases mask i <;> simp [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true]
 
 /-- Route one oracle reply to a point of the Reed–Solomon leaf. -/
 structure ReedSolomonLeafRoutingRow where

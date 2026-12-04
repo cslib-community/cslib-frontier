@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -27,6 +30,9 @@ route through the tree with a two-bit tag per node and ends with the two coordin
 proof cell. The word program preserves the query bound and the outcome distribution of
 the typed verifier. The payload budget charges every request bit and the full
 fixed-width reply cap. Machine running time is tracked in #10719.
+
+For a cell of a recursive table, the encoded router tests membership in the parent
+subspace and equality with the supplied vertical-map value before selecting the channel.
 -/
 
 public section
@@ -45,9 +51,11 @@ private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) : F ↪ List 
 private theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) :
     (fieldBits B x).length = n := List.length_ofFn
 
+private def proofCellBits (x y : List Bool) : List Bool := false :: false :: (x ++ y)
+
 private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
     {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofAddress bases L → List Bool
-  | _, .value _ a => false :: false :: (fieldBits B a.val.1 ++ fieldBits B a.val.2)
+  | _, .value _ a => proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2)
   | _, .row _ label a => false :: true :: (fieldBits B label ++ proofAddressBits B a)
   | _, .column _ x a => true :: false :: (fieldBits B x ++ proofAddressBits B a)
 
@@ -57,14 +65,14 @@ private theorem proofAddressBits_injective (B : Basis (Fin n) (ZMod 2) F) :
   intro a b hab
   induction a
   case value _ a =>
-    cases b <;> simp only [proofAddressBits, List.cons.injEq, reduceCtorEq,
+    cases b <;> simp only [proofAddressBits, proofCellBits, List.cons.injEq, reduceCtorEq,
       true_and, false_and] at hab
     obtain ⟨hx, hy⟩ := List.append_inj hab (by simp only [length_fieldBits])
     have : a = _ := Subtype.ext (Prod.ext (hfield hx) (hfield hy))
     subst a
     rfl
   case row _ label _ ih | column _ label _ ih =>
-    cases b <;> simp only [proofAddressBits, List.cons.injEq, reduceCtorEq,
+    cases b <;> simp only [proofAddressBits, proofCellBits, List.cons.injEq, reduceCtorEq,
       true_and, false_and] at hab
     obtain ⟨hlabel, htail⟩ := List.append_inj hab (by simp only [length_fieldBits])
     have : label = _ := Subtype.ext (hfield hlabel)
@@ -97,6 +105,60 @@ noncomputable def reedSolomonOracleCodec (B : Basis (Fin n) (ZMod 2) F)
   decodeQuery_eq_some_iff _ _ := (encodeRequest_injective B).isPartialInv _ _
   encodeReply _ := fieldBits B
 
+open Cslib.Complexity.ZModLinAlg Turing.MultiTapeTM
+
+/-- Route a cell of the split table. The parent subspace is supplied as a binary pivot basis,
+and `graphY` is the encoded vertical map value at `x`. A graph cell reads the parent word.
+Every other cell of the table reads the tagged proof cell. -/
+def reedSolomonTableRequest (pivots : PivotBasis) (x y graphY : List Bool) : Bool × List Bool :=
+  if inSpanBool 2 pivots (x.map Bool.toNat) && decide (y = graphY) then (false, x)
+  else (true, proofCellBits x y)
+
+open ComputableInPolyTime in
+/-- Routing one encoded table cell is polynomial time in the supplied coordinates, pivot
+basis, and vertical value. -/
+theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪ List Bool}
+    {pivots : γ → PivotBasis} {x y graphY : γ → List Bool}
+    (hpivots : ComputableInPolyTime pivots input encPivotBasis)
+    (hx : ComputableInPolyTime x input encBits) (hy : ComputableInPolyTime y input encBits)
+    (hgraphY : ComputableInPolyTime graphY input encBits) :
+    ComputableInPolyTime (fun a => reedSolomonTableRequest (pivots a) (x a) (y a) (graphY a))
+      input (encProd encBool encBits) := by
+  have hvec := BinaryField.computableInPolyTime_boolToNatVector.comp hx
+  have hspan := computableInPolyTime_inSpanBool.comp (((const 2).prod hpivots).prod hvec)
+  have hcondition := bool_and.comp (hspan.prod (decide_eq' hy hgraphY))
+  unfold reedSolomonTableRequest
+  exact ite hcondition ((const false).prod hx)
+    ((const true).prod (bitsAppend (const [false, false]) (bitsAppend hx hy)))
+
+/-- On a valid split-table cell, the native routing request agrees with the existing word codec.
+The pivot basis spans the parent space in ambient coordinates. -/
+theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
+    (h : 7 ≤ finrank (ZMod 2) L) (pivots : PivotBasis)
+    (hpivots : IsPivotBasis 2 n pivots)
+    (hspan : spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap)
+    (x y : F) (hcell : (x, y) ∈ (reedSolomonSplitOfSubmodule bases L h).tableAddresses) :
+    let split := reedSolomonSplitOfSubmodule bases L h
+    (split.tableSource L x y).map (fun a =>
+      (reedSolomonOracleCodec B bases L).encodeQuery (Sum.map id (.value h) a)) =
+      some (reedSolomonTableRequest pivots (List.ofFn (BinaryField.basisEquivBits B x))
+        (List.ofFn (BinaryField.basisEquivBits B y))
+        (List.ofFn (BinaryField.basisEquivBits B (split.vertical.eval x)))) := by
+  classical
+  have hlen : ((fieldBits B x).map Bool.toNat).length = n := by
+    simp only [List.length_map, length_fieldBits]
+  have hvec : toZModVec 2 n ((fieldBits B x).map Bool.toNat) = B.equivFun x :=
+    BinaryField.toZModVec_basisEquivBits B x
+  have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L := by
+    rw [inSpanBool_eq_true_iff (by decide) hpivots hlen, hvec, hspan,
+      Submodule.mem_map_equiv, LinearEquiv.symm_apply_apply]
+  dsimp only
+  change _ = some (reedSolomonTableRequest pivots (fieldBits B x) (fieldBits B y)
+    (fieldBits B ((reedSolomonSplitOfSubmodule bases L h).vertical.eval x)))
+  simp only [ReedSolomonSplit.tableSource, reedSolomonTableRequest, Bool.and_eq_true,
+    decide_eq_true_eq, hmem, (fieldBits B).injective.eq_iff]
+  split_ifs <;> rfl
+
 variable [FiniteDimensional (ZMod 2) F]
 
 /-- Run the randomized check with word requests. The program uses only the first `n` bits of an
@@ -123,7 +185,8 @@ private theorem proofAddressBits_length_le (B : Basis (Fin n) (ZMod 2) F)
     rw [Nat.mul_succ] at hm
     omega
   induction a <;>
-    simp only [proofAddressBits, List.length_cons, List.length_append, length_fieldBits]
+    simp only [proofAddressBits, proofCellBits, List.length_cons, List.length_append,
+      length_fieldBits]
   case value L h a =>
     have hb := step h (Nat.zero_le _)
     omega
