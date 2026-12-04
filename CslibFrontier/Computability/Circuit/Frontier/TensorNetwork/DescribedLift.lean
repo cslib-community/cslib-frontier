@@ -113,7 +113,7 @@ theorem reduction_rootO (p : ℕ) :
 /-- **Reducing a lift modulo `2 ^ p` gives the value in `A_p`.** -/
 theorem reduction_liftO (p : ℕ) (c : List ℕ) :
     reduction (monic_monicOf fl) hirr p (liftO hirr c) = val p fl c := by
-  simp only [liftO, val, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
+  simp only [liftO, val, modVal, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
 
 /-- **The class of a lift modulo `2 ^ p`** is the image of the value in `A_p`. -/
 theorem mk_liftO (p : ℕ) (c : List ℕ) :

@@ -33,7 +33,6 @@ is the inversion of units by inversion modulo two and Newton lifting of [OpenAI2
 
 ## Main results
 
-* `Cslib.GaloisRingArith.natDegree_monicOf`: `monicOf fl` has degree `fl.length`.
 * `Cslib.GaloisRingArith.exists_mul_pow_eq_one_add_two_mul`: the seed inverts a unit modulo `2`.
 * `Cslib.GaloisRingArith.val_mul_inv_of_isUnit`, `Cslib.GaloisRingArith.val_inv_of_isUnit`:
   Newton inversion inverts every unit.
@@ -50,16 +49,6 @@ public section
 namespace Cslib.GaloisRingArith
 
 open Polynomial Finset
-
-/-- `monicOf fl` has degree `fl.length`. -/
-theorem natDegree_monicOf (fl : List ℕ) : (monicOf fl).natDegree = fl.length := by
-  unfold monicOf
-  rw [natDegree_add_eq_left_of_degree_lt, natDegree_X_pow]
-  rw [degree_X_pow]
-  refine (degree_sum_le _ _).trans_lt ?_
-  rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
-  intro i hi
-  exact (degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr (mem_range.mp hi))
 
 variable {p : ℕ} {fl : List ℕ}
 
