@@ -18,8 +18,11 @@ natural number, and every nonzero element is at least `1`. For `y ≠ 0`, the in
 those of `y` up to subexponential factors: for every `k` there is a constant `C` with
 `x ^ (k * r) ≤ C * 2 ^ r * y ^ (k * r)` for all `r`
 (`Cslib.SemiringSpectrum.forall_le_iff_pow_le_mul_pow`). Since `k` is arbitrary, the factor
-`C * 2 ^ r` is `2 ^ (n / k + O(1))` at the power `n = k * r`. This is a form of Strassen's
-spectral characterization of the asymptotic preorder [Strassen1988], derived from strict comparison
+`C * 2 ^ r` is `2 ^ (n / k + O(1))` at the power `n = k * r`. This is the comparison part of
+Strassen's spectral characterization of the asymptotic preorder [Strassen1988, Corollary 2.6,
+pp. 114–115, eqs. (2.17) and (2.19); the preorder is (2.7)–(2.10), pp. 109–110], stated by the
+fixed-`k` power bound instead of Strassen's asymptotic preorder and without his topological
+conclusion. It is derived from strict comparison
 (`Cslib.SemiringSpectrum.exists_pow_le_mul_pow_of_lt`) applied to `x ^ k` and `2 * y ^ k`.
 
 ## Main results
@@ -28,7 +31,7 @@ spectral characterization of the asymptotic preorder [Strassen1988], derived fro
 
 ## References
 
-* [Strassen1988]
+* [Strassen1988], Corollary 2.6, pp. 114–115, and (2.7)–(2.10), pp. 109–110
 * [OpenAI2026EuclideanSpectrum], §2.4, Lemma 2.2 (strict comparison)
 -/
 

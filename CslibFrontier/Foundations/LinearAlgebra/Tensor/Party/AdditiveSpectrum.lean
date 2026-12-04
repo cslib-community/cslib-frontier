@@ -34,8 +34,10 @@ two-site prices on placements that use both sites are additive
 (`Cslib.PartyTensor.AdditiveSpectralPoint.matrixRank`,
 `Cslib.PartyTensor.AdditiveSpectralPoint.twoSite`).
 
-Over a field, the additive points decide asymptotic restriction, a form of Strassen's spectral
-characterization [Strassen1988] derived here from strict comparison: if `t` is nonzero, then
+Over a field, the additive points decide asymptotic restriction. This is the party-tensor
+instance of the comparison part of Strassen's spectral characterization [Strassen1988, Corollary
+2.6, pp. 114–115, and Theorem 3.2, p. 117], expressed by a fixed-`k` power bound and derived here
+from strict comparison: if `t` is nonzero, then
 `F s ≤ F t` at every additive point exactly when for every `k` some constant `C` makes
 `s ^ (k * r)` a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`
 (`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
@@ -64,7 +66,7 @@ characterization [Strassen1988] derived here from strict comparison: if `t` is n
 * [OpenAI2026EuclideanSpectrum], §2.1, p. 7 (spectral points, matrix rank across a cut) and
   §2.4, Lemma 2.2 (strict comparison)
 * [OpenAI2026MatrixExponentNineFourths], §3.2
-* [Strassen1988]
+* [Strassen1988], Corollary 2.6, pp. 114–115, and Theorem 3.2, p. 117
 -/
 
 public section
