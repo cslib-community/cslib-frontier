@@ -617,6 +617,55 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(code_off, 0)
             self.assertIn("No repeated proof block in the 2 proofs examined.", out_off)
 
+    def test_native_backslash_separators_respect_directory_boundaries(self) -> None:
+        lo = twin_block("xLo", "minBound", "leftStep", "loLemma", "loClose")
+        hi = twin_block("xHi", "maxBound", "rightStep", "hiLemma", "hiClose")
+        a_src = HEADER + theorem("lo_thm", lo)
+        b_same_dir_src = HEADER + theorem("hi_same_dir", hi)
+        b_other_dir_src = HEADER + theorem("hi_other_dir", hi)
+
+        # Direct select() with Windows backslash paths (e.g. native Windows `str(Path)`):
+        # cross-directory 5-rename pair must NOT get the local threshold; same-directory MUST.
+        proofs = (
+            pc.scan_file(a_src, r"CslibFrontier\Area\A.lean")
+            + pc.scan_file(b_same_dir_src, r"CslibFrontier\Area\B.lean")
+            + pc.scan_file(b_other_dir_src, r"CslibFrontier\Other\B.lean")
+        )
+        found = pc.select(
+            proofs,
+            {r"CslibFrontier\Area\A.lean"},
+            {r"CslibFrontier\Area\A.lean": None},
+        )
+        pair_names = sorted(tuple(sorted((c.a.name, c.b.name))) for c in found)
+        self.assertEqual(pair_names, [("hi_same_dir", "lo_thm")])
+
+        # Also exercise find() when callers pass Windows-style backslash paths.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "CslibFrontier/Area").mkdir(parents=True)
+            (root / "CslibFrontier/Other").mkdir(parents=True)
+            (root / "CslibFrontier/Area/A.lean").write_text(a_src, encoding="utf-8")
+            (root / "CslibFrontier/Other/B.lean").write_text(b_other_dir_src, encoding="utf-8")
+            found_cross, examined = pc.find(
+                root,
+                [r"CslibFrontier\Area\A.lean", r"CslibFrontier\Other\B.lean"],
+                {r"CslibFrontier\Area\A.lean": None},
+                scope="repo",
+            )
+            self.assertEqual(examined, 2)
+            self.assertEqual(found_cross, [])
+            (root / "CslibFrontier/Area/B.lean").write_text(b_same_dir_src, encoding="utf-8")
+            found_same, _ = pc.find(
+                root,
+                [r"CslibFrontier\Area\A.lean"],
+                {r"CslibFrontier\Area\A.lean": None},
+                scope="dir",
+            )
+            self.assertEqual(
+                sorted(tuple(sorted((c.a.name, c.b.name))) for c in found_same),
+                [("hi_same_dir", "lo_thm")],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

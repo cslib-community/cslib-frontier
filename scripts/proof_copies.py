@@ -404,9 +404,15 @@ def scan_shapes(text: str, min_lines: int) -> list[list[int]]:
     return out
 
 
+def _norm_rel(path: str | Path) -> str:
+    """Normalize a repository-relative path to POSIX `/` separators."""
+    return path.as_posix() if isinstance(path, Path) else path.replace("\\", "/")
+
+
 def scan_file(text: str, path: str) -> list[Proof]:
     """The theorem and lemma proofs of a Lean source file. Proofs whose statement cannot be
     delimited are skipped."""
+    path = _norm_rel(path)
     try:
         _, syntax = masks(text)
     except ValueError:
@@ -642,16 +648,17 @@ def directory_proofs(root: Path, directory: str) -> list[Proof]:
     """The proofs of the Lean files directly in `directory` (relative to `root`)."""
     proofs = []
     for path in sorted((root / directory).glob("*.lean")):
-        proofs += scan_file(path.read_text(encoding="utf-8"), str(path.relative_to(root)))
+        proofs += scan_file(path.read_text(encoding="utf-8"), _norm_rel(path.relative_to(root)))
     return proofs
 
 
 def _dir_of(path: str) -> str:
-    return path.rsplit("/", 1)[0] if "/" in path else ""
+    norm = _norm_rel(path)
+    return norm.rsplit("/", 1)[0] if "/" in norm else ""
 
 
 def _same_dir(a: Proof, b: Proof) -> bool:
-    return a.path == b.path or _dir_of(a.path) == _dir_of(b.path)
+    return _norm_rel(a.path) == _norm_rel(b.path) or _dir_of(a.path) == _dir_of(b.path)
 
 
 def select(proofs: list[Proof], examined: set[str],
@@ -664,6 +671,9 @@ def select(proofs: list[Proof], examined: set[str],
     once, with its largest copy; the others are in its `others`. When `local_max_renamed` is
     positive and exceeds `max_renamed`, pairs in the same file or same directory are allowed up to
     `local_max_renamed` renamed pairs (`0` disables this local pass)."""
+    examined = {_norm_rel(p) for p in examined}
+    if changed is not None:
+        changed = {_norm_rel(k): v for k, v in changed.items()}
     local_limit = max(max_renamed, local_max_renamed) if local_max_renamed > 0 else max_renamed
     pairs: dict[tuple[int, int], list[Copy]] = defaultdict(list)
     for copy in copies(proofs, min_lines, max_copies, allowed=allowed):
@@ -682,14 +692,16 @@ def select(proofs: list[Proof], examined: set[str],
                        for k in kept):
                 kept.append(copy)
         if changed is None:
-            first = kept[0] if kept[0].a.path in examined else kept[0].swapped()
+            first = kept[0] if _norm_rel(kept[0].a.path) in examined else kept[0].swapped()
             shown = [first] + [k if k.a is first.a else k.swapped() for k in kept[1:]]
-            if first.a.path not in examined:
+            if _norm_rel(first.a.path) not in examined:
                 continue
         else:
-            shown = [k if overlaps(k.span("a"), changed.get(k.a.path, [])) else k.swapped()
-                     for k in kept]
-            shown = [k for k in shown if overlaps(k.span("a"), changed.get(k.a.path, []))]
+            shown = [
+                k if overlaps(k.span("a"), changed.get(_norm_rel(k.a.path), [])) else k.swapped()
+                for k in kept
+            ]
+            shown = [k for k in shown if overlaps(k.span("a"), changed.get(_norm_rel(k.a.path), []))]
             if not shown:
                 continue
             first = shown[0]
@@ -708,13 +720,16 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
     `local_max_renamed` (default `6`, disabled with `0`) renamed pairs."""
     if scope not in ("repo", "dir"):
         raise ValueError(f"invalid scope {scope!r}")
+    paths = [_norm_rel(p) for p in paths]
+    if changed is not None:
+        changed = {_norm_rel(k): v for k, v in changed.items()}
     found: list[Copy] = []
     examined = 0
     if scope == "dir":
         directories: dict[str, set[str]] = defaultdict(set)
         for rel in paths:
             directories[_dir_of(rel)].add(rel)
-        dir_files = {d: sorted(str(p.relative_to(root)) for p in (root / d).glob("*.lean"))
+        dir_files = {d: sorted(_norm_rel(p.relative_to(root)) for p in (root / d).glob("*.lean"))
                      for d in sorted(directories)}
         all_files = [rel for rels in dir_files.values() for rel in rels]
         if len(all_files) >= 256:
@@ -732,7 +747,7 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
                 found += select(proofs, files, changed, **thresholds)
     else:
         lib_dir = root / "CslibFrontier"
-        lib_files = [str(p.relative_to(root)) for p in lib_dir.rglob("*.lean")] \
+        lib_files = [_norm_rel(p.relative_to(root)) for p in lib_dir.rglob("*.lean")] \
             if lib_dir.is_dir() else []
         pool = sorted({*lib_files, *paths})
         exam_set = set(paths)
@@ -809,9 +824,12 @@ def run(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     if args.all:
         changed = None
-        paths = sorted(str(p.relative_to(root)) for p in (root / "CslibFrontier").rglob("*.lean"))
+        paths = sorted(
+            _norm_rel(p.relative_to(root)) for p in (root / "CslibFrontier").rglob("*.lean")
+        )
     else:
-        changed = changed_ranges(root, args.base)
+        raw_changed = changed_ranges(root, args.base)
+        changed = {_norm_rel(k): v for k, v in raw_changed.items()}
         paths = sorted(changed)
     if not paths:
         print(f"{TITLE}: no `CslibFrontier/` file added or modified.")
