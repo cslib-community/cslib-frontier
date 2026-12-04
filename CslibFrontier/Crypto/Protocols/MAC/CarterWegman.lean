@@ -122,8 +122,9 @@ arbitrary-pad and single-query PRF-pad hybrid bounds, and the shared word-level 
   `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeGame_wordProbPadTest_le`,
   `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeGame`,
   `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame`:
-  arbitrary-pad and single-query PRF-pad bounds, `IsOraclePPT` certificates, and asymptotic
-  unforgeability under `PseudorandomFunction`.
+  arbitrary-pad and fixed-nonce (all-zero nonce), single-query PRF-pad bounds *after*
+  [BonehShoup2023], Section 7.4, `IsOraclePPT` certificates, and asymptotic unforgeability under
+  `PseudorandomFunction`.
 * `Cslib.Crypto.Protocols.CarterWegman.isPPTOn_carterWegmanKeyGen`,
   `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfLogDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfRealGame_prfLogDistinguisher`,
@@ -957,11 +958,18 @@ private theorem padDistinguisher_word_eq_bitString {msgLen : ℕ → ℕ}
     ⟨fun h => by simpa [hpof, hof] using congrArg List.ofFn h, fun h => by rw [h]⟩
   simp [verify, hpof, hne]
 
-/-- **Quantitative fixed-width PRF-pad one-time EUF-CMA bound via `wordProbPadTest`**:
-when `query n` and `forge n` stay on `msgLen n`-bit messages and `hash n` is `ε`-almost-Δ-universal
-on `BitString (msgLen n)`, the single-query forgery probability under `prfPadDist family n` is
-bounded by `ε.toReal` plus the distinguishing advantage of
-`prfPadDistinguisher (wordProbPadTest seed hash query forge)`. -/
+/-- **Quantitative fixed-width PRF-pad one-time EUF-CMA bound via `wordProbPadTest`** for the
+fixed-nonce (all-zero nonce `List.replicate n false`), one-query variant *after* [BonehShoup2023],
+Section 7.4. Unlike Section 7.4's randomized-nonce MAC game (which draws a fresh random nonce per
+signing query and includes that nonce in the tag; see
+`CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce`), `prfOneTimeGame` uses a single
+fixed all-zero nonce to derive one PRF pad `prfPadDist family n`. List-valued hash outputs and
+forgery tags are interpreted through `BitString.ofList n` (so noncanonical or mismatched-length tag
+words are normalized by truncation/zero-padding via `BitString.ofList n` rather than rejected by a
+length check), while query and forgery message widths (`msgLen n`) are enforced as premises `hq`
+and `hf`. When `hash n` is `ε`-almost-Δ-universal on `BitString (msgLen n)`, the single-query
+forgery probability under `prfPadDist family n` is bounded by `ε.toReal` plus the distinguishing
+advantage of `prfPadDistinguisher (wordProbPadTest seed hash query forge)`. -/
 theorem prfOneTimeGame_wordProbPadTest_le {msgLen : ℕ → ℕ}
     {seed : ℕ → ProbComp (List Bool)}
     {hash : ℕ → List Bool → List Bool → List Bool}
@@ -1005,11 +1013,18 @@ theorem prfOneTimeGame_wordProbPadTest_le {msgLen : ℕ → ℕ}
   refine prfOneTimeGame_le hh hε family _ (wordProbPadTest seed hash query forge) fun r => ?_
   rw [eval_wordProbPadTest, padDistinguisher_word_eq_bitString hq hf r]
 
-/-- **Asymptotic one-time EUF-CMA security of fixed-nonce PRF-masked Carter–Wegman**
-([BonehShoup2023], Section 7.4): when `family` is a `PseudorandomFunction`, `(seed, hash)` is an
-`ε n`-statistical-DUF on `BitString (msgLen n)` with `Negligible ε`, and `(seed, hash, query,
-forge)` is uniformly strict PPT generating `msgLen n`-bit messages, the one-query PRF-pad
-experiment `prfOneTimeGame` succeeds with negligible probability. -/
+/-- **Asymptotic one-time EUF-CMA security for the fixed-nonce (all-zero nonce), one-query
+PRF-masked Carter–Wegman variant *after* [BonehShoup2023], Section 7.4.** Unlike Section 7.4's
+randomized-nonce MAC game (which draws a fresh random nonce per signing query and includes that
+nonce in the tag; see `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce`),
+`prfOneTimeGame` evaluates `family` at the fixed all-zero nonce `List.replicate n false` for a
+single signing query. List-valued hash outputs and forgery tags are interpreted through
+`BitString.ofList n` (normalizing noncanonical or mismatched-length tag words by truncation or
+zero-padding rather than rejecting them via a length check), while query and forgery message widths
+(`msgLen n`) are enforced as premises `hq` and `hf`. When `family` is a `PseudorandomFunction`,
+`(seed, hash)` is an `ε n`-statistical-DUF on `BitString (msgLen n)` with `Negligible ε`, and
+`(seed, hash, query, forge)` is uniformly strict PPT, `prfOneTimeGame` succeeds with negligible
+probability. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeGame
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
     {hash : ℕ → List Bool → List Bool → List Bool}
@@ -1042,7 +1057,15 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeGame
     simpa only [Game.coe_succProbability] using
       prfOneTimeGame_wordProbPadTest_le family (hh n) ENNReal.coe_ne_top (hq n) (hf n)
 
-/-- Strong-unforgeability version of `PseudorandomFunction.negligible_prfOneTimeGame`. -/
+/-- **Asymptotic one-time SUF-CMA security for the fixed-nonce (all-zero nonce), one-query
+PRF-masked Carter–Wegman variant *after* [BonehShoup2023], Section 7.4** (strong-unforgeability
+version of `PseudorandomFunction.negligible_prfOneTimeGame`). Unlike Section 7.4's randomized-nonce
+MAC game (which draws a fresh random nonce per signing query and includes that nonce in the tag),
+`prfOneTimeStrongGame` evaluates `family` at the fixed all-zero nonce `List.replicate n false` for
+a single signing query; list-valued hash outputs and forgery tags are interpreted through
+`BitString.ofList n` (normalizing noncanonical or mismatched-length tag words by truncation or
+zero-padding rather than rejecting them via a length check), while query and forgery message widths
+(`msgLen n`) are enforced as premises `hq` and `hf`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
     {hash : ℕ → List Bool → List Bool → List Bool}

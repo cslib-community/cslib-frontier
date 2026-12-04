@@ -70,10 +70,12 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
   `Cslib.Crypto.Protocols.CarterWegman.sufCmaGame_linearHashRandomMAC_toReal_le`,
   `Cslib.Crypto.PseudorandomFunction.sufCma_linearHashRandomMAC`,
   `Cslib.Crypto.PseudorandomFunction.eufCma_linearHashRandomMAC`,
-  `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomMAC`,
-  `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash`: computational
+  `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomMAC`: computational
   linear-hash Carter–Wegman certificates, quantitative bounds, and asymptotic security instances of
   Boneh–Shoup Theorems 7.10 and 7.9.
+* `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash`: asymptotic
+  one-time SUF-CMA security for Boolean-matrix linear hashing in the fixed-nonce (all-zero nonce),
+  one-query variant *after* [BonehShoup2023], Section 7.4.
 * `Cslib.Crypto.Protocols.CarterWegman.oneTimeGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.counterGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.nonceStrongGame_subsetSum_le`: subset-sum Carter–Wegman
@@ -495,10 +497,18 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomM
     (linearHashRandomMAC msgLen family hmsgLen hprf.polyTime).OneTimeEUFCMA :=
   (hprf.sufCma_linearHashRandomMAC hmsgLen).oneTimeEUFCMA
 
-/-- Asymptotic fixed-nonce one-time SUF-CMA security for Boolean-matrix linear hashing
-(`BitString.LinearHash.wordHash`) and a `PseudorandomFunction` family `family`: any uniform strict
-PPT single-query forger `(query, forge)` on `msgLen n`-bit messages succeeds in
-`prfOneTimeStrongGame` with negligible probability. -/
+/-- **Asymptotic one-time SUF-CMA security for Boolean-matrix linear hashing
+(`BitString.LinearHash.wordHash`) in the fixed-nonce (all-zero nonce), one-query PRF-masked
+Carter–Wegman variant *after* [BonehShoup2023], Section 7.4.** Unlike Section 7.4's randomized-nonce
+MAC game (which draws a fresh random nonce per signing query and includes that nonce in the tag;
+see `PseudorandomFunction.sufCma_linearHashRandomMAC`), `prfOneTimeStrongGame` evaluates `family`
+at the fixed all-zero nonce `List.replicate n false` for a single signing query. List-valued hash
+outputs and forgery tags are interpreted through `BitString.ofList n` (normalizing noncanonical or
+mismatched-length tag words by truncation or zero-padding rather than rejecting them via a length
+check), while query and forgery message widths (`msgLen n`) are enforced as premises `hq` and `hf`.
+For any `PseudorandomFunction` family `family` and uniform strict PPT single-query forger
+`(query, forge)` satisfying `hq` and `hf`, `prfOneTimeStrongGame` succeeds with negligible
+probability. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash
     {msgLen : ℕ → ℕ} {query : ℕ → ProbComp (List Bool)}
     {forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool)}

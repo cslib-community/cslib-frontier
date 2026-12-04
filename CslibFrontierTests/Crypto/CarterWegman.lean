@@ -559,6 +559,14 @@ private theorem isPPTOn_sampleWordForge :
   exact (ComputableInPolyTime.sampleList (by fun_prop)).bind_with
     (ComputableInPolyTime.isPPTOn (by fun_prop))
 
+private theorem length_fst_of_mem_support_sampleWordForge {n : ℕ} {m t : List Bool}
+    {p : List Bool × List Bool}
+    (hp : p ∈ (ProbComp.eval (sampleWordForge n m t)).support) : p.1.length = n := by
+  simp only [sampleWordForge, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
+  rcases hp with ⟨m', hm', rfl⟩
+  exact BitString.length_of_mem_support_uniformList hm'
+
 -- End-to-end asymptotic and quantitative one-time PRF-pad security for Boolean-matrix linear
 -- hashing (`wordProbPadTest`) against the uniform PPT single-query adversary
 -- `(BitString.sampleList, sampleWordForge)`.
@@ -575,11 +583,7 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     (fun _ m hm => by
       rw [BitString.eval_sampleList] at hm
       exact BitString.length_of_mem_support_uniformList hm)
-    (fun n _ _ _ p hp => by
-      simp only [sampleWordForge, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-      rcases hp with ⟨m', hm', rfl⟩
-      exact BitString.length_of_mem_support_uniformList hm')
+    (fun _ _ _ _ _ => length_fst_of_mem_support_sampleWordForge)
 
 example (family : List Bool → List Bool → List Bool) (n : ℕ) :
     (prfOneTimeGame (ProbComp.eval (BitString.sampleList (n * n))) family n
@@ -603,10 +607,6 @@ example (family : List Bool → List Bool → List Bool) (n : ℕ) :
     (fun m hm => by
       rw [BitString.eval_sampleList] at hm
       exact BitString.length_of_mem_support_uniformList hm)
-    (fun _ _ _ p hp => by
-      simp only [sampleWordForge, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-      rcases hp with ⟨m', hm', rfl⟩
-      exact BitString.length_of_mem_support_uniformList hm')
+    (fun _ _ _ _ => length_fst_of_mem_support_sampleWordForge)
 
 end CslibFrontierTests.Crypto.CarterWegman
