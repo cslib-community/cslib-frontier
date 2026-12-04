@@ -15,9 +15,11 @@ import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
 Fundamental Theorem (`CslibFrontier/MachineLearning/PACLearning/AgnosticLowerBound.lean`):
 
 * Concrete instantiations of `realizable_lower_bound_of_isRPACLearnerFor`,
-  `agnostic_lower_bound_of_isRPACLearnerFor`, `fundamental_theorem_quantitative_realizable`,
-  `fundamental_theorem_quantitative_agnostic`, and `fundamental_theorem_quantitative` on `Fin 2`
-  and `Fin 3`, with explicit failing sample sizes (`m = 0` and `m = 1`).
+  `agnostic_lower_bound_of_isRPACLearnerFor`, `uniformConvergence_lower_bound`,
+  `fundamental_theorem_quantitative_uniformConvergence`,
+  `fundamental_theorem_quantitative_realizable`, `fundamental_theorem_quantitative_agnostic`, and
+  `fundamental_theorem_quantitative` on `Fin 2` and `Fin 6`, with explicit failing sample sizes
+  (`m = 0` and `m = 1`).
 * Boundary and sharpness witnesses:
   * A `vcDim = 1` agree/disagree class `{fun _ => false, fun x => decide (x = true)}` on `Bool`
     satisfies `realizable_log_lower_bound_of_agree_disagree`.
@@ -42,6 +44,9 @@ noncomputable def sixteenth : Set.Ioo (0 : ℝ≥0) 1 := ⟨1 / 16, by norm_num,
 private theorem eighth_le : ((eighth : ℝ≥0) : ℝ) ≤ 1 / 8 := by norm_num [eighth]
 
 private theorem sixteenth_le : ((sixteenth : ℝ≥0) : ℝ) ≤ 1 / 8 := by norm_num [sixteenth]
+
+private theorem sixteenth_le_sixteenth : ((sixteenth : ℝ≥0) : ℝ) ≤ 1 / 16 := by
+  norm_num [sixteenth]
 
 private theorem sixteenth_lt_fourteenth : ((sixteenth : ℝ≥0) : ℝ) < 1 / 14 := by
   norm_num [sixteenth]
@@ -103,12 +108,43 @@ example :
 
 example :
     ((vcDim (Set.univ : ConceptClass (Fin 2) Bool) : ℝ) +
-      16 * Real.log (1 / (2 * (sixteenth : ℝ)))) / (128 * (eighth : ℝ)) ≤
-      (sampleComplexity IsPACLearnerFor (Set.univ : ConceptClass (Fin 2) Bool) eighth sixteenth
+      8 * Real.log (1 / (4 * (sixteenth : ℝ)))) / (5632 * (sixteenth : ℝ) ^ 2) ≤
+      ((sInf ({m : ℕ | ∀ (D : Measure (Fin 2 × Bool)) [IsProbabilityMeasure D],
+        Measure.pi (fun _ : Fin m => D)
+          {S | ¬ IsRepresentative D (Set.univ : ConceptClass (Fin 2) Bool)
+            (sixteenth : ℝ) S} ≤ (sixteenth : ℝ≥0∞)} : Set ℕ) : ℕ) : ℝ) ∧
+    sInf ({m : ℕ | ∀ (D : Measure (Fin 2 × Bool)) [IsProbabilityMeasure D],
+        Measure.pi (fun _ : Fin m => D)
+          {S | ¬ IsRepresentative D (Set.univ : ConceptClass (Fin 2) Bool)
+            (sixteenth : ℝ) S} ≤ (sixteenth : ℝ≥0∞)} : Set ℕ) ≤
+      ⌈chainingSampleSize (vcDim (Set.univ : ConceptClass (Fin 2) Bool))
+        sixteenth.val sixteenth.val⌉₊ :=
+  fundamental_theorem_quantitative_uniformConvergence (hasFiniteVCDim_univ_fin 2)
+    (le_trans (by decide) (ge_vcDim_univ_fin 2)) sixteenth_le_sixteenth sixteenth_lt_sixth
+
+example :
+    ((vcDim (Set.univ : ConceptClass (Fin 2) Bool) : ℝ) +
+      16 * Real.log (1 / (2 * (sixteenth : ℝ)))) / (128 * (sixteenth : ℝ)) ≤
+      (sampleComplexity IsPACLearnerFor (Set.univ : ConceptClass (Fin 2) Bool) sixteenth sixteenth
         (realizableDistributions Set.univ) : ℝ) := by
   have h := fundamental_theorem_quantitative (hasFiniteVCDim_univ_fin 2)
-    (ge_vcDim_univ_fin 2) eighth_le sixteenth_lt_fourteenth
-  exact h.1.1.trans (Nat.cast_le.2 h.1.2.1)
+    (ge_vcDim_univ_fin 2) sixteenth_le_sixteenth sixteenth_lt_fourteenth
+  exact h.2.2.1.trans (Nat.cast_le.2 h.2.2.2.1)
+
+/-- Zero examples cannot achieve `(1/16, 1/16)`-uniform convergence for all Boolean functions on
+`Fin 2`. -/
+example : ¬ ∀ (D : Measure (Fin 2 × Bool)) [IsProbabilityMeasure D],
+    Measure.pi (fun _ : Fin 0 => D)
+      {S | ¬ IsRepresentative D (Set.univ : ConceptClass (Fin 2) Bool)
+        (sixteenth : ℝ) S} ≤ (sixteenth : ℝ≥0∞) := by
+  intro h
+  have hlb := uniformConvergence_lower_bound (hasFiniteVCDim_univ_fin 2)
+    (le_trans (by decide) (ge_vcDim_univ_fin 2)) sixteenth_le_sixteenth sixteenth_lt_sixth h
+  have hvc : (2 : ℝ) ≤ vcDim (Set.univ : ConceptClass (Fin 2) Bool) :=
+    Nat.cast_le.2 (ge_vcDim_univ_fin 2)
+  norm_num [sixteenth] at hlb
+  have hlog : 0 ≤ Real.log 4 := Real.log_nonneg (by norm_num)
+  linarith
 
 /-- Zero examples cannot realizably `(1/8, 1/16)`-PAC learn all Boolean functions on `Fin 2`. -/
 example : ¬ IsRPACLearnerFor.{_, _, 0} 0 eighth sixteenth (Set.univ : ConceptClass (Fin 2) Bool)

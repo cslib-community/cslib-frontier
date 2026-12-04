@@ -43,7 +43,8 @@ upper bound (`isPACLearnable_realizableDistributions_of_hasFiniteVCDim`), and th
 equivalences follow because deterministic learners are randomized ones.
 
 Not formalized in this file: the quantitative two-sided sample-complexity bounds of
-[ShalevShwartzBenDavid2014, Theorem 6.8] (now proved on countable domains in
+[ShalevShwartzBenDavid2014, Theorem 6.8] (proved on countable domains across all three regimes —
+uniform convergence, agnostic PAC, and realizable PAC — in
 `CslibFrontier/MachineLearning/PACLearning/AgnosticLowerBound.lean` via
 `fundamental_theorem_quantitative`), and the upper bounds on uncountable domains, which need a
 measurability hypothesis on the class.

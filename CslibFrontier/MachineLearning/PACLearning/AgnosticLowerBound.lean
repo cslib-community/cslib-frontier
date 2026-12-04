@@ -44,17 +44,40 @@ This module completes the quantitative two-sided Fundamental Theorem of Statisti
   whenever `1 ≤ evcDim C`, a two-point `1/2 ± 2ε` coin distinguishing argument using Le Cam's
   method and the discrete Bretagnolle–Huber inequality gives `m ≥ log (1 / (4 δ)) / (88 ε²)` for
   every randomized agnostic `(ε, δ)`-PAC learner with `ε ≤ 1 / 8`.
+* **Uniform-convergence `Ω((d + log (1 / δ)) / ε²)` lower bound**
+  (`uniformConvergence_lower_bound`): every uniform-convergence sample size `m` with `ε ≤ 1 / 16`
+  and `δ < 1 / 6` implies agnostic `(2ε, δ)`-PAC learnability via ERM (`exists_isERM`,
+  `IsRepresentative.error_le_optimalError_add`), forcing
+  `m ≥ (d + 8 log (1 / (4 δ))) / (5632 ε²)`.
 * **Agnostic `Ω(d / ε²)` lower bound** (`agnostic_shattered_lower_bound_of_isRPACLearnerFor`,
-  `agnostic_vcDim_lower_bound_of_isRPACLearnerFor`): on the `2 ^ |W|` hypercube distributions
-  `1/2 ± 2ε` of [ShalevShwartzBenDavid2014, Chapter 28, Lemma 28.1, p. 396], exact characterization
-  of `optimalError` and excess risk combines with `assouad_avg_ge`, Pinsker's inequality, and
-  reverse Markov to give `m ≥ d / (704 ε²)` for all `ε ≤ 1 / 8` and `δ < 1 / 6`.
-* **Combined agnostic and two-sided Fundamental Theorem**
-  (`agnostic_lower_bound_of_isRPACLearnerFor`, `fundamental_theorem_quantitative_realizable`,
-  `fundamental_theorem_quantitative_agnostic`, `fundamental_theorem_quantitative`): proves matching
-  two-sided bounds on both `rsampleComplexity` and `sampleComplexity` on countable domains with
-  measurable singletons, pairing the lower bounds here with the upper bounds from `VCUpperBound`,
-  `OneInclusionGraph`, and `AgnosticVCSharp`.
+  `agnostic_vcDim_lower_bound_of_isRPACLearnerFor`): following the `2 ^ |W|` hypercube of
+  `1/2 ± 2ε` distributions from [ShalevShwartzBenDavid2014, Section 28.2], exact
+  characterization of `optimalError` and excess risk combines with `assouad_avg_ge`, Pinsker's
+  inequality, and `χ²` KL bounds (replacing Lemma 28.1 / Slud's inequality) to give
+  `m ≥ d / (704 ε²)` for all `ε ≤ 1 / 8` and `δ < 1 / 6`.
+* **Combined lower bounds and two-sided Fundamental Theorem**
+  (`agnostic_lower_bound_of_isRPACLearnerFor`,
+  `fundamental_theorem_quantitative_uniformConvergence`,
+  `fundamental_theorem_quantitative_agnostic`, `fundamental_theorem_quantitative_realizable`,
+  `fundamental_theorem_quantitative`): proves matching two-sided bounds across all three items of
+  PAC, and realizable PAC) on countable domains with measurable singletons, pairing the lower
+  bounds here with the upper bounds from `VCUpperBound`, `OneInclusionGraph`, and
+  `AgnosticVCSharp`.
+
+## Main results
+
+* `Cslib.MachineLearning.PACLearning.realizable_log_lower_bound_of_agree_disagree`
+* `Cslib.MachineLearning.PACLearning.realizable_log_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.realizable_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.agnostic_log_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.agnostic_shattered_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.agnostic_vcDim_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.agnostic_lower_bound_of_isRPACLearnerFor`
+* `Cslib.MachineLearning.PACLearning.uniformConvergence_lower_bound`
+* `Cslib.MachineLearning.PACLearning.fundamental_theorem_quantitative_uniformConvergence`
+* `Cslib.MachineLearning.PACLearning.fundamental_theorem_quantitative_agnostic`
+* `Cslib.MachineLearning.PACLearning.fundamental_theorem_quantitative_realizable`
+* `Cslib.MachineLearning.PACLearning.fundamental_theorem_quantitative`
 
 ## References
 
@@ -511,6 +534,35 @@ private theorem optimalError_twoPointMap {α : Type*} [MeasurableSpace α]
   rw [← ENNReal.ofReal_toReal (hlt h).ne, error_twoPointMap_toReal x₀' hdiff ε hε0 hε8 b]
   exact ENNReal.ofReal_le_ofReal (by split_ifs <;> linarith)
 
+private theorem half_exp_le_one_sub_dist_twoPointCoin {m : ℕ} {ε : ℝ}
+    (hε0 : 0 ≤ ε) (hε8 : ε ≤ 1 / 8) :
+    (1 / 2 : ℝ) * Real.exp (-88 * m * ε ^ 2) ≤
+      1 - dist (iid (twoPointCoin ε hε0 hε8 false) m) (iid (twoPointCoin ε hε0 hε8 true) m) := by
+  let q := twoPointCoin ε hε0 hε8
+  have hsupp_q : (q false).support ⊆ (q true).support := fun t _ => by
+    dsimp only [q, twoPointCoin]
+    exact mem_support_coin_of_Ioo (by simp; linarith) (by simp; linarith) t
+  have hkl_coin : (klDiv (q false).toMeasure (q true).toMeasure).toReal ≤ 88 * ε ^ 2 := by
+    dsimp only [q, twoPointCoin]
+    have h := toReal_klDiv_coin_perturbed_le_quarter (δ := -2 * ε)
+      (by rw [abs_of_nonpos (by linarith)]; linarith)
+      ⟨1 / 2 + 2 * ε, by linarith, by linarith⟩ ⟨1 / 2 - 2 * ε, by linarith, by linarith⟩
+      (by dsimp; ring) (by dsimp; ring)
+    simpa only [Bool.false_eq_true, ↓reduceIte] using
+      h.trans_eq (show 22 * (-2 * ε) ^ 2 = 88 * ε ^ 2 by ring)
+  have hkl_iid :
+      (klDiv (iid (q false) m).toMeasure (iid (q true) m).toMeasure).toReal ≤ 88 * m * ε ^ 2 := by
+    rw [toReal_klDiv_iid hsupp_q m]
+    calc (m : ℝ) * (klDiv (q false).toMeasure (q true).toMeasure).toReal
+        ≤ (m : ℝ) * (88 * ε ^ 2) := by gcongr
+      _ = 88 * m * ε ^ 2 := by ring
+  calc (1 / 2 : ℝ) * Real.exp (-88 * m * ε ^ 2)
+      ≤ (1 / 2 : ℝ) * Real.exp
+          (-(klDiv (iid (q false) m).toMeasure (iid (q true) m).toMeasure).toReal) :=
+        mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) (by positivity)
+    _ ≤ 1 - dist (iid (q false) m) (iid (q true) m) :=
+        one_sub_dist_ge_half_exp_neg_klDiv (support_iid_subset hsupp_q m)
+
 private theorem agnostic_log_det_ge {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {c₀ c₁ : α → Bool}
     (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C) {x₀ : α} (hdiff : c₀ x₀ ≠ c₁ x₀) {m : ℕ}
@@ -551,33 +603,7 @@ private theorem agnostic_log_det_ge {α : Type*} [MeasurableSpace α] [Measurabl
       by_cases h0 : A (g bits) x₀' = c₀ x₀
       · simp [h0, hdiff]
       · simp [h0]; split_ifs <;> norm_num)
-  have hlhs : (1 / 2 : ℝ) * Real.exp (-88 * m * (ε : ℝ) ^ 2) ≤
-      1 - dist (iid (q false) m) (iid (q true) m) := by
-    have hsupp_q : (q false).support ⊆ (q true).support := fun t _ => by
-      dsimp only [q, twoPointCoin]
-      exact mem_support_coin_of_Ioo (by simp; linarith) (by simp; linarith) t
-    have hkl_coin : (klDiv (q false).toMeasure (q true).toMeasure).toReal ≤ 88 * (ε : ℝ) ^ 2 := by
-      dsimp only [q, twoPointCoin]
-      have h := toReal_klDiv_coin_perturbed_le_quarter (δ := -2 * (ε : ℝ))
-        (by rw [abs_of_nonpos (by linarith)]; linarith)
-        ⟨1 / 2 + 2 * (ε : ℝ), by linarith, by linarith⟩
-        ⟨1 / 2 - 2 * (ε : ℝ), by linarith, by linarith⟩
-        (by dsimp; ring) (by dsimp; ring)
-      simpa only [Bool.false_eq_true, ↓reduceIte] using
-        h.trans_eq (show 22 * (-2 * (ε : ℝ)) ^ 2 = 88 * (ε : ℝ) ^ 2 by ring)
-    have hkl_iid :
-        (klDiv (iid (q false) m).toMeasure (iid (q true) m).toMeasure).toReal ≤
-          88 * m * (ε : ℝ) ^ 2 := by
-      rw [toReal_klDiv_iid hsupp_q m]
-      calc (m : ℝ) * (klDiv (q false).toMeasure (q true).toMeasure).toReal
-          ≤ (m : ℝ) * (88 * (ε : ℝ) ^ 2) := by gcongr
-        _ = 88 * m * (ε : ℝ) ^ 2 := by ring
-    calc (1 / 2 : ℝ) * Real.exp (-88 * m * (ε : ℝ) ^ 2)
-        ≤ (1 / 2 : ℝ) * Real.exp
-            (-(klDiv (iid (q false) m).toMeasure (iid (q true) m).toMeasure).toReal) :=
-          mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) (by positivity)
-      _ ≤ 1 - dist (iid (q false) m) (iid (q true) m) :=
-          one_sub_dist_ge_half_exp_neg_klDiv (support_iid_subset hsupp_q m)
+  have hlhs := half_exp_le_one_sub_dist_twoPointCoin (m := m) hε0.le hε
   have hfail (b : Bool) :
       ∑ bits : Fin m → Bool, ((iid (q b) m) bits).toReal * L b bits ≤
         ((Measure.pi fun _ : Fin m => (D b).toMeasure)
@@ -996,9 +1022,10 @@ private theorem agnostic_shattered_det_avg_ge {U : Type*} [Fintype U] [Nonempty 
 end HypercubeAssouad
 
 /-- **Agnostic `Ω(d / ε²)` lower bound on any finite shattered set**
-([ShalevShwartzBenDavid2014, Theorem 6.8 & Lemma 28.1]): if `C` shatters `W : Finset α`, then
+([ShalevShwartzBenDavid2014, Theorem 6.8 & Section 28.2]): if `C` shatters `W : Finset α`, then
 every randomized agnostic `(ε, δ)`-PAC learner with `ε ≤ 1 / 8` and `δ < 1 / 6` uses at least
-`W.card / (704 ε²)` examples. -/
+`W.card / (704 ε²)` examples, proved on the `1/2 ± 2ε` hypercube construction via `assouad_avg_ge`
+and Pinsker's inequality. -/
 theorem agnostic_shattered_lower_bound_of_isRPACLearnerFor.{u} {C : ConceptClass α Bool}
     {W : Finset α} (hW : SetShatters C ↑W) {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1}
     (hε : (ε : ℝ) ≤ 1 / 8) (hδ : (δ : ℝ) < 1 / 6)
@@ -1062,6 +1089,42 @@ theorem agnostic_lower_bound_of_isRPACLearnerFor.{u} {C : ConceptClass α Bool}
     _ ≤ ((m : ℝ) + m) / 2 := by linarith
     _ = m := by ring
 
+/-- **Uniform-convergence `Ω((d + log (1 / δ)) / ε²)` lower bound**
+([ShalevShwartzBenDavid2014, Theorem 6.8, item 1]): for any class of finite VC dimension
+`d ≥ 1`, every sample size `m` guaranteeing `ε`-representativeness with failure probability at
+most `δ` over all probability distributions (`ε ≤ 1 / 16`, `δ < 1 / 6`) satisfies
+`(d + 8 log (1 / (4 δ))) / (5632 ε²) ≤ m`. Derived from `agnostic_lower_bound_of_isRPACLearnerFor`
+via `exists_isERM` and `IsRepresentative.error_le_optimalError_add`. -/
+theorem uniformConvergence_lower_bound {α : Type*} [MeasurableSpace α]
+    [MeasurableSingletonClass α] {C : ConceptClass α Bool} (hbdd : HasFiniteVCDim C)
+    (hvc : 1 ≤ vcDim C) {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 16)
+    (hδ : (δ : ℝ) < 1 / 6)
+    (huc : ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+      Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤ (δ : ℝ≥0∞)) :
+    ((vcDim C : ℝ) + 8 * Real.log (1 / (4 * (δ : ℝ)))) / (5632 * (ε : ℝ) ^ 2) ≤ m := by
+  obtain ⟨W, -, hW⟩ := exists_shattered_card_eq_vcDim hbdd hvc
+  obtain ⟨c, hc, -⟩ := hW ∅ (Set.empty_subset _)
+  obtain ⟨A, hA⟩ := exists_isERM (m := m) ⟨c, hc⟩
+  let ε₂ : Set.Ioo (0 : ℝ≥0) 1 := ⟨2 * ε.val, mul_pos two_pos ε.property.1, by
+    have : (ε : ℝ) ≤ 1 / 16 := hε
+    exact_mod_cast (by linarith : 2 * (ε : ℝ) < 1)⟩
+  have hε₂ : (ε₂ : ℝ) ≤ 1 / 8 := by change 2 * (ε : ℝ) ≤ 1 / 8; linarith
+  have hlearn : IsPACLearnerFor m ε₂ δ C Set.univ := by
+    refine ⟨A, fun D _ _ => ?_⟩
+    refine (measure_mono (t := {S | ¬ IsRepresentative D C (ε : ℝ) S}) fun S hS hrep => ?_).trans
+      (huc D)
+    have hrep' : IsRepresentative D C ((ε₂ : ℝ) / 2) S := by
+      rwa [show (ε₂ : ℝ) / 2 = ε.val by change (2 * (ε : ℝ)) / 2 = ε; ring]
+    have hle := hrep'.error_le_optimalError_add hA
+    rw [ENNReal.ofReal_coe_nnreal] at hle
+    exact (not_le.mpr hS) hle
+  have hlb := agnostic_lower_bound_of_isRPACLearnerFor hbdd hvc hε₂ hδ
+    (hlearn.toIsRPACLearnerFor : IsRPACLearnerFor.{_, _, 0} m ε₂ δ C Set.univ)
+  refine hlb.trans_eq' ?_
+  change ((vcDim C : ℝ) + 8 * Real.log (1 / (4 * (δ : ℝ)))) /
+      (1408 * (2 * (ε : ℝ)) ^ 2) = _
+  ring
+
 end AgnosticLower
 
 /-! ### Two-sided quantitative Fundamental Theorem (Theorem 6.8) -/
@@ -1070,7 +1133,7 @@ section ComplexityComparison
 
 /-- Deterministic learners are randomized learners, so randomized sample complexity never exceeds
 deterministic sample complexity. -/
-theorem rsampleComplexity_le_sampleComplexity {α : Type*} [MeasurableSpace α]
+private theorem rsampleComplexity_le_sampleComplexity {α : Type*} [MeasurableSpace α]
     {C : ConceptClass α Bool} {ε δ : Set.Ioo (0 : ℝ≥0) 1} {𝒟 : Set (Measure (α × Bool))}
     (h : ∃ m, IsPACLearnerFor m ε δ C 𝒟) :
     rsampleComplexity C ε δ 𝒟 ≤ sampleComplexity IsPACLearnerFor C ε δ 𝒟 :=
@@ -1081,6 +1144,33 @@ end ComplexityComparison
 section QuantitativeFundamentalTheorem
 
 variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α]
+
+/-- **Quantitative Fundamental Theorem — Uniform Convergence (Item 1)**
+([ShalevShwartzBenDavid2014, Theorem 6.8, item 1]): on a countable domain with measurable
+singletons, for any binary class `C` of finite VC dimension `d ≥ 1`, `ε ≤ 1 / 16`, and `δ < 1 / 6`,
+the minimum sample size `m` guaranteeing `ε`-representativeness over all distributions with
+probability at least `1 - δ` lies between `(d + 8 log (1 / (4 δ))) / (5632 ε²)` and
+`⌈chainingSampleSize d ε δ⌉₊`. -/
+theorem fundamental_theorem_quantitative_uniformConvergence {C : ConceptClass α Bool}
+    (hbdd : HasFiniteVCDim C) (hvc : 1 ≤ vcDim C) {ε δ : Set.Ioo (0 : ℝ≥0) 1}
+    (hε : (ε : ℝ) ≤ 1 / 16) (hδ : (δ : ℝ) < 1 / 6) :
+    ((vcDim C : ℝ) + 8 * Real.log (1 / (4 * (δ : ℝ)))) / (5632 * (ε : ℝ) ^ 2) ≤
+        ((sInf ({m : ℕ | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+          Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤
+            (δ : ℝ≥0∞)} : Set ℕ) : ℕ) : ℝ) ∧
+      sInf ({m : ℕ | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+          Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤
+            (δ : ℝ≥0∞)} : Set ℕ) ≤
+        ⌈chainingSampleSize (vcDim C) ε.val δ.val⌉₊ := by
+  have hub : ⌈chainingSampleSize (vcDim C) ε.val δ.val⌉₊ ∈
+      ({m : ℕ | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+        Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤
+          (δ : ℝ≥0∞)} : Set ℕ) := fun D _ => by
+    have h := measure_pi_not_isRepresentative_le_of_chainingSampleSize_le D
+      (fun _ hW => hW.card_le_vcDim hbdd) (by exact_mod_cast ε.property.1)
+      (by exact_mod_cast δ.property.1) (Nat.le_ceil _)
+    exact h.trans (le_of_eq (ENNReal.ofReal_coe_nnreal (p := δ.val)))
+  exact ⟨uniformConvergence_lower_bound hbdd hvc hε hδ (Nat.sInf_mem ⟨_, hub⟩), Nat.sInf_le hub⟩
 
 /-- **Quantitative Fundamental Theorem — Realizable Setting**
 ([ShalevShwartzBenDavid2014, Theorem 6.8]): on a countable domain with measurable singletons,
@@ -1136,28 +1226,39 @@ theorem fundamental_theorem_quantitative_agnostic {C : ConceptClass α Bool}
 
 /-- **The Fundamental Theorem of Statistical Learning (Quantitative Version)**
 ([ShalevShwartzBenDavid2014, Theorem 6.8, Section 6.4, pp. 72–73]): on a countable domain with
-measurable singletons, for a binary class `C` of finite VC dimension `d ≥ 2` and `ε ≤ 1 / 8`,
-`δ < 1 / 14`, packages the matching two-sided bounds on both deterministic and randomized sample
-complexities in the realizable (`Θ((d + log (1 / δ)) / ε)` up to logarithmic factors via
-`vcSampleSize`, or `O(d / (ε δ))` via one-inclusion graphs) and agnostic
-(`Θ((d + log (1 / δ)) / ε²)`) regimes. -/
+measurable singletons, for a binary class `C` of finite VC dimension `d ≥ 2`, `ε ≤ 1 / 16`, and
+`δ < 1 / 14`, packages all three items of Theorem 6.8:
+1. uniform convergence sample complexity (`Θ((d + log (1 / δ)) / ε²)`);
+2. deterministic and randomized agnostic PAC sample complexities (`Θ((d + log (1 / δ)) / ε²)`);
+3. deterministic and randomized realizable PAC sample complexities (`Ω((d + log (1 / δ)) / ε)` to
+   `min ⌈vcSampleSize d ε δ⌉₊ ⌈d / (ε δ)⌉₊`). -/
 theorem fundamental_theorem_quantitative {C : ConceptClass α Bool}
     (hbdd : HasFiniteVCDim C) (hvc : 2 ≤ vcDim C) {ε δ : Set.Ioo (0 : ℝ≥0) 1}
-    (hε : (ε : ℝ) ≤ 1 / 8) (hδ : (δ : ℝ) < 1 / 14) :
-    (((vcDim C : ℝ) + 16 * Real.log (1 / (2 * (δ : ℝ)))) / (128 * (ε : ℝ)) ≤
-        (rsampleComplexity C ε δ (realizableDistributions C) : ℝ) ∧
-      rsampleComplexity C ε δ (realizableDistributions C) ≤
-        sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ∧
-      sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ≤
-        min ⌈vcSampleSize (vcDim C) ε.val δ.val⌉₊ ⌈(vcDim C : ℝ≥0) / (ε.val * δ.val)⌉₊) ∧
+    (hε : (ε : ℝ) ≤ 1 / 16) (hδ : (δ : ℝ) < 1 / 14) :
+    (((vcDim C : ℝ) + 8 * Real.log (1 / (4 * (δ : ℝ)))) / (5632 * (ε : ℝ) ^ 2) ≤
+        ((sInf ({m : ℕ | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+          Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤
+            (δ : ℝ≥0∞)} : Set ℕ) : ℕ) : ℝ) ∧
+      sInf ({m : ℕ | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D],
+          Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε : ℝ) S} ≤
+            (δ : ℝ≥0∞)} : Set ℕ) ≤
+        ⌈chainingSampleSize (vcDim C) ε.val δ.val⌉₊) ∧
     (((vcDim C : ℝ) + 8 * Real.log (1 / (4 * (δ : ℝ)))) / (1408 * (ε : ℝ) ^ 2) ≤
         (rsampleComplexity C ε δ Set.univ : ℝ) ∧
       rsampleComplexity C ε δ Set.univ ≤
         sampleComplexity IsPACLearnerFor C ε δ Set.univ ∧
       sampleComplexity IsPACLearnerFor C ε δ Set.univ ≤
-        ⌈chainingSampleSize (vcDim C) ((ε.val : ℝ) / 2) δ.val⌉₊) :=
-  ⟨fundamental_theorem_quantitative_realizable hbdd hvc hε hδ,
-    fundamental_theorem_quantitative_agnostic hbdd (by omega) hε (hδ.trans (by norm_num))⟩
+        ⌈chainingSampleSize (vcDim C) ((ε.val : ℝ) / 2) δ.val⌉₊) ∧
+    (((vcDim C : ℝ) + 16 * Real.log (1 / (2 * (δ : ℝ)))) / (128 * (ε : ℝ)) ≤
+        (rsampleComplexity C ε δ (realizableDistributions C) : ℝ) ∧
+      rsampleComplexity C ε δ (realizableDistributions C) ≤
+        sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ∧
+      sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ≤
+        min ⌈vcSampleSize (vcDim C) ε.val δ.val⌉₊ ⌈(vcDim C : ℝ≥0) / (ε.val * δ.val)⌉₊) :=
+  ⟨fundamental_theorem_quantitative_uniformConvergence hbdd (by omega) hε (hδ.trans (by norm_num)),
+    fundamental_theorem_quantitative_agnostic hbdd (by omega) (hε.trans (by norm_num))
+      (hδ.trans (by norm_num)),
+    fundamental_theorem_quantitative_realizable hbdd hvc (hε.trans (by norm_num)) hδ⟩
 
 end QuantitativeFundamentalTheorem
 
