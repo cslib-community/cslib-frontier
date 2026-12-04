@@ -17,8 +17,11 @@ public import Mathlib.LinearAlgebra.Pi
 # Exterior sectors for a list of supplier spaces
 
 Map each fixed-degree exterior power into a common exterior algebra, multiply in supplier
-order, take the component of top degree and apply a volume form. On `h` copies the local
-input space for supplier `i` is the degree-`pᵢ` exterior power of `Fin h → Aᵢ`.
+order, project to degree `finrank K E`, and apply a volume form. This degree is the top degree
+when the ambient space is finite-dimensional. For infinite-dimensional `E`, the general form
+projects to degree zero. The supplier-space construction uses a finite-dimensional ambient
+space. On `h` copies its local input at supplier `i` is the degree-`pᵢ` exterior power
+of `Fin h → Aᵢ`.
 Substituting local linear maps gives a restriction of the resulting party tensor. This
 allows linear maps and inclusions of their images to represent the same sector
 [OpenAI2026HamiltonianPermanent, Section 8].
@@ -49,8 +52,9 @@ variable {K : Type} [Field K]
 variable {n : ℕ} {E : Type} [AddCommGroup E] [Module K E]
 variable {X : Fin n → Type} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
 
-/-- The fixed-degree exterior sector form determined by local maps and a volume form. -/
-@[expose] noncomputable def exteriorSectorForm [FiniteDimensional K E]
+/-- The fixed-degree exterior sector form, projected to `finrank K E` before applying the given
+volume form. This is the top-degree projection for finite-dimensional `E`. -/
+@[expose] noncomputable def exteriorSectorForm
     (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     MultilinearMap (RingHom.id K) (fun i => ⋀[K]^(p i) (X i)) K :=
@@ -61,7 +65,7 @@ variable {X : Fin n → Type} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)
       fun i => (G (p i)).subtype.comp (exteriorPower.map (p i) (A i))
 
 /-- Substitution of local linear maps commutes with forming the exterior sector. -/
-theorem exteriorSectorForm_comp [FiniteDimensional K E] {W : Fin n → Type}
+theorem exteriorSectorForm_comp {W : Fin n → Type}
     [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
@@ -70,8 +74,8 @@ theorem exteriorSectorForm_comp [FiniteDimensional K E] {W : Fin n → Type}
   ext x
   simp [exteriorSectorForm]
 
-/-- A sector has zero form unless the input degrees sum to the target dimension. -/
-theorem exteriorSectorForm_eq_zero [FiniteDimensional K E] (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
+/-- A sector form vanishes unless the input degrees sum to the projection degree `finrank K E`. -/
+theorem exteriorSectorForm_eq_zero (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) (h : ∑ i, p i ≠ finrank K E) :
     exteriorSectorForm A p vol = 0 := by
   ext x
@@ -85,13 +89,13 @@ theorem exteriorSectorForm_eq_zero [FiniteDimensional K E] (A : ∀ i, X i →�
 variable [∀ i, FiniteDimensional K (X i)]
 
 /-- The sector tensor in finite bases of the local exterior powers. -/
-@[expose] noncomputable def exteriorSectorTensor [FiniteDimensional K E]
+@[expose] noncomputable def exteriorSectorTensor
     (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) : PartyTensor K (Fin n) :=
   multilinearTensor (exteriorSectorForm A p vol) (fun i => finBasis K (⋀[K]^(p i) (X i)))
 
 /-- Precomposing suppliers by arbitrary linear maps restricts their sector tensor. -/
-theorem exteriorSectorTensor_comp_le [FiniteDimensional K E] {W : Fin n → Type}
+theorem exteriorSectorTensor_comp_le {W : Fin n → Type}
     [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)] [∀ i, FiniteDimensional K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
@@ -102,7 +106,7 @@ theorem exteriorSectorTensor_comp_le [FiniteDimensional K E] {W : Fin n → Type
     exteriorPower.map (p i) (f i) (finBasis K (⋀[K]^(p i) (W i)) j)) _
 
 /-- A local map and the inclusion of its image give mutually restricting exterior sectors. -/
-theorem exteriorSectorTensor_equiv_range [FiniteDimensional K E]
+theorem exteriorSectorTensor_equiv_range
     (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ) (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
     AntisymmRel (· ≤ ·) (exteriorSectorTensor A p vol)
       (exteriorSectorTensor (fun i => (LinearMap.range (A i)).subtype) p vol) := by
