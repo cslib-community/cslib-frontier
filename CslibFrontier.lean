@@ -11136,6 +11136,7 @@ public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RamanujanGammaProduct
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.SharpSAT
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.System
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.ExactSampler
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 public import CslibFrontier.Computability.Complexity.Problems.BoundedTermination
