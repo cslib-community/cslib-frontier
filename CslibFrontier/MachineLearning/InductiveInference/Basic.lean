@@ -187,7 +187,7 @@ theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.conte
   exists_content_eq_of_countable L.to_countable
 
 /-- A prefix-increasing chain of finite sequences of unbounded length has a limit text. -/
-private theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
+theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
     (hlen : ∀ n, n ≤ (σ n).length) : ∃ t : Text α, ∀ n, t.take (σ n).length = σ n := by
   have hmono : ∀ {a b}, a ≤ b → σ a <+: σ b := fun {a b} hab ↦ by
     induction b, hab using Nat.le_induction with
