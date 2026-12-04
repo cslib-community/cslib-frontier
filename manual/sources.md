@@ -4859,6 +4859,16 @@ Theorem 3.1(1), p. 6 bounds the probability that a probabilistic polynomial-time
 Claim 3.1 counts seed pairs to bound binding failure by `2⁻ⁿ`.
 Theorem 3.1(2) states the strict inequality.
 
+<a id="naorshamir94"></a>
+## naorshamir94
+
+Moni Naor and Adi Shamir.
+"Visual Cryptography."
+EUROCRYPT 1994 / LNCS 950, 1995 (bibliography key `NaorShamir1994`).
+The LNCS 950 printing and pagination were not inspected directly.
+Author's 14-page copy at https://www.wisdom.weizmann.ac.il/~naor/PAPERS/vis.pdf was inspected during the non-author agent review of [PR #10092](https://github.com/cslib-community/cslib-frontier/pull/10092#issuecomment-7405536481) on 2026-12-04 UTC for Definition 2.1 (`h = d`, `l = d - αm`), §3 (`(2, n)` construction), and §4.2 Construction 2 and Lemma 4.2 (`(k, k)` construction with `m = 2^(k-1)`, `α = 1/2^(k-1)`).
+Cited (`NaorShamir1994`) in [VisualCrypto.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/VisualCrypto.lean) and registered in [VisualCryptoResults](../CslibFrontierResults/Entries/VisualCrypto.lean) for `twoNScheme_isThreshold` and `kkScheme_isThreshold`.
+
 <a id="naoryung89"></a>
 ## naoryung89
 
@@ -5198,6 +5208,19 @@ Cited as the origin of the tile set attributed to Ollinger in [Jeandel–Vanier]
 The paper's full text was not available in this pass: internal theorem/figure locator not verified.
 The concrete formalization follows the pinned lean-wang transcription described in that registry entry.
 
+<a id="openai-degree-border26"></a>
+## openai-degree-border26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[DegreeComponentBorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DegreeComponentBorder.lean) constrains the degree-`d` coefficients of a Laurent-series circuit witness and extracts an ordinary border witness by homogenization.
+The source defines the size for a form of degree `d` using Zariski closure over the algebraic closure of the base field, where its Laurent-series formulation would also take coefficients.
+The Lean predicate takes Laurent-series coefficients over the coefficient ring of `P` and ignores the other components of `P`.
+It counts nodes via `ComputedWithin`, while the source counts binary arithmetic gates.
+[Degree-component border model](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L51).
+
 <a id="openaich26"></a>
 ## openaich26
 
@@ -5223,6 +5246,16 @@ With the paper's rows as the blocks, the coefficients of a polynomial computed w
 Every variable lies in a row there, where the paper first sets the other variables to zero, and `ComputedWithin` counts every node, inputs and constants included, without subtraction, where the paper counts binary `+`, `-` and `×` gates; the two sizes agree up to a constant factor.
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
+
+<a id="openai-local-cartier26"></a>
+## openai-local-cartier26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Cartier.lean](../CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean) defines local Cartier on the Laurent coefficient of a differential and proves Frobenius semilinearity and its residue identity.
+[Cartier in the local coordinate](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L73-L81).
 
 <a id="openai-diagonal26"></a>
 ## openai-diagonal26

@@ -6,6 +6,7 @@ Authors: Karn Seth
 
 import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontierTests.Crypto.UCMultiSession
 
@@ -550,11 +551,7 @@ private theorem drawFairBits_isQueryBounded (k : ℕ) : (drawFairBits k).IsQuery
   induction k with
   | zero => exact OracleComp.IsCostBounded.pure false 0
   | succ k ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 := by
-      dsimp only [OracleComp.IsQueryBounded, ProbComp.uniform, ProbComp.unifFin]
-      rw [PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query (Fintype.card Bool - 1)
-    refine (hbit.bind fun b => ih.bind fun acc =>
+    refine ((ProbComp.isQueryBounded_uniform Bool).bind fun b => ih.bind fun acc =>
       OracleComp.IsCostBounded.pure (xor b acc) 0).mono (by omega)
 
 private theorem drawFairBits_bind_isQueryBounded_le {α : Type} (k n : ℕ) (cont : Bool → ProbComp α)
