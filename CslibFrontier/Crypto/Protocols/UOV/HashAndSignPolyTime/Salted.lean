@@ -908,6 +908,49 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
   simp only [wordSaltedDecodeSig, PMF.pure_bind, toBoundedTyped_check_eq,
     parseSaltedSigWord_snd_eq_decode, hclip]
 
+private theorem eval_wordPsGame_saltedPSDistinguisherWord_eq
+    (sys : WordTrapdoorPreimageSystem) (saltLen psBound : ℕ → ℕ) (n bound : ℕ)
+    (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
+      ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
+        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
+    (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
+      ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
+        (encProd encBits (encSilentOption encBits) p).length ≤ psBound n)
+    (hboundInv : sysInvBound sys n ≤ bound)
+    (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
+      ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
+    (keyC keyD c d k : ℕ) (Control : Type)
+    (machine : Turing.MultiTapePTM k Bool Control Bool)
+    (hforgeOracle : ∀ (pk coins : List Bool) (State : Type)
+      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
+      (res : List Bool × List Bool),
+      (∃ sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support) →
+      coins.length = savedCoinBudget c d keyC keyD n →
+      (res, s') ∈ (OracleComp.runWith oracle
+        (ROMSignature.savedWordReplay machine (fun op w => OracleComp.query (op, w))
+          c d keyC keyD (n, pk, coins)) s).support →
+      ∀ x, (decodeSaltedSig (saltLen n) res.2).2 = some x → x.length ≤ bound) :
+    ∀ b : Bool,
+      (if b then ProbComp.eval (wordPsGameSim sys
+          (saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine) n)
+        else ProbComp.eval (wordPsGameReal sys
+          (saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine) n)) =
+      (if b then ProbComp.eval (psExperimentSim (toBoundedTyped sys n bound)
+          (saltedPSDistinguisher (toBoundedTyped sys n bound) (BitString (saltLen n))
+            (wordSaltedProbForgerToTyped sys saltLen n bound
+              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
+                c d keyC keyD n)
+              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))
+        else ProbComp.eval (psExperimentReal (toBoundedTyped sys n bound)
+          (saltedPSDistinguisher (toBoundedTyped sys n bound) (BitString (saltLen n))
+            (wordSaltedProbForgerToTyped sys saltLen n bound
+              (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
+                c d keyC keyD n)
+              (BitString.sampleList (savedCoinBudget c d keyC keyD n)))))) :=
+  eval_wordPsGame_eq_of_typed sys _ n bound psBound hpsReal hpsSim hboundInv hboundSample _
+    fun pk sk hkeys => eval_saltedPSDistinguisher_of_oracle sys saltLen psBound n bound
+      keyC keyD c d k Control machine hforgeOracle pk ⟨sk, hkeys⟩
+
 /-- Classical ROM EUF-CMA reduction step for `wordSaltedScheme` under `WordPreimageResistant`,
 the novel no-retry `WordPreimageSimulatable` assumption, polynomial-time `saltLen`, and
 negligible inverse salt space `2^(-saltLen n)` (specialized from `[KosugeXagawa2022]`, Theorem 1,
@@ -997,9 +1040,9 @@ theorem wordSaltedScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPr
         (BitString.sampleList (budget n)) hcb)
     have hinvEq := eval_wordTargetGame_saltedInverterWord_eq sys saltLen n (bound n) hboundSample
       keyC keyD c d k Control machine hforgeOracle
-    have hpsEq := eval_wordPsGame_eq_of_typed sys psW n (bound n) psBound (hpsReal n) (hpsSim n)
-      hboundInv hboundSample _ (fun pk sk hkeys => eval_saltedPSDistinguisher_of_oracle sys
-        saltLen psBound n (bound n) keyC keyD c d k Control machine hforgeOracle pk ⟨sk, hkeys⟩)
+    have hpsEq := eval_wordPsGame_saltedPSDistinguisherWord_eq sys saltLen psBound n (bound n)
+      (hpsReal n) (hpsSim n) hboundInv hboundSample keyC keyD c d k Control machine
+      hforgeOracle
     have hpsRealEq := hpsEq false
     have hpsSimEq := hpsEq true
     simp only [Bool.false_eq_true, ↓reduceIte] at hpsRealEq hpsSimEq

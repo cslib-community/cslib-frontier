@@ -553,6 +553,9 @@ the challenge target `yStar`. -/
           let y ← if hCount = jStar then pure yStar else ProbComp.uniform Target
           return (y, ((q, y) :: cache, hCount + 1))
 
+/-- Witness that `Fin (n + 1)` is nonempty. -/
+theorem fin_succ_nonempty (n : ℕ) : Nonempty (Fin (n + 1)) := ⟨0⟩
+
 /-- Explicit preimage inverter (`INV` reduction) for `saltedScheme`: guesses the forgery's fresh
 direct-hash (or unqueried verification) index `jStar ← Fin (q_H + 1)`, embeds the challenge target
 `yStar` there, simulates all signing queries via `sampleSimPair pk`, and outputs the candidate
@@ -565,7 +568,7 @@ preimage. -/
       (ROMSignature.ForgerSpec M (M × Salt) (Salt × Option Preimage) Target)
       (M × (Salt × Option Preimage)))
     (pk : PK) (yStar : Target) : ProbComp (Option Preimage) := do
-  let jStar ← ProbComp.uniform (Fin (q_H + 1))
+  let jStar ← @ProbComp.uniform (Fin (q_H + 1)) _ (fin_succ_nonempty q_H)
   let ((_, (_, sigStar)), _) ←
     ((forger pk).runState (saltedInvHandler sys pk jStar.val yStar)).run ([], 0)
   return sigStar
@@ -1332,7 +1335,7 @@ forger's candidate preimage `sigStar`. -/
     (forger : PK → ProbOracleComp
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage))
     (pk : PK) (yStar : Target) : ProbComp (Option Preimage) := do
-  let jStar ← ProbComp.uniform (Fin (q_H + 1))
+  let jStar ← @ProbComp.uniform (Fin (q_H + 1)) _ (fin_succ_nonempty q_H)
   let ((_, sigStar), _) ←
     ((forger pk).runState (detInvHandler sys pk jStar.val yStar)).run ([], 0)
   return sigStar
