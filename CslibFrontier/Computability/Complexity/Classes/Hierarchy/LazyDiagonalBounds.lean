@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Asymptotics.Defs
-import Mathlib.Analysis.Asymptotics.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -164,17 +162,5 @@ theorem brute_bound_aux (C K₀ N c : ℕ) (hc : 1 ≤ c) :
   have hC : C * 2 ^ N ≤ C * B := Nat.mul_le_mul_left _ hN
   have e : (C + 3) * (B + 1) = C * B + 3 * B + (C + 3) := by ring
   omega
-
-open Filter
-open scoped Asymptotics
-
-/-- A fixed positive divisor preserves eventual domination by a little-o upper clock. -/
-theorem eventually_mul_le_div_of_isLittleO {small clock : ℕ → ℕ}
-    (h : (fun n => (small n : ℝ)) =o[atTop] (fun n => (clock n : ℝ)))
-    (factor divisor : ℕ) (hdivisor : 0 < divisor) :
-    ∀ᶠ n in atTop, factor * small n ≤ clock n / divisor := by
-  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h (factor * divisor)] with n hn
-  rw [Nat.le_div_iff_mul_le hdivisor]
-  simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le, Nat.mul_right_comm] using hn
 
 end Cslib.Complexity.LazyDiagonal

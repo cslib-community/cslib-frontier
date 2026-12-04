@@ -44,6 +44,15 @@ theorem IsLittleO.eventually_le_mul {f : ℕ → ℝ} (hf : f =o[atTop] fun n =>
   rw [Real.norm_eq_abs, Real.norm_eq_abs, Nat.abs_cast] at hn
   exact (le_abs_self _).trans hn
 
+/-- A fixed positive divisor preserves eventual domination by a little-o upper clock. -/
+theorem IsLittleO.eventually_nat_mul_le_div {α : Type*} {l : Filter α} {small clock : α → ℕ}
+    (h : (fun n => (small n : ℝ)) =o[l] (fun n => (clock n : ℝ)))
+    (factor divisor : ℕ) (hdivisor : 0 < divisor) :
+    ∀ᶠ n in l, factor * small n ≤ clock n / divisor := by
+  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h (factor * divisor)] with n hn
+  rw [Nat.le_div_iff_mul_le hdivisor]
+  simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le, Nat.mul_right_comm] using hn
+
 /-- Changing from the natural logarithm to base `b` preserves `=o`. -/
 theorem IsLittleO.logb {α : Type*} {l : Filter α} {f g : α → ℝ}
     (h : (fun x => Real.log (f x)) =o[l] g) (b : ℝ) :

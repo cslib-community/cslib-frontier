@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.Nat.AffineBound
-import Mathlib.Analysis.Asymptotics.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 
 /-!
 # The sharp parity time hierarchy
@@ -194,8 +194,7 @@ public theorem ParityTIME_ssubset_ParityTIME_of_isLittleO {f g : ℕ → ℕ}
     (hfg : (fun n => ((n + f n : ℕ) : ℝ)) =o[atTop] (fun n => (g n : ℝ))) :
     ParityTIME encBits f ⊂ ParityTIME encBits g := by
   have hev : ∀ᶠ n in atTop, n + f n ≤ g n := by
-    filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp hfg 1] with n hn
-    simpa only [Real.norm_natCast, Nat.cast_one, one_mul, Nat.cast_le] using hn
+    simpa only [one_mul, Nat.div_one] using hfg.eventually_nat_mul_le_div 1 1 Nat.one_pos
   have heF : ∀ᶠ n in atTop, f n ≤ g n := hev.mono fun n h => (Nat.le_add_left _ _).trans h
   have heN : ∀ᶠ n in atTop, n ≤ g n := hev.mono fun n h => (Nat.le_add_right _ _).trans h
   obtain ⟨Af, hAf⟩ := Nat.exists_le_mul_add_of_eventually_le heF
