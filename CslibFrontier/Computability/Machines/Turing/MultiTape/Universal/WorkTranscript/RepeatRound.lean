@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RefreshRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
-import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Extract
 import Mathlib.Tactic.Linarith
 
 /-!

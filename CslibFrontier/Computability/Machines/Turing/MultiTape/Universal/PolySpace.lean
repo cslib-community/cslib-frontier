@@ -21,7 +21,7 @@ import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # Polynomial-space simulation and configuration-count clocks

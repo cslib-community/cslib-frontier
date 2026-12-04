@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.Degree
-import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # The universal machine within a space budget

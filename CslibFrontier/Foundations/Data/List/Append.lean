@@ -35,13 +35,6 @@ public import Mathlib.Data.List.DropRight
 
 public section
 
-/-- Keeping the first two symbols before appending more keeps the first two symbols. -/
-theorem List.take_two_append_take_two (o e : List ℕ) :
-    (o.take 2 ++ e).take 2 = (o ++ e).take 2 := by
-  simp only [List.take_append, List.take_take, List.length_take]
-  congr 2
-  omega
-
 /-- Dropping from the right of an appended list drops from the suffix first. -/
 theorem List.rdropWhile_append {α : Type*} (p : α → Bool) (l₁ l₂ : List α) :
     (l₁ ++ l₂).rdropWhile p =
