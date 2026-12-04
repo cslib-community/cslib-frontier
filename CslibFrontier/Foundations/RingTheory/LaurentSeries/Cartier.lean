@@ -104,7 +104,7 @@ theorem residue_cartier (η : k⸨X⸩) :
 
 /-- Multiplication by a Frobenius power of a Laurent monomial before Cartier amounts
 to multiplying by that monomial after Cartier. -/
-theorem cartier_single_pow_mul (b : ℤ) (c : k) (η : k⸨X⸩) :
+private theorem cartier_single_pow_mul (b : ℤ) (c : k) (η : k⸨X⸩) :
     cartier p u (single b c ^ p ^ u * η) = single b c * cartier p u η := by
   ext i
   rw [coeff_cartier, single_pow, coeff_single_mul, coeff_single_mul, coeff_cartier, map_mul,
@@ -126,7 +126,7 @@ private theorem coeff_pow_mul_eq_zero (δ η : k⸨X⸩) {m i : ℤ} {n : ℕ}
   exact hi.trans_le (add_le_add_left (mul_le_mul_of_nonneg_left hm (by positivity)) _)
 
 /-- Applying Cartier after multiplication by a Frobenius power of a Laurent polynomial. -/
-theorem cartier_laurentPolynomial_pow_mul (D : k[T;T⁻¹]) (η : k⸨X⸩) :
+private theorem cartier_laurentPolynomial_pow_mul (D : k[T;T⁻¹]) (η : k⸨X⸩) :
     cartier p u (LaurentPolynomial.toLaurentSeries D ^ p ^ u * η) =
       LaurentPolynomial.toLaurentSeries D * cartier p u η := by
   have : ExpChar k⸨X⸩ p := expChar_of_injective_ringHom (C : k →+* k⸨X⸩).injective p
