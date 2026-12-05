@@ -586,12 +586,11 @@ Lamport public key and run a one-time forger; otherwise return the empty word. -
     (n : ℕ) (y : List Bool) : ProbComp (List Bool) := do
   let j ← sampleDyadicIndex (2 * n)
   if j < 2 * n then do
-    let keys ← lamportSimKeys f n j y
-    let out ← (OracleComp.interpret
+    let (pk, sk) ← lamportSimKeys f n j y
+    let ((_, sig), _) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        ((lamportScheme f hf).oneTimeSigningOracle n keys.2)) (adversary n keys.1)).run []
-    let msig := out.1
-    return (frames msig.2).getD (j / 2) []
+        ((lamportScheme f hf).oneTimeSigningOracle n sk)) (adversary n pk)).run []
+    return (frames sig).getD (j / 2) []
   else
     return []
 

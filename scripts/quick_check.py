@@ -7,7 +7,7 @@ import argparse
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -55,6 +55,15 @@ RATCHET_ROOT = "CslibFrontier/"
 
 # `lake lint` runs this driver; quick mode passes it flags that only Batteries' runLinter accepts.
 LINT_DRIVER = "batteries/runLinter"
+
+# Non-Lean paths under `scripts/` or `.github/` that `batteries/runLinter` reads directly;
+# changes to them must still fall back to whole-library `lake lint`.
+# Verified against `.lake/packages/batteries/scripts/runLinter.lean` (`scripts/nolints.json`) and
+# all `@[env_linter]` declarations in Batteries, Mathlib and Cslib (`scripts/nolints-style.txt` is
+# read only by `lake exe lint-style`, not by `lake lint`).
+LINT_READ_PATHS = frozenset({
+    "scripts/nolints.json",
+})
 
 # Default thresholds for `--lint-only`: each scoped target runs its own `runLinter` process, so
 # wide/high-fan-out plans fall back to a single whole-library `lake lint` when scoped linting would
@@ -374,6 +383,20 @@ def mixed_prose(path: str) -> bool:
                 and path != "manual/programs-crypto-and-probability/assumptions.md"))
 
 
+def lint_unaffected_path(path: str) -> bool:
+    """Whether `path` is a non-Lean workflow or script file that `lake lint` does not read.
+
+    Used only by `--lint-only` (`run_lint_only`). Local `quick_check.py` still falls back on
+    these paths so the full check validates script and workflow changes.
+    """
+    posix = PurePosixPath(path)
+    if posix.as_posix() != path or posix.is_absolute() or ".." in posix.parts:
+        return False
+    if path.lower().endswith(".lean") or path.lower() in LINT_READ_PATHS:
+        return False
+    return path.startswith((".github/", "scripts/"))
+
+
 def _recorded_head_parents(root: Path) -> set[str]:
     """Commit SHAs recorded in `HEAD`'s `parent` headers (ignoring `.git/shallow` grafts)."""
     parents: set[str] = set()
@@ -386,7 +409,7 @@ def _recorded_head_parents(root: Path) -> set[str]:
 
 
 def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
-              focused: bool = False, allow_prose_only: bool = False) -> Plan:
+              focused: bool = False, lint_only: bool = False) -> Plan:
     if git(root, "ls-files", "--unmerged", "-z"):
         raise FullCheck("unresolved merge entries")
     reference = git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").strip()
@@ -419,20 +442,27 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     for library, paths in library_inputs(root).items():
         for path in paths:
             needed_inputs[path].add(library)
-    mixed = allow_prose_only or any(path.endswith(".lean") for _, path in changes)
+    mixed = lint_only or any(path.endswith(".lean") for _, path in changes)
     prose = {path for _, path in changes if mixed_prose(path)} if mixed else set()
+    lint_ignored = ({path for _, path in changes
+                     if lint_unaffected_path(path) and path not in needed_inputs}
+                    if lint_only else set())
     for status, path in changes:
+        if status == "D" and path in lint_ignored:
+            continue
         if status not in {"A", "M"}:
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
         source = root / path
         if path in prose and (source.resolve() != root.resolve() / path or not source.is_file()):
             raise FullCheck(f"symlinked or missing prose input: {path}")
+        if path in lint_ignored and (source.resolve() != root.resolve() / path or not source.is_file()):
+            raise FullCheck(f"symlinked or missing non-Lean input: {path}")
         if (not path.endswith(".lean") and path not in DATA_CHECKS and path not in prose
-                and path not in needed_inputs):
+                and path not in lint_ignored and path not in needed_inputs):
             raise FullCheck(f"non-Lean change: {path}")
     checks = [(label, [base if part == "{base}" else part for part in command])
               for path, (label, command) in DATA_CHECKS.items() if path in {p for _, p in changes}]
-    if "references.bib" in prose and not allow_prose_only:
+    if "references.bib" in prose and not lint_only:
         # Removed or edited entries can break existing compiled inventories. Limit the local
         # route to inserting lines, the common case when a paper is cited for the first time.
         new_lines = iter((root / "references.bib").read_text().splitlines())
@@ -442,7 +472,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
     changed_inputs = {path for _, path in changes if path in needed_inputs}
     changes = [(status, path) for status, path in changes
-               if path not in DATA_CHECKS and path not in prose and path not in changed_inputs]
+               if path not in DATA_CHECKS and path not in prose
+               and path not in lint_ignored and path not in changed_inputs]
     hygiene = sorted(path for _, path in changes if path.startswith(HYGIENE_ROOTS))
     metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
     if hygiene or metadata:
@@ -493,7 +524,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     rebuilt = changed | {module for path in changed_inputs for library in needed_inputs[path]
                          for module in modules
                          if module == library or module.startswith(library + ".")}
-    if allow_prose_only and not rebuilt:
+    if lint_only and not rebuilt:
         lint = lint_scope(root, aggregates, set(), defaultdict(set))
         return Plan(base, [], checks, lint)
     executables = executable_sources(root)
@@ -601,7 +632,7 @@ def run_lint_only(root: Path, base_ref: str, *,
                   parser=None) -> int:
     """Run declaration linting scoped to affected library modules, falling back to `lake lint`."""
     try:
-        plan = make_plan(root, base_ref, parser=parser, allow_prose_only=True)
+        plan = make_plan(root, base_ref, parser=parser, lint_only=True)
     except (FullCheck, OSError, ValueError, TypeError) as error:
         if no_full_fallback:
             print(f"Scoped lint cannot plan this change: {error}.", flush=True)

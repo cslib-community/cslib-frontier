@@ -705,15 +705,6 @@ private theorem chk_quot_safe {c U V w n_max base idx : ℕ}
       (WhpLargeEnv.seg_end_le c U V w n_max).1
   exact ⟨N, trivial, h1, h2, h3, h4⟩
 
-private theorem chk_bm_safe {c U V w n_max base idx : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hidx : idx < 16 * numBucketsWhp n_max) :
-    ∃ N, True ∧ 0 < w ∧ globalPtrBits n_max ≤ w ∧ idx < N ∧
-      Fits w (base + offBktMeta c U V w n_max + packedWords N (globalPtrBits n_max) w) := by
-  obtain ⟨N, _, h1, h2, h3, h4⟩ :=
-    henv.packed_safe_of_le (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
-      (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  exact ⟨N, trivial, h1, h2, h3, h4⟩
-
 /-! ### Part 3a: Bucket load-balance loop (`checkAllBalancedCsr`) -/
 
 /-- Step checking `checkBalancedBucketNat M δ N (fbStart (b + 1) - fbStart b)`
@@ -2102,9 +2093,9 @@ private theorem realizes_checkGoodSeedBody :
 returning `1` iff `ok = true` and storing `(checkGoodSeedOnState c U n_max θ csr).2 b` at
 `offBktMeta[16 * b + 1]` for every `b < numBucketsWhp n_max`. -/
 @[irreducible] def checkGoodSeedOnStateGenProg (d : WhpParams × ℕ) : Memory.Prog ℕ := do
-  let wp := d.1
-  let crt ← mkChkRtGenProg (wp.1, d.2)
-  let hrt ← mkHashRtGenProg d
+  let (wp, base) := d
+  let crt ← mkChkRtGenProg (wp.1, base)
+  let hrt ← mkHashRtGenProg (wp, base)
   checkGoodSeedBodyProg (crt, hrt)
 
 theorem realizes_checkGoodSeedOnStateGen :

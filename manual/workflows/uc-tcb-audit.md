@@ -11,7 +11,8 @@ This procedure lives in `manual/workflows/` because `manual/programs-crypto-and-
 is frozen under [CONTRIBUTING.md](../../CONTRIBUTING.md#maintaining-the-manuals) and
 [MAINTAINING.md](../MAINTAINING.md). Use this page to identify a theorem's Trusted Computing Base
 (TCB), read its predicates in plain cryptography, check deviations from [Canetti][canetti20], and
-verify assumptions locally.
+verify assumptions locally. When authoring new UC `PPTCertificate` and simulator proofs, see
+[Certify strict PPT and UC oracle handlers](probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers).
 
 The UC stack builds two security layers over one shared pull-based machine core
 ([Machine.lean](../../CslibFrontier/Crypto/Protocols/UC/Machine.lean),

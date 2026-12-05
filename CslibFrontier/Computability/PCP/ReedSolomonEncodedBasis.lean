@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Fin.Tuple.Take
+import Mathlib.Data.List.GetD
 
 /-!
 # Coordinate bases for the additive Reed–Solomon split
@@ -40,6 +41,21 @@ def reedSolomonColumnBasisWords (table : List (List (List Bool))) (parent : List
     List (List Bool) :=
   let cut := parent.length / 2
   BinaryField.subspaceEvalWords table (parent.take cut) (parent.drop cut)
+
+/-- The column step returns one word per parent vector in the suffix. -/
+theorem length_reedSolomonColumnBasisWords (table : List (List (List Bool)))
+    (parent : List (List Bool)) :
+    (reedSolomonColumnBasisWords table parent).length = parent.length - parent.length / 2 := by
+  rw [reedSolomonColumnBasisWords, BinaryField.length_subspaceEvalWords, List.length_drop]
+
+/-- Column basis words fit within the larger of the table and parent word widths. -/
+theorem length_le_of_mem_reedSolomonColumnBasisWords (table : List (List (List Bool)))
+    (parent : List (List Bool)) {width : ℕ} {word : List Bool}
+    (hparent : ∀ p ∈ parent, p.length ≤ width)
+    (hword : word ∈ reedSolomonColumnBasisWords table parent) :
+    word.length ≤ max table.length width :=
+  BinaryField.length_le_of_mem_subspaceEvalWords table _ _
+    (fun p hp => hparent p (List.mem_of_mem_drop hp)) hword
 
 open ComputableInPolyTime in
 /-- Computing the column basis is polynomial time in the supplied multiplication table
@@ -128,6 +144,29 @@ def reedSolomonRowBasisWords (parent : List (List Bool)) (label : List Bool) :
   let direction := if inSpanBool 2 (BinaryField.pivotBasisOfWords common)
       (label.map Bool.toNat) then parent.getD cut [] else label
   common ++ [direction]
+
+/-- The row step appends one word to the available prefix. -/
+theorem length_reedSolomonRowBasisWords (parent : List (List Bool)) (label : List Bool) :
+    (reedSolomonRowBasisWords parent label).length =
+      min (parent.length / 2 + 2) parent.length + 1 := by
+  simp [reedSolomonRowBasisWords]
+
+/-- Row basis words fit within any common bound on the parent words and label. -/
+theorem length_le_of_mem_reedSolomonRowBasisWords (parent : List (List Bool))
+    (label : List Bool) {width : ℕ} {word : List Bool}
+    (hparent : ∀ p ∈ parent, p.length ≤ width) (hlabel : label.length ≤ width)
+    (hword : word ∈ reedSolomonRowBasisWords parent label) : word.length ≤ width := by
+  simp only [reedSolomonRowBasisWords, List.mem_append, List.mem_singleton] at hword
+  rcases hword with hprefix | hdir
+  · exact hparent word (List.mem_of_mem_take hprefix)
+  rw [hdir]
+  split
+  · by_cases hcut : parent.length / 2 + 2 < parent.length
+    · rw [List.getD_eq_getElem _ _ hcut]
+      exact hparent _ (List.getElem_mem hcut)
+    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hcut)]
+      exact Nat.zero_le _
+  · exact hlabel
 
 open ComputableInPolyTime in
 /-- Computing the row basis is polynomial time in the framed parent basis and the row label. -/
