@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -15,24 +15,22 @@ import Mathlib.Tactic.NormNum
 
 Finite parity-preimage Sigma-protocol instantiations (`Bool × Bool` witnesses with `xor` relation)
 verifying concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds, asymptotic
-`ComputationalSpecialHVZK` recovery, exact `(Fintype.card Bool)⁻¹ = 1 / 2` guessing sharpness,
-and certified PPT broken-simulator and witness-leakage separations with zero `False` premises.
+`ComputationalSpecialHVZK` recovery, exact `(Fintype.card Bool)⁻¹ = 1 / 2` guessing sharpness
+(for both uniform and deterministic challenge samplers), and certified PPT broken-simulator and
+witness-leakage separations with concrete runtime/state resource predicates and zero `False`
+premises.
 -/
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
-open Cslib.Probability Cslib.Encoding Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
 namespace CslibFrontierTests.Crypto.ConcreteSigmaEfficient
 
-public section
-
-/-- Parity preimage relation `xor x.1 x.2 = y` over `Unit`. -/
-def parityRel (_ : Unit) (x : Bool × Bool) (y : Bool) : Prop :=
+private def parityRel (_ : Unit) (x : Bool × Bool) (y : Bool) : Prop :=
   xor x.1 x.2 = y
 
-/-- Standard bit-list encoding for the parity Sigma protocol. -/
-def parityEnc :
+private def parityEnc :
     Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) where
   index := encUnit
   statement := fun _ => encBool
@@ -43,8 +41,7 @@ def parityEnc :
 private def parityEncW : ∀ _ : Unit, (Bool × Bool) ↪ List Bool :=
   fun _ => encProd encBool encBool
 
-/-- Honest randomized Sigma protocol for `parityRel`. -/
-noncomputable def paritySigma :
+private noncomputable def paritySigma :
     ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool)
   | () =>
       { State := Bool × Bool
@@ -56,11 +53,9 @@ noncomputable def paritySigma :
         respond := fun x _ s c => if c then (xor x.1 s.1, xor x.2 s.2) else s
         verify := fun y t c z => if c then xor z.1 z.2 == xor t y else xor z.1 z.2 == t }
 
-/-- First valid parity witness `(true, false)` for statement `true`. -/
-def x₀ : ∀ _ : Unit, Bool × Bool := fun _ => (true, false)
+private def x₀ : ∀ _ : Unit, Bool × Bool := fun _ => (true, false)
 private def x₁ : ∀ _ : Unit, Bool × Bool := fun _ => (false, true)
-/-- Target statement `true`. -/
-def y₀ : ∀ _ : Unit, Bool := fun _ => true
+private def y₀ : ∀ _ : Unit, Bool := fun _ => true
 
 private theorem rel_x₀ : parityRel () (x₀ ()) (y₀ ()) := rfl
 private theorem rel_x₁ : parityRel () (x₁ ()) (y₀ ()) := rfl
@@ -76,46 +71,25 @@ private def parityVerWord (p : Unit × List Bool × List Bool × List Bool × Li
 private theorem computable_parityVerWord :
     ComputableInPolyTime parityVerWord
       (encProd parityEnc.index
-        (encProd Turing.MultiTapeTM.encBits (encProd Turing.MultiTapeTM.encBits
-          (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits))))
+        (encProd encBits (encProd encBits (encProd encBits encBits))))
       encBool := by
-  let encIn := encProd parityEnc.index
-    (encProd Turing.MultiTapeTM.encBits (encProd Turing.MultiTapeTM.encBits
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)))
-  let encTail1 := encProd Turing.MultiTapeTM.encBits (encProd Turing.MultiTapeTM.encBits
-    (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits))
-  let encTail2 := encProd Turing.MultiTapeTM.encBits
-    (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-  let encTail3 := encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits
-  have h1 :
-      ComputableInPolyTime (fun p : Unit × List Bool × List Bool × List Bool × List Bool => p.2)
-        encIn encTail1 :=
-    ComputableInPolyTime.snd parityEnc.index encTail1
-  have hy : ComputableInPolyTime (fun p => p.2.1 == encBool true) encIn encBool :=
-    ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp h1) (ComputableInPolyTime.const _)
-  have h2 : ComputableInPolyTime (fun p => p.2.2) encIn encTail2 :=
-    (ComputableInPolyTime.snd Turing.MultiTapeTM.encBits encTail2).comp h1
-  have ht : ComputableInPolyTime (fun p => p.2.2.1 == encBool true) encIn encBool :=
-    ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp h2) (ComputableInPolyTime.const _)
-  have h3 : ComputableInPolyTime (fun p => p.2.2.2) encIn encTail3 :=
-    (ComputableInPolyTime.snd Turing.MultiTapeTM.encBits encTail3).comp h2
-  have hc : ComputableInPolyTime (fun p => p.2.2.2.1 == encBool true) encIn encBool :=
-    ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp h3) (ComputableInPolyTime.const _)
-  have hz : ComputableInPolyTime (fun p =>
-      (p.2.2.2.2 == encProd encBool encBool (false, true),
-       p.2.2.2.2 == encProd encBool encBool (true, false)))
-      encIn (encProd encBool encBool) :=
-    (ComputableInPolyTime.beq ((ComputableInPolyTime.snd _ _).comp h3)
-      (ComputableInPolyTime.const _)).prod
-      (ComputableInPolyTime.beq ((ComputableInPolyTime.snd _ _).comp h3)
-        (ComputableInPolyTime.const _))
-  have hout : ComputableInPolyTime
-      (fun q : ((Bool × Bool) × Bool) × (Bool × Bool) =>
-        let zx := q.2.1 || q.2.2
-        if q.1.2 then zx == xor q.1.1.2 q.1.1.1 else zx == q.1.1.2)
-      (encProd (encProd (encProd encBool encBool) encBool) (encProd encBool encBool)) encBool :=
+  let eval : Bool × Bool × Bool × Bool × Bool → Bool := fun q =>
+    let zx := q.2.2.2.1 || q.2.2.2.2
+    if q.2.2.1 then zx == xor q.2.1 q.1 else zx == q.2.1
+  have hout : ComputableInPolyTime eval
+      (encProd encBool (encProd encBool (encProd encBool (encProd encBool encBool)))) encBool :=
     ComputableInPolyTime.of_finite _
-  exact hout.comp (((hy.prod ht).prod hc).prod hz)
+  have hprep : ComputableInPolyTime
+      (fun p : Unit × List Bool × List Bool × List Bool × List Bool =>
+        (p.2.1 == encBool true, p.2.2.1 == encBool true, p.2.2.2.1 == encBool true,
+         p.2.2.2.2 == encProd encBool encBool (false, true),
+         p.2.2.2.2 == encProd encBool encBool (true, false)))
+      (encProd parityEnc.index
+        (encProd encBits (encProd encBits (encProd encBits encBits))))
+      (encProd encBool (encProd encBool (encProd encBool (encProd encBool encBool)))) := by
+    unfold parityEnc
+    polytime
+  exact hout.comp hprep
 
 private theorem verifierRealizedBy_parityVerWord :
     VerifierRealizedBy paritySigma parityEnc parityVerWord := by
@@ -125,11 +99,7 @@ private theorem verifierRealizedBy_parityVerWord :
   cases y <;> cases t <;> cases c <;> cases z1 <;> cases z2 <;>
     simp [parityVerWord, parityEnc, paritySigma]
 
-private theorem efficientVerifier_paritySigma : EfficientVerifier paritySigma parityEnc :=
-  ⟨parityVerWord, computable_parityVerWord, verifierRealizedBy_parityVerWord⟩
-
-/-- Word-level special-HVZK simulator for `paritySigma`. -/
-noncomputable def parityWordSim :
+private noncomputable def parityWordSim :
     Unit × List Bool × List Bool → ProbComp (List Bool × List Bool) :=
   fun input => do
     let z₁ ← ProbComp.uniform Bool
@@ -147,47 +117,22 @@ private noncomputable def paritySim :
 
 private theorem isPPTOn_parityWordSim :
     IsPPTOn (encSimulatorWordInput parityEnc.index)
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits) parityWordSim := by
-  have h2 : ComputableInPolyTime (fun p : Unit × List Bool × List Bool => p.2)
-      (encSimulatorWordInput parityEnc.index)
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits) :=
-    (ComputableInPolyTime.snd _ _).comp ComputableInPolyTime.id'
-  have hyc : ComputableInPolyTime
-      (fun input : Unit × List Bool × List Bool =>
-        (input.2.1 == encBool true, input.2.2 == encBool true))
-      (encSimulatorWordInput parityEnc.index) (encProd encBool encBool) :=
-    (ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp h2)
-      (ComputableInPolyTime.const _)).prod
-      (ComputableInPolyTime.beq ((ComputableInPolyTime.snd _ _).comp h2)
-        (ComputableInPolyTime.const _))
-  have hbits : IsPPTOn (encSimulatorWordInput parityEnc.index) (encProd encBool encBool)
-      (fun _ => do
+      (encProd encBits encBits) parityWordSim := by
+  let encodeOut : Bool × Bool × Bool × Bool → List Bool × List Bool := fun q =>
+    (encBool (if q.2.1 then xor (xor q.2.2.1 q.2.2.2) q.1 else xor q.2.2.1 q.2.2.2),
+     encProd encBool encBool (q.2.2.1, q.2.2.2))
+  have hout : ComputableInPolyTime encodeOut
+      (encProd encBool (encProd encBool (encProd encBool encBool)))
+      (encProd encBits encBits) :=
+    ComputableInPolyTime.of_finite _
+  have hfn : IsPPTOn (encSimulatorWordInput parityEnc.index) (encProd encBits encBits)
+      (fun input => do
         let z₁ ← ProbComp.uniform Bool
         let z₂ ← ProbComp.uniform Bool
-        pure (z₁, z₂)) := by
-    refine IsPPTOn.bind_with (isPPTOn_uniform_bool _) ?_
-    refine IsPPTOn.bind_with (isPPTOn_uniform_bool _) ?_
-    exact (ComputableInPolyTime.prod
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)).isPPTOn
-  have hout : ComputableInPolyTime
-      (fun q : (Bool × Bool) × (Bool × Bool) =>
-        (encBool (if q.1.2 then xor (xor q.2.1 q.2.2) q.1.1 else xor q.2.1 q.2.2),
-         encProd encBool encBool (q.2.1, q.2.2)))
-      (encProd (encProd encBool encBool) (encProd encBool encBool))
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits) :=
-    ComputableInPolyTime.of_finite _
-  have hmap := IsPPTOn.map_with
-    (f := fun (input : Unit × List Bool × List Bool) (z : Bool × Bool) =>
-      let y := input.2.1 == encBool true
-      let c := input.2.2 == encBool true
-      (encBool (if c then xor (xor z.1 z.2) y else xor z.1 z.2), encProd encBool encBool z))
-    hbits
-    (by simpa only [Function.comp_def] using
-      hout.comp ((hyc.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
-  refine hmap.congr fun input => ?_
-  simp only [parityWordSim, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        pure (encodeOut (input.2.1 == encBool true, input.2.2 == encBool true, z₁, z₂))) := by
+    unfold parityEnc
+    ppt
+  exact hfn
 
 private theorem wordSim_eval_eq :
     ∀ i y c,
@@ -241,69 +186,96 @@ private theorem wordSimulatorRealizedBy_parityWordSim :
     WordSimulatorRealizedBy parityEnc paritySimulate parityWordSim (fun _ => 0) :=
   fun i y c S => by simp [← wordSim_eval_eq i y c, paritySimulate]
 
-private theorem negligible_zero : Negligible (fun _ => 0) := fun d => by simp
-
-/-- Concrete word-level transcript indistinguishability for `paritySigma`. -/
-theorem wordTranscript_indistinguishableWithin_parity :
+-- Concrete word-level transcript indistinguishability covering the `7`-bit framed transcript word.
+example :
     Game.IndistinguishableWithin
       (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
       (wordTranscriptSimGame parityWordSim parityEnc () (y₀ ()) false)
-      (Game.WithinTime encBool) (fun _ _ => 0) :=
-  wordTranscript_indistinguishableWithin specialHVZK_paritySigma
-    wordSimulatorRealizedBy_parityWordSim rel_x₀ false (Game.WithinTime encBool) (fun _ _ => 0)
-    (fun _ _ => le_rfl)
+      (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) :=
+  wordTranscript_indistinguishableWithin (specialHVZK_paritySigma ())
+    wordSimulatorRealizedBy_parityWordSim rel_x₀ false
+    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)
 
 example :
-    Game.Indistinguishable (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
-      (wordTranscriptSimGame parityWordSim parityEnc () (y₀ ()) false) (IsPPT encBool) :=
-  wordTranscript_indistinguishable_isPPT_of_withinTime (fun _ _ => 0)
-    wordTranscript_indistinguishableWithin_parity (fun _ _ => negligible_zero)
+    ∃ program : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool),
+      IsPPTOn (encSimulatorWordInput parityEnc.index) (encProd encBits encBits) program ∧
+      Game.IndistinguishableWithin
+        (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
+        (wordTranscriptSimGame program parityEnc () (y₀ ()) false)
+        (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) :=
+  wordTranscript_indistinguishableWithin_of_simulator (specialHVZK_paritySigma ())
+    isPPT_paritySim simulatorRealizedBy_paritySim rel_x₀ false
+    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)
 
-example :
-    Game.SuccWithin (simRejectErrorGame paritySigma paritySim () (y₀ ()) true)
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-  simRejectError_succWithin specialHVZK_paritySigma simulatorRealizedBy_paritySim () (y₀ ()) true
-    (fun _ _ _ => True) (fun _ _ => 0) (fun _ _ => le_rfl)
+-- Local concrete halting-step predicate over `(r.1, r.2)` input-length time envelopes for
+-- statistical CHVZK recovery testing (`paritySigma` has `δ = 0`).
+private def parityCHVZKStepWithin {τ : Type} (encτ : τ ↪ List Bool) (_ : ℕ)
+    (r : (ℕ → ℕ) × (ℕ → ℕ))
+    (A : CHVZKAdversary Unit (fun _ => Bool × Bool) (fun _ => Bool)
+      (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) τ) : Prop :=
+  ComputesInTimeOn (encProd encUnary parityEnc.index) (encProd (encProd encBits encBits) encτ)
+    (fun p => r.1 (encProd encUnary parityEnc.index p).length)
+    (fun ⟨n, i⟩ =>
+      (fun out => ((parityEncW i out.1.1, parityEnc.statement i out.1.2), out.2)) <$>
+        (A n i).choose ()) ∧
+  ComputesInTimeOn (encCHVZKGuessInput parityEnc encτ) encBool
+    (fun g => r.2 (encCHVZKGuessInput parityEnc encτ g).length)
+    (fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response))
 
 example :
     Game.IndistinguishableWithin
       (chvzkRealGame paritySigma parityRel (fun _ => PMF.pure ()) (σ := Unit))
       (chvzkSimGame parityRel (fun _ => PMF.pure ()) paritySim (σ := Unit))
-      (WithinCHVZKPoly parityEnc parityEncW encUnit) (fun _ _ => 0) :=
+      (parityCHVZKStepWithin encUnit) (fun _ _ => 0) :=
   chvzk_indistinguishableWithin specialHVZK_paritySigma simulatorRealizedBy_paritySim
-    (WithinCHVZKPoly parityEnc parityEncW encUnit) (fun _ _ => 0) (fun _ _ _ _ => le_rfl)
+    (parityCHVZKStepWithin encUnit) (fun _ _ => 0) (fun _ _ _ _ => le_rfl)
 
 example :
     ComputationalSpecialHVZK paritySigma parityRel parityEnc parityEncW (fun _ => PMF.pure ())
-      paritySim (fun _ => 0) :=
-  chvzk_computationalSpecialHVZK_of_withinCHVZKPoly isPPT_paritySim
+      paritySim (fun _ => 0) := by
+  refine chvzk_computationalSpecialHVZK_of_indistinguishableWithin isPPT_paritySim
     (simulatorRealizedBy_paritySim.one_sub_le_accepts specialHVZK_paritySigma)
+    parityCHVZKStepWithin
+    (fun s => ∃ rc rg, s = (fun _ => (rc, rg)) ∧ PolyBounded id rc ∧ PolyBounded id rg)
     (fun _ _ => 0)
-    (fun encτ => chvzk_indistinguishableWithin specialHVZK_paritySigma simulatorRealizedBy_paritySim
-      (WithinCHVZKPoly parityEnc parityEncW encτ) (fun _ _ => 0) (fun _ _ _ _ => le_rfl))
-    (fun _ => negligible_zero)
-
-example :
-    ∃ verWord,
-      ComputableInPolyTime verWord
-        (encProd parityEnc.index (encProd Turing.MultiTapeTM.encBits
-          (encProd Turing.MultiTapeTM.encBits
-            (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits))))
-        encBool ∧
-      Game.SuccWithin
-        (wordVerifyErrorGame paritySigma parityEnc verWord () (y₀ ()) true false (x₀ ()))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-  efficientVerifier_paritySigma.exists_wordVerifyError_succWithin () (y₀ ()) true false (x₀ ())
-    (fun _ _ _ => True)
+    (fun encτ => chvzk_indistinguishableWithin specialHVZK_paritySigma
+      simulatorRealizedBy_paritySim (parityCHVZKStepWithin encτ) (fun _ _ => 0)
+      (fun _ _ _ _ => le_rfl))
+    ?_
+    (fun _ _ => Cslib.Crypto.negligible_zero)
+  intro τ encτ A hA
+  obtain ⟨Tc, hTc, hcompC⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.choose
+  obtain ⟨Tg, hTg, hcompG⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.guess
+  obtain ⟨cc, dc, hlec⟩ := hTc.exists_le
+  obtain ⟨cg, dg, hleg⟩ := hTg.exists_le
+  let rc : ℕ → ℕ := fun m => cc * (m + 1) ^ dc
+  let rg : ℕ → ℕ := fun m => cg * (m + 1) ^ dg
+  have hrc : PolyBounded id rc := PolyBounded.of_forall_le cc dc fun _ => le_rfl
+  have hrg : PolyBounded id rg := PolyBounded.of_forall_le cg dg fun _ => le_rfl
+  exact ⟨fun _ => (rc, rg), ⟨rc, rg, rfl, hrc, hrg⟩,
+    fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
 
 private noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
   fun _ => ProbComp.uniform Bool
+
+private noncomputable def parityConstChallenge : Unit → ProbComp Bool :=
+  fun _ => pure true
 
 private theorem isPPT_parityGuessingProver :
     MaliciousProver.IsPPT parityEnc.index
       (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) := by
   refine isPPT_wordGuessingProver ?_ isPPTOn_parityWordSim
-  exact IsPPTOn.map (isPPTOn_uniform_bool _) (ComputableInPolyTime.of_finite _)
+  unfold paritySampleChallenge parityEnc
+  ppt
+
+private theorem isPPT_parityConstGuessingProver :
+    MaliciousProver.IsPPT parityEnc.index
+      (wordGuessingProver parityEnc parityConstChallenge parityWordSim) := by
+  refine isPPT_wordGuessingProver ?_ isPPTOn_parityWordSim
+  unfold parityConstChallenge parityEnc
+  have hpure : ComputableInPolyTime (fun _ : Unit => encBool true) encUnit encBits :=
+    ComputableInPolyTime.const _
+  ppt
 
 private theorem paritySimulate_accepts_unique :
     ∀ c₀ : Bool, ∀ tz ∈ (paritySimulate () (y₀ ()) c₀).support,
@@ -315,7 +287,7 @@ private theorem paritySimulate_accepts_unique :
   cases htz
   cases c₀ <;> cases c <;> cases z₁ <;> cases z₂ <;> simp [paritySigma, Accepts, y₀]
 
-example (n : ℕ) :
+private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
     Game.succProbability
       (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
         (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) = 1 / 2 := by
@@ -323,33 +295,89 @@ example (n : ℕ) :
     (P := paritySigma) (enc := parityEnc) (simulate := paritySimulate)
     (sampleChallenge := paritySampleChallenge) (wordSim := parityWordSim)
     (i := ()) (y := y₀ ())
-    (by simp [paritySampleChallenge])
-    (fun c₀ => (wordSim_eval_eq () (y₀ ()) c₀).symm)
-    paritySimulate_accepts_unique n
+    (fun c₀ _ => (wordSim_eval_eq () (y₀ ()) c₀).symm)
+    (fun c₀ _ => paritySimulate_accepts_unique c₀) n
   simpa [Fintype.card_bool] using h
+
+/-- Exact `1 / 2` acceptance sharpness and strict PPT certification for the parity
+word-guessing prover. -/
+public theorem parity_wordGuessing_sharpness_witness :
+    ∃ (P : ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool))
+      (enc : Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool))
+      (sampleChallenge : Unit → ProbComp Bool)
+      (wordSim : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool)),
+      MaliciousProver.IsPPT enc.index (wordGuessingProver enc sampleChallenge wordSim) ∧
+      ∀ n, Game.succProbability
+        (wordAcceptanceGame P enc () true (wordGuessingProver enc sampleChallenge wordSim) n) =
+          1 / 2 :=
+  ⟨paritySigma, parityEnc, paritySampleChallenge, parityWordSim,
+    isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
+
+-- Exact `1 / 2` sharpness and PPT certification also hold for a deterministic challenge sampler.
+example (n : ℕ) :
+    MaliciousProver.IsPPT parityEnc.index
+      (wordGuessingProver parityEnc parityConstChallenge parityWordSim) ∧
+    Game.succProbability
+      (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
+        (wordGuessingProver parityEnc parityConstChallenge parityWordSim) n) = 1 / 2 := by
+  have h := wordAcceptanceGame_wordGuessingProver_eq_inv_card
+    (P := paritySigma) (enc := parityEnc) (simulate := paritySimulate)
+    (sampleChallenge := parityConstChallenge) (wordSim := parityWordSim)
+    (i := ()) (y := y₀ ())
+    (fun c₀ _ => (wordSim_eval_eq () (y₀ ()) c₀).symm)
+    (fun c₀ _ => paritySimulate_accepts_unique c₀) n
+  exact ⟨isPPT_parityConstGuessingProver, by simpa [Fintype.card_bool] using h⟩
+
+private def parityProverTimeWithin (_ : ℕ) (t : ℕ) (A : MaliciousProver Unit) : Prop :=
+  (∃ Tc, (∀ p : Unit × List Bool, (encProd parityEnc.index encBits p).length ≤ 2 → Tc p ≤ t) ∧
+    ComputesInTimeOn (encProd parityEnc.index encBits) (encProd encBits encBits) Tc
+      fun (i, y) => A.commit i y) ∧
+  (∃ Tr, (∀ p : Unit × List Bool × List Bool,
+      (encProd parityEnc.index (encProd encBits encBits) p).length ≤ 11 → Tr p ≤ t) ∧
+    ComputesInTimeOn (encProd parityEnc.index (encProd encBits encBits)) encBits Tr
+      fun (i, s, c) => A.respond i s c)
+
+private theorem exists_parityProverTimeWithin_zero :
+    ∃ t : ℕ, parityProverTimeWithin 0 t
+      (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) := by
+  obtain ⟨Tc, hTc, hcompC⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp isPPT_parityGuessingProver.commit
+  obtain ⟨Tr, hTr, hcompR⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp isPPT_parityGuessingProver.respond
+  obtain ⟨cc, dc, hlec⟩ := hTc.exists_le
+  obtain ⟨cr, dr, hler⟩ := hTr.exists_le
+  refine ⟨max (cc * (2 + 1) ^ dc) (cr * (11 + 1) ^ dr),
+    ⟨Tc, fun p hp => (hlec p).trans ((Nat.mul_le_mul_left cc
+        (Nat.pow_le_pow_left (Nat.add_le_add_right hp 1) dc)).trans (le_max_left _ _)), hcompC⟩,
+    ⟨Tr, fun p hp => (hler p).trans ((Nat.mul_le_mul_left cr
+        (Nat.pow_le_pow_left (Nat.add_le_add_right hp 1) dr)).trans (le_max_right _ _)), hcompR⟩⟩
 
 example :
     ¬ Game.SuccWithin (wordAcceptanceGame paritySigma parityEnc () (y₀ ()))
-        (fun _ (_ : Unit) A => MaliciousProver.IsPPT parityEnc.index A)
-        (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  not_wordAcceptanceGame_succWithin_lt_inv_card_sub
-    (fun i y c tz htz => (specialHVZK_paritySigma i).accepts y c tz htz)
-    wordSimulatorRealizedBy_parityWordSim
-    (by simp [paritySampleChallenge])
-    (y₀ ()) (errBound := 0) le_rfl
-    (κ := 0) (r := ()) isPPT_parityGuessingProver
+        parityProverTimeWithin (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨t, ht⟩ := exists_parityProverTimeWithin_zero
+  exact not_wordAcceptanceGame_succWithin_lt_inv_card_sub (y₀ ())
+    (fun c _ tz htz => (specialHVZK_paritySigma ()).accepts (y₀ ()) c tz htz)
+    wordSimulatorRealizedBy_parityWordSim (errBound := 0) le_rfl
+    (ε := fun _ _ => (1 / 4 : ℝ≥0)) (κ := 0) (r := t) ht
     (by norm_num [Fintype.card_bool])
+
+private def parityImpWithin (_ : ℕ) (sim : ∀ _ : Unit, Bool → Bool → PMF (Bool × (Bool × Bool)))
+    (A : ℕ → (i : Unit) → Impersonator Bool Bool Bool (Bool × Bool)) : Prop :=
+  A = familyGuessingImpersonator sim
 
 example :
     ¬ Game.SuccWithin
         (impersonationDirectGame paritySigma (fun _ => PMF.pure (x₀ (), y₀ ()))
           (fun _ => PMF.pure ()))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 3 : ℝ≥0)) :=
+        parityImpWithin (fun _ _ => (1 / 3 : ℝ≥0)) :=
   not_impersonationDirectGame_succWithin_lt_inv_card
     (fun _ => PMF.pure (x₀ (), y₀ ())) (fun _ => PMF.pure ())
-    (fun i y c tz htz => (specialHVZK_paritySigma i).accepts y c tz htz)
-    (M := 2) (κ := 0) (r := ())
-    (fun _ _ => by simp) trivial (by norm_num)
+    (fun _ _ y c tz htz => (specialHVZK_paritySigma ()).accepts y c tz htz)
+    (M := 2) (κ := 0) (r := paritySimulate)
+    (fun _ _ => by simp)
+    rfl
+    (by norm_num)
 
 private noncomputable def leakParitySigma :
     ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool)
@@ -359,39 +387,47 @@ private noncomputable def leakParitySigma :
         respond := fun x _ _ _ => x
         verify := fun y t _ z => (t == z.1) && (xor z.1 z.2 == y) }
 
-private def leakPredWord : Unit × List Bool × List Bool → Bool
-  | (_, tW, _) => tW == encBool true
+private def leakPredWord : Unit × List Bool × List Bool × List Bool → Bool
+  | (_, tW, _, _) => tW == encBool true
+
+private def parityVerConvPred : Unit × List Bool × List Bool × List Bool → Bool
+  | (i, tW, cW, zW) => parityVerWord (i, parityEnc.statement i (y₀ i), tW, cW, zW)
 
 private theorem computable_leakPredWord :
     ComputableInPolyTime leakPredWord
-      (encProd parityEnc.index (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits))
+      (encProd parityEnc.index (encProd encBits (encProd encBits encBits)))
       encBool := by
-  let encIn := encProd parityEnc.index
-    (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-  have h2 : ComputableInPolyTime (fun p : Unit × List Bool × List Bool => p.2) encIn
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits) :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.id' (encIn := encIn))
-  exact ComputableInPolyTime.beq ((ComputableInPolyTime.fst _ _).comp h2)
-    (ComputableInPolyTime.const _)
+  unfold leakPredWord parityEnc
+  polytime
+
+private theorem computable_parityVerConvPred :
+    ComputableInPolyTime parityVerConvPred
+      (encProd parityEnc.index (encProd encBits (encProd encBits encBits)))
+      encBool := by
+  have hc := computable_parityVerWord
+  unfold parityEnc at hc
+  have hprep : ComputableInPolyTime
+      (fun p : Unit × List Bool × List Bool × List Bool =>
+        (p.1, parityEnc.statement p.1 (y₀ p.1), p.2.1, p.2.2.1, p.2.2.2))
+      (encProd encUnit (encProd encBits (encProd encBits encBits)))
+      (encProd encUnit (encProd encBits (encProd encBits (encProd encBits encBits)))) := by
+    unfold parityEnc y₀
+    polytime
+  exact hc.comp hprep
 
 private theorem computable_x₀_word :
-    ComputableInPolyTime (fun p : ℕ × Unit => parityEncW p.2 (x₀ p.2))
-      (encProd encUnary parityEnc.index) Turing.MultiTapeTM.encBits :=
+    ComputableInPolyTime (fun i : Unit => parityEncW i (x₀ i))
+      parityEnc.index encBits :=
   ComputableInPolyTime.const (encProd encBool encBool (true, false))
 
 private theorem computable_x₁_word :
-    ComputableInPolyTime (fun p : ℕ × Unit => parityEncW p.2 (x₁ p.2))
-      (encProd encUnary parityEnc.index) Turing.MultiTapeTM.encBits :=
+    ComputableInPolyTime (fun i : Unit => parityEncW i (x₁ i))
+      parityEnc.index encBits :=
   ComputableInPolyTime.const (encProd encBool encBool (false, true))
 
 private theorem computable_y₀_word :
-    ComputableInPolyTime (fun p : ℕ × Unit => parityEnc.statement p.2 (y₀ p.2))
-      (encProd encUnary parityEnc.index) Turing.MultiTapeTM.encBits :=
-  ComputableInPolyTime.const (encBool true)
-
-private theorem computable_y₀_idx :
     ComputableInPolyTime (fun i : Unit => parityEnc.statement i (y₀ i))
-      parityEnc.index Turing.MultiTapeTM.encBits :=
+      parityEnc.index encBits :=
   ComputableInPolyTime.const (encBool true)
 
 private noncomputable def falseSimWord :
@@ -402,7 +438,7 @@ example :
     ¬ Game.IndistinguishableWithin
         (wordTranscriptRealGame leakParitySigma parityEnc () (x₀ ()) (y₀ ()) false)
         (wordTranscriptSimGame falseSimWord parityEnc () (y₀ ()) false)
-        (fun _ (_ : Unit) D => IsPPT encBool D)
+        (Game.WithinTimeUpTo encBool (fun _ => 7))
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hreal :
       (leakParitySigma ()).transcript (x₀ ()) (y₀ ()) false = PMF.pure (true, (true, false)) := by
@@ -412,12 +448,50 @@ example :
         parityEnc.challenge () false))).support := by
     intro hmem
     simp [falseSimWord, parityEnc] at hmem
+  have hppt : IsPPT encBool (fun _ w => pure (decide (w =
+      encProd encBits encBits
+        (parityEnc.commitment () true, parityEnc.response () (true, false))))) := by
+    ppt
+  obtain ⟨T, hT, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hppt
+  obtain ⟨c, d, hle⟩ := hT.exists_le
   exact not_wordTranscript_indistinguishableWithin_of_eq hreal hsim
-    (κ := 0) (r := ())
-    (isPPT_wordTargetDistinguisher
-      (encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits
-        (encBool true, encProd encBool encBool (true, false))))
+    (Within := Game.WithinTimeUpTo encBool (fun _ => 7)) (κ := 0) (r := c * (0 + 7 + 1) ^ d)
+    ⟨T, fun m hm => (hle (0, m)).trans (Nat.mul_le_mul_left c
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add_left hm 0) 1) d)), hcomp⟩
     (by norm_num)
+
+private def parityCHVZKTimeWithin (n t : ℕ)
+    (A : CHVZKAdversary Unit (fun _ => Bool × Bool) (fun _ => Bool)
+      (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit) : Prop :=
+  (∃ Tc, (∀ p : ℕ × Unit, p.1 = n → Tc p ≤ t) ∧
+    ComputesInTimeOn (encProd encUnary parityEnc.index) (encProd (encProd encBits encBits) encUnit)
+      Tc (fun ⟨n', i⟩ =>
+        (fun out => ((parityEncW i out.1.1, parityEnc.statement i out.1.2), out.2)) <$>
+          (A n' i).choose ())) ∧
+  (∃ Tg, (∀ g : CHVZKGuessInput Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit,
+      (encCHVZKGuessInput parityEnc encUnit g).length ≤ n + 20 → Tg g ≤ t) ∧
+    ComputesInTimeOn (encCHVZKGuessInput parityEnc encUnit) encBool Tg
+      fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response))
+
+private theorem exists_parityCHVZKTimeWithin_zero
+    {A : CHVZKAdversary Unit (fun _ => Bool × Bool) (fun _ => Bool)
+      (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit}
+    (hA : CHVZKAdversary.IsPPT parityEnc parityEncW encUnit A) :
+    ∃ t, parityCHVZKTimeWithin 0 t A := by
+  obtain ⟨Tc, hTc, hcompC⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.choose
+  obtain ⟨Tg, hTg, hcompG⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.guess
+  obtain ⟨cc, dc, hlec⟩ := hTc.exists_le
+  obtain ⟨cg, dg, hleg⟩ := hTg.exists_le
+  refine ⟨max (cc * (1 + 1) ^ dc) (cg * (20 + 1) ^ dg),
+    ⟨Tc, fun ⟨n', i⟩ hn => ?_, hcompC⟩, ⟨Tg, fun g hg => ?_, hcompG⟩⟩
+  · subst hn
+    have hlen : (encProd encUnary parityEnc.index (0, i)).length = 1 := by
+      rcases i with ⟨⟩
+      simp [parityEnc]
+    exact (hlec (0, i)).trans ((Nat.mul_le_mul_left cc
+      (Nat.pow_le_pow_left (by omega) dc)).trans (le_max_left _ _))
+  · exact (hleg g).trans ((Nat.mul_le_mul_left cg
+      (Nat.pow_le_pow_left (by omega) dg)).trans (le_max_right _ _))
 
 private noncomputable def badRejectSim :
     Simulator Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) :=
@@ -427,13 +501,12 @@ example :
     ¬ Game.IndistinguishableWithin
         (chvzkRealGame paritySigma parityRel (fun _ => PMF.pure ()) (σ := Unit))
         (chvzkSimGame parityRel (fun _ => PMF.pure ()) badRejectSim (σ := Unit))
-        (fun _ (_ : Unit) A => CHVZKAdversary.IsPPT parityEnc parityEncW encUnit A)
-        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+        parityCHVZKTimeWithin (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨t, ht⟩ := exists_parityCHVZKTimeWithin_zero
+    (isPPT_conversationPredAdversary computable_x₀_word computable_y₀_word
+      computable_parityVerConvPred)
   refine not_chvzk_indistinguishableWithin_of_rejecting_sim verifierRealizedBy_parityVerWord
-    (complete_paritySigma ()) rel_x₀ ?_ (κ := 0) (r := ())
-    (isPPT_verifierCheckAdversary computable_x₀_word computable_y₀_word computable_y₀_idx
-      computable_parityVerWord)
-    (by norm_num)
+    (complete_paritySigma ()) rel_x₀ ?_ (κ := 0) (r := t) ht (by norm_num)
   intro c tz htz
   simp only [badRejectSim, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at htz
   cases htz
@@ -457,17 +530,22 @@ example
     ¬ Game.IndistinguishableWithin
         (chvzkRealGame leakParitySigma parityRel (fun _ => PMF.pure ()) (σ := Unit))
         (chvzkSimGame parityRel (fun _ => PMF.pure ()) sim (σ := Unit))
-        (fun _ (_ : Unit) A => CHVZKAdversary.IsPPT parityEnc parityEncW encUnit A)
-        (fun _ _ => (1 / 4 : ℝ≥0)) := by
+        parityCHVZKTimeWithin (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨t₀, ht₀⟩ := exists_parityCHVZKTimeWithin_zero
+    (isPPT_conversationPredAdversary computable_x₀_word computable_y₀_word computable_leakPredWord)
+  obtain ⟨t₁, ht₁⟩ := exists_parityCHVZKTimeWithin_zero
+    (isPPT_conversationPredAdversary computable_x₁_word computable_y₀_word computable_leakPredWord)
+  let t := max t₀ t₁
+  have hmono : ∀ {A t'}, parityCHVZKTimeWithin 0 t' A → t' ≤ t → parityCHVZKTimeWithin 0 t A := by
+    rintro A t' ⟨⟨Tc, hTc, hcompC⟩, ⟨Tg, hTg, hcompG⟩⟩ hle
+    exact ⟨⟨Tc, fun p hp => (hTc p hp).trans hle, hcompC⟩,
+      ⟨Tg, fun g hg => (hTg g hg).trans hle, hcompG⟩⟩
   refine not_chvzk_indistinguishableWithin_of_witnessLeak rel_x₀ rel_x₁ ?_ ?_ sim
-    (κ := 0) (r := ())
-    (isPPT_witnessPredAdversary computable_x₀_word computable_y₀_word computable_leakPredWord)
-    (isPPT_witnessPredAdversary computable_x₁_word computable_y₀_word computable_leakPredWord)
-    (by norm_num)
-  · intro t c z hconv
+    (κ := 0) (r := t) (hmono ht₀ (le_max_left _ _)) (hmono ht₁ (le_max_right _ _)) (by norm_num)
+  · intro t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₀] using h1
-  · intro t c z hconv
+  · intro t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₁] using h1
 
@@ -479,20 +557,17 @@ example :
     ¬ Game.IndistinguishableWithin
         (chvzkRealGame leakParitySigma parityRel (fun _ => PMF.pure ()) (σ := Unit))
         (chvzkSimGame parityRel (fun _ => PMF.pure ()) falseWitnessSim (σ := Unit))
-        (fun _ (_ : Unit) A => CHVZKAdversary.IsPPT parityEnc parityEncW encUnit A)
-        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+        parityCHVZKTimeWithin (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨t, ht⟩ := exists_parityCHVZKTimeWithin_zero
+    (isPPT_conversationPredAdversary computable_x₀_word computable_y₀_word computable_leakPredWord)
   refine not_chvzk_indistinguishableWithin_of_witnessLeak_one rel_x₀ ?_ (sim := falseWitnessSim)
-    ?_ (κ := 0) (r := ())
-    (isPPT_witnessPredAdversary computable_x₀_word computable_y₀_word computable_leakPredWord)
-    (by norm_num)
-  · intro t c z hconv
+    ?_ (κ := 0) (r := t) ht (by norm_num)
+  · intro t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₀] using h1
   · intro c tz htz
     simp only [falseWitnessSim, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at htz
     cases htz
-    decide
-
-end
+    simp [leakPredWord, parityEnc]
 
 end CslibFrontierTests.Crypto.ConcreteSigmaEfficient
