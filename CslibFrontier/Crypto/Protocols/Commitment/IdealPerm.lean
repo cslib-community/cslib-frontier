@@ -96,6 +96,16 @@ structure PermCommitmentSpec (Msg Opening Digest Tail State : Type) where
   /-- Distinct openings map to distinct permutation states for each fixed message. -/
   encode_inj : ∀ m, Function.Injective (encode m)
 
+/-- A decomposition `State ≃ Digest × Tail` on a finite nonempty `State` yields `Fintype Digest`. -/
+@[expose, instance_reducible] noncomputable def digestFintypeOfStateEquiv
+    {Digest Tail State : Type} [Fintype State] [Nonempty State]
+    (stateEquiv : State ≃ Digest × Tail) : Fintype Digest :=
+  have : Nonempty Tail := ⟨(stateEquiv (Classical.arbitrary State)).2⟩
+  have : Finite Digest := Finite.of_injective
+    (fun d : Digest => stateEquiv.symm (d, Classical.arbitrary Tail))
+    fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).1
+  Fintype.ofFinite Digest
+
 section PermHiding
 
 variable {Msg Opening Digest Tail State : Type}
@@ -292,10 +302,7 @@ private theorem permComHidingWorld_closeTo_ideal
     Probability.CloseTo (permComHidingWorld spec m A) (permComHidingIdeal spec A)
       ((Q : ℝ≥0∞) * ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹)) := by
   have : Nonempty Digest := ⟨(spec.stateEquiv (Classical.arbitrary State)).1⟩
-  have : Finite Digest := Finite.of_injective
-    (fun d : Digest => spec.stateEquiv.symm (d, Classical.arbitrary Tail))
-    fun _ _ h => (Prod.mk.inj (spec.stateEquiv.symm.injective h)).1
-  let : Fintype Digest := Fintype.ofFinite Digest
+  let : Fintype Digest := digestFintypeOfStateEquiv spec.stateEquiv
   have hy_split :
       PMF.uniformOfFintype State =
         (PMF.uniformOfFintype (Digest × Tail)).map spec.stateEquiv.symm := by

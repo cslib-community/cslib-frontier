@@ -1173,6 +1173,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized
 public import CslibFrontier.Foundations.RingTheory.GaloisRing
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
+public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm.Concrete
 public import CslibFrontier.MachineLearning.UniformLearning.Reduction
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Exercises
 public import CslibFrontier.Probability.Entropy.Continuity
