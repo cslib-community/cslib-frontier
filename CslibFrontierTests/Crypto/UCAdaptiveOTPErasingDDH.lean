@@ -9,19 +9,19 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingDDH
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete tests for `UCAdaptiveOTPChannel` DDH hybrid hop (`p = 23, q = 11`)
 
-Reachable trace regressions and non-triviality checks for `ErasingMid`, `ErasingFlags`,
-`ErasingPre`, and `ErasingDDH` on the concrete prime-order Schnorr group `(p = 23, q = 11, g = 2)`
-via `schnorrDecodableGroups`:
+Reachable trace regressions and non-triviality checks for `ErasingMid`, `ErasingPre`, and
+`ErasingDDH` on the concrete prime-order Schnorr group `(p = 23, q = 11, g = 2)` via
+`schnorrDecodableGroups`:
 
 * Ghost-flag initialization (`bhMidInit`), fresh pre-emission corruption (`bhMidHandle`), and
   early-corruption delegation (`bhPreHandle`).
@@ -248,14 +248,6 @@ private theorem zeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) (d
     PMF.pure_bind, ZMod.natCast_zmod_val, encode_smul_eq_encode_zero, Machine.runFrom_pure,
     PMF.pure_map]
 
-private theorem prob_unif_eq_zero (q : ℕ) [NeZero q] :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun z => PMF.pure (decide (z = 0))) true =
-      (q : ℝ≥0∞)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single (0 : ZMod q)]
-  · simp [PMF.uniformOfFintype_apply, ZMod.card]
-  · intro b _ hb; simp [hb]
-  · intro h; exact absurd (Finset.mem_univ _) h
-
 private theorem prob_unif_mul_eq_zero (q : ℕ) [Fact q.Prime] :
     ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
       (PMF.uniformOfFintype (ZMod q)).bind fun b => PMF.pure (decide (a * b = 0))) true =
@@ -273,9 +265,10 @@ private theorem prob_unif_mul_eq_zero (q : ℕ) [Fact q.Prime] :
     have hinner : ((PMF.uniformOfFintype (ZMod q)).bind fun b =>
         PMF.pure (decide (a * b = 0))) true = (q : ℝ≥0∞)⁻¹ := by
       have heq : (fun b : ZMod q => PMF.pure (decide (a * b = 0))) =
-          fun b => PMF.pure (decide (b = 0)) :=
-        funext fun b => by simp [mul_eq_zero, ha0]
-      rw [heq]; exact prob_unif_eq_zero q
+          fun b => PMF.pure (decide ((0 : ZMod q) = b)) :=
+        funext fun b => by simp [mul_eq_zero, ha0, eq_comm]
+      rw [heq]
+      simpa only [ZMod.card] using PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
     rw [hinner, PMF.uniformOfFintype_apply, ZMod.card]
   rw [h0, PMF.uniformOfFintype_apply, ZMod.card, mul_one, Finset.sum_congr rfl hne,
     Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
@@ -311,7 +304,10 @@ example :
   have hrandE : randG true = (11 : ℝ≥0∞)⁻¹ := by
     dsimp only [randG]
     rw [zeroPadEnv_mid_true_eval schnorrDecodableGroups d23]
-    exact prob_unif_eq_zero (schnorrDecodableGroups.order d23)
+    have h0 := PMF.uniformOfFintype_bind_decide_eq_apply_true
+      (0 : ZMod (schnorrDecodableGroups.order d23))
+    simp only [@eq_comm (ZMod _) 0 _, ZMod.card] at h0
+    exact h0
   have hrealR : (realG true).toReal = 21 / 121 := by
     rw [hrealE, ENNReal.toReal_add (ENNReal.inv_ne_top.mpr (by norm_num))
       (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)

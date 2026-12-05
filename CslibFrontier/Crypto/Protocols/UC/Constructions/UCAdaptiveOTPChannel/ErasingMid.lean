@@ -91,7 +91,7 @@ theorem bhFinishArgs_some_props (F : DecodablePrimeOrderGroupFamily) (desc : F.D
   · simp [hs] at h
 
 /-- When `bhFinishArgs F desc s = none`, `bhFinishSender F desc s = s`. -/
-theorem bhFinishSender_eq_none (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+private theorem bhFinishSender_eq_none (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     {s : BHState} (h : bhFinishArgs F desc s = none) :
     bhFinishSender F desc s = s := by
   dsimp only [bhFinishArgs] at h

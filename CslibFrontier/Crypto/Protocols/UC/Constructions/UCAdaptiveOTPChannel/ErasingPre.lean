@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -420,9 +421,8 @@ private theorem μPre_finish_step (F : DecodablePrimeOrderGroupFamily) (desc : F
       cases useRand <;>
         simp only [h, hc, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true,
           closeEval_bind, closeEval_sample, closeEval_pure, ProbComp.eval_map_unifFinVal,
-          PMF.bind_map, hef, hAn, hBn, hZn, Bool.not_false, Bool.not_true, Bool.and_false,
-          Bool.and_true, PMF.bind_bind, PMF.pure_bind, bhPreFinish, Function.comp_apply,
-          ZMod.natCast_zmod_val, PMF.bind_const]
+          pmf_norm, hef, hAn, hBn, hZn, Bool.not_false, Bool.not_true, Bool.and_false,
+          Bool.and_true, bhPreFinish, ZMod.natCast_zmod_val, PMF.bind_const]
     · have hm : bhMidFinishSender F desc useRand st =
           pure { st with inner := bhFinishSender F desc st.inner } := by
         simp [bhMidFinishSender, h, hc]
@@ -448,8 +448,7 @@ private theorem μPre_recvDerive_step {α : Type} (F : DecodablePrimeOrderGroupF
   dsimp only [μPre, bhRecvDerive, PMF.map]
   simp only [hef, hAn, hAn1, hBn, Bool.not_false, Bool.and_false, Bool.and_true, Bool.true_and,
     Bool.false_eq_true, ↓reduceIte, Option.isNone_some, closeEval_bind, closeEval_sample,
-    closeEval_pure, ProbComp.eval_map_unifFinVal, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_apply, ZMod.natCast_zmod_val]
+    closeEval_pure, ProbComp.eval_map_unifFinVal, pmf_norm, ZMod.natCast_zmod_val]
 
 private theorem μPre_step_inl_p0 (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (useRand : Bool) (u : SmtInput) (st : BHMidState) (hef : st.earlyCorrupt = false)
@@ -486,8 +485,8 @@ private theorem μPre_step_inl_p0 (F : DecodablePrimeOrderGroupFamily) (desc : F
       simp only [hAn, hBn', Option.isNone_none, Bool.not_false, Bool.and_true, ↓reduceIte,
         bhPreHandle, bhMidHandle, hi, hpmN, hss, hvw, Bool.false_eq_true, bhPreFinish,
         bhMidFinishSender, bhFinishArgs, hdB, Option.isNone_some, Bool.and_false, closeEval_bind,
-        closeEval_sample, closeEval_pure, ProbComp.eval_map_unifFinVal, PMF.bind_map, PMF.bind_bind,
-        PMF.pure_bind, Function.comp_apply, ZMod.natCast_zmod_val]
+        closeEval_sample, closeEval_pure, ProbComp.eval_map_unifFinVal, pmf_norm,
+        ZMod.natCast_zmod_val]
     · refine (μPre_bind_mid st _ (fun ps => PMF.pure ((none : Option (List Bool)),
         bhPreFinish F desc useRand ps))
         fun _ _ _ => by simp [bhPreHandle, hef, hi, hc, closeEval_pure]; rfl).trans ?_

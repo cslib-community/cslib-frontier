@@ -27,7 +27,10 @@ combining `bhMid_early_true_eq`, `μPre_step`, `Machine.closeEval_runFrom_le_int
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.bhDDHDistinguisher`: explicit early-abort DDH distinguisher.
+* `Cslib.Crypto.Protocols.UC.BHDDHState`, `Cslib.Crypto.Protocols.UC.bhDDHFinish`,
+  `Cslib.Crypto.Protocols.UC.bhDDHHandle`, `Cslib.Crypto.Protocols.UC.bhDDHMachine`,
+  `Cslib.Crypto.Protocols.UC.bhDDHDistinguisher`: explicit early-abort DDH distinguisher and its
+  underlying state machine.
 
 ## Main results
 
@@ -55,22 +58,36 @@ open scoped ENNReal NNReal
 
 /-! ### Explicit DDH distinguisher with early-corruption abort -/
 
-private structure BHDDHState : Type where
+/-- Internal state of `bhDDHMachine` tracking early-corruption aborts and DDH transcripts. -/
+structure BHDDHState : Type where
+  /-- Whether `C₀ κ ≠ ∅` or an early corruption triggered abort (output forced to `false`). -/
   aborted : Bool := false
+  /-- Sender's public share `wA` once committed. -/
   pubA : Option (List Bool) := none
+  /-- Sender's public share `wA` delivered by the adversary to the receiver. -/
   deliveredA : Option (List Bool) := none
+  /-- Receiver's public share `wB` once derived. -/
   pubB : Option (List Bool) := none
+  /-- Receiver's public share `wB` delivered by the adversary to the sender. -/
   deliveredB : Option (List Bool) := none
+  /-- Ciphertext `wC` emitted by the sender. -/
   pubC : Option (List Bool) := none
+  /-- Pending plaintext word submitted by the sender before `deliveredB` arrives. -/
   pendingMsg : Option (List Bool) := none
+  /-- Whether the sender has emitted ciphertext `pubC`. -/
   senderSent : Bool := false
+  /-- Whether the receiver has been activated. -/
   recvActive : Bool := false
+  /-- Whether the receiver currently holds `kElem` in state (cleared after `deliverC`). -/
   recvHasKey : Bool := false
+  /-- Plaintext word delivered to the receiver once `deliverC` succeeds. -/
   delivered : Option (List Bool) := none
+  /-- Current set of corrupted parties. -/
   corrupted : Finset (Fin 2) := ∅
   deriving DecidableEq
 
-private def bhDDHFinish (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+/-- Sender ciphertext finalization helper for `bhDDHHandle`, emitting `m + kElem`. -/
+@[expose] def bhDDHFinish (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (kElem : F.Carrier desc) (st : BHDDHState) : BHDDHState :=
   if !st.senderSent then
     match st.pubA, st.pendingMsg, st.deliveredB with
@@ -83,7 +100,8 @@ private def bhDDHFinish (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     | _, _, _ => st
   else st
 
-private def bhDDHHandle (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+/-- One activation of `bhDDHMachine` embedding `(aElem, bElem, kElem)`. -/
+@[expose] def bhDDHHandle (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (aElem bElem kElem : F.Carrier desc) :
     (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ) →
       StateT BHDDHState (ProbOracleComp OracleSpec.empty) (BHDummySpec q)
@@ -142,7 +160,8 @@ private def bhDDHHandle (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
         | none => pure (.net .ack, st)
       else pure (.net .ack, st)
 
-private def bhDDHMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+/-- Explicit early-abort DDH machine embedding `(aElem, bElem, kElem)`. -/
+@[expose] def bhDDHMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C₀ : Finset (Fin 2)) (aElem bElem kElem : F.Carrier desc) :
     Machine OracleSpec.empty BHDummySpec where
   State := BHDDHState
@@ -153,7 +172,7 @@ private def bhDDHMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
 corruption schedule `C₀` and auxiliary input `z`. Aborts returning `false` whenever `C₀ κ ≠ ∅` or
 either party is corrupted before both-honest ciphertext emission, so it never needs `a` or `b`.
 Strict-PPT `DDHDistinguisher.IsPPT` certification is tracked under #5293 and #8377. -/
-def bhDDHDistinguisher (F : DecodablePrimeOrderGroupFamily) (C₀ : ℕ → Finset (Fin 2))
+@[expose] def bhDDHDistinguisher (F : DecodablePrimeOrderGroupFamily) (C₀ : ℕ → Finset (Fin 2))
     (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
     (z : List Bool) : F.DDHDistinguisher :=
