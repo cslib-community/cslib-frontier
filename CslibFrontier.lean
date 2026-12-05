@@ -824,6 +824,7 @@ public import CslibFrontier.Computability.StreamArithmetic.QueryTree
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
+public import CslibFrontier.Crypto.Computational.CBCMAC.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1
 public import CslibFrontier.Computability.Reduction.ManyOne
@@ -3035,6 +3036,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IOP
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.PolyTime
 public import CslibFrontier.GameTheory.Market.DPSVAlgorithm
+public import CslibFrontier.Crypto.Computational.CMAC.Concrete
 public import CslibFrontier.Computability.Automata.MPDA.OneHole
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
 public import CslibFrontier.Logics.Propositional.CNF.Tautology
@@ -10888,6 +10890,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query.Traversal
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanSearch
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
+public import CslibFrontier.Crypto.Computational.LubyRackoff.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Support
 public import CslibFrontier.DataStructure.Online.Basic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
