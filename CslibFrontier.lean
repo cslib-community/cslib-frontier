@@ -8906,6 +8906,7 @@ public import CslibFrontier.Algorithms.WordRAM.RadixSort.Scan
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Operations
 public import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
 public import CslibFrontier.Probability.PairwiseIndependentHash.ProductValidatedWords
+public import CslibFrontier.Crypto.Protocols.UOV.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
 public import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ShiftedLabel
@@ -9992,6 +9993,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.FineOmission
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Decode
+public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Concrete
 public import CslibFrontier.GameTheory.Mechanism.SaksYu
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import CslibFrontier.Crypto.Computational.DamgardJurik
