@@ -31,8 +31,9 @@ Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key* ([LiLiang
 
 ## Main results
 
-* `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`: routed primitive IDs at level `ℓ`
-  depend strictly on ancestor seeds at levels `< ℓ` (`Section 5.5`).
+* `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
+  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: routed primitive IDs and active key sets
+  at level `ℓ` depend strictly on ancestor seeds at levels `< ℓ` (`Section 5.5`).
 * `TreeSchedule.SeedAssignment.load_bounds_of_allGoodSeeds`,
   `TreeSchedule.SeedAssignment.injOn_idAt_activeAt`: load bounds and ID injectivity.
 
@@ -675,17 +676,24 @@ theorem primCoordAt_congr_ancestors {s₁ s₂ : P.SeedAssignment} {ℓ : ℕ} (
           rw [← s₁.parentNode_nodeAt hℓ x, h1]
         exact hstep s₁ s₂ hm1 (heq_m hm1) hseed_m
 
+/-- Active key sets at `(ℓ, u)` depend only on strict-ancestor seeds at levels `< ℓ`. -/
+theorem activeAt_congr_ancestors {s₁ s₂ : P.SeedAssignment} (S : Finset (Fin P.paddedUniv))
+    {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
+    (hanc : ∀ (j : ℕ) (hj : j < ℓ),
+      s₁.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u) =
+        s₂.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u)) :
+    s₁.activeAt S ℓ hℓ u = s₂.activeAt S ℓ hℓ u := by
+  ext x
+  simp only [mem_activeAt_iff, (primCoordAt_congr_ancestors hℓ u hanc x).1]
+
 theorem primSetAt_congr_ancestors {s₁ s₂ : P.SeedAssignment} (S : Finset (Fin P.paddedUniv))
     {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hanc : ∀ (j : ℕ) (hj : j < ℓ),
       s₁.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u) =
         s₂.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u)) :
     s₁.primSetAt S ℓ hℓ u = s₂.primSetAt S ℓ hℓ u := by
-  have hact : s₁.activeAt S ℓ hℓ u = s₂.activeAt S ℓ hℓ u := by
-    ext x
-    simp only [mem_activeAt_iff, (primCoordAt_congr_ancestors hℓ u hanc x).1]
   dsimp only [primSetAt]
-  rw [hact]
+  rw [activeAt_congr_ancestors S hℓ u hanc]
   refine Finset.image_congr fun x hx => ?_
   have hnx : s₂.nodeAt ℓ hℓ x = u := (mem_activeAt_iff.mp hx).2
   have hn1 : s₁.nodeAt ℓ hℓ x = u := (primCoordAt_congr_ancestors hℓ u hanc x).1.mpr hnx

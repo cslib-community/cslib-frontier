@@ -69,20 +69,16 @@ private theorem activeAt_eq_of_outside {S : Finset (Fin P.paddedUniv)}
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = seeds.seed j hj v)
     {j : ℕ} (hj : j ≤ P.depth) (v : Fin (P.numNodes j)) (hnot : ¬ P.InSubtree ℓ₀ u₀ j v) :
-    seeds'.activeAt S j hj v = seeds.activeAt S j hj v := by
-  ext x
-  simp only [SeedAssignment.mem_activeAt_iff,
-    (SeedAssignment.primCoordAt_congr_ancestors hj v (fun i hi =>
-      houtside i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hnot)) x).1]
+    seeds'.activeAt S j hj v = seeds.activeAt S j hj v :=
+  SeedAssignment.activeAt_congr_ancestors S hj v fun i hi =>
+    houtside i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hnot)
 
 private theorem activeAt_rehash_root {S : Finset (Fin P.paddedUniv)} (hℓ₀ : ℓ₀ ≤ P.depth)
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = seeds.seed j hj v) :
-    seeds'.activeAt S ℓ₀ hℓ₀ u₀ = seeds.activeAt S ℓ₀ hℓ₀ u₀ := by
-  ext x
-  simp only [SeedAssignment.mem_activeAt_iff,
-    (SeedAssignment.primCoordAt_congr_ancestors hℓ₀ u₀
-      (fun i hi => houtside i (hi.le.trans hℓ₀) _ fun ⟨hge, _⟩ => by omega) x).1]
+    seeds'.activeAt S ℓ₀ hℓ₀ u₀ = seeds.activeAt S ℓ₀ hℓ₀ u₀ :=
+  SeedAssignment.activeAt_congr_ancestors S hℓ₀ u₀ fun i hi =>
+    houtside i (hi.le.trans hℓ₀) _ fun ⟨hge, _⟩ => by omega
 
 private theorem levelCoordEquiv_eq_of_outside
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
