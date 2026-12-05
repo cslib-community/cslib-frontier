@@ -3657,6 +3657,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Substi
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Elimination
 public import CslibFrontier.Foundations.Probability.Gaussian.Slepian
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.StageParts
+public import CslibFrontier.Tactic.KernelExplain
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Solver
 public import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
@@ -6796,7 +6797,6 @@ public import CslibFrontier.Crypto.Computational.WeakPRF
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
 public import CslibFrontier.Tactic.DecideStepBand
-public import CslibFrontier.Tactic.KernelExplain
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.List
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
