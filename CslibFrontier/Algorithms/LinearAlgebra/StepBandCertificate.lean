@@ -862,19 +862,43 @@ omitted term over the common denominator `M = K! eᴷ D` (`taylorZ`, `taylorZ_sp
 forms (`tayOkZ`, `tayOkZ_sound`). The row computations are those of `RowMatrix.lean` at `ℤ`:
 `rowsMulVec`, `quadForm`, `zLin`, and the scalings `ratOfZ`, `ratRowsOfZ`. -/
 
+/-- The integer Taylor sum and first omitted term, with optional observations of the terms. -/
+structure TaylorOut where
+  /-- The integer Taylor sum. -/
+  sum : List ℤ
+  /-- The integer first omitted term. -/
+  term : List ℤ
+  /-- The observations of the included terms, in order, or empty when no observer is supplied. -/
+  outs : List ℤ
+
 /-- The integer Taylor recurrence from index `j`: `K` more steps of `u ↦ ĥ (Â u)` and
-`σ ↦ (j + 1) e (σ + u)`. -/
-@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) :
-    ℕ → ℕ → List ℤ → List ℤ → List ℤ × List ℤ
-  | _, 0, u, σ => (σ, u)
-  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
-      (zLin ((j + 1) * e) ((j + 1) * e) σ u)
+`σ ↦ (j + 1) e (σ + u)`. When supplied, `observe` records one integer for each included term. -/
+@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ)
+    (observe : Option (List ℤ → ℤ)) : ℕ → ℕ → List ℤ → List ℤ → TaylorOut
+  | _, 0, u, σ => ⟨σ, u, []⟩
+  | j, K + 1, u, σ =>
+    let nextTerm := (rowsMulVec n n A u).map (hn * ·)
+    let nextSum := zLin ((j + 1) * e) ((j + 1) * e) σ u
+    match observe with
+    | none => taylorZAux n A e hn none (j + 1) K nextTerm nextSum
+    | some output =>
+      let r := taylorZAux n A e hn (some output) (j + 1) K nextTerm nextSum
+      { r with outs := output u :: r.outs }
+
+/-- Observing the included terms preserves the sum and the first omitted term. -/
+theorem taylorZAux_sum_term (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (output : List ℤ → ℤ) :
+    ∀ (K j : ℕ) (u σ : List ℤ),
+      (taylorZAux n A e hn (some output) j K u σ).sum = (taylorZAux n A e hn none j K u σ).sum ∧
+      (taylorZAux n A e hn (some output) j K u σ).term = (taylorZAux n A e hn none j K u σ).term
+  | 0, _, _, _ => ⟨rfl, rfl⟩
+  | K + 1, j, _, _ => taylorZAux_sum_term n A e hn output K (j + 1) _ _
 
 /-- The integer Taylor sum and first omitted term of order `K` at the integer center `c`, both
 over the common denominator `K! eᴷ D` when `c` is over `D` (`taylorZ_spec`). -/
 @[expose] def taylorZ (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (K : ℕ) (c : List ℤ) :
     List ℤ × List ℤ :=
-  taylorZAux n A e hn 0 K c []
+  let r := taylorZAux n A e hn none 0 K c []
+  (r.sum, r.term)
 
 /-- **The integer Taylor recurrence.** If `ĥ Z = h E A` on real vectors (`Z` the integer
 matrix, `A` the real one), the invariant `u = j! Eʲ D (hʲ / j!) Aʲ c` and
@@ -886,10 +910,10 @@ private theorem taylorZAux_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A :
       realOfZ n u = (j.factorial * (e : ℝ) ^ j * D) • ((h ^ j / j.factorial) • (Aq ^ j *ᵥ c)) →
       realOfZ n σ = (j.factorial * (e : ℝ) ^ j * D) •
         ∑ i ∈ Finset.range j, (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) →
-      realOfZ n (taylorZAux n A e hn j K u σ).1 =
+      realOfZ n (taylorZAux n A e hn none j K u σ).sum =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ∑ i ∈ Finset.range (j + K), (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) ∧
-        realOfZ n (taylorZAux n A e hn j K u σ).2 =
+        realOfZ n (taylorZAux n A e hn none j K u σ).term =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ((h ^ (j + K) / (j + K).factorial) • (Aq ^ (j + K) *ᵥ c))
   | 0, j, u, σ, hu, hs => by simpa [taylorZAux] using ⟨hs, hu⟩
@@ -939,6 +963,14 @@ theorem num_smul_realOfZRows_mulVec {n a : ℕ} {A : List (List ℤ)} (ha : 0 < 
   push_cast
   field_simp
 
+/-- Checks the squared Taylor remainder and rounding error using a precomputed integer
+Taylor sum and omitted term over `M`, and a next center `c'` over `D'`. -/
+@[expose] def tayResidualOkZ (n : ℕ) (P : List (List ℤ)) (p : ℕ) (M : ℤ)
+    (sum term c' : List ℤ) (D' : ℕ) (δ : ℚ) : Bool :=
+  let dz := zLin D' (-M) sum c'
+  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P term : ℤ) : ℚ) * D' ^ 2) ≤
+    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+
 /-- The integer form of the Taylor check of `StepBandCert.stepOk`, for `A = Â / a`,
 `P = P̂ / p`, the step `h = ĥ / d` (`h.num / h.den`) and centers `c = ĉ / D`, `c' = ĉ' / D'`:
 with `e = a d` and `M = K! eᴷ D`, the deviation `M D' (T - c') = D' σ - M ĉ'` and the omitted
@@ -949,9 +981,7 @@ multiplied by `p M² D'²`. -/
   let e : ℤ := a * h.den
   let tz := taylorZ n A e h.num K c
   let M : ℤ := K.factorial * e ^ K * D
-  let dz := zLin D' (-M) tz.1 c'
-  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) ≤
-    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+  tayResidualOkZ n P p M tz.1 tz.2 c' D' δ
 
 /-- **Soundness of the integer Taylor check**: an accepted `tayOkZ` gives the Taylor check of
 `StepBandCert.stepOk` for the rational data it scales. -/
@@ -961,7 +991,7 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
     2 * (quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
         (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c')) +
       quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2) ≤ δ ^ 2 := by
-  simp only [tayOkZ, decide_eq_true_eq] at hchk
+  simp only [tayOkZ, tayResidualOkZ, decide_eq_true_eq] at hchk
   set e : ℤ := a * h.den with he
   set M : ℤ := K.factorial * e ^ K * D with hM
   set tz := taylorZ n A e h.num K c

@@ -53,8 +53,8 @@ positive parts of the per-step lower bounds.
 
 **Integer steps.** The Taylor recurrence runs on integer vectors over the shared denominator
 `K! eᴷ D` (`Cslib.LinearAlgebra.taylorZ` of the step-band checker) for `A = Â / a`, `P = P̂ / p`
-and centers `ĉ / D`. `Cslib.LinearAlgebra.taylorOutZAux` also records the integer outputs
-`⟨ĉₒ, uᵢ⟩` of the terms for the integer output row `C_o = ĉₒ / c_d`. The polynomial bounds
+and centers `ĉ / D`. The same traversal records the integer outputs `⟨ĉₒ, uᵢ⟩` of the terms
+for the integer output row `C_o = ĉₒ / c_d`. The polynomial bounds
 are integer weighted sums of these outputs (`Cslib.LinearAlgebra.polyMid`,
 `Cslib.LinearAlgebra.polyAbs`, `Cslib.LinearAlgebra.polySignOk`), with one rational division
 per step.
@@ -64,8 +64,7 @@ certificate proves nothing.
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.TaylorOut`, `Cslib.LinearAlgebra.taylorOutZAux`,
-  `Cslib.LinearAlgebra.idxSum`, `Cslib.LinearAlgebra.polyMid`, `Cslib.LinearAlgebra.polyAbs`,
+* `Cslib.LinearAlgebra.idxSum`, `Cslib.LinearAlgebra.polyMid`, `Cslib.LinearAlgebra.polyAbs`,
   `Cslib.LinearAlgebra.polySignOk`.
 * `Cslib.LinearAlgebra.L1Point`, `Cslib.LinearAlgebra.L1Cert`, `Cslib.LinearAlgebra.L1Cert.check`.
 
@@ -83,57 +82,25 @@ namespace Cslib.LinearAlgebra
 
 /-! ### Taylor terms with their outputs -/
 
-/-- The result of the integer Taylor recurrence with outputs: the sum and the first omitted
-term of `taylorZAux`, and the integer outputs of the terms in order. -/
-structure TaylorOut where
-  /-- The integer Taylor sum. -/
-  sum : List ℤ
-  /-- The integer first omitted term. -/
-  term : List ℤ
-  /-- The integer outputs `⟨ĉₒ, uᵢ⟩` of the terms `uᵢ`, in order. -/
-  outs : List ℤ
-
-/-- `taylorZAux` that also records the output `⟨co, u⟩` of each term `u`, for the integer
-output row `co`. -/
-@[expose] def taylorOutZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (co : List ℤ) :
-    ℕ → ℕ → List ℤ → List ℤ → TaylorOut
-  | _, 0, u, σ => ⟨σ, u, []⟩
-  | j, K + 1, u, σ =>
-    let r := taylorOutZAux n A e hn co (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
-      (zLin ((j + 1) * e) ((j + 1) * e) σ u)
-    ⟨r.sum, r.term, rowDot (co.take n) u :: r.outs⟩
-
 section TaylorOut
 
-variable {n : ℕ} {A : List (List ℤ)} {e hn : ℤ} {co : List ℤ}
+variable {n : ℕ} {A : List (List ℤ)} {e hn : ℤ} {output : List ℤ → ℤ}
 
-/-- The sum of `taylorOutZAux` is that of `taylorZAux`. -/
-theorem taylorOutZAux_sum : ∀ (K j : ℕ) (u σ : List ℤ),
-    (taylorOutZAux n A e hn co j K u σ).sum = (taylorZAux n A e hn j K u σ).1
-  | 0, _, _, _ => rfl
-  | K + 1, j, _, _ => taylorOutZAux_sum K (j + 1) _ _
-
-/-- The term of `taylorOutZAux` is that of `taylorZAux`. -/
-theorem taylorOutZAux_term : ∀ (K j : ℕ) (u σ : List ℤ),
-    (taylorOutZAux n A e hn co j K u σ).term = (taylorZAux n A e hn j K u σ).2
-  | 0, _, _, _ => rfl
-  | K + 1, j, _, _ => taylorOutZAux_term K (j + 1) _ _
-
-/-- `taylorOutZAux` records one output per term. -/
-theorem length_outs_taylorOutZAux : ∀ (K j : ℕ) (u σ : List ℤ),
-    (taylorOutZAux n A e hn co j K u σ).outs.length = K
+/-- The traversal records one output per included term. -/
+private theorem length_outs_taylorZAux : ∀ (K j : ℕ) (u σ : List ℤ),
+    (taylorZAux n A e hn (some output) j K u σ).outs.length = K
   | 0, _, _, _ => rfl
   | K + 1, j, u, σ => by
-    simp only [taylorOutZAux, List.length_cons, length_outs_taylorOutZAux K (j + 1)]
+    simp only [taylorZAux, List.length_cons, length_outs_taylorZAux K (j + 1)]
 
 /-- The `i`-th recorded output is the output of the term after `i` steps. -/
-theorem getD_outs_taylorOutZAux : ∀ (K j : ℕ) (u σ : List ℤ) (i : ℕ), i < K →
-    (taylorOutZAux n A e hn co j K u σ).outs.getD i 0 =
-      rowDot (co.take n) (taylorZAux n A e hn j i u σ).2
-  | K + 1, j, u, σ, 0, _ => by simp [taylorOutZAux, taylorZAux]
+private theorem getD_outs_taylorZAux : ∀ (K j : ℕ) (u σ : List ℤ) (i : ℕ), i < K →
+    (taylorZAux n A e hn (some output) j K u σ).outs.getD i 0 =
+      output (taylorZAux n A e hn none j i u σ).term
+  | K + 1, j, u, σ, 0, _ => rfl
   | K + 1, j, u, σ, i + 1, hi => by
-    simp only [taylorOutZAux, List.getD_cons_succ, taylorZAux]
-    exact getD_outs_taylorOutZAux K (j + 1) _ _ i (by omega)
+    simp only [taylorZAux, List.getD_cons_succ]
+    exact getD_outs_taylorZAux K (j + 1) _ _ i (by omega)
 
 end TaylorOut
 
@@ -222,18 +189,15 @@ holds and `∑ᵢ |yᵢ| H / (i + 1) + H g r'` otherwise, and the lower bound
 @[expose] def stepZ (n : ℕ) (q q' : L1Point) : L1Sums :=
   let H := q'.t - q.t
   let e : ℤ := c.z.a * H.den
-  let tz := taylorOutZAux n c.z.A e H.num c.co 0 c.order q.c []
+  let tz := taylorZAux n c.z.A e H.num (some (rowDot (c.co.take n))) 0 c.order q.c []
   let M : ℤ := c.order.factorial * e ^ c.order * q.D
-  let dz := zLin q'.D (-M) tz.sum q'.c
   let δ := q'.r - q.r
   let err := H * c.g * q'.r
   let den : ℚ := c.cd * q.D * c.order.factorial * e ^ (c.order - 1)
   let mid : ℚ := polyMid c.order e tz.outs * H / den
   let up := if polySignOk c.order e tz.outs then |mid| else polyAbs c.order e tz.outs * H / den
   ⟨decide (0 < H) && decide (0 ≤ δ) && decide (0 < q.D) && decide (0 < q'.D) &&
-      decide (2 * (((quadForm n c.z.P dz : ℤ) : ℚ) +
-          ((quadForm n c.z.P tz.term : ℤ) : ℚ) * q'.D ^ 2) ≤
-        δ ^ 2 * c.z.p * ((M * q'.D : ℤ) : ℚ) ^ 2),
+      tayResidualOkZ n c.z.P c.z.p M tz.sum tz.term q'.c q'.D δ,
     up + err, max 0 (|mid| - err)⟩
 
 /-- The check of the tail after the last grid point `q`: `g (‖c‖_P + r) ≤ α τ`, through
@@ -639,7 +603,8 @@ output. -/
 private theorem outVal_eq (hc : c.intOk G o = true) {q : L1Point} (hD : 0 < q.D) {H : ℚ}
     {i : ℕ} (hi : i < c.order) :
     ((c.outVal (c.z.a * H.den) q.D i
-      ((taylorOutZAux n c.z.A (c.z.a * H.den) H.num c.co 0 c.order q.c []).outs.getD i 0) : ℚ)
+      ((taylorZAux n c.z.A (c.z.a * H.den) H.num (some (rowDot (c.co.take n)))
+        0 c.order q.c []).outs.getD i 0) : ℚ)
         : ℝ) = yt G o H (cen q) i := by
   simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
   obtain ⟨⟨⟨⟨⟨ha, -⟩, hcd⟩, hA⟩, -⟩, hC⟩ := hc
@@ -651,8 +616,8 @@ private theorem outVal_eq (hc : c.intOk G o = true) {q : L1Point} (hD : 0 < q.D)
     rw [cen, realOfList_ratOfZ, smul_smul, mul_inv_cancel₀ (by positivity), one_smul]
   obtain ⟨-, hU⟩ := taylorZ_spec n G.toSystem.A c.z.A e H.num H q.D (cen q) q.c i
     (fun w => by rw [hAq]; exact num_smul_realOfZRows_mulVec ha H w) hcq
-  rw [getD_outs_taylorOutZAux _ _ _ _ _ hi]
-  set U := (taylorZAux n c.z.A e H.num 0 i q.c []).2
+  rw [getD_outs_taylorZAux _ _ _ _ _ hi]
+  set U := (taylorZAux n c.z.A e H.num none 0 i q.c []).term
   change realOfZ n (taylorZ n c.z.A e H.num i q.c).2 = _ at hU
   have hU' : realOfZ n U = _ := hU
   set yv := ((H : ℝ) ^ i / i.factorial) • (G.toSystem.A ^ i *ᵥ cen q)
@@ -703,9 +668,9 @@ private theorem stepZ_spec (hc : c.intOk G o = true) {q q' : L1Point}
   obtain ⟨⟨⟨⟨hH, hδ⟩, hD⟩, hD'⟩, hchk⟩ := hok
   have ht : tayOkZ n c.z.A c.z.a c.z.P c.z.p c.order (q'.t - q.t) q.c q.D q'.c q'.D
       (q'.r - q.r) = true := by
-    rw [tayOkZ]
-    simp only [taylorZ, taylorOutZAux_sum, taylorOutZAux_term] at hchk ⊢
-    exact decide_eq_true hchk
+    have hparts := taylorZAux_sum_term n c.z.A (c.z.a * (q'.t - q.t).den)
+      (q'.t - q.t).num (rowDot (c.co.take n)) c.order 0 q.c []
+    simpa only [tayOkZ, taylorZ, hparts.1, hparts.2] using hchk
   refine ⟨hH, hD, hδ, ?_⟩
   rw [hA, hP]
   exact tayOkZ_sound ha hp hD hD' ht
@@ -789,9 +754,10 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
     rw [hr'] at hup hlow hup'
     obtain ⟨tN, htN, hT, hL⟩ := rows_sound qs q' hr (by linarith) hz'
     -- the sums of the step
-    set outs := (taylorOutZAux n c.z.A (c.z.a * H.den) H.num c.co 0 c.order q.c []).outs
+    set outs := (taylorZAux n c.z.A (c.z.a * H.den) H.num (some (rowDot (c.co.take n)))
+      0 c.order q.c []).outs
     set y := c.outVal (c.z.a * H.den) q.D
-    have hlen : outs.length = c.order := length_outs_taylorOutZAux c.order 0 q.c []
+    have hlen : outs.length = c.order := length_outs_taylorZAux c.order 0 q.c []
     have hpos : 0 < c.z.a ∧ 0 < c.cd := by
       simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
       exact ⟨hc.1.1.1.1.1, hc.1.1.1.2⟩
