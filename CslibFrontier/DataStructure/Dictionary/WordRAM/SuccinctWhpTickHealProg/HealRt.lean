@@ -16,13 +16,15 @@ import CslibFrontier.Tactic.Realize
 # Runtime Bundle, Capacity Bounds, and Monadic Step Combinators for `SuccinctWhp` Self-Healing
 
 This internal support module provides the 16-word `HealRt` runtime parameter bundle, bucket/pool
-conservation bounds under `GoodSeedOnState`, and bundled `StepSpec` monadic bind/read/write
-combinators shared across the parallel `csrToFastGenProg` phase modules.
+conservation bounds under `GoodSeedOnState`, `clampSubProg`, and bundled `StepSpec` monadic
+bind/read/write combinators shared across the parallel `csrToFastGenProg` phase modules.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.HealRt`, `mkHealRt`, `mkHealRtGenProg`:
   compact 16-word runtime parameter bundle for `csrToFastGenProg` array phases.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.clampSubProg`: saturating subtraction
+  subroutine over `Basis.exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.StepSpec`: bundled `clientState`,
   `clientResult`, and `ValidProg` specification for single-pass monadic `do`-block proofs.
 
@@ -31,7 +33,8 @@ combinators shared across the parallel `csrToFastGenProg` phase modules.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.hl_bounds`: segment index bounds under
   `WhpLargeEnv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_mkHealRtGen`,
-  `mkHealRtGenProg_spec`: realization and exactness specifications for `mkHealRtGenProg`.
+  `mkHealRtGenProg_spec`, `realizes_clampSub`, `clampSubProg_spec`: realization and exactness
+  specifications for `mkHealRtGenProg` and `clampSubProg`.
 -/
 
 public section
@@ -196,6 +199,36 @@ theorem hl_bounds {c U V w n_max base : ℕ}
   have hell := one_le_logLogFactor n_max
   exact ⟨by omega, h16M, hMcb, Nat.sub_le _ _, h2tot, htc_le, by omega,
     globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1⟩
+
+/-- Saturating subtraction `p.1 - p.2` as a zero-memory `Memory.Prog` subroutine. -/
+@[irreducible] def clampSubProg (p : ℕ × ℕ) : Memory.Prog ℕ :=
+  if p.2 ≤ p.1 then pure (p.1 - p.2) else pure 0
+
+/-- `Realizes .exact` certificate for `clampSubProg`. -/
+theorem realizes_clampSub :
+    Realizes .exact clampSubProg
+      (WordEncoding.encode (α := ℕ × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      (fun _ _ _ => True)
+      (fun _ _ => 0) := by
+  unfold clampSubProg
+  realize
+  omega
+
+/-- `clampSubProg` leaves caller memory and frontier unchanged. -/
+theorem clientState_clampSubProg (p : ℕ × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (clampSubProg p) = s := by
+  unfold clampSubProg; split_ifs <;> rfl
+
+/-- Exact specification of `clampSubProg` when `tb ≤ ps`. -/
+theorem clampSubProg_spec {ps tb w F : ℕ} (hle : tb ≤ ps) (s : Memory.State) :
+    (Memory.spec 0).clientState s (clampSubProg (ps, tb)) = s ∧
+    (Memory.spec 0).clientResult s (clampSubProg (ps, tb)) = ps - tb ∧
+    ValidProg w F s (clampSubProg (ps, tb)) := by
+  unfold clampSubProg
+  dsimp only
+  rw [ite_eq_left hle]
+  exact ⟨rfl, rfl, validProg_pure _⟩
 
 /-! ## Shared Monadic `StepSpec` Combinators -/
 

@@ -51,9 +51,9 @@ tabulation hashing with bit-packed lookup tables:
    words for every word width `w > 0` (including `w ≫ n_max`).
 3. **Exact uniform resampling (`resampleCode`) and `Memory.Prog` evaluation (`evalGenProg`)**:
    `resampleCode` populates `(α, T₁, T₂)` from the exact uniform distribution in
-   `O((topWords + botWords) + 1)` instructions via `Tabulation.randFillLoop`, and `evalGenProg`
-   evaluates the hash in `O(c_tab * d)` deterministic instructions via `Memory.Prog` and `realize`
-   (`¬ReadsWidth`, single compiled `Code .exact` independent of `(c_tab, d, b_char, M_out, U, w)`).
+   `O((topWords + botWords) + 1)` instructions via `Tabulation.randFillLoop`. `evalGenProg`
+   evaluates the hash using exactly `1 + 2 * d * (c_tab + 2)` memory operations. Its native
+   certificate uses a single `Code .exact` (`¬ReadsWidth`) for all parameter values.
 
 ## Main definitions
 
@@ -743,7 +743,7 @@ theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : �
   rwa [PMF.bind_map] at hprod
 
 
-/-! ## Section 3: `Memory.Prog` + `realize` deterministic `O(c_tab * d)` evaluation -/
+/-! ## Section 3: Frontier-bounded deterministic evaluation -/
 
 /-- Runtime register block of 16 precomputed hash parameters for parameter-free `Realizes`. -/
 @[expose] def HashParams : Type := Fin 16 → ℕ
@@ -1085,20 +1085,18 @@ private theorem innerLoop_acc_lt {w w₀ R c_tab d_par b_char M_out base j : ℕ
     simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using
       ih (i + 1) _ (r >>> b_char) (Nat.xor_lt_two_pow hy (readPacked_lt ..))
 
-/-- Loop-safety, state-preservation, and accumulator-range invariant for `innerStepGenProg`. -/
+/-- Loop safety and the accumulator range of `innerStepGenProg`. -/
 private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {s : Memory.State}
     (henv : HashEnv w hp base) (hj : j < hpD hp) :
     ∀ m i y r, i + m ≤ hpCTab hp → y < hpPowB hp →
       iterationSafe innerStepGenProg InnerStepGenPre w (hp, (base, j)) m ((i, y), r) s ∧
-      (Memory.spec 0).clientState s
-        (iterate innerStepGenProg (hp, (base, j)) m ((i, y), r)) = s ∧
       innerAcc ((Memory.spec 0).clientResult s
         (iterate innerStepGenProg (hp, (base, j)) m ((i, y), r))) < hpPowB hp := by
   have henv₀ := henv
   obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, _, _, _, _, _, _, _, _, _, _, rfl⟩ := henv
   intro m
   induction m with
-  | zero => exact fun i y r _ hy => ⟨trivial, rfl, hy⟩
+  | zero => exact fun _ _ _ _ hy => ⟨trivial, hy⟩
   | succ m ih =>
     intro i y r him hy
     simp only [hpCTab_mk, hpPowB_mk] at him hy ⊢
@@ -1107,7 +1105,7 @@ private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {
     have hy' := Nat.xor_lt_two_pow hy (readPacked_lt (base + 1) b_char w s.mem
       ((j * (c_tab + 1) + i) * 2 ^ b_char + (r &&& (2 ^ b_char - 1))))
     have hsafe_m := (ih (i + 1) _ (r >>> b_char) (by simp only [hpCTab_mk]; omega) hy').1
-    refine ⟨⟨hpre, ?_⟩, clientState_iterate_innerStep _ _ _ s, innerLoop_acc_lt (m + 1) i y r hy⟩
+    refine ⟨⟨hpre, ?_⟩, innerLoop_acc_lt (m + 1) i y r hy⟩
     rw [show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl,
       clientResult_innerStepGenProg]
     simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using hsafe_m
@@ -1153,11 +1151,11 @@ private theorem realizesBounded_outerStepGen :
   · exact htop.2.1
   · exact htop.2.2.1
   · exact htop.2.2.2
-  · exact (Nat.xor_lt_two_pow hinv.2.2 (readPacked_lt _ _ _ _ _)).trans
+  · exact (Nat.xor_lt_two_pow hinv.2 (readPacked_lt _ _ _ _ _)).trans
       (Nat.pow_lt_pow_right (by decide) hb)
-  · exact (mul_add_xor_lt_botEntries hj_lt hinv.2.2 (readPacked_lt _ _ _ _ _)).trans hbot_lt
+  · exact (mul_add_xor_lt_botEntries hj_lt hinv.2 (readPacked_lt _ _ _ _ _)).trans hbot_lt
   · exact ⟨botEntries d_par b_char, trivial, hw, hM,
-      mul_add_xor_lt_botEntries hj_lt hinv.2.2 (readPacked_lt _ _ _ _ _), by wram_omega⟩
+      mul_add_xor_lt_botEntries hj_lt hinv.2 (readPacked_lt _ _ _ _ _), by wram_omega⟩
   · exact (by omega : j + 1 ≤ d_par).trans_lt hd_lt
   · exact (Nat.xor_lt_two_pow hout_lt (readPacked_lt _ _ _ _ _)).trans_le
       (Nat.pow_le_pow_right two_pos hM)
@@ -1171,21 +1169,19 @@ private theorem outerLoop_invariant {w : ℕ} {hp : HashParams} {base s_val rKey
     {s : Memory.State}
     (henv : HashEnv w hp base) (hs_lt : s_val < hpPowB hp) :
     ∀ m j out, j + m ≤ hpD hp → out < 2 ^ hpMOut hp →
-      iterationSafe outerStepGenProg OuterStepGenPre w (hp, (base, (s_val, rKey))) m (j, out) s ∧
-      (Memory.spec 0).clientState s
-        (iterate outerStepGenProg (hp, (base, (s_val, rKey))) m (j, out)) = s := by
+      iterationSafe outerStepGenProg OuterStepGenPre w
+        (hp, (base, (s_val, rKey))) m (j, out) s := by
   intro m
   induction m with
-  | zero => exact fun j out _ _ => ⟨trivial, rfl⟩
+  | zero => exact fun _ _ _ _ => trivial
   | succ m ih =>
     intro j out hjm hout
     have hpre : OuterStepGenPre w ((hp, (base, (s_val, rKey))), (j, out)) s :=
       ⟨henv, hs_lt, by omega, hout⟩
-    refine ⟨⟨hpre, ?_⟩, clientState_iterate_eq_of outerStepGenProg _
-      (fun _ t => clientState_outerStepGenProg _ t) _ _ s⟩
+    refine ⟨hpre, ?_⟩
     rw [clientResult_width, clientState_width, clientState_outerStepGenProg,
       clientResult_outerStepGenProg]
-    exact (ih (j + 1) _ (by omega) (Nat.xor_lt_two_pow hout (readPacked_lt _ _ _ _ _))).1
+    exact ih (j + 1) _ (by lia) (Nat.xor_lt_two_pow hout (readPacked_lt _ _ _ _ _))
 
 /-- The multiplier and key fit their stage-one bit widths, and the half-chunk shifts and
 multiplication masks match that key width. The final right shift and table fields are arbitrary
@@ -1331,7 +1327,7 @@ theorem realizesBounded_evalGen :
       wram_omega
     exact stage1RedPre_mk hw₀ hw₀_le hα_lt hu_lt
   · exact iterationSafe_imp (outerLoop_invariant henv hs_lt (hpD hp) 0 0
-      (by simp) (Nat.two_pow_pos _)).1
+      (by simp) (Nat.two_pow_pos _))
       (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ### Functional correctness, `ValidHistory`, and `memoryCost` of `evalProg` -/

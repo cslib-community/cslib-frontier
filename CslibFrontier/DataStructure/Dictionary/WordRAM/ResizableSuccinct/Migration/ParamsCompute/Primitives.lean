@@ -7,7 +7,6 @@ Authors: Renfei Zhou, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -260,6 +259,42 @@ theorem validHistory_write_step {α : Type} {w a v fr : ℕ} {mem : ℕ → ℕ}
     (Memory.spec w).ValidHistory { mem := mem, frontier := fr }
       ((Memory.spec w).clientHistory { mem := mem, frontier := fr } (Memory.write a v >>= k)) :=
   ⟨⟨ha, hv⟩, hk⟩
+
+/-- Saturating natural subtraction `a - b` in `Memory.Prog` without underflow. -/
+def subSatProg : ℕ × ℕ → Memory.Prog ℕ
+  | (a, b) => if a < b then pure 0 else pure (a - b)
+
+@[simp] theorem clientResult_subSatProg (a b : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (subSatProg (a, b)) = a - b := by
+  dsimp only [subSatProg]
+  split_ifs with h
+  · simp only [prog_clientResult_pure]; omega
+  · simp only [prog_clientResult_pure]
+
+theorem clientState_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (subSatProg p) = s := by
+  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
+
+@[simp] theorem runClient_snd_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
+    Prod.snd ((Memory.spec 0).runClient s (subSatProg p)) = (s, []) := by
+  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
+
+@[simp] theorem memoryCost_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
+    memoryCost (subSatProg p) s = 0 := by
+  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
+
+theorem validHistory_subSatProg {w : ℕ} (p : ℕ × ℕ) (s : Memory.State) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (subSatProg p)) := by
+  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> trivial
+
+theorem realizesBounded_subSat :
+    RealizesBounded .exact subSatProg
+      (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize
+  rcases d with ⟨a, b⟩
+  dsimp only at *
+  omega
 
 /-- Minimum `min a b` in `Memory.Prog`. -/
 def minNatProg : ℕ × ℕ → Memory.Prog ℕ
