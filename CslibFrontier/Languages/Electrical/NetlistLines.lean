@@ -242,7 +242,8 @@ private theorem eq_dot_of_toLower {c : Char} (h : c.toLower = '.') : c = '.' := 
   · next hc =>
     have := congrArg (fun d : Char => d.val.toNat) h
     simp only [UInt32.le_iff_toNat_le, ge_iff_le] at hc
-    simp at this hc
+    simp only [↓Char.isValue, Char.reduceVal, UInt32.reduceSub, UInt32.toNat_add,
+      Char.toNat_val, UInt32.reduceToNat, Nat.reducePow] at this hc
     simp only [Char.toNat] at this hc
     omega
   · exact h
