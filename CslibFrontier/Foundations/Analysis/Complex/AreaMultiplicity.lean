@@ -45,8 +45,6 @@ pulled-back metric `ρ (f z) * ‖f' z‖` by `d` times that of `ρ`.
   holomorphic map with fibres of size at most `d`.
 * `Polynomial.lintegral_enorm_deriv_sq_mul_comp_div_le`: the same over all of `ℂ` for the
   quotient of two polynomials of degree at most `d`.
-* `Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne`: two distinct quotient values off the
-  zeros of `q` rule out `p = C w * q`.
 
 ## Implementation notes
 
@@ -62,9 +60,9 @@ set is covered by countably many open sets on which `f` is injective (Lindelöf)
 made disjoint with `disjointed`. A point `w` lies in the image of at most `d` of the disjoint
 pieces, because their preimages of `w` are distinct points of the fibre.
 
-The fibre count uses `∀ w, p - C w * q ≠ 0`.
-`Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne` derives this condition from two distinct
-quotient values at points where the denominator is nonzero.
+For the quotient, the fibre of `w` off the zeros of `q` lies in the roots of `p - C w * q`, so it
+has at most `d` points unless `p = C w * q`; in that case the quotient is constant off the zeros
+of `q` and its derivative vanishes there.
 -/
 
 public section
@@ -139,7 +137,7 @@ private theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Di
 and takes each value at most `d` times on `Ω`, then for every nonnegative weight `g`,
 `∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w`. -/
 theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
-    {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) {g : ℂ → ℝ≥0∞} :
+    {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) (g : ℂ → ℝ≥0∞) :
     ∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w := by
   obtain ⟨t, htm, htd, htΩ, htinj, hcov⟩ := exists_disjoint_injOn_cover hΩ hf
   set U := ⋃ n, t n
@@ -187,16 +185,6 @@ namespace Polynomial
 
 variable {p q : ℂ[X]} {d : ℕ}
 
-/-- If `p / q` takes two distinct values off the zeros of `q`, then no `p - C w * q` vanishes. -/
-theorem forall_sub_C_mul_ne_zero_of_eval_div_ne {z₁ z₂ : ℂ} (h₁ : q.eval z₁ ≠ 0)
-    (h₂ : q.eval z₂ ≠ 0) (hne : p.eval z₁ / q.eval z₁ ≠ p.eval z₂ / q.eval z₂) (w : ℂ) :
-    p - C w * q ≠ 0 := by
-  intro h
-  have hp : p = C w * q := sub_eq_zero.mp h
-  apply hne
-  rw [hp, eval_mul, eval_C, eval_mul, eval_C, mul_div_cancel_right₀ _ h₁,
-    mul_div_cancel_right₀ _ h₂]
-
 /-- Off the zeros of `q`, the quotient `p / q` takes the value `w` at most `d` times if both
 polynomials have degree at most `d` and `p - C w * q ≠ 0`.
 The off-pole fibre is contained in the roots of `p - C w * q`.
@@ -221,7 +209,7 @@ For nonzero `q`, its zeros form a finite null set. If `q = 0` or `p = C w * q` f
 the derivative is zero almost everywhere. With `g = ‖∇v‖ ^ 2` the inequality bounds the weighted
 integral used to estimate the energy of the condenser pull-back of `v`. -/
 theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hp : p.natDegree ≤ d)
-    (hq : q.natDegree ≤ d) {g : ℂ → ℝ≥0∞} :
+    (hq : q.natDegree ≤ d) (g : ℂ → ℝ≥0∞) :
     ∫⁻ z, ‖deriv (fun z => p.eval z / q.eval z) z‖ₑ ^ 2 * g (p.eval z / q.eval z) ≤
       d * ∫⁻ w, g w := by
   by_cases hq0 : q = 0
@@ -239,7 +227,7 @@ theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hp : p.natDegree ≤ d)
   rw [← setLIntegral_univ, ← setLIntegral_congr hae]
   by_cases hnc : ∀ w : ℂ, p - C w * q ≠ 0
   · exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf
-      (fun w => encard_fibre_div_le hp hq (hnc w))
+      (fun w => encard_fibre_div_le hp hq (hnc w)) g
   · push Not at hnc
     obtain ⟨w, hw⟩ := hnc
     have hconst := sub_eq_zero.mp hw
