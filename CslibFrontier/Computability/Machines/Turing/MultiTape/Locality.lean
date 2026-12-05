@@ -10,6 +10,8 @@ module
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+
 /-!
 # Locality of a step
 
@@ -166,5 +168,28 @@ theorem MultiTapeTM.agreeOn_step (tm : MultiTapeTM k Symbol State) {W : Fin k �
       show c.inputSymbol = c'.inputSymbol by simp only [Cfg.inputSymbol, h.inputPos_eq],
       h.workTapeSymbols_eq hpos]
     exact ⟨h.apply _, _, Action.apply_output _ _, Action.apply_output _ _⟩
+
+/-- A clocked run only needs agreement on a window large enough to contain each work head
+for the entire clock. Both runs emit the same suffix even if their initial outputs differ. -/
+theorem MultiTapeTM.agreeOn_runFrom (tm : MultiTapeTM k Symbol State) {W : Fin k → Set ℤ}
+    {c c' : Cfg k Symbol State input} (h : c.AgreeOn W c') (t : ℕ)
+    (hwindow : ∀ i z, |z - c.workTapePos i| ≤ (t : ℤ) → z ∈ W i) :
+    (tm.runFrom c t).AgreeOn W (tm.runFrom c' t) ∧
+      ∃ e, (tm.runFrom c t).output = c.output ++ e ∧
+        (tm.runFrom c' t).output = c'.output ++ e := by
+  suffices hx : ∀ n ≤ t,
+      (tm.runFrom c n).AgreeOn W (tm.runFrom c' n) ∧
+        ∃ e, (tm.runFrom c n).output = c.output ++ e ∧
+          (tm.runFrom c' n).output = c'.output ++ e by
+    exact hx t le_rfl
+  intro n hn
+  induction n with
+  | zero => exact ⟨h, [], by simp [runFrom], by simp [runFrom]⟩
+  | succ n ih =>
+    obtain ⟨hp, e, he, he'⟩ := ih (Nat.le_of_succ_le hn)
+    obtain ⟨hq, f, hf, hf'⟩ := tm.agreeOn_step hp fun i =>
+      hwindow i _ ((tm.workTapePos_runFrom_abs_sub_le c n i).trans (by omega))
+    rw [runFrom_succ, runFrom_succ]
+    exact ⟨hq, e ++ f, by rw [hf, he, List.append_assoc], by rw [hf', he', List.append_assoc]⟩
 
 end Turing

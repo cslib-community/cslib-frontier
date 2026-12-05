@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Presample
@@ -85,7 +87,10 @@ efficiency claim (#5293). The forger has explicit coins, so the reduction can re
 ## Step toward Theorem 19.16
 
 * `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_eufCmaGame_le`: the concrete
-  random-oracle bound (19.21) for one instance.
+  random-oracle bound (19.21) for one instance with an exact `SpecialHVZK` simulator.
+* `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_eufCmaGame_le_of_closeTo`: the concrete
+  bound (19.21) targeting any simulator whose simulated conversations are within `δsim` of the
+  `SpecialHVZK` simulator (`CloseTo`).
 
 ## References
 
@@ -199,9 +204,6 @@ noncomputable def reduction (P : SigmaProtocol X Y T C Z)
 end FiatShamir
 
 /-! ### Game hops -/
-
-/-- The oracle table and the signed messages. -/
-private abbrev GameState (M Query C : Type) := List (Query × C) × List M
 
 /-- The EUF-CMA experiment for Fiat–Shamir signatures, with the final verification unfolded. -/
 private theorem eufCmaGame_fiatShamir (P : SigmaProtocol X Y T C Z) (keyGen : PMF (X × Y))
@@ -350,8 +352,76 @@ private theorem fork_le_oneWayGame {P : SigmaProtocol X Y T C Z}
 
 end FiatShamir
 
-open FiatShamir in
-open scoped NNReal in
+section
+
+open FiatShamir
+open scoped ENNReal NNReal
+
+/-- Concrete bound (19.21) for one Sigma protocol, key generator and forger, targeting an alternate
+simulator `simulate'` whose simulated conversations are within `δsim` in statistical distance
+(`CloseTo`) of the exact `SpecialHVZK` simulator `simulate`. A step toward [BonehShoup2023],
+Theorem 19.16, not the cited result (proved via [BellareNeven2006], Lemma 1). Replacing `simulate`
+by `simulate'` adds `(Qs + Qro) · δsim` outside the square-root forking term. -/
+theorem succProbability_eufCmaGame_le_of_closeTo [Nonempty T] [Nonempty Z] [DecidableEq C]
+    {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)} {R : X → Y → Prop}
+    [∀ x y, Decidable (R x y)] {extract : Y → T → C → Z → C → Z → X}
+    {simulate simulate' : Y → C → PMF (T × Z)} {δ δsim : ℝ≥0}
+    (hkey : ∀ key ∈ keyGen.support, R key.1 key.2) (hsound : P.SpecialSoundOn keyGen R extract)
+    (hzk : P.SpecialHVZK R simulate)
+    (hclose : ∀ key ∈ keyGen.support,
+      CloseTo (simulateConversation simulate key.2) (simulateConversation simulate' key.2)
+        (δsim : ℝ≥0∞))
+    (hcommit : ∀ key ∈ keyGen.support, ∀ t, (P.commit key.1 key.2).map Prod.fst t ≤ δ)
+    (fallback : X) (A : Forger Y M (T × Z) Query C)
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
+    (Game.succProbability (eufCmaGame (fiatShamir hashPoint P keyGen) A) : ℝ) ≤
+      Qs * (Qs + Qro) * δ + (Qs + Qro) * δsim + (Qro + 1) / Fintype.card C +
+        √((Qro + 1) * Game.succProbability
+          (oneWayGame keyGen R (reduction hashPoint P simulate' extract fallback A Qs Qro))) := by
+  classical
+  set first := keyGen.bind fun key => coins simulate' A (Qs + Qro) key.2 with hfirst
+  let err₁ : ENNReal := (Qs * (Qs + Qro) : ℕ) * (δ : ENNReal)
+  let err₂ : ENNReal := (Qs + Qro : ℕ) * (δsim : ENNReal)
+  have hA' : eufCmaGame (fiatShamir hashPoint P keyGen) A true ≤
+      first.bind (fun s => ((interpret countingUniform (forkingProgram hashPoint P A s)).run 0).map
+        fun ((_, outcome), _) => outcome.won) true + (err₁ + err₂) := by
+    rw [eufCmaGame_fiatShamir hashPoint, hfirst]
+    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun key hkey' =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ _ fun c _ => ?_
+    have hrun := run_bind_finishGame_le hashPoint (keyGen := keyGen) hzk (hkey key hkey')
+      (hcommit key hkey') A hA c
+    have hsim := (((hclose key hkey').iid (Qs + Qro)).map List.ofFn).bind_left
+      (fun trs => ((interpret countingUniform
+        (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+        fun ((_, outcome), _) => outcome.won) {true}
+    simp only [PMF.toOuterMeasure_apply_singleton] at hsim
+    calc
+      ((interpret (handler (fiatShamir hashPoint P keyGen) key) (A.forge key.2 c)).run ([],
+          [])).bind (ForkingReduction.finishGame (check hashPoint P key.2)) true ≤
+        ((PMF.iid (simulateConversation simulate key.2) (Qs + Qro)).map List.ofFn).bind (fun trs =>
+          ((interpret countingUniform (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+            fun ((_, outcome), _) => outcome.won) true + err₁ := hrun
+      _ ≤ (((PMF.iid (simulateConversation simulate' key.2) (Qs + Qro)).map List.ofFn).bind
+            (fun trs => ((interpret countingUniform
+              (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+              fun ((_, outcome), _) => outcome.won) true + err₂) + err₁ :=
+        add_le_add_left hsim err₁
+      _ = _ := by rw [add_assoc, add_comm err₂ err₁]
+  have herr₁ : err₁ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
+  have herr₂ : err₂ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
+  have herr : err₁ + err₂ ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨herr₁, herr₂⟩
+  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
+    (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
+    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) herr hA'
+    (fork_le_oneWayGame (P := P) hashPoint hsound simulate' fallback A Qs Qro)
+    (PMF.apply_ne_top _ _)
+  simp only [ENNReal.toReal_add herr₁ herr₂, err₁, err₂, Game.succProbability,
+    ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_mul, ENNReal.toReal_natCast,
+    ENNReal.coe_toReal] at h ⊢
+  push_cast at h ⊢
+  linarith
+
 /-- Concrete bound (19.21) for one Sigma protocol, key generator and forger, a step toward
 [BonehShoup2023], Theorem 19.16, not the cited result (proved via [BellareNeven2006], Lemma 1).
 Let the Sigma protocol be special sound on the generated keys with extractor `extract`, special
@@ -381,23 +451,10 @@ theorem succProbability_eufCmaGame_le [Nonempty T] [Nonempty Z] [DecidableEq C]
       Qs * (Qs + Qro) * δ + (Qro + 1) / Fintype.card C +
         √((Qro + 1) * Game.succProbability
           (oneWayGame keyGen R (reduction hashPoint P simulate extract fallback A Qs Qro))) := by
-  classical
-  set first := keyGen.bind fun key => coins simulate A (Qs + Qro) key.2 with hfirst
-  have hA' : eufCmaGame (fiatShamir hashPoint P keyGen) A true ≤
-      first.bind (fun s => ((interpret countingUniform (forkingProgram hashPoint P A s)).run 0).map
-        fun ((_, outcome), _) => outcome.won) true + (Qs * (Qs + Qro) : ℕ) * (δ : ENNReal) := by
-    rw [eufCmaGame_fiatShamir hashPoint, hfirst]
-    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    exact Probability.PMF.bind_apply_le_add_const_on_support _ _ fun key hkey' =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ _ fun c _ =>
-        run_bind_finishGame_le hashPoint hzk (hkey key hkey') (hcommit key hkey') A hA c
-  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
-    (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
-    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2)
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top) hA'
-    (fork_le_oneWayGame (P := P) hashPoint hsound simulate fallback A Qs Qro) (PMF.apply_ne_top _ _)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_mul,
-    ENNReal.toReal_natCast, ENNReal.coe_toReal] at h ⊢
-  push_cast at h ⊢; linarith
+  simpa only [NNReal.coe_zero, mul_zero, add_zero] using
+    succProbability_eufCmaGame_le_of_closeTo hashPoint hkey hsound hzk
+      (fun _ _ => CloseTo.refl _) hcommit fallback A hA
+
+end
 
 end Cslib.Crypto.Protocols.SigmaProtocol

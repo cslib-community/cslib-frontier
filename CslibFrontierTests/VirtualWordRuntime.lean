@@ -28,7 +28,7 @@ open Turing Turing.MultiTapeTM VirtualWord.Runtime
 example (d : VirtualWord.Data) (x h : List Bool) (c : ℕ) (pl r : Bool) (b : Option Bool) :
     encInput ⟨d, x⟩ = encProd VirtualWord.encData encBits (d, x) ∧
     encState { header := h, cursor := c, payload := pl, ready := r, bit := b } =
-      encProd (encProd encBits encNat) (encProd encBool (encProd encBool (encOption encBool)))
+      encProd (encProd encBits encNat) (encProd encBool (encProd encBool (encSilentOption encBool)))
         ((h, c), pl, r, b) :=
   ⟨rfl, rfl⟩
 

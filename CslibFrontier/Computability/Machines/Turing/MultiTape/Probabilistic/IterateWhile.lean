@@ -27,7 +27,7 @@ import Mathlib.Tactic.Ring
 the result, and so on, until `tm` produces the empty word, and then outputs the last word before
 the empty one. The machine keeps the current word on one work tape and the next word on another.
 A round copies the next word to the current tape and computes the new next word from it with `tm`.
-Rounds are repeated by `Turing.MultiTapePTM.repeatUntilBlank` until the next word is empty.
+Rounds are repeated by `Turing.MultiTapeMachine.repeatUntilBlank` until the next word is empty.
 The tape layout is shared with the deterministic construction through
 `Turing.MultiTapeTM.IterateWhile`.
 
@@ -411,7 +411,8 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
         (((t + 10 * L + 23 : ℕ) : ℝ≥0∞) + ((t + 10 * L + 23 : ℕ) : ℝ≥0∞) * (1 - q)⁻¹) := by
   classical
   set rnd := tm.iterateWhileRound mark
-  set U := MultiTapePTM.repeatUntilBlank (nextTape k) rnd
+  set U : MultiTapePTM (k + 1 + 2) Bool (RoundState State ⊕ Unit) :=
+    MultiTapeMachine.repeatUntilBlank (nextTape k) rnd
   set R := t + 10 * L + 22 with hR
   let startU (vp v : List Bool) : Config (k + 1 + 2) Bool (RoundState State ⊕ Unit) Empty w₀ :=
     runConfig { tapes := wordsCfg w₀ (some rnd.initial) (words vp v) [], channels := Empty.elim }
@@ -515,7 +516,8 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
     rw [hload, PMF.tsum_pure_mul, ite_eq_left hr₀]
     have hstart : Sequential.start (U.seq fin) r₀ = Sequential.left fin (startU [] w₀) :=
       Config.ext (by simp [r₀, Sequential.start, Sequential.left, startU, runConfig, U,
-        MultiTapePTM.repeatUntilBlank, withState_wordsCfg, mapState_wordsCfg, handOver])
+        MultiTapeMachine.repeatUntilBlank, withState_wordsCfg,
+        mapState_wordsCfg, handOver])
         (Subsingleton.elim _ _)
     rw [hstart, Set.preimage_compl]
     refine (toOuterMeasure_compl_seq_le U fin (good := Sequential.right ⁻¹' good)

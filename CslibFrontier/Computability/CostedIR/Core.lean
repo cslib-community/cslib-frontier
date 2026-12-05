@@ -102,7 +102,7 @@ inductive Ty (B : Type) where
   | sum (t u : Ty B)
   /-- Finite list type. -/
   | list (t : Ty B)
-  /-- Finite map type with keys `k`, values `v` and at most `cap` entries. -/
+  /-- Finite map type with keys `k` and values `v`. Well-formed maps have at most `cap` entries. -/
   | map (cap : ℕ) (k v : Ty B)
   deriving DecidableEq, Repr
 

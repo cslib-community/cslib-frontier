@@ -110,7 +110,7 @@ theorem tagEncrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBits)) en
 
 theorem tagDecrypt_polytime : ComputableInPolyTime
     (fun p => tagDecrypt p.1 p.2.1 p.2.2)
-    (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+    (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   unfold tagDecrypt
   fun_prop
 
@@ -145,7 +145,7 @@ example (n : ℕ) :
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), [false]) () = pure ([], ()) ∧
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), []) () = pure ([], ()) ∧
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), [true]) () = pure ([true], ()) := by
-  simp [cca2Phase2Oracle, tagDecrypt, encOption, encBits_apply]
+  simp [cca2Phase2Oracle, tagDecrypt, encSilentOption, encBits_apply]
 
 /-- At zero width the actual correct encrypted-key fixture has identical real and ideal
 oracle games for every adversary, including arbitrary adaptive query sequences. -/
@@ -175,7 +175,9 @@ private theorem eval_tagContinuation (n : ℕ) (k shown : List Bool)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure,
     OracleComp.interpret_bind, OracleComp.interpret_pure, OracleComp.interpret_map,
     ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_pure, StateT.run_map]
-  simp [StateT.run, cca2Phase2Oracle, tagDecrypt, encOption, ← hlen, Bool.beq_eq_decide_eq, eq_comm]
+  simp
+    [StateT.run, cca2Phase2Oracle, tagDecrypt, encSilentOption, ← hlen, Bool.beq_eq_decide_eq,
+      eq_comm]
 
 /-- The flipped-tag query recovers the real key with certainty. -/
 theorem eval_tagReal (keyLen : ℕ → ℕ) (n : ℕ) :
@@ -276,7 +278,7 @@ def outOfSpaceAcceptingDecaps (_ : ℕ) (sk ct : List Bool) : Option (List Bool)
 theorem outOfSpaceAcceptingDecaps_polytime :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => outOfSpaceAcceptingDecaps p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   unfold outOfSpaceAcceptingDecaps
   fun_prop
 
@@ -327,7 +329,7 @@ example (n : ℕ) (sk pk k msg : List Bool) :
       ProbComp.eval_pure, OracleComp.interpret_bind, OracleComp.interpret_pure,
       OracleComp.interpret_map, ProbOracleComp.interpret_query, StateT.run_bind,
       StateT.run_pure, StateT.run_map]
-    simp [StateT.run, cca2Phase2Oracle, outOfSpaceAcceptingDecaps, encOption]
+    simp [StateT.run, cca2Phase2Oracle, outOfSpaceAcceptingDecaps, encSilentOption]
 
 /-- On the non-challenge in-space ciphertext `[false]` where `outOfSpaceAcceptingDecaps` returns
 `some []`, both `hybridDecrypt` and `kemCCAContinuation` accept and preserve the empty key (`some`
@@ -344,7 +346,7 @@ example (n : ℕ) (sk pk k : List Bool) :
       ProbComp.eval_pure, OracleComp.interpret_bind, OracleComp.interpret_pure,
       OracleComp.interpret_map, ProbOracleComp.interpret_query, StateT.run_bind,
       StateT.run_pure, StateT.run_map]
-    simp [StateT.run, cca2Phase2Oracle, properKemSpace, outOfSpaceAcceptingDecaps, encOption]
+    simp [StateT.run, cca2Phase2Oracle, properKemSpace, outOfSpaceAcceptingDecaps, encSilentOption]
 
 /-- Both `kemCCARealGame` and `kemCCAIdealGame` enforce `properKemSpace` on out-of-space `[true]`
 and preserve `some []` (`[true]`) on non-challenge in-space `[false]`. -/
@@ -386,7 +388,7 @@ example (n : ℕ) :
       OracleComp.interpret_map, ProbOracleComp.interpret_query, StateT.run_bind,
       StateT.run_pure, StateT.run_map]
     simp [StateT.run, cca2Phase2Oracle, hne k hk, properKemSpace, outOfSpaceAcceptingDecaps,
-      encOption]
+      encSilentOption]
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp [kemCCARealGame, kemRealGameWith, tagKeyGen, encryptKeyEncaps, tagEncrypt,
       BitString.eval_sampleList, hcontOut, PMF.bind_const]

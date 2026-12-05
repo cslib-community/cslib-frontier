@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.InputFromTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Composition
 
@@ -54,13 +55,6 @@ theorem Nonblocking.outputToTape {machine : MultiTapeCTM k Symbol State}
   intro state symbol work
   simpa [MultiTapeMachine.outputToTape] using h state symbol (fun i => work i.castSucc)
 
-/-- Virtual input redirection does not introduce empty transition lists. -/
-theorem Nonblocking.inputFromTape {machine : MultiTapeCTM k Symbol State}
-    (h : machine.Nonblocking) : Nonblocking machine.inputFromTape := by
-  intro state symbol work
-  simpa [MultiTapeMachine.inputFromTape] using
-    h state (work (Fin.natAdd k 0)) (fun i => work (i.castAdd 2))
-
 namespace Composition
 
 /-- Rewind and mark the buffered word with exactly one path, then start the consumer. -/
@@ -87,10 +81,8 @@ theorem runList_consumer (machine : MultiTapeCTM k₁ Symbol State₁) (mark : S
     runList (consumer machine k₀) fuel (consumerConfig mark cfg₀ cfg₁).tapes =
       (machine.runList fuel cfg₁.tapes).map
         (fun cfg => (consumerConfig mark cfg₀ (Config.emptyOracleEquiv.symm cfg)).tapes) := by
-  simpa [interpret_runConfigFrom_eq_map_runList, OracleComp.interpret_map, List.map_map,
-    Function.comp_def, Config.emptyOracleEquiv] using congrArg (List.map Config.tapes) <|
-      congrArg (OracleComp.interpret fun n => List.ofFn (id : Fin n → Fin n))
-        (runConfigFrom_consumer chooseOccurrence chooseOccurrence_map machine mark cfg₀ cfg₁ fuel)
+  rw [consumer, consumerConfig, runList_inputFromTape, runList_embed, List.map_map]
+  rfl
 
 /-- Buffering the source preserves the explicit no-stuck table condition. -/
 theorem nonblocking_source {machine : MultiTapeCTM k₀ Symbol State₀}
@@ -116,11 +108,11 @@ theorem haltsWithin_consumer {machine : MultiTapeCTM k₁ Symbol State₁}
     (h : machine.HaltsWithin fuel cfg₁.tapes) :
     MultiTapeCTM.HaltsWithin (consumer machine k₀) fuel
       (consumerConfig mark cfg₀ cfg₁).tapes := by
-  apply haltsWithin_of_halted _ (nonblocking_consumer hnon k₀).actions_ne_nil
-  intro _ hfinal
-  rw [runList_consumer] at hfinal
-  obtain ⟨result, hresult, rfl⟩ := List.mem_map.mp hfinal
-  exact h.halted_of_mem_runList hresult
+  let e : Fin k₁ ↪ Fin (k₁ + k₀) := Fin.castAddEmb k₀
+  let extra := (reserve k₁ cfg₀).tapes
+  exact HaltsWithin.inputFromTape (hnon.extendTapes e) mark
+    (cfg₁.embed e extra.workTapes extra.workTapePos) cfg₀.tapes.inputPos
+    (HaltsWithin.embed hnon e cfg₁ extra.workTapes extra.workTapePos fuel h)
 
 /-- The charged handoff has one path and then preserves the consumer's complete configuration. -/
 theorem runList_continuation (machine : MultiTapeCTM k₁ Symbol State₁)
@@ -139,18 +131,17 @@ theorem runList_continuation (machine : MultiTapeCTM k₁ Symbol State₁)
     runFrom_prepare mark k₁ cfg
   have hprep : prep.runFrom initial.tapes prepareTime = (ready mark k₁ cfg).tapes := by
     rw [prep.runFrom_eq_of_halt initial.tapes hprepare (by rw [hdet]; rfl), hdet]
-  have hstate : (ofDeterministic prep).runList prepareTime initial.tapes =
-      [(ready mark k₁ cfg).tapes] := by rw [runList_ofDeterministic, hprep]
   have hstart : (ready mark k₁ cfg).tapes.withState (some (consumer machine k₀).initial) = _ :=
     congrArg Config.tapes (start_ready machine mark cfg)
+  have hc : MultiTapeCTM.HaltsWithin (consumer machine k₀) runTime
+      ((ready mark k₁ cfg).tapes.withState (some (consumer machine k₀).initial)) := by
+    rw [hstart]
+    exact haltsWithin_consumer hnon mark cfg _ runTime hrun
   change runList ((ofDeterministic prep).seq (consumer machine k₀)) _
     (Sequential.left (consumer machine k₀) initial).tapes = _
-  rw [runList_seq _ _ _ prepareTime runTime (by rw [haltsWithin_ofDeterministic_iff, hprep]; rfl)
-    (fun result hr => by
-      have hr' : result = (ready mark k₁ cfg).tapes := by simpa [hstate] using hr
-      rw [hr', hstart]
-      exact haltsWithin_consumer hnon mark cfg _ runTime hrun),
-    hstate, List.flatMap_singleton, hstart, runList_consumer, List.map_map]
+  rw [(haltsWithin_runList_ofDeterministic_seq prep (consumer machine k₀) initial
+    (nonblocking_consumer hnon k₀) hprep rfl hc).2,
+    hstart, runList_consumer, List.map_map]
   rfl
 
 /-- The singleton handoff and consumer halt natively within the charged combined bound. -/
