@@ -98,33 +98,27 @@ private theorem loop_spec (lt : α → α → Bool) (lo hi : Nat) (hhi : hi < n)
           exact h2 i (by omega) (Nat.le_refl _) (by omega)
         · exact h2 x hx (by omega) (by omega)
     · rw [Vector.getElem_swap_of_ne (by omega) (by omega)]; exact h3
-    · rcases h4 with h4 | ⟨x, hx, hkx, hxhi, hxp⟩
+    · by_cases hik : i < k
       · exact Or.inl (by omega)
-      · by_cases hik : i < k
-        · exact Or.inl (by omega)
-        · have hik : i = k := by omega
-          subst hik
-          refine Or.inr ⟨x, hx, ?_, hxhi, ?_⟩
-          · by_cases hxi : x = i
-            · subst hxi; simp [hxp] at hlt
-            · omega
-          · have hxi : x ≠ i := by rintro rfl; simp [hxp] at hlt
-            rw [Vector.getElem_swap_of_ne hxi hxi]; exact hxp
+      · obtain ⟨x, hx, hkx, hxhi, hxp⟩ := h4.resolve_left hik
+        have heq : i = k := by omega
+        subst k
+        have hxi : x ≠ i := by
+          rintro rfl
+          simp [hxp] at hlt
+        refine Or.inr ⟨x, hx, by omega, hxhi, ?_⟩
+        rw [Vector.getElem_swap_of_ne hxi hxi]
+        exact hxp
   | case2 as i k ilo ik w h hlt ih =>
     dsimp only at *
     rw [Array.qpartition.loop]
     simp only [h, hlt, dite_true]
     obtain ⟨ih1, ih2, ih3⟩ := ih
-    refine ⟨ih1, ih2, fun h1 h2 h3 h4 => ih3 h1 ?_ h3 ?_⟩
-    · intro x hx hix hxk
-      by_cases hxk' : x = k
-      · subst hxk'; simpa using hlt
-      · exact h2 x hx hix (by omega)
-    · rcases h4 with h4 | ⟨x, hx, hkx, hxhi, hxp⟩
-      · exact Or.inl (by omega)
-      · by_cases hik : i < k
-        · exact Or.inl (by omega)
-        · exact Or.inl (by omega)
+    refine ⟨ih1, ih2, fun h1 h2 h3 _ => ih3 h1 ?_ h3 (Or.inl (by omega))⟩
+    intro x hx hix hxk
+    by_cases hxk' : x = k
+    · subst hxk'; simpa using hlt
+    · exact h2 x hx hix (by omega)
   | case3 as i k ilo ik w h =>
     dsimp only at *
     rw [Array.qpartition.loop]
