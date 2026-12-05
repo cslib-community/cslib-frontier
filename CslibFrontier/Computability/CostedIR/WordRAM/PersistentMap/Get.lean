@@ -325,13 +325,14 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     R.callBank_execWithin false (mGetHpReg rOrd) (mGetOneReg rOrd)
       (mGetKeyReg rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) key k₀ x₂
       (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
-      (by rw [hg0]; exact hpos) (by rw [hg5]; exact hone) hkFits hk0Fits
-      (by simp only [Bool.cond_false]; omega)
-      (by rw [hg0]; simpa only [Bool.cond_false] using hSpace)
-      (by rw [hg0, show mGetKeyReg rOrd = 3 from by fin_get]; exact hkeyRep)
-      (by rw [hg0, show mGetNodeK rOrd = 8 from by fin_get]; exact hk0Rep)
+      (hg0 ▸ hpos) (hg5 ▸ hone) hkFits hk0Fits
+      (by dsimp only [Bool.cond_false]; omega)
+      (hg0 ▸ hSpace)
+      ((show mGetKeyReg rOrd = 3 from by fin_get) ▸ hg0 ▸ hkeyRep)
+      ((show mGetNodeK rOrd = 8 from by fin_get) ▸ hg0 ▸ hk0Rep)
   simp only [Bool.cond_false] at hx₃ hext₃ hsp₃ hcmp₃
-  rw [hg0] at hext₃ hsp₃; rw [hg10] at hcmp₃
+  rw [hg0] at hext₃ hsp₃
+  rw [hg10] at hcmp₃
   have hcur₃ := MapAVL.Rep.frame_eq hext₃
     (hx₃keep 7 (by fin_get) (by fin_get) (by fin_get)) hcur₂
   cases hcur₃ with
@@ -354,7 +355,7 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
       mGetLoop_step_ne_branch (ltE.eval OI (.cons key (.cons k₀ .nil))) x₃ hfitB (by
         cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
           simpa [hlt] using hcond)
-    refine ⟨y, ?_, by simpa only [hy0, hymem] using hext₃, by rw [hy0]; exact hsp₃,
+    refine ⟨y, ?_, by simpa only [hy0, hymem] using hext₃, hy0 ▸ hsp₃,
       hy1.trans (hx₃keep 1 (by fin_get) (by fin_get) (by fin_get)), ?_, fun j hj =>
         (hykeep j hj).trans ?_⟩
     · apply ExecWithin.mono

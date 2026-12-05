@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
-import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Persistent AVL map ordering, lookups, and comparator realizations for `CostedIR`
@@ -260,128 +260,6 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + ltSpace ∧
       y.regs resReg = (if ltE.eval OI (.cons a (.cons b .nil)) then 1 else 0)
 
-private theorem callOrd_setup {w base rOrd : ℕ} (hpReg oneReg lhsReg rhsReg : Fin rOrd)
-    (hp one lhsR rhsR : Fin (base + rOrd)) (x : Data (base + rOrd))
-    (hnd : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup)
-    (hone0 : one.val < base) (hlhs0 : lhsR.val < base) (hrhs0 : rhsR.val < base) :
-    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
-    let rHp := f hpReg; let rOne := f oneReg; let rLhs := f lhsReg; let rRhs := f rhsReg
-    ∃ x₁ x₂ x₃ x₄,
-      Exec (B := .standard) w (.op (.copy rHp hp)) x x₁ 1 ∧
-      Exec (B := .standard) w (.op (.copy rOne one)) x₁ x₂ 1 ∧
-      Exec (B := .standard) w (.op (.copy rLhs lhsR)) x₂ x₃ 1 ∧
-      Exec (B := .standard) w (.op (.copy rRhs rhsR)) x₃ x₄ 1 ∧
-      x₄.mem = x.mem ∧ x₄.regs rHp = x.regs hp ∧ x₄.regs rOne = x.regs one ∧
-      x₄.regs rLhs = x.regs lhsR ∧ x₄.regs rRhs = x.regs rhsR ∧
-      ∀ j : Fin (base + rOrd), j.val < base → x₄.regs j = x.regs j := by
-  intro f rHp rOne rLhs rRhs
-  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
-  have hfinj := List.nodup_ofFn.1 hnd
-  have hne : ∀ (u : Fin rOrd) (j : Fin (base + rOrd)), j.val < base → f u ≠ j := by
-    intro u j hj h; have := congrArg Fin.val h; simp [f, Fin.natAdd] at this; omega
-  have hdiff : ∀ (a b : Fin 4), a ≠ b →
-      f (![hpReg, oneReg, lhsReg, rhsReg] a) ≠ f (![hpReg, oneReg, lhsReg, rhsReg] b) :=
-    fun a b hab e => hab (hfinj (hf e))
-  set x₁ := x.set rHp (x.regs hp)
-  set x₂ := x₁.set rOne (x₁.regs one)
-  set x₃ := x₂.set rLhs (x₂.regs lhsR)
-  set x₄ := x₃.set rRhs (x₃.regs rhsR)
-  have hx₁k : ∀ j, j ≠ rHp → x₁.regs j = x.regs j := fun j hj => by
-    simp [x₁, Function.update_of_ne hj]
-  have hx₂k : ∀ j, j ≠ rOne → x₂.regs j = x₁.regs j := fun j hj => by
-    simp [x₂, Function.update_of_ne hj]
-  have hx₃k : ∀ j, j ≠ rLhs → x₃.regs j = x₂.regs j := fun j hj => by
-    simp [x₃, Function.update_of_ne hj]
-  have hx₄k : ∀ j, j ≠ rRhs → x₄.regs j = x₃.regs j := fun j hj => by
-    simp [x₄, Function.update_of_ne hj]
-  refine ⟨x₁, x₂, x₃, x₄, Exec.copy, Exec.copy, Exec.copy, Exec.copy, rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hx₄k rHp (hdiff 0 3 (by decide)), hx₃k rHp (hdiff 0 2 (by decide)),
-      hx₂k rHp (hdiff 0 1 (by decide))]
-    simp [x₁]
-  · rw [hx₄k rOne (hdiff 1 3 (by decide)), hx₃k rOne (hdiff 1 2 (by decide))]
-    simpa [x₂] using hx₁k one (hne hpReg one hone0).symm
-  · rw [hx₄k rLhs (hdiff 2 3 (by decide))]
-    simpa [x₃] using (hx₂k lhsR (hne oneReg lhsR hlhs0).symm).trans
-      (hx₁k lhsR (hne hpReg lhsR hlhs0).symm)
-  · simp [x₄, hx₃k _ (hne lhsReg rhsR hrhs0).symm, hx₂k _ (hne oneReg rhsR hrhs0).symm,
-      hx₁k _ (hne hpReg rhsR hrhs0).symm]
-  · intro j hj
-    exact (hx₄k j (hne rhsReg j hj).symm).trans ((hx₃k j (hne lhsReg j hj).symm).trans
-      ((hx₂k j (hne oneReg j hj).symm).trans (hx₁k j (hne hpReg j hj).symm)))
-
-private theorem callBank_execWithin_aux {B : Type} {S : SortInterp B}
-    {w base rOrd W space T : ℕ} {BRep : BaseRepr S w} {k : Ty B}
-    (code : Code .standard rOrd) (hpReg oneReg lhsReg rhsReg resReg : Fin rOrd)
-    (hp one lhsR rhsR cmp : Fin (base + rOrd)) (a b : k.denote S) (bVal : Bool)
-    (x : Data (base + rOrd))
-    (hnd : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup)
-    (hhp0 : hp.val < base) (hone0 : one.val < base) (hlhs0 : lhsR.val < base)
-    (hrhs0 : rhsR.val < base) (hhpCmp : hp ≠ cmp)
-    (hpos : 1 ≤ x.regs hp) (hone : x.regs one = 1)
-    (haFits : k.Fits S W a) (hbFits : k.Fits S W b) (hSpace : Fits w (x.regs hp + space))
-    (haRep : ValRep BRep (x.regs hp) x.mem k a (x.regs lhsR))
-    (hbRep : ValRep BRep (x.regs hp) x.mem k b (x.regs rhsR))
-    (hspec : ∀ (z : Data rOrd),
-      1 ≤ z.regs hpReg → z.regs oneReg = 1 → k.Fits S W a → k.Fits S W b →
-      ValRep BRep (z.regs hpReg) z.mem k a (z.regs lhsReg) →
-      ValRep BRep (z.regs hpReg) z.mem k b (z.regs rhsReg) →
-      Fits w (z.regs hpReg + space) →
-      ∃ y, ExecWithin w code z y T ∧
-        PrefixFrame (z.regs hpReg) (z.regs hpReg) (y.regs hpReg) z.mem y.mem ∧
-        y.regs hpReg ≤ z.regs hpReg + space ∧
-        y.regs resReg = (if bVal then 1 else 0)) :
-    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
-    let rHp := f hpReg; let rOne := f oneReg; let rLhs := f lhsReg
-    let rRhs := f rhsReg; let rRes := f resReg
-    let seg : Code .standard (base + rOrd) := ram[
-      rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
-      ⟪code.rename f⟫;
-      hp ← rHp; cmp ← rRes ]
-    ∃ y, ExecWithin w seg x y (T + 6) ∧
-      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
-      y.regs hp ≤ x.regs hp + space ∧
-      y.regs cmp = (if bVal then 1 else 0) ∧
-      ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j := by
-  intro f rHp rOne rLhs rRhs rRes seg
-  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
-  have hne : ∀ (u : Fin rOrd) (j : Fin (base + rOrd)), j.val < base → f u ≠ j := by
-    intro u j hj h; have := congrArg Fin.val h; simp [f, Fin.natAdd] at this; omega
-  obtain ⟨x₁, x₂, x₃, x₄, hp1, hp2, hp3, hp4, hx₄m, hx₄hp, hx₄one, hx₄lhs, hx₄rhs, hx₄low⟩ :=
-    callOrd_setup (w := w) hpReg oneReg lhsReg rhsReg hp one lhsR rhsR x hnd hone0 hlhs0 hrhs0
-  have hcallee : ∃ b, ExecWithin w code (x₄.comap f) b T ∧
-      PrefixFrame (x.regs hp) (x.regs hp) (b.regs hpReg) x.mem b.mem ∧
-      b.regs hpReg ≤ x.regs hp + space ∧ b.regs resReg = (if bVal then 1 else 0) := by
-    simpa only [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp] using hspec (x₄.comap f)
-      (by simpa [f, Data.comap_regs, hx₄hp] using hpos)
-      (by simpa [f, Data.comap_regs, hx₄one] using hone) haFits hbFits
-      (by simpa [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp, hx₄lhs] using haRep)
-      (by simpa [f, Data.comap_regs, Data.comap_mem, hx₄m, hx₄hp, hx₄rhs] using hbRep)
-      (by simpa [f, Data.comap_regs, hx₄hp] using hSpace)
-  obtain ⟨y, hy, hres⟩ := ExecWithin.call hf hp4.within hcallee
-    (prep := (.op (.copy rRhs rhsR)))
-    (cont := ram[ hp ← rHp; cmp ← rRes ])
-    (Q := fun b => PrefixFrame (x.regs hp) (x.regs hp) (b.regs hpReg) x.mem b.mem ∧
-      b.regs hpReg ≤ x.regs hp + space ∧ b.regs resReg = (if bVal then 1 else 0))
-    (R := fun y => PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
-      y.regs hp ≤ x.regs hp + space ∧ y.regs cmp = (if bVal then 1 else 0) ∧
-      ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j)
-    (fun b ⟨hextB, hspB, hresB⟩ hbkeep => by
-      set x₆ := b.set hp (b.regs rHp)
-      set y := x₆.set cmp (x₆.regs rRes)
-      have hyhp : y.regs hp = b.regs rHp := by
-        simp only [y, Data.set_regs, Function.update_of_ne hhpCmp, Function.update_self, x₆]
-      have hneRes : rRes ≠ hp := hne resReg hp hhp0
-      have hycmp : y.regs cmp = b.regs rRes := by
-        simp only [y, Data.set_regs, Function.update_self, x₆, Function.update_of_ne hneRes]
-      exact ⟨y, (Exec.copy.seq Exec.copy).within,
-        by simpa only [hyhp, y, x₆, Data.set_mem, Data.comap_regs, Data.comap_mem] using hextB,
-        by simpa only [hyhp, Data.comap_regs] using hspB,
-        by simpa only [hycmp, Data.comap_regs] using hresB,
-        fun j hj jhp jcmp => by
-          simp only [y, Data.set_regs, Function.update_of_ne jcmp, x₆, Function.update_of_ne jhp]
-          exact (hbkeep j fun u => hne u j hj).trans (hx₄low j hj)⟩)
-  exact ⟨y, (hp1.within.seq (hp2.within.seq (hp3.within.seq hy))).mono (by omega), hres⟩
-
 /-- Shared helper for calling an `OrdRealization` comparator (`isEq = true` for `eqCode`,
 `isEq = false` for `ltCode`) in an offset register bank `Fin.natAdd base`, charging `T + 6`
 instructions, framing `mem` via `PrefixFrame`, writing the Boolean output into `cmp`, and
@@ -412,14 +290,50 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
       y.regs hp ≤ x.regs hp + cond isEq R.eqSpace R.ltSpace ∧
       y.regs cmp = (if bVal then 1 else 0) ∧
       ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j := by
-  cases isEq
-  · exact callBank_execWithin_aux R.ltCode R.hpReg R.oneReg R.lhsReg R.rhsReg R.resReg
-      hp one lhsR rhsR cmp a b _ x R.inputs_nodup hhp0 hone0 hlhs0 hrhs0 hhpCmp hpos hone
-      haFits hbFits hSpace haRep hbRep fun z h1 h2 h3 h4 h5 h6 h7 =>
-        R.lt_exec z a b W h1 h2 h3 h4 hW h5 h6 h7
-  · exact callBank_execWithin_aux R.eqCode R.hpReg R.oneReg R.lhsReg R.rhsReg R.resReg
-      hp one lhsR rhsR cmp a b _ x R.inputs_nodup hhp0 hone0 hlhs0 hrhs0 hhpCmp hpos hone
-      haFits hbFits hSpace haRep hbRep fun z h1 h2 h3 h4 h5 h6 h7 =>
-        R.eq_exec z a b W h1 h2 h3 h4 hW h5 h6 h7
+  intro f rHp rOne rLhs rRhs rRes seg bVal
+  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
+  have hlow (u : Fin rOrd) {j : Fin (base + rOrd)} (hj : j.val < base) : f u ≠ j := fun h => by
+    have := congrArg Fin.val h; simp [f] at this; omega
+  have hnd : ∀ i j : Fin 4, i ≠ j →
+      f (![R.hpReg, R.oneReg, R.lhsReg, R.rhsReg] i) ≠
+        f (![R.hpReg, R.oneReg, R.lhsReg, R.rhsReg] j) :=
+    fun i j hij e => hij (List.nodup_ofFn.1 R.inputs_nodup (hf e))
+  have h01 : f R.hpReg ≠ f R.oneReg := hnd 0 1 (by decide)
+  have h02 : f R.hpReg ≠ f R.lhsReg := hnd 0 2 (by decide)
+  have h03 : f R.hpReg ≠ f R.rhsReg := hnd 0 3 (by decide)
+  have h12 : f R.oneReg ≠ f R.lhsReg := hnd 1 2 (by decide)
+  have h13 : f R.oneReg ≠ f R.rhsReg := hnd 1 3 (by decide)
+  have h23 : f R.lhsReg ≠ f R.rhsReg := hnd 2 3 (by decide)
+  have hspec : ∀ (z : Data rOrd),
+      1 ≤ z.regs R.hpReg → z.regs R.oneReg = 1 →
+      ValRep BRep (z.regs R.hpReg) z.mem k a (z.regs R.lhsReg) →
+      ValRep BRep (z.regs R.hpReg) z.mem k b (z.regs R.rhsReg) →
+      Fits w (z.regs R.hpReg + cond isEq R.eqSpace R.ltSpace) →
+      ∃ b', ExecWithin w (cond isEq R.eqCode R.ltCode) z b' (cond isEq R.eqTime R.ltTime) ∧
+        PrefixFrame (z.regs R.hpReg) (z.regs R.hpReg) (b'.regs R.hpReg) z.mem b'.mem ∧
+        b'.regs R.hpReg ≤ z.regs R.hpReg + cond isEq R.eqSpace R.ltSpace ∧
+        b'.regs R.resReg = (if bVal then 1 else 0) := by
+    cases isEq
+    · exact fun z h1 h2 h3 h4 h5 => R.lt_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
+    · exact fun z h1 h2 h3 h4 h5 => R.eq_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
+  apply WP.exists_execWithin
+  dsimp only [seg]
+  wram_exec
+  wram_call (hspec _) renamed hf with y ⟨⟨hext, hsp, hres⟩, hframe⟩
+  · wram_exec
+    have hres_hp : f R.resReg ≠ hp := hlow R.resReg hhp0
+    have hl0 : x.regs hp = ((((x.set (f R.hpReg) (x.regs hp)).set (f R.oneReg) (x.regs one)).set
+        (f R.lhsReg) (x.regs lhsR)).set (f R.rhsReg) (x.regs rhsR)).regs (f R.hpReg) := by
+      rw [Data.set_regs, Function.update_of_ne h03, Data.set_regs, Function.update_of_ne h02,
+        Data.set_regs, Function.update_of_ne h01, Data.set_regs, Function.update_self]
+    refine ⟨?_, ?_, ?_, fun j hj jhp jcmp => ?_⟩
+    · wram_simp [hres_hp]; exact hl0 ▸ hext
+    · wram_simp [hres_hp]; exact hl0 ▸ hsp
+    · wram_simp [hres_hp]; exact hres
+    · wram_simp [jcmp, jhp]
+      rw [hframe j (hlow · hj), Data.set_regs, Function.update_of_ne (hlow R.rhsReg hj).symm,
+        Data.set_regs, Function.update_of_ne (hlow R.lhsReg hj).symm, Data.set_regs,
+        Function.update_of_ne (hlow R.oneReg hj).symm, Data.set_regs,
+        Function.update_of_ne (hlow R.hpReg hj).symm]
 
 end Cslib.Computability.CostedIR

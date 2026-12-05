@@ -4170,7 +4170,6 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.E
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootIsolation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Comp
-public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Emission
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart.Basic

@@ -18,9 +18,9 @@ import CslibFrontier.Computability.WordRAM.Width
 Defines the single-word heap representation `ValRep` of `CostedIR` values in an append-only
 Word-RAM arena (`CslibFrontier/Computability/CostedIR/WordRAM/Arena.lean`), together with
 certified `O(1)` Word-RAM constructors and destructors and the `OpsRealization` contract for
-atomic operations. Persistent AVL ordering, balance, lookup (`mGet`), and path-copying insertion
-(`mSet`) are layered on top in `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`;
-full `Expr`/`Comp` compilation is tracked under #2205.
+atomic operations. Persistent AVL ordering, balance, and lookup (`mGet`) are layered on top in
+`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+and full `Expr`/`Comp` compilation are tracked under #2205.
 
 ## Value layout (`ValRep`)
 
@@ -39,9 +39,9 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`), every
   `(hp, mem, ptr)` uniquely determines its represented value (including map entries and order),
   while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Persistent AVL
-  (`LawfulMapOrd`) ordering, balance, compiled lookup (`mGet`), and path-copying insertion
-  (`mSet`) live in `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; expression
-  compilation up to `MapEquiv` (`Widths.lean`) remains tracked under #2205.
+  (`LawfulMapOrd`) ordering, balance, and compiled lookup (`mGet`) live in
+  `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+  and expression compilation up to `MapEquiv` (`Widths.lean`) remain tracked under #2205.
 
 ## Main definitions
 
