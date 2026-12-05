@@ -5712,6 +5712,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.ResidueArray
 public import CslibFrontier.Computability.Complexity.BkSequencePolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG
+public import CslibFrontier.Crypto.Protocols.DHPSI.AdaptiveConcrete
 public import CslibFrontier.Probability.UniversalHash.MultiSample
 public import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
