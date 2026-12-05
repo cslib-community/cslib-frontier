@@ -152,6 +152,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
 public import CslibFrontier.Foundations.Geometry.ArcStar
 public import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
+public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.Computability.PCP.Approximation.ParitySearch
@@ -573,6 +574,7 @@ public import CslibFrontier.Crypto.Computational.RSAHash
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenerator
 public import CslibFrontier.Computability.PointerMachine.SymbolicExec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 public import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
 public import CslibFrontier.Computability.Probabilistic.Oracle
@@ -3853,6 +3855,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeInsert
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
 public import CslibFrontier.Tactic.CommuteLeft
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Vnoc
@@ -8553,6 +8556,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.InnerProductApproximat
 public import CslibFrontier.Foundations.Data.BitString.List.Positions
 public import CslibFrontier.Probability.HashFamily.Matrix
 public import CslibFrontier.Logics.FirstOrder.Locality.GraphProperties
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 public import CslibFrontier.Computability.Complexity.Problems.Copositivity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
