@@ -187,16 +187,10 @@ end PolyMat2
 
 /-! ### Polynomial Truncation by `X^m` -/
 
-private theorem div_X_pow_add_mod {F : Type*} [Field F] (f : F[X]) (m : ℕ) :
-    f = (f / X ^ m) * X ^ m + (f % X ^ m) := by
-  have h := EuclideanDomain.div_add_mod f (X ^ m)
-  rw [mul_comm] at h
-  exact h.symm
-
 private theorem mod_X_pow_deg_lt {F : Type*} [Field F] (f : F[X]) {m : ℕ}
-    (hmod : f % X ^ m ≠ 0) : (f % X ^ m).natDegree < m := by
-  simpa only [Polynomial.natDegree_X_pow] using
-    Polynomial.natDegree_lt_natDegree hmod (Polynomial.degree_mod_lt f (pow_ne_zero m X_ne_zero))
+    (hm : 0 < m) : (f % X ^ m).natDegree < m := by
+  simpa only [natDegree_X_pow] using
+    natDegree_mod_lt f (q := X ^ m) (by simpa only [natDegree_X_pow] using hm.ne')
 
 private theorem div_X_pow_ne_zero {F : Type*} [Field F] {f : F[X]} {m : ℕ}
     (hf : f ≠ 0) (hm : m ≤ f.natDegree) : f / X ^ m ≠ 0 := by
@@ -227,72 +221,40 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
   set a1 := r₁ / X ^ m
   set u0 := r₀ % X ^ m
   set u1 := r₁ % X ^ m
-  have hr0 : r₀ = a0 * X ^ m + u0 := div_X_pow_add_mod r₀ m
-  have hr1 : r₁ = a1 * X ^ m + u1 := div_X_pow_add_mod r₁ m
-  have hu0_lt : u0 = 0 ∨ u0.natDegree < m := by
-    by_cases h : u0 = 0
-    · exact Or.inl h
-    · exact Or.inr (mod_X_pow_deg_lt r₀ h)
-  have hu1_lt : u1 = 0 ∨ u1.natDegree < m := by
-    by_cases h : u1 = 0
-    · exact Or.inl h
-    · exact Or.inr (mod_X_pow_deg_lt r₁ h)
-  have hmul_lt : ∀ (P Q : F[X]), P.natDegree ≤ k → (Q = 0 ∨ Q.natDegree < m) →
-      P * Q = 0 ∨ (P * Q).natDegree < k + m := by
-    intro P Q hP hQ
-    rcases hQ with rfl | hQlt
-    · left; simp
-    · by_cases hP0 : P = 0
-      · left; simp [hP0]
-      · right
-        exact Polynomial.natDegree_mul_le.trans_lt (by omega)
-  have herr_lt : ∀ (P₁ P₂ : F[X]), P₁.natDegree ≤ k → P₂.natDegree ≤ k →
-      P₁ * u0 + P₂ * u1 = 0 ∨ (P₁ * u0 + P₂ * u1).natDegree < k + m := by
-    intro P₁ P₂ h1 h2
-    by_cases h0 : P₁ * u0 + P₂ * u1 = 0
-    · exact Or.inl h0
-    · right
-      refine (Polynomial.natDegree_add_le _ _).trans_lt (max_lt ?_ ?_)
-      · rcases hmul_lt P₁ u0 h1 hu0_lt with heq | hlt
-        · rw [heq, Polynomial.natDegree_zero]; omega
-        · exact hlt
-      · rcases hmul_lt P₂ u1 h2 hu1_lt with heq | hlt
-        · rw [heq, Polynomial.natDegree_zero]; omega
-        · exact hlt
+  have hr0 : r₀ = a0 * X ^ m + u0 :=
+    (EuclideanDomain.div_add_mod' r₀ (X ^ m)).symm
+  have hr1 : r₁ = a1 * X ^ m + u1 :=
+    (EuclideanDomain.div_add_mod' r₁ (X ^ m)).symm
+  have hu0_lt : u0.natDegree < m := mod_X_pow_deg_lt r₀ hm
+  have hu1_lt : u1.natDegree < m := mod_X_pow_deg_lt r₁ hm
+  have herr_lt (P₁ P₂ : F[X]) (h₁ : P₁.natDegree ≤ k) (h₂ : P₂.natDegree ≤ k) :
+      (P₁ * u0 + P₂ * u1).natDegree < k + m :=
+    (Polynomial.natDegree_add_le _ _).trans_lt (max_lt
+      (Polynomial.natDegree_mul_le.trans_lt (Nat.add_lt_add_of_le_of_lt h₁ hu0_lt))
+      (Polynomial.natDegree_mul_le.trans_lt (Nat.add_lt_add_of_le_of_lt h₂ hu1_lt)))
   have hb1_eq : (M.apply r₀ r₁).1 = (M.apply a0 a1).1 * X ^ m + (M.a * u0 + M.b * u1) := by
     simp only [PolyMat2.apply]; rw [hr0, hr1]; ring
   have hb2_eq : (M.apply r₀ r₁).2 = (M.apply a0 a1).2 * X ^ m + (M.c * u0 + M.d * u1) := by
     simp only [PolyMat2.apply]; rw [hr0, hr1]; ring
   have hlead_deg : ((M.apply a0 a1).1 * X ^ m).natDegree = (M.apply a0 a1).1.natDegree + m :=
     Polynomial.natDegree_mul_X_pow m ha'
-  have hb1_deg_ne : (M.apply r₀ r₁).1 ≠ 0 ∧
-      (M.apply r₀ r₁).1.natDegree = (M.apply a0 a1).1.natDegree + m := by
-    rcases herr_lt M.a M.b hM.1 hM.2.1 with herr0 | herr_deg
-    · rw [hb1_eq, herr0, add_zero]
-      exact ⟨mul_ne_zero ha' (pow_ne_zero m Polynomial.X_ne_zero), hlead_deg⟩
-    · have hlt : (M.a * u0 + M.b * u1).natDegree < ((M.apply a0 a1).1 * X ^ m).natDegree := by
-        omega
-      have hdeg : (M.apply r₀ r₁).1.natDegree = (M.apply a0 a1).1.natDegree + m := by
-        rw [hb1_eq, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, hlead_deg]
-      have hne : (M.apply r₀ r₁).1 ≠ 0 := by
-        intro h0
-        rw [h0, Polynomial.natDegree_zero] at hdeg
-        omega
-      exact ⟨hne, hdeg⟩
-  refine ⟨hb1_deg_ne.1, hb1_deg_ne.2, ?_⟩
-  have herr := herr_lt M.c M.d hM.2.2.1 hM.2.2.2
-  by_cases ha2 : (M.apply a0 a1).2 = 0
-  · rw [hb2_eq, ha2, zero_mul, zero_add]
-    exact herr.imp_right (fun h ↦ h.trans_le (Nat.add_le_add_right hkt m))
-  · right
+  have hb1_err := herr_lt M.a M.b hM.1 hM.2.1
+  have hb1_deg : (M.apply r₀ r₁).1.natDegree = (M.apply a0 a1).1.natDegree + m := by
+    have hlt : (M.a * u0 + M.b * u1).natDegree < ((M.apply a0 a1).1 * X ^ m).natDegree := by
+      omega
+    rw [hb1_eq, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, hlead_deg]
+  refine ⟨?_, hb1_deg, Or.inr ?_⟩
+  · intro h0
+    rw [h0, Polynomial.natDegree_zero] at hb1_deg
+    omega
+  · have herr := (herr_lt M.c M.d hM.2.2.1 hM.2.2.2).trans_le (Nat.add_le_add_right hkt m)
     rw [hb2_eq]
-    refine (Polynomial.natDegree_add_le _ _).trans_lt (max_lt ?_ ?_)
+    refine (Polynomial.natDegree_add_le _ _).trans_lt (max_lt ?_ herr)
+    by_cases ha2 : (M.apply a0 a1).2 = 0
+    · rw [ha2, zero_mul, Polynomial.natDegree_zero]
+      omega
     · rw [Polynomial.natDegree_mul_X_pow m ha2]
       exact Nat.add_lt_add_right (hsecond.resolve_left ha2) m
-    · rcases herr with h0 | hlt
-      · rw [h0, Polynomial.natDegree_zero]
-        omega
-      · exact hlt.trans_le (Nat.add_le_add_right hkt m)
 
 /-! ### Knuth–Schönhage Half-GCD (`hgcd`) and Fast Extended GCD (`fastExtGCD`) -/
 
