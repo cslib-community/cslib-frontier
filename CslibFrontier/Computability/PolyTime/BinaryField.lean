@@ -231,6 +231,16 @@ theorem toZModVec_basisEquivBits {M : Type*} [AddCommMonoid M] [Module (ZMod 2) 
   rw [List.getD_map, List.getD_ofFn]
   exact BitString.bitEquiv.symm_apply_apply _
 
+/-- A pivot basis for a subspace in ambient coordinates tests membership of its encoded words. -/
+theorem inSpanBool_basisEquivBits_iff {M : Type*} [AddCommGroup M] [Module (ZMod 2) M]
+    {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) M) {L : Submodule (ZMod 2) M}
+    {pivots : PivotBasis} (hpivots : IsPivotBasis 2 n pivots)
+    (hspan : spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap) (x : M) :
+    inSpanBool 2 pivots ((List.ofFn (basisEquivBits B x)).map Bool.toNat) = true ↔ x ∈ L := by
+  have hlen : ((List.ofFn (basisEquivBits B x)).map Bool.toNat).length = n := by simp
+  rw [inSpanBool_eq_true_iff (by decide) hpivots hlen, toZModVec_basisEquivBits, hspan,
+    Submodule.mem_map_equiv, LinearEquiv.symm_apply_apply]
+
 /-- Insert fixed-width binary coordinate words into an initially empty pivot basis. -/
 def pivotBasisOfWords (words : List (List Bool)) : PivotBasis :=
   vecListInsert 2 [] (words.map (List.map Bool.toNat))

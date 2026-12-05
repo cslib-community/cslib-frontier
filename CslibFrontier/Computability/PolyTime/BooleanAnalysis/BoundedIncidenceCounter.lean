@@ -392,7 +392,8 @@ private theorem measFold_run_eq (dc : SubsetPairFold.DecodedPair × SubsetStepCt
   exact congrArg (List.foldl · _ _) (funext₂ fun _ _ => by cases evalMeasPayload _ <;> rfl)
 
 private theorem exists_measVisit_cert
-    (cPay : Cert evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx) (encOption encJet))
+    (cPay : Cert evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
+      (encSilentOption encJet))
     (hcPay_sp : HasPolySpace cPay) :
     let eAcc := encProd encMeasStepCtx encJet
     let eOut := encProd (encProd encUnary encNat) eAcc
@@ -451,7 +452,7 @@ private theorem exists_measVisit_cert
 
 private theorem measFold_encJet_bound
     (co1 do1 : ℕ) (ho1_le : ∀ wc : List ℤ × MeasStepCtx,
-      (encOption encJet (evalMeasPayload wc)).length ≤
+      (encSilentOption encJet (evalMeasPayload wc)).length ≤
         co1 * ((encProd (encList encIntBin) encMeasStepCtx wc).length + 1) ^ do1)
     (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) {j : ℕ}
     (hj : j ≤ MeasurementFold.count dc.2.2.1) :
@@ -474,9 +475,9 @@ private theorem measFold_encJet_bound
       have hwc : (encProd (encList encIntBin) encMeasStepCtx
           (Cslib.Radix.measurementValues dc.2.2.1.1 dc.2.2.1.2 i, mkMeasCtx dc)).length ≤ L_wc := by
         enc_len [L_wc]
-      have hopt : (encOption encJet (some y)).length ≤ co1 * (L_wc + 1) ^ do1 :=
+      have hopt : (encSilentOption encJet (some y)).length ≤ co1 * (L_wc + 1) ^ do1 :=
         hy ▸ poly_apply_le ho1_le hwc
-      simp only [encOption_some, List.length_cons] at hopt
+      simp only [encSilentOption_some, List.length_cons] at hopt
       exact (Nat.size_le.mp ((CommonCountingAccum.size_natAbs_rowEntry_le_length_encJetRows y j'
         u').trans (by omega : (encJet y).length ≤ co1 * (L_wc + 1) ^ do1))).le
   have hN_sz : (MeasurementFold.count dc.2.2.1).size ≤
@@ -500,7 +501,7 @@ private theorem exists_computableInO_signedMeasJet :
         P := by
   obtain ⟨P₁, hP₁_pb, hPay⟩ := exists_computableInO_measPayload
   let eWC := encProd (encList encIntBin) encMeasStepCtx
-  let cPay : Cert evalMeasPayload eWC (encOption encJet) := ⟨_, P₁, hPay⟩
+  let cPay : Cert evalMeasPayload eWC (encSilentOption encJet) := ⟨_, P₁, hPay⟩
   let eAcc := encProd encMeasStepCtx encJet
   obtain ⟨cVisit, cv, dv, hcVisit_sp, hvisit_t⟩ := exists_measVisit_cert cPay hP₁_pb
   let eDC := encProd SubsetPairFold.encDecodedPair encSubsetStepCtx

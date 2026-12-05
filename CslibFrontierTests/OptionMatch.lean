@@ -122,7 +122,7 @@ example (o : Option (Unit × Bool)) : (match o with | some ((), true) => 1 | _ =
 -- End-to-end `fun_prop` certificate on an option match that destructures a pair payload.
 example : ComputableInPolyTime
     (fun o : Option (Bool × Bool) => match o with | some (a, b) => a && b | none => false)
-    (encOption (encProd encBool encBool)) encBool := by
+    (encSilentOption (encProd encBool encBool)) encBool := by
   option_match_to_elim
   fun_prop
 
@@ -131,25 +131,25 @@ payload type. -/
 
 example {α : Type} (enc : α ↪ List Bool) :
     ComputableInO (fun p : Option α × α => match p.1 with | none => p.2 | some a => a)
-      (encProd (encOption enc) enc) enc
-      (fun p => (encProd (encOption enc) enc p).length)
-      fun p => (encProd (encOption enc) enc p).length := by
+      (encProd (encSilentOption enc) enc) enc
+      (fun p => (encProd (encSilentOption enc) enc p).length)
+      fun p => (encProd (encSilentOption enc) enc p).length := by
   option_match_to_elim
   refine .mono (by fun_prop) 8 (fun p => ?_) fun p => ?_
   all_goals
     rcases p with ⟨_ | a, d⟩ <;>
-      simp only [Option.elim_none, Option.elim_some, length_encProd, encOption_some,
+      simp only [Option.elim_none, Option.elim_some, length_encProd, encSilentOption_some,
         List.length_cons] <;> omega
 
 -- The optional callback retains the captured input as well as the payload.
 example : ComputableInPolyTime
     (fun p : Option Bool × Bool => p.1.map (fun b => (p.2, b)))
-    (encProd (encOption encBool) encBool) (encOption (encProd encBool encBool)) := by
+    (encProd (encSilentOption encBool) encBool) (encSilentOption (encProd encBool encBool)) := by
   apply ComputableInPolyTime.optionMapWithInput
-    (ComputableInPolyTime.fst (encOption encBool) encBool)
-  exact ((ComputableInPolyTime.snd (encOption encBool) encBool).comp
-    (ComputableInPolyTime.fst (encProd (encOption encBool) encBool) encBool)).prod
-    (ComputableInPolyTime.snd (encProd (encOption encBool) encBool) encBool)
+    (ComputableInPolyTime.fst (encSilentOption encBool) encBool)
+  exact ((ComputableInPolyTime.snd (encSilentOption encBool) encBool).comp
+    (ComputableInPolyTime.fst (encProd (encSilentOption encBool) encBool) encBool)).prod
+    (ComputableInPolyTime.snd (encProd (encSilentOption encBool) encBool) encBool)
 
 -- Elimination remains available when the payload has no inhabitants.
 example (empty : Empty ↪ List Bool) : ComputableInPolyTime
