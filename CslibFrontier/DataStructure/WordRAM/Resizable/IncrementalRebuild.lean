@@ -80,10 +80,11 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 
 ## Main results
 
-* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `iterSwaps_spec`: per-offset physical-slot
-  swap invariance under block-level transposition maps, 2D point-update value transposition, and
-  generic `k`-step invariant, swap-bound, and virtual-array preservation for swap-emitting
-  transitions.
+* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `iterSwaps_add`,
+  `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level transposition maps,
+  2D point-update value transposition, disjoint-slot swap invariance, additive loop composition, and
+  generic `k`-step invariant, swap-bound, and lookup preservation for swap-emitting transitions over
+  an arbitrary side/bucket index type.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -207,6 +208,17 @@ theorem applySwaps_append {α : Type*} (sws₁ sws₂ : List PhysSwap) (arr : �
     applySwaps (sws₁ ++ sws₂) arr = applySwaps sws₂ (applySwaps sws₁ arr) :=
   List.foldl_append
 
+/-- Reading a slot disjoint from every swap in `sws` is unchanged by `applySwaps sws`. -/
+theorem applySwaps_of_ne {α : Type*} :
+    ∀ (sws : List PhysSwap) (arr : ℕ → α) {p : ℕ},
+      (∀ sw ∈ sws, p ≠ sw.p₁ ∧ p ≠ sw.p₂) → applySwaps sws arr p = arr p
+  | [], _, _, _ => rfl
+  | sw :: rest, arr, p, hne => by
+    rw [applySwaps_cons,
+      applySwaps_of_ne rest _ (fun s hs => hne s (List.mem_cons_of_mem _ hs))]
+    obtain ⟨h1, h2⟩ := hne sw List.mem_cons_self
+    exact PhysSwap.apply_of_ne sw arr h1 h2
+
 /-- Iterate a single-step swap-emitting transition `step` left-to-right `k` times, accumulating
 emitted `PhysSwap`s in execution order. -/
 @[expose] def iterSwaps {σ : Type*} (step : σ → σ × List PhysSwap) : ℕ → σ → σ × List PhysSwap
@@ -216,30 +228,45 @@ emitted `PhysSwap`s in execution order. -/
     let (s₂, sws₂) := iterSwaps step k s₁
     (s₂, sws₁ ++ sws₂)
 
-/-- Generic `k`-step invariant, metadata, swap-bound, and `virtAt` preservation for `iterSwaps`. -/
-theorem iterSwaps_spec.{u, v, w} {σ : Type v} {ι : Type w} (step : σ → σ × List PhysSwap)
+/-- Additive loop-composition law for `iterSwaps`. -/
+theorem iterSwaps_add {σ : Type*} (step : σ → σ × List PhysSwap) :
+    ∀ (k₁ k₂ : ℕ) (s : σ),
+      iterSwaps step (k₁ + k₂) s =
+        let (s₁, sws₁) := iterSwaps step k₁ s
+        let (s₂, sws₂) := iterSwaps step k₂ s₁
+        (s₂, sws₁ ++ sws₂)
+  | 0, _, _ => by simp only [Nat.zero_add, iterSwaps, List.nil_append]
+  | k₁ + 1, k₂, s => by
+    rw [Nat.add_right_comm]
+    dsimp only [iterSwaps]
+    rw [iterSwaps_add step k₁ k₂ (step s).1, List.append_assoc]
+
+/-- Generic `k`-step invariant, metadata, swap-bound, and lookup preservation for `iterSwaps`,
+parameterized over an arbitrary metadata type `μ` and side/bucket index type `β`. -/
+theorem iterSwaps_spec.{u, v, w, z, m} {σ : Type v} {ι : Type w} {β : Type z} {μ : Type m}
+    (step : σ → σ × List PhysSwap)
     (Inv : σ → ι → Prop) (nextIdx : ι → ι)
-    (ps : σ → ℕ) (vl : σ → Bool → ℕ) (ti : σ → ℕ)
-    (vAt : ∀ {α : Type u}, σ → (ℕ → α) → Bool → ℕ → α)
+    (info : σ → μ) (vl : σ → β → ℕ) (ti : σ → ℕ)
+    (vAt : ∀ {α : Type u}, σ → (ℕ → α) → β → ℕ → α)
     (hstep : ∀ {s : σ} {i : ι}, Inv s i →
       let res := step s
       Inv res.1 (nextIdx i) ∧
-      ps res.1 = ps s ∧
+      info res.1 = info s ∧
       vl res.1 = vl s ∧
       ti res.1 = ti s ∧
       res.2.length ≤ 1 ∧
       (∀ sw ∈ res.2, sw.p₁ < ti s ∧ sw.p₂ < ti s) ∧
-      (∀ {α : Type u} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < vl s side →
+      (∀ {α : Type u} (arr : ℕ → α) (side : β) (idx : ℕ), idx < vl s side →
         vAt res.1 (applySwaps res.2 arr) side idx = vAt s arr side idx)) :
     ∀ (k : ℕ) {s : σ} {i : ι}, Inv s i →
       let res := iterSwaps step k s
       Inv res.1 (nextIdx^[k] i) ∧
-      ps res.1 = ps s ∧
+      info res.1 = info s ∧
       vl res.1 = vl s ∧
       ti res.1 = ti s ∧
       res.2.length ≤ k ∧
       (∀ sw ∈ res.2, sw.p₁ < ti s ∧ sw.p₂ < ti s) ∧
-      (∀ {α : Type u} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < vl s side →
+      (∀ {α : Type u} (arr : ℕ → α) (side : β) (idx : ℕ), idx < vl s side →
         vAt res.1 (applySwaps res.2 arr) side idx = vAt s arr side idx) := by
   intro k
   induction k with

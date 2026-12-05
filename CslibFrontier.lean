@@ -5603,6 +5603,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Ba
 public import CslibFrontier.Computability.Communication.NOF.ExactlyN
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Admission
 public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.Computability.Pebbling.Path
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Boundary
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Root
