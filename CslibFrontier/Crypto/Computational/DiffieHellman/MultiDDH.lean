@@ -358,6 +358,7 @@ theorem advantage_multiDDH_le (d : F.Desc) (ι : Type*) [Fintype ι] [DecidableE
 /-- Executable fixed-$u$ DDH rerandomization ([BonehShoup2023], Exercise 10.8, p. 425): sample two
 independent approximate uniform exponents `σ, τ ← F.sampleExp n d` and output
 `F.ddhFixedURerandomize d u v w σ τ`. -/
+@[expose]
 noncomputable def ddhFixedURerandomizeComp (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
     ProbComp (F.Carrier d × F.Carrier d) := do
   let σ ← F.sampleExp n d
@@ -540,6 +541,7 @@ theorem SingleSecretMultiDDHDistinguisher.IsPPT.comp
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 pairs `(β_j • g, (α * β_j) • g)` via `multiDDHRealTupleLaw d (Fin (count n)) α`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
+@[expose]
 noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
@@ -551,6 +553,7 @@ noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (cou
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 random pairs `(β_j • g, γ_j • g)` via `multiDDHRandomTupleLaw d (Fin (count n))`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
+@[expose]
 noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
@@ -562,7 +565,7 @@ noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (c
 `count` ([BonehShoup2023], Exercise 10.11, p. 426): every PPT `SingleSecretMultiDDHDistinguisher`
 has negligible advantage between `singleSecretMultiDDHRealGame` and
 `singleSecretMultiDDHRandomGame`. -/
-def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
+@[expose] def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.singleSecretMultiDDHRealGame setup count)
     (F.singleSecretMultiDDHRandomGame setup count) SingleSecretMultiDDHDistinguisher.IsPPT
 
@@ -570,6 +573,7 @@ def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Pr
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `count n`
 independent pairs via `OracleComp.replicate (count n) (F.ddhFixedURerandomizeComp n d u v w)` and
 pass `(u, pairs)` to `distinguisher`. -/
+@[expose]
 noncomputable def singleSecretMultiDDHToDDHDistinguisher (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
@@ -606,7 +610,8 @@ theorem isPPT_singleSecretMultiDDHToDDHDistinguisher {count : ℕ → ℕ}
   unfold singleSecretMultiDDHToDDHDistinguisher
   simp [OracleComp.replicate_map, bind_map_left, hfun]
 
-private theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
+/-- Advantage bound for `OracleComp.replicate` versus `PMF.iid` under a single-step bound `c`. -/
+theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
     (prog : ProbComp α) (μ : PMF α) {c : ℝ≥0}
     (hc : ∀ k : α → Game, Game.advantage ((ProbComp.eval prog).bind k) (μ.bind k) ≤ c)
     (k : List α → Game) :
@@ -882,6 +887,7 @@ polynomial time. -/
 
 /-- The real law of one secret block `(α • g, List.ofFn tuple)` with `m` pairs in
 Multi-DDH (I) ([BonehShoup2023], Exercise 10.11, p. 426). -/
+@[expose]
 noncomputable def multiDDHRealBlockLaw (d : F.Desc) (m : ℕ) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -890,6 +896,7 @@ noncomputable def multiDDHRealBlockLaw (d : F.Desc) (m : ℕ) :
 
 /-- The random law of one secret block `(α • g, List.ofFn tuple)` with `m` pairs in
 Multi-DDH (I) ([BonehShoup2023], Exercise 10.11, p. 426). -/
+@[expose]
 noncomputable def multiDDHRandomBlockLaw (d : F.Desc) (m : ℕ) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -900,6 +907,7 @@ noncomputable def multiDDHRandomBlockLaw (d : F.Desc) (m : ℕ) :
 ([BonehShoup2023], Exercise 10.11, p. 426): sample `ρ ← ZMod (F.order d)`, shift `(u, v, w)` to
 `(u', v, w')` via `ddhShift` (Exercise 10.9), and draw `m` rerandomized pairs via
 `multiDDHRerandomizeLaw d (Fin m) u' v w'` (Exercise 10.8). -/
+@[expose]
 noncomputable def ddhShiftAndRerandomizeLaw (d : F.Desc) (m : ℕ)
     (u v w : F.Carrier d) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
@@ -979,6 +987,7 @@ Exercise 10.11, p. 426): sample an approximate uniform exponent `ρ ← F.sample
 `(u, v, w)` to `(u', v, w')` via `F.ddhShift d u v w ρ` (Exercise 10.9), and generate `pairCount`
 independent pairs for `(u', v, w')` via
 `OracleComp.replicate pairCount (F.ddhFixedURerandomizeComp n d u' v w')` (Exercise 10.8). -/
+@[expose]
 noncomputable def ddhShiftAndRerandomizeComp (pairCount n : ℕ) (d : F.Desc)
     (u v w : F.Carrier d) :
     ProbComp (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
@@ -1049,6 +1058,24 @@ theorem encList_encMultiDDHBlock (d : F.Desc)
           (F.encode d b.1, b.2.map fun p => (F.encode d p.1, F.encode d p.2))) := by
   simp [encList, encMultiDDHBlock, List.flatMap_map, Function.comp_def]
 
+/-- Uniform strict-PPT witness for `F.encMultiDDHBlock`-encoded `ddhShiftAndRerandomizeComp`. -/
+theorem isPPTOn_encMultiDDHBlock_ddhShiftAndRerandomizeComp {pairCount : ℕ → ℕ}
+    (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
+    IsPPTOn F.encDDHInput encBits fun x =>
+      F.encMultiDDHBlock x.groupParameters <$>
+        F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+          x.leftPublic x.rightPublic x.candidateShared := by
+  have hmap : ComputableInPolyTime
+      (⇑(encProd encBits (encList (encProd encBits encBits))))
+      (encProd encBits (encList (encProd encBits encBits))) encBits :=
+    ComputableInPolyTime.encoding_comp ComputableInPolyTime.id'
+  refine ((F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair).map hmap).congr
+    fun x => ?_
+  simp only [ProbComp.eval_map, PMF.map_comp]
+  congr 1
+  funext b
+  simp [encProd_apply, F.encMultiDDHBlock_apply, F.encList_encCarrierPair]
+
 /-- The input of a two-parameter $(n, m)$ Multi-DDH (I) distinguisher ([BonehShoup2023],
 Section 10.11, Exercise 10.11, p. 426): the security parameter, public group parameters `d`, and a
 list of secret blocks `(u_i, [(v_{i,j}, w_{i,j})])`. -/
@@ -1108,6 +1135,7 @@ theorem MultiDDHDistinguisher.IsPPT.comp {distinguisher : F.MultiDDHDistinguishe
 `secretCount n` independent real secret blocks `(α_i • g, [(β_{i,j} • g, (α_i * β_{i,j}) • g)])`
 via `PMF.iid (F.multiDDHRealBlockLaw d (pairCount n)) (secretCount n)`, then pass `List.ofFn blocks`
 to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHRealGame (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
@@ -1119,6 +1147,7 @@ noncomputable def multiDDHRealGame (setup : ℕ → PMF F.Desc) (secretCount pai
 `secretCount n` independent random secret blocks `(α_i • g, [(β_{i,j} • g, γ_{i,j} • g)])` via
 `PMF.iid (F.multiDDHRandomBlockLaw d (pairCount n)) (secretCount n)`, then pass `List.ofFn blocks`
 to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
@@ -1129,6 +1158,7 @@ noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount p
 `secretCount`, and pair-count schedule `pairCount` ([BonehShoup2023], Exercise 10.11, p. 426):
 every PPT `MultiDDHDistinguisher` has negligible advantage between `multiDDHRealGame` and
 `multiDDHRandomGame`. -/
+@[expose]
 def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
     (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT
@@ -1137,6 +1167,7 @@ def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) 
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `secretCount n`
 independent secret blocks, each with `pairCount n` candidate pairs via `ddhShiftAndRerandomizeComp`,
 and pass `blocks` to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHToDDHDistinguisher (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
