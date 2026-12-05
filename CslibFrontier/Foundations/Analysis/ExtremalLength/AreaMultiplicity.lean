@@ -114,11 +114,6 @@ theorem lintegral_image_eq_lintegral_enorm_deriv_sq_mul (hf : ∀ z ∈ s, Diffe
     (hasFDerivWithinAt_smulRight_deriv hf) hinj g]
   exact lintegral_congr fun z => by rw [ofReal_abs_det_smulRight_one]
 
-/-- The image of a measurable set under a holomorphic injection is measurable. -/
-theorem measurableSet_image_of_differentiableAt (hf : ∀ z ∈ s, DifferentiableAt ℂ f z)
-    (hs : MeasurableSet s) (hinj : InjOn f s) : MeasurableSet (f '' s) :=
-  measurable_image_of_fderivWithin hs (hasFDerivWithinAt_smulRight_deriv hf) hinj
-
 /-- A holomorphic map is injective on an open neighbourhood of each point where its derivative
 does not vanish. -/
 private theorem exists_isOpen_injOn_of_deriv_ne_zero (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
@@ -170,10 +165,7 @@ private theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Di
   refine ENNReal.tsum_le_of_sum_range_le fun N => ?_
   set I := (Finset.range N).filter fun n => w ∈ f '' t n
   have hsum : ∑ n ∈ Finset.range N, (f '' t n).indicator g w = I.card * g w := by
-    rw [← Finset.sum_filter_add_sum_filter_not (Finset.range N) (fun n => w ∈ f '' t n)]
-    rw [Finset.sum_congr rfl (fun n hn => indicator_of_mem (Finset.mem_filter.mp hn).2 g),
-      Finset.sum_congr rfl (fun n hn => indicator_of_notMem (Finset.mem_filter.mp hn).2 g)]
-    simp [I, Finset.sum_const, nsmul_eq_mul]
+    simp [I, Set.indicator, Finset.sum_ite, nsmul_eq_mul]
   rw [hsum]
   gcongr
   -- choose a preimage of `w` in each piece that hits it
@@ -201,6 +193,8 @@ theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : Differentia
   set U := ⋃ n, t n
   have hdiff : ∀ n, ∀ z ∈ t n, DifferentiableAt ℂ f z := fun n z hz =>
     hf.differentiableAt (hΩ.mem_nhds (htΩ n hz))
+  have himage (n : ℕ) : MeasurableSet (f '' t n) :=
+    (htm n).image_of_continuousOn_injOn (hf.continuousOn.mono (htΩ n)) (htinj n)
   -- outside the pieces the derivative vanishes, so the integrand lives on `U`
   have hind : ∀ z ∈ Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) =
       U.indicator (fun z => ‖deriv f z‖ₑ ^ 2 * g (f z)) z := fun z hz => by
@@ -220,12 +214,10 @@ theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : Differentia
         exact lintegral_iUnion htm htd _
     _ = ∑' n, ∫⁻ w, (f '' t n).indicator g w := by
         congr 1; ext n
-        rw [lintegral_indicator (measurableSet_image_of_differentiableAt (hdiff n) (htm n)
-          (htinj n)), lintegral_image_eq_lintegral_enorm_deriv_sq_mul (hdiff n) (htm n)
-          (htinj n)]
+        rw [lintegral_indicator (himage n),
+          lintegral_image_eq_lintegral_enorm_deriv_sq_mul (hdiff n) (htm n) (htinj n)]
     _ = ∫⁻ w, ∑' n, (f '' t n).indicator g w := by
-        rw [lintegral_tsum fun n => (hg.indicator (measurableSet_image_of_differentiableAt
-          (hdiff n) (htm n) (htinj n))).aemeasurable]
+        rw [lintegral_tsum fun n => (hg.indicator (himage n)).aemeasurable]
     _ ≤ ∫⁻ w, d * g w := lintegral_mono fun w => tsum_indicator_image_le htd htΩ hfib g w
     _ = d * ∫⁻ w, g w := lintegral_const_mul _ hg
 
@@ -247,24 +239,20 @@ theorem forall_sub_C_mul_ne_zero_of_eval_div_ne {z₁ z₂ : ℂ} (h₁ : q.eval
 
 /-- Off the zeros of `q`, the quotient `p / q` takes the value `w` at most `d` times if both
 polynomials have degree at most `d` and `p - C u * q ≠ 0` for every `u`.
+The off-pole fibre is contained in the roots of `p - C w * q`.
 When `q = 0` the fibre off its zeros is empty. -/
 theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
     (hnc : ∀ w : ℂ, p - C w * q ≠ 0) (w : ℂ) :
     {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w}.encard ≤ d := by
-  classical
   have hsub : {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w} ⊆
-      ((p - C w * q).roots.toFinset : Set ℂ) := by
+      (p - C w * q).rootSet ℂ := by
     rintro z ⟨hz, hzw⟩
-    simp only [mem_ofPred_eq] at hz
-    simp only [Finset.mem_coe, Multiset.mem_toFinset, mem_roots (hnc w), IsRoot.def, eval_sub,
-      eval_mul, eval_C]
-    rw [div_eq_iff hz] at hzw
-    rw [hzw, sub_self]
-  refine (encard_le_encard hsub).trans ?_
-  rw [encard_coe_eq_coe_finsetCard]
+    rw [mem_rootSet_of_ne (hnc w), aeval_def, Algebra.algebraMap_self, eval₂_id, eval_sub,
+      eval_mul, eval_C, (div_eq_iff hz).mp hzw, sub_self]
   have hdeg : (p - C w * q).natDegree ≤ d :=
     (natDegree_sub_le _ _).trans (max_le hp (natDegree_C_mul_le _ _ |>.trans hq))
-  exact_mod_cast (Multiset.toFinset_card_le _).trans ((card_roots' _).trans hdeg)
+  exact (encard_le_encard hsub).trans (encard_le_coe_iff_finite_ncard_le.mpr
+    ⟨rootSet_finite _ _, (ncard_rootSet_le _ _).trans hdeg⟩)
 
 /-- **The area formula with multiplicity for a rational function.** If `p` and `q` have degree at
 most `d`, `q ≠ 0`, and `p - C w * q ≠ 0` for every `w`, then for every measurable weight `g`,
@@ -280,12 +268,11 @@ theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hq0 : q ≠ 0) (hp : p.natDegr
   have hf : DifferentiableOn ℂ (fun z => p.eval z / q.eval z) Ω := fun z hz =>
     (p.differentiable.differentiableAt.div q.differentiable.differentiableAt
       hz).differentiableWithinAt
-  have hnull : volume Ωᶜ = 0 := by
-    refine Set.Finite.measure_zero ?_ _
-    refine q.roots.toFinset.finite_toSet.subset fun z hz => ?_
-    simp only [Ω, mem_compl_iff, mem_ofPred_eq, not_not] at hz
-    simp [mem_roots hq0, hz]
-  have hae : Ω =ᵐ[volume] (univ : Set ℂ) := ae_eq_univ.mpr hnull
+  have hzeros : Ωᶜ = {z | q.IsRoot z} := by
+    ext z
+    simp [Ω, IsRoot.def]
+  have hae : Ω =ᵐ[volume] (univ : Set ℂ) :=
+    ae_eq_univ.mpr (hzeros ▸ (finite_setOfPred_isRoot hq0).measure_zero volume)
   rw [← setLIntegral_univ, ← setLIntegral_congr hae]
   exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf (encard_fibre_div_le hp hq hnc) hg
 
