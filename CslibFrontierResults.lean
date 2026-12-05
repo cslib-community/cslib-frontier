@@ -8,6 +8,7 @@ import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries.ApproximateCaratheodory
+import CslibFrontierResults.Entries.HastadFormula
 import CslibFrontierResults.Entries
 import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
