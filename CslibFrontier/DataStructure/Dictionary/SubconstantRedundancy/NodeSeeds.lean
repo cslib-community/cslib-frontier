@@ -60,9 +60,9 @@ Both regimes satisfy the identical bucket-window failure bound `≤ 1 / (nFloor 
 * `TreeSchedule.smallRouterDegree_le`: constant `O_{ε, α}(1)` polynomial degree below threshold.
 * `TreeSchedule.dens_routerRound_outside_bounds_le`: unified `1 / (nFloor ℓ) ^ 2` child-load failure
   bound across both child-router regimes (`Lemma 5.1(c)`, PDF p. 32 / printed p. 31).
-* `TreeSchedule.dens_not_isGoodNodeSeed_le`, `TreeSchedule.exists_isGoodNodeSeed`,
-  `TreeSchedule.exists_isGoodNodeSeed_pair`: unified `3 / (nFloor ℓ) ^ 2` node-seed failure bound
-  and good-seed existence (`Section 5.5`, PDF p. 34 / printed p. 33).
+* `TreeSchedule.dens_not_isGoodNodeSeed_le`, `TreeSchedule.exists_isGoodNodeSeed`:
+  unified `3 / (nFloor ℓ) ^ 2` node-seed failure bound and good-seed existence
+  (`Section 5.5`, PDF p. 34 / printed p. 33).
 
 ## References
 
@@ -645,26 +645,6 @@ theorem exists_isGoodNodeSeed (hcr : P.ConcentrationReady) {ℓ : ℕ} (hℓ : �
   have h := P.dens_not_isGoodNodeSeed_lt_half hcr hℓ S hlo hhi
   rw [filter_true_of_mem fun g _ => not_exists.mp hno g, dens_univ, NNRat.cast_one] at h
   norm_num at h
-
-/-- Every pair of valid primitive-ID sets `S₁, S₂` (`nLow ℓ ≤ #Sᵢ ≤ nHigh ℓ`) admits a single
-seed `g : P.NodeSeed ℓ` simultaneously satisfying `IsGoodNodeSeed` on both `S₁` and `S₂`. -/
-theorem exists_isGoodNodeSeed_pair (hcr : P.ConcentrationReady) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
-    (S₁ S₂ : Finset (P.PrimId ℓ))
-    (hlo₁ : P.nLow ℓ ≤ #S₁) (hhi₁ : #S₁ ≤ P.nHigh ℓ)
-    (hlo₂ : P.nLow ℓ ≤ #S₂) (hhi₂ : #S₂ ≤ P.nHigh ℓ) :
-    ∃ g : P.NodeSeed ℓ, P.IsGoodNodeSeed ℓ g S₁ ∧ P.IsGoodNodeSeed ℓ g S₂ := by
-  classical
-  by_contra hno
-  have hcov : (Finset.univ : Finset (P.NodeSeed ℓ)) ⊆
-      (Finset.univ.filter fun g => ¬ P.IsGoodNodeSeed ℓ g S₁) ∪
-        Finset.univ.filter fun g => ¬ P.IsGoodNodeSeed ℓ g S₂ := fun g _ => by
-    rw [mem_union, mem_filter, mem_filter]
-    exact (not_and_or.mp (not_exists.mp hno g)).imp (⟨mem_univ g, ·⟩) (⟨mem_univ g, ·⟩)
-  have h : ((dens (Finset.univ : Finset (P.NodeSeed ℓ)) : ℚ≥0) : ℝ) ≤ _ :=
-    NNRat.cast_le.mpr ((dens_le_dens hcov).trans (dens_union_le _ _))
-  rw [dens_univ, NNRat.cast_one, NNRat.cast_add] at h
-  linarith [P.dens_not_isGoodNodeSeed_lt_half hcr hℓ S₁ hlo₁ hhi₁,
-    P.dens_not_isGoodNodeSeed_lt_half hcr hℓ S₂ hlo₂ hhi₂]
 
 end TreeSchedule
 
