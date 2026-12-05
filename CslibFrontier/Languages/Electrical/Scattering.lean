@@ -106,10 +106,13 @@ The impedance and `ABCD` conversions are the standard ones:
 [D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012][Pozar2012], (4.45) and (4.47) on
 p. 181 (with the port impedances normalized to `1`), (4.69) and (4.71) on p. 189, and Table 4.2
 on p. 192, which also lists the two-port case of the admittance form and gives `toABCD` and
-`ofABCD` entry by entry. The terminated two-port is his
-Example 4.7 (p. 197) and (12.3a) (p. 560). Pozar does not treat the transfer (`T`) parameters,
-the star product or de-embedding by a Möbius inverse; the `T` conversions and the
-de-embedding are proved here.
+`ofABCD` entry by entry. In (4.71) the bottom row of the first factor is printed `C₁ C₁`; (4.70a)
+just above it gives `C₁ D₁`. The terminated two-port is his
+Example 4.7 (p. 197) and (12.3a) (p. 560). The transfer (`T`) parameters, with the convention
+`(a₁, b₁) = T (b₂, a₂)` used here, are defined in his Problem 4.29 (pp. 225–226), which leaves
+their expression in terms of `S` and their use for cascades as an exercise; `toTransfer`,
+`ofTransfer` and `toTransfer_star` are proved here. Pozar does not treat the star product or
+de-embedding by a Möbius inverse; the de-embedding is proved here.
 
 The star product is [Redheffer 1962, §10, eq. (20), p. 10][Redheffer1962], where the blocks of
 the scattering matrix are ordered `[[S₂₁, S₂₂], [S₁₁, S₁₂]]` and are operators on a Hilbert
@@ -306,8 +309,9 @@ variable {z0 : K} {S A B C M N : Matrix (Fin 2) (Fin 2) K}
 
 /-- The **transfer (`T`) matrix of a scattering matrix**, defined when `S₂₁ ≠ 0`:
 `T = (1 / S₂₁) [[1, -S₂₂], [S₁₁, -(S₁₁ S₂₂ - S₁₂ S₂₁)]]`, obtained by solving `b = S a` for the
-waves at port 1 in terms of those at port 2, `(a₁, b₁) = T (b₂, a₂)`. Its property proved here is
-that cascading multiplies transfer matrices (`toTransfer_star`). -/
+waves at port 1 in terms of those at port 2, `(a₁, b₁) = T (b₂, a₂)`, the convention of
+[Pozar 2012, Problem 4.29, pp. 225–226][Pozar2012]. Its property proved here is that cascading
+multiplies transfer matrices (`toTransfer_star`). -/
 @[expose] def toTransfer (S : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
   (S 1 0)⁻¹ • !![1, -S 1 1; S 0 0, -(S 0 0 * S 1 1 - S 0 1 * S 1 0)]
 
