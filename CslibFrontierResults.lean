@@ -169,6 +169,7 @@ import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.ODonnellCondorcet
+import CslibFrontierResults.Entries.LocalityBoundedDegree
 import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
 import CslibFrontierResults.Entries.BooleanAggregation
