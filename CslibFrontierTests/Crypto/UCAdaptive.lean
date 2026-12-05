@@ -738,7 +738,7 @@ theorem static_embedding_check (κ : ℕ) (z : List Bool) :
 
 theorem staticCheckEnv_polyBounded : staticCheckEnv.PolyBounded 2 := fun κ _ => by
   simp only [Polynomial.eval_ofNat]
-  change OracleComp.IsQueryBounded (staticCheckEnv κ _) 2
+  change (staticCheckEnv κ _).IsQueryBounded 2
   unfold staticCheckEnv
   exact OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
