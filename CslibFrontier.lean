@@ -744,6 +744,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.FrameChannel
 public import CslibFrontier.Crypto.Primitives.Garbling.SizeLowerBound
 public import CslibFrontier.Computability.Automata.MPDA.WellNestedWitness
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Runner
+public import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 public import CslibFrontier.Computability.MCSP.PartialETH
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
