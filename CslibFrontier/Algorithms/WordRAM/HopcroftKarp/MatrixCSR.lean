@@ -19,7 +19,7 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 
 Converts a row-major `m × r` `0/1` adjacency matrix in word-RAM memory into exact compressed sparse
 row (CSR) neighbour arrays (`exactBipAdj`) and initializes the `BaseRegs` workspace pointers in
-`O(m + m r)` instructions. Shared by dense Hopcroft–Karp
+`O(1 + m + m r)` instructions. Shared by dense Hopcroft–Karp
 (`CslibFrontier.Algorithms.WordRAM.HopcroftKarp`) and Dilworth minimum chain cover / maximum
 antichain (`CslibFrontier.Algorithms.WordRAM.ChainCover`).
 
@@ -32,7 +32,8 @@ antichain (`CslibFrontier.Algorithms.WordRAM.ChainCover`).
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_buildCSRCode`: `O(m + m r)` matrix-to-CSR conversion.
+* `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_buildCSRCode`: matrix-to-CSR conversion in
+  `O(1 + m + m r)` instructions.
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_matrixSetupCode`: shared dense and square poset setup.
 -/
 
@@ -121,7 +122,8 @@ private theorem exec_buildCSRCol {w m r q e bE : ℕ} (G : Fin m × Fin r → Bo
     rw [hk, hfull] at hrEv hH
     exact ⟨by simp, hk ▸ hqv, hrEv, hH, hfr⟩
 
-/-- Exact `O(m + m r)` matrix-to-CSR conversion and `BaseRegs` setup (`buildCSRCode`). -/
+/-- Conversion to exact CSR and `BaseRegs` setup (`buildCSRCode`) in
+`O(1 + m + m r)` instructions. -/
 theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Bool) (x : Data 34)
     (h0 : x.regs zero = 0) (h1 : x.regs one = 1) (h2 : x.regs two = 2)
     (hrm : x.regs rm = m) (hrr : x.regs rr = r) (hbOff : x.regs bOffReg = bOff)

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Rat.Rounding
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -231,28 +231,6 @@ private theorem Mem.sum {ι : Type*} {s : Finset ι} {f : ι → ComplexBox} {g 
 
 /-! ### Sound rounding -/
 
-/-- `⌊q c⌋ / c`, the greatest multiple of `1 / c` at most `q`, for a scale `c > 0`; `q` itself
-otherwise. -/
-@[expose] def roundDown (c q : ℚ) : ℚ := if 0 < c then ⌊q * c⌋ / c else q
-
-/-- `⌈q c⌉ / c`, the least multiple of `1 / c` at least `q`, for a scale `c > 0`; `q` itself
-otherwise. -/
-@[expose] def roundUp (c q : ℚ) : ℚ := if 0 < c then ⌈q * c⌉ / c else q
-
-/-- Rounding down is sound at every scale. -/
-private theorem roundDown_le (c q : ℚ) : roundDown c q ≤ q := by
-  unfold roundDown
-  split_ifs with hc
-  · rw [div_le_iff₀ hc]; exact Int.floor_le _
-  · exact le_rfl
-
-/-- Rounding up is sound at every scale. -/
-private theorem le_roundUp (c q : ℚ) : q ≤ roundUp c q := by
-  unfold roundUp
-  split_ifs with hc
-  · rw [le_div_iff₀ hc]; exact Int.le_ceil _
-  · exact le_rfl
-
 /-- The scale `2^(p - e)` for a bound `q`, with `e = ⌊log₂ |num q|⌋ - ⌊log₂ (den q)⌋`. For a
 nonzero bound, `e` is within one of `log₂ |q|`, so rounding at this scale keeps about `p`
 significant bits of `q`; either rounding leaves `0` fixed, at every scale. The choice affects only
@@ -261,11 +239,18 @@ the width of the rounded box, never its soundness. -/
   let k : ℤ := (p : ℤ) - ((Nat.log2 q.num.natAbs : ℤ) - Nat.log2 q.den)
   if 0 ≤ k then ((2 ^ k.toNat : ℕ) : ℚ) else 1 / ((2 ^ (-k).toNat : ℕ) : ℚ)
 
+private theorem scale_pos (p : ℕ) (q : ℚ) : 0 < scale p q := by
+  unfold scale
+  dsimp only
+  split
+  · exact Nat.cast_pos.2 (Nat.pow_pos (by decide))
+  · exact div_pos one_pos (Nat.cast_pos.2 (Nat.pow_pos (by decide)))
+
 /-- `q` rounded down to about `p` significant bits. -/
-@[expose] def roundBelow (p : ℕ) (q : ℚ) : ℚ := roundDown (scale p q) q
+@[expose] def roundBelow (p : ℕ) (q : ℚ) : ℚ := Rat.roundDown (scale p q) q
 
 /-- `q` rounded up to about `p` significant bits. -/
-@[expose] def roundAbove (p : ℕ) (q : ℚ) : ℚ := roundUp (scale p q) q
+@[expose] def roundAbove (p : ℕ) (q : ℚ) : ℚ := Rat.roundUp (scale p q) q
 
 /-- **The box rounded outward** to about `p` significant bits: lower bounds down, upper bounds
 up. -/
@@ -275,11 +260,11 @@ up. -/
 /-- **Outward rounding is sound**: the rounded box contains the box. -/
 theorem Mem.outward {b : ComplexBox} {z : ℂ} (h : b.Mem z) (p : ℕ) : (b.outward p).Mem z := by
   obtain ⟨h1, h2, h3, h4⟩ := h
-  have r1 : (roundBelow p b.reLo : ℝ) ≤ b.reLo := by exact_mod_cast roundDown_le _ _
-  have r2 : (b.reHi : ℝ) ≤ roundAbove p b.reHi := by exact_mod_cast le_roundUp _ _
-  have r3 : (roundBelow p b.imLo : ℝ) ≤ b.imLo := by exact_mod_cast roundDown_le _ _
-  have r4 : (b.imHi : ℝ) ≤ roundAbove p b.imHi := by exact_mod_cast le_roundUp _ _
-  exact ⟨r1.trans h1, h2.trans r2, r3.trans h3, h4.trans r4⟩
+  have lower (q : ℚ) : (roundBelow p q : ℝ) ≤ q :=
+    Rat.cast_le.2 (Rat.roundDown_le (scale_pos p q) q)
+  have upper (q : ℚ) : (q : ℝ) ≤ roundAbove p q :=
+    Rat.cast_le.2 (Rat.le_roundUp (scale_pos p q) q)
+  exact ⟨(lower _).trans h1, h2.trans (upper _), (lower _).trans h3, h4.trans (upper _)⟩
 
 /-! ### The modulus on a box -/
 
