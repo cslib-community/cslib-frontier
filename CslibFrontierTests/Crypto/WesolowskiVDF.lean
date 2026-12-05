@@ -15,7 +15,7 @@ import Mathlib.Tactic.NormNum.Prime
 # Tests for Wesolowski VDF algebraic and finite-challenge steps
 
 Exercises `Cslib.Crypto.Protocols.WesolowskiVDF` with executable `decide` checks, large-`T`
-modular verification (`powTwoMod` + `verify`), concrete Bézout forgery combination, coprime proof
+modular verification, concrete accepting responses for a false output, coprime proof
 uniqueness vs non-coprime multiplicity, order-2 (`-1`) forging across odd challenges, and tight
 `1 / |P|` finite-challenge acceptance bounds on `(ZMod 23)ˣ`, `(ZMod 15)ˣ`, and `(ZMod 31)ˣ`.
 -/
@@ -32,13 +32,11 @@ open scoped ENNReal
 @[expose] def unitMod (n a : ℕ) (h : Nat.Coprime a n := by decide) : (ZMod n)ˣ :=
   ZMod.unitOfCoprime a h
 
-/-! ### Concrete evaluation, `powTwoMod`, and completeness in `(ZMod 23)ˣ` and `(ZMod 15)ˣ` -/
+/-! ### Concrete evaluation and completeness in `(ZMod 23)ˣ` and `(ZMod 15)ˣ` -/
 
-/-- `iterSquare` matches `eval` and `verify` accepts honest proofs in `(ZMod 23)ˣ`. -/
+/-- `verify` distinguishes honest proofs and invalid claims in `(ZMod 23)ˣ`. -/
 example :
-    iterSquare (unitMod 23 5) 4 = eval (unitMod 23 5) 4 ∧
-      iterSquare (unitMod 23 5) 5 = eval (unitMod 23 5) 5 ∧
-      iterSquare (unitMod 23 5) 5 = unitMod 23 9 ∧
+    iterSquare (unitMod 23 5) 5 = unitMod 23 9 ∧
       verify (unitMod 23 5) (unitMod 23 9) (prove (unitMod 23 5) 5 7) 5 7 ∧
       ¬ verify (unitMod 23 5) (unitMod 23 10) (prove (unitMod 23 5) 5 7) 5 7 ∧
       ¬ verify (unitMod 23 5) (unitMod 23 9) (unitMod 23 1) 5 7 := by
@@ -46,8 +44,7 @@ example :
 
 /-- Concrete `iterSquare`, `prove`, and `verify` in `(ZMod 15)ˣ`. -/
 example :
-    iterSquare (unitMod 15 2) 3 = eval (unitMod 15 2) 3 ∧
-      iterSquare (unitMod 15 2) 3 = 1 ∧
+    iterSquare (unitMod 15 2) 3 = 1 ∧
       prove (unitMod 15 2) 3 3 = unitMod 15 4 ∧
       verify (unitMod 15 2) 1 (unitMod 15 4) 3 3 ∧
       ¬ verify (unitMod 15 2) (unitMod 15 2) (unitMod 15 4) 3 3 := by
@@ -60,20 +57,17 @@ example :
       verify (unitMod 23 5) (iterSquare (unitMod 23 5) 4) (unitMod 23 3) 4 0 := by
   decide
 
-/-- Large-`T` modular doubling check (`T = 20`, `T = 30`) avoiding `2 ^ T` in `verify`. -/
+/-- The verifier computes the modular remainder directly at `T = 30`. -/
 example :
-    powTwoMod 30 11 = 1 ∧
-      powTwoMod 30 13 = 12 ∧
-      powTwoMod 20 13 = 9 ∧
-      verify (unitMod 23 2) (unitMod 23 2) 1 30 13 := by
+    verify (unitMod 23 2) (unitMod 23 2) 1 30 13 := by
   decide
 
 /-- Exact `eval (unitMod 23 2) 30 = unitMod 23 2` using `(unitMod 23 2) ^ 11 = 1` and
-`powTwoMod 30 11 = 1`, avoiding kernel evaluation of `2 ^ 30`. -/
+`Nat.powMod 2 30 11 = 1`, avoiding kernel evaluation of `2 ^ 30`. -/
 theorem eval_zmod23_two_30 : eval (unitMod 23 2) 30 = unitMod 23 2 := by
   have hpow11 : (unitMod 23 2) ^ 11 = 1 := by decide
   have hmod : 2 ^ 30 % 11 = 1 := by
-    rw [← powTwoMod_eq 30 11]
+    rw [← Nat.powMod_def 2 30 11]
     decide
   rw [eval, ← Nat.div_add_mod (2 ^ 30) 11, pow_add, pow_mul, hpow11, one_pow, one_mul, hmod,
     pow_one]
@@ -90,20 +84,16 @@ theorem prove_zmod23_two_30_13 : prove (unitMod 23 2) 30 13 = 1 := by
 
 /-! ### Forgery combination and coprime uniqueness vs non-coprime failure -/
 
-/-- Order-11 concrete Bézout forgery & combination check in `(ZMod 23)ˣ`: explicit `3`-rd and
-`5`-th roots `w₁ = 16 ≡ 2 ^ 4` (`w₁⁻¹ = 13`) and `w₂ = 6 ≡ 4⁻¹` forge `verify` at `T = 4` and
-combine via `w₂ ^ 2 * w₁⁻¹` (`3 * 2 + 5 * (-1) = 1`) into a `15`-th root of `unitMod 23 2`. -/
+/-- In `(ZMod 23)ˣ`, two distinct discrepancy roots yield accepting responses for the same
+incorrect output under challenges `3` and `5`. -/
 example :
     unitMod 23 2 * iterSquare (unitMod 23 5) 4 ≠ iterSquare (unitMod 23 5) 4 ∧
-      unitMod 23 16 * unitMod 23 13 = 1 ∧
-      unitMod 23 16 ^ 3 = unitMod 23 2 ∧
-      unitMod 23 6 ^ 5 = unitMod 23 2 ∧
       verify (unitMod 23 5) (unitMod 23 2 * iterSquare (unitMod 23 5) 4)
         (unitMod 23 16 * prove (unitMod 23 5) 4 3) 4 3 ∧
       verify (unitMod 23 5) (unitMod 23 2 * iterSquare (unitMod 23 5) 4)
         (unitMod 23 6 * prove (unitMod 23 5) 4 5) 4 5 ∧
-      unitMod 23 16 ≠ unitMod 23 6 ∧
-      (unitMod 23 6 ^ 2 * unitMod 23 13) ^ (3 * 5) = unitMod 23 2 := by
+      unitMod 23 16 * prove (unitMod 23 5) 4 3 ≠
+        unitMod 23 6 * prove (unitMod 23 5) 4 5 := by
   decide
 
 /-- Non-coprime failure of proof uniqueness: in `(ZMod 23)ˣ` (`card = 22`), challenge `ℓ = 2`

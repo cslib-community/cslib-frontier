@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import Init.Data.Nat.PowMod
 import Mathlib.GroupTheory.OrderOfElement
 
 /-!
@@ -20,13 +21,11 @@ import Mathlib.GroupTheory.OrderOfElement
 
 This module formalizes deterministic group-algebraic completeness, discrepancy-root extraction and
 combination, small-order forgery witnesses, and finite-challenge `PMF` acceptance bounds as
-intermediate steps toward Benjamin Wesolowski's verifiable delay function (VDF) proof protocol
-(*Efficient Verifiable Delay Functions*, EUROCRYPT 2019) over an arbitrary commutative group
-`[CommGroup G]`:
+intermediate steps toward Wesolowski's verifiable delay function (VDF) proof protocol over an
+arbitrary commutative group `[CommGroup G]`:
 
-* `powTwoMod T ℓ`: `T`-step modular doubling computing `2 ^ T % ℓ` without materializing `2 ^ T`.
 * `prove x T ℓ := x ^ (2 ^ T / ℓ)` and `verify x y π T ℓ := π ^ ℓ * x ^ (2 ^ T % ℓ) = y` (with a
-  computable `Decidable` instance backed by `powTwoMod`).
+  computable `Decidable` instance backed by `Nat.powMod`).
 * Completeness (`verify_prove`), exact discrepancy-root equivalence (`verify_iff`), coprime
   proof uniqueness in finite groups (`eq_prove_of_verify_of_coprime`), two-challenge Bézout root
   combination (`extractCombinedRoot_of_two_verifies`), small-order / order-2 (`-1`) subgroup forgery
@@ -39,7 +38,6 @@ underlying sequential squaring specification `x ^ (2 ^ T)` and `T`-step computat
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.WesolowskiVDF.powTwoMod`: `T`-step modular doubling modulo `ℓ`.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.prove`, `Cslib.Crypto.Protocols.WesolowskiVDF.verify`:
   prover output and verifier predicate (with computable `instDecidableVerify`).
 * `Cslib.Crypto.Protocols.WesolowskiVDF.probVerify`: random-challenge verifier over a nonempty
@@ -50,7 +48,6 @@ underlying sequential squaring specification `x ^ (2 ^ T)` and `T`-step computat
 Deterministic algebraic steps and finite-`PMF` acceptance bounds in a fixed commutative group `G`
 (without PPT efficiency bounds, interactive/Fiat–Shamir challenge hashing, or hardness assumptions):
 
-* `Cslib.Crypto.Protocols.WesolowskiVDF.powTwoMod_eq`: `powTwoMod T ℓ = 2 ^ T % ℓ`.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.verify_prove`: exact completeness of `prove` under
   `verify`.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.verify_iff`: `verify x y π T ℓ` holds if and only if
@@ -80,11 +77,14 @@ Deterministic algebraic steps and finite-`PMF` acceptance bounds in a fixed comm
   `(ℓ₁ * ℓ₂)`-th root in `G` for distinct `ℓ₁, ℓ₂ ∈ P`, which only applies to groups/discrepancies
   lacking combined roots (not to finite groups with `gcd(ℓ, |G|) = 1` where Adaptive Root hardness
   is required).
-* No section, figure, lemma, or theorem numbers of Wesolowski (EUROCRYPT 2019) are claimed here.
-
 ## References
 
-* B. Wesolowski, *Efficient Verifiable Delay Functions*, EUROCRYPT 2019.
+[Wesolowski2019], §4 (printed pp. 388–390), gives the public-coin proof exponent, the
+verification equation, and the discrepancy-root identity formalized by `prove`, `verify`, and
+`verify_iff`. The paper draws a prime challenge from an interval. Here the algebraic identities
+hold for any natural challenge, including zero. Remark 4 describes the order-two case. The
+two-challenge Bézout identity and the conditional counting bound for a supplied finite set are
+derived here from the discrepancy-root identity.
 -/
 
 public section
@@ -97,19 +97,6 @@ open scoped ENNReal
 
 section Core
 
-/-- `T`-step modular doubling modulo `ℓ`: computes `2 ^ T % ℓ` without materializing `2 ^ T`. -/
-@[expose] def powTwoMod : ℕ → ℕ → ℕ
-  | 0, ℓ => 1 % ℓ
-  | T + 1, ℓ => (2 * powTwoMod T ℓ) % ℓ
-
-/-- Modular doubling over `T` steps matches `2 ^ T % ℓ` for all `T` and `ℓ` (including `ℓ = 0`).
--/
-theorem powTwoMod_eq (T ℓ : ℕ) : powTwoMod T ℓ = 2 ^ T % ℓ := by
-  induction T with
-  | zero => simp [powTwoMod]
-  | succ T ih =>
-    rw [powTwoMod, ih, pow_succ', Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
-
 variable {G : Type*} [CommGroup G]
 
 /-- Wesolowski prover output `π = x ^ ⌊2 ^ T / ℓ⌋`. -/
@@ -120,11 +107,11 @@ variable {G : Type*} [CommGroup G]
 @[expose] def verify (x y π : G) (T ℓ : ℕ) : Prop :=
   π ^ ℓ * x ^ (2 ^ T % ℓ) = y
 
-/-- Computable `Decidable` instance for `verify`, implemented via `powTwoMod T ℓ` so `decide`
-avoids materializing `2 ^ T`. -/
+/-- Computable `Decidable` instance for `verify`. For positive `ℓ`, `Nat.powMod` computes the
+remainder without materializing `2 ^ T`. -/
 instance instDecidableVerify [DecidableEq G] (x y π : G) (T ℓ : ℕ) :
     Decidable (verify x y π T ℓ) :=
-  decidable_of_iff (π ^ ℓ * x ^ powTwoMod T ℓ = y) (by simp only [verify, powTwoMod_eq])
+  decidable_of_iff (π ^ ℓ * x ^ Nat.powMod 2 T ℓ = y) (by simp only [verify, Nat.powMod_def])
 
 /-- Honest completeness: `prove x T ℓ` always satisfies `verify x (eval x T) (prove x T ℓ) T ℓ`. -/
 theorem verify_prove (x : G) (T ℓ : ℕ) : verify x (eval x T) (prove x T ℓ) T ℓ := by
@@ -181,12 +168,13 @@ theorem extractCombinedRoot_of_two_verifies {x y π₁ π₂ : G} {T ℓ₁ ℓ�
 `π := u ^ Nat.gcdA ℓ d * prove x T ℓ` makes `verify x (u * eval x T) π T ℓ` hold. -/
 theorem forge_of_order_dvd {x u : G} {T ℓ d : ℕ} (hud : u ^ d = 1) (hcop : Nat.Coprime ℓ d) :
     verify x (u * eval x T) (u ^ Nat.gcdA ℓ d * prove x T ℓ) T ℓ := by
-  rw [verify_iff, mul_inv_cancel_right, mul_inv_cancel_right, ← zpow_natCast, ← zpow_mul,
-    mul_comm (Nat.gcdA ℓ d) (ℓ : ℤ)]
+  rw [verify_iff, mul_inv_cancel_right, mul_inv_cancel_right, ← zpow_natCast]
   have hbez : (ℓ : ℤ) * Nat.gcdA ℓ d + (d : ℤ) * Nat.gcdB ℓ d = 1 := by
     rw [← Nat.gcd_eq_gcd_ab, hcop.gcd_eq_one, Nat.cast_one]
-  have hsplit : (ℓ : ℤ) * Nat.gcdA ℓ d = 1 + (d : ℤ) * (-Nat.gcdB ℓ d) := by linarith
-  rw [hsplit, zpow_add, zpow_one, zpow_mul, zpow_natCast, hud, one_zpow, mul_one]
+  have heq : (1 : G) ^ (ℓ : ℤ) = u ^ (d : ℤ) := by
+    rw [one_zpow, zpow_natCast, hud]
+  simpa only [one_zpow, mul_one] using
+    (Commute.all (1 : G) u).zpow_mul_zpow_zpow_eq_right hbez heq
 
 /-- Forgery against order-2 discrepancy elements (`u ^ 2 = 1`, e.g. `u = -1` in `(ZMod N)ˣ`): for
 every odd challenge `ℓ`, `π := u * prove x T ℓ` is accepted for `y = u * eval x T`. -/
