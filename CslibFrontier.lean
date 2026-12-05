@@ -3022,6 +3022,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Correctness
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Basic
+public import CslibFrontier.Crypto.Computational.AuxiliaryInput.Concrete
 public import CslibFrontier.MachineLearning.UniformLearning.AC0
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
@@ -11975,6 +11976,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncat
 public import CslibFrontier.Foundations.Data.Option
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.StepDispatch
 public import CslibFrontier.Algorithms.PlantedClique.Encoding
+public import CslibFrontier.Crypto.Protocols.Quantum.Concrete
 public import CslibFrontier.Languages.Electrical.Port
 public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.WordRAM.ExactNotation
