@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
 public import CslibFrontier.Crypto.Computational.DamgardJurik
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.NumberTheory.Basic
 
 /-!
 # Concrete security reductions and attacks for Damgård–Jurik encryption
@@ -33,8 +35,8 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   (`djCpa_one_indistinguishableWithin_of_dcr_reduction_le`).
 * **Totient-trapdoor `s`-DCR break**: given a trapdoor `d k` satisfying `n.totient ∣ d` and
   `Nat.Coprime d n`, `totientSDcrDistinguisher` achieves concrete distinguishing advantage at least
-  `1 - (n k ^ s k : ℝ≥0)⁻¹` (`one_sub_inv_le_advantage_sDcr_totient`), showing that `s`-DCR cannot
-  be proved unconditionally without hiding the totient.
+  `(1 : ℝ≥0) - (n k ^ s k : ℝ≥0)⁻¹` (`one_sub_inv_le_advantage_sDcr_totient`), showing that `s`-DCR
+  cannot be proved unconditionally without hiding the totient.
 * **1-query IND-CCA2 (post-challenge decryption query) malleability break**:
   `djMalleabilityAdversary` multiplies the challenge by `enc 1 1` and queries the decryption
   oracle once (`DjCcaQueryWithin`), breaking `djCcaGame` with exact advantage `1`
@@ -46,7 +48,10 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   `Within` / `SrcWithin` resource predicates and explicit admissibility transport `hwithin`; they
   do not prove uniform machine-time bounds or `IsPPT` certificates (`#5285`, `#11120`).
 * Moduli `(n k, s k, d k)` are deterministic parameter sequences indexed by the security parameter
-  `k : ℕ`, matching the fixed-modulus interface of `DamgardJurik.lean`.
+  `k : ℕ`, matching the fixed-modulus interface of `DamgardJurik.lean`. Because parameters are
+  deterministic, any `SrcWithin` admitting per-`k` hardcoded totient distinguishers forces
+  `ε ≥ 1 - (n k ^ s k)⁻¹ ≥ 1/2` (giving `2 * ε ≥ 1`) whenever `n k ^ s k ≥ 2`, so non-trivial
+  `< 1` bounds require either excluding such non-uniform advice or sampling moduli dynamically.
 
 ## Main definitions
 
@@ -73,14 +78,12 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   `djCpaToSDcr` is independent of the challenge bit.
 * `Cslib.Crypto.DamgardJurik.djCpa_indistinguishableWithin_of_reduction_le`: conditional concrete
   reduction step helper from `s`-DCR to Damgård–Jurik IND-CPA.
-* `Cslib.Crypto.DamgardJurik.eval_sDcrRealGame_one`,
-  `Cslib.Crypto.DamgardJurik.eval_sDcrRandomGame_one`: `s = 1` equality with
-  `dcrRealExperiment` and `dcrRandomExperiment`.
 * `Cslib.Crypto.DamgardJurik.djCpa_one_indistinguishableWithin_of_dcr_reduction_le`: conditional
   concrete reduction step helper for `s = 1` from `dcrRealExperiment`/`dcrRandomExperiment`.
 * `Cslib.Crypto.DamgardJurik.one_sub_inv_le_advantage_sDcr_totient`: concrete
-  `1 - (n k ^ s k : ℝ≥0)⁻¹` `s`-DCR advantage lower bound for `totientSDcrDistinguisher`.
-* `Cslib.Crypto.DamgardJurik.djMalleabilityAdversary_guess_isQueryBounded`: `1`-query bound for
+  `(1 : ℝ≥0) - (n k ^ s k : ℝ≥0)⁻¹` `s`-DCR advantage lower bound for `totientSDcrDistinguisher`.
+* `Cslib.Crypto.DamgardJurik.djMalleabilityAdversary_guess_isQueryBounded`,
+  `Cslib.Crypto.DamgardJurik.djMalleabilityAdversary_isQueryBounded`: `1`-query bounds for
   `djMalleabilityAdversary`.
 * `Cslib.Crypto.DamgardJurik.advantage_djCca_malleability_eq_one`,
   `Cslib.Crypto.DamgardJurik.not_djCca_indistinguishableWithin`: unconditional `1`-query IND-CCA2
@@ -92,7 +95,7 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   Probabilistic Public-Key System*, PKC 2001.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.DamgardJurik
 
@@ -120,7 +123,7 @@ structure DjCpaAdversary (n s : ℕ → ℕ) (State : Type) : Type where
   guess : (k : ℕ) → State → ZMod (n k ^ (s k + 1)) → ProbComp Bool
 
 /-- Probabilistic Damgård–Jurik encryption drawing uniform randomness in `(ZMod (n ^ (s + 1)))ˣ`. -/
-noncomputable def djEncProb (n s : ℕ) [NeZero n] (m : ZMod (n ^ s)) :
+@[expose] noncomputable def djEncProb (n s : ℕ) [NeZero n] (m : ZMod (n ^ s)) :
     ProbComp (ZMod (n ^ (s + 1))) :=
   haveI : NeZero (n ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne n)⟩
   do
@@ -128,7 +131,7 @@ noncomputable def djEncProb (n s : ℕ) [NeZero n] (m : ZMod (n ^ s)) :
     return enc m r
 
 /-- Concrete Damgård–Jurik IND-CPA game with fixed challenge bit `b : Bool`. -/
-noncomputable def djCpaGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
+@[expose] noncomputable def djCpaGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
     (b : Bool) (adv : DjCpaAdversary n s State) (k : ℕ) : Game :=
   ProbComp.eval do
     let choice ← adv.choose k
@@ -137,7 +140,7 @@ noncomputable def djCpaGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : T
 
 /-- Generalized `s`-DCR real game at parameter `k`: gives the distinguisher `r ^ (n k ^ s k)` for a
 uniform `r : (ZMod (n k ^ (s k + 1)))ˣ`. -/
-noncomputable def sDcrRealGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
+@[expose] noncomputable def sDcrRealGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
     (dist : (k : ℕ) → (ZMod (n k ^ (s k + 1)))ˣ → ProbComp Bool) (k : ℕ) : Game :=
   haveI : NeZero (n k ^ (s k + 1)) := ⟨pow_ne_zero _ (NeZero.ne (n k))⟩
   ProbComp.eval do
@@ -146,7 +149,7 @@ noncomputable def sDcrRealGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
 
 /-- Generalized `s`-DCR random game at parameter `k`: gives the distinguisher a uniform unit
 `y : (ZMod (n k ^ (s k + 1)))ˣ`. -/
-noncomputable def sDcrRandomGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
+@[expose] noncomputable def sDcrRandomGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
     (dist : (k : ℕ) → (ZMod (n k ^ (s k + 1)))ˣ → ProbComp Bool) (k : ℕ) : Game :=
   haveI : NeZero (n k ^ (s k + 1)) := ⟨pow_ne_zero _ (NeZero.ne (n k))⟩
   ProbComp.eval do
@@ -155,7 +158,7 @@ noncomputable def sDcrRandomGame (n s : ℕ → ℕ) [∀ k, NeZero (n k)]
 
 /-- Reduction mapping a Damgård–Jurik IND-CPA adversary `adv` and challenge bit `b` to an
 `s`-DCR distinguisher modulo `n k ^ (s k + 1)`. -/
-noncomputable def djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
+@[expose] noncomputable def djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
     (b : Bool) (adv : DjCpaAdversary n s State) (k : ℕ)
     (y : (ZMod (n k ^ (s k + 1)))ˣ) : ProbComp Bool := do
   let choice ← adv.choose k
@@ -205,10 +208,10 @@ theorem eval_sDcrRandomGame_djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)
       with u
   rw [uniform_eq false, uniform_eq true]
 
-/-- Conditional concrete reduction step helper (see `#5285`, `#11120`): transfers concrete
-`s`-DCR `Game.IndistinguishableWithin` security to Damgård–Jurik IND-CPA with factor `2` loss over
-caller-supplied predicates `Within` and `SrcWithin`. Does not construct uniform machine-time bounds
-or `IsPPT` certificates for `djCpaToSDcr`. -/
+/-- Conditional concrete reduction step helper (and not the cited IND-CPA theorem; see
+`#5285`, `#11120`): transfers concrete `s`-DCR `Game.IndistinguishableWithin` security to
+Damgård–Jurik IND-CPA with factor `2` loss over caller-supplied predicates `Within` and `SrcWithin`.
+Does not construct uniform machine-time bounds or `IsPPT` certificates for `djCpaToSDcr`. -/
 theorem djCpa_indistinguishableWithin_of_reduction_le
     {State : Type} {Resource SrcResource : Type*} {n s : ℕ → ℕ} [∀ k, NeZero (n k)]
     {Within : ℕ → Resource → DjCpaAdversary n s State → Prop}
@@ -239,7 +242,7 @@ theorem djCpa_indistinguishableWithin_of_reduction_le
 
 /-- At `s = fun _ => 1`, `sDcrRealGame` evaluates `dcrRealExperiment` from
 `CompositeResiduosity.Finite`. -/
-theorem eval_sDcrRealGame_one (n : ℕ → ℕ) [∀ k, NeZero (n k)]
+@[simp] theorem eval_sDcrRealGame_one (n : ℕ → ℕ) [∀ k, NeZero (n k)]
     (dist : (k : ℕ) → (ZMod (n k ^ (1 + 1)))ˣ → ProbComp Bool) (k : ℕ) :
     sDcrRealGame n (fun _ => 1) dist k =
       ProbComp.eval (dcrRealExperiment (n k) (dist k)) := by
@@ -248,16 +251,16 @@ theorem eval_sDcrRealGame_one (n : ℕ → ℕ) [∀ k, NeZero (n k)]
 
 /-- At `s = fun _ => 1`, `sDcrRandomGame` evaluates `dcrRandomExperiment` from
 `CompositeResiduosity.Finite`. -/
-theorem eval_sDcrRandomGame_one (n : ℕ → ℕ) [∀ k, NeZero (n k)]
+@[simp] theorem eval_sDcrRandomGame_one (n : ℕ → ℕ) [∀ k, NeZero (n k)]
     (dist : (k : ℕ) → (ZMod (n k ^ (1 + 1)))ˣ → ProbComp Bool) (k : ℕ) :
     sDcrRandomGame n (fun _ => 1) dist k =
       ProbComp.eval (dcrRandomExperiment (n k) (dist k)) := by
   have : NeZero (n k ^ 2) := ⟨pow_ne_zero _ (NeZero.ne (n k))⟩
   simp only [sDcrRandomGame, dcrRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
 
-/-- Conditional concrete reduction step helper (see `#5285`, `#11120`): specializes
-`djCpa_indistinguishableWithin_of_reduction_le` to `s = 1` against `dcrRealExperiment` and
-`dcrRandomExperiment` from `CompositeResiduosity.Finite`. -/
+/-- Conditional concrete reduction step helper (and not the cited IND-CPA theorem; see
+`#5285`, `#11120`): specializes `djCpa_indistinguishableWithin_of_reduction_le` to `s = 1` against
+`dcrRealExperiment` and `dcrRandomExperiment` from `CompositeResiduosity.Finite`. -/
 theorem djCpa_one_indistinguishableWithin_of_dcr_reduction_le
     {State : Type} {Resource SrcResource : Type*} {n : ℕ → ℕ} [∀ k, NeZero (n k)]
     {Within : ℕ → Resource → DjCpaAdversary n (fun _ => 1) State → Prop}
@@ -296,33 +299,49 @@ private theorem totient_pow_resid_eq_one {n s d : ℕ} [NeZero n] (hd : n.totien
   simp only [Units.val_pow_eq_pow_val, Units.val_one]
   rw [pow_mul, pow_pow_totient_eq_one n r, one_pow]
 
-private theorem card_pow_eq_one_mul_le {n s d : ℕ} [NeZero n] (hn : 1 < n) (hs : s < n.minFac)
-    (hdn : d.Coprime n) :
+private theorem totient_pow_succ (n s : ℕ) : (n ^ (s + 1)).totient = n ^ s * n.totient := by
+  induction s with
+  | zero => simp
+  | succ k ih =>
+    rw [pow_succ' n (k + 1), Nat.totient_mul_of_dvd (dvd_pow_self n k.succ_ne_zero), ih,
+      ← mul_assoc, ← pow_succ' n k]
+
+private theorem card_pow_eq_one_mul_le {n s d : ℕ} [NeZero n] (hdn : d.Coprime n) :
     n ^ s * Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 } ≤
       Fintype.card (ZMod (n ^ (s + 1)))ˣ := by
-  have : NeZero (n ^ s) := ⟨pow_ne_zero _ (NeZero.ne n)⟩
   have : NeZero (n ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne n)⟩
-  let f : Multiplicative (ZMod (n ^ s)) × { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 } →
-      (ZMod (n ^ (s + 1)))ˣ :=
-    fun ⟨a, ⟨y, _⟩⟩ => oneAddPowHom n s a * y
-  have hf : Function.Injective f := by
-    rintro ⟨a₁, ⟨y₁, hy₁⟩⟩ ⟨a₂, ⟨y₂, hy₂⟩⟩ heq
-    have hpow : (oneAddPowHom n s a₁ * y₁) ^ d = (oneAddPowHom n s a₂ * y₂) ^ d :=
-      congrArg (· ^ d) heq
-    rw [mul_pow, mul_pow, hy₁, hy₂, mul_one, mul_one, ← map_pow, ← map_pow] at hpow
-    have ha_pow : a₁ ^ d = a₂ ^ d := oneAddPowHom_injective hn hs hpow
-    have hmul : (d : ZMod (n ^ s)) * Multiplicative.toAdd a₁ =
-        (d : ZMod (n ^ s)) * Multiplicative.toAdd a₂ := by
-      have hadd := congrArg Multiplicative.toAdd ha_pow
-      simpa only [toAdd_pow, nsmul_eq_mul] using hadd
-    have hu : IsUnit (d : ZMod (n ^ s)) :=
-      (ZMod.isUnit_iff_coprime d (n ^ s)).mpr (hdn.pow_right s)
-    have ha : a₁ = a₂ := Equiv.injective Multiplicative.toAdd (hu.mul_left_cancel hmul)
-    subst ha
-    exact congrArg (a₁, ·) (Subtype.ext (mul_left_cancel heq))
-  have hcard := Fintype.card_le_of_injective f hf
-  rw [Fintype.card_prod, Fintype.card_congr Multiplicative.toAdd, ZMod.card] at hcard
-  exact hcard
+  let φ : (ZMod (n ^ (s + 1)))ˣ →* (ZMod n)ˣ := ZMod.unitsMap (dvd_pow_self n s.succ_ne_zero)
+  have hinj : Function.Injective fun y : { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 } => φ y.val := by
+    rintro ⟨y₁, hy₁⟩ ⟨y₂, hy₂⟩ heq
+    let u : (ZMod (n ^ (s + 1)))ˣ := y₁ * y₂⁻¹
+    have hmap : φ u = 1 := by simp only [u, map_mul, map_inv, heq, mul_inv_cancel]
+    have hcast : ZMod.castHom (dvd_pow_self n s.succ_ne_zero) (ZMod n)
+        (u : ZMod (n ^ (s + 1))) = 1 := by
+      have hval := congrArg Units.val hmap
+      rwa [ZMod.unitsMap_val, Units.val_one, ← ZMod.castHom_apply] at hval
+    have hz : ZMod.castHom (dvd_pow_self n s.succ_ne_zero) (ZMod n)
+        ((u : ZMod (n ^ (s + 1))) - 1) = 0 := by
+      rw [map_sub, map_one, hcast, sub_self]
+    rw [← ZMod.natCast_zmod_val ((u : ZMod (n ^ (s + 1))) - 1),
+      map_natCast, ZMod.natCast_eq_zero_iff] at hz
+    obtain ⟨t, ht⟩ := hz
+    have hdvd : (n : ZMod (n ^ (s + 1))) ∣ ((u : ZMod (n ^ (s + 1))) - 1) := by
+      rw [← ZMod.natCast_zmod_val ((u : ZMod (n ^ (s + 1))) - 1), ht, Nat.cast_mul]
+      exact dvd_mul_right _ _
+    have hpow_ns : u ^ n ^ s = 1 := Units.ext <| by
+      simpa only [Units.val_pow_eq_pow_val, Units.val_one, one_pow, ← Nat.cast_pow,
+        ZMod.natCast_self, zero_dvd_iff, sub_eq_zero] using dvd_sub_pow_of_dvd_sub hdvd s
+    have hpow_d : u ^ d = 1 := by simp only [u, mul_pow, inv_pow, hy₁, hy₂, inv_one, mul_one]
+    have hgcd : orderOf u ∣ d.gcd (n ^ s) :=
+      Nat.dvd_gcd (orderOf_dvd_of_pow_eq_one hpow_d) (orderOf_dvd_of_pow_eq_one hpow_ns)
+    rw [(hdn.pow_right s).gcd_eq_one] at hgcd
+    exact Subtype.ext (mul_inv_eq_one.mp (orderOf_eq_one_iff.mp (Nat.dvd_one.mp hgcd)))
+  have hcard : Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 } ≤ n.totient :=
+    (Fintype.card_le_of_injective _ hinj).trans_eq (ZMod.card_units_eq_totient n)
+  calc n ^ s * Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 }
+      ≤ n ^ s * n.totient := Nat.mul_le_mul_left _ hcard
+    _ = (n ^ (s + 1)).totient := (totient_pow_succ n s).symm
+    _ = Fintype.card (ZMod (n ^ (s + 1)))ˣ := (ZMod.card_units_eq_totient _).symm
 
 private theorem sDcrRealGame_totient_eq_pure_true (n s d : ℕ → ℕ) [∀ k, NeZero (n k)] {k : ℕ}
     (hd : (n k).totient ∣ d k) :
@@ -337,11 +356,10 @@ private theorem sDcrRealGame_totient_eq_pure_true (n s d : ℕ → ℕ) [∀ k, 
   simp only [sDcrRealGame, ProbComp.eval_bind, ProbComp.eval_uniform, hconst, PMF.bind_const]
 
 /-- **Unconditional totient-trapdoor `s`-DCR attack:** if `d k` is a multiple of `(n k).totient`
-coprime to `n k` with `1 < n k` and `s k < (n k).minFac`, then `totientSDcrDistinguisher` achieves
-`s`-DCR distinguishing advantage at least `1 - (n k ^ s k : ℝ≥0)⁻¹`. -/
+coprime to `n k`, then `totientSDcrDistinguisher` achieves `s`-DCR distinguishing advantage at
+least `(1 : ℝ≥0) - (n k ^ s k : ℝ≥0)⁻¹`. -/
 theorem one_sub_inv_le_advantage_sDcr_totient (n s d : ℕ → ℕ) [∀ k, NeZero (n k)] {k : ℕ}
-    (hn : 1 < n k) (hs : s k < (n k).minFac) (hd : (n k).totient ∣ d k)
-    (hdn : (d k).Coprime (n k)) :
+    (hd : (n k).totient ∣ d k) (hdn : (d k).Coprime (n k)) :
     (1 : ℝ≥0) - (n k ^ s k : ℝ≥0)⁻¹ ≤
       Game.advantage (sDcrRealGame n s (totientSDcrDistinguisher n s d) k)
         (sDcrRandomGame n s (totientSDcrDistinguisher n s d) k) := by
@@ -349,24 +367,24 @@ theorem one_sub_inv_le_advantage_sDcr_totient (n s d : ℕ → ℕ) [∀ k, NeZe
   rw [sDcrRealGame_totient_eq_pure_true n s d hd, Game.advantage_pure_true_left,
     Game.failProbability_eq]
   refine tsub_le_tsub_left ?_ 1
-  have hsucc : (Game.succProbability
-      (sDcrRandomGame n s (totientSDcrDistinguisher n s d) k) : ℝ) =
-      (Fintype.card { y : (ZMod (n k ^ (s k + 1)))ˣ // y ^ d k = 1 } : ℝ) /
-        (Fintype.card (ZMod (n k ^ (s k + 1)))ˣ : ℝ) := by
-    simp only [Game.coe_succProbability, sDcrRandomGame, totientSDcrDistinguisher,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply,
-      PMF.uniformOfFintype_apply, PMF.pure_apply]
-    rw [tsum_fintype, ← Finset.mul_sum]
-    simp only [eq_comm (a := true), decide_eq_true_eq, Finset.sum_boole, Fintype.card_subtype,
-      ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_mul_eq_div]
-  rw [← NNReal.coe_le_coe, hsucc, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_natCast,
-    inv_eq_one_div]
-  have hcard_pos : (0 : ℝ) < (Fintype.card (ZMod (n k ^ (s k + 1)))ˣ : ℝ) := by
-    exact_mod_cast Fintype.card_pos (α := (ZMod (n k ^ (s k + 1)))ˣ)
-  have hns_pos : (0 : ℝ) < (n k ^ s k : ℝ) := by
-    exact_mod_cast Nat.pos_of_ne_zero (pow_ne_zero (s k) (NeZero.ne (n k)))
-  rw [div_le_div_iff₀ hcard_pos hns_pos, one_mul]
-  exact_mod_cast (mul_comm _ _).trans_le (card_pow_eq_one_mul_le hn hs hdn)
+  have hns_pos : 0 < n k ^ s k := Nat.pos_of_ne_zero (pow_ne_zero (s k) (NeZero.ne (n k)))
+  have hle :
+      n k ^ s k * (Finset.univ.filter
+        (fun y : (ZMod (n k ^ (s k + 1)))ˣ => y ^ d k = 1)).card ≤
+        1 * Fintype.card (ZMod (n k ^ (s k + 1)))ˣ := by
+    rw [← Fintype.card_subtype, one_mul]
+    exact card_pow_eq_one_mul_le hdn
+  have houter :
+      sDcrRandomGame n s (totientSDcrDistinguisher n s d) k true ≤
+        (((n k ^ s k : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    rw [sDcrRandomGame]
+    simp only [totientSDcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure]
+    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hns_pos hle).trans_eq ?_
+    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (n k ^ s k), Nat.cast_pow,
+      ← ENNReal.coe_inv (pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne (n k))))]
+  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -385,7 +403,7 @@ structure DjCcaAdversary (n s : ℕ → ℕ) (State : Type) : Type where
 
 /-- Query budget predicate for Damgård–Jurik IND-CCA2 adversaries: at parameter `k`, both stages
 make at most `q` decryption oracle queries on every execution path. -/
-def DjCcaQueryWithin (n s : ℕ → ℕ) {State : Type} (k q : ℕ)
+@[expose] def DjCcaQueryWithin (n s : ℕ → ℕ) {State : Type} (k q : ℕ)
     (adv : DjCcaAdversary n s State) : Prop :=
   (adv.choose k).IsQueryBounded q ∧ ∀ st c, (adv.guess k st c).IsQueryBounded q
 
@@ -420,6 +438,12 @@ theorem djMalleabilityAdversary_guess_isQueryBounded (n s : ℕ → ℕ) {k q : 
     (st : Unit) (c : ZMod (n k ^ (s k + 1))) :
     ((djMalleabilityAdversary n s).guess k st c).IsQueryBounded q :=
   ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono hq
+
+/-- `djMalleabilityAdversary` satisfies `DjCcaQueryWithin n s k q` for every `1 ≤ q`. -/
+theorem djMalleabilityAdversary_isQueryBounded (n s : ℕ → ℕ) {k q : ℕ} (hq : 1 ≤ q) :
+    DjCcaQueryWithin n s k q (djMalleabilityAdversary n s) :=
+  ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le q),
+    djMalleabilityAdversary_guess_isQueryBounded n s hq⟩
 
 private theorem mul_enc_one_ne_self {n s : ℕ} [NeZero n] (hn : 1 < n) (hsPos : 0 < s)
     (m : ZMod (n ^ s)) (r : (ZMod (n ^ (s + 1)))ˣ) :
@@ -500,10 +524,8 @@ theorem not_djCca_indistinguishableWithin (n s d : ℕ → ℕ) [∀ k, NeZero (
       (djCcaGame n s d true (State := Unit))
       (DjCcaQueryWithin n s) ε := by
   intro hsec
-  have hw : DjCcaQueryWithin n s k q (djMalleabilityAdversary n s) :=
-    ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le q),
-      djMalleabilityAdversary_guess_isQueryBounded n s hq⟩
-  have hle := hsec k q (djMalleabilityAdversary n s) hw
+  have hle := hsec k q (djMalleabilityAdversary n s)
+    (djMalleabilityAdversary_isQueryBounded n s hq)
   rw [advantage_djCca_malleability_eq_one n s d hn hsPos hs hd hdn] at hle
   exact absurd hle (not_le_of_gt hε)
 

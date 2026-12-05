@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -29,7 +30,7 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   `{Resource, Within}`).
 * **Full-totient `σ`-residuosity cofactor attack**: given `totientVal (p κ) (q κ)`,
   `cofactorDistinguisher` tests `y ^ (φ / σ) = 1` and achieves concrete `σ`-residuosity
-  distinguishing advantage at least `1 - (msgModulus (s κ) : ℝ≥0)⁻¹`
+  distinguishing advantage at least `(1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹`
   (`one_sub_inv_le_advantage_nsSigmaRes_cofactor`).
 * **`1`-query IND-CCA2 (post-challenge decryption query) malleability attack**:
   `nsMalleabilityAdversary` multiplies the challenge ciphertext by `g κ` and queries the decryption
@@ -42,7 +43,11 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
   `Within` / `SrcWithin` resource predicates and explicit admissibility transport `hwithin`; it
   does not prove uniform machine-time bounds or `IsPPT` certificates (`#5285`, `#11120`).
 * Moduli and public keys `(p κ, q κ, s κ, g κ)` are deterministic parameter sequences indexed by
-  the security parameter `κ : ℕ`, matching `NaccacheStern.lean`.
+  the security parameter `κ : ℕ`, matching `NaccacheStern.lean`. Because parameters are
+  deterministic, any `SrcWithin` admitting per-`κ` hardcoded cofactor distinguishers forces
+  `ε ≥ 1 - (msgModulus (s κ))⁻¹ ≥ 1/2` (giving `2 * ε ≥ 1`) whenever `msgModulus (s κ) ≥ 2`, so
+  non-trivial `< 1` bounds require either excluding such non-uniform advice or sampling moduli
+  dynamically.
 
 ## Main definitions
 
@@ -70,8 +75,9 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
 * `Cslib.Crypto.NaccacheStern.nsCpa_indistinguishableWithin_of_reduction_le`: conditional
   concrete reduction step helper from `σ`-residuosity to Naccache–Stern IND-CPA.
 * `Cslib.Crypto.NaccacheStern.one_sub_inv_le_advantage_nsSigmaRes_cofactor`: concrete
-  `1 - (msgModulus (s κ) : ℝ≥0)⁻¹` advantage lower bound for `cofactorDistinguisher`.
-* `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_guess_isQueryBounded`: `1`-query bound for
+  `(1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹` advantage lower bound for `cofactorDistinguisher`.
+* `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_guess_isQueryBounded`,
+  `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_isQueryBounded`: `1`-query bounds for
   `nsMalleabilityAdversary`.
 * `Cslib.Crypto.NaccacheStern.advantage_nsCca_malleability_eq_one`,
   `Cslib.Crypto.NaccacheStern.not_nsCca_indistinguishableWithin`: unconditional `1`-query IND-CCA2
@@ -82,7 +88,7 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
 * D. Naccache and J. Stern, *A New Public Key Cryptosystem Based on Higher Residues*, CCS 1998.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.NaccacheStern
 
@@ -111,7 +117,7 @@ structure NsCpaAdversary (p q : ℕ → ℕ) (State : Type) : Type where
 
 /-- Concrete Naccache–Stern IND-CPA game with fixed challenge bit `b : Bool`, returning `false`
 when either chosen message is `≥ msgModulus (s κ)`. -/
-noncomputable def nsCpaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
+@[expose] noncomputable def nsCpaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
     (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) [∀ κ, NeZero (p κ * q κ)] {State : Type}
     (b : Bool) (adv : NsCpaAdversary p q State) (κ : ℕ) : Game :=
   ProbComp.eval do
@@ -124,7 +130,7 @@ noncomputable def nsCpaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : �
 
 /-- Higher `σ`-residuosity real game at parameter `κ`: gives the distinguisher
 `r ^ msgModulus (s κ)` for a uniform `r : (ZMod (p κ * q κ))ˣ`. -/
-noncomputable def nsSigmaResRealGame (p q : ℕ → ℕ) {len : ℕ → ℕ}
+@[expose] noncomputable def nsSigmaResRealGame (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) [∀ κ, NeZero (p κ * q κ)]
     (dist : (κ : ℕ) → (ZMod (p κ * q κ))ˣ → ProbComp Bool) (κ : ℕ) : Game :=
   ProbComp.eval do
@@ -133,7 +139,7 @@ noncomputable def nsSigmaResRealGame (p q : ℕ → ℕ) {len : ℕ → ℕ}
 
 /-- Higher `σ`-residuosity random game at parameter `κ`: gives the distinguisher a uniform unit
 `y : (ZMod (p κ * q κ))ˣ`. -/
-noncomputable def nsSigmaResRandomGame (p q : ℕ → ℕ) [∀ κ, NeZero (p κ * q κ)]
+@[expose] noncomputable def nsSigmaResRandomGame (p q : ℕ → ℕ) [∀ κ, NeZero (p κ * q κ)]
     (dist : (κ : ℕ) → (ZMod (p κ * q κ))ˣ → ProbComp Bool) (κ : ℕ) : Game :=
   ProbComp.eval do
     let y ← ProbComp.uniform (ZMod (p κ * q κ))ˣ
@@ -141,9 +147,10 @@ noncomputable def nsSigmaResRandomGame (p q : ℕ → ℕ) [∀ κ, NeZero (p κ
 
 /-- Reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge bit `b` to a
 `σ`-residuosity distinguisher modulo `p κ * q κ`. -/
-noncomputable def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
-    (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {State : Type} (b : Bool)
-    (adv : NsCpaAdversary p q State) (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) : ProbComp Bool := do
+@[expose] noncomputable def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
+    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {State : Type}
+    (b : Bool) (adv : NsCpaAdversary p q State) (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) :
+    ProbComp Bool := do
   let choice ← adv.choose κ
   if choice.msg₀ < msgModulus (s κ) && choice.msg₁ < msgModulus (s κ) then
     adv.guess κ choice.state (g κ ^ (bif b then choice.msg₁ else choice.msg₀) * y)
@@ -190,10 +197,11 @@ theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes_eq (p q : ℕ → ℕ) {len : 
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
   rw [uniform_eq false, uniform_eq true]
 
-/-- Conditional concrete reduction step helper (see `#5285`, `#11120`): transfers concrete
-`σ`-residuosity `Game.IndistinguishableWithin` security to Naccache–Stern IND-CPA with factor `2`
-loss over caller-supplied resource predicates `Within` and `SrcWithin`. Does not construct uniform
-machine-time bounds or `IsPPT` certificates for `nsCpaToSigmaRes`. -/
+/-- Conditional concrete reduction step helper (and not the cited IND-CPA theorem; see
+`#5285`, `#11120`): transfers concrete `σ`-residuosity `Game.IndistinguishableWithin` security to
+Naccache–Stern IND-CPA with factor `2` loss over caller-supplied resource predicates `Within` and
+`SrcWithin`. Does not construct uniform machine-time bounds or `IsPPT` certificates for
+`nsCpaToSigmaRes`. -/
 theorem nsCpa_indistinguishableWithin_of_reduction_le
     {State : Type} {Resource SrcResource : Type*} {p q : ℕ → ℕ} {len : ℕ → ℕ}
     {s : (κ : ℕ) → Fin (len κ) → ℕ} {g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ}
@@ -232,14 +240,6 @@ def cofactorDistinguisher (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ
     (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) : ProbComp Bool :=
   pure (decide (y ^ (totientVal (p κ) (q κ) / msgModulus (s κ)) = 1))
 
-private theorem msgModulus_pos_of_valid {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
-    (hkey : ValidKey p q k s g) : 0 < msgModulus s := by
-  unfold msgModulus
-  refine List.prod_pos fun m hm => ?_
-  simp only [List.mem_map] at hm
-  obtain ⟨i, _, rfl⟩ := hm
-  exact (hkey.s_prime i).pos
-
 private theorem card_pow_cofactor_eq_one_mul_le {p q k : ℕ} {s : Fin k → ℕ}
     {g : (ZMod (p * q))ˣ} (hkey : ValidKey p q k s g) :
     let _ : NeZero (p * q) := ⟨Nat.mul_ne_zero hkey.p_prime.ne_zero hkey.q_prime.ne_zero⟩
@@ -260,37 +260,19 @@ private theorem card_pow_cofactor_eq_one_mul_le {p q k : ℕ} {s : Fin k → ℕ
         _ = (g ^ (i₂ : ℕ) * y₂) ^ cof := congrArg (· ^ cof) heq
         _ = (g ^ cof) ^ (i₂ : ℕ) := by
               rw [mul_pow, hy₂, mul_one, ← pow_mul, mul_comm _ cof, pow_mul]
-    have hi_of : ∀ a b : Fin (msgModulus s), (a : ℕ) ≤ (b : ℕ) →
-        (g ^ cof) ^ (a : ℕ) = (g ^ cof) ^ (b : ℕ) → a = b := by
-      intro a b hle hab
-      have hsub : (g ^ cof) ^ ((b : ℕ) - (a : ℕ)) = 1 := by
-        have hadd : (g ^ cof) ^ (a : ℕ) * (g ^ cof) ^ ((b : ℕ) - (a : ℕ)) =
-            (g ^ cof) ^ (a : ℕ) * 1 := by
-          rw [← pow_add, Nat.add_sub_cancel' hle, mul_one, hab]
-        exact mul_left_cancel hadd
-      have hdvd : msgModulus s ∣ (b : ℕ) - (a : ℕ) :=
-        Nat.dvd_trans (dvd_of_eq hkey.orderOf_gen_pow_cofactor.symm)
-          (orderOf_dvd_of_pow_eq_one hsub)
-      have hzero : (b : ℕ) - (a : ℕ) = 0 := by
-        by_contra hne
-        have hle_msg := Nat.le_of_dvd (Nat.pos_of_ne_zero hne) hdvd
-        exact absurd hle_msg (not_le_of_gt (lt_of_le_of_lt (Nat.sub_le _ _) b.isLt))
-      exact Fin.ext (by omega)
-    have hi : i₁ = i₂ := by
-      rcases le_total (i₁ : ℕ) (i₂ : ℕ) with hle | hle
-      · exact hi_of i₁ i₂ hle hpow
-      · exact (hi_of i₂ i₁ hle hpow.symm).symm
+    have hi : i₁ = i₂ := Fin.ext (pow_injOn_Iio_orderOf
+      (hkey.orderOf_gen_pow_cofactor.symm ▸ i₁.isLt)
+      (hkey.orderOf_gen_pow_cofactor.symm ▸ i₂.isLt) hpow)
     subst hi
     exact congrArg (fun x => (i₁, x)) (Subtype.ext (mul_left_cancel heq))
   have hcard := Fintype.card_le_of_injective f hf
   simpa only [Fintype.card_prod, Fintype.card_fin] using hcard
 
 /-- **Unconditional `σ`-residuosity cofactor attack:** under `ValidKey`, `cofactorDistinguisher`
-achieves distinguishing advantage at least `1 - (msgModulus (s κ) : ℝ≥0)⁻¹`. -/
+achieves distinguishing advantage at least `(1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹`. -/
 theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : ℕ → ℕ}
-    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
-    [∀ κ, NeZero (p κ * q κ)] {κ : ℕ}
-    (hkey : ValidKey (p κ) (q κ) (len κ) (s κ) (g κ)) :
+    (s : (κ : ℕ) → Fin (len κ) → ℕ) [∀ κ, NeZero (p κ * q κ)] {κ : ℕ}
+    {g : (ZMod (p κ * q κ))ˣ} (hkey : ValidKey (p κ) (q κ) (len κ) (s κ) g) :
     (1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹ ≤
       Game.advantage (nsSigmaResRealGame p q s (cofactorDistinguisher p q s) κ)
         (nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ) := by
@@ -307,24 +289,25 @@ theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : 
       PMF.bind_const]
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
   refine tsub_le_tsub_left ?_ 1
-  have hsucc : (Game.succProbability
-      (nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ) : ℝ) =
-      (Fintype.card { y : (ZMod (p κ * q κ))ˣ //
-          y ^ (totientVal (p κ) (q κ) / msgModulus (s κ)) = 1 } : ℝ) /
-        (Fintype.card (ZMod (p κ * q κ))ˣ : ℝ) := by
-    simp only [Game.coe_succProbability, nsSigmaResRandomGame, cofactorDistinguisher,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply,
-      PMF.uniformOfFintype_apply, PMF.pure_apply]
-    rw [tsum_fintype, ← Finset.mul_sum]
-    simp only [eq_comm (a := true), decide_eq_true_eq, Finset.sum_boole, Fintype.card_subtype,
-      ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_mul_eq_div]
-  rw [← NNReal.coe_le_coe, hsucc, NNReal.coe_inv, NNReal.coe_natCast, inv_eq_one_div]
-  have hcard_pos : (0 : ℝ) < (Fintype.card (ZMod (p κ * q κ))ˣ : ℝ) := by
-    exact_mod_cast Fintype.card_pos (α := (ZMod (p κ * q κ))ˣ)
-  have hmsg_pos : (0 : ℝ) < (msgModulus (s κ) : ℝ) := by
-    exact_mod_cast msgModulus_pos_of_valid hkey
-  rw [div_le_div_iff₀ hcard_pos hmsg_pos, one_mul]
-  exact_mod_cast (mul_comm _ _).trans_le (card_pow_cofactor_eq_one_mul_le hkey)
+  have hmsg_pos : 0 < msgModulus (s κ) := msgModulus_pos fun i => (hkey.s_prime i).pos
+  have hle :
+      msgModulus (s κ) * (Finset.univ.filter
+        (fun y : (ZMod (p κ * q κ))ˣ =>
+          y ^ (totientVal (p κ) (q κ) / msgModulus (s κ)) = 1)).card ≤
+        1 * Fintype.card (ZMod (p κ * q κ))ˣ := by
+    rw [← Fintype.card_subtype, one_mul]
+    exact card_pow_cofactor_eq_one_mul_le hkey
+  have houter :
+      nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ true ≤
+        (((msgModulus (s κ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    rw [nsSigmaResRandomGame]
+    simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure]
+    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle).trans_eq ?_
+    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (msgModulus (s κ)),
+      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne')]
+  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -343,7 +326,7 @@ structure NsCcaAdversary (p q : ℕ → ℕ) (State : Type) : Type where
 
 /-- Query budget predicate for Naccache–Stern IND-CCA2 adversaries: at parameter `κ`, both stages
 make at most `qBound` decryption oracle queries on every execution path. -/
-def NsCcaQueryWithin (p q : ℕ → ℕ) {State : Type} (κ qBound : ℕ)
+@[expose] def NsCcaQueryWithin (p q : ℕ → ℕ) {State : Type} (κ qBound : ℕ)
     (adv : NsCcaAdversary p q State) : Prop :=
   (adv.choose κ).IsQueryBounded qBound ∧ ∀ st c, (adv.guess κ st c).IsQueryBounded qBound
 
@@ -387,11 +370,18 @@ theorem nsMalleabilityAdversary_guess_isQueryBounded (p q : ℕ → ℕ) {len : 
     ((nsMalleabilityAdversary p q s g).guess κ st c).IsQueryBounded qBound :=
   ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono hq
 
+/-- `nsMalleabilityAdversary` satisfies `NsCcaQueryWithin p q κ qBound` for every `1 ≤ qBound`. -/
+theorem nsMalleabilityAdversary_isQueryBounded (p q : ℕ → ℕ) {len : ℕ → ℕ}
+    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {κ qBound : ℕ}
+    (hq : 1 ≤ qBound) :
+    NsCcaQueryWithin p q κ qBound (nsMalleabilityAdversary p q s g) :=
+  ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le qBound),
+    nsMalleabilityAdversary_guess_isQueryBounded p q s g hq⟩
+
 private theorem two_le_msgModulus_of_fin {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (hkey : ValidKey p q k s g) (i : Fin k) : 2 ≤ msgModulus s :=
   (hkey.s_prime i).two_le.trans
-    (Nat.le_of_dvd (msgModulus_pos_of_valid hkey)
-      (List.dvd_prod (List.mem_map_of_mem (List.mem_finRange i))))
+    (Nat.le_of_dvd (msgModulus_pos fun j => (hkey.s_prime j).pos) (dvd_msgModulus s i))
 
 private theorem nsCcaGame_malleability_bit (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
@@ -404,50 +394,41 @@ private theorem nsCcaGame_malleability_bit (p q : ℕ → ℕ) {len : ℕ → �
     omega
   have hg_ne_one : g κ ≠ 1 := fun hg1 =>
     hkey.gen_nontrivial i (by simp only [hg1, one_pow])
-  have h12 : (1 % msgModulus (s κ) = 2 % msgModulus (s κ)) = False := by
-    refine eq_false fun h => ?_
-    rcases Nat.eq_or_lt_of_le hmsg2 with h2 | hgt
-    · simp only [← h2] at h
-      omega
-    · rw [Nat.mod_eq_of_lt (lt_of_le_of_lt (by omega) hgt), Nat.mod_eq_of_lt hgt] at h
-      omega
-  have hconst : ∀ m : ℕ, ∀ r : (ZMod (p κ * q κ))ˣ,
+  have hdec :
+      decide (((bif b then 1 else 0) + 1) % msgModulus (s κ) = 2 % msgModulus (s κ)) = b := by
+    cases b
+    · simp only [Bool.cond_false, zero_add, decide_eq_false_iff_not]
+      intro h
+      rcases Nat.eq_or_lt_of_le hmsg2 with h2 | hgt
+      · simp only [← h2] at h
+        omega
+      · rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt hgt] at h
+        omega
+    · simp only [Bool.cond_true, decide_true]
+  have hconst : ∀ r : (ZMod (p κ * q κ))ˣ,
       (ProbOracleComp.runWith (nsDecOracle (p κ) (q κ) (s κ) (g κ)
-        (some (enc (p κ) (q κ) (s κ) (g κ) m r)))
+        (some (g κ ^ (bif b then 1 else 0) * r ^ msgModulus (s κ))))
         ((nsMalleabilityAdversary p q s g).guess κ ()
-          (enc (p κ) (q κ) (s κ) (g κ) m r)) ()).map Prod.fst =
-        PMF.pure (decide ((m + 1) % msgModulus (s κ) = 2 % msgModulus (s κ))) := by
-    intro m r
+          (g κ ^ (bif b then 1 else 0) * r ^ msgModulus (s κ))) ()).map Prod.fst =
+        PMF.pure b := by
+    intro r
+    let m : ℕ := bif b then 1 else 0
     have henc_mul :
         enc (p κ) (q κ) (s κ) (g κ) m r * g κ = enc (p κ) (q κ) (s κ) (g κ) (m + 1) r := by
       rw [enc, enc, pow_succ, mul_right_comm _ (r ^ msgModulus (s κ)) (g κ)]
     have hc_ne :
         (enc (p κ) (q κ) (s κ) (g κ) m r = enc (p κ) (q κ) (s κ) (g κ) (m + 1) r) = False :=
       eq_false fun h => hg_ne_one (mul_eq_left.mp (h.trans henc_mul.symm).symm)
+    have hshow : g κ ^ m * r ^ msgModulus (s κ) = enc (p κ) (q κ) (s κ) (g κ) m r := rfl
+    rw [hshow]
     simp only [nsMalleabilityAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure, nsDecOracle, henc_mul, Option.some.injEq, hc_ne,
-      ↓reduceIte, dec_enc_mod hkey, PMF.pure_bind, _root_.PMF.pure_map]
+      ↓reduceIte, dec_enc_mod hkey, PMF.pure_bind, _root_.PMF.pure_map, m, hdec]
   have hchoose : (nsMalleabilityAdversary p q s g).choose κ = pure ⟨0, 1, ()⟩ := rfl
   rw [nsCcaGame, hchoose]
   simp only [hv, ↓reduceIte, encProb, rerand, ProbOracleComp.runWith_pure, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
-  cases b
-  · have hfalse : ∀ r, (ProbOracleComp.runWith (nsDecOracle (p κ) (q κ) (s κ) (g κ)
-        (some (g κ ^ 0 * r ^ msgModulus (s κ))))
-        ((nsMalleabilityAdversary p q s g).guess κ ()
-          (g κ ^ 0 * r ^ msgModulus (s κ))) ()).map Prod.fst = PMF.pure false := fun r => by
-      have hshow : g κ ^ 0 * r ^ msgModulus (s κ) = enc (p κ) (q κ) (s κ) (g κ) 0 r := rfl
-      rw [hshow]
-      simpa only [zero_add, h12, decide_false] using hconst 0 r
-    simp only [Bool.cond_false, hfalse, PMF.bind_const]
-  · have htrue : ∀ r, (ProbOracleComp.runWith (nsDecOracle (p κ) (q κ) (s κ) (g κ)
-        (some (g κ ^ 1 * r ^ msgModulus (s κ))))
-        ((nsMalleabilityAdversary p q s g).guess κ ()
-          (g κ ^ 1 * r ^ msgModulus (s κ))) ()).map Prod.fst = PMF.pure true := fun r => by
-      have hshow : g κ ^ 1 * r ^ msgModulus (s κ) = enc (p κ) (q κ) (s κ) (g κ) 1 r := rfl
-      rw [hshow]
-      simpa only [decide_true] using hconst 1 r
-    simp only [Bool.cond_true, htrue, PMF.bind_const]
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, hconst,
+    PMF.bind_const]
 
 /-- `nsMalleabilityAdversary` achieves exact IND-CCA2 advantage `1` against Naccache–Stern for
 every valid key with at least one message prime `s κ i`. -/
@@ -475,10 +456,8 @@ theorem not_nsCca_indistinguishableWithin (p q : ℕ → ℕ) {len : ℕ → ℕ
       (nsCcaGame p q s g true (State := Unit))
       (NsCcaQueryWithin p q) ε := by
   intro hsec
-  have hw : NsCcaQueryWithin p q κ qBound (nsMalleabilityAdversary p q s g) :=
-    ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le qBound),
-      nsMalleabilityAdversary_guess_isQueryBounded p q s g hq⟩
-  have hle := hsec κ qBound (nsMalleabilityAdversary p q s g) hw
+  have hle := hsec κ qBound (nsMalleabilityAdversary p q s g)
+    (nsMalleabilityAdversary_isQueryBounded p q s g hq)
   rw [advantage_nsCca_malleability_eq_one p q s g hkey i] at hle
   exact absurd hle (not_le_of_gt hε)
 

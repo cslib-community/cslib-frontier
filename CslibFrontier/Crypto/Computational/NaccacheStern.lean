@@ -95,10 +95,12 @@ private theorem msgModulus_eq_prod {k : ℕ} (s : Fin k → ℕ) : msgModulus s 
   dsimp only [msgModulus]
   rw [← List.prod_toFinset s (List.nodup_finRange k), List.toFinset_finRange]
 
-private theorem dvd_msgModulus {k : ℕ} (s : Fin k → ℕ) (i : Fin k) : s i ∣ msgModulus s :=
+/-- Every factor `s i` divides the message modulus `msgModulus s`. -/
+theorem dvd_msgModulus {k : ℕ} (s : Fin k → ℕ) (i : Fin k) : s i ∣ msgModulus s :=
   List.dvd_prod (List.mem_map_of_mem (List.mem_finRange i))
 
-private theorem msgModulus_pos {k : ℕ} {s : Fin k → ℕ} (hs : ∀ i, 0 < s i) :
+/-- Positivity of `msgModulus s` when every factor `s i` is positive. -/
+theorem msgModulus_pos {k : ℕ} {s : Fin k → ℕ} (hs : ∀ i, 0 < s i) :
     0 < msgModulus s := by
   refine List.prod_pos ?_
   intro x hx
