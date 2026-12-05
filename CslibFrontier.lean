@@ -7323,6 +7323,7 @@ public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Predecessor
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Transfer
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.ControllerClock
 public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Kernel

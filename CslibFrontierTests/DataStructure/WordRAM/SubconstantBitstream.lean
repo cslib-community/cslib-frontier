@@ -83,7 +83,9 @@ theorem test_bitstream_pure_laws_and_two_word_boundary :
     let m₁ := writeBitsAt 0 13 7 16 m₀ 93
     let m₂ := writeBitsAt 0 7 16 16 m₀ 46605
     let mZero := writeBitsAt 0 13 0 16 m₁ 0
+    let mPad : ℕ → ℕ := fun addr => if addr < 4 then m₁ addr else 9999
     readBitsAt 0 13 7 16 m₁ = 93 ∧
+    readBitsAt 0 13 7 16 mPad = 93 ∧
     readBitsAt 0 13 7 16 m₁ < 2 ^ 7 ∧
     readBitsAt 0 0 13 16 m₁ = readBitsAt 0 0 13 16 m₀ ∧
     readBitsAt 0 20 12 16 m₁ = readBitsAt 0 20 12 16 m₀ ∧
@@ -95,11 +97,17 @@ theorem test_bitstream_pure_laws_and_two_word_boundary :
     readBitsAt 0 13 0 16 mZero = 0 ∧
     readBitsAt 0 13 7 16 mZero = 93 ∧
     readBitsAt 0 7 16 8 (fun addr => if addr = 2 then 1 else 0) = 0 := by
-  intro m₀ m₁ m₂ mZero
+  intro m₀ m₁ m₂ mZero mPad
   have hfit₀ : ∀ addr, m₀ addr < 2 ^ 16 := fun addr => by dsimp only [m₀]; split_ifs <;> decide
   have hself₁ : readBitsAt 0 13 7 16 m₁ = 93 :=
     readBitsAt_writeBitsAt_self 0 13 7 16 m₀ (by decide)
-  refine ⟨hself₁, readBitsAt_lt 0 13 7 16 m₁,
+  have hpad : ∀ a, 0 ≤ a → a < 0 + packedWords 32 1 16 → mPad a = m₁ a := by
+    intro a _ ha
+    have hp : packedWords 32 1 16 = 4 := by decide
+    dsimp only [mPad]
+    exact ite_eq_left (by omega)
+  refine ⟨hself₁, (readBitsAt_congr (totalBits := 32) (by decide) (by decide) hpad).trans hself₁,
+    readBitsAt_lt 0 13 7 16 m₁,
     readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)) m₀ 93,
     readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by decide)) m₀ 93,
     writeBitsAt_outside (totalBits := 32) (by decide) (by decide) m₀ 93 (by decide),
