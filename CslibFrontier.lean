@@ -6945,6 +6945,7 @@ public import CslibFrontier.Computability.Interactive.GameArithmetization
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Frame
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.States
 public import CslibFrontier.MachineLearning.OnlineLearning.Greedy
+public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS.Concrete
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Code
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.StackMemory
