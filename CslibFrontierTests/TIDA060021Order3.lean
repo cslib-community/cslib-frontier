@@ -12,18 +12,27 @@ public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontierTests.TIDA060021
 import Mathlib.Analysis.Real.Pi.Bounds
 
-/-! # TIDA-060021: order 3 suffices for the filter specification
+/-! # TIDA-060021: order 3 suffices for the normalized magnitude bands
 
 The client item "Order 3 is attained" of #10482, milestone 6. An explicit third-order low-pass
-transfer function with rational coefficients meets the specification of TI's TIDA-060021 board,
-TIDUEH7B Table 1 (p. 2): cutoff frequency `1.04 MHz`, pass-band ripple below `1 dB` and `40 dB`
-of stop-band attenuation from `4.53 MHz` on. This proves that **order 3 suffices** for that
-specification, under each of the three readings below. TI's board itself is a
-fourth-order filter (`CslibFrontierTests.TIDA060021Board`).
+transfer function with rational coefficients meets the **normalized magnitude targets** of TI's
+TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass band up to `1.04 MHz` with ripple below
+`1 dB`, and `40 dB` of attenuation from `4.53 MHz` on, both relative to the design's own
+reference level. This proves that **order 3 suffices** for those normalized bands, under each of
+the three readings below. TI's board itself is a fourth-order filter
+(`CslibFrontierTests.TIDA060021Board`).
 
-The other half, that **no real-rational transfer function of order at most 2 meets the
-specification** under these readings, is planned in #10482, milestone 6 (the item "Order ≤ 2 is
-impossible"). Together the two halves give that the minimum order is exactly `3`.
+Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
+an input impedance of `412 ohms`. They are not targets here. This design has unity DC gain, and the
+file has no impedance model. Nor is `1.04 MHz` placed as the half-power frequency: the
+half-power reading below only bounds the half-power frequency from below (and `passband_ripple`
+certifies a loss of at most `0.51 dB` at `1.04 MHz`).
+
+The other half of milestone 6, that **no real-rational transfer function of order at most 2
+meets these normalized bands** under these readings, is planned in #10482 (the item
+"Order ≤ 2 is impossible"). Together the two halves would give that the minimum order for the
+normalized magnitude bands is exactly `3`. They say nothing about the minimum order for the full
+board specification, with its absolute gain and input impedance.
 
 ## The design
 
@@ -40,7 +49,7 @@ significant digits. The real pole is at `-a`, the complex pair has natural frequ
 `5.06 MHz`. Nothing about the design method is used: every statement below is checked on the
 rounded coefficients.
 
-## How the specification is read
+## How the bands are read
 
 The table does not say relative to which level the ripple and the attenuation are measured; the
 readings are those of `CslibFrontierTests.TIDA060021Board`. Here the gain has its maximum `1` at
@@ -51,8 +60,10 @@ and the stop-band statements below use it.
   DC gain, and is at least `40 dB` below that maximum on `[4.53 MHz, ∞)`.
 * `meets_dc_reading`: the gain on `[0, 1.04 MHz]` is within `1 dB` of the DC gain (above or
   below), and `40 dB` below the DC gain on `[4.53 MHz, ∞)`.
-* `meets_halfPower_reading`: `1.04 MHz` is a cutoff in the half-power sense: the squared gain on
-  `[0, 1.04 MHz]` is at least half of its maximum. The stop band is as above.
+* `meets_halfPower_reading`: `1.04 MHz` is a lower bound on the half-power frequency: the
+  squared gain on `[0, 1.04 MHz]` is at least half of its maximum. This does not place the
+  half-power crossing at `1.04 MHz`: the squared gain on that interval is at least `0.8893`, so
+  any crossing lies above. The stop band is as above.
 
 ## What is certified, and what is rejected
 
@@ -65,7 +76,7 @@ The rejections, `not_ripple_le_half_dB` and `not_attenuation_ge`, are violation 
 the sense of #8991: at the rational angular frequencies `3497819 rad/s` (about `556.70 kHz`) and
 `54632013 rad/s` (about `8.695 MHz`) the squared gain is an exact rational number
 (`RatLTI.pointOk`, `RatLTI.sqGainAt`) beyond the claimed level. The design thus meets the
-specification with a margin of about `0.49 dB` in ripple and `10.65 dB` in attenuation.
+normalized bands with a margin of about `0.49 dB` in ripple and `10.65 dB` in attenuation.
 
 The realization is also exponentially stable (`ellip_isExponentiallyStable`), by a Lyapunov
 certificate (`Cslib.LinearAlgebra.LyapunovCert`) whose matrix `P` solves `Aᵀ P + P A = -1`.
@@ -285,7 +296,7 @@ private theorem stopband_40 {f : ℝ} (h : 4530000 ≤ f) : gain f ≤ gain 0 / 
         Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; norm_num)
     _ = 1 / 100 := by rw [Real.rpow_neg (by norm_num)]; norm_num
 
-/-! ### The three readings of the specification -/
+/-! ### The three readings of the normalized bands -/
 
 /-- **Order 3 suffices: ripple relative to the pass-band maximum.** The gain of the order-3
 design has its maximum at DC, stays within `1 dB` of that maximum on `[0, 1.04 MHz]`, and is at
@@ -310,9 +321,10 @@ theorem meets_dc_reading :
   refine (gain_le_gain_zero f).trans (le_mul_of_one_le_left (norm_nonneg _) ?_)
   exact Real.one_le_rpow (by norm_num) (by norm_num)
 
-/-- **Order 3 suffices: `1.04 MHz` as the half-power cutoff.** The gain of the order-3 design has
-its maximum at DC, its square on `[0, 1.04 MHz]` is at least half of the maximum's square, and
-on `[4.53 MHz, ∞)` it is at least `40 dB` below the maximum. -/
+/-- **Order 3 suffices: `1.04 MHz` as a lower bound on the half-power frequency.** The gain of
+the order-3 design has its maximum at DC, its square on `[0, 1.04 MHz]` is at least half of the
+maximum's square, and on `[4.53 MHz, ∞)` it is at least `40 dB` below the maximum. This does not
+place the half-power crossing at `1.04 MHz`. -/
 theorem meets_halfPower_reading :
     (∀ f : ℝ, gain f ≤ gain 0) ∧
       (∀ f : ℝ, 0 ≤ f → f ≤ 1040000 → gain 0 ^ 2 ≤ 2 * gain f ^ 2) ∧
