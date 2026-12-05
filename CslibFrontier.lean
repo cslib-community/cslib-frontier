@@ -4531,6 +4531,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Growth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 public import CslibFrontier.Computability.Complexity.Problems.XSAT
@@ -5980,6 +5981,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FinsetGates
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
 public import CslibFrontier.GameTheory.Bimatrix.Existence
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
+public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.MatrixExtraction
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.AfterProduct
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
