@@ -64,7 +64,7 @@ theorem IsSolutionOn.abs_output_sub_apply_le_of_single [Finite p]
     · subst h
       exact hI s hs
     · simp [hj s hs j' h]
-  · simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, if_true]
+  · simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
     exact mul_le_mul_of_nonneg_right hε hI0
 
 /-- The zero-state output of an input continuous on `[0, ∞)` is the output at `t ≥ 0` of the

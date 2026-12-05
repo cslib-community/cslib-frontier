@@ -23,8 +23,8 @@ independent across samples and traces. The record of all `N d` samples then has 
   `Measure.pi fun r => Measure.pi fun k => gaussianReal (y_b r (τ r k) i) v`.
 
 If the kernel entries `h τ i j'` are integrable on `(0, ∞)` and the `(i, j)` gain is at most `ε`,
-`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`, then every measurable test on the record distinguishes the two hypotheses
-with advantage at most `√(N d (ε I)² / (4 σ²))`
+`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`, then every measurable test on the record distinguishes the two
+hypotheses with advantage at most `√(N d (ε I)² / (4 σ²))`
 (`Cslib.Probability.abs_measureReal_pi_gaussianReal_output_sub_le`). Equivalently, advantage
 `δ ≥ 0` needs `4 δ² σ² ≤ N d (ε I)²`, that is `N ≥ 4 δ² σ² / (d ε² I²)` traces
 (`Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub`).
@@ -58,9 +58,10 @@ variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Finite p]
 /-- **Advantage bound for sampled outputs of an LTI system in Gaussian noise.** In trace `r`, the
 solutions `x₀ r`, `x₁ r` start from the same state and are driven by inputs continuous on
 `[0, ∞)` that agree in every entry but `j` and differ there by at most `I`. If the kernel entries
-`h τ i j'` are integrable on `(0, ∞)`, the `(i, j)` gain `|D i j| + ∫₀^∞ |h τ i j| dτ` is at most `ε`, output `i` is sampled at times `τ r k ≥ 0`, and every
-sample carries Gaussian noise of variance `v ≥ σsq > 0`, independent across samples and traces,
-then every measurable test on the `N` traces has advantage at most `√(N d (ε I)² / (4 σsq))`. -/
+`h τ i j'` are integrable on `(0, ∞)`, the `(i, j)` gain `|D i j| + ∫₀^∞ |h τ i j| dτ` is at most
+`ε`, output `i` is sampled at times `τ r k ≥ 0`, and every sample carries Gaussian noise of
+variance `v ≥ σsq > 0`, independent across samples and traces, then every measurable test on the
+`N` traces has advantage at most `√(N d (ε I)² / (4 σsq))`. -/
 theorem abs_measureReal_pi_gaussianReal_output_sub_le
     (hx₀ : ∀ r, S.IsSolutionOn (u₀ r) (x₀ r) (Ici 0))
     (hx₁ : ∀ r, S.IsSolutionOn (u₁ r) (x₁ r) (Ici 0))
