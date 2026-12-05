@@ -129,28 +129,17 @@ Exact checkers can keep their data as integers over one positive denominator per
 matrix, so that the kernel multiplies and adds integers instead of normalizing rationals. -/
 
 /-- `a • v + b • w` for integer vectors padded with zeros. -/
-@[expose] def zLin (a b : ℤ) : List ℤ → List ℤ → List ℤ
-  | x :: xs, y :: ys => (a * x + b * y) :: zLin a b xs ys
-  | xs, [] => xs.map (a * ·)
-  | [], ys => ys.map (b * ·)
+@[expose] def zLin (a b : ℤ) (v w : List ℤ) : List ℤ :=
+  List.zipWithAll (fun x y => a * x.getD 0 + b * y.getD 0) v w
 
 private theorem getD_map_mul (a : ℤ) (xs : List ℤ) (k : ℕ) :
     (xs.map (a * ·)).getD k 0 = a * xs.getD k 0 := by
   rw [show (0 : ℤ) = a * 0 by simp, List.getD_map, mul_zero]
 
-private theorem getD_zLin (a b : ℤ) : ∀ (v w : List ℤ) (k : ℕ),
-    (zLin a b v w).getD k 0 = a * v.getD k 0 + b * w.getD k 0
-  | x :: xs, y :: ys, 0 => by simp only [zLin, List.getD_cons_zero]
-  | x :: xs, y :: ys, k + 1 => by
-    simp only [zLin, List.getD_cons_succ]
-    exact getD_zLin a b xs ys k
-  | [], [], k => by simp [zLin]
-  | x :: xs, [], k => by
-    rw [show zLin a b (x :: xs) [] = (x :: xs).map (a * ·) from rfl, getD_map_mul]
-    simp
-  | [], y :: ys, k => by
-    rw [show zLin a b [] (y :: ys) = (y :: ys).map (b * ·) from rfl, getD_map_mul]
-    simp
+private theorem getD_zLin (a b : ℤ) (v w : List ℤ) (k : ℕ) :
+    (zLin a b v w).getD k 0 = a * v.getD k 0 + b * w.getD k 0 := by
+  simp only [zLin, List.getD_eq_getElem?_getD, List.getElem?_zipWithAll]
+  cases v[k]? <;> cases w[k]? <;> simp
 
 /-- `zLin` computes `a • v + b • w`. -/
 theorem ofList_zLin (n : ℕ) (a b : ℤ) (v w : List ℤ) :
