@@ -25,7 +25,7 @@ Supported forms:
   order), including applied function-valued matches, nested `Sum`, `Unit`/`PUnit`, and irrefutable
   tuple or structure patterns (`.inl (a, b)`, `.inr (.inl ())`, `.inr (.inr x)`), whose bindings
   reduce to nested `Sum.elim` and projections;
-* non-dependent `Sum.casesOn`;
+* non-dependent `Sum.casesOn` (including applied function-valued forms);
 * `Sum.isLeft`, `Sum.isRight`, `Sum.map`, and `Sum.swap`.
 
 Dependent matches and alternatives that match refutable non-`Sum` payload constructors (such as
@@ -129,14 +129,22 @@ end
 non-dependent `match` on `Sum` discriminants, with its proof. -/
 private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
   let e := e.consumeMData
-  if e.isAppOfArity ``Sum.casesOn 6 then
-    let #[α, β, motive, discr, leftFn, rightFn] := e.getAppArgs | return none
+  if e.isAppOf ``Sum.casesOn && e.getAppNumArgs ≥ 6 then
+    let args := e.getAppArgs
+    let α := args[0]!
+    let β := args[1]!
+    let motive := args[2]!
+    let discr := args[3]!
+    let leftFn := args[4]!
+    let rightFn := args[5]!
+    let remaining := args.extract 6 args.size
     let dep ← lambdaTelescope motive fun xs body =>
       pure (xs.any fun x => body.containsFVar x.fvarId!)
     if dep then return none
     try
-      let outTy ← inferType e
-      let rhs ← mkAppOptM ``Sum.elim #[α, β, outTy, leftFn, rightFn, discr]
+      let outTy ← inferType (mkAppN e.getAppFn (args.extract 0 6))
+      let elim ← mkAppOptM ``Sum.elim #[α, β, outTy, leftFn, rightFn, discr]
+      let rhs := mkAppN elim remaining
       return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
     catch _ => return none
   if e.isAppOfArity ``Sum.isLeft 3 then

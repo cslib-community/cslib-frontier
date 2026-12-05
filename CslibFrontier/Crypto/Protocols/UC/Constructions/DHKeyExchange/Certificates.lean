@@ -98,37 +98,22 @@ private theorem isOraclePPTOn_optQueryBackdoor (F : DecodablePrimeOrderGroupFami
     | none => simp only [optQueryBackdoor_none]
     | some b => simp only [optQueryBackdoor_some]
 
-private theorem lowerWith_pure {ι α : Type} {E : ι → Type} (I : WordInterface E)
-    (lim : ℕ) (a : α) :
-    ProbOracleComp.lowerWith I lim (pure a) = pure a := rfl
-
-private theorem lowerWith_bind {ι α β : Type} {E : ι → Type} (I : WordInterface E)
-    (lim : ℕ) (m : ProbOracleComp E α) (k : α → ProbOracleComp E β) :
-    ProbOracleComp.lowerWith I lim (m >>= k) =
-      (ProbOracleComp.lowerWith I lim m >>= fun a => ProbOracleComp.lowerWith I lim (k a)) :=
-  ProbOracleComp.simulate_bind _ _ _
-
-private theorem lowerWith_sample {ι α : Type} {E : ι → Type} (I : WordInterface E)
-    (lim : ℕ) (p : ProbComp α) :
-    ProbOracleComp.lowerWith I lim (ProbOracleComp.sample p) = ProbOracleComp.sample p :=
-  ProbOracleComp.simulate_sample _ _
-
 private theorem lowerWith_sum_elim {ι α β γ : Type} {E : ι → Type} (I : WordInterface E)
     (lim : ℕ) (f : α → ProbOracleComp E γ) (g : β → ProbOracleComp E γ) (x : α ⊕ β) :
     ProbOracleComp.lowerWith I lim (Sum.elim f g x) =
       Sum.elim (fun a => ProbOracleComp.lowerWith I lim (f a))
-        (fun b => ProbOracleComp.lowerWith I lim (g b)) x := by
-  cases x <;> rfl
+        (fun b => ProbOracleComp.lowerWith I lim (g b)) x :=
+  congrFun (Sum.comp_elim (ProbOracleComp.lowerWith I lim) f g) x
 
 private theorem sum_elim_apply {α β γ δ : Type} (f : α → γ → δ) (g : β → γ → δ)
     (x : α ⊕ β) (y : γ) :
-    Sum.elim f g x y = Sum.elim (fun a => f a y) (fun b => g b y) x := by
-  cases x <;> rfl
+    Sum.elim f g x y = Sum.elim (fun a => f a y) (fun b => g b y) x :=
+  congrFun (Sum.comp_elim (fun (h : γ → δ) => h y) f g) x
 
 private theorem map_sum_elim {α β γ δ : Type} {m : Type → Type} [Functor m] (h : γ → δ)
     (f : α → m γ) (g : β → m γ) (x : α ⊕ β) :
-    h <$> Sum.elim f g x = Sum.elim (fun a => h <$> f a) (fun b => h <$> g b) x := by
-  cases x <;> rfl
+    h <$> Sum.elim f g x = Sum.elim (fun a => h <$> f a) (fun b => h <$> g b) x :=
+  congrFun (Sum.comp_elim (Functor.map h) f g) x
 
 private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
@@ -174,8 +159,9 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
       simp only [wordHandle, WordInterface.net, dhSimWordCodec_enc, dhSimWordCodec_decode]; rfl)
   dsimp only [dhSim, StateT.run, netSpec]
   sum_match_to_elim
-  simp only [sum_elim_apply, lowerWith_sum_elim, map_sum_elim, lowerWith_pure, lowerWith_bind,
-    lowerWith_sample, lowerWith_dhCallBackdoors_eq, map_bind, map_pure]
+  simp only [sum_elim_apply, lowerWith_sum_elim, map_sum_elim, ProbOracleComp.lowerWith_pure,
+    ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample, lowerWith_dhCallBackdoors_eq,
+    map_bind, map_pure]
   realize_ppt
 
 private abbrev sendPred (mw : ℕ) : DhRealQ → Prop

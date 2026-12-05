@@ -80,6 +80,14 @@ example (s : ℕ ⊕ ℕ) (a : ℕ) :
   sum_match_to_elim
   rfl
 
+-- Applied non-dependent `Sum.casesOn` preserves trailing arguments outside `Sum.elim`.
+example (s : ℕ ⊕ Bool) :
+    (Sum.casesOn (motive := fun _ => ℕ → ℕ) s (fun n a => n + a)
+      (fun b a => if b then a else a + 1) 7) =
+    Sum.elim (fun n a => n + a) (fun b a => if b then a else a + 1) s 7 := by
+  sum_match_to_elim
+  rfl
+
 -- Dependent matches, non-`Sum` reducible terms, and refutable constructors fail cleanly.
 /-- error: sum_match_to_elim: no sum match in the goal -/
 #guard_msgs in
@@ -97,15 +105,11 @@ example (s : ℕ ⊕ Bool) (h : s.isLeft) :
 example (s : Bool ⊕ ℕ) : (match s with | .inl true => 1 | _ => 0) = 0 := by
   sum_match_to_elim
 
--- End-to-end `fun_prop` certificate after `sum_match_to_elim`, plus `Sum.isLeft`/`Sum.isRight`.
+-- End-to-end `fun_prop` certificate after `sum_match_to_elim`.
 example : ComputableInPolyTime
     (fun s : (Bool × Bool) ⊕ Bool => match s with | .inl (a, b) => a && b | .inr c => !c)
     (encSum (encProd encBool encBool) encBool) encBool := by
   sum_match_to_elim
-  fun_prop
-
-example : ComputableInPolyTime (fun s : List Bool ⊕ Bool => s.isLeft || s.isRight)
-    (encSum encBits encBool) encBool := by
   fun_prop
 
 end CslibFrontierTests.SumMatch

@@ -257,15 +257,6 @@ private abbrev pkeStep (E : WordPKEScheme) (x : PPTParam 2 × Option (List Bool 
   ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) x.1.replyBound
     (((pkeSim E x.1.secParam x.1.corrupted).handle q).run x.2)
 
-private theorem pke_oppt_stay {α : Type} {ea : α ↪ List Bool}
-    (s : α → Option (List Bool × List Bool))
-    (hs : ComputableInPolyTime s ea (encSilentOption (encProd encBits encBits)))
-    (lim : α → ℕ) :
-    IsOraclePPTOn ea encPKEOut fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) (lim x)
-        (pure ((.inr () : RoutedNetR PKEOutput Unit), s x)) :=
-  pkeIdealNetPort.lowerWith_pure (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
-
 private theorem pkeSim_inl_isOraclePPTOn (E : WordPKEScheme) :
     IsOraclePPTOn (encProd encPKESimCtx pkePartyPort.query) encPKEOut
       fun x => pkeStep E x.1 (.inl x.2) := by
@@ -283,74 +274,6 @@ private theorem pkeSim_inl_isOraclePPTOn (E : WordPKEScheme) :
       (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)).of_eq
       fun z => by cases z.2 <;> rfl)).of_eq fun _ => rfl
 
-private noncomputable def pkeDeliver0Back (E : WordPKEScheme)
-    (c : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR) (p : PKEBackPending0) :
-    WordOracleComp (WordInterface.net pkeIdealNetPort).Channel
-      (RoutedNetR PKEOutput Unit × Option (List Bool × List Bool)) :=
-  ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) c.1.1.replyBound (do
-    match p with
-    | .keyGen =>
-      let keys ← ProbOracleComp.sample (E.keyGen c.1.1.secParam)
-      let _ ← queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-        (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverKeyGen keys.1))
-      pure ((.inr () : RoutedNetR PKEOutput Unit), some keys)
-    | .decrypt ciph =>
-      let _ ← queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-        (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverDecrypt
-          (match c.1.2 with
-            | some (_, sk) => E.decrypt c.1.1.secParam sk ciph
-            | none => none)))
-      pure ((.inr () : RoutedNetR PKEOutput Unit), c.1.2)
-    | .decryptRecorded =>
-      let _ ← queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-        (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverDecrypt none))
-      pure ((.inr () : RoutedNetR PKEOutput Unit), c.1.2))
-
-private theorem pkeSim_deliver0_req_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT) :
-    IsOraclePPTOn (encProd (encProd encPKESimCtx pkeBackPort.reply) encPKEBackPending0) encPKEOut
-      fun z => pkeDeliver0Back E z.1 z.2 := by
-  have hk := hE.keyGen
-  have hd := hE.decrypt
-  let Ectx := encProd encPKESimCtx pkeBackPort.reply
-  have hKey : IsOraclePPTOn (encProd Ectx encUnit) encPKEOut fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.1.1.replyBound (do
-        let keys ← ProbOracleComp.sample (E.keyGen z.1.1.1.secParam)
-        let _ ← queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-          (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverKeyGen keys.1))
-        pure ((.inr () : RoutedNetR PKEOutput Unit), some keys)) :=
-    pkeIdealNetPort.lowerWith_bind (pkeIdealNetPort.lowerWith_sample (by realize_ppt))
-      (pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
-        (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
-        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt))
-  have hDec : IsOraclePPTOn (encProd Ectx encBits) encPKEOut fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.1.1.replyBound
-        (queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-          (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverDecrypt
-            (match z.1.1.2 with
-              | some (_, sk) => E.decrypt z.1.1.1.secParam sk z.2
-              | none => none))) >>= fun _ =>
-          pure ((.inr () : RoutedNetR PKEOutput Unit), z.1.1.2)) :=
-    pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
-      (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
-      (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
-  have hRec : IsOraclePPTOn (encProd Ectx encUnit) encPKEOut fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.1.1.replyBound
-        (queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-          (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverDecrypt none)) >>= fun _ =>
-          pure ((.inr () : RoutedNetR PKEOutput Unit), z.1.1.2)) :=
-    pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
-      (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
-      (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
-  have hP0 : ComputableInPolyTime pkeBackPending0Equiv encPKEBackPending0
-      (encSum encUnit (encSum encBits encUnit)) := ComputableInPolyTime.of_eq fun _ => rfl
-  have hArg0 : ComputableInPolyTime
-      (fun z : ((PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR) × PKEBackPending0 =>
-        (z.1, pkeBackPending0Equiv z.2))
-      (encProd Ectx encPKEBackPending0)
-      (encProd Ectx (encSum encUnit (encSum encBits encUnit))) := by realize_ppt
-  exact ((IsOraclePPTOn.sumElimSnd hKey (IsOraclePPTOn.sumElimSnd hDec hRec)).preprocess
-    hArg0).of_eq fun ⟨_, v⟩ => by cases v <;> rfl
-
 private theorem computable_pkeBackREquiv :
     ComputableInPolyTime pkeBackREquiv pkeBackPort.reply
       (encSum (encSilentOption encPKEBackPending0)
@@ -360,83 +283,81 @@ private theorem computable_pkeBackREquiv :
 private theorem pkeSim_deliver0_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT) :
     IsOraclePPTOn encPKESimCtx encPKEOut
       fun x => pkeStep E x (.inr .deliver0) := by
-  let Ectx := encProd encPKESimCtx pkeBackPort.reply
-  have hOpt := IsOraclePPTOn.optionElim
-    (input := Ectx) (payload := encPKEBackPending0)
-    (opt := fun z : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR =>
-      match pkeBackREquiv z.2 with | .inl opt => opt | .inr _ => none)
-    (onSome := pkeDeliver0Back E)
-    (by have hBR := computable_pkeBackREquiv; realize_ppt)
-    (pke_oppt_stay (fun z => z.1.2) (by realize_ppt) (fun z => z.1.1.replyBound))
-    (pkeSim_deliver0_req_isOraclePPTOn hE)
-  refine ((WordPort.isOraclePPTOn_netCall pkeIdealNetPort
-    (q := fun _ : PPTParam 2 × Option (List Bool × List Bool) => .inr .readPending0)
-    (limit := fun z : PPTParam 2 × Option (List Bool × List Bool) => z.1.replyBound)
-    (ComputableInPolyTime.const _) (by realize_ppt)).bind_with
-    (second := fun z r => Sum.elim
-      (fun _ => ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.replyBound
-        (pure ((.inr () : RoutedNetR PKEOutput Unit), z.2)))
-      (fun br => (match pkeBackREquiv br with | .inl opt => opt | .inr _ => none).elim
-        (ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.replyBound
-          (pure ((.inr () : RoutedNetR PKEOutput Unit), z.2)))
-        (pkeDeliver0Back E (z, br))) r)
-    (IsOraclePPTOn.sumElimSnd (ea := encPKESimCtx)
-      (pke_oppt_stay
-        (fun z : (PPTParam 2 × Option (List Bool × List Bool)) × Option PKEOutput => z.1.2)
-        (by realize_ppt) (fun z => z.1.1.replyBound))
-      hOpt)).of_eq fun _ => ?_
-  dsimp only [pkeStep, pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-  refine bind_congr fun r => ?_
-  rcases r with _ | ((_ | (_ | c | _)) | _ | _) <;>
-    simp only [ProbOracleComp.simulate_pure] <;> rfl
-
-private noncomputable def pkeDeliver1Back (E : WordPKEScheme)
-    (c : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR) (msg : List Bool × List Bool) :
-    WordOracleComp (WordInterface.net pkeIdealNetPort).Channel
-      (RoutedNetR PKEOutput Unit × Option (List Bool × List Bool)) :=
-  ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) c.1.1.replyBound (do
-    let c_1 ← ProbOracleComp.sample (E.encrypt c.1.1.secParam msg.1 msg.2)
-    let _ ← queryNet (NetQ := RoutedNetQ 2 PKEInput PKEBackQ)
-      (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverEncrypt c_1))
-    pure ((.inr () : RoutedNetR PKEOutput Unit), c.1.2))
+  have hk := hE.keyGen
+  have hd := hE.decrypt
+  dsimp only [pkeStep, pkeSim, StateT.run]
+  refine (pkeIdealNetPort.lowerWith_bind
+    (WordPort.isOraclePPTOn_netCall pkeIdealNetPort
+      (q := fun _ => .inr .readPending0)
+      (limit := fun z : PPTParam 2 × Option (List Bool × List Bool) => z.1.replyBound)
+      (ComputableInPolyTime.const _) (by realize_ppt)) ?_)
+  rw [show pkeIdealNetPort.reply = encSum pkePartyPort.reply pkeBackPort.reply from rfl]
+  refine isOraclePPTOn_of_sum_snd ?_ ?_
+  · dsimp only
+    exact pkeIdealNetPort.lowerWith_pure
+      (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+  · refine isOraclePPTOn_transport_snd pkeBackREquiv computable_pkeBackREquiv ?_
+    refine isOraclePPTOn_of_sum_snd ?_ (isOraclePPTOn_of_sum_snd ?_ ?_)
+    · refine isOraclePPTOn_of_option_snd ?_ ?_
+      · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+        exact pkeIdealNetPort.lowerWith_pure
+          (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+      · refine isOraclePPTOn_transport_snd pkeBackPending0Equiv
+          (eb' := encSum encUnit (encSum encBits encUnit))
+          (ComputableInPolyTime.of_eq fun _ => rfl) ?_
+        refine isOraclePPTOn_of_sum_snd ?_ (isOraclePPTOn_of_sum_snd ?_ ?_)
+        · dsimp only [pkeBackREquiv, pkeBackPending0Equiv, Equiv.coe_fn_symm_mk]
+          exact pkeIdealNetPort.lowerWith_bind (pkeIdealNetPort.lowerWith_sample (by realize_ppt))
+            (pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+              (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
+              (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt))
+        · dsimp only [pkeBackREquiv, pkeBackPending0Equiv, Equiv.coe_fn_symm_mk]
+          exact pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+            (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
+            (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+        · dsimp only [pkeBackREquiv, pkeBackPending0Equiv, Equiv.coe_fn_symm_mk]
+          exact pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+            (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
+            (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+    · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+      exact pkeIdealNetPort.lowerWith_pure
+        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+    · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+      exact pkeIdealNetPort.lowerWith_pure
+        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
 
 private theorem pkeSim_deliver1_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT) :
     IsOraclePPTOn encPKESimCtx encPKEOut
       fun x => pkeStep E x (.inr .deliver1) := by
   have he := hE.encrypt
-  have hEnc : IsOraclePPTOn (encProd (encProd encPKESimCtx pkeBackPort.reply)
-      (encProd encBits encBits)) encPKEOut fun z => pkeDeliver1Back E z.1 z.2 :=
-    pkeIdealNetPort.lowerWith_bind (pkeIdealNetPort.lowerWith_sample (by realize_ppt))
-      (pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
-        (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
-        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt))
-  have hOpt := IsOraclePPTOn.optionElim
-    (input := encProd encPKESimCtx pkeBackPort.reply) (payload := encProd encBits encBits)
-    (opt := fun z : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR =>
-      match pkeBackREquiv z.2 with | .inr (.inl opt) => opt | _ => none)
-    (onSome := pkeDeliver1Back E)
-    (by have hBR := computable_pkeBackREquiv; realize_ppt)
-    (pke_oppt_stay (fun z => z.1.2) (by realize_ppt) (fun z => z.1.1.replyBound)) hEnc
-  refine ((WordPort.isOraclePPTOn_netCall pkeIdealNetPort
-    (q := fun _ : PPTParam 2 × Option (List Bool × List Bool) => .inr .readPending1)
-    (limit := fun z : PPTParam 2 × Option (List Bool × List Bool) => z.1.replyBound)
-    (ComputableInPolyTime.const _) (by realize_ppt)).bind_with
-    (second := fun z r => Sum.elim
-      (fun _ => ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.replyBound
-        (pure ((.inr () : RoutedNetR PKEOutput Unit), z.2)))
-      (fun br => (match pkeBackREquiv br with | .inr (.inl opt) => opt | _ => none).elim
-        (ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) z.1.replyBound
-          (pure ((.inr () : RoutedNetR PKEOutput Unit), z.2)))
-        (pkeDeliver1Back E (z, br))) r)
-    (IsOraclePPTOn.sumElimSnd (ea := encPKESimCtx)
-      (pke_oppt_stay
-        (fun z : (PPTParam 2 × Option (List Bool × List Bool)) × Option PKEOutput => z.1.2)
-        (by realize_ppt) (fun z => z.1.1.replyBound))
-      hOpt)).of_eq fun _ => ?_
-  dsimp only [pkeStep, pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-  refine bind_congr fun r => ?_
-  rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;>
-    simp only [ProbOracleComp.simulate_pure] <;> rfl
+  dsimp only [pkeStep, pkeSim, StateT.run]
+  refine (pkeIdealNetPort.lowerWith_bind
+    (WordPort.isOraclePPTOn_netCall pkeIdealNetPort
+      (q := fun _ => .inr .readPending1)
+      (limit := fun z : PPTParam 2 × Option (List Bool × List Bool) => z.1.replyBound)
+      (ComputableInPolyTime.const _) (by realize_ppt)) ?_)
+  rw [show pkeIdealNetPort.reply = encSum pkePartyPort.reply pkeBackPort.reply from rfl]
+  refine isOraclePPTOn_of_sum_snd ?_ ?_
+  · dsimp only
+    exact pkeIdealNetPort.lowerWith_pure
+      (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+  · refine isOraclePPTOn_transport_snd pkeBackREquiv computable_pkeBackREquiv ?_
+    refine isOraclePPTOn_of_sum_snd ?_ (isOraclePPTOn_of_sum_snd ?_ ?_)
+    · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+      exact pkeIdealNetPort.lowerWith_pure
+        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+    · refine isOraclePPTOn_of_option_snd ?_ ?_
+      · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+        exact pkeIdealNetPort.lowerWith_pure
+          (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
+      · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+        exact pkeIdealNetPort.lowerWith_bind (pkeIdealNetPort.lowerWith_sample (by realize_ppt))
+          (pkeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+            (by unfold pkeIdealNetPort WordPort.sum pkeBackPort WordPort.ofDecoder; realize_ppt)
+            (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt))
+    · dsimp only [pkeBackREquiv, Equiv.coe_fn_symm_mk]
+      exact pkeIdealNetPort.lowerWith_pure
+        (by unfold encPKEOut pkeRealNetPort WordPort.sum; realize_ppt)
 
 /-- The word activation of `pkeSim E` under `pkeSimStateCodec` is strict oracle polynomial time:
 it decodes the parameter, the request word and the state word of the call and runs the lowered

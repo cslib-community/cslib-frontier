@@ -243,4 +243,13 @@ example :
       (encProd encBool encBits) encBool := by
   realize_ppt [acceptReqTag]
 
+/-- `Option.getD`, `Sum.getLeft?`/`Sum.getRight?` (via `@[fun_prop]` head dispatch), and
+`Sum.isLeft`/`Sum.isRight` (via `sum_match_to_elim`) inside `realize_ppt`. -/
+example :
+    ComputableInPolyTime
+      (fun s : List Bool ⊕ Bool =>
+        ((s.getLeft?.getD [], s.getRight?.getD false), s.isLeft || s.isRight))
+      (encSum encBits encBool) (encProd (encProd encBits encBool) encBool) := by
+  realize_ppt
+
 end CslibFrontierTests.Tactic.RealizePPT

@@ -474,8 +474,6 @@ private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
      (``Option.getD, #[``ComputableInPolyTime.optionGetDWithInput]),
      (``Option.isSome, #[``ComputableInPolyTime.optionIsSome]),
      (``Sum.elim, #[``ComputableInPolyTime.sumElimWithInput]),
-     (``Sum.getLeft?, #[``ComputableInPolyTime.sumGetLeft?]),
-     (``Sum.getRight?, #[``ComputableInPolyTime.sumGetRight?]),
      (``List.map, if bits then #[``ComputableInPolyTime.mapToBitsWithInput]
        else #[``ComputableInPolyTime.mapWithInput]),
      (``List.all, #[``ComputableInPolyTime.allWithInput]),

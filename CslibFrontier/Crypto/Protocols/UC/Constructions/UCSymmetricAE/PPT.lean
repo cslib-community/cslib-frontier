@@ -160,40 +160,6 @@ private abbrev aeStep (E : SymmetricCipher) (keyBound : ℕ → ℕ)
   ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) x.1.replyBound
     (((aeSimOf E keyBound x.1.secParam x.1.corrupted).handle q).run x.2)
 
-private def aePendingMsg (κ : ℕ) : RoutedNetR AEOutput AEBackR → Option (List Bool)
-  | .inr (.pendingSend (some (.leakage len))) =>
-    if len == κ then some (List.replicate κ false) else none
-  | .inr (.pendingSend (some (.plaintext m))) =>
-    if m.length == κ then some m else none
-  | _ => none
-
-private theorem computable_aePendingMsg :
-    ComputableInPolyTime (fun z : ℕ × RoutedNetR AEOutput AEBackR => aePendingMsg z.1 z.2)
-      (encProd encUnary aeIdealNetPort.reply) (encSilentOption encBits) := by
-  have hRep := ComputableInPolyTime.bitsReplicate false
-  have hBackP : ComputableInPolyTime aeBackPendingEquiv encAEBackPending
-      (encSum encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
-  have hBackR : ComputableInPolyTime aeBackREquiv aeBackPort.reply
-      (encSum (encSilentOption encAEBackPending) encUnit) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hBR : ComputableInPolyTime
-      (fun z : ℕ × AEBackR => match aeBackREquiv z.2 with
-        | .inl po => po.elim none fun bp => match aeBackPendingEquiv bp with
-          | .inl len => if len == z.1 then some (List.replicate z.1 false) else none
-          | .inr m => if m.length == z.1 then some m else none
-        | .inr () => none)
-      (encProd encUnary aeBackPort.reply) (encSilentOption encBits) := by
-    realize_ppt
-  have hBR' : ComputableInPolyTime (fun z : ℕ × AEBackR => aePendingMsg z.1 (.inr z.2))
-      (encProd encUnary aeBackPort.reply) (encSilentOption encBits) :=
-    hBR.of_enc_eq fun ⟨_, r⟩ => by rcases r with ⟨_ | (_ | _)⟩ | _ <;> rfl
-  unfold aeIdealNetPort WordPort.sum
-  exact (ComputableInPolyTime.sumElimSnd
-    (left := fun (_ : ℕ) (_ : Option AEOutput) => (none : Option (List Bool)))
-    (right := fun κ r => aePendingMsg κ (.inr r))
-    (ComputableInPolyTime.const (none : Option (List Bool))) hBR').of_enc_eq
-    fun ⟨_, v⟩ => by cases v <;> rfl
-
 private theorem aeSimOf_party_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
     IsOraclePPTOn (encProd encAESimCtx aePartyPort.query) encAEOut
       fun x => aeStep E keyBound x.1 (.inl x.2) := by
@@ -211,103 +177,59 @@ private theorem aeSimOf_party_isPPT (E : SymmetricCipher) (keyBound : ℕ → �
       (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)).of_eq
       fun z => by cases z.2 <;> rfl)).of_eq fun _ => rfl
 
-private theorem ae_oppt_stay {α : Type} {ea : α ↪ List Bool}
-    (k : α → List Bool) (hk : ComputableInPolyTime k ea encBits) (lim : α → ℕ) :
-    IsOraclePPTOn ea encAEOut fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) (lim z)
-        (pure ((.inr none : RoutedNetR AEOutput AENetR), k z)) :=
-  aeIdealNetPort.lowerWith_pure (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
-
-private noncomputable def aeDeliverSendBody (E : SymmetricCipher) (keyBound : ℕ → ℕ)
-    (c : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) (m : List Bool) :
-    WordOracleComp (WordInterface.net aeIdealNetPort).Channel
-      (RoutedNetR AEOutput AENetR × List Bool) :=
-  if c.1.2.length ≤ keyBound c.1.1.secParam then
-    ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) c.1.1.replyBound (do
-      let ciph ← ProbOracleComp.sample (E.encrypt c.1.1.secParam c.1.2 m)
-      let _ ← queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ)
-        (NetR := RoutedNetR AEOutput AEBackR) (.inr (.deliverSend ciph))
-      pure ((.inr (some ciph) : RoutedNetR AEOutput AENetR), c.1.2))
-  else
-    ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) c.1.1.replyBound
-      (pure ((.inr none : RoutedNetR AEOutput AENetR), c.1.2))
-
-private theorem aeSimOf_deliverSend_body_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
-    (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
-    IsOraclePPTOn (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits)
-      encAEOut fun z => aeDeliverSendBody E keyBound z.1 z.2 := by
-  have henc := E.encrypt_ppt
-  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
-  have hEnc : IsOraclePPTOn (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits)
-      encAEOut fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.1.1.replyBound (do
-        let c ← ProbOracleComp.sample (E.encrypt z.1.1.1.secParam z.1.1.2 z.2)
-        let _ ← queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ)
-          (NetR := RoutedNetR AEOutput AEBackR) (.inr (.deliverSend c))
-        pure ((.inr (some c) : RoutedNetR AEOutput AENetR), z.1.1.2)) :=
-    aeIdealNetPort.lowerWith_bind (aeIdealNetPort.lowerWith_sample (by realize_ppt))
-      (aeIdealNetPort.lowerWith_queryPure (by realize_ppt)
-        (by unfold aeIdealNetPort WordPort.sum aeBackPort WordPort.ofDecoder; realize_ppt)
-        (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt))
-  exact IsOraclePPTOn.ite
-    (by realize_ppt : ComputableInPolyTime
-      (fun z : ((PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) × List Bool =>
-        decide (z.1.1.2.length ≤ keyBound z.1.1.1.secParam))
-      (encProd (encProd encAESimCtx aeIdealNetPort.reply) encBits) encBool)
-    hEnc
-    (ae_oppt_stay
-      (fun z : ((PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR) × List Bool => z.1.1.2)
-      (by realize_ppt) (fun z => z.1.1.1.replyBound))
-
 private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
     IsOraclePPTOn encAESimCtx encAEOut
       fun x => aeStep E keyBound x (.inr .deliverSend) := by
-  have hArg : ComputableInPolyTime
-      (fun z : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR =>
-        (z.1.1.secParam, z.2))
-      (encProd encAESimCtx aeIdealNetPort.reply)
-      (encProd encUnary aeIdealNetPort.reply) := by realize_ppt
-  have hMsg := computable_aePendingMsg.comp hArg
-  refine ((WordPort.isOraclePPTOn_netCall aeIdealNetPort
-    (q := fun _ : PPTParam 2 × List Bool => .inr .readPendingSend)
-    (limit := fun z : PPTParam 2 × List Bool => z.1.replyBound)
-    (ComputableInPolyTime.const _) (by realize_ppt)).bind_with
-    (second := fun (z : PPTParam 2 × List Bool) (r : RoutedNetR AEOutput AEBackR) =>
-      (aePendingMsg z.1.secParam r).elim
-        (ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.replyBound
-          (pure ((.inr none : RoutedNetR AEOutput AENetR), z.2)))
-        (aeDeliverSendBody E keyBound (z, r)))
-    (IsOraclePPTOn.optionElim hMsg
-      (ae_oppt_stay (fun z : (PPTParam 2 × List Bool) × RoutedNetR AEOutput AEBackR => z.1.2)
-        (by realize_ppt) (fun z => z.1.1.replyBound))
-      (aeSimOf_deliverSend_body_isPPT E keyBound hkb))).of_eq
-    fun x => ?_
-  simp only [aeStep, aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-  refine bind_congr fun r => ?_
-  rcases r with _ | (⟨_ | (_ | _)⟩ | _) <;> dsimp only [aePendingMsg]
-  · simp only [ProbOracleComp.simulate_pure]; rfl
-  · simp only [ProbOracleComp.simulate_pure]; rfl
-  · rename_i len
-    by_cases h1 : (len == x.1.secParam) = true
-    · by_cases h2 : x.2.length ≤ keyBound x.1.secParam
-      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
-      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
-        ProbOracleComp.simulate_pure]
-  · rename_i m
-    by_cases h1 : (m.length == x.1.secParam) = true
-    · by_cases h2 : x.2.length ≤ keyBound x.1.secParam
-      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
-      · simp only [aeDeliverSendBody, h1, h2, ↓reduceIte, Option.elim_some,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
-        ProbOracleComp.simulate_pure]
-  · simp only [ProbOracleComp.simulate_pure]; rfl
+  have henc := E.encrypt_ppt
+  have hRep := ComputableInPolyTime.bitsReplicate false
+  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
+      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
+  have hBackP : ComputableInPolyTime aeBackPendingEquiv encAEBackPending
+      (encSum encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
+  have hBackR : ComputableInPolyTime aeBackREquiv aeBackPort.reply
+      (encSum (encSilentOption encAEBackPending) encUnit) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  dsimp only [aeStep, aeSimOf, StateT.run]
+  refine aeIdealNetPort.lowerWith_bind
+    (WordPort.isOraclePPTOn_netCall aeIdealNetPort
+      (q := fun _ => .inr .readPendingSend)
+      (limit := fun z : PPTParam 2 × List Bool => z.1.replyBound)
+      (ComputableInPolyTime.const _) (by realize_ppt)) ?_
+  rw [show aeIdealNetPort.reply = encSum aePartyPort.reply aeBackPort.reply from rfl]
+  refine isOraclePPTOn_of_sum_snd ?_ ?_
+  · dsimp only
+    exact aeIdealNetPort.lowerWith_pure
+      (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
+  · refine isOraclePPTOn_transport_snd aeBackREquiv hBackR ?_
+    refine isOraclePPTOn_of_sum_snd ?_ ?_
+    · refine isOraclePPTOn_of_option_snd ?_ ?_
+      · dsimp only [aeBackREquiv, Equiv.coe_fn_symm_mk]
+        exact aeIdealNetPort.lowerWith_pure
+          (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
+      · dsimp only [aeBackREquiv, Equiv.coe_fn_symm_mk]
+        option_match_to_elim
+        simp only [ProbOracleComp.lowerWith_option_elim]
+        refine IsOraclePPTOn.optionElim (payload := encBits) ?_ ?_ ?_
+        · refine computable_transport_snd aeBackPendingEquiv hBackP ?_
+          refine computable_of_sum_snd ?_ ?_
+          · dsimp only [aeBackPendingEquiv, Equiv.coe_fn_symm_mk]
+            realize_ppt
+          · dsimp only [aeBackPendingEquiv, Equiv.coe_fn_symm_mk]
+            realize_ppt
+        · exact aeIdealNetPort.lowerWith_pure
+            (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
+        · simp only [ProbOracleComp.lowerWith_ite]
+          refine IsOraclePPTOn.ite (by realize_ppt) ?_ ?_
+          · exact aeIdealNetPort.lowerWith_bind (aeIdealNetPort.lowerWith_sample (by realize_ppt))
+              (aeIdealNetPort.lowerWith_queryPure (by realize_ppt)
+                (by unfold aeIdealNetPort WordPort.sum aeBackPort WordPort.ofDecoder; realize_ppt)
+                (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt))
+          · exact aeIdealNetPort.lowerWith_pure
+              (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
+    · dsimp only [aeBackREquiv, Equiv.coe_fn_symm_mk]
+      exact aeIdealNetPort.lowerWith_pure
+        (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
 
 private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
     IsOraclePPTOn (encProd encAESimCtx encBits) encAEOut
