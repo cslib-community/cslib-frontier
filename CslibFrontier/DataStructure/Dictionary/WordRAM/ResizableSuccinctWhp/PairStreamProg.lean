@@ -25,12 +25,13 @@ J. Kuszmaul, and W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024]
 All definitions and theorems in this module are **original** adaptations to overflow-free 2-slice
 `(q_bits, v_bits)` dense pair streams on the Resizable Word RAM.
 
-When `V = 2 ^ w` and `U > 2 ^ (w - 1)`, `keyBits U = w` and `valBits V = w`, so the combined item
-width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit word. Packing each `(q, v)` pair as
-two adjacent slices of widths `q_bits ≤ w` and `v_bits ≤ w` via `ResizableSuccinct.wOffQ`,
-`ResizableSuccinct.wOffV`, `ResizableSuccinct.pairQuotAt`, `ResizableSuccinct.pairValAt`,
-`ResizableSuccinct.writePairQuot`, and `ResizableSuccinct.writePairVal` keeps every bit-slice
-access within `[0, w]` bits while using `packedWords n (q_bits + v_bits) w` words.
+When `0 < w`, `V = 2 ^ w`, and `2 ^ (w - 1) < U ≤ 2 ^ w`, `keyBits U = w` and `valBits V = w`, so
+the combined item width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit word. Packing each
+`(q, v)` pair as two adjacent slices of widths `q_bits ≤ w` and `v_bits ≤ w` via
+`ResizableSuccinct.wOffQ`, `ResizableSuccinct.wOffV`, `ResizableSuccinct.pairQuotAt`,
+`ResizableSuccinct.pairValAt`, `ResizableSuccinct.writePairQuot`, and
+`ResizableSuccinct.writePairVal` keeps every bit-slice access within `[0, w]` bits while using
+`packedWords n (q_bits + v_bits) w` words.
 
 ## Main definitions
 
@@ -140,34 +141,26 @@ private theorem pairSlice_bounds {w itemBase q_bits v_bits idx : ℕ} {s : Memor
     (hw : 0 < w) (hq : q_bits ≤ w) (hv : v_bits ≤ w) (hfr_fit : Fits w s.frontier)
     (hfr : itemBase + wOffV q_bits v_bits w idx + 1 < s.frontier) :
     CompQOffsetPre w (((q_bits, v_bits), w), idx) s ∧
+    AdvanceBitOffsetPre w
+      ((wOffQ q_bits v_bits w idx, bOffQ q_bits v_bits w idx), (q_bits, w)) s ∧
     bOffQ q_bits v_bits w idx < w ∧
     bOffV q_bits v_bits w idx < w ∧
-    bOffQ q_bits v_bits w idx + q_bits < 2 ^ w ∧
-    itemBase + wOffQ q_bits v_bits w idx + 1 < s.frontier ∧
-    wOffQ q_bits v_bits w idx + (bOffQ q_bits v_bits w idx + q_bits) / w < 2 ^ w := by
+    itemBase + wOffQ q_bits v_bits w idx + 1 < s.frontier := by
   have hleQV : wOffQ q_bits v_bits w idx ≤ wOffV q_bits v_bits w idx := Nat.le_add_right _ _
   have hbQ := bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := idx) hw
   have hbV := bOffV_lt (q_bits := q_bits) (v_bits := v_bits) (d := idx) hw
-  have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
-  refine ⟨⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hfr_fit⟩, hbQ, hbV, by omega, by omega, ?_⟩
-  have hle_fr : wOffQ q_bits v_bits w idx + (bOffQ q_bits v_bits w idx + q_bits) / w <
-      s.frontier := by
-    unfold wOffV at hfr
-    omega
-  exact hle_fr.trans hfr_fit
+  have hwoV_fit : Fits w (wOffV q_bits v_bits w idx) := lt_of_le_of_lt (by omega) hfr_fit
+  exact ⟨⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hfr_fit⟩,
+    ⟨hw, rfl, hbQ, hq, hwoV_fit⟩, hbQ, hbV, by omega⟩
 
 /-- Read `(pairQuotAt, pairValAt)` at index `d` from `cfg : PairStreamCfg` in `Memory.Prog`
 (`4` memory reads, `¬ReadsWidth`). -/
 def readPairGenProg : PairStreamCfg × ℕ → Memory.Prog (ℕ × ℕ)
   | (cfg, d) => do
     let wbQ ← compQOffsetProg (((cfg.qBits, cfg.vBits), cfg.w), d)
-    let wOffQVal ← pure wbQ.1
-    let bOffQVal ← pure wbQ.2
-    let q ← readBitSliceGenProg ((cfg.itemBase, (wOffQVal, bOffQVal)), (cfg.qBits, cfg.w))
-    let bsum ← pure (bOffQVal + cfg.qBits)
-    let wOffVVal ← pure (wOffQVal + bsum / cfg.w)
-    let bOffVVal ← pure (bsum % cfg.w)
-    let v ← readBitSliceGenProg ((cfg.itemBase, (wOffVVal, bOffVVal)), (cfg.vBits, cfg.w))
+    let q ← readBitSliceGenProg ((cfg.itemBase, wbQ), (cfg.qBits, cfg.w))
+    let wbV ← advanceBitOffsetProg (wbQ, (cfg.qBits, cfg.w))
+    let v ← readBitSliceGenProg ((cfg.itemBase, wbV), (cfg.vBits, cfg.w))
     pure (q, v)
 
 /-- `readPairGenProg` returns `(pairQuotAt, pairValAt)`. -/
@@ -176,12 +169,13 @@ def readPairGenProg : PairStreamCfg × ℕ → Memory.Prog (ℕ × ℕ)
       (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d,
         pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d) := by
   unfold readPairGenProg
-  simp only [pure_bind]
   rw [StateTransitionSpec.clientResult_bind, clientState_compQOffsetProg,
     clientResult_compQOffsetProg, StateTransitionSpec.clientResult_bind,
     clientState_readBitSliceGenProg, clientResult_readBitSliceGenProg,
-    StateTransitionSpec.clientResult_bind, clientState_readBitSliceGenProg,
-    clientResult_readBitSliceGenProg, StateTransitionSpec.clientResult_pure]
+    StateTransitionSpec.clientResult_bind, clientState_advanceBitOffsetProg,
+    clientResult_advanceBitOffsetProg, StateTransitionSpec.clientResult_bind,
+    clientState_readBitSliceGenProg, clientResult_readBitSliceGenProg,
+    StateTransitionSpec.clientResult_pure]
   rfl
 
 /-- `readPairGenProg` leaves the memory state unchanged. -/
@@ -189,9 +183,9 @@ theorem clientState_readPairGenProg (x : PairStreamCfg × ℕ) (s : Memory.State
     (Memory.spec 0).clientState s (readPairGenProg x) = s := by
   rcases x with ⟨cfg, d⟩
   unfold readPairGenProg
-  simp only [pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_compQOffsetProg,
     StateTransitionSpec.clientState_bind, clientState_readBitSliceGenProg,
+    StateTransitionSpec.clientState_bind, clientState_advanceBitOffsetProg,
     StateTransitionSpec.clientState_bind, clientState_readBitSliceGenProg]
   rfl
 
@@ -200,8 +194,8 @@ theorem clientState_readPairGenProg (x : PairStreamCfg × ℕ) (s : Memory.State
     memoryCost (readPairGenProg x) s = 4 := by
   rcases x with ⟨cfg, d⟩
   unfold readPairGenProg
-  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compQOffsetProg,
-    memoryCost_readBitSliceGenProg, memoryCost_pure]
+  simp only [Realization.memoryCost_bind', memoryCost_compQOffsetProg,
+    memoryCost_advanceBitOffsetProg, memoryCost_readBitSliceGenProg, memoryCost_pure]
 
 /-- Precondition for `readPairGenProg` (and `writePairGenProg`). -/
 @[expose] def ReadPairPre (w : ℕ) : PairStreamCfg × ℕ → Memory.State → Prop
@@ -216,6 +210,7 @@ theorem realizesBounded_readPairGen :
       (WordEncoding.encode (α := ℕ × ℕ))
       ReadPairPre (fun _ _ => 0) := by
   have hqo := realizesBounded_compQOffset
+  have hadv := realizesBounded_advanceBitOffset
   have hrbs := realizesBounded_readBitSliceGen
   realize
   all_goals (
@@ -224,16 +219,14 @@ theorem realizesBounded_readPairGen :
     subst hwVal
     dsimp only at *
     try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, runClient_state_readBitSliceGenProg] at *
-    obtain ⟨hco, hbQ, hbV, hbsum, hfrQ, hwV_fit⟩ :=
+      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      runClient_state_advanceBitOffsetProg, runClient_state_readBitSliceGenProg] at *
+    obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
   · exact ⟨hw, rfl, hq, hbQ, hfrQ⟩
-  all_goals first
-    | exact hbsum
-    | exact hw.ne'
-    | exact hwV_fit
-    | exact ⟨hw, rfl, hv, hbV, hfr⟩
+  · exact hadvPre
+  · exact ⟨hw, rfl, hv, hbV, hfr⟩
 
 /-- Framed triple specification for `readPairGenProg` (`cost = 4`, `S = ∅`, unchanged state). -/
 theorem readPairGenProg_framedTriple {cfg : PairStreamCfg} {d : ℕ} {s : Memory.State}
@@ -246,11 +239,12 @@ theorem readPairGenProg_framedTriple {cfg : PairStreamCfg} {d : ℕ} {s : Memory
     have hleQV : wOffQ cfg.qBits cfg.vBits cfg.w d ≤ wOffV cfg.qBits cfg.vBits cfg.w d :=
       Nat.le_add_right _ _
     unfold readPairGenProg
-    simp only [pure_bind]
     refine validHistory_bind_step (validHistory_compQOffset _ _ _) ?_
     rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
     refine validHistory_bind_step (validHistory_readBitSliceGen (by omega)) ?_
     rw [clientState_readBitSliceGenProg]
+    refine validHistory_bind_step (validHistory_advanceBitOffset _ _ _) ?_
+    rw [clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg]
     refine validHistory_bind_step (validHistory_readBitSliceGen hfr) (validHistory_pure ..)
   exact Memory.FramedTriple.of_readOnly hvh (clientState_readPairGenProg (cfg, d) s)
     (clientResult_readPairGenProg cfg d s) (memoryCost_readPairGenProg (cfg, d) s).le
@@ -260,13 +254,9 @@ theorem readPairGenProg_framedTriple {cfg : PairStreamCfg} {d : ℕ} {s : Memory
 def writePairGenProg : (PairStreamCfg × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((cfg, d), (q, v)) => do
     let wbQ ← compQOffsetProg (((cfg.qBits, cfg.vBits), cfg.w), d)
-    let wOffQVal ← pure wbQ.1
-    let bOffQVal ← pure wbQ.2
-    writeBitSliceGenProg (((cfg.itemBase, (wOffQVal, bOffQVal)), (cfg.qBits, cfg.w)), q)
-    let bsum ← pure (bOffQVal + cfg.qBits)
-    let wOffVVal ← pure (wOffQVal + bsum / cfg.w)
-    let bOffVVal ← pure (bsum % cfg.w)
-    writeBitSliceGenProg (((cfg.itemBase, (wOffVVal, bOffVVal)), (cfg.vBits, cfg.w)), v)
+    writeBitSliceGenProg (((cfg.itemBase, wbQ), (cfg.qBits, cfg.w)), q)
+    let wbV ← advanceBitOffsetProg (wbQ, (cfg.qBits, cfg.w))
+    writeBitSliceGenProg (((cfg.itemBase, wbV), (cfg.vBits, cfg.w)), v)
 
 /-- `writePairGenProg` updates memory via `writePair` and preserves `s.frontier`. -/
 theorem clientState_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ) (s : Memory.State) :
@@ -274,10 +264,11 @@ theorem clientState_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ) (s : Me
       { mem := writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v,
         frontier := s.frontier } := by
   unfold writePairGenProg
-  simp only [pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_compQOffsetProg,
     clientResult_compQOffsetProg, StateTransitionSpec.clientState_bind,
-    clientState_writeBitSliceGenProg, clientState_writeBitSliceGenProg]
+    clientState_writeBitSliceGenProg, StateTransitionSpec.clientState_bind,
+    clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg,
+    clientState_writeBitSliceGenProg]
   rfl
 
 /-- `writePairGenProg` issues exactly `8` memory operations. -/
@@ -285,8 +276,8 @@ theorem clientState_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ) (s : Me
     (x : (PairStreamCfg × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (writePairGenProg x) s = 8 := by
   rcases x with ⟨⟨cfg, d⟩, ⟨q, v⟩⟩
-  simp only [writePairGenProg, pure_bind, Realization.memoryCost_bind',
-    memoryCost_compQOffsetProg, memoryCost_writeBitSliceGenProg]
+  simp only [writePairGenProg, Realization.memoryCost_bind',
+    memoryCost_compQOffsetProg, memoryCost_advanceBitOffsetProg, memoryCost_writeBitSliceGenProg]
 
 /-- Parameter-free frontier-bounded Word-RAM realization (`¬ReadsWidth`) for `writePairGenProg`. -/
 theorem realizesBounded_writePairGen :
@@ -295,6 +286,7 @@ theorem realizesBounded_writePairGen :
       (WordEncoding.encode (α := Unit))
       (fun w ((cfg, d), _) s => ReadPairPre w (cfg, d) s) (fun _ _ => 0) := by
   have hqo := realizesBounded_compQOffset
+  have hadv := realizesBounded_advanceBitOffset
   have hwbs := realizesBounded_writeBitSliceGen
   realize
   all_goals (
@@ -303,16 +295,14 @@ theorem realizesBounded_writePairGen :
     subst hwVal
     dsimp only at *
     try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, runClient_state_writeBitSliceGenProg] at *
-    obtain ⟨hco, hbQ, hbV, hbsum, hfrQ, hwV_fit⟩ :=
+      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      runClient_state_advanceBitOffsetProg, runClient_state_writeBitSliceGenProg] at *
+    obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
   · exact ⟨hw, rfl, hq, hbQ, hfrQ⟩
-  all_goals first
-    | exact hbsum
-    | exact hw.ne'
-    | exact hwV_fit
-    | exact ⟨hw, rfl, hv, hbV, hfr⟩
+  · exact hadvPre
+  · exact ⟨hw, rfl, hv, hbV, hfr⟩
 
 /-- Framed triple specification for `writePairGenProg` (`cost = 8`, modifying at most
 `[itemBase, itemBase + packedWords n (qBits + vBits) w)`). -/
@@ -330,7 +320,6 @@ theorem writePairGenProg_framedTriple {cfg : PairStreamCfg} {n d q v : ℕ} {s :
   have hvh : (Memory.spec cfg.w).ValidHistory s
       ((Memory.spec cfg.w).clientHistory s (writePairGenProg ((cfg, d), (q, v)))) := by
     unfold writePairGenProg
-    simp only [pure_bind]
     refine validHistory_bind_step (validHistory_compQOffset _ _ _) ?_
     rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
     have hv1 : (Memory.spec cfg.w).ValidHistory s ((Memory.spec cfg.w).clientHistory s
@@ -340,6 +329,8 @@ theorem writePairGenProg_framedTriple {cfg : PairStreamCfg} {n d q v : ℕ} {s :
     refine validHistory_bind_step hv1 ?_
     have hwf1 := wellFormed_clientState hwf hv1
     rw [clientState_writeBitSliceGenProg] at hwf1 ⊢
+    refine validHistory_bind_step (validHistory_advanceBitOffset _ _ _) ?_
+    rw [clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg]
     have hfrV : cfg.itemBase + (wOffQ cfg.qBits cfg.vBits cfg.w d +
         (bOffQ cfg.qBits cfg.vBits cfg.w d + cfg.qBits) / cfg.w) + 1 < s.frontier := by
       unfold wOffV at hltV

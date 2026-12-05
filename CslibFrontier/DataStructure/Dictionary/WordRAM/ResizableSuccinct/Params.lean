@@ -148,13 +148,6 @@ theorem wOffQ_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
   have hb := bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
   rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
 
-/-- Express `wOffV` as integer division by `w`. -/
-theorem wOffV_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
-    wOffV q_bits v_bits w d = (d * (q_bits + v_bits) + q_bits) / w := by
-  have hid := wOffV_mul_add_bOffV (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
-  have hb := bOffV_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
-  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
-
 private theorem wOff_add_one_lt_packedWords {n q_bits v_bits w wOff bOff g : ℕ}
     (hw : 0 < w) (hb : bOff < w) (hid : wOff * w + bOff = g)
     (hle : g ≤ n * (q_bits + v_bits)) :

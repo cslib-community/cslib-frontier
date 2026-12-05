@@ -583,12 +583,60 @@ theorem realizesBounded_compQOffset :
   all_goals try exact hbsum
   change _ < 2 ^ w; omega
 
+/-- Advance a word-and-bit offset `(wOff, bOff)` by `delta` bits on a `wVal`-bit machine
+without overflowing a `wVal`-bit word. -/
+def advanceBitOffsetProg : (ℕ × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+  | ((wOff, bOff), (delta, wVal)) =>
+    let bsum := bOff + delta
+    pure (wOff + bsum / wVal, bsum % wVal)
+
+@[simp] theorem clientResult_advanceBitOffsetProg (wOff bOff delta wVal : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (advanceBitOffsetProg ((wOff, bOff), (delta, wVal))) =
+      (wOff + (bOff + delta) / wVal, (bOff + delta) % wVal) := by
+  simp [advanceBitOffsetProg]
+
+theorem clientState_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (advanceBitOffsetProg d) = s := by
+  rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+  unfold StateTransitionSpec.clientState
+  simp [advanceBitOffsetProg]
+
+@[simp] theorem runClient_state_advanceBitOffsetProg
+    (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+    runClientState ((Memory.spec 0).runClient s (advanceBitOffsetProg d)) = s :=
+  clientState_advanceBitOffsetProg d s
+
+@[simp] theorem memoryCost_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (advanceBitOffsetProg d) s = 0 := by
+  rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+  simp [advanceBitOffsetProg]
+
+/-- Precondition for `advanceBitOffsetProg`. -/
+@[expose] def AdvanceBitOffsetPre (w : ℕ) : (ℕ × ℕ) × (ℕ × ℕ) → Memory.State → Prop
+  | ((wOff, bOff), (delta, wVal)), _s =>
+    0 < w ∧ w = wVal ∧ bOff < w ∧ delta ≤ w ∧ Fits w (wOff + (bOff + delta) / w)
+
+theorem realizesBounded_advanceBitOffset :
+    RealizesBounded .exact advanceBitOffsetProg
+      (WordEncoding.encode (α := (ℕ × ℕ) × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ × ℕ))
+      AdvanceBitOffsetPre (fun _ _ => 0) := by
+  realize
+  all_goals (
+    rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+    obtain ⟨hw, hwVal, hb, hd, hwo⟩ := h
+    subst hwVal
+    dsimp only at *
+    have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w)
+  all_goals first
+    | exact hw.ne'
+    | exact hwo
+    | exact lt_of_lt_of_le (Nat.add_lt_add_of_lt_of_le hb hd) (by omega)
+
 /-- Compute `(wOffV q_bits v_bits wVal d, bOffV q_bits v_bits wVal d)` overflow-free. -/
 private def compVOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((q_bits, v_bits), wVal), d) => do
     let wb ← compQOffsetProg (((q_bits, v_bits), wVal), d)
-    let bsum := wb.2 + q_bits
-    pure (wb.1 + bsum / wVal, bsum % wVal)
+    advanceBitOffsetProg (wb, (q_bits, wVal))
 
 @[simp] private theorem clientResult_compVOffsetProg (q_bits v_bits w d : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (compVOffsetProg (((q_bits, v_bits), w), d)) =
@@ -621,23 +669,18 @@ private theorem realizesBounded_compVOffset :
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ × ℕ))
       CompVOffsetPre (fun _ _ => 0) := by
   have hqo := realizesBounded_compQOffset
+  have hadv := realizesBounded_advanceBitOffset
   realize
   all_goals (
     rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
     obtain ⟨hw, hwVal, hq, hv, hwo⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [clientResult_compQOffsetProg] at *
-    have hwo_def : wOffQ q_bits v_bits w idx +
-        (bOffQ q_bits v_bits w idx + q_bits) / w < s.frontier := hwo
-    have hdiv_ge := Nat.zero_le ((bOffQ q_bits v_bits w idx + q_bits) / w)
-    have hbQ : bOffQ q_bits v_bits w idx < w := bOffQ_lt hw
-    have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
-    have hbsum : bOffQ q_bits v_bits w idx + q_bits < 2 ^ w := by omega)
-  · unfold CompQOffsetPre; exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hmem.frontier_fits⟩
-  all_goals try exact hw.ne'
-  all_goals try exact hbsum
-  refine lt_of_le_of_lt ?_ hmem.frontier_fits; omega
+    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
+      runClient_state_compQOffsetProg] at *)
+  · have hle : wOffQ q_bits v_bits w idx ≤ wOffV q_bits v_bits w idx := Nat.le_add_right _ _
+    exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (hle.trans_lt hwo).le hmem.frontier_fits⟩
+  · exact ⟨hw, rfl, bOffQ_lt hw, hq, hwo.trans hmem.frontier_fits⟩
 
 /-- Entry precondition for dense `(quotient, value)` stream operations at `itemBase`. -/
 @[expose] def CompItemEnv (w : ℕ) (cp : CompParams) (itemBase m_items : ℕ)
@@ -948,11 +991,21 @@ theorem validHistory_writePackedCompGen {w : ℕ} {d : (((ℕ × ℕ) × (ℕ ×
 /-- `compQOffsetProg` issues no memory operations and therefore has a valid history. -/
 theorem validHistory_compQOffset (w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (compQOffsetProg d)) := by
-  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩; trivial
+  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
+  trivial
+
+/-- `advanceBitOffsetProg` issues no memory operations and therefore has a valid history. -/
+theorem validHistory_advanceBitOffset (w : ℕ) (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (advanceBitOffsetProg d)) := by
+  rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+  trivial
 
 private theorem validHistory_compVOffset (w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (compVOffsetProg d)) := by
-  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩; trivial
+  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
+  exact validHistory_pureProg (validHistory_compQOffset _ _ _)
+    (clientState_compQOffsetProg _ _) (validHistory_advanceBitOffset _ _ _)
 
 theorem validHistory_readCompQuotGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : ReadCompQuotPre w d s) :
