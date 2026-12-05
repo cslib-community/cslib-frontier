@@ -53,13 +53,9 @@ theorem integral_rightDeriv (hf : ConvexOn ℝ univ f) {a b : ℝ} :
     ∫ s in a..b, derivWithin f (Ioi s) s = f b - f a := by
   have hcont : Continuous f := by
     simpa only [interior_univ, continuousOn_univ] using hf.continuousOn_interior
-  have ordered {x y : ℝ} (hxy : x ≤ y) : ∫ s in x..y, derivWithin f (Ioi s) s = f y - f x :=
-    integral_eq_sub_of_hasDeriv_right_of_le hxy hcont.continuousOn
-      (fun t _ => hf.hasDerivWithinAt_rightDeriv_of_mem_interior (by simp))
-      hf.monotone_rightDeriv.intervalIntegrable
-  rcases le_total a b with hab | hba
-  · exact ordered hab
-  · rw [intervalIntegral.integral_symm b a, ordered hba, neg_sub]
+  exact integral_eq_sub_of_hasDeriv_right hcont.continuousOn
+    (fun t _ => hf.hasDerivWithinAt_rightDeriv_of_mem_interior (by simp))
+    hf.monotone_rightDeriv.intervalIntegrable
 
 /-- If the right derivative is `e - r`, the integral of `r` from zero to `b` minus the integral
 of the derivative from `a` to zero is `e * b - f b + f a`. -/
