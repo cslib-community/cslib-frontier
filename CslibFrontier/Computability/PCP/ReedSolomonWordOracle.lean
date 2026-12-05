@@ -169,23 +169,6 @@ private theorem tableSource_map_eq_tableRequest (B : Basis (Fin n) (ZMod 2) F)
     decide_eq_true_eq, hmem, (fieldBits B).injective.eq_iff]
   split_ifs <;> rfl
 
-/-- On a valid split-table cell, the native routing request agrees with the existing word codec.
-The pivot basis spans the parent space in ambient coordinates. -/
-theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
-    (h : 7 ≤ finrank (ZMod 2) L) (pivots : PivotBasis)
-    (hpivots : IsPivotBasis 2 n pivots)
-    (hspan : spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap)
-    (x y : F) (hcell : (x, y) ∈ (reedSolomonSplitOfSubmodule bases L h).tableAddresses) :
-    let split := reedSolomonSplitOfSubmodule bases L h
-    (split.tableSource L x y).map (fun a =>
-      (reedSolomonOracleCodec B bases L).encodeQuery (Sum.map id (.value h) a)) =
-      some (reedSolomonTableRequest pivots (List.ofFn (BinaryField.basisEquivBits B x))
-        (List.ofFn (BinaryField.basisEquivBits B y))
-        (List.ofFn (BinaryField.basisEquivBits B (split.vertical.eval x)))) := by
-  dsimp only
-  rw [← encodeTableSource_eq_encodeQuery B h]
-  exact tableSource_map_eq_tableRequest B _ pivots hpivots hspan x y hcell
-
 private def verticalWord (table : List (List (List Bool))) (parent : List (List Bool))
     (x : List Bool) : List Bool :=
   (BinaryField.subspaceEvalWords table (parent.take (parent.length / 2)) [x]).headD []
