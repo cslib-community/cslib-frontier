@@ -8,18 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Basic
-public import Mathlib.Basic.NNReal.Defs
 import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete tests for conditional PRGs and one-way regularity buckets
+# Concrete tests for conditional PRGs
 
-Substantive finite instantiations of exact `1 / 2` distinguishing breaks, exact `= 1` inversion
-attacks (`zeroWordInverter`, `idInverter`), and regularity-bucket lower bounds from
-`CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete`.
-All helper fixtures are theorem-local, and no test theorem assumes a refutable hypothesis.
+Substantive finite instantiations exercising exact `1 / 2` distinguishing breaks, unified real-game
+constant-head evaluation (`false`/`true`), opposite-head `1`-advantage separation, and `Finset.univ`
+real-game equivalence from `CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete`.
+All helper fixtures are theorem-local (`0` exported test `def`s), and no test theorem assumes a
+refutable hypothesis.
 -/
 
 public section
@@ -54,23 +52,34 @@ theorem test_condEPPRG_headZero_zeroPad :
   · exact not_indistinguishableWithin_condEPPRG_of_head_false (by decide) hhead (r := ())
       isPPT_headZeroDistinguisher (by norm_num)
 
-/-- Concrete `= 1` inversion breaks for `zeroWordInverter` (against constant-zero length-preserving
-maps) and `idInverter` (`id`), plus concrete regularity-bucket existence at `n = 2`. -/
-theorem test_oneWay_attacks_and_regularityBucket :
-    let constLenZero (z : List Bool) : List Bool := List.replicate z.length false
-    ¬ Game.SuccWithin (fun adv k => ProbComp.eval (inversionGame constLenZero adv k))
-        (fun _ (_ : Unit) adv => IsPPT Turing.MultiTapeTM.encBits adv) (fun _ _ => 1 / 2) ∧
-      ¬ Game.SuccWithin (fun adv k => ProbComp.eval (inversionGame id adv k))
-        (fun _ (_ : Unit) adv => IsPPT Turing.MultiTapeTM.encBits adv) (fun _ _ => 1 / 2) ∧
-      ∃ r : Fin 3, (2 : ℝ≥0) ^ r.val / ((2 + 1 : ℝ≥0) * 2 ^ 2) ≤
-        Game.succProbability
-          (ProbComp.eval (inversionGame constLenZero uniformGuessInverter 2)) := by
-  intro constLenZero
-  refine ⟨?_, ?_, exists_regularityBucket_succProbability_ge constLenZero 2⟩
-  · exact not_succWithin_inversionGame_zeroWordInverter constLenZero (n := 2) (r := ())
-      (fun x => by simp only [constLenZero, List.length_ofFn, List.length_replicate])
-      isPPT_zeroWordInverter (by norm_num)
-  · exact not_succWithin_inversionGame_idInverter id (n := 2) (r := ())
-      (fun _ => rfl) isPPT_idInverter (by norm_num)
+/-- Concrete opposite-head real-ensemble refutation (`false` vs `true` / empty `[]` under
+`headD true`), `bool`-parameterized `condEPPRGRealGame` evaluations (`1` and `0`), and
+`Finset.univ` real-game equivalence at `n = 2`. -/
+theorem test_condEPPRG_oppositeHead_and_univ :
+    let falseHead (z : List Bool) : List Bool := false :: z
+    let trueHead (z : List Bool) : List Bool := true :: z
+    Game.succProbability (condEPPRGRealGame falseHead (fun _ => Finset.univ)
+        (fun _ => Finset.univ_nonempty) headZeroDistinguisher 2) = 1 ∧
+      Game.succProbability (condEPPRGRealGame trueHead (fun _ => Finset.univ)
+          (fun _ => Finset.univ_nonempty) headZeroDistinguisher 2) = 0 ∧
+      condEPPRGRealGame falseHead (fun _ => Finset.univ) (fun _ => Finset.univ_nonempty)
+          headZeroDistinguisher 2 =
+        ((BitString.uniformList 2).map falseHead).bind
+          (fun y => ProbComp.eval (headZeroDistinguisher 2 y)) ∧
+      ¬ Game.IndistinguishableWithin
+        (condEPPRGRealGame falseHead (fun _ => Finset.univ) (fun _ => Finset.univ_nonempty))
+        (condEPPRGRealGame trueHead (fun _ => Finset.univ) (fun _ => Finset.univ_nonempty))
+        (fun _ (_ : Unit) adv => IsPPT Turing.MultiTapeTM.encBool adv)
+        (fun _ _ => 1 / 2) := by
+  intro falseHead trueHead
+  have hfalse : ∀ x ∈ (Finset.univ : Finset (Cslib.BitString 2)),
+      (falseHead (List.ofFn x)).headD true = false := fun _ _ => rfl
+  have htrue : ∀ x ∈ (Finset.univ : Finset (Cslib.BitString 2)),
+      (trueHead (List.ofFn x)).headD true = true := fun _ _ => rfl
+  refine ⟨succProbability_condEPPRGRealGame_headZeroDistinguisher_of_head_eq false hfalse,
+    succProbability_condEPPRGRealGame_headZeroDistinguisher_of_head_eq true htrue,
+    condEPPRGRealGame_univ_eq falseHead headZeroDistinguisher 2,
+    not_indistinguishableWithin_condEPPRG_oppositeHead hfalse htrue (r := ())
+      isPPT_headZeroDistinguisher (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteCondEpPrg
