@@ -3134,6 +3134,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Prepare
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
+public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ColumnOrder
 public import CslibFrontier.Foundations.Data.List.OfFn
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.KernelProduct
@@ -4854,6 +4855,7 @@ public import CslibFrontier.Computability.LocallyDecodable.Hadamard
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.ExecReady
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
+public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Concrete
 public import CslibFrontier.Probability.PoissonBinomial.Reflection
 public import CslibFrontier.Probability.Forking
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne
@@ -10450,6 +10452,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 public import CslibFrontier.Probability.Minimax.Dantzig
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Control
+public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Compose
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Flat
 public import CslibFrontier.Foundations.Data.Nat.Power
