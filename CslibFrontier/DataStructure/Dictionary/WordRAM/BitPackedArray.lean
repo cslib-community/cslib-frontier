@@ -60,8 +60,9 @@ write programs over `ℕ → ℕ`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
   `(idx * k) / w` and `(idx * k) % w`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
-  `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
-  for `readPacked` and `writePacked`.
+  `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`,
+  `writeBitSlice_lt_two_pow`: exact array and word-boundedness laws for `readPacked`,
+  `writePacked`, and `writeBitSlice`.
 * `readPackedCode_execWithin`, `writePackedCode_execWithin`: `O(1)`-step execution certificates for
   `readPackedCode` and `writePackedCode`.
 -/
@@ -310,6 +311,11 @@ theorem low_xor_high_shiftLeft {val k₀ k₁ : ℕ} (hval : val < 2 ^ (k₀ + k
         (hval.trans_le (Nat.pow_le_pow_right two_pos (by omega : k₀ + k₁ ≤ i)))
       simp [hi, show k₀ ≤ i by omega, hi', h0]
 
+/-- If `x < 2 ^ a` and `a + b ≤ w`, then `x <<< b < 2 ^ w`. -/
+theorem shiftLeft_lt_two_pow_of_lt {x a b w : ℕ} (hx : x < 2 ^ a) (hab : a + b ≤ w) :
+    x <<< b < 2 ^ w :=
+  (Nat.shiftLeft_lt hx).trans_le (Nat.pow_le_pow_right two_pos hab)
+
 /-! ## Section 3: Pure bit-slice and bit-packed array read/write and laws -/
 
 /-- Read a `k`-bit field starting at `(base + wOff, bOff)` across at most 2 words. -/
@@ -355,6 +361,32 @@ theorem readBitSlice_writeBitSlice_self (base wOff bOff k w : ℕ) (mem : ℕ �
     extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
     extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _)]
   exact low_xor_high_shiftLeft (by rwa [Nat.add_sub_of_le (Nat.min_le_left _ _)])
+
+/-- `writeBitSlice base wOff bOff k w mem val` preserves word-boundedness (`< 2 ^ w`) at every
+memory address whenever `k ≤ w`. -/
+theorem writeBitSlice_lt_two_pow {base wOff bOff k w : ℕ} (hkw : k ≤ w) {mem : ℕ → ℕ}
+    (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
+    writeBitSlice base wOff bOff k w mem val addr < 2 ^ w := by
+  have upd_lt {f : ℕ → ℕ} (hf : ∀ a, f a < 2 ^ w) {u d : ℕ} (hd : d < 2 ^ w) (a : ℕ) :
+      Function.update f u (f u ^^^ d) a < 2 ^ w := by
+    rcases eq_or_ne a u with rfl | hne
+    · rw [Function.update_self]
+      exact Nat.xor_lt_two_pow (hf _) hd
+    · rw [Function.update_of_ne hne]
+      exact hf a
+  have hlo : (((mem (base + wOff) >>> bOff) &&& (2 ^ min k (w - bOff) - 1)) ^^^
+      (val &&& (2 ^ min k (w - bOff) - 1))) <<< bOff < 2 ^ w := by
+    by_cases hb : bOff < w
+    · have hle : min k (w - bOff) + bOff ≤ w := by
+        have := Nat.min_le_right k (w - bOff)
+        omega
+      exact shiftLeft_lt_two_pow_of_lt
+        (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _)) hle
+    · have h0 : min k (w - bOff) = 0 := by omega
+      simp [h0]
+  exact upd_lt (upd_lt hmem hlo) (shiftLeft_lt_two_pow_of_lt
+    (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _))
+    (by omega)) addr
 
 /-- Updating word `addr_w` by XORing at `[a, a + len)` preserves extracting `[b, b + len')` from
 `addr_r` whenever every overlap `addr_w = addr_r` has disjoint bit intervals
@@ -518,24 +550,12 @@ theorem lowWidth_lt_of_highWidth_pos {k w idx : ℕ} (hkw : k ≤ w)
   have hsum := lowWidth_add_highWidth k w idx
   omega
 
-/-- If `x < 2 ^ a` and `a + b ≤ w`, then `x <<< b < 2 ^ w`. -/
-theorem shiftLeft_lt_two_pow_of_lt {x a b w : ℕ} (hx : x < 2 ^ a) (hab : a + b ≤ w) :
-    x <<< b < 2 ^ w :=
-  (Nat.shiftLeft_lt hx).trans_le (Nat.pow_le_pow_right two_pos hab)
-
 /-- `writePacked base k w mem idx val` preserves word-boundedness (`< 2 ^ w`) at every memory
-address whenever `0 < w` and `k ≤ w`. -/
-theorem writePacked_lt_two_pow {base k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) {mem : ℕ → ℕ}
+address whenever `k ≤ w`. -/
+theorem writePacked_lt_two_pow {base k w : ℕ} (hkw : k ≤ w) {mem : ℕ → ℕ}
     (hmem : ∀ addr, mem addr < 2 ^ w) (idx val : ℕ) (addr : ℕ) :
-    writePacked base k w mem idx val addr < 2 ^ w := by
-  have upd_lt {f : ℕ → ℕ} (hf : ∀ a, f a < 2 ^ w) {u d : ℕ} (hd : d < 2 ^ w) (a : ℕ) :
-      Function.update f u (f u ^^^ d) a < 2 ^ w := by
-    rcases eq_or_ne a u with rfl | hne
-    · rw [Function.update_self]; exact Nat.xor_lt_two_pow (hf _) hd
-    · rw [Function.update_of_ne hne]; exact hf a
-  have h0 := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
-  have h1 := lowWidth_add_highWidth k w idx
-  exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
+    writePacked base k w mem idx val addr < 2 ^ w :=
+  writeBitSlice_lt_two_pow hkw hmem val addr
 
 /-! ## Section 4: Structured Word-RAM programs (`readPackedCode` and `writePackedCode`) -/
 

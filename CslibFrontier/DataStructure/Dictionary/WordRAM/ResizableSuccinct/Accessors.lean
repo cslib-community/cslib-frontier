@@ -23,19 +23,20 @@ and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readBitSliceGenProg`,
-  `writeBitSliceGenProg`, `readPackedCompGenProg`, `writePackedCompGenProg`: bit-slice primitives.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.maskOfWidthProg`,
+  `readBitSliceGenProg`, `writeBitSliceGenProg`, `readPackedCompGenProg`,
+  `writePackedCompGenProg`: overflow-free mask and bit-slice primitives.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readCompQuotGenProg`,
   `writeCompQuotGenProg`, `readCompValGenProg`, `writeCompValGenProg`: dense item stream
   `Memory.Prog` primitives.
 
 ## Main results
 
-* `realizesBounded_readBitSliceGen`, `realizesBounded_writeBitSliceGen`,
-  `realizesBounded_readPackedCompGen`, `realizesBounded_writePackedCompGen`,
-  `realizesBounded_readCompQuotGen`, `realizesBounded_writeCompQuotGen`,
-  `realizesBounded_readCompValGen`, `realizesBounded_writeCompValGen`:
-  parameter-free `RealizesBounded .exact` certificates.
+* `realizesBounded_maskOfWidth`, `realizesBounded_readBitSliceGen`,
+  `realizesBounded_writeBitSliceGen`, `realizesBounded_readPackedCompGen`,
+  `realizesBounded_writePackedCompGen`, `realizesBounded_readCompQuotGen`,
+  `realizesBounded_writeCompQuotGen`, `realizesBounded_readCompValGen`,
+  `realizesBounded_writeCompValGen`: parameter-free `RealizesBounded .exact` certificates.
 
 ## References
 
@@ -135,31 +136,37 @@ private theorem realizesBounded_minWidth :
       MinWidthPre (fun _ _ => 0) := by
   realize
 
-/-- Compute `2 ^ k₀ - 1` overflow-free for all `k₀ ≤ w` (`0 < w`). -/
-private def maskOfWidthProg (k₀ : ℕ) : Memory.Prog ℕ :=
+/-- Compute `2 ^ k₀ - 1` overflow-free for all `k₀ ≤ w`. -/
+def maskOfWidthProg (k₀ : ℕ) : Memory.Prog ℕ :=
   if k₀ = 0 then pure 0
   else do
     let half := 1 <<< (k₀ - 1)
     pure (half + (half - 1))
 
-private theorem two_pow_pred_add_sub_one {k₀ : ℕ} (hk : k₀ ≠ 0) :
-    (1 <<< (k₀ - 1)) + ((1 <<< (k₀ - 1)) - 1) = 2 ^ k₀ - 1 := by
-  rw [Nat.shiftLeft_eq, one_mul]
-  have hpow : 2 ^ k₀ = 2 ^ (k₀ - 1) * 2 := by
-    rw [← Nat.pow_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel (Nat.pos_of_ne_zero hk)]
-  have h1 : 1 ≤ 2 ^ (k₀ - 1) := Nat.one_le_two_pow
-  omega
+/-- `maskOfWidthProg k₀` equals `pure (2 ^ k₀ - 1)`. -/
+theorem maskOfWidthProg_eq_pure (k₀ : ℕ) :
+    maskOfWidthProg k₀ = pure (2 ^ k₀ - 1) := by
+  dsimp only [maskOfWidthProg]
+  by_cases hk : k₀ = 0
+  · subst hk
+    rfl
+  · rw [ite_eq_right hk]
+    congr 1
+    rw [Nat.shiftLeft_eq, one_mul]
+    have hpow : 2 ^ k₀ = 2 ^ (k₀ - 1) * 2 := by
+      rw [← Nat.pow_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel (Nat.pos_of_ne_zero hk)]
+    have h1 : 1 ≤ 2 ^ (k₀ - 1) := Nat.one_le_two_pow
+    omega
 
 @[simp] private theorem clientResult_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (maskOfWidthProg k₀) = 2 ^ k₀ - 1 := by
-  dsimp only [maskOfWidthProg]
-  by_cases hk : k₀ = 0
-  · subst hk; rfl
-  · rw [ite_eq_right hk]; exact two_pow_pred_add_sub_one hk
+  rw [maskOfWidthProg_eq_pure]
+  rfl
 
 private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (maskOfWidthProg k₀) = s := by
-  dsimp only [maskOfWidthProg]; split_ifs <;> rfl
+  rw [maskOfWidthProg_eq_pure]
+  rfl
 
 @[simp] private theorem runClient_state_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     runClientState ((Memory.spec 0).runClient s (maskOfWidthProg k₀)) = s :=
@@ -167,18 +174,20 @@ private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
 
 @[simp] private theorem memoryCost_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     memoryCost (maskOfWidthProg k₀) s = 0 := by
-  dsimp only [maskOfWidthProg]; split_ifs <;> rfl
+  rw [maskOfWidthProg_eq_pure]
+  rfl
 
 /-- Precondition for `maskOfWidthProg`. -/
-private def MaskOfWidthPre (w k₀ : ℕ) (_s : Memory.State) : Prop :=
-  0 < w ∧ k₀ ≤ w
+@[expose] def MaskOfWidthPre (w k₀ : ℕ) (_s : Memory.State) : Prop :=
+  k₀ ≤ w
 
-private theorem realizesBounded_maskOfWidth :
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `maskOfWidthProg`. -/
+theorem realizesBounded_maskOfWidth :
     RealizesBounded .exact maskOfWidthProg
       (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
       MaskOfWidthPre (fun _ _ => 0) := by
   realize
-  all_goals obtain ⟨hw, hk⟩ := h
+  all_goals dsimp only [MaskOfWidthPre] at h
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals fits
@@ -242,7 +251,7 @@ theorem realizesBounded_readBitSliceGen :
       · rw [Nat.min_eq_left hlt]; omega
       · rw [Nat.min_eq_right (by omega)]; omega)
   all_goals try exact trivial
-  all_goals try exact ⟨hw, hk0_le_w⟩
+  all_goals try exact hk0_le_w
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals fits [hmem.frontier_fits]
@@ -359,7 +368,7 @@ theorem realizesBounded_writeBitSliceGen :
       · rw [Nat.min_eq_left hlt]; omega
       · rw [Nat.min_eq_right (by omega)]; omega)
   all_goals try exact trivial
-  all_goals try exact ⟨hw, hk0_le_w⟩
+  all_goals try exact hk0_le_w
   all_goals try exact ⟨min k (w - bOff), rfl, hbOff, hbk0, by omega⟩
   all_goals try exact ⟨hk0_le_w, hk1_lt, hfr⟩
   all_goals omega
@@ -877,15 +886,18 @@ private theorem validHistory_pureProg {α β : Type} {w : ℕ} {s : Memory.State
   rw [validHistory_bind, clientResult_width, clientState_width, hp_s]
   exact ⟨hp_v, hq⟩
 
-theorem validHistory_readBitSliceGen {w : ℕ} {d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)} {s : Memory.State}
-    (h : ReadBitSlicePre w d s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readBitSliceGenProg d)) := by
-  rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-  obtain ⟨_hw, rfl, _hkw, _hbOff, hfr⟩ := h
-  unfold readBitSliceGenProg; simp only [pure_bind]
+/-- `readBitSliceGenProg` has a valid history whenever both accessed words lie below
+`s.frontier`. -/
+theorem validHistory_readBitSliceGen {w base wOff bOff k wVal : ℕ} {s : Memory.State}
+    (hfr : base + wOff + 1 < s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s
+        (readBitSliceGenProg ((base, (wOff, bOff)), (k, wVal)))) := by
+  unfold readBitSliceGenProg
+  simp only [pure_bind]
   refine validHistory_pureProg (by dsimp only [minWidthProg]; split_ifs <;> trivial)
     (clientState_minWidthProg _ _) ?_
-  refine validHistory_pureProg (by dsimp only [maskOfWidthProg]; split_ifs <;> trivial)
+  refine validHistory_pureProg (by rw [maskOfWidthProg_eq_pure]; trivial)
     (clientState_maskOfWidthProg _ _) ?_
   change base + wOff < s.frontier ∧ base + wOff + 1 < s.frontier ∧ True
   exact ⟨by omega, hfr, trivial⟩
@@ -937,7 +949,7 @@ theorem validHistory_readPackedCompGen {w : ℕ} {d : ((ℕ × ℕ) × (ℕ × �
   refine validHistory_pureProg trivial (clientState_packedOffsetProg _ _) ?_
   rw [clientResult_packedOffsetProg]; simp only [pure_bind]
   have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, hkw, bitOffset_lt hw, by omega⟩
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writePackedCompGen {w : ℕ} {d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s) (h : WritePackedCompPre w d s) :
@@ -968,8 +980,7 @@ theorem validHistory_readCompQuotGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} 
   refine validHistory_pureProg (validHistory_compQOffset _ _ _) (clientState_compQOffsetProg _ _) ?_
   rw [clientResult_compQOffsetProg]
   have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, quotientBits_le_of_le_pow hU.le, bOffQ_lt hw,
-    by omega⟩
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writeCompQuotGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h : WriteCompQuotPre w d s) :
@@ -992,7 +1003,7 @@ theorem validHistory_readCompValGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
   refine validHistory_pureProg (validHistory_compVOffset _ _ _) (clientState_compVOffsetProg _ _) ?_
   rw [clientResult_compVOffsetProg]
   have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, Nat.clog_le_of_le_pow hV, bOffV_lt hw, by omega⟩
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h : WriteCompValPre w d s) :

@@ -52,8 +52,9 @@ super-polynomial key universes are not formalized here.
 
 ## Main results
 
-* `spillUniv_le_two_mul`, `le_spillUniv_of_le`, `lt_spillUniv_of_mul_two_pow_lt`: spillover
-  universe bounds `r_sp ≤ K ≤ 2 * r_sp` (and strict `r_sp < K` when `r_sp * 2 ^ M < X`).
+* `memBits_lt_of_lt_two_pow`, `spillUniv_le_two_mul`, `le_spillUniv_of_le`,
+  `lt_spillUniv_of_mul_two_pow_lt`: memory bit-width bound `M < k` and spillover universe bounds
+  `r_sp ≤ K ≤ 2 * r_sp` (and strict `r_sp < K` when `r_sp * 2 ^ M < X`).
 * `decodeVal_encode`, `encode_decodeVal`, `encode_injective`, `decode?_encode`,
   `decode?_eq_some_iff`: exact round-trip and injectivity laws.
 * `mul_spillUniv_mul_two_pow_le`, `spillUniv_mul_two_pow_div_le_rat`,
@@ -95,6 +96,15 @@ theorem memBits_of_le {X r_sp : ℕ} (h : X ≤ r_sp) : memBits X r_sp = 0 := by
 /-- `memBits X r_sp` equals `Nat.log 2 (X / r_sp)` definitionally. -/
 theorem memBits_eq_log_div (X r_sp : ℕ) : memBits X r_sp = Nat.log 2 (X / r_sp) :=
   rfl
+
+/-- If `0 < k` and `X < 2 ^ k`, then `memBits X r_sp < k`. -/
+theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 0 < k) (hX : X < 2 ^ k) :
+    memBits X r_sp < k := by
+  rw [memBits_eq_log_div]
+  have hdiv : X / r_sp < 2 ^ k := (Nat.div_le_self X r_sp).trans_lt hX
+  by_cases h0 : X / r_sp = 0
+  · rwa [h0, Nat.log_zero_right]
+  · exact (Nat.log_lt_iff_lt_pow Nat.one_lt_two h0).mpr hdiv
 
 @[simp]
 theorem spillUniv_of_le {X r_sp : ℕ} (h : X ≤ r_sp) : spillUniv X r_sp = X := by
