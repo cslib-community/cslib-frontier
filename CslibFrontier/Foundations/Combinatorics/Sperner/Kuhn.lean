@@ -13,10 +13,10 @@ public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Logic.Equiv.Fin.Rotate
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Algebra.BigOperators.Ring.Nat
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Sperner's lemma on the Kuhn-triangulated hypergrid
@@ -596,14 +596,6 @@ theorem IsHypergridSperner.pos {n : ℕ} {N : Fin n → ℕ} {c : (Fin n → ℕ
   obtain ⟨a, ha⟩ := Fin.exists_succ_eq.mpr (Fin.ne_of_gt (lt_of_le_of_lt (Fin.zero_le _) hN))
   exact (hc N (fun _ => le_rfl) a).2 rfl ha.symm
 
-/-- A finite set with a fixed-point-free involution has even cardinality. -/
-theorem even_card_of_involution {α : Type*} {T : Finset α} (g : α → α)
-    (hmem : ∀ x ∈ T, g x ∈ T) (hinv : ∀ x ∈ T, g (g x) = x) (hne : ∀ x ∈ T, g x ≠ x) :
-    Even #T := by
-  rw [← ZMod.natCast_eq_zero_iff_even, card_eq_sum_ones, Nat.cast_sum, Nat.cast_one]
-  exact sum_involution (fun x _ => g x) (fun _ _ => by decide) (fun x hx _ => hne x hx)
-    (fun x hx => hmem x hx) (fun x hx => hinv x hx)
-
 /-- **Sperner's lemma on the Kuhn-triangulated hypergrid**, parity form: a colouring of the
 hypergrid `∏ i, [0, N i]` with `n + 1` colours that satisfies the Sperner boundary condition has an
 odd number of panchromatic Kuhn simplices. -/
@@ -624,7 +616,7 @@ theorem IsHypergridSperner.odd_card_isPanchromatic {n : ℕ} {N : Fin n → ℕ}
     rw [hD, ← card_filter_add_card_filter_not fun p => IsInteriorFacet N p.1 p.2]
     refine Even.add_odd ?_ ?_
     · -- interior doors are matched by crossing
-      refine even_card_of_involution (fun p => (across p.1 p.2, mate p.2)) ?_ ?_ ?_
+      refine Finset.even_card_of_involution (fun p => (across p.1 p.2, mate p.2)) ?_ ?_ ?_
       · rintro ⟨s, k⟩ hp
         simp only [D, mem_filter, mem_product, mem_univ, and_true] at hp ⊢
         exact ⟨⟨across_mem hp.1.1 hp.2, isDoor_across hp.1.2 hp.2⟩,

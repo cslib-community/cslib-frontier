@@ -2209,6 +2209,15 @@ Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
 "Statistical Algorithms and a Lower Bound for Detecting Planted Cliques."
 *Journal of the ACM* 64(2), Article 8, 1–37, 2017. https://doi.org/10.1145/3046674 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10074091 . Cited by [VStat.lean](../CslibFrontier/MachineLearning/StatisticalQuery/VStat.lean) for `VSTAT(N)`, statistical dimension with average correlation `SDA`, and the Bernoulli-variance decision lower bound (Theorem 3.7); the true-variance `vstatValid` bound is an adaptation with different hypotheses and constants.
 
+<a id="feldmanmicali1997"></a>
+## feldmanmicali1997
+
+Pesech Feldman and Silvio Micali.
+"An Optimal Probabilistic Protocol for Synchronous Byzantine Agreement."
+*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators in §5.2 refer to the SIAM journal pagination (checked against the author-hosted scan during independent source review on 2026-12-04): Protocol Gradecast and Theorem 1 on p. 893, and the proof (including Claim T1-1 and the message-bound `k` remark) on pp. 893–894.
+Printed p. 892, containing the graded-broadcast definition, is missing from the public MIT CSAIL scan and remains unread ([#11037](https://github.com/cslib-community/cslib-frontier/issues/11037)).
+[Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) formalizes `gradecastOutput` and intermediate graded-broadcast correctness steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`) toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037) for `3 * t < n` (omitting the message-length bound `k` and polynomial-time half of Theorem 1, using explicit thresholds `n - t` and `t + 1`, `uniqueAboveOn` and `card_filter_le_sdiff_add` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean), and `prevoteQuorum_unique` from [PartialSynchrony/Basic.lean](../CslibFrontier/Computability/Distributed/PartialSynchrony/Basic.lean)).
+
 <a id="feldmanperkinsvempala2018"></a>
 ## feldmanperkinsvempala2018
 
@@ -2427,7 +2436,8 @@ It is also cited at book level for search-tree branching vectors and disjoint cl
 Michael A. Forbes and Amir Shpilka.
 "Quasipolynomial-time Identity Testing of Non-commutative and Read-once Oblivious Algebraic Branching Programs."
 FOCS 2013, 243–252; arXiv:1209.2408v2, https://arxiv.org/abs/1209.2408v2 . Read in the arXiv version: §1.1 (pp. 2–3) for the set-multilinear and univariate encodings, and §4 for the reduction from non-commutative programs: Construction 4.1 and Lemma 4.2 (p. 22), Lemma 4.3 (p. 23), Lemma 4.5 and Theorem 4.6 (p. 24).
-The library formalizes this reduction for homogeneous layered programs only and feeds it the hitting set of its own adaptation of Agrawal–Gurjar–Korwar–Saxena; Corollary 4.7 (p. 25), with the paper's generator and bound, is not formalized.
+The library instantiates the reduction for homogeneous layered programs with its finite ROABP hitting set, built using basis isolation after Agrawal–Gurjar–Korwar–Saxena.
+The explicit generator and bound of Corollary 4.7 (p. 25) remain open.
 
 <a id="fortnowsanthanam2011"></a>
 ## fortnowsanthanam2011
@@ -3714,11 +3724,43 @@ Iordanis Kerenidis and Ronald de Wolf.
 
 Michael Kearns.
 "Graphical Games."
-Chapter 7 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 159–180 (bibliography key `Kearns2007`). https://doi.org/10.1017/CBO9780511800481.009 . Checked directly against the Chapter 7 book text (pp. 159–180) on 2026-11-24: Section 7.2 (pp. 161–162: standing binary-action `{0, 1}` and `[0, 1]`-payoff conventions on p. 161 with the multi-action generalization remark, mixed strategies, Nash equilibrium and additive `ε`-Nash equilibrium on p. 162, closed neighborhoods `N(i)` containing `i`, Definition 7.1 for graphical games `(G, M)` on p. 162, and the Section 7.2 Remarks on p. 162 on neighborhood-exponential parameter counts and representing any normal-form game on the complete graph), Section 7.3 (pp. 164–166: upside-down rooted tree orientation and upstream subtrees `UP_G(U)` on p. 164, Figure 7.1 Algorithm `TreeNash` on p. 165, root table `T(z)` on p. 166, and Theorem 7.3 on p. 166 proving exact equilibrium soundness and completeness of the abstract continuous-table two-pass dynamic program), Section 7.3.1 (pp. 166–168: discretized `τ`-grid `{0, τ, 2τ, …, 1}^n`, Lemma 7.4 on p. 167 proving that the `L_1`-nearest `τ`-grid strategy to a Nash equilibrium on a graph of maximum degree `d` is a `dτ`-Nash equilibrium, and `ApproximateTreeNash` with Theorem 7.5 on pp. 167–168), Section 7.3.3 (pp. 168–169: `NashProp` unoriented neighbor-table refutation on general graphs, beginning on p. 168), and Section 7.4.1 (pp. 170–171: Definition 7.7 expected payoff equivalence `P ≡_EP Q` on p. 170, Definition 7.8 local neighborhood equivalence `P ≡_LN Q` on p. 171, Lemma 7.9 on p. 171 showing `P ≡_LN Q` strictly refines `P ≡_EP Q`, and Lemma 7.10 on p. 171 showing `P ≡_LN Q` preserves correlated equilibria).
+Chapter 7 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 159–180 (bibliography key `Kearns2007`). https://doi.org/10.1017/CBO9780511800481.009 . Checked directly against the Chapter 7 book text (pp. 159–180) on 2026-11-24: Section 7.2 (pp. 161–162: standing binary-action `{0, 1}` and `[0, 1]`-payoff conventions on p. 161 with the multi-action generalization remark, mixed strategies, Nash equilibrium and additive `ε`-Nash equilibrium on p. 162, closed neighborhoods `N(i)` containing `i`, Definition 7.1 for graphical games `(G, M)` on p. 162, and the Section 7.2 Remarks on p. 162 on neighborhood-exponential parameter counts and representing any normal-form game on the complete graph), Section 7.3 (pp. 164–166: upside-down rooted tree orientation and upstream subtrees `UP_G(U)` on p. 164, Figure 7.1 Algorithm `TreeNash` on p. 165, root table `T(z)` on p. 166, and Theorem 7.3 on p. 166 giving exact equilibrium correctness and completeness subject to the finite representation discussed on pp. 164–166), Section 7.3.1 (pp. 166–168: discretized `τ`-grid `{0, τ, 2τ, …, 1}^n`, Lemma 7.4 on p. 167 proving that the `L_1`-nearest `τ`-grid strategy to a Nash equilibrium on a graph of maximum degree `d` is a `dτ`-Nash equilibrium, and `ApproximateTreeNash` with Theorem 7.5 on pp. 167–168), Section 7.3.3 (pp. 168–169: `NashProp` unoriented neighbor-table refutation on general graphs, beginning on p. 168), and Section 7.4.1 (pp. 170–171: Definition 7.7 expected payoff equivalence `P ≡_EP Q` on p. 170, Definition 7.8 local neighborhood equivalence `P ≡_LN Q` on p. 171, Lemma 7.9 on p. 171 showing `P ≡_LN Q` strictly refines `P ≡_EP Q`, and Lemma 7.10 on p. 171 showing `P ≡_LN Q` preserves correlated equilibria).
 Sections 7.4.2–7.4.3 (printed pp. 172–175) were additionally checked directly against the Chapter 7 book text on 2026-11-28: Definition 7.11 on p. 172 (local Markov network `(G, Ψ)` with nonnegative neighborhood potentials `ψ_i : {a^i} → [0, ∞)` and normalizing constant `Z > 0`), Lemma 7.12 on pp. 172–174 (maximum-entropy local Markov network representation up to `≡_LN`, whose unguarded statement omits boundary positivity and fails on `C_4`), Theorem 7.13 on p. 174 (local Markov network correlated equilibrium representation up to `≡_EP`, likewise requiring positivity on general graphs, or `ε`-approximation, or tree structure), and Section 7.4.3 Theorem 7.14 on pp. 174–175 (local neighborhood CE linear program with constraints (i)–(iii) and `O(n 2^d)` size on trees).
-Cited by [Graphical/Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [Graphical/TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean), [Graphical/NashProp.lean](../CslibFrontier/GameTheory/Graphical/NashProp.lean), [Graphical/ExchangeEconomy.lean](../CslibFrontier/GameTheory/Graphical/ExchangeEconomy.lean), and [Graphical/MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean) (with witnesses in [Tests/GameTheory/Graphical.lean](../CslibFrontierTests/GameTheory/Graphical.lean), [Tests/GameTheory/NashProp.lean](../CslibFrontierTests/GameTheory/NashProp.lean), [Tests/GameTheory/GraphicalExchangeEconomy.lean](../CslibFrontierTests/GameTheory/GraphicalExchangeEconomy.lean), and [Tests/GameTheory/GraphicalMarkovCE.lean](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean)), which generalize Definition 7.1, Theorem 7.3, Definitions 7.7–7.8 / Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 to arbitrary action families `S : ι → Type*`, formalize `NashProp` Phase 1 constraint propagation (Section 7.3.3, pp. 168–169: monotone table refutation converging in at most `2 |E| (m + 1)^2` rounds, superset soundness, tree exactness, and a `C_4` strict-superset counterexample; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize graphical exchange economies and bipartite cash-and-wheat price variation (Section 7.5, pp. 176–177: local minimum-price equilibria, complete-graph Law of One Price and Arrow–Debreu bridge, exact `LinearFisherMarket` equivalence giving existence and price uniqueness, Hall/`d`-regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize the `C_4` boundary counterexample and corrected positive-support, `ε`-approximate, and unconditional tree forms of Lemma 7.12 and Theorem 7.13, and formalize exact LP soundness, completeness, and polynomial size for Theorem 7.14; machine running-time bounds for Theorem 7.5 and Theorem 7.14, rectangular `ExactTreeNash` (Section 7.3.2, Theorem 7.6, p. 168), and stochastic preferential-attachment / Erdős–Rényi graphical-economy asymptotics (Section 7.5, p. 177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Sections 7.3–7.3.2 (printed pp. 164–168) were rechecked against the [published chapter PDF](https://jmvidal.cse.sc.edu/library/kearns07a.pdf) (SHA-256 `8eb3e1cfdcd9927ec85492c31f1f3293eaedf856d81fdda9d50f7ae9da877e27`).
+Figure 7.1 and the proof of Theorem 7.3 assume a finite table representation and leave upstream witness choices nondeterministic.
+The Lean downstream invariant and nondeterministic output equivalence hold over the full real-valued mixed strategy simplices for arbitrary finite action families.
+The profile `treeNash` selects one valid output by classical choice.
+Lemma 7.4 is formalized for binary actions with payoffs in `[0, 1]`.
+Theorem 7.5 (p. 167) bounds the number of upstream parents per vertex and describes closeness in `L₁`.
+The Lean equilibrium steps assume `ε > 0` and use binary tree games with payoffs in `[0, 1]` and maximum graph degree at most `d`.
+They select a grid `ε`-Nash equilibrium noncomputably and, for each exact equilibrium, establish a grid `ε`-Nash output whose `L₁` distance is at most `τ` for each player's strategy.
+The spacing `τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊` satisfies `d * τ ≤ ε`.
+See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/Graphical.lean).
 
-Cited by [Graphical/Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [Graphical/TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean), [Graphical/ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean), and [Graphical/MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean) (with witnesses in [Tests/GameTheory/Graphical.lean](../CslibFrontierTests/GameTheory/Graphical.lean), [Tests/GameTheory/ExactTreeNash.lean](../CslibFrontierTests/GameTheory/ExactTreeNash.lean), and [Tests/GameTheory/GraphicalMarkovCE.lean](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean)), which generalize Definition 7.1, Theorem 7.3, Definitions 7.7–7.8 / Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 to arbitrary action families `S : ι → Type*`, formalize rectangular-union `ExactTreeNash` (Section 7.3.2, Theorem 7.6, p. 168: exact rectangular tables with `≤ 8 ^ n` rectangles, equilibrium soundness/completeness, and rationality over rational payoffs; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize the `C_4` boundary counterexample and corrected positive-support, `ε`-approximate, and unconditional tree forms of Lemma 7.12 and Theorem 7.13, and formalize exact LP soundness, completeness, and polynomial size for Theorem 7.14; machine running-time bounds for Theorems 7.5, 7.6, and 7.14, `NashProp` (Section 7.3.3, pp. 168–169), and graphical economics (Section 7.5, pp. 176–177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Theorem 7.6 (p. 168) states that the exact algorithm returns a Nash equilibrium and tables representing all Nash equilibria in exponential time.
+The binary-action Lean construction proves the exact finite representation of downstream tables by closed rectangles and of the root table by closed intervals, with at most `8 ^ n` entries per table.
+It characterizes all equilibria by table membership with local best-response witnesses.
+Its noncomputable upstream selection satisfies exact Nash, with rational coordinates for rational payoffs.
+See [ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/ExactTreeNash.lean).
+Executable finite realizations for the two-pass Nash results and the machine running-time claims of Theorems 7.5 and 7.6 remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+
+The Phase 1 neighbor-table refutation of `NashProp` (§7.3.3, pp. 168–169) has a `2 |E| (m + 1)^2` round bound on the binary grid.
+The fixpoint retains every grid `ε`-Nash equilibrium, and on trees a pair survives in both edge directions exactly when it extends to a grid `ε`-Nash equilibrium.
+A checked `C_4` example shows strict superset behavior.
+The full general-graph heuristic remains open.
+See [NashProp.lean](../CslibFrontier/GameTheory/Graphical/NashProp.lean) and its [witnesses](../CslibFrontierTests/GameTheory/NashProp.lean).
+
+Definition 7.1, Definitions 7.7–7.8 and Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 generalize to arbitrary action families `S : ι → Type*`.
+For Lemma 7.12 and Theorem 7.13, the Lean development proves the `C_4` boundary counterexample and the corrected positive-support, `ε`-approximate, and unconditional tree forms.
+For Theorem 7.14, it proves exact LP soundness, completeness, and polynomial size.
+A certified machine running-time bound for the LP solver discussed after Theorem 7.14 remains open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+See [Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean), and the [Markov-network witnesses](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean).
+
+The graphical exchange economy and bipartite cash-and-wheat results (§7.5, pp. 176–177) cover local minimum-price equilibria, the complete-graph Law of One Price and Arrow–Debreu bridge, exact equivalence with `LinearFisherMarket` giving equilibrium existence and seller-price uniqueness when the bipartite graph has no isolated vertices, Hall/regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation.
+The two-pass algorithm for approximate price equilibria on trees (p. 176) and the stochastic preferential-attachment and Erdős–Rényi asymptotics (p. 177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+See [ExchangeEconomy.lean](../CslibFrontier/GameTheory/Graphical/ExchangeEconomy.lean) and its [witnesses](../CslibFrontierTests/GameTheory/GraphicalExchangeEconomy.lean).
+
+The §7.3.2, §7.3.3, and §7.5 locators were also checked on 2026-11-29 against the full 2007 Cambridge PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`).
 
 <a id="kelsocrawford1982"></a>
 ## kelsocrawford1982
@@ -4482,6 +4524,15 @@ Andrei A. Markov.
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
+<a id="masseyomura1986"></a>
+## masseyomura1986
+
+James L. Massey and Jimmy K. Omura.
+"Method and Apparatus for Maintaining the Privacy of Digital Messages Conveyed by Public Transmission."
+US Patent 4,567,600, issued January 28, 1986. https://patents.google.com/patent/US4567600A/en . Key `MasseyOmura1986`.
+Figure 1 and the detailed description describe the three-pass inverse-exponent algebra in a finite-field multiplicative embodiment (`GF(2^m)*`, preferring prime `2^m - 1`), assuming message headers identify the sender, excluding both field `0` and field `1` (the multiplicative identity), and using approximately equidistributed paired exponent generation.
+That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) lifts it to any `PrimeOrderGroupFamily` (additive `F.Carrier d` whose group identity `0` corresponds to multiplicative field `1`; honest decryption covers `0`, while `masseyOmuraRun_zero` and `masseyOmuraTranscript_pass1_ne_zero` record the `0` fixed point vs. nonzero plaintext separation), replaces paired exponent generation with independent bounded clamped draws (`sampleExp` + `unitOrOne` + `BinaryGcd.modInv`), and models an unauthenticated channel (`masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery).
+
 <a id="mathlib"></a>
 ## mathlib
 
@@ -4829,6 +4880,19 @@ Roger B. Myerson.
 Bibliographic metadata from `references.bib`; the journal text was not directly inspected in this pass, so no internal section or theorem numbers are claimed.
 Cited bibliographically via [Hartline and Karlin](#hartlinekarlin07), §13.2, and [Roughgarden](#roughgarden13cs364a) for Myerson's Lemma, virtual valuations, optimal single-parameter auctions, and convex-hull ironing of irregular distributions.
 
+<a id="myersonsatterthwaite83"></a>
+## myersonsatterthwaite83
+
+Roger B. Myerson and Mark A. Satterthwaite.
+“Efficient Mechanisms for Bilateral Trading.”
+*Journal of Economic Theory* 29(2), 265–281, 1983 (bibliography key `MyersonSatterthwaite1983`). https://doi.org/10.1016/0022-0531(83)90048-0 . Checked against the [published journal scan](https://www.cs.princeton.edu/courses/archive/spr06/cos444/reading/MS83/MS83.pdf) (PDF page = printed page − 264).
+Theorem 1 (§2, p. 269) characterizes which allocation rules can be implemented by a Bayesian incentive-compatible and interim individually rational mechanism with a single transfer.
+Corollary 1 (§3, p. 273), derived from Eq. (7) on p. 272, gives the impossibility of ex-post efficiency in that model with overlapping valuation intervals and positive densities.
+Section 5 (pp. 278–279) allows distinct buyer and seller transfers and gives the expected budget identity in the display after Theorem 3, using an oriented integral from `a₂` to `b₁`.
+[MyersonSatterthwaite.lean](../CslibFrontier/GameTheory/Mechanism/MyersonSatterthwaite.lean) proves the set-integral identity for atomless laws on intersecting type intervals with product-integrable payments, then deduces failure of ex-ante weak budget balance for overlapping positive-density laws.
+The example after Corollary 1 uses overlapping intervals with probability mass at the endpoints.
+The Lean fixed-transfer boundary lemma uses intervals separated by the trade price.
+
 <a id="nagamochiibaraki92"></a>
 ## nagamochiibaraki92
 
@@ -5099,7 +5163,11 @@ Source issue: as printed, Theorem 5.35 is false: `{χ₁, −χ₁}` on one bit 
 Read on 2026-11-23: §3.6, p. 86, Exercise 3.6, that the spectral 1-norm is submultiplicative, as `sum_abs_fourierCoeff_mul_le` in [SpectralNorm](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean), through the product formula `fourierCoeff_mul`; Exercise 3.7(a), p. 86, that restriction reduces the spectral 1-norm, as `sum_abs_fourierCoeff_piecewise_le`; and the consequence of §3.3, p. 76, Proposition 3.21 that `F_{S|J} f` has spectral 1-norm at most `‖f̂‖₁` (used in the proof of Proposition 6.41), as `sum_abs_fourierCoeff_fourierCoeff_piecewise_le`.
 §6.1, p. 144, Definition 6.2 (`ε`-regular functions), Remark 6.3 and the constant and parity cases of Example 6.4, and p. 145, Proposition 6.7, which detects regularity by the fourth spectral moment: [Regularity](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) writes `Var[f]` as `𝔼 (f − 𝔼 f)²` and assumes `0 ≤ ε` in part (2), which fails for negative `ε` when there is at least one coordinate.
 §6.4, p. 157, Lemma 6.38, that an `ε`-biased density fools `f` up to `‖f̂‖₁ ε`: [Fooling](../CslibFrontier/Probability/Fooling.lean) proves it as `IsSmallBias.fools` for a distribution whose biases are the density's Fourier coefficients, with `0 ≤ ε`; Corollary 6.39, p. 157, the same for `f²` with `‖f̂‖₁² ε`, as `IsSmallBias.fools_sq`.
-Propositions 6.40, p. 157, and 6.41, p. 158: [DeterministicEstimation](../CslibFrontier/Foundations/BooleanAnalysis/DeterministicEstimation.lean) certifies the queried points of the estimators and their number, for a sample space from the powering construction, not the running time; Proposition 6.41 is stated for any `f` with `|f| ≤ 1`, not only `±1`-valued `f`.
+Propositions 6.40, p. 157, and 6.41, p. 158, give deterministic `poly(n, s, 1/ε)` algorithms with query access to `f`, for `0 < ε ≤ 1/2` and `‖f̂‖₁ ≤ s` with `s ≥ 1`.
+[DeterministicEstimation](../CslibFrontier/Foundations/BooleanAnalysis/DeterministicEstimation.lean) proves the accuracy and query-count steps via sample spaces from the powering construction.
+Proposition 6.41 takes `±1`-valued `f` and `S ⊆ J`.
+The Lean bucket-weight bounds apply to real `f` with `|f| ≤ 1` and arbitrary `J` and `S`.
+The machine implementations and running-time bounds remain open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 Theorems 6.42 and 6.43 are not formalized.
 The Derandomized BLR Test, p. 159, and Theorem 6.44, p. 159 (proof to p. 160), with Remark 6.45, p. 159: [DerandomizedBLR](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) defines the acceptance probability `derandomizedBLRAcceptance` for `y` drawn from a distribution, states the theorem for every `θ` with `|θ| ≤ |2 acc − 1|`, which covers the book's exact acceptance `1/2 + θ/2` of either sign and acceptance at least `1/2 + θ/2` for `θ ≥ 0`, and also in a spectral form for `θ = 2 acc − 1`; the bound `δ + ε / (2 (1 − 2δ))` for Remark 6.45's "nearly `δ`-close provided `ε ≪ δ`" is not in the book.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
@@ -5337,6 +5405,18 @@ This supplies the bounded-test hypothesis of `LampChart.separation_le`.
 It assumes explicit description-length budgets for the reset and increment moves and gives a finite-block inequality, leaving the absolute-constant parameter choice and the placement from Lemma 7.3 open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Coding estimate for the lamp graph](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L227-L256).
 
+<a id="openai-logistic-threshold26"></a>
+## openai-logistic-threshold26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 8, exterior near-star estimate.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Softplus.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/Softplus.lean) identifies the integral of the unit-site column's threshold rank `Real.sigmoid (θ - s)` over `[0, ∞)` with its budget `A(1, θ) = Real.softplus θ`.
+It computes the integral up to any finite cutoff and bounds the two logistic tails by exponentials.
+This is the single-column analytic step of the exterior near-star estimate tracked in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Threshold rank and the unit-site integral](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L70-L91).
+
 <a id="openai-logspace26"></a>
 ## openai-logspace26
 
@@ -5357,6 +5437,8 @@ This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the orde
 [CharacteristicPorts.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/CharacteristicPorts.lean) states the library's ports predicate of a characteristic (`HasCharPorts`: the complete CAT(0) spaces whose distances are library prices over fields of that characteristic admit ports), proves that it is uniform library field ports over those fields, and so implies `HasPorts K` for each.
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [SparseCompleteness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness.lean) and [SparseCompleteness/](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness/Gadget.lean) prove the Hamiltonian-cycle step toward Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* for Boolean circuits of fan-in two, with each weight on exactly one arc: exactly-one clauses with one indicator per row of each gate, and the paper's graph of bidirectional variable paths with gaps detouring through shared clause vertices and connectors in cyclic order, whose Hamiltonian cycles are the satisfying assignments; the weights sit on the output wires' paths rather than on private copies, and the degree bound (long-clause splitting), the disjoint endpoints of the weighted arcs, the permanent part and the polynomial-time construction are not proved.
+[GramVectors.lean](../CslibFrontier/Foundations/LinearAlgebra/GramVectors.lean) represents a finite real symmetric positive semidefinite kernel by inner products of Euclidean vectors indexed by the same finite type.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L172-L184).
 [CAT0/Exchange.lean](../CslibFrontier/Foundations/Geometry/CAT0/Exchange.lean) proves the coordinate-exchange inequality, Equation (5.3) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (restated as Equations (6.2) and (7.1)), for maps of finite products into complete CAT(0) spaces, with independent exchangeable coordinate pairs given by symmetric nonnegative weights, by the paper's quadrilateral argument; the uniform case is stated with means.
 [CAT0/HadamardClass.lean](../CslibFrontier/Foundations/Geometry/CAT0/HadamardClass.lean) proves the tangent cones of Section 7.4 for any class of complete CAT(0) spaces closed under positive rescaling, closed convex subsets and pointed ultralimits along the hyperfilter of `ℕ`: every point `o` of a member has a Euclidean cone in the class with a logarithm map that keeps distances to `o`, does not increase distances, and sends points with barycenter `o` to centered points.
 The cone is the closure of the directions in the ultralimit of the rescalings of the space by `k + 1` at `o` ([CAT0/TangentCone.lean](../CslibFrontier/Foundations/Geometry/CAT0/TangentCone.lean)), with the pointed ultralimits of [Topology/Ultralimit.lean](../CslibFrontier/Foundations/Topology/Ultralimit.lean), and the geodesic, angle and first-variation estimates of [CAT0/Geodesic.lean](../CslibFrontier/Foundations/Geometry/CAT0/Geodesic.lean) and [CAT0/Angle.lean](../CslibFrontier/Foundations/Geometry/CAT0/Angle.lean) derived from the CN inequality.
@@ -5391,7 +5473,9 @@ AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying a chronological trace agrees with checking its address blocks independently.
 [BitonicMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicMemory.lean) orders a power-of-two table by address and original row index, and proves that the propagated values in each block are uniquely determined.
-These results cover the memory-consistency step of [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
+[BitonicCircuit.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicCircuit.lean) proves that the Boolean sorting circuit outputs the full records in address/time order.
+The [sorting checker](../CslibFrontier/Computability/Circuit/Boolean/SortingCheck.lean) accepts a claimed output exactly when it equals the sorter output.
+The sorting result gives the input–output relation for the address/time sort in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
 <a id="openai-graph-pairs26"></a>
 ## openai-graph-pairs26
@@ -5427,7 +5511,25 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
+[Centering.lean](../CslibFrontier/Foundations/Geometry/CAT0/Centering.lean) proves the cone step of Section 10.2, Equation (10.2): in a Euclidean cone, if the tip minimizes the sum of squared distances to finitely many points, the points are centered.
+It also proves the projection step: in a complete CAT(0) space, a point minimizing that sum over a midpoint-convex set containing the points minimizes it over the whole space, by projecting onto the closure of the set (`MidConvex.closure` in [Convexity.lean](../CslibFrontier/Foundations/Geometry/CAT0/Convexity.lean)).
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L98-L110).
 [Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
+[Basic.lean](../CslibFrontier/Foundations/LinearAlgebra/SubspaceExpr/Basic.lean) defines positive primitive expressions by labelled or unrestricted inputs, scalar output rows and homogeneous constraints.
+It proves the evaluation rules for scalar images, intersections with scalar kernels and direct sums.
+The dimension-calculus interface takes the laws of Proposition 9.2 as axioms for the later construction from a threshold rank in the local DimOfRank module.
+[Pinned source, Section 9.2, the subspace-expression model and Proposition 9.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L146-L188).
+
+<a id="openai-site-flags26"></a>
+## openai-site-flags26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 10.2 (site flags and the barycenter), with the exterior value of Section 8.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BinomialPrice.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BinomialPrice.lean) proves the limit in the value of two suppliers: for `r > 0` and `n > 0`, `max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n` lies within `r log (n + 1) / n` of the logistic transport cost `r log (1 + e^{t / r})`, so it converges to that cost, which is its supremum over positive `n`.
+That the sector prices of two suppliers are those of complementary perfect pairings, and the exterior value itself, are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Site flags and the barycenter](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L60-L74).
 
 <a id="openaieth26"></a>
 ## openaieth26
@@ -5962,8 +6064,23 @@ The typeset FOCS version was not consulted.
 ## schoening99
 
 Uwe Schöning.
-*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414. https://doi.org/10.1109/SFFCS.1999.814612 . Bibliographic metadata taken from `references.bib` (`Schoening1999`); the paywalled conference proceedings were not directly inspected, and no internal theorem or page locators are claimed.
-Cited at paper level for the `3n`-step randomized local-search trial on width-`k` CNFs and its `(2 (k - 1) / k) ^ n` amplified decision algorithm (`(4 / 3) ^ n` for `3`-SAT).
+*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414 (bibliography key `Schoening1999`). https://doi.org/10.1109/SFFCS.1999.814612 . Checked Section 2, “The Algorithm,” on printed pp. 410–411 against the [FOCS PDF](https://www.eecs.harvard.edu/~michaelm/CS223/schoning99.pdf#page=2).
+The section describes a uniform start, up to `3n` local-search steps with a uniform choice of literal in a falsified clause, the single-trial success bound up to a polynomial factor, and amplification by independent repetitions.
+The resulting running time has exponential factor `(2 (k - 1) / k) ^ n` with polynomial overhead.
+
+For width at most `k ≥ 3`, Lean chooses uniformly from the first falsified clause and proves a single-trial lower bound `((k - 1) / k) ^ (k - 3) * (k / (2 (k - 1))) ^ n / (3n + 1)` on satisfiable formulas with a finite variable type of size `n`.
+The explicit finite constants come from the Lean analysis.
+See [Schoening.lean](../CslibFrontier/Computability/Complexity/FineGrained/Schoening.lean).
+
+The randomized Word-RAM implementation uses exact uniform draws as unit-cost instructions and takes at most `900 (n + k + L + 1)^3 (2 (k - 1) / k)^n (c + 1)` instructions for confidence `c` at a width that fits its address and counter layout.
+Here `L` counts the words of the full input `k :: c :: encode φ`.
+It leaves a satisfying assignment on acceptance and has failure probability at most `exp(-c)` for satisfiable width-`k` formulas.
+See [Schoening/Amplify.lean](../CslibFrontier/Algorithms/WordRAM/Schoening/Amplify.lean).
+
+The strict fair-coin multitape machine uses `2n + k + 3` bits per sampled step, reduced modulo the clause length, and doubles the restart budget to account for a factor-of-two loss in the trial guarantee.
+For fixed `k` and `c`, it has per-branch time bounded by the same exponential factor times a polynomial in the bit length of `encCNF`, and polynomial workspace.
+Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
+See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
 
 <a id="schreier32"></a>
 ## schreier32

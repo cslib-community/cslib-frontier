@@ -184,10 +184,35 @@ example :
     exact Nat.lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right (by decide) hexp)
   have : Nontrivial (canonP.NodeSeed 1) := Fintype.one_lt_card_iff_nontrivial.mp hcard1
   obtain ⟨g₁, hg₁_ne⟩ := exists_ne (default : canonP.NodeSeed 1)
-  obtain ⟨g₀, hg₀_hi, hg₀_lo⟩ := canonP.exists_isGoodNodeSeed_pair sublinearConcentrationReady
-    (Nat.zero_le _) primSetHi primSetLo
-    validPrimBounds_primSetHi.1 validPrimBounds_primSetHi.2
-    validPrimBounds_primSetLo.1 validPrimBounds_primSetLo.2
+  obtain ⟨g₀, hg₀_hi, hg₀_lo⟩ :
+      ∃ g : canonP.NodeSeed 0,
+        canonP.IsGoodNodeSeed 0 g primSetHi ∧ canonP.IsGoodNodeSeed 0 g primSetLo := by
+    classical
+    let G_hi : Finset (canonP.NodeSeed 0) :=
+      Finset.univ.filter fun g => canonP.IsGoodNodeSeed 0 g primSetHi
+    let G_lo : Finset (canonP.NodeSeed 0) :=
+      Finset.univ.filter fun g => canonP.IsGoodNodeSeed 0 g primSetLo
+    have hhi : ((canonP.nFloor 0) ^ 2 - 3) * Fintype.card (canonP.NodeSeed 0) ≤
+        (canonP.nFloor 0) ^ 2 * #G_hi :=
+      canonP.card_isGoodNodeSeed_ge sublinearConcentrationReady (Nat.zero_le _)
+        primSetHi validPrimBounds_primSetHi.1 validPrimBounds_primSetHi.2
+    have hlo : ((canonP.nFloor 0) ^ 2 - 3) * Fintype.card (canonP.NodeSeed 0) ≤
+        (canonP.nFloor 0) ^ 2 * #G_lo :=
+      canonP.card_isGoodNodeSeed_ge sublinearConcentrationReady (Nat.zero_le _)
+        primSetLo validPrimBounds_primSetLo.1 validPrimBounds_primSetLo.2
+    have h6 := sublinearConcentrationReady.six_le_nFloor 0 (Nat.zero_le _)
+    have h36 : 36 ≤ (canonP.nFloor 0) ^ 2 := by rw [sq]; exact Nat.mul_le_mul h6 h6
+    have hsum := Nat.lt_of_mul_lt_mul_left (a := (canonP.nFloor 0) ^ 2)
+      ((Nat.mul_lt_mul_of_pos_right
+          (by omega : (canonP.nFloor 0) ^ 2 < 2 * ((canonP.nFloor 0) ^ 2 - 3))
+          Fintype.card_pos).trans_le
+        (by rw [Nat.two_mul, Nat.add_mul, Nat.mul_add]; exact Nat.add_le_add hhi hlo))
+    have hu := Finset.card_union_add_card_inter G_hi G_lo
+    have hle : #(G_hi ∪ G_lo) ≤ Fintype.card (canonP.NodeSeed 0) := by
+      simpa only [Finset.card_univ] using Finset.card_le_univ (G_hi ∪ G_lo)
+    obtain ⟨g, hg⟩ := Finset.card_pos.mp (by omega : 0 < #(G_hi ∩ G_lo))
+    exact ⟨g, (Finset.mem_filter.mp (Finset.mem_inter.mp hg).1).2,
+      (Finset.mem_filter.mp (Finset.mem_inter.mp hg).2).2⟩
   let sa₀ : canonP.SeedAssignment :=
     { seed := fun j _ _ => match j with
         | 0 => g₀

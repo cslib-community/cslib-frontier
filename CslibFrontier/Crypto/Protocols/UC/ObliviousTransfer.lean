@@ -402,8 +402,8 @@ private theorem eval_run_of_init_pure {ιE : Type} {E : ιE → Type} {α : Type
     (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s₀ : M.State)
     (hinit : M.init = pure s₀) :
     (M.run prog).eval = (Prod.fst <$> Machine.closeProgram (M.runFrom prog s₀)).eval := by
-  simp only [Machine.run, Machine.link, hinit, ProbOracleComp.sample_pure, pure_bind,
-    Machine.closeProgram_map]
+  rw [Machine.eval_run_eq_bind_closeEval, hinit, ProbComp.eval_pure, PMF.pure_bind]
+  exact (ProbComp.eval_map Prod.fst _).symm
 
 private theorem runFrom_query_bind_of_pure {ιE : Type} {E : ιE → Type} {α : Type}
     (M : Machine OracleSpec.empty E) (q : ιE) (s s' : M.State) (r : E q)
@@ -1116,12 +1116,8 @@ theorem succProbability_exec_fot_corruptOTReceiverEnv_le_half {Msg : Type}
     change (do let sP ← F.init; let sA ← (S₁ κ {1}).init; return (sA, sP)).eval = _
     rw [show F.init = pure sP0 from rfl, pure_bind, ProbComp.eval_bind]
     rfl
-  dsimp only [exec, Machine.run, Machine.link]
-  simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
-    ProbComp.eval_bind]
-  rw [show (execMachine (fot Bool).toProtocol S₁ κ {1}).init.eval = _ from hcomp_init,
-    PMF.bind_bind]
-  simp only [PMF.pure_bind]
+  rw [exec, Machine.eval_run_eq_bind_closeEval, hcomp_init, PMF.bind_bind]
+  simp only [PMF.pure_bind, Machine.closeEval, ← ProbComp.eval_map]
   refine succProbability_bind_le _ _ _ fun st₀ => ?_
   let evalRes :
       (RoutedNetR (OTOutput Bool) (PlainOTNetR Msg) × (S₁ κ {1}).State) →
