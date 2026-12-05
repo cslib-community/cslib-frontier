@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect.Threshold
+import CslibFrontier.Foundations.Data.Finset.Variance
 
 /-!
 # Mean distances on a regular multigraph
@@ -83,15 +84,11 @@ theorem expect_dist_sq_le_of_expect_dist_le {V D X : Type*} [Fintype V] [Fintype
       _ ≤ _ := by
         rw [mul_pow]
         exact mul_le_mul_of_nonneg_left (sq_expect_le_expect_sq univ d) (sq_nonneg K)
-  have hvar : 2 * (𝔼 i, g i ^ 2) - 2 * (𝔼 i, g i) ^ 2 ≤
+  have hvar : 2 * ((𝔼 i, g i ^ 2) - (𝔼 i, g i) ^ 2) ≤
       𝔼 i, 𝔼 j, |g i ^ 2 - g j ^ 2| := by
-    calc
-      _ = 𝔼 i, 𝔼 j, (g i - g j) ^ 2 := by
-        simp only [sub_sq', expect_sub_distrib, expect_add_distrib, Fintype.expect_const,
-          ← mul_expect, ← expect_mul]
-        ring
-      _ ≤ _ := expect_le_expect fun i _ =>
-        expect_le_expect fun j _ => sq_sub_le_abs_sq_sub (hg i) (hg j)
+    rw [← Fintype.expect_sub_expect_sq, ← Fintype.expect_expect_sq_sub_eq]
+    exact expect_le_expect fun i _ =>
+      expect_le_expect fun j _ => sq_sub_le_abs_sq_sub (hg i) (hg j)
   have hstart : (𝔼 p : V × D, g p.1 ^ 2) = 𝔼 i, g i ^ 2 :=
     Fintype.expect_comp_fst (β := D) (fun i => g i ^ 2)
   have hends : (𝔼 p : V × D, g (G.rot p).1 ^ 2) = 𝔼 i, g i ^ 2 :=
