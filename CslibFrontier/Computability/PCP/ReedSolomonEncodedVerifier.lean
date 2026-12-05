@@ -139,13 +139,15 @@ private theorem run_encodedOracleCheck_congr (width : ℕ) (table : List (List (
   rw [ReedSolomonLeafRequestPlan.width_ofPathFrames]
   exact h q
 
-/-- A proof oracle can be stored as a table of fixed-width replies on a bounded address set,
-with an empty default outside the set. This table preserves the run for every fixed input
+/-- A single bounded address set covers every proof request. A table of fixed-width replies
+on this same set, with an empty default outside it, preserves the run for every fixed input
 oracle, including when the original proof replies are shorter or longer than the width. -/
 theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
     (multiplication : List (List (List Bool))) (parent : List (List Bool)) :
     ∃ cells : Finset (List Bool),
       cells.card * width ≤ 64 * 2 ^ (parent.length + 4 * Nat.clog 2 (parent.length - 5)) * width ∧
+      (reedSolomonEncodedOracleCheck width multiplication parent).QueriesSatisfy
+        (fun q => q.1 = true → q.2 ∈ cells) ∧
       ∀ proofReply : List Bool → List Bool, ∃ table : cells → BitString width,
         ∀ inputReply : List Bool → List Bool,
           (reedSolomonEncodedOracleCheck width multiplication parent).run
@@ -157,7 +159,7 @@ theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
   classical
   obtain ⟨cells, hcard, hcover⟩ :=
     exists_proofAddresses_reedSolomonEncodedOracleCheck width multiplication parent
-  refine ⟨cells, Nat.mul_le_mul_right _ hcard, fun proofReply => ?_⟩
+  refine ⟨cells, Nat.mul_le_mul_right _ hcard, hcover, fun proofReply => ?_⟩
   let table (address : cells) := BitString.ofList width (proofReply address.val)
   refine ⟨table, fun inputReply => ?_⟩
   let program := reedSolomonEncodedOracleCheck width multiplication parent
