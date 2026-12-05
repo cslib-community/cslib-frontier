@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.Degree
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # The universal machine within a space budget
@@ -104,13 +105,6 @@ public abbrev eInS : Desc × List ℕ × ℕ × ℕ ↪ List Bool :=
 
 variable (d : Desc) (x : List ℕ) (b : ℕ)
 
-/-- Keeping the first two symbols before appending more keeps the first two symbols. -/
-public lemma take_two_append_take_two (o e : List ℕ) :
-    (o.take 2 ++ e).take 2 = (o ++ e).take 2 := by
-  simp only [List.take_append, List.take_take, List.length_take]
-  congr 2
-  omega
-
 /-- One more step of `stepOut` appends the optional output symbol of `step`. -/
 public lemma stepOut_iterate_succ (j : ℕ) :
     (stepOut d x)^[j + 1] (init d, []) =
@@ -132,7 +126,7 @@ public theorem budgetStep_iterate (i : ℕ) : ∃ j ≤ i,
     dsimp only
     split_ifs with h
     · refine ⟨j + 1, by omega, ?_, Or.inr (by rwa [run_succ])⟩
-      rw [stepOut_iterate_succ, take_two_append_take_two, run_succ]
+      rw [stepOut_iterate_succ, List.take_two_append_take_two, run_succ]
     · exact ⟨j, by omega, rfl, hb⟩
 
 /-- The run within the budget keeps at most two symbols of the output. -/
@@ -159,7 +153,7 @@ private theorem budgetStep_iterate_of_le {t : ℕ}
     rw [Function.iterate_succ_apply', ih fun j hj => hb j (Nat.lt_succ_of_lt hj), budgetStep]
     dsimp only
     split_ifs with h
-    · simp only [simulate, stepOut_iterate_succ, ← run_succ, take_two_append_take_two]
+    · simp only [simulate, stepOut_iterate_succ, ← run_succ, List.take_two_append_take_two]
     · exact absurd (run_succ d x t ▸ hb t (Nat.lt_succ_self t)) h
 
 /-- **Within the budget, the universal function**: if every configuration of the simulation within
@@ -571,7 +565,7 @@ public lemma length_eCfg_init_le : (eCfg (init d)).length ≤ 11 * descLen d + 6
   have ht := List.length_replicate (n := d.tapes) ▸
     length_encList_le eTape (List.replicate d.tapes ⟨0, [], []⟩) (b := 4)
       fun t ht => List.eq_of_mem_replicate ht ▸ le_rfl
-  simp only [init, eCfg_apply, length_encProd, eSym, encOption_some, List.length_cons,
+  simp only [init, eCfg_apply, length_encProd, eSym, encSilentOption_some, List.length_cons,
     encUnary_apply, List.length_replicate]
   have : (encNat 1).length = 1 := rfl
   omega

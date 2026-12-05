@@ -30,6 +30,7 @@ with a prefix-free range. Concatenations of encoded words are uniquely decodable
 * `List.unaryCode_injective`: the unary code is injective.
 * `List.flatMap_unaryCode_injective`: concatenated unary codes uniquely determine the sequence of
   numbers.
+* `List.readUnaryCode_eq_some_iff`: the prefix reader consumes exactly one unary number.
 * `List.primrec_unaryCode`: the unary encoding is primitive recursive.
 * `List.getD_replicate_true_append_false_of_le`, `List.getD_replicate_true_append_false_add`: the
   bits of a unary block followed by `false`, and of what follows it.
@@ -45,6 +46,34 @@ sequences of numbers have distinct concatenated codes. -/
 
 @[simp] theorem length_unaryCode (n : ℕ) : (unaryCode n).length = n + 1 := by
   simp [unaryCode]
+
+/-- Read one delimiter-terminated unary number, returning the unused suffix. -/
+@[expose] def readUnaryCode : List Bool → Option (ℕ × List Bool)
+  | [] => none
+  | false :: rest => some (0, rest)
+  | true :: tail => (readUnaryCode tail).map fun (n, rest) => (n + 1, rest)
+
+@[simp] theorem readUnaryCode_unaryCode_append (n : ℕ) (rest : List Bool) :
+    readUnaryCode (unaryCode n ++ rest) = some (n, rest) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change readUnaryCode (true :: (unaryCode n ++ rest)) = _
+    simp [readUnaryCode, ih]
+
+/-- A successful read consumes exactly one full unary block. -/
+theorem readUnaryCode_eq_some_iff {bits rest : List Bool} {n : ℕ} :
+    readUnaryCode bits = some (n, rest) ↔ bits = unaryCode n ++ rest := by
+  refine ⟨fun h => ?_, by rintro rfl; exact readUnaryCode_unaryCode_append ..⟩
+  induction bits generalizing n rest with
+  | nil => contradiction
+  | cons b bits ih =>
+    cases b with
+    | false => cases h; rfl
+    | true =>
+      obtain ⟨⟨k, tail⟩, hk, eq⟩ := Option.map_eq_some_iff.mp h
+      cases eq
+      exact congrArg (true :: ·) (ih hk)
 
 /-- The delimiter-terminated unary code has prefix-free range. -/
 theorem isPrefixFree_range_unaryCode : InformationTheory.IsPrefixFree (Set.range unaryCode) := by

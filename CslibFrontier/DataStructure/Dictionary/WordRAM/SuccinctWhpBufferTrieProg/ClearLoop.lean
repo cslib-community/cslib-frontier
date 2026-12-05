@@ -425,17 +425,10 @@ theorem bufClearLoop_spec {c U V w n_max base ep : ℕ}
     exact ⟨⟨c, U, V, w, n_max, base, ep, tr', henv, hep, rfl, hrep', hclr'⟩, hvp1, hmc1,
       bufClearOne tr', heq, hclr'.clearOne_step.1, hrep1, hfr1.trans hfr, hbfr.trans hbfr1⟩
   have hJk : J k () s := ⟨tr, rfl, hclr, hrep, rfl, BufEpFrame.refl _⟩
-  obtain ⟨hsafe, hvp, tr', htr', -, hrep', hfr', hbfr'⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := bufClearOneRtProg)
-    (safe := BufClearOnePre) (d := rt) (n := k) (fun j => J (k - j))
-    (fun j hj _ t h => by
-      obtain ⟨hpre, hvp1, -, hJ'⟩ :=
-        hJ (k - (j + 1)) t (by rwa [show k - (j + 1) + 1 = k - j by omega])
-      exact ⟨hpre, hvp1, hJ'⟩)
-    (a := ()) (s := s) (by rwa [Nat.sub_zero])
-  have hmc := memoryCost_iterate_le_potential bufClearOneRtProg rt J (fun _ _ => 0) _
-    (fun j _ t h => ⟨(hJ j t h).2.2.2, Nat.add_le_add_right (hJ j t h).2.2.1 0⟩) k () s hJk
-  obtain rfl : tr' = bufClearSteps k tr := by rwa [Nat.sub_self] at htr'
+  obtain ⟨hsafe, hvp, hmc, tr', htr', -, hrep', hfr', hbfr'⟩ :=
+    validProg_iterate_potential (body := bufClearOneRtProg) (safe := BufClearOnePre)
+      (B := 15) J (fun _ _ => 0) (fun r () t h => hJ r t h) hJk
+  obtain rfl : tr' = bufClearSteps k tr := htr'
   exact ⟨hsafe, hfr', hmc, hvp, hrep', hbfr'⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

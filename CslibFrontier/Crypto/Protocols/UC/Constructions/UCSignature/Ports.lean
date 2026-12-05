@@ -53,10 +53,8 @@ they are tracked in #6043, #5293 and #8377.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.computable_sigInputEquiv_symm`,
-  `Cslib.Crypto.Protocols.UC.computable_sigBackQEquiv_symm`,
-  `Cslib.Crypto.Protocols.UC.computable_sigBackREquiv`: sum-presentation conversions of the
-  signature ports are polynomial time.
+* `Cslib.Crypto.Protocols.UC.computable_sigBackREquiv`: the sum-presentation conversion of
+  `SigBackR` is polynomial time.
 * `Cslib.Crypto.Protocols.UC.computable_signRequest`,
   `Cslib.Crypto.Protocols.UC.computable_verifyRequest`: extracting pending signing and
   verification requests from routed backdoor replies is polynomial time.
@@ -165,30 +163,12 @@ dec_structure encSigSlots sigSlotsDecoder : SigSlots where
   pendingVerify : (Decoder.option (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))),
   verifyOut : (Decoder.option Decoder.bool)
 
-/-- Converting the sum presentation back to `SigInput` is polynomial time against
-`sigIOPort.query`. -/
-theorem computable_sigInputEquiv_symm :
-    ComputableInPolyTime (sigInputEquiv.symm : _ → SigInput)
-      (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-        (encSum encSigVerifyTriple encUnit)))))
-      sigIOPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigIOPort]
-
-/-- Converting the sum presentation back to `SigBackQ` is polynomial time against
-`sigBackPort.query`. -/
-theorem computable_sigBackQEquiv_symm :
-    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
-      (encSum encUnit
-        (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
-      sigBackPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
-
 /-- Converting `SigBackR` to its sum presentation is polynomial time against
 `sigBackPort.reply`. -/
 theorem computable_sigBackREquiv :
     ComputableInPolyTime (sigBackREquiv : SigBackR → _) sigBackPort.reply
-      (encSum encBool (encSum (encOption encBits)
-        (encSum (encOption encSigVerifyTriple) encUnit))) :=
+      (encSum encBool (encSum (encSilentOption encBits)
+        (encSum (encSilentOption encSigVerifyTriple) encUnit))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-! ### Backdoor reply extractors and slot transitions -/
@@ -206,7 +186,7 @@ def verifyRequest :
 
 /-- Extracting a pending signing request from a routed backdoor reply is polynomial time. -/
 theorem computable_signRequest :
-    ComputableInPolyTime signRequest sigIdealNetPort.reply (encOption encBits) :=
+    ComputableInPolyTime signRequest sigIdealNetPort.reply (encSilentOption encBits) :=
   (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
     ((ComputableInPolyTime.optionGetD _).comp
       (encSigBackR_signPending_payload?_polyTime.prod
@@ -216,7 +196,7 @@ theorem computable_signRequest :
 /-- Extracting a pending verification request from a routed backdoor reply is polynomial time. -/
 theorem computable_verifyRequest :
     ComputableInPolyTime verifyRequest sigIdealNetPort.reply
-      (encOption encSigVerifyTriple) :=
+      (encSilentOption encSigVerifyTriple) :=
   (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
     ((ComputableInPolyTime.optionGetD _).comp
       (encSigBackR_verifyPending_payload?_polyTime.prod
@@ -227,10 +207,11 @@ theorem computable_verifyRequest :
 theorem computable_sigSlots_onSigner :
     ComputableInPolyTime
       (fun x : (SigSlots × Option (List Bool)) × SigInput => x.1.1.onSigner x.1.2 x.2)
-      (encProd (encProd encSigSlots (encOption encBits)) sigIOPort.query)
-      (encProd (encOption sigIOPort.reply) encSigSlots) := by
-  change ComputableInPolyTime _ (encProd (encProd encSigSlots (encOption encBits)) encSigInput)
-    (encProd (encOption encSigOutput) encSigSlots)
+      (encProd (encProd encSigSlots (encSilentOption encBits)) sigIOPort.query)
+      (encProd (encSilentOption sigIOPort.reply) encSigSlots) := by
+  change ComputableInPolyTime _
+    (encProd (encProd encSigSlots (encSilentOption encBits)) encSigInput)
+    (encProd (encSilentOption encSigOutput) encSigSlots)
   refine (encSigInput_elim_polyTime
     (g0 := fun p : (SigSlots × Option (List Bool)) × Unit => p.1.1.onSigner p.1.2 .keyGen)
     (g1 := fun p => p.1.1.onSigner p.1.2 .pollKey)
@@ -249,9 +230,10 @@ theorem computable_sigSlots_onSigner :
 /-- The verifier's slot transition `SigSlots.onVerifier` is polynomial time on `encSigSlots`. -/
 theorem computable_sigSlots_onVerifier :
     ComputableInPolyTime (fun x : SigSlots × SigInput => x.1.onVerifier x.2)
-      (encProd encSigSlots sigIOPort.query) (encProd (encOption sigIOPort.reply) encSigSlots) := by
+      (encProd encSigSlots sigIOPort.query) (encProd (encSilentOption sigIOPort.reply)
+        encSigSlots) := by
   change ComputableInPolyTime _ (encProd encSigSlots encSigInput)
-    (encProd (encOption encSigOutput) encSigSlots)
+    (encProd (encSilentOption encSigOutput) encSigSlots)
   refine (encSigInput_elim_polyTime
     (g0 := fun p : SigSlots × Unit => p.1.onVerifier .keyGen)
     (g1 := fun p => p.1.onVerifier .pollKey)

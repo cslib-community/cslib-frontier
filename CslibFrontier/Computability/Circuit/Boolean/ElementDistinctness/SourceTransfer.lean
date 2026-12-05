@@ -55,7 +55,7 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
         HasHardVerifierBatches K ver δ ξ) :
     ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧
       (∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
-        (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ ε < batchVolume K w t) ∧
+        (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t) ∧
       (∀ᶠ m : ℕ in atTop, let N := m * (2 * Nat.clog 2 m)
         c * N * (Real.logb 2 N) ^ ε <
           complexity (fullInterpretation (k := 2))
@@ -64,7 +64,7 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
         complexity (fullInterpretation (k := 2))
           (single (elementDistinctness m (2 * Nat.clog 2 m))) := by
   have vol : ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
-      (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
+      (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
     by_cases ports : PartyTensor.HasPorts K
     · obtain ⟨a, κ, C, ha, hκ, hc⟩ := compiler ports
       obtain ⟨g, ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports

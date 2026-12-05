@@ -222,8 +222,8 @@ private theorem eval_run_multiPhase2FilterHandler_of_eq {Out α : Type}
     (decBound : List Bool → ℕ) (n : ℕ) (sk : List Bool) (cts : List (List Bool))
     (baseOracle : Unit × List Bool → StateT Unit ProbComp (List Bool))
     (hbase : ∀ req ∉ cts,
-      baseOracle ((), req) () = pure (encOption encOut (decrypt n sk req), ()))
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound req)
+      baseOracle ((), req) () = pure (encSilentOption encOut (decrypt n sk req), ()))
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
     (prog : WordOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) baseOracle)
@@ -261,7 +261,7 @@ theorem eval_run_multiPhase2FilterHandler {Out α : Type}
     (decBound : List Bool → ℕ)
     (n : ℕ) (sk ct : List Bool) (cts : List (List Bool))
     (hct : ct ∈ cts)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound req)
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
     (prog : WordOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -290,7 +290,7 @@ theorem eval_run_multiPhase2FilterHandler_phase1 {Out α : Type}
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (decBound : List Bool → ℕ)
     (n : ℕ) (sk : List Bool) (cts : List (List Bool))
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound req)
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
     (prog : WordOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -318,19 +318,21 @@ private noncomputable def cca2MultiHybridCont {Msg Out : Type}
     (adversary : MultiCCA2AdversaryOf Msg) (n : ℕ)
     (keys : List Bool × List Bool)
     (choice : List (Msg × Msg) × List Bool) (split : ℕ) : ProbComp Bool := do
-  let ctsFront ← (choice.1.take split).mapM (fun p => encrypt n keys.1 p.2)
-  let ctsBack ← (choice.1.drop split).mapM (fun p => encrypt n keys.1 p.1)
+  let (pk, sk) := keys
+  let (challenges, state) := choice
+  let ctsFront ← (challenges.take split).mapM (fun (_, m₁) => encrypt n pk m₁)
+  let ctsBack ← (challenges.drop split).mapM (fun (m₀, _) => encrypt n pk m₀)
   let cts := ctsFront ++ ctsBack
-  let guessOut ← (OracleComp.interpret
+  let (guess, _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2MultiPhase2Oracle encOut decrypt n keys.2 cts))
-    (adversary.guess n choice.2 cts)).run ()
-  return guessOut.1
+      (cca2MultiPhase2Oracle encOut decrypt n sk cts))
+    (adversary.guess n state cts)).run ()
+  return guess
 
 /-- Hybrid multi-challenge CCA experiment at index `split : ℕ` ([BonehShoup2023], Section 12.1,
-Theorem 12.1, printed p. 468): encrypt the first `split` challenge pairs (`choice.1.take split`)
-using the right (`true`) message `p.2` and the remaining challenge pairs (`choice.1.drop split`)
-using the left (`false`) message `p.1`. -/
+Theorem 12.1, printed p. 468): encrypt the first `split` challenge pairs (`challenges.take split`)
+using the right (`true`) message `m₁` and the remaining challenge pairs (`challenges.drop split`)
+using the left (`false`) message `m₀`. -/
 noncomputable def cca2MultiHybridGameOn {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
@@ -338,14 +340,13 @@ noncomputable def cca2MultiHybridGameOn {Msg Out : Type}
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (adversary : MultiCCA2AdversaryOf Msg) (split n : ℕ) : ProbComp Bool := do
-  let keys ← keyGen n
-  let choiceOut ← (OracleComp.interpret
+  let (pk, sk) ← keyGen n
+  let ((challenges, state), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2Phase1Oracle encOut decrypt n keys.2))
-    (adversary.choose n keys.1)).run ()
-  let choice := choiceOut.1
-  if choice.1.all (fun p => valid n keys.1 p.1 p.2) then
-    cca2MultiHybridCont encOut encrypt decrypt adversary n keys choice split
+      (cca2Phase1Oracle encOut decrypt n sk))
+    (adversary.choose n pk)).run ()
+  if challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁) then
+    cca2MultiHybridCont encOut encrypt decrypt adversary n (pk, sk) (challenges, state) split
   else
     return false
 
@@ -609,7 +610,7 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
     (decBound : ℕ → List Bool → ℕ)
     (adversary : MultiCCA2AdversaryOf Msg) (split : ℕ) (bit : Bool) (n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
     ProbComp.eval
       (cca2GameOn valid encOut keyGen encrypt decrypt
         (cca2MultiToSingleAt valid encrypt decBound adversary split) bit n) =
@@ -676,7 +677,7 @@ theorem cca2MultiHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ)
     (adversary : MultiCCA2AdversaryOf Msg) (split n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
     (Game.succProbability
         (ProbComp.eval
           (cca2MultiHybridGameOn valid encOut keyGen encrypt decrypt adversary split n)) : ℝ) -
@@ -721,7 +722,7 @@ theorem cca2MultiGameOn_gap {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
     (adversary : MultiCCA2AdversaryOf Msg) (n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
     (hQ : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       ∀ challenges stateA, ((challenges, stateA), ()) ∈ (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -768,7 +769,7 @@ theorem advantage_cca2MultiGameOn {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
     (adversary : MultiCCA2AdversaryOf Msg) (n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
     (hQ : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       ∀ challenges stateA, ((challenges, stateA), ()) ∈ (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -812,7 +813,7 @@ theorem INDCCA2On.indcca2MultiOn {Msg Out : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (h : INDCCA2On valid encMsg encOut keyGen encrypt decrypt) :
     INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt := by
   intro adversary hA
@@ -859,7 +860,7 @@ theorem indcca2MultiOn_iff_indcca2On {Msg Out : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut)) :
+      (encKeyedInput encBits) (encSilentOption encOut)) :
     INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt ↔
       INDCCA2On valid encMsg encOut keyGen encrypt decrypt :=
   ⟨INDCCA2MultiOn.indcca2On,
@@ -878,7 +879,7 @@ theorem INDCCA2Of.indcca2MultiOf {Msg Out : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (h : INDCCA2Of encMsg encOut keyGen encrypt decrypt) :
     INDCCA2MultiOf encMsg encOut keyGen encrypt decrypt :=
   INDCCA2On.indcca2MultiOn (ComputableInPolyTime.const true)
@@ -897,7 +898,7 @@ theorem indcca2MultiOf_iff_indcca2Of {Msg Out : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut)) :
+      (encKeyedInput encBits) (encSilentOption encOut)) :
     INDCCA2MultiOf encMsg encOut keyGen encrypt decrypt ↔
       INDCCA2Of encMsg encOut keyGen encrypt decrypt :=
   indcca2MultiOn_iff_indcca2On (ComputableInPolyTime.const true)
@@ -915,7 +916,7 @@ theorem INDCCA2.indcca2Multi
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBool))
+      (encKeyedInput encBits) (encSilentOption encBool))
     (h : INDCCA2 keyGen encrypt decrypt) :
     INDCCA2Multi keyGen encrypt decrypt :=
   INDCCA2Of.indcca2MultiOf hkeyGen hencrypt hdecrypt h
@@ -931,7 +932,7 @@ theorem indcca2Multi_iff_indcca2
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBool)) :
+      (encKeyedInput encBits) (encSilentOption encBool)) :
     INDCCA2Multi keyGen encrypt decrypt ↔ INDCCA2 keyGen encrypt decrypt :=
   indcca2MultiOf_iff_indcca2Of hkeyGen hencrypt hdecrypt
 
@@ -947,7 +948,7 @@ theorem WordINDCCA2.wordINDCCA2Multi
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (h : WordINDCCA2 keyGen encrypt decrypt) :
     WordINDCCA2Multi keyGen encrypt decrypt :=
   INDCCA2On.indcca2MultiOn (by fun_prop) hkeyGen hencrypt hdecrypt h
@@ -963,7 +964,7 @@ theorem wordINDCCA2Multi_iff_wordINDCCA2
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBits)) :
+      (encKeyedInput encBits) (encSilentOption encBits)) :
     WordINDCCA2Multi keyGen encrypt decrypt ↔ WordINDCCA2 keyGen encrypt decrypt :=
   indcca2MultiOn_iff_indcca2On (by fun_prop) hkeyGen hencrypt hdecrypt
 

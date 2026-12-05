@@ -130,7 +130,7 @@ private noncomputable def romWordToTypedHandler (d : ℕ) (sdLen comLen rowLen c
   match q.1 with
   | .sign =>
       let r := wordROMTokenRequestDecoder.decode q.2
-      encOption encBits <$>
+      encSilentOption encBits <$>
         ProbOracleComp.query (Sum.inl (wordROMTokenRequestToTyped d (comLen n) (rowLen n) r))
   | .leaf =>
       let ql := (wordLeafQueryDecoder d).decode q.2
@@ -236,9 +236,9 @@ private noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen cha
       let payload := encWordPayload { message := r.message, opening := openStar }
       let sig ← List.take cap <$> ProbOracleComp.query
         (spec := fun _ : Unit × List Bool => List Bool) ((), payload)
-      pure (encOption encBits (some sig), vRes.2)
+      pure (encSilentOption encBits (some sig), vRes.2)
     else
-      pure (encOption encBits none, vRes.2)
+      pure (encSilentOption encBits none, vRes.2)
 
 /-- Word-level straight-line VOLE-in-the-head extractor translating a `WordROMTokenAdversary`
 into a `WordExtractedForgerOf (List Bool)` over signing oracle `Unit`. -/
@@ -423,9 +423,9 @@ noncomputable def romUnextractedTokenHandlerWord (d : ℕ)
           normStmt checkRel n ck (wordTokenStmt r) r.proof roSt
         if vRes.1 = true then do
           let sig ← S.sign sk r.target
-          pure (encOption encBits (some sig), (vRes.2, msgs ++ [r.message]))
+          pure (encSilentOption encBits (some sig), (vRes.2, msgs ++ [r.message]))
         else
-          pure (encOption encBits none, (vRes.2, msgs))
+          pure (encSilentOption encBits none, (vRes.2, msgs))
     | .leaf => do
         let outSt ← memoizeLeafWord d sdLen comLen n
           ((wordLeafQueryDecoder d).decode q.2) roSt.1

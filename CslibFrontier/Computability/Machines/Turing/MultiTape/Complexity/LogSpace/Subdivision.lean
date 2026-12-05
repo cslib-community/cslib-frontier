@@ -202,7 +202,7 @@ private theorem edgeQuery_budget {α : Type} {encA : α ↪ List Bool} {S : α �
 private theorem request_inSpace (baseRequest : Query Context → τ)
     (hr : ComputableInSpace baseRequest (encQuery encContext) encT
       (fun q => (encQuery encContext q).length)) :
-    ComputableInSpace (request baseRequest) (encCaller encContext) (encOption encT)
+    ComputableInSpace (request baseRequest) (encCaller encContext) (encSilentOption encT)
       (fun s => (encCaller encContext s).length) :=
   sumElim (budget_optionSome hr) (budget_const (encIn := encBool) none)
 
@@ -254,7 +254,7 @@ theorem callback_parts_inSpace (N : QueryMachine τ) (baseRequest : Query Contex
   have hreq := request_inSpace encContext encT baseRequest hr
   have hres := resume_inSpace encContext encT weight answer hw ha
   exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (budget_const 0) hnq hreq,
-    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (fst encS (encOption encBool))
+    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (fst encS (encSilentOption encBool))
       hnn hnh hreq hres,
     QueryMachine.withCalls_halted_inSpace M N _ _ encS encT
       (sumElim (budget_const (encIn := encQuery encContext) false)

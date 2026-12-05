@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger, Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
-public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Probability.PMF.Simplex
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Probability.Minimax.Value
@@ -378,32 +377,6 @@ section Minimax
 
 variable {I J : Type*} [Fintype I] [Fintype J]
 
-/-- The finitely supported distribution whose probabilities are the weights of a point of the
-standard simplex on an arbitrary type `I`. -/
-noncomputable def ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) : PMF I :=
-  PMF.ofFinset (fun i => ENNReal.ofReal (p.weights i)) p.weights.support
-    (by
-      rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => p.weights_nonneg i]
-      exact (congrArg ENNReal.ofReal p.total).trans ENNReal.ofReal_one)
-    (fun i hi => by rw [Finsupp.notMem_support_iff.mp hi, ENNReal.ofReal_zero])
-
-@[simp] theorem ofStdSimplex_apply {I : Type*} (p : StdSimplex ℝ I) (i : I) :
-    ofStdSimplex p i = ENNReal.ofReal (p.weights i) :=
-  rfl
-
-/-- The probability of `i` under `ofStdSimplex p` is the weight of `i` in `p`. -/
-theorem toReal_ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) (i : I) :
-    (ofStdSimplex p i).toReal = p.weights i :=
-  ENNReal.toReal_ofReal (p.weights_nonneg i)
-
-/-- Every distribution obtained from `StdSimplex` has finite support. -/
-theorem finite_support_ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) :
-    (ofStdSimplex p).support.Finite :=
-  p.weights.support.finite_toSet.subset fun i hi => by
-    contrapose hi
-    rw [PMF.mem_support_iff, not_not, ofStdSimplex_apply,
-      Finsupp.notMem_support_iff.mp hi, ENNReal.ofReal_zero]
-
 /-- The real-valued outer measure of `{i | P i}` under `ofStdSimplex p` equals
 `p.errorProb (fun i => ¬P i)`. -/
 theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ I) (P : I → Prop) :
@@ -417,22 +390,6 @@ theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ
     StdSimplex.errorProb_eq_sum, Finsupp.sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : P i <;> simp [hi, p.weights_nonneg i]
-
-/-- The point of the standard simplex whose weights are the probabilities of a distribution on a
-finite type. -/
-noncomputable def toStdSimplex (μ : PMF I) : StdSimplex ℝ I :=
-  .ofFintype (fun i => (μ i).toReal) (fun _ => ENNReal.toReal_nonneg) (sum_toReal μ)
-
-/-- The weight of `i` in `toStdSimplex μ` is the probability of `i`, as a real number. -/
-@[simp] theorem weights_toStdSimplex (μ : PMF I) (i : I) :
-    (toStdSimplex μ).weights i = (μ i).toReal :=
-  rfl
-
-/-- Passing from a distribution to the simplex and back returns the distribution. -/
-@[simp] theorem ofStdSimplex_toStdSimplex (μ : PMF I) : ofStdSimplex (toStdSimplex μ) = μ :=
-  PMF.ext fun i => by
-    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top μ i), ← weights_toStdSimplex]
-    rfl
 
 /-- **Some possible outcome is at least the mean** of a real-valued function on a finite type:
 the averaging argument that fixes a choice at least as good as a random one. This is

@@ -12,8 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -253,7 +251,8 @@ private theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b
     let s_fix' := (Memory.spec 0).clientState s_fix
       (removeLastTailItemProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b))
     CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
-    FixedCoupled metaBase itemBase U V w N s_fix' s' := by
+    FixedCoupled metaBase itemBase U V w N s_fix' s' ∧
+    compGmAt metaBase U w N s'.mem = gmRemoveTail N (compGmAt metaBase U w N s.mem) b := by
   intro s' s_fix'
   have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
   have hwg : 0 < ghostW w := by unfold ghostW; omega
@@ -355,7 +354,7 @@ private theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b
     unfold epochTotalSlots; rw [ite_eq_right hb0, hgm4_0, hgm4_1]
   have hgm_fix_eq : gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem = gm :=
     hcpl.gm_eq.symm
-  refine ⟨hframe, ?_⟩
+  refine ⟨hframe, ?_, hs'_eq ▸ hgm4⟩
   rw [hs'_eq]
   unfold FixedCoupled
   refine ⟨hgm4.trans (by rw [← hgm_fix_eq]; exact hgm_fix.symm),

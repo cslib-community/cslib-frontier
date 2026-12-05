@@ -105,7 +105,7 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
         compileAuxPDA M eStack eState (encA p.2) (s p) (t p)
       @replayOrFrame count C (fun g c => Classical.propDecidable (C.orChild g c))
         (parent p) (bits p))
-      (encProd encR encA) (encOption encBits) budget := by
+      (encProd encR encA) (encSilentOption encBits) budget := by
   let count (p : ρ × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : ρ × α) := decodeFinWord (N := count p) (bits p)
   let child (p : ρ × α) : Fin (count p) := (checked p).getD ⟨0, Nat.zero_lt_succ _⟩
@@ -119,7 +119,7 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
   refine (budget_ite ((budget_optionIsSome hdecode).of_enc_eq
     (g := fun p => (checked p).isSome) fun p => by simp [checked])
     (budget_ite hedge (budget_optionSome hframe) (budget_const none))
-    (budget_const none)).of_enc_eq fun p => congrArg (encOption encBits) ?_
+    (budget_const none)).of_enc_eq fun p => congrArg (encSilentOption encBits) ?_
   cases h : checked p with
   | none => simp [replayOrFrame, replayOrChild, checked, h, count]
   | some g =>
@@ -158,7 +158,7 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
     ComputableInSpace (fun p =>
       let C := compileAuxPDA M eStack eState (encA p.2) (s p) (t p)
       @replayOrWords _ C (fun g c => Classical.propDecidable (C.orChild g c)) p.1)
-      (encProd (encProd encBits encBits) encA) (encOption encBits) budget := by
+      (encProd (encProd encBits encBits) encA) (encSilentOption encBits) budget := by
   let count (p : (List Bool × List Bool) × α) :=
     compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : (List Bool × List Bool) × α) := decodeFinWord (N := count p) p.1.1
@@ -174,7 +174,7 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
   have hcheck := compileAuxPDA_replayOrFrame_inSpace M eStack eState
     hContext hs hRadius ht hparent hguess
   refine (budget_ite (budget_optionIsSome hdecode) hcheck (budget_const none)).of_enc_eq
-    fun p => congrArg (encOption encBits) ?_
+    fun p => congrArg (encSilentOption encBits) ?_
   cases h : checked p with
   | none => simp [replayOrWords, checked, count, h]
   | some g => simp [replayOrWords, parent, checked, count, h]

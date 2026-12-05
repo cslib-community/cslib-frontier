@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Active-Epoch Migration Arena Growth and Rightward Item Shift (`migrateSetupShiftCode`)
@@ -136,8 +134,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   have hfit_ar : Fits w (arenaB + arenaW) := hpeak_eq ▸ hfit_peak
   have hiwo_le_aw : iwOld ≤ arenaW := (le_max_left _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : x.frontier ≤ peakF := by
-    rw [hfr, hce_old, hpeak_eq]; dsimp only [arenaB, newMeta]
-    linarith only [hiwo_le_aw]
+    rw [hfr, hce_old, hpeak_eq]; dsimp only [arenaB, newMeta]; omega
   have hfit_off : Fits w offNew := by
     rw [← (show s₈.regs mOffNew = offNew from hs₈_off)]
     exact hs₈b.regs_fits _
@@ -145,212 +142,120 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   have hfit1 : Fits w 1 := hfit225.of_le (by decide)
   have hfit_n : Fits w n := hsplit₈.root_hdr.fits_U.of_le hnU
   -- 7. `growZeroCode` + `mFr := mPeakFront`
-  have hsum_grow : s₈.frontier + s₈.regs mK = peakF := by
-    rw [hs₈f, hs₈_k]; exact Nat.add_sub_of_le hfr_le_peak
-  have hex_gz := growZeroCode_exec (w := w) (L_peak := peakF)
-    (count := mK) (result := mRes) (cur := mCur) (idx := mIdx) (zero := mZero) (one := mOne)
-    hs₈b mGrow_nodup hfit1 hsum_grow.le (hsum_grow ▸ hfit_peak)
-  rw [hs₈_k] at hex_gz
+  obtain ⟨hex_gz, hs₉b, -, hs₉f, hf₉⟩ :=
+    exec_growZero (peakF - x.frontier) hs₈b hfit1 hs₈_k
+      (by rw [hs₈f, Nat.add_sub_of_le hfr_le_peak]) le_rfl hfit_peak
   set s₉ := growZeroPost mK mRes mCur mIdx mZero mOne s₈
-  have hs₉b : s₉.Bounded w := growZeroPost_bounded hs₈b hfit1 (hsum_grow ▸ hfit_peak)
-  have hs₉f_eq : s₉.frontier = peakF := hsum_grow
-  have hs₉_keep8 : ∀ reg, reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize)) →
-      s₉.regs reg = s₈.regs reg := fun _ hreg => growZeroPost_regs_of_not_mem hreg
+  obtain ⟨hex_fr10, hs₁₀b⟩ := RDemonicExec.copy_bdd mFr mPeakFront peakF hs₉b hs₉f.le
+    ((hf₉ _ rfl).trans hs₈_pf)
   set s₁₀ := s₉.set mFr peakF
-  have hs₉_pf : s₉.regs mPeakFront = peakF := (hs₉_keep8 mPeakFront (by simp)).trans hs₈_pf
-  have hex_fr10 := RDemonicExec.copy (B := .exact) (w := w) (L_peak := peakF)
-    (d := mFr) (s := mPeakFront) (x := s₉) hs₉f_eq.le
-  rw [hs₉_pf] at hex_fr10
-  have hs₁₀b : s₁₀.Bounded w := hs₉b.set hfit_peak
-  have hms₁₀ : memoryState mFr s₁₀.toData = ⟨s₈.mem, peakF⟩ :=
-    Memory.State.ext rfl (by simp [memoryState, s₁₀, RData.set])
+  have hf_8_10 : MigFrame _ s₈ s₁₀ := hf₉.set_right
   -- 8. `wCopyRight` shifting `[newMeta, newMeta + iwOld)` to `[oldItemDst, oldItemDst + iwOld)`
   let oldItemDst := arenaB + (arenaW - iwOld)
   have hdst_end : oldItemDst + iwOld = arenaB + arenaW := by
     dsimp only [oldItemDst]; rw [Nat.add_assoc, Nat.sub_add_cancel hiwo_le_aw]
-  have hs₁₀_keep : ∀ reg, reg ≠ mFr →
-      reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize)) →
-      s₁₀.regs reg = s₈.regs reg := fun reg h1 h =>
-    (Function.update_of_ne h1 _ _).trans (hs₉_keep8 reg h)
-  have hs₁₀_nm : s₁₀.regs mNewMeta = newMeta := (hs₁₀_keep _ (by simp) (by simp)).trans hs₈_nm
   have hin_cr : s₁₀.regs ∘ srcCopyRight = WordEncoding.encode ((newMeta, oldItemDst), iwOld) :=
     (regs_pairSrc
-      (regs_pairSrc (regs_reg1_eq mNewMeta hs₁₀_nm)
-        (regs_reg1_eq mOldItemDst ((hs₁₀_keep _ (by simp) (by simp)).trans hs₈_oid)))
-      (regs_reg1_eq mIwOld ((hs₁₀_keep _ (by simp) (by simp)).trans hs₈_iwo))).eq
+      (regs_pairSrc (regs_reg1_eq mNewMeta ((hf_8_10 _ rfl).trans hs₈_nm))
+        (regs_reg1_eq mOldItemDst ((hf_8_10 _ rfl).trans hs₈_oid)))
+      (regs_reg1_eq mIwOld ((hf_8_10 _ rfl).trans hs₈_iwo))).eq
   obtain ⟨hpre_cr, hv_cr, hc_cr, hfr_cr, hcp_cr, hout_cr⟩ :=
     copyRightwardProg_spec (w := w) (srcBase := newMeta) (dstBase := oldItemDst) (len := iwOld)
       (s₀ := ⟨s₈.mem, peakF⟩) (fun a _ => hs₈b.mem_fits a)
-      (by dsimp only [oldItemDst, arenaB]; linarith only [h225_new])
+      (by dsimp only [oldItemDst, arenaB]; omega)
       (by change oldItemDst + iwOld ≤ peakF; rw [hdst_end, hpeak_eq]) hfit1
-  obtain ⟨s₁₁, hex_cr, hs₁₁b, hs₁₁f, hm_cr, _, hframe_reg_cr⟩ :=
-    execWitness wCopyRight factor_wCopyRight_le mFr srcCopyRight tmpCopyRight
+  obtain ⟨s₁₁, hex_cr, hs₁₁b, hs₁₁f, hs₁₁_fr, hs₁₁_mem, -, -, hf₁₁⟩ :=
+    execWitness_mig wCopyRight factor_wCopyRight_le srcCopyRight ![] (fun i => Fin.elim0 i)
       tmpCopyRight_inj srcCopyRight_ne_tmp tmpCopyRight_ne_mFr srcCopyRight_ne_mFr
-      ((newMeta, oldItemDst), iwOld) hs₁₀b hs₉f_eq.le
-      hin_cr (hms₁₀ ▸ hpre_cr) (hms₁₀ ▸ hv_cr)
-      (by rw [hms₁₀, hfr_cr]; exact hs₉f_eq.symm.le)
-  rw [hms₁₀] at hm_cr hex_cr
-  have hs₁₁f_eq : s₁₁.frontier = peakF := hs₁₁f.trans hs₉f_eq
-  have hs₁₁_fr_reg : s₁₁.regs mFr = peakF :=
-    (congrArg Memory.State.frontier hm_cr).trans hfr_cr
-  have hs₁₁_mem_eq : s₁₁.mem = ((Memory.spec 0).clientState ⟨s₈.mem, peakF⟩
-      (copyRightwardProg ((newMeta, oldItemDst), iwOld))).mem :=
-    congrArg Memory.State.mem hm_cr
-  have hs₁₁_keep10 : ∀ reg, reg ≠ mFr → reg.val < 160 → s₁₁.regs reg = s₁₀.regs reg :=
-    fun reg h1 h160 => hframe_reg_cr reg h1 (mkTmp_ne_reg _ h160 (fun a => Fin.elim0 a))
+      ((newMeta, oldItemDst), iwOld) hs₁₀b le_rfl hs₉f (by simp [s₁₀, RData.set, peakF])
+      hin_cr hpre_cr hv_cr hfr_cr
+  have hf_8_11 := hf_8_10.trans hf₁₁
   -- 9. `mTmpA := mNewMeta; wWriteParams` #2 at `dstMetaBase = newMeta`
+  obtain ⟨hex_cp12, hs₁₂b⟩ := RDemonicExec.copy_bdd mTmpA mNewMeta newMeta hs₁₁b hs₁₁f.le
+    ((hf_8_11 _ rfl).trans hs₈_nm)
   set s₁₂ := s₁₁.set mTmpA newMeta
-  have hs₁₁_nm : s₁₁.regs mNewMeta = newMeta :=
-    (hs₁₁_keep10 mNewMeta (mReg_ne (by decide)) (mReg_lt_160 _)).trans hs₁₀_nm
-  have hex_cp12 := RDemonicExec.copy (B := .exact) (w := w) (L_peak := peakF)
-    (d := mTmpA) (s := mNewMeta) (x := s₁₁) hs₁₁f_eq.le
-  rw [hs₁₁_nm] at hex_cp12
+  have hf_8_12 : MigFrame _ s₈ s₁₂ := hf_8_11.set_right
   have hfit_dst2 : Fits w (newMeta + offNew) := hfit_ar.of_le (Nat.le_add_right _ _)
-  have hs₁₂b : s₁₂.Bounded w := hs₁₁b.set (hfit_dst2.of_le (Nat.le_add_right _ _))
-  have hms₁₂ : memoryState mFr s₁₂.toData = ⟨s₁₁.mem, peakF⟩ :=
-    Memory.State.ext rfl (by simp [memoryState, s₁₂, RData.set, RData.toData, hs₁₁_fr_reg])
-  have hkeep_8_to_12 : ∀ reg : Fin rResize, reg.val < 160 →
-      reg ∉ ([mFr, mTmpA, mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize)) →
-      s₁₂.regs reg = s₈.regs reg := fun reg h160 hnot => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    obtain ⟨hfr', hta, hres, hcur, hidx, hz, ho⟩ := hnot
-    rw [← hs₁₀_keep reg hfr' (by simp [hres, hcur, hidx, hz, ho]), ← hs₁₁_keep10 reg hfr' h160]
-    exact Function.update_of_ne hta _ _
-  have hs₁₂_base : s₁₂.regs mBase = base :=
-    (hkeep_8_to_12 _ (mReg_lt_160 _) (by simp)).trans hs₈_base
-  have hs₁₂_cnt : s₁₂.regs mCnt = n := (hkeep_8_to_12 _ (mReg_lt_160 _) (by simp)).trans hs₈_cnt
-  have hs₁₂_nn : s₁₂.regs mNNew = N_new := (hkeep_8_to_12 _ (mReg_lt_160 _) (by simp)).trans hs₈_nn
-  have hin_wp2 : s₁₂.regs ∘ srcWriteParams =
-      WordEncoding.encode (((base, newMeta), (N_new, (n, n)))) := by
-    refine (regs_pairSrc
-      (regs_pairSrc (regs_reg1_eq mBase hs₁₂_base)
-        (regs_reg1_eq mTmpA (by simp [s₁₂, RData.set])))
-      (regs_pairSrc (regs_reg1_eq mNNew hs₁₂_nn)
-        (regs_pairSrc (regs_reg1_eq mCnt hs₁₂_cnt) (regs_reg1_eq mCnt hs₁₂_cnt)))).eq
-  have hnm_le_oid : newMeta ≤ oldItemDst := by
-    dsimp only [oldItemDst, arenaB]; linarith only [h225_new]
+  have hnm_le_oid : newMeta ≤ oldItemDst := by dsimp only [oldItemDst, arenaB]; omega
   have hhdr₁₁ : RootHeaderValid U V w N_old n n_init base s₁₁.mem :=
     rootHeaderValid_congr hsplit₈.root_hdr fun a ha => by
-      rw [hs₁₁_mem_eq]
-      exact hout_cr a (fun h => by
-        dsimp only [newMeta] at hnm_le_oid
-        linarith only [ha.2, h.1, h225_old, hnm_le_oid])
-  obtain ⟨hpre_wp2, hv_wp2, hres_wp2, hfr_wp2, hhdr_wp2, hpar_wp2, hframe_wp2, hc_wp2⟩ :=
-    writeEpochParamsGenProg_spec (s := ⟨s₁₁.mem, peakF⟩) (dstMetaBase := newMeta)
-      (N := N_new) (n_cur := n) (n_init_new := n)
-      hw hN_new_pos hNU_new hV hfit_n hfit_n hhdr₁₁
-      (by dsimp only [arenaB, newMeta] at hpeak_eq ⊢; linarith only [hpeak_eq, h225_old])
-      (by dsimp only [arenaB] at hpeak_eq ⊢; linarith only [hpeak_eq, h225_new])
-      hfit_dst2
-  obtain ⟨s₁₃, hex_wp2, hs₁₃b, hs₁₃f, hm_wp2, hout_wp2, hframe_reg_wp2⟩ :=
-    execWitness wWriteParams factor_wWriteParams_le mFr srcWriteParams tmpWriteParams
-      tmpWriteParams_inj srcWriteParams_ne_tmp tmpWriteParams_ne_mFr srcWriteParams_ne_mFr
-      ((base, newMeta), (N_new, (n, n))) hs₁₂b hs₁₁f_eq.le
-      hin_wp2 (hms₁₂ ▸ hpre_wp2) (hms₁₂ ▸ hv_wp2)
-      (by rw [hms₁₂, hfr_wp2]; exact hs₁₁f_eq.symm.le)
-  simp only [hms₁₂, hres_wp2] at hm_wp2 hout_wp2 hex_wp2
-  have hs₁₃f_eq : s₁₃.frontier = peakF := hs₁₃f.trans hs₁₁f_eq
-  have hs₁₃_fr_reg : s₁₃.regs mFr = peakF :=
-    (congrArg Memory.State.frontier hm_wp2).trans hfr_wp2
-  have hs₁₃_off : s₁₃.regs mOffNew = offNew := by
-    have h0 := hout_wp2 0; rwa [tmpWriteParams_out_0] at h0
-  have hs₁₃_keep12 : ∀ reg, reg ≠ mFr → reg.val < 160 → reg ≠ mOffNew → reg ≠ mHSpaceNew →
-      s₁₃.regs reg = s₁₂.regs reg := fun reg h1 h160 ho hh =>
-    hframe_reg_wp2 reg h1
-      (mkTmp_ne_reg _ h160 (fun a => by fin_cases a <;> [exact ho.symm; exact hh.symm]))
+      rw [hs₁₁_mem]
+      exact hout_cr a (fun h => by dsimp only [newMeta] at hnm_le_oid; omega)
+  obtain ⟨s₁₃, hex_wp2, hs₁₃b, hs₁₃f, hs₁₃_fr, hs₁₃_off, hhdr_wp2, hpar_wp2, hframe_wp2, hf₁₃⟩ :=
+    exec_wWriteParams newMeta hs₁₂b le_rfl hs₁₁f (by simp [s₁₂, RData.set, hs₁₁_fr])
+      hw hN_new_pos hNU_new hV hfit_n hhdr₁₁
+      (by dsimp only [arenaB, newMeta, peakF] at hpeak_eq ⊢; omega)
+      (by dsimp only [arenaB, peakF] at hpeak_eq ⊢; omega)
+      hfit_dst2 ((hf_8_12 _ rfl).trans hs₈_base) (by simp [s₁₂, RData.set])
+      ((hf_8_12 _ rfl).trans hs₈_nn) ((hf_8_12 _ rfl).trans hs₈_cnt)
+  have hf_8_13 := hf_8_12.trans hf₁₃
   -- 10. `mCur := 225; mHashBase := mNewMeta + mCur`
+  obtain ⟨hex_c225, hs₁₄b⟩ := RDemonicExec.const_bdd mCur 225 hs₁₃b hs₁₃f.le hfit225
   set s₁₄ := s₁₃.set mCur 225
-  have hex_c225 := RDemonicExec.const (B := .exact) (d := mCur) (v := 225) (x := s₁₃)
-    hs₁₃f_eq.le hfit225
-  set y := s₁₄.set mHashBase (newMeta + epochHdrWords)
-  have hs₁₃_mem_eq : y.mem = ((Memory.spec 0).clientState ⟨s₁₁.mem, peakF⟩
-      (writeEpochParamsGenProg ((base, newMeta), (N_new, (n, n))))).mem :=
-    congrArg Memory.State.mem hm_wp2
-  have hs₁₃_nm : s₁₃.regs mNewMeta = newMeta :=
-    (hs₁₃_keep12 mNewMeta (mReg_ne (by decide)) (mReg_lt_160 _) (mReg_ne (by decide))
-      (mReg_ne (by decide))).trans (by simp [s₁₂, RData.set, hs₁₁_nm])
   have hfit_hb : Fits w (newMeta + epochHdrWords) :=
-    hfit_dst2.of_le (by unfold epochHdrWords; linarith only [h225_new])
-  have hex_hb := RDemonicExec.exactBin (f := .add) (d := mHashBase) (i := mNewMeta) (j := mCur)
-    (w := w) (L_peak := peakF) (x := s₁₄) hs₁₃f_eq.le (v := newMeta + epochHdrWords)
-    (by simp [s₁₄, RData.set, hs₁₃_nm, epochHdrWords]) hfit_hb
-  have hyb : y.Bounded w := (hs₁₃b.set hfit225).set hfit_hb
+    hfit_dst2.of_le (by unfold epochHdrWords; omega)
+  obtain ⟨hex_hb, hyb⟩ := RDemonicExec.add_bdd mHashBase mNewMeta mCur (newMeta + epochHdrWords)
+    hs₁₄b hs₁₃f.le
+    (by simp [s₁₄, RData.set, (hf_8_13 _ rfl).trans hs₈_nm, epochHdrWords, newMeta]) hfit_hb
+  set y := s₁₄.set mHashBase (newMeta + epochHdrWords)
+  have hf_8_y : MigFrame _ s₈ y := hf_8_13.set_right.set_right
+  have hs₁₂_mem : s₁₂.mem = ((Memory.spec 0).clientState ⟨s₈.mem, peakF⟩
+      (copyRightwardProg ((newMeta, oldItemDst), iwOld))).mem := hs₁₁_mem
   have hold_lt_nm : ∀ a < newMeta, y.mem a = s₈.mem a := fun a ha => by
-    rw [hs₁₃_mem_eq, hframe_wp2 a (fun h => by linarith only [ha, h.1]), hs₁₁_mem_eq]
-    exact hout_cr a (fun h => by linarith only [ha, h.1, hnm_le_oid])
-  have hold_item_eq : ∀ j < iwOld, y.mem (oldItemDst + j) = s₈.mem (newMeta + j) :=
-    fun j hj => by
-      rw [hs₁₃_mem_eq,
-        hframe_wp2 (oldItemDst + j) (fun h => by
-          unfold offScratch at h; dsimp only [oldItemDst, arenaB] at h
-          linarith only [h.2, h225_new]),
-        hs₁₁_mem_eq]
-      exact hcp_cr j hj
-  have hrep_old_y : ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
-      (totalMicroBits N_old) 3 θ_old y.mem := by
-    have hlm : offCompLM U w N_old ≤ offCompItems U w N_old := by
-      unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
-    refine ⟨ReducedKWise.tableRep_congr hsplit₈.hash_rep.1 fun a _ h₂ =>
-        (hold_lt_nm a ?_).symm,
-      ReducedKWise.seedRep_congr (w := w) hsplit₈.hash_rep.2 fun a _ h₂ =>
-        (hold_lt_nm a ?_).symm⟩
-    all_goals dsimp only [newMeta, offCompLM, epochHdrWords, epochHashSpace, epochQBits,
-      epochHashB, qBits, hashB] at hlm h₂ ⊢
-    all_goals linarith only [h₂, hlm]
+    change s₁₃.mem a = s₈.mem a
+    rw [hframe_wp2 a (fun h => ha.not_ge h.1), hs₁₂_mem]
+    exact hout_cr a (fun h => ha.not_ge (hnm_le_oid.trans h.1))
+  have hold_item_eq : ∀ j < iwOld, y.mem (oldItemDst + j) = s₈.mem (newMeta + j) := fun j hj => by
+    change s₁₃.mem (oldItemDst + j) = s₈.mem (newMeta + j)
+    rw [hframe_wp2 (oldItemDst + j) (fun h => by
+        clear * - h h225_new; unfold offScratch at h; dsimp only [oldItemDst, arenaB] at h; omega),
+      hs₁₂_mem]
+    exact hcp_cr j hj
+  have hrep_old_y := epochHashRep_congr hsplit₈.hash_rep (mem' := y.mem) fun a _ hhi =>
+    hold_lt_nm a <| hhi.trans_le (Nat.add_le_add_left (offCompLM_le_offCompItems U w N_old) base)
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old⟩ := hsplit₈.coupled
   obtain ⟨hcpl_old_y, hgm_old_y⟩ := fixedCoupled_of_shift (s₀ := ⟨s₈.mem, s₈.frontier⟩)
     (s₁ := ⟨y.mem, y.frontier⟩) (dstItemBase := oldItemDst) hw hcpl_old htot_old
     (fun a ha => hold_lt_nm a ha.2) hold_item_eq
-  have hkeep_8_to_y : ∀ reg : Fin rResize, reg.val < 160 →
-      reg ∉ ([mFr, mTmpA, mRes, mCur, mIdx, mZero, mOne, mOffNew, mHSpaceNew, mHashBase] :
-        List (Fin rResize)) →
-      y.regs reg = s₈.regs reg := fun reg h160 hnot => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    obtain ⟨hfr', hta, hres, hcur, hidx, hz, ho, hoff, hhs, hhb⟩ := hnot
-    rw [← hkeep_8_to_12 reg h160 (by simp [hfr', hta, hres, hcur, hidx, hz, ho]),
-      ← hs₁₃_keep12 reg hfr' h160 hoff hhs]
-    exact (Function.update_of_ne hhb _ _).trans (Function.update_of_ne hcur _ _)
-  have hky : ∀ reg : Fin rResize, 16 ≤ reg.val ∧ reg.val < 150 → y.regs reg = s₈.regs reg :=
-    fun reg h => hkeep_8_to_y reg (by omega) (by clear * - h; simp [Fin.ext_iff]; omega)
   have hpeak_lin := migratePeakWords_le_linear (V := V) hw hsplit₈.root_hdr.fits_U hV hn hev
   have hiwo_lin := compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N_old) (n := n)
     hw hU.le hV
-  have hf1 := one_le_migFactor
   have hc_gz : 5 * (peakF - x.frontier) + 6 ≤ 7570 * n + 4436 := by
     have hsub : peakF - x.frontier ≤ migratePeakWords U V w N_old n := by
       rw [hfr]; dsimp only [peakF]
       rw [Nat.add_sub_add_left]; exact Nat.sub_le _ _
-    linarith only [hsub, hpeak_lin]
+    clear * - hsub hpeak_lin; omega
   refine ⟨y, _,
     (hex_gz.mono hc_gz (fun _ h => h)).seq_eq (hex_fr10.seq_eq
       ((hex_cr.mono (Nat.mul_le_mul_left migFactor
-          (by dsimp only [iwOld] at hc_cr; linarith only [hc_cr, hiwo_lin] : _ ≤ 4 * n + 5))
+          (by change memoryCost _ ⟨s₈.mem, peakF⟩ + 1 ≤ 4 * n + 5
+              change memoryCost _ ⟨s₈.mem, peakF⟩ ≤
+                2 * compactedItemWords U V w N_old n + 0 at hc_cr
+              clear * - hc_cr hiwo_lin; omega))
         (fun _ h => h)).seq_eq (hex_cp12.seq_eq
         ((hex_wp2.mono (Nat.mul_le_mul_left migFactor
-            (by dsimp only [N_new] at hc_wp2; linarith only [hc_wp2, hN_new_2n] : _ ≤ 22 * n + 101))
+            (by clear * - hN_new_2n; omega : 11 * N_new + 101 ≤ 22 * n + 101))
           (fun _ h => h)).seq_eq (hex_c225.seq_eq hex_hb))))),
-    by nlinarith only [hn, hf1], hyb, hs₁₃f_eq, ?_, ?_,
-    hs₁₃_mem_eq.symm ▸ hhdr_wp2, hs₁₃_mem_eq.symm ▸ hpar_wp2, hrep_old_y,
+    ?_, hyb, hs₁₃f,
+    abiPreserved_trans habi₈ (hf_8_y.abi rfl),
+    fun addr haddr =>
+      (hold_lt_nm addr (haddr.trans_le (Nat.le_add_right _ _))).trans (hbelow₈ addr haddr),
+    hhdr_wp2, hpar_wp2, hrep_old_y,
     ⟨s_fix_old, hinv_old, (congrArg (totalSlots N_old) hgm_old_y).trans htot_old, hcpl_old_y⟩,
-    ?_, ?_, ?_, hs₁₃_nm, ?_, ?_, ?_, ?_, ?_, ?_,
-    fun i => ?_, fun i => ?_, fun i => ?_, fun i => ?_⟩
-  · exact abiPreserved_trans habi₈ (abiPreserved_of_lt_five fun r h5 hr =>
-      hkeep_8_to_y r (by omega) (by clear * - h5 hr; simp [Fin.ext_iff] at hr ⊢; omega))
-  · exact fun addr haddr =>
-      (hold_lt_nm addr (haddr.trans_le (Nat.le_add_right _ _))).trans (hbelow₈ addr haddr)
-  · exact (hkeep_8_to_y mBase (mReg_lt_160 _) (by simp)).trans hs₈_base
-  · exact (hkeep_8_to_y mCnt (mReg_lt_160 _) (by simp)).trans hs₈_cnt
-  · simp [y, s₁₄, RData.set, hs₁₃_fr_reg]
-  · simp [y, s₁₄, RData.set, hs₁₃_off]
-  · exact (hkeep_8_to_y mIwNew (mReg_lt_160 _) (by simp)).trans hs₈_iwn
-  · exact (hkeep_8_to_y mArena (mReg_lt_160 _) (by simp)).trans hs₈_ar
-  · exact (hkeep_8_to_y mPeakFront (mReg_lt_160 _) (by simp)).trans hs₈_pf
-  · exact (hkeep_8_to_y mOldItemDst (mReg_lt_160 _) (by simp)).trans hs₈_oid
-  · simp [y, RData.set]
-  · exact (hky _ (by simp only [val_mOldHp]; omega)).trans (hs₈_ohp i)
-  · exact (hky _ (by simp only [val_mOldCp]; omega)).trans (hs₈_ocp i)
-  · exact (hky _ (by simp only [val_mNewHp]; omega)).trans (hs₈_nhp i)
-  · exact (hky _ (by simp only [val_mNewCp]; omega)).trans (hs₈_ncp i)
+    (hf_8_y _ rfl).trans hs₈_base, (hf_8_y _ rfl).trans hs₈_cnt,
+    by simp [y, s₁₄, RData.set, hs₁₃_fr, peakF], (hf_8_y _ rfl).trans hs₈_nm,
+    by simp [y, s₁₄, RData.set, hs₁₃_off, offNew, N_new], (hf_8_y _ rfl).trans hs₈_iwn,
+    (hf_8_y _ rfl).trans hs₈_ar, (hf_8_y _ rfl).trans hs₈_pf, (hf_8_y _ rfl).trans hs₈_oid,
+    by simp [y, RData.set],
+    fun i => (hf_8_y.oldHp rfl i).trans (hs₈_ohp i),
+    fun i => (hf_8_y.oldCp rfl i).trans (hs₈_ocp i),
+    fun i => (hf_8_y.newHp rfl i).trans (hs₈_nhp i),
+    fun i => (hf_8_y.newCp rfl i).trans (hs₈_ncp i)⟩
+  have hmn := Nat.le_mul_of_pos_right migFactor hn
+  have hf1 := one_le_migFactor
+  clear * - hn hmn hf1
+  simp only [mul_add, add_mul, mul_assoc, Nat.mul_left_comm migFactor]
+  omega
 
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

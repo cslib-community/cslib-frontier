@@ -54,11 +54,18 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 `prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
 `source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
+`source-checks` (and local `scripts/check.sh` / `--quick`) runs
+`scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
+`private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
+module-docstring entries) and unused private single-tactic `import Mathlib.Tactic.*` lines
+(honoring `-- shake: keep` and `-- shake: keep-all`; pre-existing findings in modified files are
+noted without blocking; `--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
-`scripts/proof_lengths.py`, `scripts/check_hub_impact.py`, `scripts/check_pr_names.py`), including
+`scripts/proof_lengths.py`, `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py`,
+`scripts/check_pr_names.py`), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no

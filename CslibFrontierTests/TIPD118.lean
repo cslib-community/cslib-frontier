@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.CapacitanceRange
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.SparseImpulseCertificate
@@ -131,8 +131,8 @@ abbrev opaParsed : ParsedNetlist where
     "RO1".toList, "LO1".toList, "RL1".toList]
 
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed := by
+  decide_parse
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -289,8 +289,8 @@ abbrev tipdParsedWith (r4 : ℚ) : ParsedNetlist where
 abbrev tipdParsed : ParsedNetlist := tipdParsedWith (41/5)
 
 /-- **The reading of the TIPD118 text.** -/
-theorem tipdText_parse : parse tipdText = .ok tipdParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem tipdText_parse : parse tipdText = .ok tipdParsed := by
+  decide_parse
 
 /-- The certificate of `tipdText`. -/
 def tipdCert : NetlistCert where
@@ -1679,8 +1679,8 @@ def tipd47Text : String := tipdTextCards "1200p" "4.7" "C9 vout 0 68n\n"
 abbrev tipd47Parsed : ParsedNetlist := tipdParsedWith (47/10)
 
 /-- The reading of `tipd47Text`. -/
-theorem tipd47Text_parse : parse tipd47Text = .ok tipd47Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem tipd47Text_parse : parse tipd47Text = .ok tipd47Parsed := by
+  decide_parse
 
 /-- The structured decoupling of `tipd47Text` (with `C9 = 68 nF`). Changing `R4` changes only
 `F`, so the transforms `T`, `U` and the factors `LE`, `UE` of `E` are those of the nominal

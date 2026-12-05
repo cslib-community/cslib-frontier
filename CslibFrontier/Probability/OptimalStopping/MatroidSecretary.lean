@@ -938,24 +938,21 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
   have hxs_len_le_k : xs.length ≤ k := by
     rw [← List.toFinset_card_of_nodup hxs_nodup, hxs_toFinset]
     exact card_indep_le_eRank_toNat M hBStar_indep
-  -- By Gale dominance against `{xMax}`, `xs` is nonempty and `xs[0]` attains the global maximum.
-  obtain ⟨xMax, _, hxMax⟩ := Finset.univ.exists_max_image w
-    (Finset.univ_nonempty_iff.mpr (Fintype.card_pos_iff.mp (Nat.lt_of_lt_of_le Nat.zero_lt_two hn)))
-  obtain ⟨hdom_len, hdom⟩ := gale_dominance_nodup (M := M) (fun _ => decide_eq_true_iff)
-    hL_nodup hL_sorted (I := {xMax}) (by simpa using hnl xMax)
-    fun _ _ => hL_perm.mem_iff.mpr (by simp)
-  have hI_pos : 0 < (L.filter (· ∈ ({xMax} : Finset α))).length :=
-    List.length_pos_of_mem <| List.mem_filter.mpr
-      ⟨hL_perm.mem_iff.mpr (by simp), decide_eq_true (Finset.mem_singleton_self _)⟩
-  have hxs_len_pos : 0 < xs.length := hI_pos.trans_le hdom_len
-  have hk_pos : 1 ≤ k := Nat.le_trans hxs_len_pos hxs_len_le_k
   rcases hxs_cons : xs with _ | ⟨x1, rest⟩
-  · simp [hxs_cons] at hxs_len_pos
-  have hx1_max : ∀ y : α, w y ≤ w x1 := fun y => by
-    have hI0 : (L.filter (· ∈ ({xMax} : Finset α)))[0]'hI_pos = xMax := by
-      simpa using (List.mem_filter.mp (List.getElem_mem hI_pos)).2
-    have hdom0 : w xMax ≤ w (xs[0]'hxs_len_pos) := hI0 ▸ hdom 0 hI_pos
-    exact (hxMax y (Finset.mem_univ y)).trans (by simpa [hxs_cons] using hdom0)
+  · simp [← hxs_toFinset, hxs_cons] at hzero
+  have hk_pos : 1 ≤ k := (show 1 ≤ xs.length by simp [hxs_cons]).trans hxs_len_le_k
+  -- Gale dominance against each singleton makes the first greedy pick a global maximizer.
+  have hx1_max (y : α) : w y ≤ w x1 := by
+    obtain ⟨hlen, hdom⟩ := gale_dominance_nodup (M := M) (fun _ => decide_eq_true_iff)
+      hL_nodup hL_sorted (I := {y}) (by simpa using hnl y)
+      fun x _ => hL_perm.mem_iff.mpr (by simp)
+    have hy : y ∈ L.filter (· ∈ ({y} : Finset α)) := by simp [hL_perm.mem_iff]
+    have hpos := List.length_pos_of_mem hy
+    have heq : (L.filter (· ∈ ({y} : Finset α)))[0]'hpos = y := by
+      simpa using (List.mem_filter.mp (List.getElem_mem hpos)).2
+    have hle : w ((L.filter (· ∈ ({y} : Finset α)))[0]'hpos) ≤ w (xs[0]'(hpos.trans_le hlen)) :=
+      hdom 0 hpos
+    simpa only [heq, hxs_cons, List.getElem_cons_zero] using hle
   have hv1_pos : 0 < w x1 := (hw x1).lt_of_ne fun h => hzero <|
     Finset.sum_eq_zero fun y _ => le_antisymm ((hx1_max y).trans h.ge) (hw y)
   have hx1_ge : w x1 / (k : ℝ) ≤ w x1 := div_le_self hv1_pos.le (by exact_mod_cast hk_pos)
@@ -966,10 +963,7 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
   have hxsTop_nodup : xsTop.Nodup := hxs_nodup.filter _
   have hxsTop_sorted : xsTop.Pairwise (fun a b => w b ≤ w a) := hxs_sorted.filter _
   let v : Fin xsTop.length → ℝ := fun i => w xsTop[i]
-  have hv_anti : Antitone v := fun a b hab => by
-    rcases eq_or_lt_of_le hab with rfl | halt
-    · exact le_rfl
-    · exact (List.pairwise_iff_getElem.mp hxsTop_sorted) a.val b.val a.isLt b.isLt halt
+  have hv_anti : Antitone v := fun _ _ h => hxsTop_sorted.rel_get_of_le h
   -- `BStar` total weight is at most `2 * ∑ j, v j`: dropped items weigh `< w x1 / k` each.
   have hsum_top_half : ∑ x ∈ BStar, w x ≤ 2 * ∑ j : Fin xsTop.length, v j := by
     have htop_sum : ∑ x ∈ BStar.filter (fun x => w x1 / (k : ℝ) ≤ w x), w x =

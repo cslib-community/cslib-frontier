@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Gap `k`-SAT exponents and the Gap Exponential Time Hypotheses
@@ -354,19 +355,11 @@ theorem exists_reduction_GapKSAT_to_MaxKSATThreshold (P : GapKSATSpec) :
       (∀ φ, (f φ).numVars = φ.numVars) ∧
       (∀ φ ∈ (GapKSAT P).yes, f φ ∈ MaxKSATThreshold P.width) ∧
       (∀ φ ∈ (GapKSAT P).no, f φ ∉ MaxKSATThreshold P.width) := by
-  obtain ⟨q, hsq, hqc⟩ := exists_rat_btwn P.soundness_lt_completeness
-  have hq0 : (0 : ℝ) ≤ q := P.soundness_nonneg.trans hsq.le
-  let den : ℕ := q.den
-  let num : ℕ := q.num.toNat
-  have hden_pos : 0 < den := q.den_pos
+  obtain ⟨num, den, hden_pos, hsq, hqc⟩ :=
+    exists_nat_div_nat_btwn P.soundness_nonneg P.soundness_lt_completeness
   have hdenR_pos : (0 : ℝ) < den := Nat.cast_pos.mpr hden_pos
-  have hnum : (num : ℝ) = q * den := by
-    rw [Rat.cast_def, div_mul_cancel₀ _ hdenR_pos.ne']
-    exact_mod_cast Int.toNat_of_nonneg (Rat.num_nonneg.mpr (by exact_mod_cast hq0))
-  have hs_lt_num : P.soundness * (den : ℝ) < (num : ℝ) :=
-    hnum ▸ mul_lt_mul_of_pos_right hsq hdenR_pos
-  have hnum_lt_c : (num : ℝ) < P.completeness * (den : ℝ) :=
-    hnum ▸ mul_lt_mul_of_pos_right hqc hdenR_pos
+  have hs_lt_num : P.soundness * (den : ℝ) < num := (lt_div_iff₀ hdenR_pos).mp hsq
+  have hnum_lt_c : (num : ℝ) < P.completeness * den := (div_lt_iff₀ hdenR_pos).mp hqc
   let cutoff (m : ℕ) : ℕ := if m == 0 then 0 else (num * m) / den + 1
   let f (φ : CNF ℕ) : MaxSATThresholdInput :=
     { formula := φ, cutoff := cutoff φ.length }

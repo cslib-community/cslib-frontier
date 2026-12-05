@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Ring
@@ -1202,26 +1204,14 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
             ((r - 1 : ℕ) : ℝ) * c.program.arityExcess := by
   set qU := Nat.card U
   have hqU : (1 : ℝ) < qU := by exact_mod_cast Finite.one_lt_card
-  have hLqU : 0 < Real.log qU := Real.log_pos hqU
   set L : ℝ := 1 + 1 / A
   have hLpos : 0 < L := by positivity
   obtain ⟨η, hη, H⟩ := eventually_lt_of_frontier hA (r + 2) hSK.isLittleO_log
     hSK.isLittleO_deficit (β := fun _ => 0) (by simp) hε
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
   -- Bound `(n - log_q |S_n|) + log_q K_n < (ε / L) * n` for the fully-depleted case `|S'| < K_n`.
-  have herr : (fun n : ℕ => ((n : ℝ) - Real.logb qU (S n).ncard) + Real.logb qU (K n)) =o[atTop]
-      fun n => (n : ℝ) := by
-    have h1 : (fun n : ℕ => Real.logb qU (K n)) =o[atTop] fun n => (n : ℝ) :=
-      (hSK.isLittleO_log.const_mul_left (1 / Real.log qU)).congr_left fun n => by
-        simp only [Real.logb]
-        ring
-    have h2 : (fun n : ℕ => (n : ℝ) - Real.logb qU (S n).ncard) =o[atTop] fun n => (n : ℝ) :=
-      (hSK.isLittleO_deficit.const_mul_left (1 / Real.log qU)).congr_left fun n => by
-        simp only [Real.logb]
-        field_simp
-        ring
-    exact h2.add h1
-  filter_upwards [H C, herr.bound (div_pos hε (mul_pos two_pos hLpos)),
+  have herr := (isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (hSK.isLittleO_log.logb qU)
+  filter_upwards [H C, herr.eventually_le_mul (div_pos hε (mul_pos two_pos hLpos)),
     hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
     eventually_ge_atTop 1] with n hn herrn hfreen hbign hn1
   intro σ I Acc c hfan hdec
@@ -1238,17 +1228,11 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     exists_sliced_fanout_lt hk c I (fun _ => Acc) hfan hSne
   rw [hS_eq] at hsub hcard
   refine ⟨t, g', q, hqfan, hlt_k, hg_le, hex, ?_⟩
-  have hr1_pos : (1 : ℝ) ≤ ((r - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ r - 1)
-  have hS'pos_nat : 0 < S'.ncard := (ncard_pos (toFinite S')).mpr hS'ne
-  have hS'pos_real : (0 : ℝ) < S'.ncard := by exact_mod_cast hS'pos_nat
+  have hS'pos : (0 : ℝ) < S'.ncard := Nat.cast_pos.mpr ((ncard_pos (toFinite S')).mpr hS'ne)
   have hlog_pigeon : Real.logb qU (S n).ncard ≤ t + Real.logb qU S'.ncard := by
-    have h1 : ((S n).ncard : ℝ) ≤ (qU : ℝ) ^ t * S'.ncard := by exact_mod_cast hcard
-    calc Real.logb qU (S n).ncard
-        ≤ Real.logb qU ((qU : ℝ) ^ t * S'.ncard) :=
-          Real.logb_le_logb_of_le hqU (by exact_mod_cast hSpos_nat) h1
-      _ = t + Real.logb qU S'.ncard := by
-          rw [Real.logb_mul (by positivity) hS'pos_real.ne', Real.logb_pow,
-            Real.logb_self_eq_one hqU, mul_one]
+    rw [add_comm]
+    apply Real.logb_le_logb_add_of_le_mul_pow hqU (Nat.cast_pos.mpr hSpos_nat)
+    rw [mul_comm]; exact_mod_cast hcard
   have hex_real : ((r - 1 : ℕ) : ℝ) * g' + ((r - 1 : ℕ) : ℝ) * k * t ≤
       ((r - 1 : ℕ) : ℝ) * c.program.arityExcess := by
     have := Nat.mul_le_mul_left (r - 1) ((Nat.add_le_add_right hg_le (k * t)).trans hex)
@@ -1257,17 +1241,12 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
   by_cases hsmall : S'.ncard < K n
   · -- Depleted branch: `S'.ncard < K_n` implies `t ≥ n - o(n)`.
     have hlogS'_le : Real.logb qU S'.ncard ≤ Real.logb qU (K n) :=
-      Real.logb_le_logb_of_le hqU (by exact_mod_cast hS'pos_nat) (by exact_mod_cast hsmall.le)
+      Real.logb_le_logb_of_le hqU hS'pos (Nat.cast_le.mpr hsmall.le)
     have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn1
-    simp only [Real.norm_eq_abs, abs_of_nonneg hn_pos.le] at herrn
-    have herr_bnd := (le_abs_self _).trans herrn
     have hnt : (n : ℝ) - t ≤ ε / (2 * L) * n := by linarith
     have hLnt : L * ((n : ℝ) - t) < ε * n := by
       have heq : L * (ε / (2 * L) * n) = (ε / 2) * n := by field_simp [hLpos.ne']
       linarith [mul_le_mul_of_nonneg_left hnt hLpos.le, mul_pos hε hn_pos]
-    have hkt_le : ((r - 1 : ℕ) : ℝ) * k * t ≥ (k : ℝ) * t := by
-      nlinarith [show (0 : ℝ) ≤ (k : ℝ) * t by positivity]
-    have hk_ge1 : (1 : ℝ) ≤ k := by exact_mod_cast hk
     have hrg_nonneg : (0 : ℝ) ≤ ((r - 1 : ℕ) : ℝ) * g' := by positivity
     -- `(L - ε) n + ((r-1) k - L) t = (r-1) k t + L (n - t) - ε n < (r-1) k t`.
     linarith
@@ -1278,11 +1257,7 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     set N := Compiler.network cq (allOpsInterpretation U) Acc'
     set V := Nat.card (Compiler.Vertex cq)
     have hVpos : 0 < V := by
-      obtain ⟨o, ho⟩ := outputs_allWiresCircuit_surjective q (.input ⟨0, hn1⟩)
-      have hr_in : Compiler.Reach cq (.input ⟨0, hn1⟩) := by
-        rw [← ho]
-        exact Compiler.Reach.output o
-      have : Nonempty (Compiler.Vertex cq) := ⟨.signal ⟨.input ⟨0, hn1⟩, hr_in⟩⟩
+      have : Nonempty (Compiler.Vertex cq) := ⟨.output ⟨0, by omega⟩⟩
       exact Nat.card_pos
     have hfan_cq : cq.FanInAtMost r := hqfan
     obtain ⟨π, hπ⟩ := hC _ _ (Compiler.graph cq) Compiler.loopless
@@ -1300,25 +1275,16 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     set s' : ℝ := ((r - 1 : ℕ) : ℝ) * g'
     have hinner_le : cq.innerSize ≤ g' := cq.innerSize_le_size
     have ha : (a : ℝ) ≤ (N.frontier π t_step).ncard + (r + 2) := by
-      have hU : (N.frontier π t_step ∪ N.frontier π (t_step + 1)).ncard ≤
-          (N.frontier π t_step).ncard + (r + 1) :=
-        (ncard_le_ncard (union_subset subset_union_left (N.frontier_succ_subset π ht_step))
-          (toFinite _)).trans ((ncard_union_le _ _).trans
-            (Nat.add_le_add_left (Compiler.maxDegreeLE hr hfan_cq _) _))
-      have hR : (N.readAt (π.symm ⟨t_step, ht_step⟩)).ncard ≤ 1 :=
-        Compiler.ncard_readAt_le (allOpsInterpretation U) Acc' _
-      have : a ≤ (N.frontier π t_step).ncard + (r + 2) := by simp only [a]; omega
-      exact_mod_cast this
+      exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
+        (allOpsInterpretation U) Acc' hr hfan_cq π ht_step
     have hρ : (N.cycleRankOn W : ℝ) + nW ≤ s' + 1 := by
       have h1 := Compiler.cycleRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
         (N.edgeCut_component (π.symm ⟨t_step, ht_step⟩))
         (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t_step, ht_step⟩))
       have h : N.cycleRankOn W + nW ≤ (r - 1) * g' + 1 :=
         h1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left (r - 1) hinner_le) 1)
-      have hreal : ((N.cycleRankOn W + nW : ℕ) : ℝ) ≤ (((r - 1) * g' : ℕ) : ℝ) + 1 := by
-        exact_mod_cast h
-      push_cast at hreal
-      linarith
+      dsimp only [s']
+      exact_mod_cast h
     have hV : (V : ℝ) ≤ 7 * s' + 3 * n + 3 := by
       have hv1 := (Compiler.card_vertex_le hfan_cq).trans
         (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * r) hinner_le) (3 * (n + g')))
@@ -1327,9 +1293,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
         have := Nat.mul_le_mul_right g' h7
         simp only [V]
         nlinarith
-      have hv3 : (V : ℝ) ≤ 7 * (((r - 1) * g' : ℕ) : ℝ) + 3 * n := by exact_mod_cast hv2
-      push_cast at hv3
-      linarith
+      dsimp only [s']
+      exact_mod_cast hv2.trans (Nat.le_add_right _ 3)
     have hK1 := hfreen.pos
     have hlogS' : Real.logb qU S'.ncard ≤
         2 * Real.logb qU (K n) + Real.logb qU (V + 1) + min a nW := by
@@ -1339,15 +1304,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
         exact_mod_cast hcount'.trans
           (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hK2))
       have hK0 : (0 : ℝ) < K n := by exact_mod_cast hK1
-      calc Real.logb qU S'.ncard
-          ≤ Real.logb qU ((K n : ℝ) ^ 2 * (V + 1) * (qU : ℝ) ^ (min a nW)) :=
-            Real.logb_le_logb_of_le hqU hS'pos_real hc2
-        _ = 2 * Real.logb qU (K n) + Real.logb qU (V + 1) + min a nW := by
-            rw [Real.logb_mul (by positivity) (by positivity),
-              Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_pow,
-              Real.logb_self_eq_one hqU]
-            push_cast
-            ring
+      simpa (disch := positivity) only [Real.logb_mul, Real.logb_pow, Nat.cast_ofNat]
+        using Real.logb_le_logb_add_of_le_mul_pow hqU hS'pos hc2
     -- Shift `(s', ρ, w)` by `t` slices into `eventually_lt_of_frontier`.
     have hAη : 0 < A + η := by linarith
     set s_eff : ℝ := s' + (1 + 1 / (A + η)) * t

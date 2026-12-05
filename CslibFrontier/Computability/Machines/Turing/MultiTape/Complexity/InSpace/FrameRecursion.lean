@@ -138,7 +138,7 @@ private structure Registers (φ β σ : Type) where
 /-- Registers as their fields. -/
 private enc_structure encRegisters (φ : Type) (β : Type) (σ : Type) (encF : φ ↪ List Bool)
     (encB : β ↪ List Bool) (encS : σ ↪ List Bool) : Registers φ β σ logspace where
-  control : (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS),
+  control : (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS),
   done : encBool
 
 /-- The registers after `r` is returned to the innermost waiting frame, if any. The frame `d` fills
@@ -195,11 +195,11 @@ private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
     {proj : ((φ × Option β) × List φ) × σ → χ} {body : χ × α → ((φ × φ) ⊕ β) × σ}
     {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
-      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encX)
+      (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encX)
     (hbody : ComputableInSpace body (encProd encX encA)
       (encProd (encSum (encProd encF encF) encB) encS) T) :
     ComputableInSpace (step d proj body) (encProd (encRegisters φ β σ encF encB encS) encA)
-      (encOption (encRegisters φ β σ encF encB encS)) fun p =>
+      (encSilentOption (encRegisters φ β σ encF encB encS)) fun p =>
         (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length +
           if p.1.done then 0 else T (proj p.1.control, p.2) +
             (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length := by
@@ -209,7 +209,7 @@ private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
     (ComputableInLogSpace.fst _ encA).inSpace_context (.of_le fun _ => Nat.le_add_right _ _)
   have hcontrol : ComputableInLogSpace (fun p : Registers φ β σ × α => p.1.control)
       (encProd (encRegisters φ β σ encF encB encS) encA)
-      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) := by
+      (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) := by
     fun_prop
   have hbody' : ComputableInSpace
       (fun p : Registers φ β σ × α => body (proj p.1.control, p.2))
@@ -239,7 +239,7 @@ variable {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) �
 variable (encF encB encS) in
 /-- The frame in control, the returned value and the state have length at most `M`. -/
 private def Short (M : ℕ) (c : (φ × Option β) × σ) : Prop :=
-  (encF c.1.1).length ≤ M ∧ (encOption encB c.1.2).length ≤ M + 1 ∧ (encS c.2).length ≤ M
+  (encF c.1.1).length ≤ M ∧ (encSilentOption encB c.1.2).length ≤ M + 1 ∧ (encS c.2).length ≤ M
 
 variable (body T encF encB encS a d) in
 /-- The loop ends in `m` rounds at `z`, with budgets and waiting frames within `K` and the rest of
@@ -302,7 +302,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
     {proj : ((φ × Option β) × List φ) × σ → χ} {body : χ × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S B : α → ℕ} {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
-      (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encX)
+      (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encX)
     (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body (encProd encX encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
@@ -351,7 +351,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
       | stop =>
         have hr := (hends a).1
         simp only [List.isEmpty_nil, ↓reduceIte, deliver, encRegisters_apply, encRegistersFields,
-          length_encProd, encOption_some, List.length_cons, List.headD_nil, List.tail_nil,
+          length_encProd, encSilentOption_some, List.length_cons, List.headD_nil, List.tail_nil,
           encList_nil, List.length_nil, encBool_apply]
         dsimp only [W]
         omega
@@ -389,7 +389,7 @@ theorem recWithRuns {body : (((φ × Option β) × List φ) × σ) × α → ((�
     {T : (((φ × Option β) × List φ) × σ) × α → ℕ}
     (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body
-      (encProd (encProd (encProd (encProd encF (encOption encB)) (encList encF)) encS) encA)
+      (encProd (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
     (h : ∀ a, Runs body T encF a [] (((init a).1, none), (init a).2) (B a) (f a)) :
     ComputableInSpace f encA (encProd encB encS)

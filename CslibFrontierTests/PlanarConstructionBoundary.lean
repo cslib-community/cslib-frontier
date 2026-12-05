@@ -29,12 +29,12 @@ private def atomTree : Construction arity sem relation := .atom ()
 
 private theorem falsePin_eq : project (adjacent relation false) 1 = pin false := by
   ext a
-  unfold pin project adjacent relation booleanRelation
+  unfold pin project adjacent relation booleanRelation CSP.relation
   decide +revert
 
 private theorem truePin_eq : project (adjacent relation false) 0 = pin true := by
   ext a
-  unfold pin project adjacent relation booleanRelation
+  unfold pin project adjacent relation booleanRelation CSP.relation
   decide +revert
 
 private def falseTree : Construction arity sem (pin false) :=
@@ -45,7 +45,7 @@ private def trueTree : Construction arity sem (pin true) :=
 
 private theorem unequal_eq : cofactor relation 2 false = disequality := by
   ext a
-  unfold disequality cofactor relation booleanRelation
+  unfold disequality cofactor relation booleanRelation CSP.relation
   decide +revert
 
 private def unequalTree : Construction arity sem disequality :=
@@ -64,17 +64,17 @@ example : verify binaryTree.gadget.body (List.ofFn Sum.inl)
 
 example : ∃ z, binaryTree.gadget.body.eval sem (Sum.elim ![false, true] z) = true :=
   (binaryTree.gadget.correct _).mp (by
-    unfold adjacent twist rotate project relation booleanRelation
+    unfold adjacent twist rotate project relation booleanRelation CSP.relation
     decide)
 
 example : ¬∃ z, binaryTree.gadget.body.eval sem (Sum.elim ![true, true] z) = true := by
   rw [← binaryTree.gadget.correct]
-  unfold adjacent twist rotate project relation booleanRelation
+  unfold adjacent twist rotate project relation booleanRelation CSP.relation
   decide
 
 example : ¬∃ z, binaryTree.gadget.body.eval sem (Sum.elim ![false, false] z) = true := by
   rw [← binaryTree.gadget.correct]
-  unfold adjacent twist rotate project relation booleanRelation
+  unfold adjacent twist rotate project relation booleanRelation CSP.relation
   decide
 
 private def closedTree := Construction.project
@@ -85,7 +85,7 @@ example : verify closedTree.gadget.body [] closedTree.orderedWitness.certificate
 
 example : ∃ z, closedTree.gadget.body.eval sem (Sum.elim Fin.elim0 z) = true :=
   (closedTree.gadget.correct _).mp (by
-    unfold project cofactor adjacent twist rotate relation booleanRelation
+    unfold project cofactor adjacent twist rotate relation booleanRelation CSP.relation
     decide)
 
 -- Explicit primitive recipes retain all row positions and auxiliary blocks, so these
@@ -220,7 +220,7 @@ private theorem binarySourceRelation :
     adjacent (twist (rotate relation) (Pi.single 2 true)) true ∩ project relation 1 =
       booleanRelation (fun (_ : Unit) => 2) binarySourceSem () := by
   ext a
-  unfold adjacent twist rotate project relation booleanRelation binarySourceSem
+  unfold adjacent twist rotate project relation booleanRelation CSP.relation binarySourceSem
   decide +revert
 
 private def sourceTrees (_ : Unit) : Construction arity sem
