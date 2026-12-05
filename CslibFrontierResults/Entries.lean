@@ -108,11 +108,9 @@ import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.AnyOrder
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NoncommABP
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Sparse
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseOrbit
@@ -2643,83 +2641,25 @@ register_result "hitting-set-set-multilinear-depth-three" where
     the source's. Existence and size of an explicit set only: no bit complexity and no \
     black-box algorithm model."
 
-register_result "hitting-set-constant-depth" where
-  title := "Subexponential hitting sets for constant-depth formulas from the LST lower bound"
-  topic := "algebraic complexity"
-  sources := [
-    { paper := LimayeSrinivasanTavenas2021, theorem := "Corollary 6, via Lemma 18",
-      locator := "printed p. 5 and §6 p. 13, ECCC TR21-081 rev. 1" },
-    { paper := ChouKumarSolomon2019, theorem := "Theorem 2.3",
-      locator := "printed p. 3 (arXiv:1803.05933v1)" },
-    { paper := BhattacharjeeEtAl2025, theorem := "Theorems 4.1 and 6.1",
-      locator := "printed pp. 19–20 and 28 (arXiv:2506.23214v1)" }
-  ]
-  theorems := [
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_rpow,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_circuit_rpow,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet,
-    Cslib.Circuits.Arithmetic.eventually_card_constantDepthHittingSet_le,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_circuit
-  ]
-  scope := "Over a field of characteristic zero, for every product-depth Δ, exponent c and \
-    real ε > 0, for all large n: an explicit set of at most 2^(n^ε) points of Kⁿ containing a \
-    non-root of every nonzero polynomial computed by an unbounded fan-in formula of \
-    product-depth at most Δ with at most n^c nodes, and, at a larger exponent, by a simple \
-    circuit of product-depth at most Δ with at most n^c gates. A finite form of LST \
-    Corollary 6, which is an identity test with running time (s^(Δ+1) n)^O(n^μ) for depth \
-    o(log log log n): here constant product-depth, existence and size of an explicit set with \
-    non-explicit large-n thresholds, no running time or uniformity, characteristic zero only."
-
 register_result "hitting-set-noncommutative-abp" where
-  title := "Quasipolynomial hitting sets of matrices for non-commutative ABPs"
+  title := "Forbes–Shpilka transfer to matrix hitting sets for homogeneous layered ABPs"
   topic := "algebraic complexity"
   sources := [
     { paper := ForbesShpilka2013,
-      theorem := "Construction 4.1, Lemmas 4.2, 4.3, 4.5 and Theorem 4.6, for homogeneous \
-        layered programs; not Corollary 4.7",
-      locator := "§1.1 pp. 2–3, §4 pp. 22–24 (arXiv:1209.2408v2)" },
-    { paper := AgrawalGurjarKorwarSaxena2015,
-      theorem := "Theorem 1, in the adapted form of hitting-set-roabp-unknown-order",
-      locator := "§1 and §3 of arXiv:1406.7535" }
+      theorem := "Construction 4.1 and Theorem 4.6, specialized to homogeneous layered programs",
+      locator := "§1.1 pp. 2–3, §4 pp. 22–24 (arXiv:1209.2408v2)" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.exists_mem_noncommABPHittingSet_lift_ne_zero,
     Cslib.Circuits.Arithmetic.card_noncommABPHittingSet_le
   ]
-  scope := "Over a field of characteristic zero, an explicit set of n-tuples of \
-    (d + 1) × (d + 1) matrices such that every nonzero polynomial computed by a homogeneous \
-    layered non-commutative branching program of degree d in n variables with all layers of \
-    width at most W is nonzero at one of the tuples. The set is the image of the hitting set \
-    for read-once oblivious programs in d variables, width W and layer degree n - 1, so its \
-    size is (ndW)^O(log d). The reduction to read-once oblivious programs is that of \
-    Forbes–Shpilka; the hitting set for those is the library's adaptation of \
-    Agrawal–Gurjar–Korwar–Saxena (a different weight family, levels combined one at a \
-    time), not Forbes–Shpilka's generator, so the size is neither paper's bound. Homogeneous \
-    layered programs only. No white-box algorithm and no bit complexity."
-
-register_result "hitting-set-roabp-unknown-order" where
-  title := "Quasipolynomial hitting sets for ROABPs in an unknown order"
-  topic := "algebraic complexity"
-  sources := [
-    { paper := AgrawalGurjarKorwarSaxena2015,
-      theorem := "Theorem 1, for univariate layers, in characteristic zero; Lemmas 6 and 8",
-      locator := "§1 and §3 of arXiv:1406.7535" }
-  ]
-  theorems := [
-    Cslib.Circuits.Arithmetic.isHittingSet_roabpHittingSet,
-    Cslib.Circuits.Arithmetic.card_roabpHittingSet_le,
-    Cslib.Circuits.Arithmetic.roabpPrime_le
-  ]
-  scope := "Over a field of characteristic zero, an explicit set of points of Fⁿ that contains \
-    a non-root of every nonzero n-variate polynomial computed by a width-w read-once \
-    oblivious branching program in some order of the variables with layer entries of degree \
-    at most δ; the set does not depend on the order. Its size is at most \
-    (⌈lg n⌉ + 1) p^⌈lg n⌉ (nδ(nδp + 1 + p)^⌈lg n⌉ + 1) for a prime p ≤ 2(2n²w⁸ + δ + 1), \
-    which is (nδw)^O(log n). Univariate layers only, not the source's sparse-factor layers. \
-    The weights are aⁱ⁺¹ mod p for one prime p instead of the source's (δ + 1)ⁱ mod q over \
-    many primes, and the levels are combined one at a time, so the bound is not the \
-    source's. Characteristic zero only. Existence and size of an explicit set: no bit \
-    complexity and no black-box algorithm model."
+  scope := "Over a field of characteristic zero, the Forbes–Shpilka transfer for homogeneous \
+    layered non-commutative branching programs of degree d in n variables with width at most W. \
+    The finite hitting set consists of n-tuples of (d + 1) × (d + 1) matrices. It is the image \
+    of the library's finite hitting set for read-once oblivious programs in d variables, \
+    width W and layer degree n - 1. Its cardinality is bounded by the size of that set. The \
+    ROABP construction uses basis isolation after Agrawal–Gurjar–Korwar–Saxena and provides a \
+    cardinality bound. Forbes–Shpilka's explicit generator and bound in Corollary 4.7 remain open."
 
 register_result "hitting-set-sparse" where
   title := "Ben-Or–Tiwari: a hitting set for sparse polynomials"
