@@ -14,28 +14,27 @@ public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Comp
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.MinEntropy.LeftoverHash
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete `(t, q, ε)` security of key derivation
+# Concrete security of key derivation
 
-Instantiates `CslibFrontier.Crypto.Game.Concrete` across all three key-derivation layers of
-`CslibFrontier.Crypto.Computational.KeyDerivation` without modifying existing files:
+Instantiates `CslibFrontier.Crypto.Game.Concrete` across the key-derivation layers of
+`CslibFrontier.Crypto.Computational.KeyDerivation`:
 
 1. **Plain key derivation (`CslibFrontier.Crypto.Computational.KeyDerivation`)**:
-   Concrete TM halting-time predicates `WithinKDFTimeUpTo` (scalar step budget up to an explicit
-   encoded `(x, z)` length `maxLen n`) and `WithinKDFTime` (profile-indexed), concrete ensemble
-   transfer (`indistinguishableWithin_realEnsemble_of_kdfWithinUpTo`), concrete side-information
+   Concrete TM halting-time predicate `WithinKDFTimeUpTo` (scalar step budget up to an explicit
+   encoded `(x, z)` length `maxLen n`), concrete ensemble transfer
+   (`indistinguishableWithin_realEnsemble_of_kdfWithinUpTo`), and concrete side-information
    preprocessing (`indistinguishableWithin_comp_info_upTo`) with explicit deterministic TM
-   overhead, and concrete-to-asymptotic recovery of `KeyDerivation.Secure`.
+   overhead and support-length fit via `ComputableInPolyTime.polyBounded_length`. Because
+   `WithinKDFTimeUpTo` bounds halting steps without bounding installed code size, asymptotic
+   uniform strict-PPT preprocessing uses `KeyDerivation.Secure.comp_info` directly.
 2. **Extractor / Leftover Hash Lemma KDF (`CslibFrontier.Probability.MinEntropy.LeftoverHash` and
    `CslibFrontier.Crypto.Computational.ElGamal.KDF`)**:
    Unconditional concrete `Game.IndistinguishableWithin` bounds for two-universal extraction from
@@ -44,37 +43,34 @@ Instantiates `CslibFrontier.Crypto.Game.Concrete` across all three key-derivatio
    for `PrimeOrderGroupFamily.linearHashKDF` (`indistinguishableWithin_linearHashKDF`).
 3. **Guessing and Random-Oracle KDF (`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle`
    and `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational`)**:
-   * Concrete unconditional `Game.SuccWithin` bounds for Attack Game 8.3 (mass bound, uniform
-     dictionary `1 / |S|`, Attack Game 11.3 `1 / |Y|`, prefix leakage `1 / 2 ^ m`).
+   * Concrete unconditional `Game.SuccWithin` bounds for singleton guessing (mass bound, uniform
+     dictionary `1 / |S|`, independent-seed product distribution `1 / |Y|`, prefix leakage
+     `1 / 2 ^ m`).
    * Concrete `(q, ε)` query-bounded `Game.IndistinguishableWithin` bounds for random-oracle KDF
      (`indistinguishableWithin_roKDF_of_guessWithin` yielding sharp `q * ε_guess`, plus direct
-     instantiations for uniform dictionary, Attack Game 11.3, and prefix leakage).
-   * Computational lazy-simulation `(t, q, ε)` reduction (Theorem 8.10) with explicit concrete
-     halting-time predicates `WithinGuessTimeUpTo` and `WithinGuessTime`, schedule extraction for
-     `lazyROToGuess`, explicit bound `Q n * ε_guess n t_red + Q n / 2 ^ width n + (Q n + 1) * εT n`,
-     and concrete-to-asymptotic recovery of `SecretGuessHard`, `negligible_roAdvantage`, and
-     `negligible_roAdvantage_bitString`.
+     instantiations for uniform dictionary, independent-seed product sources, and prefix leakage).
+   * Computational lazy-wrapper corollary (`roAdvantage_lazyWrapper_cor` and
+     `exists_roQueryBound`): derives a query schedule `Q` covering the supported `(info s, encT t)`
+     word lengths and combines `roAdvantage_toRODistinguisher_le_mul_guessAdvantage_add` with
+     `isPPT_lazyROToGuess`, accounting explicitly for the fair-coin index sampling loss
+     `Q n / 2 ^ width n` and digest sampler distance `(Q n + 1) * εT n`.
 
 ## Main definitions
 
-* `Cslib.Crypto.KeyDerivation.WithinKDFTimeUpTo`, `Cslib.Crypto.KeyDerivation.WithinKDFTime`:
-  concrete TM halting-time resource predicates for `KeyDerivation.Distinguisher`.
+* `Cslib.Crypto.KeyDerivation.WithinKDFTimeUpTo`: concrete TM halting-time resource predicate for
+  `KeyDerivation.Distinguisher`.
 * `Cslib.Crypto.KeyDerivation.kdfCompInfoTimeBound`: explicit TM preprocessing step overhead for
   side-information postcomposition.
 * `Cslib.Crypto.KeyDerivation.extractorSample`: joint `(side, input, seed)` law for a seeded
   two-universal extractor with public side information.
 * `Cslib.Crypto.KeyDerivation.WithinROQueries`: concrete query-count resource predicate for
   random-oracle KDF distinguishers.
-* `Cslib.Crypto.KeyDerivation.WithinGuessTimeUpTo`, `Cslib.Crypto.KeyDerivation.WithinGuessTime`:
-  concrete TM halting-time resource predicates for `GuessFamilyAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.KeyDerivation.indistinguishableWithin_realEnsemble_of_kdfWithinUpTo`,
-  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_comp_info_upTo`,
-  `Cslib.Crypto.KeyDerivation.secure_of_indistinguishableWithin_upTo`,
-  `Cslib.Crypto.KeyDerivation.secure_of_indistinguishableWithin`: plain KDF concrete bounds and
-  asymptotic recovery.
+  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_comp_info_upTo`: plain KDF concrete bounds
+  and preprocessing with game-support length fit.
 * `Cslib.Crypto.KeyDerivation.indistinguishableWithin_extractorKDF`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.indistinguishableWithin_linearHashKDF`: unconditional
@@ -88,20 +84,16 @@ Instantiates `CslibFrontier.Crypto.Game.Concrete` across all three key-derivatio
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_roKDF_prod_fst`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_roKDF_bitString_take`: concrete `(q, ε)`
   query-bounded random-oracle KDF bounds.
-* `Cslib.Crypto.KeyDerivation.exists_withinGuessTimeUpTo_lazyROToGuess`,
-  `Cslib.Crypto.KeyDerivation.roAdvantage_le_of_guessSuccWithin_upTo`,
-  `Cslib.Crypto.KeyDerivation.secretGuessHard_of_succWithin_upTo`,
-  `Cslib.Crypto.KeyDerivation.secretGuessHard_of_succWithin`,
-  `Cslib.Crypto.KeyDerivation.negligible_roAdvantage_of_guessSuccWithin_upTo`,
-  `Cslib.Crypto.KeyDerivation.negligible_roAdvantage_bitString_of_guessSuccWithin_upTo`:
-  computational `(t, q, ε)` Theorem 8.10 bounds and concrete-to-asymptotic recovery.
+* `Cslib.Crypto.KeyDerivation.exists_roQueryBound`,
+  `Cslib.Crypto.KeyDerivation.roAdvantage_lazyWrapper_cor`: corollary of the lazy-simulation
+  singleton-guessing reduction with explicit input-support length fit and fair-coin sampling
+  losses.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 8.10.1 (Attack Game 8.3, pp. 325–326), Section 8.10.2 (Theorem 8.10, pp. 331–332),
-  Section 8.10.4 (Theorem 8.11, p. 334), and Section 11.5.2 (Attack Game 11.3 and Definition 11.5,
-  pp. 448–449).
+  Section 8.10.1 (Attack Game 8.3, pp. 325–326), Section 8.10.2 (pp. 331–332),
+  Section 8.10.4 (Theorem 8.11, p. 334), and Section 11.5.2 (Definition 11.5, pp. 448–449).
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6.
 -/
 
@@ -130,26 +122,22 @@ of length `≤ maxLen n`. -/
       (fun (n', xz) => T n' (encProd encX encZ xz).length)
       (fun (n', x, z) => D n' x z)
 
-/-- Concrete profile-indexed halting-time predicate for a `KeyDerivation.Distinguisher X Z`: one
-uniform halting fair-coin machine realizes `D` in `T L` steps on every encoded `(1ⁿ, x, z)` input
-of total length `L`. -/
-@[expose] def WithinKDFTime (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
-    (_n : ℕ) (T : ℕ → ℕ) (D : Distinguisher X Z) : Prop :=
-  ComputesInTimeOn (encProd encUnary (encProd encX encZ)) encBool
-    (fun p => T (encProd encUnary (encProd encX encZ) p).length)
-    (fun (n', x, z) => D n' x z)
-
 /-- Explicit polynomial TM step overhead for preprocessing side information by a polynomial-time
 map `f : X → X'`: adds `2 * c * (2 * n + maxLen + 2) ^ d + 4` to the adversary step budget `t`. -/
 @[expose] def kdfCompInfoTimeBound (c d n maxLen t : ℕ) : ℕ :=
   2 * (c * (2 * n + maxLen + 2) ^ d) + t + 4
 
 /-- Zero-overhead concrete transfer from typed `realGame`/`idealGame` security to word-level
-`realEnsemble`/`idealEnsemble` distinguishing security (`Game.WithinTimeUpTo encBool maxLen`). -/
+`realEnsemble`/`idealEnsemble` distinguishing security (`Game.WithinTimeUpTo encBool maxLen`),
+when `maxLen` covers all encoded pairs in `realEnsemble` and `idealEnsemble`. -/
 theorem indistinguishableWithin_realEnsemble_of_kdfWithinUpTo
     {encX : X ↪ List Bool} {encZ : Z ↪ List Bool}
     {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
-    {maxLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    {maxLen : ℕ → ℕ}
+    (_hmax : ∀ n, ∀ s ∈ (sample n).support,
+      (encProd encX encZ (info s, derive s)).length ≤ maxLen n ∧
+      ∀ z ∈ (key n).support, (encProd encX encZ (info s, z)).length ≤ maxLen n)
+    {ε : ℕ → ℕ → ℝ≥0}
     (hKDF : Game.IndistinguishableWithin (realGame sample info derive) (idealGame sample info key)
       (WithinKDFTimeUpTo encX encZ maxLen) ε) :
     Game.IndistinguishableWithin
@@ -170,13 +158,7 @@ private lemma exists_poly_pair_len_bound {X X' Z : Type}
     ∃ outLen : ℕ → ℕ, PolynomiallyBounded outLen ∧ Monotone outLen ∧
       ∀ p : X × Z, (encProd encX' encZ (f p.1, p.2)).length ≤
         outLen (encProd encX encZ p).length := by
-  obtain ⟨tf', sf', htf'Pb, hsf'Pb, hcomp'⟩ := hf.exists_bounds
-  obtain ⟨c₀, k₀, State₀, _, tm₀, htidy₀⟩ :=
-    ComputableInTimeAndSpace.exists_computableTidilyInTimeAndSpace hcomp'
-  have hlenPb : PolynomiallyBounded (fun m => 2 * tf' m + 3 * sf' m + c₀) :=
-    (((PolynomiallyBounded.const 2).mul htf'Pb).add ((PolynomiallyBounded.const 3).mul hsf'Pb)).add
-      (.const c₀)
-  obtain ⟨cf, df, hfle⟩ := polynomiallyBounded_iff_le.mp hlenPb
+  obtain ⟨cf, df, hfle⟩ := hf.polyBounded_length.exists_le
   let outLen : ℕ → ℕ := fun m => 2 * (cf * (m + 1) ^ df) + 1 + m
   refine ⟨outLen, (((PolynomiallyBounded.const 2).mul
       ((PolynomiallyBounded.const cf).mul ((PolynomiallyBounded.id.add (.const 1)).pow df))).add
@@ -184,29 +166,43 @@ private lemma exists_poly_pair_len_bound {X X' Z : Type}
   · have hpow := Nat.mul_le_mul_left cf (Nat.pow_le_pow_left (Nat.add_le_add_right hab 1) df)
     dsimp only [outLen]
     omega
-  · have hfx : (encX' (f p.1)).length ≤ cf * ((encX p.1).length + 1) ^ df :=
-      (htidy₀ p.1).length_output_le.trans (hfle (encX p.1).length)
-    have h1 : (encX p.1).length ≤ (encProd encX encZ p).length := by rw [length_encProd]; omega
-    have h2 : (encZ p.2).length ≤ (encProd encX encZ p).length := by rw [length_encProd]; omega
+  · have hfx : (encX' (f p.1)).length ≤ cf * ((encX p.1).length + 1) ^ df := hfle p.1
+    have h1 : (encX p.1).length ≤ (encProd encX encZ p).length := by
+      rw [length_encProd]
+      omega
+    have h2 : (encZ p.2).length ≤ (encProd encX encZ p).length := by
+      rw [length_encProd]
+      omega
     have hpow := Nat.mul_le_mul_left cf (Nat.pow_le_pow_left (Nat.add_le_add_right h1 1) df)
     rw [length_encProd]
     dsimp only [outLen]
     omega
 
 /-- **Concrete side-information preprocessing**: if `(sample, info, derive)` is concretely
-`(WithinKDFTimeUpTo encX encZ maxLen, ε)`-secure and `f : X → X'` is computable in polynomial
-time, then there exist deterministic overhead parameters `(c, d)` and a polynomially bounded
-encoded-pair length map `outLen` (depending only on `f`) such that `(sample, f ∘ info, derive)` is
-concretely `Game.IndistinguishableWithin` at error
-`ε n (kdfCompInfoTimeBound c d n (maxLen n) t)`. -/
+`(WithinKDFTimeUpTo encX encZ maxLen, ε)`-secure with `maxLen` covering every encoded pair on the
+supports of `realGame` and `idealGame`, and `f : X → X'` is computable in polynomial time, then
+there exist deterministic overhead parameters `(c, d)` and a polynomially bounded encoded-pair
+length map `outLen` (depending only on `f`) such that `outLen (maxLen n)` covers all preprocessed
+game supports and `(sample, f ∘ info, derive)` is concretely `Game.IndistinguishableWithin` at
+error `ε n (kdfCompInfoTimeBound c d n (maxLen n) t)`.
+Note: `WithinKDFTimeUpTo` bounds halting steps without bounding installed code size; for asymptotic
+uniform PPT preprocessing use `KeyDerivation.Secure.comp_info`. -/
 theorem indistinguishableWithin_comp_info_upTo {X' : Type}
     {encX : X ↪ List Bool} {encX' : X' ↪ List Bool} {encZ : Z ↪ List Bool}
     {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
-    {maxLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    {maxLen : ℕ → ℕ}
+    (hmax : ∀ n, ∀ s ∈ (sample n).support,
+      (encProd encX encZ (info s, derive s)).length ≤ maxLen n ∧
+      ∀ z ∈ (key n).support, (encProd encX encZ (info s, z)).length ≤ maxLen n)
+    {ε : ℕ → ℕ → ℝ≥0}
     (hKDF : Game.IndistinguishableWithin (realGame sample info derive) (idealGame sample info key)
       (WithinKDFTimeUpTo encX encZ maxLen) ε)
     {f : X → X'} (hf : ComputableInPolyTime f encX encX') :
     ∃ (c d : ℕ) (outLen : ℕ → ℕ), PolynomiallyBounded outLen ∧
+      (∀ n, ∀ s ∈ (sample n).support,
+        (encProd encX' encZ ((f ∘ info) s, derive s)).length ≤ outLen (maxLen n) ∧
+        ∀ z ∈ (key n).support,
+          (encProd encX' encZ ((f ∘ info) s, z)).length ≤ outLen (maxLen n)) ∧
       Game.IndistinguishableWithin (realGame sample (f ∘ info) derive)
         (idealGame sample (f ∘ info) key)
         (WithinKDFTimeUpTo encX' encZ (fun n => outLen (maxLen n)))
@@ -217,82 +213,38 @@ theorem indistinguishableWithin_comp_info_upTo {X' : Type}
   obtain ⟨tf, sf, htfPb, _, hcomp⟩ := hprep.exists_bounds
   obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp htfPb
   obtain ⟨outLen, houtPb, houtMono, hlenOut⟩ := exists_poly_pair_len_bound (encZ := encZ) hf
-  refine ⟨c, d, outLen, houtPb, fun n t D' ⟨T', hT'le, hT'⟩ => ?_⟩
-  have hD : WithinKDFTimeUpTo encX encZ maxLen n (kdfCompInfoTimeBound c d n (maxLen n) t)
-      (fun n x z => D' n (f x) z) := by
-    let T : ℕ → ℕ → ℕ := fun n' m' =>
-      2 * (c * (2 * n' + m' + 2) ^ d) +
-        (Finset.range (outLen m' + 1)).sup (fun k => T' n' k) + 4
-    refine ⟨T, fun m hm => ?_, ?_⟩
-    · have hsup : (Finset.range (outLen m + 1)).sup (fun k => T' n k) ≤ t :=
-        Finset.sup_le fun k hk => hT'le k ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)).trans
-          (houtMono hm))
-      have htf : c * (2 * n + m + 2) ^ d ≤ c * (2 * n + maxLen n + 2) ^ d :=
-        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-      dsimp only [T, kdfCompInfoTimeBound]
-      omega
-    · refine (hT'.preprocess hcomp).mono fun p => ?_
-      have hL : (encProd encUnary (encProd encX encZ) p).length + 1 =
-          2 * p.1 + (encProd encX encZ p.2).length + 2 := by
-        rw [length_encProd, encUnary_apply, List.length_replicate]
+  refine ⟨c, d, outLen, houtPb, fun n s hs => ⟨?_, fun z hz => ?_⟩,
+      fun n t D' ⟨T', hT'le, hT'⟩ => ?_⟩
+  · exact (hlenOut (info s, derive s)).trans (houtMono (hmax n s hs).1)
+  · exact (hlenOut (info s, z)).trans (houtMono ((hmax n s hs).2 z hz))
+  · have hD : WithinKDFTimeUpTo encX encZ maxLen n (kdfCompInfoTimeBound c d n (maxLen n) t)
+        (fun n x z => D' n (f x) z) := by
+      let T : ℕ → ℕ → ℕ := fun n' m' =>
+        2 * (c * (2 * n' + m' + 2) ^ d) +
+          (Finset.range (outLen m' + 1)).sup (fun k => T' n' k) + 4
+      refine ⟨T, fun m hm => ?_, ?_⟩
+      · have hsup : (Finset.range (outLen m + 1)).sup (fun k => T' n k) ≤ t :=
+          Finset.sup_le fun k hk => hT'le k ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)).trans
+            (houtMono hm))
+        have htf : c * (2 * n + m + 2) ^ d ≤ c * (2 * n + maxLen n + 2) ^ d :=
+          Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+        dsimp only [T, kdfCompInfoTimeBound]
         omega
-      have htfp : tf (encProd encUnary (encProd encX encZ) p).length ≤
-          c * (2 * p.1 + (encProd encX encZ p.2).length + 2) ^ d := by
-        rw [← hL]; exact hle _
-      have hsup : T' p.1 (encProd encX' encZ (f p.2.1, p.2.2)).length ≤
-          (Finset.range (outLen (encProd encX encZ p.2).length + 1)).sup (fun k => T' p.1 k) :=
-        Finset.le_sup (f := fun k => T' p.1 k)
-          (Finset.mem_range.mpr (Nat.lt_succ_of_le (hlenOut p.2)))
-      dsimp only [T, prep]
-      omega
-  exact hKDF n (kdfCompInfoTimeBound c d n (maxLen n) t) (fun n x z => D' n (f x) z) hD
-
-/-- **Concrete-to-asymptotic recovery (`WithinKDFTimeUpTo`)**: concrete scalar halting-time KDF
-security along any polynomially bounded `maxLen` recovers asymptotic `KeyDerivation.Secure`. -/
-theorem secure_of_indistinguishableWithin_upTo
-    {encX : X ↪ List Bool} {encZ : Z ↪ List Bool}
-    {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
-    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) {ε : ℕ → ℕ → ℝ≥0}
-    (hKDF : Game.IndistinguishableWithin (realGame sample info derive) (idealGame sample info key)
-      (WithinKDFTimeUpTo encX encZ maxLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n)) :
-    Secure encX encZ sample info derive key := by
-  intro D hD
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hD
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ → ℕ := fun n m => c * (2 * n + m + 2) ^ d
-  let B : ℕ → ℕ := fun n => c * (2 * n + maxLen n + 2) ^ d
-  have hB : PolynomiallyBounded B :=
-    (PolynomiallyBounded.const c).mul
-      (((((PolynomiallyBounded.const 2).mul .id).add hmax).add (.const 2)).pow d)
-  have hcompT : ComputesInTimeOn (encProd encUnary (encProd encX encZ)) encBool
-      (fun p => T p.1 (encProd encX encZ p.2).length) (fun p => D p.1 p.2.1 p.2.2) := by
-    refine hcomp.mono fun p => (hle p).trans ?_
-    have hlen : (encProd encUnary (encProd encX encZ) p).length + 1 =
-        2 * p.1 + (encProd encX encZ p.2).length + 2 := by
-      rw [length_encProd, encUnary_apply, List.length_replicate]
-      omega
-    simp only [T, hlen, le_rfl]
-  refine negligible_of_le (hneg B hB) fun n => hKDF n (B n) D ⟨T, fun m hm => ?_, hcompT⟩
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-
-/-- **Concrete-to-asymptotic recovery (`WithinKDFTime`)**: concrete profile-indexed halting-time
-KDF security recovers asymptotic `KeyDerivation.Secure`. -/
-theorem secure_of_indistinguishableWithin
-    {encX : X ↪ List Bool} {encZ : Z ↪ List Bool}
-    {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
-    {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hKDF : Game.IndistinguishableWithin (realGame sample info derive) (idealGame sample info key)
-      (WithinKDFTime encX encZ) ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    Secure encX encZ sample info derive key := by
-  intro D hD
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hD
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ := fun L => c * (L + 1) ^ d
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
-  exact negligible_of_le (hneg T hT) fun n => hKDF n T D (hcomp.mono fun p => hle p)
+      · refine (hT'.preprocess hcomp).mono fun p => ?_
+        have hL : (encProd encUnary (encProd encX encZ) p).length + 1 =
+            2 * p.1 + (encProd encX encZ p.2).length + 2 := by
+          rw [length_encProd, encUnary_apply, List.length_replicate]
+          omega
+        have htfp : tf (encProd encUnary (encProd encX encZ) p).length ≤
+            c * (2 * p.1 + (encProd encX encZ p.2).length + 2) ^ d := by
+          rw [← hL]; exact hle _
+        have hsup : T' p.1 (encProd encX' encZ (f p.2.1, p.2.2)).length ≤
+            (Finset.range (outLen (encProd encX encZ p.2).length + 1)).sup (fun k => T' p.1 k) :=
+          Finset.le_sup (f := fun k => T' p.1 k)
+            (Finset.mem_range.mpr (Nat.lt_succ_of_le (hlenOut p.2)))
+        dsimp only [T, prep]
+        omega
+    exact hKDF n (kdfCompInfoTimeBound c d n (maxLen n) t) (fun n x z => D' n (f x) z) hD
 
 end PlainKDF
 
@@ -439,8 +391,10 @@ theorem succWithin_guessOutput_uniform_const {S X : ℕ → Type}
       (fun n _ => (Fintype.card (S n) : ℝ≥0)⁻¹) :=
   fun n _ A _ => (guessAdvantage_uniformOfFintype_const (x₀ n) (A n)).le
 
-/-- **Concrete Attack Game 11.3 guessing bound**: independent uniform `Y n` component paired with
-leaked `x ← p n` has unconditional concrete guessing bound `(Fintype.card (Y n) : ℝ≥0)⁻¹`. -/
+/-- **Concrete product-source guessing bound**: an independent uniform `Y n` component paired
+with leaked `x ← p n` has unconditional concrete guessing bound `(Fintype.card (Y n) : ℝ≥0)⁻¹`.
+This applies to the independent-seed product distribution without proving the computational
+Attack Game 11.3 KDF security statement. -/
 theorem succWithin_guessOutput_prod_fst {X Y : ℕ → Type}
     [∀ n, DecidableEq (X n)] [∀ n, Fintype (Y n)] [∀ n, DecidableEq (Y n)] [∀ n, Nonempty (Y n)]
     (p : ∀ n, PMF (X n)) :
@@ -505,8 +459,9 @@ theorem indistinguishableWithin_roKDF_uniform_const {S X T : ℕ → Type}
       WithinROQueries (fun n q => q * (Fintype.card (S n) : ℝ≥0)⁻¹) :=
   indistinguishableWithin_roKDF_of_guessWithin _ _ (succWithin_guessOutput_uniform_const x₀)
 
-/-- Concrete `(q, q / |Y n|)` random-oracle KDF bound for Attack Game 11.3 (independent uniform
-hidden component `Y n` alongside leaked `x ← p n`). -/
+/-- Concrete `(q, q / |Y n|)` random-oracle KDF bound for an independent uniform hidden component
+`Y n` alongside leaked `x ← p n` (applies to the product source distribution without proving the
+computational Attack Game 11.3 KDF statement). -/
 theorem indistinguishableWithin_roKDF_prod_fst {X Y T : ℕ → Type}
     [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)] [∀ n, Nonempty (X n)]
     [∀ n, Fintype (Y n)] [∀ n, DecidableEq (Y n)] [∀ n, Nonempty (Y n)]
@@ -535,87 +490,53 @@ theorem indistinguishableWithin_roKDF_bitString_take {T : ℕ → Type}
 
 end RandomOracleConcrete
 
-/-! ### Section 4: Computational `(t, q, ε)` random-oracle KDF (Theorem 8.10) -/
+/-! ### Section 4: Lazy-wrapper random-oracle KDF corollary (`ComputationalROConcrete`) -/
 
 section ComputationalROConcrete
 
-/-- Concrete scalar halting-time predicate for a `GuessFamilyAdversary X S`: at parameter `n`, one
-uniform halting fair-coin machine reads `(1ⁿ, encX n x)` and writes `encS n s` in at most `t` steps
-whenever `(encX n x).length ≤ maxLen n`. -/
-@[expose] def WithinGuessTimeUpTo {X S : ℕ → Type}
-    (encX : ∀ n, X n ↪ List Bool) (encS : ∀ n, S n ↪ List Bool)
-    (maxLen : ℕ → ℕ) (n t : ℕ) (A : GuessFamilyAdversary X S) : Prop :=
-  ∃ T : ℕ → ℕ → ℕ,
-    (∀ m ≤ maxLen n, T n m ≤ t) ∧
-    ComputesInTimeOn (encSigma encUnary encX) encBits
-      (fun p => T p.1 (encX p.1 p.2).length) (fun p => encS p.1 <$> A p.1 p.2)
+/-- Derive a unary polynomial-time computable query schedule `Q : ℕ → ℕ` bounding `D n (info n s)
+(encT n t)` across all supported secrets `s ∈ (sample n).support` and sampled digests
+`t ∈ (ProbComp.eval (sampleT n)).support`, using explicit polynomial-time encoded-length caps
+`maxX` and `maxT`. -/
+theorem exists_roQueryBound {X S T : ℕ → Type}
+    {encX : ∀ n, X n ↪ List Bool} {encT : ∀ n, T n ↪ List Bool}
+    {sampleT : ∀ n, ProbComp (T n)} {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n}
+    {maxX maxT : ℕ → ℕ}
+    (hmaxX : ComputableInPolyTime maxX encUnary encUnary)
+    (hmaxT : ComputableInPolyTime maxT encUnary encUnary)
+    (hinfo : ∀ n, ∀ s ∈ (sample n).support, (encX n (info n s)).length ≤ maxX n)
+    (hT : ∀ n, ∀ t ∈ (ProbComp.eval (sampleT n)).support, (encT n t).length ≤ maxT n)
+    {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
+    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
+      ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
+        (D n (info n s) (encT n t)).IsQueryBounded (Q n) := by
+  obtain ⟨cD, dD, hbounds⟩ := hD.query_bounds
+  let Q : ℕ → ℕ := fun n => cD * (2 * n + 2 * maxX n + maxT n + 3) ^ dD
+  refine ⟨Q, by dsimp only [Q]; fun_prop, fun n s hs t ht => ?_⟩
+  refine (hbounds ⟨n, info n s, encT n t⟩).1.mono ?_
+  have his := hinfo n s hs
+  have hlt := hT n t ht
+  have hlen : (encWordROInput encX ⟨n, info n s, encT n t⟩).length ≤
+      2 * n + 2 * maxX n + maxT n + 2 := by
+    simp only [encWordROInput_apply]
+    enc_len
+  exact Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dD)
 
-/-- Concrete profile-indexed halting-time predicate for a `GuessFamilyAdversary X S`: one uniform
-halting fair-coin machine realizes `A` in `T L` steps on every encoded `(1ⁿ, encX n x)` input of
-total length `L`. -/
-@[expose] def WithinGuessTime {X S : ℕ → Type}
-    (encX : ∀ n, X n ↪ List Bool) (encS : ∀ n, S n ↪ List Bool)
-    (_n : ℕ) (T : ℕ → ℕ) (A : GuessFamilyAdversary X S) : Prop :=
-  ComputesInTimeOn (encSigma encUnary encX) encBits
-    (fun p => T (encSigma encUnary encX p).length) (fun p => encS p.1 <$> A p.1 p.2)
-
-/-- Extract an explicit polynomially bounded halting schedule witnessing `WithinGuessTimeUpTo` for
-the elementary lazy-simulation singleton guesser `lazyROToGuess`. -/
-theorem exists_withinGuessTimeUpTo_lazyROToGuess {X S T : ℕ → Type}
-    {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
-    {width Q : ℕ → ℕ} {defaultS : ∀ n, S n}
-    {decS : ∀ n, List Bool → Option (S n)} {encT : ∀ n, T n ↪ List Bool}
-    {sampleT : ∀ n, ProbComp (T n)}
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hQ : ComputableInPolyTime Q encUnary encUnary)
-    (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
-    (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
-    (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encProd encUnary encBits) encBool)
-    (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
-    {D : WordRODistinguisher X} (hD : D.IsPPT encX) (maxLen : ℕ → ℕ) :
-    ∃ T_red : ℕ → ℕ → ℕ,
-      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T_red) ∧
-      ∀ n, WithinGuessTimeUpTo encX encS maxLen n (T_red n (maxLen n))
-        (lazyROToGuess width Q defaultS decS encT sampleT D) := by
-  have hppt := isPPT_lazyROToGuess hwidth hQ hdefault hdecS hisSome hsampleT hD
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hppt
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T_red : ℕ → ℕ → ℕ := fun n m => c * (2 * n + m + 2) ^ d
-  have hTpb : PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T_red) := by
-    refine PolyBounded.of_forall_le (c * 2 ^ d) d fun ⟨n, m⟩ => ?_
-    dsimp only [Function.uncurry, T_red]
-    calc c * (2 * n + m + 2) ^ d
-        ≤ c * (2 * (n + m + 1)) ^ d :=
-          Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-      _ = c * 2 ^ d * (n + m + 1) ^ d := by rw [Nat.mul_pow, ← Nat.mul_assoc]
-  have hcompT : ComputesInTimeOn (encSigma encUnary encX) encBits
-      (fun p => T_red p.1 (encX p.1 p.2).length)
-      (fun p => encS p.1 <$> lazyROToGuess width Q defaultS decS encT sampleT D p.1 p.2) := by
-    refine hcomp.mono fun p => (hle p).trans ?_
-    have hlen : (encSigma encUnary encX p).length + 1 = 2 * p.1 + (encX p.1 p.2).length + 2 := by
-      rw [length_encSigma, encUnary_apply, List.length_replicate]
-      omega
-    simp only [T_red, hlen, le_rfl]
-  refine ⟨T_red, hTpb, fun n => ⟨T_red, fun m hm => ?_, hcompT⟩⟩
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-
-/-- **Concrete `(t, q, ε)` computational Theorem 8.10 bound** ([BonehShoup2023], §8.10.2,
-pp. 331–332): given concrete `Game.SuccWithin` guessing hardness against `WithinGuessTimeUpTo`,
-every strict oracle-PPT `WordRODistinguisher` `D` with unary-computable query schedule `Q` admits
-an explicit polynomially bounded halting schedule `T_red` for `lazyROToGuess` such that its
-random-oracle KDF distinguishing advantage is at most
-`Q n * ε_guess n (T_red n (maxLen n)) + Q n / 2 ^ width n + (Q n + 1) * εT n`. -/
-theorem roAdvantage_le_of_guessSuccWithin_upTo {X S T : ℕ → Type}
+/-- **Concrete lazy-wrapper random-oracle KDF corollary**: packages
+`roAdvantage_toRODistinguisher_le_mul_guessAdvantage_add` and `isPPT_lazyROToGuess` for a
+distinguisher `D : WordRODistinguisher X` with a certified query schedule `Q` covering all
+supported `(info s, encT t)` inputs. Explicitly bounds the distinguishing advantage by `Q n` times
+the singleton-guessing advantage of the certified wrapper `lazyROToGuess`, plus the fair-coin index
+sampling loss `Q n / 2 ^ width n` and digest-sampler distance `(Q n + 1) * εT n`. This is a
+corollary of the existing lazy-wrapper reduction (assuming a singleton guessing bound on
+`lazyROToGuess`), rather than a concrete-resource form of [BonehShoup2023] Theorem 8.10. -/
+theorem roAdvantage_lazyWrapper_cor {X S T : ℕ → Type}
     [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
     {width Q : ℕ → ℕ} {defaultS : ∀ n, S n}
     {decS : ∀ n, List Bool → Option (S n)} {encT : ∀ n, T n ↪ List Bool}
     {sampleT : ∀ n, ProbComp (T n)} {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n}
-    {maxLen : ℕ → ℕ} {ε_guess : ℕ → ℕ → ℝ≥0} {εT : ℕ → ℝ≥0}
-    (hguess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X S) n => guessOutput (sample n) (info n) (A n))
-      (WithinGuessTimeUpTo encX encS maxLen) ε_guess)
+    {εT : ℕ → ℝ≥0}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
@@ -627,113 +548,14 @@ theorem roAdvantage_le_of_guessSuccWithin_upTo {X S T : ℕ → Type}
     {D : WordRODistinguisher X} (hD : D.IsPPT encX)
     (hDQ : ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
       (D n (info n s) (encT n t)).IsQueryBounded (Q n)) :
-    ∃ T_red : ℕ → ℕ → ℕ,
-      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T_red) ∧
+    (lazyROToGuess width Q defaultS decS encT sampleT D).IsPPT encX encS ∧
       ∀ n, roAdvantage (sample n) (info n) (toRODistinguisher decS encT D n) ≤
-        Q n * ε_guess n (T_red n (maxLen n)) + Q n / 2 ^ width n + (Q n + 1 : ℕ) * εT n := by
-  obtain ⟨T_red, hTpb, hTwithin⟩ := exists_withinGuessTimeUpTo_lazyROToGuess
-    hwidth hQ hdefault hdecS hisSome hsampleT hD maxLen
-  refine ⟨T_red, hTpb, fun n => ?_⟩
-  refine (roAdvantage_toRODistinguisher_le_mul_guessAdvantage_add hdecS width Q defaultS encT
-    sampleT sample info D n (hcloseT n) (hDQ n)).trans ?_
-  have hg := hguess n (T_red n (maxLen n))
-    (lazyROToGuess width Q defaultS decS encT sampleT D) (hTwithin n)
-  exact add_le_add (add_le_add (mul_le_mul_of_nonneg_left hg zero_le) le_rfl) le_rfl
-
-/-- Recover asymptotic `SecretGuessHard` from scalar concrete `WithinGuessTimeUpTo` hardness along
-any polynomially bounded `maxLen`. -/
-theorem secretGuessHard_of_succWithin_upTo {X S : ℕ → Type} [∀ n, DecidableEq (S n)]
-    {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
-    {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n}
-    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) {ε : ℕ → ℕ → ℝ≥0}
-    (hguess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X S) n => guessOutput (sample n) (info n) (A n))
-      (WithinGuessTimeUpTo encX encS maxLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n)) :
-    SecretGuessHard encX encS sample info := by
-  intro A hA
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ → ℕ := fun n m => c * (2 * n + m + 2) ^ d
-  let B : ℕ → ℕ := fun n => c * (2 * n + maxLen n + 2) ^ d
-  have hB : PolynomiallyBounded B :=
-    (PolynomiallyBounded.const c).mul
-      (((((PolynomiallyBounded.const 2).mul .id).add hmax).add (.const 2)).pow d)
-  have hcompT : ComputesInTimeOn (encSigma encUnary encX) encBits
-      (fun p => T p.1 (encX p.1 p.2).length) (fun p => encS p.1 <$> A p.1 p.2) := by
-    refine hcomp.mono fun p => (hle p).trans ?_
-    have hlen : (encSigma encUnary encX p).length + 1 = 2 * p.1 + (encX p.1 p.2).length + 2 := by
-      rw [length_encSigma, encUnary_apply, List.length_replicate]
-      omega
-    simp only [T, hlen, le_rfl]
-  refine negligible_of_le (hneg B hB) fun n => hguess n (B n) A ⟨T, fun m hm => ?_, hcompT⟩
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-
-/-- Recover asymptotic `SecretGuessHard` from profile-indexed concrete `WithinGuessTime` hardness.
--/
-theorem secretGuessHard_of_succWithin {X S : ℕ → Type} [∀ n, DecidableEq (S n)]
-    {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
-    {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n} {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hguess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X S) n => guessOutput (sample n) (info n) (A n))
-      (WithinGuessTime encX encS) ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    SecretGuessHard encX encS sample info := by
-  intro A hA
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ := fun L => c * (L + 1) ^ d
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
-  exact negligible_of_le (hneg T hT) fun n => hguess n T A (hcomp.mono fun p => hle p)
-
-/-- **Asymptotic Theorem 8.10 from concrete guessing hardness (`WithinGuessTimeUpTo`)**: recovers
-negligible random-oracle KDF distinguishing advantage directly from concrete `Game.SuccWithin`
-guessing security. -/
-theorem negligible_roAdvantage_of_guessSuccWithin_upTo {X S T : ℕ → Type}
-    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
-    {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
-    {decS : ∀ n, List Bool → Option (S n)} {defaultS : ∀ n, S n}
-    {encT : ∀ n, T n ↪ List Bool} {sampleT : ∀ n, ProbComp (T n)}
-    {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n}
-    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) {ε : ℕ → ℕ → ℝ≥0}
-    (hguess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X S) n => guessOutput (sample n) (info n) (A n))
-      (WithinGuessTimeUpTo encX encS maxLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n))
-    (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
-    (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encProd encUnary encBits) encBool)
-    (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
-    (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
-    (hcloseT : StatisticallyIndistinguishable (fun n => uniformOfFintype (T n))
-      (fun n => ProbComp.eval (sampleT n)))
-    (hinfo : ∃ c d, ∀ n, ∀ s ∈ (sample n).support,
-      (encX n (info n s)).length ≤ c * (n + 1) ^ d)
-    {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
-    Negligible fun n => roAdvantage (sample n) (info n) (toRODistinguisher decS encT D n) :=
-  (secretGuessHard_of_succWithin_upTo hmax hguess hneg).negligible_roAdvantage
-    hdecS hisSome hdefault hsampleT hcloseT hinfo hD
-
-/-- **Asymptotic Theorem 8.10 over fixed-width bit strings from concrete guessing hardness**. -/
-theorem negligible_roAdvantage_bitString_of_guessSuccWithin_upTo {X : ℕ → Type}
-    {encX : ∀ n, X n ↪ List Bool} {secLen outLen : ℕ → ℕ}
-    {sample : ∀ n, PMF (BitString (secLen n))} {info : ∀ n, BitString (secLen n) → X n}
-    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) {ε : ℕ → ℕ → ℝ≥0}
-    (hguess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X (fun n => BitString (secLen n))) n =>
-        guessOutput (sample n) (info n) (A n))
-      (WithinGuessTimeUpTo encX (fun n => encBitString (secLen n)) maxLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n))
-    (hsec : ComputableInPolyTime secLen encUnary encUnary)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    (hinfo : ∃ c d, ∀ n, ∀ s ∈ (sample n).support,
-      (encX n (info n s)).length ≤ c * (n + 1) ^ d)
-    {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
-    Negligible fun n =>
-      roAdvantage (sample n) (info n) (toBitStringRODistinguisher secLen outLen D n) :=
-  (secretGuessHard_of_succWithin_upTo hmax hguess hneg).negligible_roAdvantage_bitString
-    hsec hout hinfo hD
+        Q n * guessAdvantage (sample n) (info n)
+            (lazyROToGuess width Q defaultS decS encT sampleT D n) +
+          Q n / 2 ^ width n + (Q n + 1 : ℕ) * εT n :=
+  ⟨isPPT_lazyROToGuess hwidth hQ hdefault hdecS hisSome hsampleT hD, fun n =>
+    roAdvantage_toRODistinguisher_le_mul_guessAdvantage_add hdecS width Q defaultS encT
+      sampleT sample info D n (hcloseT n) (hDQ n)⟩
 
 end ComputationalROConcrete
 

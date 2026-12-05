@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.KeyDerivation.Concrete
 public import CslibFrontier.Crypto.Computational.PedersenCommitment.Concrete
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PPT
@@ -22,35 +21,39 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Checked tests for concrete Pedersen, KDF, and hash-and-sign security
 
-Exercises concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` theorems across all three
-concrete security modules, with concrete numerical instantiations, boundary checks, and
-non-vacuity witnesses:
+Exercises concrete `Game.IndistinguishableWithin`, `Game.SuccWithin`, and explicit PPT / query
+preservation theorems across the three concrete security modules, clearly separating instantiated
+witnesses from assumed uniform hardness premises:
 
-1. **Pedersen commitments on `d23` (`order = 11` in `(ZMod 23)ˣ`) and 128-bit bounds**:
-   * exact `0`-error hiding at `h = 3 • g ≠ 0` and `2 / 2 ^ 128` fair-coin hiding;
-   * concrete `1 / 11`, `1 / 11 + 2 / 2 ^ 128`, and `1 / 11 + 4 / 2 ^ 128` hiding under
+1. **Pedersen commitments on `d23` (`order = 11` in `(ZMod 23)ˣ`)**:
+   * unconditional `0`-error hiding at `h = 3 • g ≠ 0` and `2 / 2 ^ 128` fair-coin hiding;
+   * unconditional `1 / 11`, `1 / 11 + 2 / 2 ^ 128`, and `1 / 11 + 4 / 2 ^ 128` hiding under
      `pedersenKeyDist`, `pedersenKeyDistProb`, and `pedersenHidingProbGame`;
    * **boundary witness** at `h = 0`: hiding fails with distinguishing advantage `1`;
    * **non-vacuity binding witness** on `d23` at `h = 3 • g`: explicit colliding adversary wins
      with success probability `1`;
-   * concrete factor-`1` binding reduction with explicit non-zero key length `keyLen n = 64` and
-     128-bit concrete DL bound `t_red / 2 ^ 256 + 1 / 2 ^ 128`, plus asymptotic recovery.
-2. **Key derivation (`Plain`, Leftover Hash Lemma extractor, and Random-Oracle Theorem 8.10)**:
-   * `ZMod 3` one-time pad exact `0`-error `WithinKDFTimeUpTo`, concrete ensemble transfer,
-     concrete `comp_info` preprocessing, and asymptotic `Secure` recovery;
+   * **explicit resource witness and support fit**: concrete `ComputesInTimeOn` / `WithinDLTimeUpTo`
+     extraction on `d23BindingBreaker` with verified `keyLen` fit (`exists_poly_pedersenKeyLen`),
+     plus uniform binding via `DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb` under an
+     arbitrary setup satisfying `DiscreteLog`.
+2. **Key derivation (`Plain`, Leftover Hash Lemma extractor, and Random-Oracle KDF)**:
+   * `ZMod 3` one-time pad: proved `0`-advantage concrete `WithinKDFTimeUpTo` with verified support
+     fit, concrete ensemble transfer, explicit `comp_info` preprocessing via `polyBounded_length`,
+     and uniform `KeyDerivation.Secure.comp_info`;
    * **non-vacuity refutation**: constant derivation against uniform `Bool` has advantage `1 / 2`,
      refuting `Game.IndistinguishableWithin` for any `ε < 1 / 2`;
    * concrete 128-bit Leftover Hash Lemma extractor KDF (`(384, 0)`-source → `2 ^ (-129)` bound)
-     and `linearHashKDF` on `d23` (`NNReal.sqrt (2 / 11) / 2`) and 384-bit group order;
-   * concrete 128-bit random-oracle KDF (`k = 64, m = 128, q = 2 ^ 40` → `1 / 2 ^ 88`) and
-     computational lazy-simulation Theorem 8.10 recovery.
-3. **Hash-and-sign signatures (Theorem 13.4)**:
-   * exact factor-`1` query preservation (`isQueryBounded_baseForger`) and `1`-query bound for
-     `fixedCollisionForger` on `echoSignatureScheme` + `merkleDamgard xorCompress`;
-   * concrete 128-bit numerical EUF-CMA bound `(2 ^ 30 + 1) / 2 ^ 128` at `q = 2 ^ 30`;
-   * concrete `(t, q, ε)` reduction and asymptotic recovery;
-   * **concrete refutation non-vacuity witness**: under `constHash`, no `Game.SuccWithin` or
-     `Game.IndistinguishableWithin` bound with `ε n 1 < 1` holds.
+     and `linearHashKDF` on `d23` and 384-bit group order;
+   * concrete 128-bit query-bounded random-oracle KDF (`k = 64, m = 128, q = 2 ^ 40` → `1 / 2 ^ 88`)
+     and concrete lazy-wrapper corollary `roAdvantage_lazyWrapper_cor` + uniform
+     `SecretGuessHard.negligible_roAdvantage_bitString`.
+3. **Hash-and-sign signatures (`HashAndSign`)**:
+   * verified `hashKeyLen` game-support fit (`exists_poly_pkLen`,
+     `length_key_le_hashKeyLen_of_mem_support`), exact factor-`1` query preservation
+     (`isQueryBounded_baseForger`), and `1`-query bound for `fixedCollisionForger`;
+   * uniform hash-key specialization via `SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`;
+   * **concrete non-vacuity refutation**: under `constHash`, `fixedCollisionForger` breaks
+     `(HashAndSign.scheme echoSig constHash ...).EUFCMA` with `1` query and probability `1`.
 -/
 
 public section
@@ -180,28 +183,64 @@ theorem d23_binding_nonvacuous (n : ℕ) :
     decide
   simp [CommitmentScheme.bindingGame, d23BindingBreaker, hcoll, Game.succProbability]
 
-/-- **Concrete 128-bit Pedersen binding reduction (`keyLen := fun _ => 64`, non-zero)**: concrete
-`(t, t / 2 ^ (2 * n))` DL hardness transfers to `t_red / 2 ^ 256 + 1 / 2 ^ 128` at `n = 128`,
-and recovers asymptotic `CommitmentScheme.Binding`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) (F.WithinDLTimeUpTo fun _ => 64)
-      (fun n t => (t : ℝ≥0) / 2 ^ (2 * n))) :
-    (∃ c₁ d₁ c₂ d₂ : ℕ,
-      Game.SuccWithin (F.pedersenScheme.bindingGame (F.pedersenKeyDistProb setup))
-        (Game.WithinTimeUpTo encPedersenBindingOut fun _ => 64)
-        (fun n t =>
-          (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n 64 t : ℝ≥0) / 2 ^ (2 * n) + 1 / 2 ^ n)) ∧
-    F.pedersenScheme.Binding (F.pedersenKeyDistProb setup) := by
-  refine ⟨F.succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo hDL, ?_⟩
-  refine F.pedersenScheme_binding_of_discreteLogWithinUpTo (PolynomiallyBounded.const 64) hDL ?_
-  intro t ht
-  have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ (2 * n) := by
-    refine negligible_of_le (by simpa using negligible_const_div_two_pow 1) fun n => ?_
-    have hle : (2 : ℝ≥0) ^ n ≤ (2 : ℝ≥0) ^ (2 * n) :=
-      pow_le_pow_right₀ (by norm_num) (by omega)
-    rw [← one_div]
-    exact div_le_div_of_nonneg_left zero_le (by positivity) hle
-  simpa [div_eq_mul_inv] using hpow.polynomiallyBounded_mul ht
+/-- `d23BindingBreaker` is uniformly strict PPT (constant-output adversary). -/
+private theorem isPPTOn_d23BindingBreaker :
+    IsPPTOn (encProd encUnary encBits) encPedersenBindingOut
+      (fun input => d23BindingBreaker input.1 input.2) :=
+  (ComputableInPolyTime.const
+    (Nat.bits 3, (Nat.bits 4, Nat.bits 5), (Nat.bits 2, Nat.bits 2))).isPPTOn
+
+/-- **Explicit resource witness, game-support fit, and DL extraction step transfer**:
+`d23BindingBreaker` satisfies `ComputesInTimeOn` on `encProd encUnary encBits` along an explicit
+polynomial schedule, `schnorrGroups.exists_pedersenToDL_timeOverhead` transfers that resource
+witness to `WithinDLTimeUpTo` for `pedersenToDLAdversary d23BindingBreaker`, and `keyLen` covers
+every supported framed key under `d23` (all premises instantiated; no unproven assumption). -/
+example (n : ℕ) :
+    (∃ C D : ℕ, ∀ h : schnorrGroups.Carrier d23,
+      (schnorrGroups.pedersenScheme.encodeKey ⟨d23, h⟩).length ≤
+        C * ((schnorrGroups.encDesc d23).length + 1) ^ D) ∧
+    (∃ t c₁ d₁ c₂ d₂ keyLen : ℕ,
+      schnorrGroups.WithinDLTimeUpTo (fun _ => keyLen) n
+        (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n keyLen t)
+        (schnorrGroups.pedersenToDLAdversary d23BindingBreaker)) := by
+  obtain ⟨t₀, ht₀, hcomp⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp isPPTOn_d23BindingBreaker
+  obtain ⟨ct, dt, htle⟩ := ht₀.exists_le
+  obtain ⟨c₁, d₁, c₂, d₂, htime⟩ := schnorrGroups.exists_pedersenToDL_timeOverhead
+  obtain ⟨C, D, hC⟩ :=
+    schnorrGroups.length_key_le_of_mem_support_pedersenKeyDistProb (fun _ => PMF.pure d23)
+      (descLen := fun _ => (schnorrGroups.encDesc d23).length) fun _ d hd => by
+        simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+        subst hd
+        exact le_rfl
+  let keyLen : ℕ := C * ((schnorrGroups.encDesc d23).length + 1) ^ D
+  let t : ℕ := ct * (2 * n + keyLen + 2) ^ dt
+  have hw : Game.WithinTimeUpTo encPedersenBindingOut (fun _ => keyLen) n t d23BindingBreaker := by
+    refine ⟨fun n' m' => ct * (2 * n' + m' + 2) ^ dt, fun m hm => ?_, ?_⟩
+    · dsimp only [keyLen] at hm
+      exact Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (by omega) dt)
+    · refine hcomp.mono fun p => (htle p).trans ?_
+      have hlen : (encProd encUnary encBits p).length + 1 = 2 * p.1 + p.2.length + 2 := by
+        rw [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
+        omega
+      rw [hlen]
+  exact ⟨⟨C, D, fun h => hC.1 n d23 (by simp) h⟩,
+    ⟨t, c₁, d₁, c₂, d₂, keyLen, htime (fun _ => keyLen) n t d23BindingBreaker hw⟩⟩
+
+/-- **Satisfiable uniform computational DL assumption -> Pedersen binding**: under an assumed
+uniform `DiscreteLog setup` hypothesis (which fails on fixed `d23` but is satisfiable on a
+growing group-parameter setup), `pedersenScheme` satisfies computational `Binding` under
+`pedersenKeyDistProb setup`, yielding negligible success probability for `d23BindingBreaker`
+(instantiated: `d23BindingBreaker`, `isPPTOn_d23BindingBreaker`; assumed: `hDL`). -/
+example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
+    schnorrGroups.pedersenScheme.Binding (schnorrGroups.pedersenKeyDistProb setup) ∧
+      Negligible fun n =>
+        Game.succProbability
+          (schnorrGroups.pedersenScheme.bindingGame
+            (schnorrGroups.pedersenKeyDistProb setup) d23BindingBreaker n) :=
+  ⟨DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb hDL,
+    DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb hDL d23BindingBreaker
+      isPPTOn_d23BindingBreaker⟩
 
 end PedersenConcrete
 
@@ -222,9 +261,15 @@ private theorem realOutput_zmod3_eq (D : ZMod 3 → ZMod 3 → PMF Bool) :
   refine congrArg _ (funext fun x => ?_)
   exact PMF.uniformOfFintype_bind_add_left x fun z => D x z
 
-/-- Concrete `0`-error `WithinKDFTimeUpTo` for `ZMod 3` one-time pad, ensemble transfer,
-side-information preprocessing (`comp_info`), and asymptotic `KeyDerivation.Secure` recovery. -/
+/-- **Proved concrete `0`-error KDF with game-support fit, preprocessing, and resource witness**:
+for `ZMod 3` one-time pad (`p.1 + p.2`), exact advantage is `0` unconditionally; `maxLen` covers
+all supported `(x, z)` pairs via `Finset.univ.sup`, transferring `0`-advantage both to
+`realEnsemble`/`idealEnsemble` and through polynomial-time preprocessing `f := fun x => decide (x =
+0)` (`indistinguishableWithin_comp_info_upTo`), exercised on an explicit distinguisher witness (all
+concrete bounds proved unconditionally, no unproven computational premise). -/
 example (encX encZ : ZMod 3 ↪ List Bool) :
+    let maxLen : ℕ → ℕ := fun _ =>
+      Finset.univ.sup fun p : ZMod 3 × ZMod 3 => (encProd encX encZ p).length
     Game.IndistinguishableWithin
       (fun W n => distinguishingGame
         (KeyDerivation.realEnsemble encX encZ (fun _ => zmod3PairLaw) Prod.fst
@@ -233,20 +278,50 @@ example (encX encZ : ZMod 3 ↪ List Bool) :
       (fun W n => distinguishingGame
         (KeyDerivation.idealEnsemble encX encZ (fun _ => zmod3PairLaw) Prod.fst
           (fun _ => PMF.uniformOfFintype (ZMod 3)) n) (W n))
-      (Game.WithinTimeUpTo encBool (fun n => n + 16)) (fun _ _ => 0) ∧
-    KeyDerivation.Secure encX encZ (fun _ => zmod3PairLaw) Prod.fst (fun p => p.1 + p.2)
-      (fun _ => PMF.uniformOfFintype (ZMod 3)) := by
+      (Game.WithinTimeUpTo encBool maxLen) (fun _ _ => 0) ∧
+    (∃ (_c _d : ℕ) (outLen : ℕ → ℕ), PolynomiallyBounded outLen ∧
+      Game.IndistinguishableWithin
+        (KeyDerivation.realGame (fun _ => zmod3PairLaw)
+          ((fun x : ZMod 3 => decide (x = 0)) ∘ Prod.fst) (fun p => p.1 + p.2))
+        (KeyDerivation.idealGame (fun _ => zmod3PairLaw)
+          ((fun x : ZMod 3 => decide (x = 0)) ∘ Prod.fst)
+          (fun _ => PMF.uniformOfFintype (ZMod 3)))
+        (KeyDerivation.WithinKDFTimeUpTo encBool encZ (fun n => outLen (maxLen n)))
+        (fun _ _ => 0)) := by
+  intro maxLen
+  have hmax : ∀ n, ∀ s ∈ (zmod3PairLaw).support,
+      (encProd encX encZ (s.1, s.1 + s.2)).length ≤ maxLen n ∧
+      ∀ z ∈ (PMF.uniformOfFintype (ZMod 3)).support,
+        (encProd encX encZ (s.1, z)).length ≤ maxLen n := by
+    intro _ s _
+    refine ⟨Finset.le_sup (f := fun p : ZMod 3 × ZMod 3 => (encProd encX encZ p).length)
+      (Finset.mem_univ (s.1, s.1 + s.2)), fun z _ =>
+      Finset.le_sup (f := fun p : ZMod 3 × ZMod 3 => (encProd encX encZ p).length)
+        (Finset.mem_univ (s.1, z))⟩
   have hconc : Game.IndistinguishableWithin
       (KeyDerivation.realGame (fun _ => zmod3PairLaw) Prod.fst (fun p => p.1 + p.2))
       (KeyDerivation.idealGame (fun _ => zmod3PairLaw) Prod.fst
         (fun _ => PMF.uniformOfFintype (ZMod 3)))
-      (KeyDerivation.WithinKDFTimeUpTo encX encZ (fun n => n + 16)) (fun _ _ => 0) :=
+      (KeyDerivation.WithinKDFTimeUpTo encX encZ maxLen) (fun _ _ => 0) :=
     fun _ _ D _ => by
       simp [KeyDerivation.realGame, KeyDerivation.idealGame, realOutput_zmod3_eq]
-  exact
-    ⟨KeyDerivation.indistinguishableWithin_realEnsemble_of_kdfWithinUpTo hconc,
-     KeyDerivation.secure_of_indistinguishableWithin_upTo
-       (PolynomiallyBounded.id.add (.const 16)) hconc fun _ _ => negligible_zero⟩
+  have hf : ComputableInPolyTime (fun x : ZMod 3 => decide (x = 0)) encX encBool :=
+    ComputableInPolyTime.of_finite _
+  obtain ⟨c, d, outLen, houtPb, _, hcomp⟩ :=
+    KeyDerivation.indistinguishableWithin_comp_info_upTo hmax hconc hf
+  refine ⟨KeyDerivation.indistinguishableWithin_realEnsemble_of_kdfWithinUpTo hmax hconc,
+    c, d, outLen, houtPb, ?_⟩
+  simpa using hcomp
+
+/-- **Satisfiable uniform KDF preprocessing**: under an assumed uniform `KeyDerivation.Secure`
+hypothesis, polynomial-time postprocessing `f` preserves uniform security
+(`KeyDerivation.Secure.comp_info`, instantiated: `hf`; assumed: `hSec`). -/
+example {S X X' Z : Type} {encX : X ↪ List Bool} {encX' : X' ↪ List Bool} {encZ : Z ↪ List Bool}
+    {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
+    (hSec : KeyDerivation.Secure encX encZ sample info derive key)
+    {f : X → X'} (hf : ComputableInPolyTime f encX encX') :
+    KeyDerivation.Secure encX' encZ sample (f ∘ info) derive key :=
+  hSec.comp_info hf
 
 /-- **Non-vacuity refutation for plain KDF**: constant derivation `fun _ => false` against uniform
 `Bool` is distinguished with exact advantage `1 / 2`, refuting `Game.IndistinguishableWithin` at
@@ -338,29 +413,97 @@ example (D : ∀ _ : ℕ, KeyDerivation.RODistinguisher (BitString 64) (BitStrin
   refine h.trans_eq ?_
   norm_num
 
-/-- **Concrete computational Theorem 8.10 recovery**: concrete `WithinGuessTimeUpTo` hardness
-recovers `SecretGuessHard` and negligible random-oracle KDF advantage over bit strings. -/
-example {X : ℕ → Type} {encX : ∀ n, X n ↪ List Bool}
-    {sample : ∀ n, PMF (BitString n)} {info : ∀ n, BitString n → X n}
-    (hguess : Game.SuccWithin
-      (fun (A : KeyDerivation.GuessFamilyAdversary X (fun n => BitString n)) n =>
-        KeyDerivation.guessOutput (sample n) (info n) (A n))
-      (KeyDerivation.WithinGuessTimeUpTo encX (fun n => encBitString n) (fun n => n + 16))
-      (fun n t => (t : ℝ≥0) / 2 ^ n))
-    (hinfo : ∃ c d, ∀ n, ∀ s ∈ (sample n).support,
-      (encX n (info n s)).length ≤ c * (n + 1) ^ d)
-    {D : KeyDerivation.WordRODistinguisher X} (hD : D.IsPPT encX) :
+/-- **Concrete lazy-wrapper random-oracle KDF corollary with explicit `D.IsPPT` witness and
+uniform asymptotic recovery**: on an explicit trivial `WordRODistinguisher` (`fun _ _ _ => pure
+false`) with `1`-query / `0`-query PPT witness, `exists_roQueryBound` derives a query schedule
+from `sample` and `sampleT` support bounds, `roAdvantage_lazyWrapper_cor` bounds distinguishing
+advantage by `Q n` times `guessAdvantage` of the certified `lazyROToGuess` wrapper plus fair-coin
+sampling loss `Q n / 2 ^ n`, and uniform `SecretGuessHard` recovers negligible `roAdvantage`
+(instantiated: `roNullDistinguisher`, `D.IsPPT`, `toBitStringRODistinguisher`; assumed:
+`hguess` in the second conjunct). -/
+private def roNullDistinguisher : KeyDerivation.WordRODistinguisher (fun n => BitString n) :=
+  fun _ _ _ => pure false
+
+private theorem isPPT_roNullDistinguisher :
+    roNullDistinguisher.IsPPT (fun n => encBitString n) := by
+  change IsOraclePPTOn (Operation := Unit) (KeyDerivation.encWordROInput (fun n => encBitString n))
+    encBool (fun p => roNullDistinguisher p.secParam p.sideInfo p.key)
+  unfold roNullDistinguisher
+  exact (ComputableInPolyTime.const false).isOraclePPTOn
+
+example {sample : ∀ n, PMF (BitString n)} {info : ∀ n, BitString n → BitString n} :
+    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
+      ∀ n, KeyDerivation.roAdvantage (sample n) (info n)
+        (KeyDerivation.toBitStringRODistinguisher (fun n => n) (fun n => n)
+          roNullDistinguisher n) ≤
+        Q n * KeyDerivation.guessAdvantage (sample n) (info n)
+            (KeyDerivation.lazyROToGuess (fun n => n) Q (fun _ _ => false)
+              (fun n req => (OracleCodec.bitString n).decodeQuery ((), req))
+              (fun n => encBitString n)
+              (fun n => BitString.ofList n <$> BitString.sampleList n) roNullDistinguisher n) +
+          Q n / 2 ^ n := by
+  have hinfo : ∀ n, ∀ s ∈ (sample n).support,
+      (encBitString n (info n s)).length ≤ id n := fun n s _ => by
+    simp [encBitString_apply]
+  let sampleT : ∀ n, ProbComp (BitString n) :=
+    fun n => BitString.ofList n <$> BitString.sampleList n
+  have hT : ∀ n, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
+      (encBitString n t).length ≤ id n := fun n t _ => by
+    simp [encBitString_apply]
+  obtain ⟨Q, hQcomp, hQbound⟩ := KeyDerivation.exists_roQueryBound .id' .id' hinfo hT
+    isPPT_roNullDistinguisher
+  have hdecS : ∀ n w s, (OracleCodec.bitString n).decodeQuery ((), w) = some s ↔
+      encBitString n s = w := fun n w s => by
+    simpa [OracleCodec.bitString, encBitString_apply] using
+      (OracleCodec.bitString n).decodeQuery_eq_some_iff ((), w) s
+  have hisSome : ComputableInPolyTime
+      (fun p : ℕ × List Bool => ((OracleCodec.bitString p.1).decodeQuery ((), p.2)).isSome)
+      (encProd encUnary encBits) encBool :=
+    (show ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length == p.1)
+      (encProd encUnary encBits) encBool by fun_prop).of_enc_eq fun p => congrArg encBool <| by
+        by_cases h : p.2.length = p.1 <;> simp [OracleCodec.bitString, h]
+  have hdefault : ComputableInPolyTime
+      (fun n : ℕ => encBitString n (fun _ => false)) encUnary encBits :=
+    ((bits_encList_polyTime encBool).2.comp (.replicate .id' (.const false))).of_enc_eq fun n => by
+      simp [encBitString_apply, List.ofFn_const]
+  have hsampleT_eval (n : ℕ) :
+      ProbComp.eval (sampleT n) = PMF.uniformOfFintype (BitString n) := by
+    simp only [sampleT, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
+      PMF.map_comp, Function.comp_def, BitString.ofList_ofFn]
+    exact PMF.map_id _
+  have hsampleT_ppt :
+      IsPPTOn encUnary encBits fun n => encBitString n <$> sampleT n :=
+    ComputableInPolyTime.id'.sampleList.congr fun n => by
+      rw [ProbComp.eval_map, hsampleT_eval, BitString.eval_sampleList]
+      rfl
+  have hcloseT : ∀ n, CloseTo (PMF.uniformOfFintype (BitString n)) (ProbComp.eval (sampleT n)) 0 :=
+    fun n => by
+      rw [hsampleT_eval]
+      exact CloseTo.refl _
+  obtain ⟨_, hro⟩ := KeyDerivation.roAdvantage_lazyWrapper_cor
+    (width := fun n => n) .id' hQcomp hdefault hdecS hisSome
+    hsampleT_ppt hcloseT isPPT_roNullDistinguisher hQbound
+  exact ⟨Q, hQcomp, fun n => by
+    have h := hro n
+    simp only [sampleT, mul_zero, add_zero] at h
+    exact h⟩
+
+/-- **Satisfiable uniform computational RO KDF security**: under `SecretGuessHard`, every
+uniform strict oracle-PPT distinguisher has negligible `roAdvantage` via
+`SecretGuessHard.negligible_roAdvantage_bitString` (instantiated: `roNullDistinguisher`,
+`isPPT_roNullDistinguisher`; assumed: `hguess`). -/
+example {sample : ∀ n, PMF (BitString n)} {info : ∀ n, BitString n → BitString n}
+    (hguess : KeyDerivation.SecretGuessHard (fun n => encBitString n) (fun n => encBitString n)
+      sample info) :
     Negligible fun n => KeyDerivation.roAdvantage (sample n) (info n)
-      (KeyDerivation.toBitStringRODistinguisher id id D n) := by
-  refine KeyDerivation.negligible_roAdvantage_bitString_of_guessSuccWithin_upTo
-    (PolynomiallyBounded.id.add (.const 16)) hguess ?_ .id' .id' hinfo hD
-  intro t ht
-  have h1 : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_const_div_two_pow 1
-  simpa [div_eq_mul_inv] using h1.polynomiallyBounded_mul ht
+      (KeyDerivation.toBitStringRODistinguisher id id roNullDistinguisher n) :=
+  hguess.negligible_roAdvantage_bitString .id' .id'
+    ⟨1, 1, fun n s _ => by simp [encBitString_apply]⟩ isPPT_roNullDistinguisher
 
 end KDFConcrete
 
-/-! ### 3. Hash-and-sign signatures: concrete `(t, q, ε)` EUF-CMA and refutation -/
+/-! ### 3. Hash-and-sign signatures: key-support fit, query preservation, uniform EUF-CMA, and
+refutation -/
 
 section HashAndSignConcrete
 
@@ -396,83 +539,53 @@ private theorem polyTime_constHash :
 
 private theorem length_constHash (s msg : List Bool) : (constHash s msg).length = s.length := rfl
 
-/-- Exact factor-`1` query preservation on `fixedCollisionForger`: `1` query in, `1` query out. -/
+/-- Exact factor-`1` query preservation on `fixedCollisionForger`: `1` query in, `1` query out,
+plus verified `hashKeyLen` game-support fit and finite split on `echoSig`. -/
 example (n : ℕ) (pk₀ : List Bool) :
     (HashAndSign.baseForger constHash id
-      (HashAndSign.fixedCollisionForger id [] [true]) n pk₀).IsQueryBounded 1 :=
-  HashAndSign.isQueryBounded_baseForger constHash id
-    (HashAndSign.fixedCollisionForger id [] [true]) fun _ _ =>
-      HashAndSign.isQueryBounded_fixedCollisionForger id [] [true] n _
+      (HashAndSign.fixedCollisionForger id [] [true]) n pk₀).IsQueryBounded 1 ∧
+    (∀ pk sk,
+      (pk, sk) ∈ (ProbComp.eval
+        ((HashAndSign.scheme echoSig constHash polyTime_constHash
+          length_constHash).keyGen n)).support →
+      pk.length ≤ HashAndSign.hashKeyLen (fun _ => 0) n ∧
+      sk.length ≤ HashAndSign.hashKeyLen (fun _ => 0) n) :=
+  ⟨HashAndSign.isQueryBounded_baseForger constHash id
+      (HashAndSign.fixedCollisionForger id [] [true]) fun _ _ =>
+        HashAndSign.isQueryBounded_fixedCollisionForger id [] [true] n _,
+    fun _ _ hmem =>
+      HashAndSign.length_key_le_hashKeyLen_of_mem_support echoSig constHash polyTime_constHash
+        length_constHash (fun keys hkeys => by
+          change keys ∈ (ProbComp.eval (pure ([], []))).support at hkeys
+          simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
+          subst hkeys
+          simp) hmem⟩
 
-/-- **Concrete 128-bit EUF-CMA bound for `HashAndSign.scheme`**: with `ε_Sig n q = q / 2 ^ n` and
-`ε_CR n () = 1 / 2 ^ n`, at `n = 128` and `q = 2 ^ 30` queries, any forger has EUF-CMA success
-probability at most `(2 ^ 30 + 1) / 2 ^ 128`. -/
-example (S : SignatureScheme) (H : List Bool → List Bool → List Bool)
+/-- **Uniform hash-key specialization of Theorem 13.4**: under satisfiable uniform `S.EUFCMA` and
+`CollisionResistant H`, `HashAndSign.scheme S H hH hlen` is `EUFCMA` against uniform strict
+oracle-PPT forgers (`SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`; instantiated: `scheme`,
+`fixedCollisionForger` query bound; assumed: `hS`, `hcr`). -/
+example {S : SignatureScheme} (hS : S.EUFCMA) {H : List Bool → List Bool → List Bool}
+    (hcr : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
-    (hlen : ∀ s msg, (H s msg).length = s.length)
-    {bound : ℕ → ℕ}
-    (hbound : ∀ n : ℕ, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
-      ∀ msg : List Bool, msg.length = n →
-        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
-    (hSig : Game.SuccWithin (fun a n => ProbComp.eval (S.eufCmaGame a n))
-      (HashAndSign.WithinForgerQueriesUpTo id) (fun n q => (q : ℝ≥0) / 2 ^ n))
-    (hCR : Game.SuccWithin (fun a n => ProbComp.eval (collisionGame H (fun _ _ => true) a n))
-      (fun (_ : ℕ) (_ : Unit) (_ : CollisionFinder) => True) (fun n _ => 1 / 2 ^ n))
-    (adversary : Forger)
-    (hQ : HashAndSign.WithinForgerQueriesUpTo (HashAndSign.hashKeyLen id) 128 (2 ^ 30) adversary) :
-    Game.succProbability (ProbComp.eval ((HashAndSign.scheme S H hH hlen).eufCmaGame adversary 128))
-      ≤ (2 ^ 30 + 1 : ℝ≥0) / 2 ^ 128 := by
-  have h := HashAndSign.succWithin_eufCmaGame_of_queries S H hH hlen hbound hSig hCR
-    128 (2 ^ 30) adversary hQ
-  refine h.trans_eq ?_
-  dsimp only
-  rw [← add_div, Nat.cast_pow, Nat.cast_ofNat]
+    (hlen : ∀ s msg, (H s msg).length = s.length) :
+    (HashAndSign.scheme S H hH hlen).EUFCMA :=
+  hS.wordEUFCMA_hashAndSign hcr hH hlen
 
-/-- **Concrete-to-asymptotic recovery of Theorem 13.4** from concrete `(t, q, ε)` base EUF-CMA and
-concrete `(t, ε)` collision resistance. -/
-example (S : SignatureScheme) (H : List Bool → List Bool → List Bool)
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ s msg, (H s msg).length = s.length)
-    (hSig : Game.IndistinguishableWithin (fun a n => ProbComp.eval (S.eufCmaGame a n))
-      (fun _ _ => PMF.pure false) (HashAndSign.WithinForgerTimeAndQueriesUpTo id)
-      (fun n r => ((r.1 + r.2 : ℕ) : ℝ≥0) / 2 ^ n))
-    (hCR : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (collisionGame H (fun _ _ => true) a n))
-      (fun _ _ => PMF.pure false) (Game.WithinTimeUpTo (encProd encBits encBits) id)
-      (fun n t => (t : ℝ≥0) / 2 ^ n)) :
-    (HashAndSign.scheme S H hH hlen).EUFCMA := by
-  refine HashAndSign.wordEUFCMA_hashAndSign_of_indistinguishableWithin hH hlen .id hSig ?_ hCR ?_
-  · intro T Q hT hQ
-    have h1 : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_const_div_two_pow 1
-    simpa [div_eq_mul_inv] using h1.polynomiallyBounded_mul (hT.add hQ)
-  · intro T hT
-    have h1 : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_const_div_two_pow 1
-    simpa [div_eq_mul_inv] using h1.polynomiallyBounded_mul hT
-
-/-- **Concrete refutation non-vacuity witness**: under `constHash`, no `Game.SuccWithin` or
-`Game.IndistinguishableWithin` bound with error `1 / 2` can hold at `q = 1` query. -/
+/-- **Non-vacuity collision refutation**: under key-independent colliding `constHash`,
+`fixedCollisionForger` breaks `HashAndSign.scheme` with `1` signing query and probability `1`,
+refuting `WordSignatureScheme.EUFCMA`. -/
 example :
-    ¬ Game.SuccWithin
-        (fun a n => ProbComp.eval
-          ((HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).eufCmaGame
-            a n))
-        (HashAndSign.WithinForgerQueriesUpTo (HashAndSign.hashKeyLen id))
-        (fun _ _ => 1 / 2) ∧
-    ¬ Game.IndistinguishableWithin
-        (fun a n => ProbComp.eval
-          ((HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).eufCmaGame
-            a n))
-        (fun _ _ => PMF.pure false)
-        (HashAndSign.WithinForgerQueriesUpTo (HashAndSign.hashKeyLen id))
-        (fun _ _ => 1 / 2) :=
-  ⟨HashAndSign.not_succWithin_eufCmaGame_of_collision echoSig constHash polyTime_constHash
-      length_constHash (m₀ := []) (m₁ := [true]) (List.cons_ne_nil true []) (fun _ => rfl)
-      (n := 128) (q := 1) le_rfl (by norm_num),
-   HashAndSign.not_indistinguishableWithin_eufCmaGame_of_collision echoSig constHash
-      polyTime_constHash length_constHash (m₀ := []) (m₁ := [true]) (List.cons_ne_nil true [])
-      (fun _ => rfl) (n := 128) (q := 1) le_rfl (by norm_num)⟩
+    ¬ (HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).EUFCMA ∧
+    ∀ n : ℕ, Game.succProbability (ProbComp.eval
+      ((HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).eufCmaGame
+        (HashAndSign.fixedCollisionForger id [] [true]) n)) = 1 :=
+  ⟨HashAndSign.not_eufCMA_scheme_of_collision echoSig constHash polyTime_constHash length_constHash
+      (m₀ := []) (m₁ := [true]) (List.cons_ne_nil true []) (fun _ => rfl),
+    fun n => HashAndSign.succProbability_eufCmaGame_fixedCollisionForger echoSig constHash
+      polyTime_constHash length_constHash sigLen_echoSig (List.cons_ne_nil true [])
+      (fun _ => rfl) n⟩
 
 end HashAndSignConcrete
 

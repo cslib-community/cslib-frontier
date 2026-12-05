@@ -777,6 +777,36 @@ theorem pedersenBindingGame_eq (setup : ℕ → PMF F.Desc)
     Commitment.Scheme.bindingExperiment, pedersen_keyGen, bind_assoc, pure_bind, bind_map_left,
     isBindingCollision_pedersenCollisionOf, ProbComp.eval_uniform, pmf_norm]
 
+/-- Extract a discrete logarithm candidate in binary from a binding adversary's reply
+`(c, (m₀, o₀), (m₁, o₁))` against encoded Pedersen key `input = (d, pk)`: verify both openings
+and distinctness with `encodePedersenVerify` and output `(extractNat (F.order d) ...).bits`, or
+`[]` otherwise. -/
+def pedersenDLExtractPost (input : F.Desc × List Bool)
+    (reply : List Bool × (List Bool × List Bool) × (List Bool × List Bool)) : List Bool :=
+  let ⟨d, _⟩ := input
+  let ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩ := reply
+  if decide (m₀ ≠ m₁) && F.encodePedersenVerify (input, m₀, c, o₀) &&
+      F.encodePedersenVerify (input, m₁, c, o₁) then
+    (extractNat (F.order d)
+      (ofBits o₁) (ofBits m₀)
+      (ofBits o₀) (ofBits m₁)).bits
+  else []
+
+/-- `pedersenDLExtractPost` is computable in polynomial time. -/
+@[program_certificate, fun_prop]
+theorem computableInPolyTime_pedersenDLExtractPost :
+    ComputableInPolyTime
+      (fun p : (F.Desc × List Bool) ×
+          (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) =>
+        F.pedersenDLExtractPost p.1 p.2)
+      (encProd (encProd F.encDesc encBits)
+        (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits))))
+      encBits := by
+  have hverify := F.computableInPolyTime_encodePedersenVerify
+  unfold pedersenDLExtractPost
+  dsimp only
+  fun_prop
+
 /-- Turn a `pedersenScheme` binding adversary into a discrete-logarithm adversary
 ([BonehShoup2023], Section 10.6.1, Theorem 10.4, pp. 414–415). It gives the adversary the
 encoded Pedersen key `encProd F.encDesc encBits input`. When the reply `(c, (m₀, o₀), (m₁, o₁))`
@@ -788,14 +818,8 @@ def pedersenToDLAdversary
     (adversary : ℕ → List Bool →
       ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)))
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
-  let ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩ ← adversary n (encProd F.encDesc encBits input)
-  let ⟨d, _⟩ := input
-  return if decide (m₀ ≠ m₁) && F.encodePedersenVerify (input, m₀, c, o₀) &&
-      F.encodePedersenVerify (input, m₁, c, o₁) then
-    (extractNat (F.order d)
-      (ofBits o₁) (ofBits m₀)
-      (ofBits o₀) (ofBits m₁)).bits
-  else []
+  let reply ← adversary n (encProd F.encDesc encBits input)
+  return F.pedersenDLExtractPost input reply
 
 /-- **The word reduction is the typed one**: on the encoded key of any `h`,
 `pedersenToDLAdversary` runs the typed reduction `pedersenToDL` on the binding adversary read
@@ -809,8 +833,8 @@ theorem pedersenToDLAdversary_encode
       (fun α : ZMod (F.order d) => α.val.bits) <$>
         F.pedersenToDL (fun h => F.pedersenCollisionOf d h <$>
           adversary n (F.pedersenScheme.encodeKey ⟨d, h⟩)) h := by
-  simp only [pedersenToDLAdversary, pedersenToDL, pedersenScheme_encodeKey, map_bind,
-    bind_map_left, map_pure]
+  simp only [pedersenToDLAdversary, pedersenDLExtractPost, pedersenToDL, pedersenScheme_encodeKey,
+    map_bind, bind_map_left, map_pure]
   congr 1 with ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩
   obtain ⟨α, rfl⟩ := F.smul_generator_surjective d h
   simp only [encodePedersenVerify_encode]
@@ -863,18 +887,10 @@ theorem isPPTOn_pedersenToDLAdversary
   refine (hA.preprocess
     (prepare := fun input : ℕ × F.Desc × List Bool =>
       (input.1, encProd F.encDesc encBits input.2)) (by fun_prop)).bind_with ?_
-  have hverify := F.computableInPolyTime_encodePedersenVerify
-  exact (by fun_prop : ComputableInPolyTime
-    (fun p : (ℕ × F.Desc × List Bool) ×
-        (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) =>
-      if decide (p.2.2.1.1 ≠ p.2.2.2.1) &&
-          F.encodePedersenVerify (p.1.2, p.2.2.1.1, p.2.1, p.2.2.1.2) &&
-          F.encodePedersenVerify (p.1.2, p.2.2.2.1, p.2.1, p.2.2.2.2) then
-        (extractNat (F.order p.1.2.1) (ofBits p.2.2.2.2) (ofBits p.2.2.1.1)
-          (ofBits p.2.2.1.2) (ofBits p.2.2.2.1)).bits
-      else [])
-    (encProd (encProd encUnary (encProd F.encDesc encBits))
-      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits))))
-    encBits).isPPTOn
+  exact (F.computableInPolyTime_pedersenDLExtractPost.comp
+    (by fun_prop : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc × List Bool) ×
+          (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) =>
+        (p.1.2, p.2)) _ _)).isPPTOn
 
 end Cslib.Crypto.PrimeOrderGroupFamily

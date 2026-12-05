@@ -22,11 +22,11 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete `(t, ε)` security of Pedersen commitments
+# Concrete hiding and binding extraction bounds for Pedersen commitments
 
 Instantiates `CslibFrontier.Crypto.Game.Concrete` for Pedersen commitments
 (`CslibFrontier.Crypto.Computational.PedersenCommitment` and
-`CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp`) without modifying existing files.
+`CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp`).
 
 **Statistical hiding** (unconditional `Game.IndistinguishableWithin`, against all adversaries):
 * At any fixed non-identity key `h ≠ 0`, exact `0`-error hiding
@@ -41,28 +41,33 @@ Instantiates `CslibFrontier.Crypto.Game.Concrete` for Pedersen commitments
 * General concrete-to-asymptotic statistical hiding recovery
   (`CommitmentScheme.statisticalHiding_of_concrete`).
 
-**Computational binding** (exact factor-`1` concrete reduction to `discreteLogGame` via the
-certified word reduction `pedersenToDLAdversary`):
-* Concrete halting-time predicates `WithinDLTimeUpTo` (scalar step budget up to an explicit
-  encoded-key length `keyLen n`) and `WithinDLTime` (profile-indexed step budget), paired with the
-  explicit polynomial TM overhead maps `pedersenToDLTimeBound` and `pedersenToDLTimeProfile`.
-* Machine-independent concrete step transfer for `pedersenToDLAdversary`
-  (`exists_pedersenToDL_timeOverhead`, `exists_pedersenToDL_timeProfileOverhead`).
-* Concrete `Game.SuccWithin` and `Game.IndistinguishableWithin` binding bounds under both
-  `pedersenKeyDist` (factor-`1` DL loss) and `pedersenKeyDistProb` (factor-`1` DL loss `+ 1 / 2^n`).
-* Direct concrete-to-asymptotic recovery of `PrimeOrderGroupFamily.DiscreteLog` and
-  `CommitmentScheme.Binding` from either scalar `WithinDLTimeUpTo` or profile `WithinDLTime`.
+**Computational binding extraction** (exact factor-`1` concrete reduction to `discreteLogGame` via
+the certified word reduction `pedersenToDLAdversary` sharing `pedersenDLExtractPost`):
+* **Shared framed key and support fit**: `discreteLogGame` and `pedersenScheme.bindingGame` pass the
+  exact same framed key word `encProd F.encDesc encBits (d, F.encode d h)`
+  (`encodeKey_eq_encProd`), and `exists_poly_pedersenKeyLen` proves every valid Pedersen key fits
+  within a polynomial cap in `(F.encDesc d).length`, ensuring declared `keyLen` budgets cover
+  supported challenges of both games (`length_key_le_of_mem_support_pedersenKeyDistProb`).
+* **Explicit concrete step transfer**: `exists_pedersenToDL_timeOverhead` maps any halting step
+  budget `t` in `Game.WithinTimeUpTo encPedersenBindingOut keyLen n t` to the explicit budget
+  `pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t` in `WithinDLTimeUpTo keyLen`.
+* **Finite one-sided binding transfers**: `succWithin_pedersenBindingGame_of_discreteLogWithinUpTo`
+  and `succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo` state the
+  conditional `Game.SuccWithin` transfers (clients needing `Game.IndistinguishableWithin _ (pure
+  false)` can convert via `Game.indistinguishableWithin_pure_false_iff`).
+* **Scope**: `WithinDLTimeUpTo` and `Game.WithinTimeUpTo` bound multi-tape PTM halting time without
+  bounding installed code size (so per-`n` finite control can memorize discrete logs for fixed
+  parameters). We therefore omit pointwise `WithinTimeUpTo`-to-asymptotic recovery theorems; for
+  asymptotic computational binding under `DiscreteLog`, use the existing uniform strict-PPT
+  theorem `DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb` (`PedersenCommitment/ProbComp`).
 
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.PedersenBindingOut`,
   `Cslib.Crypto.PrimeOrderGroupFamily.encPedersenBindingOut`: output type and encoding of a
   word-level Pedersen binding adversary.
-* `Cslib.Crypto.PrimeOrderGroupFamily.WithinDLTimeUpTo`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.WithinDLTime`: concrete multi-tape TM halting-time resource
-  predicates for discrete-logarithm adversaries.
-* `Cslib.Crypto.PrimeOrderGroupFamily.WithinPedersenBindingTime`: profile-indexed halting-time
-  predicate for Pedersen binding adversaries.
+* `Cslib.Crypto.PrimeOrderGroupFamily.WithinDLTimeUpTo`: concrete multi-tape PTM halting-time
+  predicate for discrete-logarithm adversaries up to an encoded-key cap `keyLen n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pedersenToDLTimeProfile`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pedersenToDLTimeBound`: explicit polynomial TM overhead maps
   for `pedersenToDLAdversary`.
@@ -76,19 +81,15 @@ certified word reduction `pedersenToDLAdversary`):
   `Cslib.Crypto.PrimeOrderGroupFamily.indistinguishableWithin_pedersenHidingProbGame`,
   `Cslib.Crypto.CommitmentScheme.statisticalHiding_of_concrete`: concrete
   statistical hiding bounds and asymptotic recovery.
-* `Cslib.Crypto.PrimeOrderGroupFamily.exists_pedersenToDL_timeOverhead`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.exists_pedersenToDL_timeProfileOverhead`: explicit concrete
-  TM step-bound transfers for `pedersenToDLAdversary`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.encodeKey_eq_encProd`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.exists_poly_pedersenKeyLen`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.length_key_le_of_mem_support_pedersenKeyDistProb`: framed
+  key equality and game-support length fit for `keyLen`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.exists_pedersenToDL_timeOverhead`: explicit concrete TM
+  step-bound transfer for `pedersenToDLAdversary`.
 * `succWithin_pedersenBindingGame_of_discreteLogWithinUpTo`,
-  `succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo`,
-  `indistinguishableWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo`,
-  `succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithin`:
-  concrete factor-`1` binding reductions to `discreteLogGame`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.discreteLog_of_succWithin_upTo`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.discreteLog_of_succWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_binding_of_discreteLogWithinUpTo`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_binding_of_discreteLogWithin`: concrete-to-
-  asymptotic recovery of `DiscreteLog` and `CommitmentScheme.Binding`.
+  `succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo`:
+  concrete factor-`1` binding transfers to `discreteLogGame`.
 
 ## References
 
@@ -213,23 +214,98 @@ machine runs in at most `t` steps on every encoded `(d, h)` input of length `≤
       (fun input => T input.1 (encProd F.encDesc encBits input.2).length)
       (fun input => adversary input.1 input.2)
 
-/-- Concrete profile-indexed halting-time predicate for a discrete-logarithm adversary: one uniform
-halting fair-coin machine realizes `adversary` in `T L` steps on every encoded `(n, (d, h))` input
-of total length `L`. -/
-@[expose] def WithinDLTime (_n : ℕ) (T : ℕ → ℕ)
-    (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)) : Prop :=
-  ComputesInTimeOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-    (fun input => T (encProd encUnary (encProd F.encDesc encBits) input).length)
-    (fun input => adversary input.1 input.2)
+/-! ### Game-support framed-key fit for `keyLen` -/
 
-/-- Profile-indexed halting-time predicate for a word-level Pedersen binding adversary: one uniform
-halting fair-coin machine realizes `adversary` in `T L` steps on every encoded `(n, pk)` input of
-total length `L`. -/
-@[expose] def WithinPedersenBindingTime (_n : ℕ) (T : ℕ → ℕ)
-    (adversary : ℕ → List Bool → ProbComp PedersenBindingOut) : Prop :=
-  ComputesInTimeOn (encProd encUnary encBits) encPedersenBindingOut
-    (fun input => T (encProd encUnary encBits input).length)
-    (fun input => adversary input.1 input.2)
+/-- The binding game's encoded public key word `F.pedersenScheme.encodeKey ⟨d, h⟩` equals the
+framed `(d, F.encode d h)` word passed to `pedersenToDLAdversary` and `discreteLogGame`. -/
+theorem encodeKey_eq_encProd (d : F.Desc) (h : F.Carrier d) :
+    F.pedersenScheme.encodeKey ⟨d, h⟩ = encProd F.encDesc encBits (d, F.encode d h) :=
+  rfl
+
+/-- Every valid encoded Pedersen key `F.pedersenScheme.encodeKey ⟨d, h⟩` (and equivalently every
+DL instance word `encProd F.encDesc encBits (d, F.encode d h)`) has bit-length bounded uniformly in
+`(F.encDesc d).length` by a polynomial independent of `h`. -/
+theorem exists_poly_pedersenKeyLen :
+    ∃ C D : ℕ, ∀ (d : F.Desc) (h : F.Carrier d),
+      (F.pedersenScheme.encodeKey ⟨d, h⟩).length ≤ C * ((F.encDesc d).length + 1) ^ D := by
+  obtain ⟨cg, dg, hgen⟩ := F.computableInPolyTime_generator.polyBounded_length.exists_le
+  obtain ⟨co, do_, hord⟩ := F.computableInPolyTime_order.polyBounded_length.exists_le
+  obtain ⟨cs, ds, hsmul⟩ := F.computableInPolyTime_smul.polyBounded_length.exists_le
+  let M : ℕ := max 1 (max cg co)
+  let P : ℕ := max 1 (max dg do_)
+  let C : ℕ := 2 + cs * (8 * M + 4) ^ ds + 1
+  let D : ℕ := max 1 (P * ds)
+  refine ⟨C, D, fun d h => ?_⟩
+  obtain ⟨α, rfl⟩ := F.smul_generator_surjective d h
+  have henc : F.encode d (α • F.generator d) =
+      F.smul (d, α.val, F.encode d (F.generator d)) := by
+    simpa [ZMod.natCast_zmod_val] using (F.smul_encode d α.val (F.generator d)).symm
+  have halt := Turing.MultiTapeTM.length_encNat_mono (ZMod.val_lt α).le
+  have hL_ge : 1 ≤ (F.encDesc d).length + 1 := Nat.succ_le_succ (Nat.zero_le _)
+  have ho : (encNat α.val).length ≤ M * ((F.encDesc d).length + 1) ^ P :=
+    halt.trans ((hord d).trans (Nat.mul_le_mul (le_trans (le_max_right _ _) (le_max_right _ _))
+      (Nat.pow_le_pow_right hL_ge (le_trans (le_max_right _ _) (le_max_right _ _)))))
+  have hg : (F.encode d (F.generator d)).length ≤ M * ((F.encDesc d).length + 1) ^ P :=
+    (hgen d).trans (Nat.mul_le_mul (le_trans (le_max_left _ _) (le_max_right _ _))
+      (Nat.pow_le_pow_right hL_ge (le_trans (le_max_left _ _) (le_max_right _ _))))
+  have hpow : 1 ≤ ((F.encDesc d).length + 1) ^ P := Nat.one_le_pow _ _ hL_ge
+  have hin : (encProd F.encDesc (encProd encNat encBits)
+      (d, α.val, F.encode d (F.generator d))).length + 1 ≤
+      (8 * M + 4) * ((F.encDesc d).length + 1) ^ P := by
+    have hd_le : (F.encDesc d).length ≤ M * ((F.encDesc d).length + 1) ^ P := by
+      have h1 : (F.encDesc d).length ≤ (F.encDesc d).length + 1 := Nat.le_succ _
+      have h2 : (F.encDesc d).length + 1 ≤ ((F.encDesc d).length + 1) ^ P :=
+        Nat.le_self_pow (Nat.ne_of_gt (lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _))) _
+      exact h1.trans (h2.trans (Nat.le_mul_of_pos_left _ (lt_of_lt_of_le Nat.zero_lt_one
+        (le_max_left _ _))))
+    have hd_enc : (encProd F.encDesc (encProd encNat encBits)
+        (d, α.val, F.encode d (F.generator d))).length + 1 =
+        2 * (F.encDesc d).length + 2 * (encNat α.val).length +
+          (F.encode d (F.generator d)).length + 3 := by
+      rw [length_encProd, length_encProd, encBits_apply]
+      dsimp only
+      omega
+    rw [hd_enc, Nat.add_mul, Nat.mul_assoc]
+    omega
+  have hs : (F.encode d (α • F.generator d)).length ≤
+      cs * (8 * M + 4) ^ ds * ((F.encDesc d).length + 1) ^ D := by
+    rw [henc]
+    refine (hsmul (d, α.val, F.encode d (F.generator d))).trans ?_
+    refine (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hin ds)).trans ?_
+    rw [Nat.mul_pow, ← Nat.pow_mul, ← Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hL_ge (le_max_right _ _))
+  have hd2 : 2 * (F.encDesc d).length + 1 ≤
+      (2 + 1) * ((F.encDesc d).length + 1) ^ D := by
+    have hD1 : 1 ≤ D := le_max_left _ _
+    have hL : (F.encDesc d).length + 1 ≤ ((F.encDesc d).length + 1) ^ D :=
+      Nat.le_self_pow (Nat.ne_of_gt hD1) _
+    omega
+  rw [encodeKey_eq_encProd, length_encProd, encBits_apply]
+  have hp : 1 ≤ ((F.encDesc d).length + 1) ^ D := Nat.one_le_pow _ _ hL_ge
+  dsimp only [C]
+  rw [Nat.add_mul, Nat.add_mul, one_mul]
+  omega
+
+/-- Whenever `descLen n` bounds `(F.encDesc d).length` on `(setup n).support`, the induced key
+length budget covers every key in `discreteLogGame setup`, `bindingGame (pedersenKeyDist setup)`,
+and `bindingGame (pedersenKeyDistProb setup)`. -/
+theorem length_key_le_of_mem_support_pedersenKeyDistProb (setup : ℕ → PMF F.Desc)
+    {descLen : ℕ → ℕ} (hdesc : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descLen n) :
+    ∃ C D : ℕ,
+      (∀ n, ∀ d ∈ (setup n).support, ∀ h : F.Carrier d,
+        (encProd F.encDesc encBits (d, F.encode d h)).length ≤ C * (descLen n + 1) ^ D) ∧
+      (∀ n, ∀ key ∈ (F.pedersenKeyDistProb setup n).support,
+        (F.pedersenScheme.encodeKey key).length ≤ C * (descLen n + 1) ^ D) := by
+  obtain ⟨C, D, hC⟩ := F.exists_poly_pedersenKeyLen
+  refine ⟨C, D, fun n d hd h => ?_, fun n key hkey => ?_⟩
+  · exact (hC d h).trans (Nat.mul_le_mul_left C
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hdesc n d hd) 1) D))
+  · simp only [pedersenKeyDistProb, pedersenKeyGenProb, PMF.monad_bind_eq_bind,
+      PMF.mem_support_bind_iff, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff] at hkey
+    rcases hkey with ⟨d, hd, _, _, rfl⟩
+    exact (hC d _).trans (Nat.mul_le_mul_left C
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hdesc n d hd) 1) D))
 
 /-- Explicit polynomial multi-tape TM runtime profile of `pedersenToDLAdversary`: given parameters
 `(c₁, d₁)` for prepending the encoded DL input and `(c₂, d₂)` for verifying and extracting the
@@ -305,22 +381,6 @@ private lemma runClosedConfigFrom_extendTapes_halted_dl {k k' : ℕ} {Symbol Sta
   obtain ⟨final₀, hfinal₀, rfl⟩ := hmem
   exact hhalt final₀ hfinal₀
 
-private def pedersenDLExtractPost
-    (p : (ℕ × F.Desc × List Bool) × PedersenBindingOut) : List Bool :=
-  if decide (p.2.2.1.1 ≠ p.2.2.2.1) &&
-      F.encodePedersenVerify (p.1.2, p.2.2.1.1, p.2.1, p.2.2.1.2) &&
-      F.encodePedersenVerify (p.1.2, p.2.2.2.1, p.2.1, p.2.2.2.2) then
-    (extractNat (F.order p.1.2.1) (ofBits p.2.2.2.2) (ofBits p.2.2.1.1)
-      (ofBits p.2.2.1.2) (ofBits p.2.2.2.1)).bits
-  else []
-
-private lemma computableInPolyTime_pedersenDLExtractPost :
-    ComputableInPolyTime F.pedersenDLExtractPost
-      (encProd (encProd encUnary (encProd F.encDesc encBits)) encPedersenBindingOut) encBits := by
-  have hverify := F.computableInPolyTime_encodePedersenVerify
-  unfold pedersenDLExtractPost
-  fun_prop
-
 private lemma computesInTimeOn_pedersenPair :
     ∃ c₁ d₁ : ℕ,
       ∀ {adversary : ℕ → List Bool → ProbComp PedersenBindingOut} {tp : ℕ × List Bool → ℕ},
@@ -389,7 +449,17 @@ private lemma computesInTimeOn_pedersenToDL_raw :
             2 * s + c₂ * (s + 1) ^ d₂ + 4)
           (fun input => F.pedersenToDLAdversary adversary input.1 input.2) := by
   obtain ⟨c₁, d₁, hpairPoly⟩ := F.computesInTimeOn_pedersenPair
-  obtain ⟨t₂, s₂, ht₂, _, hcomp₂⟩ := F.computableInPolyTime_pedersenDLExtractPost.exists_bounds
+  have hproj : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc × List Bool) × PedersenBindingOut => (p.1.2, p.2))
+      (encProd (encProd encUnary (encProd F.encDesc encBits)) encPedersenBindingOut)
+      (encProd (encProd F.encDesc encBits) encPedersenBindingOut) := by
+    fun_prop
+  have hpost : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc × List Bool) × PedersenBindingOut =>
+        F.pedersenDLExtractPost p.1.2 p.2)
+      (encProd (encProd encUnary (encProd F.encDesc encBits)) encPedersenBindingOut) encBits :=
+    F.computableInPolyTime_pedersenDLExtractPost.comp hproj
+  obtain ⟨t₂, s₂, ht₂, _, hcomp₂⟩ := hpost.exists_bounds
   obtain ⟨c₂, d₂, hle₂⟩ := polynomiallyBounded_iff_le.mp ht₂
   refine ⟨c₁, d₁, c₂, d₂, fun {adversary tp} hadv => ?_⟩
   have hpair := hpairPoly hadv
@@ -423,32 +493,21 @@ theorem exists_pedersenToDL_timeOverhead :
     omega
   simp only [pedersenToDLTimeBound, pedersenToDLTimeProfile, hlen, le_rfl]
 
-/-- **Explicit profile-indexed concrete TM step transfer for `pedersenToDLAdversary`**: constants
-`(c₁, d₁, c₂, d₂)` depend only on `F` and map `WithinPedersenBindingTime` at profile `T` to
-`F.WithinDLTime` at profile `pedersenToDLTimeProfile c₁ d₁ c₂ d₂ T`. -/
-theorem exists_pedersenToDL_timeProfileOverhead :
-    ∃ c₁ d₁ c₂ d₂ : ℕ,
-      ∀ (n : ℕ) (T : ℕ → ℕ)
-        (adversary : ℕ → List Bool → ProbComp PedersenBindingOut),
-        WithinPedersenBindingTime n T adversary →
-        F.WithinDLTime n (pedersenToDLTimeProfile c₁ d₁ c₂ d₂ T)
-          (F.pedersenToDLAdversary adversary) := by
-  obtain ⟨c₁, d₁, c₂, d₂, hraw⟩ := F.computesInTimeOn_pedersenToDL_raw
-  refine ⟨c₁, d₁, c₂, d₂, fun _ T adversary hT => ?_⟩
-  refine (hraw hT).mono fun input => ?_
-  have hlen : (encProd encUnary encBits (input.1, encProd F.encDesc encBits input.2)).length =
-      (encProd encUnary (encProd F.encDesc encBits) input).length := rfl
-  simp only [pedersenToDLTimeProfile, hlen, le_rfl]
+/-! ### Concrete binding reductions (`Game.SuccWithin`) -/
 
-/-! ### Concrete binding reductions (`Game.SuccWithin` and `Game.IndistinguishableWithin`) -/
-
-/-- **Concrete factor-`1` binding reduction under `pedersenKeyDist` (`WithinDLTimeUpTo`)**
-([BonehShoup2023], Theorem 10.4): concrete `(t, ε)` discrete-logarithm hardness up to key length
-`keyLen n` implies concrete `(t, ε')` binding security for `F.pedersenScheme` under
-`F.pedersenKeyDist setup`, with exact factor-`1` loss and explicit overhead
-`pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t`. -/
+/-- **Concrete factor-`1` binding reduction under `pedersenKeyDist` (`WithinDLTimeUpTo`)**:
+when `keyLen n` covers every encoded Pedersen key in `pedersenKeyDist setup` and `discreteLogGame
+setup` (which share the exact framed key `encProd F.encDesc encBits (d, F.encode d h)`), concrete
+`WithinDLTimeUpTo` DL hardness implies concrete `Game.WithinTimeUpTo` binding security with exact
+factor-`1` loss and explicit overhead `pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t`. Clients
+needing `Game.IndistinguishableWithin` can convert via
+`Game.indistinguishableWithin_pure_false_iff`.
+Note: `WithinDLTimeUpTo` bounds halting steps without bounding installed code size. -/
 theorem succWithin_pedersenBindingGame_of_discreteLogWithinUpTo
-    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ}
+    (_hkey : ∀ n, ∀ d ∈ (setup n).support, ∀ h : F.Carrier d,
+      (F.pedersenScheme.encodeKey ⟨d, h⟩).length ≤ keyLen n)
+    {ε : ℕ → ℕ → ℝ≥0}
     (hDL : Game.SuccWithin (F.discreteLogGame setup) (F.WithinDLTimeUpTo keyLen) ε) :
     ∃ c₁ d₁ c₂ d₂ : ℕ,
       Game.SuccWithin (F.pedersenScheme.bindingGame (F.pedersenKeyDist setup))
@@ -464,13 +523,17 @@ theorem succWithin_pedersenBindingGame_of_discreteLogWithinUpTo
       (fun n _ adversary _ => by
         simpa using F.succProbability_pedersenBindingGame_le_discreteLogGame setup adversary n)
 
-/-- **Concrete factor-`1` binding reduction under `pedersenKeyDistProb` (`WithinDLTimeUpTo`)**
-([BonehShoup2023], Theorem 10.4): concrete `(t, ε)` discrete-logarithm hardness up to key length
-`keyLen n` implies concrete binding security for `F.pedersenScheme` under the fair-coin key law
-`F.pedersenKeyDistProb setup`, with exact loss
-`ε n (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t) + 1 / 2 ^ n`. -/
+/-- **Concrete factor-`1` binding reduction under `pedersenKeyDistProb` (`WithinDLTimeUpTo`)**:
+when `keyLen n` covers every supported framed key word `F.pedersenScheme.encodeKey ⟨d, h⟩`,
+concrete `WithinDLTimeUpTo` DL hardness implies concrete binding security for `F.pedersenScheme`
+under `F.pedersenKeyDistProb setup`, with exact loss
+`ε n (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t) + 1 / 2 ^ n`. Clients needing
+`Game.IndistinguishableWithin` can convert via `Game.indistinguishableWithin_pure_false_iff`. -/
 theorem succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo
-    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ}
+    (_hkey : ∀ n, ∀ key ∈ (F.pedersenKeyDistProb setup n).support,
+      (F.pedersenScheme.encodeKey key).length ≤ keyLen n)
+    {ε : ℕ → ℕ → ℝ≥0}
     (hDL : Game.SuccWithin (F.discreteLogGame setup) (F.WithinDLTimeUpTo keyLen) ε) :
     ∃ c₁ d₁ c₂ d₂ : ℕ,
       Game.SuccWithin (F.pedersenScheme.bindingGame (F.pedersenKeyDistProb setup))
@@ -486,133 +549,5 @@ theorem succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinU
       (fun n _ adversary _ => by
         simpa using
           F.succProbability_pedersenBindingGame_pedersenKeyDistProb_le setup adversary n)
-
-/-- **`Game.IndistinguishableWithin` presentation of concrete Pedersen binding under
-`pedersenKeyDistProb`**: equivalent via `Game.indistinguishableWithin_pure_false_iff`. -/
-theorem indistinguishableWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo
-    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hDL : Game.IndistinguishableWithin (F.discreteLogGame setup) (fun _ _ => PMF.pure false)
-      (F.WithinDLTimeUpTo keyLen) ε) :
-    ∃ c₁ d₁ c₂ d₂ : ℕ,
-      Game.IndistinguishableWithin
-        (F.pedersenScheme.bindingGame (F.pedersenKeyDistProb setup))
-        (fun _ _ => PMF.pure false)
-        (Game.WithinTimeUpTo encPedersenBindingOut keyLen)
-        (fun n t => ε n (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t) + 1 / 2 ^ n) := by
-  rw [Game.indistinguishableWithin_pure_false_iff] at hDL
-  obtain ⟨c₁, d₁, c₂, d₂, h⟩ :=
-    F.succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo hDL
-  exact ⟨c₁, d₁, c₂, d₂, (Game.indistinguishableWithin_pure_false_iff _ _ _).mpr h⟩
-
-/-- **Profile-indexed concrete binding reduction under `pedersenKeyDistProb`**
-([BonehShoup2023], Theorem 10.4): concrete `WithinDLTime` discrete-logarithm hardness implies
-concrete `WithinPedersenBindingTime` binding security with factor-`1` DL loss `+ 1 / 2 ^ n`. -/
-theorem succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithin
-    {setup : ℕ → PMF F.Desc} {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) F.WithinDLTime ε) :
-    ∃ c₁ d₁ c₂ d₂ : ℕ,
-      Game.SuccWithin (F.pedersenScheme.bindingGame (F.pedersenKeyDistProb setup))
-        WithinPedersenBindingTime
-        (fun n T => ε n (pedersenToDLTimeProfile c₁ d₁ c₂ d₂ T) + 1 / 2 ^ n) := by
-  obtain ⟨c₁, d₁, c₂, d₂, htime⟩ := F.exists_pedersenToDL_timeProfileOverhead
-  refine ⟨c₁, d₁, c₂, d₂, ?_⟩
-  simpa only [one_mul] using
-    hDL.of_reduction F.pedersenToDLAdversary
-      (fun _ T => pedersenToDLTimeProfile c₁ d₁ c₂ d₂ T)
-      (fun _ _ => 1) (fun n _ => 1 / 2 ^ n)
-      (fun n T adversary hw => htime n T adversary hw)
-      (fun n _ adversary _ => by
-        simpa using
-          F.succProbability_pedersenBindingGame_pedersenKeyDistProb_le setup adversary n)
-
-/-! ### Concrete-to-asymptotic recovery of `DiscreteLog` and `CommitmentScheme.Binding` -/
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.DiscreteLog` from scalar concrete `WithinDLTimeUpTo`
-hardness along any polynomially bounded `keyLen`. -/
-theorem discreteLog_of_succWithin_upTo
-    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} (hkey : PolynomiallyBounded keyLen)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) (F.WithinDLTimeUpTo keyLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n)) :
-    F.DiscreteLog setup := by
-  intro adversary hA
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ → ℕ := fun n m => c * (2 * n + m + 2) ^ d
-  let B : ℕ → ℕ := fun n => c * (2 * n + keyLen n + 2) ^ d
-  have hB : PolynomiallyBounded B :=
-    (PolynomiallyBounded.const c).mul
-      (((((PolynomiallyBounded.const 2).mul .id).add hkey).add (.const 2)).pow d)
-  have hcompT : ComputesInTimeOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun input => T input.1 (encProd F.encDesc encBits input.2).length)
-      (fun input => adversary input.1 input.2) := by
-    refine hcomp.mono fun input => (hle input).trans ?_
-    have hlen : (encProd encUnary (encProd F.encDesc encBits) input).length + 1 =
-        2 * input.1 + (encProd F.encDesc encBits input.2).length + 2 := by
-      rw [length_encProd, encUnary_apply, List.length_replicate]
-      omega
-    simp only [T, hlen, le_rfl]
-  refine negligible_of_le (hneg B hB) fun n => hDL n (B n) adversary ⟨T, fun m hm => ?_, hcompT⟩
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.DiscreteLog` from profile-indexed concrete
-`WithinDLTime` hardness. -/
-theorem discreteLog_of_succWithin
-    {setup : ℕ → PMF F.Desc} {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) F.WithinDLTime ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    F.DiscreteLog setup := by
-  intro adversary hA
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ := fun L => c * (L + 1) ^ d
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
-  exact negligible_of_le (hneg T hT) fun n =>
-    hDL n T adversary (hcomp.mono fun input => hle input)
-
-/-- **Concrete-to-asymptotic binding recovery (`WithinDLTimeUpTo`)**: concrete scalar
-`WithinDLTimeUpTo` discrete-logarithm hardness directly implies asymptotic
-`CommitmentScheme.Binding` of `F.pedersenScheme` under `F.pedersenKeyDistProb setup` via the
-concrete binding reduction. -/
-theorem pedersenScheme_binding_of_discreteLogWithinUpTo
-    {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} (hkey : PolynomiallyBounded keyLen)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) (F.WithinDLTimeUpTo keyLen) ε)
-    (hneg : ∀ t : ℕ → ℕ, PolynomiallyBounded t → Negligible fun n => ε n (t n)) :
-    F.pedersenScheme.Binding (F.pedersenKeyDistProb setup) := by
-  obtain ⟨c₁, d₁, c₂, d₂, hconc⟩ :=
-    F.succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithinUpTo hDL
-  have hind := Game.Indistinguishable.of_timeBounded_upTo keyLen hkey
-    (fun n t => ε n (pedersenToDLTimeBound c₁ d₁ c₂ d₂ n (keyLen n) t) + 1 / 2 ^ n)
-    ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr hconc)
-    fun t ht =>
-      (hneg _ (polynomiallyBounded_pedersenToDLTimeBound c₁ d₁ c₂ d₂ hkey ht)).add
-        (by simpa using negligible_const_div_two_pow 1)
-  intro adversary hA
-  exact Game.Indistinguishable.negligible_succProbability hind adversary (IsPPTOn.isPPT hA)
-
-/-- **Concrete-to-asymptotic binding recovery (`WithinDLTime`)**: concrete profile-indexed
-`WithinDLTime` discrete-logarithm hardness directly implies asymptotic `CommitmentScheme.Binding`
-of `F.pedersenScheme` under `F.pedersenKeyDistProb setup`. -/
-theorem pedersenScheme_binding_of_discreteLogWithin
-    {setup : ℕ → PMF F.Desc} {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hDL : Game.SuccWithin (F.discreteLogGame setup) F.WithinDLTime ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    F.pedersenScheme.Binding (F.pedersenKeyDistProb setup) := by
-  obtain ⟨c₁, d₁, c₂, d₂, hconc⟩ :=
-    F.succWithin_pedersenBindingGame_pedersenKeyDistProb_of_discreteLogWithin hDL
-  intro adversary hA
-  obtain ⟨t₀, ht₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA
-  obtain ⟨c, d, hle⟩ := ht₀.exists_le
-  let T : ℕ → ℕ := fun L => c * (L + 1) ^ d
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
-  have hnegl : Negligible fun n =>
-      ε n (pedersenToDLTimeProfile c₁ d₁ c₂ d₂ T) + 1 / 2 ^ n :=
-    (hneg _ (polynomiallyBounded_pedersenToDLTimeProfile c₁ d₁ c₂ d₂ hT)).add
-      (by simpa using negligible_const_div_two_pow 1)
-  exact negligible_of_le hnegl fun n =>
-    hconc n T adversary (hcomp.mono fun input => hle input)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
