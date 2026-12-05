@@ -189,8 +189,8 @@ private theorem div_mem_Ioo (h : |Δω| < K) : -1 < Δω / K ∧ Δω / K < 1 :=
 private theorem sin_arcsin_div (h : |Δω| ≤ K) : sin (arcsin (Δω / K)) = Δω / K :=
   sin_arcsin (div_mem_Icc hK h).1 (div_mem_Icc hK h).2
 
-/-- `√(K² - Δω²) = K cos (arcsin (Δω / K))`, the slope of the field at the stable
-equilibrium. -/
+/-- `√(K² - Δω²) = K cos (arcsin (Δω / K))`, the magnitude of the field's slope at
+`a = arcsin (Δω / K)`. -/
 private theorem mul_cos_arcsin : K * cos (arcsin (Δω / K)) = √(K ^ 2 - Δω ^ 2) := by
   rw [cos_arcsin]
   calc K * √(1 - (Δω / K) ^ 2) = √(K ^ 2) * √(1 - (Δω / K) ^ 2) := by rw [Real.sqrt_sq hK.le]
@@ -232,7 +232,7 @@ private theorem field_pi_sub_arcsin (h : |Δω| ≤ K) (k : ℤ) :
     field K Δω (π - arcsin (Δω / K) + k * (2 * π)) = 0 :=
   (field_eq_zero_iff hK h _).2 ⟨k, Or.inr rfl⟩
 
-/-- Below the stable equilibrium `a`, down to the unstable `-π - a`, the field is positive. -/
+/-- The field is positive between `-π - a` and `a`, where `a = arcsin (Δω / K)`. -/
 private theorem field_pos (h : |Δω| ≤ K) {y : ℝ}
     (hy : y ∈ Ioo (-π - arcsin (Δω / K)) (arcsin (Δω / K))) : 0 < field K Δω y := by
   have ha1 := neg_pi_div_two_le_arcsin (Δω / K)
@@ -247,7 +247,7 @@ private theorem field_pos (h : |Δω| ≤ K) {y : ℝ}
         mul_pos (by linarith) (mul_pos_of_neg_of_neg hA hB)
     _ = _ := by ring
 
-/-- Above the stable equilibrium `a`, up to the unstable `π - a`, the field is negative. -/
+/-- The field is negative between `a` and `π - a`, where `a = arcsin (Δω / K)`. -/
 private theorem field_neg_of_mem (h : |Δω| ≤ K) {y : ℝ}
     (hy : y ∈ Ioo (arcsin (Δω / K)) (π - arcsin (Δω / K))) : field K Δω y < 0 := by
   have ha1 := neg_pi_div_two_le_arcsin (Δω / K)
@@ -469,7 +469,8 @@ theorem isLyapunovStableAt (h : |Δω| < K) (k : ℤ) :
   (isExponentiallyStableAt h k).isLyapunovStableAt
 
 /-- The unstable equilibria for `-K < Δω ≤ K`: solutions starting just above `π - a + 2πk`
-converge to the next stable equilibrium `a + 2π(k + 1)`, at distance `π + 2a > 0`. -/
+converge to the next equilibrium `a + 2π(k + 1)`, which is `π + 2a > 0` above
+`π - a + 2πk`. -/
 private theorem not_isLyapunovStableAt_of_neg_lt (h : |Δω| ≤ K) (hΔ : -K < Δω) (k : ℤ) :
     ¬ IsLyapunovStableAt (field K Δω) (π - arcsin (Δω / K) + k * (2 * π)) := by
   set a := arcsin (Δω / K)
@@ -501,8 +502,8 @@ private theorem not_isLyapunovStableAt_of_neg_lt (h : |Δω| ≤ K) (hΔ : -K < 
   exact absurd (H φ (hφ.isIntegralCurveOn _) h0 t ht0) (not_lt.2 ht.le)
 
 /-- **The unstable equilibria** `π - a + 2πk` are not Lyapunov stable, for `|Δω| ≤ K`. For
-`Δω > -K`, solutions starting just above one converge to the next stable equilibrium
-`a + 2π(k + 1)`; `Δω = -K` is the mirror image of `Δω = K`. -/
+`Δω > -K`, solutions starting just above one converge to the next equilibrium
+`a + 2π(k + 1)`. Reflection gives the case `Δω = -K` from `Δω = K`. -/
 theorem not_isLyapunovStableAt (h : |Δω| ≤ K) (k : ℤ) :
     ¬ IsLyapunovStableAt (field K Δω) (π - arcsin (Δω / K) + k * (2 * π)) := by
   rcases (abs_le.1 h).1.lt_or_eq with hΔ | hΔ
