@@ -2828,6 +2828,7 @@ public import CslibFrontier.Crypto.Protocols.UOV.Games
 public import CslibFrontier.Computability.Complexity.Fagin.SAT
 public import CslibFrontier.Computability.Complexity.Problems.SharpTwoSAT
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.CircuitRank
+public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll.Concrete
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
 public import CslibFrontier.Logics.Propositional.CSP.Boolean.FiniteSignature
 public import CslibFrontier.Computability.WordRAM.Turing.ListOutput
@@ -4879,6 +4880,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Sublinear
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Machine
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
+public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS.Concrete
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Probability.Reasonable
