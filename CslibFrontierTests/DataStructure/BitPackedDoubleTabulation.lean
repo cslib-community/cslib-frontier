@@ -27,6 +27,7 @@ Exercises the Milestone 2 high-probability dictionary foundation modules:
    - Concrete `writePackedProg` → `readPackedProg` round-trip and `ValidHistory` / `memoryCost`
      verification.
 3. **`Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation`**:
+   - Equality with the former sixteen-word hash parameter layout for every input.
    - Concrete witnesses of `HashEnv` and `EvalGenPre` (including at `s.frontier = 0`, verifying
      that `EvalGenPre` imposes no frontier side condition for `SubroutineCode` callers).
    - End-to-end instantiation of `realizesBounded_evalGen`, `evalProg_spec`,
@@ -177,6 +178,29 @@ theorem bitPackedArrayProg_roundTrip :
   decide
 
 /-! ## 3. `BitPackedDoubleTabulation`: unified non-vacuous witness across all endpoints -/
+
+-- The structure encoder must preserve all sixteen words of the former slot map.
+example (w w₀ R c_tab d b_char M_out : ℕ) :
+    mkHashParams w w₀ R c_tab d b_char M_out = (fun i : Fin 16 =>
+      match i.val with
+      | 0 => w
+      | 1 => w₀ - R
+      | 2 => (w₀ - 1) / 2
+      | 3 => 2 * ((w₀ - 1) / 2)
+      | 4 => 2 ^ (w₀ - 1) - 1
+      | 5 => 2 ^ ((w₀ - 1) / 2) - 1
+      | 6 => 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1
+      | 7 => 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1
+      | 8 => b_char
+      | 9 => 2 ^ b_char - 1
+      | 10 => 2 ^ b_char
+      | 11 => M_out
+      | 12 => offBot w c_tab d b_char
+      | 13 => c_tab + 1
+      | 14 => c_tab
+      | _ => d) := by
+  funext i
+  fin_cases i <;> rfl
 
 /-- Unified parameter tuple `(w = 64, U = 16, w₀ = 4, R = 4, c_tab = 1, q = 2, d = 8,
 b_char = 25, M_out = 4, k = 2, s_max = 2, base = 8)` satisfying `HashEnv` and `EvalGenPre`

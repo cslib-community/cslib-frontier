@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Samuel Schlesinger
 -/
 
 module
@@ -32,28 +32,23 @@ All definitions and theorems in this module are **original** Word-RAM layout and
 adaptations, motivated by [Bender, Farach-Colton, J. Kuszmaul, and W. Kuszmaul, SOSA 2024,
 Sections 3–5][BenderFarachColtonKuszmaulKuszmaul2024] and [Thorup, FOCS 2013][Thorup2013].
 
-Specifically, this module defines:
-1. `w`-bit word-fit bounds on all 13 packed-array table entry counts, all 7 layout entry
-   bit-widths, and `Nat.log 2 N < w` for the per-epoch metadata budget `epochMetaWordsWhp`, via
-   `largeEpoch_param_bounds` (reusing `SuccinctWhp.sixteen_mul_numBuckets_le_n_max`,
-   `SuccinctWhp.totalBTreeNodesWhp_le_n_max`, `SuccinctBucket.globalPtrBits_le_of_lt_pow`, and
-   `ResizableSuccinctWhp.pageSizeWhp_sq_le`).
-2. A compact 9-word `word_enc_structure`-encoded `FeistelHashLayout` record together with
-   frontier-bounded (`RealizesBounded .exact`, `¬ReadsWidth`) `Memory.Prog` evaluators:
-   - `evalSaltedBoundedProg` directly reuses `BitPackedDoubleTabulation.evalGenProg` and its
-     frontier-bounded certificate `BitPackedDoubleTabulation.realizesBounded_evalGen` (executing
-     both Stage-1 odd-multiplier universe reduction and Stage-2 salted bit-packed double tabulation)
-     by materializing `BitPackedDoubleTabulation.HashParams` on the fly at `0` memory cost from
-     the 9-word `FeistelHashLayout` (distinct from the fixed-memory unbounded `Realizes .exact`
-     `SuccinctWhp.feistelSplitRtProg` over a precomputed 38-word `SuccinctWhp.HashRt`), with
-     unconditional exact memory cost `1 + 2 * L.dTab * (L.cTab + 2)`
-     (`memoryCost_evalSaltedBoundedProg`) and a minimal read-only `Memory.FramedTriple`
-     specification (`evalSaltedBoundedProg_framedTriple`, requiring no machine word-fit or
-     `Fits L.w s.frontier` assumptions).
-   - `feistelSplitBoundedProg` and `feistelReconBoundedProg` compose `evalSaltedBoundedProg` with
-     one-round Feistel masking and XOR (targeting `BitPackedDoubleTabulation.evalSaltedZero`, shared
-     with `SuccinctWhp.bktHash`), each with minimal read-only `Memory.FramedTriple` cost bound
-     `≤ 1 + 2 * L.dTab * (L.cTab + 2)`.
+This module defines the compact nine-word `FeistelHashLayout` record and frontier-bounded
+(`RealizesBounded .exact`, `¬ReadsWidth`) `Memory.Prog` evaluators.
+
+- `evalSaltedBoundedProg` directly reuses `BitPackedDoubleTabulation.evalGenProg` and its
+  frontier-bounded certificate `BitPackedDoubleTabulation.realizesBounded_evalGen` (executing
+  both Stage-1 odd-multiplier universe reduction and Stage-2 salted bit-packed double tabulation)
+  by materializing `BitPackedDoubleTabulation.HashParams` on the fly at `0` memory cost from
+  the 9-word `FeistelHashLayout` (distinct from the fixed-memory unbounded `Realizes .exact`
+  `SuccinctWhp.feistelSplitRtProg` over a precomputed 38-word `SuccinctWhp.HashRt`), with
+  unconditional exact memory cost `1 + 2 * L.dTab * (L.cTab + 2)`
+  (`memoryCost_evalSaltedBoundedProg`) and a minimal read-only `Memory.FramedTriple`
+  specification (`evalSaltedBoundedProg_framedTriple`, requiring no machine word-fit or
+  `Fits L.w s.frontier` assumptions).
+- `feistelSplitBoundedProg` and `feistelReconBoundedProg` compose `evalSaltedBoundedProg` with
+  one-round Feistel masking and XOR (targeting `BitPackedDoubleTabulation.evalSaltedZero`, shared
+  with `SuccinctWhp.bktHash`), each with minimal read-only `Memory.FramedTriple` cost bound
+  `≤ 1 + 2 * L.dTab * (L.cTab + 2)`.
 
 ## Main definitions
 
@@ -66,9 +61,6 @@ Specifically, this module defines:
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.largeEpoch_param_bounds`: `w`-bit
-  word-fit bounds across all 13 packed-array table entry counts, all 7 layout entry bit-widths, and
-  `Nat.log 2 N < w` for the large-epoch metadata layout.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.memoryCost_evalSaltedBoundedProg`,
   `realizesBounded_evalSaltedBounded`, `evalSaltedBoundedProg_framedTriple`,
   `realizesBounded_feistelSplit`, `feistelSplitBoundedProg_framedTriple`,
@@ -100,117 +92,7 @@ open Cslib.DataStructure.HashFamily.WordRAM
 
 /-! ## Section 1: Large-Epoch Metadata Word-Fit Bounds -/
 
-private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N)
-    (hN_1024 : 1024 ≤ N) :
-    64 ≤ slabSize N ∧
-    numBucketsWhp N * maxSlabsPerBktWhp N ≤ N ∧
-    8 * numBucketsWhp N * slabSize N ≤ N ∧
-    16 * maxTailWhp N ≤ N := by
-  have hslab := (slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1
-  have hK64 : 64 ≤ slabSize N := by
-    have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
-      ((le_bMinWhp c).trans (bMinWhp_le_log hth))
-    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
-      (by decide : 3 ≤ Nat.clog 2 8).trans <|
-        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
-          (Nat.log_le_clog 2 _))
-    have hL8 : 8 ≤ slabScale N :=
-      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
-    nlinarith
-  have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
-  have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=
-    Nat.le_div_iff_mul_le (by decide : 0 < 1024) |>.mpr <| by
-      have h1024 : 1024 ≤ slabScale N ^ 10 :=
-        (by decide : 1024 ≤ 2 ^ 10).trans (Nat.pow_le_pow_left (two_le_slabScale N) 10)
-      calc numBucketsWhp N * slabScale N ^ 2 * 1024
-          ≤ numBucketsWhp N * slabScale N ^ 2 * slabScale N ^ 10 := Nat.mul_le_mul_left _ h1024
-        _ = numBucketsWhp N * slabScale N ^ 12 := by ring
-        _ ≤ N := hM_L12
-  have hslabBkt : numBucketsWhp N * maxSlabsPerBktWhp N ≤ N := by
-    have h4 : 4 ≤ slabScale N ^ 2 :=
-      (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_left (two_le_slabScale N) 2)
-    calc numBucketsWhp N * maxSlabsPerBktWhp N
-        = numBucketsWhp N * (4 * slabScale N ^ 10) := rfl
-      _ ≤ numBucketsWhp N * (slabScale N ^ 2 * slabScale N ^ 10) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ h4)
-      _ = numBucketsWhp N * slabScale N ^ 12 := by ring
-      _ ≤ N := hM_L12
-  refine ⟨hK64, hslabBkt, ?_, ?_⟩
-  · rw [hslab, Nat.mul_assoc]
-    omega
-  · unfold maxTailWhp
-    rw [hslab]
-    omega
-
-/-- All 13 packed-array table entry counts, all 7 layout entry bit-widths, and `Nat.log 2 N < w`
-for the large-epoch metadata budget `epochMetaWordsWhp` fit strictly inside `w`-bit words
-(`≤ N < 2 ^ w`) whenever `whpThreshold c ≤ N` and `Fits w N`. -/
-theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N) (hN : Fits w N) :
-    globalPtrBits N ≤ w ∧
-    Nat.log 2 N < w ∧
-    bCharWhp N < w ∧
-    bWhp N < w ∧
-    fpBitsWhp N < w ∧
-    nodeMetaBitsWhp N < w ∧
-    keysWordBitsWhp N < w ∧
-    valsWordBitsWhp N < w ∧
-    BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp N) ≤ N ∧
-    BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp N) ≤ N ∧
-    16 * numBucketsWhp N ≤ N ∧
-    numBucketsWhp N * maxSlabsPerBktWhp N ≤ N ∧
-    8 * numBucketsWhp N * slabSize N ≤ N ∧
-    4 * (N / slabSize N + 4) ≤ N ∧
-    16 * maxTailWhp N ≤ N ∧
-    totalBTreeNodesWhp N ≤ N ∧
-    maxTrieNodesWhp c N * 2 ^ bCharWhp N ≤ N ∧
-    6 * maxTrieNodesWhp c N ≤ N ∧
-    6 * qEpochWhp N + 6 ≤ N ∧
-    4 * (N / pageSizeWhp N + 4) ≤ N ∧
-    16 * pageSizeWhp N ≤ N := by
-  have hN_pos : 0 < N := (whpThreshold_pos c).trans_le hth
-  have hptr_pos : 0 < globalPtrBits N := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hptr_w : globalPtrBits N ≤ w := globalPtrBits_le_of_lt_pow le_rfl hN
-  have hlog_w : Nat.log 2 N < w := Nat.log_lt_of_lt_pow hN_pos.ne' hN
-  have hlog_ell := log_ge_mul_ell hth
-  have hell := Dynamic.one_le_logLogFactor N
-  have hkl_log := keysWordBitsWhp_lt_log hth
-  have hvl_log := valsWordBitsWhp_lt_log hth
-  obtain ⟨htb1, htb2, _, htc, htm, htl⟩ := sublinear_table_bits_le hth
-  have hN_1024 : 1024 ≤ N := (by decide : 1024 ≤ 2 ^ 10).trans <|
-    (Nat.pow_le_pow_right (by decide) (by omega : 10 ≤ Nat.log 2 N)).trans
-      (Nat.pow_log_le_self 2 hN_pos.ne')
-  obtain ⟨hK64, hslabBkt, h8MK, h16tail⟩ := largeEpoch_bucket_bounds hth hN_1024
-  have h16pg_le : 16 * pageSizeWhp N ≤ N := by
-    nlinarith [pageSizeWhp_sq_le hth, le_max_left 32 (Nat.clog 2 (N + 2))]
-  have hdiv4 : ∀ k, 32 ≤ k → 4 * (N / k + 4) ≤ N := fun k hk => by
-    have := Nat.div_le_div_left (a := N) hk (by decide : 0 < 32)
-    have := Nat.div_mul_le_self N 32
-    omega
-  have hbc_pos : 0 < bCharWhp N := by
-    unfold bCharWhp
-    omega
-  have hbw_pos : 0 < bWhp N := by
-    unfold bWhp
-    omega
-  refine ⟨hptr_w, hlog_w, ?_, ?_, ?_, ?_, by omega, by omega,
-    (Nat.le_mul_of_pos_right _ hbc_pos).trans htb1,
-    (Nat.le_mul_of_pos_right _ hbw_pos).trans htb2,
-    sixteen_mul_numBuckets_le_n_max hth, hslabBkt, h8MK, hdiv4 _ (by omega), h16tail,
-    totalBTreeNodesWhp_le_n_max hth,
-    (Nat.le_mul_of_pos_right _ hptr_pos).trans htc,
-    (Nat.le_mul_of_pos_right _ hptr_pos).trans htm,
-    (Nat.le_mul_of_pos_right _ hptr_pos).trans htl,
-    hdiv4 _ (le_max_left 32 _), h16pg_le⟩
-  · unfold bCharWhp
-    omega
-  · unfold bWhp
-    omega
-  · unfold fpBitsWhp
-    omega
-  · unfold nodeMetaBitsWhp
-    omega
-
-/-! ## Section 2: `FeistelHashLayout` and Frontier-Bounded Hash / Feistel Evaluators -/
+/-! ## `FeistelHashLayout` and Frontier-Bounded Hash / Feistel Evaluators -/
 
 /-- Compact 9-word runtime layout of a `BitPackedDoubleTabulation` + one-round Feistel hash table
 stored in memory starting at `hashBase`. -/

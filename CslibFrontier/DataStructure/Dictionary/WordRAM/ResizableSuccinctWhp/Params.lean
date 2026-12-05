@@ -24,9 +24,10 @@ dictionary tracked by `#3167` and `#5356`. All definitions and theorems in this 
 2024][BenderFarachColtonKuszmaulKuszmaul2024].
 
 The definitions `maxSlabsPerBktWhp`, `maxTailWhp`, `pageSizeWhp`, and `epochMetaWordsWhp` are
-arithmetic budget parameters; this module proves only their `O(N log log N / w + 1)` space bounds,
-while layout adequacy for a concrete dual-epoch Word-RAM structure is to be proved by the
-Milestone 6c consumer tracked in `#5356`. The slab and tail budget parameters parallel
+arithmetic budget parameters. This module proves their `O(N log log N / w + 1)` space bounds
+and the word-fit bounds for the large-epoch layout. Layout adequacy for a concrete
+dual-epoch Word-RAM structure remains part of Milestone 6c in `#5356`. The slab and tail budget
+parameters parallel
 `SuccinctBucket.dirSlabsPerBucket`, `SuccinctBucket.maxFullSlabs`, and
 `SuccinctBucket.maxTailItems`, which are not drop-in reuses because they scale with
 `FeistelQuotient.numBuckets` rather than `SuccinctWhp.numBucketsWhp`.
@@ -45,6 +46,8 @@ Milestone 6c consumer tracked in `#5356`. The slab and tail budget parameters pa
 ## Main results
 
 * `pageSizeWhp_sq_le`: `pageSizeWhp N ^ 2 ≤ N` whenever `whpThreshold c ≤ N`.
+* `largeEpoch_param_bounds`: bounds on the 13 table counts and seven layout widths
+  and on `Nat.log 2 N` in the large regime.
 * `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on the `epochMetaWordsWhp c w N` budget
   across all `N : ℕ` and `w : ℕ`.
 * `epochMetaWordsWhp_le_of_le_four_mul`: whenever `N ≤ 4 * n_t`, the metadata word budget of epoch
@@ -129,6 +132,116 @@ theorem pageSizeWhp_sq_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
       ring_nf
     _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ N := two_pow_three_mul_bCharWhp_le hth
+
+private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N)
+    (hN_1024 : 1024 ≤ N) :
+    64 ≤ slabSize N ∧
+    numBucketsWhp N * maxSlabsPerBktWhp N ≤ N ∧
+    8 * numBucketsWhp N * slabSize N ≤ N ∧
+    16 * maxTailWhp N ≤ N := by
+  have hslab := (slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1
+  have hK64 : 64 ≤ slabSize N := by
+    have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
+      ((le_bMinWhp c).trans (bMinWhp_le_log hth))
+    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
+      (by decide : 3 ≤ Nat.clog 2 8).trans <|
+        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
+          (Nat.log_le_clog 2 _))
+    have hL8 : 8 ≤ slabScale N :=
+      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
+    nlinarith
+  have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
+  have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=
+    Nat.le_div_iff_mul_le (by decide : 0 < 1024) |>.mpr <| by
+      have h1024 : 1024 ≤ slabScale N ^ 10 :=
+        (by decide : 1024 ≤ 2 ^ 10).trans (Nat.pow_le_pow_left (two_le_slabScale N) 10)
+      calc numBucketsWhp N * slabScale N ^ 2 * 1024
+          ≤ numBucketsWhp N * slabScale N ^ 2 * slabScale N ^ 10 := Nat.mul_le_mul_left _ h1024
+        _ = numBucketsWhp N * slabScale N ^ 12 := by ring
+        _ ≤ N := hM_L12
+  have hslabBkt : numBucketsWhp N * maxSlabsPerBktWhp N ≤ N := by
+    have h4 : 4 ≤ slabScale N ^ 2 :=
+      (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_left (two_le_slabScale N) 2)
+    calc numBucketsWhp N * maxSlabsPerBktWhp N
+        = numBucketsWhp N * (4 * slabScale N ^ 10) := rfl
+      _ ≤ numBucketsWhp N * (slabScale N ^ 2 * slabScale N ^ 10) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ h4)
+      _ = numBucketsWhp N * slabScale N ^ 12 := by ring
+      _ ≤ N := hM_L12
+  refine ⟨hK64, hslabBkt, ?_, ?_⟩
+  · rw [hslab, Nat.mul_assoc]
+    omega
+  · unfold maxTailWhp
+    rw [hslab]
+    omega
+
+/-- Large-epoch bounds for the packed table counts, layout widths, and `Nat.log 2 N`
+when the capacity `N` meets the threshold and fits in one `w`-bit word. -/
+theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
+    (hN : Cslib.WordRAM.Fits w N) :
+    globalPtrBits N ≤ w ∧
+    Nat.log 2 N < w ∧
+    bCharWhp N < w ∧
+    bWhp N < w ∧
+    fpBitsWhp N < w ∧
+    nodeMetaBitsWhp N < w ∧
+    keysWordBitsWhp N < w ∧
+    valsWordBitsWhp N < w ∧
+    BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp N) ≤ N ∧
+    BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp N) ≤ N ∧
+    16 * numBucketsWhp N ≤ N ∧
+    numBucketsWhp N * maxSlabsPerBktWhp N ≤ N ∧
+    8 * numBucketsWhp N * slabSize N ≤ N ∧
+    4 * (N / slabSize N + 4) ≤ N ∧
+    16 * maxTailWhp N ≤ N ∧
+    totalBTreeNodesWhp N ≤ N ∧
+    maxTrieNodesWhp c N * 2 ^ bCharWhp N ≤ N ∧
+    6 * maxTrieNodesWhp c N ≤ N ∧
+    6 * qEpochWhp N + 6 ≤ N ∧
+    4 * (N / pageSizeWhp N + 4) ≤ N ∧
+    16 * pageSizeWhp N ≤ N := by
+  have hN_pos : 0 < N := (whpThreshold_pos c).trans_le hth
+  have hptr_pos : 0 < globalPtrBits N := Nat.clog_pos Nat.one_lt_two (by omega)
+  have hptr_w : globalPtrBits N ≤ w := globalPtrBits_le_of_lt_pow le_rfl hN
+  have hlog_w : Nat.log 2 N < w := Nat.log_lt_of_lt_pow hN_pos.ne' hN
+  have hlog_ell := log_ge_mul_ell hth
+  have hell := Dynamic.one_le_logLogFactor N
+  have hkl_log := keysWordBitsWhp_lt_log hth
+  have hvl_log := valsWordBitsWhp_lt_log hth
+  obtain ⟨htb1, htb2, _, htc, htm, htl⟩ := sublinear_table_bits_le hth
+  have hN_1024 : 1024 ≤ N := (by decide : 1024 ≤ 2 ^ 10).trans <|
+    (Nat.pow_le_pow_right (by decide) (by omega : 10 ≤ Nat.log 2 N)).trans
+      (Nat.pow_log_le_self 2 hN_pos.ne')
+  obtain ⟨hK64, hslabBkt, h8MK, h16tail⟩ := largeEpoch_bucket_bounds hth hN_1024
+  have h16pg_le : 16 * pageSizeWhp N ≤ N := by
+    nlinarith [pageSizeWhp_sq_le hth, le_max_left 32 (Nat.clog 2 (N + 2))]
+  have hdiv4 : ∀ k, 32 ≤ k → 4 * (N / k + 4) ≤ N := fun k hk => by
+    have := Nat.div_le_div_left (a := N) hk (by decide : 0 < 32)
+    have := Nat.div_mul_le_self N 32
+    omega
+  have hbc_pos : 0 < bCharWhp N := by
+    unfold bCharWhp
+    omega
+  have hbw_pos : 0 < bWhp N := by
+    unfold bWhp
+    omega
+  refine ⟨hptr_w, hlog_w, ?_, ?_, ?_, ?_, by omega, by omega,
+    (Nat.le_mul_of_pos_right _ hbc_pos).trans htb1,
+    (Nat.le_mul_of_pos_right _ hbw_pos).trans htb2,
+    sixteen_mul_numBuckets_le_n_max hth, hslabBkt, h8MK, hdiv4 _ (by omega), h16tail,
+    totalBTreeNodesWhp_le_n_max hth,
+    (Nat.le_mul_of_pos_right _ hptr_pos).trans htc,
+    (Nat.le_mul_of_pos_right _ hptr_pos).trans htm,
+    (Nat.le_mul_of_pos_right _ hptr_pos).trans htl,
+    hdiv4 _ (le_max_left 32 _), h16pg_le⟩
+  · unfold bCharWhp
+    omega
+  · unfold bWhp
+    omega
+  · unfold fpBitsWhp
+    omega
+  · unfold nodeMetaBitsWhp
+    omega
 
 /-- Per-epoch metadata word-budget expression `M(N)` for capacity `N` (`0` in the small regime
 `N < whpThreshold c`). In the large regime (`whpThreshold c ≤ N`), sums the planned Milestone 6c

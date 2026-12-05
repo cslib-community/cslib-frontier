@@ -1225,6 +1225,39 @@ theorem stage1RedPre_mk {w w₀ R cTab dTab bChar mOut base uVal : ℕ} {s : Mem
     pure (((uVal &&& one_v) +
       ((((uVal >>> one_v) + hm) &&& hpMaskM hp) <<< one_v)) >>> hpShiftR hp)
 
+/-- Stage-one reduction leaves the memory state unchanged. -/
+theorem clientState_stage1RedGenProg (p : HashParams × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (stage1RedGenProg p) = s := by
+  rcases p with ⟨hp, base, uVal⟩
+  rfl
+
+/-- Stage-one reduction reads exactly one word. -/
+theorem memoryCost_stage1RedGenProg (p : HashParams × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (stage1RedGenProg p) s = 1 := by
+  rcases p with ⟨hp, base, uVal⟩
+  rfl
+
+/-- With canonical parameters and the encoded multiplier at `base`, stage one returns
+the reduced key. -/
+theorem clientResult_stage1RedGenProg {U w w₀ R c_tab d b_char M_out base : ℕ}
+    {α : Fin (2 ^ (w₀ - 1))} {s : Memory.State} (hw₀ : 0 < w₀)
+    (hα : s.mem base = α.val) (u : Fin U) :
+    (Memory.spec 0).clientResult s
+      (stage1RedGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (base, u.val))) =
+      (multiplyShiftReduced U w₀ R α u).val := by
+  simp only [stage1RedGenProg, pure_bind, hpMaskM_mk, hpMaskHalf_mk, hpHalfM_mk, hpMaskRem_mk,
+    hpMaskTop_mk, hpTwoHalfM_mk, hpShiftR_mk]
+  exact (congrArg (oddMulModWord w₀ · u.val >>> (w₀ - R)) hα).trans
+    (oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ α u)
+
+private theorem validHistory_stage1RedGenProg {w : ℕ} {p : HashParams × (ℕ × ℕ)}
+    {s : Memory.State} (hb : p.2.1 < s.frontier) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (stage1RedGenProg p)) := by
+  rcases p with ⟨hp, base, uVal⟩
+  simp only [stage1RedGenProg, pure_bind]
+  rw [validHistory_bind']
+  exact ⟨⟨hb, trivial⟩, trivial⟩
+
 /-- Frontier-bounded exact Word-RAM realization of the stage-one key reduction. -/
 theorem realizesBounded_stage1RedGen :
     RealizesBounded .exact stage1RedGenProg
@@ -1252,7 +1285,8 @@ theorem realizesBounded_stage1RedGen :
 
 /-- Parameter-free `Memory.Prog` hash evaluation (`p = (hp, ((base, s_val), u_val))`):
 computes `rKey = oddMulModWord w₀ (s.mem base) u_val >>> (w₀ - R)` and evaluates `(c_tab + 1, d)`
-bit-packed double tabulation in `O(c_tab * d)` deterministic steps. -/
+bit-packed double tabulation. Its exact memory-operation count is
+`1 + 2 * d * (c_tab + 2)` for these parameters. -/
 @[expose] def evalGenProg : HashParams × ((ℕ × ℕ) × ℕ) → Memory.Prog ℕ
   | (hp, ((base, s_val), u_val)) => do
     let rKey ← stage1RedGenProg (hp, (base, u_val))
@@ -1405,10 +1439,8 @@ private theorem iterate_outerStep_eq {base w w₀ R c_tab d b_char M_out s_max :
 theorem clientState_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (evalGenProg d) = s := by
   rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
-  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
-  simp only [pure_bind]
-  rw [StateTransitionSpec.clientState_bind,
-    show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
+  simp only [evalGenProg, outerLoopGenProg, pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_stage1RedGenProg,
     StateTransitionSpec.clientState_bind,
     clientState_iterate_eq_of outerStepGenProg _
       (fun _ t => clientState_outerStepGenProg _ t) _ _ s]
@@ -1427,33 +1459,23 @@ theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
     (Memory.spec 0).clientState s
       (evalProg w w₀ R c_tab d b_char M_out ((base, salt.val), u.val)) = s := by
   refine ⟨?_, clientState_evalGenProg _ s⟩
-  have hrkey : oddMulModWord w₀ (s.mem base) u.val >>> (w₀ - R) =
-      (multiplyShiftReduced U w₀ R θ.1 u).val := by
-    rw [hrep.1]; exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ θ.1 u
   have hout := iterate_outerStep_eq hs_max hrep salt (multiplyShiftReduced U w₀ R θ.1 u) d 0
     (by omega)
   simp only [zero_add, val_finXorPrefix_zero] at hout
-  simp only [evalProg, evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
-  simp only [pure_bind, hpMaskM_mk, hpMaskHalf_mk, hpHalfM_mk, hpMaskRem_mk, hpMaskTop_mk,
-    hpTwoHalfM_mk, hpShiftR_mk, hpD_mk]
-  have hst : (Memory.spec 0).clientState s (Memory.read base) = s := rfl
-  have hres : (Memory.spec 0).clientResult s (Memory.read base) = s.mem base := rfl
-  rw [StateTransitionSpec.clientResult_bind, hst, hres,
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-  change ((Memory.spec 0).clientResult s (iterate outerStepGenProg
-    (mkHashParams w w₀ R c_tab d b_char M_out,
-      (base, (salt.val, oddMulModWord w₀ (s.mem base) u.val >>> (w₀ - R)))) d (0, 0))).2 = _
-  rw [hrkey, hout]; rfl
+  simp only [evalProg, evalGenProg, outerLoopGenProg, pure_bind, hpD_mk]
+  rw [StateTransitionSpec.clientResult_bind, clientState_stage1RedGenProg,
+    clientResult_stage1RedGenProg hw₀ hrep.1 u, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_pure]
+  rw [hout]
+  rfl
 
 /-- Exact `memoryCost` of `evalGenProg`: `1 + 2 * hpD d.1 * (hpCTab d.1 + 2)` for any `HashParams`
 and memory state `s`. -/
 theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     memoryCost (evalGenProg d) s = 1 + 2 * hpD d.1 * (hpCTab d.1 + 2) := by
   rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
-  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
-  simp only [pure_bind, memoryCost_bind', memoryCost_pure]
-  rw [show memoryCost (Memory.read base) s = 1 from rfl,
-    show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
+  simp only [evalGenProg, outerLoopGenProg, pure_bind, memoryCost_bind', memoryCost_pure]
+  rw [memoryCost_stage1RedGenProg, clientState_stage1RedGenProg,
     memoryCost_iterate_eq_of outerStepGenProg (2 * (hpCTab hp + 2)) _
       (fun a t => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 t)]
   ring
@@ -1498,11 +1520,10 @@ theorem validHistory_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (evalGenProg (hp, ((base, s_val), u_val)))) := by
   subst hhp
-  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
+  simp only [evalGenProg, outerLoopGenProg, pure_bind, hpD_mk]
   rw [validHistory_bind']
-  refine ⟨⟨show base < s.frontier by wram_omega, trivial⟩, ?_⟩
-  change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s _)
-  simp only [pure_bind, hpD_mk]
+  refine ⟨validHistory_stage1RedGenProg (show base < s.frontier by wram_omega), ?_⟩
+  rw [clientState_stage1RedGenProg]
   rw [validHistory_bind']
   refine ⟨?_, trivial⟩
   suffices ∀ rKey m j out, j + m ≤ d →

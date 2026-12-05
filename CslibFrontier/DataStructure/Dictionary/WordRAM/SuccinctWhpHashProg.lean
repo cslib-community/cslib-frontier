@@ -81,12 +81,11 @@ private theorem stage1RedGenProg_spec {U w w₀ R c_tab d b_char M_out hBase F :
     (Memory.spec 0).clientResult s prog = (multiplyShiftReduced U w₀ R θ.1 u).val ∧
     memoryCost prog s = 1 ∧
     ValidProg w F s prog := by
+  refine ⟨clientState_stage1RedGenProg .., clientResult_stage1RedGenProg hw₀ hrep.1 u,
+    memoryCost_stage1RedGenProg .., ?_⟩
   unfold stage1RedGenProg
-  simp only [pure_bind, hpMaskM_mk, hpMaskHalf_mk, hpHalfM_mk, hpMaskRem_mk, hpMaskTop_mk,
-    hpTwoHalfM_mk, hpShiftR_mk]
-  exact ⟨rfl, (congrArg (oddMulModWord w₀ · u.val >>> (w₀ - R)) hrep.1).trans
-    (oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ θ.1 u), rfl,
-    validProg_bind (validProg_read hh_lt) (validProg_pure _)⟩
+  simp only [pure_bind]
+  exact validProg_bind (validProg_read hh_lt) (validProg_pure _)
 
 private theorem evalGenProg_spec {U w w₀ R c_tab d b_char M_out s_max hBase F : ℕ}
     {θ : BitPackedDoubleTabulation.Seed w₀ c_tab d b_char M_out} {s : Memory.State}
