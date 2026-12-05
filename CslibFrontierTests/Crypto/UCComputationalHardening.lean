@@ -11,12 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Computational
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for computational UC execution hardening and profile cuts
@@ -30,18 +28,17 @@ Strict private `module` client (0 public declarations) exercising:
    `not_protocolCap_echoDoublingSim` and `not_execCut_echoDoublingSim` prove that no computable
    `ProtocolCap` (hence no `Profile.execCut`) admits `echoDoublingSim` against `echoIdeal`,
    because its `κ + 1` doubling loop reaches reply length `2 ^ (κ + 1) + 1`. By contrast, the
-   benign `constPingSim` satisfies `ExecCap`, upgrading via `Witness.withIdealExecCap` and
-   certifying that the output law of untruncated `exec echoIdeal constPingSim ∅ singlePingEnv` is
-   realized by one strict-PPT machine via `Witness.isPPT_ideal_exec`.
-2. **Non-degenerate relaying witness (`ExecCap.of_global` & `Witness.withIdealExecCap`):**
+   benign `constPingSim` satisfies `ExecCap`, targeting `Profile.execCut` and certifying that the
+   output law of untruncated `exec echoIdeal constPingSim ∅ singlePingEnv` is realized by one
+   strict-PPT machine via `Witness.isPPT_ideal_exec`.
+2. **Non-degenerate relaying witness (`Profile.execCut` & `ReplyCap.of_global`):**
    against globally reply-bounded `bitEchoProto` and non-constant environment `auxBitEnv` (which
    relays `z.headD false` through the adversary to party `0`, producing `[true] ↦ true` and
-   `[false] ↦ false`), distinct simulator `loggingBoolSim ≠ idBoolAdv` upgrades unconditionally
-   via `Witness.withIdealExecCap` + `ExecCap.of_global` and certifies `IsPPT encBool` via
-   `Witness.isPPT_ideal_exec`.
+   `[false] ↦ false`), distinct simulator `loggingBoolSim ≠ idBoolAdv` targets `Profile.execCut`
+   via `ReplyCap.of_global` and certifies `IsPPT encBool` via `Witness.isPPT_ideal_exec`.
 3. **Profile monotonicity, asymmetric transitivity, and dummy lifting:** exercises `Profile.all`,
-   `.andTester`, `.withAdversaryCap`, `.withExecCap`, `.execCut`, `EmulatesOn.mono` /
-   `Witness.mono`, and `EmulatesOn.of_dummy_witness` (invoking `Witness.of_dummy`).
+   `.andTester`, `.withAdversaryCap`, `.execCut`, `EmulatesOn.mono` / `Witness.mono`, and
+   `Witness.of_dummy`.
 -/
 
 set_option linter.privateModule false
@@ -464,29 +461,27 @@ private theorem constPingSim_execCap :
   change (true :: ([] : List Bool)).length ≤ 1
   simp only [List.length_cons, List.length_nil, le_refl]
 
-/-- Positive `ExecCap` upgrade + `Witness.isPPT_ideal_exec`: upgrading a witness for
-`constPingSim` with `Witness.withIdealExecCap` certifies that the output law of untruncated
+/-- Positive `Profile.execCut` + `Witness.isPPT_ideal_exec`: a witness for `constPingSim`
+targeting `Profile.execCut` certifies that the output law of untruncated
 `exec echoIdeal constPingSim ∅ singlePingEnv` is realized by one strict-PPT machine. -/
 example :
     IsPPT encBool (fun κ z => exec echoIdeal constPingSim ∅ singlePingEnv κ z) := by
   let p := (Profile.all echoNetPort).andTester (fun _ C Z => C = ∅ ∧ Z = singlePingEnv)
-  have hw0 : Witness echoPartyPort unitPort p (Profile.all echoNetPort) echoIdeal echoIdeal
+  have hw : Witness echoPartyPort unitPort p
+      (Profile.execCut echoPartyPort msgPort unitPort echoIdeal) echoIdeal echoIdeal
       constPingSim constPingSim :=
-    ⟨(Profile.eligible_all_iff echoNetPort unitPort constPingSim).mpr constPingSim_isPPT,
-     fun _ _ hz => (Profile.tests_all_iff echoNetPort echoPartyPort unitPort constPingSim _ _).mpr
-       hz.1,
+    ⟨(Profile.eligible_execCut_iff echoPartyPort msgPort unitPort echoIdeal constPingSim).mpr
+        constPingSim_isPPT,
+     fun C Z hz => by
+       obtain ⟨rfl, rfl⟩ := hz.2.2
+       exact (Profile.tests_execCut_iff echoPartyPort msgPort unitPort echoIdeal constPingSim ∅
+         singlePingEnv).mpr ⟨hz.1, constPingSim_execCap⟩,
      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
-  have hw1 : Witness echoPartyPort unitPort p
-      ((Profile.all echoNetPort).withExecCap echoPartyPort msgPort unitPort echoIdeal)
-      echoIdeal echoIdeal constPingSim constPingSim :=
-    hw0.withIdealExecCap fun C Z hz => by
-      obtain ⟨rfl, rfl⟩ := hz.2.2
-      exact constPingSim_execCap
-  exact hw1.isPPT_ideal_exec rfl (fun _ _ hT => hT.2.2)
+  exact hw.isPPT_ideal_exec rfl (fun hT => hT.2)
     (WordPort.computable_partyIndex msgPort) echoIdeal_isPPT
     ⟨singlePingEnv_isPPT, trivial, rfl, rfl⟩
 
-/-! ### 2. Non-degenerate relaying witness (`Witness.withIdealExecCap` & `ExecCap.of_global`) -/
+/-! ### 2. Non-degenerate relaying witness (`Profile.execCut` & `ReplyCap.of_global`) -/
 
 /-- Globally reply-bounded protocol echoing one bit per party input. -/
 private def bitEchoProto : Protocol 2 Bool Bool Unit Unit := fun _ _ =>
@@ -673,7 +668,7 @@ private theorem auxBitEnv_isPPT : auxBitEnv.IsPPT bitPartyPort boolPort := by
     exact (Functor.map_map (f := WordOracleComp (Unit ⊕ Unit)) _ _ _).trans
       (map_eq_bind_pure_comp (m := WordOracleComp (Unit ⊕ Unit)) _ _))
 
-/-- Non-degenerate global-cap upgrade (`Witness.withIdealExecCap` + `ExecCap.of_global` +
+/-- Non-degenerate global-cap witness (`Profile.execCut` + `ReplyCap.of_global` +
 `Witness.isPPT_ideal_exec`): distinct `loggingBoolSim ≠ idBoolAdv` reproduces the non-constant
 output `z.headD false` on `auxBitEnv` across all `C` and certifies `IsPPT encBool`. -/
 example :
@@ -708,11 +703,19 @@ example :
       Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, StateT.run,
       map_pure, Option.getD_some, Machine.closeProgram_pure]
   let p := (Profile.all bitNetPort).andTester (fun _ _ Z => Z = auxBitEnv)
-  have hw0 : Witness bitPartyPort boolPort p (Profile.all bitNetPort) bitEchoProto bitEchoProto
+  have hw : Witness bitPartyPort boolPort p
+      (Profile.execCut bitPartyPort unitPort boolPort bitEchoProto) bitEchoProto bitEchoProto
       idBoolAdv loggingBoolSim :=
-    ⟨(Profile.eligible_all_iff bitNetPort boolPort loggingBoolSim).mpr loggingBoolSim_isPPT,
-     fun _ _ hz => (Profile.tests_all_iff bitNetPort bitPartyPort boolPort loggingBoolSim _ _).mpr
-       hz.1,
+    ⟨(Profile.eligible_execCut_iff bitPartyPort unitPort boolPort bitEchoProto loggingBoolSim).mpr
+        loggingBoolSim_isPPT,
+     fun C Z hz =>
+       (Profile.tests_execCut_iff bitPartyPort unitPort boolPort bitEchoProto loggingBoolSim
+         C Z).mpr
+         ⟨hz.1,
+          ⟨ReplyCap.of_global Z C
+             (loggingBoolSim_isReplyBounded.liftRight (iL := WordInterface.net bitPartyPort)),
+           ReplyCap.of_global (absorbAdversary C loggingBoolSim Z) C
+             bitEchoProto_isReplyBounded.routeCorrupt⟩⟩,
      fun C Z hz => by
        obtain rfl := hz.2.2
        exact Close.of_eval_eq fun κ z => by
@@ -720,15 +723,10 @@ example :
            exec_eq_exec_dummy bitEchoProto loggingBoolSim]
          exact congrArg (fun E => (exec bitEchoProto (dummyAdversary 2 _ _) C E κ z).eval)
            (funext fun κ' => funext fun z' => (habs_id C κ' z').trans (habs_log C κ' z').symm)⟩
-  have hw1 : Witness bitPartyPort boolPort p
-      ((Profile.all bitNetPort).withExecCap bitPartyPort unitPort boolPort bitEchoProto)
-      bitEchoProto bitEchoProto idBoolAdv loggingBoolSim :=
-    hw0.withIdealExecCap fun C Z _ =>
-      ExecCap.of_global bitEchoProto_isReplyBounded loggingBoolSim_isReplyBounded C Z
   exact ⟨loggingBoolSim_ne_idBoolAdv,
     by rw [heval_log]; simp [ProbComp.eval_pure],
     by rw [heval_log]; simp [ProbComp.eval_pure],
-    hw1.isPPT_ideal_exec rfl (fun _ _ hT => hT.2.2) (WordPort.computable_partyIndex boolPort)
+    hw.isPPT_ideal_exec rfl (fun hT => hT.2) (WordPort.computable_partyIndex boolPort)
       bitEchoProto_isPPT ⟨auxBitEnv_isPPT, trivial, rfl⟩⟩
 
 /-! ### 3. Profile monotonicity (`EmulatesOn.mono`) and dummy lifting -/
@@ -763,7 +761,7 @@ example :
     (fun _ S _ _ C Z _ ht => (Profile.tests_all_iff echoNetPort echoPartyPort unitPort S C Z).mpr
       ht.1)).trans h2
 
-/-- `EmulatesOn.of_dummy_witness` lifts the dummy witness for `echoIdeal` across `constPingSim`. -/
+/-- `Witness.of_dummy` lifts the dummy witness for `echoIdeal` across `constPingSim`. -/
 example :
     let p : Profile 2 (List Bool) (List Bool) (List Bool) (List Bool) Unit Unit :=
       { network := echoNetPort, adversary := fun A => A = constPingSim,
@@ -779,19 +777,18 @@ example :
         (Adversary.isPPT_dummyAdversary 2 echoNetPort),
      fun _ _ hz => (Profile.tests_all_iff echoNetPort echoPartyPort echoNetPort _ _ _).mpr hz.1,
      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
-  exact EmulatesOn.of_dummy_witness hDum
-    (fun A hA => by
-      obtain ⟨_, rfl⟩ := hA
-      exact (Profile.eligible_all_iff echoNetPort unitPort _).mpr
-        (constPingSim_isPPT.comp_of_replyBounded_subsingleton
-          (Adversary.isPPT_dummyAdversary 2 echoNetPort)
-          (Machine.isReplyBounded_id (WordInterface.net echoNetPort))
-          (fun _ _ => inferInstanceAs (Subsingleton PUnit))))
-    (fun A hA C Z hz => by
-      obtain ⟨_, rfl⟩ := hA
-      refine ⟨hz.1.absorbAdversary constPingSim_isPPT
+  intro A hA
+  obtain ⟨_, rfl⟩ := hA
+  exact ⟨_, hDum.of_dummy
+    ((Profile.eligible_all_iff echoNetPort unitPort _).mpr
+      (constPingSim_isPPT.comp_of_replyBounded_subsingleton
+        (Adversary.isPPT_dummyAdversary 2 echoNetPort)
+        (Machine.isReplyBounded_id (WordInterface.net echoNetPort))
+        (fun _ _ => inferInstanceAs (Subsingleton PUnit))))
+    (fun C Z hz =>
+      ⟨hz.1.absorbAdversary constPingSim_isPPT
         ⟨fun _ => (unitPort.reply ()).length, PolyBounded.const _, fun _ _ _ _ _ => le_rfl⟩ C,
-        trivial, trivial⟩)
-    (fun _ _ _ _ hz _ => (Profile.tests_all_iff echoNetPort echoPartyPort unitPort _ _ _).mpr hz.1)
+       trivial, trivial⟩)
+    (fun _ _ hz _ => (Profile.tests_all_iff echoNetPort echoPartyPort unitPort _ _ _).mpr hz.1)⟩
 
 end CslibFrontierTests.Crypto.UCComputationalHardening

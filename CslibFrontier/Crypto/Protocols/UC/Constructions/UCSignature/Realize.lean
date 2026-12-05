@@ -131,10 +131,8 @@ theorem sig_witness (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (ctl 
       (sigProtocol S) fsig.toProtocol A (compSim (sigSim S) A) where
   eligible := ⟨compSim_sigSim_isPPT S hA.1, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
-  close C Z h := by
-    obtain ⟨hZ, ⟨L, hL, fitA⟩, hfit⟩ := h
-    exact sig_close S hS A C Z
-      (hZ.link_of_reachable (hA.1.liftAdversary (party := sigPartyPort)) C L hL fitA) hfit
+  close C Z h :=
+    sig_close S hS A C Z (h.1.absorbAdversary_of_reachable hA.1 C h.2.1) h.2.2
 
 /-- Library construction (not the cited theorem, which is stated in another model): for a
 signature scheme `S` that is existentially unforgeable under chosen-message attack, the signature

@@ -857,12 +857,12 @@ theorem eval_exec_padProtocol_eq_padSimClean (P : PadScheme) {Q R : Type}
 beyond the framework's PPT conditions. -/
 @[expose] def padSource (Q R : Type) : Computational.Profile 2 SmtInput (List Bool)
     (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R :=
-  ⟨Computational.outerNetPort smtParty padRaw keParty keBack, fun _ => True, fun _ _ _ => True⟩
+  Computational.Profile.all (Computational.outerNetPort smtParty padRaw keParty keBack)
 /-- Ideal-side profile for `(fsmt P.msgDom).toProtocol` with no extra restrictions beyond the
 framework's PPT conditions. -/
 @[expose] def padTarget (Q R : Type) :
     Computational.Profile 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R :=
-  ⟨smtNet, fun _ => True, fun _ _ _ => True⟩
+  Computational.Profile.all smtNet
 /-- **Uniform strict-PPT computational UC emulation for the one-time-pad channel.** For every `P`
 with `P.Efficient P.ctGen`, exports ordinary `Computational.EmulatesOn` (discharged from the
 pointwise equality `eval_exec_padProtocol_eq_padSimClean` via `Computational.Close.of_eval_eq`),
