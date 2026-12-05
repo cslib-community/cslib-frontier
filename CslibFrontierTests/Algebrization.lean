@@ -163,6 +163,17 @@ example (A : Set (List Bool)) :
   · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
     exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
 
+/-- The same for nondeterministic polynomial time. -/
+example (A : Set (List Bool)) :
+    NPWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+      NPWithOracle A encBits := by
+  ext L
+  constructor
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => (Bool.eq_iff_iff.mpr (hv a).symm : _ = v a)⟩, hL⟩
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
+
 /-! ### The language of the multilinear extension -/
 
 /-- The language of the multilinear extension does not depend on the naming of the finite fields:

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
@@ -42,6 +43,11 @@ to the language of each of its extensions
 as well, and `NP^Ã = PSPACE = P^A`
 (`Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle`).
 
+The language of an extension oracle answers one bit of a value. The source's machines receive the
+whole value, and the inclusion holds for them too, since whole values are obtained from the
+language in polynomial time
+(`CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue`).
+
 ## Deciding the extension in polynomial space
 
 Queries of an extension oracle are coded as in
@@ -67,6 +73,8 @@ polynomial time by arithmetic modulo `p` and `f`
 * `Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
   `PSPACE` and `Ã` its multilinear extension, `NP^Ã = P^A`.
 * `Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle`: Theorem 5.1.
+* `Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle`: the same when each
+  request receives the whole value at a point.
 
 ## References
 
@@ -493,13 +501,6 @@ private theorem isQueryData_mem_PSPACE : {d | IsQueryData d} ∈ PSPACE encExten
   exact and_congr_right fun h => and_congr_right fun _ => and_congr_right fun _ =>
     irreducible_iff_not_exists_zeroDivisorPair hp h
 
-/-- The decoder of the fields of queries. -/
-private def queryDataDecoder : Decoder encExtensionQueryData :=
-  (Decoder.pair .nat (.pair (.list .nat) (.pair (.list (.list .nat)) (.pair .nat .nat)))).map
-    (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩)
-    (fun d => (d.characteristic, d.modulus, d.point, d.coefficient, d.bit))
-    (fun _ => rfl) fun _ => rfl
-
 /-! ### Theorem 5.1 -/
 
 namespace ExtensionOracle
@@ -522,7 +523,8 @@ theorem language_multilinear_mem_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE
     ⟨_, (ComputableInPolySpace.of_polyTime htest).comp ((computableInPolySpace_cubeSum hf).prod
       (.of_polyTime (by fun_prop : ComputableInPolyTime (fun d : ExtensionQueryData => d.bit)
         encExtensionQueryData encNat))), fun _ => Iff.rfl⟩
-  convert mem_PSPACE_image queryDataDecoder (inter_mem_PSPACE isQueryData_mem_PSPACE hbit) using 1
+  convert mem_PSPACE_image ExtensionQueryData.decoder
+    (inter_mem_PSPACE isQueryData_mem_PSPACE hbit) using 1
   have hmem (d) (hd : IsQueryData d) : ((AdjoinRoot.modByMonicHom (queryOf d hd).code.monic
       ((multilinear A).value ν (queryOf d hd).code (queryOf d hd).point)).coeff
         (queryOf d hd).coefficient).val.testBit (queryOf d hd).bit = true ↔
@@ -598,5 +600,15 @@ theorem exists_NPWithOracle_extension_subset_PWithOracle :
     ⟨_, image_TQBF_pspaceComplete⟩
   exact ⟨A, ExtensionOracle.multilinear A, fun ν =>
     (NPWithOracle_language_multilinear_eq_PWithOracle hA ν encBits).subset⟩
+
+/-- **Theorem 5.1 for machines that receive whole values**: there are an oracle language `A` and an
+extension oracle `Ã` of it, of degree at most one in each variable, such that under every naming
+of the finite fields every problem in `NP`, when each request receives the value of `Ã` at a
+point, is in `P` relative to `A`. -/
+theorem exists_NPWithWordOracle_valueOracle_subset_PWithOracle :
+    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
+      NPWithWordOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
+  obtain ⟨A, E, h⟩ := exists_NPWithOracle_extension_subset_PWithOracle
+  exact ⟨A, E, fun ν => (E.NPWithWordOracle_valueOracle_subset ν encBits).trans (h ν)⟩
 
 end Cslib.Complexity

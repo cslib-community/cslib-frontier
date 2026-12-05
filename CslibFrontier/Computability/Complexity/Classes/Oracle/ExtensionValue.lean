@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
 public import CslibFrontier.Computability.Complexity.Reduction.BoundedOracle
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Foundations.Data.BitString.Binary
 
@@ -44,10 +44,12 @@ The reply is assembled from one bit query for each of the `size p` low-order bit
 value oracle is computable in polynomial time relative to the language
 (`Cslib.Complexity.ExtensionOracle.computableInPolyTimeWithOracle_valueOracle`), and every problem
 decided in polynomial time with whole values is in `P` relative to the language
-(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`).
+(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`), and likewise for `NP`
+(`Cslib.Complexity.ExtensionOracle.NPWithWordOracle_valueOracle_subset`).
 
 ## Main definitions
 
+* `Cslib.Complexity.ExtensionQueryData.decoder`: the decoder of the fields of queries.
 * `Cslib.Complexity.ExtensionOracle.valueOracle`: the replies that are whole values.
 
 ## Main results
@@ -55,7 +57,8 @@ decided in polynomial time with whole values is in `P` relative to the language
 * `Cslib.Complexity.ExtensionOracle.valueOracle_encExtensionQuery`: the reply to a query is the
   value at its point.
 * `Cslib.Complexity.ExtensionOracle.computableInPolyTimeWithOracle_valueOracle`,
-  `Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`: whole values are
+  `Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`,
+  `Cslib.Complexity.ExtensionOracle.NPWithWordOracle_valueOracle_subset`: whole values are
   obtained from the language in polynomial time.
 
 ## References
@@ -71,7 +74,7 @@ namespace Cslib.Complexity
 open BitString Turing.MultiTapeTM
 
 /-- The decoder of the fields of queries. -/
-private def queryDataDecoder : Decoder encExtensionQueryData :=
+def ExtensionQueryData.decoder : Decoder encExtensionQueryData :=
   (Decoder.pair .nat (.pair (.list .nat) (.pair (.list (.list .nat)) (.pair .nat .nat)))).map
     (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩)
     (fun d => (d.characteristic, d.modulus, d.point, d.coefficient, d.bit))
@@ -79,15 +82,16 @@ private def queryDataDecoder : Decoder encExtensionQueryData :=
 
 /-- The degree of the field read from the request `w`: the number of coefficients of its
 modulus. -/
-private def degreeRead (w : List Bool) : ℕ := (queryDataDecoder.decode w).modulus.length
+private def degreeRead (w : List Bool) : ℕ := (ExtensionQueryData.decoder.decode w).modulus.length
 
 /-- The number of binary digits of the characteristic read from the request `w`. -/
-private def widthRead (w : List Bool) : ℕ := (queryDataDecoder.decode w).characteristic.size
+private def widthRead (w : List Bool) : ℕ :=
+  (ExtensionQueryData.decoder.decode w).characteristic.size
 
 /-- The word of the query that has the field and point read from the request `w` and asks for bit
 `j` of coefficient `i`. -/
 private def bitRequest (w : List Bool) (i j : ℕ) : List Bool :=
-  let q := queryDataDecoder.decode w
+  let q := ExtensionQueryData.decoder.decode w
   encExtensionQueryData ⟨q.characteristic, q.modulus, q.point, i, j⟩
 
 /-- The framed list of the numbers in consecutive blocks of `p.2`, as many blocks and as long as
@@ -99,12 +103,12 @@ private def blockNumbers (p : List Bool × List Bool) : List Bool :=
 private theorem computableInPolyTime_degreeRead :
     ComputableInPolyTime degreeRead encBits encUnary :=
   (ComputableInPolyTime.length encNat).comp
-    (encExtensionQueryData_modulus_polyTime queryDataDecoder.computableInPolyTime)
+    (encExtensionQueryData_modulus_polyTime ExtensionQueryData.decoder.computableInPolyTime)
 
 private theorem computableInPolyTime_widthRead :
     ComputableInPolyTime widthRead encBits encUnary :=
   ComputableInPolyTime.binary_size.comp
-    (encExtensionQueryData_characteristic_polyTime queryDataDecoder.computableInPolyTime)
+    (encExtensionQueryData_characteristic_polyTime ExtensionQueryData.decoder.computableInPolyTime)
 
 /-- The `k`-th bit request of a request word, counting bits across coefficients, is computed in
 polynomial time. -/
@@ -112,9 +116,9 @@ private theorem computableInPolyTime_bitRequest :
     ComputableInPolyTime
       (fun p : List Bool × ℕ => bitRequest p.1 (p.2 / widthRead p.1) (p.2 % widthRead p.1))
       (encProd encBits encUnary) encBits := by
-  have hd : ComputableInPolyTime (fun p : List Bool × ℕ => queryDataDecoder.decode p.1)
+  have hd : ComputableInPolyTime (fun p : List Bool × ℕ => ExtensionQueryData.decoder.decode p.1)
       (encProd encBits encUnary) encExtensionQueryData :=
-    queryDataDecoder.computableInPolyTime.comp (ComputableInPolyTime.fst encBits encUnary)
+    ExtensionQueryData.decoder.computableInPolyTime.comp (ComputableInPolyTime.fst encBits encUnary)
   have hw := computableInPolyTime_widthRead.comp (ComputableInPolyTime.fst encBits encUnary)
   have hk := ComputableInPolyTime.snd encBits encUnary
   exact (encExtensionQueryData_mk_polyTime
@@ -171,8 +175,8 @@ theorem valueOracle_encExtensionQuery (E : ExtensionOracle A d) (ν : FieldNamin
         ((AdjoinRoot.modByMonicHom q.code.monic (E.value ν q.code q.point)).coeff i).val) := by
   classical
   have : NeZero q.code.p := ⟨q.code.prime.out.ne_zero⟩
-  have hdec : queryDataDecoder.decode (encExtensionQuery q) = q.data :=
-    queryDataDecoder.decode_enc q.data
+  have hdec : ExtensionQueryData.decoder.decode (encExtensionQuery q) = q.data :=
+    ExtensionQueryData.decoder.decode_enc q.data
   have hmem (i j : ℕ) : bitRequest (encExtensionQuery q) i j ∈ E.language ν ↔
       ((AdjoinRoot.modByMonicHom q.code.monic
         (E.value ν q.code q.point)).coeff i).val.testBit j = true := by
@@ -243,6 +247,14 @@ theorem PWithWordOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : Field
     (enc : α ↪ List Bool) :
     PWithWordOracle (E.valueOracle ν) enc ⊆ PWithOracle (E.language ν) enc :=
   PWithWordOracle_subset_PWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
+
+/-- **A nondeterministic machine receiving whole values is simulated by one querying the
+language**: every problem with verifiers decided in polynomial time with the value oracle is in
+`NP` relative to the language of the extension. -/
+theorem NPWithWordOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : FieldNaming) {α : Type}
+    (enc : α ↪ List Bool) :
+    NPWithWordOracle (E.valueOracle ν) enc ⊆ NPWithOracle (E.language ν) enc :=
+  NPWithWordOracle_subset_NPWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
 
 end ExtensionOracle
 
