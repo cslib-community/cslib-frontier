@@ -2209,6 +2209,15 @@ Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
 "Statistical Algorithms and a Lower Bound for Detecting Planted Cliques."
 *Journal of the ACM* 64(2), Article 8, 1–37, 2017. https://doi.org/10.1145/3046674 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10074091 . Cited by [VStat.lean](../CslibFrontier/MachineLearning/StatisticalQuery/VStat.lean) for `VSTAT(N)`, statistical dimension with average correlation `SDA`, and the Bernoulli-variance decision lower bound (Theorem 3.7); the true-variance `vstatValid` bound is an adaptation with different hypotheses and constants.
 
+<a id="feldmanmicali1997"></a>
+## feldmanmicali1997
+
+Pesech Feldman and Silvio Micali.
+"An Optimal Probabilistic Protocol for Synchronous Byzantine Agreement."
+*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators in §5.2 refer to the SIAM journal pagination (checked against the author-hosted scan during independent source review on 2026-12-04): Protocol Gradecast and Theorem 1 on p. 893, and the proof (including Claim T1-1 and the message-bound `k` remark) on pp. 893–894.
+Printed p. 892, containing the graded-broadcast definition, is missing from the public MIT CSAIL scan and remains unread ([#11037](https://github.com/cslib-community/cslib-frontier/issues/11037)).
+[Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) formalizes `gradecastOutput` and intermediate graded-broadcast correctness steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`) toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037) for `3 * t < n` (omitting the message-length bound `k` and polynomial-time half of Theorem 1, using explicit thresholds `n - t` and `t + 1`, `uniqueAboveOn` and `card_filter_le_sdiff_add` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean), and `prevoteQuorum_unique` from [PartialSynchrony/Basic.lean](../CslibFrontier/Computability/Distributed/PartialSynchrony/Basic.lean)).
+
 <a id="feldmanperkinsvempala2018"></a>
 ## feldmanperkinsvempala2018
 
@@ -3715,11 +3724,43 @@ Iordanis Kerenidis and Ronald de Wolf.
 
 Michael Kearns.
 "Graphical Games."
-Chapter 7 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 159–180 (bibliography key `Kearns2007`). https://doi.org/10.1017/CBO9780511800481.009 . Checked directly against the Chapter 7 book text (pp. 159–180) on 2026-11-24: Section 7.2 (pp. 161–162: standing binary-action `{0, 1}` and `[0, 1]`-payoff conventions on p. 161 with the multi-action generalization remark, mixed strategies, Nash equilibrium and additive `ε`-Nash equilibrium on p. 162, closed neighborhoods `N(i)` containing `i`, Definition 7.1 for graphical games `(G, M)` on p. 162, and the Section 7.2 Remarks on p. 162 on neighborhood-exponential parameter counts and representing any normal-form game on the complete graph), Section 7.3 (pp. 164–166: upside-down rooted tree orientation and upstream subtrees `UP_G(U)` on p. 164, Figure 7.1 Algorithm `TreeNash` on p. 165, root table `T(z)` on p. 166, and Theorem 7.3 on p. 166 proving exact equilibrium soundness and completeness of the abstract continuous-table two-pass dynamic program), Section 7.3.1 (pp. 166–168: discretized `τ`-grid `{0, τ, 2τ, …, 1}^n`, Lemma 7.4 on p. 167 proving that the `L_1`-nearest `τ`-grid strategy to a Nash equilibrium on a graph of maximum degree `d` is a `dτ`-Nash equilibrium, and `ApproximateTreeNash` with Theorem 7.5 on pp. 167–168), Section 7.3.3 (pp. 168–169: `NashProp` unoriented neighbor-table refutation on general graphs, beginning on p. 168), and Section 7.4.1 (pp. 170–171: Definition 7.7 expected payoff equivalence `P ≡_EP Q` on p. 170, Definition 7.8 local neighborhood equivalence `P ≡_LN Q` on p. 171, Lemma 7.9 on p. 171 showing `P ≡_LN Q` strictly refines `P ≡_EP Q`, and Lemma 7.10 on p. 171 showing `P ≡_LN Q` preserves correlated equilibria).
+Chapter 7 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 159–180 (bibliography key `Kearns2007`). https://doi.org/10.1017/CBO9780511800481.009 . Checked directly against the Chapter 7 book text (pp. 159–180) on 2026-11-24: Section 7.2 (pp. 161–162: standing binary-action `{0, 1}` and `[0, 1]`-payoff conventions on p. 161 with the multi-action generalization remark, mixed strategies, Nash equilibrium and additive `ε`-Nash equilibrium on p. 162, closed neighborhoods `N(i)` containing `i`, Definition 7.1 for graphical games `(G, M)` on p. 162, and the Section 7.2 Remarks on p. 162 on neighborhood-exponential parameter counts and representing any normal-form game on the complete graph), Section 7.3 (pp. 164–166: upside-down rooted tree orientation and upstream subtrees `UP_G(U)` on p. 164, Figure 7.1 Algorithm `TreeNash` on p. 165, root table `T(z)` on p. 166, and Theorem 7.3 on p. 166 giving exact equilibrium correctness and completeness subject to the finite representation discussed on pp. 164–166), Section 7.3.1 (pp. 166–168: discretized `τ`-grid `{0, τ, 2τ, …, 1}^n`, Lemma 7.4 on p. 167 proving that the `L_1`-nearest `τ`-grid strategy to a Nash equilibrium on a graph of maximum degree `d` is a `dτ`-Nash equilibrium, and `ApproximateTreeNash` with Theorem 7.5 on pp. 167–168), Section 7.3.3 (pp. 168–169: `NashProp` unoriented neighbor-table refutation on general graphs, beginning on p. 168), and Section 7.4.1 (pp. 170–171: Definition 7.7 expected payoff equivalence `P ≡_EP Q` on p. 170, Definition 7.8 local neighborhood equivalence `P ≡_LN Q` on p. 171, Lemma 7.9 on p. 171 showing `P ≡_LN Q` strictly refines `P ≡_EP Q`, and Lemma 7.10 on p. 171 showing `P ≡_LN Q` preserves correlated equilibria).
 Sections 7.4.2–7.4.3 (printed pp. 172–175) were additionally checked directly against the Chapter 7 book text on 2026-11-28: Definition 7.11 on p. 172 (local Markov network `(G, Ψ)` with nonnegative neighborhood potentials `ψ_i : {a^i} → [0, ∞)` and normalizing constant `Z > 0`), Lemma 7.12 on pp. 172–174 (maximum-entropy local Markov network representation up to `≡_LN`, whose unguarded statement omits boundary positivity and fails on `C_4`), Theorem 7.13 on p. 174 (local Markov network correlated equilibrium representation up to `≡_EP`, likewise requiring positivity on general graphs, or `ε`-approximation, or tree structure), and Section 7.4.3 Theorem 7.14 on pp. 174–175 (local neighborhood CE linear program with constraints (i)–(iii) and `O(n 2^d)` size on trees).
-Cited by [Graphical/Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [Graphical/TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean), [Graphical/NashProp.lean](../CslibFrontier/GameTheory/Graphical/NashProp.lean), [Graphical/ExchangeEconomy.lean](../CslibFrontier/GameTheory/Graphical/ExchangeEconomy.lean), and [Graphical/MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean) (with witnesses in [Tests/GameTheory/Graphical.lean](../CslibFrontierTests/GameTheory/Graphical.lean), [Tests/GameTheory/NashProp.lean](../CslibFrontierTests/GameTheory/NashProp.lean), [Tests/GameTheory/GraphicalExchangeEconomy.lean](../CslibFrontierTests/GameTheory/GraphicalExchangeEconomy.lean), and [Tests/GameTheory/GraphicalMarkovCE.lean](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean)), which generalize Definition 7.1, Theorem 7.3, Definitions 7.7–7.8 / Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 to arbitrary action families `S : ι → Type*`, formalize `NashProp` Phase 1 constraint propagation (Section 7.3.3, pp. 168–169: monotone table refutation converging in at most `2 |E| (m + 1)^2` rounds, superset soundness, tree exactness, and a `C_4` strict-superset counterexample; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize graphical exchange economies and bipartite cash-and-wheat price variation (Section 7.5, pp. 176–177: local minimum-price equilibria, complete-graph Law of One Price and Arrow–Debreu bridge, exact `LinearFisherMarket` equivalence giving existence and price uniqueness, Hall/`d`-regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize the `C_4` boundary counterexample and corrected positive-support, `ε`-approximate, and unconditional tree forms of Lemma 7.12 and Theorem 7.13, and formalize exact LP soundness, completeness, and polynomial size for Theorem 7.14; machine running-time bounds for Theorem 7.5 and Theorem 7.14, rectangular `ExactTreeNash` (Section 7.3.2, Theorem 7.6, p. 168), and stochastic preferential-attachment / Erdős–Rényi graphical-economy asymptotics (Section 7.5, p. 177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Sections 7.3–7.3.2 (printed pp. 164–168) were rechecked against the [published chapter PDF](https://jmvidal.cse.sc.edu/library/kearns07a.pdf) (SHA-256 `8eb3e1cfdcd9927ec85492c31f1f3293eaedf856d81fdda9d50f7ae9da877e27`).
+Figure 7.1 and the proof of Theorem 7.3 assume a finite table representation and leave upstream witness choices nondeterministic.
+The Lean downstream invariant and nondeterministic output equivalence hold over the full real-valued mixed strategy simplices for arbitrary finite action families.
+The profile `treeNash` selects one valid output by classical choice.
+Lemma 7.4 is formalized for binary actions with payoffs in `[0, 1]`.
+Theorem 7.5 (p. 167) bounds the number of upstream parents per vertex and describes closeness in `L₁`.
+The Lean equilibrium steps assume `ε > 0` and use binary tree games with payoffs in `[0, 1]` and maximum graph degree at most `d`.
+They select a grid `ε`-Nash equilibrium noncomputably and, for each exact equilibrium, establish a grid `ε`-Nash output whose `L₁` distance is at most `τ` for each player's strategy.
+The spacing `τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊` satisfies `d * τ ≤ ε`.
+See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/Graphical.lean).
 
-Cited by [Graphical/Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [Graphical/TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean), [Graphical/ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean), and [Graphical/MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean) (with witnesses in [Tests/GameTheory/Graphical.lean](../CslibFrontierTests/GameTheory/Graphical.lean), [Tests/GameTheory/ExactTreeNash.lean](../CslibFrontierTests/GameTheory/ExactTreeNash.lean), and [Tests/GameTheory/GraphicalMarkovCE.lean](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean)), which generalize Definition 7.1, Theorem 7.3, Definitions 7.7–7.8 / Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 to arbitrary action families `S : ι → Type*`, formalize rectangular-union `ExactTreeNash` (Section 7.3.2, Theorem 7.6, p. 168: exact rectangular tables with `≤ 8 ^ n` rectangles, equilibrium soundness/completeness, and rationality over rational payoffs; checked on 2026-11-29 against the 2007 Cambridge PDF, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`), formalize the `C_4` boundary counterexample and corrected positive-support, `ε`-approximate, and unconditional tree forms of Lemma 7.12 and Theorem 7.13, and formalize exact LP soundness, completeness, and polynomial size for Theorem 7.14; machine running-time bounds for Theorems 7.5, 7.6, and 7.14, `NashProp` (Section 7.3.3, pp. 168–169), and graphical economics (Section 7.5, pp. 176–177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Theorem 7.6 (p. 168) states that the exact algorithm returns a Nash equilibrium and tables representing all Nash equilibria in exponential time.
+The binary-action Lean construction proves the exact finite representation of downstream tables by closed rectangles and of the root table by closed intervals, with at most `8 ^ n` entries per table.
+It characterizes all equilibria by table membership with local best-response witnesses.
+Its noncomputable upstream selection satisfies exact Nash, with rational coordinates for rational payoffs.
+See [ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/ExactTreeNash.lean).
+Executable finite realizations for the two-pass Nash results and the machine running-time claims of Theorems 7.5 and 7.6 remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+
+The Phase 1 neighbor-table refutation of `NashProp` (§7.3.3, pp. 168–169) has a `2 |E| (m + 1)^2` round bound on the binary grid.
+The fixpoint retains every grid `ε`-Nash equilibrium, and on trees a pair survives in both edge directions exactly when it extends to a grid `ε`-Nash equilibrium.
+A checked `C_4` example shows strict superset behavior.
+The full general-graph heuristic remains open.
+See [NashProp.lean](../CslibFrontier/GameTheory/Graphical/NashProp.lean) and its [witnesses](../CslibFrontierTests/GameTheory/NashProp.lean).
+
+Definition 7.1, Definitions 7.7–7.8 and Lemmas 7.9–7.10, Definition 7.11, and Theorem 7.14 generalize to arbitrary action families `S : ι → Type*`.
+For Lemma 7.12 and Theorem 7.13, the Lean development proves the `C_4` boundary counterexample and the corrected positive-support, `ε`-approximate, and unconditional tree forms.
+For Theorem 7.14, it proves exact LP soundness, completeness, and polynomial size.
+A certified machine running-time bound for the LP solver discussed after Theorem 7.14 remains open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+See [Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean), and the [Markov-network witnesses](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean).
+
+The graphical exchange economy and bipartite cash-and-wheat results (§7.5, pp. 176–177) cover local minimum-price equilibria, the complete-graph Law of One Price and Arrow–Debreu bridge, exact equivalence with `LinearFisherMarket` giving equilibrium existence and seller-price uniqueness when the bipartite graph has no isolated vertices, Hall/regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation.
+The two-pass algorithm for approximate price equilibria on trees (p. 176) and the stochastic preferential-attachment and Erdős–Rényi asymptotics (p. 177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+See [ExchangeEconomy.lean](../CslibFrontier/GameTheory/Graphical/ExchangeEconomy.lean) and its [witnesses](../CslibFrontierTests/GameTheory/GraphicalExchangeEconomy.lean).
+
+The §7.3.2, §7.3.3, and §7.5 locators were also checked on 2026-11-29 against the full 2007 Cambridge PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`).
 
 <a id="kelsocrawford1982"></a>
 ## kelsocrawford1982
@@ -4482,6 +4523,15 @@ Andrei A. Markov.
 "On the Inversion Complexity of a System of Boolean Functions."
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
+
+<a id="masseyomura1986"></a>
+## masseyomura1986
+
+James L. Massey and Jimmy K. Omura.
+"Method and Apparatus for Maintaining the Privacy of Digital Messages Conveyed by Public Transmission."
+US Patent 4,567,600, issued January 28, 1986. https://patents.google.com/patent/US4567600A/en . Key `MasseyOmura1986`.
+Figure 1 and the detailed description describe the three-pass inverse-exponent algebra in a finite-field multiplicative embodiment (`GF(2^m)*`, preferring prime `2^m - 1`), assuming message headers identify the sender, excluding both field `0` and field `1` (the multiplicative identity), and using approximately equidistributed paired exponent generation.
+That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) lifts it to any `PrimeOrderGroupFamily` (additive `F.Carrier d` whose group identity `0` corresponds to multiplicative field `1`; honest decryption covers `0`, while `masseyOmuraRun_zero` and `masseyOmuraTranscript_pass1_ne_zero` record the `0` fixed point vs. nonzero plaintext separation), replaces paired exponent generation with independent bounded clamped draws (`sampleExp` + `unitOrOne` + `BinaryGcd.modInv`), and models an unauthenticated channel (`masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery).
 
 <a id="mathlib"></a>
 ## mathlib
@@ -6014,8 +6064,23 @@ The typeset FOCS version was not consulted.
 ## schoening99
 
 Uwe Schöning.
-*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414. https://doi.org/10.1109/SFFCS.1999.814612 . Bibliographic metadata taken from `references.bib` (`Schoening1999`); the paywalled conference proceedings were not directly inspected, and no internal theorem or page locators are claimed.
-Cited at paper level for the `3n`-step randomized local-search trial on width-`k` CNFs and its `(2 (k - 1) / k) ^ n` amplified decision algorithm (`(4 / 3) ^ n` for `3`-SAT).
+*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414 (bibliography key `Schoening1999`). https://doi.org/10.1109/SFFCS.1999.814612 . Checked Section 2, “The Algorithm,” on printed pp. 410–411 against the [FOCS PDF](https://www.eecs.harvard.edu/~michaelm/CS223/schoning99.pdf#page=2).
+The section describes a uniform start, up to `3n` local-search steps with a uniform choice of literal in a falsified clause, the single-trial success bound up to a polynomial factor, and amplification by independent repetitions.
+The resulting running time has exponential factor `(2 (k - 1) / k) ^ n` with polynomial overhead.
+
+For width at most `k ≥ 3`, Lean chooses uniformly from the first falsified clause and proves a single-trial lower bound `((k - 1) / k) ^ (k - 3) * (k / (2 (k - 1))) ^ n / (3n + 1)` on satisfiable formulas with a finite variable type of size `n`.
+The explicit finite constants come from the Lean analysis.
+See [Schoening.lean](../CslibFrontier/Computability/Complexity/FineGrained/Schoening.lean).
+
+The randomized Word-RAM implementation uses exact uniform draws as unit-cost instructions and takes at most `900 (n + k + L + 1)^3 (2 (k - 1) / k)^n (c + 1)` instructions for confidence `c` at a width that fits its address and counter layout.
+Here `L` counts the words of the full input `k :: c :: encode φ`.
+It leaves a satisfying assignment on acceptance and has failure probability at most `exp(-c)` for satisfiable width-`k` formulas.
+See [Schoening/Amplify.lean](../CslibFrontier/Algorithms/WordRAM/Schoening/Amplify.lean).
+
+The strict fair-coin multitape machine uses `2n + k + 3` bits per sampled step, reduced modulo the clause length, and doubles the restart budget to account for a factor-of-two loss in the trial guarantee.
+For fixed `k` and `c`, it has per-branch time bounded by the same exponential factor times a polynomial in the bit length of `encCNF`, and polynomial workspace.
+Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
+See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
 
 <a id="schreier32"></a>
 ## schreier32

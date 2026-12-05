@@ -81,12 +81,17 @@ This module defines `oprfRO`, `oprfHybrid`, and `oprfReal`, proves honest-run co
 certifies constant-polynomial call budgets (`oprfRO_polyBounded`, `oprfHybrid_polyBounded`,
 `oprfReal_polyBounded`).
 
-**UC emulation of `foprf` by `oprfReal` is not proved here for any corruption set.** The simulator
-and emulation proofs across all four static corruption sets `C ⊆ {0, 1}` are tracked as a concrete
-next step in #8377
-(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), with
-computational reductions (Gap-CDH / one-more Diffie–Hellman) and polynomial-time execution
-certificates tracked in #5293 and #6043.
+Exact black-box execution equality at the fixed both-corrupted set `C = {0, 1}` in the typed pull
+and programmable-RO model is proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean`
+(`eval_exec_oprf_corruptBoth`), using the candidate simulator in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`, `oprfSim_polyBounded`)
+and the function-table presentation in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Model.lean`. The remaining corruption cases
+(`C = {0}` exact simulation, and Gap-CDH / one-more gap Diffie–Hellman reductions for `C = ∅` and
+`C = {1}`) and strict machine polynomial-time execution remain tracked in #8377
+(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), #5293,
+and #6043.
 
 ## Main definitions
 

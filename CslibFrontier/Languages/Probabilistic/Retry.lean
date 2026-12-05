@@ -91,7 +91,7 @@ open scoped ENNReal
 
 namespace Cslib.OracleComp
 
-universe u v
+universe u v w
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α : Type v}
 
@@ -235,10 +235,11 @@ end Retry
 
 section Partial
 
-variable {β : Type v} (h : (q : ι) → PMF (spec q))
+variable (h : (q : ι) → PMF (spec q))
 
 /-- Post-composing a partial program with `Option.map f` preserves its `none` probability. -/
-theorem evalWith_map_option_none (f : α → β) (program : OracleComp spec (Option α)) :
+theorem evalWith_map_option_none {α β : Type w} (f : α → β)
+    (program : OracleComp spec (Option α)) :
     evalWith h (Option.map f <$> program) none = evalWith h program none := by
   rw [evalWith_map, Probability.PMF.map_optionMap_apply_none]
 
@@ -246,7 +247,7 @@ theorem evalWith_map_option_none (f : α → β) (program : OracleComp spec (Opt
 partial continuation fails with probability at most the failure probability of the first program
 plus a bound on the failure probability of every continuation reachable with positive
 probability. -/
-theorem evalWith_bind_elim_none_le (program : OracleComp spec (Option α))
+theorem evalWith_bind_elim_none_le {α β : Type w} (program : OracleComp spec (Option α))
     (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
     (hnext : ∀ a, some a ∈ (evalWith h program).support → evalWith h (next a) none ≤ c) :
     evalWith h (program >>= fun o => o.elim (pure none) next) none ≤
@@ -260,8 +261,8 @@ theorem evalWith_bind_elim_none_le (program : OracleComp spec (Option α))
 
 /-- The expected cost of a partial program followed, on success, by a continuation is at most the
 expected cost of the first program plus a bound on the expected cost of every continuation. -/
-theorem expectedCost_bind_elim_le (cost : ι → ℝ≥0∞) (program : OracleComp spec (Option α))
-    (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
+theorem expectedCost_bind_elim_le {β : Type v} (cost : ι → ℝ≥0∞)
+    (program : OracleComp spec (Option α)) (next : α → OracleComp spec (Option β)) {c : ℝ≥0∞}
     (hnext : ∀ a, expectedCost h cost (next a) ≤ c) :
     expectedCost h cost (program >>= fun o => o.elim (pure none) next) ≤
       expectedCost h cost program + c := by
