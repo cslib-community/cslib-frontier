@@ -9,35 +9,62 @@ module
 
 public import CslibFrontier.Crypto.Computational.DictionarySearch
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Languages.Probabilistic.QueriesWith
+import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete Query Bounds and Tightness for Dictionary Search
 
-Resource-indexed concrete `Game.SuccWithin` bounds, query-count sharpness, batch-query separation,
-and random-oracle inversion upper bounds built on
-`CslibFrontier.Crypto.Computational.DictionarySearch`:
+Resource-indexed concrete `Game.SuccWithin` bounds, query-count sharpness, batch-search query
+lower bounds, and random-oracle inversion upper bounds built on
+`CslibFrontier.Crypto.Computational.DictionarySearch`. This module measures oracle calls only via
+`OracleComp.IsQueryBounded` / `WithinDictQueries`; no machine-time or constant-time bound is
+claimed.
 
-1. **Deterministic/weak-secret dictionary search (`dictionaryOracleInversionGame`):**
-   - `dictionaryOracleInverter` lifts `dictionaryPreimageSearch` into a query-bounded oracle
-     adversary satisfying `WithinDictQueries n q` for `q ≥ (D n).length`, achieving winning
-     probability at least `(μ n).toOuterMeasure {pw | pw ∈ D n}`.
-   - `not_dictionaryOracleInversionGame_succWithin_lt` refutes any `Game.SuccWithin` bound below
-     `μ {pw | pw ∈ D n}` under arbitrary resource predicate `Within` admitting
-     `dictionaryOracleInverter`.
-   - `not_withinDictQueries_dictionaryOracleInverter_of_lt` shows exact query-budget sharpness
-     (`q < (D n).length` is impossible when `Nontrivial (Y n)`).
-   - `dictionaryBatchQueries_separation` compares `D.length` batch table construction against
-     `F.length * D.length` separate searches and component `< D.length` lower bounds.
-2. **Random-oracle inversion upper bound (`roDictInversionGame`):**
-   - Against a uniform random oracle `H ← uniformOfFintype (X n → Y n)` and input distribution
-     `μ n` with per-input mass at most `B_x n`, any `q`-query adversary `WithinDictQueries n q A`
-     succeeds with probability at most
-     `((q + 1 : ℕ) : ℝ≥0) * B_x n + ((q + 1 : ℕ) : ℝ≥0) / |Y n|`.
+## Main definitions
+
+* `Cslib.Crypto.dictionaryOracleInversionGame`: weak-secret inversion experiment evaluated against a
+  deterministic oracle adversary.
+* `Cslib.Crypto.WithinDictQueries`: challenge-uniform deterministic oracle query budget `q`.
+* `Cslib.Crypto.dictionaryOracleInverter`: `dictionaryPreimageSearch` lifted to an oracle
+  adversary.
+* `Cslib.Crypto.roDictInversionGame`: random-oracle inversion experiment for deterministic oracle
+  adversaries against a uniform random function `H : X n → Y n`.
+
+## Main results
+
+* `Cslib.Crypto.withinDictQueries_dictionaryOracleInverter`,
+  `Cslib.Crypto.not_withinDictQueries_dictionaryOracleInverter_of_lt`: exact `(D n).length` query
+  budget and strict sharpness when `Y n` is nontrivial.
+* `Cslib.Crypto.succProbability_dictionaryOracleInversionGame_ge`,
+  `Cslib.Crypto.not_dictionaryOracleInversionGame_succWithin_lt`,
+  `Cslib.Crypto.not_dictionaryOracleInversionGame_withinDictQueries_lt`: concrete weak-secret
+  inversion lower bound `(μ n).toOuterMeasure {pw | pw ∈ D n}` and `Game.SuccWithin` refutations.
+* `Cslib.Crypto.not_isQueryBounded_mapM_dictionaryPreimageSearch`: batch-search lower bound showing
+  that `F₂.mapM` of separate preimage searches (`(18.1)`) requires `F₂.length * D.length` queries
+  when `Y` is nontrivial, complementing `isQueryBounded_dictionaryBatchSearch` (`D.length`,
+  `(18.3)`) and `isQueryBounded_mapM_dictionaryPreimageSearch`.
+* `Cslib.Crypto.succProbability_roDictInversionGame_le`,
+  `Cslib.Crypto.roDictInversionGame_succWithin`: for any deterministic `q`-query adversary
+  `WithinDictQueries n q A`, if input point mass `(μ n).toOuterMeasure {pw | input n pw = x}` is at
+  most `B_x n`, random-oracle inversion succeeds with probability at most
+  `((q + 1 : ℕ) : ℝ≥0) * B_x n + ((q + 1 : ℕ) : ℝ≥0) / |Y n|`.
+
+## References
+
+* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section
+  18.3.1.2–18.3.1.3 (pp. 721–723), offline dictionary searches `(18.1)`–`(18.3)`.
 -/
 
 public section
@@ -84,8 +111,9 @@ theorem withinDictQueries_dictionaryOracleInverter {P X Y : ℕ → Type}
 
 /-- Whenever `Y n` is nontrivial, no budget `q < (D n).length` bounds `dictionaryOracleInverter`. -/
 theorem not_withinDictQueries_dictionaryOracleInverter_of_lt {P X Y : ℕ → Type}
-    [∀ n, DecidableEq (Y n)] [∀ n, Inhabited (P n)] [∀ n, Nontrivial (Y n)]
-    (input : ∀ n, P n → X n) (D : ∀ n, List (P n)) {n q : ℕ} (hq : q < (D n).length) :
+    [∀ n, DecidableEq (Y n)] [∀ n, Inhabited (P n)]
+    (input : ∀ n, P n → X n) (D : ∀ n, List (P n)) {n q : ℕ} [Nontrivial (Y n)]
+    (hq : q < (D n).length) :
     ¬ WithinDictQueries n q (dictionaryOracleInverter (Y := Y) input D) := by
   intro hw
   obtain ⟨vk, y₀, hne⟩ := exists_pair_ne (Y n)
@@ -137,27 +165,66 @@ theorem not_dictionaryOracleInversionGame_withinDictQueries_lt {P X Y : ℕ → 
   not_dictionaryOracleInversionGame_succWithin_lt μ H input D WithinDictQueries ε n q
     (withinDictQueries_dictionaryOracleInverter input D n q hq) hε
 
-/-- Concrete batch-search query comparison (`(18.3)` vs separate `(18.1)` searches):
-`dictionaryBatchSearch` requires at most `D.length` queries regardless of `F₁.length`, separate
-preimage searches require at most `F₂.length * D.length` queries, and each individual preimage
-search fails any budget below `D.length` whenever `Y` is nontrivial. -/
-theorem dictionaryBatchQueries_separation {P X Y E : Type} [DecidableEq Y] [Nontrivial Y]
-    (input : P → X) (D : List P) (inputOf : E → P → X) (vkOf : E → Y)
-    (F₁ : List Y) (F₂ : List E) :
-    OracleComp.IsQueryBounded (dictionaryBatchSearch input D F₁) D.length ∧
-      OracleComp.IsQueryBounded (F₂.mapM fun e => dictionaryPreimageSearch (inputOf e) (vkOf e) D)
-        (F₂.length * D.length) ∧
-      (∀ e : E, ∀ q < D.length,
-        ¬ OracleComp.IsQueryBounded (dictionaryPreimageSearch (inputOf e) (vkOf e) D) q) := by
-  refine ⟨isQueryBounded_dictionaryBatchSearch input D F₁,
-    isQueryBounded_mapM_dictionaryPreimageSearch D inputOf vkOf F₂, fun e q hq => ?_⟩
-  obtain ⟨y₀, y₁, hy⟩ := exists_pair_ne Y
-  let ybad : Y := if vkOf e = y₀ then y₁ else y₀
-  have hybad : decide (ybad = vkOf e) = false := by
-    by_cases hvk : vkOf e = y₀
-    · simp [ybad, hvk, hy.symm]
-    · simp [ybad, hvk, Ne.symm hvk]
-  exact not_isQueryBounded_dictionarySearch (y₀ := ybad) hybad hq
+private theorem dictionarySearch_nil_eq_pure {P X Y : Type}
+    (input : P → X) (accept : Y → Bool) (y₀ : Y) :
+    dictionarySearch (P := P) (X := X) (Y := Y) input accept [] = pure none := by
+  have hev := evalPure_dictionarySearch (fun _ : X => y₀) input accept []
+  have h0 : OracleComp.IsQueryBounded (dictionarySearch input accept []) 0 :=
+    isQueryBounded_dictionarySearch input accept []
+  generalize hprog : dictionarySearch (P := P) (X := X) (Y := Y) input accept [] = prog at h0 hev
+  cases h0 with
+  | pure a _ =>
+    rw [OracleComp.evalPure_pure, List.find?_nil] at hev
+    exact hev ▸ rfl
+
+private theorem dictionarySearch_bind_isQueryBounded {P X Y α : Type}
+    {input : P → X} {accept : Y → Bool} {D : List P}
+    {cont : Option P → OracleComp (fun _ : X => Y) α} {y₀ : Y} (hy : accept y₀ = false) {n : ℕ}
+    (h : (dictionarySearch input accept D >>= cont).IsQueryBounded n) :
+    D.length ≤ n ∧ (cont none).IsQueryBounded (n - D.length) := by
+  induction D generalizing n with
+  | nil =>
+    rw [dictionarySearch_nil_eq_pure input accept y₀, pure_bind] at h
+    simpa only [List.length_nil, Nat.zero_le, Nat.sub_zero, true_and] using h
+  | cons w ws ih =>
+    rw [dictionarySearch_cons, bind_assoc] at h
+    obtain ⟨hn, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+    have h0 := hcont y₀
+    simp only [PFunctor.FreeM.pure_bind, hy, Bool.false_eq_true, ↓reduceIte] at h0
+    obtain ⟨hws, hrest⟩ := ih h0
+    refine ⟨by simp only [List.length_cons]; omega, ?_⟩
+    simpa only [List.length_cons, Nat.sub_add_eq, Nat.add_comm ws.length 1] using hrest
+
+/-- Query lower bound for separate dictionary searches (`(18.1)` vs `(18.3)` in
+[BonehShoup2023], §18.3.1.3): when `Y` is nontrivial, running `dictionaryPreimageSearch` across all
+entries of `F₂` cannot fit in any query budget `q < F₂.length * D.length` (whereas
+`dictionaryBatchSearch` takes at most `D.length` queries via
+`isQueryBounded_dictionaryBatchSearch`). -/
+theorem not_isQueryBounded_mapM_dictionaryPreimageSearch {P X Y E : Type}
+    [DecidableEq Y] [Nontrivial Y] (D : List P)
+    (inputOf : E → P → X) (vkOf : E → Y) (F₂ : List E) {q : ℕ}
+    (hq : q < F₂.length * D.length) :
+    ¬ OracleComp.IsQueryBounded
+        (F₂.mapM fun e => dictionaryPreimageSearch (inputOf e) (vkOf e) D) q := by
+  induction F₂ generalizing q with
+  | nil => simp at hq
+  | cons e es ih =>
+    intro hbounded
+    rw [List.mapM_cons] at hbounded
+    obtain ⟨y₀, y₁, hy⟩ := exists_pair_ne Y
+    let ybad : Y := if vkOf e = y₀ then y₁ else y₀
+    have hybad : decide (ybad = vkOf e) = false := by
+      by_cases hvk : vkOf e = y₀
+      · simp [ybad, hvk, hy.symm]
+      · simp [ybad, hvk, Ne.symm hvk]
+    obtain ⟨hd, hrest⟩ := dictionarySearch_bind_isQueryBounded (y₀ := ybad) hybad hbounded
+    have hrest' : ((fun rs : List (Option P) => none :: rs) <$>
+        (es.mapM fun e' => dictionaryPreimageSearch (inputOf e') (vkOf e') D)).IsQueryBounded
+        (q - D.length) := by
+      simpa only [bind_pure_comp] using hrest
+    simp only [List.length_cons, Nat.add_mul, Nat.one_mul] at hq
+    exact ih (by omega) ((OracleComp.isCostBounded_map_iff (cost := fun _ => 1)
+      (fun rs : List (Option P) => none :: rs) _ _).mp hrest')
 
 end DeterministicOracle
 
@@ -166,7 +233,7 @@ end DeterministicOracle
 section RandomOracleBound
 
 /-- Random-oracle inversion game: draw a uniform hash function `H ← uniformOfFintype (X n → Y n)`
-and challenge oracle adversary `A n` against weak-secret distribution `μ n`. -/
+and challenge deterministic oracle adversary `A n` against weak-secret distribution `μ n`. -/
 @[expose] noncomputable def roDictInversionGame {P X Y : ℕ → Type}
     [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (Y n)] [∀ n, Nonempty (Y n)] [∀ n, DecidableEq (Y n)]
@@ -176,237 +243,119 @@ and challenge oracle adversary `A n` against weak-secret distribution `μ n`. -/
     inversionExperiment (μ n) (fun pw => H (input n pw))
       (fun vk => PMF.pure ((A n vk).evalPure H))
 
-/-- Deterministic list of queries issued by `prog.evalPure H`. -/
-private def evalPureQueries {X Y α : Type} (H : X → Y) :
-    OracleComp (fun _ : X => Y) α → List X
-  | .pure _ => []
-  | .liftBind q cont => q :: evalPureQueries H (cont (H q))
+private theorem answer_uniform_hit_target_step {X Y : Type} [DecidableEq X]
+    [Fintype Y] [Nonempty Y] (y₀ : Y) (x : X) (c : RandomOracle.Cache (fun _ : X => Y))
+    (hc : ¬ ∃ x', c x' = some y₀) :
+    (RandomOracle.answer (fun _ : X => uniformOfFintype Y) x c).toOuterMeasure
+        {z | ∃ x', z.2 x' = some y₀} ≤
+      ((1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Y) := by
+  let d : X → PMF Y := fun _ => uniformOfFintype Y
+  cases hcx : c x with
+  | some v =>
+    rw [RandomOracle.answer_of_some _ c x v hcx, PMF.toOuterMeasure_pure_apply]
+    simp [hc]
+  | none =>
+    rw [RandomOracle.answer_of_none _ c x hcx, PMF.toOuterMeasure_map_apply]
+    calc (d x).toOuterMeasure
+          ((fun value => (value, Function.update c x (some value))) ⁻¹'
+            {z | ∃ x', z.2 x' = some y₀})
+        ≤ (d x).toOuterMeasure ({y₀} : Set Y) :=
+            (d x).toOuterMeasure.mono fun v hv => by
+              rcases hv with ⟨x', hx'⟩
+              by_cases hxx : x' = x
+              · subst hxx
+                simpa [Set.mem_singleton_iff] using hx'
+              · exact False.elim (hc ⟨x', by simpa [Function.update_of_ne hxx] using hx'⟩)
+      _ = ((1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Y) := by
+          rw [PMF.toOuterMeasure_apply, tsum_eq_single y₀ (fun v hv => by simp [hv])]
+          simp [d, uniformOfFintype_apply, one_div]
 
-private theorem evalPureQueries_query_bind {X Y α : Type} (H : X → Y)
-    (q₀ : X) (cont : Y → OracleComp (fun _ : X => Y) α) :
-    evalPureQueries H (OracleComp.query q₀ >>= cont) =
-      q₀ :: evalPureQueries H (cont (H q₀)) := rfl
-
-private theorem evalPureQueries_length_le {X Y α : Type} (H : X → Y)
-    {prog : OracleComp (fun _ : X => Y) α} {q : ℕ} (hq : prog.IsQueryBounded q) :
-    (evalPureQueries H prog).length ≤ q := by
-  induction hq with
-  | pure _ _ => exact Nat.zero_le _
-  | liftBind q₀ cont n _ ih =>
-    rw [evalPureQueries_query_bind, List.length_cons]
-    exact Nat.succ_le_succ (ih (H q₀))
-
-private theorem evalPure_update_eq_of_notMem {X Y α : Type} [DecidableEq X]
-    (H : X → Y) (x₀ : X) (y₀ : Y) (prog : OracleComp (fun _ : X => Y) α) :
-    x₀ ∉ evalPureQueries H prog →
-      prog.evalPure (Function.update H x₀ y₀) = prog.evalPure H := by
-  induction prog using OracleComp.induction with
-  | pure _ => intro _; rfl
-  | query_bind q₀ cont ih =>
-    intro hnot
-    change x₀ ∉ evalPureQueries H (OracleComp.query q₀ >>= cont) at hnot
-    change OracleComp.evalPure (Function.update H x₀ y₀) (OracleComp.query q₀ >>= cont) =
-      OracleComp.evalPure H (OracleComp.query q₀ >>= cont)
-    rw [evalPureQueries_query_bind, List.mem_cons, not_or] at hnot
-    simp only [OracleComp.evalPure_bind, OracleComp.evalPure_query]
-    rw [Function.update_of_ne (fun h => hnot.1 h.symm)]
-    exact ih (H q₀) hnot.2
-
-private theorem toOuterMeasure_map_mem_list_le {P X : Type}
-    (μ : PMF P) (input : P → X) {B : ℝ≥0}
-    (hB : ∀ x, μ.toOuterMeasure {pw | input pw = x} ≤ B) (L : List X) :
-    μ.toOuterMeasure {pw | input pw ∈ L} ≤ (L.length : ℝ≥0∞) * B := by
-  induction L with
-  | nil =>
-    simp only [List.not_mem_nil, List.length_nil, Nat.cast_zero, zero_mul]
-    rw [PMF.toOuterMeasure_apply]
-    simp
-  | cons x xs ih =>
-    have hsub : {pw | input pw ∈ x :: xs} ⊆
-        {pw | input pw = x} ∪ {pw | input pw ∈ xs} := fun pw hp => by
-      simpa only [List.mem_cons, Set.mem_ofPred_eq, Set.mem_union] using hp
-    calc μ.toOuterMeasure {pw | input pw ∈ x :: xs}
-        ≤ μ.toOuterMeasure ({pw | input pw = x} ∪ {pw | input pw ∈ xs}) :=
-          μ.toOuterMeasure.mono hsub
-      _ ≤ μ.toOuterMeasure {pw | input pw = x} + μ.toOuterMeasure {pw | input pw ∈ xs} :=
-          MeasureTheory.measure_union_le _ _
-      _ ≤ B + (xs.length : ℝ≥0∞) * B := add_le_add (hB x) ih
-      _ = ((x :: xs).length : ℝ≥0∞) * B := by
-          simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-          ring
-
-private theorem interpret_answer_none_hit_le {Y : Type} [Fintype Y] [Nonempty Y]
-    [DecidableEq Y] (y₀ : Y) (n : ℕ) (f : Y → ℝ≥0∞)
-    (hf : ∀ v : Y, f v ≤ if v = y₀ then 1 else (n : ℝ≥0∞) / Fintype.card Y) :
-    (∑' v : Y, (uniformOfFintype Y) v * f v) ≤
-      ((n + 1 : ℕ) : ℝ≥0∞) / Fintype.card Y := by
-  have hsingle : (uniformOfFintype Y) y₀ * 1 =
-      ∑' v : Y, if v = y₀ then (uniformOfFintype Y) y₀ * 1 else 0 :=
-    (tsum_ite_eq y₀ fun _ => (uniformOfFintype Y) y₀ * 1).symm
-  calc ∑' v : Y, (uniformOfFintype Y) v * f v
-      ≤ ∑' v : Y, (uniformOfFintype Y) v *
-          (if v = y₀ then (1 : ℝ≥0∞) else (n : ℝ≥0∞) / Fintype.card Y) :=
-        tsum_le_tsum fun v => mul_le_mul_of_nonneg_left (hf v) zero_le
-    _ ≤ ((uniformOfFintype Y) y₀ * 1) +
-          (∑' v : Y, (uniformOfFintype Y) v * ((n : ℝ≥0∞) / Fintype.card Y)) := by
-        rw [hsingle, ← tsum_add]
-        refine tsum_le_tsum fun v => ?_
-        by_cases hv : v = y₀
-        · subst hv; simp
-        · simp [hv]
-    _ = ((n + 1 : ℕ) : ℝ≥0∞) / Fintype.card Y := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        simp only [uniformOfFintype_apply, mul_one, div_eq_mul_inv, Nat.cast_add, Nat.cast_one]
-        rw [add_mul, one_mul, add_comm]
-
-private theorem interpret_answer_hit_target_le {X Y α : Type} [DecidableEq X]
-    [Fintype Y] [Nonempty Y] (y₀ : Y) (prog : OracleComp (fun _ : X => Y) α) (q : ℕ)
-    (hq : prog.IsQueryBounded q) (c : RandomOracle.Cache (fun _ : X => Y))
-    (hc : ∀ x, c x ≠ some y₀) :
-    PMF.toOuterMeasure
-      ((OracleComp.interpret (RandomOracle.answer (fun _ : X => uniformOfFintype Y)) prog).run c)
-      {z | ∃ x, z.2 x = some y₀} ≤
-        (q : ℝ≥0∞) / Fintype.card Y := by
-  classical
-  induction hq generalizing c with
-  | pure a n =>
-    simp only [OracleComp.run_interpret_pure, PMF.monad_pure_eq_pure]
-    simp [PMF.toOuterMeasure_pure_apply, hc]
-  | liftBind q₀ cont n _ ih =>
-    have hrun : (OracleComp.interpret (RandomOracle.answer fun _ : X => uniformOfFintype Y)
-        (OracleComp.query q₀ >>= cont)).run c =
-        (RandomOracle.answer (fun _ => uniformOfFintype Y) q₀ c).bind fun ans =>
-          (OracleComp.interpret (RandomOracle.answer fun _ => uniformOfFintype Y)
-            (cont ans.1)).run ans.2 := by
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      rfl
-    rw [hrun, PMF.toOuterMeasure_bind_apply]
-    cases hc0 : c q₀ with
-    | some v =>
-      rw [RandomOracle.answer_of_some _ c q₀ v hc0, tsum_eq_single (v, c)]
-      · simp only [PMF.pure_apply, ↓reduceIte, one_mul]
-        exact (ih v c hc).trans (by gcongr; omega)
-      · intro b hb; simp [PMF.pure_apply, hb]
-    | none =>
-      rw [RandomOracle.answer_of_none _ c q₀ hc0, ← PMF.toOuterMeasure_bind_apply, PMF.bind_map,
-        PMF.toOuterMeasure_bind_apply]
-      dsimp only [Function.comp_def]
-      refine interpret_answer_none_hit_le y₀ n _ fun v => ?_
-      split_ifs with hv
-      · exact Cslib.Probability.PMF.toOuterMeasure_le_one _ _
-      · refine ih v (Function.update c q₀ (some v)) fun x => ?_
-        rcases eq_or_ne x q₀ with rfl | hne
-        · simp [Function.update_self, hv]
-        · simp [Function.update_of_ne hne, hc x]
-
-private theorem complete_hit_target_le {P X Y : Type} [Fintype X]
-    [Fintype Y] [Nonempty Y] [DecidableEq Y] (input : P → X) (y₀ : Y)
-    (z : P × RandomOracle.Cache (fun _ : X => Y)) :
-    ((RandomOracle.complete (fun _ => uniformOfFintype Y) z.2).map
-        fun H => decide (H (input z.1) = y₀)) true ≤
-      if (∃ x, z.2 x = some y₀) then 1 else (1 : ℝ≥0∞) / Fintype.card Y := by
-  rcases Classical.em (∃ x, z.2 x = some y₀) with hz | hz
-  · simp only [hz, ↓reduceIte]
-    exact PMF.coe_le_one _ _
-  · simp only [hz, ↓reduceIte]
-    push Not at hz
-    rw [PMF.map_apply, RandomOracle.complete]
-    cases hcz : z.2 (input z.1) with
-    | some v =>
-      have hv : v ≠ y₀ := by simpa [hcz] using hz (input z.1)
-      refine le_trans (le_of_eq ?_) zero_le
-      rw [tsum_eq_zero_iff]
-      intro H
-      by_cases hH : H (input z.1) = y₀
-      · have hfac : ((z.2 (input z.1)).elim (uniformOfFintype Y) PMF.pure)
-            (H (input z.1)) = 0 := by
-          rw [hcz, hH, Option.elim_some, PMF.pure_apply]
-          simpa using hv.symm
-        have hpi : (PMF.pi fun q =>
-            (z.2 q).elim (uniformOfFintype Y) PMF.pure) H = 0 := by
-          rw [PMF.pi_apply]
-          exact Finset.prod_eq_zero (Finset.mem_univ (input z.1)) hfac
-        simp [hpi]
-      · simp [hH]
-    | none =>
-      have hproj := PMF.pi_map_eval
-        (fun x => (z.2 x).elim (uniformOfFintype Y) PMF.pure) (input z.1)
-      have hval := congrArg (· y₀) hproj
-      rw [hcz, Option.elim_none, PMF.map_apply] at hval
-      refine le_trans (le_of_eq (tsum_congr fun H => ?_))
-        (hval.le.trans (by rw [uniformOfFintype_apply, one_div]))
-      by_cases h : H (input z.1) = y₀
-      · simp [h]
-      · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte]
-        exact (ite_eq_right_iff.mpr fun h' => absurd h'.symm h).symm
-
-private theorem interpret_pure_eq_evalPure {X Y α : Type}
-    (H : X → Y) (prog : OracleComp (fun _ : X => Y) α) :
-    OracleComp.interpret (fun q => PMF.pure (H q)) prog = PMF.pure (prog.evalPure H) := by
-  induction prog using OracleComp.induction with
-  | pure _ => rfl
-  | query_bind q₀ cont ih =>
-    change OracleComp.interpret (fun q => PMF.pure (H q)) (OracleComp.query q₀ >>= cont) =
-      PMF.pure ((OracleComp.query q₀ >>= cont).evalPure H)
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query,
-      PMF.monad_bind_eq_bind, PMF.pure_bind,
-      OracleComp.evalPure_bind, OracleComp.evalPure_query]
-    exact ih (H q₀)
-
-private theorem eager_evalPure_eq_run_complete {P X Y : Type} [Fintype X] [DecidableEq X]
+private theorem run_answer_final_query_hit_le {P X Y : Type} [DecidableEq X]
     [Fintype Y] [Nonempty Y] [DecidableEq Y] (input : P → X) (y₀ : Y)
     (prog : OracleComp (fun _ : X => Y) P) :
-    (uniformOfFintype (X → Y)).bind
-        (fun H => PMF.pure (decide (H (input (prog.evalPure H)) = y₀))) =
-      ((OracleComp.interpret (RandomOracle.answer fun _ : X => uniformOfFintype Y) prog).run
-          (fun _ => none)).bind
-        fun z => (RandomOracle.complete (fun _ : X => uniformOfFintype Y) z.2).map
-          fun H => decide (H (input z.1) = y₀) := by
-  let d : X → PMF Y := fun _ => uniformOfFintype Y
-  have hcomp := RandomOracle.run_interpret_answer_complete d prog (fun _ => none)
-  have hproj := congrArg (PMF.map fun (p : P × (X → Y)) =>
-    decide (p.2 (input p.1) = y₀)) hcomp
-  simp only [RandomOracle.complete_empty, PMF.map_bind, PMF.map_comp, Function.comp_def,
-    PMF.monad_bind_eq_bind] at hproj
-  simpa only [interpret_pure_eq_evalPure _ prog, PMF.pure_map, Function.comp_def, d,
-    PMF.pi_uniformOfFintype] using hproj.symm
+    let d : X → PMF Y := fun _ => uniformOfFintype Y
+    let prog' : OracleComp (fun _ : X => Y) Bool := do
+      let w ← prog
+      let y ← OracleComp.query (input w)
+      return decide (y = y₀)
+    let run := (OracleComp.interpret (RandomOracle.answer d) prog').run (fun _ => none)
+    (run.map Prod.fst) true ≤ run.toOuterMeasure {z | ∃ x, z.2 x = some y₀} := by
+  intro d prog' run
+  classical
+  have hsupp : ∀ z ∈ run.support, z.1 = true → ∃ x, z.2 x = some y₀ := by
+    rintro ⟨b, c₂⟩ hz rfl
+    have hrun_eq : run =
+        ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)).bind
+          fun wc => (RandomOracle.answer d (input wc.1) wc.2).map
+            fun yc => (decide (yc.1 = y₀), yc.2) := by
+      simp only [run, prog', OracleComp.interpret_bind, StateT.run_bind, bind_pure_comp,
+        PMF.monad_bind_eq_bind, PMF.map]
+      congr 1 with wc : 1
+    rw [hrun_eq, PMF.mem_support_bind_iff] at hz
+    rcases hz with ⟨⟨w, c₁⟩, -, hz'⟩
+    rw [PMF.mem_support_map_iff] at hz'
+    rcases hz' with ⟨⟨y, c'⟩, hyc, heqb⟩
+    obtain ⟨hb, rfl⟩ := Prod.mk.inj heqb
+    obtain rfl : y = y₀ := by simpa using hb.symm
+    cases hc1 : c₁ (input w) with
+    | some v =>
+      rw [RandomOracle.answer_of_some _ c₁ (input w) v hc1, PMF.mem_support_pure_iff] at hyc
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hyc
+      exact ⟨input w, hc1⟩
+    | none =>
+      rw [RandomOracle.answer_of_none _ c₁ (input w) hc1, PMF.mem_support_map_iff] at hyc
+      rcases hyc with ⟨v, -, heqvc⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heqvc
+      exact ⟨input w, by simp⟩
+  have hts : run.toOuterMeasure {z | ∃ x, z.2 x = some y₀} =
+      ∑' z, run z * (if ∃ x, z.2 x = some y₀ then (1 : ℝ≥0∞) else 0) := by
+    rw [PMF.toOuterMeasure_apply]
+    refine tsum_congr fun z => ?_
+    by_cases hz : ∃ x, z.2 x = some y₀ <;> simp [hz]
+  rw [PMF.map_apply_true, hts]
+  refine PMF.tsum_mul_mono_support run fun z hz => ?_
+  by_cases hz1 : z.1 = true
+  · simp [hz1, hsupp z hz hz1]
+  · simp [hz1]
 
 private theorem eager_evalPure_hit_target_le {P X Y : Type} [Fintype X] [DecidableEq X]
     [Fintype Y] [Nonempty Y] [DecidableEq Y] (input : P → X) (y₀ : Y)
     (prog : OracleComp (fun _ : X => Y) P) (q : ℕ) (hq : prog.IsQueryBounded q) :
     ((uniformOfFintype (X → Y)).map fun H => decide (H (input (prog.evalPure H)) = y₀)) true ≤
       ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card Y := by
+  let prog' : OracleComp (fun _ : X => Y) Bool := do
+    let w ← prog
+    let y ← OracleComp.query (input w)
+    return decide (y = y₀)
   let d : X → PMF Y := fun _ => uniformOfFintype Y
-  change ((uniformOfFintype (X → Y)).bind fun H =>
-      PMF.pure (decide (H (input (prog.evalPure H)) = y₀))) true ≤ _
-  rw [eager_evalPure_eq_run_complete input y₀ prog, PMF.bind_apply]
-  calc ∑' z : P × RandomOracle.Cache (fun _ : X => Y),
-          ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)) z *
-            ((RandomOracle.complete d z.2).map fun H => decide (H (input z.1) = y₀)) true
-      ≤ ∑' z : P × RandomOracle.Cache (fun _ : X => Y),
-          ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)) z *
-            (if (∃ x, z.2 x = some y₀) then 1 else (1 : ℝ≥0∞) / Fintype.card Y) :=
-        tsum_le_tsum fun z => mul_le_mul_of_nonneg_left (complete_hit_target_le input y₀ z) zero_le
-    _ ≤ PMF.toOuterMeasure
-          ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none))
-          {z | ∃ x, z.2 x = some y₀} + (1 : ℝ≥0∞) / Fintype.card Y := by
-        have hadd : ∀ z : P × RandomOracle.Cache (fun _ : X => Y),
-            ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)) z *
-              (if (∃ x, z.2 x = some y₀) then 1 else (1 : ℝ≥0∞) / Fintype.card Y) ≤
-            (if (∃ x, z.2 x = some y₀) then
-              ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)) z else 0) +
-              ((OracleComp.interpret (RandomOracle.answer d) prog).run (fun _ => none)) z *
-                ((1 : ℝ≥0∞) / Fintype.card Y) := fun z => by split_ifs <;> simp
-        refine (tsum_le_tsum hadd).trans ?_
-        rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, PMF.toOuterMeasure_apply]
-        gcongr with a
-        by_cases ha : ∃ x, a.2 x = some y₀ <;> simp [ha]
-    _ ≤ (q : ℝ≥0∞) / Fintype.card Y + (1 : ℝ≥0∞) / Fintype.card Y := by
-        gcongr
-        exact interpret_answer_hit_target_le y₀ prog q hq (fun _ => none) (fun _ => by simp)
-    _ = ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card Y := by
-        simp only [div_eq_mul_inv, Nat.cast_add, Nat.cast_one]
-        rw [add_mul, one_mul]
+  let run : PMF (Bool × RandomOracle.Cache (fun _ : X => Y)) :=
+    (OracleComp.interpret (RandomOracle.answer d) prog').run (fun _ => none)
+  have hq' : prog'.IsQueryBounded (q + 1) :=
+    hq.bind fun w => (OracleComp.IsCostBounded.query (input w)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  have heq :
+      ((uniformOfFintype (X → Y)).map fun H => decide (H (input (prog.evalPure H)) = y₀)) =
+        run.map Prod.fst := by
+    have hlazy := RandomOracle.uniform_interpret_eq_lazy
+      (Query := X) (Response := fun _ : X => Y) prog'
+    simp only [PMF.monad_bind_eq_bind] at hlazy
+    rw [← hlazy]
+    refine congrArg ((uniformOfFintype (X → Y)).bind) (funext fun H => ?_)
+    have hev : OracleComp.interpret (fun q => PMF.pure (H q)) prog' =
+        PMF.pure (prog'.evalPure H) :=
+      (OracleComp.evalWith_eq_interpret (fun q => PMF.pure (H q)) prog').symm.trans
+        (OracleComp.evalWith_pure_oracle H prog')
+    rw [hev]
+    simp only [prog', OracleComp.evalPure_bind, OracleComp.evalPure_query, OracleComp.evalPure_pure]
+    exact congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
+  have hbad_le := OracleComp.toOuterMeasure_bad_le (handler := RandomOracle.answer d)
+    (bad := fun (c : RandomOracle.Cache (fun _ : X => Y)) => ∃ x, c x = some y₀)
+    (fun _ => 1) (fun _ => (1 : ℝ≥0∞) / Fintype.card Y) 0
+    (fun x c hc => answer_uniform_hit_target_step y₀ x c hc)
+    (fun _ _ _ _ _ _ => le_self_add) hq' hq' (s := fun _ => none) (by simp)
+  rw [heq]
+  refine (run_answer_final_query_hit_le input y₀ prog).trans (hbad_le.trans_eq ?_)
+  simp [div_eq_mul_inv]
 
 private theorem roDictInversion_eq_adaptiveUpdate {P X Y : Type}
     [Fintype X] [DecidableEq X] [Fintype Y] [Nonempty Y] [DecidableEq Y]
@@ -434,14 +383,11 @@ private theorem roDictInversion_eq_adaptiveUpdate {P X Y : Type}
         (uniformOfFintype Y).bind fun y₀ =>
           PMF.pure (Function.update H' (input pw) y₀
             (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀)) := fun pw => by
-    rw [← PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => input pw) (fun _ _ => rfl)]
-    congr 1 with H' : 1
-    congr 1 with y₀ : 1
-    simp [Function.update_self]
+    rw [PMF.bind_uniformOfFintype_update (input pw)]
+    simp only [Function.update_self]
+    pmf_swap
   simp_rw [hstep]
-  rw [PMF.bind_comm]
-  congr 1 with H' : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 private theorem roDictInversion_pointwise_hit_le {P X Y : Type} [DecidableEq X] [DecidableEq Y]
     (μ : PMF P) (input : P → X) (A : Y → OracleComp (fun _ : X => Y) P)
@@ -451,13 +397,13 @@ private theorem roDictInversion_pointwise_hit_le {P X Y : Type} [DecidableEq X] 
         (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀)) true ≤
       (((q + 1 : ℕ) : ℝ≥0∞) * B_x) +
         if H' (input ((A y₀).evalPure H')) = y₀ then 1 else 0 := by
-  let L : List X := evalPureQueries H' (A y₀)
+  let L : List X := OracleComp.queriesWith H' (A y₀)
   let w' : P := (A y₀).evalPure H'
   have hL : (input w' :: L).length ≤ q + 1 :=
-    Nat.succ_le_succ (evalPureQueries_length_le H' (hw y₀))
+    Nat.succ_le_succ ((hw y₀).length_queriesWith_le H')
   have hsub :
       μ.toOuterMeasure {pw | Function.update H' (input pw) y₀
-          (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀} ≤
+          (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) = y₀} ≤
         μ.toOuterMeasure {pw | input pw ∈ input w' :: L} +
           if H' (input w') = y₀ then 1 else 0 := by
     by_cases hhit : H' (input w') = y₀
@@ -467,24 +413,21 @@ private theorem roDictInversion_pointwise_hit_le {P X Y : Type} [DecidableEq X] 
       refine μ.toOuterMeasure.mono fun pw hpw => ?_
       by_contra hnot
       simp only [List.mem_cons, Set.mem_ofPred_eq, not_or] at hnot
-      have heval : (A y₀).evalPure (Function.update H' (input pw) y₀) = w' :=
-        evalPure_update_eq_of_notMem H' (input pw) y₀ (A y₀) hnot.2
-      simp only [Set.mem_ofPred_eq, beq_iff_eq] at hpw
+      have heval : (A y₀).evalPure (Function.update H' (input pw) y₀) = w' := by
+        dsimp only [w', OracleComp.evalPure]
+        exact (OracleComp.interpret_id_congr H' (Function.update H' (input pw) y₀) (A y₀)
+          fun q' hq' => by rw [Function.update_of_ne]; exact fun h => hnot.2 (h ▸ hq')).1
+      simp only [Set.mem_ofPred_eq] at hpw
       rw [heval, Function.update_of_ne (fun h => hnot.1 h.symm)] at hpw
       exact hhit hpw
-  rw [PMF.bind_apply]
-  have hmeas : ∑' pw : P, μ pw * (PMF.pure (Function.update H' (input pw) y₀
-      (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀)) true =
-      μ.toOuterMeasure {pw | Function.update H' (input pw) y₀
-        (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀} := by
-    rw [PMF.toOuterMeasure_apply]
-    refine tsum_congr fun pw => ?_
-    by_cases hcond : Function.update H' (input pw) y₀
-        (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) = y₀ <;>
-      simp [hcond]
-  rw [hmeas]
+  have hbeq :
+      (μ.bind fun pw => PMF.pure (Function.update H' (input pw) y₀
+          (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) == y₀)) =
+        μ.bind fun pw => PMF.pure (decide (Function.update H' (input pw) y₀
+          (input ((A y₀).evalPure (Function.update H' (input pw) y₀))) = y₀)) := rfl
+  rw [hbeq, PMF.bind_pure_decide_apply_true]
   refine hsub.trans (add_le_add ?_ le_rfl)
-  refine (toOuterMeasure_map_mem_list_le μ input hB (input w' :: L)).trans ?_
+  refine (PMF.toOuterMeasure_mem_list_le μ input hB (input w' :: L)).trans ?_
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hL) zero_le
 
 private theorem roDictInversion_sum_rhs_eq {P X Y : Type} [Fintype X] [DecidableEq X]
@@ -509,23 +452,13 @@ private theorem roDictInversion_sum_rhs_eq {P X Y : Type} [Fintype X] [Decidable
   simp_rw [← ENNReal.tsum_mul_left]
   rw [tsum_comm]
   refine tsum_congr fun y₀ => ?_
-  rw [PMF.map_apply]
-  have hpull : ∀ H' : X → Y,
-      (uniformOfFintype (X → Y)) H' * ((uniformOfFintype Y) y₀ *
-        (if H' (input ((A y₀).evalPure H')) = y₀ then (1 : ℝ≥0∞) else 0)) =
-      (uniformOfFintype Y) y₀ *
-        (if true = decide (H' (input ((A y₀).evalPure H')) = y₀) then
-          (uniformOfFintype (X → Y)) H' else 0) := fun H' => by
-    by_cases hH : H' (input ((A y₀).evalPure H')) = y₀ <;> simp [hH, mul_comm]
-  simp_rw [hpull]
-  rw [ENNReal.tsum_mul_left]
-  congr 1
-  exact tsum_congr fun H' => by
-    by_cases hc : true = decide (H' (input ((A y₀).evalPure H')) = y₀) <;> simp [hc]
+  rw [PMF.map_apply_true, ← ENNReal.tsum_mul_left]
+  refine tsum_congr fun H' => ?_
+  by_cases hH : H' (input ((A y₀).evalPure H')) = y₀ <;> simp [hH, mul_comm]
 
 /-- Random-oracle inversion bound: against a uniform random function
-`H ← uniformOfFintype (X n → Y n)` and input distribution `μ n` whose per-input collision
-probability `(μ n).toOuterMeasure {pw | input n pw = x}` is at most `B_x`, any `q`-query
+`H ← uniformOfFintype (X n → Y n)` and input distribution `μ n` whose maximum per-input point mass
+`(μ n).toOuterMeasure {pw | input n pw = x}` is at most `B_x`, any deterministic `q`-query oracle
 adversary `WithinDictQueries n q A` succeeds in `roDictInversionGame` with probability at most
 `((q + 1 : ℕ) : ℝ≥0) * B_x + ((q + 1 : ℕ) : ℝ≥0) / |Y n|`. -/
 theorem succProbability_roDictInversionGame_le {P X Y : ℕ → Type}
@@ -569,7 +502,8 @@ theorem succProbability_roDictInversionGame_le {P X Y : ℕ → Type}
           simp [ENNReal.coe_div, Nat.cast_ne_zero.mpr Fintype.card_ne_zero]
   exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hrhs).trans_eq (ENNReal.toNNReal_coe _)
 
-/-- Random-oracle inversion upper bound in `Game.SuccWithin` over `WithinDictQueries`. -/
+/-- Random-oracle inversion upper bound in `Game.SuccWithin` for deterministic oracle adversaries
+satisfying `WithinDictQueries`. -/
 theorem roDictInversionGame_succWithin {P X Y : ℕ → Type}
     [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (Y n)] [∀ n, Nonempty (Y n)] [∀ n, DecidableEq (Y n)]
