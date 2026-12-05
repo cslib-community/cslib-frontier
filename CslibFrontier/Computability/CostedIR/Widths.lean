@@ -52,13 +52,15 @@ are tracked in #2205.
 - `LawfulMapEq`, `LawfulMapOrd`: lawful key-equality tests and strict total-order comparators.
 - `MapWellFormed`, `MapEquiv`: well-formed association lists, and equality of all lookups.
 
+`Ty.fits_length` projects the natural-number width bound for the length of a list that fits.
+
 ## Main results
 
 - `LawfulMapOrd.nat`: the built-in comparator on `.nat` is lawful.
 - `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, `MapEquiv.mSetVal`: the
   dictionary laws.
 - `Ty.fits_mono`, `Env.fits_mono`, `Env.fits_get`: monotonicity and projection of size bounds;
-  `Ty.fits_of_sublist`, `Ty.fits_length`, `Ty.fits_cons`, `Ty.fits_take_append`,
+  `Ty.fits_of_sublist`, `Ty.fits_cons`, `Ty.fits_take_append`,
   `Ty.fits_foldr_take`, `Ty.fits_mapLookup`, `Ty.fits_mSetVal`: closure of size bounds under
   list and map operations.
 - `Expr.fits_eval_at`: evaluating an expression in an environment that fits at `W`, under a
@@ -422,6 +424,12 @@ theorem Ty.fits_cons {t : Ty B} {W₁ W₂ : ℕ} {x : t.denote S} {l : List (t.
   · exact Ty.fits_mono (by omega) _ _ hx
   · exact Ty.fits_mono (by omega) _ _ (hl.2 y hy)
 
+private theorem Ty.fits_cons_succ {t : Ty B} {W₁ W₂ : ℕ} {x : t.denote S} {l : List (t.denote S)}
+    (hx : t.Fits S W₁ x) (hl : (Ty.list t).Fits S W₂ l) :
+    (Ty.list t).Fits S (max W₁ W₂ + 1) (x :: l) := by
+  have hlen := (RAM.bitLength_add_le l.length 1).trans (Nat.add_le_add_right hl.1 1)
+  exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons hx hl)
+
 /-- Taking the first `K` entries of a concatenation fits at the maximum of both input bounds
 and the bit length of the truncated length. -/
 theorem Ty.fits_take_append {t : Ty B} {W₁ W₂ : ℕ} (K : ℕ) {l₁ l₂ : List (t.denote S)}
@@ -473,12 +481,10 @@ theorem Ty.fits_mSetVal {cap W₁ W₂ W₃ : ℕ} (OI : OpsInterp S O) (eqE : E
     {l : List (k.denote S × v.denote S)} {key : k.denote S} {val : v.denote S}
     (hl : (Ty.map cap k v).Fits S W₁ l) (hk : k.Fits S W₂ key) (hv : v.Fits S W₃ val) :
     (Ty.map cap k v).Fits S (max W₁ (max W₂ W₃) + 1) (mSetVal OI cap eqE l key val) := by
-  have hlen : RAM.bitLength (l.length + 1) ≤ W₁ + 1 :=
-    (RAM.bitLength_add_le l.length 1).trans (Nat.add_le_add_right hl.1 1)
-  have hcons := Ty.fits_cons (t := .prod k v) (x := (key, val))
+  have hcons := Ty.fits_cons_succ (t := .prod k v) (x := (key, val))
     ⟨Ty.fits_mono (le_max_left W₂ W₃) _ _ hk, Ty.fits_mono (le_max_right W₂ W₃) _ _ hv⟩ hl
-  exact Ty.fits_of_sublist (t := .prod k v) (mSetVal_sublist_cons ..)
-    (Ty.fits_mono (by omega) (.list (.prod k v)) _ hcons)
+  rw [max_comm W₁ (max W₂ W₃)]
+  exact Ty.fits_of_sublist (t := .prod k v) (mSetVal_sublist_cons ..) hcons
 
 /-! ## 5. The Size of an Evaluated Expression (`Expr.fits_eval_at`) -/
 
@@ -493,7 +499,7 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
   induction e generalizing W with
     simp only [Expr.costAt, mapSetOverhead, ↓Expr.eval_mGet, ↓Expr.eval_mSet, Expr.eval]
   | unit | bool | nat | lt | eqN | not | and | none | anyB => simp [Ty.Fits]
-  | nil | mEmpty => simp [Ty.Fits, RAM.bitLength]
+  | nil | mEmpty => simp [Ty.Fits]
   | var v => exact Ty.fits_mono (by omega) _ _ (Env.fits_get ρ v hρ)
   | fst a ih => exact Ty.fits_mono (by omega) _ _ (ih W ρ hρ).1
   | snd a ih => exact Ty.fits_mono (by omega) _ _ (ih W ρ hρ).2
@@ -525,10 +531,7 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
     · exact Ty.fits_mono (by omega) _ _ (ihl _ _ ⟨h ▸ ihe W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩)
     · exact Ty.fits_mono (by omega) _ _ (ihr _ _ ⟨h ▸ ihe W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩)
   | cons x l ihx ihl =>
-    have htail := ihl W ρ hρ
-    have hlen : RAM.bitLength ((l.eval OI ρ).length + 1) ≤ W + l.costAt OI ρ + 1 :=
-      (RAM.bitLength_add_le _ 1).trans (Nat.add_le_add_right htail.1 1)
-    exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons (ihx W ρ hρ) htail)
+    exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons_succ (ihx W ρ hρ) (ihl W ρ hρ))
   | take K n l _ ih =>
     exact Ty.fits_mono (by omega) _ _ (Ty.fits_of_sublist (List.take_sublist _ _) (ih W ρ hρ))
   | appendL K a b iha ihb =>
@@ -541,11 +544,10 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
   | mapB K l f ihl ihf =>
     rw [List.map_eq_foldr]
     refine Ty.fits_mono (by omega) _ _ (Ty.fits_foldr_take (u := .list _) (W₂ := 1)
-      (D := f.cost + 1) K (ihl W ρ hρ) ⟨by simp [RAM.bitLength], nofun⟩ fun x A b hA hx h => ?_)
+      (D := f.cost + 1) K (ihl W ρ hρ) ⟨by simp, nofun⟩ fun x A b hA hx h => ?_)
     have hcost := f.costAt_le_cost OI (.cons x ρ)
-    have hlen : RAM.bitLength (b.length + 1) ≤ A + 1 :=
-      (RAM.bitLength_add_le _ 1).trans (Nat.add_le_add_right h.1 1)
-    exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons (ihf A _ ⟨hx, Env.fits_mono (by omega) ρ hρ⟩) h)
+    exact Ty.fits_mono (by omega) _ _
+      (Ty.fits_cons_succ (ihf A _ ⟨hx, Env.fits_mono (by omega) ρ hρ⟩) h)
   | foldrB K l z f ihl ihz ihf =>
     refine Ty.fits_mono (by omega) _ _ (Ty.fits_foldr_take (D := f.cost + 1) K (ihl W ρ hρ)
       (ihz W ρ hρ) fun x A b hA hx hb => ?_)

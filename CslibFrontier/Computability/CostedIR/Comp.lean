@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -588,14 +589,12 @@ private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : Or
     {ys : List (u.denote S)} (hys : ys ∈ ((xs.take K).mapM step).support) :
     (Ty.list u).Fits S (W + K * (D + 1)) ys := by
   have hrel := (OracleComp.mem_supportWith_mapM_iff (fun _ => Set.univ) step (xs.take K) ys).1 hys
-  have htk := (Ty.fits_of_sublist (List.take_sublist K xs) hxs).1
-  refine ⟨by rw [← hrel.length_eq]; omega, fun y hy => ?_⟩
-  obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hy
-  have hi : i.val < (xs.take K).length := hrel.length_eq.symm ▸ i.isLt
-  have htkLen := List.length_take_le K xs
-  have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
-  exact Ty.fits_mono (by omega) _ _ (hstep _
-    (hxs.2 _ (List.mem_of_mem_take (List.get_mem _ ⟨i.val, hi⟩))) _ (hrel.get hi i.isLt))
+  have htake := Ty.fits_of_sublist (List.take_sublist K xs) hxs
+  refine ⟨by rw [← hrel.length_eq]; exact htake.1.trans (Nat.le_add_right _ _), fun y hy => ?_⟩
+  obtain ⟨x, hx, hxy⟩ := hrel.flip.exists_mem_of_mem hy
+  have hK : 1 ≤ K := (List.length_pos_of_mem hx).trans_le (List.length_take_le K xs)
+  have hmul := Nat.le_mul_of_pos_left (D + 1) hK
+  exact Ty.fits_mono (by omega) _ _ (hstep x (htake.2 x hx) y hxy)
 
 private theorem fits_consumeFirstML_take {B : Type} {S : SortInterp B} {ι : Type}
     {T : OracleSpec.{0, 0} ι} {t : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
@@ -605,14 +604,13 @@ private theorem fits_consumeFirstML_take {B : Type} {S : SortInterp B} {ι : Typ
     {r : Bool × List (t.denote S)} (hr : r ∈ (consumeFirstML p mark (xs.take K)).support) :
     (Ty.prod .bool (.list t)).Fits S (W + K * (D + 1)) r := by
   obtain ⟨hlen, hmem⟩ := mem_support_consumeFirstML hr
-  have htk := (Ty.fits_of_sublist (List.take_sublist K xs) hxs).1
-  refine ⟨trivial, by rw [hlen]; omega, fun y hy => ?_⟩
+  have htake := Ty.fits_of_sublist (List.take_sublist K xs) hxs
+  refine ⟨trivial, by rw [hlen]; exact htake.1.trans (Nat.le_add_right _ _), fun y hy => ?_⟩
   rcases hmem y hy with h1 | ⟨x, hx, rfl⟩
-  · exact Ty.fits_mono (by omega) _ _ (hxs.2 y (List.mem_of_mem_take h1))
-  · have := List.length_pos_of_mem hx
-    have htkLen := List.length_take_le K xs
-    have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
-    exact Ty.fits_mono (by omega) _ _ (hmark x (hxs.2 x (List.mem_of_mem_take hx)))
+  · exact Ty.fits_mono (by omega) _ _ (htake.2 y h1)
+  · have hK : 1 ≤ K := (List.length_pos_of_mem hx).trans_le (List.length_take_le K xs)
+    have hmul := Nat.le_mul_of_pos_left (D + 1) hK
+    exact Ty.fits_mono (by omega) _ _ (hmark x (htake.2 x hx))
 
 private theorem fits_foldlM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
     {t u : Ty B} {W₁ W₂ D : ℕ} (K : ℕ) {xs : List (t.denote S)} {z : u.denote S}
