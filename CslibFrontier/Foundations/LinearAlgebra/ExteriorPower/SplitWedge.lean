@@ -5,10 +5,11 @@ Authors: Vincent Liew
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, beside `Mathlib/LinearAlgebra/ExteriorPower/WedgePairing.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
+public import Mathlib.LinearAlgebra.ExteriorPower.Basic
+import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
 import Mathlib.LinearAlgebra.TensorProduct.Basis
 
 /-!
@@ -29,6 +30,7 @@ gives surjectivity, including when the two images overlap or a degree is zero.
 
 * `exteriorPower.mergeWedgeMap_surjective`: the map is onto for jointly spanning inputs.
 * `exteriorPower.exists_splitWedgeMap_sum`: the corresponding expansion in local bases.
+* `exteriorPower.mergeWedgeMap_lof`: the restriction to a single summand.
 
 ## References
 
@@ -59,10 +61,7 @@ private theorem commute_linear_images (A B : Submodule K E) :
 private theorem pow_sup_split {M : Type*} [Ring M] [Algebra K M] {U V : Submodule K M}
     (h : Commute U V) (d : ℕ) :
     (U ⊔ V) ^ d = ⨆ i : Fin (d + 1), U ^ (i : ℕ) * V ^ (d - i) := by
-  have hsum (s : Finset ℕ) (f : ℕ → Submodule K M) : s.sum f = s.sup f := by
-    induction s using Finset.induction_on with
-    | empty => rfl
-    | insert k s hk ih => rw [sum_insert hk, sup_insert, ih, Submodule.add_eq_sup]
+  have hsum (s : Finset ℕ) (f : ℕ → Submodule K M) : s.sum f = s.sup f := rfl
   rw [← Submodule.add_eq_sup, h.add_pow, hsum]
   have hterm (i : ℕ) (hi : i ∈ range (d + 1)) :
       U ^ i * V ^ (d - i) * (d.choose i : Submodule K M) = U ^ i * V ^ (d - i) := by
@@ -103,6 +102,12 @@ noncomputable def mergeWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ
     (⨁ i : Fin (d + 1), (⋀[K]^(i : ℕ) X) ⊗[K] (⋀[K]^(d - i) Y)) →ₗ[K] ⋀[K]^d E :=
   DirectSum.toModule K _ _ (splitWedgeMap f g d)
 
+/-- On the summand of a given degree split, the merged map is the corresponding wedge map. -/
+@[simp] theorem mergeWedgeMap_lof (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ)
+    (i : Fin (d + 1)) (t : (⋀[K]^(i : ℕ) X) ⊗[K] (⋀[K]^(d - i) Y)) :
+    mergeWedgeMap f g d (DirectSum.lof K _ _ i t) = splitWedgeMap f g d i t := by
+  simpa only [mergeWedgeMap] using (DirectSum.toModule_lof (φ := splitWedgeMap f g d) K i t)
+
 /-- If two supplier images span a space, every exterior input is a sum of wedges of
 their inputs over the `d+1` degree splits [OpenAI2026HamiltonianPermanent, Section 8]. -/
 theorem mergeWedgeMap_surjective (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : f.range ⊔ g.range = ⊤)
@@ -123,7 +128,7 @@ theorem mergeWedgeMap_surjective (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : 
     rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
     let t := (⟨x, hx⟩ : ⋀[K]^(i : ℕ) X) ⊗ₜ[K] (⟨y, hy⟩ : ⋀[K]^(d - i) Y)
     refine ⟨splitWedgeMap f g d i t, ⟨DirectSum.lof K _ _ i t, ?_⟩, ?_⟩
-    · simp [L, mergeWedgeMap]
+    · exact mergeWedgeMap_lof f g d i t
     · exact splitWedgeMap_tmul f g d i _ _
   apply LinearMap.range_eq_top.mp
   apply Submodule.map_injective_of_injective (⋀[K]^d E).subtype_injective
@@ -145,8 +150,7 @@ theorem exists_splitWedgeMap_sum (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : 
     mergeWedgeMap f g d t = ∑ i, splitWedgeMap f g d i (t i) := by
       conv_lhs => rw [← DirectSum.sum_univ_of t]
       simp only [map_sum]
-      exact Finset.sum_congr rfl (fun i _ => DirectSum.toModule_lof (φ := splitWedgeMap f g d)
-        K i (t i))
+      exact Finset.sum_congr rfl (fun i _ => mergeWedgeMap_lof f g d i (t i))
     _ = _ := by
       apply Finset.sum_congr rfl
       intro i _
