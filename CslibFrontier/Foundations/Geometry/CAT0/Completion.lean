@@ -27,6 +27,16 @@ For nonnegative factors the extended dilations agree on the image of `X` with th
 These constructions apply to the CN and dilation laws for finite flags
 [OpenAI2026HamiltonianPermanent, Proposition 9.3 and Section 10.2].
 
+## Main definitions
+
+* `Cslib.CAT0.EuclideanCone.completion`: the cone structure on the metric completion.
+
+## Main results
+
+* `Cslib.CompleteCAT0Space.completion`: CN midpoint witnesses give a complete CAT(0) completion.
+* `Cslib.CAT0.EuclideanCone.completion_dilate_coe`: nonnegative dilations agree with the original
+  dilations on the image of the source space.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.3 and
