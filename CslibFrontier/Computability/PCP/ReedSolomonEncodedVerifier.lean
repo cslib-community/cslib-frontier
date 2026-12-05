@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 
 /-!
@@ -24,9 +25,10 @@ uses at most the supplied coordinate width from each reply.
 The program is strict oracle PPT in the supplied unary width, multiplication table and root
 basis. It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64 external
 queries for `k` root basis words. The resource bounds apply to arbitrary encodings and replies.
-A single finite address set covers the proof channel across all runs. Distributional agreement
-with the codec-backed `reedSolomonWordOracleCheck` for fixed input and proof data remains open
-in #10719, along with completeness and soundness for the executable program.
+A single finite address set covers the proof channel across all runs. A table of fixed-width
+replies on just those addresses preserves the decision distribution for every fixed input word.
+Distributional agreement with the codec-backed `reedSolomonWordOracleCheck` for fixed input and
+proof data remains open in #10719, along with completeness and soundness.
 
 ## Main definitions
 
@@ -37,6 +39,7 @@ in #10719, along with completeness and soundness for the executable program.
 * `isOraclePPTOn_reedSolomonEncodedOracleCheck`: strict multitape oracle time.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
+* `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
 -/
 
 public section
@@ -122,5 +125,61 @@ theorem exists_proofAddresses_reedSolomonEncodedOracleCheck (width : ℕ)
   refine ⟨cells, Finset.card_image_le.trans ((Finset.card_filter_le _ _).trans hcard), ?_⟩
   exact hcover.mono fun q hq htag =>
     Finset.mem_image_of_mem Prod.snd (Finset.mem_filter.mpr ⟨hq, htag⟩)
+
+private theorem run_encodedOracleCheck_congr (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) {left right : Bool × List Bool → List Bool}
+    (h : ∀ q, BitString.ofList width (left q) = BitString.ofList width (right q)) :
+    (reedSolomonEncodedOracleCheck width table parent).run (fun q => pure (left q)) =
+      (reedSolomonEncodedOracleCheck width table parent).run (fun q => pure (right q)) := by
+  simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  congr 1
+  funext path
+  apply run_reedSolomonLeafOracleCheck_congr
+  intro q _
+  rw [ReedSolomonLeafRequestPlan.width_ofPathFrames]
+  exact h q
+
+/-- A proof oracle can be stored as a table of fixed-width replies on a bounded address set,
+with an empty default outside the set. This table preserves the run for every fixed input
+oracle, including when the original proof replies are shorter or longer than the width. -/
+theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
+    (multiplication : List (List (List Bool))) (parent : List (List Bool)) :
+    ∃ cells : Finset (List Bool),
+      cells.card * width ≤ 64 * 2 ^ (parent.length + 4 * Nat.clog 2 (parent.length - 5)) * width ∧
+      ∀ proofReply : List Bool → List Bool, ∃ table : cells → BitString width,
+        ∀ inputReply : List Bool → List Bool,
+          (reedSolomonEncodedOracleCheck width multiplication parent).run
+              (fun q => pure (if q.1 then proofReply q.2 else inputReply q.2)) =
+            (reedSolomonEncodedOracleCheck width multiplication parent).run
+              (fun q => pure (if q.1 then
+                if h : q.2 ∈ cells then List.ofFn (table ⟨q.2, h⟩) else []
+              else inputReply q.2)) := by
+  classical
+  obtain ⟨cells, hcard, hcover⟩ :=
+    exists_proofAddresses_reedSolomonEncodedOracleCheck width multiplication parent
+  refine ⟨cells, Nat.mul_le_mul_right _ hcard, fun proofReply => ?_⟩
+  let table (address : cells) := BitString.ofList width (proofReply address.val)
+  refine ⟨table, fun inputReply => ?_⟩
+  let program := reedSolomonEncodedOracleCheck width multiplication parent
+  let normalize (reply : Bool × List Bool → List Bool) (q : Bool × List Bool) :=
+    List.ofFn (BitString.ofList width (reply q))
+  have hnormalize (reply : Bool × List Bool → List Bool) :
+      program.run (fun q => pure (reply q)) = program.run (fun q => pure (normalize reply q)) :=
+    run_encodedOracleCheck_congr width multiplication parent
+      (fun q => (BitString.ofList_ofFn _).symm)
+  change program.run _ = program.run _
+  conv_lhs => rw [hnormalize]
+  conv_rhs => rw [hnormalize]
+  unfold ProbOracleComp.run
+  apply OracleComp.QueriesSatisfy.interpret_congr hcover
+  intro q hq
+  cases q with
+  | inl _ => rfl
+  | inr q =>
+    rcases q with ⟨b, address⟩
+    cases b
+    · rfl
+    · have hmem : address ∈ cells := hq rfl
+      simp [OracleComp.sumHandler, normalize, table, hmem]
 
 end Cslib.PCP
