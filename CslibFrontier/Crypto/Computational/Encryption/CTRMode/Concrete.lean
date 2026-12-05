@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Uniform
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Languages.Probabilistic.QueryCount
 
 /-!
 # Concrete security bounds for Counter (CTR) mode
@@ -116,24 +114,20 @@ theorem ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin {n ℓ :
 Word-level CTR bounds from `CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`.
 -/
 
-private theorem two_mul_sq_div_two_pow_ge_one {n q L : ℕ} (hq : 1 ≤ q) (hL : 2 ^ n < L) :
-    (1 : ℝ) ≤ 2 * ((q : ℝ) * L) ^ 2 / 2 ^ n := by
-  have hpow_pos : (0 : ℝ) < (2 : ℝ) ^ n := pow_pos (by norm_num) n
-  have hpow_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ n := one_le_pow₀ (by norm_num)
-  have hqR : (1 : ℝ) ≤ q := by exact_mod_cast hq
-  have hLR : (2 : ℝ) ^ n ≤ L := by exact_mod_cast hL.le
-  have hprod : (2 : ℝ) ^ n ≤ (q : ℝ) * L := by
-    calc
-      (2 : ℝ) ^ n = 1 * (2 : ℝ) ^ n := (one_mul _).symm
-      _ ≤ (q : ℝ) * L := mul_le_mul hqR hLR (by positivity) (by positivity)
-  have hsq : (2 : ℝ) ^ n * (2 : ℝ) ^ n ≤ ((q : ℝ) * L) ^ 2 := by
-    simpa [sq] using mul_le_mul hprod hprod (by positivity) (by positivity)
-  have hdiv : (2 : ℝ) ^ n ≤ ((q : ℝ) * L) ^ 2 / 2 ^ n :=
-    (le_div_iff₀ hpow_pos).mpr hsq
+private theorem two_mul_sq_div_two_pow_ge_one {n q L : ℕ} (hq : 1 ≤ q) (hL : 2 ^ n ≤ L) :
+    (1 : NNReal) ≤ 2 * ((q : NNReal) * L) ^ 2 / 2 ^ n := by
+  have hpow : (0 : NNReal) < 2 ^ n := pow_pos (by norm_num) n
+  have h1 : (1 : NNReal) ≤ 2 ^ n := one_le_pow₀ (by norm_num)
+  have hprod : 2 ^ n ≤ q * L := by simpa using Nat.mul_le_mul hq hL
+  have hsq_nat : 2 ^ n * 2 ^ n ≤ (q * L) ^ 2 := by
+    simpa [sq] using Nat.mul_le_mul hprod hprod
+  have hsq : (2 : NNReal) ^ n * 2 ^ n ≤ ((q : NNReal) * L) ^ 2 := by exact_mod_cast hsq_nat
+  have hdiv : (2 : NNReal) ^ n ≤ ((q : NNReal) * L) ^ 2 / 2 ^ n := (le_div_iff₀ hpow).mpr hsq
   calc
-    (1 : ℝ) ≤ 2 * (2 : ℝ) ^ n := by linarith
-    _ ≤ 2 * (((q : ℝ) * L) ^ 2 / 2 ^ n) := by gcongr
-    _ = 2 * ((q : ℝ) * L) ^ 2 / 2 ^ n := by ring
+    (1 : NNReal) ≤ 1 * 2 ^ n := by simpa using h1
+    _ ≤ 2 * (((q : NNReal) * L) ^ 2 / 2 ^ n) :=
+      mul_le_mul (by norm_num) hdiv zero_le zero_le
+    _ = 2 * ((q : NNReal) * L) ^ 2 / 2 ^ n := by ring
 
 /-- Concrete `(q, L)` reduction bound for word-level CTR (`ctrWordEncrypt`) without an external
 `L ≤ 2 ^ n` restriction: either `q = 0` (making zero oracle calls, proved via
@@ -158,65 +152,21 @@ theorem ctrWordCPAGame_advantage_le_of_queriesSatisfy
         (prfRealGame id family (ctrToPrfDistinguisher adversary true) n).eval
         (prfIdealGame id id (ctrToPrfDistinguisher adversary true) n).eval +
       2 * ((q : NNReal) * L) ^ 2 / 2 ^ n := by
-  refine NNReal.coe_le_coe.mp ?_
-  have hrhs :
-      ((Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary false) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary false) n).eval +
-          Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary true) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary true) n).eval +
-          2 * ((q : NNReal) * L) ^ 2 / 2 ^ n : NNReal) : ℝ) =
-        (Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary false) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary false) n).eval : ℝ) +
-          (Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary true) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary true) n).eval : ℝ) +
-          2 * ((q : ℝ) * L) ^ 2 / 2 ^ n := by
-    push_cast
-    rfl
-  rw [hrhs]
   by_cases hq0 : q = 0
   · subst hq0
     have hL0 : ProbOracleComp.QueriesSatisfy (fun request => request.2.length ≤ 0)
         (adversary n []) := by
       classical
-      exact OracleComp.IsCostBounded.of_le hq fun q => match q with
-        | Sum.inl _ => by
-          rw [Sum.elim_inl, Sum.elim_inl, ite_eq_left trivial]
+      exact OracleComp.IsCostBounded.of_le hq fun
+        | Sum.inl _ => by simp
         | Sum.inr req => by
-          rw [Sum.elim_inr, Sum.elim_inr]
-          by_cases h : req.2.length ≤ 0
-          · rw [ite_eq_left h]
-            exact Nat.zero_le 1
-          · rw [ite_eq_right h]
-    have hbound := advantage_ctrWordCPAGame_le hlen adversary hq hL0 (Nat.zero_le (2 ^ n))
-    simpa using hbound
-  · have hq1 : 1 ≤ q := Nat.pos_of_ne_zero hq0
-    by_cases hLn : L ≤ 2 ^ n
+          rw [Sum.elim_inr, Sum.elim_inr]; split_ifs <;> [exact Nat.zero_le 1; rfl]
+    exact NNReal.coe_le_coe.mp
+      (by simpa using advantage_ctrWordCPAGame_le hlen adversary hq hL0 (Nat.zero_le (2 ^ n)))
+  · by_cases hLn : L ≤ 2 ^ n
     · exact advantage_ctrWordCPAGame_le hlen adversary hq hL hLn
-    · have hgt : 2 ^ n < L := Nat.lt_of_not_le hLn
-      have hcoll : (1 : ℝ) ≤ 2 * ((q : ℝ) * L) ^ 2 / 2 ^ n :=
-        two_mul_sq_div_two_pow_ge_one hq1 hgt
-      have hadv1 :
-          (Game.advantage
-            (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
-                adversary false n).eval
-            (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
-                adversary true n).eval : ℝ) ≤ 1 := by
-        exact_mod_cast Game.advantage_le_one _ _
-      have hprf0 : (0 : ℝ) ≤
-          Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary false) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary false) n).eval :=
-        NNReal.coe_nonneg _
-      have hprf1 : (0 : ℝ) ≤
-          Game.advantage
-            (prfRealGame id family (ctrToPrfDistinguisher adversary true) n).eval
-            (prfIdealGame id id (ctrToPrfDistinguisher adversary true) n).eval :=
-        NNReal.coe_nonneg _
-      linarith
+    · have hcoll := two_mul_sq_div_two_pow_ge_one (Nat.pos_of_ne_zero hq0) (Nat.not_le.mp hLn).le
+      exact (Game.advantage_le_one _ _).trans (hcoll.trans (le_add_of_nonneg_left zero_le))
 
 /-- Concrete `(t, q)` reduction inequality for word-level CTR (`ctrWordEncrypt`) when the target CPA
 adversary satisfies `Game.WithinTimeAndQueries Encoding.encBool`: running time `t` bounds every
@@ -249,9 +199,11 @@ theorem ctrWordCPAGame_advantage_le_of_withinTimeAndQueries
     exact hreq.trans (by simpa using hTn)
   exact ctrWordCPAGame_advantage_le_of_queriesSatisfy hlen adversary hwithin.2 hqlen
 
-/-- Step / helper: concrete `Game.IndistinguishableWithin` transfer for word-level CTR
-(`ctrWordEncrypt`) against any caller-supplied `PRFWithin` instance over `(Within, mapRes)`
-preserving `ctrToPrfDistinguisher`, given explicit query count `q` and payload length cap `L`. -/
+/-- Step / helper toward a concrete `(Within, ε)` CTR-mode IND-CPA reduction, **not the cited
+result** ([BonehShoup2023], after Theorem 5.3; [KatzLindell2020], after Theorem 3.33): transfers
+any caller-supplied `PRFWithin` bound along `(Within, mapRes)` preserving `ctrToPrfDistinguisher`
+with explicit query count `q` and payload length cap `L`; the finite-control / uniform-machine
+concrete-efficiency simulation of `ctrToPrfDistinguisher` remains tracked under #4088 and #11047. -/
 theorem PRFWithin.ctrWordCPAGame_indistinguishableWithin_of_reduction_le
     {PRFResource CPAResource : Type*}
     {family : List Bool → List Bool → List Bool}

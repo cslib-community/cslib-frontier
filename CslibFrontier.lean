@@ -1540,6 +1540,7 @@ public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.GraphProperties
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Layout
 public import CslibFrontier.Computability.Complexity.Problems.HittingSet
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.PostTuringMachine
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.SFE
 public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 public import CslibFrontier.MachineLearning.OnlineLearning.OCOLowerBound

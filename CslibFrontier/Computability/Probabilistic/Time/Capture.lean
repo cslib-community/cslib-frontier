@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 
@@ -44,12 +43,9 @@ private lemma runClosedConfigFrom_extendTapes_halted {k k' : ℕ} {Symbol State 
   have hcfg : MultiTapeMachine.initialConfig (machine.extendTapes e) inp =
       (MultiTapeMachine.initialConfig machine inp).embed e (fun _ _ => none) (fun _ => 0) :=
     MultiTapeMachine.initialConfig_extendTapes machine e inp
-  have hrun := MultiTapeMachine.runConfigFrom_embed machine e
-    (fun choices => choices <$> ProbComp.uniform Bool)
-    (fun _ _ => rfl) Empty.elim
+  have hrun := MultiTapePTM.runConfigFrom_embed machine e (ProbComp.uniform Bool) Empty.elim
     (MultiTapeMachine.initialConfig machine inp) (fun _ _ => none) (fun _ => 0) fuel
-  change final ∈ (ProbComp.eval (MultiTapeMachine.runConfigFrom
-    (MultiTapeMachine.extendTapes machine e) (fun choices => choices <$> ProbComp.uniform Bool)
+  change final ∈ (ProbComp.eval ((machine.extendTapes e).runConfigFrom (ProbComp.uniform Bool)
     Empty.elim fuel (MultiTapeMachine.initialConfig (machine.extendTapes e) inp))).support at hmem
   rw [hcfg, hrun] at hmem
   simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
