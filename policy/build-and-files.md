@@ -108,11 +108,18 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    for `Cslib/Foundations/Data/Encoding.lean`; multi-tape machine files use the upstream root
    namespace `Turing`, everything else `Cslib.*` as upstream does.
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
-   `public import` for API dependencies and plain `import` for proof-only dependencies. Add a
-   module docstring describing the actual API, with applicable `## Main definitions`,
-   `## Main results` and `## References` sections; omit empty sections. Use `public section`
-   with `private` helpers, or per-declaration `public`. Add `@[expose]` only to definitions
-   whose bodies downstream clients need to unfold; do not default to blanket exposure.
+   `public import` for API dependencies and plain `import` for proof-only dependencies. Prune
+   unused imports after edits and demote proof-only `public import`s to plain `import`
+   (`scripts/check_dead_code.py` covers only private tactic-only imports; mark required
+   instance/extension imports `-- shake: keep`). Add a module docstring describing the actual API,
+   with applicable `## Main definitions`, `## Main results` and `## References` sections; omit empty
+   sections. Use `public section` with `private` helpers, or per-declaration `public`. Add
+   `@[expose]` only to definitions whose bodies downstream clients need to unfold; do not default
+   to blanket exposure. Any non-exposed `public` `def` (including inside `public section`)
+   appearing in public theorem statements—unless it is an intentionally abstract handle type
+   accessed only through provided operations—ships public equation/`_iff` lemmas, or both intro
+   (when callers must satisfy it as a hypothesis) and eliminator (when callers consume it) lemmas,
+   so an external `module` client without `import all` can use it.
    Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
    linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
    (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered
