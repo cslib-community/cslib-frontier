@@ -186,19 +186,6 @@ private theorem two_mul_le_of_sub_three_mul_le {N b g m : ℕ} (h36 : 36 ≤ N)
       _ ≤ (N - 3) * g := Nat.mul_le_mul_right g h6m
   exact Nat.le_of_mul_le_mul_left hmul hpos
 
-/-- Whenever `#S ∈ [nLow 0, nHigh 0]` and every strict ancestor `j < ℓ` of `u` has a good seed on
-`S`, the routed primitive-ID set `seeds.primSetAt S ℓ hℓ u` satisfies `P.validPrimBounds ℓ`. -/
-theorem validPrimBounds_primSetAt_of_ancestors_good {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
-    (u : Fin (P.numNodes ℓ)) {S : Finset (Fin P.paddedUniv)} {seeds : P.SeedAssignment}
-    (hroot : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0)
-    (hanc_good : ∀ (j : ℕ) (hj : j < ℓ),
-      P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
-        (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) :
-    P.validPrimBounds ℓ (seeds.primSetAt S ℓ hℓ u) := by
-  obtain ⟨hinj, hbds, _⟩ := seeds.ancestorsGood_invariants hroot ℓ hℓ u hanc_good
-  dsimp only [SeedAssignment.primSetAt, validPrimBounds]
-  rwa [card_image_of_injOn hinj]
-
 open scoped Classical in
 /-- Intermediate static cardinality-ratio step toward [LiLiangYuZhou2024, Section 5.5, Claim 5.4]
 (tracked by `#5349`), not `Claim 5.4` itself: under the regime-switched `P.NodeSeed` adaptation
@@ -225,7 +212,7 @@ theorem goodNodeSeed_survives_treeWindow_ratio_ge_half (hcr : P.ConcentrationRea
   have hvalid0 : ∀ i : Fin (k + 1), P.validPrimBounds ℓ ((seeds 0).primSetAt (S i) ℓ hℓ u) := by
     intro i
     rw [← SeedAssignment.primSetAt_congr_ancestors (S i) hℓ u (hanc_eq i)]
-    exact P.validPrimBounds_primSetAt_of_ancestors_good hℓ u (hroot i) (hanc_good i)
+    exact (seeds i).card_primSetAt_bounds_of_ancestorsGood (hroot i) hℓ u (hanc_good i)
   let ms : List (Finset (P.PrimId ℓ)) :=
     (List.finRange k).map fun j => (seeds 0).primSetAt (S j.succ) ℓ hℓ u
   have hms : ∀ s ∈ ms, P.validPrimBounds ℓ s := by

@@ -31,13 +31,17 @@ Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key* ([LiLiang
 
 ## Main results
 
-* `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
-  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: routed primitive IDs and active key sets
-  at level `ℓ` depend strictly on ancestor seeds at levels `< ℓ` (`Section 5.5`).
+* `TreeSchedule.SeedAssignment.primCoordAt_zero`,
+  `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
+  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: root coordinate identification and
+  ancestor-only dependence of routed primitive IDs and active key sets at level `ℓ`
+  (`Section 5.5`).
 * `TreeSchedule.SeedAssignment.card_activeAt_one_eq_bucketLoad`: level-`1` active key counts equal
   root-router bucket loads.
 * `TreeSchedule.SeedAssignment.ancestorsGood_of_subtree_and_base`: strict-ancestor goodness inside
   a subtree given subtree-local goodness and agreement with a good base assignment outside.
+* `TreeSchedule.SeedAssignment.card_primSetAt_bounds_of_ancestorsGood`: routed primitive-ID set
+  cardinality bounds `[nLow ℓ, nHigh ℓ]` from strict-ancestor goodness.
 * `TreeSchedule.SeedAssignment.load_bounds_of_allGoodSeeds`,
   `TreeSchedule.SeedAssignment.injOn_idAt_activeAt`,
   `TreeSchedule.SeedAssignment.allGoodSeeds_erase_iff`: load bounds, ID injectivity, and
@@ -514,6 +518,10 @@ noncomputable def primCoordAt (seeds : P.SeedAssignment) :
   | m + 2, _, x =>
     let c := seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x
     seeds.routeIdToPrimEquiv (by omega) (by omega) (c.node, c.id)
+
+/-- At level `0`, `primCoordAt` is the seed-independent equivalence `P.paddedToPrimZeroEquiv`. -/
+@[simp] theorem primCoordAt_zero (seeds : P.SeedAssignment) (x : Fin P.paddedUniv) :
+    seeds.primCoordAt 0 (Nat.zero_le _) x = P.paddedToPrimZeroEquiv x := by rfl
 
 /-- Node reached by `x : Fin P.paddedUniv` at level `0 ≤ ℓ ≤ depth`. -/
 @[expose] noncomputable def nodeAt (seeds : P.SeedAssignment) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth)
@@ -1020,6 +1028,19 @@ theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.p
             hgm.2 (P.childBranch (k + 1) u_next),
           fun hg_next _ => seeds.injOn_idAt_succ_of_good (k := k + 1) hℓ hinj_prim_next hg_next⟩
       · exact False.elim (hge hlt_m)
+
+/-- Whenever `#S ∈ [nLow 0, nHigh 0]` and every strict ancestor `j < ℓ` of `u` has a good seed on
+`S`, the routed primitive-ID set `seeds.primSetAt S ℓ hℓ u` has cardinality in
+`[nLow ℓ, nHigh ℓ]`. -/
+theorem card_primSetAt_bounds_of_ancestorsGood (seeds : P.SeedAssignment)
+    {S : Finset (Fin P.paddedUniv)} (hcard0 : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0)
+    {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
+    (hanc : ∀ (j : ℕ) (hj : j < ℓ),
+      P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
+        (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) :
+    P.nLow ℓ ≤ #(seeds.primSetAt S ℓ hℓ u) ∧ #(seeds.primSetAt S ℓ hℓ u) ≤ P.nHigh ℓ := by
+  obtain ⟨hinj, hbds, _⟩ := seeds.ancestorsGood_invariants hcard0 ℓ hℓ u hanc
+  rwa [primSetAt, card_image_of_injOn hinj]
 
 theorem allGoodSeeds_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
     (hgood : seeds.AllGoodSeeds S) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :

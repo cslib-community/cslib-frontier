@@ -125,13 +125,11 @@ theorem exists_goodSubtreeSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
       have hex_L : ∀ (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v →
           ∃ g : P.NodeSeed L, P.IsGoodNodeSeed L g (s_t.primSetAt S L ht1 v) := by
         intro v hv
-        obtain ⟨hinj, hb, _⟩ := s_t.ancestorsGood_invariants hcard0 L ht1 v
+        obtain ⟨hlo, hhi⟩ := s_t.card_primSetAt_bounds_of_ancestorsGood hcard0 ht1 v
           (SeedAssignment.ancestorsGood_of_subtree_and_base ht1 hv
             (fun j hj w => hout_t j _ w fun ⟨hge, _⟩ => Nat.not_le_of_lt hj hge)
             (fun j hj w hw => hgood_t j _ w hw hj) hanc₀)
-        have hcp : #(s_t.primSetAt S L ht1 v) = #(s_t.activeAt S L ht1 v) :=
-          card_image_of_injOn hinj
-        exact P.exists_isGoodNodeSeed hcr ht1 (s_t.primSetAt S L ht1 v) (hcp ▸ hb.1) (hcp ▸ hb.2)
+        exact P.exists_isGoodNodeSeed hcr ht1 (s_t.primSetAt S L ht1 v) hlo hhi
       let f_L : ∀ v : Fin (P.numNodes L), P.InSubtree ℓ₀ u₀ L v → P.NodeSeed L :=
         fun v hv => Classical.choose (hex_L v hv)
       let s_next := updateSeedsAtLevel s_t ℓ₀ u₀ L ht1 f_L
