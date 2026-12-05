@@ -17,8 +17,9 @@ timeline (comments, submitted reviews, pushes, base changes and merge-queue even
 REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
 
 * **Needs review**: ready, unqueued PRs whose exact current head has neither a recorded verdict
-  nor a live review claim. Held heads and heads above a blocked or unverified stack root are
-  listed under **Review deferred**. Recheck the live head and thread before claiming.
+  nor a live review claim. Active holds, possible free-text holds from accounts with write access,
+  and heads above a blocked or unverified stack root appear under **Review deferred**. Recheck the
+  live head and thread before claiming.
 * **Ready to queue**: approved at the exact current head (a submitted approving review on that
   commit, or a verdict line `**APPROVE** at <sha>` naming it), with no request for changes after
   that approval; based on `main` and not retargeted since the approval; the required checks
@@ -132,6 +133,7 @@ class Analysis:
 
     pr: dict
     posts: list[gr.Post]
+    current_verdicts: list[gr.Verdict]
     approval: gr.Verdict | None
     at_head: bool
     holds: list[gr.Hold]
@@ -167,6 +169,20 @@ def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
     return None
 
 
+def author_approval_reason(pr: dict, approval: gr.Verdict) -> str:
+    """Explain a known self-approval, including identity on a shared account."""
+    pr_author = ((pr.get("user") or {}).get("login") or "").strip().lower()
+    if approval.formal:
+        if pr_author and approval.post.author.lower() == pr_author:
+            return f"is by the PR author (`{approval.post.author}`)"
+        return ""
+    first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()), "")
+    body_agent = match.group(1).lower() if (match := AUTHOR_ID.match(first_body)) else ""
+    if approval.reviewer and approval.reviewer.lower() in (pr_author, body_agent):
+        return f"names the PR author (`{approval.reviewer}`)"
+    return ""
+
+
 def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTAINER) -> Analysis:
     """Read the PR's records; `can_write` says which accounts' records count (`gr.posts`)."""
     items = gr.posts(pr, events, can_write)
@@ -175,8 +191,9 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
     at_head = bool(approval and gr.sha_matches(approval.sha, head))
     changes = [t for t in gr.base_changes(events) if approval and t > approval.post.when]
     found = gr.holds(items, maintainer)
+    current_verdicts = [v for v in gr.verdicts(items) if gr.sha_matches(v.sha, head)]
     analysis = Analysis(
-        pr, items, approval, at_head, found, gr.claims(items),
+        pr, items, current_verdicts, approval, at_head, found, gr.claims(items),
         gr.free_text_holds(items, approval.post if at_head else None, maintainer),
         None if at_head else other_approval(items, head), gr.queued(events),
         changes[-1] if changes else None)
@@ -192,25 +209,15 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
             f"{', '.join(f'`{account}`' for account in accounts)}, without write access, do not "
             f"count: {ignored[-1][1]}")
     if at_head and approval is not None:
-        pr_author = ((pr.get("user") or {}).get("login") or "").strip()
-        first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()),
-                          "")
-        body_agent = match.group(1) if (match := AUTHOR_ID.match(first_body)) else ""
-        author_ids = {who.lower() for who in (pr_author, body_agent) if who}
         if not approval.formal and not approval.reviewer:
             analysis.notes.append(
                 f"{link(approval.post, 'approval')} does not name a reviewer (`by <id>`)")
-        elif approval.formal and pr_author and approval.post.author.lower() == pr_author.lower():
-            analysis.notes.append(
-                f"{link(approval.post, 'approval')} is by the PR author (`{approval.post.author}`)")
-        elif not approval.formal and approval.reviewer.lower() in author_ids:
-            analysis.notes.append(
-                f"{link(approval.post, 'approval')} names the PR author (`{approval.reviewer}`)")
-        at_current = [v for v in gr.verdicts(items) if gr.sha_matches(v.sha, head)]
-        for index, verdict in enumerate(at_current):
+        elif reason := author_approval_reason(pr, approval):
+            analysis.notes.append(f"{link(approval.post, 'approval')} {reason}")
+        for index, verdict in enumerate(current_verdicts):
             if verdict.decision == "REQUEST_CHANGES" and verdict.reviewer:
                 if not any(later.decision == "APPROVE" and later.reviewer == verdict.reviewer
-                           for later in at_current[index + 1:]):
+                           for later in current_verdicts[index + 1:]):
                     analysis.notes.append(
                         f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
                         f"this head has no later approval from `{verdict.reviewer}`")
@@ -280,11 +287,12 @@ def stack_root(pr: dict, open_pulls: dict[int, dict], open_heads: dict[str, int]
 
 def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -> bool:
     """Whether this stack root has an uncleared request unanswered for 48 hours."""
-    verdicts = [v for v in gr.verdicts(a.posts) if gr.sha_matches(v.sha, a.head)]
+    verdicts = a.current_verdicts
     for i, request in enumerate(verdicts):
         if request.decision != "REQUEST_CHANGES" or now - request.post.when < timedelta(hours=48):
             continue
         cleared = any(v.decision == "APPROVE" and v.post.when > request.post.when
+                      and not author_approval_reason(a.pr, v)
                       and ((request.reviewer and v.reviewer == request.reviewer)
                            or supersedes(v.post.body, request.reviewer or None))
                       for v in verdicts[i + 1:])
@@ -341,11 +349,11 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                 "approval_age": gr.fmt_age(now, approval.when) if approval else "", **extra}
 
     def review_intake(a: Analysis, active_holds: list[str]) -> None:
-        if (a.pr.get("draft") or a.active_claims(now)
-                or any(gr.sha_matches(v.sha, a.head) for v in gr.verdicts(a.posts))):
+        if a.pr.get("draft") or a.active_claims(now) or a.current_verdicts:
             return
         base = a.pr["base"]["ref"]
-        reasons = list(active_holds)
+        reasons = active_holds + [f"{link(post, 'possible free-text hold')}: {text}"
+                                  for post, text in a.free_text if post.writer]
         if base != "main":
             root = stack_root(a.pr, open_pulls, open_heads)
             if root is None:

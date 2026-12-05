@@ -182,8 +182,9 @@ python3 scripts/tender_report.py
 
 **Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
 current head. It shows the full SHA and lists authors without write access first. **Review
-deferred** shows active holds and stacks whose root is a draft, has an unanswered change request
-for at least 48 hours, or could not be checked. A filtered `--pr` scan can check a non-draft stack
+deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
+whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
+checked. A filtered `--pr` scan can check a non-draft stack
 root when its number is also included. Recheck the live head and discussion and follow the
 [claim procedure](../../policy/review.md#verdicts-claims-and-holds) before reviewing.
 

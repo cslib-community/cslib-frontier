@@ -282,13 +282,28 @@ class ReviewIntakeTests(unittest.TestCase):
         self.assertIn("## Needs review (4)", rendered)
         self.assertIn(f"`{'1' * 40}`", rendered)
 
+    def test_possible_free_text_holds_need_a_thread_check(self):
+        hold = "HOLD: the PR is on hold"
+        pulls = [pr(n) for n in (1, 2, 3)]
+        events = {
+            1: [comment(hold, 1)],
+            2: [comment(hold, 1, login="outside")],
+            3: [comment(hold, 1), comment("HOLD-RELEASED by=owner reason=resolved", 2)],
+        }
+        gh = fake_github(routes(pulls, events, extra=permission("outside", "read")))
+        report = tr.build_report(gh, NOW)
+        self.assertEqual([e["number"] for e in report["needs_review"]], [2, 3])
+        self.assertEqual([(e["number"], e["reasons"]) for e in report["review_deferred"]], [
+            (1, [f"[possible free-text hold](https://x/c/1): {hold}"]),
+        ])
+
     def test_holds_and_stack_roots(self):
         now = NOW + timedelta(hours=48)
         pulls = [pr(1, draft=True), pr(2, base="feat/1"), pr(3, base="feat/2"),
                  pr(4), pr(5, base="feat/4"), pr(6), pr(7, base="feat/6"),
                  pr(8), pr(9, base="feat/8"), pr(10, base="missing"), pr(11), pr(12),
-                 pr(13), pr(14, base="feat/13")]
-        events = {n: [] for n in range(1, 15)}
+                 pr(13), pr(14, base="feat/13"), pr(15), pr(16, base="feat/15")]
+        events = {n: [] for n in range(1, 17)}
         events[4] = [comment(f"**REQUEST_CHANGES** at {sha(4)} by rev", 24),
                      approve(4, hours=25, head=OLD)]
         events[6] = [comment(f"**REQUEST_CHANGES** at {sha(6)} by rev", 2),
@@ -298,7 +313,11 @@ class ReviewIntakeTests(unittest.TestCase):
         events[12] = [comment("HOLD owner=maintainer until=2026-11-22T00:00Z reason=wait", 2)]
         events[13] = [comment(f"**REQUEST_CHANGES** at {sha(13)} by rev", 2),
                       approve(13, hours=4, extra="\n\nSupersedes: rev — conflict fixed")]
-        listing = routes(pulls, events, checks={13: runs()}, mergeable={13: {"mergeable": True}})
+        events[15] = [comment(f"**REQUEST_CHANGES** at {sha(15)} by rev", 2),
+                      comment(f"**APPROVE** at {sha(15)} by author\n\n"
+                              "Supersedes: rev — conflict fixed", 4, login="author")]
+        listing = routes(pulls, events, checks={13: runs(), 15: runs()},
+                         mergeable={13: {"mergeable": True}, 15: {"mergeable": True}})
         report = tr.build_report(fake_github(listing), now)
         self.assertEqual([e["number"] for e in report["needs_review"]], [7, 8, 9, 12, 14])
         self.assertEqual({e["number"]: e["reasons"] for e in report["review_deferred"]}, {
@@ -307,8 +326,9 @@ class ReviewIntakeTests(unittest.TestCase):
             5: ["stack root #4 has an unanswered change request for at least 48 hours"],
             10: ["verify the lower PRs"],
             11: ["HOLD by `maintainer` until 2026-11-24T00:00Z: wait"],
+            16: ["stack root #15 has an unanswered change request for at least 48 hours"],
         })
-        self.assertIn("## Review deferred (5)", tr.render(report))
+        self.assertIn("## Review deferred (6)", tr.render(report))
 
         gh = fake_github(listing)
         filtered = tr.build_report(gh, now, [1, 2, 7])
