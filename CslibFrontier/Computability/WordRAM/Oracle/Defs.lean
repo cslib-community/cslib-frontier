@@ -11,19 +11,33 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Oracle.Codec
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Iteration.Add
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
 # Canonical Oracle Word-RAM machine and clocked execution
 
 Extends `Cslib.WordRAM` with explicit external oracle instructions (`OracleInstr.oracle`) that
 read a contiguous word slice from RAM, invoke an external stateful oracle (in `WordRAMOracleComp`
-or via a `WordOracleCodec` in `WordOracleComp`), write reply words and reply length back to RAM,
-and fault cleanly on malformed encodings, out-of-range reply lengths, or non-`w`-bit reply words.
+or via a `WordOracleCodec` in `WordOracleComp`), and write reply words and reply length back to RAM.
 
-Every base instruction costs `1` tick, and every `.oracle` instruction with `reqLen` request words
-and `repLen` reply words costs `1 + reqLen + repLen` ticks via an explicit `.marshalling` busy
-state so clocked runs remain exact 1-tick Markov chains (`runOracleWith_add`) without uncharged I/O.
+## Execution, clock, fault, and slice-bounds model
+
+* **Base instructions:** Delegate to `WordRAM.stepRand` via `OracleProgram.toBaseProgram`, taking
+  `1` tick (`OracleCfg.ofRandCfg`).
+* **Atomic effects with successful-call latency:** When `p[s.pc]? = some (.oracle op ...)` and the
+  request slice `[regs reqPtr, regs reqPtr + regs reqLen)` satisfies `SliceInBounds w`, the call
+  reads `reqWords`, runs `doQuery op reqWords`, and atomically evaluates `finishOracleStep` in tick
+  `1`. If `rep? = some rep` satisfies `OracleReplyValid w s repPtr rep`, the external transition,
+  reply write (`writeSlice`), reply-length register update, and `pc + 1` take effect atomically and
+  the machine spends `reqLen + rep.length` idle `.marshalling` ticks before resuming
+  (`.running`), for `1 + reqLen + rep.length` ticks total on every successful call.
+* **Immediate 1-tick faults:** Out-of-bounds request slices (`¬ SliceInBounds`), missing replies
+  (none), non-fitting reply lengths or words, and out-of-bounds reply slices (`¬ OracleReplyValid`)
+  transition directly to `.faulted` in `1` tick with no marshalling delay or reply writes.
+* **Clocked iteration:** `runOracleWith` is defined by `OracleComp.iterate`, inheriting additive
+  clocked composition (`OracleComp.iterate_add`) and absorbing halted/faulted behavior.
 
 ## Main definitions
 
@@ -31,14 +45,16 @@ state so clocked runs remain exact 1-tick Markov chains (`runOracleWith_add`) wi
   RAM-slice oracle queries.
 * `Cslib.WordRAM.OracleCfg`: absorbing and marshalling machine configurations (`running`,
   `marshalling`, `halted`, `faulted`).
+* `Cslib.WordRAM.OracleReplyValid`, `Cslib.WordRAM.finishOracleStep`: reply-validity contract and
+  atomic-effect marshalling step.
 * `Cslib.WordRAM.stepOracleWith`, `Cslib.WordRAM.runOracleWith`: shared 1-tick operational step
-  and irreducible clocked run.
+  and clocked run via `OracleComp.iterate`.
 * `Cslib.WordRAM.runOracleWords`, `Cslib.WordRAM.runOracleCodec`, `Cslib.WordRAM.runOracle`:
   word-slice and `WordOracleComp` specializations.
 
 ## Main results
 
-* `Cslib.WordRAM.runOracleWith_add`: additive clocked composition matching `runRand_add`.
+* `Cslib.WordRAM.runOracleWith_add`: additive clocked composition via `OracleComp.iterate_add`.
 * `Cslib.WordRAM.runOracleWith_bounded_init`: word-boundedness invariant from fitting inputs.
 * `Cslib.WordRAM.runOracleWith_eq_sample_runRand`: exact two-way embedding with `WordRAM.runRand`
   on oracle-free programs (`IsOracleFree`).
@@ -91,16 +107,6 @@ instance {Op : Type*} (i : OracleInstr B r Op) : Decidable i.IsRandFree :=
   | .base i => inferInstanceAs (Decidable i.IsRandFree)
   | .oracle .. => isTrue trivial
 
-/-- Whether an instruction reads the word width `w`. -/
-def ReadsWidth {Op : Type*} : OracleInstr B r Op → Prop
-  | .base i => i.ReadsWidth
-  | .oracle .. => False
-
-instance {Op : Type*} (i : OracleInstr B r Op) : Decidable i.ReadsWidth :=
-  match i with
-  | .base i => inferInstanceAs (Decidable i.ReadsWidth)
-  | .oracle .. => isFalse id
-
 end OracleInstr
 
 namespace OracleProgram
@@ -117,6 +123,13 @@ def toProgram (p : OracleProgram B r Op) : Program B r :=
     | .base i => some i
     | .oracle .. => none
 
+/-- Length-preserving base program erasing oracle instructions to `.jump 0`, keeping every
+`.base` instruction at its exact program counter so `WordRAM.stepRand` executes it directly. -/
+def toBaseProgram (p : OracleProgram B r Op) : Program B r :=
+  p.map fun
+    | .base i => i
+    | .oracle .. => .jump 0
+
 /-- A program is oracle-free when every instruction is a base instruction. -/
 def IsOracleFree (p : OracleProgram B r Op) : Prop :=
   ∀ i ∈ p, i.IsOracleFree
@@ -131,12 +144,15 @@ def IsRandFree (p : OracleProgram B r Op) : Prop :=
 instance (p : OracleProgram B r Op) : Decidable p.IsRandFree :=
   inferInstanceAs (Decidable (∀ i ∈ p, i.IsRandFree))
 
-/-- A program reads the word size if one of its base instructions does. -/
-def ReadsWidth (p : OracleProgram B r Op) : Prop :=
-  ∃ i ∈ p, i.ReadsWidth
+@[simp]
+theorem toBaseProgram_getElem?_base {p : OracleProgram B r Op} {k : ℕ} {i : Instr B r}
+    (hp : p[k]? = some (.base i)) : p.toBaseProgram[k]? = some i := by
+  simp [toBaseProgram, hp]
 
-instance (p : OracleProgram B r Op) : Decidable p.ReadsWidth :=
-  inferInstanceAs (Decidable (∃ i ∈ p, i.ReadsWidth))
+@[simp]
+theorem toBaseProgram_ofProgram (p : Program B r) :
+    (ofProgram (Op := Op) p).toBaseProgram = p := by
+  simp [ofProgram, toBaseProgram, Function.comp_def]
 
 @[simp]
 theorem ofProgram_isOracleFree (p : Program B r) : (ofProgram (Op := Op) p).IsOracleFree := by
@@ -232,52 +248,27 @@ theorem Bounded.ofRandCfg {w : ℕ} {cfg : RandCfg r} (h : cfg.Bounded w) :
 
 end OracleCfg
 
-/-- Execute one base instruction from state `s`, matching `stepRand` instruction-for-instruction. -/
-def stepBaseInstr {B : Basis} {r : ℕ} (w : ℕ) (s : State r) : Instr B r → ProbComp (RandCfg r)
-  | .op o =>
-    match o.eval w s.data with
-    | some x => pure (.running ⟨s.pc + 1, x⟩)
-    | none => pure .faulted
-  | .jump t => pure (.running ⟨t, s.data⟩)
-  | .branch c t => pure (.running ⟨if c.Holds s.data then t else s.pc + 1, s.data⟩)
-  | .halt i => pure (.halted (s.data.regs i) s.data)
-  | .rand dst src =>
-    if Fits w (s.data.regs src) then do
-      let k ← ProbComp.unifFin (s.data.regs src)
-      pure (.running ⟨s.pc + 1, s.data.set dst k.val⟩)
-    else pure .faulted
+/-- Validity condition for an oracle reply written at `s.data.regs repPtr`: the length word fits,
+every reply word fits, and the written slice lies within the `w`-bit address space. -/
+def OracleReplyValid (w : ℕ) (s : State r) (repPtr : Fin r) (rep : List ℕ) : Prop :=
+  Fits w rep.length ∧ (∀ v ∈ rep, Fits w v) ∧ SliceInBounds w (s.data.regs repPtr) rep.length
 
-theorem stepBaseInstr_eq_stepRand {w : ℕ} {p : Program B r} {s : State r} {i : Instr B r}
-    (hp : p[s.pc]? = some i) : stepBaseInstr w s i = stepRand w p (.running s) := by
-  cases i with
-  | op o =>
-    cases ho : o.eval w s.data with
-    | none => simp [stepBaseInstr, ho, stepRand_op_fault hp ho]
-    | some x => simp [stepBaseInstr, ho, stepRand_op hp ho]
-  | jump t => exact (stepRand_jump hp).symm
-  | branch c t => exact (stepRand_branch hp).symm
-  | halt i => exact (stepRand_halt hp).symm
-  | rand dst src =>
-    by_cases hfit : Fits w (s.data.regs src)
-    · simp [stepBaseInstr, hfit, stepRand_rand_of_fits hp hfit]
-    · simp [stepBaseInstr, hfit, stepRand_rand_of_not_fits hp hfit]
+instance (w : ℕ) (s : State r) (repPtr : Fin r) (rep : List ℕ) :
+    Decidable (OracleReplyValid w s repPtr rep) :=
+  inferInstanceAs (Decidable
+    (Fits w rep.length ∧ (∀ v ∈ rep, Fits w v) ∧ SliceInBounds w (s.data.regs repPtr) rep.length))
 
-theorem stepBaseInstr_bounded {w : ℕ} {s : State r} (hs : s.data.Bounded w) {i : Instr B r}
-    {cfg' : RandCfg r} (hmem : cfg' ∈ (stepBaseInstr w s i).support) : cfg'.Bounded w := by
-  let p : Program B r := List.replicate (s.pc + 1) i
-  have hp : p[s.pc]? = some i := by simp [p]
-  rw [stepBaseInstr_eq_stepRand hp] at hmem
-  exact stepRand_bounded (cfg := .running s) hs hmem
-
-/-- Complete an oracle call after receiving an optional decoded reply slice: faults cleanly on
-`none`, out-of-range reply length, or any non-`w`-bit reply word; otherwise writes reply slice
-and length and charges `reqLen + rep.length` marshalling ticks in addition to the call step. -/
+/-- Atomic-effect completion of an oracle call after receiving an optional decoded reply slice:
+faults immediately on `none`, out-of-range reply length, any non-`w`-bit reply word, or reply slice
+overflow (`¬ OracleReplyValid`); otherwise writes the reply slice and length atomically in this
+tick `1` and spends `reqLen + rep.length` remaining idle `.marshalling` ticks (`.running s'` if `0`,
+or `.marshalling (reqLen + rep.length - 1) s'`), for `1 + reqLen + rep.length` ticks total. -/
 def finishOracleStep (w : ℕ) (s : State r) (reqLen : ℕ) (repPtr repLenDst : Fin r)
     (rep? : Option (List ℕ)) : OracleCfg r :=
   match rep? with
   | none => .faulted
   | some rep =>
-    if _h : Fits w rep.length ∧ ∀ v ∈ rep, Fits w v then
+    if _h : OracleReplyValid w s repPtr rep then
       let data' := (writeSlice s.data (s.data.regs repPtr) rep).set repLenDst rep.length
       let s' : State r := ⟨s.pc + 1, data'⟩
       let delay := reqLen + rep.length
@@ -292,8 +283,8 @@ theorem finishOracleStep_bounded {w : ℕ} {s : State r} (hs : s.data.Bounded w)
   | some rep =>
     simp only [finishOracleStep]
     split_ifs with hfit _
-    · exact (hs.writeSlice _ hfit.2).set hfit.1
-    · exact (hs.writeSlice _ hfit.2).set hfit.1
+    · exact (hs.writeSlice _ hfit.2.1).set hfit.1
+    · exact (hs.writeSlice _ hfit.2.1).set hfit.1
     · trivial
 
 /-- Word-slice oracle computation monad (raw `List ℕ` word payloads). -/
@@ -310,7 +301,9 @@ def queryWithCodec {Op : Type} (codec : WordOracleCodec) (op : Op) (req : List �
     WordOracleComp Op (Option (List ℕ)) :=
   codec.decodeRep <$> ProbOracleComp.query (op, codec.encodeReq req)
 
-/-- Single 1-tick step of an Oracle Word-RAM parameterized by a query evaluator `doQuery`. -/
+/-- Single 1-tick step of an Oracle Word-RAM parameterized by a query evaluator `doQuery`. Base
+instructions delegate to `WordRAM.stepRand` on `p.toBaseProgram`; out-of-bounds request slices fault
+immediately without issuing a query. -/
 def stepOracleWith {Op Query : Type} {spec : Query → Type}
     (w : ℕ) (p : OracleProgram B r Op)
     (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) :
@@ -322,29 +315,34 @@ def stepOracleWith {Op Query : Type} {spec : Query → Type}
   | .running s =>
     match p[s.pc]? with
     | none => pure .faulted
-    | some (.base i) => do
-      let rcfg ← ProbOracleComp.sample (stepBaseInstr w s i)
+    | some (.base _) => do
+      let rcfg ← ProbOracleComp.sample (stepRand w p.toBaseProgram (.running s))
       pure (OracleCfg.ofRandCfg rcfg)
-    | some (.oracle op reqPtr reqLen repPtr repLenDst) => do
-      let reqWords := readSlice s.data (s.data.regs reqPtr) (s.data.regs reqLen)
-      let rep? ← doQuery op reqWords
-      pure (finishOracleStep w s reqWords.length repPtr repLenDst rep?)
+    | some (.oracle op reqPtr reqLen repPtr repLenDst) =>
+      if _hreq : SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen) then do
+        let reqWords := readSlice s.data (s.data.regs reqPtr) (s.data.regs reqLen)
+        let rep? ← doQuery op reqWords
+        pure (finishOracleStep w s reqWords.length repPtr repLenDst rep?)
+      else
+        pure .faulted
 
-/-- Clocked `T`-step execution parameterized by `doQuery`. Marked `@[irreducible]` downstream;
-rewrite using `runOracleWith_zero`, `runOracleWith_succ`, and `runOracleWith_add`. -/
+/-- Clocked `T`-step execution parameterized by `doQuery`, defined via `OracleComp.iterate`.
+Marked `@[irreducible]` downstream; rewrite using `runOracleWith_zero`, `runOracleWith_succ`,
+`runOracleWith_add`, and `runOracleWith_eq_iterate`. -/
 def runOracleWith {Op Query : Type} {spec : Query → Type}
     (w : ℕ) (p : OracleProgram B r Op)
-    (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) :
-    ℕ → OracleCfg r → ProbOracleComp spec (OracleCfg r)
-  | 0, cfg => pure cfg
-  | T + 1, cfg => do
-    let cfg' ← stepOracleWith w p doQuery cfg
-    runOracleWith w p doQuery T cfg'
+    (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ)))
+    (T : ℕ) (cfg : OracleCfg r) : ProbOracleComp spec (OracleCfg r) :=
+  OracleComp.iterate T (stepOracleWith w p doQuery) cfg
 
 section RunOracleWith
 
 variable {Op Query : Type} {spec : Query → Type}
   {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}
+
+theorem runOracleWith_eq_iterate (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (cfg : OracleCfg r) :
+    runOracleWith w p doQuery T cfg = OracleComp.iterate T (stepOracleWith w p doQuery) cfg :=
+  rfl
 
 @[simp]
 theorem runOracleWith_zero (w : ℕ) (p : OracleProgram B r Op) (cfg : OracleCfg r) :
@@ -353,7 +351,8 @@ theorem runOracleWith_zero (w : ℕ) (p : OracleProgram B r Op) (cfg : OracleCfg
 theorem runOracleWith_succ (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (cfg : OracleCfg r) :
     runOracleWith w p doQuery (T + 1) cfg = (do
       let cfg' ← stepOracleWith w p doQuery cfg
-      runOracleWith w p doQuery T cfg') := rfl
+      runOracleWith w p doQuery T cfg') :=
+  OracleComp.iterate_succ_bind T (stepOracleWith w p doQuery) cfg
 
 @[simp]
 theorem stepOracleWith_halted (w : ℕ) (p : OracleProgram B r Op) (v : ℕ) (d : Data r) :
@@ -374,17 +373,13 @@ theorem stepOracleWith_marshalling_succ (w : ℕ) (p : OracleProgram B r Op) (k 
 
 @[simp]
 theorem runOracleWith_halted (w : ℕ) (p : OracleProgram B r Op) (T v : ℕ) (d : Data r) :
-    runOracleWith w p doQuery T (.halted v d) = pure (.halted v d) := by
-  induction T with
-  | zero => rfl
-  | succ T ih => simp only [runOracleWith_succ, stepOracleWith_halted, pure_bind, ih]
+    runOracleWith w p doQuery T (.halted v d) = pure (.halted v d) :=
+  OracleComp.iterate_eq_pure T (stepOracleWith w p doQuery) (.halted v d) rfl
 
 @[simp]
 theorem runOracleWith_faulted (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) :
-    runOracleWith w p doQuery T .faulted = pure .faulted := by
-  induction T with
-  | zero => rfl
-  | succ T ih => simp only [runOracleWith_succ, stepOracleWith_faulted, pure_bind, ih]
+    runOracleWith w p doQuery T .faulted = pure .faulted :=
+  OracleComp.iterate_eq_pure T (stepOracleWith w p doQuery) .faulted rfl
 
 theorem runOracleWith_marshalling (w : ℕ) (p : OracleProgram B r Op) (k : ℕ) (next : State r) :
     runOracleWith w p doQuery (k + 1) (.marshalling k next) = pure (.running next) := by
@@ -393,59 +388,83 @@ theorem runOracleWith_marshalling (w : ℕ) (p : OracleProgram B r Op) (k : ℕ)
   | succ k ih =>
     rw [runOracleWith_succ, stepOracleWith_marshalling_succ, pure_bind, ih]
 
+theorem runOracleWith_finishOracleStep {w : ℕ} {p : OracleProgram B r Op} {s : State r}
+    {reqLen : ℕ} {repPtr repLenDst : Fin r} {rep : List ℕ}
+    (hval : OracleReplyValid w s repPtr rep) :
+    runOracleWith w p doQuery (reqLen + rep.length)
+        (finishOracleStep w s reqLen repPtr repLenDst (some rep)) =
+      pure (.running ⟨s.pc + 1,
+        (writeSlice s.data (s.data.regs repPtr) rep).set repLenDst rep.length⟩) := by
+  cases hdelay : reqLen + rep.length with
+  | zero => simp [finishOracleStep, hval, hdelay]
+  | succ k =>
+    simp only [finishOracleStep, hval, hdelay, ↓reduceDIte]
+    exact runOracleWith_marshalling w p k _
+
 theorem stepOracleWith_op {w : ℕ} {p : OracleProgram B r Op} {s : State r} {o : WordRAM.Op B r}
     {x : Data r} (hp : p[s.pc]? = some (.base (.op o))) (ho : o.eval w s.data = some x) :
     stepOracleWith w p doQuery (.running s) = pure (.running ⟨s.pc + 1, x⟩) := by
-  simp [stepOracleWith, hp, stepBaseInstr, ho, OracleCfg.ofRandCfg]
+  simp [stepOracleWith, hp, stepRand_op (OracleProgram.toBaseProgram_getElem?_base hp) ho,
+    OracleCfg.ofRandCfg]
 
 theorem stepOracleWith_jump {w : ℕ} {p : OracleProgram B r Op} {s : State r} {t : ℕ}
     (hp : p[s.pc]? = some (.base (.jump t))) :
     stepOracleWith w p doQuery (.running s) = pure (.running ⟨t, s.data⟩) := by
-  simp [stepOracleWith, hp, stepBaseInstr, OracleCfg.ofRandCfg]
+  simp [stepOracleWith, hp, stepRand_jump (OracleProgram.toBaseProgram_getElem?_base hp),
+    OracleCfg.ofRandCfg]
 
 theorem stepOracleWith_branch {w : ℕ} {p : OracleProgram B r Op} {s : State r}
     {c : Cond r} {t : ℕ} (hp : p[s.pc]? = some (.base (.branch c t))) :
     stepOracleWith w p doQuery (.running s) =
       pure (.running ⟨if c.Holds s.data then t else s.pc + 1, s.data⟩) := by
-  simp [stepOracleWith, hp, stepBaseInstr, OracleCfg.ofRandCfg]
+  simp [stepOracleWith, hp, stepRand_branch (OracleProgram.toBaseProgram_getElem?_base hp),
+    OracleCfg.ofRandCfg]
 
 theorem stepOracleWith_halt {w : ℕ} {p : OracleProgram B r Op} {s : State r} {i : Fin r}
     (hp : p[s.pc]? = some (.base (.halt i))) :
     stepOracleWith w p doQuery (.running s) = pure (.halted (s.data.regs i) s.data) := by
-  simp [stepOracleWith, hp, stepBaseInstr, OracleCfg.ofRandCfg]
+  simp [stepOracleWith, hp, stepRand_halt (OracleProgram.toBaseProgram_getElem?_base hp),
+    OracleCfg.ofRandCfg]
 
 theorem stepOracleWith_oracle {w : ℕ} {p : OracleProgram B r Op} {s : State r} {op : Op}
     {reqPtr reqLen repPtr repLenDst : Fin r}
-    (hp : p[s.pc]? = some (.oracle op reqPtr reqLen repPtr repLenDst)) :
+    (hp : p[s.pc]? = some (.oracle op reqPtr reqLen repPtr repLenDst))
+    (hreq : SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen)) :
     stepOracleWith w p doQuery (.running s) = (do
       let reqWords := readSlice s.data (s.data.regs reqPtr) (s.data.regs reqLen)
       let rep? ← doQuery op reqWords
       pure (finishOracleStep w s reqWords.length repPtr repLenDst rep?)) := by
-  simp [stepOracleWith, hp]
+  simp [stepOracleWith, hp, hreq]
+
+theorem runOracleWith_oracle {w : ℕ} {p : OracleProgram B r Op} {s : State r} {op : Op}
+    {reqPtr reqLen repPtr repLenDst : Fin r} {rep : List ℕ}
+    (hp : p[s.pc]? = some (.oracle op reqPtr reqLen repPtr repLenDst))
+    (hreq : SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen))
+    (hrep : doQuery op (readSlice s.data (s.data.regs reqPtr) (s.data.regs reqLen)) =
+      pure (some rep))
+    (hval : OracleReplyValid w s repPtr rep) :
+    runOracleWith w p doQuery
+        (1 + (readSlice s.data (s.data.regs reqPtr) (s.data.regs reqLen)).length + rep.length)
+        (.running s) =
+      pure (.running ⟨s.pc + 1,
+        (writeSlice s.data (s.data.regs repPtr) rep).set repLenDst rep.length⟩) := by
+  rw [Nat.add_assoc, Nat.add_comm 1 _, runOracleWith_succ, stepOracleWith_oracle hp hreq]
+  dsimp only
+  rw [hrep, pure_bind, pure_bind]
+  exact runOracleWith_finishOracleStep hval
+
+theorem stepOracleWith_oracle_overflow {w : ℕ} {p : OracleProgram B r Op} {s : State r} {op : Op}
+    {reqPtr reqLen repPtr repLenDst : Fin r}
+    (hp : p[s.pc]? = some (.oracle op reqPtr reqLen repPtr repLenDst))
+    (hreq : ¬ SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen)) :
+    stepOracleWith w p doQuery (.running s) = pure .faulted := by
+  simp [stepOracleWith, hp, hreq]
 
 theorem runOracleWith_add (w : ℕ) (p : OracleProgram B r Op) (T₁ T₂ : ℕ) (cfg : OracleCfg r) :
     runOracleWith w p doQuery (T₁ + T₂) cfg = (do
       let cfg' ← runOracleWith w p doQuery T₁ cfg
-      runOracleWith w p doQuery T₂ cfg') := by
-  induction T₁ generalizing cfg with
-  | zero => simp only [Nat.zero_add, runOracleWith_zero, pure_bind]
-  | succ T₁ ih =>
-    rw [Nat.succ_add, runOracleWith_succ, runOracleWith_succ, bind_assoc]
-    exact congrArg (stepOracleWith w p doQuery cfg >>= ·) (funext ih)
-
-private theorem mem_support_sample {Query : Type} {spec : Query → Type} {α : Type}
-    {m : ProbComp α} {x : α} (hx : x ∈ (ProbOracleComp.sample (spec := spec) m).support) :
-    x ∈ m.support := by
-  induction m using OracleComp.induction with
-  | pure y =>
-    have hy : x = y := OracleComp.eq_of_mem_supportWith_pure hx
-    exact hy ▸ by simp
-  | query_bind q cont ih =>
-    rw [ProbOracleComp.sample, OracleComp.substitute_bind, OracleComp.substitute_query,
-      PFunctor.FreeM.bind_eq_bind, OracleComp.mem_supportWith_bind_iff] at hx
-    obtain ⟨u, _, hu⟩ := hx
-    rw [PFunctor.FreeM.bind_eq_bind, OracleComp.mem_supportWith_bind_iff]
-    exact ⟨u, by simp, ih u hu⟩
+      runOracleWith w p doQuery T₂ cfg') :=
+  OracleComp.iterate_add T₁ T₂ (stepOracleWith w p doQuery) cfg
 
 theorem stepOracleWith_bounded {w : ℕ} {p : OracleProgram B r Op} {cfg cfg' : OracleCfg r}
     (hcfg : cfg.Bounded w) (hmem : cfg' ∈ (stepOracleWith w p doQuery cfg).support) :
@@ -462,26 +481,30 @@ theorem stepOracleWith_bounded {w : ℕ} {p : OracleProgram B r Op} {cfg cfg' : 
       exact (OracleComp.eq_of_mem_supportWith_pure hmem).symm ▸ trivial
     | some instr =>
       cases instr with
-      | base i =>
+      | base _ =>
         simp only [stepOracleWith, hpc, OracleComp.mem_supportWith_bind_iff] at hmem
         obtain ⟨rcfg, hrcfg, heq⟩ := hmem
-        have hpure := OracleComp.eq_of_mem_supportWith_pure heq
-        exact hpure ▸ OracleCfg.Bounded.ofRandCfg
-          (stepBaseInstr_bounded hcfg (mem_support_sample hrcfg))
+        change rcfg ∈ (ProbOracleComp.sample (stepRand w p.toBaseProgram (.running s))).support
+          at hrcfg
+        rw [ProbOracleComp.support_sample, ProbComp.support_eval] at hrcfg
+        exact (OracleComp.eq_of_mem_supportWith_pure heq) ▸
+          OracleCfg.Bounded.ofRandCfg (stepRand_bounded (cfg := .running s) hcfg hrcfg)
       | oracle op reqPtr reqLen repPtr repLenDst =>
-        simp only [stepOracleWith, hpc, OracleComp.mem_supportWith_bind_iff] at hmem
-        obtain ⟨rep?, _, heq⟩ := hmem
-        exact (OracleComp.eq_of_mem_supportWith_pure heq).symm ▸
-          finishOracleStep_bounded hcfg _ repPtr repLenDst rep?
+        by_cases hreq : SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen)
+        · simp only [stepOracleWith, hpc, hreq, ↓reduceDIte,
+            OracleComp.mem_supportWith_bind_iff] at hmem
+          obtain ⟨rep?, _, heq⟩ := hmem
+          exact (OracleComp.eq_of_mem_supportWith_pure heq).symm ▸
+            finishOracleStep_bounded hcfg _ repPtr repLenDst rep?
+        · simp only [stepOracleWith, hpc, hreq, ↓reduceDIte] at hmem
+          exact (OracleComp.eq_of_mem_supportWith_pure hmem).symm ▸ trivial
 
 theorem runOracleWith_bounded {w T : ℕ} {p : OracleProgram B r Op} {cfg cfg' : OracleCfg r}
     (hcfg : cfg.Bounded w) (hmem : cfg' ∈ (runOracleWith w p doQuery T cfg).support) :
-    cfg'.Bounded w := by
-  induction T generalizing cfg with
-  | zero => exact (OracleComp.eq_of_mem_supportWith_pure hmem).symm ▸ hcfg
-  | succ T ih =>
-    obtain ⟨mid, hmid, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
-    exact ih (stepOracleWith_bounded hcfg hmid) hrest
+    cfg'.Bounded w :=
+  OracleComp.iterate_invariant (possible := fun _ => Set.univ)
+    (fun _ s => s.Bounded w) hcfg (fun _ _ _ hs _ hstep => stepOracleWith_bounded hs hstep)
+    cfg' hmem
 
 theorem runOracleWith_bounded_init {w T : ℕ} {p : OracleProgram B r Op} {input : List ℕ}
     {cfg : OracleCfg r} (hi : InputFits w input)
@@ -559,8 +582,8 @@ theorem stepOracleWith_ofProgram (w : ℕ) (p : Program B r) (cfg : RandCfg r) :
     cases hpc : p[s.pc]? with
     | none =>
       simp [OracleCfg.ofRandCfg, stepOracleWith, hpc, stepRand_none hpc]
-    | some i =>
-      simp [OracleCfg.ofRandCfg, stepOracleWith, hpc, stepBaseInstr_eq_stepRand hpc]
+    | some _ =>
+      simp [OracleCfg.ofRandCfg, stepOracleWith, hpc]
 
 theorem runOracleWith_ofProgram (w : ℕ) (p : Program B r) (T : ℕ) (cfg : RandCfg r) :
     runOracleWith w (OracleProgram.ofProgram p) doQuery T (.ofRandCfg cfg) = (do
