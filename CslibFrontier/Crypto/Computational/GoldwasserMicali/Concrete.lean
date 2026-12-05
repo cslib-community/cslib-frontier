@@ -197,9 +197,10 @@ not verified). `hQR` assumes that every QR distinguisher respecting the scalar b
 encoded inputs `encQRInput (n, N, y)` of length at most `maxLen n` has advantage at most `ε n t'`
 relative to `gen` (inputs longer than `maxLen n` are unconstrained in `hQR`, so meaningful
 callers choose `maxLen n` to cover supported `(n, N, y)` encodings). When `gen n` draws distinct odd
-primes of at least `n` bits, every single-bit adversary respecting `t` up to
-`stageChooseLen c d (maxLen n)` and `stageGuessLen c d t (maxLen n)` has IND-CPA advantage at most
-`2 * ε n (twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)) + 12 / 2 ^ n`. -/
+primes of at least `n` bits, every single-bit adversary respecting separate stage budgets
+`t = (t₁, t₂)` up to `stageChooseLen c d (maxLen n)` and `stageGuessLen c d t.1 (maxLen n)` has
+IND-CPA advantage at most
+`2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) + 12 / 2 ^ n`. -/
 theorem indcpaWithin_upTo_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
     {maxLen : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -210,10 +211,11 @@ theorem indcpaWithin_upTo_textbookGoldwasserMicali {gen : ℕ → ProbComp Modul
     ∃ c d : ℕ, Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (game (textbookKeyGen gen) encrypt adversary false n))
       (fun adversary n => ProbComp.eval (game (textbookKeyGen gen) encrypt adversary true n))
-      (WithinStageTimeUpTo encBool (fun n _ => stageChooseLen c d (maxLen n))
-        (fun n t => stageGuessLen c d t (maxLen n)))
-      fun n t =>
-        2 * ε n (twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)) + 12 / 2 ^ n := by
+      (WithinStageTimeUpTo encBool (fun n => stageChooseLen c d (maxLen n))
+        (fun n tChoose => stageGuessLen c d tChoose (maxLen n)))
+      fun n (t : ℕ × ℕ) =>
+        2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) +
+          12 / 2 ^ n := by
   obtain ⟨c, d, htime⟩ := exists_withinStepProfile_qrDistinguisher
   refine ⟨c, d, fun n t adversary hA =>
     (advantage_textbookGame_le_qr (hsize n) adversary).trans ?_⟩

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -27,7 +28,10 @@ Regression tests for `CslibFrontier.Crypto.Computational.Encryption.StageTime`,
 2. Checked concrete admitted-adversary instantiations of the finite IND-CPA transfers
    (`GoldwasserMicali.indcpaWithin_textbookGoldwasserMicali`,
    `GoldwasserMicali.indcpaWithin_upTo_textbookGoldwasserMicali`, `Paillier.indcpaWithin_paillier`,
-   `Paillier.indcpaWithin_upTo_paillier`) and of the Cramer–Shoup conditional reduction transfer
+   `Paillier.indcpaWithin_upTo_paillier`) — covering both constant adversaries and genuine
+   ciphertext-reading adversaries (`gmFirstBitAdv`, `paillierFirstBitAdv`) whose stage-2 step
+   profiles satisfy `∀ m, m ≤ T.guess m` under separate `(tChoose, tGuess)` budgets — and of the
+   Cramer–Shoup conditional reduction transfer
    (`PrimeOrderGroupFamily.indcca2Within_cramerShoup_of_reduction_le`), including proved input
    length coverage for `maxLen` under bounded prime bit lengths. Every test docstring explicitly
    separates instantiated objects from still-assumed hardness/setup hypotheses.
@@ -123,9 +127,10 @@ theorem length_encQRInput_le {n : ℕ} {d : ModulusDesc} {y M : ℕ}
   enc_len [encQRInput, encModulusChallengeInput]
 
 /-- **Instantiated finite scalar Goldwasser–Micali transfer (`WithinStageTimeUpTo`).**
-- **Instantiated:** concrete adversary `gmConstAdv`, concrete budget `t := max t₁ t₂` satisfying
-  `WithinStageTimeUpTo` for all `n`, and explicit length cap `maxLen n := 2 * n + 6 * b n + 4`
-  verified (`length_encQRInput_le`) to cover every supported QR tuple `(n, d.p * d.q, y)`.
+- **Instantiated:** concrete adversary `gmConstAdv`, concrete separate stage budgets `(t₁, t₂)`
+  satisfying `WithinStageTimeUpTo` for all `n`, and explicit length cap
+  `maxLen n := 2 * n + 6 * b n + 4` verified (`length_encQRInput_le`) to cover every supported
+  QR tuple `(n, d.p * d.q, y)`.
 - **Assumed:** prime-size bounds `hsize`, `hupper` on `gen` and scalar QR bound `hQR` up to
   `maxLen n`. -/
 theorem goldwasserMicali_upTo_constAdv_transfer (b : ℕ → ℕ)
@@ -139,19 +144,19 @@ theorem goldwasserMicali_upTo_constAdv_transfer (b : ℕ → ℕ)
         (fun k => 2 * k + 6 * b k + 4) n t (fun x => D x.1 x.2)) ε) :
     (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.p * d.q,
       (encQRInput (n, d.p * d.q, y)).length ≤ 2 * n + 6 * b n + 4) ∧
-    ∃ c d t : ℕ, ∀ n : ℕ, Game.advantage
+    ∃ c d t₁ t₂ : ℕ, ∀ n : ℕ, Game.advantage
       (ProbComp.eval (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
         GoldwasserMicali.encrypt gmConstAdv false n))
       (ProbComp.eval (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
         GoldwasserMicali.encrypt gmConstAdv true n)) ≤
-      2 * ε n (twoStageWrapperTime c d { choose := fun _ => t, guess := fun _ => t }
+      2 * ε n (twoStageWrapperTime c d { choose := fun _ => t₁, guess := fun _ => t₂ }
         (2 * n + 6 * b n + 4)) + 12 / 2 ^ n := by
   refine ⟨fun n d hd y hy => length_encQRInput_le (hupper n d hd).1 (hupper n d hd).2 hy, ?_⟩
   obtain ⟨t₁, t₂, hT⟩ := exists_const_withinStageTime_gmConstAdv
   obtain ⟨c, d, hbound⟩ := GoldwasserMicali.indcpaWithin_upTo_textbookGoldwasserMicali hsize hQR
-  refine ⟨c, d, max t₁ t₂, fun n => hbound n (max t₁ t₂) gmConstAdv ?_⟩
+  refine ⟨c, d, t₁, t₂, fun n => hbound n (t₁, t₂) gmConstAdv ?_⟩
   exact ⟨{ choose := fun _ => t₁, guess := fun _ => t₂ },
-    fun _ _ => le_max_left t₁ t₂, fun _ _ => le_max_right t₁ t₂, hT n⟩
+    fun _ _ => le_rfl, fun _ _ => le_rfl, hT n⟩
 
 /-! ### Paillier checked admitted-adversary instantiations -/
 
@@ -204,8 +209,8 @@ theorem length_encModulusChallengeInput_dcr_le {n : ℕ} {d : BalancedModulus.De
   enc_len [encModulusChallengeInput]
 
 /-- **Instantiated finite scalar Paillier transfer (`WithinStageTimeUpTo`).**
-- **Instantiated:** concrete adversary `paillierConstAdv`, concrete budget `t := max t₁ t₂`
-  satisfying `WithinStageTimeUpTo` for all `n`, and explicit length cap
+- **Instantiated:** concrete adversary `paillierConstAdv`, concrete separate stage budgets
+  `(t₁, t₂)` satisfying `WithinStageTimeUpTo` for all `n`, and explicit length cap
   `maxLen n := 2 * n + 8 * b n + 4` verified (`length_encModulusChallengeInput_dcr_le`) to cover
   every supported DCR tuple `(n, d.modulus, y)`.
 - **Assumed:** prime-size bounds `hsize`, `hupper` on `gen` and scalar DCR bound `hDCR` up to
@@ -220,20 +225,156 @@ theorem paillier_upTo_constAdv_transfer (b : ℕ → ℕ)
         (fun k => 2 * k + 8 * b k + 4) n t (fun x => D x.1 x.2)) ε) :
     (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.modulus ^ 2,
       (encModulusChallengeInput (n, d.modulus, y)).length ≤ 2 * n + 8 * b n + 4) ∧
-    ∃ c d t : ℕ, ∀ n : ℕ, Game.advantage
+    ∃ c d t₁ t₂ : ℕ, ∀ n : ℕ, Game.advantage
       (ProbComp.eval (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
         Paillier.encrypt paillierConstAdv false n))
       (ProbComp.eval (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
         Paillier.encrypt paillierConstAdv true n)) ≤
-      2 * ε n (twoStageWrapperTime c d { choose := fun _ => t, guess := fun _ => t }
+      2 * ε n (twoStageWrapperTime c d { choose := fun _ => t₁, guess := fun _ => t₂ }
         (2 * n + 8 * b n + 4)) + 10 / 2 ^ n := by
   refine ⟨fun n d hd y hy =>
     length_encModulusChallengeInput_dcr_le (hupper n d hd).1 (hupper n d hd).2 hy, ?_⟩
   obtain ⟨t₁, t₂, hT⟩ := exists_const_withinStageTime_paillierConstAdv
   obtain ⟨c, d, hbound⟩ := Paillier.indcpaWithin_upTo_paillier hsize hDCR
-  refine ⟨c, d, max t₁ t₂, fun n => hbound n (max t₁ t₂) paillierConstAdv ?_⟩
+  refine ⟨c, d, t₁, t₂, fun n => hbound n (t₁, t₂) paillierConstAdv ?_⟩
   exact ⟨{ choose := fun _ => t₁, guess := fun _ => t₂ },
-    fun _ _ => le_max_left t₁ t₂, fun _ _ => le_max_right t₁ t₂, hT n⟩
+    fun _ _ => le_rfl, fun _ _ => le_rfl, hT n⟩
+
+/-! ### Ciphertext-reading adversary instantiations with separate `(tChoose, tGuess)` budgets -/
+
+private theorem exists_firstBit_guess_stepProfile :
+    ∃ T₂ : ℕ → ℕ, Monotone T₂ ∧ (∀ m, m ≤ T₂ m) ∧ PolynomiallyBounded T₂ ∧
+      ComputesInTimeOn encGuessInput encBool (fun x => T₂ (encGuessInput x).length)
+        (fun x => pure (x.2.2.headD false)) := by
+  have hguess : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2.headD false)
+      encGuessInput encBool := by
+    polytime
+  obtain ⟨t₂, ⟨T₀, hT₀, hle₀⟩, hc₂⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hguess.isPPTOn
+  obtain ⟨c₂, d₂, -, -, hglue⟩ := exists_le_gluePoly hT₀
+  refine ⟨fun m => gluePoly c₂ d₂ m + m, fun _ _ h =>
+      add_le_add (gluePoly_mono le_rfl le_rfl h) h,
+    fun _ => Nat.le_add_left _ _,
+    (polynomiallyBounded_gluePoly c₂ d₂).add PolynomiallyBounded.id, ?_⟩
+  exact hc₂.mono fun x => (hle₀ x).trans ((hglue _).trans (Nat.le_add_right _ _))
+
+/-- Ciphertext-reading Goldwasser–Micali adversary (`choose` outputs `(false, true)`; `guess`
+reads and returns the leading bit `ct.headD false` of the challenge ciphertext). -/
+private noncomputable def gmFirstBitAdv : Encryption.Adversary where
+  choose _ _ := pure ((false, true), [])
+  guess _ _ ct := pure (ct.headD false)
+
+/-- Ciphertext-reading Paillier adversary (`choose` outputs `(0, 1)`; `guess` reads and returns
+the leading bit `ct.headD false` of the challenge ciphertext). -/
+private noncomputable def paillierFirstBitAdv : Encryption.AdversaryOf ℕ where
+  choose _ _ := pure ((0, 1), [])
+  guess _ _ ct := pure (ct.headD false)
+
+theorem gmFirstBitAdv_reads_ciphertext (n : ℕ) (st : List Bool) :
+    gmFirstBitAdv.guess n st [false] = pure false ∧
+    gmFirstBitAdv.guess n st [true] = pure true :=
+  ⟨rfl, rfl⟩
+
+/-- **Instantiated finite scalar Goldwasser–Micali transfer on ciphertext-reading
+`gmFirstBitAdv` (`WithinStageTimeUpTo`).**
+- **Instantiated:** non-constant ciphertext-reading adversary `gmFirstBitAdv`, certified monotone
+  guess profile `T₂` with `∀ m, m ≤ T₂ m`, explicit separate stage budgets `(tChoose, tGuess n)`
+  with `tGuess n := T₂ (stageGuessLen c d tChoose (2 * n + 6 * b n + 4))`, proved admission
+  `WithinStageTimeUpTo` for all `n`, and input-length cap `maxLen n := 2 * n + 6 * b n + 4`.
+- **Assumed:** prime-size bounds `hsize`, `hupper` on `gen` and scalar QR bound `hQR` up to
+  `maxLen n`. -/
+theorem goldwasserMicali_upTo_firstBitAdv_transfer (b : ℕ → ℕ)
+    {gen : ℕ → ProbComp ModulusDesc} {ε : ℕ → ℕ → ℝ≥0}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, d.p.size ≤ b n ∧ d.q.size ≤ b n)
+    (hQR : Game.IndistinguishableWithin
+      (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
+      (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n)
+      (fun n t D => WithinStepProfileUpTo encQRInput encBool
+        (fun k => 2 * k + 6 * b k + 4) n t (fun x => D x.1 x.2)) ε) :
+    (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.p * d.q,
+      (encQRInput (n, d.p * d.q, y)).length ≤ 2 * n + 6 * b n + 4) ∧
+    ∃ (c d tChoose : ℕ) (tGuess : ℕ → ℕ) (T₂ : ℕ → ℕ),
+      (∀ m, m ≤ T₂ m) ∧
+      PolynomiallyBounded T₂ ∧
+      (∀ n, tGuess n = T₂ (stageGuessLen c d tChoose (2 * n + 6 * b n + 4))) ∧
+      (∀ n, WithinStageTimeUpTo encBool
+        (fun k => stageChooseLen c d (2 * k + 6 * b k + 4))
+        (fun k t => stageGuessLen c d t (2 * k + 6 * b k + 4))
+        n (tChoose, tGuess n) gmFirstBitAdv) ∧
+      (∀ n, Game.advantage
+        (ProbComp.eval (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
+          GoldwasserMicali.encrypt gmFirstBitAdv false n))
+        (ProbComp.eval (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
+          GoldwasserMicali.encrypt gmFirstBitAdv true n)) ≤
+        2 * ε n (twoStageWrapperTime c d
+          { choose := fun _ => tChoose, guess := fun _ => tGuess n }
+          (2 * n + 6 * b n + 4)) + 12 / 2 ^ n) := by
+  obtain ⟨tChoose, htChoose⟩ := exists_const_computesInTimeOn (encProd encUnary encBits)
+    (encChoiceOut encBool) ((false, true), [])
+  obtain ⟨T₂, hT₂mono, hT₂ge, hT₂poly, htGuess⟩ := exists_firstBit_guess_stepProfile
+  obtain ⟨c, d, hbound⟩ := GoldwasserMicali.indcpaWithin_upTo_textbookGoldwasserMicali hsize hQR
+  let tGuess : ℕ → ℕ := fun n => T₂ (stageGuessLen c d tChoose (2 * n + 6 * b n + 4))
+  have hadm : ∀ n, WithinStageTimeUpTo encBool
+      (fun k => stageChooseLen c d (2 * k + 6 * b k + 4))
+      (fun k t => stageGuessLen c d t (2 * k + 6 * b k + 4))
+      n (tChoose, tGuess n) gmFirstBitAdv := fun n =>
+    ⟨{ choose := fun _ => tChoose, guess := T₂ }, fun _ _ => le_rfl,
+      fun m hm => hT₂mono hm, ⟨htChoose, htGuess⟩⟩
+  exact ⟨fun n d hd y hy => length_encQRInput_le (hupper n d hd).1 (hupper n d hd).2 hy,
+    c, d, tChoose, tGuess, T₂, hT₂ge, hT₂poly, fun _ => rfl, hadm,
+    fun n => hbound n (tChoose, tGuess n) gmFirstBitAdv (hadm n)⟩
+
+/-- **Instantiated finite scalar Paillier transfer on ciphertext-reading `paillierFirstBitAdv`
+(`WithinStageTimeUpTo`).**
+- **Instantiated:** non-constant ciphertext-reading adversary `paillierFirstBitAdv`, certified
+  monotone guess profile `T₂` with `∀ m, m ≤ T₂ m`, explicit separate stage budgets
+  `(tChoose, tGuess n)` with `tGuess n := T₂ (stageGuessLen c d tChoose (2 * n + 8 * b n + 4))`,
+  proved admission `WithinStageTimeUpTo` for all `n`, and input-length cap
+  `maxLen n := 2 * n + 8 * b n + 4`.
+- **Assumed:** prime-size bounds `hsize`, `hupper` on `gen` and scalar DCR bound `hDCR` up to
+  `maxLen n`. -/
+theorem paillier_upTo_firstBitAdv_transfer (b : ℕ → ℕ)
+    {gen : ℕ → ProbComp BalancedModulus.Desc} {ε : ℕ → ℕ → ℝ≥0}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, d.p.size ≤ b n ∧ d.q.size ≤ b n)
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+      (dcrRandomGame fun n => ProbComp.eval (gen n))
+      (fun n t D => WithinStepProfileUpTo encModulusChallengeInput encBool
+        (fun k => 2 * k + 8 * b k + 4) n t (fun x => D x.1 x.2)) ε) :
+    (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.modulus ^ 2,
+      (encModulusChallengeInput (n, d.modulus, y)).length ≤ 2 * n + 8 * b n + 4) ∧
+    ∃ (c d tChoose : ℕ) (tGuess : ℕ → ℕ) (T₂ : ℕ → ℕ),
+      (∀ m, m ≤ T₂ m) ∧
+      PolynomiallyBounded T₂ ∧
+      (∀ n, tGuess n = T₂ (stageGuessLen c d tChoose (2 * n + 8 * b n + 4))) ∧
+      (∀ n, WithinStageTimeUpTo encNat
+        (fun k => stageChooseLen c d (2 * k + 8 * b k + 4))
+        (fun k t => stageGuessLen c d t (2 * k + 8 * b k + 4))
+        n (tChoose, tGuess n) paillierFirstBitAdv) ∧
+      (∀ n, Game.advantage
+        (ProbComp.eval (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
+          Paillier.encrypt paillierFirstBitAdv false n))
+        (ProbComp.eval (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
+          Paillier.encrypt paillierFirstBitAdv true n)) ≤
+        2 * ε n (twoStageWrapperTime c d
+          { choose := fun _ => tChoose, guess := fun _ => tGuess n }
+          (2 * n + 8 * b n + 4)) + 10 / 2 ^ n) := by
+  obtain ⟨tChoose, htChoose⟩ := exists_const_computesInTimeOn (encProd encUnary encBits)
+    (encChoiceOut encNat) ((0, 1), [])
+  obtain ⟨T₂, hT₂mono, hT₂ge, hT₂poly, htGuess⟩ := exists_firstBit_guess_stepProfile
+  obtain ⟨c, d, hbound⟩ := Paillier.indcpaWithin_upTo_paillier hsize hDCR
+  let tGuess : ℕ → ℕ := fun n => T₂ (stageGuessLen c d tChoose (2 * n + 8 * b n + 4))
+  have hadm : ∀ n, WithinStageTimeUpTo encNat
+      (fun k => stageChooseLen c d (2 * k + 8 * b k + 4))
+      (fun k t => stageGuessLen c d t (2 * k + 8 * b k + 4))
+      n (tChoose, tGuess n) paillierFirstBitAdv := fun n =>
+    ⟨{ choose := fun _ => tChoose, guess := T₂ }, fun _ _ => le_rfl,
+      fun m hm => hT₂mono hm, ⟨htChoose, htGuess⟩⟩
+  exact ⟨fun n d hd y hy =>
+      length_encModulusChallengeInput_dcr_le (hupper n d hd).1 (hupper n d hd).2 hy,
+    c, d, tChoose, tGuess, T₂, hT₂ge, hT₂poly, fun _ => rfl, hadm,
+    fun n => hbound n (tChoose, tGuess n) paillierFirstBitAdv (hadm n)⟩
 
 /-! ### Cramer–Shoup checked 0-query adversary instantiation -/
 

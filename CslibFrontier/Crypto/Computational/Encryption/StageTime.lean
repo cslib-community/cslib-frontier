@@ -142,11 +142,12 @@ key. -/
 def stageChooseLen (c d M : ℕ) : ℕ :=
   gluePoly c d M
 
-/-- The encoded input-length threshold up to which guessing must respect the scalar budget `t`, for
-reductions on inputs of length at most `M`: the length of a prepared guessing input after message
-selection within `t` steps and polynomial-time glue. -/
-def stageGuessLen (c d t M : ℕ) : ℕ :=
-  gluePoly c d (2 * gluePoly c d (callTime c d (fun _ => t) M))
+/-- The encoded input-length threshold up to which guessing must respect the stage-2 budget
+`tGuess`, for reductions on inputs of length at most `M` when message selection has stage-1 budget
+`tChoose`: the length of a prepared guessing input after message selection within `tChoose` steps
+and polynomial-time glue. -/
+def stageGuessLen (c d tChoose M : ℕ) : ℕ :=
+  gluePoly c d (2 * gluePoly c d (callTime c d (fun _ => tChoose) M))
 
 private lemma callTime_le_const {c d t a A : ℕ} {T : ℕ → ℕ} (haA : a ≤ A)
     (hT : ∀ k ≤ gluePoly c d A, T k ≤ t) : callTime c d T a ≤ callTime c d (fun _ => t) A := by
@@ -155,15 +156,17 @@ private lemma callTime_le_const {c d t a A : ℕ} {T : ℕ → ℕ} (haA : a ≤
   simp only [callTime, stepEnvelope_const]
   omega
 
-/-- **Scalar wrapper overhead.** If message selection respects the budget `t` on inputs up to
-`stageChooseLen c d M` and guessing respects it on inputs up to `stageGuessLen c d t M`, then on
-every input of length at most `M` the wrapper overhead is at most that of the constant profile
-`⟨fun _ => t, fun _ => t⟩`, evaluated at `M`. -/
-theorem twoStageWrapperTime_le_const {c d t M m : ℕ} {T : StageTime}
-    (h₁ : ∀ k ≤ stageChooseLen c d M, T.choose k ≤ t)
-    (h₂ : ∀ k ≤ stageGuessLen c d t M, T.guess k ≤ t) (hm : m ≤ M) :
+/-- **Scalar wrapper overhead.** If message selection respects `tChoose` on inputs up to
+`stageChooseLen c d M` and guessing respects `tGuess` on inputs up to
+`stageGuessLen c d tChoose M`, then on every input of length at most `M` the wrapper overhead is at
+most that of the stage-constant profile `⟨fun _ => tChoose, fun _ => tGuess⟩`, evaluated at `M`.
+Separating `tChoose` and `tGuess` lets `tGuess` dominate `stageGuessLen c d tChoose M` even when
+`T.guess m ≥ m`. -/
+theorem twoStageWrapperTime_le_const {c d tChoose tGuess M m : ℕ} {T : StageTime}
+    (h₁ : ∀ k ≤ stageChooseLen c d M, T.choose k ≤ tChoose)
+    (h₂ : ∀ k ≤ stageGuessLen c d tChoose M, T.guess k ≤ tGuess) (hm : m ≤ M) :
     twoStageWrapperTime c d T m ≤
-      twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ M := by
+      twoStageWrapperTime c d ⟨fun _ => tChoose, fun _ => tGuess⟩ M := by
   have hg : Monotone (gluePoly c d) := fun _ _ h => gluePoly_mono le_rfl le_rfl h
   have hA := callTime_le_const hm h₁
   have hgA := hg hA
@@ -172,28 +175,30 @@ theorem twoStageWrapperTime_le_const {c d t M m : ℕ} {T : StageTime}
   simp only [twoStageWrapperTime, seqTime]
   omega
 
-/-- An adversary respects the scalar budget `t` in both stages up to the explicit input-length
-thresholds `chooseLen n t` (message selection) and `guessLen n t` (guessing). Inputs longer than
-those thresholds are unconstrained (`#5285`, `#11120`). -/
-def WithinStageTimeUpTo {Msg : Type} (encMsg : Msg ↪ List Bool) (chooseLen guessLen : ℕ → ℕ → ℕ)
-    (n t : ℕ) (adversary : AdversaryOf Msg) : Prop :=
-  ∃ T : StageTime, (∀ m ≤ chooseLen n t, T.choose m ≤ t) ∧ (∀ m ≤ guessLen n t, T.guess m ≤ t) ∧
+/-- An adversary respects separate scalar stage budgets `t = (tChoose, tGuess)` up to the explicit
+input-length thresholds `chooseLen n` (message selection, `t.1`) and `guessLen n t.1` (guessing,
+`t.2`). Inputs longer than those thresholds are unconstrained (`#5285`, `#11120`). -/
+def WithinStageTimeUpTo {Msg : Type} (encMsg : Msg ↪ List Bool) (chooseLen : ℕ → ℕ)
+    (guessLen : ℕ → ℕ → ℕ) (n : ℕ) (t : ℕ × ℕ) (adversary : AdversaryOf Msg) : Prop :=
+  ∃ T : StageTime,
+    (∀ m ≤ chooseLen n, T.choose m ≤ t.1) ∧
+    (∀ m ≤ guessLen n t.1, T.guess m ≤ t.2) ∧
     WithinStageTime encMsg n T adversary
 
 /-- **Scalar reduction budgets.** If a reduction built from any adversary with profile `T` runs
-within `twoStageWrapperTime c d T`, then a reduction built from an adversary respecting the scalar
-budget `t` up to the thresholds `stageChooseLen c d (maxLen n)` and
-`stageGuessLen c d t (maxLen n)` respects the scalar budget
-`twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)` on inputs up to `maxLen n`. -/
+within `twoStageWrapperTime c d T`, then a reduction built from an adversary respecting separate
+scalar stage budgets `t = (tChoose, tGuess)` up to `stageChooseLen c d (maxLen n)` and
+`stageGuessLen c d t.1 (maxLen n)` respects the scalar budget
+`twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)` on inputs up to `maxLen n`. -/
 theorem withinStepProfileUpTo_of_twoStageWrapperTime {α β Msg : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {encMsg : Msg ↪ List Bool} {maxLen : ℕ → ℕ} {c d n t : ℕ}
-    {adversary : AdversaryOf Msg} {program : α → ProbComp β}
+    {output : β ↪ List Bool} {encMsg : Msg ↪ List Bool} {maxLen : ℕ → ℕ} {c d n : ℕ}
+    {t : ℕ × ℕ} {adversary : AdversaryOf Msg} {program : α → ProbComp β}
     (hred : ∀ T, WithinStageTime encMsg n T adversary →
       WithinStepProfile input output n (twoStageWrapperTime c d T) program)
-    (hA : WithinStageTimeUpTo encMsg (fun n _ => stageChooseLen c d (maxLen n))
-      (fun n t => stageGuessLen c d t (maxLen n)) n t adversary) :
+    (hA : WithinStageTimeUpTo encMsg (fun n => stageChooseLen c d (maxLen n))
+      (fun n tChoose => stageGuessLen c d tChoose (maxLen n)) n t adversary) :
     WithinStepProfileUpTo input output maxLen n
-      (twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)) program := by
+      (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) program := by
   obtain ⟨T, h₁, h₂, hT⟩ := hA
   exact ⟨_, fun m hm => twoStageWrapperTime_le_const h₁ h₂ hm, hred T hT⟩
 

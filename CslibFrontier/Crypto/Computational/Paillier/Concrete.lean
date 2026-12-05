@@ -225,10 +225,10 @@ assumes that every DCR distinguisher respecting the scalar budget `t'` on encode
 `encModulusChallengeInput (n, N, y)` of length at most `maxLen n` has advantage at most `ε n t'`
 relative to `gen` (inputs longer than `maxLen n` are unconstrained in `hDCR`, so meaningful callers
 choose `maxLen n` to cover supported `(n, N, y)` encodings). When `gen n` draws primes of at least
-`n` bits, every adversary respecting the scalar budget `t` up to the explicit input-length
-thresholds `stageChooseLen c d (maxLen n)` and `stageGuessLen c d t (maxLen n)` has IND-CPA
-advantage at most
-`2 * ε n (twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)) + 10 / 2 ^ n`. -/
+`n` bits, every adversary respecting separate scalar stage budgets `t = (t₁, t₂)` up to the explicit
+input-length thresholds `stageChooseLen c d (maxLen n)` and `stageGuessLen c d t.1 (maxLen n)` has
+IND-CPA advantage at most
+`2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) + 10 / 2 ^ n`. -/
 theorem indcpaWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ}
     {ε : ℕ → ℕ → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -241,10 +241,11 @@ theorem indcpaWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ �
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
       (fun adversary n =>
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
-      (WithinStageTimeUpTo encNat (fun n _ => stageChooseLen c d (maxLen n))
-        (fun n t => stageGuessLen c d t (maxLen n)))
-      fun n t =>
-        2 * ε n (twoStageWrapperTime c d ⟨fun _ => t, fun _ => t⟩ (maxLen n)) + 10 / 2 ^ n := by
+      (WithinStageTimeUpTo encNat (fun n => stageChooseLen c d (maxLen n))
+        (fun n tChoose => stageGuessLen c d tChoose (maxLen n)))
+      fun n (t : ℕ × ℕ) =>
+        2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) +
+          10 / 2 ^ n := by
   obtain ⟨c, d, htime⟩ := exists_withinStepProfile_dcrDistinguisher
   refine ⟨c, d, fun n t adversary hA => (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
   dsimp only
