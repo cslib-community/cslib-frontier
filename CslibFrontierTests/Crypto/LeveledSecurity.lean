@@ -605,4 +605,199 @@ example (world : Bool) :
   exact ⟨_, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
     fun n => ⟨_, _, (hspec n).2.2.1, (hspec n).2.2.2⟩⟩
 
+-- `flatLinkAdversary` is strict PPT for runtime-varying unary attempts, depth, and capacity.
+example (attempts depth capacity : ℕ → ℕ)
+    (ha : ComputableInPolyTime attempts encUnary encUnary)
+    (hd : ComputableInPolyTime depth encUnary encUnary)
+    (hc : ComputableInPolyTime capacity encUnary encUnary) (bit : Bool) :
+    (fixture.flatLinkAdversary attempts depth capacity
+      (publicKeyGame fixture adversary bit)).IsPPT :=
+  Scheme.isPPT_flatLinkAdversary keyGen_ppt encrypt_ppt
+    (isPPTOn_publicKeyGame encrypt_ppt adversary_ppt bit) ha hd hc
+
+-- Zero depth or zero attempts cause `flatLinkAdversary` to reject in both worlds.
+example (attempts capacity : ℕ → ℕ) (bit : Bool) (n : ℕ) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.flatLinkAdversary attempts (fun _ => 0) capacity
+        (publicKeyGame fixture adversary true)) bit n) = PMF.pure false := by
+  rw [Scheme.eval_flatLinkAdversary_eq_exactLinkAdversary]
+  simp
+
+example (depth capacity : ℕ → ℕ) (bit : Bool) (n : ℕ) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.flatLinkAdversary (fun _ => 0) depth capacity
+        (publicKeyGame fixture adversary true)) bit n) = PMF.pure false := by
+  rw [Scheme.eval_flatLinkAdversary_eq_exactLinkAdversary]
+  simp
+
+-- Unconditional `flatLinkAdversary` bridge holds even when `capacity = 1 < width = 2`,
+-- giving concrete nonzero acceptance probability `1 / 2` after one attempt.
+example (bit : Bool) (n : ℕ) :
+    Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.flatLinkAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (publicKeyGame fixture adversary true)) bit n)) = 1 / 2 := by
+  rw [← Scheme.succProbability_flatLinkAdversary_eq_exactLinkAdversary,
+    eval_one_slot_link true bit n]
+  apply NNReal.eq
+  have hp : ProbComp.intervalFailure 1 = (1 / 2 : ℝ≥0) := by
+    norm_num [ProbComp.intervalFailure, dyadicSize]
+  have hle : (1 / 2 : ℝ≥0) ≤ 1 := by exact_mod_cast (show (1 / 2 : ℝ) ≤ 1 by norm_num)
+  norm_num [Game.succProbability, ProbComp.intervalSuccess, hp, NNReal.coe_sub hle]
+
+-- Nonzero `exactLinkAdversary` and `flatLinkAdversary` advantage on `fixture`: reading the first
+-- ciphertext bit of the first link gives real probability `1 / 2` vs zero-link probability `0`.
+private def firstLinkBitTest (_ : ℕ)
+    (artifact : List (List Bool) × List (List (List Bool))) : ProbComp Bool :=
+  pure (((artifact.2.getD 0 []).getD 0 []).getD 1 false)
+
+private theorem firstLinkBit_real (n : ℕ) :
+    Game.succProbability (ProbComp.eval
+      (fixture.publicKeyChainHybrid n 1 1 >>= firstLinkBitTest n)) = 1 / 2 := by
+  have heval : ProbComp.eval (fixture.publicKeyChainHybrid n 1 1 >>= firstLinkBitTest n) =
+      PMF.uniformOfFintype Bool := by
+    simp [Scheme.publicKeyChainHybrid, Scheme.generateKeys, OracleComp.replicate_succ,
+      OracleComp.replicate_zero, Scheme.encryptKeyLinksHybrid, Scheme.encryptKeyLinks,
+      Scheme.encryptZeroKeyLinks, Scheme.encryptBits, firstLinkBitTest, fixture, bind_assoc,
+      ProbComp.eval_bind, PMF.map, Function.comp_def]
+  rw [heval]
+  simp only [Game.succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toNNReal_inv, ← ENNReal.coe_ofNat, ENNReal.toNNReal_coe, one_div]
+
+private theorem firstLinkBit_zero (n : ℕ) :
+    Game.succProbability (ProbComp.eval
+      (fixture.publicKeyChainHybrid n 1 0 >>= firstLinkBitTest n)) = 0 := by
+  have heval : ProbComp.eval (fixture.publicKeyChainHybrid n 1 0 >>= firstLinkBitTest n) =
+      PMF.pure false := by
+    simp [Scheme.publicKeyChainHybrid, Scheme.generateKeys, OracleComp.replicate_succ,
+      OracleComp.replicate_zero, Scheme.encryptKeyLinksHybrid, Scheme.encryptKeyLinks,
+      Scheme.encryptZeroKeyLinks, Scheme.encryptBits, firstLinkBitTest, fixture, bind_assoc,
+      ProbComp.eval_bind, PMF.map, Function.comp_def]
+  rw [heval]
+  simp [Game.succProbability]
+
+private theorem exactLink_firstLinkBit_adv (n : ℕ) :
+    Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.exactLinkAdversary (fun _ => 1) (fun _ => 2) firstLinkBitTest)) n = 1 / 4 := by
+  have h := fixture.publicKeyChainHybrid_advantage_exactLinkAdversary
+    (fun _ => 1) (fun _ => 2) firstLinkBitTest n 2 (secret_width n) le_rfl
+  have hlhs : Game.advantage
+      (ProbComp.eval (fixture.publicKeyChainHybrid n 1 1 >>= firstLinkBitTest n))
+      (ProbComp.eval (fixture.publicKeyChainHybrid n 1 0 >>= firstLinkBitTest n)) = 1 / 2 := by
+    apply NNReal.eq
+    rw [Game.coe_advantage, firstLinkBit_real, firstLinkBit_zero]
+    norm_num
+  rw [hlhs] at h
+  apply NNReal.eq
+  have hR := congrArg ((↑) : ℝ≥0 → ℝ) h
+  push_cast at hR ⊢
+  linarith
+
+example (n : ℕ) :
+    Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.flatLinkAdversary (fun _ => 3) (fun _ => 1) (fun _ => 2) firstLinkBitTest)) n =
+    7 / 32 := by
+  rw [← fixture.advantage_flatLinkAdversary_eq_exactLinkAdversary, exactLink_firstLinkBit_adv]
+  have hp : ProbComp.intervalFailure 2 = (1 / 2 : ℝ≥0) := by
+    norm_num [ProbComp.intervalFailure, dyadicSize, show Nat.log 2 2 = 1 by decide]
+  have hle : (1 / 2 : ℝ≥0) ^ 3 ≤ 1 := by exact_mod_cast (show (1 / 2 : ℝ) ^ 3 ≤ 1 by norm_num)
+  apply NNReal.eq
+  simp only [NNReal.coe_mul, Nat.one_mul, ProbComp.intervalSuccess, hp, NNReal.coe_sub hle,
+    NNReal.coe_one, NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat]
+  norm_num
+
+-- Statistical closeness (`CloseTo`) and concrete `8/7` key-chain bound for `flatLinkAdversary`.
+example (bit : Bool) (n : ℕ) :
+    Probability.CloseTo
+      (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (fixture.flatLinkAdversary (fun _ => 3) (fun _ => 1) (fun _ => 2) firstLinkBitTest)
+          bit n))
+      (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (fixture.exactLinkAdversary (fun _ => 1) (fun _ => 2) firstLinkBitTest) bit n))
+      (((1 / 2 : ℝ≥0) ^ 3 : ℝ≥0) : ℝ≥0∞) :=
+  fixture.closeTo_flatLinkAdversary_exactLinkAdversary
+    (fun _ => 3) (fun _ => 1) (fun _ => 2) firstLinkBitTest bit n
+
+example (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (fixture.publicKeyChainHybrid n 1 1 >>= firstLinkBitTest n))
+      (ProbComp.eval (fixture.publicKeyChainHybrid n 1 0 >>= firstLinkBitTest n)) ≤
+    (8 / 7 : ℝ≥0) * ((1 : ℝ≥0) * 2) *
+      Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+        (fixture.flatLinkAdversary (fun _ => 3) (fun _ => 1) (fun _ => 2) firstLinkBitTest)) n :=
+  fixture.publicKeyChainHybrid_advantage_le_flatLinkAdversary
+    (fun _ => 3) (fun _ => 1) (fun _ => 2) firstLinkBitTest n 2 (secret_width n) le_rfl le_rfl
+
+-- Unconditional `flatLeveledAdversary` vs `exactLeveledAdversary` bridge on both branches,
+-- with nonzero concrete advantage (`1 / 12` at depth `2`, `1` at fallback depth `0`).
+example (n : ℕ) :
+    Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (exactLeveledAdversary fixture (fun _ => 2) (fun _ => 2) adversary)) n ≤
+    (8 / 7 : ℝ≥0) * Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (flatLeveledAdversary fixture (fun _ => 3) (fun _ => 2) (fun _ => 2) adversary)) n :=
+  advantage_exactLeveledAdversary_le_flatLeveledAdversary
+    fixture (fun _ => 3) (fun _ => 2) (fun _ => 2) adversary n le_rfl
+
+example (bit : Bool) (n : ℕ) :
+    ProbComp.intervalSuccess 1 1 *
+      Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (exactLeveledAdversary fixture (fun _ => 0) (fun _ => 2) adversary) bit n)) =
+    Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (flatLeveledAdversary fixture (fun _ => 1) (fun _ => 0) (fun _ => 2) adversary) bit n)) := by
+  simpa using succProbability_flatLeveledAdversary_eq_exactLeveledAdversary
+    fixture (fun _ => 1) (fun _ => 0) (fun _ => 2) adversary bit n
+
+-- Asymptotic key-chain and leveled IND-CPA headlines via `flatLinkAdversary`, `modLinkAdversary`,
+-- `flatLeveledAdversary`, `leveledAdversary`, and `modLeveledAdversary` on `forgetful`.
+example (bit : Bool) :
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval (forgetful.publicKeyChainHybrid n (n + 1) (n + 1) >>=
+        publicKeyGame forgetful adversary bit n))
+      (ProbComp.eval (forgetful.publicKeyChainHybrid n (n + 1) 0 >>=
+        publicKeyGame forgetful adversary bit n))) :=
+  Scheme.negligible_publicKeyChainHybrid_flat forgetful_secure keyGen_ppt forgetful_encrypt_ppt
+    secret_width (by fun_prop) (isPPTOn_publicKeyGame forgetful_encrypt_ppt adversary_ppt bit)
+
+example (bit : Bool) :
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval (forgetful.publicKeyChainHybrid n (n + 1) (n + 1) >>=
+        publicKeyGame forgetful adversary bit n))
+      (ProbComp.eval (forgetful.publicKeyChainHybrid n (n + 1) 0 >>=
+        publicKeyGame forgetful adversary bit n))) :=
+  Scheme.negligible_publicKeyChainHybrid_mod forgetful_secure keyGen_ppt forgetful_encrypt_ppt
+    secret_width (by fun_prop) (isPPTOn_publicKeyGame forgetful_encrypt_ppt adversary_ppt bit)
+
+example : Encryption.INDCPA (scheme forgetfulCircuits (fun n => n + 1)).keyGen
+    (scheme forgetfulCircuits (fun n => n + 1)).encrypt :=
+  indCPA_scheme_flat forgetful_secure keyGen_ppt forgetful_encrypt_ppt secret_width
+    (by fun_prop) forgetfulCircuits
+
+example : Encryption.INDCPA (scheme forgetfulCircuits (fun n => n + 1)).keyGen
+    (scheme forgetfulCircuits (fun n => n + 1)).encrypt :=
+  indCPA_scheme_leveled forgetful_secure keyGen_ppt forgetful_encrypt_ppt secret_width
+    (by fun_prop) forgetfulCircuits
+
+example : Encryption.INDCPA (scheme forgetfulCircuits (fun n => n + 1)).keyGen
+    (scheme forgetfulCircuits (fun n => n + 1)).encrypt :=
+  indCPA_scheme_mod forgetful_secure keyGen_ppt forgetful_encrypt_ppt secret_width
+    (by fun_prop) forgetfulCircuits
+
+-- Dyadic `linkAdversary` scaling bound and modular `CloseTo` on `fixture`.
+example (n : ℕ) :
+    Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.exactLinkAdversary (fun _ => 1) (fun _ => 2) firstLinkBitTest)) n ≤
+    4 * Encryption.advantage (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.linkAdversary (fun _ => 1) (fun _ => 2) firstLinkBitTest)) n :=
+  fixture.advantage_exactLinkAdversary_le_four_mul_linkAdversary
+    (fun _ => 1) (fun _ => 2) firstLinkBitTest n fun k hk => (secret_width n k hk).le
+
+example (bit : Bool) (n : ℕ) :
+    Probability.CloseTo
+      (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (exactLeveledAdversary fixture (fun _ => 2) (fun _ => 2) adversary) bit n))
+      (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (modLeveledAdversary fixture (fun n => 2 * n) (fun _ => 2) (fun _ => 2) adversary) bit n))
+      ((((3 + 2 + 2 : ℕ) : ℝ≥0) / 2 ^ (2 * n) : ℝ≥0) : ℝ≥0∞) :=
+  closeTo_exactLeveledAdversary_modLeveledAdversary
+    fixture (fun n => 2 * n) (fun _ => 2) (fun _ => 2) adversary bit n
+
 end CslibFrontierTests.Crypto.LeveledSecurity

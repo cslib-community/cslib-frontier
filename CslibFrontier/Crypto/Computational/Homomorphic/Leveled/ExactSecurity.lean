@@ -11,16 +11,22 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Security
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
+import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
@@ -96,17 +102,32 @@ the theorem's running-time clause:
 
 * `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_exactLinkAdversary`: exact
   key-chain reduction loss `(depth n : ℝ≥0) * capacity n`.
+* `Cslib.Crypto.Homomorphic.Scheme.succProbability_linkAdversary_eq_exactLinkAdversary`,
+  `Cslib.Crypto.Homomorphic.Scheme.eval_linkAdversary_eq_exactLinkAdversary`,
+  `Cslib.Crypto.Homomorphic.Scheme.advantage_linkAdversary_eq_exactLinkAdversary`: exact
+  dyadic-scaling and coin-gated `PMF Bool` bridge between `linkAdversary` and `exactLinkAdversary`
+  whenever all supported base secrets fit `capacity n`.
 * `Cslib.Crypto.Homomorphic.Scheme.isPPT_modLinkAdversary`,
-  `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_le_modLinkAdversary`: strict-PPT
-  modular key-chain reduction and concrete advantage bound.
+  `Cslib.Crypto.Homomorphic.Scheme.closeTo_exactLinkAdversary_modLinkAdversary`,
+  `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_le_modLinkAdversary`,
+  `Cslib.Crypto.Homomorphic.Scheme.negligible_publicKeyChainHybrid_mod`: strict-PPT modular
+  key-chain reduction, `CloseTo` bound, concrete advantage bound, and asymptotic headline.
 * `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_eq_exactLeveledAdversary`: exact
   concrete-security identity with loss `3 * (2 * budget n : ℝ≥0) * capacity n` and no dyadic
   rounding (Gentry's Theorem 4 up to a constant factor).
+* `Cslib.Crypto.Homomorphic.Leveled.succProbability_leveledAdversary_eq_exactLeveledAdversary`,
+  `Cslib.Crypto.Homomorphic.Leveled.eval_leveledAdversary_eq_exactLeveledAdversary`,
+  `Cslib.Crypto.Homomorphic.Leveled.advantage_leveledAdversary_eq_exactLeveledAdversary`,
+  `Cslib.Crypto.Homomorphic.Leveled.indCPA_scheme_leveled`: exact dyadic-scaling and coin-gated
+  `PMF Bool` bridge between `leveledAdversary` and `exactLeveledAdversary`, plus asymptotic
+  IND-CPA security directly via `leveledAdversary`.
 * `Cslib.Crypto.Homomorphic.Leveled.isPPT_modLeveledAdversary`,
+  `Cslib.Crypto.Homomorphic.Leveled.closeTo_exactLeveledAdversary_modLeveledAdversary`,
   `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_le_modLeveledAdversary`,
-  `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_le_modLeveledAdversary_two_mul`: strict-PPT
-  modular leveled reduction, whose bound multiplies the loss factor by the sum of the base
-  advantage and a statistical tail (`2 / 2 ^ n` in the `2 * n`-coin specialization).
+  `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_le_modLeveledAdversary_two_mul`,
+  `Cslib.Crypto.Homomorphic.Leveled.indCPA_scheme_mod`: strict-PPT modular leveled reduction,
+  `CloseTo` bound, concrete advantage bounds (`2 / 2 ^ n` tail with `2 * n` coins), and asymptotic
+  IND-CPA headline.
 * `Cslib.Crypto.Homomorphic.Leveled.length_encPublicKey_support_publicKeyChainHybrid_le`,
   `Cslib.Crypto.Homomorphic.Leveled.exists_leveledAdversary_overhead`: explicit polynomial
   artifact-length bounds, component replay laws, polynomially bounded coin-count formulas and
@@ -123,7 +144,7 @@ the theorem's running-time clause:
 namespace Cslib.Crypto.Homomorphic.Scheme
 
 open ProbComp Probability Turing.MultiTapeTM
-open scoped NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF
 
 variable (E : Scheme)
 
@@ -314,6 +335,238 @@ theorem publicKeyChainHybrid_advantage_exactLinkAdversary (depth capacity : ℕ 
     E.publicKeyChainHybrid_gap_exactLinkAdversary depth capacity test n width hwidth hcapacity,
     abs_mul, abs_mul, Nat.abs_cast, Nat.abs_cast]
 
+/-! ### Exact dyadic-scaling bridge to `Scheme.linkAdversary` -/
+
+private theorem eval_linkAdversaryAt_of_le (n before after j : ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool) (bit : Bool)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ j) :
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (E.linkAdversaryAt (fun _ => before) (fun _ => after) (fun _ => j) test) bit n) =
+      PMF.pure false := by
+  simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, linkAdversaryAt, chooseLinkAt,
+    bind_assoc, ProbComp.eval_bind]
+  rw [← PMF.bind_const (ProbComp.eval (E.keyGen n)) (PMF.pure false)]
+  congr 1 with next : 1
+  rw [← PMF.bind_const
+    (ProbComp.eval (OracleComp.replicate before (E.keyGen n))) (PMF.pure false)]
+  congr 1 with bkeys : 1
+  rw [← PMF.bind_const (ProbComp.eval (E.keyGen n)) (PMF.pure false)]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun pred hpred => by
+    simp [Nat.not_lt.mpr (hcap pred hpred), rejectLinkChoice]
+
+private theorem sum_succProbability_dyadic (bound : ℕ) (f : ℕ → ℝ≥0) :
+    ∑ i : Fin (dyadicSize bound), (if i.val < bound then f i.val else 0) =
+      ∑ i ∈ Finset.range bound, f i := by
+  rw [Fin.sum_univ_eq_sum_range (fun i => if i < bound then f i else 0),
+    ← Finset.sum_range_add_sum_Ico _ (lt_dyadicSize bound).le]
+  have hzero : ∑ i ∈ Finset.Ico bound (dyadicSize bound),
+      (if i < bound then f i else 0) = 0 :=
+    Finset.sum_eq_zero fun i hi => by simp [Nat.not_lt.mpr (Finset.mem_Ico.mp hi).1]
+  rw [hzero, add_zero]
+  exact Finset.sum_congr rfl fun i hi => by simp [Finset.mem_range.mp hi]
+
+private theorem eval_linkAdversary_sum_game (depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (bit : Bool) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversary depth capacity test) bit n)) =
+    ∑ i ∈ Finset.range (depth n), ∑ j ∈ Finset.range (capacity n),
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversaryAt (fun _ => depth n - i - 1) (fun _ => i) (fun _ => j) test) bit n)) := by
+  let g (i j : ℕ) : Game := ProbComp.eval (Encryption.game E.keyGen E.encrypt
+    (E.linkAdversaryAt (fun _ => depth n - i - 1) (fun _ => i) (fun _ => j) test) bit n)
+  have hlaw : ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (E.linkAdversary depth capacity test) bit n) =
+      (PMF.uniformOfFintype (Fin (dyadicSize (depth n)))).bind fun i =>
+        (PMF.uniformOfFintype (Fin (dyadicSize (capacity n)))).bind fun j =>
+          if i.val < depth n then if j.val < capacity n then g i.val j.val else PMF.pure false
+          else PMF.pure false := by
+    simp only [Encryption.game, Encryption.gameOn, linkAdversary, bind_assoc, ProbComp.eval_bind,
+      eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
+    peel_binds i j
+    by_cases hi : i.val < depth n
+    · by_cases hj : j.val < capacity n
+      · simp only [hi, hj, ↓reduceIte, g, Encryption.game, Encryption.gameOn, linkAdversaryAt,
+          ProbComp.eval_bind]
+      · simpa only [hi, hj, ↓reduceIte, Encryption.game, Encryption.gameOn, linkAdversaryAt,
+          ProbComp.eval_bind] using E.eval_linkAdversaryAt_of_le n (depth n - i.val - 1) i.val
+          j.val test bit fun keys hkeys => (hcap keys hkeys).trans (Nat.le_of_not_lt hj)
+    · simp [hi, rejectLinkChoice, PMF.bind_const]
+  have hd_ne : (dyadicSize (depth n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne'
+  have hc_ne : (dyadicSize (capacity n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne'
+  rw [hlaw, Game.succProbability_uniform]
+  simp_rw [Game.succProbability_uniform, Fintype.card_fin]
+  rw [← Finset.sum_div, div_div, mul_comm (dyadicSize (capacity n) : ℝ≥0),
+    mul_div_cancel₀ _ (mul_ne_zero hd_ne hc_ne)]
+  have hinner (i : Fin (dyadicSize (depth n))) :
+      (∑ j : Fin (dyadicSize (capacity n)),
+        Game.succProbability (if i.val < depth n then
+          if j.val < capacity n then g i.val j.val else PMF.pure false else PMF.pure false)) =
+      if i.val < depth n then
+        ∑ j ∈ Finset.range (capacity n), Game.succProbability (g i.val j) else 0 := by
+    by_cases hi : i.val < depth n
+    · simp only [hi, ↓reduceIte]
+      simpa only [apply_ite Game.succProbability, show Game.succProbability (PMF.pure false) = 0
+        by simp [Game.succProbability]] using
+        sum_succProbability_dyadic (capacity n) (fun j => Game.succProbability (g i.val j))
+    · simp [hi, Game.succProbability]
+  simp_rw [hinner]
+  exact sum_succProbability_dyadic (depth n)
+    (fun i => ∑ j ∈ Finset.range (capacity n), Game.succProbability (g i j))
+
+/-- Per-world acceptance-probability scaling between the uncertified `exactLinkAdversary` and the
+certified strict-PPT `linkAdversary`, requiring only that every supported base secret fits
+`capacity n` (no fixed-width premise). -/
+theorem succProbability_linkAdversary_eq_exactLinkAdversary (depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (bit : Bool) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    (depth n : ℝ≥0) * capacity n *
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.exactLinkAdversary depth capacity test) bit n)) =
+    (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversary depth capacity test) bit n)) := by
+  rw [E.eval_linkAdversary_sum_game depth capacity test bit n hcap]
+  by_cases hpos : 0 < depth n ∧ 0 < capacity n
+  · have : NeZero (depth n) := ⟨hpos.1.ne'⟩
+    have : NeZero (capacity n) := ⟨hpos.2.ne'⟩
+    have hlaw : ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.exactLinkAdversary depth capacity test) bit n) =
+        (PMF.uniformOfFintype (Fin (depth n))).bind fun i =>
+          (PMF.uniformOfFintype (Fin (capacity n))).bind fun j =>
+            ProbComp.eval (Encryption.game E.keyGen E.encrypt
+              (E.linkAdversaryAt (fun _ => depth n - i.val - 1) (fun _ => i.val)
+                (fun _ => j.val) test) bit n) := by
+      simp only [Encryption.game, Encryption.gameOn, exactLinkAdversary,
+        dite_eq_left_of_eq_true (eq_true hpos), bind_assoc, ProbComp.eval_bind,
+        ProbComp.eval_uniform]
+      peel_binds i j
+      simp only [linkAdversaryAt]
+    have hd_ne : (depth n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hpos.1.ne'
+    have hc_ne : (capacity n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hpos.2.ne'
+    rw [hlaw, Game.succProbability_uniform]
+    simp_rw [Game.succProbability_uniform, Fintype.card_fin]
+    rw [← Finset.sum_div, div_div, mul_comm (capacity n : ℝ≥0),
+      mul_div_cancel₀ _ (mul_ne_zero hd_ne hc_ne)]
+    refine (Fin.sum_univ_eq_sum_range (fun i => ∑ j : Fin (capacity n),
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversaryAt (fun _ => depth n - i - 1) (fun _ => i)
+          (fun _ => j.val) test) bit n))) (depth n)).trans ?_
+    exact Finset.sum_congr rfl fun i _ => Fin.sum_univ_eq_sum_range (fun j =>
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversaryAt (fun _ => depth n - i - 1) (fun _ => i)
+          (fun _ => j) test) bit n))) (capacity n)
+  · rcases not_and_or.mp hpos with hz | hz <;> simp [Nat.eq_zero_of_not_pos hz]
+
+private theorem succProbability_dyadic_gate (d numD c numC : ℕ)
+    (hd : numD ≤ dyadicSize d) (hc : numC ≤ dyadicSize c) (g : Game) :
+    Game.succProbability ((ProbComp.eval (sampleDyadicCoin d numD)).bind fun a =>
+      (ProbComp.eval (sampleDyadicCoin c numC)).bind fun b =>
+        if a && b then g else PMF.pure false) =
+      ((numD : ℝ≥0) / dyadicSize d) * ((numC : ℝ≥0) / dyadicSize c) *
+        Game.succProbability g := by
+  apply NNReal.eq
+  have h1 := ProbComp.eval_sampleDyadicCoin_true_toReal d numD
+  have h2 := ProbComp.eval_sampleDyadicCoin_true_toReal c numC
+  rw [Nat.min_eq_right hd] at h1
+  rw [Nat.min_eq_right hc] at h2
+  rw [Game.coe_succProbability, Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
+  simp only [Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+    PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ENNReal.toReal_zero, mul_zero, add_zero]
+  rw [Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
+  simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_apply, Bool.true_eq_false,
+    ENNReal.toReal_zero, mul_zero, add_zero, h1, h2]
+  push_cast; ring
+
+/-- Exact coin-gated `PMF Bool` identity relating the certified strict-PPT `linkAdversary` to
+`exactLinkAdversary` in both challenge worlds, whenever every supported base secret fits
+`capacity n`. -/
+theorem eval_linkAdversary_eq_exactLinkAdversary (depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (bit : Bool) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (E.linkAdversary depth capacity test) bit n) =
+    (ProbComp.eval (sampleDyadicCoin (depth n) (depth n))).bind fun keepLink =>
+      (ProbComp.eval (sampleDyadicCoin (capacity n) (capacity n))).bind fun keepBit =>
+        if keepLink && keepBit then
+          ProbComp.eval (Encryption.game E.keyGen E.encrypt
+            (E.exactLinkAdversary depth capacity test) bit n)
+        else PMF.pure false := by
+  apply Probability.PMF.ext_bool
+  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal]
+  congr 1
+  rw [succProbability_dyadic_gate _ _ _ _ (lt_dyadicSize _).le (lt_dyadicSize _).le]
+  have hne : (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) ≠ 0 :=
+    mul_ne_zero (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')
+      (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')
+  apply mul_left_cancel₀ hne
+  rw [← mul_assoc _ (_ * _), mul_comm (_ * _) (_ / _ * _),
+    ← E.succProbability_linkAdversary_eq_exactLinkAdversary depth capacity test bit n hcap,
+    div_mul_div_comm, mul_comm (_ / _), mul_div_cancel₀ _ hne]
+
+/-- Exact unsigned advantage scaling identity between `exactLinkAdversary` and the certified
+strict-PPT `linkAdversary`, whenever every supported base secret fits `capacity n`. -/
+theorem advantage_linkAdversary_eq_exactLinkAdversary (depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    (depth n : ℝ≥0) * capacity n *
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt
+        (E.exactLinkAdversary depth capacity test)) n =
+    (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt
+        (E.linkAdversary depth capacity test)) n := by
+  apply NNReal.eq
+  have hf := congrArg ((↑) : ℝ≥0 → ℝ)
+    (E.succProbability_linkAdversary_eq_exactLinkAdversary depth capacity test false n hcap)
+  have ht := congrArg ((↑) : ℝ≥0 → ℝ)
+    (E.succProbability_linkAdversary_eq_exactLinkAdversary depth capacity test true n hcap)
+  simp only [NNReal.coe_mul, NNReal.coe_natCast] at hf ht ⊢
+  rw [Game.coe_advantage, Game.coe_advantage,
+    ← abs_of_nonneg (show 0 ≤ (depth n : ℝ) * capacity n by positivity),
+    ← abs_of_nonneg (show 0 ≤ (dyadicSize (depth n) : ℝ) * dyadicSize (capacity n) by positivity),
+    ← abs_mul, ← abs_mul]
+  exact congrArg abs (by linarith)
+
+/-- `exactLinkAdversary` has advantage at most four times that of the certified strict-PPT
+`linkAdversary`, whenever every supported base secret fits `capacity n`. -/
+theorem advantage_exactLinkAdversary_le_four_mul_linkAdversary (depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    Encryption.advantage (Encryption.game E.keyGen E.encrypt
+      (E.exactLinkAdversary depth capacity test)) n ≤
+    4 * Encryption.advantage (Encryption.game E.keyGen E.encrypt
+      (E.linkAdversary depth capacity test)) n := by
+  by_cases hpos : 0 < depth n ∧ 0 < capacity n
+  · have hpos_dc : (0 : ℝ≥0) < (depth n : ℝ≥0) * capacity n :=
+      mul_pos (Nat.cast_pos.mpr hpos.1) (Nat.cast_pos.mpr hpos.2)
+    have hd : dyadicSize (depth n) ≤ 2 * depth n := by
+      have := Nat.pow_log_le_self 2 hpos.1.ne'
+      simp only [dyadicSize, pow_succ]; omega
+    have hc : dyadicSize (capacity n) ≤ 2 * capacity n := by
+      have := Nat.pow_log_le_self 2 hpos.2.ne'
+      simp only [dyadicSize, pow_succ]; omega
+    have hmul : (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) ≤
+        4 * ((depth n : ℝ≥0) * capacity n) := by
+      calc (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n)
+          ≤ (2 * depth n : ℝ≥0) * (2 * capacity n) :=
+            mul_le_mul' (by exact_mod_cast hd) (by exact_mod_cast hc)
+        _ = 4 * ((depth n : ℝ≥0) * capacity n) := by ring
+    refine le_of_mul_le_mul_left ?_ hpos_dc
+    rw [E.advantage_linkAdversary_eq_exactLinkAdversary depth capacity test n hcap]
+    exact (mul_le_mul_of_nonneg_right hmul zero_le).trans_eq (by ring)
+  · have heval (b : Bool) : ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.exactLinkAdversary depth capacity test) b n) = PMF.pure false := by
+      simp only [Encryption.game, Encryption.gameOn, exactLinkAdversary,
+        dite_eq_right_of_eq_false (eq_false hpos), ↓reduceIte, rejectLinkChoice,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, guessLink_reject, PMF.bind_const]
+    simp [Encryption.advantage, heval]
+
 /-! ### Strict-PPT `sampleModNat` key-chain reduction and statistical-tail bound -/
 
 /-- Strict-PPT two-stage key-chain reduction that samples the reverse link index via
@@ -451,6 +704,63 @@ theorem publicKeyChainHybrid_advantage_le_modLinkAdversary
       ).trans_eq (by ring))
     zero_le
 
+/-- All-event statistical closeness (`CloseTo`) between `exactLinkAdversary` and the certified
+strict-PPT `modLinkAdversary` in each challenge world `bit`. -/
+theorem closeTo_exactLinkAdversary_modLinkAdversary
+    (coins depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (bit : Bool) (n : ℕ) :
+    CloseTo
+      (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.exactLinkAdversary depth capacity test) bit n))
+      (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (E.modLinkAdversary coins depth capacity test) bit n))
+      ((((depth n + capacity n : ℕ) : ℝ≥0) / 2 ^ (coins n) : ℝ≥0) : ℝ≥0∞) :=
+  Game.closeTo_iff_advantage_le.mpr
+    (E.advantage_exactLinkAdversary_modLinkAdversary_le coins depth capacity test bit n)
+
+/-- Asymptotic key-chain hybrid security via the strict-PPT `sampleModNat` reduction
+`modLinkAdversary` with `2 * n` coins per index draw. -/
+theorem negligible_publicKeyChainHybrid_mod {E : Scheme}
+    (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
+      (fun (n, pk, bit) => E.encrypt n pk bit))
+    {width depth : ℕ → ℕ}
+    (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
+      keys.2.length = width n)
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    {test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool}
+    (htest : IsPPTOn
+      (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
+      (fun p => test p.1 p.2)) :
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval (E.publicKeyChainHybrid n (depth n) (depth n) >>= test n))
+      (ProbComp.eval (E.publicKeyChainHybrid n (depth n) 0 >>= test n))) := by
+  obtain ⟨c, d, hcap_cpt, hbound⟩ := Encryption.exists_keyLength_bound hkeyGen
+  let cap := fun n => c * (n + 1) ^ d
+  have hwidth_le (n : ℕ) : width n ≤ cap n := by
+    obtain ⟨keys, hkeys⟩ := (ProbComp.eval (E.keyGen n)).support_nonempty
+    exact (Nat.le_add_left _ _).trans (hwidth n keys hkeys ▸ hbound n keys hkeys)
+  have hmod := hsecure _ (isPPT_modLinkAdversary hkeyGen hencrypt htest
+    (coins := fun n => 2 * n) (by fun_prop) hdepth hcap_cpt)
+  have hpd : PolynomiallyBounded depth := hdepth.polynomiallyBounded
+  have hpc : PolynomiallyBounded cap := hcap_cpt.polynomiallyBounded
+  have htail_poly : PolynomiallyBounded (fun n => 2 * (depth n + cap n)) := by fun_prop
+  have htail : Negligible (fun n =>
+      2 * ((depth n + cap n : ℕ) : ℝ≥0) / 2 ^ (2 * n)) := by
+    refine negligible_of_le (PolynomiallyBounded.negligible_div_two_pow htail_poly) fun n => ?_
+    rw [Nat.cast_mul, Nat.cast_ofNat]
+    exact div_le_div_of_nonneg_left zero_le (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (by omega : n ≤ 2 * n))
+  refine negligible_of_le ((hmod.add htail).polynomiallyBounded_mul (hpd.mul hpc)) fun n => ?_
+  change Game.advantage _ _ ≤
+    ((depth n * cap n : ℕ) : ℝ≥0) * (Encryption.advantage _ n +
+      2 * ((depth n + cap n : ℕ) : ℝ≥0) / 2 ^ (2 * n))
+  rw [Nat.cast_mul]
+  exact E.publicKeyChainHybrid_advantage_le_modLinkAdversary (fun n => 2 * n) depth cap test n
+    (width n) (hwidth n) (hwidth_le n)
+
 /-! ### Explicit bit-length bound for active saved link states -/
 
 /-- Upper bound on the bit length of `activeLinkState before predecessor challengePk after bitIndex`
@@ -499,7 +809,7 @@ end Cslib.Crypto.Homomorphic.Scheme
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open ProbComp Probability Turing.MultiTapeTM
-open scoped NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Exact uniform-index leveled reduction and three-hop decomposition -/
 
@@ -808,6 +1118,179 @@ theorem advantage_scheme_eq_exactLeveledAdversary {E : Scheme}
     abs_mul, abs_of_pos (zero_lt_three (α := ℝ)), abs_of_pos (zero_lt_two (α := ℝ)),
     Nat.abs_cast]
 
+/-- On the fallback branch (`depth n = 0` or `capacity n = 0`), `exactLeveledAdversary` realizes
+`zeroLinkAdversary` directly in both challenge worlds. -/
+theorem eval_exactLeveledAdversary_fallback (E : Scheme) (depth capacity : ℕ → ℕ)
+    (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
+    (hnot : ¬(0 < depth n ∧ 0 < capacity n)) :
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (exactLeveledAdversary E depth capacity adversary) bit n) =
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (zeroLinkAdversary E depth adversary) bit n) := by
+  simp [Encryption.game, Encryption.gameOn, exactLeveledAdversary,
+    dite_eq_right_of_eq_false (eq_false hnot), leveledAdversary, tagLeveledChoice,
+    ProbComp.eval_bind, Function.comp_def]
+
+/-- Exact per-world acceptance-probability scaling between `exactLeveledAdversary` and the
+certified strict-PPT `leveledAdversary`, covering both branches (`0 < depth n ∧ 0 < capacity n`
+and the `zeroLinkAdversary` fallback) whenever all supported base secrets fit `capacity n`. -/
+theorem succProbability_leveledAdversary_eq_exactLeveledAdversary (E : Scheme)
+    (depth capacity : ℕ → ℕ) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    (if 0 < depth n ∧ 0 < capacity n then 3 * (depth n : ℝ≥0) * capacity n else 1) *
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (exactLeveledAdversary E depth capacity adversary) bit n)) =
+    4 * (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
+      Game.succProbability (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (leveledAdversary E depth capacity adversary) bit n)) := by
+  apply NNReal.eq
+  have hlf := congrArg ((↑) : ℝ≥0 → ℝ)
+    (E.succProbability_linkAdversary_eq_exactLinkAdversary depth capacity
+      (publicKeyGame E adversary false) bit n hcap)
+  have hlt := congrArg ((↑) : ℝ≥0 → ℝ)
+    (E.succProbability_linkAdversary_eq_exactLinkAdversary depth capacity
+      (publicKeyGame E adversary true) (!bit) n hcap)
+  have hlev := succProbability_leveledAdversary E depth capacity adversary bit n
+  simp only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat] at hlf hlt ⊢
+  by_cases hpos : 0 < depth n ∧ 0 < capacity n
+  · have hex := succProbability_exactLeveledAdversary E depth capacity adversary bit n hpos.1 hpos.2
+    simp only [hpos, and_self, ↓reduceIte, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast]
+    linarith
+  · have hzero : (depth n : ℝ) * capacity n = 0 := by
+      rcases not_and_or.mp hpos with hz | hz <;> simp [Nat.eq_zero_of_not_pos hz]
+    simp only [hpos, ↓reduceIte, NNReal.coe_one, one_mul,
+      eval_exactLeveledAdversary_fallback E depth capacity adversary bit n hpos]
+    rw [hzero, zero_mul] at hlf hlt
+    linarith
+
+private theorem succProbability_two_coin_gate (select : Bool → Bool → Bool) (g : Game) :
+    Game.succProbability ((PMF.uniformOfFintype Bool).bind fun a =>
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        if select a b then g else PMF.pure false) =
+      (((if select false false then 1 else 0) + (if select false true then 1 else 0) +
+        (if select true false then 1 else 0) + (if select true true then 1 else 0) : ℕ) : ℝ≥0) /
+        4 * Game.succProbability g := by
+  rw [Game.succProbability_uniform]
+  simp_rw [Game.succProbability_uniform, Fintype.card_bool, Fintype.sum_bool]
+  cases select false false <;> cases select false true <;>
+    cases select true false <;> cases select true true <;>
+    simp [Game.succProbability] <;> ring
+
+/-- Exact coin-gated `PMF Bool` identity relating the certified strict-PPT `leveledAdversary` to
+`exactLeveledAdversary` in both challenge worlds and both branches (`0 < depth n ∧ 0 < capacity n`
+and the zero-link fallback), whenever every supported base secret fits `capacity n`. -/
+theorem eval_leveledAdversary_eq_exactLeveledAdversary (E : Scheme)
+    (depth capacity : ℕ → ℕ) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (leveledAdversary E depth capacity adversary) bit n) =
+    if 0 < depth n ∧ 0 < capacity n then
+      (ProbComp.eval (ProbComp.uniform Bool)).bind fun first =>
+        (ProbComp.eval (ProbComp.uniform Bool)).bind fun second =>
+          if !(first && second) then
+            (ProbComp.eval (sampleDyadicCoin (depth n) (depth n))).bind fun keepLink =>
+              (ProbComp.eval (sampleDyadicCoin (capacity n) (capacity n))).bind fun keepBit =>
+                if keepLink && keepBit then
+                  ProbComp.eval (Encryption.game E.keyGen E.encrypt
+                    (exactLeveledAdversary E depth capacity adversary) bit n)
+                else PMF.pure false
+          else PMF.pure false
+    else
+      (ProbComp.eval (ProbComp.uniform Bool)).bind fun first =>
+        (ProbComp.eval (ProbComp.uniform Bool)).bind fun second =>
+          if first && !second then
+            (ProbComp.eval (sampleDyadicCoin (depth n) 1)).bind fun keepLink =>
+              (ProbComp.eval (sampleDyadicCoin (capacity n) 1)).bind fun keepBit =>
+                if keepLink && keepBit then
+                  ProbComp.eval (Encryption.game E.keyGen E.encrypt
+                    (exactLeveledAdversary E depth capacity adversary) bit n)
+                else PMF.pure false
+          else PMF.pure false := by
+  apply Probability.PMF.ext_bool
+  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal]
+  congr 1
+  have hsc := succProbability_leveledAdversary_eq_exactLeveledAdversary
+    E depth capacity adversary bit n hcap
+  have hd_ne : (dyadicSize (depth n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne'
+  have hc_ne : (dyadicSize (capacity n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne'
+  have hden : (4 : ℝ≥0) * dyadicSize (depth n) * dyadicSize (capacity n) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (by norm_num) hd_ne) hc_ne
+  apply mul_left_cancel₀ hden
+  by_cases hpos : 0 < depth n ∧ 0 < capacity n
+  · simp only [hpos, and_self, ↓reduceIte, ProbComp.eval_uniform] at hsc ⊢
+    rw [succProbability_two_coin_gate (fun a b => !(a && b)),
+      Scheme.succProbability_dyadic_gate _ _ _ _ (lt_dyadicSize _).le (lt_dyadicSize _).le, ← hsc]
+    apply NNReal.eq
+    push_cast
+    have hd_r : (dyadicSize (depth n) : ℝ) ≠ 0 := by exact_mod_cast (dyadicSize_pos _).ne'
+    have hc_r : (dyadicSize (capacity n) : ℝ) ≠ 0 := by exact_mod_cast (dyadicSize_pos _).ne'
+    field_simp [hd_r, hc_r]
+    norm_num [mul_comm, mul_assoc, mul_left_comm]
+  · have h1 : 1 ≤ dyadicSize (depth n) := (by decide : 1 ≤ 2).trans (two_le_dyadicSize _)
+    have h2 : 1 ≤ dyadicSize (capacity n) := (by decide : 1 ≤ 2).trans (two_le_dyadicSize _)
+    simp only [hpos, ↓reduceIte, one_mul, ProbComp.eval_uniform] at hsc ⊢
+    rw [succProbability_two_coin_gate (fun a b => a && !b),
+      Scheme.succProbability_dyadic_gate _ _ _ _ h1 h2, ← hsc]
+    apply NNReal.eq; push_cast
+    field_simp [NNReal.coe_ne_zero.mpr hd_ne, NNReal.coe_ne_zero.mpr hc_ne]
+    norm_num
+
+/-- Exact unsigned advantage scaling identity between `exactLeveledAdversary` and the certified
+strict-PPT `leveledAdversary`, covering both branches whenever all supported base secrets fit
+`capacity n`. -/
+theorem advantage_leveledAdversary_eq_exactLeveledAdversary (E : Scheme)
+    (depth capacity : ℕ → ℕ) (adversary : Encryption.Adversary) (n : ℕ)
+    (hcap : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length ≤ capacity n) :
+    (if 0 < depth n ∧ 0 < capacity n then 3 * (depth n : ℝ≥0) * capacity n else 1) *
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt
+        (exactLeveledAdversary E depth capacity adversary)) n =
+    4 * (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt
+        (leveledAdversary E depth capacity adversary)) n := by
+  apply NNReal.eq
+  have hf := congrArg ((↑) : ℝ≥0 → ℝ)
+    (succProbability_leveledAdversary_eq_exactLeveledAdversary
+      E depth capacity adversary false n hcap)
+  have ht := congrArg ((↑) : ℝ≥0 → ℝ)
+    (succProbability_leveledAdversary_eq_exactLeveledAdversary
+      E depth capacity adversary true n hcap)
+  set w : ℝ≥0 := if 0 < depth n ∧ 0 < capacity n then 3 * (depth n : ℝ≥0) * capacity n else 1
+  set d : ℝ≥0 := 4 * (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n)
+  simp only [NNReal.coe_mul] at hf ht ⊢
+  rw [Game.coe_advantage, Game.coe_advantage,
+    ← abs_of_nonneg (NNReal.coe_nonneg w), ← abs_of_nonneg (NNReal.coe_nonneg d),
+    ← abs_mul, ← abs_mul]
+  exact congrArg abs (by linarith)
+
+/-- Asymptotic IND-CPA security of the depth-budgeted scheme `scheme D budget` proved directly via
+the unified strict-PPT dyadic reduction `leveledAdversary` (`isPPT_leveledAdversary`). -/
+theorem indCPA_scheme_leveled {E : Scheme}
+    (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
+      (fun (n, pk, bit) => E.encrypt n pk bit))
+    {width budget secretWidth ciphertextWidth : ℕ → ℕ}
+    (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
+    (hbudget : ComputableInPolyTime budget encUnary encUnary)
+    (D : DecryptionCircuits E secretWidth ciphertextWidth) :
+    Encryption.INDCPA (scheme D budget).keyGen (scheme D budget).encrypt := by
+  intro adversary hadversary
+  obtain ⟨c, d, hcap_cpt, hbound⟩ := Encryption.exists_keyLength_bound hkeyGen
+  let cap := fun n => c * (n + 1) ^ d
+  have hwidth_le (n : ℕ) : width n ≤ cap n := by
+    obtain ⟨keys, hkeys⟩ := (ProbComp.eval (E.keyGen n)).support_nonempty
+    exact (Nat.le_add_left _ _).trans (hwidth n keys hkeys ▸ hbound n keys hkeys)
+  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by fun_prop
+  have hneg := hsecure _ (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcap_cpt)
+  have hb_pb : PolynomiallyBounded (fun n => 16 * (2 * budget n + 1) * (cap n + 1)) := by
+    have := hbudget.polynomiallyBounded
+    have := hcap_cpt.polynomiallyBounded
+    fun_prop
+  refine negligible_of_le (hneg.polynomiallyBounded_mul hb_pb) fun n => ?_
+  simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using
+    advantage_scheme_le_mul_leveledAdversary D budget cap adversary n (width n) (hwidth n)
+      (hwidth_le n)
+
 /-! ### Strict-PPT `sampleModNat` leveled reduction and statistical-tail bound -/
 
 /-- Strict-PPT unified two-stage base IND-CPA reduction for the leveled construction that samples
@@ -1049,6 +1532,79 @@ theorem advantage_scheme_le_modLeveledAdversary_two_mul {E : Scheme}
     ← mul_div_mul_right (2 : ℝ≥0) ((2 : ℝ≥0) ^ n) (pow_ne_zero n two_ne_zero)]
   gcongr
   exact_mod_cast htail
+
+/-- All-event statistical closeness (`CloseTo`) between `exactLeveledAdversary` and the certified
+strict-PPT `modLeveledAdversary` in each challenge world `bit`. -/
+theorem closeTo_exactLeveledAdversary_modLeveledAdversary (E : Scheme)
+    (coins depth capacity : ℕ → ℕ) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
+    CloseTo
+      (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (exactLeveledAdversary E depth capacity adversary) bit n))
+      (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+        (modLeveledAdversary E coins depth capacity adversary) bit n))
+      ((((3 + depth n + capacity n : ℕ) : ℝ≥0) / 2 ^ (coins n) : ℝ≥0) : ℝ≥0∞) :=
+  Game.closeTo_iff_advantage_le.mpr
+    (advantage_exactLeveledAdversary_modLeveledAdversary_le E coins depth capacity adversary bit n)
+
+/-- Asymptotic IND-CPA security of the depth-budgeted scheme `scheme D budget` proved directly via
+the strict-PPT modular reduction `modLeveledAdversary` with `2 * n` coins per sample
+(`isPPT_modLeveledAdversary_two_mul`). -/
+theorem indCPA_scheme_mod {E : Scheme}
+    (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
+      (fun (n, pk, bit) => E.encrypt n pk bit))
+    {width budget secretWidth ciphertextWidth : ℕ → ℕ}
+    (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
+    (hbudget : ComputableInPolyTime budget encUnary encUnary)
+    (D : DecryptionCircuits E secretWidth ciphertextWidth) :
+    Encryption.INDCPA (scheme D budget).keyGen (scheme D budget).encrypt := by
+  intro adversary hadversary
+  obtain ⟨c, d, hcap_cpt, hbound⟩ := Encryption.exists_keyLength_bound hkeyGen
+  let cap := fun n => c * (n + 1) ^ d + 1
+  have hcap_poly : ComputableInPolyTime cap encUnary encUnary := by dsimp only [cap]; fun_prop
+  have hwidth_le (n : ℕ) : width n ≤ cap n := by
+    obtain ⟨keys, hkeys⟩ := (ProbComp.eval (E.keyGen n)).support_nonempty
+    exact ((Nat.le_add_left _ _).trans (hwidth n keys hkeys ▸ hbound n keys hkeys)).trans
+      (Nat.le_succ _)
+  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by fun_prop
+  have hmod := hsecure _ (isPPT_modLeveledAdversary_two_mul hkeyGen hencrypt hadversary
+    hdepth hcap_poly)
+  have hpb_b : PolynomiallyBounded budget := hbudget.polynomiallyBounded
+  have hpb_c : PolynomiallyBounded cap := hcap_poly.polynomiallyBounded
+  have htail_poly : PolynomiallyBounded (fun n => 2 * (3 + 2 * budget n + cap n)) := by fun_prop
+  have htail : Negligible (fun n =>
+      2 * ((3 + 2 * budget n + cap n : ℕ) : ℝ≥0) / 2 ^ (2 * n)) := by
+    refine negligible_of_le (PolynomiallyBounded.negligible_div_two_pow htail_poly) fun n => ?_
+    rw [Nat.cast_mul, Nat.cast_ofNat]
+    exact div_le_div_of_nonneg_left zero_le (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (by omega : n ≤ 2 * n))
+  have hscale_poly : PolynomiallyBounded (fun n => 3 * (2 * budget n) * cap n + 1) := by fun_prop
+  refine negligible_of_le ((hmod.add htail).polynomiallyBounded_mul hscale_poly) fun n => ?_
+  change Encryption.advantage (Encryption.game (scheme D budget).keyGen
+      (scheme D budget).encrypt adversary) n ≤
+    ((3 * (2 * budget n) * cap n + 1 : ℕ) : ℝ≥0) *
+      (Encryption.advantage (Encryption.game E.keyGen E.encrypt
+        (modLeveledAdversary E (fun n => 2 * n) (fun n => 2 * budget n) cap adversary)) n +
+        2 * ((3 + 2 * budget n + cap n : ℕ) : ℝ≥0) / 2 ^ (2 * n))
+  by_cases hb : 0 < budget n
+  · refine (advantage_scheme_le_modLeveledAdversary D (fun n => 2 * n) budget cap adversary n
+      (width n) hb (Nat.succ_pos _) (hwidth n) (hwidth_le n)).trans
+      (mul_le_mul_of_nonneg_right ?_ zero_le)
+    push_cast; exact le_self_add
+  · have hbz : budget n = 0 := Nat.eq_zero_of_not_pos hb
+    have heq (b : Bool) : ProbComp.eval (Encryption.game (scheme D budget).keyGen
+        (scheme D budget).encrypt adversary b n) =
+        ProbComp.eval (Encryption.game E.keyGen E.encrypt
+          (modLeveledAdversary E (fun n => 2 * n) (fun n => 2 * budget n) cap adversary) b n) := by
+      have hz := eval_zeroLinkAdversary E (fun n => 2 * budget n) adversary b n (width n) (hwidth n)
+      simp only [scheme, eval_game_keyGen, hbz, mul_zero] at hz ⊢
+      rw [← hz]
+      simp [Encryption.game, Encryption.gameOn, modLeveledAdversary, leveledAdversary,
+        tagLeveledChoice, hbz, ProbComp.eval_bind, Function.comp_def]
+    simp only [Encryption.advantage, heq]
+    refine (le_add_right le_rfl).trans (le_mul_of_one_le_left zero_le ?_)
+    push_cast; exact le_add_self
 
 /-! ### Explicit polynomial artifact-length bounds, coin-count formulas, and efficiency witnesses -/
 
