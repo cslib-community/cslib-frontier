@@ -105,8 +105,8 @@ opening message, polynomial-call-bounded verification, and nontrivial completene
 realizes {name}`fcom` in the call-bounded sense of {name}`Realizes`, because a simulator that must
 both extract from a corrupted committer and equivocate to a corrupted receiver could be turned
 against binding (the computational UC impossibility case remains open). Seeing why `fcom` is
-the plain model—and later in *Computational Strict-PPT UC* below how adding a local random oracle
-(`froDyadic`) bypasses the obstruction—motivates every piece of the UC machinery.
+impossible in the plain model—and later in *Computational Strict-PPT UC* below how adding a local
+random oracle (`froDyadic`) bypasses the obstruction—motivates every piece of the UC machinery.
 
 # Interactive Machines, Protocols, and Ideal Functionalities
 %%%
