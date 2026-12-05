@@ -7115,6 +7115,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.GameTheory.Mechanism.Indirect
 public import CslibFrontier.Probability.LogisticCentering
 public import CslibFrontier.Foundations.Geometry.Polygonal.Trisection
+public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Scheme
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Certificate
@@ -10358,6 +10359,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compi
 public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting
 public import CslibFrontier.Foundations.MeasureTheory.Integral.IntegralEqImproper
+public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security
 public import CslibFrontier.Foundations.Combinatorics.Expander.IteratedProd
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
