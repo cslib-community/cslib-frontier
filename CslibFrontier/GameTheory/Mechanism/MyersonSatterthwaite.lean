@@ -37,10 +37,12 @@ The Myerson–Satterthwaite impossibility result is [Corollary 1, §3, p. 273][M
 In that result the buyer and seller share a single transfer, so the expected surplus is zero.
 This module uses the paper's broker model (§5, pp. 278–279), where the buyer payment is `x₂`, the
 seller payment is `x₁`, and their expected difference is the broker's expected profit `U₀`.
-Lean assumes product-integrable payments and states efficiency on all unequal real reports.
-Extending the paper's allocation outside the type intervals by the same efficiency rule leaves
-the interim utilities on the intervals unchanged. Atomlessness makes the allocation on ties
-irrelevant to these utilities.
+Lean assumes product-integrable payments, which give integrable slices almost everywhere, and
+uses the totalized integral for each interim payment. The paper works with per-type expected
+payments and allocation probabilities in `[0, 1]`. Lean states efficiency on all unequal real
+reports. Extending the paper's allocation outside the type intervals by the same efficiency rule
+leaves interim utilities on those intervals unchanged. The Lean definition leaves allocation on
+ties unrestricted, which does not affect interim utilities under atomless laws.
 
 The proof uses Myerson's one-dimensional utility identity on arbitrary intervals `[a, b]`
 (`SingleParameter.IsTruthfulOn.utility_sub_utility_eq_integral`) together with Fubini's
@@ -53,9 +55,10 @@ satisfies the exact identity
     = − ∫ t in (max a_b a_s, min b_b b_s], μ_b([t, ∞)) · μ_s((−∞, t]) dt.
 ```
 The display after Theorem 3 (p. 279) gives the identity for the paper's continuous positive
-densities. In its notation, `U₂(a₂) = U_b(a_b)` and `U₁(b₁) = U_s(b_s)`. The tail product
-equals `(1 - F₂) F₁` and vanishes outside the common interval within the paper's integration
-bounds `[a₂, b₁]`. The atomless formulation also allows the intervals to touch.
+densities, with an oriented integral from `a₂` to `b₁` and no intersection hypothesis. In its
+notation, `U₂(a₂) = U_b(a_b)` and `U₁(b₁) = U_s(b_s)`. For intersecting type intervals the tail
+product equals `(1 - F₂) F₁` and vanishes outside their intersection within `[a₂, b₁]`. The Lean
+set-integral identity requires the intervals to overlap or meet at an endpoint.
 
 When the densities are positive on `(a_b, b_b)` and `(a_s, b_s)` and `max a_b a_s < min b_b b_s`,
 the integral on the right is strictly positive, so interim individual rationality
@@ -88,7 +91,7 @@ budget-balanced (`E[p_b − p_s] = 0`).
   `−1/6`.
 * `BilateralTrade.fixedPrice_isBIC_and_isInterimIR`,
   `BilateralTrade.fixedPrice_isExPostEfficient`, `BilateralTrade.fixedPrice_isExAnteBudgetBalanced`:
-  feasibility on non-overlapping supports `b_s ≤ c ≤ a_b`.
+  feasibility on supports separated by the price `b_s ≤ c ≤ a_b`.
 
 ## References
 
