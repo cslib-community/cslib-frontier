@@ -238,15 +238,13 @@ basis and returns the ordered basis words for that row. -/
 theorem reedSolomonPathStep_row_of_basis (B : Basis (Fin n) (ZMod 2) F)
     (table : List (List (List Bool))) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 5 ≤ k) (mask : BitString (Finset.Ici (⟨k / 2, by omega⟩ : Fin k)).card) :
-    let split := reedSolomonSplitOfBasis v hk
     let labels := AdditiveReedSolomonPath.basisSpanIndices hv
       (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
     let label := (BinaryField.basisEquivBits labels).symm mask
     let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
     let step := reedSolomonPathStep n table (List.ofFn (encode ∘ v)) true (List.ofFn mask)
     step.frame.choice = encode label.val ∧
-      ∃ b : Basis (Fin (k / 2 + 3)) (ZMod 2) (split.rowSpace label.val),
-        step.child = List.ofFn fun i => encode (b i).val := by
+      step.child = List.ofFn fun i => encode (reedSolomonRowBasis v hv hk label.val i).val := by
   dsimp only
   simp only [reedSolomonPathStep, ite_true, List.length_ofFn]
   rw [← ofFn_orderEmbOfFin_Ici (⟨k / 2, by omega⟩ : Fin k)]
