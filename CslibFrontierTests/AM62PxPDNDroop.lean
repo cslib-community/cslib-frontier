@@ -757,8 +757,7 @@ theorem droop_steps₄ : stepsOkZ droopCert droopLTI₀ [1] 0 droopZ 10 (droopBa
 five checks above: the integer steps are rational steps (`StepBandCert.rowsOk_of_rowsOkZ`). -/
 theorem droop_check : droopCert.check droopLTI₀ [1] 0 droopBand = true := by
   obtain ⟨h₁, h₂, h₃, h₄, h₅, hz⟩ := droop_check_head
-  simp only [StepBandCert.check, StepBandCert.headChecks, List.all_cons, List.all_nil, id_eq,
-    h₁, h₂, h₃, h₄, h₅, Bool.true_and]
+  simp only [StepBandCert.check_eq, h₁, h₂, h₃, h₄, h₅, Bool.true_and]
   refine StepBandCert.rowsOk_of_rowsOkZ hz _ droopPts ?_
   refine rowsOkZ_of_stepsOkZ _ _ _ _ _ 12 _ _ droop_steps₁ ?_
   refine rowsOkZ_of_stepsOkZ _ _ _ _ _ 12 _ _ droop_steps₂ ?_
@@ -770,9 +769,8 @@ theorem droop_check : droopCert.check droopLTI₀ [1] 0 droopBand = true := by
 certified by the decay certificate of the step band. -/
 theorem droop_stable : (toEuclideanCLM (𝕜 := ℝ) droopLTI.toSystem.A).IsExponentiallyStable := by
   have h := droop_check
-  simp only [StepBandCert.check, StepBandCert.headChecks, List.all_cons, List.all_nil, id_eq,
-    Bool.and_eq_true] at h
-  exact (DecayCert.decayInequalities h.1.1).isExponentiallyStable
+  simp only [StepBandCert.check_eq, Bool.and_eq_true] at h
+  exact (DecayCert.decayInequalities h.1.1.1.1.1).isExponentiallyStable
 
 /-- The feedthrough `L_par / τ` of `droopLTI`, in ohms. -/
 def droopD : ℚ := 483 / 569390

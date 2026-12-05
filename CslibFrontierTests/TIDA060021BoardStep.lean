@@ -113,7 +113,7 @@ theorem rowsOk_of_stepsOk (c : StepBandCert) {n m p : ℕ} (G : RatLTI n m p) (v
   | 0, _, _, _, hr => by simpa using hr
   | k + 1, b :: b' :: bs, q :: q' :: qs, hs, hr => by
     simp only [stepsOk, Bool.and_eq_true] at hs
-    simp only [StepBandCert.rowsOk, hs.1, Bool.true_and]
+    simp only [StepBandCert.rowsOk_cons_cons, hs.1, Bool.true_and]
     exact rowsOk_of_stepsOk c G v o k _ _ hs.2 (by simpa using hr)
   | _ + 1, [], _, hs, _ => by simp [stepsOk] at hs
   | _ + 1, [_], _, hs, _ => by simp [stepsOk] at hs
@@ -2184,8 +2184,7 @@ theorem boardStep_steps5 :
 (`50 Ω` generator), from the checks above. -/
 theorem boardStep_check : boardStepCert.check boardLTI [1] 0 boardStepBand = true := by
   obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := boardStep_check_head
-  simp only [StepBandCert.check, StepBandCert.headChecks, List.all_cons, List.all_nil, id_eq,
-    h₁, h₂, h₃, h₄, h₅, Bool.true_and]
+  simp only [StepBandCert.check_eq, h₁, h₂, h₃, h₄, h₅, Bool.true_and]
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps1 ?_
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps2 ?_
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps3 ?_

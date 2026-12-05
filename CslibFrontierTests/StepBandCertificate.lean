@@ -11,6 +11,7 @@ import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Tactic.DecideStepBand
+meta import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 
 /-! # Tests for step-response bands
 
@@ -952,5 +953,67 @@ example : ({ rows := [] } : StepBand).maxLe 0 = false := by decide_step_band
 
 /-- A true claim is proved as by `decide +kernel`. -/
 example : rlcBand.settles 1 (1/50) (9/10000) = true := by decide_step_band
+
+/-- A rational that the kernel cannot evaluate. -/
+opaque unknownRat : ℚ := 0
+
+/--
+error: Tactic `decide` failed to reduce
+  @decide ({ rows := [{ t := 0, lo := 0, hi := unknownRat }, { t := 1, lo := 0, hi := 1 }] }.maxLe 0
+    = true) (instDecidableEqBool ({ rows := [{ t := 0, lo := 0, hi := unknownRat }, { t := 1,
+    lo := 0, hi := 1 }] }.maxLe 0) true)
+to `true` or `false`.
+
+Reduction got stuck at
+  match { t := 0, lo := 0, hi := unknownRat }.hi.num - (0 + 1) with
+  | Int.ofNat m => isTrue ⋯
+  | Int.negSucc i => isFalse ⋯
+-/
+#guard_msgs (whitespace := lax) in
+/-- A row whose check is stuck before a row that fails (row 1, `1 > 0`): `decide`'s own message
+is kept, not an explanation of row 1. -/
+example : (⟨[⟨0, 0, unknownRat⟩, ⟨1, 0, 1⟩]⟩ : StepBand).maxLe 0 = true := by decide_step_band
+
+/--
+error: decide_step_band: the band is not bounded above by 1: row 0 (from t = 0 on) has the bounds
+[0, 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]
+-/
+#guard_msgs (whitespace := lax) in
+/-- An upper bound too large for a float is printed exactly. -/
+example : (⟨[⟨0, 0, 10 ^ 320⟩]⟩ : StepBand).maxLe 1 = true := by decide_step_band
+
+/--
+error: decide_step_band: the band is not bounded above by 0: row 0 (from t = 0 on) has the bounds
+[0, 1/100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]
+-/
+#guard_msgs (whitespace := lax) in
+/-- An upper bound too small for a float is printed exactly. -/
+example : (⟨[⟨0, 0, 1 / 10 ^ 350⟩]⟩ : StepBand).maxLe 0 = true := by decide_step_band
+
+/-! ### The checker stops at the first failed check -/
+
+/-- `lagCert` for a band of two rows, with a Taylor order so large that one Taylor step would not
+finish in practice. -/
+def lagCertSlow : StepBandCert :=
+  { lagCert with order := 10 ^ 12, points := [⟨[-1], 0, 0⟩, ⟨[-1], 0, 0⟩] }
+
+/-- A band whose first step has length zero: the first check of the step fails, so the checker
+must not compute the Taylor step, the slope bound or the row bounds after it. -/
+def zeroStepBand : StepBand := ⟨[⟨0, 0, 2⟩, ⟨0, 0, 2⟩]⟩
+
+-- Compiled evaluation stops at the failed check.
+set_option linter.hashCommand false in
+#guard !lagCertSlow.check lagG [1] 0 zeroStepBand
+
+/-- The kernel stops there too. -/
+example : lagCertSlow.check lagG [1] 0 zeroStepBand = false := by decide +kernel
+
+/--
+error: decide_step_band: the step-band certificate is rejected at step 0, from row 0 (on [0, 0])
+with bounds [0, 2]: the step must have positive length, but 0 is not < h = 0
+-/
+#guard_msgs (whitespace := lax) in
+/-- The failed check is the first one of the step. -/
+example : lagCertSlow.check lagG [1] 0 zeroStepBand = true := by decide_step_band
 
 end CslibFrontierTests.StepBandCertificate
