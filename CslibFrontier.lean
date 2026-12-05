@@ -8971,6 +8971,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Probability.KWiseIndependent.SecondMoment
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Hardness
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Time
 public import CslibFrontier.Computability.Complexity.Classes.A0PP
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.ConnectivityThreshold
@@ -9282,6 +9283,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNormalForm
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
 public import CslibFrontier.Foundations.Geometry.ArcHomotopy
+public import CslibFrontier.Crypto.Computational.OneWay.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable.Composition
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
