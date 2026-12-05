@@ -189,7 +189,7 @@ theorem directContraction_eq (P r : ℕ) (d : ExplicitTensorNetwork ℕ) :
     directContraction (P, r, d) = d.contraction % 2 ^ P := by
   have h := foldl_sumStep P d.numEdges d (enumList d.numEdges) 0
   rw [Nat.zero_mod] at h
-  change (BooleanFold.run sumStep d.numEdges ((P, d), 0)).2.2.2 = _
+  change (BooleanFold.accumulator (BooleanFold.run sumStep d.numEdges ((P, d), 0))).2 = _
   rw [BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList, contraction]
   simp only [weightMod_ofFn]
   exact (Finset.sum_nat_mod _ _ _).symm
@@ -314,7 +314,7 @@ theorem runPrefix_sumStep (P : ℕ) (d : ExplicitTensorNetwork ℕ) (j : ℕ) :
       ((P, d), (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum % 2 ^ P) := by
   have h := foldl_sumStep P d.numEdges d ((List.range j).map (lowBits d.numEdges)) 0
   rw [Nat.zero_mod, Nat.zero_add] at h
-  change (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 = _
+  change BooleanFold.accumulator (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)) = _
   rw [BooleanFold.prefix_accumulator, ← h, List.foldl_map]
 
 /-- The width of the loop: the number of edges, in unary. -/
