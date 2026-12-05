@@ -19,8 +19,9 @@ and work already near landing. Recheck live discussion, head, stack dependencies
 checks at transitions. Refresh the review basis when the actual base or cited source
 changes, even at an unchanged PR head. A stale report is a lead.
 
+The sweep needs slots for the coordinator, both scanners below and at least one PR worker.
 Assign one dedicated worker per eligible unreviewed or changed PR, in waves when slots are
-limited. Keep two slots for the scanners below and reuse the available PR slots as work ends.
+limited. Reuse the PR slots as work ends.
 Each reviewer checks for claims, posts its claim on the exact head, and immediately rereads the
 claims to yield to an earlier lease. A change of head triggers a new disposition. Give repair
 workers isolated branches or worktrees and build outputs.
@@ -32,7 +33,9 @@ workers isolated branches or worktrees and build outputs.
   their behalf. Post the concrete finding, the contract that must hold, and the question that
   resolves it. Give the verdict the policy requires and continue the sweep.
 - **Hand off after contributing to the design or fix.** Give an eligible non-author reviewer the
-  head and actual base. For substantial changes, use a fresh whole review with no earlier
+  head and actual base. Before handing off, close the original review claim with its verdict
+  or an explicit claim release, including when a repair was interrupted and the head is unchanged.
+  For substantial changes, use a fresh whole review with no earlier
   review or implementation context. When capacity is tight, have the repair worker hand back
   the PR and free its slot. Apply the policy's delta or restack rules where they fit.
 - **Approve and queue** through the eligible reviewer using trusted `scripts/queue_pr.py`.
