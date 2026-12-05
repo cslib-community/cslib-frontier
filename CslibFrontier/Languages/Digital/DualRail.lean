@@ -29,15 +29,17 @@ rail pairs (`Cslib.Digital.RailPair`) of its signals. It is a *WDDL netlist*
   the false rail `OR(a', b')`, or the true rail `OR(a, b)` and the false rail `AND(a', b')`,
   where `a, a'` are the two rails of one pair in either order, and so are `b, b'`.
 
-This is wave dynamic differential logic (WDDL) of Tiri and Verbauwhede: a compound gate computes
-its true rail with a positive gate and its false rail with the De Morgan dual gate.
+This is wave dynamic differential logic (WDDL) of Tiri and Verbauwhede [TiriVerbauwhede2004]: a
+compound gate computes its true rail with a positive gate and its false rail with the De Morgan
+dual gate. The compound gates here have two inputs; the compound `AND` and `OR` gates of any
+number of inputs in the source correspond to trees of them.
 
 **The cycle.** A clock cycle has two phases, both read off the step-map semantics. In the
 *precharge* phase the inputs and the flip-flop outputs are `0` (`Cslib.Digital.Netlist.precharge`),
 so every wire of a positive netlist is `0` (`Cslib.Digital.Netlist.getD_precharge`). In the
 *evaluation* phase the inputs and the flip-flop outputs take valid dual-rail values `u` and `x`,
 and the wires take the values `N.signals u x`. No wire rises from the evaluation phase back to the
-precharge phase (`Cslib.Digital.risingWires_zero`), so the `0 → 1` transitions of a cycle are
+precharge phase (`Cslib.Digital.Netlist.risingWires_precharge`), so the `0 → 1` transitions of a cycle are
 those from `N.precharge` to `N.signals u x`. The flip-flops take their next state `N.step u x` at
 the end of the evaluation phase; in a WDDL netlist it is again a valid dual-rail state
 (`Cslib.Digital.DualRailNetlist.stateValid_step`), so the registers of a WDDL netlist switch once
@@ -46,11 +48,12 @@ per cycle between valid states.
 **The switching theorem.** In a WDDL netlist with valid dual-rail inputs and state, every pair
 ends the evaluation phase in a valid state
 (`Cslib.Digital.DualRailNetlist.valid_signals`, by induction on the gates), and exactly one wire of
-each pair rises, whatever the data: the number of `0 → 1` transitions per cycle is the number of
-pairs (`Cslib.Digital.DualRailNetlist.card_risingWires`). Tiri and Verbauwhede state this as "each
-compound gate has exactly one output transition" per cycle (K. Tiri, I. Verbauwhede, "A Logic
-Level Design Methodology for a Secure DPA Resistant ASIC or FPGA Implementation", DATE 2004,
-§3.3), under the hypotheses that the registers switch once per cycle, the inputs are precharged to
+each pair rises, whatever the data: the true rail if the pair's value is `1`, the false rail
+otherwise (`Cslib.Digital.DualRailNetlist.mem_risingWires_pair`). So the number of `0 → 1`
+transitions per cycle is the number of pairs
+(`Cslib.Digital.DualRailNetlist.card_risingWires`). Tiri and Verbauwhede state this as "each
+compound gate has exactly one output transition" per cycle ([TiriVerbauwhede2004], §3.3), under
+the hypotheses that the registers switch once per cycle, the inputs are precharged to
 `0` and the gates are the positive compound `AND`/`OR` gates; here these are the validity of the
 state and inputs, the precharge phase and the conditions of `isWDDL`. Their remark that input
 arrival times do not cause glitches is about timing and is not modelled: the semantics is the
@@ -68,9 +71,17 @@ settled value of each wire in each phase.
 
 * `Cslib.Digital.DualRailNetlist.valid_signals`: every pair ends the evaluation phase valid.
 * `Cslib.Digital.DualRailNetlist.stateValid_step`: the next state is valid.
-* `Cslib.Digital.DualRailNetlist.card_risingWires`: exactly one wire of each pair rises.
+* `Cslib.Digital.DualRailNetlist.mem_risingWires_pair`: exactly one wire of each pair rises, the
+  rail selected by the data.
+* `Cslib.Digital.DualRailNetlist.card_risingWires`: the number of rising wires is the number of
+  pairs.
 * `Cslib.Digital.DualRailNetlist.sum_risingWires`: a weighted count of the rising wires, one
   weight per pair, chosen by the data.
+
+## References
+
+* [K. Tiri, I. Verbauwhede, *A Logic Level Design Methodology for a Secure DPA Resistant ASIC or
+  FPGA Implementation*, §3.1-§3.4][TiriVerbauwhede2004]
 -/
 
 @[expose] public section
@@ -99,13 +110,6 @@ structure RailPair where
 `before[w] = 0` and `after[w] = 1`. -/
 def risingWires (n : ℕ) (before after : List Bool) : Finset ℕ :=
   (Finset.range n).filter fun w => before.getD w false = false ∧ after.getD w false = true
-
-/-- No wire rises to values that are all `0`. -/
-theorem risingWires_zero {n : ℕ} {before after : List Bool} (h : ∀ w, after.getD w false = false) :
-    risingWires n before after = ∅ := by
-  refine Finset.filter_false_of_mem fun w _ => ?_
-  rw [h]
-  simp
 
 namespace Netlist
 
@@ -147,6 +151,14 @@ theorem getD_precharge (h : N.isPositive = true) (w : ℕ) :
   refine getD_evalCode_zero N.gates h _ (fun w => ?_) w
   rw [getD_ofFn_append]
   split_ifs <;> rfl
+
+/-- **No wire rises in the precharge phase**: from any values to the precharge values of a
+positive netlist, no wire goes from `0` to `1`. -/
+theorem risingWires_precharge (h : N.isPositive = true) (n : ℕ) (E : List Bool) :
+    risingWires n E N.precharge = ∅ := by
+  refine Finset.filter_false_of_mem fun w _ => ?_
+  rw [N.getD_precharge h]
+  simp
 
 end Netlist
 
@@ -344,6 +356,24 @@ private theorem sum_range_eq_sum_pairs {M : Type*} [AddCommMonoid M] (h : D.isWD
   | nil => rfl
   | cons p ps ih => simp [ih, add_assoc]
 
+/-- **The switching theorem**: in a WDDL netlist with valid dual-rail inputs and state, exactly
+one wire of each pair rises from the precharge phase to the evaluation phase: the true rail if
+the pair's value is `1`, and the false rail otherwise ([TiriVerbauwhede2004], §3.3). -/
+theorem mem_risingWires_pair (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
+    {x : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x) {p : RailPair}
+    (hp : p ∈ D.pairs) :
+    (p.t ∈ risingWires D.netlist.signalCount D.netlist.precharge (D.netlist.signals u x) ↔
+        (D.netlist.signals u x).getD p.t false = true) ∧
+      (p.f ∈ risingWires D.netlist.signalCount D.netlist.precharge (D.netlist.signals u x) ↔
+        (D.netlist.signals u x).getD p.t false = false) := by
+  have hpos : D.netlist.isPositive = true := by
+    simp only [isWDDL, Bool.and_eq_true] at h
+    exact h.1.1.1.1.2
+  have hlt := lt_signalCount h hp
+  simp only [risingWires, Finset.mem_filter, Finset.mem_range, D.netlist.getD_precharge hpos,
+    true_and, hlt.1, hlt.2, valid_signals h hu hx p hp]
+  cases (D.netlist.signals u x).getD p.t false <;> simp
+
 /-- **The weighted count of the rising wires**: in a WDDL netlist with valid dual-rail inputs and
 state, a sum of weights `c w` over the wires that rise from the precharge phase to the evaluation
 phase has one term per pair, the weight of its true rail if the pair's value is `1` and of its
@@ -367,10 +397,10 @@ theorem sum_risingWires {M : Type*} [AddCommMonoid M] (h : D.isWDDL = true)
   rw [hv p hp]
   cases (D.netlist.signals u x).getD p.t false <;> simp
 
-/-- **The switching theorem**: in a WDDL netlist with valid dual-rail inputs and state, exactly
-one wire of each pair rises from the precharge phase to the evaluation phase, so the number of
-`0 → 1` transitions per cycle is the number of pairs, whatever the data (Tiri and Verbauwhede,
-DATE 2004, §3.3). -/
+/-- **The number of rising wires**: in a WDDL netlist with valid dual-rail inputs and state, the
+number of `0 → 1` transitions from the precharge phase to the evaluation phase is the number of
+pairs, whatever the data ([TiriVerbauwhede2004], §3.3). It counts the one rising wire of each
+pair of `Cslib.Digital.DualRailNetlist.mem_risingWires_pair`. -/
 theorem card_risingWires (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
     {x : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x) :
     (risingWires D.netlist.signalCount (D.netlist.precharge) (D.netlist.signals u x)).card =

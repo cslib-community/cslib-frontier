@@ -33,9 +33,7 @@ they hold is a measurement question.
   (`Cslib.Digital.DualRailNetlist.abs_sub_switchingEnergy_le`); with matched rails,
   `C p.t = C p.f` for every pair, it does not change at all. This is the data-dependent part of
   the current that a bound on the leakage source needs. Tiri and Verbauwhede name the matched
-  loads as the second condition for data-independent power (K. Tiri, I. Verbauwhede, "A Logic
-  Level Design Methodology for a Secure DPA Resistant ASIC or FPGA Implementation", DATE 2004,
-  §4).
+  loads as the second condition for data-independent power ([TiriVerbauwhede2004], §4).
 
 ## Main definitions
 
@@ -47,6 +45,11 @@ they hold is a measurement question.
   most the sum of `|C p.t - C p.f| * V ^ 2` over the pairs.
 * `Cslib.Digital.DualRailNetlist.abs_sub_switchingEnergy_le`: with capacitances in `[Cmin, Cmax]`,
   it is at most `(number of pairs) * (Cmax - Cmin) * V ^ 2`.
+
+## References
+
+* [K. Tiri, I. Verbauwhede, *A Logic Level Design Methodology for a Secure DPA Resistant ASIC or
+  FPGA Implementation*, §4][TiriVerbauwhede2004]
 -/
 
 @[expose] public section
