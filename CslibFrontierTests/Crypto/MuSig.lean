@@ -49,8 +49,19 @@ open scoped BigOperators ENNReal
 /-- Public keys corresponding to `sks7` with generator `g = 1`. -/
 @[expose] def pks7 : Fin 3 → ZMod 7 := ![3, 5, 2]
 
-/-- Repeated-first-key list for testing BIP-327 second-distinct-key selection. -/
-@[expose] def pks7Opt : Fin 3 → ZMod 7 := ![3, 3, 5]
+/-- Repeated-first-key list with two distinct non-first keys for testing BIP-327 first-match
+selection (`5` before `2`). -/
+@[expose] def pks7Opt : Fin 4 → ZMod 7 := ![3, 3, 5, 2]
+
+/-- Four honest secret keys corresponding to `pks7Opt` with generator `g = 1`. -/
+@[expose] def sks7Opt : Fin 4 → ZMod 7 := ![3, 3, 5, 2]
+
+/-- Single-nonce vector for MuSig1 (`n = 4`) over `ZMod 7`. -/
+@[expose] def r1ZMod7Opt : Fin 4 → ZMod 7 := ![4, 1, 6, 3]
+
+/-- Two-nonce matrix for MuSig2 (`n = 4, ν = 2`) over `ZMod 7`. -/
+@[expose] def r2ZMod7Opt : Fin 4 → Fin 2 → ZMod 7 :=
+  ![![4, 2], ![1, 5], ![6, 3], ![2, 4]]
 
 /-- Single-nonce vector for MuSig1 (`n = 3`) over `ZMod 7`. -/
 @[expose] def r1ZMod7 : Fin 3 → ZMod 7 := ![4, 1, 6]
@@ -103,8 +114,10 @@ theorem zmod7_naive_rogue_key_forgery :
         (schnorrSign (1 : ZMod 7) hSig7 4 m r)) := by
   decide +kernel
 
-/-- MuSig1 (`n = 3`) completeness across all messages `m : ZMod 7`, plus positive, constant, and
-empty boundary checks for `secondDistinctKey?` and `aggCoeffOpt`. -/
+/-- MuSig1 (`n = 3`) completeness across all messages `m : ZMod 7`, first-match, constant, and
+empty boundary checks for `secondDistinctKey?`, and end-to-end MuSig1 and MuSig2 signing and
+verification using the optimized key-aggregation coefficient `aggCoeffOpt hAgg7` across both
+`aggPk` and partial/aggregate signing and verification. -/
 theorem zmod7_musig1_completeness_and_opt :
     (∀ m : ZMod 7,
       verify (1 : ZMod 7) hSig7 (aggPk hAgg7 pks7) m
@@ -115,7 +128,20 @@ theorem zmod7_musig1_completeness_and_opt :
     secondDistinctKey? (![3, 3, 3] : Fin 3 → ZMod 7) = none ∧
     secondDistinctKey? (Fin.elim0 : Fin 0 → ZMod 7) = none ∧
     aggCoeffOpt hAgg7 pks7Opt 5 = 1 ∧
-    aggCoeffOpt hAgg7 pks7Opt 3 = hAgg7 pks7Opt 3 := by
+    aggCoeffOpt hAgg7 pks7Opt 2 = hAgg7 pks7Opt 2 ∧
+    aggCoeffOpt hAgg7 pks7Opt 3 = hAgg7 pks7Opt 3 ∧
+    verify (1 : ZMod 7) hSig7 (aggPk (aggCoeffOpt hAgg7) pks7Opt) 4
+      (musig1Aggregate (∑ i : Fin 4, r1ZMod7Opt i • 1)
+        (fun i => musig1PartialSig (aggCoeffOpt hAgg7) hSig7 pks7Opt
+          (∑ i : Fin 4, r1ZMod7Opt i • 1) 4 i (r1ZMod7Opt i) (sks7Opt i))) ∧
+    (∀ i : Fin 4,
+      musig2VerifyPartial (1 : ZMod 7) (aggCoeffOpt hAgg7) hNon7 hSig7 pks7Opt r2ZMod7Opt 4 i
+        (musig2PartialSig (aggCoeffOpt hAgg7) hNon7 hSig7 pks7Opt r2ZMod7Opt 4 i
+          (r2ZMod7Opt i) (sks7Opt i))) ∧
+    verify (1 : ZMod 7) hSig7 (aggPk (aggCoeffOpt hAgg7) pks7Opt) 4
+      (musig2Aggregate (aggCoeffOpt hAgg7) hNon7 pks7Opt r2ZMod7Opt 4
+        (fun i => musig2PartialSig (aggCoeffOpt hAgg7) hNon7 hSig7 pks7Opt r2ZMod7Opt 4 i
+          (r2ZMod7Opt i) (sks7Opt i))) := by
   decide +kernel
 
 /-- Permutation invariance (`aggPk_comp_equiv`) instantiated on `pks7` under `Equiv.swap 0 2`. -/
@@ -160,9 +186,9 @@ theorem zmod11_musig2_completeness :
 and `11⁻¹` for the aggregate public nonce element. -/
 theorem musig2_pmf_uniformity_witnesses :
     ((PMF.uniformOfFintype (ZMod 7)).map fun r0 =>
-        ∑ i : Fin 3, musig2EffNonce
-          (fun i' j' => if i' = (1 : Fin 3) ∧ j' = (0 : Fin 2) then r0 else r2ZMod7 i' j')
-          5 i) 4 = (7 : ℝ≥0∞)⁻¹ ∧
+        ∑ i : Fin 3,
+          musig2EffNonce (Function.update r2ZMod7 1 (Function.update (r2ZMod7 1) 0 r0) i) 5) 4 =
+      (7 : ℝ≥0∞)⁻¹ ∧
     ((PMF.uniformOfFintype (ZMod 11)).map fun r0 =>
         musig2AggNonce
           (Function.update rPub4ZMod11 2
