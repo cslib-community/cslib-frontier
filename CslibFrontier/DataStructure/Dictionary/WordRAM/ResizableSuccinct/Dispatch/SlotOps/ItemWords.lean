@@ -112,7 +112,7 @@ theorem clientState_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.Sta
   split_ifs <;> rfl
 
 @[simp] theorem runClient_state_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compItemWordsGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compItemWordsGenProg d)) = s :=
   clientState_compItemWordsGenProg d s
 
 @[simp] theorem memoryCost_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
@@ -167,7 +167,7 @@ theorem clientState_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.S
   rcases d with ⟨cp, u⟩; rfl
 
 @[simp] theorem runClient_state_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compExtractQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compExtractQuotGenProg d)) = s :=
   clientState_compExtractQuotGenProg d s
 
 @[simp] theorem memoryCost_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :

@@ -93,9 +93,9 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.rowDot`, `Cslib.LinearAlgebra.rowsMul`, `Cslib.LinearAlgebra.rowsMap₂`,
-  `Cslib.LinearAlgebra.rowsLin`, `Cslib.LinearAlgebra.rowsTrace`: operations on lists of rows that
-  the kernel evaluates.
+* `Cslib.LinearAlgebra.rowDot`, `Cslib.LinearAlgebra.rowsMul`, `Cslib.LinearAlgebra.rowsCongr`,
+  `Cslib.LinearAlgebra.rowsMap₂`, `Cslib.LinearAlgebra.rowsLin`, `Cslib.LinearAlgebra.rowsTrace`:
+  operations on lists of rows that the kernel evaluates.
 * `Cslib.LinearAlgebra.LDLCert`: an `LDLᵀ` witness, with its factors `LDLCert.L` and `LDLCert.d`.
 * `Cslib.LinearAlgebra.LDLCert.factors`, `LDLCert.checkPosDef`, `LDLCert.checkPosSemidef`: the
   checkers, built on the lower-triangle check `LDLCert.factorsLower`.
@@ -114,8 +114,9 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 
 ## Main results
 
-* `Cslib.LinearAlgebra.ofLists_rowsMul`, `Cslib.LinearAlgebra.ofLists_rowsMap₂`,
-  `Cslib.LinearAlgebra.ofLists_rowsLin`, `Cslib.LinearAlgebra.trace_ofLists`,
+* `Cslib.LinearAlgebra.ofLists_rowsMul`, `Cslib.LinearAlgebra.ofLists_rowsCongr`,
+  `Cslib.LinearAlgebra.ofLists_rowsMap₂`, `Cslib.LinearAlgebra.ofLists_rowsLin`,
+  `Cslib.LinearAlgebra.trace_ofLists`,
   `Cslib.LinearAlgebra.trace_mul_ofLists`, `Cslib.LinearAlgebra.ofLists_lyapunovResidual`: the row
   operations compute the matrix ones.
 * `Cslib.LinearAlgebra.map_ofLists_scaleRow`,
@@ -198,6 +199,15 @@ theorem ofLists_rowsMul [NonUnitalNonAssocSemiring α] (l m n : ℕ) (A B : List
   refine List.map_congr_left fun row _ => List.map_congr_left fun col _ => ?_
   rw [rowDot_eq_sum _ (List.length_take_le _ _), ListMatrix.dotProduct_eq]
   exact Finset.sum_congr rfl fun _ _ => by simp [ofList_apply, List.getD_eq_getElem?_getD]
+
+/-- The rows of `Bᵀ * P * B` for `B` read as `n × m` and `P` as `n × n`. -/
+@[expose] def rowsCongr (n m : ℕ) (B P : List (List ℚ)) : List (List ℚ) :=
+  rowsMul m n m (ListMatrix.transpose m B) (rowsMul n n m P B)
+
+/-- `rowsCongr` computes `Bᵀ * P * B`, with no shape hypothesis on `B` or `P`. -/
+theorem ofLists_rowsCongr (n m : ℕ) (B P : List (List ℚ)) :
+    ofLists m m (rowsCongr n m B P) = (ofLists n m B)ᵀ * ofLists n n P * ofLists n m B := by
+  rw [rowsCongr, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, Matrix.mul_assoc]
 
 /-- `f` applied to corresponding entries of the first `n` entries of two lists, padded with
 zeros. -/
@@ -420,7 +430,7 @@ private theorem posDef_of_map_ratCast {n : ℕ} {M : Matrix (Fin n) (Fin n) ℚ}
     exact_mod_cast this
 
 /-- A predicate holds on a zipped list exactly when it holds at every position. -/
-private theorem all_zip_iff {β γ : Type*} {p : β × γ → Bool} {l₁ : List β} {l₂ : List γ} :
+theorem all_zip_iff {β γ : Type*} {p : β × γ → Bool} {l₁ : List β} {l₂ : List γ} :
     (l₁.zip l₂).all p = true ↔
       ∀ i (h₁ : i < l₁.length) (h₂ : i < l₂.length), p (l₁[i], l₂[i]) = true := by
   simp only [List.all_eq_true, List.mem_iff_getElem, List.length_zip]
@@ -1100,8 +1110,9 @@ theorem ofLists_shiftRows (n : ℕ) (ε : ℚ) (A : List (List ℚ)) :
       one_apply_ne hij]
 
 /-- The quadratic form `xᵀ P x` of the `n × n` matrix with rows `P` at the `n`-vector `x`,
-both padded with zeros, computed on lists. -/
-@[expose] def quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) : ℚ :=
+both padded with zeros, computed on lists, over any scalars (the checkers use `ℚ` and `ℤ`). -/
+@[expose] def quadForm {α : Type*} [Mul α] [Add α] [Zero α] (n : ℕ) (P : List (List α))
+    (x : List α) : α :=
   rowDot (x.take n) (P.map fun r => rowDot (r.take n) x)
 
 private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} (hk : k < n) :
@@ -1109,7 +1120,8 @@ private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} 
   simp only [List.getD_eq_getElem?_getD, List.getElem?_take, hk, ite_true]
 
 /-- `quadForm` computes `x ⬝ᵥ P *ᵥ x`, with no shape hypothesis. -/
-theorem quadForm_eq (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
+theorem quadForm_eq {α : Type*} [NonUnitalNonAssocSemiring α] (n : ℕ) (P : List (List α))
+    (x : List α) :
     quadForm n P x = ofList n x ⬝ᵥ ofLists n n P *ᵥ ofList n x := by
   rw [quadForm, rowDot_eq_sum _ (List.length_take_le _ _)]
   refine Finset.sum_congr rfl fun k _ => ?_

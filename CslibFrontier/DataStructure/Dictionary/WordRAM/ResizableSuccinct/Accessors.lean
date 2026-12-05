@@ -58,6 +58,12 @@ open Cslib.DataStructure.HashFamily.WordRAM
 
 /-! ## Section 1: `Memory.Prog` Simp Lemmas -/
 
+/-- Final memory state component `r.2.1` of a `Memory.spec` `runClient` triple
+`(result, state, history)`. Unlike `StateTransitionSpec.clientState`, which unfolds to a `match`
+that `simp` cannot index directly, this reducible projection accessor lets `simp` index
+`runClient_state_*` lemmas directly under `Prod.fst (Prod.snd …)`. -/
+abbrev runClientState {α : Type} (r : α × Memory.State × List Memory.Op) : Memory.State := r.2.1
+
 theorem prog_clientResult_bind {α β : Type} (p : Memory.Prog α)
     (k : α → Memory.Prog β) (s : Memory.State) :
     (Memory.spec 0).clientResult s (p >>= k) =
@@ -65,7 +71,7 @@ theorem prog_clientResult_bind {α β : Type} (p : Memory.Prog α)
         (k ((Memory.spec 0).clientResult s p)) := (Memory.spec 0).clientResult_bind p k s
 theorem prog_runClient_state_bind {α β : Type} (p : Memory.Prog α)
     (k : α → Memory.Prog β) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (p >>= k))) =
+    runClientState ((Memory.spec 0).runClient s (p >>= k)) =
       (Memory.spec 0).clientState ((Memory.spec 0).clientState s p)
         (k ((Memory.spec 0).clientResult s p)) := (Memory.spec 0).fst_snd_runClient_bind p k s
 attribute [local simp] Realization.memoryCost_bind'
@@ -73,17 +79,17 @@ attribute [local simp] Realization.memoryCost_bind'
 theorem prog_clientResult_pure {α : Type} (x : α) (s : Memory.State) :
     (Memory.spec 0).clientResult s (pure x : Memory.Prog α) = x := rfl
 theorem prog_runClient_state_pure {α : Type} (x : α) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (pure x : Memory.Prog α))) = s := rfl
+    runClientState ((Memory.spec 0).runClient s (pure x : Memory.Prog α)) = s := rfl
 theorem prog_clientResult_read (a : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (Memory.read a) = s.mem a := rfl
 theorem prog_runClient_state_read (a : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (Memory.read a))) = s := rfl
+    runClientState ((Memory.spec 0).runClient s (Memory.read a)) = s := rfl
 theorem prog_memoryCost_read (a : ℕ) (s : Memory.State) :
     memoryCost (Memory.read a) s = 1 := rfl
 theorem prog_clientResult_write (a v : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (Memory.write a v) = () := rfl
 theorem prog_runClient_state_write (a v : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (Memory.write a v))) =
+    runClientState ((Memory.spec 0).runClient s (Memory.write a v)) =
       { mem := Function.update s.mem a v, frontier := s.frontier } := rfl
 theorem prog_memoryCost_write (a v : ℕ) (s : Memory.State) :
     memoryCost (Memory.write a v) s = 1 := rfl
@@ -113,7 +119,7 @@ private theorem clientState_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
   rcases p with ⟨a, b⟩; dsimp only [minWidthProg]; split_ifs <;> rfl
 
 @[simp] private theorem runClient_state_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (minWidthProg p))) = s :=
+    runClientState ((Memory.spec 0).runClient s (minWidthProg p)) = s :=
   clientState_minWidthProg p s
 
 @[simp] private theorem memoryCost_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
@@ -156,7 +162,7 @@ private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
   dsimp only [maskOfWidthProg]; split_ifs <;> rfl
 
 @[simp] private theorem runClient_state_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (maskOfWidthProg k₀))) = s :=
+    runClientState ((Memory.spec 0).runClient s (maskOfWidthProg k₀)) = s :=
   clientState_maskOfWidthProg k₀ s
 
 @[simp] private theorem memoryCost_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
@@ -202,7 +208,7 @@ theorem clientState_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × �
 
 @[simp] theorem runClient_state_readBitSliceGenProg
     (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readBitSliceGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readBitSliceGenProg d)) = s :=
   clientState_readBitSliceGenProg d s
 
 @[simp] theorem memoryCost_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
@@ -313,8 +319,8 @@ theorem clientState_writeBitSliceGenProg
     Nat.shiftLeft_eq]
 @[simp] theorem runClient_state_writeBitSliceGenProg
     (base wOff bOff k w val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val))) =
       { mem := writeBitSlice base wOff bOff k w s.mem val, frontier := s.frontier } :=
   clientState_writeBitSliceGenProg base wOff bOff k w val s
 @[simp] theorem memoryCost_writeBitSliceGenProg
@@ -375,7 +381,7 @@ private theorem clientState_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memo
   rcases d with ⟨⟨k, wVal⟩, idx⟩; rfl
 
 @[simp] private theorem runClient_state_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (packedOffsetProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (packedOffsetProg d)) = s :=
   clientState_packedOffsetProg d s
 
 @[simp] private theorem memoryCost_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
@@ -423,7 +429,7 @@ theorem clientState_readPackedCompGenProg
 
 @[simp] theorem runClient_state_readPackedCompGenProg
     (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readPackedCompGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readPackedCompGenProg d)) = s :=
   clientState_readPackedCompGenProg d s
 
 @[simp] theorem memoryCost_readPackedCompGenProg
@@ -480,8 +486,8 @@ theorem clientState_writePackedCompGenProg
 
 @[simp] theorem runClient_state_writePackedCompGenProg
     (base offset k w idx val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writePackedCompGenProg ((((base, offset), (k, w)), idx), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writePackedCompGenProg ((((base, offset), (k, w)), idx), val))) =
       { mem := writePacked (base + offset) k w s.mem idx val, frontier := s.frontier } :=
   clientState_writePackedCompGenProg base offset k w idx val s
 
@@ -550,7 +556,7 @@ theorem clientState_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memo
 
 @[simp] theorem runClient_state_compQOffsetProg
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compQOffsetProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compQOffsetProg d)) = s :=
   clientState_compQOffsetProg d s
 
 @[simp] theorem memoryCost_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
@@ -609,7 +615,7 @@ private theorem clientState_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (
 
 @[simp] private theorem runClient_state_compVOffsetProg
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compVOffsetProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compVOffsetProg d)) = s :=
   clientState_compVOffsetProg d s
 
 @[simp] private theorem memoryCost_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
@@ -680,7 +686,7 @@ theorem clientState_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Me
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩; unfold StateTransitionSpec.clientState
   simp [readCompQuotGenProg]
 @[simp] theorem runClient_state_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompQuotGenProg d)) = s :=
   clientState_readCompQuotGenProg d s
 @[simp] theorem memoryCost_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readCompQuotGenProg d) s = 2 := by
@@ -727,8 +733,8 @@ theorem clientState_writeCompQuotGenProg (U V w N itemBase d q : ℕ) (s : Memor
   unfold StateTransitionSpec.clientState; simp [writeCompQuotGenProg, writeCompQuot]
 @[simp] theorem runClient_state_writeCompQuotGenProg
     (U V w N itemBase d q : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q))) =
       { mem := writeCompQuot itemBase U V w N s.mem d q, frontier := s.frontier } :=
   clientState_writeCompQuotGenProg U V w N itemBase d q s
 @[simp] theorem memoryCost_writeCompQuotGenProg
@@ -779,7 +785,7 @@ theorem clientState_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Mem
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩; unfold StateTransitionSpec.clientState
   simp [readCompValGenProg]
 @[simp] theorem runClient_state_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompValGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompValGenProg d)) = s :=
   clientState_readCompValGenProg d s
 @[simp] theorem memoryCost_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readCompValGenProg d) s = 2 := by
@@ -827,8 +833,8 @@ theorem clientState_writeCompValGenProg (U V w N itemBase d v : ℕ) (s : Memory
   unfold StateTransitionSpec.clientState; simp [writeCompValGenProg, writeCompVal]
 @[simp] theorem runClient_state_writeCompValGenProg
     (U V w N itemBase d v : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v))) =
       { mem := writeCompVal itemBase U V w N s.mem d v, frontier := s.frontier } :=
   clientState_writeCompValGenProg U V w N itemBase d v s
 @[simp] theorem memoryCost_writeCompValGenProg
