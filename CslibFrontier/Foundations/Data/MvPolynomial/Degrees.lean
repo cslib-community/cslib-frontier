@@ -48,12 +48,8 @@ theorem totalDegree_one_sub_X_le {ι R : Type*} [CommRing R] (i : ι) :
 /-- Over a nontrivial commutative ring, `1 - X i` has total degree `1`. -/
 theorem totalDegree_one_sub_X {ι R : Type*} [CommRing R] [Nontrivial R] (i : ι) :
     (1 - X i : MvPolynomial ι R).totalDegree = 1 := by
-  classical
-  refine le_antisymm (totalDegree_one_sub_X_le i) ?_
-  have hi : (Finsupp.single i 1 : ι →₀ ℕ) ≠ 0 := Finsupp.single_ne_zero.2 one_ne_zero
-  simpa using le_totalDegree
-    (show Finsupp.single i 1 ∈ (1 - X i : MvPolynomial ι R).support by
-      simp [mem_support_iff, AddMonoidAlgebra.coeff_sub, coeff_one, coeff_X, hi.symm])
+  rw [sub_eq_add_neg, totalDegree_add_eq_right_of_totalDegree_lt] <;>
+    simp [totalDegree_neg, totalDegree_X]
 
 /-- Every power `X i ^ n` of a variable has total degree at most `n`, without requiring
 `Nontrivial R`. -/

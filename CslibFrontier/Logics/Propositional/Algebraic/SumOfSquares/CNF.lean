@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Ring
 
 /-!
 # Positivstellensatz refutations of CNF formulas
@@ -35,9 +36,8 @@ inequalities, fractional or not, is then a pseudo-expectation of degree `1`
 ## Main definitions
 
 * `Cslib.Logic.PL.Ineq.toPoly`: the polynomial `∑ᵥ aᵥ xᵥ - b` of `∑ᵥ aᵥ xᵥ ≥ b`.
-* `Cslib.Logic.PL.SOS.Psatz.cnfIneqs`: the inequality constraints of a CNF formula.
-* `Cslib.Logic.PL.SOS.Psatz.boxIneqs`: the `0/1` box inequalities `xᵥ ≥ 0` and `1 - xᵥ ≥ 0`.
-* `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`: the Boolean axioms `xᵥ ² - xᵥ = 0`.
+* `Cslib.Logic.PL.SOS.Psatz.cnfIneqs`: the inequality constraints of a CNF formula (built on
+  `Cslib.Logic.PL.SOS.Psatz.boxIneqs`).
 * `Cslib.Logic.PL.SOS.Psatz.degreeOnePseudoExpectation`: the degree-`1` pseudo-expectation of a
   fractional point.
 
@@ -140,31 +140,10 @@ namespace SOS.Psatz
 
 variable {V R : Type*} [CommRing R] [DecidableEq V]
 
-/-- The `0/1` **box inequalities** `Xᵥ ≥ 0` and `1 - Xᵥ ≥ 0`. -/
-noncomputable def boxIneqs (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
-  Set.range X ∪ Set.range fun v => 1 - X v
-
 /-- The **inequality constraints of a CNF formula**: the polynomials of its clause inequalities and
-the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0`. -/
+the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0` (`boxIneqs`). -/
 noncomputable def cnfIneqs (φ : CNF V) : Set (MvPolynomial V R) :=
   (Ineq.toPoly '' φ.toIneqs) ∪ boxIneqs V R
-
-/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
-noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
-  Set.range fun v => X v ^ 2 - X v
-
-omit [DecidableEq V] in
-theorem mem_boxIneqs {f : MvPolynomial V R} :
-    f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=
-  Iff.rfl
-
-omit [DecidableEq V] in
-theorem X_mem_boxIneqs (v : V) : (X v : MvPolynomial V R) ∈ boxIneqs V R :=
-  Or.inl ⟨v, rfl⟩
-
-omit [DecidableEq V] in
-theorem one_sub_X_mem_boxIneqs (v : V) : (1 - X v : MvPolynomial V R) ∈ boxIneqs V R :=
-  Or.inr ⟨v, rfl⟩
 
 theorem toPoly_mem_cnfIneqs {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
     (c.toIneq.toPoly : MvPolynomial V R) ∈ cnfIneqs φ :=
@@ -188,18 +167,10 @@ theorem forall_mem_cnfIneqs_iff {φ : CNF V} {p : MvPolynomial V R → Prop} :
       (∀ c ∈ φ, p c.toIneq.toPoly) ∧ (∀ v, p (X v)) ∧ ∀ v, p (1 - X v) := by
   refine ⟨fun h => ⟨fun c hc => h _ (toPoly_mem_cnfIneqs hc), fun v => h _ (X_mem_cnfIneqs φ v),
     fun v => h _ (one_sub_X_mem_cnfIneqs φ v)⟩, ?_⟩
-  rintro ⟨hc, hX, h1⟩ _ (⟨_, ⟨c, hc', rfl⟩, rfl⟩ | ⟨v, rfl⟩ | ⟨v, rfl⟩)
-  exacts [hc c hc', hX v, h1 v]
-
-omit [DecidableEq V] in
-theorem mem_booleanAxioms {g : MvPolynomial V R} :
-    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
-  Iff.rfl
-
-omit [DecidableEq V] in
-theorem X_sq_sub_X_mem_booleanAxioms (v : V) :
-    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
-  ⟨v, rfl⟩
+  rintro ⟨hc, hX, h1⟩ _ (⟨_, ⟨c, hc', rfl⟩, rfl⟩ | hbox)
+  · exact hc c hc'
+  · rcases mem_boxIneqs.mp hbox with ⟨v, rfl⟩ | ⟨v, rfl⟩
+    exacts [hX v, h1 v]
 
 variable [LinearOrder R] [IsStrictOrderedRing R]
 
@@ -220,12 +191,13 @@ theorem exists_feasible_iff (φ : CNF V) :
     refine ⟨σ, (CNF.holds_toIneqs_iff σ φ).1 fun I hI' => ?_⟩
     rw [Ineq.holds_iff_eval_toPoly_nonneg (R := R), ← hx]
     exact hI _ (Or.inl ⟨I, hI', rfl⟩)
-  · rintro _ (⟨I, hI', rfl⟩ | ⟨v, rfl⟩ | ⟨v, rfl⟩)
+  · rintro _ (⟨I, hI', rfl⟩ | hbox)
     · rw [← Ineq.holds_iff_eval_toPoly_nonneg]
       exact (CNF.holds_toIneqs_iff σ φ).2 hσ I hI'
-    · cases h : σ v <;> simp [h, Bool.toInt]
-    · cases h : σ v <;> simp [h, Bool.toInt]
-  · rintro _ ⟨v, rfl⟩
+    · rcases mem_boxIneqs.mp hbox with ⟨v, rfl⟩ | ⟨v, rfl⟩ <;>
+        cases h : σ v <;> simp [h, Bool.toInt]
+  · intro _ hbool
+    obtain ⟨v, rfl⟩ := mem_booleanAxioms.mp hbool
     cases σ v <;> simp [Bool.toInt]
 
 /-- **Soundness for CNF formulas**: a CNF formula whose constraints have a Positivstellensatz
@@ -234,19 +206,6 @@ theorem not_satisfiable_of_refutableInDegree {φ : CNF V} {d : ℕ}
     (h : RefutableInDegree (cnfIneqs φ) (booleanAxioms V R) d) : ¬ φ.Satisfiable := by
   rw [← exists_feasible_iff (R := R)]
   exact h.not_exists_eval
-
-omit [DecidableEq V] in
-/-- In degree at most `1` the Boolean axioms impose nothing: every multiple of `Xᵥ ² - Xᵥ` of
-total degree at most `1` is zero. -/
-theorem eq_zero_of_totalDegree_mul_le_one {g q : MvPolynomial V R} (hg : g ∈ booleanAxioms V R)
-    (hq : (q * g).totalDegree ≤ 1) : q * g = 0 := by
-  obtain ⟨v, rfl⟩ := hg
-  by_contra hne
-  have hdeg : (X v ^ 2 - X v : MvPolynomial V R).totalDegree = 2 := by
-    rw [sub_eq_add_neg, totalDegree_add_eq_left_of_totalDegree_lt] <;>
-      simp [totalDegree_X_pow, totalDegree_neg, totalDegree_X]
-  rw [totalDegree_mul_of_isDomain (left_ne_zero_of_mul hne) (right_ne_zero_of_mul hne), hdeg] at hq
-  omega
 
 /-- **The degree-`1` pseudo-expectation of a fractional point**: evaluation at a point, not
 necessarily `0/1`, that satisfies the inequality constraints of `φ` is a pseudo-expectation of

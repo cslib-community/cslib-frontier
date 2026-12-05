@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
-public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
@@ -50,9 +50,12 @@ the degree of a static Positivstellensatz (sum-of-squares) refutation:
   `n + 1` when `k ≥ (n - 2) / 2`.
 
 In the paragraph immediately following Remark 0.8 (p. 5), Grigoriev asks how close these lower
-bounds are to upper bounds. As **additional results proved directly in this formalization** (not
-proved in Remark 0.8), we establish matching upper bounds and exact degree thresholds for every
-non-integer `r`:
+bounds are to upper bounds. [Lee, Prakash, de Wolf and Yuen, Section 4.1, Theorem 4.3 and
+Lemma 4.4, pp. 17:17–17:18][LeePrakashDeWolfYuen2016] answered this question by giving explicit
+degree-`2 * k + 4` falling-factorial sum-of-squares refutations for `k < r < k + 1`. Pairing that
+construction with reflection (`Xᵢ ↦ 1 - Xᵢ`), degree-`(n + 1)` Nullstellensatz completeness, and
+exterior degree-`1` exclusion gives exact degree thresholds for every non-integer `r`, and adapting
+the construction to explicit `0/1` box inequalities yields exact `SOS.Psatz` thresholds as well:
 
 * **Exact degree outside `[0, n]`:** [Grigoriev, p. 5][Grigoriev2001Knapsack] states that
   equations-only degree `2` suffices outside `[0, n]` and supplies the degree-`2` identities; for
@@ -60,9 +63,10 @@ non-integer `r`:
   exclusion of degree `1`, yielding `RefutableInDegree … d ↔ 2 ≤ d`
   (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`).
 * **Matching interior upper bound and exact threshold (`j < r < j + 1`, `j < n`):** letting
-  `k = min j (n - 1 - j)`, explicit falling-factorial sums of squares (with the symmetry
-  `Xᵢ ↦ 1 - Xᵢ`) give a degree-`2 * k + 4` refutation and Nullstellensatz completeness gives a
-  degree-`n + 1` refutation, matching Grigoriev's lower bound to the exact integer
+  `k = min j (n - 1 - j)`, the degree-`2 * k + 4` falling-factorial sum-of-squares refutation of
+  [Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4][LeePrakashDeWolfYuen2016] (with
+  reflection `Xᵢ ↦ 1 - Xᵢ` for the upper half `j > n - 1 - j`) together with degree-`(n + 1)`
+  Nullstellensatz completeness matches Grigoriev's lower bound to the exact integer
   (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`).
 * **`0/1` box-inequality Positivstellensatz (`SOS.Psatz` with `Psatz.boxIneqs ι F`):**
   conditioning Grigoriev's linear functional `knapsackLinearMap r` on
@@ -70,7 +74,9 @@ non-integer `r`:
   yields a degree-`d` `Psatz.PseudoExpectation` for `k < r < n - k` and `d ≤ k + 1`
   (`SOS.Psatz.knapsackPseudoExpectation`, `SOS.Psatz.not_refutableInDegree_subsetSumPoly_one`).
   Explicit degree-`1` exterior refutations and degree-`(k + 2)` falling-factorial box-product
-  refutations match these lower bounds to the exact integer for every non-integer `r`: `1 ≤ d`
+  refutations (adapting [Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4]
+  [LeePrakashDeWolfYuen2016] by using the box factors `Xᵢ` directly in place of squares `Xᵢ²`)
+  match these lower bounds to the exact integer for every non-integer `r`: `1 ≤ d`
   outside `[0, n]` for `n ≥ 1` (`[Nonempty ι]`,
   `SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`) and
   `min j (n - 1 - j) + 2 ≤ d` for `j < r < j + 1`
@@ -157,6 +163,8 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
 ## References
 
 * [D. Grigoriev, *Complexity of Positivstellensatz proofs for the knapsack*][Grigoriev2001Knapsack]
+* [T. Lee, A. Prakash, R. de Wolf, H. Yuen, *On the sum-of-squares degree of symmetric quadratic
+  functions*][LeePrakashDeWolfYuen2016]
 * [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
   basis algorithm*][ImpagliazzoPudlakSgall1999]
 -/
@@ -1419,12 +1427,19 @@ private lemma C_inv_neg_mul_C {a : F} (ha : a ≠ 0) :
     linear_combination -h1]
   simp
 
-/-- Degree-`2j + 4` falling-factorial sum-of-squares refutation for `j < r < j + 1`. -/
-private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
-    [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} {r : F}
+/-- Normalized falling-factorial refutation identity shared between equations-only `SOS` (`p = 2`,
+[Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4][LeePrakashDeWolfYuen2016]) and
+box-inequality `Psatz` (`p = 1`). -/
+private lemma exists_normalized_descPochhammer_certificate [Fintype ι]
+    [LinearOrder F] [IsStrictOrderedRing F] {p : ℕ} (hp : 1 ≤ p) {j : ℕ} {r : F}
     (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) :
-    RefutableInDegree ([subsetSumPoly (fun _ : ι => (1 : F)) r] ++ boolAxioms ι F)
-      (2 * j + 4) := by
+    ∃ (c : F) (q : MvPolynomial ι F) (b : ι → MvPolynomial ι F),
+      0 < c ∧
+      (q * subsetSumPoly (fun _ : ι => (1 : F)) r).totalDegree ≤ p * (j + 2) ∧
+      (∀ i, (b i * boolAxiom i).totalDegree ≤ p * (j + 2)) ∧
+      q * subsetSumPoly (fun _ : ι => (1 : F)) r + ∑ i, b i * boolAxiom i +
+        C (c * ((j + 2).factorial : F)) *
+          ∑ T ∈ Finset.univ.powersetCard (j + 2), ∏ i ∈ T, (X i : MvPolynomial ι F) ^ p = -1 := by
   classical
   set m := j + 2
   have hneg : (descPochhammer F m).eval r < 0 := descPochhammer_eval_neg_of_lt_succ hr₁ hr₂
@@ -1432,44 +1447,58 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
   have hc : 0 < c := inv_pos.mpr (neg_pos.mpr hneg)
   obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_descPochhammer_sub (ι := ι) r m
   obtain ⟨b, hbdeg, hb⟩ :=
-    exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) (by omega : 1 ≤ 2) m
-  let mult : Option ι → MvPolynomial ι F := Option.elim' (C c * q) (fun i => C c * b i)
-  let poly : Option ι → MvPolynomial ι F :=
-    Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom
-  let sqs : List (F × MvPolynomial ι F) :=
-    (Finset.univ.powersetCard m).toList.map fun T => (c * (m.factorial : F), ∏ i ∈ T, X i)
-  refine RefutableInDegree.of_sum mult poly ?_ ?_ sqs ?_ ?_ ?_
-  · rintro (_ | i)
-    · simp [poly]
-    · exact List.mem_append_right _ (boolAxiom_mem_boolAxioms i)
-  · rintro (_ | i)
-    · simp only [mult, poly, Option.elim'_none, mul_assoc]
-      exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; omega)
-    · simp only [mult, poly, Option.elim'_some, mul_assoc]
-      exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; have := hbdeg i; omega)
-  · intro p hp
-    obtain ⟨T, _, rfl⟩ := List.mem_map.1 hp
-    exact mul_nonneg hc.le (Nat.cast_nonneg _)
-  · intro p hp
-    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hp
-    have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ m := by
-      rw [← (mem_powersetCard.1 (Finset.mem_toList.1 hT)).2]
-      exact (totalDegree_finsetProd _ _).trans (by simp)
-    dsimp only; omega
-  · rw [Fintype.sum_option]
-    simp only [mult, poly, sqs, Option.elim'_none, Option.elim'_some, List.map_map,
-      Function.comp_def, Finset.sum_map_toList, map_mul, mul_assoc, ← Finset.mul_sum, hq, ← hb]
+    exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) hp m
+  refine ⟨c, C c * q, fun i => C c * b i, hc, ?_, ?_, ?_⟩
+  · rw [mul_assoc]
+    exact (totalDegree_mul _ _).trans (by
+      rw [totalDegree_C, zero_add]
+      exact hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
+  · intro i
+    rw [mul_assoc]
+    exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hbdeg i)
+  · simp only [mul_assoc, ← Finset.mul_sum, map_mul, hq, ← Finset.prod_pow, ← hb]
     linear_combination C_inv_neg_mul_C (ι := ι) hneg.ne
+
+/-- Degree-`2j + 4` falling-factorial sum-of-squares refutation for `j < r < j + 1`
+([Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4][LeePrakashDeWolfYuen2016]). -/
+private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
+    [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} {r : F}
+    (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) :
+    RefutableInDegree ([subsetSumPoly (fun _ : ι => (1 : F)) r] ++ boolAxioms ι F)
+      (2 * j + 4) := by
+  classical
+  obtain ⟨c, q, b, hc, hqdeg, hbdeg, hid⟩ :=
+    exists_normalized_descPochhammer_certificate (ι := ι) (by omega : 1 ≤ 2) hr₁ hr₂
+  refine RefutableInDegree.of_sum (Option.elim' q b)
+    (Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom)
+    (fun o => by cases o <;> simp [boolAxiom_mem_boolAxioms])
+    (fun o => by cases o <;> simp only [Option.elim'_none, Option.elim'_some] <;>
+      [exact hqdeg; exact hbdeg _])
+    ((Finset.univ.powersetCard (j + 2)).toList.map fun T =>
+      (c * ((j + 2).factorial : F), ∏ i ∈ T, X i))
+    (fun p hp => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp
+      exact mul_nonneg hc.le (Nat.cast_nonneg _))
+    (fun p hp => by
+      obtain ⟨T, hT, rfl⟩ := List.mem_map.mp hp
+      have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ j + 2 := by
+        rw [← (mem_powersetCard.mp (Finset.mem_toList.mp hT)).right]
+        exact (totalDegree_finsetProd _ _).trans (by simp)
+      dsimp only; omega)
+    ?_
+  rw [Fintype.sum_option]
+  simpa only [Option.elim'_none, Option.elim'_some, List.map_map, Function.comp_def,
+    Finset.sum_map_toList, Finset.mul_sum, Finset.prod_pow] using hid
 
 /-- **Exact sum-of-squares degree threshold inside `(0, n)`:** over any strictly ordered field `F`,
 for `j < n` and `j < r < j + 1`, letting `k = min j (n - 1 - j)`, the unit-weight `0/1` knapsack
 system `X₁ + … + Xₙ = r` has a sum-of-squares refutation of degree at most `d` if and only if
 `min (2 * k + 4) (n + 1) ≤ d`. The lower-bound direction is
-[Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]; the matching interior upper
-bound (by explicit falling-factorial sums of squares with the symmetry `Xᵢ ↦ 1 - Xᵢ`, together with
-Nullstellensatz completeness in degree `n + 1`) and the resulting exact characterization are
-additional results proved directly here, answering the tightness question Grigoriev raises
-immediately after Remark 0.8 on p. 5. -/
+[Grigoriev, Theorem (i) and Remark 0.8, p. 5][Grigoriev2001Knapsack]; the matching degree-`2k + 4`
+falling-factorial sum-of-squares upper bound is
+[Lee, Prakash, de Wolf and Yuen, Section 4.1, Theorem 4.3 and Lemma 4.4, pp. 17:17–17:18]
+[LeePrakashDeWolfYuen2016], which combined with reflection (`Xᵢ ↦ 1 - Xᵢ`) for the upper half
+`j > n - 1 - j` and degree-`(n + 1)` Nullstellensatz completeness yields the exact `iff`. -/
 theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} (hj : j < Fintype.card ι)
     {r : F} (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) {d : ℕ} :
@@ -1959,62 +1988,56 @@ theorem Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt [Fin
         Set.Subset.rfl Set.Subset.rfl hd
 
 /-- Degree-`(j + 2)` falling-factorial box-inequality Positivstellensatz refutation for
-`j < r < j + 1`. -/
+`j < r < j + 1`, adapting [Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4]
+[LeePrakashDeWolfYuen2016] by using box factors `Xᵢ` directly in place of squares `Xᵢ²`. -/
 private theorem Psatz.refutableInDegree_add_two_of_lt_succ [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} {r : F}
     (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) :
     Psatz.RefutableInDegree (Psatz.boxIneqs ι F)
       (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) (j + 2) := by
   classical
-  set m := j + 2
-  have hneg : (descPochhammer F m).eval r < 0 := descPochhammer_eval_neg_of_lt_succ hr₁ hr₂
-  let c : F := (-((descPochhammer F m).eval r))⁻¹
-  have hc : 0 < c := inv_pos.mpr (neg_pos.mpr hneg)
-  obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_descPochhammer_sub (ι := ι) r m
-  obtain ⟨b, hbdeg, hb⟩ :=
-    exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) le_rfl m
-  simp only [pow_one, one_mul] at hbdeg hb
-  let mult : Option ι → MvPolynomial ι F := Option.elim' (C c * q) (fun i => C c * b i)
-  let poly : Option ι → MvPolynomial ι F :=
-    Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom
-  let summand : {T : Finset ι // T ∈ Finset.univ.powersetCard m} → Psatz.Summand ι F :=
-    fun T => ⟨T.val.image X, c * (m.factorial : F), 1⟩
-  refine Psatz.RefutableInDegree.of_sum mult poly summand ?_ ?_ ?_ ?_ ?_ ?_
-  · rintro (_ | i)
-    · exact Set.mem_insert _ _
-    · exact Set.mem_insert_of_mem _ (Psatz.X_sq_sub_X_mem_booleanAxioms i)
-  · rintro (_ | i)
-    · simp only [mult, poly, Option.elim'_none, mul_assoc]
-      exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hqdeg)
-    · simp only [mult, poly, Option.elim'_some, mul_assoc]
-      exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hbdeg i)
-  · intro T f hf
-    obtain ⟨i, _, rfl⟩ := mem_image.mp (Finset.mem_coe.mp hf)
-    exact Psatz.X_mem_boxIneqs i
-  · intro _
-    exact mul_nonneg hc.le (Nat.cast_nonneg _)
-  · intro T
-    simp only [summand, Psatz.Summand.degree_def, totalDegree_one, mul_zero, zero_add,
-      Finset.sum_image fun _ _ _ _ h => X_injective h, totalDegree_X, Finset.sum_const, smul_eq_mul,
-      mul_one, (mem_powersetCard.mp T.property).right, le_rfl]
-  · rw [Fintype.sum_option]
-    have hsumT : ∑ T : {T : Finset ι // T ∈ Finset.univ.powersetCard m}, (summand T).toPoly =
-        C c * (C (m.factorial : F) * ∑ T ∈ Finset.univ.powersetCard m, ∏ i ∈ T, X i) := by
-      rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_coe_sort (Finset.univ.powersetCard m)]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      simp only [summand, Psatz.Summand.toPoly_def, one_pow, mul_one, map_mul,
-        Finset.prod_image fun _ _ _ _ h => X_injective h, mul_assoc]
-    simp only [mult, poly, Option.elim'_none, Option.elim'_some, mul_assoc, ← Finset.mul_sum,
-      hq, ← hb, hsumT]
-    linear_combination C_inv_neg_mul_C (ι := ι) hneg.ne
+  obtain ⟨c, q, b, hc, hqdeg, hbdeg, hid⟩ :=
+    exists_normalized_descPochhammer_certificate (ι := ι) le_rfl hr₁ hr₂
+  simp only [one_mul, pow_one] at hqdeg hbdeg hid
+  refine Psatz.RefutableInDegree.of_sum (Option.elim' q b)
+    (Option.elim' (subsetSumPoly (fun _ : ι => (1 : F)) r) boolAxiom)
+    (fun T : {T : Finset ι // T ∈ Finset.univ.powersetCard (j + 2)} =>
+      ⟨T.val.image X, c * ((j + 2).factorial : F), 1⟩)
+    (fun o => by
+      cases o
+      · exact Set.mem_insert _ _
+      · exact Set.mem_insert_of_mem _ (Psatz.X_sq_sub_X_mem_booleanAxioms _))
+    (fun o => by cases o <;> simp only [Option.elim'_none, Option.elim'_some] <;>
+      [exact hqdeg; exact hbdeg _])
+    (fun _ _ hf => by
+      obtain ⟨i, _, rfl⟩ := mem_image.mp (Finset.mem_coe.mp hf)
+      exact Psatz.X_mem_boxIneqs i)
+    (fun _ => mul_nonneg hc.le (Nat.cast_nonneg _))
+    (fun T => by
+      simp only [Psatz.Summand.degree_def, totalDegree_one, mul_zero, zero_add,
+        Finset.sum_image fun _ _ _ _ h => X_injective h, totalDegree_X, Finset.sum_const,
+        smul_eq_mul, mul_one, (mem_powersetCard.mp T.property).right, le_rfl])
+    ?_
+  rw [Fintype.sum_option]
+  have hsumT :
+      ∑ T : {T : Finset ι // T ∈ Finset.univ.powersetCard (j + 2)},
+        (⟨T.val.image X, c * ((j + 2).factorial : F), 1⟩ : Psatz.Summand ι F).toPoly =
+        C (c * ((j + 2).factorial : F)) *
+          ∑ T ∈ Finset.univ.powersetCard (j + 2), ∏ i ∈ T, (X i : MvPolynomial ι F) := by
+    rw [Finset.mul_sum, ← Finset.sum_coe_sort (Finset.univ.powersetCard (j + 2))]
+    refine Finset.sum_congr rfl fun T _ => ?_
+    simp only [Psatz.Summand.toPoly_def, one_pow, mul_one,
+      Finset.prod_image fun _ _ _ _ h => X_injective h]
+  simpa only [Option.elim'_none, Option.elim'_some, hsumT] using hid
 
 /-- **Exact `0/1` box-inequality Positivstellensatz degree threshold inside `(0, n)`:** over any
 strictly ordered field `F`, for `j < n` and `j < r < j + 1`, letting `k = min j (n - 1 - j)`, the
 unit-weight `0/1` knapsack system `X₁ + … + Xₙ = r` with box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0`
 and Boolean axioms `Xᵢ² - Xᵢ = 0` has a Positivstellensatz refutation of degree at most `d` if and
-only if `k + 2 ≤ d`. This is an additional library result proved directly here (halving the
-equations-only interior degree `2 * k + 4` of
-`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` whenever `2 * k + 4 ≤ n + 1`). -/
+only if `k + 2 ≤ d`. This is a library-original result whose upper bound adapts
+[Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4][LeePrakashDeWolfYuen2016] using box
+factors directly in place of squares, halving the equations-only interior degree `2 * k + 4` of
+`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` whenever `2 * k + 4 ≤ n + 1`. -/
 theorem Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {j : ℕ} (hj : j < Fintype.card ι)
     {r : F} (hr₁ : (j : F) < r) (hr₂ : r < (j + 1 : F)) {d : ℕ} :
