@@ -36,7 +36,8 @@ the input's distance to the code with a factor exponential in the recursion dept
 The field-valued traversal that carries the ordered basis along each branch uses
 the same terminal test and admits the same distance bound for arbitrary field
 values at its proof-cell addresses. These addresses form a finite family of off-graph
-tables, indexed by valid branch paths. Changing values outside this family preserves
+tables indexed by valid branch paths, with size at most `8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5)`
+at rank `k`. Changing values outside this family preserves
 the decision distribution. The decision law also supplies soundness for encoded
 execution. The verifier and its resource bounds are tracked in #10719.
 -/
@@ -408,6 +409,146 @@ theorem finite_reedSolomonBasisProofCells [Finite F] {k : ℕ} {L : Submodule (Z
   subst q
   have ha : a = b := Subtype.ext (congrArg Prod.snd h)
   rw [ha]
+
+private theorem natCard_reedSolomonBasisProofCells_le_split [Finite F]
+    {k : ℕ} {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) (hk : 7 ≤ k) :
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis v hsplit
+    letI := Fintype.ofFinite split.rowLabels
+    let rowCells (label : split.rowLabels) :=
+      Σ path, reedSolomonBasisProofCells (reedSolomonRowBasis v hv hsplit label.val) path
+    let columnCells := Σ path, reedSolomonBasisProofCells (reedSolomonColumnBasis v hv hsplit) path
+    Nat.card (Σ path, reedSolomonBasisProofCells basis path) ≤
+      8 * 2 ^ k + ((∑ label, Nat.card (rowCells label)) +
+        Nat.card split.columnLabels * Nat.card columnCells) := by
+  classical
+  intro v hv hsplit split rowCells columnCells
+  let _ := Fintype.ofFinite split.rowLabels
+  have hroot : reedSolomonBasisProofCells basis [] = split.proofAddresses L :=
+    reedSolomonBasisProofCells_of_large basis hk []
+  have hrow (label : F) (path : List (F ⊕ F)) :
+      reedSolomonBasisProofCells basis (.inl label :: path) =
+        if label ∈ split.rowLabels then
+          reedSolomonBasisProofCells (reedSolomonRowBasis v hv hsplit label) path else ∅ :=
+    reedSolomonBasisProofCells_of_large basis hk _
+  have hcolumn (label : F) (path : List (F ⊕ F)) :
+      reedSolomonBasisProofCells basis (.inr label :: path) =
+        if label ∈ split.columnLabels then
+          reedSolomonBasisProofCells (reedSolomonColumnBasis v hv hsplit) path else ∅ :=
+    reedSolomonBasisProofCells_of_large basis hk _
+  let Domain := split.proofAddresses L ⊕
+    ((Σ label, rowCells label) ⊕ (split.columnLabels × columnCells))
+  let pack : Domain → (Σ path, reedSolomonBasisProofCells basis path)
+    | .inl a => ⟨[], ⟨a.val, hroot.symm ▸ a.property⟩⟩
+    | .inr (.inl ⟨l, path, a⟩) => ⟨.inl l.val :: path, ⟨a.val, by
+        rw [hrow, ite_eq_left l.property]
+        exact a.property⟩⟩
+    | .inr (.inr (l, ⟨path, a⟩)) => ⟨.inr l.val :: path, ⟨a.val, by
+        rw [hcolumn, ite_eq_left l.property]
+        exact a.property⟩⟩
+  have hpack : Function.Surjective pack := by
+    rintro ⟨path, cell, hcell⟩
+    cases path with
+    | nil => exact ⟨.inl ⟨cell, hroot ▸ hcell⟩, rfl⟩
+    | cons branch path =>
+      cases branch with
+      | inl label =>
+        rw [hrow] at hcell
+        split_ifs at hcell with hl
+        · exact ⟨.inr (.inl ⟨⟨label, hl⟩, path, ⟨cell, hcell⟩⟩), rfl⟩
+        · exact hcell.elim
+      | inr label =>
+        rw [hcolumn] at hcell
+        split_ifs at hcell with hl
+        · exact ⟨.inr (.inr (⟨label, hl⟩, ⟨path, ⟨cell, hcell⟩⟩)), rfl⟩
+        · exact hcell.elim
+  let _ (l : split.rowLabels) : Finite (rowCells l) := finite_reedSolomonBasisProofCells _
+  let _ : Finite columnCells := finite_reedSolomonBasisProofCells _
+  let _ : Finite Domain := inferInstanceAs
+    (Finite (split.proofAddresses L ⊕ ((Σ l, rowCells l) ⊕ (split.columnLabels × columnCells))))
+  have hrootCount : Nat.card (split.proofAddresses L) ≤ 8 * 2 ^ k := by
+    rw [← natCard_reedSolomonSplitOfBasis_tableAddresses v hv hsplit]
+    apply Nat.card_le_card_of_injective (fun a : split.proofAddresses L =>
+      (⟨a.val, a.property.1⟩ : split.tableAddresses))
+    intro a b h
+    exact Subtype.ext (congrArg (fun a : split.tableAddresses => a.val) h)
+  refine (Nat.card_le_card_of_surjective pack hpack).trans ?_
+  simpa only [Domain, Nat.card_sum, Nat.card_sigma, Nat.card_prod] using
+    Nat.add_le_add_right hrootCount (Nat.card ((Σ l, rowCells l) ⊕
+      (split.columnLabels × columnCells)))
+
+/-- The structured proof address family has at most
+`8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5)` field-symbol slots at rank `k`.
+This counts every legal proof cell across all branch paths. -/
+theorem natCard_reedSolomonBasisProofCells_le [Finite F]
+    {k : ℕ} {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) :
+    Nat.card (Σ path, reedSolomonBasisProofCells basis path) ≤
+      8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5) := by
+  classical
+  induction k using Nat.strong_induction_on generalizing L with
+  | ind k ih =>
+    by_cases hk : 7 ≤ k
+    · let v := Subtype.val ∘ basis
+      let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+      let hsplit : 5 ≤ k := by omega
+      let split := reedSolomonSplitOfBasis v hsplit
+      let rowBasis (l : split.rowLabels) := reedSolomonRowBasis v hv hsplit l.val
+      let columnBasis := reedSolomonColumnBasis v hv hsplit
+      let _ := Fintype.ofFinite split.rowLabels
+      let depth := Nat.clog 2 (k - 5) - 1
+      let scale := 13 ^ depth
+      have hchild {d : ℕ} {S : Submodule (ZMod 2) F}
+          (b : Basis (Fin d) (ZMod 2) S) (hd : d ≤ k / 2 + 3) :
+          Nat.card (Σ path, reedSolomonBasisProofCells b path) ≤ 8 * 2 ^ d * scale := by
+        have hdepth := AdditiveReedSolomonPath.child_clog_lt hk hd
+        exact (ih d (by omega) b).trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega)))
+      obtain ⟨hrow, hcolumn⟩ := finrank_reedSolomonSplitOfBasis_labels v hv hsplit
+      have hcard (S : Submodule (ZMod 2) F) :
+          Nat.card S = 2 ^ finrank (ZMod 2) S := by
+        rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+      have hweight (m d extra : ℕ) (h : m + d = k + extra) :
+          2 ^ m * (8 * 2 ^ d * scale) = (8 * 2 ^ extra) * 2 ^ k * scale := by
+        calc
+          _ = 8 * 2 ^ (m + d) * scale := by rw [pow_add]; ring
+          _ = _ := by rw [h, pow_add]; ring
+      have hrowCount :
+          (∑ l : split.rowLabels, Nat.card (Σ path, reedSolomonBasisProofCells (rowBasis l) path)) ≤
+            64 * 2 ^ k * scale := calc
+        _ ≤ ∑ _ : split.rowLabels, 8 * 2 ^ (k / 2 + 3) * scale :=
+          Finset.sum_le_sum fun l _ => hchild (rowBasis l) le_rfl
+        _ = _ := by
+          rw [Finset.sum_const, Finset.card_univ, ← Nat.card_eq_fintype_card, hcard, hrow,
+            nsmul_eq_mul, Nat.cast_id]
+          exact hweight (k - k / 2) (k / 2 + 3) 3 (by omega)
+      have hcolCount : Nat.card split.columnLabels *
+          Nat.card (Σ path, reedSolomonBasisProofCells columnBasis path) ≤
+            32 * 2 ^ k * scale := calc
+        _ ≤ Nat.card split.columnLabels * (8 * 2 ^ (k - k / 2) * scale) :=
+          Nat.mul_le_mul_left _ (hchild columnBasis (by omega))
+        _ = _ := by
+          rw [hcard, hcolumn]
+          exact hweight (k / 2 + 2) (k - k / 2) 2 (by omega)
+      have hcount := natCard_reedSolomonBasisProofCells_le_split basis hk
+      exact hcount.trans ((Nat.add_le_add_left (Nat.add_le_add hrowCount hcolCount) _).trans (by
+        have hdepth := Nat.clog_pos (by decide : 1 < 2) (show 1 < k - 5 by omega)
+        have hs : 1 ≤ scale := Nat.one_le_pow _ _ (by decide)
+        calc
+          _ ≤ 8 * 2 ^ k * scale + (64 * 2 ^ k * scale + 32 * 2 ^ k * scale) :=
+            Nat.add_le_add_right (by simpa only [mul_one] using Nat.mul_le_mul_left _ hs) _
+          _ = _ := by
+            rw [show Nat.clog 2 (k - 5) = depth + 1 by omega, pow_succ]
+            change _ = 8 * 2 ^ k * (scale * 13)
+            ring))
+    · have : IsEmpty (Σ path, reedSolomonBasisProofCells basis path) := by
+        refine ⟨?_⟩
+        rintro ⟨path, cell, hcell⟩
+        rw [reedSolomonBasisProofCells_of_small basis (by omega)] at hcell
+        exact hcell.elim
+      rw [Nat.card_of_isEmpty]
+      exact Nat.zero_le _
 
 /-- Agreement on the proof-cell domains suffices for equal decision distributions. -/
 theorem reedSolomonBasisRandomCheck_congr_proof [Finite F] {k : ℕ}
