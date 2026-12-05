@@ -9,13 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.LinearRecurrence
-public import Mathlib.Algebra.Module.Torsion.Basic
-public import Mathlib.Algebra.Polynomial.Module.AEval
+public import Mathlib.Algebra.Polynomial.AlgebraMap
+public import Mathlib.Algebra.Ring.Periodic
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.RingTheory.PrincipalIdealDomain
-public import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Module.Torsion.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.Algebra.Polynomial.FieldDivision
+import Mathlib.Algebra.Polynomial.Module.AEval
+import Mathlib.RingTheory.PrincipalIdealDomain
 import Mathlib.Data.Nat.Periodic
 import Mathlib.RingTheory.Coprime.Lemmas
 
@@ -74,12 +76,13 @@ claimed minimal polynomial against the Hankel matrix of the sequence instead.
   linear complexity `n`.
 * `Cslib.LinearRecurringSeq.minpoly_add_dvd`, `Cslib.LinearRecurringSeq.linearComplexity_add_le`:
   the minimal polynomial of `u + v` divides every common multiple of those of `u` and `v`, so the
-  linear complexity is subadditive, a consequence of
+  linear complexity is subadditive (for nonzero minimal polynomials), a consequence of
   [Lidl and Niederreiter, Theorem 8.55][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.minpoly_add_of_isCoprime`,
   `Cslib.LinearRecurringSeq.minpoly_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
   polynomials the minimal polynomial of the sum is their product, after
-  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
+  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997]; when they are also nonzero, the
+  linear complexities add (`Cslib.LinearRecurringSeq.linearComplexity_sum_of_pairwise_isCoprime`).
 * `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
   polynomial, and its linear complexity is the sum of their degrees.
@@ -93,7 +96,7 @@ claimed minimal polynomial against the Hankel matrix of the sequence instead.
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearRecurringSeq
 
@@ -195,7 +198,7 @@ theorem minpoly_eq_of_dvd {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : aeval
 
 /-- **The linear complexity** of a sequence: the degree of its minimal polynomial. It is `0`
 for a sequence with no nonzero annihilating polynomial. -/
-noncomputable def linearComplexity (u : ℕ → K) : ℕ := (minpoly u).natDegree
+@[expose] noncomputable def linearComplexity (u : ℕ → K) : ℕ := (minpoly u).natDegree
 
 /-! ### Irreducible characteristic polynomials -/
 
@@ -240,39 +243,24 @@ theorem minpoly_add_dvd {u v : ℕ → K} {p : K[X]} (hu : minpoly u ∣ p) (hv 
 /-- `minpoly (u + v) * minpoly v` annihilates `u = (u + v) - v`. -/
 private theorem aeval_minpoly_add_mul_minpoly (u v : ℕ → K) :
     aeval shift (minpoly (u + v) * minpoly v) u = 0 := by
-  have key (p q : K[X]) (w : ℕ → K) :
-      aeval shift (p * q) w = aeval shift p (aeval shift q w) := by
-    rw [map_mul, mul_apply_eq_comp]
-  have e : aeval shift (minpoly (u + v) * minpoly v) u =
-      aeval shift (minpoly v) (aeval shift (minpoly (u + v)) (u + v)) -
-        aeval shift (minpoly (u + v)) (aeval shift (minpoly v) v) := by
-    rw [← key, ← key, mul_comm (minpoly v), ← map_sub, add_sub_cancel_right]
-  rw [e, aeval_minpoly, aeval_minpoly, map_zero, map_zero, sub_zero]
+  obtain ⟨w, rfl⟩ : ∃ w, u = w - v := ⟨u + v, (add_sub_cancel_right u v).symm⟩
+  rw [sub_add_cancel, map_sub, mul_comm, map_mul, mul_apply_eq_comp, mul_apply_eq_comp,
+    aeval_minpoly w, map_zero, zero_sub, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul,
+    mul_apply_eq_comp, aeval_minpoly, map_zero, neg_zero]
 
-/-- **Linear complexity is subadditive** when one of the two minimal polynomials is nonzero. If
-only `minpoly u` is nonzero, then `u + v` has no nonzero annihilating polynomial either and its
-linear complexity is `0`. Without any hypothesis it fails: the junk value `0` of a sequence with
-no annihilating polynomial bounds nothing, and `u` and `-u + w` can both have no annihilating
-polynomial while `w` has one. -/
-theorem linearComplexity_add_le {u v : ℕ → K} (h : minpoly u ≠ 0 ∨ minpoly v ≠ 0) :
+/-- **Linear complexity is subadditive** for sequences with nonzero minimal polynomials. The
+hypotheses keep out the junk value `0` of a sequence with no nonzero annihilating polynomial,
+whose true linear complexity is infinite. -/
+theorem linearComplexity_add_le {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0) :
     linearComplexity (u + v) ≤ linearComplexity u + linearComplexity v := by
-  by_cases hu : minpoly u = 0
-  · have hv := h.resolve_left (not_not.2 hu)
-    have h0 := minpoly_dvd_iff.2 (aeval_minpoly_add_mul_minpoly u v)
-    rw [hu, zero_dvd_iff] at h0
-    rw [linearComplexity, (mul_eq_zero.1 h0).resolve_right hv, natDegree_zero]
-    exact Nat.zero_le _
-  by_cases hv : minpoly v = 0
-  · have h0 := minpoly_dvd_iff.2 (aeval_minpoly_add_mul_minpoly v u)
-    rw [hv, zero_dvd_iff, add_comm] at h0
-    rw [linearComplexity, (mul_eq_zero.1 h0).resolve_right hu, natDegree_zero]
-    exact Nat.zero_le _
   rw [linearComplexity, linearComplexity, linearComplexity, ← natDegree_mul hu hv]
   exact natDegree_le_of_dvd (minpoly_add_dvd (dvd_mul_right _ _) (dvd_mul_left _ _))
     (mul_ne_zero hu hv)
 
 /-- **For coprime minimal polynomials, the minimal polynomial of the sum is their product**,
-after [Lidl and Niederreiter, Theorem 8.57, p. 426][LidlNiederreiter1997]. -/
+after [Lidl and Niederreiter, Theorem 8.57, p. 426][LidlNiederreiter1997]. The source states it
+for linear recurring sequences over a finite field; here `K` is any field, and a minimal
+polynomial may be `0` (then `IsCoprime` forces the other sequence to be `0`). -/
 theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     minpoly (u + v) = minpoly u * minpoly v := by
   have hu : minpoly u ∣ minpoly (u + v) :=
@@ -291,41 +279,43 @@ theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (m
     exact minpoly_eq_of_dvd ((monic_minpoly hu0).mul (monic_minpoly hv0))
       (minpoly_dvd_iff.1 hm) hab
 
-/-- **For coprime minimal polynomials, linear complexity is additive.** -/
-theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
+/-- **For coprime nonzero minimal polynomials, linear complexity is additive.** The nonzero
+hypotheses keep out the junk value `0` of a sequence with no nonzero annihilating polynomial. -/
+theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v))
+    (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0) :
     linearComplexity (u + v) = linearComplexity u + linearComplexity v := by
-  rw [linearComplexity, minpoly_add_of_isCoprime h, linearComplexity, linearComplexity]
-  by_cases hu : minpoly u = 0
-  · rw [hu, isCoprime_zero_left] at h
-    rw [hu, zero_mul, natDegree_zero, natDegree_eq_zero_of_isUnit h]
-  by_cases hv : minpoly v = 0
-  · rw [hv, isCoprime_zero_right] at h
-    rw [hv, mul_zero, natDegree_zero, natDegree_eq_zero_of_isUnit h]
-  exact natDegree_mul hu hv
+  rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
+  rfl
 
 /-- **The minimal polynomial of a finite sum** of sequences with pairwise coprime minimal
-polynomials is their product, after [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997],
-and its linear complexity is the sum of theirs. -/
+polynomials is their product, after [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
+As in `Cslib.LinearRecurringSeq.minpoly_add_of_isCoprime`, `K` is any field and the minimal
+polynomials may be `0`. -/
 theorem minpoly_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)
     (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
-    minpoly (∑ i ∈ s, u i) = ∏ i ∈ s, minpoly (u i) ∧
-      linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, linearComplexity (u i) := by
+    minpoly (∑ i ∈ s, u i) = ∏ i ∈ s, minpoly (u i) := by
   classical
   induction s using Finset.induction_on with
-  | empty =>
-    rw [Finset.sum_empty, Finset.prod_empty, Finset.sum_empty, linearComplexity,
-      minpoly_eq_one_iff.2 rfl, natDegree_one]
-    exact ⟨rfl, rfl⟩
+  | empty => rw [Finset.sum_empty, Finset.prod_empty, minpoly_eq_one_iff.2 rfl]
   | insert i s hi ih =>
-    obtain ⟨ih₁, ih₂⟩ := ih (h.mono (by simp))
+    have ih := ih (h.mono (by simp))
     have hc : IsCoprime (minpoly (u i)) (minpoly (∑ j ∈ s, u j)) := by
-      rw [ih₁]
+      rw [ih]
       exact IsCoprime.prod_right fun j hj =>
         h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
-    rw [Finset.sum_insert hi, Finset.prod_insert hi, Finset.sum_insert hi,
-      minpoly_add_of_isCoprime hc, ih₁, linearComplexity_add_of_isCoprime hc, ih₂]
-    exact ⟨rfl, rfl⟩
+    rw [Finset.sum_insert hi, Finset.prod_insert hi, minpoly_add_of_isCoprime hc, ih]
+
+/-- **The linear complexity of a finite sum** of sequences with pairwise coprime nonzero minimal
+polynomials is the sum of theirs. The nonzero hypothesis keeps out the junk value `0` of a
+sequence with no nonzero annihilating polynomial. -/
+theorem linearComplexity_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
+    (u : ι → ℕ → K)
+    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j)))
+    (h0 : ∀ i ∈ s, minpoly (u i) ≠ 0) :
+    linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, linearComplexity (u i) := by
+  rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
+  rfl
 
 /-- **A sum of shift-register sequences with pairwise distinct irreducible characteristic
 polynomials and nonzero states has their product as minimal polynomial.** Both hypotheses
@@ -339,18 +329,20 @@ theorem minpoly_sum_of_irreducible {ι : Type*} (s : Finset ι) (p : ι → K[X]
       linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, (p i).natDegree := by
   have hmin : ∀ i ∈ s, minpoly (u i) = p i := fun i hi =>
     minpoly_eq_of_irreducible (hirr i hi) (hmonic i hi) (hpu i hi) (hu i hi)
-  obtain ⟨h₁, h₂⟩ := minpoly_sum_of_pairwise_isCoprime s u fun i hi j hj hij => by
+  have h₁ := minpoly_sum_of_pairwise_isCoprime s u fun i hi j hj hij => by
     change IsCoprime (minpoly (u i)) (minpoly (u j))
     rw [hmin i hi, hmin j hj, (hirr i hi).coprime_iff_not_dvd,
       (hirr i hi).dvd_irreducible_iff_associated (hirr j hj)]
     exact fun hass => hij (hinj hi hj (eq_of_monic_of_associated (hmonic i hi) (hmonic j hj) hass))
-  refine ⟨h₁.trans (Finset.prod_congr rfl hmin), h₂.trans (Finset.sum_congr rfl fun i hi => ?_)⟩
-  rw [linearComplexity, hmin i hi]
+  replace h₁ := h₁.trans (Finset.prod_congr rfl hmin)
+  refine ⟨h₁, ?_⟩
+  rw [linearComplexity, h₁, natDegree_prod _ _ fun i hi => (hirr i hi).ne_zero]
 
 /-! ### Certificates -/
 
 /-- The `d × d` Hankel matrix `(u (j + k))_{j, k < d}` of a sequence. -/
-def hankel (u : ℕ → K) (d : ℕ) : Matrix (Fin d) (Fin d) K := Matrix.of fun j k => u (j + k)
+@[expose] def hankel (u : ℕ → K) (d : ℕ) : Matrix (Fin d) (Fin d) K :=
+  Matrix.of fun j k => u (j + k)
 
 /-- **A Hankel certificate for the minimal polynomial**: a monic annihilating polynomial `m` of
 degree `d` is the minimal polynomial when the `d × d` Hankel matrix of the sequence has a left

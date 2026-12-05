@@ -62,7 +62,7 @@ open Polynomial
 open Cslib.BitString (bitEquiv)
 
 /-- The periodic binary sequence with period `N` and period word `w`: term `n` is bit `n % N` of
-`w`. -/
+`w`. For `N = 0`, `n % 0 = n`, so term `n` is bit `n` of `w`. -/
 def periodicSeq (N w : ℕ) : ℕ → ZMod 2 := fun n => bitEquiv.symm (w.testBit (n % N))
 
 theorem periodicSeq_periodic (N w : ℕ) : Function.Periodic (periodicSeq N w) N := fun n => by
