@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Init
+import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # DLEQ-Based Verifiable Random Functions (Fiat–Shamir ROM & DDH Pseudorandomness)
@@ -33,34 +33,41 @@ statement `(u, pk, γ)`.
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFPreRandomExperiment`: random-input DLEQ-VRF pre-output
   pseudorandomness experiments given `pk = sk • g` (`(pk, u, sk • u)` vs `(pk, u, γ)`).
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFRealGame`,
-  `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFRandomGame`: random-input DLEQ-VRF pseudorandomness
-  games in the lazy random-oracle model with real vs simulated non-interactive Fiat–Shamir proofs.
-* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFToDDH`: explicit `ProbComp` DDH reduction simulating the
-  Fiat–Shamir proof and lazy random oracle without knowledge of `sk`.
+  `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFRandomGame`: single-challenge, random-input, non-adaptive
+  DLEQ-VRF pseudorandomness games in the lazy random-oracle model (no evaluation oracle on other
+  inputs and no pre-challenge random-oracle queries) with honest vs simulated Chaum–Pedersen
+  Fiat–Shamir proofs.
+* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFToDDH`: explicit `ProbComp` DDH distinguisher simulating
+  the Fiat–Shamir proof and lazy random oracle without knowledge of `sk`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.DLEQVRF.chaumPedersen_unpredictableCommitments`: commitments of
-  `chaumPedersen ι g` are `q⁻¹`-unpredictable whenever `q` is prime and `g ≠ 0`.
+  `chaumPedersen ι g` are `q⁻¹`-unpredictable whenever `q ≠ 0` and `r ↦ r • g` is injective.
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_fiatShamirNIZK_complete`: perfect completeness of
   non-interactive Chaum–Pedersen DLEQ-VRF proofs in the lazy random-oracle model.
-* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le`: adaptive
-  multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q` for Chaum–Pedersen proofs.
+* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le`: concrete
+  single-group step toward [BonehShoup2023], Theorem 20.3 (uncertified simulator; `#5293`):
+  adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q`.
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_uniqueness_rom_le`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_adaptive_uniqueness_rom_le`: single-statement (`≤ (Qro
   + 1) / |C|`) and adaptive multi-proof (`≤ Qp * (Qp + Qro) / q + (Qro + 1) / |C|`) ROM VRF
   uniqueness bounds forbidding accepted proofs on wrong outputs `γ ≠ sk • u`.
 * `Cslib.Crypto.Protocols.DLEQVRF.advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage`,
-  `Cslib.Crypto.Protocols.DLEQVRF.advantage_dleqVRFRealGame_randomGame_le`: pre-output and
-  full-proof programmable-ROM VRF pseudorandomness reductions to `ddhAdvantage`.
+  `Cslib.Crypto.Protocols.DLEQVRF.advantage_dleqVRFRealGame_randomGame_eq_ddhAdvantage`: exact
+  pre-output and single-challenge, random-input, non-adaptive programmable-ROM VRF pseudorandomness
+  reductions to `ddhAdvantage` (`dleqVRFToDDH`).
 
 ## Scope
 
-* Security theorems hold for fixed finite prime-order groups `G` (`[Fact q.Prime]`, `Fintype.card G
-  = q`, `g ≠ 0`); asymptotic PPT family statements over `PrimeOrderGroupFamily` and random-oracle
-  modeling of input-to-group hashing (`x ↦ H(x)`) are out of scope.
-* This module states concrete bounds for one group without computational efficiency claims for the
-  forking extractors or simulators (`#5293`).
+* DDH pre-output and single-challenge full-proof identities hold for `[NeZero q]` with
+  `c ↦ c • g` bijective; commitment unpredictability and NIZK zero-knowledge require `[NeZero q]`
+  and injectivity of `r ↦ r • g`; ROM uniqueness bounds assume prime `q` (`[Fact q.Prime]`) and
+  `g ≠ 0`. Asymptotic PPT family statements over `PrimeOrderGroupFamily`, adaptive VRF evaluation
+  oracles or pre-challenge random-oracle queries, and random-oracle modeling of input-to-group
+  hashing (`x ↦ H(x)`) are out of scope.
+* Concrete bounds for one group without `IsPPT` / `IsOraclePPT` computational efficiency
+  certificates for `dleqVRFToDDH`, simulators, or forking extractors (`#5293`).
 
 ## References
 
@@ -90,15 +97,16 @@ section FiatShamirVRF
 variable {q : ℕ} {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
   {ι : C ↪ ZMod q} {g : G}
 
-/-- Commitment unpredictability of `SigmaProtocol.chaumPedersen`: when `q` is prime and `g ≠ 0`,
-commitments are `q⁻¹`-unpredictable across all statements. -/
-theorem chaumPedersen_unpredictableCommitments [Fact q.Prime] (hg : g ≠ 0) :
+/-- Commitment unpredictability of `SigmaProtocol.chaumPedersen`: whenever `[NeZero q]` and
+`r ↦ r • g` is injective, commitments are `q⁻¹`-unpredictable across all statements. -/
+theorem chaumPedersen_unpredictableCommitments [NeZero q]
+    (hg : Function.Injective fun r : ZMod q => r • g) :
     (chaumPedersen ι g).UnpredictableCommitments
       (fun β (u, v, w) => β • g = v ∧ β • u = w) (q : ℝ≥0)⁻¹ := by
   have hlin := linear_unpredictableCommitments_of_injective
     (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
       (LinearMap.toSpanSingleton (ZMod q) G s.fst))
-    Prod.snd ι fun _ _ _ a b hab => smul_left_injective (ZMod q) hg (congrArg Prod.fst hab)
+    Prod.snd ι fun _ _ _ a b hab => hg (congrArg Prod.fst hab)
   dsimp only [chaumPedersen]
   simpa only [ZMod.card] using
     hlin.mono (fun _ s h => by
@@ -118,10 +126,12 @@ theorem dleqVRF_fiatShamirNIZK_complete [NeZero q] [Fintype C] [Nonempty C]
       return acc) = PMF.pure true :=
   fiatShamirNIZK_complete (chaumPedersen_complete (ι := ι) (g := g)) ⟨rfl, rfl⟩ cache
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q` for Chaum–Pedersen
-Fiat–Shamir proofs in the programmable random-oracle model when `g ≠ 0`. -/
-theorem dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le [Fact q.Prime] [Fintype C] [Nonempty C]
-    (hg : g ≠ 0)
+/-- Concrete single-group step toward [BonehShoup2023], Theorem 20.3 (not the cited result; the
+simulator has no efficiency claim, `#5293`): adaptive multi-theorem NIZK zero-knowledge bound
+`Qp * (Qp + Qro) / q` for Chaum–Pedersen Fiat–Shamir proofs when `[NeZero q]` and `r ↦ r • g` is
+injective. -/
+theorem dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le [NeZero q] [Fintype C] [Nonempty C]
+    (hg : Function.Injective fun r : ZMod q => r • g)
     {D : OracleComp (NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q)) Bool}
     {Qp Qro : ℕ} (hD : NIZKCallBounded D Qp Qro) :
     (Game.advantage
@@ -155,9 +165,10 @@ theorem dleqVRF_uniqueness_rom_le [Fact q.Prime] [Fintype C] [Nonempty C]
   exact hγ (hα.symm.trans (congrArg (· • u) (smul_left_injective (ZMod q) hg hpk)))
 
 /-- Adaptive multi-proof VRF uniqueness in the programmable random-oracle model: even after seeing
-up to `Qp` real proofs under `pk = sk • g`, a `(Qp, Qro)`-bounded adversary outputs an accepted
-proof for any `(u*, sk • g, γ*)` with `γ* ≠ sk • u*` with probability at most
-`Qp * (Qp + Qro) / q + (Qro + 1) / |C|`. -/
+up to `Qp` real proofs on arbitrary valid witness-statement pairs `(α, (u', v', w'))`, a
+`(Qp, Qro)`-bounded adversary outputs an unqueried accepted proof for `(u*, sk • g, γ*)` with
+`γ* ≠ sk • u*` (when `g ≠ 0`, any logged valid pair with `v = sk • g` already has `w = sk • u`)
+with probability at most `Qp * (Qp + Qro) / q + (Qro + 1) / |C|`. -/
 theorem dleqVRF_adaptive_uniqueness_rom_le [Fact q.Prime] [Fintype C] [Nonempty C]
     (hg : g ≠ 0) (sk : ZMod q)
     {A : NIZKSimProver (ZMod q) (G × G × G) (G × G) C (ZMod q)} {Qp Qro : ℕ}
@@ -175,7 +186,7 @@ theorem dleqVRF_adaptive_uniqueness_rom_le [Fact q.Prime] [Fintype C] [Nonempty 
     (fun α (u, v, w) hv => of_decide_eq_true hv)
     (chaumPedersen_specialSoundness (ι := ι) (g := g))
     (chaumPedersen_specialHVZK (ι := ι) (g := g))
-    (chaumPedersen_unpredictableCommitments (ι := ι) hg)
+    (chaumPedersen_unpredictableCommitments (ι := ι) (smul_left_injective (ZMod q) hg))
     (linearSimCoinSource (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
       (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
     (fun (u, v, w) hadm α ⟨hpk, hα⟩ => by
@@ -232,144 +243,13 @@ theorem advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage [NeZero q] [Fi
     rw [← uniformOfFintype_bind_smul hg]
   simp only [Experiment.advantage, ddhAdvantage, hreal, hrand]
 
-private noncomputable def oracleProb {Query : Type} (C : Type) [DecidableEq Query]
-    [Fintype C] [Nonempty C] (qry : Query) : StateT (List (Query × C)) ProbComp C := fun cache =>
-  match cache.lookup qry with
-  | some c => pure (c, cache)
-  | none => do
-    let c ← $ᵗ C
-    pure (c, (qry, c) :: cache)
-
-private theorem eval_interpret_oracleProb {Query : Type} (C : Type) [DecidableEq Query]
-    [Fintype C] [Nonempty C] {α : Type} (prog : OracleComp (fun _ : Query => C) α)
-    (cache : List (Query × C)) :
-    ProbComp.eval ((OracleComp.interpret (oracleProb C) prog).run cache) =
-      (OracleComp.interpret (ROMSignature.oracle C) prog).run cache := by
-  induction prog using OracleComp.induction generalizing cache with
-  | pure a => simp [ProbComp.eval_pure, StateT.run_pure]
-  | query_bind qry cont ih =>
-    change ProbComp.eval (((oracleProb C qry).run cache) >>= fun res =>
-        (OracleComp.interpret (oracleProb C) (cont res.fst)).run res.snd) =
-      ((ROMSignature.oracle C qry).run cache) >>= fun res =>
-        (OracleComp.interpret (ROMSignature.oracle C) (cont res.fst)).run res.snd
-    cases hlook : cache.lookup qry with
-    | some c =>
-      have hp : (oracleProb C qry).run cache = pure (c, cache) := by
-        simp [StateT.run, oracleProb, hlook]
-      have hm : (ROMSignature.oracle C qry).run cache = PMF.pure (c, cache) := by
-        simpa only [ROMSignature.oracle, StateT.run, PMF.monad_pure_eq_pure] using
-          memoize_of_some (fun _ => PMF.uniformOfFintype C) qry cache c hlook
-      rw [hp, hm]
-      simp only [pure_bind, PMF.monad_bind_eq_bind, PMF.pure_bind]
-      exact ih c cache
-    | none =>
-      have hp : (oracleProb C qry).run cache =
-          (fun c => (c, (qry, c) :: cache)) <$> $ᵗ C := by
-        simp [StateT.run, oracleProb, hlook]
-      have hm : (ROMSignature.oracle C qry).run cache =
-          (PMF.uniformOfFintype C).bind fun c => PMF.pure (c, (qry, c) :: cache) :=
-        ROMSignature.run_oracle_of_lookup_eq_none hlook
-      rw [hp, hm]
-      simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_uniform,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-      exact congrArg (PMF.bind (PMF.uniformOfFintype C))
-        (funext fun c => ih c ((qry, c) :: cache))
-
-private def dleqVRFDistProgram (g : G) (sk : ZMod q) (u : G)
-    (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
-    OracleComp (NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q)) Bool := do
-  match ← OracleComp.query (Sum.inl (sk, (u, sk • g, sk • u))) with
-  | none => return false
-  | some pf => OracleComp.liftRight (D (sk • g) u (sk • u) pf)
-
-private theorem isCostBounded_liftRight_left {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
-    {spec₂ : OracleSpec ι₂} {α : Type} (p : OracleComp spec₂ α) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ : ι₁ => 1) (fun _ : ι₂ => 0))
-      (OracleComp.liftRight (spec₁ := spec₁) p) 0 := by
-  induction p using OracleComp.induction with
-  | pure a => exact .pure a 0
-  | query_bind qry cont ih =>
-    rw [OracleComp.liftRight_freeMBind, OracleComp.liftRight_query]
-    have h := OracleComp.IsCostBounded.liftBind (spec := spec₁ ⊕ₒ spec₂) (Sum.inr qry)
-      (fun a => OracleComp.liftRight (cont a)) 0 ih
-    simpa only [PFunctor.FreeM.bind_eq_bind, Nat.zero_add, Sum.elim_inr] using h
-
-private theorem isCostBounded_liftRight_right {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
-    {spec₂ : OracleSpec ι₂} {α : Type} {p : OracleComp spec₂ α} {n : ℕ}
-    (hp : OracleComp.IsQueryBounded p n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ : ι₁ => 0) (fun _ : ι₂ => 1))
-      (OracleComp.liftRight (spec₁ := spec₁) p) n := by
-  induction hp with
-  | pure a n => exact .pure a n
-  | liftBind qry cont n _ ih =>
-    rw [OracleComp.liftRight_bind, OracleComp.liftRight_query]
-    exact OracleComp.IsCostBounded.liftBind (Sum.inr qry) _ n ih
-
-private theorem nizkCallBounded_dleqVRFDistProgram (g : G) (sk : ZMod q) (u : G)
-    (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool)
-    {Qro : ℕ} (hD : ∀ pk u γ pf, OracleComp.IsQueryBounded (D pk u γ pf) Qro) :
-    NIZKCallBounded (dleqVRFDistProgram (q := q) g sk u D) 1 Qro := by
-  unfold dleqVRFDistProgram
-  constructor
-  · have hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
-        (OracleComp.query (spec := NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q))
-          (Sum.inl (sk, (u, sk • g, sk • u)))) 1 :=
-      OracleComp.IsCostBounded.query _
-    have hb : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
-        (OracleComp.query (spec := NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q))
-            (Sum.inl (sk, (u, sk • g, sk • u))) >>= fun
-          | none => pure false
-          | some pf => OracleComp.liftRight (D (sk • g) u (sk • u) pf))
-        (1 + 0) :=
-      hq.bind fun
-        | none => .pure false 0
-        | some pf => isCostBounded_liftRight_left _
-    exact hb.mono (by omega)
-  · have hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-        (OracleComp.query (spec := NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q))
-          (Sum.inl (sk, (u, sk • g, sk • u)))) 0 :=
-      OracleComp.IsCostBounded.query _
-    have hb : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-        (OracleComp.query (spec := NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q))
-            (Sum.inl (sk, (u, sk • g, sk • u))) >>= fun
-          | none => pure false
-          | some pf => OracleComp.liftRight (D (sk • g) u (sk • u) pf))
-        (0 + Qro) :=
-      hq.bind fun
-        | none => .pure false Qro
-        | some pf => isCostBounded_liftRight_right (hD (sk • g) u (sk • u) pf)
-    exact hb.mono (by omega)
-
 variable [DecidableEq G]
 
-omit [AddCommGroup G] [Module (ZMod q) G] in
-private theorem interpret_nizkHandler_liftRight [Fintype C] [Nonempty C]
-    (h : (qry : (ZMod q × (G × G × G)) ⊕ ((G × G × G) × (G × G))) →
-      StateT (List (((G × G × G) × (G × G)) × C)) PMF
-        (NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q) qry))
-    (hr : ∀ yt, h (.inr yt) = ROMSignature.oracle C yt) {α : Type}
-    (prog : OracleComp (NIZKHashSpec (G × G × G) (G × G) C) α)
-    (cache : List (((G × G × G) × (G × G)) × C)) :
-    (OracleComp.interpret h (OracleComp.liftRight prog)).run cache =
-      (OracleComp.interpret (ROMSignature.oracle C) prog).run cache := by
-  induction prog using OracleComp.induction generalizing cache with
-  | pure a => rfl
-  | query_bind yt cont ih =>
-    change (OracleComp.interpret h (OracleComp.liftRight
-        (OracleComp.query yt >>= cont))).run cache =
-      (OracleComp.interpret (ROMSignature.oracle C)
-        (OracleComp.query yt >>= cont)).run cache
-    simp only [OracleComp.liftRight_bind, OracleComp.liftRight_query, OracleComp.interpret_bind,
-      OracleComp.interpret_query, StateT.run_bind, hr]
-    exact congrArg (PMF.bind ((ROMSignature.oracle C yt).run cache))
-      (funext fun res => ih res.fst res.snd)
-
-/-- Full ROM DLEQ-VRF real game: draw `sk ← $ᵗ ZMod q` and `u ← $ᵗ G`, produce the honest
-non-interactive Chaum–Pedersen Fiat–Shamir proof on `(u, sk • g, sk • u)` against the lazy random
-oracle `oracle C`, and run distinguisher `D` on `(sk • g, u, sk • u, pf)` with the same oracle. -/
-noncomputable def dleqVRFRealGame [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
+/-- Single-challenge, random-input, non-adaptive ROM DLEQ-VRF real game (no evaluation oracle on
+other inputs and no pre-challenge random-oracle queries): draw `sk ← $ᵗ ZMod q` and `u ← $ᵗ G`,
+produce the honest Chaum–Pedersen Fiat–Shamir proof on `(u, sk • g, sk • u)` against the lazy
+random oracle `ROMSignature.oracle C`, and run `D` on `(sk • g, u, sk • u, pf)`. -/
+@[expose] noncomputable def dleqVRFRealGame [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
     (ι : C ↪ ZMod q) (g : G)
     (D : G → G → G → ((G × G) × ZMod q) →
       OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) : Game := do
@@ -381,10 +261,10 @@ noncomputable def dleqVRFRealGame [NeZero q] [Fintype G] [Fintype C] [Nonempty C
   let (b, _) ← (OracleComp.interpret (ROMSignature.oracle C) (D (sk • g) u (sk • u) pf)).run cache
   return b
 
-/-- Full ROM DLEQ-VRF ideal random game: draw `sk ← $ᵗ ZMod q` and independent `u, γ ← $ᵗ G`,
-produce a witness-free simulated proof via `nizkSimProve` programming the lazy random oracle, and
-run distinguisher `D` on `(sk • g, u, γ, pf)`. -/
-noncomputable def dleqVRFRandomGame [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
+/-- Single-challenge, random-input, non-adaptive ROM DLEQ-VRF ideal random game: draw
+`sk ← $ᵗ ZMod q` and independent `u, γ ← $ᵗ G`, produce a witness-free simulated proof via
+`nizkSimProve` programming the lazy random oracle, and run `D` on `(sk • g, u, γ, pf)`. -/
+@[expose] noncomputable def dleqVRFRandomGame [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
     (ι : C ↪ ZMod q) (g : G)
     (D : G → G → G → ((G × G) × ZMod q) →
       OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) : Game := do
@@ -398,10 +278,11 @@ noncomputable def dleqVRFRandomGame [NeZero q] [Fintype G] [Fintype C] [Nonempty
   let (b, _) ← (OracleComp.interpret (ROMSignature.oracle C) (D (sk • g) u γ pf)).run cache
   return b
 
-/-- Explicit `ProbComp` DDH distinguisher built from a ROM distinguisher `D`: given `(pk, u, γ)`,
-sample `(c, z)` to simulate a Chaum–Pedersen Fiat–Shamir proof `(t, z)`, seed the lazy random
-oracle cache with `((u, pk, γ), t) ↦ c`, and run `D pk u γ (t, z)` using `$ᵗ C`. -/
-noncomputable def dleqVRFToDDH [NeZero q] [Fintype C] [Nonempty C]
+/-- Explicit `ProbComp` DDH distinguisher built from a ROM distinguisher `D` (uncertified reduction;
+`#5293`): given `(pk, u, γ)`, sample `(c, z)` to simulate a Chaum–Pedersen Fiat–Shamir proof
+`(t, z)`, seed the lazy random-oracle cache with `((u, pk, γ), t) ↦ c`, and run `D pk u γ (t, z)`
+using `Cslib.memoize` over `$ᵗ C`. -/
+@[expose] noncomputable def dleqVRFToDDH [NeZero q] [Fintype C] [Nonempty C]
     (ι : C ↪ ZMod q) (g : G)
     (D : G → G → G → ((G × G) × ZMod q) →
       OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool)
@@ -409,146 +290,73 @@ noncomputable def dleqVRFToDDH [NeZero q] [Fintype C] [Nonempty C]
   let c ← $ᵗ C
   let z ← $ᵗ ZMod q
   let t := (z • g - ι c • pk, z • u - ι c • γ)
-  let (b, _) ← (OracleComp.interpret (oracleProb C) (D pk u γ (t, z))).run
-    [(((u, pk, γ), t), c)]
+  let (b, _) ← (OracleComp.interpret (Cslib.memoize fun _ => ($ᵗ C : ProbComp C))
+    (D pk u γ (t, z))).run [(((u, pk, γ), t), c)]
   return b
 
-private theorem dleqVRFRealGame_eq [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
+private theorem eval_dleqVRFToDDH [NeZero q] [Fintype C] [Nonempty C]
     (ι : C ↪ ZMod q) (g : G)
     (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
-    dleqVRFRealGame (q := q) ι g D =
-      (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-        (PMF.uniformOfFintype G).bind fun u =>
-          fiatShamirNIZKRealGame (chaumPedersen ι g)
-            (fun α (u, v, w) => decide (α • g = v ∧ α • u = w))
-            (dleqVRFDistProgram g sk u D) := by
-  simp only [dleqVRFRealGame, fiatShamirNIZKRealGame, dleqVRFDistProgram, OracleComp.interpret_bind,
-    OracleComp.interpret_query, StateT.run_bind, nizkRealHandler, and_self, decide_true,
-    ↓reduceIte, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  dsimp only [StateT.run]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk =>
-    congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun u =>
-      congrArg (PMF.bind ((chaumPedersen ι g).commit sk (u, sk • g, sk • u)))
-        (funext fun coins => congrArg (PMF.bind _) (funext fun res => ?_))))
-  have hint := interpret_nizkHandler_liftRight
-    (nizkRealHandler (chaumPedersen ι g)
-      fun α (u, v, w) => decide (α • g = v ∧ α • u = w))
-    (fun _ => rfl) (D (sk • g) u (sk • u) res.fst) res.snd
-  exact congrArg (PMF.bind · _) hint.symm
-
-private theorem simGame_eq_dleqVRFToDDH [NeZero q] [Fintype C] [Nonempty C]
-    (ι : C ↪ ZMod q) (g : G) (sk : ZMod q) (u : G)
-    (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
-    fiatShamirNIZKSimGame
+      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool)
+    (pk u γ : G) :
+    ProbComp.eval (dleqVRFToDDH (q := q) ι g D pk u γ) =
+      (PMF.uniformOfFintype C).bind fun c =>
         (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-          (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-        (fun α (u, v, w) => decide (α • g = v ∧ α • u = w))
-        (dleqVRFDistProgram g sk u D) =
-      ProbComp.eval (dleqVRFToDDH (q := q) ι g D (sk • g) u (sk • u)) := by
-  simp only [fiatShamirNIZKSimGame, dleqVRFDistProgram, OracleComp.interpret_bind,
-    OracleComp.interpret_query, StateT.run_bind, nizkSimHandler, and_self, decide_true,
-    ↓reduceIte, nizkSimProve, linearSimulate, LinearMap.prod_apply, Function.prod_apply,
-    LinearMap.toSpanSingleton_apply, Prod.mk_sub_mk, Prod.smul_mk, dleqVRFToDDH,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
-  dsimp only [StateT.run]
-  simp only [PMF.bind_bind, PMF.pure_bind]
+          (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι (u, pk, γ) c).bind fun pf =>
+          ((OracleComp.interpret (ROMSignature.oracle C) (D pk u γ pf)).run
+            [(((u, pk, γ), pf.1), c)]).bind fun res => PMF.pure res.1 := by
+  simp only [dleqVRFToDDH, linearSimulate, LinearMap.prod_apply, Function.prod_apply,
+    LinearMap.toSpanSingleton_apply, Prod.mk_sub_mk, Prod.smul_mk, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind (PMF.uniformOfFintype C)) (funext fun c =>
     congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun z => ?_))
-  have hint := interpret_nizkHandler_liftRight
-    (nizkSimHandler
-      (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-        (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-      fun α (u, v, w) => decide (α • g = v ∧ α • u = w))
-    (fun _ => rfl)
-    (D (sk • g) u (sk • u) ((z • g - ι c • sk • g, z • u - ι c • sk • u), z))
-    [(((u, sk • g, sk • u), (z • g - ι c • sk • g, z • u - ι c • sk • u)), c)]
-  exact congrArg (PMF.bind · _) (hint.trans (eval_interpret_oracleProb C _ _).symm)
-
-private theorem dleqVRFSimReal_eq_ddhReal [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
-    (ι : C ↪ ZMod q) {g : G} (hg : Function.Bijective fun c : ZMod q => c • g)
-    (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-      (PMF.uniformOfFintype G).bind fun u =>
-        ProbComp.eval (dleqVRFToDDH (q := q) ι g D (sk • g) u (sk • u))) =
-      ProbComp.eval (ddhRealExperiment q g (dleqVRFToDDH (q := q) ι g D)) := by
-  simp only [ddhRealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk => ?_)
-  rw [← uniformOfFintype_bind_smul hg]
-  simp only [smul_smul]
-
-private theorem dleqVRFRandomGame_eq_ddhRandom [NeZero q] [Fintype G] [Fintype C] [Nonempty C]
-    (ι : C ↪ ZMod q) {g : G} (hg : Function.Bijective fun c : ZMod q => c • g)
-    (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
-    dleqVRFRandomGame (q := q) ι g D =
-      ProbComp.eval (ddhRandomExperiment q g (dleqVRFToDDH (q := q) ι g D)) := by
-  have h1 : dleqVRFRandomGame (q := q) ι g D =
-      (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-        (PMF.uniformOfFintype G).bind fun u =>
-          (PMF.uniformOfFintype G).bind fun γ =>
-            ProbComp.eval (dleqVRFToDDH (q := q) ι g D (sk • g) u γ) := by
-    simp only [dleqVRFRandomGame, nizkSimProve, linearSimulate, LinearMap.prod_apply,
-      dleqVRFToDDH, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk =>
-      congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun u =>
-        congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun γ =>
-          congrArg (PMF.bind (PMF.uniformOfFintype C)) (funext fun ch =>
-            congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun z => ?_)))))
-    rw [← eval_interpret_oracleProb C]
+  have heval :
+      ProbComp.eval ((OracleComp.interpret (Cslib.memoize fun _ => ($ᵗ C : ProbComp C))
+        (D pk u γ ((z • g - ι c • pk, z • u - ι c • γ), z))).run
+        [(((u, pk, γ), (z • g - ι c • pk, z • u - ι c • γ)), c)]) =
+      (OracleComp.interpret (ROMSignature.oracle C)
+        (D pk u γ ((z • g - ι c • pk, z • u - ι c • γ), z))).run
+        [(((u, pk, γ), (z • g - ι c • pk, z • u - ι c • γ)), c)] := by
+    rw [OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
+    simp only [ProbComp.eval_memoize, ProbComp.eval_uniform]
     rfl
-  rw [h1]
-  simp only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk => ?_)
-  rw [← uniformOfFintype_bind_smul hg]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun b => ?_)
-  rw [← uniformOfFintype_bind_smul hg]
+  exact congrArg (PMF.bind · _) heval
 
-/-- **Programmable-ROM DLEQ-VRF pseudorandomness under DDH**: over any prime-order group `G`
-(`Fintype.card G = q`, `g ≠ 0`), any distinguisher `D` making at most `Qro` hash calls separates
-`dleqVRFRealGame` (with real `(pk, u, sk • u)` and real Fiat–Shamir proof) from
-`dleqVRFRandomGame` (with random `γ` and simulated proof) by at most
-`(1 + Qro) / q + ddhAdvantage q g (dleqVRFToDDH ι g D)`. -/
-theorem advantage_dleqVRFRealGame_randomGame_le [Fact q.Prime] [Fintype G] [Fintype C] [Nonempty C]
-    (hcard : Fintype.card G = q) (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0)
+/-- **Single-challenge, random-input, non-adaptive DLEQ-VRF pseudorandomness under DDH** (concrete
+single-group reduction lemma without an `IsPPT` or `IsOraclePPT` witness for `dleqVRFToDDH`,
+`#5293`; no VRF evaluation oracle on other inputs and no pre-challenge random-oracle queries):
+whenever `[NeZero q]` and `c ↦ c • g` is bijective, the advantage of any `OracleComp` distinguisher
+`D` between `dleqVRFRealGame` and `dleqVRFRandomGame` equals
+`ddhAdvantage q g (dleqVRFToDDH ι g D)`. -/
+theorem advantage_dleqVRFRealGame_randomGame_eq_ddhAdvantage [NeZero q] [Fintype G] [Fintype C]
+    [Nonempty C] (ι : C ↪ ZMod q) {g : G}
+    (hg : Function.Bijective fun c : ZMod q => c • g)
     (D : G → G → G → ((G × G) × ZMod q) →
-      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool)
-    {Qro : ℕ} (hD : ∀ pk u γ pf, OracleComp.IsQueryBounded (D pk u γ pf) Qro) :
-    (Game.advantage (dleqVRFRealGame (q := q) ι g D)
-      (dleqVRFRandomGame (q := q) ι g D) : ℝ) ≤
-      (1 + Qro) / q + ddhAdvantage q g (dleqVRFToDDH (q := q) ι g D) := by
-  have hgBij : Function.Bijective fun c : ZMod q => c • g :=
-    (Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨fun a b h => smul_left_injective (ZMod q) hg h, by rw [ZMod.card, hcard]⟩
-  let simReal : Game := (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-    (PMF.uniformOfFintype G).bind fun u =>
-      fiatShamirNIZKSimGame
-        (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-          (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-        (fun α (u, v, w) => decide (α • g = v ∧ α • u = w))
-        (dleqVRFDistProgram g sk u D)
-  have hzk : (Game.advantage (dleqVRFRealGame (q := q) ι g D) simReal : ℝ) ≤ (1 + Qro) / q := by
-    rw [dleqVRFRealGame_eq]
-    refine Game.advantage_bind_le _ _ _ fun sk => Game.advantage_bind_le _ _ _ fun u => ?_
-    simpa only [one_mul, Nat.cast_add, Nat.cast_one] using
-      dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le (ι := ι) hg
-        (nizkCallBounded_dleqVRFDistProgram g sk u D hD)
-  have hddh : (Game.advantage simReal (dleqVRFRandomGame (q := q) ι g D) : ℝ) =
+      OracleComp (NIZKHashSpec (G × G × G) (G × G) C) Bool) :
+    Game.advantage (dleqVRFRealGame (q := q) ι g D) (dleqVRFRandomGame (q := q) ι g D) =
       ddhAdvantage q g (dleqVRFToDDH (q := q) ι g D) := by
-    have hsim : simReal = ProbComp.eval (ddhRealExperiment q g (dleqVRFToDDH (q := q) ι g D)) := by
-      rw [← dleqVRFSimReal_eq_ddhReal ι hgBij D]
-      exact congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk =>
-        congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun u =>
-          simGame_eq_dleqVRFToDDH ι g sk u D))
-    rw [hsim, dleqVRFRandomGame_eq_ddhRandom ι hgBij D, ddhAdvantage, Experiment.advantage]
-  exact le_trans (NNReal.coe_le_coe.mpr (Game.advantage_triangle
-    (dleqVRFRealGame (q := q) ι g D) simReal (dleqVRFRandomGame (q := q) ι g D)))
-    (add_le_add hzk hddh.le)
+  have hreal : dleqVRFRealGame (q := q) ι g D =
+      ProbComp.eval (dleqVRFPreRealExperiment (q := q) g (dleqVRFToDDH (q := q) ι g D)) := by
+    simp only [dleqVRFRealGame, dleqVRFPreRealExperiment, ProbComp.eval_bind,
+      ProbComp.eval_uniform, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      fiatShamirNIZKProve, OracleComp.interpret_map, OracleComp.interpret_query,
+      StateT.run_map, PMF.monad_map_eq_map, ROMSignature.oracle]
+    simp only [StateT.run, Cslib.memoize_of_none _ _ [] rfl, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk =>
+      congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun u => ?_))
+    rw [PMF.bind_comm, eval_dleqVRFToDDH]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype C)) (funext fun c => ?_)
+    rw [(chaumPedersen_specialHVZK (ι := ι) (g := g)).transcript_eq sk (u, sk • g, sk • u)
+      ⟨rfl, rfl⟩ c, SigmaProtocol.transcript, PMF.bind_map]
+    rfl
+  have hrand : dleqVRFRandomGame (q := q) ι g D =
+      ProbComp.eval (dleqVRFPreRandomExperiment (q := q) g (dleqVRFToDDH (q := q) ι g D)) := by
+    simp only [dleqVRFRandomGame, dleqVRFPreRandomExperiment, ProbComp.eval_bind,
+      ProbComp.eval_uniform, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      nizkSimProve, PMF.bind_bind, PMF.pure_bind, eval_dleqVRFToDDH]
+  rw [hreal, hrand]
+  exact advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage hg (dleqVRFToDDH (q := q) ι g D)
 
 end DDHPseudorandomness
 

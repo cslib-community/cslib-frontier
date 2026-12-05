@@ -138,32 +138,6 @@ example (t : ZMod 11 × ZMod 11) (c c' z z' : ZMod 11) (hc : c ≠ c')
   revert β
   decide
 
-/-- With the second component `8 = 4 • 2`, a fork on `(3, 8, w)` pins `w` to `4 • 3 = 1`. -/
-example (w : ZMod 11) (t : ZMod 11 × ZMod 11) (c c' z z' : ZMod 11) (hc : c ≠ c')
-    (hz : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, (4 : ZMod 11) • (2 : ZMod 11), w) t c z)
-    (hz' : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, (4 : ZMod 11) • (2 : ZMod 11), w) t c' z') :
-    w = 1 :=
-  (chaumPedersen_eq_smul_of_accepts (by decide) hc hz hz').trans (by decide)
-
-/-- Two Chaum–Pedersen forks sharing `(3, 8)` agree on the third component when `g = 2 ≠ 0`. -/
-example (w₁ w₂ : ZMod 11) (t₁ t₂ : ZMod 11 × ZMod 11) (c₁ c₁' c₂ c₂' z₁ z₁' z₂ z₂' : ZMod 11)
-    (hc₁ : c₁ ≠ c₁')
-    (h₁ : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, 8, w₁) t₁ c₁ z₁)
-    (h₁' : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, 8, w₁) t₁ c₁' z₁')
-    (hc₂ : c₂ ≠ c₂')
-    (h₂ : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, 8, w₂) t₂ c₂ z₂)
-    (h₂' : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, 8, w₂) t₂ c₂' z₂') :
-    w₁ = w₂ :=
-  chaumPedersen_unique_of_accepts (by decide) hc₁ h₁ h₁' hc₂ h₂ h₂'
-
-/-- When `g = 0`, distinct-challenge forks on `(3, 0, w)` fail to pin `w` (`0 ≠ 3`). -/
-example :
-    ((chaumPedersen ι (0 : ZMod 11)).Accepts (3, (0 : ZMod 11), 0) (0, 0) 0 0 ∧
-     (chaumPedersen ι (0 : ZMod 11)).Accepts (3, (0 : ZMod 11), 0) (0, 0) 1 0) ∧
-    ((chaumPedersen ι (0 : ZMod 11)).Accepts (3, (0 : ZMod 11), 3) (0, 0) 0 0 ∧
-     (chaumPedersen ι (0 : ZMod 11)).Accepts (3, (0 : ZMod 11), 3) (0, 0) 1 1) := by
-  decide
-
 /-! ### A system of two equations in two unknowns
 
 The rows `(2, 5)` and `(1, 0)` with targets `(4, 3)` have the solution `(3, 4)`. Randomness

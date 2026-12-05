@@ -51,9 +51,6 @@ instances need no hypothesis that the group is cyclic or that the given elements
   `SigmaProtocol.linear_specialHVZK`: Theorem 19.12 for groups of prime order `q`.
 * The same three properties for each instance, with the instance's own relation
   (Theorems 19.9–19.11 and Examples 19.2–19.3).
-* `SigmaProtocol.chaumPedersen_eq_smul_of_accepts`, `SigmaProtocol.chaumPedersen_unique_of_accepts`:
-  for `g ≠ 0`, accepting Chaum–Pedersen forks sharing `(u, x • g)` or `(u, v)` pin `w = x • u`
-  and `w₁ = w₂`.
 
 ## References
 
@@ -243,30 +240,6 @@ theorem chaumPedersen_specialHVZK :
       (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
         (LinearMap.toSpanSingleton (ZMod q) G s.1)) Prod.snd ι) :=
   (linear_specialHVZK _ _ ι).mono fun _ _ h => by simpa [Prod.ext_iff] using h
-
-/-- A Chaum–Pedersen fork pins the third component of the statement. For `g ≠ 0` and the second
-component `x • g`, two accepting conversations for `(u, x • g, w)` with one commitment and
-distinct challenges give `w = x • u`: the extracted witness `β` has `β • g = x • g`, so `β = x`.
-The holder of `x` need not take part. -/
-theorem chaumPedersen_eq_smul_of_accepts [Fact q.Prime] (hg : g ≠ 0) {x : ZMod q} {u w : G}
-    {t : G × G} {c c' : C} {z z' : ZMod q} (hc : c ≠ c')
-    (h : (chaumPedersen ι g).Accepts (u, x • g, w) t c z)
-    (h' : (chaumPedersen ι g).Accepts (u, x • g, w) t c' z') : w = x • u := by
-  obtain ⟨hv, hw⟩ := chaumPedersen_specialSoundness (ι := ι) (g := g) (u, x • g, w) t c z c' z'
-    hc h h'
-  rw [← hw, smul_left_injective (ZMod q) hg hv]
-
-/-- Two Chaum–Pedersen forks sharing `(u, v)` pin `w₁ = w₂` whenever `g ≠ 0`. -/
-theorem chaumPedersen_unique_of_accepts [Fact q.Prime] (hg : g ≠ 0) {u v w₁ w₂ : G}
-    {t₁ t₂ : G × G} {c₁ c₁' c₂ c₂' : C} {z₁ z₁' z₂ z₂' : ZMod q}
-    (hc₁ : c₁ ≠ c₁') (h₁ : (chaumPedersen ι g).Accepts (u, v, w₁) t₁ c₁ z₁)
-    (h₁' : (chaumPedersen ι g).Accepts (u, v, w₁) t₁ c₁' z₁')
-    (hc₂ : c₂ ≠ c₂') (h₂ : (chaumPedersen ι g).Accepts (u, v, w₂) t₂ c₂ z₂)
-    (h₂' : (chaumPedersen ι g).Accepts (u, v, w₂) t₂ c₂' z₂') : w₁ = w₂ := by
-  obtain ⟨hv, hw⟩ := chaumPedersen_specialSoundness (ι := ι) (g := g) (u, v, w₁) t₁ c₁ z₁ c₁' z₁'
-    hc₁ h₁ h₁'
-  rw [← hv] at h₂ h₂'
-  exact hw ▸ (chaumPedersen_eq_smul_of_accepts hg hc₂ h₂ h₂').symm
 
 /-! ### Systems of linear equations -/
 
