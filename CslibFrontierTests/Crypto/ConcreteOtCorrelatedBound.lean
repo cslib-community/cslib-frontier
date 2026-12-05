@@ -26,7 +26,7 @@ namespace CslibFrontierTests.Crypto.ConcreteOtCorrelatedBound
 
 open Cslib Cslib.Probability Cslib.Crypto
 open Cslib.Crypto.Protocols.OT Cslib.Crypto.Protocols.MPC
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-- Concrete `k = 1` zero-advantage check: at fixed index `n = 0` and corrupt Bob `{1}`,
 `deal211ROTProto` has `Game.advantage = 0` against `deal211ROTSim` for the slot-0 choice-bit
@@ -47,7 +47,7 @@ theorem deal211_oneROT_bob_choiceBit_zero_advantage :
 
 /-- Mutual-information threshold impossibility: no 0-round (`sc := []`), 0-coin
 (`Coins := fun _ => Unit`) `2`-ROT protocol and simulator over `deal211` can satisfy zero concrete
-`Game.IndistinguishableWithin` error for all proper coalitions under the non-trivial predicate
+`Game.IndistinguishableWithin` error for `{0}` and `{1}` under the non-trivial predicate
 `Within _ n _ D := n = 0 ∧ ∃ v₀, D 0 v₀ = pure true`, which inspects `eqViewDistinguisher`. -/
 theorem deal211_twoROT_zero_error_impossible
     (proto : Protocol 2 noOracleSpec []
@@ -58,7 +58,7 @@ theorem deal211_twoROT_zero_error_impossible
         (fun _ => Unit)
         (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
         (fun _ => Unit) (fun _ => Fin 2 → Bool × Bool) I) :
-    ¬ ∀ I, I ≠ Finset.univ →
+    ¬ ∀ I, I = {0} ∨ I = {1} →
       Game.IndistinguishableWithin
         (corrSemiHonestRealGame (fun _ => proto)
           (fun _ _ => dealSource deal211) (fun _ => I)
@@ -87,22 +87,22 @@ theorem deal211_leakTwoROT_breaks_quarter
         (fun _ => {1}) (fun _ _ => ()))
       (fun (n : ℕ) (_ : Unit) D =>
         n = 0 ∧ D 0
-          (fun ⟨_, hi⟩ => cast
-            (congrArg (PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
-              Deal211LeakTwoROTCoins deal211LeakTwoROTSc) (Finset.mem_singleton.mp hi).symm)
-            ⟨(0 : Fin 4), false, (fun _ => 0, (fun _ => (true, true), ()))⟩,
+          (singletonView (⟨(0 : Fin 4), false,
+              (fun _ => 0, (fun _ => (true, true), ()))⟩ :
+            PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
+              Deal211LeakTwoROTCoins deal211LeakTwoROTSc 1),
           Fin.cases (fun _ => (false, false)) (fun _ _ => (false, false))) = pure false)
       (fun _ _ => 1 / 4) :=
   not_deal211LeakTwoROT_indistinguishableWithin_lt S
     (fun n _ D =>
       n = 0 ∧ D 0
-        (fun ⟨_, hi⟩ => cast
-          (congrArg (PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
-            Deal211LeakTwoROTCoins deal211LeakTwoROTSc) (Finset.mem_singleton.mp hi).symm)
-          ⟨(0 : Fin 4), false, (fun _ => 0, (fun _ => (true, true), ()))⟩,
+        (singletonView (⟨(0 : Fin 4), false,
+            (fun _ => 0, (fun _ => (true, true), ()))⟩ :
+          PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
+            Deal211LeakTwoROTCoins deal211LeakTwoROTSc 1),
         Fin.cases (fun _ => (false, false)) (fun _ _ => (false, false))) = pure false)
     (fun _ _ => 1 / 4) ()
-    ⟨rfl, by simp [leakTwoROTDistinguisher, otSelect]⟩
+    ⟨rfl, by simp [leakTwoROTDistinguisher, otSelect, singletonView]⟩
     (by norm_num)
 
 end CslibFrontierTests.Crypto.ConcreteOtCorrelatedBound
