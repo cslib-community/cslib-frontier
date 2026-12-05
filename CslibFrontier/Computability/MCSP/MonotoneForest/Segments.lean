@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Uladzislau Artsemyeu
 -/
 module
--- upstream: local-only (anomaly cut sets and monochromatic dual segments for sparse MCSP circuits)
+-- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.TwoCornerStructure
 /-!
@@ -219,13 +219,17 @@ open scoped Classical in
 /-- Clean dual gate `k` whose `dualChild` is a gate in `otherBad p root`. -/
 @[expose] def EnteredByOtherBad (p : Program signature n g) (root : Wire n g) (k : Fin g) : Prop :=
   k ∈ goodDual p root ∧ ∃ j ∈ otherBad p root, dualChild p k = .gate j
+/-- Direct argument wires of a collection of gates. -/
+@[expose] noncomputable def gateTargets (p : Program signature n g) (gates : Finset (Fin g)) :
+    Finset (Wire n g) :=
+  gates.biUnion fun k => Finset.univ.image (p.lines k).wires
+
+/-- Direct argument wires of gates with unused request capacity. -/
+noncomputable abbrev badGatesTargets (p : Program signature n g) (root : Wire n g) :=
+  gateTargets p (badGates p root)
+
 open scoped Classical in
-/-- Direct wires of `badGates p root` (the only gates allowed to omit wires from `req`). -/
-@[expose] noncomputable def badGatesTargets (p : Program signature n g) (root : Wire n g) :
-    Finset (Wire n g) := open scoped Classical in
-  (badGates p root).biUnion fun m => Finset.univ.image (p.lines m).wires
-open scoped Classical in
-/-- Unused gates with opcode `.not` (arity 1, saving 1 target wire per gate). -/
+/-- NOT gates with unused request capacity (arity one saves one target per gate). -/
 @[expose] noncomputable def badNot (p : Program signature n g) (root : Wire n g) : Finset (Fin g) :=
   open scoped Classical in (badGates p root).filter fun m => (p.lines m).op = .not
 open scoped Classical in
@@ -280,14 +284,20 @@ private theorem card_hasRepeat_le (p : Program signature n g) (root : Wire n g) 
   rw [one_mul] at hMul
   dsimp only [V] at hMul
   omega
-private theorem card_badGatesTargets_le (p : Program signature n g) (root : Wire n g) :
-    (badGatesTargets p root).card ≤ 2 * (badGates p root).card := by
-  classical
+/-- Each gate contributes at most two direct argument wires. -/
+theorem card_gateTargets_le (p : Program signature n g) (gates : Finset (Fin g)) :
+    (gateTargets p gates).card ≤ 2 * gates.card := by
   calc
-    (badGatesTargets p root).card ≤
-        ∑ m ∈ badGates p root, (Finset.univ.image (p.lines m).wires).card := Finset.card_biUnion_le
-    _ ≤ ∑ _m ∈ badGates p root, 2 := Finset.sum_le_sum fun m _ => op_card_wires_le _ _
-    _ = 2 * (badGates p root).card := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    (gateTargets p gates).card ≤ ∑ k ∈ gates, (Finset.univ.image (p.lines k).wires).card :=
+      Finset.card_biUnion_le
+    _ ≤ ∑ _k ∈ gates, 2 := Finset.sum_le_sum fun k _ => op_card_wires_le _ _
+    _ = _ := by simp [Nat.mul_comm]
+
+private theorem card_gateIndices_le (wires : Finset (Wire n g)) :
+    (Finset.univ.filter fun k : Fin g => (.gate k : Wire n g) ∈ wires).card ≤ wires.card :=
+  Finset.card_le_card_of_injOn Wire.gate (fun _ hk => (Finset.mem_filter.mp hk).2)
+    (fun _ _ _ _ h => Wire.gate.inj h)
+
 open scoped Classical in
 private theorem card_badGatesTargets_add_badNot_le (p : Program signature n g) (root : Wire n g) :
     (badGatesTargets p root).card + (badNot p root).card ≤ 2 * (badGates p root).card := by
@@ -344,29 +354,14 @@ theorem card_enteredByOtherBad_le_tight (p : Program signature n g) (root : Wire
       1 ≤ (req p root k ∩ ST).card ∧ 1 ≤ (req p root k ∩ SF).card := by
     intro k hk
     obtain ⟨hkG, j, hjB, hjD⟩ := (Finset.mem_filter.mp hk).2
-    have hnb : k ∉ badGates p root :=
-      (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp hkG).2)).1
-    have hDual := (goodDual_iff.mp hkG).1
-    have hMemT : (dualChild p k, true) ∈ req p root k := by
-      rcases hDual with hDA | hDO
-      · exact (dualAND_children h0 h1 hnb hDA).2.2.2.1
-      · exact (dualOR_children h0 h1 hnb hDO).2.2.1
-    have hMemF : (dualChild p k, false) ∈ req p root k := by
-      rcases hDual with hDA | hDO
-      · exact (dualAND_children h0 h1 hnb hDA).2.2.1
-      · exact (dualOR_children h0 h1 hnb hDO).2.2.2.1
-    have hjV0 : cornerValue p false (.gate j) = false := by
-      rw [← hjD]
-      rcases hDual with hDA | hDO
-      · exact (dualAND_children h0 h1 hnb hDA).2.2.2.2.2.2.2.2.1
-      · exact (dualOR_children h0 h1 hnb hDO).2.2.2.2.2.2.2.2.2.1
-    have hjV1 : cornerValue p true (.gate j) = true := by
-      rw [← hjD]
-      rcases hDual with hDA | hDO
-      · exact (dualAND_children h0 h1 hnb hDA).2.2.2.2.2.2.2.2.2.1
-      · exact (dualOR_children h0 h1 hnb hDO).2.2.2.2.2.2.2.2.1
+    have hReqT := dualChild_req_at (b := true) h0 h1 hkG
+    have hReqF := dualChild_req_at (b := false) h0 h1 hkG
+    rw [hjD] at hReqT hReqF
+    have hMemT := reqCorner_subset_req hReqT
+    have hMemF := reqCorner_subset_req hReqF
+    have hjV0 := (needCorner_eq_cornerValue h0 (needCorner_child_of_reqCorner hReqF)).symm
+    have hjV1 := (needCorner_eq_cornerValue h1 (needCorner_child_of_reqCorner hReqT)).symm
     have hjDualOB : j ∈ dualOtherBad p root := Finset.mem_filter.mpr ⟨hjB, hjV0, hjV1⟩
-    rw [hjD] at hMemT hMemF
     exact ⟨Finset.card_pos.mpr ⟨(.gate j, true),
         Finset.mem_inter.mpr ⟨hMemT, Finset.mem_image.mpr ⟨j, hjDualOB, rfl⟩⟩⟩,
       Finset.card_pos.mpr ⟨(.gate j, false),
@@ -394,16 +389,8 @@ theorem card_stopGate_add_badNot_le_tight (p : Program signature n g) (root : Wi
   classical
   let gateTargets := Finset.univ.filter fun k : Fin g =>
     (.gate k : Wire n g) ∈ badGatesTargets p root
-  have hInj : Function.Injective (fun k : Fin g => (.gate k : Wire n g)) :=
-    fun _ _ h => by cases h; rfl
-  have hSub :
-      gateTargets.image (fun k : Fin g => (.gate k : Wire n g)) ⊆ badGatesTargets p root := by
-    intro w hw
-    obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hw
-    exact (Finset.mem_filter.mp hk).2
-  have hGT : gateTargets.card ≤ (badGatesTargets p root).card := by
-    rw [← Finset.card_image_of_injective gateTargets hInj]
-    exact Finset.card_le_card hSub
+  have hGT : gateTargets.card ≤ (badGatesTargets p root).card :=
+    card_gateIndices_le _
   have hU : (StopGate p root).card ≤ (CutGate p root).card + gateTargets.card :=
     Finset.card_union_le ..
   have hCG : (CutGate p root).card ≤ (otherBad p root).card +
@@ -452,13 +439,8 @@ theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
         · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_union_right _ hR))
       · exact Finset.mem_union_left _ (Finset.mem_union_right _ hT)
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _,hE⟩)
-  have hTargets : targets.card ≤ (badGatesTargets p root).card := by
-    rw [← Finset.card_image_of_injective targets (f := (Wire.gate : Fin g → Wire n g))
-      (fun _ _ h => Wire.gate.inj h)]
-    exact Finset.card_le_card (by
-      rintro _ hw
-      obtain ⟨k,hk,rfl⟩ := Finset.mem_image.mp hw
-      exact (Finset.mem_filter.mp hk).2)
+  have hTargets : targets.card ≤ (badGatesTargets p root).card :=
+    card_gateIndices_le _
   have hBound : (dualCutNodes p root).card ≤
       (dualOtherBad p root).card + repeatedReaders.card + targets.card + entered.card := by
     calc
@@ -471,7 +453,8 @@ theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
         omega
   have hDual := card_dualOtherBad_le_tight p root h0 h1
   have hRepeat : repeatedReaders.card ≤ 2 * shared p root := card_hasRepeat_le p root
-  have hBadTargets := card_badGatesTargets_le p root
+  have hBadTargets : (badGatesTargets p root).card ≤ 2 * (badGates p root).card :=
+    card_gateTargets_le p (badGates p root)
   have hEntered : 2 * entered.card ≤ 4 * (badGates p root).card + 5 * shared p root :=
     card_enteredByOtherBad_le_tight p root h0 h1
   omega
@@ -527,7 +510,7 @@ theorem req_unique_parent {p : Program signature n g} {root : Wire n g}
     (hm1 : key ∈ req p root k1) (hm2 : key ∈ req p root k2) : k1 = k2 := by
   by_contra hne
   exact h1 ⟨key, hm1, mem_repeatStates_of_ne hne hm1 hm2⟩
-/-! ### Monochromatic dual segments: `segEdge`, `SegAnc`, `segTopOR`, `segTopAND` -/
+/-! ### Monochromatic dual segments -/
 open scoped Classical in
 /-- Clean monochromatic `dualChild` step inside `goodDual` avoiding `CutNode`. -/
 @[expose] def segEdge (p : Program signature n g) (root : Wire n g) (k j : Fin g) : Prop :=
@@ -537,36 +520,22 @@ open scoped Classical in
 /-- Reflexive-transitive closure of `segEdge`. -/
 @[expose] def SegAnc (p : Program signature n g) (root : Wire n g) (t k : Fin g) : Prop :=
   Relation.ReflTransGen (segEdge p root) t k
-open scoped Classical in
-/-- Top gates of clean monochromatic `DualOR` segments. -/
-@[expose] noncomputable def segTopOR (p : Program signature n g) (root : Wire n g) :
-    Finset (Fin g) :=
+/-- Gate operation at a dual segment top bypassed by the given corner. -/
+abbrev segmentOp (b : Bool) : Op := bif b then .or else .and
+
+/-- Tops of the dual segments bypassed from the indicated corner. -/
+@[expose] noncomputable def topsAt (p : Program signature n g) (root : Wire n g) (b : Bool) :=
+  open scoped Classical in
   (goodDual p root).filter fun k =>
-    (p.lines k).op = .or ∧ ¬ CutNode p root k ∧ ¬ ∃ u, segEdge p root u k
-open scoped Classical in
-/-- Top gates of clean monochromatic `DualAND` segments. -/
-@[expose] noncomputable def segTopAND (p : Program signature n g) (root : Wire n g) :
-    Finset (Fin g) :=
-  (goodDual p root).filter fun k =>
-    (p.lines k).op = .and ∧ ¬ CutNode p root k ∧ ¬ ∃ u, segEdge p root u k
-private theorem dualAND_reqCorner_sideChild {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hnb : k ∉ badGates p root) (hDA : IsDualAND p root k) :
-    (sideChild p k, true) ∈ reqCorner p root true k := by
-  have hC := dualAND_children h0 h1 hnb hDA
-  rcases Finset.mem_union.mp hC.2.2.2.2.1 with hF | hT
-  · rw [hC.2.1, Finset.mem_singleton] at hF
-    exact False.elim (by cases congrArg Prod.snd hF)
-  · exact hT
-private theorem dualOR_reqCorner_sideChild {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hnb : k ∉ badGates p root) (hDO : IsDualOR p root k) :
-    (sideChild p k, false) ∈ reqCorner p root false k := by
-  have hC := dualOR_children h0 h1 hnb hDO
-  rcases Finset.mem_union.mp hC.2.2.2.2.1 with hF | hT
-  · exact hF
-  · rw [hC.2.1, Finset.mem_singleton] at hT
-    exact False.elim (by cases congrArg Prod.snd hT)
+    (p.lines k).op = segmentOp b ∧ ¬ CutNode p root k ∧ ¬ ∃ u, segEdge p root u k
+
+/-- A top is a good dual gate of the segment opcode with no predecessor in the segment. -/
+theorem mem_topsAt {p : Program signature n g} {root : Wire n g} {b : Bool} {t : Fin g} :
+    t ∈ topsAt p root b ↔ t ∈ goodDual p root ∧ (p.lines t).op = segmentOp b ∧
+      ¬ CutNode p root t ∧ ¬ ∃ u, segEdge p root u t := by
+  classical
+  exact Finset.mem_filter
+
 private theorem segEdge_unique_parent {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     {k1 k2 j : Fin g} (h1E : segEdge p root k1 j) (h2E : segEdge p root k2 j) : k1 = k2 := by
@@ -579,16 +548,9 @@ private theorem segEdge_unique_parent {p : Program signature n g} {root : Wire n
 /-- A gate reached by segment steps has at most one segment top. -/
 theorem segTop_anc_unique {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {t1 t2 k : Fin g}
-    (ht1 : t1 ∈ segTopOR p root ∨ t1 ∈ segTopAND p root)
-    (ht2 : t2 ∈ segTopOR p root ∨ t2 ∈ segTopAND p root)
+    {b1 b2 : Bool} {t1 t2 k : Fin g}
+    (ht1 : t1 ∈ topsAt p root b1) (ht2 : t2 ∈ topsAt p root b2)
     (h1A : SegAnc p root t1 k) (h2A : SegAnc p root t2 k) : t1 = t2 := by
-  classical
-  have hNoPar : ∀ t, t ∈ segTopOR p root ∨ t ∈ segTopAND p root → ¬ ∃ u, segEdge p root u t := by
-    intro t ht
-    rcases ht with hO | hA
-    · exact (Finset.mem_filter.mp hO).2.2.2
-    · exact (Finset.mem_filter.mp hA).2.2.2
   have h : ∀ a k, SegAnc p root a k → ∀ b, SegAnc p root b k →
       (¬ ∃ u, segEdge p root u a) → (¬ ∃ u, segEdge p root u b) → a = b := by
     intro a k ha
@@ -605,33 +567,8 @@ theorem segTop_anc_unique {p : Program signature n g} {root : Wire n g}
       · have hEq : u = u2 := segEdge_unique_parent h0 h1 huv hu2v
         subst hEq
         exact ih b hu2b hna hnb
-  exact h t1 k h1A t2 h2A (hNoPar t1 ht1) (hNoPar t2 ht2)
-open scoped Classical in
-/-- An OR segment top is a good dual OR gate with no predecessor in its segment. -/
-theorem segTopOR_goodDual {p : Program signature n g} {root : Wire n g} {t : Fin g}
-    (ht : t ∈ segTopOR p root) :
-    t ∈ goodDual p root ∧ IsDualOR p root t ∧ ¬ CutNode p root t ∧ ¬ ∃ u, segEdge p root u t := by
-  classical
-  obtain ⟨htG, hOp, hC, hN⟩ := Finset.mem_filter.mp ht
-  have hD : IsDualOR p root t := by
-    rcases (goodDual_iff.mp htG).1 with hA | hO
-    · rw [hA.1] at hOp
-      cases hOp
-    · exact hO
-  exact ⟨htG, hD, hC, hN⟩
-open scoped Classical in
-/-- An AND segment top is a good dual AND gate with no predecessor in its segment. -/
-theorem segTopAND_goodDual {p : Program signature n g} {root : Wire n g} {t : Fin g}
-    (ht : t ∈ segTopAND p root) :
-    t ∈ goodDual p root ∧ IsDualAND p root t ∧ ¬ CutNode p root t ∧ ¬ ∃ u, segEdge p root u t := by
-  classical
-  obtain ⟨htG, hOp, hC, hN⟩ := Finset.mem_filter.mp ht
-  have hD : IsDualAND p root t := by
-    rcases (goodDual_iff.mp htG).1 with hA | hO
-    · exact hA
-    · rw [hO.1] at hOp
-      cases hOp
-  exact ⟨htG, hD, hC, hN⟩
+  exact h t1 k h1A t2 h2A (mem_topsAt.mp ht1).2.2.2 (mem_topsAt.mp ht2).2.2.2
+
 /-! ### Alternate corner demands -/
 /-- Demand traced from one corner, following the side child through each gate in `S`. -/
 inductive AltNeed (p : Program signature n g) (root : Wire n g) (S : Finset (Fin g))
@@ -648,9 +585,6 @@ inductive AltNeed (p : Program signature n g) (root : Wire n g) (S : Finset (Fin
 @[expose] noncomputable def altNeedInputs (p : Program signature n g) (root : Wire n g)
     (S : Finset (Fin g)) (b : Bool) : Finset (Fin n) :=
   open scoped Classical in Finset.univ.filter fun i => AltNeed p root S b (.input i)
-
-/-- Gate operation at a dual segment top bypassed by the given corner. -/
-abbrev segmentOp (b : Bool) : Op := bif b then .or else .and
 
 /-- An absorbing argument fixes a segment gate to its corner value. -/
 theorem segmentOp_eval_of_arg_eq {op : Op} {b : Bool} (hop : op = segmentOp b)
@@ -688,16 +622,7 @@ private theorem altNeed_sound (p : Program signature n g) (root : Wire n g)
           cases b
           · exact Or.inl hOp
           · exact Or.inr hOp
-        have hSide : cornerValue p b (sideChild p k) = b := by
-          obtain hA | hO := (goodDual_iff.mp hkG).1
-          · cases b
-            · exact ((goodDual_sideChild_val h0 h1 hkG).2 hA).1
-            · rw [hA.1] at hOp
-              cases hOp
-          · cases b
-            · rw [hO.1] at hOp
-              cases hOp
-            · exact ((goodDual_sideChild_val h0 h1 hkG).1 hO).2
+        have hSide := goodDual_sideChild_cornerValue (b := b) h0 h1 hkG
         obtain ⟨a, ha⟩ := sideChild_is_wire hBinary
         have hArg : AltNeed p root S b ((p.lines k).wires a) := by
           rw [ha]
@@ -717,7 +642,7 @@ private theorem altNeed_sound (p : Program signature n g) (root : Wire n g)
         exact ih a (AltNeed.branchRest hk hkS ha)
   exact (hTrace root AltNeed.output).trans hb
 
-/-! ### ReachesCut sets (`PureH0Bad`, `PureH1Bad`) and dual-chain bounds -/
+/-! ### Side-child cut paths and dual-chain bounds -/
 /-- A wire reaches a cut gate by following selected pins outside the demand at corner `b`. -/
 inductive ReachesCut (p : Program signature n g) (root : Wire n g) (b : Bool) : Wire n g → Prop
   where
@@ -785,16 +710,11 @@ private theorem cleanPath_unique {p : Program signature n g} {root : Wire n g}
           (reqCorner_subset_req hr1) (reqCorner_subset_req hr2)
         subst hEq; rfl
 
-open scoped Classical in
-/-- Segment-top `.or` gates whose side child reaches `CutGate` on corner `1`. -/
-@[expose] noncomputable def PureH0Bad (p : Program signature n g) (root : Wire n g) :
-    Finset (Fin g) :=
-  (segTopOR p root).filter fun t => ReachesCut p root true (sideChild p t)
-open scoped Classical in
-/-- Segment-top `.and` gates whose side child reaches `CutGate` on corner `0`. -/
-@[expose] noncomputable def PureH1Bad (p : Program signature n g) (root : Wire n g) :
-    Finset (Fin g) :=
-  (segTopAND p root).filter fun t => ReachesCut p root false (sideChild p t)
+/-- Segment tops excluded from the bypass by a side-child cut. -/
+@[expose] noncomputable def badTopsAt (p : Program signature n g) (root : Wire n g) (b : Bool) :=
+  open scoped Classical in
+  (topsAt p root b).filter fun t => ReachesCut p root b (sideChild p t)
+
 private theorem cleanPath_base_need {p : Program signature n g} {root : Wire n g}
     {b : Bool} {m : Fin g} {d : ℕ} {w : Wire n g} :
     CleanPath p root b m d w → NeedCorner p root (!b) (w, !b) →
@@ -823,47 +743,26 @@ private theorem cleanPath_at_depth {p : Program signature n g} {root : Wire n g}
       exact ⟨k, u, hNot, hReq, hPrev⟩
     · exact ih kDepth (by omega)
 
-/-- Tops of the dual segments bypassed from the indicated corner. -/
-@[expose] noncomputable def topsAt (p : Program signature n g) (root : Wire n g) (b : Bool) :=
-  bif b then segTopOR p root else segTopAND p root
-
-/-- Segment tops excluded from the bypass by a side-child cut. -/
-@[expose] noncomputable def badTopsAt (p : Program signature n g) (root : Wire n g) (b : Bool) :=
-  bif b then PureH0Bad p root else PureH1Bad p root
-
 private noncomputable def badPathStarts (p : Program signature n g) (root : Wire n g) (b : Bool) :=
   CutGate p root \ (bif b then S0 p root else S1 p root)
-
-private theorem mem_badTopsAt {p : Program signature n g} {root : Wire n g} {b : Bool}
-    {t : Fin g} (ht : t ∈ badTopsAt p root b) :
-    t ∈ topsAt p root b ∧ ReachesCut p root b (sideChild p t) := by
-  classical
-  cases b
-  · exact Finset.mem_filter.mp (show t ∈ PureH1Bad p root from ht)
-  · exact Finset.mem_filter.mp (show t ∈ PureH0Bad p root from ht)
 
 private theorem top_side_req {p : Program signature n g} {root : Wire n g} {b : Bool}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     {t : Fin g} (ht : t ∈ topsAt p root b) :
     (sideChild p t, !b) ∈ reqCorner p root (!b) t := by
-  cases b
-  · have hg := segTopAND_goodDual ht
-    have hnb :=
-      (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp hg.1).2)).1
-    exact dualAND_reqCorner_sideChild h0 h1 hnb hg.2.1
-  · have hg := segTopOR_goodDual ht
-    have hnb :=
-      (not_s0_s1_of_not_badFlip (not_badFlip_of_not_otherBad (goodDual_iff.mp hg.1).2)).1
-    exact dualOR_reqCorner_sideChild h0 h1 hnb hg.2.1
+  obtain ⟨hg, hop, _, _⟩ := mem_topsAt.mp ht
+  have hb : cornerValue p b root = true := by cases b <;> assumption
+  have hOpp : cornerValue p (!b) root = true := by cases b <;> assumption
+  have hOp : (p.lines t).op = (bif !b then .and else .or) := by cases b <;> exact hop
+  have hReq := dual_children_requests hOpp (by simpa only [Bool.not_not] using hb) hOp
+    (goodDual_needed hg)
+    (by simpa only [Bool.not_not] using goodDual_needed (b := b) hg)
+  exact hReq.2.2.2
 
 private theorem top_not_cut_needed {p : Program signature n g} {root : Wire n g} {b : Bool}
     {t : Fin g} (ht : t ∈ topsAt p root b) :
-    ¬ CutNode p root t ∧ NeedCorner p root b (.gate t, b) := by
-  cases b
-  · have hg := segTopAND_goodDual ht
-    exact ⟨hg.2.2.1, hg.2.1.2.1⟩
-  · have hg := segTopOR_goodDual ht
-    exact ⟨hg.2.2.1, hg.2.1.2.2⟩
+    ¬ CutNode p root t ∧ NeedCorner p root b (.gate t, b) :=
+  ⟨(mem_topsAt.mp ht).2.2.1, goodDual_needed (mem_topsAt.mp ht).1⟩
 
 private theorem cleanPath_start_mem {p : Program signature n g} {root : Wire n g} {b : Bool}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
@@ -916,64 +815,42 @@ private theorem card_badTopsAt_le (p : Program signature n g) (root : Wire n g) 
   have hEx : ∀ t ∈ badTopsAt p root b,
       ∃ m, m ∈ badPathStarts p root b ∧ ∃ d, CleanPath p root b m d (sideChild p t) := by
     intro t ht
-    obtain ⟨hTop, hReach⟩ := mem_badTopsAt ht
+    obtain ⟨hTop, hReach⟩ := Finset.mem_filter.mp ht
     obtain ⟨m, d, hd⟩ := reachesCut_to_cleanPath h0 h1 hReach
     exact ⟨m, cleanPath_start_mem h0 h1 hTop hd, d, hd⟩
   choose mOf hm using hEx
-  let mFun (t : Fin g) : Fin g := if ht : t ∈ badTopsAt p root b then mOf t ht else t
-  have hmFun {t} (ht : t ∈ badTopsAt p root b) : mFun t = mOf t ht := by
-    simp only [mFun]
-    split_ifs
-    rfl
-  refine Finset.card_le_card_of_injOn mFun (fun t ht => by rw [hmFun ht]; exact (hm t ht).1) ?_
-  intro t1 ht1 t2 ht2 he
-  rw [hmFun ht1, hmFun ht2] at he
+  refine Finset.card_le_card_of_injective
+    (f := fun t => ⟨mOf t t.property, (hm t t.property).1⟩) ?_
+  intro ⟨t1, ht1⟩ ⟨t2, ht2⟩ he
+  apply Subtype.ext
+  have he' : mOf t1 ht1 = mOf t2 ht2 := congrArg Subtype.val he
   obtain ⟨d1, hp1⟩ := (hm t1 ht1).2
   obtain ⟨d2, hp2⟩ := (hm t2 ht2).2
-  rw [← he] at hp2
-  have hTop1 := (mem_badTopsAt ht1).1
-  have hTop2 := (mem_badTopsAt ht2).1
+  rw [← he'] at hp2
+  have hTop1 := (Finset.mem_filter.mp ht1).1
+  have hTop2 := (Finset.mem_filter.mp ht2).1
   rcases le_total d1 d2 with hle | hle
   · exact cleanPath_top_unique_of_le h0 h1 hTop1 hTop2 hp1 hp2 hle
   · exact (cleanPath_top_unique_of_le h0 h1 hTop2 hTop1 hp2 hp1 hle).symm
 
 open scoped Classical in
-private theorem card_pureH0Bad_le_sdiff_S0 (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (PureH0Bad p root).card ≤ (CutGate p root \ S0 p root).card :=
-  card_badTopsAt_le p root true h0 h1
-
-open scoped Classical in
-private theorem card_pureH1Bad_le_sdiff_S1 (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (PureH1Bad p root).card ≤ (CutGate p root \ S1 p root).card :=
-  card_badTopsAt_le p root false h0 h1
-
-open scoped Classical in
 /-- The discarded tops at both corners share a single cut-gate budget. -/
-theorem card_pureH0Bad_add_pureH1Bad_le_tight (p : Program signature n g) (root : Wire n g)
+theorem card_badTopsAt_add_le_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (PureH0Bad p root).card + (PureH1Bad p root).card ≤
+    (badTopsAt p root true).card + (badTopsAt p root false).card ≤
       10 * (badGates p root).card + 11 * shared p root := by
   classical
-  have hSub0 : CutGate p root \ S0 p root ⊆
-      (otherBad p root \ S0 p root) ∪ Finset.univ.filter (HasRepeat p root) := by
+  have hSub (S : Finset (Fin g)) : CutGate p root \ S ⊆
+      (otherBad p root \ S) ∪ Finset.univ.filter (HasRepeat p root) := by
     intro k hk
-    obtain ⟨hkC, hns0⟩ := Finset.mem_sdiff.mp hk
+    obtain ⟨hkC, hkS⟩ := Finset.mem_sdiff.mp hk
     rcases Finset.mem_union.mp hkC with hOB | hR
-    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hOB, hns0⟩)
+    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hOB, hkS⟩)
     · exact Finset.mem_union_right _ hR
-  have hSub1 : CutGate p root \ S1 p root ⊆
-      (otherBad p root \ S1 p root) ∪ Finset.univ.filter (HasRepeat p root) := by
-    intro k hk
-    obtain ⟨hkC, hns1⟩ := Finset.mem_sdiff.mp hk
-    rcases Finset.mem_union.mp hkC with hOB | hR
-    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hOB, hns1⟩)
-    · exact Finset.mem_union_right _ hR
-  have hP0 := (card_pureH0Bad_le_sdiff_S0 p root h0 h1).trans
-    ((Finset.card_le_card hSub0).trans (Finset.card_union_le ..))
-  have hP1 := (card_pureH1Bad_le_sdiff_S1 p root h0 h1).trans
-    ((Finset.card_le_card hSub1).trans (Finset.card_union_le ..))
+  have hP0 := (card_badTopsAt_le p root true h0 h1).trans
+    ((Finset.card_le_card (hSub (S0 p root))).trans (Finset.card_union_le ..))
+  have hP1 := (card_badTopsAt_le p root false h0 h1).trans
+    ((Finset.card_le_card (hSub (S1 p root))).trans (Finset.card_union_le ..))
   have hOB := card_otherBad_sdiff_S0_add_S1_le_tight p root h0 h1
   have hHR := card_hasRepeat_le p root
   omega
@@ -988,7 +865,7 @@ private theorem top_side_not_reaches_cut {p : Program signature n g} {root : Wir
   intro hReach
   obtain ⟨hTop, hNot⟩ := Finset.mem_sdiff.mp hk
   apply hNot
-  cases b <;> exact Finset.mem_filter.mpr ⟨hTop, hReach⟩
+  exact Finset.mem_filter.mpr ⟨hTop, hReach⟩
 
 /-- Outside the original corner demand, the bypass trace cannot reach a cut gate. -/
 theorem altNeed_disjoint_cut {p : Program signature n g} {root : Wire n g} {b : Bool}
@@ -1020,21 +897,10 @@ private theorem belowChain_parent {p : Program signature n g} {root : Wire n g}
   cases hw with
   | @direct t ht =>
     have hTop := (Finset.mem_sdiff.mp ht).1
-    have hg : t ∈ goodDual p root := by
-      cases b
-      · exact (segTopAND_goodDual hTop).1
-      · exact (segTopOR_goodDual hTop).1
+    have hg := (mem_topsAt.mp hTop).1
     exact ⟨t, hg, (top_not_cut_needed hTop).1, rfl, Or.inl ht⟩
   | @step k hkPrev hkGood hkCut =>
     exact ⟨k, hkGood, hkCut, rfl, Or.inr hkPrev⟩
-
-private theorem goodDual_needed {p : Program signature n g} {root : Wire n g} {b : Bool}
-    {k : Fin g} (hk : k ∈ goodDual p root) : NeedCorner p root b (.gate k, b) := by
-  rcases (goodDual_iff.mp hk).1 with h | h <;> cases b
-  · exact h.2.1
-  · exact h.2.2
-  · exact h.2.1
-  · exact h.2.2
 
 /-- The bypass avoids the interiors of the retained dual segments. -/
 theorem altNeed_avoids_chain {p : Program signature n g} {root : Wire n g} {b : Bool}
@@ -1095,7 +961,7 @@ theorem altNeed_avoids_chain {p : Program signature n g} {root : Wire n g} {b : 
       exact hkN (by simpa only [← needCorner_eq_cornerValue hb hkNeeded] using hkNeeded)
 
 /-- Multi-step clean `dualChild` chain inside `goodDual \ CutNode` ending at `z`. -/
-inductive DualSteps (p : Program signature n g) (root : Wire n g) :
+private inductive DualSteps (p : Program signature n g) (root : Wire n g) :
     ℕ → Fin g → Wire n g → Prop where
   | zero {k : Fin g} {z : Wire n g} (hkG : k ∈ goodDual p root) (hkC : ¬ CutNode p root k)
       (hChild : dualChild p k = z) : DualSteps p root 0 k z
@@ -1279,10 +1145,7 @@ theorem card_segment_hits {f : BooleanFunction n} {B : ℕ}
       ((∃ i, z = .input i) ∨ ∃ c0, CutNode p root c0 ∧ z = .gate c0) := by
     intro t ht
     have hTop := (Finset.mem_sdiff.mp (Finset.mem_filter.mp ht).1).1
-    have hg : t ∈ goodDual p root := by
-      cases b
-      · exact (segTopAND_goodDual hTop).1
-      · exact (segTopOR_goodDual hTop).1
+    have hg := (mem_topsAt.mp hTop).1
     exact exists_dualSteps_leaf h0 h1 t.val t le_rfl hg (top_not_cut_needed hTop).1
   choose dOf zOf hDZ using fun t (ht : t ∈ sHit) => hEx t ht
   let cutSet := dualCutNodes p root
@@ -1325,10 +1188,8 @@ theorem card_segment_hits {f : BooleanFunction n} {B : ℕ}
     (Finset.card_union_le ..).trans (add_le_add Finset.card_image_le Finset.card_image_le)
   have hDropLe : dropped.card ≤ B :=
     card_altNeed_compl_le_of_sparse c hc hSparse hf0 hf1 S b (fun _ ht => by
-      have h := Finset.mem_sdiff.mp ht
-      cases b
-      · exact ⟨(segTopAND_goodDual h.1).1, (segTopAND_goodDual h.1).2.1.1⟩
-      · exact ⟨(segTopOR_goodDual h.1).1, (segTopOR_goodDual h.1).2.1.1⟩)
+      obtain ⟨hg, hop, _, _⟩ := mem_topsAt.mp (Finset.mem_sdiff.mp ht).1
+      exact ⟨hg, hop⟩)
   dsimp only [sHit, cutSet, dropped, p, root] at hCardLe hTargLe hDropLe ⊢
   omega
 
