@@ -422,9 +422,9 @@ theorem two_pi_bound {f : ℝ} (hf : 4530000 ≤ f) :
   exact pow_le_pow_left₀ (by norm_num) h1 2
 
 /-- **The stop band relative to DC of the hand-derived model on the capacitor face of the BOM
-box** (`50 Ω` generator, the model `tidaH`, resistors at the fast vertex): for every capacitor vector in the box and every
-`f ≥ 4.53 MHz`, the denominator vanishes neither at `0` nor at `2π f i`, and
-`5556 ‖H (2π f i)‖² < ‖H 0‖²`. -/
+box** (`50 Ω` generator, the model `tidaH`, resistors at the fast vertex): for every capacitor
+vector in the box and every `f ≥ 4.53 MHz`, the denominator vanishes neither at `0` nor at
+`2π f i`, and `5556 ‖H (2π f i)‖² < ‖H 0‖²`. -/
 theorem tida_face {q : ℕ → ℝ} (hq : InCapBox q) {f : ℝ} (hf : 4530000 ≤ f) :
     tidaD.eval (tidaVal q) 0 ≠ 0 ∧
       tidaD.eval (tidaVal q) (((2 * Real.pi * f : ℝ) : ℂ) * I / 10 ^ 7) ≠ 0 ∧

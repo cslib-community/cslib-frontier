@@ -30,6 +30,8 @@ bound is `Ch = -λ C₀ = -1` and its a-priori bound is `M = (κ + λ) C₀ = 2`
   coordinate `0` with shift `0`, and a coordinate beyond `at0`/`at1` has both endpoints `0`.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.BoxGainCertificate
 
 open Polynomial Complex Cslib.LinearAlgebra.BoxGain
