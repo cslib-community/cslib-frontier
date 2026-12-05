@@ -5548,6 +5548,7 @@ public import CslibFrontier.Probability.MarkovChain.LampCode
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPositivity
 public import CslibFrontier.Computability.Complexity.Problems.Graph
+public import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Foundations.Algebra.BigOperators.WriteSteps
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
@@ -9900,6 +9901,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import CslibFrontier.Logics.SecondOrder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.IdealStar
+public import CslibFrontier.Crypto.Computational.DamgardJurik.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Projection
