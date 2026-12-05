@@ -1386,10 +1386,11 @@ private theorem eval_run_map_state {ιE : Type} {E : ιE → Type}
     (hstep : ∀ q s, (M₁.handle q).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s)
     (program : ProbOracleComp E α) :
     (M₁.run program).eval = (M₂.run program).eval := by
-  simp only [Machine.run, Machine.link, ← hinit, ProbOracleComp.sample_map, bind_map_left,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
+  rw [Machine.eval_run_eq_bind_closeEval M₁, Machine.eval_run_eq_bind_closeEval M₂, ← hinit,
+    ProbComp.eval_map, PMF.bind_map]
   congr 1 with s : 1
-  rw [Machine.runFrom_map_state M₁ M₂ f hstep program s, Functor.map_map]
+  dsimp only [Function.comp_apply]
+  rw [Machine.runFrom_map_state M₁ M₂ f hstep program s, Machine.closeEval_map, PMF.map_comp]
   rfl
 
 private theorem localCoinProto_handle_eq_indepCoin (κ : ℕ) (C : Finset (Fin 1))
@@ -1508,32 +1509,35 @@ private theorem eval_gExec_indepCoin_any
     erw [hq2, pure_bind, Machine.runFrom_pure]
     simp only [Option.some.injEq]
     rfl
-  rw [GlobalExec, Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    ProbComp.eval_bind]
+  rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, uniformCoinBool, PMF.map, Function.comp_def]
+    PMF.pure_bind, uniformCoinBool, PMF.bind_map, Function.comp_def]
   congr 1; funext rG
-  congr 1; funext rP
-  have hstep : ∀ (sS : (S κ ∅).State),
-      (Machine.closeProgram (Prod.fst <$> (gExecMachine coinSetup
-        (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
-        ((sS, decide (rP.val = 1)), decide (rG.val = 1)))).eval =
-      PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
-    erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), map_pure,
-      Machine.closeProgram_pure, ProbComp.eval_pure]
-  have hcongr : ((S κ ∅).init.eval.bind fun sS =>
-      (Machine.closeProgram (Prod.fst <$> (gExecMachine coinSetup
-        (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
-        ((sS, decide (rP.val = 1)), decide (rG.val = 1)))).eval) =
-      ((S κ ∅).init.eval.bind fun _ =>
-        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1)))) := by
-    congr 1; funext sS
-    exact hstep sS
+  have hrP :
+      ((ProbComp.unifFin 1).eval.bind fun rP =>
+        (S κ ∅).init.eval.bind fun sS =>
+          PMF.map Prod.fst (Machine.closeEval ((gExecMachine coinSetup
+            (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
+            ((sS, decide (rP.val = 1)), decide (rG.val = 1))))) =
+      (ProbComp.unifFin 1).eval.bind fun rP =>
+        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := by
+    congr 1; funext rP
+    have hstep : ∀ (sS : (S κ ∅).State),
+        PMF.map Prod.fst (Machine.closeEval ((gExecMachine coinSetup
+          (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
+          ((sS, decide (rP.val = 1)), decide (rG.val = 1)))) =
+        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
+      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), Machine.closeEval_pure,
+        PMF.pure_map]
+    simp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
+      IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hstep ⊢
+    simp only [hstep, PMF.bind_const]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
-    IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hcongr
-  rw [hcongr, PMF.bind_const]
+    IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hrP ⊢
+  rw [hrP]
+  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
 
 /-- In the global-setup model with shared `coinSetup`, every simulator `S` fails to make
 `indepCoinFunc` indistinguishable from `coinReaderProto`: `coinDistinguisherEnv` achieves
