@@ -53,8 +53,10 @@ Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, 
 * `Adler.ratio_eq` (stated for `|Δω| ≤ K`; the boundary case, where the ratio is constant, is
   an extension): along a solution that does not start at an unstable equilibrium,
   `sin ((φ - a) / 2) / sin ((φ - (π - a)) / 2)` decays exactly like `exp (-√(K² - Δω²) t)`.
-  For `0 < |Δω| < K` this reformulates Adler's closed form (Eq. (20a), p. 356, a half-angle
-  tangent through `tanh`, or `coth` by its footnote 13) without poles. Eq. (20a) divides by
+  For `0 < Δω < K` this reformulates Adler's closed form (Eq. (20a), p. 356, a half-angle
+  tangent through `tanh`, or `coth` by its footnote 13) without poles, for both transient
+  branches; for `-K < Δω < 0` it does so through the reflection `φ ↦ -φ`, `Δω ↦ -Δω`, which
+  reverses the footnote's inequality between `sin φ 0` and `Δω / K`. Eq. (20a) divides by
   `K_A` and excludes `Δω = 0`; there the ratio is `-tan (φ / 2)` and the identity is the exact
   solution `tan (φ t / 2) = tan (φ 0 / 2) exp (-K t)` of Eq. (14a), p. 355, whose
   linearization has the solution (14c).

@@ -87,11 +87,19 @@ register_result "adler-pull-in-closed-form" where
     |Δω| ≤ K). From it: each a + 2πk is locally exponentially stable at the rate λ \
     (IsExponentiallyStableAt, with an explicit constant), and every such solution converges \
     to some a + 2πk with |φ t - (a + 2πk)| ≤ C exp (-λ t) for t ≥ 0. Correspondence with the \
-    source: for 0 < |Δω| < K, Adler.ratio_eq is a reformulation of Eq. 20a, which gives \
+    source, for 0 < Δω < K (0 < K_A < 1): Eq. 20a gives \
     tan (α / 2) = 1 / K_A - (√(1 - K_A²) / K_A) tanh (λ (t - t₀) / 2) for sin α₁ > K_A, \
-    with coth for tanh otherwise (footnote 13); the ratio is written without poles, so one \
-    equation covers both branches, with the initial ratio in place of the constant t₀. Eq. 20a \
-    divides by K_A and does not cover Δω = 0. There a = 0, the ratio is -tan (φ t / 2) away \
+    and the same with coth for tanh for sin α₁ < K_A (footnote 13). Adler.ratio_eq is a \
+    reformulation of both transient branches: the ratio is written without poles, so one \
+    equation covers both, with the initial ratio in place of the constant t₀. The starts with \
+    sin α₁ = K_A are the equilibria a + 2πk and π - a + 2πk, where φ is constant and neither \
+    branch applies; Adler.ratio_eq excludes the unstable ones, and at a + 2πk the ratio stays \
+    0. The inequality is not sign-free: for -K < Δω < 0 it reverses (at K_A = -1/2 and \
+    α₁ = 0, sin α₁ > K_A, yet the solution follows the coth branch, decreasing from 0). For \
+    -K < Δω < 0 the correspondence goes through the reflection φ ↦ -φ, Δω ↦ -Δω, which maps \
+    solutions to solutions and K_A to -K_A, and gives the same formula with tanh for \
+    sin α₁ < K_A and coth for sin α₁ > K_A. Eq. 20a divides by K_A and does not cover \
+    Δω = 0. There a = 0, the ratio is -tan (φ t / 2) away \
     from its poles, and Adler.ratio_eq says tan (φ t / 2) = tan (φ 0 / 2) exp (-K t), the \
     exact solution of Eq. 14a, whose linearization 14b has the solution 14c, \
     α = α₁ exp (-B t). Extensions not in the source: the boundary identity at |Δω| = K, \
