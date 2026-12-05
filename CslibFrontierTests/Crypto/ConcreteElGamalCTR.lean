@@ -13,25 +13,32 @@ import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 /-!
 # Concrete security and non-vacuity tests for ElGamal and CTR mode
 
-Exercises the concrete bounds and concrete-to-asymptotic recovery theorems in
+Exercises the explicit TM step-simulation bounds, unconditional reducer-advantage inequalities, and
+caller-parameterized concrete reduction transfers in
 `CslibFrontier/Crypto/Computational/ElGamal/Concrete.lean` and
-`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Concrete.lean`, together with negative
-non-vacuity witnesses for `PrimeOrderGroupFamily.DDHWithin` and `PRFWithin`.
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Concrete.lean`, together with non-vacuity
+witnesses for `PrimeOrderGroupFamily.DDHWithin` and `PRFWithin` against explicit uniform
+distinguishers.
 
 ## Main results
 
-* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.not_ddhWithin_const`: negative non-vacuity witness
-  for `PrimeOrderGroupFamily.DDHWithin`.
-* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.not_prfWithin_zeroFamily`: negative non-vacuity
-  witness for `PRFWithin`.
-* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_scalar_bound_128`,
-  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_concrete_to_indcpa`: concrete `(t, ε)`
-  instantiation and concrete-to-asymptotic `INDCPA` recovery for ElGamal.
+* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.not_ddhWithin_const`: non-vacuity witness showing
+  `PrimeOrderGroupFamily.DDHWithin` fails for a constant group setup under any resource class
+  admitting the uniform PPT distinguisher `PrimeOrderGroupFixture.identityTest`.
+* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.not_prfWithin_zeroFamily`: non-vacuity witness
+  showing `PRFWithin` fails for `allFalseFamily` under any resource class admitting the explicit
+  `1`-query uniform distinguisher `firstBitFalseOracle`.
+* `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_scalar_step_128`,
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_bit_advantage_128`,
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_constFalse_bit_128`,
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.elGamal_caller_within_zero_bound`: concrete
+  ElGamal step-budget, constant-adversary, and advantage bounds.
 * `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrBlock_randomFunction_128`,
   `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_withinTimeAndQueries_128`,
-  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_concrete_to_indcpa`: concrete `(K, ε)` and
-  `(t, q, ε)` instantiations plus concrete-to-asymptotic `SymmetricINDCPAOn` recovery for CTR
-  mode.
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_firstBitFalse_128`,
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_zero_queries`,
+  `CslibFrontierTests.Crypto.ConcreteElGamalCTR.ctrWord_caller_within_128`: concrete `(K, ε)`,
+  `(t, q)`, uniform-adversary, and caller-parameterized `(q, L)` CTR mode bounds.
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteElGamalCTR
@@ -42,20 +49,44 @@ open scoped NNReal
 
 /-! ### Section 1: Non-Vacuity Negative Witnesses -/
 
-/-- Negative non-vacuity witness for `PrimeOrderGroupFamily.DDHWithin`: no concrete
-`WithinDDHTime` bound whose polynomial schedules have negligible advantage can hold for a
-deterministic constant group setup `fun _ => PMF.pure d`. -/
+/-- Negative non-vacuity witness for `PrimeOrderGroupFamily.DDHWithin`: no concrete `DDHWithin`
+bound over a deterministic constant group setup `fun _ => PMF.pure d` can hold for any resource
+predicate `Within` and schedule `r` admitting the uniform PPT distinguisher
+`PrimeOrderGroupFixture.identityTest F` with negligible error `ε n (r n)`. -/
 theorem not_ddhWithin_const {F : PrimeOrderGroupFamily} (d : F.Desc)
-    {ε : ℕ → (ℕ → ℕ) → NNReal}
-    (hneg : ∀ T, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    ¬ F.DDHWithin (fun _ => PMF.pure d) F.WithinDDHTime ε :=
-  fun h => CslibFrontierTests.Crypto.PrimeOrderGroupFixture.not_ddh_const F d (h.ddh hneg)
+    {Resource : Type*} {Within : ℕ → Resource → F.DDHDistinguisher → Prop}
+    {ε : ℕ → Resource → NNReal} (r : ℕ → Resource)
+    (hadmit : ∀ n, Within n (r n) (PrimeOrderGroupFixture.identityTest F))
+    (hneg : Negligible fun n => ε n (r n)) :
+    ¬ F.DDHWithin (fun _ => PMF.pure d) Within ε := by
+  intro hDDH
+  refine not_negligible_const (c := (F.order d : NNReal)⁻¹ - (F.order d : NNReal)⁻¹ ^ 2) ?_
+    (negligible_of_le hneg fun n => ?_)
+  · intro heq
+    have hq1 : (1 : ℝ) < F.order d := by exact_mod_cast (F.prime_order d).one_lt
+    have hinv_pos : (0 : ℝ) < ((F.order d : ℝ))⁻¹ := inv_pos.mpr (by linarith)
+    have hinv_lt : ((F.order d : ℝ))⁻¹ < 1 := inv_lt_one_of_one_lt₀ hq1
+    have hlt : ((F.order d : ℝ))⁻¹ ^ 2 < ((F.order d : ℝ))⁻¹ := by nlinarith
+    have hle : ((F.order d : NNReal))⁻¹ ^ 2 ≤ ((F.order d : NNReal))⁻¹ := by
+      exact_mod_cast hlt.le
+    have hr : ((F.order d : ℝ))⁻¹ - ((F.order d : ℝ))⁻¹ ^ 2 = 0 := by
+      have hc := congrArg (fun x : NNReal => (x : ℝ)) heq
+      rw [NNReal.coe_sub hle, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast,
+        NNReal.coe_zero] at hc
+      exact hc
+    linarith
+  · have hadv := hDDH n (r n) (PrimeOrderGroupFixture.identityTest F) (hadmit n)
+    rw [Game.advantage, PrimeOrderGroupFixture.succProbability_ddhRealGame_identityTest,
+      PrimeOrderGroupFixture.succProbability_ddhRandomGame_identityTest, NNReal.nndist_eq] at hadv
+    exact le_trans (le_max_left _ _) hadv
 
-/-- Explicit `2⁻ⁿ` non-vacuity instantiation showing `DDHWithin` fails for a deterministic
-constant group setup. -/
-theorem not_ddhWithin_const_invTwoPow {F : PrimeOrderGroupFamily} (d : F.Desc) :
-    ¬ F.DDHWithin (fun _ => PMF.pure d) F.WithinDDHTime (fun n _ => (2 ^ n : NNReal)⁻¹) :=
-  not_ddhWithin_const d (fun _ _ => negligible_inv_two_pow)
+/-- Explicit `2⁻ⁿ` non-vacuity instantiation showing `DDHWithin` fails for a deterministic constant
+group setup against any resource schedule admitting `PrimeOrderGroupFixture.identityTest`. -/
+theorem not_ddhWithin_const_invTwoPow {F : PrimeOrderGroupFamily} (d : F.Desc)
+    {Resource : Type*} {Within : ℕ → Resource → F.DDHDistinguisher → Prop} (r : ℕ → Resource)
+    (hadmit : ∀ n, Within n (r n) (PrimeOrderGroupFixture.identityTest F)) :
+    ¬ F.DDHWithin (fun _ => PMF.pure d) Within (fun n _ => (2 ^ n : NNReal)⁻¹) :=
+  not_ddhWithin_const d r hadmit negligible_inv_two_pow
 
 private def allFalseFamily : List Bool → List Bool → List Bool :=
   fun _ query => List.replicate query.length false
@@ -172,27 +203,24 @@ private theorem advantage_firstBitFalseOracle (n : ℕ) :
   rw [NNReal.coe_sub (by norm_num)]
   norm_num
 
-/-- Negative non-vacuity witness for `PRFWithin`: no concrete `(Game.WithinTimeAndQueries, ε)`
-PRF bound whose polynomial `(T, Q)` schedules vanish asymptotically holds for `allFalseFamily`. -/
-theorem not_prfWithin_zeroFamily {ε : ℕ → ℕ × ℕ → NNReal}
-    (hneg : ∀ T Q, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n)) :
-    ¬ PRFWithin id id allFalseFamily (Game.WithinTimeAndQueries Encoding.encBool) ε := by
+/-- Negative non-vacuity witness for `PRFWithin`: no concrete `(Within, ε)` PRF bound for
+`allFalseFamily` can hold against any resource predicate `Within` and schedule `r` admitting the
+explicit `1`-query uniform `IsOraclePPT` distinguisher `firstBitFalseOracle` (certified by
+`firstBitFalseOracle_isOraclePPT`) with negligible error `ε n (r n)`. -/
+theorem not_prfWithin_zeroFamily {Resource : Type*}
+    {Within : ℕ → Resource → OracleDistinguisher → Prop} {ε : ℕ → Resource → NNReal}
+    (r : ℕ → Resource) (hadmit : ∀ n, Within n (r n) firstBitFalseOracle)
+    (hneg : Negligible fun n => ε n (r n)) :
+    ¬ PRFWithin id id allFalseFamily Within ε := by
   intro hprf
-  have hsec :
-      Game.Indistinguishable
-        (fun adversary n => (prfRealGame id allFalseFamily adversary n).eval)
-        (fun adversary n => (prfIdealGame id id adversary n).eval)
-        (IsOraclePPT Encoding.encBool) :=
-    (hprf.pseudorandomFunction_of_timeAndQueryBounded hneg).secure
-  have hadv : Negligible fun n =>
+  have hle : Negligible fun n =>
       Game.advantage
         (prfRealGame id allFalseFamily firstBitFalseOracle n).eval
         (prfIdealGame id id firstBitFalseOracle n).eval :=
-    hsec firstBitFalseOracle firstBitFalseOracle_isOraclePPT
-  obtain ⟨N, hN⟩ := (Metric.tendsto_atTop.mp (hadv 0)) (1 / 4) (by norm_num)
+    negligible_of_le hneg fun n => hprf.secure n (r n) firstBitFalseOracle (hadmit n)
+  obtain ⟨N, hN⟩ := (Metric.tendsto_atTop.mp (hle 0)) (1 / 4) (by norm_num)
   have hbig := hN (N + 1) (Nat.le_succ N)
-  have hle :
+  have hsmall :
       (Game.advantage
           (prfRealGame id allFalseFamily firstBitFalseOracle (N + 1)).eval
           (prfIdealGame id id firstBitFalseOracle (N + 1)).eval : ℝ) < 1 / 4 := by
@@ -206,99 +234,150 @@ theorem not_prfWithin_zeroFamily {ε : ℕ → ℕ × ℕ → NNReal}
     exact_mod_cast advantage_firstBitFalseOracle N
   linarith
 
-/-- Explicit `2⁻ⁿ` non-vacuity instantiation showing `PRFWithin` over
-`Game.WithinTimeAndQueries Encoding.encBool` fails for `allFalseFamily`. -/
-theorem not_prfWithin_zeroFamily_invTwoPow :
-    ¬ PRFWithin id id allFalseFamily (Game.WithinTimeAndQueries Encoding.encBool)
-      (fun n _ => (2 ^ n : NNReal)⁻¹) :=
-  not_prfWithin_zeroFamily (fun _ _ _ _ => negligible_inv_two_pow)
+/-- Explicit `2⁻ⁿ` non-vacuity instantiation showing `PRFWithin` fails for `allFalseFamily`
+against any resource schedule admitting `firstBitFalseOracle`. -/
+theorem not_prfWithin_zeroFamily_invTwoPow {Resource : Type*}
+    {Within : ℕ → Resource → OracleDistinguisher → Prop} (r : ℕ → Resource)
+    (hadmit : ∀ n, Within n (r n) firstBitFalseOracle) :
+    ¬ PRFWithin id id allFalseFamily Within (fun n _ => (2 ^ n : NNReal)⁻¹) :=
+  not_prfWithin_zeroFamily r hadmit negligible_inv_two_pow
 
-/-! ### Section 2: Concrete ElGamal `(t, ε)` Instantiations and Asymptotic Recovery -/
+/-! ### Section 2: Concrete ElGamal Step-Budget and Advantage Bounds -/
 
-/-- Instantiates `DDHWithin.indcpaWithin_upTo_elGamalEncryptProb` with a concrete scalar
-adversary DDH bound `ε n t := t^2 / 2^n` and evaluates the concrete ciphertext-length bound at
-`(n = 128, t = 64)` and at zero time `t = 0`. -/
-theorem elGamal_scalar_bound_128 {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
-    (maxLen : ℕ → ℕ)
-    (hddh : F.DDHWithin (fun n => PMF.pure (d n)) (F.WithinDDHTimeUpTo maxLen)
-      (fun n t => (t : NNReal) ^ 2 / 2 ^ n))
+/-- Instantiates `withinDDHTimeUpTo_elGamalMsgToDDHDistinguisher` at `n = 128`, `t = 64`:
+instantiated premises are `(n = 128, t = 64)`, the concrete `elGamalDDHScalarBound` /
+`elGamalGuessLenBound` overhead maps, and `WithinElGamalTimeUpTo` -> `WithinDDHTimeUpTo` simulation;
+assumed premises are `hvalid`, `henc`, `maxLen`, and the target adversary's scalar step budget. -/
+theorem elGamal_scalar_step_128 {F : PrimeOrderGroupFamily} (maxLen : ℕ → ℕ)
     {Msg : Type} {encMsg : Msg ↪ List Bool} {valid : ℕ → List Bool → Msg → Msg → Bool}
     (hvalid : ComputableInPolyTime
       (fun x => match x with | (n, pk, m₀, m₁) => valid n pk m₀ m₁)
       (Encryption.encChallengePairInput encMsg) Encoding.encBool)
     {encodeMsg : F.Desc → Msg → List Bool}
-    (hadmit : F.AdmitsGroupElements encodeMsg valid)
     (henc : ComputableInPolyTime (fun p => encodeMsg p.1 p.2)
       (Encoding.encProd F.encDesc encMsg) Encoding.encBits) :
     ∃ c d_exp, 1 ≤ c ∧ 1 ≤ d_exp ∧
-      ∀ adversary,
+      ∀ (adversary : Encryption.AdversaryOf Msg) (bit : Bool),
         Encryption.WithinElGamalTimeUpTo encMsg maxLen
           (PrimeOrderGroupFamily.elGamalGuessLenBound c d_exp maxLen) 128 64 adversary →
-        Game.advantage
-          (Encryption.gameOn valid (F.elGamalKeyGenProb d)
-            (F.elGamalEncryptProb encodeMsg d) adversary false 128).eval
-          (Encryption.gameOn valid (F.elGamalKeyGenProb d)
-            (F.elGamalEncryptProb encodeMsg d) adversary true 128).eval ≤
-          2 * ((PrimeOrderGroupFamily.elGamalDDHScalarBound c d_exp (maxLen 128) 64 : NNReal) ^ 2 /
-            2 ^ 128) + 4 / 2 ^ 128 := by
-  obtain ⟨c, d_exp, hc, hd, hgame⟩ :=
-    hddh.indcpaWithin_upTo_elGamalEncryptProb hvalid hadmit henc
-  exact ⟨c, d_exp, hc, hd, fun adversary hadv => hgame 128 64 adversary hadv⟩
+        F.WithinDDHTimeUpTo maxLen 128
+          (PrimeOrderGroupFamily.elGamalDDHScalarBound c d_exp (maxLen 128) 64)
+          (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) := by
+  obtain ⟨c, d_exp, hc, hd, hsim⟩ :=
+    F.withinDDHTimeUpTo_elGamalMsgToDDHDistinguisher hvalid henc maxLen
+  exact ⟨c, d_exp, hc, hd, fun adversary bit hA => hsim 128 64 adversary bit hA⟩
 
-/-- Concrete boundary check: at `t = 0` and security parameter `n`, the scalar ElGamal bound
-simplifies to `2 * ε n (elGamalDDHScalarBound c d_exp (maxLen n) 0) + 4 / 2 ^ n`. -/
-theorem elGamal_scalar_zero_time_bound {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
-    (maxLen : ℕ → ℕ)
-    (hddh : F.DDHWithin (fun n => PMF.pure (d n)) (F.WithinDDHTimeUpTo maxLen)
-      (fun n _ => (2 ^ n : NNReal)⁻¹))
-    {Msg : Type} {encMsg : Msg ↪ List Bool} {valid : ℕ → List Bool → Msg → Msg → Bool}
-    (hvalid : ComputableInPolyTime
-      (fun x => match x with | (n, pk, m₀, m₁) => valid n pk m₀ m₁)
-      (Encryption.encChallengePairInput encMsg) Encoding.encBool)
-    {encodeMsg : F.Desc → Msg → List Bool}
+/-- Instantiates `advantage_elGamalEncryptProb_le_ideal` for bit ElGamal (`F.encodeBit`) at
+`n = 128`: instantiated premises are `Msg := Bool`, `valid := fun _ _ _ _ => true`,
+`encodeMsg := F.encodeBit` (discharged via `F.admitsGroupElements_encodeBit`), `n = 128`, and the
+`4 / 2 ^ 128` modular-sampling error; assumed parameters are `(F, d, adversary)` with no unproved
+hardness premise. -/
+theorem elGamal_bit_advantage_128 {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    (adversary : Encryption.Adversary) :
+    Game.advantage
+      (Encryption.game (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        adversary false 128).eval
+      (Encryption.game (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        adversary true 128).eval ≤
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit adversary false) 128)
+        (F.ddhRandomGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit adversary false) 128) +
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit adversary true) 128)
+        (F.ddhRandomGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit adversary true) 128) +
+      4 / 2 ^ 128 :=
+  F.advantage_elGamalEncryptProb_le_ideal (fun _ _ _ _ => true) F.encodeBit d adversary 128
+    F.admitsGroupElements_encodeBit
+
+private noncomputable def constFalseBitAdversary : Encryption.Adversary where
+  choose := fun _ _ => pure ((false, true), [])
+  guess := fun _ _ _ => pure false
+
+private theorem constFalseBitAdversary_withinElGamalTime :
+    ∃ T : (ℕ → ℕ) × (ℕ → ℕ),
+      PolynomiallyBounded T.1 ∧ PolynomiallyBounded T.2 ∧
+      Encryption.WithinElGamalTime Encoding.encBool 0 T constFalseBitAdversary := by
+  obtain ⟨k₁, S₁, hf₁, m₁, c₁, d₁, ho₁, hh₁⟩ := (ComputableInPolyTime.const
+    (encOut := Encryption.encChoiceOut Encoding.encBool)
+    (encIn := Encoding.encProd encUnary Encoding.encBits)
+    (((false, true), []) : Encryption.ChoiceOut Bool)).isPPTOn.exists_halting_machine
+  obtain ⟨k₂, S₂, hf₂, m₂, c₂, d₂, ho₂, hh₂⟩ := (ComputableInPolyTime.const
+    (encOut := Encoding.encBool) (encIn := Encryption.encGuessInput)
+    false).isPPTOn.exists_halting_machine
+  refine ⟨(fun m => c₁ * (m + 1) ^ d₁, fun m => c₂ * (m + 1) ^ d₂),
+    (PolynomiallyBounded.const c₁).mul ((PolynomiallyBounded.id.add (.const 1)).pow d₁),
+    (PolynomiallyBounded.const c₂).mul ((PolynomiallyBounded.id.add (.const 1)).pow d₂),
+    ⟨k₁, S₁, hf₁, m₁, fun a => ⟨ho₁ a, hh₁ _⟩⟩,
+    ⟨k₂, S₂, hf₂, m₂, fun a => ⟨ho₂ a, hh₂ _⟩⟩⟩
+
+/-- Instantiates `elGamal_bit_advantage_128` and `WithinElGamalTime` on the concrete uniform PPT
+adversary `constFalseBitAdversary` at `n = 128`: instantiated premises are
+`adversary := constFalseBitAdversary`, `WithinElGamalTime` polynomial schedules `(T.1, T.2)`,
+`n = 128`, and the `4 / 2 ^ 128` sampling loss; assumed parameters are `(F, d)`. -/
+theorem elGamal_constFalse_bit_128 {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc) :
+    (∃ T : (ℕ → ℕ) × (ℕ → ℕ), PolynomiallyBounded T.1 ∧ PolynomiallyBounded T.2 ∧
+      Encryption.WithinElGamalTime Encoding.encBool 0 T constFalseBitAdversary) ∧
+    Game.advantage
+      (Encryption.game (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        constFalseBitAdversary false 128).eval
+      (Encryption.game (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        constFalseBitAdversary true 128).eval ≤
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit
+            constFalseBitAdversary false) 128)
+        (F.ddhRandomGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit
+            constFalseBitAdversary false) 128) +
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit
+            constFalseBitAdversary true) 128)
+        (F.ddhRandomGame (fun n => PMF.pure (d n))
+          (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit
+            constFalseBitAdversary true) 128) +
+      4 / 2 ^ 128 :=
+  ⟨constFalseBitAdversary_withinElGamalTime, elGamal_bit_advantage_128 d constFalseBitAdversary⟩
+
+/-- Instantiates `DDHWithin.indcpaWithin_elGamalEncryptProb_of_reduction_le` with concrete DDH error
+`ε := fun n _ => (2 ^ n : NNReal)⁻¹`: instantiated premises are `ε` and the resulting `6 / 2 ^ n`
+IND-CPA bound (`2 * (2 ^ n)⁻¹ + 4 / 2 ^ n`); assumed premises are `hadmit`, the caller's coherent
+`DDHWithinPred` hardness assumption `hddh`, and reducer preservation `hwithin`. -/
+theorem elGamal_caller_within_zero_bound {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    {DDHResource ElGamalResource : Type*} {Msg : Type}
+    {DDHWithinPred : ℕ → DDHResource → F.DDHDistinguisher → Prop}
+    {ElGamalWithinPred : ℕ → ElGamalResource → Encryption.AdversaryOf Msg → Prop}
+    (mapRes : ℕ → ElGamalResource → DDHResource)
+    (hddh : F.DDHWithin (fun n => PMF.pure (d n)) DDHWithinPred (fun n _ => (2 ^ n : NNReal)⁻¹))
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
     (hadmit : F.AdmitsGroupElements encodeMsg valid)
-    (henc : ComputableInPolyTime (fun p => encodeMsg p.1 p.2)
-      (Encoding.encProd F.encDesc encMsg) Encoding.encBits) :
-    ∃ c d_exp, 1 ≤ c ∧ 1 ≤ d_exp ∧
-      ∀ n adversary,
-        Encryption.WithinElGamalTimeUpTo encMsg maxLen
-          (PrimeOrderGroupFamily.elGamalGuessLenBound c d_exp maxLen) n 0 adversary →
-        Game.advantage
-          (Encryption.gameOn valid (F.elGamalKeyGenProb d)
-            (F.elGamalEncryptProb encodeMsg d) adversary false n).eval
-          (Encryption.gameOn valid (F.elGamalKeyGenProb d)
-            (F.elGamalEncryptProb encodeMsg d) adversary true n).eval ≤
-          6 / 2 ^ n := by
-  obtain ⟨c, d_exp, hc, hd, hgame⟩ :=
-    hddh.indcpaWithin_upTo_elGamalEncryptProb hvalid hadmit henc
-  refine ⟨c, d_exp, hc, hd, fun n adversary hadv => ?_⟩
-  have h := hgame n 0 adversary hadv
-  have h6 : (2 * ((2 ^ n : NNReal)⁻¹) + 4 / 2 ^ n : NNReal) = 6 / 2 ^ n := by
-    rw [div_eq_mul_inv, div_eq_mul_inv]
-    ring
-  exact h.trans_eq h6
+    (hwithin : ∀ n r adversary (bit : Bool), ElGamalWithinPred n r adversary →
+      DDHWithinPred n (mapRes n r)
+        (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit)) :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        (Encryption.gameOn valid (F.elGamalKeyGenProb d)
+          (F.elGamalEncryptProb encodeMsg d) adversary false n).eval)
+      (fun adversary n =>
+        (Encryption.gameOn valid (F.elGamalKeyGenProb d)
+          (F.elGamalEncryptProb encodeMsg d) adversary true n).eval)
+      ElGamalWithinPred fun n _ => 6 / 2 ^ n := by
+  refine (hddh.indcpaWithin_elGamalEncryptProb_of_reduction_le mapRes hadmit hwithin).mono ?_
+  intro n _
+  rw [div_eq_mul_inv, div_eq_mul_inv]
+  ring_nf
+  rfl
 
-private theorem negligible_poly_sq_div_two_pow {T : ℕ → ℕ} (hT : PolynomiallyBounded T) :
-    Negligible fun n => (T n : NNReal) ^ 2 / 2 ^ n := by
-  have hsq : PolynomiallyBounded (fun n => T n * T n) := hT.mul hT
-  have hmul : Negligible fun n => ((T n * T n : ℕ) : NNReal) * (2 ^ n : NNReal)⁻¹ :=
-    negligible_inv_two_pow.polynomiallyBounded_mul hsq
-  simpa [sq, div_eq_mul_inv, Nat.cast_mul] using hmul
-
-/-- Concrete-to-asymptotic ElGamal test: a `WithinDDHTime` assumption with quadratic-over-`2ⁿ`
-advantage recovers `Encryption.INDCPA` for `elGamalEncryptProb F.encodeBit d`. -/
-theorem elGamal_concrete_to_indcpa {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
-    {len : ℕ → ℕ} (hlen : PolynomiallyBounded len)
-    (hddh : F.DDHWithin (fun n => PMF.pure (d n)) F.WithinDDHTime
-      (fun n T => (T (len n) : NNReal) ^ 2 / 2 ^ n)) :
-    Encryption.INDCPA (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d) := by
-  refine hddh.indcpa_elGamalBitEncryptProb fun T hT => ?_
-  exact negligible_poly_sq_div_two_pow (hT.comp hlen)
-
-/-! ### Section 3: Concrete CTR Mode `(K, ε)` and `(t, q, ε)` Instantiations -/
+/-! ### Section 3: Concrete CTR Mode `(K, ε)` and `(t, q)` Instantiations -/
 
 /-- Information-theoretic concrete birthday instantiation for block-mode CTR at `n = 128`,
-`ℓ = 16`, `K = 1024`. -/
+`ℓ = 16`, `K = 1024`: instantiated premises are `(ctrModCounter 128, n = 128, ℓ = 16, K = 1024)`,
+`16 ≤ 2 ^ 128`, and the birthday bound `2 * (1024 ^ 2 / 2 ^ 128)`; assumed premise is the block
+cost bound `hcost` on `adversary`. -/
 theorem ctrBlock_randomFunction_128 (adversary : BlockModeAdversary 128)
     (hcost : OracleComp.IsCostBounded (blockModeCost 16) adversary 1024) :
     (ctrCpaGame (@ctrModCounter 128) (fun f => f) 16 false adversary).advantage
@@ -308,8 +387,10 @@ theorem ctrBlock_randomFunction_128 (adversary : BlockModeAdversary 128)
     (by norm_num) 128 1024 adversary hcost
 
 /-- Instantiates word-level concrete `(t, q)` CTR security under
-`Game.WithinTimeAndQueries Encoding.encBool` at `n = 128`, `t = 1024`, `q = 16`, plus the zero-query
-boundary (`q = 0` gives zero birthday collision loss). -/
+`Game.WithinTimeAndQueries Encoding.encBool` at `n = 128`, `t = 1024`, `q = 16`: instantiated
+premises are `(n = 128, t = 1024, q = 16)`, query-length bound `≤ 1024` derived from `hwithin`, and
+the birthday term `2 * (16 * 1024) ^ 2 / 2 ^ 128`; assumed premises are PRF length preservation
+`hlen` and target budget `hwithin`. -/
 theorem ctrWord_withinTimeAndQueries_128 {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : OracleDistinguisher)
@@ -328,7 +409,9 @@ theorem ctrWord_withinTimeAndQueries_128 {family : List Bool → List Bool → L
       2 * ((16 : NNReal) * 1024) ^ 2 / 2 ^ 128 :=
   ctrWordCPAGame_advantage_le_of_withinTimeAndQueries hlen adversary hwithin
 
-/-- Zero-query boundary instantiation for `ctrWordCPAGame_advantage_le_of_withinTimeAndQueries`. -/
+/-- Zero-query boundary instantiation (`q = 0`) for
+`ctrWordCPAGame_advantage_le_of_withinTimeAndQueries`: instantiates `q = 0` to eliminate the
+birthday collision loss while assuming `hlen` and `hwithin` on `adversary`. -/
 theorem ctrWord_zero_queries {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : OracleDistinguisher) {n t : ℕ}
@@ -346,14 +429,62 @@ theorem ctrWord_zero_queries {family : List Bool → List Bool → List Bool}
         (prfIdealGame id id (ctrToPrfDistinguisher adversary true) n).eval := by
   simpa using ctrWordCPAGame_advantage_le_of_withinTimeAndQueries hlen adversary hwithin
 
-/-- Instantiates `PRFWithin.ctrWordCPAGame_advantage_le_of_isOraclePPT` and recovers asymptotic
-`SymmetricINDCPAOn` from a concrete `(t + q)^2 / 2^n` `PRFWithin` bound over
-`Game.WithinTimeAndQueries Encoding.encBool`. -/
-theorem ctrWord_concrete_to_indcpa {family : List Bool → List Bool → List Bool}
-    (hprf : PRFWithin id id family (Game.WithinTimeAndQueries Encoding.encBool)
-      (fun n r => ((r.1 + r.2 : ℕ) : NNReal) ^ 2 / 2 ^ n)) :
-    SymmetricINDCPAOn blockPairValid BitString.sampleList (ctrWordEncrypt family) := by
-  refine hprf.indcpa_ctrWordEncrypt_of_timeAndQueryBounded fun T Q hT hQ => ?_
-  exact negligible_poly_sq_div_two_pow (hT.add hQ)
+/-- Concrete adversary instantiation of `ctrWordCPAGame_advantage_le_of_withinTimeAndQueries`
+on the explicit uniform `IsOraclePPT` distinguisher `firstBitFalseOracle` at `n = 128`:
+instantiated premises are `adversary := firstBitFalseOracle`, its polynomial time/query bounds
+`Game.WithinTimeAndQueries Encoding.encBool 128 (T 128 0, Q 128 0) firstBitFalseOracle`, and the
+resulting birthday collision term; assumed premise is PRF length preservation `hlen`. -/
+theorem ctrWord_firstBitFalse_128 {family : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
+    ∃ t q : ℕ,
+      Game.WithinTimeAndQueries Encoding.encBool 128 (t, q) firstBitFalseOracle ∧
+      Game.advantage
+        (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
+            firstBitFalseOracle false 128).eval
+        (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
+            firstBitFalseOracle true 128).eval ≤
+        Game.advantage
+          (prfRealGame id family (ctrToPrfDistinguisher firstBitFalseOracle false) 128).eval
+          (prfIdealGame id id (ctrToPrfDistinguisher firstBitFalseOracle false) 128).eval +
+        Game.advantage
+          (prfRealGame id family (ctrToPrfDistinguisher firstBitFalseOracle true) 128).eval
+          (prfIdealGame id id (ctrToPrfDistinguisher firstBitFalseOracle true) 128).eval +
+        2 * ((q : NNReal) * t) ^ 2 / 2 ^ 128 := by
+  obtain ⟨T₀, Q₀, _, _, hcomp, hqueries⟩ :=
+    isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp
+      firstBitFalseOracle_isOraclePPT
+  have hw : Game.WithinTimeAndQueries Encoding.encBool 128 (T₀ 128 0, Q₀ 128 0)
+      firstBitFalseOracle :=
+    ⟨Game.withinOracleTime_iff.mpr ⟨T₀, le_rfl, hcomp⟩, hqueries 128 []⟩
+  exact ⟨T₀ 128 0, Q₀ 128 0, hw,
+    ctrWordCPAGame_advantage_le_of_withinTimeAndQueries hlen firstBitFalseOracle hw⟩
+
+/-- Instantiates `PRFWithin.ctrWordCPAGame_indistinguishableWithin_of_reduction_le` at `n = 128`,
+`q = 16`, `L = 1024` with PRF error `ε_prf := fun n _ => (2 ^ n : NNReal)⁻¹`: instantiated
+premises are the numerical parameters `(n = 128, q = 16, L = 1024)`, `ε_prf`, and the resulting
+advantage bound `2 * (2 ^ 128 : NNReal)⁻¹ + 2 * ((16 : NNReal) * 1024) ^ 2 / 2 ^ 128`; assumed
+premises are the caller's coherent `PRFWithin` instance `hprf`, adversary query/length bounds
+`(hq, hL)`, and reducer preservation `hwithin`. -/
+theorem ctrWord_caller_within_128 {PRFResource CPAResource : Type*}
+    {family : List Bool → List Bool → List Bool}
+    {Within : ℕ → PRFResource → OracleDistinguisher → Prop}
+    {CPAWithin : ℕ → CPAResource → OracleDistinguisher → Prop}
+    (mapRes : ℕ → CPAResource → PRFResource)
+    (hprf : PRFWithin id id family Within fun n _ => (2 ^ n : NNReal)⁻¹)
+    (hq : ∀ n r adversary, CPAWithin n r adversary →
+      ProbOracleComp.IsQueryBounded (adversary n []) 16)
+    (hL : ∀ n r adversary, CPAWithin n r adversary →
+      ProbOracleComp.QueriesSatisfy (fun request => request.2.length ≤ 1024) (adversary n []))
+    (hwithin : ∀ n r adversary (b : Bool), CPAWithin n r adversary →
+      Within n (mapRes n r) (ctrToPrfDistinguisher adversary b))
+    (r : CPAResource) (adversary : OracleDistinguisher) (hA : CPAWithin 128 r adversary) :
+    Game.advantage
+      (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
+          adversary false 128).eval
+      (symmetricCPAGameOn blockPairValid BitString.sampleList (ctrWordEncrypt family)
+          adversary true 128).eval ≤
+      2 * (2 ^ 128 : NNReal)⁻¹ + 2 * ((16 : NNReal) * 1024) ^ 2 / 2 ^ 128 :=
+  hprf.ctrWordCPAGame_indistinguishableWithin_of_reduction_le mapRes (fun _ _ => 16)
+    (fun _ _ => 1024) hq hL hwithin 128 r adversary hA
 
 end CslibFrontierTests.Crypto.ConcreteElGamalCTR
